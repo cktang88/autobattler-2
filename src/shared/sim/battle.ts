@@ -339,6 +339,10 @@ interface Internal {
   minWeaponRange: number;
   goal: number;
   goalTimer: number;
+  /** last position at which the current movement goal was visible */
+  goalX: number;
+  goalY: number;
+  goalA: number;
   px: number;
   py: number;
   vx: number;
@@ -934,7 +938,7 @@ export class Battle {
       reverse: stats.reverse ?? 1, standoff: 0, omni: traits.includes('omni'), pivot: traits.includes('pivot'), arc: !stats.flying && !!MOBILITY_BY_ID.get(design.mobility)?.arc,
       hover: traits.includes('hover'),
       isStatic: stats.isStatic, hasWeapon, hasHeal, canHitG, canHitA, maxRange, minWeaponRange,
-      goal: -1, goalTimer: (id * 0.053) % GOAL_EVERY, px: c.x, py: c.y, vx: 0, vy: 0, lvx: 0, lvy: 0, sinceDamage: 99,
+      goal: -1, goalTimer: (id * 0.053) % GOAL_EVERY, goalX: c.x, goalY: c.y, goalA: 0, px: c.x, py: c.y, vx: 0, vy: 0, lvx: 0, lvy: 0, sinceDamage: 99,
       leapCd: 1 + this.rng() * 2, leapT: -1, lx0: 0, ly0: 0, lx1: 0, ly1: 0, strafeT: 0, loopDir: id % 2 ? 1 : -1, rearming: false, crushCd: 0,
       burnDps: 0, slowDmg: 0, disarmDmg: 0, burnSide: side, burnSrc: -1, burnModule: '', burnTick: 0, kbx: 0, kby: 0,
       cloak, detect, sinceFire: 99, sinceHeal: 99, domeR, domeAmt, regen, fireRate, reloadMult: Math.max(0.2, 1 - reloadBonus),
@@ -1038,15 +1042,21 @@ export class Battle {
     for (let i = 0; i < n; i++) {
       const I = ints[i];
       if (!I.u.alive) continue;
+      if (I.goal >= 0 && !this.units[I.goal].alive) I.goal = -1;
       I.goalTimer -= DT;
       if (I.goalTimer <= 0 || I.goal < 0 || !this.units[I.goal].alive || (I.escortBlock >= 0 && I.escUnit >= 0 && !this.units[I.escUnit].alive)) {
         I.goalTimer = GOAL_EVERY;
-        I.goal = this.findGoal(I);
+        const next = this.findGoal(I);
+        if (next >= 0) I.goal = next;
         if (I.escortBlock >= 0) this.refreshEscort(I);
         if ((I.prio !== 'closest' || I.focus) && I.mainW && !I.blocker && I.goal >= 0) {
           const pt = this.pickTarget(I, I.mainW, 1.5);
           if (pt >= 0) I.goal = pt;
         }
+      }
+      const goal = I.goal >= 0 ? this.units[I.goal] : null;
+      if (goal && (goal.side === I.u.side || this.visible(I.u, goal))) {
+        I.goalX = goal.x; I.goalY = goal.y; I.goalA = goal.angle;
       }
       this.updateWeapons(I);
     }
@@ -1390,8 +1400,7 @@ export class Battle {
   }
 
   /** distance from a world point to the nearest point of O's oriented footprint box (0 inside) */
-  private boxDist(O: Internal, px: number, py: number): number {
-    const o = O.u;
+  private boxDist(O: Internal, px: number, py: number, o = O.u): number {
     const dx = px - o.x, dy = py - o.y, c = Math.cos(o.angle), sn = Math.sin(o.angle);
     const ex = Math.max(Math.abs(dx * c + dy * sn) - O.hl, 0), ey = Math.max(Math.abs(-dx * sn + dy * c) - O.hw, 0);
     return Math.sqrt(ex * ex + ey * ey);
@@ -1404,15 +1413,15 @@ export class Battle {
   }
 
   /** distance from a world point to O's edge (negative inside a round footprint) */
-  private edgeC(O: Internal, px: number, py: number): number {
-    return O.elong ? this.boxDist(O, px, py) : Math.hypot(px - O.u.x, py - O.u.y) - O.radius;
+  private edgeC(O: Internal, px: number, py: number, o = O.u): number {
+    return O.elong ? this.boxDist(O, px, py, o) : Math.hypot(px - o.x, py - o.y) - O.radius;
   }
 
   /** edge-to-edge gap between two units (center distance minus both radii for square hulls) */
-  private gap(I: Internal, O: Internal): number {
-    if (!I.elong && !O.elong) return Math.hypot(O.u.x - I.u.x, O.u.y - I.u.y) - I.radius - O.radius;
-    const ext = I.elong ? this.extToward(I, O.u.x - I.u.x, O.u.y - I.u.y) : I.radius;
-    return this.edgeC(O, I.u.x, I.u.y) - ext;
+  private gap(I: Internal, O: Internal, o = O.u): number {
+    if (!I.elong && !O.elong) return Math.hypot(o.x - I.u.x, o.y - I.u.y) - I.radius - O.radius;
+    const ext = I.elong ? this.extToward(I, o.x - I.u.x, o.y - I.u.y) : I.radius;
+    return this.edgeC(O, I.u.x, I.u.y, o) - ext;
   }
 
   // [mount origins] world position of a weapon's mount, written to mpx/mpy (no allocation). The hull angle's
@@ -2741,6 +2750,15 @@ export class Battle {
 
   // ---------------------------------------------------------------- movement
 
+  /** Movement uses a hidden enemy's last detected pose, never its current position. */
+  private movementGoal(I: Internal, id: number): SimUnit | null {
+    const target = id >= 0 ? this.units[id] : null;
+    if (!target?.alive) return null;
+    if (target.side === I.u.side || target.id === this.cores[target.side] || this.visible(I.u, target)) return target;
+    if (id !== I.goal) return null;
+    return { ...target, x: I.goalX, y: I.goalY, angle: I.goalA };
+  }
+
   private move(I: Internal): void {
     const u = I.u;
     if (I.isStatic) return;
@@ -2766,12 +2784,13 @@ export class Battle {
       if (I.strafe) this.strafeMove(I, null, true); // a jet waiting out its start delay circles over its spot
       return;
     }
-    let goal = I.goal >= 0 ? this.units[I.goal] : null;
+    let goal = this.movementGoal(I, I.goal);
+    const goalEdge = (x: number, y: number): number => goal ? this.edgeC(this.ints[goal.id], x, y, goal) : Infinity;
     if (I.stance === 'holdPos') {
       // hold the spot, unless something keeps shooting us from out of reach: then go after it (sitting still while
       // being picked apart helps nobody), and hold again wherever the guns can answer
       const a = this.blockAtk[I.block];
-      const att = a >= 0 && this.tick - this.blockAtkT[I.block] <= HOLD_BREAK_HIT ? this.units[a] : null;
+      const att = a >= 0 && this.tick - this.blockAtkT[I.block] <= HOLD_BREAK_HIT ? this.movementGoal(I, a) : null;
       if (!att || !att.alive || I.idleT < HOLD_BREAK_IDLE || !I.hasWeapon || (att.flying ? !I.canHitA : !I.canHitG)) {
         // a jet can't stop in mid-air (it used to hang motionless over its deploy spot): it circles over its post
         if (I.strafe) this.strafeMove(I, null, true);
@@ -2799,7 +2818,7 @@ export class Battle {
       const E = this.units[I.escUnit];
       if (E.alive) {
         const dE = Math.hypot(E.x - u.x, E.y - u.y);
-        const thr = I.escThreat >= 0 && this.units[I.escThreat].alive ? this.units[I.escThreat] : null;
+        const thr = this.movementGoal(I, I.escThreat);
         const mine = this.myTarget(I);
         if (this.outrun(I, E, dE)) {
           // the charge is faster and has left us far behind (a jet, a gunship over the enemy lines): chasing it across
@@ -2847,7 +2866,7 @@ export class Battle {
         kiteMi = this.kiteMount(I, goal);
         if (kiteMi >= 0) {
           const w = I.wpns[kiteMi]!, c = dx / Math.max(d, 1e-6), s = dy / Math.max(d, 1e-6);
-          kiteR = this.edgeC(this.ints[goal.id], u.x + c * w.ox - s * w.oy, u.y + s * w.ox + c * w.oy) / w.range;
+          kiteR = goalEdge(u.x + c * w.ox - s * w.oy, u.y + s * w.ox + c * w.oy) / w.range;
         }
       }
       if (I.blocker) {
@@ -2856,7 +2875,7 @@ export class Battle {
         gx = u.x + dx * lw;
         gy = u.y + dy;
         stopDist = 0;
-        if (this.gap(I, this.ints[goal.id]) <= 0.15) return;
+        if (this.gap(I, this.ints[goal.id], goal) <= 0.15) return;
       } else if (!I.hasWeapon) {
         // support: stay just behind the nearest armed ally
         gx = goal.x;
@@ -2873,7 +2892,7 @@ export class Battle {
         // flank: swing out to the owner's left/right edge, run along it, then turn in
         if ((I.stance === 'flankLeft' || I.stance === 'flankRight') && !I.flankDone) {
           const past = fwd < 0 ? u.y < FIELD_H / 2 : u.y > FIELD_H / 2;
-          if (engaged || past || this.edgeC(this.ints[goal.id], u.x, u.y) <= FLANK_TURN_IN * I.maxRange) I.flankDone = true;
+          if (engaged || past || goalEdge(u.x, u.y) <= FLANK_TURN_IN * I.maxRange) I.flankDone = true;
           else {
             // owner's left is -x for side 0 and +x for side 1
             const leftX = u.side === 0 ? -1 : 1;
@@ -2920,7 +2939,7 @@ export class Battle {
         // charge closes in further than advance, never less: a melee weapon that can hit the goal takes it all the way
         // to contact, and every gun that can hit it must have it in reach (a charger with a long gun and a buzzsaw used
         // to park at 40% of the gun's range and never swing; one with a long and a short gun left the short one idle)
-        if (charge) wantMove = I.meleeOnly || relevantMelee || !engaged || this.edgeC(this.ints[goal.id], u.x, u.y) > CHARGE_GUN_FRAC * engageR;
+        if (charge) wantMove = I.meleeOnly || relevantMelee || !engaged || goalEdge(u.x, u.y) > CHARGE_GUN_FRAC * engageR;
         else if (kiteR <= 0.9) {
           // kiting: parked at our range edge. If the kite gun still has nothing to shoot (the hull came to rest
           // turned away, e.g. after backing off, leaving the mount out of reach) swing the hull back to face the goal.
@@ -2939,7 +2958,7 @@ export class Battle {
         // hull nosed into a big emplacement): pushing on gets nowhere and it sat there for good, so pivot in place to
         // swing the longest-ranged gun's mount toward the goal instead (one that can fire this close: a howitzer's
         // minimum range never lets it, and picking it left a rear-mounted short gun out of reach for good)
-        if (!u.flying && !goal.flying && !I.meleeOnly && engagedDps <= 0 && this.gap(I, this.ints[goal.id]) <= 0.25) {
+        if (!u.flying && !goal.flying && !I.meleeOnly && engagedDps <= 0 && this.gap(I, this.ints[goal.id], goal) <= 0.25) {
           let bw: Wpn | null = null;
           for (const w of I.wpns) if (w && w.heal <= 0 && !w.melee && w.minRange < d && this.canHit(w, goal) && (!bw || w.range > bw.range)) bw = w;
           if (bw && bw.ox * bw.ox + bw.oy * bw.oy > 0.09) {
@@ -2948,12 +2967,8 @@ export class Battle {
           }
         }
       }
-    } else if (I.hasWeapon && this.anyEnemyAlive(u.side)) {
-      // nothing we can hit: advance to our side of the midline and hold
-      const holdY = FIELD_H / 2 - fwd * 3;
-      gx = u.x;
-      gy = holdY;
     } else {
+      // With no visible or remembered live goal, hold position instead of returning to the midline.
       return;
     }
 
@@ -3042,7 +3057,7 @@ export class Battle {
     let mx: number, my: number;
     if (I.omni) {
       // walks the wanted way at full speed; the hull faces the enemy it is moving against, else (on a long move) the way
-      const g = goalId >= 0 ? this.units[goalId] : null;
+      const g = this.movementGoal(I, goalId);
       const face = g && g.side !== u.side ? Math.atan2(g.y - u.y, g.x - u.x) : long ? want : u.angle;
       u.angle = turnToward(u.angle, face, I.turn * DT);
       const sp = Math.min(vmax * DT, left);
@@ -3195,7 +3210,7 @@ export class Battle {
     if (I.escortBlock < 0 || I.escUnit < 0 || I.stance === 'charge') return null;
     const E = this.units[I.escUnit], u = I.u;
     if (!E.alive || this.outrun(I, E, Math.hypot(E.x - u.x, E.y - u.y))) return null;
-    const thr = I.escThreat >= 0 && this.units[I.escThreat].alive ? this.units[I.escThreat] : null;
+    const thr = this.movementGoal(I, I.escThreat);
     // engage only threats close to the charge, and break off a run that has dragged the jet far from it
     const near = !!thr && Math.hypot(thr.x - E.x, thr.y - E.y) <= ESCORT_LEASH && Math.hypot(u.x - E.x, u.y - E.y) <= ESCORT_LEASH * 1.6;
     return { E, orbit: !near, thr: near ? thr : null };
@@ -3269,7 +3284,9 @@ export class Battle {
         else if (diff > 2.4) want = u.angle + I.loopDir; // target behind: swing round in this pass's loop direction
       }
     } else {
-      want = Math.atan2(FIELD_H / 2 - u.y, FIELD_W / 2 - u.x);
+      // Jets keep flying, so circle here when there is nothing to pursue.
+      want = u.angle + I.loopDir;
+      I.orbiting = true;
     }
     // a stunned jet can't steer but keeps gliding
     if (u.stun <= 0) u.angle = turnToward(u.angle, want, I.turn * DT);
@@ -3278,11 +3295,6 @@ export class Battle {
     u.y += Math.sin(u.angle) * sp;
     u.x = clamp(u.x, 0.5, FIELD_W - 0.5);
     u.y = clamp(u.y, 0.5, FIELD_H - 0.5);
-  }
-
-  private anyEnemyAlive(side: Side): boolean {
-    for (const o of this.units) if (o.alive && o.side !== side) return true;
-    return false;
   }
 
   // ---------------------------------------------------------------- spatial hash + separation

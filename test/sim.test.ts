@@ -365,6 +365,41 @@ test('stealth: untargetable until it fires; detectors reveal it', () => {
   assert.equal(hiddenInRange, 0, 'never cloaked while inside sensor range');
 });
 
+test('stealth: no unseen-target return march; kiting remembers the last detected position until death', () => {
+  const post = D('ghostpost', 'warden', 'anchor', ['phantom', null]);
+  const designs = [...DESIGNS, post];
+  const b = new SimBattle({ seed: 1, sides: [
+    { designs, units: [{ ...P('sniperw', 40, 0), kite: true, focus: false, hold: false }] },
+    { designs, units: [P('ghostpost', 40, 0)] },
+  ] });
+  const k = b.units[0], e = b.units[1];
+  e.x = k.x; e.y = k.y - 12;
+  e.hp = e.maxHp = 1e6;
+  const sim = b as unknown as { ints: { sinceFire: number; goal: number }[]; rebuildHash(): void };
+  sim.rebuildHash();
+  const start = [k.x, k.y];
+  for (let i = 0; i < 30; i++) b.step();
+  assert.deepEqual([k.x, k.y], start, 'an enemy never detected must not send us to the midline');
+
+  sim.ints[e.id].sinceFire = 0;
+  for (let i = 0; i < 120; i++) b.step();
+  assert.equal(e.cloaked, true);
+  assert.equal(sim.ints[k.id].goal, e.id, 'keep pursuing the living enemy after it cloaks');
+  const last = [e.x, e.y];
+  // Move the hidden enemy behind us. Its real position must not affect the remembered kiting distance.
+  e.x = k.x + 15; e.y = k.y + 4;
+  sim.rebuildHash();
+  for (let i = 0; i < 60; i++) b.step();
+  const parked = [k.x, k.y];
+  for (let i = 0; i < 60; i++) b.step();
+  assert.deepEqual([k.x, k.y], parked, 'hold firing distance from the last detected position');
+  assert.ok(Math.hypot(k.x - last[0], k.y - last[1]) < k.stats.range, 'stay within our range of that position');
+
+  e.alive = false;
+  b.step();
+  assert.equal(sim.ints[k.id].goal, -1, 'discard the remembered enemy when it dies');
+});
+
 test('point defense shoots down rockets', () => {
   const rocketHits = (target: string) => {
     const b = new Battle(input(2, [P('rocketeer', 10, 0)], [P(target, 10, 0)]));
