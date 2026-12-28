@@ -329,6 +329,10 @@ export const garageScreen: ScreenFn<{ name: 'garage' }> = (app) => {
     update();
   });
 
+  const cycleBtn = h('button.g-stagebtn.g-cycle', {
+    type: 'button', title: 'Cycle the selected weapon or all fitted weapons', 'aria-label': 'Cycle weapons',
+    onclick: () => stage3d?.cycleWeapons(activeSlot),
+  }, svgIcon('<path d="M20 8a9 9 0 1 0 0 8M20 3v6h-6M10 8l6 4-6 4z"/>'), 'Cycle');
   const rangeBtn = h('button.g-stagebtn', {
     type: 'button', title: 'Show weapon ranges (V)', 'aria-pressed': 'false',
     onclick: () => toggleRanges(),
@@ -343,7 +347,7 @@ export const garageScreen: ScreenFn<{ name: 'garage' }> = (app) => {
     zoomLbl);
   const stage = h('div.g-stage', null,
     gridCv, preview, preview3d, ringLbls, socketsEl,
-    h('div.g-stage-hud', null, stageTags, h('span.spacer'), zoomCtl, rangeBtn),
+    h('div.g-stage-hud', null, stageTags, h('span.spacer'), zoomCtl, cycleBtn, rangeBtn),
     stageCost,
     stageHint,
   );
@@ -1062,6 +1066,7 @@ export const garageScreen: ScreenFn<{ name: 'garage' }> = (app) => {
   // ---------------- rendering ----------------
   function update() {
     poke();
+    cycleBtn.disabled = !draft.mounts.some(id => MODULE_BY_ID.get(id ?? '')?.kind === 'weapon');
     const fk = (document.activeElement as HTMLElement | null)?.dataset?.fk;
     if (activeSlot !== null && activeSlot >= chassis().mounts.length) activeSlot = null;
     renderHeader();

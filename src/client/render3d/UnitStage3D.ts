@@ -16,7 +16,7 @@
 
 import * as THREE from 'three';
 import type { Design } from '../../shared/types.ts';
-import { CHASSIS_BY_ID } from '../../shared/parts.ts';
+import { CHASSIS_BY_ID, MODULE_BY_ID } from '../../shared/parts.ts';
 import { approxTurretD, bodyScale, slotSeat } from '../../shared/mountgeo.ts';
 import { flyHeight } from '../render/tilt.ts';
 import { serviceDeck } from './serviceDeck.ts';
@@ -98,6 +98,7 @@ export class UnitStage3D {
   private lastNow = 0;
   private lastDraw = 0;
   private time = 0;
+  private cycling = 0;
   /** keep redrawing now and then until this time (async surface / skin textures) */
   private refreshUntil = 0;
   private texReady = false;
@@ -152,6 +153,7 @@ export class UnitStage3D {
     const sig = `${d.id}|${d.chassis}|${d.mobility}|${d.mounts.join(',')}`;
     if (sig === this.sig && this.rig) { this.design = d; return; }
     this.sig = sig;
+    this.cycling = 0;
     this.design = d;
     if (this.rig) this.layer.release(this.rig);
     // every edit is a new template (geometry for the whole hull): start a fresh layer now and then, so a long design
@@ -394,6 +396,26 @@ export class UnitStage3D {
 
   /* ------------------------------------------------------------------------------------------------ input */
 
+  /** Slow-motion dry cycle for inspecting the fitted mechanism from any
+   *  angle. A selected weapon fires alone, otherwise cycle the battery. */
+  cycleWeapons(selected: number | null): void {
+    const rig = this.rig, design = this.design;
+    if (!rig || !design) return;
+    const moduleAt = (i: number) => MODULE_BY_ID.get(design.mounts[i] ?? '');
+    const single = selected !== null && moduleAt(selected)?.kind === 'weapon';
+    rig.turrets.forEach((gun, i) => {
+      if (!gun || (single && selected !== i)) return;
+      const mod = moduleAt(i);
+      if (mod?.kind !== 'weapon') return;
+      const heavy = gun.shot === 'shell' || mod.visual === 'rail';
+      rig.kick(i, heavy ? 2.25 : 0.9, heavy ? 3.5 : 9, rig.nextBarrel(i));
+      rig.spent(i, 0.76);
+      if (heavy) rig.rock(0, 0.64);
+      this.cycling = 1.55;
+      this.touched();
+    });
+  }
+
   /** the player took the camera: the idle auto-turn stops for good */
   touched(): void { this.auto = false; }
   orbit(dx: number, dy: number): void { this.touched(); this.cam.orbit(dx, dy); this.dirty = true; }
@@ -444,6 +466,7 @@ export class UnitStage3D {
       // start turning after a short look at the default view
       if (now - this.autoAt > 1500) { this.cam.yaw = this.cam.tyaw = this.cam.yaw + SPIN * dt; moving = true; }
     }
+    if (this.cycling > 0) this.shadowDirty = this.dirty = true;
     const animates = this.rig.flying && this.rig.tpl.animates;
     const due = now - this.lastDraw >= ANIM_MS;
     if (!this.texReady && surfaceDetailReady()) { this.texReady = true; this.dirty = true; }
@@ -477,7 +500,10 @@ export class UnitStage3D {
     const fog = this.scene.fog as THREE.Fog | null;
     if (fog) { fog.near = D * 0.8 + 10; fog.far = D * 3.2 + 40; }
     if (animates) { rig.locomote(0, false, this.time, dt); this.shadowDirty = true; }
-    rig.update(dt);
+    // Ease the first 300 ms for inspection without slowing the orbit camera.
+    const step = this.cycling > 1.25 ? dt * 0.4 : dt;
+    this.cycling = Math.max(0, this.cycling - step);
+    rig.update(step);
     this.layer.submit(rig, 'normal');
     this.layer.flush();
     for (const o of this.hl.children) {
