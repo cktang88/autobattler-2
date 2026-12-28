@@ -1469,6 +1469,7 @@ export class FieldView3D implements BattleView {
     const rig = v.rig, ui = this.ui, k = this.cam.k;
     const S = rig.S;
     v.hpShown = v.hpShown > u.hp ? Math.max(u.hp, v.hpShown - (u.maxHp * 0.6 + (v.hpShown - u.hp) * 3) * dt) : u.hp;
+    if (this.director && !this.alwaysShowHealth && !this.altHeld) return;
     const hy = this.halfY(rig, ang);
     if (u.level > 1) this.drawPips(x, y, rig, ang, u.level, 0.9, h);
     const slowed = u.slow > 0.02, disarmed = u.disarm > 0;
@@ -1481,6 +1482,15 @@ export class FieldView3D implements BattleView {
     const bh = boss ? (S >= 5 ? 9 : 7) : S >= 2 ? 4 : 3;
     const x0 = -w / 2;
     const y0 = hy * k * this.ayNow * (boss ? 1.1 : 1.04) + 4;
+    // Overlay offsets are camera-plane distances scaled by 1/k. Suppress
+    // partial bars at the frame edge while retaining explicit health requests.
+    if (!this.alwaysShowHealth && !this.altHeld) {
+      const p = this.v3.set(x, top, y).applyMatrix4(this.camera.matrixWorldInverse);
+      const projection = this.camera.projectionMatrix.elements;
+      const halfWidth = -p.z / projection[0], halfHeight = -p.z / projection[5];
+      if (Math.abs(p.x) + (w / 2 + (slowed || disarmed ? 21 : 3)) / k > halfWidth ||
+          Math.abs(p.y + y0 / k) + (bh + 5) / k > halfHeight) return;
+    }
     // status glyphs left of the bar: a snowflake while slowed, a crossed-out gun (amber X) while disarmed
     let gx = x0 - 7;
     const gy = y0 + bh / 2;
