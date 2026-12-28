@@ -20,8 +20,8 @@ test('deploy roles of the starters', () => {
   assert.equal(role('hornet'), 'air');
   assert.equal(role('medic'), 'support');
   assert.equal(role('firestorm'), 'artillery');
-  // a railgun beside a cannon on a heavy hull is a brawler, not back-row artillery
-  assert.equal(role('behemoth'), 'armor');
+  // Ironbreaker now carries a single long-range railgun with heavy rounds
+  assert.equal(role('behemoth'), 'artillery');
   // flak clears aircraft, not ground chaff
   assert.equal(isChaffClear(MODULE_BY_ID.get('flak')!), false);
   assert.equal(isChaffClear(MODULE_BY_ID.get('flamer')!), true);
