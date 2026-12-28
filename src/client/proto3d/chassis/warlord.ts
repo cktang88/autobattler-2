@@ -1,3 +1,4 @@
+import { castShell } from './vehicle-fittings.ts';
 import { director, intercooler } from './field-kit.ts';
 // Heavy assault walker. Two independent shoulder races flank the helmet,
 // leaving the reinforced forearms free for direct fire or melee tools.
@@ -5,21 +6,20 @@ import * as THREE from 'three';
 import { ellRing, type P2, type V3 } from '../geo.ts';
 import { registerChassis, type ChassisCtx, type ChassisOut, type Hip, type MountSpec } from './registry.ts';
 import { beam, block, both, collar, exhaust } from './shapes.ts';
-import { wristRing } from './creatures.ts';
 import {
   antenna, armorPlate, cableBundle, crewHatch, exhaustBox, fineFor, frame, hexSec, ladder,
   piston, plateStack, recessPanel, rectP, trapP,
 } from './hs-kit.ts';
-import { mechArmHS } from './walkers.ts';
+import { armSeat, mechArmHS } from './walkers.ts';
 
 function warlord(c: ChassisCtx): ChassisOut {
   const { b, kit, W, L, stance } = c;
   const k = Math.min(W / 4, L / 3);
   const fine = fineFor(c.S);
   const biped = stance.legs === 'biped';
-  const t = biped ? stance.thick : 0.24 * k;
+  const t = biped ? stance.thick * 1.16 : 0.24 * k;
   let pelvisY: number;
-  if (biped) pelvisY = Math.max(stance.hipY, 1.95 * k);
+  if (biped) pelvisY = Math.max(stance.hipY, 2.237 * k);
   else {
     pelvisY = stance.legs === 'spider' ? stance.hipY + 0.4 * k : stance.y0 + 0.55 * k;
     // pedestal: dark turntable drum with an armour skirt ring the torso turns on
@@ -30,6 +30,11 @@ function warlord(c: ChassisCtx): ChassisOut {
   block(b, kit.mech, -0.12 * k, pelvisY - 0.28 * k, 0, 0.66 * k, 0.76 * k, 0.48 * k, { top: [0.86, 1.06], ch: 0.12 * k, bev: 0.025 * k });
   armorPlate(b, kit, kit.armor, frame([0.24 * k, pelvisY - 0.1 * k, 0], [1, -0.3, 0], [0, 0, 1]), trapP(0.5 * k, 0.32 * k, 0.5 * k, 0.06 * k), 0.07 * k, { standoff: 0.03 * k });
   both((s) => armorPlate(b, kit, kit.armor2, frame([0.04 * k, pelvisY - 0.18 * k, s * 0.4 * k], [0.4, -0.2, s], [0, 1, 0]), rectP(0.36 * k, 0.36 * k, 0.05 * k), 0.05 * k, { standoff: 0.02 * k }));
+  b.cylb(kit.joint,0.169*k,1.25*k,0.024*k,[-0.15*k,pelvisY,-0.625*k],'z',14);
+  both(s => castShell(b,kit.armor2,[0,pelvisY,0],[k,k,s*k],[
+    [-0.423,-0.058,0.122,0.087,0.407],[-0.219,-0.081,0.229,0.178,0.495],
+    [0.135,-0.157,0.16,0.157,0.494],[0.297,-0.234,-0.063,0.096,0.364],
+  ],4.5));
   // ---- spine column (waist) + stabiliser rams
   b.cylb(kit.joint, 0.24 * k, 0.48 * k, 0.03 * k, [-0.15 * k, pelvisY + 0.02 * k, 0], 'y', 12);
   b.cyl(kit.mech, 0.3 * k, 0.3 * k, 0.06 * k, [-0.15 * k, pelvisY + 0.12 * k, 0], 'y', 12);
@@ -68,9 +73,27 @@ function warlord(c: ChassisCtx): ChassisOut {
       0.088 * k, 0.082 * k, [1, 0, 0]);
   });
 
+  // The breastplate carries lateral load from the shoulder bearings.
+  // Its folded edges narrow to the waist and sweep up around the optics.
+  both(s => {
+    castShell(b,kit.armor,[0,ty0,0],[k,k,s*k],[
+      [-0.256,0.461,0.824,0.159,0.658],[0.045,0.302,0.95,0.313,0.632],
+      [0.4,0.206,0.907,0.322,0.537],[0.626,0.319,0.787,0.223,0.466],
+      [0.764,0.387,0.697,0.086,0.379],
+    ],5.05);
+    castShell(b,kit.armor2,[0,ty0,0],[k,k,s*k],[
+      [0.24,0.761,0.863,0.193,0.597],[0.441,0.711,0.954,0.242,0.559],
+      [0.643,0.741,0.883,0.189,0.429],[0.811,0.611,0.718,0.104,0.271],
+    ],4.6);
+  });
+  castShell(b,kit.shell,[0,ty0,0],[k,k,k],[
+    [0.391,0.081,0.831,0.131],[0.59,0.061,0.941,0.278],[0.785,0.224,0.831,0.319],
+    [0.902,0.512,0.687,0.186],
+  ],5.0);
+  recessPanel(b,kit,frame([0.883*k,ty0+0.51*k,0],[1,-0.28,0],[0,0,1]),0.32*k,0.143*k,0.041*k,{slats:4});
   // A recessed panoramic visor below an angled brow, guarded optical pods,
   // lower respirator grille and a central armoured crest.
-  const hy = ty1 + 0.12 * k;
+  const hy = ty1 + 0.017 * k;
   b.cylb(kit.mech, 0.19 * k, 0.27 * k, 0.025 * k, [0.13 * k, ty1 - 0.08 * k, 0], 'y', 12);
   block(b, kit.joint, 0.18 * k, hy, 0, 0.53 * k, 0.52 * k, 0.46 * k, { ch: 0.13 * k, bot: 0.07 * k });
   b.loft(kit.armor, [[-0.208, 0.278, 0.116, 0.188], [-0.105, 0.361, 0.162, 0.312],
@@ -123,8 +146,8 @@ function warlord(c: ChassisCtx): ChassisOut {
     const px = melee ? ax - 0.1 * k : ax + 0.04 * k;
     const py = ty0 - 0.47 * k;
     const el: V3 = [-0.36 * k, py + 0.195 * k, az];
-    const sh: V3 = [-0.095 * k, shY, s * 1.02 * k];
-    const top = mechArmHS(b, kit, s, sh, el, [px, py, az], 1.04 * k, podW, 0.45 * k, 0.245 * k, fine);
+    const sh: V3 = [-0.095 * k, shY, s * 1.123 * k];
+    const top = mechArmHS(b, kit, s, sh, el, [px, py, az], 1.111 * k, podW, 0.49 * k, 0.298 * k, fine);
     if (m) podTop.set(m, top);
     beam(b, kit.armor2, [sh[0] + 0.082 * k, sh[1] - 0.13 * k, sh[2]], [el[0] + 0.09 * k, el[1] + 0.26 * k, el[2]],
       0.28 * k, 0.235 * k, [1, 0, 0], 0.042 * k);
@@ -155,6 +178,14 @@ function warlord(c: ChassisCtx): ChassisOut {
       [1.27, 0.034, 0.105, 0.229, 0.916], [1.67, -0.196, 0.25, 0.076, 0.612]]
       .map(([x, y, z, h, w]) => ellRing(cx + x * r, shY + y * k, cz + s * z * r, h * k, w * r, 20, 3.25)));
     b.cylb(kit.armor2, 0.94 * r, 0.114 * k, 0.025 * k, [cx, shY + 0.314 * k, cz], 'y', 24);
+    // Outboard shoulder guard wraps over the biceps, leaving the
+    // cylinder and clevis exposed beneath the forward lip.
+    castShell(b,kit.armor2,[cx,shY,cz],[r,k,s*r],[
+      [-1.036,-0.101,0.253,0.247,0.792],[-0.48,-0.292,0.331,0.429,0.941],
+      [0.117,-0.394,0.296,0.416,1.077],[0.873,-0.238,0.142,0.337,1.126],
+      [1.298,-0.149,0.016,0.173,0.931],
+    ],4.6);
+    piston(b,kit,[cx,shY-0.173*k,cz+s*1.267*r],[el[0],el[1]+0.04*k,az+s*0.226*k],0.063*k,0.57,fine);
     const edge = cz + s * r;
     for (let j = 0; j < 2; j++) armorPlate(b, kit, j ? kit.armor2 : kit.armor,
       frame([cx + 0.13 * k, shY + (0.17 - 0.17 * j) * k, edge + s * j * 0.09 * k], [0, 0.3, s]),
@@ -183,7 +214,7 @@ function warlord(c: ChassisCtx): ChassisOut {
     }
   });
   const hips: Hip[] | undefined = biped ? ([-1, 1] as const).map((s) => ({
-    p: [-0.15 * k, pelvisY, s * 0.48 * k] as V3, side: s, t, foot: [-0.12 * k, 0, s * 0.66 * k] as V3, phase: s > 0 ? Math.PI : 0,
+    p: [-0.15 * k, pelvisY, s * 0.574 * k] as V3, side: s, t, foot: [(-0.145 + s * 0.218) * k, 0, s * 1.135 * k] as V3, phase: s > 0 ? Math.PI : 0,
   })) : stance.legs === 'spider' ? (() => {
     const out: Hip[] = [];
     for (const [hx, fx, ph] of [[0.25, 0.95, 0], [-0.5, -1.25, Math.PI]] as [number, number, number][]) for (const s of [-1, 1] as const) {
@@ -197,7 +228,7 @@ function warlord(c: ChassisCtx): ChassisOut {
     seat: (m) => {
       const pt = podTop.get(m)!;
       const wrist = m.i === 1 || m.i === 2;
-      return { y: wrist ? wristRing(b, kit, m.x, pt, m.z, m.r, 14) : pt, socket: true };
+      return { y: wrist ? armSeat(b, kit, m, pt) : pt, socket: true };
     },
   };
 }

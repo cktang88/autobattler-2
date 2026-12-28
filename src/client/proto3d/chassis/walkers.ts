@@ -1,3 +1,4 @@
+import { castShell, sight } from './vehicle-fittings.ts';
 import { director, intercooler } from './field-kit.ts';
 // The Strider and Warlord carry independently aimed weapons on shoulder and
 // wrist bearings. Mantis and Arachnid turn their torsos with the main gun.
@@ -58,6 +59,22 @@ export function mechArmHS(b: Bld, kit: Kit, side: number, sh: V3, el: V3, pod0: 
   // elbow actuator: piston from the upper arm frame to the pod back
   piston(b, kit, [sh[0] - t * 0.2, sh[1] - len * 0.3, sh[2] - side * t * 0.5], [px - podL * 0.42, py + podH * 0.62, pz - side * podW * 0.3], t * 0.24, 0.55, fine);
   return py + podH * 0.95;
+}
+
+/** Recess the traverse bearing of a direct-fire wrist gun inside its
+ * gauntlet. Forward stays run beside the receiver, clear of the barrel.
+ * Blade pivots and launcher pods need the full flat mounting surface. */
+export function armSeat(b: Bld, kit: Kit, m: MountSpec, top: number): number {
+  const { x, z, r, mod } = m;
+  if (mod.visual !== 'gun' && mod.visual !== 'gatling') return wristRing(b, kit, x, top, z, r);
+  const side = Math.sign(z) || 1;
+  castShell(b, kit.armor2, [x, top, z], [r, r, side * r], [
+    [-0.62,-0.152,0.054,0.132,0.334],[-0.331,-0.273,0.141,0.222,0.39],
+    [0.252,-0.256,0.088,0.178,0.453],[0.611,-0.176,0.015,0.111,0.342],
+  ],4.3);
+  b.strut(kit.metal,[x-0.47*r,top-0.196*r,z+side*0.493*r],
+    [x+0.557*r,top-0.074*r,z+side*0.426*r],0.057*r,0.057*r,10);
+  return top - r * (mod.visual === 'gun' ? 0.261 : 0.151);
 }
 
 // ---- shared mech-torso plumbing ------------------------------------------------------------------------------------------
@@ -128,10 +145,10 @@ function torsoOut(c: ChassisCtx, at: V3, build: (t: Bld, heroR: number, podR: nu
 function strider(c: ChassisCtx): ChassisOut {
   const { b, kit, stance, mounts } = c;
   const hip = stance.legs === 'biped' ? stance.hipY : Math.max(stance.yt, stance.hipY) + 0.16;
-  const shoulder = hip + 0.71, neck = hip + 0.82;
+  const shoulder = hip + 0.748, neck = hip + 0.795;
   const hips: Hip[] | undefined = stance.legs === 'biped' ? ([-1, 1] as const).map(side => ({
-    p: [0, hip, side * 0.235], side, t: 0.19,
-    foot: [side * 0.12, 0, side * 0.345], phase: side > 0 ? Math.PI : 0,
+    p: [0, hip, side * 0.292], side, t: 0.205,
+    foot: [side * 0.141, 0, side * 0.593], phase: side > 0 ? Math.PI : 0,
   })) : undefined;
   if (!hips) block(b, kit.mech, 0, stance.y0 - 0.02, 0, 0.64, 0.7, hip - stance.y0, { ch: 0.1 });
   // Pelvis and exposed flexible abdomen. The ribs widen into an inverted V.
@@ -146,14 +163,19 @@ function strider(c: ChassisCtx): ChassisOut {
   block(b, kit.mech, 0, hip + 0.29, 0, 0.4, 0.48, 0.45, { top: [1.04, 1.35], ch: 0.064, bev: 0.033 });
   both(s => {
     piston(b, kit, [-0.08, hip + 0.035, s * 0.21], [0.09, hip + 0.43, s * 0.28], 0.038, 0.52, true);
-    // The pectoral shells taper into a centre keel, leaving the neck bearing free.
-    b.loft(kit.armor, [[-0.12, 0.665, 0.215, 0.126, 0.191], [0.075, 0.637, 0.214, 0.204, 0.226],
-      [0.213, 0.599, 0.196, 0.207, 0.209], [0.32, 0.544, 0.168, 0.146, 0.145],
-      [0.364, 0.533, 0.131, 0.076, 0.08]]
-      .map(([x, y, z, h, w]) => ellRing(x, hip + y, s * z, h, w, 16, 3.1)));
-    const intake = frame([0.292, hip + 0.69, s * 0.203], [1, 0.85, s * 0.44], [0, 0, 1]);
-    recessPanel(b, kit, intake, 0.235, 0.124, 0.039, { slats: 4, frame: kit.armor2, slatMat: kit.joint });
-    recessPanel(b, kit, frame([0.29, hip + 0.418, s * 0.178], [0.92, -0.37, s * 0.24], [0, 0, 1]), 0.182, 0.112, 0.028, { slats: 3 });
+    const span: V3 = [1,1,s];
+    // Broad shoulder beam and an inverted wedge beneath the sensor head.
+    castShell(b,kit.mech,[0,hip,0],span,[
+      [-0.307,0.469,0.729,0.178,0.253],[-0.169,0.377,0.801,0.214,0.341],
+      [0.185,0.495,0.733,0.196,0.336],[0.324,0.543,0.658,0.086,0.179],
+    ],4.6);
+    castShell(b,kit.armor,[0,hip,0],span,[
+      [-0.143,0.444,0.772,0.166,0.283],[0.072,0.437,0.873,0.249,0.27],
+      [0.237,0.398,0.817,0.221,0.231],[0.386,0.462,0.753,0.138,0.161],
+      [0.47,0.574,0.671,0.083,0.079],
+    ],4.3);
+    recessPanel(b,kit,frame([0.381,hip+0.627,s*0.263],[0.719,0.05,s*0.695],[0,0,1]),
+      0.183,0.114,0.029,{slats:4,frame:kit.armor2,slatMat:kit.joint});
     // Backpack canisters sit behind the shoulder pivots, clear of the neck.
     block(b, kit.armor2, -0.3, hip + 0.32, s * 0.19, 0.255, 0.29, 0.55, { ch: 0.048, bev: 0.024 });
     recessPanel(b, kit, frame([-0.425, hip + 0.64, s * 0.19], [-1, 0, 0], [0, 0, 1]), 0.22, 0.32, 0.033, { slats: 7 });
@@ -176,24 +198,19 @@ function strider(c: ChassisCtx): ChassisOut {
   b.cyl(kit.glass, 0.053, 0.053, 0.009, [0.419, hip + 0.564, 0], 'x', 18);
   b.cyl(kit.hot, 0.026, 0.026, 0.003, [0.427, hip + 0.564, 0], 'x', 16);
 
-  // Helmet: exposed neck bearing, cheek guards, black recessed visor and brow.
-  b.cylb(kit.joint, 0.127, 0.175, 0.014, [0.04, neck - 0.066, 0], 'y', 14);
-  block(b, kit.mech, 0.098, neck + 0.052, 0, 0.31, 0.29, 0.258, { top: [0.98, 1.1], ch: 0.06, bev: 0.032 });
-  b.loft(kit.armor, [[-0.156, 0.245, 0.039, 0.111], [-0.081, 0.278, 0.092, 0.179],
-    [0.028, 0.298, 0.096, 0.194], [0.18, 0.294, 0.071, 0.188], [0.308, 0.249, 0.018, 0.127]]
-    .map(([x, y, h, w]) => ellRing(x, neck + y, 0, h, w, 20, 2.7)));
-  b.box(kit.glass, 0.061, 0.098, 0.274, 0.238, neck + 0.188, 0, 0.019);
-  b.box(kit.panel, 0.143, 0.112, 0.136, 0.215, neck + 0.093, 0, 0.023, [0, 0, -0.18]);
-  for (const y of [0.08, 0.106]) b.box(kit.mech, 0.014, 0.013, 0.08, 0.287, neck + y, 0, 0);
-  both(s => {
-    b.box(kit.hot, 0.015, 0.028, 0.103, 0.272, neck + 0.191, s * 0.061, 0.004, [-s * 0.11, 0, 0]);
-    b.box(kit.armor2, 0.172, 0.12, 0.068, 0.161, neck + 0.115, s * 0.128, 0.018, [0, 0, -0.32]);
-    jointDrum(b, kit, [0.035, neck + 0.182, s * 0.151], 0.08, 0.065);
-  });
-  antenna(b, kit, -0.075, neck + 0.206, 0.16, 0.273, 0.006, [-0.17, 0, 0.05]);
-
-  armorPlate(b, kit, kit.shell, frame([0.045, neck+0.37, 0], [0, 1, 0]),
-    trapP(0.29, 0.08, 0.176, 0.029), 0.022);
+  // Low independent sight turret. A recessed rangefinder peers out
+  // from under the brow, clear of the traversing shoulder mount.
+  b.cylb(kit.joint,0.143,0.15,0.016,[0.068,neck-0.048,0],'y',16);
+  castShell(b,kit.mech,[0,neck,0],[1,1,1],[
+    [-0.147,0.103,0.188,0.1],[-0.046,0.063,0.248,0.173],
+    [0.194,0.071,0.237,0.204],[0.264,0.104,0.191,0.137],
+  ]);
+  sight(b,kit,[0.205,neck+0.089,0],0.239,kit.armor2);
+  castShell(b,kit.armor,[0,neck,0],[1,1,1],[
+    [-0.167,0.108,0.17,0.118],[-0.061,0.193,0.292,0.185],
+    [0.143,0.198,0.289,0.212],[0.325,0.188,0.217,0.139],
+  ],4.2);
+  antenna(b,kit,-0.075,neck+0.206,0.156,0.254,0.006,[-0.17,0,0.05]);
   // Spread the shoulder axle. Upper arms slope back to an elbow, then gauntlets
   // come forward to the wrist hardpoints. Fingers curl under each receiver.
   const wrists = new Map<number, number>();
@@ -201,22 +218,20 @@ function strider(c: ChassisCtx): ChassisOut {
     const i = s < 0 ? 1 : 2;
     const m = mounts.find(q => q.i === i);
     const ax = m?.x ?? 0.26, az = m?.z ?? s * 0.68;
-    const sh: V3 = [-0.055, shoulder, s * 0.514], el: V3 = [-0.126, hip + 0.208, az];
+    const sh: V3 = [-0.055, shoulder, s * 0.593], el: V3 = [-0.149, hip + 0.191, az];
     b.strut(kit.joint, [-0.04, shoulder, s * 0.285], sh, 0.127, 0.147, 12);
     const w = Math.max(0.272, (m?.r ?? 0.15) * 1.29);
-    const top = mechArmHS(b, kit, s, sh, el, [ax - 0.11, hip + 0.065, az], 0.566, w, 0.252, 0.15, true);
+    const top = mechArmHS(b, kit, s, sh, el, [ax - 0.11, hip + 0.065, az], 0.604, w, 0.262, 0.189, true);
     wrists.set(i, top);
-    b.loft(kit.armor, [[-0.336, 0.032, 0.474, 0.082, 0.136], [-0.207, 0.045, 0.537, 0.147, 0.209],
-      [0.033, 0.026, 0.569, 0.162, 0.214], [0.148, -0.016, 0.592, 0.132, 0.188],
-      [0.242, -0.118, 0.618, 0.042, 0.099]]
-      .map(([x, y, z, h, w]) => ellRing(x, shoulder + y, s * z, h, w, 20, 2.75)));
-    // The guard flares down and out from the outermost edge of each duct.
-    b.loft(kit.armor2, [[-0.291, 0.026, 0.666, 0.081, 0.071], [-0.174, -0.006, 0.708, 0.161, 0.112],
-      [0.016, -0.034, 0.748, 0.168, 0.087], [0.178, -0.109, 0.737, 0.082, 0.042]]
-      .map(([x, y, z, h, w]) => ellRing(x, shoulder + y, s * z, h, w, 16, 2.7)));
-    jointDrum(b, kit, [-0.094, shoulder - 0.058, s * 0.809], 0.072, 0.052, 'z');
-    // Swept shoulder cowls surround a duct running outboard of the neck.
-    intercooler(b, kit, 0.005, shoulder + 0.125, s * 0.57, 0.43, 0.292, 0.132);
+    castShell(b,kit.armor2,[0,shoulder,0],[1,1,s],[
+      [-0.357,-0.089,0.146,0.095,0.531],[-0.216,-0.141,0.221,0.185,0.634],
+      [0.033,-0.175,0.183,0.228,0.649],[0.197,-0.204,0.077,0.17,0.675],
+      [0.276,-0.139,-0.022,0.106,0.692],
+    ],4.4);
+    armorPlate(b,kit,kit.armor,frame([0.066,shoulder+0.046,s*0.857],[0.37,0.34,s]),
+      trapP(0.405,0.214,0.312,0.042),0.037);
+    jointDrum(b,kit,[-0.081,shoulder-0.086,s*0.849],0.116,0.085,'z');
+    intercooler(b,kit,-0.087,shoulder+0.155,s*0.612,0.367,0.245,0.088);
     piston(b, kit, [-0.2, shoulder - 0.048, s*0.68], [-0.23, el[1], az], 0.034, 0.65, true);
     cableBundle(b, kit, [-0.28, shoulder, s*0.505], [-0.38, hip+0.53, s*0.26], 0.018, [0, 1, 0], 2, 0.08);
     // Lower hip plates protect the waist actuators without locking the thighs.
@@ -244,7 +259,7 @@ function strider(c: ChassisCtx): ChassisOut {
   return {
     hips, top: neck + 0.377, custom: true, dressed: true,
     deckAt: (dx, dz) => Math.hypot(dx - x, dz - z) < 0.19 ? y : -1,
-    seat: m => ({ y: m.i === 0 ? y : wristRing(b, kit, m.x, wrists.get(m.i)!, m.z, m.r), socket: true }),
+    seat: m => ({ y: m.i === 0 ? y : armSeat(b, kit, m, wrists.get(m.i)!), socket: true }),
   };
 }
 
@@ -262,7 +277,7 @@ function needle(c: ChassisCtx): ChassisOut {
     const hy = stance.hipY, t = stance.thick;
     block(b, kit.mech, -0.12 * k, hy - t * 0.9, 0, 0.26 * k, 0.24 * k, t * 0.9 + 0.1 * k, { top: [0.86, 1.0], ch: 0.06 * k, bev: 0.012 * k });
     both((s) => jointDrum(b, kit, [-0.12 * k, hy, s * 0.13 * k], t * 0.75, 0.06 * k, 'z'));
-    hips = ([-1, 1] as const).map((s) => ({ p: [-0.12 * k, hy, s * 0.17 * k] as V3, side: s, t, foot: [-0.08 * k, 0, s * 0.22 * k] as V3, phase: s > 0 ? Math.PI : 0 }));
+    hips = ([-1, 1] as const).map((s) => ({ p: [-0.12 * k, hy, s * 0.17 * k] as V3, side: s, t: t * 1.063, foot: [(-0.074 + s*0.137)*k, 0, s*0.344*k] as V3, phase: s > 0 ? Math.PI : 0 }));
     P = hy + 0.13 * k;
   } else if (spider) {
     const hy = stance.hipY, t = stance.thick;
@@ -351,12 +366,15 @@ function needle(c: ChassisCtx): ChassisOut {
       cableBundle(t, kit, [dx, 0.23*k, sd*0.21*k], [0.265*k, 0.124*k, sd*0.19*k], 0.014*k, [0, 1, 0], 2, 0.054);
     });
     if (!podR.length) intercooler(t, kit, dx, dtop-0.02*k, 0, 0.5*k, 0.44*k, 0.14*k);
-    // tall blade fins swept back off the saddle's flanks, glow strips along them; wing-case vanes off the thorax
-    both((sd) => {
-      const fz = sd * (r1 * 0.83 + 0.015 * k);
-      fin(t, kit.armor2, [[dx + 0.2 * k, dtop - 0.14 * k], [dx - 0.26 * k, dtop - 0.14 * k], [dx - 0.5 * k, dtop + 0.26 * k], [dx - 0.36 * k, dtop + 0.22 * k], [dx + 0.06 * k, dtop - 0.02 * k]], fz - 0.0125 * k, 0.025 * k);
-      pbox(t, kit.joint, 0.24 * k, 0.014 * k, 0.034 * k, dx - 0.2 * k, dtop + 0.06 * k, fz, [0, 0, -0.72]);
-      fin(t, kit.armor, [[0.1 * k, 0.18 * k], [-0.34 * k, 0.12 * k], [-0.52 * k, 0.0], [-0.2 * k, 0.06 * k]], sd * 0.17 * k - 0.01 * k, 0.02 * k);
+    // Folded radiator packs straddle the dorsal bearing.
+    both(sd => {
+      const fz = sd * (r1*0.83 + 0.015*k);
+      castShell(t,kit.armor2,[dx,dtop,fz],[k,k,sd*k],[
+        [-0.493,-0.019,0.08,0.042],[-0.354,-0.138,0.122,0.085],
+        [-0.116,-0.224,0.046,0.105],[0.156,-0.193,-0.037,0.055],
+      ],4.12);
+      intercooler(t,kit,dx-0.289*k,dtop+0.069*k,fz,0.274*k,0.142*k,0.075*k);
+      piston(t,kit,[dx-0.232*k,dtop-0.04*k,fz],[0.21*k,0.091*k,sd*0.212*k],0.027*k,0.51,true);
     });
     return [[gx, gy, gz], [dx, dy, 0]];
   };
@@ -385,7 +403,7 @@ function orbwalker(c: ChassisCtx): ChassisOut {
     hips = [];
     for (const [sx, ph] of [[1, 0], [-1, Math.PI]] as [number, number][]) for (const s of [-1, 1] as const) {
       const p: V3 = [sx * 0.32 * u, hy + 0.08 * u, s * 0.32 * u];
-      hips.push({ p, side: s, t, foot: [sx * 1.0 * u, 0, s * 1.08 * u], phase: ph + (s > 0 ? Math.PI : 0) });
+      hips.push({ p, side: s, t: t * 1.245, foot: [sx * 1.167 * u, 0, s * 1.19 * u], phase: ph + (s > 0 ? Math.PI : 0) });
 
       const a = Math.atan2(s, sx);
       b.g(new THREE.BoxGeometry(0.26 * u, t * 2.4, 0.2 * u), kit.armor, new THREE.Matrix4().makeRotationY(-a).setPosition(sx * 0.28 * u, hy, s * 0.28 * u));
@@ -408,7 +426,7 @@ function orbwalker(c: ChassisCtx): ChassisOut {
   const build = (t: Bld, heroR: number, podR: number[]): V3[] => {
     const r2 = podR[0] ?? heroR;
     // orb: an ellipsoid, narrow across (the guns sit close at its flanks)
-    const rx = 0.8 * u, ry = 0.66 * u, rz = 0.54 * u, oy = 0.7 * u;
+    const rx = 0.894 * u, ry = 0.497 * u, rz = 0.544 * u, oy = 0.562 * u;
     const O: V3 = [0, oy, 0];
     // gun trunnions on the flanks a little above the equator
     const gz = rz + Math.max(heroR, r2) * 0.66, gy = oy - 0.24 * u, gx = 0.06 * u;
@@ -461,6 +479,14 @@ function orbwalker(c: ChassisCtx): ChassisOut {
     }
     // visor: a dark slot across the face under the brow, three hot eyes in a triangle, brow lip
     orbBand(t, kit.mech, O, rx * 1.025, ry * 1.0, rz * 1.025, 0.02, 0.17, 0.08, 2, 20);
+    // Flank stiffeners and a separate optical prow bridge the
+    // pressure vessel to its widely spaced hardpoints.
+    both(s => castShell(t,kit.armor2,[0,oy,0],[u,u,s*u],[
+      [-1.006,0.004,0.127,0.078,0.216],[-0.656,-0.093,0.238,0.142,0.454],
+      [0.113,-0.046,0.271,0.186,0.471],[0.575,-0.04,0.179,0.176,0.373],
+      [0.963,-0.1,0.051,0.092,0.162],
+    ],4.16));
+    sight(t,kit,[0.887*u,oy-0.047*u,0],0.321*u,kit.armor);
     // a V of hot slits under the cowl's brow, a lamp eye at its point
     both((sd) => pbox(t, kit.hot, 0.03 * u, 0.026 * u, 0.15 * u, rx * 1.0, oy + 0.09 * u, sd * 0.09 * u, [0, sd * 0.5, -sd * 0.38]));
     t.cyl(kit.lamp, 0.028 * u, 0.028 * u, 0.03 * u, [rx * 1.005, oy + 0.03 * u, 0], 'x', 8);
