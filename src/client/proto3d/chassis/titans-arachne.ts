@@ -6,7 +6,7 @@ import { both, collar } from './shapes.ts';
 import { fineFor, frame, hose, piston, recessPanel, handrail } from './hs-kit.ts';
 import { ngonT, planLoftT, titanLift } from './hs-kit-titan.ts';
 import { torsoHP, torsoSlots, type TorsoSlots } from './torso-kit.ts';
-import { director } from './field-kit.ts';
+import { director, intercooler } from './field-kit.ts';
 import { weldedPlate, sight } from './vehicle-fittings.ts';
 
 function arachne(c: ChassisCtx): ChassisOut {
@@ -91,6 +91,19 @@ function buildMantle(t: Bld, c: ChassisCtx, ts: TorsoSlots, fine: boolean, heroR
       [.653, .28, 1.504, .611, 2.066], [1.928, .297, 1.273, .473, 1.697],
       [3.013, .36, .958, .273, 1.049], [3.684, .363, .7, .124, .763],
     ]);
+    // Forked mandibles below the recoil track house paired independent
+    // range finders with protected lines running back to the accumulator.
+    weldedPlate(t,kit.mech,[0,0,0],scale,[
+      [1.24,.398,.906,.291,2.139],[2.412,.243,.973,.399,1.851],
+      [3.741,.241,.791,.327,1.366],[4.18,.317,.567,.204,1.269],
+    ]);
+    weldedPlate(t,kit.armor,[0,0,0],scale,[
+      [1.521,.767,1.433,.339,2.084],[2.338,.716,1.388,.409,1.873],
+      [3.268,.67,1.056,.374,1.582],[4.294,.506,.68,.22,1.264],
+    ]);
+    sight(t,kit,[3.793,.673,1.416*s],.492,kit.shell);
+    piston(t,kit,[1.664,.715,s*2.391],[3.811,.439,s*1.703],.116,.57,fine);
+    if (fine) hose(t,kit,[1.768,1.146,s*2.277],[3.777,.679,s*1.568],.049,.061,7,kit.metal);
     if (ts.armed(0)) {
       t.cylb(kit.mech, .308, 1.747, .041, [axle, axisY, s * .642], s > 0 ? 'z' : '-z', 16);
       t.cylb(kit.joint, .242, .144, .029, [axle, axisY, s * 2.366], s > 0 ? 'z' : '-z', 16);
@@ -117,7 +130,17 @@ function buildMantle(t: Bld, c: ChassisCtx, ts: TorsoSlots, fine: boolean, heroR
       t.cylb(kit.mech, .889, .167, .029, [.3, 1.033, 3.3 * s], 'y', 16);
       piston(t, kit, [-1.93, .873, 2.751 * s], [-.244, .619, 4.237 * s], .083, .56, fine);
     } else {
-      recessPanel(t, kit, frame([-1.217, 1.445, s * 2], [0, 1, 0]), 1.096, .603, .064, { slats: 7 });
+      // Swept heat exchangers occupy the unused stub wings.
+      weldedPlate(t,kit.armor2,[0,0,0],scale,[
+        [-3.847,.593,.881,.197,1.814],[-2.839,.432,1.489,.578,2.282],
+        [-1.777,.422,1.84,.69,2.531],[-.927,.733,1.638,.573,2.452],
+        [-.232,.751,1.204,.184,2.377],
+      ]);
+      intercooler(t,kit,-1.792,1.59,s*2.563,1.806,.986,.407,true);
+      recessPanel(t,kit,frame([-1.944,1.094,s*3.13],[0,.19,s]),1.164,.616,.105,{slats:7});
+      hose(t,kit,[-3.934,1.144,s*1.54],[-2.03,1.368,s*2.827],.106,-.154,8,kit.metal);
+      if(fine) handrail(t,kit,[[-2.558,1.846,s*2.739],[-1.811,1.958,s*2.981],
+        [-1.002,1.797,s*2.806]],.025,.243);
       piston(t, kit, [-1.728, .676, s * 2.535], [.464, .762, s * 2.653], .091, .539, fine);
     }
   });
