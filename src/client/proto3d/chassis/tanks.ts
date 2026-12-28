@@ -321,7 +321,7 @@ function colossus(c: ChassisCtx): ChassisOut {
   const X = (f: number) => f * kx, Z = (f: number) => f * kz;
   const G = 0.05 * k, deckY = y0 + .898, pTop = y0 + 1.081;
   // ---- frame: dark keel the modules sit on (shows in every gap)
-  block(b, kit.mech, X(-0.1), y0, 0, X(3.7), Z(1.3), 0.3, { ch: 0.1 * k, bev: 0.03 * k, bot: 0.04 * k });
+  block(b, kit.mech, X(-0.1), y0, 0, X(3.13), Z(1.15), 0.3, { ch: 0.1 * k, bev: 0.03 * k, bot: 0.04 * k });
   // ---- centre module (team colour)
   const cX0 = X(-1.45), cX1 = X(1.15), cW = Z(1.04);
   weldedPlate(b,kit.armor,[0,y0,0],[kx,1,kz],[
@@ -342,28 +342,37 @@ function colossus(c: ChassisCtx): ChassisOut {
     const origin: V3 = [0, y0, 0], scale: V3 = [kx, 1, s * kz];
     weldedPlate(b, kit.mech, origin, scale, [
       [-1.863, .028, .246, .237, .895], [-1.433, -.022, .313, .498, .93],
-      [.998, -.015, .287, .469, .976], [1.692, .06, .188, .317, .877],
+      [.769, -.015, .287, .438, .965], [1.351, .06, .188, .236, .808],
     ]);
     weldedPlate(b, kit.armor2, origin, scale, [
       [.699, .132, .251, .376, .778], [1.074, .063, .43, .436, .704],
-      [1.566, .086, .348, .363, .688], [1.897, .098, .187, .184, .474],
+      [1.515, .086, .348, .214, .587], [1.857, .098, .187, .096, .428],
     ]);
     weldedPlate(b, kit.armor, origin, scale, [
       [-1.938, .174, .302, .217, .869], [-1.723, .124, .464, .365, .897],
       [-1.421, .13, .503, .371, .933], [-1.117, .082, .347, .227, .998],
     ]);
-    piston(b, kit, [X(1.016), y0+.39, s*Z(.637)], [X(1.711), y0+.222, s*Z(.816)], .047*k, .58, fine);
+    piston(b, kit, [X(1.016), y0+.39, s*Z(.637)], [X(1.711), y0+.222, s*Z(.524)], .047*k, .58, fine);
     recessPanel(b, kit, frame([X(-1.589), y0+.489, s*Z(.903)], [-.132,1,0]),
       .319*kx, .416*kz, .049*k, { slats: 5, frame: kit.armor2 });
   });
-  // ---- nose module: light wedge, dark lower plate, caged lamps
-  const nX0 = cX1 + G, nX1 = X(2.02), nl = nX1 - nX0;
-  weldedPlate(b, kit.shell, [0, y0, 0], [kx, 1, kz], [
-    [.806,.182,.861,.373], [1.264, .088, .751, .548], [1.551, .068, .553, .468],
-    [1.842, 0.073, 0.304, 0.379], [2.037, 0.096, 0.191, 0.309],
+  // Raking keel beyond the forward drives. The shallow split brow
+  // continues the angles of the two casemates into a narrow central prow.
+  const nX0 = cX1 + G, nX1 = X(2.61), nl = nX1 - nX0;
+  weldedPlate(b,kit.armor2,[0,y0,0],[kx,1,kz],[
+    [.889,.078,.735,.442],[1.338,.029,.642,.523],[1.942,.058,.412,.394],
+    [2.368,.091,.329,.274],[2.611,.199,.25,.123],
   ]);
-  block(b, kit.armor2, X(1.86), y0 + 0.02, 0, X(0.36), Z(0.8), 0.14, { top: [0.6, 0.9], shift: [-X(0.05), 0], ch: 0.05 * k, bev: 0.015 * k });
-  both((s) => cagedLamp(b, kit, frame([X(1.72), y0 + 0.36, s * Z(0.36)], [0, 1, 0], [1, 0, 0]), 0.07 * k, fine));
+  both(s => {
+    weldedPlate(b,kit.shell,[0,y0,0],[kx,1,s*kz],[
+      [.806,.326,.861,.154,.252],[1.264,.157,.789,.29,.304],
+      [1.548,.148,.647,.303,.326],[2.023,.169,.526,.217,.244],
+      [2.378,.216,.438,.132,.159],[2.568,.244,.359,.061,.092],
+    ]);
+    beam(b,kit.joint,[X(1.417),y0+.289,s*Z(.604)],[X(2.481),y0+.269,s*Z(.208)],.055*k,.093*k);
+    cagedLamp(b,kit,frame([X(2.185),y0+.476,s*Z(.188)],[.248,1,0]),.071*k,fine);
+  });
+  sight(b,kit,[X(2.432),y0+.306,0],.196*k,kit.armor2);
   // ---- rear engine module (dark), grilles on top, twin exhaust stacks out the back
   const rX0 = X(-2.02), rX1 = cX0 - G, rl = rX1 - rX0, rh = 0.46;
   block(b, kit.armor2, (rX0 + rX1) / 2, y0 + 0.08, 0, rl, Z(1.1), rh, { top: [0.9, 0.88], ch: 0.1 * k, bev: 0.03 * k });
@@ -570,21 +579,27 @@ function juggernaut(c: ChassisCtx): ChassisOut {
   // mine plough: two V halves of toothed blades across the front, on push arms and rams
   const pw = yt * 0.78;
   both((s) => {
-    const a: P2 = [1.78 * kx, 0], e: P2 = [0.72 * kx, s * 2.0 * kz];
+    const a: P2 = [2.348 * kx, 0], e: P2 = [.889 * kx, s * 1.824 * kz];
     const len = Math.hypot(e[0] - a[0], e[1] - a[1]), yaw = Math.atan2(s * (e[0] - a[0]), s * (e[1] - a[1]));
     const M = new THREE.Matrix4().makeRotationY(yaw).multiply(new THREE.Matrix4().makeRotationZ(0.35)).setPosition((a[0] + e[0]) / 2, 0.04 * k + pw / 2, (a[1] + e[1]) / 2);
-    b.g(bevBox(0.05 * k, pw, len, 0.01 * k), kit.armor2, M);
-    b.g(new THREE.BoxGeometry(0.03 * k, 0.04 * k, len * 0.96), kit.hazard, M.clone().multiply(new THREE.Matrix4().makeTranslation(0.031 * k, pw / 2 - 0.02 * k, 0)));
-    const nT = 6;
+    b.g(bevBox(.096 * k, pw, len, .018 * k), kit.armor2, M);
+    b.g(new THREE.BoxGeometry(0.03 * k, 0.04 * k, len * 0.96), kit.hazard, M.clone().multiply(new THREE.Matrix4().makeTranslation(.054 * k, pw / 2 - 0.02 * k, 0)));
+    const nT = 7;
     for (let i = 0; i < nT; i++) {
       const zz = -len / 2 + (len * (i + 0.5)) / nT;
-      const shoe = sub(M, 0.025 * k, -0.035 * k, zz);
+      const shoe = sub(M, .049 * k, -0.035 * k, zz);
       armorPlate(b, kit, kit.joint, sub(shoe, 0, 0, 0, 0, 0, -Math.PI / 2),
         rectP(pw * 0.69, len / nT * 0.93, 0.028 * k), 0.032 * k, { standoff: 0.006 * k });
       b.g(new THREE.BoxGeometry(0.16 * k, 0.04 * k, 0.085 * k), kit.steel, M.clone().multiply(new THREE.Matrix4().makeTranslation(0.08 * k, -pw / 2 + 0.005, zz)).multiply(new THREE.Matrix4().makeRotationZ(-0.6)));
     }
-    beam(b, kit.mech, [1.30 * kx, 0.1 * k + pw * 0.5, s * 0.8 * kz], [0.95 * kx, y0 + 0.05 * k, s * 1.2 * kz], 0.08 * k, 0.09 * k);
-    piston(b, kit, [1.15 * kx, d1 - 0.04 * k, s * 0.7 * kz], [1.39 * kx, 0.04 * k + pw * 0.9, s * 0.62 * kz], 0.03 * k, 0.55, fine);
+    // Separate push beams leave daylight behind both blade halves.
+    for (const f of [.24, .76]) {
+      const x = a[0] + (e[0] - a[0]) * f, z = e[1] * f;
+      const pin: V3 = [x - .058*k, .04*k + pw*.56, z];
+      beam(b,kit.mech,pin,[x - .944*k, y0 + .081*k, z],.143*k,.139*k);
+      piston(b,kit,[x - .896*k,d1 - .049*k,z],pin,.058*k,.57,fine);
+      b.cylb(kit.joint,.081*k,.236*k,.009*k,[pin[0],pin[1],pin[2]-.118*k],'z',14);
+    }
     cagedLamp(b, kit, frame([0.8 * kx, d1, s * 1.45 * kz], [0, 1, 0], [1, 0, 0]), 0.08 * k, fine);
   });
   // commander's cupola (front left, clear of the citadel's sweep), driver's periscopes, crew hatch
