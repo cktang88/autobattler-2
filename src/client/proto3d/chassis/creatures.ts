@@ -341,11 +341,11 @@ function tailgunCrawler(c: ChassisCtx): ChassisOut {
     intercooler(b,kit,.811*u,by+.59*u,1.022*s*u,.61*u,.589*u,.184*u);
     cagedLamp(b,kit,frame([2.048*u,by+.252*u,.977*s*u],[0,1,0]),.095*u,fine);
   });
-  camera(b,kit,2.36*u,by+.014*u,0,.571*u);
+  camera(b,kit,1.687*u,by+.034*u,0,.449*u);
   both(s => {
     // Replaceable wedge panels follow the slope of the driver enclosure.
-    armorPlate(b,kit,kit.armor2,frame([1.329*u,by+.564*u,.291*s*u],[.389,1,.213*s]),
-      trapP(.774*u,.34*u,.427*u,.049*u),.064*u);
+    armorPlate(b,kit,kit.armor2,frame([1.302*u,by+.517*u,.283*s*u],[.674,1,.213*s]),
+      trapP(.649*u,.268*u,.396*u,.049*u),.064*u);
     grille(b,kit,frame([2.354*u,by+.013*u,s*.939*u],[1,0,0],[0,0,1]),
       .381*u,.162*u,.038*u,3);
   });
@@ -452,6 +452,25 @@ function saucerDisc(c: ChassisCtx): ChassisOut {
       [.627,.007,.808,.238,.252],[1.067,.006,.815,.176,.204],[1.548,-.086,.86,.149,.243]],u,by,s);
     mantle(b,kit.armor,[[-.41,.173,.768,.086,.229],[.383,.191,.814,.103,.228],
       [1.043,.19,.808,.068,.182],[1.49,.064,.857,.071,.179]],u,by,s);
+    // The lift fans are carried on swept spars behind the gun axis.
+    // Their annular shrouds have a real opening around the drive hub.
+    const pos = (x:number,y:number,z:number): V3 => [x*u,by+y*u,s*z*u];
+    mantle(b,kit.armor,[[-1.329,.106,1.147,.074,.178],[-.914,.128,.979,.182,.274],
+      [-.367,.109,.901,.146,.247],[.19,.04,.924,.073,.144]],u,by,s);
+    const fx = -1.034*u, fz = 1.423*s*u;
+    b.lathe(kit.armor2,[[.294*u,.161*u],[.294*u,-.087*u],[.322*u,-.143*u],[.417*u,-.097*u],
+      [.438*u,.062*u],[.394*u,.191*u],[.329*u,.211*u],[.294*u,.161*u]],[fx,by,fz],'y',28);
+    b.cyl(kit.joint,.116*u,.129*u,.246*u,[fx,by,fz],'y',16);
+    for(let i=0;i<9;i++){
+      const a = i*Math.PI*2/9;
+      b.box(kit.trim,.231*u,.042*u,.089*u,fx+.208*u*Math.cos(a),by,fz-.208*u*Math.sin(a),0,[.33,a,0]);
+    }
+    for(const dx of [-.243,.243]) beam(b,kit.mech,[fx,by+.088*u,fz],[fx+dx*u,by+.121*u,fz+.188*s*u],.047*u,.055*u);
+    beam(b,kit.mech,[fx,by+.088*u,fz],[fx,by+.145*u,fz-.329*s*u],.058*u,.072*u);
+    piston(b,kit,pos(-.653,.078,1.327),pos(.351,.019,1.006),.059*u,.47,fine);
+    armorPlate(b,kit,kit.shell,frame(pos(.424,.044,1.028),[0,.29,s],[1,0,-.063*s]),
+      trapP(.979*u,.314*u,.22*u,.068*u),.052*u);
+    grille(b,kit,frame(pos(.64,.257,.819),[.069,1,0]),.498*u,.226*u,.051*u,6);
     intercooler(b,kit,-.763*u,by+.218*u,s*.707*u,.58*u,.411*u,.089*u,true);
     b.cylb(kit.metal,.135*u,.191*u,.019*u,[-1.24*u,by,s*.655*u],'x',16);
     b.cyl(kit.joint,.112*u,.112*u,.195*u,[-1.249*u,by,s*.655*u],'x',16);
@@ -583,6 +602,19 @@ function landtrain(c: ChassisCtx): ChassisOut {
     b.box(kit.glass,.047,.075,.302,lx+.88,by+.438,s*.153,.013,[0,0,-.358]);
     piston(b,kit,[lx+.37,by+.011,s*.898],[lx+1.288,by+.043,s*.779],.048,.6,fine);
   });
+  // Split mine plough. The central camera looks down the channel
+  // between two raked blades on independently suspended shoes.
+  both(s => {
+    mantle(b,kit.mech,[[lx+.319,.061,.826,.125,.121],[lx+.836,.004,.899,.176,.147],
+      [lx+1.616,-.096,.792,.091,.091]],1,by,s);
+    mantle(b,kit.armor,[[lx+.949,-.029,1.066,.076,.098],[lx+1.142,.021,1.02,.199,.154],
+      [lx+1.576,.047,.687,.24,.283],[lx+1.782,-.022,.437,.181,.229],
+      [lx+1.892,-.119,.244,.09,.088]],1,by,s);
+    beam(b,kit.steel,[lx+1.264,by-.156,s*1.113],[lx+1.916,by-.184,s*.186],.068,.099);
+    jointDrum(b,kit,[lx+.745,by+.053,s*1.012],.119,.119,'z');
+    piston(b,kit,[lx+.764,by+.126,s*.984],[lx+1.347,by+.188,s*.865],.053,.569,fine);
+    if(fine) cableBundle(b,kit,[lx+.159,by+.143,s*.808],[lx+.707,by+.087,s*.98],.022,[0,1,0],2,.139);
+  });
   // The front engine ventilates through the raked glacis. A separate
   // armoured cowl shields the driver's sights on long exposed approaches.
   grille(b,kit,frame([lx+1.115,by+.352,0],[.487,1,0]),.411,.563,.066,6);
@@ -608,6 +640,16 @@ function landtrain(c: ChassisCtx): ChassisOut {
     const cb = new Bld();
     const s = cr.z < 0 ? -1 : 1, zg = Math.abs(cr.z);
     trainCar(cb, kit, fine, by, ysOf(i), s, zg, cr.m?.r ?? 0.75, i % 2 === 0, i === cars.length - 1);
+    // Individual armored arches bridge the wheels on each moving car.
+    both(side => {
+      const z = side===s ? .824 : .617;
+      mantle(cb,kit.armor2,[[-.346,.038,z,.07,.104],[-.209,.113,z,.161,.19],
+        [.154,.129,z,.167,.2],[.338,.069,z,.088,.128]],1,by,side);
+      beam(cb,kit.joint,[0,by+.053,side*.325],[0,by+.077,side*z],.256,.126);
+      armorPlate(cb,kit,kit.armor,frame([0,by+.121,side*(z+.171)],[0,.221,side]),
+        trapP(.541,.261,.341,.064),.063);
+      if(fine) grille(cb,kit,frame([0,by+.278,side*z],[0,1,0]),.337,.19,.04,4);
+    });
     if (cr.m) seated.add(cr.m);
     else {
       // Low ammunition cassettes fill unused bays, dropping down behind
