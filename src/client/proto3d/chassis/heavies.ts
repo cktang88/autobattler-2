@@ -5,8 +5,9 @@ import { geoDetail, type P2, type V3 } from '../geo.ts';
 import type { MatLike } from '../materials.ts';
 import { registerChassis, type ChassisCtx, type ChassisOut, type Hip, type MountSpec } from './registry.ts';
 import { beam, block, both, collar } from './shapes.ts';
-import { fineFor } from './hs-kit.ts';
-import { sight, radiator } from './vehicle-fittings.ts';
+import { smokeLaunchers, piston, fineFor } from './hs-kit.ts';
+import { director, intercooler } from './field-kit.ts';
+import { sight, radiator, weldedPlate } from './vehicle-fittings.ts';
 import { frame, crewHatch, handrail, ladder, towHooks } from './hs-kit.ts';
 import { grille, ringSeat } from './hs-kit-vehicles.ts';
 
@@ -101,6 +102,25 @@ function goliath(c: ChassisCtx): ChassisOut {
     b.box(kit.trim,.06*kx,.121*k,.304*kz,...P(2.82,.183,.785),.018*k);
     if (fine) towHooks(b,kit,frame(P(2.841,.18,.785),[1,0,0],[0,0,1]),.171*kz,.075*k);
 
+    // Independent ram modules buttress the bow over the front trucks.
+    // The optical bar remains in shadow under each armoured eyebrow.
+    const root: V3 = [0,ya,s*1.336*kz], scale: V3 = [kx,k,s*kz];
+    weldedPlate(b,kit.armor2,root,scale,[
+      [.25,.118,.741,.32],[.834,.173,1.037,.449],
+      [1.838,.21,.744,.452,.122],[2.607,.149,.432,.241,.167],
+    ]);
+    weldedPlate(b,kit.armor,root,scale,[
+      [1.186,.468,.944,.343,.083],[1.701,.449,.903,.429,.128],
+      [2.483,.324,.611,.363,.154],[2.79,.344,.409,.216,.118],
+    ]);
+    b.box(kit.glass,.053*k,.104*k,.465*k,...P(2.554,.327,1.482),.016*k);
+    piston(b,kit,P(.637,.617,1.869),P(2.226,.361,1.87),.082*k,.63,fine);
+    if (fine) {
+      smokeLaunchers(b,kit,frame(P(1.297,.71,1.855),[.252,.537,s]),4,.056*k);
+      handrail(b,kit,[P(1.766,.991,1.643),P(2.344,.748,1.641)],.014*k,.173*k);
+      for (const dx of [1.874,2.18]) b.box(kit.joint,.051*k,.053*k,.417*k,
+        ...P(dx,.849-(dx-1.874)*.5,.74),.013*k,[0,0,-.462]);
+    }
     // Continuous load beam and two raised side barbettes with removable
     // armour blocks stepping forward to the front bogie deck.
     cheek(kit.mech,s,.812,.951,[
@@ -135,12 +155,13 @@ function goliath(c: ChassisCtx): ChassisOut {
         if (fine) b.box(kit.joint,.228*kx,.05*k,.044*kz,...P(u,.133,2.137),.008*k);
       }
     }
-    b.box(kit.mech,.265*kx,.15*k,.429*kz,...P(2.123,.227,1.662),.028*k);
-    b.box(kit.lamp,.019*kx,.046*k,.215*kz,...P(2.26,.22,1.662),.006*k);
+    b.box(kit.lamp,.024*kx,.043*k,.194*kz,...P(2.591,.331,1.475),.006*k);
+    intercooler(b,kit,-1.861*kx,ya+1.178*k,s*1.354*kz,.783*kx,.542*kz,.266*k,true);
     b.cylb(kit.joint,.408*k,.141*k,.023*k,[shX,shY-.141*k,z],'y',24);
     if (!c.mounts.some(m => Math.hypot(m.x-shX,m.z-z) < m.r + .25*k)) {
-      radiator(b,kit,[shX,shY,z],.337*k);
-      sight(b,kit,[shX+.34*kx,shY-.05*k,z],.31*k);
+      if (s > 0) director(b,kit,shX,shY,z,.342*k);
+      else radiator(b,kit,[shX,shY,z],.337*k);
+      sight(b,kit,[shX+.411*kx,shY-.091*k,z],.298*k);
     }
     // Twin ducted exhausts stand clear of the rear centre mount.
     cheek(kit.armor2,s,.51,1.145,[[-2.349,.162],[-2.349,1.03],[-1.916,1.221],[-1.415,1.224],[-1.361,.161]]);
