@@ -890,6 +890,63 @@ export function emitter(C: WCtx): void {
 }
 
 // ---- rail driver ---------------------------------------------------------------------------------------------------
+/** Independent laminated rail pair for one Spinal Mass Driver exit.
+ * Four corner ties keep the sabot path open through both restraint yokes. */
+function spinalRails(C: WCtx, start: number, end: number, z: number, a: number) {
+  const { rc, kit } = C;
+  const span = end - start, fine = geoDetail() >= 1;
+  const x = (f: number) => start + span * f;
+  for (const s of [-1, 1]) {
+    const spar = (f: number, rise: number, height: number, width: number) =>
+      rbox(x(f), s * a * rise, z, height * a, width * a, 10, 3.45);
+    // The steel rail sits on a tapered insulator that loses depth toward
+    // the tip. The projectile rides on a narrow, replaceable wear strip.
+    sloft(rc, kit.joint, [
+      spar(0, 1.16, 0.63, 1.06), spar(0.295, 1.14, 0.61, 0.97),
+      spar(0.534, 0.937, 0.408, 0.68), spar(0.913, 0.863, 0.34, 0.63),
+      spar(1, 0.821, 0.3, 0.6),
+    ]);
+    bx(rc, kit.steel, x(0.5), s * a * 0.471, z, span, a * 0.22, a * 1.14);
+    sloft(rc, kit.hull2, [
+      spar(0.043, 1.19, 0.52, 1.12), spar(0.112, 1.36, 0.823, 1.292),
+      spar(0.218, 1.32, 0.77, 1.236), spar(0.293, 1.335, 0.546, 1.064),
+      spar(0.419, 1.24, 0.329, 0.73),
+    ]);
+    sloft(rc, kit.hull, [
+      spar(0.732, 1.13, 0.198, 0.598), spar(0.806, 1.145, 0.405, 0.865),
+      spar(0.853, 1.128, 0.454, 0.893), spar(0.927, 1.018, 0.299, 0.674),
+    ]);
+    jacket(rc, kit.metal, x(0.939), end, s * a * 0.926, z, a * 0.883, a * 1.51, 0.74);
+    for (const side of [-1, 1]) {
+      const off = side * a;
+      rc.strut(kit.fitting, [x(0.228), s * a * 1.29, z + off], [x(0.83), s * a * 0.9, z + off * 0.67],
+        a * 0.153, a * 0.091, 8);
+      if (fine) bx(rc, kit.metal, x(0.969), s * a * 0.91, z + off * 0.694,
+        span * 0.023, a * 0.173, a * 0.121);
+    }
+    if (fine) {
+      jacket(rc, kit.trim, x(0.105), x(0.222), s * a * 2.074, z, a * 0.279, a * 1.67);
+      for (let i = 0; i < 5; i++) bx(rc, kit.metal, x(0.119 + i * 0.021),
+        s * a * (2.242 - i * 0.008), z, a * 0.23, a * 0.16, a * 1.31, [0, 0, s * 0.4]);
+    }
+  }
+  for (const f of [0.304, 0.795]) {
+    const w = f < 0.5 ? 1.085 : 0.844;
+    for (const s of [-1, 1]) {
+      // Crossheads above and below the bore attach to inclined side ties.
+      jacket(rc, kit.metal, x(f) - a * 0.61, x(f) + a * 0.53,
+        s * a * 1.64 * w, z, a * 0.541, a * 2.45 * w);
+      const side = z + s * a * w;
+      rc.strut(kit.trim, [x(f) - a * 0.25, a * 1.68 * w, side],
+        [x(f) + a * 0.25, -a * 1.68 * w, side], a * 0.26, a * 0.26, 8);
+      if (fine) for (const top of [-1, 1]) {
+        drum(rc, kit.steel, x(f) - top * a * 0.25, top * a * 1.64 * w,
+          side + s * a * 0.242 - a * 0.057, a * 0.159, a * 0.114, 6, 'z');
+      }
+    }
+  }
+}
+
 /** The armoured breech elevates on the standard yoke. The silver recoil
  *  slide, insulated spars, compression collars and muzzle travel together. */
 export function railDriver(C: WCtx): void {
@@ -977,6 +1034,11 @@ export function railDriver(C: WCtx): void {
     // Two exposed conductors bridge the acceleration gap. Short shoes
     // carry the load across the opening, leaving daylight down the barrel.
     const start = base + a * 2;
+    if (C.mod.id === 'massdriver') {
+      spinalRails(C, start, end, z, a);
+      C.muzzle(end + a * 0.04, 0, z);
+      continue;
+    }
     const span = end - start, mid = start + span / 2;
     for (const s of [-1, 1]) {
       const spar = (f: number, rise: number, height: number, width: number) =>
