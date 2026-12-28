@@ -73,9 +73,12 @@ function warlord(c: ChassisCtx): ChassisOut {
   const hy = ty1 + 0.12 * k;
   b.cylb(kit.mech, 0.19 * k, 0.27 * k, 0.025 * k, [0.13 * k, ty1 - 0.08 * k, 0], 'y', 12);
   block(b, kit.joint, 0.18 * k, hy, 0, 0.53 * k, 0.52 * k, 0.46 * k, { ch: 0.13 * k, bot: 0.07 * k });
-  block(b, kit.armor, 0.2 * k, hy + 0.31 * k, 0, 0.71 * k, 0.64 * k, 0.245 * k,
-    { ch: 0.12 * k, top: [0.72, 0.84], shift: [-0.08 * k, 0], bev: 0.04 * k });
-  b.box(kit.panel, 0.45 * k, 0.058 * k, 0.132 * k, 0.14 * k, hy + 0.55 * k, 0, 0.018 * k);
+  b.loft(kit.armor, [[-0.208, 0.278, 0.116, 0.188], [-0.105, 0.361, 0.162, 0.312],
+    [0.12, 0.439, 0.141, 0.357], [0.299, 0.418, 0.147, 0.347], [0.521, 0.368, 0.072, 0.295],
+    [0.632, 0.322, 0.025, 0.213]]
+    .map(([x, y, h, w]) => ellRing(x * k, hy + y * k, 0, h * k, w * k, 20, 2.81)));
+  armorPlate(b, kit, kit.armor2, frame([0.092 * k, hy + 0.571 * k, 0], [0, 1, 0]),
+    trapP(0.397 * k, 0.12 * k, 0.198 * k, 0.027 * k), 0.027 * k);
   block(b, kit.glass, 0.388 * k, hy + 0.177 * k, 0, 0.224 * k, 0.51 * k, 0.142 * k, { ch: 0.065 * k });
   b.box(kit.glow, 0.046 * k, 0.071 * k, 0.384 * k, 0.519 * k, hy + 0.247 * k, 0, 0.008 * k);
   block(b, kit.armor2, 0.445 * k, hy - 0.018 * k, 0, 0.246 * k, 0.275 * k, 0.2 * k, { top: [1, 0.75], bot: 0.03 * k });

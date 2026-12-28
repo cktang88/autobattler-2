@@ -25,27 +25,39 @@ export function mechArmHS(b: Bld, kit: Kit, side: number, sh: V3, el: V3, pod0: 
   armorPlate(b, kit, kit.armor, frame([mid[0], mid[1], mid[2] + side * t * 0.42], [0, 0, side], [el[0] - sh[0], el[1] - sh[1], el[2] - sh[2]]), rectP(len * 0.7, t * 1.7, t * 0.25), t * 0.3, { standoff: t * 0.1, gap: t * 0.2 });
   jointDrum(b, kit, el, t * 0.8, t * 1.4, 'z');
   const [px, py, pz] = pod0;
-  // forearm pod: dark core, a top armour plate (the weapon seats on it), outer cheek plate, glow strip
-  block(b, kit.mech, px, py, pz, podL * 0.94, podW * 0.82, podH * 0.78, { top: [0.92, 0.9], shift: [-podL * 0.02, 0], ch: podW * 0.14, bev: podH * 0.06 });
-  const top = py + podH * 0.78;
-  const so = podH * 0.04, th = podH * 0.13;
-  armorPlate(b, kit, kit.armor, frame([px + podL * 0.02, top, pz], [0, 1, 0]), trapP(podL * 0.96, podW * 0.8, podW, podW * 0.12), th, { standoff: so, gap: podW * 0.07 });
-  armorPlate(b, kit, kit.armor2, frame([px, py + podH * 0.42, pz + side * podW * 0.41], [0, 0, side]), rectP(podL * 0.82, podH * 0.5, podH * 0.08), podH * 0.1, { standoff: podH * 0.03 });
-  glow(b, kit, px + podL * 0.1, py + podH * 0.22, pz + side * podW * 0.46, podL * 0.36, podH * 0.05, podW * 0.04);
-  // Feed cassette inside the armored cheek. The end cap, trunnion and
-  // protected cable follow the wrist width when the fitted weapon changes.
-  const outerZ = pz + side * podW * 0.41;
-  const pivot: V3 = [px - podL * 0.28, py + podH * 0.44, outerZ + side * podH * 0.15];
-  jointDrum(b, kit, pivot, podH * 0.27, podH * 0.18);
-  recessPanel(b, kit, frame([px + podL * 0.11, pivot[1], pivot[2]], [0, 0, side], [0, 1, 0]),
-    podH * 0.37, podL * 0.4, podH * 0.074, { slats: 5, frame: kit.joint, slatMat: kit.panel });
-  armorPlate(b, kit, kit.panel, frame([px + podL * 0.454, py + podH * 0.4, pz], [1, 0, 0], [0, 0, 1]),
-    trapP(podW * 0.71, podH * 0.68, podH * 0.57, podH * 0.1), podH * 0.13);
-  if (fine) hose(b, kit, [el[0], el[1], el[2] + side * t * 0.57],
-    [pivot[0], pivot[1] + podH * 0.18, pivot[2]], podH * 0.056, 0.06);
+  // A forearm narrows from elbow to wrist. Keep the back of the hand
+  // underneath the bearing and leave a cutout for the ram on the inside.
+  const span = (x: number, y: number, z: number): V3 =>
+    [px + x * podL, py + y * podH, pz + side * z * podW];
+  const station = ([x, y, z, h, w]: number[]) => ellRing(...span(x, y, z), h * podH, w * podW, 16, 2.75);
+  b.loft(kit.mech, [
+    [-0.53, 0.5, 0, 0.24, 0.2], [-0.38, 0.51, 0, 0.42, 0.38],
+    [0.07, 0.435, 0, 0.42, 0.355], [0.32, 0.387, 0, 0.365, 0.3],
+    [0.445, 0.214, 0, 0.243, 0.245], [0.49, 0.195, 0, 0.165, 0.191],
+  ].map(station));
+  // The shell rides outside the trunnion. The tapered lip stops above the
+  // knuckles, leaving the wrist roll joint exposed beneath it.
+  b.loft(kit.armor, [
+    [-0.53, 0.71, 0.245, 0.163, 0.14], [-0.38, 0.61, 0.316, 0.39, 0.223],
+    [-0.1, 0.51, 0.33, 0.448, 0.192], [0.18, 0.486, 0.307, 0.363, 0.143],
+    [0.426, 0.59, 0.231, 0.132, 0.11], [0.469, 0.631, 0.212, 0.061, 0.081],
+  ].map(station));
+  const pivot = span(-0.302, 0.52, 0.497);
+  jointDrum(b, kit, pivot, podH * 0.295, podH * 0.19);
+  piston(b, kit, span(-0.411, 0.421, -0.324), span(0.388, 0.242, -0.267), podH * 0.117, 0.61, fine);
+  b.cylb(kit.joint, podH * 0.323, podL * 0.135, podH * 0.021, span(0.368, 0.274, 0), 'x', 18);
+  b.cylb(kit.armor2, podH * 0.347, podL * 0.059, podH * 0.023, span(0.419, 0.274, 0), 'x', 18);
+  armorPlate(b, kit, kit.armor2, frame(span(0.034, 0.743, 0), [0, 1, 0]),
+    trapP(podL * 0.658, podW * 0.646, podW * 0.825, podW * 0.133), podH * 0.207);
+  if (fine) {
+    recessPanel(b, kit, frame(span(0.014, 0.578, 0.481), [0.19, 0.11, side], [0, 1, 0]),
+      podH * 0.333, podL * 0.319, podH * 0.054, { slats: 4, frame: kit.armor2, slatMat: kit.joint });
+    hose(b, kit, [el[0], el[1], el[2] + side * t * 0.57],
+      [pivot[0], pivot[1] + podH * 0.18, pivot[2]], podH * 0.056, 0.06);
+  }
   // elbow actuator: piston from the upper arm frame to the pod back
   piston(b, kit, [sh[0] - t * 0.2, sh[1] - len * 0.3, sh[2] - side * t * 0.5], [px - podL * 0.42, py + podH * 0.62, pz - side * podW * 0.3], t * 0.24, 0.55, fine);
-  return top + so + th;
+  return py + podH * 0.95;
 }
 
 // ---- shared mech-torso plumbing ------------------------------------------------------------------------------------------
@@ -148,14 +160,21 @@ function strider(c: ChassisCtx): ChassisOut {
     b.cylb(kit.joint, 0.078, 0.065, 0.01, [-0.3, hip + 0.862, s * 0.19], 'y', 12);
     b.cyl(kit.trim, 0.055, 0.055, 0.01, [-0.3, hip + 0.923, s * 0.19], 'y', 12);
   });
-  // Continuous breastplate spans the two vent housings and shields the sternum.
-  b.loft(kit.armor2, [[0.156, 0.563, 0.177, 0.31], [0.299, 0.541, 0.165, 0.301],
-    [0.363, 0.511, 0.134, 0.226], [0.411, 0.478, 0.071, 0.086]]
-    .map(([x, y, h, w]) => ellRing(x, hip + y, 0, h, w, 16, 3.7)));
-  armorPlate(b, kit, kit.armor, frame([0.385, hip + 0.53, 0], [1, 0.48, 0], [0, 0, 1]),
-    trapP(0.42, 0.112, 0.183, 0.04), 0.028);
-  b.box(kit.mech, 0.097, 0.173, 0.088, 0.376, hip + 0.572, 0, 0.022, [0, 0, 0.41]);
-  b.box(kit.hot, 0.026, 0.075, 0.036, 0.438, hip + 0.565, 0, 0.006, [0, 0, 0.41]);
+  // Projecting keel braces the rib cage. Its outer ridge splits to route
+  // the air into the two armoured intakes on either side of the collar.
+  b.loft(kit.armor2, [[0.156, 0.558, 0.211, 0.295], [0.261, 0.534, 0.205, 0.272],
+    [0.329, 0.512, 0.17, 0.199], [0.388, 0.473, 0.098, 0.105], [0.412, 0.437, 0.045, 0.061]]
+    .map(([x, y, h, w]) => ellRing(x, hip + y, 0, h, w, 16, 3.2)));
+  both(s => {
+    b.loft(kit.armor, [[0.158, 0.621, 0.338, 0.115, 0.087], [0.238, 0.563, 0.301, 0.122, 0.084],
+      [0.312, 0.508, 0.211, 0.129, 0.097], [0.395, 0.452, 0.115, 0.096, 0.081],
+      [0.415, 0.415, 0.083, 0.057, 0.043]]
+      .map(([x, y, z, h, w]) => ellRing(x, hip + y, s * z, h, w, 16, 2.65)));
+  });
+  b.cylb(kit.mech, 0.084, 0.084, 0.012, [0.323, hip + 0.564, 0], 'x', 18);
+  b.cylb(kit.joint, 0.065, 0.018, 0.007, [0.402, hip + 0.564, 0], 'x', 18);
+  b.cyl(kit.glass, 0.053, 0.053, 0.009, [0.419, hip + 0.564, 0], 'x', 18);
+  b.cyl(kit.hot, 0.026, 0.026, 0.003, [0.427, hip + 0.564, 0], 'x', 16);
 
   // Helmet: exposed neck bearing, cheek guards, black recessed visor and brow.
   b.cylb(kit.joint, 0.127, 0.175, 0.014, [0.04, neck - 0.066, 0], 'y', 14);
@@ -191,8 +210,11 @@ function strider(c: ChassisCtx): ChassisOut {
       [0.033, 0.026, 0.569, 0.162, 0.214], [0.148, -0.016, 0.592, 0.132, 0.188],
       [0.242, -0.118, 0.618, 0.042, 0.099]]
       .map(([x, y, z, h, w]) => ellRing(x, shoulder + y, s * z, h, w, 20, 2.75)));
-    armorPlate(b, kit, kit.armor2, frame([-0.05, shoulder, s * 0.724], [0, 0.38, s]),
-      trapP(0.428, 0.27, 0.338, 0.036), 0.045);
+    // The guard flares down and out from the outermost edge of each duct.
+    b.loft(kit.armor2, [[-0.291, 0.026, 0.666, 0.081, 0.071], [-0.174, -0.006, 0.708, 0.161, 0.112],
+      [0.016, -0.034, 0.748, 0.168, 0.087], [0.178, -0.109, 0.737, 0.082, 0.042]]
+      .map(([x, y, z, h, w]) => ellRing(x, shoulder + y, s * z, h, w, 16, 2.7)));
+    jointDrum(b, kit, [-0.094, shoulder - 0.058, s * 0.809], 0.072, 0.052, 'z');
     // Swept shoulder cowls surround a duct running outboard of the neck.
     intercooler(b, kit, 0.005, shoulder + 0.125, s * 0.57, 0.43, 0.292, 0.132);
     piston(b, kit, [-0.2, shoulder - 0.048, s*0.68], [-0.23, el[1], az], 0.034, 0.65, true);
