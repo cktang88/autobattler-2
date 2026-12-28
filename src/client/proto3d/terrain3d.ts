@@ -4,6 +4,7 @@
 
 import * as THREE from 'three';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
+import { landmarks, type Biome } from './landmarks.ts';
 import { Bld } from './geo.ts';
 import { paint, rng } from './materials.ts';
 
@@ -60,6 +61,11 @@ function makeMaps(w: number, h: number, pad: number, o: Required<Pick<TerrainOpt
   const soil = frost ? [99, 92, 76] : grass ? [141, 101, 89] : [98, 89, 71];
   const cover = frost ? [147, 136, 112] : grass ? [126, 111, 91] : [130, 117, 91];
   const k = 1 / PPC;
+  // Freight routes widen into cuts in the perimeter. Precompute each
+  // centreline once. Paint the ruts into both maps before the old craters.
+  const roads = !o.grid;
+  const east = Float32Array.from({ length: H }, (_, y) => W*.5*k + haulRoad(y*k - h/2, h - pad*2, w - pad*2, true));
+  const north = Float32Array.from({ length: W }, (_, x) => H*.5*k + haulRoad(x*k - w/2, w - pad*2, h - pad*2, false));
   for (let y = 0; y < H; y++) {
     for (let x = 0; x < W; x++) {
       const cx = x * k, cy = y * k;
@@ -80,7 +86,21 @@ function makeMaps(w: number, h: number, pad: number, o: Required<Pick<TerrainOpt
       ia.data[i + 1] = 74 * (1 - field) + field * (soil[1] + (cover[1] - soil[1]) * weight) * gain;
       ia.data[i + 2] = 61 * (1 - field) + field * (soil[2] + (cover[2] - soil[2]) * weight) * gain;
       ia.data[i + 3] = 255;
-      const hv = 128 + field * (-40 + weight * 40 + fold * 30 + (grain - 0.5) * 8);
+      let hv = 128 + field * (-40 + weight * 40 + fold * 30 + (grain - 0.5) * 8);
+      if (roads) {
+        const offset = Math.min(Math.abs(cx - east[y]), Math.abs(cy - north[x]));
+        if (offset < 3) {
+          const edge = offset + (fold - .5) * .58 + (grain - .5) * .42;
+          const wear = 1 - sm(1.25, 2.35, edge);
+          const rut = 1 - sm(.07, .28, Math.abs(offset - .79) + (grain-.5)*.1);
+          const strength = field * (.54 * wear + .22 * rut);
+          const luma = 79 + 24 * fold + 31 * (grain - .5) - rut * 17;
+          ia.data[i] += (luma * (grass ? 1.38 : 1) - ia.data[i]) * strength;
+          ia.data[i+1] += (luma * .91 - ia.data[i+1]) * strength;
+          ia.data[i+2] += (luma * .82 - ia.data[i+2]) * strength;
+          hv -= field * (wear * 18 + rut * 21);
+        }
+      }
       ih.data[i] = ih.data[i + 1] = ih.data[i + 2] = hv; ih.data[i + 3] = 255;
     }
   }
@@ -176,7 +196,6 @@ function makeMaps(w: number, h: number, pad: number, o: Required<Pick<TerrainOpt
   return { map, bump };
 }
 
-type Biome = 'basin' | 'plains' | 'steppe' | 'bastion';
 
 // The scans are packed as normal X, reflectance, normal Y. Their averages
 // are measured after compression. Subtract them to keep the sun's angle and
@@ -230,6 +249,14 @@ export function applyRelief(m: THREE.MeshStandardMaterial, biome: Biome): void {
         mat2 rot = mat2(0.8, 0.6, -0.6, 0.8);
         vec3 bed = texture2D(detailMap, vGP * 0.042).rgb - scanMean;
         vec3 grit = texture2D(detailMap, rot * vGP * 0.157 + 0.17).rgb - scanMean;
+        #ifdef USE_EMISSIVEMAP
+          // Sea Bastion: abrade the old white range paint where the
+          // pavement is pitted, preserving the inset light fixtures.
+          float whitePaint = smoothstep(0.15, 0.34, min(diffuseColor.r, diffuseColor.g));
+          float chips = smoothstep(-0.14, 0.22, bed.g + grit.g * 0.75);
+          vec3 pavement = vec3(0.123, 0.108, 0.09);
+          diffuseColor.rgb = mix(diffuseColor.rgb, pavement, whitePaint * (0.97 - 0.29 * chips));
+        #endif
         float distanceFade = smoothstep(0.025, 0.16, length(fwidth(vGP)));
         float tone = (bed.g + grit.g * 0.68) * scanScale * (1.0 - distanceFade * 0.52);
         diffuseColor.rgb *= clamp(1.0 + tone * 1.18, 0.48, 1.6);
@@ -266,10 +293,17 @@ export function rockGeometry(seed: number, flat: number): THREE.BufferGeometry {
   return g;
 }
 
+/** Connect opposing outposts with staggered, gently graded switchbacks. */
+function haulRoad(axis: number, length: number, breadth: number, lateral: boolean) {
+  const t = Math.min(.5, Math.max(-.5, axis / length));
+  return (lateral ? .44 : .32) * breadth * t +
+    Math.cos(t * Math.PI) * (lateral ? 7 + 4*Math.sin(14*t) : -8 + 3*Math.cos(15*t));
+}
+
 /** Every playable coordinate stays level. Widen the sample spacing outside
  * the field so a single draw can also cover the distant foothills. The UVs
  * compress only in this band, leaving the projected scan at world scale. */
-function gradedField(w: number, h: number, pad: number, seed: number) {
+function gradedField(w: number, h: number, pad: number, seed: number, roads: boolean) {
   const { fbm, noise } = makeNoise(seed + 8);
   const coord = (half: number) => {
     const a: number[] = [];
@@ -301,7 +335,12 @@ function gradedField(w: number, h: number, pad: number, seed: number) {
       const ledge = Math.abs(noise(x * 0.59, z * 0.59) - 0.5);
       // Hold the skyline below the lowest (15 degree) inspection angle.
       const rise = 0.4 + cliff * (1.5 + ledge * 3 + 0.14 * d);
-      y = sm(1, 8, d) * Math.min(0.24 * d, rise);
+      const highland = sm(21,65,d);
+      y = sm(1, 8, d) * Math.min(0.24 * d, rise * (1 + highland));
+      if (roads) {
+        const cut = Math.min(Math.abs(x - haulRoad(z,h,w,true)), Math.abs(z - haulRoad(x,w,h,false)));
+        y *= sm(4, 11, cut) + (1 - sm(4, 11, cut)) * sm(37, 50, d);
+      }
     }
     pos.setXYZ(k, x, y, z);
     uv.setXY(k, tex(x, w), tex(-z, h));
@@ -318,9 +357,11 @@ export function buildTerrain(w: number, h: number, opts: TerrainOpts = {}): Terr
   const { map, bump } = makeMaps(w, h, pad, { seed, biome: opts.biome ?? 'basin', ppc: opts.ppc ?? 24, grid: opts.grid ?? true, zoneFrac: opts.zoneFrac ?? 0.22 });
   const material = new THREE.MeshStandardMaterial({ map, bumpMap: bump, bumpScale: 0.26, roughness: 1, envMapIntensity: 0.5 });
   applyRelief(material, opts.biome ?? 'basin');
-  const ground = new THREE.Mesh(gradedField(w, h, pad, seed), material);
+  const works = opts.biome && opts.grid === false ? opts.biome : null;
+  const ground = new THREE.Mesh(gradedField(w, h, pad, seed, opts.grid === false), material);
   ground.receiveShadow = true;
   group.add(ground);
+  if (works) group.add(landmarks(works === 'bastion' ? 'basin' : works, w, h));
   if (opts.props === false) return { group, ground };
 
   const r = rng(seed + 11);
