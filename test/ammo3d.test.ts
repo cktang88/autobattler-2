@@ -232,3 +232,21 @@ test('rotary tips follow each turning tube through recoil while the feed shoe tr
     assert.equal(gun.action.position.z, 0);
   }
 });
+
+test('optical barrels carry each lens all the way to its sunshade at both detail levels', async () => {
+  const { withDetail } = await import('../src/client/proto3d/geo.ts');
+  const { buildTurret } = await import('../src/client/proto3d/weapons3d.ts');
+  const { makeKit } = await import('../src/client/proto3d/materials.ts');
+  const { MODULE_BY_ID } = await import('../src/shared/parts.ts');
+  for (const id of ['laser', 'leech', 'twinlaser', 'prism']) for (const detail of [1, 0.45]) {
+    const t = withDetail(detail, () => buildTurret(MODULE_BY_ID.get(id)!, 4, makeKit(0), false, undefined, 2));
+    // Inspect only the moving optics. A stationary guide or cable can hide
+    // a gap between the barrel and its end cell in a side view.
+    t.recoil.updateMatrixWorld(true);
+    const ray = new THREE.Raycaster();
+    for (const m of t.muzzles) for (let i = 60; i < 99; i++) {
+      ray.set(new THREE.Vector3(m.position.x * i / 100, 3, m.position.z), new THREE.Vector3(0, -1, 0));
+      assert.ok(ray.intersectObject(t.recoil, true).length, id + ' has an unsupported cell at ' + i + '%');
+    }
+  }
+});

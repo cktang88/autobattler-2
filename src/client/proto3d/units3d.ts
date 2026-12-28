@@ -113,7 +113,7 @@ export function buildUnit(design: Design, team: 0 | 1): Unit3D {
     const fit = arms ? 2 * seats.r[i] / (weaponD(mod, cls) * unitWeaponScale(S)) : 1;
     const t = buildTurret(mod, S, makeKit(team, fin.turret[i] ?? fin.hull), airScale, cls,
       airScale || arms ? 0 : 2 * seats.r[i], fit);
-    fitOrdnance(t, mod, L, W);
+    fitOrdnance(t, mod, L, W, ch.id);
     return t;
   });
   const hero = seats.hero;

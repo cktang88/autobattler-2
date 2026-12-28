@@ -26,6 +26,7 @@ export function storm(C: WCtx) {
   drum(p, kit.mech, 0, at(0.61), 0, r * 0.307, H * 0.291, seg, 'y');
   drum(p, kit.hull, 0, at(0.86), 0, r * 0.351, H * 0.129, seg, 'y');
   drum(p, kit.fitting, 0, at(0.974), 0, r * 0.14, H * 0.049, 10, 'y');
+  ring(p, kit.rail, 0, at(0.988), 0, r * 0.204, r * 0.283, H * 0.026, seg, 'y');
   // The emitter is housed in a pair of swept steel cheeks or a heavier
   // three-legged cage. The top braces stop short of the forward electrode.
   for (let i = 0; i < n; i++) {

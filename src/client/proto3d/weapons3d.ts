@@ -161,7 +161,7 @@ export function buildTurret(mod: ModuleDef, S: number, kit: Kit, fixed = false, 
  * remain socket-sized, including on torsos that supply their own bearings.
  * Equal radial scales preserve circular bores and the rotary spin plane.
  * The muzzle, ammunition and both recoil slides inherit the same transform. */
-export function fitOrdnance(t: Turret, mod: ModuleDef, length: number, width: number): void {
+export function fitOrdnance(t: Turret, mod: ModuleDef, length: number, width: number, hull = ''): void {
   if (mod.kind !== 'weapon' || mod.projectile === 'melee' || mod.visual === 'charge') return;
   const v = mod.visual;
   const pod = v === 'rocketPod' || v === 'missileRack' || v === 'cruise';
@@ -175,7 +175,27 @@ export function fitOrdnance(t: Turret, mod: ModuleDef, length: number, width: nu
   // or a stubby close-support rotary. Short decks trim the overhang first.
   const room = Math.min(1, length / (4 * t.r));
   const reach = pod ? radial : section * (0.8 + 0.2 * room) * (axial ? 1.075 : v === 'gatling' ? 0.955 : 1);
-  t.pitch.scale.set(reach, radial, radial);
+  // Deep bows, recessed arm sockets and plows mask short weapons in plan
+  // view. Preserve the socket and recoil axis and clear only the working
+  // assembly. Long guns already project beyond these silhouettes.
+  const mast = mod.id === 'stormcore' || mod.id === 'stormtower';
+  if (mast) {
+    const recessed = hull === 'monolith' || hull === 'broodmother';
+    t.pitch.scale.setScalar(recessed ? 1.18 : 1);
+    return;
+  }
+  let extension = 1, girth = 1;
+  if (!axial) {
+    switch (hull) {
+      case 'dreadnought': extension = 1.49; girth = 1.36; break;
+      case 'arachnid': extension = 1.36; girth = 1.19; break;
+      case 'riot': extension = 1.43; girth = 1.09; break;
+      case 'juggernaut': extension = 1.31; girth = 1.14; break;
+      case 'strider': extension = 1.33; girth = 1.12; break;
+      case 'striker': if (pod) extension = 1.14; break;
+    }
+  }
+  t.pitch.scale.set(reach * extension, radial * girth, radial * girth);
 }
 
 /** Slew a turret's yaw toward a target given in the owning unit's local XZ plane (x fwd, z right). Returns the remaining error (rad). */
