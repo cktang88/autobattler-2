@@ -29,6 +29,8 @@ import { Fx3D, RAMPS, SHELL_PAT, type MuzzleKind, type Ramp, type ShellLook, typ
 import { Overlay, ShieldPool, rgb } from './ui3d.ts';
 import { UnitOutline } from './outline3d.ts';
 import { SunShadow } from './shadow3d.ts';
+import { uploadPrefix } from './upload.ts';
+import { Deployment, selectionBatch } from './deployment.ts';
 import { Ruts, type Axle } from './ruts.ts';
 import { CameraShake, setActiveShake } from './shake3d.ts';
 import { ELEV, FOV, SUN, pitchAt } from './view3d.ts';
@@ -474,18 +476,14 @@ export class FieldView3D implements BattleView {
   private map: MapTheme = defaultMap();
   private terrain: { group: THREE.Group; ground: THREE.Mesh } | null = null;
   private rocks: THREE.Object3D[] = [];
-  private myZone: THREE.Mesh;
-  private foeZone: THREE.Mesh;
-  private grid: THREE.LineSegments;
-  private hoverFill: THREE.Mesh;
-  private hoverLine: THREE.LineLoop;
-  private selLines: THREE.LineLoop[] = [];
+  private deployment: Deployment;
+  private selectionMatrix = new THREE.Matrix4();
   private layer = new UnitLayer();
   private fx = new Fx3D();
   private shields = new ShieldPool();
   private ui = new Overlay();
   private ruts = new Ruts();
-  private frontLines = new THREE.Group();
+  private selectionMarks = selectionBatch(FIELD_W * FIELD_H);
   private fxRoot = new THREE.Group();
   // live instances
   private deployUsed: Rig[] = [];
@@ -586,45 +584,8 @@ export class FieldView3D implements BattleView {
       };
     }
 
-    const flat = (w: number, h: number, color: string, opacity: number) => {
-      const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h).rotateX(-Math.PI / 2),
-        new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }));
-      m.renderOrder = 2;
-      return m;
-    };
-    const myTop = viewerSide === 0 ? FIELD_H - DEPLOY_D : 0;
-    const enTop = viewerSide === 0 ? 0 : FIELD_H - DEPLOY_D;
-    this.myZone = flat(FIELD_W, DEPLOY_D, TEAM_PAL[0].rim, 0);
-    this.myZone.position.set(FIELD_W / 2, 0.03, myTop + DEPLOY_D / 2);
-    this.foeZone = flat(FIELD_W, DEPLOY_D, TEAM_PAL[1].rim, 0.0);
-    this.foeZone.position.set(FIELD_W / 2, 0.03, enTop + DEPLOY_D / 2);
-    this.scene.add(this.myZone, this.foeZone);
-    this.scene.add(this.frontLines);
-    // zone front lines
-    const line = (z: number, color: string) => {
-      const l = flat(FIELD_W, 0.12, color, 0.6);
-      l.position.set(FIELD_W / 2, 0.04, z);
-      this.frontLines.add(l);
-    };
-    line(viewerSide === 0 ? myTop : myTop + DEPLOY_D, TEAM_PAL[0].rim);
-    line(viewerSide === 0 ? enTop + DEPLOY_D : enTop, TEAM_PAL[1].rim);
-    // placement grid over the viewer's zone
-    const pts: number[] = [];
-    for (let x = 0; x <= FIELD_W; x++) pts.push(x, 0.05, myTop, x, 0.05, myTop + DEPLOY_D);
-    for (let y = 0; y <= DEPLOY_D; y++) pts.push(0, 0.05, myTop + y, FIELD_W, 0.05, myTop + y);
-    const gg = new THREE.BufferGeometry();
-    gg.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
-    this.grid = new THREE.LineSegments(gg, new THREE.LineBasicMaterial({ color: TEAM_PAL[0].accent, transparent: true, opacity: 0.2, depthWrite: false }));
-    this.grid.visible = false;
-    this.scene.add(this.grid);
-    this.hoverFill = flat(1, 1, '#46e88a', 0.3);
-    this.hoverFill.visible = false;
-    this.hoverLine = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints([[0, 0], [1, 0], [1, 1], [0, 1]].map(([x, z]) => new THREE.Vector3(x, 0.06, z))), new THREE.LineBasicMaterial({ color: '#46e88a', depthTest: false, transparent: true }));
-    // a block's footprint is about the size of its hull: draw the outline over the models or it hides under them
-    this.hoverLine.renderOrder = 3;
-    this.hoverLine.visible = false;
-    this.scene.add(this.hoverFill, this.hoverLine);
-
+    this.deployment = new Deployment(viewerSide);
+    this.scene.add(this.deployment.group, this.selectionMarks);
     this.fxRoot.add(this.ruts.mesh, this.fx.group, this.shields.group);
     this.scene.add(this.layer.group, this.fxRoot);
 
@@ -1020,7 +981,7 @@ export class FieldView3D implements BattleView {
     this.fallers = [];
     this.lastBarrel.clear(); this.shotN.clear();
     this.ruts.clear();
-    this.frontLines.visible = true;
+    this.selectionMarks.visible = true;
     this.fx.clear();
     this.shake.clear();
     this.projRec.clear();
@@ -1049,21 +1010,7 @@ export class FieldView3D implements BattleView {
     this.fx.trauma = 0;
     this.shake.update(dt);
     this.fx.flashA = Math.max(0, this.fx.flashA - dt * 3);
-    (this.myZone.material as THREE.MeshBasicMaterial).opacity = overlay.showZone ? 0.055 : 0;
-    this.grid.visible = !!overlay.showZone;
-    const hv = overlay.hover;
-    this.hoverFill.visible = this.hoverLine.visible = !!hv;
-    if (hv) {
-      const col = hv.valid ? '#46e88a' : '#ff4a4a';
-      const w = hv.w ?? hv.size, h = hv.h ?? hv.size;
-      (this.hoverFill.material as THREE.MeshBasicMaterial).color.set(col);
-      (this.hoverFill.material as THREE.MeshBasicMaterial).opacity = 0.25 + 0.07 * Math.sin(time * 6);
-      (this.hoverLine.material as THREE.LineBasicMaterial).color.set(col);
-      this.hoverFill.scale.set(w, 1, h);
-      this.hoverFill.position.set(hv.col + w / 2, 0.05, hv.row + h / 2);
-      this.hoverLine.scale.set(w, 1, h);
-      this.hoverLine.position.set(hv.col, 0, hv.row);
-    }
+    this.deployment.update(units, overlay, time, this.cam.k);
     this.releaseBoard();
     this.syncCamera();
     this.ui.begin(this.camera, this.cam.k);
@@ -1081,30 +1028,21 @@ export class FieldView3D implements BattleView {
       const look: Look = u.invalid ? 'invalid' : u.ghost ? 'ghost' : u.dim ? 'cloak' : 'normal';
       rig.look = look;
       this.layer.submit(rig, look);
-      if (u.selected) this.selectionRing(nSel++, u.x, u.y, rig, ang, time);
+      if (u.selected) {
+        this.selectionMatrix.makeScale((rig.W + .28) * 1.25, 1, (rig.L + .28) * 1.25).setPosition(u.x,.066,u.y);
+        this.selectionMarks.setMatrixAt(nSel++, this.selectionMatrix);
+      }
       if (u.level > 1 && !u.ghost) this.drawPips(u.x, u.y, rig, ang, u.level, 1);
     }
     this.shields.end();
     this.ui.end();
-    this.hideSelRings(nSel);
+    this.selectionMarks.count = nSel;
+    uploadPrefix(this.selectionMarks.instanceMatrix, nSel);
     this.syncProjectiles([]);
     this.render(units.length);
   }
 
-  private selectionRing(i: number, x: number, y: number, rig: Rig, ang: number, time: number): void {
-    let l = this.selLines[i];
-    if (!l) {
-      l = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints([[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => new THREE.Vector3(a, 0.07, b))), new THREE.LineBasicMaterial({ color: TEAM_PAL[0].accent, transparent: true }));
-      this.selLines[i] = l;
-      this.frontLines.add(l);
-    }
-    l.visible = true;
-    l.position.set(x, 0, y);
-    l.rotation.y = -ang;
-    l.scale.set(rig.L * 0.5 + 0.12, 1, rig.W * 0.5 + 0.12);
-    (l.material as THREE.LineBasicMaterial).opacity = 0.6 + 0.3 * Math.sin(time * 5);
-  }
-  private hideSelRings(from: number): void { for (let i = from; i < this.selLines.length; i++) this.selLines[i].visible = false; }
+
 
   /* --------------------------------------------------------------------------------------------- battle */
 
@@ -1119,16 +1057,14 @@ export class FieldView3D implements BattleView {
     const pending = this.pending;
     this.clearBattle();
     this.pending = pending;
-    this.frontLines.visible = false;
+    this.selectionMarks.visible = false;
     this.battle = b;
     this.lastTick = -1;
     this.sinceTick = 0;
     this.rt = this.prevTick = this.curTick = 0;
     this.rateWin.n = this.rateWin.t = 0;
-    this.grid.visible = false;
-    (this.myZone.material as THREE.MeshBasicMaterial).opacity = 0;
-    this.hoverFill.visible = this.hoverLine.visible = false;
-    this.hideSelRings(0);
+    this.deployment.group.visible = false;
+    this.selectionMarks.count = 0;
     this.releaseBoard();
   }
 
