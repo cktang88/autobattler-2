@@ -38,7 +38,7 @@ async function main() {
     await page.waitForLoadState('networkidle');
     fs.mkdirSync(out, { recursive: true });
     const results = [];
-    for (const zoom of [1, 2.6, 12]) {
+    for (const zoom of [1, 2.15, 11, 'director']) {
       for (let i = 0; i < frames; i++) {
         const { stats, data } = await page.evaluate(z => window.capture(z), i ? null : zoom);
         if (errors.length) throw Error(errors.join('\n'));

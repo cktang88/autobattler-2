@@ -26,7 +26,8 @@ window.prepare = (map, seed, tick) => {
 };
 window.ready = () => !view.mapTheme.baked || view.terrain.ground.name === 'field';
 window.capture = zoom => {
-  if (zoom) view.focusOn(48, 54, zoom, true);
+  if (zoom === 'director') view.setDirector(true);
+  else if (zoom) view.focusOn(zoom > 5 ? 43 : 48, zoom > 5 ? 59 : 46, zoom, true);
   battle.step();
   view.pushEvents(battle.events);
   const gl = view.renderer.getContext();

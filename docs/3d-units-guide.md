@@ -108,9 +108,9 @@ src/client/render3d/     game renderer: units-adapter.ts (instanced rigs from a 
 - **Mass combat** uses the production battle simulation and field renderer. With Playwright
   Chromium installed, run `OUT=/tmp/battle node scripts/3d/battle.cjs bastion`.
   Substitute `basin`, `plains` or `steppe` to check the other surfaces. The default
-  fixture deploys 464 units and steps to tick 350 before capturing the engagement.
+  fixture deploys 466 units and steps to tick 350 before capturing the engagement.
   Set `SEED`, `TICK` and `FRAMES` to vary the simulation, starting tick and frames per angle.
-  Compare the same ticks at fit, 2.6× and 12×. Allow the first frame of each angle for shader
+  Compare consecutive ticks at fit, 2.15×, 11× and in director mode. Allow the first frame of each angle for shader
   compilation and detail changes. The JSON reports all passes including shadow casters.
   CPU readback serializes each measurement. Use live frame timings on the target GPU to
   establish playable FPS. Visual particles use independent randomness and can vary between runs.
