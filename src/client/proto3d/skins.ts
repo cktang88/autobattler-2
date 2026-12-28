@@ -105,13 +105,13 @@ export function applySkin(root: THREE.Object3D, body: THREE.Object3D, turretRoot
     setAttr(me.geometry, 'sdv', [layer, skin.density, prim, sec + 32 * region]);
     if (region === 0) hullMeshes.push(me);
   });
-  if (skin.size < 3 || !hullMeshes.length || skin.hull === 'stealth' || skin.hull === 'carapace') return;
-  // hull markings (size 3+): numerals on the flanks a little ahead of centre, at ~60% hull height; insignia behind them
+  if (!hullMeshes.length || skin.hull === 'stealth' || skin.hull === 'carapace') return;
+  // hull markings: numerals on the flanks a little ahead of centre, at ~60% hull height; insignia behind them
   const box = new THREE.Box3();
   for (const me of hullMeshes) { me.geometry.computeBoundingBox(); box.union(me.geometry.boundingBox!); }
   const size = box.getSize(new THREE.Vector3());
-  // small stencilled numerals (~40% of the old poster-sized ones): big digits read as toy branding
-  const h = Math.max(0.11, Math.min(size.y * 0.1, size.x * 0.038, 0.3));
+  // Keep the stencil inside a flank plate, even on the small chassis.
+  const h = Math.max(0.065, Math.min(size.y * 0.18, size.x * 0.074, 0.38));
   let hash = 7;
   for (const c of designId) hash = (hash * 31 + c.charCodeAt(0)) >>> 0;
   const num = 10 + (hash % 90);

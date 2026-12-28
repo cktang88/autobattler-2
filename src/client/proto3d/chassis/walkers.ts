@@ -82,7 +82,7 @@ function strider(c: ChassisCtx): ChassisOut {
   const CF = frame([0.24 * u, ty0 + th * 0.48, 0], [0.92, 0.38, 0], [0, 0, 1]);
   plateStack(b, kit, kit.armor, CF, chest, [
     { inset: 0, thick: 0.045 * u, standoff: 0.02 * u },
-    { inset: 0.06 * u, thick: 0.035 * u, shift: [0, 0.05 * u], mat: kit.armor2 },
+    { inset: 0.06 * u, thick: 0.035 * u, shift: [0, 0.05 * u], mat: kit.panel },
   ], { gap: 0.03 * u });
   glow(b, kit, 0.3 * u, ty0 + th * 0.22, 0, 0.03 * u, 0.05 * u, 0.12 * u, [0, 0, -0.4]);
   both((s) => armorPlate(b, kit, kit.armor, frame([-0.05 * u, ty0 + th * 0.5, s * 0.235 * u], [0, 0.12, s], [1, 0, 0]), trapP(0.44 * u, th * 0.7, th * 0.82, 0.04 * u), 0.04 * u, { standoff: 0.015 * u }));
@@ -125,7 +125,7 @@ function strider(c: ChassisCtx): ChassisOut {
     for (let i = 0; i < 3; i++) {
       const a = 0.25 + i * 0.42;
       const F = frame([-0.15 * u, shY + 0.15 * u - i * 0.075 * u, s * (0.46 + i * 0.07) * u], [0, Math.cos(a), s * Math.sin(a)], [1, 0, 0]);
-      armorPlate(b, kit, i === 1 ? kit.armor2 : kit.armor, F, trapP((0.48 - i * 0.05) * u, (0.4 - i * 0.06) * u, (0.24 - i * 0.02) * u, 0.04 * u), 0.04 * u, { standoff: 0.03 * u, gap: 0.03 * u });
+      armorPlate(b, kit, i === 1 ? kit.panel : kit.armor, F, trapP((0.48 - i * 0.05) * u, (0.4 - i * 0.06) * u, (0.24 - i * 0.02) * u, 0.04 * u), 0.04 * u, { standoff: 0.03 * u, gap: 0.03 * u });
       if (i === 0) b.g(new THREE.BoxGeometry(0.3 * u, 0.01 * u, 0.035 * u), kit.accent, F.clone().multiply(new THREE.Matrix4().makeTranslation(0, 0.075 * u, s * 0.0)));
     }
   });
@@ -178,7 +178,7 @@ function orbwalker(c: ChassisCtx): ChassisOut {
   for (let i = 0; i < 3; i++) {
     const len = (0.2 - i * 0.03) * u, w = (0.09 - i * 0.02) * u;
     b.g(strutGeo([tx, tyy, 0], [tx - len, tyy + len * 0.65, 0], w * 0.7, w * 0.55, 5), kit.mech);
-    archShell(b, i % 2 ? kit.armor2 : kit.armor, { x: tx - len * 0.5, len: len * 1.1, y0: tyy + len * 0.32, w: w * 1.05, h: w * 0.5, thick: 0.014 * u, cols: 3, pw: 1.8, drop: w * 0.4, lift: len * 0.6, rows: 2 });
+    archShell(b, i % 2 ? kit.panel : kit.armor, { x: tx - len * 0.5, len: len * 1.1, y0: tyy + len * 0.32, w: w * 1.05, h: w * 0.5, thick: 0.014 * u, cols: 3, pw: 1.8, drop: w * 0.4, lift: len * 0.6, rows: 2 });
     tx -= len; tyy += len * 0.65;
   }
   b.g(new THREE.OctahedronGeometry(0.045 * u, 0), kit.glow, new THREE.Matrix4().makeTranslation(tx - 0.02 * u, tyy + 0.02 * u, 0));
@@ -340,7 +340,7 @@ function warlord(c: ChassisCtx): ChassisOut {
   const chest: P2[] = [[-0.5, -0.36], [0.5, -0.36], [0.56, 0.12], [0.36, 0.4], [-0.36, 0.4], [-0.56, 0.12]].map(([x, z]) => [x * k, z * k] as P2);
   plateStack(b, kit, kit.armor, frame([0.52 * k, ty0 + th * 0.5, 0], [0.9, 0.42, 0], [0, 0, 1]), chest, [
     { inset: 0, thick: 0.08 * k, standoff: 0.04 * k },
-    { inset: 0.09 * k, thick: 0.06 * k, shift: [0, 0.03 * k], mat: kit.armor2 },
+    { inset: 0.09 * k, thick: 0.06 * k, shift: [0, 0.03 * k], mat: kit.panel },
     { inset: 0.22 * k, thick: 0.05 * k, shift: [0, 0.06 * k] },
   ], { gap: 0.05 * k });
   both((s) => {
@@ -363,7 +363,7 @@ function warlord(c: ChassisCtx): ChassisOut {
   eyeCluster(b, kit, frame([0.58 * k, hy + 0.18 * k, 0], [0, 1, 0], [1, 0, 0]), [[-0.1 * k, 0, 0.04 * k], [0.1 * k, 0, 0.04 * k]]);
   plateStack(b, kit, kit.armor, frame([0.42 * k, hy + 0.3 * k, 0], [0.25, 1, 0], [1, 0, 0]), trapP(0.5 * k, 0.5 * k, 0.66 * k, 0.1 * k), [
     { inset: 0, thick: 0.06 * k, standoff: 0.02 * k },
-    { inset: 0.06 * k, thick: 0.05 * k, shift: [-0.04 * k, 0], mat: kit.armor2 },
+    { inset: 0.06 * k, thick: 0.05 * k, shift: [-0.04 * k, 0], mat: kit.panel },
   ], { gap: 0.04 * k });
   both((s) => armorPlate(b, kit, kit.armor2, frame([0.44 * k, hy + 0.12 * k, s * 0.26 * k], [0.3, 0, s], [1, 0, 0]), trapP(0.34 * k, 0.16 * k, 0.26 * k, 0.04 * k), 0.04 * k, { standoff: 0.01 * k }));
   // ---- reactor drum across the back: dark drum, glowing end caps behind cage ribs, coolant hoses into the torso
@@ -403,7 +403,7 @@ function warlord(c: ChassisCtx): ChassisOut {
     for (let i = 0; i < 4; i++) {
       const a = 0.18 + i * 0.36;
       const F = frame([-0.14 * k, shY + 0.34 * k - i * 0.12 * k, s * (1.0 + i * 0.1) * k], [0, Math.cos(a), s * Math.sin(a)], [1, 0, 0]);
-      armorPlate(b, kit, i % 2 ? kit.armor2 : kit.armor, F, trapP((0.82 - i * 0.07) * k, (0.62 - i * 0.07) * k, (0.4 - i * 0.04) * k, 0.07 * k), 0.07 * k, { standoff: 0.04 * k, gap: 0.05 * k });
+      armorPlate(b, kit, i % 2 ? kit.panel : kit.armor, F, trapP((0.82 - i * 0.07) * k, (0.62 - i * 0.07) * k, (0.4 - i * 0.04) * k, 0.07 * k), 0.07 * k, { standoff: 0.04 * k, gap: 0.05 * k });
       if (i === 0) b.g(new THREE.BoxGeometry(0.56 * k, 0.012 * k, 0.06 * k), kit.accent, F.clone().multiply(new THREE.Matrix4().makeTranslation(0, 0.112 * k, 0)));
     }
     // shoulder frame under the pauldron (the plates hang off it)
