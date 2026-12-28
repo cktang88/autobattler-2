@@ -4,7 +4,7 @@
 
 import { geoDetail } from '../geo.ts';
 import { calibreMm } from '../../render/weaponsize.ts';
-import { accent, band, ball, barrel, bx, capsule, cbox, shell, type Station, type WCtx } from './wkit.ts';
+import { accent, band, ball, barrel, bx, capsule, cbox, shell, stencil, type Station, type WCtx } from './wkit.ts';
 
 export function buildGun(C: WCtx): void {
   const v = C.mod.visual;
@@ -106,8 +106,15 @@ function wedgeAC(C: WCtx) {
     cbox(p, kit.hull, -r * 0.05, -h * 0.05, -(mw / 2 + r * 0.1), r * 0.3, h * 0.5, r * 0.16, r * 0.03);
   }
   shoulders(C, h, 0.36, 0.75);
-  cbox(b, kit.trim, -r * 0.45, y0 + h + r * 0.06, -r * 0.2, r * 0.26, r * 0.12, r * 0.26);
-  accent(C, -r * 0.1, y0 + h, r * 0.17, r * 0.45, r * 0.09);
+  cbox(b, kit.trim, -r * 0.41, y0 + h + r * 0.04, 0, r * 0.68, r * 0.2, r * 0.57);
+  cbox(b, kit.hull, -r * 0.41, y0 + h + r * 0.14, 0, r * 0.72, r * 0.065, r * 0.51);
+  bx(b, kit.glow, -r * 0.06, y0 + h + r * 0.053, 0, r * 0.03, r * 0.064, r * 0.24);
+  stencil(b, kit.panel, calibreMm(C.mod), -r * 0.37, y0 + h + r * 0.178, 0, r * 0.26, true);
+  accent(C, -r * 0.66, y0 + h + r * 0.175, 0, r * 0.066, r * 0.39);
+  if (geoDetail() >= 1) for (const z of zs(nb, gap)) {
+    for (let j = 0; j < 5; j++) band(rc, kit.steel, x0 + len * (0.21 + j * 0.039), 0, z, R * 1.53, R * 0.4);
+    band(rc, kit.hazard, x0 + len * 0.73, 0, z, R * 1.09, R * 0.75);
+  }
   C.t.rate = 0.18 + (1 - C.c) * 0.1;
 }
 
@@ -190,6 +197,42 @@ function flak(C: WCtx) {
   C.t.rate = 0.35;
 }
 
+/** Exposed ammunition spool and curved linked feed. All components pitch with the receiver. */
+function rotaryFeed(C: WCtx, ro: number) {
+  const { p, kit, r } = C;
+  const z = r * 0.67, x = -r * 0.42, y = -r * 0.035, a = r * 0.295;
+  p.cylb(kit.trim, a, r * 0.57, r * 0.03, [x - r * 0.29, y, z], 'x', 16);
+  for (const f of [-0.26, 0.23]) band(p, kit.panel, x + f * r, y, z, a * 1.04, r * 0.085, 16);
+  p.cyl(kit.metal, a * 0.43, a * 0.37, r * 0.053, [x + r * 0.27, y, z], 'x', 10);
+  cbox(p, kit.hull, x, y, z / 2, r * 0.3, a, z);
+  cbox(p, kit.trim, -r * 0.14, ro * 0.85, r * 0.34, r * 0.49, r * 0.29, r * 0.34);
+  if (geoDetail() < 1) return;
+  // Links climb around the outside of the spool and enter the upper feed block.
+  for (let i = 0; i < 10; i++) {
+    const angle = i * 0.262 - 0.15;
+    const cy = y + Math.sin(angle) * a * 1.06, cz = z + Math.cos(angle) * a * 1.06;
+    p.cyl(i % 3 ? kit.steel : kit.hazard, r * 0.031, r * 0.029, r * 0.38, [x - r * 0.16, cy, cz], 'x', 6);
+    bx(p, kit.metal, x, cy, cz, r * 0.091, r * 0.064, r * 0.096, [-angle, 0, 0]);
+    const sy = y + Math.sin(angle * 2.4) * a * 0.71, sz = z + Math.cos(angle * 2.4) * a * 0.71;
+    p.cyl(kit.trim, r * 0.041, r * 0.042, r * 0.018, [x + r * 0.269, sy, sz], 'x', 6);
+  }
+}
+
+/** Spinning muzzle cage with open ports matching the number of tubes. */
+function rotaryCage(C: WCtx, ro: number, n: number, len: number) {
+  const { sp, kit, r } = C;
+  const a = len * 0.78, d = len * 0.18;
+  band(sp, kit.hull2, a, 0, 0, ro, r * 0.11, 16);
+  band(sp, kit.metal, a + d, 0, 0, ro, r * 0.094, 16);
+  if (geoDetail() < 1) return;
+  band(sp, kit.hazard, a - r * 0.05, 0, 0, ro * 1.02, r * 0.042, 16);
+  for (let j = 0; j < n; j++) {
+    const angle = (j + 0.5) * Math.PI * 2 / n;
+    bx(sp, kit.metal, a + d / 2, Math.sin(angle) * ro * 0.87, Math.cos(angle) * ro * 0.87,
+      d, ro * 0.34, ro * 0.21, [-angle, 0, 0]);
+  }
+}
+
 /** Gatling: fork-mounted receiver drum, a spinning cluster of thin barrels (rear carrier, spindle, mid and muzzle
  *  clamps) and an ammo drum: a side drum on the minigun, a huge drum behind the receiver on the L/XL rotary cannon. */
 function gatling(C: WCtx) {
@@ -205,27 +248,47 @@ function gatling(C: WCtx) {
   b.lathe(kit.panel, [[0, 0], [r * 0.72, 0], [r * 0.72, r * 0.16], [r * 0.6, r * 0.24], [0, r * 0.24]], [0, y0, 0], 'y', 10);
   for (const s of [-1, 1]) cbox(b, kit.trim, -r * 0.05, y0 + r * 0.42, s * (ro + r * 0.2), r * 0.5, r * 0.5, r * 0.12, r * 0.04);
   C.t.pitch.position.set(-r * 0.05, y0 + r * 0.5, 0);
+  p.cylb(kit.hull, r * 0.19, 2 * ro + r * 0.64, r * 0.032, [0, 0, -ro - r * 0.32], 'z', 12);
+  p.cyl(kit.steel, r * 0.105, r * 0.085, r * 0.04, [0, 0, ro + r * 0.32], 'z', 10);
   // receiver drum (pitches with the barrels)
   p.lathe(kit.panel, [[0, -r * 0.5], [ro * 0.85, -r * 0.5], [ro + r * 0.04, -r * 0.38], [ro + r * 0.04, r * 0.18], [ro * 0.9, r * 0.3], [0, r * 0.3]], [0, 0, 0], 'x', 10);
+  rotaryFeed(C, ro);
   if (big) {
-    // linkless ammo drum behind the receiver, with a feed/return chute arching over it
+    // The larger rotary cannon also carries a rear reserve magazine.
     p.cylb(kit.hull, ro * 1.05, r * 0.75, r * 0.06, [-r * 1.22, 0, 0], 'x', 10);
     band(p, kit.trim, -r * 0.85, 0, 0, ro * 1.1, r * 0.06, 10);
     cbox(p, kit.trim, -r * 0.62, ro * 1.0, 0, r * 0.5, r * 0.12, r * 0.22, r * 0.03);
     accent(C, -r * 0.85, ro * 1.07, 0, r * 0.4, r * 0.14, undefined, p);
   } else {
-    p.cylb(kit.hull, r * 0.3, r * 0.26, r * 0.05, [-r * 0.2, 0, -(ro + r * 0.06)], '-z', 10);
-    bx(p, kit.trim, -r * 0.02, -r * 0.12, -(ro + r * 0.01), r * 0.28, r * 0.12, r * 0.1);
-    accent(C, -r * 0.25, ro + r * 0.04, 0, r * 0.45, r * 0.12, undefined, p);
+    cbox(p, kit.hull, -r * 0.08, 0, -ro, r * 0.61, r * 0.46, r * 0.25);
+    accent(C, -r * 0.08, r * 0.23, -ro, r * 0.36, r * 0.12, undefined, p);
   }
+  cbox(p, kit.hull, 0, ro, 0, r * 0.67, r * 0.25, r * 0.44);
+  bx(p, kit.trim, r * 0.32, ro, 0, r * 0.06, r * 0.16, r * 0.32);
+  bx(p, kit.hot, r * 0.36, ro, 0, r * 0.024, r * 0.07, r * 0.15);
+  stencil(p, kit.panel, n, 0, ro + r * 0.128, 0, r * 0.24, true);
   // fixed front bearing collar (recoils)
   rc.lathe(kit.trim, [[0, 0], [ro, 0], [ro, r * 0.1], [0, r * 0.1]], [r * 0.25, 0, 0], 'x', 10);
+  rc.lathe(kit.hull2, [[ro * 1.07, r * 1.18], [ro * 1.07, r * 1.25], [ro * 0.94, r * 1.25], [ro * 0.94, r * 1.18]], [0, 0, 0], 'x', 14);
   C.spin('x', [r * 0.33, 0, 0]);
   sp.cyl(kit.trim, ro * 0.95, ro * 0.95, r * 0.08, [0, 0, 0], 'x', n); // rear barrel carrier
-  for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2; sp.cyl(kit.metal, rb, rb, len, [0, Math.sin(a) * cr, Math.cos(a) * cr], 'x', 5); }
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * Math.PI * 2, y = Math.sin(a) * cr, z = Math.cos(a) * cr;
+    sp.cyl(kit.metal, rb, rb, len, [0, y, z], 'x', 8);
+    if (geoDetail() >= 1) {
+      sp.cyl(kit.rubber, rb * 0.74, rb * 0.74, r * 0.009, [len - r * 0.005, y, z], 'x', 8);
+      band(sp, kit.steel, len * 0.34, y, z, rb * 1.27, r * 0.09, 8);
+    }
+  }
+  for (const s of [-1, 1]) {
+    cbox(rc, kit.panel, r * 0.78, s * ro, 0, r * 0.98, r * 0.103, ro * 1.2, r * 0.03);
+    if (geoDetail() >= 1) for (let i = 0; i < 4; i++) {
+      bx(rc, kit.trim, r * (0.51 + i * 0.18), s * (ro + r * 0.051), 0, r * 0.087, r * 0.019, ro * 0.72);
+    }
+  }
   sp.cyl(kit.trim, cr * 0.42, cr * 0.42, len * 0.84, [0, 0, 0], 'x', 6); // central spindle
   sp.cyl(kit.steel, ro * 0.92, ro * 0.92, r * 0.05, [len * 0.42, 0, 0], 'x', n); // mid clamp
-  sp.cyl(kit.steel, ro, ro, r * 0.1, [len * 0.8, 0, 0], 'x', 10); // muzzle clamp; the barrels stick out past it
+  rotaryCage(C, ro, n, len);
   C.muzzle(r * 0.33 + len + r * 0.04, 0, 0);
   C.t.rate = 0.07;
 }
@@ -270,7 +333,8 @@ const tankCommon = (C: WCtx, roofY: number, cx: number, cz: number) => {
   cbox(b, kit.hull, cx, roofY + r * 0.235, cz, r * 0.47, r * 0.09, r * 0.35);
   bx(b, kit.glass, cx + r * 0.19, roofY + r * 0.15, cz, r * 0.035, r * 0.11, r * 0.23);
   bx(b, kit.glow, cx + r * 0.21, roofY + r * 0.16, cz, r * 0.015, r * 0.046, r * 0.14);
-  accent(C, -r * 0.56, roofY + r * 0.13, 0, r * 0.11, r * 0.41);
+  accent(C, -r * 0.68, roofY + r * 0.13, 0, r * 0.065, r * 0.36);
+  stencil(b, kit.trim, calibreMm(C.mod), -r * 0.376, roofY + r * 0.133, 0, r * 0.19, true);
 };
 
 /** 75 mm class: low, wide cast turret (flattened dome) with a rear bustle, cast mantlet and a long gun with a fume
@@ -407,9 +471,10 @@ function rail(C: WCtx) {
   for (const s of [-1, 1]) {
     const z = s * R * 1.52;
     cbox(rc, kit.metal, end * 0.53, 0, z, end * 0.94, R * 2.15, R * 1.41, R * 0.28);
-    bx(rc, kit.rail, end * 0.58, R * 0.42, s * R * 0.79, end * 0.75, R * 0.62, R * 0.2);
+    bx(rc, kit.rail, end * 0.58, R * 0.98, s * R * 0.57, end * 0.74, R * 0.41, R * 0.42);
+    bx(rc, kit.rail, end * 0.61, -R * 0.52, s * R * 2.23, end * 0.49, R * 0.17, R * 0.12);
     // Long top guard, exposed cooling channel and a separate strike plate at the tip.
-    shell(rc, kit.panel, [
+    shell(rc, xl ? kit.hull : kit.panel, [
       [end * 0.12, R * 0.79, R * 0.5, R * 1.37],
       [end * 0.29, R * 0.99, R * 0.68, R * 1.23],
       [end * 0.81, R * 0.76, R * 0.5, R * 0.87],
@@ -419,7 +484,7 @@ function rail(C: WCtx) {
     bx(rc, kit.steel, end, 0, z, R * 0.17, R * 1.54, R * 1.12);
     if (geoDetail() < 1) continue;
     const n = xl ? 10 : light ? 5 : 7;
-    for (let i = 0; i < n; i++) bx(rc, kit.fitting, end * (0.29 + 0.45 * i / n), 0, s * R * 2.26, end * 0.23 / n, R * 1.28, R * 0.25, [0, 0, -0.28]);
+    for (let i = 0; i < n; i++) bx(rc, i % 3 ? kit.steel : kit.hazard, end * (0.29 + 0.45 * i / n), 0, s * R * 2.26, end * 0.23 / n, R * 1.28, R * 0.25, [0, 0, -0.28]);
     bx(rc, kit.hull2, end * 0.5, -R * 0.84, z, end * 0.65, R * 0.69, R * 1.8);
     bx(rc, kit.trim, end + R * 0.09, 0, z, R * 0.08, R * 0.93, R * 0.61);
     for (let i = 0; i < 3; i++) bx(b, kit.steel, -r * (0.24 + i * 0.095), y0 + h + r * 0.24, s * r * 0.15, r * 0.047, r * 0.037, r * 0.2);

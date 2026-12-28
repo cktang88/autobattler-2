@@ -4,7 +4,7 @@
 
 import type { MatLike } from '../materials.ts';
 import { geoDetail, type Bld } from '../geo.ts';
-import { accent, band, barrel, bx, capsule, cbox, hazardRings, shell, type WCtx } from './wkit.ts';
+import { accent, band, barrel, bx, capsule, cbox, hazardRings, shell, stencil, type WCtx } from './wkit.ts';
 
 export function buildLauncher(C: WCtx): void {
   const v = C.mod.visual, id = C.mod.id;
@@ -67,6 +67,8 @@ function cassette(C: WCtx, x: number, base: number, l: number, h: number, w: num
   cbox(rc, kit.trim, x, base + h * 0.5, 0, l, h, w, r * 0.06);
   cbox(rc, kit.hull, x - l * 0.45, base + h * 0.5, 0, l * 0.13, h + r * 0.055, w + r * 0.06);
   const top = base + h;
+  if (base === 0) stencil(rc, kit.panel, C.nb, x - l * 0.08, h * 0.39, w / 2 + r * 0.062, h * 0.23);
+  else stencil(rc, kit.trim, C.nb, x + l * 0.13, top + r * 0.065, -w * 0.25, h * 0.27, true);
   for (const s of [-1, 1]) {
     const z = s * w * 0.5;
     cbox(rc, kit.hull2, x, base + h * 0.52, z, l * 0.78, h * 0.89, r * 0.11, r * 0.038);
@@ -75,6 +77,14 @@ function cassette(C: WCtx, x: number, base: number, l: number, h: number, w: num
     cbox(rc, kit.hull, x + l * 0.41, base + h * 0.5, z * 0.5, l * 0.134, h + r * 0.104, w * 0.494);
     p.cylb(kit.hull, r * 0.19, r * 0.19, r * 0.024, [0, 0, z + s * r * 0.06 - r * 0.095], 'z', 12);
     if (geoDetail() < 1) continue;
+    if (base === 0) {
+      // Twin telescoping rams between the cradle and the forward crossmember.
+      const x1 = l * 0.36, x2 = l * 0.58;
+      p.strut(kit.hull, [0, -r * 0.36, z * 0.61], [x1, -r * 0.11, z * 0.61], r * 0.09, r * 0.08, 8);
+      p.strut(kit.steel, [x1, -r * 0.11, z * 0.61], [x2, r * 0.032, z * 0.61], r * 0.051, r * 0.051, 8);
+    }
+    for (const f of [0.33, 0.83]) rc.cyl(kit.trim, r * 0.026, r * 0.024, r * 0.026,
+      [x + l * 0.26, base + h * f, s * (w / 2 + r * 0.091) - r * 0.013], 'z', 6);
     p.cyl(kit.steel, r * 0.091, r * 0.084, r * 0.045, [0, 0, z + s * r * 0.155 - r * 0.0225], 'z', 8);
     for (let i = 0; i < 3; i++) {
       bx(rc, kit.trim, x - l * (0.26 - i * 0.082), top + r * 0.058, z * 0.49, l * 0.038, r * 0.018, w * 0.29);
@@ -107,9 +117,9 @@ function tipGridAt(C: WCtx, B: Bld, xFace: number, yc: number, cols: number, row
   for (let i = 0; i < rows; i++) for (let j = 0; j < cols; j++) {
     const y = yc + (i - (rows - 1) / 2) * cell, z = (j - (cols - 1) / 2) * cell;
     if (geoDetail() >= 1) {
-      B.lathe(C.kit.steel, [[cell * 0.44, 0], [cell * 0.44, cell * 0.15], [cell * 0.34, cell * 0.15], [cell * 0.34, 0]], [xFace, y, z], 'x', 10);
-      B.cyl(C.kit.hull2, cell * 0.28, cell * 0.19, cell * 0.28, [xFace, y, z], 'x', 9);
-      B.cyl(tip, cell * 0.19, cell * 0.065, cell * 0.11, [xFace + cell * 0.28, y, z], 'x', 9);
+      B.lathe(C.kit.metal, [[cell * 0.44, 0], [cell * 0.44, cell * 0.31], [cell * 0.355, cell * 0.31], [cell * 0.355, 0]], [xFace, y, z], 'x', 10);
+      B.cyl(C.kit.rubber, cell * 0.28, cell * 0.135, cell * 0.20, [xFace, y, z], 'x', 9);
+      B.cyl(tip, cell * 0.135, cell * 0.045, cell * 0.058, [xFace + cell * 0.20, y, z], 'x', 9);
     } else B.cyl(tip, cell * 0.32, cell * 0.08, cell * 0.39, [xFace, y, z], 'x', 6);
     C.muzzle(xFace + cell * 0.4, y, z);
   }

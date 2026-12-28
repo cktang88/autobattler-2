@@ -162,3 +162,21 @@ export function hazardRings(B: Bld, kit: Kit, x: number, y: number, z: number, R
   const t = len / n;
   for (let i = 0; i < n; i++) band(B, i % 2 ? kit.trim : kit.hazard, x + t * (i + 0.5), y, z, R, t, seg);
 }
+
+// Stencil digits use flat strokes in the existing paint batch. No per-gun texture or extra
+// decal draw call, and the entire stencil drops out of the distant geometry.
+const strokes = ['abcdef', 'bc', 'abged', 'abgcd', 'fgbc', 'afgcd', 'afgecd', 'abc', 'abcdefg', 'abcdfg'];
+const ink = new THREE.PlaneGeometry();
+export function stencil(B: Bld, mat: MatLike, number: number, x: number, y: number, z: number, h: number, roof = false) {
+  if (geoDetail() < 1) return;
+  const label = String(Math.round(number));
+  const segments = [[0, 0.43], [0.225, 0.22], [0.225, -0.22], [0, -0.43], [-0.225, -0.22], [-0.225, 0.22], [0, 0]];
+  for (let i = 0; i < label.length; i++) {
+    for (const stroke of strokes[Number(label[i])]) {
+      const [dx, dy] = segments[stroke.charCodeAt(0) - 97];
+      const sx = x + h * (dx + (i - (label.length - 1) / 2) * 0.77);
+      const at: V3 = roof ? [sx, y, z - dy * h] : [sx, y + dy * h, z];
+      B.g(ink, mat, mtx(at, [roof ? -Math.PI / 2 : 0, 0, 0], dx ? [h * 0.14, h * 0.28, 1] : [h * 0.58, h * 0.14, 1]));
+    }
+  }
+}
