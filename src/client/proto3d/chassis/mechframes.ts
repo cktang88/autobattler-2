@@ -21,7 +21,8 @@ import { registerChassis, registerTorso, type ChassisCtx, type ChassisOut, type 
 import { beam, block, both, collar } from './shapes.ts';
 import { frustum, ngon } from './tanks-kit.ts';
 import { antenna, armorPlate, fineFor, frame, hose, jointDrum, piston, rectP, sub, trapP } from './hs-kit.ts';
-import { dish, facePlate, frustumPlates, ringSeat } from './hs-kit-vehicles.ts';
+import { sight } from './vehicle-fittings.ts';
+import { dish, grille, facePlate, frustumPlates, ringSeat } from './hs-kit-vehicles.ts';
 import { claw } from './hs-kit-organic.ts';
 
 const XA: V3 = [1, 0, 0], ZA: V3 = [0, 0, 1];
@@ -120,13 +121,31 @@ function raider(c: ChassisCtx): ChassisOut {
         beam(t, kit.mech, [-0.02 * u, 0.15 * u, sd * 0.3 * u], [0.04 * u, 0.0, sd * 0.42 * u], 0.07 * u, 0.06 * u);
         piston(t, kit, [-0.08 * u, 0.12 * u, sd * 0.36 * u], [0.0, 0.02 * u, sd * 0.38 * u], 0.012 * u);
       });
-      // reactor pack: a dark block with two exhaust horns raking up and back, glowing vents
-      block(t, kit.mech, -0.28 * u, 0.06 * u, 0, 0.12 * u, 0.22 * u, 0.2 * u, { top: [0.8, 0.85], ch: 0.03 * u, bev: 0.01 * u });
+      // Keep the shoulder roots visible around the weapons. The gun trunnions sit on separate pin joints.
       both((sd) => {
-        beam(t, kit.armor2, [-0.3 * u, 0.2 * u, sd * 0.07 * u], [-0.42 * u, 0.36 * u, sd * 0.1 * u], 0.05 * u, 0.05 * u);
-        t.cyl(kit.hot, 0.02 * u, 0.02 * u, 0.01 * u, [-0.425 * u, 0.367 * u, sd * 0.1 * u], 'y', 8);
-        pbox(t, kit.plasma, 0.008 * u, 0.1 * u, 0.04 * u, -0.345 * u, 0.15 * u, sd * 0.06 * u);
+        const z = sd * 0.389*u;
+        const axis = sd > 0 ? 'z' : '-z';
+        t.cylb(kit.mech,0.064*u,0.066*u,0.008*u,[-0.002*u,0.167*u,z-sd*0.027*u],axis,12);
+        t.cyl(kit.joint,0.049*u,0.04*u,0.014*u,[-0.002*u,0.167*u,z+sd*0.036*u],axis,10);
+        t.cyl(kit.steel,0.018*u,0.016*u,0.011*u,[-0.002*u,0.167*u,z+sd*0.049*u],axis,6);
+        beam(t,kit.joint,[0.087*u,0.193*u,sd*0.29*u],[0.089*u,0.053*u,sd*0.405*u],0.038*u,0.035*u);
+        block(t,kit.armor2,0.088*u,0.099*u,sd*0.344*u,0.068*u,0.106*u,0.113*u,
+          {top:[0.84,0.73],shift:[-0.014*u,-sd*0.024*u],ch:0.021*u});
       });
+      // Compact raked turbo stacks with recessed tips replace the flat exhaust bars.
+      block(t,kit.mech,-0.28*u,0.06*u,0,0.12*u,0.256*u,0.21*u,{top:[0.81,0.95],ch:0.034*u,bev:0.012*u});
+      both((sd) => {
+        const z = sd*0.082*u;
+        const stack: V3 = [-0.309*u,0.19*u,z];
+        const axis: V3 = [sd*0.11,0,0.521];
+        t.lathe(kit.joint,[[0,0],[0.061*u,0],[0.061*u,0.079*u],[0.047*u,0.09*u],[0.047*u,0.16*u],[0.054*u,0.167*u],
+          [0.054*u,0.208*u],[0.039*u,0.208*u],[0.037*u,0.18*u],[0,0.18*u]],stack,'y',12,axis);
+        t.lathe(kit.hot,[[0,0.181*u],[0.033*u,0.181*u],[0.033*u,0.184*u],[0,0.184*u]],stack,'y',10,axis);
+        block(t,kit.armor2,-0.3*u,0.084*u,z,0.111*u,0.121*u,0.143*u,
+          {top:[0.75,0.87],shift:[-0.042*u,sd*0.011*u],ch:0.022*u});
+        grille(t,kit,frame([-0.364*u,0.151*u,z],[-1,0.22,0],ZA),0.084*u,0.098*u,0.016*u,3);
+      });
+      grille(t,kit,frame([-0.126*u,0.319*u,0],[0,1,0],ZA),0.105*u,0.087*u,0.015*u,4);
       return { hp: [[0.06 * u, 0.0, 0.44 * u], [0.06 * u, 0.0, -0.44 * u], [-0.1 * u, 0.32 * u, 0.2 * u], [-0.1 * u, 0.32 * u, -0.2 * u]], at: [-0.03 * u, seatY, 0] };
     },
   };
@@ -201,6 +220,22 @@ function aegis(c: ChassisCtx): ChassisOut {
     b.cyl(kit.glow, 0.035 * u, 0.035 * u, 0.04 * u, [gx, G + 0.24 * u, 0], 'y', 8);
   }
 
+  // The gantry carries two detachable hydraulic reels with the hoses running down to their pumps.
+  both((s) => {
+    const z = s*0.488*u;
+    const axis = s > 0 ? 'z' : '-z';
+    const p: V3 = [gx,G+0.097*u,z];
+    block(b,kit.mech,gx,G-0.032*u,z,0.25*u,0.226*u,0.088*u,{ch:0.027*u});
+    b.cylb(kit.joint,0.097*u,0.18*u,0.01*u,[gx,p[1],z-0.09*u],'z',12);
+    for (let j=-2; j<=2; j++) {
+      b.cylb(kit.rubber,0.111*u,0.03*u,0.007*u,[gx,p[1],z+(j*0.034-0.015)*u],'z',12);
+    }
+    both((side) => b.cylb(kit.shell,0.126*u,0.027*u,0.007*u,[gx,p[1],z+side*0.098*u-0.013*u],'z',12));
+    b.cyl(kit.accent,0.074*u,0.063*u,0.035*u,[gx,p[1],z+s*0.106*u],axis,8);
+    const anchor: V3 = [gx-0.13*u,G-0.065*u,s*0.6*u];
+    hose(b,kit,[gx-0.107*u,p[1],z],anchor,0.016*u,0.032*u);
+    hose(b,kit,anchor,[-1.01*u,dY+0.06*u,s*0.86*u],0.023*u,0.086*u);
+  });
   // ---- upper body (twists with the gun): cradle, nanite shoulders, folded manipulator, right-shoulder bay
   const hp0: V3 = [0.14 * u, 0.38 * u, 0];
   const SZ = 0.78 * u, ST = 0.44 * u; // shoulder centre line / top
@@ -223,12 +258,16 @@ function aegis(c: ChassisCtx): ChassisOut {
       t.cylb(kit.joint, 0.1 * u, 0.1 * u, 0.012 * u, [hp0[0], hp0[1], s > 0 ? 0.52 * u : -0.62 * u], 'z', 10);
       t.cyl(kit.mech, 0.05 * u, 0.05 * u, 0.24 * u, [hp0[0], hp0[1], s > 0 ? 0.3 * u : -0.54 * u], 'z', 8);
     });
+    // Angled sensor shroud at the prow keeps the working area lit without touching the gun.
+    sight(t,kit,[0.439*u,0.34*u,SZ],0.201*u);
     // medic cross on the left shoulder cap
     t.g(new THREE.BoxGeometry(0.15 * u, 0.012 * u, 0.05 * u), kit.accent, mtx([-0.08 * u, ST + 0.026 * u, -SZ]));
     t.g(new THREE.BoxGeometry(0.05 * u, 0.012 * u, 0.14 * u), kit.accent, mtx([-0.08 * u, ST + 0.026 * u, -SZ]));
     // folded manipulator along the left shoulder's outer flank: drum, bone boom, forearm, gripper + welding tip
     const z = -SZ - 0.24 * u;
     const sh: V3 = [-0.34 * u, ST - 0.04 * u, z], el: V3 = [0.06 * u, ST + 0.1 * u, z], wr: V3 = [0.44 * u, ST - 0.02 * u, z];
+    hose(t,kit,[sh[0],sh[1],sh[2]-0.046*u],[el[0],el[1],el[2]-0.047*u],0.017*u,0.106*u);
+    piston(t,kit,[el[0],el[1]-0.023*u,el[2]-0.047*u],[wr[0],wr[1]-0.023*u,wr[2]-0.04*u],0.015*u);
     jointDrum(t, kit, sh, 0.07 * u, 0.1 * u, 'z');
     beam(t, kit.shell, sh, el, 0.07 * u, 0.08 * u, [0, 0, 1]);
     jointDrum(t, kit, el, 0.055 * u, 0.09 * u, 'z');
@@ -324,13 +363,22 @@ function hunter(c: ChassisCtx): ChassisOut {
       const ya = ht(xa), yb2 = ht(xb), slope = Math.atan2(ya - yb2, xa - xb);
       const F = new THREE.Matrix4().makeRotationZ(slope).setPosition(xm, (ya + yb2) / 2 - 0.035 * k, s * (0.15 + dz) * kz);
       b.g(new THREE.BoxGeometry(Math.abs(xa - xb) * 1.04, 0.015 * k, 0.1 * kz), kit.mech, F.clone().multiply(new THREE.Matrix4().makeTranslation(0, 0.035 * k, 0)));
-      const g = new THREE.BoxGeometry(Math.abs(xa - xb), 0.05 * k, 0.13 * kz);
-      b.g(g, kit.shell, F.clone().multiply(new THREE.Matrix4().makeTranslation(0, 0.065 * k, s * 0.01 * kz)));
+      // Layer each sloped dorsal shutter on its own recessed intake with a raised hinge line.
+      const length = Math.hypot(xa-xb,ya-yb2);
+      const shutter = sub(F,0,0.046*k,s*0.032*kz);
+      armorPlate(b,kit,dz ? kit.armor2 : kit.shell,shutter,trapP(length*0.928,0.158*kz,0.208*kz,0.027*k),0.046*k,
+        {standoff:0.008*k,gap:0.018*k});
+      if (dz) grille(b,kit,sub(shutter,0,0.053*k,0),length*0.57,0.118*kz,0.018*k,3);
+      b.g(new THREE.BoxGeometry(length*0.65,0.028*k,0.035*kz),kit.joint,sub(shutter,0,0.034*k,s*0.086*kz));
     }
     // flank: glowing slot under a dark plate on the hump side
     pbox(b, kit.plasma, 0.4 * kx, 0.04 * k, 0.012 * k, -0.6 * kx, yt + 0.3 * k, s * 0.318 * kz);
     const F = frame([-0.58 * kx, yt + 0.15 * k, s * 0.33 * kz], [0, 0.12, s], XA);
     armorPlate(b, kit, kit.armor2, F, rectP(0.56 * kx, 0.17 * k, 0.03 * k), 0.024 * k, { standoff: 0.008 * k, gap: 0.012 * k });
+    // Flank inlet turns into a tapered duct behind the optics and clears the forward mount.
+    block(b,kit.armor2,-0.544*kx,yt+0.303*k,s*0.287*kz,0.47*kx,0.168*kz,0.218*k,
+      {top:[0.49,0.83],shift:[-0.073*kx,-s*0.044*kz],ch:0.042*k,bot:0.025*k});
+    grille(b,kit,frame([-0.593*kx,yt+0.407*k,s*0.346*kz],[0,0.245,s]),0.245*kx,0.138*k,0.036*k,3);
     // forelimb: armoured strut from the chest shoulder down over the front wheel, joint drum at the shoulder, a
     // fender pad over the tyre (the predator crouching on its front wheels)
     const sh: V3 = [hx - 0.02 * kx, cT - 0.08 * k, s * 0.36 * kz], ft: V3 = [0.7 * kx, yt + 0.06 * k, s * 0.43 * kz];
