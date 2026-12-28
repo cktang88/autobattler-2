@@ -260,7 +260,7 @@ function wedgeTank(C: WCtx) {
   jacket(rc, kit.panel, r * 0.29, r * 1.31, 0, 0, R * 3.34, R * 3.77, 0.73);
   for (const s of [-1, 1]) jacket(p, kit.hull2, -r * 0.21, r * 0.93, 0, s * R * 2.21, R * 3.37, R * 1.91, 0.41);
   const tube = barrel(C, rc, { cap: 26, len, rad: R, x0: r * 0.12, seg: 12, sleeve: true, evac: true, brake: 'block' });
-  cbox(rc, kit.trim, r * 0.12 + tube * 0.93, R * 1.49, 0, R * 1.6, R * 0.6, R * 0.8, R * 0.1);
+  cbox(rc, kit.trim, r * 0.12 + tube * 0.93, R * 0.945, 0, R * 1.24, R * 0.37, R * 0.58, R * 0.1);
   C.t.shot = 'shell';
   C.t.rate = 1.2;
 }
@@ -268,16 +268,16 @@ function wedgeTank(C: WCtx) {
 /** Twin 120: wide armoured housing, two shrouded barrels on one broad mantlet. */
 function twinHex(C: WCtx) {
   const { p, rc, kit, r, y0 } = C;
-  const R = C.bore, h = r * 0.46, gap = Math.max(R * 3.6, r * 0.34);
+  const R = Math.min(C.bore, r * 0.147), h = r * 0.46, gap = Math.max(R * 3.79, r * 0.45);
   mechHousing(C, r * 1.9, r * 0.92, h, 1.15);
   C.t.pitch.position.set(r * 0.85, y0 + h * 0.5, 0);
   cbox(p, kit.trim, 0, 0, 0, r * 0.4, h * 0.76, gap + R * 6, r * 0.06, undefined, 0.85);
   // Two separate oval slides leave an open groove between the barrels.
   for (const z of zs(2, gap)) {
-    sloft(p, kit.hull2, [[0.03, 2.07, 2.49], [0.51, 2.13, 2.21],
-      [0.74, 1.81, 1.79], [0.91, 1.49, 1.56]].map(([x, ry, rz]) =>
+    sloft(p, kit.hull2, [[-0.11, 1.68, 1.74], [0.26, 1.91, 1.96], [0.47, 1.82, 1.65],
+      [0.63, 1.54, 1.42], [0.75, 1.34, 1.37]].map(([x, ry, rz]) =>
       rbox(r * x, 0, z, R * ry, R * rz, 12, 2.67)));
-    band(rc, kit.metal, r * 0.965, 0, z, R * 1.46, r * 0.215, 12);
+    band(rc, kit.metal, r * 0.761, 0, z, R * 1.298, r * 0.132, 16);
   }
   for (const z of zs(2, gap)) barrel(C, rc, { cap: 24, len: mainLen(C, C.D * 1.4, 0.68), rad: R, x0: r * 0.1, z, seg: 8, evac: true, brake: 'slot' });
   C.t.shot = 'shell';
@@ -287,7 +287,7 @@ function twinHex(C: WCtx) {
 /** 240 mm siege gun: tall armoured casemate, monster shrouded barrel with exposed recoil rams. */
 function siegeCasemate(C: WCtx) {
   const { p, rc, kit, r, y0 } = C;
-  const R = C.bore, h = r * 0.66;
+  const R = Math.min(C.bore, r * 0.191), h = r * 0.66;
   mechHousing(C, r * 1.95, r * 0.8, h, 1.0, 1);
   C.t.pitch.position.set(r * 0.6, y0 + h * 0.6, 0);
   cbox(p, kit.trim, 0, 0, 0, r * 0.46, h * 0.85, R * 5, r * 0.07, undefined, 0.85);

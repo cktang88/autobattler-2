@@ -3,13 +3,13 @@
 // Rig groups: b = yaw (traverse, static housing), p = pitch (elevating cradle / mantlet), rc = recoil (barrels, launch
 // boxes: everything that kicks back), sp = spin (gatling clusters, saw discs, drills; rotated about its local +X).
 //
-// Style rules (chunky toy-like, cel shaded, few big forms):
+// Construction notes:
 //   * housings are lofts of 8-point sections (wedges, casemates, hexes) or low-poly lathes (balls, drums), not boxes;
 //   * small parts use cbox (32 tris) or plain boxes (12 tris), never the extruded bevel box (60+ tris);
 //   * radial segments: 10-16 for drums, collars, barrels and cores (Bld caps them: 16 on S >= 2 units, 10 on S1;
 //     detail() trims them and drops small extras on S3+ units, which carry many weapons); one team accent per turret;
 //   * refined parts (see the "refined parts" section): smooth lofts (sloft / rbox / rcap), stacked plates with offset
-//     edges, glowing cut-outs (win), scopes, cables, rings and drums; chunky emissive cores, never hairlines.
+//     edges, glowing cut-outs (win), scopes, cables, rings and drums; shielded emitter cores.
 //   * paint plan (materials.ts PAINT_PLAN): housings are light shell (kit.panel), side boxes / shields / pods carry the
 //     team colour (kit.hull), mantlets and receivers are dark (kit.trim), barrels bare metal (kit.metal: gunmetal or the
 //     weapon's finish, finish3d.ts), breech rings / fume extractors kit.fitting.
@@ -93,6 +93,47 @@ export function jacket(B: Bld, mat: MatLike, x0: number, x1: number, y: number, 
   B.loft(mat, [oct8(x0, y, z, h * 0.78, w * 0.82), oct8(x0 + e, y, z, h, w), oct8(x1 - e, y, z, h * taper, w * taper), oct8(x1, y, z, h * taper * 0.8, w * taper * 0.84)]);
 }
 
+/** Tank tubes have a continuous jacket and a bored crown. Only the siege
+ *  variant carries an open blast deflector. Keep the liner axis and the end
+ *  station identical at both detail levels so recoil and muzzle anchors agree. */
+function smoothbore(C: WCtx, b: Bld, at: V3, L: number, R: number): void {
+  const { kit } = C;
+  const [x, y, z] = at;
+  const siege = C.tier >= 4, twin = C.nb === 2, fine = geoDetail() >= 1;
+  const seg = Math.ceil((fine ? 16 : 10) / b.segK);
+  const r = R * (twin ? 0.75 : 0.85);
+  const rim = L - Math.min(L * 0.17, r * (siege ? 3.6 : 1.98));
+  const root = L * (twin ? 0.47 : 0.52);
+  // Sliding liner, tapered thermal sleeve and eccentric gas extractor.
+  b.lathe(kit.metal, [[0, 0], [r * 1.12, 0], [r * 1.03, root],
+    [r * 0.86, rim + 0.12 * r], [0, rim + 0.12 * r]], at, 'x', seg);
+  b.lathe(kit.hull2, [[r, 0], [r * 1.69, 0], [r * 1.59, root * 0.69],
+    [r * 1.36, root * 0.95], [r * 1.25, root], [r, root]], at, 'x', seg);
+  const ex = L * 0.585, exL = L * 0.13;
+  b.lathe(kit.trim, [[r * 0.81, 0], [r * 1.07, 0], [r * 1.28, exL * 0.12],
+    [r * 1.25, exL * 0.77], [r, exL], [r * 0.79, exL]], [x + ex, y + r * 0.12, z], 'x', seg);
+  // Machined crown with a shaded recessed bore. The end of the dark
+  // liner is set back from the front, even on the shortest gun.
+  const d = L - rim;
+  b.lathe(kit.metal, [[r * 0.65, rim], [r * 0.87, rim], [r, rim + d * 0.17],
+    [r * 0.97, L - r * 0.12], [r * 0.88, L], [r * 0.68, L], [r * 0.6, L - r * 0.1]],
+    at, 'x', seg);
+  b.lathe(kit.rubber, [[r * 0.6, L - r * 0.1], [r * 0.61, rim + d * 0.21], [0, rim + d * 0.21]], at, 'x', seg);
+  if (siege) {
+    // The open sides expose the tube between the two deflector plates.
+    for (const f of [0.19, 0.78]) ring(b, kit.trim, x + rim + d * f, y, z, r * 0.87, r * 1.31, r * 0.52, seg);
+    for (const s of [-1, 1]) cbox(b, kit.trim, x + rim + d * 0.47, y + s * r * 1.13, z,
+      d * 0.68, r * 0.33, r * 1.25, r * 0.11);
+  }
+  if (!fine) return;
+  ring(b, kit.joint, x + root * 0.89, y, z, r * 1.23, r * 1.51, r * 0.24, seg);
+  cbox(b, kit.hull, x + root * 0.68, y + r * 1.54, z, root * 0.41, r * 0.33, r * 0.53, r * 0.1);
+  for (const s of [-1, 1]) {
+    b.strut(kit.trim, [x + root * 0.4, y, z + s * r * 1.61],
+      [x + root * 0.87, y, z + s * r * 1.41], r * 0.13, r * 0.09, 8);
+  }
+}
+
 /** Barrel along +X from x0, in the armoured sci-fi style: a bare inner tube that only shows toward the muzzle, an
  *  angular octagonal shroud over the breech two-thirds in two stepped segments (light receiver jacket, darker forward
  *  jacket) on a dark gap, a top rail, dark vent slots and a team glow strip along the side, and an angular ported block
@@ -107,6 +148,11 @@ export function barrel(C: WCtx, B: Bld, o: {
   const x0 = o.x0 ?? 0, y = o.y ?? 0, z = o.z ?? 0, R = o.rad, L = Math.min(o.len, R * (o.cap ?? 18)), seg = o.seg ?? 12;
   const brake = o.brake ?? 'none';
   const bl = brake === 'none' ? R * 1.6 : brake === 'flash' ? R * 2.4 : R * 3.0;
+  if (C.mod.visual === 'cannon') {
+    smoothbore(C, B, [x0, y, z], L, R);
+    if (!o.noMuzzle) C.muzzle(x0 + L + R * 0.3, y, z);
+    return L;
+  }
   // inner tube (bare metal, round) all the way to the brake
   B.lathe(o.mat ?? kit.metal, [[0, 0], [R * 0.9, 0], [R * 0.82, L - bl * 0.8], [0, L - bl * 0.8]], [x0, y, z], 'x', Math.max(6, seg));
   const small = C.mod.visual === 'gun' && C.tier === 1;
@@ -141,31 +187,7 @@ export function barrel(C: WCtx, B: Bld, o: {
       band(B, kit.hazard, x0 + L * 0.74, y, z, R * 1.08, R * 0.58, 8);
     }
   }
-  // Big cannon brakes have actual spaces between the baffles. Build the sleeve at a
-  // minimum roundness in the close-up rig even when the host reduces radial segments.
-  if (geoDetail() >= 1 && C.mod.visual === 'cannon') {
-    const a = x0 + L - bl, sides = Math.ceil(8 / B.segK);
-    const face = a + bl;
-    // Continuous dark inner tube with a countersunk steel lip. The open bore ends
-    // behind the front baffle so the inside stays shaded at a glancing angle.
-    B.lathe(kit.trim, [[0.76 * R, 0], [0.98 * R, 0], [0.98 * R, bl - 0.2 * R], [0.7 * R, bl - 0.2 * R]], [a, y, z], 'x', sides);
-    B.lathe(kit.steel, [[0.96 * R, -0.23 * R], [1.06 * R, -0.19 * R], [0.95 * R, 0], [0.74 * R, 0]], [face, y, z], 'x', sides);
-    B.lathe(kit.rubber, [[0.74 * R, 0], [0.71 * R, -0.73 * R], [0, -0.73 * R]], [face, y, z], 'x', sides);
-    for (const f of [0.09, 0.45, 0.81]) {
-      B.lathe(f === 0.45 ? kit.steel : kit.metal,
-        [[0.91 * R, 0], [1.33 * R, 0], [1.33 * R, 0.42 * R], [0.91 * R, 0.42 * R]],
-        [a + bl * f - 0.21 * R, y, z], 'x', sides);
-    }
-    // Bridge plates visually tie the brake together, leaving both sides open.
-    for (const s of [-1, 1]) {
-      bx(B, kit.hull2, a + bl * 0.45, y + s * 1.22 * R, z, bl * 0.84, R * 0.3, R * 1.23);
-    }
-    bx(B, kit.hazard, a + bl * 0.2, y + R * 1.38, z, bl * 0.105, R * 0.05, R * 1.13);
-    // Ribbed top cover on the forward shroud. Keep all fittings on the recoil group.
-    const l = sEnd - cut - g * 0.5;
-    cbox(B, kit.hull2, x0 + sEnd - l * 0.54, y + R, z, l * 0.84, R * 0.44, R * 1.57, R * 0.13);
-    for (let i = 0; i < 4; i++) bx(B, kit.trim, x0 + sEnd - l * (0.29 + i * 0.16), y + R * 1.22, z, l * 0.071, R * 0.055, R * 1.12);
-  } else {
+  {
     // muzzle: a HOLLOW round sleeve (inner wall + a near-black core set deep inside, so the bore reads as a hole), with
     // dark side ports on ported kinds
     const m0 = L - bl, Ro = R * (brake === 'none' ? 1.15 : 1.45), Ri = R * 0.72;
