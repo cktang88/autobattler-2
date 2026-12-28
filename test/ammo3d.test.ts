@@ -117,7 +117,9 @@ test('empty prewarmed pools stay out of render lists, including across shadow ti
   assert.ok(layer.prewarm());
   assert.equal(seen().length, n);
   layer.setShadowTier(0);
-  assert.equal(seen().length, n - 1); // contact blob is now hidden
+  assert.equal(seen().length, n); // close ground view retains contact occlusion
+  layer.submit(r, 'normal'); layer.setFar(true); layer.flush();
+  assert.equal(seen().length, n - 1); // distant view saves the extra pass
   layer.flush();
   layer.setShadowTier(Infinity);
   assert.equal(seen().length, 0);

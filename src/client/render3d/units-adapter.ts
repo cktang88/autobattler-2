@@ -579,19 +579,20 @@ class Pool {
     const want = on && !!lo;
     if (want === this.far) return;
     this.far = want;
+    this.applyShadow(this.minTier);
     this.meshes.forEach((im, j) => { if (im) im.geometry = want ? lo![j] : this.tpl.meshes[j].geometry; });
   }
 
   /** per-mesh castShadow under the layer's current minimum tier (wrecks count a tier lower: squashed and burnt out).
-   *  A unit casting its sun shadow drops its soft contact blob: one shadow per unit, the detailed one when there is one
-   *  (an aircraft's blob sits straight under it while the sun shadow falls off to the side: two shadows) */
+   *  Close ground views need contact occlusion under the running gear even in
+   *  sunlight. Aircraft blobs would appear as a second, displaced shadow. */
   applyShadow(minTier: number): void {
     const tier = this.tpl.shadowTier - (this.look === 'wreck' ? 1 : 0);
     const on = (this.look === 'normal' || this.look === 'wreck') && tier >= minTier;
     this.meshes.forEach((im, j) => {
       if (!im) return;
       im.castShadow = on && this.tpl.castOk[j];
-      im.visible = this.shown && (!this.tpl.isBlob[j] || !on);
+      im.visible = this.shown && (!this.tpl.isBlob[j] || !on || (!this.far && !this.tpl.unit.flying));
     });
   }
 
@@ -650,7 +651,9 @@ class Pool {
       for (let j = 0; j < meshes.length; j++) {
         const im = meshes[j];
         if (!im) continue;
-        r.meshMatrix(j, _m2);
+        // Jump jets leave the ground. Don't lift a flat shadow into the air.
+        if (this.tpl.isBlob[j] && !r.flying && r.root.position.y > 0.05) _m2.makeScale(0, 0, 0);
+        else r.meshMatrix(j, _m2);
         _m2.toArray(im.instanceMatrix.array as unknown as number[], i * 16);
       }
     }
