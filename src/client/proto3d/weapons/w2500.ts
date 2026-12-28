@@ -13,10 +13,11 @@
 //               supported terminal and concentric bus rings. The arc lance uses a horizontal coil instead.
 //   lens        lens projector (lasers): a smooth emitter body with cooling collars, a glowing focusing channel,
 //               capacitor tubes and a deep hood round a big glowing iris
-//   cradle      plasma cradle: layered jaws gripping a smooth glowing plasma core held by containment rings
+//   cradle      plasma cradle: vacuum arc injectors and twin beam directors
 //   flame       flame projector: rounded fuel cells with hot bands and hoses, a layered flared nozzle with a hot slot
 //   railDriver  paired ceramic spars on a boxed accelerator with recessed conductor tracks
 
+import { plasmaInjector } from './plasma.ts';
 import { geoDetail, type V3 } from '../geo.ts';
 import type { Bld } from '../geo.ts';
 import type { MatLike } from '../materials.ts';
@@ -394,14 +395,6 @@ export function lens(C: WCtx): void {
 }
 
 // ---- plasma cradle ---------------------------------------------------------------------------------------------------
-// Length, containment radius, magnetic throat diameter scale and coil count.
-const injectors: Record<string, [number, number, number, number]> = {
-  plasmaorb:   [1.39, 0.224, 1.71, 2],
-  plasma:      [2.24, 0.144, 1.24, 3],
-  voidlance:   [2.68, 0.153, 1.02, 4],
-  siegeplasma: [2.02, 0.257, 1.84, 3],
-  annihilator:[2.93, 0.178, 1.46, 4],
-};
 /** A paired beam director. Split refractory jackets expose the sliding
  * compression windings. The recessed iris shares the recoil frame. */
 function beamDirector(C: WCtx, L: number, z: number, a: number) {
@@ -445,17 +438,13 @@ function beamDirector(C: WCtx, L: number, z: number, a: number) {
 }
 
 export function cradle(C: WCtx): void {
-  const { rc, kit, r, y0 } = C;
-  const big = C.tier >= 4, lance = C.mod.projectile === 'beam', n = Math.min(2, Math.max(1, C.nb));
-  const h = r * (big ? 0.6 : 0.52);
+  if (C.mod.id !== 'annihilator') return plasmaInjector(C);
+  const { kit, r, y0 } = C;
+  const h = r * 0.6, L = r * 2.93, cr = r * 0.178, count = 4;
   mechHousing(C, r * 1.6, r * 0.72, h, 0.7);
-  const dt = detail(C);
-  // Slide the compression winding as one assembly down the insulated neck.
-  C.travel = [-r * (lance ? 0.19 : 0.124), 0, 0];
+  C.travel = [-r * 0.19, 0, 0];
   C.t.pitch.position.set(r * 0.4, y0 + h * 0.55, 0);
-  for (let k = 0; k < n; k++) {
-    const [length, radius, bell, count] = injectors[C.mod.id] ?? injectors.plasma;
-    const z = n > 1 ? (k - 0.5) * r * 0.66 : 0, L = r * length, cr = r * radius;
+  for (const z of [-r * 0.33, r * 0.33]) {
     // Refractory neck bridges the coil stack and flared nozzle under the armour.
     drum(C.p, kit.trim, L * 0.463, 0, z, cr * 0.975, L * 0.38, 14);
     for (let i = 0; i < count; i++) {
@@ -464,58 +453,10 @@ export function cradle(C: WCtx): void {
     for (const s of [-1, 1]) {
       drum(C.action, kit.fitting, L * 0.572, 0, z + s * cr * 1.209, cr * 0.097, L * 0.215, 8);
     }
-    if (C.mod.id === 'annihilator') {
-      beamDirector(C, L, z, cr);
-      C.muzzle(L + r * 0.05, 0, z);
-      continue;
-    }
-    for (const s of [-1, 1]) jacket(rc, big ? kit.panel : kit.hull2, L * 0.08, L * (lance ? 0.71 : 0.51), 0, z + s * cr * 1.17, cr * 1.7, cr * 0.72, 0.61);
-    if (C.mod.id === 'voidlance') {
-      // Two swept return vanes reach past the focusing throat. The roots
-      // enclose the collectors and the tapered tips ride the recoil slide.
-      for (const s of [-1, 1]) {
-        const offset = s * cr;
-        rc.strut(kit.trim, [L * 0.08, 0, offset], [L * 0.49, 0, offset * 2.45], cr * 1.01, cr * 0.69, 8);
-        rc.strut(kit.metal, [L * 0.81, 0, offset * 0.83], [L * 0.73, 0, offset * 2.35], cr * 0.43, cr * 0.51, 8);
-        jacket(rc, kit.hull2, L * 0.23, L * 0.83, 0, offset * 2.26, cr * 2.83, cr * 1.49, 0.54);
-        jacket(rc, kit.panel, L * 0.33, L * 1.038, cr * 0.51, offset * 2.26, cr * 1.87, cr * 1.17, 0.26);
-        drum(rc, kit.fitting, L * 0.29, -cr * 0.45, offset * 2.87, cr * 0.28, L * 0.41, 10);
-      }
-    }
-    // the core: a smooth glowing plasma body, held by three containment rings
-    rc.lathe(kit.plasma, [[0, 0], [cr * 0.55, L * 0.04], [cr * 0.95, L * 0.16], [cr, L * 0.4], [cr * 0.8, L * 0.56], [0, L * 0.66]], [L * 0.1, 0, z], 'x', SM);
-    for (const f of dt ? [0.3, 0.48] : [0.24, 0.38, 0.52]) coil(rc, kit.trim, L * f, 0, z, cr * 0.92, cr * 1.3, L * 0.035);
-    // Swept containment jaws expose the coils in side view. The vanes
-    // end before the bell, leaving an open annulus around the throat.
-    for (const s of [-1, 1]) {
-      const jaw = (x: number, y: number, h: number, w: number) =>
-        rbox(L * x, s * cr * y, z, h * cr, w * cr, 12, 2.87);
-      sloft(rc, kit.hull2, [
-        jaw(0.028, 0.91, 0.385, 0.701), jaw(0.192, 1.327, 0.456, 0.979),
-        jaw(0.325, 1.572, 0.322, 0.888), jaw(0.63, 1.497, 0.197, 0.671),
-        jaw(lance ? 0.838 : 0.786, 1.311, 0.106, 0.423),
-      ]);
-      sloft(rc, kit.hull, [
-        jaw(0.177, 1.646, 0.137, 0.643), jaw(0.269, 1.81, 0.21, 0.792),
-        jaw(0.413, 1.803, 0.19, 0.648), jaw(0.565, 1.671, 0.091, 0.388),
-      ]);
-      if (geoDetail() >= 1) {
-        for (const side of [-1, 1]) rc.strut(kit.joint, [L * 0.23, s * cr * 1.656, z + side * cr * 0.779],
-          [L * 0.636, s * cr * 1.497, z + side * cr * 0.557], cr * 0.105, cr * 0.067, 8);
-      }
-    }
-    // rear injector drum with a glowing band, a flared hollow emitter nozzle with a glowing throat
-    drum(rc, kit.hull, 0, 0, z, cr * 1.35, r * 0.12);
-    ring(rc, kit.plasma, r * 0.15, 0, z, cr * 0.5, cr * 1.28, r * 0.05);
-    drum(rc, kit.trim, r * 0.17, 0, z, cr * 1.3, r * 0.1);
-    rc.lathe(kit.hull2, [[cr * 0.7, 0], [cr * 1.21, 0], [cr * 1.02, L * 0.064],
-      [cr * bell * 0.85, L * 0.144], [cr * bell, L * 0.184], [cr * bell * 0.946, L * 0.2],
-      [cr * bell * 0.762, L * 0.2], [cr * 0.7, L * 0.06], [cr * 0.7, 0]],
-      [L * 0.8, 0, z], 'x', Math.ceil(SM / rc.segK));
-    rc.lathe(kit.plasma, [[0, 0], [cr * 0.72, 0], [cr * 0.72, L * 0.05], [0, L * 0.05]], [L * 0.8, 0, z], 'x', SM);
+    beamDirector(C, L, z, cr);
     C.muzzle(L + r * 0.05, 0, z);
   }
-  C.t.shot = lance ? 'beam' : 'orb';
+  C.t.shot = 'beam';
   C.t.rate = 1.6;
 }
 
