@@ -3,7 +3,8 @@
 // casemates), gauss (square coil barrels), sniper (open long rifle), rails (twin glowing prongs), flak and point defence.
 
 import { calibreMm } from '../../render/weaponsize.ts';
-import { accent, band, ball, barrel, bx, capsule, cbox, jacket, mechHousing, plinth, shell, sloft, rbox, type Station, type WCtx } from './wkit.ts';
+import { geoDetail } from '../geo.ts';
+import { accent, band, ball, barrel, bx, cable, capsule, cbox, drum, ring, jacket, mechHousing, plinth, shell, sloft, rbox, type Station, type WCtx } from './wkit.ts';
 
 export function buildGun(C: WCtx): void {
   const v = C.mod.visual;
@@ -234,11 +235,40 @@ const tankCommon = (C: WCtx, roofY: number, cx: number, cz: number) => {
   bx(b, kit.glass, cx + r * 0.15, roofY + r * 0.05, cz, r * 0.03, r * 0.05, r * 0.12);
 };
 
-/** 75 mm class: compact armoured turret, single shrouded gun with a block brake. */
+/** A moving breech between fixed guides at the back of the trunnion.
+ *  Keep the bases inside the receiver so the action remains supported
+ *  throughout its stroke, including while the gun is elevated. */
+function breechGate(C: WCtx) {
+  const { p, action, kit } = C;
+  const { l, w, h } = C.mh!;
+  const rear = -0.706 * l, heavy = C.tier >= 4;
+  C.travel = [0, -(heavy ? 0.448 : 0.347) * h, 0];
+  cbox(action, kit.hull2, rear - h * 0.154, h * 0.061, 0, h * 0.31, h * 0.736, w * 0.663, h * 0.081);
+  drum(action, kit.joint, rear - h * 0.398, h * 0.041, 0, h * 0.242, h * 0.129, 16);
+  drum(action, kit.trim, rear - h * 0.412, h * 0.041, 0, h * 0.169, h * 0.042, 14);
+  for (const s of [-1, 1]) {
+    const z = s * w * 0.347;
+    cbox(p, kit.hull, rear + l * 0.035, -h * 0.066, z, l * 0.211, h * 0.824, w * 0.154, h * 0.064);
+    drum(p, kit.metal, rear - h * 0.264, -h * 0.602, z, h * 0.066, h * 0.937, 12, 'y');
+    if (geoDetail() < 1) continue;
+    drum(action, kit.trim, rear - h * 0.265, h * 0.028, z, h * 0.105, h * 0.242, 12, 'y');
+    const lug = -l * 0.487;
+    cable(p, kit.joint, [rear, h * 0.21, z], [lug, h * 0.32, s * w * 0.448],
+      h * 0.039, [0, h * 0.277, s * w * 0.198], 6);
+    // Offset lift eye anchored across the two rear shoulders.
+    for (const x of [-0.462, -0.354]) {
+      drum(p, kit.trim, l * x, h * 0.389, s * w * 0.337, h * 0.064, h * 0.208, 10, 'y');
+    }
+    drum(p, kit.joint, -l * 0.473, h * 0.588, s * w * 0.337, h * 0.046, l * 0.13, 12);
+  }
+}
+
+/** 75 mm class: compact armoured turret, single shrouded gun. */
 function castDome(C: WCtx) {
   const { p, rc, kit, r, y0 } = C;
   const R = C.bore, h = r * 0.5;
   mechHousing(C, r * 1.7, r * 0.72, h, 0.9);
+  breechGate(C);
   C.t.pitch.position.set(r * 0.7, y0 + h * 0.5, 0);
   cbox(p, kit.trim, 0, 0, 0, r * 0.4, h * 0.8, Math.max(R * 5.5, r * 0.62), r * 0.07, undefined, 0.78);
   // Long tapered cast mantlet with a captive recuperator.
@@ -254,6 +284,7 @@ function wedgeTank(C: WCtx) {
   const { p, rc, kit, r, y0 } = C;
   const R = C.bore, h = r * 0.46;
   mechHousing(C, r * 2.1, r * 0.82, h, 1.25);
+  breechGate(C);
   C.t.pitch.position.set(r * 0.9, y0 + h * 0.52, 0);
   cbox(p, kit.trim, 0, 0, 0, r * 0.44, h * 0.84, Math.max(R * 6, r * 0.66), r * 0.06, undefined, 0.8);
   const len = mainLen(C, C.D * 1.6, 0.76);
@@ -270,6 +301,7 @@ function twinHex(C: WCtx) {
   const { p, rc, kit, r, y0 } = C;
   const R = Math.min(C.bore, r * 0.147), h = r * 0.46, gap = Math.max(R * 3.79, r * 0.45);
   mechHousing(C, r * 1.9, r * 0.92, h, 1.15);
+  breechGate(C);
   C.t.pitch.position.set(r * 0.85, y0 + h * 0.5, 0);
   cbox(p, kit.trim, 0, 0, 0, r * 0.4, h * 0.76, gap + R * 6, r * 0.06, undefined, 0.85);
   // Two separate oval slides leave an open groove between the barrels.
@@ -277,9 +309,16 @@ function twinHex(C: WCtx) {
     sloft(p, kit.hull2, [[-0.11, 1.68, 1.74], [0.26, 1.91, 1.96], [0.47, 1.82, 1.65],
       [0.63, 1.54, 1.42], [0.75, 1.34, 1.37]].map(([x, ry, rz]) =>
       rbox(r * x, 0, z, R * ry, R * rz, 12, 2.67)));
-    band(rc, kit.metal, r * 0.761, 0, z, R * 1.298, r * 0.132, 16);
+    const slide = z > 0 ? C.second : rc;
+    band(slide, kit.metal, r * 0.761, 0, z, R * 1.298, r * 0.132, 16);
+    // Telescoping recuperators on the outside shoulders, below the sight.
+    const side = z + Math.sign(z) * R * 1.163;
+    drum(p, kit.trim, r * 0.153, R * 0.952, side, R * 0.447, r * 0.393, 12);
+    drum(slide, kit.joint, r * 0.42, R * 0.952, side, R * 0.217, r * 0.421, 12);
+    slide.strut(kit.hull2, [r * 0.82, R * 0.952, side], [r * 0.82, R * 0.413, z + Math.sign(z) * R * 0.888],
+      R * 0.293, R * 0.387, 12);
+    barrel(C, slide, { cap: 24, len: mainLen(C, C.D * 1.4, 0.68), rad: R, x0: r * 0.1, z });
   }
-  for (const z of zs(2, gap)) barrel(C, rc, { cap: 24, len: mainLen(C, C.D * 1.4, 0.68), rad: R, x0: r * 0.1, z, seg: 8, evac: true, brake: 'slot' });
   C.t.shot = 'shell';
   C.t.rate = 0.9;
 }
@@ -289,16 +328,22 @@ function siegeCasemate(C: WCtx) {
   const { p, rc, kit, r, y0 } = C;
   const R = Math.min(C.bore, r * 0.191), h = r * 0.66;
   mechHousing(C, r * 1.95, r * 0.8, h, 1.0, 1);
+  breechGate(C);
   C.t.pitch.position.set(r * 0.6, y0 + h * 0.6, 0);
   cbox(p, kit.trim, 0, 0, 0, r * 0.46, h * 0.85, R * 5, r * 0.07, undefined, 0.85);
   for (const s of [-1, 1]) {
-    p.cylb(kit.hull2, R * 0.55, r * 0.58, r * 0.03, [0, R * 1.54, s * R * 1.2], 'x', 10);
-    p.cyl(kit.steel, R * 0.32, R * 0.32, r * 0.45, [r * 0.56, R * 1.54, s * R * 1.2], 'x', 8);
-  }
-  cbox(rc, kit.hull, r * 0.98, R * 1.36, 0, r * 0.14, R * 1.29, R * 3.3);
-  for (const s of [-1, 1]) {
-    jacket(rc, kit.panel, r * 0.09, r * 1.28, -R * 0.41, s * R * 1.68, R * 2.43, R * 1.53, 0.74);
-    rc.cylb(kit.trim, R * 0.71, r * 0.95, R * 0.24, [r * 0.14, R * 1.49, s * R * 1.19], 'x', 12);
+    const z = s * R * 1.14;
+    // Long concentric recoil guides with separate collar and rod.
+    drum(p, kit.hull2, -r * 0.141, R * 1.48, z, R * 0.572, r * 0.848, 16);
+    ring(p, kit.trim, r * 0.64, R * 1.48, z, R * 0.367, R * 0.622, R * 0.274, 16);
+    drum(rc, kit.joint, r * 0.465, R * 1.48, z, R * 0.311, r * 0.591, 14);
+    rc.strut(kit.hull2, [r * 1.02, R * 1.48, z], [r * 1.02, R * 0.711, z * 0.718],
+      R * 0.413, R * 0.537, 12);
+    sloft(p, kit.panel, [[0.075, 1.44, 0.866, 0.799], [0.431, 1.747, 1.218, 0.783],
+      [0.777, 1.612, 0.973, 0.61], [1.132, 1.218, 0.518, 0.281]]
+      .map(([x, dz, rh, rw]) => rbox(x * r, -R * 0.371, s * dz * R, rh * R, rw * R, 14, 2.77)));
+    if (geoDetail() >= 1) cable(p, kit.trim, [r * 0.161, R * 0.394, z * 1.56],
+      [r * 0.532, R * 1.581, z], R * 0.126, [0, R * 0.761, s * R * 0.53], 7);
   }
   barrel(C, rc, { cap: 25, len: mainLen(C, C.D * 1.6, 0.7, 2.6), rad: R, x0: r * 0.15, seg: 8, sleeve: true, evac: true, brake: 'slot' });
   C.t.shot = 'shell';
