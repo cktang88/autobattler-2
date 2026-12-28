@@ -1,3 +1,4 @@
+import { director, intercooler } from './field-kit.ts';
 // Creature-machine hulls (mechanical, not literal animals; think salvage-robot fauna and droid crawlers), built with the
 // hard-surface kit (chassis/hs-kit.ts) and its organic extension (chassis/hs-kit-organic.ts): dark structural cores,
 // separate armour with real thickness on shadow gaps, exposed joint drums, rams and sinew cables, parts in named slots.
@@ -227,6 +228,17 @@ function bunkerCrawler(c: ChassisCtx): ChassisOut {
     block(t, kit.mech, -1.0 * k, 0.04 * k, 0, 0.3 * k, 0.9 * k, 0.36 * k, { top: [0.8, 0.9], ch: 0.08 * k, bev: 0.015 * k });
     for (const f of [0.14, 0.26]) pbox(t, kit.plasma, 0.02 * k, 0.04 * k, 0.6 * k, -1.16 * k, f * k, 0);
     both((s) => t.cyl(kit.hot, 0.045 * k, 0.045 * k, 0.015 * k, [-1.06 * k, 0.42 * k, s * 0.3 * k], 'y', 8));
+    // Flared cheek mantles follow the tilt of the upper shell. Each side
+    // carries a removable slotted grille and a tension link into the pincer.
+    both(s => {
+      const cheek = frame([-0.36*k, 0.735*k, s*0.51*k], [-0.12, 1, s*0.53]);
+      plateStack(t, kit, kit.armor, cheek, trapP(1.08*k, 0.34*k, 0.63*k, 0.09*k),
+        [{ inset: 0, thick: 0.082*k }, { inset: 0.05*k, thick: 0.043*k, mat: kit.shell }]);
+      recessPanel(t, kit, frame([-0.49*k, 0.865*k, s*0.57*k], [-0.12, 1, s*0.53]),
+        0.42*k, 0.258*k, 0.035*k, { slats: 5 });
+      piston(t, kit, [-0.39*k, 0.56*k, s*0.81*k], [0.28*k, 0.32*k, s*1.01*k], 0.076*k, 0.58, true);
+    });
+    if (!c.design.mounts[2]) director(t, kit, -0.1*k, crest, 0, 0.186*k);
     // ---- the claws
     for (const i of [0, 1]) {
       const s = i === 0 ? -1 : 1, z = s * gz, armed = ts.armed(i);
@@ -249,7 +261,8 @@ function bunkerCrawler(c: ChassisCtx): ChassisOut {
       // the thumb's ram from the shoulder
       piston(t, kit, [0.18 * k, GY + 0.06 * k, s * 0.78 * k], [gx - r * 0.4, ct + r * 0.7, zf + s * 0.06 * k], 0.026 * k, 0.55, fine);
       if (!armed) {
-        // no gun in this claw: an armoured fist block closes it
+        // Counterweight with a pincer pivot instead of an empty socket.
+        jointDrum(t, kit, [gx+0.52*r, ct+0.22*r, z], 0.28*r, 1.04*r, 'z');
         block(t, kit.armor, gx, ct - 0.02 * k, z, r * 1.6, r * 1.2, r * 0.6, { top: [0.7, 0.8], ch: r * 0.3, bev: 0.02 * k });
       } else if (i === ts.hero) {
         // the main gun gets the same sunk ring lip as the pod's swivel well, so both claws read alike
@@ -357,6 +370,17 @@ function tailgunCrawler(c: ChassisCtx): ChassisOut {
   // cradle: dark weapon saddle with armour cheeks at the boom tip
   block(b, kit.mech, tx, cradleY - 0.24 * u, tz, tr * 2.0, tr * 2.0, 0.2 * u, { top: [0.8, 0.8], ch: tr * 0.4, bev: 0.02 * u });
   both((s) => armorPlate(b, kit, kit.armor, frame([tx, cradleY - 0.16 * u, tz + s * tr * 1.02], [0, 0.2, s], [1, 0, 0]), trapP(tr * 2.0, 0.16 * u, 0.2 * u, 0.04 * u), 0.04 * u, { standoff: 0.01 * u }));
+  // The tail's overhead return line terminates in a double reduction gear.
+  both(s => {
+    const side = s*0.19*u;
+    const end = mid3(elbow, tipP, 0.88, [0, 0.08*u, side]);
+    piston(b, kit, [elbow[0], elbow[1], elbow[2]+side], end, 0.062*u, 0.53, true);
+    jointDrum(b, kit, end, 0.096*u, 0.11*u, 'z');
+    cableBundle(b, kit, [baseP[0], baseP[1], baseP[2]+side], [elbow[0], elbow[1], elbow[2]+side],
+      0.026*u, [1, 0, 0], 2, 0.09);
+    intercooler(b, kit, 0.4*u, by+0.375*u, s*0.54*u, 0.86*u, 0.42*u, 0.28*u);
+  });
+  if (!tail) director(b, kit, tx, cradleY-0.04*u, tz, tr*0.68);
   // right flank muffler (asymmetric)
   exhaustBox(b, kit, frame([-1.1 * u, by + 0.1 * u, 0.62 * u], [0, 0.3, 1], [-1, 0, 0]), 0.08 * u, fine);
   // pincer arms out front
@@ -369,6 +393,14 @@ function tailgunCrawler(c: ChassisCtx): ChassisOut {
     const podL = Math.max(0.7 * u, r * 2.1), podW = Math.max(0.42 * u, r * 1.5), podH = 0.3 * u;
     const top = reachArmHS(b, kit, s, [1.0 * u, by + 0.12 * u, s * 0.62 * u], [1.25 * u, by + 0.5 * u, s * 1.08 * u], [jaw ? mx - podL * 0.25 : mx, by - 0.08 * u, mz], { t: 0.11 * u, podL, podW, podH, jaw, fine, organic: true });
     if (m) podTop.set(m, top);
+    else {
+      // Unarmed pincers close into two prongs on the same wrist bearing.
+      jointDrum(b, kit, [mx, top, mz], 0.138*u, 0.34*u, 'z');
+      for (const j of [-1, 1]) {
+        claw(b, kit.armor2, [mx, top, mz+j*0.11*u], [mx+0.37*u, top+0.09*u, mz+j*0.19*u],
+          [mx+0.62*u, top+0.04*u, mz+j*0.027*u], 0.109*u);
+      }
+    }
   });
   let hips: Hip[] | undefined;
   if (legged) {
@@ -422,7 +454,7 @@ const SAUCER_SP = 0.86, SAUCER_SPY = 0.33, SAUCER_DX = -0.86, SAUCER_DY = 0.7;
  * everything (0 inside the torso frame; the crown height when drawn static on a hull with no weapon). heroSt: which
  * station the hero (whose own yaw base is dropped) stands on, so it gets a base block like a pod's.
  */
-function saucerCrown(t: Bld, kit: Kit, fine: boolean, y0: number, heroSt: number, heroR: number): void {
+function saucerCrown(t: Bld, kit: Kit, fine: boolean, y0: number, heroSt: number, heroR: number, occupied: number[] = []): void {
   const Y = (y: number) => y0 + y;
   const SP = SAUCER_SP, SY = SAUCER_SPY;
   // core pod: a narrow dark hull between the guns (it fits between the two housings), a keel round the bearing
@@ -446,6 +478,18 @@ function saucerCrown(t: Bld, kit: Kit, fine: boolean, y0: number, heroSt: number
     // cradle under the gun (narrower than the housing: the gun overhangs it), bearing plate on top
     block(t, kit.mech, -0.02, Y(SY - 0.2), z, 0.86, 0.6, 0.18, { top: [0.9, 0.9], ch: 0.1, bev: 0.02, bot: 0.03 });
     t.cylb(kit.joint, 0.36, 0.035, 0.008, [0, Y(SY - 0.03), z], 'y', 16);
+    // The unoccupied sponson becomes a ducted lift turbine. The rim and
+    // swept vanes are visible from above, concentric with the pivot.
+    if (!occupied.includes(s > 0 ? 1 : 0)) {
+      t.lathe(kit.armor, [[0.27, 0], [0.37, 0], [0.398, 0.082], [0.37, 0.196],
+        [0.295, 0.211], [0.266, 0.17], [0.27, 0]], [0, Y(SY), z], 'y', 24);
+      t.cylb(kit.joint, 0.109, 0.178, 0.031, [0, Y(SY), z], 'y', 16);
+      for (let i = 0; i < 9; i++) {
+        const a = 2*Math.PI*i/9;
+        t.box(kit.armor2, 0.216, 0.043, 0.081, Math.cos(a)*0.18, Y(SY+0.103), z+Math.sin(a)*0.18,
+          0.009, [0.43, -a+0.26, 0]);
+      }
+    }
     // pauldron: layered armour hanging down and out from the cradle's outer edge (a shoulder under the gun),
     // team plate over a dark backing, bone top layer, glow vent, hazard band on its nose
     block(t, kit.armor2, -0.04, Y(SY - 0.34), z + s * 0.06, 0.9, 0.5, 0.18, { top: [1.04, 1.2], shift: [0, s * 0.06], ch: 0.08, bev: 0.02, bot: 0.03 });
@@ -462,6 +506,11 @@ function saucerCrown(t: Bld, kit: Kit, fine: boolean, y0: number, heroSt: number
   block(t, kit.armor, SAUCER_DX + 0.02, Y(SAUCER_DY - 0.2), 0, 0.44, 0.36, 0.16, { top: [0.86, 0.86], ch: 0.09, bev: 0.02, bot: 0.02 });
   glow(t, kit, -0.66, Y(0.26), 0, 0.12, 0.04, 0.27, [0, 0, -0.6], kit.plasma);
   t.cylb(kit.joint, 0.17, 0.03, 0.006, [SAUCER_DX, Y(SAUCER_DY - 0.03), 0], 'y', 12);
+  both(s => {
+    plateStack(t, kit, kit.armor, frame([0.06, Y(0.34), s*0.253], [0.23, 0.66, s]),
+      trapP(0.91, 0.22, 0.39, 0.073), [{ inset: 0, thick: 0.061 }, { inset: 0.038, thick: 0.034, mat: kit.shell }]);
+    piston(t, kit, [-0.24, Y(0.15), s*0.24], [-0.29, Y(0.21), s*0.7], 0.054, 0.47, true);
+  });
   // blade fins raking back from the core's shoulders, hot exhaust tips
   both((s) => {
     beam(t, kit.armor2, [-0.42, Y(0.22), s * 0.2], [-1.0, Y(0.42), s * 0.36], 0.09, 0.07);
@@ -548,7 +597,7 @@ function saucerDisc(c: ChassisCtx): ChassisOut {
     torso: hero ? (t) => {
       // pods are the other weapons in slot order: each takes its slot's station
       const pods = c.design.mounts.map((id, i) => (i !== hero.i && id && MODULE_BY_ID.get(id)?.kind === 'weapon' ? i : -1)).filter((i) => i >= 0);
-      saucerCrown(t, kit, fine, 0, Math.min(hero.i, 2), hero.r);
+      saucerCrown(t, kit, fine, 0, Math.min(hero.i, 2), hero.r, [hero.i, ...pods]);
       const h0 = st(Math.min(hero.i, 2));
       return { hp: [[h0[0], h0[1] + pitchEst(hero), h0[2]], ...pods.map((i) => st(Math.min(i, 2)))], at: [0, crownY, 0] };
     } : undefined,
@@ -687,6 +736,20 @@ function landtrain(c: ChassisCtx): ChassisOut {
     const s = cr.z < 0 ? -1 : 1, zg = Math.abs(cr.z);
     trainCar(cb, kit, fine, by, ysOf(i), s, zg, cr.m?.r ?? 0.75, i % 2 === 0, i === cars.length - 1);
     if (cr.m) seated.add(cr.m);
+    else {
+      // Unoccupied cars are armored magazine tenders on the live coupler.
+      const y = ysOf(i), z = cr.z;
+      block(cb, kit.armor2, 0, y-0.012, z, 0.89, 0.66, 0.26, { top: [0.85, 0.89], ch: 0.12 });
+      for (const j of [-1, 1]) {
+        block(cb, kit.armor, j*0.194, y+0.24, z, 0.365, 0.58, 0.066, { ch: 0.054 });
+        cb.cylb(kit.joint, 0.038, 0.28, 0.008, [j*0.36, y+0.3, z-0.14], 'z', 10);
+        cb.box(kit.mech, 0.11, 0.04, 0.125, j*0.085, y+0.31, z, 0.009);
+      }
+    }
+    both(side => {
+      const j = side*0.215;
+      piston(cb, kit, [j, by+0.02, -s*0.43], [j, ysOf(i)-0.091, s*0.16], 0.038, 0.52, fine);
+    });
     const g = new THREE.Group(), inner = new THREE.Group();
     g.position.set(cr.x, 0, cr.z);
     inner.position.set(0, 0, -cr.z);
