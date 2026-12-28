@@ -294,7 +294,16 @@ function bomberhull(c: ChassisCtx): AirOut {
   skinPanel(b, kit.shell, F, 1.3, -1.85, 4, 7, 0.004, 0.012);
   ribbon(b, kit.mech, F.xs(0.9, -1.5).map((x) => [x, F.top(x) + 0.017, 0] as V3), 0.05, 0.05, 0.003);
   // hooded cockpit: framed visor glass under an armoured brow
-  canopy(b, kit, 1.88, 1.5, F.top(1.7) - 0.1, 0.24, 0.13, { bows: 2, frame: kit.armor2, rake: 0.5 });
+  canopy(b, kit, 1.933, 1.42, F.top(1.7) - 0.047, 0.285, 0.265, { bows: 2, frame: kit.joint, rake: 0.447 });
+  sensorBall(b, kit, 1.768, F.bot(1.768) + 0.02, 0, 0.122);
+  b.box(kit.mech, 0.306, 0.066, 0.45, 1.274, cy + 0.41, 0, 0.021);
+  b.box(kit.armor, 0.264, 0.044, 0.38, 1.274, cy + 0.45, 0, 0.02);
+  for (const x of [0.631, 0.076, -0.479, -1.034]) {
+    const y = F.top(x) + 0.021;
+    b.box(kit.mech, 0.514, 0.061, 0.314, x, y, 0, 0.02);
+    b.box(kit.joint, 0.416, 0.068, 0.235, x, y + 0.016, 0, 0.025);
+    b.box(kit.armor, 0.324, 0.073, 0.194, x + 0.024, y + 0.032, 0, 0.023);
+  }
   const BR = new Fuse([[1.58, F.top(1.45) + 0.0, 0.03, 0.28], [1.45, F.top(1.45) + 0.06, 0.07, 0.36], [1.1, F.top(1.1) + 0.04, 0.06, 0.34], [0.95, F.top(0.95), 0.02, 0.3]], 0, SEC_BOX);
   fuselage(b, kit.armor2, BR);
   // bomb bay: dark seams around flush shell doors along the belly
@@ -321,6 +330,13 @@ function bomberhull(c: ChassisCtx): AirOut {
       b.cyl(kit.armor2, 0.115, 0.115, 0.06, [x, y, s * (z - 0.382)], axis, 12);
       b.strut(kit.joint, [x - 0.22, y + 0.025, s * 0.51], [x, y + 0.05, s * 0.74], 0.04, 0.025, 6);
     }
+    const flank = new Fuse([[0.868, cy - 0.02, 0.091, 0.09], [0.612, cy + 0.015, 0.173, 0.156], [-0.526, cy + 0.018, 0.183, 0.129], [-0.824, cy + 0.06, 0.067, 0.06]], s * 0.663, SEC_BOX);
+    fuselage(b, kit.armor2, flank);
+    for (const x of [0.527, -0.231]) {
+      overSkin(b, kit.joint, flank, x + 0.044, x - 0.044, 0.014);
+    }
+    louvres(b, kit, 0.131, flank.top(0.131), s * 0.689, 0.492, 0.173, 7);
+    b.strut(kit.steel, [0.944, cy + 0.331, s * 0.203], [-1.271, cy + 0.355, s * 0.194], 0.024, 0.024, 8);
     const duct = new Fuse([[0.84, cy + 0.222, 0.078, 0.096], [0.6, cy + 0.23, 0.158, 0.16], [-0.65, cy + 0.258, 0.15, 0.135], [-1.29, cy + 0.226, 0.1, 0.114]], s * 0.366, SEC_BOX);
     fuselage(b, kit.armor, duct);
     intake(b, kit, 0.95, cy + 0.24, s * 0.366, 0.215, 0.19, 0.36);
@@ -355,7 +371,12 @@ function carrier(c: ChassisCtx): AirOut {
   ribbon(b, kit.mech, K.xs(1.4, -1.0).map((x) => [x, deckY(x) + 0.017, 0] as V3), 0.12, 0.12, 0.003);
   for (const x of [1.2, 0.6, 0, -0.6]) bx(b, kit.lamp, 0.1, 0.008, 0.02, x, deckY(x) + 0.022, 0);
   // hangar mouth at the bow
-  bx(b, kit.mech, 0.06, 0.2, 0.42, 1.86, cy + 0.02, 0, [0, 0, 0.4]);
+  overSkin(b, kit.joint, K, 1.875, 1.692, 0.016);
+  bx(b, kit.mech, 0.076, 0.148, 0.366, 1.976, cy, 0);
+  for (const z of [-0.112, 0, 0.112]) {
+    b.cyl(kit.joint, 0.057, 0.048, 0.052, [2, cy, z], 'x', 10);
+    b.cyl(kit.glass, 0.041, 0.039, 0.009, [2.052, cy, z], 'x', 10);
+  }
   bx(b, kit.lamp, 0.03, 0.03, 0.36, 1.9, cy + 0.14, 0, [0, 0, 0.4]);
   // swept wing-hulls
   const ws: Station[] = [[1.1, cy - 0.06, 0.5, 2.6, 0.36], [0.2, cy - 0.02, 1.9, 1.62, 0.24], [-0.4, cy + 0.04, 2.7, 1.05, 0.18]];
@@ -372,6 +393,19 @@ function carrier(c: ChassisCtx): AirOut {
     fuselage(b, kit.shell, SR);
     for (const x of [0.3, -0.4, -1.0]) panelBreak(b, kit, SR, x, 0.016);
     for (const x of [0.51, -0.045, -0.68]) louvres(b, kit, x, SR.top(x), s * 0.72, 0.31, 0.18);
+    // Armoured wing-root hangars. The exposed blast doors slope into stepped flight decks.
+    const hz = s * 1.148;
+    const hangar = new Fuse([[0.706, cy + 0.094, 0.095, 0.174], [0.416, cy + 0.142, 0.153, 0.233], [-0.746, cy + 0.164, 0.152, 0.214], [-1.464, cy + 0.07, 0.083, 0.144]], hz, SEC_BOX);
+    fuselage(b, kit.armor2, hangar);
+    intake(b, kit, 0.821, cy + 0.099, hz, 0.401, 0.245, 0.378, { ramp: 0.392, mat: kit.joint });
+    for (const x of [0.33, -0.342, -0.851]) overSkin(b, kit.joint, hangar, x + 0.028, x - 0.028, 0.014);
+    louvres(b, kit, -0.585, hangar.top(-0.585), hz, 0.338, 0.221);
+    const bridge = mirrorSt(ws, s);
+    for (const z of [1.48, 1.772]) {
+      wingSkin(b, kit.mech, bridge, z, z + 0.273, 0.288, 0.714);
+      wingSkin(b, kit.armor, bridge, z + 0.021, z + 0.252, 0.306, 0.695, { th: 0.041 });
+      wingSkin(b, kit.joint, bridge, z + 0.064, z + 0.206, 0.556, 0.668, { e: 0.06, th: 0.014 });
+    }
     // Deck-edge launch tracks and fold joints on each outer wing.
     for (const z of [0.195, 0.304]) ribbon(b, kit.joint, K.xs(1.1, -1.3).map(x => [x, deckY(x) + 0.018, s * z]), 0.014, 0.014, 0.012);
     for (const z of [1.29, 2.21]) {

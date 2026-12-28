@@ -141,13 +141,17 @@ export function buildLift(root: THREE.Group, kit: Kit, lift: Lift[]): (t: number
         const h = r * 0.5, R1 = r * 1.28;
         // thick ring (closed profile: inner wall, flat bottom, rounded outer skin, flared intake lip), accent band,
         // stator spokes and hub cone
-        const sg = r < 0.16 ? 12 : 18;
+        const sg = r < 0.16 ? 28 : 36;
         fb.lathe(kit.panel, [[r * 1.02, h * 0.4], [r, h * 0.28], [r, -h * 0.5], [R1 * 0.96, -h * 0.5], [R1, -h * 0.1], [R1 * 0.98, h * 0.35], [r * 1.14, h * 0.55], [r * 1.02, h * 0.4]], [0, 0, 0], 'y', sg);
         fb.lathe(kit.hull, [[R1 * 0.9, -h * 0.12], [R1 * 1.012, -h * 0.12], [R1 * 1.012, h * 0.06], [R1 * 0.9, h * 0.06]], [0, 0, 0], 'y', sg);
         // dark inner duct wall (inward-facing tube)
         fb.lathe(kit.trim, [[r * 0.995, h * 0.26], [r * 0.995, -h * 0.48]], [0, 0, 0], 'y', sg);
         for (let i = 0; i < 3; i++) fb.g(new THREE.BoxGeometry(r * 0.08, h * 0.12, r * 1.95), kit.metal, mtx([0, -h * 0.32, 0], [0, (i / 3) * Math.PI, 0]));
         fb.lathe(kit.metal, [[0, -h * 0.75], [r * 0.2, -h * 0.4], [r * 0.24, h * 0.1], [0, h * 0.3]], [0, 0, 0], 'y', 8);
+        for (let i = 0; i < 6; i++) {
+          const a = i * Math.PI / 3;
+          fb.g(new THREE.BoxGeometry(r * 0.192, h * 0.674, r * 0.157), kit.metal, mtx([r * 1.21 * Math.cos(a), 0, r * 1.21 * Math.sin(a)], [0, -a, 0]));
+        }
         fb.mount(frame);
         const fan = new THREE.Group();
         const bb = new Bld();
@@ -190,7 +194,7 @@ export function buildLift(root: THREE.Group, kit: Kit, lift: Lift[]): (t: number
       case 'grav': {
         const h = l.len ?? r * 0.7;
         // rounded can: hull shell, dark waist, glowing emitter dish facing down
-        b.lathe(kit.panel, [[0, h * 0.5], [r * 0.7, h * 0.5], [r * 0.95, h * 0.3], [r, 0], [r * 0.92, -h * 0.25], [r * 0.74, -h * 0.36], [0, -h * 0.36]], [x, y, z], 'y', 16);
+        b.lathe(kit.panel, [[0, -h * 0.36], [r * 0.74, -h * 0.36], [r * 0.92, -h * 0.25], [r, 0], [r * 0.95, h * 0.3], [r * 0.7, h * 0.5], [0, h * 0.5]], [x, y, z], 'y', 16);
         b.cylb(kit.trim, r * 1.03, h * 0.16, h * 0.04, [x, y - h * 0.12, z], 'y', 16);
         b.lathe(kit.glow, [[0, -h * 0.5], [r * 0.6, -h * 0.4], [r * 0.7, -h * 0.36], [0, -h * 0.36]], [x, y, z], 'y', 14);
         b.cyl(kit.metal, r * 0.22, r * 0.22, h * 0.12, [x, y + h * 0.5, z], 'y', 8);
@@ -198,9 +202,11 @@ export function buildLift(root: THREE.Group, kit: Kit, lift: Lift[]): (t: number
         const ring = new THREE.Group();
         ring.position.set(x, y - h * 0.28, z);
         const rb = new Bld();
+        rb.lathe(kit.joint, [[r * 1.14, h * 0.036], [r * 1.14, -h * 0.036], [r * 1.24, -h * 0.036], [r * 1.24, h * 0.036], [r * 1.14, h * 0.036]], [0, 0, 0], 'y', 30);
         const nf = 6;
         for (let i = 0; i < nf; i++) {
           const a = (i / nf) * Math.PI * 2, cx = Math.cos(a) * r * 1.22, cz = Math.sin(a) * r * 1.22;
+          rb.g(new THREE.BoxGeometry(r * 0.46, h * 0.114, r * 0.12), kit.joint, mtx([cx * 0.82, 0, cz * 0.82], [0, -a, 0]));
           rb.g(new THREE.BoxGeometry(r * 0.42, h * 0.12, r * 0.14), kit.trim, mtx([cx, 0, cz], [0, -a + Math.PI / 2, 0]));
           rb.g(new THREE.BoxGeometry(r * 0.08, h * 0.14, r * 0.08), kit.glow, mtx([cx, 0, cz], [0, -a, 0]));
         }
