@@ -18,7 +18,7 @@ import { flyHeight } from '../render/tilt.ts';
 import { aimPod, aimTurret, buildUnit, contactShadow, recoilKick, recoilRelax, withSurfaceDetail, type Turret, type Unit3D } from '../proto3d/index.ts';
 import { OUTLINE_LAYER } from './outline3d.ts';
 
-export { buildTerrain, createRenderer, setupPost, setupStage, setSurfaceDetail, type Post, type Stage } from '../proto3d/index.ts';
+export { rockGeometry, buildTerrain, createRenderer, setupPost, setupStage, setSurfaceDetail, type Post, type Stage } from '../proto3d/index.ts';
 export { surfaceDetailReady } from '../proto3d/surface3d.ts';
 import { battleGeometry } from '../proto3d/geo.ts';
 import { TEAM_PAINT } from '../proto3d/materials.ts';

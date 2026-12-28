@@ -242,7 +242,7 @@ export function applyRelief(m: THREE.MeshStandardMaterial, biome: Biome): void {
   m.customProgramCacheKey = () => 'groundRelief1';
 }
 
-function rockGeometry(seed: number, flat: number): THREE.BufferGeometry {
+export function rockGeometry(seed: number, flat: number): THREE.BufferGeometry {
   const { fbm } = makeNoise(seed);
   let g: THREE.BufferGeometry = new THREE.IcosahedronGeometry(1, 4);
   g.deleteAttribute('uv'); g.deleteAttribute('normal');

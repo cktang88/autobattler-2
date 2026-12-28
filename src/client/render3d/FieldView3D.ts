@@ -23,7 +23,7 @@ import { drawnBore } from '../proto3d/weapons3d.ts';
 import { TEAM_PAL } from '../render/palette.ts';
 import { flyHeight } from '../render/tilt.ts';
 import type { BattleView } from '../render/view.ts';
-import { buildTerrain, createRenderer, setSurfaceDetail, setupPost, setupStage, type Post, type Stage } from './units-adapter.ts';
+import { rockGeometry, buildTerrain, createRenderer, setSurfaceDetail, setupPost, setupStage, type Post, type Stage } from './units-adapter.ts';
 import { UnitLayer, setShimmerTime, teamHullRgb, templateKey, type Look, type Rig } from './units-adapter.ts';
 import { Fx3D, RAMPS, SHELL_PAT, type MuzzleKind, type Ramp, type ShellLook, type TrailKind, type WispKind } from './fx3d.ts';
 import { Overlay, ShieldPool, rgb } from './ui3d.ts';
@@ -360,7 +360,7 @@ function terrainFor(map: MapTheme): BuiltTerrain {
   let t = terrainCache.get(key);
   if (t) { terrainCache.delete(key); terrainCache.set(key, t); return t; }
   // no baked cell grid: the board reads as a place during battle; the placement grid is an overlay shown while deploying
-  const b = buildTerrain(FIELD_H, FIELD_W, { seed: map.seed * 13 + 5, ppc: 14, biome: map.id, grid: false, zoneFrac: DEPLOY_D / FIELD_H, props: false });
+  const b = buildTerrain(FIELD_H, FIELD_W, { seed: map.seed * 13 + 5, ppc: 14, biome: map.id, grid: false, zoneFrac: 0, props: false });
   // restyle per map: multiply the sandy base by the 2D theme's mid ramp colour (relative to the base's own tone)
   const c1 = new THREE.Color().setRGB(map.ramp[1][0] / 255, map.ramp[1][1] / 255, map.ramp[1][2] / 255, THREE.SRGBColorSpace);
   const ref = new THREE.Color().setRGB(120 / 255, 108 / 255, 84 / 255, THREE.SRGBColorSpace);
@@ -663,7 +663,6 @@ export class FieldView3D implements BattleView {
   private setMapNow(map: MapTheme): void {
     this.map = map;
     if (this.terrain) this.scene.remove(this.terrain.group);
-    // (both rock meshes share one geometry and material; InstancedMesh.dispose frees the instance buffers)
     for (const r of this.rocks) { const im = r as THREE.InstancedMesh; this.scene.remove(im); im.geometry.dispose(); (im.material as THREE.Material).dispose(); im.dispose(); }
     this.rocks = [];
     // a baked map plays on the field size it was authored for; until it has loaded (or if it can't) the procedural
@@ -682,7 +681,7 @@ export class FieldView3D implements BattleView {
     group.position.set(FIELD_W / 2, 0, FIELD_H / 2);
     this.scene.add(group);
     this.terrain = { group, ground: built.ground };
-    if (!ready && !baked) this.scatterRocks(map, built.tint);
+    if (!ready && !baked) this.scatterRocks(map, group.children[0] as THREE.Mesh);
     this.cam.setFitPadY(ready ? BAKED_FIT_PAD : 0);
     this.setSun(ready && map.baked ? map.baked.sun : DEFAULT_SUN);
     // atmospheric haze: distance fog toward a light sky-tinted version of the map's void colour (also the background)
@@ -699,51 +698,45 @@ export class FieldView3D implements BattleView {
     this.sun.intensity = s.intensity;
   }
 
-  /** boulders around the field edge and pebbles on it (cheap instanced noise-icosahedra; tinted from the map) */
-  private scatterRocks(map: MapTheme, tint: THREE.Color): void {
-    const geo = new THREE.IcosahedronGeometry(1, 1);
-    const pos = geo.getAttribute('position');
-    const seen = new Map<string, number>();
-    for (let i = 0; i < pos.count; i++) {
-      const k = `${pos.getX(i).toFixed(3)},${pos.getY(i).toFixed(3)},${pos.getZ(i).toFixed(3)}`;
-      let j = seen.get(k);
-      if (j === undefined) { j = 0.78 + Math.random() * 0.4; seen.set(k, j); }
-      pos.setXYZ(i, pos.getX(i) * j, pos.getY(i) * j * 0.7, pos.getZ(i) * j);
-    }
-    geo.computeVertexNormals();
+  /** Weathered outcrops sit on the actual berm, with scree around each
+   * exposed shoulder. Sample the terrain once when the map loads. */
+  private scatterRocks(map: MapTheme, ground: THREE.Mesh): void {
+    ground.updateWorldMatrix(true, false);
+    const probe = new THREE.Raycaster();
+    probe.ray.direction.set(0, -1, 0);
+    const geo = rockGeometry(map.seed, .66);
     let s = map.seed * 7919 + 3;
     const rnd = () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
     const mat = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.95, metalness: 0, envMapIntensity: 0.7 });
-    const base = new THREE.Color().setRGB(map.ramp[2][0] / 255, map.ramp[2][1] / 255, map.ramp[2][2] / 255, THREE.SRGBColorSpace).multiplyScalar(0.55);
-    void tint;
-    const mk = (n: number, place: (m: THREE.Matrix4) => boolean, cast: boolean): THREE.InstancedMesh => {
-      const im = new THREE.InstancedMesh(geo, mat, n);
-      const m = new THREE.Matrix4(), col = new THREE.Color();
-      let k = 0;
-      for (let i = 0; i < n; i++) if (place(m)) { im.setMatrixAt(k, m); im.setColorAt(k, col.copy(base).multiplyScalar(0.7 + rnd() * 0.6)); k++; }
-      im.count = k; im.castShadow = cast; im.receiveShadow = true;
-      this.scene.add(im);
-      this.rocks.push(im);
-      return im;
-    };
-    const q = new THREE.Quaternion(), e = new THREE.Euler();
-    mk(70, (m) => {
-      // ring just outside the field
-      const side = rnd();
-      let x: number, z: number;
-      if (side < 0.5) { x = rnd() < 0.5 ? -1 - rnd() * 14 : FIELD_W + 1 + rnd() * 14; z = rnd() * FIELD_H; }
-      else { x = rnd() * FIELD_W; z = rnd() < 0.5 ? -1 - rnd() * 14 : FIELD_H + 1 + rnd() * 14; }
-      const sc = 0.25 + rnd() * rnd() * 1.6;
-      e.set(rnd() * 0.4, rnd() * 7, rnd() * 0.4); q.setFromEuler(e);
-      m.compose(new THREE.Vector3(x, sc * 0.2, z), q, new THREE.Vector3(sc * (1 + rnd() * 0.6), sc * (0.8 + rnd() * 0.5), sc * (1 + rnd() * 0.6)));
-      return true;
-    }, true);
-    mk(380, (m) => {
-      const x = rnd() * FIELD_W, z = rnd() * FIELD_H, sc = 0.03 + rnd() * 0.07;
-      e.set(0, rnd() * 7, 0); q.setFromEuler(e);
-      m.compose(new THREE.Vector3(x, sc * 0.15, z), q, new THREE.Vector3(sc * (1 + rnd()), sc, sc * (1 + rnd())));
-      return true;
-    }, false);
+    const base = new THREE.Color(map.id === 'steppe' ? 0x737983 : map.id === 'plains' ? 0x635f51 : 0x856953);
+    const rocks = new THREE.InstancedMesh(geo, mat, 128);
+    const m = new THREE.Matrix4(), col = new THREE.Color(), q = new THREE.Quaternion(), e = new THREE.Euler();
+    const position = new THREE.Vector3(), scale = new THREE.Vector3();
+    let count = 0;
+    for (let i = 0; i < 32; i++) {
+      const d = 3.4 + rnd() * 12;
+      const x = i % 2 ? (i % 4 === 1 ? -d : FIELD_W + d) : rnd() * FIELD_W;
+      const z = i % 2 ? rnd() * FIELD_H : (i % 4 ? -d : FIELD_H + d);
+      const size = Math.min(d * .38, 1.2 + rnd() * 1.7);
+      for (let j = 0; j < 4; j++) {
+        const sc = j ? size * (.12 + rnd() * .48) : size;
+        const radius = j ? size * (1 + rnd() * .72) : 0;
+        const a = rnd() * Math.PI * 2;
+        probe.ray.origin.set(x + radius * Math.sin(a), 30, z + radius * Math.cos(a));
+        const hit = probe.intersectObject(ground, false)[0];
+        if (!hit) continue;
+        position.copy(hit.point);
+        position.y -= sc * .08;
+        q.setFromEuler(e.set(rnd() * .3, rnd() * 6.28, rnd() * .25));
+        scale.set(sc * 1.18, sc, sc * .85);
+        rocks.setMatrixAt(count, m.compose(position, q, scale));
+        rocks.setColorAt(count++, col.copy(base).multiplyScalar(.72 + rnd() * .46));
+      }
+    }
+    rocks.count = count;
+    rocks.receiveShadow = true;
+    this.scene.add(rocks);
+    this.rocks.push(rocks);
   }
 
   /* ---------------------------------------------------------------------------------------------- camera */
@@ -1259,7 +1252,6 @@ export class FieldView3D implements BattleView {
       x = lerp(pr.x, c.x, a); y = lerp(pr.y, c.y, a);
       if (Math.hypot(c.x - pr.x, c.y - pr.y) > 3) { x = c.x; y = c.y; }
       ang = lerpAngle(pr.angle, c.angle, a);
-
     }
     const ext = u as SimUnit & { cloaked?: boolean };
     const enemyCloak = !!ext.cloaked && u.side !== this.viewerSide;
