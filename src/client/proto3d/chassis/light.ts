@@ -21,7 +21,7 @@ import type { P2, V3 } from '../geo.ts';
 import { bevBox, Bld, mtx, slabGeo, strutGeo } from '../geo.ts';
 import { atlasUV, type Kit, type MatLike } from '../materials.ts';
 import { registerChassis, type ChassisCtx, type ChassisOut, type MountSpec } from './registry.ts';
-import { sight } from './vehicle-fittings.ts';
+import { castShell, sight } from './vehicle-fittings.ts';
 import { beam, block, both } from './shapes.ts';
 import {
   antenna, armorPlate, cagedLamp, plateStack, crewHatch, exhaustBox, fineFor, frame, hose, jerryCans, piston, recessPanel, rectP, smokeLaunchers,
@@ -73,14 +73,16 @@ function scout(c: ChassisCtx): ChassisOut {
   const y0 = stance.y0;
   const X = (f: number) => f * L, Z = (f: number) => f * W;
   keel(c, L * 0.5, -L * 0.05);
-  // dark belly between the wheels, then the faceted armour hull: wide flat rear deck, shallow glacis, arrowhead nose
+  // Inset armoured capsule high at the engine and tapering into the brush guard. The swept
+  // gun deck rides above the half-shafts, with an open waist between the front and rear fenders.
   facetHull(c, kit.mech, [[X(-0.44), 0, 0.01, 0.05, 0.06, Z(0.204), Z(0.24), Z(0.24)], [X(0.46), 0.03, 0.035, 0.05, 0.06, Z(0.096), Z(0.132), Z(0.132)]]);
   const st: FSt[] = [
-    [X(-0.48), 0.05, 0.05, 0.1, 0.13, Z(0.264), Z(0.324), Z(0.252)],
-    [X(-0.36), 0.045, 0.045, 0.11, 0.155, Z(0.312), Z(0.36), Z(0.276)],
-    [X(0.06), 0.045, 0.045, 0.11, 0.15, Z(0.312), Z(0.36), Z(0.264)],
-    [X(0.3), 0.05, 0.05, 0.08, 0.1, Z(0.2), Z(0.24), Z(0.15)],
-    [X(0.52), 0.05, 0.055, 0.06, 0.065, Z(0.084), Z(0.192), Z(0.06)],
+    [X(-0.503), 0.05, 0.071, 0.135, 0.155, Z(0.169), Z(0.246), Z(0.196)],
+    [X(-0.37), 0.016, 0.052, 0.163, 0.207, Z(0.204), Z(0.314), Z(0.241)],
+    [X(-0.15), 0.01, 0.071, 0.175, 0.228, Z(0.183), Z(0.29), Z(0.225)],
+    [X(0.104), 0.029, 0.061, 0.167, 0.216, Z(0.17), Z(0.27), Z(0.195)],
+    [X(0.335), 0.044, 0.056, 0.094, 0.129, Z(0.147), Z(0.19), Z(0.119)],
+    [X(0.526), 0.042, 0.05, 0.06, 0.069, Z(0.102), Z(0.136), Z(0.075)],
   ];
   const H = facetHull(c, kit.armor, st);
   const dk = (x: number, z = 0) => Math.max(y0, H.deck(x, z));
@@ -115,7 +117,27 @@ function scout(c: ChassisCtx): ChassisOut {
   });
   b.cyl(kit.joint, 0.012, 0.012, 0.06, [X(-0.4), y0 + 0.08, -Z(0.37)], 'x', 6);
   cbox(b, kit.accent, X(0.1), 0.004, Z(0.04), X(-0.06), dk(X(-0.06), Z(0.19)) + 0.002, Z(0.19));
-  arches(c, [X(0.31), X(-0.31)], undefined, [WEDGE_FRONT_TRACK]);
+  both((s) => {
+    const archY = Math.max(stance.yt, y0+0.139);
+    const root: V3 = [0,archY,0], scale: V3 = [L,1,s*W];
+    // Long outer edge follows the front wheel. The rear fairing wraps inward to the narrower body.
+    castShell(b,kit.armor2,root,scale,[
+      [-0.541,-0.027,0.025,0.068,0.345],[-0.407,-0.011,0.086,0.137,0.366],
+      [-0.309,0.004,0.104,0.145,0.374],[-0.18,-0.026,0.081,0.104,0.346],
+      [-0.079,-0.039,0.023,0.079,0.261],
+    ]);
+    castShell(b,kit.shell,root,scale,[
+      [-0.509,0.023,0.047,0.044,0.377],[-0.386,0.067,0.119,0.089,0.39],
+      [-0.289,0.069,0.126,0.092,0.39],[-0.185,0.056,0.092,0.057,0.359],
+    ]);
+    castShell(b,kit.armor,root,scale,[
+      [0.062,-0.034,0.036,0.05,0.253],[0.174,-0.019,0.074,0.084,0.321],
+      [0.312,0.004,0.071,0.101,0.333],[0.393,-0.019,0.05,0.093,0.328],
+      [0.474,-0.076,0.003,0.058,0.286],[0.519,-0.096,-0.055,0.035,0.232],
+    ],2.75);
+    beam(b,kit.joint,[X(0.18),archY+0.033,s*Z(0.292)],[X(0.39),archY+0.04,s*Z(0.271)],0.028,0.032);
+    beam(b,kit.armor2,[X(0.312),archY+0.033,s*Z(0.288)],[X(0.464),brow,s*Z(0.216)],0.055,0.052);
+  });
   return {
     deckAt: H.deck, top: dk(0) + 0.03, custom: true, dressed: true,
     seat: (m) => ({ y: ringSeat(b, kit, m, dk(m.x, m.z), 0.022, 12), socket: true }),

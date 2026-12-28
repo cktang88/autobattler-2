@@ -21,7 +21,7 @@ import { registerChassis, registerTorso, type ChassisCtx, type ChassisOut, type 
 import { beam, block, both, collar } from './shapes.ts';
 import { frustum, ngon } from './tanks-kit.ts';
 import { antenna, armorPlate, fineFor, frame, hose, jointDrum, piston, rectP, sub, trapP } from './hs-kit.ts';
-import { sight } from './vehicle-fittings.ts';
+import { castShell, sight } from './vehicle-fittings.ts';
 import { dish, grille, facePlate, frustumPlates, ringSeat } from './hs-kit-vehicles.ts';
 import { claw } from './hs-kit-organic.ts';
 
@@ -390,10 +390,18 @@ function hunter(c: ChassisCtx): ChassisOut {
   // ---- haunches over the rear axle: big joint drums in armoured hip blocks (the raptor's hind legs)
   both((s) => {
     const p: V3 = [-0.66 * kx, yt + 0.02 * k, s * 0.36 * kz];
-    b.cylb(kit.joint, 0.11 * k, 0.1 * kz, 0.015 * k, [p[0], p[1], s * 0.34 * kz], 'z', 14);
-    block(b, kit.armor, p[0] + 0.02 * kx, yt - 0.06 * k, s * 0.43 * kz, 0.4 * kx, 0.1 * kz, 0.2 * k, { top: [0.66, 0.8], shift: [-0.05 * kx, -s * 0.01 * kz], ch: 0.05 * k, bev: 0.02 * k, bot: 0.015 * k });
-    block(b, kit.shell, p[0] - 0.01 * kx, yt + 0.12 * k, s * 0.43 * kz, 0.22 * kx, 0.08 * kz, 0.03 * k, { top: [0.7, 0.8], ch: 0.025 * k, bev: 0.01 * k });
-    pbox(b, kit.glow, 0.16 * kx, 0.016 * k, 0.01 * k, p[0] + 0.02 * kx, yt + 0.04 * k, s * 0.483 * kz);
+    // A common axle visibly ties both haunches to the powerplant on a walker as well as a wheeled build.
+    b.cylb(kit.joint,0.105*k,0.293*kz,0.015*k,[p[0],p[1],s*0.178*kz],s>0?'z':'-z',14);
+    castShell(b,kit.armor,[0,yt,0],[kx,k,s*kz],[
+      [-0.96,0.024,0.148,0.051,0.319],[-0.796,-0.021,0.226,0.104,0.367],
+      [-0.643,-0.061,0.203,0.137,0.393],[-0.492,-0.04,0.145,0.129,0.383],
+      [-0.347,0.007,0.094,0.061,0.318],
+    ]);
+    castShell(b,kit.shell,[0,yt,0],[kx,k,s*kz],[
+      [-0.877,0.117,0.178,0.044,0.349],[-0.731,0.176,0.259,0.083,0.392],
+      [-0.624,0.17,0.228,0.08,0.412],[-0.456,0.112,0.153,0.046,0.405],
+    ]);
+    pbox(b,kit.glow,0.111*kx,0.018*k,0.027*k,p[0]+0.014*kx,yt+0.04*k,s*0.52*kz);
     // ram from the haunch up to the hump
     piston(b, kit, [p[0] + 0.14 * kx, yt + 0.02 * k, s * 0.34 * kz], [-0.3 * kx, yt + 0.24 * k, s * 0.3 * kz], 0.022 * k, 0.55, true);
   });
