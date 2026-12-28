@@ -293,7 +293,7 @@ uniform vec4 uA[${N_ROWS}]; uniform vec4 uB[${N_ROWS}]; uniform vec4 uE[${N_ROWS
         // raised armour panels in unit colours. Recognition shapes use
         // local plate coordinates so their boundaries survive animation.
         // A large colored mass helps identification at map scale. Resolve
-        // it into a narrow recognition stripe on neutral armor up close.
+        // it into a recognition band on neutral armor up close.
         vec3 coatDx = dFdx(vSdP) * vSdV.y, coatDy = dFdy(vSdP) * vSdV.y;
         float field = smoothstep(.012, .071, length(abs(coatDx)+abs(coatDy)));
         if (painted && vCoat > 0.5) {
@@ -307,16 +307,18 @@ uniform vec4 uA[${N_ROWS}]; uniform vec4 uB[${N_ROWS}]; uniform vec4 uE[${N_ROWS
             scheme < 2.5 ? .32 - p.x :
             abs(p.x + abs(p.y) * .65 - .24) - .104;
           float mark = 1.0 - smoothstep(-.014,.014,boundary);
-          float bandEdge = abs(boundary + .056) - .052;
+          float bandEdge = abs(boundary + .073) - .075;
           float stripe = 1.0 - smoothstep(-.007,.007,bandEdge);
           mark = mix(stripe, mark, field);
           coat = mix(vec3(dot(coat, vec3(.2126,.7152,.0722))), coat, .5 + .43*field);
-          coat *= .74 + .26*field;
+          // Pale ceramic shields, enamel body, recessed backing plates.
+          // Lift the painted surfaces without lifting the exposed mechanism.
+          coat = mix(coat * 1.08, vec3(.58,.602,.61), mi == 2 ? .52 : .145);
           // A rotating weapon carries a darker jacket and shoulder caps.
           if (region > .5) mark = 0.0;
-          coat *= (mi == 15 ? .45 : 1.0) * (region > .5 ? .72 : 1.0);
+          coat *= (mi == 15 ? .34 : 1.0) * (region > .5 ? .72 : 1.0);
           vec3 teamPaint = mix(uA[0].rgb, uA[9].rgb, .72);
-          base = mix(coat, teamPaint, mi == 2 ? mix(.22,.87,field) : .045 + .87 * mark);
+          base = mix(coat, teamPaint, mi == 2 ? mix(.07,.82,field) : .045 + .87 * mark);
         }
         // painted top-light (subtle: the lighting does the form) + darker undersides (fake AO for faces looking down)
         base *= mix(0.86, 1.02, smoothstep(-0.7, 0.85, wn.y));
