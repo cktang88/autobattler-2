@@ -89,64 +89,7 @@ function aperture(C: WCtx, tip: number, z: number, e: number, source: MatLike) {
   }
 }
 
-export function lens(C: WCtx): void {
-  const { rc, kit, r, y0 } = C;
-  const id = C.mod.id, n = C.nb, h = r * 0.55;
-  const L = r * (id === 'laser' ? 1.41 : id === 'leech' ? 1.04 : id === 'prism' ? 1.64 : 2.06);
-  const e = r * (n === 3 ? 0.157 : n === 2 ? 0.19 : 0.25);
-  mechHousing(C, r * 1.5, r * 0.68, h, 0.6);
-  const dt = detail(C);
-  // The telescope carriage travels over the outer barrel as the glass
-  // and its hood recoil beneath it. The guide remains on the pitching frame.
-  C.travel = [-L * 0.119, 0, 0];
-  C.t.pitch.position.set(r * 0.35, y0 + h * 0.55, 0);
-  for (let k = 0; k < n; k++) {
-    const z = (k - (n - 1) / 2) * r * (n === 3 ? 0.39 : 0.58);
-    if (id === 'leech') {
-      const side = Math.sign(z);
-      cable(rc, kit.trim, [0, 0, z], [L * 0.79, 0, z], e * 0.26, [0, -e, side * e * 1.74], 7, 8);
-      coil(rc, kit.steel, L * 0.73, 0, z, e * 0.54, e * 1.22, e * 0.44);
-    } else if (id === 'laser') {
-      jacket(rc, kit.panel, 0, L * 0.53, 0, z, e * 1.84, e * 2.09, 0.78);
-    } else if (!k) {
-      jacket(rc, kit.hull2, L * 0.17, L * (n === 3 ? 0.58 : 0.46), 0, 0, e * 2.05, Math.abs(z) * 2 + e * 2.13);
-      jacket(rc, kit.panel, L * 0.39, L * 0.5, 0, 0, e * 2.18, Math.abs(z) * 2 + e * 2.24);
-    }
-    // emitter body: smooth rounded sections tapering toward the hood
-    sloft(rc, kit.hull, [[0, 0.62, 0.62], [L * 0.05, 0.75, 0.75], [L * 0.62, 0.72, 0.72], [L * 0.86, 0.6, 0.6]].map(([x, a, c]) => rbox(x, 0, z, e * a, e * c, dt ? 10 : 14, 2.6)));
-    // cooling collars, a glowing focusing channel along the top, capacitor tubes on the flanks with glowing caps
-    for (const f of dt ? [0.18] : [0.12, 0.27]) coil(rc, kit.trim, L * f, 0, z, e * 0.5, e * 0.98, L * 0.07);
-    drum(C.p, kit.joint, L * 0.157, e * 0.992, z, e * 0.169, L * 0.44, 10);
-    sloft(C.action, kit.panel, [[0.307, 0.171, 0.29], [0.34, 0.256, 0.43],
-      [0.483, 0.256, 0.416], [0.555, 0.173, 0.299]].map(([x, a, w]) =>
-      rbox(x * L, e * 0.992, z, e * a, e * w, 12, 3.2)));
-    ring(C.action, kit.metal, L * 0.39, e * 0.992, z, e * 0.167, e * 0.287, e * 0.192, 14);
-    win(rc, kit, kit.glow, L * 0.64, e * 0.7, z, L * 0.22, e * 0.36, 'y', dt ? 0 : 2, e * 0.14);
-    for (const s of [-1, 1]) {
-      if (n > 1 && (s !== Math.sign(z))) continue; // twin emitters: tubes and windows on the outer flanks only
-      const zc = z + s * e * 0.8;
-      if (!dt) {
-        capsule(rc, kit.panel, L * 0.4, -e * 0.32, zc, e * 0.22, L * 0.42, 'x', 12);
-        ring(rc, kit.rail, L * 0.4, -e * 0.32, zc, 0, e * 0.235, L * 0.05, 12);
-      }
-      win(rc, kit, kit.glow, L * 0.6, e * 0.22, z + s * e * 0.7, L * 0.3, e * 0.28, s > 0 ? 'z+' : 'z-', 2, e * 0.12);
-    }
-    if (geoDetail() >= 1) ring(rc, kit.hazard, L * 0.76, 0, z, e * 0.57, e * 0.78, e * 0.11, 12);
-    // A telescope with a stepped sunshade and an off-axis tracking optic.
-    const tip = L * 0.8 + e * 2;
-    // Carry the final lens cell across the gap from the tapered jacket.
-    // Use a continuous tube at both levels of detail, including short lenses.
-    drum(rc, kit.joint, L * 0.74, 0, z, e * 0.59, tip - e * 0.76 - L * 0.74, 16);
-    ring(rc, kit.panel, L * 0.82, 0, z, e * 0.53, e * 0.745, e * 0.34, 14);
-    aperture(C, tip, z, e * 0.93, kit.plasma);
-    if (id === 'laser') {
-      jacket(rc, kit.trim, L * 0.36, L * 0.81, e * 0.74, -e * 0.64, e * 0.66, e * 0.62);
-      scope(rc, kit, L * 0.48, e * 0.93, -e * 0.72, e * 0.31, L * 0.49, kit.glass);
-    }
-    C.muzzle(tip, 0, z);
-  }
-  C.t.rate = n > 1 ? 0.4 : 0.5;
-}
+export { lens } from './directors.ts';
 
 // ---- plasma cradle ---------------------------------------------------------------------------------------------------
 /** A paired beam director. Split refractory jackets expose the sliding
