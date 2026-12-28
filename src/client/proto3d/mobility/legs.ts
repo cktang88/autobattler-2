@@ -105,6 +105,17 @@ function spThigh(b: Bld, kit: Kit, l: number, t: number, style: LegStyle, fine: 
 
 function spShin(b: Bld, kit: Kit, l: number, t: number, style: LegStyle, fine: boolean, lite: boolean) {
   const org = style === 'organic';
+  if (!org) {
+    // External sliding brace between the knee and the foot barrel. Keep the
+    // polished rod visible down both sides of the mechanical shin.
+    for (const side of [-1, 1]) {
+      const x = side * 0.42 * t;
+      b.cyl(kit.joint, 0.14 * t, 0.13 * t, 0.46 * l, [x, 0, l * 0.19], 'z', 7);
+      b.cyl(kit.steel, 0.09 * t, 0.09 * t, 0.21 * l, [x, 0, l * 0.65], 'z', 6);
+    }
+    b.cyl(kit.armor, 0.58 * t, 0.47 * t, 0.12 * l, [0, 0, l * 0.81], 'z', 8);
+    b.cyl(kit.hazard, 0.57 * t, 0.55 * t, 0.037 * l, [0, 0, l * 0.835], 'z', 8);
+  }
   if (lite) {
     b.g(strutGeo([0, 0, t * 0.3], [0, 0, l * 0.96], t * 0.44, t * 0.3, 5), kit.mech);
     if (org) limbShell(b, kit.armor2, l * 0.04, l * 0.6, t * 0.6, t * 0.26, t * 0.2, t * 0.18, { tp: 0.55, cols: 2 });
@@ -160,9 +171,11 @@ function liteThigh(b: Bld, kit: Kit, l: number, t: number) {
   b.g(strutGeo([0, 0, t * 0.4], [0, 0, l], t * 0.48, t * 0.4, 5), kit.mech);
   armorPlate(b, kit, kit.armor, frame([0, t * 0.36, l * 0.46], [0, 1, 0], [0, 0, 1]), trapP(l * 0.72, t * 1.1, t * 1.45, t * 0.16), t * 0.24, { standoff: t * 0.16 });
   b.g(strutGeo([0, -t * 0.55, l * 0.15], [0, -t * 0.5, l * 0.8], t * 0.18, t * 0.18, 4), kit.joint);
-  b.cylb(kit.mech, t * 0.74, t * 1.5, t * 0.1, [-t * 0.75, 0, l], 'x', 7);
+  jointDrum(b, kit, [0, 0, l], t * 0.82, t * 1.6, 'x');
 }
 function liteShin(b: Bld, kit: Kit, l: number, t: number) {
+  b.cyl(kit.joint, 0.63 * t, 0.56 * t, l * 0.34, [0, 0, l * 0.49], 'z', 8);
+  b.cyl(kit.hazard, 0.65 * t, 0.64 * t, l * 0.055, [0, 0, l * 0.53], 'z', 8);
   b.g(strutGeo([0, 0, t * 0.3], [0, 0, l], t * 0.4, t * 0.32, 5), kit.mech);
   armorPlate(b, kit, kit.armor2, frame([0, t * 0.3, l * 0.44], [0, 1, 0], [0, 0, 1]), trapP(l * 0.7, t * 0.85, t * 1.2, t * 0.14), t * 0.2, { standoff: t * 0.14 });
   armorPlate(b, kit, kit.armor, frame([0, t * 0.5, t * 0.1], [0, 0.85, -0.5], [1, 0, 0]), trapP(t * 1.2, t * 0.8, t * 0.6, t * 0.12), t * 0.18, { standoff: t * 0.05, back: null });
@@ -253,7 +266,7 @@ export interface LegOpts {
 
 /** longest bone per unit of leg thickness: a leg has to look like it carries the hull above it, so however long a hull
  *  makes its legs, they get at least this stout (spider legs splay wide and carry from the side: stouter still) */
-const MAX_SLENDER = { spider: 4.6, biped: 3.65 };
+const MAX_SLENDER = { spider: 3.95, biped: 3.65 };
 
 export function makeLeg(g: THREE.Object3D, kit: Kit, hip: Hip, o: LegOpts): Leg {
   const spider = o.kind === 'spider';
