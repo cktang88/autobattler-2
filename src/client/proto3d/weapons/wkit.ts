@@ -456,113 +456,75 @@ function castReceiver(C: WCtx, l: number, w: number, h: number, lv: number, fwd:
   scope(p, kit, sx, h * 0.638, sz, r * 0.077, r * 0.318, kit.glass);
 }
 
-/** Integrated weapon body (not a turret box the barrel pokes out of): the armour is built ROUND THE BARREL in the
- *  pitch group, so the whole body elevates with the gun. A smooth rounded receiver core (superellipse loft) from a
- *  reactor drum at the back (a glowing band between two dark discs) to a round collar where the barrel exits; on
- *  heavier bodies layered side pods (dark base, team armour plate offset forward, light lip) each with a glowing
- *  vent window, a three-plate stacked roof with a glowing cut-out, a scope and two cable runs from the reactor to the
- *  pods. l / w / h: length, half-width, height (cells); fwd: how far the side pods reach forward. Pitch-local frame
- *  (origin on the trunnion); finishHousing() then sets the trunnion near the ring centre and builds the yoke under
- *  it. Returns the body's top height (approx). */
+/** Pitch-local body shared by projectors and conventional guns. Keep
+ *  elevation about the same trunnions as the traverse cradle below. */
 export function mechHousing(C: WCtx, l: number, w: number, h: number, fwd = 1.05, sensorZ = -1): number {
   const { p, kit, r, y0 } = C;
-  const dt = detail(C), n = 12 - 2 * dt, nc = 13 - 2 * dt;
-  // armour level (chassis size vs weapon): light = slim receiver hugging the barrel; medium = + side pods and a
-  // scope; heavy = the full body (thick layered pods, stacked roof)
+  detail(C);
   const lv = C.arm < 0.34 ? 0 : C.arm < 0.67 ? 1 : 2;
   if (lv < 2) { l *= lv ? 0.85 : 0.62; w *= lv ? 0.8 : 0.55; h *= lv ? 0.85 : 0.65; }
-  const x0 = -l * 0.62, x1 = l * 0.38, span = x1 - x0, xm = (x0 + x1) / 2, pw = w * 0.62 + r * (lv ? 0.1 : 0.04);
-  const RY = h * 0.41, RZ = w * 0.62;
   C.mh = { l, w, h, lv };
   C.acc = true;
   if (['gun', 'shotgun', 'sniper', 'flak', 'cannon', 'gauss', 'mortar', 'artillery', 'gatling'].includes(C.mod.visual)) {
     castReceiver(C, l, w, h, lv, fwd, sensorZ);
     return y0 + h;
   }
-  // receiver: a dark rounded core (superellipse loft) under two shell segments (smooth D-section lofts over its upper
-  // body: light at the back, team colour at the front); in the gap between them a glowing band rings the core (the
-  // shells stay outside the core everywhere, so their edges never cut through it)
-  const st: [number, number, number][] = [[x0, 0.7, 0.72], [x0 + span * 0.06, 0.92, 0.92], [x1 - span * 0.32, 0.9, 0.9], [x1 - span * 0.12, 0.8, 0.82], [x1, 0.64, 0.7]];
-  sloft(p, kit.trim, st.map(([x, a, c]) => rbox(x, 0, 0, RY * a, RZ * c, n, 3.4)));
-  const gx = x0 + span * 0.34, gw = span * 0.07, yb = -RY * 0.42;
-  const cap = ([x, k]: number[]) => rcap(x, yb, RY * k, RZ * (0.04 + 0.96 * k), nc);
-  sloft(p, kit.panel, [[x0 + span * 0.03, 0.9], [x0 + span * 0.08, 1.02], [gx - gw / 2 - span * 0.03, 1.02], [gx - gw / 2, 0.97]].map(cap));
-  sloft(p, kit.hull, [[gx + gw / 2, 0.97], [gx + gw / 2 + span * 0.04, 1.03], [x1 - span * 0.3, 1.03], [x1 - span * 0.14, 0.93], [x1 - span * 0.05, 0.86]].map(cap));
-  sloft(p, kit.metal, [rbox(gx - gw * 0.45, 0, 0, RY * 0.95, RZ * 0.95, n, 3.4), rbox(gx + gw * 0.45, 0, 0, RY * 0.95, RZ * 0.95, n, 3.4)]);
-  // vent cut-outs in the flanks of the rear shell, the core glowing through
-  if (!dt) for (const s of [-1, 1]) win(p, kit, kit.glow, x0 + span * 0.19, RY * 0.12, s * RZ * 1.0, span * 0.18, RY * 0.32, s > 0 ? 'z+' : 'z-', 2, RY * 0.12);
-  // muzzle collar
-  ring(p, kit.trim, x1 + r * 0.02, 0, 0, RY * 0.4, RY * 0.74, r * 0.1, 12);
-  // reactor at the back: a dark drum split by a glowing band
-  const rl = r * (lv === 2 ? 0.26 : lv ? 0.2 : 0.14), DR = Math.min(RY, RZ) * 0.92;
-  drum(p, kit.trim, x0 - rl, 0, 0, DR, rl * 1.02, 14, 'x', dt ? 0 : undefined);
-  ring(p, kit.joint, x0 - rl * 0.5, 0, 0, 0, DR * 1.06, rl * 0.22, 14);
-  if (lv === 0) {
-    // light: one team plate on the roof, offset back over a dark base plate
-    cbox(p, kit.hull2, xm - span * 0.05, RY + r * 0.015, 0, span * 0.6, r * 0.04, RZ * 1.1, r * 0.015);
-    cbox(p, kit.hull, xm - span * 0.12, RY + r * 0.045, 0, span * 0.42, r * 0.035, RZ * 0.8, r * 0.012, undefined, 0.8);
-    return y0 + h;
-  }
-  // side pods: dark base, team armour plate offset forward and out, a light lip along the top, a glowing vent window
-  const pl = span * (lv === 2 ? 0.85 : 0.72), pxc = x0 + span * 0.55 + (lv === 2 ? l * fwd * 0.08 : 0), ph = h * (lv === 2 ? 0.72 : 0.6), pt = r * (lv === 2 ? 0.2 : 0.13);
+  // Power core, rear annular coupler and coolant manifold. The exposed
+  // waist breaks up the profile between the two clamshell castings.
+  const fine = geoDetail() >= 1, n = fine ? 16 : 10;
+  const optical = C.mod.visual === 'laser' || C.mod.visual === 'heatray';
+  const twin = C.nb > 1;
+  const throat = twin ? 0.661 : optical ? 0.368 : 0.503;
+  const section = (x: number, y: number, rh: number, rw: number) =>
+    rbox(x * l, y * h, 0, rh * h, rw * w, n, 2.56);
+  sloft(p, kit.trim, [
+    section(-0.672, 0, 0.27, 0.34), section(-0.452, -0.025, 0.426, 0.578),
+    section(-0.077, -0.041, 0.432, 0.558), section(0.37, 0, 0.328, throat),
+  ]);
+  sloft(p, kit.hull2, [
+    section(-0.635, 0.036, 0.36, 0.393), section(-0.576, 0.053, 0.462, 0.578),
+    section(-0.414, 0.065, 0.518, 0.695), section(-0.333, 0.042, 0.449, 0.623),
+  ]);
+  sloft(p, kit.hull, [
+    section(-0.294, 0.017, 0.419, 0.608), section(-0.238, 0.052, 0.528, 0.686),
+    section(-0.096, 0.063, 0.53, 0.612), section(0.127, 0.032, 0.406, throat + 0.081),
+    section(0.35, 0, 0.282, throat),
+  ]);
+  drum(p, kit.joint, -l * 0.738, 0, 0, h * 0.293, l * 0.144, 16);
+  ring(p, kit.metal, -l * 0.663, 0, 0, h * 0.208, h * 0.346, l * 0.049, 16);
+  if (!lv) return y0 + h;
+
+  // Raised, tapered arc guards either side of the core. Across the rear
+  // opening, the insulated return lead is visible from directly overhead.
   for (const s of [-1, 1]) {
-    const face = s > 0 ? 'z+' : 'z-';
-    cbox(p, kit.hull2, pxc - pl * 0.04, -h * 0.06, s * pw, pl, ph, pt, pt * 0.25, undefined, 0.86);
-    const zo = s * (pw + pt * 0.3);
-    cbox(p, kit.hull, pxc + pl * 0.07, h * 0.03, zo, pl * 0.8, ph * 0.8, pt * 0.5, pt * 0.16, undefined, 0.88);
-    if (!dt) cbox(p, kit.panel, pxc - pl * 0.12, -h * 0.06 + ph * 0.5, s * (pw + pt * 0.1), pl * 0.62, ph * 0.16, pt * 1.05, pt * 0.2, undefined, 0.8);
-    if (dt < 2) win(p, kit, kit.glow, pxc - pl * 0.1, -h * 0.02, zo + s * pt * 0.25, pl * 0.4, ph * 0.26, face, lv === 2 && !dt ? 2 : 1 - dt, pt * 0.14);
-    else bx(p, kit.glow, pxc - pl * 0.1, -h * 0.02, zo + s * pt * 0.25, pl * 0.4, ph * 0.2, pt * 0.08);
-  }
-  if (geoDetail() >= 1 && C.mod.visual === 'laser') {
-    // The cheek caps move with the pitch rig, leaving a central channel for recoil.
-    for (const s of [-1, 1]) {
-      const z = s * (pw - pt * 0.28);
-      const y = ph * 0.48;
-      cbox(p, kit.panel, pxc - pl * 0.18, y, z, pl * 0.46, pt * 0.6, pt * 1.57, pt * 0.15);
-      for (let j = 0; j < 4; j++) bx(p, kit.trim, pxc - pl * (0.31 - j * 0.085), y + pt * 0.3, z, pl * 0.047, pt * 0.09, pt * 0.98);
-      cbox(p, kit.hull, pxc + pl * 0.23, y - pt * 0.17, z, pl * 0.33, pt * 0.69, pt * 1.52, pt * 0.14, [0, 0, -0.12]);
-      bx(p, kit.hazard, pxc + pl * 0.18, y + pt * 0.18 + pl * 0.006, z, pl * 0.052, pt * 0.068, pt * 1.1, [0, 0, -0.12]);
+    const arm = (x: number, y: number, z: number, height: number, width: number) =>
+      rbox(l * x, h * y, s * w * z, h * height, w * width, fine ? 12 : 8, 2.64);
+    const end = 0.32 + fwd * (optical ? 0.22 : 0.12);
+    sloft(p, kit.hull2, [
+      arm(-0.478, -0.088, 0.501, 0.162, 0.136), arm(-0.267, -0.036, 0.76, 0.373, 0.189),
+      arm(-0.033, 0, 0.867, 0.471, 0.193), arm(0.131, 0.016, 0.829, 0.412, 0.181),
+      arm(end, -0.157, twin ? 0.684 : 0.551, 0.117, 0.073),
+    ]);
+    sloft(p, kit.panel, [
+      arm(-0.361, 0.251, 0.693, 0.069, 0.094), arm(-0.176, 0.335, 0.789, 0.186, 0.162),
+      arm(-0.024, 0.274, 0.818, 0.225, 0.215), arm(0.132, 0.245, 0.761, 0.154, 0.176),
+      arm(end * 0.805, 0.001, twin ? 0.689 : 0.569, 0.068, 0.073),
+    ]);
+    if (!fine) continue;
+    cable(p, kit.joint, [-l * 0.673, h * 0.11, s * h * 0.231],
+      [-l * 0.165, h * 0.094, s * w * 0.861], h * 0.063,
+      [0, h * 0.125, s * w * 0.438], 8);
+    const z = s * w * 0.82;
+    for (let i = 0; i < 4; i++) {
+      bx(p, kit.trim, (i * 0.041 - 0.152) * l, (0.519 - i * 0.007) * h,
+        z, l * 0.023, 0.052 * h, 0.174 * w, [0, 0, 0.42]);
     }
   }
-  // Service cassette on the breech. Faceted shroud, recessed radiator,
-  // a return line into the reactor and exposed locking dogs on the rim.
-  const hatch = x0 + span * 0.185, hz = -sensorZ * RZ * 0.3;
-  const spanX = span * 0.21, spanZ = RZ * 0.79;
-  shell(p, kit.hull2, [
-    [hatch - spanX * 0.56, spanZ * 0.34, spanZ * 0.27, r * 0.084],
-    [hatch - spanX * 0.36, spanZ * 0.55, spanZ * 0.49, r * 0.137],
-    [hatch + spanX * 0.4, spanZ * 0.52, spanZ * 0.44, r * 0.137],
-    [hatch + spanX * 0.55, spanZ * 0.29, spanZ * 0.2, r * 0.064],
-  ], RY - r * 0.052, hz);
-  const hy = RY + r * 0.085;
-  bx(p, kit.trim, hatch, hy, hz, spanX * 0.63, r * 0.016, spanZ * 0.61);
-  if (geoDetail() >= 1) {
-    for (let i = -2; i <= 2; i++) {
-      bx(p, kit.metal, hatch + i * spanX * 0.123, hy + r * 0.015, hz,
-        spanX * 0.077, r * 0.026, spanZ * 0.56, [0, 0, 0.36]);
-    }
-    for (const side of [-1, 1]) {
-      bx(p, kit.steel, hatch, hy + r * 0.009, hz + side * spanZ * 0.36,
-        spanX * 0.67, r * 0.021, spanZ * 0.048);
-    }
-    cable(p, kit.joint, [x0 - rl * 0.69, DR * 0.8, 0], [hatch - spanX * 0.4, hy - r * 0.04, hz],
-      r * 0.027, [0, r * 0.154, -sensorZ * r * 0.078], 6);
-    bx(p, kit.hazard, hatch - spanX * 0.42, hy - r * 0.012, hz, spanX * 0.078, r * 0.028, spanZ * 0.42);
-  }
-  // roof on the (team-colour) front shell: a dark plate under a light plate with a glowing cut-out (heavy bodies: a
-  // wider stack and a sloped light lip at the front)
-  const xf = x0 + span * 0.68, ry = RY * 1.02, hv = lv === 2;
-  cbox(p, kit.hull2, xf - span * (hv ? 0 : 0.04), ry + r * 0.02, 0, span * (hv ? 0.5 : 0.4), r * (hv ? 0.06 : 0.05), RZ * (hv ? 1.3 : 1.1), r * 0.02);
-  cbox(p, kit.panel, xf - span * (hv ? 0.06 : 0.07), ry + r * (hv ? 0.075 : 0.055), 0, span * (hv ? 0.32 : 0.26), r * 0.05, RZ * (hv ? 1.0 : 0.85), r * 0.02, undefined, 0.82);
-  if (hv && !dt) cbox(p, kit.panel, xf + span * 0.21, ry + r * 0.045, 0, span * 0.1, r * 0.05, RZ * 1.15, r * 0.015, [0, 0, -0.2], 0.8);
-  if (dt < 2) win(p, kit, kit.glass, xf - span * (hv ? 0.06 : 0.07), ry + r * (hv ? 0.1 : 0.08), 0, span * (hv ? 0.16 : 0.12), RZ * (hv ? 0.4 : 0.34), 'y', hv && !dt ? 2 : 1, r * 0.022);
-  else bx(p, kit.glass, xf - span * (hv ? 0.06 : 0.07), ry + r * (hv ? 0.1 : 0.08), 0, span * (hv ? 0.16 : 0.12), r * 0.02, RZ * 0.3);
-  if (!dt) scope(p, kit, x0 + span * 0.18, ry + r * (hv ? 0.1 : 0.08), sensorZ * w * 0.4, r * (hv ? 0.075 : 0.06), r * (hv ? 0.42 : 0.32));
-  else {
-    cbox(p, kit.trim, x0 + span * 0.18, ry + r * 0.05, sensorZ * w * 0.4, r * 0.3, r * 0.1, r * 0.14, r * 0.03);
-    bx(p, kit.rail, x0 + span * 0.18 + r * 0.15, ry + r * 0.05, sensorZ * w * 0.4, r * 0.02, r * 0.06, r * 0.1);
-  }
+  // Offset rangefinder with a sloped roof and protected glass.
+  const z = w * sensorZ * 0.234;
+  sloft(p, kit.hull2, [[-0.513, 0.46, 0.137], [-0.354, 0.584, 0.169],
+    [-0.205, 0.553, 0.112]].map(([x, y, rh]) => rbox(x * l, y * h, z, rh * h, h * 0.182, 12, 2.85)));
+  scope(p, kit, -l * 0.358, h * 0.644, z, h * 0.118, l * 0.324, kit.glass);
   return y0 + h;
 }
 

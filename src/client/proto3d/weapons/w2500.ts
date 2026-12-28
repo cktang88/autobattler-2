@@ -411,19 +411,33 @@ export function cradle(C: WCtx): void {
     // the core: a smooth glowing plasma body, held by three containment rings
     rc.lathe(kit.plasma, [[0, 0], [cr * 0.55, L * 0.04], [cr * 0.95, L * 0.16], [cr, L * 0.4], [cr * 0.8, L * 0.56], [0, L * 0.66]], [L * 0.1, 0, z], 'x', SM);
     for (const f of dt ? [0.3, 0.48] : [0.24, 0.38, 0.52]) coil(rc, kit.trim, L * f, 0, z, cr * 0.92, cr * 1.3, L * 0.035);
-    // layered jaws above and below: a dark team base, a team armour plate offset forward, a light lip at the back
+    // Swept containment jaws expose the coils in side view. The vanes
+    // end before the bell, leaving an open annulus around the throat.
     for (const s of [-1, 1]) {
-      const y = s * cr * 1.45;
-      cbox(rc, kit.hull2, L * 0.42, y, z, L * 0.72, cr * 0.42, cr * 1.8, cr * 0.14, undefined, 0.86);
-      cbox(rc, kit.hull, L * 0.5, y + s * cr * 0.3, z, L * 0.56, cr * 0.26, cr * 1.5, cr * 0.1, undefined, 0.84);
-      if (!dt) cbox(rc, kit.panel, L * 0.2, y + s * cr * 0.32, z, L * 0.2, cr * 0.22, cr * 1.65, cr * 0.08, undefined, 0.8);
-      win(rc, kit, kit.plasma, L * 0.62, y + s * cr * 0.43, z, L * 0.2, cr * 0.6, 'y', 1, cr * 0.12);
+      const jaw = (x: number, y: number, h: number, w: number) =>
+        rbox(L * x, s * cr * y, z, h * cr, w * cr, 12, 2.87);
+      sloft(rc, kit.hull2, [
+        jaw(0.028, 0.91, 0.385, 0.701), jaw(0.192, 1.327, 0.456, 0.979),
+        jaw(0.325, 1.572, 0.322, 0.888), jaw(0.63, 1.497, 0.197, 0.671),
+        jaw(lance ? 0.838 : 0.786, 1.311, 0.106, 0.423),
+      ]);
+      sloft(rc, kit.hull, [
+        jaw(0.177, 1.646, 0.137, 0.643), jaw(0.269, 1.81, 0.21, 0.792),
+        jaw(0.413, 1.803, 0.19, 0.648), jaw(0.565, 1.671, 0.091, 0.388),
+      ]);
+      if (geoDetail() >= 1) {
+        for (const side of [-1, 1]) rc.strut(kit.joint, [L * 0.23, s * cr * 1.656, z + side * cr * 0.779],
+          [L * 0.636, s * cr * 1.497, z + side * cr * 0.557], cr * 0.105, cr * 0.067, 8);
+      }
     }
     // rear injector drum with a glowing band, a flared hollow emitter nozzle with a glowing throat
     drum(rc, kit.hull, 0, 0, z, cr * 1.35, r * 0.12);
     ring(rc, kit.plasma, r * 0.15, 0, z, cr * 0.5, cr * 1.28, r * 0.05);
     drum(rc, kit.trim, r * 0.17, 0, z, cr * 1.3, r * 0.1);
-    rc.lathe(kit.metal, [[cr * 0.7, 0], [cr * 1.1, 0], [cr * 1.32, L * 0.12], [cr * bell, L * 0.2], [cr * bell * 0.74, L * 0.2], [cr * 0.7, L * 0.06], [cr * 0.7, 0]], [L * 0.8, 0, z], 'x', SM);
+    rc.lathe(kit.hull2, [[cr * 0.7, 0], [cr * 1.21, 0], [cr * 1.02, L * 0.064],
+      [cr * bell * 0.85, L * 0.144], [cr * bell, L * 0.184], [cr * bell * 0.946, L * 0.2],
+      [cr * bell * 0.762, L * 0.2], [cr * 0.7, L * 0.06], [cr * 0.7, 0]],
+      [L * 0.8, 0, z], 'x', Math.ceil(SM / rc.segK));
     rc.lathe(kit.plasma, [[0, 0], [cr * 0.72, 0], [cr * 0.72, L * 0.05], [0, L * 0.05]], [L * 0.8, 0, z], 'x', SM);
     C.muzzle(L + r * 0.05, 0, z);
   }
@@ -668,7 +682,9 @@ export function emitter(C: WCtx): void {
   };
   const [reach, radius, poles] = topology[id] ?? topology.heatray;
   const L = r * reach, e = r * radius, x = r * 0.3 + L;
-  jacket(rc, kit.hull2, 0, r * 0.53, 0, 0, e * 2.44, e * 2.64);
+  rc.lathe(kit.hull2, [[0, 0], [e * 1.04, 0], [e * 1.291, r * 0.219],
+    [e * 1.226, r * 0.333], [e * 0.945, r * 0.472], [e * 0.73, r * 0.528], [0, r * 0.528]],
+    [0, 0, 0], 'x', Math.ceil(16 / rc.segK));
   if (v === 'heatray' || id === 'empcannon') {
     const count = id === 'entropy' ? 3 : 5;
     for (let i = 0; i < count; i++) coil(rc, kit.steel, r * 0.42 + L * i * 0.115, 0, 0, e * 0.57, e * 1.17, e * 0.157);
