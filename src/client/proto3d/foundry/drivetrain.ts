@@ -1,7 +1,7 @@
 // Local axes are nose, elevation and starboard. All dimensions in hull lengths.
 import * as T from 'three';
 
-export function runningGear(drive: string, seed: number, far: boolean): T.Group {
+export function runningGear(drive: string, seed: number, far: boolean, variant = ''): T.Group {
   const root = new T.Group();
   const cube = new T.BoxGeometry();
   const cyl = new T.CylinderGeometry(1, 1, 1, far ? 8 : 20);
@@ -140,10 +140,12 @@ export function runningGear(drive: string, seed: number, far: boolean): T.Group 
       root.add(rotor)
       part(rotor,cyl,'steel',0,0,0,.044,.033,.044)
       part(rotor,cyl,'team',0,.022,0,.026,.018,.026)
+      const span=variant==='heavyheli'?1.31:variant==='gunship'?1.23:1.16
       const count=3+Math.abs(seed%2)
       for(let i=0;i<count;i++) {
         const blade=new T.Group()
         blade.rotation.y=2*Math.PI*i/count
+        blade.scale.set(span,1,1.08)
         rotor.add(blade)
         part(blade,cube,'trim',.05,0,0,.053,.013,.017)
         const foil=part(blade,cube,'recess',.163,0,s*.009,.21,.009,.038)
@@ -182,60 +184,122 @@ export function runningGear(drive: string, seed: number, far: boolean): T.Group 
       }
       continue
     }
-    const walking=drive==='legs'||drive==='spider';
-    const n=walking?(drive==='legs'?1:3+Math.abs(seed%2)):drive==='wheels'?3+Math.abs(seed%2):5+Math.abs(seed%2);
-    if(walking) {
-      for(let i=0;i<n;i++){
-        const p=new T.Group(), t=n===1?0:i/(n-1)-.5;
+    const light=/^(scout|raider|mantis|hunter|carriage)$/.test(variant);
+    const titan=/^(titan|monolith|lance|arachne|citadel)$/.test(variant);
+    const heavy=titan||/^(warlord|goliath|broodmother|leviathan|centipede|bastion|colossus|juggernaut)$/.test(variant);
+    if(drive==='spider'){
+      const count=variant==='centipede'?5:heavy||variant==='arachnid'?4:3;
+      const w=heavy?.107:light?.079:.094;
+      const reach=variant==='crab'?.51:heavy?.478:.437;
+      // A fixed socket links the inboard frame to each swivelling hip.
+      part(root,cube,'recess',0,.023,s*.287,.794,.099,.167);
+      for(const x of [-.289,.289])part(root,cube,'steel',x,.026,s*.113,.124,.092,.27);
+      for(let i=0;i<count;i++){
+        const t=i/(count-1)-.5;
+        const p=new T.Group();
         p.name='limb';
-        p.position.set(t*.69,0,s*(n===1?.20:.33));
-        p.rotation.y=s*t*1.1;
+        p.position.set(t*.712,0,s*.352);
+        p.rotation.y=s*t*(count===5?.95:variant==='crab'?1.06:1.36);
         root.add(p);
-        const hip=[0,.04,0], knee=n===1?[.12,-.21,s*.052]:[-.015,.103,s*.218];
-        const foot=n===1?[-.055,-.52,s*.08]:[.047,-.226,s*.342];
-        const w=n===1?.164:.09;
-        link(p,hip,knee,w*.74,w*.76,'steel');
-        link(p,knee,foot,w*.78,w*.72,'recess');
-        const biped=n===1
-        const upper=(f:number,front:number,z=0)=>hip.map((a,k)=>a+(knee[k]-a)*f+(k===0?front:k===2?z:0))
-        link(p,upper(.06,w*.11),upper(.77,w*.11),w*.91,w*.99,'armor')
-        link(p,upper(.36,w*.12),upper(.49,w*.12),w*.935,w*1.01,'team')
-        if(!far) {
-          link(p,upper(.22,-w*.35),upper(.82,-w*.43),w*.24,w*.69,'recess')
-          link(p,upper(.09,w*.14,s*w*.51),upper(.61,w*.14,s*w*.51),w*.35,w*.055,'steel')
-          link(p,upper(.16,w*.16,s*w*.54),upper(.45,w*.16,s*w*.54),w*.12,w*.03,'trim')
-        }
-        const toe=part(p,cube,'steel',foot[0]+w*.23,foot[1]-w*.244,foot[2],w*(biped?1.92:1.42),w*.42,w*1.22);
-        toe.rotation.z=-.052
-        part(p,cube,'rubber',foot[0]+w*.27,foot[1]-w*.5,foot[2],w*(biped?2.13:1.6),w*.18,w*1.23)
-        part(p,cube,'armor',foot[0]-w*.51,foot[1]-w*.12,foot[2],w*.48,w*.54,w*.9).rotation.z=.21
-        for(const [j,v] of [hip,knee,foot].entries()){
-          pin(p,v[0],v[1],v[2],w*.53,w*1.12,'recess');
-          if(!far||j===1) pin(p,v[0],v[1],v[2]+s*w*.56,w*.395,w*.16,j===1?'trim':'steel');
-          if(!far) pin(p,v[0],v[1],v[2]+s*w*.65,w*.23,w*.065,'recess');
-        }
-        if (!far) {
-          pin(p,knee[0],knee[1],knee[2]-s*w*.56,w*.38,w*.13,'steel')
-          pin(p,knee[0],knee[1],knee[2]+s*w*.69,w*.137,w*.053,'steel')
-          for(let i=0;i<6;i++){
-            const a=i*Math.PI/3
-            part(p,cube,'recess',knee[0]+w*.306*Math.cos(a),knee[1]+w*.306*Math.sin(a),knee[2]+s*w*.647,w*.05,w*.05,w*.024)
+        const hip=[0,.033,0];
+        const knee=[t*.084,(light?.153:.185)+.025*Math.abs(t),s*reach*.575];
+        const foot=[t*.049,heavy?-.247:-.223,s*reach];
+        const inset=(a:number[],b:number[],f:number,dx=0,dy=0,dz=0)=>
+          a.map((v,j)=>v+(b[j]-v)*f+(j===0?dx:j===1?dy:s*dz));
+        const upper=(f:number,h=0)=>inset(hip,knee,f,0,h);
+        const lower=(f:number,z=0,x=0)=>inset(knee,foot,f,x,0,z);
+        part(p,cyl,'steel',0,.035,0,w*.83,w*1.46,w*.83);
+        part(p,cyl,'armor',0,.035+w*.65,0,w*.72,w*.27,w*.72);
+        link(p,hip,knee,w*.88,w*.8,'recess');
+        link(p,upper(.13,.014),upper(.79,.014),w*1.28,w*.85,'armor');
+        link(p,upper(.27,.016),upper(.41,.016),w*1.3,w*.88,'team');
+        link(p,knee,foot,w*.73,w*.67,'steel');
+        link(p,lower(.06,w*.09),lower(.52,w*.09),w*1.02,w*.86,'armor');
+        link(p,lower(.46,w*.19),lower(.81,w*.19),w*.77,w*.42,'armor');
+        // Horizontal hinge shafts are perpendicular to the plane of each leg.
+        for(const [j,v] of [knee,foot].entries()){
+          const radius=w*(j===0?.64:.45);
+          part(p,cyl,'recess',v[0],v[1],v[2],radius,w*1.23,radius).rotation.z=Math.PI/2;
+          if(!far)for(const face of [-1,1]){
+            part(p,cyl,'steel',v[0]+face*w*.61,v[1],v[2],radius*.79,w*.14,radius*.79).rotation.z=Math.PI/2;
+            part(p,cyl,'trim',v[0]+face*w*.69,v[1],v[2],radius*.36,w*.05,radius*.36).rotation.z=Math.PI/2;
           }
         }
-        const between=(f:number,front:number,z=0)=>foot.map((a,k)=>a+(knee[k]-a)*f+(k===0?front:k===2?z:0));
-        link(p,between(.27,w*.37),between(.91,w*.46),w*.45,w*.94,'armor');
-        link(p,between(.56,w*.18),between(.94,w*.23),w*.82,w*1.03,'armor')
+        const [x,y,z]=foot;
+        part(p,cube,'steel',x,y-w*.26,z+s*w*.13,w*1.57,w*.48,w*1.76);
+        part(p,cube,'rubber',x,y-w*.53,z+s*w*.17,w*1.73,w*.18,w*1.97);
         if(far)continue;
-        link(p,between(.17,w*.3),between(.33,w*.45),w*.3,w*.77,'steel');
-        link(p,between(.67,w*.61),between(.83,w*.64),w*.13,w*.83,'team');
-        for(const z of [-w*.31,w*.31]){
-          link(p,between(.12,-w*.3,z),between(.92,-w*.56,z),w*.09,w*.09,'trim',true);
-          link(p,between(.46,-w*.42,z),between(.96,-w*.56,z),w*.15,w*.15,'steel',true);
-          part(p,cube,'armor',foot[0]+w*.81,foot[1]-w*.169,foot[2]+z,w*1.07,w*.36,w*.53).rotation.z=-.22;
+        for(const sign of [-1,1]){
+          link(p,lower(.2,-w*.44,w*.32*sign),lower(.93,-w*.18,w*.32*sign),w*.086,w*.086,'trim',true);
+          link(p,lower(.13,-w*.44,w*.32*sign),lower(.53,-w*.31,w*.32*sign),w*.14,w*.14,'recess',true);
+          part(p,cube,'armor',x+w*.423*sign,y-w*.201,z+s*w*.62,w*.709,w*.35,w*1.16).rotation.x=s*.24;
         }
+        part(p,cyl,'steel',0,.035+w*.812,0,w*.43,w*.078,w*.43);
+        link(p,lower(.25,w*.105),lower(.31,w*.105),w*1.04,w*.885,'team');
       }
       continue;
     }
+    if(drive==='legs'){
+      const reverse=variant==='mantis'||variant==='hunter';
+      const w=titan?.207:heavy?.185:light?.134:.162;
+      const height=titan?.625:heavy?.574:variant==='mantis'?.397:light?.479:.525;
+      const stance=titan?.268:heavy?.249:light?.179:.213;
+      const step=s*(variant==='hunter'?.123:light?.088:heavy?.039:.057);
+      const p=new T.Group();
+      p.name='limb';
+      p.position.set(0,0,s*stance);
+      p.rotation.y=-s*(light?.14:.075);
+      root.add(p);
+      const hip=[0,.016,0],knee=[(reverse?-.143:titan?.109:light?.152:.134)+step*.46,-height*.437,s*(heavy?.083:.063)];
+      const foot=[(reverse?.068:-.041)+step,-height,s*(heavy?.14:.097)];
+      pin(root,0,.024,s*stance*.54,w*.69,stance*1.12,'steel');
+      part(p,cube,'armor',0,.018,s*w*.38,w*1.44,w*1.09,w*.84).rotation.z=-.18;
+      if(heavy){
+        part(p,cube,'steel',knee[0]+w*.457,knee[1],knee[2],w*.56,w*1.19,w*1.18).rotation.z=.19;
+        part(p,cube,'armor',knee[0]+w*.67,knee[1]+w*.107,knee[2],w*.34,w*.83,w*1.26).rotation.z=.19;
+        if(titan)part(p,cube,'team',knee[0]+w*.853,knee[1]+w*.084,knee[2],w*.045,w*.183,w*1.27).rotation.z=.19;
+      }
+      link(p,hip,knee,w*.74,w*.76,'steel');
+      link(p,knee,foot,w*.78,w*.72,'recess');
+      const upper=(f:number,front:number,z=0)=>hip.map((a,k)=>a+(knee[k]-a)*f+(k===0?front:k===2?z:0))
+      link(p,upper(.06,w*.11),upper(.77,w*.11),w*.91,w*.99,'armor')
+      link(p,upper(.36,w*.12),upper(.49,w*.12),w*.935,w*1.01,'team')
+      if(!far) {
+        link(p,upper(.22,-w*.35),upper(.82,-w*.43),w*.24,w*.69,'recess')
+        link(p,upper(.09,w*.14,s*w*.51),upper(.61,w*.14,s*w*.51),w*.35,w*.055,'steel')
+        link(p,upper(.16,w*.16,s*w*.54),upper(.45,w*.16,s*w*.54),w*.12,w*.03,'trim')
+      }
+      const toe=part(p,cube,'steel',foot[0]+w*.23,foot[1]-w*.244,foot[2],w*(light?2.09:1.92),w*.42,w*(heavy?1.75:1.44));
+      toe.rotation.z=-.052
+      part(p,cube,'rubber',foot[0]+w*.27,foot[1]-w*.5,foot[2],w*(light?2.36:2.14),w*.18,w*(heavy?1.78:1.49))
+      part(p,cube,'armor',foot[0]-w*.51,foot[1]-w*.12,foot[2],w*.48,w*.54,w*.9).rotation.z=.21
+      for(const [j,v] of [hip,knee,foot].entries()){
+        pin(p,v[0],v[1],v[2],w*.53,w*1.12,'recess');
+        if(!far||j===1) pin(p,v[0],v[1],v[2]+s*w*.56,w*.395,w*.16,j===1?'trim':'steel');
+        if(!far) pin(p,v[0],v[1],v[2]+s*w*.65,w*.23,w*.065,'recess');
+      }
+      if (!far) {
+        pin(p,knee[0],knee[1],knee[2]-s*w*.56,w*.38,w*.13,'steel')
+        pin(p,knee[0],knee[1],knee[2]+s*w*.69,w*.137,w*.053,'steel')
+        for(let i=0;i<6;i++){
+          const a=i*Math.PI/3
+          part(p,cube,'recess',knee[0]+w*.306*Math.cos(a),knee[1]+w*.306*Math.sin(a),knee[2]+s*w*.647,w*.05,w*.05,w*.024)
+        }
+      }
+      const between=(f:number,front:number,z=0)=>foot.map((a,k)=>a+(knee[k]-a)*f+(k===0?front:k===2?z:0));
+      link(p,between(.27,w*.37),between(.91,w*.46),w*.45,w*.94,'armor');
+      link(p,between(.56,w*.18),between(.94,w*.23),w*.82,w*1.03,'armor')
+      if(far)continue;
+      link(p,between(.17,w*.3),between(.33,w*.45),w*.3,w*.77,'steel');
+      link(p,between(.67,w*.61),between(.83,w*.64),w*.13,w*.83,'team');
+      for(const z of [-w*.36,w*.36]){
+        link(p,between(.12,-w*.3,z),between(.92,-w*.56,z),w*.09,w*.09,'trim',true);
+        link(p,between(.46,-w*.42,z),between(.96,-w*.56,z),w*.15,w*.15,'steel',true);
+        part(p,cube,'armor',foot[0]+w*.81,foot[1]-w*.169,foot[2]+z,w*(light?1.2:1.07),w*.36,w*(heavy?.72:.622)).rotation.z=-.22;
+      }
+      continue;
+    }
+    const n=(wheeled?3:5)+Math.abs(seed%2);
     if(wheeled){
       for(let i=0;i<n;i++)roadWheel((i/(n-1)-.5)*.743,-.077,s);
       continue;

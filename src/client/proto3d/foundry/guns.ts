@@ -223,11 +223,18 @@ export function buildGun(kind:string, seed:number, far:boolean): THREE.Group {
       plate('armor',.829,.989,0,0,.355,.437,.89);
       for(let j=-2;j<=2;j++)box('trim',.95,1,0,.071*j,.253,.041);
     }else if(/buzzsaw|grinder/.test(id)){
-      plate('steel',.246,.737,0,0,.146,.16,.66);
+      plate('steel',.246,.737,0,0,.167,.205,.66);
+      plate('armor',.215,.566,0,0,.212,.285,.7);
+      plate('team',.421,.478,0,0,.205,.249,.9);
+      const axle=tube('steel',.62,.87,0,0,.079);
+      axle.rotation.z=Math.PI/2;
       for(const sign of sides){
         const y=sign*.069;
         const disk=tube('steel',.724,.768,y,0,.213,.213,24);
         disk.rotation.z=Math.PI/2;
+        tube('recess',.714,.778,y,0,.174,.174,24).rotation.z=Math.PI/2;
+        tube('armor',.708,.784,y,0,.13,.13,24).rotation.z=Math.PI/2;
+        tube('trim',.703,.789,y,0,.056).rotation.z=Math.PI/2;
         for(let j=0;j<22;j++){
           const angle=j*Math.PI/11;
           const tooth=box('trim',.715,.777,0,0,.034,.054);
@@ -369,6 +376,11 @@ export function buildGun(kind:string, seed:number, far:boolean): THREE.Group {
         link.rotation.y=Math.PI/2;
         box('steel',x-.01,x+.01,.168,-.154,.019,.026);
       }
+    }
+    if(id==='sniper'){
+      plate('steel',.093,.488,0,0,.168,.154,.59);
+      plate('armor',.107,.387,0,0,.182,.165,.68,-.36);
+      tube('trim',.483,.508,0,0,.061,.051);
     }
     if(id==='sniper'||id==='flak'||id==='ac40'){
       tube('rubber',-.26,.253,.227,0,.039);
