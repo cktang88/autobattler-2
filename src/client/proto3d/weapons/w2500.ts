@@ -21,7 +21,7 @@
 import { geoDetail, type V3 } from '../geo.ts';
 import type { Bld } from '../geo.ts';
 import type { MatLike } from '../materials.ts';
-import { band, barrel, bx, stencil, cable, capsule, cbox, detail, drum, jacket, mechHousing, plinth, rbox, ring, scope, sloft, win, type WCtx } from './wkit.ts';
+import { band, barrel, bx, cable, capsule, cbox, detail, drum, jacket, mechHousing, plinth, rbox, ring, scope, sloft, win, type WCtx } from './wkit.ts';
 
 /** smooth radial segments (Bld caps them: 16 on units S >= 2, 10 on S1) */
 const SM = 16;
@@ -151,82 +151,85 @@ export function blades(C: WCtx): void {
   // low as the other guns of its class instead of towering in two tall stacks
   const big = per >= 8;
   const [rows, pitch, depth, angle] = canisters[C.mod.id] ?? canisters.rockets;
-  const cols = Math.ceil(per / rows), dt = detail(C);
+  const cols = Math.ceil(per / rows);
+  detail(C);
   plinth(C, 0.62, 0.24);
   C.t.pitch.position.set(-r * 0.1, y0 + r * (big ? 0.42 : 0.52), 0);
   C.t.pitch.rotation.z = angle;
   const cell = r * pitch, bl = r * depth;
   const bh = rows * cell + r * 0.14, bw = cols * cell + r * 0.08, zb = r * (big ? 0.14 : 0.17) + bw / 2 + r * 0.03;
-  // elevating core between the blades: a round trunnion drum (the pitch axis) with glowing hubs, a dark spine and a
-  // sensor head riding on it
-  drum(p, kit.trim, 0, 0, -zb, r * 0.17, zb * 2, SM, 'z');
-  cbox(p, kit.hull2, -r * 0.08, 0, 0, r * 0.62, r * 0.36, r * 0.3, r * 0.05, undefined, 0.85);
-  win(p, kit, kit.glow, -r * 0.1, r * 0.18, 0, r * 0.3, r * 0.14, 'y', 1, r * 0.04);
-  scope(p, kit, r * 0.12, r * 0.3, 0, r * 0.06, r * 0.3);
-  const tip = C.mod.id === 'incendiary' ? kit.hot : kit.accent;
+  // The central sight pivots on the same axle. Leave daylight between
+  // this spine and each pack so that the two saddle mounts are legible.
+  drum(p, kit.trim, 0, 0, -zb, r * 0.156, zb * 2, SM, 'z');
+  sloft(p, kit.hull2, [[-0.48, 0.08, 0.11], [-0.19, 0.23, 0.17], [0.19, 0.21, 0.13], [0.47, 0.09, 0.077]]
+    .map(([x, h, w]) => rbox(x * r, 0, 0, h * r, w * r, 10, 2.5)));
+  scope(p, kit, -r * 0.14, r * 0.211, 0, r * 0.084, r * 0.5, kit.glass);
+  const id = C.mod.id;
+  const tip = id === 'incendiary' ? kit.hazard : kit.accent;
+  const tube = cell * 0.476, close = geoDetail() >= 1;
+  const sites = Math.ceil((close ? 9 : 6) / rc.segK);
   for (const s of [-1, 1]) {
-    const z = s * zb, zf: 'z+' | 'z-' = s > 0 ? 'z+' : 'z-';
-    ring(p, kit.glow, 0, 0, z - s * bw * 0.5 - s * r * 0.012, 0, r * 0.1, r * 0.02, SM, 'z');
-    // the blade: a dark team core slab, a team armour plate on its outer face offset forward, a light roof plate set
-    // back with a sloped prow, a glowing seam window on the outer plate, a hot exhaust louvre on the back
-    cbox(rc, kit.hull2, 0, 0, z, bl, bh, bw, Math.min(bw, bh) * 0.16, undefined, 0.92);
-    const zo = z + s * bw * 0.5;
-    // outer face: a light plate over the front half, a team plate over the back (offset down), a glowing seam window
-    // between them showing the core, a dark angled skirt along the bottom
-    cbox(rc, kit.panel, bl * 0.2, bh * 0.04, zo, bl * 0.56, bh * 0.8, r * 0.08, r * 0.03, undefined, 0.88);
-    cbox(rc, kit.hull, -bl * 0.3, -bh * 0.02, zo, bl * 0.34, bh * 0.74, r * 0.06, r * 0.025, undefined, 0.9);
-    win(rc, kit, kit.glow, -bl * 0.1, bh * 0.1, zo, bl * 0.06, bh * 0.5, zf, 0, r * 0.04);
-    cbox(rc, kit.trim, bl * 0.02, -bh * 0.44, zo + s * r * 0.02, bl * 0.86, bh * 0.14, r * 0.08, r * 0.03, [s * 0.35, 0, 0]);
-    cbox(rc, kit.hull, -bl * 0.12, bh / 2 + r * 0.035, z, bl * 0.66, r * 0.07, bw * 1.04, r * 0.025);
-    cbox(rc, kit.panel, bl * 0.36, bh / 2 + r * 0.02, z, bl * 0.24, r * 0.09, bw * 1.08, r * 0.03, [0, 0, -0.3]);
-    const roof = bh / 2 + r * 0.06;
-    if (C.mod.id === 'sam') {
-      jacket(rc, kit.panel, -bl * 0.45, bl * 0.27, roof, z, cell * 0.51, bw * 0.77, 0.57);
-      jacket(rc, kit.trim, -bl * 0.28, bl * 0.04, roof + cell * 0.19, z, cell * 0.15, bw * 0.37);
-    } else if (C.mod.id === 'mlrs') {
-      for (let j = -1; j <= 1; j++) {
-        jacket(rc, kit.panel, -bl * 0.47, bl * 0.29, roof, z + j * cell, cell * 0.42, cell * 0.85);
+    const z = s * zb;
+    // Each pack is a bundle of real tubes. Only the saddle wraps the full
+    // section; the forward split and open tail reveal the individual liners.
+    const saddle = (x: number, h: number, w: number) =>
+      rbox(x * bl, 0, z, h * bh, w * bw, 12, cols === 1 ? 2.72 : 4.1);
+    sloft(rc, kit.hull2, [
+      saddle(-0.31, 0.44, 0.47), saddle(-0.22, 0.566, 0.584),
+      saddle(0.044, 0.552, 0.591), saddle(0.21, 0.44, 0.468),
+    ]);
+    // Sweep the outer cheek down and in towards the mouth. The bearing
+    // boss reads through the seam between the cheek and the tail shield.
+    const outer = z + s * bw * 0.51;
+    const shoulder = (x: number, y: number, dz: number, h: number, w: number) =>
+      rbox(x * bl, y * bh, outer + s * dz * cell, h * bh, w * cell, 8, 2.64);
+    sloft(rc, kit.panel, [
+      shoulder(-0.16, 0.07, -0.02, 0.28, 0.15), shoulder(-0.062, 0.044, 0.05, 0.49, 0.265),
+      shoulder(0.12, 0.024, 0.026, 0.432, 0.218), shoulder(id === 'sam' ? 0.414 : 0.294, -0.123, -0.14, 0.168, 0.109),
+    ]);
+    const pivot = Math.min(bh * 0.26, cell * 0.53);
+    const shaft = s > 0 ? 'z' : '-z';
+    rc.cyl(kit.trim, pivot, pivot * 0.87, cell * 0.21, [-bl * 0.048, 0, outer + s * cell * 0.146], shaft, 12);
+    rc.cyl(kit.metal, pivot * 0.63, pivot * 0.47, cell * 0.081, [-bl * 0.048, 0, outer + s * cell * 0.34], shaft, 10);
+    if (cols > 1) {
+      // Low armoured trays protect the inboard rows. The outer columns
+      // and individual stepped end caps stay exposed even from overhead.
+      const roof = (x: number, y: number, w: number, h: number) =>
+        rbox(x * bl, bh * y, z, bh * h, bw * w, 10, 3.36);
+      sloft(rc, kit.hull, [
+        roof(-0.426, 0.39, 0.272, 0.084), roof(-0.231, 0.48, 0.47, 0.17),
+        roof(-0.021, 0.528, 0.486, 0.149), roof(0.234, 0.449, 0.359, 0.085),
+        roof(big ? 0.382 : 0.323, 0.41, 0.18, 0.052),
+      ]);
+      if (id === 'incendiary') {
+        capsule(rc, kit.hull2, -bl * 0.05, bh * 0.681, z, cell * 0.32, bl * 0.748);
+        band(rc, kit.hazard, bl * 0.13, bh * 0.681, z, cell * 0.33, r * 0.09);
+      } else if (big || id === 'mlrs') {
+        for (const q of [-1, 1]) {
+          jacket(rc, kit.panel, -bl * 0.365, bl * 0.133, bh * 0.601, z + q * bw * 0.29, bh * 0.182, bw * 0.158, 0.64);
+        }
       }
-    } else if (C.mod.id === 'rockets' || C.mod.id === 'rocketL') {
-      drum(rc, kit.metal, -bl * 0.47, roof, z, cell * 0.28, bl * 0.72, 10);
-      for (const f of [-0.36, 0.11]) band(rc, kit.hull, bl * f, roof, z, cell * 0.34, bl * 0.06);
-    } else if (C.mod.id === 'swarm') {
-      jacket(rc, kit.panel, -bl * 0.35, bl * 0.13, roof, z, r * 0.117, bw * 0.63);
     }
-    win(rc, kit, kit.hot, -bl / 2, 0, z, bw * 0.6, bh * 0.5, 'x-', 2, r * 0.05);
-    if (geoDetail() >= 1) {
-      // Number the replaceable magazines, on the starboard face.
-      if (s > 0) stencil(rc, kit.trim, per, bl * 0.24, 0, zo + r * 0.045, Math.min(bh * 0.36, bl * 0.16));
-      for (let i = 0; i < 3; i++) bx(rc, kit.trim, -bl * (0.38 - i * 0.073), 0, zo + s * r * 0.03, bl * 0.032, bh * 0.39, r * 0.016, [0, 0, -0.25]);
-      bx(rc, kit.hazard, bl * 0.048, bh * 0.035, zo + s * r * 0.041, bl * 0.048, bh * 0.51, r * 0.014);
-      for (const f of [-0.18, 0.23]) rc.cyl(kit.trim, r * 0.023, r * 0.021, r * 0.016,
-        [bl * 0.39, bh * f, zo + s * r * 0.04], s === 1 ? 'z' : '-z', 6);
-    }
-    if (cols === 1) {
-      // External launch tubes, with the aft vent collars proud of the armour.
-      for (let i = 0; i < rows; i++) {
-        const y = (i - (rows - 1) / 2) * cell;
-        drum(rc, kit.hull2, -bl * 0.55, y, z, cell * 0.58, bl * 0.95, 12);
-        ring(rc, kit.trim, -bl * 0.54, y, z, cell * 0.36, cell * 0.62, bl * 0.065);
-      }
-    } else if (C.mod.id === 'incendiary') {
-      capsule(rc, kit.hull2, -bl * 0.05, bh * 0.58, z, cell * 0.42, bl * 0.83);
-      band(rc, kit.hazard, bl * 0.13, bh * 0.58, z, cell * 0.44, r * 0.09);
-    } else {
-      // Lift rails with clear space between them to withdraw each cassette.
-      for (const q of [-1, 1]) {
-        jacket(rc, kit.trim, -bl * 0.49, bl * 0.42, bh * 0.56, z + q * bw * 0.39, r * 0.12, r * 0.063);
-      }
-      if (big) for (const f of [-0.29, 0.19]) jacket(rc, kit.panel, bl * f, bl * (f + 0.09), bh * 0.61, z, r * 0.1, bw * 1.06);
-    }
-    // cell face: a dark recessed plate; per cell a round tube rim and a team-colour ogive warhead, staggered by column
-    bx(rc, kit.trim, bl / 2 + r * 0.004, 0, z, r * 0.03, bh * 0.92, bw * 0.92);
     for (let i = 0; i < rows; i++) for (let j = 0; j < cols; j++) {
-      if (i * cols + j >= per) continue;
-      const yy = (i - (rows - 1) / 2) * cell + (j % 2 ? cell * 0.18 : 0), zz = z + (j - (cols - 1) / 2) * cell, cR = cell * 0.36;
-      if (geoDetail() >= 1) rc.lathe(kit.metal, [[cell * 0.44, 0], [cell * 0.44, cell * 0.31], [cell * 0.355, cell * 0.31], [cell * 0.355, 0]], [bl / 2, yy, zz], 'x', 10);
-      C.am.lathe(tip, dt ? [[cR, 0], [cR, cell * 0.12], [cR * 0.6, cell * 0.36], [0, cell * 0.48]] : [[0, 0], [cR, 0], [cR, cell * 0.12], [cR * 0.72, cell * 0.32], [cR * 0.3, cell * 0.44], [0, cell * 0.48]], [bl / 2 - cell * 0.1, yy, zz], 'x', 10);
-      C.muzzle(bl / 2 + cell * 0.4, yy, zz);
+      const row = i - (rows - 1) / 2, column = j - (cols - 1) / 2;
+      const yy = row * cell, zz = z + s * column * cell;
+      const rake = id === 'sam' ? 0.148 : cols > 1 ? 0.084 : 0.057;
+      const face = bl * (0.5 - rake * (Math.abs(column) + row * 0.59));
+      const tail = -bl * (0.46 - rake * Math.abs(column));
+      const len = face - tail;
+      rc.lathe(i ? kit.metal : kit.hull2, [
+        [tube * 0.65, 0], [tube * 0.89, 0], [tube, cell * 0.146],
+        [tube, len - cell * 0.13], [tube * 0.94, len], [tube * 0.77, len],
+        [tube * 0.77, len - cell * 0.245], [0, len - cell * 0.245],
+      ], [tail, yy, zz], 'x', sites);
+      if (close || cols === 1) {
+        ring(rc, kit.trim, face - cell * 0.148, yy, zz, tube * 0.83, tube * 1.059, cell * 0.164, sites);
+        if (cols === 1) ring(rc, kit.fitting, tail + cell * 0.23, yy, zz, tube * 0.94, tube * 1.048, cell * 0.148, sites);
+      }
+      const nose = face + cell * (id === 'sam' ? 0.63 : 0.39);
+      C.am.lathe(tip, [[0, 0], [cell * 0.348, 0], [cell * 0.348, cell * 0.18],
+        [cell * 0.23, cell * 0.411], [0, nose - face + cell * 0.184]], [face - cell * 0.184, yy, zz], 'x', sites);
+      C.muzzle(nose + cell * 0.02, yy, zz);
     }
   }
   C.acc = true;
