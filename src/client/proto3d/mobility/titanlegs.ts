@@ -190,12 +190,15 @@ function makeTitanSpiderLeg(g: THREE.Object3D, kit: Kit, hip: Hip, stride: numbe
   const t = hip.t;
   const hipV = new THREE.Vector3(...hip.p), footV = new THREE.Vector3(...hip.foot);
   const d0 = hipV.distanceTo(footV);
-  const l1 = d0 * 0.7, l2 = d0 * 0.84;
+  // Short horizontal upper arms keep the knee inside the foot in plan.
+  // Reserve full stride reach, including travel along the hip diagonal.
+  const reach = Math.hypot(Math.hypot(footV.x - hipV.x, footV.z - hipV.z) + stride, hipV.y);
+  const l1 = d0 * 0.437, l2 = Math.max(d0 * 0.756, reach * 1.015 - l1);
   const bendV = new THREE.Vector3(0, 1, hip.side * 0.3);
   const mk = (fn: (b: Bld) => void) => { const grp = new THREE.Group(); const b = new Bld(); fn(b); b.mount(grp); grp.matrixAutoUpdate = false; g.add(grp); return grp; };
   const upper = mk((b) => spiderFemur(b, kit, l1, t));
   const lower = mk((b) => spiderTibia(b, kit, l2, t * 0.95));
-  const footG = mk((b) => spiderHoof(b, kit, t * 0.85));
+  const footG = mk((b) => spiderHoof(b, kit, t * 1.12));
   footG.matrixAutoUpdate = true;
   footG.rotation.y = Math.atan2(footV.x, footV.z);
   const f = new THREE.Vector3(), k = new THREE.Vector3(), dir = new THREE.Vector3(), perp = new THREE.Vector3(), tmp = new THREE.Vector3(), xa = new THREE.Vector3(), ya = new THREE.Vector3();
