@@ -446,6 +446,48 @@ const injectors: Record<string, [number, number, number, number]> = {
   siegeplasma: [2.02, 0.257, 1.84, 3],
   annihilator:[2.93, 0.178, 1.46, 4],
 };
+/** A paired beam director. Split refractory jackets expose the sliding
+ * compression windings. The recessed iris shares the recoil frame. */
+function beamDirector(C: WCtx, L: number, z: number, a: number) {
+  const { rc, kit } = C;
+  const fine = geoDetail() >= 1;
+  const seg = Math.ceil((fine ? 18 : 10) / rc.segK);
+  drum(rc, kit.joint, 0, 0, z, a * 1.38, L * 0.38, seg);
+  drum(rc, kit.mech, L * 0.35, 0, z, a * 0.96, L * 0.48, seg);
+  ring(rc, kit.plasma, L * 0.52, 0, z, a * 0.93, a * 0.99, L * 0.24, 12);
+  for (const s of [-1, 1]) {
+    const cover = (x: number, rise: number, ry: number, rz: number) =>
+      rbox(x * L, s * a * rise, z, ry * a, rz * a, 10, 3.08);
+    sloft(rc, kit.hull2, [
+      cover(0.04, 0.91, 0.54, 1.28), cover(0.19, 1.21, 0.69, 1.49),
+      cover(0.39, 1.18, 0.58, 1.35), cover(0.53, 1.28, 0.25, 0.87),
+    ]);
+    // A load-bearing rib returns to the muzzle band. The intervening
+    // opening reveals the motion of the focusing stack from above.
+    for (const side of [-1, 1]) {
+      rc.strut(kit.metal, [L * 0.34, s * a * 1.21, z + side * a * 0.92],
+        [L * 0.85, s * a * 0.89, z + side * a * 0.8], a * 0.24, a * 0.12, 8);
+    }
+    sloft(rc, kit.hull, [
+      cover(0.765, 1.34, 0.09, 0.67), cover(0.815, 1.18, 0.32, 0.95),
+      cover(0.87, 1.11, 0.28, 0.81), cover(0.941, 0.924, 0.17, 0.51),
+    ]);
+    if (fine) {
+      jacket(rc, kit.trim, L * 0.195, L * 0.365, s * a * 1.791, z, a * 0.26, a * 1.61);
+      for (let i = 0; i < 5; i++) bx(rc, kit.metal, L * (0.219 + i * 0.03),
+        s * a * (1.937 - i * 0.012), z, a * 0.18, a * 0.12, a * 1.27, [0, 0, -s * 0.34]);
+    }
+  }
+  // Stepped liner, dark bore, a narrow tungsten lip and a suspended lens.
+  rc.lathe(kit.joint, [[0.61, 0.8], [1.24, 0.8], [1.24, 0.852], [0.94, 0.91],
+    [0.91, 0.97], [0.87, 1], [0.66, 1], [0.59, 0.939], [0.61, 0.8]]
+    .map(([radius, x]): [number, number] => [radius * a, x * L]), [0, 0, z], 'x', seg);
+  coil(rc, kit.metal, L * 0.95, 0, z, a * 0.89, a * 1.05, L * 0.035, 'x', seg);
+  ring(rc, kit.steel, L * 0.998, 0, z, a * 0.654, a * 0.805, L * 0.006, seg);
+  drum(rc, kit.glass, L * 0.86, 0, z, a * 0.65, L * 0.057, seg);
+  drum(rc, kit.plasma, L * 0.911, 0, z, a * 0.39, L * 0.019, seg);
+}
+
 export function cradle(C: WCtx): void {
   const { rc, kit, r, y0 } = C;
   const big = C.tier >= 4, lance = C.mod.projectile === 'beam', n = Math.min(2, Math.max(1, C.nb));
@@ -465,6 +507,11 @@ export function cradle(C: WCtx): void {
     }
     for (const s of [-1, 1]) {
       drum(C.action, kit.fitting, L * 0.572, 0, z + s * cr * 1.209, cr * 0.097, L * 0.215, 8);
+    }
+    if (C.mod.id === 'annihilator') {
+      beamDirector(C, L, z, cr);
+      C.muzzle(L + r * 0.05, 0, z);
+      continue;
     }
     for (const s of [-1, 1]) jacket(rc, big ? kit.panel : kit.hull2, L * 0.08, L * (lance ? 0.71 : 0.51), 0, z + s * cr * 1.17, cr * 1.7, cr * 0.72, 0.61);
     if (C.mod.id === 'voidlance') {
