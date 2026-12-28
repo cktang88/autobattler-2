@@ -267,8 +267,6 @@ export class Rig {
   dirty = false;
   /** per design mount: which barrel / tube fires next (multi-barrel guns and launchers take turns) */
   private barrel: number[] = [];
-  /** per turret: recoil return rate (1/s); heavy guns run out slowly */
-  private relax: number[] = [];
   /** hull rock from heavy guns: tilt vector (the top's displacement, radians, hull-local x fwd / z right) + velocity */
   private rk = [0, 0, 0, 0];
   /** per template node: seconds until a fired launcher's ammunition (Turret.ammo) shows again */
@@ -296,6 +294,9 @@ export class Rig {
     this.all = u.turrets.map((tu) => ({
       ...tu,
       yaw: map.get(tu.yaw) as THREE.Group, pitch: map.get(tu.pitch) as THREE.Group, recoil: map.get(tu.recoil) as THREE.Group,
+      second: tu.second ? map.get(tu.second) as THREE.Group : undefined,
+      action: tu.action ? map.get(tu.action) as THREE.Group : undefined,
+      cycle: undefined, secondCycle: undefined,
       muzzles: tu.muzzles.map((m) => map.get(m)!), spin: tu.spin ? map.get(tu.spin) : undefined,
     }));
     this.turrets = tpl.mountTurret.map((i) => (i >= 0 ? this.all[i] : null));
@@ -365,13 +366,11 @@ export class Rig {
     aimTurret(tu, x0 + Math.cos(localAngle) * 10, z0 + Math.sin(localAngle) * 10, dt, 22);
   }
   /** a shot from mount i: the barrel assembly slams back by k x the base recoil and runs out again at `rate` /s */
-  kick(i: number, k = 1, rate = 9): void {
+  kick(i: number, k = 1, rate = 9, barrel = 0): void {
     const tu = this.turrets[i];
     if (!tu) return;
     this.dirty = true;
-    recoilKick(tu);
-    tu.recoil.position.x *= k;
-    this.relax[this.all.indexOf(tu)] = rate;
+    recoilKick(tu, k, rate, barrel);
   }
   /** rock the hull away from a heavy shot: localAngle = firing direction in the hull frame, amt = impulse (rad/s) */
   rock(localAngle: number, amt: number): void {
@@ -414,8 +413,11 @@ export class Rig {
       o.position.copy(n.src.position); o.quaternion.copy(n.src.quaternion); o.scale.copy(n.src.scale);
       if (n.manual) o.matrix.copy(n.src.matrix); else o.updateMatrix();
     });
-    for (const tu of this.all) tu.spinV = tu.idleSpin;
-    this.barrel.length = 0; this.relax.length = 0; this.rk.fill(0); this.ammoT.clear();
+    for (const tu of this.all) {
+      tu.spinV = tu.idleSpin;
+      tu.cycle = tu.secondCycle = undefined;
+    }
+    this.barrel.length = 0; this.rk.fill(0); this.ammoT.clear();
     this.settle = 2;
     this.dirty = false;
   }
@@ -446,11 +448,7 @@ export class Rig {
       o.scale.copy(n.src.scale); o.updateMatrix();
       this.ammoT.delete(k);
     }
-    for (let i = 0; i < this.all.length; i++) {
-      const tu = this.all[i], x0 = tu.recoil.position.x, rate = this.relax[i];
-      recoilRelax(tu, dt);
-      if (rate !== undefined && rate !== 9) tu.recoil.position.x = x0 * Math.max(0, 1 - dt * rate);
-    }
+    for (const tu of this.all) recoilRelax(tu, dt);
     // hull rock: a stiff, well damped spring back to level
     const rk = this.rk;
     if (rk[0] || rk[1] || rk[2] || rk[3]) {
@@ -654,7 +652,7 @@ function buildTemplate(design: Design, team: 0 | 1): Template {
   // turret rig nodes are live
   const turretNodes = new Map<number, number>();
   unit.turrets.forEach((tu, ti) => {
-    for (const o of [tu.yaw, tu.pitch, tu.recoil, tu.spin, ...tu.muzzles]) {
+    for (const o of [tu.yaw, tu.pitch, tu.recoil, tu.second, tu.action, tu.spin, ...tu.muzzles]) {
       if (!o) continue;
       const i = index.get(o);
       if (i !== undefined) { nodes[i].dyn = nodes[i].live = true; turretNodes.set(i, ti); }

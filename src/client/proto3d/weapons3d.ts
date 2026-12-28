@@ -30,6 +30,11 @@ export interface Turret {
   pitch: THREE.Group;
   /** barrel assembly that kicks back on firing */
   recoil: THREE.Group;
+  second?: THREE.Group;
+  action?: THREE.Group;
+  travel?: [number, number, number];
+  cycle?: ShotCycle;
+  secondCycle?: ShotCycle;
   muzzles: THREE.Object3D[];
   /** spinning barrel cluster (gatling), saw disc or drill: rotated about its local X */
   spin?: THREE.Object3D;
@@ -90,7 +95,7 @@ export function buildTurret(mod: ModuleDef, S: number, kit: Kit, fixed = false, 
   const t: Turret = { yaw, pitch, recoil, muzzles: [], fixed, shot: 'tracer', rate: 0.5, r, tris: 0, spinV: 0, idleSpin: 0 };
   let spinG: THREE.Group | null = null;
   const C: WCtx = {
-    b: new Bld(), p: new Bld(), rc: new Bld(), sp: new Bld(), am: new Bld(), kit, mod, r, D,
+    b: new Bld(), p: new Bld(), rc: new Bld(), second: new Bld(), action: new Bld(), sp: new Bld(), am: new Bld(), kit, mod, r, D,
     c: classPos(mod, ov), tier: (ov ? CLASS_RANK[ov] : moduleTier(mod)) as WCtx['tier'], nb: mod.barrels ?? 1,
     // armour level of the weapon body by its size class only (a weapon looks the same on every hull): small weapons
     // are slim exposed guns, medium ones get side pods and a sensor, large / titan weapons the full armoured body
@@ -107,7 +112,7 @@ export function buildTurret(mod: ModuleDef, S: number, kit: Kit, fixed = false, 
       t.spin = spinG;
     },
   };
-  C.b.segMax = C.p.segMax = C.rc.segMax = S >= 2 ? 16 : 10;
+  C.b.segMax = C.p.segMax = C.rc.segMax = C.second.segMax = C.action.segMax = S >= 2 ? 16 : 10;
   const v = mod.visual;
   if (MELEE.has(v)) t.idleSpin = t.spinV = 6;
   if (!fixed && v !== 'plate' && !MELEE.has(v)) deckRing(C);
@@ -132,9 +137,21 @@ export function buildTurret(mod: ModuleDef, S: number, kit: Kit, fixed = false, 
   C.b.mount(yaw);
   C.p.mount(pitch);
   C.rc.mount(recoil);
+  if (hasGeo(C.second)) {
+    const slide = t.second = new THREE.Group();
+    pitch.add(slide);
+    C.second.mount(slide);
+    slide.add(t.muzzles[1]);
+  }
+  if (C.travel && hasGeo(C.action)) {
+    const action = t.action = new THREE.Group();
+    pitch.add(action);
+    C.action.mount(action);
+    t.travel = C.travel;
+  }
   if (spinG) C.sp.mount(spinG);
   if (C.am.tris || hasGeo(C.am)) { const ag = new THREE.Group(); recoil.add(ag); C.am.mount(ag); t.ammo = ag; }
-  t.tris = C.b.tris - tris0 + C.p.tris + C.rc.tris + C.sp.tris + C.am.tris;
+  t.tris = C.b.tris - tris0 + C.p.tris + C.rc.tris + C.sp.tris + C.am.tris + C.action.tris + C.second.tris;
   return t;
 }
 
@@ -157,15 +174,51 @@ export function aimPod(t: Turret, hostYaw: number, localAngle: number, dt: numbe
   t.yaw.rotation.y += (tgt - t.yaw.rotation.y) * Math.min(1, dt * rate);
   return Math.abs(want - t.yaw.rotation.y);
 }
-/** Kick the barrel assembly back (call on each shot) and relax it each frame with recoilRelax. */
-export function recoilKick(t: Turret): void { t.recoil.position.x = -t.r * 0.18; t.spinV = 30; }
+interface ShotCycle {
+  age: number;
+  duration: number;
+  stroke: number;
+  from: number;
+}
+
+function ease(t: number): number {
+  const x = Math.max(0, Math.min(t, 1));
+  return x * x * (3 - 2 * x);
+}
+
+/** Start at the current slide position, including when firing again during run-out. */
+export function recoilKick(t: Turret, k = 1, rate = 9, barrel = 0): void {
+  const second = t.second && barrel % 2 === 1;
+  const slide = second ? t.second! : t.recoil;
+  const key = second ? 'secondCycle' : 'cycle';
+  const state = t[key] ??= { age: 0, duration: 0, stroke: 0, from: 0 };
+  state.age = 0;
+  state.duration = Math.max(0.085, Math.min(0.88, 1.92 / rate, t.rate * 0.96));
+  state.stroke = Math.min(t.r * 0.62, t.r * 0.225 * k);
+  state.from = slide.position.x;
+  t.spinV = 30;
+}
+
+// Fast recoil into the buffer, brief dwell, then a controlled return. Use
+// elapsed time so a dropped frame cannot leave a slide stranded or overshoot.
+function advanceSlide(s: ShotCycle | undefined, slide: THREE.Group, dt: number): number {
+  if (!s || s.age >= s.duration) return 0;
+  s.age = Math.min(s.duration, s.age + dt);
+  const u = s.age / s.duration;
+  const hit = ease(s.age / Math.min(0.042, s.duration * 0.17));
+  const recovery = ease((u - 0.21) / 0.79);
+  slide.position.x = (s.from * (1 - hit) - s.stroke * hit) * (1 - recovery);
+  // Feed and ejection mechanisms lag the barrel and lock before it returns.
+  return ease((u - 0.13) / 0.22) * (1 - ease((u - 0.56) / 0.31));
+}
+
 export function recoilRelax(t: Turret, dt: number): void {
-  t.recoil.position.x *= Math.max(0, 1 - dt * 9);
+  let opening = advanceSlide(t.cycle, t.recoil, dt);
+  if (t.second) opening = Math.max(opening, advanceSlide(t.secondCycle, t.second, dt));
+  if (t.action && t.travel) t.action.position.fromArray(t.travel).multiplyScalar(opening);
   if (t.spin) {
-    // rotary barrels spin at full rate while firing and wind down to rest after the burst (they used to turn at a
-    // constant 6 rad/s forever, so every parked minigun / gatling kept whirring)
-    if (t.recoil.position.x < -0.01) t.spinV = 30;
-    else t.spinV = t.idleSpin + (t.spinV - t.idleSpin) * Math.max(0, 1 - dt * 2.5);
+    const coasting = t.cycle && t.cycle.age < t.cycle.duration * 0.55;
+    if (!coasting) t.spinV = t.idleSpin + (t.spinV - t.idleSpin) * Math.exp(-dt * 2.5);
     if (Math.abs(t.spinV - t.idleSpin) < 0.05) t.spinV = t.idleSpin;
     t.spin.rotation.x = (t.spin.rotation.x + dt * t.spinV) % (Math.PI * 2);
   }

@@ -26,6 +26,9 @@ export interface WCtx {
   /** yaw (static housing) */ b: Bld;
   /** pitch cradle */ p: Bld;
   /** recoiling barrels */ rc: Bld;
+  /** Independent second slide on alternating guns. */ second: Bld;
+  /** Mechanism cycled after the shot, in pitch coordinates. */ action: Bld;
+  /** Local displacement of the mechanism at full stroke. */ travel?: V3;
   /** spinning cluster (about local +X of t.spin) */ sp: Bld;
   /** visible ammunition, in the recoil frame (hidden while the weapon reloads) */ am: Bld;
   kit: Kit;
@@ -375,7 +378,7 @@ export function detail(C: WCtx): number {
   }
   C.dl = S >= 5 ? 2 : S >= 3 ? 1 : 0;
   const sk = C.dl === 2 ? 0.5 : C.dl ? 0.6 : 1;
-  for (const B of [C.b, C.p, C.rc, C.sp]) B.segK = sk;
+  for (const B of [C.b, C.p, C.rc, C.sp, C.action, C.second]) B.segK = sk;
   return C.dl;
 }
 
