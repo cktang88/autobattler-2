@@ -20,10 +20,10 @@
 //   railDriver  rail driver (rail rifle, railgun, mass driver): open fork of two armoured rails, coil teeth, glowing
 //               breech rings, flickering arcs across the gap, swept wings
 
-import type { V3 } from '../geo.ts';
+import { geoDetail, type V3 } from '../geo.ts';
 import type { Bld } from '../geo.ts';
 import type { MatLike } from '../materials.ts';
-import { barrel, bx, cable, capsule, cbox, detail, drum, mechHousing, plinth, rbox, ring, scope, sloft, win, type WCtx } from './wkit.ts';
+import { band, barrel, bx, stencil, cable, capsule, cbox, detail, drum, mechHousing, plinth, rbox, ring, scope, sloft, win, type WCtx } from './wkit.ts';
 
 /** smooth radial segments (Bld caps them: 16 on units S >= 2, 10 on S1) */
 const SM = 16;
@@ -53,13 +53,49 @@ function coil(B: Bld, mat: MatLike, x: number, y: number, z: number, Ri: number,
 }
 
 // ---- rotary pulse driver --------------------------------------------------------------------------------------------
+/** Exposed ammunition spool and curved linked feed. All components pitch with the receiver. */
+function rotaryFeed(C: WCtx, ro: number) {
+  const { p, kit, r } = C;
+  const z = r * 0.68, x = -r * 0.4, y = r * 0.122, a = r * 0.221;
+  p.cylb(kit.trim, a, r * 0.57, r * 0.03, [x - r * 0.29, y, z], 'x', 16);
+  for (const f of [-0.26, 0.23]) band(p, kit.panel, x + f * r, y, z, a * 1.04, r * 0.085, 16);
+  p.cyl(kit.metal, a * 0.43, a * 0.37, r * 0.053, [x + r * 0.27, y, z], 'x', 10);
+  cbox(p, kit.hull, x, y, z / 2, r * 0.3, a, z);
+  cbox(p, kit.trim, -r * 0.14, ro * 0.85, r * 0.34, r * 0.49, r * 0.29, r * 0.34);
+  if (geoDetail() < 1) return;
+  // Links climb around the outside of the spool and enter the upper feed block.
+  for (let i = 0; i < 10; i++) {
+    const angle = i * 0.262 - 0.15;
+    const cy = y + Math.sin(angle) * a * 1.06, cz = z + Math.cos(angle) * a * 1.06;
+    p.cyl(i % 3 ? kit.steel : kit.hazard, r * 0.031, r * 0.029, r * 0.38, [x - r * 0.16, cy, cz], 'x', 6);
+    bx(p, kit.metal, x, cy, cz, r * 0.091, r * 0.064, r * 0.096, [-angle, 0, 0]);
+    const sy = y + Math.sin(angle * 2.4) * a * 0.71, sz = z + Math.cos(angle * 2.4) * a * 0.71;
+    p.cyl(kit.trim, r * 0.041, r * 0.042, r * 0.018, [x + r * 0.269, sy, sz], 'x', 6);
+  }
+}
+
+/** Spinning muzzle cage with open ports matching the number of tubes. */
+function rotaryCage(C: WCtx, ro: number, n: number, len: number) {
+  const { sp, kit, r } = C;
+  const a = len * 0.66, d = len * 0.15;
+  ring(sp, kit.hull2, a, 0, 0, ro * 0.8, ro, r * 0.085, 16);
+  ring(sp, kit.metal, a + d, 0, 0, ro * 0.8, ro, r * 0.069, 16);
+  if (geoDetail() < 1) return;
+  ring(sp, kit.hazard, a - r * 0.05, 0, 0, ro * 0.84, ro * 1.02, r * 0.036, 16);
+  for (let j = 0; j < n; j++) {
+    const angle = (j + 0.5) * Math.PI * 2 / n;
+    bx(sp, kit.metal, a + d / 2, Math.sin(angle) * ro * 0.87, Math.cos(angle) * ro * 0.87,
+      d, ro * 0.34, ro * 0.21, [-angle, 0, 0]);
+  }
+}
+
 export function rotary(C: WCtx): void {
   const { p, rc, sp, kit, r, y0 } = C;
-  const big = C.tier >= 4, n = big ? 4 : 3;
+  const big = C.tier >= 4, n = Math.max(3, C.nb);
   const h = r * 0.5;
   mechHousing(C, r * 1.5, r * 0.7, h, 0.6);
   C.t.pitch.position.set(r * 0.5, y0 + h * 0.55, 0);
-  const cr = r * (big ? 0.2 : 0.17), br = cr * 0.62, len = C.D * (big ? 0.95 : 0.8), CR = cr + br;
+  const cr = r * (big ? 0.234 : 0.202), br = cr * Math.sin(Math.PI / n) * 0.69, len = C.D * (big ? 0.95 : 0.8), CR = cr + br;
   // breech block, power cells either side (rounded, a glowing charge window facing out), feed cables into the drum
   cbox(p, kit.trim, 0, 0, 0, r * 0.5, h * 0.85, r * 0.7, r * 0.06, undefined, 0.85);
   const dt = detail(C);
@@ -69,6 +105,12 @@ export function rotary(C: WCtx): void {
     if (!dt) capsule(p, kit.hull, -r * 0.02, h * 0.08, zc, R, r * 0.56, 'x', 14);
     win(p, kit, kit.plasma, -r * 0.02, h * 0.08, zc + s * R * 0.92, r * 0.26, R * 0.7, s > 0 ? 'z+' : 'z-', dt ? 0 : 1, R * 0.3);
     if (!dt) cable(p, kit.rubber, [r * 0.24, h * 0.2, zc * 0.9], [r * 0.32, CR * 0.7, s * CR * 0.55], r * 0.025, [0, h * 0.12, s * r * 0.03], 4);
+  }
+  rotaryFeed(C, CR);
+  rotaryCage(C, CR * 1.11, n, len);
+  cbox(rc, kit.panel, r * 0.39 + len * 0.24, CR * 1.08, 0, len * 0.54, r * 0.079, CR * 1.14, r * 0.023);
+  if (geoDetail() >= 1) for (let i = 0; i < 4; i++) {
+    bx(rc, kit.trim, r * 0.42 + len * (0.07 + i * 0.108), CR * 1.08 + r * 0.04, 0, len * 0.052, r * 0.014, CR * 0.78);
   }
   // split breech drum (recoils): team front half, dark back half, a glowing band in the split
   drum(rc, kit.trim, r * 0.12, 0, 0, CR * 1.12, r * 0.13, SM, 'x', dt ? 0 : undefined);
@@ -128,12 +170,20 @@ export function blades(C: WCtx): void {
     cbox(rc, kit.panel, bl * 0.36, bh / 2 + r * 0.02, z, bl * 0.24, r * 0.09, bw * 1.08, r * 0.03, [0, 0, -0.3]);
     win(rc, kit, kit.glow, -bl * 0.12, bh / 2 + r * 0.075, z, bl * 0.32, bw * 0.34, 'y', 2, r * 0.03);
     win(rc, kit, kit.hot, -bl / 2, 0, z, bw * 0.6, bh * 0.5, 'x-', 2, r * 0.05);
+    if (geoDetail() >= 1) {
+      // Number the replaceable magazines, on the starboard face.
+      if (s > 0) stencil(rc, kit.trim, per, bl * 0.24, 0, zo + r * 0.045, Math.min(bh * 0.36, bl * 0.16));
+      for (let i = 0; i < 3; i++) bx(rc, kit.trim, -bl * (0.38 - i * 0.073), 0, zo + s * r * 0.03, bl * 0.032, bh * 0.39, r * 0.016, [0, 0, -0.25]);
+      bx(rc, kit.hazard, bl * 0.048, bh * 0.035, zo + s * r * 0.041, bl * 0.048, bh * 0.51, r * 0.014);
+      for (const f of [-0.18, 0.23]) rc.cyl(kit.trim, r * 0.023, r * 0.021, r * 0.016,
+        [bl * 0.39, bh * f, zo + s * r * 0.04], s === 1 ? 'z' : '-z', 6);
+    }
     // cell face: a dark recessed plate; per cell a round tube rim and a team-colour ogive warhead, staggered by column
     bx(rc, kit.trim, bl / 2 + r * 0.004, 0, z, r * 0.03, bh * 0.92, bw * 0.92);
     for (let i = 0; i < rows; i++) for (let j = 0; j < cols; j++) {
       if (i * cols + j >= per) continue;
       const yy = (i - (rows - 1) / 2) * cell + (j % 2 ? cell * 0.18 : 0), zz = z + (j - (cols - 1) / 2) * cell, cR = cell * 0.36;
-      if (!dt) ring(rc, kit.rubber, bl / 2 + r * 0.02, yy, zz, cR * 0.86, cR * 1.18, r * 0.03, 10);
+      if (geoDetail() >= 1) rc.lathe(kit.metal, [[cell * 0.44, 0], [cell * 0.44, cell * 0.31], [cell * 0.355, cell * 0.31], [cell * 0.355, 0]], [bl / 2, yy, zz], 'x', 10);
       C.am.lathe(tip, dt ? [[cR, 0], [cR, cell * 0.12], [cR * 0.6, cell * 0.36], [0, cell * 0.48]] : [[0, 0], [cR, 0], [cR, cell * 0.12], [cR * 0.72, cell * 0.32], [cR * 0.3, cell * 0.44], [0, cell * 0.48]], [bl / 2 - cell * 0.1, yy, zz], 'x', 10);
       C.muzzle(bl / 2 + cell * 0.4, yy, zz);
     }
@@ -234,6 +284,7 @@ export function lens(C: WCtx): void {
       }
       win(rc, kit, kit.glow, L * 0.6, e * 0.22, z + s * e * 0.7, L * 0.3, e * 0.28, s > 0 ? 'z+' : 'z-', 2, e * 0.12);
     }
+    if (geoDetail() >= 1) ring(rc, kit.hazard, L * 0.76, 0, z, e * 0.57, e * 0.78, e * 0.11, 12);
     // the emitter head: no dish. Four armoured petals (team top, dark sides, light belly) close round the barrel tip in
     // a long angular square shroud, open at the corners and the mouth; inside, a pointed focusing crystal glows deep in
     // the throat and its light leaks out through the corner slots
@@ -441,6 +492,11 @@ export function railDriver(C: WCtx): void {
       cbox(rc, s > 0 ? kit.hull : kit.panel, (x0 + x1) / 2, y, z, len, rh, rw, rh * 0.25, undefined, 0.88);
       cbox(rc, kit.metal, (x0 + x1) / 2 - len * 0.06, y + s * rh * 0.55, z, len * 0.82, R * 0.26, rw * 0.8, R * 0.1, undefined, 0.8); // weapon finish (silver)
       cbox(rc, s > 0 ? kit.panel : kit.hull, (x0 + x1) / 2 - len * 0.12, y + s * rh * 0.7, z, len * 0.5, R * 0.18, rw * 0.5, R * 0.07, undefined, 0.75);
+      if (geoDetail() >= 1) {
+        // Exposed transfer contacts along the spine, inset into the existing side windows.
+        for (let i = 0; i < 5; i++) bx(rc, i === 0 ? kit.hazard : kit.steel, x0 + len * (0.51 + i * 0.064), y + s * rh * 0.66, z, len * 0.026, R * 0.13, rw * 0.56);
+        bx(rc, kit.rubber, x1 + R * 0.22, y + s * R * 0.13, z, R * 0.12, rh * 0.6, rw * 0.65, [0, 0, s * 0.1]);
+      }
       // heavy layered tip
       cbox(rc, kit.metal, x1 - R * 1.0, y + s * R * 0.1, z, R * 2.4, rh * 1.35, rw * 1.14, R * 0.3, [0, 0, s * 0.1], 0.8);
       cbox(rc, s > 0 ? kit.hull : kit.panel, x1 - R * 1.3, y + s * R * 0.55, z, R * 1.6, R * 0.4, rw * 0.9, R * 0.12, [0, 0, s * 0.1], 0.75);

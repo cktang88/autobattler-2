@@ -299,7 +299,7 @@ export interface LegOpts {
 
 /** longest bone per unit of leg thickness: a leg has to look like it carries the hull above it, so however long a hull
  *  makes its legs, they get at least this stout (spider legs splay wide and carry from the side: stouter still) */
-const MAX_SLENDER = { spider: 4.6, biped: 4.4 };
+const MAX_SLENDER = { spider: 3.95, biped: 3.65 };
 
 export function makeLeg(g: THREE.Object3D, kit: Kit, hip: Hip, o: LegOpts): Leg {
   const spider = o.kind === 'spider';
@@ -400,7 +400,7 @@ registerMobility(['legs', 'titanlegs', 'spider'], {
     // spider legs come four to eight at a time: tertiary detail (pin caps, clevis eyes, second cables) from heavy up
     const fine = kind === 'spider' ? c.S >= 3 : c.S >= 2;
     const k = cadence(c.mobId, c.S, stride, dutyFor(kind));
-    const legs = hips.map((h) => makeLeg(c.root, c.kit, h, { kind, stride, k, lift: st.hipY * (kind === 'spider' ? 0.32 : 0.26), lite, hs: kind === 'biped', fine, style }));
+    const legs = hips.map((h) => makeLeg(c.root, c.kit, h, { kind, stride, k, lift: st.hipY * (kind === 'spider' ? 0.32 : 0.26), lite, hs: kind === 'biped', fine, style, reach: kind === 'biped' && (c.shape === 'mech' || c.shape === 'warlord') ? 0.93 : undefined }));
     return (t, mv, dir) => { for (const l of legs) l.step(t, mv, dir); };
   },
 });

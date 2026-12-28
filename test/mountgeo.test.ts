@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mountOffsets } from '../src/shared/mountgeo.ts';
+import { drawnSeats, fireOffsets, mountOffsets, slotSeat } from '../src/shared/mountgeo.ts';
 import { CHASSIS, MODULES } from '../src/shared/parts.ts';
 import { STARTER_DESIGNS } from '../src/shared/starters.ts';
 import type { Design, MountClass } from '../src/shared/types.ts';
@@ -46,4 +46,34 @@ test('mountOffsets matches the render layout (layoutOf) for every starter design
     }
   }
   assert.ok(n > 500);
+});
+
+test('a heavy weapon takes the Bastion keep and secondary guns ride the flanks', () => {
+  for (const mounts of [['plateM', 'cannon', 'mg'], ['autocannon', 'plateM', 'autocannon']]) {
+    const d = { id: 'b', name: '', chassis: 'bastion', mobility: 'treads', mounts };
+    const seats = drawnSeats(d), origins = fireOffsets(d);
+    assert.equal(seats.hero, mounts[0] === 'plateM' ? 1 : 0);
+    assert.equal(origins[seats.hero].y, 0);
+    assert.equal(seats.pod[2], 0);
+    assert.ok(origins[2].y >= 0.9 * (seats.r[seats.hero] + seats.r[2]));
+  }
+});
+
+test('secondary guns have their own forward firing lane on tandem decks', () => {
+  for (const chassis of ['warden', 'siegeplat']) {
+    const [a, b] = fireOffsets({ id: 't', name: '', chassis, mobility: 'treads', mounts: ['cannon', 'mg'] });
+    assert.ok(Math.abs(a.y - b.y) > 0.5);
+  }
+});
+
+test('independent walker sockets stay on their limbs after upgrading or emptying another slot', () => {
+  for (const chassis of ['strider', 'warlord']) {
+    const d = { id: 'w', name: '', chassis, mobility: 'legs', mounts: ['plateM', 'mg', null, null] };
+    const fitted = { ...d, mounts: ['railgun', 'mg', 'mg', null] };
+    const offsets = fireOffsets(fitted);
+    assert.deepEqual(offsets[1], fireOffsets(d)[1]);
+    assert.deepEqual(offsets[2], slotSeat(d, 2));
+    assert.equal(offsets[1].y, -offsets[2].y);
+    assert.ok(offsets[0].x < offsets[1].x && offsets[0].y !== 0);
+  }
 });

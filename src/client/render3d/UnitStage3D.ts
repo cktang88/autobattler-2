@@ -1,4 +1,4 @@
-// UnitStage3D: one unit on a patch of battlefield ground, drawn exactly as the battlefield draws it, for the garage's
+// UnitStage3D: one unit on a service turntable, drawn exactly as the battlefield draws it, for the garage's
 // designer stage (ui/garage.ts). Reuses the battle renderer's parts: the instanced unit layer (units-adapter: same
 // template builder, team paint, wreck-free normal look, contact blobs, flyer height), the stage lights / sky / fog,
 // the post chain (AO, bloom, grade) with the unit contact outline + edge light (outline3d), the fixed-sun shadow map
@@ -19,9 +19,9 @@ import type { Design } from '../../shared/types.ts';
 import { CHASSIS_BY_ID } from '../../shared/parts.ts';
 import { approxTurretD, bodyScale, slotSeat } from '../../shared/mountgeo.ts';
 import { flyHeight } from '../render/tilt.ts';
-import { MAP_BY_ID, type MapTheme } from '../render/ground.ts';
+import { serviceDeck } from './serviceDeck.ts';
 import { TEAM_PAL } from '../render/palette.ts';
-import { UnitLayer, buildTerrain, createRenderer, setSurfaceDetail, setupPost, setupStage, surfaceDetailReady, type Post, type Rig } from './units-adapter.ts';
+import { UnitLayer, createRenderer, setSurfaceDetail, setupPost, setupStage, surfaceDetailReady, type Post, type Rig } from './units-adapter.ts';
 import { UnitOutline } from './outline3d.ts';
 import { SunShadow } from './shadow3d.ts';
 import { FOV, SUN } from './view3d.ts';
@@ -56,29 +56,12 @@ interface MountPt {
   own: Set<THREE.Object3D>;
 }
 
-/** small battlefield-ground patch: built once per session (fbm terrain is CPU work) */
-let groundCache: { group: THREE.Group; map: string } | null = null;
-function groundFor(map: MapTheme): THREE.Group {
-  if (groundCache?.map === map.id) return groundCache.group;
-  const b = buildTerrain(14, 14, { seed: map.seed * 13 + 5, ppc: 14, grid: false, zoneFrac: 0, props: false });
-  // the battlefield's per-map restyle (FieldView3D terrainFor): multiply the base by the theme's mid ramp colour
-  const c1 = new THREE.Color().setRGB(map.ramp[1][0] / 255, map.ramp[1][1] / 255, map.ramp[1][2] / 255, THREE.SRGBColorSpace);
-  const ref = new THREE.Color().setRGB(120 / 255, 108 / 255, 84 / 255, THREE.SRGBColorSpace);
-  const cl = (v: number) => Math.max(0.35, Math.min(2, v));
-  const tint = new THREE.Color(cl(c1.r / ref.r), cl(c1.g / ref.g), cl(c1.b / ref.b));
-  b.group.children.forEach((o, i) => {
-    const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined;
-    if (m?.color) m.color.copy(tint).multiplyScalar(i === 0 ? 1 : 0.8);
-  });
-  groundCache = { group: b.group, map: map.id };
-  return b.group;
-}
-
 export class UnitStage3D {
   readonly canvas: HTMLCanvasElement;
   readonly cam = new OrbitCam();
   /** extra view extent (cells) the stage must fit, e.g. weapon ranges */
-  minExtent = 3.4;
+  minExtent = 1.55;
+  private deck = serviceDeck();
   /** pause the idle auto-turn (pointer over the stage, a part being dragged) */
   hold = false;
   /** set when the WebGL context is lost: the garage falls back to the 2D blueprint */
@@ -153,13 +136,9 @@ export class UnitStage3D {
     this.post = setupPost(this.renderer, this.scene, this.camera, 512, 512, { ao: true, bloom: true, grade: true });
     this.outline.install(this.post.composer.passes, (p, i) => this.post.composer.insertPass(p, i));
     if (this.post.bloom) this.post.bloom.strength = 0.34;
-    // ground: the battlefield's terrain look, tinted for the desert map, with the battle haze
-    const map = MAP_BY_ID.get('basin')!;
-    const ground = groundFor(map).clone(true);
-    this.scene.add(ground);
-    const haze = new THREE.Color(map.void).lerp(new THREE.Color('#a7b6c4'), 0.5);
-    this.scene.background = haze;
-    if (this.scene.fog) (this.scene.fog as THREE.Fog).color.copy(haze);
+    this.scene.add(this.deck.mesh);
+    this.scene.background = new THREE.Color('#101923');
+    this.scene.fog = new THREE.Fog('#101923', 28, 158);
     this.layer.setShadowTier(this.shadowsOn ? 0 : Infinity);
     this.scene.add(this.deco, this.layer.group, this.rings, this.hl);
     this.onLostEv = (e: Event) => { e.preventDefault(); this.lost = true; this.onLost?.(); };
@@ -192,7 +171,7 @@ export class UnitStage3D {
     const R = Math.max(Math.abs(box.min.x), box.max.x, Math.abs(box.min.z), box.max.z) * this.bs;
     const H = Math.max(0.3, box.max.y) * this.bs;
     this.unitR = Math.max(R, H * 0.6, 0.3);
-    this.unitExt = Math.max(2.3 * R, 1.7 * H, 1.2);
+    this.unitExt = Math.max(2.2 * R, 1.53 * H, 1.2);
     this.target = [0, rig.flying ? this.pos.y + rig.midY : Math.min(H * 0.42, 1.6), 0];
     this.fitShadow(R, H);
     this.decoKey = '';
@@ -384,17 +363,18 @@ export class UnitStage3D {
     const fw = ch.footprint?.[0] ?? ch.size, fl = ch.footprint?.[1] ?? ch.size;
     // nose up-screen (-z): the footprint's width runs along x
     const x0 = -fw / 2, z0 = -fl / 2, n = Math.ceil(this.unitExt / 2) + 3;
+    this.deck.radius.value = Math.hypot(fw, fl) * 0.61;
     const pts: number[] = [];
     for (let i = -n; i <= fw + n; i++) pts.push(x0 + i, 0.03, z0 - n, x0 + i, 0.03, z0 + fl + n);
     for (let j = -n; j <= fl + n; j++) pts.push(x0 - n, 0.03, z0 + j, x0 + fw + n, 0.03, z0 + j);
     const gg = new THREE.BufferGeometry();
     gg.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
-    const grid = new THREE.LineSegments(gg, new THREE.LineBasicMaterial({ color: TEAM_PAL[0].accent, transparent: true, opacity: 0.13, depthWrite: false }));
+    const grid = new THREE.LineSegments(gg, new THREE.LineBasicMaterial({ color: TEAM_PAL[0].accent, transparent: true, opacity: 0.045, depthWrite: false }));
     const fg = new THREE.BufferGeometry().setFromPoints([[0, 0], [fw, 0], [fw, fl], [0, fl]].map(([a, b]) => new THREE.Vector3(x0 + a, 0.04, z0 + b)));
-    const foot = new THREE.LineLoop(fg, new THREE.LineDashedMaterial({ color: '#ffb000', dashSize: 0.22, gapSize: 0.14, transparent: true, opacity: 0.75, depthWrite: false }));
+    const foot = new THREE.LineLoop(fg, new THREE.LineDashedMaterial({ color: '#ffb000', dashSize: 0.22, gapSize: 0.14, transparent: true, opacity: 0.46, depthWrite: false }));
     foot.computeLineDistances();
     // FRONT: a chevron arrow on the ground just ahead of the footprint, pointing the way the hull faces (-z)
-    const s = Math.max(0.28, Math.min(1.2, Math.min(fw, fl) * 0.26)), az = z0 - 0.12 - s;
+    const s = Math.max(0.095, Math.min(0.4, Math.min(fw, fl) * 0.1)), az = z0 - 0.12 - s;
     const arrow = new THREE.Shape([
       [0, -s], [s * 0.9, 0], [s * 0.42, 0], [s * 0.42, s * 0.75], [-s * 0.42, s * 0.75], [-s * 0.42, 0], [-s * 0.9, 0],
     ].map(([x, y]) => new THREE.Vector2(x, y)));

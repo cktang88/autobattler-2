@@ -254,8 +254,8 @@ function wedgeTank(C: WCtx) {
   C.t.pitch.position.set(r * 0.9, y0 + h * 0.52, 0);
   cbox(p, kit.trim, 0, 0, 0, r * 0.44, h * 0.84, Math.max(R * 6, r * 0.66), r * 0.06, undefined, 0.8);
   const len = mainLen(C, C.D * 1.6, 0.76);
-  barrel(C, rc, { len, rad: R, x0: r * 0.12, seg: 8, sleeve: true, evac: true, brake: 'block' });
-  cbox(rc, kit.trim, r * 0.12 + len * 0.6, R * 1.6, 0, R * 1.6, R * 0.6, R * 0.8, R * 0.1);
+  const tube = barrel(C, rc, { len, rad: R, x0: r * 0.12, seg: 12, sleeve: true, evac: true, brake: 'block' });
+  cbox(rc, kit.trim, r * 0.12 + tube * 0.93, R * 1.49, 0, R * 1.6, R * 0.6, R * 0.8, R * 0.1);
   C.t.shot = 'shell';
   C.t.rate = 1.2;
 }
@@ -279,7 +279,11 @@ function siegeCasemate(C: WCtx) {
   mechHousing(C, r * 1.95, r * 0.8, h, 1.0, 1);
   C.t.pitch.position.set(r * 0.6, y0 + h * 0.6, 0);
   cbox(p, kit.trim, 0, 0, 0, r * 0.46, h * 0.85, R * 5, r * 0.07, undefined, 0.85);
-  for (const s of [-1, 1]) p.cyl(kit.steel, R * 0.4, R * 0.4, C.D * 0.45, [r * 0.1, R * 1.6, s * R * 1.3], 'x', 6);
+  for (const s of [-1, 1]) {
+    p.cylb(kit.hull2, R * 0.55, r * 0.58, r * 0.03, [0, R * 1.54, s * R * 1.2], 'x', 10);
+    p.cyl(kit.steel, R * 0.32, R * 0.32, r * 0.45, [r * 0.56, R * 1.54, s * R * 1.2], 'x', 8);
+  }
+  cbox(rc, kit.hull, r * 0.98, R * 1.36, 0, r * 0.14, R * 1.29, R * 3.3);
   barrel(C, rc, { len: mainLen(C, C.D * 1.6, 0.7, 2.6), rad: R, x0: r * 0.15, seg: 8, sleeve: true, evac: true, brake: 'slot' });
   C.t.shot = 'shell';
   C.t.rate = 2.2;

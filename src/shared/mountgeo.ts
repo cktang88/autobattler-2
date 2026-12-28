@@ -79,8 +79,8 @@ export const FOOT_MOUNTS: Record<string, Pt[]> = {
   titan: [[0.02, -0.3], [0.02, 0.3], [0.38, 0], [-0.34, 0]],
   mantis: [[0.3, -0.27], [0.3, 0.27]],
   crab: [[0.3, -0.4], [0.3, 0.4], [-0.08, 0]],
-  warlord: [[-0.04, 0], [0.06, -0.39], [0.06, 0.39], [0.2, 0]],
-  mech: [[-0.04, 0], [0.04, -0.37], [0.04, 0.37]],
+  warlord: [[-0.12, 0.26], [0.06, -0.39], [0.06, 0.39], [-0.1, -0.26]],
+  mech: [[-0.105, -0.29], [0.04, -0.37], [0.04, 0.37]],
   scorpion: [[-0.33, -0.27], [0.47, -0.3], [0.47, 0.3]],
   centipede: [[0.2, 0], [0.04, 0], [-0.12, 0], [-0.28, 0]],
   broodmother: [[-0.06, 0], [0.34, 0], [-0.08, -0.24], [-0.08, 0.24], [-0.38, 0]],
@@ -108,7 +108,7 @@ export const FOOT_MOUNTS: Record<string, Pt[]> = {
  *  are render-only); regenerate from `layoutOf` if the rig moves a weapon point (test/mountgeo.test.ts fails). */
 export const PART_REST: Record<string, (Pt | null)[]> = {
   mantis: [[0.54, -0.29500000000000004], [0.54, 0.29500000000000004]],
-  strider: [null, [0.060000000000000005, -0.6799999999999999], [0.060000000000000005, 0.6799999999999999]],
+  strider: [null, [0.26, -0.68], [0.26, 0.68]],
   crab: [[0.76, -1.24], [0.76, 1.24], null],
   warlord: [null, [0.10500000000000001, -1.3399999999999999], [0.10500000000000001, 1.3399999999999999], null],
   scorpion: [[-1.54, -0.798], [1.83, -0.99], [1.83, 0.99]],
@@ -221,7 +221,7 @@ export function mountOffsets(d: Design): { x: number; y: number }[] {
 export const DRAW_D: Record<MountClass, number> = { S: 0.75, M: 1.5, L: 3.0, XL: 5.25 };
 /** hulls with a mech torso (client chassis registerTorso): the upper body twists with the guns and the chassis says
  *  where on it each weapon hangs. Kept here as data so the server's sim sees the same list as the client */
-export const TORSO_HULLS = new Set(['raider', 'aegis', 'mantis', 'strider', 'arachnid', 'crab', 'saucer', 'warlord', 'juggernaut', 'broodmother', 'titan', 'arachne', 'lance', 'monolith']);
+export const TORSO_HULLS = new Set(['raider', 'aegis', 'mantis', 'arachnid', 'crab', 'saucer', 'juggernaut', 'broodmother', 'titan', 'arachne', 'lance', 'monolith']);
 
 export interface Seats {
   /** the main weapon's slot (biggest housing, first of a tie), -1 without weapons */
@@ -244,6 +244,20 @@ const drawCls = (ch: ChassisDef, mod: ModuleDef, i: number): MountClass => {
   return sl && mod.kind !== 'weapon' && RANK[mod.mount] > RANK[sl] ? sl : mod.mount;
 };
 
+/** These walkers have independent forearm and shoulder bearings. The arms
+ *  sit below the shoulder sweep, so projected overlap needs no scaling. */
+export const independentArms = (id: string) => id === 'strider' || id === 'warlord';
+export const unitWeaponScale = (S: number) => unitK(S) * (S > 2 ? 1 + 0.22 * (S - 2) : 1);
+
+function armRadius(ch: ChassisDef, mod: ModuleDef, i: number, armed: boolean): number {
+  const r = weaponD(mod, drawCls(ch, mod, i)) * unitWeaponScale(ch.size) / 2;
+  if (mod.kind !== 'weapon') return r * (armed ? 0.7 : 0.9);
+  if (mod.projectile === 'melee') return r;
+  if (i === 0) return Math.min(r * 1.1, artBox(ch)[0] * 0.158);
+  if (i <= 2) return Math.min(r * 1.48, Math.max(r, ch.size === 2 ? 0.24 : 0.32));
+  return r * 0.94;
+}
+
 /** The 3D model's seat for every module of a design (see the section comment). Cached per design; do not mutate. */
 export function drawnSeats(d: Design): Seats {
   const key = `${d.chassis}|${d.mobility}|${d.mounts.map((m) => m ?? '-').join(',')}`;
@@ -261,6 +275,15 @@ export function drawnSeats(d: Design): Seats {
   let hero = -1;
   mods.forEach((m, i) => { if (m && m.kind === 'weapon' && (hero < 0 || weaponD(m) > weaponD(mods[hero]!))) hero = i; });
   const pod = mods.map(() => -1);
+  if (!flying && independentArms(ch.id)) {
+    // Slot identity determines where the arm, shoulder or utility is mounted.
+    // Moving a heavy weapon to the first socket would detach it from its limb.
+    const pos = offs.map((p, i) => mods[i] ? { ...p } : null);
+    const radii = mods.map((m, i) => m ? armRadius(ch, m, i, hero >= 0) : 0);
+    out = { hero, pos, pod, r: radii, flying, torso };
+    seatCache.set(key, out);
+    return out;
+  }
   if (!flying && (torso || (ch.size <= 3 && !PART_SHAPES.has(ch.shape))) && hero >= 0) {
     let n = 0;
     const max = torso ? 6 : 3;
@@ -310,11 +333,9 @@ export const TORSO_SEATS: Record<string, { by: 'role' | 'slot'; at: Record<strin
   raider: { by: 'role', at: { 'H:S': [0.039, 0.572], 'P0:S': [0.081, -0.572] } },
   aegis: { by: 'slot', at: { 'S0:M:H': [0.1, 0], 'S0:S:H': [0.1, 0], 'S0:S:P': [-0.918, 0.78], 'S1:S:H': [-0.64, 0], 'S1:S:P': [-0.17, 0.78] } },
   mantis: { by: 'role', at: { 'H:S': [0.36, 0], 'P0:S': [-0.298, 0] } },
-  strider: { by: 'role', at: { 'H:M': [0.1, 0.885], 'H:S': [0.1, 0.593], 'P0:S': [0.17, -0.77], 'P1:S': [-0.184, -0.62] } },
   arachnid: { by: 'role', at: { 'H:M': [0.06, 1.035], 'H:S': [0.06, 0.788], 'P0:M': [0.175, -1.035], 'P0:S': [0.102, -1.035] } },
   crab: { by: 'slot', at: { 'S0:M:H': [0.7, -1.02], 'S0:M:P': [0.815, -1.02], 'S0:S:P': [0.742, -1.02], 'S1:M:H': [0.7, 1.02], 'S1:M:P': [0.815, 1.02], 'S1:S:H': [0.7, 1.02], 'S1:S:P': [0.662, 1.02], 'S2:S:H': [-0.26, 0], 'S2:S:P': [-0.224, 0] } },
   saucer: { by: 'slot', at: { 'S0:M:H': [0, -0.86], 'S0:M:P': [0.115, -0.86], 'S0:S:P': [0.042, -0.86], 'S1:M:H': [0, 0.86], 'S1:M:P': [0.115, 0.86], 'S1:S:H': [0, 0.86], 'S1:S:P': [-0.038, 0.86], 'S2:S:H': [-0.86, 0], 'S2:S:P': [-0.824, 0] } },
-  warlord: { by: 'slot', at: { 'S0:M:H': [-0.46, 0], 'S0:M:P': [-0.345, 0], 'S0:S:P': [-0.418, 0], 'S1:M:H': [0.04, -1.38], 'S1:M:P': [0.155, -1.38], 'S1:S:P': [0.003, -1.38], 'S2:M:H': [0.04, 1.38], 'S2:M:P': [0.155, 1.38], 'S2:S:P': [-0.016, 1.38], 'S3:S:P': [0.484, 0] } },
   juggernaut: { by: 'role', at: { 'H:M': [-0.06, 0], 'H:S': [-0.06, 0], 'P0:S': [-0.73, 0.96] } },
   broodmother: { by: 'slot', at: { 'S0:L:H': [0.285, 0], 'S0:M:H': [0.143, 0], 'S0:M:P': [0.115, 0], 'S0:S:P': [0.036, 0], 'S1:M:H': [-2.058, 0], 'S1:M:P': [-2.085, 0], 'S1:S:P': [-2.238, 0], 'S2:M:H': [1.093, -1.8], 'S2:M:P': [1.065, -1.8], 'S2:S:P': [0.894, -1.8], 'S3:M:H': [1.093, 1.8], 'S3:M:P': [1.065, 1.8], 'S3:S:P': [1, 1.8], 'S4:S:P': [-1.958, -0.95] } },
   titan: { by: 'slot', at: { 'S0:L:H': [0.335, 2.65], 'S0:M:H': [0.193, 2.65], 'S0:M:P': [0.165, 2.65], 'S0:S:P': [0.092, 2.65], 'S0:XL:H': [0.549, 2.65], 'S1:L:H': [0.635, -3.6], 'S1:M:H': [0.492, -3.6], 'S1:M:P': [0.465, -3.6], 'S1:S:P': [0.392, -3.6], 'S2:M:H': [-0.408, -3], 'S2:M:P': [-0.435, -3], 'S2:S:P': [-0.606, -3], 'S3:M:H': [-2.607, -1.15], 'S3:M:P': [-2.635, -1.15], 'S3:S:P': [-2.7, -1.15], 'S4:M:H': [-4.008, 0.9], 'S4:M:P': [-4.035, 0.9], 'S4:S:P': [-4.206, 0.9] } },

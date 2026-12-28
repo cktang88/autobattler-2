@@ -16,11 +16,11 @@
 
 import * as THREE from 'three';
 import type { ModuleDef } from '../../../shared/types.ts';
-import { Bld, sec8, mtx, type V3 } from '../geo.ts';
+import { Bld, geoDetail, sec8, mtx, type V3 } from '../geo.ts';
 import type { Kit, MatLike } from '../materials.ts';
 import type { Turret } from '../weapons3d.ts';
-import { unitK } from '../../../shared/mountgeo.ts';
-import { weaponD } from '../../render/weaponsize.ts';
+import { unitWeaponScale } from '../../../shared/mountgeo.ts';
+import { calibreMm, weaponD } from '../../render/weaponsize.ts';
 
 export interface WCtx {
   /** yaw (static housing) */ b: Bld;
@@ -123,6 +123,14 @@ export function barrel(C: WCtx, B: Bld, o: {
   for (const s of [-1, 1]) {
     if (!detail(C)) win(B, kit, kit.glow, x0 + cut * 0.5, y, z + s * w0 * 0.47, cut * 0.5, h0 * 0.26, s > 0 ? 'z+' : 'z-', 1, R * 0.16);
     bx(B, kit.glow, x0 + cut + (sEnd - cut) * 0.5, y + h0 * 0.06, z + s * w0 * 0.41, (sEnd - cut) * 0.5, R * 0.22, R * 0.1);
+  }
+  // Short guard and the heat-warning clamp ride with the barrel, including on twin mounts.
+  if (geoDetail() >= 1 && o.evac) {
+    for (let i = 0; i < 4; i++) bx(B, kit.trim, x0 + cut * (0.24 + i * 0.17), y + h0 * 0.5 + R * 0.22, z, cut * 0.09, R * 0.07, R * 0.61);
+    band(B, kit.steel, x0 + sEnd, y, z, R * 1.17, R * 0.26, seg);
+  } else if (geoDetail() >= 1 && C.mod.visual === 'gun' && C.tier >= 2) {
+    for (let i = 0; i < 4; i++) band(B, kit.steel, x0 + L * (0.48 + i * 0.046), y, z, R * 1.31, R * 0.28, 8);
+    band(B, kit.hazard, x0 + L * 0.74, y, z, R * 1.08, R * 0.58, 8);
   }
   // muzzle: a HOLLOW round sleeve (inner wall + a near-black core set deep inside, so the bore reads as a hole), with
   // dark side ports on ported kinds
@@ -305,7 +313,7 @@ export function detail(C: WCtx): number {
   const k = (2 * C.r) / weaponD(C.mod);
   let S = 1, err = Infinity;
   for (let s = 1; s <= 5; s++) {
-    const e = Math.abs(unitK(s) * (s > 2 ? 1 + 0.22 * (s - 2) : 1) - k);
+    const e = Math.abs(unitWeaponScale(s) - k);
     if (e < err) { err = e; S = s; }
   }
   C.dl = S >= 5 ? 2 : S >= 3 ? 1 : 0;
@@ -368,13 +376,28 @@ export function mechHousing(C: WCtx, l: number, w: number, h: number, fwd = 1.05
     if (dt < 2) win(p, kit, kit.glow, pxc - pl * 0.1, -h * 0.02, zo + s * pt * 0.25, pl * 0.4, ph * 0.26, face, lv === 2 && !dt ? 2 : 1 - dt, pt * 0.14);
     else bx(p, kit.glow, pxc - pl * 0.1, -h * 0.02, zo + s * pt * 0.25, pl * 0.4, ph * 0.2, pt * 0.08);
   }
+  if (geoDetail() >= 1 && (C.mod.visual === 'cannon' || C.mod.visual === 'laser')) {
+    // The cheek caps move with the pitch rig, leaving a central channel for recoil.
+    for (const s of [-1, 1]) {
+      const z = s * (pw - pt * 0.28);
+      const y = ph * 0.48;
+      cbox(p, kit.panel, pxc - pl * 0.18, y, z, pl * 0.46, pt * 0.6, pt * 1.57, pt * 0.15);
+      for (let j = 0; j < 4; j++) bx(p, kit.trim, pxc - pl * (0.31 - j * 0.085), y + pt * 0.3, z, pl * 0.047, pt * 0.09, pt * 0.98);
+      cbox(p, kit.hull, pxc + pl * 0.23, y - pt * 0.17, z, pl * 0.33, pt * 0.69, pt * 1.52, pt * 0.14, [0, 0, -0.12]);
+      bx(p, kit.hazard, pxc + pl * 0.18, y + pt * 0.18 + pl * 0.006, z, pl * 0.052, pt * 0.068, pt * 1.1, [0, 0, -0.12]);
+    }
+  }
   // roof on the (team-colour) front shell: a dark plate under a light plate with a glowing cut-out (heavy bodies: a
   // wider stack and a sloped light lip at the front)
   const xf = x0 + span * 0.68, ry = RY * 1.02, hv = lv === 2;
   cbox(p, kit.hull2, xf - span * (hv ? 0 : 0.04), ry + r * 0.02, 0, span * (hv ? 0.5 : 0.4), r * (hv ? 0.06 : 0.05), RZ * (hv ? 1.3 : 1.1), r * 0.02);
   cbox(p, kit.panel, xf - span * (hv ? 0.06 : 0.07), ry + r * (hv ? 0.075 : 0.055), 0, span * (hv ? 0.32 : 0.26), r * 0.05, RZ * (hv ? 1.0 : 0.85), r * 0.02, undefined, 0.82);
   if (hv && !dt) cbox(p, kit.panel, xf + span * 0.21, ry + r * 0.045, 0, span * 0.1, r * 0.05, RZ * 1.15, r * 0.015, [0, 0, -0.2], 0.8);
-  if (dt < 2) win(p, kit, kit.glow, xf - span * (hv ? 0.06 : 0.07), ry + r * (hv ? 0.1 : 0.08), 0, span * (hv ? 0.16 : 0.12), RZ * (hv ? 0.4 : 0.34), 'y', hv && !dt ? 2 : 1, r * 0.022);
+  // The flat crown carries the bore marking on kinetic weapons. Ink stays in the same
+  // material batch as the rest of the housing, and drops out at tactical distance.
+  if (C.mod.visual === 'gun' || C.mod.visual === 'cannon') {
+    stencil(p, kit.trim, calibreMm(C.mod), xf - span * (hv ? 0.06 : 0.07), ry + r * (hv ? 0.105 : 0.085), 0, span * (hv ? 0.097 : 0.08), true);
+  } else if (dt < 2) win(p, kit, kit.glow, xf - span * (hv ? 0.06 : 0.07), ry + r * (hv ? 0.1 : 0.08), 0, span * (hv ? 0.16 : 0.12), RZ * (hv ? 0.4 : 0.34), 'y', hv && !dt ? 2 : 1, r * 0.022);
   else bx(p, kit.glow, xf - span * (hv ? 0.06 : 0.07), ry + r * (hv ? 0.1 : 0.08), 0, span * (hv ? 0.16 : 0.12), r * 0.02, RZ * 0.3);
   if (!dt) scope(p, kit, x0 + span * 0.18, ry + r * (hv ? 0.1 : 0.08), sensorZ * w * 0.4, r * (hv ? 0.075 : 0.06), r * (hv ? 0.42 : 0.32));
   else {
@@ -405,4 +428,22 @@ export function finishHousing(C: WCtx): void {
     ring(b, kit.glow, px, py, zc + s * pt * 0.92, 0, TR * 0.55, pt * 0.12, 10, 'z');
   }
   b.cylb(kit.metal, r * 0.11, zp * 2 + r * 0.06, r * 0.02, [px, py, -zp - r * 0.03], 'z', 12);
+}
+
+// Stencil digits use flat strokes in the existing paint batch. No per-gun texture or extra
+// decal draw call, and the entire stencil drops out of the distant geometry.
+const strokes = ['abcdef', 'bc', 'abged', 'abgcd', 'fgbc', 'afgcd', 'afgecd', 'abc', 'abcdefg', 'abcdfg'];
+const ink = new THREE.PlaneGeometry();
+export function stencil(B: Bld, mat: MatLike, number: number, x: number, y: number, z: number, h: number, roof = false) {
+  if (geoDetail() < 1) return;
+  const label = String(Math.round(number));
+  const segments = [[0, 0.43], [0.225, 0.22], [0.225, -0.22], [0, -0.43], [-0.225, -0.22], [-0.225, 0.22], [0, 0]];
+  for (let i = 0; i < label.length; i++) {
+    for (const stroke of strokes[Number(label[i])]) {
+      const [dx, dy] = segments[stroke.charCodeAt(0) - 97];
+      const sx = x + h * (dx + (i - (label.length - 1) / 2) * 0.77);
+      const at: V3 = roof ? [sx, y, z - dy * h] : [sx, y + dy * h, z];
+      B.g(ink, mat, mtx(at, [roof ? -Math.PI / 2 : 0, 0, 0], dx ? [h * 0.14, h * 0.28, 1] : [h * 0.58, h * 0.14, 1]));
+    }
+  }
 }

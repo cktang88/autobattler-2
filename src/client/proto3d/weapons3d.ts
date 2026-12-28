@@ -9,7 +9,7 @@
 // FAMILIES live in weapons/*.ts (guns, launchers, energy, melee, utility); weapons/wkit.ts holds the shared kit.
 
 import * as THREE from 'three';
-import { unitK } from '../../shared/mountgeo.ts';
+import { unitWeaponScale } from '../../shared/mountgeo.ts';
 import { moduleTier } from '../../shared/parts.ts';
 import type { ModuleDef, MountClass } from '../../shared/types.ts';
 import { CLASS_RANK, boreOf, calibreMm, classPos, weaponD } from '../render/weaponsize.ts';
@@ -70,16 +70,16 @@ export const DRAW_K = 1.5 / 0.52;
 export const drawnBore = (mod: ModuleDef, cls: MountClass = mod.mount): number =>
   Math.max(boreOf(calibreMm(mod)) * 0.4 * DRAW_K, (DRAW_D[cls] / 2) * 0.075);
 
-export const unitScale = (S: number) => unitK(S) * (S > 2 ? 1 + 0.22 * (S - 2) : 1);
+export const unitScale = unitWeaponScale;
 
 /** `cls` overrides the size class (a utility shrunk to a smaller hardpoint, same rule as the 2D art's weaponsize). */
 /** `drawD` (cells) fixes the housing diameter: ground units pass their size class's drawn size (units3d DRAW_D), so a
  *  class's housing is the same on every hull; bores (calibre) and barrel lengths (class position) still vary per
- *  weapon on top of it, scaled by the same drawing scale. Without it the old hull-scaled size applies (aircraft). */
-export function buildTurret(mod: ModuleDef, S: number, kit: Kit, fixed = false, cls?: MountClass, drawD = 0): Turret {
+ *  weapon on top of it, scaled by the same drawing scale. Without it, hull scale and the mount fit factor apply (aircraft and arms). */
+export function buildTurret(mod: ModuleDef, S: number, kit: Kit, fixed = false, cls?: MountClass, drawD = 0, fit = 1): Turret {
   const ov = cls && cls !== mod.mount ? cls : undefined;
   // drawing scale: reference cells -> drawn cells (one global factor for every ground weapon, hull size for aircraft)
-  const kS = drawD ? DRAW_K : unitScale(S);
+  const kS = drawD ? DRAW_K : unitScale(S) * fit;
   const D = drawD || weaponD(mod, ov) * kS;
   const mainL = 0;
   const r = D / 2;

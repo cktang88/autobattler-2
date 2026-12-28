@@ -5,13 +5,12 @@
 
 import * as THREE from 'three';
 import { CHASSIS_BY_ID, MODULE_BY_ID, MOBILITY_BY_ID } from '../../shared/parts.ts';
-import { artBox, drawnSeats, mountOffsets, podSeat } from '../../shared/mountgeo.ts';
+import { artBox, drawnSeats, independentArms, mountOffsets, podSeat, unitWeaponScale } from '../../shared/mountgeo.ts';
 import type { Design } from '../../shared/types.ts';
 import { makeKit, rng } from './materials.ts';
 import { AUTO_DRESS, autoDress } from './chassis/hs-kit.ts';
-import { buildTurret, DRAW_D, type Turret } from './weapons3d.ts';
-import { CLASS_RANK, slotD } from '../render/weaponsize.ts';
-import type { MountClass } from '../../shared/types.ts';
+import { buildTurret, type Turret } from './weapons3d.ts';
+import { CLASS_RANK, slotD, weaponD } from '../render/weaponsize.ts';
 import { fixZFight } from './zfix.ts';
 import { Bld } from './geo.ts';
 import './chassis/index.ts';
@@ -87,26 +86,17 @@ export function buildUnit(design: Design, team: 0 | 1): Unit3D {
   const kit = makeKit(team, fin.hull);
   // a utility in a smaller hardpoint than its class is drawn at the slot's size (as the 2D art does)
   const slotCls = (mod: NonNullable<(typeof mods)[number]>, i: number) => { const sl = ch.mounts[i]; return sl && mod.kind !== 'weapon' && CLASS_RANK[mod.mount] > CLASS_RANK[sl] ? sl : undefined; };
+  const seats = drawnSeats(design);
+  const arms = !airScale && independentArms(ch.id);
   const tur = mods.map((mod, i) => {
     if (!mod) return null;
-    const cls = slotCls(mod, i) ?? mod.mount;
-    // only weapons get a weapon-class housing (a hull carries at most its weapon cap of them, parts.ts weaponCap);
-    // utilities, armour and shields in the other sockets are compact add-on modules, never turret-sized, so a giant's
-    // spare sockets don't read as more guns
-    const d = mod.kind === 'weapon' ? DRAW_D[cls] : Math.min(DRAW_D[cls] * 0.6, 1.2);
-    return buildTurret(mod, S, makeKit(team, fin.turret[i] ?? fin.hull), airScale, slotCls(mod, i), airScale ? 0 : d);
+    // The arm assemblies use the same fitted radius in the sim, editor and
+    // builder. The other ground rigs use their fixed class-sized housing.
+    const cls = slotCls(mod, i);
+    const fit = arms ? 2 * seats.r[i] / (weaponD(mod, cls) * unitWeaponScale(S)) : 1;
+    return buildTurret(mod, S, makeKit(team, fin.turret[i] ?? fin.hull), airScale, cls,
+      airScale || arms ? 0 : 2 * seats.r[i], fit);
   });
-  // weapon size is a property of the weapon, never of the hull it sits on or of whether it is the main gun: every
-  // weapon of a size class has the same housing (DRAW_D, built at that size by buildTurret, no multipliers after);
-  // only its barrels differ (bore from the calibre, length from the weapon), so a player reads a weapon anywhere. A hull's look comes from being built
-  // round its biggest slots (its main weapon system), not from inflating whatever it carries. Aircraft keep their
-  // hardpoint scale (a ground turret's housing would swallow a jet).
-  // which weapon is the hero, which ride it as pods and where every standing module sits: shared/mountgeo.ts
-  // drawnSeats, the same placement the battle sim fires from (fireOffsets). The hero takes the hull's primary seat;
-  // on small / medium ground hulls whose weapons are not carried by limbs the secondary weapons ride the hero turret
-  // as pods on its flanks (one cohesive weapon system that turns as a whole); torso hulls hang them on the torso; a
-  // module whose housing still clashes with another moves to the nearest clear spot on the hull.
-  const seats = drawnSeats(design);
   const hero = seats.hero;
   if (airScale) tur.forEach((tu) => { if (tu) { tu.yaw.scale.setScalar(1.1); tu.r *= 1.1; } });
   const podOf = seats.pod;
@@ -116,8 +106,9 @@ export function buildUnit(design: Design, team: 0 | 1): Unit3D {
   // on the torso (torso() returns `up`), they never stand on the static lower body under the torso's sweep
   const riders = torsoHull && hero >= 0 && tur[hero] && !tur[hero]!.fixed
     ? mods.map((m, i) => (m && m.kind !== 'weapon' && tur[i] && offs[i] ? i : -1)).filter((i) => i >= 0) : [];
+  const sockets = ch.mounts.map((cls, i) => Math.max(tur[i]?.r ?? 0, slotD(cls) * unitWeaponScale(S) * 0.39));
   const specs: MountSpec[] = [];
-  tur.forEach((tu, i) => { if (tu && pos[i] && podOf[i] < 0 && !riders.includes(i)) specs.push({ i, x: pos[i]!.x, z: pos[i]!.y, r: tu.r, cls: ch.mounts[i] ?? 'S', mod: mods[i]! }); });
+  tur.forEach((tu, i) => { if (tu && pos[i] && podOf[i] < 0 && !riders.includes(i)) specs.push({ i, x: pos[i]!.x, z: pos[i]!.y, r: arms ? sockets[i] : tu.r, cls: ch.mounts[i] ?? 'S', mod: mods[i]! }); });
 
   // flyers with a registered airframe (chassis/air.ts) take the registry path like ground units; the airframe returns
   // its lift points (AirOut.lift) and the air mobility (mobility/air.ts) renders rotors / fans / nozzles / grav pods
@@ -137,6 +128,23 @@ export function buildUnit(design: Design, team: 0 | 1): Unit3D {
     const upd = out.ownGround ? undefined : mb.build(mctx);
     if (upd) updates.push((t, _dt, mv, dir) => upd(t, mv, dir));
   }
+
+  // Blank off vacant hardpoints on real deck surfaces. Skip gaps between
+  // limbs and thin antenna tips rather than hanging a disc in space.
+  if (!flying && !torsoHull) offs.forEach(({ x, y: z }, i) => {
+    if (tur[i]) return;
+    const r = sockets[i];
+    // A turret-swapped weapon can already occupy this nominally empty slot.
+    if (specs.some(m => Math.hypot(m.x - x, m.z - z) < 1.3 * (r + m.r))) return;
+    const y = hb.surfaceY(x, z);
+    if (!Number.isFinite(y) || r < 0.08) return;
+    const support = [[1, 0], [-1, 0], [0, 1], [0, -1]].filter(([dx, dz]) =>
+      Math.abs(y - hb.surfaceY(x + dx * r * 0.55, z + dz * r * 0.55)) < r * 0.28);
+    if (support.length < 3) return;
+    hb.cyl(kit.trim, r, r * 0.94, r * 0.25, [x, y - r * 0.18, z], 'y', 10);
+    hb.cylb(kit.armor2, r * 0.84, r * 0.1, r * 0.03, [x, y + r * 0.06, z], 'y', 10);
+    for (const s of [-1, 1]) hb.box(kit.joint, r * 0.48, r * 0.075, r * 0.12, x, y + r * 0.17, z + s * r * 0.4, 0);
+  });
 
   // ---- turrets -------------------------------------------------------------------------------------
   for (const m of specs) {
@@ -160,6 +168,14 @@ export function buildUnit(design: Design, team: 0 | 1): Unit3D {
         hb.lathe(kit.hull, [[0, lo - 0.01], [r * 1.22, lo - 0.01], [r * 1.22, y - 0.012], [r * 1.05, y + 0.005], [0, y + 0.005]], [m.x, 0, m.z], 'y', 20);
         if (S >= 3) hb.cylb(kit.trim, r * 1.1, 0.02, 0.004, [m.x, y, m.z], 'y', 20);
       }
+    }
+    if (!flying && m.r > tu.r * 1.08) {
+      // A stepped reducer locks a smaller part into the full-size socket.
+      const r = m.r, h = 0.24 * r;
+      hb.cyl(kit.mech, 1.06 * r, 0.93 * r, h, [m.x, y, m.z], 'y', 10);
+      hb.cylb(kit.armor2, r * 0.96, h * 0.48, h * 0.1, [m.x, y + h * 0.7, m.z], 'y', 10);
+      for (const s of [-1, 1]) hb.box(kit.steel, r * 0.54, h * 0.27, r * 0.12, m.x, y + 1.17 * h, m.z + s * r * 0.79, 0);
+      y += 1.18 * h;
     }
     tu.yaw.position.set(air?.hpX ? air.hpX(m.x, m.z) : m.x, y, m.z);
     body.add(tu.yaw);

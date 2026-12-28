@@ -2451,7 +2451,7 @@ export const garageScreen: ScreenFn<{ name: 'garage' }> = (app) => {
       rings = ringsOf3d.rings;
     }
     // the model stands at battle scale (bodyScale): a slightly tighter minimum keeps a light unit as big as the 2D art
-    s3.minExtent = rings ? Math.max(MIN_VIEW_CELLS, ...rings.map((o) => o.r * 2.18 + 1)) : MIN_VIEW_CELLS * 0.78;
+    s3.minExtent = rings ? Math.max(MIN_VIEW_CELLS, ...rings.map((o) => o.r * 2.18 + 1)) : 1.55;
     s3.setRings(rings);
     s3.hold = stageHover || !!drag?.started;
     // light up the socket being dropped on, else the one under the pointer, else the one being fitted

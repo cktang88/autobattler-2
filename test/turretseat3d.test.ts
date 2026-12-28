@@ -50,3 +50,46 @@ test('the support check catches a lifted or side-shifted turret (negative contro
   assert.equal(checkDesign(d, (u) => { u.turrets[0].yaw.position.y += 0.35; }).length, 1, 'lifted turret');
   assert.equal(checkDesign(d, (u) => { u.turrets[0].yaw.position.z += u.W * 0.9; }).length, 1, 'turret beside the hull');
 });
+
+const THREE = await import('three');
+const { buildUnit } = await import('../src/client/proto3d/units3d.ts');
+const { fireOffsets, drawnSeats } = await import('../src/shared/mountgeo.ts');
+
+test('starter gun pivots follow the shared placement including pods on a rotating host', () => {
+  for (const design of STARTER_DESIGNS) {
+    const seats = drawnSeats(design);
+    // Torso builders supply their own trunnion transforms (firepoints.test.ts).
+    if (seats.flying || seats.torso) continue;
+    const u = buildUnit(design, 0);
+    u.root.updateMatrixWorld(true);
+    const offsets = fireOffsets(design);
+    let k = 0;
+    for (const [i, id] of design.mounts.entries()) {
+      if (!id) continue;
+      const t = u.turrets[k++];
+      const p = t.yaw.getWorldPosition(new THREE.Vector3());
+      assert.ok(Math.abs(p.x - offsets[i].x) < 1e-6 && Math.abs(p.z - offsets[i].y) < 1e-6, design.id);
+      assert.ok(Math.abs(t.r - seats.r[i]) < 1e-6, design.id);
+    }
+  }
+});
+
+test('forearm weapons clear the torso in height and stay readable beside a heavy dorsal mount', () => {
+  for (const chassis of ['strider', 'warlord']) {
+    const u = buildUnit({ id: chassis, name: '', chassis, mobility: chassis === 'strider' ? 'legs' : 'titanlegs', mounts: chassis === 'strider' ? ['railgun', 'mg', 'mg'] : ['railgun', 'mg', 'mg', null] }, 0);
+    const [top, left, right] = u.turrets;
+    assert.ok(top.yaw.position.y > left.yaw.position.y);
+    assert.ok(left.r > 0.2);
+    assert.equal(left.r, right.r);
+  }
+});
+
+test('empty decks retain their socket covers without creating ghost weapons', () => {
+  for (const chassis of ['warden', 'strider', 'goliath', 'titan']) {
+    const ch = CHASSIS.find(c => c.id === chassis)!;
+    const u = buildUnit({ id: chassis, name: '', chassis, mobility: 'legs', mounts: ch.mounts.map(() => null) }, 0);
+    assert.equal(u.turrets.length, 0);
+    const bounds = new THREE.Box3().setFromObject(u.root);
+    assert.ok(Number.isFinite(bounds.max.y) && bounds.max.y > 0);
+  }
+});

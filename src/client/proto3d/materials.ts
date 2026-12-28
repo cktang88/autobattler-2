@@ -264,9 +264,9 @@ function makeUber(rows: Row[]): THREE.MeshStandardMaterial {
     Object.assign(sh.uniforms, surfaceUniforms);
     sh.uniforms.rimCol = { value: new THREE.Color('#a9c8ff') };
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute float mid; varying float vMid; varying vec3 vWN; varying float vWY;' + SD_VERT_DECL)
+      .replace('#include <common>', '#include <common>\nattribute float mid; attribute vec3 edgeDist; varying vec3 vEdge; varying float vMid; varying vec3 vWN; varying float vWY;' + SD_VERT_DECL)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
-        vMid = mid;${SD_VERT_MAIN}
+        vMid = mid; vEdge = edgeDist * 4.0;${SD_VERT_MAIN}
         vec4 wpS = vec4(transformed, 1.0);
         #ifdef USE_INSTANCING
           wpS = instanceMatrix * wpS;
@@ -275,7 +275,7 @@ function makeUber(rows: Row[]): THREE.MeshStandardMaterial {
       .replace('#include <defaultnormal_vertex>', '#include <defaultnormal_vertex>\nvWN = inverseTransformDirection(transformedNormal, viewMatrix);');
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
-varying float vMid; varying vec3 vWN; varying float vWY;
+varying float vMid; varying vec3 vWN; varying float vWY; varying vec3 vEdge;
 uniform vec4 uA[${N_ROWS}]; uniform vec4 uB[${N_ROWS}]; uniform vec4 uE[${N_ROWS}]; uniform vec4 uM[${N_ROWS}]; uniform vec3 rimCol;${SD_FRAG_DECL}`)
       .replace('#include <map_fragment>', /* glsl */ `
         int mi = int(floor(vMid + 0.5));
@@ -328,10 +328,21 @@ uniform vec4 uA[${N_ROWS}]; uniform vec4 uB[${N_ROWS}]; uniform vec4 uE[${N_ROWS
         // scouts and raiders came out sand-washed head to toe while walkers above it stayed clean)
         float dustK = (1.0 - smoothstep(0.0, 0.14, vWY)) * rB.w * 0.6;
         base *= mix(1.0, mix(0.8, 1.0, smoothstep(0.0, 0.18, vWY)), rB.w);
-        base = mix(base, vec3(0.43, 0.37, 0.28) * (0.75 + 0.5 * dot(base, vec3(0.33))), dustK * (0.28 + 0.2 * smoothstep(0.3, -0.3, wn.y)));
+        base = mix(base, vec3(0.43, 0.37, 0.28) * (0.75 + 0.5 * dot(base, vec3(0.33))), dustK * (0.28 + 0.2 * (1.0 - smoothstep(-0.3, 0.3, wn.y))));
         // ---- surface detail (surface3d.ts): per-mesh skin layer, per-row weights ----
         float sdRowDet = rA.w, sdRowWear = rB.z, sdRowGrime = uE[mi].w; vec3 sdAccent = uA[9].rgb;
         ${SD_APPLY}
+        // Expose satin steel at plate breaks. Fade by pixel footprint so distant
+        // armor stays solid and shallow angles don't turn into wireframes.
+        float px = max(length(fwidth(vSdP)), 0.0001);
+        float distEdge = min(vEdge.x, min(vEdge.y, vEdge.z));
+        float edgeWidth = 0.003 + 0.004 * sdWear;
+        float edge = (1.0 - smoothstep(0.0, edgeWidth + px * 0.55, distEdge))
+                   * (1.0 - smoothstep(0.004, 0.022, px)) * sdRowWear;
+        float polish = edge * clamp(0.42 + sdWear + sdMot * 0.6, 0.18, 1.0);
+        base = mix(base, vec3(0.48, 0.52, 0.55), polish);
+        sdMetal = max(sdMetal, edge);
+        sdRough *= 1.0 - 0.38 * edge;
         diffuseColor.rgb = base;`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
         // row roughness, scaled by the skin (grime roughens, chipped edges are bare satin metal)
@@ -344,7 +355,7 @@ uniform vec4 uA[${N_ROWS}]; uniform vec4 uB[${N_ROWS}]; uniform vec4 uE[${N_ROWS
         float fres = pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 3.0);
         totalEmissiveRadiance += rimCol * fres * 0.08 * rB.y * (0.6 + 0.4 * smoothstep(-0.2, 0.8, wn.y));`);
   };
-  m.customProgramCacheKey = () => 'uberPBR2';
+  m.customProgramCacheKey = () => 'uberPBR3';
   return m;
 }
 
@@ -465,22 +476,22 @@ function baseKit(team: 0 | 1): Kit {
   const names = ['hull', 'trim', 'panel', 'metal', 'steel', 'rubber', 'glass', 'canvas', 'hazard', 'accent', 'glow', 'lamp', 'hot', 'plasma', 'rail', 'hull2'] as const;
   const tp = TEAM_PAINT[team];
   const rows: Row[] = [
-    /* hull   */ { color: tp[0], rough: 0.58, metal: 0.06, det: 0.85, grime: 0.8, wear: 0.85 },
-    /* trim   */ { color: '#1d2023', rough: 0.62, metal: 0.35, bev: 0.5, det: 0.7, grime: 0.9, wear: 0.5 },
-    /* panel  */ { color: tp[2], rough: 0.6, metal: 0.03, det: 0.75, grime: 0.6, wear: 0.9 },
-    /* metal  */ { color: '#727a82', rough: 0.4, metal: 0.45, bev: 0.6, det: 0.45, wear: 0.4, grime: 0.7 },
+    /* hull   */ { color: tp[0], rough: 0.46, metal: 0.18, det: 0.85, grime: 0.8, wear: 0.85 },
+    /* trim   */ { color: '#191e24', rough: 0.62, metal: 0.35, bev: 0.5, det: 0.7, grime: 0.9, wear: 0.5 },
+    /* panel  */ { color: tp[2], rough: 0.48, metal: 0.22, det: 0.75, grime: 0.75, wear: 0.75 },
+    /* metal  */ { color: '#515960', rough: 0.32, metal: 0.86, bev: 0.6, det: 0.45, wear: 0.4, grime: 0.7 },
     /* steel  */ { color: '#b3bac0', rough: 0.26, metal: 0.95, bev: 0.6, det: 0.2, wear: 0, grime: 0.4 },
     /* rubber */ { color: '#1b1c1e', rough: 0.88, metal: 0, bev: 0.3, rim: 0.4, det: 0.15, wear: 0, grime: 1.1 },
     /* glass  */ { color: '#14262f', rough: 0.08, metal: 0.3, bev: 0.4, rim: 2.2, em: p.glow, emI: 0.12, det: 0, wear: 0, grime: 0.2 },
     /* canvas */ { color: tp[3], rough: 0.85, metal: 0, det: 0.12, wear: 0.2 },
     /* hazard */ { color: '#c99a32', rough: 0.45, metal: 0.05, det: 0.5, wear: 1.2, grime: 0.6 },
     /* accent */ { color: p.accent, rough: 0.55, metal: 0.05, bev: 0.3, det: 0.35, wear: 0.6, grime: 0.4 },
-    /* glow   */ { color: '#000000', bev: 0, rim: 0, ao: 0, em: p.glow, emI: 1.6 },
-    /* lamp   */ { color: '#000000', bev: 0, rim: 0, ao: 0, em: '#ffe8c4', emI: 1.45 },
+    /* glow   */ { color: '#000000', bev: 0, rim: 0, ao: 0, em: p.glow, emI: 3.1 },
+    /* lamp   */ { color: '#000000', bev: 0, rim: 0, ao: 0, em: '#ffe8c4', emI: 2.7 },
     /* hot    */ { color: '#000000', bev: 0, rim: 0, ao: 0, em: '#ff7a2a', emI: 2.6 },
     /* plasma */ { color: '#000000', bev: 0, rim: 0, ao: 0, em: '#79f0d6', emI: 2.0 },
     /* rail   */ { color: '#000000', bev: 0, rim: 0, ao: 0, em: '#86adff', emI: 2.4 },
-    /* hull2  */ { color: tp[1], rough: 0.7, metal: 0.04, det: 0.85, grime: 0.85, wear: 0.75 },
+    /* hull2  */ { color: tp[1], rough: 0.52, metal: 0.19, det: 0.85, grime: 0.85, wear: 0.75 },
     ...FINISH_ROWS, // 16..21: METAL_FINISH
   ];
   const uber = makeUber(rows);

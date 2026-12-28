@@ -55,7 +55,7 @@ function loop(b: Bld, kit: Kit, x: number, z: number, l: number, h: number, w: n
   const lp = [...pts, pts[0]];
   const lens = [0];
   for (let i = 1; i < lp.length; i++) lens.push(lens[i - 1] + Math.hypot(lp[i][0] - lp[i - 1][0], lp[i][1] - lp[i - 1][1]));
-  const total = lens[lens.length - 1], pitch = h * 0.42, n = Math.round(total / pitch);
+  const total = lens[lens.length - 1], pitch = h * 0.31, n = Math.round(total / pitch);
   const cleat = new THREE.BoxGeometry(pitch * 0.48, h * 0.1, w * 1.06);
   let sg = 0;
   for (let i = 0; i < n; i++) {
@@ -64,12 +64,14 @@ function loop(b: Bld, kit: Kit, x: number, z: number, l: number, h: number, w: n
     const f = (s - lens[sg]) / (lens[sg + 1] - lens[sg] || 1);
     const [ax, ay] = lp[sg], [cx, cy] = lp[sg + 1];
     const ang = Math.atan2(cy - ay, cx - ax);
-    b.g(cleat.clone(), kit.metal, new THREE.Matrix4().makeRotationZ(ang).setPosition(x + ax + (cx - ax) * f + Math.sin(ang) * h * 0.02, ay + (cy - ay) * f - Math.cos(ang) * h * 0.02, z));
+    b.g(cleat, kit.joint, new THREE.Matrix4().makeRotationZ(ang).setPosition(x + ax + (cx - ax) * f + Math.sin(ang) * h * 0.02, ay + (cy - ay) * f - Math.cos(ang) * h * 0.02, z));
   }
   // sprockets at both ends + bogie wheels on the outer face
   const R = h * 0.42, zo = z + side * (w / 2 + 0.005), ax: 'z' | '-z' = side > 0 ? 'z' : '-z';
   const disc = (dx: number, y: number, r: number) => {
     b.lathe(kit.metal, [[0, 0], [r, 0], [r, w * 0.1], [r * 0.8, w * 0.17], [0, w * 0.17]], [x + dx, y, zo], ax, 12);
+    // Dished drive face with a painted retaining ring around the recessed hub.
+    b.lathe(kit.armor2, [[r * 0.4, w * 0.16], [r * 0.48, w * 0.2], [r * 0.72, w * 0.2], [r * 0.81, w * 0.16]], [x + dx, y, zo], ax, 12);
     b.lathe(kit.steel, [[0, w * 0.15], [r * 0.34, w * 0.15], [r * 0.26, w * 0.24], [0, w * 0.24]], [x + dx, y, zo], ax, 6);
   };
   disc(l / 2 - R, h - R, R * 0.86);

@@ -4,11 +4,11 @@
 // The orbit camera follows the battlefield camera's conventions (render/camera.ts, FieldView3D.placeCamera):
 //   * k = CSS px per cell at the look-at point; the camera sits at the distance where that holds for FOV
 //   * yaw turns the view about the look-at point (0 = looking "up" the field, as the side-0 player does)
-//   * pitch eases from 60 deg (zoomed out) to 43 deg (zoomed in) with the zoom (view3d.pitchAt), and the player can tilt
-//     it within that same range by dragging vertically
+//   * pitch eases from plan view to a low inspection angle as the player zooms in. Dragging tilts
+//     the camera independently of the battlefield
 //   * exponential easing at the battle camera's rate, drag orbit at its speed (ORBIT_RAD_PER_PX)
 
-import { ELEV, ELEV_CLOSE, FOV, pitchAt } from './view3d.ts';
+import { FOV } from './view3d.ts';
 
 export type StageMode = '2d' | '3d';
 
@@ -31,9 +31,14 @@ export const SMOOTH = 13;
 /** default turn: a three-quarter view of the unit's front right (the sun-lit nose and the flank in its shade, for form) */
 export const DEFAULT_YAW = -(Math.PI - 0.75);
 
-/** Zoom-dependent pitch: the battlefield's pitch curve over the designer's zoom range (60 deg zoomed out, ~50 deg at the
- *  fit view, 43 deg from ~1.75x in). */
-export const stagePitch = (zoom: number) => pitchAt(zoom / ZOOM_MIN);
+/** Look across the gun at fit zoom. Pull out for socket placement, or
+ *  tilt down to see the actuator and feed assemblies under the armor. */
+export const STAGE_LOW = Math.PI / 12;
+export const STAGE_HIGH = 72 * Math.PI / 180;
+export function stagePitch(zoom: number): number {
+  const z = clamp(Math.log2(zoom), -1, 1);
+  return (32 - z * (z < 0 ? 28 : 10)) * Math.PI / 180;
+}
 
 export type V3 = [number, number, number];
 
@@ -54,15 +59,15 @@ export class OrbitCam {
   panMax = 3;
 
   get k(): number { return this.fitK * this.zoom; }
-  /** pitch now (radians), always inside the battlefield's range */
-  pitch(): number { return clamp(stagePitch(this.zoom) + this.tilt, ELEV_CLOSE, ELEV); }
+  /** pitch now (radians), limited to keep the horizon out of the stage */
+  pitch(): number { return clamp(stagePitch(this.zoom) + this.tilt, STAGE_LOW, STAGE_HIGH); }
 
-  /** drag orbit: horizontal turns (battle orbit speed), vertical tilts within the pitch range; immediate, like the
+  /** drag orbit: horizontal turns (battle orbit speed), vertical tilts within the inspection range; immediate, like the
    *  battle camera's direct manipulation */
   orbit(dx: number, dy: number): void {
     this.yaw = this.tyaw = angleDiff(this.yaw + dx * ORBIT_RAD_PER_PX, 0);
     const base = stagePitch(this.zoom);
-    this.tilt = this.ttilt = clamp(this.tilt + dy * ORBIT_RAD_PER_PX, ELEV_CLOSE - base, ELEV - base);
+    this.tilt = this.ttilt = clamp(this.tilt + dy * ORBIT_RAD_PER_PX, STAGE_LOW - base, STAGE_HIGH - base);
   }
   /** eased turn by da (keys / buttons) */
   turnBy(da: number): void { this.tyaw = angleDiff(this.tyaw + da, 0); }
@@ -106,8 +111,8 @@ export class OrbitCam {
     this.pz = lin(this.pz, this.tpz, 1e-3);
     // the tilt range moves with the zoom pitch: keep the result inside 43..60 deg
     const base = stagePitch(this.zoom);
-    this.tilt = clamp(this.tilt, ELEV_CLOSE - base, ELEV - base);
-    this.ttilt = clamp(this.ttilt, ELEV_CLOSE - base, ELEV - base);
+    this.tilt = clamp(this.tilt, STAGE_LOW - base, STAGE_HIGH - base);
+    this.ttilt = clamp(this.ttilt, STAGE_LOW - base, STAGE_HIGH - base);
     return moving;
   }
 

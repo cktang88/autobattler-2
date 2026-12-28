@@ -24,7 +24,7 @@
 // outward normal, +z = x cross y. Plate outlines are 2D polygons in local (x, z).
 
 import * as THREE from 'three';
-import { bevBox, Bld, chamRect, slabGeo, strutGeo, type MatLike, type P2, type V3 } from '../geo.ts';
+import { bevBox, Bld, geoDetail, chamRect, slabGeo, strutGeo, type MatLike, type P2, type V3 } from '../geo.ts';
 import type { Kit } from '../materials.ts';
 
 export type Frame = THREE.Matrix4;
@@ -120,6 +120,22 @@ export function armorPlate(b: Bld, kit: Kit, mat: MatLike, F: Frame, poly: P2[],
     const top = inset(poly, (1 - o.taper) * 0.5 * Math.min(spanOf(poly, 0), spanOf(poly, 1)));
     b.loft(mat, [poly.map(([x, z]) => [x, so, z] as V3), poly.map(([x, z]) => [x, so + thick * 0.55, z] as V3), top.map(([x, z]) => [x, so + thick, z] as V3)], true, true, F);
   } else b.g(slabGeo(poly, thick, bev), mat, F.clone().multiply(new THREE.Matrix4().makeTranslation(0, so, 0)));
+  // Captive fasteners at the extremities of large removable face plates.
+  // Pick points inside the convex outline so tapered corners still carry a bolt.
+  if (geoDetail() >= 1 && !o.taper && thick >= 0.025 && Math.min(spanOf(poly, 0), spanOf(poly, 1)) > 0.14) {
+    const r = Math.min(thick * 0.26, 0.016);
+    const head = new THREE.CylinderGeometry(r * 0.82, r, r * 0.64, 6);
+    const centre = poly.reduce(([x, z], q) => [x + q[0] / poly.length, z + q[1] / poly.length] as P2, [0, 0] as P2);
+    const used = new Set<P2>();
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+      const score = ([x, z]: P2) => sx * x + sz * z;
+      const q = poly.reduce((best, v) => score(v) > score(best) ? v : best);
+      if (used.has(q)) continue;
+      used.add(q);
+      const x = centre[0] * 0.26 + q[0] * 0.74, z = centre[1] * 0.26 + q[1] * 0.74;
+      b.g(head, mat === kit.panel ? kit.mech : kit.steel, sub(F, x, so + thick + 0.25 * r, z));
+    }
+  }
   return so + thick;
 }
 const spanOf = (p: P2[], k: 0 | 1) => Math.max(...p.map((q) => q[k])) - Math.min(...p.map((q) => q[k]));

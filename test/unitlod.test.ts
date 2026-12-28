@@ -40,3 +40,13 @@ test('far-view geometry pairs up mesh by mesh and refuses a differently built mo
   // swapped materials: structure differs, no far-view geometry
   assert.equal(lodGeometries(hi, build(8, [m2, m1])), null);
 });
+
+test('socket support probes use transformed faces and detect open air', async () => {
+  const { Bld } = await import('../src/client/proto3d/geo.ts');
+  const b = new Bld(), mat = new THREE.MeshStandardMaterial();
+  b.box(mat, 1, 0.2, 1, 1, 0.4, 1, 0);
+  b.box(mat, 0.4, 0.2, 0.4, 1, 0.6, 1, 0);
+  assert.ok(Math.abs(b.surfaceY(1, 1) - 0.7) < 1e-6);
+  assert.ok(Math.abs(b.surfaceY(1.4, 1) - 0.5) < 1e-6);
+  assert.equal(b.surfaceY(0, 0), -Infinity);
+});

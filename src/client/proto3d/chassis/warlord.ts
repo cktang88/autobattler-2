@@ -1,0 +1,174 @@
+// Heavy assault walker. Two independent shoulder races flank the helmet,
+// leaving the reinforced forearms free for direct fire or melee tools.
+import * as THREE from 'three';
+import type { P2, V3 } from '../geo.ts';
+import { registerChassis, type ChassisCtx, type ChassisOut, type Hip, type MountSpec } from './registry.ts';
+import { beam, block, both, collar, exhaust } from './shapes.ts';
+import { wristRing } from './creatures.ts';
+import {
+  antenna, armorPlate, cableBundle, crewHatch, exhaustBox, fineFor, frame, hexSec, ladder,
+  piston, plateStack, recessPanel, rectP, trapP,
+} from './hs-kit.ts';
+import { mechArmHS } from './walkers.ts';
+
+function warlord(c: ChassisCtx): ChassisOut {
+  const { b, kit, W, L, stance } = c;
+  const k = Math.min(W / 4, L / 3);
+  const fine = fineFor(c.S);
+  const biped = stance.legs === 'biped';
+  const t = biped ? stance.thick : 0.24 * k;
+  let pelvisY: number;
+  if (biped) pelvisY = Math.max(stance.hipY, 1.95 * k);
+  else {
+    pelvisY = stance.legs === 'spider' ? stance.hipY + 0.4 * k : stance.y0 + 0.55 * k;
+    // pedestal: dark turntable drum with an armour skirt ring the torso turns on
+    b.cylb(kit.mech, 0.62 * k, pelvisY - stance.y0 + 0.02, 0.06 * k, [-0.1 * k, stance.y0 - 0.02, 0], 'y', 12);
+    b.cylb(kit.armor2, 0.7 * k, 0.12 * k, 0.03 * k, [-0.1 * k, pelvisY - 0.3 * k, 0], 'y', 12);
+  }
+  // ---- pelvis: dark frame block between the hip drums, armoured codpiece, two tassets
+  block(b, kit.mech, -0.12 * k, pelvisY - 0.28 * k, 0, 0.66 * k, 0.76 * k, 0.48 * k, { top: [0.86, 1.06], ch: 0.12 * k, bev: 0.025 * k });
+  armorPlate(b, kit, kit.armor, frame([0.24 * k, pelvisY - 0.1 * k, 0], [1, -0.3, 0], [0, 0, 1]), trapP(0.5 * k, 0.32 * k, 0.5 * k, 0.06 * k), 0.07 * k, { standoff: 0.03 * k });
+  both((s) => armorPlate(b, kit, kit.armor2, frame([0.04 * k, pelvisY - 0.18 * k, s * 0.4 * k], [0.4, -0.2, s], [0, 1, 0]), rectP(0.36 * k, 0.36 * k, 0.05 * k), 0.05 * k, { standoff: 0.02 * k }));
+  // ---- spine column (waist) + stabiliser rams
+  b.cylb(kit.joint, 0.24 * k, 0.48 * k, 0.03 * k, [-0.15 * k, pelvisY + 0.02 * k, 0], 'y', 12);
+  b.cyl(kit.mech, 0.3 * k, 0.3 * k, 0.06 * k, [-0.15 * k, pelvisY + 0.12 * k, 0], 'y', 12);
+  both((s) => piston(b, kit, [0.08 * k, pelvisY - 0.05 * k, s * 0.26 * k], [0.06 * k, pelvisY + 0.45 * k, s * 0.24 * k], 0.045 * k, 0.55, fine));
+  const ty0 = pelvisY + 0.37 * k, th = 1.02 * k, ty1 = ty0 + th;
+  // ---- barrel chest: dark faceted core (hunched forward), chest stack, side shells, belly plate
+  b.loft(kit.mech, [
+    hexSec(-0.62 * k, ty0 + 0.04 * k, 0.5 * k, 0.62 * k, ty0 + 0.2 * k, ty1 - 0.32 * k, 0.4 * k, ty1 - 0.08 * k),
+    hexSec(0.0, ty0, 0.6 * k, 0.76 * k, ty0 + 0.18 * k, ty1 - 0.26 * k, 0.5 * k, ty1),
+    hexSec(0.46 * k, ty0 + 0.04 * k, 0.5 * k, 0.66 * k, ty0 + 0.2 * k, ty1 - 0.3 * k, 0.42 * k, ty1 - 0.12 * k),
+  ]);
+  // chest outline: x across the chest, z up it (narrower at the top)
+  const chest: P2[] = [[-0.5, -0.36], [0.5, -0.36], [0.56, 0.12], [0.36, 0.4], [-0.36, 0.4], [-0.56, 0.12]].map(([x, z]) => [x * k, z * k] as P2);
+  plateStack(b, kit, kit.armor, frame([0.52 * k, ty0 + th * 0.5, 0], [0.9, 0.42, 0], [0, 0, 1]), chest, [
+    { inset: 0, thick: 0.08 * k, standoff: 0.04 * k },
+    { inset: 0.09 * k, thick: 0.06 * k, shift: [0, 0.03 * k], mat: kit.panel },
+    { inset: 0.22 * k, thick: 0.05 * k, shift: [0, 0.06 * k] },
+  ], { gap: 0.05 * k });
+  both((s) => {
+    armorPlate(b, kit, kit.armor, frame([-0.08 * k, ty0 + th * 0.5, s * 0.78 * k], [0, 0.15, s], [1, 0, 0]), trapP(0.92 * k, th * 0.62, th * 0.78, 0.08 * k), 0.07 * k, { standoff: 0.03 * k });
+    armorPlate(b, kit, kit.armor2, frame([-0.12 * k, ty0 + th * 0.48, s * 0.86 * k], [0, 0.1, s], [1, 0, 0]), rectP(0.5 * k, th * 0.36, 0.05 * k), 0.05 * k, { standoff: 0.01 * k });
+  });
+  armorPlate(b, kit, kit.armor2, frame([0.4 * k, ty0 + 0.04 * k, 0], [0.7, -0.6, 0], [0, 0, 1]), rectP(0.8 * k, 0.24 * k, 0.05 * k), 0.06 * k, { standoff: 0.02 * k });
+  // Segmented abdomen and split breastplate. Keep a strip of the dark frame
+  // visible at the sternum and between the floating ribs.
+  for (let i = 0; i < 3; i++) {
+    const w = (0.47 + i * 0.08) * k;
+    block(b, kit.armor2, 0.18 * k, pelvisY + (0.1 + i * 0.114) * k, 0, 0.32 * k, w, 0.096 * k, { ch: 0.056 * k, top: [1.15, 1.12] });
+  }
+  both(s => {
+    const plate = frame([0.58 * k, ty0 + 0.69 * k, s * 0.34 * k], [1, 0.24, 0.24 * s], [0, s * 0.17, 1]);
+    armorPlate(b, kit, kit.armor, plate, trapP(0.58 * k, 0.42 * k, 0.37 * k, 0.074 * k), 0.118 * k, { standoff: 0.018 * k });
+    recessPanel(b, kit, plate.clone().multiply(new THREE.Matrix4().makeTranslation(0, 0.136 * k, 0)),
+      0.37 * k, 0.185 * k, 0.026 * k, { slats: 5, frame: kit.mech });
+    beam(b, kit.armor2, [0.62 * k, ty0 + 0.19 * k, s * 0.08 * k], [0.65 * k, ty0 + 0.38 * k, s * 0.42 * k],
+      0.088 * k, 0.082 * k, [1, 0, 0]);
+  });
+
+  // A recessed panoramic visor below an angled brow, guarded optical pods,
+  // lower respirator grille and a central armoured crest.
+  const hy = ty1 + 0.12 * k;
+  b.cylb(kit.mech, 0.19 * k, 0.27 * k, 0.025 * k, [0.13 * k, ty1 - 0.08 * k, 0], 'y', 12);
+  block(b, kit.joint, 0.18 * k, hy, 0, 0.53 * k, 0.52 * k, 0.46 * k, { ch: 0.13 * k, bot: 0.07 * k });
+  block(b, kit.armor, 0.2 * k, hy + 0.31 * k, 0, 0.71 * k, 0.64 * k, 0.245 * k,
+    { ch: 0.12 * k, top: [0.72, 0.84], shift: [-0.08 * k, 0], bev: 0.04 * k });
+  b.box(kit.panel, 0.45 * k, 0.058 * k, 0.132 * k, 0.14 * k, hy + 0.55 * k, 0, 0.018 * k);
+  block(b, kit.glass, 0.388 * k, hy + 0.177 * k, 0, 0.224 * k, 0.51 * k, 0.142 * k, { ch: 0.065 * k });
+  b.box(kit.glow, 0.03 * k, 0.051 * k, 0.36 * k, 0.499 * k, hy + 0.247 * k, 0, 0.008 * k);
+  block(b, kit.armor2, 0.405 * k, hy - 0.018 * k, 0, 0.246 * k, 0.275 * k, 0.2 * k, { top: [1, 0.75], bot: 0.03 * k });
+  recessPanel(b, kit, frame([0.529 * k, hy + 0.08 * k, 0], [1, 0, 0], [0, 0, 1]),
+    0.14 * k, 0.11 * k, 0.015 * k, { slats: 3 });
+  both(s => {
+    b.box(kit.armor, 0.275 * k, 0.243 * k, 0.092 * k, 0.345 * k, hy + 0.12 * k, s * 0.217 * k,
+      0.027 * k, [0, s * 0.24, -0.25]);
+    b.cylb(kit.metal, 0.137 * k, 0.114 * k, 0.018 * k, [0.122 * k, hy + 0.22 * k, s * 0.22 * k], s > 0 ? 'z' : '-z', 10);
+    b.cylb(kit.armor2, 0.096 * k, 0.048 * k, 0.012 * k, [0.122 * k, hy + 0.22 * k, s * 0.32 * k], s > 0 ? 'z' : '-z', 10);
+  });
+  antenna(b, kit, -0.042 * k, hy + 0.44 * k, -0.181 * k, 0.31 * k, 0.011 * k, [-0.18, 0, 0]);
+  // ---- reactor drum across the back: dark drum, glowing end caps behind cage ribs, coolant hoses into the torso
+  const rx = -0.82 * k, ry = ty0 + 0.42 * k;
+  b.cylb(kit.joint, 0.3 * k, 1.1 * k, 0.05 * k, [rx, ry, -0.55 * k], 'z', 12);
+  for (const f of [-0.3, 0, 0.3]) b.cyl(kit.mech, 0.32 * k, 0.32 * k, 0.05 * k, [rx, ry, f * k], 'z', 12);
+  both((s) => {
+    b.cyl(kit.glow, 0.2 * k, 0.2 * k, 0.03 * k, [rx, ry, s * 0.56 * k], s > 0 ? 'z' : '-z', 10);
+    for (const a of [Math.PI / 4, -Math.PI / 4]) b.g(new THREE.BoxGeometry(0.46 * k, 0.04 * k, 0.04 * k), kit.mech, new THREE.Matrix4().makeRotationZ(a).setPosition(rx, ry, s * 0.6 * k));
+    cableBundle(b, kit, [rx + 0.12 * k, ry + 0.2 * k, s * 0.4 * k], [-0.5 * k, ty1 - 0.25 * k, s * 0.42 * k], 0.03 * k, [0, 0, 1], fine ? 2 : 1, 0.08);
+  });
+  exhaust(b, kit, rx - 0.04 * k, ty0 + 0.66 * k, -0.3 * k, 0.07 * k, 0.42 * k);
+  exhaustBox(b, kit, frame([rx + 0.02 * k, ry + 0.3 * k, 0.32 * k], [0, 1, 0], [-1, 0, 0]), 0.09 * k, fine);
+  if (fine) ladder(b, kit, [-0.7 * k, ty0 + 0.1 * k, 0.5 * k], [-0.58 * k, ty1, 0.5 * k], 0.16 * k, [0, 0, 1], [-1, 0, 0], 0.03 * k);
+  crewHatch(b, kit, frame([-0.62 * k, ty1 - 0.06 * k, -0.28 * k], [-0.3, 1, 0]), 0.09 * k, fine);
+  // ---- pauldrons + arms with forearm gauntlets carrying the arm weapons
+  const armM = c.mounts.filter((m) => m.i === 1 || m.i === 2);
+  const podTop = new Map<MountSpec, number>();
+  both((s) => {
+    const m = armM.find((q) => Math.sign(q.z) === s);
+    const az = m ? m.z : s * 1.34 * k, ax = m ? m.x : 0.11 * k;
+    const melee = !!m && (m.mod.category === 'melee' || m.mod.projectile === 'melee');
+    const shY = ty1 - 0.26 * k;
+    const podW = Math.max(0.52 * k, (m?.r ?? 0.31 * k) * 2.05);
+    const px = melee ? ax - 0.1 * k : ax + 0.04 * k;
+    const py = ty0 - 0.47 * k;
+    const el: V3 = [-0.36 * k, py + 0.195 * k, az];
+    const sh: V3 = [-0.095 * k, shY, s * 1.02 * k];
+    const top = mechArmHS(b, kit, s, sh, el, [px, py, az], 1.04 * k, podW, 0.45 * k, 0.245 * k, fine);
+    if (m) podTop.set(m, top);
+    beam(b, kit.armor2, [sh[0] + 0.082 * k, sh[1] - 0.13 * k, sh[2]], [el[0] + 0.09 * k, el[1] + 0.26 * k, el[2]],
+      0.28 * k, 0.235 * k, [1, 0, 0], 0.042 * k);
+    // Closed gauntlet with individually plated knuckles and tucked thumb.
+    const palm = px + 0.6 * k;
+    b.cylb(kit.joint, 0.167 * k, 0.16 * k, 0.022 * k, [palm - 0.14 * k, py + 0.18 * k, az], 'x', 10);
+    b.box(kit.mech, 0.24 * k, 0.324 * k, 0.36 * k, palm + 0.092 * k, py + 0.149 * k, az, 0.043 * k);
+    for (let i = 0; i < 4; i++) {
+      const z = az + (i - 1.5) * 0.087 * k;
+      const x = palm + (i === 0 || i === 3 ? 0.216 : 0.249) * k;
+      b.box(kit.armor2, 0.124 * k, 0.177 * k, 0.078 * k, x, py + 0.17 * k, z, 0.016 * k, [0, 0, 0.18]);
+      b.box(kit.steel, 0.128 * k, 0.1 * k, 0.072 * k, x - 0.025 * k, py + 0.033 * k, z, 0.014 * k, [0, 0, -0.37]);
+    }
+    b.box(kit.armor, 0.214 * k, 0.109 * k, 0.108 * k, palm + 0.118 * k, py + 0.13 * k, az - s * 0.189 * k,
+      0.023 * k, [0, 0, -0.64]);
+
+    // Load-bearing shoulder girdle with an uninterrupted race for the
+    // port or starboard gun. Scale the socket to each fitted assembly.
+    const mount = c.mounts.find(q => q.i === (s > 0 ? 0 : 3));
+    const cx = mount?.x ?? (s > 0 ? -0.36 : -0.3) * k;
+    const cz = mount?.z ?? s * 1.04 * k;
+    const r = Math.max(0.39 * k, (mount?.r ?? 0) * 1.24);
+    block(b, kit.mech, -0.155 * k, shY - 0.18 * k, s * 0.91 * k, 0.824 * k, 0.705 * k, 0.445 * k, { bot: 0.068 * k });
+    block(b, kit.armor, cx + 0.128 * k, shY + 0.012 * k, cz, r * 2.5, r * 2.24, 0.414 * k,
+      { top: [0.88, 0.9], shift: [-0.09 * k, 0], ch: 0.184 * k, bot: 0.05 * k });
+    const edge = cz + s * r;
+    for (let j = 0; j < 2; j++) armorPlate(b, kit, j ? kit.armor2 : kit.armor,
+      frame([cx + 0.13 * k, shY + (0.17 - 0.17 * j) * k, edge + s * j * 0.09 * k], [0, 0.3, s]),
+      trapP(1.72 * r, 0.306 * k, 0.232 * k, 0.042 * k), 0.074 * k, { standoff: 0.015 * k });
+    b.box(kit.accent, 0.055 * k, 0.172 * k, r * 1.32, cx + 0.11 * k + 1.186 * r, shY + 0.22 * k, cz,
+      0.012 * k, [0, 0, 0.34]);
+    if (mount) {
+      const seatY = shY + 0.468 * k;
+      collar(b, kit, cx, seatY, cz, mount.r, shY + 0.34 * k, 16);
+      podTop.set(mount, seatY);
+    }
+  });
+  const hips: Hip[] | undefined = biped ? ([-1, 1] as const).map((s) => ({
+    p: [-0.15 * k, pelvisY, s * 0.48 * k] as V3, side: s, t, foot: [-0.12 * k, 0, s * 0.66 * k] as V3, phase: s > 0 ? Math.PI : 0,
+  })) : stance.legs === 'spider' ? (() => {
+    const out: Hip[] = [];
+    for (const [hx, fx, ph] of [[0.25, 0.95, 0], [-0.5, -1.25, Math.PI]] as [number, number, number][]) for (const s of [-1, 1] as const) {
+      out.push({ p: [hx * k, stance.hipY, s * 0.5 * k], side: s, t: stance.thick, foot: [fx * k, 0, s * 1.35 * k], phase: ph + (s > 0 ? Math.PI : 0) });
+    }
+    return out;
+  })() : undefined;
+  const deck = (x: number, z: number) => (Math.abs(z) < 0.6 * k && x > -0.7 * k && x < 0.4 * k ? ty1 : -1);
+  return {
+    deckAt: deck, top: hy + 0.58 * k, hips, custom: true, dressed: true,
+    seat: (m) => {
+      const pt = podTop.get(m)!;
+      const wrist = m.i === 1 || m.i === 2;
+      return { y: wrist ? wristRing(b, kit, m.x, pt, m.z, m.r, 14) : pt, socket: true };
+    },
+  };
+}
+
+registerChassis('warlord', warlord);
