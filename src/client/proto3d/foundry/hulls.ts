@@ -112,23 +112,41 @@ export function buildHull(kind:string, seed:number, far:boolean, system:string='
   const body=bodies[kind]||bodies.assault
   loft('steel',[[back,.055,.114,half*.59],[-.183,0,.136,half*.93],[.14,0,.108,half*.92],[walker?.207:nose-.022,.043,walker?.137:lip-.004,tip*.93]])
   loft('armor',body,1,walker?.37:.25)
-  // The bearing sits inside either a recoil box, insulated power saddle or launcher yoke.
-  const support=launcher?.183:electric?.224:.202
-  loft('armor',[[-support,.123,.204,.154],[-.14,.118,.268,.184],[.124,.112,.268,.183],[support,.111,walker?.2:.186,.136]],1,.37)
-  disc('steel',0,.261,0,.157,.019,far?12:32)
-  for(const s of [-1,1]) {
-    if(launcher){
-      loft('steel',[[-.136,.133,.199,.054,.177],[-.044,.146,.273,.043,.153],[.087,.123,.268,.045,.158],[.165,.127,.161,.039,.199]],s)
-      if(!far) block('team',.017,.267,.161,.061,.008,.048,s)
-    } else if(electric) {
-      loft('steel',[[-.3,.126,.208,.039,.143],[-.167,.127,.257,.051,.155],[.062,.154,.257,.03,.176]],s)
-      if(!far) {
-        grille(-.085,.257,.17,.121,.047,s)
-        block('light',.018,.256,.17,.044,.004,.012,s)
+  if(flight) {
+    // Dorsal fairing blends the electronics bay into the canopy sill.
+    const w=kind==='bomber'?.119:.079
+    const peak=kind==='bomber'?.268:.28
+    loft('armor',[[-.415,.117,.166,.034],[-.241,.152,.232,w*.77],[-.082,.182,.265,w*1.07],[.114,.177,peak,w*1.19],[.25,.14,.225,w],[.381,.132,.182,w*.64]],1,.39)
+    loft('steel',[[.023,.208,.254,w*.83],[.124,.202,.274,w*1.23],[.256,.165,.232,w*1.02],[.419,.132,.166,w*.57]],1,.32)
+    loft('glass',[[.055,.236,.268,w*.89],[.136,.219,peak+.017,w*1.11],[.244,.187,peak-.006,w*.96],[.37,.159,.196,w*.62],[.413,.146,.17,w*.48]],1,.42)
+    if(!far) {
+      loft('armor',[[-.132,.225,.258,w*.8],[.049,.232,peak+.009,w*1.07],[.103,.238,peak+.015,w*1.04]],1,.41)
+      loft('steel',[[.214,.197,peak+.003,w*1.053],[.226,.192,peak+.001,w*1.03]],1,.42)
+      loft('trim',[[.22,peak-.015,peak+.004,.003],[.244,peak-.022,peak-.004,.003],[.37,.181,.198,.003],[.413,.159,.172,.002]],1,0)
+      for(const side of [-1,1]){
+        loft('team',[[-.328,.155,.201,.011,.037],[-.163,.189,.245,.016,w*.62],[.033,.208,.26,.011,w*.99]],side)
+        loft('armor',[[.079,.156,.229,.025,w],[.227,.139,.209,.029,w*.92],[.419,.121,.158,.012,w*.52]],side)
       }
-    } else if(!far) {
-      loft('steel',[[-.21,.162,.207,.027,.151],[-.1,.191,.254,.027,.156],[.057,.16,.25,.031,.157],[.192,.14,.204,.026,.165]],s)
-      for(const x of [-.084,.067]) disc('trim',x,.247,.16,.009,.011,6,s)
+    }
+  } else {
+    // The bearing sits inside either a recoil box, insulated power saddle or launcher yoke.
+    const support=launcher?.183:electric?.224:.202
+    loft('armor',[[-support,.123,.204,.154],[-.14,.118,.268,.184],[.124,.112,.268,.183],[support,.111,walker?.2:.186,.136]],1,.37)
+    disc('steel',0,.261,0,.157,.019,far?12:32)
+    for(const s of [-1,1]) {
+      if(launcher){
+        loft('steel',[[-.136,.133,.199,.054,.177],[-.044,.146,.273,.043,.153],[.087,.123,.268,.045,.158],[.165,.127,.161,.039,.199]],s)
+        if(!far) block('team',.017,.267,.161,.061,.008,.048,s)
+      } else if(electric) {
+        loft('steel',[[-.3,.126,.208,.039,.143],[-.167,.127,.257,.051,.155],[.062,.154,.257,.03,.176]],s)
+        if(!far) {
+          grille(-.085,.257,.17,.121,.047,s)
+          block('light',.018,.256,.17,.044,.004,.012,s)
+        }
+      } else if(!far) {
+        loft('steel',[[-.21,.162,.207,.027,.151],[-.1,.191,.254,.027,.156],[.057,.16,.25,.031,.157],[.192,.14,.204,.026,.165]],s)
+        for(const x of [-.084,.067]) disc('trim',x,.247,.16,.009,.011,6,s)
+      }
     }
   }
   if(!walker&&!flight&&!scout) {
@@ -139,11 +157,11 @@ export function buildHull(kind:string, seed:number, far:boolean, system:string='
       if(kind!=='carrier') jet(back-.021,.131,half*.49,.038,s)
     }
   }
-  if (flight||scout||kind==='carrier') {
+  if (scout||kind==='carrier') {
     const z=kind==='carrier'?.091:scout?.042:0
-    const w=kind==='carrier'?.111:kind==='bomber'?.122:.071
+    const w=kind==='carrier'?.111:.071
     const end=kind==='carrier'?.383:.374+.051*trim
-    const h=kind==='carrier'?.247:flight?.182:.206
+    const h=kind==='carrier'?.247:.206
     loft('steel',[[.154,.145,.228,w,z],[.23,.14,.265,w*1.06,z],[end,.126,h,w*.64,z]])
     loft('glass',[[.175,.211,.238,w*.78,z],[.241,.191,.275,w*.94,z],[end-.012,.143,h+.014,w*.53,z]],1,.39)
     if (!far) {
@@ -159,7 +177,7 @@ export function buildHull(kind:string, seed:number, far:boolean, system:string='
     block('steel',.229,.237,z,.06,.006,.116)
     if(!far) for(let j=0;j<3;j++) block('trim',.252,.214,z+(j-1)*.041,.006,.018,.004)
   }
-  if (!walker) {
+  if (!walker&&!tracked) {
     const [x,b,t,r]=body[body.length-1]
     for(const s of [-1,1]) {
       block('steel',x,(b+t)/2-.011,r*.58,.011,.022,r*.39,s,.31)
@@ -259,11 +277,39 @@ export function buildHull(kind:string, seed:number, far:boolean, system:string='
       case 'assault':
       case 'heavy': {
         const H=kind==='heavy', roof=H?.206:.159, knee=H?.245:.087+.131*trim
+        // A load-bearing crossmember spans the idlers below the glacis.
+        if(s===1) {
+          loft('steel',[[.083,-.036,.112,.294],[.294,-.063,.115,.309],[nose-.019,-.034,lip-.012,.278],[nose+.004,.012,lip-.011,.245]],1,.29)
+          loft('armor',[[.322,-.046,.105,.284],[nose-.022,-.019,lip+.007,.277],[nose+.006,.018,lip-.005,.239]],1,.35)
+          loft('steel',[[.193,.167,.222,.034],[.286,.116,.179,.048],[nose-.013,lip-.015,lip+.013,.059]],1,.28)
+        }
+        const start=H?.131:.114
+        const top=(x:number)=>(H?.235:.224)+(x-start)/(nose-start)*(lip-(H?.235:.224))
+        // Split applique plates follow the actual slope, preserving the driver's view.
+        const edge=nose-.026
+        const mid=.305+(edge-.305)*.46
+        const ranges=far?[[.295,edge]]:[[.291,mid-.003],[mid+.003,edge]]
+        for(const [a,b] of ranges) {
+          const plate=(x:number,h:number):Frame=>[x,top(x)-.017,top(x)+h,.107,.157+(nose-x)*.109]
+          loft('armor',[plate(a,.011),plate(a+.009,.025),plate(b-.011,.024),plate(b,.008)],s,.31)
+          if(!far) {
+            const x=a+.015
+            disc('steel',x,top(x)+.02,.102,.006,.009,6,s)
+            disc('steel',x,top(x)+.02,.243,.006,.009,6,s)
+          }
+        }
+        block('steel',nose+.002,.041,.181,.018,.043,.082,s,.28)
+        block('light',nose+.012,.045,.181,.003,.009,.053,s)
+        if(!far) {
+          for(const sign of [-1,1]) block('steel',nose-.012,.002,.092+sign*.014,.043,.028,.011,s,.22)
+          block('trim',nose+.009,.009,.092,.009,.012,.041,s)
+          loft('armor',[[.193,.124,.177,.031,.241],[.239,.126,top(.239)+.024,.034,.25],[.307,.109,top(.307)+.017,.027,.256]],s)
+        }
         loft('steel',[[-.485,-.021,.067,.116,.361],[-.39,-.03,roof-.055,.122,.361],[.31,-.03,.082,.122,.361],[.485,-.017,.056,.112,.373]],s,.146)
         // Return belt shield with sloped nose and outer vertical skirts.
         loft('armor',[[-.481,-.016,roof-.071,.122,.37],[-.362,-.025,roof,.135,.354],[knee,-.025,roof,.135,.354],[.431,-.024,.093,.116,.373],[.489,-.011,.053,.099,.394]],s,.22)
         const span=.794/(H?4:3)
-        for(let i=0;i<(H?4:3);i++) {
+        for(let i=0;!far&&i<(H?4:3);i++) {
           const a=-.395+i*span, b=a+span-.005
           const h=(x:number)=>roof*.68-Math.max(0,x-knee)*.253
           loft('armor',[[a,-.01,h(a)-.012,.026,.472],[a+.021,-.03,h(a),.026,.472],[b-.022,-.03,h(b),.026,.472],[b,-.011,h(b)-.014,.026,.472]],s,.16)
@@ -302,11 +348,27 @@ export function buildHull(kind:string, seed:number, far:boolean, system:string='
         }
         shoulderPod(-.318,.35,.255,.076,.135,.231,s,2)
         break
-      case 'scout':
-        shoulderPod(-.385,.116+.093*trim,.272,.11,.079,.216,s,2)
-        loft('armor',[[.004,.076,.178,.078,.269],[.204,.074,.198,.086,.309],[.427,.082,.136,.041,.368],[.476,.093,.113,.019,.37]],s)
-        block('team',.186,.169,.31,.048,.031,.09,s,.3)
+      case 'scout': {
+        // Each axle has its own folded fender. The inboard sill bridges the suspension.
+        const wheels=3+Math.abs(seed%2)
+        loft('steel',[[-.482,.031,.082,.092,.312],[-.389,.009,.145,.14,.285],[.28,.011,.144,.131,.296],[.478,.027,.081,.094,.316]],s)
+        loft('armor',[[-.477,.065,.126,.088,.291],[-.293,.077,.198,.129,.276],[.101,.069,.209,.119,.267],[.318,.051,.163,.097,.289],[.481,.059,.086,.076,.303]],s)
+        for(let i=0;i<wheels;i++) {
+          const x=(i/(wheels-1)-.5)*.77
+          const h=i===0?.173:i===wheels-1?.137:.153
+          const l=.113
+          loft('armor',[[x-l,.011,.067,.079,.406],[x-.074,.032,h-.021,.101,.396],[x-.031,.052,h,.114,.385],[x+.054,.045,h-.013,.107,.392],[x+l,.017,.073,.083,.409]],s,.34)
+          if(!far) {
+            loft('steel',[[x-l,.01,.037,.011,.48],[x-.072,.057,.089,.011,.488],[x-.029,.076,.107,.011,.489],[x+.049,.069,.096,.011,.489],[x+l,.015,.048,.011,.483]],s)
+            if(i===0) grille(x+.002,h-.007,.39,.049,.105,s)
+            if(i===wheels-1) {
+              loft('team',[[x-.031,h-.018,h+.002,.026,.381],[x+.054,h-.028,h-.011,.026,.392],[x+l,.05,.075,.025,.411]],s,0)
+              block('light',x+l,.034,.404,.003,.011,.094,s)
+            }
+          }
+        }
         break
+      }
       case 'siege':
         shoulderPod(-.47,-.062,.35,.139,.052,.264,s,2)
         shoulderPod(.036,.494,.367,.121,.042,.198+.045*trim,s,style===0?1:2)

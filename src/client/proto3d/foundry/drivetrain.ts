@@ -22,6 +22,99 @@ export function runningGear(drive: string, seed: number, far: boolean): T.Group 
     const m=part(p,rod?cyl:cube,tag,a[0]+v.x/2,a[1]+v.y/2,a[2]+v.z/2,w,v.length(),h);
     m.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),v.normalize());
   }
+  const wheeled=drive==='wheels';
+  const ground=!['rotor','jet','hover','legs','spider'].includes(drive);
+  if(ground){
+    // Load-bearing tub with sloping lower sides, a kick-up at either end and a
+    // continuous sill behind each wheel well. The deck sits inside the hull.
+    const sections=[
+      [-.462,.038,-.032,.241],[-.38,.057,-.089,.291],
+      [.343,.057,-.089,.291],[.46,.038,-.022,.214],
+    ];
+    const v:number[]=[],indices:number[]=[];
+    sections.forEach(([x,top,bottom,w],i)=>{
+      for(const [y,z] of [[top,w],[bottom+.027,w],[bottom,w-.069],
+        [bottom,.069-w],[bottom+.027,-w],[top,-w]])v.push(x,y,z);
+      if(!i)return;
+      for(let j=0;j<6;j++){
+        const a=i*6+j,b=i*6+(j+1)%6;
+        indices.push(a-6,b-6,a,b-6,b,a);
+      }
+    });
+    for(let j=1;j<5;j++)indices.push(0,j+1,j,18,18+j,19+j);
+    const tub=new T.BufferGeometry();
+    tub.setAttribute('position',new T.Float32BufferAttribute(v,3));
+    tub.setIndex(indices);
+    const facets=tub.toNonIndexed();
+    facets.computeVertexNormals();
+    part(root,facets,'steel',0,0,0,1,1,1);
+    part(root,cube,'recess',0,-.087,0,.688,.019,.38);
+    for(const sign of [-1,1]){
+      part(root,cube,'recess',0,-.004,sign*.294,.814,.108,.072);
+      part(root,cube,'steel',0,.033,sign*.323,.858,.043,.08);
+      const guard=part(root,cube,'armor',sign*.415,-.046,0,.101,.024,.411);
+      guard.rotation.z=sign*.525;
+      if(!far){
+        part(root,cube,'rubber',sign*.461,.003,0,.015,.039,.378);
+        for(const side of [-1,1]){
+          part(root,cube,'steel',sign*.462,.003,side*.173,.026,.046,.066);
+          part(root,cube,'trim',sign*.476,.003,side*.173,.005,.012,.042);
+        }
+      }
+    }
+  }
+  // A hollow rounded shoulder leaves a recessed wheel centre and a visible bead.
+  function tireProfile(){
+    const profile=[[.063,-.062],[.081,-.062],[.095,-.051],[.098,-.036],
+      [.098,.036],[.095,.051],[.081,.062],[.063,.062],[.063,-.062]];
+    return new T.LatheGeometry(profile.map(([r,h])=>new T.Vector2(r,h)),24).rotateX(Math.PI/2);
+  }
+  const tire=wheeled&&!far?tireProfile():null;
+  function roadWheel(x:number,y:number,s:number){
+    const z=s*.419;
+    // Lower wishbone, upper link and a telescopic shock behind the knuckle.
+    pin(root,x,y,s*.312,.029,.155,'steel');
+    for(const dir of [-1,1]){
+      link(root,[x+dir*.065,-.054,s*.244],[x,y-.015,s*.357],.029,.024,'steel');
+      if(!far)link(root,[x+dir*.05,.017,s*.298],[x,y+.029,s*.357],.019,.022,'armor');
+    }
+    const dir=x>0?-1:1;
+    link(root,[x+dir*.077,.041,s*.33],[x,y,s*.364],.016,.016,'trim',true);
+    if(!far){
+      link(root,[x+dir*.077,.04,s*.33],[x+dir*.029,-.033,s*.35],.022,.022,'recess',true);
+      pin(root,x+dir*.077,.032,s*.342,.026,.045,'steel');
+      part(root,cube,'recess',x,y,s*.352,.056,.084,.033);
+    }
+    // Formed steel mudguard follows the tyre with clearance at full droop.
+    part(root,cube,'steel',x,.049,z,.135,.018,.142);
+    for(const side of [-1,1]){
+      const guard=part(root,cube,'armor',x+side*.088,.032,z,.06,.015,.141);
+      guard.rotation.z=-side*.69;
+    }
+    if(!tire){
+      pin(root,x,y,z,.104,.121,'rubber');
+      pin(root,x,y,z+s*.06,.064,.013,'steel');
+      pin(root,x,y,z+s*.071,.032,.017,'armor');
+      return;
+    }
+    part(root,tire,'rubber',x,y,z,1,1,1);
+    for(let j=0;j<22;j++)for(const flank of [-1,1]){
+      const angle=(j+flank*.14)*Math.PI/11;
+      const tread=part(root,cube,'rubber',x+.099*Math.cos(angle),y+.099*Math.sin(angle),
+        z+flank*.029,.011,.019,.058);
+      tread.rotation.set(flank*.31,0,angle,'ZXY');
+    }
+    pin(root,x,y,z,.065,.118,'steel');
+    pin(root,x,y,z+s*.06,.058,.008,'recess');
+    for(let j=0;j<8;j++){
+      const a=j*Math.PI/4,u=Math.cos(a),v=Math.sin(a);
+      part(root,cube,'steel',x+u*.043,y+v*.043,z+s*.064,.033,.014,.009).rotation.z=a;
+      part(root,cube,'trim',x+u*.024,y+v*.024,z+s*.077,.007,.007,.008).rotation.z=a;
+    }
+    pin(root,x,y,z+s*.067,.032,.015,'armor');
+    pin(root,x,y,z+s*.076,.018,.013,'steel');
+    pin(root,x,y,z+s*.083,.011,.005,'trim');
+  }
   for (const side of [-1,1]) {
     const s=side;
     if (drive==='rotor') {
@@ -143,24 +236,25 @@ export function runningGear(drive: string, seed: number, far: boolean): T.Group 
       }
       continue;
     }
-    const tracked=drive!=='wheels';
-    const r=tracked?.061:.099;
-    const z=s*.416, y=tracked?-.093:-.077;
+    if(wheeled){
+      for(let i=0;i<n;i++)roadWheel((i/(n-1)-.5)*.743,-.077,s);
+      continue;
+    }
+    const r=.061,z=s*.416,y=-.093;
     for(let i=0;i<n;i++){
-      const x=(i/(n-1)-.5)*(tracked?.634:.77)
-      link(root,[x-.042,.068,s*.298],[x,y,z],.081,.097,'steel')
-      if(!far)link(root,[x-.075,.045,z+s*.034],[x,y,z+s*.034],.042,.046,'armor')
+      const x=(i/(n-1)-.5)*.634;
+      pin(root,x,y,s*.322,.026,.142,'steel');
+      link(root,[x-.042,.014,s*.311],[x,y,s*.364],.043,.053,'steel');
       pin(root,x,y,z,r,.134,'rubber');
       pin(root,x,y,z+s*.067,r*.74,.014,'steel');
-      if(far) continue;
+      if(far)continue;
       pin(root,x,y,z+s*.078,r*.57,.012,'recess');
       pin(root,x,y,z+s*.087,r*.32,.017,'trim');
-      if(!tracked)for(let j=0;j<18;j++){
-        const a=j*Math.PI/9;
-        part(root,cube,'rubber',x+Math.sin(a)*r,y+Math.cos(a)*r,z,.027,.009,.129).rotation.z=-a;
+      for(let j=0;j<6;j++){
+        const a=j*Math.PI/3;
+        part(root,cube,'armor',x+.029*Math.cos(a),y+.029*Math.sin(a),z+s*.085,.017,.008,.006).rotation.z=a;
       }
     }
-    if(!tracked)continue;
     for(const end of [-1,1]) {
       const x=.426*end,h=-.037
       pin(root,x,h,z,.055,.14,'steel')
