@@ -19,7 +19,9 @@ import type { Kit, MatLike } from '../materials.ts';
 import { registerChassis, type ChassisCtx, type ChassisOut, type Hip, type MountSpec } from './registry.ts';
 import { beam, block, both, collar, type BlockOpts } from './shapes.ts';
 import { cableBundle, fineFor, jointDrum, piston } from './hs-kit.ts';
-import { ringSeat } from './hs-kit-vehicles.ts';
+import { applique, sight, radiator } from './vehicle-fittings.ts';
+import { frame, hose, crewHatch } from './hs-kit.ts';
+import { grille, ringSeat } from './hs-kit-vehicles.ts';
 import type { Bld } from '../geo.ts';
 
 const biggest = (ms: MountSpec[]) => ms.reduce<MountSpec | undefined>((a, m) => (!a || m.r > a.r ? m : a), undefined);
@@ -138,11 +140,25 @@ function riot(c: ChassisCtx): ChassisOut {
     put(kit.armor, 0.06 * k, sh2 * 0.56, len * 0.84, 0.06 * k, -sh2 * 0.08, 0.025 * k);
     put(kit.shell, 0.08 * k, sh2 * 0.15, len * 0.96, 0.04 * k, sh2 * 0.41, 0.025 * k);
     b.g(new THREE.BoxGeometry(0.04 * k, 0.05 * k, len * 0.98), kit.joint, M.clone().multiply(new THREE.Matrix4().makeTranslation(0.05 * k, -sh2 / 2 + 0.04 * k, 0)));
-    if (i === 1) b.g(new THREE.BoxGeometry(0.03 * k, 0.05 * k, len * 0.7), kit.glow, M.clone().multiply(new THREE.Matrix4().makeTranslation(0.095 * k, sh2 * 0.27, 0)));
+    // Interlocked ballistic panes. The middle spar protects the viewing port. Outer shoes take the impact.
+    const inset = i === 1;
+    put(kit.mech, 0.044*k, sh2*0.15, len*0.83, 0.076*k, sh2*0.268, 0.01*k);
+    put(inset ? kit.glow : kit.glass, 0.024*k, sh2*0.055, len*0.68, 0.099*k, sh2*0.27, 0.009*k);
+    put(kit.mech, 0.083*k, sh2*0.37, len*0.72, 0.096*k, -sh2*0.12, 0.019*k);
+    put(inset ? kit.shell : kit.armor2, 0.078*k, sh2*0.34, len*0.63, 0.137*k, -sh2*0.115, 0.032*k);
+    put(kit.joint, 0.128*k, sh2*0.115, len*0.83, 0.103*k, -sh2*0.424, 0.018*k);
+    both((s) => {
+      const T = (x: number, y: number, z: number) => M.clone().multiply(new THREE.Matrix4().makeTranslation(x,y,z));
+      b.g(new THREE.BoxGeometry(0.055*k,sh2*0.11,len*0.096),kit.hazard,T(0.167*k,-sh2*0.424,s*len*0.196));
+      b.g(new THREE.BoxGeometry(0.04*k,sh2*0.17,len*0.09),kit.joint,T(0.092*k,sh2*0.36,s*len*0.36));
+    });
   }
   // shield bracing: forearm clamp to the shield back + a ram to its top
   beam(b, kit.mech, wr, [0.94 * kx, wr[1] + 0.02 * k, wr[2]], 0.2 * k, 0.18 * k);
   piston(b, kit, [el[0], el[1] + 0.1 * k, os * 0.8 * kz], [0.9 * kx, sH - 0.14 * k, os * 0.8 * kz], 0.032 * k, 0.5, fine);
+  // Shield arm umbilical and protected gunner's optics opposite the shield.
+  hose(b, kit, [sh[0],sh[1],os*1.35*kz], [wr[0],wr[1],os*1.18*kz], 0.029*k, 0.29);
+  sight(b, kit, [hdx+0.03*kx,hdy+0.18*k,hdz],0.27*k,kit.armor2);
   // ---- reactor backpack behind the torso: vertical glowing core through cut-outs, twin stacks
   const bx = -0.8 * kx, bz = os * 0.3 * kz;
   block(b, kit.armor2, bx, tY - 0.12 * k, bz, 0.42 * kx, 0.7 * kz, 0.16 * k, { ch: 0.08 * k, bev: 0.02 * k });
@@ -202,6 +218,18 @@ function siegeplat(c: ChassisCtx): ChassisOut {
     block(b, kit.armor, tx + gs * 0.02 * kx, pB - 0.02 * k, s * (pz + 0.09 * k), R * 1.3, 0.12 * k, pH * 0.92, { top: [0.5, 0.85], shift: [-gs * 0.1 * kx, 0], ch: 0.05 * k, bev: 0.02 * k });
     block(b, kit.shell, tx - gs * 0.04 * kx, pB + pH * 0.3, s * (pz + 0.16 * k), R * 0.8, 0.06 * k, pH * 0.5, { top: [0.62, 0.8], shift: [-gs * 0.06 * kx, 0], ch: 0.04 * k, bev: 0.015 * k });
     pbox(b, kit.glow, 0.03 * k, pH * 0.42, 0.03 * k, tx + gs * R * 0.28, pB + pH * 0.4, s * (pz + 0.16 * k), [0, 0, -gs * 0.28]);
+    // Lift carriage with twin vertical runners and exposed upper sheave.
+    const z = s * (pz + 0.215*k);
+    const axis = s > 0 ? 'z' : '-z';
+    const lockX = tx - gs*0.065*kx;
+    for (const u of [-1,1]) {
+      const rail = lockX + u*R*0.195;
+      b.cylb(kit.joint,0.032*k,pH*0.53,0.007*k,[rail,pB+pH*0.07,z],'y',10);
+      b.cyl(kit.steel,0.018*k,0.018*k,pH*0.23,[rail,pB+pH*0.58,z],'y',8);
+    }
+    block(b,kit.armor2,lockX,pB+pH*0.1,z,0.69*R,0.18*k,0.13*k,{ch:0.046*k});
+    jointDrum(b,kit,[lockX,pB+pH*0.76,z],0.151*k,0.193*k,'z');
+    b.cyl(kit.hazard,0.049*k,0.049*k,0.025*k,[lockX,pB+pH*0.76,z+s*0.117*k],axis,6);
     // lift ram: from the deck behind the tower up to the cradle
     piston(b, kit, [tx - gs * R * 1.15, ya + 0.12 * k, s * (pz + 0.2 * k)], [tx - gs * R * 0.35, seatY - 0.2 * k, s * (pz + 0.1 * k)], 0.06 * k, 0.5, fine);
   });
@@ -223,6 +251,18 @@ function siegeplat(c: ChassisCtx): ChassisOut {
   block(b, kit.armor, mx - gs * 0.05 * kx, ya + mH * 0.85, 0, ml * 0.9, 0.8 * kz, 0.2 * k, { top: [0.8, 0.7], ch: 0.1 * k, bev: 0.035 * k });
   block(b, kit.shell, mx - gs * 0.1 * kx, ya + mH * 0.85 + 0.18 * k, 0, ml * 0.55, 0.36 * kz, 0.08 * k, { top: [0.8, 0.7], ch: 0.06 * k, bev: 0.02 * k });
   block(b, kit.armor2, mx - gs * ml * 0.45, ya - 0.02 * k, 0, 0.2 * kx, 1.02 * kz, mH * 0.75, { top: [0.5, 0.9], shift: [gs * 0.05 * kx, 0], ch: 0.06 * k, bev: 0.02 * k });
+  // Armoured ends of the revolving breech, a toothed drive and brass cartridge bases in the inspection ports.
+  both((s) => {
+    const a = s > 0 ? 'z' : '-z', x = mx + gs*0.05*kx, y = ya + mH*0.62;
+    b.cylb(kit.joint,0.259*k,0.092*k,0.014*k,[x,y,s*0.56*kz],a,16);
+    b.cylb(kit.armor2,0.227*k,0.042*k,0.01*k,[x,y,s*(0.56*kz+0.09*k)],a,16);
+    for (let j=0; j<6; j++) {
+      const angle = Math.PI*j/3, xx=x+0.155*k*Math.cos(angle), yy=y+0.155*k*Math.sin(angle);
+      b.cyl(kit.mech,0.058*k,0.058*k,0.024*k,[xx,yy,s*(0.56*kz+0.13*k)],a,10);
+      b.cyl(kit.hazard,0.039*k,0.036*k,0.008*k,[xx,yy,s*(0.56*kz+0.153*k)],a,10);
+    }
+    b.cyl(kit.steel,0.057*k,0.046*k,0.03*k,[x,y,s*(0.56*kz+0.131*k)],a,6);
+  });
   // the spine: a massive armoured feed boom climbing from the magazine up the tower's back into the cradle (dark core,
   // team armour plates in two runs with a gap, bone ridge caps, a glowing feed channel along its top)
   const f0: V3 = [mx + gs * ml * 0.2, ya + mH * 0.55, 0], f2: V3 = [tx - gs * R * 0.55, seatY - 0.22 * k, 0];
@@ -336,6 +376,15 @@ function goliath(c: ChassisCtx): ChassisOut {
     block(b, kit.shell, shX + 0.1 * kx, ya + 0.62 * k, z + s * 0.47 * kz, sl * 0.62, 0.1 * kz, shY - ya - 1.0 * k, { top: [0.8, 0.6], shift: [0, -s * 0.06 * kz], ch: 0.05 * k, bev: 0.02 * k });
     block(b, kit.shell, shX - 0.05 * kx, shY - 0.26 * k, z - s * 0.02 * kz, sl * 0.6, 0.6 * kz, 0.12 * k, { top: [0.85, 0.8], ch: 0.1 * k, bev: 0.03 * k });
     pbox(b, kit.glow, sl * 0.5, 0.08 * k, 0.06 * k, shX + 0.1 * kx, ya + 0.46 * k, z + s * 0.53 * kz);
+    // Replace the bare column with a louvred engine cheek and a bolted belt above the running gear.
+    applique(b,kit,[shX,ya+0.017*k,z+s*0.52*kz],sl*0.96,0.47*k,0.14*k,3,kit.armor2);
+    grille(b,kit,frame([shX+0.12*kx,ya+1.13*k,z+s*0.523*kz],[0,0.175,s]),0.67*kx,0.56*k,0.088*k,6);
+    // For single-gun builds fit paired fan cowls where the optional outboard guns would sit.
+    if (!c.mounts.some((m) => Math.hypot(m.x-shX,m.z-z) < m.r+0.36*k)) {
+      block(b,kit.armor2,shX,shY-0.2*k,z,1.11*kx,0.78*kz,0.25*k,{top:[0.9,0.87],ch:0.159*k,bev:0.042*k});
+      radiator(b,kit,[shX-0.08*kx,shY+0.05*k,z],0.271*k);
+      if (s < 0) sight(b,kit,[shX+0.31*kx,shY+0.05*k,z],0.34*k);
+    }
     // forearm: a big layered ram block from the shoulder's front sloping down onto the front pod
     const a: V3 = [shX + sl * 0.45, ya + 0.75 * k, z], f: V3 = [1.6 * kx, ya + 0.1 * k, s * 1.55 * kz];
     const len = Math.hypot(f[0] - a[0], f[1] - a[1]), pitch = Math.atan2(f[1] - a[1], f[0] - a[0]);
@@ -343,6 +392,12 @@ function goliath(c: ChassisCtx): ChassisOut {
     mblock(b, kit.mech, M.clone().multiply(new THREE.Matrix4().makeTranslation(0, -0.2 * k, 0)), len, 0.4 * kz, 0.36 * k, { ch: 0.1 * k, bev: 0.03 * k });
     mblock(b, kit.armor, M.clone().multiply(new THREE.Matrix4().makeTranslation(-0.05 * kx, 0.08 * k, 0)), len * 0.8, 0.56 * kz, 0.2 * k, { top: [0.9, 0.75], ch: 0.12 * k, bev: 0.04 * k });
     mblock(b, kit.shell, new THREE.Matrix4().makeTranslation(f[0] + 0.05 * kx, f[1] - 0.12 * k, f[2]), 0.5 * kx, 0.62 * kz, 0.36 * k, { top: [0.5, 0.82], shift: [-0.1 * kx, 0], ch: 0.1 * k, bev: 0.035 * k });
+    // Knuckle exposed behind the nose armour. The outboard cylinder reacts against the shoulder.
+    const elbow: V3 = [a[0]+0.2*kx,a[1]-0.08*k,z+s*0.274*kz];
+    const joint: V3 = [f[0]-0.11*kx,f[1]+0.026*k,f[2]+s*0.285*kz];
+    jointDrum(b,kit,elbow,0.223*k,0.25*k,'z');
+    jointDrum(b,kit,joint,0.136*k,0.2*k,'z');
+    piston(b,kit,[elbow[0],elbow[1],elbow[2]+s*0.107*kz],[joint[0],joint[1],joint[2]+s*0.08*kz],0.072*k);
     piston(b, kit, [shX + 0.1 * kx, ya + 0.35 * k, s * (shZ - 0.4 * kz)], [a[0] + len * 0.55, ya + 0.32 * k, s * (shZ - 0.32 * kz)], 0.06 * k, 0.5, fine);
   });
   // ---- reactor hump at the back carrying the rear gun: twin glowing cores in cut-outs, exhaust stacks
@@ -353,6 +408,7 @@ function goliath(c: ChassisCtx): ChassisOut {
     b.cylb(kit.mech, 0.09 * k, 1.0 * k, 0.02 * k, [humpX - 0.5 * kx, ya + 0.3 * k, s * 0.3 * kz], 'y', 10);
     b.cyl(kit.hot, 0.06 * k, 0.06 * k, 0.02 * k, [humpX - 0.5 * kx, ya + 1.305 * k, s * 0.3 * kz], 'y', 10);
   });
+  if (!c.mounts.some((m) => Math.hypot(m.x-humpX,m.z) < m.r+0.24*k)) crewHatch(b,kit,frame([humpX,humpY,0],[0,1,0]),0.235*k);
   if (fine) both((s) => cableBundle(b, kit, [humpX + 0.4 * kx, humpY - 0.2 * k, s * 0.5 * kz], [shX - 0.3 * kx, shY - 0.3 * k, s * 1.2 * kz], 0.04 * k, [0, 1, 0], 2, 0.1));
   let hips: Hip[] | undefined;
   if (stance.legs === 'biped') {
