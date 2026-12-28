@@ -42,7 +42,7 @@ export interface Skin {
   size: number;
 }
 
-function turretSkin(m: ModuleDef | null, hull: LayerName, giant: boolean): LayerName | null {
+export function turretSkin(m: ModuleDef | null, hull: LayerName, giant: boolean): LayerName | null {
   if (!m) return null;
   if (hull === 'stealth' || hull === 'carapace') return hull;
   if (m.category === 'energy') return 'ceramic';

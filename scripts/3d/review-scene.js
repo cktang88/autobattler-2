@@ -8,6 +8,9 @@ import { makeKit } from '../../src/client/proto3d/materials.ts';
 import { buildTurret } from '../../src/client/proto3d/weapons3d.ts';
 import { surfaceDetailReady } from '../../src/client/proto3d/surface3d.ts';
 
+import { applySkin, turretSkin } from '../../src/client/proto3d/skins.ts';
+import { weaponFinish } from '../../src/client/proto3d/finish3d.ts';
+
 const designs = {
   scout: 'wheels:mg',
   drone: 'rotor:twinmg',
@@ -70,7 +73,16 @@ scene.add(ground);
 function model(id) {
   const i = window.ids.indexOf(id), team = i % 2;
   const gun = guns[i - CHASSIS.length];
-  if (gun) return { root: buildTurret(gun, 4, makeKit(team), gun.visual === 'charge', undefined, 2).yaw };
+  if (gun) {
+    // Preview the same metal rows and shader region as the fitted weapon.
+    const kit = makeKit(team, weaponFinish(gun, 'gunmetal'));
+    const root = buildTurret(gun, 4, kit, gun.visual === 'charge', undefined, 2).yaw;
+    applySkin(root, root, [{ obj: root, mount: 0 }], kit.uber, {
+      hull: 'dullmetal', secondary: null, turret: [turretSkin(gun, 'dullmetal', false)],
+      density: 0.72, giant: false, size: 4,
+    }, id);
+    return { root };
+  }
   if (!designs[id]) throw Error('Missing review design for ' + id);
   const [mobility, weapons] = designs[id].split(':');
   const mounts = CHASSIS[i].mounts.map((_, j) => weapons.split(',')[j] ?? null);

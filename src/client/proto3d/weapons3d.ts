@@ -22,7 +22,8 @@ import { cassettes } from './weapons/cassettes.ts';
 import { buildEnergy } from './weapons/energy.ts';
 import { buildMelee } from './weapons/melee.ts';
 import { buildUtility } from './weapons/utility.ts';
-import { arc, artillery, blades, carbine, cradle, emitter, flame, lens, railDriver, rotary } from './weapons/w2500.ts';
+import { blades } from './weapons/blades.ts';
+import { arc, artillery, carbine, cradle, emitter, flame, lens, railDriver, rotary } from './weapons/w2500.ts';
 
 export interface Turret {
   /** yaw group: rotate .rotation.y for traverse */
@@ -138,6 +139,17 @@ export function buildTurret(mod: ModuleDef, S: number, kit: Kit, fixed = false, 
   const tris0 = C.b.tris;
   C.b.mount(yaw);
   C.p.mount(pitch);
+  if (C.mh && mod.kind === 'weapon') {
+    // Receiver serials share the hull stencil attribute. Negative height
+    // selects the small side-only version in the common material.
+    let serial = 0;
+    for (const c of mod.id) serial = (serial * 31 + c.charCodeAt(0)) % 90;
+    const { l, h } = C.mh;
+    for (const part of pitch.children) if (part instanceof THREE.Mesh && part.material === kit.uber) {
+      const data = new Float32Array([-l * 0.27, h * 0.056, -h * 0.195, serial + 10]);
+      part.geometry.setAttribute('sdb', new THREE.InstancedBufferAttribute(data, 4, false, 65535));
+    }
+  }
   C.rc.mount(recoil);
   if (hasGeo(C.second)) {
     const slide = t.second = new THREE.Group();

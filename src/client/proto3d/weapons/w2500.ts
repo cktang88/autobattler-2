@@ -6,9 +6,6 @@
 // no rows of tiny boxes.
 //
 //   rotary      rotary cannon (minigun, avenger): separated tubes, open spider clamps and a reciprocating feed shoe
-//   blades      missile blades (rocket pods, MLRS, SAM, swarm, VLS, AA pair, rail rocket, ATGM): two layered launch
-//               slabs either side of a trunnion drum, round tubes with team-colour ogive warheads, glowing seams
-//               and hot exhaust louvres at the back
 //   arc         arc projector (tesla family): a stacked coil column with a glowing core between layered pylons, a
 //               supported terminal and concentric bus rings. The arc lance uses a horizontal coil instead.
 //   lens        lens projector (lasers): a smooth emitter body with cooling collars, a glowing focusing channel,
@@ -19,9 +16,8 @@
 
 import { plasmaInjector } from './plasma.ts';
 import { geoDetail, type V3 } from '../geo.ts';
-import type { Bld } from '../geo.ts';
 import type { MatLike } from '../materials.ts';
-import { band, barrel, bx, cable, capsule, cbox, detail, drum, jacket, mechHousing, plinth, rbox, ring, scope, sloft, win, type WCtx } from './wkit.ts';
+import { band, barrel, bx, cable, capsule, cbox, detail, drum, jacket, mechHousing, rbox, ring, scope, sloft, win, type WCtx } from './wkit.ts';
 
 /** smooth radial segments (Bld caps them: 16 on units S >= 2, 10 on S1) */
 const SM = 16;
@@ -29,118 +25,6 @@ const SM = 16;
 import { coil } from './barrel-rings.ts';
 export { hollowMuzzle } from './barrel-rings.ts';
 export { rotary } from './rotary.ts';
-
-// ---- missile blades ------------------------------------------------------------------------------------------------
-// Cells per bank are packed along the specified number of rows. Long and
-// narrow SAM canisters and the low, wide MLRS tray share the same trunnion.
-const canisters: Record<string, [number, number, number, number]> = {
-  rocketL:        [1, 0.39, 1.33, 0.21],
-  rockets:        [2, 0.31, 1.42, 0.29],
-  incendiary:     [1, 0.32, 1.63, 0.36],
-  mlrs:           [2, 0.225, 1.92, 0.47],
-  sam:            [2, 0.35, 2.04, 0.54],
-  swarm:          [2, 0.27, 1.24, 0.33],
-  missilebattery: [2, 0.19, 1.73, 0.2],
-};
-export function blades(C: WCtx): void {
-  const { p, rc, kit, r, y0 } = C;
-  const n = Math.max(2, C.nb), per = Math.ceil(n / 2);
-  // a big battery (16 cells) lays its cells out wide and low (2 rows of 4 per blade) on a low trunnion, so it stays as
-  // low as the other guns of its class instead of towering in two tall stacks
-  const big = per >= 8;
-  const [rows, pitch, depth, angle] = canisters[C.mod.id] ?? canisters.rockets;
-  const cols = Math.ceil(per / rows);
-  detail(C);
-  plinth(C, 0.62, 0.24);
-  C.t.pitch.position.set(-r * 0.1, y0 + r * (big ? 0.42 : 0.52), 0);
-  C.t.pitch.rotation.z = angle;
-  const cell = r * pitch, bl = r * depth;
-  const bh = rows * cell + r * 0.14, bw = cols * cell + r * 0.08, zb = r * (big ? 0.14 : 0.17) + bw / 2 + r * 0.03;
-  // The central sight pivots on the same axle. Leave daylight between
-  // this spine and each pack so that the two saddle mounts are legible.
-  drum(p, kit.trim, 0, 0, -zb, r * 0.156, zb * 2, SM, 'z');
-  sloft(p, kit.hull2, [[-0.48, 0.08, 0.11], [-0.19, 0.23, 0.17], [0.19, 0.21, 0.13], [0.47, 0.09, 0.077]]
-    .map(([x, h, w]) => rbox(x * r, 0, 0, h * r, w * r, 10, 2.5)));
-  scope(p, kit, -r * 0.14, r * 0.211, 0, r * 0.084, r * 0.5, kit.glass);
-  const id = C.mod.id;
-  const tip = id === 'incendiary' ? kit.fitting : kit.hull2;
-  const tube = cell * 0.476, close = geoDetail() >= 1;
-  const sites = Math.ceil((close ? 9 : 6) / rc.segK);
-  for (const s of [-1, 1]) {
-    const z = s * zb;
-    // Each pack is a bundle of real tubes. Only the saddle wraps the full
-    // section; the forward split and open tail reveal the individual liners.
-    const saddle = (x: number, h: number, w: number) =>
-      rbox(x * bl, 0, z, h * bh, w * bw, 12, cols === 1 ? 2.72 : 4.1);
-    sloft(rc, kit.hull2, [
-      saddle(-0.31, 0.44, 0.47), saddle(-0.22, 0.566, 0.584),
-      saddle(0.044, 0.552, 0.591), saddle(0.21, 0.44, 0.468),
-    ]);
-    // Sweep the outer cheek down and in towards the mouth. The bearing
-    // boss reads through the seam between the cheek and the tail shield.
-    const outer = z + s * bw * 0.51;
-    const shoulder = (x: number, y: number, dz: number, h: number, w: number) =>
-      rbox(x * bl, y * bh, outer + s * dz * cell, h * bh, w * cell, 8, 2.64);
-    sloft(rc, kit.panel, [
-      shoulder(-0.16, 0.07, -0.02, 0.28, 0.15), shoulder(-0.062, 0.044, 0.05, 0.49, 0.265),
-      shoulder(0.12, 0.024, 0.026, 0.432, 0.218), shoulder(id === 'sam' ? 0.414 : 0.294, -0.123, -0.14, 0.168, 0.109),
-    ]);
-    const pivot = Math.min(bh * 0.26, cell * 0.53);
-    const shaft = s > 0 ? 'z' : '-z';
-    rc.cyl(kit.trim, pivot, pivot * 0.87, cell * 0.21, [-bl * 0.048, 0, outer + s * cell * 0.146], shaft, 12);
-    rc.cyl(kit.metal, pivot * 0.63, pivot * 0.47, cell * 0.081, [-bl * 0.048, 0, outer + s * cell * 0.34], shaft, 10);
-    if (cols > 1) {
-      // Split cover shoulders protect the outer tubes. The gap gives a
-      // top-down view of the clips, thermal seals and staggered canisters.
-      for (const side of [-1, 1]) {
-        const roof = (x: number, y: number, dz: number, w: number, h: number) =>
-          rbox(x * bl, bh * y, z + side * bw * dz, bh * h, bw * w, 12, 3.08);
-        sloft(rc, kit.hull, [
-          roof(-0.373, 0.33, 0.179, 0.099, 0.108), roof(-0.222, 0.47, 0.251, 0.17, 0.129),
-          roof(-0.031, 0.519, 0.266, 0.197, 0.137), roof(0.191, 0.429, 0.259, 0.139, 0.112),
-          roof(big ? 0.348 : 0.291, 0.378, 0.211, 0.064, 0.049),
-        ]);
-        if (close) {
-          const dz = z + side * bw * 0.249;
-          for (const f of [-0.127, 0.008]) {
-            drum(rc, kit.joint, bl * f, bh * 0.612, dz - cell * 0.218, cell * 0.068, cell * 0.436, 10, 'z');
-          }
-          rc.strut(kit.metal, [-bl * 0.127, bh * 0.612, dz], [bl * 0.008, bh * 0.612, dz],
-            cell * 0.041, cell * 0.041, 8);
-        }
-      }
-      if (id === 'incendiary') {
-        capsule(rc, kit.hull2, -bl * 0.05, bh * 0.681, z, cell * 0.32, bl * 0.748);
-        band(rc, kit.hazard, bl * 0.13, bh * 0.681, z, cell * 0.33, r * 0.09);
-
-      }
-    }
-    for (let i = 0; i < rows; i++) for (let j = 0; j < cols; j++) {
-      const row = i - (rows - 1) / 2, column = j - (cols - 1) / 2;
-      const yy = row * cell, zz = z + s * column * cell;
-      const rake = id === 'sam' ? 0.148 : cols > 1 ? 0.084 : 0.057;
-      const face = bl * (0.5 - rake * (Math.abs(column) + row * 0.59));
-      const tail = -bl * (0.46 - rake * Math.abs(column));
-      const len = face - tail;
-      rc.lathe(i ? kit.metal : kit.hull2, [
-        [tube * 0.65, 0], [tube * 0.89, 0], [tube, cell * 0.146],
-        [tube, len - cell * 0.13], [tube * 0.94, len], [tube * 0.77, len],
-        [tube * 0.77, len - cell * 0.245], [0, len - cell * 0.245],
-      ], [tail, yy, zz], 'x', sites);
-      if (close || cols === 1) {
-        ring(rc, kit.trim, face - cell * 0.148, yy, zz, tube * 0.83, tube * 1.059, cell * 0.164, sites);
-        if (cols === 1) ring(rc, kit.fitting, tail + cell * 0.23, yy, zz, tube * 0.94, tube * 1.048, cell * 0.148, sites);
-      }
-      const nose = face + cell * (id === 'sam' ? 0.63 : 0.39);
-      C.am.lathe(tip, [[0, 0], [cell * 0.348, 0], [cell * 0.348, cell * 0.18],
-        [cell * 0.23, cell * 0.411], [0, nose - face + cell * 0.184]], [face - cell * 0.184, yy, zz], 'x', sites);
-      C.muzzle(nose + cell * 0.02, yy, zz);
-    }
-  }
-  C.acc = true;
-  C.t.shot = 'rocket';
-  C.t.rate = n >= 8 ? 0.4 : 0.8;
-}
 
 // ---- arc projector ---------------------------------------------------------------------------------------------------
 import { storm } from './storm.ts';

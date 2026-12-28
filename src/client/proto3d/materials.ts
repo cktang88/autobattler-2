@@ -329,6 +329,17 @@ uniform vec4 uA[${N_ROWS}]; uniform vec4 uB[${N_ROWS}]; uniform vec4 uE[${N_ROWS
         float footprint = sdFootprint;
         float px = footprint / max(0.3, vSdV.y);
         float closeUp = 1.0 - smoothstep(0.005, 0.046, footprint);
+        // Black oxide under the jackets, satin phosphate on exposed panels.
+        // Ease back to factory paint as the gun drops below recognition size.
+        bool weapon = sdRegion == 1.0;
+        float machined = weapon ? (1.0 - smoothstep(0.014, 0.078, footprint)) : 0.0;
+        if (painted && weapon) {
+          vec3 finish = mi == 2 ? vec3(0.151,0.168,0.18) :
+            mi == 15 ? vec3(0.028,0.034,0.042) : vec3(0.067,0.078,0.089);
+          base = mix(base, finish * (0.71 + 0.29 * sdCav + 0.1 * pj), machined * (mi == 2 ? 0.52 : 0.69));
+          sdMetal = max(sdMetal, machined * (mi == 2 ? 0.43 : 0.58));
+          sdRough *= 1.0 - 0.22 * machined;
+        }
         float distEdge = min(vEdge.x, min(vEdge.y, vEdge.z));
         float edge = (1.0 - smoothstep(0.0, 0.007 + px * 0.4, distEdge)) * closeUp;
         float cavity = 1.0 - smoothstep(0.46, 0.99, sdCav);
@@ -352,6 +363,25 @@ uniform vec4 uA[${N_ROWS}]; uniform vec4 uB[${N_ROWS}]; uniform vec4 uE[${N_ROWS
           base *= 1.0 - vec3(0.58, 0.65, 0.72) * deposit;
           sdRough += deposit * 0.42 + tooth * (hardware ? 0.65 : 0.37);
           sdGradR += (U * (grain.g - 0.5) + V * tooth) * closeUp * (hardware ? 0.16 : 0.085);
+          if (painted && weapon) {
+            // A narrow polished contact edge inside a wider broken primer line.
+            // Actual crease distance keeps these tied to the plate boundaries.
+            float lip = (1.0 - smoothstep(0.0, 0.0024 + 0.45 * px, distEdge)) * closeUp;
+            float rub = lip * clamp(0.71 + tooth + sdMot - pocket * 0.34, 0.14, 0.98);
+            base = mix(base, vec3(0.36,0.38,0.39), rub);
+            sdRough *= 1.0 - 0.26 * rub;
+            sdMetal = max(sdMetal, rub);
+            // A single paired serial on the pitching receiver. Rotors, slides
+            // and muzzle hardware never inherit the projection.
+            if (vSdB.z < 0.0 && abs(sdON.z) > 0.72) {
+              float h = -vSdB.z, dir = sign(sdON.z);
+              vec2 c = vSdB.xy, d = vec2(0.4 * h * dir, 0.0);
+              float ink = max(sdGlyph(floor(vSdB.w/10.0), c-d, h, dir),
+                              sdGlyph(mod(vSdB.w,10.0), c+d, h, dir));
+              float readable = 1.0 - smoothstep(0.09, 0.23, px / h);
+              base = mix(base, vec3(0.68,0.66,0.58), 0.66 * ink * readable * (1.0 - edge));
+            }
+          }
           if (painted) {
             // Stagger primer and steel exposure, restricting flakes to real
             // folds in the geometry. Abrasion is heavier at the running gear.
@@ -413,7 +443,7 @@ uniform vec4 uA[${N_ROWS}]; uniform vec4 uB[${N_ROWS}]; uniform vec4 uE[${N_ROWS
         float fres = pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 3.0);
         totalEmissiveRadiance += rimCol * fres * 0.035 * rB.y * (0.6 + 0.4 * smoothstep(-0.2, 0.8, wn.y));`);
   };
-  m.customProgramCacheKey = () => 'uberPBR5';
+  m.customProgramCacheKey = () => 'uberPBR6';
   return m;
 }
 
