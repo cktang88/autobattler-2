@@ -2260,73 +2260,69 @@ export class Fx3D {
     r = clamp(r, 0.3, 9);
     this.lights.pulse(this.eye, x, y + 0.35 + 0.58 * r, z, Math.min(10, 2 + 2.6 * r), 0.24 + 0.065 * r,
       style === 'fire' ? 0xff963b : style === 'emp' ? 0x74cbff : 0xb687ff, q * this.hdr);
-    const lodN = (n: number) => this.lodN(n * q);
+    const kq = 1 / (1 + this.heat * 0.3), h = this.hdr * kq;
+    this.heat += q;
+    const lodN = (n: number) => this.lodN(n * q * (0.55 + 0.45 * kq));
     const fire = style === 'plasma' ? RAMPS.plasma : style === 'emp' ? RAMPS.emp : RAMPS.fireball;
-    const cy = y + 0.1 + r * 0.3;
-    const kq = 1 / (1 + this.heat * 0.3);
-    this.heat += 1;
-    const h = this.hdr;
-    this.add.emit(x, cy, z, 0, 0, 0, 0.09, r * 1.5, r * 1.1, 0, 0, 0, 0, RAMPS.flash, h * kq);
-    // white-hot starburst: a flare and radial spikes that snap out and vanish, then a warm glow that lingers
-    if (q >= 0.7) {
-      this.add.emit(x, cy, z, 0, 0, 0, 0.13, r * 1.9, r * 1.1, 0, 0, 0, 4, RAMPS.flash, h * kq);
-      const nsp = lodN(8 + Math.round(r * 4));
-      for (let i = 0; i < nsp; i++) {
-        const a = (i / nsp) * 6.283 + R(-0.2, 0.2), e = R(0.15, 1.2), sp = R(14, 24) * (0.6 + r * 0.25);
-        this.add.emit(x, cy, z, Math.cos(a) * Math.cos(e) * sp, Math.sin(e) * sp, Math.sin(a) * Math.cos(e) * sp, R(0.08, 0.14), 0.12 + r * 0.04, 0.05, 0, 6, 0, 3, RAMPS.flash, h * kq);
+    const cy = y + 0.1 + r * 0.3, phase = R(0, 6.283);
+    const red = (style === 'fire' ? 1 : style === 'emp' ? 0.16 : 0.64) * h;
+    const green = (style === 'fire' ? 0.39 : style === 'emp' ? 0.68 : 0.28) * h;
+    const blue = (style === 'fire' ? 0.09 : 1) * h;
+    this.add.emit(x, cy, z, 0, 0, 0, 0.09, r * 1.7, r * 0.8, 0, 0, 0, 4, RAMPS.flash, h);
+    this.add.emit(x, cy, z, 0, 0.3, 0, 0.42, r * 1.3, r * 1.9, 0, 0, 0, 0, style === 'fire' ? RAMPS.fire : fire, h * 0.38);
+    if (!air) {
+      this.pools.add(x, z, y + 0.04, r, r * 2.3, 0.42, red, green, blue);
+      if (q >= 1) this.rings.add(x, z, y + 0.07, r * 0.35, r * 2.6, 0.2 + r * 0.03, red * 0.52, green * 0.72, blue * 0.76);
+    }
+    if (style !== 'fire') {
+      // Plasma collapses inward while an EMP spits charge out along the discharge paths.
+      if (style === 'emp') for (let i = 0, n = lodN(3); i < n; i++) this.arcs(x, cy, z, r, r);
+      const n = lodN(10 + r * 4);
+      for (let i = 0; i < n; i++) {
+        const a = phase + i * 6.283 / n, u = Math.cos(a), v = Math.sin(a);
+        const d = style === 'emp' ? 0 : R(0.85, 1.45) * r;
+        const life = R(0.16, 0.34), sp = d ? -d / life : r * R(4, 8);
+        this.add.emit(x + u * d, cy, z + v * d, u * sp, R(0, 2), v * sp, life, 0.084 + r * 0.025, 0.026, 0, 0, 0, 3, fire, h);
+      }
+      this.fire.emit(x, cy, z, WIND_X, 1, WIND_Z, 0.51, r * 1.4, r * 0.42, 1.6, 1, 0, 2, fire, h);
+    } else {
+      // Vent in a few connected jets. Flame and soot roll off each jet with the same momentum.
+      const jets = Math.min(7, lodN(3 + r * 0.85));
+      this.fire.emit(x, cy, z, 0, 1.1 + r * 0.6, 0, 0.85, r, r * 1.86, 0.35, 1, 0.4, 1, fire, h);
+      for (let i = 0; i < jets; i++) {
+        const a = phase + i * 6.283 / jets + R(-0.34, 0.34), e = R(0.24, 1.31);
+        const u = Math.cos(a) * Math.cos(e), v = Math.sin(a) * Math.cos(e), w = Math.sin(e);
+        const sp = r * R(1.5, 3.2), d = r * 0.18;
+        this.tongue(x, cy, z, u, w, v, sp * 0.7, R(4, 8), 0.14, RAMPS.jet, h);
+        this.fire.emit(x + u*d, cy + w*d, z + v*d, u*sp, w*sp + 0.35, v*sp,
+          R(0.62, 1.08), r * 0.48, r * R(1.1, 1.65), R(-1, 1), 3, 0.45, 1 + (i & 1), fire, h * 0.93);
+        this.alpha.emit(x + u*d, cy + w*d, z + v*d, u*sp * 0.48 + WIND_X, w*sp * 0.41 + 0.55, v*sp * 0.48 + WIND_Z,
+          R(1.8, 3.2), r * 0.36, r * R(1.3, 2.15), R(-0.6, 0.6), 1, 0.23, 1 + (i & 1), RAMPS.blastSmoke);
+        for (let j = 0; j < 5; j++) {
+          const speed = R(5, 12) + r * 1.65;
+          this.add.emit(x, cy, z, u*speed + R(-2, 2), w*speed, v*speed + R(-2, 2), R(0.26, 0.87), 0.068 + r * 0.016, 0.021, 0, 1.2, -14, 3, RAMPS.spark, h);
+        }
+      }
+      if (q >= 0.7) this.firebrands(x, cy, z, Math.min(9, lodN(2 + r * 2)), r);
+      if (!air) for (let i = 0, n = lodN(5 + r * 2); i < n; i++) {
+        const a = phase + i * 6.283 / n, sp = r * R(3, 5);
+        this.puff(x, 0.14, z, Math.cos(a) * sp, R(0, 0.55), Math.sin(a) * sp, R(0.72, 1.28), r * 0.34, r * 1.12, R(-0.5, 0.5), 3, 0, 1 + (i & 1), this.dust);
       }
     }
-    this.add.emit(x, cy, z, 0, 0.3, 0, 0.4, r * 1.3, r * 1.7, 0, 0, 0, 0, RAMPS.fire, h * 0.22 * kq);
-    if (style === 'fire') this.firebrands(x, cy, z, lodN(3 + Math.round(r * 4)), r);
-    if (!air) this.pools.add(x, z, y + 0.04, r * 1.0, r * 2.3, 0.42, 0.85 * h * kq, 0.42 * h * kq, 0.12 * h * kq);
-    // fireball: lobed flipbook puffs that expand, cool from the outside in and roll over into soot
-    const nf = lodN(3 + Math.round(r * 2.2));
-    for (let i = 0; i < nf; i++) {
-      const a = Math.random() * 6.283, d = r * 0.38 * Math.sqrt(Math.random()), sp = r * R(0.5, 1.5);
-      this.fire.emit(x + Math.cos(a) * d, cy + R(-0.15, 0.35) * r, z + Math.sin(a) * d, Math.cos(a) * sp * 0.5, R(0.3, 1.1) * r * 0.7 + 0.3, Math.sin(a) * sp * 0.5,
-        R(0.8, 1.25) * (0.85 + r * 0.08), r * R(0.9, 1.3), r * R(1.9, 2.6), R(-0.4, 0.4), 2.2, 0.35, 1 + (i & 1), fire, h * (0.6 + 0.4 * kq));
-    }
-    // smoke column: fades in as the fire dies, rises, spreads and drifts off with the breeze
-    const ns = lodN(1 + Math.round(r * 0.8));
-    for (let i = 0; i < ns; i++) {
-      const a = Math.random() * 6.283, d = Math.random() * r * 0.45;
-      this.alpha.emit(x + Math.cos(a) * d, cy + R(0, 0.4) * r, z + Math.sin(a) * d, R(-0.3, 0.3) + WIND_X * 2, R(0.6, 1.3) + r * 0.2, R(-0.3, 0.3) + WIND_Z * 2,
-        R(2.6, 4.4) * (0.8 + r * 0.1), r * R(0.7, 0.95), r * R(2.2, 3.2), R(-0.25, 0.25), 0.6, 0.12, 1 + (i & 1), style === 'fire' ? RAMPS.blastSmoke : RAMPS.smokeLight);
-    }
-    // ground-hugging dust shove
-    const nd = air ? 0 : lodN(4 + Math.round(r * 3));
-    for (let i = 0; i < nd; i++) {
-      const a = (i / nd) * 6.283 + Math.random() * 0.4, sp = r * R(2.2, 4.2);
-      this.puff(x, 0.14, z, Math.cos(a) * sp, R(0, 0.4), Math.sin(a) * sp, R(0.8, 1.4), r * 0.45, r * 1.3, R(-0.5, 0.5), 3.4, 0, 1 + (i & 1), this.dust);
-    }
-    // a tan dust dome billowing out around the fireball (not thinned like the puffs, so it reads behind the fire)
-    const nm = air || q < 0.7 ? 0 : lodN(3 + Math.round(r * 1.5));
-    for (let i = 0; i < nm; i++) {
-      const a = (i / nm) * 6.283 + Math.random() * 0.5, sp = r * R(1.6, 2.6);
-      this.alpha.emit(x + Math.cos(a) * r * 0.3, 0.2 + r * 0.25, z + Math.sin(a) * r * 0.3, Math.cos(a) * sp, R(0.3, 0.9), Math.sin(a) * sp, R(1.1, 1.7), r * 0.9, r * 2.1, R(-0.3, 0.3), 2.6, 0, 1 + (i & 1), this.dust);
-    }
-    // hot spark streaks flung out in every direction
-    const nk = lodN(10 + Math.round(r * 8));
-    for (let i = 0; i < nk; i++) {
-      const a = Math.random() * 6.283, e = R(0.1, 1.3), sp = R(4, 11) + r * 2;
-      this.add.emit(x, cy, z, Math.cos(a) * Math.cos(e) * sp, Math.sin(e) * sp + 1, Math.sin(a) * Math.cos(e) * sp, R(0.35, 0.8), 0.06 + r * 0.02, 0.03, 0, 0.7, -9, 3, RAMPS.spark, h);
-    }
-    // one crisp shock ring, quick (secondary blasts of a chain don't add their own)
-    if (q >= 1 && !air) this.rings.add(x, z, y + 0.07, r * 0.35, r * 2.4, 0.24 + r * 0.03, 0.6 * h * kq, 0.56 * h * kq, 0.5 * h * kq);
     if (debris) {
-      const nc = this.lodN(3 + Math.round(r * 2));
+      const nc = lodN(3 + Math.round(r * 2));
       for (let i = 0; i < nc; i++) {
         const a = Math.random() * 6.283, sp = R(1.5, 4.5) + r * 1.2;
         this.debris.add(x, cy, z, Math.cos(a) * sp, R(4, 9) + r * 0.7, Math.sin(a) * sp, R(0.08, 0.18) * (0.7 + r * 0.3), paintChip(paint, this.dirtRgb), Math.random() < 0.6 ? R(0.5, 1) : 0);
       }
     }
-    if (r > 3.2) {
+    if (style === 'fire' && r > 3.2 && q >= 1) {
       // titan-scale: a column of fire climbing out of the blast and a slow, wide dust wave
       const nc = lodN(5 + Math.round(r));
       for (let i = 0; i < nc; i++) {
         const k = i / nc;
         this.fire.emit(x + R(-0.3, 0.3) * r * 0.3, cy + k * r * 0.5, z + R(-0.3, 0.3) * r * 0.3, R(-0.2, 0.2), R(1.2, 2.2) + k * r * 0.5, R(-0.2, 0.2),
-          R(1.3, 1.9), r * R(0.4, 0.6), r * R(1.0, 1.4), R(-0.3, 0.3), 1.0, 0.1, 1 + (i & 1), fire, h * kq);
+          R(1.3, 1.9), r * R(0.4, 0.6), r * R(1.0, 1.4), R(-0.3, 0.3), 1.0, 0.1, 1 + (i & 1), fire, h);
         this.puff(x, cy + k * r * 0.6, z, R(-0.3, 0.3) + WIND_X * 2, R(1.2, 2.2) + k * r * 0.4, R(-0.3, 0.3) + WIND_Z * 2, R(4, 6), r * 0.5, r * R(1.6, 2.4), R(-0.2, 0.2), 0.5, 0.05, 1 + (i & 1), RAMPS.blastSmoke);
       }
       const nw = air ? 0 : lodN(10 + Math.round(r * 2));
@@ -2338,7 +2334,7 @@ export class Fx3D {
     }
     if (!air) this.addScorch(x, z, r * R(1.0, 1.35));
     this.trauma = Math.min(1, this.trauma + 0.05 + r * 0.07);
-    if (r > 3.2) this.flashA = Math.min(1, this.flashA + Math.min(0.55, (r - 3) * 0.14));
+    if (style === 'fire' && r > 3.2 && q >= 1) this.flashA = Math.min(1, this.flashA + Math.min(0.25, (r - 3) * 0.08));
   }
 
   /** n burning chunks flung out of a blast of radius r: they arc, bounce once or twice and burn out (see update) */
@@ -2354,15 +2350,17 @@ export class Fx3D {
   bigExplosion(x: number, z: number, size: number, y = 0, paint?: readonly [number, number, number], air = false): void {
     const r = 0.6 + size * 0.7;
     this.explosion(x, z, r, 'fire', y, true, 1, paint, air);
-    const stages = Math.min(8, Math.max(0, size - 1) * 2);
+    // Ammunition cooks off progressively along a fracture through the hull.
+    const stages = size <= 1 ? 0 : Math.min(5, this.lodN((size - 1) * 1.6 / (1 + this.heat * 0.12)));
+    const axis = R(0, 6.283);
     for (let i = 0; i < stages; i++) {
-      const t = 0.12 + i * 0.17 + R(0, 0.1);
-      const a = Math.random() * 6.283, d = Math.random() * size * 0.45;
-      this.later.push({ t: this.time + t, fn: () => this.explosion(x + Math.cos(a) * d, z + Math.sin(a) * d, r * R(0.4, 0.75), 'fire', y, true, 0.7, paint, air) });
+      const t = 0.1 + i * 0.145 + R(0, 0.055);
+      const a = axis + R(-0.2, 0.2), d = size * ((i + 0.5) / stages - 0.5);
+      const secondary = r * R(0.38, 0.63);
+      this.later.push({ t: this.time + t, fn: () => this.explosion(x + Math.cos(a) * d, z + Math.sin(a) * d, secondary, 'fire', y, i === 0, 0.56, paint, air) });
     }
-    if (size >= 4) {
-      this.later.push({ t: this.time + 0.25 + stages * 0.17, fn: () => { this.explosion(x, z, r * 1.25, 'fire', y, true, 1, paint, air); this.trauma = Math.min(1, this.trauma + 0.35); this.flashA = Math.min(1, this.flashA + 0.45); } });
-    }
+    if (size >= 4) this.later.push({ t: this.time + 0.21 + stages * 0.145,
+      fn: () => this.explosion(x, z, r * 1.13, 'fire', y, true, 1, paint, air) });
   }
 
   /** A hull blown apart (wreck level 2-3): n pieces of scrap up to `reach` cells out that stay on the field, plus a
