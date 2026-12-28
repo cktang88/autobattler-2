@@ -18,7 +18,7 @@ import { registerChassis, type ChassisCtx, type ChassisOut, type MountSpec } fro
 import { block, both, collar } from './shapes.ts';
 import { frustum, ngon } from './tanks-kit.ts';
 import { exhaustBox, fineFor, frame, piston, recessPanel } from './hs-kit.ts';
-import { applique, sight, radiator } from './vehicle-fittings.ts';
+import { castShell, applique, sight, radiator } from './vehicle-fittings.ts';
 import { hose, handrail } from './hs-kit.ts';
 import { frustumPlates, grille, ringSeat } from './hs-kit-vehicles.ts';
 
@@ -205,17 +205,39 @@ function bastion(c: ChassisCtx): ChassisOut {
   // ---- pelvis: dark belly, team lower hull with a sloped glacis, light deck plates, low ram + lamps at the nose
   block(b, kit.mech, -0.02 * kx, y0, 0, 1.86 * kx, wi * 2, yt - y0 + 0.04, { top: [0.97, 0.94], ch: 0.1, bev: 0.03, bot: 0.04 });
   block(b, kit.armor, -0.02 * kx, yt - 0.06 * k, 0, 1.3 * kx, 1.18 * kz, pY - yt + 0.06 * k, { top: [0.88, 0.9], ch: 0.14 * k, bev: 0.03 * k });
-  block(b, kit.armor2, 0.86 * kx, y0 + 0.02 * k, 0, 0.32 * kx, 1.0 * kz, yt - y0 + 0.02 * k, { top: [0.4, 0.92], shift: [-0.1 * kx, 0], ch: 0.06 * k, bev: 0.02 * k, bot: 0.02 * k });
+  // A recessed central chin between independent, forward-thrusting shoulder rams.
+  const keelY = yt - y0;
+  castShell(b,kit.armor2,[0,y0,0],[kx,keelY,kz],[
+    [0.385,0.12,1.08,0.513],[0.608,0.049,1.19,0.516],[0.834,0.077,0.86,0.394],[0.973,0.154,0.51,0.285],
+  ]);
   both((s) => {
-    block(b, kit.shell, 0.52 * kx, pY - 0.005, s * 0.42 * kz, 0.4 * kx, 0.36 * kz, 0.04 * k, { top: [0.84, 0.86], ch: 0.04 * k, bev: 0.015 * k });
-    pbox(b, kit.lamp, 0.03 * k, 0.05 * k, 0.12 * k, 0.99 * kx, yt - 0.04 * k, s * 0.3 * kz);
+    const bow: V3 = [0,yt,0], sideScale: V3 = [kx,k,s*kz];
+    castShell(b,kit.armor2,bow,sideScale,[
+      [0.294,-0.035,0.163,0.129,0.45],[0.482,-0.066,0.191,0.2,0.494],
+      [0.747,-0.134,0.203,0.23,0.552],[0.924,-0.146,0.12,0.191,0.56],
+      [1.18,-0.111,0.017,0.118,0.526],[1.246,-0.087,-0.028,0.078,0.511],
+    ]);
+    castShell(b,kit.shell,bow,sideScale,[
+      [0.386,0.091,0.154,0.124,0.496],[0.593,0.073,0.269,0.209,0.519],
+      [0.754,0.059,0.258,0.205,0.549],[0.971,0.032,0.177,0.16,0.554],
+      [1.192,-0.017,0.059,0.112,0.526],
+    ]);
+    pbox(b,kit.lamp,0.035*k,0.039*k,0.146*kz,1.189*kx,yt+0.017*k,s*0.528*kz);
+    piston(b,kit,[0.326*kx,pY,s*0.341*kz],[0.954*kx,yt+0.02*k,s*0.393*kz],0.052*k,0.52,false);
   });
   // track hoods: layered armour over each track run (dark guard, team hood, light rail cap) with a glow strip
   const wX0 = -0.94 * kx, wX1 = 0.38 * kx, wl = wX1 - wX0, wz = Math.max(wi + 0.2 * k, 0.8 * kz), ww = 0.36 * kz;
   both((s) => {
-    block(b, kit.armor2, (wX0 + wX1) / 2, yt + 0.02 * k, s * wz, wl, ww, 0.1 * k, { top: [0.97, 0.86], shift: [0, -s * 0.02 * k], ch: 0.06 * k, bev: 0.02 * k });
-    block(b, kit.armor, (wX0 + wX1) / 2 - 0.04 * k, yt + 0.11 * k, s * (wz - 0.02 * k), wl * 0.9, ww * 0.82, 0.08 * k, { top: [0.9, 0.78], shift: [-0.03 * k, -s * 0.02 * k], ch: 0.06 * k, bev: 0.025 * k });
-    block(b, kit.shell, (wX0 + wX1) / 2 - 0.1 * k, yt + 0.185 * k, s * (wz - 0.05 * k), wl * 0.5, ww * 0.38, 0.035 * k, { top: [0.9, 0.8], ch: 0.03 * k, bev: 0.012 * k });
+    const flank: V3 = [0,yt,s*wz], scale: V3 = [kx,k,s*kz];
+    castShell(b,kit.armor2,flank,scale,[
+      [-1.09,0.049,0.172,0.08,-0.052],[-0.876,-0.063,0.243,0.186],
+      [-0.469,-0.069,0.193,0.201],[-0.032,-0.043,0.163,0.199],[0.327,0.014,0.094,0.129],
+    ]);
+    castShell(b,kit.armor,flank,scale,[
+      [-1.132,0.154,0.264,0.074,-0.083],[-0.891,0.089,0.346,0.156,-0.023],
+      [-0.674,0.074,0.333,0.173],[-0.256,0.08,0.205,0.138],[0.181,0.053,0.112,0.092],
+    ]);
+    grille(b,kit,frame([-0.741*kx,yt+0.328*k,s*wz],[0.192,1,0]),0.287*kx,0.215*kz,0.037*k,4);
     // Heavy track guards hang off outriggers below the reactors. Each end has a reinforced bash plate.
     applique(b,kit,[(wX0+wX1)/2,yt-0.018*k,s*(wz+ww*0.49)],wl,0.275*k,0.082*k,4,kit.armor2);
     block(b,kit.mech,0.578*kx,yt-0.085*k,s*wz,0.395*kx,ww*1.1,0.184*k,{ch:0.073*k,bot:0.03*k});

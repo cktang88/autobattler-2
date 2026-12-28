@@ -19,7 +19,7 @@ import type { Kit, MatLike } from '../materials.ts';
 import { registerChassis, type ChassisCtx, type ChassisOut, type Hip, type MountSpec } from './registry.ts';
 import { beam, block, both, collar, type BlockOpts } from './shapes.ts';
 import { cableBundle, fineFor, jointDrum, piston } from './hs-kit.ts';
-import { applique, sight, radiator } from './vehicle-fittings.ts';
+import { castShell, applique, sight, radiator } from './vehicle-fittings.ts';
 import { frame, hose, crewHatch } from './hs-kit.ts';
 import { grille, ringSeat } from './hs-kit-vehicles.ts';
 import type { Bld } from '../geo.ts';
@@ -99,8 +99,19 @@ function riot(c: ChassisCtx): ChassisOut {
   // ---- gun shoulder: layered armour mass climbing from the shoulder line straight up into the gun collar
   const tw = R * 1.0;
   const gz = hz + hs * 0.05 * kz; // the mass leans slightly outboard under the gun
-  block(b, kit.armor2, hx, tY - 0.22 * k, gz, 1.5 * kx, 1.24 * kz, 0.3 * k, { top: [0.96, 0.94], ch: 0.14 * k, bev: 0.03 * k });
-  block(b, kit.armor, hx + 0.02 * kx, tY + 0.06 * k, gz, 1.4 * kx, 1.12 * kz, seatY - tY - 0.1 * k, { top: [0.64, 0.68], shift: [-0.02 * kx, hz - gz], mid: [[0.45, 0.9, 0.92]], ch: 0.16 * k, bev: 0.04 * k });
+  // Hunch the gun side over the recessed waist. The narrow tail extends aft over the backpack.
+  const root: V3 = [hx,tY,gz], gunScale: V3 = [kx,k,hs*kz];
+  castShell(b,kit.armor2,root,gunScale,[
+    [-0.928,-0.042,0.157,0.201,0.036],[-0.679,-0.172,0.238,0.51],
+    [-0.203,-0.27,0.193,0.619],[0.273,-0.241,0.118,0.6],
+    [0.615,-0.202,0.095,0.488],[0.808,-0.181,-0.021,0.292],
+  ]);
+  castShell(b,kit.armor,root,gunScale,[
+    [-1.017,0.116,0.253,0.158,0.19],[-0.786,0.073,0.348,0.402,0.084],
+    [-0.473,0.057,0.416,0.544],[-0.126,0.052,0.416,0.552],
+    [0.26,0.052,0.405,0.506],[0.536,0.003,0.241,0.427],
+    [0.696,-0.064,0.071,0.305],
+  ]);
   // bone cheek plate on the outboard slope, a glow strip under it, a dark collar band under the gun
   block(b, kit.shell, hx + 0.06 * kx, tY + 0.14 * k, hz + hs * 0.42 * kz, 0.95 * kx, 0.12 * kz, seatY - tY - 0.34 * k, { top: [0.78, 0.5], shift: [-0.04 * kx, -hs * 0.1 * kz], ch: 0.05 * k, bev: 0.02 * k });
   pbox(b, kit.glow, 0.8 * kx, 0.045 * k, 0.04 * k, hx + 0.04 * kx, tY + 0.08 * k, hz + hs * 0.56 * kz);
@@ -139,19 +150,34 @@ function riot(c: ChassisCtx): ChassisOut {
   jointDrum(b, kit, el, 0.12 * k, 0.28 * k, 'z');
   beam(b, kit.mech, el, wr, 0.15 * k, 0.14 * k);
   beam(b, kit.armor, [el[0] + 0.04 * kx, el[1] + 0.06 * k, el[2] + os * 0.04 * k], [wr[0] - 0.06 * kx, wr[1] + 0.05 * k, wr[2] + os * 0.06 * k], 0.21 * k, 0.12 * k, [0, 0, os]);
-  // pauldron: three stacked plates with offset edges (dark base, team shell, bone cap)
-  block(b, kit.armor2, sh[0] - 0.02 * kx, sh[1] - 0.2 * k, sh[2] + os * 0.02 * k, 0.62 * kx, 0.52 * kz, 0.28 * k, { top: [0.86, 0.8], ch: 0.1 * k, bev: 0.03 * k });
-  block(b, kit.armor, sh[0] - 0.04 * kx, sh[1] + 0.02 * k, sh[2] + os * 0.05 * k, 0.58 * kx, 0.48 * kz, 0.17 * k, { top: [0.72, 0.7], shift: [-0.02 * kx, os * 0.03 * k], ch: 0.1 * k, bev: 0.035 * k });
-  block(b, kit.shell, sh[0] - 0.06 * kx, sh[1] + 0.16 * k, sh[2] + os * 0.06 * k, 0.36 * kx, 0.3 * kz, 0.07 * k, { top: [0.7, 0.66], ch: 0.07 * k, bev: 0.025 * k });
-  pbox(b, kit.glow, 0.34 * kx, 0.04 * k, 0.03 * k, sh[0] - 0.02 * kx, sh[1] - 0.08 * k, sh[2] + os * 0.27 * kz);
+  // Armoured shoulder: crescent-shaped spine over the arm, with the exposed axle below the raised rear edge.
+  const shoulderScale: V3 = [kx,k,os*kz];
+  castShell(b,kit.armor2,sh,shoulderScale,[
+    [-0.596,-0.091,0.113,0.12,-0.059],[-0.299,-0.206,0.185,0.274],
+    [0.02,-0.211,0.096,0.283],[0.283,-0.163,0.023,0.262],
+    [0.483,-0.179,-0.081,0.126,-0.026],
+  ]);
+  castShell(b,kit.armor,sh,shoulderScale,[
+    [-0.688,0.087,0.162,0.09,-0.127],[-0.521,0.044,0.246,0.213,-0.048],
+    [-0.32,0.027,0.298,0.266,0.058],[-0.107,-0.005,0.252,0.282,0.083],
+    [0.109,-0.055,0.151,0.271,0.094],[0.364,-0.108,0.013,0.167,0.059],
+    [0.517,-0.162,-0.086,0.102],
+  ]);
+  castShell(b,kit.shell,sh,shoulderScale,[
+    [-0.563,0.177,0.237,0.097,0.037],[-0.312,0.225,0.332,0.163,0.086],
+    [-0.13,0.187,0.288,0.147,0.122],[0.173,0.059,0.134,0.096,0.138],
+  ]);
+  jointDrum(b,kit,[sh[0]-0.049*kx,sh[1]-0.072*k,sh[2]+os*0.27*kz],0.164*k,0.154*k,'z');
+  grille(b,kit,frame([sh[0]-0.273*kx,sh[1]+0.104*k,sh[2]+os*0.328*kz],[0,0.26,os]),0.269*kx,0.174*k,0.037*k,3);
   // the shield: one curved wall of three tight segments wrapping the shield side, leaning back, layered (dark
   // backing, team face plate, bone top band), a glowing vision slit and a steel cutting edge along the bottom
-  const sH = ya + 0.9 * k, sY0 = 0.05 * k, sh2 = sH - sY0;
-  let P: P2[] = [[0.9, 0.3], [1.04, 0.74], [1.04, 1.2], [0.86, 1.58]];
+  const sH = ya + 0.9 * k, sY0 = 0.05 * k;
+  let P: P2[] = [[0.899, 0.271], [1.226, 0.727], [1.256, 1.218], [0.825, 1.648]];
   P = P.map(([x, z]) => [x * kx, os * z * kz] as P2);
   if (os < 0) P.reverse(); // local z must run toward +z so the face (local +x) points forward
   for (let i = 0; i < 3; i++) {
     const [x0, z0] = P[i], [x1, z1] = P[i + 1];
+    const sh2 = (sH - sY0) * (i === 1 ? 1.083 : 0.912);
     const len = Math.hypot(x1 - x0, z1 - z0) * 1.08, yaw = Math.atan2(x1 - x0, z1 - z0);
     const M = new THREE.Matrix4().makeRotationY(yaw).multiply(new THREE.Matrix4().makeRotationZ(0.14)).setPosition((x0 + x1) / 2, sY0 + sh2 / 2, (z0 + z1) / 2);
     const put = (mat: MatLike, l: number, h: number, w: number, dx: number, dy: number, bev: number) =>
@@ -174,8 +200,8 @@ function riot(c: ChassisCtx): ChassisOut {
     });
   }
   // shield bracing: forearm clamp to the shield back + a ram to its top
-  beam(b, kit.mech, wr, [0.94 * kx, wr[1] + 0.02 * k, wr[2]], 0.2 * k, 0.18 * k);
-  piston(b, kit, [el[0], el[1] + 0.1 * k, os * 0.8 * kz], [0.9 * kx, sH - 0.14 * k, os * 0.8 * kz], 0.032 * k, 0.5, fine);
+  beam(b, kit.mech, wr, [1.19 * kx, wr[1] + 0.02 * k, wr[2]], 0.2 * k, 0.18 * k);
+  piston(b, kit, [el[0], el[1] + 0.1 * k, os * 0.8 * kz], [1.106 * kx, sH - 0.14 * k, os * 0.8 * kz], 0.032 * k, 0.5, fine);
   // Shield arm umbilical and protected gunner's optics opposite the shield.
   hose(b, kit, [sh[0],sh[1],os*1.35*kz], [wr[0],wr[1],os*1.18*kz], 0.029*k, 0.29);
   sight(b, kit, [hdx+0.03*kx,hdy+0.18*k,hdz],0.27*k,kit.armor2);
