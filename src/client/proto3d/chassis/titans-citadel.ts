@@ -1,6 +1,6 @@
 // Mobile command ship. Two forward XL pits, a stepped bridge with a
 // superfiring L seat, two radar galleries and a bow defence gun.
-import { bogieBridges } from './capital.ts';
+import { bogieBridges, mantle } from './capital.ts';
 import { weldedPlate } from './vehicle-fittings.ts';
 import type { P2, V3 } from '../geo.ts';
 import type { Lift } from '../mobility/air.ts';
@@ -35,7 +35,7 @@ function citadel(c: ChassisCtx): ChassisOut {
   const towers: V3[] = [];
   const GX = .45 * L - .3 * k, gTop = deckY + .031 * k, yB = deckY + .37 * k;
   const hull = mirror([[4.6, 0], [4.42, -1.81], [3.019, -3.881], [1.893, -4.04],
-  [-2.91, -4.04], [-4.345, -2.855], [-4.493, 0]]).map(([x, z]): P2 => [x * kx, z * kz]);
+  [.731,-3.122],[-.87,-3.122],[-2.91, -4.04], [-4.345, -2.855], [-4.493, 0]]).map(([x, z]): P2 => [x * kx, z * kz]);
   const waist = yt + .527 * k;
   planLoftT(b, kit.mech, hull, [[y0 - .211 * k, .696], [yt + .061 * k, .867], [waist, .979]]);
   planLoftT(b, kit.armor2, hull, [[waist - .126 * k, .947], [waist + .096 * k, 1], [deckY - .129 * k, .966], [deckY, .917]]);
@@ -113,9 +113,22 @@ function citadel(c: ChassisCtx): ChassisOut {
       piston(b, kit, [f * 1.003 * kx, yt + .54 * k, s * 3.846 * kz],
         [px - f * .237 * k, yt + .27 * k, s * 4.425 * kz], .108 * k, .62, fine);
     }
-    recessPanel(b, kit, frame([0, yt + 1.045 * k, s * 3.995 * kz], [0, .095, s]),
-      2.097 * k, .513 * k, .073 * k, { slats: 10, frame: kit.joint });
+    recessPanel(b, kit, frame([0, yt + 1.045 * k, s * 3.106 * kz], [0, .095, s]),
+      1.403 * k, .513 * k, .073 * k, { slats: 10, frame: kit.joint });
   }
+  // The listening galleries cantilever aft off two separate spars.
+  // Their wing tips carry the low-frequency receivers clear of the keep.
+  both(s => {
+    mantle(b,kit.mech,[[-5.989,.764,6.005,.404,.402],[-4.337,.939,5.719,.586,.572],
+      [-2.439,.906,4.418,.556,.779],[-1.379,.481,3.405,.337,.423]],k,yt,s);
+    mantle(b,kit.armor,[[-6.483,.718,5.948,.201,.253],[-5.097,.861,5.996,.571,.697],
+      [-3.742,1.037,5.554,.754,.722],[-2.641,1.091,4.912,.759,.751],[-1.427,.788,3.776,.474,.589]],k,yt,s);
+    mantle(b,kit.shell,[[-5.289,1.22,6.162,.162,.233],[-3.937,1.623,5.738,.243,.493],
+      [-2.952,1.697,5.054,.227,.436],[-1.694,1.186,3.948,.137,.237]],k,yt,s);
+    piston(b,kit,[-2.79*kx,yt+1.161*k,s*3.788*kz],[-5.224*kx,yt+.947*k,s*5.825*kz],.172*k,.57,fine);
+    intercooler(b,kit,-3.814*kx,yt+1.774*k,s*5.613*kz,.871*k,.612*k,.145*k,true);
+    director(b,kit,-5.069*kx,yt+1.264*k,s*5.902*kz,.386*k);
+  });
   // Welded superstructure. An inclined bridge wraps the gun deck. The
   // dark glass band sits under the roof and is divided by armoured mullions.
   const keepX = -1.524 * kx;

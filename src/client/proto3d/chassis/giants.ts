@@ -78,6 +78,17 @@ function leviathan(c: ChassisCtx): ChassisOut {
   both(s => {
     mantle(b,kit.armor, [[2.04,0.31,0.81,0.25,0.32],[2.91,0.46,0.68,0.49,0.39],
       [3.87,0.61,0.33,0.36,0.26],[4.68,0.68,0.05,0.23,0.05]],k,yt,s);
+    // Folded splinter belts stand away from the hull on a pair of
+    // trapezoidal outriggers, pinching in to a knife edge at the bow.
+    mantle(b,kit.armor2,[[-1.217,.283,2.942,.147,.109],[-.631,.431,2.953,.349,.267],
+      [1.124,.274,2.894,.436,.294],[2.642,.237,2.518,.359,.256],[3.746,.331,1.983,.163,.116]],k,yt,s);
+    mantle(b,kit.armor,[[-.768,.597,3.015,.142,.119],[.323,.626,3.041,.293,.21],
+      [1.641,.527,2.909,.247,.207],[3.066,.488,2.383,.173,.147],[3.658,.443,2.063,.058,.061]],k,yt,s);
+    for (const x of [-.709,1.973]) {
+      beam(b,kit.mech,[x*k,yt+.261*k,s*1.637*k],[(x+.372)*k,yt+.292*k,s*(x>0?2.622:2.971)*k],.261*k,.341*k);
+      piston(b,kit,[(x-.267)*k,yt+.557*k,s*1.786*k],[(x+.389)*k,yt+.529*k,s*(x>0?2.658:2.921)*k],.078*k,.627,fine);
+    }
+    sight(b,kit,[2.231*k,yt+.635*k,s*2.692*k],.334*k);
     // Two swept exhaust trunks split around the aft launcher. The outer
     // elbows are tied into the hull by diagonal compression members.
     mantle(b,kit.mech, [[-4.01,1.92,1.89,0.21,0.21],[-3.36,1.22,1.57,0.89,0.48],
