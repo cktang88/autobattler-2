@@ -110,6 +110,25 @@ export function siegeplat(c: ChassisCtx): ChassisOut {
   b.cylb(kit.joint,race,.052,.009,p(tx,.788,0),'y',36);
   b.cylb(kit.mech,race*.977,.087,.012,p(tx,.824,0),'y',36);
 
+  // External race retainers. Segments stop short of the two shoulder
+  // rails, leaving the silver race visible under the rotating gun fork.
+  for (const side of [-1,1]) {
+    for (const offset of [-.47,0,.47]) {
+      const arc: V3[][] = [];
+      for (let i=0; i<=5; i++) {
+        const a = offset + (i/5-.5)*.423;
+        const point = (r:number,h:number) => p(tx+Math.sin(a)*r,h,side*Math.cos(a)*r);
+        arc.push([point(race,.689),point(race+.114,.653),point(race+.109,.759),
+          point(race+.083,.791),point(race,.791)]);
+      }
+      b.loft(kit.armor,arc);
+    }
+    // Covers follow the descending glacis, leaving a slot for the sight.
+    const cheek = frame(p(1.614,.514,side*.709),[.49,.95,side*.19],[1,-.51,0]);
+    armorPlate(b,kit,kit.armor2,cheek,trapP(.521,.203,.274,.037),.039,{standoff:.024});
+    if (fine) boltRow(b,kit,cheek,-.181,.181,0,3,.015,.066);
+  }
+
   // Rear module split along a service passage. Port carries protected
   // charge bins, starboard carries the engine with two screened fans.
   both(s => {
@@ -142,7 +161,20 @@ export function siegeplat(c: ChassisCtx): ChassisOut {
     block(b,kit.mech,-.393,y+.283,0,.538,.618,.222,{ch:.074,bev:.02});
     crewHatch(b,kit,frame(p(-.388,.502,0),up),.226,fine);
   }
-  if (fine) antenna(b,kit,-1.978,y+.698,-.227,.48,.012,[-.44,0,-.12]);
+  // Split powerplant service hatch and recessed reverse lamps.
+  const stern = frame(p(-2.137,.217,0),[-1,.127,0],[0,0,1]);
+  armorPlate(b,kit,kit.mech,stern,rectP(.522,.515,.064),.056,{standoff:.027});
+  armorPlate(b,kit,kit.armor,frame(p(-2.226,.225,0),[-1,.127,0],[0,0,1]),
+    rectP(.424,.403,.046),.043,{standoff:.014});
+  both(s => {
+    block(b,kit.mech,-2.185,y+.184,s*.707,.146,.209,.143,{ch:.024,bev:.012});
+    b.box(kit.lamp,.021,.036,.132,-2.263,y+.247,s*.707,.008);
+    if (fine) {
+      b.cylb(kit.joint,.026,.156,.005,p(-2.264,.061,s*.154-.078),'z',12);
+      b.box(kit.joint,.044,.053,.061,-2.297,y+.344,s*.132,.007);
+    }
+  });
+  if (fine) antenna(b,kit,-1.978,y+.698,-.227,.29,.012,[-.44,0,-.12]);
   return {
     custom:true, dressed:true, top:seat,
     deckAt(x,z) {
