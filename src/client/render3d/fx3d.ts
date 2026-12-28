@@ -176,7 +176,7 @@ const fxView = {
 /** Particle tiles (emit `tex`): 0 glow, 1 + 2 billowing puff (fire pool: fireball flipbook, otherwise smoke flipbook;
  *  2 is the mirrored variant), 3 spark (a streak stretched along its velocity once the atlas is in), 4 star flare,
  *  6 muzzle tongue (a flame petal rooted at its position, pointing along its velocity, |velocity| = length / width;
- *  it does not move). */
+ *  it does not move), 7 ejecta, 8 rising sheet of burning fuel. */
 class Particles {
   readonly mesh: THREE.Mesh;
   n = 0;
@@ -240,7 +240,17 @@ class Particles {
               tile = 5.0; // streak sprite
             }
           }
-          if (tile > 6.5) {
+          if (tile > 7.5) {
+            // Resolve buoyancy in the camera plane. At steep camera pitches
+            // the same flame is seen end-on, close to a round pocket of gas.
+            vec2 drift = (viewMatrix * vec4(iVel, 0.0)).xy;
+            float speed = length(drift);
+            ay = speed > 0.01 ? drift / speed : vec2(0.0, 1.0);
+            ax = vec2(ay.y, -ay.x);
+            q.x *= 1.24;
+            q.y *= 1.0 + min(1.34, speed * (0.54 + 0.18 * c));
+            q.y += 0.25 * iSR.x;
+          } else if (tile > 6.5) {
             // Ejecta fans follow projected velocity, with a short tail trailing
             // the head. Particles keep their world-space ballistic trajectory.
             vec2 vel = (viewMatrix * vec4(iVel, 0.0)).xy;
@@ -264,7 +274,7 @@ class Particles {
           vec2 o = ax * q.x + ay * q.y;
           vec3 wp = iPos + right * o.x + up * o.y;
           gl_Position = projectionMatrix * modelViewMatrix * vec4(wp, 1.0);
-          vRot = ax;
+          vRot = tile > 7.5 ? vec2(c, s) : ax;
           // Sample the two transient lights at billboard corners. Wrap the
           // flash through smoke without another translucent pass.
           vSpill = vec3(0.0);
@@ -293,7 +303,25 @@ class Particles {
         }
         void main() {
           vec3 rgb = vCol.rgb; float a;
-          if (vTile > 6.5) {
+          if (vTile > 7.5) {
+            // Fuel carried up through a twisting shear layer. Erode the
+            // edges first, leaving separated ribbons at the cooling tip.
+            vec2 q = vec2(vUv.x * 2.0 - 1.0, vUv.y);
+            vec2 flow = vUv * vec2(0.74, 0.56) + vRot - vec2(0.0, vT * 1.24);
+            float bend = texture2D(uNoise, flow * 0.59).r - 0.5;
+            float billow = texture2D(uNoise, flow + vec2(0.45, 0.19) * bend).r - 0.5;
+            float wisps = texture2D(uNoise, flow * vec2(3.5, 1.8) + billow * 0.48).r - 0.5;
+            float flank = abs(q.x + (0.22 + q.y) * (bend * 1.06 + billow * 0.57));
+            float fuel = 0.91 - q.y * 0.77 - flank * (1.14 + q.y * 0.28)
+                       + billow * 1.02 + wisps * 0.86 - vT * 0.33;
+            fuel -= 0.74 * (1.0 - smoothstep(0.0, 0.27, q.y + 0.2 * wisps));
+            float flame = smoothstep(0.04, 0.62, fuel);
+            float core = smoothstep(0.54, 0.92, fuel);
+            vec2 border = smoothstep(vec2(0.0), vec2(0.16, 0.26), 0.5 - abs(vUv - 0.5));
+            a = smoothstep(-0.15, 0.35, fuel) * border.x * border.y * vCol.a * clamp(vSoft, 0.0, 1.0);
+            rgb *= mix(vec3(0.32, 0.034, 0.005), vec3(0.91, 0.39, 0.12), flame);
+            rgb += core * vec3(0.52, 0.86, 0.38) * min(1.0, rgb.r);
+          } else if (vTile > 6.5) {
             // Coarse clumps with fine radial streaks, thinned at both ends.
             vec2 q = vUv * 2.0 - 1.0;
             vec2 coord = vUv + vRot * 0.13;
@@ -358,14 +386,21 @@ class Particles {
             #if KIND == 1
               // Burning pockets and partially opaque soot share a surface. Only
               // the hottest folds approach white, keeping the billows visible.
-              float heat = clamp(tx.b + 0.62 * fold - 0.16 * vT, 0.0, 1.0);
-              float flame = smoothstep(0.27, 0.74, heat);
-              float core = smoothstep(0.78, 1.0, heat);
+              // Hot gas pockets remain visible through gaps in a cooling
+              // soot skin. Oblique surfaces have longer optical paths.
+              float depth = density * (1.38 - n.z * 0.74);
+              float charred = smoothstep(0.09, 0.81, vT) * depth;
+              float heat = clamp(tx.b + 0.46 * fold - 0.36 * charred - 0.13 * vT, 0.0, 1.0);
+              float flame = smoothstep(0.23, 0.68, heat);
+              float core = smoothstep(0.86, 1.0, heat) * (1.0 - smoothstep(0.07, 0.38, vT));
               vec3 gas = rgb * (0.13 + 0.84 * heat * heat);
-              gas *= mix(vec3(1.0, 0.32, 0.1), vec3(1.0), heat * heat);
-              gas += vec3(0.5, 0.47, 0.29) * core * min(1.0, dot(rgb, vec3(0.33)));
+              gas *= mix(vec3(0.85, 0.17, 0.035), vec3(1.0, 0.86, 0.72), heat * heat);
+              gas *= exp(-vec3(0.8, 1.6, 2.1) * charred);
+              gas += vec3(1.08, 1.36, 1.12) * core * min(1.0, dot(rgb, vec3(0.33)));
               vec3 soot = vec3(0.058, 0.052, 0.049) * (0.27 + 1.62 * lit);
+              soot += vec3(0.27, 0.047, 0.008) * density * (1.0 - vT) * heat;
               rgb = mix(soot + min(vSpill * 0.044, vec3(0.48)), gas, flame);
+              a *= 1.0 - 0.35 * charred;
             #elif KIND == 2
               // Thin lobes transmit sunlight. The dense centre self-shadows
               // and scatters short-lived flashes from nearby detonations.
@@ -1285,7 +1320,7 @@ class GroundFire {
   private aB: THREE.InstancedBufferAttribute; // intensity
   private mat: THREE.ShaderMaterial;
   readonly cap: number;
-  constructor(cap: number) {
+  constructor(cap: number, noise: THREE.Texture) {
     this.cap = cap;
     const quad = new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2);
     const geo = new THREE.InstancedBufferGeometry();
@@ -1297,7 +1332,7 @@ class GroundFire {
     geo.instanceCount = 0;
     this.geo = geo;
     this.mat = new THREE.ShaderMaterial({
-      uniforms: { uTime: { value: 0 }, uHdr: { value: 1 } },
+      uniforms: { uTime: { value: 0 }, uHdr: { value: 1 }, uNoise: { value: noise } },
       vertexShader: /* glsl */ `
         attribute vec4 iA; attribute float iB;
         varying vec2 vUv; varying float vSeed; varying float vI;
@@ -1310,27 +1345,28 @@ class GroundFire {
       fragmentShader: /* glsl */ `
         uniform float uTime; uniform float uHdr;
         varying vec2 vUv; varying float vSeed; varying float vI;
-        float h(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-        float n(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
-          return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), f.x), f.y); }
-        float fbm(vec2 p) { float a = 0.5, s = 0.0; for (int k = 0; k < 4; k++) { s += a * n(p); p = p * 2.03 + 3.1; a *= 0.5; } return s; }
+        uniform sampler2D uNoise;
         void main() {
-          float d = length(vUv);
-          vec2 q = vUv * 2.6 + vSeed * 17.0;
-          // two noise layers drifting different ways: flames 'lick' instead of scrolling
-          float f1 = fbm(q + vec2(uTime * 0.7, -uTime * 1.6));
-          float f2 = fbm(q * 1.7 - vec2(uTime * 1.1, uTime * 0.9));
-          float body = smoothstep(1.02, 0.45, d + (f1 - 0.5) * 0.55);
-          float tongues = smoothstep(0.42, 0.85, f1 * 0.6 + f2 * 0.6) * body;
-          float embers = smoothstep(0.6, 0.95, n(q * 4.0 + vec2(0.0, uTime * 0.3))) * body;
-          float flick = 0.85 + 0.15 * sin(uTime * 13.0 + vSeed * 40.0) * sin(uTime * 7.3 + vSeed * 9.0);
-          vec3 col = vec3(0.55, 0.08, 0.01) * body * 0.9            // dull red bed
-                   + vec3(2.6, 1.05, 0.2) * tongues * flick           // orange flame tongues
-                   + vec3(2.2, 1.9, 1.0) * pow(tongues, 3.0) * 1.5    // yellow-white cores
-                   + vec3(1.6, 0.4, 0.05) * embers * 0.6;
-          float a = clamp(body * 0.55 + tongues * 0.6, 0.0, 1.0) * vI;
+          // Fuel stays fixed on the pavement. Flow over the top makes the
+          // hot front travel between connected pockets without moving the bed.
+          vec2 p = vUv + vSeed * 17.0;
+          float fuel = texture2D(uNoise, p * 1.27).r;
+          float ash = texture2D(uNoise, p * 5.75).r;
+          float roll = texture2D(uNoise, p * 1.62 - uTime * vec2(0.34, 0.15)).r;
+          float shear = texture2D(uNoise, p * 3.9 + roll * 0.52 - uTime * vec2(0.55, 0.37)).r;
+          float d = length(vUv) + 0.33 * (0.5 - fuel) + 0.12 * (0.5 - ash);
+          float body = 1.0 - smoothstep(0.72, 1.04, d);
+          float heat = (0.5 * fuel + 0.34 * roll + 0.32 * shear) * body;
+          float flame = smoothstep(0.39, 0.78, heat);
+          float core = smoothstep(0.66, 0.96, heat);
+          float cinder = smoothstep(0.64, 0.95, ash) * body;
+          vec3 col = vec3(0.045, 0.018, 0.009) * body
+                   + vec3(1.9, 0.37, 0.025) * flame * flame
+                   + vec3(2.8, 1.65, 0.49) * core
+                   + vec3(1.52, 0.19, 0.012) * cinder * (0.3 + roll);
+          float a = clamp(body * (0.58 + 0.38 * flame) * vI, 0.0, 1.0);
           if (a < 0.004) discard;
-          gl_FragColor = vec4(col * vI * uHdr * a, a * 0.55);
+          gl_FragColor = vec4(col * vI * uHdr * a, a);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
         }`,
@@ -1440,7 +1476,7 @@ export class Fx3D {
   private smokes: { x: number; z: number; r: number; left: number; acc: number }[] = [];
   /** burning ground patches (sim 'fireField') */
   private fields: { x: number; z: number; r: number; left: number; max: number; acc: number; seed: number; k: number; age: number }[] = [];
-  private groundFire = new GroundFire(200);
+  private groundFire = new GroundFire(200, this.noise);
   /** radioactive zones (sim 'fireField' with rad): green motes rising and a drifting haze, no flames */
   private radZones: { x: number; z: number; r: number; left: number; acc: number }[] = [];
   private time = 0;
@@ -1724,8 +1760,8 @@ export class Fx3D {
     const pf = 1 + (Math.random() < 0.5 ? 1 : 0), s = (0.2 + m * 1.3) * 0.6;
     // a tongue: a fat base puff with a narrower, faster tip stacked above it, so the flame reads tall, not round
     const vy = R(1.1, 2.0), vx = R(-0.25, 0.25), vz = R(-0.25, 0.25);
-    this.fire.emit(px, py, pz, vx, vy, vz, R(0.35, 0.6), s * R(0.9, 1.3), s * 0.3, R(-1, 1), 1.6, 1.2, pf, RAMPS.flame, this.hdr);
-    this.fire.emit(px + vx * 0.1, py + s * 0.45, pz + vz * 0.1, vx * 1.3, vy * 1.4, vz * 1.3, R(0.22, 0.38), s * 0.6, s * 0.12, R(-1, 1), 1.6, 1.5, 3 - pf, RAMPS.flame, this.hdr);
+    this.fire.emit(px, py, pz, vx, vy, vz, R(0.35, 0.6), s * R(0.9, 1.3), s * 0.3, R(-1, 1), 1.6, 1.2, 8, RAMPS.flame, this.hdr);
+    this.fire.emit(px + vx * 0.1, py + s * 0.45, pz + vz * 0.1, vx * 1.3, vy * 1.4, vz * 1.3, R(0.22, 0.38), s * 0.6, s * 0.12, R(-1, 1), 1.6, 1.5, 8, RAMPS.flame, this.hdr);
     this.fire.emit(px + vx * 0.2, py + s * 0.8, pz + vz * 0.2, vx * 1.5, vy * 1.8, vz * 1.5, R(0.15, 0.25), s * 0.35, s * 0.08, 0, 1.6, 1.5, pf, RAMPS.flame, this.hdr);
     if (Math.random() < 0.45) this.add.emit(px, py + 0.05, pz, 0, R(0.6, 1.2), 0, R(0.12, 0.22), s * 0.6, s * 0.2, 0, 1, 0, 0, RAMPS.flash, this.hdr * 0.7);
     // a thin dark trail rising off the flame (narrow, fading fast), not a cloud
@@ -1744,7 +1780,7 @@ export class Fx3D {
     if (t < 0.54) this.add.emit(x, y, z, 0, 0.16, 0, 0.115, 0.44 * size, 0.06 * size, 0, 1, 0, 0,
       napalm ? RAMPS.molten : RAMPS.jet, this.hdr * (1 - t));
     this.fire.emit(x + vx * 0.08, y, z + vz * 0.08, vx * 0.63, lift, vz * 0.63,
-      R(0.19, 0.32) + t * 0.096, g * 0.36, g * 0.91, roll * 3.4, 1.5, 0.75, roll > 0 ? 1 : 2,
+      R(0.19, 0.32) + t * 0.096, g * 0.36, g * 0.91, roll * 3.4, 1.5, 0.75, t > 0.65 ? 8 : roll > 0 ? 1 : 2,
       napalm ? RAMPS.ember : RAMPS.flame, this.hdr);
     if (t > 0.52 && Math.random() < this.lod * (napalm ? 0.29 : 0.14)) {
       this.alpha.emit(x, y + g * 0.23, z, WIND_X + vx * 0.2, lift, WIND_Z + vz * 0.2, R(0.44, 0.78),
@@ -2316,7 +2352,7 @@ export class Fx3D {
   smallFire(x: number, y: number, z: number, s: number): void {
     const pf = 1 + (Math.random() < 0.5 ? 1 : 0), h = this.hdr;
     const vy = R(0.9, 1.6);
-    this.fire.emit(x, y, z, R(-0.15, 0.15), vy, R(-0.15, 0.15), R(0.35, 0.55), s * R(1.1, 1.4), s * 0.5, R(-1, 1), 1.6, 1.2, pf, RAMPS.flame, h);
+    this.fire.emit(x, y, z, R(-0.15, 0.15), vy, R(-0.15, 0.15), R(0.35, 0.55), s * R(1.1, 1.4), s * 0.5, R(-1, 1), 1.6, 1.2, 8, RAMPS.flame, h);
     this.fire.emit(x, y + s * 0.4, z, R(-0.15, 0.15), vy * 1.4, R(-0.15, 0.15), R(0.22, 0.36), s * 0.75, s * 0.2, R(-1, 1), 1.6, 1.4, 3 - pf, RAMPS.flame, h);
     if (Math.random() < 0.5) this.add.emit(x, y + 0.05, z, 0, 0.5, 0, R(0.12, 0.22), s * 1.4, s * 0.5, 0, 1, 0, 0, RAMPS.fire, h * 0.6);
   }
@@ -2443,16 +2479,21 @@ export class Fx3D {
     } else {
       // Vent in a few connected jets. Flame and soot roll off each jet with the same momentum.
       const jets = Math.min(7, lodN(3 + r * 0.85));
-      this.fire.emit(x, cy, z, 0, 1.1 + r * 0.6, 0, 0.85, r, r * 1.86, 0.35, 1, 0.4, 1, fire, h);
+      // Smaller charges flash rapidly. A dominant vent throws a hotter
+      // longer plume while the lower lobes roll outward into cooler soot.
+      const duration = clamp(0.44 + 0.18 * r, 0.48, 1.24);
+      this.fire.emit(x, cy, z, 0, 1.1 + r * 0.6, 0, duration, r * 0.66, r * 1.86, 0.35, 1, 0.82, 1, fire, h);
       for (let i = 0; i < jets; i++) {
-        const a = phase + i * 6.283 / jets + R(-0.34, 0.34), e = R(0.24, 1.31);
+        const a = phase + i * 6.283 / jets + R(-0.34, 0.34), e = i === 0 ? R(0.91, 1.42) : R(0.12, 0.89);
         const u = Math.cos(a) * Math.cos(e), v = Math.sin(a) * Math.cos(e), w = Math.sin(e);
-        const sp = r * R(1.5, 3.2), d = r * 0.18;
+        const sp = r * (i === 0 ? R(4.1, 5.2) : R(1.6, 3.8)), d = r * 0.18;
+        const curl = i & 1 ? -1 : 1;
         this.tongue(x, cy, z, u, w, v, sp * 0.7, R(4, 8), 0.14, RAMPS.jet, h);
         this.fire.emit(x + u*d, cy + w*d, z + v*d, u*sp, w*sp + 0.35, v*sp,
-          R(0.62, 1.08), r * 0.48, r * R(1.1, 1.65), R(-1, 1), 3, 0.45, 1 + (i & 1), fire, h * 0.93);
+          duration * (i === 0 ? 1.32 : R(0.74, 1.19)), r * 0.38, r * R(1.04, 1.71), curl * R(0.5, 1.6), 3, 0.79,
+          1 + (i & 1), fire, h * (i === 0 ? 1.06 : 0.82));
         this.alpha.emit(x + u*d, cy + w*d, z + v*d, u*sp * 0.48 + WIND_X, w*sp * 0.41 + 0.55, v*sp * 0.48 + WIND_Z,
-          R(1.8, 3.2), r * 0.36, r * R(1.3, 2.15), R(-0.6, 0.6), 1, 0.23, 1 + (i & 1), RAMPS.blastSmoke);
+          R(1.8, 3.2), r * 0.36, r * R(1.32, 2.19), curl * R(0.23, 0.57), 1, 0.47, 1 + (i & 1), RAMPS.blastSmoke);
         for (let j = 0; j < 5; j++) {
           const speed = R(5, 12) + r * 1.65;
           this.add.emit(x, cy, z, u*speed + R(-2, 2), w*speed, v*speed + R(-2, 2), R(0.26, 0.87), 0.068 + r * 0.016, 0.021, 0, 1.2, -14, 3, RAMPS.spark, h);
@@ -2585,7 +2626,7 @@ export class Fx3D {
         f.acc--;
         const a = Math.random() * 6.283, d = Math.sqrt(Math.random()) * f.r;
         const px = f.x + Math.cos(a) * d, pz = f.z + Math.sin(a) * d, edge = 1 - (d / f.r) * 0.45;
-        this.fire.emit(px, 0.06, pz, R(-0.15, 0.15), R(0.7, 1.5) * edge, R(-0.15, 0.15), R(0.35, 0.7), R(0.22, 0.4) * (0.6 + 0.4 * fade) * edge, R(0.08, 0.16), R(-2, 2), 1.2, 0.4, 1 + (Math.random() < 0.5 ? 1 : 0), RAMPS.flame, this.hdr);
+        this.fire.emit(px, 0.06, pz, R(-0.15, 0.15), R(0.7, 1.5) * edge, R(-0.15, 0.15), R(0.35, 0.7), R(0.22, 0.4) * (0.6 + 0.4 * fade) * edge, R(0.08, 0.16), R(-2, 2), 1.2, 0.4, 8, RAMPS.flame, this.hdr);
         if (Math.random() < 0.18) this.puff(px, 0.5, pz, R(-0.1, 0.1), R(0.6, 1.2), R(-0.1, 0.1), R(1.4, 2.4), 0.25, 0.9, R(-0.5, 0.5), 0.4, 0, 1 + (Math.random() < 0.5 ? 1 : 0), RAMPS.smoke);
         if (Math.random() < 0.1) this.add.emit(px, 0.2, pz, R(-0.4, 0.4), R(1, 2.5), R(-0.4, 0.4), R(0.5, 1), 0.04, 0.02, 0, 0.5, 0.5, 3, RAMPS.ember, this.hdr);
       }
@@ -2630,11 +2671,15 @@ export class Fx3D {
       // the hot head (one short-lived glow per frame), flame shed behind it, a thin pale smoke streak
       this.add.emit(b[0], b[1], b[2], b[3], b[4], b[5], 0.042, s * 0.71, s * 0.18,
         0, 1, -11, 3, RAMPS.ember, this.hdr * (0.28 + 0.46 * k));
-      b[9] += dt * 50 * this.lod;
+      const rate = 50 * this.lod;
+      b[9] += dt * rate;
       while (b[9] >= 1) {
         b[9]--;
-        this.fire.emit(b[0], b[1], b[2], R(-0.2, 0.2), R(0.2, 0.6), R(-0.2, 0.2), R(0.15, 0.28), s * 1.6, s * 0.4, R(-2, 2), 1, 0, 1 + (Math.random() < 0.5 ? 1 : 0), RAMPS.flame, this.hdr * (0.4 + 0.6 * k));
-        this.alpha.emit(b[0], b[1], b[2], WIND_X * 0.5, R(0.05, 0.2), WIND_Z * 0.5, R(0.4, 0.75), s * 0.8, s * 1.8, R(-0.5, 0.5), 0.5, 0, 1, RAMPS.exhaustSmoke);
+        // Space hot fragments along the actual arc, even in slow frames.
+        const back = b[9] / rate;
+        const bx = b[0] - b[3] * back, by = Math.max(0.05, b[1] - b[4] * back - 5.5 * back * back), bz = b[2] - b[5] * back;
+        this.fire.emit(bx, by, bz, R(-0.2, 0.2), R(0.2, 0.6), R(-0.2, 0.2), R(0.15, 0.28), s * 1.6, s * 0.4, R(-2, 2), 1, 0, 1 + (Math.random() < 0.5 ? 1 : 0), RAMPS.flame, this.hdr * (0.4 + 0.6 * k));
+        this.alpha.emit(bx, by, bz, WIND_X * 0.5, R(0.05, 0.2), WIND_Z * 0.5, R(0.4, 0.75), s * 0.8, s * 1.8, R(-0.5, 0.5), 0.5, 0, 1, RAMPS.exhaustSmoke);
       }
     }
     this.add.update(dt);
