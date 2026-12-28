@@ -23,6 +23,8 @@ import { pickFinish } from './finish3d.ts';
 
 export interface Unit3D {
   root: THREE.Group;
+  /** Suspended mass. Running gear and contact shadow are siblings of this node. */
+  body: THREE.Group;
   design: Design;
   team: 0 | 1;
   turrets: Turret[];
@@ -282,7 +284,7 @@ export function buildUnit(design: Design, team: 0 | 1): Unit3D {
   root.traverse((o) => { const me = o as THREE.Mesh; if (me.isMesh && !(me.material as THREE.MeshBasicMaterial).isMeshBasicMaterial) tris += (me.geometry.index ? me.geometry.index.count : me.geometry.attributes.position.count) / 3; });
 
   return {
-    root, design, team, turrets, L, W, S, flying, radius: Math.max(L, W) / 2, tris,
+    root, body, design, team, turrets, L, W, S, flying, radius: Math.max(L, W) / 2, tris,
     animate(t, dt, moving, dir = 0) {
       for (const u of updates) u(t, dt, moving, dir);
       if (!flying) body.position.y = Math.sin(t * 38 + L) * 0.0035 * (0.6 + moving) * Math.min(S, 3);

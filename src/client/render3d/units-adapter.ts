@@ -155,6 +155,7 @@ interface TNode {
 interface Template {
   key: string;
   unit: Unit3D;
+  bodyNode: number;
   nodes: TNode[];
   /** dynamic node indices, parents before children */
   dynOrder: number[];
@@ -374,7 +375,16 @@ export class Rig {
   }
   /** rock the hull away from a heavy shot: localAngle = firing direction in the hull frame, amt = impulse (rad/s) */
   rock(localAngle: number, amt: number): void {
+    if (this.flying || !this.objs[this.tpl.bodyNode] || amt <= 0) return;
+    this.dirty = true;
     this.rk[2] -= Math.cos(localAngle) * amt; this.rk[3] -= Math.sin(localAngle) * amt;
+    const speed = Math.hypot(this.rk[2], this.rk[3]);
+    // Simultaneous salvoes load the same suspension. Limit angular velocity
+    // to avoid exposing the underside or tearing shoulders off the hips.
+    if (speed > 1.45) {
+      this.rk[2] *= 1.45 / speed;
+      this.rk[3] *= 1.45 / speed;
+    }
   }
   /** the weapon on mount i fired its visible ammunition (warheads, a missile on its erector, bombs): it is gone
    *  from the launcher until `sec` seconds later, when the reload puts it back */
@@ -449,18 +459,34 @@ export class Rig {
       this.ammoT.delete(k);
     }
     for (const tu of this.all) recoilRelax(tu, dt);
-    // hull rock: a stiff, well damped spring back to level
+    // Analytic damped oscillator on the sprung mass. The walk cycle, track
+    // contact points, unit root and the sim transform never inherit the kick.
     const rk = this.rk;
     if (rk[0] || rk[1] || rk[2] || rk[3]) {
-      const n = Math.min(4, Math.ceil(dt / 0.008));
-      for (let s = 0; s < n; s++) {
-        const h = dt / n;
-        rk[2] += (-140 * rk[0] - 11 * rk[2]) * h; rk[3] += (-140 * rk[1] - 11 * rk[3]) * h;
-        rk[0] += rk[2] * h; rk[1] += rk[3] * h;
+      const body = this.objs[this.tpl.bodyNode]!;
+      const damping = this.tpl.walks ? 7.2 : 6.1;
+      const freq = this.tpl.walks ? 12.8 : 11;
+      const decay = Math.exp(-damping * dt);
+      const c = decay * Math.cos(freq * dt), s = decay * Math.sin(freq * dt) / freq;
+      for (let i = 0; i < 2; i++) {
+        const x = rk[i], v = rk[i + 2];
+        rk[i] = x * c + (v + damping * x) * s;
+        rk[i + 2] = v * c - (damping * v + (freq * freq + damping * damping) * x) * s;
       }
-      const a = Math.hypot(rk[0], rk[1]);
-      if (a < 1e-4 && Math.abs(rk[2]) + Math.abs(rk[3]) < 1e-3) rk.fill(0);
-      else if (a > 1e-6) this.root.quaternion.multiply(_q.setFromAxisAngle(_tmpV.set(rk[1] / a, 0, -rk[0] / a), a));
+      const angle = Math.hypot(rk[0], rk[1]);
+      if (angle < 1e-4 && Math.abs(rk[2]) + Math.abs(rk[3]) < 1e-3) rk.fill(0);
+      const rest = this.tpl.unit.body;
+      body.quaternion.copy(rest.quaternion);
+      body.position.copy(rest.position);
+      if (angle > 1e-6 && (rk[0] || rk[1])) {
+        body.quaternion.multiply(_q.setFromAxisAngle(_tmpV.set(rk[1] / angle, 0, -rk[0] / angle), angle));
+        // Rotate about the suspension rather than the ground. Allow a small
+        // rearward slide on the buffers and compress both sides on impact.
+        const pivot = this.tpl.midY * (this.tpl.walks ? 0.7 : 0.32);
+        body.position.x -= rk[0] * pivot;
+        body.position.z -= rk[1] * pivot;
+        body.position.y -= angle * this.tpl.midY * 0.23;
+      }
     }
     this.root.updateMatrix();
     const rm = this.root.matrix;
@@ -649,6 +675,9 @@ function buildTemplate(design: Design, team: 0 | 1): Template {
   };
   walk(root, -1);
 
+  // Keep the hull separate from the undercarriage on armed ground rigs.
+  const bodyNode = index.get(unit.body)!;
+  if (!unit.flying && unit.turrets.length) nodes[bodyNode].live = nodes[bodyNode].dyn = true;
   // turret rig nodes are live
   const turretNodes = new Map<number, number>();
   unit.turrets.forEach((tu, ti) => {
@@ -712,7 +741,7 @@ function buildTemplate(design: Design, team: 0 | 1): Template {
   });
   if (hb.isEmpty()) hb.copy(box);
   const tpl: Template = {
-    key: sig(design, team), unit, nodes, dynOrder, animated: [...animated], meshes, meshNode, isBlob, castOk, shadowTier, mountTurret,
+    key: sig(design, team), unit, bodyNode, nodes, dynOrder, animated: [...animated], meshes, meshNode, isBlob, castOk, shadowTier, mountTurret,
     height: Math.max(0.4, box.max.y), midY: Math.max(0.2, (box.min.y + box.max.y) / 2),
     hull: [hb.min.x, hb.max.x, hb.min.y, hb.max.y, hb.min.z, hb.max.z], turretNodes, phaseK: phaseFor(design.mobility, unit.S), walks: WALKERS.has(design.mobility), animates: animated.size > 0, pool: [], design, team,
   };
