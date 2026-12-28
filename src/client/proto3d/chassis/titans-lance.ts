@@ -1,3 +1,4 @@
+import { bogieBridges, mantle } from './capital.ts';
 // Lance Dreadnought / lance (6 wide x 10 long): a titan weapon on legs and little else. The XL gun (a 5.25-cell
 // housing, up to 11 cells long) IS the body: it lies in a long faceted gun keel that twists on the hip ring with it
 // (torso mode), held between two tall trunnion cheeks with glowing axle bearings, like a field railgun on its own
@@ -22,6 +23,7 @@ import type { Bld } from '../geo.ts';
 
 function lance(c: ChassisCtx): ChassisOut {
   const { b, kit, L, W, stance } = c;
+  bogieBridges(c, 1.12);
   const kx = L / 10, kz = W / 6, k = Math.min(kx, kz);
   const fine = fineFor(c.S);
   const pu = 0.1 * k;
@@ -45,7 +47,14 @@ function lance(c: ChassisCtx): ChassisOut {
     planLoftT(b, kit.mech, ngonT(8, L * 0.3, W * 0.3), [[stance.y0, 0.95], [y1, 1.0]], [hx, 0]);
     planLoftT(b, kit.armor, P, [[y1 - 0.08 * k, 0.95], [y1 + 0.05 * k, 1.0], [dy - 0.08 * k, 0.97], [dy, 0.88]], [hx, 0]);
     armourWalls(b, kit, P, [y1 + 0.06 * k, 1.0], [dy - 0.09 * k, 0.97], { at: [hx, 0], u: pu * 0.6, pitch: 1.4 * k, fill: 0.62, era: false });
-    both((s) => hazard(b, kit, hx + 2.6 * kx, dy + 0.01, s * 1.0 * kz, 0.9 * kx, 0.3 * kz, 4, 0));
+    // Forward landing forks and exposed compensators carry recoil into the tracks.
+    both(s => {
+      mantle(b,kit.armor, [[-1.9,0.56,1.82,0.38,0.63],[0.51,0.72,1.55,0.57,0.84],
+        [2.26,0.59,1.78,0.68,0.64],[3.8,0.37,1.7,0.41,0.66],[4.75,0.04,1.42,0.16,0.36]],k,y1,s);
+      mantle(b,kit.armor2, [[0.77,1.16,1.71,0.15,0.45],[2.25,1.19,1.78,0.19,0.5],
+        [3.75,0.77,1.89,0.13,0.33],[4.67,0.22,1.66,0.08,0.21]],k,y1,s);
+      piston(b,kit,[0.73*k,y1+0.7*k,s*0.64*k],[3.81*k,y1+0.29*k,s*1.16*k],0.18*k,0.62,fine);
+    });
     hy = dy + 0.3 * k;
     // flown (grav lifters / jets): outrigger lift nacelles off the carriage deck's diagonals
     if (c.mob.kind === 'air') lift = titanLift(b, kit, c.mob.id, { cx: hx, rx: L * 0.33, rz: W * 0.37, y: y1 + 0.3 * k, yA: (y1 + dy) / 2, r: 0.95 * k, front: 0.6 });

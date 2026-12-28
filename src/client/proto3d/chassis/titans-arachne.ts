@@ -1,3 +1,4 @@
+import { mantle } from './capital.ts';
 import { arrayMast } from './field-kit.ts';
 // Weaver Titan / arachne (size 5, 10 x 10 footprint, body art ~7): a colossal spider-tank - alien in silhouette,
 // machine in construction. A ten-faceted carapace of overlapping armour scales (thick plates on shadow gaps, a skirt
@@ -73,6 +74,16 @@ function arachne(c: ChassisCtx): ChassisOut {
   planLoftT(b, kit.glow, WP, [[cTop + 0.22 * u, 1.87 * u], [cTop + 0.3 * u, 1.85 * u]], [cx, 0]);
   b.cylb(kit.joint, 1.7 * u, 0.12 * u, 0.02 * u, [cx, yW - 0.06 * u, 0], 'y', 20);
 
+  // Scythe-like cheek guards on the fixed lower frame. Each folds around
+  // the actuator and splays forward either side of the exposed rangefinder.
+  both(s => {
+    mantle(b,kit.armor, [[0.16,0.5,1.67,0.51,0.74],[1.22,0.48,1.65,0.68,0.79],
+      [2.37,0.24,1.18,0.65,0.52],[3.27,-0.26,1.13,0.44,0.43],[3.93,-0.67,1.44,0.13,0.23]],u,by,s);
+    mantle(b,kit.shell, [[0.68,0.86,1.72,0.25,0.62],[1.69,0.91,1.62,0.37,0.64],
+      [2.79,0.43,1.32,0.29,0.44],[3.43,-0.14,1.37,0.17,0.26]],u,by,s);
+    b.strut(kit.joint,[1.27*u,by+0.21*u,s*2.34*u],[2.41*u,by-0.15*u,s*1.81*u],0.17*u,0.16*u,12);
+    b.strut(kit.steel,[2.28*u,by-0.11*u,s*1.87*u],[3.56*u,by-0.58*u,s*1.53*u],0.11*u,0.11*u,12);
+  });
   // ---- head (SIGNATURE): armoured prow, cyclops lens in an octagonal socket, eye ring, whiskers, chelicerae
   const hx = 2.3 * u, hy = by + 0.15 * u;
   const HP: P2[] = [[1.25 * u, 0], [0.7 * u, 0.95 * u], [-0.6 * u, 1.05 * u], [-0.8 * u, 0], [-0.6 * u, -1.05 * u], [0.7 * u, -0.95 * u]];

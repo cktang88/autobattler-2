@@ -1,3 +1,4 @@
+import { bogieBridges, mantle } from './capital.ts';
 import { director, intercooler } from './field-kit.ts';
 // Giant hulls (size 4). Each one has a strong plan shape that is NOT the footprint box:
 //   (goliath lives in chassis/heavies.ts)
@@ -59,6 +60,7 @@ function leviathan(c: ChassisCtx): ChassisOut {
   // hooks at the stern, a muffler box on the aft deck. Asymmetric: a deck crane aft on the left, the radar dish on the
   // right of the bridge roof, the ladder on the left of the tower.
   const { b, kit, L, W, stance } = c;
+  bogieBridges(c, 0.57);
   const kx = L / 6, kz = W / 3, k = Math.min(kx, kz), v = Math.min(1.1, (kx + kz) / 2);
   const fine = fineFor(c.S);
   const legged = stance.legs !== null;
@@ -70,6 +72,14 @@ function leviathan(c: ChassisCtx): ChassisOut {
     [2.2 * kx, wi, y0, yt - 0.05, yt + 0.05, 0.95],
     [2.75 * kx, wi * 0.5, y0 + 0.2, yt - 0.05, yt + 0.05, 0.9],
   ], 0, 0.8);
+  // Paired strakes reach ahead of the stem like a split wave cutter.
+  both(s => {
+    mantle(b,kit.armor, [[-1.41,0.17,1.16,0.25,0.29],[-0.17,0.24,1.39,0.43,0.37],
+      [1.39,0.21,1.23,0.41,0.42],[2.5,0.32,0.84,0.38,0.34],[3.43,0.18,0.24,0.17,0.15]],k,yt,s);
+    mantle(b,kit.shell, [[0.17,0.57,1.35,0.14,0.25],[1.03,0.57,1.43,0.21,0.31],
+      [2.29,0.56,1.02,0.24,0.26],[3.23,0.31,0.52,0.1,0.16]],k,yt,s);
+    piston(b,kit,[-1.82*k,yt+0.35*k,s*1.14*k],[0.72*k,yt+0.31*k,s*1.72*k],0.09*k,0.67,fine);
+  });
   // ship hull: square-ish stern, widest at the sponsons, long fine bow rising (sheer) to a raked stem
   const st: St = [
     [-2.95 * kx, 0.8 * kz, yt - 0.05, yt + 0.12 * v, yt + 0.42 * v, 0.84],
@@ -261,6 +271,15 @@ function broodmother(c: ChassisCtx): ChassisOut {
   // dorsal cap plate (the giant gun turns on it)
   armorPlate(b, kit, kit.armor, frame([cx, cTop - 0.06 * k, 0], [0, 1, 0], [1, 0, 0]), inset(cp.map(([px, pz]) => [px * 0.56, pz * 0.56] as P2), 0.05 * k), 0.05 * k, { standoff: 0.02 * k });
   const capY = cTop + 0.01 * k;
+  // The armour on each side of the head overlaps the shoulder sockets
+  // like folded mandibles, with a second, shorter rim following the brow.
+  both(s => {
+    mantle(b,kit.armor2,[[-0.75,0.39,1.12,0.26,0.36],[0.09,0.37,1.45,0.38,0.39],
+      [1.08,0.17,1.06,0.48,0.39],[1.73,-0.06,0.78,0.29,0.26],[2.07,-0.49,0.7,0.11,0.14]],k,by,s);
+    mantle(b,kit.armor, [[-0.74,0.45,1.04,0.19,0.29],[0.32,0.65,1.33,0.31,0.48],
+      [1.21,0.47,1.02,0.23,0.32],[1.83,0.12,0.69,0.19,0.19]],k,by,s);
+    piston(b,kit,[0.34*k,by+0.32*k,s*1.83*k],[1.74*k,by-0.2*k,s*1.02*k],0.105*k,0.48,fine);
+  });
   // ---- head: dark core, faceted brow shell, eye cluster, chelicerae on rams, mandibles
   const hx = 1.3 * kx, hy = by + 0.05 * k;
   block(b, kit.mech, hx - 0.05 * kx, hy - 0.3 * k, 0, 0.9 * kx, 1.0 * kz, 0.56 * k, { top: [0.7, 0.8], shift: [0.08 * kx, 0], ch: 0.2 * k, bev: 0.04 * k });

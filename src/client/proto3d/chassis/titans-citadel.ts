@@ -1,3 +1,4 @@
+import { bogieBridges, mantle } from './capital.ts';
 // Citadel Fortress (size 5, 10 x 10 footprint, art 10 wide x 9.2 long): a castle that walks, built round its twin
 // titan guns. The two XL housings (5.25 cells each, units3d DRAW_D) ARE the front of the fortress: each rides a colossal
 // battered twelve-sided BASTION exactly its housing wide, standing on the front track pods and rising above the curtain
@@ -27,6 +28,7 @@ import { inside, faceSlit, mirror, pipeRun, sensorDome, wallFace } from './titan
 
 function citadel(c: ChassisCtx): ChassisOut {
   const { b, kit, L, W, stance } = c;
+  bogieBridges(c, 1.44);
   // plan unit: cells of the 9.2 x 10 art box (the hardpoint fractions in mountgeo.ts are laid out on it)
   const kx = L / 9.2, kz = W / 10, k = Math.min(kx, kz);
   const fine = fineFor(c.S);
@@ -103,6 +105,17 @@ function citadel(c: ChassisCtx): ChassisOut {
     planLoftT(b, kit.armor2, P12, [[yb0, 1.17], [yBand, 1.1]], [x, z]);
     planLoftT(b, kit.mech, P12, [[yBand - 0.03, 1.075], [yBand + 0.14 * k, 1.075]], [x, z]);
     planLoftT(b, kit.armor, P12, [[yBand + 0.1 * k, 1.065], [yCor, 0.97]], [x, z]);
+    // Each drum shoulders a deep split breakwater. A thin inner layer of
+    // steel and the exposed trunnion braces remain visible between the jaws.
+    for (const flank of [-1,1]) {
+      const lane = 2.6 + 0.93*flank;
+      mantle(b,kit.armor2,[[2.2,1.59,lane+0.32*flank,1.19,0.97],[3.54,1.52,lane+0.37*flank,1.51,1.07],
+        [4.65,1.31,lane,1.21,0.84],[5.39,0.72,lane-0.28*flank,0.43,0.44]],k,yt,sz);
+      mantle(b,kit.armor,[[2.95,2.71,lane+0.34*flank,0.2,0.65],[3.74,2.65,lane+0.44*flank,0.52,0.74],
+        [4.72,1.85,lane+0.16*flank,0.68,0.71],[5.45,1.04,lane-0.24*flank,0.32,0.42]],k,yt,sz);
+    }
+    b.strut(kit.mech,[4.31*k,yt+2.2*k,z],[5.15*k,yt+0.37*k,z],0.28*k,0.21*k,12);
+    b.strut(kit.steel,[4.52*k,yt+1.82*k,z],[5.13*k,yt+0.61*k,z],0.24*k,0.18*k,10);
     // corbel ring stepping out to the crown, brackets under it
     planLoftT(b, kit.mech, P12, [[yCor - 0.02, 0.965], [yCor + 0.2 * k, 1.1]], [x, z]);
     planLoftT(b, kit.armor2, P12, [[yCor + 0.18 * k, 1.11], [yCr, 1.11], [yB, 1.04]], [x, z]);

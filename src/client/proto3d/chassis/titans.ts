@@ -1,3 +1,4 @@
+import { bogieBridges, mantle } from './capital.ts';
 // Titan hulls (size 5): BOSSES. (citadel: titans-citadel.ts, arachne: titans-arachne.ts, lance: titans-lance.ts,
 // monolith: titans-monolith.ts; shared titan-scale parts: hs-kit-titan.ts.)
 //
@@ -47,6 +48,7 @@ export const isMelee = (m?: MountSpec) => !!m && m.mod.kind === 'weapon' && (m.m
 
 function titanWalker(c: ChassisCtx): ChassisOut {
   const { b, kit, L, W, stance } = c;
+  bogieBridges(c, 1.64);
   const u = Math.min(L / 9, W / 10); // authored in cells for the 10 x 9 titan
   const fine = fineFor(c.S);
   const biped = stance.legs === 'biped';
@@ -68,7 +70,16 @@ function titanWalker(c: ChassisCtx): ChassisOut {
     planLoftT(b, kit.mech, ngonT(8, L * 0.38, W * 0.28), [[stance.y0, 0.95], [y1, 1.0]], [-0.2 * u, 0]);
     planLoftT(b, kit.armor, P, [[y1 - 0.1 * u, 0.95], [y1 + 0.05 * u, 1.0], [dy - 0.1 * u, 0.98], [dy, 0.9]], [-0.2 * u, 0]);
     armourWalls(b, kit, P, [y1 + 0.06 * u, 1.0], [dy - 0.11 * u, 0.98], { at: [-0.2 * u, 0], u: pu * 0.6, pitch: 1.6 * u, fill: 0.62, era: false });
-    both((s) => { hazard(b, kit, 3.0 * u, dy + 0.01, s * 1.6 * u, 1.1 * u, 0.4 * u, 5, 0); recessPanel(b, kit, frame([-3.0 * u, dy, s * 1.5 * u], [0, 1, 0]), 1.2 * u, 0.8 * u, 0.08 * u, { slats: 4 }); });
+    // The octagonal ring nestles into a forked glacier plate. The outboard
+    // ridges run into the front bogies, with an armoured recovery eye between.
+    both(s => {
+      mantle(b, kit.armor, [[0.24, 1.09, 1.79, 0.28, 0.82], [1.17, 1.28, 1.92, 0.53, 1.12],
+        [2.42, 1.07, 1.62, 0.7, 1.32], [3.74, 0.68, 1.3, 0.64, 1.05], [4.53, 0.27, 0.9, 0.29, 0.56]], u, y1, s);
+      mantle(b, kit.armor2, [[1.58, 1.66, 1.87, 0.12, 0.48], [2.12, 1.73, 1.9, 0.16, 0.73],
+        [3.48, 1.32, 1.54, 0.13, 0.55], [4.52, 0.56, 1.17, 0.07, 0.23]], u, y1, s);
+      piston(b, kit, [3.01*u, y1 + 0.96*u, s*0.26*u], [4.29*u, y1 + 0.21*u, s*0.5*u], 0.13*u, 0.63, fine);
+      recessPanel(b, kit, frame([-3.0*u, dy, s*1.5*u], [0,1,0]), 1.2*u, 0.8*u, 0.08*u, { slats: 4 });
+    });
     // a raised armoured hip deck the waist stands on (not a column)
     planLoftT(b, kit.armor2, ngonT(8, 2.4 * u, 2.2 * u), [[dy - 0.05, 1.0], [dy + 0.3 * u, 0.94], [dy + 0.42 * u, 0.86]], [-0.3 * u, 0]);
     // flown (grav lifters / jets): the pedestal becomes the lift deck, outrigger nacelles on its diagonals
@@ -138,6 +149,14 @@ function titanWalker(c: ChassisCtx): ChassisOut {
     }
     for (let i = 0; i < 2; i++) armorPlate(t, kit, kit.shell, frame([0.4 * u - i * 0.08 * u, Y0 + 0.15 * u + i * 0.36 * u, 0], [1, -0.35 + i * 0.2, 0], [0, 0, 1]), rectP((1.6 - i * 0.12) * u, 0.38 * u, 0.06 * u), pu, { standoff: pu * 0.6 });
 
+    // Split sternum with narrow shoulders swept up past the reactor.
+    both(s => {
+      mantle(t, kit.armor, [[-0.45,2.52,1.3,0.5,0.74], [0.67,2.54,1.34,0.68,0.82],
+        [1.26,2.32,1.07,0.72,0.66], [1.83,1.98,0.63,0.31,0.41]], u, Y0, s);
+      mantle(t, kit.shell, [[0.14,2.98,1.17,0.22,0.38], [0.86,3.01,1.25,0.24,0.55],
+        [1.57,2.56,0.83,0.19,0.41], [1.95,2.1,0.59,0.08,0.29]], u, Y0, s);
+      piston(t, kit, [0.65*u,Y0+0.26*u,s*1.02*u],[1.43*u,Y0+1.97*u,s*0.83*u],0.115*u,0.47,fine);
+    });
     // head: a low faceted command cabin, sunk left of the titan gun's breech; V visor, brow plate
     const hx = 0.75 * u, hz = -0.55 * u, hy = ty1 - 0.08 * u;
     const cab: P2[] = [[0.75 * u, 0], [0.45 * u, 0.6 * u], [-0.6 * u, 0.62 * u], [-0.75 * u, 0.3 * u], [-0.75 * u, -0.3 * u], [-0.6 * u, -0.62 * u], [0.45 * u, -0.6 * u]];
@@ -163,15 +182,12 @@ function titanWalker(c: ChassisCtx): ChassisOut {
       block(t, kit.armor, -0.35 * u, Y0 + 1.25 * u, gz, 3.9 * u, 2.6 * u, yS - Y0 - 1.25 * u, { top: [0.92, 0.9], ch: 0.32 * u, bev: 0.08 * u, mid: [[0.35, 1.06, 1.08]] });
       planLoftT(t, kit.mech, rectP(3.2 * u, 1.9 * u, 0.25 * u), [[yS - 0.04 * u, 1.0], [yS + 0.06 * u, 0.96]], [-0.35 * u, gz]);
       glow(t, kit, -0.35 * u, yS - 0.18 * u, gz + 1.32 * u, 2.6 * u, 0.1 * u, 0.06 * u, undefined, kit.plasma);
-      // front glacis ERA and a hazard lip under the muzzle side
-      eraGrid(t, kit, frame([1.62 * u, Y0 + 2.15 * u, gz], [0.85, 0.5, 0], [0, 0, 1]), 2, 3, 0.62 * u, 0.36 * u, pu * 0.7, kit.armor2);
-      hazard(t, kit, 1.5 * u, yS - 0.02 * u, gz, 0.2 * u, 2.2 * u, 6, Math.PI / 2);
-      // outboard pauldron hanging under the gun: three stepped plates sloping out and down
-      const P = frame([-0.45 * u, Y0 + 2.05 * u, gz + 1.45 * u], [0, 0.35, 1], [1, 0, 0]);
-      const h0 = armorPlate(t, kit, kit.armor, P, trapP(3.4 * u, 1.5 * u, 1.9 * u, 0.25 * u), pu * 2.4, { standoff: pu * 0.8, taper: 0.8 });
-      plateStack(t, kit, kit.armor2, P.clone().multiply(new THREE.Matrix4().makeTranslation(-0.2 * u, h0, 0.1 * u)), trapP(2.6 * u, 1.0 * u, 1.3 * u, 0.15 * u), [
-        { inset: 0, thick: pu * 1.1, standoff: pu * 0.3 }, { inset: pu * 1.8, thick: pu * 0.8, mat: kit.accent, shift: [-0.15 * u, 0] },
-      ], { gap: pu });
+      // A tapered, two-part elbow cowl instead of a flat hanging shield.
+      mantle(t, kit.armor, [[-2.54,1.8,3.03,0.51,0.68], [-1.48,1.94,3.7,1.05,0.86],
+        [0.37,1.75,3.79,0.92,0.93], [1.69,1.51,3.34,0.69,0.81], [2.29,1.13,2.89,0.27,0.46]], u,Y0);
+      mantle(t, kit.shell, [[-1.84,2.64,3.65,0.29,0.53], [-0.9,2.66,4.02,0.43,0.65],
+        [0.6,2.53,4.06,0.31,0.62], [1.76,2.09,3.63,0.13,0.39]],u,Y0);
+      piston(t,kit,[-1.54*u,Y0+1.62*u,4.51*u],[1.64*u,Y0+1.44*u,4.1*u],0.13*u,0.53,fine);
       // breech guard fin inboard of the gun (between the head and the gun), swept back
       block(t, kit.armor2, -1.0 * u, ty1 - 0.1 * u, 0.0, 2.6 * u, 0.3 * u, yS - ty1 + 0.95 * u, { top: [0.55, 1], shift: [-0.7 * u, 0], ch: 0.08 * u, bev: 0.04 * u });
       glow(t, kit, -1.35 * u, yS + 0.3 * u, 0.0, 1.0 * u, 0.12 * u, 0.33 * u, [0, 0, 0.5]);
@@ -221,7 +237,8 @@ function titanWalker(c: ChassisCtx): ChassisOut {
     block(t, kit.armor, -0.55 * u, Y0 + 2.6 * u, pz, 2.9 * u, 2.3 * u, pTop - Y0 - 2.6 * u, { top: [0.82, 0.8], shift: [-0.12 * u, -0.1 * u], ch: 0.35 * u, bev: 0.07 * u, bot: 0.12 * u });
     armorPlate(t, kit, kit.armor2, frame([-0.5 * u, Y0 + 2.5 * u, pz - 1.25 * u], [0, -0.12, -1], [1, 0, 0]), trapP(2.8 * u, 1.0 * u, 1.3 * u, 0.15 * u), pu * 1.5, { standoff: pu * 0.8 });
     armorPlate(t, kit, kit.shell, frame([0.95 * u, Y0 + 3.1 * u, pz], [1, 0.45, 0], [0, 0, 1]), rectP(1.9 * u, 0.9 * u, 0.12 * u), pu * 1.2, { standoff: pu * 0.6 });
-    hazard(t, kit, 0.75 * u, pTop - 0.02 * u, pz, 0.2 * u, 1.6 * u, 4, Math.PI / 2);
+    mantle(t, kit.armor, [[-2.27,3.42,3.19,0.38,0.52],[-1.61,3.48,3.9,0.7,0.65],
+      [0.13,3.22,4.07,0.74,0.76],[1.24,2.92,3.55,0.47,0.55],[1.63,2.61,3.16,0.21,0.29]],u,Y0,-1);
     if (!armed(2)) armorPlate(t, kit, kit.accent, frame([-0.6 * u, pTop, pz], [0, 1, 0], [1, 0, 0]), rectP(1.5 * u, 1.2 * u, 0.15 * u), pu * 0.8, { standoff: pu * 0.3 });
     searchlight(t, kit, 0.6 * u, pTop - 0.4 * u, pz - 1.05 * u, -0.3, 0.3 * u, fine);
 

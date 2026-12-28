@@ -13,20 +13,13 @@ export function mantle(b: Bld, mat: MatLike, stations: Section[], scale = 1, y0 
   }));
 }
 
-/** Load path from a heavy traversing carriage to the four bogie turntables.
- * Two widely separated diagonal links under overlapping cast travel stops.
- * The dark joint at each wheel stays clear of the tread and ground. */
+/** Raked upper travel stops land on the four bogie turntables.
+ * The transverse links and drive train belong to the running gear. */
 export function bogieBridges(c: ChassisCtx, rise: number): void {
   if (c.mob.id !== 'megatracks') return;
   const { b, kit, L, W, S } = c;
   for (const {x, z, w, l, side, front} of megaPods(L, W, S)) {
     const y = c.stance.yt, f = front ? 1 : -1;
-    for (const d of [-1, 1]) {
-      const root: V3 = [x * 0.41 + d * l * 0.22, y + rise * 0.39, z * 0.36];
-      const pin: V3 = [x + d * l * 0.24, y + rise * 0.04, z];
-      b.strut(kit.mech, root, pin, rise * 0.28, rise * 0.17, 8);
-      b.strut(kit.joint, [root[0], root[1] - rise * 0.27, root[2]], pin, rise * 0.15, rise * 0.12, 8);
-    }
     const hood = (a: number, h: number, inset: number, t: number, width: number): Section =>
       [x + a * l * f, y + h * rise, z - inset * w * side, t * rise, width * w];
     const plate = (m: MatLike, p: Section[]) => mantle(b, m, front ? p : p.reverse());

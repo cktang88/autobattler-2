@@ -1,3 +1,4 @@
+import { bogieBridges, mantle } from './capital.ts';
 // Monolith (size 5, 7 x 7): a walking bunker built round its giant (L) gun. The bunker IS the gun's mantlet: the upper
 // casemate twists on the waist with its weapons (torso mode) and the giant gun lies in a deep slot cut into the
 // casemate's front, between two armoured shield horns that rise above the roof and batter forward past the muzzle
@@ -33,6 +34,7 @@ const faceGrille = (b: Bld, kit: Kit, f: Face, du: number, dv: number, w: number
 function monolith(c: ChassisCtx): ChassisOut {
   if (isCastle(c.design.id)) return castle(c); // the tug of war castle rides a Monolith hull in the sim
   const { b, kit, L, W, stance } = c;
+  bogieBridges(c, 1.27);
   const kx = L / 7, kz = W / 7, k = Math.min(kx, kz);
   const legged = stance.legs !== null;
   const y0 = stance.y0;
@@ -178,12 +180,18 @@ function monolith(c: ChassisCtx): ChassisOut {
     whip(t, kit, cx0 - 0.4 * kx, t2 + 0.8 * k, cz0 - 0.38 * kz, 1.7 * k);
     mast(t, kit, -0.2 * kx, t2 - 0.05, -1.75 * kz, 1.3 * k, 0.045 * k);
     arrayMast(t, kit, -2.04 * kx, t2 - 0.08 * k, -1.32 * kz, 0.42 * k);
-    // Curved cast shields shed impacts outboard of the open mantlet.
+    // Break the slab into a knuckled mantlet, floating cheek and a deep
+    // compression rail that runs along the outside of the gun tunnel.
     both((s) => {
-      t.loft(kit.armor, [[-0.63, -0.42, 1.88, 0.42, 0.31], [0.35, -0.14, 2.15, 0.73, 0.54],
-        [1.08, -0.08, 2.23, 0.82, 0.55], [2.28, -0.45, 2.02, 0.8, 0.44],
-        [3.24, -1.12, 1.72, 0.31, 0.29], [3.38, -1.19, 1.68, 0.15, 0.17]]
-        .map(([x, y, z, h, w]) => ellRing(x * kx, t2 + y * k, s * z * kz, h * k, w * kz, 20, 2.65)));
+      mantle(t, kit.armor, [[-1.48,-0.85,1.94,0.49,0.52],[-0.37,-0.27,2.32,0.98,0.63],
+        [0.83,-0.18,2.38,1.06,0.83],[2.09,-0.42,2.09,0.86,0.73],
+        [3.25,-1.14,1.88,0.51,0.54],[3.69,-1.37,1.64,0.19,0.26]],k,t2,s);
+      mantle(t, kit.shell, [[-1.23,-0.01,2.09,0.26,0.51],[0.12,0.48,2.45,0.49,0.61],
+        [1.05,0.52,2.5,0.52,0.62],[2.28,-0.03,2.34,0.43,0.56],[3.28,-0.98,2.04,0.21,0.36]],k,t2,s);
+      mantle(t,kit.armor2,[[-1.96,-1.14,2.1,0.36,0.46],[0,-1.07,2.69,0.53,0.61],
+        [1.07,-1.19,2.68,0.49,0.57],[2.82,-1.43,2.26,0.25,0.42]],k,t2,s);
+      t.strut(kit.joint,[-0.73*k,t2-0.51*k,s*2.84*k],[1.34*k,t2-0.69*k,s*3.05*k],0.16*k,0.17*k,12);
+      t.strut(kit.steel,[1.27*k,t2-0.68*k,s*3.05*k],[2.61*k,t2-1.14*k,s*2.47*k],0.11*k,0.11*k,10);
       intercooler(t, kit, 0.93 * kx, hornTop - 0.08 * k, s * (gw + 0.47 * kz), 1.33 * kx, 0.66 * kz, 0.25 * k);
     });
     // corner gun tower (rear right): an armoured octagonal barbette rising out of the roof, the medium's seat
