@@ -1,10 +1,11 @@
 // Kinetic guns: machine guns (pintle nests, ball mounts), autocannons (low wedges, quad AA cradles), scatterguns,
-// gatlings (fork mounts with thin clamped barrel clusters + ammo drum), tank cannons (cast domes, angular wedges, twin hexes, siege
+// gatlings (fork mounts with thin clamped barrel clusters + ammo drum), tank cannons (carousel feeds, angular wedges, paired slides, siege
 // casemates), gauss (square coil barrels), sniper (open long rifle), rails (twin glowing prongs), flak and point defence.
 
 import { calibreMm } from '../../render/weaponsize.ts';
-import { geoDetail } from '../geo.ts';
-import { accent, band, ball, barrel, bx, cable, capsule, cbox, drum, ring, jacket, mechHousing, plinth, shell, sloft, rbox, type Station, type WCtx } from './wkit.ts';
+import type { MatLike } from '../materials.ts';
+import { geoDetail, sec8, type V3 } from '../geo.ts';
+import { accent, band, ball, barrel, bx, cable, capsule, cbox, drum, ring, jacket, detail, stencil, mechHousing, plinth, shell, sloft, rbox, type Station, type WCtx } from './wkit.ts';
 
 export function buildGun(C: WCtx): void {
   const v = C.mod.visual;
@@ -12,7 +13,7 @@ export function buildGun(C: WCtx): void {
   if (v === 'shotgun') return scatter(C);
   if (v === 'pointdef') return pointDefence(C);
   if (v === 'flak') return flak(C);
-  if (v === 'cannon') return C.tier >= 4 ? siegeCasemate(C) : C.nb >= 2 ? twinHex(C) : calibreMm(C.mod) < 100 ? castDome(C) : wedgeTank(C);
+  if (v === 'cannon') return C.tier >= 4 ? siegeCasemate(C) : C.nb >= 2 ? paired120(C) : calibreMm(C.mod) < 100 ? carousel75(C) : tank120(C);
   if (v === 'gauss') return gauss(C);
   if (v === 'sniper') return sniper(C);
   if (v === 'rail') return rail(C);
@@ -263,47 +264,157 @@ function breechGate(C: WCtx) {
   }
 }
 
-/** 75 mm class: compact armoured turret, single shrouded gun. */
-function castDome(C: WCtx) {
-  const { p, rc, kit, r, y0 } = C;
-  const R = C.bore, h = r * 0.5;
-  mechHousing(C, r * 1.7, r * 0.72, h, 0.9);
+/** The socket and rammer share the same reference on all four guns. Only
+ * the traverse yoke stays on the deck. Plates, sights and feed elevate. */
+function cannonFrame(C: WCtx, length: number, width: number, height: number) {
+  detail(C);
+  const { r, p, kit } = C;
+  C.acc = true;
+  C.mh = { l: length * r, w: width * r, h: height * r, lv: C.tier === 2 ? 1 : 2 };
   breechGate(C);
-  C.t.pitch.position.set(r * 0.7, y0 + h * 0.5, 0);
-  cbox(p, kit.trim, 0, 0, 0, r * 0.4, h * 0.8, Math.max(R * 5.5, r * 0.62), r * 0.07, undefined, 0.78);
-  // Long tapered cast mantlet with a captive recuperator.
-  jacket(p, kit.hull2, -r * 0.11, r * 0.86, 0, 0, R * 4.3, R * 5.1, 0.67);
-  p.cylb(kit.steel, R * 0.54, r * 0.87, R * 0.21, [r * 0.23, R * 1.36, 0], 'x', 10);
-  barrel(C, rc, { cap: 26, len: mainLen(C, C.D * 1.45, 0.72), rad: R, x0: r * 0.12, seg: 8, evac: true, brake: 'slot' });
-  C.t.shot = 'shell';
-  C.t.rate = 1.0;
+  // Normalised longitudinal stations: x, centre y/z, half-height, base
+  // half-width. The shoulder is cut back and the roof recedes aft.
+  type Section = [number, number, number, number, number];
+  const plate = (material: MatLike, ...sections: Section[]) => {
+    p.loft(material, sections.map(([x, y, z, h, w]) =>
+      sec8(x * r, w * r * .75, w * r, w * r * .68,
+        (y - h) * r, (y - h * .64) * r, (y + h * .37) * r, (y + h) * r)
+        .map(([a, b, c]): V3 => [a - (b - y * r) * .32, b, c + z * r])));
+  };
+  // Thermal channel, shielded daylight channel and raised visor on a
+  // short traverse bearing. The return cable disappears through the roof.
+  const sight = (x: number, y: number, z: number, size: number) => {
+    const k = size * r;
+    x *= r; y *= r; z *= r;
+    drum(p, kit.trim, x, y - k * .58, z, k * .96, k * .86, 14, 'y');
+    ring(p, kit.fitting, x, y + .18 * k, z, .86 * k, k, k * .15, 14, 'y');
+    jacket(p, kit.hull2, x - k, x + k, y + .85 * k, z, 1.24 * k, 1.91 * k);
+    jacket(p, kit.panel, x - .87 * k, x + 1.19 * k, y + 1.4 * k, z, .24 * k, 1.92 * k);
+    bx(p, kit.trim, x + k, y + .8 * k, z, .17 * k, .89 * k, 1.57 * k);
+    bx(p, kit.glass, x + 1.09 * k, y + .8 * k, z + .303 * k, .043 * k, .61 * k, .769 * k);
+    if (geoDetail() < 1) return;
+    drum(p, kit.steel, x + 1.054 * k, y + .8 * k, z - .399 * k, .273 * k, .116 * k, 10);
+    ring(p, kit.glass, x + 1.176 * k, y + .8 * k, z - .399 * k, 0, .207 * k, .031 * k, 10);
+    cable(p, kit.trim, [x - .864 * k, y + .783 * k, z], [x - 1.32 * k, y - .6 * k, z],
+      .088 * k, [-.43 * k, .173 * k, 0]);
+  };
+  const hatch = (x: number, y: number, z: number, l: number, w: number, stamp = false) => {
+    if (geoDetail() < 1) return;
+    x *= r; y *= r; z *= r; l *= r; w *= r;
+    cbox(p, kit.trim, x, y - r * .023, z, l, r * .093, w, .017 * r);
+    cbox(p, kit.panel, x, y + r * .023, z, l * .934, r * .034, w * .91, .011 * r);
+    for (const s of [-1, 1]) {
+      p.cyl(kit.fitting, r * .017, r * .017, l * .197,
+        [x + (s * .274 - .099) * l, y + r * .028, z + w * .447], 'x', 8);
+      p.cyl(kit.trim, r * .018, r * .018, .011 * r,
+        [x + s * l * .362, y + r * .034, z - w * .326], 'y', 6);
+    }
+    if (stamp) stencil(p, kit.trim, calibreMm(C.mod), x, y + r * .042, z, Math.min(l * .359, w * .516), true);
+    else {
+      bx(p, kit.trim, x, y + .043 * r, z, l * .649, r * .008, w * .587);
+      for (let i = -2; i <= 2; i++) bx(p, kit.metal, x + i * l * .125, y + .054 * r, z,
+        .063 * l, r * .03, w * .553, [0, 0, -.442]);
+    }
+  };
+  return { plate, sight, hatch };
 }
 
-/** 120 mm class: long low armoured wedge, heavy cheeks, long shrouded smoothbore with a muzzle sensor. */
-function wedgeTank(C: WCtx) {
-  const { p, rc, kit, r, y0 } = C;
-  const R = C.bore, h = r * 0.46;
-  mechHousing(C, r * 2.1, r * 0.82, h, 1.25);
-  breechGate(C);
-  C.t.pitch.position.set(r * 0.9, y0 + h * 0.52, 0);
-  cbox(p, kit.trim, 0, 0, 0, r * 0.44, h * 0.84, Math.max(R * 6, r * 0.66), r * 0.06, undefined, 0.8);
-  const len = mainLen(C, C.D * 1.6, 0.76);
-  jacket(rc, kit.panel, r * 0.29, r * 1.31, 0, 0, R * 3.34, R * 3.77, 0.73);
-  for (const s of [-1, 1]) jacket(p, kit.hull2, -r * 0.21, r * 0.93, 0, s * R * 2.21, R * 3.37, R * 1.91, 0.41);
-  const tube = barrel(C, rc, { cap: 26, len, rad: R, x0: r * 0.12, seg: 12, sleeve: true, evac: true, brake: 'block' });
-  cbox(rc, kit.trim, r * 0.12 + tube * 0.93, R * 0.945, 0, R * 1.24, R * 0.37, R * 0.58, R * 0.1);
+/** Autoloader: the ammunition carousel hangs to port, balanced by the
+ * panoramic head on a high narrow shoulder. A light exposed gun cradle. */
+function carousel75(C: WCtx) {
+  const { p, rc, kit, r } = C;
+  const R = Math.min(C.bore, r * .091);
+  const { plate, sight, hatch } = cannonFrame(C, 1.31, .575, .519);
+  plate(kit.mech, [-.935, 0, 0, .168, .236], [-.62, .03, 0, .249, .342],
+    [-.024, 0, 0, .249, .424], [.317, 0, 0, .177, .256]);
+  plate(kit.hull, [-.832, .059, .078, .162, .225], [-.641, .12, .139, .247, .284],
+    [-.19, .095, .185, .271, .342], [.243, .049, .234, .167, .176]);
+  // Transverse feed drum and an armoured arc over the feed pawls.
+  const x = -.419 * r;
+  drum(p, kit.trim, x, 0, -.702 * r, .384 * r, .545 * r, 16, 'z');
+  drum(p, kit.hull2, x, 0, -.735 * r, .335 * r, .344 * r, 16, 'z');
+  ring(p, kit.fitting, x, 0, -.724 * r, r * .189, r * .303, .044 * r, 16, 'z');
+  drum(p, kit.trim, x, 0, -.761 * r, .148 * r, .096 * r, 10, 'z');
+  plate(kit.hull2, [-.812, .137, -.481, .083, .144], [-.558, .281, -.492, .149, .261],
+    [-.261, .281, -.492, .149, .261], [.007, .125, -.416, .107, .154]);
+  hatch(-.41, .43, -.482, .296, .25);
+  sight(-.317, .346, .228, .16);
+  jacket(p, kit.hull2, -.11 * r, .52 * r, 0, 0, R * 4.3, R * 4.372, .74);
+  drum(p, kit.trim, .143 * r, R * 1.54, 0, R * .624, .443 * r, 12);
+  drum(rc, kit.steel, .386 * r, R * 1.54, 0, R * .385, .353 * r, 10);
+  ring(rc, kit.mech, .722 * r, 0, 0, R, R * 1.81, R * .617);
+  barrel(C, rc, { cap: 32, len: mainLen(C, C.D * 1.363), rad: R, x0: r * .12 });
+  C.t.shot = 'shell';
+  C.t.rate = 1;
+}
+
+/** Low tank turret. A butterfly-shaped pair of long cheeks leaves the
+ * mantlet recessed. The single bustle carries a removable magazine. */
+function tank120(C: WCtx) {
+  const { p, rc, kit, r } = C;
+  const R = Math.min(C.bore, r * .113);
+  const { plate, sight, hatch } = cannonFrame(C, 1.959, .829, .53);
+  plate(kit.mech, [-1.39, .011, 0, .167, .41], [-1.16, .012, 0, .222, .641],
+    [-.31, .017, 0, .266, .763], [.315, 0, 0, .215, .527], [.617, 0, 0, .174, .297]);
+  plate(kit.hull2, [-1.333, .079, .048, .152, .449], [-1.246, .081, .064, .206, .62],
+    [-.872, .081, .064, .206, .62], [-.753, .039, 0, .184, .447]);
+  hatch(-1.041, .287, .071, .349, .716);
+  plate(kit.hull, [-.84, .144, 0, .132, .47], [-.558, .175, 0, .191, .564],
+    [.039, .175, 0, .191, .513], [.52, .109, 0, .087, .317]);
+  for (const s of [-1, 1]) {
+    plate(kit.hull2, [-.804, .028, s * .531, .154, .15], [-.48, .023, s * .619, .244, .257],
+      [-.027, .018, s * .631, .239, .28], [.701, .019, s * .327, .126, .116]);
+    plate(kit.hull, [-.598, .159, s * .588, .113, .211], [-.281, .173, s * .62, .164, .274],
+      [.081, .16, s * .589, .121, .247], [.638, .072, s * .318, .065, .147]);
+    plate(kit.hull2, [-.39, .241, s * .583, .061, .145], [-.22, .292, s * .589, .079, .191],
+      [.055, .241, s * .565, .059, .159], [.429, .145, s * .401, .033, .087]);
+    p.strut(kit.joint, [-.109 * r, .222 * r, s * .78 * r], [.469 * r, .116 * r, s * .521 * r], .028 * r, .016 * r, 8);
+    if (geoDetail() >= 1) {
+      // Outboard smoke dischargers sit in the seam between bustle and cheek.
+      for (const dx of [-.732, -.644, -.556]) {
+        p.strut(kit.trim, [dx * r, .124 * r, s * .569 * r],
+          [(dx + .034) * r, .27 * r, s * .765 * r], .049 * r, .047 * r, 9);
+      }
+    }
+  }
+  hatch(-.235, .366, .074, .441, .408, true);
+  sight(-.61, .323, -.397, .139);
+  drum(p, kit.trim, -.54 * r, .314 * r, .362 * r, .171 * r, .072 * r, 16, 'y');
+  drum(p, kit.hull2, -.54 * r, .368 * r, .362 * r, .148 * r, .057 * r, 16, 'y');
+  jacket(p, kit.mech, -.591 * r, -.462 * r, .43 * r, .382 * r, .048 * r, .043 * r);
+  if (geoDetail() >= 1) {
+    for (const s of [-1, 1]) {
+      cable(p, kit.fitting, [-.38 * r, .289 * r, s * .302 * r], [.24 * r, .219 * r, s * .265 * r],
+        .014 * r, [0, .154 * r, s * .054 * r], 7);
+    }
+  }
+  const len = mainLen(C, C.D * 1.776);
+  jacket(rc, kit.hull2, .212 * r, .961 * r, 0, 0, R * 3.697, R * 4.06, .719);
+  const tube = barrel(C, rc, { cap: 34, len, rad: R, x0: r * .12 });
+  cbox(rc, kit.trim, r * .12 + tube * .93, R * .945, 0, R * 1.24, R * .37, R * .58, R * .1);
   C.t.shot = 'shell';
   C.t.rate = 1.2;
 }
 
-/** Twin 120: wide armoured housing, two shrouded barrels on one broad mantlet. */
-function twinHex(C: WCtx) {
-  const { p, rc, kit, r, y0 } = C;
-  const R = Math.min(C.bore, r * 0.147), h = r * 0.46, gap = Math.max(R * 3.79, r * 0.45);
-  mechHousing(C, r * 1.9, r * 0.92, h, 1.15);
-  breechGate(C);
-  C.t.pitch.position.set(r * 0.85, y0 + h * 0.5, 0);
-  cbox(p, kit.trim, 0, 0, 0, r * 0.4, h * 0.76, gap + R * 6, r * 0.06, undefined, 0.85);
+/** Independent parallel gun modules coupled only at the rear crosshead.
+ * The deep open centre channel exposes the elevation spindle. */
+function paired120(C: WCtx) {
+  const { p, rc, kit, r } = C;
+  const R = Math.min(C.bore, r * .119), gap = r * .814;
+  const { plate, sight, hatch } = cannonFrame(C, 1.572, .869, .566);
+  plate(kit.mech, [-1.144, 0, 0, .191, .35], [-.871, 0, 0, .269, .674], [-.34, 0, 0, .166, .622]);
+  plate(kit.hull, [-1.06, .159, 0, .119, .387], [-.887, .168, 0, .17, .628], [-.47, .105, 0, .117, .533]);
+  sight(-.72, .281, 0, .154);
+  for (const s of [-1, 1]) {
+    const z = s * .407;
+    plate(kit.hull2, [-.958, .014, z, .152, .256], [-.688, .047, z, .246, .343],
+      [.004, .047, z, .246, .321], [.358, .018, z, .163, .237]);
+    plate(kit.hull, [-.829, .196, z, .109, .22], [-.601, .217, z, .143, .288],
+      [-.153, .217, z, .143, .26], [.253, .112, z, .084, .186]);
+    hatch(-.384, .36, z, .403, .298, s === 1);
+    drum(p, kit.trim, -.77*r, .073*r, s*.691*r, .134*r, .571*r, 12);
+    drum(p, kit.steel, -.295*r, .073*r, s*.691*r, .061*r, .443*r, 10);
+  }
   // Two separate oval slides leave an open groove between the barrels.
   for (const z of zs(2, gap)) {
     sloft(p, kit.hull2, [[-0.11, 1.68, 1.74], [0.26, 1.91, 1.96], [0.47, 1.82, 1.65],
@@ -323,14 +434,32 @@ function twinHex(C: WCtx) {
   C.t.rate = 0.9;
 }
 
-/** 240 mm siege gun: tall armoured casemate, monster shrouded barrel with exposed recoil rams. */
+/** Siege casemate. A tall aft magazine shifts away from the recuperators.
+ * The exposed rammer rails flank a clear inspection well on the roof. */
 function siegeCasemate(C: WCtx) {
-  const { p, rc, kit, r, y0 } = C;
-  const R = Math.min(C.bore, r * 0.191), h = r * 0.66;
-  mechHousing(C, r * 1.95, r * 0.8, h, 1.0, 1);
-  breechGate(C);
-  C.t.pitch.position.set(r * 0.6, y0 + h * 0.6, 0);
-  cbox(p, kit.trim, 0, 0, 0, r * 0.46, h * 0.85, R * 5, r * 0.07, undefined, 0.85);
+  const { p, rc, kit, r } = C;
+  const R = Math.min(C.bore, r * .175);
+  const { plate, sight, hatch } = cannonFrame(C, 1.924, .815, .694);
+  plate(kit.mech, [-1.411, .045, 0, .241, .34], [-1.12, .075, 0, .369, .599],
+    [-.346, .041, 0, .348, .547], [.216, -.023, 0, .271, .41]);
+  plate(kit.hull2, [-1.315, .219, -.065, .199, .561], [-1.146, .233, -.051, .325, .792],
+    [-.579, .233, -.051, .325, .792], [-.398, .175, 0, .294, .547]);
+  hatch(-.891, .558, -.267, .526, .487);
+  sight(-.895, .55, .284, .179);
+  for (const s of [-1, 1]) {
+    plate(kit.hull, [-.532, .118, .467*s, .283, .241], [-.304, .132, .489*s, .31, .219],
+      [.091, .039, .403*s, .245, .168], [.472, -.061, .319*s, .131, .11]);
+    drum(p, kit.trim, -.89*r, .309*r, s*.324*r, .103*r, .839*r, 12);
+    drum(p, kit.steel, -.212*r, .309*r, s*.324*r, .058*r, .41*r, 10);
+    if (geoDetail() >= 1) {
+      for (let i = 0; i < 4; i++) {
+        bx(p, kit.trim, (-1.086 + i*.119)*r, .209*r, (s*.784-.051)*r,
+          .067*r, .253*r, .047*r, [0, 0, -.38]);
+      }
+      cable(p, kit.fitting, [-.776*r,.431*r,.494*s*r], [.011*r,.118*r,.438*s*r],
+        .023*r,[.016*r,.132*r,.121*s*r],8);
+    }
+  }
   for (const s of [-1, 1]) {
     const z = s * R * 1.14;
     // Long concentric recoil guides with separate collar and rod.
