@@ -84,7 +84,7 @@ export function landmarks(biome: Biome, w: number, h: number) {
       const blade = (d: number, bend: number) => vec(x+Math.cos(a)*d-Math.sin(a)*bend,
         y+Math.sin(a)*d+Math.cos(a)*bend,z-1.06);
       strut(blade(.2,0),blade(1.3,.06),.135,zinc,.28);
-      strut(blade(1.3,.06),blade(5.6,.47),.28,white,.045);
+      strut(blade(1.3,.06),blade(y*.52,.47),.28,white,.045);
     }
   }
   function observatory() {
@@ -122,19 +122,58 @@ export function landmarks(biome: Biome, w: number, h: number) {
       slab(offset+3,4,0,.8,.44,2.2,zinc);
     }
   }
+  // The road meets the first instrument piers just outside playable space.
+  // A pair of waist-high rails guides the eye toward the much larger works.
+  function checkpoint() {
+    for (const s of [-1,1]) {
+      const x = s*2.65;
+      slab(x,-.17,0,.68,.88,6.25,steel);
+      slab(x,.3,0,.49,.12,6.25,zinc);
+      for (const z of [-2.7,0,2.7]) {
+        slab(x,.48,z,.14,.4,.16,dark);
+        slab(x,.67,z,.18,.09,.18,white);
+      }
+      strut(vec(x,.53,-2.72),vec(x,.53,2.72),.065,zinc);
+      drum(x,0,3.3,.59,.85,dark,.45);
+      drum(x,.85,3.3,.42,1.44,steel,.24);
+      drum(x,2.29,3.3,.29,.23,0xffac4b);
+      drum(x,2.52,3.3,.34,.08,dark);
+      slab(x,1.98,2.95,.72,.29,.5,steel);
+      slab(x,1.95,2.68,.58,.16,.06,0x152431);
+      for (const z of [6,10,14]) {
+        slab(x,-.12,z,.4,1,.45,steel);
+        slab(x,.38,z,.49,.16,.53,zinc);
+      }
+      strut(vec(x,.6,5.8),vec(x,.6,14.2),.16,biome === 'basin' ? rust : zinc);
+    }
+  }
+
   for (let i=0;i<4;i++) {
     yaw = i*Math.PI/2;
     const sea = biome === 'bastion';
     const distance = (i%2 ? w : h)/2 + (sea ? 56 : 29);
     const along = (i%2 ? h : w) * (i%2 ? -.16 : .22);
+    if (!sea) {
+      origin.set(along,0,distance-20).applyAxisAngle(vec(0,1,0),yaw);
+      checkpoint();
+    }
     origin.set(along,0,distance).applyAxisAngle(vec(0,1,0),yaw);
     if (sea) dock();
     else if (biome === 'basin') refinery();
     else if (biome === 'steppe') observatory();
     else {
-      turbine(0,4,9,i*.7);
-      turbine(-17,17,12,i*1.4);
-      turbine(21,14,11,i*2+.8);
+      // Keep the nearest blade tip below the lowest reverse camera ray.
+      turbine(0,13,7.25,i*.7);
+      // Transformer bank at the end of the access track.
+      platform(8,1,4);
+      for (const x of [-2,0,2]) {
+        slab(x,1.7,0,1.64,1.4,2.6,steel);
+        for (let j=0;j<4;j++) slab(x,1.74,j*.5-.75,1.78,1.34,.12,dark);
+        slab(x,2.5,0,1.74,.24,2.75,zinc);
+        for (const z of [-.7,.7]) drum(x,2.62,z,.16,.47,dark,.1);
+      }
+      turbine(-17,38,11.5,i*1.4);
+      turbine(21,32,10.5,i*2+.8);
     }
   }
   const mesh = new THREE.Mesh(mergeGeometries(parts),new THREE.MeshStandardMaterial({
