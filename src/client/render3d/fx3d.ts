@@ -7,6 +7,7 @@
 // Pure three.js: knows nothing about the sim. FieldView3D feeds it world positions (x, y = height, z).
 
 import * as THREE from 'three';
+import { BlastExposure, particleStep } from './combatTiming.ts';
 import { BattleResidue } from './battleResidue.ts';
 import { plumeNoise } from './plumeNoise.ts';
 import { FlashLights } from './flashLights.ts';
@@ -444,7 +445,7 @@ class Particles {
     if (this.n >= this.cap) return;
     const i = this.n++;
     this.px[i] = x; this.py[i] = y; this.pz[i] = z; this.vx[i] = vx; this.vy[i] = vy; this.vz[i] = vz;
-    this.age[i] = 0; this.life[i] = life; this.s0[i] = s0; this.s1[i] = s1;
+    this.age[i] = -1; this.life[i] = life; this.s0[i] = s0; this.s1[i] = s1;
     this.rot[i] = Math.random() * 6.283; this.spin[i] = spin; this.drag[i] = drag; this.grav[i] = grav; this.tex[i] = tex;
     const o = i * 12;
     for (let k = 0; k < 12; k++) this.ramp[o + k] = (k & 3) === 3 ? ramp[k] : ramp[k] * hdr;
@@ -454,7 +455,8 @@ class Particles {
     let i = 0;
     const last = () => this.n - 1;
     while (i < this.n) {
-      const a = (this.age[i] += dt);
+      const step = particleStep(this.age[i], this.life[i], dt);
+      const a = this.age[i] = Math.max(0, this.age[i]) + step;
       if (a >= this.life[i]) {
         const l = last();
         if (i !== l) this.copy(l, i);
@@ -462,9 +464,9 @@ class Particles {
         continue;
       }
       if (this.tex[i] === 6) { i++; continue; } // muzzle tongues stay put (their velocity is a direction)
-      const dk = Math.max(0, 1 - this.drag[i] * dt);
-      this.vx[i] *= dk; this.vy[i] = this.vy[i] * dk + this.grav[i] * dt; this.vz[i] *= dk;
-      this.px[i] += this.vx[i] * dt; this.py[i] += this.vy[i] * dt; this.pz[i] += this.vz[i] * dt;
+      const dk = Math.max(0, 1 - this.drag[i] * step);
+      this.vx[i] *= dk; this.vy[i] = this.vy[i] * dk + this.grav[i] * step; this.vz[i] *= dk;
+      this.px[i] += this.vx[i] * step; this.py[i] += this.vy[i] * step; this.pz[i] += this.vz[i] * step;
       if (this.py[i] < 0.03 && this.grav[i] < 0) { this.py[i] = 0.03; this.vy[i] = 0; this.vx[i] *= 0.5; this.vz[i] *= 0.5; }
       i++;
     }
@@ -1490,7 +1492,7 @@ export class Fx3D {
   /** the flipbook atlas is in (effects tuned for it; the fallback keeps the older look) */
   atlasReady = false;
   /** recent blast count (decays): stacked explosions dim each other so mass deaths don't blow out to white */
-  private heat = 0;
+  private readonly heat = new BlastExposure();
   private dust: number[] = [0.55, 0.46, 0.34, 0.32, 0.5, 0.42, 0.32, 0.18, 0.45, 0.38, 0.3, 0];
   /** travel dust behind heavy ground units: the ground tone, lighter and airier than the hit / blast dust */
   private travelDust: number[] = [0.82, 0.74, 0.6, 0.3, 0.78, 0.7, 0.57, 0.18, 0.74, 0.66, 0.54, 0];
@@ -1592,7 +1594,7 @@ export class Fx3D {
     this.add.clear(); this.fire.clear(); this.alpha.clear(); this.rings.clear(); this.aoe.clear(); this.pools.clear(); this.debris.clear(); this.scrap.clear();
     this.scars.clear(); this.wake.clear();
     this.bolts.length = 0; this.brands.length = 0; this.later.length = 0; this.smokes.length = 0; this.fields.length = 0; this.radZones.length = 0;
-    this.trauma = 0; this.flashA = 0; this.heat = 0;
+    this.trauma = 0; this.flashA = 0; this.heat.clear();
   }
 
   get particleCount(): number { return this.add.n + this.fire.n + this.alpha.n; }
@@ -1657,7 +1659,7 @@ export class Fx3D {
   impact(x: number, y: number, z: number, big = 0.5, hot = true): void {
     // Grazing strikes shear off a fan of chips along a single plane.
     const angle = R(0, Math.PI * 2), n = this.lodN(3 + big * 6);
-    const h = this.hdr / (1 + this.heat * 0.09);
+    const h = this.hdr / (1 + this.heat.at(x, z) * 0.09);
     for (let i = 0; i < n; i++) {
       const a = angle + R(-0.48, 0.48) + (i % 4 === 3 ? Math.PI : 0);
       const speed = R(2, 6) * (0.7 + big);
@@ -2029,7 +2031,7 @@ export class Fx3D {
 
   /** laser / heat ray: a glowing molten spot, dripping slag and a curl of smoke (hot 0.5..2.5 scales it) */
   burnHit(x: number, y: number, z: number, s: number, hot = 1): void {
-    const h = this.hdr / (1 + this.heat * 0.07);
+    const h = this.hdr / (1 + this.heat.at(x, z) * 0.07);
     // The pool cools longer than the beam strike, leaving a cherry-red weld.
     if (hot >= 1) this.add.emit(x, y, z, 0, -0.13, 0, 0.34, 0.22 + s * 0.45, 0.06, 0, 1, 0, 0, RAMPS.heat, h);
     this.add.emit(x, y, z, 0, 0, 0, 0.14, 0.25 + s * 0.6 * hot, 0.15, 0, 0, 0, 0, RAMPS.molten, h * Math.min(1.6, hot));
@@ -2133,8 +2135,8 @@ export class Fx3D {
    *  flame, sparks and a puff; no smoke column or debris */
   pop(x: number, y: number, z: number, r: number, ramp: Ramp = RAMPS.fire, scorch = true): void {
     r = clamp(r, 0.15, 2);
-    const h = this.hdr, kq = 1 / (1 + this.heat * 0.3);
-    this.heat += 0.35;
+    const h = this.hdr, kq = 1 / (1 + this.heat.at(x, z) * 0.3);
+    this.heat.add(x, z, 0.35);
     this.add.emit(x, y + 0.1, z, 0, 0, 0, 0.07, r * 1.6, r * 1.0, 0, 0, 0, 0, RAMPS.flash, h * kq);
     const fr = ramp === RAMPS.fire ? RAMPS.fireball : ramp;
     const nf = this.lodN(2 + Math.round(r * 2));
@@ -2156,8 +2158,8 @@ export class Fx3D {
    *  shrapnel streaks flung out in every direction. All from the shared particle pools; nothing reaches the ground (no
    *  scorch, ring or dust). */
   flakBurst(x: number, y: number, z: number, r: number, heavy = false): void {
-    const k = clamp(r, 0.8, 3) * (heavy ? 1.3 : 1) * 0.5, h = this.hdr, kq = 1 / (1 + this.heat * 0.35);
-    this.heat += heavy ? 0.6 : 0.4;
+    const k = clamp(r, 0.8, 3) * (heavy ? 1.3 : 1) * 0.5, h = this.hdr, kq = 1 / (1 + this.heat.at(x, z) * 0.35);
+    this.heat.add(x, z, heavy ? 0.6 : 0.4);
     // the detonation: a hard white flash, a softer warm bloom and a short-lived orange core
     this.add.emit(x, y, z, 0, 0, 0, 0.07, k * 2.4, k * 1.2, 0, 0, 0, 0, RAMPS.flash, h * 1.3 * kq);
     this.add.emit(x, y, z, 0, 0, 0, 0.16, k * 2.6, k * 3.2, 0, 0, 0, 0, RAMPS.fire, h * 0.35 * kq);
@@ -2403,8 +2405,8 @@ export class Fx3D {
   warheadHit(x: number, y: number, z: number, dx: number, dz: number, w: number, kind: 'heat' | 'he' | 'plasma' | 'emp', air = false): void {
     w = clamp(w, 0.15, 1.8);
     const l = Math.hypot(dx, dz) || 1, nx = dx / l, nz = dz / l, h = this.hdr;
-    const kq = 1 / (1 + this.heat * 0.3);
-    this.heat += 0.4 + w * 0.3;
+    const kq = 1 / (1 + this.heat.at(x, z) * 0.3);
+    this.heat.add(x, z, 0.4 + w * 0.3);
     if (kind === 'plasma' || kind === 'emp') {
       const rp = kind === 'plasma' ? RAMPS.plasma : RAMPS.emp;
       this.add.emit(x, y, z, 0, 0, 0, 0.1, 0.5 + 1.3 * w, 0.3, 0, 0, 0, 4, rp, h * kq);
@@ -2480,8 +2482,8 @@ export class Fx3D {
     r = clamp(r, 0.3, 9);
     this.lights.pulse(this.eye, x, y + 0.35 + 0.58 * r, z, Math.min(10, 2 + 2.6 * r), 0.24 + 0.065 * r,
       style === 'fire' ? 0xff963b : style === 'emp' ? 0x74cbff : 0xb687ff, q * this.hdr);
-    const kq = 1 / (1 + this.heat * 0.3), h = this.hdr * kq;
-    this.heat += q;
+    const kq = 1 / (1 + this.heat.at(x, z) * 0.3), h = this.hdr * kq;
+    this.heat.add(x, z, q);
     const lodN = (n: number) => this.lodN(n * q * (0.55 + 0.45 * kq));
     const fire = style === 'plasma' ? RAMPS.plasma : style === 'emp' ? RAMPS.emp : RAMPS.fireball;
     const cy = y + 0.1 + r * 0.3, phase = R(0, 6.283);
@@ -2585,7 +2587,7 @@ export class Fx3D {
     const r = 0.6 + size * 0.7;
     this.explosion(x, z, r, 'fire', y, true, 1, paint, air);
     // Ammunition cooks off progressively along a fracture through the hull.
-    const stages = size <= 1 ? 0 : Math.min(5, this.lodN((size - 1) * 1.6 / (1 + this.heat * 0.12)));
+    const stages = size <= 1 ? 0 : Math.min(5, this.lodN((size - 1) * 1.6 / (1 + this.heat.at(x, z) * 0.12)));
     const axis = R(0, 6.283);
     for (let i = 0; i < stages; i++) {
       const t = 0.1 + i * 0.145 + R(0, 0.055);
@@ -2629,7 +2631,7 @@ export class Fx3D {
     this.time += dt;
     this.scars.update(this.time, this.scorchLife);
     this.wake.update(this.time);
-    this.heat = Math.max(0, this.heat - dt * 4);
+    this.heat.decay(dt);
     for (let i = this.later.length - 1; i >= 0; i--) if (this.later[i].t <= this.time) { const f = this.later[i].fn; this.later.splice(i, 1); f(); }
     // rising flames over the patches share one budget, so a carpet of 160 napalm patches stays affordable
     let area = 0;
