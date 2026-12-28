@@ -194,6 +194,9 @@ float sdLayerFor(int mi, float wny) {
   // each part role wears its own surface, so a hull reads as distinct pieces rather than one skin: dark mechanics are
   // machinery, light shells clean fine panels (creature / stealth hulls keep their own look all over)
   float own = floor(vSdV.x + 0.5);
+  // Rotor intake perforations belong on modeled vents, never across the
+  // nose, tail fins and doors. Use the uninterrupted aircraft skin there.
+  if (own == 5.0 && (mi == 0 || mi == 2 || mi == 15)) return 4.0;
   if (sec < 0.0 && own != 8.0 && own != 11.0) {
     if (mi == 1) return 13.0;
     if (mi == 2) return 4.0;
