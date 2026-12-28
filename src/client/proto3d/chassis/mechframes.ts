@@ -59,7 +59,7 @@ function raider(c: ChassisCtx): ChassisOut {
   const B = legs ? stance.hipY + 0.02 * k : Math.max(stance.yt, y0 + 0.1 * k);
   // waist height: a walker's torso sits right on its pelvis; a wheeled / tracked raider stands its torso up on a taller
   // glowing waist column over the drive block (a centaur, not a turret)
-  const wH = legs ? 0.08 * k : 0.2 * k;
+  const wH = legs ? 0.137 * k : 0.2 * k;
   
   // ---- lower body
   let hips: Hip[] | undefined;
@@ -75,7 +75,7 @@ function raider(c: ChassisCtx): ChassisOut {
       block(b, kit.armor, -0.03 * k, hy - t * 0.7, s * 0.345 * k, 0.24 * k, 0.05 * k, t * 1.6, { top: [0.86, 0.9], shift: [0, -s * 0.012 * k], ch: 0.02 * k, bev: 0.01 * k });
       block(b, kit.shell, -0.03 * k, hy + t * 0.85, s * 0.33 * k, 0.2 * k, 0.08 * k, 0.03 * k, { top: [0.8, 0.8], ch: 0.02 * k, bev: 0.008 * k });
     });
-    hips = ([-1, 1] as const).map((side) => ({ p: [-0.04 * k, hy, side * 0.27 * k] as V3, side, t, foot: [-0.02 * k, 0, side * 0.31 * k] as V3, phase: side > 0 ? Math.PI : 0 }));
+    hips = ([-1, 1] as const).map((side) => ({ p: [-0.04 * k, hy, side * 0.27 * k] as V3, side, t: t * 1.12, foot: [side * 0.103 * k, 0, side * 0.385 * k] as V3, phase: side > 0 ? Math.PI : 0 }));
   } else {
     const wi = Math.min(stance.wi, 0.42 * k);
     block(b, kit.mech, -0.02 * k, y0, 0, 0.84 * k, wi * 2, B + 0.06 * k - y0, { top: [0.94, 0.96], ch: 0.08 * k, bev: 0.015 * k, bot: 0.015 * k });
@@ -99,24 +99,37 @@ function raider(c: ChassisCtx): ChassisOut {
       // dark core and the swivel collar
       t.cylb(kit.mech, 0.11 * u, 0.05 * u, 0.012 * u, [-0.02 * u, 0, 0], 'y', 12);
       block(t, kit.mech, -0.04 * u, 0.03 * u, 0, 0.4 * u, 0.3 * u, 0.24 * u, { top: [0.82, 0.8], ch: 0.06 * u, bev: 0.015 * u });
-      // carapace: a high rear hump and a lower front plate tipping down to the beak, a glowing seam between them
-      block(t, kit.armor, -0.1 * u, 0.13 * u, 0, 0.32 * u, 0.42 * u, 0.17 * u, { top: [0.62, 0.66], shift: [-0.03 * u, 0], ch: 0.07 * u, bev: 0.018 * u, bot: 0.012 * u, mid: [[0.5, 0.96, 1.0]] });
-      block(t, kit.shell, -0.13 * u, 0.28 * u, 0, 0.17 * u, 0.2 * u, 0.04 * u, { top: [0.7, 0.7], ch: 0.04 * u, bev: 0.01 * u });
-      block(t, kit.armor, 0.13 * u, 0.06 * u, 0, 0.24 * u, 0.36 * u, 0.15 * u, { top: [0.45, 0.62], shift: [0.05 * u, 0], ch: 0.06 * u, bev: 0.016 * u, bot: 0.01 * u });
-      pbox(t, kit.plasma, 0.02 * u, 0.12 * u, 0.3 * u, 0.04 * u, 0.15 * u, 0, [0, 0, 0.5]);
-      // the face: a narrow dark beak low at the front, a V of hot visor slits, a chin blade under it
-      block(t, kit.armor2, 0.3 * u, 0.04 * u, 0, 0.13 * u, 0.15 * u, 0.09 * u, { top: [0.35, 0.55], shift: [0.03 * u, 0], ch: 0.04 * u, bev: 0.01 * u });
-      both((sd) => pbox(t, kit.hot, 0.008 * u, 0.012 * u, 0.055 * u, 0.355 * u, 0.09 * u, sd * 0.03 * u, [0, sd * 0.45, -sd * 0.35]));
-      block(t, kit.shell, 0.31 * u, 0.0, 0, 0.12 * u, 0.06 * u, 0.04 * u, { top: [0.3, 0.6], shift: [0.05 * u, 0], ch: 0.02 * u, bev: 0.006 * u });
-      both((sd) => {
-        const zs = sd * 0.23 * u;
-        // shoulder drum, pauldron (team block swept back, dark lip, bone cap) and a long blade fin raking back
-        t.cylb(kit.joint, 0.07 * u, 0.08 * u, 0.012 * u, [-0.02 * u, 0.16 * u, zs], 'z', 10);
-        block(t, kit.armor2, -0.04 * u, 0.08 * u, sd * 0.31 * u, 0.3 * u, 0.12 * u, 0.12 * u, { top: [0.85, 0.9], ch: 0.04 * u, bev: 0.012 * u });
-        block(t, kit.armor, -0.05 * u, 0.15 * u, sd * 0.32 * u, 0.32 * u, 0.15 * u, 0.12 * u, { top: [0.55, 0.62], shift: [-0.06 * u, sd * 0.03 * u], ch: 0.05 * u, bev: 0.016 * u, bot: 0.01 * u });
-        block(t, kit.shell, -0.07 * u, 0.25 * u, sd * 0.34 * u, 0.2 * u, 0.06 * u, 0.025 * u, { top: [0.4, 0.8], shift: [-0.05 * u, 0], ch: 0.02 * u, bev: 0.006 * u });
-        block(t, kit.armor, -0.14 * u, 0.24 * u, sd * 0.3 * u, 0.18 * u, 0.025 * u, 0.12 * u, { top: [0.1, 0.6], shift: [-0.16 * u, sd * 0.03 * u], ch: 0.01 * u, bev: 0.005 * u });
-        pbox(t, kit.glow, 0.16 * u, 0.012 * u, 0.008 * u, -0.05 * u, 0.13 * u, sd * 0.392 * u);
+      // The armour wraps a separate forward optical box and cooling
+      // ducts. The long cheek cuts expose the shoulder pin on each side.
+      castShell(t,kit.mech,[0,0,0],[u,u,u],[
+        [-0.268,0.104,0.27,0.162],[-0.153,0.008,0.354,0.197],
+        [0.097,0.028,0.341,0.16],[0.244,0.087,0.261,0.11],
+      ]);
+      sight(t,kit,[0.241*u,0.128*u,0],0.186*u,kit.armor2);
+      castShell(t,kit.armor,[0,0,0],[u,u,u],[
+        [-0.233,0.244,0.307,0.109],[-0.091,0.265,0.373,0.137],
+        [0.103,0.236,0.362,0.139],[0.317,0.213,0.248,0.114],
+      ]);
+      both(sd => {
+        const S: V3 = [u,u,sd*u];
+        castShell(t,kit.armor2,[0,0,0],S,[
+          [-0.247,0.083,0.251,0.064,0.166],[-0.127,0.042,0.296,0.096,0.205],
+          [0.081,0.008,0.267,0.093,0.178],[0.254,0.046,0.155,0.055,0.126],
+          [0.319,0.077,0.116,0.027,0.084],
+        ]);
+        castShell(t,kit.armor,[0,0,0],S,[
+          [-0.339,0.258,0.344,0.041,0.286],[-0.173,0.109,0.351,0.095,0.309],
+          [-0.018,0.098,0.324,0.127,0.311],[0.137,0.157,0.24,0.095,0.306],
+          [0.187,0.136,0.189,0.054,0.319],
+        ],4);
+        grille(t,kit,frame([-0.176*u,0.346*u,sd*0.312*u],[0,1,0]),0.156*u,0.101*u,0.018*u,5);
+        t.cylb(kit.joint,0.077*u,0.213*u,0.011*u,[-0.025*u,0.163*u,sd*0.162*u],sd>0?'z':'-z',12);
+        // Trunnion fork runs uninterrupted from the shoulder to the gun.
+        castShell(t,kit.armor2,[0,0,0],S,[
+          [-0.138,0.064,0.213,0.045,0.352],[-0.06,-0.039,0.236,0.067,0.37],
+          [0.109,-0.082,0.146,0.057,0.404],[0.24,-0.059,0.023,0.043,0.411],
+        ]);
+        t.cylb(kit.joint,0.062*u,0.146*u,0.01*u,[0.113*u,0.004*u,sd*0.333*u],sd>0?'z':'-z',14);
         // upper arm: a dark strut from the shoulder drum down to the gun's trunnion, a piston beside it
         beam(t, kit.mech, [-0.02 * u, 0.15 * u, sd * 0.3 * u], [0.04 * u, 0.0, sd * 0.42 * u], 0.07 * u, 0.06 * u);
         piston(t, kit, [-0.08 * u, 0.12 * u, sd * 0.36 * u], [0.0, 0.02 * u, sd * 0.38 * u], 0.012 * u);
@@ -145,8 +158,8 @@ function raider(c: ChassisCtx): ChassisOut {
           { top: [0.75, 0.87], shift: [-0.042 * u, sd * 0.011 * u], ch: 0.022 * u });
         grille(t, kit, frame([-0.364 * u, 0.151 * u, z], [-1, 0.22, 0], ZA), 0.084 * u, 0.098 * u, 0.016 * u, 3);
       });
-      grille(t, kit, frame([-0.126 * u, 0.319 * u, 0], [0, 1, 0], ZA), 0.105 * u, 0.087 * u, 0.015 * u, 4);
-      return { hp: [[0.06 * u, 0.0, 0.44 * u], [0.06 * u, 0.0, -0.44 * u], [-0.1 * u, 0.32 * u, 0.2 * u], [-0.1 * u, 0.32 * u, -0.2 * u]], at: [-0.03 * u, seatY, 0] };
+      grille(t, kit, frame([-0.104 * u, 0.368 * u, 0], [0, 1, 0], ZA), 0.105 * u, 0.087 * u, 0.015 * u, 4);
+      return { hp: [[0.113 * u, 0.004 * u, 0.462 * u], [0.113 * u, 0.004 * u, -0.462 * u], [-0.1 * u, 0.32 * u, 0.2 * u], [-0.1 * u, 0.32 * u, -0.2 * u]], at: [-0.03 * u, seatY, 0] };
     },
   };
 }
@@ -181,10 +194,25 @@ function aegis(c: ChassisCtx): ChassisOut {
   b.g(new THREE.BoxGeometry(0.05 * u, 0.012 * u, 0.13 * u), kit.accent, sub(gF, 0, 0.048 * u, 0));
   both((s) => {
     pbox(b, kit.lamp, 0.02 * u, 0.035 * u, 0.12 * u, 0.93 * u, y0 + 0.12 * u, s * 0.5 * u, [0, -s * 0.4, 0]);
-    // armoured fender over the running gear: team plate, sloped prow lip, glow strip down the flank
-    block(b, kit.armor, 0.06 * u, yt - 0.03 * u, s * 0.86 * u, 1.5 * u, 0.28 * u, 0.1 * u, { top: [0.9, 0.86], shift: [-0.04 * u, s * 0.01 * u], ch: 0.06 * u, bev: 0.015 * u });
-    b.g(new THREE.BoxGeometry(0.3 * u, 0.06 * u, 0.26 * u), kit.armor2, mtx([0.86 * u, yt + 0.0 * u, s * 0.86 * u], [0, 0, -0.55]));
-    pbox(b, kit.glow, 0.9 * u, 0.025 * u, 0.012 * u, 0.06 * u, yt + 0.02 * u, s * 1.003 * u);
+    // The crane loads a deep side girder above the tracks. Taper the
+    // recovery shoes into the glacis and leave the front axle visible.
+    const scale: V3 = [u,u,s*u];
+    castShell(b,kit.mech,[0,yt,0],scale,[
+      [-1.04,-0.019,0.163,0.086,0.802],[-0.769,-0.04,0.212,0.161,0.894],
+      [0.176,-0.045,0.135,0.139,0.905],[0.88,-0.049,0.053,0.11,0.789],
+    ]);
+    for (const x of [-0.6,-0.174,0.252]) {
+      castShell(b,kit.armor2,[x*u,yt,0],scale,[
+        [-0.207,0.008,0.116,0.079,0.965],[-0.134,-0.062,0.189,0.131,0.964],
+        [0.152,-0.079,0.148,0.109,0.947],[0.209,-0.04,0.098,0.071,0.932],
+      ],4.5);
+      b.cyl(kit.metal,0.026*u,0.026*u,0.257*u,[(x-0.151)*u,yt+0.127*u,s*1.063*u],'x',10);
+    }
+    castShell(b,kit.armor,[0,yt,0],scale,[
+      [0.4,-0.047,0.085,0.074,0.888],[0.557,-0.046,0.163,0.158,0.868],
+      [0.797,-0.092,0.126,0.155,0.818],[1.011,-0.177,-0.029,0.104,0.637],
+    ]);
+    beam(b,kit.joint,[-0.891*u,yt+0.035*u,s*0.958*u],[-0.69*u,yt+0.346*u,s*0.827*u],0.091*u,0.128*u);
     // nanite cell rack at the foot of each gantry leg (rear corner, outside the upper body's sweep): an angular dark
     // container, glowing cells between team cage bars facing out, a bone lid
     const rx = -0.84 * u, rz = s * 0.8 * u;
@@ -379,6 +407,15 @@ function hunter(c: ChassisCtx): ChassisOut {
     block(b, kit.armor2, -0.544 * kx, yt + 0.303 * k, s * 0.287 * kz, 0.47 * kx, 0.168 * kz, 0.218 * k,
       { top: [0.49, 0.83], shift: [-0.073 * kx, -s * 0.044 * kz], ch: 0.042 * k, bot: 0.025 * k });
     grille(b, kit, frame([-0.593 * kx, yt + 0.407 * k, s * 0.346 * kz], [0, 0.245, s]), 0.245 * kx, 0.138 * k, 0.036 * k, 3);
+    // Long tapered outriggers bridge the outrunning nose to the rear
+    // drive housings. Close the unsupported space behind each steering arm.
+    castShell(b,kit.armor2,[0,yt,0],[kx,k,s*kz],[
+      [-0.678,0.119,0.306,0.07,0.296],[-0.348,-0.026,0.348,0.134,0.324],
+      [0.017,-0.039,0.231,0.122,0.346],[0.364,-0.016,0.189,0.084,0.387],
+      [0.841,-0.074,0.104,0.095,0.419],[1.043,-0.125,-0.031,0.041,0.301],
+    ],4.6);
+    grille(b,kit,frame([-0.245*kx,yt+0.153*k,s*0.449*kz],[0.12,0.27,s]),
+      0.313*kx,0.143*k,0.024*k,5);
     // forelimb: armoured strut from the chest shoulder down over the front wheel, joint drum at the shoulder, a
     // fender pad over the tyre (the predator crouching on its front wheels)
     const sh: V3 = [hx - 0.02 * kx, cT - 0.08 * k, s * 0.36 * kz], ft: V3 = [0.7 * kx, yt + 0.06 * k, s * 0.43 * kz];
@@ -415,6 +452,10 @@ function hunter(c: ChassisCtx): ChassisOut {
     return yt + 0.05 * k;
   };
   return {
+    hips: stance.legs === 'biped' ? ([-1,1] as const).map(side => ({
+      p: [-0.093*kx,stance.hipY,side*0.266*kz] as V3, side, t: stance.thick*1.14,
+      foot: [side*0.135*kx,0,side*0.373*kz] as V3, phase: side>0 ? Math.PI : 0,
+    })) : undefined,
     deckAt: deck, top: seatY + 0.02 * k, custom: true, dressed: true,
     seat: (m) => {
       if (m === hero) { collar(b, kit, m.x, seatY, m.z, m.r, seatY - 0.02 * k, 16); return { y: seatY, socket: true }; }
