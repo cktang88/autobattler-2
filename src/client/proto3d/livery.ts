@@ -1,8 +1,8 @@
 // Factory colours persist through refits and across teams. The recognition
 // panel moves with the shape, so the same weapon on two hulls stays legible.
 export const ENAMELS = {
-  slate: '#59636a', bone: '#b5b1a0', ochre: '#a0733e', graphite: '#343d44',
-  olive: '#676c50', oxide: '#8a5040', ice: '#8fa5ae', spruce: '#405f59',
+  slate: '#59636a', bone: '#a29f92', ochre: '#847760', graphite: '#343d44',
+  olive: '#676c50', oxide: '#775f53', ice: '#8fa5ae', spruce: '#50605a',
   sand: '#a28e6c', zinc: '#858885', ink: '#384860', umber: '#655248',
 };
 const schemes = ['spine', 'flanks', 'bow', 'chevron'] as const;

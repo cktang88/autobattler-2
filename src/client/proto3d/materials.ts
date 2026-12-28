@@ -292,6 +292,10 @@ uniform vec4 uA[${N_ROWS}]; uniform vec4 uB[${N_ROWS}]; uniform vec4 uE[${N_ROWS
         // Factory paint on the main shell and gun jacket. Keep the
         // raised armour panels in unit colours. Recognition shapes use
         // local plate coordinates so their boundaries survive animation.
+        // A large colored mass helps identification at map scale. Resolve
+        // it into a narrow recognition stripe on neutral armor up close.
+        vec3 coatDx = dFdx(vSdP) * vSdV.y, coatDy = dFdy(vSdP) * vSdV.y;
+        float field = smoothstep(.012, .071, length(abs(coatDx)+abs(coatDy)));
         if (painted && vCoat > 0.5) {
           float code = floor(vCoat - 0.5);
           float scheme = floor(code / 16.0);
@@ -303,11 +307,16 @@ uniform vec4 uA[${N_ROWS}]; uniform vec4 uB[${N_ROWS}]; uniform vec4 uE[${N_ROWS
             scheme < 2.5 ? .32 - p.x :
             abs(p.x + abs(p.y) * .65 - .24) - .104;
           float mark = 1.0 - smoothstep(-.014,.014,boundary);
+          float bandEdge = abs(boundary + .056) - .052;
+          float stripe = 1.0 - smoothstep(-.007,.007,bandEdge);
+          mark = mix(stripe, mark, field);
+          coat = mix(vec3(dot(coat, vec3(.2126,.7152,.0722))), coat, .5 + .43*field);
+          coat *= .74 + .26*field;
           // A rotating weapon carries a darker jacket and shoulder caps.
           if (region > .5) mark = 0.0;
           coat *= (mi == 15 ? .45 : 1.0) * (region > .5 ? .72 : 1.0);
           vec3 teamPaint = mix(uA[0].rgb, uA[9].rgb, .72);
-          base = mix(coat, teamPaint, mi == 2 ? .87 : .085 + .87 * mark);
+          base = mix(coat, teamPaint, mi == 2 ? mix(.22,.87,field) : .045 + .87 * mark);
         }
         // painted top-light (subtle: the lighting does the form) + darker undersides (fake AO for faces looking down)
         base *= mix(0.86, 1.02, smoothstep(-0.7, 0.85, wn.y));
@@ -385,7 +394,7 @@ uniform vec4 uA[${N_ROWS}]; uniform vec4 uB[${N_ROWS}]; uniform vec4 uE[${N_ROWS
           if (painted) {
             // Stagger primer and steel exposure, restricting flakes to real
             // folds in the geometry. Abrasion is heavier at the running gear.
-            float abrasion = edge * (0.4 + sdWear * 1.16 + scoured * 0.22 + sdMot * 0.7 + tooth * 0.42);
+            float abrasion = edge * (0.4 + sdWear * .82 + scoured * 0.22 + sdMot * 0.7 + tooth * 0.42);
             float primer = smoothstep(0.34, 0.52, abrasion);
             float chip = smoothstep(0.5, 0.74, abrasion);
             // Aged enamel has broad variations in reflectance. Gravity pulls
@@ -399,7 +408,7 @@ uniform vec4 uA[${N_ROWS}]; uniform vec4 uB[${N_ROWS}]; uniform vec4 uE[${N_ROWS
             float film = smoothstep(0.07, 0.53, sdGrime + 0.36 * sdMot) * powder;
             base *= 1.0 + 0.34 * sdMot * closeUp - vec3(0.22, 0.25, 0.29) * runoff;
             base *= 1.0 - 0.13 * (powder - film);
-            base = mix(base, vec3(0.29, 0.237, 0.17), 0.18 * film);
+            base = mix(base, vec3(0.29, 0.237, 0.17), 0.095 * film);
             sdRough += 0.23 * film;
             sdRough += (0.19 * sdMot + 0.1 * dirt) * closeUp;
             float score = smoothstep(0.09, 0.42, grain.r) * smoothstep(0.0, 0.24, sdMot) * closeUp * 0.36;
@@ -443,7 +452,7 @@ uniform vec4 uA[${N_ROWS}]; uniform vec4 uB[${N_ROWS}]; uniform vec4 uE[${N_ROWS
         float fres = pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 3.0);
         totalEmissiveRadiance += rimCol * fres * 0.035 * rB.y * (0.6 + 0.4 * smoothstep(-0.2, 0.8, wn.y));`);
   };
-  m.customProgramCacheKey = () => 'uberPBR6';
+  m.customProgramCacheKey = () => 'uberPBR7';
   return m;
 }
 

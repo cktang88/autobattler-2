@@ -66,7 +66,7 @@ function lance(c: ChassisCtx): ChassisOut {
 
   // ---- weapon hardpoints (hull frame); the keel pivot is at [hx, hy, 0]
   const yK = hy + 1.0 * k; // keel deck under the gun's belly
-  const tx = -3.8 * kx, tTop = yK + 2.55 * k; // command tower behind the breech, its roof the medium's seat
+  const tx = -3.8 * kx, tTop = yK + (c.mounts.some(m => m.i === 1) ? 2.55 : 1.97) * k; // command tower behind the breech, its roof the medium's seat
   const base = (i: number): V3 => (i === 0 ? [0.55 * kx, yK - 0.3 * k, 0] : i === 1 ? [tx, tTop - 0.3 * k, 0] : [tx, tTop - 0.3 * k, 0]);
 
   const keel = (t: Bld, armed: (i: number) => boolean) => {
@@ -101,13 +101,13 @@ function lance(c: ChassisCtx): ChassisOut {
       for (let i = 0; i < 3; i++) {
         const x = -1.9 * kx + i * 1.25 * kx;
         xPrism(t, kit.mech, 8, [[x - 0.5 * kx, 0.3 * k, 0.3 * k], [x + 0.5 * kx, 0.3 * k, 0.3 * k]], [hy - 0.05 * k, s * 1.0 * kz]);
-        xPrism(t, kit.plasma, 8, [[x - 0.08 * kx, 0.33 * k, 0.33 * k], [x + 0.08 * kx, 0.33 * k, 0.33 * k]], [hy - 0.05 * k, s * 1.0 * kz]);
+        xPrism(t, kit.fitting, 8, [[x - 0.08 * kx, 0.33 * k, 0.33 * k], [x + 0.08 * kx, 0.33 * k, 0.33 * k]], [hy - 0.05 * k, s * 1.0 * kz]);
       }
       if (fine) pipeRun(t, kit, [[-4.6 * kx, yK - 0.1 * k, s * 0.75 * kz], [-3.0 * kx, yK + 0.05 * k, s * 1.0 * kz], [1.6 * kx, yK + 0.05 * k, s * 0.95 * kz]], 0.05 * k, kit.joint);
     });
     // gun bed: a dark trough with a glowing feed channel under the gun
     planLoftT(t, kit.mech, rectP(4.6 * kx, 1.7 * kz, 0.3 * k), [[yK - 0.05 * k, 1.0], [yK + 0.08 * k, 0.96]], [-0.4 * kx, 0]);
-    glow(t, kit, -0.4 * kx, yK + 0.1 * k, 0, 4.0 * kx, 0.05 * k, 0.5 * kz, undefined, kit.plasma);
+
     // chin under the chase: a hazard-striped prow lip with two searchlights
     hazard(t, kit, 3.2 * kx, yK - 0.1 * k, 0, 0.18 * kx, 1.2 * kz, 5, Math.PI / 2);
     both((s) => searchlight(t, kit, 3.0 * kx, hy + 0.4 * k, s * 0.5 * kz, s * 0.3, 0.22 * k, fine));
@@ -119,10 +119,18 @@ function lance(c: ChassisCtx): ChassisOut {
         const z = s * 2.62 * kz;
         block(t, kit.armor, ax - 0.25 * kx, yK - 0.6 * k, z, 2.4 * kx, 0.42 * kz, 2.2 * k, { top: [0.55, 0.8], shift: [-0.5 * kx, 0], ch: 0.1 * k, bev: 0.06 * k, mid: [[0.45, 1.05, 1.1]] });
         armorPlate(t, kit, kit.armor2, frame([ax - 0.4 * kx, yK + 0.4 * k, z + s * 0.2 * kz], [0, 0, s], [1, 0.35, 0]), trapP(1.7 * kx, 0.9 * k, 1.2 * k, 0.12 * k), pu * 1.2, { standoff: pu * 0.6 });
-        // axle: bearing drum through the cheek, glowing cap outboard, the axle inboard into the gun's side
-        t.cyl(kit.joint, 0.5 * k, 0.5 * k, 0.55 * kz, [ax, ayy, z], 'z', 14);
-        t.cyl(kit.plasma, 0.3 * k, 0.3 * k, 0.08 * kz, [ax, ayy, z + s * 0.3 * kz], 'z', 12);
-        t.cyl(kit.mech, 0.28 * k, 0.28 * k, 1.1 * kz, [ax, ayy, s * 1.95 * kz], 'z', 10);
+        // One continuous journal from the breech to the exposed end cap.
+        // The cylinder origin is its inner end on both sides of the bed.
+        const axis = s > 0 ? 'z' : '-z';
+        t.cyl(kit.mech,.271*k,.305*k,1.54*kz,[ax,ayy,s*1.09*kz],axis,16);
+        t.cylb(kit.armor2,.441*k,.41*kz,.052*k,[ax,ayy,s*2.471*kz],axis,20);
+        t.cylb(kit.joint,.329*k,.057*kz,.017*k,[ax,ayy,s*2.874*kz],axis,20);
+        t.cylb(kit.mech,.269*k,.046*kz,.011*k,[ax,ayy,s*2.921*kz],axis,16);
+        t.cyl(kit.fitting,.153*k,.132*k,.059*kz,[ax,ayy,s*2.958*kz],axis,8);
+        if (fine) for(let n=0;n<8;n++) {
+          const a=n*Math.PI/4;
+          t.cyl(kit.steel,.028*k,.024*k,.032*kz,[ax+Math.cos(a)*.291*k,ayy+Math.sin(a)*.291*k,s*2.925*kz],axis,6);
+        }
         // cheek foot onto the keel flank (a sloped buttress)
         block(t, kit.armor2, ax - 0.3 * kx, hy + 0.1 * k, s * 1.85 * kz, 2.2 * kx, 1.2 * kz, yK - hy - 0.55 * k, { top: [0.9, 0.55], shift: [0, s * 0.45 * kz], ch: 0.15 * k });
         piston(t, kit, [ax - 1.3 * kx, hy + 0.3 * k, s * 1.4 * kz], [ax - 0.9 * kx, yK + 0.4 * k, s * 2.35 * kz], 0.11 * k, 0.55, fine);
@@ -137,22 +145,43 @@ function lance(c: ChassisCtx): ChassisOut {
     });
     glowGrille(t, kit, -5.9 * kx, yK - 0.15 * k, 0, 0.9 * kz, 0.45 * k, 2, -1);
 
-    // Splayed thermal vanes carry the counterweight aft like the flights
-    // of a dart. They rotate with the rail bed, separated by open air from
-    // the rear tower. Keep the centre channel clear for the secondary.
+    // The traveling rail bed is open between the recoil slides. Keep
+    // the power packs low and the command cabin above the breech line.
     both(s => {
-      mantle(t,kit.mech,[[-6.34,2.51,3.37,0.37,0.14],[-5.04,1.42,2.73,0.73,0.28],
-        [-3.16,0.89,1.93,0.68,0.52],[-1.89,0.76,1.24,0.26,0.26]],k,hy,s);
-      mantle(t,kit.armor,[[-6.95,3.28,3.59,0.22,0.13],[-5.63,2.83,3.1,0.95,0.19],
-        [-4.08,1.97,2.44,1.27,0.34],[-2.83,1.38,1.98,0.68,0.46],[-2.05,1.05,1.84,0.25,0.32]],k,hy,s);
-      mantle(t,kit.armor2,[[-6.47,3.19,3.4,0.32,0.18],[-5.49,3.34,3.13,0.41,0.22],
-        [-3.75,2.41,2.46,0.65,0.34],[-3.18,1.76,2.26,0.21,0.26]],k,hy,s);
-      piston(t,kit,[-5.75*k,hy+1.97*k,s*3.12*k],[-3.21*k,hy+0.71*k,s*2.14*k],0.13*k,0.58,fine);
-      // The two exposed forward tension members frame the muzzle in plan.
-      const heel: V3 = [1.38*k,hy+0.71*k,s*2.17*k], toe: V3 = [5.68*k,hy+0.58*k,s*1.32*k];
-      beam(t,kit.mech,heel,toe,0.36*k,0.4*k);
-      mantle(t,kit.armor,[[1.61,0.79,2.15,0.44,0.44],[2.3,0.73,2.31,0.52,0.39],
-        [4.29,0.68,1.87,0.38,0.36],[5.91,0.62,1.33,0.24,0.24],[6.38,0.76,1.24,0.12,0.14]],k,hy,s);
+      const z = s*1.79*k;
+      block(t, kit.mech, -4.16*k,hy-.07*k,z, 3.48*k,1.69*k,1.33*k,
+        { ch:.22*k,top:[.89,.9],shift:[.18*k,0],bot:.14*k });
+      block(t, kit.armor, -4.08*k,hy+.48*k,z, 3.31*k,1.81*k,1.24*k,
+        { ch:.23*k,top:[.85,.77],shift:[.16*k,-s*.09*k],bev:.075*k });
+      intercooler(t,kit,-4.21*k,hy+1.68*k,z,1.94*k,1.02*k,.14*k,true);
+      for(const x of [-4.97,-4.04,-3.11]) {
+        const m=frame([x*k,hy+.88*k,s*2.64*k],[0,.09,s],[1,0,0]);
+        armorPlate(t,kit,kit.armor2,m,rectP(.86*k,.97*k,.066*k),.071*k,{standoff:.052*k});
+
+      }
+      // Folded ground spades anchor to the rear hinge, not the gun tube.
+      const anchor: V3=[-4.68*k,hy+.63*k,s*2.47*k];
+      const pad: V3=[-5.96*k,hy-.23*k,s*3.39*k];
+      beam(t,kit.armor2,anchor,pad,.42*k,.56*k);
+      piston(t,kit,[-4.27*k,hy+1.11*k,s*2.51*k],[-5.89*k,hy+.01*k,s*3.38*k],.132*k,.59,fine);
+      block(t,kit.mech,pad[0],pad[1]-.17*k,pad[2],.71*k,.65*k,.29*k,{top:[.7,.75],ch:.07*k});
+      // Continuous longitudinal load members terminate in two sloped
+      // glacis forks. Each cover panel is sized to one service bay.
+      mantle(t,kit.mech,[[-3.1,.69,1.93,.46,.49],[-1.86,.81,2.09,.51,.53],
+        [1.9,.69,2.01,.49,.49],[4.99,.57,1.82,.42,.44],[6.41,.21,1.71,.22,.41]],k,hy,s);
+      for (let j=0;j<5;j++) {
+        const x=-2.56+j*1.55, z0=2.08-.042*j;
+        block(t,kit.armor,x*k,hy+.42*k,s*z0*k,1.514*k,1.079*k,(.96-.061*j)*k,
+          {top:[.93,.73],shift:[-.043*k,-s*.083*k],ch:.106*k,bev:.048*k,bot:.11*k});
+        if (fine) {
+          const top=hy+(1.38-.061*j)*k;
+          t.box(kit.armor2,1.01*k,.046*k,.51*k,x*k,top,s*(z0-.08)*k,.018*k);
+          for(const end of [-1,1]) t.box(kit.fitting,.062*k,.051*k,.26*k,(x+.45*end)*k,top+.029*k,s*z0*k,.01*k);
+        }
+      }
+      mantle(t,kit.armor,[[4.24,.68,1.92,.44,.53],[4.97,.64,1.87,.49,.54],
+        [5.71,.39,1.79,.37,.53],[6.59,.14,1.73,.14,.47]],k,hy,s);
+      piston(t,kit,[-2.9*k,hy+1.06*k,s*1.39*k],[5.25*k,hy+.62*k,s*1.41*k],.124*k,.66,fine);
     });
     // ---- command tower behind the breech: a slim swept plated tower, visor band forward, the medium on its roof
     const TP: P2[] = [[0.8 * kx, 0], [0.45 * kx, 0.85 * kz], [-0.75 * kx, 0.95 * kz], [-0.95 * kx, 0.5 * kz], [-0.95 * kx, -0.5 * kz], [-0.75 * kx, -0.95 * kz], [0.45 * kx, -0.85 * kz]];

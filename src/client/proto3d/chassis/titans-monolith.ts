@@ -115,26 +115,22 @@ function monolith(c: ChassisCtx): ChassisOut {
   });
   glowGrille(b, kit, -3.4 * kx, yt + 0.72 * k, 0, 1.2 * kz, 0.55 * k, 3, -1);
 
-  // Overlapping ballistic skirt around a turntable. A continuous dark
-  // race shows through the joints. Each cast segment rises on a different
-  // radius from its lower lip to wrap around the rotating casemate.
-  const drum = ngon(32, 4.05*k, 4.05*k);
-  planLoft(b,kit.mech,drum,[[yt,0.89],[yt+0.33*k,1],[yt+0.86*k,0.99],[s1+0.21*k,0.74]]);
-  const sectors = 14, arc = 2*Math.PI/sectors;
-  for (let i = 0; i < sectors; i++) {
-    const a = (i+0.5)*arc;
-    const cos = Math.cos(a), sin = Math.sin(a);
-    const roof = 1.54+0.55*Math.abs(sin);
-    const ring = (h: number, r: number, t: number, half: number): V3[] =>
-      [[-half,r-t],[-half,r-0.08],[-half+0.03,r],[0,r],[half-0.03,r],[half,r-0.08],[half,r-t],[0,r-t]]
-        .map(([da,rad]) => [k*rad*Math.cos(a+da),yt+h*k,k*rad*Math.sin(a+da)] as V3);
-    b.loft(kit.armor, [ring(0.02,3.98,0.62,0.195),ring(0.32,4.39,0.61,0.219),
-      ring(0.63,4.36,0.59,0.219),ring(1.13,4.07,0.64,0.219),ring(roof,3.29,0.57,0.204)]);
-    b.loft(kit.shell,[ring(0.77,4.28,0.2,0.17),ring(0.91,4.32,0.27,0.183),
-      ring(1.19,4.17,0.29,0.178),ring(roof+0.12,3.25,0.21,0.145)]);
-    b.strut(kit.joint,[4.31*k*cos,yt+0.48*k,4.31*k*sin],[4.44*k*cos,yt+0.48*k,4.44*k*sin],0.1*k,0.08*k,8);
-  }
-
+  // Split track shoulders leave the waist and drive wheels exposed.
+  // The torso sits on a hidden slewing ring between four independent pods.
+  both(s => {
+    for (const fore of [-1,1]) {
+      const x=fore*2.04*kx, z=s*2.63*kz;
+      block(b,kit.mech,x,yt-.23*k,z,2.98*kx,1.49*kz,1.26*k,
+        {ch:.21*k,top:[.91,.82],bot:.22*k});
+      block(b,kit.armor,x,yt+.54*k,z,3.03*kx,1.61*kz,.82*k,
+        {top:[.84,.76],shift:[-fore*.18*kx,-s*.15*kz],ch:.21*k,bev:.04*k});
+      for (let j=-1;j<=1;j++) {
+        const m=frame([x+j*.924*kx,yt+.403*k,z+s*.738*kz],[0,.12,s],[1,0,0]);
+        armorPlate(b,kit,kit.armor2,m,rectP(.887*kx,.88*k,.078*k),.106*k,{standoff:.044*k});
+        if(fine) b.box(kit.joint,.441*k,.075*k,.084*k,x+j*.924*kx,yt+.784*k,z+s*.844*kz,.018*k);
+      }
+    }
+  });
   // ---- tier 2 (the torso): the casemate, its front slotted for the giant gun
   const yW = s1 + 0.4 * k; // waist top = the twist pivot
   const t2 = yW + 2.0 * k; // roof
@@ -200,19 +196,29 @@ function monolith(c: ChassisCtx): ChassisOut {
     whip(t, kit, cx0 - 0.4 * kx, t2 + 0.8 * k, cz0 - 0.38 * kz, 1.7 * k);
     mast(t, kit, -0.2 * kx, t2 - 0.05, -1.75 * kz, 1.3 * k, 0.045 * k);
     arrayMast(t, kit, -2.04 * kx, t2 - 0.08 * k, -1.32 * kz, 0.42 * k);
-    // Break the slab into a knuckled mantlet, floating cheek and a deep
-    // compression rail that runs along the outside of the gun tunnel.
-    both((s) => {
-      mantle(t, kit.armor, [[-1.48,-0.85,1.94,0.49,0.52],[-0.37,-0.27,2.32,0.98,0.63],
-        [0.83,-0.18,2.38,1.06,0.83],[2.09,-0.42,2.09,0.86,0.73],
-        [3.25,-1.14,1.88,0.51,0.54],[3.69,-1.37,1.64,0.19,0.26]],k,t2,s);
-      mantle(t, kit.shell, [[-1.23,-0.01,2.09,0.26,0.51],[0.12,0.48,2.45,0.49,0.61],
-        [1.05,0.52,2.5,0.52,0.62],[2.28,-0.03,2.34,0.43,0.56],[3.28,-0.98,2.04,0.21,0.36]],k,t2,s);
-      mantle(t,kit.armor2,[[-1.96,-1.14,2.1,0.36,0.46],[0,-1.07,2.69,0.53,0.61],
-        [1.07,-1.19,2.68,0.49,0.57],[2.82,-1.43,2.26,0.25,0.42]],k,t2,s);
-      t.strut(kit.joint,[-0.73*k,t2-0.51*k,s*2.84*k],[1.34*k,t2-0.69*k,s*3.05*k],0.16*k,0.17*k,12);
-      t.strut(kit.steel,[1.27*k,t2-0.68*k,s*3.05*k],[2.61*k,t2-1.14*k,s*2.47*k],0.11*k,0.11*k,10);
-      intercooler(t, kit, 0.93 * kx, hornTop - 0.08 * k, s * (gw + 0.47 * kz), 1.33 * kx, 0.66 * kz, 0.25 * k);
+    // Inclined casemate cheeks diverge at the bow. Upper slits sit in
+    // the step below the brow and the gun tunnel stays open down the centre.
+    both(s => {
+      const cheek = (x:number, y:number, width:number, length:number, dz:number): V3[] =>
+        [[-.5,-.38],[-.39,-.5],[.44,-.5],[.5,-.39],[.5,.35],[.39,.5],[-.41,.5],[-.5,.39]]
+          .map(([u,v])=>[(x+length*u)*kx,t2+y*k,(s*dz+v*width)*kz] as V3);
+      t.loft(kit.armor, [cheek(1.49,-1.64,2.05,4.34,2.15),cheek(1.52,-1.31,2.11,4.43,2.18),
+        cheek(1.35,-.51,1.99,4.1,2.21),cheek(1.08,.43,1.63,3.48,2.18),
+        cheek(.99,.57,1.53,3.37,2.17)]);
+      t.loft(kit.mech,[cheek(.98,.56,1.52,3.34,2.17),cheek(.93,.71,1.49,3.23,2.16)]);
+      t.loft(kit.armor2,[cheek(.98,.69,1.55,3.37,2.17),cheek(.92,.83,1.47,3.19,2.15)]);
+      t.box(kit.glass,.05*k,.104*k,.893*k,2.603*kx,t2+.629*k,s*2.17*kz,.012*k,[0,0,.48]);
+      intercooler(t,kit,.63*kx,hornTop-.057*k,s*2.14*kz,1.63*kx,.92*kz,.11*k);
+      // Each aft condenser has its own raked nacelle and recessed stack.
+      const z=s*2.29*kz;
+      block(t,kit.mech,-2.054*kx,yW-.066*k,z,2.23*kx,1.59*kz,2.3*k,{ch:.209*k,top:[.87,.85]});
+      block(t,kit.armor,-2.21*kx,yW+.25*k,z,2.36*kx,1.88*kz,2.43*k,
+        {top:[.77,.76],shift:[-.062*kx,-s*.12*kz],ch:.247*k,bev:.073*k});
+      intercooler(t,kit,-2.26*kx,t2+.645*k,z-s*.112*kz,1.52*kx,1.19*kz,.19*k,true);
+      t.box(kit.trim,.084*k,1.42*k,1.22*kz,-3.351*kx,t2-.559*k,z,.029*k,[0,0,-.07]);
+      if(fine) for(let j=0;j<12;j++) t.box(kit.joint,.075*k,.044*k,1.13*kz,
+        (-3.448+j*.009)*kx,t2+(-1.16+j*.107)*k,z,.009*k,[0,0,-.23]);
+      piston(t,kit,[-1.47*kx,t2-.48*k,s*2.82*kz],[-.29*kx,t2-.53*k,s*2.97*kz],.12*k,.53,fine);
     });
     // corner gun tower (rear right): an armoured octagonal barbette rising out of the roof, the medium's seat
     {
