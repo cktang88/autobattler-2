@@ -81,8 +81,15 @@ export function blades(C: WCtx): void {
   const id = C.mod.id, sam = id === 'sam', swarm = id === 'swarm', light = id === 'rocketL';
   if (id === 'incendiary') return launchFrame(C, { rows: 1, pitch: 0.333, depth: 1.68, angle: 0.36, gap: 0.12 });
   detail(C);
-  plinth(C, 0.539, 0.231);
-  const lift = r * (light ? 0.426 : swarm ? 0.603 : 0.543);
+  // A fixed aircraft pod hangs from the upper rail. The pylon terminates
+  // above the pivot, so the ground pedestal would hang below the payload.
+  if (C.fixed) {
+    jacket(C.b, kit.mech, -r * 0.551, r * 0.438, r * 0.417, 0, r * 0.198, r * 0.227, 0.888);
+    for (const x of [-0.314, 0.179]) {
+      cbox(C.b, kit.hull2, x * r, r * 0.295, 0, r * 0.149, r * 0.292, r * 0.235);
+    }
+  } else plinth(C, 0.539, 0.231);
+  const lift = r * (C.fixed ? 0.147 : light ? 0.426 : swarm ? 0.603 : 0.543);
   C.t.pitch.position.set(-r * 0.071, y0 + lift, 0);
   C.t.pitch.rotation.z = sam ? 0.467 : swarm ? 0.33 : light ? 0.21 : 0.29;
   const edge = r * (sam ? 0.674 : swarm ? 0.433 : light ? 0.507 : 0.554);
