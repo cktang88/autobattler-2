@@ -11,8 +11,7 @@
 //               slabs either side of a trunnion drum, round tubes with team-colour ogive warheads, glowing seams
 //               and hot exhaust louvres at the back
 //   arc         arc projector (tesla family): a stacked coil column with a glowing core between layered pylons, a
-//               floating crystal in a gyroscope of rings; arcCannon (small tiers): two conductor rails round a coil
-//               stack and a haloed crystal
+//               supported terminal and concentric bus rings. The arc lance uses a horizontal coil instead.
 //   lens        lens projector (lasers): a smooth emitter body with cooling collars, a glowing focusing channel,
 //               capacitor tubes and a deep hood round a big glowing iris
 //   cradle      plasma cradle: layered jaws gripping a smooth glowing plasma core held by containment rings
@@ -32,11 +31,6 @@ export function hollowMuzzle(C: WCtx, B: Bld, x: number, y: number, z: number, R
   const Ri = Ro * 0.58;
   B.lathe(mat, [[Ri, 0], [Ro * 0.9, 0], [Ro, l * 0.22], [Ro, l * 0.86], [Ro * 0.9, l], [Ri, l], [Ri, 0]], [x, y, z], 'x', seg);
   B.lathe(C.kit.rubber, [[0, l * 0.3], [Ri * 1.01, l * 0.3], [Ri * 1.01, l * 0.36], [0, l * 0.36]], [x, y, z], 'x', 8);
-}
-
-/** cut gem: a long faceted crystal with a girdle band (6 facets), half-height h along `axis` */
-function gem(B: Bld, mat: MatLike, x: number, y: number, z: number, R: number, h: number, axis: 'x' | 'y' = 'y'): void {
-  B.lathe(mat, [[0, -h], [R * 0.9, -h * 0.25], [R, 0], [R * 0.9, h * 0.25], [0, h]], [x, y, z], axis, 6);
 }
 
 /** rounded coil donut round +X at x (inner Ri, outer Ro, thickness t) */
@@ -231,10 +225,10 @@ export function blades(C: WCtx): void {
 export function arc(C: WCtx): void {
   if (C.tier <= 3) return arcCannon(C);
   const { b, rc, kit, r, y0 } = C;
-  const big = C.tier >= 4, n = C.tier >= 5 ? 3 : 2;
+  const core = C.mod.id === 'stormcore', n = core ? 3 : 2;
   detail(C);
   plinth(C, 0.75, 0.28);
-  const yb = y0 + r * 0.25, H = r * (big ? 1.6 : 1.35), cy = yb + H * 0.74;
+  const yb = y0 + r * 0.25, H = r * (core ? 1.34 : 1.74), cy = yb + H * 0.74;
   // the coil column: stacked rounded donuts shrinking upward round a glowing core rod
   b.lathe(kit.rail, [[0, 0], [r * 0.11, 0], [r * 0.11, H * 0.6], [0, H * 0.6]], [0, yb, 0], 'y', 12);
   for (let i = 0; i < 3; i++) {
@@ -242,18 +236,24 @@ export function arc(C: WCtx): void {
     coil(b, i % 2 ? kit.trim : kit.metal, 0, yb + r * 0.12 + i * r * 0.21, 0, r * 0.13, R, t, 'y');
   }
   // pylons: tall layered blades leaning round the core (a team core, a light outer plate, a glowing inner channel),
-  // a crystal tip on each
+  // a return bridge on each
   for (let i = 0; i < n; i++) {
     const a = n === 2 ? (i ? Math.PI / 2 : -Math.PI / 2) : (i / n) * Math.PI * 2 + Math.PI;
     const ca = Math.cos(a), sa = Math.sin(a), px = ca * r * 0.5, pz = sa * r * 0.5;
     cbox(b, kit.hull, px, yb + H * 0.45, pz, r * 0.5, H * 0.9, r * 0.17, r * 0.05, [0, -a, 0], 0.62);
     cbox(b, kit.panel, px + ca * r * 0.1, yb + H * 0.32, pz + sa * r * 0.1, r * 0.4, H * 0.5, r * 0.06, r * 0.02, [0, -a, 0], 0.75);
     bx(b, kit.rail, px - ca * r * 0.09, yb + H * 0.5, pz - sa * r * 0.09, r * 0.1, H * 0.62, r * 0.02, [0, -a, 0]);
-    gem(b, kit.rail, px * 0.9, yb + H * 0.95, pz * 0.9, r * 0.075, r * 0.15);
+    const contact = yb + H * 0.9;
+    b.cylb(kit.fitting, r * 0.115, r * 0.18, r * 0.03, [px, contact - r * 0.044, pz], 'y', 10);
+    b.strut(kit.steel, [px, contact, pz], [0, cy, 0], r * 0.064, r * 0.034, 8);
+    b.strut(kit.trim, [px * 1.34, yb, pz * 1.34], [px, contact - H * 0.2, pz], r * 0.13, r * 0.059, 8);
   }
-  // floating core in a gyroscope of two crossed rings (recoil group: it pulses when it fires)
+  // Insulated centre post, captured by the bridges from the outboard terminals.
   C.t.pitch.position.set(0, cy, 0);
-  gem(rc, kit.rail, 0, 0, 0, r * (big ? 0.3 : 0.26), r * (big ? 0.5 : 0.44));
+  capsule(rc, kit.metal, 0, 0, 0, r * 0.168, r * 0.93, 'y', 14);
+  for (const f of [-0.24, 0.23]) coil(rc, kit.panel, 0, r * f, 0, r * 0.13, r * 0.248, r * 0.11, 'y');
+  drum(rc, kit.trim, 0, 0, 0, r * 0.128, r * 0.28, 12);
+  drum(rc, kit.rail, r * 0.267, 0, 0, r * 0.092, r * 0.025, 12);
   const gR = r * 0.5;
   rc.lathe(kit.trim, [[gR * 0.86, 0], [gR, 0], [gR, r * 0.07], [gR * 0.86, r * 0.07], [gR * 0.86, 0]], [0, -r * 0.035, 0], 'y', SM);
   rc.lathe(kit.panel, [[gR * 0.72, 0], [gR * 0.84, 0], [gR * 0.84, r * 0.06], [gR * 0.72, r * 0.06], [gR * 0.72, 0]], [0, 0, 0], 'y', SM, [Math.PI / 2, 0, 0.5]);
@@ -264,12 +264,13 @@ export function arc(C: WCtx): void {
 }
 
 /** Arc cannon (tesla, arc lance): the integrated weapon body with two layered conductor rails reaching forward round
- *  a stacked coil (rounded donuts with glowing discs between them on a glowing rod), a faceted crystal held in a
+ *  a stacked coil (rounded donuts with glowing discs between them on a glowing rod), a central electrode held in a
  *  ringed halo between the rail tips, wide glowing channels on the rails' inner faces. */
 function arcCannon(C: WCtx): void {
   const { rc, kit, r } = C;
   mechHousing(C, r * 1.55, r * 0.7, r * 0.55, 0.7);
-  const L = C.D * 0.85, g = r * 0.36, cx = r * 0.25 + L * 0.9, x0 = r * 0.2;
+  const lance = C.mod.id === 'arclance';
+  const L = r * (lance ? 2.48 : 1.18), g = r * 0.36, cx = r * 0.25 + L * 0.9, x0 = r * 0.2;
   for (const s of [-1, 1]) {
     const z = s * g;
     cbox(rc, kit.hull2, x0 + L * 0.45, 0, z, L * 0.9, r * 0.3, r * 0.15, r * 0.04, undefined, 0.75);
@@ -277,13 +278,16 @@ function arcCannon(C: WCtx): void {
     cbox(rc, kit.panel, x0 + L * 0.3, r * 0.16, z, L * 0.4, r * 0.04, r * 0.13, r * 0.012);
     win(rc, kit, kit.glow, x0 + L * 0.55, 0, z - s * r * 0.075, L * 0.5, r * 0.1, s > 0 ? 'z-' : 'z+', 2, r * 0.035);
     drum(rc, kit.trim, x0 + L * 0.86, 0, z, r * 0.09, r * 0.08, 10);
-    gem(rc, kit.glow, x0 + L * 0.98, 0, z, r * 0.05, r * 0.09, 'x');
+    drum(rc, kit.fitting, x0 + L * 0.87, 0, z, r * 0.065, L * 0.13, 10);
+    if (lance) jacket(rc, kit.panel, x0, L * 0.68, 0, z, r * 0.32, r * 0.22);
+    else capsule(rc, kit.trim, L * 0.42, 0, z * 1.23, r * 0.13, L * 0.65);
   }
   // coil stack at the root between the rails
   rc.lathe(kit.glow, [[0, 0], [r * 0.07, 0], [r * 0.07, L * 0.45], [0, L * 0.45]], [x0, 0, 0], 'x', 10);
   for (let i = 0; i < 3; i++) coil(rc, i % 2 ? kit.metal : kit.trim, x0 + r * 0.1 + i * r * 0.14, 0, 0, r * 0.07, r * (0.24 - i * 0.03), r * 0.09);
-  // haloed crystal at the front, three claws from the rails holding the halo
-  gem(rc, kit.rail, cx, 0, 0, r * 0.13, r * 0.24, 'x');
+  // Insulated electrode at the front, three claws from the rails holding the halo
+  drum(rc, kit.metal, L * 0.43, 0, 0, r * 0.102, cx - L * 0.43, 10);
+  drum(rc, kit.rail, cx, 0, 0, r * 0.076, r * 0.21, 10);
   coil(rc, kit.trim, cx, 0, 0, r * 0.25, r * 0.34, r * 0.1);
   ring(rc, kit.rail, cx, 0, 0, r * 0.22, r * 0.26, r * 0.05);
   for (let i = 0; i < 3; i++) {
@@ -297,12 +301,24 @@ function arcCannon(C: WCtx): void {
 // ---- lens projector ------------------------------------------------------------------------------------------------
 export function lens(C: WCtx): void {
   const { rc, kit, r, y0 } = C;
-  const n = C.nb >= 2 ? 2 : 1, h = r * 0.55;
+  const id = C.mod.id, n = C.nb, h = r * 0.55;
+  const L = r * (id === 'laser' ? 1.41 : id === 'leech' ? 1.04 : id === 'prism' ? 1.64 : 2.06);
+  const e = r * (n === 3 ? 0.157 : n === 2 ? 0.19 : 0.25);
   mechHousing(C, r * 1.5, r * 0.68, h, 0.6);
   const dt = detail(C);
   C.t.pitch.position.set(r * 0.35, y0 + h * 0.55, 0);
   for (let k = 0; k < n; k++) {
-    const z = n > 1 ? (k - 0.5) * r * 0.62 : 0, L = C.D * 0.75, e = r * (n > 1 ? 0.19 : 0.25);
+    const z = (k - (n - 1) / 2) * r * (n === 3 ? 0.39 : 0.58);
+    if (id === 'leech') {
+      const side = Math.sign(z);
+      cable(rc, kit.trim, [0, 0, z], [L * 0.79, 0, z], e * 0.26, [0, -e, side * e * 1.74], 7, 8);
+      coil(rc, kit.steel, L * 0.73, 0, z, e * 0.54, e * 1.22, e * 0.44);
+    } else if (id === 'laser') {
+      jacket(rc, kit.panel, 0, L * 0.53, 0, z, e * 1.84, e * 2.09, 0.78);
+    } else if (!k) {
+      jacket(rc, kit.hull2, L * 0.17, L * (n === 3 ? 0.58 : 0.46), 0, 0, e * 2.05, Math.abs(z) * 2 + e * 2.13);
+      jacket(rc, kit.panel, L * 0.39, L * 0.5, 0, 0, e * 2.18, Math.abs(z) * 2 + e * 2.24);
+    }
     // emitter body: smooth rounded sections tapering toward the hood
     sloft(rc, kit.hull, [[0, 0.62, 0.62], [L * 0.05, 0.75, 0.75], [L * 0.62, 0.72, 0.72], [L * 0.86, 0.6, 0.6]].map(([x, a, c]) => rbox(x, 0, z, e * a, e * c, dt ? 10 : 14, 2.6)));
     // cooling collars, a glowing focusing channel along the top, capacitor tubes on the flanks with glowing caps
@@ -310,7 +326,7 @@ export function lens(C: WCtx): void {
     cbox(rc, kit.panel, L * 0.36, e * 0.7, z, L * 0.3, e * 0.16, e * 1.0, e * 0.05, undefined, 0.85);
     win(rc, kit, kit.glow, L * 0.64, e * 0.7, z, L * 0.22, e * 0.36, 'y', dt ? 0 : 2, e * 0.14);
     for (const s of [-1, 1]) {
-      if (n > 1 && s === (k ? -1 : 1)) continue; // twin emitters: tubes and windows on the outer flanks only
+      if (n > 1 && (s !== Math.sign(z))) continue; // twin emitters: tubes and windows on the outer flanks only
       const zc = z + s * e * 0.8;
       if (!dt) {
         capsule(rc, kit.panel, L * 0.4, -e * 0.32, zc, e * 0.22, L * 0.42, 'x', 12);
@@ -326,18 +342,28 @@ export function lens(C: WCtx): void {
     for (let q = 0; q < 4; q++) {
       const a = (q * Math.PI) / 2, cy = Math.cos(a), cz = Math.sin(a);
       const mat = q === 0 ? kit.hull : q === 2 ? kit.panel : kit.trim;
-      cbox(rc, mat, hx + hl / 2, cy * e * 0.78, z + cz * e * 0.78, hl, cz ? e * 0.95 : e * 0.3, cz ? e * 0.3 : e * 0.95, e * 0.08, [a, 0, 0], 0.86);
+      cbox(rc, mat, hx + hl / 2, cy * e * 0.78, z + cz * e * 0.78, hl, e * 0.3, e * 0.95, e * 0.08, [a, 0, 0], 0.86);
       // a raked tooth at the front of each petal
-      cbox(rc, kit.trim, hx + hl + e * 0.12, cy * e * 0.86, z + cz * e * 0.86, e * 0.3, cz ? e * 0.55 : e * 0.22, cz ? e * 0.22 : e * 0.55, e * 0.05, [a, 0, 0], 0.5);
+      cbox(rc, kit.trim, hx + hl + e * 0.12, cy * e * 0.86, z + cz * e * 0.86, e * 0.3, e * 0.22, e * 0.55, e * 0.05, [a, 0, 0], 0.5);
     }
     rc.lathe(kit.plasma, [[0, 0], [e * 0.42, e * 0.35], [e * 0.3, hl * 0.75], [0, hl * 0.95]], [hx + e * 0.05, 0, z], 'x', 6, [Math.PI / 6, 0, 0]);
     if (!dt) rc.lathe(kit.trim, [[e * 0.45, 0], [e * 0.66, 0], [e * 0.66, e * 0.12], [e * 0.45, e * 0.12], [e * 0.45, 0]], [hx + hl * 0.45, 0, z], 'x', 8, [Math.PI / 8, 0, 0]);
+    ring(rc, kit.steel, hx + hl * 0.83, 0, z, e * 0.52, e * 0.79, e * 0.18, 12);
+    drum(rc, kit.glass, hx + hl * 0.71, 0, z, e * 0.56, e * 0.18, 12);
     C.muzzle(L * 0.8 + e * 2.0, 0, z);
   }
   C.t.rate = n > 1 ? 0.4 : 0.5;
 }
 
 // ---- plasma cradle ---------------------------------------------------------------------------------------------------
+// Length, containment radius, magnetic throat diameter scale and coil count.
+const injectors: Record<string, [number, number, number, number]> = {
+  plasmaorb:   [1.39, 0.224, 1.71, 2],
+  plasma:      [2.24, 0.144, 1.24, 3],
+  voidlance:   [2.68, 0.153, 1.02, 4],
+  siegeplasma: [2.02, 0.257, 1.84, 3],
+  annihilator:[2.93, 0.178, 1.46, 4],
+};
 export function cradle(C: WCtx): void {
   const { rc, kit, r, y0 } = C;
   const big = C.tier >= 4, lance = C.mod.projectile === 'beam', n = Math.min(2, Math.max(1, C.nb));
@@ -346,7 +372,14 @@ export function cradle(C: WCtx): void {
   const dt = detail(C);
   C.t.pitch.position.set(r * 0.4, y0 + h * 0.55, 0);
   for (let k = 0; k < n; k++) {
-    const z = n > 1 ? (k - 0.5) * r * 0.66 : 0, L = C.D * (lance ? 1.0 : 0.8), cr = r * (big ? 0.2 : 0.17) * (n > 1 ? 0.85 : 1);
+    const [length, radius, bell, count] = injectors[C.mod.id] ?? injectors.plasma;
+    const z = n > 1 ? (k - 0.5) * r * 0.66 : 0, L = r * length, cr = r * radius;
+    // Refractory neck bridges the coil stack and flared nozzle under the armour.
+    drum(rc, kit.trim, L * 0.54, 0, z, cr * 0.99, L * 0.31, 14);
+    for (let i = 0; i < count; i++) {
+      coil(rc, kit.steel, L * (0.59 + i * 0.19 / (count - 1)), 0, z, cr * 0.95, cr * 1.34, L * 0.028);
+    }
+    for (const s of [-1, 1]) jacket(rc, big ? kit.panel : kit.hull2, L * 0.08, L * (lance ? 0.71 : 0.51), 0, z + s * cr * 1.17, cr * 1.7, cr * 0.72, 0.61);
     // the core: a smooth glowing plasma body, held by three containment rings
     rc.lathe(kit.plasma, [[0, 0], [cr * 0.55, L * 0.04], [cr * 0.95, L * 0.16], [cr, L * 0.4], [cr * 0.8, L * 0.56], [0, L * 0.66]], [L * 0.1, 0, z], 'x', SM);
     for (const f of dt ? [0.3, 0.48] : [0.24, 0.38, 0.52]) coil(rc, kit.trim, L * f, 0, z, cr * 0.92, cr * 1.3, L * 0.035);
@@ -362,7 +395,7 @@ export function cradle(C: WCtx): void {
     drum(rc, kit.hull, 0, 0, z, cr * 1.35, r * 0.12);
     ring(rc, kit.plasma, r * 0.15, 0, z, cr * 0.5, cr * 1.28, r * 0.05);
     drum(rc, kit.trim, r * 0.17, 0, z, cr * 1.3, r * 0.1);
-    rc.lathe(kit.metal, [[cr * 0.7, 0], [cr * 1.1, 0], [cr * 1.32, L * 0.12], [cr * 1.4, L * 0.2], [cr * 1.05, L * 0.2], [cr * 0.7, L * 0.06], [cr * 0.7, 0]], [L * 0.8, 0, z], 'x', SM);
+    rc.lathe(kit.metal, [[cr * 0.7, 0], [cr * 1.1, 0], [cr * 1.32, L * 0.12], [cr * bell, L * 0.2], [cr * bell * 0.74, L * 0.2], [cr * 0.7, L * 0.06], [cr * 0.7, 0]], [L * 0.8, 0, z], 'x', SM);
     rc.lathe(kit.plasma, [[0, 0], [cr * 0.72, 0], [cr * 0.72, L * 0.05], [0, L * 0.05]], [L * 0.8, 0, z], 'x', SM);
     C.muzzle(L + r * 0.05, 0, z);
   }
@@ -376,7 +409,14 @@ export function flame(C: WCtx): void {
   const big = C.tier >= 4, h = r * 0.5;
   const top = mechHousing(C, r * 1.6, r * 0.72, h, 0.5) - y0, lv = C.mh!.lv;
   C.t.pitch.position.set(r * 0.5, y0 + h * 0.5, 0);
-  const L = C.D * (big ? 0.8 : 0.7), w = r * (big ? 0.26 : 0.22), hh = r * 0.13;
+  const napalm = C.mod.id === 'napalm';
+  const L = r * (big ? 1.94 : napalm ? 1.54 : 1.29), w = r * (big ? 0.36 : napalm ? 0.25 : 0.16), hh = r * 0.13;
+  if (big || napalm) for (const s of [-1, 1]) {
+    const z = s * w * 0.89;
+    drum(rc, kit.trim, L * 0.22, 0, z, hh * 0.56, L * 0.7, 10);
+    jacket(rc, kit.panel, L * 0.29, L * 0.79, 0, z, hh * 1.66, hh * 1.22, 0.54);
+    if (big) drum(rc, kit.steel, L * 0.68, -hh * 0.85, z, hh * 0.37, L * 0.31, 10);
+  }
   // fuel cells riding the receiver: rounded tanks with a hot band, dark end caps, hoses running forward to the nozzle
   const tR = r * (lv ? 0.13 : 0.1), ty = top * 0.5 + tR * 0.75;
   for (const s of [-1, 1]) {
@@ -563,19 +603,34 @@ export function emitter(C: WCtx): void {
   const v = C.mod.visual, id = C.mod.id;
   const core = v === 'heatray' ? kit.hot : v === 'gravity' ? kit.plasma : v === 'slowbeam' ? kit.glow : v === 'sonic' ? kit.lamp : kit.rail;
   mechHousing(C, r * 1.5, r * 0.66, r * 0.55, 0.6);
-  const L = C.D * 0.55, e = r * 0.3, x = r * 0.3 + L;
+  const topology: Record<string, [number, number, number]> = {
+    heatray: [1.59, 0.25, 4], entropy: [1.85, 0.29, 3], stungun: [0.89, 0.19, 2],
+    empcannon: [1.02, 0.37, 4], disarm: [1.46, 0.23, 2], slowbeam: [1.35, 0.32, 3],
+    sonic: [0.87, 0.41, 3], gravity: [1.09, 0.39, 4],
+  };
+  const [reach, radius, poles] = topology[id] ?? topology.heatray;
+  const L = r * reach, e = r * radius, x = r * 0.3 + L;
+  jacket(rc, kit.hull2, 0, r * 0.53, 0, 0, e * 2.44, e * 2.64);
+  if (v === 'heatray' || id === 'empcannon') {
+    const count = id === 'entropy' ? 3 : 5;
+    for (let i = 0; i < count; i++) coil(rc, kit.steel, r * 0.42 + L * i * 0.115, 0, 0, e * 0.57, e * 1.17, e * 0.157);
+  } else if (v === 'slowbeam' || id === 'disarm') {
+    coil(rc, kit.panel, x - L * 0.26, 0, 0, e * 0.63, e * 1.4, e * 0.39);
+  }
   // coil drum behind the focus: dark discs with a glowing band, a glowing feed rod forward to the core
   drum(rc, kit.trim, r * 0.22, 0, 0, e * 0.62, r * 0.12);
   ring(rc, core, r * 0.37, 0, 0, e * 0.3, e * 0.6, r * 0.05);
   drum(rc, kit.hull2, r * 0.4, 0, 0, e * 0.58, r * 0.1);
   rc.lathe(core, [[0, 0], [e * 0.12, 0], [e * 0.12, L * 0.7], [0, L * 0.7]], [r * 0.5, 0, 0], 'x', 10);
-  // three layered prongs reaching forward round the core (top, lower left, lower right), a glowing strip inside each
-  for (let i = 0; i < 3; i++) {
-    const a = (i / 3) * Math.PI * 2 + Math.PI / 2, ca = Math.cos(a), sa = Math.sin(a), rot: V3 = [a - Math.PI / 2, 0, 0];
+  // Equally spaced pole shoes seated in the rear insulating block.
+  for (let i = 0; i < poles; i++) {
+    const a = (i / poles) * Math.PI * 2 + Math.PI / poles, ca = Math.cos(a), sa = Math.sin(a), rot: V3 = [Math.PI / 2 - a, 0, 0];
     cbox(rc, kit.hull2, r * 0.3 + L * 0.5, sa * e * 1.05, ca * e * 1.05, L * 0.95, e * 0.4, e * 0.46, e * 0.1, rot, 0.7);
     cbox(rc, kit.hull, r * 0.3 + L * 0.45, sa * e * 1.3, ca * e * 1.3, L * 0.7, e * 0.16, e * 0.36, e * 0.05, rot, 0.8);
     bx(rc, core, r * 0.3 + L * 0.62, sa * e * 0.82, ca * e * 0.82, L * 0.5, e * 0.06, e * 0.16, rot);
   }
+  drum(rc, kit.metal, r * 0.48, 0, 0, e * 0.21, x - r * 0.51, 10);
+  ring(rc, kit.fitting, x - e * 0.14, 0, 0, e * 0.57, e * 1.09, e * 0.18, 12);
   // the focus: a frame (a ring, a parabolic dish on the sonic pulser, a second crossed ring on the gravity gun) round a
   // big glowing orb
   if (v === 'sonic') rc.lathe(kit.panel, [[e * 0.3, 0], [e * 1.25, e * 0.45], [e * 1.12, e * 0.5], [e * 0.25, e * 0.12], [e * 0.3, 0]], [x - e * 0.3, 0, 0], 'x', SM);
