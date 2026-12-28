@@ -35,7 +35,7 @@ export const RAMPS = {
   /** gameplay smoke screen: stays a readable light grey */
   screen: [0.34, 0.33, 0.31, 0.3, 0.34, 0.33, 0.32, 0.2, 0.34, 0.34, 0.33, 0],
   /** rocket / missile exhaust: a thin light-grey streak that fades fast */
-  exhaustSmoke: [0.6, 0.6, 0.58, 0.3, 0.5, 0.5, 0.49, 0.18, 0.45, 0.45, 0.44, 0],
+  exhaustSmoke: [0.4, 0.41, 0.43, 0.49, 0.43, 0.42, 0.4, 0.25, 0.45, 0.45, 0.44, 0],
   /** flipbook fireball tint: the atlas carries the temperature, this sets the hue and brightness */
   fireball: [3.85, 1.57, 0.32, 1, 2.9, 0.83, 0.105, 1, 1.4, 0.29, 0.02, 0],
   /** explosion smoke: fades in while the fire burns, lingers grey-brown, lit by the sun */
@@ -233,7 +233,7 @@ class Particles {
             float sp = length(vv.xy);
             if (sp > 0.25) {
               ax = vv.xy / sp; ay = vec2(-ax.y, ax.x);
-              float len = iSR.x * 1.6 + length(iVel) * 0.075;
+              float len = iSR.x * 1.36 + sp * mix(0.053, 0.019, vT);
               float w = iSR.x * 0.5, wMin = uPxK * dist * 2.6;
               vGain = min(1.0, w / wMin) * 1.6;
               q = vec2(position.x * len, position.y * max(w, wMin));
@@ -311,17 +311,23 @@ class Particles {
             float x = vUv.x, y = vUv.y * 2.0 - 1.0;
             // Underexpanded jet: successive compression cells shrink and
             // cool down the barrel axis. Let turbulence erode the outer flame.
+            vec2 flow = vec2(x * 2.3 - vT * 1.58, y * 0.47) + vRot * 0.37;
+            float eddy = texture2D(uNoise, flow).r - 0.5;
+            float jetBreak = texture2D(uNoise, flow * 2.27 + eddy * 0.35).r - 0.5;
+            y += (eddy * 0.48 + jetBreak * 0.26) * smoothstep(0.02, 0.61, x);
             float phase = x * (23.0 + 11.0 * x) - 5.0 * vT;
             float cells = 0.5 + 0.5 * cos(phase);
             float curl = sin(x * 16.0 + y * 5.3 - vT * 11.0)
                        + 0.55 * sin(x * 39.0 - y * 8.0 + vT * 13.0 + sin(y * 15.0 + x * 9.0));
-            float prof = pow(x, 0.45) * pow(1.0 - x, 0.9) * (2.14 + 0.12 * cells + 0.49 * curl);
+            float prof = pow(x, 0.45) * pow(1.0 - x, 0.9) * (2.02 + 0.12 * cells + 0.32 * curl + eddy * 1.43);
             float d = abs(y) / max(prof, 1e-3);
             a = (1.0 - smoothstep(0.23, 1.0, d)) * smoothstep(0.0, 0.05, x) * vCol.a;
             // white-hot along the axis near the root, burning out to orange-yellow at the edges and the tip
             float core = exp(-d * d * 5.0) * (1.0 - 0.75 * x);
             float diamonds = exp(-d * (4.0 + 9.0 * cells)) * cells * (1.0 - x);
-            rgb = mix(rgb * vec3(0.68, 0.31, 0.12), rgb * 1.12, core) + rgb * vec3(0.7, 0.87, 1.0) * diamonds;
+            rgb = mix(rgb * vec3(0.64, 0.24, 0.06), rgb, core) + rgb * vec3(0.7, 0.87, 1.0) * diamonds;
+            rgb *= 0.89 + 0.52 * jetBreak;
+            a *= (1.0 - smoothstep(0.78, 1.0, abs(vUv.y * 2.0 - 1.0))) * (1.0 - smoothstep(0.85, 1.0, x));
           } else if (uMode < 0.5) {
             // procedural fallback atlas (2 x 2)
             float t = vTile > 3.5 ? 0.0 : vTile;
@@ -374,7 +380,8 @@ class Particles {
             if (vTile > 4.5) {
               // velocity streak: gaussian across, hot head, long tapering tail
               vec2 c = vUv * 2.0 - 1.0;
-              a = exp(-c.y * c.y * 6.0) * (1.0 - smoothstep(0.75, 1.0, c.x)) * smoothstep(-1.0, 0.2, c.x) * (0.45 + 0.55 * (c.x * 0.5 + 0.5)) * vCol.a * vGain;
+              rgb *= mix(vec3(0.84, 0.43, 0.17), vec3(1.2, 1.1, 1.0), smoothstep(-0.7, 0.82, c.x));
+              a = exp(-c.y * c.y * (11.0 - 4.0 * c.x)) * (1.0 - smoothstep(0.75, 1.0, c.x)) * smoothstep(-1.0, 0.2, c.x) * (0.45 + 0.55 * (c.x * 0.5 + 0.5)) * vCol.a * vGain;
             } else {
               float m = vTile < 0.5 ? ${MISC.glow}.0 : vTile < 3.5 ? ${MISC.dot}.0 : ${MISC.star}.0;
               a = texture2D(map, miscUv(m, vUv)).a * vCol.a * vGain;
@@ -693,6 +700,7 @@ class Ribbons {
   readonly cap: number;
   private geo: THREE.InstancedBufferGeometry;
   private aA: THREE.InstancedBufferAttribute; private aB: THREE.InstancedBufferAttribute; private aC: THREE.InstancedBufferAttribute;
+  private clock = { value: 0 };
   constructor(cap: number, order: number) {
     this.cap = cap;
     const quad = new THREE.PlaneGeometry(1, 2).translate(0.5, 0, 0);
@@ -705,10 +713,11 @@ class Ribbons {
     geo.instanceCount = 0;
     this.geo = geo;
     const mat = new THREE.ShaderMaterial({
-      uniforms: { uPxK: fxView.uPxK },
+      uniforms: { uPxK: fxView.uPxK, uTime: this.clock },
       vertexShader: /* glsl */ `
         attribute vec4 iA; attribute vec4 iB; attribute vec4 iC;
         uniform float uPxK;
+        uniform float uTime;
         varying float vV; varying float vAlong; varying float vLen; varying float vW; varying vec4 vCol; varying float vHead; varying float vCore;
         void main() {
           vec3 A = iA.xyz, B = iB.xyz;
@@ -729,6 +738,7 @@ class Ribbons {
           gl_Position = projectionMatrix * modelViewMatrix * vec4(P, 1.0);
         }`,
       fragmentShader: /* glsl */ `
+        uniform float uTime;
         varying float vV; varying float vAlong; varying float vLen; varying float vW; varying vec4 vCol; varying float vHead; varying float vCore;
         void main() {
           float e = max(-vAlong, vAlong - vLen) / vW;
@@ -742,11 +752,14 @@ class Ribbons {
             // Exhaust is rooted at B. Compression cells at the nozzle
             // dissolve down the plume and converge to a smooth line at range.
             float resolved = 1.0 - smoothstep(0.05, 0.135, fwidth(x));
-            float cells = 0.5 + 0.5 * cos((1.0 - x) * 24.0 + x * x * 5.0);
+            float pulse = sin(13.0 * x + uTime * 29.0);
+            float shear = vV + (1.0 - x) * 0.19 * pulse * resolved;
+            float cells = 0.5 + 0.5 * cos((1.0 - x) * 33.0 + x * x * 4.0 + pulse * 0.54);
             float shock = mix(0.45, cells, resolved * x);
-            float jet = exp(-v2 * (11.0 + 18.0 * shock));
+            float jet = exp(-shear * shear * (8.0 + 38.0 * shock));
             vec3 hot = mix(vCol.rgb, vec3(vCol.r), x * x * 0.79);
-            vec3 gas = vCol.rgb * glow * (0.6 + 0.2 * shock) + hot * jet * (0.62 + 0.96 * shock);
+            vec3 gas = vCol.rgb * glow * (0.24 + 0.3 * shock) + hot * jet * (0.49 + 0.92 * shock);
+            gas *= mix(vec3(1.0, 0.31, 0.12), vec3(1.0), x);
             gl_FragColor = vec4(gas * cap * smoothstep(0.0, 0.86, x), 1.0);
             return;
           }
@@ -758,6 +771,13 @@ class Ribbons {
           vec3 c = vCol.rgb * glow + mix(vCol.rgb, vec3(max(vCol.r, max(vCol.g, vCol.b))), 0.55) * core * 1.4;
           vec3 filament = mix(vCol.rgb, vec3(max(vCol.r, max(vCol.g, vCol.b))), 0.76);
           c += filament * exp(-v2 * 95.0) * (0.36 + vHead * tip * 0.48);
+          if (vHead == 0.0 && vLen > 1.3) {
+            // Sliding hot packets on long continuous beams, filtered at field zoom.
+            float phase = vAlong * 6.7 - uTime * 33.0;
+            float packet = 0.5 + 0.5 * cos(phase);
+            float resolved = 1.0 - smoothstep(0.73, 2.4, fwidth(phase));
+            c = c * 0.82 + vCol.rgb * packet * packet * resolved * exp(-v2 * 9.0) * 0.54;
+          }
           gl_FragColor = vec4(c * cap * k, 1.0);
         }`,
       // the quad is turned toward the eye in the shader, so its winding depends on the segment's direction: without
@@ -767,7 +787,7 @@ class Ribbons {
     this.mesh = new THREE.Mesh(geo, mat);
     this.mesh.frustumCulled = false; this.mesh.renderOrder = order;
   }
-  begin(): void { this.n = 0; }
+  begin(time = 0): void { this.n = 0; this.clock.value = time; }
   /** a soft line from a to b, half-width w; head: 1 = brighter toward b (a tracer's tail fades); core: 1 = normal core width */
   seg(ax: number, ay: number, az: number, bx: number, by: number, bz: number, w: number, r: number, g: number, b: number, head = 0, core = 1): void {
     if (this.n >= this.cap || !(w > 0)) return;
@@ -826,10 +846,13 @@ void main() {
   float n1 = vnoise(vec2(u * uLen * 1.3 - uAge * 1.5, uSeed + uAge * 2.0));
   float n2 = vnoise(vec2(u * uLen * 3.1 + uAge * 2.5, uSeed * 1.7 - uAge * 3.0));
   float vv = v + (n1 - 0.5) * 0.8 * t;
-  float core = exp(-vv * vv * 380.0) * (1.0 - t) * ends;
-  float glow = exp(-vv * vv * 26.0) * (0.69 - 0.39 * t);
-  float halo = exp(-v * v * 5.0) * 0.21 * (1.0 - t * 0.8);
-  float wisp = exp(-vv * vv * 5.0) * smoothstep(0.45, 0.85, n2) * t * 0.8;
+  // Preserve subpixel energy over distance. The conducting channel flares
+  // once at ionisation, then collapses faster than the turbulent envelope.
+  float width = max(0.031, 0.68 * fwidth(v));
+  float core = exp(-vv * vv / (width * width)) * (0.031 / width) * ends * exp(-4.8 * t);
+  float glow = exp(-vv * vv * 56.0) * (0.49 - 0.36 * t);
+  float halo = exp(-v * v * 7.0) * 0.12 * (1.0 - t * 0.8);
+  float wisp = exp(-vv * vv * 5.0) * smoothstep(0.45, 0.85, n2) * t * 0.46;
   // soft against the ground: fade out as the ribbon dips toward y = 0 instead of being cut off by the depth test
   float ground = smoothstep(0.0, clamp(uHW * 0.5, 0.12, 0.7), vY);
   float a = (core * 1.21 + (glow + halo + wisp) * capFall) * win * ground * mix(1.0, lit, 0.85) * (1.0 - smoothstep(0.75, 1.0, t));
@@ -837,11 +860,14 @@ void main() {
   // Twisting ion filaments peel off the core, then shear into the
   // noisy afterimage. Fade unresolved turns at tactical zoom.
   float phase = vAl * 5.4 - uAge * 17.0 + uSeed + 1.8 * n2;
-  float coil = sin(phase) * (0.17 + 0.26 * t) * ends;
+  float coil = sin(phase) * (0.24 + 0.28 * t + 0.14 * n1) * ends;
   float strand = exp(-abs(vv - coil) * 31.0) + exp(-abs(vv + coil) * 40.0);
   float fade = 1.0 - smoothstep(0.65, 2.0, fwidth(phase));
   vec3 corona = vec3(0.025, 0.53, 1.0) * strand * fade * ends * win * ground * lit * (1.0 - t);
-  gl_FragColor = vec4((col * a + corona * 0.76) * uHdr, 1.0);
+  float shock = abs(vv) - (0.24 + 0.47 * t + 0.22 * n1);
+  float edge = exp(-abs(shock) * 37.0) * smoothstep(0.16, 0.85, n2) * fade;
+  vec3 vapour = vec3(0.23, 0.57, 0.84) * edge * ends * lit * ground * win * (1.0 - t);
+  gl_FragColor = vec4((col * a + corona * 0.85 + vapour) * uHdr, 1.0);
 }`;
 class RailBeams {
   readonly group = new THREE.Group();
@@ -1162,7 +1188,7 @@ export class ProjLayer {
     this.orbs.frustumCulled = false; this.orbs.count = 0; this.orbs.renderOrder = 8;
     this.group.add(this.bodies, this.shells.ogive.mesh, this.shells.bomb.mesh, this.shells.rocket.mesh, this.orbs, this.streaks.mesh);
   }
-  begin(time?: number): void { this.streaks.begin(); this.nb = 0; this.no = 0; if (time !== undefined) this.uTime.value = time; }
+  begin(time?: number): void { this.streaks.begin(time); this.nb = 0; this.no = 0; if (time !== undefined) this.uTime.value = time; }
   /** bright streak (tracer round / energy bolt) from tail to head */
   streak(ax: number, ay: number, az: number, bx: number, by: number, bz: number, w: number, r: number, g: number, b: number): void {
     // one soft ribbon: a white-hot core in a coloured glow, brightest at the head
@@ -1596,7 +1622,7 @@ export class Fx3D {
         const radius = size * (heavy ? 0.43 : guided ? 0.23 : 0.34);
         const life = (heavy ? 0.94 : guided ? 0.59 : 0.68) * (1 + swirl * 0.19);
         this.alpha.emit(x, y, z, WIND_X * 0.62 + cross * radius * 0.52, 0.07 + swirl * radius * 0.3,
-          WIND_Z * 0.62 - swirl * radius * 0.49, life, radius * 0.34, radius * (1 + 0.18 * cross),
+          WIND_Z * 0.62 - swirl * radius * 0.49, life, radius * 0.57, radius * (1.32 + 0.2 * cross),
           cross * 0.66, 0.58, 0.086, pf, hot ? RAMPS.smoke : RAMPS.exhaustSmoke);
         if (guided || heavy) {
           if (heavy || Math.random() < 0.42) this.add.emit(x, y, z, 0, 0, 0, heavy ? 0.11 : 0.07,
@@ -2578,7 +2604,8 @@ export class Fx3D {
       if (b[1] < 0.05) { b[1] = 0.05; b[4] = b[4] < -1.5 ? -b[4] * 0.3 : 0; b[3] *= 0.5; b[5] *= 0.5; }
       const k = Math.min(1, b[6] / (b[7] * 0.6)), s = b[8] * (0.4 + 0.6 * k);
       // the hot head (one short-lived glow per frame), flame shed behind it, a thin pale smoke streak
-      this.add.emit(b[0], b[1], b[2], 0, 0, 0, 0.05, s * 2.2, s * 2, 0, 0, 0, 0, RAMPS.fire, this.hdr * (0.5 + 0.5 * k));
+      this.add.emit(b[0], b[1], b[2], b[3], b[4], b[5], 0.042, s * 0.71, s * 0.18,
+        0, 1, -11, 3, RAMPS.ember, this.hdr * (0.28 + 0.46 * k));
       b[9] += dt * 50 * this.lod;
       while (b[9] >= 1) {
         b[9]--;
@@ -2596,8 +2623,7 @@ export class Fx3D {
     this.scrap.update(dt);
     this.rails.update(dt);
     // bolts: rebuilt each frame; lightning re-rolls its jag every 45 ms
-    this.beams.begin();
-    const tmp: number[] = [];
+    this.beams.begin(this.time);
     for (let i = this.bolts.length - 1; i >= 0; i--) {
       const f = this.bolts[i];
       f.life -= dt;
@@ -2624,7 +2650,6 @@ export class Fx3D {
         }
       }
     }
-    void tmp;
     this.beams.end();
   }
 
