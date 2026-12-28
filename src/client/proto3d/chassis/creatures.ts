@@ -3,17 +3,17 @@ import { mantle } from './capital.ts';
 // Armored carriers. Dimensions in each turret frame are tied to mountgeo.ts.
 // Mechanical details on the fixed chassis sit below the rotating stations.
 import * as THREE from 'three';
-import { aim, Bld, ellRing, mtx, slabGeo, strutGeo, type MatLike, type P2, type V3 } from '../geo.ts';
+import { aim, Bld, strutGeo, type MatLike, type V3 } from '../geo.ts';
 import type { Kit } from '../materials.ts';
 import { registerChassis, registerTorso, type ChassisCtx, type ChassisOut, type Hip, type MountSpec } from './registry.ts';
 import { MODULE_BY_ID } from '../../../shared/parts.ts';
 import { PART_REST } from '../../../shared/mountgeo.ts';
-import { beam, block, both, collar, exhaust, glow, hazard } from './shapes.ts';
+import { beam, block, both, collar, glow } from './shapes.ts';
 import {
-  antenna, armorPlate, cableBundle, cagedLamp, crewHatch, exhaustBox, fineFor, frame, frameLimb, hexSec, hose, inset, jointDrum, piston, plateStack, recessPanel,
-  rectP, smokeLaunchers, stowBox, sub, trapP, visionBlocks,
+  armorPlate, cableBundle, cagedLamp, crewHatch, exhaustBox, fineFor, frame, frameLimb, hose, inset, jointDrum, piston, plateStack, recessPanel,
+  rectP, trapP,
 } from './hs-kit.ts';
-import { boneFrame, claw, eyeCluster, limbSegs, limbShell, mandibles, quadPlate, shellGeo, shingles } from './hs-kit-organic.ts';
+import { boneFrame, claw, limbSegs, limbShell } from './hs-kit-organic.ts';
 import { ringSeat } from './hs-kit-vehicles.ts';
 import { torsoSlots } from './torso-kit.ts';
 
@@ -142,7 +142,7 @@ function bunkerCrawler(c: ChassisCtx): ChassisOut {
   const fine = fineFor(c.S);
   const legged = stance.legs !== null;
   const ts = torsoSlots(c);
-  // ---- static lower body: the leg hub (or a dark drive block) and the swivel the carapace turns on
+  // ---- static lower body: the leg hub (or a dark drive block) and the turret bearing
   const ax = -0.16 * k; // twist pivot under the light slot (that mount stays on the pivot axis)
   let P: number, hips: Hip[] | undefined;
   if (legged) {
@@ -165,8 +165,8 @@ function bunkerCrawler(c: ChassisCtx): ChassisOut {
   }
   b.cylb(kit.joint, 0.5 * k, 0.05 * k, 0.01 * k, [ax, P - 0.06 * k, 0], 'y', 16);
 
-  // ---- the carapace (twists with the guns); frame origin on the pivot, +x forward
-  const gx = 0.86 * k, gz = 1.02 * k, GY = 0.42 * k; // claw stations (main gun trunnion height GY)
+  // ---- the gun cradle; frame origin on the pivot, +x forward
+  const gx = 0.86 * k, gz = 1.02 * k, GY = 0.42 * k; // sponson stations (main gun trunnion height GY)
   const crest = 0.96 * k;
   const station = (i: number): V3 => (i === 2 ? [-0.1 * k, crest - 0.06 * k, 0] : [gx, GY, (i === 0 ? -1 : 1) * gz]);
   const build = (t: Bld, heroR: number, podR: number[]): V3[] => {
@@ -302,16 +302,6 @@ function tailgunCrawler(c: ChassisCtx): ChassisOut {
 
 // ---- Saucer Disc --------------------------------------------------------------------------------------------------------
 
-/** glowing core seen through a ribbed dark cage (vertical): emissive drum, n dark ribs round it, dark rims */
-function coreCage(b: Bld, kit: Kit, x: number, y: number, z: number, r: number, h: number, n: number, mat: MatLike = kit.plasma): void {
-  b.cyl(mat, r * 0.84, r * 0.84, h, [x, y, z], 'y', Math.max(8, n));
-  const tw = ((Math.PI * 2 * r) / n) * 0.5;
-  for (let i = 0; i < n; i++) {
-    const a = ((i + 0.5) / n) * Math.PI * 2;
-    b.g(new THREE.BoxGeometry(r * 0.32, h, tw), kit.mech, new THREE.Matrix4().makeRotationY(-a).setPosition(x + Math.cos(a) * r * 0.9, y + h / 2, z + Math.sin(a) * r * 0.9));
-  }
-}
-
 /** turret-ish launch / melee weapons carry their trunnion higher in the housing than guns (weapons3d) */
 const TALL_VIS = new Set(['rocketPod', 'missileRack', 'cruise', 'mortar', 'artillery', 'charge']);
 const pitchEst = (m: MountSpec) => m.r * (TALL_VIS.has(m.mod.visual ?? '') || isMelee(m) ? 0.62 : 0.38);
@@ -321,76 +311,31 @@ const pitchEst = (m: MountSpec) => m.r * (TALL_VIS.has(m.mod.visual ?? '') || is
  *  with clear space; the small slot stands on a raised dorsal pylon behind them, high enough to fire over the spine. */
 const SAUCER_SP = 0.86, SAUCER_SPY = 0.33, SAUCER_DX = -0.86, SAUCER_DY = 0.7;
 
-/**
- * The rotating gun crown of the Saucer Disc (it twists as one with its weapons). A low dark faceted core with a team
- * carapace and a bone spine plate, a forward beak with a V of hot visor slits, two big armoured sponsons on the flanks
- * (dark core, team shell, outer armour plate with a glowing vent, front glacis, chin keel, bearing plate the gun stands
- * on), a raised dorsal pylon at the back for the small gun, two blade fins raking back with hot exhaust tips. y0 lifts
- * everything (0 inside the torso frame; the crown height when drawn static on a hull with no weapon). heroSt: which
- * station the hero (whose own yaw base is dropped) stands on, so it gets a base block like a pod's.
- */
 function saucerCrown(t: Bld, kit: Kit, fine: boolean, y0: number, heroSt: number, heroR: number, occupied: number[] = []): void {
   const Y = (y: number) => y0 + y;
   const SP = SAUCER_SP, SY = SAUCER_SPY;
-  // core pod: a narrow dark hull between the guns (it fits between the two housings), a keel round the bearing
-  block(t, kit.mech, -0.08, Y(-0.1), 0, 1.36, 0.56, 0.42, { top: [0.84, 0.86], shift: [-0.04, 0], ch: 0.14, bev: 0.03, bot: 0.05 });
-  block(t, kit.armor2, -0.04, Y(-0.18), 0, 0.7, 0.62, 0.1, { top: [1.1, 0.9], ch: 0.12, bev: 0.02 });
-  // carapace: a team shell with a glowing seam along its foot, a bone spine plate stepping down to the beak
-  block(t, kit.armor, -0.16, Y(0.26), 0, 1.06, 0.52, 0.36, { top: [0.66, 0.62], shift: [-0.1, 0], ch: 0.12, bev: 0.03, bot: 0.015, mid: [[0.45, 0.94, 0.98]] });
-  both((s) => glow(t, kit, -0.12, Y(0.27), s * 0.255, 0.8, 0.04, 0.03, undefined, kit.plasma));
-  block(t, kit.shell, -0.3, Y(0.62), 0, 0.5, 0.22, 0.045, { top: [0.8, 0.7], ch: 0.05, bev: 0.012 });
-  both((s) => block(t, kit.armor2, -0.2, Y(0.4), s * 0.17, 0.62, 0.14, 0.2, { top: [0.6, 0.6], shift: [-0.12, s * 0.02], ch: 0.04, bev: 0.012 }));
-  // beak: a team wedge leaning forward over a dark chin, a V of hot visor slits, a lamp
-  block(t, kit.mech, 0.62, Y(-0.06), 0, 0.34, 0.42, 0.28, { top: [0.6, 0.8], shift: [-0.04, 0], ch: 0.08, bev: 0.02 });
-  block(t, kit.armor, 0.5, Y(0.14), 0, 0.56, 0.5, 0.32, { top: [0.3, 0.6], shift: [-0.17, 0], ch: 0.1, bev: 0.02, bot: 0.01 });
-  both((s) => t.g(new THREE.BoxGeometry(0.16, 0.035, 0.035), kit.hot, mtx([0.71, Y(0.18), s * 0.085], [0, s * 0.5, -0.5])));
-  t.cyl(kit.lamp, 0.035, 0.035, 0.03, [0.8, Y(0.04), 0], 'x', 8);
-  both((s) => {
-    const z = s * SP;
-    // sponson arm: a dark box beam out of the core flank, a ram under it
-    beam(t, kit.mech, [-0.1, Y(0.1), s * 0.22], [-0.04, Y(SY - 0.12), z], 0.5, 0.16);
-    piston(t, kit, [0.14, Y(-0.06), s * 0.26], [0.14, Y(SY - 0.2), z - s * 0.24], 0.035, 0.55, fine);
-    // cradle under the gun (narrower than the housing: the gun overhangs it), bearing plate on top
-    block(t, kit.mech, -0.02, Y(SY - 0.2), z, 0.86, 0.6, 0.18, { top: [0.9, 0.9], ch: 0.1, bev: 0.02, bot: 0.03 });
-    t.cylb(kit.joint, 0.36, 0.035, 0.008, [0, Y(SY - 0.03), z], 'y', 16);
-    // The unoccupied sponson becomes a ducted lift turbine. The rim and
-    // swept vanes are visible from above, concentric with the pivot.
-    if (!occupied.includes(s > 0 ? 1 : 0)) {
-      t.lathe(kit.armor, [[0.27, 0], [0.37, 0], [0.398, 0.082], [0.37, 0.196],
-        [0.295, 0.211], [0.266, 0.17], [0.27, 0]], [0, Y(SY), z], 'y', 24);
-      t.cylb(kit.joint, 0.109, 0.178, 0.031, [0, Y(SY), z], 'y', 16);
-      for (let i = 0; i < 9; i++) {
-        const a = 2*Math.PI*i/9;
-        t.box(kit.armor2, 0.216, 0.043, 0.081, Math.cos(a)*0.18, Y(SY+0.103), z+Math.sin(a)*0.18,
-          0.009, [0.43, -a+0.26, 0]);
-      }
-    }
-    // pauldron: layered armour hanging down and out from the cradle's outer edge (a shoulder under the gun),
-    // team plate over a dark backing, bone top layer, glow vent, hazard band on its nose
-    block(t, kit.armor2, -0.04, Y(SY - 0.34), z + s * 0.06, 0.9, 0.5, 0.18, { top: [1.04, 1.2], shift: [0, s * 0.06], ch: 0.08, bev: 0.02, bot: 0.03 });
-    const pd = frame([-0.06, Y(SY - 0.27), z + s * 0.36], [0, 1, s * 0.75], [1, 0, 0]);
-    plateStack(t, kit, kit.armor, pd, trapP(1.0, 0.4, 0.5, 0.09), [
-      { inset: 0, thick: 0.06, standoff: 0.03 },
-      { inset: 0.07, thick: 0.04, shift: [-0.06, 0.02], mat: kit.armor2 },
-    ], { gap: 0.04 });
-    glow(t, kit, -0.1, Y(SY - 0.33), z + s * 0.5, 0.56, 0.035, 0.035, [0.9 * s, 0, 0]);
-    hazard(t, kit, 0.38, Y(SY - 0.2), z + s * 0.3, 0.07, 0.24, 3, Math.PI / 2);
-  });
-  // dorsal pylon behind the core for the small gun: a raked dark column under a team cap, a glowing slot
-  beam(t, kit.mech, [-0.56, Y(0.06), 0], [SAUCER_DX, Y(SAUCER_DY - 0.16), 0], 0.26, 0.24);
-  block(t, kit.armor, SAUCER_DX + 0.02, Y(SAUCER_DY - 0.2), 0, 0.44, 0.36, 0.16, { top: [0.86, 0.86], ch: 0.09, bev: 0.02, bot: 0.02 });
-  glow(t, kit, -0.66, Y(0.26), 0, 0.12, 0.04, 0.27, [0, 0, -0.6], kit.plasma);
-  t.cylb(kit.joint, 0.17, 0.03, 0.006, [SAUCER_DX, Y(SAUCER_DY - 0.03), 0], 'y', 12);
+  // Compact anti-aircraft carriage, sweeping the two pods on one bearing.
+  // The dorsal station doubles as the fire control head when vacant.
+  mantle(t,kit.mech,[[-1.124,.248,0,.21,.355],[-.691,.266,0,.259,.48],
+    [.065,.22,0,.215,.431],[.875,.173,0,.097,.271]],1,y0);
+  mantle(t,kit.armor,[[-1.095,.547,0,.149,.318],[-.855,.531,0,.168,.353],
+    [-.419,.463,0,.164,.281],[.158,.332,0,.145,.206],[.793,.233,0,.078,.131]],1,y0);
+  block(t,kit.joint,-.081,Y(.037),0,.659,1.941,.22,{ch:.083,bev:.018});
+  if(!occupied.includes(2)) director(t,kit,SAUCER_DX,Y(SAUCER_DY-.025),0,.181);
   both(s => {
-    plateStack(t, kit, kit.armor, frame([0.06, Y(0.34), s*0.253], [0.23, 0.66, s]),
-      trapP(0.91, 0.22, 0.39, 0.073), [{ inset: 0, thick: 0.061 }, { inset: 0.038, thick: 0.034, mat: kit.shell }]);
-    piston(t, kit, [-0.24, Y(0.15), s*0.24], [-0.29, Y(0.21), s*0.7], 0.054, 0.47, true);
-  });
-  // blade fins raking back from the core's shoulders, hot exhaust tips
-  both((s) => {
-    beam(t, kit.armor2, [-0.42, Y(0.22), s * 0.2], [-1.0, Y(0.42), s * 0.36], 0.09, 0.07);
-    t.cyl(kit.hot, 0.035, 0.035, 0.02, [-1.02, Y(0.43), s * 0.365], 'x', 8);
-    if (fine) t.g(new THREE.BoxGeometry(0.34, 0.12, 0.02), kit.armor, mtx([-0.7, Y(0.38), s * 0.3], [0, s * 0.27, 0.4]));
+    const z = s*SP;
+    const armed=occupied.includes(s>0 ? 1 : 0);
+    mantle(t,kit.armor2,[[-.882,.214,.407,.159,.22],[-.39,.147,.792,.181,.436],
+      [.217,.121,.863,.16,.449],[.723,.073,.873,.102,.255]],1,y0,s);
+    piston(t,kit,[-.813,Y(.319),s*.381],[-.313,Y(.191),z],.057,.55,fine);
+    if (armed) {
+      t.cylb(kit.joint,.424,.11,.017,[0,Y(SY-.111),z],'y',24);
+    } else {
+      // A blank bay carries extra coolant. No drive parts on the moving frame.
+      mantle(t,kit.armor,[[-.69,.319,.661,.114,.291],[-.274,.379,.844,.19,.41],
+        [.176,.366,.848,.189,.394],[.618,.188,.866,.076,.238]],1,y0,s);
+      intercooler(t,kit,-.097,Y(.523),z,.764,.465,.092);
+    }
   });
   // the hero's housing base (its own yaw base is dropped in torso mode): a block shaped like a pod's base
   if (heroSt >= 0) {
@@ -400,11 +345,6 @@ function saucerCrown(t: Bld, kit: Kit, fine: boolean, y0: number, heroSt: number
 }
 
 function saucerDisc(c: ChassisCtx): ChassisOut {
-  // A spinning-top gunship: a static alien disc below (dark faceted underside bowl with an emitter ring, a ring of eight
-  // armour petals over a glowing rim band, a deck for utilities), a glowing core in a ribbed cage as the waist, and on it
-  // a rotating gun crown that is built round its two medium guns: they ride armoured sponsons on the crown's flanks,
-  // wider than the disc, with clear space between them, the small gun on a dorsal pylon behind (saucerCrown). All the
-  // weapons turn with the crown (mech torso mode). On legs the disc is a tripod on armoured hip housings.
   const { b, kit, stance, L, W, ch } = c;
   const R = (ch.art?.[0] ?? Math.min(L, W)) / 2; // 0.875
   const u = R / 0.875;
@@ -412,39 +352,27 @@ function saucerDisc(c: ChassisCtx): ChassisOut {
   const legged = stance.legs !== null;
   const by = legged ? stance.hipY + 0.26 * u : stance.y0 + 0.2 * u;
   const deckY = by + 0.18 * u;
-  // underside: dark faceted bowl + core skirt under the petals
-  b.lathe(kit.mech, [[0, by - 0.2 * u], [0.32 * u, by - 0.2 * u], [0.62 * u, by - 0.13 * u], [0.84 * u, by - 0.03 * u], [0.86 * u, by], [0, by]], [0, 0, 0], 'y', 16);
-  b.lathe(kit.mech, [[0, by - 0.005], [0.84 * u, by - 0.005], [0.8 * u, by + 0.06 * u], [0.62 * u, deckY - 0.03 * u], [0, deckY - 0.03 * u]], [0, 0, 0], 'y', 16);
-  // glowing rim band (shows under the petal lips) + belly emitter ring
-  b.lathe(kit.glow, [[0.84 * u, by - 0.03 * u], [0.875 * u, by - 0.025 * u], [0.875 * u, by - 0.005 * u], [0.84 * u, by - 0.005 * u]], [0, 0, 0], 'y', 16);
-  b.lathe(kit.glow, [[0.16 * u, by - 0.21 * u], [0.26 * u, by - 0.21 * u], [0.26 * u, by - 0.2 * u], [0.16 * u, by - 0.2 * u]], [0, 0, 0], 'y', 10);
-  b.lathe(kit.joint, [[0.12 * u, by - 0.2 * u], [0.3 * u, by - 0.2 * u], [0.3 * u, by - 0.23 * u], [0.12 * u, by - 0.23 * u]], [0, 0, 0], 'y', 10);
-  // armour petals: eight trapezoids on the sloped skirt, alternating shades
-  const sl = Math.atan2(deckY - 0.03 * u - (by + 0.02 * u), 0.84 * u - 0.62 * u);
-  for (let i = 0; i < 8; i++) {
-    const a = (i / 8) * Math.PI * 2 + Math.PI / 8;
-    const ca = Math.cos(a), sa = Math.sin(a);
-    const rm = 0.74 * u, ym = (by + deckY) / 2 + 0.005 * u;
-    const n: V3 = [ca * Math.sin(sl), Math.cos(sl), sa * Math.sin(sl)];
-    const F = frame([ca * rm, ym, sa * rm], n, [-sa, 0, ca]);
-    const petal: P2[] = [[-0.3 * u, -0.13 * u], [0.3 * u, -0.13 * u], [0.2 * u, 0.12 * u], [-0.2 * u, 0.12 * u]];
-    armorPlate(b, kit, i % 2 ? kit.armor2 : kit.armor, F, petal, 0.035 * u, { standoff: 0.014 * u, gap: 0.03 * u });
-  }
-  // deck: a team drum ring round the waist, dark seam, louvred vents and a hatch on it
-  b.lathe(kit.armor, [[0.3 * u, 0], [0.6 * u, 0], [0.62 * u, 0.05 * u], [0.58 * u, 0.08 * u], [0.3 * u, 0.08 * u]], [0, deckY - 0.06 * u, 0], 'y', 16);
-  both((s) => recessPanel(b, kit, frame([-0.44 * u, deckY + 0.02 * u, s * 0.2 * u], [0, 1, 0], [0, 0, 1]), 0.16 * u, 0.1 * u, 0.015 * u, { slats: fine ? 3 : 0 }));
-  eyeCluster(b, kit, frame([0.8 * u, by + 0.02 * u, 0], [0, 1, 0], [1, 0, 0]), [[0, 0, 0.03 * u], [-0.08 * u, 0, 0.018 * u], [0.08 * u, 0, 0.018 * u]]);
-  antenna(b, kit, -0.66 * u, deckY - 0.06 * u, 0.42 * u, 0.36 * u, 0.008 * u, [-0.5, 0, 0.2]);
-  // waist: a glowing core in a ribbed cage between the deck and the crown bearing (the crown swivels on it); taller when
-  // utilities stand on the deck, so the crown and its sponsons swing clear over them
+  // Split armored side rails straddle the lift keel. Keep the barrel path
+  // above the rail tops even at broadside, with the same ring on a tripod.
+  mantle(b,kit.mech,[[-1.17,0,0,.172,.569],[-.784,.013,0,.242,.71],
+    [.43,.004,0,.226,.73],[1.146,-.045,0,.084,.45]],u,by);
+  both(s=>{
+    mantle(b,kit.armor2,[[-1.162,-.03,.661,.152,.244],[-.817,.02,.724,.26,.318],
+      [.627,.007,.808,.238,.252],[1.229,-.061,.721,.102,.18]],u,by,s);
+    mantle(b,kit.armor,[[-.41,.173,.768,.086,.229],[.383,.191,.814,.103,.228],
+      [1.171,.055,.744,.044,.169]],u,by,s);
+    intercooler(b,kit,-.763*u,by+.218*u,s*.707*u,.58*u,.411*u,.089*u,true);
+    b.cylb(kit.metal,.135*u,.191*u,.019*u,[-1.24*u,by,s*.655*u],'x',16);
+    b.cyl(kit.joint,.112*u,.112*u,.195*u,[-1.249*u,by,s*.655*u],'x',16);
+    if (fine) cagedLamp(b,kit,frame([1.014*u,by+.088*u,s*.754*u],[0,1,0],[1,0,0]),.067*u,true);
+  });
   const hero = c.mounts.filter((m) => m.mod.kind === 'weapon').reduce<MountSpec | undefined>((a, m) => (!a || m.r > a.r ? m : a), undefined);
-  const crownY = deckY + Math.max(0.5 * u, ...c.mounts.filter((m) => m !== hero).map((m) => 0.22 * u + m.r * 1.45));
-  b.cylb(kit.mech, 0.34 * u, 0.06 * u, 0.012 * u, [0, deckY + 0.01 * u, 0], 'y', 14);
-  coreCage(b, kit, 0, deckY + 0.06 * u, 0, 0.26 * u, crownY - deckY - 0.1 * u, 10);
-  b.cylb(kit.joint, 0.3 * u, 0.05 * u, 0.01 * u, [0, crownY - 0.05 * u, 0], 'y', 14);
+  const crownY = deckY + Math.max(.212*u, ...c.mounts.filter(m => m.mod.kind !== 'weapon').map(m => .22*u+m.r*1.45));
+  b.cylb(kit.armor2,.506*u,crownY-deckY-.034*u,.031*u,[0,deckY-.027*u,0],'y',32);
+  b.cylb(kit.joint,.462*u,.076*u,.012*u,[0,crownY-.071*u,0],'y',32);
   let hips: Hip[] | undefined;
   if (legged) {
-    // tripod: one leg forward, two swept back, each from an armoured hip housing under the disc
+    // tripod: one leg forward, two swept back, each from an armoured hip housing under the keel
     const t = stance.thick;
     hips = [
       { p: [0.3 * u, by - 0.16 * u, 0.02], side: 1, t, foot: [1.2 * u, 0, 0.05 * u], phase: 0 },
@@ -499,7 +427,7 @@ function trainCar(cb: Bld, kit: Kit, fine: boolean, by: number, ys: number, s: n
   const y0 = by - 0.02, h = ys - 0.05 - y0, wb = 0.55;
   const zt0 = s * 0.18, zt1 = s * (zg + 0.3), tw = Math.abs(zt1 - zt0), tc = (zt0 + zt1) / 2;
   block(cb, kit.mech, 0, y0, 0, L, wb * 2, h, { top: [0.94, tw / (wb * 2)], shift: [0, tc], ch: 0.07, bev: 0.02 });
-  // slope armour (far side, climbing to the crest): team plate, a second darker layer, a hazard band at its foot
+  // Slope armor climbs to the crest on the inboard face.
   const dz = Math.abs(zt0 + s * wb);
   const sm: V3 = [0, y0 + h * 0.56, (zt0 - s * wb) / 2 + s * 0.02];
   const sF = frame(sm, [0, dz, -s * h], [1, 0, 0]);
@@ -508,7 +436,7 @@ function trainCar(cb: Bld, kit: Kit, fine: boolean, by: number, ys: number, s: n
     { inset: 0, thick: 0.04, standoff: 0.015 },
     { inset: 0.06, thick: 0.03, shift: [0, s * sl * 0.12], mat: big ? kit.armor2 : kit.armor },
   ], { gap: 0.025 });
-  // outer wall leaning out over the running gear: dark-team plate, glow slit, team lip under the crest
+  // Outboard applique over the running gear.
   const ow = Math.abs(zt1) - wb;
   const oF = frame([0, y0 + h * 0.5, s * (wb + ow * 0.5 + 0.02)], [0, -ow, s * h], [1, 0, 0]);
   const ol = Math.hypot(ow, h);
@@ -516,7 +444,6 @@ function trainCar(cb: Bld, kit: Kit, fine: boolean, by: number, ys: number, s: n
     { inset: 0, thick: 0.04, standoff: 0.015 },
     { inset: 0.05, thick: 0.03, shift: [0, -ol * 0.14], mat: kit.armor2 },
   ], { gap: 0.025 });
-  glow(cb, kit, 0, y0 + h * 0.3, s * (wb + ow * 0.3 + 0.075), L * 0.56, 0.045, 0.03, [s * Math.atan2(ow, h), 0, 0]);
   block(cb, kit.shell, 0, ys - 0.15, s * (Math.abs(zt1) - 0.05), L * 0.96, 0.14, 0.1, { top: [0.9, 0.7], ch: 0.04, bev: 0.015 });
   // gun deck cantilevered fore and aft off the crest (over the neighbours' low far sides), so the weapon's housing
   // stands on armour of nearly its own size: dark brackets under it, team deck slab, bone crest plate
@@ -524,24 +451,17 @@ function trainCar(cb: Bld, kit: Kit, fine: boolean, by: number, ys: number, s: n
   for (const f of [-1, 1]) beam(cb, kit.mech, [f * L * 0.3, ys - 0.42, dc], [f * dl * 0.44, ys - 0.17, dc], 0.12, dw * 0.6);
   block(cb, kit.armor, 0, ys - 0.19, dc, dl, dw, 0.155, { top: [0.96, 0.96], ch: 0.1, bev: 0.02, bot: 0.03 });
   block(cb, kit.shell, 0, ys - 0.045, dc, dl * 0.8, dw * 0.76, 0.04, { top: [0.9, 0.9], ch: 0.08, bev: 0.012 });
-  both((f) => glow(cb, kit, f * dl * 0.49, ys - 0.12, dc, 0.03, 0.04, dw * 0.5, undefined, kit.plasma));
-  // far side: low reactor bunker under the neighbours' guns, glowing window
+  // far side: heat exchanger under the neighboring guns
   const zf = -s * 0.4;
   block(cb, kit.armor2, 0, by - 0.04, zf, L * 0.84, 0.36, 0.3, { top: [0.86, 0.6], shift: [0, -s * 0.06], ch: 0.06, bev: 0.02, bot: 0.015 });
-  cb.box(kit.plasma, L * 0.42, 0.06, 0.02, 0, by + 0.08, -s * 0.585, 0.006);
   if (fine) recessPanel(cb, kit, frame([0, by + 0.25, zf - s * 0.08], [0, 1, -s * 0.5], [1, 0, 0]), L * 0.5, 0.12, 0.015, { slats: 3 });
   // bearing ring the weapon turns on (well inside the housing: the gun overhangs its crest)
   cb.lathe(kit.trim, [[0, -0.05], [r * 0.42, -0.05], [r * 0.44, -0.02], [r * 0.42, -0.004], [0, -0.004]], [0, ys, zb], 'y', 14);
 }
 
 function landtrain(c: ChassisCtx): ChassisOut {
-  // An articulated armoured battle train (hard-surface) built round its four medium guns: they stand staggered right /
-  // left down the train (one per car, alternating sides), so every M housing (1.5 cells) stands clear of its neighbours
-  // and each gun has its own armoured barbette tower; the far side of each car is a low reactor bunker that the
-  // neighbouring guns swing over. Front: a locomotive (dark chassis, a long armoured hood with a louvred grille, a
-  // raised armoured cab with vision slits, caged headlamps, a dozer plough on rams) kept low under the front guns'
-  // barrels; rear: a caboose with tail lamps and exhaust stacks. The gun cars sway on their couplers (animated groups,
-  // pivoting about their gun points so the turrets stay seated).
+  // Stagger the four gun cars so the breeches clear one another. Each
+  // car pivots on its own gun axis to keep the bearing seated in turns.
   const { b, kit, stance, L, W } = c;
   const u = Math.min(W / 2, L / 5);
   const fine = fineFor(c.S);
@@ -558,45 +478,20 @@ function landtrain(c: ChassisCtx): ChassisOut {
   // spine: coupler beam under the whole train (static)
   const x0 = cars[3].x - 0.75, x1 = cars[0].x + 0.7;
   b.cylb(kit.joint, 0.07, x1 - x0, 0.02, [x0, by - 0.08, 0], 'x', 8);
-  // ---- locomotive: kept under the front guns' barrels (its roof stays below the collars behind it)
-  const lx = cars[0].x + 0.44; // rear of the loco
-  block(b, kit.mech, lx + 0.56, by - 0.2, 0, 1.12, 1.0, 0.3, { top: [1, 1], ch: 0.2, bev: 0.03 });
-  // rear coupling block (under gun 0's housing): a low dark tender with a glowing reactor slot
-  block(b, kit.mech, lx + 0.18, by + 0.02, 0, 0.42, 1.0, 0.3, { top: [0.9, 0.9], ch: 0.1, bev: 0.02 });
-  block(b, kit.armor2, lx + 0.18, by + 0.2, -0.24, 0.38, 0.44, 0.2, { top: [0.8, 0.8], ch: 0.06, bev: 0.02 });
-  b.box(kit.plasma, 0.04, 0.05, 0.6, lx + 0.4, by + 0.2, 0, 0.008);
-  // cab: dark box under a forward-raked team brow and a roof plate, vision slits, roof hatch, exhaust stacks
-  const cabX = lx + 0.62;
-  block(b, kit.mech, cabX, by + 0.08, 0, 0.42, 0.9, 0.5, { top: [0.82, 0.86], shift: [-0.04, 0], ch: 0.12, bev: 0.02 });
-  plateStack(b, kit, kit.armor, frame([cabX + 0.17, by + 0.46, 0], [1, 0.7, 0], [0, 0, 1]), rectP(0.88, 0.26, 0.07), [
-    { inset: 0, thick: 0.05, standoff: 0.02 },
-    { inset: 0.05, thick: 0.035, shift: [0, -0.02], mat: kit.armor2 },
-  ], { gap: 0.03 });
-  armorPlate(b, kit, kit.armor2, frame([cabX - 0.06, by + 0.58, 0], [0, 1, 0], [1, 0, 0]), rectP(0.36, 0.8, 0.06), 0.04, { standoff: 0.01 });
-  b.box(kit.glass, 0.03, 0.04, 0.62, cabX + 0.22, by + 0.38, 0, 0.008, [0, 0, -0.6]);
-  both((s) => b.box(kit.glass, 0.2, 0.04, 0.02, cabX, by + 0.42, s * 0.45, 0.006));
-  crewHatch(b, kit, frame([cabX - 0.1, by + 0.63, -0.18], [0, 1, 0]), 0.07, fine);
-  both((s) => exhaust(b, kit, cabX - 0.18, by + 0.3, s * 0.4, 0.045, 0.42));
-  antenna(b, kit, cabX - 0.12, by + 0.6, 0.22, 0.6, 0.008, [-0.3, 0, 0]);
-  // hood: long dark core under stepped armour plates, side plates, louvred grille, stowage bin
-  const hx = cabX + 0.56;
-  block(b, kit.mech, hx, by + 0.02, 0, 0.72, 0.86, 0.32, { top: [0.86, 0.9], ch: 0.14, bev: 0.02 });
-  both((s) => armorPlate(b, kit, kit.armor2, frame([hx, by + 0.17, s * 0.44], [0, 0.1, s], [1, 0, 0]), trapP(0.74, 0.18, 0.22, 0.04), 0.04, { standoff: 0.015 }));
-  plateStack(b, kit, kit.armor, frame([hx + 0.04, by + 0.3, 0], [0.2, 1, 0], [1, 0, 0]), trapP(0.7, 0.56, 0.8, 0.12), [
-    { inset: 0, thick: 0.05, standoff: 0.02 },
-    { inset: 0.12, thick: 0.035, shift: [0.05, 0], mat: kit.armor2 },
-  ], { gap: 0.03 });
-  recessPanel(b, kit, frame([hx - 0.12, by + 0.37, 0], [0, 1, 0], [1, 0, 0]), 0.22, 0.34, 0.025, { slats: fine ? 3 : 0 });
-  stowBox(b, kit, frame([hx - 0.05, by + 0.34, -0.36], [0, 1, 0], [1, 0, 0]), 0.3, 0.07, 0.11);
-  // nose: caged headlamps, glow bar, dozer plough on two rams with hazard chevrons
-  const nx = hx + 0.38;
-  both((s) => cagedLamp(b, kit, frame([nx, by + 0.12, s * 0.3], [0, 1, 0], [1, 0, 0]), 0.09, fine));
-  glow(b, kit, nx + 0.02, by + 0.04, 0, 0.03, 0.03, 0.4);
-  b.slab(kit.armor2, [[0.3, -0.16], [0.3, 0.16], [0.06, 0.58], [-0.08, 0.58], [-0.08, -0.58], [0.06, -0.58]], 0.12, 0.02, nx + 0.1, by - 0.3, 0);
-  both((s) => {
-    hazard(b, kit, nx + 0.22, by - 0.17, s * 0.22, 0.22, 0.1, 3, s * -0.95);
-    piston(b, kit, [nx - 0.14, by - 0.06, s * 0.3], [nx + 0.08, by - 0.22, s * 0.34], 0.03, 0.55, fine);
+  // Armored lead tractor with a broad bow over the forward drawbar.
+  const lx = cars[0].x + .44;
+  mantle(b,kit.mech,[[lx-.35,.05,0,.24,.61],[lx+.445,.091,0,.32,.821],
+    [lx+1.01,.083,0,.275,.713],[lx+1.508,.031,0,.113,.473]],1,by);
+  mantle(b,kit.armor,[[lx,.266,0,.137,.49],[lx+.389,.363,0,.161,.671],
+    [lx+.748,.349,0,.171,.647],[lx+1.448,.111,0,.08,.471]],1,by);
+  both(s=>{
+    mantle(b,kit.armor2,[[lx-.11,.207,.556,.127,.188],[lx+.425,.149,.716,.216,.217],
+      [lx+1.11,.129,.669,.171,.194],[lx+1.458,.051,.591,.095,.136]],1,by,s);
+    cagedLamp(b,kit,frame([lx+1.243,by+.213,s*.663],[0,1,0],[1,0,0]),.08,fine);
+    b.box(kit.glass,.047,.075,.302,lx+.88,by+.438,s*.153,.013,[0,0,-.358]);
+    piston(b,kit,[lx+.37,by+.011,s*.898],[lx+1.288,by+.043,s*.779],.048,.6,fine);
   });
+  crewHatch(b,kit,frame([lx+.514,by+.511,0],[0,1,0]),.112,fine);
   // ---- caboose: dark wedge, team cap, tail lamps, twin stacks (kept low: the rear gun's housing swings over it)
   const tx = cars[3].x - 0.7;
   block(b, kit.mech, tx, by - 0.18, 0, 0.5, 0.96, 0.52, { top: [0.66, 0.84], shift: [-0.06, 0], ch: 0.14, bev: 0.02 });
@@ -612,14 +507,12 @@ function landtrain(c: ChassisCtx): ChassisOut {
     trainCar(cb, kit, fine, by, ysOf(i), s, zg, cr.m?.r ?? 0.75, i % 2 === 0, i === cars.length - 1);
     if (cr.m) seated.add(cr.m);
     else {
-      // Unoccupied cars are armored magazine tenders on the live coupler.
-      const y = ysOf(i), z = cr.z;
-      block(cb, kit.armor2, 0, y-0.012, z, 0.89, 0.66, 0.26, { top: [0.85, 0.89], ch: 0.12 });
-      for (const j of [-1, 1]) {
-        block(cb, kit.armor, j*0.194, y+0.24, z, 0.365, 0.58, 0.066, { ch: 0.054 });
-        cb.cylb(kit.joint, 0.038, 0.28, 0.008, [j*0.36, y+0.3, z-0.14], 'z', 10);
-        cb.box(kit.mech, 0.11, 0.04, 0.125, j*0.085, y+0.31, z, 0.009);
-      }
+      // Low ammunition cassettes fill unused bays, dropping down behind
+      // the adjacent receiver instead of stacking up like extra turrets.
+      const y=ysOf(i), z=cr.z;
+      mantle(cb,kit.armor2,[[-.438,.041,z,.111,.29],[-.298,.072,z,.143,.387],
+        [.19,.073,z,.14,.366],[.448,.009,z,.084,.273]],1,y);
+      intercooler(cb,kit,-.034,y+.18,z,.626,.47,.08);
     }
     both(side => {
       const j = side*0.215;
