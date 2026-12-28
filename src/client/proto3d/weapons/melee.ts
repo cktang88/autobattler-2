@@ -3,7 +3,7 @@
 // spinning drill cone, plasma blade, shock prod, spiked ram.
 
 import { geoDetail, type V3 } from '../geo.ts';
-import { band, ball, bx, cbox, hazardRings, cable, drum, ring, jacket, capsule, rbox, sloft, type WCtx } from './wkit.ts';
+import { band, bx, cbox, cable, drum, ring, jacket, capsule, rbox, sloft, type WCtx } from './wkit.ts';
 
 export function buildMelee(C: WCtx): void {
   const { b, p, rc, kit, r, y0 } = C;
@@ -203,50 +203,72 @@ function claw(C: WCtx, A: number) {
 }
 
 function hammer(C: WCtx, A: number) {
-  const { rc, kit, r } = C;
+  const { rc, action, kit, r } = C;
+  C.travel = [r * 0.172, 0, 0];
   // Drop-forged impact bell with a flared striking face, short central
   // pile and two exposed return pistons. The neck is narrower than the die.
   const bell = (x: number, ry: number, rz: number) =>
     rbox(A + r * x, 0, 0, r * ry, r * rz, 14, 2.42);
   sloft(rc, kit.hull2, [bell(-0.112, 0.206, 0.207), bell(0.064, 0.345, 0.337),
     bell(0.179, 0.38, 0.401), bell(0.356, 0.262, 0.248), bell(0.556, 0.221, 0.23)]);
-  drum(rc, kit.steel, A + r * 0.311, 0, 0, r * 0.231, r * 0.364, 12);
-  sloft(rc, kit.metal, [bell(0.494, 0.252, 0.242), bell(0.653, 0.452, 0.409),
+  drum(action, kit.steel, A + r * 0.138, 0, 0, r * 0.222, r * 0.537, 12);
+  sloft(action, kit.metal, [bell(0.494, 0.252, 0.242), bell(0.653, 0.452, 0.409),
     bell(0.759, 0.471, 0.438), bell(0.836, 0.414, 0.384)]);
-  sloft(rc, kit.steel, [bell(0.814, 0.378, 0.349), bell(0.864, 0.362, 0.337)]);
+  sloft(action, kit.steel, [bell(0.814, 0.378, 0.349), bell(0.864, 0.362, 0.337)]);
   for (const s of [-1, 1]) {
     const z = s * r * 0.334;
     drum(rc, kit.trim, A + r * 0.123, 0, z, r * 0.094, r * 0.356, 10);
-    drum(rc, kit.fitting, A + r * 0.368, 0, z, r * 0.058, r * 0.337, 10);
-    for (const j of [-1, 1]) rc.cyl(kit.trim, r * 0.103, r * 0.056, r * 0.086, [A + r * 0.85, j * r * 0.179, s * r * 0.145], 'x', 6);
+    drum(action, kit.fitting, A + r * 0.096, 0, z, r * 0.058, r * 0.609, 10);
+    ring(rc, kit.joint, A + r * 0.477, 0, z, r * 0.06, r * 0.102, r * 0.05, 14);
+    cable(rc, kit.rubber, [A - r * 0.28, 0, z * 0.53], [A + r * 0.26, 0, z],
+      r * 0.029, [0, r * 0.191, s * r * 0.109], 6);
+    for (const j of [-1, 1]) action.cyl(kit.trim, r * 0.103, r * 0.056, r * 0.086, [A + r * 0.85, j * r * 0.179, s * r * 0.145], 'x', 6);
   }
 }
 
 function fist(C: WCtx, A: number) {
   const { rc, kit, r } = C;
-  cbox(rc, kit.trim, A, 0, 0, r * 0.3, r * 0.4, r * 0.4);
-  hazardRings(rc, kit, A - r * 0.05, 0, 0, r * 0.24, r * 0.15, 1, 8);
-  cbox(rc, kit.panel, A + r * 0.38, 0, 0, r * 0.55, r * 0.6, r * 0.62, r * 0.1);
+  sloft(rc, kit.panel, [[-0.04, 0.177], [0.28, 0.318], [0.51, 0.334], [0.721, 0.243]]
+    .map(([x, h]) => rbox(A + r * x, 0, 0, r * h, r * h * 0.91, 16, 2.8)));
+  ring(rc, kit.trim, A + r * 0.046, 0, 0, r * 0.19, r * 0.277, r * 0.094, 16);
+  // Each knuckle curls back into a common palm. Individual tendons
+  // run over the back of the hand and terminate behind the impact pads.
   for (let i = 0; i < 4; i++) {
-    const y = r * (0.22 - i * 0.145), x = A + r * (i === 3 ? 0.61 : 0.68);
-    drum(rc, kit.trim, x, y, -r * 0.317, r * 0.089, r * 0.634, 10, 'z');
-    jacket(rc, kit.metal, x, x + r * 0.186, y, 0, r * 0.141, r * 0.56);
-    jacket(rc, kit.hull, x - r * 0.37, x, y, r * 0.32, r * 0.132, r * 0.14, 0.86);
+    const y = r * (0.22 - i * 0.145), x = A + r * (0.724 - 0.024 * (i - 1) ** 2);
+    drum(rc, kit.trim, x - r * 0.04, y - r * 0.086, r * 0.229, r * 0.106, r * 0.172, 12, 'y');
+    drum(rc, kit.joint, x - r * 0.04, y - r * 0.094, r * 0.229, r * 0.057, r * 0.188, 10, 'y');
+    sloft(rc, kit.metal, [[-0.116, 0.19, 0.138], [0.019, 0.02, 0.312], [0.103, 0, 0.27], [0.165, 0.014, 0.172]]
+      .map(([f, z, h]) => rbox(x + f * r, y, z * r, r * 0.068, r * h, 12, 3.2)));
+    cable(rc, kit.trim, [A, 0.46 * y, r * 0.199], [x, y, r * 0.263],
+      r * 0.042, [0, 0, r * 0.14], 8);
   }
-  cbox(rc, kit.metal, A + r * 0.45, -r * 0.05, -r * 0.36, r * 0.4, r * 0.18, r * 0.14, r * 0.04, [0, 0.4, 0]);
+  rc.strut(kit.hull, [A + r * 0.193, r * 0.17, -r * 0.16],
+    [A + r * 0.497, r * 0.146, -r * 0.372], r * 0.146, r * 0.101, 12);
+  drum(rc, kit.joint, A + r * 0.497, r * 0.146, -r * 0.476, r * 0.092, r * 0.198, 12, 'z');
+  rc.strut(kit.hull2, [A + r * 0.497, r * 0.146, -r * 0.372],
+    [A + r * 0.698, -r * 0.094, -r * 0.302], r * 0.096, r * 0.068, 10);
 }
 
 function drill(C: WCtx, A: number) {
   const { rc, sp, kit, r } = C;
   const R = r * 0.42, L = r * 1.4;
-  rc.lathe(kit.panel, [[0, 0], [R * 0.9, 0], [R * 1.1, r * 0.15], [R * 1.1, r * 0.3], [0, r * 0.3]], [A - r * 0.1, 0, 0], 'x', 10);
+  rc.lathe(kit.panel, [[0, 0], [R * 0.9, 0], [R * 1.1, r * 0.15], [R * 1.1, r * 0.235],
+    [R, r * 0.28], [0, r * 0.28]], [A - r * 0.1, 0, 0], 'x', 20);
+  ring(rc, kit.joint, A + r * 0.177, 0, 0, R * 0.76, R * 1.014, r * 0.046, 20);
+  drum(rc, kit.steel, A + r * 0.146, 0, 0, R * 0.737, r * 0.07, 16);
+  if (geoDetail() >= 1) for (let i = 0; i < 10; i++) {
+    const a = i * Math.PI * 0.2;
+    drum(rc, kit.steel, A + r * 0.194, R * Math.cos(a) * 0.942, R * Math.sin(a) * 0.942,
+      r * 0.024, r * 0.023, 6);
+  }
   C.spin('x', [A + r * 0.2, 0, 0]);
   // Two continuous helical flutes follow the shrinking radius of the bit.
   sp.lathe(kit.trim, [[0, 0], [R * 0.91, 0], [R * 0.78, L * 0.21], [0, L]], [0, 0, 0], 'x', 14);
   for (const phase of [0, Math.PI]) {
     const sections: [number, number, number][][] = [];
-    for (let i = 0; i <= 24; i++) {
-      const f = i / 25, a = phase + f * 11.3, rad = R * (1 - f);
+    const steps = geoDetail() >= 1 ? 48 : 24;
+    for (let i = 0; i <= steps; i++) {
+      const f = i / (steps + 1), a = phase + f * 11.3, rad = R * (1 - f);
       sections.push([[0.68, -0.23], [1.16, -0.12], [1.18, 0.13], [0.68, 0.32]].map(([q, angle]) =>
         [L * f, rad * q * Math.cos(a + angle), rad * q * Math.sin(a + angle)]));
     }
@@ -257,10 +279,20 @@ function drill(C: WCtx, A: number) {
 function blade(C: WCtx, A: number) {
   const { rc, kit, r } = C;
   const L = r * 1.5;
-  cbox(rc, kit.trim, A, 0, 0, r * 0.32, r * 0.34, r * 0.34);
-  cbox(rc, kit.panel, A + r * 0.2, 0, 0, r * 0.1, r * 0.6, r * 0.22, r * 0.03);
-  jacket(rc, kit.hull, A - r * 0.24, A + r * 0.32, r * 0.044, 0, r * 0.38, r * 0.4, 0.48);
-  jacket(rc, kit.steel, A + r * 0.15, A + L * 0.81, r * 0.086, 0, r * 0.21, r * 0.154, 0.41);
+  // Recessed edge emitters sandwich a tapered spine. Leave a gap
+  // along the lower cutting edge so its light reads in silhouette.
+  for (const side of [-1, 1]) {
+    sloft(rc, kit.hull, [[-0.216, 0.044, 0.119, 0.139], [0.086, 0.031, 0.19, 0.173],
+      [0.241, 0.033, 0.163, 0.28], [0.53, 0.082, 0.102, 0.083]]
+      .map(([x, y, z, h]) => rbox(A + x * r, y * r, side * z * r, h * r, r * 0.061, 12, 2.52)));
+    drum(rc, kit.joint, A + r * 0.219, r * 0.038, side * r * 0.217 - r * 0.043,
+      r * 0.109, r * 0.086, 12, 'z');
+    rc.strut(kit.fitting, [A - r * 0.114, r * 0.143, side * r * 0.091],
+      [A + r * 0.482, r * 0.143, side * r * 0.091], r * 0.045, r * 0.019, 8);
+  }
+  sloft(rc, kit.metal, [[0, 0.01, 0.146, 0.159], [0.21, 0.04, 0.166, 0.139],
+    [0.76, 0.095, 0.096, 0.06], [1.048, 0.057, 0.024, 0.011]]
+    .map(([f, y, h, w]) => rbox(A + L * f, r * y, 0, r * h, r * w, 12, 2.1)));
   rc.slab(kit.plasma, [[0, -r * 0.12], [L * 0.85, -r * 0.12], [L, r * 0.05], [L * 0.8, r * 0.14], [0, r * 0.12]], r * 0.06, r * 0.015, A + r * 0.25, -r * 0.03, 0, [Math.PI / 2, 0, 0]);
 }
 
@@ -270,10 +302,14 @@ function prod(C: WCtx, A: number) {
   jacket(rc, kit.hull, A, A + L * 0.49, 0, 0, r * 0.36, r * 0.35, 0.62);
   for (const f of [0.59, 0.72, 0.85]) ring(rc, kit.panel, A + L * f, 0, 0, r * 0.068, r * 0.154, r * 0.061, 10);
   rc.cyl(kit.metal, r * 0.09, r * 0.07, L, [A, 0, 0], 'x', 6);
-  for (const f of [0.25, 0.55]) band(rc, kit.hazard, A + L * f, 0, 0, r * 0.12, r * 0.07, 6);
+  band(rc, kit.fitting, A + L * 0.5, 0, 0, r * 0.121, r * 0.07, 12);
   for (const s of [-1, 1]) {
-    rc.strut(kit.steel, [A + L, 0, 0], [A + L + r * 0.35, 0, s * r * 0.18], r * 0.04, r * 0.035, 4);
-    ball(rc, kit.rail, A + L + r * 0.38, 0, s * r * 0.18, r * 0.08, 1, 6);
+    sloft(rc, kit.trim, [[0.72, 0.038, 0.063], [0.98, 0.103, 0.074], [1.109, 0.158, 0.065],
+      [1.26, 0.158, 0.053]].map(([f, z, h]) => rbox(A + L * f, 0, s * z * r, h * r, h * r, 12, 2.3)));
+    const z = s * r * 0.158;
+    drum(rc, kit.fitting, A + L * 1.183, 0, z, r * 0.071, r * 0.104, 12);
+    drum(rc, kit.rail, A + L * 1.312, 0, z, r * 0.046, r * 0.099, 12);
+    rc.cyl(kit.steel, r * 0.066, r * 0.015, r * 0.159, [A + L * 1.411, 0, z], 'x', 12);
   }
 }
 
@@ -282,13 +318,24 @@ function ram(C: WCtx) {
   const { b, kit, r, y0 } = C;
   cbox(b, kit.trim, -r * 0.2, y0 + r * 0.15, 0, r * 0.6, r * 0.3, r * 0.7);
   for (const s of [-1, 1]) b.strut(kit.steel, [-r * 0.2, y0 + r * 0.3, s * r * 0.25], [r * 0.45, y0 + r * 0.35, s * r * 0.4], r * 0.06, r * 0.06, 5);
-  cbox(b, kit.panel, r * 0.55, y0 + r * 0.35, 0, r * 0.18, r * 0.7, r * 1.5, r * 0.05, [0, 0, -0.35]);
+  // A rolled V plough with a thick leading lip and receding wings.
+  const profiles = [-0.81, -0.712, -0.46, 0, 0.46, 0.712, 0.81];
+  const face = (z: number) => 0.648 - Math.abs(z) ** 1.5 * 0.367;
+  b.loft(kit.panel, profiles.map(z => [[-0.216, 0.648], [-0.116, 0.712], [-0.032, 0.643],
+    [-0.048, 0.523], [0.038, 0.273], [0.213, 0.047], [0.036, 0.051], [-0.172, 0.269]]
+    .map(([x, y]): V3 => [r * (x + face(z)), y0 + r * y * (1 - 0.192 * z * z), r * z])));
+  b.loft(kit.metal, profiles.map(z => [[0.042, 0.172], [0.12, 0.191], [0.253, 0.03], [0.113, 0.019]]
+    .map(([x, y]): V3 => [r * (x + face(z)), y0 + r * y, r * z])));
   for (const s of [-1, 1]) {
     jacket(b, kit.hull2, -r * 0.51, r * 0.34, y0 + r * 0.24, s * r * 0.33, r * 0.34, r * 0.26);
-    b.strut(kit.hull, [r * 0.34, y0 + r * 0.24, s * r * 0.33], [r * 0.63, y0 + r * 0.6, s * r * 0.61], r * 0.14, r * 0.092, 8);
+    b.strut(kit.hull, [r * 0.34, y0 + r * 0.24, s * r * 0.33], [r * 0.394, y0 + r * 0.563, s * r * 0.61], r * 0.14, r * 0.092, 8);
   }
-  for (const z of [-r * 0.5, 0, r * 0.5]) drum(b, kit.trim, r * 0.49, y0 + r * 0.32, z, r * 0.179, r * 0.218, 10);
-  for (const z of [-r * 0.5, 0, r * 0.5]) b.lathe(kit.steel, [[0, 0], [r * 0.14, 0], [0, r * 0.55]], [r * 0.62, y0 + r * 0.32, z], 'x', 6);
-  cbox(b, kit.hull2, r * 0.638, y0 + r * 0.635, 0, r * 0.244, r * 0.138, r * 1.571, r * 0.044, [0, 0, -0.35]);
+  for (const z of [-0.5, 0, 0.5]) {
+    const x = face(z) * r, y = y0 + r * 0.32;
+    drum(b, kit.trim, x - r * 0.176, y, z * r, r * 0.161, r * 0.275, 12);
+    ring(b, kit.joint, x + r * 0.084, y, z * r, r * 0.106, r * 0.168, r * 0.067, 12);
+    b.lathe(kit.steel, [[0, 0], [r * 0.139, 0], [r * 0.11, r * 0.163], [0, r * (z === 0 ? 0.682 : 0.459)]],
+      [x + r * 0.085, y, z * r], 'x', 8);
+  }
   C.acc = true;
 }
