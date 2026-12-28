@@ -146,7 +146,7 @@ function fire(tu: Turret, target: THREE.Vector3) {
   const dir = target.clone().sub(from);
   const dist = dir.length(); dir.normalize();
   spawnFlash(from, 0.5 + tu.r * 0.9);
-  recoilKick(tu);
+  recoilKick(tu, tu.shot === 'shell' ? 2.1 : 1, tu.shot === 'shell' ? 4 : 9, tu.muzzles.indexOf(m));
   if (tu.shot === 'beam') {
     const len = Math.min(dist, 18);
     const b = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, len, 6).rotateX(Math.PI / 2).translate(0, 0, len / 2), mats.beam.clone());

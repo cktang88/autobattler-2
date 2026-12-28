@@ -53,3 +53,55 @@ test('each muzzle sits on its own weapon, away from the unit centre', () => {
   const pts = rig.turrets.map((t, i) => (t?.muzzles.length ? rig.muzzleWorld(i, new THREE.Vector3())!.clone() : null)).filter(Boolean) as Vector3[];
   for (let a = 0; a < pts.length; a++) for (let b = a + 1; b < pts.length; b++) assert.ok(pts[a]!.distanceTo(pts[b]!) > 0.3, 'weapons fire from different places');
 });
+
+test('Twin 120 cycles only the firing slide, then locks the breech and resets on reuse', () => {
+  const layer = new UnitLayer();
+  const d = D('pair', 'warden', 'treads', ['twin120', null]);
+  const rig = layer.acquire(d, 0), other = layer.acquire(d, 0);
+  const gun = rig.turrets[0]!;
+  const tip = (i: number) => rig.muzzleWorld(0, new THREE.Vector3(), i)!.x;
+  rig.update(0);
+  const left = tip(0), right = tip(1);
+  assert.ok(gun.second && gun.action);
+  rig.kick(0, 2.1, 4, rig.nextBarrel(0));
+  rig.update(0.05);
+  assert.ok(tip(0) < left - 0.1);
+  assert.equal(tip(1), right);
+  assert.equal(gun.action.position.y, 0);
+  rig.update(0.14);
+  assert.ok(gun.action.position.y < 0);
+  other.update(0.19);
+  assert.equal(other.turrets[0]!.action!.position.y, 0, 'no shared animation state');
+  rig.update(0.6);
+  assert.equal(tip(0), left);
+  assert.equal(gun.action.position.y, 0);
+  rig.kick(0, 2.1, 4, rig.nextBarrel(0));
+  rig.update(0.05);
+  assert.equal(tip(0), left);
+  assert.ok(tip(1) < right - 0.1);
+  rig.restPose();
+  rig.update(0.05);
+  assert.equal(tip(1), right);
+  assert.equal(rig.nextBarrel(0), 0);
+});
+
+test('heavy recoil rocks only the suspended mass and settles at the same rate on slow frames', () => {
+  const layer = new UnitLayer();
+  const design = D('rock', 'warden', 'treads', ['twin120', null]);
+  const trace = (steps: number) => {
+    const rig = layer.acquire(design, 0);
+    rig.update(0);
+    const rest = rig.root.matrix.clone();
+    const tip = () => rig.muzzleWorld(0, new THREE.Vector3(), 0)!;
+    const initial = tip();
+    rig.rock(0, 0.85);
+    for (let i = 0; i < steps; ++i) rig.update(0.1 / steps);
+    assert.deepEqual(rig.root.matrix, rest);
+    const moved = tip();
+    assert.ok(moved.y > initial.y && moved.x < initial.x);
+    rig.update(3);
+    assert.ok(tip().distanceTo(initial) < 1e-6);
+    return moved;
+  };
+  assert.ok(trace(1).distanceTo(trace(12)) < 1e-6);
+});

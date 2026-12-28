@@ -215,7 +215,10 @@ function advanceSlide(s: ShotCycle | undefined, slide: THREE.Group, dt: number):
 export function recoilRelax(t: Turret, dt: number): void {
   let opening = advanceSlide(t.cycle, t.recoil, dt);
   if (t.second) opening = Math.max(opening, advanceSlide(t.secondCycle, t.second, dt));
-  if (t.action && t.travel) t.action.position.fromArray(t.travel).multiplyScalar(opening);
+  if (t.action && t.travel) {
+    if (opening) t.action.position.fromArray(t.travel).multiplyScalar(opening);
+    else t.action.position.set(0, 0, 0);
+  }
   if (t.spin) {
     const coasting = t.cycle && t.cycle.age < t.cycle.duration * 0.55;
     if (!coasting) t.spinV = t.idleSpin + (t.spinV - t.idleSpin) * Math.exp(-dt * 2.5);
