@@ -61,9 +61,16 @@ function lance(c: ChassisCtx): ChassisOut {
     // corners of the tracked carriage. Aircraft and walkers have no spades.
     if (!stance.legs && c.mob.kind !== 'air') both((s) => {
       const anchor: V3 = [-3.08*kx, dy-.37*k, s*1.33*kz];
-      const pad: V3 = [-5.12*kx, y1-.18*k, s*2.82*kz];
+      const pad: V3 = [-5.643*kx, y1-.18*k, s*4.186*kz];
       beam(b,kit.armor2,anchor,pad,.42*k,.56*k);
-      piston(b,kit,[-2.76*kx,dy-.19*k,s*1.62*kz],[-5.05*kx,y1+.04*k,s*2.83*kz],.132*k,.59,fine);
+      piston(b,kit,[-2.76*kx,dy-.19*k,s*1.62*kz],[-5.554*kx,y1+.04*k,s*4.171*kz],.132*k,.59,fine);
+      // Outboard recoil shoes and raked telescopic sleeves. Leave the space
+      // between the spade and the counterweight open at full elevation.
+      mantle(b,kit.armor,[[-5.492,-.137,4.018,.266,.258],[-4.841,.068,3.362,.424,.441],
+        [-4.153,.228,2.652,.386,.382],[-3.378,.389,1.737,.24,.272]],k,y1,s);
+      mantle(b,kit.shell,[[-6.085,-.231,4.047,.228,.681],[-5.923,-.167,4.128,.334,.776],
+        [-5.478,-.198,4.133,.286,.461],[-5.283,-.186,3.877,.185,.258]],k,y1,s);
+      b.cylb(kit.joint,.204*k,.782*k,.062*k,[-5.68*kx,y1-.116*k,s*4.013*kz],s>0?'z':'-z',16);
       block(b,kit.mech,pad[0],pad[1]-.17*k,pad[2],.71*k,.65*k,.29*k,{top:[.7,.75],ch:.07*k});
     });
     // flown (grav lifters / jets): outrigger lift nacelles off the carriage deck's diagonals
@@ -182,7 +189,7 @@ function lance(c: ChassisCtx): ChassisOut {
       // Continuous longitudinal load members terminate in two sloped
       // glacis forks. Each cover panel is sized to one service bay.
       mantle(t,kit.mech,[[-3.1,.69,1.93,.46,.49],[-1.86,.81,2.09,.51,.53],
-        [1.9,.69,2.01,.49,.49],[4.99,.57,1.82,.42,.44],[6.41,.21,1.71,.22,.41]],k,hy,s);
+        [1.9,.69,2.01,.49,.49],[4.99,.57,2.18,.42,.44],[6.41,.21,2.522,.22,.326],[7.427,.242,2.196,.144,.164]],k,hy,s);
       for (let j=0;j<5;j++) {
         const x=-2.56+j*1.55, z0=2.08-.042*j;
         block(t,kit.armor,x*k,hy+.42*k,s*z0*k,1.514*k,1.079*k,(.96-.061*j)*k,
@@ -195,14 +202,14 @@ function lance(c: ChassisCtx): ChassisOut {
       }
       // The two range baselines extend along the open rail jaws.
       weldedPlate(t,kit.armor,root,scale,[
-        [4.212,.149,1.16,.459],[4.767,.153,1.192,.581],
-        [5.842,.104,.946,.534,.092],[6.709,.081,.493,.312,.187],
+        [4.212,.149,1.16,.459],[4.767,.153,1.192,.581,.222],
+        [5.842,.104,.946,.534,.572],[6.709,.081,.713,.419,.641],[7.57,.179,.354,.176,.281],
       ]);
-      sight(t,kit,[5.71*kx,hy+.88*k,s*1.941*kz],.713*k,kit.armor2);
-      piston(t,kit,[2.279*kx,hy+.665*k,s*2.456*kz],[5.618*kx,hy+.429*k,s*2.519*kz],.129*k,.521,fine);
-      if (fine) recessPanel(t,kit,frame([4.976*kx,hy+1.135*k,s*1.882*kz],[.254,1,0]),
+      sight(t,kit,[5.71*kx,hy+.88*k,s*2.409*kz],.713*k,kit.armor2);
+      piston(t,kit,[2.279*kx,hy+.665*k,s*2.456*kz],[5.618*kx,hy+.429*k,s*2.876*kz],.129*k,.521,fine);
+      if (fine) recessPanel(t,kit,frame([4.976*kx,hy+1.135*k,s*2.104*kz],[.254,1,0]),
         .814*kx,.551*kz,.073*k,{slats:5});
-      piston(t,kit,[-2.9*k,hy+1.06*k,s*1.39*k],[5.25*k,hy+.62*k,s*1.41*k],.124*k,.66,fine);
+      piston(t,kit,[-2.9*k,hy+1.06*k,s*1.39*k],[5.25*k,hy+.62*k,s*1.904*k],.124*k,.66,fine);
     });
     // ---- command tower behind the breech: a slim swept plated tower, visor band forward, the medium on its roof
     const TP: P2[] = [[0.8 * kx, 0], [0.45 * kx, 0.85 * kz], [-0.75 * kx, 0.95 * kz], [-0.95 * kx, 0.5 * kz], [-0.95 * kx, -0.5 * kz], [-0.75 * kx, -0.95 * kz], [0.45 * kx, -0.85 * kz]];

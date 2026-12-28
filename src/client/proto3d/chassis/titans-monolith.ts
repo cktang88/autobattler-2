@@ -132,6 +132,20 @@ function monolith(c: ChassisCtx): ChassisOut {
       }
     }
   });
+  // A plough in two hinged halves rides ahead of the drive pods. The
+  // diagonal trusses leave an open trench behind the flared deflectors.
+  both(s => {
+    mantle(b,kit.mech,[[1.3,.381,4.36,.225,.191],[2.261,.431,3.768,.444,.422],
+      [3.556,.307,2.47,.59,.646],[4.682,.246,.834,.523,.679],[4.956,.14,.228,.344,.206]],k,yt,s);
+    mantle(b,kit.armor,[[1.012,.395,4.449,.343,.135],[1.862,.387,4.246,.608,.361],
+      [3.448,.398,2.934,.693,.542],[4.746,.347,.941,.752,.696],[5.067,.187,.341,.476,.291]],k,yt,s);
+    mantle(b,kit.shell,[[1.613,.899,4.292,.093,.176],[2.527,.971,3.728,.157,.287],
+      [3.418,.914,2.966,.174,.344],[4.283,.94,1.598,.146,.348],[4.851,.799,.631,.159,.271]],k,yt,s);
+    mantle(b,kit.joint,[[1.274,-.22,4.569,.127,.157],[2.611,-.265,3.981,.136,.272],
+      [3.671,-.312,2.989,.141,.28],[4.873,-.342,1.156,.149,.383],[5.174,-.258,.241,.12,.193]],k,yt,s);
+    piston(b,kit,[2.677*kx,yt+.564*k,s*.848*kz],[4.389*kx,yt+.209*k,s*1.292*kz],.183*k,.62,fine);
+    b.cylb(kit.mech,.218*k,1.149*k,.029*k,[1.968*kx,yt+.326*k,s*3.249*kz],s>0?'z':'-z',20);
+  });
   // Recess the powerpack exhausts into the fixed rear quarter pods.
   // Even at full broadside the waist clears the top of each shroud.
   both(s => {
