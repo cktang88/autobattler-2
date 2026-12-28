@@ -105,6 +105,19 @@ src/client/render3d/     game renderer: units-adapter.ts (instanced rigs from a 
   battery. This is a slow dry cycle. Check flash alignment and smoke in battle. For repeatable
   close and overhead images run `OUT=/tmp/inspection node scripts/3d/review.cjs warden twin120`
   with Playwright Chromium installed.
+- **Mass combat** uses the production battle simulation and field renderer. With Playwright
+  Chromium installed, run `OUT=/tmp/battle node scripts/3d/battle.cjs bastion`.
+  Substitute `basin`, `plains` or `steppe` to check the other surfaces. The default
+  fixture deploys 464 units and steps to tick 350 before capturing the engagement.
+  Set `SEED`, `TICK` and `FRAMES` to vary the simulation, starting tick and frames per angle.
+  Compare the same ticks at fit, 2.6× and 12×. Allow the first frame of each angle for shader
+  compilation and detail changes. The JSON reports all passes including shadow casters.
+  CPU readback serializes each measurement. Use live frame timings on the target GPU to
+  establish playable FPS. Visual particles use independent randomness and can vary between runs.
+- **Placement** uses world-cell coordinates for both teams. The formation footprint stays on
+  the grid while the fitted hull may overhang it. A chevron points toward the opposing line.
+  The cross marks a blocked drop. Inspecting a hostile unit should show its footprint without
+  a blocked-drop cross. Test with `node --test test/deployment3d.test.ts`.
 - **Standard ground mounts** (`shared/mountgeo.ts` `DRAW_D`): one drawn housing diameter per
   size class on fixed-class mounts, regardless of which gun leads. S 0.75, M 1.5, L 3.0, XL 5.25 cells (each class twice the one
   below, XL 1.75x L: classes must read apart at a glance; titans are built round guns this big) (calibre moves it a
