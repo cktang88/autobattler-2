@@ -33,7 +33,7 @@ function pass(root: THREE.Object3D): number {
     const m = o as THREE.Mesh;
     if (m.isMesh && !m.geometry.index && !(m.material as THREE.MeshBasicMaterial).isMeshBasicMaterial) meshes.push(m);
   });
-  const buckets = new Map<string, Tri[]>();
+  const buckets = new Map<number, Tri[]>();
   meshes.forEach((m, mi) => {
     const p = m.geometry.attributes.position as THREE.BufferAttribute, mid = m.geometry.attributes.mid as THREE.BufferAttribute | undefined;
     const W = m.matrixWorld;
@@ -46,7 +46,9 @@ function pass(root: THREE.Object3D): number {
       if (area < 1e-7) continue;
       n.normalize();
       const pl = n.dot(a);
-      const key = `${Math.round(n.x * 150)},${Math.round(n.y * 150)},${Math.round(n.z * 150)},${Math.round(pl * 1500)}`;
+      // Unit normals quantize to [-150,150]. Base 301 packs the same
+      // plane buckets into exact integers without per-triangle strings.
+      const key = ((Math.round(pl * 1500) * 301 + Math.round(n.x * 150)) * 301 + Math.round(n.y * 150)) * 301 + Math.round(n.z * 150);
       const t: Tri = { mesh: mi, f, part: mi * 100000 + (mid ? Math.round(mid.getX(f) * 1000) : 0), a, b, d, n, area, c: a.clone().add(b).add(d).divideScalar(3) };
       let l = buckets.get(key);
       if (!l) buckets.set(key, (l = []));

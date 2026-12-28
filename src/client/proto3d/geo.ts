@@ -22,10 +22,18 @@ function simplifyGeo(g: THREE.BufferGeometry, err = SIMP, far = false): THREE.Bu
   const p = g.attributes.position, n = p.count, mid = g.attributes.mid;
   if (err <= 0 || g.index || n < 96 || n % 3 || (!far && Object.keys(g.attributes).some((k) => k !== 'position' && k !== 'normal' && k !== 'mid'))) return g;
   // weld per part (exact position + part id)
-  const key = new Map<string, number>(), P: number[] = [], M: number[] = [], idx = new Uint32Array(n);
+  // Most parts fit in 3 × 17 integer bits on this grid. Avoid allocating
+  // a four-field string per vertex on both the inspection and battle builds.
+  const parts = new Map<number, Map<number | string, number>>();
+  const P: number[] = [], M: number[] = [], idx = new Uint32Array(n);
   for (let i = 0; i < n; i++) {
     const x = p.getX(i), y = p.getY(i), z = p.getZ(i), m = mid ? mid.getX(i) : 0;
-    const k = `${Math.round(x * 1e4)},${Math.round(y * 1e4)},${Math.round(z * 1e4)},${Math.round(m * 1e3)}`;
+    const part = Math.round(m * 1e3);
+    let key = parts.get(part);
+    if (!key) parts.set(part, key = new Map());
+    const X = Math.round(x * 1e4), Y = Math.round(y * 1e4), Z = Math.round(z * 1e4);
+    const k = Math.max(Math.abs(X), Math.abs(Y), Math.abs(Z)) < 65536
+      ? (X * 131072 + Y) * 131072 + Z : `${X},${Y},${Z}`;
     let v = key.get(k);
     if (v === undefined) { v = P.length / 3; key.set(k, v); P.push(x, y, z); M.push(m); }
     idx[i] = v;
@@ -34,17 +42,18 @@ function simplifyGeo(g: THREE.BufferGeometry, err = SIMP, far = false): THREE.Bu
   if (!ix.length || ix.length >= n * 0.97) return g;
   // un-index with crease-angle normals: a corner takes the area-weighted normals of the faces round its vertex that
   // lie within CREASE of its own face
-  const nf = ix.length / 3, fn = new Float32Array(nf * 3), faces: number[][] = Array.from({ length: P.length / 3 }, () => []);
+  const nf = ix.length / 3, fn = new Float32Array(nf * 3), lengths = new Float64Array(nf), faces: number[][] = Array.from({ length: P.length / 3 }, () => []);
   for (let f = 0; f < nf; f++) {
     const a = ix[f * 3]! * 3, b = ix[f * 3 + 1]! * 3, c = ix[f * 3 + 2]! * 3;
     const ux = P[b]! - P[a]!, uy = P[b + 1]! - P[a + 1]!, uz = P[b + 2]! - P[a + 2]!;
     const vx = P[c]! - P[a]!, vy = P[c + 1]! - P[a + 1]!, vz = P[c + 2]! - P[a + 2]!;
     fn[f * 3] = uy * vz - uz * vy; fn[f * 3 + 1] = uz * vx - ux * vz; fn[f * 3 + 2] = ux * vy - uy * vx;
+    lengths[f] = Math.hypot(fn[f * 3]!, fn[f * 3 + 1]!, fn[f * 3 + 2]!) || 1;
     for (let j = 0; j < 3; j++) faces[ix[f * 3 + j]!]!.push(f);
   }
   const pos = new Float32Array(nf * 9), nor = new Float32Array(nf * 9), mids = new Float32Array(nf * 3);
   for (let f = 0; f < nf; f++) {
-    const l0 = Math.hypot(fn[f * 3]!, fn[f * 3 + 1]!, fn[f * 3 + 2]!) || 1;
+    const l0 = lengths[f];
     const ax = fn[f * 3]! / l0, ay = fn[f * 3 + 1]! / l0, az = fn[f * 3 + 2]! / l0;
     for (let j = 0; j < 3; j++) {
       const v = ix[f * 3 + j]!, o = (f * 3 + j) * 3;
@@ -52,7 +61,7 @@ function simplifyGeo(g: THREE.BufferGeometry, err = SIMP, far = false): THREE.Bu
       mids[f * 3 + j] = M[v]!;
       let sx = 0, sy = 0, sz = 0;
       for (const h of faces[v]!) {
-        const bx = fn[h * 3]!, by = fn[h * 3 + 1]!, bz = fn[h * 3 + 2]!, lb = Math.hypot(bx, by, bz) || 1;
+        const bx = fn[h * 3]!, by = fn[h * 3 + 1]!, bz = fn[h * 3 + 2]!, lb = lengths[h];
         if ((ax * bx + ay * by + az * bz) / lb >= CREASE) { sx += bx; sy += by; sz += bz; }
       }
       const ls = Math.hypot(sx, sy, sz) || 1;
@@ -109,7 +118,7 @@ function prep(g: THREE.BufferGeometry, keepUv = false): THREE.BufferGeometry {
 /** Geometry detail for what is built inside withDetail(): 1 = full; below 1 round sections (lathes, cylinders,
  *  struts, superellipse rings) get proportionally fewer radial segments (never under 6, and sections already at 6 or
  *  fewer keep theirs, so hex / square profiles stay true) and slab / box chamfers are dropped (the plan outline stays).
- *  The battlefield draws units at the fit view from a template built at low detail (render3d/units-adapter.ts). */
+ *  The fit camera uses battleGeometry instead to preserve the assembled pose of every part. */
 let detail = 1;
 export function geoDetail(): number { return detail; }
 export function withDetail<T>(k: number, fn: () => T): T {
