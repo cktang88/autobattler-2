@@ -1,3 +1,4 @@
+import { XBld, place } from './tanks-kit.ts';
 import { leviathanGalleries } from './motorpool.ts';
 import { sight, weldedPlate, applique } from './vehicle-fittings.ts';
 import { bogieBridges, mantle } from './capital.ts';
@@ -56,7 +57,10 @@ function leviathan(c: ChassisCtx): ChassisOut {
   const fine = fineFor(c.S);
   const legged = stance.legs !== null;
   const y0 = stance.y0, yt = legged ? y0 + 0.3 : Math.max(stance.yt, y0 + 0.3);
-  leviathanGalleries(c, yt, k);
+  // Keep the gallery trunks inside the belts. Both are rigid sections
+  // of the hull, independent of the turret races and the wheel track.
+  const trunks = new XBld(b, place(0,0,0).makeScale(1,1,.786));
+  leviathanGalleries({...c,b:trunks}, yt, k);
   const wi = Math.min(stance.wi, 0.95 * kz);
   stationHull(b, kit.mech, [
     [-2.7 * kx, wi * 0.7, y0 + 0.1, yt - 0.05, yt + 0.05, 0.9],
@@ -80,27 +84,27 @@ function leviathan(c: ChassisCtx): ChassisOut {
       [3.87,0.61,0.33,0.36,0.26],[4.68,0.68,0.05,0.23,0.05]],k,yt,s);
     // Folded splinter belts stand away from the hull on a pair of
     // trapezoidal outriggers, pinching in to a knife edge at the bow.
-    mantle(b,kit.armor2,[[-1.217,.283,2.942,.147,.109],[-.631,.431,2.953,.349,.267],
-      [1.124,.274,2.894,.436,.294],[2.642,.237,2.518,.359,.256],[3.746,.331,1.983,.163,.116]],k,yt,s);
-    mantle(b,kit.armor,[[-.768,.597,3.015,.142,.119],[.323,.626,3.041,.293,.21],
-      [1.641,.527,2.909,.247,.207],[3.066,.488,2.383,.173,.147],[3.658,.443,2.063,.058,.061]],k,yt,s);
-    for (const x of [-.709,1.973]) {
-      beam(b,kit.mech,[x*k,yt+.261*k,s*1.637*k],[(x+.372)*k,yt+.292*k,s*(x>0?2.622:2.971)*k],.261*k,.341*k);
-      piston(b,kit,[(x-.267)*k,yt+.557*k,s*1.786*k],[(x+.389)*k,yt+.529*k,s*(x>0?2.658:2.921)*k],.078*k,.627,fine);
+    mantle(b,kit.armor2,[[.433,.283,1.921,.147,.081],[1.113,.431,1.918,.349,.112],
+      [2.417,.274,1.842,.436,.16],[3.381,.237,1.548,.359,.144],[4.072,.331,1.163,.163,.082]],k,yt,s);
+    mantle(b,kit.armor,[[.733,.597,1.931,.142,.067],[1.739,.626,1.924,.293,.117],
+      [2.599,.527,1.817,.247,.12],[3.405,.488,1.538,.173,.108],[3.991,.443,1.187,.058,.054]],k,yt,s);
+    for (const x of [.757,2.618]) {
+      beam(b,kit.mech,[x*k,yt+.261*k,s*(x>2?.581:1.395)*k],[(x+.372)*k,yt+.292*k,s*(x>2?1.619:1.945)*k],.261*k,.341*k);
+      piston(b,kit,[(x-.267)*k,yt+.557*k,s*(x>2?.697:1.468)*k],[(x+.389)*k,yt+.529*k,s*(x>2?1.598:1.89)*k],.078*k,.627,fine);
     }
-    sight(b,kit,[2.231*k,yt+.635*k,s*2.692*k],.334*k);
+    sight(b,kit,[2.771*k,yt+.635*k,s*1.738*k],.224*k);
     // Two swept exhaust trunks split around the aft launcher. The outer
     // elbows are tied into the hull by diagonal compression members.
-    mantle(b,kit.mech, [[-4.01,1.92,1.89,0.21,0.21],[-3.36,1.22,1.57,0.89,0.48],
+    mantle(trunks,kit.mech, [[-4.01,1.92,1.89,0.21,0.21],[-3.36,1.22,1.57,0.89,0.48],
       [-2.78,0.52,1.07,0.54,0.54],[-1.83,0.28,0.77,0.27,0.26]],k,yt,s);
-    mantle(b,kit.armor2, [[-3.88,1.49,2.01,0.27,0.29],[-3.29,1.04,1.88,0.85,0.51],
+    mantle(trunks,kit.armor2, [[-3.88,1.49,2.01,0.27,0.29],[-3.29,1.04,1.88,0.85,0.51],
       [-2.91,0.61,1.67,0.63,0.44],[-2.27,0.4,1.14,0.24,0.27]],k,yt,s);
-    mantle(b,kit.shell, [[-3.42,0.46,2.22,0.19,0.27],[-2.86,0.55,2.14,0.49,0.36],
+    mantle(trunks,kit.shell, [[-3.42,0.46,2.22,0.19,0.27],[-2.86,0.55,2.14,0.49,0.36],
       [-1.31,0.36,1.47,0.23,0.26]],k,yt,s);
-    beam(b,kit.metal,[-3.19*k,yt+1.41*k,s*1.96*k],[-1.41*k,yt+0.46*k,s*1.44*k],0.16*k,0.21*k);
+    beam(trunks,kit.metal,[-3.19*k,yt+1.41*k,s*1.96*k],[-1.41*k,yt+0.46*k,s*1.44*k],0.16*k,0.21*k);
     for (let i=0;i<4;i++) {
       const x=(-3.91+i*0.16)*k, z=(1.86-i*0.076)*k;
-      beam(b,kit.metal,[x,yt+2.11*k,s*(z-0.22*k)],[x,yt+2.11*k,s*(z+0.22*k)],0.065*k,0.1*k);
+      beam(trunks,kit.metal,[x,yt+2.11*k,s*(z-0.22*k)],[x,yt+2.11*k,s*(z+0.22*k)],0.065*k,0.1*k);
     }
   });
   // ship hull: square-ish stern, widest at the sponsons, long fine bow rising (sheer) to a raked stem
