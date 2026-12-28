@@ -1,4 +1,4 @@
-import { strikerDucts, bastionShields } from './motorpool.ts';
+import { strikerDucts } from './motorpool.ts';
 // Vertical weapon carriers (round 2 hull pass): hulls that grow UP into the hero weapon instead of a flat deck with a
 // turret on it. Low dark running chassis -> tall layered torso (stacked bevelled tiers, a dark seam with a glowing core
 // seen through rib cut-outs) -> the hero weapon on top; the top-down silhouette comes from the masses that stick out
@@ -16,9 +16,9 @@ import { bevBox, ellRing, mtx, type MatLike, type V3 } from '../geo.ts';
 import type { Bld } from '../geo.ts';
 import type { Kit } from '../materials.ts';
 import { registerChassis, type ChassisCtx, type ChassisOut, type MountSpec } from './registry.ts';
-import { block, both, collar } from './shapes.ts';
+import { beam, block, both, collar } from './shapes.ts';
 import { frustum, ngon, place, XBld } from './tanks-kit.ts';
-import { exhaustBox, fineFor, frame, piston, recessPanel } from './hs-kit.ts';
+import { fineFor, frame, jointDrum, piston, recessPanel } from './hs-kit.ts';
 import { weldedPlate, applique, sight, radiator } from './vehicle-fittings.ts';
 import { hose, handrail } from './hs-kit.ts';
 import { frustumPlates, grille, ringSeat } from './hs-kit-vehicles.ts';
@@ -190,28 +190,46 @@ function bastion(c: ChassisCtx): ChassisOut {
   const wY0 = pY + 0.02 * k, wY1 = yt + 0.46 * k; // waist
   const seatY = yt + 0.88 * k;
   keel(c, L * 0.5);
-  // ---- pelvis: dark belly, team lower hull with a sloped glacis, light deck plates, low ram + lamps at the nose
-  block(b, kit.mech, -0.02 * kx, y0, 0, 1.86 * kx, wi * 2, yt - y0 + 0.04, { top: [0.97, 0.94], ch: 0.1, bev: 0.03, bot: 0.04 });
-  block(b, kit.armor, -0.02 * kx, yt - 0.06 * k, 0, 1.3 * kx, 1.18 * kz, pY - yt + 0.06 * k, { top: [0.88, 0.9], ch: 0.14 * k, bev: 0.03 * k });
-  // A recessed central chin between independent, forward-thrusting shoulder rams.
-  const keelY = yt - y0;
-  weldedPlate(b, kit.armor2, [0, y0, 0], [kx, keelY, kz], [
-    [0.385, 0.12, 1.08, 0.513], [0.608, 0.049, 1.19, 0.516], [0.834, 0.077, 0.86, 0.394], [0.973, 0.154, 0.51, 0.285],
+  // A transverse load bridge seats the waist and both side sockets.
+  // Cut it off at the final drives so that the barrel lanes stay open.
+  weldedPlate(b, kit.mech, [0,y0,0], [kx,yt-y0,kz], [
+    [-.711,.126,.878,.295],[-.519,.024,1.114,wi/kz],
+    [.263,0,1.087,wi/kz],[.458,.122,.94,.408],[.534,.247,.793,.217],
   ]);
-  both((s) => {
-    const bow: V3 = [0, yt, 0], sideScale: V3 = [kx, k, s * kz];
-    weldedPlate(b, kit.armor2, bow, sideScale, [
-      [0.294, -0.035, 0.163, 0.129, 0.45], [0.482, -0.066, 0.191, 0.2, 0.494],
-      [0.747, -0.134, 0.203, 0.23, 0.552], [0.924, -0.146, 0.12, 0.191, 0.56],
-      [1.18, -0.111, 0.017, 0.118, 0.526], [1.246, -0.087, -0.028, 0.078, 0.511],
+  weldedPlate(b, kit.armor, [0,yt,0], [kx,k,kz], [
+    [-.691,-.043,.072,.405],[-.567,-.09,.08,.609],
+    [.243,-.091,.08,.601],[.444,-.071,.041,.376],
+  ]);
+  // Two suspended deflectors curve around the gun lanes. The root
+  // strut transfers impact through a transverse clevis on each idler.
+  both(s => {
+    const p = (x:number, h:number, z:number):V3 => [x*kx,yt+h*k,s*z*kz];
+    const root = p(0,0,0), scale:V3 = [kx,k,s*kz];
+    const lower = p(.308,.071,.853), fork = p(.804,.127,1.202);
+    beam(b,kit.mech,lower,fork,.218*k,.173*k);
+    jointDrum(b,kit,lower,.136*k,.371*k);
+    jointDrum(b,kit,fork,.127*k,.317*k);
+    piston(b,kit,p(.263,.253,.931),p(.916,.202,1.266),.057*k,.624,fine);
+    weldedPlate(b,kit.armor2,root,scale,[
+      [.213,.002,.159,.12,.816],[.524,-.061,.243,.152,1.043],
+      [.862,-.047,.214,.163,1.202],[1.167,-.126,.18,.179,1.186],
+      [1.527,-.144,.087,.121,1.084],[1.844,-.064,.051,.062,.916],
     ]);
-    weldedPlate(b, kit.shell, bow, sideScale, [
-      [0.386, 0.091, 0.154, 0.124, 0.496], [0.593, 0.073, 0.269, 0.209, 0.519],
-      [0.754, 0.059, 0.258, 0.205, 0.549], [0.971, 0.032, 0.177, 0.16, 0.554],
-      [1.192, -0.017, 0.059, 0.112, 0.526],
+    weldedPlate(b,kit.armor,root,scale,[
+      [.436,.123,.347,.078,1.017],[.645,.113,.486,.134,1.154],
+      [.941,.122,.497,.166,1.211],[1.267,.046,.378,.178,1.171],
+      [1.615,-.018,.201,.128,1.032],[1.789,.002,.091,.07,.949],
     ]);
-    pbox(b, kit.lamp, 0.035 * k, 0.039 * k, 0.146 * kz, 1.189 * kx, yt + 0.017 * k, s * 0.528 * kz);
-    piston(b, kit, [0.326 * kx, pY, s * 0.341 * kz], [0.954 * kx, yt + 0.02 * k, s * 0.393 * kz], 0.052 * k, 0.52, false);
+    weldedPlate(b,kit.shell,root,scale,[
+      [.981,.314,.495,.108,1.214],[1.15,.246,.469,.146,1.192],
+      [1.464,.094,.321,.135,1.114],[1.657,.057,.204,.087,1.013],
+    ]);
+    grille(b,kit,frame(p(.807,.489,1.184),[-.038,1,0],[1,0,s*.177]),.235*k,.171*k,.033*k,5);
+    sight(b,kit,p(1.667,.042,1.002),.147*k,kit.armor2);
+    if (fine) {
+      hose(b,kit,p(.431,.225,1.101),p(.961,.203,1.326),.022*k,.098*k,5,kit.joint);
+      handrail(b,kit,[p(1.127,.331,1.314),p(1.335,.235,1.278)],.012*k,.061*k);
+    }
   });
   // track hoods: layered armour over each track run (dark guard, team hood, light rail cap) with a glow strip
   const wX0 = -0.94 * kx, wX1 = 0.38 * kx, wl = wX1 - wX0, wz = Math.max(wi + 0.2 * k, 0.8 * kz), ww = 0.36 * kz;
@@ -228,13 +246,6 @@ function bastion(c: ChassisCtx): ChassisOut {
     grille(b, kit, frame([-0.741 * kx, yt + 0.328 * k, s * wz], [0.192, 1, 0]), 0.287 * kx, 0.215 * kz, 0.037 * k, 4);
     // Heavy track guards hang off outriggers below the reactors. Each end has a reinforced bash plate.
     applique(b, kit, [(wX0 + wX1) / 2, yt - 0.018 * k, s * (wz + ww * 0.49)], wl, 0.275 * k, 0.082 * k, 4, kit.armor2);
-    block(b, kit.mech, 0.578 * kx, yt - 0.085 * k, s * wz, 0.395 * kx, ww * 1.1, 0.184 * k, { ch: 0.073 * k, bot: 0.03 * k });
-    block(b, kit.armor, 0.632 * kx, yt + 0.079 * k, s * wz, 0.46 * kx, ww * 1.18, 0.154 * k,
-      { top: [0.56, 0.89], shift: [-0.091 * k, -s * 0.02 * k], ch: 0.083 * k, bev: 0.025 * k });
-    const p = 0.564 * kx;
-    if (s === -1) sight(b, kit, [p, yt + 0.228 * k, s * wz], 0.204 * k);
-    else handrail(b, kit, [[p - 0.071 * k, yt + 0.226 * k, wz], [p + 0.062 * k, yt + 0.226 * k, wz]], 0.014 * k, 0.061 * k);
-    pbox(b, kit.lamp, 0.034 * k, 0.048 * k, ww * 0.62, 0.777 * kx, yt + 0.011 * k, s * wz);
   });
   // ---- waist: dark octagonal column with a glowing core behind ribs, a turntable ring, four rams up to the chest
   const wR = R * 0.48;
@@ -274,7 +285,7 @@ function bastion(c: ChassisCtx): ChassisOut {
   // chin: a light prow wedge jutting forward under the breast plates
   block(b, kit.shell, hx + cL * 0.5, cY0 + 0.02 * k, hz, 0.24 * k, cW * 0.42, 0.14 * k, { top: [0.5, 0.8], shift: [-0.05 * k, 0], ch: 0.04 * k, bev: 0.015 * k });
   // ---- pauldrons: big layered shoulder masses hung off the chest on joint drums (dark shell, team shell, light cap)
-  const pz = cW * 0.5 + 0.3 * k, pyC = seatY - 0.17 * k;
+  const pz = cW * 0.5 + 0.248 * k, pyC = seatY - 0.17 * k;
   both((s) => {
     b.cylb(kit.joint, 0.13 * k, pz - cW * 0.42, 0.02 * k, [hx, pyC - 0.04 * k, s * cW * 0.42], s > 0 ? 'z' : '-z', 14);
     b.lathe(kit.mech, [[0, 0], [0.17 * k, 0], [0.14 * k, 0.05 * k], [0, 0.05 * k]], [hx, pyC - 0.04 * k, s * (pz - 0.14 * k)], s > 0 ? 'z' : '-z', 14);
@@ -311,14 +322,14 @@ function bastion(c: ChassisCtx): ChassisOut {
     grille(b, kit, frame([hx-.048*k, pyC+.247*k, s*pz], [.095,1,0]), .243*k, .315*k, .026*k, 5);
     pbox(b, kit.lamp, .032*k, .045*k, .137*k, hx+.712*k, pyC-.459*k, s*(pz-.146*k));
   });
-  bastionShields(c,yt,k);
+
   // ---- backpack: two elevated heat exchangers behind the torso, a bridge block and a feed spine down to the pelvis
-  const sX = -0.8 * kx, sZ = 0.44 * kz, sR = 0.19 * k, sTop = seatY + 0.26 * k;
+  const sX = -.54 * kx, sZ = 0.44 * kz, sR = 0.19 * k, sTop = seatY + 0.26 * k;
   block(b, kit.armor2, sX + 0.02 * k, pY - 0.02 * k, 0, 0.5 * k, 2 * sZ + 0.3 * k, 0.14 * k, { top: [0.9, 0.94], ch: 0.07 * k, bev: 0.02 * k });
   both((s) => {
     // Cant each coolant tower outward around its forward coupling.
     // Intake, radiator doors and rails all travel with the heat exchanger.
-    const b = new XBld(c.b, place(sX-.301*k,0,s*(sZ+.308*k),s*.484)
+    const b = new XBld(c.b, place(sX-.645*k,0,s*(sZ+.469*k),s*.593)
       .multiply(place(-sX,0,-s*sZ)));
     // Deep vertical coolant packs with removable radiator doors.
     // The rear support reaches from the track rail to the chest.
@@ -342,23 +353,23 @@ function bastion(c: ChassisCtx): ChassisOut {
   block(b, kit.shell, sX + 0.03 * k, bH - 0.005, 0, 0.26 * k, 2 * sZ - sR * 2.1, 0.05 * k, { top: [0.86, 0.86], ch: 0.04 * k, bev: 0.015 * k });
   radiator(b, kit, [sX + 0.03 * k, bH + 0.044 * k, 0], 0.103 * k);
   both((s) => {
-    const socket: V3 = [sX-.266*k,pY+.27*k,s*(sZ+.244*k)];
-    piston(b,kit,[sX+.245*k,pY+.079*k,s*.511*k],socket,.066*k,.62,fine);
+    const socket: V3 = [sX-.557*k,pY+.27*k,s*(sZ+.423*k)];
+    piston(b,kit,[sX+.041*k,pY+.079*k,s*.645*k],socket,.066*k,.62,fine);
     hose(b, kit, socket, [hx - 0.23 * k, pyC - 0.09 * k, s * pz], 0.038 * k, 0.142 * k, 6);
     hose(b, kit, [socket[0],pY+.39*k,socket[2]], [hx - 0.28 * k, pyC + 0.018 * k, s * pz], 0.025 * k, 0.135 * k, 6, kit.joint);
   });
   // spine: dark beam from the bridge into the chest's back
   b.g(bevBox(0.16 * k, 0.12 * k, hx - cL * 0.4 - sX, 0.02 * k), kit.mech, mtx([(sX + hx - cL * 0.4) / 2, bH - 0.1 * k, 0], [0, Math.PI / 2, 0]));
   if (fine) recessPanel(b, kit, frame([sX - 0.17 * k, (pY + bH) / 2, 0], [-1, 0, 0], [0, 1, 0]), (bH - pY) * 0.5, sZ, 0.012 * k, { slats: 4, frame: kit.armor });
-  both((s) => exhaustBox(b, kit, frame([-0.98 * kx, pY, s * 0.68 * kz], [0, 1, 0], [-1, 0, 0]), 0.05 * k, fine));
+
   const deck = (x: number, z: number): number => {
     const az = Math.abs(z);
     if (Math.hypot(x - hx, z - hz) < R * 0.78) return seatY;
     if (Math.abs(x - hx) < 0.4 * k && Math.abs(az - pz) < 0.2 * k) return pyC + 0.18 * k;
-    if (Math.hypot(x - sX, az - sZ) < sR) return sTop;
+    if (Math.hypot(x - (sX-.645*k), az - (sZ+.469*k)) < sR) return sTop;
     if (Math.abs(x - sX) < 0.2 * k && az < sZ) return bH + 0.05 * k;
     if (x > wX0 && x < wX1 && Math.abs(az - wz) < ww / 2) return yt + 0.2 * k;
-    return Math.abs(x) <= kx * 0.86 && az <= kz * 0.72 ? pY : Math.abs(x) <= kx && az <= kz ? yt : -1;
+    return x >= -.674*kx && x <= .444*kx && az <= .605*kz ? pY : -1;
   };
   return {
     deckAt: deck, top: sTop, custom: true, dressed: true,
