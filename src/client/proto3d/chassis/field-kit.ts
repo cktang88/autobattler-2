@@ -43,3 +43,23 @@ export function director(b: Bld, kit: Kit, x: number, y: number, z: number, r: n
   }
   block(b, kit.shell, x+0.24*r, y+1.39*r, z, 1.76*r, 1.55*r, 0.21*r, { ch: 0.25*r });
 }
+
+// Folded phased-array mast. Bracing triangulates the pivot on either side
+// so the antenna has a recognizable profile even when the facets disappear.
+export function arrayMast(b: Bld, kit: Kit, x: number, y: number, z: number, r: number) {
+  b.cylb(kit.armor2, r*0.44, r*0.27, r*0.052, [x, y, z], 'y', 12);
+  b.cylb(kit.joint, r*0.31, r*0.14, r*0.02, [x, y+r*0.25, z], 'y', 18);
+  for (const side of [-1, 1]) {
+    const pivot = z+side*0.18*r;
+    for (const x0 of [-0.19, 0.19]) b.strut(kit.armor, [x+x0*r, y+r*0.34, pivot], [x-r*0.17, y+r*1.17, pivot], r*0.074, r*0.051, 8);
+  }
+  b.cylb(kit.mech, r*0.13, r*1.38, r*0.02, [x-r*0.18, y+r*1.18, z-r*0.69], 'z', 12);
+  for (const s of [-1, 1]) {
+    const p = z+s*0.53*r;
+    b.box(kit.armor, 0.19*r, 0.62*r, r, x-0.03*r, y+r*1.21, p, 0.055*r, [0, s*0.14, 0.19]);
+    b.box(kit.glass, 0.035*r, 0.49*r, 0.88*r, x+0.064*r, y+r*1.23, p-s*0.015*r, 0.01*r, [0, s*0.14, 0.19]);
+    if (geoDetail() >= 1) for (const dz of [0.22, 0.68]) {
+      b.box(kit.joint, 0.12*r, 0.54*r, 0.055*r, x-(0.13+dz*0.14)*r, y+r*1.19, z+s*dz*r, 0.012*r, [0, s*0.14, 0.19]);
+    }
+  }
+}

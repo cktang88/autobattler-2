@@ -1,3 +1,4 @@
+import { director, intercooler } from './field-kit.ts';
 // Giant hulls (size 4). Each one has a strong plan shape that is NOT the footprint box:
 //   (goliath lives in chassis/heavies.ts)
 //   leviathan              land battleship: long hull with a raked prow and tapered stern, two big centreline turrets
@@ -115,6 +116,24 @@ function leviathan(c: ChassisCtx): ChassisOut {
   const fwdY = bar(fwdX, 0.3 * v), aftY = bar(aftX, 0.42 * v);
   // A second broadside needs the centreline clear all the way forward. Move
   // command into split armoured wing cabins and recess the intake between them.
+  // Leviathan's long gun deck carries two external recoil spines. Each
+  // follows the rising bow and ends in a clevis under the forward ring.
+  both(s => {
+    const z = 1.14*kz*s;
+    const bow: V3 = [2.36*kx, yt+0.52*v, s*0.68*kz];
+    const elbow: V3 = [0.91*kx, yt+0.29*v, z];
+    const stern: V3 = [-2.23*kx, yt+0.28*v, s*1.03*kz];
+    beam(b, kit.armor2, stern, elbow, 0.18*k, 0.29*v);
+    beam(b, kit.armor, elbow, bow, 0.26*k, 0.32*v);
+    piston(b, kit, [0.6*kx, yt+0.42*v, s*1.24*kz], bow, 0.077*k, 0.57, fine);
+    jointDrum(b, kit, bow, 0.134*k, 0.235*k, 'z');
+    for (const x of [-1.76, -0.81, 0.1]) {
+      const at = s*(1.22+x*0.055)*kz;
+      armorPlate(b, kit, kit.shell, frame([x*kx, yt+0.29*v, at], [0, 0.19, s]),
+        trapP(0.82*kx, 0.366*v, 0.29*v, 0.078*k), 0.097*k);
+      b.cylb(kit.joint, 0.055*k, 0.48*kx, 0.012*k, [(x-0.24)*kx, yt+0.459*v, at], 'x', 10);
+    }
+  });
   const aftBattery = c.mounts.some(m => m.mod.kind === 'weapon' && m.x < -kx);
   let t3: number;
   if (aftBattery) {
@@ -286,7 +305,13 @@ function broodmother(c: ChassisCtx): ChassisOut {
     rows.forEach(([hxr, fx, fz], i) => {
       for (const s of [-1, 1] as const) {
         const p: V3 = [hxr * kx, by, s * 1.12 * kz];
-        hips!.push({ p, side: s, t: stance.thick * 1.05, foot: [fx * kx, 0, s * fz * kz], phase: ((i % 2) ^ (s > 0 ? 1 : 0)) ? Math.PI : 0 });
+        hips!.push({ p, side: s, t: stance.thick * 1.38, foot: [fx * kx, 0, s * fz * kz], phase: ((i % 2) ^ (s > 0 ? 1 : 0)) ? Math.PI : 0 });
+        // Splayed hip yokes on the abdomen. Stagger shells clear of the leg sweep.
+        const joint: V3 = [p[0]+hxr*0.21*kx, by+0.37*k, s*1.34*kz];
+        jointDrum(b, kit, joint, 0.198*k, 0.46*k, 'x');
+        piston(b, kit, [p[0]*0.7, by+0.61*k, s*0.84*kz], joint, 0.094*k, 0.56, true);
+        armorPlate(b, kit, kit.shell, frame(joint, [hxr*0.34, 0.84, s*0.6]),
+          trapP(0.67*kx, 0.44*kz, 0.72*kz, 0.102*k), 0.12*k, { standoff: 0.12*k });
         block(b, kit.mech, p[0], by - 0.3 * k, s * 1.0 * kz, 0.4 * k, 0.4 * k, 0.5 * k, { top: [0.8, 0.8], ch: 0.08 * k });
         armorPlate(b, kit, kit.armor2, frame([p[0], by + 0.2 * k, s * 1.08 * kz], [0, 1, s * 0.5], [1, 0, 0]), rectP(0.46 * k, 0.36 * k, 0.08 * k), 0.05 * k, { standoff: 0.02 * k });
       }
@@ -410,6 +435,12 @@ function buildHowdah(t: Bld, c: ChassisCtx, ts: TorsoSlots, fine: boolean): void
     both((s) => glow(t, kit, rx - 0.1, ry - 0.3, s * 0.5, 0.6, 0.05, 0.04, undefined, kit.plasma));
     glow(t, kit, rx - 0.78, 1.2, 0, 0.05, 0.4, 0.5, undefined, kit.plasma);
   } else {
+    // Clamshell roof with a recessed rangefinder on the riderless howdah.
+    director(t, kit, -2.11, 1.28, 0, 0.32);
+    both(s => {
+      intercooler(t, kit, -1.45, 0.918, s*0.67, 1.48, 0.48, 0.42);
+      piston(t, kit, [-2.25, 1.09, s*0.58], [-0.81, 1.17, s*1.26], 0.088, 0.61, fine);
+    });
     block(t, kit.armor, -2.1, 0.85, 0, 1.3, 1.3, 0.45, { top: [0.7, 0.7], ch: 0.25, bev: 0.04 });
   }
   // sidearm: the small gun on a bracket off the rider hump's left shoulder, its barrel clear outboard of the giant gun

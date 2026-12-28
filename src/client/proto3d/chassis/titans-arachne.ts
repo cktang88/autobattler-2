@@ -1,3 +1,4 @@
+import { arrayMast } from './field-kit.ts';
 // Weaver Titan / arachne (size 5, 10 x 10 footprint, body art ~7): a colossal spider-tank - alien in silhouette,
 // machine in construction. A ten-faceted carapace of overlapping armour scales (thick plates on shadow gaps, a skirt
 // ring under them, radial fin ribs with glow seams between) carries a weapon MANTLE on a plated waist drum: the whole
@@ -289,6 +290,17 @@ function buildMantle(t: Bld, c: ChassisCtx, ts: TorsoSlots, fine: boolean, heroR
       t.cyl(kit.joint, 0.15, 0.15, 0.06, [bx, byy, s * (CH + 0.32)], 'z', 10);
     }
   });
+  // Empty rear battery houses the gun-laying radar. A split fairing
+  // protects the cables running from the bearing to the gun cradle.
+  if (!ts.armed(3)) {
+    block(t, kit.armor2, -3.05, 0.46, 0, 0.89, 0.84, 0.46, { ch: 0.17, top: [0.82, 0.9] });
+    arrayMast(t, kit, -3.16, 0.91, 0, 0.52);
+    both(s => {
+      piston(t, kit, [-3.14, 0.81, s*0.29], [-2.02, 0.78, s*1.21], 0.071, 0.57, fine);
+      armorPlate(t, kit, kit.armor, frame([-2.56, 0.81, s*1.24], [-0.25, 0.95, s*0.23]),
+        trapP(0.92, 0.47, 0.22, 0.081), 0.087);
+    });
+  }
   if (ts.armed(3)) {
     // command spine astern: a stepped armoured hump rising from the keel's tail behind the titan gun's breech up to the
     // medium gun's seat (the skyline climbs aft), a bone glacis plate on its slope, fins and glowing slots on its flanks

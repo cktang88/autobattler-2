@@ -5,7 +5,7 @@
 // Half-track: front wheel axle + compact rear track bogies with a few big cleats and road wheels, low-poly for squads.
 
 import * as THREE from 'three';
-import { Bld, type P2 } from '../geo.ts';
+import { Bld, geoDetail, type P2 } from '../geo.ts';
 import type { Kit } from '../materials.ts';
 import { registerMobility, type MobilityCtx, type Stance, type StanceIn } from '../chassis/registry.ts';
 import { cbox } from '../chassis/light.ts';
@@ -30,10 +30,24 @@ export function wheelStance(s: StanceIn): Stance {
 
 /** one tyre on an axle group (axle-local frame, wheel centre at (0, 0, z)): faceted off-road tyre with a tread band,
  *  dished dark steel rim, hub with a bolt ring (no bright caps: the wheel is a mechanical part, not a toy) */
-function tyre(b: Bld, kit: Kit, wr: number, w: number, z: number, seg = 10): void {
+function tyre(b: Bld, kit: Kit, wr: number, w: number, z: number): void {
   const side = z >= 0 ? 1 : -1;
+  const close = geoDetail() >= 1;
+  const seg = close ? 24 : 18;
   b.lathe(kit.rubber, [[wr * 0.5, -w / 2], [wr * 0.86, -w / 2], [wr, -w * 0.22], [wr, w * 0.22], [wr * 0.86, w / 2], [wr * 0.5, w / 2]], [0, 0, z], 'z', seg);
   const ax = side > 0 ? 'z' : '-z';
+  // Rolled bead lock, recessed hub and a proud axle nut rotate with the tyre.
+  b.lathe(kit.armor2, [[wr*0.48, w*0.41], [wr*0.64, w*0.45], [wr*0.59, w*0.54],
+    [wr*0.48, w*0.54], [wr*0.48, w*0.41]], [0, 0, z], ax, seg);
+  b.cylb(kit.joint, wr*0.226, w*0.18, wr*0.029, [0, 0, z+side*w*0.406], ax, 12);
+  b.cyl(kit.armor, wr*0.14, wr*0.127, w*0.074, [0, 0, z+side*w*0.58], ax, 6);
+  if (close) for (let i = 0; i < seg; i++) {
+    const a = i * Math.PI * 2 / seg;
+    const x = Math.cos(a)*wr, y = Math.sin(a)*wr;
+    b.box(kit.rubber, wr*0.063, wr*0.162, w*0.60, x*0.976, y*0.976, z, 0, [0, 0, a]);
+    if (i % 4 === 0) b.cyl(kit.steel, wr*0.045, wr*0.04, w*0.103,
+      [x*0.37, y*0.37, z+side*w*0.37], ax, 6);
+  }
   b.lathe(kit.metal, [[0, w * 0.32], [wr * 0.6, w * 0.32], [wr * 0.32, w * 0.4], [0, w * 0.48]], [0, 0, z], ax, 8);
   b.cyl(kit.trim, wr * 0.55, wr * 0.55, w * 0.8, [0, 0, z - side * w * 0.46], ax, 6);
 }
@@ -57,7 +71,7 @@ export function buildAxles(c: MobilityCtx, list: Axle[], hb: Bld): (t: number, m
     const g = new THREE.Group();
     g.position.set(a.x, a.wr, 0);
     const b = new Bld();
-    for (const z of a.zs) tyre(b, c.kit, a.wr, a.w, z, c.S >= 2 ? 10 : 8);
+    for (const z of a.zs) tyre(b, c.kit, a.wr, a.w, z);
     b.mount(g);
     c.root.add(g);
     groups.push(g);
