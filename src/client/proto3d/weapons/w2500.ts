@@ -284,54 +284,10 @@ export function blades(C: WCtx): void {
 }
 
 // ---- arc projector ---------------------------------------------------------------------------------------------------
+import { storm } from './storm.ts';
 export function arc(C: WCtx): void {
   if (C.tier <= 3) return arcCannon(C);
-  const { b, rc, kit, r, y0 } = C;
-  const core = C.mod.id === 'stormcore', n = core ? 3 : 2;
-  detail(C);
-  plinth(C, 0.75, 0.28);
-  const yb = y0 + r * 0.25, H = r * (core ? 1.34 : 1.74), cy = yb + H * 0.74;
-  // the coil column: stacked rounded donuts shrinking upward round a glowing core rod
-  b.lathe(kit.rail, [[0, 0], [r * 0.11, 0], [r * 0.11, H * 0.6], [0, H * 0.6]], [0, yb, 0], 'y', 12);
-  for (let i = 0; i < 3; i++) {
-    const R = r * (0.36 - i * 0.07), t = r * 0.13;
-    coil(b, i % 2 ? kit.trim : kit.metal, 0, yb + r * 0.12 + i * r * 0.21, 0, r * 0.13, R, t, 'y');
-  }
-  // pylons: tall layered blades leaning round the core (a team core, a light outer plate, a glowing inner channel),
-  // a return bridge on each
-  for (let i = 0; i < n; i++) {
-    const a = n === 2 ? (i ? Math.PI / 2 : -Math.PI / 2) : (i / n) * Math.PI * 2 + Math.PI;
-    const ca = Math.cos(a), sa = Math.sin(a), px = ca * r * 0.5, pz = sa * r * 0.5;
-    cbox(b, kit.hull, px, yb + H * 0.45, pz, r * 0.5, H * 0.9, r * 0.17, r * 0.05, [0, -a, 0], 0.62);
-    cbox(b, kit.panel, px + ca * r * 0.1, yb + H * 0.32, pz + sa * r * 0.1, r * 0.4, H * 0.5, r * 0.06, r * 0.02, [0, -a, 0], 0.75);
-    bx(b, kit.rail, px - ca * r * 0.09, yb + H * 0.5, pz - sa * r * 0.09, r * 0.1, H * 0.62, r * 0.02, [0, -a, 0]);
-    const contact = yb + H * 0.9;
-    b.cylb(kit.fitting, r * 0.115, r * 0.18, r * 0.03, [px, contact - r * 0.044, pz], 'y', 10);
-    b.strut(kit.steel, [px, contact, pz], [0, cy, 0], r * 0.064, r * 0.034, 8);
-    b.strut(kit.trim, [px * 1.34, yb, pz * 1.34], [px, contact - H * 0.2, pz], r * 0.13, r * 0.059, 8);
-  }
-  // Insulated centre post, captured by the bridges from the outboard terminals.
-  C.t.pitch.position.set(0, cy, 0);
-  // The corona cage closes along the fixed mast. Only its lateral
-  // discharge pin kicks back with the muzzle.
-  C.travel = [0, -r * 0.15, 0];
-  capsule(C.p, kit.metal, 0, 0, 0, r * 0.168, r * 0.93, 'y', 14);
-  for (const f of [-0.24, 0.23]) {
-    coil(C.action, kit.panel, 0, r * f, 0, r * 0.163, r * 0.248, r * 0.11, 'y');
-    coil(C.action, kit.fitting, 0, r * (f + 0.069), 0, r * 0.161, r * 0.208, r * 0.035, 'y');
-  }
-  drum(rc, kit.trim, 0, 0, 0, r * 0.128, r * 0.28, 12);
-  drum(rc, kit.rail, r * 0.267, 0, 0, r * 0.092, r * 0.025, 12);
-  const gR = r * 0.5;
-  C.action.lathe(kit.trim, [[gR * 0.86, 0], [gR, 0], [gR, r * 0.07], [gR * 0.86, r * 0.07], [gR * 0.86, 0]], [0, -r * 0.035, 0], 'y', SM);
-  C.p.lathe(kit.panel, [[gR * 0.72, 0], [gR * 0.84, 0], [gR * 0.84, r * 0.06], [gR * 0.72, r * 0.06], [gR * 0.72, 0]], [0, 0, 0], 'y', SM, [Math.PI / 2, 0, 0.5]);
-  ring(C.action, kit.rail, 0, 0, 0, gR * 0.78, gR * 0.88, r * 0.03, SM, 'y');
-  for (const s of [-1, 1]) {
-    C.action.strut(kit.metal, [0, 0.23 * r, s * r * 0.212], [0, 0, s * r * 0.47], r * 0.036, r * 0.023, 8);
-  }
-  C.muzzle(r * 0.3, 0, 0);
-  C.acc = true;
-  C.t.rate = 0.95;
+  storm(C);
 }
 
 /** Arc cannon (tesla, arc lance): the integrated weapon body with two layered conductor rails reaching forward round
