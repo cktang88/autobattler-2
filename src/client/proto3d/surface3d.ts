@@ -177,6 +177,7 @@ export const SD_FRAG_DECL = /* glsl */ `
 varying vec3 vSdP; varying vec4 vSdV; varying vec4 vSdB; varying vec3 vSdAX; varying vec3 vSdAY; varying vec3 vSdAZ;
 uniform highp sampler2DArray sdA; uniform sampler2D sdB; uniform sampler2D sdM; uniform float sdOn; uniform float sdBump;
 uniform vec4 sdL0[16]; uniform vec4 sdL1[16]; uniform vec4 sdL2[16]; uniform vec4 sdU[16];
+float sdFootprint, sdDetail; vec3 sdDx, sdDy;
 float sdCav, sdWear, sdGrime, sdMot, sdMask, sdLayer, sdRegion, sdGiant; vec3 sdGrad; vec3 sdON;
 float sdLayerFor(int mi, float wny) {
   float w = floor(vSdV.w + 0.5);
@@ -203,33 +204,48 @@ void sdRun(int mi, vec3 nView) {
   sdCav = 1.0; sdWear = 0.0; sdGrime = 0.0; sdMot = 0.0; sdMask = 0.0; sdGrad = vec3(0.0); sdLayer = 0.0;
   sdON = normalize(vec3(dot(nView, vSdAX), dot(nView, vSdAY), dot(nView, vSdAZ)));
   sdLayer = sdLayerFor(mi, sdON.y);
-  if (sdOn < 0.5) return;
+  // Below ~16 pixels per skin tile, seams, scuffs and stencils only add
+  // temporal noise. Fade to the clean paint before skipping the samples.
+  // Take derivatives before branching so adjacent triangles and pixels at
+  // the cutoff still select valid mip levels on every projection.
   float dens = vSdV.y > 0.001 ? vSdV.y : 0.8;
+  sdDx = dFdx(vSdP); sdDy = dFdy(vSdP);
+  sdFootprint = max(length(abs(sdDx) + abs(sdDy)) * dens, 0.00001);
+  sdDetail = sdOn * (1.0 - smoothstep(0.03125, 0.0625, sdFootprint));
+  if (sdDetail <= 0.0) return;
+  vec3 dx = sdDx * dens, dy = sdDy * dens;
   vec3 tw = pow(abs(sdON), vec3(6.0)); tw /= (tw.x + tw.y + tw.z);
   vec3 p = vSdP * dens;
   vec2 uX = p.zy + vec2(0.37, 0.11), uY = p.xz + vec2(0.71, 0.29), uZ = p.xy + vec2(0.13, 0.57);
-  vec4 aX = texture(sdA, vec3(uX, sdLayer)), aY = texture(sdA, vec3(uY, sdLayer)), aZ = texture(sdA, vec3(uZ, sdLayer));
-  vec3 bX = texture2D(sdB, uX * 0.5).rgb, bY = texture2D(sdB, uY * 0.5).rgb, bZ = texture2D(sdB, uZ * 0.5).rgb;
+  vec4 aX = textureGrad(sdA, vec3(uX, sdLayer), dx.zy, dy.zy);
+  vec4 aY = textureGrad(sdA, vec3(uY, sdLayer), dx.xz, dy.xz);
+  vec4 aZ = textureGrad(sdA, vec3(uZ, sdLayer), dx.xy, dy.xy);
+  vec3 bX = textureGrad(sdB, uX * 0.5, dx.zy * 0.5, dy.zy * 0.5).rgb;
+  vec3 bY = textureGrad(sdB, uY * 0.5, dx.xz * 0.5, dy.xz * 0.5).rgb;
+  vec3 bZ = textureGrad(sdB, uZ * 0.5, dx.xy * 0.5, dy.xy * 0.5).rgb;
   vec4 a = aX * tw.x + aY * tw.y + aZ * tw.z;
   vec3 b = bX * tw.x + bY * tw.y + bZ * tw.z;
-  sdCav = a.b / 0.75; sdMask = a.a;
-  float macro = texture2D(sdB, (vSdP.xz + vSdP.yy * vec2(0.6, -0.4)) * 0.17 + vec2(0.5, 0.2)).g;
-  sdWear = b.r; sdGrime = b.g * (0.45 + 0.9 * macro); sdMot = b.b - 0.5 + (0.35 - macro) * 0.35;
+  sdCav = mix(1.0, a.b / 0.75, sdDetail); sdMask = a.a * sdDetail;
+  vec2 drift = vec2(0.6, -0.4);
+  float macro = textureGrad(sdB, (vSdP.xz + vSdP.yy * drift) * 0.17 + vec2(0.5, 0.2),
+    (sdDx.xz + sdDx.yy * drift) * 0.17, (sdDy.xz + sdDy.yy * drift) * 0.17).g;
+  sdWear = b.r * sdDetail; sdGrime = b.g * (0.45 + 0.9 * macro) * sdDetail;
+  sdMot = (b.b - 0.5 + (0.35 - macro) * 0.35) * sdDetail;
   vec2 sX = aX.rg - 0.5, sY = aY.rg - 0.5, sZ = aZ.rg - 0.5;
   sdGrad = tw.x * vec3(0.0, sX.y, sX.x) + tw.y * vec3(sY.x, 0.0, sY.y) + tw.z * vec3(sZ.x, sZ.y, 0.0);
-  sdGrad *= sdL0[int(sdLayer)].x;
+  sdGrad *= sdL0[int(sdLayer)].x * sdDetail;
 }
 /** one glyph of the marks atlas painted on the flank (object x/y), read from the side the fragment faces */
 float sdGlyph(float cell, vec2 c, float h, float sgn) {
   float u = (vSdP.x - c.x) * sgn / (0.75 * h) + 0.5, v = (vSdP.y - c.y) / h + 0.5;
   float inb = step(0.0, u) * step(u, 1.0) * step(0.0, v) * step(v, 1.0);
-  return texture2D(sdM, vec2((cell + clamp(u, 0.01, 0.99)) / 12.0, clamp(v, 0.01, 0.99))).r * inb;
+  return textureLod(sdM, vec2((cell + clamp(u, 0.01, 0.99)) / 12.0, clamp(v, 0.01, 0.99)), 0.0).r * inb;
 }
 /** the same on the top deck, upright when seen from behind (object z across, x up the glyph) */
 float sdGlyphTop(float cell, vec2 c, float h) {
   float u = (vSdP.z - c.y) / (0.75 * h) + 0.5, v = (vSdP.x - c.x) / h + 0.5;
   float inb = step(0.0, u) * step(u, 1.0) * step(0.0, v) * step(v, 1.0);
-  return texture2D(sdM, vec2((cell + clamp(u, 0.01, 0.99)) / 12.0, clamp(v, 0.01, 0.99))).r * inb;
+  return textureLod(sdM, vec2((cell + clamp(u, 0.01, 0.99)) / 12.0, clamp(v, 0.01, 0.99)), 0.0).r * inb;
 }`;
 /** fragment: the whole surface treatment on an albedo. Drop into map_fragment after the base colour is known.
  *  Inputs: vec3 base (albedo, modified in place), int mi (part row, -1 if none), vec3 wn (world normal), float bev
@@ -245,8 +261,7 @@ export const SD_APPLY = /* glsl */ `
     vec4 l0 = sdL0[sl], l1 = sdL1[sl], l2 = sdL2[sl], up = sdU[int(vSdV.z + 0.5)];
     // fine detail (seams, rivets, small stencils, pits) fades out once a texel is well under a pixel, so a zoomed-out
     // battle shows clean paint instead of averaged-down grey mud; big features (masks, markings, wear on edges) stay
-    float dens = vSdV.y > 0.001 ? vSdV.y : 0.8;
-    float lod = log2(max(length(fwidth(vSdP)) * dens * 512.0, 1e-4));
+    float lod = log2(sdFootprint * 512.0);
     float fine = 1.0 - smoothstep(2.2, 4.0, lod);
     float det = sdRowDet * fine;
     float sdW = sdRowWear * up.x, sdGr = sdRowGrime * up.y;
@@ -288,7 +303,7 @@ export const SD_APPLY = /* glsl */ `
     wm = smoothstep(0.55, 0.8, wm);
     base = mix(base, vec3(0.36, 0.37, 0.38) * (0.8 + 0.3 * sdCav), wm * 0.6);
     sdMetal = max(wm, metalK * 0.75); sdRough = mix(mix(1.0 + gr * 0.3, l2.z, metalK), 0.55, wm);
-    if (sdOn > 0.5) {
+    if (sdDetail > 0.0) {
       // a hull number + insignia + kill tally on the flanks, the number again on the rear deck
       if (vSdB.z > 0.0 && (mi == 0 || mi == 2)) {
         float sgn = sign(sdON.z), side = smoothstep(0.6, 0.8, abs(sdON.z));
@@ -299,7 +314,7 @@ export const SD_APPLY = /* glsl */ `
         float gIns = sdGlyph(11.0, c - vec2(2.1 * h, 0.0), 1.15 * h, sgn) * side;
         float th = 1.12 * h, tx = c.x - 2.9 * h, top = smoothstep(0.8, 0.92, sdON.y) * (mi == 0 ? 1.0 : 0.0);
         gNum = max(gNum * side, top * max(sdGlyphTop(floor(num / 10.0), vec2(tx, -0.4 * th), th), sdGlyphTop(mod(num, 10.0), vec2(tx, 0.4 * th), th)));
-        float keep = 1.0 - 0.75 * smoothstep(0.3, 0.6, wearSrc);
+        float keep = sdDetail * (1.0 - 0.75 * smoothstep(0.3, 0.6, wearSrc));
         base = mix(base, mi == 2 ? vec3(0.026) : vec3(0.88, 0.87, 0.82), max(gNum, gTally) * keep * 0.54);
         base = mix(base, sdAccent, gIns * keep * 0.9);
       }

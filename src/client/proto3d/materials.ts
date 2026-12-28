@@ -304,16 +304,15 @@ uniform vec4 uA[${N_ROWS}]; uniform vec4 uB[${N_ROWS}]; uniform vec4 uE[${N_ROWS
         ${SD_APPLY}
         // Measure the texture footprint in object space. The same worn rim
         // should merge into a solid silhouette before the camera sees sparkles.
-        vec3 dpX = dFdx(vSdP), dpY = dFdy(vSdP);
-        float px = max(length(abs(dpX) + abs(dpY)), 0.0001);
-        float footprint = px * max(0.3, vSdV.y);
+        float footprint = sdFootprint;
+        float px = footprint / max(0.3, vSdV.y);
         float closeUp = 1.0 - smoothstep(0.005, 0.046, footprint);
         float distEdge = min(vEdge.x, min(vEdge.y, vEdge.z));
         float edge = (1.0 - smoothstep(0.0, 0.007 + px * 0.4, distEdge)) * closeUp;
         float cavity = 1.0 - smoothstep(0.46, 0.99, sdCav);
         float scoured = (1.0 - smoothstep(0.05, 0.32, vWY)) * (1.0 - dustK);
         bool hardware = mi == 3 || mi == 4 || mi >= 16;
-        if (sdOn > 0.5 && (painted || hardware || mi == 1)) {
+        if (closeUp > 0.0 && sdOn > 0.5 && (painted || hardware || mi == 1)) {
           // Draw along a part's milling direction. Explicit gradients avoid
           // sampling across projection changes at a corner or material boundary.
           vec3 plane = abs(sdON);
@@ -322,7 +321,7 @@ uniform vec4 uA[${N_ROWS}]; uniform vec4 uB[${N_ROWS}]; uniform vec4 uE[${N_ROWS
           vec2 scale = max(vSdV.y, 0.35) * vec2(0.47, hardware ? 7.8 : 3.2);
           mat3x2 projectUV = transpose(mat2x3(U, V));
           vec2 uv = (projectUV * vSdP) * scale + pj;
-          vec3 grain = textureGrad(sdB, uv, projectUV * dpX * scale, projectUV * dpY * scale).rgb;
+          vec3 grain = textureGrad(sdB, uv, projectUV * sdDx * scale, projectUV * sdDy * scale).rgb;
           float tooth = (grain.b - 0.5) * closeUp;
           float dirt = smoothstep(0.07, 0.79, sdGrime + 0.26 * sdMot);
           float pocket = cavity * closeUp;
@@ -341,9 +340,15 @@ uniform vec4 uA[${N_ROWS}]; uniform vec4 uB[${N_ROWS}]; uniform vec4 uE[${N_ROWS
             // residue down the flanks while dust settles on upward shelves.
             float flank = 1.0 - smoothstep(0.32, 0.88, abs(wn.y));
             float runoff = closeUp * smoothstep(0.14, 0.61, sdGrime) * flank;
-            float powder = closeUp * smoothstep(0.24, 0.84, wn.y) * (0.35 + dirt);
+            float powder = closeUp * smoothstep(0.24, 0.84, wn.y);
+            // Weather across adjacent panels in one sweep. Chalky deposits
+            // catch on exposed shelves. The rain-washed areas between them
+            // stay darker and a little more reflective.
+            float film = smoothstep(0.07, 0.53, sdGrime + 0.36 * sdMot) * powder;
             base *= 1.0 + 0.34 * sdMot * closeUp - vec3(0.22, 0.25, 0.29) * runoff;
-            base = mix(base, vec3(0.29, 0.237, 0.17), powder * 0.106);
+            base *= 1.0 - 0.13 * (powder - film);
+            base = mix(base, vec3(0.29, 0.237, 0.17), 0.18 * film);
+            sdRough += 0.23 * film;
             sdRough += (0.19 * sdMot + 0.1 * dirt) * closeUp;
             float score = smoothstep(0.09, 0.42, grain.r) * smoothstep(0.0, 0.24, sdMot) * closeUp * 0.36;
             base = mix(base, vec3(0.16, 0.123, 0.084), primer * 0.76);
@@ -357,22 +362,28 @@ uniform vec4 uA[${N_ROWS}]; uniform vec4 uB[${N_ROWS}]; uniform vec4 uE[${N_ROWS
         sdMetal *= 1.0 - 0.57 * cavity * closeUp;
         // Increase the apparent width of the specular lobe when fine
         // machining or normal variation is smaller than the pixel.
-        float calm = smoothstep(0.015, 0.095, footprint);
+        // Merge the tiny chrome studs, hinges and deep shadow gaps into
+        // the surrounding livery as they become smaller than a pixel.
+        float calm = smoothstep(0.018, 0.1, footprint);
+        if (hardware || mi == 1 || mi == 5) {
+          base = mix(base, uA[0].rgb, calm * (hardware ? 0.34 : 0.2));
+        }
         float variance = min(0.12, dot(fwidth(wn), fwidth(wn)) * 0.32);
         diffuseColor.rgb = base;`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
         // row roughness, scaled by the skin (grime roughens, chipped edges are bare satin metal)
         roughnessFactor = clamp(mix(rM.x * sdRough, 0.45, sdMetal * 0.5) + pj * 0.05 * rB.w + dustK * 0.15, 0.08, 1.0);
-        if (painted || hardware) roughnessFactor = min(1.0, max(roughnessFactor, 0.18 + 0.36 * calm) + variance);`)
+        if (painted || hardware) roughnessFactor = min(1.0, max(roughnessFactor, 0.23 + 0.42 * calm) + variance);`)
       .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>
-        metalnessFactor = mix(rM.y, 0.8, sdMetal * 0.8);`)
+        metalnessFactor = mix(rM.y, 0.8, sdMetal * 0.8);
+        if (hardware) metalnessFactor *= 1.0 - 0.35 * calm;`)
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>' + sdBumpGLSL('sdGradR'))
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
         totalEmissiveRadiance = uE[mi].rgb + uE[10].rgb * sdGlow * 0.5;
         float fres = pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 3.0);
         totalEmissiveRadiance += rimCol * fres * 0.035 * rB.y * (0.6 + 0.4 * smoothstep(-0.2, 0.8, wn.y));`);
   };
-  m.customProgramCacheKey = () => 'uberPBR3';
+  m.customProgramCacheKey = () => 'uberPBR4';
   return m;
 }
 
@@ -492,9 +503,9 @@ function baseKit(team: 0 | 1): Kit {
   const names = ['hull', 'trim', 'panel', 'metal', 'steel', 'rubber', 'glass', 'canvas', 'hazard', 'accent', 'glow', 'lamp', 'hot', 'plasma', 'rail', 'hull2'] as const;
   const tp = TEAM_PAINT[team];
   const rows: Row[] = [
-    /* hull   */ { color: tp[0], rough: 0.49, metal: 0.19, det: 0.85, grime: 0.8, wear: 0.85 },
+    /* hull   */ { color: tp[0], rough: 0.57, metal: 0.12, det: 0.85, grime: 0.8, wear: 0.85 },
     /* trim   */ { color: '#191e24', rough: 0.62, metal: 0.35, bev: 0.5, det: 0.7, grime: 0.9, wear: 0.5 },
-    /* panel  */ { color: tp[2], rough: 0.47, metal: 0.22, det: 0.75, grime: 0.75, wear: 0.75 },
+    /* panel  */ { color: tp[2], rough: 0.54, metal: 0.15, det: 0.75, grime: 0.75, wear: 0.75 },
     /* metal  */ { color: '#515960', rough: 0.32, metal: 0.86, bev: 0.6, det: 0.45, wear: 0.4, grime: 0.7 },
     /* steel  */ { color: '#878d91', rough: 0.39, metal: 0.83, bev: 0.6, det: 0.2, wear: 0, grime: 0.4 },
     /* rubber */ { color: '#1b1c1e', rough: 0.88, metal: 0, bev: 0.3, rim: 0.4, det: 0.15, wear: 0, grime: 1.1 },
@@ -507,7 +518,7 @@ function baseKit(team: 0 | 1): Kit {
     /* hot    */ { color: '#000000', bev: 0, rim: 0, ao: 0, em: '#ff7a2a', emI: 2.6 },
     /* plasma */ { color: '#000000', bev: 0, rim: 0, ao: 0, em: '#79f0d6', emI: 0.65 },
     /* rail   */ { color: '#000000', bev: 0, rim: 0, ao: 0, em: '#86adff', emI: 0.72 },
-    /* hull2  */ { color: tp[1], rough: 0.52, metal: 0.19, det: 0.85, grime: 0.85, wear: 0.75 },
+    /* hull2  */ { color: tp[1], rough: 0.59, metal: 0.12, det: 0.85, grime: 0.85, wear: 0.75 },
     ...FINISH_ROWS, // 16..21: METAL_FINISH
   ];
   const uber = makeUber(rows);
