@@ -16,8 +16,10 @@ import { place, XBld } from '../chassis/tanks-kit.ts';
 const BASE = { tracked: false, legs: null, thick: 0, hipY: 0 } as const;
 
 export function wheelDims(s: { shape: string; S: number; W: number }) {
-  // real-vehicle proportions: tyres ~1.1-1.4 m on a 5 m cell, narrow (the old fat toy tyres were 1.7 m and square)
-  const wr = s.shape === 'carriage' ? 0.14 + 0.06 * s.S : 0.08 + 0.05 * s.S;
+  // Wide, low-pressure tyres give the scout a short patrol-car stance;
+  // the field gun needs the higher axle for its recoil spades.
+  if (s.shape === 'wedge') return { wr: 0.16, w: 0.128 };
+  const wr = s.shape === 'carriage' ? 0.19 + 0.06 * s.S : 0.08 + 0.05 * s.S;
   const w = wr * (s.shape === 'carriage' ? 0.55 : 0.68);
   return { wr, w };
 }
@@ -44,7 +46,7 @@ function tyre(b: Bld, kit: Kit, wr: number, w: number, z: number): void {
   if (close) for (let i = 0; i < seg; i++) {
     const a = i * Math.PI * 2 / seg;
     const x = Math.cos(a)*wr, y = Math.sin(a)*wr;
-    b.box(kit.rubber, wr*0.063, wr*0.162, w*0.60, x*0.976, y*0.976, z, 0, [0, 0, a]);
+    b.box(kit.rubber, wr*0.072, wr*0.174, w*0.66, x*0.976, y*0.976, z, 0, [0, 0, a]);
     if (i % 4 === 0) b.cyl(kit.steel, wr*0.045, wr*0.04, w*0.103,
       [x*0.37, y*0.37, z+side*w*0.37], ax, 6);
   }
@@ -57,8 +59,8 @@ interface Axle { x: number; zs: number[]; wr: number; w: number }
 export function wheelAxles(c: StanceIn): Axle[] {
   const { wr, w } = wheelDims(c);
   const zo = c.W / 2 - w / 2;
-  // scout: narrower front track (arrowhead plan; chassis/light.ts WEDGE_FRONT_TRACK)
-  if (c.shape === 'wedge') return [{ x: c.L * 0.31, zs: [-zo * 0.78, zo * 0.78], wr, w }, { x: -c.L * 0.31, zs: [-zo, zo], wr, w }];
+  // Scout front tread sits just inboard of the steering guards.
+  if (c.shape === 'wedge') return [{ x: c.L * 0.31, zs: [-zo * 0.88, zo * 0.88], wr, w }, { x: -c.L * 0.31, zs: [-zo, zo], wr, w }];
   if (c.shape === 'carriage') return [{ x: 0, zs: [-zo - w * 0.2, zo + w * 0.2], wr, w }];
   if (c.L >= 2.5 || c.shape === 'hunter') return [0.34, 0, -0.34].map((f) => ({ x: f * c.L, zs: [-zo, zo], wr, w }));
   return [0.31, -0.31].map((f) => ({ x: f * c.L, zs: [-zo, zo], wr, w }));
@@ -78,6 +80,14 @@ export function buildAxles(c: MobilityCtx, list: Axle[], hb: Bld): (t: number, m
     // static axle beam + suspension blocks
     if (a.zs.length > 1) hb.cyl(c.kit.metal, a.wr * 0.16, a.wr * 0.16, Math.abs(a.zs[1] - a.zs[0]), [a.x, a.wr, a.zs[0]], 'z', 6);
     else cbox(hb, c.kit.metal, a.wr * 0.3, a.wr * 0.3, a.w * 1.5, a.x, a.wr, a.zs[0], 0.01);
+    if (c.shape === 'wedge') for (const z of a.zs) {
+      const sign = Math.sign(z), hub = z - sign * a.w * 0.54;
+      for (const d of [-1, 1]) hb.strut(c.kit.mech, [a.x + d * 0.091, a.wr * 0.82, z * 0.42],
+        [a.x, a.wr, hub], 0.022, 0.017, 8);
+      hb.strut(c.kit.steel, [a.x, a.wr, hub], [a.x - 0.026, a.wr + 0.136, z * 0.65], 0.013, 0.013, 8);
+      hb.strut(c.kit.joint, [a.x - 0.012, a.wr + 0.059, z * 0.72],
+        [a.x - 0.026, a.wr + 0.136, z * 0.65], 0.029, 0.033, 10);
+    }
   }
   return (t, mv) => { for (const g of groups) g.rotation.z = -t * 6 * mv; };
 }

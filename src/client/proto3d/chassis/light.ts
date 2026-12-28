@@ -120,23 +120,33 @@ function scout(c: ChassisCtx): ChassisOut {
   both((s) => {
     const archY = Math.max(stance.yt, y0 + 0.139);
     const root: V3 = [0, archY, 0], scale: V3 = [L, 1, s * W];
-    // Long outer edge follows the front wheel. The rear fairing wraps inward to the narrower body.
-    castShell(b, kit.armor2, root, scale, [
-      [-0.541, -0.027, 0.025, 0.068, 0.345], [-0.407, -0.011, 0.086, 0.137, 0.366],
-      [-0.309, 0.004, 0.104, 0.145, 0.374], [-0.18, -0.026, 0.081, 0.104, 0.346],
-      [-0.079, -0.039, 0.023, 0.079, 0.261],
-    ]);
-    castShell(b, kit.shell, root, scale, [
-      [-0.509, 0.023, 0.047, 0.044, 0.377], [-0.386, 0.067, 0.119, 0.089, 0.39],
-      [-0.289, 0.069, 0.126, 0.092, 0.39], [-0.185, 0.056, 0.092, 0.057, 0.359],
-    ]);
-    castShell(b, kit.armor, root, scale, [
-      [0.062, -0.034, 0.036, 0.05, 0.253], [0.174, -0.019, 0.074, 0.084, 0.321],
-      [0.312, 0.004, 0.071, 0.101, 0.333], [0.393, -0.019, 0.05, 0.093, 0.328],
-      [0.474, -0.076, 0.003, 0.058, 0.286], [0.519, -0.096, -0.055, 0.035, 0.232],
-    ], 2.75);
-    beam(b, kit.joint, [X(0.18), archY + 0.033, s * Z(0.292)], [X(0.39), archY + 0.04, s * Z(0.271)], 0.028, 0.032);
-    beam(b, kit.armor2, [X(0.312), archY + 0.033, s * Z(0.288)], [X(0.464), brow, s * Z(0.216)], 0.055, 0.052);
+    // Thin articulated wheel arches free the tyre shoulders. The split
+    // between the axles exposes the side sill and the jacking points.
+    const crest = archY + 0.076;
+    const tread = (fore: boolean) => {
+      const axis = fore ? 0.31 : -0.31, z = fore ? 0.378 : 0.435;
+      const y = crest - (fore ? 0.017 : 0);
+      const stations: [number, number, number, number, number][] = [
+        [-0.191,-0.091,-0.059,0.049,z-0.044],[-0.121,-0.012,0.021,0.076,z],
+        [-0.058,0.008,0.037,0.079,z],[0.076,0.005,0.032,0.077,z],
+        [0.151,-0.045,-0.012,0.068,z-0.012],[0.186,-0.087,-0.054,0.041,z-0.027],
+      ];
+      castShell(b, kit.armor2, [X(axis), y, 0], scale, stations, 4);
+      for (const f of [-0.096,0.078]) {
+        const x = X(axis+f);
+        beam(b, kit.joint, [x,y0+0.054,s*Z(0.218)], [x,y+0.008,s*Z(z-0.037)], 0.039,0.024);
+      }
+    };
+    tread(true);
+    tread(false);
+    beam(b, kit.mech, [X(-0.31),y0+0.041,s*Z(0.306)], [X(0.256),y0+0.041,s*Z(0.244)], 0.084,0.091);
+    castShell(b,kit.armor,root,scale,[
+      [-0.474,-0.066,0.004,0.079,0.265],[-0.281,-0.054,0.087,0.106,0.278],
+      [-0.155,-0.044,0.101,0.107,0.251],[0.048,-0.046,0.074,0.09,0.219],
+      [0.285,-0.101,0.005,0.071,0.201],[0.476,-0.124,-0.077,0.038,0.174],
+    ],3.8);
+    b.strut(kit.joint,[X(-0.149),y0+0.046,s*Z(0.362)],[X(0.132),y0+0.054,s*Z(0.292)],0.012,0.012,8);
+    grille(b,kit,frame([X(-0.255),archY+0.087,s*Z(0.277)],UP),X(0.107),Z(0.085),0.01,4);
   });
   return {
     deckAt: H.deck, top: dk(0) + 0.03, custom: true, dressed: true,
@@ -213,12 +223,12 @@ function carriage(c: ChassisCtx): ChassisOut {
   const legs = !!stance.legs;
   keel(c, L * 0.3);
   // gun axle height: the wheel centre on wheels, otherwise just above the running gear
-  const ay = wheels ? wheelR(S) * 1.0 + 0.06 * (S - 1) : y0 + 0.08 * k;
+  const ay = wheels ? stance.y0 / 0.75 : y0 + 0.08 * k;
   const P = Math.max(stance.yt, ay + 0.1 * k) + 0.12 * k; // slewing ring top = the twist pivot
   // ---- axle: dark box beam between the wheels, drive motor drums at the hubs, armoured mudguards
   block(b, kit.mech, 0, ay - 0.08 * k, 0, 0.24 * k, (wheels ? 1.72 : 1.3) * k, 0.16 * k, { ch: 0.05 * k, bev: 0.015 * k });
   if (wheels) both((s) => {
-    const wr = wheelR(S);
+    const wr = ay;
     b.cylb(kit.joint, 0.1 * k, 0.16 * k, 0.012 * k, [0, ay, s * 0.86 * k - (s > 0 ? 0.16 * k : 0)], 'z', 10);
     // mudguard: a flat team plate over the tyre, sloped lips front and back, bone cap
     const z0 = 0.84 * k, z1 = 1.0 * k, gy = ay + wr + 0.05 * k;
@@ -271,32 +281,32 @@ function carriage(c: ChassisCtx): ChassisOut {
       block(t, kit.shell, 0.02 * k, 0.56 * k, cz + s * 0.03 * k, 0.26 * k, 0.09 * k, 0.03 * k, { top: [0.7, 0.8], ch: 0.02 * k, bev: 0.008 * k });
       t.cylb(kit.joint, 0.11 * k, 0.12 * k, 0.015 * k, [hp[0], hp[1], cz + (s > 0 ? -0.02 : -0.1) * k], 'z', 12);
       t.cyl(kit.mech, 0.06 * k, 0.06 * k, 0.36 * k, [hp[0], hp[1], s > 0 ? 0.3 * k : -0.66 * k], 'z', 8);
-      pbox(t, kit.glow, 0.3 * k, 0.025 * k, 0.012 * k, -0.06 * k, 0.2 * k, cz + s * 0.072 * k);
+      // A through axle must reach even narrow chain gun receivers.
+      t.cyl(kit.joint, 0.051*k, 0.051*k, 0.377*k, [hp[0],hp[1],s>0?0:-0.377*k], 'z', 10);
+      t.cylb(kit.metal,0.074*k,0.034*k,0.01*k,[hp[0],hp[1],s*0.719*k],s>0?'z':'-z',12);
       // equilibrator ram from the top carriage up to the cheek head
       piston(t, kit, [-0.36 * k, 0.12 * k, s * 0.5 * k], [-0.08 * k, 0.5 * k, s * 0.53 * k], 0.03 * k, 0.55, S >= 2);
-      // shield wing: hinged on the apron edge either side of the barrel slot, swept back past the wheel, its inner
-      // top a horn rising beside the gun; two-layer plate (team face, bone inner layer) on a dark backing
-      const a = 0.42, n: V3 = [Math.cos(a), 0.26, s * Math.sin(a)];
-      const F = frame([0.84 * k - Math.sin(a) * 0.33 * k, 0.22 * k, s * (0.34 + Math.cos(a) * 0.33) * k], n, [-n[2], 0, n[0]]);
-      // (local x runs outward-back along the wing, local z up the plate)
-      const wing: P2[] = [[-0.33 * k, -0.36 * k], [0.2 * k, -0.42 * k], [0.33 * k, -0.3 * k], [0.33 * k, 0.2 * k], [0.12 * k, 0.32 * k], [-0.2 * k, 0.36 * k], [-0.33 * k, 0.46 * k]];
-      plateStack(t, kit, kit.armor, F, wing, [
-        { inset: 0, thick: 0.045 * k, standoff: 0.025 * k },
-        { inset: 0.11 * k, thick: 0.025 * k, mat: kit.armor2, shift: [0.05 * k, -0.08 * k] },
-      ], { gap: 0.03 * k });
-      // bone edge cap along the horn and a glowing vision slit
-      t.g(new THREE.BoxGeometry(0.2 * k, 0.03 * k, 0.05 * k), kit.shell, sub(F, -0.24 * k, 0.1 * k, 0.4 * k, 0, 0, 0));
-      t.g(new THREE.BoxGeometry(0.22 * k, 0.03 * k, 0.025 * k), kit.glow, sub(F, 0.06 * k, 0.1 * k, 0.12 * k, 0, 0, 0));
-      // wing brace back to the cheek
-      beam(t, kit.mech, [0.3 * k, 0.24 * k, s * 0.62 * k], [0.64 * k, 0.24 * k, s * 0.62 * k], 0.07 * k, 0.1 * k);
+      // Folded blast deflectors rake back to the axle instead of a
+      // vertical wall across the sight line. Each sits on two stays.
+      const scale: V3 = [k,k,s*k];
+      castShell(t,kit.armor2,[0,0,0],scale,[
+        [0.101,-0.094,0.123,0.067,0.839],[0.343,-0.117,0.338,0.126,0.745],
+        [0.533,-0.083,0.378,0.141,0.608],[0.702,0.022,0.26,0.089,0.439],
+        [0.813,0.071,0.128,0.032,0.302],
+      ],3.9);
+      castShell(t,kit.armor,[0,0,0],scale,[
+        [0.282,0.036,0.167,0.012,0.896],[0.411,0.014,0.272,0.057,0.832],
+        [0.562,0.056,0.261,0.054,0.708],[0.72,0.112,0.181,0.026,0.498],
+      ]);
+      for (const y of [0.121,0.244]) beam(t,kit.mech,[0.159*k,y*k,s*0.532*k],
+        [0.482*k,(y+0.04)*k,s*0.667*k],0.078*k,0.072*k);
+      piston(t,kit,[0.3*k,0.179*k,s*0.482*k],[0.592*k,0.236*k,s*0.465*k],0.044*k,0.56,true);
     });
-    // centre apron under the barrel slot: a raked two-layer plate below the gun
-    const AF = frame([0.84 * k, -0.08 * k, 0], [1, 0.4, 0], [0, 0, 1]);
-    plateStack(t, kit, kit.armor, AF, [[-0.36 * k, -0.22 * k], [0.36 * k, -0.22 * k], [0.36 * k, 0.16 * k], [0.2 * k, 0.2 * k], [-0.2 * k, 0.2 * k], [-0.36 * k, 0.16 * k]], [
-      { inset: 0, thick: 0.04 * k, standoff: 0.02 * k },
-      { inset: 0.05 * k, thick: 0.025 * k, mat: kit.armor2, shift: [0, -0.02 * k] },
-    ], { gap: 0.02 * k });
-    both((s) => pbox(t, kit.lamp, 0.02 * k, 0.03 * k, 0.1 * k, 0.9 * k, -0.06 * k, s * 0.2 * k, [0, 0, -0.38]));
+    castShell(t,kit.mech,[0,0,0],[k,k,k],[
+      [0.213,-0.16,0.072,0.29],[0.54,-0.19,0.107,0.54],[0.806,-0.087,0.112,0.435],
+      [0.857,-0.046,0.028,0.311],
+    ],3.74);
+    grille(t,kit,frame([0.823*k,0.044*k,0],[1,0.49,0],ZA),0.465*k,0.113*k,0.035*k,4);
     // Optical director sits on the wing brace. Traverse crank and handgrip on the gunner's side.
     beam(t, kit.joint, [0.55 * k, 0.24 * k, -0.62 * k], [0.38 * k, 0.54 * k, -0.83 * k], 0.058 * k, 0.057 * k);
     sight(t, kit, [0.38 * k, 0.52 * k, -0.83 * k], 0.22 * k);
