@@ -101,6 +101,10 @@ function drone(c: ChassisCtx): AirOut {
   bladeAntenna(b, kit, -0.189, F.top(-0.189), 0, 0.047);
   const lift: Lift[] = [];
   sides(s => {
+    // Narrow staggered fork protects the forward rotors on a belly landing.
+    mantle(b,kit.armor,[[.098,-.003,.096,.016,.017],[.201,.006,.14,.037,.032],
+      [.328,.019,.153,.034,.026],[.451,-.017,.181,.009,.011]],1,cy,s);
+    knuckle(c,.209,cy-.005,.151*s,.022);
     // Deep airfoil shoulders transfer thrust to the centre keel. The aft
     // fans sit farther apart so the forward pair never masks their inlets.
     const canard: Station[] = [[0.312,cy,0.046,0.234,0.035],[0.27,cy,0.131,0.152,0.027],[0.25,cy-0.01,0.163,0.077,0.018]];
@@ -110,7 +114,7 @@ function drone(c: ChassisCtx): AirOut {
     mantle(b,kit.shell,[[-0.31,0.064,0.102,0.018,0.022],[-0.179,0.077,0.128,0.047,0.047],
       [0.013,0.073,0.126,0.045,0.052],[0.109,0.042,0.106,0.018,0.028]],1,cy,s);
     intake(b,kit,0.084,cy+0.074,s*0.131,0.056,0.039,0.065,{mat:kit.armor2});
-    fin(b,kit.armor2,[[-0.134,cy+0.086,s*0.109,0.167,0.012],[-0.261,cy+0.2,s*0.18,0.083,0.005]]);
+    fin(b,kit.armor2,[[-0.134,cy+0.086,s*0.109,0.167,0.012],[-.243,cy+.169,s*.195,.104,.012],[-.397,cy+.233,s*.246,.044,.006]]);
     b.cyl(kit.trim,0.024,0.021,0.034,[-0.328,cy+0.046,s*0.041],'-x',12);
     for (const [x,h,z,r,dir] of [[0.214,-0.009,0.257,0.093,s],[-0.19,0.056,0.342,0.108,-s]]) {
       const axis = s > 0 ? 'z' : '-z';
@@ -166,15 +170,18 @@ function gunship(c: ChassisCtx): AirOut {
   const sw: Station[] = [[0.413, cy - 0.028, 0.155, 0.657, 0.066], [0.305, cy - 0.077, 0.529, 0.421, 0.044], [0.212, cy - 0.112, 0.8, 0.261, 0.026]];
   sides((s) => {
     aeroWing(b, kit, mirrorSt(sw, s), { mat: kit.armor, flaps: [[0.4, 0.7]], stripe: [0.58, 0.64] });
-    const t = at(sw, 0.8);
-    const P = new Fuse([[t[0] + 0.06, t[1] - 0.01, 0.025, 0.025], [t[0] - 0.02, t[1] - 0.01, 0.045, 0.04], [t[0] - 0.3, t[1] - 0.01, 0.04, 0.035]], s * 0.81, SEC_BOX);
-    fuselage(b, kit.shell, P);
-    bx(b, kit.glow, 0.02, 0.016, 0.016, t[0] + 0.05, t[1] - 0.01, s * 0.81);
+    receiver(c,.19,cy-.111,s*.803,.961);
+    knuckle(c,.12,cy-.099,s*.724,.068);
+    aeroWing(b,kit,mirrorSt([[.312,cy-.094,.799,.416,.05],[.225,cy+.027,.94,.233,.031],
+      [.024,cy+.117,1.037,.096,.016]],s),{mat:kit.armor2});
+    mantle(b,kit.armor,[[.279,-.051,.194,.055,.047],[.64,.019,.234,.085,.065],
+      [.853,.016,.23,.067,.054],[1.221,-.083,.193,.021,.024]],1,cy,s);
+    intercooler(b,kit,.581,cy+.079,s*.244,.248,.086,.058);
   });
   // tail: tailplane with endplate fins, ventral fin with tail bumper
   sides((s) => {
-    aeroWing(b, kit, [[-1.12, cy + 0.08, 0, 0.26, 0.035], [-1.18, cy + 0.08, s * 0.4, 0.2, 0.026]], { mat: kit.armor, flaps: [[0.06, 0.36]] });
-    aeroFin(b, kit, [[-1.12, cy - 0.01, s * 0.4, 0.25, 0.022], [-1.26, cy + 0.27, s * 0.44, 0.15, 0.016]], { mat: kit.armor2, rudder: [0.1, 0.9], band: [0.6, 0.78] });
+    aeroWing(b, kit, [[-1.12, cy + 0.08, 0, 0.26, 0.035], [-1.29,cy+.126,s*.394,.24,.038]], { mat: kit.armor, flaps: [[0.06, 0.36]] });
+    aeroFin(b, kit, [[-1.18,cy-.035,s*.346,.261,.03],[-1.274,cy+.122,s*.391,.257,.033],[-1.558,cy+.361,s*.576,.12,.015]], { mat: kit.armor2, rudder: [0.1, 0.9], band: [0.6, 0.78] });
   });
   aeroFin(b, kit, [[-1.3, cy + 0.06, 0, 0.16, 0.02], [-1.38, cy - 0.12, 0, 0.1, 0.015]], { mat: kit.armor2 });
   bladeAntenna(b, kit, -0.6, F.top(-0.6) - 0.005, 0, 0.07);
@@ -246,6 +253,22 @@ function heavyheli(c: ChassisCtx): AirOut {
       [-0.827,0.137,0.409,0.219,0.186],[-0.527,0.093,0.409,0.194,0.159],
       [-0.373,0.051,0.362,0.089,0.093]],1,cy,s);
     b.cyl(kit.joint,0.11,0.084,0.119,[-1.931,cy+0.16,s*0.282],'-x',14);
+    // Tandem armoured sponsons swing clear of the cargo ramp. A raised
+    // tailplane bridges the engine mount and the hinge line on each side.
+    aeroWing(b,kit,mirrorSt([[-.577,cy+.18,.369,1.153,.142],[-1.11,cy+.18,.689,.744,.115],
+      [-1.391,cy+.21,.934,.357,.076]],s),{mat:kit.armor,flaps:[[.6,.85]]});
+    mantle(b,kit.armor2,[[-2.097,.253,.981,.048,.048],[-1.716,.21,.923,.137,.132],
+      [-1.202,.168,.834,.14,.138],[-.724,.079,.763,.042,.061]],1,cy,s);
+    knuckle(c,-1.42,cy+.214,s*1.02,.099);
+    intercooler(b,kit,-1.494,cy+.308,s*.892,.467,.174,.134);
+    aeroFin(b,kit,[[-1.39,cy+.274,s*.948,.535,.071],[-1.826,cy+.589,s*1.087,.203,.029]],
+      {mat:kit.shell,rudder:[.08,.8]});
+    if (!grav) {
+      mantle(b,kit.armor,[[.018,-.175,.744,.039,.061],[.47,-.129,.723,.124,.132],
+        [.957,-.141,.648,.121,.123],[1.336,-.204,.457,.042,.046]],1,cy,s);
+      b.strut(kit.joint,[.848,cy-.166,s*.42],[.697,cy-.149,s*.694],.079,.071,10);
+      intake(b,kit,1.037,cy-.1,s*.649,.155,.114,.285,{mat:kit.shell});
+    }
     // Swept outboard brace for the loaded rails.
     b.strut(kit.mech,[0.475,cy-0.101,s*0.425],[0.026,cy-0.169,s*0.716],0.041,0.031,8);
     wing(b,kit.armor2,mirrorSt([[0.49,cy-0.13,0.36,0.9,0.091],[0.057,cy-0.178,0.772,0.352,0.053]],s));
@@ -356,6 +379,17 @@ function bomberhull(c: ChassisCtx): AirOut {
   const lift: Lift[] = [];
   const front: V3 = [1.0, cy + 0.02, 1.145], rear: V3 = [-1.284, cy + 0.199, 1.492];
   sides((s) => {
+    // The forward splitter fairing shields the fan bearing. The aft
+    // bearing is carried by a long scissor arm under the tailplane.
+    mantle(b,kit.armor,[[.708,-.016,.6,.068,.078],[1.054,.035,.654,.135,.129],
+      [1.452,.074,.616,.111,.126],[1.912,.039,.538,.045,.068]],1,cy,s);
+    knuckle(c,1.01,cy+.031,s*.726,.11);
+    intercooler(b,kit,1.329,cy+.136,s*.623,.372,.123,.091);
+    mantle(b,kit.armor,[[-2.376,.381,.926,.058,.047],[-1.867,.281,.957,.149,.127],
+      [-1.238,.211,.931,.173,.176],[-.646,.144,.665,.074,.098]],1,cy,s);
+    knuckle(c,-1.297,cy+.215,s*1.023,.121);
+    aeroFin(b,kit,[[-1.532,cy+.308,s*.92,.62,.085],[-2.216,cy+.543,s*1.168,.296,.033]],
+      {mat:kit.shell,rudder:[.1,.82]});
     // canard stub to the front fan, rear wing to the rear fan
     aeroWing(b, kit, mirrorSt([[1.448, cy, 0.433, 0.895, 0.107], [1.273, cy, 0.69, 0.544, 0.081], [1.155, front[1] - 0.015, 0.836, 0.345, 0.055]], s), { mat: kit.shell });
     aeroWing(b, kit, mirrorSt([[-0.467, cy + 0.105, 0.371, 1.192, 0.112], [-0.697, cy + 0.161, 0.798, 0.958, 0.098], [-1.007, rear[1] - 0.023, 1.061, 0.517, 0.071]], s), { mat: kit.shell, flaps: [[0.45, 0.75]] });
@@ -429,9 +463,21 @@ function carrier(c: ChassisCtx): AirOut {
   }
   bx(b, kit.lamp, 0.03, 0.03, 0.36, 1.9, cy + 0.14, 0, [0, 0, 0.4]);
   // swept wing-hulls
-  const ws: Station[] = [[1.1, cy - 0.06, 0.5, 2.6, 0.36], [0.2, cy - 0.02, 1.9, 1.62, 0.24], [-0.4, cy + 0.04, 2.7, 1.05, 0.18]];
+  const ws: Station[] = [[1.1, cy - 0.06, 0.5, 2.6, 0.36], [.2,cy-.02,1.9,1.62,.24],
+    [-.379,cy+.019,2.309,.512,.142],[-.161,cy+.04,2.7,1.25,.18]];
   sides((s) => {
     aeroWing(b, kit, mirrorSt(ws, s), { mat: kit.shell, tip: 2.3, slat: [0.9, 2.5], flaps: [[0.9, 1.6], [1.7, 2.45]], stripe: [2.05, 2.18], walk: 1.6 });
+    // Outboard picket hulls on short necks. Individual cheek plates
+    // frame a clear longitudinal channel down the launch rail.
+    for (const d of [-1,1]) {
+      const z=2.72+d*.164;
+      mantle(b,kit.armor,[[-1.39,.086,z,.09,.082],[-.527,.142,z,.147,.13],
+        [.044,.114,z,.17,.136],[.728,.042,z,.111,.105],[1.264,-.083,z,.041,.054]],1,cy,s);
+      intercooler(b,kit,-.213,cy+.234,s*z,.606,.146,.109);
+    }
+    mantle(b,kit.joint,[[-.261,-.061,2.72,.051,.23],[.488,-.062,2.72,.051,.149],
+      [1.059,-.123,2.72,.029,.156]],1,cy,s);
+    knuckle(c,-.621,cy+.032,s*2.997,.157);
     // tip nacelle with intake and exhaust
     const N = nacelle(b, kit, 0.0, -1.5, cy + 0.04, s * 2.72, 0.22, { mat: kit.armor2 });
     soot(b, kit, N, -1.25, -1.5, s * 2.72, 0.06);
