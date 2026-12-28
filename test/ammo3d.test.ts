@@ -163,3 +163,22 @@ test('one formation draws detailed units in front and simplified units behind at
   assert.ok(active().includes(tpl.meshes[i].geometry));
   layer.dispose();
 });
+
+test('vehicles roll outward, aircraft bank inward and neither rotates the ground contact', () => {
+  const layer = new UnitLayer();
+  for (const [design, direction] of [[D('turn', 'warden', 'treads', ['twin120']), -1], [D('jet', 'strikejet', 'jet', ['guidedrocket']), 1]] as const) {
+    const rig = layer.acquire(design, 0);
+    rig.update(0);
+    const root = rig.root.matrix.clone();
+    const dir = () => rig.muzzleDir(0, new THREE.Vector3())!.y;
+    const initial = dir();
+    const tilt = () => new THREE.Vector3().setFromMatrixColumn(rig.turrets[0]!.yaw.matrixWorld, 1).normalize().z;
+    for (let j = 0; j < 8; j++) { rig.locomote(0.2, true, j * 0.05, 0.05, 0.2, 0, 0.08); rig.update(0.05); }
+    assert.ok(tilt() * direction > 0.01);
+    assert.deepEqual(rig.root.matrix, root);
+    rig.locomote(0, false, 0, 0.05); rig.update(0.05);
+    if (direction < 0) assert.ok(dir() < initial, 'nose dips under braking');
+    rig.update(3);
+    assert.ok(Math.abs(tilt()) < 1e-6);
+  }
+});

@@ -265,6 +265,9 @@ export class Rig {
   private barrel: number[] = [];
   /** hull rock from heavy guns: tilt vector (the top's displacement, radians, hull-local x fwd / z right) + velocity */
   private rk = [0, 0, 0, 0];
+  private speed = 0;
+  private lean = 0;
+  private bank = 0;
   /** per template node: seconds until a fired launcher's ammunition (Turret.ammo) shows again */
   private ammoT = new Map<number, number>();
 
@@ -316,6 +319,24 @@ export class Rig {
    *  in reverse). `turn` (rad this frame): walkers step round while turning on the spot. */
   locomote(dist: number, moving: boolean, t: number, dt: number, fwd = dist, lat = 0, turn = 0): void {
     const tpl = this.tpl;
+    // Load transfer: a short acceleration impulse compresses the rear suspension,
+    // braking loads the nose. Turning loads the outside track. Walkers and
+    // aircraft instead lean into the turn to keep their balance or bank.
+    if (dt > 0 && this.objs[tpl.bodyNode]) {
+      const limit = this.flying ? 18 : 6;
+      const signed = moving ? THREE.MathUtils.clamp(fwd / dt, -limit, limit) : 0;
+      const dv = signed - this.speed;
+      this.speed = signed;
+      const lateral = signed * turn / dt;
+      const follow = this.flying ? (this.jet ? 0.048 : 0.021) : tpl.walks ? 0.009 : -0.006;
+      const cap = this.flying ? (this.jet ? 0.61 : 0.21) : tpl.walks ? 0.063 : 0.048;
+      this.bank = THREE.MathUtils.clamp(lateral * follow, -cap, cap);
+      this.lean = this.flying ? (this.jet ? 0 : signed * 0.012) : tpl.walks ? signed * 0.012 : 0;
+      if (!tpl.walks && !this.flying && Math.abs(dv) > 0.01) {
+        this.rk[2] -= THREE.MathUtils.clamp(dv * 0.16, -0.58, 0.58);
+      }
+      if (signed || dv) this.dirty = true;
+    }
     let sign = 1;
     if (tpl.walks) {
       const sp = dt > 0 ? dist / dt : 0;
@@ -422,6 +443,7 @@ export class Rig {
       tu.spinV = tu.idleSpin;
       tu.cycle = tu.secondCycle = undefined;
     }
+    this.speed = this.lean = this.bank = 0;
     this.barrel.length = 0; this.rk.fill(0); this.ammoT.clear();
     this.settle = 2;
     this.dirty = false;
@@ -457,30 +479,32 @@ export class Rig {
     // Analytic damped oscillator on the sprung mass. The walk cycle, track
     // contact points, unit root and the sim transform never inherit the kick.
     const rk = this.rk;
-    if (rk[0] || rk[1] || rk[2] || rk[3]) {
+    if (this.lean || this.bank || rk[0] || rk[1] || rk[2] || rk[3]) {
       const body = this.objs[this.tpl.bodyNode]!;
-      const damping = this.tpl.walks ? 7.2 : 6.1;
-      const freq = this.tpl.walks ? 12.8 : 11;
+      const damping = this.flying ? 7 : this.tpl.walks ? 7.2 : 6.1;
+      const freq = this.flying ? 5 : this.tpl.walks ? 12.8 : 11;
       const decay = Math.exp(-damping * dt);
       const c = decay * Math.cos(freq * dt), s = decay * Math.sin(freq * dt) / freq;
       for (let i = 0; i < 2; i++) {
-        const x = rk[i], v = rk[i + 2];
-        rk[i] = x * c + (v + damping * x) * s;
+        const target = i === 0 ? this.lean : this.bank;
+        const x = rk[i] - target, v = rk[i + 2];
+        rk[i] = target + x * c + (v + damping * x) * s;
         rk[i + 2] = v * c - (damping * v + (freq * freq + damping * damping) * x) * s;
       }
       const angle = Math.hypot(rk[0], rk[1]);
       if (angle < 1e-4 && Math.abs(rk[2]) + Math.abs(rk[3]) < 1e-3) rk.fill(0);
-      const rest = this.tpl.unit.body;
-      body.quaternion.copy(rest.quaternion);
-      body.position.copy(rest.position);
+      // Read the immutable rest transform, never another rig's animation clock.
+      const rest = this.tpl.nodes[this.tpl.bodyNode];
+      body.quaternion.copy(rest.src.quaternion);
+      body.position.setFromMatrixPosition(rest.rel);
       if (angle > 1e-6 && (rk[0] || rk[1])) {
         body.quaternion.multiply(_q.setFromAxisAngle(_tmpV.set(rk[1] / angle, 0, -rk[0] / angle), angle));
         // Rotate about the suspension rather than the ground. Allow a small
         // rearward slide on the buffers and compress both sides on impact.
-        const pivot = this.tpl.midY * (this.tpl.walks ? 0.7 : 0.32);
+        const pivot = this.tpl.midY * (this.flying ? 1 : this.tpl.walks ? 0.7 : 0.32);
         body.position.x -= rk[0] * pivot;
         body.position.z -= rk[1] * pivot;
-        body.position.y -= angle * this.tpl.midY * 0.23;
+        if (!this.flying) body.position.y -= angle * this.tpl.midY * 0.23;
       }
     }
     this.root.updateMatrix();
@@ -653,7 +677,13 @@ function buildTemplate(design: Design, team: 0 | 1): Template {
   // flyers: a soft contact blob on the ground right under the airframe (the rig flies at flyHeight + 0.4 above its root,
   // see FieldView3D), so an aircraft over ground of its own tone still has a dark mark that says where it is, even when
   // crowded views switch the sun shadows off. Ground units get theirs from buildUnit.
+  let sprung = unit.body;
   if (unit.flying) {
+    // Rotate the complete aircraft, including wing stores, fans and rotor axes.
+    // The ground contact shadow stays on the unbanked root.
+    sprung = new THREE.Group();
+    sprung.add(...root.children);
+    root.add(sprung);
     const bs = bodyScale(unit.S);
     const blob = contactShadow(unit.L * 0.85, unit.W * 0.85);
     // (+0.065: clear of the ground through the +-0.05 cruise bob)
@@ -676,8 +706,8 @@ function buildTemplate(design: Design, team: 0 | 1): Template {
   walk(root, -1);
 
   // Keep the hull separate from the undercarriage on armed ground rigs.
-  const bodyNode = index.get(unit.body)!;
-  if (!unit.flying && unit.turrets.length) nodes[bodyNode].live = nodes[bodyNode].dyn = true;
+  const bodyNode = index.get(sprung)!;
+  if (unit.flying || unit.turrets.length) nodes[bodyNode].live = nodes[bodyNode].dyn = true;
   // turret rig nodes are live
   const turretNodes = new Map<number, number>();
   unit.turrets.forEach((tu, ti) => {
