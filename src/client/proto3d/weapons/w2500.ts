@@ -392,6 +392,10 @@ export function lens(C: WCtx): void {
     if (geoDetail() >= 1) ring(rc, kit.hazard, L * 0.76, 0, z, e * 0.57, e * 0.78, e * 0.11, 12);
     // A telescope with a stepped sunshade and an off-axis tracking optic.
     const tip = L * 0.8 + e * 2;
+    // Carry the final lens cell across the gap from the tapered jacket.
+    // Use a continuous tube at both levels of detail, including short lenses.
+    drum(rc, kit.joint, L * 0.74, 0, z, e * 0.59, tip - e * 0.76 - L * 0.74, 16);
+    ring(rc, kit.panel, L * 0.82, 0, z, e * 0.53, e * 0.745, e * 0.34, 14);
     aperture(C, tip, z, e * 0.93, kit.plasma);
     if (id === 'laser') {
       jacket(rc, kit.trim, L * 0.36, L * 0.81, e * 0.74, -e * 0.64, e * 0.66, e * 0.62);
@@ -677,7 +681,15 @@ export function artillery(C: WCtx): void {
     } else {
       // A cradle and two exposed guide cylinders under the barrel.
       // The outer ram sleeves stay fixed as their bright stems telescope.
-      const run = xl ? 0.518 : 0.424;
+      const siege = C.mod.id === 'doomsday';
+      const run = siege ? 0.61 : xl ? 0.518 : 0.424;
+      if (siege) {
+        // Individual armored recuperators rise above the shared breech.
+        drum(C.p, kit.trim, -L*0.08, R*1.89, z, R*0.71, L*0.44, 14);
+        drum(rc, kit.steel, L*0.28, R*1.89, z, R*0.39, L*0.24, 12);
+        jacket(rc, kit.panel, L*0.46, L*0.54, R*1.41, z, R*1.94, R*1.58);
+        for (const f of [0.12, 0.29]) band(C.p, kit.hull2, L*f, R*1.89, z, R*0.81, R*0.56, 14);
+      }
       sloft(C.p, kit.hull2, [[0.006, 1.81, 1.61], [0.16, 1.873, 1.626],
         [run * 0.699, 1.733, 1.488], [run, 1.312, 1.224]]
         .map(([x, h, w]) => rbox(x * L, 0, z, R * h, R * w, 16, 2.86)));
@@ -903,6 +915,13 @@ export function railDriver(C: WCtx): void {
     scope(p, kit, -l * 0.27, h * 0.76, 0, r * 0.097, r * 1.06, kit.glass);
   } else if (!xl) {
     for (const s of [-1, 1]) {
+      // The heavy rail carries external capacitor banks on its stationary
+      // cheeks. Leave the precision rifle's slender rails fully exposed.
+      const dz = s * a * 2.1;
+      sloft(p, kit.panel, [[0.04,0.93,0.81],[0.22,1.68,1.18],[0.44,1.47,1.09],[0.59,0.74,0.41]]
+        .map(([x,rh,rw])=>rbox(x*end,0,dz,rh*a,rw*a,12,3.4)));
+      drum(p, kit.trim, end*0.18, a*1.14, dz, a*0.66, end*0.26, 12);
+      for (const f of [0.24,0.38]) band(p, kit.steel, end*f, a*1.14, dz, a*0.71, a*0.31, 12);
       jacket(rc, kit.hull, base * 0.44, end * 0.44, 0, s * a * 1.44, a * 2.56, a * 1.25, 0.53);
       drum(rc, kit.steel, base, 0, s * a * 1.48, a * 0.28, end * 0.38, 10);
     }

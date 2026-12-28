@@ -70,7 +70,7 @@ scene.add(ground);
 function model(id) {
   const i = window.ids.indexOf(id), team = i % 2;
   const gun = guns[i - CHASSIS.length];
-  if (gun) return { root: buildTurret(gun, 4, makeKit(team), false, undefined, 2).yaw };
+  if (gun) return { root: buildTurret(gun, 4, makeKit(team), gun.visual === 'charge', undefined, 2).yaw };
   if (!designs[id]) throw Error('Missing review design for ' + id);
   const [mobility, weapons] = designs[id].split(':');
   const mounts = CHASSIS[i].mounts.map((_, j) => weapons.split(',')[j] ?? null);

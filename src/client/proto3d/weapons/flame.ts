@@ -14,8 +14,17 @@ export function flame(C: WCtx): void {
   // end and a slice of the pressure vessel show outside the receiver.
   const span = r * (heavy ? 0.51 : gel ? 0.413 : 0.302);
   const length = r * (heavy ? 1.28 : gel ? 1.009 : 0.773);
+  if (heavy) {
+    // Lift the heat exchanger clear of the twin pump housings.
+    jacket(p, kit.trim, -length*0.49, L*0.39, a*1.31, 0, a*0.91, a*2.7);
+    for (const side of [-1,1]) {
+      drum(p, kit.panel, -length*0.44, a*1.72, side*a*0.87, a*0.56, L*0.49, 14);
+      for (let i=0; i<5; i++) ring(p, kit.metal, L*(i*0.067-0.11), a*1.72,
+        side*a*0.87, a*0.51, a*0.72, a*0.16, 12);
+    }
+  }
   for (const s of [-1, 1]) {
-    const z = s * span, y = a * 0.61;
+    const z = s * span, y = a * (gel ? 1.16 : 0.61);
     const front = length * 0.218;
     capsule(p, kit.metal, front - length * 0.5, y, z, a * 0.731, length, 'x', 12);
     for (const x of [-0.533, -0.052]) {
