@@ -1,11 +1,11 @@
 // A common traverse bearing under a single gun or a matched pair. Keep the
 // large shapes at battle LOD. The outer cheeks carry the weapon's services.
-import { Group } from 'three';
+import { Group, Vector3 } from 'three';
 import type { ModuleDef } from '../../../shared/types.ts';
 import { Bld, geoDetail } from '../geo.ts';
 import type { Kit } from '../materials.ts';
 import type { Turret } from '../weapons3d.ts';
-import { director } from './field-kit.ts';
+import { director, intercooler } from './field-kit.ts';
 import { frame, hose, piston, recessPanel } from './hs-kit.ts';
 import { sight, weldedPlate } from './vehicle-fittings.ts';
 import { block } from './shapes.ts';
@@ -21,6 +21,13 @@ export function fitBattery(kit: Kit, mod: ModuleDef, main: Turret, mate?: Turret
   if (!armored && !mate && !rack) return;
   const b = new Bld(), r = main.r;
   const lift = mate ? r * 0.26 : 0;
+  if (hull === 'riot' && mod.visual === 'flamer') {
+    // Scale at the elevation pivot so recoil and muzzle markers stay aligned.
+    for (const gun of mate ? [main,mate] : [main]) {
+      gun.pitch.scale.multiply(new Vector3(1.31,1.51,1.26));
+      gun.pitch.position.y += .115*gun.r;
+    }
+  }
   if (mate) {
     // The motor is on the centreline. Slip both receivers sideways inside
     // that frame so traverse, elevation, recoil and ammo remain hierarchical.
@@ -83,11 +90,43 @@ function armoredCarriage(b: Bld, kit: Kit, gun: Turret, offset: number, siege: b
   const pivot = Math.max(.345*k, y);
   if (fine) b.simp = .0018;
   b.cylb(kit.joint, Math.min(.67,span*.86), .097*k, .012*k, [0,0,0], 'y', 36);
-  weldedPlate(b,kit.mech,[0,0,0],[k,k,span],[
-    [-back-.095,.084,.21,.59],[-back+.14,.042,.245,.88],
-    [-.73,.041,.222,1],[.287,.038,.187,.97],[.667,.069,.128,.59],
-  ]);
+  // A transverse pump and two runners leave the breeches open underneath.
+  // A single gun needs more clearance behind the long sliding receiver.
+  const pump = -(back - (offset ? .14 : -.02))*k;
+  const axis = (offset ? .328 : .199)*k;
+  b.cylb(kit.joint,.179*k,z*2,.021*k,[pump,axis,-z],'z',20);
+  if (offset) {
+    intercooler(b,kit,pump,.306*k,0,.671*k,.577*k,.276*k,true);
+    weldedPlate(b,kit.armor2,[0,0,0],[k,k,k],[
+      [-.64,.083,.279,.076],[-.28,.064,.439,.136],
+      [.13,.053,.423,.135],[.38,.111,.221,.076],
+    ]);
+    sight(b,kit,[-.093*k,.426*k,0],.294*k,kit.armor);
+  }
   for (const s of [-1,1] as const) {
+    weldedPlate(b,kit.mech,[0,0,s*(z-.12*k)],[k,k,s*k],[
+      [-back-.08,.087,.207,.113],[-back+.18,.042,.249,.224],
+      [-.44,.053,.225,.233],[.39,.09,.171,.139],
+    ]);
+    if (offset) {
+      const lane = s*offset;
+      weldedPlate(b,kit.metal,[0,0,lane],[k,k,s*k],[
+        [-back+.14,.138,.342,.135],[-back+.44,.121,.271,.16],
+        [-.39,.087,.185,.132],
+      ]);
+      b.cyl(kit.armor2,.215*k,.215*k,.256*k,[pump,axis,lane],'z',16);
+      if (fine) {
+        for (const d of [-.111,.111]) {
+          b.cyl(kit.steel,.229*k,.229*k,.036*k,[pump,axis,lane+d*k],'z',16);
+          b.cylb(kit.joint,.032*k,-pump-.338*k,.006*k,
+            [pump,.31*k,lane+d*k],'x',10);
+        }
+        hose(b,kit,[pump+.184*k,.452*k,s*.137*k],[-.28*k,.349*k,s*.093*k],
+          .035*k,.043,6,kit.trim);
+        hose(b,kit,[pump+.15*k,.386*k,s*.224*k],[-.22*k,.245*k,s*.138*k],
+          .028*k,.094,6,kit.metal);
+      }
+    }
     const outer = s*(z+.209*k);
     const side = s > 0 ? 'z' : '-z';
     // Fork with a tapered wraparound nose and a separate field-replaceable
