@@ -312,6 +312,25 @@ function needle(c: ChassisCtx): ChassisOut {
         [.131,.205,edge,.115,.117],[.505,.102,edge,.044,.075]],k,0,side);
       piston(t,kit,[-.182*k,.12*k,z],[.428*k,.088*k,z],.046*k,.57,true);
     });
+    // The cutting head reacts against a rearward pair of gas springs.
+    // Separate fork cheeks leave daylight either side of the gearbox.
+    both(s => {
+      const edge = paired ? spread/k : .235;
+      const pos = (x:number,y:number,z:number): V3 => [x*k,y*k,s*z*k];
+      mantle(t,kit.armor2,[[-1.081,.607,.53,.061,.068],[-.912,.579,.479,.161,.128],
+        [-.527,.454,.379,.163,.149],[-.213,.332,edge,.085,.111]],k,0,s);
+      mantle(t,kit.armor,[[-1.043,.721,.532,.042,.073],[-.808,.724,.452,.091,.137],
+        [-.594,.633,.363,.093,.132],[-.361,.503,.235,.05,.11]],k,0,s);
+      piston(t,kit,pos(-.87,.507,.553),pos(-.096,.311,edge+.115),.049*k,.6,fineFor(c.S));
+      t.cylb(kit.joint,.093*k,.151*k,.012*k,pos(-1.123,.612,.524),'x',16);
+      t.cylb(kit.mech,.061*k,.018*k,.003*k,pos(-1.129,.612,.524),'x',16);
+      if (fineFor(c.S)) {
+        grille(t,kit,frame(pos(-.829,.789,.454),[.31,1,.1*s],[1,0,-.33*s]),.216*k,.142*k,.034*k,4);
+        cableBundle(t,kit,pos(-.782,.482,.437),pos(-.357,.173,.224),.021*k,[0,0,1],2,.113*k);
+      }
+      armorPlate(t,kit,kit.shell,frame(pos(-.134,.389,edge+.116),[0,.21,s],[1,-.596,0]),
+        trapP(.337*k,.204*k,.118*k,.045*k),.046*k);
+    });
     if (paired) collar(t,kit,x,.144*k,-spread,podR[0],.052*k,20);
     return [[x,y,spread],[x,.144*k,-spread]];
   };
@@ -380,6 +399,24 @@ function outrider(c: ChassisCtx): ChassisOut {
         block(t,kit.mech,.004*u,.166*u,side*spread,1.227*u,.911*u,.331*u,
           {ch:.183*u,top:[.889,.87],bev:.025*u});
         collar(t,kit,0,base,side*spread,r2,.409*u,24);
+      }
+    });
+    // Split stabilisers reach past the nose. With two guns the rails
+    // move outboard of the two receivers and drop below their slides.
+    both(s => {
+      const z = twin ? spread/u + .392 : .867;
+      const pos = (x:number,y:number,dz:number): V3 => [x*u,y*u,s*(z+dz)*u];
+      mantle(t,kit.mech,[[-.093,.235,z-.211,.091,.197],[.347,.258,z,.171,.201],
+        [1.065,.187,z+.106,.109,.136],[1.64,.112,z+.041,.069,.09]],u,0,s);
+      mantle(t,kit.armor,[[.181,.328,z-.071,.081,.182],[.548,.365,z+.071,.153,.213],
+        [.967,.347,z+.123,.131,.205],[1.374,.23,z+.08,.09,.139],[1.654,.154,z+.041,.033,.101]],u,0,s);
+      mantle(t,kit.shell,[[.941,.236,z+.265,.064,.077],[1.191,.179,z+.222,.108,.097],
+        [1.649,.091,z+.141,.056,.064],[1.78,.054,z+.084,.031,.038]],u,0,s);
+      jointDrum(t,kit,pos(.436,.231,.212),.132*u,.127*u,'z');
+      piston(t,kit,pos(.503,.198,.213),pos(1.359,.139,.197),.051*u,.641,fine);
+      if(fine) {
+        grille(t,kit,frame(pos(.784,.487,.113),[.093,1,0]),.319*u,.227*u,.044*u,5);
+        cableBundle(t,kit,pos(.306,.271,.179),[-.263*u,.28*u,s*(twin?.938:.91)*u],.022*u,[0,1,0],2,.109*u);
       }
     });
     if (!twin) collar(t,kit,0,base,0,heroR,.35*u,24);
