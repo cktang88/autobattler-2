@@ -737,18 +737,40 @@ export function railDriver(C: WCtx): void {
       drum(p, kit.steel, x + h * 0.025, h * 0.23 * side, z, h * 0.026, h * 0.04, 6);
     }
   }
-  jacket(p, kit.hull, -l * 0.64, -l * 0.22, 0, 0, h * 1.16, pack * 2.26, 1);
-  jacket(p, kit.panel, -l * 0.2, base, 0, 0, h * 1.12, pack * 2.22, 0.91);
-  jacket(p, kit.trim, base - l * 0.065, base + a * 1.3, 0, 0, h * 0.99, pack * 2.06);
+  // Split breech, with a longitudinal channel between the two removable
+  // insulating shells. The cheeks taper out to the guide rods instead of
+  // spanning the full width of the yoke from end to end.
+  const fine = geoDetail() >= 1;
   for (const s of [-1, 1]) {
-    const side = s * (pack + w * 0.086);
-    cbox(p, kit.hull2, -l * 0.1, -h * 0.06, side, l * 0.84, h * 0.86, w * 0.31, h * 0.1, undefined, 0.78);
-    cbox(p, kit.hull, -l * 0.14, h * 0.07, side + s * w * 0.098, l * 0.65, h * 0.74, w * 0.24, h * 0.09, undefined, 0.81);
-    if (geoDetail() >= 1) {
-      bx(p, kit.panel, -l * 0.3, h * 0.075, side + s * w * 0.213, l * 0.053, h * 0.52, w * 0.039, [0, 0, -0.26]);
-      cbox(p, kit.trim, -l * 0.418, h * 0.577, s * pack * 0.47, l * 0.24, h * 0.044, pack * 0.34);
+    const shell = (x: number, y: number, z: number, rh: number, rw: number) =>
+      rbox(l * x, y * h, s * z * pack, rh * h, rw * pack, fine ? 16 : 10, 2.84);
+    sloft(p, kit.hull2, [
+      shell(-0.68, 0, 0.49, 0.43, 0.46), shell(-0.59, 0.04, 0.59, 0.56, 0.574),
+      shell(-0.39, 0.09, 0.64, 0.59, 0.544), shell(-0.33, 0.077, 0.64, 0.558, 0.51),
+    ]);
+    sloft(p, kit.hull, [
+      shell(-0.315, 0.065, 0.604, 0.548, 0.524), shell(-0.266, 0.091, 0.62, 0.59, 0.55),
+      shell(0.053, 0.041, 0.612, 0.556, 0.55), shell(0.298, 0.018, 0.53, 0.53, 0.497),
+      shell(0.407, 0.018, 0.53, 0.409, 0.398),
+    ]);
+    // Outer shock strut descends into a tapered heel under the accelerator.
+    const side = s * (pack + w * 0.145);
+    p.strut(kit.joint, [-l * 0.51, -h * 0.17, side], [l * 0.37, -h * 0.22, side], h * 0.147, h * 0.087, 12);
+    sloft(p, kit.panel, [
+      shell(-0.381, -0.06, 1.075, 0.26, 0.108), shell(-0.119, -0.041, 1.241, 0.474, 0.241),
+      shell(0.119, -0.079, 1.232, 0.42, 0.242), shell(0.32, -0.198, 1.176, 0.279, 0.194),
+      shell(xl ? 0.574 : 0.443, -0.234, 0.85, 0.109, 0.134),
+    ]);
+    if (!fine) continue;
+    // Angled heat rejection vanes between the two insulator groups.
+    for (let i = 0; i < 5; i++) {
+      bx(p, kit.trim, l * (-0.495 + 0.027 * i), h * (0.655 + 0.005 * i), s * pack * 0.639,
+        l * 0.014, h * 0.065, pack * 0.471, [0, 0, 0.42]);
     }
+    cable(p, kit.joint, [rear, 0, s * pack * 0.821], [-l * 0.17, h * 0.171, side],
+      h * 0.046, [0, h * 0.215, s * w * 0.166], 8);
   }
+  jacket(p, kit.trim, base - l * 0.065, base + a * 1.3, 0, 0, h * 0.99, pack * 2.06);
   if (rifle) {
     jacket(p, kit.trim, -l * 0.34, l * 0.24, h * 0.56, 0, r * 0.12, r * 0.23);
     scope(p, kit, -l * 0.27, h * 0.76, 0, r * 0.097, r * 1.06, kit.glass);
@@ -763,21 +785,32 @@ export function railDriver(C: WCtx): void {
   for (const z of twin ? [-axis, axis] : [0]) {
     jacket(rc, kit.steel, base - a, base + a * 2.7, 0, z, a * 3.36, a * 2.24);
     jacket(rc, kit.hull2, base + a * 1.9, base + a * 4.4, 0, z, a * 3.55, a * 2.38, 0.88);
-    // Continuous dark web closes the bore. Recess the current collectors
-    // into its two sides, well below the chamfered edges of the upper and lower spars.
+    // Two exposed conductors bridge the acceleration gap. Short shoes
+    // carry the load across the opening, leaving daylight down the barrel.
     const start = base + a * 2;
     const span = end - start, mid = start + span / 2;
-    bx(rc, kit.trim, mid - a * 0.46, 0, z, span - a * 0.92, a * 1.38, a * 0.81);
     for (const s of [-1, 1]) {
-      jacket(rc, kit.panel, start, end - a * 0.56, s * a * 0.996, z, a * 0.93, a * 1.88, 0.85);
-      bx(rc, kit.metal, mid - a * 0.38, s * a * 0.546, z, span - a * 0.76, a * 0.212, a * 1.44);
-      if (geoDetail() >= 1) bx(rc, kit.fitting, mid - a * 0.55, 0, z + s * a * 0.437, span - a * 1.1, a * 0.173, a * 0.114);
+      const spar = (f: number, rise: number, height: number, width: number) =>
+        rbox(start + span * f, s * a * rise, z, height * a, width * a, 10, 3.42);
+      sloft(rc, kit.panel, [
+        spar(0, 1.11, 0.536, 0.951), spar(0.15, 1.13, 0.559, 0.97),
+        spar(0.374, 1.046, 0.446, 0.768), spar(0.652, 0.962, 0.364, 0.681),
+        spar(0.898, 0.985, 0.402, 0.749), spar(0.975, 1, 0.371, 0.719),
+      ]);
+      bx(rc, kit.metal, mid - a * 0.38, s * a * 0.502, z, span - a * 0.76, a * 0.238, a * 1.21);
+      if (fine) {
+        for (const side of [-1, 1]) {
+          bx(rc, kit.fitting, mid - a * 0.55, s * a * 0.593, z + side * a * 0.591,
+            span - a * 1.1, a * 0.103, a * 0.093);
+        }
+      }
     }
-    // Two load-bearing clamps and a short hollow muzzle shoe. Both lips
-    // project beyond the dark liner, leaving a visible rectangular throat.
     for (const f of [0.28, 0.76]) {
       const x = start + span * f;
-      jacket(rc, kit.hull2, x - a * 0.53, x + a * 0.53, 0, z, a * 3.16, a * 2.06, 1);
+      const wh = f < 0.5 ? 1.02 : 0.877;
+      sloft(rc, kit.hull2, [[-0.761, 1.433, 0.88], [-0.467, 1.68, 1.04],
+        [0.354, 1.64, 1.02], [0.745, 1.455, 0.91]]
+        .map(([dx, ry, rz]) => rbox(x + dx * a, 0, z, a * wh * ry, a * wh * rz, 12, 3.57)));
     }
     for (const s of [-1, 1]) {
       cbox(rc, kit.steel, end - a * 0.98, s * a * 0.996, z, a * 1.96, a * 0.98, a * 1.83, a * 0.21);
