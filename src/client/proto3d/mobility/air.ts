@@ -57,17 +57,16 @@ function blurDisc(R: number): THREE.Mesh {
  *  washing out from root pitch to a near-flat tip, a dark root cuff and a painted tip band */
 function blade(b: Bld, kit: Kit, R: number, chord: number, r0: number, m: THREE.Matrix4, pitch = 0.26) {
   const rings: V3[][] = [];
-  for (const f of [0, 0.3, 0.78, 1]) {
+  for (const f of [0, 0.3, 0.84, 0.94, 1]) {
     const z = r0 + (R - r0) * f, c = chord * (f < 0.3 ? 0.8 + f * 0.66 : 1 - 0.3 * (f - 0.3)), t = chord * 0.12 * (1 - 0.45 * f), a = pitch * (1 - 0.85 * f);
     const ca = Math.cos(a), sa = Math.sin(a);
     const pts: [number, number][] = [[c * 0.5, 0], [c * 0.2, t], [-c * 0.35, t * 0.55], [-c * 0.5, 0], [-c * 0.35, -t * 0.35], [c * 0.2, -t * 0.55]];
-    rings.push(pts.map(([x, y]) => [x * ca - y * sa, x * sa + y * ca, z] as V3));
+    rings.push(pts.map(([x, y]) => [x * ca - y * sa - chord * Math.max(0, f - 0.84) ** 2 * 26, x * sa + y * ca, z] as V3));
   }
   b.loft(kit.trim, rings, true, true, m);
   // root cuff + grip
   b.g(new THREE.BoxGeometry(chord * 0.75, chord * 0.32, (R - r0) * 0.1), kit.metal, m.clone().multiply(mtx([0, 0, r0 + (R - r0) * 0.03])));
-  // painted tip band
-  b.g(new THREE.BoxGeometry(chord * 0.9, chord * 0.1, (R - r0) * 0.06), kit.hazard, m.clone().multiply(mtx([chord * 0.05, 0, R - (R - r0) * 0.04], [0, 0, pitch * 0.15])));
+  b.g(new THREE.BoxGeometry(chord * 0.52, chord * 0.36, r0 * 0.74), kit.mech, m.clone().multiply(mtx([0, 0, r0 * 0.76])));
 }
 
 interface Spinner { g: THREE.Object3D; spd: number; axis: 'y' | 'z' }
@@ -167,17 +166,16 @@ export function buildLift(root: THREE.Group, kit: Kit, lift: Lift[]): (t: number
         const len = l.len ?? r * 1.6;
         // engine can (dark), convergent nozzle petals (gunmetal) flaring out to the exit, black liner, turbine face
         // with a hot core deep inside and a hot flame-holder ring
-        b.lathe(kit.trim, [[r * 1.02, 0], [r * 1.12, len * 0.5], [r * 1.12, len], [0, len]], [x + len, y, z], '-x', 12);
+        b.lathe(kit.trim, [[r * 1.02, 0], [r * 1.12, len * 0.5], [r * 0.89, len], [r * 0.81, len], [r * 0.88, len * 0.46], [0, len * 0.46]], [x + len, y, z], '-x', 12);
         const np = r < 0.09 ? 10 : 14;
         for (let i = 0; i < np; i++) {
           const a = (i / np) * Math.PI * 2;
-          const m = new THREE.Matrix4().makeTranslation(x + len * 0.18, y, z)
+          const m = new THREE.Matrix4().makeTranslation(x + len * 0.22, y, z)
             .multiply(new THREE.Matrix4().makeRotationX(a))
             .multiply(new THREE.Matrix4().makeTranslation(0, r * 0.98, 0))
-            .multiply(new THREE.Matrix4().makeRotationZ(0.1));
+            .multiply(new THREE.Matrix4().makeRotationZ(Math.atan2(r * 0.23, len * 0.5)));
           b.g(new THREE.BoxGeometry(len * 0.62, r * 0.07, ((Math.PI * 2 * r) / np) * 1.02), kit.metal, m);
         }
-        b.lathe(kit.trim, [[r * 0.9, len * 0.85], [r * 0.9, -len * 0.02]], [x + len, y, z], '-x', 10);
         b.cyl(kit.hot, r * 0.7, r * 0.55, len * 0.02, [x + len * 0.62, y, z], '-x', 10);
         b.cylb(kit.hot, r * 0.42, len * 0.04, r * 0.01, [x + len * 0.45, y, z], '-x', 8);
         const fl = new THREE.Group();

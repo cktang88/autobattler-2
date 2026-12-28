@@ -18,7 +18,7 @@
 // FRAME: hull-local, +x nose, +y up, +z right. Fuselage stations are [x, cy, ry, rz] ordered nose (high x) -> tail.
 
 import * as THREE from 'three';
-import { Bld, mtx, type MatLike, type P2, type V3 } from '../geo.ts';
+import { Bld, geoDetail, mtx, type MatLike, type P2, type V3 } from '../geo.ts';
 import type { Kit } from '../materials.ts';
 
 /** plain 12-triangle box (small parts: no bevel, so detail stays cheap) */
@@ -146,9 +146,23 @@ export function canopy(b: Bld, kit: Kit, x0: number, x1: number, yb: number, w: 
   hoop(rake, 1, 1, t * 1.3);
   const n = o.bows ?? 1;
   for (let i = 1; i <= n; i++) { const f = rake + ((0.86 - rake) * i) / (n + 1); hoop(f, 0.98 - (f - 0.6) * 0.6 * +(f > 0.6), 1, t); }
-  // centre spine over the glazing, sills along both sides
-  bx(b, fm, L * (1 - rake) * 0.9, t * 0.6, t * 0.9, x0 - L * (rake + (1 - rake) * 0.45), yb + h + 0.004, cz);
-  for (const s of [-1, 1]) bx(b, fm, L * 1.02, t * 0.9, t * 1.1, x0 - L / 2, yb + t * 0.3, cz + s * (w * 0.9));
+  const crest = prof.map(([f, hh]) => [x0 - f * L, yb + h * hh, cz] as V3);
+  for (let i = 1; i < crest.length; i++) b.strut(fm, crest[i-1], crest[i], t * 0.4, t * 0.4, 5);
+  for (const s of [-1, 1]) {
+    const sill = prof.map(([f,,ww]) => [x0 - f * L, yb, cz + s * w * ww] as V3);
+    for (let i = 1; i < sill.length; i++) b.strut(kit.joint, sill[i-1], sill[i], t * 0.7, t * 0.7, 5);
+  }
+}
+
+/** Recessed heat exchanger, pitched vanes and longitudinal stiffening rails. */
+export function louvres(b: Bld, kit: Kit, x: number, y: number, z: number, l: number, w: number, count = 5): void {
+  const pitch = l / count, t = Math.min(w * 0.09, pitch * 0.4);
+  bx(b, kit.mech, l, t * 2, w, x, y, z);
+  if (geoDetail() < 1) return;
+  for (let i = 0; i < count; i++) {
+    bx(b, kit.joint, pitch * 0.65, t * 0.48, w * 0.94, x - l / 2 + pitch * (i + 0.5), y + t, z, [0, 0, 0.46]);
+  }
+  for (const side of [-1, 1]) bx(b, kit.armor, l * 1.04, t * 2.6, t, x, y, z + side * w / 2);
 }
 
 /** Intake: a lipped box duct facing +x at (x, y, z), w wide (z) by h tall, len long, with a black duct face, a raised
@@ -159,14 +173,16 @@ export function intake(b: Bld, kit: Kit, x: number, y: number, z: number, w: num
   const r = h * ramp;
   // duct body: lofted box from the lip back, narrowing into the fuselage
   const sec = (xx: number, k: number, rk: number): V3[] => [[xx + rk, y - h / 2 * k, z - w / 2 * k], [xx + rk, y - h / 2 * k, z + w / 2 * k], [xx, y + h / 2 * k, z + w / 2 * k], [xx, y + h / 2 * k, z - w / 2 * k]];
-  b.loft(mat, [sec(x, 1, -r), sec(x - len * 0.5, 0.98, -r * 0.5), sec(x - len, 0.82, 0)]);
+  b.loft(mat, [sec(x, 1, -r), sec(x - len * 0.5, 0.98, -r * 0.5), sec(x - len, 0.82, 0)], false, true);
   // lip frame (4 bars) and the black duct face just inside
   const t = Math.min(w, h) * 0.12;
-  bx(b, kit.mech, t * 1.1, h * 0.84, w * 0.84, x - t * 1.4 - r * 0.5, y, z, [0, 0, Math.atan2(r, h)]);
+  bx(b, kit.mech, t * 1.1, Math.hypot(h, r) * 0.98, w * 0.98, x - t * 1.4 - r * 0.5, y, z, [0, 0, -Math.atan2(r, h)]);
   for (const s of [-1, 1]) {
     bx(b, mat, t * 1.4, t, w + t * 0.4, x - (s < 0 ? r : 0) + t * 0.2, y + s * (h / 2 - t * 0.3), z);
-    bx(b, mat, t * 1.4, h + t * 0.2, t, x - r * 0.5 + t * 0.2, y, z + s * (w / 2 - t * 0.3), [0, 0, Math.atan2(r, h)]);
+    bx(b, mat, t * 1.4, Math.hypot(h, r) + t * 0.2, t, x - r * 0.5 + t * 0.2, y, z + s * (w / 2 - t * 0.3), [0, 0, -Math.atan2(r, h)]);
   }
+  if (geoDetail() >= 1) for (const k of [-0.22, 0, 0.22])
+    bx(b, kit.joint, t, t * 0.34, w * 0.94, x - t * 0.7 - r * (0.5 - k), y + h * k, z);
   if (side && o.splitter !== false) {
     // splitter plate: thin plate between the intake and the fuselage, standing off on two little posts
     const pz = z + side * (w / 2 + t * 1.2);
@@ -178,8 +194,12 @@ export function intake(b: Bld, kit: Kit, x: number, y: number, z: number, w: num
 /** round engine intake facing +x (nacelles): lip ring + black face + a hub spinner */
 export function roundIntake(b: Bld, kit: Kit, x: number, y: number, z: number, r: number, lipMat?: MatLike): void {
   b.lathe(lipMat ?? kit.shell, [[r * 0.8, 0], [r, r * 0.12], [r * 1.02, r * 0.35], [r * 0.82, r * 0.38], [r * 0.78, r * 0.05]], [x - r * 0.3, y, z], 'x', 12);
-  b.cyl(kit.mech, r * 0.8, r * 0.8, r * 0.04, [x - r * 0.42, y, z], '-x', 10);
-  b.lathe(kit.joint, [[0, 0], [r * 0.24, 0], [0, r * 0.3]], [x - r * 0.44, y, z], 'x', 8);
+  b.cyl(kit.mech, r * 0.8, r * 0.8, r * 0.04, [x - r * 0.19, y, z], '-x', 10);
+  if (geoDetail() >= 1) for (let i = 0; i < 12; i++) {
+    const a = Math.PI * i / 6;
+    bx(b, kit.joint, r * 0.07, r * 0.55, r * 0.06, x - r * 0.15, y + r * 0.48 * Math.cos(a), z + r * 0.48 * Math.sin(a), [a, 0, 0]);
+  }
+  b.lathe(kit.joint, [[0, 0], [r * 0.24, 0], [0, r * 0.3]], [x - r * 0.18, y, z], 'x', 8);
 }
 
 /** blade antenna (small swept fin) standing on y, along x */
@@ -262,18 +282,20 @@ export function splitAt(st: Station[], z: number, key: 1 | 2 = 2): [Station[], S
  *  by e with thickness th (stripes, walkway lines, hinge gaps, control surfaces, slats) */
 export function wingSkin(b: Bld, mat: MatLike, st: Station[], z0: number, z1: number, f0: number, f1: number, o: { e?: number; th?: number; bottom?: boolean; up?: 'y' | 'z'; side?: number } = {}): void {
   const up = o.up ?? 'y', key = up === 'y' ? 2 : 1;
-  const surf = o.bottom ? BOT : TOP, sg = o.bottom ? -1 : 1;
+  const sg = o.bottom || o.side === -1 ? -1 : 1, surf = sg < 0 ? BOT : TOP;
   const fs = [f0, ...TOP.map((p) => p[0]).filter((f) => f > f0 + 1e-3 && f < f1 - 1e-3), f1];
   const ring = (s: number) => {
     const [lx, y, z, c, t] = stAt(st, s, key);
     const e = o.e ?? Math.max(0.002, t * 0.06), th = o.th ?? Math.max(0.003, t * 0.08);
     const pt = (f: number, d: number): V3 => {
       const n = prof(surf, f) * t + sg * d;
-      return up === 'y' ? [lx - f * c, y + n, z] : [lx - f * c, y, z + n * (o.side ?? 1)];
+      return up === 'y' ? [lx - f * c, y + n, z] : [lx - f * c, y, z + n];
     };
     return [...fs.map((f) => pt(f, e + th)), ...fs.slice().reverse().map((f) => pt(f, e))];
   };
-  b.loft(mat, [ring(z0), ring(z1)]);
+  // Carry the skin through each crank, including the sawtooth bomber trailing edge.
+  const between = st.map(q => Math.abs(q[key])).filter(v => v > Math.abs(z0) + 1e-5 && v < Math.abs(z1) - 1e-5);
+  b.loft(mat, [z0, ...between, z1].map(ring));
 }
 
 export interface WingOpts {
@@ -305,14 +327,29 @@ export function aeroWing(b: Bld, kit: Kit, st: Station[], o: WingOpts = {}): voi
     b.loft(o.tipMat ?? kit.armor, outer.map(([x, y, z, c, t]) => foil([x, y, z], c, t)));
   } else b.loft(mat, st.map(([x, y, z, c, t]) => foil([x, y, z], c, t)));
   const gap = (z0: number, z1: number, f0: number, f1: number) => wingSkin(b, kit.mech, st, s * z0, s * z1, f0, f1, { th: 0.002 });
-  if (o.slat) { gap(o.slat[0], o.slat[1], 0.13, 0.15); }
+  if (o.slat) {
+    const [a, c] = o.slat;
+    gap(a, c, 0.13, 0.15);
+    if (geoDetail() >= 1) for (let i = 0; i < 3; i++) {
+      const step = (c - a) / 3;
+      wingSkin(b, kit.armor, st, a + step * (i + 0.02), a + step * (i + 0.98), 0.008, 0.126);
+    }
+  }
   for (const [z0, z1] of o.flaps ?? []) {
+    // Fair the pushrod into the lower surface at each flap track.
+    if (geoDetail() >= 1 && z1 - z0 > 0.16) for (const k of [0.18, 0.82]) {
+      const [x, y, z, c, t] = stAt(st, z0 + k * (z1 - z0));
+      const r = Math.min(t * 0.55, c * 0.06);
+      const joint: V3 = [x - c * 0.74, y - t * 0.42, z];
+      b.strut(kit.armor, [x - c * 0.48, y - t * 0.3, z], joint, r * 0.45, r, 6);
+      b.strut(kit.joint, joint, [x - c * 1.06, y - t * 0.24, z], r, r * 0.26, 6);
+    }
     // hinge gap line + raised control surface + end gaps
     gap(z0, z1, 0.72, 0.745);
     wingSkin(b, mat, st, s * (z0 + 0.01), s * (z1 - 0.01), 0.75, 0.99, {});
     gap(z0, z0 + 0.012, 0.74, 1); gap(z1 - 0.012, z1, 0.74, 1);
   }
-  if (o.stripe) wingSkin(b, kit.accent, st, s * o.stripe[0], s * o.stripe[1], 0.04, 0.7, {});
+  if (o.stripe) wingSkin(b, kit.armor2, st, s * o.stripe[0], s * o.stripe[1], 0.04, 0.7, {});
   if (o.walk) { gap(zr + 0.01, o.walk, 0.2, 0.22); gap(zr + 0.01, o.walk, 0.55, 0.57); }
   if (o.lights) { const [lx, y, , c, t] = stAt(st, zt * 0.999); tipLightsOne(b, kit, lx - c * 0.25, y + t * 0.2, s * zt, o.lights, s); }
 }
@@ -332,7 +369,7 @@ export function aeroFin(b: Bld, kit: Kit, st: Station[], o: { mat?: MatLike; rud
       const [a, c] = o.rudder;
       wingSkin(b, kit.mech, st, y0 + hgt * a, y0 + hgt * c, 0.7, 0.72, { up: 'z', side, th: 0.002 });
     }
-    if (o.band) wingSkin(b, kit.accent, st, y0 + hgt * o.band[0], y0 + hgt * o.band[1], 0.08, 0.68, { up: 'z', side });
+    if (o.band) wingSkin(b, kit.armor2, st, y0 + hgt * o.band[0], y0 + hgt * o.band[1], 0.08, 0.68, { up: 'z', side });
   }
   if (o.beacon) { const [lx, yy, z, c] = st[st.length - 1]; bx(b, kit.lamp, o.beacon * 1.4, o.beacon, o.beacon, lx - c * 0.5, yy + o.beacon * 0.3, z); }
 }
