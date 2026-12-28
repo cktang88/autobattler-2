@@ -18,7 +18,7 @@ import type { Kit } from '../materials.ts';
 import { registerChassis, type ChassisCtx, type ChassisOut, type MountSpec } from './registry.ts';
 import { beam, block, both, collar } from './shapes.ts';
 import { frustum, ngon, place, XBld } from './tanks-kit.ts';
-import { fineFor, frame, jointDrum, piston, recessPanel } from './hs-kit.ts';
+import { armorPlate, fineFor, frame, jointDrum, piston, recessPanel, trapP } from './hs-kit.ts';
 import { weldedPlate, applique, sight, radiator } from './vehicle-fittings.ts';
 import { hose, handrail } from './hs-kit.ts';
 import { frustumPlates, grille, ringSeat } from './hs-kit-vehicles.ts';
@@ -224,6 +224,15 @@ function bastion(c: ChassisCtx): ChassisOut {
       [.981,.314,.495,.108,1.214],[1.15,.246,.469,.146,1.192],
       [1.464,.094,.321,.135,1.114],[1.657,.057,.204,.087,1.013],
     ]);
+    // Overlapping wear shoes protect the two bend radii. Their exposed
+    // dark backing is continuous from the idler pin to the toe.
+    for (const [x,h,z,pitch,yaw] of [[1.125,.452,1.194,.263,.18],[1.349,.368,1.139,.473,.268]]) {
+      const pad = frame(p(x,h,z),[pitch,1,0],[1,-pitch,-s*yaw]);
+      armorPlate(b,kit,kit.armor,pad,trapP(.207*k,.192*k,.238*k,.03*k),
+        .039*k,{standoff:.023*k,taper:.81});
+    }
+    const cheek = frame(p(1.131,.186,1.353),[.147,.107,s],[1,0,-s*.147]);
+    armorPlate(b,kit,kit.armor2,cheek,trapP(.308*k,.119*k,.189*k,.027*k),.031*k,{standoff:.012*k});
     grille(b,kit,frame(p(.807,.489,1.184),[-.038,1,0],[1,0,s*.177]),.235*k,.171*k,.033*k,5);
     sight(b,kit,p(1.667,.042,1.002),.147*k,kit.armor2);
     if (fine) {
@@ -322,10 +331,14 @@ function bastion(c: ChassisCtx): ChassisOut {
     grille(b, kit, frame([hx-.048*k, pyC+.247*k, s*pz], [.095,1,0]), .243*k, .315*k, .026*k, 5);
     pbox(b, kit.lamp, .032*k, .045*k, .137*k, hx+.712*k, pyC-.459*k, s*(pz-.146*k));
   });
-
   // ---- backpack: two elevated heat exchangers behind the torso, a bridge block and a feed spine down to the pelvis
   const sX = -.54 * kx, sZ = 0.44 * kz, sR = 0.19 * k, sTop = seatY + 0.26 * k;
-  block(b, kit.armor2, sX + 0.02 * k, pY - 0.02 * k, 0, 0.5 * k, 2 * sZ + 0.3 * k, 0.14 * k, { top: [0.9, 0.94], ch: 0.07 * k, bev: 0.02 * k });
+  // Taper the return manifold between the radiator arms. The stern
+  // narrows to a central filter with an exposed duct on either side.
+  weldedPlate(b, kit.armor2, [0,pY,0], [kx,k,kz], [
+    [-.916,.023,.11,.119],[-.73,-.022,.119,.284],
+    [-.58,-.04,.119,.498],[-.272,-.041,.115,.567],
+  ]);
   both((s) => {
     // Cant each coolant tower outward around its forward coupling.
     // Intake, radiator doors and rails all travel with the heat exchanger.
@@ -342,6 +355,12 @@ function bastion(c: ChassisCtx): ChassisOut {
       [-.388,.303,top-.15,.149],[-.174,.157,top,.234],[.214,.149,top,.223],
       [.39,.155,top-.16,.162,.075],[.472,.245,.674,.099,.097],
     ]);
+    // Removable side duct with a chamfered blast cap above the ram.
+    const door = frame([sX-.019*k,pY+.572*k,s*(sZ+.221*k)],[0,.081,s]);
+    armorPlate(b,kit,kit.armor,door,trapP(.366*k,.549*k,.429*k,.061*k),.044*k,
+      {standoff:.017*k,taper:.82});
+    recessPanel(b,kit,frame([sX-.026*k,pY+.637*k,s*(sZ+.272*k)],[0,.081,s]),
+      .255*k,.284*k,.032*k,{slats:fine?5:2,frame:kit.joint});
     grille(b, kit, frame([sX+.012*k,sTop,s*sZ],[0,1,0]), .348*k,.301*k,.038*k,7);
     grille(b, kit, frame([sX-.367*k, pY+.542*k, s*sZ],[-1,0,0],[0,1,0]), .47*k,.3*k,.043*k,7);
     piston(b,kit,[sX-.13*k,pY+.212*k,s*(sZ+.201*k)],
