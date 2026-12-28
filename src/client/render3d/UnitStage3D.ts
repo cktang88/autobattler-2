@@ -173,6 +173,12 @@ export class UnitStage3D {
     this.unitR = Math.max(R, H * 0.6, 0.3);
     this.unitExt = Math.max(2.2 * R, 1.53 * H, 1.2);
     this.target = [0, rig.flying ? this.pos.y + rig.midY : Math.min(H * 0.42, 1.6), 0];
+    // Contact shade follows the scale of the machinery. A fixed world
+    // radius missed the space under large gun cradles on the titan bench.
+    if (this.post.gtao) {
+      this.post.gtao.blendIntensity = 0.94;
+      this.post.gtao.updateGtaoMaterial({ radius: Math.min(1.15, Math.max(0.22, H * 0.18)), scale: 1.32 });
+    }
     this.fitShadow(R, H);
     this.decoKey = '';
     // highlights and rings belong to the old hull: drop them (the garage re-applies its current ones)

@@ -284,55 +284,9 @@ uniform vec4 uA[${N_ROWS}]; uniform vec4 uB[${N_ROWS}]; uniform vec4 uE[${N_ROWS
         vec3 base = rA.rgb;
         // Vary the satin finish only. A continuous paint coat crosses panel seams.
         float pj = clamp((vMid - float(mi)) * 5.0, -1.0, 1.0);
-        // Recesses are local to the dominant face of the object.
-        // Creature and stealth skins keep their own look.
-        float plateSeam = 0.0, lip = 0.0;
-        float skinL = floor(vSdV.x + 0.5);
-        if ((mi == 0 || mi == 2 || mi == 15) && skinL != 8.0 && skinL != 11.0) {
-          vec3 n = normalize(vNormal);
-          vec3 on = abs(vec3(dot(n, vSdAX), dot(n, vSdAY), dot(n, vSdAZ)));
-          // Bias ties on 45-degree bevels. Camera-space roundoff must
-          // never alternate between two planes on neighbouring fragments.
-          float ax = on.y + 0.002 >= max(on.x, on.z) ? 0.0 : (on.x + 0.001 > on.z ? 1.0 : 2.0);
-          vec2 q = ax == 0.0 ? vSdP.xz : (ax == 1.0 ? vSdP.zy : vSdP.xy);
-          float S = 0.62 / max(0.3, vSdV.y > 0.001 ? vSdV.y : 0.8);
-          vec2 gq = q / S + vec2(0.31, 0.17) + ax * vec2(0.37, 0.71);
-          vec2 c = floor(gq), f = fract(gq);
-          float h1 = fract(sin(dot(c + ax * 7.0, vec2(127.1, 311.7))) * 43758.5453);
-          float cut = 0.3 + 0.4 * fract(h1 * 13.7);
-          bool cx = fract(h1 * 7.13) < 0.5;
-          float side = step(cut, cx ? f.x : f.y);
-          float id = fract(sin(dot(c + ax * 7.0 + side * vec2(17.0, 31.0), vec2(269.5, 183.3))) * 43758.5453);
-          // Clip the corners of each half plate. Underneath is a dark
-          // gasket with a narrow polished lip. Work in plate-relative units.
-          vec2 uv = cx ? f : f.yx;
-          float span = mix(cut, 1.0 - cut, side);
-          uv.x -= side * cut;
-          vec2 corner = min(uv, vec2(span, 1.0) - uv);
-          float e = min(min(corner.x, corner.y), (corner.x + corner.y - 0.064) * 0.707);
-          float px = max(length(fwidth(vSdP)) / S, 0.0001);
-          float aa = min(px * 0.44, 0.026);
-          float nearK = 1.0 - smoothstep(0.018, 0.117, px);
-          plateSeam = (1.0 - smoothstep(0.005 - aa, 0.012 + aa, e)) * nearK;
-          lip = nearK * (1.0 - smoothstep(0.012, 0.068 + aa, e));
-          base *= 1.0 + 0.14 * nearK * (1.0 - smoothstep(0.018, 0.03 + aa, e)) * (1.0 - plateSeam);
-          base *= 1.0 - 0.46 * plateSeam;
-          // Captive fasteners, countersunk with a central recess. Subpixel
-          // detail fades before it can turn into noise at battle distance.
-          float fine = 1.0 - smoothstep(0.007, 0.043, px);
-          float bolt = length(corner - vec2(0.058));
-          float rim = 1.0 - smoothstep(0.012 - aa, 0.019 + aa, bolt);
-          float pin = 1.0 - smoothstep(0.004 - aa, 0.009 + aa, bolt);
-          base = mix(base, vec3(0.052) + vec3(0.3) * pin, fine * rim);
-          // Occasional recessed ventilation banks. All slats share the
-          // plate's local axes and terminate inside its gasket.
-          if (id > 0.74 && span > 0.37) {
-            vec2 d = abs(uv - vec2(span * 0.5, 0.21)) - vec2(span * 0.31, 0.085);
-            float vent = 1.0 - smoothstep(-aa, 0.006 + aa, max(max(d.x, d.y), d.x + d.y + 0.02));
-            float ribs = smoothstep(0.04, 0.75, sin(uv.y * 145.0)) * fine;
-            base = mix(base, base * (0.16 + 0.58 * ribs) + vec3(0.018), vent * nearK);
-          }
-        }
+        // Use the authored triplanar panel lines. A second grid crossing the
+        // actual armour joints used to bisect hatches and wrap over castings.
+        bool painted = mi == 0 || mi == 2 || mi == 15;
         // painted top-light (subtle: the lighting does the form) + darker undersides (fake AO for faces looking down)
         base *= mix(0.86, 1.02, smoothstep(-0.7, 0.85, wn.y));
         base *= mix(1.0, mix(0.72, 1.0, smoothstep(-0.75, -0.05, wn.y)), rB.w);
@@ -348,37 +302,68 @@ uniform vec4 uA[${N_ROWS}]; uniform vec4 uB[${N_ROWS}]; uniform vec4 uE[${N_ROWS
         // ---- surface detail (surface3d.ts): per-mesh skin layer, per-row weights ----
         float sdRowDet = rA.w, sdRowWear = rB.z, sdRowGrime = uE[mi].w; vec3 sdAccent = uA[9].rgb;
         ${SD_APPLY}
-        // Expose satin steel at plate breaks. Fade by pixel footprint so distant
-        // armor stays solid and shallow angles don't turn into wireframes.
-        float px = max(length(fwidth(vSdP)), 0.0001);
+        // Measure the texture footprint in object space. The same worn rim
+        // should merge into a solid silhouette before the camera sees sparkles.
+        vec3 dpX = dFdx(vSdP), dpY = dFdy(vSdP);
+        float px = max(length(abs(dpX) + abs(dpY)), 0.0001);
+        float footprint = px * max(0.3, vSdV.y);
+        float closeUp = 1.0 - smoothstep(0.005, 0.046, footprint);
         float distEdge = min(vEdge.x, min(vEdge.y, vEdge.z));
-        float edgeWidth = 0.003 + 0.004 * sdWear;
-        float edge = (1.0 - smoothstep(0.0, edgeWidth + px * 0.55, distEdge))
-                   * (1.0 - smoothstep(0.004, 0.022, px)) * sdRowWear;
-        // Abrasion follows exposed edges. In the recess beside the lip the
-        // same wear texture traps dark residue, with a dry dust line above it.
-        float closeUp = 1.0 - smoothstep(0.009, 0.062, px * max(vSdV.y, 0.3));
-        float polish = edge * clamp(0.22 + 1.7 * sdWear + sdMot * 0.7, 0.1, 1.0);
-        if (sdOn > 0.5 && sdRowGrime > 0.0) {
-          float dirt = clamp(sdGrime * 1.65 - 0.1, 0.0, 1.0);
-          float settle = smoothstep(0.22, 0.87, wn.y);
-          float pocket = max(lip, clamp(1.0 - sdCav, 0.0, 1.0));
-          float deposit = closeUp * sdRowGrime * dirt * (0.22 + 0.78 * pocket);
-          base *= 1.0 - deposit * vec3(0.46, 0.52, 0.61);
-          base = mix(base, vec3(0.32, 0.255, 0.18), deposit * settle * 0.31 * (1.0 - plateSeam));
-          // Oil films on hinges and bearing races reflect the sky more sharply.
-          float oil = sdRegion > 1.5 && (mi == 3 || mi == 4 || mi >= 16) ? dirt * closeUp : 0.0;
-          sdRough *= 1.0 + deposit * 0.48 + sdMot * closeUp * 0.29 - oil * 0.36;
-          float scuff = smoothstep(0.32, 0.84, sdWear) * sdRowWear * closeUp;
-          polish = max(polish, scuff * (0.25 + 0.75 * max(lip, bev)));
+        float edge = (1.0 - smoothstep(0.0, 0.007 + px * 0.4, distEdge)) * closeUp;
+        float cavity = 1.0 - smoothstep(0.46, 0.99, sdCav);
+        float scoured = (1.0 - smoothstep(0.05, 0.32, vWY)) * (1.0 - dustK);
+        bool hardware = mi == 3 || mi == 4 || mi >= 16;
+        if (sdOn > 0.5 && (painted || hardware || mi == 1)) {
+          // Draw along a part's milling direction. Explicit gradients avoid
+          // sampling across projection changes at a corner or material boundary.
+          vec3 plane = abs(sdON);
+          vec3 U = plane.x > max(plane.y, plane.z) ? vec3(0,0,1) : vec3(1,0,0);
+          vec3 V = plane.y > max(plane.x, plane.z) ? vec3(0,0,1) : vec3(0,1,0);
+          vec2 scale = max(vSdV.y, 0.35) * vec2(0.47, hardware ? 7.8 : 3.2);
+          mat3x2 projectUV = transpose(mat2x3(U, V));
+          vec2 uv = (projectUV * vSdP) * scale + pj;
+          vec3 grain = textureGrad(sdB, uv, projectUV * dpX * scale, projectUV * dpY * scale).rgb;
+          float tooth = (grain.b - 0.5) * closeUp;
+          float dirt = smoothstep(0.07, 0.79, sdGrime + 0.26 * sdMot);
+          float pocket = cavity * closeUp;
+          float deposit = clamp((0.14 + 0.52 * pocket + 0.21 * scoured) * dirt
+                          * sdRowGrime * (1.0 - edge) * closeUp + 0.38 * pocket, 0.0, 0.82);
+          base *= 1.0 - vec3(0.58, 0.65, 0.72) * deposit;
+          sdRough += deposit * 0.42 + tooth * (hardware ? 0.65 : 0.37);
+          sdGradR += (U * (grain.g - 0.5) + V * tooth) * closeUp * (hardware ? 0.16 : 0.085);
+          if (painted) {
+            // Stagger primer and steel exposure, restricting flakes to real
+            // folds in the geometry. Abrasion is heavier at the running gear.
+            float abrasion = edge * (0.4 + sdWear * 1.16 + scoured * 0.22 + sdMot * 0.7 + tooth * 0.42);
+            float primer = smoothstep(0.34, 0.52, abrasion);
+            float chip = smoothstep(0.5, 0.74, abrasion);
+            // Aged enamel has broad variations in reflectance. Gravity pulls
+            // residue down the flanks while dust settles on upward shelves.
+            float flank = 1.0 - smoothstep(0.32, 0.88, abs(wn.y));
+            float runoff = closeUp * smoothstep(0.14, 0.61, sdGrime) * flank;
+            float powder = closeUp * smoothstep(0.24, 0.84, wn.y) * (0.35 + dirt);
+            base *= 1.0 + 0.34 * sdMot * closeUp - vec3(0.22, 0.25, 0.29) * runoff;
+            base = mix(base, vec3(0.29, 0.237, 0.17), powder * 0.106);
+            sdRough += (0.19 * sdMot + 0.1 * dirt) * closeUp;
+            float score = smoothstep(0.09, 0.42, grain.r) * smoothstep(0.0, 0.24, sdMot) * closeUp * 0.36;
+            base = mix(base, vec3(0.16, 0.123, 0.084), primer * 0.76);
+            base = mix(base, vec3(0.43, 0.46, 0.49), max(chip, score));
+            sdMetal = max(sdMetal, max(chip, score));
+            sdRough *= 1.0 - 0.32 * max(chip, score);
+          } else if (hardware) {
+            sdRough *= 1.0 - 0.28 * dirt * closeUp * (1.0 - pocket);
+          }
         }
-        base = mix(base, vec3(0.48, 0.52, 0.55), polish * 0.68);
-        sdMetal = max(sdMetal, polish);
-        sdRough *= 1.0 - 0.38 * edge;
+        sdMetal *= 1.0 - 0.57 * cavity * closeUp;
+        // Increase the apparent width of the specular lobe when fine
+        // machining or normal variation is smaller than the pixel.
+        float calm = smoothstep(0.015, 0.095, footprint);
+        float variance = min(0.12, dot(fwidth(wn), fwidth(wn)) * 0.32);
         diffuseColor.rgb = base;`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
         // row roughness, scaled by the skin (grime roughens, chipped edges are bare satin metal)
-        roughnessFactor = clamp(mix(rM.x * sdRough, 0.45, sdMetal * 0.5) + pj * 0.05 * rB.w + dustK * 0.15, 0.08, 1.0);`)
+        roughnessFactor = clamp(mix(rM.x * sdRough, 0.45, sdMetal * 0.5) + pj * 0.05 * rB.w + dustK * 0.15, 0.08, 1.0);
+        if (painted || hardware) roughnessFactor = min(1.0, max(roughnessFactor, 0.18 + 0.36 * calm) + variance);`)
       .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>
         metalnessFactor = mix(rM.y, 0.8, sdMetal * 0.8);`)
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>' + sdBumpGLSL('sdGradR'))
@@ -450,8 +435,8 @@ export const PAINT_PLAN = {
 
 /** Primary, shadow and raised armour share one field paint. Canvas is neutral. */
 export const TEAM_PAINT: [string, string, string, string][] = [
-  ['#526b80', '#354653', '#6b7e8e', '#485057'],
-  ['#814d44', '#593d38', '#905f52', '#5c5248'],
+  ['#526879', '#354653', '#687985', '#485057'],
+  ['#814f44', '#593d38', '#926358', '#5c5248'],
 ];
 /**
  * Bare-metal finishes for the joint / metal role (pistons, axles, hinges, barrels) as extra uber rows: every finish of
@@ -470,7 +455,7 @@ export type MetalFinish = 'gunmetal' | 'chrome' | 'blued' | 'bronze' | 'copper' 
 export const METAL_FINISH: Record<MetalFinish, number> = { gunmetal: 3, chrome: 16, blued: 17, bronze: 18, copper: 19, brass: 20, silver: 21 };
 const FINISH_ROWS: Row[] = [
   /* chrome */ { color: '#646b74', rough: 0.2, metal: 1, bev: 0.7, det: 0.22, wear: 0.1, grime: 0.45 },
-  /* blued  */ { color: '#2f3a4c', rough: 0.3, metal: 0.88, bev: 0.6, det: 0.35, wear: 0.3, grime: 0.6 },
+  /* blued  */ { color: '#363b43', rough: 0.365, metal: 0.88, bev: 0.6, det: 0.35, wear: 0.3, grime: 0.6 },
   /* bronze */ { color: '#6a5234', rough: 0.36, metal: 0.9, bev: 0.6, det: 0.4, wear: 0.25, grime: 0.75 },
   /* copper */ { color: '#93553a', rough: 0.28, metal: 0.92, bev: 0.6, det: 0.3, wear: 0.15, grime: 0.6 },
   /* brass  */ { color: '#9b7f42', rough: 0.32, metal: 0.92, bev: 0.6, det: 0.3, wear: 0.2, grime: 0.6 },
@@ -507,9 +492,9 @@ function baseKit(team: 0 | 1): Kit {
   const names = ['hull', 'trim', 'panel', 'metal', 'steel', 'rubber', 'glass', 'canvas', 'hazard', 'accent', 'glow', 'lamp', 'hot', 'plasma', 'rail', 'hull2'] as const;
   const tp = TEAM_PAINT[team];
   const rows: Row[] = [
-    /* hull   */ { color: tp[0], rough: 0.61, metal: 0.24, det: 0.85, grime: 0.8, wear: 0.85 },
+    /* hull   */ { color: tp[0], rough: 0.49, metal: 0.19, det: 0.85, grime: 0.8, wear: 0.85 },
     /* trim   */ { color: '#191e24', rough: 0.62, metal: 0.35, bev: 0.5, det: 0.7, grime: 0.9, wear: 0.5 },
-    /* panel  */ { color: tp[2], rough: 0.59, metal: 0.26, det: 0.75, grime: 0.75, wear: 0.75 },
+    /* panel  */ { color: tp[2], rough: 0.47, metal: 0.22, det: 0.75, grime: 0.75, wear: 0.75 },
     /* metal  */ { color: '#515960', rough: 0.32, metal: 0.86, bev: 0.6, det: 0.45, wear: 0.4, grime: 0.7 },
     /* steel  */ { color: '#878d91', rough: 0.39, metal: 0.83, bev: 0.6, det: 0.2, wear: 0, grime: 0.4 },
     /* rubber */ { color: '#1b1c1e', rough: 0.88, metal: 0, bev: 0.3, rim: 0.4, det: 0.15, wear: 0, grime: 1.1 },
