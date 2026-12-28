@@ -126,10 +126,23 @@ function warden(c: ChassisCtx): ChassisOut {
   return {
     deckAt: deckFn, top: deck + 0.1 * k, custom: true,
     seat: (m) => {
-      // low armoured turret-ring guard flush on the deck (no plinth: the turret sits low, like a real MBT)
-      const big = m === main, y = deck + (big ? 0.03 : 0.04) * k;
-      b.lathe(kit.armor2, [[0, 0], [m.r * 1.32, 0], [m.r * 1.3, y - deck - 0.01 * k], [m.r * 1.18, y - deck], [0, y - deck]], [m.x, deck - 0.005, m.z], 'y', big ? 18 : 14);
-      collar(b, kit, m.x, y, m.z, m.r, y - 0.02 * k, big ? 18 : 14);
+      // The turret race runs down into the deck. Sloping cheek armour ties it
+      // into the glacis, while the small rear station sees over the shoulder.
+      const { x, z, r } = m;
+      const big = m === main;
+      const y = deck + (big ? 0.065 : m.mod.kind === 'weapon' ? 0.17 : 0.045) * k;
+      if (big) {
+        const skirt = mirrorPlan([[1.28, 0.66], [0.65, 1.28], [-0.41, 1.28], [-1.16, 0.72]]);
+        frustum(b, kit.mech, skirt.map(([a, q]) => [x + a * r, z + q * r]), deck - 0.06 * k, 0.106 * k, { top: [0.92, 0.92] });
+        both(s => {
+          const cheek: P2[] = [[1.39, 0.64], [0.73, 1.38], [-0.48, 1.38], [-0.66, 1.05], [0.52, 0.92]];
+          frustum(b, kit.armor2, cheek.map(([a, q]) => [x + a * r, z + s * q * r]), deck - 0.075 * k, 0.145 * k, { top: [0.84, 0.8], bev: 0.012 * k });
+          for (const a of [-0.29, 0.49]) b.cyl(kit.steel, 0.032 * r, 0.032 * r, 0.014 * k, [x + a * r, deck + 0.072 * k, z + s * 1.23 * r], 'y', 6);
+        });
+      } else {
+        frustum(b, kit.armor2, ngon(8, r * 1.32, r * 1.32, Math.PI / 8, x, z), deck - 0.01, y - deck, { top: [0.74, 0.74] });
+      }
+      collar(b, kit, x, y, z, r, deck, big ? 20 : 14);
       return { y, socket: true };
     },
   };
@@ -166,15 +179,25 @@ function bastion(c: ChassisCtx): ChassisOut {
   const front = c.mounts.find(m => m.x > 0);
   const fx = front?.x ?? 0.18 * kx;
   // stepped octagonal keep for the front gun, sloped front plate, driver's hatch + periscopes ahead-left of it
-  const keep = ngon(8, 0.66 * k, 0.62 * k, Math.PI / 8, fx, 0);
-  const keepY = deckY + 0.15 * k;
+  const keepR = front ? Math.max(0.34 * k, front.r * 1.36) : 0.52 * k;
+  const keep = ngon(8, keepR, keepR * 0.96, Math.PI / 8, fx, 0);
+  const keepY = deckY + (front?.mod.kind === 'weapon' ? 0.18 : 0.09) * k;
   frustum(b, kit.armor, keep, deckY - 0.02 * k, keepY - deckY + 0.02 * k, { top: [0.86, 0.86], bev: 0.01 * k });
   frustumPlates(b, kit, kit.armor, keep, deckY - 0.02 * k, keepY - deckY + 0.02 * k, 0.86, 0.022 * k, { standoff: 0.008 * k, gap: 0.016 * k, skip: (i) => i > 1 && i < 6, widthK: 0.75 });
   crewHatch(b, kit, frame([fx + 0.82 * k, deckY, -0.42 * kz], [0, 1, 0]), 0.08 * k, fine);
   periscopes(b, kit, fx + 0.96 * k, deckY, -0.42 * kz, 3, 0.04 * k);
   // rear barbettes: faceted octagonal drums with a stepped armour band
-  const towerY = deckY + 0.2 * k;
   const towers = c.mounts.filter(m => m !== front);
+  const paired = towers.length === 2 && towers[0].mod.kind === 'weapon' && towers[0].mod === towers[1].mod;
+  const towerY = deckY + (paired ? 0.28 : 0.13) * k;
+  if (paired) {
+    // A common armoured ammunition trunk links the twin shoulder drums.
+    const { x, r } = towers[0];
+    const span = Math.abs(towers[1].z - towers[0].z);
+    b.box(kit.mech, r * 1.7, 0.19 * k, span, x - 0.32 * r, deckY + 0.09 * k, 0, 0.025 * k);
+    b.box(kit.armor2, r * 1.54, 0.07 * k, span, x - 0.29 * r, deckY + 0.21 * k, 0, 0.016 * k);
+    recessPanel(b, kit, frame([x - 0.29 * r, deckY + 0.245 * k, 0], [0, 1, 0]), r, 0.4 * k, 0.025 * k, { slats: 5 });
+  }
   const towerAt: [number, number, number][] = towers.length ? towers.map((m) => [m.x, m.z, m.r]) : [[-0.72 * kx, -0.75 * kz, 0.24 * k], [-0.72 * kx, 0.75 * kz, 0.24 * k]];
   for (const [x, z, mr] of towerAt) {
     const r = Math.max(mr, 0.24 * k) * 1.42;
@@ -382,7 +405,7 @@ function siegeplat(c: ChassisCtx): ChassisOut {
     [cabX + X(0.32), 0.32, 0.32, 0.36, 0.38, Z(0.18), Z(0.2), Z(0.14)],
   ], cabZ, false);
   b.g(new THREE.BoxGeometry(0.02 * k, 0.05 * k, Z(0.3)), kit.glass, mtx([cabX + X(0.25), y0 + 0.43, cabZ], [0, 0, 0.9]));
-  sensorMast(b, kit, [X(1.6), dY, Z(0.3)], 0.5 * k, 0.018 * k, 0, 1.4);
+  sensorMast(b, kit, [X(1.6), dY, Z(0.04)], 0.5 * k, 0.018 * k, 0, 1.4);
   // ammo hoppers at the tail feeding the pedestals through hoses
   const hop: V3[] = [[X(-1.6), dY, -Z(0.28)], [X(-1.6), dY, Z(0.28)]];
   for (const p of hop) {
