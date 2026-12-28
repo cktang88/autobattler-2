@@ -103,40 +103,40 @@ function scout(c: ChassisCtx): ChassisOut {
   both((s) => {
     const z = s * Z(0.206);
     const knuckle: V3 = [X(0.495), brow - 0.015, z];
-    const seat: V3 = [X(0.184), y0 + 0.097, s*Z(0.278)];
-    beam(b,kit.armor2,seat,knuckle,0.079,0.071);
-    beam(b,kit.shell,[seat[0],seat[1]+0.032,seat[2]],[X(0.44),brow+0.032,z],0.069,0.028);
-    block(b,kit.armor,X(0.398),brow-0.008,z,0.147,0.118,0.061,{top:[0.62,0.81],shift:[-0.019,-s*0.008],ch:0.019});
-    cbox(b,kit.lamp,0.018,0.019,0.05,X(0.474),brow+0.009,z);
+    const seat: V3 = [X(0.184), y0 + 0.097, s * Z(0.278)];
+    beam(b, kit.armor2, seat, knuckle, 0.079, 0.071);
+    beam(b, kit.shell, [seat[0], seat[1] + 0.032, seat[2]], [X(0.44), brow + 0.032, z], 0.069, 0.028);
+    block(b, kit.armor, X(0.398), brow - 0.008, z, 0.147, 0.118, 0.061, { top: [0.62, 0.81], shift: [-0.019, -s * 0.008], ch: 0.019 });
+    cbox(b, kit.lamp, 0.018, 0.019, 0.05, X(0.474), brow + 0.009, z);
     // The roll bars terminate on outboard mounting blocks, leaving a clear traverse path.
-    const rear: V3 = [X(-0.241), y0+0.137, s*Z(0.302)];
-    const front: V3 = [X(0.105), y0+0.139, s*Z(0.302)];
-    for (const a of [rear,front]) block(b,kit.armor2,a[0],a[1]-0.045,a[2],0.079,0.085,0.057);
-    b.g(strutGeo(rear,front,0.013,0.013,8),kit.joint);
-    b.g(strutGeo(front,seat,0.013,0.011,8),kit.joint);
+    const rear: V3 = [X(-0.241), y0 + 0.137, s * Z(0.302)];
+    const front: V3 = [X(0.105), y0 + 0.139, s * Z(0.302)];
+    for (const a of [rear, front]) block(b, kit.armor2, a[0], a[1] - 0.045, a[2], 0.079, 0.085, 0.057);
+    b.g(strutGeo(rear, front, 0.013, 0.013, 8), kit.joint);
+    b.g(strutGeo(front, seat, 0.013, 0.011, 8), kit.joint);
   });
   b.cyl(kit.joint, 0.012, 0.012, 0.06, [X(-0.4), y0 + 0.08, -Z(0.37)], 'x', 6);
   cbox(b, kit.accent, X(0.1), 0.004, Z(0.04), X(-0.06), dk(X(-0.06), Z(0.19)) + 0.002, Z(0.19));
   both((s) => {
-    const archY = Math.max(stance.yt, y0+0.139);
-    const root: V3 = [0,archY,0], scale: V3 = [L,1,s*W];
+    const archY = Math.max(stance.yt, y0 + 0.139);
+    const root: V3 = [0, archY, 0], scale: V3 = [L, 1, s * W];
     // Long outer edge follows the front wheel. The rear fairing wraps inward to the narrower body.
-    castShell(b,kit.armor2,root,scale,[
-      [-0.541,-0.027,0.025,0.068,0.345],[-0.407,-0.011,0.086,0.137,0.366],
-      [-0.309,0.004,0.104,0.145,0.374],[-0.18,-0.026,0.081,0.104,0.346],
-      [-0.079,-0.039,0.023,0.079,0.261],
+    castShell(b, kit.armor2, root, scale, [
+      [-0.541, -0.027, 0.025, 0.068, 0.345], [-0.407, -0.011, 0.086, 0.137, 0.366],
+      [-0.309, 0.004, 0.104, 0.145, 0.374], [-0.18, -0.026, 0.081, 0.104, 0.346],
+      [-0.079, -0.039, 0.023, 0.079, 0.261],
     ]);
-    castShell(b,kit.shell,root,scale,[
-      [-0.509,0.023,0.047,0.044,0.377],[-0.386,0.067,0.119,0.089,0.39],
-      [-0.289,0.069,0.126,0.092,0.39],[-0.185,0.056,0.092,0.057,0.359],
+    castShell(b, kit.shell, root, scale, [
+      [-0.509, 0.023, 0.047, 0.044, 0.377], [-0.386, 0.067, 0.119, 0.089, 0.39],
+      [-0.289, 0.069, 0.126, 0.092, 0.39], [-0.185, 0.056, 0.092, 0.057, 0.359],
     ]);
-    castShell(b,kit.armor,root,scale,[
-      [0.062,-0.034,0.036,0.05,0.253],[0.174,-0.019,0.074,0.084,0.321],
-      [0.312,0.004,0.071,0.101,0.333],[0.393,-0.019,0.05,0.093,0.328],
-      [0.474,-0.076,0.003,0.058,0.286],[0.519,-0.096,-0.055,0.035,0.232],
-    ],2.75);
-    beam(b,kit.joint,[X(0.18),archY+0.033,s*Z(0.292)],[X(0.39),archY+0.04,s*Z(0.271)],0.028,0.032);
-    beam(b,kit.armor2,[X(0.312),archY+0.033,s*Z(0.288)],[X(0.464),brow,s*Z(0.216)],0.055,0.052);
+    castShell(b, kit.armor, root, scale, [
+      [0.062, -0.034, 0.036, 0.05, 0.253], [0.174, -0.019, 0.074, 0.084, 0.321],
+      [0.312, 0.004, 0.071, 0.101, 0.333], [0.393, -0.019, 0.05, 0.093, 0.328],
+      [0.474, -0.076, 0.003, 0.058, 0.286], [0.519, -0.096, -0.055, 0.035, 0.232],
+    ], 2.75);
+    beam(b, kit.joint, [X(0.18), archY + 0.033, s * Z(0.292)], [X(0.39), archY + 0.04, s * Z(0.271)], 0.028, 0.032);
+    beam(b, kit.armor2, [X(0.312), archY + 0.033, s * Z(0.288)], [X(0.464), brow, s * Z(0.216)], 0.055, 0.052);
   });
   return {
     deckAt: H.deck, top: dk(0) + 0.03, custom: true, dressed: true,
@@ -241,9 +241,9 @@ function carriage(c: ChassisCtx): ChassisOut {
     beam(b, kit.armor, [h0[0] - 0.06 * k, h0[1] + 0.075 * k, h0[2] + s * 0.02 * k], [e[0] + 0.12 * k, e[1] + 0.07 * k, e[2] - s * 0.04 * k], 0.1 * k, 0.03 * k);
     pbox(b, kit.glow, 0.26 * k, 0.018 * k, 0.012 * k, (h0[0] + e[0]) / 2, (h0[1] + e[1]) / 2 + 0.01 * k, (h0[2] + e[2]) / 2 + s * 0.068 * k, [0, Math.atan2(e[2] - h0[2], e[0] - h0[0]) * -1 + Math.PI, 0]);
     // Telescoping trail lock and its locking pin on the outside of the trail.
-    const pin: V3 = [e[0]+0.155*k,e[1]+0.076*k,e[2]-s*0.081*k];
-    piston(b,kit,[h0[0]-0.046*k,h0[1]+0.081*k,h0[2]+s*0.095*k],pin,0.03*k,0.56,false);
-    b.cylb(kit.joint,0.057*k,0.084*k,0.01*k,[pin[0],pin[1]-0.035*k,pin[2]],'y',10);
+    const pin: V3 = [e[0] + 0.155 * k, e[1] + 0.076 * k, e[2] - s * 0.081 * k];
+    piston(b, kit, [h0[0] - 0.046 * k, h0[1] + 0.081 * k, h0[2] + s * 0.095 * k], pin, 0.03 * k, 0.56, false);
+    b.cylb(kit.joint, 0.057 * k, 0.084 * k, 0.01 * k, [pin[0], pin[1] - 0.035 * k, pin[2]], 'y', 10);
     // recoil spade: a wide blade digging in behind the trail end, braced by ribs
     spade(b, kit, new THREE.Matrix4().makeRotationY(Math.PI / 2).multiply(new THREE.Matrix4().makeRotationX(-0.35)).setPosition(e[0] - 0.04 * k, e[1] + 0.06 * k, e[2]), 0.32 * k, 0.22 * k, 0.03 * k, kit.armor2);
     b.cylb(kit.joint, 0.04 * k, 0.24 * k, 0.006 * k, [e[0] - 0.02 * k, e[1] + 0.04 * k, e[2] - 0.12 * k], 'z', 8);
@@ -298,22 +298,22 @@ function carriage(c: ChassisCtx): ChassisOut {
     ], { gap: 0.02 * k });
     both((s) => pbox(t, kit.lamp, 0.02 * k, 0.03 * k, 0.1 * k, 0.9 * k, -0.06 * k, s * 0.2 * k, [0, 0, -0.38]));
     // Optical director sits on the wing brace. Traverse crank and handgrip on the gunner's side.
-    beam(t,kit.joint,[0.55*k,0.24*k,-0.62*k],[0.38*k,0.54*k,-0.83*k],0.058*k,0.057*k);
-    sight(t,kit,[0.38*k,0.52*k,-0.83*k],0.22*k);
-    const wheel: V3 = [-0.154*k,0.296*k,-0.811*k];
-    t.cyl(kit.joint,0.037*k,0.037*k,0.206*k,wheel,'z',8);
-    t.lathe(kit.steel,[[0.1*k,0],[0.114*k,0],[0.114*k,0.021*k],[0.1*k,0.021*k],[0.1*k,0]],wheel,'z',12);
-    for (let i=0; i<3; i++) {
-      const a = i * 2*Math.PI/3;
-      t.g(strutGeo(wheel,[wheel[0]+Math.cos(a)*0.106*k,wheel[1]+Math.sin(a)*0.106*k,wheel[2]+0.009*k],0.012*k,0.008*k,6),kit.joint);
+    beam(t, kit.joint, [0.55 * k, 0.24 * k, -0.62 * k], [0.38 * k, 0.54 * k, -0.83 * k], 0.058 * k, 0.057 * k);
+    sight(t, kit, [0.38 * k, 0.52 * k, -0.83 * k], 0.22 * k);
+    const wheel: V3 = [-0.154 * k, 0.296 * k, -0.811 * k];
+    t.cyl(kit.joint, 0.037 * k, 0.037 * k, 0.206 * k, wheel, 'z', 8);
+    t.lathe(kit.steel, [[0.1 * k, 0], [0.114 * k, 0], [0.114 * k, 0.021 * k], [0.1 * k, 0.021 * k], [0.1 * k, 0]], wheel, 'z', 12);
+    for (let i = 0; i < 3; i++) {
+      const a = i * 2 * Math.PI / 3;
+      t.g(strutGeo(wheel, [wheel[0] + Math.cos(a) * 0.106 * k, wheel[1] + Math.sin(a) * 0.106 * k, wheel[2] + 0.009 * k], 0.012 * k, 0.008 * k, 6), kit.joint);
     }
-    t.cyl(kit.mech,0.015*k,0.015*k,0.072*k,[wheel[0]+0.106*k,wheel[1],wheel[2]],'-z',8);
+    t.cyl(kit.mech, 0.015 * k, 0.015 * k, 0.072 * k, [wheel[0] + 0.106 * k, wheel[1], wheel[2]], '-z', 8);
     // Three ready rounds, retained by the dark transverse strap, ride with the top carriage.
-    for (const z of [0.225,0.3,0.375]) {
-      t.lathe(kit.joint,[[0,0],[0.033*k,0],[0.033*k,0.206*k],[0.025*k,0.238*k],[0,0.288*k]],[-0.614*k,0.256*k,z*k],'x',8);
-      t.cyl(kit.hazard,0.034*k,0.034*k,0.024*k,[-0.6*k,0.256*k,z*k],'x',8);
+    for (const z of [0.225, 0.3, 0.375]) {
+      t.lathe(kit.joint, [[0, 0], [0.033 * k, 0], [0.033 * k, 0.206 * k], [0.025 * k, 0.238 * k], [0, 0.288 * k]], [-0.614 * k, 0.256 * k, z * k], 'x', 8);
+      t.cyl(kit.hazard, 0.034 * k, 0.034 * k, 0.024 * k, [-0.6 * k, 0.256 * k, z * k], 'x', 8);
     }
-    block(t,kit.mech,-0.49*k,0.23*k,0.3*k,0.044*k,0.24*k,0.073*k);
+    block(t, kit.mech, -0.49 * k, 0.23 * k, 0.3 * k, 0.044 * k, 0.24 * k, 0.073 * k);
     block(t, kit.armor2, -0.48 * k, 0.1 * k, 0.3 * k, 0.18 * k, 0.24 * k, 0.14 * k, { ch: 0.03 * k, bev: 0.01 * k });
     pbox(t, kit.accent, 0.012 * k, 0.03 * k, 0.18 * k, -0.575 * k, 0.17 * k, 0.3 * k);
   };

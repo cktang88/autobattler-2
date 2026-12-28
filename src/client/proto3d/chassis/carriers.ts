@@ -100,14 +100,14 @@ function striker(c: ChassisCtx): ChassisOut {
   });
   // Split the prow into a pair of chamfered chines. Ram rods carry them back to the main swivel.
   both((s) => {
-    const nose = pX1 - 0.245, rear = Math.min(pX0 + 0.11,nose-0.33), length = nose-rear;
+    const nose = pX1 - 0.245, rear = Math.min(pX0 + 0.11, nose - 0.33), length = nose - rear;
     const z = s * Z(0.296);
-    block(b, kit.armor2, rear+length*0.5, yt - 0.01, z, length, Z(0.205), 0.16,
-      { top: [0.78,0.77], shift: [-0.053,-s*0.023], ch: 0.046, bot: 0.025, bev: 0.023 });
-    block(b, kit.shell, rear+length*0.41, yt + 0.138, z-s*0.024, length*0.62, Z(0.135), 0.061,
-      { top: [0.76,0.87], shift: [-0.025,-s*0.01], ch: 0.038 });
-    piston(b, kit, [hx,yt+0.05,s*R*0.62], [rear+length*0.63,yt+0.081,z+s*0.075], 0.029, 0.48, false);
-    pbox(b,kit.glow,0.094,0.021,0.028,nose-0.096,yt+0.061,z+s*0.1);
+    block(b, kit.armor2, rear + length * 0.5, yt - 0.01, z, length, Z(0.205), 0.16,
+      { top: [0.78, 0.77], shift: [-0.053, -s * 0.023], ch: 0.046, bot: 0.025, bev: 0.023 });
+    block(b, kit.shell, rear + length * 0.41, yt + 0.138, z - s * 0.024, length * 0.62, Z(0.135), 0.061,
+      { top: [0.76, 0.87], shift: [-0.025, -s * 0.01], ch: 0.038 });
+    piston(b, kit, [hx, yt + 0.05, s * R * 0.62], [rear + length * 0.63, yt + 0.081, z + s * 0.075], 0.029, 0.48, false);
+    pbox(b, kit.glow, 0.094, 0.021, 0.028, nose - 0.096, yt + 0.061, z + s * 0.1);
   });
   // ---- thruster nacelles: the cross arms, swept back on dark strut arms with a ram, over the running gear
   const nY = yt + 0.16, nZ = Z(0.86), nX = hx + X(0.22), sweep = 0.32;
@@ -123,14 +123,14 @@ function striker(c: ChassisCtx): ChassisOut {
     b.lathe(kit.mech, [[0, 0], [0.13, 0], [0.13, 0.03], [0.1, 0.05], [0, 0.05]], nose, 'x', 14, [0, yaw, 0]);
     b.lathe(kit.plasma, [[0, 0], [0.09, 0], [0.09, 0.012], [0, 0.012]], [nose[0] + fwd[0] * 0.045, nose[1], nose[2] + fwd[2] * 0.045], 'x', 14, [0, yaw, 0]);
     // Slotted intake mouth with a central spinner, a bolted bypass duct and a fairing over the compressor.
-    const N = mtx(nose,[0,yaw,0]);
-    b.g(bevBox(0.065,0.069,0.07,0.01),kit.steel,N.clone().multiply(mtx([0.071,0,0])));
-    for (let i=0; i<3; i++) {
-      b.g(new THREE.BoxGeometry(0.022,0.014,0.21),kit.joint,N.clone().multiply(mtx([0.062,0,0],[i*Math.PI/3,0,0])));
+    const N = mtx(nose, [0, yaw, 0]);
+    b.g(bevBox(0.065, 0.069, 0.07, 0.01), kit.steel, N.clone().multiply(mtx([0.071, 0, 0])));
+    for (let i = 0; i < 3; i++) {
+      b.g(new THREE.BoxGeometry(0.022, 0.014, 0.21), kit.joint, N.clone().multiply(mtx([0.062, 0, 0], [i * Math.PI / 3, 0, 0])));
     }
-    const duct = frame([cN[0],nY+0.148,cN[2]+s*0.086],[sweep*0.11,1,s*0.38],fwd);
-    grille(b,kit,duct,0.28,0.118,0.028,3);
-    hose(b,kit,[cN[0]+0.21,nY+0.06,cN[2]+s*0.088],[cN[0]-0.34,nY+0.075,cN[2]+s*0.227],0.022,0.055,4,kit.joint);
+    const duct = frame([cN[0], nY + 0.148, cN[2] + s * 0.086], [sweep * 0.11, 1, s * 0.38], fwd);
+    grille(b, kit, duct, 0.28, 0.118, 0.028, 3);
+    hose(b, kit, [cN[0] + 0.21, nY + 0.06, cN[2] + s * 0.088], [cN[0] - 0.34, nY + 0.075, cN[2] + s * 0.227], 0.022, 0.055, 4, kit.joint);
     const tail: V3 = [cN[0] - fwd[0] * 0.5, cN[1] + 0.01, cN[2] - fwd[2] * 0.5];
     b.lathe(kit.joint, [[0, 0], [0.12, 0], [0.1, 0.1], [0.08, 0.12], [0, 0.12]], tail, '-x', 12, [0, yaw, 0]);
     b.cyl(kit.hot, 0.07, 0.07, 0.01, [tail[0] - fwd[0] * 0.12, tail[1], tail[2] - fwd[2] * 0.12], 'x', 10);
@@ -207,46 +207,46 @@ function bastion(c: ChassisCtx): ChassisOut {
   block(b, kit.armor, -0.02 * kx, yt - 0.06 * k, 0, 1.3 * kx, 1.18 * kz, pY - yt + 0.06 * k, { top: [0.88, 0.9], ch: 0.14 * k, bev: 0.03 * k });
   // A recessed central chin between independent, forward-thrusting shoulder rams.
   const keelY = yt - y0;
-  castShell(b,kit.armor2,[0,y0,0],[kx,keelY,kz],[
-    [0.385,0.12,1.08,0.513],[0.608,0.049,1.19,0.516],[0.834,0.077,0.86,0.394],[0.973,0.154,0.51,0.285],
+  castShell(b, kit.armor2, [0, y0, 0], [kx, keelY, kz], [
+    [0.385, 0.12, 1.08, 0.513], [0.608, 0.049, 1.19, 0.516], [0.834, 0.077, 0.86, 0.394], [0.973, 0.154, 0.51, 0.285],
   ]);
   both((s) => {
-    const bow: V3 = [0,yt,0], sideScale: V3 = [kx,k,s*kz];
-    castShell(b,kit.armor2,bow,sideScale,[
-      [0.294,-0.035,0.163,0.129,0.45],[0.482,-0.066,0.191,0.2,0.494],
-      [0.747,-0.134,0.203,0.23,0.552],[0.924,-0.146,0.12,0.191,0.56],
-      [1.18,-0.111,0.017,0.118,0.526],[1.246,-0.087,-0.028,0.078,0.511],
+    const bow: V3 = [0, yt, 0], sideScale: V3 = [kx, k, s * kz];
+    castShell(b, kit.armor2, bow, sideScale, [
+      [0.294, -0.035, 0.163, 0.129, 0.45], [0.482, -0.066, 0.191, 0.2, 0.494],
+      [0.747, -0.134, 0.203, 0.23, 0.552], [0.924, -0.146, 0.12, 0.191, 0.56],
+      [1.18, -0.111, 0.017, 0.118, 0.526], [1.246, -0.087, -0.028, 0.078, 0.511],
     ]);
-    castShell(b,kit.shell,bow,sideScale,[
-      [0.386,0.091,0.154,0.124,0.496],[0.593,0.073,0.269,0.209,0.519],
-      [0.754,0.059,0.258,0.205,0.549],[0.971,0.032,0.177,0.16,0.554],
-      [1.192,-0.017,0.059,0.112,0.526],
+    castShell(b, kit.shell, bow, sideScale, [
+      [0.386, 0.091, 0.154, 0.124, 0.496], [0.593, 0.073, 0.269, 0.209, 0.519],
+      [0.754, 0.059, 0.258, 0.205, 0.549], [0.971, 0.032, 0.177, 0.16, 0.554],
+      [1.192, -0.017, 0.059, 0.112, 0.526],
     ]);
-    pbox(b,kit.lamp,0.035*k,0.039*k,0.146*kz,1.189*kx,yt+0.017*k,s*0.528*kz);
-    piston(b,kit,[0.326*kx,pY,s*0.341*kz],[0.954*kx,yt+0.02*k,s*0.393*kz],0.052*k,0.52,false);
+    pbox(b, kit.lamp, 0.035 * k, 0.039 * k, 0.146 * kz, 1.189 * kx, yt + 0.017 * k, s * 0.528 * kz);
+    piston(b, kit, [0.326 * kx, pY, s * 0.341 * kz], [0.954 * kx, yt + 0.02 * k, s * 0.393 * kz], 0.052 * k, 0.52, false);
   });
   // track hoods: layered armour over each track run (dark guard, team hood, light rail cap) with a glow strip
   const wX0 = -0.94 * kx, wX1 = 0.38 * kx, wl = wX1 - wX0, wz = Math.max(wi + 0.2 * k, 0.8 * kz), ww = 0.36 * kz;
   both((s) => {
-    const flank: V3 = [0,yt,s*wz], scale: V3 = [kx,k,s*kz];
-    castShell(b,kit.armor2,flank,scale,[
-      [-1.09,0.049,0.172,0.08,-0.052],[-0.876,-0.063,0.243,0.186],
-      [-0.469,-0.069,0.193,0.201],[-0.032,-0.043,0.163,0.199],[0.327,0.014,0.094,0.129],
+    const flank: V3 = [0, yt, s * wz], scale: V3 = [kx, k, s * kz];
+    castShell(b, kit.armor2, flank, scale, [
+      [-1.09, 0.049, 0.172, 0.08, -0.052], [-0.876, -0.063, 0.243, 0.186],
+      [-0.469, -0.069, 0.193, 0.201], [-0.032, -0.043, 0.163, 0.199], [0.327, 0.014, 0.094, 0.129],
     ]);
-    castShell(b,kit.armor,flank,scale,[
-      [-1.132,0.154,0.264,0.074,-0.083],[-0.891,0.089,0.346,0.156,-0.023],
-      [-0.674,0.074,0.333,0.173],[-0.256,0.08,0.205,0.138],[0.181,0.053,0.112,0.092],
+    castShell(b, kit.armor, flank, scale, [
+      [-1.132, 0.154, 0.264, 0.074, -0.083], [-0.891, 0.089, 0.346, 0.156, -0.023],
+      [-0.674, 0.074, 0.333, 0.173], [-0.256, 0.08, 0.205, 0.138], [0.181, 0.053, 0.112, 0.092],
     ]);
-    grille(b,kit,frame([-0.741*kx,yt+0.328*k,s*wz],[0.192,1,0]),0.287*kx,0.215*kz,0.037*k,4);
+    grille(b, kit, frame([-0.741 * kx, yt + 0.328 * k, s * wz], [0.192, 1, 0]), 0.287 * kx, 0.215 * kz, 0.037 * k, 4);
     // Heavy track guards hang off outriggers below the reactors. Each end has a reinforced bash plate.
-    applique(b,kit,[(wX0+wX1)/2,yt-0.018*k,s*(wz+ww*0.49)],wl,0.275*k,0.082*k,4,kit.armor2);
-    block(b,kit.mech,0.578*kx,yt-0.085*k,s*wz,0.395*kx,ww*1.1,0.184*k,{ch:0.073*k,bot:0.03*k});
-    block(b,kit.armor,0.632*kx,yt+0.079*k,s*wz,0.46*kx,ww*1.18,0.154*k,
-      {top:[0.56,0.89],shift:[-0.091*k,-s*0.02*k],ch:0.083*k,bev:0.025*k});
-    const p = 0.564*kx;
-    if (s === -1) sight(b,kit,[p,yt+0.228*k,s*wz],0.204*k);
-    else handrail(b,kit,[[p-0.071*k,yt+0.226*k,wz],[p+0.062*k,yt+0.226*k,wz]],0.014*k,0.061*k);
-    pbox(b,kit.lamp,0.034*k,0.048*k,ww*0.62,0.777*kx,yt+0.011*k,s*wz);
+    applique(b, kit, [(wX0 + wX1) / 2, yt - 0.018 * k, s * (wz + ww * 0.49)], wl, 0.275 * k, 0.082 * k, 4, kit.armor2);
+    block(b, kit.mech, 0.578 * kx, yt - 0.085 * k, s * wz, 0.395 * kx, ww * 1.1, 0.184 * k, { ch: 0.073 * k, bot: 0.03 * k });
+    block(b, kit.armor, 0.632 * kx, yt + 0.079 * k, s * wz, 0.46 * kx, ww * 1.18, 0.154 * k,
+      { top: [0.56, 0.89], shift: [-0.091 * k, -s * 0.02 * k], ch: 0.083 * k, bev: 0.025 * k });
+    const p = 0.564 * kx;
+    if (s === -1) sight(b, kit, [p, yt + 0.228 * k, s * wz], 0.204 * k);
+    else handrail(b, kit, [[p - 0.071 * k, yt + 0.226 * k, wz], [p + 0.062 * k, yt + 0.226 * k, wz]], 0.014 * k, 0.061 * k);
+    pbox(b, kit.lamp, 0.034 * k, 0.048 * k, ww * 0.62, 0.777 * kx, yt + 0.011 * k, s * wz);
   });
   // ---- waist: dark octagonal column with a glowing core behind ribs, a turntable ring, four rams up to the chest
   const wR = R * 0.48;
@@ -294,14 +294,14 @@ function bastion(c: ChassisCtx): ChassisOut {
     nacelle(b, kit.armor, [hx, pyC + 0.02 * k, s * (pz + 0.02 * k)], 0.46 * k, 0.17 * k, 0.25 * k, 0, [[-0.95, 0.5], [-0.7, 0.92], [0.4, 1], [0.8, 0.88], [0.95, 0.5]], 14, 0.15);
     nacelle(b, kit.shell, [hx + 0.04 * k, pyC + 0.12 * k, s * (pz + 0.04 * k)], 0.34 * k, 0.06 * k, 0.17 * k, 0, [[-1, 0.5], [-0.6, 1], [0.6, 1], [1, 0.45]], 10, 0.9);
     // Overlapping shoulder lames protect the main elevation pivot. Two hydraulic returns run under the crest.
-    const cheekZ = s * (pz + 0.22*k);
-    block(b,kit.mech,hx-0.035*k,pyC-0.135*k,cheekZ,0.64*k,0.18*k,0.28*k,{top:[0.88,0.87],ch:0.045*k});
-    for (let j=0; j<2; j++) {
-      const px = hx + (0.121-j*0.289)*k;
-      block(b,j?kit.armor2:kit.shell,px,pyC-0.12*k,cheekZ+s*0.068*k,0.303*k,0.16*k,0.314*k,
-        {top:[0.71,0.72],shift:[-0.074*k,-s*0.047*k],ch:0.035*k,bev:0.023*k,bot:0.021*k});
+    const cheekZ = s * (pz + 0.22 * k);
+    block(b, kit.mech, hx - 0.035 * k, pyC - 0.135 * k, cheekZ, 0.64 * k, 0.18 * k, 0.28 * k, { top: [0.88, 0.87], ch: 0.045 * k });
+    for (let j = 0; j < 2; j++) {
+      const px = hx + (0.121 - j * 0.289) * k;
+      block(b, j ? kit.armor2 : kit.shell, px, pyC - 0.12 * k, cheekZ + s * 0.068 * k, 0.303 * k, 0.16 * k, 0.314 * k,
+        { top: [0.71, 0.72], shift: [-0.074 * k, -s * 0.047 * k], ch: 0.035 * k, bev: 0.023 * k, bot: 0.021 * k });
     }
-    grille(b,kit,frame([hx-0.198*k,pyC+0.049*k,cheekZ+s*0.141*k],[0,0.24,s]),0.18*k,0.15*k,0.026*k,4);
+    grille(b, kit, frame([hx - 0.198 * k, pyC + 0.049 * k, cheekZ + s * 0.141 * k], [0, 0.24, s]), 0.18 * k, 0.15 * k, 0.026 * k, 4);
     // glowing strip along each pauldron's outer face, lamp at its nose
     pbox(b, kit.glow, 0.3 * k, 0.026 * k, 0.03 * k, hx - 0.04 * k, pyC - 0.105 * k, s * (pz + 0.37 * k));
     pbox(b, kit.lamp, 0.03 * k, 0.05 * k, 0.1 * k, hx + 0.47 * k, pyC - 0.02 * k, s * (pz + 0.04 * k));
@@ -319,10 +319,10 @@ function bastion(c: ChassisCtx): ChassisOut {
   const bH = seatY - 0.12 * k;
   block(b, kit.armor, sX + 0.02 * k, pY + 0.1 * k, 0, 0.34 * k, 2 * sZ - sR * 1.4, bH - pY - 0.1 * k, { top: [0.86, 0.9], shift: [0.02 * k, 0], ch: 0.06 * k, bev: 0.025 * k });
   block(b, kit.shell, sX + 0.03 * k, bH - 0.005, 0, 0.26 * k, 2 * sZ - sR * 2.1, 0.05 * k, { top: [0.86, 0.86], ch: 0.04 * k, bev: 0.015 * k });
-  radiator(b,kit,[sX+0.03*k,bH+0.044*k,0],0.103*k);
+  radiator(b, kit, [sX + 0.03 * k, bH + 0.044 * k, 0], 0.103 * k);
   both((s) => {
-    hose(b,kit,[sX,pY+0.27*k,s*sZ],[hx-0.23*k,pyC-0.09*k,s*pz],0.038*k,0.142*k,6);
-    hose(b,kit,[sX,pY+0.39*k,s*sZ],[hx-0.28*k,pyC+0.018*k,s*pz],0.025*k,0.135*k,6,kit.joint);
+    hose(b, kit, [sX, pY + 0.27 * k, s * sZ], [hx - 0.23 * k, pyC - 0.09 * k, s * pz], 0.038 * k, 0.142 * k, 6);
+    hose(b, kit, [sX, pY + 0.39 * k, s * sZ], [hx - 0.28 * k, pyC + 0.018 * k, s * pz], 0.025 * k, 0.135 * k, 6, kit.joint);
   });
   // spine: dark beam from the bridge into the chest's back
   b.g(bevBox(0.16 * k, 0.12 * k, hx - cL * 0.4 - sX, 0.02 * k), kit.mech, mtx([(sX + hx - cL * 0.4) / 2, bH - 0.1 * k, 0], [0, Math.PI / 2, 0]));
