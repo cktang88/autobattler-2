@@ -468,6 +468,9 @@ interface Internal {
   orbiting: boolean;
   /** escorted block index or -1 */
   escortBlock: number;
+  // Smoothed locomotion at tick start, before any guards or their leaders move.
+  paceX: number;
+  paceY: number;
   escUnit: number;
   escThreat: number;
   /** support module/trait present (heal, dome, uplink, jammer, sensor, repair aura) */
@@ -955,7 +958,7 @@ export class Battle {
       meleeOnly: hasWeapon && wpns.every((w) => !w || w.heal > 0 || w.melee), avoidSide: 0, avoidT: 0, stuckT: 0, trigA: NaN, cosA: 1, sinA: 0,
       prio: cfg.prio, hold: cfg.hold, kite: cfg.kite && !stats.isStatic, kiteMi: kiteMountOf(wpns, cfg.kiteMount), focus: cfg.focus, stance: cfg.stance,
       delayTicks: Math.round(cfg.delay * TICK_RATE), retreatOn: cfg.retreat && !stats.isStatic, retreating: false, flankDone: false,
-      idleT: 0, bombGate: 0, shred: 0, shredT: 0, postX: c.x, postY: c.y, orbiting: false, escortBlock: -1, escUnit: -1, escThreat: -1, isSupport, airRole: airRole(design), valueVal: stats.unitCost * lm, swarmKey: stats.size * 1e5 + stats.unitCost,
+      idleT: 0, bombGate: 0, shred: 0, shredT: 0, postX: c.x, postY: c.y, orbiting: false, escortBlock: -1, paceX: 0, paceY: 0, escUnit: -1, escThreat: -1, isSupport, airRole: airRole(design), valueVal: stats.unitCost * lm, swarmKey: stats.size * 1e5 + stats.unitCost,
       block: cfg.block, offx: cfg.offx, offy: cfg.offy, sepMin: cfg.sepMin,
       dpsVal: stats.dps * lm, mainW: wpns.reduce<Wpn | null>((b, w) => (w && w.heal <= 0 && w.range > 0 && (!b || w.range > b.range) ? w : b), null),
     });
@@ -1024,6 +1027,8 @@ export class Battle {
         u.burning = Math.max(0, u.burning - DT);
         if (!u.alive) continue;
       }
+      I.paceX += (I.lvx - I.paceX) * 0.32;
+      I.paceY += (I.lvy - I.paceY) * 0.32;
       I.px = u.x;
       I.py = u.y;
     }
@@ -1608,6 +1613,9 @@ export class Battle {
       const d = (o.x - u.x) * (o.x - u.x) + (o.y - u.y) * (o.y - u.y);
       if (d < bd) { bd = d; e = j; }
     }
+    // Keep a living partner when two squad members trade nearest by inches.
+    const current = units[I.escUnit];
+    if (current?.alive && e !== I.escUnit && Math.hypot(current.x - u.x, current.y - u.y) <= Math.sqrt(bd) + 0.8) e = I.escUnit;
     I.escUnit = e;
     I.escThreat = -1;
     if (e < 0 || !I.hasWeapon) return;
@@ -2762,6 +2770,27 @@ export class Battle {
     return { ...target, x: I.goalX, y: I.goalY, angle: I.goalA };
   }
 
+  private followRoom(I: Internal, lead: Internal): number {
+    if (I.u.flying !== lead.u.flying) return 0;
+    const gap = lead.isStatic || lead.stance === 'holdPos' ? 0 : LANE_GAP * (I.meleeOnly || lead.meleeOnly ? 0.38 : 1);
+    return I.bound + lead.bound + gap + 0.1;
+  }
+
+  /** Match the leader's velocity throughout the slot, adding only the speed
+   *  needed to close the remaining error. A parked leader thus gives a smooth
+   *  arrival, while a moving one never trips a stop/restart threshold. */
+  private follow(I: Internal, lead: Internal, ox: number, oy: number, slack: number): void {
+    const u = I.u;
+    const dx = clamp(lead.px + ox, I.radius, FIELD_W - I.radius) - u.x;
+    const dy = clamp(lead.py + oy, I.radius, FIELD_H - I.radius) - u.y;
+    const d = Math.hypot(dx, dy);
+    const correction = d > slack ? 2.5 * (d - slack) / d : 0;
+    const vx = lead.paceX + dx * correction, vy = lead.paceY + dy * correction;
+    const speed = Math.hypot(vx, vy);
+    if (speed < 0.05) { this.faceTarget(I); return; }
+    this.steer(I, u.x + vx, u.y + vy, 0, lead.u.id, speed, d - slack);
+  }
+
   private move(I: Internal): void {
     const u = I.u;
     if (I.isStatic) return;
@@ -2829,20 +2858,19 @@ export class Battle {
         } else if (thr && dE <= ESCORT_LEASH) { goal = thr; escorting = true; }
         else if (mine && dE <= ESCORT_LEASH) { goal = mine; escorting = true; } // shot at / in reach of something: answer it, don't turn our back on it
         else {
-          if (I.hold && !u.flying && !E.flying && this.ints[E.id].stance !== 'holdPos' && !this.ints[E.id].isStatic) {
-            // Move the deployed screen with its charge. Compress the block's
-            // displacement first, preserving individual files inside the leash.
-            const lead = this.ints[E.id];
+          const lead = this.ints[E.id];
+          const room = this.followRoom(I, lead);
+          if (I.hold && !u.flying && !E.flying && lead.stance !== 'holdPos' && !lead.isStatic) {
+            // Preserve the deployed screen, keeping slots outside the leader's hull.
             const dx = clamp(I.postX - I.offx - lead.postX, -3.8, 3.8) + I.offx;
             const dy = clamp(I.postY - I.offy - lead.postY, -2.8, 2.8) + I.offy;
-            const scale = Math.min(1, (ESCORT_LEASH - 1.25) / Math.max(1, Math.hypot(dx, dy)));
-            const x = clamp(E.x + dx * scale, I.radius, FIELD_W - I.radius);
-            const y = clamp(E.y + dy * scale, I.radius, FIELD_H - I.radius);
-            if (Math.hypot(x - u.x, y - u.y) <= .55) this.faceTarget(I);
-            else this.steer(I, x, y, .45, E.id);
-          } else if (dE <= ESCORT_NEAR) this.faceTarget(I);
-          // an aircraft charge flies over things a ground escort has to go round: follow where it is headed, slower
-          else this.steer(I, E.x, E.y, (E.flying && !u.flying ? ESCORT_NEAR + 1 : ESCORT_NEAR) - 0.4, E.id);
+            const d = Math.hypot(dx, dy);
+            const scale = clamp(d, room, ESCORT_LEASH - 1.25) / Math.max(d, 0.001);
+            this.follow(I, lead, dx * scale, dy * scale, 0.42);
+          } else {
+            const near = ESCORT_NEAR + (E.flying && !u.flying ? 0.6 : 0);
+            this.follow(I, lead, 0, 0, Math.max(near, room));
+          }
           return;
         }
       }
@@ -2891,12 +2919,10 @@ export class Battle {
         stopDist = 0;
         if (this.gap(I, this.ints[goal.id], goal) <= 0.15) return;
       } else if (!I.hasWeapon) {
-        // support: stay just behind the nearest armed ally
-        gx = goal.x;
-        gy = clamp(goal.y - fwd * (1.6 + this.ints[goal.id].radius), I.radius, FIELD_H - I.radius);
-        stopDist = 0.6;
-        // close enough to the ally already: don't shove it around
-        if (this.gap(I, this.ints[goal.id]) <= 1.2 && Math.abs(goal.y - fwd * 1.6 - u.y) < 2.5) return;
+        // Unarmed support follows the same moving station as an explicit escort.
+        const ally = this.ints[goal.id];
+        this.follow(I, ally, 0, -fwd * Math.max(1.6 + ally.radius, this.followRoom(I, ally)), 0.6);
+        return;
       } else if (kiteR < 0.7) {
         // kiting: an enemy got inside 70% of our range, back away (every unit fires on the move: no pause to shoot)
         gx = clamp(u.x - (dx / Math.max(d, 1e-6)) * 3, I.radius, FIELD_W - I.radius);
@@ -3057,14 +3083,14 @@ export class Battle {
    *  - 'omni' walkers move any way at full speed, the hull turning to face the goal (or, with none, a long move);
    *  - 'pivot' drives stop and turn on the spot, 'arc' (wheeled) drives keep rolling through the turn, walkers slow
    *    down in the turn; 'hover' drives slide, their velocity catching up with the wanted one at HOVER_GRIP. */
-  private steer(I: Internal, gx: number, gy: number, stopDist: number, goalId: number): void {
+  private steer(I: Internal, gx: number, gy: number, stopDist: number, goalId: number, pace = Infinity, remaining?: number): void {
     const u = I.u;
     const dx = gx - u.x, dy = gy - u.y;
     const d = Math.sqrt(dx * dx + dy * dy);
     if (d <= Math.max(stopDist, 0.05)) return;
     const want = Math.atan2(dy, dx) + this.avoid(I, dx / d, dy / d, goalId);
     const sprint = I.meleeOnly && goalId >= 0 && this.units[goalId].side !== u.side ? MELEE_SPRINT : 1;
-    const vmax = I.speed * sprint * (1 - u.slow);
+    const vmax = Math.min(pace, I.speed * sprint * (1 - u.slow));
     const left = d - stopDist * 0.5;
     if (u.flying) {
       u.angle = turnToward(u.angle, want, I.turn * DT);
@@ -3077,7 +3103,7 @@ export class Battle {
       u.y += (dy / d) * sp;
       return;
     }
-    const long = d - stopDist > REVERSE_DIST;
+    const long = (remaining ?? d - stopDist) > REVERSE_DIST;
     let mx: number, my: number;
     if (I.omni) {
       // walks the wanted way at full speed; the hull faces the enemy it is moving against, else (on a long move) the way
@@ -3162,6 +3188,9 @@ export class Battle {
       if (!o.alive || o.flying !== u.flying) continue;
       const O = this.ints[j];
       if (O.leapT >= 0) continue;
+      // A screen travelling at the leader's pace is often much slower than
+      // its top speed. Avoidance must not weave around the adjacent files.
+      if (goalId === I.escUnit && goalId >= 0 && O.block === I.block) continue;
       // enemies are only obstacles when they can't be pushed (emplacements)
       if (o.side !== u.side && !O.isStatic) continue;
       // The screen follows this block. Steering the leader around its own
