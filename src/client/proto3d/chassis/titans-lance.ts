@@ -10,10 +10,11 @@ import { bogieBridges, mantle } from './capital.ts';
 import type { P2, V3 } from '../geo.ts';
 import { registerChassis, registerTorso, type ChassisCtx, type ChassisOut, type Hip, type MountSpec } from './registry.ts';
 import { beam, block, both, collar, glow, hazard } from './shapes.ts';
+import { weldedPlate, sight } from './vehicle-fittings.ts';
 import { director, intercooler } from './field-kit.ts';
 import { ellRing } from '../geo.ts';
 import { glowGrille } from './giants-kit.ts';
-import { armorPlate, cableBundle, eraGrid, fineFor, frame, hexSec, piston, plateStack, recessPanel, rectP, stowBox, trapP } from './hs-kit.ts';
+import { handrail, armorPlate, cableBundle, eraGrid, fineFor, frame, hexSec, piston, plateStack, recessPanel, rectP, stowBox, trapP } from './hs-kit.ts';
 import { armourWalls, latticeMast, ngonT, octStack, planLoftT, searchlight, titanLift, xPrism } from './hs-kit-titan.ts';
 import type { Lift } from '../mobility/air.ts';
 import { pipeRun, sensorDome } from './titan-greebles.ts';
@@ -157,17 +158,27 @@ function lance(c: ChassisCtx): ChassisOut {
     // The traveling rail bed is open between the recoil slides. Keep
     // the power packs low and the command cabin above the breech line.
     both(s => {
-      const z = s*1.79*k;
-      block(t, kit.mech, -4.16*k,hy-.07*k,z, 3.48*k,1.69*k,1.33*k,
-        { ch:.22*k,top:[.89,.9],shift:[.18*k,0],bot:.14*k });
-      block(t, kit.armor, -4.08*k,hy+.48*k,z, 3.31*k,1.81*k,1.24*k,
-        { ch:.23*k,top:[.85,.77],shift:[.16*k,-s*.09*k],bev:.075*k });
-      intercooler(t,kit,-4.21*k,hy+1.68*k,z,1.94*k,1.02*k,.14*k,true);
-      for(const x of [-4.97,-4.04,-3.11]) {
-        const m=frame([x*k,hy+.88*k,s*2.64*k],[0,.09,s],[1,0,0]);
-        armorPlate(t,kit,kit.armor2,m,rectP(.86*k,.97*k,.066*k),.071*k,{standoff:.052*k});
-
+      // The rear of each recoil beam runs into a clamped accumulator
+      // under a split heat shield, venting above the rear road wheels.
+      const root: V3 = [0,hy,s*1.892*kz], scale: V3 = [kx,k,s*kz];
+      weldedPlate(t,kit.mech,root,scale,[
+        [-6.01,.168,.832,.48,-.331],[-5.437,-.093,1.354,.816,-.166],
+        [-3.503,-.094,1.422,.837],[-2.47,.195,1.089,.586],
+      ]);
+      weldedPlate(t,kit.armor,root,scale,[
+        [-5.816,.621,1.363,.594,-.237],[-4.935,.73,1.877,.806,-.012],
+        [-3.937,.713,1.82,.839],[-2.761,.757,1.342,.738],[-2.357,.797,1.129,.39],
+      ]);
+      intercooler(t,kit,-4.457*kx,hy+1.766*k,s*1.929*kz,1.897*kx,1.05*kz,.304*k,true);
+      const z=s*2.689*kz;
+      t.cylb(kit.joint,.337*k,2.651*kx,.083*k,[-5.594*kx,hy+.854*k,z],'x',24);
+      for(const x of [-5.34,-4.782,-3.758,-3.305]) {
+        t.cylb(kit.armor2,.39*k,.174*kx,.033*k,[x*kx,hy+.854*k,z],'x',16);
       }
+      pipeRun(t,kit,[[-4.91*kx,hy+1.142*k,z],[-4.91*kx,hy+1.412*k,z],
+        [-2.951*kx,hy+1.412*k,z],[-.674*kx,hy+.992*k,s*2.468*kz]],.087*k,kit.metal);
+      if(fine) handrail(t,kit,[[-5.246*kx,hy+1.93*k,s*2.313*kz],
+        [-4.293*kx,hy+2.053*k,s*2.404*kz],[-3.22*kx,hy+1.714*k,s*2.394*kz]],.029*k,.31*k);
       // Continuous longitudinal load members terminate in two sloped
       // glacis forks. Each cover panel is sized to one service bay.
       mantle(t,kit.mech,[[-3.1,.69,1.93,.46,.49],[-1.86,.81,2.09,.51,.53],
@@ -182,8 +193,15 @@ function lance(c: ChassisCtx): ChassisOut {
           for(const end of [-1,1]) t.box(kit.fitting,.062*k,.051*k,.26*k,(x+.45*end)*k,top+.029*k,s*z0*k,.01*k);
         }
       }
-      mantle(t,kit.armor,[[4.24,.68,1.92,.44,.53],[4.97,.64,1.87,.49,.54],
-        [5.71,.39,1.79,.37,.53],[6.59,.14,1.73,.14,.47]],k,hy,s);
+      // The two range baselines extend along the open rail jaws.
+      weldedPlate(t,kit.armor,root,scale,[
+        [4.212,.149,1.16,.459],[4.767,.153,1.192,.581],
+        [5.842,.104,.946,.534,.092],[6.709,.081,.493,.312,.187],
+      ]);
+      sight(t,kit,[5.71*kx,hy+.88*k,s*1.941*kz],.713*k,kit.armor2);
+      piston(t,kit,[2.279*kx,hy+.665*k,s*2.456*kz],[5.618*kx,hy+.429*k,s*2.519*kz],.129*k,.521,fine);
+      if (fine) recessPanel(t,kit,frame([4.976*kx,hy+1.135*k,s*1.882*kz],[.254,1,0]),
+        .814*kx,.551*kz,.073*k,{slats:5});
       piston(t,kit,[-2.9*k,hy+1.06*k,s*1.39*k],[5.25*k,hy+.62*k,s*1.41*k],.124*k,.66,fine);
     });
     // ---- command tower behind the breech: a slim swept plated tower, visor band forward, the medium on its roof
