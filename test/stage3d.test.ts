@@ -2,7 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { DEFAULT_YAW, OrbitCam, ZOOM_MAX, ZOOM_MIN, fitK, mountWorld, project, radiusPx, stageMode, stagePitch, type V3 } from '../src/client/render3d/stage-math.ts';
-import { ELEV, ELEV_CLOSE, FOV } from '../src/client/render3d/view3d.ts';
+import { STAGE_HIGH, STAGE_LOW } from '../src/client/render3d/stage-math.ts';
+import { FOV } from '../src/client/render3d/view3d.ts';
 
 const DEG = Math.PI / 180;
 
@@ -14,20 +15,20 @@ test('stage mode: 3D only when the renderer setting asks for it and WebGL works'
   assert.equal(stageMode('3d', true, true), '2d', 'a stage that failed to start falls back to 2D');
 });
 
-test('orbit camera: pitch stays in the battlefield range (43..60 deg) whatever the zoom and tilt', () => {
+test('orbit camera: pitch stays in the inspection range (15..72 deg) whatever the zoom and tilt', () => {
   const c = new OrbitCam();
   for (const z of [ZOOM_MIN, 0.8, 1, 1.75, 3, ZOOM_MAX]) {
     c.setZoom(z); c.settle();
     for (const dy of [-5000, -40, 0, 40, 5000]) {
       c.orbit(0, dy);
       const p = c.pitch();
-      assert.ok(p >= ELEV_CLOSE - 1e-9 && p <= ELEV + 1e-9, `zoom ${z} tilt ${dy}: ${p / DEG}`);
+      assert.ok(p >= STAGE_LOW - 1e-9 && p <= STAGE_HIGH + 1e-9, `zoom ${z} tilt ${dy}: ${p / DEG}`);
     }
   }
-  // the zoom alone: steep zoomed out, battle close-up pitch zoomed in, in between at the fit view
-  assert.ok(Math.abs(stagePitch(ZOOM_MIN) - ELEV) < 1e-9);
-  assert.ok(Math.abs(stagePitch(ZOOM_MAX) - ELEV_CLOSE) < 1e-9);
-  assert.ok(stagePitch(1) < ELEV && stagePitch(1) > ELEV_CLOSE);
+  // the zoom alone: steep zoomed out, inspection pitch zoomed in, in between at the fit view
+  assert.ok(Math.abs(stagePitch(ZOOM_MIN) - 60 * DEG) < 1e-9);
+  assert.ok(Math.abs(stagePitch(ZOOM_MAX) - 22 * DEG) < 1e-9);
+  assert.ok(stagePitch(1) < stagePitch(ZOOM_MIN) && stagePitch(1) > stagePitch(ZOOM_MAX));
 });
 
 test('orbit camera: zoom clamps, eases to its targets and reset returns to the default view', () => {
