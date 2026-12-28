@@ -240,7 +240,18 @@ class Particles {
               tile = 5.0; // streak sprite
             }
           }
-          if (tile > 5.5 && tile < 6.5) {
+          if (tile > 6.5) {
+            // Ejecta fans follow projected velocity, with a short tail trailing
+            // the head. Particles keep their world-space ballistic trajectory.
+            vec2 vel = (viewMatrix * vec4(iVel, 0.0)).xy;
+            float speed = length(vel);
+            if (speed > 0.001) {
+              ax = vel / speed;
+              ay = vec2(-ax.y, ax.x);
+            }
+            q.x = (position.x - 0.28) * (iSR.x + min(0.126 * speed, 2.7 * iSR.x));
+            q.y *= 0.58;
+          } else if (tile > 5.5) {
             // muzzle tongue: rooted at iPos, along iVel (screen-projected, so a flash toward the camera foreshortens
             // into a round burst), |iVel| = length / width
             vec3 vv = (viewMatrix * vec4(iVel, 0.0)).xyz;
@@ -282,7 +293,19 @@ class Particles {
         }
         void main() {
           vec3 rgb = vCol.rgb; float a;
-          if (vTile > 5.5) {
+          if (vTile > 6.5) {
+            // Coarse clumps with fine radial streaks, thinned at both ends.
+            vec2 q = vUv * 2.0 - 1.0;
+            vec2 coord = vUv + vRot * 0.13;
+            float mass = texture2D(uNoise, coord * vec2(1.1, 4.9)).r;
+            float grit = texture2D(uNoise, coord * 13.0).r;
+            float body = 1.0 - q.x * q.x - q.y * q.y * (1.6 + q.x);
+            float edge = smoothstep(0.0, 0.43, body);
+            a = edge * smoothstep(0.68, 1.26, mass + grit + 0.4 * body) * vCol.a;
+            a *= smoothstep(0.0, 0.74, vSoft);
+            rgb *= 0.14 + 0.82 * mass + 0.38 * grit;
+            rgb += min(vSpill * 0.035, vec3(0.28)) * grit;
+          } else if (vTile > 5.5) {
             // muzzle tongue: narrow neck at the muzzle, fat body a third of the way out, pointed tip; white-hot along the
             // axis near the root
             float x = vUv.x, y = vUv.y * 2.0 - 1.0;
@@ -397,7 +420,7 @@ class Particles {
         this.n--;
         continue;
       }
-      if (this.tex[i] > 5.5) { i++; continue; } // muzzle tongues stay put (their velocity is a direction)
+      if (this.tex[i] === 6) { i++; continue; } // muzzle tongues stay put (their velocity is a direction)
       const dk = Math.max(0, 1 - this.drag[i] * dt);
       this.vx[i] *= dk; this.vy[i] = this.vy[i] * dk + this.grav[i] * dt; this.vz[i] *= dk;
       this.px[i] += this.vx[i] * dt; this.py[i] += this.vy[i] * dt; this.pz[i] += this.vz[i] * dt;
@@ -1386,12 +1409,44 @@ export class Fx3D {
   constructor() {
     this.group.name = 'fx';
     this.group.add(...this.lights.lights);
-    // shock rings: one crisp thin line with a faint wash inside (atlas sprite; a canvas copy until it loads)
-    const ringMat = new THREE.MeshBasicMaterial({ color: '#ffffff', map: makeRingTexture(), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false });
+    // Keep the damage marker exact. Only the physical shockfront breaks up
+    // into patchy condensation and dust as it rolls along the ground.
+    const aoeMat = new THREE.MeshBasicMaterial({ color: '#ffffff', map: makeRingTexture(), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false });
     const ringGeo = new THREE.PlaneGeometry(2 / 0.9, 2 / 0.9).rotateX(-Math.PI / 2);
+    const ringMat = new THREE.ShaderMaterial({
+      uniforms: { uNoise: { value: this.noise } },
+      vertexShader: /* glsl */ `
+        varying vec2 vUv;
+        varying vec3 vEnergy;
+        varying float vSize;
+        void main() {
+          vUv = uv * 2.0 - 1.0;
+          vEnergy = instanceColor;
+          vSize = length(instanceMatrix[0].xyz);
+          gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0);
+        }`,
+      fragmentShader: /* glsl */ `
+        varying vec2 vUv;
+        varying vec3 vEnergy;
+        varying float vSize;
+        uniform sampler2D uNoise;
+        void main() {
+          float r = length(vUv);
+          float aa = max(0.013, fwidth(r));
+          vec2 p = vUv * (0.85 + 0.16 * vSize);
+          float n = texture2D(uNoise, p).r;
+          float grit = texture2D(uNoise, p * 3.16).r;
+          float front = r - (0.847 + (n - 0.5) * 0.108 + (grit - 0.5) * 0.044);
+          float track = 1.0 - smoothstep(0.0, aa * 2.2, abs(front));
+          float wake = exp(-abs(front) * 11.0) * (1.0 - smoothstep(-0.04, 0.1, front));
+          float strength = track * (0.013 / aa) + wake * 0.59;
+          strength *= smoothstep(0.17, 0.79, 0.76 * n + 0.24 * grit);
+          gl_FragColor = vec4(vEnergy * strength * (1.0 - smoothstep(0.92, 1.0, r)), 1.0);
+        }`,
+      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false,
+    });
     this.rings = new Flats(220, ringGeo, ringMat, 7);
     // damage-radius markers: the same sprite, held at the sim's exact radius and kept faint
-    const aoeMat = ringMat.clone();
     this.aoe = new Flats(160, ringGeo, aoeMat, 7, true);
     const poolTex = this.atlas.clone();
     poolTex.repeat.set(0.5, 0.5); poolTex.offset.set(0, 0); poolTex.needsUpdate = true;
@@ -1405,8 +1460,8 @@ export class Fx3D {
     whenFxAtlas((t) => {
       if (this.disposed) return;
       this.add.useAtlas(t); this.fire.useAtlas(t); this.alpha.useAtlas(t);
-      ringMat.map = miscUv(t, MISC.ring); aoeMat.map = ringMat.map; poolMat.map = miscUv(t, MISC.glow); scorchMat.map = miscUv(t, MISC.scorch);
-      for (const m of [ringMat, aoeMat, poolMat, scorchMat]) m.needsUpdate = true;
+      aoeMat.map = miscUv(t, MISC.ring); poolMat.map = miscUv(t, MISC.glow); scorchMat.map = miscUv(t, MISC.scorch);
+      for (const m of [aoeMat, poolMat, scorchMat]) m.needsUpdate = true;
       this.atlasReady = true;
     });
     for (const o of [this.scorch, this.groundFire.mesh, this.debris.mesh, this.scrap.mesh, this.alpha.mesh, this.pools.mesh, this.rings.mesh, this.aoe.mesh, this.fire.mesh, this.add.mesh, this.beams.mesh, this.rails.group, this.proj.group]) this.group.add(o);
@@ -1938,6 +1993,19 @@ export class Fx3D {
     for (let i = 0; i < n; i++) {
       const a = axis + i * 2.39996, sp = (i % 3 === 0 ? 0.35 : 1.65) * r;
       this.alpha.emit(x, 0.15, z, Math.cos(a) * sp, (i % 3 === 0 ? 7 : 4) * Math.sqrt(r), Math.sin(a) * sp, R(0.64, 1.1), r * 0.12, r * 0.68, R(-1, 1), 1.2, -6, 1 + (i & 1), this.dirt);
+    }
+    // Group fine dirt in tight cones around a handful of ejection paths.
+    // Fragments at the leading edge travel faster and separate from the soil.
+    const fans = this.lodN(Math.min(6, 3 + r));
+    for (let i = 0; i < fans; i++) {
+      const a = axis + i * 6.283 / fans + R(-0.25, 0.25);
+      const rise = Math.sqrt(r) * R(3.6, 7.2), speed = r * R(1.35, 3.25);
+      for (let j = 0; j < 3; j++) {
+        const d = a + R(-0.11, 0.11), k = 0.69 + 0.25 * j;
+        const w = r * (0.45 - j * 0.103);
+        this.alpha.emit(x, 0.09, z, Math.cos(d) * speed * k, rise * k, Math.sin(d) * speed * k,
+          R(0.35, 0.66), w * 0.19, w, 0, 1.4, -11, 7, this.dirt);
+      }
     }
     const nd = this.lodN(2 + Math.round(r * 2));
     for (let i = 0; i < nd; i++) {
@@ -2564,6 +2632,7 @@ export class Fx3D {
     this.disposed = true;
     this.add.dispose(); this.fire.dispose(); this.alpha.dispose(); this.groundFire.dispose();
     this.atlas.dispose(); this.noise.dispose();
+    (this.rings.mesh.material as THREE.ShaderMaterial).dispose();
   }
 }
 
