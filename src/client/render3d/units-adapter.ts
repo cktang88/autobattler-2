@@ -83,34 +83,47 @@ const CHAR_COLOR = /* glsl */ `
   #else
     vec3 chK = vec3(0.8, 0.0, 0.0);
   #endif
-  vec3 chP = vChP * 2.2 + chK.b * 23.0;
-  float chNs = chN(chP) * 0.6 + chN(chP * 2.7) * 0.4;
-  vec3 chWn = normalize(vChN);
-  float chTop = smoothstep(-0.3, 0.9, chWn.y);
-  float chSoot = clamp(chK.r * (0.62 + 0.4 * chTop) + (chNs - 0.5) * 0.9 * chK.r, 0.0, 1.0);
+  float chLv = floor(chK.b * 4.0 + 1e-3);
+  // The wreck is stationary. Evaluate continuous scorch marks across adjoining
+  // pieces in world units, even on a detached gun with its own scale and pivot.
+  vec3 chP = vChP * 2.6 + chK.b * 43.0;
+  float chStep = max(length(dFdx(vChP)), length(dFdy(vChP)));
+  float chNear = 1.0 - smoothstep(0.012, 0.063, chStep);
+  float chBurn = chN(chP * vec3(0.9, 0.52, 0.9));
+  float chPit = chN(chP * 2.1);
+  float chFlake = 0.5, chSplit = 0.0;
+  if (chNear > 0.0) {
+    chFlake = mix(0.5, chN(chP * 8.3), chNear);
+    chSplit = 1.0 - abs(chN(chP * vec3(1.8, 3.7, 2.1) + chFlake * 0.2) * 2.0 - 1.0);
+  }
+  // Jagged perforations concentrate in burned regions. Soften narrow creases
+  // and melt beads before they become flickering subpixel highlights.
+  float chHn = chPit * 0.56 + chBurn * 0.44 + (chFlake - 0.5) * 0.27;
+  float chThr = 0.727 - 0.021 * chLv;
+  float chEdge = chHn - chThr;
+  float chAA = clamp(fwidth(chHn) * 0.38, 0.012, 0.1);
+  float chHole = smoothstep(-chAA, chAA, chEdge);
+  float chRim = (1.0 - smoothstep(0.004, 0.035 + chAA, abs(chEdge))) * (0.23 + 0.77 * chNear);
+  float chFis = smoothstep(0.949, 0.993, chSplit) * smoothstep(-0.19, -0.03, chEdge) * chNear;
+  float chVoid = max(chHole, chFis);
+  float chTop = smoothstep(-0.3, 0.9, normalize(vChN).y);
+  float chSoot = clamp(chK.r * (0.55 + 0.28 * chTop + 0.55 * chBurn)
+                    + 0.28 * (chFlake - 0.5), 0.0, 1.0);
   float chL = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114));
-  // paint survives faintly under the soot; burnt-through patches go black, the rest heat-tinted brown-grey metal
-  vec3 chC = mix(vec3(chL), diffuseColor.rgb, 0.42 - 0.25 * chK.r) * (1.0 - 0.82 * chSoot);
-  chC = mix(chC, vec3(0.03, 0.026, 0.022), smoothstep(0.6, 0.95, chSoot));
-  chC = mix(chC, chC * vec3(1.12, 0.96, 0.82), 0.5 * chK.r);
-  // holes and fissures (level-scaled; the seed moves the pattern per wreck)
-  float chLv = floor(chK.b * 4.0 + 1e-3), chSd = fract(chK.b * 4.0 + 1e-3);
-  vec3 chHp = vChP * 3.0 + chSd * 37.0;
-  float chHn = chN(chHp) * 0.72 + chN(chHp * 3.1 + 5.0) * 0.28;
-  float chThr = 0.675 - 0.025 * chLv;
-  float chHole = smoothstep(chThr, chThr + 0.03, chHn);
-  float chRim = smoothstep(chThr - 0.035, chThr, chHn) * (1.0 - chHole);
-  float chFr = 1.0 - abs(chN(vChP * 2.4 + chSd * 11.0) * 2.0 - 1.0);
-  float chFis = smoothstep(0.972 - 0.006 * chLv, 0.994, chFr) * (1.0 - chHole);
-  chC = mix(chC, vec3(0.13, 0.055, 0.025), chRim * 0.9);
-  chC = mix(chC, vec3(0.004, 0.0035, 0.003), max(chHole, chFis * 0.9));
-  diffuseColor.rgb = chC;`;
+  vec3 chC = mix(vec3(chL), diffuseColor.rgb, 0.43 - 0.32 * chK.r);
+  chC = mix(chC, vec3(0.017, 0.016, 0.015) * (0.63 + chFlake), chSoot);
+  // Temper colours outside the lip, exposed steel on the torn edge, then
+  // the cavity. Bare steel retains a specular highlight after it cools.
+  float chOx = smoothstep(-0.17, -0.04, chEdge) * chNear;
+  float chSteel = chRim * (1.0 - chVoid) * smoothstep(0.18, 0.65, chFlake);
+  chC = mix(chC, mix(vec3(0.045, 0.054, 0.068), vec3(0.122, 0.051, 0.022), chOx), chOx * 0.8);
+  chC = mix(chC, vec3(0.34, 0.29, 0.23), chSteel);
+  diffuseColor.rgb = mix(chC, vec3(0.002), chVoid);`;
 const CHAR_EMBER = /* glsl */ `
-  // Small pockets of residual heat behind ruptures. Keep the intact
-  // panels dark even at peak temperature on a freshly downed aircraft.
-  float chFuel = smoothstep(0.46, 0.74, chN(vChP * 4.6 + chK.b * 41.0));
-  float chVent = chRim * 0.68 + chFis * 0.83 + chHole * 0.12;
-  totalEmissiveRadiance = vec3(3.1, 0.44, 0.035) * chK.g * chK.g * chVent * (0.11 + chFuel);
+  float chFuel = smoothstep(0.42, 0.81, chBurn * 0.7 + chFlake * 0.3);
+  float chVent = chRim * 0.46 + chFis * 0.67 + chHole * 0.06;
+  float chHeat = chK.g * chK.g * chVent * (0.13 + chFuel);
+  totalEmissiveRadiance = vec3(3.3, 0.19 + 0.75 * chHeat, 0.09 * chHeat) * chHeat;
   #include <lights_fragment_begin>`;
 const charCache = new WeakMap<THREE.Material, THREE.Material>();
 function charred(src: THREE.Material): THREE.Material | null {
@@ -124,16 +137,17 @@ function charred(src: THREE.Material): THREE.Material | null {
     base.call(src, sh, r);
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>' + CHAR_VERT_DECL)
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvChP = position;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvec4 chPoint = vec4(transformed, 1.0);\n#ifdef USE_INSTANCING\nchPoint = instanceMatrix * chPoint;\n#endif\nvChP = (modelMatrix * chPoint).xyz;')
       .replace('#include <defaultnormal_vertex>', '#include <defaultnormal_vertex>\nvChN = inverseTransformDirection(transformedNormal, viewMatrix);');
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', '#include <common>' + CHAR_FRAG_DECL)
       .replace('#include <color_fragment>', CHAR_COLOR)
       // after the unit program's own per-row roughness / metalness (soot is matte)
-      .replace('#include <normal_fragment_begin>', '#if defined( STANDARD )\nroughnessFactor = mix(roughnessFactor, 0.95, max(chSoot, chHole));\nmetalnessFactor *= 1.0 - 0.6 * max(chSoot, chHole);\n#endif\n#include <normal_fragment_begin>')
-      .replace('#include <lights_fragment_begin>', CHAR_EMBER);
+      .replace('#include <normal_fragment_begin>', '#if defined( STANDARD )\nroughnessFactor = mix(mix(roughnessFactor, 0.97, max(chSoot, chVoid)), 0.38, chSteel);\nmetalnessFactor = mix(metalnessFactor * (1.0 - max(chSoot, chVoid)), 0.86, chSteel);\n#endif\n#include <normal_fragment_begin>')
+      .replace('#include <lights_fragment_begin>', CHAR_EMBER)
+      .replace('#include <opaque_fragment>', 'outgoingLight = mix(outgoingLight, totalEmissiveRadiance, chVoid * 0.95);\n#include <opaque_fragment>');
   };
-  m.customProgramCacheKey = () => key + '|char3';
+  m.customProgramCacheKey = () => key + '|char4';
   charCache.set(src, m);
   return m;
 }
