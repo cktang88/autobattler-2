@@ -9,6 +9,7 @@ import { paint, rng } from './materials.ts';
 
 export interface TerrainOpts {
   seed?: number;
+  biome?: Biome;
   /** pixels per cell for the albedo/height maps */
   ppc?: number;
   grid?: boolean;
@@ -172,63 +173,69 @@ function makeMaps(w: number, h: number, pad: number, o: Required<Pick<TerrainOpt
   return { map, bump };
 }
 
-/** tiled micro-detail (grain + pebbles): R = albedo variation, G = height */
-function makeDetail(): THREE.CanvasTexture {
-  const N = 512;
-  const { noise } = makeNoise(31);
-  const r = rng(77);
-  const c = document.createElement('canvas'); c.width = c.height = N;
-  const g = c.getContext('2d')!;
-  const im = g.createImageData(N, N);
-  // wrap-safe noise: sample on a torus by blending 4 shifted lookups is overkill; the lattice has period 256 so use period-aligned frequencies
-  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
-    const u = x / N, v = y / N;
-    const n = (f: number, o2: number) => noise(((u * f) % 1) * 256 * 0 + (u * f * 256) % 256, (v * f * 256) % 256) + o2 * 0;
-    const a = n(1, 0) * 0.5 + n(2, 0) * 0.3 + n(4, 0) * 0.2;
-    const i = (y * N + x) * 4;
-    im.data[i] = 90 + a * 130; im.data[i + 1] = 90 + a * 130; im.data[i + 2] = 128; im.data[i + 3] = 255;
-  }
-  g.putImageData(im, 0, 0);
-  // pebbles
-  for (let i = 0; i < 700; i++) {
-    const x = r() * N, y = r() * N, rad = 1.2 + r() * r() * 5;
-    for (const [ox, oy] of [[0, 0], [N, 0], [-N, 0], [0, N], [0, -N]]) {
-      const gr = g.createRadialGradient(x + ox - rad * 0.3, y + oy - rad * 0.3, 0, x + ox, y + oy, rad);
-      gr.addColorStop(0, 'rgba(255,240,220,0.5)'); gr.addColorStop(0.7, 'rgba(150,140,125,0.25)'); gr.addColorStop(1, 'rgba(0,0,0,0.0)');
-      g.fillStyle = gr; g.beginPath(); g.arc(x + ox, y + oy, rad, 0, 7); g.fill();
-    }
-  }
-  const t = new THREE.CanvasTexture(c);
-  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8;
-  return t;
-}
+type Biome = 'basin' | 'plains' | 'steppe' | 'bastion';
 
-function groundMaterial(map: THREE.Texture, bump: THREE.Texture): THREE.MeshStandardMaterial {
-  const detail = makeDetail();
-  const m = new THREE.MeshStandardMaterial({ map, bumpMap: bump, bumpScale: 0.6, roughness: 1, metalness: 0, envMapIntensity: 0.5 });
+// The scans are packed as normal X, reflectance, normal Y. Their averages
+// are measured after compression. Subtract them to keep the sun's angle and
+// the map palette independent of the scan's lighting and grade.
+const scans: Record<Biome, [number, number, number]> = {
+  basin: [0.424, 0.425, 0.455], plains: [0.500, 0.341, 0.503],
+  steppe: [0.502, 0.560, 0.498], bastion: [0.571, 0.410, 0.572],
+};
+const reliefCache = new Map<Biome, THREE.Texture>();
+
+/** Both the GLB pavement and the procedurally graded earth have local Y up.
+ * Keep the full-field normal (joints, tracks) and add scanned local slopes. */
+export function applyRelief(m: THREE.MeshStandardMaterial, biome: Biome): void {
+  let detail = reliefCache.get(biome);
+  if (!detail) {
+    // A one-pixel neutral texture keeps the board playable before download
+    // and offline. The same texture is shared by all fields of this biome.
+    const pixel = document.createElement('canvas');
+    pixel.width = pixel.height = 1;
+    const ctx = pixel.getContext('2d')!;
+    ctx.fillStyle = 'rgb(' + scans[biome].map(v => Math.round(v * 255)).join(',') + ')';
+    ctx.fillRect(0, 0, 1, 1);
+    const texture: THREE.Texture = new THREE.Texture(pixel);
+    texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+    texture.anisotropy = 2;
+    texture.needsUpdate = true;
+    new THREE.ImageLoader().load('assets/maps/relief/' + biome + '.webp', image => {
+      texture.image = image;
+      texture.needsUpdate = true;
+    });
+    reliefCache.set(biome, texture);
+    detail = texture;
+  }
   m.onBeforeCompile = (sh) => {
     sh.uniforms.detailMap = { value: detail };
+    sh.uniforms.scanMean = { value: new THREE.Vector3(...scans[biome]) };
+    sh.uniforms.scanScale = { value: biome === 'bastion' ? 0.73 : 1 };
+    const varyings = 'varying vec2 vGP; varying vec3 vEast;';
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec2 vGP;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvGP = position.xz;');
+      .replace('#include <common>', '#include <common>\n' + varyings)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+        vGP = position.xz * vec2(1.0, -1.0);
+        vEast = modelViewMatrix[0].xyz;`);
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec2 vGP; uniform sampler2D detailMap;')
+      .replace('#include <common>', `#include <common>
+        ${varyings}
+        uniform sampler2D detailMap; uniform vec3 scanMean; uniform float scanScale;`)
       .replace('#include <map_fragment>', `#include <map_fragment>
-        vec4 dt1 = texture2D(detailMap, vGP * 0.9); vec4 dt2 = texture2D(detailMap, vGP * 0.23 + 0.37);
-        float dtl = dt1.r * 0.65 + dt2.r * 0.35;
-        diffuseColor.rgb *= 0.93 + 0.14 * dtl;
-        float dH = dt1.g * 0.7 + dt2.g * 0.3;`)
+        // Two incommensurate scales break up repetition across the arena.
+        // Rotate the finer slopes back into the tangent frame before adding.
+        mat2 rot = mat2(0.8, 0.6, -0.6, 0.8);
+        vec3 bed = texture2D(detailMap, vGP * 0.042).rgb - scanMean;
+        vec3 grit = texture2D(detailMap, rot * vGP * 0.157 + 0.17).rgb - scanMean;
+        float tone = (bed.g + grit.g * 0.68) * scanScale;
+        diffuseColor.rgb *= clamp(1.0 + tone * 1.18, 0.48, 1.6);
+        vec2 slope = (bed.rb + grit.rb * rot * 0.82) * scanScale;`)
+      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+        roughnessFactor = clamp(roughnessFactor - 0.14 + tone * 0.62, 0.43, 1.0);`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
-        {
-          vec3 sx = normalize(dFdx(-vViewPosition)), sy = normalize(dFdy(-vViewPosition));
-          vec3 r1 = cross(sy, normal), r2 = cross(normal, sx);
-          float det = dot(sx, r1) * faceDirection;
-          vec2 dh = vec2(dFdx(dH), dFdy(dH)) * 1.2;
-          normal = normalize(abs(det) * normal - sign(det) * (dh.x * r1 + dh.y * r2));
-        }`);
+        normal = normalize(normal + (vEast * slope.x + cross(normal, vEast) * slope.y) * 1.28);`);
   };
-  m.customProgramCacheKey = () => 'ground2';
-  return m;
+  m.customProgramCacheKey = () => 'groundRelief1';
 }
 
 function rockGeometry(seed: number, flat: number): THREE.BufferGeometry {
@@ -261,7 +268,9 @@ export function buildTerrain(w: number, h: number, opts: TerrainOpts = {}): Terr
   group.name = 'terrain';
   const pad = 12;
   const { map, bump } = makeMaps(w, h, pad, { seed, ppc: opts.ppc ?? 24, grid: opts.grid ?? true, zoneFrac: opts.zoneFrac ?? 0.22 });
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(w + pad * 2, h + pad * 2).rotateX(-Math.PI / 2), groundMaterial(map, bump));
+  const material = new THREE.MeshStandardMaterial({ map, bumpMap: bump, bumpScale: 0.26, roughness: 1, envMapIntensity: 0.5 });
+  applyRelief(material, opts.biome ?? 'basin');
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(w + pad * 2, h + pad * 2).rotateX(-Math.PI / 2), material);
   ground.receiveShadow = true;
   group.add(ground);
   // apron: dark tiled dirt around the slice so it does not float

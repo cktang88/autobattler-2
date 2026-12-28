@@ -1,6 +1,7 @@
 // Battlefields authored in Blender (scripts/gen-map-bastion.py): a GLB of ground, land and structures centred on the
 // origin, plus a shore-distance mask driving the animated water drawn around it here. Purely visual, like every map.
 
+import { applyRelief } from '../proto3d/terrain3d.ts';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
@@ -120,7 +121,10 @@ export async function loadBakedMap(dir: string): Promise<BakedTerrain> {
     mesh.receiveShadow = !cloud;
     // the structures' shadows are baked softly into the field; live ones would lie across it as hard flat polygons
     mesh.castShadow = mesh.name === 'rocks';
-    if (mesh.name === 'field') ground = mesh;
+    if (mesh.name === 'field') {
+      ground = mesh;
+      applyRelief(mesh.material as THREE.MeshStandardMaterial, 'bastion');
+    }
     if (mesh.name === 'land' || mesh.name === 'rocks') mesh.material = terrain;
     const mat = mesh.material as THREE.MeshStandardMaterial;
     for (const t of [mat.map, mat.normalMap, mat.emissiveMap]) if (t) t.anisotropy = 4;
