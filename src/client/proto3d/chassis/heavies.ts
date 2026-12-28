@@ -5,13 +5,12 @@ import { geoDetail, type P2, type V3 } from '../geo.ts';
 import type { MatLike } from '../materials.ts';
 import { registerChassis, type ChassisCtx, type ChassisOut, type Hip, type MountSpec } from './registry.ts';
 import { beam, block, both, collar } from './shapes.ts';
-import { fineFor, jointDrum, piston } from './hs-kit.ts';
+import { smokeLaunchers, fineFor, jointDrum, piston } from './hs-kit.ts';
 import { applique, sight, radiator } from './vehicle-fittings.ts';
 import { frame, crewHatch, handrail, ladder, towHooks } from './hs-kit.ts';
 import { grille, ringSeat } from './hs-kit-vehicles.ts';
 
 const biggest = (ms: MountSpec[]) => ms.reduce<MountSpec | undefined>((a, m) => (!a || m.r > a.r ? m : a), undefined);
-const grounded = (c: ChassisCtx) => !c.stance.legs && c.mob.kind !== 'air';
 
 // Wide assault chassis. The split dozer blade attaches to the lower
 // frame so it stays square to the tracks as the battery traverses.
@@ -33,6 +32,15 @@ function riot(c: ChassisCtx): ChassisOut {
       [.712,.102,.49,.37,1.063],[1.06,.127,.266,.295,.989]]);
     applique(b,kit,[-.046*x,y+.109*k,side*1.361*z],1.794*x,.437*k,.087*k,4,kit.armor2);
     intercooler(b,kit,-.701*x,y+.642*k,side*.979*z,.57*x,.466*z,.098*k,true);
+    // Sloped replaceable cheek and a bank of smoke dischargers sit
+    // just outside the receiver sweep, above the outer track guard.
+    weldedPlate(b,kit.armor2,[0,y,0],flank,[
+      [-.43,.559,.717,.21,1.05],[-.27,.562,.84,.282,1.064],
+      [.254,.499,.75,.284,1.099],[.849,.325,.486,.206,1.099]]);
+    smokeLaunchers(b,kit,frame([.216*x,y+.663*k,side*1.295*z],[.55,.7,side*.56],[1,-.43,0]),3,.059*k);
+    block(b,kit.mech,.854*x,y+.361*k,side*.963*z,.261*x,.378*z,.123*k,
+      {ch:.04*k,top:[.82,.92]});
+    b.box(kit.lamp,.02*k,.038*k,.21*k,.984*x,y+.422*k,side*.963*z,.009*k);
     // Cast push arms and a replaceable cutting edge on each blade half.
     const hinge: V3 = [.59*x,y-.018*k,side*.81*z];
     const lug: V3 = [1.219*x,y-.133*k,side*.81*z];
@@ -49,11 +57,13 @@ function riot(c: ChassisCtx): ChassisOut {
       b.loft(paint,[section(0),section(.786),section(1)]);
     }
     for (const v of [.14,.53,.87]) {
-      block(b,kit.armor,(1.45-.32*v)*x,bottom+.12*k,side*(.018+1.398*v)*z,
+      block(b,kit.armor,(1.531-.32*v)*x,bottom+.12*k,side*(.018+1.398*v)*z,
         .161*k,.067*k,y+.172*k-bottom,{ch:.018*k,top:[.84,.86]});
     }
   });
-  sight(b,kit,[.836*x,y+.339*k,0],.201*k);
+  sight(b,kit,[.804*x,y+.426*k,0],.306*k);
+  grille(b,kit,frame([.523*x,y+.582*k,0],[.44,1,0],[0,0,1]),.731*z,.371*x,.052*k,7);
+  if (hero) b.cylb(kit.mech,.812*k,.134*k,.022*k,[hero.x,seat-.141*k,0],'y',28);
   const deck = (a:number,d:number) => Math.abs(a)<x && Math.abs(d)<1.3*z ? y+.61*k : -1;
   return { deckAt:deck, top:seat, custom:true, dressed:true, seat(m) {
     const top = m === hero ? seat : y+.691*k;
@@ -103,7 +113,16 @@ function siegeplat(c: ChassisCtx): ChassisOut {
     [.31,.468,1.109,.712],[.849,.327,.647,.605],[1.064,.269,.392,.471]]);
   b.lathe(kit.mech,[[0,0],[R*.964,0],[R*.974,.096*k],[R*.885,.193*k],[0,.193*k]],
     [tx,seatY-.24*k,hero?.z ?? 0],'y',32);
-  director(b,kit,-gs*1.744*kx,ya+.614*k,0,.155*k);
+  // Protected panoramic sight behind the gun and exposed recoil cylinders.
+  director(b,kit,-gs*1.694*kx,ya+.651*k,0,.228*k);
+  grille(b,kit,frame([-gs*1.064*kx,ya+.741*k,0],[0,1,0],[0,0,1]),.518*kz,.726*kx,.072*k,8);
+  both(side => {
+    const z = side*.573*kz;
+    block(b,kit.mech,tx,seatY-.322*k,z,.83*kx,.241*kz,.274*k,
+      {ch:.084*k,top:[.78,.73],bev:.022*k});
+    piston(b,kit,[tx-.805*gs*kx,ya+.566*k,z],[tx,seatY-.209*k,z],.085*k,.54,fine);
+    applique(b,kit,[tx-.301*gs*kx,ya+.408*k,side*.759*kz],1.175*kx,.411*k,.058*k,3);
+  });
   // ---- four splayed jack legs: armoured upper leg out from the keel to a knee drum, a jack down to a broad pad
   const g = c.mob.id === 'anchor';
   for (const fx of [1, -1]) both((s) => {

@@ -204,12 +204,15 @@ export function fitOrdnance(t: Turret, mod: ModuleDef, length: number, width: nu
     switch (hull) {
       case 'dreadnought': extension = 1.49; girth = 1.36; break;
       case 'arachnid': extension = 1.36; girth = 1.19; break;
-      case 'riot': extension = 1.43; girth = 1.09; break;
+      case 'riot': extension = 1.78; girth = 1.21; break;
       case 'juggernaut': extension = 1.31; girth = 1.14; break;
       case 'strider': extension = 1.33; girth = 1.12; break;
       case 'striker': if (pod) extension = 1.14; break;
     }
   }
+  // The siege carriage has a particularly narrow track gauge, which
+  // constrains paired breeches laterally but leaves ample barrel length.
+  if (hull === 'siegeplat' && axial) extension = Math.min(1.84, Math.max(1, .755 / t.r));
   t.pitch.scale.set(reach * extension, radial * girth, radial * girth);
 }
 

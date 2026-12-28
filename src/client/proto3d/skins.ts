@@ -3,11 +3,9 @@
 //
 //   aircraft (jet)            -> air        riveted aluminium skin, long panels, walkway / chevron markings, clean
 //   rotor / heli / gravlift   -> rotor      skin panels + intake grilles, exhaust soot
-//   creature chassis          -> carapace   chitin plates, no rivets (saucer -> ceramic)
 //   cloaked (stealth module)  -> stealth    faceted matte tiles, no markings
 //   support (repair / shield / uplink / sensor, aegis)  -> support   clean panels, role crosses / rings in team accent
 //   melee brawlers (>= 1/4)   -> brawler    dented, gouged, scraped
-//   energy-weapon heavy       -> ceramic    high-tech: dark gunmetal plates over mesh, hex cells, team-accent plates, lights
 //   artillery / siege         -> arty       utilitarian ribbed / strapped plates, hazard stencils, dust
 //   titans and giants (4-5)   -> titan      huge riveted plates, battle damage
 //   heavy (3)                 -> dullmetal  bare scratched metal: chamfered panels, vents, pipe runs, engraved traces
@@ -25,7 +23,6 @@ import { LAYER, type LayerName } from './surface3d.ts';
 
 /** object-space units (cells) one texture tile spans, per size class 1..5 */
 const TILE_SPAN = [0, 0.95, 1.3, 1.8, 2.4, 3.0];
-const CREATURES = new Set(['mantis', 'arachnid', 'crab', 'centipede', 'scorpion', 'broodmother', 'leviathan']);
 const SUPPORT_UTIL = new Set(['support']);
 
 export interface Skin {
@@ -60,19 +57,15 @@ export function pickSkin(design: Design, ch: ChassisDef, mob: MobilityDef, mods:
   const share = (pred: (m: ModuleDef) => boolean, list = weps) => (list.length ? list.filter(pred).length / list.length : 0);
   const roles = ch.roles ?? [];
   let hull: LayerName;
-  if (ch.domain === 'jet' || mob.id === 'jet') hull = 'air';
+  if (ch.domain === 'jet' || mob.id === 'jet' || ch.id === 'carrier') hull = 'air';
   else if (ch.domain === 'heli' || mob.kind === 'air') hull = 'rotor';
-  else if (ch.shape === 'saucer') hull = 'ceramic';
-  else if (CREATURES.has(ch.id) || CREATURES.has(ch.shape)) hull = 'carapace';
   else if (ms.some((m) => m.category === 'stealth' && /cloak|veil/i.test(m.name))) hull = 'stealth';
   else if (roles.includes('support') || share((m) => SUPPORT_UTIL.has(m.category), ms) >= 0.5) hull = 'support';
   else if (roles.includes('melee') || share((m) => m.category === 'melee') >= 0.25) hull = 'brawler';
-  else if (share((m) => m.category === 'energy') >= 0.5) hull = 'ceramic';
   else if (giant) hull = 'titan';
   else if (roles.includes('artillery') || share((m) => m.category === 'artillery') >= 0.5) hull = 'arty';
   else hull = S >= 3 ? 'dullmetal' : S === 2 ? 'cast' : 'scout';
-  const secondary: LayerName | null = !giant ? null
-    : hull === 'carapace' ? 'ceramic' : hull === 'air' || hull === 'rotor' ? 'scout' : hull === 'ceramic' ? 'scout' : 'scout';
+  const secondary = giant ? 'scout' : null;
   return { hull, coat: coatCode(ch.id), secondary, turret: mods.map((m) => turretSkin(m, hull, giant)), density: 1 / TILE_SPAN[S], giant, size: S };
 }
 
