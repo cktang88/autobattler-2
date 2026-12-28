@@ -545,6 +545,7 @@ class Pool {
   readonly tpl: Template; readonly look: Look; readonly group: THREE.Group;
   /** drawing the template's far-view geometry */
   private far = false;
+  detailOverride?: boolean;
   constructor(tpl: Template, look: Look, group: THREE.Group) { this.tpl = tpl; this.look = look; this.group = group; }
 
   /** switch between the full and the far-view geometry (only once the template's low build exists) */
@@ -789,13 +790,22 @@ export class UnitLayer {
 
   /** Far view (zoomed out): draw templates with their low-detail geometry. */
   private far = false;
+  private hasFarRanks = false;
   setFar(on: boolean): void { this.far = on; }
 
-  /** queue a rig for drawing this frame (its transforms must be up to date) */
-  submit(r: Rig, look: Look): void {
-    const li = LOOKS.indexOf(look);
+  /** Keep far ranks in their own instance batch at shallow camera angles.
+   *  Unspecified detail inherits setFar() at flush time, even after submission. */
+  submit(r: Rig, look: Look, far?: boolean): void {
+    const li = LOOKS.indexOf(look) + (far === undefined ? 0 : far ? 1 : 2) * LOOKS.length;
     let p = r.tpl.pool[li];
-    if (!p) { p = new Pool(r.tpl, look, this.group); p.minTier = this.shadowMin; r.tpl.pool[li] = p; this.pools.set(r.tpl.key + '|' + look, p); }
+    if (!p) {
+      p = new Pool(r.tpl, look, this.group);
+      p.minTier = this.shadowMin;
+      p.detailOverride = far;
+      r.tpl.pool[li] = p;
+      this.pools.set(r.tpl.key + '|' + li, p);
+    }
+    if (far) this.hasFarRanks = true;
     p.rigs.push(r);
   }
   /** Empty wreck and cloak pools for every template on show, so their shader programs (the charred wreck twins
@@ -810,7 +820,7 @@ export class UnitLayer {
         const q = new Pool(p.tpl, look, this.group);
         q.minTier = this.shadowMin;
         p.tpl.pool[li] = q;
-        this.pools.set(p.tpl.key + '|' + look, q);
+        this.pools.set(p.tpl.key + '|' + li, q);
         q.ensureBuilt();
         added = true;
       }
@@ -819,7 +829,8 @@ export class UnitLayer {
   }
   /** write all queued instances; call once per frame after every submit() */
   flush(): void {
-    if (this.far) {
+    if (this.far || this.hasFarRanks) {
+      this.hasFarRanks = false;
       // A single swarm can account for more vertices than every hero unit combined.
       // Build massed formations up front: otherwise the first frame uploads both
       // detail levels and draws millions of triangles. Spread smaller builds over
@@ -827,14 +838,14 @@ export class UnitLayer {
       let next: Template | undefined, cost = 0;
       for (const t of this.templates.values()) if (t.lo === undefined) {
         let live = 0;
-        for (const p of t.pool) if (p) live += p.rigs.length;
+        for (const p of t.pool) if (p && (p.detailOverride ?? this.far)) live += p.rigs.length;
         const tris = t.unit.tris * live;
         if (tris >= 80000) buildLo(t);
         else if (tris > cost) { next = t; cost = tris; }
       }
       if (next) buildLo(next);
     }
-    for (const p of this.pools.values()) { p.setFar(this.far); p.flush(); }
+    for (const p of this.pools.values()) { p.setFar(p.detailOverride ?? this.far); p.flush(); }
   }
 
   /** count of instanced meshes with live instances (for diagnostics) */

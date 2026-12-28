@@ -143,3 +143,23 @@ test('fit view gives the busiest batch first access to LOD, and restores the clo
   assert.equal(im.geometry, b.tpl.meshes[i].geometry);
   layer.dispose();
 });
+
+test('one formation draws detailed units in front and simplified units behind at the same time', () => {
+  const layer = new UnitLayer();
+  const design = D('ranks', 'scout', 'wheels', ['mg']);
+  const a = layer.acquire(design, 0), b = layer.acquire(design, 0);
+  a.update(0); b.update(0);
+  layer.submit(a, 'normal', false); layer.submit(b, 'normal', true);
+  layer.flush();
+  const tpl = a.tpl;
+  assert.ok(tpl.lo);
+  const i = tpl.lo.findIndex((g, i) => g !== tpl.meshes[i].geometry);
+  assert.ok(i >= 0);
+  const active = () => layer.group.children.filter(o => o.visible).map(o => (o as Mesh).geometry);
+  assert.ok(active().includes(tpl.lo[i]));
+  assert.ok(active().includes(tpl.meshes[i].geometry));
+  layer.submit(a, 'normal', false); layer.setFar(true); layer.flush();
+  assert.ok(!active().includes(tpl.lo[i]));
+  assert.ok(active().includes(tpl.meshes[i].geometry));
+  layer.dispose();
+});
