@@ -239,8 +239,8 @@ export function tipLights(b: Bld, kit: Kit, x: number, y: number, z: number, s: 
 export type Station = [number, number, number, number, number];
 
 // aerofoil section (chord fraction, thickness fraction): top and bottom surfaces, matching foil()
-const TOP: P2[] = [[0, 0], [0.1, 0.55], [0.4, 1], [0.8, 0.55], [1, 0]];
-const BOT: P2[] = [[0, 0], [0.1, -0.4], [0.4, -0.6], [0.8, -0.35], [1, 0]];
+const TOP: P2[] = [[0, 0], [0.015, 0.296], [0.063, 0.576], [0.158, 0.839], [0.326, 1], [0.519, 0.896], [0.731, 0.593], [0.91, 0.22], [1, 0]];
+const BOT: P2[] = [[0, 0], [0.015, -0.232], [0.063, -0.439], [0.158, -0.542], [0.326, -0.6], [0.519, -0.502], [0.731, -0.307], [0.91, -0.099], [1, 0]];
 function prof(p: P2[], f: number): number {
   let i = 0;
   while (i < p.length - 2 && p[i + 1][0] < f) i++;
@@ -251,7 +251,11 @@ function prof(p: P2[], f: number): number {
 /** aerofoil ring: leading edge at le, chord along -x, thickness along `up` ('y' wings, 'z' fins) */
 export function foil(le: V3, c: number, t: number, up: 'y' | 'z' = 'y'): V3[] {
   const p = (a: number, b: number): V3 => (up === 'y' ? [le[0] - a * c, le[1] + b * t, le[2]] : [le[0] - a * c, le[1], le[2] + b * t]);
-  return [p(0, 0), p(0.1, 0.55), p(0.4, 1), p(0.8, 0.55), p(1, 0), p(0.8, -0.35), p(0.4, -0.6), p(0.1, -0.4)];
+  // Sample both skins from the same pressure profile as the control surfaces.
+  const ring: V3[] = [], stride = geoDetail() >= 1 ? 1 : 2;
+  for (let i = 0; i < TOP.length; i += stride) ring.push(p(...TOP[i]));
+  for (let i = BOT.length - 1 - stride; i > 0; i -= stride) ring.push(p(...BOT[i]));
+  return ring;
 }
 
 /** interpolate a station table at span coordinate s (|z| for wings, y for fins via `key`) -> a full station */

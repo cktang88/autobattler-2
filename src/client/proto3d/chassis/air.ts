@@ -482,17 +482,19 @@ function interceptor(c: ChassisCtx): AirOut {
     intake(b, kit, 0.305, cy - 0.012, s * 0.148, 0.088, 0.098, 0.26, { side: -s, ramp: 0.55 });
     panelBreak(b, kit, strake, -0.096, 0.007);
     louvres(b, kit, 0.031, strake.top(0.031), s * 0.137, 0.14, 0.044);
-    b.strut(kit.armor2, [0.162, cy, s * 0.505], [-0.091, cy, s * 0.505], 0.019, 0.014, 8);
+    b.strut(kit.armor2, [0.122, cy + 0.01, s * 0.616], [-0.163, cy + 0.01, s * 0.616], 0.019, 0.014, 8);
   });
   skinPanel(b, kit.armor, F, 0.25, -0.34, 4, 7);
   louvres(b, kit, -0.495, F.top(-0.495), 0, 0.145, 0.056);
   skinPanel(b, kit.joint, F, -0.66, -0.9, 3, 8, 0.002, 0.003);
   // forward-swept main wings, canards, twin canted fins
-  const ws: Station[] = [[-0.11, cy - 0.02, 0.07, 0.64, 0.052], [-0.113, cy - 0.012, 0.23, 0.382, 0.036], [0.172, cy, 0.454, 0.266, 0.02], [0.135, cy, 0.504, 0.214, 0.014]];
+  const ws: Station[] = [[0.304, cy, 0.078, 1.093, 0.047], [0.103, cy, 0.179, 0.836, 0.042],
+    [-0.099, cy - 0.012, 0.251, 0.509, 0.036], [0.126, cy, 0.554, 0.346, 0.019],
+    [0.112, cy + 0.012, 0.616, 0.231, 0.012]];
   sides((s) => {
-    aeroWing(b, kit, mirrorSt(ws, s), { tip: 0.42, flaps: [[0.13, 0.27], [0.28, 0.41]], stripe: [0.33, 0.37], lights: 0.012, slat: [0.12, 0.42] });
-    aeroWing(b, kit, mirrorSt([[0.52, cy + 0.025, 0.07, 0.2, 0.016], [0.45, cy + 0.035, 0.22, 0.08, 0.008]], s), { mat: kit.shell });
-    aeroFin(b, kit, [[-0.56, cy + 0.07, s * 0.065, 0.3, 0.016], [-0.78, cy + 0.27, s * 0.13, 0.12, 0.01]], { rudder: [0.12, 0.88], band: [0.6, 0.8] });
+    aeroWing(b, kit, mirrorSt(ws, s), { tip: 0.554, flaps: [[0.21, 0.392], [0.398, 0.549]], lights: 0.012, slat: [0.249, 0.589] });
+    aeroWing(b, kit, mirrorSt([[0.52, cy + 0.025, 0.07, 0.2, 0.016], [0.322, cy + 0.036, 0.284, 0.107, 0.009]], s), { mat: kit.shell });
+    aeroFin(b, kit, [[-0.397, cy + 0.048, s * 0.074, 0.491, 0.021], [-0.682, cy + 0.229, s * 0.173, 0.227, 0.014], [-0.774, cy + 0.268, s * 0.201, 0.109, 0.008]], { rudder: [0.12, 0.88], band: [0.6, 0.8] });
   });
   bladeAntenna(b, kit, -0.15, F.top(-0.15), 0, 0.04);
   gearDoors(b, kit, 0.1, F.bot(0.1) + 0.003, 0, 0.3, 0.07);
@@ -516,19 +518,23 @@ function strikejet(c: ChassisCtx): AirOut {
   sensorBall(b, kit, 1.0, F.bot(1.0) + 0.01, 0, 0.045);
   bladeAntenna(b, kit, 0.1, F.top(0.1), 0, 0.05);
   gearDoors(b, kit, 0.6, F.bot(0.6) + 0.004, 0, 0.3, 0.1);
-  // straight tapered wing
-  const ws: Station[] = [[0.72, cy - 0.02, 0.12, 1.32, 0.098], [0.36, cy, 0.45, 0.89, 0.078], [0.174, cy + 0.026, 0.84, 0.634, 0.046], [-0.02, cy + 0.107, 1.04, 0.39, 0.026]];
+  // Broad wing gloves join both intake shoulders to the central cockpit pod.
+  const ws: Station[] = [[0.933, cy + 0.014, 0.098, 1.754, 0.107], [0.564, cy, 0.372, 1.292, 0.091],
+    [0.503, cy, 0.486, 1.174, 0.079], [0.186, cy + 0.014, 0.804, 0.802, 0.051],
+    [-0.186, cy + 0.056, 1.166, 0.419, 0.027], [-0.301, cy + 0.089, 1.229, 0.263, 0.015]];
   skinPanel(b, kit.armor, F, 0.426, -0.614, 4, 7);
   louvres(b, kit, -0.067, F.top(-0.067) + 0.012, 0, 0.213, 0.115);
   const bz = 0.45;
   sides((s) => {
-    aeroWing(b, kit, mirrorSt(ws, s), { tip: 0.88, slat: [0.54, 0.96], flaps: [[0.16, 0.37], [0.54, 0.86]], stripe: [0.72, 0.78], walk: 0.38, lights: 0.018 });
+    aeroWing(b, kit, mirrorSt(ws, s), { tip: 1.162, slat: [0.57, 1.158], flaps: [[0.16, 0.37], [0.575, 0.812], [0.823, 1.145]], walk: 0.38, lights: 0.018 });
     // engine boom: intake, faceted engine body, heat panel and soot at the exhaust
     const B = new Fuse([
-      [0.6, cy - 0.01, 0.06, 0.055], [0.48, cy - 0.005, 0.095, 0.09], [0.0, cy, 0.105, 0.098], [-0.6, cy + 0.01, 0.09, 0.085], [-1.1, cy + 0.02, 0.072, 0.067], [-1.42, cy + 0.02, 0.07, 0.065],
+      [0.6, cy - 0.01, 0.092, 0.102], [0.48, cy - 0.005, 0.112, 0.126],
+      [0.19, cy, 0.139, 0.141], [-0.218, cy, 0.134, 0.126], [-0.612, cy + 0.01, 0.106, 0.107],
+      [-1.1, cy + 0.02, 0.089, 0.084], [-1.42, cy + 0.02, 0.07, 0.065],
     ], s * bz, { kw: 0.42, lw: 0.86, ly: -0.62, chy: 0, sh: 0.86, shy: 0.58, tw: 0.42 });
     fuselage(b, kit.armor, B);
-    roundIntake(b, kit, 0.638, cy - 0.01, s * bz, 0.091);
+    roundIntake(b, kit, 0.638, cy - 0.01, s * bz, 0.104);
     overSkin(b, kit.shell, B, 0.573, 0.289);
     louvres(b, kit, 0.343, B.top(0.343) + 0.003, s * bz, 0.153, 0.089);
     skinPanel(b, kit.armor2, B, -0.531, -0.94, 4, 7);
@@ -536,7 +542,7 @@ function strikejet(c: ChassisCtx): AirOut {
     for (const x of [0.2, -0.45, -0.95]) panelBreak(b, kit, B, x, 0.01);
     skinPanel(b, kit.joint, B, -1.12, -1.42, 3, 8, 0.002, 0.003);
     // fins on the boom ends
-    aeroFin(b, kit, [[-1.06, cy + 0.06, s * bz, 0.36, 0.024], [-1.26, cy + 0.36, s * bz, 0.18, 0.016]], { rudder: [0.12, 0.88], band: [0.55, 0.78] });
+    aeroFin(b, kit, [[-0.774, cy + 0.062, s * bz, 0.594, 0.03], [-1.122, cy + 0.294, s * bz, 0.331, 0.023], [-1.271, cy + 0.372, s * bz, 0.184, 0.012]], { rudder: [0.12, 0.88], band: [0.55, 0.78] });
     // high tailplane half between the fin tops (elevator)
     aeroWing(b, kit, [[-1.18, cy + 0.33, 0, 0.19, 0.024], [-1.2, cy + 0.33, s * bz, 0.17, 0.022]], { mat: kit.armor, flaps: [[0.03, bz - 0.03]] });
   });
@@ -572,7 +578,7 @@ function deltawing(c: ChassisCtx): AirOut {
   const { b, kit } = c;
   const Y = c.stance.y0, cy = Y + 0.1;
   // ogival delta panel: curved leading edge, straight trailing edge
-  const ws: Station[] = [[1.0, cy, 0.0, 2.3, 0.12], [0.62, cy, 0.25, 1.9, 0.1], [0.12, cy + 0.01, 0.5, 1.37, 0.07], [-0.45, cy + 0.02, 0.78, 0.78, 0.04], [-0.95, cy + 0.03, 1.0, 0.3, 0.018]];
+  const ws: Station[] = [[1.0, cy, 0.0, 2.3, 0.12], [0.62, cy, 0.25, 1.9, 0.1], [0.078, cy + 0.01, 0.497, 1.198, 0.07], [-0.363, cy + 0.02, 0.772, 0.841, 0.04], [-0.79, cy + 0.03, 1.075, 0.26, 0.014]];
   sides((s) => {
     aeroWing(b, kit, mirrorSt(ws, s), { tip: 0.86, slat: [0.3, 0.9], flaps: [[0.22, 0.52], [0.54, 0.84]], stripe: [0.66, 0.72], walk: 0.45, lights: 0.018 });
   });
