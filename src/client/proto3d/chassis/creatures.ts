@@ -11,7 +11,7 @@ import { PART_REST } from '../../../shared/mountgeo.ts';
 import { beam, block, both, collar, glow } from './shapes.ts';
 import {
   armorPlate, cableBundle, cagedLamp, crewHatch, exhaustBox, fineFor, frame, frameLimb, hose, jointDrum, piston, plateStack, recessPanel,
-  rectP, trapP,
+  rectP, trapP, antenna, smokeLaunchers,
 } from './hs-kit.ts';
 import { boneFrame, claw, limbSegs, limbShell } from './hs-kit-organic.ts';
 import { grille, ringSeat } from './hs-kit-vehicles.ts';
@@ -186,7 +186,14 @@ function bunkerCrawler(c: ChassisCtx): ChassisOut {
       [-.52,.44,0,.42,.96],[.15,.39,0,.34,.8],[1.03,.23,0,.18,.39]], k);
     mantle(t, kit.armor, [[-.91,.73,0,.105,.5],[-.57,.84,0,.12,.62],
       [.18,.81,0,.135,.49],[.61,.51,0,.115,.35],[.91,.4,0,.072,.29]], k);
-    camera(t,kit,1.03*k,.23*k,0,.493*k);
+    // Set the screened rangefinder between the two guns under a
+    // raised brow. The trunnion guards stop behind its field of view.
+    block(t,kit.mech,.455*k,.586*k,0,.516*k,.79*k,.238*k,
+      {ch:.09*k,top:[.77,.826],shift:[-.062*k,0],bev:.023*k});
+    camera(t,kit,.711*k,.695*k,0,.488*k);
+    grille(t,kit,frame([-.814*k,.89*k,0],[-.158,1,0]),.486*k,.65*k,.046*k,6);
+    antenna(t,kit,-.892*k,.901*k,-.231*k,.665*k,.018*k,[-.238,0,0]);
+    grille(t,kit,frame([1.03*k,.223*k,0],[1,0,0],[0,0,1]),.491*k,.194*k,.052*k,3);
     block(t,kit.mech, .28*k,.02*k,0,.76*k,2.62*k,.28*k,{ ch:.092*k,top:[.87,.91] });
     recessPanel(t,kit,frame([-1.43*k,.36*k,0],[-1,0,0],[0,0,1]),.82*k,.32*k,.029*k,{slats:6});
     if (!c.design.mounts[2]) director(t, kit, -.1*k, crest-.03*k, 0, .203*k);
@@ -196,6 +203,9 @@ function bunkerCrawler(c: ChassisCtx): ChassisOut {
       const saddle = GY - .36*r;
       mantle(t,kit.armor,[[-1.21,.36,.69,.23,.33],[-.9,.47,.85,.34,.37],
         [-.33,.46,.91,.35,.39],[.26,.23,1,.21,.38],[.52,.1,1.02,.115,.35]],k,0,s);
+      smokeLaunchers(t,kit,frame([-.431*k,.766*k,1.125*s*k],[0,1,.502*s],[.817,0,s]),3,.057*k);
+      block(t,kit.armor2,-1.207*k,.278*k,.657*s*k,.502*k,.451*k,.425*k,
+        {ch:.084*k,top:[.89,.813],shift:[.074*k,0],bev:.025*k});
       intercooler(t,kit,-.711*k,.771*k,.864*s*k,.75*k,.439*k,.108*k,true);
       block(t,kit.mech,gx-.16*k,saddle-.2*k,z,1.35*k,1.48*r,.203*k,
         {top:[.96,.88],ch:.16*k,bot:.046*k,bev:.017*k});
@@ -285,7 +295,18 @@ function tailgunCrawler(c: ChassisCtx): ChassisOut {
     if(m) podTop.set(m,top);
     else block(b,kit.armor,mx,top,mz,.82*u,.645*u,.217*u,{top:[.6,.7],shift:[-.11*u,0],ch:.123*u});
   });
-  director(b,kit,.28*u,by+.852*u,0,.224*u);
+  // A raised electronics fairing and twin plenum intakes break the
+  // long slope in front of the rear barbette.
+  block(b,kit.armor2,-.283*u,by+.749*u,0,1.086*u,.831*u,.3*u,
+    {ch:.132*u,top:[.841,.788],shift:[-.071*u,0],bev:.031*u});
+  grille(b,kit,frame([-.392*u,by+1.047*u,0],[0,1,0]),.57*u,.452*u,.056*u,6);
+  director(b,kit,.617*u,by+.822*u,0,.237*u);
+  antenna(b,kit,-.648*u,by+1.016*u,.244*u,.62*u,.021*u,[-.29,0,0]);
+  both(s => {
+    smokeLaunchers(b,kit,frame([.206*u,by+.678*u,1.047*s*u],[0,1,.23*s],[1,0,s*.6]),4,.066*u);
+    intercooler(b,kit,.811*u,by+.59*u,1.022*s*u,.61*u,.589*u,.184*u);
+    cagedLamp(b,kit,frame([2.048*u,by+.252*u,.977*s*u],[0,1,0]),.095*u,fine);
+  });
   camera(b,kit,2.36*u,by+.014*u,0,.571*u);
   both(s => {
     // Replaceable wedge panels follow the slope of the driver enclosure.
@@ -373,17 +394,17 @@ function saucerDisc(c: ChassisCtx): ChassisOut {
   // Split armored side rails straddle the lift keel. Keep the barrel path
   // above the rail tops even at broadside, with the same ring on a tripod.
   mantle(b,kit.mech,[[-1.17,0,0,.172,.569],[-.784,.013,0,.242,.71],
-    [.43,.004,0,.226,.73],[1.146,-.045,0,.084,.45]],u,by);
+    [.255,.004,0,.226,.59],[.633,-.045,0,.119,.332]],u,by);
   both(s=>{
     mantle(b,kit.armor2,[[-1.162,-.03,.661,.152,.244],[-.817,.02,.724,.26,.318],
-      [.627,.007,.808,.238,.252],[1.229,-.061,.721,.102,.18]],u,by,s);
+      [.627,.007,.808,.238,.252],[1.067,.006,.815,.176,.204],[1.548,-.086,.86,.149,.243]],u,by,s);
     mantle(b,kit.armor,[[-.41,.173,.768,.086,.229],[.383,.191,.814,.103,.228],
-      [1.171,.055,.744,.044,.169]],u,by,s);
+      [1.043,.19,.808,.068,.182],[1.49,.064,.857,.071,.179]],u,by,s);
     intercooler(b,kit,-.763*u,by+.218*u,s*.707*u,.58*u,.411*u,.089*u,true);
     b.cylb(kit.metal,.135*u,.191*u,.019*u,[-1.24*u,by,s*.655*u],'x',16);
     b.cyl(kit.joint,.112*u,.112*u,.195*u,[-1.249*u,by,s*.655*u],'x',16);
-    grille(b,kit,frame([1.229*u,by-.061*u,s*.721*u],[1,0,0],[0,0,1]),.227*u,.117*u,.026*u,3);
-    if (fine) cagedLamp(b,kit,frame([1.014*u,by+.088*u,s*.754*u],[0,1,0],[1,0,0]),.067*u,true);
+    grille(b,kit,frame([1.548*u,by-.086*u,s*.86*u],[1,0,0],[0,0,1]),.323*u,.19*u,.059*u,4);
+    if (fine) cagedLamp(b,kit,frame([1.231*u,by+.191*u,s*.832*u],[0,1,0],[1,0,0]),.067*u,true);
   });
   const hero = c.mounts.filter((m) => m.mod.kind === 'weapon').reduce<MountSpec | undefined>((a, m) => (!a || m.r > a.r ? m : a), undefined);
   const crownY = deckY + Math.max(.212*u, ...c.mounts.filter(m => m.mod.kind !== 'weapon').map(m => .22*u+m.r*1.45));
@@ -510,8 +531,18 @@ function landtrain(c: ChassisCtx): ChassisOut {
     b.box(kit.glass,.047,.075,.302,lx+.88,by+.438,s*.153,.013,[0,0,-.358]);
     piston(b,kit,[lx+.37,by+.011,s*.898],[lx+1.288,by+.043,s*.779],.048,.6,fine);
   });
+  // The front engine ventilates through the raked glacis. A separate
+  // armoured cowl shields the driver's sights on long exposed approaches.
+  grille(b,kit,frame([lx+1.115,by+.352,0],[.487,1,0]),.411,.563,.066,6);
+  block(b,kit.armor2,lx+.469,by+.355,0,.746,.912,.262,
+    {ch:.094,top:[.857,.774],shift:[-.041,0],bev:.021});
+  camera(b,kit,lx+.828,by+.511,0,.432);
+  both(s => {
+    smokeLaunchers(b,kit,frame([lx+.523,by+.359,.668*s],[0,1,.2*s],[1,0,s*.534]),3,.049);
+    block(b,kit.mech,lx+1.442,by-.119,.53*s,.33,.271,.192,{ch:.052,top:[.842,.81]});
+  });
   grille(b,kit,frame([lx+1.508,by+.031,0],[1,0,0],[0,0,1]),.61,.14,.052,4);
-  crewHatch(b,kit,frame([lx+.514,by+.511,0],[0,1,0]),.112,fine);
+  crewHatch(b,kit,frame([lx+.434,by+.612,0],[0,1,0]),.112,fine);
   // ---- caboose: dark wedge, team cap, tail lamps, twin stacks (kept low: the rear gun's housing swings over it)
   const tx = cars[3].x - 0.7;
   block(b, kit.mech, tx, by - 0.18, 0, 0.5, 0.96, 0.52, { top: [0.66, 0.84], shift: [-0.06, 0], ch: 0.14, bev: 0.02 });
