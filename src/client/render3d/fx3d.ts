@@ -36,7 +36,7 @@ export const RAMPS = {
   /** rocket / missile exhaust: a thin light-grey streak that fades fast */
   exhaustSmoke: [0.6, 0.6, 0.58, 0.3, 0.5, 0.5, 0.49, 0.18, 0.45, 0.45, 0.44, 0],
   /** flipbook fireball tint: the atlas carries the temperature, this sets the hue and brightness */
-  fireball: [4.6, 2.7, 0.7, 1, 3.6, 1.6, 0.25, 1, 1.7, 0.5, 0.08, 0],
+  fireball: [3.85, 1.57, 0.32, 1, 2.9, 0.83, 0.105, 1, 1.4, 0.29, 0.02, 0],
   /** explosion smoke: fades in while the fire burns, lingers grey-brown, lit by the sun */
   blastSmoke: [0.08, 0.075, 0.07, 0.05, 0.1, 0.095, 0.09, 0.55, 0.13, 0.125, 0.12, 0],
   heal: [0.7, 2.8, 1.1, 1, 0.3, 1.6, 0.6, 0.6, 0.1, 0.8, 0.3, 0],
@@ -320,8 +320,8 @@ class Particles {
             #if KIND == 1
               // fireball: emission by temperature (tinted by the particle colour), cold parts are lit soot
               float T = tx.b;
-              float hot = smoothstep(0.04, 0.5, T);
-              vec3 emit = rgb * (0.1 + 0.8 * T * T) * hot + vec3(1.0, 0.75, 0.4) * smoothstep(0.88, 1.0, T) * 0.7 * min(1.0, dot(rgb, vec3(0.33)));
+              float hot = smoothstep(0.12, 0.66, T);
+              vec3 emit = rgb * (0.1 + 0.8 * T * T) * hot + vec3(1.0, 0.75, 0.4) * smoothstep(0.9, 1.0, T) * 0.57 * min(1.0, dot(rgb, vec3(0.33)));
               vec3 soot = vec3(0.075, 0.068, 0.062) * (0.35 + 1.5 * lit) + vec3(0.12, 0.05, 0.01) * hot;
               rgb = mix(soot + min(vSpill * 0.085, vec3(0.8)), emit, hot);
             #elif KIND == 2
@@ -723,7 +723,7 @@ class Ribbons {
         }`,
       // the quad is turned toward the eye in the shader, so its winding depends on the segment's direction: without
       // DoubleSide about half of all beams, bolts and tracers were back-face culled (invisible)
-      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false, side: THREE.DoubleSide,
+      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false, side: THREE.DoubleSide, forceSinglePass: true,
     });
     this.mesh = new THREE.Mesh(geo, mat);
     this.mesh.frustumCulled = false; this.mesh.renderOrder = order;
@@ -787,13 +787,13 @@ void main() {
   float n1 = vnoise(vec2(u * uLen * 1.3 - uAge * 1.5, uSeed + uAge * 2.0));
   float n2 = vnoise(vec2(u * uLen * 3.1 + uAge * 2.5, uSeed * 1.7 - uAge * 3.0));
   float vv = v + (n1 - 0.5) * 0.8 * t;
-  float core = exp(-vv * vv * 160.0) * (1.0 - t) * ends;
-  float glow = exp(-vv * vv * 14.0) * (0.95 - 0.5 * t);
-  float halo = exp(-v * v * 4.0) * 0.35 * (1.0 - t * 0.8);
+  float core = exp(-vv * vv * 380.0) * (1.0 - t) * ends;
+  float glow = exp(-vv * vv * 26.0) * (0.69 - 0.39 * t);
+  float halo = exp(-v * v * 5.0) * 0.21 * (1.0 - t * 0.8);
   float wisp = exp(-vv * vv * 5.0) * smoothstep(0.45, 0.85, n2) * t * 0.8;
   // soft against the ground: fade out as the ribbon dips toward y = 0 instead of being cut off by the depth test
   float ground = smoothstep(0.0, clamp(uHW * 0.5, 0.12, 0.7), vY);
-  float a = (core * 1.6 + (glow + halo + wisp) * capFall) * win * ground * mix(1.0, lit, 0.85) * (1.0 - smoothstep(0.75, 1.0, t));
+  float a = (core * 1.21 + (glow + halo + wisp) * capFall) * win * ground * mix(1.0, lit, 0.85) * (1.0 - smoothstep(0.75, 1.0, t));
   vec3 col = mix(uColor, vec3(1.0), clamp(core * 1.3, 0.0, 1.0));
   // Twisting ion filaments peel off the core, then shear into the
   // noisy afterimage. Fade unresolved turns at tactical zoom.
@@ -801,7 +801,7 @@ void main() {
   float coil = sin(phase) * (0.17 + 0.26 * t) * ends;
   float strand = exp(-abs(vv - coil) * 31.0) + exp(-abs(vv + coil) * 40.0);
   float fade = 1.0 - smoothstep(0.65, 2.0, fwidth(phase));
-  vec3 corona = vec3(0.18, 0.76, 1.0) * strand * fade * ends * win * ground * lit * (1.0 - t);
+  vec3 corona = vec3(0.025, 0.53, 1.0) * strand * fade * ends * win * ground * lit * (1.0 - t);
   gl_FragColor = vec4((col * a + corona * 0.76) * uHdr, 1.0);
 }`;
 class RailBeams {
@@ -815,7 +815,7 @@ class RailBeams {
       if (this.pool.length >= 32) b = this.pool.reduce((p, q) => (q.age / q.life > p.age / p.life ? q : p));
       else {
         const mat = new THREE.ShaderMaterial({
-          vertexShader: RAIL_VERT, fragmentShader: RAIL_FRAG, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false, side: THREE.DoubleSide,
+          vertexShader: RAIL_VERT, fragmentShader: RAIL_FRAG, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false, side: THREE.DoubleSide, forceSinglePass: true,
           uniforms: {
             uColor: { value: new THREE.Color() }, uT: { value: 0 }, uLen: { value: 1 }, uSeed: { value: 0 }, uHdr: { value: 1 }, uAge: { value: 0 },
             uA: { value: new THREE.Vector3() }, uB: { value: new THREE.Vector3() }, uHW: { value: 0.5 },
@@ -1414,6 +1414,7 @@ export class Fx3D {
 
   clear(): void {
     this.lights.clear(); this.rails.update(Infinity);
+    this.beams.begin(); this.beams.end(); this.proj.begin(); this.proj.end();
     this.add.clear(); this.fire.clear(); this.alpha.clear(); this.rings.clear(); this.aoe.clear(); this.pools.clear(); this.debris.clear(); this.scrap.clear();
     this.scorchN = 0; this.scorch.count = 0;
     this.bolts.length = 0; this.brands.length = 0; this.later.length = 0; this.smokes.length = 0; this.fields.length = 0; this.radZones.length = 0;
@@ -2050,14 +2051,14 @@ export class Fx3D {
     const dx = bx - ax, dz = bz - az, l = Math.hypot(dx, dz) || 1, nx = dx / l, nz = dz / l;
     // core + sheath + afterglow
     // one smooth beam: white-hot core -> blue glow -> soft halo, then the channel deionises and wisps away
-    _rc.setRGB(0.35, 0.55, 1);
+    _rc.setRGB(0.045, 0.33, 1);
     this.rails.add(ax, ay, az, bx, by, bz, (0.85 + 0.65 * s) * k, 0.8 + 0.35 * k, _rc, this.hdr);
     // muzzle blast: flash, ground shockwave, sparks venting sideways out of the rails
-    this.add.emit(ax, ay, az, 0, 0, 0, 0.12 + 0.05 * k, (0.35 + 0.5 * s) * k, 0.15, 0, 0, 0, 0, RAMPS.railFlash, h);
+    this.add.emit(ax, ay, az, 0, 0, 0, 0.12 + 0.05 * k, (0.35 + 0.5 * s) * k, 0.15, 0, 0, 0, 0, RAMPS.railFlash, h * 0.65);
     this.rings.add(ax, az, 0.08, 0.1 * s * k, (0.6 + 0.7 * s) * k, 0.28 + 0.1 * k, 0.12 * h, 0.22 * h, 0.5 * h);
     const nv = this.lodN(Math.round((6 + 10 * s) * k));
     for (let i = 0; i < nv; i++) {
-      const side = i & 1 ? 1 : -1, sp = R(3, 8) * k, fwd = R(-0.5, 1.5);
+      const side = i & 1 ? 1 : -1, sp = R(5, 11) * k, fwd = R(-0.5, 1.5);
       this.add.emit(ax, ay, az, (-nz * side * sp) + nx * fwd, R(0.2, 2), (nx * side * sp) + nz * fwd, R(0.12, 0.28), 0.06 + 0.04 * s, 0.015, 0, 2.5, -8, 3, RAMPS.gauss, h);
     }
     // ionised corkscrew + vapour puffs hanging on the line
@@ -2072,7 +2073,7 @@ export class Fx3D {
       this.bolts.push({
         kind: 'bolt', ax: ax + dx * t0 - nz * o0, ay: ay + (by - ay) * t0 + R(-0.05, 0.15), az: az + dz * t0 + nx * o0,
         bx: ax + dx * t1 - nz * o1, by: ay + (by - ay) * t1 + R(-0.05, 0.15), bz: az + dz * t1 + nx * o1,
-        r: 0.55, g: 0.75, b: 1, w: (0.02 + 0.015 * s) * k, life: lf, max: lf, seed: (Math.random() * 1e9) | 0, roll: -1, pts: [], wob: 0,
+        r: 0.12, g: 0.49, b: 1, w: (0.02 + 0.015 * s) * k, life: lf, max: lf, seed: (Math.random() * 1e9) | 0, roll: -1, pts: [], wob: 0,
       });
     }
     // impact: white flash, blue shock ring, spray of sparks along the line of fire, molten debris
