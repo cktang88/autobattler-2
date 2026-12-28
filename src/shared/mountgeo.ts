@@ -262,10 +262,10 @@ function armRadius(ch: ChassisDef, mod: ModuleDef, i: number, armed: boolean): n
   if (ch.id === 'warlord') {
     if (i === 0) return Math.min(0.55, r * 1.59);
     if (i === 3) return Math.min(0.42, r * 1.38);
-    return Math.min(0.49, r * 1.7);
+    return Math.min(0.62, r * 2.12);
   }
   if (i === 0) return Math.min(r * 1.1, artBox(ch)[0] * 0.158);
-  if (i <= 2) return Math.min(r * 1.48, Math.max(r, 0.24));
+  if (i <= 2) return Math.min(r * 1.86, Math.max(r, 0.316));
   return r * 0.94;
 }
 

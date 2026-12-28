@@ -131,14 +131,16 @@ function strider(c: ChassisCtx): ChassisOut {
     b.cyl(kit.mech, 0.192, 0.183, 0.052, [0, y, 0], 'y', 12);
     b.box(kit.armor2, 0.11, 0.063, 0.25 + 0.035 * j, 0.15, y + 0.027, 0, 0.012, [0, 0, -0.2]);
   }
-  block(b, kit.mech, 0, hip + 0.29, 0, 0.4, 0.48, 0.49, { top: [1.23, 1.63], ch: 0.064, bev: 0.033 });
+  block(b, kit.mech, 0, hip + 0.29, 0, 0.4, 0.48, 0.45, { top: [1.04, 1.35], ch: 0.064, bev: 0.033 });
   both(s => {
     piston(b, kit, [-0.08, hip + 0.035, s * 0.21], [0.09, hip + 0.43, s * 0.28], 0.038, 0.52, true);
-    const pec = frame([0.207, hip + 0.57, s * 0.193], [1, 0.32, s * 0.29], [0, 0, 1]);
-    plateStack(b, kit, kit.armor, pec, trapP(0.375, 0.39, 0.27, 0.062), [
-      { inset: 0, thick: 0.06, standoff: 0.014 },
-      { inset: 0.028, thick: 0.032, shift: [0, -0.012], mat: kit.shell },
-    ]);
+    // The pectoral shells taper into a centre keel, leaving the neck bearing free.
+    b.loft(kit.armor, [[-0.12, 0.665, 0.215, 0.126, 0.191], [0.075, 0.637, 0.214, 0.204, 0.226],
+      [0.213, 0.599, 0.196, 0.207, 0.209], [0.32, 0.544, 0.168, 0.146, 0.145],
+      [0.364, 0.533, 0.131, 0.076, 0.08]]
+      .map(([x, y, z, h, w]) => ellRing(x, hip + y, s * z, h, w, 16, 3.1)));
+    const intake = frame([0.292, hip + 0.69, s * 0.203], [1, 0.85, s * 0.44], [0, 0, 1]);
+    recessPanel(b, kit, intake, 0.235, 0.124, 0.039, { slats: 4, frame: kit.armor2, slatMat: kit.joint });
     recessPanel(b, kit, frame([0.29, hip + 0.418, s * 0.178], [0.92, -0.37, s * 0.24], [0, 0, 1]), 0.182, 0.112, 0.028, { slats: 3 });
     // Backpack canisters sit behind the shoulder pivots, clear of the neck.
     block(b, kit.armor2, -0.3, hip + 0.32, s * 0.19, 0.255, 0.29, 0.55, { ch: 0.048, bev: 0.024 });
@@ -146,8 +148,14 @@ function strider(c: ChassisCtx): ChassisOut {
     b.cylb(kit.joint, 0.078, 0.065, 0.01, [-0.3, hip + 0.862, s * 0.19], 'y', 12);
     b.cyl(kit.trim, 0.055, 0.055, 0.01, [-0.3, hip + 0.923, s * 0.19], 'y', 12);
   });
-  b.box(kit.mech, 0.105, 0.23, 0.09, 0.317, hip + 0.56, 0, 0.022, [0, 0, 0.28]);
-  b.box(kit.hot, 0.026, 0.075, 0.036, 0.375, hip + 0.55, 0, 0.006, [0, 0, 0.28]);
+  // Continuous breastplate spans the two vent housings and shields the sternum.
+  b.loft(kit.armor2, [[0.156, 0.563, 0.177, 0.31], [0.299, 0.541, 0.165, 0.301],
+    [0.363, 0.511, 0.134, 0.226], [0.411, 0.478, 0.071, 0.086]]
+    .map(([x, y, h, w]) => ellRing(x, hip + y, 0, h, w, 16, 3.7)));
+  armorPlate(b, kit, kit.armor, frame([0.385, hip + 0.53, 0], [1, 0.48, 0], [0, 0, 1]),
+    trapP(0.42, 0.112, 0.183, 0.04), 0.028);
+  b.box(kit.mech, 0.097, 0.173, 0.088, 0.376, hip + 0.572, 0, 0.022, [0, 0, 0.41]);
+  b.box(kit.hot, 0.026, 0.075, 0.036, 0.438, hip + 0.565, 0, 0.006, [0, 0, 0.41]);
 
   // Helmet: exposed neck bearing, cheek guards, black recessed visor and brow.
   b.cylb(kit.joint, 0.127, 0.175, 0.014, [0.04, neck - 0.066, 0], 'y', 14);
@@ -176,7 +184,7 @@ function strider(c: ChassisCtx): ChassisOut {
     const ax = m?.x ?? 0.26, az = m?.z ?? s * 0.68;
     const sh: V3 = [-0.055, shoulder, s * 0.514], el: V3 = [-0.126, hip + 0.208, az];
     b.strut(kit.joint, [-0.04, shoulder, s * 0.285], sh, 0.127, 0.147, 12);
-    const w = Math.max(0.272, (m?.r ?? 0.15) * 1.74);
+    const w = Math.max(0.272, (m?.r ?? 0.15) * 1.29);
     const top = mechArmHS(b, kit, s, sh, el, [ax - 0.11, hip + 0.065, az], 0.566, w, 0.252, 0.15, true);
     wrists.set(i, top);
     b.loft(kit.armor, [[-0.336, 0.032, 0.474, 0.082, 0.136], [-0.207, 0.045, 0.537, 0.147, 0.209],

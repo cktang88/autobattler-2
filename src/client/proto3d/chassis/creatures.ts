@@ -16,7 +16,7 @@ import { director, intercooler } from './field-kit.ts';
 // wrist housing carries a weapon; melee weapons get an open jaw so the tool reads as a claw at the end of an arm.
 
 import * as THREE from 'three';
-import { aim, Bld, mtx, slabGeo, strutGeo, type MatLike, type P2, type V3 } from '../geo.ts';
+import { aim, Bld, ellRing, mtx, slabGeo, strutGeo, type MatLike, type P2, type V3 } from '../geo.ts';
 import type { Kit } from '../materials.ts';
 import { registerChassis, registerTorso, type ChassisCtx, type ChassisOut, type Hip, type MountSpec } from './registry.ts';
 import { MODULE_BY_ID } from '../../../shared/parts.ts';
@@ -67,7 +67,9 @@ export function tbeam(b: Bld, mat: MatLike, a: V3, c: V3, w: number, h: number, 
 
 /** slim wrist ring a turret sits in on an arm / fist housing (a full collar reads as a plate stuck on the arm) */
 export function wristRing(b: Bld, kit: Kit, x: number, y: number, z: number, r: number, seg = 12): number {
-  b.lathe(kit.trim, [[0, -r * 0.14], [r * 1.02, -r * 0.14], [r * 1.06, -r * 0.06], [r * 1.06, r * 0.04], [0, r * 0.04]], [x, y, z], 'y', seg);
+  // Bearing is inside the receiver. A full-width turret race overhangs the wrist.
+  b.cylb(kit.joint, r * 0.51, r * 0.18, r * 0.037, [x, y - r * 0.14, z], 'y', seg);
+  b.cylb(kit.mech, r * 0.58, r * 0.087, r * 0.021, [x, y - r * 0.074, z], 'y', seg);
   return y + r * 0.04;
 }
 
@@ -368,8 +370,15 @@ function tailgunCrawler(c: ChassisCtx): ChassisOut {
   hazard(b, kit, elbow[0] + 0.13 * u, elbow[1] + 0.13 * u, elbow[2], 0.26 * u, 0.18 * u, 4, -0.9);
   craneBoom(b, kit, elbow, tipP, 0.2 * u, 0.24 * u, fine, kit.armor2);
   // cradle: dark weapon saddle with armour cheeks at the boom tip
-  block(b, kit.mech, tx, cradleY - 0.24 * u, tz, tr * 2.0, tr * 2.0, 0.2 * u, { top: [0.8, 0.8], ch: tr * 0.4, bev: 0.02 * u });
-  both((s) => armorPlate(b, kit, kit.armor, frame([tx, cradleY - 0.16 * u, tz + s * tr * 1.02], [0, 0.2, s], [1, 0, 0]), trapP(tr * 2.0, 0.16 * u, 0.2 * u, 0.04 * u), 0.04 * u, { standoff: 0.01 * u }));
+  // The return arm ends in a compact split yoke under the turntable.
+  b.cylb(kit.mech, tr * 0.77, 0.18 * u, 0.032 * u, [tx, cradleY - 0.23 * u, tz], 'y', 20);
+  both(s => {
+    b.loft(kit.armor, [[-1.05, -0.175, 0.41, 0.05, 0.11], [-0.63, -0.154, 0.52, 0.12, 0.225],
+      [0.27, -0.179, 0.47, 0.147, 0.28], [0.73, -0.125, 0.23, 0.075, 0.183]]
+      .map(([x, y, z, h, w]) => ellRing(tx + x * tr, cradleY + y * u, tz + s * z * tr, h * u, w * tr, 16, 3)));
+    piston(b, kit, [tx - 0.52 * tr, cradleY - 0.19 * u, tz + s * 0.66 * tr],
+      [tx + 0.35 * tr, cradleY - 0.199 * u, tz + s * 0.7 * tr], 0.052 * u, 0.57, fine);
+  });
   // The tail's overhead return line terminates in a double reduction gear.
   both(s => {
     const side = s*0.19*u;

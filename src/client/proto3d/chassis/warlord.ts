@@ -116,7 +116,7 @@ function warlord(c: ChassisCtx): ChassisOut {
     const az = m ? m.z : s * 1.34 * k, ax = m ? m.x : 0.11 * k;
     const melee = !!m && (m.mod.category === 'melee' || m.mod.projectile === 'melee');
     const shY = ty1 - 0.26 * k;
-    const podW = Math.max(0.52 * k, (m?.r ?? 0.31 * k) * 2.05);
+    const podW = Math.max(0.52 * k, (m?.r ?? 0.31 * k) * 1.43);
     const px = melee ? ax - 0.1 * k : ax + 0.04 * k;
     const py = ty0 - 0.47 * k;
     const el: V3 = [-0.36 * k, py + 0.195 * k, az];
