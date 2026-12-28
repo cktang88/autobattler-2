@@ -2,7 +2,7 @@
 // big readable tool head: buzzsaw / grinder wheel (spinning), chainsaw bar, three-finger claw, siege hammer, titan fist,
 // spinning drill cone, plasma blade, shock prod, spiked ram.
 
-import type { V3 } from '../geo.ts';
+import { geoDetail, type V3 } from '../geo.ts';
 import { band, ball, bx, cbox, hazardRings, cable, drum, ring, jacket, capsule, rbox, sloft, type WCtx } from './wkit.ts';
 
 export function buildMelee(C: WCtx): void {
@@ -118,34 +118,66 @@ function saw(C: WCtx, A: number) {
   }
   rc.loft(kit.panel, guard);
   C.spin('z', [A + R * 0.75, 0, 0]);
-  sp.lathe(kit.metal, [[0, -t], [R * 0.86, -t], [R, 0], [R * 0.86, t], [0, t]], [0, 0, 0], 'x', 14);
-  sp.lathe(kit.hazard, [[0, -t * 1.6], [R * 0.3, -t * 1.6], [R * 0.3, t * 1.6], [0, t * 1.6]], [0, 0, 0], 'x', 8);
-  if (big) for (const s of [-1, 1]) {
-    ring(sp, kit.trim, s * t * 0.95, 0, 0, R * 0.56, R * 0.82, t * 0.46, 16);
-    for (let j = 0; j < 6; j++) {
-      const a = j * Math.PI / 3;
-      sp.strut(kit.steel, [s * t, R * Math.sin(a) * 0.21, R * Math.cos(a) * 0.21],
-        [s * t, R * Math.sin(a + 0.27) * 0.77, R * Math.cos(a + 0.27) * 0.77], R * 0.071, R * 0.046, 5);
+  // Open web with a bolted drive boss. The blade, offset cutters and web
+  // share the spin frame. The cheek guards and thrust bearings stay fixed.
+  const web = big ? 0.72 : 0.62;
+  drum(sp, kit.metal, -1.29 * t, 0, 0, R * 0.27, 2.58 * t, 16);
+  ring(sp, kit.hull2, 0, 0, 0, R * web, R * 0.99, t * 1.4, 24);
+  ring(sp, kit.metal, 0, 0, 0, R * 0.93, R, t * 1.68, 24);
+  const blades = big ? 6 : 5;
+  for (let i = 0; i < blades; i++) {
+    const a = i * Math.PI * 2 / blades;
+    sp.loft(kit.steel, [[0.18, 0, 0.5], [0.42, 0.19, 0.26], [web + 0.1, 0.45, 0.156]].map(([rad, rake, half]) =>
+      [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([x, f]): V3 =>
+        [t * x * 0.64, R * rad * Math.sin(a + rake + half * f), R * rad * Math.cos(a + rake + half * f)])));
+  }
+  for (const s of [-1, 1]) {
+    const z = s * (t * 1.57 + r * 0.11);
+    ring(rc, kit.joint, axle, 0, z, R * 0.1, R * 0.21, r * 0.067, 16, 'z');
+    if (geoDetail() >= 1) for (let i = 0; i < 5; i++) {
+      const a = i * Math.PI * 0.4;
+      rc.cyl(kit.steel, r * 0.017, r * 0.017, r * 0.031,
+        [axle + R * Math.sin(a) * 0.157, R * Math.cos(a) * 0.157, z + s * r * 0.039], 'z', 6);
     }
   }
   const n = big ? 12 : 18;
-  for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2; bx(sp, kit.steel, 0, Math.sin(a) * R, Math.cos(a) * R, t * 2.4, R * (big ? 0.28 : 0.138), R * 0.15, [0.37 - a, 0, 0]); }
+  for (let i = 0; i < n; i++) {
+    const a = i * Math.PI * 2 / n;
+    // Leading carbide insert and a relieved trailing flank.
+    sp.loft(kit.steel, [[0.92, -0.02, 0.42], [1.04, 0.05, 0.34], [1.119, 0.119, 0.137]].map(([rad, rake, factor]) =>
+      [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([x, f]): V3 => {
+        const u = a + rake + f * factor * Math.PI * 2 / n;
+        return [t * x * 1.05, R * rad * Math.sin(u), R * rad * Math.cos(u)];
+      })));
+  }
 }
 
 function chainsaw(C: WCtx, A: number) {
   const { rc, kit, r } = C;
   const L = r * 1.5, h = r * 0.34;
-  cbox(rc, kit.panel, A, 0, 0, r * 0.45, r * 0.45, r * 0.4, r * 0.06);
-  drum(rc, kit.hull, A, 0, -r * 0.26, h * 0.6, r * 0.52, 12, 'z');
-  drum(rc, kit.trim, A + r * 0.2 + L, 0, -r * 0.064, h * 0.38, r * 0.128, 12, 'z');
+  const start = A + r * 0.2, end = start + L;
+  // A hollow bar between two stamped guide cheeks, with a return sprocket
+  // at the nose and an oil gallery just behind the drive.
+  drum(rc, kit.hull, A, 0, -r * 0.238, h * 0.721, r * 0.476, 16, 'z');
+  drum(rc, kit.joint, A, 0, -r * 0.257, h * 0.46, r * 0.514, 16, 'z');
+  drum(rc, kit.hull2, end, 0, -r * 0.069, h * 0.54, r * 0.138, 16, 'z');
+  drum(rc, kit.joint, end, 0, -r * 0.082, h * 0.276, r * 0.164, 16, 'z');
   for (const s of [-1, 1]) {
-    jacket(rc, kit.hull2, A + r * 0.11, A + L, 0, s * r * 0.049, h * 0.59, r * 0.041, 0.5);
-    jacket(rc, kit.trim, A + r * 0.19, A + L + r * 0.22, s * h * 0.5, 0, h * 0.164, r * 0.122);
+    jacket(rc, kit.hull2, A, end, s * h * 0.312, 0, h * 0.341, r * 0.098, 0.9);
+    jacket(rc, kit.metal, A + r * 0.1, end, s * h * 0.476, 0, h * 0.144, r * 0.132);
+    cable(rc, kit.rubber, [A, 0, s * r * 0.188], [start + r * 0.252, s * h * 0.314, 0],
+      r * 0.024, [r * 0.09, s * 0.097 * r, s * 0.049 * r], 6);
+    for (let i = 0; i < 9; i++) {
+      const x = start + (i + 0.5) * L / 9;
+      cbox(rc, kit.steel, x, s * h * 0.606, 0, r * 0.091, r * 0.086, r * 0.119,
+        r * 0.012, [0, 0, 0.47]);
+      if (geoDetail() >= 1) ring(rc, kit.trim, x, s * h * 0.512, 0, 0, r * 0.024, r * 0.154, 8, 'z');
+    }
   }
-  bx(rc, kit.metal, A + r * 0.2 + L / 2, 0, 0, L, h * 1.12, r * 0.06);
-  cbox(rc, kit.steel, A + r * 0.2 + L / 2, 0, 0, L * 0.98, h, r * 0.1, r * 0.02, undefined, 1);
-  rc.lathe(kit.metal, [[0, -r * 0.03], [h * 0.56, -r * 0.03], [h * 0.56, r * 0.03], [0, r * 0.03]], [A + r * 0.2 + L, 0, 0], 'z', 8);
-  for (let i = 0; i < 6; i++) for (const s of [-1, 1]) bx(rc, kit.metal, A + r * 0.3 + (i + 0.5) * (L / 6), s * h * 0.6, 0, r * 0.06, r * 0.08, r * 0.07, [0, 0, s * 0.5]);
+  for (let i = -1; i <= 1; i++) {
+    const a = i * 0.81;
+    bx(rc, kit.steel, end + h * 0.569 * Math.cos(a), h * 0.569 * Math.sin(a), 0, r * 0.091, r * 0.093, r * 0.112, [0, 0, a + 0.4]);
+  }
 }
 
 function claw(C: WCtx, A: number) {
@@ -161,7 +193,11 @@ function claw(C: WCtx, A: number) {
       drum(rc, kit.trim, x, y, z - r * 0.126, r * 0.068, r * 0.252, 8, 'z');
     }
     rc.strut(kit.steel, [x0 + r * 0.74, y0 + up * r * 0.052, z], [x0 + r * 0.81, y0 - up * r * 0.132, z], r * 0.089, r * 0.012, 6);
-    cbox(rc, kit.steel, x0 + r * 0.25, y0 + up * r * 0.12, z, r * 0.55, r * 0.14, r * 0.15, r * 0.03, [0, 0, up * 0.45]);
+    sloft(rc, kit.hull2, [[0.0, 0, 0.087], [0.14, 0.06, 0.108], [0.37, 0.184, 0.072], [0.5, 0.225, 0.089]]
+      .map(([dx, dy, h]) => rbox(x0 + r * dx, y0 + up * r * dy, z, r * h, r * 0.09, 12, 2.45)));
+    rc.strut(kit.joint, [x0, y0 - up * r * 0.068, z], [x0 + r * 0.658, y0 + up * r * 0.062, z], r * 0.037, r * 0.024, 8);
+    cable(rc, kit.rubber, [x0, y0, z], [x0 + r * 0.48, y0 + up * r * 0.286, z],
+      r * 0.022, [0, up * r * 0.153, 0], 6);
     cbox(rc, kit.metal, x0 + r * 0.62, y0 + up * r * 0.12, z, r * 0.42, r * 0.12, r * 0.13, r * 0.03, [0, 0, -up * 0.55]);
   }
 }
