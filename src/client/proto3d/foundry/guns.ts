@@ -1,0 +1,438 @@
+import * as THREE from 'three';
+
+type Surface = 'armor'|'steel'|'recess'|'trim'|'team'|'glass'|'light'|'heat'|'rubber';
+const colors = {armor:0x536060, steel:0x353c44, recess:0x0b1014, trim:0xadb4ae,
+  team:0xb95625, glass:0x175e6e, light:0x89faff, heat:0xff7422, rubber:0x1c2022};
+
+/** Turret attachment in metres. The recoil node translates along the bore (+X). */
+export function buildGun(kind:string, seed:number, far:boolean): THREE.Group {
+  const gun = new THREE.Group(), recoil = new THREE.Group();
+  gun.name = kind;
+  recoil.name = 'recoil';
+  gun.add(recoil);
+  let parent = gun;
+  function markMuzzle(x:number,y:number,z:number) {
+    const marker=new THREE.Object3D();
+    marker.name='muzzle';
+    marker.position.set(x,y,z);
+    parent.add(marker);
+  }
+  const mats: Partial<Record<Surface,THREE.MeshStandardMaterial>> = {};
+  const mesh = (tag:Surface, geometry:THREE.BufferGeometry, x:number,y:number,z:number) => {
+    const mat = mats[tag] ??= new THREE.MeshStandardMaterial({color:colors[tag],
+      roughness:tag==='rubber'?.89:.43,metalness:tag==='steel'?.85:.52,
+      emissive:tag==='light'||tag==='heat'?colors[tag]:0});
+    const m = new THREE.Mesh(geometry,mat);
+    m.position.set(x,y,z);
+    m.name = tag;
+    parent.add(m);
+    return m;
+  };
+  const box = (t:Surface,a:number,b:number,y:number,z:number,h:number,w:number) =>
+    mesh(t,new THREE.BoxGeometry(b-a,h,w),(a+b)*.5,y,z);
+  const sides = [-1,1];
+  // Faceted loft with independent end rake and a narrow machined edge break.
+  function plate(t:Surface,a:number,b:number,y:number,z:number,h:number,w:number,
+                 taper=1,rake=0,cut=.21) {
+    const H=h/2,W=w/2,c=Math.min(h,w)*cut;
+    const ring = [[H,W-c],[H-c,W],[-H+c,W],[-H,W-c],[-H,-W+c],[-H+c,-W],[H-c,-W],[H,-W+c]];
+    const points:number[]=[], idx:number[]=[];
+    const d = Math.min(.004,(b-a)*.18,h*.09,w*.09);
+    const f = 1-d/Math.min(H,W);
+    const stations=far?[[a,1],[b,taper]]:[[a,f],[a+d,1],[b-d,taper],[b,taper*f]];
+    stations.forEach(([x,s],i)=>{
+      const k=i*8;
+      ring.forEach(([u,v],j)=>{
+        points.push(x+rake*u*s,u*s,v*s);
+        if (i) {
+          const p=k+j,q=k+(j+1)%8;
+          idx.push(p-8,q-8,p,q-8,q,p);
+        }
+      });
+    });
+    const end=points.length/3-8;
+    for(let j=1;j<7;j++)idx.push(0,j+1,j,end,end+j,end+j+1);
+    const g=new THREE.BufferGeometry();
+    g.setAttribute('position',new THREE.Float32BufferAttribute(points,3));
+    g.setIndex(idx);
+    const flat = g.toNonIndexed();
+    flat.computeVertexNormals();
+    const pos=flat.getAttribute('position'),uv:number[]=[];
+    for(let i=0;i<pos.count;i++) uv.push(pos.getX(i)+pos.getZ(i), pos.getY(i)+pos.getZ(i));
+    flat.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
+    return mesh(t,flat,0,y,z);
+  }
+  const n = far?8:18;
+  function tube(t:Surface,a:number,b:number,y:number,z:number,r:number,front=r,segments=n){
+    const geo = new THREE.CylinderGeometry(front,r,b-a,segments,1,false);
+    return mesh(t,geo.rotateZ(-Math.PI/2),(a+b)/2,y,z);
+  }
+  // Hollow muzzle with a rifling shadow set back from the bright crown.
+  function muzzle(a:number,b:number,y:number,z:number,r:number,bore:number){
+    if(far) {
+      tube('steel',a,b-.001,y,z,r,r,6);
+      tube('recess',b-.002,b,y,z,bore,bore,6);
+      return;
+    }
+    const depth=(b-a)*.58;
+    tube('steel',a,b-depth,y,z,r);
+    tube('recess',b-depth-.001,b-depth+.001,y,z,bore);
+    const profile = [new THREE.Vector2(r,-depth), new THREE.Vector2(r,-.004),
+      new THREE.Vector2(r*.94,0),new THREE.Vector2(bore*1.06,0),
+      new THREE.Vector2(bore,-.004),new THREE.Vector2(bore,-depth)];
+    mesh('steel',new THREE.LatheGeometry(profile,n).rotateZ(-Math.PI/2),b,y,z);
+  }
+  const id = kind.toLowerCase().replace(/[^a-z0-9]/g,'');
+  const v = (Math.imul((seed>>>0)^0x5bd1e995,0x45d9f3b)>>>0);
+  const variant = (v>>>7)%3;
+  const cells:Record<string,number>={rocketl:2,rockets:4,incendiary:4,mlrs:12,atgm:1,
+    guidedrocket:1,aamissile:2,sam:4,swarm:8,cruise:1,missilebattery:16,tactnuke:1};
+  const bomb=/bomb|stuncluster/.test(id)&&id!=='firebomb';
+  const pod = bomb||!!cells[id]||/miss|rocket|torped|launcher/.test(id);
+  const blade = /saw|blade|melee|sword|claw|ram$|axe|drill|hammer|fist|prod|grinder/.test(id);
+  const rotor = /mini|gatl|vulcan|rotary|chaingun|ciws|avenger/.test(id);
+  const rail=/rail|gauss|coil|massdriver/.test(id);
+  const electric=/tesla|storm|stun|emp|arclance|disarm/.test(id);
+  const arc = rail||electric||/plasm|laser|beam|iongun|electr|pulse|particle|photon|heatray|leech|prism|voidlance|entropy|sonic|gravity|annihilator/.test(id);
+  const flame = /flam|napalm|acid|spray|inferno/.test(id);
+  const heavy = /heavy|how|artill|siege|tank|big|large|massive|destroyer|doomsday|barrage/.test(id);
+  const small = /mg|machine|rifle|snip|auto|pistol|smg|light|ac20|ac40|twin30|quad20/.test(id);
+  const twin = /dual|double|twin|clusterhow|doomsday/.test(id);
+  const ballistic=!(pod||blade||rotor||arc||flame);
+  const rear=.18+.025*variant;
+  // Isolated cradle, rear locking cap and replaceable cheek plates.
+  plate('rubber',-.304,.235,-.145,0,.07,.28,1,0,.16);
+  plate('steel',-.322,.265,0,0,.317,.332,.96);
+  plate('recess',-.35,-.313,0,0,.251,.284);
+  plate('armor',-.317,-.159,.01,0,.322,.361,1,.12);
+  plate('armor',-.149,rear,.013,0,.32,.354,heavy?1:.89,-.12);
+  plate('team',-.145,-.106,.013,0,.324,.358,1,-.12);
+  if(!pod) {
+    plate('steel',-.245,.127,.178,0,.044,.154,.85,-.32);
+    plate('armor',-.195,-.005,.203,0,.049,.121,.84,-.45);
+    box('glass',-.005,.009,.201,0,.027,.074);
+  }
+  for(const s of sides){
+    const z=s*.177;
+    plate('steel',-.099,.18,-.011,z,.158,.041,.81,-.32);
+    box('recess',-.062,.119,.004,s*.197,.059,.009);
+    box(arc?'light':'trim',-.054,.005,.004,s*.202,.014,.004);
+    if(far)continue;
+    for(let j=0;j<6;j++){
+      const x=-.295+j*.021;
+      box('recess',x,x+.011,.022,s*.181,.118,.006).rotation.z=-.23;
+    }
+    for(const x of [-.071,.128])for(const y of [-.055,.058]){
+      const bolt=tube('trim',x-.004,x+.004,y,s*.197,.011,.011,6);
+      bolt.rotation.y=Math.PI/2;
+    }
+    for(let j=0;j<4;j++) {
+      const x=.022+j*.022;
+      box('rubber',x,x+.012,.193,s*.042,.018,.065);
+    }
+    tube('steel',-.349,-.318,.076,s*.092,.025,.025,8);
+    tube('trim',-.35,-.345,.076,s*.092,.014,.014,6);
+    box('trim',-.273,.132,-.15,s*.139,.017,.012);
+  }
+  // Keep the breech inside the trunnion and expose most of the tube.
+  if(ballistic||rotor)for(const child of gun.children){
+    if(child===recoil)continue;
+    const sx=small?.67:.72;
+    child.position.x=(child.position.x+.35)*sx-.35;
+    child.scale.x=sx;
+  }
+  if(pod){
+    const count=bomb?(/cluster/.test(id)?2:1):cells[id]??4;
+    const rows=count>12?4:count===12?3:count>=4?2:1;
+    const cols=count/rows;
+    const step=Math.min(.414/cols,.412/rows,.29);
+    const r=step*.452;
+    const guided=/miss|atgm|guided|sam|cruise|tactnuke|swarm/.test(id);
+    const color=/incend|nuke/.test(id)?'heat':/emp|stun/.test(id)?'light':'team';
+    const end=count===1?.623:guided?.748:.846;
+    const cy=rows===1?0:.062;
+    const h=rows*step+.045,w=cols*step+.044;
+    if(bomb||count===1){
+      // Open launch rail and detachable finned payload.
+      plate('steel',-.309,.731,.124,0,.081,.305,.76,-.4);
+      for(const sign of sides) {
+        box('trim',.051,.697,.105,sign*.127,.031,.023);
+        plate('armor',.018,.354,0,sign*.158,.228,.063,.63,-.56);
+      }
+    }else{
+      plate('steel',-.303,end-.064,cy,0,h,w,1,0,.104);
+      plate('armor',-.26,end-.13,cy,0,h+.014,w+.016,1,0,.1);
+      plate('recess',end-.086,end,cy,0,h-.012,w-.012,1,0,.1);
+      for(const x of [-.21,end-.163,end-.082]){
+        plate(x<0?'steel':x===end-.163?'team':'armor',x,x+.045,cy,0,h+.024,w+.023,1,0,.1);
+      }
+      for(const sign of sides){
+        const z=sign*(w/2+.013);
+        plate('rubber',.057,end-.215,cy,z,h*.52,.022);
+        plate('armor',.084,end-.237,cy,z*1.026,h*.41,.022);
+        box('steel',-.128,end-.217,cy+h/2+.015,sign*w*.28,.02,.039);
+        if(!far){
+          for(let j=0;j<9;j++){
+            const x=.117+j*(end-.392)/9;
+            box('steel',x,x+.018,cy,z*1.026+sign*.012,h*.33,.009).rotation.z=-.27;
+          }
+          for(const x of [-.139,.065,end-.256]){
+            plate('steel',x,x+.059,cy+h/2+.024,sign*w*.28,.026,.062);
+            box('trim',x+.019,x+.04,cy+h/2+.039,sign*w*.28,.007,.02);
+          }
+        }
+      }
+    }
+    for(let j=0;j<rows;j++)for(let k=0;k<cols;k++){
+      const y=cy+(j-(rows-1)/2)*step,z=(k-(cols-1)/2)*step;
+      const radius=bomb?r*.978:count===1?r*.91:r*.706;
+      const tip=guided?.839:.92;
+      parent=gun;
+      if(!bomb&&count!==1){
+        markMuzzle(end+.044,y,z);
+        if(far&&count>8)tube('steel',end-.005,end+.044,y,z,r,r,5);
+        else muzzle(end-.048,end+.044,y,z,r,r*.795);
+        if(!far)tube('trim',end+.016,end+.025,y,z,r*1.025);
+      }
+      parent=recoil;
+      if(bomb||count===1)markMuzzle(1,y,z);
+      const start=(bomb||count===1)?.166:end+.004;
+      tube('armor',start,tip,y,z,radius,radius,far?6:16);
+      if(!far||count<12)tube(color,tip-.047,tip-.02,y,z,radius*1.025,radius*1.025,far?5:12);
+      tube('steel',tip,1,y,z,radius,radius*(guided?.19:.08),far?6:16);
+      if(!far){
+        tube(guided?'glass':'trim',.971,1,y,z,radius*(guided?.35:.43),radius*.13,12);
+        if(bomb||count===1){
+          for(let i=0;i<4;i++){
+            const ang=i*Math.PI/2;
+            plate('steel',.208,.447,y-radius*Math.sin(ang),z+radius*Math.cos(ang),.015,radius*.77,.32,-.2).rotation.x=ang;
+          }
+          tube('team',.475,.529,y,z,radius*1.015);
+          tube('trim',.691,.71,y,z,radius*1.01);
+        }
+      }
+    }
+  }else if(blade){
+    plate('team',.185,.325,0,0,.342,.385,.93,-.15);
+    parent=recoil;
+    markMuzzle(1,0,0);
+    if(/hammer|fist|ram$/.test(id)){
+      tube('steel',.269,.772,0,0,.128,.081);
+      tube('trim',.488,.764,0,0,.111);
+      plate('steel',.686,.891,0,0,.272,.362,1.2);
+      plate('armor',.829,.989,0,0,.355,.437,.89);
+      for(let j=-2;j<=2;j++)box('trim',.95,1,0,.071*j,.253,.041);
+    }else if(/buzzsaw|grinder/.test(id)){
+      plate('steel',.246,.737,0,0,.146,.16,.66);
+      for(const sign of sides){
+        const y=sign*.069;
+        const disk=tube('steel',.724,.768,y,0,.213,.213,24);
+        disk.rotation.z=Math.PI/2;
+        for(let j=0;j<22;j++){
+          const angle=j*Math.PI/11;
+          const tooth=box('trim',.715,.777,0,0,.034,.054);
+          tooth.position.set(.745775+.216*Math.cos(angle),y,.216*Math.sin(angle));
+          tooth.rotation.y=-angle+.34;
+        }
+      }
+    }else if(id==='shockprod'){
+      for(const sign of sides){
+        tube('armor',.232,.576,0,sign*.105,.079,.059);
+        tube('trim',.55,.915,0,sign*.105,.045,.029);
+        tube('light',.898,1,0,sign*.105,.049,.007);
+      }
+    }else if(/drill/.test(id)){
+      tube('steel',.27,1,0,0,.168,.004);
+      for(let i=0;i<7;i++){
+        const x=.31+i*.089,r=(1-x)*.255;
+        tube(i%2?'trim':'armor',x,x+.068,0,0,r*.78,r);
+      }
+    }else{
+      const count=/claw/.test(id)?3:1;
+      for(let k=0;k<count;k++){
+        const z=(k-(count-1)/2)*.134;
+        plate(id==='plasmablade'?'light':'trim',.26,.999,0,z,.31,.058,.012,-.38,.42);
+        plate('steel',.256,.913,.023,z,.203,.073,.05,-.35);
+        plate('team',.302,.696,.049,z,.057,.077,.03,-.4);
+        if(!far)for(let j=0;j<12;j++){
+          const x=.32+j*.043;
+          plate('trim',x,x+.029,-.144+j*.008,z,.036,.032,.49,-.63);
+        }
+      }
+    }
+  }else if(rotor){
+    const count=id==='avenger'?7:6;
+    tube('armor',.016,.191,0,0,.174,.148);
+    const spin=new THREE.Group();
+    spin.name='spin';
+    recoil.add(spin);
+    parent=spin;
+    tube('recess',.15,.923,0,0,.047);
+    for(const x of [.182,.58,.857]){
+      tube(x===.58?'team':'steel',x,x+.059,0,0,.148);
+      if(!far)for(const offset of [0,.051])tube('trim',x+offset,x+offset+.008,0,0,.151);
+    }
+    for(let i=0;i<count;i++){
+      const angle=i*2*Math.PI/count, y=.103*Math.sin(angle),z=.103*Math.cos(angle);
+      tube('steel',.146,.944,y,z,.03,.03,far?6:12);
+      muzzle(.927,1,y,z,.04,.024);
+      markMuzzle(1,y,z);
+      if(!far)for(const x of [.456,.811])tube('trim',x,x+.024,y,z,.037,.037,10);
+    }
+  }else if(arc){
+    if(electric||id==='sonic'||id==='gravity'){
+      const coils=id==='stormcore'?3:id==='stormtower'?4:id==='sonic'?1:2;
+      tube('steel',.131,.441,0,0,.151,.089);
+      for(let j=0;j<5;j++)tube(j%2?'light':'armor',.254+j*.053,.296+j*.053,0,0,.157-j*.008);
+      parent=recoil;
+      if(id!=='stormcore')markMuzzle(1,0,0);
+      for(let i=0;i<coils;i++){
+        const theta=i*Math.PI*2/coils;
+        const y=.102*Math.sin(theta),z=coils===1?0:.102*Math.cos(theta);
+        if(id==='stormcore')markMuzzle(1,y,z);
+        const r=coils===1?.134:.069;
+        tube('steel',.365,.93,y,z,r*.76,r*.47);
+        for(let j=0;j<6;j++)tube(j%2?'trim':'glass',.473+j*.057,.507+j*.057,y,z,r*(1-j*.068),r*.68,far?6:16);
+        tube('glass',.791,.94,y,z,r*.56,r);
+        tube('light',.94,1,y,z,r,r*.44);
+      }
+      return gun;
+    }
+    const count=rail||/twin|leech|annihilator/.test(id)?2:id==='prism'?3:3+variant%2;
+    tube('steel',.17,.439,0,0,.151,.113);
+    parent=recoil;
+    const emitters=id==='prism'?3:/twinlaser|leech|massdriver|annihilator/.test(id)?2:1;
+    for(let i=0;i<emitters;i++){
+      const theta=i*2*Math.PI/emitters,r=emitters===1?0:.093;
+      markMuzzle(1,-r*Math.sin(theta),r*Math.cos(theta));
+    }
+    tube('recess',.39,.836,0,0,.081,.051);
+    tube('light',.812,.864,0,0,.052,.036);
+    for(let i=0;i<count;i++){
+      const angle=i*2*Math.PI/count, radius=rail?.129:.107, y=-radius*Math.sin(angle),z=radius*Math.cos(angle);
+      const fin=(m:THREE.Mesh)=>{m.rotation.x=angle;};
+      fin(plate('steel',.166,.989,y,z,rail?.22:.126,.106,.68,-.08));
+      fin(plate('armor',.206,.661,y*1.18,z*1.18,rail?.24:.154,.097,.81,-.27));
+      fin(plate('team',.661,.705,y*1.12,z*1.12,.131,.095,1,-.21));
+      fin(box('light',.417,.961,y*.66,z*.66,.047,.023));
+      fin(box('trim',.769,1,y*1.28,z*1.28,.061,.018));
+      if(!far)for(let j=0;j<8;j++){
+        const x=.27+.044*j;
+        fin(box('recess',x,x+.025,y*1.54,z*1.54,.086,.011));
+        fin(box('light',x,x+.012,y*1.59,z*1.59,.061,.006));
+      }
+    }
+    if(!far)for(let j=0;j<7;j++){
+      const x=.426+.052*j;
+      tube(j%2?'light':'trim',x,x+.025,0,0,.094-.005*j);
+    }
+  }else if(flame){
+    for(const s of sides) {
+      tube('team',-.252,.384,0,s*.151,.083);
+      tube('steel',.384,.462,0,s*.151,.082,.038);
+      for(const x of [-.186,.261])tube('rubber',x,x+.036,0,s*.151,.088);
+      tube('trim',.385,.817,-.059,s*.086,.019);
+    }
+    parent=recoil;
+    tube('steel',.194,.826,0,0,.097,.068);
+    tube('armor',.71,.911,0,0,.073,.143);
+    muzzle(.89,1,0,0,.141,.12);
+    markMuzzle(1,0,0);
+    tube('heat',.934,.944,0,0,.109);
+    tube('steel',.72,.988,-.138,0,.025);
+    tube('heat',.986,1,-.138,0,.018);
+    if(!far)for(let j=0;j<8;j++)tube('rubber',.31+.048*j,.331+.048*j,0,0,.098);
+  }else{
+    const quad=/quad|skyfortress/.test(id);
+    const triple=/heavyflak|barrage/.test(id);
+    const barrels=quad?4:triple?3:twin?2:1;
+    const mortar=/mortar|grenade|firebomb/.test(id);
+    const scatter=/shotgun|flechette/.test(id);
+    const sizes:Record<string,number>={mg:.022,hmg:.03,twinmg:.022,sniper:.02,ac20:.026,
+      autocannon:.033,twin30:.029,ac40:.036,cannon75:.038,cannon:.047,twin120:.041,
+      siege240:.066,howitzer:.058,flak:.037,shotgun:.046,flechette:.06};
+    const r=sizes[id]??(mortar?.083:quad?.025:triple?.034:twin?.042:small?.027:heavy?.054:.047);
+    const shroud=mortar?.352:scatter?.271:small?.146:.113;
+    plate('steel',-.061,shroud,0,0,.293,.33,barrels>1?.92:.69,-.12);
+    plate('armor',-.103,shroud-.042,.009,0,.313,.353,barrels>1?.97:.76,-.18);
+    if(small&&!/snip/.test(id)){
+      // Offset ammunition box, feed chute and exposed links.
+      plate('rubber',-.283,.016,-.03,-.165,.235,.125,1,.1);
+      plate('armor',-.268,.004,-.033,-.181,.211,.124);
+      plate('steel',-.287,.021,.076,-.179,.044,.148);
+      plate('team',-.238,-.2,-.038,-.183,.206,.127);
+      box('recess',-.232,-.052,.124,-.15,.068,.099);
+      if(!far)for(let j=0;j<7;j++){
+        const x=-.227+j*.025;
+        box('steel',x,x+.012,-.038,-.244,.143,.009);
+        const link=tube('trim',x-.051,x+.051,.163,-.143,.011,.011,8);
+        link.rotation.y=Math.PI/2;
+        box('steel',x-.01,x+.01,.168,-.154,.019,.026);
+      }
+    }
+    if(id==='sniper'||id==='flak'||id==='ac40'){
+      tube('rubber',-.26,.253,.227,0,.039);
+      tube('steel',.092,.238,.227,0,.043,.063);
+      tube('glass',.235,.254,.227,0,.052);
+      for(const x of [-.185,-.034])plate('armor',x,x+.036,.211,0,.13,.105);
+    }
+    if(heavy||mortar||id==='cannon'){
+      for(const sign of sides){
+        const y=barrels===1?.034:.113,z=sign*.111;
+        tube('steel',.042,.251,y,z,.037,.031);
+        tube('trim',.245,.345,y,z,.018);
+        tube('rubber',.224,.247,y,z,.035);
+        box('steel',.328,.356,y,z*.5,.045,.118);
+        if(y>.08)box('steel',.324,.36,.061,0,.127,.047);
+      }
+    }
+    parent=recoil;
+    for(let i=0;i<barrels;i++){
+      const z=triple?.091*Math.cos(i*2*Math.PI/3+Math.PI/2):barrels===1?0:i%2?.088:-.088;
+      const y=triple?.091*Math.sin(i*2*Math.PI/3+Math.PI/2):quad?(i>1?.075:-.075):0;
+      const brake=small?.904:mortar?.922:heavy?.832:.866;
+      const base=shroud+.062;
+      tube('steel',shroud-.056,brake+.032,y,z,r*1.17,r*.85);
+      tube('rubber',shroud-.033,base,y,z,r*1.55,r*1.36);
+      tube('trim',base,base+.017,y,z,r*1.27);
+      if(small||scatter){
+        const length=id==='sniper'?.351:scatter?.74:.495+.022*variant;
+        tube('steel',base+.015,length,y,z,r*1.42,r*1.33);
+        tube('trim',length,length+.018,y,z,r*1.335);
+        if(!far)for(let j=0;j<7;j++){
+          const x=base+.029+j*(length-base-.035)/7;
+          for(let k=0;k<6;k++){
+            const theta=Math.PI*k/3;
+            box('recess',x,x+(length-base-.04)/11,y-r*1.35*Math.sin(theta),z+r*1.35*Math.cos(theta),r*.55,.006).rotation.x=theta;
+          }
+        }
+      }else{
+        // Stepped fume extractor and retaining bands.
+        const mid=mortar?.684:.433+variant*.035;
+        tube('armor',mid-.042,mid,y,z,r*1.12,r*1.385);
+        tube('armor',mid,mid+.111,y,z,r*1.385,r*1.32);
+        tube('steel',mid+.111,mid+.137,y,z,r*1.32,r*.993);
+        tube('team',mid+.079,mid+.096,y,z,r*1.36);
+      }
+      if(!far){
+        for(let j=0;j<4;j++){
+          const x=base-.075+.017*j;
+          tube('steel',x,x+.011,y,z,r*(1.55-j*.038));
+        }
+        tube('trim',brake-.028,brake-.018,y,z,r*.985);
+        tube('rubber',brake-.018,brake,y,z,r);
+      }
+      if(!mortar&&!small){
+        const extent=r*1.33;
+        plate('steel',brake,.961,y,z,extent*1.86,extent*2,1,-.15);
+        if(!far)for(const sign of sides)for(let j=0;j<3;j++){
+          const x=brake+.009+j*(.95-brake)/3;
+          box('recess',x,x+.015,y,z+sign*extent,r*1.43,.005).rotation.z=-.22;
+        }
+      }
+      muzzle(small||mortar?brake:.95,1,y,z,r*1.122,r*.758);
+      markMuzzle(1,y,z);
+    }
+  }
+  return gun;
+}
