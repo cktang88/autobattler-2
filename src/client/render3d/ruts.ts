@@ -1,0 +1,82 @@
+// One bounded strip batch. Each axle stamps two ribbons, joined at the previous
+// axle position so tracks follow a turn instead of skating with the vehicle.
+import * as THREE from 'three';
+
+const LIMIT = 3072;
+export interface Axle { x: number; z: number; dx: number; dz: number; distance: number }
+
+export class Ruts {
+  private geometry = new THREE.BufferGeometry();
+  private points = new THREE.BufferAttribute(new Float32Array(LIMIT * 12), 3).setUsage(THREE.DynamicDrawUsage);
+  private marks = new THREE.BufferAttribute(new Float32Array(LIMIT * 12), 3).setUsage(THREE.DynamicDrawUsage);
+  private material = new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
+    uniforms: { now: { value: 0 }, strength: { value: 0.22 } },
+    vertexShader: `
+      attribute vec3 mark;
+      varying vec3 vMark;
+      void main() {
+        vMark = mark;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.);
+      }`,
+    fragmentShader: `
+      varying vec3 vMark;
+      uniform float now, strength;
+      void main() {
+        float across = abs(vMark.x);
+        float phase = vMark.y + across * .28;
+        float tread = smoothstep(.25,.55,abs(fract(phase)-.5)) * (1.-smoothstep(.18,.6,fwidth(phase)));
+        float edge = 1.-smoothstep(.62,1.,across);
+        float fade = 1.-smoothstep(6.,17.,now-vMark.z);
+        gl_FragColor = vec4(.026,.021,.017,strength*fade*edge*(.57+.65*tread));
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`,
+  });
+  readonly mesh = new THREE.Mesh(this.geometry, this.material);
+  private cursor = 0;
+  constructor() {
+    const ids = new Uint16Array(LIMIT * 6);
+    for (let i = 0; i < LIMIT; i++) {
+      const j = 4 * i;
+      ids.set([j, j+1, j+2, j+2, j+1, j+3], 6 * i);
+    }
+    this.geometry.setIndex(new THREE.BufferAttribute(ids, 1));
+    this.geometry.setAttribute('position', this.points);
+    this.geometry.setAttribute('mark', this.marks);
+    this.material.side = THREE.DoubleSide;
+    this.material.forceSinglePass = true;
+    this.mesh.frustumCulled = false;
+    this.mesh.renderOrder = -2;
+    this.clear();
+  }
+
+  clear(): void { this.cursor = 0; this.geometry.setDrawRange(0, 0); }
+  update(time: number, paved: boolean): void {
+    this.material.uniforms.now!.value = time;
+    this.material.uniforms.strength!.value = paved ? 0.11 : 0.26;
+  }
+
+  stamp(prev: Axle | undefined, x: number, z: number, angle: number, width: number): Axle {
+    const d = prev ? Math.hypot(x - prev.x, z - prev.z) : 0;
+    if (prev && d < width * .15) return prev;
+    const dx = -Math.sin(angle) * width, dz = Math.cos(angle) * width;
+    const next = { x, z, dx, dz, distance: 0 };
+    if (!prev || d > width || prev.dx * dx + prev.dz * dz < .72 * width * width) return next;
+    next.distance = prev.distance + d / (width * .067);
+    const start = this.cursor * 12;
+    for (const side of [-1,1]) {
+      let vertex = this.cursor++ * 4;
+      for (const p of [prev,next]) for (const edge of [-1,1]) {
+        const lateral = side * .39 + edge * .105;
+        this.points.setXYZ(vertex, p.x + lateral * p.dx, .012, p.z + lateral * p.dz);
+        this.marks.setXYZ(vertex++, edge, p.distance, this.material.uniforms.now!.value);
+      }
+    }
+    this.geometry.drawRange.count = Math.max(this.geometry.drawRange.count, this.cursor * 6);
+    this.cursor %= LIMIT;
+    for (const a of [this.points,this.marks]) { a.addUpdateRange(start, 24); a.needsUpdate = true; }
+    return next;
+  }
+  dispose(): void { this.geometry.dispose(); this.material.dispose(); }
+}

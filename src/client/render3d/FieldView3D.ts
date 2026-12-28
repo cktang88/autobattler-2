@@ -29,6 +29,7 @@ import { Fx3D, RAMPS, SHELL_PAT, type MuzzleKind, type Ramp, type ShellLook, typ
 import { Overlay, ShieldPool, rgb } from './ui3d.ts';
 import { UnitOutline } from './outline3d.ts';
 import { SunShadow } from './shadow3d.ts';
+import { Ruts, type Axle } from './ruts.ts';
 import { CameraShake, setActiveShake } from './shake3d.ts';
 import { ELEV, FOV, SUN, pitchAt } from './view3d.ts';
 
@@ -70,6 +71,7 @@ interface UView {
   dmg?: DmgPt[];
   /** travel dust emission accumulator (heavy ground units) */
   dustAcc?: number;
+  axle?: Axle;
 }
 /** a damage smoke emitter on a hull: hull-local offset (x fwd, z right, y up; turret: rides that mount's turret ring),
  *  what leaks out of it, and per-emitter variation (rate, size), so units don't all smoke alike */
@@ -482,6 +484,8 @@ export class FieldView3D implements BattleView {
   private fx = new Fx3D();
   private shields = new ShieldPool();
   private ui = new Overlay();
+  private ruts = new Ruts();
+  private frontLines = new THREE.Group();
   private fxRoot = new THREE.Group();
   // live instances
   private deployUsed: Rig[] = [];
@@ -595,11 +599,12 @@ export class FieldView3D implements BattleView {
     this.foeZone = flat(FIELD_W, DEPLOY_D, TEAM_PAL[1].rim, 0.0);
     this.foeZone.position.set(FIELD_W / 2, 0.03, enTop + DEPLOY_D / 2);
     this.scene.add(this.myZone, this.foeZone);
+    this.scene.add(this.frontLines);
     // zone front lines
     const line = (z: number, color: string) => {
       const l = flat(FIELD_W, 0.12, color, 0.6);
       l.position.set(FIELD_W / 2, 0.04, z);
-      this.scene.add(l);
+      this.frontLines.add(l);
     };
     line(viewerSide === 0 ? myTop : myTop + DEPLOY_D, TEAM_PAL[0].rim);
     line(viewerSide === 0 ? enTop + DEPLOY_D : enTop, TEAM_PAL[1].rim);
@@ -620,7 +625,7 @@ export class FieldView3D implements BattleView {
     this.hoverLine.visible = false;
     this.scene.add(this.hoverFill, this.hoverLine);
 
-    this.fxRoot.add(this.fx.group, this.shields.group);
+    this.fxRoot.add(this.ruts.mesh, this.fx.group, this.shields.group);
     this.scene.add(this.layer.group, this.fxRoot);
 
     this.setMapNow(this.map);
@@ -1017,6 +1022,8 @@ export class FieldView3D implements BattleView {
     for (const f of this.fallers) this.layer.release(f.rig);
     this.fallers = [];
     this.lastBarrel.clear(); this.shotN.clear();
+    this.ruts.clear();
+    this.frontLines.visible = true;
     this.fx.clear();
     this.shake.clear();
     this.projRec.clear();
@@ -1092,7 +1099,7 @@ export class FieldView3D implements BattleView {
     if (!l) {
       l = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints([[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => new THREE.Vector3(a, 0.07, b))), new THREE.LineBasicMaterial({ color: TEAM_PAL[0].accent, transparent: true }));
       this.selLines[i] = l;
-      this.scene.add(l);
+      this.frontLines.add(l);
     }
     l.visible = true;
     l.position.set(x, 0, y);
@@ -1115,6 +1122,7 @@ export class FieldView3D implements BattleView {
     const pending = this.pending;
     this.clearBattle();
     this.pending = pending;
+    this.frontLines.visible = false;
     this.battle = b;
     this.lastTick = -1;
     this.sinceTick = 0;
@@ -1202,6 +1210,7 @@ export class FieldView3D implements BattleView {
     let alive = 0;
     for (const u of battle.units) if (u.alive) alive++;
     // damage smoke: full rate up to ~90 units on the field, thinned out beyond (and with the effect LOD)
+    this.ruts.update(this.rt * DT, !!this.map.baked);
     this.dmgK = Math.min(1, 90 / Math.max(1, alive)) * this.fx.lod;
     alive = 0;
     for (const u of battle.units) {
@@ -1266,6 +1275,9 @@ export class FieldView3D implements BattleView {
     // mid-leap the legs hang (no strides in the air)
     if (u.leap > 0) rig.locomote(0, false, this.time + u.id * 0.37, dt);
     else rig.locomote(dist, u.moving, this.time + u.id * 0.37, dt, mdx * ca0 + mdy * sa0, -mdx * sa0 + mdy * ca0, Math.abs(turn) < 0.5 ? turn : 0);
+    if (!enemyCloak && (u.design.mobility === 'treads' || u.design.mobility === 'megatracks' || u.design.mobility === 'halftrack')) {
+      v.axle = this.ruts.stamp(v.axle, x, y, ang, rig.W);
+    } else v.axle = undefined;
     // heavy ground units (size >= 3, on tracks / wheels / legs) kick up a little sandy dust behind them while moving
     if (rig.S >= 3 && !u.flying && dt > 1e-4 && dist > 1e-4 && !NO_DUST.has(u.design.mobility)) {
       const k = clamp(dist / dt / 1.2, 0, 1); // heavies crawl: ~1.2 cells/s = full
@@ -2689,6 +2701,7 @@ export class FieldView3D implements BattleView {
       if (this.scene.environment) free(this.scene.environment);
     } catch { /* best effort */ }
     this.layer.dispose();
+    this.ruts.dispose();
     this.fx.dispose();
     this.shields.dispose();
     this.renderer.dispose();
