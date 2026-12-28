@@ -628,6 +628,28 @@ class Debris {
 
 /* ------------------------------------------------------------------------------------------------- scrap */
 
+// Delaminated armour with a sheared corner and a folded lip. One static
+// die for the whole batch, stretched into both broad plates and thin shards.
+function tornPlate(): THREE.BufferGeometry {
+  const edge = [[-.49, -.34], [.17, -.5], [.51, -.21], [.39, .08], [.47, .34], [-.26, .49], [-.48, .24]];
+  const vertices: number[] = [], indices: number[] = [];
+  for (const [x, z] of edge) {
+    const curl = z > .2 ? .18 : 0;
+    vertices.push(x * .94, -.52 + curl, z, x, .21 + curl, z, x * .84, .36 + curl, z * .83);
+  }
+  for (let i = 0; i < edge.length; i++) {
+    const a = i * 3, b = (a + 3) % (edge.length * 3);
+    for (let j = 0; j < 2; j++) indices.push(a+j, a+j+1, b+j, b+j, a+j+1, b+j+1);
+    if (i > 0 && i < edge.length - 1) indices.push(0, a, b, 2, b+2, a+2);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
+  g.setIndex(indices);
+  const flat = g.toNonIndexed();
+  flat.computeVertexNormals();
+  return flat;
+}
+
 /** Wreck scrap that stays for the rest of the battle: torn plates and chunks thrown out by a hull that blew apart.
  *  Pieces fly ballistically, then lie flat where they land; only flying pieces cost per-frame work. */
 class Scrap {
@@ -639,7 +661,7 @@ class Scrap {
   constructor(cap: number) {
     this.cap = cap;
     this.a = new Float32Array(cap * 13);
-    this.mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.9, metalness: 0.3 }), cap);
+    this.mesh = new THREE.InstancedMesh(tornPlate(), new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.9, metalness: 0.3 }), cap);
     this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.mesh.setColorAt(0, new THREE.Color(1, 1, 1));
     this.mesh.frustumCulled = false; this.mesh.count = 0; this.mesh.castShadow = true; this.mesh.receiveShadow = true;
@@ -655,6 +677,7 @@ class Scrap {
     a[o + 9] = s * R(0.7, 1.4); a[o + 10] = plate ? s * R(0.12, 0.25) : s * R(0.4, 0.8); a[o + 11] = s * R(0.5, 1.1); a[o + 12] = 1;
     const c = this.mesh.instanceColor!.array as Float32Array;
     if (rgb) { c[i * 3] = rgb.r; c[i * 3 + 1] = rgb.g; c[i * 3 + 2] = rgb.b; } else { c[i * 3] = tone * R(0.95, 1.15); c[i * 3 + 1] = tone; c[i * 3 + 2] = tone * R(0.85, 0.95); }
+    this.mesh.instanceColor!.addUpdateRange(i * 3, 3);
     this.mesh.instanceColor!.needsUpdate = true;
     this.flying++;
     this.put(i);
@@ -665,6 +688,7 @@ class Scrap {
     _q.setFromEuler(_e.set(a[o + 7], a[o + 6], a[o + 8], 'YXZ'));
     _sm.compose(_p.set(a[o], a[o + 1], a[o + 2]), _q, _s.set(a[o + 9], a[o + 10], a[o + 11]));
     _sm.toArray(this.mesh.instanceMatrix.array as unknown as number[], i * 16);
+    this.mesh.instanceMatrix.addUpdateRange(i * 16, 16);
     this.mesh.instanceMatrix.needsUpdate = true;
   }
   update(dt: number): void {
