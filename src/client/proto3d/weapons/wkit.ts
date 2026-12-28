@@ -584,14 +584,22 @@ export function mechHousing(C: WCtx, l: number, w: number, h: number, fwd = 1.05
   return y0 + h;
 }
 
+/** Shared between the gun builder and the yaw-frame mount. The gun must
+ * omit its default support exactly when a separate fork replaces it. */
+export function openBearing(mod: ModuleDef, r: number): boolean {
+  return r > 1 && mod.kind === 'weapon' && mod.projectile !== 'melee'
+    && !['charge', 'rocketPod', 'missileRack', 'cruise', 'tesla'].includes(mod.visual);
+}
+
 /** After a family built a mechHousing weapon: trunnion near the ring centre, a yoke under it (a dark base narrower
  *  than the turret, two layered pylons up to the trunnion outside the side pods, round trunnion drums with steel
  *  hubs, a metal axle). */
-export function finishHousing(C: WCtx): void {
+export function finishHousing(C: WCtx, customFork = false): void {
   if (!C.mh) return;
   const { b, kit, r, y0 } = C, { l, w, h, lv } = C.mh;
   const py = y0 + h * 0.6 + (lv ? 0 : r * 0.12), px = l * 0.12, zp = w * 0.62 + r * (lv === 2 ? 0.33 : lv ? 0.24 : 0.12);
   C.t.pitch.position.set(px, py, 0);
+  if (customFork) return;
   // light mounts: two thin pylons straight off the ring, no base; heavier ones a dark base under the yoke
   if (lv) shell(b, kit.trim, [[-r * 0.6, r * 0.55, r * 0.45, h * 0.3], [r * 0.5, r * 0.55, r * 0.45, h * 0.3]].map(([x, a, c, d]) => [x * (lv === 2 ? 1 : 0.8), a * (lv === 2 ? 1 : 0.8), c * (lv === 2 ? 1 : 0.8), d]) as Station[], y0);
   const pt = lv === 2 ? r * 0.1 : lv ? r * 0.08 : r * 0.05, yb = lv ? y0 + h * 0.25 : y0, TR = r * (lv === 2 ? 0.15 : lv ? 0.12 : 0.075);
