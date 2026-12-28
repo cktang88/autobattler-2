@@ -87,20 +87,30 @@ function goliath(c: ChassisCtx): ChassisOut {
   both(s => {
     const P = (x: number,y: number,z: number) => point(x,y,s*z);
     const z = s*shZ;
-    // Twin glacis leaves. Each has a short upturned lower lip and three
-    // separate roof plates following the break in slope below the mantlet.
-    cheek(kit.armor2,s,.245,1.015,[
-      [.14,.07],[.16,.97],[.91,1.065],[1.71,.85],[2.82,.272],[2.82,.127],[2.44,-.131],[.61,-.131],
+    // The breaching arms curve around an open recovery throat. Wear
+    // strips line the inside faces while a hydraulic rod drives each tip.
+    const datum: V3 = [0,ya,0], side: V3 = [kx,k,s*kz];
+    weldedPlate(b,kit.armor2,datum,side,[
+      [.12,.18,.89,.414,.658],[.87,-.043,1.065,.572,.717],
+      [1.63,-.116,.892,.516,.825],[2.26,-.15,.663,.436,1.037],
+      [2.88,-.127,.513,.326,1.175],[3.48,-.058,.239,.163,1.024],
     ]);
-    for (const [x,y,u,v] of [[.38,1.084,1.17,1.064],[1.18,1.064,1.756,.878],[1.77,.871,2.846,.309]]) {
-      cheek(kit.armor,s,.22,1.068,[[x,y-.12],[x,y],[u,v],[u,v-.129]]);
-      if (fine) for (const t of [.105,.893]) for (const iz of [.332,1.17]) {
-        b.cyl(kit.joint,.02*k,.018*k,.026*k,P(x+(u-x)*t,y+(v-y)*t-.01,iz),'y',6);
-      }
-    }
-    cheek(kit.armor,s,.263,.987,[[2.32,-.144],[2.81,.171],[2.82,.072],[2.49,-.144]]);
-    b.box(kit.trim,.06*kx,.121*k,.304*kz,...P(2.82,.183,.785),.018*k);
-    if (fine) towHooks(b,kit,frame(P(2.841,.18,.785),[1,0,0],[0,0,1]),.171*kz,.075*k);
+    weldedPlate(b,kit.armor,datum,side,[
+      [.25,.834,1.069,.33,.677],[.91,.828,1.129,.458,.707],
+      [1.66,.686,.954,.44,.831],[2.132,.557,.724,.334,1.017],
+    ]);
+    weldedPlate(b,kit.shell,datum,side,[
+      [2.162,.441,.723,.337,1.026],[2.521,.33,.626,.393,1.134],
+      [2.902,.281,.563,.357,1.183],[3.432,.147,.301,.179,1.05],
+    ]);
+    weldedPlate(b,kit.joint,datum,side,[
+      [2.747,-.148,.139,.311,1.157],[3.124,-.134,.262,.286,1.087],
+      [3.59,-.027,.234,.184,.978],[3.681,.117,.257,.105,.968],
+    ]);
+    piston(b,kit,P(1.818,.304,.304),P(3.201,.183,.916),.089*k,.575,fine);
+    b.cylb(kit.mech,.145*k,.187*k,.016*k,P(3.145,.198,1.257),s>0?'z':'-z',16);
+    b.cylb(kit.steel,.079*k,.05*k,.008*k,P(3.145,.198,1.43),s>0?'z':'-z',12);
+    if (fine) towHooks(b,kit,frame(P(2.125,.171,.621),[1,0,0],[0,0,1]),.171*kz,.075*k);
 
     // Independent ram modules buttress the bow over the front trucks.
     // The optical bar remains in shadow under each armoured eyebrow.
@@ -118,8 +128,7 @@ function goliath(c: ChassisCtx): ChassisOut {
     if (fine) {
       smokeLaunchers(b,kit,frame(P(1.297,.71,1.855),[.252,.537,s]),4,.056*k);
       handrail(b,kit,[P(1.766,.991,1.643),P(2.344,.748,1.641)],.014*k,.173*k);
-      for (const dx of [1.874,2.18]) b.box(kit.joint,.051*k,.053*k,.417*k,
-        ...P(dx,.849-(dx-1.874)*.5,.74),.013*k,[0,0,-.462]);
+      grille(b,kit,frame(P(1.42,1.006,.766),[.244,1,0]),.572*k,.472*k,.043*k,6);
     }
     // Continuous load beam and two raised side barbettes with removable
     // armour blocks stepping forward to the front bogie deck.
