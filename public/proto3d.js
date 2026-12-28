@@ -36547,10 +36547,10 @@ function armRadius(ch, mod, i, armed) {
   if (ch.id === "warlord") {
     if (i === 0) return Math.min(0.55, r * 1.59);
     if (i === 3) return Math.min(0.42, r * 1.38);
-    return Math.min(0.49, r * 1.7);
+    return Math.min(0.62, r * 2.12);
   }
   if (i === 0) return Math.min(r * 1.1, artBox(ch)[0] * 0.158);
-  if (i <= 2) return Math.min(r * 1.48, Math.max(r, 0.24));
+  if (i <= 2) return Math.min(r * 1.86, Math.max(r, 0.316));
   return r * 0.94;
 }
 function drawnSeats(d) {
@@ -36708,24 +36708,38 @@ function barrel(C, B, o) {
   const brake = o.brake ?? "none";
   const bl = brake === "none" ? R * 1.6 : brake === "flash" ? R * 2.4 : R * 3;
   B.lathe(o.mat ?? kit.metal, [[0, 0], [R * 0.9, 0], [R * 0.82, L - bl * 0.8], [0, L - bl * 0.8]], [x0, y, z], "x", Math.max(6, seg));
+  const small = C.mod.visual === "gun" && C.tier === 1;
   const sEnd = L * (o.sleeve ? 0.72 : 0.64), cut = sEnd * 0.42, g = R * 0.55;
-  const h0 = R * 2.5, w0 = R * 2.9;
-  jacket(B, kit.panel, x0, x0 + cut - g / 2, y, z, h0, w0, 0.96);
-  jacket(B, kit.metal, x0 + cut + g / 2, x0 + sEnd, y, z, h0 * 0.86, w0 * 0.86, 0.88);
-  B.lathe(kit.glow, [[0, 0], [R * 1.12, 0], [R * 1.12, g * 1.1], [0, g * 1.1]], [x0 + cut - g * 0.55, y, z], "x", seg);
-  if (!detail2(C)) ring(B, kit.trim, x0 + cut, y, z, R * 0.9, R * 1.18, g * 0.3, seg);
-  if (o.evac) jacket(B, kit.fitting, x0 + L * 0.74, x0 + L * 0.8, y, z, h0 * 0.7, w0 * 0.7, 0.9);
-  cbox(B, kit.hull2, x0 + cut * 0.5, y + h0 * 0.5 + R * 0.1, z, cut * 0.82, R * 0.24, R * 0.9, R * 0.08);
-  for (const s of [-1, 1]) {
-    if (!detail2(C)) win(B, kit, kit.glow, x0 + cut * 0.5, y, z + s * w0 * 0.47, cut * 0.5, h0 * 0.26, s > 0 ? "z+" : "z-", 1, R * 0.16);
-    bx(B, kit.glow, x0 + cut + (sEnd - cut) * 0.5, y + h0 * 0.06, z + s * w0 * 0.41, (sEnd - cut) * 0.5, R * 0.22, R * 0.1);
-  }
-  if (geoDetail() >= 1 && o.evac) {
-    for (let i = 0; i < 4; i++) bx(B, kit.trim, x0 + cut * (0.24 + i * 0.17), y + h0 * 0.5 + R * 0.22, z, cut * 0.09, R * 0.07, R * 0.61);
-    band(B, kit.steel, x0 + sEnd, y, z, R * 1.17, R * 0.26, seg);
-  } else if (geoDetail() >= 1 && C.mod.visual === "gun" && C.tier >= 2) {
-    for (let i = 0; i < 4; i++) band(B, kit.steel, x0 + L * (0.48 + i * 0.046), y, z, R * 1.31, R * 0.28, 8);
-    band(B, kit.hazard, x0 + L * 0.74, y, z, R * 1.08, R * 0.58, 8);
+  if (small) {
+    B.lathe(kit.hull2, [
+      [0, 0],
+      [R * 1.69, 0],
+      [R * 1.61, cut * 0.7],
+      [R * 1.11, cut + g],
+      [R, sEnd * 0.94],
+      [0, sEnd]
+    ], [x0, y, z], "x", 12);
+    band(B, kit.steel, x0 + cut, y, z, R * 1.365, g, 10);
+    ring(B, kit.trim, x0 + sEnd * 0.93, y, z, R * 0.82, R * 1.162, g, 12);
+  } else {
+    const h0 = R * 2.5, w0 = R * 2.9;
+    jacket(B, kit.panel, x0, x0 + cut - g / 2, y, z, h0, w0, 0.96);
+    jacket(B, kit.metal, x0 + cut + g / 2, x0 + sEnd, y, z, h0 * 0.86, w0 * 0.86, 0.88);
+    B.lathe(kit.steel, [[0, 0], [R * 1.12, 0], [R * 1.12, g * 1.1], [0, g * 1.1]], [x0 + cut - g * 0.55, y, z], "x", seg);
+    if (!detail2(C)) ring(B, kit.trim, x0 + cut, y, z, R * 0.9, R * 1.18, g * 0.3, seg);
+    if (o.evac) jacket(B, kit.fitting, x0 + L * 0.74, x0 + L * 0.8, y, z, h0 * 0.7, w0 * 0.7, 0.9);
+    cbox(B, kit.hull2, x0 + cut * 0.5, y + h0 * 0.5 + R * 0.1, z, cut * 0.82, R * 0.24, R * 0.9, R * 0.08);
+    for (const s of [-1, 1]) {
+      if (!detail2(C)) win(B, kit, kit.glow, x0 + cut * 0.5, y, z + s * w0 * 0.47, cut * 0.5, h0 * 0.26, s > 0 ? "z+" : "z-", 1, R * 0.16);
+      bx(B, kit.trim, x0 + cut + (sEnd - cut) * 0.5, y + h0 * 0.06, z + s * w0 * 0.41, (sEnd - cut) * 0.5, R * 0.22, R * 0.1);
+    }
+    if (geoDetail() >= 1 && o.evac) {
+      for (let i = 0; i < 4; i++) bx(B, kit.trim, x0 + cut * (0.24 + i * 0.17), y + h0 * 0.5 + R * 0.22, z, cut * 0.09, R * 0.07, R * 0.61);
+      band(B, kit.steel, x0 + sEnd, y, z, R * 1.17, R * 0.26, seg);
+    } else if (geoDetail() >= 1 && C.mod.visual === "gun" && C.tier >= 2) {
+      for (let i = 0; i < 4; i++) band(B, kit.steel, x0 + L * (0.48 + i * 0.046), y, z, R * 1.31, R * 0.28, 8);
+      band(B, kit.hazard, x0 + L * 0.74, y, z, R * 1.08, R * 0.58, 8);
+    }
   }
   if (geoDetail() >= 1 && C.mod.visual === "cannon") {
     const a = x0 + L - bl, sides3 = Math.ceil(8 / B.segK);
@@ -36899,6 +36913,76 @@ function detail2(C) {
   for (const B of [C.b, C.p, C.rc, C.sp]) B.segK = sk;
   return C.dl;
 }
+function castReceiver(C, l, w, h, lv, fwd, sensorZ) {
+  const { p, r, kit } = C;
+  const heavy = lv === 2, light = lv === 0, twin = C.nb > 1;
+  const n = geoDetail() >= 1 ? 14 : 10;
+  const section = (x, y, height, width) => rbox(l * (x - 0.62), h * y, 0, h * height, w * width, n, light ? 2.35 : 2.88);
+  sloft(p, kit.trim, [
+    section(-0.066, -0.051, 0.236, 0.275),
+    section(0.078, -0.015, 0.41, 0.54),
+    section(0.42, 0, 0.48, 0.633),
+    section(0.73, 0, 0.403, 0.509),
+    section(1.04, 0, 0.318, twin ? 0.48 : 0.277)
+  ]);
+  sloft(p, kit.hull2, [
+    section(-0.039, 0, 0.263, 0.38),
+    section(0.038, 0.058, 0.432, 0.637),
+    section(0.145, 0.093, 0.529, 0.717),
+    section(0.241, 0.072, 0.521, 0.681),
+    section(0.297, 9e-3, 0.464, 0.603)
+  ]);
+  sloft(p, kit.hull, [
+    section(0.313, 0.038, 0.473, 0.64),
+    section(0.399, 0.113, 0.548, 0.676),
+    section(0.55, 0.087, 0.556, 0.599),
+    section(0.773, 0.041, 0.412, 0.49),
+    section(0.988, 0, 0.337, twin ? 0.456 : 0.312)
+  ]);
+  sloft(p, kit.panel, [
+    section(0.344, 0.51, 0.117, 0.305),
+    section(0.436, 0.545, 0.176, 0.451),
+    section(0.601, 0.512, 0.173, 0.439),
+    section(0.769, 0.399, 0.084, 0.247)
+  ]);
+  if (C.mod.visual === "cannon") {
+    const x = -l * 0.127;
+    cbox(p, kit.panel, x, h * 0.67, 0, l * 0.269, h * 0.122, w * 0.424, h * 0.045);
+    stencil(p, kit.trim, calibreMm(C.mod), x, h * 0.735, 0, l * 0.091, true);
+  }
+  const rear = -l * 0.689;
+  drum(p, kit.metal, rear - h * 0.12, 0, 0, h * 0.249, h * 0.331, 12);
+  ring(p, kit.trim, rear - h * 0.117, 0, 0, h * 0.1, h * 0.26, h * 0.072, 12);
+  const tip = (heavy ? 1.027 : light ? 0.93 : 0.97) + 0.126 * fwd;
+  for (const s of [-1, 1]) {
+    const shield = (x, y, z2, height, width) => rbox(l * (x - 0.62), h * y, s * w * z2, h * height, w * width, 10, 2.91).map(([a, b, c]) => [a - b * 0.292, b, c - s * b * 0.245]);
+    sloft(p, kit.hull2, [
+      shield(0.167, -0.108, 0.542, 0.169, 0.17),
+      shield(0.37, -0.074, 0.726, 0.368, 0.253),
+      shield(0.65, -0.064, 0.741, 0.42, 0.243),
+      shield(0.9, -0.122, 0.686, 0.234, 0.13),
+      shield(tip, -0.183, 0.527, 0.097, 0.062)
+    ]);
+    sloft(p, kit.hull, [
+      shield(0.26, 0.085, 0.653, 0.128, 0.198),
+      shield(0.401, 0.13, 0.803, 0.353, 0.243),
+      shield(0.583, 0.144, 0.816, 0.391, 0.232),
+      shield(0.761, 0.063, 0.791, 0.294, 0.189),
+      shield(tip - 0.026, -0.107, 0.552, 0.094, 0.068)
+    ]);
+    if (light) continue;
+    const z = s * w * 0.747;
+    jacket(p, kit.trim, -l * 0.225, -l * 0.031, h * 0.459, z, h * 0.123, w * 0.257);
+    if (geoDetail() >= 1) for (let i = 0; i < 4; i++) {
+      bx(p, kit.metal, l * (i * 0.04 - 0.198), h * 0.52, z, l * 0.019, h * 0.062, w * 0.188, [0, 0, 0.31]);
+    }
+    p.strut(kit.metal, [l * 0.026, -h * 0.18, s * w * 0.322], [l * (tip - 0.67), -h * 0.159, s * w * 0.532], h * 0.084, h * 0.067, 8);
+  }
+  if (light) return;
+  const sx = -l * 0.367, sz = sensorZ * w * 0.39;
+  jacket(p, kit.trim, sx - r * 0.104, sx + r * 0.255, h * 0.487, sz, h * 0.286, w * 0.303);
+  scope(p, kit, sx, h * 0.638, sz, r * 0.077, r * 0.318, kit.glass);
+}
 function mechHousing(C, l, w, h, fwd = 1.05, sensorZ = -1) {
   const { p, kit, r, y0 } = C;
   const dt = detail2(C), n = 12 - 2 * dt, nc = 13 - 2 * dt;
@@ -36912,6 +36996,10 @@ function mechHousing(C, l, w, h, fwd = 1.05, sensorZ = -1) {
   const RY = h * 0.41, RZ = w * 0.62;
   C.mh = { l, w, h, lv };
   C.acc = true;
+  if (["gun", "shotgun", "sniper", "flak", "cannon", "gauss", "mortar", "artillery", "gatling"].includes(C.mod.visual)) {
+    castReceiver(C, l, w, h, lv, fwd, sensorZ);
+    return y0 + h;
+  }
   const st = [[x0, 0.7, 0.72], [x0 + span * 0.06, 0.92, 0.92], [x1 - span * 0.32, 0.9, 0.9], [x1 - span * 0.12, 0.8, 0.82], [x1, 0.64, 0.7]];
   sloft(p, kit.trim, st.map(([x, a, c]) => rbox(x, 0, 0, RY * a, RZ * c, n, 3.4)));
   const gx = x0 + span * 0.34, gw = span * 0.07, yb = -RY * 0.42;
@@ -36939,7 +37027,7 @@ function mechHousing(C, l, w, h, fwd = 1.05, sensorZ = -1) {
     if (dt < 2) win(p, kit, kit.glow, pxc - pl * 0.1, -h * 0.02, zo + s * pt * 0.25, pl * 0.4, ph * 0.26, face, lv === 2 && !dt ? 2 : 1 - dt, pt * 0.14);
     else bx(p, kit.glow, pxc - pl * 0.1, -h * 0.02, zo + s * pt * 0.25, pl * 0.4, ph * 0.2, pt * 0.08);
   }
-  if (geoDetail() >= 1 && (C.mod.visual === "cannon" || C.mod.visual === "laser")) {
+  if (geoDetail() >= 1 && C.mod.visual === "laser") {
     for (const s of [-1, 1]) {
       const z = s * (pw - pt * 0.28);
       const y = ph * 0.48;
@@ -37000,9 +37088,7 @@ function mechHousing(C, l, w, h, fwd = 1.05, sensorZ = -1) {
   cbox(p, kit.hull2, xf - span * (hv ? 0 : 0.04), ry + r * 0.02, 0, span * (hv ? 0.5 : 0.4), r * (hv ? 0.06 : 0.05), RZ * (hv ? 1.3 : 1.1), r * 0.02);
   cbox(p, kit.panel, xf - span * (hv ? 0.06 : 0.07), ry + r * (hv ? 0.075 : 0.055), 0, span * (hv ? 0.32 : 0.26), r * 0.05, RZ * (hv ? 1 : 0.85), r * 0.02, void 0, 0.82);
   if (hv && !dt) cbox(p, kit.panel, xf + span * 0.21, ry + r * 0.045, 0, span * 0.1, r * 0.05, RZ * 1.15, r * 0.015, [0, 0, -0.2], 0.8);
-  if (C.mod.visual === "gun" || C.mod.visual === "cannon") {
-    stencil(p, kit.trim, calibreMm(C.mod), xf - span * (hv ? 0.06 : 0.07), ry + r * (hv ? 0.105 : 0.085), 0, span * (hv ? 0.097 : 0.08), true);
-  } else if (dt < 2) win(p, kit, kit.glass, xf - span * (hv ? 0.06 : 0.07), ry + r * (hv ? 0.1 : 0.08), 0, span * (hv ? 0.16 : 0.12), RZ * (hv ? 0.4 : 0.34), "y", hv && !dt ? 2 : 1, r * 0.022);
+  if (dt < 2) win(p, kit, kit.glass, xf - span * (hv ? 0.06 : 0.07), ry + r * (hv ? 0.1 : 0.08), 0, span * (hv ? 0.16 : 0.12), RZ * (hv ? 0.4 : 0.34), "y", hv && !dt ? 2 : 1, r * 0.022);
   else bx(p, kit.glass, xf - span * (hv ? 0.06 : 0.07), ry + r * (hv ? 0.1 : 0.08), 0, span * (hv ? 0.16 : 0.12), r * 0.02, RZ * 0.3);
   if (!dt) scope(p, kit, x0 + span * 0.18, ry + r * (hv ? 0.1 : 0.08), sensorZ * w * 0.4, r * (hv ? 0.075 : 0.06), r * (hv ? 0.42 : 0.32));
   else {
@@ -37236,7 +37322,9 @@ function castDome(C) {
   mechHousing(C, r * 1.7, r * 0.72, h, 0.9);
   C.t.pitch.position.set(r * 0.7, y0 + h * 0.5, 0);
   cbox(p, kit.trim, 0, 0, 0, r * 0.4, h * 0.8, Math.max(R * 5.5, r * 0.62), r * 0.07, void 0, 0.78);
-  barrel(C, rc, { len: mainLen(C, C.D * 1.45, 0.72), rad: R, x0: r * 0.12, seg: 8, evac: true, brake: "slot" });
+  jacket(p, kit.hull2, -r * 0.11, r * 0.86, 0, 0, R * 4.3, R * 5.1, 0.67);
+  p.cylb(kit.steel, R * 0.54, r * 0.87, R * 0.21, [r * 0.23, R * 1.36, 0], "x", 10);
+  barrel(C, rc, { cap: 26, len: mainLen(C, C.D * 1.45, 0.72), rad: R, x0: r * 0.12, seg: 8, evac: true, brake: "slot" });
   C.t.shot = "shell";
   C.t.rate = 1;
 }
@@ -37247,7 +37335,9 @@ function wedgeTank(C) {
   C.t.pitch.position.set(r * 0.9, y0 + h * 0.52, 0);
   cbox(p, kit.trim, 0, 0, 0, r * 0.44, h * 0.84, Math.max(R * 6, r * 0.66), r * 0.06, void 0, 0.8);
   const len = mainLen(C, C.D * 1.6, 0.76);
-  const tube = barrel(C, rc, { len, rad: R, x0: r * 0.12, seg: 12, sleeve: true, evac: true, brake: "block" });
+  jacket(rc, kit.panel, r * 0.29, r * 1.31, 0, 0, R * 3.34, R * 3.77, 0.73);
+  for (const s of [-1, 1]) jacket(p, kit.hull2, -r * 0.21, r * 0.93, 0, s * R * 2.21, R * 3.37, R * 1.91, 0.41);
+  const tube = barrel(C, rc, { cap: 26, len, rad: R, x0: r * 0.12, seg: 12, sleeve: true, evac: true, brake: "block" });
   cbox(rc, kit.trim, r * 0.12 + tube * 0.93, R * 1.49, 0, R * 1.6, R * 0.6, R * 0.8, R * 0.1);
   C.t.shot = "shell";
   C.t.rate = 1.2;
@@ -37258,7 +37348,16 @@ function twinHex(C) {
   mechHousing(C, r * 1.9, r * 0.92, h, 1.15);
   C.t.pitch.position.set(r * 0.85, y0 + h * 0.5, 0);
   cbox(p, kit.trim, 0, 0, 0, r * 0.4, h * 0.76, gap + R * 6, r * 0.06, void 0, 0.85);
-  for (const z of zs(2, gap)) barrel(C, rc, { len: mainLen(C, C.D * 1.4, 0.68), rad: R, x0: r * 0.1, z, seg: 8, evac: true, brake: "slot" });
+  for (const z of zs(2, gap)) {
+    sloft(p, kit.hull2, [
+      [0.03, 2.07, 2.49],
+      [0.51, 2.13, 2.21],
+      [0.74, 1.81, 1.79],
+      [0.91, 1.49, 1.56]
+    ].map(([x, ry, rz]) => rbox(r * x, 0, z, R * ry, R * rz, 12, 2.67)));
+    band(rc, kit.metal, r * 0.965, 0, z, R * 1.46, r * 0.215, 12);
+  }
+  for (const z of zs(2, gap)) barrel(C, rc, { cap: 24, len: mainLen(C, C.D * 1.4, 0.68), rad: R, x0: r * 0.1, z, seg: 8, evac: true, brake: "slot" });
   C.t.shot = "shell";
   C.t.rate = 0.9;
 }
@@ -37273,7 +37372,11 @@ function siegeCasemate(C) {
     p.cyl(kit.steel, R * 0.32, R * 0.32, r * 0.45, [r * 0.56, R * 1.54, s * R * 1.2], "x", 8);
   }
   cbox(rc, kit.hull, r * 0.98, R * 1.36, 0, r * 0.14, R * 1.29, R * 3.3);
-  barrel(C, rc, { len: mainLen(C, C.D * 1.6, 0.7, 2.6), rad: R, x0: r * 0.15, seg: 8, sleeve: true, evac: true, brake: "slot" });
+  for (const s of [-1, 1]) {
+    jacket(rc, kit.panel, r * 0.09, r * 1.28, -R * 0.41, s * R * 1.68, R * 2.43, R * 1.53, 0.74);
+    rc.cylb(kit.trim, R * 0.71, r * 0.95, R * 0.24, [r * 0.14, R * 1.49, s * R * 1.19], "x", 12);
+  }
+  barrel(C, rc, { cap: 25, len: mainLen(C, C.D * 1.6, 0.7, 2.6), rad: R, x0: r * 0.15, seg: 8, sleeve: true, evac: true, brake: "slot" });
   C.t.shot = "shell";
   C.t.rate = 2.2;
 }
@@ -37292,6 +37395,11 @@ function gauss(C) {
   const len = C.D * 1.3;
   cbox(rc, kit.metal, len / 2 + r * 0.05, 0, 0, len, R * 2.1, R * 2.1, R * 0.35);
   for (let i = 1; i <= 4; i++) rc.lathe(i % 2 ? kit.rail : kit.fitting, [[0, 0], [R * 1.75, 0], [R * 1.75, R * 0.7], [0, R * 0.7]], [len * (0.18 + i * 0.17), 0, 0], "x", 4, [Math.PI / 4, 0, 0]);
+  for (const s of [-1, 1]) {
+    jacket(rc, kit.panel, r * 0.17, len * 0.89, s * R * 1.3, 0, R * 0.68, R * 1.95);
+    jacket(rc, kit.hull, r * 0.28, len * 0.49, 0, s * R * 1.39, R * 2.3, R * 0.91);
+  }
+  rc.cyl(kit.rubber, R * 0.91, R * 0.91, R * 0.09, [len + r * 0.08 + R * 0.55, 0, 0], "x", 12);
   cbox(rc, kit.trim, len + r * 0.08, 0, 0, R * 1.2, R * 2.6, R * 2.6, R * 0.3);
   C.muzzle(len + r * 0.1 + R * 0.6, 0, 0);
   C.t.shot = "shell";
@@ -37353,7 +37461,7 @@ function missile(B, nose, body, fin3, x0, y, z, R, len, seg = 7) {
   B.lathe(nose, [[0, 0], [R, 0], [R * 0.75, len * 0.16], [R * 0.25, len * 0.26], [0, len * 0.28]], [x0 + len * 0.72, y, z], "x", seg);
   for (let i = 0; i < 4; i++) {
     const a = i / 4 * Math.PI * 2 + Math.PI / 4;
-    bx(B, fin3, x0 + len * 0.1, y + Math.sin(a) * R * 1.3, z + Math.cos(a) * R * 1.3, len * 0.16, R * 0.15, R * 1, [a, 0, 0]);
+    bx(B, fin3, x0 + len * 0.1, y + Math.sin(a) * R * 1.22, z + Math.cos(a) * R * 1.22, len * 0.16, R * 0.15, R * 1, [-a, 0, 0]);
   }
 }
 var pedestal = plinth;
@@ -37420,7 +37528,9 @@ function atgm(C) {
   p.cyl(kit.glass, r * 0.08, r * 0.08, r * 0.02, [r * 0.25, r * 0.04, -r * 0.42], "x", 6);
   const z = r * 0.38;
   rc.lathe(kit.hull, [[0, 0], [tr * 0.85, 0], [tr, tr * 0.4], [tr, tl - tr * 0.5], [tr * 1.15, tl - tr * 0.3], [tr * 1.15, tl], [tr * 0.8, tl], [0, tl - tr * 0.3]], [-tl * 0.4, 0, z], "x", 8);
-  rc.lathe(kit.steel, [[0, 0], [tr * 0.6, 0], [0, tr * 0.8]], [tl * 0.6 - tr * 0.3, 0, z], "x", 6);
+  jacket(p, kit.hull2, -r * 0.33, r * 0.21, 0, -r * 0.24, r * 0.24, r * 0.43);
+  for (const x of [-tl * 0.1, tl * 0.28]) ring(rc, kit.trim, x, 0, z, tr * 0.92, tr * 1.14, tr * 0.39);
+  C.am.lathe(kit.steel, [[0, 0], [tr * 0.6, 0], [0, tr * 0.8]], [tl * 0.6 - tr * 0.3, 0, z], "x", 6);
   hazardRings(rc, kit, -tl * 0.4 + tl * 0.15, 0, z, tr * 1.03, tl * 0.18, 2);
   accent(C, tl * 0.15, tr + 2e-3, z, tl * 0.3, tr * 0.6, void 0, rc);
   C.muzzle(tl * 0.6 + 0.01, 0, z);
@@ -37428,21 +37538,22 @@ function atgm(C) {
   C.t.rate = 1.6;
 }
 function railRocket(C) {
-  const { b, p, rc, kit, r, y0 } = C;
+  const { b, p, kit, r, y0 } = C;
   const R = r * 0.15, L = r * 1.75;
   pedestal(C, 0.5);
   cbox(b, kit.trim, 0, y0 + r * 0.38, 0, r * 0.3, r * 0.34, r * 0.32);
   C.t.pitch.position.set(0, y0 + r * 0.6, 0);
   C.t.pitch.rotation.z = 0.12;
   cbox(p, kit.panel, r * 0.05, 0, 0, L * 0.9, r * 0.14, r * 0.22, r * 0.03);
-  missile(rc, kit.hazard, kit.hull, kit.trim, -L * 0.4, R + r * 0.08, 0, R, L);
+  for (const s of [-1, 1]) jacket(p, kit.hull2, -L * 0.34, L * 0.31, r * 0.087, s * R * 0.91, R * 1.16, R * 0.5);
+  missile(C.am, kit.hazard, kit.hull, kit.trim, -L * 0.4, R + r * 0.08, 0, R, L);
   C.muzzle(L * 0.6, R + r * 0.08, 0);
   accent(C, -r * 0.1, r * 0.075, 0, L * 0.4, r * 0.1, void 0, p);
   C.t.shot = "rocket";
   C.t.rate = 1.4;
 }
 function aaPair(C) {
-  const { b, p, rc, kit, r, y0 } = C;
+  const { b, p, kit, r, y0 } = C;
   const R = r * 0.13, L = r * 1.5;
   pedestal(C, 0.55);
   b.cyl(kit.metal, r * 0.1, r * 0.1, r * 0.35, [0, y0 + r * 0.2, 0], "y", 6);
@@ -37452,7 +37563,8 @@ function aaPair(C) {
   p.cyl(kit.glass, r * 0.14, r * 0.14, r * 0.03, [r * 0.42, 0, 0], "x", 7);
   for (const s of [-1, 1]) {
     bx(p, kit.trim, 0, 0, s * r * 0.3, L * 0.6, r * 0.06, r * 0.2);
-    missile(rc, kit.steel, kit.hull, kit.trim, -L * 0.45, 0, s * r * 0.44, R, L, 7);
+    jacket(p, kit.hull2, -L * 0.36, L * 0.33, 0, s * r * 0.258, r * 0.179, r * 0.192);
+    missile(C.am, kit.steel, kit.hull, kit.trim, -L * 0.45, 0, s * r * 0.44, R, L, 7);
     C.muzzle(L * 0.55, 0, s * r * 0.44);
   }
   accent(C, -r * 0.1, r * 0.22, 0, r * 0.3, r * 0.12, void 0, p);
@@ -37502,7 +37614,7 @@ function vls(C) {
 }
 function erector(C) {
   const { b, p, kit, r, y0 } = C;
-  const nuke = C.tier >= 5;
+  const nuke = C.mod.id === "tactnuke";
   const R = r * (nuke ? 0.26 : 0.22), L = r * 2;
   shell(b, kit.panel, [[-r * 0.85, r * 0.62, r * 0.52, r * 0.24], [r * 0.6, r * 0.62, r * 0.52, r * 0.24]], y0);
   for (const s of [-1, 1]) cbox(b, kit.trim, -r * 0.4, y0 + r * 0.3, s * (R * 1.25 + r * 0.12), r * 0.42, r * 0.26, r * 0.1, r * 0.03);
@@ -37517,6 +37629,14 @@ function erector(C) {
   }
   for (const f of [0.15, 0.6]) bx(p, kit.metal, f * L, R * 0.4, 0, r * 0.08, R * 1.4, R * 2.4);
   missile(C.am, nuke ? kit.hazard : kit.steel, kit.hull, kit.trim, -L * 0.15, R + r * 0.06, 0, R, L, 10);
+  for (const s of [-1, 1]) {
+    if (nuke) {
+      jacket(p, kit.hull2, -r * 0.27, r * 1.14, R * 0.9, s * R * 1.29, R * 1.98, R * 0.64, 0.54);
+      jacket(p, kit.panel, -r * 0.21, r * 0.67, R * 1.31, s * R * 1.52, R * 0.97, R * 0.31);
+    } else {
+      C.am.strut(kit.panel, [L * 0.42, R + r * 0.06, s * R * 0.7], [L * 0.21, R + r * 0.06, s * R * 2.8], R * 0.49, R * 0.14, 5);
+    }
+  }
   if (nuke) {
     hazardRings(C.am, kit, -L * 0.15 + L * 0.5, R + r * 0.06, 0, R * 1.04, L * 0.2, 3, 10);
     band(C.am, kit.hot, -L * 0.15 + L * 0.66, R + r * 0.06, 0, R * 1.02, r * 0.04, 10);
@@ -37579,22 +37699,45 @@ function charge(C) {
     C.t.rate = 99;
     return;
   }
-  const yb = C.fixed ? -r * 0.32 : y0 + r * 0.32;
-  cbox(b, kit.trim, 0, C.fixed ? -r * 0.06 : y0 + r * 0.7, 0, r * 1.3, r * 0.12, r * 0.9);
-  if (id === "clusterbombs" || id === "stuncluster") {
+  const stores = {
+    bombs: [3, 1.46, 0.166, 0.46],
+    heavybomb: [1, 2.12, 0.322, 0],
+    clusterbombs: [2, 1.76, 0.244, 0.62],
+    stunbomb: [2, 1.36, 0.215, 0.61],
+    stuncluster: [2, 1.52, 0.27, 0.67],
+    empbomb: [1, 1.71, 0.346, 0]
+  };
+  const [count, length, radius, pitch] = stores[id] ?? stores.bombs;
+  const cluster = id === "clusterbombs" || id === "stuncluster";
+  const R = r * radius, L = r * length, rail2 = C.fixed ? -r * 0.06 : y0 + r * 0.79;
+  const yb = rail2 - R - r * 0.09;
+  const span = (count - 1) * pitch * r + R * 1.32;
+  jacket(b, kit.hull2, -L * 0.36, L * 0.33, rail2, 0, r * 0.162, r * 0.27);
+  jacket(b, kit.panel, -L * 0.29, L * 0.13, rail2 + r * 0.074, 0, r * 0.092, r * 0.225);
+  for (const f of [-0.22, 0.17]) {
+    const x = (f + 0.0375) * L;
+    jacket(b, kit.trim, x - r * 0.082, x + r * 0.082, rail2, 0, r * 0.123, span);
     for (const s of [-1, 1]) {
-      capsule(C.am, kit.hull, 0, yb, s * r * 0.3, r * 0.26, r * 1.5, "x", 8);
-      for (let i = 0; i < 3; i++) C.am.cyl(kit.trim, r * 0.07, r * 0.07, r * 0.02, [-r * 0.3 + i * r * 0.3, yb - r * 0.25, s * r * 0.3], "y", 5);
+      jacket(b, kit.steel, x - r * 0.054, x + r * 0.054, rail2 + r * 0.058, s * span * 0.31, r * 0.047, span * 0.31);
     }
-  } else {
-    for (const z of [-r * 0.45, 0, r * 0.45]) missile(C.am, kit.canvas, kit.canvas, kit.trim, -r * 0.65, yb, z, r * 0.2, r * 1.35, 8);
   }
-  if (C.mod.stun) {
-    const zs2 = id === "stuncluster" ? [-r * 0.3, r * 0.3] : [-r * 0.45, 0, r * 0.45];
-    const rr = id === "stuncluster" ? r * 0.27 : r * 0.21;
-    for (const z of zs2) for (const x of [-r * 0.35, r * 0.1]) C.am.cyl(kit.rail, rr, rr, r * 0.05, [x, yb, z], "x", 8);
+  for (let i = 0; i < count; i++) {
+    const z = (i - (count - 1) / 2) * pitch * r;
+    for (const f of [-0.22, 0.17]) jacket(b, kit.steel, L * f, L * (f + 0.075), rail2 - r * 0.092, z, r * 0.17, R * 0.89);
+    if (count > 1) jacket(b, cluster ? kit.hull : kit.metal, -L * 0.27, L * 0.31, rail2 - r * 0.045, z, r * 0.084, R * 0.65);
+    if (cluster) {
+      capsule(C.am, kit.hull, 0, yb, z, R, L, "x", 12);
+      for (let j = -2; j <= 2; j++) {
+        C.am.cyl(kit.trim, R * 0.32, R * 0.32, R * 0.23, [j * L * 0.123, yb - R * 1.083, z], "y", 8);
+      }
+    } else {
+      missile(C.am, kit.panel, kit.canvas, kit.trim, -L * 0.5, yb, z, R, L, 12);
+      if (id === "heavybomb") ring(C.am, kit.hull2, -L * 0.39, yb, z, R * 1.25, R * 1.43, L * 0.136, 12);
+    }
+    const electric = id === "empbomb" || id === "stunbomb" || id === "stuncluster";
+    for (const f of electric ? [-0.21, -0.09, 0.17] : [0.13]) band(C.am, electric ? kit.rail : kit.hazard, f * L, yb, z, R * 1.04, L * 0.042, 12);
   }
-  accent(C, 0, (C.fixed ? -r * 0.06 : y0 + r * 0.7) + r * 0.065, 0, r * 0.5, r * 0.4);
+  C.acc = true;
   C.t.shot = "none";
   C.t.rate = 99;
 }
@@ -37990,14 +38133,89 @@ function buildMelee(C) {
   C.t.shot = "none";
   C.t.rate = 99;
   if (v === "ram") return ram(C);
-  b.lathe(kit.panel, [[0, 0], [r * 0.62, 0], [r * 0.62, r * 0.2], [r * 0.48, r * 0.34], [0, r * 0.34]], [-r * 0.15, y0, 0], "y", 10);
-  b.cylb(kit.trim, r * 0.3, r * 0.5, r * 0.05, [-r * 0.15, y0 + r * 0.5, -r * 0.25], "z", 10);
-  C.t.pitch.position.set(-r * 0.15, y0 + r * 0.5, 0);
+  const id = C.mod.id;
+  const impact = v === "hammer", powered = v === "blade" || v === "prod";
+  const cutter = v === "saw" || v === "chainsaw", heavy = C.tier >= 4;
+  const seat = r * (impact ? 0.51 : cutter ? 0.413 : powered ? 0.318 : 0.375);
+  const x0 = -r * 0.15, y = y0 + r * 0.5;
+  b.lathe(kit.trim, [[0, 0], [seat, 0], [seat, r * 0.14], [seat * 0.73, r * 0.28], [0, r * 0.28]], [x0, y0, 0], "y", 14);
+  ring(b, kit.metal, x0, y0 + r * 0.135, 0, seat * 0.87, seat * 1.018, r * 0.056, 14, "y");
+  b.cylb(kit.metal, r * 0.255, seat * 1.4, r * 0.05, [x0, y, -seat * 0.7], "z", 12);
+  C.t.pitch.position.set(x0, y, 0);
   C.t.pitch.rotation.z = -0.06;
-  const A2 = r * (C.tier >= 4 ? 1.35 : 1.25);
-  cbox(p, kit.panel, A2 * 0.45, 0, 0, A2 * 0.95, r * 0.26, r * 0.28, r * 0.05);
-  p.strut(kit.steel, [r * 0.05, -r * 0.2, 0], [A2 * 0.75, -r * 0.08, 0], r * 0.05, r * 0.05, 5);
-  accent(C, A2 * 0.45, r * 0.13 + 2e-3, 0, A2 * 0.5, r * 0.12, void 0, p);
+  const reach = {
+    buzzsaw: 1.19,
+    grinder: 1.47,
+    chainsaw: 1.08,
+    claw: 1.38,
+    hammer: 1.46,
+    titanfist: 1.24,
+    drill: 1.14,
+    plasmablade: 1.22,
+    shockprod: 1.51
+  };
+  const A2 = r * (reach[id] ?? 1.25);
+  const section = (x, h, w, offset = 0, lift = 0) => rbox(A2 * x, r * lift, r * offset, h * r, w * r, 12, 2.67);
+  for (const s of [-1, 1]) {
+    const z = seat * s;
+    b.strut(kit.hull2, [x0 - seat * 0.49, y0 + r * 0.09, z * 0.54], [x0, y, z * 0.74], seat * 0.49, seat * 0.365, 8);
+    b.cyl(kit.panel, seat * 0.49, seat * 0.42, seat * 0.232, [x0, y, z * 0.704], s > 0 ? "z" : "-z", 12);
+    b.cyl(kit.trim, seat * 0.282, seat * 0.226, seat * 0.116, [x0, y, z * 0.932], s > 0 ? "z" : "-z", 8);
+  }
+  if (impact || v === "claw") {
+    const spread = v === "claw" ? 0.335 : heavy ? 0.366 : 0.247;
+    const neck = v === "claw" ? 0.21 : 0.15;
+    for (const s of [-1, 1]) {
+      const z = s * spread;
+      sloft(p, kit.hull, [
+        section(-0.09, 0.16, 0.123, z * 0.44),
+        section(0.17, 0.236, 0.136, z * 0.72),
+        section(0.34, 0.214, 0.112, z),
+        section(0.52, 0.109, 0.098, z)
+      ]);
+      p.strut(kit.steel, [A2 * 0.41, 0, z * r], [A2 * 0.88, 0, s * neck * r], r * 0.088, r * 0.065, 10);
+      p.strut(kit.hull2, [A2 * 0.64, 0, z * r * 0.83], [A2, 0, s * neck * r * 0.79], r * 0.089, r * 0.127, 10);
+    }
+    if (impact) {
+      drum(p, kit.trim, -r * 0.45, 0, 0, r * 0.156, A2 * 0.75, 12);
+      drum(p, kit.steel, A2 * 0.36, 0, 0, r * 0.086, A2 * 0.615, 12);
+    }
+  } else if (cutter) {
+    const motor = heavy ? 0.354 : v === "chainsaw" ? 0.224 : 0.168;
+    const side = v === "chainsaw" ? 0.198 : 0;
+    sloft(p, kit.hull2, [
+      section(-0.44, motor * 0.66, motor * 0.77, side),
+      section(-0.31, motor, motor, side),
+      section(0.24, motor, motor, side),
+      section(0.75, 0.123, 0.144),
+      section(0.95, 0.102, 0.17)
+    ]);
+    for (const s of [-1, 1]) {
+      jacket(p, kit.panel, -A2 * 0.31, A2 * 0.42, 0, r * (side + s * motor * 0.89), r * motor * 1.4, r * motor * 0.62, 0.54);
+      p.strut(kit.metal, [A2 * 0.22, 0, r * (side + s * motor)], [A2 * 0.97, 0, r * s * 0.146], r * 0.058, r * 0.04, 8);
+    }
+    if (v === "chainsaw") capsule(p, kit.hull, 0, 0, -r * 0.216, r * 0.157, r * 0.91, "x", 12);
+    if (heavy) ring(p, kit.metal, -A2 * 0.295, 0, 0, r * 0.324, r * 0.376, r * 0.103, 14);
+  } else if (powered) {
+    drum(p, kit.trim, -A2 * 0.22, 0, 0, r * 0.128, A2 * 1.218, 12);
+    for (const s of [-1, 1]) {
+      const len = v === "blade" ? 0.79 : 0.415;
+      capsule(p, kit.hull, A2 * 0.123, 0, s * r * 0.17, r * 0.131, A2 * len, "x", 12);
+      cable(p, kit.metal, [A2 * 0.286, 0, s * r * 0.176], [A2 * 0.94, 0, s * r * 0.107], r * 0.033, [0, -r * 0.055, s * r * 0.061], 6);
+    }
+    ring(p, kit.fitting, A2 * 0.635, 0, 0, r * 0.117, r * 0.161, r * 0.084, 12);
+  } else {
+    sloft(p, kit.hull, [
+      section(-0.29, 0.112, 0.17),
+      section(0.14, 0.22, 0.243),
+      section(0.79, 0.339, 0.327),
+      section(0.94, 0.29, 0.31)
+    ]);
+    for (const f of [0.52, 0.73, 0.88]) ring(p, kit.metal, A2 * f, 0, 0, r * 0.253, r * (0.22 + f * 0.19), r * 0.079, 12);
+  }
+  drum(rc, kit.steel, A2 * 0.827, 0, 0, r * 0.136, A2 * 0.28, 10);
+  ring(rc, kit.trim, A2 * 0.97, 0, 0, r * 0.119, r * (powered ? 0.162 : 0.232), r * 0.125, 12);
+  C.acc = true;
   switch (v) {
     case "saw":
       return saw(C, A2);
@@ -38014,28 +38232,60 @@ function buildMelee(C) {
     default:
       return prod(C, A2);
   }
-  void rc;
 }
 function saw(C, A2) {
   const { rc, sp: sp2, kit, r } = C;
   const big = C.tier >= 4;
   const R = r * (big ? 0.82 : 0.7), t = r * (big ? 0.12 : 0.05);
   cbox(rc, kit.trim, A2, 0, 0, r * 0.3, r * 0.3, r * 0.34);
-  cbox(rc, kit.panel, A2 + R * 0.2, R * 0.82, 0, R * 1.3, r * 0.08, t * 2 + r * 0.14, r * 0.03);
+  const axle = A2 + R * 0.75;
+  for (const s of [-1, 1]) {
+    const z = s * (t * 1.53 + r * 0.046);
+    jacket(rc, kit.hull, A2 - R * 0.24, axle + R * 0.14, 0, z, R * 0.44, r * 0.12, 0.77);
+    rc.strut(kit.trim, [A2, 0, z], [A2 + R * 0.048, R * 0.958, z], r * 0.084, r * 0.046, 7);
+  }
+  drum(rc, kit.steel, axle, 0, -t * 1.57 - r * 0.124, R * 0.137, t * 3.14 + r * 0.248, 10, "z");
+  const guard = [];
+  for (let i = 0; i <= 10; i++) {
+    const f = i / 10, a = 2.96 - (big ? 1.91 : 1.58) * f;
+    const w = (t * 1.76 + r * 0.114) * (1 - 0.21 * f);
+    const outer = 1.215 + 0.072 * Math.sin(f * Math.PI);
+    guard.push([[1.154, -1], [1.154, 1], [outer, 0.76], [outer, -0.76]].map(([d, side]) => [axle + R * d * Math.cos(a), R * d * Math.sin(a), side * w]));
+  }
+  rc.loft(kit.panel, guard);
   C.spin("z", [A2 + R * 0.75, 0, 0]);
   sp2.lathe(kit.metal, [[0, -t], [R * 0.86, -t], [R, 0], [R * 0.86, t], [0, t]], [0, 0, 0], "x", 14);
   sp2.lathe(kit.hazard, [[0, -t * 1.6], [R * 0.3, -t * 1.6], [R * 0.3, t * 1.6], [0, t * 1.6]], [0, 0, 0], "x", 8);
-  const n = big ? 10 : 8;
+  if (big) for (const s of [-1, 1]) {
+    ring(sp2, kit.trim, s * t * 0.95, 0, 0, R * 0.56, R * 0.82, t * 0.46, 16);
+    for (let j = 0; j < 6; j++) {
+      const a = j * Math.PI / 3;
+      sp2.strut(
+        kit.steel,
+        [s * t, R * Math.sin(a) * 0.21, R * Math.cos(a) * 0.21],
+        [s * t, R * Math.sin(a + 0.27) * 0.77, R * Math.cos(a + 0.27) * 0.77],
+        R * 0.071,
+        R * 0.046,
+        5
+      );
+    }
+  }
+  const n = big ? 12 : 18;
   for (let i = 0; i < n; i++) {
     const a = i / n * Math.PI * 2;
-    bx(sp2, kit.steel, 0, Math.sin(a) * R, Math.cos(a) * R, t * 2.4, R * 0.22, R * 0.14, [a, 0, 0]);
+    bx(sp2, kit.steel, 0, Math.sin(a) * R, Math.cos(a) * R, t * 2.4, R * (big ? 0.28 : 0.138), R * 0.15, [0.37 - a, 0, 0]);
   }
 }
 function chainsaw(C, A2) {
   const { rc, kit, r } = C;
   const L = r * 1.5, h = r * 0.34;
   cbox(rc, kit.panel, A2, 0, 0, r * 0.45, r * 0.45, r * 0.4, r * 0.06);
-  hazardRings(rc, kit, A2 - r * 0.05, r * 0.24, 0, r * 0.02, r * 0.3, 1);
+  drum(rc, kit.hull, A2, 0, -r * 0.26, h * 0.6, r * 0.52, 12, "z");
+  drum(rc, kit.trim, A2 + r * 0.2 + L, 0, -r * 0.064, h * 0.38, r * 0.128, 12, "z");
+  for (const s of [-1, 1]) {
+    jacket(rc, kit.hull2, A2 + r * 0.11, A2 + L, 0, s * r * 0.049, h * 0.59, r * 0.041, 0.5);
+    jacket(rc, kit.trim, A2 + r * 0.19, A2 + L + r * 0.22, s * h * 0.5, 0, h * 0.164, r * 0.122);
+  }
   bx(rc, kit.metal, A2 + r * 0.2 + L / 2, 0, 0, L, h * 1.12, r * 0.06);
   cbox(rc, kit.steel, A2 + r * 0.2 + L / 2, 0, 0, L * 0.98, h, r * 0.1, r * 0.02, void 0, 1);
   rc.lathe(kit.metal, [[0, -r * 0.03], [h * 0.56, -r * 0.03], [h * 0.56, r * 0.03], [0, r * 0.03]], [A2 + r * 0.2 + L, 0, 0], "z", 8);
@@ -38048,24 +38298,51 @@ function claw(C, A2) {
   for (const [fy, fz2] of fingers) {
     const up = fy > 0 ? 1 : -1;
     const x0 = A2 + r * 0.25, y0 = fy * r, z = fz2 * r;
+    for (const [x, y] of [[x0, y0], [x0 + r * 0.49, y0 + up * r * 0.225]]) {
+      drum(rc, kit.hull, x, y, z - r * 0.109, r * 0.117, r * 0.218, 10, "z");
+      drum(rc, kit.trim, x, y, z - r * 0.126, r * 0.068, r * 0.252, 8, "z");
+    }
+    rc.strut(kit.steel, [x0 + r * 0.74, y0 + up * r * 0.052, z], [x0 + r * 0.81, y0 - up * r * 0.132, z], r * 0.089, r * 0.012, 6);
     cbox(rc, kit.steel, x0 + r * 0.25, y0 + up * r * 0.12, z, r * 0.55, r * 0.14, r * 0.15, r * 0.03, [0, 0, up * 0.45]);
     cbox(rc, kit.metal, x0 + r * 0.62, y0 + up * r * 0.12, z, r * 0.42, r * 0.12, r * 0.13, r * 0.03, [0, 0, -up * 0.55]);
   }
 }
 function hammer(C, A2) {
   const { rc, kit, r } = C;
-  const hw = r * 0.55;
-  cbox(rc, kit.trim, A2, 0, 0, r * 0.3, r * 0.3, r * 0.32);
-  cbox(rc, kit.metal, A2 + r * 0.4, 0, 0, r * 0.6, hw * 1.6, hw * 1.3, r * 0.08);
-  cbox(rc, kit.steel, A2 + r * 0.75, 0, 0, r * 0.12, hw * 1.45, hw * 1.15, r * 0.04);
-  hazardRings(rc, kit, A2 + r * 0.2, 0, 0, hw * 0.82, r * 0.3, 3, 4);
+  const bell = (x, ry, rz) => rbox(A2 + r * x, 0, 0, r * ry, r * rz, 14, 2.42);
+  sloft(rc, kit.hull2, [
+    bell(-0.112, 0.206, 0.207),
+    bell(0.064, 0.345, 0.337),
+    bell(0.179, 0.38, 0.401),
+    bell(0.356, 0.262, 0.248),
+    bell(0.556, 0.221, 0.23)
+  ]);
+  drum(rc, kit.steel, A2 + r * 0.311, 0, 0, r * 0.231, r * 0.364, 12);
+  sloft(rc, kit.metal, [
+    bell(0.494, 0.252, 0.242),
+    bell(0.653, 0.452, 0.409),
+    bell(0.759, 0.471, 0.438),
+    bell(0.836, 0.414, 0.384)
+  ]);
+  sloft(rc, kit.steel, [bell(0.814, 0.378, 0.349), bell(0.864, 0.362, 0.337)]);
+  for (const s of [-1, 1]) {
+    const z = s * r * 0.334;
+    drum(rc, kit.trim, A2 + r * 0.123, 0, z, r * 0.094, r * 0.356, 10);
+    drum(rc, kit.fitting, A2 + r * 0.368, 0, z, r * 0.058, r * 0.337, 10);
+    for (const j of [-1, 1]) rc.cyl(kit.trim, r * 0.103, r * 0.056, r * 0.086, [A2 + r * 0.85, j * r * 0.179, s * r * 0.145], "x", 6);
+  }
 }
 function fist(C, A2) {
   const { rc, kit, r } = C;
   cbox(rc, kit.trim, A2, 0, 0, r * 0.3, r * 0.4, r * 0.4);
   hazardRings(rc, kit, A2 - r * 0.05, 0, 0, r * 0.24, r * 0.15, 1, 8);
   cbox(rc, kit.panel, A2 + r * 0.38, 0, 0, r * 0.55, r * 0.6, r * 0.62, r * 0.1);
-  for (let i = 0; i < 4; i++) cbox(rc, kit.metal, A2 + r * 0.72, r * 0.22 - i * r * 0.145, 0, r * 0.22, r * 0.13, r * 0.56, r * 0.04);
+  for (let i = 0; i < 4; i++) {
+    const y = r * (0.22 - i * 0.145), x = A2 + r * (i === 3 ? 0.61 : 0.68);
+    drum(rc, kit.trim, x, y, -r * 0.317, r * 0.089, r * 0.634, 10, "z");
+    jacket(rc, kit.metal, x, x + r * 0.186, y, 0, r * 0.141, r * 0.56);
+    jacket(rc, kit.hull, x - r * 0.37, x, y, r * 0.32, r * 0.132, r * 0.14, 0.86);
+  }
   cbox(rc, kit.metal, A2 + r * 0.45, -r * 0.05, -r * 0.36, r * 0.4, r * 0.18, r * 0.14, r * 0.04, [0, 0.4, 0]);
 }
 function drill(C, A2) {
@@ -38073,17 +38350,14 @@ function drill(C, A2) {
   const R = r * 0.42, L = r * 1.4;
   rc.lathe(kit.panel, [[0, 0], [R * 0.9, 0], [R * 1.1, r * 0.15], [R * 1.1, r * 0.3], [0, r * 0.3]], [A2 - r * 0.1, 0, 0], "x", 10);
   C.spin("x", [A2 + r * 0.2, 0, 0]);
-  const prof2 = [[0, 0], [R, 0]];
-  const steps = 4;
-  for (let i = 0; i < steps; i++) {
-    const f0 = i / steps, f1 = (i + 1) / steps;
-    prof2.push([R * (1 - f0) * 1, L * f0 + L * 0.02], [R * (1 - f1) + R * 0.12, L * f1 - L * 0.03]);
-  }
-  prof2.push([0, L]);
-  sp2.lathe(kit.metal, prof2, [0, 0, 0], "x", 7);
-  for (let i = 0; i < 3; i++) {
-    const a = i / 3 * Math.PI * 2;
-    sp2.strut(kit.metal, [L * 0.05, Math.sin(a) * R * 0.95, Math.cos(a) * R * 0.95], [L * 0.85, Math.sin(a + 1.6) * R * 0.18, Math.cos(a + 1.6) * R * 0.18], r * 0.05, r * 0.02, 4);
+  sp2.lathe(kit.trim, [[0, 0], [R * 0.91, 0], [R * 0.78, L * 0.21], [0, L]], [0, 0, 0], "x", 14);
+  for (const phase of [0, Math.PI]) {
+    const sections = [];
+    for (let i = 0; i <= 24; i++) {
+      const f = i / 25, a = phase + f * 11.3, rad = R * (1 - f);
+      sections.push([[0.68, -0.23], [1.16, -0.12], [1.18, 0.13], [0.68, 0.32]].map(([q, angle]) => [L * f, rad * q * Math.cos(a + angle), rad * q * Math.sin(a + angle)]));
+    }
+    sp2.loft(kit.steel, sections);
   }
 }
 function blade(C, A2) {
@@ -38091,11 +38365,15 @@ function blade(C, A2) {
   const L = r * 1.5;
   cbox(rc, kit.trim, A2, 0, 0, r * 0.32, r * 0.34, r * 0.34);
   cbox(rc, kit.panel, A2 + r * 0.2, 0, 0, r * 0.1, r * 0.6, r * 0.22, r * 0.03);
+  jacket(rc, kit.hull, A2 - r * 0.24, A2 + r * 0.32, r * 0.044, 0, r * 0.38, r * 0.4, 0.48);
+  jacket(rc, kit.steel, A2 + r * 0.15, A2 + L * 0.81, r * 0.086, 0, r * 0.21, r * 0.154, 0.41);
   rc.slab(kit.plasma, [[0, -r * 0.12], [L * 0.85, -r * 0.12], [L, r * 0.05], [L * 0.8, r * 0.14], [0, r * 0.12]], r * 0.06, r * 0.015, A2 + r * 0.25, -r * 0.03, 0, [Math.PI / 2, 0, 0]);
 }
 function prod(C, A2) {
   const { rc, kit, r } = C;
   const L = r * 0.8;
+  jacket(rc, kit.hull, A2, A2 + L * 0.49, 0, 0, r * 0.36, r * 0.35, 0.62);
+  for (const f of [0.59, 0.72, 0.85]) ring(rc, kit.panel, A2 + L * f, 0, 0, r * 0.068, r * 0.154, r * 0.061, 10);
   rc.cyl(kit.metal, r * 0.09, r * 0.07, L, [A2, 0, 0], "x", 6);
   for (const f of [0.25, 0.55]) band(rc, kit.hazard, A2 + L * f, 0, 0, r * 0.12, r * 0.07, 6);
   for (const s of [-1, 1]) {
@@ -38108,8 +38386,14 @@ function ram(C) {
   cbox(b, kit.trim, -r * 0.2, y0 + r * 0.15, 0, r * 0.6, r * 0.3, r * 0.7);
   for (const s of [-1, 1]) b.strut(kit.steel, [-r * 0.2, y0 + r * 0.3, s * r * 0.25], [r * 0.45, y0 + r * 0.35, s * r * 0.4], r * 0.06, r * 0.06, 5);
   cbox(b, kit.panel, r * 0.55, y0 + r * 0.35, 0, r * 0.18, r * 0.7, r * 1.5, r * 0.05, [0, 0, -0.35]);
+  for (const s of [-1, 1]) {
+    jacket(b, kit.hull2, -r * 0.51, r * 0.34, y0 + r * 0.24, s * r * 0.33, r * 0.34, r * 0.26);
+    b.strut(kit.hull, [r * 0.34, y0 + r * 0.24, s * r * 0.33], [r * 0.63, y0 + r * 0.6, s * r * 0.61], r * 0.14, r * 0.092, 8);
+  }
+  for (const z of [-r * 0.5, 0, r * 0.5]) drum(b, kit.trim, r * 0.49, y0 + r * 0.32, z, r * 0.179, r * 0.218, 10);
   for (const z of [-r * 0.5, 0, r * 0.5]) b.lathe(kit.steel, [[0, 0], [r * 0.14, 0], [0, r * 0.55]], [r * 0.62, y0 + r * 0.32, z], "x", 6);
-  accent(C, r * 0.45, y0 + r * 0.66, 0, r * 0.1, r * 1.2, [0, 0, -0.35]);
+  cbox(b, kit.hull2, r * 0.638, y0 + r * 0.635, 0, r * 0.244, r * 0.138, r * 1.571, r * 0.044, [0, 0, -0.35]);
+  C.acc = true;
 }
 
 // src/client/proto3d/weapons/utility.ts
@@ -38360,9 +38644,6 @@ function hollowMuzzle(C, B, x, y, z, Ro, l, mat = C.kit.metal, seg = 12) {
   B.lathe(mat, [[Ri, 0], [Ro * 0.9, 0], [Ro, l * 0.22], [Ro, l * 0.86], [Ro * 0.9, l], [Ri, l], [Ri, 0]], [x, y, z], "x", seg);
   B.lathe(C.kit.rubber, [[0, l * 0.3], [Ri * 1.01, l * 0.3], [Ri * 1.01, l * 0.36], [0, l * 0.36]], [x, y, z], "x", 8);
 }
-function gem(B, mat, x, y, z, R, h, axis = "y") {
-  B.lathe(mat, [[0, -h], [R * 0.9, -h * 0.25], [R, 0], [R * 0.9, h * 0.25], [0, h]], [x, y, z], axis, 6);
-}
 function coil(B, mat, x, y, z, Ri, Ro, t, axis = "x", seg = SM) {
   const e = Math.min(t * 0.35, (Ro - Ri) * 0.4);
   const at2 = axis === "x" ? [x - t / 2, y, z] : [x, y - t / 2, z];
@@ -38410,11 +38691,11 @@ function rotaryCage(C, ro, n, len) {
 }
 function rotary(C) {
   const { p, rc, sp: sp2, kit, r, y0 } = C;
-  const big = C.tier >= 4, n = Math.max(3, C.nb);
+  const big = C.mod.id === "avenger", n = Math.max(3, C.nb);
   const h = r * 0.5;
   mechHousing(C, r * 1.5, r * 0.7, h, 0.6);
   C.t.pitch.position.set(r * 0.5, y0 + h * 0.55, 0);
-  const cr = r * (big ? 0.234 : 0.202), br = cr * Math.sin(Math.PI / n) * 0.69, len = C.D * (big ? 0.95 : 0.8), CR = cr + br;
+  const cr = r * (big ? 0.234 : 0.202), br = cr * Math.sin(Math.PI / n) * 0.69, len = C.D * (big ? 1.21 : 0.82), CR = cr + br;
   cbox(p, kit.trim, 0, 0, 0, r * 0.5, h * 0.85, r * 0.7, r * 0.06, void 0, 0.85);
   const dt = detail2(C);
   for (const s of [-1, 1]) {
@@ -38423,6 +38704,15 @@ function rotary(C) {
     if (!dt) capsule(p, kit.hull, -r * 0.02, h * 0.08, zc, R, r * 0.56, "x", 14);
     win(p, kit, kit.plasma, -r * 0.02, h * 0.08, zc + s * R * 0.92, r * 0.26, R * 0.7, s > 0 ? "z+" : "z-", dt ? 0 : 1, R * 0.3);
     if (!dt) cable(p, kit.rubber, [r * 0.24, h * 0.2, zc * 0.9], [r * 0.32, CR * 0.7, s * CR * 0.55], r * 0.025, [0, h * 0.12, s * r * 0.03], 4);
+  }
+  if (big) {
+    for (const s of [-1, 1]) {
+      jacket(rc, kit.hull2, r * 0.14, len * 0.69, 0, s * CR * 1.24, CR * 0.81, CR * 0.36);
+      jacket(rc, kit.panel, r * 0.21, len * 0.48, 0, s * CR * 1.38, CR * 0.56, CR * 0.27);
+    }
+    coil(rc, kit.trim, len * 0.64, 0, 0, CR * 1.04, CR * 1.23, r * 0.11);
+  } else {
+    drum(p, kit.hull2, r * 0.06, -CR * 0.83, 0, CR * 0.43, r * 0.65, 10);
   }
   rotaryFeed(C, CR);
   rotaryCage(C, CR * 1.11, n, len);
@@ -38447,55 +38737,103 @@ function rotary(C) {
   C.muzzle(r * 0.42 + len + r * 0.04, 0, 0);
   C.t.rate = big ? 0.05 : 0.07;
 }
+var canisters = {
+  rocketL: [1, 0.39, 1.33, 0.21],
+  rockets: [2, 0.31, 1.42, 0.29],
+  incendiary: [1, 0.32, 1.63, 0.36],
+  mlrs: [2, 0.225, 1.92, 0.47],
+  sam: [2, 0.35, 2.04, 0.54],
+  swarm: [2, 0.27, 1.24, 0.33],
+  missilebattery: [2, 0.19, 1.73, 0.2]
+};
 function blades(C) {
   const { p, rc, kit, r, y0 } = C;
   const n = Math.max(2, C.nb), per = Math.ceil(n / 2);
   const big = per >= 8;
-  const rows = big ? 2 : Math.min(per, per > 4 ? Math.ceil(per / 2) : per), cols = Math.ceil(per / rows), dt = detail2(C);
+  const [rows, pitch, depth, angle] = canisters[C.mod.id] ?? canisters.rockets;
+  const cols = Math.ceil(per / rows);
+  detail2(C);
   plinth(C, 0.62, 0.24);
   C.t.pitch.position.set(-r * 0.1, y0 + r * (big ? 0.42 : 0.52), 0);
-  C.t.pitch.rotation.z = big ? 0.2 : 0.32;
-  const cell = big ? r * 0.19 : Math.min(r * 0.26, r * 1.1 / rows), bl = r * 1.45;
+  C.t.pitch.rotation.z = angle;
+  const cell = r * pitch, bl = r * depth;
   const bh = rows * cell + r * 0.14, bw = cols * cell + r * 0.08, zb = r * (big ? 0.14 : 0.17) + bw / 2 + r * 0.03;
-  drum(p, kit.trim, 0, 0, -zb, r * 0.17, zb * 2, SM, "z");
-  cbox(p, kit.hull2, -r * 0.08, 0, 0, r * 0.62, r * 0.36, r * 0.3, r * 0.05, void 0, 0.85);
-  win(p, kit, kit.glow, -r * 0.1, r * 0.18, 0, r * 0.3, r * 0.14, "y", 1, r * 0.04);
-  scope(p, kit, r * 0.12, r * 0.3, 0, r * 0.06, r * 0.3);
-  const tip = C.mod.id === "incendiary" ? kit.hot : kit.accent;
+  drum(p, kit.trim, 0, 0, -zb, r * 0.156, zb * 2, SM, "z");
+  sloft(p, kit.hull2, [[-0.48, 0.08, 0.11], [-0.19, 0.23, 0.17], [0.19, 0.21, 0.13], [0.47, 0.09, 0.077]].map(([x, h, w]) => rbox(x * r, 0, 0, h * r, w * r, 10, 2.5)));
+  scope(p, kit, -r * 0.14, r * 0.211, 0, r * 0.084, r * 0.5, kit.glass);
+  const id = C.mod.id;
+  const tip = id === "incendiary" ? kit.hazard : kit.accent;
+  const tube = cell * 0.476, close = geoDetail() >= 1;
+  const sites = Math.ceil((close ? 9 : 6) / rc.segK);
   for (const s of [-1, 1]) {
-    const z = s * zb, zf = s > 0 ? "z+" : "z-";
-    ring(p, kit.glow, 0, 0, z - s * bw * 0.5 - s * r * 0.012, 0, r * 0.1, r * 0.02, SM, "z");
-    cbox(rc, kit.hull2, 0, 0, z, bl, bh, bw, Math.min(bw, bh) * 0.16, void 0, 0.92);
-    const zo = z + s * bw * 0.5;
-    cbox(rc, kit.panel, bl * 0.2, bh * 0.04, zo, bl * 0.56, bh * 0.8, r * 0.08, r * 0.03, void 0, 0.88);
-    cbox(rc, kit.hull, -bl * 0.3, -bh * 0.02, zo, bl * 0.34, bh * 0.74, r * 0.06, r * 0.025, void 0, 0.9);
-    win(rc, kit, kit.glow, -bl * 0.1, bh * 0.1, zo, bl * 0.06, bh * 0.5, zf, 0, r * 0.04);
-    cbox(rc, kit.trim, bl * 0.02, -bh * 0.44, zo + s * r * 0.02, bl * 0.86, bh * 0.14, r * 0.08, r * 0.03, [s * 0.35, 0, 0]);
-    cbox(rc, kit.hull, -bl * 0.12, bh / 2 + r * 0.035, z, bl * 0.66, r * 0.07, bw * 1.04, r * 0.025);
-    cbox(rc, kit.panel, bl * 0.36, bh / 2 + r * 0.02, z, bl * 0.24, r * 0.09, bw * 1.08, r * 0.03, [0, 0, -0.3]);
-    win(rc, kit, kit.glow, -bl * 0.12, bh / 2 + r * 0.075, z, bl * 0.32, bw * 0.34, "y", 2, r * 0.03);
-    win(rc, kit, kit.hot, -bl / 2, 0, z, bw * 0.6, bh * 0.5, "x-", 2, r * 0.05);
-    if (geoDetail() >= 1) {
-      if (s > 0) stencil(rc, kit.trim, per, bl * 0.24, 0, zo + r * 0.045, Math.min(bh * 0.36, bl * 0.16));
-      for (let i = 0; i < 3; i++) bx(rc, kit.trim, -bl * (0.38 - i * 0.073), 0, zo + s * r * 0.03, bl * 0.032, bh * 0.39, r * 0.016, [0, 0, -0.25]);
-      bx(rc, kit.hazard, bl * 0.048, bh * 0.035, zo + s * r * 0.041, bl * 0.048, bh * 0.51, r * 0.014);
-      for (const f of [-0.18, 0.23]) rc.cyl(
-        kit.trim,
-        r * 0.023,
-        r * 0.021,
-        r * 0.016,
-        [bl * 0.39, bh * f, zo + s * r * 0.04],
-        s === 1 ? "z" : "-z",
-        6
-      );
+    const z = s * zb;
+    const saddle = (x, h, w) => rbox(x * bl, 0, z, h * bh, w * bw, 12, cols === 1 ? 2.72 : 4.1);
+    sloft(rc, kit.hull2, [
+      saddle(-0.31, 0.44, 0.47),
+      saddle(-0.22, 0.566, 0.584),
+      saddle(0.044, 0.552, 0.591),
+      saddle(0.21, 0.44, 0.468)
+    ]);
+    const outer = z + s * bw * 0.51;
+    const shoulder = (x, y, dz, h, w) => rbox(x * bl, y * bh, outer + s * dz * cell, h * bh, w * cell, 8, 2.64);
+    sloft(rc, kit.panel, [
+      shoulder(-0.16, 0.07, -0.02, 0.28, 0.15),
+      shoulder(-0.062, 0.044, 0.05, 0.49, 0.265),
+      shoulder(0.12, 0.024, 0.026, 0.432, 0.218),
+      shoulder(id === "sam" ? 0.414 : 0.294, -0.123, -0.14, 0.168, 0.109)
+    ]);
+    const pivot = Math.min(bh * 0.26, cell * 0.53);
+    const shaft = s > 0 ? "z" : "-z";
+    rc.cyl(kit.trim, pivot, pivot * 0.87, cell * 0.21, [-bl * 0.048, 0, outer + s * cell * 0.146], shaft, 12);
+    rc.cyl(kit.metal, pivot * 0.63, pivot * 0.47, cell * 0.081, [-bl * 0.048, 0, outer + s * cell * 0.34], shaft, 10);
+    if (cols > 1) {
+      const roof = (x, y, w, h) => rbox(x * bl, bh * y, z, bh * h, bw * w, 10, 3.36);
+      sloft(rc, kit.hull, [
+        roof(-0.426, 0.39, 0.272, 0.084),
+        roof(-0.231, 0.48, 0.47, 0.17),
+        roof(-0.021, 0.528, 0.486, 0.149),
+        roof(0.234, 0.449, 0.359, 0.085),
+        roof(big ? 0.382 : 0.323, 0.41, 0.18, 0.052)
+      ]);
+      if (id === "incendiary") {
+        capsule(rc, kit.hull2, -bl * 0.05, bh * 0.681, z, cell * 0.32, bl * 0.748);
+        band(rc, kit.hazard, bl * 0.13, bh * 0.681, z, cell * 0.33, r * 0.09);
+      } else if (big || id === "mlrs") {
+        for (const q of [-1, 1]) {
+          jacket(rc, kit.panel, -bl * 0.365, bl * 0.133, bh * 0.601, z + q * bw * 0.29, bh * 0.182, bw * 0.158, 0.64);
+        }
+      }
     }
-    bx(rc, kit.trim, bl / 2 + r * 4e-3, 0, z, r * 0.03, bh * 0.92, bw * 0.92);
     for (let i = 0; i < rows; i++) for (let j = 0; j < cols; j++) {
-      if (i * cols + j >= per) continue;
-      const yy = (i - (rows - 1) / 2) * cell + (j % 2 ? cell * 0.18 : 0), zz = z + (j - (cols - 1) / 2) * cell, cR = cell * 0.36;
-      if (geoDetail() >= 1) rc.lathe(kit.metal, [[cell * 0.44, 0], [cell * 0.44, cell * 0.31], [cell * 0.355, cell * 0.31], [cell * 0.355, 0]], [bl / 2, yy, zz], "x", 10);
-      C.am.lathe(tip, dt ? [[cR, 0], [cR, cell * 0.12], [cR * 0.6, cell * 0.36], [0, cell * 0.48]] : [[0, 0], [cR, 0], [cR, cell * 0.12], [cR * 0.72, cell * 0.32], [cR * 0.3, cell * 0.44], [0, cell * 0.48]], [bl / 2 - cell * 0.1, yy, zz], "x", 10);
-      C.muzzle(bl / 2 + cell * 0.4, yy, zz);
+      const row = i - (rows - 1) / 2, column = j - (cols - 1) / 2;
+      const yy = row * cell, zz = z + s * column * cell;
+      const rake = id === "sam" ? 0.148 : cols > 1 ? 0.084 : 0.057;
+      const face = bl * (0.5 - rake * (Math.abs(column) + row * 0.59));
+      const tail = -bl * (0.46 - rake * Math.abs(column));
+      const len = face - tail;
+      rc.lathe(i ? kit.metal : kit.hull2, [
+        [tube * 0.65, 0],
+        [tube * 0.89, 0],
+        [tube, cell * 0.146],
+        [tube, len - cell * 0.13],
+        [tube * 0.94, len],
+        [tube * 0.77, len],
+        [tube * 0.77, len - cell * 0.245],
+        [0, len - cell * 0.245]
+      ], [tail, yy, zz], "x", sites);
+      if (close || cols === 1) {
+        ring(rc, kit.trim, face - cell * 0.148, yy, zz, tube * 0.83, tube * 1.059, cell * 0.164, sites);
+        if (cols === 1) ring(rc, kit.fitting, tail + cell * 0.23, yy, zz, tube * 0.94, tube * 1.048, cell * 0.148, sites);
+      }
+      const nose = face + cell * (id === "sam" ? 0.63 : 0.39);
+      C.am.lathe(tip, [
+        [0, 0],
+        [cell * 0.348, 0],
+        [cell * 0.348, cell * 0.18],
+        [cell * 0.23, cell * 0.411],
+        [0, nose - face + cell * 0.184]
+      ], [face - cell * 0.184, yy, zz], "x", sites);
+      C.muzzle(nose + cell * 0.02, yy, zz);
     }
   }
   C.acc = true;
@@ -38505,10 +38843,10 @@ function blades(C) {
 function arc(C) {
   if (C.tier <= 3) return arcCannon(C);
   const { b, rc, kit, r, y0 } = C;
-  const big = C.tier >= 4, n = C.tier >= 5 ? 3 : 2;
+  const core = C.mod.id === "stormcore", n = core ? 3 : 2;
   detail2(C);
   plinth(C, 0.75, 0.28);
-  const yb = y0 + r * 0.25, H = r * (big ? 1.6 : 1.35), cy = yb + H * 0.74;
+  const yb = y0 + r * 0.25, H = r * (core ? 1.34 : 1.74), cy = yb + H * 0.74;
   b.lathe(kit.rail, [[0, 0], [r * 0.11, 0], [r * 0.11, H * 0.6], [0, H * 0.6]], [0, yb, 0], "y", 12);
   for (let i = 0; i < 3; i++) {
     const R = r * (0.36 - i * 0.07), t = r * 0.13;
@@ -38520,10 +38858,16 @@ function arc(C) {
     cbox(b, kit.hull, px2, yb + H * 0.45, pz2, r * 0.5, H * 0.9, r * 0.17, r * 0.05, [0, -a, 0], 0.62);
     cbox(b, kit.panel, px2 + ca * r * 0.1, yb + H * 0.32, pz2 + sa * r * 0.1, r * 0.4, H * 0.5, r * 0.06, r * 0.02, [0, -a, 0], 0.75);
     bx(b, kit.rail, px2 - ca * r * 0.09, yb + H * 0.5, pz2 - sa * r * 0.09, r * 0.1, H * 0.62, r * 0.02, [0, -a, 0]);
-    gem(b, kit.rail, px2 * 0.9, yb + H * 0.95, pz2 * 0.9, r * 0.075, r * 0.15);
+    const contact = yb + H * 0.9;
+    b.cylb(kit.fitting, r * 0.115, r * 0.18, r * 0.03, [px2, contact - r * 0.044, pz2], "y", 10);
+    b.strut(kit.steel, [px2, contact, pz2], [0, cy, 0], r * 0.064, r * 0.034, 8);
+    b.strut(kit.trim, [px2 * 1.34, yb, pz2 * 1.34], [px2, contact - H * 0.2, pz2], r * 0.13, r * 0.059, 8);
   }
   C.t.pitch.position.set(0, cy, 0);
-  gem(rc, kit.rail, 0, 0, 0, r * (big ? 0.3 : 0.26), r * (big ? 0.5 : 0.44));
+  capsule(rc, kit.metal, 0, 0, 0, r * 0.168, r * 0.93, "y", 14);
+  for (const f of [-0.24, 0.23]) coil(rc, kit.panel, 0, r * f, 0, r * 0.13, r * 0.248, r * 0.11, "y");
+  drum(rc, kit.trim, 0, 0, 0, r * 0.128, r * 0.28, 12);
+  drum(rc, kit.rail, r * 0.267, 0, 0, r * 0.092, r * 0.025, 12);
   const gR = r * 0.5;
   rc.lathe(kit.trim, [[gR * 0.86, 0], [gR, 0], [gR, r * 0.07], [gR * 0.86, r * 0.07], [gR * 0.86, 0]], [0, -r * 0.035, 0], "y", SM);
   rc.lathe(kit.panel, [[gR * 0.72, 0], [gR * 0.84, 0], [gR * 0.84, r * 0.06], [gR * 0.72, r * 0.06], [gR * 0.72, 0]], [0, 0, 0], "y", SM, [Math.PI / 2, 0, 0.5]);
@@ -38535,7 +38879,8 @@ function arc(C) {
 function arcCannon(C) {
   const { rc, kit, r } = C;
   mechHousing(C, r * 1.55, r * 0.7, r * 0.55, 0.7);
-  const L = C.D * 0.85, g = r * 0.36, cx = r * 0.25 + L * 0.9, x0 = r * 0.2;
+  const lance2 = C.mod.id === "arclance";
+  const L = r * (lance2 ? 2.48 : 1.18), g = r * 0.36, cx = r * 0.25 + L * 0.9, x0 = r * 0.2;
   for (const s of [-1, 1]) {
     const z = s * g;
     cbox(rc, kit.hull2, x0 + L * 0.45, 0, z, L * 0.9, r * 0.3, r * 0.15, r * 0.04, void 0, 0.75);
@@ -38543,11 +38888,14 @@ function arcCannon(C) {
     cbox(rc, kit.panel, x0 + L * 0.3, r * 0.16, z, L * 0.4, r * 0.04, r * 0.13, r * 0.012);
     win(rc, kit, kit.glow, x0 + L * 0.55, 0, z - s * r * 0.075, L * 0.5, r * 0.1, s > 0 ? "z-" : "z+", 2, r * 0.035);
     drum(rc, kit.trim, x0 + L * 0.86, 0, z, r * 0.09, r * 0.08, 10);
-    gem(rc, kit.glow, x0 + L * 0.98, 0, z, r * 0.05, r * 0.09, "x");
+    drum(rc, kit.fitting, x0 + L * 0.87, 0, z, r * 0.065, L * 0.13, 10);
+    if (lance2) jacket(rc, kit.panel, x0, L * 0.68, 0, z, r * 0.32, r * 0.22);
+    else capsule(rc, kit.trim, L * 0.42, 0, z * 1.23, r * 0.13, L * 0.65);
   }
   rc.lathe(kit.glow, [[0, 0], [r * 0.07, 0], [r * 0.07, L * 0.45], [0, L * 0.45]], [x0, 0, 0], "x", 10);
   for (let i = 0; i < 3; i++) coil(rc, i % 2 ? kit.metal : kit.trim, x0 + r * 0.1 + i * r * 0.14, 0, 0, r * 0.07, r * (0.24 - i * 0.03), r * 0.09);
-  gem(rc, kit.rail, cx, 0, 0, r * 0.13, r * 0.24, "x");
+  drum(rc, kit.metal, L * 0.43, 0, 0, r * 0.102, cx - L * 0.43, 10);
+  drum(rc, kit.rail, cx, 0, 0, r * 0.076, r * 0.21, 10);
   coil(rc, kit.trim, cx, 0, 0, r * 0.25, r * 0.34, r * 0.1);
   ring(rc, kit.rail, cx, 0, 0, r * 0.22, r * 0.26, r * 0.05);
   for (let i = 0; i < 3; i++) {
@@ -38559,18 +38907,30 @@ function arcCannon(C) {
 }
 function lens(C) {
   const { rc, kit, r, y0 } = C;
-  const n = C.nb >= 2 ? 2 : 1, h = r * 0.55;
+  const id = C.mod.id, n = C.nb, h = r * 0.55;
+  const L = r * (id === "laser" ? 1.41 : id === "leech" ? 1.04 : id === "prism" ? 1.64 : 2.06);
+  const e = r * (n === 3 ? 0.157 : n === 2 ? 0.19 : 0.25);
   mechHousing(C, r * 1.5, r * 0.68, h, 0.6);
   const dt = detail2(C);
   C.t.pitch.position.set(r * 0.35, y0 + h * 0.55, 0);
   for (let k = 0; k < n; k++) {
-    const z = n > 1 ? (k - 0.5) * r * 0.62 : 0, L = C.D * 0.75, e = r * (n > 1 ? 0.19 : 0.25);
+    const z = (k - (n - 1) / 2) * r * (n === 3 ? 0.39 : 0.58);
+    if (id === "leech") {
+      const side = Math.sign(z);
+      cable(rc, kit.trim, [0, 0, z], [L * 0.79, 0, z], e * 0.26, [0, -e, side * e * 1.74], 7, 8);
+      coil(rc, kit.steel, L * 0.73, 0, z, e * 0.54, e * 1.22, e * 0.44);
+    } else if (id === "laser") {
+      jacket(rc, kit.panel, 0, L * 0.53, 0, z, e * 1.84, e * 2.09, 0.78);
+    } else if (!k) {
+      jacket(rc, kit.hull2, L * 0.17, L * (n === 3 ? 0.58 : 0.46), 0, 0, e * 2.05, Math.abs(z) * 2 + e * 2.13);
+      jacket(rc, kit.panel, L * 0.39, L * 0.5, 0, 0, e * 2.18, Math.abs(z) * 2 + e * 2.24);
+    }
     sloft(rc, kit.hull, [[0, 0.62, 0.62], [L * 0.05, 0.75, 0.75], [L * 0.62, 0.72, 0.72], [L * 0.86, 0.6, 0.6]].map(([x, a, c]) => rbox(x, 0, z, e * a, e * c, dt ? 10 : 14, 2.6)));
     for (const f of dt ? [0.18] : [0.12, 0.27]) coil(rc, kit.trim, L * f, 0, z, e * 0.5, e * 0.98, L * 0.07);
     cbox(rc, kit.panel, L * 0.36, e * 0.7, z, L * 0.3, e * 0.16, e * 1, e * 0.05, void 0, 0.85);
     win(rc, kit, kit.glow, L * 0.64, e * 0.7, z, L * 0.22, e * 0.36, "y", dt ? 0 : 2, e * 0.14);
     for (const s of [-1, 1]) {
-      if (n > 1 && s === (k ? -1 : 1)) continue;
+      if (n > 1 && s !== Math.sign(z)) continue;
       const zc = z + s * e * 0.8;
       if (!dt) {
         capsule(rc, kit.panel, L * 0.4, -e * 0.32, zc, e * 0.22, L * 0.42, "x", 12);
@@ -38583,15 +38943,24 @@ function lens(C) {
     for (let q = 0; q < 4; q++) {
       const a = q * Math.PI / 2, cy = Math.cos(a), cz = Math.sin(a);
       const mat = q === 0 ? kit.hull : q === 2 ? kit.panel : kit.trim;
-      cbox(rc, mat, hx + hl / 2, cy * e * 0.78, z + cz * e * 0.78, hl, cz ? e * 0.95 : e * 0.3, cz ? e * 0.3 : e * 0.95, e * 0.08, [a, 0, 0], 0.86);
-      cbox(rc, kit.trim, hx + hl + e * 0.12, cy * e * 0.86, z + cz * e * 0.86, e * 0.3, cz ? e * 0.55 : e * 0.22, cz ? e * 0.22 : e * 0.55, e * 0.05, [a, 0, 0], 0.5);
+      cbox(rc, mat, hx + hl / 2, cy * e * 0.78, z + cz * e * 0.78, hl, e * 0.3, e * 0.95, e * 0.08, [a, 0, 0], 0.86);
+      cbox(rc, kit.trim, hx + hl + e * 0.12, cy * e * 0.86, z + cz * e * 0.86, e * 0.3, e * 0.22, e * 0.55, e * 0.05, [a, 0, 0], 0.5);
     }
     rc.lathe(kit.plasma, [[0, 0], [e * 0.42, e * 0.35], [e * 0.3, hl * 0.75], [0, hl * 0.95]], [hx + e * 0.05, 0, z], "x", 6, [Math.PI / 6, 0, 0]);
     if (!dt) rc.lathe(kit.trim, [[e * 0.45, 0], [e * 0.66, 0], [e * 0.66, e * 0.12], [e * 0.45, e * 0.12], [e * 0.45, 0]], [hx + hl * 0.45, 0, z], "x", 8, [Math.PI / 8, 0, 0]);
+    ring(rc, kit.steel, hx + hl * 0.83, 0, z, e * 0.52, e * 0.79, e * 0.18, 12);
+    drum(rc, kit.glass, hx + hl * 0.71, 0, z, e * 0.56, e * 0.18, 12);
     C.muzzle(L * 0.8 + e * 2, 0, z);
   }
   C.t.rate = n > 1 ? 0.4 : 0.5;
 }
+var injectors = {
+  plasmaorb: [1.39, 0.224, 1.71, 2],
+  plasma: [2.24, 0.144, 1.24, 3],
+  voidlance: [2.68, 0.153, 1.02, 4],
+  siegeplasma: [2.02, 0.257, 1.84, 3],
+  annihilator: [2.93, 0.178, 1.46, 4]
+};
 function cradle(C) {
   const { rc, kit, r, y0 } = C;
   const big = C.tier >= 4, lance2 = C.mod.projectile === "beam", n = Math.min(2, Math.max(1, C.nb));
@@ -38600,7 +38969,23 @@ function cradle(C) {
   const dt = detail2(C);
   C.t.pitch.position.set(r * 0.4, y0 + h * 0.55, 0);
   for (let k = 0; k < n; k++) {
-    const z = n > 1 ? (k - 0.5) * r * 0.66 : 0, L = C.D * (lance2 ? 1 : 0.8), cr = r * (big ? 0.2 : 0.17) * (n > 1 ? 0.85 : 1);
+    const [length, radius, bell, count] = injectors[C.mod.id] ?? injectors.plasma;
+    const z = n > 1 ? (k - 0.5) * r * 0.66 : 0, L = r * length, cr = r * radius;
+    drum(rc, kit.trim, L * 0.54, 0, z, cr * 0.99, L * 0.31, 14);
+    for (let i = 0; i < count; i++) {
+      coil(rc, kit.steel, L * (0.59 + i * 0.19 / (count - 1)), 0, z, cr * 0.95, cr * 1.34, L * 0.028);
+    }
+    for (const s of [-1, 1]) jacket(rc, big ? kit.panel : kit.hull2, L * 0.08, L * (lance2 ? 0.71 : 0.51), 0, z + s * cr * 1.17, cr * 1.7, cr * 0.72, 0.61);
+    if (C.mod.id === "voidlance") {
+      for (const s of [-1, 1]) {
+        const offset = s * cr;
+        rc.strut(kit.trim, [L * 0.08, 0, offset], [L * 0.49, 0, offset * 2.45], cr * 1.01, cr * 0.69, 8);
+        rc.strut(kit.metal, [L * 0.81, 0, offset * 0.83], [L * 0.73, 0, offset * 2.35], cr * 0.43, cr * 0.51, 8);
+        jacket(rc, kit.hull2, L * 0.23, L * 0.83, 0, offset * 2.26, cr * 2.83, cr * 1.49, 0.54);
+        jacket(rc, kit.panel, L * 0.33, L * 1.038, cr * 0.51, offset * 2.26, cr * 1.87, cr * 1.17, 0.26);
+        drum(rc, kit.fitting, L * 0.29, -cr * 0.45, offset * 2.87, cr * 0.28, L * 0.41, 10);
+      }
+    }
     rc.lathe(kit.plasma, [[0, 0], [cr * 0.55, L * 0.04], [cr * 0.95, L * 0.16], [cr, L * 0.4], [cr * 0.8, L * 0.56], [0, L * 0.66]], [L * 0.1, 0, z], "x", SM);
     for (const f of dt ? [0.3, 0.48] : [0.24, 0.38, 0.52]) coil(rc, kit.trim, L * f, 0, z, cr * 0.92, cr * 1.3, L * 0.035);
     for (const s of [-1, 1]) {
@@ -38613,7 +38998,7 @@ function cradle(C) {
     drum(rc, kit.hull, 0, 0, z, cr * 1.35, r * 0.12);
     ring(rc, kit.plasma, r * 0.15, 0, z, cr * 0.5, cr * 1.28, r * 0.05);
     drum(rc, kit.trim, r * 0.17, 0, z, cr * 1.3, r * 0.1);
-    rc.lathe(kit.metal, [[cr * 0.7, 0], [cr * 1.1, 0], [cr * 1.32, L * 0.12], [cr * 1.4, L * 0.2], [cr * 1.05, L * 0.2], [cr * 0.7, L * 0.06], [cr * 0.7, 0]], [L * 0.8, 0, z], "x", SM);
+    rc.lathe(kit.metal, [[cr * 0.7, 0], [cr * 1.1, 0], [cr * 1.32, L * 0.12], [cr * bell, L * 0.2], [cr * bell * 0.74, L * 0.2], [cr * 0.7, L * 0.06], [cr * 0.7, 0]], [L * 0.8, 0, z], "x", SM);
     rc.lathe(kit.plasma, [[0, 0], [cr * 0.72, 0], [cr * 0.72, L * 0.05], [0, L * 0.05]], [L * 0.8, 0, z], "x", SM);
     C.muzzle(L + r * 0.05, 0, z);
   }
@@ -38625,14 +39010,29 @@ function flame(C) {
   const big = C.tier >= 4, h = r * 0.5;
   const top = mechHousing(C, r * 1.6, r * 0.72, h, 0.5) - y0, lv = C.mh.lv;
   C.t.pitch.position.set(r * 0.5, y0 + h * 0.5, 0);
-  const L = C.D * (big ? 0.8 : 0.7), w = r * (big ? 0.26 : 0.22), hh = r * 0.13;
-  const tR = r * (lv ? 0.13 : 0.1), ty = top * 0.5 + tR * 0.75;
+  const napalm = C.mod.id === "napalm";
+  const L = r * (big ? 1.94 : napalm ? 1.54 : 1.29), w = r * (big ? 0.36 : napalm ? 0.25 : 0.16), hh = r * 0.13;
+  if (big || napalm) for (const s of [-1, 1]) {
+    const z = s * w * 0.89;
+    drum(rc, kit.trim, L * 0.22, 0, z, hh * 0.56, L * 0.7, 10);
+    jacket(rc, kit.panel, L * 0.29, L * 0.79, 0, z, hh * 1.66, hh * 1.22, 0.54);
+    if (big) drum(rc, kit.steel, L * 0.68, -hh * 0.85, z, hh * 0.37, L * 0.31, 10);
+  }
+  const tR = r * (big ? 0.208 : lv ? 0.13 : 0.1), ty = top * 0.5 + tR * 0.75;
+  const tankLength = r * (big ? 1.51 : 0.62), tankX = r * (big ? -0.17 : -0.42);
   for (const s of [-1, 1]) {
-    const zc = s * r * 0.2;
-    capsule(p, kit.hull2, -r * 0.42, ty, zc, tR, r * 0.62, "x", 14);
-    ring(p, kit.hot, -r * 0.42, ty, zc, tR * 0.85, tR * 1.04, r * 0.07, 14);
-    ring(p, kit.trim, -r * 0.24, ty, zc, tR * 0.7, tR * 1.06, r * 0.05, 14);
-    cable(p, kit.rubber, [-r * 0.1, ty, zc], [r * 0.05, hh * 0.9, s * w * 0.4], r * 0.03, [0, r * 0.05, s * r * 0.02], 4);
+    const zc = s * r * (big ? 0.465 : 0.2);
+    capsule(p, kit.hull2, tankX, ty, zc, tR, tankLength, "x", 14);
+    ring(p, kit.hazard, tankX, ty, zc, tR * 0.85, tR * 1.04, r * 0.07, 14);
+    ring(p, kit.trim, tankX + tankLength * 0.29, ty, zc, tR * 0.7, tR * 1.06, r * 0.05, 14);
+    if (big) {
+      jacket(p, kit.hull, tankX - tankLength * 0.48, tankX + tankLength * 0.47, ty - tR * 0.79, zc, tR * 1.32, tR * 2.47);
+      ring(p, kit.steel, tankX - tankLength * 0.32, ty, zc, tR * 0.84, tR * 1.074, r * 0.085, 12);
+      drum(p, kit.trim, tankX + tankLength * 0.43, ty, zc, tR * 0.56, tR * 0.85, 12);
+      cable(p, kit.rubber, [tankX + tankLength * 0.51, ty, zc], [L * 0.49, 0, s * w], r * 0.058, [0, 0, s * r * 0.2], 6);
+    } else {
+      cable(p, kit.rubber, [-r * 0.12, ty, zc], [r * 0.05, hh * 0.9, s * w * 0.4], r * 0.03, [0, r * 0.05, s * r * 0.02], 4);
+    }
   }
   sloft(rc, kit.hull2, [[0, 1, 0.7], [L * 0.55, 0.9, 0.75], [L * 0.85, 0.72, 1.12], [L, 0.64, 1.38]].map(([x, a, c]) => rbox(x, 0, 0, hh * a, w * c, 16, 3)));
   cbox(rc, kit.hull, L * 0.4, hh * 0.92, 0, L * 0.62, hh * 0.3, w * 1.4, hh * 0.1, void 0, 0.85);
@@ -38647,50 +39047,169 @@ function flame(C) {
   C.t.shot = "flame";
   C.t.rate = 0.12;
 }
+var actions = {
+  mg: { feed: "belt", reach: 1.84, width: 0.57, pitch: 0, brake: "flash" },
+  twinmg: { feed: "saddle", reach: 1.68, width: 0.82, pitch: 0.35, brake: "flash" },
+  hmg: { feed: "drum", reach: 2.19, width: 0.7, pitch: 0, brake: "slot" },
+  shotgun: { feed: "tube", reach: 1.27, width: 0.65, pitch: 0, brake: "none" },
+  flechette: { feed: "tray", reach: 1.64, width: 0.84, pitch: 0, brake: "cone" },
+  ac20: { feed: "tray", reach: 2.31, width: 0.74, pitch: 0, brake: "slot" },
+  autocannon: { feed: "belt", reach: 2.41, width: 0.68, pitch: 0, brake: "block" },
+  twin30: { feed: "drum", reach: 2.13, width: 0.83, pitch: 0.47, brake: "slot" },
+  ac40: { feed: "hopper", reach: 2.69, width: 0.75, pitch: 0, brake: "block" },
+  quad20: { feed: "saddle", reach: 1.86, width: 0.86, pitch: 0.58, brake: "flash" },
+  sniper: { feed: "optic", reach: 3.72, width: 0.56, pitch: 0, brake: "block" },
+  flak: { feed: "drum", reach: 1.96, width: 0.74, pitch: 0, brake: "cone" },
+  heavyflak: { feed: "hopper", reach: 2.14, width: 0.94, pitch: 0.36, brake: "slot" },
+  skyfortress: { feed: "tray", reach: 2.47, width: 0.91, pitch: 0.56, brake: "block" }
+};
 function carbine(C) {
   const { p, rc, kit, r } = C;
   const v = C.mod.visual, sniper2 = v === "sniper", flak2 = v === "flak", pd = v === "pointdef", scat = v === "shotgun";
+  const spec = actions[C.mod.id] ?? actions.mg;
   const h = r * (flak2 ? 0.55 : 0.5);
-  const top = mechHousing(C, r * (sniper2 ? 1.8 : 1.5), r * (scat ? 0.7 : 0.62), h, sniper2 ? 1.1 : 0.7) - C.y0;
-  const { l, w, lv } = C.mh;
+  mechHousing(C, r * (sniper2 ? 1.8 : 1.5), r * spec.width, h, sniper2 ? 1.1 : 0.7);
+  const { l, w, h: body } = C.mh;
   const nb = Math.max(1, C.nb), cols = nb >= 4 ? 2 : Math.min(nb, 3), rows = nb >= 4 ? 2 : 1;
-  const R = C.bore * (scat ? 1.6 : 1), gap = Math.max(R * 3.2, r * 0.2);
-  const len = C.D * (sniper2 ? 2.4 : scat ? 0.75 : flak2 ? 1.3 : 1.1);
+  const R = C.bore * (scat ? 1.6 : 1), gap = Math.max(R * 3.25, r * spec.pitch);
+  if (nb > 1) {
+    jacket(p, kit.hull2, -l * 0.12, l * 0.4, 0, 0, (rows - 1) * gap + 3.3 * R, (cols - 1) * gap + R * 4.5);
+  }
   for (let i = 0; i < rows; i++) for (let j = 0; j < cols; j++) {
-    barrel(C, rc, {
-      len,
+    const y = (i - (rows - 1) / 2) * gap, z = (j - (cols - 1) / 2) * gap;
+    const L = barrel(C, rc, {
+      len: r * spec.reach,
       rad: R,
       x0: r * 0.1,
-      y: (i - (rows - 1) / 2) * gap,
-      z: (j - (cols - 1) / 2) * gap,
-      sleeve: sniper2,
-      cap: sniper2 ? 44 : 18,
-      brake: flak2 ? "slot" : scat ? "none" : sniper2 ? "block" : "flash"
+      y,
+      z,
+      sleeve: sniper2 || spec.feed === "belt",
+      cap: sniper2 ? 48 : 32,
+      brake: spec.brake
     });
+    if (nb > 1) jacket(rc, kit.trim, l * 0.23, L * 0.45, y, z, R * 3.1, R * 3.18);
+    if (spec.brake === "cone") {
+      const x = L + r * 0.1;
+      rc.lathe(kit.hull2, [[1.28 * R, -2.7 * R], [1.56 * R, -2.7 * R], [1.97 * R, -0.26 * R], [1.89 * R, 0], [1.18 * R, 0]], [x, y, z], "x", 10);
+    }
+    if (C.mod.id === "hmg") {
+      drum(rc, kit.trim, L * 0.1, 0, 0, R * 2.04, L * 0.59, 14);
+      drum(rc, kit.hull2, L * 0.13, 0, 0, R * 2.16, L * 0.46, 14);
+      band(rc, kit.steel, L * 0.63, 0, 0, R * 2.17, R * 0.69, 12);
+      drum(rc, kit.metal, L * 0.1, 0, R * 2.14, R * 0.49, L * 0.53, 8);
+    } else if (C.mod.id === "ac20") {
+      jacket(rc, kit.hull2, L * 0.07, L * 0.72, R * 0.73, 0, R * 3.75, R * 3.32, 0.68);
+      jacket(rc, kit.panel, L * 0.09, L * 0.49, R * 2.23, 0, R * 1.63, R * 2.76, 0.72);
+      drum(rc, kit.steel, L * 0.44, R * 1.94, 0, R * 0.56, L * 0.33, 10);
+      jacket(p, kit.trim, -l * 0.48, l * 0.26, 0, w, h * 0.47, w * 1.45);
+      jacket(p, kit.hull, -l * 0.57, l * 0.15, h * 0.15, w * 1.48, h * 0.86, w * 0.84);
+    }
+    if (spec.feed === "tube") {
+      drum(rc, kit.hull2, r * 0.05, -1.76 * R, z, R * 0.72, L * 0.8, 10);
+      jacket(rc, kit.trim, L * 0.58, L * 0.73, -R * 0.72, z, R * 3.75, R * 2.64);
+    }
   }
-  if (sniper2) {
-    scope(rc, kit, r * 0.4, R * 2.4 + r * 0.14, 0, r * 0.075, r * 0.95, kit.rail);
-  } else if (flak2) {
-    const hy = top * 0.62 + r * 0.1;
-    cbox(p, kit.hull2, -l * 0.25, hy, w * 0.2, r * 0.42, r * 0.2, r * 0.3, r * 0.04, void 0, 0.85);
-    cbox(p, kit.hull, -l * 0.22, hy + r * 0.12, w * 0.2, r * 0.3, r * 0.06, r * 0.26, r * 0.02);
-    win(p, kit, kit.hot, -l * 0.25, hy, w * 0.2 + r * 0.15, r * 0.24, r * 0.08, "z+", 1, r * 0.03);
-  } else if (lv) {
-    capsule(p, kit.hull, -l * 0.1, -h * 0.35, w * 0.55, r * 0.09, r * 0.5, "x", 12);
-    win(p, kit, kit.plasma, -l * 0.1, -h * 0.35, w * 0.55 + r * 0.085, r * 0.22, r * 0.06, "z+", 1, r * 0.03);
+  const rear = -l * 0.29;
+  if (spec.feed === "optic") {
+    const y = R * 2.4 + r * 0.14;
+    jacket(rc, kit.trim, r * 0.21, r * 0.96, y * 0.61, 0, y * 0.7, r * 0.15);
+    scope(rc, kit, r * 0.4, y, 0, r * 0.075, r * 0.95, kit.glass);
+    cbox(rc, kit.hull2, r * 1.32, -R * 1.13, 0, r * 1.6, R * 0.7, R * 1.9);
+  } else if (spec.feed === "drum" || spec.feed === "belt" || spec.feed === "saddle") {
+    const rad = r * (flak2 ? 0.32 : C.mod.id === "hmg" ? 0.31 : 0.226);
+    for (const s of nb > 1 ? [-1, 1] : [1]) {
+      const z = s * (w * 0.82 + rad * 0.35);
+      jacket(p, kit.trim, rear - l * 0.21, rear + l * 0.26, 0, z * 0.55, rad * 1.4, Math.abs(z));
+      if (spec.feed === "drum") {
+        drum(p, kit.hull, rear, 0, z - rad * 0.47, rad, rad * 0.94, 14, "z");
+        for (const [rr, off] of [[0.82, 0.47], [0.34, 0.57]]) {
+          p.cyl(
+            rr > 0.5 ? kit.trim : kit.steel,
+            rad * rr,
+            rad * rr * 0.91,
+            rad * 0.13,
+            [rear, 0, z + s * rad * off],
+            s > 0 ? "z" : "-z",
+            12
+          );
+        }
+      } else {
+        const bin = (x, y, offset, height, width) => rbox(l * x, rad * y, z + s * rad * offset, rad * height, rad * width, 10, 2.66);
+        sloft(p, kit.hull2, [
+          bin(-0.66, -0.17, -0.39, 0.49, 0.42),
+          bin(-0.488, 0.04, -0.03, 0.99, 0.71),
+          bin(-0.277, 0, 0.088, 0.982, 0.79),
+          bin(0.084, -0.19, -0.26, 0.387, 0.425)
+        ]);
+        sloft(p, kit.panel, [
+          bin(-0.565, 0.43, -0.144, 0.28, 0.497),
+          bin(-0.45, 0.765, 0.033, 0.396, 0.586),
+          bin(-0.286, 0.73, 0.08, 0.34, 0.628),
+          bin(-0.208, 0.51, 0.025, 0.238, 0.52)
+        ]);
+        if (geoDetail() >= 1) for (let i = 0; i < 6; i++) {
+          const f = i / 5;
+          p.cyl(kit.fitting, r * 0.037, r * 0.027, r * 0.25, [-r * 0.13, rad * (0.56 + 0.73 * Math.sin(f * Math.PI)), z * (1 - f * 0.68)], "x", 6);
+        }
+      }
+    }
+  } else if (spec.feed !== "tube") {
+    const tall = spec.feed === "hopper", rise = body * (tall ? 0.9 : 0.46);
+    const width = w * (tall ? 0.58 : 1.28);
+    jacket(p, kit.trim, rear - l * 0.18, rear + l * 0.22, body * 0.39, 0, rise + body * 0.21, width);
+    jacket(p, kit.panel, rear - l * 0.21, rear + l * 0.17, body * 0.42 + rise * 0.4, 0, rise * 0.64, width * 1.08);
+    if (geoDetail() >= 1) for (const u of [-0.3, 0, 0.3]) {
+      p.cyl(kit.fitting, R * 0.4, R * 0.32, l * 0.33, [rear - l * 0.19, body * 0.42 + rise * 0.69, width * u], "x", 7);
+    }
   }
   if (flak2) C.t.pitch.rotation.z = 0.5;
   C.t.shot = flak2 ? "shell" : pd ? "beam" : "tracer";
   C.t.rate = flak2 ? 0.35 : pd ? 0.3 : sniper2 ? 2 : scat ? 0.5 : nb >= 4 ? 0.1 : C.tier === 1 ? 0.12 : 0.2;
 }
+var ordnance = {
+  grenade: [1.13, 1.43, 0, 0.63],
+  mortar: [1.94, 1.32, 0, 0.99],
+  firebomb: [1.45, 1.74, 0, 0.83],
+  howitzer: [3.38, 1.03, 0, 0.45],
+  barrage: [2.27, 0.92, 0.47, 0.56],
+  clusterhow: [2.77, 1.1, 0.67, 0.54],
+  doomsday: [3.86, 1.21, 0.83, 0.41]
+};
 function artillery(C) {
   const { rc, kit, r } = C;
   const mortar2 = C.mod.visual === "mortar", nb = Math.max(1, C.nb), xl = C.tier >= 5;
   mechHousing(C, r * (mortar2 ? 1.3 : 1.9), r * (nb > 1 ? 0.85 : 0.7), r * 0.6, mortar2 ? 0.5 : 1, 1);
-  const R = C.bore * (mortar2 ? 1.4 : 1), gap = Math.max(R * 3.2, r * 0.26), len = C.D * (mortar2 ? 0.9 : 1.6);
+  const [reach, scale, separation, elevation] = ordnance[C.mod.id] ?? ordnance.howitzer;
+  const R = Math.min(C.bore * scale, r * (nb > 1 ? 0.19 : 0.24));
+  const gap = Math.max(R * 3.43, r * separation), len = r * reach;
+  if (nb > 1) jacket(C.p, kit.hull2, -r * 0.42, r * 0.67, 0, 0, r * 0.64, gap * (nb - 1) + R * 3.7);
+  if (C.mod.id === "grenade") {
+    drum(C.p, kit.hull, -r * 0.11, 0, 0.19 * r, r * 0.29, r * 0.34, 12, "z");
+    drum(C.p, kit.trim, -r * 0.11, 0, 0.51 * r, r * 0.19, r * 0.066, 10, "z");
+  } else if (C.mod.id === "firebomb") {
+    for (const s of [-1, 1]) {
+      capsule(C.p, kit.hull2, -r * 0.17, 0, s * r * 0.51, r * 0.19, r * 0.95);
+      band(C.p, kit.hazard, 0, 0, s * r * 0.51, r * 0.197, r * 0.11);
+    }
+  }
   for (let k = 0; k < nb; k++) {
     const z = (k - (nb - 1) / 2) * gap;
-    const L = barrel(C, rc, { len, rad: R, x0: r * 0.1, z, sleeve: !mortar2, evac: !mortar2, brake: mortar2 ? "none" : "slot" });
+    const L = barrel(C, rc, { len, rad: R, x0: r * 0.1, z, cap: 32, sleeve: !mortar2, evac: !mortar2, brake: mortar2 ? "none" : "slot" });
+    if (mortar2) {
+      const muzzle = r * 0.1 + L;
+      ring(rc, kit.fitting, muzzle - R * 0.66, 0, z, R * 1.04, R * 1.44, R * 0.62, 12);
+      if (C.mod.id === "mortar") for (const s of [-1, 1]) {
+        rc.strut(kit.steel, [0, -r * 0.09, s * r * 0.43], [L * 0.72, 0, s * R], r * 0.046, r * 0.03, 8);
+      }
+    } else {
+      const x = L * (xl ? 0.58 : 0.45);
+      jacket(rc, kit.panel, r * 0.24, x, 0, z, R * 4.27, R * 3.31, 0.83);
+      jacket(rc, kit.trim, x - L * 0.08, x + L * 0.026, 0, z, R * 4.22, R * 3.37);
+      if (xl) for (const s of [-1, 1]) {
+        drum(rc, kit.steel, L * 0.1, s * R * 2.05, z, R * 0.39, L * 0.5, 10);
+        drum(rc, kit.hull, L * 0.08, s * R * 2.05, z, R * 0.61, L * 0.28, 10);
+      }
+    }
     cbox(rc, kit.hull2, r * 0.02, 0, z, r * 0.3, R * 3, R * 3.2, R * 0.4, void 0, 0.88);
     cbox(rc, kit.hull, r * 0.05, R * 1.6, z, r * 0.22, R * 0.5, R * 2.6, R * 0.2, void 0, 0.8);
     win(rc, kit, kit.hot, r * 0.05, R * 1.85, z, r * 0.12, R * 1.4, "y", 1, R * 0.2);
@@ -38701,7 +39220,7 @@ function artillery(C) {
       ring(rc, kit.glow, x0 + L * 0.06, yy, z, R * 0.2, R * 0.46, R * 0.35, 12);
     }
   }
-  C.t.pitch.rotation.z = mortar2 ? 0.9 : nb >= 3 ? 0.55 : 0.45;
+  C.t.pitch.rotation.z = elevation;
   C.t.shot = "shell";
   C.t.rate = mortar2 ? 1.4 : xl ? 3 : 2.4;
 }
@@ -38710,17 +39229,37 @@ function emitter(C) {
   const v = C.mod.visual, id = C.mod.id;
   const core = v === "heatray" ? kit.hot : v === "gravity" ? kit.plasma : v === "slowbeam" ? kit.glow : v === "sonic" ? kit.lamp : kit.rail;
   mechHousing(C, r * 1.5, r * 0.66, r * 0.55, 0.6);
-  const L = C.D * 0.55, e = r * 0.3, x = r * 0.3 + L;
+  const topology = {
+    heatray: [1.59, 0.25, 4],
+    entropy: [1.85, 0.29, 3],
+    stungun: [0.89, 0.19, 2],
+    empcannon: [1.02, 0.37, 4],
+    disarm: [1.46, 0.23, 2],
+    slowbeam: [1.35, 0.32, 3],
+    sonic: [0.87, 0.41, 3],
+    gravity: [1.09, 0.39, 4]
+  };
+  const [reach, radius, poles] = topology[id] ?? topology.heatray;
+  const L = r * reach, e = r * radius, x = r * 0.3 + L;
+  jacket(rc, kit.hull2, 0, r * 0.53, 0, 0, e * 2.44, e * 2.64);
+  if (v === "heatray" || id === "empcannon") {
+    const count = id === "entropy" ? 3 : 5;
+    for (let i = 0; i < count; i++) coil(rc, kit.steel, r * 0.42 + L * i * 0.115, 0, 0, e * 0.57, e * 1.17, e * 0.157);
+  } else if (v === "slowbeam" || id === "disarm") {
+    coil(rc, kit.panel, x - L * 0.26, 0, 0, e * 0.63, e * 1.4, e * 0.39);
+  }
   drum(rc, kit.trim, r * 0.22, 0, 0, e * 0.62, r * 0.12);
   ring(rc, core, r * 0.37, 0, 0, e * 0.3, e * 0.6, r * 0.05);
   drum(rc, kit.hull2, r * 0.4, 0, 0, e * 0.58, r * 0.1);
   rc.lathe(core, [[0, 0], [e * 0.12, 0], [e * 0.12, L * 0.7], [0, L * 0.7]], [r * 0.5, 0, 0], "x", 10);
-  for (let i = 0; i < 3; i++) {
-    const a = i / 3 * Math.PI * 2 + Math.PI / 2, ca = Math.cos(a), sa = Math.sin(a), rot = [a - Math.PI / 2, 0, 0];
+  for (let i = 0; i < poles; i++) {
+    const a = i / poles * Math.PI * 2 + Math.PI / poles, ca = Math.cos(a), sa = Math.sin(a), rot = [Math.PI / 2 - a, 0, 0];
     cbox(rc, kit.hull2, r * 0.3 + L * 0.5, sa * e * 1.05, ca * e * 1.05, L * 0.95, e * 0.4, e * 0.46, e * 0.1, rot, 0.7);
     cbox(rc, kit.hull, r * 0.3 + L * 0.45, sa * e * 1.3, ca * e * 1.3, L * 0.7, e * 0.16, e * 0.36, e * 0.05, rot, 0.8);
     bx(rc, core, r * 0.3 + L * 0.62, sa * e * 0.82, ca * e * 0.82, L * 0.5, e * 0.06, e * 0.16, rot);
   }
+  drum(rc, kit.metal, r * 0.48, 0, 0, e * 0.21, x - r * 0.51, 10);
+  ring(rc, kit.fitting, x - e * 0.14, 0, 0, e * 0.57, e * 1.09, e * 0.18, 12);
   if (v === "sonic") rc.lathe(kit.panel, [[e * 0.3, 0], [e * 1.25, e * 0.45], [e * 1.12, e * 0.5], [e * 0.25, e * 0.12], [e * 0.3, 0]], [x - e * 0.3, 0, 0], "x", SM);
   else coil(rc, kit.trim, x, 0, 0, e * 0.72, e * 1, e * 0.24);
   if (v === "gravity") rc.lathe(kit.panel, [[e * 0.82, 0], [e * 0.95, 0], [e * 0.95, e * 0.12], [e * 0.82, e * 0.12], [e * 0.82, 0]], [x, 0, 0], "y", SM, [0, 0, 0]);
@@ -38741,7 +39280,8 @@ function railDriver(C) {
   const bore = Math.max(C.bore * 1.2, r * 0.11) * (twin ? 0.85 : 1);
   const axis = twin ? bore * 1.95 : 0;
   const a = Math.min(bore, r * (twin ? 0.114 : 0.135));
-  const end = r * (xl ? 4.14 : 2.72 + C.c * 0.62);
+  const rifle = C.mod.id === "lightrail";
+  const end = r * (xl ? 4.14 : rifle ? 2.74 : 3.49);
   const base3 = l * 0.34;
   const pack = Math.max(w * 0.54, axis + a * 1.24);
   jacket(p, kit.trim, -l * 0.68, base3, 0, 0, h * 1.02, pack * 2.1);
@@ -38768,6 +39308,17 @@ function railDriver(C) {
       bx(p, kit.panel, -l * 0.3, h * 0.075, side + s * w * 0.213, l * 0.053, h * 0.52, w * 0.039, [0, 0, -0.26]);
       cbox(p, kit.trim, -l * 0.418, h * 0.577, s * pack * 0.47, l * 0.24, h * 0.044, pack * 0.34);
     }
+  }
+  if (rifle) {
+    jacket(p, kit.trim, -l * 0.34, l * 0.24, h * 0.56, 0, r * 0.12, r * 0.23);
+    scope(p, kit, -l * 0.27, h * 0.76, 0, r * 0.097, r * 1.06, kit.glass);
+  } else if (!xl) {
+    for (const s of [-1, 1]) {
+      jacket(rc, kit.hull, base3 * 0.44, end * 0.44, 0, s * a * 1.44, a * 2.56, a * 1.25, 0.53);
+      drum(rc, kit.steel, base3, 0, s * a * 1.48, a * 0.28, end * 0.38, 10);
+    }
+  } else {
+    jacket(rc, kit.trim, base3 + a * 0.31, base3 + a * 1.52, 0, 0, a * 2.59, 2 * axis + a);
   }
   for (const z of twin ? [-axis, axis] : [0]) {
     jacket(rc, kit.steel, base3 - a, base3 + a * 2.7, 0, z, a * 3.36, a * 2.24);
@@ -38862,7 +39413,7 @@ function buildTurret(mod, S, kit, fixed = false, cls, drawD = 0, fit = 1) {
   const v = mod.visual;
   if (MELEE2.has(v)) t.idleSpin = t.spinV = 6;
   if (!fixed && v !== "plate" && !MELEE2.has(v)) deckRing(C);
-  const W25 = v === "gatling" ? rotary : v === "rocketPod" || v === "missileRack" ? blades : v === "tesla" ? arc : v === "laser" ? lens : v === "plasma" ? cradle : v === "flamer" ? flame : v === "rail" ? railDriver : v === "gun" || v === "shotgun" || v === "flak" || v === "pointdef" || v === "sniper" ? carbine : v === "mortar" || v === "artillery" ? artillery : v === "heatray" || v === "emp" || v === "slowbeam" || v === "sonic" || v === "gravity" ? emitter : null;
+  const W25 = v === "gatling" ? rotary : v === "rocketPod" || v === "missileRack" && C.nb > 2 ? blades : v === "tesla" ? arc : v === "laser" ? lens : v === "plasma" ? cradle : v === "flamer" ? flame : v === "rail" ? railDriver : v === "gun" || v === "shotgun" || v === "flak" || v === "pointdef" || v === "sniper" ? carbine : v === "mortar" || v === "artillery" ? artillery : v === "heatray" || v === "emp" || v === "slowbeam" || v === "sonic" || v === "gravity" ? emitter : null;
   if (W25) W25(C);
   else if (GUNS.has(v)) buildGun(C);
   else if (LAUNCH.has(v)) buildLauncher(C);
@@ -42306,6 +42857,89 @@ function genericHull(c) {
 }
 registerChassis("generic", genericHull);
 
+// src/client/proto3d/chassis/field-kit.ts
+function intercooler(b, kit, x, y, z, length, width, height, reverse = false) {
+  const d = reverse ? -1 : 1;
+  const ribs = [
+    [-0.5, 0.67, 0.46],
+    [-0.36, 0.94, 1],
+    [0.17, 1, 1],
+    [0.36, 0.87, 0.68],
+    [0.5, 0.52, 0.28]
+  ];
+  if (reverse) ribs.reverse();
+  b.loft(kit.armor, ribs.map(([p, w, h]) => {
+    const w2 = width * w / 2;
+    return sec8(
+      x + p * d * length,
+      w2 * 0.8,
+      w2,
+      w2 * 0.74,
+      y,
+      y + h * height * 0.18,
+      y + h * height * 0.72,
+      y + h * height
+    ).map(([a, v, c]) => [a, v, z + c]);
+  }));
+  const roof = y + height;
+  recessPanel(
+    b,
+    kit,
+    frame([x - length * 0.1 * d, roof, z], [0, 1, 0]),
+    length * 0.43,
+    width * 0.57,
+    height * 0.115,
+    { slats: geoDetail() >= 1 ? 6 : 3, slatMat: kit.joint }
+  );
+  if (geoDetail() < 1) return;
+  for (const s of [-1, 1]) {
+    const sz = z + s * width * 0.483;
+    b.cylb(kit.joint, width * 0.06, length * 0.49, width * 0.012, [x - length * 0.3, y + height * 0.45, sz], "x", 10);
+    for (const i of [-0.23, 0.09]) {
+      b.cylb(kit.armor2, width * 0.085, length * 0.064, width * 0.012, [x + length * i, y + height * 0.45, sz], "x", 8);
+    }
+  }
+}
+function director(b, kit, x, y, z, r) {
+  b.cylb(kit.mech, r, 0.41 * r, 0.06 * r, [x, y, z], "y", 16);
+  b.cylb(kit.joint, 0.84 * r, 0.18 * r, 0.04 * r, [x, y + 0.39 * r, z], "y", 16);
+  block(
+    b,
+    kit.armor,
+    x,
+    y + 0.52 * r,
+    z,
+    1.57 * r,
+    1.63 * r,
+    1.04 * r,
+    { ch: 0.32 * r, top: [0.93, 0.84], shift: [-0.2 * r, 0] }
+  );
+  for (const side of [-1, 1]) {
+    const p = z + side * 0.34 * r, w = (side > 0 ? 0.32 : 0.22) * r;
+    b.cylb(kit.trim, w, 0.47 * r, w * 0.08, [x + 0.53 * r, y + r, p], "x", 12);
+    b.cyl(kit.glass, w * 0.76, w * 0.71, 0.05 * r, [x + 0.99 * r, y + r, p], "x", 12);
+    if (geoDetail() >= 1) b.cyl(kit.glow, w * 0.25, w * 0.23, 0.04 * r, [x + 1.03 * r, y + r, p], "x", 10);
+  }
+  block(b, kit.shell, x + 0.24 * r, y + 1.39 * r, z, 1.76 * r, 1.55 * r, 0.21 * r, { ch: 0.25 * r });
+}
+function arrayMast(b, kit, x, y, z, r) {
+  b.cylb(kit.armor2, r * 0.44, r * 0.27, r * 0.052, [x, y, z], "y", 12);
+  b.cylb(kit.joint, r * 0.31, r * 0.14, r * 0.02, [x, y + r * 0.25, z], "y", 18);
+  for (const side of [-1, 1]) {
+    const pivot = z + side * 0.18 * r;
+    for (const x0 of [-0.19, 0.19]) b.strut(kit.armor, [x + x0 * r, y + r * 0.34, pivot], [x - r * 0.17, y + r * 1.17, pivot], r * 0.074, r * 0.051, 8);
+  }
+  b.cylb(kit.mech, r * 0.13, r * 1.38, r * 0.02, [x - r * 0.18, y + r * 1.18, z - r * 0.69], "z", 12);
+  for (const s of [-1, 1]) {
+    const p = z + s * 0.53 * r;
+    b.box(kit.armor, 0.19 * r, 0.62 * r, r, x - 0.03 * r, y + r * 1.21, p, 0.055 * r, [0, s * 0.14, 0.19]);
+    b.box(kit.glass, 0.035 * r, 0.49 * r, 0.88 * r, x + 0.064 * r, y + r * 1.23, p - s * 0.015 * r, 0.01 * r, [0, s * 0.14, 0.19]);
+    if (geoDetail() >= 1) for (const dz of [0.22, 0.68]) {
+      b.box(kit.joint, 0.12 * r, 0.54 * r, 0.055 * r, x - (0.13 + dz * 0.14) * r, y + r * 1.19, z + s * dz * r, 0.012 * r, [0, s * 0.14, 0.19]);
+    }
+  }
+}
+
 // src/client/proto3d/chassis/hs-kit-organic.ts
 var sub3 = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 var addk = (a, b, k = 1) => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k];
@@ -42484,7 +43118,8 @@ function tbox(b, mat, w, h, d, x, y, z, rot) {
   b.g(new BoxGeometry(w, h, d), mat, m.setPosition(x, y, z));
 }
 function wristRing(b, kit, x, y, z, r, seg = 12) {
-  b.lathe(kit.trim, [[0, -r * 0.14], [r * 1.02, -r * 0.14], [r * 1.06, -r * 0.06], [r * 1.06, r * 0.04], [0, r * 0.04]], [x, y, z], "y", seg);
+  b.cylb(kit.joint, r * 0.51, r * 0.18, r * 0.037, [x, y - r * 0.14, z], "y", seg);
+  b.cylb(kit.mech, r * 0.58, r * 0.087, r * 0.021, [x, y - r * 0.074, z], "y", seg);
   return y + r * 0.04;
 }
 var isMelee = (m) => !!m && (m.mod.category === "melee" || m.mod.projectile === "melee");
@@ -42585,6 +43220,28 @@ function bunkerCrawler(c) {
     block(t, kit.mech, -1 * k, 0.04 * k, 0, 0.3 * k, 0.9 * k, 0.36 * k, { top: [0.8, 0.9], ch: 0.08 * k, bev: 0.015 * k });
     for (const f of [0.14, 0.26]) pbox2(t, kit.plasma, 0.02 * k, 0.04 * k, 0.6 * k, -1.16 * k, f * k, 0);
     both((s) => t.cyl(kit.hot, 0.045 * k, 0.045 * k, 0.015 * k, [-1.06 * k, 0.42 * k, s * 0.3 * k], "y", 8));
+    both((s) => {
+      const cheek2 = frame([-0.36 * k, 0.735 * k, s * 0.51 * k], [-0.12, 1, s * 0.53]);
+      plateStack(
+        t,
+        kit,
+        kit.armor,
+        cheek2,
+        trapP(1.08 * k, 0.34 * k, 0.63 * k, 0.09 * k),
+        [{ inset: 0, thick: 0.082 * k }, { inset: 0.05 * k, thick: 0.043 * k, mat: kit.shell }]
+      );
+      recessPanel(
+        t,
+        kit,
+        frame([-0.49 * k, 0.865 * k, s * 0.57 * k], [-0.12, 1, s * 0.53]),
+        0.42 * k,
+        0.258 * k,
+        0.035 * k,
+        { slats: 5 }
+      );
+      piston(t, kit, [-0.39 * k, 0.56 * k, s * 0.81 * k], [0.28 * k, 0.32 * k, s * 1.01 * k], 0.076 * k, 0.58, true);
+    });
+    if (!c.design.mounts[2]) director(t, kit, -0.1 * k, crest, 0, 0.186 * k);
     for (const i of [0, 1]) {
       const s = i === 0 ? -1 : 1, z = s * gz, armed = ts.armed(i);
       const r = armed ? rOf(i) : 0.75 * k / 2, ct = GY - r * 0.11;
@@ -42601,6 +43258,7 @@ function bunkerCrawler(c) {
       claw2(t, kit.joint, [gx + r * 1.15, ct + r * 0.52, zf + s * 0.06 * k], [gx + r * 1.4, ct + r * 0.44, zf + s * 0.03 * k], [gx + r * 1.5, ct + r * 0.24, zf], 0.035 * k);
       piston(t, kit, [0.18 * k, GY + 0.06 * k, s * 0.78 * k], [gx - r * 0.4, ct + r * 0.7, zf + s * 0.06 * k], 0.026 * k, 0.55, fine);
       if (!armed) {
+        jointDrum(t, kit, [gx + 0.52 * r, ct + 0.22 * r, z], 0.28 * r, 1.04 * r, "z");
         block(t, kit.armor, gx, ct - 0.02 * k, z, r * 1.6, r * 1.2, r * 0.6, { top: [0.7, 0.8], ch: r * 0.3, bev: 0.02 * k });
       } else if (i === ts.hero) {
         t.lathe(kit.trim, [[0, 0], [r * 0.8, 0], [r * 0.8, r * 0.2], [r * 0.74, r * 0.24], [0, r * 0.24]], [gx, ct - r * 0.12, z], "y", 16);
@@ -42692,8 +43350,42 @@ function tailgunCrawler(c) {
   jointDrum(b, kit, elbow, 0.15 * u, 0.36 * u, "z");
   hazard(b, kit, elbow[0] + 0.13 * u, elbow[1] + 0.13 * u, elbow[2], 0.26 * u, 0.18 * u, 4, -0.9);
   craneBoom(b, kit, elbow, tipP, 0.2 * u, 0.24 * u, fine, kit.armor2);
-  block(b, kit.mech, tx, cradleY - 0.24 * u, tz, tr * 2, tr * 2, 0.2 * u, { top: [0.8, 0.8], ch: tr * 0.4, bev: 0.02 * u });
-  both((s) => armorPlate(b, kit, kit.armor, frame([tx, cradleY - 0.16 * u, tz + s * tr * 1.02], [0, 0.2, s], [1, 0, 0]), trapP(tr * 2, 0.16 * u, 0.2 * u, 0.04 * u), 0.04 * u, { standoff: 0.01 * u }));
+  b.cylb(kit.mech, tr * 0.77, 0.18 * u, 0.032 * u, [tx, cradleY - 0.23 * u, tz], "y", 20);
+  both((s) => {
+    b.loft(kit.armor, [
+      [-1.05, -0.175, 0.41, 0.05, 0.11],
+      [-0.63, -0.154, 0.52, 0.12, 0.225],
+      [0.27, -0.179, 0.47, 0.147, 0.28],
+      [0.73, -0.125, 0.23, 0.075, 0.183]
+    ].map(([x, y, z, h, w]) => ellRing(tx + x * tr, cradleY + y * u, tz + s * z * tr, h * u, w * tr, 16, 3)));
+    piston(
+      b,
+      kit,
+      [tx - 0.52 * tr, cradleY - 0.19 * u, tz + s * 0.66 * tr],
+      [tx + 0.35 * tr, cradleY - 0.199 * u, tz + s * 0.7 * tr],
+      0.052 * u,
+      0.57,
+      fine
+    );
+  });
+  both((s) => {
+    const side = s * 0.19 * u;
+    const end = mid3(elbow, tipP, 0.88, [0, 0.08 * u, side]);
+    piston(b, kit, [elbow[0], elbow[1], elbow[2] + side], end, 0.062 * u, 0.53, true);
+    jointDrum(b, kit, end, 0.096 * u, 0.11 * u, "z");
+    cableBundle(
+      b,
+      kit,
+      [baseP[0], baseP[1], baseP[2] + side],
+      [elbow[0], elbow[1], elbow[2] + side],
+      0.026 * u,
+      [1, 0, 0],
+      2,
+      0.09
+    );
+    intercooler(b, kit, 0.4 * u, by + 0.375 * u, s * 0.54 * u, 0.86 * u, 0.42 * u, 0.28 * u);
+  });
+  if (!tail) director(b, kit, tx, cradleY - 0.04 * u, tz, tr * 0.68);
   exhaustBox(b, kit, frame([-1.1 * u, by + 0.1 * u, 0.62 * u], [0, 0.3, 1], [-1, 0, 0]), 0.08 * u, fine);
   const arms = c.mounts.filter((m) => m.x > 1 * u);
   const podTop = /* @__PURE__ */ new Map();
@@ -42704,6 +43396,19 @@ function tailgunCrawler(c) {
     const podL = Math.max(0.7 * u, r * 2.1), podW = Math.max(0.42 * u, r * 1.5), podH = 0.3 * u;
     const top = reachArmHS(b, kit, s, [1 * u, by + 0.12 * u, s * 0.62 * u], [1.25 * u, by + 0.5 * u, s * 1.08 * u], [jaw ? mx - podL * 0.25 : mx, by - 0.08 * u, mz], { t: 0.11 * u, podL, podW, podH, jaw, fine, organic: true });
     if (m) podTop.set(m, top);
+    else {
+      jointDrum(b, kit, [mx, top, mz], 0.138 * u, 0.34 * u, "z");
+      for (const j of [-1, 1]) {
+        claw2(
+          b,
+          kit.armor2,
+          [mx, top, mz + j * 0.11 * u],
+          [mx + 0.37 * u, top + 0.09 * u, mz + j * 0.19 * u],
+          [mx + 0.62 * u, top + 0.04 * u, mz + j * 0.027 * u],
+          0.109 * u
+        );
+      }
+    }
   });
   let hips;
   if (legged) {
@@ -42748,7 +43453,7 @@ var SAUCER_SP = 0.86;
 var SAUCER_SPY = 0.33;
 var SAUCER_DX = -0.86;
 var SAUCER_DY = 0.7;
-function saucerCrown(t, kit, fine, y0, heroSt, heroR) {
+function saucerCrown(t, kit, fine, y0, heroSt, heroR, occupied = []) {
   const Y = (y) => y0 + y;
   const SP = SAUCER_SP, SY = SAUCER_SPY;
   block(t, kit.mech, -0.08, Y(-0.1), 0, 1.36, 0.56, 0.42, { top: [0.84, 0.86], shift: [-0.04, 0], ch: 0.14, bev: 0.03, bot: 0.05 });
@@ -42767,6 +43472,32 @@ function saucerCrown(t, kit, fine, y0, heroSt, heroR) {
     piston(t, kit, [0.14, Y(-0.06), s * 0.26], [0.14, Y(SY - 0.2), z - s * 0.24], 0.035, 0.55, fine);
     block(t, kit.mech, -0.02, Y(SY - 0.2), z, 0.86, 0.6, 0.18, { top: [0.9, 0.9], ch: 0.1, bev: 0.02, bot: 0.03 });
     t.cylb(kit.joint, 0.36, 0.035, 8e-3, [0, Y(SY - 0.03), z], "y", 16);
+    if (!occupied.includes(s > 0 ? 1 : 0)) {
+      t.lathe(kit.armor, [
+        [0.27, 0],
+        [0.37, 0],
+        [0.398, 0.082],
+        [0.37, 0.196],
+        [0.295, 0.211],
+        [0.266, 0.17],
+        [0.27, 0]
+      ], [0, Y(SY), z], "y", 24);
+      t.cylb(kit.joint, 0.109, 0.178, 0.031, [0, Y(SY), z], "y", 16);
+      for (let i = 0; i < 9; i++) {
+        const a = 2 * Math.PI * i / 9;
+        t.box(
+          kit.armor2,
+          0.216,
+          0.043,
+          0.081,
+          Math.cos(a) * 0.18,
+          Y(SY + 0.103),
+          z + Math.sin(a) * 0.18,
+          9e-3,
+          [0.43, -a + 0.26, 0]
+        );
+      }
+    }
     block(t, kit.armor2, -0.04, Y(SY - 0.34), z + s * 0.06, 0.9, 0.5, 0.18, { top: [1.04, 1.2], shift: [0, s * 0.06], ch: 0.08, bev: 0.02, bot: 0.03 });
     const pd = frame([-0.06, Y(SY - 0.27), z + s * 0.36], [0, 1, s * 0.75], [1, 0, 0]);
     plateStack(t, kit, kit.armor, pd, trapP(1, 0.4, 0.5, 0.09), [
@@ -42780,6 +43511,17 @@ function saucerCrown(t, kit, fine, y0, heroSt, heroR) {
   block(t, kit.armor, SAUCER_DX + 0.02, Y(SAUCER_DY - 0.2), 0, 0.44, 0.36, 0.16, { top: [0.86, 0.86], ch: 0.09, bev: 0.02, bot: 0.02 });
   glow(t, kit, -0.66, Y(0.26), 0, 0.12, 0.04, 0.27, [0, 0, -0.6], kit.plasma);
   t.cylb(kit.joint, 0.17, 0.03, 6e-3, [SAUCER_DX, Y(SAUCER_DY - 0.03), 0], "y", 12);
+  both((s) => {
+    plateStack(
+      t,
+      kit,
+      kit.armor,
+      frame([0.06, Y(0.34), s * 0.253], [0.23, 0.66, s]),
+      trapP(0.91, 0.22, 0.39, 0.073),
+      [{ inset: 0, thick: 0.061 }, { inset: 0.038, thick: 0.034, mat: kit.shell }]
+    );
+    piston(t, kit, [-0.24, Y(0.15), s * 0.24], [-0.29, Y(0.21), s * 0.7], 0.054, 0.47, true);
+  });
   both((s) => {
     beam(t, kit.armor2, [-0.42, Y(0.22), s * 0.2], [-1, Y(0.42), s * 0.36], 0.09, 0.07);
     t.cyl(kit.hot, 0.035, 0.035, 0.02, [-1.02, Y(0.43), s * 0.365], "x", 8);
@@ -42856,7 +43598,7 @@ function saucerDisc(c) {
     },
     torso: hero ? (t) => {
       const pods = c.design.mounts.map((id, i) => i !== hero.i && id && MODULE_BY_ID.get(id)?.kind === "weapon" ? i : -1).filter((i) => i >= 0);
-      saucerCrown(t, kit, fine, 0, Math.min(hero.i, 2), hero.r);
+      saucerCrown(t, kit, fine, 0, Math.min(hero.i, 2), hero.r, [hero.i, ...pods]);
       const h0 = st(Math.min(hero.i, 2));
       return { hp: [[h0[0], h0[1] + pitchEst(hero), h0[2]], ...pods.map((i) => st(Math.min(i, 2)))], at: [0, crownY, 0] };
     } : void 0
@@ -42960,6 +43702,19 @@ function landtrain(c) {
     const s = cr.z < 0 ? -1 : 1, zg = Math.abs(cr.z);
     trainCar(cb, kit, fine, by, ysOf(i), s, zg, cr.m?.r ?? 0.75, i % 2 === 0, i === cars.length - 1);
     if (cr.m) seated.add(cr.m);
+    else {
+      const y = ysOf(i), z = cr.z;
+      block(cb, kit.armor2, 0, y - 0.012, z, 0.89, 0.66, 0.26, { top: [0.85, 0.89], ch: 0.12 });
+      for (const j of [-1, 1]) {
+        block(cb, kit.armor, j * 0.194, y + 0.24, z, 0.365, 0.58, 0.066, { ch: 0.054 });
+        cb.cylb(kit.joint, 0.038, 0.28, 8e-3, [j * 0.36, y + 0.3, z - 0.14], "z", 10);
+        cb.box(kit.mech, 0.11, 0.04, 0.125, j * 0.085, y + 0.31, z, 9e-3);
+      }
+    }
+    both((side) => {
+      const j = side * 0.215;
+      piston(cb, kit, [j, by + 0.02, -s * 0.43], [j, ysOf(i) - 0.091, s * 0.16], 0.038, 0.52, fine);
+    });
     const g = new Group(), inner = new Group();
     g.position.set(cr.x, 0, cr.z);
     inner.position.set(0, 0, -cr.z);
@@ -43118,25 +43873,49 @@ function strider(c) {
     b.cyl(kit.mech, 0.192, 0.183, 0.052, [0, y2, 0], "y", 12);
     b.box(kit.armor2, 0.11, 0.063, 0.25 + 0.035 * j, 0.15, y2 + 0.027, 0, 0.012, [0, 0, -0.2]);
   }
-  block(b, kit.mech, 0, hip + 0.29, 0, 0.4, 0.48, 0.49, { top: [1.23, 1.63], ch: 0.064, bev: 0.033 });
+  block(b, kit.mech, 0, hip + 0.29, 0, 0.4, 0.48, 0.45, { top: [1.04, 1.35], ch: 0.064, bev: 0.033 });
   both((s) => {
     piston(b, kit, [-0.08, hip + 0.035, s * 0.21], [0.09, hip + 0.43, s * 0.28], 0.038, 0.52, true);
-    const pec = frame([0.207, hip + 0.57, s * 0.193], [1, 0.32, s * 0.29], [0, 0, 1]);
-    plateStack(b, kit, kit.armor, pec, trapP(0.375, 0.39, 0.27, 0.062), [
-      { inset: 0, thick: 0.06, standoff: 0.014 },
-      { inset: 0.028, thick: 0.032, shift: [0, -0.012], mat: kit.shell }
-    ]);
+    b.loft(kit.armor, [
+      [-0.12, 0.665, 0.215, 0.126, 0.191],
+      [0.075, 0.637, 0.214, 0.204, 0.226],
+      [0.213, 0.599, 0.196, 0.207, 0.209],
+      [0.32, 0.544, 0.168, 0.146, 0.145],
+      [0.364, 0.533, 0.131, 0.076, 0.08]
+    ].map(([x2, y2, z2, h, w]) => ellRing(x2, hip + y2, s * z2, h, w, 16, 3.1)));
+    const intake2 = frame([0.292, hip + 0.69, s * 0.203], [1, 0.85, s * 0.44], [0, 0, 1]);
+    recessPanel(b, kit, intake2, 0.235, 0.124, 0.039, { slats: 4, frame: kit.armor2, slatMat: kit.joint });
     recessPanel(b, kit, frame([0.29, hip + 0.418, s * 0.178], [0.92, -0.37, s * 0.24], [0, 0, 1]), 0.182, 0.112, 0.028, { slats: 3 });
     block(b, kit.armor2, -0.3, hip + 0.32, s * 0.19, 0.255, 0.29, 0.55, { ch: 0.048, bev: 0.024 });
     recessPanel(b, kit, frame([-0.425, hip + 0.64, s * 0.19], [-1, 0, 0], [0, 0, 1]), 0.22, 0.32, 0.033, { slats: 7 });
     b.cylb(kit.joint, 0.078, 0.065, 0.01, [-0.3, hip + 0.862, s * 0.19], "y", 12);
     b.cyl(kit.trim, 0.055, 0.055, 0.01, [-0.3, hip + 0.923, s * 0.19], "y", 12);
   });
-  b.box(kit.mech, 0.105, 0.23, 0.09, 0.317, hip + 0.56, 0, 0.022, [0, 0, 0.28]);
-  b.box(kit.hot, 0.026, 0.075, 0.036, 0.375, hip + 0.55, 0, 6e-3, [0, 0, 0.28]);
+  b.loft(kit.armor2, [
+    [0.156, 0.563, 0.177, 0.31],
+    [0.299, 0.541, 0.165, 0.301],
+    [0.363, 0.511, 0.134, 0.226],
+    [0.411, 0.478, 0.071, 0.086]
+  ].map(([x2, y2, h, w]) => ellRing(x2, hip + y2, 0, h, w, 16, 3.7)));
+  armorPlate(
+    b,
+    kit,
+    kit.armor,
+    frame([0.385, hip + 0.53, 0], [1, 0.48, 0], [0, 0, 1]),
+    trapP(0.42, 0.112, 0.183, 0.04),
+    0.028
+  );
+  b.box(kit.mech, 0.097, 0.173, 0.088, 0.376, hip + 0.572, 0, 0.022, [0, 0, 0.41]);
+  b.box(kit.hot, 0.026, 0.075, 0.036, 0.438, hip + 0.565, 0, 6e-3, [0, 0, 0.41]);
   b.cylb(kit.joint, 0.127, 0.175, 0.014, [0.04, neck - 0.066, 0], "y", 14);
   block(b, kit.mech, 0.098, neck + 0.052, 0, 0.31, 0.29, 0.258, { top: [0.98, 1.1], ch: 0.06, bev: 0.032 });
-  block(b, kit.armor, 0.074, neck + 0.24, 0, 0.402, 0.368, 0.137, { top: [0.68, 0.73], shift: [-0.047, 0], ch: 0.064, bev: 0.021 });
+  b.loft(kit.armor, [
+    [-0.156, 0.245, 0.039, 0.111],
+    [-0.081, 0.278, 0.092, 0.179],
+    [0.028, 0.298, 0.096, 0.194],
+    [0.18, 0.294, 0.071, 0.188],
+    [0.308, 0.249, 0.018, 0.127]
+  ].map(([x2, y2, h, w]) => ellRing(x2, neck + y2, 0, h, w, 20, 2.7)));
   b.box(kit.glass, 0.061, 0.098, 0.274, 0.238, neck + 0.188, 0, 0.019);
   b.box(kit.panel, 0.143, 0.112, 0.136, 0.215, neck + 0.093, 0, 0.023, [0, 0, -0.18]);
   for (const y2 of [0.08, 0.106]) b.box(kit.mech, 0.014, 0.013, 0.08, 0.287, neck + y2, 0, 0);
@@ -43146,6 +43925,14 @@ function strider(c) {
     jointDrum(b, kit, [0.035, neck + 0.182, s * 0.151], 0.08, 0.065);
   });
   antenna(b, kit, -0.075, neck + 0.206, 0.16, 0.273, 6e-3, [-0.17, 0, 0.05]);
+  armorPlate(
+    b,
+    kit,
+    kit.shell,
+    frame([0.045, neck + 0.37, 0], [0, 1, 0]),
+    trapP(0.29, 0.08, 0.176, 0.029),
+    0.022
+  );
   const wrists = /* @__PURE__ */ new Map();
   both((s) => {
     const i = s < 0 ? 1 : 2;
@@ -43153,10 +43940,16 @@ function strider(c) {
     const ax = m?.x ?? 0.26, az = m?.z ?? s * 0.68;
     const sh = [-0.055, shoulder, s * 0.514], el = [-0.126, hip + 0.208, az];
     b.strut(kit.joint, [-0.04, shoulder, s * 0.285], sh, 0.127, 0.147, 12);
-    const w = Math.max(0.272, (m?.r ?? 0.15) * 1.74);
+    const w = Math.max(0.272, (m?.r ?? 0.15) * 1.29);
     const top = mechArmHS(b, kit, s, sh, el, [ax - 0.11, hip + 0.065, az], 0.566, w, 0.252, 0.15, true);
     wrists.set(i, top);
-    block(b, kit.armor, -0.047, shoulder - 0.092, s * 0.539, 0.465, 0.4, 0.273, { top: [0.78, 0.88], ch: 0.085, bev: 0.033 });
+    b.loft(kit.armor, [
+      [-0.336, 0.032, 0.474, 0.082, 0.136],
+      [-0.207, 0.045, 0.537, 0.147, 0.209],
+      [0.033, 0.026, 0.569, 0.162, 0.214],
+      [0.148, -0.016, 0.592, 0.132, 0.188],
+      [0.242, -0.118, 0.618, 0.042, 0.099]
+    ].map(([x2, y2, z2, h, w2]) => ellRing(x2, shoulder + y2, s * z2, h, w2, 20, 2.75)));
     armorPlate(
       b,
       kit,
@@ -43165,7 +43958,18 @@ function strider(c) {
       trapP(0.428, 0.27, 0.338, 0.036),
       0.045
     );
-    b.box(kit.hazard, 0.25, 0.038, 0.018, -0.05, shoulder + 0.014, s * 0.798, 4e-3);
+    intercooler(b, kit, 5e-3, shoulder + 0.125, s * 0.57, 0.43, 0.292, 0.132);
+    piston(b, kit, [-0.2, shoulder - 0.048, s * 0.68], [-0.23, el[1], az], 0.034, 0.65, true);
+    cableBundle(b, kit, [-0.28, shoulder, s * 0.505], [-0.38, hip + 0.53, s * 0.26], 0.018, [0, 1, 0], 2, 0.08);
+    armorPlate(
+      b,
+      kit,
+      kit.armor,
+      frame([0, hip + 0.02, s * 0.296], [0.14, 0.32, s]),
+      trapP(0.34, 0.235, 0.29, 0.046),
+      0.051
+    );
+    b.cylb(kit.joint, 0.049, 0.055, 8e-3, [0.038, hip + 0.056, s * 0.33], s > 0 ? "z" : "-z", 12);
     b.strut(kit.joint, [-0.095, hip + 0.25, az], [0.1, hip + 0.195, az], 0.123, 0.112, 10);
     b.box(kit.joint, 0.17, 0.174, 0.205, ax + 0.067, hip + 0.015, az, 0.024);
     for (let j = -1; j <= 1; j++) {
@@ -43266,9 +44070,24 @@ function needle(c) {
       armorPlate(t, kit, kit.armor2, F, trapP(0.44 * k, 0.1 * k, 0.12 * k, 0.025 * k), 0.022 * k, { standoff: 0.012 * k, gap: 0.012 * k });
     });
     both((sd) => {
+      const z = sd * (r1 * 0.78);
+      jointDrum(t, kit, [dx, dtop - 0.086 * k, z], 0.098 * k, 0.134 * k, "z");
+      piston(t, kit, [dx - 0.32 * k, dtop + 0.116 * k, z], [dx + 0.16 * k, dtop - 0.12 * k, z], 0.029 * k, 0.6, true);
+      armorPlate(
+        t,
+        kit,
+        kit.armor,
+        frame([0.135 * k, 0.239 * k, sd * 0.13 * k], [0, 0.52, sd]),
+        trapP(0.375 * k, 0.135 * k, 0.206 * k, 0.029 * k),
+        0.038 * k
+      );
+      cableBundle(t, kit, [dx, 0.23 * k, sd * 0.21 * k], [0.265 * k, 0.124 * k, sd * 0.19 * k], 0.014 * k, [0, 1, 0], 2, 0.054);
+    });
+    if (!podR.length) intercooler(t, kit, dx, dtop - 0.02 * k, 0, 0.5 * k, 0.44 * k, 0.14 * k);
+    both((sd) => {
       const fz2 = sd * (r1 * 0.83 + 0.015 * k);
       fin2(t, kit.armor2, [[dx + 0.2 * k, dtop - 0.14 * k], [dx - 0.26 * k, dtop - 0.14 * k], [dx - 0.5 * k, dtop + 0.26 * k], [dx - 0.36 * k, dtop + 0.22 * k], [dx + 0.06 * k, dtop - 0.02 * k]], fz2 - 0.0125 * k, 0.025 * k);
-      pbox3(t, kit.glow, 0.24 * k, 0.014 * k, 0.034 * k, dx - 0.2 * k, dtop + 0.06 * k, fz2, [0, 0, -0.72]);
+      pbox3(t, kit.joint, 0.24 * k, 0.014 * k, 0.034 * k, dx - 0.2 * k, dtop + 0.06 * k, fz2, [0, 0, -0.72]);
       fin2(t, kit.armor, [[0.1 * k, 0.18 * k], [-0.34 * k, 0.12 * k], [-0.52 * k, 0], [-0.2 * k, 0.06 * k]], sd * 0.17 * k - 0.01 * k, 0.02 * k);
     });
     return [[gx, gy, gz], [dx, dy, 0]];
@@ -43341,6 +44160,37 @@ function orbwalker(c) {
       t.g(new BoxGeometry(0.36 * u, 0.02 * u, 0.05 * u), kit.plasma, F);
       for (const f of [-0.12, 0, 0.12]) t.g(new BoxGeometry(0.03 * u, 0.04 * u, 0.07 * u), kit.mech, F.clone().multiply(new Matrix4().makeTranslation(f * u, 0.012 * u, 0)));
     });
+    for (const s of [-1, 1]) {
+      for (const [a0, a1] of [[0.42, 1.1], [1.14, 1.82], [1.86, 2.55]]) {
+        const a = (a0 + a1) * 0.5;
+        const F = frame(
+          [Math.cos(a) * rx * 0.86, oy + Math.sin(a) * ry * 0.86, s * rz * 0.48],
+          [Math.cos(a), Math.sin(a), s * 0.61],
+          [Math.sin(a), -Math.cos(a), 0]
+        );
+        plateStack(
+          t,
+          kit,
+          kit.armor,
+          F,
+          trapP(0.438 * u, 0.29 * u, 0.36 * u, 0.052 * u),
+          [{ inset: 0, thick: 0.051 * u }, { inset: 0.032 * u, thick: 0.025 * u, mat: kit.shell }]
+        );
+      }
+    }
+    director(t, kit, 0.42 * u, oy + 0.545 * u, 0, 0.125 * u);
+    if (!podR.length) {
+      const deck = gy - r2 * 0.11;
+      intercooler(t, kit, gx, deck, -gz, 1.66 * r2, 1.28 * r2, 0.63 * r2);
+      for (const s of [-1, 1]) hose(
+        t,
+        kit,
+        [gx - 0.48 * r2, deck, -gz + s * 0.6 * r2],
+        [-rx * 0.89, oy - 0.15 * u, -rz * 0.36],
+        0.037 * u,
+        0.16
+      );
+    }
     orbBand(t, kit.mech, O, rx * 1.025, ry * 1, rz * 1.025, 0.02, 0.17, 0.08, 2, 20);
     both((sd) => pbox3(t, kit.hot, 0.03 * u, 0.026 * u, 0.15 * u, rx * 1, oy + 0.09 * u, sd * 0.09 * u, [0, sd * 0.5, -sd * 0.38]));
     t.cyl(kit.lamp, 0.028 * u, 0.028 * u, 0.03 * u, [rx * 1.005, oy + 0.03 * u, 0], "x", 8);
@@ -43494,6 +44344,18 @@ function warlord(c) {
   exhaustBox(b, kit, frame([rx + 0.02 * k, ry + 0.3 * k, 0.32 * k], [0, 1, 0], [-1, 0, 0]), 0.09 * k, fine);
   if (fine) ladder(b, kit, [-0.7 * k, ty0 + 0.1 * k, 0.5 * k], [-0.58 * k, ty1, 0.5 * k], 0.16 * k, [0, 0, 1], [-1, 0, 0], 0.03 * k);
   crewHatch(b, kit, frame([-0.62 * k, ty1 - 0.06 * k, -0.28 * k], [-0.3, 1, 0]), 0.09 * k, fine);
+  both((s) => {
+    intercooler(b, kit, -0.46 * k, ty1 - 0.14 * k, s * 0.43 * k, 0.73 * k, 0.38 * k, 0.36 * k, true);
+    armorPlate(
+      b,
+      kit,
+      kit.shell,
+      frame([0.28 * k, hy + 0.47 * k, s * 0.255 * k], [0.18, 0.7, s]),
+      trapP(0.47 * k, 0.104 * k, 0.23 * k, 0.045 * k),
+      0.052 * k
+    );
+    piston(b, kit, [-0.49 * k, ty1 - 0.24 * k, s * 0.67 * k], [-0.54 * k, ty0 + 0.18 * k, s * 0.43 * k], 0.071 * k, 0.52, true);
+  });
   const armM = c.mounts.filter((m) => m.i === 1 || m.i === 2);
   const podTop = /* @__PURE__ */ new Map();
   both((s) => {
@@ -43501,7 +44363,7 @@ function warlord(c) {
     const az = m ? m.z : s * 1.34 * k, ax = m ? m.x : 0.11 * k;
     const melee = !!m && (m.mod.category === "melee" || m.mod.projectile === "melee");
     const shY = ty1 - 0.26 * k;
-    const podW = Math.max(0.52 * k, (m?.r ?? 0.31 * k) * 2.05);
+    const podW = Math.max(0.52 * k, (m?.r ?? 0.31 * k) * 1.43);
     const px2 = melee ? ax - 0.1 * k : ax + 0.04 * k;
     const py2 = ty0 - 0.47 * k;
     const el = [-0.36 * k, py2 + 0.195 * k, az];
@@ -43543,17 +44405,15 @@ function warlord(c) {
     const cz = mount?.z ?? s * 1.04 * k;
     const r = Math.max(0.39 * k, (mount?.r ?? 0) * 1.24);
     block(b, kit.mech, -0.155 * k, shY - 0.18 * k, s * 0.91 * k, 0.824 * k, 0.705 * k, 0.445 * k, { bot: 0.068 * k });
-    block(
-      b,
-      kit.armor,
-      cx + 0.128 * k,
-      shY + 0.012 * k,
-      cz,
-      r * 2.5,
-      r * 2.24,
-      0.414 * k,
-      { top: [0.88, 0.9], shift: [-0.09 * k, 0], ch: 0.184 * k, bot: 0.05 * k }
-    );
+    b.loft(kit.armor, [
+      [-1.26, 0.11, -0.18, 0.112, 0.67],
+      [-0.87, 0.203, -0.04, 0.203, 1.01],
+      [-0.14, 0.187, 0, 0.231, 1.145],
+      [0.72, 0.157, 0.06, 0.243, 1.128],
+      [1.27, 0.034, 0.105, 0.229, 0.916],
+      [1.67, -0.196, 0.25, 0.076, 0.612]
+    ].map(([x, y, z, h, w]) => ellRing(cx + x * r, shY + y * k, cz + s * z * r, h * k, w * r, 20, 3.25)));
+    b.cylb(kit.armor2, 0.94 * r, 0.114 * k, 0.025 * k, [cx, shY + 0.314 * k, cz], "y", 24);
     const edge = cz + s * r;
     for (let j = 0; j < 2; j++) armorPlate(
       b,
@@ -43564,16 +44424,33 @@ function warlord(c) {
       0.074 * k,
       { standoff: 0.015 * k }
     );
-    b.box(
-      kit.accent,
+    const deck2 = shY + 0.426 * k;
+    if (!mount) {
+      if (s > 0) {
+        director(b, kit, cx + 0.26 * r, deck2, cz, 0.57 * r);
+        antenna(b, kit, cx - 0.5 * r, deck2, cz - 0.43 * r, 1.09 * r, 0.033 * r, [-0.24, 0, 0]);
+      } else {
+        for (const dz of [-0.39, 0.39]) intercooler(b, kit, cx, deck2 - 0.032 * r, cz + dz * r, 1.87 * r, 0.72 * r, 0.43 * r);
+      }
+    }
+    const fx2 = cx + 0.08 * k + 1.13 * r;
+    const guard = frame([fx2, shY + 0.19 * k, cz], [1, 0.29, 0], [0, 0, 1]);
+    plateStack(
+      b,
+      kit,
+      kit.armor2,
+      guard,
+      trapP(1.68 * r, 0.39 * k, 0.36 * k, 0.064 * k),
+      [{ inset: 0, thick: 0.053 * k }, { inset: 0.037 * k, thick: 0.059 * k, mat: kit.shell }]
+    );
+    for (const dz of [-0.61, 0.29]) b.cylb(
+      kit.joint,
       0.055 * k,
-      0.172 * k,
-      r * 1.32,
-      cx + 0.11 * k + 1.186 * r,
-      shY + 0.22 * k,
-      cz,
-      0.012 * k,
-      [0, 0, 0.34]
+      0.32 * r,
+      9e-3 * k,
+      [fx2 + 0.09 * k, shY + 0.057 * k, cz + dz * r],
+      "z",
+      12
     );
     if (mount) {
       const seatY = shY + 0.468 * k;
@@ -43609,6 +44486,71 @@ function warlord(c) {
   };
 }
 registerChassis("warlord", warlord);
+
+// src/client/proto3d/chassis/vehicle-fittings.ts
+function applique(b, kit, [x, y, z], l, h, depth, n, paint2 = kit.armor) {
+  const side = Math.sign(z), pitch = l / n;
+  block(b, kit.mech, x, y - h * 0.43, z, l, depth, h * 0.84, { ch: depth * 0.3 });
+  for (let i = 0; i < n; i++) {
+    const px2 = x - l * 0.5 + pitch * (i + 0.5);
+    const nose = i === n - 1;
+    const th = nose ? h * 1.14 : h;
+    const pz2 = z + side * depth * 0.52;
+    block(
+      b,
+      nose ? kit.shell : paint2,
+      px2,
+      y - h * 0.51,
+      pz2,
+      pitch * 0.94,
+      depth * 1.42,
+      th,
+      { ch: depth * 0.4, top: [nose ? 0.75 : 0.95, 0.7], shift: [nose ? -pitch * 0.08 : 0, -side * depth * 0.32], bot: h * 0.13, bev: h * 0.12 }
+    );
+    if (geoDetail() < 0.8) continue;
+    const hy = y + th - h * 0.52;
+    b.cyl(kit.joint, h * 0.058, h * 0.058, pitch * 0.46, [px2 - pitch * 0.28, hy, pz2 - side * depth * 0.26], "x", 8);
+    both((s) => b.g(new BoxGeometry(pitch * 0.078, h * 0.1, depth * 0.72), kit.armor2, mtx([px2 + pitch * (s * 0.16 - 0.05), hy, pz2 - side * depth * 0.25])));
+    b.cyl(kit.joint, h * 0.062, h * 0.062, depth * 0.39, [px2 + pitch * 0.27, y - h * 0.25, pz2 + side * depth * 0.44], side > 0 ? "z" : "-z", 6);
+  }
+}
+function radiator2(b, kit, [x, y, z], r) {
+  b.lathe(kit.joint, [[0, 0], [r, 0], [r, r * 0.17], [r * 0.93, r * 0.23], [r * 0.84, r * 0.23], [r * 0.8, r * 0.09], [0, r * 0.09]], [x, y - r * 0.02, z], "y", 16);
+  b.cyl(kit.mech, r * 0.82, r * 0.82, 0.04 * r, [x, y + r * 0.06, z], "y", 16);
+  if (geoDetail() >= 0.8) {
+    const vane = new BoxGeometry(0.53 * r, 0.04 * r, 0.25 * r);
+    for (let i = 0; i < 8; i++) {
+      const a = i * Math.PI / 4;
+      b.g(vane, kit.joint, mtx([x + Math.cos(a) * r * 0.5, y + r * 0.13, z - Math.sin(a) * r * 0.5], [0, a + 0.3, 0]).multiply(new Matrix4().makeRotationX(0.28)));
+    }
+  }
+  b.cyl(kit.steel, r * 0.25, r * 0.19, 0.12 * r, [x, y + r * 0.09, z], "y", 10);
+  for (let i = -2; i <= 2; i++) {
+    const d = i * 0.33;
+    b.g(new BoxGeometry(2 * r * Math.sqrt(0.85 - d * d), 0.065 * r, 0.069 * r), kit.mech, mtx([x, y + r * 0.23, z + r * d]));
+  }
+}
+function sight(b, kit, [x, y, z], w, paint2 = kit.shell) {
+  block(b, kit.mech, x, y, z, w * 0.74, w, w * 0.5, { ch: w * 0.12, bot: w * 0.06, top: [0.91, 0.97] });
+  block(b, paint2, x - w * 0.02, y + w * 0.43, z, w * 0.88, w * 1.1, w * 0.18, { ch: w * 0.13, top: [0.77, 0.87], shift: [-0.06 * w, 0], bev: w * 0.04 });
+  both((s) => {
+    const r = (s > 0 ? 0.172 : 0.115) * w, cy = y + w * 0.235, cz = z + s * w * 0.172;
+    b.cyl(kit.joint, r, r * 0.9, w * 0.13, [x + w * 0.32, cy, cz], "x", 10);
+    b.cyl(kit.glass, r * 0.78, r * 0.7, w * 0.035, [x + w * 0.44, cy, cz], "x", 10);
+    b.cyl(s > 0 ? kit.glow : kit.lamp, r * 0.46, r * 0.42, w * 0.012, [x + w * 0.469, cy, cz], "x", 8);
+  });
+}
+function castShell(b, mat, [x, y, z], [sx, sy, sz], sections, power = 3.25) {
+  b.loft(mat, sections.map(([u, low, high, r, v = 0]) => ellRing(
+    x + u * sx,
+    y + (low + high) * sy * 0.5,
+    z + v * sz,
+    (high - low) * sy * 0.5,
+    r * Math.abs(sz),
+    16,
+    power
+  )));
+}
 
 // src/client/proto3d/chassis/tanks-kit.ts
 var XBld = class extends Bld {
@@ -43872,37 +44814,70 @@ function warden(c) {
   block(b, kit.mech, -0.02 * kx, yt - 0.04 * k, 0, 1.8 * kx, 2 * (pz2 - pw / 2) + 0.04 * kz, 0.14 * k, { ch: 0.1 * k, bev: 0.02 * k });
   const pod2 = (x0, x1, s, front) => {
     const x = (x0 + x1) / 2, l = Math.abs(x1 - x0), z = s * pz2;
-    block(b, kit.armor2, x, podB, z, l, pw, podM - podB, { top: [0.97, 0.94], shift: [0, -s * 0.01 * kz], ch: 0.07 * k, bev: 0.02 * k });
-    block(b, kit.mech, x, podM - 5e-3, z, l - 0.08 * k, pw - 0.07 * kz, 0.03 * k, { ch: 0.05 * k, bev: 8e-3 * k });
-    block(
-      b,
-      front ? kit.shell : kit.armor,
-      x - (front ? 0.04 : -0.02) * kx,
-      podM + 0.02 * k,
-      z,
-      l - 0.1 * k,
-      pw - 0.04 * kz,
-      podT - podM - 0.02 * k,
-      { top: [front ? 0.8 : 0.86, 0.84], shift: [(front ? -0.06 : 0.04) * kx, -s * 0.02 * kz], ch: 0.08 * k, bev: 0.03 * k }
-    );
-    const F = frame([x, podB + 0.05 * k, s * (pz2 + pw / 2 + 5e-3)], [0, 0.18, s], [1, 0, 0]);
-    armorPlate(b, kit, front ? kit.armor : kit.armor2, F, rectP(l * 0.8, 0.14 * k, 0.03 * k), 0.035 * k, { standoff: 8e-3 * k, gap: 0.015 * k });
+    const root = [0, yt, z], scale = [kx, k, s * kz];
+    if (front) {
+      castShell(b, kit.armor2, root, scale, [
+        [0.14, -0.054, 0.062, 0.142, -0.04],
+        [0.31, -0.122, 0.102, 0.293],
+        [0.61, -0.155, 0.116, 0.358, 0.022],
+        [0.92, -0.138, 0.068, 0.331, 0.045],
+        [1.15, -0.096, 6e-3, 0.254, 9e-3],
+        [1.35, -0.063, -0.018, 0.105, -0.096]
+      ]);
+      castShell(b, kit.shell, root, scale, [
+        [0.17, 0.035, 0.076, 0.131, -0.07],
+        [0.302, 0.068, 0.162, 0.243],
+        [0.48, 0.066, 0.192, 0.316],
+        [0.62, 0.067, 0.166, 0.332, 0.023],
+        [0.946, 0.014, 0.103, 0.283, 0.034],
+        [1.17, -9e-3, 0.041, 0.209, -0.016],
+        [1.33, -0.028, 3e-3, 0.086, -0.096]
+      ]);
+    } else {
+      castShell(b, kit.armor2, root, scale, [
+        [-1.23, -0.026, 0.112, 0.123, 0.086],
+        [-1.072, -0.108, 0.138, 0.252, 0.051],
+        [-0.76, -0.145, 0.109, 0.34],
+        [-0.39, -0.125, 0.062, 0.31],
+        [-0.132, -0.05, 0.026, 0.146, -0.034]
+      ]);
+      castShell(b, kit.armor, root, scale, [
+        [-1.216, 0.085, 0.138, 0.094, 0.084],
+        [-1.028, 0.08, 0.198, 0.234, 0.048],
+        [-0.76, 0.072, 0.187, 0.32],
+        [-0.499, 0.054, 0.163, 0.302],
+        [-0.171, -0.018, 0.054, 0.134, -0.042]
+      ]);
+    }
+    applique(b, kit, [x, podB + 0.045 * k, s * (pz2 + pw * 0.5)], l * 0.94, (front ? 0.24 : 0.19) * k, 0.076 * k, front ? 3 : 2, front ? kit.armor : kit.armor2);
+    if (front) {
+      const cap = x - 0.16 * kx, zc = s * (pz2 + pw * 0.035);
+      block(b, kit.mech, cap, podT - 6e-3 * k, zc, 0.36 * kx, pw * 0.54, 0.024 * k);
+      block(b, kit.armor2, cap, podT + 0.015 * k, zc, 0.335 * kx, pw * 0.49, 0.045 * k, { top: [0.84, 0.88], shift: [-0.014 * k, 0], ch: 0.044 * k });
+      handrail(b, kit, [[cap - 0.09 * kx, podT + 0.058 * k, zc], [cap + 0.06 * kx, podT + 0.058 * k, zc]], 9e-3 * k, 0.035 * k);
+    } else radiator2(b, kit, [-0.661 * kx, podT, s * (pz2 + pw * 0.085)], 0.123 * k);
   };
   both((s) => {
     pod2(fX0, fX1, s, true);
     pod2(rX0, rX1, s, false);
-    const nx = 0.93 * kx, nl = 0.38 * kx;
-    block(b, kit.armor, nx, podT - 0.03 * k, s * pz2, nl, pw * 0.86, 0.14 * k, { top: [0.46, 0.8], shift: [-0.1 * kx, -s * 0.02 * kz], ch: 0.06 * k, bev: 0.02 * k });
-    block(b, kit.mech, nx - nl * 0.42, podT + 0.06 * k, s * pz2, 0.05 * kx, pw * 0.5, 0.05 * k, { ch: 0.015 * k, bev: 8e-3 * k });
-    pbox4(b, kit.lamp, 0.03 * k, 0.04 * k, 0.16 * kz, fX1 + 5e-3, podM - 0.01 * k, s * pz2);
-    pbox4(b, kit.glow, 0.24 * kx, 0.016 * k, 0.02 * k, 0.62 * kx, podT - 2e-3, s * (pz2 + pw * 0.33));
+    castShell(b, kit.armor, [0, yt, s * pz2], [kx, k, s * kz], [
+      [0.626, 0.112, 0.178, 0.151, 0.043],
+      [0.721, 0.096, 0.235, 0.258, 0.055],
+      [0.927, 0.045, 0.202, 0.249, 0.05],
+      [1.122, 0.011, 0.117, 0.179, 0.018],
+      [1.281, -8e-3, 0.047, 0.132, -0.072]
+    ]);
+    const lamp = frame([1.274 * kx, yt + 0.019 * k, s * (pz2 - 0.071 * kz)], [1, 0.13, -s * 0.22], [0, 0, 1]);
+    b.g(bevBox(0.238 * kz, 0.052 * k, 0.082 * k, 0.013 * k), kit.mech, lamp);
+    b.g(new BoxGeometry(0.162 * kz, 0.014 * k, 0.033 * k), kit.lamp, sub2(lamp, 0, 0.028 * k, 0));
+    beam(b, kit.joint, [0.704 * kx, yt + 0.188 * k, s * (pz2 + 0.197 * kz)], [1.13 * kx, yt + 0.067 * k, s * (pz2 + 0.173 * kz)], 0.046 * k, 0.051 * k);
     block(b, kit.shell, -0.92 * kx, podT - 5e-3, s * pz2, 0.2 * kx, pw * 0.8, 0.05 * k, { top: [0.8, 0.85], ch: 0.04 * k, bev: 0.015 * k });
     smokeLaunchers(b, kit, frame([-0.45 * kx, podT, s * (pz2 + pw * 0.2)], [0, 1, 0], [-Math.cos(0.6), 0, s * Math.sin(0.6)]), 3, 0.028 * k);
     b.cylb(kit.joint, 0.085 * k, pw * 0.7, 0.012 * k, [0, yt + 0.02 * k, s * (pz2 - pw * 0.35)], "z", 12);
     b.cylb(kit.mech, 0.05 * k, pw * 0.74, 8e-3 * k, [0, yt + 0.02 * k, s * (pz2 - pw * 0.37)], "z", 10);
     piston(b, kit, [rX0 - 0.12 * kx, podM - 0.02 * k, s * (pz2 + pw * 0.18)], [fX0 + 0.14 * kx, podM - 0.02 * k, s * (pz2 + pw * 0.18)], 0.026 * k, 0.55, fine);
   });
-  const gw = 2 * (pz2 - pw / 2) - 2 * G2, gX0 = 0.42 * kx, gX1 = 1.06 * kx, gl = gX1 - gX0;
+  const gw = 2 * (pz2 - pw / 2) - 2 * G2, gX0 = 0.42 * kx, gX1 = 0.907 * kx, gl = gX1 - gX0;
   block(b, kit.armor, (gX0 + gX1) / 2, y0 + 0.04 * k, 0, gl, gw, yt + 0.1 * k - y0 - 0.04 * k, { top: [0.5, 0.9], shift: [-gl * 0.24, 0], ch: 0.08 * k, bev: 0.025 * k, bot: 0.03 * k });
   block(b, kit.shell, gX0 + gl * 0.32, yt + 0.095 * k, 0, gl * 0.36, gw * 0.7, 0.03 * k, { top: [0.8, 0.85], ch: 0.04 * k, bev: 0.012 * k });
   pbox4(b, kit.glow, 0.02 * k, 0.025 * k, gw * 0.6, gX1 - 0.03 * kx, yt - 0.02 * k, 0);
@@ -43914,7 +44889,8 @@ function warden(c) {
   antenna(b, kit, -0.98 * kx, podT + 0.04 * k, -pz2, 0.7 * k, 8e-3 * k, [-0.15, 0, 0]);
   b.lathe(kit.armor2, [[0, 0], [R * 0.76, 0], [R * 0.74, 0.08 * k], [R * 0.7, 0.1 * k], [0, 0.1 * k]], [mx, yt + 0.06 * k, 0], "y", 8);
   b.lathe(kit.shell, [[0, 0], [R * 0.68, 0], [R * 0.66, seatY - yt - 0.18 * k], [R * 0.62, seatY - yt - 0.16 * k], [0, seatY - yt - 0.16 * k]], [mx, yt + 0.16 * k, 0], "y", 8);
-  b.decal(0.12 * k, 0.12 * k, -0.6 * kx, podT + 3e-3, pz2, atlasUV(1), 0);
+  sight(b, kit, [0.823 * kx, yt + 0.031 * k, -0.21 * kz], 0.18 * k);
+  b.decal(0.09 * k, 0.09 * k, -0.925 * kx, podT + 0.047 * k, pz2, atlasUV(1), 0);
   const deckFn = (x, z) => {
     const az = Math.abs(z);
     if (Math.hypot(x - mx, z) < R * 0.66) return seatY;
@@ -43965,6 +44941,15 @@ function longarm(c) {
   const cx = X(0.3), cz = -Z(0.17);
   b.g(bevBox(0.2 * k, 0.07 * k, Z(0.13), 0.012 * k), kit.armor2, mtx([cx, yt + 0.105 * k, cz]));
   b.g(bevBox(0.02 * k, 0.03 * k, Z(0.1), 4e-3 * k), kit.glass, mtx([cx + 0.1 * k, yt + 0.11 * k, cz]));
+  both((s) => {
+    const z = s * Z(0.264);
+    beam(b, kit.mech, [X(-0.12), yt - 0.07 * k, z], [X(1.32), yt - 0.08 * k, z * 0.82], 0.095 * k, 0.09 * k);
+    piston(b, kit, [X(0.04), yt, z], [X(1.26), yt - 0.01 * k, z * 0.84], 0.035 * k, 0.62, fine);
+    for (const j of [0.1, 0.58, 1.12]) {
+      const l = j > 1 ? 0.23 : 0.115;
+      block(b, kit.armor2, X(j), yt - 0.13 * k, z * (1 - j * 0.126), X(l), Z(0.15), 0.197 * k, { top: [0.67, 0.8], shift: [-0.02 * kx, 0], ch: 0.032 * k });
+    }
+  });
   const tx = X(0.86), tb = yt + 0.04 * k, th = 0.16 * k;
   both((s) => b.g(strutGeo([tx - 0.07 * k, tb, s * Z(0.12)], [tx, tb + th, s * Z(0.05)], 0.014 * k, 0.012 * k, 5), kit.joint));
   b.g(new BoxGeometry(0.05 * k, 0.025 * k, Z(0.15)), kit.hazard, mtx([tx, tb + th, 0]));
@@ -43972,6 +44957,9 @@ function longarm(c) {
   block(b, kit.armor2, mx, yt - 0.06 * k, 0, shL * 0.9, Z(0.42), seatY - yt + 0.03 * k, { top: [0.8, 0.84], ch: 0.1 * k, bev: 0.02 * k });
   both((s) => {
     block(b, kit.shell, mx, yt - 0.1 * k, s * Z(0.37), shL, Z(0.2), seatY - yt + 0.07 * k, { top: [0.8, 0.7], shift: [0, -s * Z(0.02)], ch: 0.06 * k, bev: 0.025 * k });
+    b.cylb(kit.mech, 0.107 * k, 0.12 * k, 0.01 * k, [mx, yt + 0.033 * k, s * Z(0.4)], s > 0 ? "z" : "-z", 14);
+    b.cyl(kit.joint, 0.081 * k, 0.066 * k, 0.029 * k, [mx, yt + 0.033 * k, s * Z(0.515)], s > 0 ? "z" : "-z", 12);
+    b.cyl(kit.steel, 0.032 * k, 0.032 * k, 0.013 * k, [mx, yt + 0.033 * k, s * Z(0.542)], s > 0 ? "z" : "-z", 6);
     armorPlate(b, kit, kit.armor, frame([mx, yt - 0.04 * k, s * Z(0.47)], [0, 0.15, s], [1, 0, 0]), rectP(shL * 0.8, 0.12 * k, 0.03 * k), 0.03 * k, { standoff: 6e-3 * k, gap: 0.012 * k });
     piston(b, kit, [mx + shL * 0.42, yt - 0.02 * k, s * Z(0.25)], [mx - shL * 0.25, seatY - 0.04 * k, s * Z(0.25)], 0.024 * k, 0.55, false);
   });
@@ -44037,7 +45025,13 @@ function colossus(c) {
     for (const gx of [-0.9, -0.15, 0.6]) recessPanel(b, kit, frame([X(gx), y0 + 0.36, s * cW / 2], [0, 0, s], [1, 0, 0]), X(0.6), 0.2, 0.02 * k, { frame: kit.armor });
   });
   const nX0 = cX1 + G2, nX1 = X(2.02), nl = nX1 - nX0;
-  block(b, kit.shell, (nX0 + nX1) / 2, y0 + 0.12, 0, nl, Z(0.96), deckY - y0 - 0.16, { top: [0.4, 0.86], shift: [-nl * 0.3, 0], ch: 0.1 * k, bev: 0.03 * k });
+  castShell(b, kit.shell, [0, y0, 0], [kx, 1, kz], [
+    [1.143, 0.133, 0.514, 0.34],
+    [1.264, 0.088, 0.594, 0.503],
+    [1.551, 0.068, 0.55, 0.468],
+    [1.842, 0.073, 0.304, 0.379],
+    [2.037, 0.096, 0.191, 0.309]
+  ]);
   block(b, kit.armor2, X(1.86), y0 + 0.02, 0, X(0.36), Z(0.8), 0.14, { top: [0.6, 0.9], shift: [-X(0.05), 0], ch: 0.05 * k, bev: 0.015 * k });
   both((s) => cagedLamp(b, kit, frame([X(1.72), y0 + 0.36, s * Z(0.36)], [0, 1, 0], [1, 0, 0]), 0.07 * k, fine));
   const rX0 = X(-2.02), rX1 = cX0 - G2, rl = rX1 - rX0, rh = 0.46;
@@ -44045,16 +45039,82 @@ function colossus(c) {
   recessPanel(b, kit, frame([(rX0 + rX1) / 2, y0 + 0.08 + rh, 0], [0, 1, 0]), rl * 0.6, Z(0.7), 0.03 * k, { slats: 5, frame: kit.armor2 });
   both((s) => exhaustBox(b, kit, frame([rX0 + X(0.06), y0 + 0.3, s * Z(0.36)], [-1, 0, 0], [0, 0, 1]), 0.06 * k, fine));
   towHooks(b, kit, frame([rX0 - 5e-3, y0 + 0.2, 0], [-1, 0, 0], [0, 0, 1]), Z(0.7), 0.05 * k);
+  const clear = (x, z, r) => !c.mounts.some((m) => Math.hypot(x - m.x, z - m.z) < m.r + r);
+  if (clear(X(-0.992), 0, 0.33 * k)) {
+    block(b, kit.mech, X(-0.99), deckY - 0.015 * k, 0, X(0.83), Z(0.78), 0.084 * k, { ch: 0.092 * k });
+    block(
+      b,
+      kit.armor2,
+      X(-1.036),
+      deckY + 0.055 * k,
+      0,
+      X(0.714),
+      Z(0.722),
+      0.123 * k,
+      { top: [0.87, 0.86], shift: [0.04 * k, 0], ch: 0.105 * k, bev: 0.033 * k }
+    );
+    const lidY = deckY + 0.178 * k;
+    crewHatch(b, kit, frame([X(-1.069), lidY, 0], [0, 1, 0]), 0.203 * k, fine);
+    both((s) => {
+      beam(b, kit.joint, [X(-1.32), deckY + 0.094 * k, s * Z(0.332)], [X(-0.74), deckY + 0.145 * k, s * Z(0.342)], 0.076 * k, 0.072 * k);
+      piston(b, kit, [X(-0.737), lidY, s * Z(0.16)], [X(-0.421), deckY + 0.019 * k, s * Z(0.19)], 0.037 * k, 0.55, false);
+    });
+  }
+  if (clear(X(1.418), 0, 0.25 * k)) {
+    block(
+      b,
+      kit.armor2,
+      X(1.47),
+      y0 + 0.325,
+      0,
+      X(0.533),
+      Z(0.718),
+      0.327,
+      { top: [0.69, 0.8], shift: [-0.104 * k, 0], ch: 0.074 * k, bev: 0.027 * k }
+    );
+    sight(b, kit, [X(1.4), y0 + 0.648, 0], 0.353 * k);
+    both((s) => b.box(kit.joint, X(0.295), 0.048 * k, Z(0.081), X(1.61), y0 + 0.489, s * Z(0.342), 0.012 * k, [0, 0, -0.67]));
+  }
   const side = c.mounts.filter((m) => Math.abs(m.z) > 0.4 * kz);
   const sx = side.length ? side[0].x : X(0.08), sz = side.length ? Math.abs(side[0].z) : Z(0.9);
   const hw = Z(0.4), zc = sz + Z(0.12), cl = X(1.9), cy0 = y0 + 0.1;
   both((s) => {
-    block(b, kit.shell, sx, cy0, s * zc, cl, hw * 2, pTop - cy0 - 0.045 * k, { top: [0.9, 0.9], shift: [-X(0.05), 0], ch: 0.1 * k, bev: 0.025 * k });
-    block(b, kit.armor, sx - X(0.04), pTop - 0.05 * k, s * zc, cl * 0.84, hw * 1.7, 0.05 * k, { top: [0.94, 0.9], ch: 0.06 * k, bev: 0.015 * k });
-    block(b, kit.armor2, sx, cy0 - 0.02, s * zc, cl * 1.02, hw * 2.04, 0.1, { ch: 0.1 * k, bev: 0.02 * k });
+    const root = [sx, cy0, s * zc], scale = [kx, 1, s * kz];
+    castShell(b, kit.armor2, root, scale, [
+      [-1.236, 0.022, 0.24, 0.179, 0.063],
+      [-0.879, -0.032, 0.401, 0.357],
+      [-0.29, -0.051, 0.428, 0.428],
+      [0.599, -0.033, 0.396, 0.422, 0.02],
+      [1.055, 0.034, 0.344, 0.319, 0.107],
+      [1.394, 0.102, 0.227, 0.178, 0.136]
+    ]);
+    castShell(b, kit.shell, root, scale, [
+      [-1.018, 0.152, 0.387, 0.246],
+      [-0.781, 0.126, 0.544, 0.383],
+      [-0.504, 0.102, 0.593, 0.417],
+      [0.473, 0.108, 0.593, 0.446],
+      [0.805, 0.137, 0.532, 0.398, 0.035],
+      [1.046, 0.17, 0.436, 0.328, 0.094],
+      [1.334, 0.216, 0.332, 0.228, 0.127],
+      [1.455, 0.22, 0.277, 0.152, 0.142]
+    ], 3.84);
+    castShell(b, kit.armor, root, scale, [
+      [-0.869, 0.419, 0.52, 0.225],
+      [-0.579, 0.467, 0.64, 0.335],
+      [0.497, 0.468, 0.64, 0.377],
+      [0.882, 0.411, 0.555, 0.332, 0.048],
+      [1.243, 0.311, 0.388, 0.209, 0.127]
+    ]);
+    block(b, kit.joint, sx + X(1.371), cy0 + 0.151, s * (zc + Z(0.132)), X(0.166), Z(0.432), 0.118, { ch: 0.057 * k, bev: 0.019 * k });
+    pbox4(b, kit.lamp, X(0.027), 0.046, Z(0.237), sx + X(1.452), cy0 + 0.208, s * (zc + Z(0.132)));
     const ox = s * (zc + hw);
-    for (let i = 0; i < 4; i++) b.box(kit.mech, 0.035 * k, (pTop - cy0) * 0.62, 0.03 * k, sx - cl * 0.36 + i * cl * 0.24, cy0 + 0.1 + (pTop - cy0) * 0.31, ox + s * 0.012 * k, 8e-3 * k);
-    for (let i = 0; i < 3; i++) recessPanel(b, kit, frame([sx - cl * 0.24 + i * cl * 0.24, cy0 + 0.1 + (pTop - cy0) * 0.34, ox], [0, 0, s], [1, 0, 0]), cl * 0.18, (pTop - cy0) * 0.42, 0.02 * k, { frame: kit.shell, slats: i === 1 ? 4 : 0 });
+    applique(b, kit, [sx + cl * 0.185, cy0 + 0.235, ox], cl * 0.59, 0.405 * k, 0.115 * k, 2);
+    recessPanel(b, kit, frame([sx - cl * 0.268, cy0 + 0.29, ox], [0, 0, s]), cl * 0.245, 0.245 * k, 0.035 * k, { frame: kit.armor2, slats: 5 });
+    const pod2 = sx - cl * 0.52;
+    block(b, kit.mech, pod2, cy0 + 0.04, s * zc, 0.58 * kx, hw * 1.52, 0.4 * k, { ch: 0.07 * k });
+    block(b, kit.armor2, pod2 - 0.08 * kx, cy0 + 0.11, s * zc, 0.54 * kx, hw * 1.67, 0.41 * k, { top: [0.79, 0.83], shift: [-0.048 * k, 0], ch: 0.077 * k });
+    radiator2(b, kit, [pod2 - 0.115 * kx, cy0 + 0.52 * k, s * zc], 0.163 * k);
+    hose(b, kit, [pod2 - 0.16 * kx, cy0 + 0.25, s * zc], [rX1, cy0 + 0.24, s * Z(0.4)], 0.042 * k, 0.2);
     for (const bx3 of [sx - cl * 0.3, sx + cl * 0.25]) beam(b, kit.mech, [bx3, y0 + 0.3, s * cW * 0.45], [bx3, y0 + 0.3, s * (zc - hw + 0.02)], 0.09 * k, 0.12 * k);
     piston(b, kit, [sx - cl * 0.05, y0 + 0.46, s * cW * 0.47], [sx - cl * 0.05, y0 + 0.5, s * (zc - hw * 0.9)], 0.025 * k, 0.5, fine);
     smokeLaunchers(b, kit, frame([sx + cl * 0.42, pTop, s * (zc + hw * 0.5)], [0, 1, 0], [Math.cos(0.45), 0, s * Math.sin(0.45)]), 3, 0.028 * k);
@@ -44122,22 +45182,26 @@ function juggernaut(c) {
   b.cylb(kit.joint, 0.72 * k, 0.03 * k, 8e-3 * k, [mx, d2 + 0.035 * k, 0], "y", 18);
   const P = d2 + 0.07 * k;
   both((s) => {
-    const shoulder = frame([-0.27 * kx, d1 - 0.01 * k, s * 1.61 * kz], [0, 1, 0]);
-    armorPlate(b, kit, kit.armor2, shoulder, rectP(1.24 * kx, 0.43 * kz, 0.08 * k), 0.065 * k);
-    const lid = sub2(shoulder, 0.35 * kx, 0.094 * k, 0);
-    armorPlate(b, kit, kit.panel, lid, rectP(0.49 * kx, 0.39 * kz, 0.07 * k), 0.066 * k);
-    recessPanel(
-      b,
-      kit,
-      sub2(shoulder, -0.2 * kx, 0.094 * k, 0, 0, Math.PI / 2, 0),
-      0.35 * kz,
-      0.68 * kx,
-      0.06 * k,
-      { slats: 9, frame: kit.joint, slatMat: kit.armor2 }
-    );
-    for (const z of [-0.08, 0.08]) {
-      b.g(bevBox(0.035 * k, 0.04 * k, 0.12 * kz, 4e-3), kit.hot, sub2(lid, 0.245 * kx, 0.06 * k, z * kz));
-    }
+    const scale = [kx, k, s * kz], root = [0, d1, 0];
+    castShell(b, kit.armor2, root, scale, [
+      [-1.274, -0.04, 0.237, 0.146, 1.487],
+      [-0.911, -0.081, 0.367, 0.263, 1.667],
+      [-0.487, -0.105, 0.332, 0.284, 1.699],
+      [0.031, -0.02, 0.214, 0.25, 1.679],
+      [0.393, -0.01, 0.158, 0.207, 1.584],
+      [0.797, -0.028, 0.095, 0.143, 1.217],
+      [1.061, -0.052, 0.049, 0.083, 0.861]
+    ]);
+    castShell(b, kit.shell, root, scale, [
+      [-0.211, 0.14, 0.239, 0.151, 1.686],
+      [0.026, 0.127, 0.319, 0.223, 1.679],
+      [0.362, 0.096, 0.241, 0.233, 1.552],
+      [0.709, 0.054, 0.149, 0.172, 1.296],
+      [0.979, 0.025, 0.077, 0.072, 0.949]
+    ]);
+    const inlet = frame([-0.667 * kx, d1 + 0.345 * k, s * 1.691 * kz], [0.087, 1, 0], [0, 0, 1]);
+    recessPanel(b, kit, inlet, 0.362 * kz, 0.605 * kx, 0.074 * k, { slats: 7, frame: kit.joint, slatMat: kit.armor });
+    beam(b, kit.joint, [0.294 * kx, d1 + 0.213 * k, s * 1.709 * kz], [0.854 * kx, d1 + 0.072 * k, s * 1.184 * kz], 0.057 * k, 0.063 * k);
     piston(b, kit, [0.76 * kx, d1 + 0.04 * k, s * 0.48 * kz], [0.19 * kx, d2 - 0.03 * k, s * 0.56 * kz], 0.048 * k, 0.6, fine);
   });
   const pw = yt * 0.78;
@@ -44194,17 +45258,61 @@ function juggernaut(c) {
       armorPlate(t, kit, kit.armor2, frame([-0.12 * k, 0.6 * k, s * (wz + 0.26 * k)], [0, 0.18, s], [1, 0, 0]), trapP(1.1 * k, 0.44 * k, 0.34 * k, 0.06 * k), 0.04 * k, { standoff: 0.015 * k, gap: 0.03 * k });
       pbox4(t, kit.glow, 0.7 * k, 0.03 * k, 0.02 * k, -0.12 * k, 0.33 * k, s * (wz + 0.282 * k));
       block(t, kit.armor2, 0.62 * k, 0.12 * k, z, 0.24 * k, 0.3 * k, 0.5 * k, { top: [0.3, 0.7], shift: [-0.08 * k, 0], ch: 0.06 * k, bev: 0.012 * k });
+      const axis = s > 0 ? "z" : "-z";
+      t.cylb(kit.mech, 0.214 * k, 0.127 * k, 0.022 * k, [0.14 * k, 0.59 * k, s * 1.21 * k], axis, 16);
+      t.cylb(kit.joint, 0.176 * k, 0.045 * k, 0.01 * k, [0.14 * k, 0.59 * k, s * 1.332 * k], axis, 16);
+      t.cyl(kit.armor, 0.142 * k, 0.124 * k, 0.048 * k, [0.14 * k, 0.59 * k, s * 1.37 * k], axis, 8);
+      t.cyl(kit.steel, 0.048 * k, 0.043 * k, 0.019 * k, [0.14 * k, 0.59 * k, s * 1.411 * k], axis, 6);
+      block(t, kit.shell, 0.5 * k, 0.38 * k, s * 1.114 * k, 0.38 * k, 0.22 * k, 0.53 * k, { top: [0.62, 0.72], shift: [-0.145 * k, -s * 0.065 * k], ch: 0.05 * k, bev: 0.035 * k, bot: 0.035 * k });
+      piston(t, kit, [-0.72 * k, 0.48 * k, s * 1.28 * k], [-0.045 * k, 0.65 * k, s * 1.31 * k], 0.043 * k);
       t.cylb(kit.joint, 0.13 * k, 0.12 * k, 0.015 * k, [hp0[0] - 0.02 * k, hp0[1] - 0.06 * k, s > 0 ? z - 0.29 * k : z + 0.17 * k], "z", 12);
       t.cyl(kit.mech, 0.06 * k, 0.06 * k, 0.36 * k, [hp0[0] - 0.02 * k, hp0[1] - 0.06 * k, s > 0 ? 0.36 * k : -0.72 * k], "z", 8);
     });
     block(t, kit.armor2, -0.5 * k, 0.3 * k, wz, 0.62 * k, 0.6 * k, WT - 0.34 * k, { top: [0.9, 0.9], ch: 0.1 * k, bev: 0.02 * k });
     block(t, kit.mech, -0.5 * k, WT - 0.06 * k, wz, 0.46 * k, 0.46 * k, 0.04 * k, { ch: 0.08 * k, bev: 0.01 * k });
     block(t, kit.armor2, -0.42 * k, WT, -wz, 0.3 * k, 0.26 * k, 0.12 * k, { top: [0.8, 0.8], ch: 0.04 * k, bev: 0.012 * k });
-    pbox4(t, kit.lamp, 0.012 * k, 0.04 * k, 0.16 * k, -0.265 * k, WT + 0.07 * k, -wz);
+    sight(t, kit, [-0.39 * k, WT + 0.116 * k, -wz], 0.21 * k);
     antenna(t, kit, -0.6 * k, WT, -wz - 0.06 * k, 0.8 * k, 8e-3 * k, [-0.2, 0, 0]);
+    block(t, kit.joint, -0.731 * k, 0.374 * k, 0, 0.639 * k, 1.19 * k, 0.123 * k, { ch: 0.084 * k, bev: 0.019 * k });
+    both((s) => {
+      const z = s * 0.295 * k;
+      block(
+        t,
+        kit.armor2,
+        -0.803 * k,
+        0.477 * k,
+        z,
+        0.63 * k,
+        0.55 * k,
+        0.198 * k,
+        { top: [0.79, 0.84], shift: [-0.045 * k, 0], ch: 0.072 * k, bev: 0.026 * k }
+      );
+      block(t, kit.armor, -0.842 * k, 0.663 * k, z, 0.417 * k, 0.406 * k, 0.057 * k, { ch: 0.047 * k, bev: 0.016 * k });
+      if (s < 0) crewHatch(t, kit, frame([-0.85 * k, 0.717 * k, z], [0, 1, 0]), 0.163 * k, fine);
+      else recessPanel(t, kit, frame([-0.85 * k, 0.72 * k, z], [0, 1, 0]), 0.28 * k, 0.32 * k, 0.052 * k, { slats: 5, frame: kit.joint });
+      const lineZ = s * 0.57 * k;
+      piston(t, kit, [-1.175 * k, 0.58 * k, lineZ], [-0.41 * k, 0.842 * k, lineZ], 0.052 * k, 0.58);
+      t.cylb(kit.joint, 0.116 * k, 0.203 * k, 0.014 * k, [-0.419 * k, 0.842 * k, s * 0.558 * k], s > 0 ? "z" : "-z", 12);
+      block(
+        t,
+        kit.shell,
+        0.142 * k,
+        WT - 0.159 * k,
+        s * wz,
+        0.369 * k,
+        0.264 * k,
+        0.127 * k,
+        { top: [0.73, 0.86], shift: [-0.037 * k, 0], ch: 0.038 * k }
+      );
+      handrail(t, kit, [[0.024 * k, WT - 0.035 * k, s * wz], [0.186 * k, WT - 0.035 * k, s * wz]], 0.018 * k, 0.061 * k);
+    });
     block(t, kit.mech, -1.12 * k, 0.08 * k, 0, 0.36 * k, 1.1 * k, 0.5 * k, { top: [0.8, 0.9], shift: [-0.04 * k, 0], ch: 0.08 * k, bev: 0.015 * k });
     for (const f of [0.2, 0.32, 0.44]) pbox4(t, kit.plasma, 0.02 * k, 0.04 * k, 0.8 * k, -1.31 * k, f * k, 0);
-    both((s) => t.cyl(kit.hot, 0.05 * k, 0.05 * k, 0.015 * k, [-1.2 * k, 0.58 * k, s * 0.34 * k], "y", 8));
+    both((s) => {
+      t.cylb(kit.joint, 0.134 * k, 0.102 * k, 0.016 * k, [-1.19 * k, 0.562 * k, s * 0.317 * k], "y", 14);
+      t.cyl(kit.mech, 0.103 * k, 0.103 * k, 0.012 * k, [-1.19 * k, 0.662 * k, s * 0.317 * k], "y", 14);
+      t.cyl(kit.hot, 0.061 * k, 0.061 * k, 0.013 * k, [-1.19 * k, 0.673 * k, s * 0.317 * k], "y", 12);
+    });
   };
   if (!main) {
     const tb = new Bld(), g = new Group();
@@ -44269,18 +45377,6 @@ function mast(b, kit, x, y, z, h, r = 0.05) {
   for (const f of [0.45, 0.72]) b.box(kit.metal, r * 0.8, r * 0.8, h * (0.42 - f * 0.25), x, y + h * f, z, r * 0.2);
   b.box(kit.metal, h * 0.14, r * 0.7, r * 0.7, x, y + h * 0.6, z, r * 0.2);
   b.cyl(kit.lamp, r * 1.3, r * 1.3, r * 1.6, [x, y + h, z], "y", 6);
-}
-function banner(b, kit, x, y, z, h, w, dir = -1) {
-  b.cyl(kit.steel, h * 0.016, h * 0.012, h, [x, y, z], "y", 6);
-  b.cyl(kit.lamp, h * 0.03, h * 0.03, h * 0.03, [x, y + h, z], "y", 6);
-  b.box(kit.metal, h * 0.03, h * 0.02, w * 1.1, x, y + h * 0.95, z + dir * w * 0.5, 4e-3);
-  const fh = h * 0.5, t = Math.max(0.012, h * 0.012);
-  const poly = [[0, 0], [w, 0], [w, fh * 0.8], [w * 0.5, fh * 0.62], [0, fh]];
-  const g = new Shape(poly.map(([px2, py2]) => new Vector2(px2, py2)));
-  const geo = new ExtrudeGeometry(g, { depth: t, bevelEnabled: false });
-  const m = new Matrix4().makeBasis(new Vector3(0, 0, dir), new Vector3(0, -1, 0), new Vector3(dir, 0, 0)).setPosition(x - t / 2 * dir, y + h * 0.94, z + dir * h * 0.02);
-  b.g(geo, kit.accent, m);
-  b.box(kit.hazard, t * 1.2, fh * 0.06, w * 0.9, x, y + h * 0.94 - fh * 0.2, z + dir * w * 0.5, 2e-3);
 }
 function reactor(b, kit, at2, r, axis = "y", ribs = 4) {
   const d = r * 0.5;
@@ -44542,6 +45638,28 @@ function leviathan(c) {
     return y + h;
   };
   const fwdY = bar(fwdX, 0.3 * v), aftY = bar(aftX, 0.42 * v);
+  both((s) => {
+    const z = 1.14 * kz * s;
+    const bow = [2.36 * kx, yt + 0.52 * v, s * 0.68 * kz];
+    const elbow = [0.91 * kx, yt + 0.29 * v, z];
+    const stern = [-2.23 * kx, yt + 0.28 * v, s * 1.03 * kz];
+    beam(b, kit.armor2, stern, elbow, 0.18 * k, 0.29 * v);
+    beam(b, kit.armor, elbow, bow, 0.26 * k, 0.32 * v);
+    piston(b, kit, [0.6 * kx, yt + 0.42 * v, s * 1.24 * kz], bow, 0.077 * k, 0.57, fine);
+    jointDrum(b, kit, bow, 0.134 * k, 0.235 * k, "z");
+    for (const x of [-1.76, -0.81, 0.1]) {
+      const at2 = s * (1.22 + x * 0.055) * kz;
+      armorPlate(
+        b,
+        kit,
+        kit.shell,
+        frame([x * kx, yt + 0.29 * v, at2], [0, 0.19, s]),
+        trapP(0.82 * kx, 0.366 * v, 0.29 * v, 0.078 * k),
+        0.097 * k
+      );
+      b.cylb(kit.joint, 0.055 * k, 0.48 * kx, 0.012 * k, [(x - 0.24) * kx, yt + 0.459 * v, at2], "x", 10);
+    }
+  });
   const aftBattery = c.mounts.some((m) => m.mod.kind === "weapon" && m.x < -kx);
   let t3;
   if (aftBattery) {
@@ -44713,7 +45831,19 @@ function broodmother(c) {
     rows.forEach(([hxr, fx2, fz2], i) => {
       for (const s of [-1, 1]) {
         const p = [hxr * kx, by, s * 1.12 * kz];
-        hips.push({ p, side: s, t: stance.thick * 1.05, foot: [fx2 * kx, 0, s * fz2 * kz], phase: i % 2 ^ (s > 0 ? 1 : 0) ? Math.PI : 0 });
+        hips.push({ p, side: s, t: stance.thick * 1.38, foot: [fx2 * kx, 0, s * fz2 * kz], phase: i % 2 ^ (s > 0 ? 1 : 0) ? Math.PI : 0 });
+        const joint = [p[0] + hxr * 0.21 * kx, by + 0.37 * k, s * 1.34 * kz];
+        jointDrum(b, kit, joint, 0.198 * k, 0.46 * k, "x");
+        piston(b, kit, [p[0] * 0.7, by + 0.61 * k, s * 0.84 * kz], joint, 0.094 * k, 0.56, true);
+        armorPlate(
+          b,
+          kit,
+          kit.shell,
+          frame(joint, [hxr * 0.34, 0.84, s * 0.6]),
+          trapP(0.67 * kx, 0.44 * kz, 0.72 * kz, 0.102 * k),
+          0.12 * k,
+          { standoff: 0.12 * k }
+        );
         block(b, kit.mech, p[0], by - 0.3 * k, s * 1 * kz, 0.4 * k, 0.4 * k, 0.5 * k, { top: [0.8, 0.8], ch: 0.08 * k });
         armorPlate(b, kit, kit.armor2, frame([p[0], by + 0.2 * k, s * 1.08 * kz], [0, 1, s * 0.5], [1, 0, 0]), rectP(0.46 * k, 0.36 * k, 0.08 * k), 0.05 * k, { standoff: 0.02 * k });
       }
@@ -44825,6 +45955,11 @@ function buildHowdah(t, c, ts, fine) {
     both((s) => glow(t, kit, rx - 0.1, ry - 0.3, s * 0.5, 0.6, 0.05, 0.04, void 0, kit.plasma));
     glow(t, kit, rx - 0.78, 1.2, 0, 0.05, 0.4, 0.5, void 0, kit.plasma);
   } else {
+    director(t, kit, -2.11, 1.28, 0, 0.32);
+    both((s) => {
+      intercooler(t, kit, -1.45, 0.918, s * 0.67, 1.48, 0.48, 0.42);
+      piston(t, kit, [-2.25, 1.09, s * 0.58], [-0.81, 1.17, s * 1.26], 0.088, 0.61, fine);
+    });
     block(t, kit.armor, -2.1, 0.85, 0, 1.3, 1.3, 0.45, { top: [0.7, 0.7], ch: 0.25, bev: 0.04 });
   }
   if (ts.armed(4)) {
@@ -44942,8 +46077,25 @@ function titanWalker(c) {
     planLoftT(t, kit.mech, ngonT(6, 0.8 * u, 0.8 * u, 0), [[ty1 - 0.4 * u, 1], [ty1 + 0.02 * u, 1]], [hx - 0.2 * u, hz]);
     planLoftT(t, kit.armor, cab, [[hy, 1], [hy + 0.45 * u, 0.98], [hy + 0.75 * u, 0.72, -0.1 * u]], [hx, hz]);
     both((s) => glow(t, kit, hx + 0.6 * u, hy + 0.33 * u, hz + s * 0.2 * u, 0.08 * u, 0.1 * u, 0.4 * u, [0, s * 0.55, s * 0.25]));
-    armorPlate(t, kit, kit.armor2, frame([hx + 0.12 * u, hy + 0.75 * u, hz], [0.25, 1, 0], [1, 0, 0]), trapP(1.15 * u, 0.7 * u, 1.1 * u, 0.1 * u), pu, { standoff: pu * 0.5 });
-    t.box(kit.accent, 0.85 * u, 0.07 * u, 0.14 * u, hx - 0.05 * u, hy + 0.98 * u, hz, 0.02);
+    t.loft(kit.shell, [
+      [-0.86, 0.62, 0.12, 0.36],
+      [-0.53, 0.72, 0.25, 0.64],
+      [0.08, 0.72, 0.22, 0.69],
+      [0.63, 0.59, 0.13, 0.41],
+      [0.85, 0.51, 0.055, 0.2]
+    ].map(([x, y, h, w]) => ellRing(hx + x * u, hy + y * u, hz, h * u, w * u, 16, 3)));
+    both((s) => {
+      t.cylb(kit.joint, 0.28 * u, 0.24 * u, 0.04 * u, [hx - 0.23 * u, hy + 0.4 * u, hz + s * 0.52 * u], s > 0 ? "z" : "-z", 20);
+      piston(
+        t,
+        kit,
+        [hx - 0.22 * u, hy + 0.4 * u, hz + s * 0.69 * u],
+        [hx + 0.64 * u, hy + 0.16 * u, hz + s * 0.38 * u],
+        0.095 * u,
+        0.6,
+        fine
+      );
+    });
     latticeMast(t, kit, hx - 0.45 * u, hy + 0.62 * u, hz - 0.4 * u, 1.1 * u, 0.1 * u, 0.4);
     if (armed(0) && !fist2) {
       jointDrum(t, kit, [-0.4 * u, Y0 + 2.2 * u, 1.75 * u], 0.75 * u, 0.7 * u, "z");
@@ -45028,7 +46180,8 @@ function titanWalker(c) {
     }
     for (const [dx, dy] of [[0.3, 0.4], [-0.4, 0.4], [0, 1.3]]) stowBox(t, kit, frame([bpX + dx * u, Y0 + dy * u, 1.6 * u], [0, 0, 1], [1, 0, 0]), 0.7 * u, 0.28 * u, 0.75 * u, dy > 1 ? kit.shell : kit.armor2);
     ladder(t, kit, [bpX - 0.97 * u, Y0 + 0.45 * u, 0.5 * u], [bpX - 0.97 * u, bpT, 0.5 * u], 0.36 * u, [0, 0, 1], [-1, 0, 0], 0.05 * u);
-    banner(t, kit, bpX - 0.4 * u, bpT - 0.1 * u, -1.75 * u, 3.4 * u, 0.9 * u, -1);
+    both((s) => intercooler(t, kit, bpX, bpT - 0.13 * u, s * 0.83 * u, 1.85 * u, 1.23 * u, 0.54 * u, true));
+    arrayMast(t, kit, bpX - 0.38 * u, bpT, 0, 0.48 * u);
     if (armed(3)) {
       const [x, y, z] = base3(3);
       octBarbette(t, kit, x, bpT - 0.05 * u, z, 0.62 * u, y - bpT + 0.33 * u, { mat: kit.armor2, plates: false });
@@ -45400,7 +46553,7 @@ function makeLeg(g, kit, hip, o) {
   step(0, 0);
   return { step };
 }
-var liteLegs = (S, n, kind) => S < 4 && (S <= 1 || n > 6 || kind === "spider" && S <= 2 && n > 4);
+var liteLegs = (S, n, kind) => geoDetail() < 1 && S < 4 && (S <= 1 || n > 6 || kind === "spider" && S <= 2 && n > 4);
 var ORGANIC_LEGS = /* @__PURE__ */ new Set(["crab", "scorpion", "broodmother", "arachnid", "arachne", "mantis"]);
 var legStyleFor = (shape) => ORGANIC_LEGS.has(shape) ? "organic" : "mech";
 registerMobility(["legs", "titanlegs", "spider"], {
@@ -45535,15 +46688,15 @@ function blurDisc(R) {
 }
 function blade2(b, kit, R, chord, r0, m, pitch = 0.26) {
   const rings = [];
-  for (const f of [0, 0.3, 0.78, 1]) {
+  for (const f of [0, 0.3, 0.84, 0.94, 1]) {
     const z = r0 + (R - r0) * f, c = chord * (f < 0.3 ? 0.8 + f * 0.66 : 1 - 0.3 * (f - 0.3)), t = chord * 0.12 * (1 - 0.45 * f), a = pitch * (1 - 0.85 * f);
     const ca = Math.cos(a), sa = Math.sin(a);
     const pts = [[c * 0.5, 0], [c * 0.2, t], [-c * 0.35, t * 0.55], [-c * 0.5, 0], [-c * 0.35, -t * 0.35], [c * 0.2, -t * 0.55]];
-    rings.push(pts.map(([x, y]) => [x * ca - y * sa, x * sa + y * ca, z]));
+    rings.push(pts.map(([x, y]) => [x * ca - y * sa - chord * Math.max(0, f - 0.84) ** 2 * 26, x * sa + y * ca, z]));
   }
   b.loft(kit.trim, rings, true, true, m);
   b.g(new BoxGeometry(chord * 0.75, chord * 0.32, (R - r0) * 0.1), kit.metal, m.clone().multiply(mtx([0, 0, r0 + (R - r0) * 0.03])));
-  b.g(new BoxGeometry(chord * 0.9, chord * 0.1, (R - r0) * 0.06), kit.hazard, m.clone().multiply(mtx([chord * 0.05, 0, R - (R - r0) * 0.04], [0, 0, pitch * 0.15])));
+  b.g(new BoxGeometry(chord * 0.52, chord * 0.36, r0 * 0.74), kit.mech, m.clone().multiply(mtx([0, 0, r0 * 0.76])));
 }
 function rotorHead(kit, R, n, spinners, parent, at2, spd, tail = false) {
   const g = new Group();
@@ -45608,12 +46761,16 @@ function buildLift(root, kit, lift) {
         root.add(frame3);
         const fb = new Bld();
         const h = r * 0.5, R1 = r * 1.28;
-        const sg = r < 0.16 ? 12 : 18;
+        const sg = r < 0.16 ? 28 : 36;
         fb.lathe(kit.panel, [[r * 1.02, h * 0.4], [r, h * 0.28], [r, -h * 0.5], [R1 * 0.96, -h * 0.5], [R1, -h * 0.1], [R1 * 0.98, h * 0.35], [r * 1.14, h * 0.55], [r * 1.02, h * 0.4]], [0, 0, 0], "y", sg);
         fb.lathe(kit.hull, [[R1 * 0.9, -h * 0.12], [R1 * 1.012, -h * 0.12], [R1 * 1.012, h * 0.06], [R1 * 0.9, h * 0.06]], [0, 0, 0], "y", sg);
         fb.lathe(kit.trim, [[r * 0.995, h * 0.26], [r * 0.995, -h * 0.48]], [0, 0, 0], "y", sg);
         for (let i = 0; i < 3; i++) fb.g(new BoxGeometry(r * 0.08, h * 0.12, r * 1.95), kit.metal, mtx([0, -h * 0.32, 0], [0, i / 3 * Math.PI, 0]));
         fb.lathe(kit.metal, [[0, -h * 0.75], [r * 0.2, -h * 0.4], [r * 0.24, h * 0.1], [0, h * 0.3]], [0, 0, 0], "y", 8);
+        for (let i = 0; i < 6; i++) {
+          const a = i * Math.PI / 3;
+          fb.g(new BoxGeometry(r * 0.192, h * 0.674, r * 0.157), kit.metal, mtx([r * 1.21 * Math.cos(a), 0, r * 1.21 * Math.sin(a)], [0, -a, 0]));
+        }
         fb.mount(frame3);
         const fan = new Group();
         const bb = new Bld();
@@ -45630,14 +46787,13 @@ function buildLift(root, kit, lift) {
       }
       case "jet": {
         const len = l.len ?? r * 1.6;
-        b.lathe(kit.trim, [[r * 1.02, 0], [r * 1.12, len * 0.5], [r * 1.12, len], [0, len]], [x + len, y, z], "-x", 12);
+        b.lathe(kit.trim, [[r * 1.02, 0], [r * 1.12, len * 0.5], [r * 0.89, len], [r * 0.81, len], [r * 0.88, len * 0.46], [0, len * 0.46]], [x + len, y, z], "-x", 12);
         const np = r < 0.09 ? 10 : 14;
         for (let i = 0; i < np; i++) {
           const a = i / np * Math.PI * 2;
-          const m = new Matrix4().makeTranslation(x + len * 0.18, y, z).multiply(new Matrix4().makeRotationX(a)).multiply(new Matrix4().makeTranslation(0, r * 0.98, 0)).multiply(new Matrix4().makeRotationZ(0.1));
+          const m = new Matrix4().makeTranslation(x + len * 0.22, y, z).multiply(new Matrix4().makeRotationX(a)).multiply(new Matrix4().makeTranslation(0, r * 0.98, 0)).multiply(new Matrix4().makeRotationZ(Math.atan2(r * 0.23, len * 0.5)));
           b.g(new BoxGeometry(len * 0.62, r * 0.07, Math.PI * 2 * r / np * 1.02), kit.metal, m);
         }
-        b.lathe(kit.trim, [[r * 0.9, len * 0.85], [r * 0.9, -len * 0.02]], [x + len, y, z], "-x", 10);
         b.cyl(kit.hot, r * 0.7, r * 0.55, len * 0.02, [x + len * 0.62, y, z], "-x", 10);
         b.cylb(kit.hot, r * 0.42, len * 0.04, r * 0.01, [x + len * 0.45, y, z], "-x", 8);
         const fl = new Group();
@@ -45651,16 +46807,18 @@ function buildLift(root, kit, lift) {
       }
       case "grav": {
         const h = l.len ?? r * 0.7;
-        b.lathe(kit.panel, [[0, h * 0.5], [r * 0.7, h * 0.5], [r * 0.95, h * 0.3], [r, 0], [r * 0.92, -h * 0.25], [r * 0.74, -h * 0.36], [0, -h * 0.36]], [x, y, z], "y", 16);
+        b.lathe(kit.panel, [[0, -h * 0.36], [r * 0.74, -h * 0.36], [r * 0.92, -h * 0.25], [r, 0], [r * 0.95, h * 0.3], [r * 0.7, h * 0.5], [0, h * 0.5]], [x, y, z], "y", 16);
         b.cylb(kit.trim, r * 1.03, h * 0.16, h * 0.04, [x, y - h * 0.12, z], "y", 16);
         b.lathe(kit.glow, [[0, -h * 0.5], [r * 0.6, -h * 0.4], [r * 0.7, -h * 0.36], [0, -h * 0.36]], [x, y, z], "y", 14);
         b.cyl(kit.metal, r * 0.22, r * 0.22, h * 0.12, [x, y + h * 0.5, z], "y", 8);
         const ring4 = new Group();
         ring4.position.set(x, y - h * 0.28, z);
         const rb = new Bld();
+        rb.lathe(kit.joint, [[r * 1.14, h * 0.036], [r * 1.14, -h * 0.036], [r * 1.24, -h * 0.036], [r * 1.24, h * 0.036], [r * 1.14, h * 0.036]], [0, 0, 0], "y", 30);
         const nf = 6;
         for (let i = 0; i < nf; i++) {
           const a = i / nf * Math.PI * 2, cx = Math.cos(a) * r * 1.22, cz = Math.sin(a) * r * 1.22;
+          rb.g(new BoxGeometry(r * 0.46, h * 0.114, r * 0.12), kit.joint, mtx([cx * 0.82, 0, cz * 0.82], [0, -a, 0]));
           rb.g(new BoxGeometry(r * 0.42, h * 0.12, r * 0.14), kit.trim, mtx([cx, 0, cz], [0, -a + Math.PI / 2, 0]));
           rb.g(new BoxGeometry(r * 0.08, h * 0.14, r * 0.08), kit.glow, mtx([cx, 0, cz], [0, -a, 0]));
         }
@@ -45814,20 +46972,37 @@ function canopy(b, kit, x0, x1, yb, w, h, o = {}) {
     const f = rake + (0.86 - rake) * i / (n + 1);
     hoop(f, 0.98 - (f - 0.6) * 0.6 * +(f > 0.6), 1, t);
   }
-  bx2(b, fm, L * (1 - rake) * 0.9, t * 0.6, t * 0.9, x0 - L * (rake + (1 - rake) * 0.45), yb + h + 4e-3, cz);
-  for (const s of [-1, 1]) bx2(b, fm, L * 1.02, t * 0.9, t * 1.1, x0 - L / 2, yb + t * 0.3, cz + s * (w * 0.9));
+  const crest = prof2.map(([f, hh]) => [x0 - f * L, yb + h * hh, cz]);
+  for (let i = 1; i < crest.length; i++) b.strut(fm, crest[i - 1], crest[i], t * 0.4, t * 0.4, 5);
+  for (const s of [-1, 1]) {
+    const sill = prof2.map(([f, , ww]) => [x0 - f * L, yb, cz + s * w * ww]);
+    for (let i = 1; i < sill.length; i++) b.strut(kit.joint, sill[i - 1], sill[i], t * 0.7, t * 0.7, 5);
+  }
+}
+function louvres(b, kit, x, y, z, l, w, count = 5) {
+  const t = Math.min(w * 0.09, l / count * 0.4);
+  bx2(b, kit.mech, l, t * 2, w, x, y, z);
+  if (geoDetail() < 1 && l < 0.2) return;
+  if (geoDetail() < 1) count = Math.min(count, 4);
+  const pitch = l / count;
+  for (let i = 0; i < count; i++) {
+    bx2(b, kit.joint, pitch * 0.65, t * 0.48, w * 0.94, x - l / 2 + pitch * (i + 0.5), y + t, z, [0, 0, 0.46]);
+  }
+  for (const side of [-1, 1]) bx2(b, kit.armor, l * 1.04, t * 2.6, t, x, y, z + side * w / 2);
 }
 function intake(b, kit, x, y, z, w, h, len, o = {}) {
   const mat = o.mat ?? kit.shell, ramp = o.ramp ?? 0.25, side = o.side ?? 0;
   const r = h * ramp;
   const sec2 = (xx, k, rk) => [[xx + rk, y - h / 2 * k, z - w / 2 * k], [xx + rk, y - h / 2 * k, z + w / 2 * k], [xx, y + h / 2 * k, z + w / 2 * k], [xx, y + h / 2 * k, z - w / 2 * k]];
-  b.loft(mat, [sec2(x, 1, -r), sec2(x - len * 0.5, 0.98, -r * 0.5), sec2(x - len, 0.82, 0)]);
+  b.loft(mat, [sec2(x, 1, -r), sec2(x - len * 0.5, 0.98, -r * 0.5), sec2(x - len, 0.82, 0)], false, true);
   const t = Math.min(w, h) * 0.12;
-  bx2(b, kit.mech, t * 1.1, h * 0.84, w * 0.84, x - t * 1.4 - r * 0.5, y, z, [0, 0, Math.atan2(r, h)]);
+  bx2(b, kit.mech, t * 1.1, Math.hypot(h, r) * 0.98, w * 0.98, x - t * 1.4 - r * 0.5, y, z, [0, 0, -Math.atan2(r, h)]);
   for (const s of [-1, 1]) {
     bx2(b, mat, t * 1.4, t, w + t * 0.4, x - (s < 0 ? r : 0) + t * 0.2, y + s * (h / 2 - t * 0.3), z);
-    bx2(b, mat, t * 1.4, h + t * 0.2, t, x - r * 0.5 + t * 0.2, y, z + s * (w / 2 - t * 0.3), [0, 0, Math.atan2(r, h)]);
+    bx2(b, mat, t * 1.4, Math.hypot(h, r) + t * 0.2, t, x - r * 0.5 + t * 0.2, y, z + s * (w / 2 - t * 0.3), [0, 0, -Math.atan2(r, h)]);
   }
+  if (geoDetail() >= 1) for (const k of [-0.22, 0, 0.22])
+    bx2(b, kit.joint, t, t * 0.34, w * 0.94, x - t * 0.7 - r * (0.5 - k), y + h * k, z);
   if (side && o.splitter !== false) {
     const pz2 = z + side * (w / 2 + t * 1.2);
     bx2(b, kit.joint, len * 0.55, h * 1.06, t * 0.35, x - len * 0.2 + t, y, pz2);
@@ -45836,8 +47011,12 @@ function intake(b, kit, x, y, z, w, h, len, o = {}) {
 }
 function roundIntake(b, kit, x, y, z, r, lipMat) {
   b.lathe(lipMat ?? kit.shell, [[r * 0.8, 0], [r, r * 0.12], [r * 1.02, r * 0.35], [r * 0.82, r * 0.38], [r * 0.78, r * 0.05]], [x - r * 0.3, y, z], "x", 12);
-  b.cyl(kit.mech, r * 0.8, r * 0.8, r * 0.04, [x - r * 0.42, y, z], "-x", 10);
-  b.lathe(kit.joint, [[0, 0], [r * 0.24, 0], [0, r * 0.3]], [x - r * 0.44, y, z], "x", 8);
+  b.cyl(kit.mech, r * 0.8, r * 0.8, r * 0.04, [x - r * 0.19, y, z], "-x", 10);
+  if (geoDetail() >= 1) for (let i = 0; i < 12; i++) {
+    const a = Math.PI * i / 6;
+    bx2(b, kit.joint, r * 0.07, r * 0.55, r * 0.06, x - r * 0.15, y + r * 0.48 * Math.cos(a), z + r * 0.48 * Math.sin(a), [a, 0, 0]);
+  }
+  b.lathe(kit.joint, [[0, 0], [r * 0.24, 0], [0, r * 0.3]], [x - r * 0.18, y, z], "x", 8);
 }
 function bladeAntenna(b, kit, x, y, z, h, down = false) {
   const s = down ? -1 : 1;
@@ -45874,8 +47053,9 @@ function foil(le, c, t, up = "y") {
   return [p(0, 0), p(0.1, 0.55), p(0.4, 1), p(0.8, 0.55), p(1, 0), p(0.8, -0.35), p(0.4, -0.6), p(0.1, -0.4)];
 }
 function stAt(st, s, key = 2) {
-  const a = Math.abs(s);
-  const v = (q2) => Math.abs(q2[key]);
+  const dir = st[st.length - 1][1] < st[0][1] ? -1 : 1;
+  const a = key === 2 ? Math.abs(s) : dir * s;
+  const v = (q2) => key === 2 ? Math.abs(q2[2]) : dir * q2[1];
   let i = 0;
   while (i < st.length - 2 && v(st[i + 1]) < a) i++;
   const p = st[i], q = st[i + 1];
@@ -45889,18 +47069,20 @@ function splitAt(st, z, key = 2) {
 }
 function wingSkin(b, mat, st, z0, z1, f0, f1, o = {}) {
   const up = o.up ?? "y", key = up === "y" ? 2 : 1;
-  const surf = o.bottom ? BOT : TOP, sg = o.bottom ? -1 : 1;
+  const sg = o.bottom || o.side === -1 ? -1 : 1, surf = sg < 0 ? BOT : TOP;
   const fs = [f0, ...TOP.map((p) => p[0]).filter((f) => f > f0 + 1e-3 && f < f1 - 1e-3), f1];
   const ring4 = (s) => {
-    const [lx, y, z, c, t] = stAt(st, s, key);
+    const [lx, y, z, c2, t] = stAt(st, s, key);
     const e = o.e ?? Math.max(2e-3, t * 0.06), th = o.th ?? Math.max(3e-3, t * 0.08);
     const pt = (f, d) => {
       const n = prof(surf, f) * t + sg * d;
-      return up === "y" ? [lx - f * c, y + n, z] : [lx - f * c, y, z + n * (o.side ?? 1)];
+      return up === "y" ? [lx - f * c2, y + n, z] : [lx - f * c2, y, z + n];
     };
     return [...fs.map((f) => pt(f, e + th)), ...fs.slice().reverse().map((f) => pt(f, e))];
   };
-  b.loft(mat, [ring4(z0), ring4(z1)]);
+  const a = key === 2 ? Math.abs(z0) : z0, c = key === 2 ? Math.abs(z1) : z1;
+  const between = st.map((q) => key === 2 ? Math.abs(q[2]) : q[1]).filter((v) => v > Math.min(a, c) + 1e-5 && v < Math.max(a, c) - 1e-5);
+  b.loft(mat, [z0, ...between, z1].map(ring4));
 }
 function aeroWing(b, kit, st, o = {}) {
   const s = Math.sign(st[st.length - 1][2]) || 1, zt = Math.abs(st[st.length - 1][2]), zr = Math.abs(st[0][2]);
@@ -45912,15 +47094,27 @@ function aeroWing(b, kit, st, o = {}) {
   } else b.loft(mat, st.map(([x, y, z, c, t]) => foil([x, y, z], c, t)));
   const gap = (z0, z1, f0, f1) => wingSkin(b, kit.mech, st, s * z0, s * z1, f0, f1, { th: 2e-3 });
   if (o.slat) {
-    gap(o.slat[0], o.slat[1], 0.13, 0.15);
+    const [a, c] = o.slat;
+    gap(a, c, 0.13, 0.15);
+    if (geoDetail() >= 1) for (let i = 0; i < 3; i++) {
+      const step = (c - a) / 3;
+      wingSkin(b, kit.armor, st, a + step * (i + 0.02), a + step * (i + 0.98), 8e-3, 0.126);
+    }
   }
   for (const [z0, z1] of o.flaps ?? []) {
+    if (geoDetail() >= 1 && z1 - z0 > 0.16) for (const k of [0.18, 0.82]) {
+      const [x, y, z, c, t] = stAt(st, z0 + k * (z1 - z0));
+      const r = Math.min(t * 0.55, c * 0.06);
+      const joint = [x - c * 0.74, y - t * 0.42, z];
+      b.strut(kit.armor, [x - c * 0.48, y - t * 0.3, z], joint, r * 0.45, r, 6);
+      b.strut(kit.joint, joint, [x - c * 1.06, y - t * 0.24, z], r, r * 0.26, 6);
+    }
     gap(z0, z1, 0.72, 0.745);
     wingSkin(b, mat, st, s * (z0 + 0.01), s * (z1 - 0.01), 0.75, 0.99, {});
     gap(z0, z0 + 0.012, 0.74, 1);
     gap(z1 - 0.012, z1, 0.74, 1);
   }
-  if (o.stripe) wingSkin(b, kit.accent, st, s * o.stripe[0], s * o.stripe[1], 0.04, 0.7, {});
+  if (o.stripe) wingSkin(b, kit.armor2, st, s * o.stripe[0], s * o.stripe[1], 0.04, 0.7, {});
   if (o.walk) {
     gap(zr + 0.01, o.walk, 0.2, 0.22);
     gap(zr + 0.01, o.walk, 0.55, 0.57);
@@ -45943,7 +47137,7 @@ function aeroFin(b, kit, st, o = {}) {
       const [a, c] = o.rudder;
       wingSkin(b, kit.mech, st, y0 + hgt * a, y0 + hgt * c, 0.7, 0.72, { up: "z", side, th: 2e-3 });
     }
-    if (o.band) wingSkin(b, kit.accent, st, y0 + hgt * o.band[0], y0 + hgt * o.band[1], 0.08, 0.68, { up: "z", side });
+    if (o.band) wingSkin(b, kit.armor2, st, y0 + hgt * o.band[0], y0 + hgt * o.band[1], 0.08, 0.68, { up: "z", side });
   }
   if (o.beacon) {
     const [lx, yy, z, c] = st[st.length - 1];
@@ -45999,8 +47193,6 @@ function load(c) {
   return cap > 0 ? w / cap : 0.6;
 }
 var out = (top, lift, seat) => ({ deckAt: () => -1, top, custom: true, seat, lift });
-var roundel = (b, s, x, y, z) => b.decal(s, s, x, y + 4e-3, z, atlasUV(3), 0);
-var chevron = (b, s, x, y, z) => b.decal(s, s, x, y + 4e-3, z, atlasUV(1), 0);
 function drone(c) {
   const { b, kit } = c;
   const Y = c.stance.y0, cy = Y + 0.12;
@@ -46010,7 +47202,13 @@ function drone(c) {
   panelBreak(b, kit, F, 0.09, 8e-3);
   panelBreak(b, kit, F, -0.08, 8e-3);
   sensorBall(b, kit, 0.13, F.bot(0.13) + 0.01, 0, 0.045);
-  bx2(b, kit.mech, 0.07, 8e-3, 0.08, -0.04, F.top(-0.04) + 6e-3, 0);
+  louvres(b, kit, -0.025, F.top(-0.025) + 0.011, 0, 0.092, 0.067);
+  b.box(kit.mech, 0.052, 0.074, 0.15, 0.203, cy - 0.016, 0, 0.012);
+  for (const z of [-0.036, 0.036]) {
+    const r = z < 0 ? 0.03 : 0.019;
+    b.cyl(kit.joint, r, r, 0.018, [0.222, cy - 0.018, z], "x", 10);
+    b.cyl(kit.glass, r * 0.8, r * 0.7, 5e-3, [0.24, cy - 0.018, z], "x", 10);
+  }
   b.cyl(kit.joint, 0.016, 0.016, 0.01, [0.06, F.top(0.06) + 4e-3, 0.05], "y", 8);
   b.strut(kit.steel, [-0.1, F.top(-0.1), -0.05], [-0.16, F.top(-0.1) + 0.2, -0.065], 5e-3, 3e-3, 4);
   aeroFin(b, kit, [[-0.13, F.top(-0.15) - 0.01, 0, 0.1, 0.014], [-0.19, F.top(-0.15) + 0.08, 0, 0.05, 8e-3]], { mat: kit.armor2 });
@@ -46019,14 +47217,16 @@ function drone(c) {
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
     const ex = sx * 0.27, ez = sz * 0.27;
     const a = [sx * 0.07, cy + 0.02, sz * 0.08], e = [ex, cy + 0.05, ez];
-    b.strut(kit.shell, a, e, 0.017, 0.014, 4);
-    b.strut(kit.mech, [a[0], a[1] - 0.012, a[2]], [e[0] * 0.92, e[1] - 0.014, e[2] * 0.92], 8e-3, 8e-3, 4);
-    if (sx > 0) bx2(b, kit.accent, 0.04, 0.01, 0.02, sx * 0.17, cy + 0.054, sz * 0.17, [0, -Math.atan2(sz, sx), 0]);
+    const pivot = [sx * 0.137, cy + 0.038, sz * 0.146];
+    b.strut(kit.armor2, a, pivot, 0.063, 0.042, 6);
+    b.strut(kit.shell, pivot, [ex * 0.73, e[1], ez * 0.73], 0.032, 0.025, 6);
+    b.strut(kit.joint, [sx * 0.046, cy - 0.014, sz * 0.113], [ex * 0.67, e[1], ez * 0.78], 0.014, 0.01, 6);
+    b.cyl(kit.mech, 0.024, 0.024, 0.086, [pivot[0], cy - 5e-3, pivot[2]], "y", 8);
+    b.cyl(kit.joint, 0.017, 0.014, 6e-3, [pivot[0], cy + 0.081, pivot[2]], "y", 6);
     b.strut(kit.joint, [ex * 0.42, cy - 0.04, ez * 0.42], [ex * 0.56, Y - 0.08, ez * 0.56], 7e-3, 5e-3, 4);
     lift.push({ kind: "duct", p: [ex, cy + 0.06, ez], r: 0.1, blades: 5, dir: sx * sz, roll: sz * 0.12, tilt: -sx * 0.08 });
   }
   for (const sz of [-1, 1]) b.strut(kit.joint, [0.15, Y - 0.08, sz * 0.15], [-0.15, Y - 0.08, sz * 0.15], 6e-3, 6e-3, 4);
-  roundel(b, 0.07, -0.05, F.top(-0.05) + 3e-3, 0);
   return out(cy + 0.2, lift, (m) => hang(c, m, F.bot(m.x) + 0.02, 0.7));
 }
 function gunship(c) {
@@ -46057,8 +47257,15 @@ function gunship(c) {
     const N = new Fuse([[0.26, ny, 0.06, 0.06], [0.2, ny, 0.085, 0.08], [-0.25, ny, 0.09, 0.085], [-0.46, ny + 0.01, 0.065, 0.06]], z, SEC_BOX);
     fuselage(b, kit.shell, N);
     panelBreak(b, kit, N, 0, 0.01);
-    bx2(b, kit.mech, 0.02, 0.1, 0.11, 0.265, ny, z);
-    bx2(b, kit.joint, 0.014, 0.07, 0.08, 0.275, ny, z);
+    intake(b, kit, 0.335, ny, z, 0.156, 0.144, 0.16, { side: -s });
+    louvres(b, kit, -0.136, ny + 0.089, z, 0.16, 0.085);
+    overSkin(b, kit.joint, N, -0.32, -0.46, 6e-3);
+    const cheek2 = new Fuse([[1.18, cy - 0.055, 0.034, 0.04], [0.88, cy - 0.01, 0.097, 0.069], [0.44, cy - 0.012, 0.104, 0.084], [0.23, cy - 0.03, 0.056, 0.055]], s * 0.162, SEC_JET);
+    fuselage(b, kit.shell, cheek2);
+    panelBreak(b, kit, cheek2, 0.73);
+    skinPanel(b, kit.armor2, cheek2, 0.69, 0.45, 4, 7);
+    bx2(b, kit.glass, 0.02, 0.045, 0.06, 1.184, cy - 0.05, s * 0.162);
+    b.strut(kit.joint, [-0.36, cy + 0.1, s * 0.13], [-0.9, cy + 0.08, s * 0.065], 0.048, 0.019, 6);
     b.cyl(kit.mech, 0.055, 0.05, 0.08, [-0.44, ny + 0.01, z], "-x", 8);
     b.cyl(kit.hot, 0.04, 0.04, 0.01, [-0.52, ny + 0.01, z], "-x", 8);
     soot(b, kit, F, -0.55, -1.1, s * 0.035, 0.03);
@@ -46080,10 +47287,9 @@ function gunship(c) {
   bladeAntenna(b, kit, 0.2, F.bot(0.2) + 5e-3, 0, 0.06, true);
   const my = F.top(0.05) + 0.06;
   b.lathe(kit.mech, [[0, -0.08], [0.11, -0.08], [0.09, 0.04], [0.05, 0.1], [0, 0.11]], [0.05, my, 0], "y", 8);
-  roundel(b, 0.14, -0.3, F.top(-0.3), 0);
-  chevron(b, 0.12, 0.25, F.top(0.25) + 2e-3, 0);
   const R = 1.12;
-  lift.push({ kind: "coax", p: [0.05, cy + 0.46, 0], r: R, blades: load(c) > 0.7 ? 4 : 3 });
+  b.cyl(kit.joint, 0.043, 0.036, 0.16, [0.05, my + 0.064, 0], "y", 10);
+  lift.push({ kind: "coax", p: [0.05, cy + 0.57, 0], r: R, blades: load(c) > 0.7 ? 4 : 3 });
   return out(cy + 0.5, lift, (m) => hang(c, m, under(sw, m.z) + 0.01));
 }
 function heavyheli(c) {
@@ -46102,11 +47308,10 @@ function heavyheli(c) {
   fuselage(b, kit.armor, F);
   for (const x of [1.45, 0.75, 0.05, -0.65, -1.3]) panelBreak(b, kit, F, x, 0.016);
   overSkin(b, kit.shell, F, 1.98, 1.86, 4e-3);
-  canopy(b, kit, 1.86, 1.48, F.top(1.7) - 0.12, 0.3, 0.14, { bows: 2, frame: kit.armor2, rake: 0.45 });
+  canopy(b, kit, 1.86, 1.48, F.top(1.7) - 0.09, 0.3, 0.23, { bows: 2, frame: kit.armor2, rake: 0.45 });
   sides((s) => bx2(b, kit.glass, 0.16, 0.08, 0.02, 1.78, cy - 0.12, s * 0.27, [0, -s * 0.5, 0]));
   skinPanel(b, kit.shell, F, 1.44, -1.88, 4, 7, 4e-3, 0.01);
   ribbon(b, kit.mech, [[0.9, F.top(0.9) + 0.016, 0], [-0.9, F.top(-0.9) + 0.016, 0]], 0.07, 0.07, 4e-3);
-  sides((s) => bx2(b, kit.accent, 0.08, 8e-3, 0.2, 0.1, F.top(0.1) + 0.02, s * 0.2));
   sides((s) => {
     const P = new Fuse([[0.55, cy - 0.17, 0.06, 0.06], [0.35, cy - 0.17, 0.14, 0.11], [-0.6, cy - 0.17, 0.14, 0.11], [-0.85, cy - 0.17, 0.07, 0.06]], s * 0.4, SEC_BOX);
     fuselage(b, kit.armor2, P);
@@ -46114,11 +47319,19 @@ function heavyheli(c) {
     aeroWing(b, kit, mirrorSt([[0.12, cy - 0.15, 0.48, 0.38, 0.05], [0.1, cy - 0.17, 0.78, 0.3, 0.04]], s), { mat: kit.armor });
     for (const x of [0.6, 0.15, -0.3]) bx2(b, kit.glass, 0.09, 0.08, 0.012, x, cy + 0.12, s * (F.w(x) + 3e-3));
     bx2(b, kit.mech, 0.3, 0.38, 8e-3, 1.1, cy - 0.02, s * (F.w(1.1) + 3e-3));
-    bx2(b, kit.hazard, 0.32, 0.03, 0.01, 1.1, cy + 0.19, s * (F.w(1.1) + 5e-3));
+    const dz = s * (F.w(1.1) + 0.015);
+    b.box(kit.shell, 0.27, 0.35, 0.036, 1.1, cy - 0.02, dz, 0.012);
+    bx2(b, kit.glass, 0.185, 0.103, 0.016, 1.1, cy + 0.075, dz + s * 0.02);
+    bx2(b, kit.joint, 0.086, 0.02, 0.024, 1.16, cy - 0.044, dz + s * 0.022);
+    for (const h of [-0.215, 0.185]) bx2(b, kit.joint, 0.68, 0.028, 0.048, 0.91, cy + h, dz);
+    b.strut(kit.joint, [0.9, F.top(0.9), s * 0.122], [-0.94, F.top(-0.94), s * 0.122], 0.032, 0.032, 8);
+    for (const x of [0.7, 0.32, -0.06, -0.44, -0.82]) {
+      bx2(b, kit.armor2, 0.048, 0.062, 0.094, x, F.top(x) + 0.012, s * 0.122);
+    }
+    if (!grav) louvres(b, kit, 0.146, F.top(0.146) + 0.01, s * 0.2, 0.74, 0.105, 10);
     gearDoors(b, kit, -0.15, F.bot(-0.15) + 4e-3, s * 0.4, 0.4, 0.14);
   });
   bx2(b, kit.mech, 0.04, 0.3, 0.5, -1.93, cy + 0.08, 0, [0, 0, -0.5]);
-  bx2(b, kit.hazard, 0.05, 0.04, 0.46, -1.92, cy - 0.06, 0, [0, 0, -0.5]);
   bx2(b, kit.lamp, 0.03, 0.03, 0.08, 1.96, cy - 0.12, 0);
   bladeAntenna(b, kit, 0.4, F.bot(0.4) + 5e-3, 0, 0.1, true);
   bladeAntenna(b, kit, -0.3, F.top(-0.3), 0.12, 0.1);
@@ -46137,15 +47350,16 @@ function heavyheli(c) {
       const N = new Fuse([[-0.58, ny, 0.07, 0.07], [-0.66, ny, 0.11, 0.11], [-1.25, ny, 0.11, 0.11], [-1.42, ny + 0.01, 0.075, 0.075]], z, SEC_BOX);
       fuselage(b, kit.shell, N);
       panelBreak(b, kit, N, -0.95, 0.014);
-      bx2(b, kit.mech, 0.02, 0.15, 0.15, -0.575, ny, z);
-      bx2(b, kit.joint, 0.012, 0.11, 0.11, -0.565, ny, z);
+      roundIntake(b, kit, -0.54, ny, z, 0.101);
+      overSkin(b, kit.joint, N, -1.23, -1.4);
+      louvres(b, kit, -0.81, N.top(-0.81), z, 0.19, 0.122);
       b.cyl(kit.mech, 0.07, 0.062, 0.06, [-1.42, ny + 0.01, z], "-x", 8);
       b.cyl(kit.hot, 0.05, 0.05, 0.01, [-1.48, ny + 0.01, z], "-x", 8);
       b.strut(kit.joint, [-0.9, ny - 0.09, z * 0.9], [-0.9, F.top(-0.9), z * 0.6], 0.016, 0.016, 4);
     }
     const n = load(c) > 0.75 ? 4 : 3;
-    lift.push({ kind: "rotor", p: [1.12, cy + 0.52, 0], r: 1.25, blades: n, dir: 1 });
-    lift.push({ kind: "rotor", p: [-1.6, cy + 0.98, 0], r: 1.25, blades: n, dir: -1 });
+    lift.push({ kind: "rotor", p: [1.12, cy + 0.72, 0], r: 1.25, blades: n, dir: 1 });
+    lift.push({ kind: "rotor", p: [-1.6, cy + 1.2, 0], r: 1.25, blades: n, dir: -1 });
   } else {
     const H = new Fuse([[0.45, cy + 0.33, 0.03, 0.2], [0.3, cy + 0.42, 0.12, 0.3], [-0.6, cy + 0.42, 0.12, 0.3], [-0.85, cy + 0.33, 0.03, 0.2]], 0, SEC_BOX);
     fuselage(b, kit.armor2, H);
@@ -46162,9 +47376,6 @@ function heavyheli(c) {
       lift.push({ kind: "grav", p: [x, cy - 0.12, s * 0.74], r: 0.27, len: 0.24, dir: s });
     }
   }
-  roundel(b, 0.22, 0.4, F.top(0.4) + 0.014, 0.2);
-  roundel(b, 0.22, 0.4, F.top(0.4) + 0.014, -0.2);
-  if (grav) chevron(b, 0.2, 1.3, F.top(1.3) + 0.016, 0);
   return out(cy + 0.6, lift, (m) => m.x > 1.2 ? hang(c, m, F.bot(m.x) + 0.02, 0.6) : hang(c, m, cy - 0.2));
 }
 function bomberhull(c) {
@@ -46188,8 +47399,16 @@ function bomberhull(c) {
   sides((s) => skinPanel(b, kit.shell, F, 1.6, -1.7, s > 0 ? 2 : 8, s > 0 ? 3 : 9, 4e-3, 0.01));
   skinPanel(b, kit.shell, F, 1.3, -1.85, 4, 7, 4e-3, 0.012);
   ribbon(b, kit.mech, F.xs(0.9, -1.5).map((x) => [x, F.top(x) + 0.017, 0]), 0.05, 0.05, 3e-3);
-  for (const x of [0.55, 0.42]) bx2(b, kit.accent, 0.06, 8e-3, 0.36, x, F.top(x) + 0.02, 0);
-  canopy(b, kit, 1.88, 1.5, F.top(1.7) - 0.1, 0.24, 0.13, { bows: 2, frame: kit.armor2, rake: 0.5 });
+  canopy(b, kit, 1.933, 1.42, F.top(1.7) - 0.047, 0.285, 0.265, { bows: 2, frame: kit.joint, rake: 0.447 });
+  sensorBall(b, kit, 1.768, F.bot(1.768) + 0.02, 0, 0.122);
+  b.box(kit.mech, 0.306, 0.066, 0.45, 1.274, cy + 0.41, 0, 0.021);
+  b.box(kit.armor, 0.264, 0.044, 0.38, 1.274, cy + 0.45, 0, 0.02);
+  for (const x of [0.631, 0.076, -0.479, -1.034]) {
+    const y = F.top(x) + 0.021;
+    b.box(kit.mech, 0.514, 0.061, 0.314, x, y, 0, 0.02);
+    b.box(kit.joint, 0.416, 0.068, 0.235, x, y + 0.016, 0, 0.025);
+    b.box(kit.armor, 0.324, 0.073, 0.194, x + 0.024, y + 0.032, 0, 0.023);
+  }
   const BR = new Fuse([[1.58, F.top(1.45) + 0, 0.03, 0.28], [1.45, F.top(1.45) + 0.06, 0.07, 0.36], [1.1, F.top(1.1) + 0.04, 0.06, 0.34], [0.95, F.top(0.95), 0.02, 0.3]], 0, SEC_BOX);
   fuselage(b, kit.armor2, BR);
   gearDoors(b, kit, 0.1, F.bot(0.1) + 4e-3, 0, 1.3, 0.5);
@@ -46206,6 +47425,24 @@ function bomberhull(c) {
   sides((s) => {
     aeroWing(b, kit, mirrorSt([[1.12, cy, 0.5, 0.36, 0.06], [1.12, front[1] - 0.04, 0.8, 0.3, 0.05]], s), { mat: kit.shell });
     aeroWing(b, kit, mirrorSt([[-0.88, cy + 0.08, 0.4, 0.5, 0.07], [-0.95, rear[1] - 0.04, 0.78, 0.36, 0.05]], s), { mat: kit.shell, flaps: [[0.45, 0.75]] });
+    for (const [x, y, z] of [front, rear]) {
+      const axis = s > 0 ? "z" : "-z";
+      b.cyl(kit.joint, 0.126, 0.086, 0.22, [x, y, s * (z - 0.49)], axis, 12);
+      b.cyl(kit.armor2, 0.115, 0.115, 0.06, [x, y, s * (z - 0.382)], axis, 12);
+      b.strut(kit.joint, [x - 0.22, y + 0.025, s * 0.51], [x, y + 0.05, s * 0.74], 0.04, 0.025, 6);
+    }
+    const flank = new Fuse([[0.868, cy - 0.02, 0.091, 0.09], [0.612, cy + 0.015, 0.173, 0.156], [-0.526, cy + 0.018, 0.183, 0.129], [-0.824, cy + 0.06, 0.067, 0.06]], s * 0.663, SEC_BOX);
+    fuselage(b, kit.armor2, flank);
+    for (const x of [0.527, -0.231]) {
+      overSkin(b, kit.joint, flank, x + 0.044, x - 0.044, 0.014);
+    }
+    louvres(b, kit, 0.131, flank.top(0.131), s * 0.689, 0.492, 0.173, 7);
+    b.strut(kit.steel, [0.944, cy + 0.331, s * 0.203], [-1.271, cy + 0.355, s * 0.194], 0.024, 0.024, 8);
+    const duct = new Fuse([[0.84, cy + 0.222, 0.078, 0.096], [0.6, cy + 0.23, 0.158, 0.16], [-0.65, cy + 0.258, 0.15, 0.135], [-1.29, cy + 0.226, 0.1, 0.114]], s * 0.366, SEC_BOX);
+    fuselage(b, kit.armor, duct);
+    intake(b, kit, 0.95, cy + 0.24, s * 0.366, 0.215, 0.19, 0.36);
+    for (const x of [0.46, -0.1, -0.66]) panelBreak(b, kit, duct, x);
+    louvres(b, kit, -0.388, duct.top(-0.388), s * 0.366, 0.385, 0.15, 7);
     soot(b, kit, F, -1.3, -1.9, s * 0.2, 0.05);
     if (!grav) {
       lift.push({ kind: "duct", p: [front[0], front[1], s * front[2]], r: 0.29, blades: 7, dir: s, tilt: 0.14 });
@@ -46216,9 +47453,6 @@ function bomberhull(c) {
       if (load(c) > 0.75) lift.push({ kind: "grav", p: [-0.4, cy - 0.32, s * 0.42], r: 0.2, len: 0.16, dir: s });
     }
   });
-  roundel(b, 0.28, 0.25, over(mw, 0.82), 0.82);
-  roundel(b, 0.28, 0.25, over(mw, 0.82), -0.82);
-  chevron(b, 0.26, 1.2, F.top(1.2) + 0.02, 0);
   return out(cy + 0.5, lift, (m) => m.x > 1 ? hang(c, m, cy - 0.3, 0.6) : hang(c, m, cy - 0.14));
 }
 function carrier(c) {
@@ -46239,9 +47473,12 @@ function carrier(c) {
   spinePanel(b, kit.shell, K, 1.5, -1.85, 4e-3, 0.012);
   ribbon(b, kit.mech, K.xs(1.4, -1).map((x) => [x, deckY(x) + 0.017, 0]), 0.12, 0.12, 3e-3);
   for (const x of [1.2, 0.6, 0, -0.6]) bx2(b, kit.lamp, 0.1, 8e-3, 0.02, x, deckY(x) + 0.022, 0);
-  chevron(b, 0.36, 1.25, deckY(1.25) + 0.02, 0);
-  bx2(b, kit.hazard, 0.06, 8e-3, 0.6, -1.8, deckY(-1.8) + 0.02, 0);
-  bx2(b, kit.mech, 0.06, 0.2, 0.42, 1.86, cy + 0.02, 0, [0, 0, 0.4]);
+  overSkin(b, kit.joint, K, 1.875, 1.692, 0.016);
+  bx2(b, kit.mech, 0.076, 0.148, 0.366, 1.976, cy, 0);
+  for (const z of [-0.112, 0, 0.112]) {
+    b.cyl(kit.joint, 0.057, 0.048, 0.052, [2, cy, z], "x", 10);
+    b.cyl(kit.glass, 0.041, 0.039, 9e-3, [2.052, cy, z], "x", 10);
+  }
   bx2(b, kit.lamp, 0.03, 0.03, 0.36, 1.9, cy + 0.14, 0, [0, 0, 0.4]);
   const ws = [[1.1, cy - 0.06, 0.5, 2.6, 0.36], [0.2, cy - 0.02, 1.9, 1.62, 0.24], [-0.4, cy + 0.04, 2.7, 1.05, 0.18]];
   sides((s) => {
@@ -46253,7 +47490,29 @@ function carrier(c) {
     const SR = new Fuse([[0.95, cy + 0.12, 0.02, 0.12], [0.75, cy + 0.27, 0.15, 0.17], [-1.35, cy + 0.27, 0.15, 0.17], [-1.55, cy + 0.15, 0.03, 0.12]], s * 0.72, SEC_BOX);
     fuselage(b, kit.shell, SR);
     for (const x of [0.3, -0.4, -1]) panelBreak(b, kit, SR, x, 0.016);
-    for (const x of [0.5, 0, -0.6]) bx2(b, kit.mech, 0.14, 0.01, 0.1, x, SR.top(x) + 4e-3, s * 0.72);
+    for (const x of [0.51, -0.045, -0.68]) louvres(b, kit, x, SR.top(x), s * 0.72, 0.31, 0.18);
+    const hz = s * 1.148;
+    const hangar = new Fuse([[0.706, cy + 0.094, 0.095, 0.174], [0.416, cy + 0.142, 0.153, 0.233], [-0.746, cy + 0.164, 0.152, 0.214], [-1.464, cy + 0.07, 0.083, 0.144]], hz, SEC_BOX);
+    fuselage(b, kit.armor2, hangar);
+    intake(b, kit, 0.821, cy + 0.099, hz, 0.401, 0.245, 0.378, { ramp: 0.392, mat: kit.joint });
+    for (const x of [0.33, -0.342, -0.851]) overSkin(b, kit.joint, hangar, x + 0.028, x - 0.028, 0.014);
+    louvres(b, kit, -0.585, hangar.top(-0.585), hz, 0.338, 0.221);
+    const bridge = mirrorSt(ws, s);
+    for (const z of [1.48, 1.772]) {
+      wingSkin(b, kit.mech, bridge, z, z + 0.273, 0.288, 0.714);
+      wingSkin(b, kit.armor, bridge, z + 0.021, z + 0.252, 0.306, 0.695, { th: 0.041 });
+      wingSkin(b, kit.joint, bridge, z + 0.064, z + 0.206, 0.556, 0.668, { e: 0.06, th: 0.014 });
+    }
+    for (const z of [0.195, 0.304]) ribbon(b, kit.joint, K.xs(1.1, -1.3).map((x) => [x, deckY(x) + 0.018, s * z]), 0.014, 0.014, 0.012);
+    for (const z of [1.29, 2.21]) {
+      const [le, y, chord, thick] = at(ws, z);
+      wingSkin(b, kit.armor2, mirrorSt(ws, s), z - 0.046, z + 0.046, 0.06, 0.91);
+      b.strut(kit.joint, [le - chord * 0.24, y + thick * 0.76, s * z], [le - chord * 0.65, y + thick * 0.72, s * z], 0.054, 0.048, 8);
+    }
+    for (const [x, z, y] of [[1.2, 0.7, -0.42], [-1.45, 1.15, -0.38], [-0.75, 2.72, -0.3]]) {
+      b.strut(kit.armor2, [x + 0.12, cy, s * (z - 0.24)], [x, cy + y, s * z], 0.15, 0.18, 8);
+      b.cyl(kit.joint, 0.248, 0.162, 0.138, [x, cy + y, s * z], "y", 12);
+    }
     b.cyl(kit.mech, 0.13, 0.11, 0.06, [-1.95, cy + 0.04, s * 0.2], "-x", 10);
     b.cyl(kit.hot, 0.11, 0.09, 0.02, [-1.99, cy + 0.04, s * 0.2], "-x", 10);
   });
@@ -46266,10 +47525,13 @@ function carrier(c) {
   bx2(b, kit.shell, 0.4, 0.2, 0.3, tx - 0.06, ty + 0.48, tz);
   bx2(b, kit.glass, 0.04, 0.05, 0.24, tx + 0.15, ty + 0.5, tz);
   b.strut(kit.joint, [tx - 0.1, ty + 0.58, tz], [tx - 0.12, ty + 0.95, tz], 0.016, 0.01, 6);
-  bx2(b, kit.joint, 0.05, 0.06, 0.34, tx - 0.12, ty + 0.85, tz);
+  b.box(kit.armor, 0.094, 0.154, 0.438, tx - 0.12, ty + 0.85, tz, 0.024);
+  bx2(b, kit.mech, 0.016, 0.114, 0.386, tx - 0.07, ty + 0.85, tz);
+  for (const s of [-1, 1]) {
+    bx2(b, kit.joint, 0.29, 0.038, 0.13, tx - 0.055, ty + 0.42, tz + s * 0.18);
+    bladeAntenna(b, kit, tx - 0.15, ty + 0.431, tz + s * 0.184, 0.278);
+  }
   bx2(b, kit.lamp, 0.03, 0.03, 0.03, tx - 0.12, ty + 0.97, tz);
-  roundel(b, 0.5, -0.1, over(ws, 1.6) + 0.01, 1.6);
-  roundel(b, 0.5, -0.1, over(ws, 1.6) + 0.01, -1.6);
   const lift = [];
   for (const s of [-1, 1]) {
     lift.push({ kind: "grav", p: [1.2, cy - 0.42, s * 0.7], r: 0.3, len: 0.24, dir: s });
@@ -46303,9 +47565,18 @@ function interceptor(c) {
   for (const x of [0.5, 0.05, -0.4, -0.72]) panelBreak(b, kit, F, x, 8e-3);
   canopy(b, kit, 0.68, 0.3, F.top(0.5) - 0.025, 0.05, 0.07, { bows: 1 });
   pitot(b, kit, 1, cy - 5e-3, 0, 0.13, 4e-3);
-  sides((s) => intake(b, kit, 0.28, cy - 0.015, s * 0.15, 0.055, 0.08, 0.34, { side: -s }));
+  sides((s) => {
+    const strake = new Fuse([[0.32, cy + 0.029, 0.016, 0.024], [0.18, cy, 0.066, 0.063], [-0.31, cy, 0.065, 0.092], [-0.71, cy, 0.027, 0.038]], s * 0.116, SEC_JET);
+    fuselage(b, kit.armor, strake);
+    intake(b, kit, 0.305, cy - 0.012, s * 0.148, 0.088, 0.098, 0.26, { side: -s, ramp: 0.55 });
+    panelBreak(b, kit, strake, -0.096, 7e-3);
+    louvres(b, kit, 0.031, strake.top(0.031), s * 0.137, 0.14, 0.044);
+    b.strut(kit.armor2, [0.162, cy, s * 0.505], [-0.091, cy, s * 0.505], 0.019, 0.014, 8);
+  });
+  skinPanel(b, kit.armor, F, 0.25, -0.34, 4, 7);
+  louvres(b, kit, -0.495, F.top(-0.495), 0, 0.145, 0.056);
   skinPanel(b, kit.joint, F, -0.66, -0.9, 3, 8, 2e-3, 3e-3);
-  const ws = [[-0.25, cy - 0.02, 0.07, 0.48, 0.036], [0.15, cy + 0, 0.5, 0.17, 0.014]];
+  const ws = [[-0.11, cy - 0.02, 0.07, 0.64, 0.052], [-0.113, cy - 0.012, 0.23, 0.382, 0.036], [0.172, cy, 0.454, 0.266, 0.02], [0.135, cy, 0.504, 0.214, 0.014]];
   sides((s) => {
     aeroWing(b, kit, mirrorSt(ws, s), { tip: 0.42, flaps: [[0.13, 0.27], [0.28, 0.41]], stripe: [0.33, 0.37], lights: 0.012, slat: [0.12, 0.42] });
     aeroWing(b, kit, mirrorSt([[0.52, cy + 0.025, 0.07, 0.2, 0.016], [0.45, cy + 0.035, 0.22, 0.08, 8e-3]], s), { mat: kit.shell });
@@ -46313,9 +47584,6 @@ function interceptor(c) {
   });
   bladeAntenna(b, kit, -0.15, F.top(-0.15), 0, 0.04);
   gearDoors(b, kit, 0.1, F.bot(0.1) + 3e-3, 0, 0.3, 0.07);
-  roundel(b, 0.08, -0.08, over(ws, 0.3), 0.3);
-  roundel(b, 0.08, -0.08, over(ws, 0.3), -0.3);
-  chevron(b, 0.07, 0.15, F.top(0.15) + 2e-3, 0);
   const lift = [{ kind: "jet", p: [-0.95, cy, 0], r: 0.07, len: 0.12 }];
   return out(cy + 0.25, lift, (m) => hang(c, m, under(ws, m.z), 0.6));
 }
@@ -46339,7 +47607,9 @@ function strikejet(c) {
   sensorBall(b, kit, 1, F.bot(1) + 0.01, 0, 0.045);
   bladeAntenna(b, kit, 0.1, F.top(0.1), 0, 0.05);
   gearDoors(b, kit, 0.6, F.bot(0.6) + 4e-3, 0, 0.3, 0.1);
-  const ws = [[0.36, cy - 0.02, 0.12, 0.82, 0.07], [0.08, cy + 0.025, 1, 0.42, 0.03]];
+  const ws = [[0.72, cy - 0.02, 0.12, 1.32, 0.098], [0.36, cy, 0.45, 0.89, 0.078], [0.174, cy + 0.026, 0.84, 0.634, 0.046], [-0.02, cy + 0.107, 1.04, 0.39, 0.026]];
+  skinPanel(b, kit.armor, F, 0.426, -0.614, 4, 7);
+  louvres(b, kit, -0.067, F.top(-0.067) + 0.012, 0, 0.213, 0.115);
   const bz = 0.45;
   sides((s) => {
     aeroWing(b, kit, mirrorSt(ws, s), { tip: 0.88, slat: [0.54, 0.96], flaps: [[0.16, 0.37], [0.54, 0.86]], stripe: [0.72, 0.78], walk: 0.38, lights: 0.018 });
@@ -46351,9 +47621,12 @@ function strikejet(c) {
       [-1.1, cy + 0.02, 0.072, 0.067],
       [-1.42, cy + 0.02, 0.07, 0.065]
     ], s * bz, { kw: 0.42, lw: 0.86, ly: -0.62, chy: 0, sh: 0.86, shy: 0.58, tw: 0.42 });
-    fuselage(b, kit.shell, B);
-    b.lathe(kit.shell, [[0.04, 0], [0.058, 0.01], [0.06, 0.04], [0.045, 0.04]], [0.6, cy - 0.01, s * bz], "x", 10);
-    b.cyl(kit.mech, 0.046, 0.046, 0.01, [0.6, cy - 0.01, s * bz], "-x", 10);
+    fuselage(b, kit.armor, B);
+    roundIntake(b, kit, 0.638, cy - 0.01, s * bz, 0.091);
+    overSkin(b, kit.shell, B, 0.573, 0.289);
+    louvres(b, kit, 0.343, B.top(0.343) + 3e-3, s * bz, 0.153, 0.089);
+    skinPanel(b, kit.armor2, B, -0.531, -0.94, 4, 7);
+    aeroWing(b, kit, mirrorSt([[-0.65, cy + 0.01, bz, 0.67, 0.045], [-1.095, cy + 0.01, 0.71, 0.235, 0.022]], s), { mat: kit.armor, flaps: [[0.535, 0.696]] });
     for (const x of [0.2, -0.45, -0.95]) panelBreak(b, kit, B, x, 0.01);
     skinPanel(b, kit.joint, B, -1.12, -1.42, 3, 8, 2e-3, 3e-3);
     aeroFin(b, kit, [[-1.06, cy + 0.06, s * bz, 0.36, 0.024], [-1.26, cy + 0.36, s * bz, 0.18, 0.016]], { rudder: [0.12, 0.88], band: [0.55, 0.78] });
@@ -46389,9 +47662,6 @@ function strikejet(c) {
       );
     }
   }
-  roundel(b, 0.12, -0.12, over(ws, 0.72), 0.72);
-  roundel(b, 0.12, -0.12, over(ws, 0.72), -0.72);
-  chevron(b, 0.12, 0.25, F.top(0.25) + 2e-3, 0);
   const lift = [-1, 1].map((s) => ({ kind: "jet", p: [-1.46, cy + 0.02, s * bz], r: 0.065, len: 0.12 }));
   return out(cy + 0.4, lift, (m) => Math.abs(m.z) < 0.2 ? hang(c, m, F.bot(m.x) + 0.01, 0.65) : hang(c, m, under(ws, m.z), 0.6));
 }
@@ -46415,14 +47685,20 @@ function deltawing(c) {
   for (const x of [1.15, 0.5, -0.2, -0.85]) panelBreak(b, kit, F, x, 0.01);
   canopy(b, kit, 1.08, 0.64, F.top(0.86) - 0.03, 0.07, 0.09, { bows: 1 });
   pitot(b, kit, 1.48, cy, 0, 0.14, 5e-3);
-  intake(b, kit, 0.55, cy - 0.13, 0, 0.24, 0.1, 0.7, { ramp: 0.5 });
+  sides((s) => {
+    const shoulder = new Fuse([[0.53, cy + 0.081, 0.04, 0.074], [0.366, cy + 0.097, 0.085, 0.105], [-0.51, cy + 0.094, 0.074, 0.113], [-1.23, cy + 0.032, 0.063, 0.082]], s * 0.218, SEC_JET);
+    fuselage(b, kit.armor, shoulder);
+    intake(b, kit, 0.69, cy + 0.108, s * 0.218, 0.176, 0.144, 0.415, { ramp: 0.83, side: -s });
+    for (const x of [0.212, -0.58, -0.99]) panelBreak(b, kit, shoulder, x);
+    louvres(b, kit, 0.044, shoulder.top(0.044), s * 0.218, 0.212, 0.094);
+    overSkin(b, kit.joint, shoulder, -0.995, -1.23);
+    aeroFin(b, kit, [[0.016, cy + 0.039, s * 0.484, 0.854, 0.015], [-0.17, cy + 0.124, s * 0.484, 0.43, 9e-3]], { mat: kit.armor2 });
+    wingSkin(b, kit.armor, mirrorSt(ws, s), 0.338, 0.457, 0.526, 0.7, { th: 0.026 });
+  });
   gearDoors(b, kit, -0.25, cy - 0.11, 0, 0.4, 0.16);
   skinPanel(b, kit.joint, F, -1.05, -1.3, 3, 8, 2e-3, 3e-3);
   bladeAntenna(b, kit, 0.3, F.top(0.3), 0, 0.05);
   aeroFin(b, kit, [[-0.5, cy + 0.13, 0, 0.78, 0.04], [-1.06, cy + 0.62, 0, 0.27, 0.022]], { rudder: [0.1, 0.86], band: [0.55, 0.8], beacon: 0.02 });
-  roundel(b, 0.2, -0.45, over(ws, 0.5), 0.5);
-  roundel(b, 0.2, -0.45, over(ws, 0.5), -0.5);
-  chevron(b, 0.14, 0.35, F.top(0.35) + 2e-3, 0);
   const lift = [-1, 1].map((s) => ({ kind: "jet", p: [-1.33, cy + 0.02, s * 0.12], r: 0.075, len: 0.12 }));
   return out(cy + 0.6, lift, (m) => Math.abs(m.z) < 0.2 ? hang(c, m, cy - 0.18, 0.6) : hang(c, m, under(ws, m.z), 0.6));
 }
@@ -46438,23 +47714,30 @@ function stratobomber(c) {
       const wy = over(ws, z) - 0.04;
       const H = new Fuse([[x + 0.72 * k, wy, 0.01, 0.1 * k], [x + 0.5 * k, wy + 0.1 * k, 0.1 * k, 0.17 * k], [x - 0.3 * k, wy + 0.1 * k, 0.09 * k, 0.17 * k], [x - 0.7 * k, wy + 0.02 * k, 0.03 * k, 0.12 * k]], s * z, SEC_JET);
       fuselage(b, kit.shell, H);
-      intake(b, kit, x + 0.48 * k, wy + 0.17 * k, s * z, 0.24 * k, 0.07 * k, 0.4 * k, { ramp: 0.6 });
+      intake(b, kit, x + 0.648 * k, wy + 0.15 * k, s * z, 0.263 * k, 0.125 * k, 0.43 * k, { ramp: 0.49 });
+      panelBreak(b, kit, H, x, 0.016);
+      overSkin(b, kit.joint, H, x - 0.395 * k, x - 0.668 * k);
+      louvres(b, kit, x - 0.176 * k, H.top(x - 0.176 * k), s * z, 0.23 * k, 0.156 * k);
       ribbon(b, kit.joint, [[x - 0.66 * k, over(ws, z) + 2e-3, s * z], [x - 1.05 * k, over(ws, z) - 0.03, s * z]], 0.1 * k, 0.12 * k, 4e-3);
       lift.push({ kind: "jet", p: [x - 0.72 * k, wy + 0.04 * k, s * z], r: 0.085 * k, len: 0.1 });
     }
+    for (const z of [1.144, 1.317, 1.49]) {
+      const half = mirrorSt(ws, s);
+      wingSkin(b, kit.mech, half, z, z + 0.168, 0.525, 0.703);
+      wingSkin(b, kit.armor, half, z + 9e-3, z + 0.159, 0.532, 0.684, { th: 0.019 });
+    }
+    wingSkin(b, kit.armor2, mirrorSt(ws, s), 0.025, 0.312, 0.61, 0.96);
     if (load(c) > 0.85) lift.push({ kind: "jet", p: [-0.9, cy + 0.07, s * 1.3], r: 0.065, len: 0.1 });
   });
   const C = new Fuse([[1.75, cy + 0.02, 0.02, 0.06], [1.45, cy + 0.14, 0.13, 0.3], [1, cy + 0.17, 0.16, 0.36], [0.4, cy + 0.15, 0.12, 0.3], [-0.3, cy + 0.08, 0.05, 0.2]], 0, SEC_JET);
   fuselage(b, kit.shell, C);
   panelBreak(b, kit, C, 0.75, 0.014);
-  canopy(b, kit, 1.52, 1.18, C.top(1.35) - 0.06, 0.2, 0.08, { bows: 2, rake: 0.55 });
-  ribbon(b, kit.accent, [[0.6, C.top(0.6) + 2e-3, 0], [0, C.top(0) + 2e-3, 0]], 0.03, 0.03, 3e-3);
+  canopy(b, kit, 1.52, 1.085, C.top(1.35) - 0.03, 0.215, 0.14, { bows: 2, rake: 0.55 });
+  louvres(b, kit, 0.245, cy + 0.421, 0, 0.38, 0.205, 8);
   bladeAntenna(b, kit, 0.2, C.top(0.2), 0.15, 0.08);
   const T = new Fuse([[-1.56, cy - 0.03, 0.06, 0.07], [-1.72, cy - 0.03, 0.1, 0.12], [-2.02, cy - 0.04, 0.06, 0.07], [-2.12, cy - 0.04, 0.02, 0.02]], 0, SEC_JET);
   fuselage(b, kit.armor2, T);
   for (const x of [1.12, 0.32, -0.88]) gearDoors(b, kit, x, cy - 0.255, 0, 0.55, 0.3);
-  roundel(b, 0.32, -0.4, over(ws, 1.32), 1.32);
-  roundel(b, 0.32, -0.4, over(ws, 1.32), -1.32);
   return out(cy + 0.4, lift, (m) => m.x < -1.5 ? hang(c, m, cy - 0.1, 0.55) : hang(c, m, cy - 0.27, 0.55));
 }
 registerChassis("drone", drone);
@@ -46503,10 +47786,9 @@ function strategic(c) {
   canopy(b, kit, 2.06, 1.62, F.top(1.85) - 0.05, 0.19, 0.12, { bows: 2, rake: 0.42 });
   pitot(b, kit, 2.36, cy + 0.04, 0.08, 0.16, 6e-3);
   ribbon(b, kit.mech, F.xs(1.3, -1.5).map((x) => [x, F.top(x) + 3e-3, 0]), 0.05, 0.05, 4e-3);
-  ribbon(b, kit.accent, F.xs(-1.55, -1.75).map((x) => [x, F.top(x) + 3e-3, 0]), 0.12, 0.1, 4e-3);
   bladeAntenna(b, kit, 0.9, F.top(0.9), 0, 0.1);
   bladeAntenna(b, kit, -0.5, F.bot(-0.5), 0.12, 0.08, true);
-  const ws = [[1, cy + 0.22, 0.2, 1.45, 0.16], [0.12, cy + 0.2, 1.4, 0.92, 0.1], [-0.84, cy + 0.12, 2.95, 0.42, 0.045]];
+  const ws = [[1.36, cy + 0.191, 0.16, 2.22, 0.183], [0.68, cy + 0.22, 0.64, 1.29, 0.136], [0.12, cy + 0.2, 1.4, 0.92, 0.1], [-0.84, cy + 0.12, 2.95, 0.42, 0.045]];
   const lift = [];
   for (const s of [-1, 1]) {
     aeroWing(b, kit, mirrorSt(ws, s), { tip: 2.6, slat: [0.45, 2.85], flaps: [[0.3, 1.2], [1.3, 2.05], [2.15, 2.8]], stripe: [2.32, 2.45], walk: 1 });
@@ -46519,10 +47801,19 @@ function strategic(c) {
       const t = at(ws, 2.92);
       bx2(b, s < 0 ? kit.accent : kit.glow, 0.05, 0.03, 0.03, t[0] + 0.04, t[1] - 0.02, s * 2.94);
     }
+    const cheek2 = new Fuse([[1.87, cy + 0.035, 0.036, 0.048], [1.53, cy + 0.084, 0.116, 0.092], [0.68, cy + 0.095, 0.125, 0.114], [-0.27, cy + 0.08, 0.046, 0.072]], s * 0.216, SEC_BOX);
+    fuselage(b, kit.armor, cheek2);
+    overSkin(b, kit.joint, cheek2, 1.856, 1.566);
+    panelBreak(b, kit, cheek2, 1.19, 0.018);
+    louvres(b, kit, 1.308, cheek2.top(1.308), s * 0.246, 0.176, 0.083);
     for (const z of [1.1, 1.98]) {
       const [lex, wy] = at(ws, z);
       const ny = wy - 0.24, nx = lex - 0.06;
       skinPylon(c, nx + 0.1, wy - 0.02, ny + 0.06, s * z, 0.62, 0.04);
+      b.box(kit.joint, 0.42, 0.092, 0.242, nx + 0.077, ny + 0.052, s * z, 0.032);
+      const shoe = new Fuse([[lex + 0.09, wy, 0.035, 0.026], [lex - 0.163, wy + 0.068, 0.091, 0.067], [lex - 0.484, wy + 0.07, 0.077, 0.061], [lex - 0.678, wy, 0.022, 0.018]], s * z, SEC_BOX);
+      fuselage(b, kit.armor, shoe);
+      louvres(b, kit, lex - 0.36, shoe.top(lex - 0.36), s * z, 0.18, 0.074);
       for (const d of [-0.11, 0.11]) {
         const zz = s * z + d;
         const N = nacelle(b, kit, nx + 0.48, nx - 0.46, ny, zz, 0.09);
@@ -46532,15 +47823,12 @@ function strategic(c) {
     }
     aeroWing(b, kit, mirrorSt([[-1.82, cy + 0.2, 0.08, 0.52, 0.05], [-2.22, cy + 0.2, 0.88, 0.22, 0.025]], s), { tip: 0.7, flaps: [[0.15, 0.82]] });
   }
-  aeroFin(b, kit, [[-1.5, cy + 0.3, 0, 0.92, 0.07], [-2.16, cy + 1.28, 0, 0.42, 0.035]], { rudder: [0.06, 0.94], band: [0.62, 0.8], beacon: 0.04 });
+  aeroFin(b, kit, [[-0.87, cy + 0.324, 0, 1.53, 0.096], [-1.717, cy + 0.602, 0, 0.706, 0.065], [-2.16, cy + 1.28, 0, 0.42, 0.035]], { rudder: [0.06, 0.94], band: [0.62, 0.8], beacon: 0.04 });
   bayDoors(c, 1.42, -1.5, F.bot(0) + 0.01, 0.15);
   gearDoors(b, kit, 1.8, F.bot(1.8) + 4e-3, 0, 0.3, 0.14);
   blister(c, 2.02, F.bot(2.02) + 0.04, 0, 0.12, -1);
   blister(c, -2.26, F.bot(-2.26) + 0.03, 0, 0.09, -1);
   bx2(b, kit.lamp, 0.03, 0.03, 0.08, 2.4, cy + 0.02, 0);
-  b.decal(0.42, 0.42, -0.2, over(ws, 1.6) + 6e-3, 1.6, atlasUV(3), 0);
-  b.decal(0.42, 0.42, -0.2, over(ws, 1.6) + 6e-3, -1.6, atlasUV(3), 0);
-  b.decal(0.3, 0.3, 1.3, F.top(1.3) + 8e-3, 0, atlasUV(1), 0);
   return out(cy + 1.3, lift, (m) => {
     if (m.mod.resupply) return hang(c, m, F.bot(m.x) + 0.02, 0.55);
     return hang(c, m, F.bot(m.x) - 0.06, 0.45);
@@ -46571,7 +47859,6 @@ function superfortress(c) {
   for (const x of [2.83, 2.74, 2.64]) panelBreak(b, kit, F, x, 0.018, kit.shell);
   canopy(b, kit, 2.32, 1.88, F.top(2.1) - 0.07, 0.24, 0.13, { bows: 2, rake: 0.42 });
   ribbon(b, kit.mech, F.xs(1.6, -1.9).map((x) => [x, F.top(x) + 3e-3, 0]), 0.07, 0.07, 4e-3);
-  for (const x of [1, 0.86]) bx2(b, kit.accent, 0.08, 8e-3, 0.5, x, F.top(x) + 6e-3, 0);
   bladeAntenna(b, kit, 0.4, F.top(0.4), 0.16, 0.12);
   bladeAntenna(b, kit, -1, F.top(-1), -0.14, 0.1);
   const ws = [[1.1, cy + 0, 0.4, 2.28, 0.3], [0.6, cy + 0.06, 2.2, 1.6, 0.18], [0.33, cy + 0.12, 4, 0.66, 0.06]];
@@ -46584,17 +47871,29 @@ function superfortress(c) {
       fuselage(b, kit.armor, P);
       bx2(b, s < 0 ? kit.accent : kit.glow, 0.05, 0.035, 0.035, t[0] - 0.04, t[1], s * 4);
     }
+    const brace = new Fuse([[1.658, cy + 0.087, 0.068, 0.082], [1.024, cy + 0.09, 0.274, 0.196], [-0.813, cy + 0.115, 0.256, 0.216], [-1.592, cy + 0.115, 0.109, 0.079]], s * 0.425, SEC_BOX);
+    fuselage(b, kit.armor, brace);
+    for (const x of [0.85, 0.37, -0.245, -0.737]) panelBreak(b, kit, brace, x, 0.022);
+    for (const x of [0.604, -0.49]) louvres(b, kit, x, brace.top(x), s * 0.447, 0.334, 0.174);
     for (const z of [0.96, 1.76, 2.56]) {
       const [lex, wy, ch] = at(ws, z);
       const x0 = lex + 0.32, x1 = lex - ch - 0.42, r = 0.19 - z * 0.012;
       const N = nacelle(b, kit, x0, x1, wy - 0.02, s * z, r);
+      const top = wy + at(ws, z)[3];
+      const duct = new Fuse([[lex + 0.139, wy + r * 0.74, 0.08, 0.09], [lex - ch * 0.26, top, 0.138, 0.166], [lex - ch * 0.607, top, 0.104, 0.145], [x1 + 0.206, wy, 0.105, 0.087]], s * z, SEC_BOX);
+      fuselage(b, kit.armor, duct);
+      panelBreak(b, kit, duct, lex - ch * 0.34, 0.022);
+      louvres(b, kit, lex - ch * 0.445, duct.top(lex - ch * 0.445), s * z, ch * 0.148, 0.166);
+      overSkin(b, kit.joint, N, x1 + 0.235, x1, 7e-3);
       bx2(b, kit.mech, 0.3, 0.05, 0.03, (x0 + x1) / 2 - 0.1, wy - 0.02 - r * 0.85, s * z);
       soot(b, kit, N, x1 + 0.3, x1, s * z, r * 0.3);
-      lift.push({ kind: "jet", p: [x1 + 0.02, wy - 0.02, s * z], r: r * 0.62, len: 0.14 });
+      lift.push({ kind: "jet", p: [x1 - 0.138, wy - 0.02, s * z], r: r * 0.74, len: 0.192 });
     }
     {
       const z = 3.28, [lex, wy] = at(ws, z), ny = wy - 0.2, nx = lex - 0.12;
       skinPylon(c, nx, wy - 0.02, ny + 0.05, s * z, 0.5, 0.04);
+      b.box(kit.joint, 0.34, 0.092, 0.234, nx, ny + 0.047, s * z, 0.024);
+      wingSkin(b, kit.armor, mirrorSt(ws, s), 3.041, 3.482, 0.286, 0.682, { th: 0.024 });
       for (const d of [-0.1, 0.1]) {
         nacelle(b, kit, nx + 0.42, nx - 0.4, ny, s * z + d, 0.085);
         lift.push({ kind: "jet", p: [nx - 0.42, ny, s * z + d], r: 0.06, len: 0.1 });
@@ -46631,7 +47930,6 @@ function superfortress(c) {
     const len = wing ? 1.4 : 0.78;
     block(b, kit.armor, x, top - 0.15, z, len, 0.42, 0.24, { top: [0.69, 0.76], shift: [-0.055, 0], ch: 0.1 });
     block(b, kit.shell, x + len * 0.092, top + 0.083, z, len * 0.34, 0.28, 0.038);
-    bx2(b, kit.accent, len * 0.069, 9e-3, 0.258, x + len * 0.16, top + 0.123, z);
     bx2(b, kit.mech, len * 0.25, 0.03, 0.24, x - len * 0.24, top + 0.093, z);
     for (let j = 0; j < 4; j++) bx2(b, kit.steel, len * 0.026, 0.02, 0.22, x - len * (0.15 + 0.056 * j), top + 0.11, z);
   }
@@ -46640,9 +47938,6 @@ function superfortress(c) {
   blister(c, -2.73, F.bot(-2.73) + 0.04, 0, 0.1, -1);
   gearDoors(b, kit, 2.15, F.bot(2.15) + 4e-3, 0, 0.36, 0.2);
   for (const s of [-1, 1]) bx2(b, kit.lamp, 0.03, 0.03, 0.06, 2.42, cy - 0.18, s * 0.3);
-  b.decal(0.6, 0.6, -0.2, over(ws, 2.3) + 0.012, 2.3, atlasUV(3), 0);
-  b.decal(0.6, 0.6, -0.2, over(ws, 2.3) + 0.012, -2.3, atlasUV(3), 0);
-  b.decal(0.4, 0.4, 1.4, F.top(1.4) + 8e-3, 0, atlasUV(1), 0);
   return out(cy + 1.1, lift, (m) => {
     if (m.mod.resupply) {
       if (Math.abs(m.z) > 0.6) {
@@ -46685,11 +47980,27 @@ function dreadnought(c) {
     for (const x of [2.9, 2.2, 1.5, 0.8, 0.1, -0.6, -1.3, -2, -2.7]) panelBreak(b, kit, G2, x, 0.035);
     ribbon(b, kit.mech, G2.xs(2.8, -2.8).map((x) => [x, G2.top(x) + 0.01, z]), 0.09, 0.09, 6e-3);
     for (const x of [2.4, 1.2, 0, -1.2, -2.4]) bx2(b, kit.joint, 0.02, 0.06, 0.02, x, G2.top(x) + 0.04, z + 0.1);
-    skinPanel(b, kit.accent, G2, 3.25, 3.05, 4, 7, 8e-3, 8e-3);
+    for (const x of [2.68, 1.34, 0, -1.34, -2.68]) {
+      overSkin(b, kit.joint, G2, x + 0.08, x - 0.08, 0.031);
+      overSkin(b, kit.armor2, G2, x + 0.046, x - 0.046, 0.048);
+    }
+    for (const x of [2.01, 0.67, -0.67, -2.01]) {
+      skinPanel(b, kit.armor, G2, x + 0.55, x - 0.55, s > 0 ? 3 : 6, s > 0 ? 4 : 7, 0.014, 0.04);
+      const ry = G2.top(x) - 0.217;
+      block(b, kit.armor2, x, ry - 0.152, z + s * 0.57, 1.086, 0.374, 0.247, { top: [0.836, 0.834], shift: [-0.068, 0] });
+      louvres(b, kit, x - 0.091, ry + 0.095, z + s * 0.57, 0.617, 0.246, 8);
+    }
+    const gallery = new Fuse([[3.214, cy + 0.093, 0.107, 0.104], [2.734, cy + 0.122, 0.203, 0.182], [-2.418, cy + 0.105, 0.222, 0.18], [-2.93, cy + 0.043, 0.096, 0.121]], z + s * 0.74, SEC_BOX);
+    fuselage(b, kit.armor2, gallery);
+    intake(b, kit, 3.324, cy + 0.122, z + s * 0.74, 0.265, 0.272, 0.591);
+    for (const x of [2.68, 1.34, 0, -1.34, -2.64]) {
+      overSkin(b, kit.joint, gallery, x + 0.079, x - 0.079, 0.028);
+      b.strut(kit.joint, [x, gallery.top(x), z + s * 0.782], [x, G2.top(x) - 0.1, z + s * 0.51], 0.053, 0.041, 8);
+    }
     const tx = -2.95;
     aeroFin(b, kit, [[tx + 0.2, G2.top(tx) - 0.08, z, 0.95, 0.06], [tx - 0.55, G2.top(tx) + 0.55, z, 0.5, 0.035]], { rudder: [0.15, 0.9], band: [0.45, 0.7], beacon: 0.04 });
     aeroFin(b, kit, [[tx + 0.2, G2.bot(tx) + 0.08, z, 0.95, 0.06], [tx - 0.4, G2.bot(tx) - 0.4, z, 0.5, 0.035]], { rudder: [0.15, 0.9] });
-    aeroWing(b, kit, [[tx + 0.2, G2.cy(tx), z + s * 0.5, 0.95, 0.06], [tx - 0.55, G2.cy(tx), z + s * 1.05, 0.5, 0.035]], { mat: kit.armor, flaps: [[0.55, 1]] });
+    aeroWing(b, kit, [[tx + 0.2, G2.cy(tx), z + s * 0.5, 0.95, 0.06], [tx - 0.55, G2.cy(tx), z + s * 1.05, 0.5, 0.035]], { mat: kit.armor, flaps: [[BZ + 0.55, BZ + 1]] });
     for (const x of [1.6, -1.2]) {
       const gy = G2.bot(x) + 0.02;
       b.strut(kit.mech, [x + 0.1, gy, z + s * 0.38], [x + 0.1, gy - 0.12, z + s * 0.55], 0.03, 0.03, 4);
@@ -46714,10 +48025,8 @@ function dreadnought(c) {
   ], 0, 0.82);
   b.box(kit.shell, 6.2, 0.04, 0.86, 0.2, ky2 + 0.015, 0, 0.012);
   for (const x of [2.4, 1.4, 0.4, -0.6, -1.6]) bx2(b, kit.mech, 0.02, 8e-3, 0.84, x, ky2 + 0.037, 0);
-  b.decal(0.6, 0.6, 3, ky2 + 0.04, 0, atlasUV(1), 0);
   for (const s of [-1, 1]) {
     b.box(kit.mech, 6, 0.08, 0.04, 0, ky1 - 0.02, s * 0.57, 0.01);
-    bx2(b, kit.accent, 1, 0.05, 0.03, 3, ky1 + 0.12, s * 0.555, [0, s * 0.06, 0]);
     for (const x of [2.9, 1.3, -0.6, -2.3]) {
       b.box(kit.armor2, 0.12, 0.1, BZ - 0.75, x, cy - 0.05, s * (0.55 + (BZ - 0.75) / 2), 0.015);
       b.strut(kit.joint, [x, cy - 0.1, s * 0.56], [x, cy + 0.2, s * (BZ - 0.75)], 0.012, 0.012, 4);
@@ -46731,12 +48040,13 @@ function dreadnought(c) {
   b.box(kit.shell, 0.5, 0.18, 0.4, bx0 - 0.06, ky2 + 0.66, 0, 0.02);
   bx2(b, kit.glass, 0.04, 0.05, 0.3, bx0 + 0.2, ky2 + 0.68, 0);
   b.strut(kit.joint, [bx0 - 0.1, ky2 + 0.72, 0], [bx0 - 0.14, ky2 + 1.05, 0], 0.02, 0.012, 6);
-  bx2(b, kit.joint, 0.07, 0.08, 0.5, bx0 - 0.13, ky2 + 0.92, 0);
+  b.box(kit.armor, 0.137, 0.194, 0.744, bx0 - 0.13, ky2 + 0.92, 0, 0.027);
+  bx2(b, kit.mech, 0.018, 0.134, 0.644, bx0 - 0.058, ky2 + 0.92, 0);
+  for (const s of [-1, 1]) {
+    b.strut(kit.joint, [bx0, ky2 + 0.396, s * 0.273], [bx0 - 0.166, ky2 + 1.227, s * 0.279], 0.033, 9e-3, 6);
+  }
   bx2(b, kit.lamp, 0.04, 0.04, 0.04, bx0 - 0.14, ky2 + 1.07, 0);
   bladeAntenna(b, kit, bx0 - 0.3, ky2 + 0.75, 0.15, 0.12);
-  bx2(b, kit.hazard, 0.06, 0.12, 0.5, 3.62, ky1 + 0.04, 0);
-  b.decal(0.55, 0.55, 0.6, gs[4][1] + gs[4][2] + 0.02, BZ, atlasUV(3), 0);
-  b.decal(0.55, 0.55, 0.6, gs[4][1] + gs[4][2] + 0.02, -BZ, atlasUV(3), 0);
   return out(cy + 1.2, lift, (m) => {
     if (m.mod.resupply) return hang(c, m, ky0 + 0.02, 0.55);
     if (Math.abs(m.z) > 1) {
@@ -46769,7 +48079,6 @@ var UP = [0, 1, 0];
 var ZA = [0, 0, 1];
 var XA3 = [1, 0, 0];
 var wheelR = (S) => 0.08 + 0.05 * S;
-var WEDGE_FRONT_TRACK = 0.78;
 function arches(c, xs, mat, track = []) {
   if (c.mob.id !== "wheels") return;
   const wr = wheelR(c.S), w = wr * 0.68, th = Math.max(8e-3, wr * 0.06);
@@ -46789,11 +48098,12 @@ function scout(c) {
   keel(c, L * 0.5, -L * 0.05);
   facetHull(c, kit.mech, [[X(-0.44), 0, 0.01, 0.05, 0.06, Z(0.204), Z(0.24), Z(0.24)], [X(0.46), 0.03, 0.035, 0.05, 0.06, Z(0.096), Z(0.132), Z(0.132)]]);
   const st = [
-    [X(-0.48), 0.05, 0.05, 0.1, 0.13, Z(0.264), Z(0.324), Z(0.252)],
-    [X(-0.36), 0.045, 0.045, 0.11, 0.155, Z(0.312), Z(0.36), Z(0.276)],
-    [X(0.06), 0.045, 0.045, 0.11, 0.15, Z(0.312), Z(0.36), Z(0.264)],
-    [X(0.3), 0.05, 0.05, 0.08, 0.1, Z(0.2), Z(0.24), Z(0.15)],
-    [X(0.52), 0.05, 0.055, 0.06, 0.065, Z(0.084), Z(0.192), Z(0.06)]
+    [X(-0.503), 0.05, 0.071, 0.135, 0.155, Z(0.169), Z(0.246), Z(0.196)],
+    [X(-0.37), 0.016, 0.052, 0.163, 0.207, Z(0.204), Z(0.314), Z(0.241)],
+    [X(-0.15), 0.01, 0.071, 0.175, 0.228, Z(0.183), Z(0.29), Z(0.225)],
+    [X(0.104), 0.029, 0.061, 0.167, 0.216, Z(0.17), Z(0.27), Z(0.195)],
+    [X(0.335), 0.044, 0.056, 0.094, 0.129, Z(0.147), Z(0.19), Z(0.119)],
+    [X(0.526), 0.042, 0.05, 0.06, 0.069, Z(0.102), Z(0.136), Z(0.075)]
   ];
   const H = facetHull(c, kit.armor, st);
   const dk = (x, z = 0) => Math.max(y0, H.deck(x, z));
@@ -46804,10 +48114,52 @@ function scout(c) {
   spareWheel(b, kit, [X(-0.48) - 0.028, y0 + 0.085, -Z(0.05)], "-x", 0.075, 0.045);
   sensorMast(b, kit, [X(-0.28), dk(X(-0.28)), Z(0.16)], 0.3, 0.011, 0.2);
   antenna(b, kit, X(-0.42), dk(X(-0.42)), -Z(0.18), 0.42, 45e-4, [-0.18, 0, 0]);
-  both((s) => cbox2(b, kit.lamp, 0.02, 0.022, 0.035, X(0.43), y0 + 0.075, s * Z(0.08), 0, [0, -s * 0.5, 0]));
+  const brow = y0 + 0.065;
+  block(b, kit.mech, X(0.398), brow - 0.04, 0, X(0.266), Z(0.38), 0.052, { ch: 0.049, bot: 9e-3 });
+  bullBar(b, kit, X(0.523), brow - 0.02, 0, Z(0.278), 0.079, 9e-3);
+  both((s) => {
+    const z = s * Z(0.206);
+    const knuckle = [X(0.495), brow - 0.015, z];
+    const seat = [X(0.184), y0 + 0.097, s * Z(0.278)];
+    beam(b, kit.armor2, seat, knuckle, 0.079, 0.071);
+    beam(b, kit.shell, [seat[0], seat[1] + 0.032, seat[2]], [X(0.44), brow + 0.032, z], 0.069, 0.028);
+    block(b, kit.armor, X(0.398), brow - 8e-3, z, 0.147, 0.118, 0.061, { top: [0.62, 0.81], shift: [-0.019, -s * 8e-3], ch: 0.019 });
+    cbox2(b, kit.lamp, 0.018, 0.019, 0.05, X(0.474), brow + 9e-3, z);
+    const rear = [X(-0.241), y0 + 0.137, s * Z(0.302)];
+    const front = [X(0.105), y0 + 0.139, s * Z(0.302)];
+    for (const a of [rear, front]) block(b, kit.armor2, a[0], a[1] - 0.045, a[2], 0.079, 0.085, 0.057);
+    b.g(strutGeo(rear, front, 0.013, 0.013, 8), kit.joint);
+    b.g(strutGeo(front, seat, 0.013, 0.011, 8), kit.joint);
+  });
   b.cyl(kit.joint, 0.012, 0.012, 0.06, [X(-0.4), y0 + 0.08, -Z(0.37)], "x", 6);
   cbox2(b, kit.accent, X(0.1), 4e-3, Z(0.04), X(-0.06), dk(X(-0.06), Z(0.19)) + 2e-3, Z(0.19));
-  arches(c, [X(0.31), X(-0.31)], void 0, [WEDGE_FRONT_TRACK]);
+  both((s) => {
+    const archY2 = Math.max(stance.yt, y0 + 0.139);
+    const root = [0, archY2, 0], scale = [L, 1, s * W];
+    castShell(b, kit.armor2, root, scale, [
+      [-0.541, -0.027, 0.025, 0.068, 0.345],
+      [-0.407, -0.011, 0.086, 0.137, 0.366],
+      [-0.309, 4e-3, 0.104, 0.145, 0.374],
+      [-0.18, -0.026, 0.081, 0.104, 0.346],
+      [-0.079, -0.039, 0.023, 0.079, 0.261]
+    ]);
+    castShell(b, kit.shell, root, scale, [
+      [-0.509, 0.023, 0.047, 0.044, 0.377],
+      [-0.386, 0.067, 0.119, 0.089, 0.39],
+      [-0.289, 0.069, 0.126, 0.092, 0.39],
+      [-0.185, 0.056, 0.092, 0.057, 0.359]
+    ]);
+    castShell(b, kit.armor, root, scale, [
+      [0.062, -0.034, 0.036, 0.05, 0.253],
+      [0.174, -0.019, 0.074, 0.084, 0.321],
+      [0.312, 4e-3, 0.071, 0.101, 0.333],
+      [0.393, -0.019, 0.05, 0.093, 0.328],
+      [0.474, -0.076, 3e-3, 0.058, 0.286],
+      [0.519, -0.096, -0.055, 0.035, 0.232]
+    ], 2.75);
+    beam(b, kit.joint, [X(0.18), archY2 + 0.033, s * Z(0.292)], [X(0.39), archY2 + 0.04, s * Z(0.271)], 0.028, 0.032);
+    beam(b, kit.armor2, [X(0.312), archY2 + 0.033, s * Z(0.288)], [X(0.464), brow, s * Z(0.216)], 0.055, 0.052);
+  });
   return {
     deckAt: H.deck,
     top: dk(0) + 0.03,
@@ -46895,6 +48247,9 @@ function carriage(c) {
     beam(b, kit.armor2, h0, e, 0.15 * k, 0.13 * k);
     beam(b, kit.armor, [h0[0] - 0.06 * k, h0[1] + 0.075 * k, h0[2] + s * 0.02 * k], [e[0] + 0.12 * k, e[1] + 0.07 * k, e[2] - s * 0.04 * k], 0.1 * k, 0.03 * k);
     pbox5(b, kit.glow, 0.26 * k, 0.018 * k, 0.012 * k, (h0[0] + e[0]) / 2, (h0[1] + e[1]) / 2 + 0.01 * k, (h0[2] + e[2]) / 2 + s * 0.068 * k, [0, Math.atan2(e[2] - h0[2], e[0] - h0[0]) * -1 + Math.PI, 0]);
+    const pin = [e[0] + 0.155 * k, e[1] + 0.076 * k, e[2] - s * 0.081 * k];
+    piston(b, kit, [h0[0] - 0.046 * k, h0[1] + 0.081 * k, h0[2] + s * 0.095 * k], pin, 0.03 * k, 0.56, false);
+    b.cylb(kit.joint, 0.057 * k, 0.084 * k, 0.01 * k, [pin[0], pin[1] - 0.035 * k, pin[2]], "y", 10);
     spade(b, kit, new Matrix4().makeRotationY(Math.PI / 2).multiply(new Matrix4().makeRotationX(-0.35)).setPosition(e[0] - 0.04 * k, e[1] + 0.06 * k, e[2]), 0.32 * k, 0.22 * k, 0.03 * k, kit.armor2);
     b.cylb(kit.joint, 0.04 * k, 0.24 * k, 6e-3 * k, [e[0] - 0.02 * k, e[1] + 0.04 * k, e[2] - 0.12 * k], "z", 8);
   });
@@ -46934,8 +48289,21 @@ function carriage(c) {
       { inset: 0.05 * k, thick: 0.025 * k, mat: kit.armor2, shift: [0, -0.02 * k] }
     ], { gap: 0.02 * k });
     both((s) => pbox5(t, kit.lamp, 0.02 * k, 0.03 * k, 0.1 * k, 0.9 * k, -0.06 * k, s * 0.2 * k, [0, 0, -0.38]));
-    block(t, kit.armor2, 0.3 * k, 0.6 * k, -0.84 * k, 0.12 * k, 0.1 * k, 0.08 * k, { ch: 0.02 * k, bev: 8e-3 * k });
-    pbox5(t, kit.glass, 0.01 * k, 0.03 * k, 0.06 * k, 0.365 * k, 0.645 * k, -0.84 * k);
+    beam(t, kit.joint, [0.55 * k, 0.24 * k, -0.62 * k], [0.38 * k, 0.54 * k, -0.83 * k], 0.058 * k, 0.057 * k);
+    sight(t, kit, [0.38 * k, 0.52 * k, -0.83 * k], 0.22 * k);
+    const wheel = [-0.154 * k, 0.296 * k, -0.811 * k];
+    t.cyl(kit.joint, 0.037 * k, 0.037 * k, 0.206 * k, wheel, "z", 8);
+    t.lathe(kit.steel, [[0.1 * k, 0], [0.114 * k, 0], [0.114 * k, 0.021 * k], [0.1 * k, 0.021 * k], [0.1 * k, 0]], wheel, "z", 12);
+    for (let i = 0; i < 3; i++) {
+      const a = i * 2 * Math.PI / 3;
+      t.g(strutGeo(wheel, [wheel[0] + Math.cos(a) * 0.106 * k, wheel[1] + Math.sin(a) * 0.106 * k, wheel[2] + 9e-3 * k], 0.012 * k, 8e-3 * k, 6), kit.joint);
+    }
+    t.cyl(kit.mech, 0.015 * k, 0.015 * k, 0.072 * k, [wheel[0] + 0.106 * k, wheel[1], wheel[2]], "-z", 8);
+    for (const z of [0.225, 0.3, 0.375]) {
+      t.lathe(kit.joint, [[0, 0], [0.033 * k, 0], [0.033 * k, 0.206 * k], [0.025 * k, 0.238 * k], [0, 0.288 * k]], [-0.614 * k, 0.256 * k, z * k], "x", 8);
+      t.cyl(kit.hazard, 0.034 * k, 0.034 * k, 0.024 * k, [-0.6 * k, 0.256 * k, z * k], "x", 8);
+    }
+    block(t, kit.mech, -0.49 * k, 0.23 * k, 0.3 * k, 0.044 * k, 0.24 * k, 0.073 * k);
     block(t, kit.armor2, -0.48 * k, 0.1 * k, 0.3 * k, 0.18 * k, 0.24 * k, 0.14 * k, { ch: 0.03 * k, bev: 0.01 * k });
     pbox5(t, kit.accent, 0.012 * k, 0.03 * k, 0.18 * k, -0.575 * k, 0.17 * k, 0.3 * k);
   };
@@ -47122,17 +48490,59 @@ function riot(c) {
   const hx = hero?.x ?? -0.24 * kx, hz = hero?.z ?? hs * 0.6 * kz, R = hero?.r ?? 0.75 * k;
   const seatY = ya + 1.02 * k;
   block(b, kit.mech, -0.05 * kx, y0, 0, 1.45 * kx, Math.min(2 * wi * 0.9, 1.3 * kz), ya - y0 + 0.12 * k, { top: [0.96, 0.96], ch: 0.12 * k, bev: 0.025 * k, bot: 0.04 * k });
+  if (!stance.legs) both((s) => {
+    const z = s * 1.194 * kz, x = s === os ? -0.455 * kx : -0.419 * kx;
+    block(b, kit.mech, x, ya - 0.063 * k, z, 0.97 * kx, 0.53 * kz, 0.176 * k, { ch: 0.077 * k });
+    block(
+      b,
+      kit.armor2,
+      x,
+      ya + 0.088 * k,
+      z,
+      0.922 * kx,
+      0.517 * kz,
+      0.184 * k,
+      { top: [0.79, 0.9], shift: [-0.029 * kx, -s * 0.021 * kz], ch: 0.097 * k, bev: 0.029 * k }
+    );
+    if (s === os) {
+      radiator2(b, kit, [x - 0.14 * kx, ya + 0.27 * k, z], 0.161 * k);
+      hose(b, kit, [x + 0.159 * kx, ya + 0.23 * k, z], [0.035 * kx, ya + 0.7 * k, s * 1.163 * kz], 0.041 * k, 0.121 * k);
+    } else grille(b, kit, frame([x, ya + 0.27 * k, z], [0, 1, 0]), 0.54 * kx, 0.305 * kz, 0.046 * k, 4);
+    applique(b, kit, [-0.062 * kx, ya - 0.038 * k, s * 1.435 * kz], 1.58 * kx, 0.211 * k, 0.079 * k, 3);
+  });
   const tY = ya + 0.58 * k;
   block(b, kit.mech, -0.08 * kx, ya + 0.02 * k, 0, 1.3 * kx, 1.3 * kz, tY - ya - 0.02 * k, { top: [1.22, 1.8], mid: [[0.55, 1.12, 1.5]], ch: 0.16 * k, bev: 0.03 * k });
   const tw = R * 1;
   const gz = hz + hs * 0.05 * kz;
-  block(b, kit.armor2, hx, tY - 0.22 * k, gz, 1.5 * kx, 1.24 * kz, 0.3 * k, { top: [0.96, 0.94], ch: 0.14 * k, bev: 0.03 * k });
-  block(b, kit.armor, hx + 0.02 * kx, tY + 0.06 * k, gz, 1.4 * kx, 1.12 * kz, seatY - tY - 0.1 * k, { top: [0.64, 0.68], shift: [-0.02 * kx, hz - gz], mid: [[0.45, 0.9, 0.92]], ch: 0.16 * k, bev: 0.04 * k });
+  const root = [hx, tY, gz], gunScale = [kx, k, hs * kz];
+  castShell(b, kit.armor2, root, gunScale, [
+    [-0.928, -0.042, 0.157, 0.201, 0.036],
+    [-0.679, -0.172, 0.238, 0.51],
+    [-0.203, -0.27, 0.193, 0.619],
+    [0.273, -0.241, 0.118, 0.6],
+    [0.615, -0.202, 0.095, 0.488],
+    [0.808, -0.181, -0.021, 0.292]
+  ]);
+  castShell(b, kit.armor, root, gunScale, [
+    [-1.017, 0.116, 0.253, 0.158, 0.19],
+    [-0.786, 0.073, 0.348, 0.402, 0.084],
+    [-0.473, 0.057, 0.416, 0.544],
+    [-0.126, 0.052, 0.416, 0.552],
+    [0.26, 0.052, 0.405, 0.506],
+    [0.536, 3e-3, 0.241, 0.427],
+    [0.696, -0.064, 0.071, 0.305]
+  ]);
   block(b, kit.shell, hx + 0.06 * kx, tY + 0.14 * k, hz + hs * 0.42 * kz, 0.95 * kx, 0.12 * kz, seatY - tY - 0.34 * k, { top: [0.78, 0.5], shift: [-0.04 * kx, -hs * 0.1 * kz], ch: 0.05 * k, bev: 0.02 * k });
   pbox6(b, kit.glow, 0.8 * kx, 0.045 * k, 0.04 * k, hx + 0.04 * kx, tY + 0.08 * k, hz + hs * 0.56 * kz);
   b.lathe(kit.mech, [[0, 0], [tw * 0.62, 0], [tw * 0.6, 0.12 * k], [0, 0.12 * k]], [hx, seatY - 0.14 * k, hz], "y", 12);
   block(b, kit.armor2, hx + 0.55 * kx, ya - 0.04 * k, hz, 0.42 * kx, 0.95 * kz, seatY - ya - 0.2 * k, { top: [0.25, 0.86], shift: [-0.18 * kx, 0], ch: 0.08 * k, bev: 0.025 * k });
   block(b, kit.shell, hx + 0.48 * kx, seatY - 0.36 * k, hz, 0.22 * kx, 0.85 * kz, 0.18 * k, { top: [0.3, 0.9], shift: [-0.07 * kx, 0], ch: 0.05 * k, bev: 0.02 * k });
+  const grilleX = hx + 0.601 * kx;
+  grille(b, kit, frame([grilleX, ya + 0.384 * k, hz], [1, 0.42, 0], [0, 0, 1]), 0.564 * kz, 0.26 * k, 0.052 * k, 3);
+  both((s) => {
+    const z = hz + s * 0.356 * kz;
+    beam(b, kit.joint, [grilleX + 0.106 * kx, ya + 0.089 * k, z], [grilleX - 0.093 * kx, ya + 0.699 * k, z], 0.086 * k, 0.09 * k);
+  });
   const tz = os * 0.32 * kz;
   block(b, kit.armor, -0.25 * kx, tY - 0.1 * k, tz, 0.95 * kx, 0.62 * kz, 0.36 * k, { top: [0.72, 0.7], shift: [-0.05 * kx, 0], ch: 0.12 * k, bev: 0.035 * k });
   block(b, kit.shell, -0.3 * kx, tY + 0.24 * k, tz, 0.55 * kx, 0.34 * kz, 0.08 * k, { top: [0.75, 0.7], ch: 0.06 * k, bev: 0.02 * k });
@@ -47153,16 +48563,38 @@ function riot(c) {
   jointDrum(b, kit, el, 0.12 * k, 0.28 * k, "z");
   beam(b, kit.mech, el, wr, 0.15 * k, 0.14 * k);
   beam(b, kit.armor, [el[0] + 0.04 * kx, el[1] + 0.06 * k, el[2] + os * 0.04 * k], [wr[0] - 0.06 * kx, wr[1] + 0.05 * k, wr[2] + os * 0.06 * k], 0.21 * k, 0.12 * k, [0, 0, os]);
-  block(b, kit.armor2, sh[0] - 0.02 * kx, sh[1] - 0.2 * k, sh[2] + os * 0.02 * k, 0.62 * kx, 0.52 * kz, 0.28 * k, { top: [0.86, 0.8], ch: 0.1 * k, bev: 0.03 * k });
-  block(b, kit.armor, sh[0] - 0.04 * kx, sh[1] + 0.02 * k, sh[2] + os * 0.05 * k, 0.58 * kx, 0.48 * kz, 0.17 * k, { top: [0.72, 0.7], shift: [-0.02 * kx, os * 0.03 * k], ch: 0.1 * k, bev: 0.035 * k });
-  block(b, kit.shell, sh[0] - 0.06 * kx, sh[1] + 0.16 * k, sh[2] + os * 0.06 * k, 0.36 * kx, 0.3 * kz, 0.07 * k, { top: [0.7, 0.66], ch: 0.07 * k, bev: 0.025 * k });
-  pbox6(b, kit.glow, 0.34 * kx, 0.04 * k, 0.03 * k, sh[0] - 0.02 * kx, sh[1] - 0.08 * k, sh[2] + os * 0.27 * kz);
-  const sH = ya + 0.9 * k, sY0 = 0.05 * k, sh2 = sH - sY0;
-  let P = [[0.9, 0.3], [1.04, 0.74], [1.04, 1.2], [0.86, 1.58]];
+  const shoulderScale = [kx, k, os * kz];
+  castShell(b, kit.armor2, sh, shoulderScale, [
+    [-0.596, -0.091, 0.113, 0.12, -0.059],
+    [-0.299, -0.206, 0.185, 0.274],
+    [0.02, -0.211, 0.096, 0.283],
+    [0.283, -0.163, 0.023, 0.262],
+    [0.483, -0.179, -0.081, 0.126, -0.026]
+  ]);
+  castShell(b, kit.armor, sh, shoulderScale, [
+    [-0.688, 0.087, 0.162, 0.09, -0.127],
+    [-0.521, 0.044, 0.246, 0.213, -0.048],
+    [-0.32, 0.027, 0.298, 0.266, 0.058],
+    [-0.107, -5e-3, 0.252, 0.282, 0.083],
+    [0.109, -0.055, 0.151, 0.271, 0.094],
+    [0.364, -0.108, 0.013, 0.167, 0.059],
+    [0.517, -0.162, -0.086, 0.102]
+  ]);
+  castShell(b, kit.shell, sh, shoulderScale, [
+    [-0.563, 0.177, 0.237, 0.097, 0.037],
+    [-0.312, 0.225, 0.332, 0.163, 0.086],
+    [-0.13, 0.187, 0.288, 0.147, 0.122],
+    [0.173, 0.059, 0.134, 0.096, 0.138]
+  ]);
+  jointDrum(b, kit, [sh[0] - 0.049 * kx, sh[1] - 0.072 * k, sh[2] + os * 0.27 * kz], 0.164 * k, 0.154 * k, "z");
+  grille(b, kit, frame([sh[0] - 0.273 * kx, sh[1] + 0.104 * k, sh[2] + os * 0.328 * kz], [0, 0.26, os]), 0.269 * kx, 0.174 * k, 0.037 * k, 3);
+  const sH = ya + 0.9 * k, sY0 = 0.05 * k;
+  let P = [[0.899, 0.271], [1.226, 0.727], [1.256, 1.218], [0.825, 1.648]];
   P = P.map(([x, z]) => [x * kx, os * z * kz]);
   if (os < 0) P.reverse();
   for (let i = 0; i < 3; i++) {
     const [x0, z0] = P[i], [x1, z1] = P[i + 1];
+    const sh2 = (sH - sY0) * (i === 1 ? 1.083 : 0.912);
     const len = Math.hypot(x1 - x0, z1 - z0) * 1.08, yaw = Math.atan2(x1 - x0, z1 - z0);
     const M = new Matrix4().makeRotationY(yaw).multiply(new Matrix4().makeRotationZ(0.14)).setPosition((x0 + x1) / 2, sY0 + sh2 / 2, (z0 + z1) / 2);
     const put = (mat, l, h, w, dx, dy, bev) => mblock(b, mat, M.clone().multiply(new Matrix4().makeTranslation(dx, dy - h / 2, 0)), l, w, h, { ch: bev, bev: bev * 0.6 });
@@ -47170,10 +48602,22 @@ function riot(c) {
     put(kit.armor, 0.06 * k, sh2 * 0.56, len * 0.84, 0.06 * k, -sh2 * 0.08, 0.025 * k);
     put(kit.shell, 0.08 * k, sh2 * 0.15, len * 0.96, 0.04 * k, sh2 * 0.41, 0.025 * k);
     b.g(new BoxGeometry(0.04 * k, 0.05 * k, len * 0.98), kit.joint, M.clone().multiply(new Matrix4().makeTranslation(0.05 * k, -sh2 / 2 + 0.04 * k, 0)));
-    if (i === 1) b.g(new BoxGeometry(0.03 * k, 0.05 * k, len * 0.7), kit.glow, M.clone().multiply(new Matrix4().makeTranslation(0.095 * k, sh2 * 0.27, 0)));
+    const inset3 = i === 1;
+    put(kit.mech, 0.044 * k, sh2 * 0.15, len * 0.83, 0.076 * k, sh2 * 0.268, 0.01 * k);
+    put(inset3 ? kit.glow : kit.glass, 0.024 * k, sh2 * 0.055, len * 0.68, 0.099 * k, sh2 * 0.27, 9e-3 * k);
+    put(kit.mech, 0.083 * k, sh2 * 0.37, len * 0.72, 0.096 * k, -sh2 * 0.12, 0.019 * k);
+    put(inset3 ? kit.shell : kit.armor2, 0.078 * k, sh2 * 0.34, len * 0.63, 0.137 * k, -sh2 * 0.115, 0.032 * k);
+    put(kit.joint, 0.128 * k, sh2 * 0.115, len * 0.83, 0.103 * k, -sh2 * 0.424, 0.018 * k);
+    both((s) => {
+      const T = (x, y, z) => M.clone().multiply(new Matrix4().makeTranslation(x, y, z));
+      b.g(new BoxGeometry(0.055 * k, sh2 * 0.11, len * 0.096), kit.hazard, T(0.167 * k, -sh2 * 0.424, s * len * 0.196));
+      b.g(new BoxGeometry(0.04 * k, sh2 * 0.17, len * 0.09), kit.joint, T(0.092 * k, sh2 * 0.36, s * len * 0.36));
+    });
   }
-  beam(b, kit.mech, wr, [0.94 * kx, wr[1] + 0.02 * k, wr[2]], 0.2 * k, 0.18 * k);
-  piston(b, kit, [el[0], el[1] + 0.1 * k, os * 0.8 * kz], [0.9 * kx, sH - 0.14 * k, os * 0.8 * kz], 0.032 * k, 0.5, fine);
+  beam(b, kit.mech, wr, [1.19 * kx, wr[1] + 0.02 * k, wr[2]], 0.2 * k, 0.18 * k);
+  piston(b, kit, [el[0], el[1] + 0.1 * k, os * 0.8 * kz], [1.106 * kx, sH - 0.14 * k, os * 0.8 * kz], 0.032 * k, 0.5, fine);
+  hose(b, kit, [sh[0], sh[1], os * 1.35 * kz], [wr[0], wr[1], os * 1.18 * kz], 0.029 * k, 0.29);
+  sight(b, kit, [hdx + 0.03 * kx, hdy + 0.18 * k, hdz], 0.27 * k, kit.armor2);
   const bx3 = -0.8 * kx, bz = os * 0.3 * kz;
   block(b, kit.armor2, bx3, tY - 0.12 * k, bz, 0.42 * kx, 0.7 * kz, 0.16 * k, { ch: 0.08 * k, bev: 0.02 * k });
   glowCore(b, kit, [bx3, tY + 0.3 * k, bz], 0.18 * k, 0.52 * k, "y", 6);
@@ -47229,6 +48673,17 @@ function siegeplat(c) {
     block(b, kit.armor, tx + gs * 0.02 * kx, pB - 0.02 * k, s * (pz2 + 0.09 * k), R * 1.3, 0.12 * k, pH * 0.92, { top: [0.5, 0.85], shift: [-gs * 0.1 * kx, 0], ch: 0.05 * k, bev: 0.02 * k });
     block(b, kit.shell, tx - gs * 0.04 * kx, pB + pH * 0.3, s * (pz2 + 0.16 * k), R * 0.8, 0.06 * k, pH * 0.5, { top: [0.62, 0.8], shift: [-gs * 0.06 * kx, 0], ch: 0.04 * k, bev: 0.015 * k });
     pbox6(b, kit.glow, 0.03 * k, pH * 0.42, 0.03 * k, tx + gs * R * 0.28, pB + pH * 0.4, s * (pz2 + 0.16 * k), [0, 0, -gs * 0.28]);
+    const z = s * (pz2 + 0.215 * k);
+    const axis = s > 0 ? "z" : "-z";
+    const lockX = tx - gs * 0.065 * kx;
+    for (const u of [-1, 1]) {
+      const rail2 = lockX + u * R * 0.195;
+      b.cylb(kit.joint, 0.032 * k, pH * 0.53, 7e-3 * k, [rail2, pB + pH * 0.07, z], "y", 10);
+      b.cyl(kit.steel, 0.018 * k, 0.018 * k, pH * 0.23, [rail2, pB + pH * 0.58, z], "y", 8);
+    }
+    block(b, kit.armor2, lockX, pB + pH * 0.1, z, 0.69 * R, 0.18 * k, 0.13 * k, { ch: 0.046 * k });
+    jointDrum(b, kit, [lockX, pB + pH * 0.76, z], 0.151 * k, 0.193 * k, "z");
+    b.cyl(kit.hazard, 0.049 * k, 0.049 * k, 0.025 * k, [lockX, pB + pH * 0.76, z + s * 0.117 * k], axis, 6);
     piston(b, kit, [tx - gs * R * 1.15, ya + 0.12 * k, s * (pz2 + 0.2 * k)], [tx - gs * R * 0.35, seatY - 0.2 * k, s * (pz2 + 0.1 * k)], 0.06 * k, 0.5, fine);
   });
   glowCore(b, kit, [tx, pB + pH * 0.48, 0], R * 0.3, pH * 0.82, "y", 6);
@@ -47244,6 +48699,17 @@ function siegeplat(c) {
   block(b, kit.armor, mx - gs * 0.05 * kx, ya + mH * 0.85, 0, ml * 0.9, 0.8 * kz, 0.2 * k, { top: [0.8, 0.7], ch: 0.1 * k, bev: 0.035 * k });
   block(b, kit.shell, mx - gs * 0.1 * kx, ya + mH * 0.85 + 0.18 * k, 0, ml * 0.55, 0.36 * kz, 0.08 * k, { top: [0.8, 0.7], ch: 0.06 * k, bev: 0.02 * k });
   block(b, kit.armor2, mx - gs * ml * 0.45, ya - 0.02 * k, 0, 0.2 * kx, 1.02 * kz, mH * 0.75, { top: [0.5, 0.9], shift: [gs * 0.05 * kx, 0], ch: 0.06 * k, bev: 0.02 * k });
+  both((s) => {
+    const a = s > 0 ? "z" : "-z", x = mx + gs * 0.05 * kx, y = ya + mH * 0.62;
+    b.cylb(kit.joint, 0.259 * k, 0.092 * k, 0.014 * k, [x, y, s * 0.56 * kz], a, 16);
+    b.cylb(kit.armor2, 0.227 * k, 0.042 * k, 0.01 * k, [x, y, s * (0.56 * kz + 0.09 * k)], a, 16);
+    for (let j = 0; j < 6; j++) {
+      const angle = Math.PI * j / 3, xx = x + 0.155 * k * Math.cos(angle), yy = y + 0.155 * k * Math.sin(angle);
+      b.cyl(kit.mech, 0.058 * k, 0.058 * k, 0.024 * k, [xx, yy, s * (0.56 * kz + 0.13 * k)], a, 10);
+      b.cyl(kit.hazard, 0.039 * k, 0.036 * k, 8e-3 * k, [xx, yy, s * (0.56 * kz + 0.153 * k)], a, 10);
+    }
+    b.cyl(kit.steel, 0.057 * k, 0.046 * k, 0.03 * k, [x, y, s * (0.56 * kz + 0.131 * k)], a, 6);
+  });
   const f0 = [mx + gs * ml * 0.2, ya + mH * 0.55, 0], f2 = [tx - gs * R * 0.55, seatY - 0.22 * k, 0];
   const f1 = [f0[0] + (f2[0] - f0[0]) * 0.5, f0[1] + (f2[1] - f0[1]) * 0.42, 0];
   beam(b, kit.mech, f0, f2, 0.34 * k, 0.3 * k);
@@ -47274,7 +48740,31 @@ function siegeplat(c) {
     beam(b, kit.mech, hip, knee, 0.13 * k, 0.11 * k);
     beam(b, fx2 === gs ? kit.armor : kit.shell, [hip[0], hip[1] + 0.08 * k, hip[2]], [knee[0], knee[1] + 0.07 * k, knee[2]], 0.19 * k, 0.07 * k);
     b.cylb(kit.joint, 0.085 * k, 0.16 * k, 0.015 * k, [knee[0], knee[1], knee[2] - 0.08 * k], "z", 10);
-    b.strut(kit.armor2, knee, [foot2[0], foot2[1] + 0.12 * k, foot2[2]], 0.06 * k, 0.055 * k, 8);
+    const toe = [foot2[0], foot2[1] + 0.092 * k, foot2[2]];
+    piston(b, kit, knee, toe, 0.078 * k, 0.59, fine);
+    jointDrum(b, kit, toe, 0.077 * k, 0.184 * k, "z");
+    block(
+      b,
+      kit.joint,
+      foot2[0],
+      foot2[1] + 0.019 * k,
+      foot2[2],
+      0.339 * k,
+      0.251 * k,
+      0.054 * k,
+      { top: [0.76, 0.89], ch: 0.059 * k, bot: 0.013 * k }
+    );
+    block(
+      b,
+      kit.armor2,
+      knee[0],
+      knee[1] - 0.095 * k,
+      knee[2],
+      0.263 * k,
+      0.22 * k,
+      0.17 * k,
+      { top: [0.65, 0.88], shift: [-fx2 * 0.029 * k, 0], ch: 0.035 * k, bev: 0.021 * k }
+    );
     b.lathe(kit.mech, [[0, 0], [0.17 * k, 0], [0.17 * k, 0.03 * k], [0.12 * k, 0.07 * k], [0, 0.07 * k]], foot2, "y", 8);
     piston(b, kit, [hip[0] - fx2 * 0.1 * kx, hip[1] - 0.05 * k, s * 0.3 * kz], [knee[0] - fx2 * 0.05 * kx, knee[1] - 0.12 * k, knee[2] - s * 0.05 * kz], 0.028 * k, 0.5, fine);
   });
@@ -47340,12 +48830,24 @@ function goliath(c) {
     block(b, kit.shell, shX + 0.1 * kx, ya + 0.62 * k, z + s * 0.47 * kz, sl * 0.62, 0.1 * kz, shY - ya - 1 * k, { top: [0.8, 0.6], shift: [0, -s * 0.06 * kz], ch: 0.05 * k, bev: 0.02 * k });
     block(b, kit.shell, shX - 0.05 * kx, shY - 0.26 * k, z - s * 0.02 * kz, sl * 0.6, 0.6 * kz, 0.12 * k, { top: [0.85, 0.8], ch: 0.1 * k, bev: 0.03 * k });
     pbox6(b, kit.glow, sl * 0.5, 0.08 * k, 0.06 * k, shX + 0.1 * kx, ya + 0.46 * k, z + s * 0.53 * kz);
+    applique(b, kit, [shX, ya + 0.017 * k, z + s * 0.52 * kz], sl * 0.96, 0.47 * k, 0.14 * k, 3, kit.armor2);
+    grille(b, kit, frame([shX + 0.12 * kx, ya + 1.13 * k, z + s * 0.523 * kz], [0, 0.175, s]), 0.67 * kx, 0.56 * k, 0.088 * k, 6);
+    if (!c.mounts.some((m) => Math.hypot(m.x - shX, m.z - z) < m.r + 0.36 * k)) {
+      block(b, kit.armor2, shX, shY - 0.2 * k, z, 1.11 * kx, 0.78 * kz, 0.25 * k, { top: [0.9, 0.87], ch: 0.159 * k, bev: 0.042 * k });
+      radiator2(b, kit, [shX - 0.08 * kx, shY + 0.05 * k, z], 0.271 * k);
+      if (s < 0) sight(b, kit, [shX + 0.31 * kx, shY + 0.05 * k, z], 0.34 * k);
+    }
     const a = [shX + sl * 0.45, ya + 0.75 * k, z], f = [1.6 * kx, ya + 0.1 * k, s * 1.55 * kz];
     const len = Math.hypot(f[0] - a[0], f[1] - a[1]), pitch = Math.atan2(f[1] - a[1], f[0] - a[0]);
     const M = new Matrix4().makeTranslation((a[0] + f[0]) / 2, (a[1] + f[1]) / 2, (a[2] + f[2]) / 2).multiply(new Matrix4().makeRotationZ(pitch));
     mblock(b, kit.mech, M.clone().multiply(new Matrix4().makeTranslation(0, -0.2 * k, 0)), len, 0.4 * kz, 0.36 * k, { ch: 0.1 * k, bev: 0.03 * k });
     mblock(b, kit.armor, M.clone().multiply(new Matrix4().makeTranslation(-0.05 * kx, 0.08 * k, 0)), len * 0.8, 0.56 * kz, 0.2 * k, { top: [0.9, 0.75], ch: 0.12 * k, bev: 0.04 * k });
     mblock(b, kit.shell, new Matrix4().makeTranslation(f[0] + 0.05 * kx, f[1] - 0.12 * k, f[2]), 0.5 * kx, 0.62 * kz, 0.36 * k, { top: [0.5, 0.82], shift: [-0.1 * kx, 0], ch: 0.1 * k, bev: 0.035 * k });
+    const elbow = [a[0] + 0.2 * kx, a[1] - 0.08 * k, z + s * 0.274 * kz];
+    const joint = [f[0] - 0.11 * kx, f[1] + 0.026 * k, f[2] + s * 0.285 * kz];
+    jointDrum(b, kit, elbow, 0.223 * k, 0.25 * k, "z");
+    jointDrum(b, kit, joint, 0.136 * k, 0.2 * k, "z");
+    piston(b, kit, [elbow[0], elbow[1], elbow[2] + s * 0.107 * kz], [joint[0], joint[1], joint[2] + s * 0.08 * kz], 0.072 * k);
     piston(b, kit, [shX + 0.1 * kx, ya + 0.35 * k, s * (shZ - 0.4 * kz)], [a[0] + len * 0.55, ya + 0.32 * k, s * (shZ - 0.32 * kz)], 0.06 * k, 0.5, fine);
   });
   block(b, kit.mech, humpX, ya - 0.1 * k, 0, 1.15 * kx, 1.35 * kz, humpY - ya + 0.1 * k, { top: [0.8, 0.8], ch: 0.22 * k, bev: 0.04 * k });
@@ -47355,6 +48857,7 @@ function goliath(c) {
     b.cylb(kit.mech, 0.09 * k, 1 * k, 0.02 * k, [humpX - 0.5 * kx, ya + 0.3 * k, s * 0.3 * kz], "y", 10);
     b.cyl(kit.hot, 0.06 * k, 0.06 * k, 0.02 * k, [humpX - 0.5 * kx, ya + 1.305 * k, s * 0.3 * kz], "y", 10);
   });
+  if (!c.mounts.some((m) => Math.hypot(m.x - humpX, m.z) < m.r + 0.24 * k)) crewHatch(b, kit, frame([humpX, humpY, 0], [0, 1, 0]), 0.235 * k);
   if (fine) both((s) => cableBundle(b, kit, [humpX + 0.4 * kx, humpY - 0.2 * k, s * 0.5 * kz], [shX - 0.3 * kx, shY - 0.3 * k, s * 1.2 * kz], 0.04 * k, [0, 1, 0], 2, 0.1));
   let hips;
   if (stance.legs === "biped") {
@@ -47455,6 +48958,34 @@ function striker(c) {
     pbox7(b, kit.glow, 0.26, 0.026, 0.02, pX1 - 0.34, yt + 0.06, s * Z(0.27), [0, s * 0.42, -0.12]);
     pbox7(b, kit.lamp, 0.03, 0.04, 0.09, pX1 - 0.02, yt - 0.04, s * Z(0.13));
   });
+  both((s) => {
+    const nose = pX1 - 0.245, rear = Math.min(pX0 + 0.11, nose - 0.33), length = nose - rear;
+    const z = s * Z(0.296);
+    block(
+      b,
+      kit.armor2,
+      rear + length * 0.5,
+      yt - 0.01,
+      z,
+      length,
+      Z(0.205),
+      0.16,
+      { top: [0.78, 0.77], shift: [-0.053, -s * 0.023], ch: 0.046, bot: 0.025, bev: 0.023 }
+    );
+    block(
+      b,
+      kit.shell,
+      rear + length * 0.41,
+      yt + 0.138,
+      z - s * 0.024,
+      length * 0.62,
+      Z(0.135),
+      0.061,
+      { top: [0.76, 0.87], shift: [-0.025, -s * 0.01], ch: 0.038 }
+    );
+    piston(b, kit, [hx, yt + 0.05, s * R * 0.62], [rear + length * 0.63, yt + 0.081, z + s * 0.075], 0.029, 0.48, false);
+    pbox7(b, kit.glow, 0.094, 0.021, 0.028, nose - 0.096, yt + 0.061, z + s * 0.1);
+  });
   const nY = yt + 0.16, nZ = Z(0.86), nX = hx + X(0.22), sweep = 0.32;
   both((s) => {
     const cN = [nX, nY, s * nZ];
@@ -47466,6 +48997,14 @@ function striker(c) {
     const nose = [cN[0] + fwd[0] * 0.5, cN[1], cN[2] + fwd[2] * 0.5];
     b.lathe(kit.mech, [[0, 0], [0.13, 0], [0.13, 0.03], [0.1, 0.05], [0, 0.05]], nose, "x", 14, [0, yaw, 0]);
     b.lathe(kit.plasma, [[0, 0], [0.09, 0], [0.09, 0.012], [0, 0.012]], [nose[0] + fwd[0] * 0.045, nose[1], nose[2] + fwd[2] * 0.045], "x", 14, [0, yaw, 0]);
+    const N = mtx(nose, [0, yaw, 0]);
+    b.g(bevBox(0.065, 0.069, 0.07, 0.01), kit.steel, N.clone().multiply(mtx([0.071, 0, 0])));
+    for (let i = 0; i < 3; i++) {
+      b.g(new BoxGeometry(0.022, 0.014, 0.21), kit.joint, N.clone().multiply(mtx([0.062, 0, 0], [i * Math.PI / 3, 0, 0])));
+    }
+    const duct = frame([cN[0], nY + 0.148, cN[2] + s * 0.086], [sweep * 0.11, 1, s * 0.38], fwd);
+    grille(b, kit, duct, 0.28, 0.118, 0.028, 3);
+    hose(b, kit, [cN[0] + 0.21, nY + 0.06, cN[2] + s * 0.088], [cN[0] - 0.34, nY + 0.075, cN[2] + s * 0.227], 0.022, 0.055, 4, kit.joint);
     const tail = [cN[0] - fwd[0] * 0.5, cN[1] + 0.01, cN[2] - fwd[2] * 0.5];
     b.lathe(kit.joint, [[0, 0], [0.12, 0], [0.1, 0.1], [0.08, 0.12], [0, 0.12]], tail, "-x", 12, [0, yaw, 0]);
     b.cyl(kit.hot, 0.07, 0.07, 0.01, [tail[0] - fwd[0] * 0.12, tail[1], tail[2] - fwd[2] * 0.12], "x", 10);
@@ -47531,17 +49070,68 @@ function bastion(c) {
   keel2(c, L * 0.5);
   block(b, kit.mech, -0.02 * kx, y0, 0, 1.86 * kx, wi * 2, yt - y0 + 0.04, { top: [0.97, 0.94], ch: 0.1, bev: 0.03, bot: 0.04 });
   block(b, kit.armor, -0.02 * kx, yt - 0.06 * k, 0, 1.3 * kx, 1.18 * kz, pY - yt + 0.06 * k, { top: [0.88, 0.9], ch: 0.14 * k, bev: 0.03 * k });
-  block(b, kit.armor2, 0.86 * kx, y0 + 0.02 * k, 0, 0.32 * kx, 1 * kz, yt - y0 + 0.02 * k, { top: [0.4, 0.92], shift: [-0.1 * kx, 0], ch: 0.06 * k, bev: 0.02 * k, bot: 0.02 * k });
+  const keelY = yt - y0;
+  castShell(b, kit.armor2, [0, y0, 0], [kx, keelY, kz], [
+    [0.385, 0.12, 1.08, 0.513],
+    [0.608, 0.049, 1.19, 0.516],
+    [0.834, 0.077, 0.86, 0.394],
+    [0.973, 0.154, 0.51, 0.285]
+  ]);
   both((s) => {
-    block(b, kit.shell, 0.52 * kx, pY - 5e-3, s * 0.42 * kz, 0.4 * kx, 0.36 * kz, 0.04 * k, { top: [0.84, 0.86], ch: 0.04 * k, bev: 0.015 * k });
-    pbox7(b, kit.lamp, 0.03 * k, 0.05 * k, 0.12 * k, 0.99 * kx, yt - 0.04 * k, s * 0.3 * kz);
+    const bow = [0, yt, 0], sideScale = [kx, k, s * kz];
+    castShell(b, kit.armor2, bow, sideScale, [
+      [0.294, -0.035, 0.163, 0.129, 0.45],
+      [0.482, -0.066, 0.191, 0.2, 0.494],
+      [0.747, -0.134, 0.203, 0.23, 0.552],
+      [0.924, -0.146, 0.12, 0.191, 0.56],
+      [1.18, -0.111, 0.017, 0.118, 0.526],
+      [1.246, -0.087, -0.028, 0.078, 0.511]
+    ]);
+    castShell(b, kit.shell, bow, sideScale, [
+      [0.386, 0.091, 0.154, 0.124, 0.496],
+      [0.593, 0.073, 0.269, 0.209, 0.519],
+      [0.754, 0.059, 0.258, 0.205, 0.549],
+      [0.971, 0.032, 0.177, 0.16, 0.554],
+      [1.192, -0.017, 0.059, 0.112, 0.526]
+    ]);
+    pbox7(b, kit.lamp, 0.035 * k, 0.039 * k, 0.146 * kz, 1.189 * kx, yt + 0.017 * k, s * 0.528 * kz);
+    piston(b, kit, [0.326 * kx, pY, s * 0.341 * kz], [0.954 * kx, yt + 0.02 * k, s * 0.393 * kz], 0.052 * k, 0.52, false);
   });
   const wX0 = -0.94 * kx, wX1 = 0.38 * kx, wl = wX1 - wX0, wz = Math.max(wi + 0.2 * k, 0.8 * kz), ww = 0.36 * kz;
   both((s) => {
-    block(b, kit.armor2, (wX0 + wX1) / 2, yt + 0.02 * k, s * wz, wl, ww, 0.1 * k, { top: [0.97, 0.86], shift: [0, -s * 0.02 * k], ch: 0.06 * k, bev: 0.02 * k });
-    block(b, kit.armor, (wX0 + wX1) / 2 - 0.04 * k, yt + 0.11 * k, s * (wz - 0.02 * k), wl * 0.9, ww * 0.82, 0.08 * k, { top: [0.9, 0.78], shift: [-0.03 * k, -s * 0.02 * k], ch: 0.06 * k, bev: 0.025 * k });
-    block(b, kit.shell, (wX0 + wX1) / 2 - 0.1 * k, yt + 0.185 * k, s * (wz - 0.05 * k), wl * 0.5, ww * 0.38, 0.035 * k, { top: [0.9, 0.8], ch: 0.03 * k, bev: 0.012 * k });
-    pbox7(b, kit.glow, wl * 0.36, 0.022 * k, 0.025 * k, (wX0 + wX1) / 2 + 0.1 * k, yt + 0.07 * k, s * (wz + ww * 0.5 + 4e-3));
+    const flank = [0, yt, s * wz], scale = [kx, k, s * kz];
+    castShell(b, kit.armor2, flank, scale, [
+      [-1.09, 0.049, 0.172, 0.08, -0.052],
+      [-0.876, -0.063, 0.243, 0.186],
+      [-0.469, -0.069, 0.193, 0.201],
+      [-0.032, -0.043, 0.163, 0.199],
+      [0.327, 0.014, 0.094, 0.129]
+    ]);
+    castShell(b, kit.armor, flank, scale, [
+      [-1.132, 0.154, 0.264, 0.074, -0.083],
+      [-0.891, 0.089, 0.346, 0.156, -0.023],
+      [-0.674, 0.074, 0.333, 0.173],
+      [-0.256, 0.08, 0.205, 0.138],
+      [0.181, 0.053, 0.112, 0.092]
+    ]);
+    grille(b, kit, frame([-0.741 * kx, yt + 0.328 * k, s * wz], [0.192, 1, 0]), 0.287 * kx, 0.215 * kz, 0.037 * k, 4);
+    applique(b, kit, [(wX0 + wX1) / 2, yt - 0.018 * k, s * (wz + ww * 0.49)], wl, 0.275 * k, 0.082 * k, 4, kit.armor2);
+    block(b, kit.mech, 0.578 * kx, yt - 0.085 * k, s * wz, 0.395 * kx, ww * 1.1, 0.184 * k, { ch: 0.073 * k, bot: 0.03 * k });
+    block(
+      b,
+      kit.armor,
+      0.632 * kx,
+      yt + 0.079 * k,
+      s * wz,
+      0.46 * kx,
+      ww * 1.18,
+      0.154 * k,
+      { top: [0.56, 0.89], shift: [-0.091 * k, -s * 0.02 * k], ch: 0.083 * k, bev: 0.025 * k }
+    );
+    const p = 0.564 * kx;
+    if (s === -1) sight(b, kit, [p, yt + 0.228 * k, s * wz], 0.204 * k);
+    else handrail(b, kit, [[p - 0.071 * k, yt + 0.226 * k, wz], [p + 0.062 * k, yt + 0.226 * k, wz]], 0.014 * k, 0.061 * k);
+    pbox7(b, kit.lamp, 0.034 * k, 0.048 * k, ww * 0.62, 0.777 * kx, yt + 0.011 * k, s * wz);
   });
   const wR = R * 0.48;
   frustum(b, kit.mech, ngon(8, wR * 1.25, wR * 1.25, Math.PI / 8, hx, hz), pY - 0.01, 0.07 * k, { top: [0.92, 0.92], bev: 0.015 * k });
@@ -47580,7 +49170,24 @@ function bastion(c) {
     nacelle2(b, kit.armor2, [hx - 0.02 * k, pyC - 0.04 * k, s * pz2], 0.5 * k, 0.2 * k, 0.24 * k, 0, [[-1, 0.5], [-0.75, 0.9], [0.5, 1], [0.85, 0.85], [1, 0.5]], 14, 0.55);
     nacelle2(b, kit.armor, [hx, pyC + 0.02 * k, s * (pz2 + 0.02 * k)], 0.46 * k, 0.17 * k, 0.25 * k, 0, [[-0.95, 0.5], [-0.7, 0.92], [0.4, 1], [0.8, 0.88], [0.95, 0.5]], 14, 0.15);
     nacelle2(b, kit.shell, [hx + 0.04 * k, pyC + 0.12 * k, s * (pz2 + 0.04 * k)], 0.34 * k, 0.06 * k, 0.17 * k, 0, [[-1, 0.5], [-0.6, 1], [0.6, 1], [1, 0.45]], 10, 0.9);
-    pbox7(b, kit.glow, 0.5 * k, 0.028 * k, 0.03 * k, hx - 0.04 * k, pyC - 0.02 * k, s * (pz2 + 0.25 * k));
+    const cheekZ = s * (pz2 + 0.22 * k);
+    block(b, kit.mech, hx - 0.035 * k, pyC - 0.135 * k, cheekZ, 0.64 * k, 0.18 * k, 0.28 * k, { top: [0.88, 0.87], ch: 0.045 * k });
+    for (let j = 0; j < 2; j++) {
+      const px2 = hx + (0.121 - j * 0.289) * k;
+      block(
+        b,
+        j ? kit.armor2 : kit.shell,
+        px2,
+        pyC - 0.12 * k,
+        cheekZ + s * 0.068 * k,
+        0.303 * k,
+        0.16 * k,
+        0.314 * k,
+        { top: [0.71, 0.72], shift: [-0.074 * k, -s * 0.047 * k], ch: 0.035 * k, bev: 0.023 * k, bot: 0.021 * k }
+      );
+    }
+    grille(b, kit, frame([hx - 0.198 * k, pyC + 0.049 * k, cheekZ + s * 0.141 * k], [0, 0.24, s]), 0.18 * k, 0.15 * k, 0.026 * k, 4);
+    pbox7(b, kit.glow, 0.3 * k, 0.026 * k, 0.03 * k, hx - 0.04 * k, pyC - 0.105 * k, s * (pz2 + 0.37 * k));
     pbox7(b, kit.lamp, 0.03 * k, 0.05 * k, 0.1 * k, hx + 0.47 * k, pyC - 0.02 * k, s * (pz2 + 0.04 * k));
   });
   const sX = -0.8 * kx, sZ = 0.44 * kz, sR = 0.19 * k, sTop = seatY + 0.26 * k;
@@ -47595,6 +49202,11 @@ function bastion(c) {
   const bH = seatY - 0.12 * k;
   block(b, kit.armor, sX + 0.02 * k, pY + 0.1 * k, 0, 0.34 * k, 2 * sZ - sR * 1.4, bH - pY - 0.1 * k, { top: [0.86, 0.9], shift: [0.02 * k, 0], ch: 0.06 * k, bev: 0.025 * k });
   block(b, kit.shell, sX + 0.03 * k, bH - 5e-3, 0, 0.26 * k, 2 * sZ - sR * 2.1, 0.05 * k, { top: [0.86, 0.86], ch: 0.04 * k, bev: 0.015 * k });
+  radiator2(b, kit, [sX + 0.03 * k, bH + 0.044 * k, 0], 0.103 * k);
+  both((s) => {
+    hose(b, kit, [sX, pY + 0.27 * k, s * sZ], [hx - 0.23 * k, pyC - 0.09 * k, s * pz2], 0.038 * k, 0.142 * k, 6);
+    hose(b, kit, [sX, pY + 0.39 * k, s * sZ], [hx - 0.28 * k, pyC + 0.018 * k, s * pz2], 0.025 * k, 0.135 * k, 6, kit.joint);
+  });
   b.g(bevBox(0.16 * k, 0.12 * k, hx - cL * 0.4 - sX, 0.02 * k), kit.mech, mtx([(sX + hx - cL * 0.4) / 2, bH - 0.1 * k, 0], [0, Math.PI / 2, 0]));
   if (fine) recessPanel(b, kit, frame([sX - 0.17 * k, (pY + bH) / 2, 0], [-1, 0, 0], [0, 1, 0]), (bH - pY) * 0.5, sZ, 0.012 * k, { slats: 4, frame: kit.armor });
   both((s) => exhaustBox(b, kit, frame([-0.98 * kx, pY, s * 0.68 * kz], [0, 1, 0], [-1, 0, 0]), 0.05 * k, fine));
@@ -47638,10 +49250,35 @@ function wheelStance(s) {
   if (s.shape === "carriage") return { ...BASE, y0: wr * 0.75, yt: wr * 1.2, wi: s.W / 2 - w - 0.03 };
   return { ...BASE, y0: wr * 0.8, yt: wr * 1.7, wi: s.W / 2 - w - 0.02 };
 }
-function tyre(b, kit, wr, w, z, seg = 10) {
+function tyre(b, kit, wr, w, z) {
   const side = z >= 0 ? 1 : -1;
+  const close = geoDetail() >= 1;
+  const seg = close ? 24 : 18;
   b.lathe(kit.rubber, [[wr * 0.5, -w / 2], [wr * 0.86, -w / 2], [wr, -w * 0.22], [wr, w * 0.22], [wr * 0.86, w / 2], [wr * 0.5, w / 2]], [0, 0, z], "z", seg);
   const ax = side > 0 ? "z" : "-z";
+  b.lathe(kit.armor2, [
+    [wr * 0.48, w * 0.41],
+    [wr * 0.64, w * 0.45],
+    [wr * 0.59, w * 0.54],
+    [wr * 0.48, w * 0.54],
+    [wr * 0.48, w * 0.41]
+  ], [0, 0, z], ax, seg);
+  b.cylb(kit.joint, wr * 0.226, w * 0.18, wr * 0.029, [0, 0, z + side * w * 0.406], ax, 12);
+  b.cyl(kit.armor, wr * 0.14, wr * 0.127, w * 0.074, [0, 0, z + side * w * 0.58], ax, 6);
+  if (close) for (let i = 0; i < seg; i++) {
+    const a = i * Math.PI * 2 / seg;
+    const x = Math.cos(a) * wr, y = Math.sin(a) * wr;
+    b.box(kit.rubber, wr * 0.063, wr * 0.162, w * 0.6, x * 0.976, y * 0.976, z, 0, [0, 0, a]);
+    if (i % 4 === 0) b.cyl(
+      kit.steel,
+      wr * 0.045,
+      wr * 0.04,
+      w * 0.103,
+      [x * 0.37, y * 0.37, z + side * w * 0.37],
+      ax,
+      6
+    );
+  }
   b.lathe(kit.metal, [[0, w * 0.32], [wr * 0.6, w * 0.32], [wr * 0.32, w * 0.4], [0, w * 0.48]], [0, 0, z], ax, 8);
   b.cyl(kit.trim, wr * 0.55, wr * 0.55, w * 0.8, [0, 0, z - side * w * 0.46], ax, 6);
 }
@@ -47659,7 +49296,7 @@ function buildAxles(c, list, hb) {
     const g = new Group();
     g.position.set(a.x, a.wr, 0);
     const b = new Bld();
-    for (const z of a.zs) tyre(b, c.kit, a.wr, a.w, z, c.S >= 2 ? 10 : 8);
+    for (const z of a.zs) tyre(b, c.kit, a.wr, a.w, z);
     b.mount(g);
     c.root.add(g);
     groups.push(g);
@@ -48408,7 +50045,27 @@ function citadel(c) {
   both((s) => {
     crewHatch(b, kit, frame([KX + 0.2 * kx, deckY, s * 2.25 * kz], [0, 1, 0]), 0.2 * k, fine);
     armorPlate(b, kit, kit.shell, frame([-4 * kx, deckY - 0.01, s * 1.05 * kz], [0, 1, 0], [1, 0, 0]), rectP(0.5 * kx, 0.7 * kz, 0.06 * k), u, { standoff: u * 0.4 });
-    banner(b, kit, TW[0][0] - tR * 0.4, rTop, s * 3.6 * kz, 2.6 * k, 0.9 * k, s);
+    const tx = TW[0][0], tz = s * 3.6 * kz;
+    if (!nearMount(tx, tz, 0.26 * k)) {
+      if (s > 0) arrayMast(b, kit, tx, rTop, tz, 0.77 * k);
+      else director(b, kit, tx, rTop, tz, 0.68 * k);
+    }
+    const path = (p) => [
+      tx + (BX - BR * 0.82 - tx) * p,
+      deck2 + k * (1.08 + 0.55 * Math.sin(Math.PI * p)),
+      tz + (s * BZ - tz) * p
+    ];
+    for (const dz of [-0.29, 0.29]) {
+      for (let i = 0; i < 4; i++) {
+        const a = path(i / 4), d = path((i + 1) / 4);
+        a[2] += dz * k;
+        d[2] += dz * k;
+        b.strut(kit.joint, a, d, 0.24 * k, 0.24 * k, 12);
+      }
+    }
+    for (let i = 1; i <= 3; i++) {
+      b.loft(kit.armor, [[-0.14, 0.32, 0.56], [-0.11, 0.4, 0.63], [0.1, 0.39, 0.62], [0.135, 0.31, 0.56]].map(([d, h, w]) => ellRing(...path((i + d * 3) / 4), h * k, w * k, 16, 3)));
+    }
     beam(b, kit.armor2, [KX + 1 * kx, deck2 + 0.35 * k, s * 1.55 * kz], [BX - BR * 0.95, yBand + 0.55 * k, s * (BZ + 0.3 * k)], 0.42 * k, 0.4 * k);
     glow(b, kit, (KX + 1 * kx + BX - BR * 0.95) / 2, (deck2 + yBand) / 2 + 0.72 * k, s * (1.55 * kz + BZ + 0.3 * k) / 2, 0.06 * k, 0.06 * k, 0.06 * k);
   });
@@ -48743,6 +50400,21 @@ function buildMantle(t, c, ts, fine, heroR) {
       t.cyl(kit.joint, 0.15, 0.15, 0.06, [bx3, byy, s * (CH + 0.32)], "z", 10);
     }
   });
+  if (!ts.armed(3)) {
+    block(t, kit.armor2, -3.05, 0.46, 0, 0.89, 0.84, 0.46, { ch: 0.17, top: [0.82, 0.9] });
+    arrayMast(t, kit, -3.16, 0.91, 0, 0.52);
+    both((s) => {
+      piston(t, kit, [-3.14, 0.81, s * 0.29], [-2.02, 0.78, s * 1.21], 0.071, 0.57, fine);
+      armorPlate(
+        t,
+        kit,
+        kit.armor,
+        frame([-2.56, 0.81, s * 1.24], [-0.25, 0.95, s * 0.23]),
+        trapP(0.92, 0.47, 0.22, 0.081),
+        0.087
+      );
+    });
+  }
   if (ts.armed(3)) {
     const [mx, my] = P_M;
     block(t, kit.armor, mx - 0.05, 0.55, 0, 1.5, 1.6, my - 0.55, { top: [0.66, 0.72], shift: [-0.1, 0], ch: 0.3, bev: 0.05, mid: [[0.45, 0.9, 0.95]] });
@@ -48808,7 +50480,34 @@ function lance(c) {
         const top = armorPlate(t, kit, i % 2 ? kit.armor : kit.shell, frame([x, (hy + yK) / 2 - 0.05 * k, s * wz], [0, 0, s], [1, 0, 0]), rectP(1.55 * kx, (yK - hy) * 0.75, 0.12 * k), pu * 1.2, { standoff: pu * 0.6 });
         if (i === 3) eraGrid(t, kit, frame([x, (hy + yK) / 2 - 0.05 * k, s * (wz + top)], [0, 0, s], [1, 0, 0]), 2, 3, 0.45 * kx, 0.3 * k, pu * 0.6, kit.armor2);
       }
-      glow(t, kit, -1 * kx, hy + 0.15 * k, s * 1.12 * kz, 5.6 * kx, 0.08 * k, 0.06 * k, void 0, kit.plasma);
+      for (const x of [-2.45, 1.54]) {
+        beam(
+          t,
+          kit.joint,
+          [x * kx, hy + 0.5 * k, s * kz],
+          [(x - 0.35) * kx, hy + 0.68 * k, s * 2.06 * kz],
+          0.54 * k,
+          0.39 * k
+        );
+      }
+      piston(
+        t,
+        kit,
+        [-2.8 * kx, hy + 0.7 * k, s * 1.78 * kz],
+        [2.3 * kx, hy + 0.6 * k, s * 1.78 * kz],
+        0.18 * k,
+        0.45,
+        fine
+      );
+      t.loft(kit.armor, [
+        [-3.63, 0.66, 1.66, 0.24, 0.32],
+        [-2.96, 0.77, 1.98, 0.51, 0.55],
+        [-2.38, 0.77, 2.08, 0.56, 0.54],
+        [0.63, 0.68, 2.25, 0.35, 0.27],
+        [2.26, 0.53, 2.04, 0.32, 0.39],
+        [3.36, 0.35, 1.68, 0.12, 0.19]
+      ].map(([x, y, z, h, w]) => ellRing(x * kx, hy + y * k, s * z * kz, h * k, w * kz, 16, 3)));
+      intercooler(t, kit, -2.35 * kx, yK + 0.17 * k, s * 2.07 * kz, 1.62 * kx, 0.72 * kz, 0.29 * k, true);
       for (let i = 0; i < 3; i++) {
         const x = -1.9 * kx + i * 1.25 * kx;
         xPrism(t, kit.mech, 8, [[x - 0.5 * kx, 0.3 * k, 0.3 * k], [x + 0.5 * kx, 0.3 * k, 0.3 * k]], [hy - 0.05 * k, s * 1 * kz]);
@@ -48852,7 +50551,7 @@ function lance(c) {
       sensorDome(t, kit, tx - 0.2 * kx, tTop - 0.02, 0, 0.4 * k);
     }
     latticeMast(t, kit, tx - 0.75 * kx, tTop - 0.2 * k, -0.55 * kz, 1.8 * k, 0.13 * k, 0.3);
-    banner(t, kit, tx - 0.85 * kx, tTop - 0.4 * k, 0.6 * kz, 2.2 * k, 0.7 * k, 1);
+    director(t, kit, tx - 0.82 * kx, tTop - 0.17 * k, 0.55 * kz, 0.39 * k);
     octStack(t, kit, tx - 1 * kx, yK + 0.4 * k, 0.75 * kz, 0.18 * k, 1.5 * k, [0, 0, 1]);
     for (const dy of [0, 0.4]) stowBox(t, kit, frame([tx - 0.3 * kx, yK + dy * k, -1.15 * kz], [0, 0, -1], [1, 0, 0]), 0.6 * kx, 0.25 * k, 0.4 * k, kit.shell);
     if (fine) cableBundle(t, kit, [tx + 0.6 * kx, yK + 0.5 * k, 0.6 * kz], [base3(0)[0] - 2.5 * kx, yK + 0.15 * k, 0.75 * kz], 0.04 * k, [0, 1, 0], 3, 0.1);
@@ -48974,7 +50673,9 @@ function monolith(c) {
   const yW = s1 + 0.4 * k;
   const t2 = yW + 2 * k;
   const gw = 1.32 * kz;
-  const base3 = (i) => i === 0 ? [1 * kx, t2 - 1.05 * k, 0] : i === 1 ? [-1.65 * kx, t2 + 0.5 * k, 1.45 * kz] : [-1 * kx, t2 + 0.3 * k, -1.2 * kz];
+  const low = ["siege240", "avenger", "siegeplasma", "clusterhow", "inferno"].includes(heroM?.mod.id ?? "");
+  const gunY = t2 + (low ? -0.35 : 0.38) * k;
+  const base3 = (i) => i === 0 ? [1.54 * kx, gunY, 0] : i === 1 ? [-1.65 * kx, t2 + 0.5 * k, 1.45 * kz] : [-1 * kx, t2 + 0.3 * k, -1.2 * kz];
   const casemate = (t, armed) => {
     const lip = yW + 0.25 * k, sh2 = t2 - 0.3 * k;
     const PR = sc2([[0.35, -2.3], [-1.5, -2.35], [-2.75, -1.65], [-2.75, 1.65], [-1.5, 2.35], [0.35, 2.3]]);
@@ -48999,7 +50700,31 @@ function monolith(c) {
     });
     block(t, kit.armor2, 1.65 * kx, yW - 0.02, 0, 2.7 * kx, 2 * gw - 0.06 * kz, t2 - 0.92 * k - yW, { top: [0.88, 1], shift: [-0.15 * kx, 0], ch: 0.08 * k, bev: 0.06 * k });
     armorPlate(t, kit, kit.shell, frame([2.95 * kx, (yW + t2 - 0.9 * k) / 2, 0], [1, 0.3, 0], [0, 0, 1]), rectP(2 * gw - 0.4 * kz, (t2 - yW) * 0.42, 0.1 * k), u * 1.2, { standoff: u * 0.5 });
-    if (!armed(0)) block(t, kit.hull, 1.6 * kx, t2 - 0.95 * k, 0, 2.6 * kx, 2 * gw - 0.1 * kz, 0.9 * k, { top: [0.8, 0.9], ch: 0.2 * k });
+    if (armed(0)) {
+      const floor = t2 - 0.94 * k;
+      const seat = gunY - 0.12 * k;
+      block(
+        t,
+        kit.mech,
+        1.51 * kx,
+        floor,
+        0,
+        2.28 * kx,
+        1.81 * gw,
+        seat - floor,
+        { ch: 0.35 * k, top: [0.77, 0.72], bev: 0.065 * k }
+      );
+      t.cylb(kit.joint, 0.84 * k, 0.16 * k, 0.03 * k, [1.54 * kx, seat - 0.02 * k, 0], "y", 24);
+      both((s) => piston(
+        t,
+        kit,
+        [2.51 * kx, floor, s * gw * 0.82],
+        [1.79 * kx, seat, s * gw * 0.64],
+        0.13 * k,
+        0.55,
+        fine
+      ));
+    } else block(t, kit.hull, 1.6 * kx, t2 - 0.95 * k, 0, 2.6 * kx, 2 * gw - 0.1 * kz, 0.9 * k, { top: [0.8, 0.9], ch: 0.2 * k });
     for (let i = 0; i < PR.length; i++) {
       const f = wallFace(PR, i, [lip + 0.25 * k, 1], [sh2, 0.95]);
       if (f.w < 0.6 * k) continue;
@@ -49017,7 +50742,18 @@ function monolith(c) {
     if (!armed(2)) sensorDome(t, kit, cx0 - 0.15 * kx, t2 + 0.83 * k, cz0, 0.3 * k);
     whip(t, kit, cx0 - 0.4 * kx, t2 + 0.8 * k, cz0 - 0.38 * kz, 1.7 * k);
     mast(t, kit, -0.2 * kx, t2 - 0.05, -1.75 * kz, 1.3 * k, 0.045 * k);
-    banner(t, kit, -2.25 * kx, t2 - 0.1, -1.55 * kz, 1.9 * k, 0.6 * k, -1);
+    arrayMast(t, kit, -2.04 * kx, t2 - 0.08 * k, -1.32 * kz, 0.42 * k);
+    both((s) => {
+      t.loft(kit.armor, [
+        [-0.63, -0.42, 1.88, 0.42, 0.31],
+        [0.35, -0.14, 2.15, 0.73, 0.54],
+        [1.08, -0.08, 2.23, 0.82, 0.55],
+        [2.28, -0.45, 2.02, 0.8, 0.44],
+        [3.24, -1.12, 1.72, 0.31, 0.29],
+        [3.38, -1.19, 1.68, 0.15, 0.17]
+      ].map(([x, y, z, h, w]) => ellRing(x * kx, t2 + y * k, s * z * kz, h * k, w * kz, 20, 2.65)));
+      intercooler(t, kit, 0.93 * kx, hornTop - 0.08 * k, s * (gw + 0.47 * kz), 1.33 * kx, 0.66 * kz, 0.25 * k);
+    });
     {
       const [mx, my, mz] = base3(1);
       octBarbette(t, kit, mx, t2 - 0.4 * k, mz, 0.95 * k, my - t2 + 0.7 * k, { mat: kit.hull });
@@ -49151,12 +50887,57 @@ function raider2(c) {
         beam(t, kit.mech, [-0.02 * u, 0.15 * u, sd * 0.3 * u], [0.04 * u, 0, sd * 0.42 * u], 0.07 * u, 0.06 * u);
         piston(t, kit, [-0.08 * u, 0.12 * u, sd * 0.36 * u], [0, 0.02 * u, sd * 0.38 * u], 0.012 * u);
       });
-      block(t, kit.mech, -0.28 * u, 0.06 * u, 0, 0.12 * u, 0.22 * u, 0.2 * u, { top: [0.8, 0.85], ch: 0.03 * u, bev: 0.01 * u });
       both((sd) => {
-        beam(t, kit.armor2, [-0.3 * u, 0.2 * u, sd * 0.07 * u], [-0.42 * u, 0.36 * u, sd * 0.1 * u], 0.05 * u, 0.05 * u);
-        t.cyl(kit.hot, 0.02 * u, 0.02 * u, 0.01 * u, [-0.425 * u, 0.367 * u, sd * 0.1 * u], "y", 8);
-        pbox8(t, kit.plasma, 8e-3 * u, 0.1 * u, 0.04 * u, -0.345 * u, 0.15 * u, sd * 0.06 * u);
+        const z = sd * 0.389 * u;
+        const axis = sd > 0 ? "z" : "-z";
+        t.cylb(kit.mech, 0.064 * u, 0.066 * u, 8e-3 * u, [-2e-3 * u, 0.167 * u, z - sd * 0.027 * u], axis, 12);
+        t.cyl(kit.joint, 0.049 * u, 0.04 * u, 0.014 * u, [-2e-3 * u, 0.167 * u, z + sd * 0.036 * u], axis, 10);
+        t.cyl(kit.steel, 0.018 * u, 0.016 * u, 0.011 * u, [-2e-3 * u, 0.167 * u, z + sd * 0.049 * u], axis, 6);
+        beam(t, kit.joint, [0.087 * u, 0.193 * u, sd * 0.29 * u], [0.089 * u, 0.053 * u, sd * 0.405 * u], 0.038 * u, 0.035 * u);
+        block(
+          t,
+          kit.armor2,
+          0.088 * u,
+          0.099 * u,
+          sd * 0.344 * u,
+          0.068 * u,
+          0.106 * u,
+          0.113 * u,
+          { top: [0.84, 0.73], shift: [-0.014 * u, -sd * 0.024 * u], ch: 0.021 * u }
+        );
       });
+      block(t, kit.mech, -0.28 * u, 0.06 * u, 0, 0.12 * u, 0.256 * u, 0.21 * u, { top: [0.81, 0.95], ch: 0.034 * u, bev: 0.012 * u });
+      both((sd) => {
+        const z = sd * 0.082 * u;
+        const stack = [-0.309 * u, 0.19 * u, z];
+        const axis = [sd * 0.11, 0, 0.521];
+        t.lathe(kit.joint, [
+          [0, 0],
+          [0.061 * u, 0],
+          [0.061 * u, 0.079 * u],
+          [0.047 * u, 0.09 * u],
+          [0.047 * u, 0.16 * u],
+          [0.054 * u, 0.167 * u],
+          [0.054 * u, 0.208 * u],
+          [0.039 * u, 0.208 * u],
+          [0.037 * u, 0.18 * u],
+          [0, 0.18 * u]
+        ], stack, "y", 12, axis);
+        t.lathe(kit.hot, [[0, 0.181 * u], [0.033 * u, 0.181 * u], [0.033 * u, 0.184 * u], [0, 0.184 * u]], stack, "y", 10, axis);
+        block(
+          t,
+          kit.armor2,
+          -0.3 * u,
+          0.084 * u,
+          z,
+          0.111 * u,
+          0.121 * u,
+          0.143 * u,
+          { top: [0.75, 0.87], shift: [-0.042 * u, sd * 0.011 * u], ch: 0.022 * u }
+        );
+        grille(t, kit, frame([-0.364 * u, 0.151 * u, z], [-1, 0.22, 0], ZA2), 0.084 * u, 0.098 * u, 0.016 * u, 3);
+      });
+      grille(t, kit, frame([-0.126 * u, 0.319 * u, 0], [0, 1, 0], ZA2), 0.105 * u, 0.087 * u, 0.015 * u, 4);
       return { hp: [[0.06 * u, 0, 0.44 * u], [0.06 * u, 0, -0.44 * u], [-0.1 * u, 0.32 * u, 0.2 * u], [-0.1 * u, 0.32 * u, -0.2 * u]], at: [-0.03 * u, seatY, 0] };
     }
   };
@@ -49212,6 +50993,21 @@ function aegis2(c) {
     for (const zz of [-0.22, 0.22]) block(b, kit.armor2, gx, G2 + 0.04 * u, zz * u, 0.2 * u, 0.06 * u, 0.2 * u, { ch: 0.03 * u, bev: 0.01 * u });
     b.cyl(kit.glow, 0.035 * u, 0.035 * u, 0.04 * u, [gx, G2 + 0.24 * u, 0], "y", 8);
   }
+  both((s) => {
+    const z = s * 0.488 * u;
+    const axis = s > 0 ? "z" : "-z";
+    const p = [gx, G2 + 0.097 * u, z];
+    block(b, kit.mech, gx, G2 - 0.032 * u, z, 0.25 * u, 0.226 * u, 0.088 * u, { ch: 0.027 * u });
+    b.cylb(kit.joint, 0.097 * u, 0.18 * u, 0.01 * u, [gx, p[1], z - 0.09 * u], "z", 12);
+    for (let j = -2; j <= 2; j++) {
+      b.cylb(kit.rubber, 0.111 * u, 0.03 * u, 7e-3 * u, [gx, p[1], z + (j * 0.034 - 0.015) * u], "z", 12);
+    }
+    both((side) => b.cylb(kit.shell, 0.126 * u, 0.027 * u, 7e-3 * u, [gx, p[1], z + side * 0.098 * u - 0.013 * u], "z", 12));
+    b.cyl(kit.accent, 0.074 * u, 0.063 * u, 0.035 * u, [gx, p[1], z + s * 0.106 * u], axis, 8);
+    const anchor = [gx - 0.13 * u, G2 - 0.065 * u, s * 0.6 * u];
+    hose(b, kit, [gx - 0.107 * u, p[1], z], anchor, 0.016 * u, 0.032 * u);
+    hose(b, kit, anchor, [-1.01 * u, dY + 0.06 * u, s * 0.86 * u], 0.023 * u, 0.086 * u);
+  });
   const hp0 = [0.14 * u, 0.38 * u, 0];
   const SZ = 0.78 * u, ST = 0.44 * u;
   const hp1 = [-0.18 * u, ST - 0.12 * u, SZ];
@@ -49230,10 +51026,13 @@ function aegis2(c) {
       t.cylb(kit.joint, 0.1 * u, 0.1 * u, 0.012 * u, [hp0[0], hp0[1], s > 0 ? 0.52 * u : -0.62 * u], "z", 10);
       t.cyl(kit.mech, 0.05 * u, 0.05 * u, 0.24 * u, [hp0[0], hp0[1], s > 0 ? 0.3 * u : -0.54 * u], "z", 8);
     });
+    sight(t, kit, [0.439 * u, 0.34 * u, SZ], 0.201 * u);
     t.g(new BoxGeometry(0.15 * u, 0.012 * u, 0.05 * u), kit.accent, mtx([-0.08 * u, ST + 0.026 * u, -SZ]));
     t.g(new BoxGeometry(0.05 * u, 0.012 * u, 0.14 * u), kit.accent, mtx([-0.08 * u, ST + 0.026 * u, -SZ]));
     const z = -SZ - 0.24 * u;
     const sh = [-0.34 * u, ST - 0.04 * u, z], el = [0.06 * u, ST + 0.1 * u, z], wr = [0.44 * u, ST - 0.02 * u, z];
+    hose(t, kit, [sh[0], sh[1], sh[2] - 0.046 * u], [el[0], el[1], el[2] - 0.047 * u], 0.017 * u, 0.106 * u);
+    piston(t, kit, [el[0], el[1] - 0.023 * u, el[2] - 0.047 * u], [wr[0], wr[1] - 0.023 * u, wr[2] - 0.04 * u], 0.015 * u);
     jointDrum(t, kit, sh, 0.07 * u, 0.1 * u, "z");
     beam(t, kit.shell, sh, el, 0.07 * u, 0.08 * u, [0, 0, 1]);
     jointDrum(t, kit, el, 0.055 * u, 0.09 * u, "z");
@@ -49322,12 +51121,35 @@ function hunter2(c) {
       const ya = ht(xa), yb2 = ht(xb), slope = Math.atan2(ya - yb2, xa - xb);
       const F2 = new Matrix4().makeRotationZ(slope).setPosition(xm, (ya + yb2) / 2 - 0.035 * k, s * (0.15 + dz) * kz);
       b.g(new BoxGeometry(Math.abs(xa - xb) * 1.04, 0.015 * k, 0.1 * kz), kit.mech, F2.clone().multiply(new Matrix4().makeTranslation(0, 0.035 * k, 0)));
-      const g = new BoxGeometry(Math.abs(xa - xb), 0.05 * k, 0.13 * kz);
-      b.g(g, kit.shell, F2.clone().multiply(new Matrix4().makeTranslation(0, 0.065 * k, s * 0.01 * kz)));
+      const length = Math.hypot(xa - xb, ya - yb2);
+      const shutter = sub2(F2, 0, 0.046 * k, s * 0.032 * kz);
+      armorPlate(
+        b,
+        kit,
+        dz ? kit.armor2 : kit.shell,
+        shutter,
+        trapP(length * 0.928, 0.158 * kz, 0.208 * kz, 0.027 * k),
+        0.046 * k,
+        { standoff: 8e-3 * k, gap: 0.018 * k }
+      );
+      if (dz) grille(b, kit, sub2(shutter, 0, 0.053 * k, 0), length * 0.57, 0.118 * kz, 0.018 * k, 3);
+      b.g(new BoxGeometry(length * 0.65, 0.028 * k, 0.035 * kz), kit.joint, sub2(shutter, 0, 0.034 * k, s * 0.086 * kz));
     }
     pbox8(b, kit.plasma, 0.4 * kx, 0.04 * k, 0.012 * k, -0.6 * kx, yt + 0.3 * k, s * 0.318 * kz);
     const F = frame([-0.58 * kx, yt + 0.15 * k, s * 0.33 * kz], [0, 0.12, s], XA4);
     armorPlate(b, kit, kit.armor2, F, rectP(0.56 * kx, 0.17 * k, 0.03 * k), 0.024 * k, { standoff: 8e-3 * k, gap: 0.012 * k });
+    block(
+      b,
+      kit.armor2,
+      -0.544 * kx,
+      yt + 0.303 * k,
+      s * 0.287 * kz,
+      0.47 * kx,
+      0.168 * kz,
+      0.218 * k,
+      { top: [0.49, 0.83], shift: [-0.073 * kx, -s * 0.044 * kz], ch: 0.042 * k, bot: 0.025 * k }
+    );
+    grille(b, kit, frame([-0.593 * kx, yt + 0.407 * k, s * 0.346 * kz], [0, 0.245, s]), 0.245 * kx, 0.138 * k, 0.036 * k, 3);
     const sh = [hx - 0.02 * kx, cT - 0.08 * k, s * 0.36 * kz], ft = [0.7 * kx, yt + 0.06 * k, s * 0.43 * kz];
     b.cylb(kit.joint, 0.08 * k, 0.1 * kz, 0.012 * k, [sh[0], sh[1], s * 0.3 * kz], "z", 12);
     beam(b, kit.armor, sh, ft, 0.07 * kz, 0.09 * k, [0, 0, s]);
@@ -49336,10 +51158,21 @@ function hunter2(c) {
   });
   both((s) => {
     const p = [-0.66 * kx, yt + 0.02 * k, s * 0.36 * kz];
-    b.cylb(kit.joint, 0.11 * k, 0.1 * kz, 0.015 * k, [p[0], p[1], s * 0.34 * kz], "z", 14);
-    block(b, kit.armor, p[0] + 0.02 * kx, yt - 0.06 * k, s * 0.43 * kz, 0.4 * kx, 0.1 * kz, 0.2 * k, { top: [0.66, 0.8], shift: [-0.05 * kx, -s * 0.01 * kz], ch: 0.05 * k, bev: 0.02 * k, bot: 0.015 * k });
-    block(b, kit.shell, p[0] - 0.01 * kx, yt + 0.12 * k, s * 0.43 * kz, 0.22 * kx, 0.08 * kz, 0.03 * k, { top: [0.7, 0.8], ch: 0.025 * k, bev: 0.01 * k });
-    pbox8(b, kit.glow, 0.16 * kx, 0.016 * k, 0.01 * k, p[0] + 0.02 * kx, yt + 0.04 * k, s * 0.483 * kz);
+    b.cylb(kit.joint, 0.105 * k, 0.293 * kz, 0.015 * k, [p[0], p[1], s * 0.178 * kz], s > 0 ? "z" : "-z", 14);
+    castShell(b, kit.armor, [0, yt, 0], [kx, k, s * kz], [
+      [-0.96, 0.024, 0.148, 0.051, 0.319],
+      [-0.796, -0.021, 0.226, 0.104, 0.367],
+      [-0.643, -0.061, 0.203, 0.137, 0.393],
+      [-0.492, -0.04, 0.145, 0.129, 0.383],
+      [-0.347, 7e-3, 0.094, 0.061, 0.318]
+    ]);
+    castShell(b, kit.shell, [0, yt, 0], [kx, k, s * kz], [
+      [-0.877, 0.117, 0.178, 0.044, 0.349],
+      [-0.731, 0.176, 0.259, 0.083, 0.392],
+      [-0.624, 0.17, 0.228, 0.08, 0.412],
+      [-0.456, 0.112, 0.153, 0.046, 0.405]
+    ]);
+    pbox8(b, kit.glow, 0.111 * kx, 0.018 * k, 0.027 * k, p[0] + 0.014 * kx, yt + 0.04 * k, s * 0.52 * kz);
     piston(b, kit, [p[0] + 0.14 * kx, yt + 0.02 * k, s * 0.34 * kz], [-0.3 * kx, yt + 0.24 * k, s * 0.3 * kz], 0.022 * k, 0.55, true);
   });
   both((s) => b.cyl(kit.hot, 0.03 * k, 0.03 * k, 0.012 * k, [-1.005 * kx, yt + 0.08 * k, s * 0.08 * kz], "-x", 8));
@@ -52927,10 +54760,11 @@ function createRenderer(canvas2) {
   renderer2.toneMappingExposure = 1;
   return renderer2;
 }
-function skyEnvironment(renderer2, sunDir) {
+function skyEnvironment(renderer2, sunDir, studio) {
   const s = new Scene();
   const mat = new ShaderMaterial({
     side: BackSide,
+    defines: studio ? { STUDIO: 1 } : {},
     uniforms: { sunDir: { value: sunDir.clone().normalize() } },
     vertexShader: "varying vec3 vD; void main(){ vD = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }",
     fragmentShader: (
@@ -52954,6 +54788,16 @@ function skyEnvironment(renderer2, sunDir) {
         float band = h - 0.23 - 0.06 * sin(d.z * 5.0);
         c += vec3(1.55, 2.1, 3.0) * exp(-band * band * 105.0) * cloud;
         c *= mix(0.33, 1.0, smoothstep(-0.05, 0.11, h));
+        #ifdef STUDIO
+          // A long overhead softbox and two high side windows, baked into
+          // the PMREM once. Curved armour catches them as the stage orbits.
+          c *= vec3(0.55, 0.59, 0.65);
+          vec2 roof = abs(d.xz / max(h, 0.001));
+          vec2 strip = 1.0 - smoothstep(vec2(0.22, 1.6), vec2(0.28, 1.72), roof);
+          c += vec3(2.9, 3.3, 3.9) * strip.x * strip.y * step(0.0, h);
+          float windowY = 1.0 - smoothstep(0.08, 0.13, abs(h - 0.34));
+          c += vec3(3.7, 4.6, 5.5) * windowY * smoothstep(0.72, 0.8, abs(d.z));
+        #endif
         gl_FragColor = vec4(c, 1.0);
       }`
     )
@@ -52969,7 +54813,7 @@ function setupStage(renderer2, scene2, o = {}) {
   scene2.background = fogCol;
   if (o.fog !== false) scene2.fog = new Fog(fogCol, 110, 300);
   const sunPos = new Vector3(...o.sun ?? [-30, 40, 20]);
-  scene2.environment = skyEnvironment(renderer2, sunPos);
+  scene2.environment = skyEnvironment(renderer2, sunPos, !!o.studio);
   scene2.environmentIntensity = 0.52;
   const sun = new DirectionalLight("#ffe5c4", 3.85);
   sun.position.copy(sunPos);
@@ -52982,7 +54826,7 @@ function setupStage(renderer2, scene2, o = {}) {
   scene2.add(sun, sun.target);
   const hemi = new HemisphereLight("#d6e2f0", "#6e624e", 0.3);
   scene2.add(hemi);
-  const back = new DirectionalLight("#a8d6ff", 1.12);
+  const back = new DirectionalLight("#a8d6ff", o.studio ? 1.85 : 1.12);
   back.position.set(-sunPos.x, 8, -sunPos.z);
   scene2.add(back);
   const dir = sunPos.clone();
