@@ -274,7 +274,7 @@ export function playgroundScreen(app: App): Screen {
   const skipBtn = h('button.small', { title: 'Skip to the end (Enter)', onclick: () => skipBattle() }, 'Skip ▸▸');
   const stopBtn = h('button.small', { title: 'Stop and go back to editing (Esc)', onclick: () => backToEdit() }, 'Edit');
   const speedbar = h('div.speedbar.hidden', null, stopBtn, pauseBtn, ...speedBtns, skipBtn);
-  const zoomBar = zoomButtons(view);
+  const zoomBar = zoomButtons(view, true);
   const overlayEl = h('div');
   fieldwrap.append(hintEl, miniEl, infoEl, speedbar, zoomBar, rangeBar, overlayEl);
 
@@ -538,6 +538,7 @@ export function playgroundScreen(app: App): Screen {
     pauseBtn.textContent = paused ? '▶' : '❚❚';
     pauseBtn.setAttribute('aria-label', paused ? 'Resume' : 'Pause');
     speedbar.classList.toggle('hidden', phase !== 'battle');
+    zoomBar.querySelector('.director')?.classList.toggle('hidden', phase !== 'battle');
     rangeBar.classList.toggle('hidden', phase !== 'edit');
     renderHint();
   }

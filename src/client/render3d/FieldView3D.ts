@@ -31,6 +31,7 @@ import { UnitOutline } from './outline3d.ts';
 import { SunShadow } from './shadow3d.ts';
 import { uploadPrefix } from './upload.ts';
 import { Deployment, selectionBatch } from './deployment.ts';
+import { BattleDirector } from './director.ts';
 import { Ruts, type Axle } from './ruts.ts';
 import { CameraShake, setActiveShake } from './shake3d.ts';
 import { ELEV, FOV, SUN, pitchAt } from './view3d.ts';
@@ -491,6 +492,14 @@ export class FieldView3D implements BattleView {
   private wrecks: Wreck[] = [];
   // battle state
   private battle: Battle | null = null;
+  private director?: BattleDirector;
+  private directorInput = 0;
+  onDirectorChange?: (enabled: boolean) => void;
+  setDirector(on: boolean): void {
+    this.director = on ? new BattleDirector() : undefined;
+    if (on) this.cam.userAt = this.directorInput = performance.now();
+    this.onDirectorChange?.(on);
+  }
   private lastTick = -1;
   private sinceTick = 0;
   /** render clock (in ticks), same scheme as the 2D view: advances at the observed tick rate, eased toward one tick
@@ -649,6 +658,8 @@ export class FieldView3D implements BattleView {
     const haze = new THREE.Color({ basin: '#e2baa0', steppe: '#aac8e1', plains: '#abc4c2', bastion: '#abc6da' }[map.id]);
     this.scene.background = haze;
     if (this.scene.fog) (this.scene.fog as THREE.Fog).color.copy(haze);
+    const wind = { bastion: [.78, .21], plains: [-.45, .25], basin: [.95, -.3], steppe: [-1.1, -.18] }[map.id];
+    this.fx.setWind(wind[0],wind[1]);
     this.fx.setGround([clamp(map.ramp[1][0] / 255 * 0.9, 0, 1), clamp(map.ramp[1][1] / 255 * 0.9, 0, 1), clamp(map.ramp[1][2] / 255 * 0.9, 0, 1)]);
   }
 
@@ -950,7 +961,7 @@ export class FieldView3D implements BattleView {
     const r = this.renderer, ac = r.autoClear;
     r.autoClear = false;
     r.clearDepth();
-    r.render(this.ui.scene, this.camera);
+    if (!this.director || this.alwaysShowHealth || this.altHeld) r.render(this.ui.scene, this.camera);
     r.autoClear = ac;
   }
 
@@ -1003,6 +1014,7 @@ export class FieldView3D implements BattleView {
     const dt = this.time ? clamp(time - this.time, 0, 0.1) : 0;
     this.time = time;
     setShimmerTime(time);
+    if (this.director) this.setDirector(false);
     if (this.battle) { this.battle = null; this.lastTick = -1; this.clearBattle(); }
     this.cam.update(dt);
     this.fx.eye.copy(this.camera.position);
@@ -1135,6 +1147,14 @@ export class FieldView3D implements BattleView {
       this.shotFrom.clear(); this.lastBlast = null;
       if (!this.muted) try { battleSfx(events); } catch { /* audio optional */ }
       if (!newTicks) this.pending = [];
+    }
+    if (this.director && this.cam.userAt !== this.directorInput) this.setDirector(false);
+    if (this.director && !battle.done) {
+      const shot = this.director.shot(battle, this.viewerSide, dt);
+      if (shot) {
+        this.cam.tyaw = shot.yaw;
+        this.focusOn(shot.x, shot.y, shot.zoom);
+      }
     }
     this.cam.update(dt);
     this.syncCamera();

@@ -23,6 +23,9 @@ export interface BattleView {
   readonly controls: { enabled: boolean; doubleClickZoom: boolean; rotate?: boolean; readonly wasDrag: boolean };
   /** the view can draw a turned field (right-drag orbit, Q / E); only the 3D view */
   readonly canRotate?: boolean;
+  /** Opt-in tracking shots, interrupted by any manual camera input. */
+  setDirector?(on: boolean): void;
+  onDirectorChange?: (enabled: boolean) => void;
   /** true if the pointer gesture that just ended was a pan/pinch */
   readonly wasDrag: boolean;
   /** ground foreshortening (cos of tilt; 1 = top-down) and whether the tilt is on */
