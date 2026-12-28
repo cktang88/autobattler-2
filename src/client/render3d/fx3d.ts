@@ -1565,6 +1565,10 @@ export class Fx3D {
   private windX = 0.22;
   private windZ = 0.09;
   /** Horizontal wind in cells per second. Dense exhaust drifts less near its source. */
+  fireLight(x: number, y: number, z: number, size: number, energy: number): void {
+    this.lights.pulse(this.eye, x, y + .38, z, 1.6 + .46 * size, .32, 0xff7028, .38 * energy);
+  }
+
   setWind(x: number, z: number): void {
     this.wake.wind.set(x, z);
     this.windX = x * 0.34;

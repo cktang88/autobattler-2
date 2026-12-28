@@ -657,6 +657,13 @@ export class FieldView3D implements BattleView {
     // atmospheric haze: distance fog toward a light sky-tinted version of the map's void colour (also the background)
     const haze = new THREE.Color({ basin: '#e2baa0', steppe: '#aac8e1', plains: '#abc4c2', bastion: '#abc6da' }[map.id]);
     this.scene.background = haze;
+    // Keep shaded armour readable in the lee of the key. Cold overcast
+    // snow reflects more skylight than the exposed industrial deck.
+    this.scene.environmentIntensity = map.id === 'steppe' ? .68 : map.id === 'basin' ? .54 : .49;
+    if (!ready && !baked) {
+      this.sun.color.set({ basin: '#ffdbad', plains: '#ffe6be', steppe: '#eef6ff', bastion: '#ffe6c8' }[map.id]);
+      this.sun.intensity = map.id === 'steppe' ? 3.15 : 4.05;
+    }
     if (this.scene.fog) (this.scene.fog as THREE.Fog).color.copy(haze);
     const wind = { bastion: [.78, .21], plains: [-.45, .25], basin: [.95, -.3], steppe: [-1.1, -.18] }[map.id];
     this.fx.setWind(wind[0],wind[1]);
@@ -859,7 +866,7 @@ export class FieldView3D implements BattleView {
       const D = this.cssH / (2 * k * Math.tan((FOV * Math.PI) / 360));
       const close = this.battle && this.tiltOn ? clamp((k / c.minK - 2) / 6, 0, 1) : 0;
       fog.near = D * .85;
-      fog.far = lerp(D * 3.2, D + 91, close);
+      fog.far = lerp(D * 3.2, D + 114, close);
     }
     const hw = this.cssW / (2 * k), hh = this.cssH / (2 * k * this.ayNow);
     this.shake.setView(t.x, t.y, Math.hypot(hw, hh), k / c.minK);
@@ -1289,7 +1296,7 @@ export class FieldView3D implements BattleView {
     // cloaked: our own reads as a ghost; an enemy's is a near-invisible shimmer of bent air (never fully invisible)
     const depth = -this.v3.set(x,h,y).applyMatrix4(this.camera.matrixWorldInverse).z;
     const projected = this.cssH / (2 * Math.tan(FOV * Math.PI / 360) * Math.max(.1,depth));
-    this.layer.submit(rig, enemyCloak ? 'shimmer' : ext.cloaked ? 'cloak' : 'normal', projected < 26 ? true : undefined);
+    this.layer.submit(rig, enemyCloak ? 'shimmer' : ext.cloaked ? 'cloak' : 'normal', projected < (rig.S <= 2 ? 43 : 32) ? true : undefined);
     if (enemyCloak) return; // no status effects (fire, frost, sparks) to give it away
 
     // status effects
@@ -1954,6 +1961,12 @@ export class FieldView3D implements BattleView {
           const lx = (r1 - 0.5) * w.hx * 1.3, lz = (r2 - 0.5) * w.hz * 1.3;
           this.fx.wisp(w.x + lx * ca - lz * sa, w.deck + 0.05, w.z + lx * sa + lz * ca, k > 0.55 ? 'black' : k > 0.25 ? 'oil' : 'steam', (0.4 + 0.6 * k) * (0.6 + 0.2 * Math.min(4, w.S)));
         }
+      }
+      // Let nearby burning wrecks cast light on passing vehicles through
+      // the existing two-slot pool. Fireballs retain priority over embers.
+      if (w.fire > 0 && this.cam.k >= 14 && this.flashScale > 0) {
+        const flicker = .84 + .1 * Math.sin(this.time*13+w.seed*39) + .06 * Math.sin(this.time*27+w.x);
+        this.fx.fireLight(w.x, w.deck, w.z, w.S, flicker * Math.min(1,w.fire) * this.flashScale);
       }
       if (w.fire > 0 && Math.random() < dt * (3 + w.hx * w.hz * 6) * this.fx.lod) this.fx.burning(w.x, w.deck, w.z, w.hx, w.hz);
     }
