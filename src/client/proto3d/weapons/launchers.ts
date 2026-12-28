@@ -4,7 +4,7 @@
 
 import type { MatLike } from '../materials.ts';
 import { ellRing, geoDetail, type Bld, type V3 } from '../geo.ts';
-import { accent, band, barrel, bx, capsule, cbox, jacket, plinth, ring, shell, type WCtx } from './wkit.ts';
+import { accent, band, barrel, bx, capsule, cbox, drum, jacket, plinth, ring, rbox, scope, shell, sloft, type WCtx } from './wkit.ts';
 
 export function buildLauncher(C: WCtx): void {
   const v = C.mod.visual, id = C.mod.id;
@@ -141,34 +141,54 @@ function armouredPod(C: WCtx, ox: number, yc: number, pl: number, ph: number, pw
   C.acc = true;
 }
 
-/** ATGM: one fat launch tube on a side arm of a post, sight box on the other side. */
+/** The anti-tank tube extends ahead of the wrist bearing. The sight rides
+ * above the tube so its offset won't clip the chest when mirrored. */
 function atgm(C: WCtx) {
   const { b, p, rc, kit, r, y0 } = C;
-  const tr = r * 0.24, tl = r * 1.7;
-  pedestal(C, 0.5);
-  b.cyl(kit.metal, r * 0.1, r * 0.1, r * 0.45, [0, y0 + r * 0.2, 0], 'y', 6);
-  C.t.pitch.position.set(0, y0 + r * 0.68, 0);
-  cbox(p, kit.trim, 0, 0, 0, r * 0.3, r * 0.22, r * 0.5);
-  cbox(p, kit.panel, r * 0.05, r * 0.02, -r * 0.42, r * 0.4, r * 0.3, r * 0.26);
-  const z = r * 0.38;
-  const breech = -tl * 0.4, mouth = tl * 0.6;
-  p.lathe(kit.hull, [[tr * 0.85, 0], [tr * 1.039, 0], [tr * 1.039, tr * 0.29],
-    [tr * 0.959, tr * 0.5], [tr * 0.959, tl - tr * 0.68], [tr * 1.047, tl - tr * 0.48],
-    [tr * 1.047, tl], [tr * 0.851, tl], [tr * 0.851, 0]], [breech, 0, z], 'x', 24);
-  jacket(p, kit.hull2, -r * 0.33, r * 0.21, 0, -r * 0.24, r * 0.24, r * 0.43);
-  jacket(p, kit.metal, breech + tr, mouth - tr, tr * 0.94, z, tr * 0.169, tr * 0.189);
-  for (const x of [-tl * 0.139, tl * 0.267]) {
-    ring(p, kit.trim, x, 0, z, tr * 0.936, tr * 1.052, tr * 0.259, 20);
-    p.cylb(kit.joint, r * 0.048, r * 0.073, r * 0.01, [x, 0, z + tr * 0.96], 'z', 10);
+  const fine = geoDetail() >= 1;
+  const a = r * 0.264, rear = -r * 0.767, front = r * 1.931;
+  const seg = fine ? 16 : 10;
+  pedestal(C, 0.498);
+  C.t.pitch.position.set(0, y0 + r * 0.543, 0);
+  drum(p, kit.joint, 0, 0, -r * 0.392, r * 0.117, r * 0.784, 12, 'z');
+  for (const sign of [-1, 1]) {
+    const side = sign * r * 0.311;
+    b.strut(kit.mech, [-r * 0.191, y0 + r * 0.148, side], [0, y0 + r * 0.516, side],
+      r * 0.138, r * 0.091, 8);
+    drum(p, kit.metal, 0, 0, side - r * 0.069, r * 0.146, r * 0.138, 12, 'z');
+    const flank = (x: number, rise: number, half: number, thickness: number) =>
+      rbox(x * r, rise * a, sign * a * 0.916, half * a, thickness * a, 10, 3.32);
+    sloft(rc, kit.hull, [
+      flank(-0.564, 0.195, 0.396, 0.257), flank(-0.189, 0.039, 0.857, 0.414),
+      flank(0.482, -0.046, 0.799, 0.331), flank(1.325, -0.263, 0.177, 0.117),
+    ]);
+    if (fine) {
+      const z = sign * a * 1.262;
+      jacket(rc, kit.trim, r * 0.149, r * 0.542, 0, z, a * 0.914, a * 0.101);
+      for (let i = 0; i < 4; i++) bx(rc, kit.metal, r * (0.214 + i * 0.076), 0,
+        z + sign * a * 0.054, r * 0.027, a * 0.57, a * 0.071, [0, 0, -0.293]);
+    }
   }
-  ring(rc, kit.joint, mouth - tr * 0.242, 0, z, tr * 0.776, tr * 0.865, tr * 0.625, 20);
-  ring(p, kit.metal, breech + tr * 0.117, 0, z, tr * 0.814, tr * 1.093, tr * 0.257, 20);
-  p.cylb(kit.metal, r * 0.106, r * 0.147, r * 0.014, [r * 0.214, r * 0.04, -r * 0.42], 'x', 16);
-  p.cyl(kit.glass, r * 0.089, r * 0.08, r * 0.026, [r * 0.355, r * 0.04, -r * 0.42], 'x', 16);
-  C.am.lathe(kit.steel, [[0, 0], [tr * 0.731, 0], [tr * 0.689, tr * 0.218], [tr * 0.429, tr * 0.473],
-    [0, tr * 0.591]], [mouth - tr * 0.47, 0, z], 'x', 18);
+  // Retaining hoops sit over the composite sleeve. The heat-stained liner
+  // and ammunition ride with the tube when the release catch cycles.
+  drum(rc, kit.trim, rear, 0, 0, a * 0.93, front - rear - a * 1.254, seg);
+  jacket(rc, kit.hull2, rear + a * 0.209, front - a * 1.927, 0, 0, a * 2.023, a * 2.025, 0.963);
+  ring(rc, kit.steel, rear + a * 0.181, 0, 0, a * 0.762, a * 1.076, a * 0.267, seg);
+  for (const x of [0.709, 1.349]) {
+    ring(rc, kit.joint, r * x, 0, 0, a * 0.888, a * 1.071, a * 0.293, seg);
+  }
+  rc.lathe(kit.joint, [[0.621, -1.356], [0.969, -1.356], [1.086, -1.169],
+    [1.067, -0.524], [1.135, -0.422], [1.135, -0.126], [1.002, 0], [0.798, 0],
+    [0.715, -0.116], [0.684, -1.356]].map(([rad, x]): [number, number] => [rad * a, x * a]),
+    [front, 0, 0], 'x', seg);
+  ring(rc, kit.steel, front - a * 0.128, 0, 0, a * 0.791, a * 1.101, a * 0.088, seg);
+  C.am.cyl(kit.rubber, a * 0.709, a * 0.703, a * 0.341, [front - a * 1.227, 0, 0], 'x', seg);
+  jacket(rc, kit.metal, rear + a, front - a * 1.147, a * 0.964, 0, a * 0.195, a * 0.356);
+  jacket(p, kit.hull2, -r * 0.313, r * 0.568, a * 1.146, 0, a * 0.412, a * 0.853);
+  scope(p, kit, r * 0.297, a * 1.564, 0, r * 0.113, r * 0.907, kit.glass);
+  drum(p, kit.hot, r * 0.562, a * 1.141, 0, a * 0.073, a * 0.051, 8);
   C.acc = true;
-  C.muzzle(tl * 0.6 + 0.01, 0, z);
+  C.muzzle(front, 0, 0);
   C.t.shot = 'rocket';
   C.t.rate = 1.6;
 }

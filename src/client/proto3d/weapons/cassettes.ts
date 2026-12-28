@@ -72,6 +72,17 @@ export function launchFrame(C: WCtx, rack: Rack) {
   const lift = Math.max(0.51 * r, h * 0.51 + r * 0.246);
   C.t.pitch.position.set(-r * 0.085, y0 + lift, 0);
   C.t.pitch.rotation.z = angle;
+  if (!C.fixed) {
+    // Hydraulic access hatch across the sloped front of the traverse base.
+    cbox(C.b, kit.hull2, r * 0.458, y0 + r * 0.246, 0, r * 0.484, r * 0.178, r * 0.594,
+      r * 0.04, [0, 0, -0.318], 0.851);
+    cbox(C.b, kit.trim, r * 0.491, y0 + r * 0.324, 0, r * 0.233, r * 0.029, r * 0.397,
+      r * 0.008, [0, 0, -0.318]);
+    if (geoDetail() >= 1) for (let i = -2; i <= 2; i++) {
+      bx(C.b, kit.steel, r * (0.491 + i * 0.041), y0 + r * (0.338 - i * 0.0135), 0,
+        r * 0.015, r * 0.021, r * 0.328, [0, 0, 0.335]);
+    }
+  }
   const span = w + gap * r;
   drum(p, kit.joint, 0, 0, -span, r * 0.132, span * 2, 12, 'z');
   jacket(p, kit.hull2, -r * 0.567, r * 0.501, 0, 0, r * 0.49, gap * r * 1.92, 0.51);
@@ -95,6 +106,13 @@ export function launchFrame(C: WCtx, rack: Rack) {
       shell(C.b, kit.hull2, [[-0.499, 0.098, 0.077, 0.127], [-0.293, 0.148, 0.119, 0.28],
         [0.944, 0.133, 0.103, 0.19], [1.153, 0.071, 0.059, 0.073]].map(([x, a, b, c]) =>
         [x * r * 0.55, a * r, b * r, c * r]), y0 + r * 0.061, foot);
+      if (geoDetail() >= 1) {
+        cbox(C.b, kit.panel, r * 0.31, y0 + r * 0.274, foot, r * 0.407, r * 0.057,
+          r * 0.167, r * 0.019, [0, 0, -0.15]);
+        for (const x of [0.206, 0.415]) {
+          C.b.cyl(kit.joint, r * 0.024, r * 0.024, r * 0.032, [x * r, y0 + r * (0.337 - x * 0.15), foot], 'y', 6);
+        }
+      }
       C.b.strut(kit.mech, [r * 0.254, y0 + r * 0.201, foot], [-r * 0.085, y0 + lift, foot],
         r * 0.126, r * 0.082, 8);
     }
@@ -143,7 +161,8 @@ function faceplate(C: WCtx, nose: number, y: number, z: number, rows: number, co
       [0.368, -0.057], [0.347, -0.39], [0, -0.39]]
       .map(([rad, dx]): [number, number] => [step * rad, dx * step]), [nose, cy, cz], 'x', seg);
     am.cyl(kit.rubber, step * 0.34, step * 0.324, step * 0.057, [nose - 0.354 * step, cy, cz], 'x', seg);
-    if (fine) am.cyl(kit.joint, step * 0.128, step * 0.091, step * 0.054, [nose - 0.302 * step, cy, cz], 'x', 8);
+    if (fine) rc.lathe(kit.joint, [[0.403, 0.023], [0.435, 0.023], [0.427, 0.047], [0.403, 0.047], [0.403, 0.023]]
+      .map(([rad, dx]): [number, number] => [step * rad, dx * step]), [nose, cy, cz], 'x', seg);
     C.muzzle(nose + step * 0.034, cy, cz);
   }
   rc.g(new ShapeGeometry(plate, fine ? 9 : 5).rotateY(Math.PI / 2).translate(nose, y, z), kit.steel);
