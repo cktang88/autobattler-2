@@ -120,9 +120,21 @@ function warden(c: ChassisCtx): ChassisOut {
   });
   // ---- glacis: low team wedge between the front pods (under the turret's front edge), light plate + dark lower plate
   const gw = 2 * (pz - pw / 2) - 2 * G, gX0 = 0.42 * kx, gX1 = 0.907 * kx, gl = gX1 - gX0;
-  block(b, kit.armor, (gX0 + gX1) / 2, y0 + 0.04 * k, 0, gl, gw, yt + 0.1 * k - y0 - 0.04 * k, { top: [0.5, 0.9], shift: [-gl * 0.24, 0], ch: 0.08 * k, bev: 0.025 * k, bot: 0.03 * k });
-  block(b, kit.shell, gX0 + gl * 0.32, yt + 0.095 * k, 0, gl * 0.36, gw * 0.7, 0.03 * k, { top: [0.8, 0.85], ch: 0.04 * k, bev: 0.012 * k });
-  pbox(b, kit.glow, 0.02 * k, 0.025 * k, gw * 0.6, gX1 - 0.03 * kx, yt - 0.02 * k, 0);
+  // Scissor nose protects the differential while leaving a central
+  // notch for a towing shackle and the recessed driver's slit.
+  castShell(b, kit.armor2, [gX0, yt, 0], [gl, k, gw], [
+    [-0.151, -0.148, 0.078, 0.412], [0.15, -0.211, 0.12, 0.499],
+    [0.561, -0.177, 0.106, 0.467], [0.972, -0.116, 0.01, 0.359],
+  ]);
+  both(s => {
+    castShell(b, kit.armor, [gX0, yt, 0], [gl, k, s * gw], [
+      [0.026, 0.025, 0.112, 0.143, 0.298], [0.289, 0.026, 0.161, 0.21, 0.291],
+      [0.78, -0.081, 0.089, 0.223, 0.247], [1.071, -0.089, -0.021, 0.138, 0.161],
+    ]);
+    b.cylb(kit.joint, 0.029 * k, 0.119 * k, 0.006 * k,
+      [gX1 + 0.012 * k, yt - 0.071 * k, s * 0.203 * gw], s > 0 ? 'z' : '-z', 12);
+  });
+  pbox(b, kit.glass, 0.047 * k, 0.034 * k, gw * 0.287, gX1 - 0.026 * kx, yt - 0.028 * k, 0);
   // ---- engine: dark block between the rear pods, louvred grille, twin exhausts out the back, jerry cans left
   const eX0 = -1.04 * kx, eX1 = -0.42 * kx, el = eX1 - eX0, eh = yt + 0.12 * k;
   block(b, kit.armor2, (eX0 + eX1) / 2, yt - 0.04 * k, 0, el, gw, eh - yt + 0.04 * k, { top: [0.9, 0.88], ch: 0.07 * k, bev: 0.02 * k });
@@ -508,22 +520,33 @@ function juggernaut(c: ChassisCtx): ChassisOut {
     pbox(t, kit.plasma, 0.03 * k, 0.05 * k, 0.6 * k, 0.69 * k, 0.17 * k, 0, [0, 0, -1.0]);
     both((s) => {
       const z = s * wz;
-      // gun wall: dark core, a tall team block raked back and inward, a stepped dark upper layer, bone crest
-      block(t, kit.mech, -0.14 * k, 0.2 * k, z, 1.44 * k, 0.38 * k, WT - 0.24 * k, { top: [0.86, 0.9], ch: 0.08 * k, bev: 0.015 * k });
-      block(t, kit.armor, -0.1 * k, 0.24 * k, z + s * 0.04 * k, 1.62 * k, 0.5 * k, WT - 0.34 * k, { top: [0.72, 0.62], shift: [-0.14 * k, -s * 0.03 * k], ch: 0.12 * k, bev: 0.025 * k, bot: 0.02 * k, mid: [[0.4, 0.98, 1.04]] });
-      block(t, kit.armor2, -0.22 * k, WT - 0.12 * k, z, 0.9 * k, 0.24 * k, 0.08 * k, { top: [0.8, 0.8], shift: [-0.05 * k, 0], ch: 0.06 * k, bev: 0.015 * k });
-      block(t, kit.shell, -0.24 * k, WT - 0.04 * k, z, 0.62 * k, 0.14 * k, 0.04 * k, { top: [0.7, 0.7], ch: 0.04 * k, bev: 0.01 * k });
-      // outer face: a layered plate on the wall flank, glow slit under it; front prow blade of the wall
-      armorPlate(t, kit, kit.armor2, frame([-0.12 * k, 0.6 * k, s * (wz + 0.26 * k)], [0, 0.18, s], [1, 0, 0]), trapP(1.1 * k, 0.44 * k, 0.34 * k, 0.06 * k), 0.04 * k, { standoff: 0.015 * k, gap: 0.03 * k });
-      pbox(t, kit.glow, 0.7 * k, 0.03 * k, 0.02 * k, -0.12 * k, 0.33 * k, s * (wz + 0.282 * k));
-      block(t, kit.armor2, 0.62 * k, 0.12 * k, z, 0.24 * k, 0.3 * k, 0.5 * k, { top: [0.3, 0.7], shift: [-0.08 * k, 0], ch: 0.06 * k, bev: 0.012 * k });
+      // The outer arches follow the recoil axis. The locks key into
+      // the dark inner ribs and the trailing ends support the pod seats.
+      const root: V3 = [0, 0, z], scale: V3 = [k, k, s * k];
+      castShell(t, kit.mech, root, scale, [
+        [-0.932, 0.204, 0.681, 0.115], [-0.566, 0.147, 1.014, 0.219],
+        [-0.2, 0.142, 0.962, 0.245], [0.179, 0.16, 0.831, 0.228],
+        [0.532, 0.126, 0.608, 0.214], [0.813, 0.108, 0.266, 0.103],
+      ]);
+      castShell(t, kit.armor, root, scale, [
+        [-1.094, 0.35, 0.636, 0.111, 0.061], [-0.79, 0.346, 0.942, 0.231, 0.059],
+        [-0.442, 0.297, 1.087, 0.271, 0.022], [-0.237, 0.339, 1.073, 0.268, 0.04],
+        [0.135, 0.293, 0.912, 0.286, 0.059], [0.507, 0.224, 0.685, 0.24, 0.106],
+        [0.728, 0.197, 0.341, 0.137, 0.056],
+      ]);
+      castShell(t, kit.shell, root, scale, [
+        [0.02, 0.699, 0.871, 0.104, 0.198], [0.289, 0.522, 0.864, 0.128, 0.225],
+        [0.512, 0.316, 0.668, 0.148, 0.24], [0.738, 0.184, 0.382, 0.091, 0.212],
+        [0.842, 0.158, 0.267, 0.05, 0.171],
+      ], 2.51);
+      recessPanel(t, kit, frame([-0.434 * k, 0.744 * k, z + s * 0.292 * k], [0, 0.175, s], [0, 1, 0]),
+        0.278 * k, 0.37 * k, 0.054 * k, { slats: 5 });
       // Deep keyed trunnion cap and the tapered forward blast shield turn with the casemate.
       const axis = s > 0 ? 'z' : '-z';
       t.cylb(kit.mech, 0.214 * k, 0.127 * k, 0.022 * k, [0.14 * k, 0.59 * k, s * 1.21 * k], axis, 16);
       t.cylb(kit.joint, 0.176 * k, 0.045 * k, 0.01 * k, [0.14 * k, 0.59 * k, s * 1.332 * k], axis, 16);
       t.cyl(kit.armor, 0.142 * k, 0.124 * k, 0.048 * k, [0.14 * k, 0.59 * k, s * 1.37 * k], axis, 8);
       t.cyl(kit.steel, 0.048 * k, 0.043 * k, 0.019 * k, [0.14 * k, 0.59 * k, s * 1.411 * k], axis, 6);
-      block(t, kit.shell, 0.5 * k, 0.38 * k, s * 1.114 * k, 0.38 * k, 0.22 * k, 0.53 * k, { top: [0.62, 0.72], shift: [-0.145 * k, -s * 0.065 * k], ch: 0.05 * k, bev: 0.035 * k, bot: 0.035 * k });
       piston(t, kit, [-0.72 * k, 0.48 * k, s * 1.28 * k], [-0.045 * k, 0.65 * k, s * 1.31 * k], 0.043 * k);
       // trunnion bearing in the wall's inner face + the pin into the gun
       t.cylb(kit.joint, 0.13 * k, 0.12 * k, 0.015 * k, [hp0[0] - 0.02 * k, hp0[1] - 0.06 * k, s > 0 ? z - 0.29 * k : z + 0.17 * k], 'z', 12);

@@ -14,8 +14,14 @@ export function applique(b: Bld, kit: Kit, [x, y, z]: V3, l: number, h: number, 
     const nose = i === n - 1;
     const th = nose ? h * 1.14 : h;
     const pz = z + side * depth * 0.52;
-    block(b, nose ? kit.shell : paint, px, y - h * 0.51, pz, pitch * 0.94, depth * 1.42, th,
-      { ch: depth * 0.4, top: [nose ? 0.75 : 0.95, 0.7], shift: [nose ? -pitch * 0.08 : 0, -side * depth * 0.32], bot: h * 0.13, bev: h * 0.12 });
+    // A shingled face wraps under the rail and curls back over the
+    // hinge. Open the lower corners so the running gear reads in profile.
+    castShell(b, paint, [px, y - h * 0.51, pz], [pitch, th, side * depth], [
+      [-0.468, 0.19, 0.81, 0.42, -0.14], [-0.377, 0.059, 0.96, 0.632],
+      [-0.199, 0, 1, 0.727], [0.214, 0.007, 0.968, 0.694],
+      [0.411, 0.146, nose ? 0.733 : 0.913, 0.495, -0.047],
+      [0.467, 0.287, nose ? 0.558 : 0.808, 0.285, -0.131],
+    ], 4.1);
     if (geoDetail() < 0.8) continue;
     // Captive hinge, welded tabs and locking pin.
     const hy = y + th - h * 0.52;
