@@ -1,0 +1,158 @@
+// Long-lived effects only upload spawn records. Time, wind drift, ballistic
+// deceleration, fading and expiry are evaluated in the vertex shaders.
+import * as THREE from 'three';
+
+const common = /* glsl */ `
+  uniform float clockS;
+  uniform vec2 wind;
+  uniform vec3 soil;
+  uniform vec3 sun;
+  uniform sampler2D noiseMap;
+  uniform float longevity;
+  varying vec2 p;
+  varying vec3 tint;
+  varying float seed;
+  varying float age;
+  varying float opacity;
+`;
+
+const scarVertex = /* glsl */ `
+  attribute vec4 origin;
+  attribute vec4 params;
+  void main() {
+    p = position.xy * 2.0;
+    age = max(0.0, clockS - origin.w);
+    opacity = 1.0 - smoothstep(longevity * 0.74, longevity, age);
+    seed = params.w;
+    tint = soil;
+    vec3 center = origin.xyz;
+    center.xz += p * params.xy * step(0.001, opacity);
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(center, 1.0);
+  }
+`;
+
+const scarFragment = /* glsl */ `
+  void main() {
+    // Displace a radial cross section with chipped aggregate and radial
+    // ejecta. The near crater wall and the outer berm face opposite ways.
+    float r = length(p);
+    vec2 dir = p / max(0.015, r);
+    vec2 q = p + seed;
+    float rough = texture2D(noiseMap, q * 1.47).r - 0.5;
+    float grit = texture2D(noiseMap, q * 5.3).r - 0.5;
+    float spokes = texture2D(noiseMap, dir * 1.12 + q * 0.4).r - 0.5;
+    float d = r + rough * 0.22 + grit * 0.14 + spokes * 0.19 * r;
+    float floorK = 1.0 - smoothstep(0.16, 0.52, d);
+    float lip = 1.0 - smoothstep(0.015, 0.145, abs(d - 0.46));
+    float ash = 1.0 - smoothstep(0.25, 0.91, d + 0.24 * spokes);
+    float slope = dot(dir, sun.xz) * (2.0 * smoothstep(0.41, 0.53, d) - 1.0);
+    float cover = (0.88 * floorK + lip * 0.47 + ash * 0.49) * (1.0 - smoothstep(0.76, 1.0, r));
+    if (cover < 0.004) discard;
+    vec3 albedo = mix(vec3(0.024, 0.017, 0.013), tint * 0.34, lip);
+    albedo *= max(0.1, 0.71 + grit + 0.37 * rough + slope * 1.2);
+    float cinders = smoothstep(0.12, 0.34, grit + rough * 0.6) * exp(-age * 1.37);
+    albedo += vec3(2.1, 0.32, 0.024) * cinders * floorK;
+    gl_FragColor = vec4(albedo, min(0.94, cover) * opacity);
+    #include <tonemapping_fragment>
+    #include <colorspace_fragment>
+  }
+`;
+
+const plumeVertex = /* glsl */ `
+  attribute vec4 origin;
+  attribute vec4 params;
+  varying float soot;
+  void main() {
+    float sec = max(0.0, clockS - origin.w);
+    soot = step(0.0, params.x);
+    float size = abs(params.x);
+    age = clamp(sec / params.w, 0.0, 1.0);
+    if (age >= 1.0) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
+    seed = fract(origin.x * 0.236 + origin.z * 0.41 + origin.w * 0.2);
+    float push = 1.0 - exp(-sec * 1.85);
+    vec3 center = origin.xyz;
+    center.xz += params.yz * push + wind * (sec - 0.51 * push) * (0.57 + seed * 0.36 + soot * 0.32);
+    center.y += mix(0.17 * size, size * 0.57 + 0.58, soot) * (push + age * 1.5);
+    vec4 view = modelViewMatrix * vec4(center, 1.0);
+    p = position.xy * 2.0;
+    vec2 draft = (viewMatrix * vec4(wind.x, 0.0, wind.y, 0.0)).xy;
+    vec2 span = p * vec2(1.0, mix(0.54, 0.96, soot)) + draft * p.y * 0.32;
+    float radius = size * (0.36 + 0.5 * push + 0.79 * age);
+    view.xy += span * radius;
+    float height = center.y + radius * (viewMatrix[1][0] * span.x + viewMatrix[1][1] * span.y);
+    float fade = smoothstep(0.0, 0.14, age) * (1.0 - smoothstep(0.21, 1.0, age));
+    opacity = fade * smoothstep(0.0, 0.29 * radius, height) * mix(0.18, 0.35, soot);
+    tint = mix(soil * 0.72 + vec3(0.18), vec3(0.074, 0.067, 0.058), soot);
+    gl_Position = projectionMatrix * view;
+  }
+`;
+
+const plumeFragment = /* glsl */ `
+  varying float soot;
+  void main() {
+    vec2 q = p * 0.61 + seed * 6.2 - age * vec2(0.22, 0.43);
+    float swirl = texture2D(noiseMap, q).r;
+    float detail = texture2D(noiseMap, q * 2.8 + swirl * 0.52).r;
+    float mass = swirl + 0.53 * detail;
+    float coverage = (1.0 - smoothstep(0.04, 0.94, dot(p, p))) * smoothstep(0.26, 1.16, mass);
+    float a = coverage * opacity;
+    if (a < 0.004) discard;
+    vec3 sunV = mat3(viewMatrix) * sun;
+    float light = max(0.0, dot(sunV.xy, p) + 0.47 + detail * 0.37);
+    vec3 rgb = tint * (0.72 + light * 0.78 - coverage * 0.39);
+    rgb += vec3(0.22, 0.074, 0.015) * soot * (1.0 - smoothstep(0.02, 0.22, age));
+    gl_FragColor = vec4(rgb, a);
+    #include <tonemapping_fragment>
+    #include <colorspace_fragment>
+  }
+`;
+
+/** Bounded circular buffer. Two vec4s per event, regardless of duration. */
+export class BattleResidue {
+  readonly mesh: THREE.Mesh<THREE.InstancedBufferGeometry, THREE.ShaderMaterial>;
+  readonly wind = new THREE.Vector2(0.64, 0.26);
+  readonly soil = new THREE.Vector3(0.46, 0.4, 0.31);
+  private readonly origin: THREE.InstancedBufferAttribute;
+  private readonly params: THREE.InstancedBufferAttribute;
+  private next = 0;
+  private readonly capacity: number;
+  constructor(scar: boolean, noise: THREE.Texture, sun: THREE.Vector3, capacity: number) {
+    this.capacity = capacity;
+    const plane = new THREE.PlaneGeometry(), geo = new THREE.InstancedBufferGeometry();
+    geo.index = plane.index;
+    geo.setAttribute('position', plane.attributes.position);
+    this.origin = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 4), 4).setUsage(THREE.DynamicDrawUsage);
+    this.params = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 4), 4).setUsage(THREE.DynamicDrawUsage);
+    geo.setAttribute('origin', this.origin); geo.setAttribute('params', this.params);
+    geo.instanceCount = 0;
+    const mat = new THREE.ShaderMaterial({
+      uniforms: { clockS: { value: 0 }, longevity: { value: 1e8 }, noiseMap: { value: noise },
+        soil: { value: this.soil }, sun: { value: sun }, wind: { value: this.wind } },
+      vertexShader: common + (scar ? scarVertex : plumeVertex),
+      fragmentShader: common + (scar ? scarFragment : plumeFragment),
+      transparent: true, depthWrite: false, polygonOffset: scar, polygonOffsetFactor: -3, polygonOffsetUnits: -3,
+      side: scar ? THREE.DoubleSide : THREE.FrontSide, forceSinglePass: true,
+    });
+    this.mesh = new THREE.Mesh(geo, mat);
+    this.mesh.frustumCulled = false;
+    this.mesh.renderOrder = scar ? 2 : 5;
+  }
+
+  add(x: number, y: number, z: number, time: number, a: number, b: number, c: number, d: number): void {
+    const i = this.next;
+    this.next = (i + 1) % this.capacity;
+    this.origin.setXYZW(i, x, y, z, time);
+    this.params.setXYZW(i, a, b, c, d);
+    for (const attr of [this.origin, this.params]) {
+      attr.addUpdateRange(i * 4, 4);
+      attr.needsUpdate = true;
+    }
+    this.mesh.geometry.instanceCount = Math.max(i + 1, this.mesh.geometry.instanceCount);
+  }
+  update(time: number, life = Infinity): void {
+    this.mesh.material.uniforms.clockS.value = time;
+    this.mesh.material.uniforms.longevity.value = Math.min(life, 1e8);
+  }
+  clear(): void { this.next = 0; this.mesh.geometry.instanceCount = 0; }
+  dispose(): void { this.mesh.material.dispose(); this.mesh.geometry.dispose(); }
+}
