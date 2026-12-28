@@ -102,7 +102,7 @@ export function jacket(B: Bld, mat: MatLike, x0: number, x1: number, y: number, 
 function smoothbore(C: WCtx, b: Bld, at: V3, L: number, R: number): void {
   const { kit } = C;
   const [x, y, z] = at;
-  const siege = C.tier >= 4, twin = C.nb === 2, fine = geoDetail() >= 1;
+  const siege = C.tier >= 4 || C.mod.id === 'howitzer', twin = C.nb === 2, fine = geoDetail() >= 1;
   const seg = Math.ceil((fine ? 16 : 10) / b.segK);
   const r = R * (twin ? 0.75 : 0.85);
   const rim = L - Math.min(L * 0.17, r * (siege ? 3.6 : 1.98));
@@ -137,10 +137,8 @@ function smoothbore(C: WCtx, b: Bld, at: V3, L: number, R: number): void {
   }
 }
 
-/** Barrel along +X from x0, in the armoured sci-fi style: a bare inner tube that only shows toward the muzzle, an
- *  angular octagonal shroud over the breech two-thirds in two stepped segments (light receiver jacket, darker forward
- *  jacket) on a dark gap, a top rail, dark vent slots and a team glow strip along the side, and an angular ported block
- *  muzzle brake. Adds a muzzle. (sleeve: longer shroud; evac: a third short collar segment near the muzzle.) */
+/** Build a jacketed tube along +X from x0. Keep the visual exit and
+ *  recoil-group muzzle at the same station in both detail modes. */
 export function barrel(C: WCtx, B: Bld, o: {
   len: number; rad: number; x0?: number; y?: number; z?: number; seg?: number; mat?: MatLike;
   sleeve?: boolean; evac?: boolean; brake?: 'slot' | 'cone' | 'flash' | 'block' | 'none'; taper?: number; noMuzzle?: boolean;
@@ -151,52 +149,46 @@ export function barrel(C: WCtx, B: Bld, o: {
   const x0 = o.x0 ?? 0, y = o.y ?? 0, z = o.z ?? 0, R = o.rad, L = Math.min(o.len, R * (o.cap ?? 18)), seg = o.seg ?? 12;
   const brake = o.brake ?? 'none';
   const bl = brake === 'none' ? R * 1.6 : brake === 'flash' ? R * 2.4 : R * 3.0;
-  if (C.mod.visual === 'cannon') {
+  const v = C.mod.visual;
+  if (v === 'cannon' || v === 'artillery') {
     smoothbore(C, B, [x0, y, z], L, R);
-    if (!o.noMuzzle) C.muzzle(x0 + L + R * 0.3, y, z);
-    return L;
-  }
-  // inner tube (bare metal, round) all the way to the brake
-  B.lathe(o.mat ?? kit.metal, [[0, 0], [R * 0.9, 0], [R * 0.82, L - bl * 0.8], [0, L - bl * 0.8]], [x0, y, z], 'x', Math.max(6, seg));
-  const small = C.mod.visual === 'gun' && C.tier === 1;
-  const sEnd = L * (o.sleeve ? 0.72 : 0.64), cut = sEnd * 0.42, g = R * 0.55;
-  if (small) {
-    // A thin stepped steel liner remains visible beyond the cast throat.
-    B.lathe(kit.hull2, [[0, 0], [R * 1.69, 0], [R * 1.61, cut * 0.7],
-      [R * 1.11, cut + g], [R, sEnd * 0.94], [0, sEnd]], [x0, y, z], 'x', 12);
-    band(B, kit.steel, x0 + cut, y, z, R * 1.365, g, 10);
-    ring(B, kit.trim, x0 + sEnd * 0.93, y, z, R * 0.82, R * 1.162, g, 12);
   } else {
-    // shroud: two stepped octagonal segments, wider than tall, on a glowing coil ring that shows in the gap between them
-    const h0 = R * 2.5, w0 = R * 2.9;
-    jacket(B, kit.panel, x0, x0 + cut - g / 2, y, z, h0, w0, 0.96);
-    // (the forward shroud is bare metal in the weapon's finish, finish3d.ts: grey / blued / silver ... by weapon group)
-    jacket(B, kit.metal, x0 + cut + g / 2, x0 + sEnd, y, z, h0 * 0.86, w0 * 0.86, 0.88);
-    B.lathe(kit.steel, [[0, 0], [R * 1.12, 0], [R * 1.12, g * 1.1], [0, g * 1.1]], [x0 + cut - g * 0.55, y, z], 'x', seg);
-    if (!detail(C)) ring(B, kit.trim, x0 + cut, y, z, R * 0.9, R * 1.18, g * 0.3, seg);
-    if (o.evac) jacket(B, kit.fitting, x0 + L * 0.74, x0 + L * 0.8, y, z, h0 * 0.7, w0 * 0.7, 0.9);
-    // Machined slot cut into the dark steel sleeve.
-    cbox(B, kit.hull2, x0 + cut * 0.5, y + h0 * 0.5 + R * 0.1, z, cut * 0.82, R * 0.24, R * 0.9, R * 0.08);
-    for (const s of [-1, 1]) {
-      if (!detail(C)) win(B, kit, kit.glow, x0 + cut * 0.5, y, z + s * w0 * 0.47, cut * 0.5, h0 * 0.26, s > 0 ? 'z+' : 'z-', 1, R * 0.16);
-      bx(B, kit.trim, x0 + cut + (sEnd - cut) * 0.5, y + h0 * 0.06, z + s * w0 * 0.41, (sEnd - cut) * 0.5, R * 0.22, R * 0.1);
+    const nose = x0 + L - bl;
+    const sleeve = Math.min(L * (o.sleeve ? 0.672 : 0.583), L - bl * 1.073);
+    const small = v === 'gun' && C.tier === 1;
+    const n = Math.ceil(Math.max(seg, geoDetail() >= 1 ? 14 : 8) / B.segK);
+    const radius = R * (small ? 0.716 : 0.814) * (o.taper ?? 1);
+    const foot = v === 'mortar' ? 1.381 : small ? 1.163 : 1.32;
+    // Bore liner and two tapered jacket sections. The machined tube
+    // stays visible ahead of the heat shield, even on short actions.
+    B.lathe(o.mat ?? kit.metal, [[0, 0], [R * 0.957, 0], [radius, L - bl * 0.86],
+      [0, L - bl * 0.86]], [x0, y, z], 'x', n);
+    B.lathe(kit.hull2, [[0, 0], [R * 1.51, 0], [R * 1.62, sleeve * 0.163],
+      [R * foot, sleeve * 0.419], [R * foot, sleeve * 0.496], [0, sleeve * 0.496]], [x0, y, z], 'x', n);
+    B.lathe(kit.metal, [[0, sleeve * 0.48], [R * foot * 0.916, sleeve * 0.48],
+      [R * foot * 0.943, sleeve * 0.511], [R * 1.038, sleeve * 0.925],
+      [R * 0.914, sleeve], [0, sleeve]], [x0, y, z], 'x', n);
+    if (geoDetail() >= 1) {
+      ring(B, kit.trim, x0 + sleeve * 0.678, y, z, R * 0.99, R * (small ? 1.166 : 1.289), R * 0.462, n);
+      if (!small) {
+        for (const s of [-1, 1]) {
+          B.strut(kit.trim, [x0 + sleeve * 0.236, y + R * 0.575, z + s * R * 1.294],
+            [x0 + sleeve * 0.685, y + R * 0.482, z + s * R * 1.06], R * 0.181, R * 0.122, 8);
+        }
+      }
     }
-    // Short guard and the heat-warning clamp ride with the barrel, including on twin mounts.
-    if (geoDetail() >= 1 && o.evac) {
-      for (let i = 0; i < 4; i++) bx(B, kit.trim, x0 + cut * (0.24 + i * 0.17), y + h0 * 0.5 + R * 0.22, z, cut * 0.09, R * 0.07, R * 0.61);
-      band(B, kit.steel, x0 + sEnd, y, z, R * 1.17, R * 0.26, seg);
-    } else if (geoDetail() >= 1 && C.mod.visual === 'gun' && C.tier >= 2) {
-      for (let i = 0; i < 4; i++) band(B, kit.steel, x0 + L * (0.48 + i * 0.046), y, z, R * 1.31, R * 0.28, 8);
-      band(B, kit.hazard, x0 + L * 0.74, y, z, R * 1.08, R * 0.58, 8);
+    // Counterbored exit. Keep the flash hider thin on automatic weapons.
+    const ro = R * (brake === 'none' ? 1.163 : brake === 'flash' ? 0.94 : 1.181);
+    const ri = R * (small ? 0.461 : 0.581);
+    B.lathe(kit.metal, [[ri, 0], [radius, 0], [ro * 0.97, bl * 0.249],
+      [ro, bl * 0.882], [ro * 0.913, bl], [ri, bl], [ri, 0]], [nose, y, z], 'x', n);
+    B.lathe(kit.rubber, [[0, bl * 0.183], [ri * 1.01, bl * 0.183], [ri * 1.01, bl * 0.264],
+      [0, bl * 0.264]], [nose, y, z], 'x', 10);
+    if (brake === 'slot' || brake === 'block') {
+      for (const s of [-1, 1]) for (const f of [0.393, 0.699]) {
+        cbox(B, kit.rubber, nose + bl * f, y, z + s * ro * 0.976, bl * 0.164, ro * 0.895, ro * 0.121, ro * 0.041, [0, 0, -0.257]);
+      }
     }
-  }
-  {
-    // muzzle: a HOLLOW round sleeve (inner wall + a near-black core set deep inside, so the bore reads as a hole), with
-    // dark side ports on ported kinds
-    const m0 = L - bl, Ro = R * (brake === 'none' ? 1.15 : 1.45), Ri = R * 0.72;
-    B.lathe(kit.metal, [[Ri, 0], [Ro * 0.9, 0], [Ro, bl * 0.18], [Ro, bl * 0.86], [Ro * 0.92, bl], [Ri, bl], [Ri, 0]], [x0 + m0, y, z], 'x', seg);
-    B.lathe(kit.rubber, [[0, bl * 0.25], [Ri * 1.01, bl * 0.25], [Ri * 1.01, bl * 0.3], [0, bl * 0.3]], [x0 + m0, y, z], 'x', 8);
-    if (brake !== 'none' && brake !== 'flash') for (const f of [0.4, 0.75]) for (const s of [-1, 1]) bx(B, kit.rubber, x0 + m0 + bl * f, y, z + s * Ro * 0.9, bl * 0.16, R * 0.9, R * 0.3);
   }
   if (!o.noMuzzle) C.muzzle(x0 + L + R * 0.3, y, z);
   return L;
@@ -377,7 +369,9 @@ export function detail(C: WCtx): number {
     if (e < err) { err = e; S = s; }
   }
   C.dl = S >= 5 ? 2 : S >= 3 ? 1 : 0;
-  const sk = C.dl === 2 ? 0.5 : C.dl ? 0.6 : 1;
+  // Do not decimate a close-up gun twice: class is independent of the
+  // selected camera LOD. Preserve small circular sockets and rod ends.
+  const sk = geoDetail() >= 1 ? 1 : C.dl === 2 ? 0.5 : C.dl ? 0.6 : 1;
   for (const B of [C.b, C.p, C.rc, C.sp, C.action, C.second]) B.segK = sk;
   return C.dl;
 }
@@ -548,7 +542,7 @@ export function finishHousing(C: WCtx): void {
     if (lv && (C.dl ?? 0) < 2) cbox(b, kit.panel, px - r * 0.05, yb + (py - yb) * 0.4, s * (zp + pt * 0.6), r * (lv === 2 ? 0.34 : 0.28), (py - yb) * 0.7, pt * 0.4, pt * 0.15, undefined, 0.7);
     // trunnion drum with a steel hub
     const zc = s * (zp + pt * 0.5);
-    if ((C.dl ?? 0) < 2) drum(b, kit.trim, px, py, zc - (s > 0 ? 0 : pt * 0.9), TR, pt * 0.9, 10, 'z');
+    drum(b, kit.trim, px, py, zc - (s > 0 ? 0 : pt), TR, pt, 14, 'z');
     ring(b, kit.joint, px, py, zc + s * pt * 0.92, 0, TR * 0.55, pt * 0.12, 10, 'z');
   }
   b.cylb(kit.metal, r * 0.11, zp * 2 + r * 0.06, r * 0.02, [px, py, -zp - r * 0.03], 'z', 12);
