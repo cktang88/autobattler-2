@@ -278,6 +278,23 @@ export class Bld {
     this.decals.push(n);
     return this;
   }
+  /** Height of the actual metal at a hull-local point before batching. Geometries
+   *  are already transformed and deindexed by g(). Ignore decals and back faces. */
+  surfaceY(x: number, z: number): number {
+    const ray = new THREE.Ray(new THREE.Vector3(x, 100, z), new THREE.Vector3(0, -1, 0));
+    const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), hit = new THREE.Vector3();
+    let top = -Infinity;
+    for (const parts of this.m.values()) for (const geo of parts) {
+      const pos = geo.attributes.position;
+      for (let i = 0; i < pos.count; i += 3) {
+        a.fromBufferAttribute(pos, i);
+        b.fromBufferAttribute(pos, i + 1);
+        c.fromBufferAttribute(pos, i + 2);
+        if (ray.intersectTriangle(a, b, c, true, hit)) top = Math.max(top, hit.y);
+      }
+    }
+    return top;
+  }
   /** Merge per material and add meshes to parent. */
   mount(parent: THREE.Object3D, decalMat?: THREE.Material, opts: { shadow?: boolean } = {}): THREE.Mesh[] {
     const out: THREE.Mesh[] = [];

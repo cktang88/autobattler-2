@@ -258,3 +258,23 @@ test('paired guns share proportions and all starter turret centres follow the si
     }
   }
 });
+
+test('forearm weapons clear the torso in height and stay readable beside a heavy dorsal mount', () => {
+  for (const chassis of ['strider', 'warlord']) {
+    const u = buildUnit({ id: chassis, name: '', chassis, mobility: 'legs', mounts: ['railgun', 'mg', 'mg', null] }, 0);
+    const [top, left, right] = u.turrets;
+    assert.ok(top.yaw.position.y > left.yaw.position.y);
+    assert.ok(left.r > 0.2);
+    assert.equal(left.r, right.r);
+  }
+});
+
+test('empty decks retain their socket covers without creating ghost weapons', () => {
+  for (const chassis of ['warden', 'strider', 'goliath', 'titan']) {
+    const ch = CHASSIS.find(c => c.id === chassis)!;
+    const u = buildUnit({ id: chassis, name: '', chassis, mobility: 'legs', mounts: ch.mounts.map(() => null) }, 0);
+    assert.equal(u.turrets.length, 0);
+    const bounds = new THREE.Box3().setFromObject(u.root);
+    assert.ok(Number.isFinite(bounds.max.y) && bounds.max.y > 0);
+  }
+});

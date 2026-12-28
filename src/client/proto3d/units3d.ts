@@ -10,7 +10,7 @@ import type { Design } from '../../shared/types.ts';
 import { makeKit, rng } from './materials.ts';
 import { AUTO_DRESS, autoDress } from './chassis/hs-kit.ts';
 import { buildTurret, unitScale, type Turret } from './weapons3d.ts';
-import { CLASS_RANK, weaponD } from '../render/weaponsize.ts';
+import { CLASS_RANK, slotD, weaponD } from '../render/weaponsize.ts';
 import { Bld } from './geo.ts';
 import './chassis/index.ts';
 import { chassisBuilder, mobilityBuilder, registered, type ChassisOut, type MobilityCtx, type MountSpec } from './chassis/registry.ts';
@@ -83,9 +83,23 @@ export function buildUnit(design: Design, team: 0 | 1): Unit3D {
   // Allocate space before modelling the deck. Give matched guns the same barrel length
   // and housing, keep auxiliary gear compact and leave clearance around the rotating ring.
   const radii = mods.map((m, i) => m ? weaponD(m, slotCls(m, i)) * unitScale(S) / 2 : 0);
+  // Arms, shoulder blades and chin stations traverse on distinct vertical levels.
+  // A plan-view collision between different levels must not shrink a forearm gun.
+  const level = (i: number) => {
+    switch (ch.id) {
+      case 'strider': return i === 0 ? 1 : 0;
+      case 'warlord': return i === 0 ? 1 : i === 3 ? -1 : 0;
+      case 'titan': return i < 2 ? 0 : i === 4 ? 2 : 1;
+      default: return 0;
+    }
+  };
   const fit = mods.map((m, i) => {
     if (!m || flying || m.projectile === 'melee') return 1;
     if (m.kind !== 'weapon') return main < 0 ? 0.9 : 0.7;
+    if (ch.id === 'strider' || ch.id === 'warlord') {
+      if (i === 0) return Math.min(1.1, W * 0.158 / radii[i]);
+      if (i <= 2) return Math.min(1.48, Math.max(1, (S === 2 ? 0.24 : 0.32) / radii[i]));
+    }
     if (!primary[i]) return 0.94;
     const max = S === 1 ? 1.14 : S >= 4 ? 1.2 : 1.34;
     return Math.min(max, Math.max(1, W * 0.235 / radii[i]));
@@ -95,7 +109,7 @@ export function buildUnit(design: Design, team: 0 | 1): Unit3D {
     // on the secondary, then reduce the pair together if still constrained.
     for (let i = 0; i < mods.length; i++) for (let j = i + 1; j < mods.length; j++) {
       const a = offs[i], b = offs[j];
-      if (!radii[i] || !radii[j] || !a || !b) continue;
+      if (!radii[i] || !radii[j] || !a || !b || level(i) !== level(j)) continue;
       const room = Math.hypot(a.x - b.x, a.y - b.y) / 1.3;
       if (primary[i] !== primary[j]) {
         const [p, q] = primary[i] ? [i, j] : [j, i];
@@ -106,14 +120,27 @@ export function buildUnit(design: Design, team: 0 | 1): Unit3D {
       if (ratio < 1) { fit[i] *= ratio; fit[j] *= ratio; }
     }
     if (main >= 0) {
-      const matched = Math.min(...fit.filter((_, i) => primary[i]));
-      primary.forEach((p, i) => { if (p) fit[i] = matched; });
+      primary.forEach((p, i) => {
+        if (p) fit[i] = Math.min(...fit.filter((_, j) => primary[j] && level(i) === level(j)));
+      });
     }
   }
   const tur = mods.map((mod, i) => mod ? buildTurret(mod, S, makeKit(team, fin.turret[i] ?? fin.hull),
     flying, slotCls(mod, i), primary[i] ? mainL : 0, fit[i]) : null);
+  // Retain structural mass at the socket even for a tiny gun in a giant mount.
+  // Split only the free deck space between neighbouring mounting flanges.
+  const sockets = ch.mounts.map((cls, i) => {
+    const r = tur[i]?.r ?? 0;
+    let seat = Math.max(r, slotD(cls) * unitScale(S) * 0.39);
+    offs.forEach((q, j) => {
+      if (j === i || level(i) !== level(j)) return;
+      const gap = Math.hypot(q.x - offs[i].x, q.y - offs[i].y) / 1.3 - r - (tur[j]?.r ?? 0);
+      seat = Math.min(seat, r + Math.max(0, gap * 0.5));
+    });
+    return seat;
+  });
   const specs: MountSpec[] = [];
-  tur.forEach((tu, i) => { if (tu && offs[i]) specs.push({ i, x: offs[i].x, z: offs[i].y, r: tu.r, cls: ch.mounts[i] ?? 'S', mod: mods[i]! }); });
+  tur.forEach((tu, i) => { if (tu && offs[i]) specs.push({ i, x: offs[i].x, z: offs[i].y, r: flying ? tu.r : sockets[i], cls: ch.mounts[i] ?? 'S', mod: mods[i]! }); });
 
   // flyers with a registered airframe (chassis/air.ts) take the registry path like ground units; the airframe returns
   // its lift points (AirOut.lift) and the air mobility (mobility/air.ts) renders rotors / fans / nozzles / grav pods
@@ -133,6 +160,20 @@ export function buildUnit(design: Design, team: 0 | 1): Unit3D {
     const upd = mb.build(mctx);
     if (upd) updates.push((t, _dt, mv, dir) => upd(t, mv, dir));
   }
+
+  // Blank off vacant hardpoints on real deck surfaces. Skip gaps between
+  // limbs and thin antenna tips rather than hanging a disc in space.
+  if (!flying) offs.forEach(({ x, y: z }, i) => {
+    if (tur[i]) return;
+    const r = sockets[i], y = hb.surfaceY(x, z);
+    if (!Number.isFinite(y) || r < 0.08) return;
+    const support = [[1, 0], [-1, 0], [0, 1], [0, -1]].filter(([dx, dz]) =>
+      Math.abs(y - hb.surfaceY(x + dx * r * 0.55, z + dz * r * 0.55)) < r * 0.28);
+    if (support.length < 3) return;
+    hb.cyl(kit.trim, r, r * 0.94, r * 0.25, [x, y - r * 0.18, z], 'y', 10);
+    hb.cylb(kit.armor2, r * 0.84, r * 0.1, r * 0.03, [x, y + r * 0.06, z], 'y', 10);
+    for (const s of [-1, 1]) hb.box(kit.joint, r * 0.48, r * 0.075, r * 0.12, x, y + r * 0.17, z + s * r * 0.4, 0);
+  });
 
   // ---- turrets -------------------------------------------------------------------------------------
   for (const m of specs) {
@@ -156,6 +197,14 @@ export function buildUnit(design: Design, team: 0 | 1): Unit3D {
         hb.lathe(kit.hull, [[0, lo - 0.01], [r * 1.22, lo - 0.01], [r * 1.22, y - 0.012], [r * 1.05, y + 0.005], [0, y + 0.005]], [m.x, 0, m.z], 'y', 20);
         if (S >= 3) hb.cylb(kit.trim, r * 1.1, 0.02, 0.004, [m.x, y, m.z], 'y', 20);
       }
+    }
+    if (!flying && m.r > tu.r * 1.08) {
+      // A stepped reducer locks a smaller part into the full-size socket.
+      const r = m.r, h = 0.24 * r;
+      hb.cyl(kit.mech, 1.06 * r, 0.93 * r, h, [m.x, y, m.z], 'y', 10);
+      hb.cylb(kit.armor2, r * 0.96, h * 0.48, h * 0.1, [m.x, y + h * 0.7, m.z], 'y', 10);
+      for (const s of [-1, 1]) hb.box(kit.steel, r * 0.54, h * 0.27, r * 0.12, m.x, y + 1.17 * h, m.z + s * r * 0.79, 0);
+      y += 1.18 * h;
     }
     tu.yaw.position.set(air?.hpX ? air.hpX(m.x, m.z) : m.x, y, m.z);
     body.add(tu.yaw);
