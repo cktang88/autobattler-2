@@ -139,17 +139,29 @@ export function rotary(C: WCtx): void {
 }
 
 // ---- missile blades ------------------------------------------------------------------------------------------------
+// Cells per bank are packed along the specified number of rows. Long and
+// narrow SAM canisters and the low, wide MLRS tray share the same trunnion.
+const canisters: Record<string, [number, number, number, number]> = {
+  rocketL:        [1, 0.39, 1.33, 0.21],
+  rockets:        [2, 0.31, 1.42, 0.29],
+  incendiary:     [1, 0.32, 1.63, 0.36],
+  mlrs:           [2, 0.225, 1.92, 0.47],
+  sam:            [2, 0.35, 2.04, 0.54],
+  swarm:          [2, 0.27, 1.24, 0.33],
+  missilebattery: [2, 0.19, 1.73, 0.2],
+};
 export function blades(C: WCtx): void {
   const { p, rc, kit, r, y0 } = C;
   const n = Math.max(2, C.nb), per = Math.ceil(n / 2);
   // a big battery (16 cells) lays its cells out wide and low (2 rows of 4 per blade) on a low trunnion, so it stays as
   // low as the other guns of its class instead of towering in two tall stacks
   const big = per >= 8;
-  const rows = big ? 2 : Math.min(per, per > 4 ? Math.ceil(per / 2) : per), cols = Math.ceil(per / rows), dt = detail(C);
+  const [rows, pitch, depth, angle] = canisters[C.mod.id] ?? canisters.rockets;
+  const cols = Math.ceil(per / rows), dt = detail(C);
   plinth(C, 0.62, 0.24);
   C.t.pitch.position.set(-r * 0.1, y0 + r * (big ? 0.42 : 0.52), 0);
-  C.t.pitch.rotation.z = big ? 0.2 : 0.32;
-  const cell = big ? r * 0.19 : Math.min(r * 0.26, (r * 1.1) / rows), bl = r * 1.45;
+  C.t.pitch.rotation.z = angle;
+  const cell = r * pitch, bl = r * depth;
   const bh = rows * cell + r * 0.14, bw = cols * cell + r * 0.08, zb = r * (big ? 0.14 : 0.17) + bw / 2 + r * 0.03;
   // elevating core between the blades: a round trunnion drum (the pitch axis) with glowing hubs, a dark spine and a
   // sensor head riding on it
@@ -182,6 +194,23 @@ export function blades(C: WCtx): void {
       bx(rc, kit.hazard, bl * 0.048, bh * 0.035, zo + s * r * 0.041, bl * 0.048, bh * 0.51, r * 0.014);
       for (const f of [-0.18, 0.23]) rc.cyl(kit.trim, r * 0.023, r * 0.021, r * 0.016,
         [bl * 0.39, bh * f, zo + s * r * 0.04], s === 1 ? 'z' : '-z', 6);
+    }
+    if (cols === 1) {
+      // External launch tubes, with the aft vent collars proud of the armour.
+      for (let i = 0; i < rows; i++) {
+        const y = (i - (rows - 1) / 2) * cell;
+        drum(rc, kit.hull2, -bl * 0.55, y, z, cell * 0.58, bl * 0.95, 12);
+        ring(rc, kit.trim, -bl * 0.54, y, z, cell * 0.36, cell * 0.62, bl * 0.065);
+      }
+    } else if (C.mod.id === 'incendiary') {
+      capsule(rc, kit.hull2, -bl * 0.05, bh * 0.58, z, cell * 0.42, bl * 0.83);
+      band(rc, kit.hazard, bl * 0.13, bh * 0.58, z, cell * 0.44, r * 0.09);
+    } else {
+      // Lift rails with clear space between them to withdraw each cassette.
+      for (const q of [-1, 1]) {
+        jacket(rc, kit.trim, -bl * 0.49, bl * 0.42, bh * 0.56, z + q * bw * 0.39, r * 0.12, r * 0.063);
+      }
+      if (big) for (const f of [-0.29, 0.19]) jacket(rc, kit.panel, bl * f, bl * (f + 0.09), bh * 0.61, z, r * 0.1, bw * 1.06);
     }
     // cell face: a dark recessed plate; per cell a round tube rim and a team-colour ogive warhead, staggered by column
     bx(rc, kit.trim, bl / 2 + r * 0.004, 0, z, r * 0.03, bh * 0.92, bw * 0.92);
@@ -586,17 +615,6 @@ export function railDriver(C: WCtx): void {
   const rear = -l * 0.68;
   jacket(p, kit.hull2, rear - h * 0.135, rear + h * 0.045, 0, 0, h * 0.89, pack * 1.82);
   jacket(p, kit.hull, rear - h * 0.17, rear - h * 0.11, 0, 0, h * 0.72, pack * 1.62);
-  if (rifle) {
-    jacket(p, kit.trim, -l * 0.34, l * 0.24, h * 0.56, 0, r * 0.12, r * 0.23);
-    scope(p, kit, -l * 0.27, h * 0.76, 0, r * 0.097, r * 1.06, kit.glass);
-  } else if (!xl) {
-    for (const s of [-1, 1]) {
-      jacket(rc, kit.hull, base * 0.44, end * 0.44, 0, s * a * 1.44, a * 2.56, a * 1.25, 0.53);
-      drum(rc, kit.steel, base, 0, s * a * 1.48, a * 0.28, end * 0.38, 10);
-    }
-  } else {
-    jacket(rc, kit.trim, base + a * 0.31, base + a * 1.52, 0, 0, a * 2.59, 2 * axis + a);
-  }
   for (const z of twin ? [-axis, axis] : [0]) {
     const x = rear - h * 0.22;
     ring(p, kit.armor2, x, 0, z, h * 0.14, h * 0.21, h * 0.075, 16);

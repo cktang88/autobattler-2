@@ -4,7 +4,7 @@
 
 import type { MatLike } from '../materials.ts';
 import type { Bld } from '../geo.ts';
-import { accent, band, barrel, bx, capsule, cbox, hazardRings, plinth, shell, type WCtx } from './wkit.ts';
+import { accent, band, barrel, bx, capsule, cbox, hazardRings, jacket, plinth, ring, shell, type WCtx } from './wkit.ts';
 
 export function buildLauncher(C: WCtx): void {
   const v = C.mod.visual, id = C.mod.id;
@@ -26,7 +26,7 @@ export function buildLauncher(C: WCtx): void {
 function missile(B: Bld, nose: MatLike, body: MatLike, fin: MatLike, x0: number, y: number, z: number, R: number, len: number, seg = 7) {
   B.lathe(body, [[0, 0], [R * 0.8, 0], [R, R * 0.6], [R, len * 0.72], [0, len * 0.72]], [x0, y, z], 'x', seg);
   B.lathe(nose, [[0, 0], [R, 0], [R * 0.75, len * 0.16], [R * 0.25, len * 0.26], [0, len * 0.28]], [x0 + len * 0.72, y, z], 'x', seg);
-  for (let i = 0; i < 4; i++) { const a = (i / 4) * Math.PI * 2 + Math.PI / 4; bx(B, fin, x0 + len * 0.1, y + Math.sin(a) * R * 1.3, z + Math.cos(a) * R * 1.3, len * 0.16, R * 0.15, R * 1.0, [a, 0, 0]); }
+  for (let i = 0; i < 4; i++) { const a = (i / 4) * Math.PI * 2 + Math.PI / 4; bx(B, fin, x0 + len * 0.1, y + Math.sin(a) * R * 1.22, z + Math.cos(a) * R * 1.22, len * 0.16, R * 0.15, R * 1.0, [-a, 0, 0]); }
 }
 
 const pedestal = plinth;
@@ -115,7 +115,9 @@ function atgm(C: WCtx) {
   p.cyl(kit.glass, r * 0.08, r * 0.08, r * 0.02, [r * 0.25, r * 0.04, -r * 0.42], 'x', 6);
   const z = r * 0.38;
   rc.lathe(kit.hull, [[0, 0], [tr * 0.85, 0], [tr, tr * 0.4], [tr, tl - tr * 0.5], [tr * 1.15, tl - tr * 0.3], [tr * 1.15, tl], [tr * 0.8, tl], [0, tl - tr * 0.3]], [-tl * 0.4, 0, z], 'x', 8);
-  rc.lathe(kit.steel, [[0, 0], [tr * 0.6, 0], [0, tr * 0.8]], [tl * 0.6 - tr * 0.3, 0, z], 'x', 6);
+  jacket(p, kit.hull2, -r * 0.33, r * 0.21, 0, -r * 0.24, r * 0.24, r * 0.43);
+  for (const x of [-tl * 0.1, tl * 0.28]) ring(rc, kit.trim, x, 0, z, tr * 0.92, tr * 1.14, tr * 0.39);
+  C.am.lathe(kit.steel, [[0, 0], [tr * 0.6, 0], [0, tr * 0.8]], [tl * 0.6 - tr * 0.3, 0, z], 'x', 6);
   hazardRings(rc, kit, -tl * 0.4 + tl * 0.15, 0, z, tr * 1.03, tl * 0.18, 2);
   accent(C, tl * 0.15, tr + 0.002, z, tl * 0.3, tr * 0.6, undefined, rc);
   C.muzzle(tl * 0.6 + 0.01, 0, z);
@@ -125,14 +127,15 @@ function atgm(C: WCtx) {
 
 /** Guided rocket: an open rail beam with a missile riding on top. */
 function railRocket(C: WCtx) {
-  const { b, p, rc, kit, r, y0 } = C;
+  const { b, p, kit, r, y0 } = C;
   const R = r * 0.15, L = r * 1.75;
   pedestal(C, 0.5);
   cbox(b, kit.trim, 0, y0 + r * 0.38, 0, r * 0.3, r * 0.34, r * 0.32);
   C.t.pitch.position.set(0, y0 + r * 0.6, 0);
   C.t.pitch.rotation.z = 0.12;
   cbox(p, kit.panel, r * 0.05, 0, 0, L * 0.9, r * 0.14, r * 0.22, r * 0.03);
-  missile(rc, kit.hazard, kit.hull, kit.trim, -L * 0.4, R + r * 0.08, 0, R, L);
+  for (const s of [-1, 1]) jacket(p, kit.hull2, -L * 0.34, L * 0.31, r * 0.087, s * R * 0.91, R * 1.16, R * 0.5);
+  missile(C.am, kit.hazard, kit.hull, kit.trim, -L * 0.4, R + r * 0.08, 0, R, L);
   C.muzzle(L * 0.6, R + r * 0.08, 0);
   accent(C, -r * 0.1, r * 0.075, 0, L * 0.4, r * 0.1, undefined, p);
   C.t.shot = 'rocket';
@@ -141,7 +144,7 @@ function railRocket(C: WCtx) {
 
 /** AA pod: central seeker head with two exposed missiles on side rails. */
 function aaPair(C: WCtx) {
-  const { b, p, rc, kit, r, y0 } = C;
+  const { b, p, kit, r, y0 } = C;
   const R = r * 0.13, L = r * 1.5;
   pedestal(C, 0.55);
   b.cyl(kit.metal, r * 0.1, r * 0.1, r * 0.35, [0, y0 + r * 0.2, 0], 'y', 6);
@@ -151,7 +154,8 @@ function aaPair(C: WCtx) {
   p.cyl(kit.glass, r * 0.14, r * 0.14, r * 0.03, [r * 0.42, 0, 0], 'x', 7);
   for (const s of [-1, 1]) {
     bx(p, kit.trim, 0, 0, s * r * 0.3, L * 0.6, r * 0.06, r * 0.2);
-    missile(rc, kit.steel, kit.hull, kit.trim, -L * 0.45, 0, s * r * 0.44, R, L, 7);
+    jacket(p, kit.hull2, -L * 0.36, L * 0.33, 0, s * r * 0.258, r * 0.179, r * 0.192);
+    missile(C.am, kit.steel, kit.hull, kit.trim, -L * 0.45, 0, s * r * 0.44, R, L, 7);
     C.muzzle(L * 0.55, 0, s * r * 0.44);
   }
   accent(C, -r * 0.1, r * 0.22, 0, r * 0.3, r * 0.12, undefined, p);
@@ -211,7 +215,7 @@ function vls(C: WCtx) {
  *  missile's waist with glowing seams, two clamp bulkheads hold it, a hinge block at the back is the erector pivot. */
 function erector(C: WCtx) {
   const { b, p, kit, r, y0 } = C;
-  const nuke = C.tier >= 5;
+  const nuke = C.mod.id === 'tactnuke';
   const R = r * (nuke ? 0.26 : 0.22), L = r * 2.0;
   shell(b, kit.panel, [[-r * 0.85, r * 0.62, r * 0.52, r * 0.24], [r * 0.6, r * 0.62, r * 0.52, r * 0.24]], y0);
   for (const s of [-1, 1]) cbox(b, kit.trim, -r * 0.4, y0 + r * 0.3, s * (R * 1.25 + r * 0.12), r * 0.42, r * 0.26, r * 0.1, r * 0.03);
@@ -228,6 +232,15 @@ function erector(C: WCtx) {
   for (const f of [0.15, 0.6]) bx(p, kit.metal, f * L, R * 0.4, 0, r * 0.08, R * 1.4, R * 2.4);
   // the missile itself is ammunition: it leaves the erector when fired (C.am) and a fresh one is raised on reload
   missile(C.am, nuke ? kit.hazard : kit.steel, kit.hull, kit.trim, -L * 0.15, R + r * 0.06, 0, R, L, 10);
+  for (const s of [-1, 1]) {
+    if (nuke) {
+      // Sliding blast shields frame the exposed nose and remain after firing.
+      jacket(p, kit.hull2, -r * 0.27, r * 1.14, R * 0.9, s * R * 1.29, R * 1.98, R * 0.64, 0.54);
+      jacket(p, kit.panel, -r * 0.21, r * 0.67, R * 1.31, s * R * 1.52, R * 0.97, R * 0.31);
+    } else {
+      C.am.strut(kit.panel, [L * 0.42, R + r * 0.06, s * R * 0.7], [L * 0.21, R + r * 0.06, s * R * 2.8], R * 0.49, R * 0.14, 5);
+    }
+  }
   if (nuke) { hazardRings(C.am, kit, -L * 0.15 + L * 0.5, R + r * 0.06, 0, R * 1.04, L * 0.2, 3, 10); band(C.am, kit.hot, -L * 0.15 + L * 0.66, R + r * 0.06, 0, R * 1.02, r * 0.04, 10); } // glowing ring round the body behind the nose cone (on the cone it stood out as a flat disc)
   else accent(C, L * 0.3, R * 2 + r * 0.065, 0, L * 0.25, R * 0.5, undefined, C.am);
   C.acc = true;
@@ -296,23 +309,36 @@ function charge(C: WCtx) {
     C.t.rate = 99;
     return;
   }
-  const yb = C.fixed ? -r * 0.32 : y0 + r * 0.32;
-  cbox(b, kit.trim, 0, C.fixed ? -r * 0.06 : y0 + r * 0.7, 0, r * 1.3, r * 0.12, r * 0.9);
-  if (id === 'clusterbombs' || id === 'stuncluster') {
-    for (const s of [-1, 1]) {
-      capsule(C.am, kit.hull, 0, yb, s * r * 0.3, r * 0.26, r * 1.5, 'x', 8);
-      for (let i = 0; i < 3; i++) C.am.cyl(kit.trim, r * 0.07, r * 0.07, r * 0.02, [-r * 0.3 + i * r * 0.3, yb - r * 0.25, s * r * 0.3], 'y', 5);
+  // Quantity, length, radius and lateral station pitch in ring units.
+  const stores: Record<string, [number, number, number, number]> = {
+    bombs:        [3, 1.46, 0.166, 0.46],
+    heavybomb:    [1, 2.12, 0.322, 0],
+    clusterbombs: [2, 1.76, 0.244, 0.62],
+    stunbomb:     [2, 1.36, 0.215, 0.61],
+    stuncluster:  [2, 1.52, 0.27, 0.67],
+    empbomb:      [1, 1.71, 0.346, 0],
+  };
+  const [count, length, radius, pitch] = stores[id] ?? stores.bombs;
+  const cluster = id === 'clusterbombs' || id === 'stuncluster';
+  const R = r * radius, L = r * length, rail = C.fixed ? -r * 0.06 : y0 + r * 0.79;
+  const yb = rail - R - r * 0.09;
+  jacket(b, kit.trim, -L * 0.32, L * 0.34, rail, 0, r * 0.12, (count - 1) * pitch * r + R * 1.27);
+  for (let i = 0; i < count; i++) {
+    const z = (i - (count - 1) / 2) * pitch * r;
+    for (const f of [-0.22, 0.17]) jacket(b, kit.steel, L * f, L * (f + 0.075), rail - r * 0.092, z, r * 0.17, R * 0.89);
+    if (cluster) {
+      capsule(C.am, kit.hull, 0, yb, z, R, L, 'x', 12);
+      for (let j = -2; j <= 2; j++) {
+        C.am.cyl(kit.trim, R * 0.32, R * 0.32, R * 0.23, [j * L * 0.123, yb - R * 1.083, z], 'y', 8);
+      }
+    } else {
+      missile(C.am, kit.panel, kit.canvas, kit.trim, -L * 0.5, yb, z, R, L, 12);
+      if (id === 'heavybomb') ring(C.am, kit.hull2, -L * 0.39, yb, z, R * 1.25, R * 1.43, L * 0.136, 12);
     }
-  } else {
-    for (const z of [-r * 0.45, 0, r * 0.45]) missile(C.am, kit.canvas, kit.canvas, kit.trim, -r * 0.65, yb, z, r * 0.2, r * 1.35, 8);
+    const electric = id === 'empbomb' || id === 'stunbomb' || id === 'stuncluster';
+    for (const f of electric ? [-0.21, -0.09, 0.17] : [0.13]) band(C.am, electric ? kit.rail : kit.hazard, f * L, yb, z, R * 1.04, L * 0.042, 12);
   }
-  // stun / EMP bombs: the same racks, banded in electric blue (glowing coil rings round each casing)
-  if (C.mod.stun) {
-    const zs = id === 'stuncluster' ? [-r * 0.3, r * 0.3] : [-r * 0.45, 0, r * 0.45];
-    const rr = id === 'stuncluster' ? r * 0.27 : r * 0.21;
-    for (const z of zs) for (const x of [-r * 0.35, r * 0.1]) C.am.cyl(kit.rail, rr, rr, r * 0.05, [x, yb, z], 'x', 8);
-  }
-  accent(C, 0, (C.fixed ? -r * 0.06 : y0 + r * 0.7) + r * 0.065, 0, r * 0.5, r * 0.4);
+  C.acc = true;
   C.t.shot = 'none';
   C.t.rate = 99;
 }

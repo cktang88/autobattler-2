@@ -113,7 +113,7 @@ export function buildTurret(mod: ModuleDef, S: number, kit: Kit, fixed = false, 
   if (!fixed && v !== 'plate' && !MELEE.has(v)) deckRing(C);
 
   // year-2500 families (weapons/w2500.ts) take precedence over the older modern-weapon builders
-  const W25 = v === 'gatling' ? rotary : v === 'rocketPod' || v === 'missileRack' ? blades : v === 'tesla' ? arc : v === 'laser' ? lens : v === 'plasma' ? cradle : v === 'flamer' ? flame : v === 'rail' ? railDriver
+  const W25 = v === 'gatling' ? rotary : v === 'rocketPod' || (v === 'missileRack' && C.nb > 2) ? blades : v === 'tesla' ? arc : v === 'laser' ? lens : v === 'plasma' ? cradle : v === 'flamer' ? flame : v === 'rail' ? railDriver
     : v === 'gun' || v === 'shotgun' || v === 'flak' || v === 'pointdef' || v === 'sniper' ? carbine
     : v === 'mortar' || v === 'artillery' ? artillery
     : v === 'heatray' || v === 'emp' || v === 'slowbeam' || v === 'sonic' || v === 'gravity' ? emitter : null;
