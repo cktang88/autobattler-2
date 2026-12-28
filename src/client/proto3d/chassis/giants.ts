@@ -52,11 +52,11 @@ function leviathan(c: ChassisCtx): ChassisOut {
   // right of the bridge roof, the ladder on the left of the tower.
   const { b, kit, L, W, stance } = c;
   bogieBridges(c, 0.57);
-  leviathanGalleries(c,yt,k);
   const kx = L / 6, kz = W / 3, k = Math.min(kx, kz), v = Math.min(1.1, (kx + kz) / 2);
   const fine = fineFor(c.S);
   const legged = stance.legs !== null;
   const y0 = stance.y0, yt = legged ? y0 + 0.3 : Math.max(stance.yt, y0 + 0.3);
+  leviathanGalleries(c, yt, k);
   const wi = Math.min(stance.wi, 0.95 * kz);
   stationHull(b, kit.mech, [
     [-2.7 * kx, wi * 0.7, y0 + 0.1, yt - 0.05, yt + 0.05, 0.9],
