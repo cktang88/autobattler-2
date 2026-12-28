@@ -368,6 +368,14 @@ uniform vec4 uA[${N_ROWS}]; uniform vec4 uB[${N_ROWS}]; uniform vec4 uE[${N_ROWS
         if (hardware || mi == 1 || mi == 5) {
           base = mix(base, uA[0].rgb, calm * (hardware ? 0.34 : 0.2));
         }
+        // At full-field zoom the slim rotors and exposed hardware on
+        // scouts can cover more pixels than the painted hull. Carry the
+        // identification paint across those subpixel parts as one mass.
+        // Check both axes so a grazing view alone won't trigger the tint.
+        if (vSdV.y > 1.0 && (painted || hardware || mi == 1 || mi == 5)) {
+          float tiny = smoothstep(0.05, 0.13, min(length(sdDx), length(sdDy)));
+          base = mix(base, uA[9].rgb * 0.85, tiny * (painted ? 0.62 : 0.48));
+        }
         float variance = min(0.12, dot(fwidth(wn), fwidth(wn)) * 0.32);
         diffuseColor.rgb = base;`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
