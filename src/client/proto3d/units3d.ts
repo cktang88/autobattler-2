@@ -214,7 +214,7 @@ export function buildUnit(design: Design, team: 0 | 1): Unit3D {
   const pods = podOf.map((s, i) => (s >= 0 ? i : -1)).filter((i) => i >= 0);
   const battery = !flying && S <= 3 && !torsoHull && !PART_SHAPES.has(ch.shape) && hero >= 0;
   if (battery && (seats.twin || (!pods.length && mods[hero]?.projectile !== 'melee'))) {
-    fitBattery(kit, mods[hero]!, tur[hero]!, seats.twin ? tur[pods[0]]! : undefined, seats.twin);
+    fitBattery(kit, mods[hero]!, tur[hero]!, seats.twin ? tur[pods[0]]! : undefined, seats.twin, ch.id);
   } else if (pods.length) {
     const H = tur[hero]!, kH = H.yaw.scale.x, r0 = H.r / kH, py = H.pitch.position.y;
     const bk = new Bld();
