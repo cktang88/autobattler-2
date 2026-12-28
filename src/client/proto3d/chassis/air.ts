@@ -4,7 +4,7 @@ import { mantle } from './capital.ts';
 // (chassis + module weight vs. the mobility's capacity for this size): more / bigger fans, rotors, nozzles or grav
 // pods for heavier frames.
 //
-//   drone        compact quad-fan recon drone: faceted avionics body, sensor turret, four ducted fans on box arms
+//   drone        quad-fan strike drone with stepped canards, twin fins and a protected optical bench
 //   gunship      Ka-50-style coaxial attack heli: faceted armoured tandem cockpit, shoulder turboshafts, tail boom
 //                with twin endplate fins, anhedral stub wings with tip pods
 //   heavyheli    tandem-rotor hauler (Chinook-like): boxy cabin, framed nose glazing, side sponsons, tall aft pylon
@@ -76,43 +76,48 @@ export const out = (top: number, lift: Lift[], seat: (m: MountSpec) => Seat): Ai
 // =====================================================================================================================
 function drone(c: ChassisCtx): AirOut {
   const { b, kit } = c;
-  const Y = c.stance.y0, cy = Y + 0.12;
-  // faceted avionics body: boxy, a raked nose with the sensor turret under it, flat top deck
-  const F = new Fuse([[0.21, cy - 0.01, 0.035, 0.07], [0.17, cy, 0.075, 0.12], [0.05, cy + 0.01, 0.09, 0.14], [-0.12, cy + 0.01, 0.085, 0.13], [-0.2, cy + 0.01, 0.06, 0.09]], 0, SEC_BOX);
+  const cy = c.stance.y0 + 0.125;
+  // Uncrewed strike aircraft. The forward pair sits low on the canards,
+  // leaving a clear sightline for the rangefinder and the ventral gun.
+  const F = new Fuse([
+    [0.388, cy - 0.021, 0.023, 0.056], [0.313, cy - 0.012, 0.05, 0.083],
+    [0.207, cy, 0.084, 0.113], [0.092, cy + 0.008, 0.097, 0.125],
+    [-0.098, cy + 0.012, 0.095, 0.118], [-0.236, cy + 0.024, 0.069, 0.099],
+    [-0.342, cy + 0.045, 0.031, 0.081],
+  ]);
   fuselage(b, kit.armor, F);
-  spinePanel(b, kit.shell, F, 0.14, -0.17, 0.003, 0.006);
-  panelBreak(b, kit, F, 0.09, 0.008);
-  panelBreak(b, kit, F, -0.08, 0.008);
-  sensorBall(b, kit, 0.13, F.bot(0.13) + 0.01, 0, 0.045);
-  // battery / avionics hatch with a vent, GPS puck, whip antenna, tail fin
-  louvres(b, kit, -0.025, F.top(-0.025) + 0.011, 0, 0.092, 0.067);
-  // Stabilised camera cluster and a protected rangefinder.
-  b.box(kit.mech, 0.052, 0.074, 0.15, 0.203, cy - 0.016, 0, 0.012);
-  for (const z of [-0.036, 0.036]) {
-    const r = z < 0 ? 0.03 : 0.019;
-    b.cyl(kit.joint, r, r, 0.018, [0.222, cy - 0.018, z], 'x', 10);
-    b.cyl(kit.glass, r * 0.8, r * 0.7, 0.005, [0.24, cy - 0.018, z], 'x', 10);
+  skinPanel(b, kit.shell, F, 0.328, -0.277, 4, 7, 0.002, 0.005);
+  overSkin(b, kit.joint, F, 0.389, 0.35);
+  for (const x of [0.204, -0.15]) panelBreak(b, kit, F, x, 0.005);
+  // Recessed optical bench in a broad brow, thermal imager beside the laser.
+  for (const z of [-0.02, 0.023]) {
+    const r = z < 0 ? 0.019 : 0.012;
+    b.cyl(kit.steel, r, r, 0.009, [0.388, cy - 0.021, z], 'x', 16);
+    b.cyl(kit.glass, r * 0.8, r * 0.72, 0.005, [0.395, cy - 0.021, z], 'x', 16);
   }
-  b.cyl(kit.joint, 0.016, 0.016, 0.01, [0.06, F.top(0.06) + 0.004, 0.05], 'y', 8);
-  b.strut(kit.steel, [-0.1, F.top(-0.1), -0.05], [-0.16, F.top(-0.1) + 0.2, -0.065], 0.005, 0.003, 4);
-  aeroFin(b, kit, [[-0.13, F.top(-0.15) - 0.01, 0, 0.1, 0.014], [-0.19, F.top(-0.15) + 0.08, 0, 0.05, 0.008]], { mat: kit.armor2 });
-  bx(b, kit.lamp, 0.012, 0.012, 0.03, 0.2, cy + 0.02, 0);
+  louvres(b, kit, -0.04, F.top(-0.04) + 0.009, 0, 0.134, 0.076, 6);
+  bladeAntenna(b, kit, -0.189, F.top(-0.189), 0, 0.047);
   const lift: Lift[] = [];
-  for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
-    const ex = sx * 0.27, ez = sz * 0.27;
-    // box-section arm out to the fan, a stripe on the front arms, landing skid leg
-    const a: V3 = [sx * 0.07, cy + 0.02, sz * 0.08], e: V3 = [ex, cy + 0.05, ez];
-    const pivot: V3 = [sx * 0.137, cy + 0.038, sz * 0.146];
-    b.strut(kit.armor2, a, pivot, 0.063, 0.042, 6);
-    b.strut(kit.shell, pivot, [ex * 0.73, e[1], ez * 0.73], 0.032, 0.025, 6);
-    b.strut(kit.joint, [sx * 0.046, cy - 0.014, sz * 0.113], [ex * 0.67, e[1], ez * 0.78], 0.014, 0.01, 6);
-    b.cyl(kit.mech, 0.024, 0.024, 0.086, [pivot[0], cy - 0.005, pivot[2]], 'y', 8);
-    b.cyl(kit.joint, 0.017, 0.014, 0.006, [pivot[0], cy + 0.081, pivot[2]], 'y', 6);
-    b.strut(kit.joint, [ex * 0.42, cy - 0.04, ez * 0.42], [ex * 0.56, Y - 0.08, ez * 0.56], 0.007, 0.005, 4);
-    lift.push({ kind: 'duct', p: [ex, cy + 0.06, ez], r: 0.1, blades: 5, dir: (sx * sz) as 1 | -1, roll: sz * 0.12, tilt: -sx * 0.08 });
-  }
-  for (const sz of [-1, 1]) b.strut(kit.joint, [0.15, Y - 0.08, sz * 0.15], [-0.15, Y - 0.08, sz * 0.15], 0.006, 0.006, 4);
-  return out(cy + 0.2, lift, (m) => hang(c, m, F.bot(m.x) + 0.02, 0.7));
+  sides(s => {
+    // Deep airfoil shoulders transfer thrust to the centre keel. The aft
+    // fans sit farther apart so the forward pair never masks their inlets.
+    const canard: Station[] = [[0.312,cy,0.046,0.234,0.035],[0.27,cy,0.131,0.152,0.027],[0.25,cy-0.01,0.163,0.077,0.018]];
+    const spar: Station[] = [[0.124,cy+0.036,0.082,0.367,0.046],[-0.047,cy+0.054,0.189,0.224,0.037],[-0.128,cy+0.056,0.233,0.115,0.023]];
+    wing(b,kit.armor2,mirrorSt(canard,s));
+    wing(b,kit.armor,mirrorSt(spar,s));
+    mantle(b,kit.shell,[[-0.31,0.064,0.102,0.018,0.022],[-0.179,0.077,0.128,0.047,0.047],
+      [0.013,0.073,0.126,0.045,0.052],[0.109,0.042,0.106,0.018,0.028]],1,cy,s);
+    intake(b,kit,0.084,cy+0.074,s*0.131,0.056,0.039,0.065,{mat:kit.armor2});
+    fin(b,kit.armor2,[[-0.134,cy+0.086,s*0.109,0.167,0.012],[-0.261,cy+0.2,s*0.18,0.083,0.005]]);
+    b.cyl(kit.trim,0.024,0.021,0.034,[-0.328,cy+0.046,s*0.041],'-x',12);
+    for (const [x,h,z,r,dir] of [[0.214,-0.009,0.257,0.093,s],[-0.19,0.056,0.342,0.108,-s]]) {
+      const axis = s > 0 ? 'z' : '-z';
+      b.cyl(kit.mech,0.029,0.021,0.069,[x,cy+h,s*(z-r*1.67)],axis,10);
+      b.cyl(kit.steel,0.023,0.023,0.015,[x,cy+h,s*(z-r*1.43)],axis,10);
+      lift.push({kind:'duct',p:[x,cy+h,s*z],r,blades:7,dir:dir as 1|-1,tilt:0.11,roll:s*0.065});
+    }
+  });
+  return out(cy + 0.2, lift, m => hang(c, m, F.bot(m.x) + 0.02, 0.7));
 }
 
 // =====================================================================================================================
