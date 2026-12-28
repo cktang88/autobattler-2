@@ -14563,7 +14563,7 @@ var Curve = class {
     const tangents = [];
     const normals = [];
     const binormals = [];
-    const vec = new Vector3();
+    const vec2 = new Vector3();
     const mat = new Matrix4();
     for (let i = 0; i <= segments; i++) {
       const u = i / segments;
@@ -14586,24 +14586,24 @@ var Curve = class {
     if (tz <= min) {
       normal.set(0, 0, 1);
     }
-    vec.crossVectors(tangents[0], normal).normalize();
-    normals[0].crossVectors(tangents[0], vec);
+    vec2.crossVectors(tangents[0], normal).normalize();
+    normals[0].crossVectors(tangents[0], vec2);
     binormals[0].crossVectors(tangents[0], normals[0]);
     for (let i = 1; i <= segments; i++) {
       normals[i] = normals[i - 1].clone();
       binormals[i] = binormals[i - 1].clone();
-      vec.crossVectors(tangents[i - 1], tangents[i]);
-      if (vec.length() > Number.EPSILON) {
-        vec.normalize();
+      vec2.crossVectors(tangents[i - 1], tangents[i]);
+      if (vec2.length() > Number.EPSILON) {
+        vec2.normalize();
         const theta = Math.acos(clamp(tangents[i - 1].dot(tangents[i]), -1, 1));
-        normals[i].applyMatrix4(mat.makeRotationAxis(vec, theta));
+        normals[i].applyMatrix4(mat.makeRotationAxis(vec2, theta));
       }
       binormals[i].crossVectors(tangents[i], normals[i]);
     }
     if (closed === true) {
       let theta = Math.acos(clamp(normals[0].dot(normals[segments]), -1, 1));
       theta /= segments;
-      if (tangents[0].dot(vec.crossVectors(normals[0], normals[segments])) > 0) {
+      if (tangents[0].dot(vec2.crossVectors(normals[0], normals[segments])) > 0) {
         theta = -theta;
       }
       for (let i = 1; i <= segments; i++) {
@@ -16412,9 +16412,9 @@ var ExtrudeGeometry = class _ExtrudeGeometry extends BufferGeometry {
         const ahole = holes[h];
         vertices = vertices.concat(ahole);
       }
-      function scalePt2(pt, vec, size) {
-        if (!vec) error("ExtrudeGeometry: vec does not exist");
-        return pt.clone().addScaledVector(vec, size);
+      function scalePt2(pt, vec2, size) {
+        if (!vec2) error("ExtrudeGeometry: vec does not exist");
+        return pt.clone().addScaledVector(vec2, size);
       }
       const vlen2 = vertices.length;
       function getBevelVec(inPt, inPrev, inNext) {
@@ -42755,8 +42755,8 @@ function makePanelTexture() {
   for (let i = 0; i < 160; i++) {
     const x = r() * N, y = r() * N, rad = 12 + r() * 60;
     const g2 = gr.createRadialGradient(x, y, 0, x, y, rad);
-    const dark = r() < 0.7;
-    g2.addColorStop(0, dark ? "rgba(25,20,14,0.10)" : "rgba(255,255,255,0.07)");
+    const dark2 = r() < 0.7;
+    g2.addColorStop(0, dark2 ? "rgba(25,20,14,0.10)" : "rgba(255,255,255,0.07)");
     g2.addColorStop(1, "rgba(0,0,0,0)");
     gr.fillStyle = g2;
     gr.fillRect(x - rad, y - rad, rad * 2, rad * 2);
@@ -52787,6 +52787,188 @@ function buildUnit(design, team) {
   };
 }
 
+// src/client/proto3d/landmarks.ts
+var steel = 5857384;
+var zinc = 10132630;
+var dark = 2501936;
+var white = 13224120;
+var rust = 10046761;
+var vec = (x, y, z) => new Vector3(x, y, z);
+function landmarks(biome, w, h) {
+  const parts = [];
+  const origin = new Vector3();
+  let yaw = 0;
+  function add2(g, tint, x, y, z) {
+    const { position: p, normal: n } = g.attributes;
+    const c = new Color(tint);
+    const colors = new BufferAttribute(new Float32Array(p.count * 3), 3);
+    for (let i = 0; i < p.count; i++) {
+      const k = 0.75 + 0.21 * n.getY(i) + 0.12 * Math.sign(p.getY(i));
+      colors.setXYZ(i, c.r * k, c.g * k, c.b * k);
+    }
+    g.setAttribute("color", colors);
+    parts.push(g.translate(x, y, z).rotateY(yaw).translate(origin.x, 0, origin.z));
+  }
+  function slab(x, y, z, a, b, d, color) {
+    add2(new BoxGeometry(a, b, d), color, x, y, z);
+  }
+  function drum3(x, base3, z, r, h2, color, top = r) {
+    add2(new CylinderGeometry(top, r, h2, 16), color, x, base3 + h2 / 2, z);
+  }
+  function strut(a, b, r, color, end = r) {
+    const delta = b.clone().sub(a);
+    const geo = new CylinderGeometry(end, r, delta.length(), 7);
+    geo.applyQuaternion(new Quaternion().setFromUnitVectors(vec(0, 1, 0), delta.normalize()));
+    add2(geo, color, (a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2);
+  }
+  function platform(width, level, length) {
+    slab(0, level / 2 - 1, 0, width, level + 1.8, length, steel);
+    slab(0, level - 0.19, 0, width + 0.22, 0.18, length + 0.22, dark);
+    slab(0, level - 0.05, 0, width + 0.44, 0.1, length + 0.44, zinc);
+    for (const s of [-1, 1]) {
+      const z = s * length / 2;
+      strut(vec(-width / 2, level + 0.32, z), vec(width / 2, level + 0.32, z), 0.046, zinc);
+      for (let i = 0; i <= 6; i++) {
+        const x = width * (i / 6 - 0.5);
+        slab(x, level + 0.14, z, 0.08, 0.4, 0.08, steel);
+        slab(x, level - 0.74, z, 0.26, 0.92, 0.42, dark);
+      }
+    }
+  }
+  function refinery() {
+    platform(13, 1.15, 5);
+    for (const x of [-4.45, -1.15]) {
+      drum3(x, 1.15, 0, 1.56, 2.4, steel);
+      drum3(x, 3.55, 0, 1.58, 0.32, zinc, 0.56);
+      for (const y of [1.4, 2.4, 3.45]) drum3(x, y, 0, 1.6, 0.085, dark);
+      drum3(x, 3.87, 0, 0.39, 0.22, rust);
+      strut(vec(x, 1.1, -1.65), vec(x, 3.7, -1.65), 0.105, zinc);
+    }
+    for (const x of [1.55, 3, 4.45]) {
+      const top = x === 3 ? 7.1 : 5.85;
+      drum3(x, 1.15, 0.72, 0.67, top - 1.15, rust, 0.4);
+      for (const y of [2.1, 4.3, top - 0.6]) drum3(x, y, 0.72, 0.65, 0.14, zinc);
+      drum3(x, top, 0.72, 0.42, 0.45, dark);
+      strut(vec(x, 4.25, 0.72), vec(x, 4.25, -1.3), 0.19, steel);
+      strut(vec(x, 1.15, -1.3), vec(x, 4.25, -1.3), 0.19, steel);
+    }
+    for (const z of [-1.8, -1.35]) {
+      strut(vec(-6, 1.7, z), vec(12, 1.7, z), 0.17, zinc);
+      for (let x = 7; x <= 12; x += 2.5) slab(x, 0.3, z, 0.3, 3, 0.55, dark);
+      strut(vec(12, 1.7, z), vec(12, -0.5, z), 0.17, zinc);
+    }
+  }
+  function turbine(x, z, y, phase) {
+    drum3(x, -1, z, 1.22, 3.1, steel, 0.88);
+    drum3(x, 2, z, 0.55, y - 2, white, 0.22);
+    slab(x, y, z + 0.2, 0.82, 0.77, 1.9, zinc);
+    strut(vec(x, y, z - 0.5), vec(x, y, z - 1.46), 0.5, white, 0.16);
+    for (let i = 0; i < 3; i++) {
+      const a = phase + i * Math.PI * 2 / 3;
+      const blade4 = (d, bend) => vec(
+        x + Math.cos(a) * d - Math.sin(a) * bend,
+        y + Math.sin(a) * d + Math.cos(a) * bend,
+        z - 1.06
+      );
+      strut(blade4(0.2, 0), blade4(1.3, 0.06), 0.135, zinc, 0.28);
+      strut(blade4(1.3, 0.06), blade4(y * 0.52, 0.47), 0.28, white, 0.045);
+    }
+  }
+  function observatory() {
+    platform(12, 1.35, 6);
+    drum3(-2, 1.35, 0, 2.75, 1.6, steel, 2.34);
+    drum3(-2, 2.95, 0, 2.5, 0.34, dark);
+    drum3(-2, 3.29, 0, 2.6, 0.16, zinc);
+    add2(new SphereGeometry(2.39, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2), white, -2, 3.45, 0);
+    for (let i = 0; i < 12; i++) {
+      const a = i * Math.PI / 6;
+      strut(vec(-2 + 2.78 * Math.sin(a), 1.35, 2.78 * Math.cos(a)), vec(-2 + 2.34 * Math.sin(a), 3.29, 2.34 * Math.cos(a)), 0.095, zinc);
+    }
+    slab(3.6, 2, 0, 3.3, 1.3, 4, dark);
+    slab(3.6, 2.7, 0, 3.5, 0.23, 4.25, white);
+    for (const x of [3, 4.2]) {
+      drum3(x, 2.8, 0.7, 0.21, 3, zinc, 0.07);
+      for (let i = 0; i < 3; i++) slab(x, 4.6 + i * 0.46, 0.7, 0.22, 0.14, 1.5 - 0.26 * i, steel);
+    }
+  }
+  function dock() {
+    platform(26, 1.6, 5);
+    for (const offset of [-7, 5]) {
+      for (const s of [-1, 1]) {
+        const z = s * 1.8;
+        strut(vec(offset - 2, 1.6, z), vec(offset, 9, z), 0.36, rust);
+        strut(vec(offset + 2, 1.6, z), vec(offset, 9, z), 0.36, rust);
+        strut(vec(offset, 9, z), vec(offset, 15, z), 0.23, rust);
+        for (const end of [-8, 12]) strut(vec(offset, 15, z), vec(offset + end, 9, z), 0.082, zinc);
+        slab(offset + 2, 9, z, 21, 0.52, 0.41, rust);
+      }
+      slab(offset - 6, 8, 0, 3, 1.7, 4, steel);
+      slab(offset, 15, 0, 0.64, 0.54, 4, rust);
+      slab(offset + 3, 8.4, 0, 1.2, 0.65, 4, dark);
+      for (const z of [-0.6, 0.6]) strut(vec(offset + 3, 8.4, z), vec(offset + 3, 4, z), 0.043, dark);
+      slab(offset + 3, 4, 0, 0.8, 0.44, 2.2, zinc);
+    }
+  }
+  function checkpoint() {
+    for (const s of [-1, 1]) {
+      const x = s * 2.65;
+      slab(x, -0.17, 0, 0.68, 0.88, 6.25, steel);
+      slab(x, 0.3, 0, 0.49, 0.12, 6.25, zinc);
+      for (const z of [-2.7, 0, 2.7]) {
+        slab(x, 0.48, z, 0.14, 0.4, 0.16, dark);
+        slab(x, 0.67, z, 0.18, 0.09, 0.18, white);
+      }
+      strut(vec(x, 0.53, -2.72), vec(x, 0.53, 2.72), 0.065, zinc);
+      drum3(x, 0, 3.3, 0.59, 0.85, dark, 0.45);
+      drum3(x, 0.85, 3.3, 0.42, 1.44, steel, 0.24);
+      drum3(x, 2.29, 3.3, 0.29, 0.23, 16755787);
+      drum3(x, 2.52, 3.3, 0.34, 0.08, dark);
+      slab(x, 1.98, 2.95, 0.72, 0.29, 0.5, steel);
+      slab(x, 1.95, 2.68, 0.58, 0.16, 0.06, 1385521);
+      for (const z of [6, 10, 14]) {
+        slab(x, -0.12, z, 0.4, 1, 0.45, steel);
+        slab(x, 0.38, z, 0.49, 0.16, 0.53, zinc);
+      }
+      strut(vec(x, 0.6, 5.8), vec(x, 0.6, 14.2), 0.16, biome === "basin" ? rust : zinc);
+    }
+  }
+  for (let i = 0; i < 4; i++) {
+    yaw = i * Math.PI / 2;
+    const sea = biome === "bastion";
+    const distance = (i % 2 ? w : h) / 2 + (sea ? 56 : 29);
+    const along = (i % 2 ? h : w) * (i % 2 ? -0.16 : 0.22);
+    if (!sea) {
+      origin.set(along, 0, distance - 20).applyAxisAngle(vec(0, 1, 0), yaw);
+      checkpoint();
+    }
+    origin.set(along, 0, distance).applyAxisAngle(vec(0, 1, 0), yaw);
+    if (sea) dock();
+    else if (biome === "basin") refinery();
+    else if (biome === "steppe") observatory();
+    else {
+      turbine(0, 13, 7.25, i * 0.7);
+      platform(8, 1, 4);
+      for (const x of [-2, 0, 2]) {
+        slab(x, 1.7, 0, 1.64, 1.4, 2.6, steel);
+        for (let j = 0; j < 4; j++) slab(x, 1.74, j * 0.5 - 0.75, 1.78, 1.34, 0.12, dark);
+        slab(x, 2.5, 0, 1.74, 0.24, 2.75, zinc);
+        for (const z of [-0.7, 0.7]) drum3(x, 2.62, z, 0.16, 0.47, dark, 0.1);
+      }
+      turbine(-17, 38, 11.5, i * 1.4);
+      turbine(21, 32, 10.5, i * 2 + 0.8);
+    }
+  }
+  const mesh = new Mesh(mergeGeometries(parts), new MeshStandardMaterial({
+    vertexColors: true,
+    roughness: 0.74,
+    metalness: 0.27
+  }));
+  mesh.name = "Horizon installations";
+  const group = new Group();
+  group.add(mesh);
+  return group;
+}
+
 // src/client/proto3d/terrain3d.ts
 function makeNoise(seed) {
   const N = 256;
@@ -52838,6 +53020,9 @@ function makeMaps(w, h, pad, o) {
   const soil = frost ? [99, 92, 76] : grass ? [141, 101, 89] : [98, 89, 71];
   const cover = frost ? [147, 136, 112] : grass ? [126, 111, 91] : [130, 117, 91];
   const k = 1 / PPC;
+  const roads = !o.grid;
+  const east = Float32Array.from({ length: H }, (_, y) => W * 0.5 * k + haulRoad(y * k - h / 2, h - pad * 2, w - pad * 2, true));
+  const north = Float32Array.from({ length: W }, (_, x) => H * 0.5 * k + haulRoad(x * k - w / 2, w - pad * 2, h - pad * 2, false));
   for (let y = 0; y < H; y++) {
     for (let x = 0; x < W; x++) {
       const cx = x * k, cy = y * k;
@@ -52854,7 +53039,21 @@ function makeMaps(w, h, pad, o) {
       ia.data[i + 1] = 74 * (1 - field) + field * (soil[1] + (cover[1] - soil[1]) * weight) * gain;
       ia.data[i + 2] = 61 * (1 - field) + field * (soil[2] + (cover[2] - soil[2]) * weight) * gain;
       ia.data[i + 3] = 255;
-      const hv = 128 + field * (-40 + weight * 40 + fold * 30 + (grain - 0.5) * 8);
+      let hv = 128 + field * (-40 + weight * 40 + fold * 30 + (grain - 0.5) * 8);
+      if (roads) {
+        const offset = Math.min(Math.abs(cx - east[y]), Math.abs(cy - north[x]));
+        if (offset < 3) {
+          const edge2 = offset + (fold - 0.5) * 0.58 + (grain - 0.5) * 0.42;
+          const wear = 1 - sm(1.25, 2.35, edge2);
+          const rut = 1 - sm(0.07, 0.28, Math.abs(offset - 0.79) + (grain - 0.5) * 0.1);
+          const strength = field * (0.54 * wear + 0.22 * rut);
+          const luma = 79 + 24 * fold + 31 * (grain - 0.5) - rut * 17;
+          ia.data[i] += (luma * (grass ? 1.38 : 1) - ia.data[i]) * strength;
+          ia.data[i + 1] += (luma * 0.91 - ia.data[i + 1]) * strength;
+          ia.data[i + 2] += (luma * 0.82 - ia.data[i + 2]) * strength;
+          hv -= field * (wear * 18 + rut * 21);
+        }
+      }
       ih.data[i] = ih.data[i + 1] = ih.data[i + 2] = hv;
       ih.data[i + 3] = 255;
     }
@@ -53064,6 +53263,14 @@ function applyRelief(m, biome) {
         mat2 rot = mat2(0.8, 0.6, -0.6, 0.8);
         vec3 bed = texture2D(detailMap, vGP * 0.042).rgb - scanMean;
         vec3 grit = texture2D(detailMap, rot * vGP * 0.157 + 0.17).rgb - scanMean;
+        #ifdef USE_EMISSIVEMAP
+          // Sea Bastion: abrade the old white range paint where the
+          // pavement is pitted, preserving the inset light fixtures.
+          float whitePaint = smoothstep(0.15, 0.34, min(diffuseColor.r, diffuseColor.g));
+          float chips = smoothstep(-0.14, 0.22, bed.g + grit.g * 0.75);
+          vec3 pavement = vec3(0.123, 0.108, 0.09);
+          diffuseColor.rgb = mix(diffuseColor.rgb, pavement, whitePaint * (0.97 - 0.29 * chips));
+        #endif
         float distanceFade = smoothstep(0.025, 0.16, length(fwidth(vGP)));
         float tone = (bed.g + grit.g * 0.68) * scanScale * (1.0 - distanceFade * 0.52);
         diffuseColor.rgb *= clamp(1.0 + tone * 1.18, 0.48, 1.6);
@@ -53099,7 +53306,11 @@ function rockGeometry(seed, flat2) {
   g.computeVertexNormals();
   return g;
 }
-function gradedField(w, h, pad, seed) {
+function haulRoad(axis, length, breadth, lateral) {
+  const t = Math.min(0.5, Math.max(-0.5, axis / length));
+  return (lateral ? 0.44 : 0.32) * breadth * t + Math.cos(t * Math.PI) * (lateral ? 7 + 4 * Math.sin(14 * t) : -8 + 3 * Math.cos(15 * t));
+}
+function gradedField(w, h, pad, seed, roads) {
   const { fbm, noise } = makeNoise(seed + 8);
   const coord = (half) => {
     const a = [];
@@ -53133,7 +53344,12 @@ function gradedField(w, h, pad, seed) {
       const cliff = sm(0.24, 0.76, fbm(x * 0.076, z * 0.076, 4));
       const ledge = Math.abs(noise(x * 0.59, z * 0.59) - 0.5);
       const rise = 0.4 + cliff * (1.5 + ledge * 3 + 0.14 * d);
-      y = sm(1, 8, d) * Math.min(0.24 * d, rise);
+      const highland = sm(21, 65, d);
+      y = sm(1, 8, d) * Math.min(0.24 * d, rise * (1 + highland));
+      if (roads) {
+        const cut = Math.min(Math.abs(x - haulRoad(z, h, w, true)), Math.abs(z - haulRoad(x, w, h, false)));
+        y *= sm(4, 11, cut) + (1 - sm(4, 11, cut)) * sm(37, 50, d);
+      }
     }
     pos.setXYZ(k, x, y, z);
     uv.setXY(k, tex(x, w), tex(-z, h));
@@ -53149,9 +53365,11 @@ function buildTerrain(w, h, opts = {}) {
   const { map, bump } = makeMaps(w, h, pad, { seed, biome: opts.biome ?? "basin", ppc: opts.ppc ?? 24, grid: opts.grid ?? true, zoneFrac: opts.zoneFrac ?? 0.22 });
   const material = new MeshStandardMaterial({ map, bumpMap: bump, bumpScale: 0.26, roughness: 1, envMapIntensity: 0.5 });
   applyRelief(material, opts.biome ?? "basin");
-  const ground = new Mesh(gradedField(w, h, pad, seed), material);
+  const works = opts.biome && opts.grid === false ? opts.biome : null;
+  const ground = new Mesh(gradedField(w, h, pad, seed, opts.grid === false), material);
   ground.receiveShadow = true;
   group.add(ground);
+  if (works) group.add(landmarks(works === "bastion" ? "basin" : works, w, h));
   if (opts.props === false) return { group, ground };
   const r = rng(seed + 11);
   const keep = opts.keepOut ?? (() => false);
@@ -53197,7 +53415,7 @@ function buildTerrain(w, h, opts = {}) {
   }, false);
   const b = new Bld();
   const conc = paint("#8e8b80", { rough: 0.9, metal: 0, scale: 0.7, wear: 0.2, bump: 1.6 });
-  const rust = paint("#5b4a3a", { rough: 0.85, metal: 0.4, scale: 1.5, wear: 0.8 });
+  const rust2 = paint("#5b4a3a", { rough: 0.85, metal: 0.4, scale: 1.5, wear: 0.8 });
   const lines = [[-8, -15, 5, 0.1], [11, 15.5, 4, -0.08], [-1, 16, 3, 0.05], [3, -16, 4, 0]];
   for (const [lx, lz, n, a] of lines) for (let i = 0; i < n; i++) {
     const x = lx + i * 1.05 * Math.cos(a), z = lz + i * 1.05 * Math.sin(a);
@@ -53207,7 +53425,7 @@ function buildTerrain(w, h, opts = {}) {
   for (const [hx, hz] of [[-12, 17], [6, -17], [14, 17.5], [-17, -17], [20, -15]]) {
     for (let k = 0; k < 3; k++) {
       const rot = [k === 0 ? Math.PI / 4 : 0, k * 1, k === 1 ? Math.PI / 4 : k === 2 ? -Math.PI / 4 : 0];
-      b.box(rust, 0.09, 0.09, 0.9, hx, 0.3, hz, 0.01, rot);
+      b.box(rust2, 0.09, 0.09, 0.9, hx, 0.3, hz, 0.01, rot);
     }
   }
   b.mount(group, void 0);
@@ -55900,6 +56118,14 @@ var GradeShader = {
       // muted military paint and only markings / lights carry full chroma (a boost turns the paint back into toy plastic)
       c = mix(c, c * c * (3.0 - 2.0 * c), 0.26);
       c += vec3(-0.008, 0.009, 0.018) * (1.0 - l) + vec3(0.016, 0.008, -0.006) * l;
+      #ifdef BATTLE
+        // Shape contrast in luminance so dark team paint keeps its hue.
+        // Keep hot tracer cores neutral and lift detail in shaded undercarriages.
+        float mid = smoothstep(0.15, 0.77, l);
+        float shoulder = 1.0 - smoothstep(0.68, 0.98, l);
+        c += mix(vec3(-0.023, -0.012, 0.002), vec3(0.046, 0.032, 0.012), mid) * shoulder;
+        c += vec3(0.035, 0.026, 0.016) * (1.0 - smoothstep(0.0, 0.22, l));
+      #endif
       vec2 d = (vUv - 0.5) * vec2(1.0, 0.85);
       c *= 1.0 - vig * smoothstep(0.18, 0.72, length(d));
       c += (hash(gl_FragCoord.xy) - 0.5) / 255.0;
@@ -55925,7 +56151,11 @@ function setupPost(renderer2, scene2, camera2, w, h, o = {}) {
     composer.addPass(bloom);
   }
   composer.addPass(new OutputPass());
-  if (o.grade !== false) composer.addPass(new ShaderPass(GradeShader));
+  if (o.grade !== false) {
+    const grade = new ShaderPass(GradeShader);
+    if (o.battle) grade.material.defines.BATTLE = 1;
+    composer.addPass(grade);
+  }
   return {
     composer,
     gtao,
