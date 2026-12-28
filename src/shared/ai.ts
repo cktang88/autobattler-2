@@ -35,7 +35,7 @@ import { STARTER_DESIGNS } from './starters.ts';
 import { DECK_SIZE, MAX_BLOCKS, MAX_SIM_UNITS, battleInputFor, newMatch, newPlayer, designCost, placementValue, sellValue, redactFor, roundDamage, supplyForRound, totalSupplyThrough, upgradeCost, validateDeploy } from './match.ts';
 import { designKey, isHealer, profile, weaponDps, type Profile, type Role } from './aiprofile.ts';
 import { defaultPool, drawDeck, type AiPool } from './aipool.ts';
-import { deployRole, formationDelays, smartDeployBlocks, type DeployOpts, type DeployRole } from './smartdeploy.ts';
+import { ESCORT_LANE, deployRole, formationDelays, smartDeployBlocks, type DeployOpts, type DeployRole } from './smartdeploy.ts';
 import type { DeployAction, Design, MatchState, ModuleDef, Placement, Side, Stance, TargetPriority, UnitConfig } from './types.ts';
 
 export { profile, classify, type Profile, type Role } from './aiprofile.ts';
@@ -1176,12 +1176,16 @@ function smartPlan(view: MatchState, side: Side, oppBoard: Placement[], oppDeck:
           const role = roleOfDesign(d);
           const want = (retimed ??= formationDelays([...board, ...action.place].flatMap((p) => { const x = byId.get(p.designId); return x ? [{ d: x, p }] : []; }), foe)).get(u.uid);
           if (want !== undefined) { if ((u.delay ?? 0) === want) delete cfg.delay; else cfg.delay = want; }
-          // chaff / riot bought before there was armour to escort take it up now
+          // Only join reinforcements in our lane. Preserve independent wings across rounds.
           if ((role === 'chaff' || role === 'riot') && u.escort === undefined) {
             let best: Placement | undefined;
+            const x = u.x + blockDims(pr.stats, u.spacing, !!u.rot).w / 2;
+            let distance = ESCORT_LANE;
             for (const q of [...board, ...action.place]) {
               const qd = byId.get(q.designId);
-              if (qd && roleOfDesign(qd) === 'armor' && (!best || Math.abs(q.x - u.x) < Math.abs(best.x - u.x))) best = q;
+              if (!qd || roleOfDesign(qd) !== 'armor') continue;
+              const dx = Math.abs(q.x + blockDims(profile(qd).stats, q.spacing, !!q.rot).w / 2 - x);
+              if (dx <= distance) { best = q; distance = dx; }
             }
             if (best) cfg.escort = best.uid;
           }

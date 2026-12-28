@@ -216,10 +216,13 @@ test('normal / hard AI: decks carry chaff clear; every round lays out in the sma
       if (!board.some((q) => role(q) !== 'air' && role(q) !== 'artillery' && role(q) !== 'support')) for (const p of board.filter((q) => role(q) === 'air')) {
         assert.equal(p.delay ?? 0, 0, `all-air army not held back (seed ${seed} r${rec.round})`);
       }
-      // chaff and riot escort the armour when there is some
+      // Screens escort local armour, but a remote column must never pull a wing across the field.
+      const centre = (p: Placement) => p.x + blockDims(computeStats(byId.get(p.designId)!), p.spacing, !!p.rot).w / 2;
       if (board.some((q) => role(q) === 'armor')) for (const p of board.filter((q) => role(q) === 'chaff' || role(q) === 'riot')) {
         const e = board.find((q) => q.uid === p.escort);
-        assert.ok(e && role(e) === 'armor', `chaff / riot escorts the armour (seed ${seed} r${rec.round})`);
+        const local = board.filter(q => role(q) === 'armor' && Math.abs(centre(q) - centre(p)) <= 7);
+        if (local.length) assert.ok(e && local.includes(e), `screen escorts local armour (seed ${seed} r${rec.round})`);
+        else assert.equal(p.escort, undefined, 'distant armour cannot pull a wing out of its lane');
       }
       const armour = board.filter((q) => role(q) === 'armor'), arty = board.filter((q) => role(q) === 'artillery');
       if (armour.length && arty.length) assert.ok(Math.max(...arty.map((q) => q.y)) > Math.min(...armour.map((q) => q.y)), 'artillery behind the armour');

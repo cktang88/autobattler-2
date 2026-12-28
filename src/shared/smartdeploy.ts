@@ -20,6 +20,9 @@ import { computeStats, weaponDps } from './stats.ts';
 import type { Design, ModuleDef, Placement, UnitStats } from './types.ts';
 import { START_DELAYS } from './types.ts';
 
+/** Maximum lateral distance between a screen and its armour column, in cells. */
+export const ESCORT_LANE = 7;
+
 export type DeployRole = 'chaff' | 'armor' | 'riot' | 'melee' | 'ranged' | 'support' | 'artillery' | 'air';
 
 /** A weapon that clears chaff efficiently: blast, flame, pellets, chain lightning, a multi-beam prism or a spinning hose. */
@@ -249,11 +252,11 @@ export function smartDeployBlocks(input: DeployBlock[], o: DeployOpts = {}): Pla
     if (!hasArmor) return;
     for (const p of ps) {
       const q = occ.find(q => q.uid === p.uid)!;
-      const x = p.x + blockDims(q.shape, q.spacing).w / 2;
+      const x = p.x + blockDims(q.shape, q.spacing, q.rot).w / 2;
       let best: number | undefined, score = Infinity;
       for (const a of anchors) {
         const dx = Math.abs(a.x + blockDims(a.shape, a.spacing, a.rot).w / 2 - x);
-        if (dx > 7 && q.role !== 'support') continue;
+        if (dx > ESCORT_LANE && q.role !== 'support') continue;
         const cost = dx + 1.5 * (loads.get(a.uid) ?? 0);
         if (cost < score) { best = a.uid; score = cost; }
       }
