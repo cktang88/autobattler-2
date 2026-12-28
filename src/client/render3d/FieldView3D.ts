@@ -581,7 +581,7 @@ export class FieldView3D implements BattleView {
     // the shadow map is drawn once per frame (render() asks for it): the AO / outline passes re-render the scene and
     // must not redraw it each time
     this.renderer.shadowMap.autoUpdate = false;
-    this.post = setupPost(this.renderer, this.scene, this.camera, 512, 512, { ao: true, bloom: true, grade: true });
+    this.post = setupPost(this.renderer, this.scene, this.camera, 512, 512, { ao: true, bloom: true, grade: true, battle: true });
     this.outline.install(this.post.composer.passes, (p, i) => this.post.composer.insertPass(p, i));
     // AO must not treat billboards / beams / bubbles as geometry: hide the fx root during its normal pass
     const g = this.post.gtao as unknown as { _overrideVisibility?: () => void; _visibilityCache?: THREE.Object3D[] } | null;

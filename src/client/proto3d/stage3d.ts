@@ -192,6 +192,14 @@ const GradeShader = {
       // muted military paint and only markings / lights carry full chroma (a boost turns the paint back into toy plastic)
       c = mix(c, c * c * (3.0 - 2.0 * c), 0.26);
       c += vec3(-0.008, 0.009, 0.018) * (1.0 - l) + vec3(0.016, 0.008, -0.006) * l;
+      #ifdef BATTLE
+        // Shape contrast in luminance so dark team paint keeps its hue.
+        // Keep hot tracer cores neutral and lift detail in shaded undercarriages.
+        float mid = smoothstep(0.15, 0.77, l);
+        float shoulder = 1.0 - smoothstep(0.68, 0.98, l);
+        c += mix(vec3(-0.023, -0.012, 0.002), vec3(0.046, 0.032, 0.012), mid) * shoulder;
+        c += vec3(0.035, 0.026, 0.016) * (1.0 - smoothstep(0.0, 0.22, l));
+      #endif
       vec2 d = (vUv - 0.5) * vec2(1.0, 0.85);
       c *= 1.0 - vig * smoothstep(0.18, 0.72, length(d));
       c += (hash(gl_FragCoord.xy) - 0.5) / 255.0;
@@ -199,7 +207,7 @@ const GradeShader = {
     }`,
 };
 
-export function setupPost(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera, w: number, h: number, o: { ao?: boolean; bloom?: boolean; grade?: boolean } = {}): Post {
+export function setupPost(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera, w: number, h: number, o: { ao?: boolean; bloom?: boolean; grade?: boolean; battle?: boolean } = {}): Post {
   const rt = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, samples: 4 });
   const composer = new EffectComposer(renderer, rt);
   composer.addPass(new RenderPass(scene, camera));
@@ -217,7 +225,11 @@ export function setupPost(renderer: THREE.WebGLRenderer, scene: THREE.Scene, cam
     composer.addPass(bloom);
   }
   composer.addPass(new OutputPass());
-  if (o.grade !== false) composer.addPass(new ShaderPass(GradeShader));
+  if (o.grade !== false) {
+    const grade = new ShaderPass(GradeShader);
+    if (o.battle) grade.material.defines.BATTLE = 1;
+    composer.addPass(grade);
+  }
   return {
     composer, gtao, bloom,
     setSize(nw, nh) { composer.setSize(nw, nh); },
