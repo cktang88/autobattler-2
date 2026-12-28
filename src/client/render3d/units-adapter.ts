@@ -97,18 +97,20 @@ const CHAR_COLOR = /* glsl */ `
   float chLv = floor(chK.b * 4.0 + 1e-3), chSd = fract(chK.b * 4.0 + 1e-3);
   vec3 chHp = vChP * 3.0 + chSd * 37.0;
   float chHn = chN(chHp) * 0.72 + chN(chHp * 3.1 + 5.0) * 0.28;
-  float chThr = 0.575 - 0.03 * chLv;
+  float chThr = 0.675 - 0.025 * chLv;
   float chHole = smoothstep(chThr, chThr + 0.03, chHn);
-  float chRim = smoothstep(chThr - 0.09, chThr, chHn) * (1.0 - chHole);
+  float chRim = smoothstep(chThr - 0.035, chThr, chHn) * (1.0 - chHole);
   float chFr = 1.0 - abs(chN(vChP * 2.4 + chSd * 11.0) * 2.0 - 1.0);
-  float chFis = smoothstep(0.95 - 0.015 * chLv, 0.985, chFr) * (1.0 - chHole);
+  float chFis = smoothstep(0.972 - 0.006 * chLv, 0.994, chFr) * (1.0 - chHole);
   chC = mix(chC, vec3(0.13, 0.055, 0.025), chRim * 0.9);
   chC = mix(chC, vec3(0.004, 0.0035, 0.003), max(chHole, chFis * 0.9));
   diffuseColor.rgb = chC;`;
 const CHAR_EMBER = /* glsl */ `
-  totalEmissiveRadiance = vec3(0.0);
-  float chCrack = smoothstep(0.58, 0.78, chN(vChP * 4.6 + chK.b * 41.0)) * smoothstep(0.35, 0.7, chSoot + 0.2);
-  totalEmissiveRadiance += vec3(2.4, 0.62, 0.1) * chK.g * chK.g * (chCrack * 1.8 + 0.08 * chSoot + chRim * 1.1 + chFis * 1.2 + chHole * 0.25);
+  // Small pockets of residual heat behind ruptures. Keep the intact
+  // panels dark even at peak temperature on a freshly downed aircraft.
+  float chFuel = smoothstep(0.46, 0.74, chN(vChP * 4.6 + chK.b * 41.0));
+  float chVent = chRim * 0.68 + chFis * 0.83 + chHole * 0.12;
+  totalEmissiveRadiance = vec3(3.1, 0.44, 0.035) * chK.g * chK.g * chVent * (0.11 + chFuel);
   #include <lights_fragment_begin>`;
 const charCache = new WeakMap<THREE.Material, THREE.Material>();
 function charred(src: THREE.Material): THREE.Material | null {
@@ -131,7 +133,7 @@ function charred(src: THREE.Material): THREE.Material | null {
       .replace('#include <normal_fragment_begin>', '#if defined( STANDARD )\nroughnessFactor = mix(roughnessFactor, 0.95, max(chSoot, chHole));\nmetalnessFactor *= 1.0 - 0.6 * max(chSoot, chHole);\n#endif\n#include <normal_fragment_begin>')
       .replace('#include <lights_fragment_begin>', CHAR_EMBER);
   };
-  m.customProgramCacheKey = () => key + '|char2';
+  m.customProgramCacheKey = () => key + '|char3';
   charCache.set(src, m);
   return m;
 }
