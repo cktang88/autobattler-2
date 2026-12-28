@@ -73,6 +73,7 @@ function hullFinish(design: Design, mob: MobilityDef, skin: Skin): MetalFinish {
 export function weaponFinish(m: ModuleDef, hull: MetalFinish): FinishSpec {
   // coil / emitter weapons first (their look, whatever the category)
   switch (m.visual) {
+    case 'plasma': return { joint: 'blued', fitting: 'bronze' };
     case 'gatling': return { joint: 'blued', fitting: 'brass' };
     case 'gauss': case 'rail': return { joint: 'silver', fitting: 'copper' };
     case 'tesla': case 'emp': case 'heatray': return { joint: 'copper', fitting: 'copper' };

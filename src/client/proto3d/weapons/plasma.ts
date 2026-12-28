@@ -2,7 +2,7 @@
 // the pump, the accelerator recoils inside it and the compression carriage
 // cycles independently along the two exposed axial guides.
 import { geoDetail, type V3 } from '../geo.ts';
-import { bx, cable, detail, drum, ring, type WCtx } from './wkit.ts';
+import { bx, cable, cbox, detail, drum, ring, type WCtx } from './wkit.ts';
 
 function pump(C: WCtx, heavy: boolean, fine: boolean) {
   const { r, kit, p } = C;
@@ -42,6 +42,23 @@ function pump(C: WCtx, heavy: boolean, fine: boolean) {
       guard(.124, .023, .652, .198, .239), guard(.386, -.034, .483, .082, .124),
     ]);
     if (!fine) continue;
+    // Recessed pump controller, inboard of the return plumbing.
+    const cx = -0.35 * l, cz = s * w * 0.644;
+    cbox(p, kit.mech, cx, 0.31*r, cz, l*0.307, r*0.103, w*0.357, r*0.021);
+    cbox(p, kit.panel, cx, 0.362*r, cz, l*0.29, r*0.058, w*0.328, r*0.012);
+    for (const dx of [-0.104, 0.104]) {
+      drum(p, kit.trim, cx+dx*l, 0.373*r, cz, r*0.029, r*0.026, 10, 'y');
+      drum(p, kit.steel, cx+dx*l, 0.396*r, cz, r*0.016, r*0.009, 6, 'y');
+    }
+    // A sealed service cover bridges the slope. Keep the port heads
+    // clear of the serial and sink both sockets into the same plane.
+    const port = s * w * 1.097;
+    cbox(p, kit.mech, cx, r*.045, s*w*.963, l*.334, r*.229, w*.177, r*.028);
+    cbox(p, kit.hull, cx, r*.045, s*w*1.053, l*.314, r*.192, w*.085, r*.021);
+    for (const dx of [-.117, .117]) {
+      ring(p, kit.trim, cx+dx*l, r*.045, port, 0, r*.037, w*.024, 12, 'z');
+      ring(p, kit.fitting, cx+dx*l, r*.045, port+s*w*.014, r*.012, r*.026, w*.015, 8, 'z');
+    }
     // Jacketed return with couplers sunk through both castings.
     const z = s * w * .591;
     cable(p, kit.fitting, [-l * .432, .268 * r, z], [.122 * l, .17 * r, z * .83],
@@ -60,7 +77,7 @@ export function plasmaInjector(C: WCtx) {
   pump(C, heavy, fine);
   const L = r * (heavy ? 2.08 : compact ? 1.52 : split ? 2.68 : 2.38);
   const a = r * (heavy ? .264 : compact ? .206 : split ? .125 : .151);
-  const seg = fine ? 16 : 10;
+  const seg = fine ? 24 : 10;
   const face = split ? .845 : 1;
   const d = face * L;
   const at = (x: number, y: number, z: number): V3 => [x * L, y * a, z * a];
@@ -122,6 +139,15 @@ export function plasmaInjector(C: WCtx) {
     const z = s * .816;
     rc.strut(kit.metal, at(.31, .925, z), at(face - 1.34 * a / L, .715, z), .117 * a, .106 * a, 8);
     if (fine) {
+      // Layered inspection strip over the outer conductor. The strip
+      // recoils with the electrode and the power slide moves underneath.
+      const plateZ = s * (offset + (heavy || compact ? .64 : .425)) * a;
+      const pad = (heavy || compact ? .454 : .41) * L;
+      cbox(rc, kit.trim, pad, a*.17, plateZ, L*.164, a*.59, a*.145, a*.052);
+      cbox(rc, kit.panel, pad, a*.17, plateZ+s*a*.069, L*.15, a*.437, a*.083, a*.032);
+      cbox(rc, kit.mech, pad, a*.17, plateZ+s*a*.115, L*.116, a*.209, a*.052, a*.019);
+      for (let i=0;i<3;i++) bx(rc, kit.plasma, pad+L*.032*(i-1), a*.17,
+        plateZ+s*a*.146, L*.024, a*.078, a*.017);
       rc.strut(kit.fitting, at(.327, .945, z), at(.511, .914, z), .172 * a, .153 * a, 8);
       rc.strut(kit.trim, at(.286, -.96, z), at(face - 1.34 * a / L, -.715, z), .155 * a, .111 * a, 8);
     }

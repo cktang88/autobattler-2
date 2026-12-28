@@ -14,7 +14,7 @@ import { moduleTier } from '../../shared/parts.ts';
 import type { ModuleDef, MountClass } from '../../shared/types.ts';
 import { CLASS_RANK, boreOf, calibreMm, classPos, weaponD } from '../render/weaponsize.ts';
 import type { Kit } from './materials.ts';
-import { Bld, loft, type P2 } from './geo.ts';
+import { Bld, geoDetail, loft, type P2 } from './geo.ts';
 import { accent, deckRing, finishHousing, type WCtx } from './weapons/wkit.ts';
 import { buildGun } from './weapons/guns.ts';
 import { buildLauncher } from './weapons/launchers.ts';
@@ -114,7 +114,7 @@ export function buildTurret(mod: ModuleDef, S: number, kit: Kit, fixed = false, 
       t.spin = spinG;
     },
   };
-  C.b.segMax = C.p.segMax = C.rc.segMax = C.second.segMax = C.action.segMax = S >= 2 ? 16 : 10;
+  C.b.segMax = C.p.segMax = C.rc.segMax = C.second.segMax = C.action.segMax = geoDetail() >= 1 ? 24 : S >= 2 ? 16 : 10;
   const v = mod.visual;
   if (MELEE.has(v)) t.idleSpin = t.spinV = 6;
   if (!fixed && v !== 'plate' && !MELEE.has(v)) deckRing(C);
@@ -146,7 +146,8 @@ export function buildTurret(mod: ModuleDef, S: number, kit: Kit, fixed = false, 
     for (const c of mod.id) serial = (serial * 31 + c.charCodeAt(0)) % 90;
     const { l, h } = C.mh;
     for (const part of pitch.children) if (part instanceof THREE.Mesh && part.material === kit.uber) {
-      const data = new Float32Array([-l * 0.27, h * 0.056, -h * 0.195, serial + 10]);
+      const pump = mod.visual === 'plasma' && mod.id !== 'annihilator';
+      const data = new Float32Array([pump ? -l * 0.35 : -l * 0.27, h * 0.056, -h * 0.195, serial + 10]);
       part.geometry.setAttribute('sdb', new THREE.InstancedBufferAttribute(data, 4, false, 65535));
     }
   }

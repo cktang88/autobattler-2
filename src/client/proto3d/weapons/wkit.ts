@@ -602,7 +602,21 @@ export function finishHousing(C: WCtx): void {
     // trunnion drum with a steel hub
     const zc = s * (zp + pt * 0.5);
     drum(b, kit.trim, px, py, zc - (s > 0 ? 0 : pt), TR, pt, 14, 'z');
-    ring(b, kit.joint, px, py, zc + s * pt * 0.92, 0, TR * 0.55, pt * 0.12, 10, 'z');
+    // A retaining washer on the OUTSIDE of the pivot. The old steel
+    // inset was entirely buried in the end of the black drum.
+    const face = zc + s * pt;
+    ring(b, kit.joint, px, py, face + s * TR * 0.028, 0, TR * 0.61, TR * 0.12, 12, 'z');
+    if (geoDetail() >= 1) {
+      ring(b, kit.steel, px, py, face, TR * 0.73, TR * 0.94, TR * 0.128, 20, 'z');
+      ring(b, kit.trim, px, py, face + s * TR * 0.09, TR * 0.32, TR * 0.56, TR * 0.077, 16, 'z');
+      ring(b, kit.fitting, px, py, face + s * TR * 0.13, TR * 0.14, TR * 0.3, TR * 0.145, 6, 'z');
+      for (let i = 0; i < 4; i++) {
+        const a = (i + 0.5) * Math.PI / 2;
+        b.cyl(kit.trim, TR * 0.074, TR * 0.061, TR * 0.055,
+          [px + TR * 0.83 * Math.cos(a), py + TR * 0.83 * Math.sin(a), face + s * TR * 0.06],
+          s > 0 ? 'z' : '-z', 6);
+      }
+    }
   }
   b.cylb(kit.metal, r * 0.11, zp * 2 + r * 0.06, r * 0.02, [px, py, -zp - r * 0.03], 'z', 12);
 }
