@@ -100,17 +100,13 @@ src/client/render3d/     game renderer: units-adapter.ts (instanced rigs from a 
   weapons by size. A hull gets its integrated look by being designed round its biggest slots (its 1-2 main weapon
   slots, which are the bigger classes) with everything else fitting round them, NOT by inflating the main gun.
   The weapon body's armour level (`C.arm`) also follows the size class only.
-- **Weapon cap**: a hull carries at most `weaponCap` weapons (parts.ts: sizes 1-3 two, giants three, titans four);
-  its other sockets take utilities / armour / shields, which are drawn as compact add-on modules (0.6 x the class
-  size, at most 1.2 cells), never turret-sized. Design a hull round its 1-2 biggest weapon sockets (its main weapon
-  system) plus the rest of its cap; the fit audit arms the biggest sockets up to the cap and fills the rest with
-  utilities. Aircraft keep their own hardpoint
-  scale. For standard mounts, fix clearance by moving the seat and shaping the hull around it.
-  The housing is exactly `DRAW_D` (buildTurret `drawD`); only barrels vary (bore from calibre, length per weapon),
-  all on one drawing scale `DRAW_K`. No hull-based barrel stretch either.
+- **Weapon fits** use `weaponFitError` and `maxWeaponsFor`. Sizes 1–3 take one weapon or two with the
+  same part ID. Giants can mix two weapons and titans can mix three. Citadel and Superfortress can
+  take four as two matched pairs, including four identical weapons. Other sockets take support parts.
+  Follow the fitted positions returned by `drawnSeats` when animating or editing a battery.
 - **Independent arms** on ground Strider and Warlord use fitted shoulder and forearm bearings.
-  Slot 0 sits above the shoulder, slots 1 and 2 remain on the wrists, and Warlord has a second shoulder at slot 3.
-  `drawnSeats` preserves these slot identities across refits. Its `armRadius` sets the fitted size once for the
+  Physical seats 1 and 2 are wrists, 0 and 3 are shoulders. Matched weapons take the wrists, moving
+  displaced utilities to free shoulders via `drawnSeats().limbs`. Its `armRadius` sets the fitted size once for the
   3D builder and garage. Keep `PART_REST` in sync with `footart.ts` and verify `test/mountgeo.test.ts` and
   `test/turretseat3d.test.ts` after moving a limb. These rigs aim independently and have no `TORSO_SEATS` entry.
 - **The hull follows its guns**: a hull must be big enough for the class housings it carries (an M housing is 1.5
@@ -121,9 +117,9 @@ src/client/render3d/     game renderer: units-adapter.ts (instanced rigs from a 
   `DRAW_D`; most guns are ~0.6-1.0 wide and ~0.3-0.6 tall): keep side parts (wings, fins) inside the housing's width
   and launchers low (the 16-cell battery lays its cells 2 high, the cruise / nuke missile lies nearly flat in its
   cradle) instead of scaling the weapon.
-- **Pods**: on ground hulls with S <= 3 whose shape is not in PART_SHAPES, secondary weapons ride the hero's yaw
-  group as pods (`Turret.host`, aimed with `aimPod`, +-0.4 rad of their own). The chassis builder only receives the
-  hero (and utilities) in `c.mounts`.
+- **Matched guns** on standard small ground hulls share a saddle. `drawnSeats().twin` is the
+  lateral offset from the traverse axis to each receiver. Both barrels share aim and recoil independently.
+  Dedicated torso, aircraft and limb layouts have their own supports.
 - **Where a gun is drawn is where the sim fires it from.** `shared/mountgeo.ts` `drawnSeats(design)` is the one
   placement both sides use: hero pick (biggest `weaponD`), hero into the primary seat, pods, clash relocation, with
   `DRAW_D` and `TORSO_HULLS` kept in shared code so the server's sim sees the same data. `fireOffsets(design)` turns

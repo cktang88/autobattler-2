@@ -413,6 +413,31 @@ export function mechHousing(C: WCtx, l: number, w: number, h: number, fwd = 1.05
       bx(p, kit.hazard, pxc + pl * 0.18, y + pt * 0.18 + pl * 0.006, z, pl * 0.052, pt * 0.068, pt * 1.1, [0, 0, -0.12]);
     }
   }
+  // Service cassette on the breech. Faceted shroud, recessed radiator,
+  // a return line into the reactor and exposed locking dogs on the rim.
+  const hatch = x0 + span * 0.185, hz = -sensorZ * RZ * 0.3;
+  const spanX = span * 0.21, spanZ = RZ * 0.79;
+  shell(p, kit.hull2, [
+    [hatch - spanX * 0.56, spanZ * 0.34, spanZ * 0.27, r * 0.084],
+    [hatch - spanX * 0.36, spanZ * 0.55, spanZ * 0.49, r * 0.137],
+    [hatch + spanX * 0.4, spanZ * 0.52, spanZ * 0.44, r * 0.137],
+    [hatch + spanX * 0.55, spanZ * 0.29, spanZ * 0.2, r * 0.064],
+  ], RY - r * 0.052, hz);
+  const hy = RY + r * 0.085;
+  bx(p, kit.trim, hatch, hy, hz, spanX * 0.63, r * 0.016, spanZ * 0.61);
+  if (geoDetail() >= 1) {
+    for (let i = -2; i <= 2; i++) {
+      bx(p, kit.metal, hatch + i * spanX * 0.123, hy + r * 0.015, hz,
+        spanX * 0.077, r * 0.026, spanZ * 0.56, [0, 0, 0.36]);
+    }
+    for (const side of [-1, 1]) {
+      bx(p, kit.steel, hatch, hy + r * 0.009, hz + side * spanZ * 0.36,
+        spanX * 0.67, r * 0.021, spanZ * 0.048);
+    }
+    cable(p, kit.joint, [x0 - rl * 0.69, DR * 0.8, 0], [hatch - spanX * 0.4, hy - r * 0.04, hz],
+      r * 0.027, [0, r * 0.154, -sensorZ * r * 0.078], 6);
+    bx(p, kit.hazard, hatch - spanX * 0.42, hy - r * 0.012, hz, spanX * 0.078, r * 0.028, spanZ * 0.42);
+  }
   // roof on the (team-colour) front shell: a dark plate under a light plate with a glowing cut-out (heavy bodies: a
   // wider stack and a sloped light lip at the front)
   const xf = x0 + span * 0.68, ry = RY * 1.02, hv = lv === 2;

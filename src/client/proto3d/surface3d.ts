@@ -15,7 +15,7 @@
 //
 // Giants (size >= 4) mix skins strictly by PART, never by noise: hull rows wear the primary armour, the panel row the
 // secondary skin, up-facing trim (decks) grating, metal / steel machinery (joints, legs), turrets their own skin with
-// hazard bands on the turret collar; numerals + insignia + kill tally on the hull flanks.
+// numerals + insignia + kill tally on the hull flanks.
 //
 // Every material that injects these chunks shares the same uniform objects, so the async texture load (and the quality
 // toggle) flips all of them at once without recompiling. Until the images arrive sdOn = 0 and the plain look shows.
@@ -267,7 +267,7 @@ export const SD_APPLY = /* glsl */ `
     // (camo / pits / scorch: kept subtle -- strong blotches read from above as shadow patches lying on the unit)
     base *= 1.0 - mk * l0.y;
     float wearSrc = max(sdWear * up.x, sdMask * l0.z);
-    base = mix(base, sdAccent * (0.85 + 0.2 * sdCav), am * l0.w);
+    base = mix(base, sdAccent * (0.85 + 0.2 * sdCav), am * l0.w * 0.28);
     // dust (artillery skins): settles low on the hull and in crevices, faint up top -- big pale blotches across the
     // deck read from the game camera as patches of light and shadow lying on the unit
     base = mix(base, vec3(0.6, 0.53, 0.42), mk * l1.y * 0.3 * (1.0 - 0.8 * smoothstep(0.1, 0.6, vWY)));
@@ -288,24 +288,7 @@ export const SD_APPLY = /* glsl */ `
     wm = smoothstep(0.55, 0.8, wm);
     base = mix(base, vec3(0.36, 0.37, 0.38) * (0.8 + 0.3 * sdCav), wm * 0.6);
     sdMetal = max(wm, metalK * 0.75); sdRough = mix(mix(1.0 + gr * 0.3, l2.z, metalK), 0.55, wm);
-    // A broad asymmetric recognition band wraps across the glacis and deck.
-    // Its narrow companion and the chipped enamel fade independently at distance.
-    if (vSdB.z > 0.0 && mi == 0) {
-      float lane = vSdP.z * dens + 0.38;
-      float aa = max(fwidth(vSdP.z) * dens, 0.001);
-      float band = 1.0 - smoothstep(0.053 - aa, 0.053 + aa, abs(lane));
-      float pin = 1.0 - smoothstep(0.011 - aa, 0.011 + aa, abs(lane - 0.092));
-      float paint = (1.0 - smoothstep(0.02, 0.14, aa)) * (1.0 - smoothstep(0.18, 0.65, wearSrc))
-                  * smoothstep(-0.1, 0.35, wn.y + abs(sdON.x));
-      vec3 enamel = mix(vec3(0.74, 0.72, 0.63), sdAccent, pin);
-      base = mix(base, enamel * clamp(sdCav, 0.3, 1.0), max(band, pin) * paint * 0.86);
-    }
     if (sdOn > 0.5) {
-      // giants: hazard bands on turret collars (the trim row of a turret)
-      if (sdGiant > 0.5 && sdRegion > 0.5 && sdRegion < 1.5 && mi == 1 && abs(sdON.y) < 0.5) {
-        float hz = step(0.5, fract((vSdP.x + vSdP.y + vSdP.z) * 5.0));
-        base = mix(base, mix(vec3(0.08), vec3(0.85, 0.64, 0.16), hz), 0.85 * (1.0 - wm * 0.7));
-      }
       // a hull number + insignia + kill tally on the flanks, the number again on the rear deck
       if (vSdB.z > 0.0 && (mi == 0 || mi == 2)) {
         float sgn = sign(sdON.z), side = smoothstep(0.6, 0.8, abs(sdON.z));
@@ -317,7 +300,7 @@ export const SD_APPLY = /* glsl */ `
         float th = 1.12 * h, tx = c.x - 2.9 * h, top = smoothstep(0.8, 0.92, sdON.y) * (mi == 0 ? 1.0 : 0.0);
         gNum = max(gNum * side, top * max(sdGlyphTop(floor(num / 10.0), vec2(tx, -0.4 * th), th), sdGlyphTop(mod(num, 10.0), vec2(tx, 0.4 * th), th)));
         float keep = 1.0 - 0.75 * smoothstep(0.3, 0.6, wearSrc);
-        base = mix(base, mi == 2 ? vec3(0.026) : vec3(0.88, 0.87, 0.82), max(gNum, gTally) * keep * 0.92);
+        base = mix(base, mi == 2 ? vec3(0.026) : vec3(0.88, 0.87, 0.82), max(gNum, gTally) * keep * 0.54);
         base = mix(base, sdAccent, gIns * keep * 0.9);
       }
     }

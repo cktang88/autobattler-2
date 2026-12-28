@@ -452,6 +452,29 @@ function strikejet(c: ChassisCtx): AirOut {
     // high tailplane half between the fin tops (elevator)
     aeroWing(b, kit, [[-1.18, cy + 0.33, 0, 0.19, 0.024], [-1.2, cy + 0.33, s * bz, 0.17, 0.022]], { mat: kit.armor, flaps: [[0.03, bz - 0.03]] });
   });
+  // The visible half of each wing station is a swept dorsal fairing.
+  // Launchers get paired exhaust channels, guns a long recoil spine.
+  for (const m of c.mounts) {
+    if (m.mod.kind !== 'weapon' || Math.abs(m.z) < 0.2) continue;
+    const rack = m.mod.visual === 'rocketPod' || m.mod.visual === 'missileRack';
+    const top = over(ws, m.z), x = m.x + 0.07, w = rack ? 0.093 : 0.058;
+    const cap = new Fuse([
+      [x + 0.32, top - 0.013, w * 0.23, 0.018],
+      [x + 0.17, top, w * 0.84, 0.048],
+      [x - 0.06, top, w, 0.066],
+      [x - 0.26, top, w * 0.65, 0.041],
+    ], m.z, SEC_JET);
+    fuselage(b, kit.armor, cap);
+    overSkin(b, kit.armor2, cap, x + 0.016, x - 0.14, 0.004);
+    panelBreak(b, kit, cap, x + 0.15, 0.014);
+    for (const sign of rack ? [-1, 1] : [0]) {
+      const z = m.z + sign * 0.032;
+      b.cylb(kit.mech, 0.029, 0.27, 0.008, [x - 0.327, top + 0.019, z], 'x', 12);
+      b.cyl(kit.hot, 0.016, 0.016, 0.01, [x - 0.331, top + 0.019, z], 'x', 10);
+      for (let j = 0; j < 3; j++) bx(b, kit.steel, 0.018, 0.012, 0.043,
+        x - 0.055 - j * 0.037, top + 0.063 - j * 0.004, z, [0, 0, 0.25]);
+    }
+  }
   roundel(b, 0.12, -0.12, over(ws, 0.72), 0.72);
   roundel(b, 0.12, -0.12, over(ws, 0.72), -0.72);
   chevron(b, 0.12, 0.25, F.top(0.25) + 0.002, 0);

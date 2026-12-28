@@ -117,8 +117,8 @@ function makeDecalAtlas(accent: string): THREE.CanvasTexture {
   { // 0 hazard
     const [x, y] = tile(0);
     g.save(); g.beginPath(); g.rect(x + 2, y + 2, T - 4, T - 4); g.clip();
-    g.fillStyle = '#d3a92e'; g.fillRect(x, y, T, T);
-    g.fillStyle = '#17181a';
+    g.fillStyle = '#86714d'; g.fillRect(x, y, T, T);
+    g.fillStyle = '#343539';
     for (let k = -T; k < T * 2; k += 32) { g.beginPath(); g.moveTo(x + k, y + T); g.lineTo(x + k + 16, y + T); g.lineTo(x + k + 16 + T, y); g.lineTo(x + k + T, y); g.fill(); }
     g.restore();
   }
@@ -282,22 +282,18 @@ uniform vec4 uA[${N_ROWS}]; uniform vec4 uB[${N_ROWS}]; uniform vec4 uE[${N_ROWS
         vec4 rA = uA[mi], rB = uB[mi], rM = uM[mi];
         vec3 wn = normalize(vWN);
         vec3 base = rA.rgb;
-        // per-part value / hue jitter: Bld.g() writes a small per-call offset into the fraction of the row id, so
-        // neighbouring plates of the same role are not cast from one piece (+-6% value, a touch warmer / cooler)
+        // Vary the satin finish only. A continuous paint coat crosses panel seams.
         float pj = clamp((vMid - float(mi)) * 5.0, -1.0, 1.0);
-        base *= 1.0 + pj * 0.06 * rB.w;
-        base += vec3(0.006, 0.0, -0.006) * pj * rB.w;
-        // armour plating: the team-armour row is broken into plates of different paint -- team colour, light shell,
-        // near-black team shade -- with dark seams, laid out in object space on the face's dominant plane (so every
-        // chassis, flat or sloped, reads as an assembly of distinct plates instead of one moulded colour). Each plate
-        // is a cell of a grid sized to the unit (its skin's texel density), split once across at a random point.
+        // Recesses are local to the dominant face of the object.
         // Creature and stealth skins keep their own look.
         float plateSeam = 0.0;
         float skinL = floor(vSdV.x + 0.5);
-        if (mi == 0 && skinL != 8.0 && skinL != 11.0) {
+        if ((mi == 0 || mi == 2 || mi == 15) && skinL != 8.0 && skinL != 11.0) {
           vec3 n = normalize(vNormal);
           vec3 on = abs(vec3(dot(n, vSdAX), dot(n, vSdAY), dot(n, vSdAZ)));
-          float ax = on.y >= max(on.x, on.z) ? 0.0 : (on.x > on.z ? 1.0 : 2.0);
+          // Bias ties on 45-degree bevels. Camera-space roundoff must
+          // never alternate between two planes on neighbouring fragments.
+          float ax = on.y + 0.002 >= max(on.x, on.z) ? 0.0 : (on.x + 0.001 > on.z ? 1.0 : 2.0);
           vec2 q = ax == 0.0 ? vSdP.xz : (ax == 1.0 ? vSdP.zy : vSdP.xy);
           float S = 0.62 / max(0.3, vSdV.y > 0.001 ? vSdV.y : 0.8);
           vec2 gq = q / S + vec2(0.31, 0.17) + ax * vec2(0.37, 0.71);
@@ -307,15 +303,34 @@ uniform vec4 uA[${N_ROWS}]; uniform vec4 uB[${N_ROWS}]; uniform vec4 uE[${N_ROWS
           bool cx = fract(h1 * 7.13) < 0.5;
           float side = step(cut, cx ? f.x : f.y);
           float id = fract(sin(dot(c + ax * 7.0 + side * vec2(17.0, 31.0), vec2(269.5, 183.3))) * 43758.5453);
-          float e = min(min(f.x, 1.0 - f.x), min(f.y, 1.0 - f.y));
-          e = min(e, abs((cx ? f.x : f.y) - cut)) * S; // distance to the plate edge, object units
-          float px = max(fwidth(gq.x), fwidth(gq.y)) * S;
-          plateSeam = 1.0 - smoothstep(0.012 + px * 0.5, 0.024 + px, e);
-          vec3 shell = uA[2].rgb * (0.97 + 0.06 * fract(id * 31.0)), dark = uA[15].rgb;
-          base = id < 0.5 ? base : id < 0.76 ? shell : dark;
-          // a bright worn bevel just inside each plate edge
-          base *= 1.0 + 0.1 * (1.0 - smoothstep(0.024 + px, 0.05 + px, e)) * (1.0 - plateSeam);
-          base *= 1.0 - 0.6 * plateSeam;
+          // Clip the corners of each half plate. Underneath is a dark
+          // gasket with a narrow polished lip. Work in plate-relative units.
+          vec2 uv = cx ? f : f.yx;
+          float span = mix(cut, 1.0 - cut, side);
+          uv.x -= side * cut;
+          vec2 corner = min(uv, vec2(span, 1.0) - uv);
+          float e = min(min(corner.x, corner.y), (corner.x + corner.y - 0.064) * 0.707);
+          float px = max(length(fwidth(vSdP)) / S, 0.0001);
+          float aa = min(px * 0.44, 0.026);
+          float nearK = 1.0 - smoothstep(0.018, 0.117, px);
+          plateSeam = (1.0 - smoothstep(0.005 - aa, 0.012 + aa, e)) * nearK;
+          base *= 1.0 + 0.14 * nearK * (1.0 - smoothstep(0.018, 0.03 + aa, e)) * (1.0 - plateSeam);
+          base *= 1.0 - 0.46 * plateSeam;
+          // Captive fasteners, countersunk with a central recess. Subpixel
+          // detail fades before it can turn into noise at battle distance.
+          float fine = 1.0 - smoothstep(0.007, 0.043, px);
+          float bolt = length(corner - vec2(0.058));
+          float rim = 1.0 - smoothstep(0.012 - aa, 0.019 + aa, bolt);
+          float pin = 1.0 - smoothstep(0.004 - aa, 0.009 + aa, bolt);
+          base = mix(base, vec3(0.052) + vec3(0.3) * pin, fine * rim);
+          // Occasional recessed ventilation banks. All slats share the
+          // plate's local axes and terminate inside its gasket.
+          if (id > 0.74 && span > 0.37) {
+            vec2 d = abs(uv - vec2(span * 0.5, 0.21)) - vec2(span * 0.31, 0.085);
+            float vent = 1.0 - smoothstep(-aa, 0.006 + aa, max(max(d.x, d.y), d.x + d.y + 0.02));
+            float ribs = smoothstep(0.04, 0.75, sin(uv.y * 145.0)) * fine;
+            base = mix(base, base * (0.16 + 0.58 * ribs) + vec3(0.018), vent * nearK);
+          }
         }
         // painted top-light (subtle: the lighting does the form) + darker undersides (fake AO for faces looking down)
         base *= mix(0.86, 1.02, smoothstep(-0.7, 0.85, wn.y));
@@ -340,7 +355,7 @@ uniform vec4 uA[${N_ROWS}]; uniform vec4 uB[${N_ROWS}]; uniform vec4 uE[${N_ROWS
         float edge = (1.0 - smoothstep(0.0, edgeWidth + px * 0.55, distEdge))
                    * (1.0 - smoothstep(0.004, 0.022, px)) * sdRowWear;
         float polish = edge * clamp(0.42 + sdWear + sdMot * 0.6, 0.18, 1.0);
-        base = mix(base, vec3(0.48, 0.52, 0.55), polish);
+        base = mix(base, vec3(0.48, 0.52, 0.55), polish * 0.42);
         sdMetal = max(sdMetal, edge);
         sdRough *= 1.0 - 0.38 * edge;
         diffuseColor.rgb = base;`)
@@ -403,25 +418,23 @@ export interface Kit {
  *                       per unit / per weapon: dark chrome, blued steel, oiled bronze, copper, brass; see METAL_FINISH)
  *   fitting             finish of small barrel fittings          breech rings, fume extractors (= joint by default)
  *   steel / rubber / glass / hazard                             bare steel, tyres, canopies, warning stripes
- *   accent                                                      FULL-CHROMA team colour: stripes, chevrons, roundels
+ *   accent                                                      muted team colour: stripes, chevrons, roundels
  *   glow / lamp / hot / plasma / rail                           small bright emissive accents (eyes, cores, lights)
  * Neutral mid-to-dark mechanics dominate (55-70% of what is visible: trim, metal, shell, rubber), the team tint is a
- * low-chroma layer on top, and pure team chroma lives only on small markings and lights (<= ~15%). The bare-metal finish
+ * low-chroma layer on top, and bright colour lives only on small markings and lights (<= ~15%). The bare-metal finish
  * stays low-chroma and dark-to-mid value (a satin glint, not a colour), so it varies the mechanics without competing
  * with team identity. Team identity =
- * the hue / temperature of armor (cool blue-grey vs warm red-brown) + accent markings + glow colour. Per-part value
+ * the hue / temperature of armor (cool blue-grey vs warm red-brown) + accent markings + glow colour. Per-part roughness
  * jitter, a ground-up dust gradient and darker undersides (uber shader) keep plates from reading as moulded plastic.
  */
 export const PAINT_PLAN = {
   armor: 'hull', armor2: 'hull2', shell: 'panel', mech: 'trim', joint: 'metal',
 } as const;
 
-/** team paint: [armor, armor2, shell, canvas]; matches render/palette.ts TEAM_PAL body / dark */
-// Parts must separate by VALUE, not just hue (Mechabellum-style): clean team armour, near-black team-tinted secondary
-// plates, light bone shells, near-black mechanics and metal joints, so a hull reads as an assembly of distinct pieces.
+/** Primary, shadow and raised armour share one field paint. Canvas is neutral. */
 export const TEAM_PAINT: [string, string, string, string][] = [
-  ['#3b5d9c', '#1a2338', '#b4b6b0', '#4a5258'],
-  ['#9b3a27', '#36170f', '#bab0a3', '#5c5248'],
+  ['#475d70', '#303f4d', '#637583', '#485057'],
+  ['#805047', '#503732', '#936e5b', '#5c5248'],
 ];
 /**
  * Bare-metal finishes for the joint / metal role (pistons, axles, hinges, barrels) as extra uber rows: every finish of
@@ -473,29 +486,30 @@ function baseKit(team: 0 | 1): Kit {
   const hit = kits[team];
   if (hit) return hit;
   const p = TEAM_PAL[team];
+  const marking = team ? "#b04f33" : "#397bb2";
   const names = ['hull', 'trim', 'panel', 'metal', 'steel', 'rubber', 'glass', 'canvas', 'hazard', 'accent', 'glow', 'lamp', 'hot', 'plasma', 'rail', 'hull2'] as const;
   const tp = TEAM_PAINT[team];
   const rows: Row[] = [
-    /* hull   */ { color: tp[0], rough: 0.46, metal: 0.18, det: 0.85, grime: 0.8, wear: 0.85 },
+    /* hull   */ { color: tp[0], rough: 0.61, metal: 0.24, det: 0.85, grime: 0.8, wear: 0.85 },
     /* trim   */ { color: '#191e24', rough: 0.62, metal: 0.35, bev: 0.5, det: 0.7, grime: 0.9, wear: 0.5 },
-    /* panel  */ { color: tp[2], rough: 0.48, metal: 0.22, det: 0.75, grime: 0.75, wear: 0.75 },
+    /* panel  */ { color: tp[2], rough: 0.59, metal: 0.26, det: 0.75, grime: 0.75, wear: 0.75 },
     /* metal  */ { color: '#515960', rough: 0.32, metal: 0.86, bev: 0.6, det: 0.45, wear: 0.4, grime: 0.7 },
-    /* steel  */ { color: '#b3bac0', rough: 0.26, metal: 0.95, bev: 0.6, det: 0.2, wear: 0, grime: 0.4 },
+    /* steel  */ { color: '#878d91', rough: 0.39, metal: 0.83, bev: 0.6, det: 0.2, wear: 0, grime: 0.4 },
     /* rubber */ { color: '#1b1c1e', rough: 0.88, metal: 0, bev: 0.3, rim: 0.4, det: 0.15, wear: 0, grime: 1.1 },
     /* glass  */ { color: '#14262f', rough: 0.08, metal: 0.3, bev: 0.4, rim: 2.2, em: p.glow, emI: 0.12, det: 0, wear: 0, grime: 0.2 },
     /* canvas */ { color: tp[3], rough: 0.85, metal: 0, det: 0.12, wear: 0.2 },
-    /* hazard */ { color: '#c99a32', rough: 0.45, metal: 0.05, det: 0.5, wear: 1.2, grime: 0.6 },
-    /* accent */ { color: p.accent, rough: 0.55, metal: 0.05, bev: 0.3, det: 0.35, wear: 0.6, grime: 0.4 },
-    /* glow   */ { color: '#000000', bev: 0, rim: 0, ao: 0, em: p.glow, emI: 3.1 },
-    /* lamp   */ { color: '#000000', bev: 0, rim: 0, ao: 0, em: '#ffe8c4', emI: 2.7 },
+    /* hazard */ { color: '#8f7146', rough: 0.45, metal: 0.05, det: 0.5, wear: 1.2, grime: 0.6 },
+    /* accent */ { color: marking, rough: 0.55, metal: 0.05, bev: 0.3, det: 0.35, wear: 0.6, grime: 0.4 },
+    /* glow   */ { color: '#000000', bev: 0, rim: 0, ao: 0, em: p.glow, emI: 1.4 },
+    /* lamp   */ { color: '#000000', bev: 0, rim: 0, ao: 0, em: '#ffe8c4', emI: 1.1 },
     /* hot    */ { color: '#000000', bev: 0, rim: 0, ao: 0, em: '#ff7a2a', emI: 2.6 },
-    /* plasma */ { color: '#000000', bev: 0, rim: 0, ao: 0, em: '#79f0d6', emI: 2.0 },
-    /* rail   */ { color: '#000000', bev: 0, rim: 0, ao: 0, em: '#86adff', emI: 2.4 },
+    /* plasma */ { color: '#000000', bev: 0, rim: 0, ao: 0, em: '#79f0d6', emI: 0.65 },
+    /* rail   */ { color: '#000000', bev: 0, rim: 0, ao: 0, em: '#86adff', emI: 0.72 },
     /* hull2  */ { color: tp[1], rough: 0.52, metal: 0.19, det: 0.85, grime: 0.85, wear: 0.75 },
     ...FINISH_ROWS, // 16..21: METAL_FINISH
   ];
   const uber = makeUber(rows);
-  const decalTex = makeDecalAtlas(p.accent);
+  const decalTex = makeDecalAtlas(marking);
   const kit: Record<string, unknown> = {
     decal: new THREE.MeshStandardMaterial({ map: decalTex, roughness: 0.68, metalness: 0.02, transparent: false, alphaTest: 0.35, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
     uber, pal: p,
