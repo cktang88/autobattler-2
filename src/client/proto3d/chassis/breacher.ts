@@ -16,10 +16,10 @@ function plough(c: ChassisCtx, deck: number, side: number, fine: boolean): void 
   const bottom = Math.max(.072, deck - .371);
   const height = deck + .441 - bottom;
   // One common datum for the curved skins, gussets, shoes and push links.
-  // The raised ends roll debris away from both tracks.
+  // The return wings wrap forward from the hinge to catch rubble.
   const p = (v: number, h: number, shim = 0): V3 => [
-    2.184 - .789*v - .638*Math.max(0, v-.7) - .591*h + .494*h*h + shim,
-    bottom + h * (height + .19*Math.max(0, v-.51)), side*(.046 + 1.932*v),
+    1.608 + .172*v + 1.341*Math.max(0, v-.7) - .591*h + .494*h*h + shim,
+    bottom + h * (height + .19*Math.max(0, v-.51)), side*(.046 + 1.813*v),
   ];
   const strip = (mat: MatLike, a: number, d: number, low: number, high: number,
     back: number, front: number, steps = 1) => {
@@ -64,6 +64,11 @@ function plough(c: ChassisCtx, deck: number, side: number, fine: boolean): void 
   // stay. Leave the triangular relief between the push beams open.
   const shoe: V3 = [.523,deck+.148,side*1.373];
   const link = p(.864,.471,-.106);
+  // Armoured link cover, tapered into the outboard hinge.
+  weldedPlate(b,kit.armor2,[0,deck,0],[1,1,side],[
+    [.643,.132,.259,.068,1.392],[.954,.121,.314,.149,1.423],
+    [1.295,.092,.302,.132,1.482],[1.55,.026,.144,.082,1.535],
+  ]);
   jointDrum(b,kit,shoe,.098,.186);
   piston(b,kit,shoe,link,.068,.56,fine);
   jointDrum(b,kit,link,.084,.142);
