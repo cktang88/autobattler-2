@@ -1,10 +1,10 @@
 # Ironclad Assembly
 
-A browser autobattler in the spirit of **Mechabellum**, where you **design your own units from parts**
-(like *Echoes of the Architect*). Play against the AI, or play **async multiplayer** against other
-players: each of you deploys whenever you like, and the server resolves the round once both have.
+Build a fighting force from interchangeable chassis, weapons and modules in this browser autobattler inspired by **Mechabellum** and *Echoes of the Architect*. Test a design against the AI or play asynchronously with another player. Each of you deploys on your own schedule, and the server runs the battle when both sides are ready.
 
-![3D battlefield: every unit is built procedurally from its part design](docs/screenshots/3d-units.jpg)
+![Rocket salvos and tracer fire at Sea Bastion](docs/screenshots/bastion-volley.gif)
+
+[See the same battle up close](docs/screenshots/bastion-close.jpg)
 
 ## Screenshots
 
@@ -12,15 +12,15 @@ players: each of you deploys whenever you like, and the server resolves the roun
 |---|---|
 | ![Unit designer: drag weapons and modules onto the sockets on the 3D model, on a true-scale 5 m grid](docs/screenshots/designer.jpg) | ![Range view: every weapon's reach drawn from its own mount](docs/screenshots/designer-ranges.jpg) |
 | **Deck builder (vs AI)** | **Deploying, with ranges shown** |
-| ![Deck builder: drag designs into a 9-card deck and see what it covers](docs/screenshots/deck-builder.jpg) | ![Deployment: place blocks in your zone, each weapon's range drawn from its mount](docs/screenshots/deploy.jpg) |
+| ![Deck builder: drag designs into a 9-card deck and see what it covers](docs/screenshots/deck-builder.jpg) | ![3D deployment with weapon ranges on the field](docs/screenshots/3d-deploy.jpg) |
 
 ## 3D units
 
-Every unit is modelled procedurally in three.js from its part design: the hull is built around its main weapon,
-secondary weapons ride the main system, mechs twist their whole torso with their arm guns, and every weapon family
-has its own year-2500 look. How it works and the art rules: [docs/3d-units-guide.md](docs/3d-units-guide.md).
+The designer and battlefield use the same procedural Three.js models. Pick a chassis to set the weapon layout. Tracked vehicles can traverse their guns while the hull keeps moving, and walkers turn their upper bodies to aim. The gallery shows six builds at different scales.
 
-![3D unit gallery: raider mech with twin arm lasers, railgun carrier, striker, riot, siege spire, warhulk](docs/screenshots/3d-gallery.jpg)
+![Bastion Hull, Monarch Frame, Riot Frame, Siege Platform, Warhulk Frame and Titan Walker](docs/screenshots/3d-gallery.jpg)
+
+[How chassis, mounts and weapons are built](docs/3d-units-guide.md)
 
 ## 2D and 3D battlefield
 
@@ -83,7 +83,7 @@ saves its data on shutdown, so nothing is lost. Health check: `GET /api/health`.
    and place them on your half of the grid, or upgrade units you already own (up to level 3). Placements
    are secret until both sides commit; placed units persist and redeploy every round.
 4. **Battle** — fully automatic and deterministic. The loser takes damage based on the enemy's surviving
-   units. Start at 100 HP; reach 0 and you lose.
+   units. Start at 100 HP and lose when you reach zero. Hold `Alt` during combat to show all health bars.
 
 ### Tug of War
 
