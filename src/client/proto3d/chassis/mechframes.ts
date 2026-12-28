@@ -1,3 +1,4 @@
+import { raiderYoke, aegisFork, hunterPack } from './motorpool.ts';
 // Light and medium carriers with dedicated mount supports.
 // Raider carries paired arms on a pivoting shoulder beam. Aegis mounts
 // the repair rig on an aft gantry and has a split recovery blade. Hunter
@@ -142,6 +143,7 @@ function raider(c: ChassisCtx): ChassisOut {
         block(t, kit.armor2, 0.088 * u, 0.099 * u, sd * 0.344 * u, 0.068 * u, 0.106 * u, 0.113 * u,
           { top: [0.84, 0.73], shift: [-0.014 * u, -sd * 0.024 * u], ch: 0.021 * u });
       });
+      raiderYoke({b:t,kit},u);
       // Insulated rear heat exchanger with downturned outlets.
       block(t, kit.mech, -0.28 * u, 0.06 * u, 0, 0.12 * u, 0.256 * u, 0.21 * u, { top: [0.81, 0.95], ch: 0.034 * u, bev: 0.012 * u });
       both((sd) => {
@@ -322,6 +324,7 @@ function aegis(c: ChassisCtx): ChassisOut {
     tb.mount(g);
     c.body.add(g);
   }
+  aegisFork(c,yt,u);
   const deck = (x: number, z: number) => (Math.abs(x - hx) < 0.45 * u && Math.abs(z - hz) < 0.5 * u ? P : Math.abs(x) <= u && Math.abs(z) <= u ? dY : -1);
   return {
     deckAt: deck, top: G + 0.05 * u, custom: true, dressed: true,
@@ -434,6 +437,7 @@ function hunter(c: ChassisCtx): ChassisOut {
     // ram from the haunch up to the hump
     piston(b, kit, [p[0] + 0.14 * kx, yt + 0.02 * k, s * 0.34 * kz], [-0.3 * kx, yt + 0.24 * k, s * 0.3 * kz], 0.022 * k, 0.55, true);
   });
+  hunterPack(c,yt,k);
   // Paired under-deck exhausts
   both((s) => b.cyl(kit.hot, 0.03 * k, 0.03 * k, 0.012 * k, [-1.005 * kx, yt + 0.08 * k, s * 0.08 * kz], '-x', 8));
   antenna(b, kit, -0.86 * kx, yt + 0.206 * k, -0.26 * kz, 0.24 * k, 0.006 * k, [-0.55, 0, 0]);

@@ -1,3 +1,4 @@
+import { scoutCage, carriageStays } from './motorpool.ts';
 // Light / medium non-tank ground hulls, hard-surface style (chassis/hs-kit.ts + hs-kit-vehicles.ts): a dark structural
 // belly inside the running gear, a faceted armour hull on top (flat deck, sharp shoulders, sloped glacis), separate
 // thick plates on shadow gaps, functional parts in named slots and 2-3 one-sided features per hull. Size-1 hulls are
@@ -140,6 +141,7 @@ function scout(c: ChassisCtx): ChassisOut {
   grille(b,kit,frame([x(-.37),y+.284,0],[-.12,1,0],XA),x(.154),z(.262),.017,6);
   both(s => b.cylb(kit.joint,.031,.059,.006,[x(-.48),y+.177,s*z(.133)],'-x',12));
   antenna(b,kit,x(-.429),y+.248,-z(.243),.282,.005,[-.39,0,0]);
+  scoutCage(c,y);
   const deck = y+.321;
   return {
     deckAt: (u,v) => Math.abs(u)<x(.218) && Math.abs(v)<z(.22) ? deck : -1,
@@ -219,6 +221,7 @@ function carriage(c: ChassisCtx): ChassisOut {
   // gun axle height: the wheel centre on wheels, otherwise just above the running gear
   const ay = wheels ? stance.y0 / 0.75 : y0 + 0.08 * k;
   const P = Math.max(stance.yt, ay + 0.1 * k) + 0.12 * k; // slewing ring top = the twist pivot
+  carriageStays(c,ay,k);
   // ---- axle: dark box beam between the wheels, drive motor drums at the hubs, armoured mudguards
   block(b, kit.mech, 0, ay - 0.08 * k, 0, 0.24 * k, (wheels ? 1.72 : 1.3) * k, 0.16 * k, { ch: 0.05 * k, bev: 0.015 * k });
   if (wheels) both((s) => {
