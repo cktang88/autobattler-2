@@ -109,28 +109,37 @@ export function barrel(C: WCtx, B: Bld, o: {
   const bl = brake === 'none' ? R * 1.6 : brake === 'flash' ? R * 2.4 : R * 3.0;
   // inner tube (bare metal, round) all the way to the brake
   B.lathe(o.mat ?? kit.metal, [[0, 0], [R * 0.9, 0], [R * 0.82, L - bl * 0.8], [0, L - bl * 0.8]], [x0, y, z], 'x', Math.max(6, seg));
-  // shroud: two stepped octagonal segments, wider than tall, on a glowing coil ring that shows in the gap between them
+  const small = C.mod.visual === 'gun' && C.tier === 1;
   const sEnd = L * (o.sleeve ? 0.72 : 0.64), cut = sEnd * 0.42, g = R * 0.55;
-  const h0 = R * 2.5, w0 = R * 2.9;
-  jacket(B, kit.panel, x0, x0 + cut - g / 2, y, z, h0, w0, 0.96);
-  // (the forward shroud is bare metal in the weapon's finish, finish3d.ts: grey / blued / silver ... by weapon group)
-  jacket(B, kit.metal, x0 + cut + g / 2, x0 + sEnd, y, z, h0 * 0.86, w0 * 0.86, 0.88);
-  B.lathe(kit.glow, [[0, 0], [R * 1.12, 0], [R * 1.12, g * 1.1], [0, g * 1.1]], [x0 + cut - g * 0.55, y, z], 'x', seg);
-  if (!detail(C)) ring(B, kit.trim, x0 + cut, y, z, R * 0.9, R * 1.18, g * 0.3, seg);
-  if (o.evac) jacket(B, kit.fitting, x0 + L * 0.74, x0 + L * 0.8, y, z, h0 * 0.7, w0 * 0.7, 0.9);
-  // stacked top rail along the receiver jacket, a glowing vent window on each flank, a glow strip forward
-  cbox(B, kit.hull2, x0 + cut * 0.5, y + h0 * 0.5 + R * 0.1, z, cut * 0.82, R * 0.24, R * 0.9, R * 0.08);
-  for (const s of [-1, 1]) {
-    if (!detail(C)) win(B, kit, kit.glow, x0 + cut * 0.5, y, z + s * w0 * 0.47, cut * 0.5, h0 * 0.26, s > 0 ? 'z+' : 'z-', 1, R * 0.16);
-    bx(B, kit.glow, x0 + cut + (sEnd - cut) * 0.5, y + h0 * 0.06, z + s * w0 * 0.41, (sEnd - cut) * 0.5, R * 0.22, R * 0.1);
-  }
-  // Short guard and the heat-warning clamp ride with the barrel, including on twin mounts.
-  if (geoDetail() >= 1 && o.evac) {
-    for (let i = 0; i < 4; i++) bx(B, kit.trim, x0 + cut * (0.24 + i * 0.17), y + h0 * 0.5 + R * 0.22, z, cut * 0.09, R * 0.07, R * 0.61);
-    band(B, kit.steel, x0 + sEnd, y, z, R * 1.17, R * 0.26, seg);
-  } else if (geoDetail() >= 1 && C.mod.visual === 'gun' && C.tier >= 2) {
-    for (let i = 0; i < 4; i++) band(B, kit.steel, x0 + L * (0.48 + i * 0.046), y, z, R * 1.31, R * 0.28, 8);
-    band(B, kit.hazard, x0 + L * 0.74, y, z, R * 1.08, R * 0.58, 8);
+  if (small) {
+    // A thin stepped steel liner remains visible beyond the cast throat.
+    B.lathe(kit.hull2, [[0, 0], [R * 1.69, 0], [R * 1.61, cut * 0.7],
+      [R * 1.11, cut + g], [R, sEnd * 0.94], [0, sEnd]], [x0, y, z], 'x', 12);
+    band(B, kit.steel, x0 + cut, y, z, R * 1.365, g, 10);
+    ring(B, kit.trim, x0 + sEnd * 0.93, y, z, R * 0.82, R * 1.162, g, 12);
+  } else {
+    // shroud: two stepped octagonal segments, wider than tall, on a glowing coil ring that shows in the gap between them
+    const h0 = R * 2.5, w0 = R * 2.9;
+    jacket(B, kit.panel, x0, x0 + cut - g / 2, y, z, h0, w0, 0.96);
+    // (the forward shroud is bare metal in the weapon's finish, finish3d.ts: grey / blued / silver ... by weapon group)
+    jacket(B, kit.metal, x0 + cut + g / 2, x0 + sEnd, y, z, h0 * 0.86, w0 * 0.86, 0.88);
+    B.lathe(kit.steel, [[0, 0], [R * 1.12, 0], [R * 1.12, g * 1.1], [0, g * 1.1]], [x0 + cut - g * 0.55, y, z], 'x', seg);
+    if (!detail(C)) ring(B, kit.trim, x0 + cut, y, z, R * 0.9, R * 1.18, g * 0.3, seg);
+    if (o.evac) jacket(B, kit.fitting, x0 + L * 0.74, x0 + L * 0.8, y, z, h0 * 0.7, w0 * 0.7, 0.9);
+    // Machined slot cut into the dark steel sleeve.
+    cbox(B, kit.hull2, x0 + cut * 0.5, y + h0 * 0.5 + R * 0.1, z, cut * 0.82, R * 0.24, R * 0.9, R * 0.08);
+    for (const s of [-1, 1]) {
+      if (!detail(C)) win(B, kit, kit.glow, x0 + cut * 0.5, y, z + s * w0 * 0.47, cut * 0.5, h0 * 0.26, s > 0 ? 'z+' : 'z-', 1, R * 0.16);
+      bx(B, kit.trim, x0 + cut + (sEnd - cut) * 0.5, y + h0 * 0.06, z + s * w0 * 0.41, (sEnd - cut) * 0.5, R * 0.22, R * 0.1);
+    }
+    // Short guard and the heat-warning clamp ride with the barrel, including on twin mounts.
+    if (geoDetail() >= 1 && o.evac) {
+      for (let i = 0; i < 4; i++) bx(B, kit.trim, x0 + cut * (0.24 + i * 0.17), y + h0 * 0.5 + R * 0.22, z, cut * 0.09, R * 0.07, R * 0.61);
+      band(B, kit.steel, x0 + sEnd, y, z, R * 1.17, R * 0.26, seg);
+    } else if (geoDetail() >= 1 && C.mod.visual === 'gun' && C.tier >= 2) {
+      for (let i = 0; i < 4; i++) band(B, kit.steel, x0 + L * (0.48 + i * 0.046), y, z, R * 1.31, R * 0.28, 8);
+      band(B, kit.hazard, x0 + L * 0.74, y, z, R * 1.08, R * 0.58, 8);
+    }
   }
   // Big cannon brakes have actual spaces between the baffles. Build the sleeve at a
   // minimum roundness in the close-up rig even when the host reduces radial segments.
@@ -348,6 +357,83 @@ export function detail(C: WCtx): number {
   return C.dl;
 }
 
+/** Cast gun housing. The receiver neck is narrow enough to see past the
+ *  cheeks, which flare over the bearings and sweep in toward the mantlet.
+ *  Coordinates run from the rear plug to the face of the cast breech. */
+function castReceiver(C: WCtx, l: number, w: number, h: number, lv: number, fwd: number, sensorZ: number): void {
+  const { p, r, kit } = C;
+  const heavy = lv === 2, light = lv === 0, twin = C.nb > 1;
+  const n = geoDetail() >= 1 ? 14 : 10;
+  const section = (x: number, y: number, height: number, width: number) =>
+    rbox(l * (x - 0.62), h * y, 0, h * height, w * width, n, light ? 2.35 : 2.88);
+  // Round rear locking lug and a visible dark waist between two castings.
+  sloft(p, kit.trim, [
+    section(-0.066, -0.051, 0.236, 0.275), section(0.078, -0.015, 0.41, 0.54),
+    section(0.42, 0, 0.48, 0.633), section(0.73, 0, 0.403, 0.509),
+    section(1.04, 0, 0.318, twin ? 0.48 : 0.277),
+  ]);
+  sloft(p, kit.hull2, [
+    section(-0.039, 0, 0.263, 0.38), section(0.038, 0.058, 0.432, 0.637),
+    section(0.145, 0.093, 0.529, 0.717), section(0.241, 0.072, 0.521, 0.681),
+    section(0.297, 0.009, 0.464, 0.603),
+  ]);
+  sloft(p, kit.hull, [
+    section(0.313, 0.038, 0.473, 0.64), section(0.399, 0.113, 0.548, 0.676),
+    section(0.55, 0.087, 0.556, 0.599), section(0.773, 0.041, 0.412, 0.49),
+    section(0.988, 0, 0.337, twin ? 0.456 : 0.312),
+  ]);
+  // Broad crown curving down to a wedge over the recoil slide.
+  sloft(p, kit.panel, [
+    section(0.344, 0.51, 0.117, 0.305), section(0.436, 0.545, 0.176, 0.451),
+    section(0.601, 0.512, 0.173, 0.439), section(0.769, 0.399, 0.084, 0.247),
+  ]);
+  if (C.mod.visual === 'cannon') {
+    // A machined flat on the crown retains the calibre stamp.
+    const x = -l * 0.127;
+    cbox(p, kit.panel, x, h * 0.67, 0, l * 0.269, h * 0.122, w * 0.424, h * 0.045);
+    stencil(p, kit.trim, calibreMm(C.mod), x, h * 0.735, 0, l * 0.091, true);
+  }
+  const rear = -l * 0.689;
+  drum(p, kit.metal, rear - h * 0.12, 0, 0, h * 0.249, h * 0.331, 12);
+  ring(p, kit.trim, rear - h * 0.117, 0, 0, h * 0.1, h * 0.26, h * 0.072, 12);
+  const tip = (heavy ? 1.027 : light ? 0.93 : 0.97) + 0.126 * fwd;
+  for (const s of [-1, 1]) {
+    // The side plates lean over the bearing. The widest section is abaft
+    // the axis, leaving a triangular opening between shield and tube.
+    const shield = (x: number, y: number, z: number, height: number, width: number) =>
+      rbox(l * (x - 0.62), h * y, s * w * z, h * height, w * width, 10, 2.91)
+        .map(([a, b, c]): V3 => [a - b * 0.292, b, c - s * b * 0.245]);
+    sloft(p, kit.hull2, [
+      shield(0.167, -0.108, 0.542, 0.169, 0.17),
+      shield(0.37, -0.074, 0.726, 0.368, 0.253),
+      shield(0.65, -0.064, 0.741, 0.42, 0.243),
+      shield(0.9, -0.122, 0.686, 0.234, 0.13),
+      shield(tip, -0.183, 0.527, 0.097, 0.062),
+    ]);
+    sloft(p, kit.hull, [
+      shield(0.26, 0.085, 0.653, 0.128, 0.198),
+      shield(0.401, 0.13, 0.803, 0.353, 0.243),
+      shield(0.583, 0.144, 0.816, 0.391, 0.232),
+      shield(0.761, 0.063, 0.791, 0.294, 0.189),
+      shield(tip - 0.026, -0.107, 0.552, 0.094, 0.068),
+    ]);
+    if (light) continue;
+    const z = s * w * 0.747;
+    // Heat sink seated on the plateau of the shoulder rather than decals
+    // on the sides of the casting. The underside strut braces the prow.
+    jacket(p, kit.trim, -l * 0.225, -l * 0.031, h * 0.459, z, h * 0.123, w * 0.257);
+    if (geoDetail() >= 1) for (let i = 0; i < 4; i++) {
+      bx(p, kit.metal, l * (i * 0.04 - 0.198), h * 0.52, z, l * 0.019, h * 0.062, w * 0.188, [0, 0, 0.31]);
+    }
+    p.strut(kit.metal, [l * 0.026, -h * 0.18, s * w * 0.322], [l * (tip - 0.67), -h * 0.159, s * w * 0.532], h * 0.084, h * 0.067, 8);
+  }
+  if (light) return;
+  // Embedded optical head between the left shoulder and breech.
+  const sx = -l * 0.367, sz = sensorZ * w * 0.39;
+  jacket(p, kit.trim, sx - r * 0.104, sx + r * 0.255, h * 0.487, sz, h * 0.286, w * 0.303);
+  scope(p, kit, sx, h * 0.638, sz, r * 0.077, r * 0.318, kit.glass);
+}
+
 /** Integrated weapon body (not a turret box the barrel pokes out of): the armour is built ROUND THE BARREL in the
  *  pitch group, so the whole body elevates with the gun. A smooth rounded receiver core (superellipse loft) from a
  *  reactor drum at the back (a glowing band between two dark discs) to a round collar where the barrel exits; on
@@ -367,6 +453,10 @@ export function mechHousing(C: WCtx, l: number, w: number, h: number, fwd = 1.05
   const RY = h * 0.41, RZ = w * 0.62;
   C.mh = { l, w, h, lv };
   C.acc = true;
+  if (['gun', 'shotgun', 'sniper', 'flak', 'cannon', 'gauss', 'mortar', 'artillery', 'gatling'].includes(C.mod.visual)) {
+    castReceiver(C, l, w, h, lv, fwd, sensorZ);
+    return y0 + h;
+  }
   // receiver: a dark rounded core (superellipse loft) under two shell segments (smooth D-section lofts over its upper
   // body: light at the back, team colour at the front); in the gap between them a glowing band rings the core (the
   // shells stay outside the core everywhere, so their edges never cut through it)
@@ -402,7 +492,7 @@ export function mechHousing(C: WCtx, l: number, w: number, h: number, fwd = 1.05
     if (dt < 2) win(p, kit, kit.glow, pxc - pl * 0.1, -h * 0.02, zo + s * pt * 0.25, pl * 0.4, ph * 0.26, face, lv === 2 && !dt ? 2 : 1 - dt, pt * 0.14);
     else bx(p, kit.glow, pxc - pl * 0.1, -h * 0.02, zo + s * pt * 0.25, pl * 0.4, ph * 0.2, pt * 0.08);
   }
-  if (geoDetail() >= 1 && (C.mod.visual === 'cannon' || C.mod.visual === 'laser')) {
+  if (geoDetail() >= 1 && C.mod.visual === 'laser') {
     // The cheek caps move with the pitch rig, leaving a central channel for recoil.
     for (const s of [-1, 1]) {
       const z = s * (pw - pt * 0.28);
@@ -444,11 +534,7 @@ export function mechHousing(C: WCtx, l: number, w: number, h: number, fwd = 1.05
   cbox(p, kit.hull2, xf - span * (hv ? 0 : 0.04), ry + r * 0.02, 0, span * (hv ? 0.5 : 0.4), r * (hv ? 0.06 : 0.05), RZ * (hv ? 1.3 : 1.1), r * 0.02);
   cbox(p, kit.panel, xf - span * (hv ? 0.06 : 0.07), ry + r * (hv ? 0.075 : 0.055), 0, span * (hv ? 0.32 : 0.26), r * 0.05, RZ * (hv ? 1.0 : 0.85), r * 0.02, undefined, 0.82);
   if (hv && !dt) cbox(p, kit.panel, xf + span * 0.21, ry + r * 0.045, 0, span * 0.1, r * 0.05, RZ * 1.15, r * 0.015, [0, 0, -0.2], 0.8);
-  // The flat crown carries the bore marking on kinetic weapons. Ink stays in the same
-  // material batch as the rest of the housing, and drops out at tactical distance.
-  if (C.mod.visual === 'gun' || C.mod.visual === 'cannon') {
-    stencil(p, kit.trim, calibreMm(C.mod), xf - span * (hv ? 0.06 : 0.07), ry + r * (hv ? 0.105 : 0.085), 0, span * (hv ? 0.097 : 0.08), true);
-  } else if (dt < 2) win(p, kit, kit.glass, xf - span * (hv ? 0.06 : 0.07), ry + r * (hv ? 0.1 : 0.08), 0, span * (hv ? 0.16 : 0.12), RZ * (hv ? 0.4 : 0.34), 'y', hv && !dt ? 2 : 1, r * 0.022);
+  if (dt < 2) win(p, kit, kit.glass, xf - span * (hv ? 0.06 : 0.07), ry + r * (hv ? 0.1 : 0.08), 0, span * (hv ? 0.16 : 0.12), RZ * (hv ? 0.4 : 0.34), 'y', hv && !dt ? 2 : 1, r * 0.022);
   else bx(p, kit.glass, xf - span * (hv ? 0.06 : 0.07), ry + r * (hv ? 0.1 : 0.08), 0, span * (hv ? 0.16 : 0.12), r * 0.02, RZ * 0.3);
   if (!dt) scope(p, kit, x0 + span * 0.18, ry + r * (hv ? 0.1 : 0.08), sensorZ * w * 0.4, r * (hv ? 0.075 : 0.06), r * (hv ? 0.42 : 0.32));
   else {

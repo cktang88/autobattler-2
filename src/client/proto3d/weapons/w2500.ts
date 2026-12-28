@@ -562,8 +562,16 @@ export function carbine(C: WCtx): void {
             [rear, 0, z + s * rad * off], s > 0 ? 'z' : '-z', 12);
         }
       } else {
-        jacket(p, kit.hull2, -l * 0.6, l * 0.08, 0, z, rad * 1.96, rad * 1.48);
-        jacket(p, kit.panel, -l * 0.58, -l * 0.16, rad * 0.86, z, rad * 0.48, rad * 1.46);
+        const bin = (x: number, y: number, offset: number, height: number, width: number) =>
+          rbox(l * x, rad * y, z + s * rad * offset, rad * height, rad * width, 10, 2.66);
+        sloft(p, kit.hull2, [
+          bin(-0.66, -0.17, -0.39, 0.49, 0.42), bin(-0.488, 0.04, -0.03, 0.99, 0.71),
+          bin(-0.277, 0, 0.088, 0.982, 0.79), bin(0.084, -0.19, -0.26, 0.387, 0.425),
+        ]);
+        sloft(p, kit.panel, [
+          bin(-0.565, 0.43, -0.144, 0.28, 0.497), bin(-0.45, 0.765, 0.033, 0.396, 0.586),
+          bin(-0.286, 0.73, 0.08, 0.34, 0.628), bin(-0.208, 0.51, 0.025, 0.238, 0.52),
+        ]);
         if (geoDetail() >= 1) for (let i = 0; i < 6; i++) {
           const f = i / 5;
           p.cyl(kit.fitting, r * 0.037, r * 0.027, r * 0.25, [-r * 0.13, rad * (0.56 + 0.73 * Math.sin(f * Math.PI)), z * (1 - f * 0.68)], 'x', 6);

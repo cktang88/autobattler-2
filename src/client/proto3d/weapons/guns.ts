@@ -3,7 +3,7 @@
 // casemates), gauss (square coil barrels), sniper (open long rifle), rails (twin glowing prongs), flak and point defence.
 
 import { calibreMm } from '../../render/weaponsize.ts';
-import { accent, band, ball, barrel, bx, capsule, cbox, jacket, mechHousing, plinth, shell, type Station, type WCtx } from './wkit.ts';
+import { accent, band, ball, barrel, bx, capsule, cbox, jacket, mechHousing, plinth, shell, sloft, rbox, type Station, type WCtx } from './wkit.ts';
 
 export function buildGun(C: WCtx): void {
   const v = C.mod.visual;
@@ -272,8 +272,13 @@ function twinHex(C: WCtx) {
   mechHousing(C, r * 1.9, r * 0.92, h, 1.15);
   C.t.pitch.position.set(r * 0.85, y0 + h * 0.5, 0);
   cbox(p, kit.trim, 0, 0, 0, r * 0.4, h * 0.76, gap + R * 6, r * 0.06, undefined, 0.85);
-  jacket(p, kit.hull2, r * 0.28, r * 0.91, 0, 0, R * 3.62, gap + R * 3.99);
-  jacket(rc, kit.trim, r * 0.62, r * 1.17, 0, 0, R * 3.08, gap + R * 3.55);
+  // Two separate oval slides leave an open groove between the barrels.
+  for (const z of zs(2, gap)) {
+    sloft(p, kit.hull2, [[0.03, 2.07, 2.49], [0.51, 2.13, 2.21],
+      [0.74, 1.81, 1.79], [0.91, 1.49, 1.56]].map(([x, ry, rz]) =>
+      rbox(r * x, 0, z, R * ry, R * rz, 12, 2.67)));
+    band(rc, kit.metal, r * 0.965, 0, z, R * 1.46, r * 0.215, 12);
+  }
   for (const z of zs(2, gap)) barrel(C, rc, { cap: 24, len: mainLen(C, C.D * 1.4, 0.68), rad: R, x0: r * 0.1, z, seg: 8, evac: true, brake: 'slot' });
   C.t.shot = 'shell';
   C.t.rate = 0.9;
