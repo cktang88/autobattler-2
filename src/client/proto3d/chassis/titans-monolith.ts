@@ -15,7 +15,7 @@ import { beam, block, both, collar, glow, hazard, vent } from './shapes.ts';
 import { arrayMast, intercooler } from './field-kit.ts';
 import { ellRing } from '../geo.ts';
 import { glowGrille, mast, ngon, planLoft } from './giants-kit.ts';
-import { inside, faceFrame, faceSlit, hatch, mirror, pbox, pipeRun, sensorDome, wallFace, whip, type Face } from './titan-greebles.ts';
+import { inside, faceFrame, faceSlit, hatch, mirror, pipeRun, sensorDome, wallFace, whip, type Face } from './titan-greebles.ts';
 import { armorPlate, cagedLamp, eraGrid, fineFor, frame, ladder, piston, plateStack, recessPanel, rectP, trapP } from './hs-kit.ts';
 import { octBarbette, titanLift } from './hs-kit-titan.ts';
 import { torsoHP, torsoSlots } from './torso-kit.ts';
@@ -131,6 +131,18 @@ function monolith(c: ChassisCtx): ChassisOut {
       }
     }
   });
+  // Recess the powerpack exhausts into the fixed rear quarter pods.
+  // Even at full broadside the waist clears the top of each shroud.
+  both(s => {
+    const z = s*2.63*kz;
+    block(b, kit.trim, -3.46*kx, yt+.16*k, z, .73*kx, 1.28*kz, .98*k,
+      {top:[.8,.87], ch:.14*k, bev:.05*k});
+    for (const dz of [-.27,.27]) {
+      const center: V3 = [-3.84*kx,yt+.59*k,z+dz*kz];
+      b.cyl(kit.metal,.235*k,.235*k,.29*k,center,'x',16);
+      b.cyl(kit.joint,.189*k,.189*k,.31*k,center,'x',16);
+    }
+  });
   // ---- tier 2 (the torso): the casemate, its front slotted for the giant gun
   const yW = s1 + 0.4 * k; // waist top = the twist pivot
   const t2 = yW + 2.0 * k; // roof
@@ -225,15 +237,7 @@ function monolith(c: ChassisCtx): ChassisOut {
       const [mx, my, mz] = base(1);
       octBarbette(t, kit, mx, t2 - 0.4 * k, mz, 0.95 * k, my - t2 + 0.7 * k, { mat: kit.hull });
     }
-    // twin exhaust stacks clamped to the back wall, coolant run to the cupola
-    both((s) => {
-      const x = -2.82 * kx, z = (s < 0 ? -1.15 : -0.25) * kz, yb = yW + 0.3 * k, h = t2 + 1.3 * k - yb, r = 0.26 * k;
-      block(t, kit.trim, x, yb, z, 0.7 * kx, 0.7 * kz, 0.5 * k, { top: [0.85, 0.85], ch: 0.15 * k });
-      t.cylb(kit.metal, r, h, r * 0.15, [x, yb, z], 'y', 12);
-      for (const f of [0.4, 0.7]) t.cylb(kit.trim, r * 1.14, 0.07 * k, 0.01, [x, yb + h * f, z], 'y', 12);
-      t.cyl(kit.hot, r * 0.62, r * 0.62, 0.03, [x, yb + h + 0.01, z], 'y', 10);
-      pbox(t, kit.metal, 0.4 * kx, 0.08 * k, 0.12 * kz, x + 0.25 * kx, yb + h * 0.6, z);
-    });
+    // The gun cooling loop stays with the breech.
     pipeRun(t, kit, [[-2.55 * kx, t2 - 0.3 * k, -0.7 * kz], [-2.1 * kx, t2 + 0.12 * k, -0.7 * kz], [cx0 - 0.6 * kx, t2 + 0.12 * k, cz0 + 0.3 * kz]], 0.07 * k, kit.joint);
     ladder(t, kit, [-2.78 * kx, lip + 0.2 * k, 1.0 * kz], [-2.78 * kx, t2 + 0.1 * k, 1.0 * kz], 0.32 * k, [0, 0, 1], [-1, 0, 0], 0.03 * k);
     cagedLamp(t, kit, frame([0.15 * kx, t2, 1.9 * kz], [0, 1, 0], [1, 0, 0.4]), 0.2 * k, fine);

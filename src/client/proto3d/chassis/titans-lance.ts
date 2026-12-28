@@ -56,6 +56,15 @@ function lance(c: ChassisCtx): ChassisOut {
       piston(b,kit,[0.73*k,y1+0.7*k,s*0.64*k],[3.81*k,y1+0.29*k,s*1.16*k],0.18*k,0.62,fine);
     });
     hy = dy + 0.3 * k;
+    // Keep stowed spades below the rotating counterweight, on the rear
+    // corners of the tracked carriage. Aircraft and walkers have no spades.
+    if (!stance.legs && c.mob.kind !== 'air') both((s) => {
+      const anchor: V3 = [-3.08*kx, dy-.37*k, s*1.33*kz];
+      const pad: V3 = [-5.12*kx, y1-.18*k, s*2.82*kz];
+      beam(b,kit.armor2,anchor,pad,.42*k,.56*k);
+      piston(b,kit,[-2.76*kx,dy-.19*k,s*1.62*kz],[-5.05*kx,y1+.04*k,s*2.83*kz],.132*k,.59,fine);
+      block(b,kit.mech,pad[0],pad[1]-.17*k,pad[2],.71*k,.65*k,.29*k,{top:[.7,.75],ch:.07*k});
+    });
     // flown (grav lifters / jets): outrigger lift nacelles off the carriage deck's diagonals
     if (c.mob.kind === 'air') lift = titanLift(b, kit, c.mob.id, { cx: hx, rx: L * 0.33, rz: W * 0.37, y: y1 + 0.3 * k, yA: (y1 + dy) / 2, r: 0.95 * k, front: 0.6 });
   }
@@ -159,12 +168,6 @@ function lance(c: ChassisCtx): ChassisOut {
         armorPlate(t,kit,kit.armor2,m,rectP(.86*k,.97*k,.066*k),.071*k,{standoff:.052*k});
 
       }
-      // Folded ground spades anchor to the rear hinge, not the gun tube.
-      const anchor: V3=[-4.68*k,hy+.63*k,s*2.47*k];
-      const pad: V3=[-5.96*k,hy-.23*k,s*3.39*k];
-      beam(t,kit.armor2,anchor,pad,.42*k,.56*k);
-      piston(t,kit,[-4.27*k,hy+1.11*k,s*2.51*k],[-5.89*k,hy+.01*k,s*3.38*k],.132*k,.59,fine);
-      block(t,kit.mech,pad[0],pad[1]-.17*k,pad[2],.71*k,.65*k,.29*k,{top:[.7,.75],ch:.07*k});
       // Continuous longitudinal load members terminate in two sloped
       // glacis forks. Each cover panel is sized to one service bay.
       mantle(t,kit.mech,[[-3.1,.69,1.93,.46,.49],[-1.86,.81,2.09,.51,.53],
