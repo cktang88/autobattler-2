@@ -322,10 +322,22 @@ function charge(C: WCtx) {
   const cluster = id === 'clusterbombs' || id === 'stuncluster';
   const R = r * radius, L = r * length, rail = C.fixed ? -r * 0.06 : y0 + r * 0.79;
   const yb = rail - R - r * 0.09;
-  jacket(b, kit.trim, -L * 0.32, L * 0.34, rail, 0, r * 0.12, (count - 1) * pitch * r + R * 1.27);
+  // Open ejector rack. The crossmembers line up with the suspension lugs,
+  // while the central backbone remains fixed to the pylon during release.
+  const span = (count - 1) * pitch * r + R * 1.32;
+  jacket(b, kit.hull2, -L * 0.36, L * 0.33, rail, 0, r * 0.162, r * 0.27);
+  jacket(b, kit.panel, -L * 0.29, L * 0.13, rail + r * 0.074, 0, r * 0.092, r * 0.225);
+  for (const f of [-0.22, 0.17]) {
+    const x = (f + 0.0375) * L;
+    jacket(b, kit.trim, x - r * 0.082, x + r * 0.082, rail, 0, r * 0.123, span);
+    for (const s of [-1, 1]) {
+      jacket(b, kit.steel, x - r * 0.054, x + r * 0.054, rail + r * 0.058, s * span * 0.31, r * 0.047, span * 0.31);
+    }
+  }
   for (let i = 0; i < count; i++) {
     const z = (i - (count - 1) / 2) * pitch * r;
     for (const f of [-0.22, 0.17]) jacket(b, kit.steel, L * f, L * (f + 0.075), rail - r * 0.092, z, r * 0.17, R * 0.89);
+    if (count > 1) jacket(b, cluster ? kit.hull : kit.metal, -L * 0.27, L * 0.31, rail - r * 0.045, z, r * 0.084, R * 0.65);
     if (cluster) {
       capsule(C.am, kit.hull, 0, yb, z, R, L, 'x', 12);
       for (let j = -2; j <= 2; j++) {

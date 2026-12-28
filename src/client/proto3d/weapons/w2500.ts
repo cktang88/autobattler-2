@@ -179,7 +179,20 @@ export function blades(C: WCtx): void {
     cbox(rc, kit.trim, bl * 0.02, -bh * 0.44, zo + s * r * 0.02, bl * 0.86, bh * 0.14, r * 0.08, r * 0.03, [s * 0.35, 0, 0]);
     cbox(rc, kit.hull, -bl * 0.12, bh / 2 + r * 0.035, z, bl * 0.66, r * 0.07, bw * 1.04, r * 0.025);
     cbox(rc, kit.panel, bl * 0.36, bh / 2 + r * 0.02, z, bl * 0.24, r * 0.09, bw * 1.08, r * 0.03, [0, 0, -0.3]);
-    win(rc, kit, kit.glow, -bl * 0.12, bh / 2 + r * 0.075, z, bl * 0.32, bw * 0.34, 'y', 2, r * 0.03);
+    const roof = bh / 2 + r * 0.06;
+    if (C.mod.id === 'sam') {
+      jacket(rc, kit.panel, -bl * 0.45, bl * 0.27, roof, z, cell * 0.51, bw * 0.77, 0.57);
+      jacket(rc, kit.trim, -bl * 0.28, bl * 0.04, roof + cell * 0.19, z, cell * 0.15, bw * 0.37);
+    } else if (C.mod.id === 'mlrs') {
+      for (let j = -1; j <= 1; j++) {
+        jacket(rc, kit.panel, -bl * 0.47, bl * 0.29, roof, z + j * cell, cell * 0.42, cell * 0.85);
+      }
+    } else if (C.mod.id === 'rockets' || C.mod.id === 'rocketL') {
+      drum(rc, kit.metal, -bl * 0.47, roof, z, cell * 0.28, bl * 0.72, 10);
+      for (const f of [-0.36, 0.11]) band(rc, kit.hull, bl * f, roof, z, cell * 0.34, bl * 0.06);
+    } else if (C.mod.id === 'swarm') {
+      jacket(rc, kit.panel, -bl * 0.35, bl * 0.13, roof, z, r * 0.117, bw * 0.63);
+    }
     win(rc, kit, kit.hot, -bl / 2, 0, z, bw * 0.6, bh * 0.5, 'x-', 2, r * 0.05);
     if (geoDetail() >= 1) {
       // Number the replaceable magazines, on the starboard face.
@@ -488,6 +501,20 @@ export function carbine(C: WCtx): void {
       const x = L + r * 0.1;
       rc.lathe(kit.hull2, [[1.28*R,-2.7*R],[1.56*R,-2.7*R],[1.97*R,-0.26*R],[1.89*R,0],[1.18*R,0]], [x,y,z], 'x', 10);
     }
+    if (C.mod.id === 'hmg') {
+      // A heavy round water jacket with a bracketed return line.
+      drum(rc, kit.trim, L * 0.1, 0, 0, R * 2.04, L * 0.59, 14);
+      drum(rc, kit.hull2, L * 0.13, 0, 0, R * 2.16, L * 0.46, 14);
+      band(rc, kit.steel, L * 0.63, 0, 0, R * 2.17, R * 0.69, 12);
+      drum(rc, kit.metal, L * 0.1, 0, R * 2.14, R * 0.49, L * 0.53, 8);
+    } else if (C.mod.id === 'ac20') {
+      // A long box-section recuperator tucked over the tube and a side clip.
+      jacket(rc, kit.hull2, L * 0.07, L * 0.72, R * 0.73, 0, R * 3.75, R * 3.32, 0.68);
+      jacket(rc, kit.panel, L * 0.09, L * 0.49, R * 2.23, 0, R * 1.63, R * 2.76, 0.72);
+      drum(rc, kit.steel, L * 0.44, R * 1.94, 0, R * 0.56, L * 0.33, 10);
+      jacket(p, kit.trim, -l * 0.48, l * 0.26, 0, w, h * 0.47, w * 1.45);
+      jacket(p, kit.hull, -l * 0.57, l * 0.15, h * 0.15, w * 1.48, h * 0.86, w * 0.84);
+    }
     if (spec.feed === 'tube') {
       drum(rc, kit.hull2, r * 0.05, -1.76 * R, z, R * 0.72, L * 0.8, 10);
       jacket(rc, kit.trim, L * 0.58, L * 0.73, -R * 0.72, z, R * 3.75, R * 2.64);
@@ -501,7 +528,7 @@ export function carbine(C: WCtx): void {
     scope(rc, kit, r * 0.4, y, 0, r * 0.075, r * 0.95, kit.glass);
     cbox(rc, kit.hull2, r * 1.32, -R * 1.13, 0, r * 1.6, R * 0.7, R * 1.9);
   } else if (spec.feed === 'drum' || spec.feed === 'belt' || spec.feed === 'saddle') {
-    const rad = r * (flak ? 0.32 : 0.226);
+    const rad = r * (flak ? 0.32 : C.mod.id === 'hmg' ? 0.31 : 0.226);
     for (const s of nb > 1 ? [-1, 1] : [1]) {
       const z = s * (w * 0.82 + rad * 0.35);
       jacket(p, kit.trim, rear - l * 0.21, rear + l * 0.26, 0, z * 0.55, rad * 1.4, Math.abs(z));
