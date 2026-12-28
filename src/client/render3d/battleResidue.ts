@@ -48,11 +48,11 @@ const scarFragment = /* glsl */ `
     float slope = dot(dir, sun.xz) * (2.0 * smoothstep(0.41, 0.53, d) - 1.0);
     float cover = (0.88 * floorK + lip * 0.47 + ash * 0.49) * (1.0 - smoothstep(0.76, 1.0, r));
     if (cover < 0.004) discard;
-    vec3 albedo = mix(vec3(0.024, 0.017, 0.013), tint * 0.34, lip);
+    vec3 albedo = mix(tint * 0.081 + vec3(0.017, 0.012, 0.008), tint * 0.42, lip);
     albedo *= max(0.1, 0.71 + grit + 0.37 * rough + slope * 1.2);
     float cinders = smoothstep(0.12, 0.34, grit + rough * 0.6) * exp(-age * 1.37);
     albedo += vec3(2.1, 0.32, 0.024) * cinders * floorK;
-    gl_FragColor = vec4(albedo, min(0.94, cover) * opacity);
+    gl_FragColor = vec4(albedo, min(0.81, cover) * opacity);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
   }

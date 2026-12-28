@@ -781,9 +781,18 @@ class Ribbons {
           vec3 A = iA.xyz, B = iB.xyz;
           vec3 d = B - A; float len = max(1e-4, length(d)); d /= len;
           float w = iA.w;
+          // Preserve the incandescent nose at B. At tactical distances a
+          // calibre-length slug vanishes between samples. Stretch just the
+          // copper tail, bounded by the round's size and five screen pixels.
+          float pixel = uPxK * length(cameraPosition - B);
+          if (iB.w > 0.5) {
+            float extra = clamp(5.0 * pixel - len, 0.0, min(0.64, len * 2.1));
+            A -= d * extra;
+            len += extra;
+          }
           vec3 P = mix(A, B, position.x);
           float dist = length(cameraPosition - P);
-          float wMin = uPxK * dist * 1.3;
+          float wMin = uPxK * dist * (iB.w > 0.5 ? 1.62 : 1.3);
           float we = max(w, wMin);
           vec3 side = normalize(cross(d, cameraPosition - P) + vec3(1e-5, 0.0, 0.0));
           // caps: stretch the quad past both ends by the width
@@ -791,7 +800,8 @@ class Ribbons {
           P += d * ext + side * position.y * we;
           vAlong = position.x * len + ext; vLen = len; vW = we;
           vV = position.y;
-          vCol = vec4(iC.rgb * min(1.0, w / we), 1.0);
+          float coverage = min(1.0, w / we);
+          vCol = vec4(iC.rgb * (iB.w > 0.5 ? sqrt(coverage) : coverage), 1.0);
           vHead = iB.w; vCore = iC.w;
           gl_Position = projectionMatrix * modelViewMatrix * vec4(P, 1.0);
         }`,
@@ -824,11 +834,25 @@ class Ribbons {
           // Tracer: short incandescent tip, narrowing copper-coloured wake.
           // Continuous beams keep a uniform inner filament.
           float tip = exp(-pow((1.0 - x) * 6.5, 2.0));
-          float k = mix(1.0, 0.14 + 0.84 * x * x + 0.76 * tip, vHead);
-          core *= mix(1.0, exp(-v2 * 45.0 * (1.0 - x)), vHead);
+          float k = mix(1.0, 0.09 + 0.91 * x * x + 0.76 * tip, vHead);
+          if (vHead > 0.5) {
+            // The head burns white against a coloured wake. Avoid a white
+            // line across the whole trajectory during massed volleys.
+            vec3 copper = vec3(0.96, 0.47, 0.19);
+            vec3 ion = vec3(0.39, 0.69, 1.0);
+            vec3 tint = mix(copper, ion, step(vCol.r, vCol.b));
+            vec3 tail = vCol.rgb * mix(tint, vec3(1.0), x * x);
+            float bright = max(tail.r, max(tail.g, tail.b));
+            float wake = exp(-v2 * (5.6 - 2.4 * x));
+            vec3 incandescence = mix(tail, vec3(bright), 0.22 + 0.64 * tip);
+            vec3 shot = incandescence * core * 1.64 + tail * wake * 0.65;
+            gl_FragColor = vec4(shot * cap * k, 1.0);
+            return;
+          }
+
           vec3 c = vCol.rgb * glow + mix(vCol.rgb, vec3(max(vCol.r, max(vCol.g, vCol.b))), 0.55) * core * 1.4;
           vec3 filament = mix(vCol.rgb, vec3(max(vCol.r, max(vCol.g, vCol.b))), 0.76);
-          c += filament * exp(-v2 * 95.0) * (0.36 + vHead * tip * 0.48);
+          c += filament * exp(-v2 * 95.0) * 0.36;
           if (vHead == 0.0 && vLen > 1.3) {
             // Sliding hot packets on long continuous beams, filtered at field zoom.
             float phase = vAlong * 6.7 - uTime * 33.0;
@@ -1840,6 +1864,14 @@ export class Fx3D {
         const heavy = kind === 'he', q = s * (heavy ? 1.27 : 1.05);
         this.gunFlash(x, y, z, nx, nz, q, 2, true, h * 0.72, heavy ? 1.04 : 1.31, 0.088);
         if (y < 2.6) this.pools.add(x + nx * q, z + nz * q, 0.05, q * 1.8, q * 3.6, 0.17, 0.42 * h, 0.18 * h, 0.06 * h);
+        // Break the pressure wake into separate lateral sheets that settle
+        // into the same moving air as the wreck plume and vehicle wash.
+        if (y < 2.6 && q > 0.45) {
+          for (const side of [-1, 1]) {
+            this.wake.add(x + nx * q, 0.14, z + nz * q, this.time, -q * 0.86,
+              q * (nx * 0.62 + px * side * 1.59), q * (nz * 0.62 + pz * side * 1.59), 1.27);
+          }
+        }
         // Brake jets peel backwards on either side. The soot rolls up as the gas loses momentum.
         for (let sign = -1; sign <= 1; sign += 2) {
           const vx = (px * sign - nx * 0.32) * q, vz = (pz * sign - nz * 0.32) * q;
