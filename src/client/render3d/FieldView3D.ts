@@ -1717,11 +1717,15 @@ export class FieldView3D implements BattleView {
         const tx = bx(back), ty = by(back), tz = bz(back);
         const ex = tx - rec.ex, ey = ty - rec.ey, ez = tz - rec.ez, d = Math.hypot(ex, ey, ez);
         if (d > 6) { rec.ex = tx; rec.ey = ty; rec.ez = tz; return; }
-        const step = sp / Math.max(0.35, lod);
-        const n = Math.min(10, Math.floor(d / step));
+        // Keep motor exhaust connected at tactical zoom. If the frame budget
+        // caps the samples, spread them across the full travelled segment.
+        const motor = kind === 'rocket' || kind === 'incend' || kind === 'missile' || kind === 'bigMissile';
+        const pitch = sp / Math.max(motor ? 0.8 : 0.35, lod);
+        const n = Math.min(10, Math.floor(d / pitch));
+        const step = n === 10 ? d / n : pitch;
         for (let i = 1; i <= n; i++) {
           const f = (i * step) / d;
-          this.fx.trail(rec.ex + ex * f, rec.ey + ey * f, rec.ez + ez * f, kind, size);
+          this.fx.trail(rec.ex + ex * f, rec.ey + ey * f, rec.ez + ez * f, kind, size, undefined, step);
         }
         if (n > 0) { const f = (n * step) / d; rec.ex += ex * f; rec.ey += ey * f; rec.ez += ez * f; }
       };
@@ -1733,7 +1737,7 @@ export class FieldView3D implements BattleView {
           const T = rec.tracer, w = st.rw * 0.6, tn = st.tint;
           const red = rec.team === 1 ? 0.85 : 1;
           const gk = st.fam === 'gatling' ? 0.6 + 0.4 * rec.k : 1;
-          const lum = (T ? 2.6 : 1.1) * gk;
+          const lum = (T ? 3.6 : 1.18) * gk;
           const r = tn[0] * lum, g = tn[1] * lum * red, bl = tn[2] * lum * red;
           if (FLASH.has(st.fam)) {
             // where the round ends: from the sim's progress since first seen (straight line, constant speed)
@@ -1746,13 +1750,13 @@ export class FieldView3D implements BattleView {
             const L = Math.max(0.1, Math.hypot(ex - sx, ez - sz0));
             if (st.fam === 'sniper' && !rec.laid) { rec.laid = true; this.fx.sniperShot(sx, sy, sz0, ex, rec.hEnd, ez, rec.team === 1); }
             const chunk = clamp(0.5 * L, 1.0, 4.5) / L; // fraction of the path the flash spans
-            const th = age / FLASH_T, tt = th - chunk;
+            const th = Math.max(0.24, age / FLASH_T), tt = th - chunk;
             if (tt < 1) {
               const a0 = Math.max(0, tt), a1 = Math.min(1, th);
               const fade = 1 - 0.5 * clamp(tt, 0, 1);
               const ax = lerp(sx, ex, a0), ay = lerp(sy, rec.hEnd, a0), az = lerp(sz0, ez, a0), hx = lerp(sx, ex, a1), hy = lerp(sy, rec.hEnd, a1), hz = lerp(sz0, ez, a1);
               // a wide warm glow under a hot core: the tracer reads as a glowing bolt, not a hairline
-              proj.round(ax, ay, az, hx, hy, hz, w * 3.2, r * fade * 0.35, g * fade * 0.3, bl * fade * 0.25);
+              proj.round(ax, ay, az, hx, hy, hz, w * (T ? 4.1 : 3.2), r * fade * 0.38, g * fade * 0.3, bl * fade * 0.25);
               proj.round(ax, ay, az, hx, hy, hz, w * 1.2, r * fade, g * fade, bl * fade);
             }
             break;
@@ -2476,13 +2480,13 @@ export class FieldView3D implements BattleView {
           break;
         }
         switch (st.fam) {
-          case 'mg': case 'gatling': fx.impact(e.x, yh, e.y, 0.1 + s * 0.4, true); break;
-          case 'twinmg': fx.impact(e.x, yh, e.y, 0.1 + s * 0.3, true); if (Math.random() < 0.35) fx.frostHit(e.x, yh, e.y, 0.15); break;
+          case 'mg': case 'gatling': fx.impact(e.x, yh, e.y, 0.1 + s * 0.4, true, tdx, tdz); break;
+          case 'twinmg': fx.impact(e.x, yh, e.y, 0.1 + s * 0.3, true, tdx, tdz); if (Math.random() < 0.35) fx.frostHit(e.x, yh, e.y, 0.15); break;
           case 'hmg': case 'sniper': case 'apc': fx.apHit(e.x, yh, e.y, tdx, tdz, s); break;
           case 'gauss': case 'rail': fx.apHit(e.x, yh, e.y, tdx, tdz, s, RAMPS.gauss); break;
           case 'shotgun': fx.pelletHit(e.x, yh, e.y); break;
           case 'flechette': fx.dartHit(e.x, yh, e.y, tdx, tdz); break;
-          case 'ac': fx.impact(e.x, yh, e.y, 0.1, true); break; // its 'explode' pops right after
+          case 'ac': fx.impact(e.x, yh, e.y, 0.1, true, tdx, tdz); break; // its 'explode' pops right after
           case 'flak': fx.flakHit(e.x, yh, e.y, tdx, tdz, s); break; // shrapnel from the burst beside it (drawn by 'explode')
           case 'plasma': case 'plasmaOrb': fx.plasmaHit(e.x, yh, e.y, s); break;
           case 'chain': case 'empOrb': fx.empHit(e.x, yh, e.y, s); break;
@@ -2496,7 +2500,7 @@ export class FieldView3D implements BattleView {
             else fx.grind(e.x, yh, e.y, s);
             break;
           }
-          default: fx.impact(e.x, yh, e.y, 0.1 + s * 0.35, true); break;
+          default: fx.impact(e.x, yh, e.y, 0.1 + s * 0.35, true, tdx, tdz); break;
         }
         break;
       }
