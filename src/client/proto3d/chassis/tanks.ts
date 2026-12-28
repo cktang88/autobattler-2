@@ -448,7 +448,21 @@ function colossus(c: ChassisCtx): ChassisOut {
       [1.362,.183,.43,.117,.424],[1.69,.111,.47,.257,.398],
       [1.979,.139,.369,.191,.315],[2.223,.157,.258,.079,.197],
     ]);
-    sight(b,kit,tip(2.057,.221,.263),.217*k,kit.armor2);
+    // Expose the sensor glass just beyond the tapered shell. A sprung
+    // cover shields the rangefinder while its adjustment axle stays clear.
+    sight(b,kit,tip(2.143,.287,.237),.228*k,kit.armor2);
+    weldedPlate(b,kit.shell,root,scale,[
+      [1.491,.376,.473,.093,.421],[1.667,.41,.531,.159,.395],
+      [1.907,.366,.489,.146,.331],[2.074,.339,.426,.093,.261],
+    ]);
+    const axis = s > 0 ? 'z' : '-z';
+    b.cylb(kit.mech,.109*k,.143*k,.016*k,tip(1.682,.271,.547),axis,16);
+    b.cylb(kit.joint,.078*k,.024*k,.008*k,tip(1.682,.271,.681),axis,12);
+    if (fine) {
+      b.cylb(kit.steel,.034*k,.017*k,.004*k,tip(1.682,.271,.701),axis,6);
+      const F = frame(tip(1.792,.502,.361),[.17,1,0],[1,-.17,-s*.265]);
+      armorPlate(b,kit,kit.armor,F,trapP(.203*k,.151*k,.19*k,.022*k),.018*k,{gap:.008*k});
+    }
     piston(b,kit,tip(.699,.416,.016),tip(1.857,.251,.164),.048*k,.61,fine);
     recessPanel(b,kit,frame(tip(.854,.725,.371),[.46,1,0]),.261*k,.211*k,.036*k,{slats:4});
     recessPanel(b,kit,frame(tip(-.74,.791,.032),[-.756,1,0]),
@@ -482,7 +496,7 @@ function colossus(c: ChassisCtx): ChassisOut {
   periscopes(b, kit, X(.929), deckY, -Z(.211), 3, 0.04 * k);
   jerryCans(b, kit, frame([(rX0 + rX1) / 2, y0 + 0.08 + rh, -Z(.309)], [0, 1, 0], [1, 0, 0]), 2, 0.08 * k);
   antenna(b, kit, rX0 + X(0.12), y0 + 0.08 + rh, -Z(.303), 1.0 * k, 0.009 * k, [-0.15, 0, 0]);
-  antenna(b, kit, X(-1.2), deckY, -Z(.299), 0.7 * k, 0.008 * k, [-0.1, 0, 0]);
+  antenna(b, kit, X(-1.2), deckY, -Z(.243), 0.7 * k, 0.008 * k, [-0.1, 0, 0]);
   b.decal(0.24 * k, 0.24 * k, X(.689), deckY + .004, Z(.034), atlasUV(1), 0);
   const deck = (x: number, z: number) => {
     const az = Math.abs(z);
