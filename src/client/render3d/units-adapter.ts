@@ -570,7 +570,7 @@ class Pool {
     this.meshes.forEach((im, j) => {
       if (!im) return;
       im.castShadow = on && this.tpl.castOk[j];
-      if (this.tpl.isBlob[j]) im.visible = !on;
+      im.visible = this.shown && (!this.tpl.isBlob[j] || !on);
     });
   }
 
@@ -582,6 +582,8 @@ class Pool {
       if (this.look !== 'normal' && this.tpl.isBlob[j]) { this.meshes.push(null as unknown as THREE.InstancedMesh); return; }
       const mat = this.look === 'normal' ? (src.material as THREE.Material) : this.look === 'wreck' ? wreckMat(src.material as THREE.Material) : lookMats[this.look];
       const im = new THREE.InstancedMesh(this.far && this.tpl.lo ? this.tpl.lo[j] : src.geometry, mat, cap);
+      // All motion is in the instance attributes. Skip local matrix recomposition.
+      im.matrixAutoUpdate = false;
       im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       im.setColorAt(0, new THREE.Color(1, 1, 1));
       im.instanceColor!.setUsage(THREE.DynamicDrawUsage);
@@ -605,11 +607,13 @@ class Pool {
   flush(): void {
     const n = this.rigs.length;
     if (n === 0) {
-      if (this.shown) { for (const m of this.meshes) if (m) m.count = 0; this.shown = false; }
+      if (this.shown) { for (const m of this.meshes) if (m) { m.count = 0; m.visible = false; } this.shown = false; }
       return;
     }
     if (n > this.cap) this.build(Math.max(16, this.cap * 2, n));
-    this.shown = true;
+    // Prewarmed cloak/wreck pools still participate in compileAsync (traverse),
+    // but should never enter any draw, outline or shadow list until populated.
+    if (!this.shown) { this.shown = true; this.applyShadow(this.minTier); }
     const meshes = this.meshes;
     for (let i = 0; i < n; i++) {
       const r = this.rigs[i];

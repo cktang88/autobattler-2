@@ -105,3 +105,23 @@ test('heavy recoil rocks only the suspended mass and settles at the same rate on
   };
   assert.ok(trace(1).distanceTo(trace(12)) < 1e-6);
 });
+
+test('empty prewarmed pools stay out of render lists, including across shadow tier changes', () => {
+  const layer = new UnitLayer();
+  const r = layer.acquire(D('test', 'scout', 'wheels', ['mg']), 0);
+  r.update(0);
+  const seen = () => layer.group.children.filter(m => m.visible);
+  layer.submit(r, 'normal'); layer.flush();
+  const n = seen().length;
+  assert.ok(n > 1);
+  assert.ok(layer.prewarm());
+  assert.equal(seen().length, n);
+  layer.setShadowTier(0);
+  assert.equal(seen().length, n - 1); // contact blob is now hidden
+  layer.flush();
+  layer.setShadowTier(Infinity);
+  assert.equal(seen().length, 0);
+  layer.submit(r, 'normal'); layer.flush();
+  assert.equal(seen().length, n);
+  layer.dispose();
+});
