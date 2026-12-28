@@ -78,6 +78,16 @@ function rotaryDrive(C: WCtx, big: boolean) {
         [0.56 * r, -0.078 * r, s * 0.427 * r], 0.063 * r, 0.063 * r, 8);
     }
   }
+  // Inspection flange around a sunken gearbox cover. The cover remains
+  // stationary while the shaft and barrel set run inside it.
+  const back = -1.04 * aft * r;
+  coil(p, kit.hull2, back, 0, 0, r * 0.139, r * 0.21, r * 0.095);
+  drum(p, kit.metal, back - r * 0.03, 0, 0, r * 0.128, r * 0.061, 14);
+  if (fine) for (let i = 0; i < 6; i++) {
+    const a = Math.PI * i / 3;
+    p.cyl(kit.steel, r * 0.017, r * 0.017, r * 0.029,
+      [back - r * 0.059, r * 0.174 * Math.sin(a), r * 0.174 * Math.cos(a)], 'x', 6);
+  }
   // Finned crown over a recessed oil cooler.
   jacket(p, kit.hull, -r * 0.91 * aft, r * 0.26, r * 0.319, 0, r * 0.14, r * 0.48);
   cbox(p, kit.trim, -r * 0.31 * aft, r * 0.389, 0, r * 0.63 * aft, r * 0.032, r * 0.334);
@@ -134,7 +144,7 @@ export function rotary(C: WCtx): void {
   sp.cyl(kit.joint, cr * 0.254, cr * 0.163, stations[1], [0, 0, 0], 'x', seg);
   for (const x of stations) {
     drum(sp, kit.metal, x - r * 0.07, 0, 0, cr * 0.408, r * 0.14, seg);
-    ring(sp, kit.joint, x, 0, 0, sweep * 0.913, sweep, r * 0.082, n * 3);
+    ring(sp, kit.hull2, x, 0, 0, sweep * 0.913, sweep, r * 0.082, n * 3);
   }
   for (let i = 0; i < n; i++) {
     const a = (i / n) * Math.PI * 2, y = Math.sin(a) * cr, z = Math.cos(a) * cr;
@@ -144,7 +154,11 @@ export function rotary(C: WCtx): void {
     sp.lathe(kit.joint, [[0, 0], [br * 1.29, 0], [br * 1.29, len * 0.22], [br, len * 0.28],
       [br * 0.86, crown], [0, crown]], [0, y, z], 'x', seg);
     hollowMuzzle(C, sp, crown, y, z, br * 1.139, len - crown, kit.metal, seg);
-    if (fine) ring(sp, kit.fitting, crown + br * 0.56, y, z, br * 1.09, br * 1.19, br * 0.4, 12);
+    if (fine) {
+      ring(sp, kit.fitting, crown + br * 0.56, y, z, br * 1.09, br * 1.19, br * 0.4, 12);
+      // Polished liner catches a small crescent of light at the open lip.
+      ring(sp, kit.steel, len - br * 0.033, y, z, br * 0.66, br * 0.846, br * 0.115, 12);
+    }
     for (const x of stations) {
       bx(sp, kit.metal, x, y * 0.61, z * 0.61, r * 0.077, br * 1.05, cr * 0.73, [-a, 0, 0]);
       sp.cyl(kit.fitting, br * 1.22, br * 1.18, r * 0.104, [x - r * 0.052, y, z], 'x', 10);

@@ -51,6 +51,23 @@ export function giantMount(t: Turret, kit: Kit, mod: ModuleDef, primary: boolean
       b.strut(kit.steel, [x, seat, side], [x + nose * 0.88, seat + height * 0.67, side], r * 0.056, r * 0.056, 8);
       cbox(b, kit.armor, rear, cap, side, r * 0.4, r * 0.2, r * 0.23);
       bx(b, kit.hazard, rear, cap + r * 0.102, side, r * 0.104, r * 0.018, r * 0.194);
+    } else if (mod.visual === 'gatling') {
+      // Keep the loader and its feed path open. Twin hydraulic cylinders
+      // lean into the outer bearing instead of boxing in the ammunition.
+      const a: [number, number, number] = [rear - r * 0.16, cap - r * 0.13, side];
+      const c: [number, number, number] = [x - r * 0.114, pin, lip];
+      const mid: [number, number, number] = [a[0] * 0.32 + c[0] * 0.68, a[1] * 0.32 + c[1] * 0.68, a[2] * 0.32 + c[2] * 0.68];
+      b.strut(kit.joint, a, mid, r * 0.092, r * 0.084, 12);
+      b.strut(kit.steel, mid, c, r * 0.055, r * 0.055, 10);
+      b.cylb(kit.hull, r * 0.109, r * 0.252, r * 0.018, [a[0], a[1], side - r * 0.126], 'z', 12);
+      if (geoDetail() >= 1) {
+        for (let k = 0; k < 6; k++) {
+          const angle = k * Math.PI / 3;
+          b.cyl(kit.steel, r * 0.014, r * 0.014, r * 0.018,
+            [x + r * 0.119 * Math.cos(angle), pin + r * 0.119 * Math.sin(angle), lip + s * r * 0.065],
+            s > 0 ? 'z' : '-z', 6);
+        }
+      }
     } else if (energy) {
       // Sloped ceramic capacitor jacket with a recessed heat exchanger.
       // Keep the charge indicator small and visible through the side port.
