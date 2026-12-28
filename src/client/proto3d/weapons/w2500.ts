@@ -331,6 +331,22 @@ function arcCannon(C: WCtx): void {
 }
 
 // ---- lens projector ------------------------------------------------------------------------------------------------
+function aperture(C: WCtx, tip: number, z: number, e: number, source: MatLike) {
+  const { rc, kit } = C;
+  const seg = geoDetail() >= 1 ? 24 : 12;
+  // Blackened inner baffle, rolled lip and a narrow illuminated annulus.
+  rc.lathe(kit.trim, [[0.37,-1.42],[0.78,-1.42],[0.97,-0.92],[0.98,-0.31],
+    [0.91,-0.12],[0.82,-0.12],[0.77,0],[0.66,0],[0.55,-0.42],[0.37,-0.48],[0.37,-1.42]]
+    .map(([r,x]): [number, number] => [r*e,x*e]), [tip,0,z], 'x', seg);
+  ring(rc, kit.steel, tip-e*0.31, 0, z, e*0.88, e, e*0.14, seg);
+  drum(rc, kit.glass, tip-e*0.67, 0, z, e*0.54, e*0.31, seg);
+  ring(rc, source, tip-e*0.34, 0, z, e*0.39, e*0.46, e*0.055, seg);
+  if (geoDetail() >= 1) for (const sign of [-1, 1]) {
+    cbox(rc, kit.panel, tip-e*0.92, 0, z+sign*e*0.95, e*0.94, e*0.53, e*0.19, e*0.06);
+    drum(rc, kit.fitting, tip-e*0.83, 0, z+sign*e*0.96, e*0.11, e*0.49, 8);
+  }
+}
+
 export function lens(C: WCtx): void {
   const { rc, kit, r, y0 } = C;
   const id = C.mod.id, n = C.nb, h = r * 0.55;
@@ -374,22 +390,14 @@ export function lens(C: WCtx): void {
       win(rc, kit, kit.glow, L * 0.6, e * 0.22, z + s * e * 0.7, L * 0.3, e * 0.28, s > 0 ? 'z+' : 'z-', 2, e * 0.12);
     }
     if (geoDetail() >= 1) ring(rc, kit.hazard, L * 0.76, 0, z, e * 0.57, e * 0.78, e * 0.11, 12);
-    // the emitter head: no dish. Four armoured petals (team top, dark sides, light belly) close round the barrel tip in
-    // a long angular square shroud, open at the corners and the mouth; inside, a pointed focusing crystal glows deep in
-    // the throat and its light leaks out through the corner slots
-    const hx = L * 0.8, hl = e * 1.7;
-    for (let q = 0; q < 4; q++) {
-      const a = (q * Math.PI) / 2, cy = Math.cos(a), cz = Math.sin(a);
-      const mat = q === 0 ? kit.hull : q === 2 ? kit.panel : kit.trim;
-      cbox(rc, mat, hx + hl / 2, cy * e * 0.78, z + cz * e * 0.78, hl, e * 0.3, e * 0.95, e * 0.08, [a, 0, 0], 0.86);
-      // a raked tooth at the front of each petal
-      cbox(rc, kit.trim, hx + hl + e * 0.12, cy * e * 0.86, z + cz * e * 0.86, e * 0.3, e * 0.22, e * 0.55, e * 0.05, [a, 0, 0], 0.5);
+    // A telescope with a stepped sunshade and an off-axis tracking optic.
+    const tip = L * 0.8 + e * 2;
+    aperture(C, tip, z, e * 0.93, kit.plasma);
+    if (id === 'laser') {
+      jacket(rc, kit.trim, L * 0.36, L * 0.81, e * 0.74, -e * 0.64, e * 0.66, e * 0.62);
+      scope(rc, kit, L * 0.48, e * 0.93, -e * 0.72, e * 0.31, L * 0.49, kit.glass);
     }
-    rc.lathe(kit.plasma, [[0, 0], [e * 0.42, e * 0.35], [e * 0.3, hl * 0.75], [0, hl * 0.95]], [hx + e * 0.05, 0, z], 'x', 6, [Math.PI / 6, 0, 0]);
-    if (!dt) rc.lathe(kit.trim, [[e * 0.45, 0], [e * 0.66, 0], [e * 0.66, e * 0.12], [e * 0.45, e * 0.12], [e * 0.45, 0]], [hx + hl * 0.45, 0, z], 'x', 8, [Math.PI / 8, 0, 0]);
-    ring(rc, kit.steel, hx + hl * 0.83, 0, z, e * 0.52, e * 0.79, e * 0.18, 12);
-    drum(rc, kit.glass, hx + hl * 0.71, 0, z, e * 0.56, e * 0.18, 12);
-    C.muzzle(L * 0.8 + e * 2.0, 0, z);
+    C.muzzle(tip, 0, z);
   }
   C.t.rate = n > 1 ? 0.4 : 0.5;
 }
@@ -461,56 +469,7 @@ export function cradle(C: WCtx): void {
 }
 
 // ---- flame projector -------------------------------------------------------------------------------------------------
-export function flame(C: WCtx): void {
-  const { p, rc, kit, r, y0 } = C;
-  const big = C.tier >= 4, h = r * 0.5;
-  const top = mechHousing(C, r * 1.6, r * 0.72, h, 0.5) - y0, lv = C.mh!.lv;
-  C.t.pitch.position.set(r * 0.5, y0 + h * 0.5, 0);
-  const napalm = C.mod.id === 'napalm';
-  const L = r * (big ? 1.94 : napalm ? 1.54 : 1.29), w = r * (big ? 0.36 : napalm ? 0.25 : 0.16), hh = r * 0.13;
-  if (big || napalm) for (const s of [-1, 1]) {
-    const z = s * w * 0.89;
-    drum(rc, kit.trim, L * 0.22, 0, z, hh * 0.56, L * 0.7, 10);
-    jacket(rc, kit.panel, L * 0.29, L * 0.79, 0, z, hh * 1.66, hh * 1.22, 0.54);
-    if (big) drum(rc, kit.steel, L * 0.68, -hh * 0.85, z, hh * 0.37, L * 0.31, 10);
-  }
-  // fuel cells riding the receiver: rounded tanks with a hot band, dark end caps, hoses running forward to the nozzle
-  const tR = r * (big ? 0.208 : lv ? 0.13 : 0.1), ty = top * 0.5 + tR * 0.75;
-  const tankLength = r * (big ? 1.51 : 0.62), tankX = r * (big ? -0.17 : -0.42);
-  for (const s of [-1, 1]) {
-    const zc = s * r * (big ? 0.465 : 0.2);
-    capsule(p, kit.hull2, tankX, ty, zc, tR, tankLength, 'x', 14);
-    ring(p, kit.hazard, tankX, ty, zc, tR * 0.85, tR * 1.04, r * 0.07, 14);
-    ring(p, kit.trim, tankX + tankLength * 0.29, ty, zc, tR * 0.7, tR * 1.06, r * 0.05, 14);
-    if (big) {
-      jacket(p, kit.hull, tankX - tankLength * 0.48, tankX + tankLength * 0.47, ty - tR * 0.79, zc, tR * 1.32, tR * 2.47);
-      ring(p, kit.steel, tankX - tankLength * 0.32, ty, zc, tR * 0.84, tR * 1.074, r * 0.085, 12);
-      drum(p, kit.trim, tankX + tankLength * 0.43, ty, zc, tR * 0.56, tR * 0.85, 12);
-      cable(p, kit.rubber, [tankX + tankLength * 0.51, ty, zc], [L * 0.49, 0, s * w], r * 0.058, [0, 0, s * r * 0.2], 6);
-    } else {
-      cable(p, kit.rubber, [-r * 0.12, ty, zc], [r * 0.05, hh * 0.9, s * w * 0.4], r * 0.03, [0, r * 0.05, s * r * 0.02], 4);
-    }
-  }
-  // nozzle: smooth rounded sections flaring flat and wide toward the mouth, a team armour plate over its top with a
-  // hot slot, a dark lower jaw plate, a hot mouth inside a dark lip, a pilot igniter under it
-  sloft(rc, kit.hull2, [[0, 1, 0.7], [L * 0.55, 0.9, 0.75], [L * 0.85, 0.72, 1.12], [L, 0.64, 1.38]].map(([x, a, c]) => rbox(x, 0, 0, hh * a, w * c, 16, 3)));
-  // A sliding purge valve exposes the preheated pilot channel.
-  C.travel = [-L * 0.134, 0, 0];
-  for (const s of [-1, 1]) drum(p, kit.joint, L * 0.075, hh * 1.04, s * w * 0.48, hh * 0.15, L * 0.621, 10);
-  sloft(C.action, kit.hull, [[0.22, 0.158, 0.635], [0.292, 0.273, 0.783],
-    [0.625, 0.244, 0.68], [0.692, 0.151, 0.572]].map(([x, a, b]) =>
-    rbox(x * L, hh * 1.043, 0, hh * a, w * b, 14, 3.04)));
-  cbox(p, kit.panel, L * 0.16, hh * 1.12, 0, L * 0.22, hh * 0.22, w * 1.1, hh * 0.08, undefined, 0.8);
-  win(C.action, kit, kit.hot, L * 0.48, hh * 1.30, 0, L * 0.26, w * 0.6, 'y', 1, hh * 0.15);
-  cbox(rc, kit.trim, L * 0.6, -hh * 0.8, 0, L * 0.5, hh * 0.32, w * 1.6, hh * 0.1);
-  bx(rc, kit.rubber, L + r * 0.004, 0, 0, r * 0.02, hh * 1.25, w * 2.65);
-  bx(rc, kit.hot, L + r * 0.012, 0, 0, r * 0.02, hh * 0.8, w * 2.3);
-  drum(rc, kit.trim, L * 0.8, -hh * 1.15, 0, r * 0.04, L * 0.18, 10);
-  rc.lathe(kit.lamp, [[0, 0], [r * 0.03, 0], [r * 0.03, r * 0.02], [0, r * 0.02]], [L * 0.98, -hh * 1.15, 0], 'x', 10);
-  C.muzzle(L + r * 0.05, 0, 0);
-  C.t.shot = 'flame';
-  C.t.rate = 0.12;
-}
+export { flame } from './flame.ts';
 
 // ---- pulse carbine (machine guns, autocannons, quad AA, scatterguns, flak, point defence, sniper) -----------------
 // Geometry is authored in ring radii. Feed type determines the silhouette of
@@ -551,7 +510,7 @@ export function carbine(C: WCtx): void {
   }
   for (let i = 0; i < rows; i++) for (let j = 0; j < cols; j++) {
     const y = (i - (rows - 1) / 2) * gap, z = (j - (cols - 1) / 2) * gap;
-    const L = barrel(C, rc, { len: r * spec.reach, rad: R, x0: r * 0.1, y, z, sleeve: sniper || spec.feed === 'belt',
+    const L = barrel(C, rc, { len: r * spec.reach, rad: R, x0: r * 0.1, y, z, sleeve: sniper || C.mod.id === 'autocannon',
       cap: sniper ? 48 : 32, brake: spec.brake });
     if (nb > 1) {
       rc.lathe(kit.trim, [[R, 0], [R * 1.54, 0], [R * 1.42, L * 0.171],
@@ -564,7 +523,7 @@ export function carbine(C: WCtx): void {
     if (C.mod.id === 'hmg') {
       // A heavy round water jacket with a bracketed return line.
       drum(rc, kit.trim, L * 0.1, 0, 0, R * 2.04, L * 0.59, 14);
-      drum(rc, kit.hull2, L * 0.13, 0, 0, R * 2.16, L * 0.46, 14);
+      drum(rc, kit.panel, L * 0.13, 0, 0, R * 2.16, L * 0.22, 14);
       band(rc, kit.steel, L * 0.63, 0, 0, R * 2.17, R * 0.69, 12);
       drum(rc, kit.metal, L * 0.1, 0, R * 2.14, R * 0.49, L * 0.53, 8);
     } else if (C.mod.id === 'ac20') {
@@ -587,6 +546,19 @@ export function carbine(C: WCtx): void {
   }
   // Feed mechanisms move in elevation, while only the breech and tube recoil.
   const rear = -l * 0.29;
+  // Offset sight opposite the feed, on a fixed elevation bracket. Keep
+  // the sight well clear of the reciprocating receiver.
+  if (['mg', 'hmg', 'ac20', 'autocannon', 'twinmg'].includes(C.mod.id)) {
+    const sy = body * 0.69, sz = -w * 0.81;
+    jacket(p, kit.trim, -l*0.48, l*0.19, body*0.32, sz*0.74, body*0.68, w*0.67);
+    sloft(p, kit.panel, [[-0.48,0.24],[-0.39,0.41],[0.06,0.39],[0.17,0.31]]
+      .map(([x,a])=>rbox(x*l,sy,sz,body*a,w*a*0.84,12,4)));
+    scope(p, kit, l*0.09, sy, sz, body*0.27, l*0.22, kit.glass);
+    if (geoDetail() >= 1) {
+      drum(p, kit.trim, -l*0.28, sy+body*0.36, sz, body*0.062, l*0.43, 8);
+      ring(p, kit.steel, l*0.25, sy, sz, body*0.19, body*0.29, l*0.05, 12);
+    }
+  }
   if (spec.feed === 'optic') {
     const y = R * 2.4 + r * 0.14;
     jacket(rc, kit.trim, r * 0.21, r * 0.96, y * 0.61, 0, y * 0.7, r * 0.15);
@@ -773,15 +745,27 @@ export function emitter(C: WCtx): void {
     drum(C.action, kit.metal, r * 0.3 + L * 0.68, sa * e * 1.32, ca * e * 1.32, e * 0.116, L * 0.164, 10);
     bx(C.p, core, r * 0.3 + L * 0.62, sa * e * 0.82, ca * e * 0.82, L * 0.5, e * 0.06, e * 0.16, rot);
   }
-  drum(rc, kit.metal, r * 0.48, 0, 0, e * 0.21, x - r * 0.51, 10);
-  ring(rc, kit.fitting, x - e * 0.14, 0, 0, e * 0.57, e * 1.09, e * 0.18, 12);
-  // the focus: a frame (a ring, a parabolic dish on the sonic pulser, a second crossed ring on the gravity gun) round a
-  // big glowing orb
-  if (v === 'sonic') rc.lathe(kit.panel, [[e * 0.3, 0], [e * 1.25, e * 0.45], [e * 1.12, e * 0.5], [e * 0.25, e * 0.12], [e * 0.3, 0]], [x - e * 0.3, 0, 0], 'x', SM);
-  else coil(rc, kit.trim, x, 0, 0, e * 0.72, e * 1.0, e * 0.24);
-  if (v === 'gravity') rc.lathe(kit.panel, [[e * 0.82, 0], [e * 0.95, 0], [e * 0.95, e * 0.12], [e * 0.82, e * 0.12], [e * 0.82, 0]], [x, 0, 0], 'y', SM, [0, 0, 0]);
-  rc.lathe(core, [[0, -e * 0.5], [e * 0.3, -e * 0.42], [e * 0.5, -e * 0.15], [e * 0.5, e * 0.15], [e * 0.3, e * 0.42], [0, e * 0.5]], [x + e * 0.05, 0, 0], 'x', SM);
-  C.muzzle(x + e * 0.6, 0, 0);
+  // Screen the feed with a tapered waveguide. Keep the bright face inside
+  // the bore so a bank of emitters never reads as a row of signal lamps.
+  const tip = x + e * 0.6;
+  drum(rc, kit.metal, r * 0.42, 0, 0, e * 0.45, x - r * 0.42, 14);
+  if (v === 'sonic') {
+    rc.lathe(kit.panel, [[0.33,-1.25],[0.74,-1.08],[1.32,-0.19],[1.3,0],[1.19,0],[0.45,-0.78],[0.33,-1.25]]
+      .map(([a,b]): [number, number] => [a*e,b*e]), [tip,0,0], 'x', 24);
+    drum(rc, kit.trim, x-e*0.46, 0, 0, e*0.56, e*0.45, 16);
+    ring(rc, core, x, 0, 0, e*0.29, e*0.36, e*0.08, 16);
+  } else {
+    aperture(C, tip, 0, e * (id === 'stungun' ? 0.86 : 1.09), core);
+    const tall = id === 'gravity' || id === 'empcannon';
+    const side = tall ? 1.03 : 0.67;
+    for (const sign of [-1, 1]) {
+      sloft(C.p, tall ? kit.hull : kit.panel, [[0.01,0.61,0.34],[0.23,1,0.48],[tall?0.57:0.74,0.87,0.38],[0.89,0.32,0.21]]
+        .map(([u,h,w])=>rbox(r*0.3+L*u,e*(tall?0:0.51),sign*e*side,e*h*(tall?1:0.54),e*w,12,3)));
+      if (geoDetail() >= 1) cable(C.p, kit.trim, [r*0.4,0,sign*e*side],
+        [x-L*0.16,0,sign*e*side],e*0.098,[0,-e*0.69,sign*e*0.55],7,8);
+    }
+  }
+  C.muzzle(tip, 0, 0);
   C.t.shot = v === 'sonic' || id === 'empcannon' ? 'orb' : 'beam';
   C.t.rate = v === 'heatray' ? 0.7 : id === 'stungun' ? 0.8 : id === 'empcannon' ? 1.3 : v === 'slowbeam' ? 1.0 : v === 'sonic' ? 1.1 : 1.2;
 }
