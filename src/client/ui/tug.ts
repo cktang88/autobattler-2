@@ -19,11 +19,11 @@ import { capBadges, renderDeckAnalysis } from './deckpanel.ts';
 import * as kit from './kit.ts';
 import { liveLine, liveUnitAt, placeTipAt, tipFor, zoomButtons } from './fieldtools.ts';
 import { createFpsMeter } from './fps.ts';
-import { drawPartIcon } from '../render/field.ts';
+import { drawDropFrame, drawPartIcon } from '../render/field.ts';
 import { MODULE_BY_ID } from '../../shared/parts.ts';
 import { weaponDps } from '../../shared/stats.ts';
 import { aiDeck, type AiDifficulty } from '../../shared/ai.ts';
-import { FIELD_H, FIELD_W, MAX_SPACING, STANDARD_FIELD, fmtMeters, hasSpacing, normSpacing, setField } from '../../shared/grid.ts';
+import { FIELD_H, FIELD_W, MAX_SPACING, STANDARD_FIELD, blockDims, fmtMeters, hasSpacing, normSpacing, setField } from '../../shared/grid.ts';
 import { TICK_RATE } from '../../shared/sim/types.ts';
 import { computeStats } from '../../shared/stats.ts';
 import {
@@ -887,15 +887,18 @@ export const tugMatchScreen: ScreenFn<{ name: 'tugmatch'; launch: TugLaunch }> =
   };
   const drawBlock = (d: Design, x: number, y: number, r: boolean, ok: boolean, alpha: number, sp = 0) => {
     const st = computeStats(d);
-    const fw = st.fw, fh = st.fh;
-    octx.fillStyle = ok ? `rgba(80, 220, 140, ${0.35 * alpha})` : `rgba(240, 80, 70, ${0.35 * alpha})`;
-    octx.strokeStyle = ok ? `rgba(120, 255, 170, ${alpha})` : `rgba(255, 110, 90, ${alpha})`;
-    octx.lineWidth = 1.5;
-    for (const c of blockCenters(me, d, x, y, r && st.squad > 1, normSpacing(st, sp))) {
-      quad(c.x - fw / 2, c.y - fh / 2, c.x + fw / 2, c.y + fh / 2);
+    const spacing = normSpacing(st, sp), rotated = r && st.squad > 1;
+    const { w, h } = blockDims(st, spacing, rotated);
+    const col = Math.round(x - w / 2), row = Math.round(y - h / 2);
+    if (col >= vis[2] || col + w <= vis[0] || row >= vis[3] || row + h <= vis[1]) return;
+    // Keep the formation readable without repeating the heading or the
+    // blocked symbol for every member. The frame matches dropError's bounds.
+    octx.fillStyle = ok ? `rgba(78, 255, 214, ${0.19 * alpha})` : `rgba(255, 105, 85, ${0.18 * alpha})`;
+    for (const c of blockCenters(me, d, x, y, rotated, spacing)) {
+      quad(c.x - st.fw * 0.4, c.y - st.fh * 0.4, c.x + st.fw * 0.4, c.y + st.fh * 0.4);
       octx.fill();
-      octx.stroke();
     }
+    drawDropFrame(octx, w2s, col, row, w, h, me, ok, alpha);
   };
   /** freshly dropped blocks: a ring that empties as their spawn freeze runs out, with the seconds left */
   const drawFrozen = () => {

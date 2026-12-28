@@ -93,6 +93,87 @@ export interface BoardOverlay {
   hover?: { col: number; row: number; size: number; w?: number; h?: number; valid: boolean } | null;
 }
 
+/** Use the same ground-projected brackets in 2D deployment and the Tug
+ * overlay. Draw in CSS pixels so the keyline stays thin at inspection zoom.
+ * A null side means inspection, where hostile red does not mean blocked. */
+export function drawDropFrame(
+  g: Ctx, project: (x: number, y: number) => { x: number; y: number },
+  x: number, y: number, w: number, h: number, side: Side | null, valid: boolean, alpha = 1,
+): void {
+  const corners = [project(x, y), project(x + w, y), project(x + w, y + h), project(x, y + h)];
+  const span = corners.map((p, i) => Math.hypot(corners[(i + 1) % 4].x - p.x, corners[(i + 1) % 4].y - p.y));
+  const size = Math.min(...span);
+  if (!(size > 0)) return;
+  const ink = valid ? side === null ? '#7cd6ff' : '#55ffd9' : '#ff7561';
+  g.save();
+  g.globalAlpha = alpha;
+  g.lineJoin = 'round';
+  g.lineCap = 'butt';
+  g.setLineDash([]);
+  g.beginPath();
+  g.moveTo(corners[3].x, corners[3].y);
+  for (const p of corners) g.lineTo(p.x, p.y);
+  g.closePath();
+  if (side !== null) { g.fillStyle = rgba(ink, valid ? 0.065 : 0.13); g.fill(); }
+  g.strokeStyle = rgba(ink, 0.45);
+  g.lineWidth = 1;
+  g.stroke();
+
+  // Stop each bracket before the next occupied cell tick. Skip tiny ticks
+  // when perspective compression would merge them into a solid line.
+  g.beginPath();
+  const center = project(x + w / 2, y + h / 2);
+  const arm = (i: number) => Math.min(span[i] * 0.27, 15, Math.max(4, span[i] / (i % 2 ? h : w) * 0.6));
+  for (let i = 0; i < 4; i++) {
+    const a = corners[i], b = corners[(i + 1) % 4];
+    const count = i % 2 ? h : w;
+    const pitch = span[i] / count;
+    const len = arm(i);
+    const dx = (b.x - a.x) / span[i], dy = (b.y - a.y) / span[i];
+    g.moveTo(a.x + dx * len, a.y + dy * len);
+    g.lineTo(a.x, a.y);
+    const prev = corners[(i + 3) % 4], back = span[(i + 3) % 4];
+    const reach = arm((i + 3) % 4);
+    g.lineTo(a.x + (prev.x - a.x) * reach / back, a.y + (prev.y - a.y) * reach / back);
+    if (pitch < 8 || size < 12) continue;
+    const sign = Math.sign(dx * (center.y - a.y) - dy * (center.x - a.x));
+    for (let j = 1; j < count; j++) {
+      const t = i > 1 ? count - j : j;
+      const p = i % 2 ? project(x + (i === 1 ? w : 0), y + t) : project(x + t, y + (i === 2 ? h : 0));
+      const tick = (j % 5 ? 2.6 : 4.6) * sign;
+      g.moveTo(p.x, p.y);
+      g.lineTo(p.x - dy * tick, p.y + dx * tick);
+    }
+  }
+  if (side !== null) {
+    const front = project(x + w / 2, side === 0 ? y : y + h);
+    const d = Math.max(0.001, Math.hypot(front.x - center.x, front.y - center.y));
+    const dx = (front.x - center.x) / d, dy = (front.y - center.y) / d;
+    const radius = clamp(size * 0.16, 4, 9);
+    const offset = valid ? 4 : 5 + radius * 0.65;
+    const cx = front.x + dx * offset, cy = front.y + dy * offset;
+    if (valid) {
+      g.moveTo(cx - dy * radius, cy + dx * radius);
+      g.lineTo(cx + dx * radius * 0.65, cy + dy * radius * 0.65);
+      g.lineTo(cx + dy * radius, cy - dx * radius);
+    } else {
+      const r = radius * 0.65;
+      for (const s of [-1, 1]) {
+        g.moveTo(cx - r, cy - s * r);
+        g.lineTo(cx + r, cy + s * r);
+      }
+    }
+  }
+  const weight = clamp(size / 12, 1.3, 2.3);
+  g.strokeStyle = 'rgba(3,13,22,0.88)';
+  g.lineWidth = weight + 1.8;
+  g.stroke();
+  g.strokeStyle = ink;
+  g.lineWidth = weight;
+  g.stroke();
+  g.restore();
+}
+
 interface USnap {
   x: number;
   y: number;
@@ -637,17 +718,6 @@ export class FieldView {
     this.stepCamera(dt);
     this.drawGround(!!overlay.showZone, 0, 0);
     const px = this.spritePx;
-    // hover footprint
-    const hv = overlay.hover;
-    if (hv) {
-      const col = hv.valid ? '#46e88a' : '#ff4a4a';
-      g.fillStyle = rgba(col, 0.22 + 0.06 * Math.sin(time * 6));
-      const hw = hv.w ?? hv.size, hh = hv.h ?? hv.size;
-      g.fillRect(hv.col, hv.row, hw, hh);
-      g.strokeStyle = rgba(col, 0.9);
-      g.lineWidth = 2 / this.k;
-      g.strokeRect(hv.col + 0.04, hv.row + 0.04, hw - 0.08, hh - 0.08);
-    }
     const poses: { u: BoardUnit; p: UnitPose; air: boolean }[] = [];
     const giants = new Map<string, number>();
     for (let i = 0; i < units.length; i++) {
@@ -715,6 +785,11 @@ export class FieldView {
     this.setScreen();
     for (const { u, p } of poses) if (u.level > 1 && !u.ghost) this.drawPips(u.x, u.y, boxHalf(u.design, p.angle).hy, u.level, 1);
     this.drawVignette();
+    const hv = overlay.hover;
+    if (hv) {
+      const side = units.find(u => u.ghost)?.side ?? null;
+      drawDropFrame(g, (x, y) => this.worldToScreen(x, y), hv.col, hv.row, hv.w ?? hv.size, hv.h ?? hv.size, side, hv.valid);
+    }
     this.drawScaleBar();
   }
 
