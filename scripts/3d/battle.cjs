@@ -1,0 +1,53 @@
+// Requires Playwright. Example: CHROMIUM=/usr/bin/chromium OUT=/tmp/war node scripts/3d/battle.cjs bastion
+// Set FRAMES for the number of ticks per angle, SEED and TICK for the engagement.
+// To use software Mesa on Linux, set MESA=1 EGL_PLATFORM=surfaceless LIBGL_ALWAYS_SOFTWARE=1.
+const { chromium } = require('playwright');
+const { buildSync } = require('esbuild');
+const fs = require('node:fs');
+const path = require('node:path');
+
+async function main() {
+  const out = process.env.OUT || 'battle-review';
+  const map = process.argv[2] || 'bastion';
+  const frames = Number(process.env.FRAMES || 4);
+  const seed = Number(process.env.SEED || 5), tick = Number(process.env.TICK || 350);
+  if (![frames, seed, tick].every(Number.isSafeInteger) || frames < 1 || tick < 0) throw Error('Invalid frame count, seed or tick');
+  const src = buildSync({
+    entryPoints: [path.join(__dirname, 'battle-scene.js')], bundle: true, format: 'esm', write: false,
+  }).outputFiles[0].text;
+  const browser = await chromium.launch({
+    executablePath: process.env.CHROMIUM,
+    args: process.env.MESA ? ['--use-gl=angle', '--use-angle=gl-egl', '--ignore-gpu-blocklist'] : [],
+  });
+  try {
+    const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+    const errors = [];
+    page.on('pageerror', e => errors.push(e.message));
+    page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+    await page.route('**/*', route => {
+      const file = new URL(route.request().url()).pathname;
+      if (file === '/') return route.fulfill({ body: '<!doctype html><body style="margin:0"><canvas style="width:100vw;height:100vh"></canvas>', contentType: 'text/html' });
+      if (file.startsWith('/assets/')) return route.fulfill({ path: path.join(__dirname, '../../public', file) });
+      return route.abort();
+    });
+    await page.goto('http://battle.test/');
+    await page.addScriptTag({ content: src, type: 'module' });
+    await page.waitForFunction(() => !!window.prepare, null, { timeout: 180000 });
+    const units = await page.evaluate(args => window.prepare(...args), [map, seed, tick]);
+    await page.waitForFunction(() => window.ready(), null, { timeout: 180000 });
+    await page.waitForLoadState('networkidle');
+    fs.mkdirSync(out, { recursive: true });
+    const results = [];
+    for (const zoom of [1, 2.6, 12]) {
+      for (let i = 0; i < frames; i++) {
+        const { stats, data } = await page.evaluate(z => window.capture(z), i ? null : zoom);
+        if (errors.length) throw Error(errors.join('\n'));
+        fs.writeFileSync(path.join(out, String(results.length).padStart(4, '0') + '.jpg'), Buffer.from(data.split(',')[1], 'base64'));
+        results.push(stats);
+        console.log(stats);
+      }
+    }
+    fs.writeFileSync(path.join(out, 'stats.json'), JSON.stringify({ map, seed, units, results }, null, 2));
+  } finally { await browser.close(); }
+}
+main().catch(e => { console.error(e); process.exitCode = 1; });
