@@ -329,64 +329,69 @@ function colossus(c: ChassisCtx): ChassisOut {
   const y0 = stance.y0;
   const X = (f: number) => f * kx, Z = (f: number) => f * kz;
   const G = 0.05 * k, deckY = y0 + .898, pTop = y0 + 1.081;
-  // ---- frame: dark keel the modules sit on (shows in every gap)
-  block(b, kit.mech, X(-0.1), y0, 0, X(3.13), Z(1.15), 0.3, { ch: 0.1 * k, bev: 0.03 * k, bot: 0.04 * k });
-  // ---- centre module (team colour)
-  const cX0 = X(-1.45), cX1 = X(1.15), cW = Z(1.04);
-  weldedPlate(b,kit.armor,[0,y0,0],[kx,1,kz],[
-    [-1.589,.099,.493,.496],[-1.268,.077,.898,.576],
-    [.833,.028,.898,.611],[1.156,.054,.792,.529],[1.596,.111,.394,.389],
+  // A narrow, dropped transmission tunnel beneath the two gun rings.
+  // Only the crossmembers at the bearing and the clutch tie all three
+  // hulls together. Leave an open passage beside each side of the bow.
+  const cX0 = X(-1.404), cX1 = X(1.061), cW = Z(.848);
+  const core: V3 = [0,y0,0], dims: V3 = [kx,1,kz];
+  weldedPlate(b,kit.mech,core,dims,[
+    [-1.557,.018,.339,.288],[-1.146,0,.461,.396],[-.173,.026,.346,.301],
+    [.741,.013,.489,.357],[1.283,.069,.236,.235],
   ]);
-  // Sloped cuirass joins the gun decks without obscuring the lower rails.
+  weldedPlate(b,kit.armor2,core,dims,[
+    [-1.476,.097,.721,.277],[-1.207,.041,.898,.429],[-.611,.056,.898,.423],
+    [-.327,.103,.544,.24],[.203,.131,.545,.242],[.528,.044,.898,.378],
+    [.902,.027,.898,.423],[1.319,.131,.701,.273],
+  ]);
+  const centreFit = c.mounts.find(m => Math.abs(m.z) < .4*kz && Math.abs(m.x) < X(.5));
+  if (centreFit) {
+    collar(b,kit,centreFit.x,deckY,centreFit.z,centreFit.r,y0+.406,20);
+  } else {
+    recessPanel(b,kit,frame([X(-.06),y0+.541,0],[0,1,0]),X(.478),Z(.318),.036*k,{slats:6});
+  }
   both(s => {
-    weldedPlate(b,kit.armor2,[0,y0,0],[kx,1,s*kz],[
-      [-1.444,.259,.562,.096,.452],[-1.113,.122,.821,.179,.487],
-      [.731,.126,.867,.183,.489],[1.342,.167,.665,.144,.459],
-      [1.756,.162,.349,.112,.422],
-    ]);
+    for (const x of [-.881,.359]) {
+      beam(b,kit.joint,[X(x),y0+.289,s*Z(.233)],[X(x-.153),y0+.247,s*Z(.943)],.222*k,.211*k);
+    }
+    piston(b,kit,[X(-.686),y0+.684,s*Z(.337)],[X(.472),y0+.597,s*Z(.333)],.061*k,.54,fine);
   });
   // Load-bearing outriggers continue into the front and rear track
   // guards. Low cut-outs between them expose the ram and final drive.
   both((s) => {
     const origin: V3 = [0, y0, 0], scale: V3 = [kx, 1, s * kz];
     weldedPlate(b, kit.mech, origin, scale, [
-      [-1.863, .028, .246, .237, .895], [-1.433, -.022, .313, .498, .93],
-      [.769, -.015, .287, .438, .965], [1.351, .06, .188, .236, .808],
-    ]);
-    weldedPlate(b, kit.armor2, origin, scale, [
-      [.699, .132, .251, .376, .778], [1.074, .063, .43, .436, .704],
-      [1.515, .086, .348, .214, .587], [1.857, .098, .187, .096, .428],
+      [-1.863,.028,.246,.174,.825],[-1.433,-.022,.313,.328,.967],
+      [.381,-.015,.287,.343,1.102],[.953,.06,.188,.132,1.267],
     ]);
     weldedPlate(b, kit.armor, origin, scale, [
       [-1.938, .174, .302, .217, .869], [-1.723, .124, .464, .365, .897],
       [-1.421, .13, .503, .371, .933], [-1.117, .082, .347, .227, .998],
     ]);
-    piston(b, kit, [X(1.016), y0+.39, s*Z(.637)], [X(1.711), y0+.222, s*Z(.524)], .047*k, .58, fine);
     recessPanel(b, kit, frame([X(-1.589), y0+.489, s*Z(.903)], [-.132,1,0]),
       .319*kx, .416*kz, .049*k, { slats: 5, frame: kit.armor2 });
   });
-  // Raking keel beyond the forward drives. The shallow split brow
-  // continues the angles of the two casemates into a narrow central prow.
-  const nX0 = cX1 + G, nX1 = X(2.61), nl = nX1 - nX0;
-  weldedPlate(b,kit.armor2,[0,y0,0],[kx,1,kz],[
-    [.889,.078,.735,.442],[1.338,.029,.642,.523],[1.942,.058,.412,.394],
-    [2.368,.091,.329,.274],[2.611,.199,.25,.123],
+  // A projecting armoured driver's cell runs between the outboard
+  // sensor booms. Its inboard cheeks turn under the glazed sight rail.
+  const nX0 = cX1 + G, nX1 = X(2.484), nl = nX1 - nX0;
+  weldedPlate(b,kit.mech,core,dims,[
+    [.781,.123,.741,.304],[1.273,.058,.684,.352],[1.803,.089,.459,.257],
+    [2.272,.158,.354,.173],[2.484,.202,.272,.099],
   ]);
   both(s => {
-    weldedPlate(b,kit.shell,[0,y0,0],[kx,1,s*kz],[
-      [.806,.326,.861,.154,.252],[1.264,.157,.789,.29,.304],
-      [1.548,.148,.647,.303,.326],[2.023,.169,.526,.217,.244],
-      [2.378,.216,.438,.132,.159],[2.568,.244,.359,.061,.092],
+    weldedPlate(b,kit.shell,core,[kx,1,s*kz],[
+      [.794,.409,.845,.123,.199],[1.212,.215,.799,.159,.201],
+      [1.612,.167,.619,.134,.17],[1.991,.168,.482,.112,.142],
+      [2.328,.192,.42,.077,.105],[2.48,.248,.307,.036,.072],
     ]);
-    beam(b,kit.joint,[X(1.417),y0+.289,s*Z(.604)],[X(2.481),y0+.269,s*Z(.208)],.055*k,.093*k);
-    cagedLamp(b,kit,frame([X(2.185),y0+.476,s*Z(.188)],[.248,1,0]),.071*k,fine);
+    beam(b,kit.joint,[X(1.265),y0+.363,s*Z(.362)],[X(2.318),y0+.269,s*Z(.179)],.038*k,.067*k);
+    cagedLamp(b,kit,frame([X(2.148),y0+.437,s*Z(.121)],[.18,1,0]),.061*k,fine);
   });
-  sight(b,kit,[X(2.432),y0+.306,0],.196*k,kit.armor2);
+  sight(b,kit,[X(2.312),y0+.323,0],.167*k,kit.armor2);
   // ---- rear engine module (dark), grilles on top, twin exhaust stacks out the back
-  const rX0 = X(-2.02), rX1 = cX0 - G, rl = rX1 - rX0, rh = 0.46;
-  block(b, kit.armor2, (rX0 + rX1) / 2, y0 + 0.08, 0, rl, Z(1.1), rh, { top: [0.9, 0.88], ch: 0.1 * k, bev: 0.03 * k });
+  const rX0 = X(-1.817), rX1 = cX0 - G, rl = rX1 - rX0, rh = 0.46;
+  block(b, kit.armor2, (rX0 + rX1) / 2, y0 + 0.08, 0, rl, Z(.894), rh, { top: [0.9, 0.88], ch: 0.1 * k, bev: 0.03 * k });
   recessPanel(b, kit, frame([(rX0 + rX1) / 2, y0 + 0.08 + rh, 0], [0, 1, 0]), rl * 0.6, Z(0.7), 0.03 * k, { slats: 5, frame: kit.armor2 });
-  both((s) => exhaustBox(b, kit, frame([rX0 + X(0.06), y0 + 0.3, s * Z(0.36)], [-1, 0, 0], [0, 0, 1]), 0.06 * k, fine));
+  both((s) => exhaustBox(b, kit, frame([rX0 + X(0.06), y0 + 0.3, s * Z(.278)], [-1, 0, 0], [0, 0, 1]), 0.06 * k, fine));
   towHooks(b, kit, frame([rX0 - 0.005, y0 + 0.2, 0], [-1, 0, 0], [0, 0, 1]), Z(0.7), 0.05 * k);
   // The single- and twin-gun variants share the same powertrain. A rear weapon or utility replaces
   // the top inspection hatch, never the lateral intake ducts.
@@ -404,54 +409,50 @@ function colossus(c: ChassisCtx): ChassisOut {
   }
   // Recessed driver compartment behind the raked nose. In a gun installation the front breech fills this volume.
   if (clear(X(1.418), 0, 0.25 * k)) {
-    block(b, kit.armor2, X(1.39), y0 + 0.432, 0, X(0.611), Z(0.718), 0.366,
+    block(b, kit.armor2, X(1.39), y0 + 0.432, 0, X(.602), Z(.523), 0.366,
       { top: [0.69, 0.8], shift: [-0.104 * k, 0], ch: 0.074 * k, bev: 0.027 * k });
     sight(b, kit, [X(1.4), y0 + 0.795, 0], 0.353 * k);
-    both((s) => b.box(kit.joint, X(0.295), 0.048 * k, Z(0.081), X(1.61), y0 + 0.489, s * Z(0.342), 0.012 * k, [0, 0, -0.67]));
+    both((s) => b.box(kit.joint, X(0.295), 0.048 * k, Z(0.081), X(1.61), y0 + 0.489, s * Z(.26), 0.012 * k, [0, 0, -0.67]));
   }
   // ---- side casemates (light container modules) over the flanks, carrying the side guns
   const side = c.mounts.filter((m) => Math.abs(m.z) > 0.4 * kz);
   const sx = side.length ? side[0].x : X(0.08), sz = side.length ? Math.abs(side[0].z) : Z(0.9);
   const hw = Z(0.4), zc = sz + Z(0.12), cl = X(1.9), cy0 = y0 + 0.1;
   both((s) => {
-    // Flank gunboats: high, broad saddles and two low sweeping bows with open channels beside the centre hull.
+    // Independent cantilevered laser-ranging booms. The dual shell
+    // sweeps away from the cannon barrels, then returns toward the bow.
     const root: V3 = [sx, cy0, s * zc], scale: V3 = [kx, 1, s * kz];
-    weldedPlate(b, kit.armor2, root, scale, [
-      [-1.236, 0.022, 0.24, 0.179, 0.063], [-0.879, -0.032, 0.401, 0.357],
-      [-0.29, -0.051, 0.428, 0.428], [0.599, -0.033, 0.396, 0.422, 0.02],
-      [1.055, 0.034, 0.344, 0.319, 0.107], [1.394, 0.102, 0.227, 0.178, 0.136],
-    ]);
-    weldedPlate(b, kit.shell, root, scale, [
-      [-1.018, 0.152, 0.387, 0.246], [-0.781, 0.126, 0.544, 0.383],
-      [-0.504, 0.102, 0.593, 0.417], [0.473, 0.108, 0.593, 0.446],
-      [0.805, 0.137, 0.532, 0.398, 0.035], [1.046, 0.17, 0.436, 0.328, 0.094],
-      [1.334, 0.216, 0.332, 0.228, 0.127], [1.455, 0.22, 0.277, 0.152, 0.142],
-    ]);
-    weldedPlate(b, kit.armor, root, scale, [
-      [-0.869, 0.419, 0.52, 0.225], [-0.579, 0.467, 0.64, 0.335],
-      [0.497, 0.468, 0.64, 0.377], [0.882, 0.411, 0.555, 0.332, 0.048],
-      [1.243, 0.311, 0.388, 0.209, 0.127],
-    ]);
-    block(b, kit.joint, sx + X(1.371), cy0 + 0.151, s * (zc + Z(0.132)), X(0.166), Z(0.432), 0.118, { ch: 0.057 * k, bev: 0.019 * k });
-    pbox(b, kit.lamp, X(0.027), 0.046, Z(0.237), sx + X(1.452), cy0 + 0.208, s * (zc + Z(0.132)));
-    // Inclined fixed turret breastworks wrap the forward side of each
-    // race and taper into a covered smoke bank above the track guard.
+    const tip = (x:number,h:number,z:number): V3 => [sx+X(x),cy0+h,s*(zc+Z(z))];
     weldedPlate(b,kit.mech,root,scale,[
-      [-1.073,.319,.482,.203],[-.672,.296,.821,.406],
-      [.368,.388,.827,.456],[1.028,.301,.483,.342,.056],
+      [-1.169,.069,.388,.148,.025],[-.683,-.057,.653,.276],
+      [.258,-.021,.704,.385],[.852,.081,.462,.252,.234],
+      [1.474,.132,.318,.178,.348],[2.078,.163,.274,.103,.214],
+    ]);
+    weldedPlate(b,kit.shell,root,scale,[
+      [-.607,.093,.507,.299],[-.316,.088,.638,.423],
+      [.377,.094,.631,.372,.047],[.987,.159,.487,.283,.274],
+      [1.531,.118,.406,.218,.401],[1.832,.19,.387,.132,.351],
     ]);
     weldedPlate(b,kit.armor,root,scale,[
-      [-1.167,.316,.513,.172,-.018],[-.723,.358,.904,.351,-.035],
-      [-.376,.387,.981,.456,-.031],[.392,.392,.981,.487,-.027],
-      [.71,.43,.821,.437],[1.031,.329,.658,.351,.049],
-      [1.538,.205,.318,.191,.082],
+      [-.966,.244,.545,.166,.069],[-.656,.293,.893,.339,.033],
+      [-.291,.201,.981,.428,-.059],[.284,.221,.981,.414,-.052],
+      [.643,.293,.849,.311,.016],[.963,.279,.526,.219,.21],
     ]);
+    // The upper knuckle carries an angled service door and the armoured
+    // rangefinder nose is isolated from the main beam by a black gasket.
     weldedPlate(b,kit.armor2,root,scale,[
-      [.456,.517,.812,.186,.212],[.683,.459,.841,.235,.211],
-      [1.257,.254,.526,.233,.179],[1.597,.186,.267,.096,.104],
+      [.449,.461,.732,.157,.284],[.667,.434,.82,.227,.319],
+      [1.082,.246,.617,.215,.419],[1.471,.263,.458,.159,.461],
     ]);
-    recessPanel(b,kit,frame([sx-X(.859),cy0+.801,s*zc],[-.63,1,0]),
-      X(.253),Z(.365),.038*k,{slats:5,frame:kit.armor2});
+    weldedPlate(b,kit.armor,root,scale,[
+      [1.362,.183,.43,.117,.424],[1.69,.111,.47,.257,.398],
+      [1.979,.139,.369,.191,.315],[2.223,.157,.258,.079,.197],
+    ]);
+    sight(b,kit,tip(2.057,.221,.263),.217*k,kit.armor2);
+    piston(b,kit,tip(.699,.416,.016),tip(1.857,.251,.164),.048*k,.61,fine);
+    recessPanel(b,kit,frame(tip(.854,.725,.371),[.46,1,0]),.261*k,.211*k,.036*k,{slats:4});
+    recessPanel(b,kit,frame(tip(-.74,.791,.032),[-.756,1,0]),
+      X(.212),Z(.308),.037*k,{slats:5,frame:kit.armor2});
     const ox = s * (zc + hw);
     // Raised access panels and a recoil channel on the long track decks.
     if (clear(sx, s * zc, .405 * k)) {
@@ -462,7 +463,7 @@ function colossus(c: ChassisCtx): ChassisOut {
       recessPanel(b, kit, frame([sx+X(.011),cy0+1.085,s*zc], [0,1,0]), X(.568), Z(.256), .039*k, { slats: 6 });
     }
     // Reinforced forward third, slotted heat exchanger aft and a dropped hydraulic sponson.
-    applique(b, kit, [sx + cl * 0.185, cy0 + 0.388, ox], cl * 0.59, 0.492 * k, 0.115 * k, 2);
+    applique(b, kit, [sx + cl * .047, cy0 + .379, ox], cl * .358, .398 * k, 0.115 * k, 2);
     recessPanel(b, kit, frame([sx - cl * 0.268, cy0 + 0.29, ox], [0, 0, s]), cl * 0.245, 0.245 * k, 0.035 * k, { frame: kit.armor2, slats: 5 });
     const pod = sx - cl * 0.52;
     block(b, kit.mech, pod, cy0 + 0.04, s * zc, 0.58 * kx, hw * 1.52, 0.4 * k, { ch: 0.07 * k });
@@ -472,17 +473,17 @@ function colossus(c: ChassisCtx): ChassisOut {
     // connectors to the centre module: two dark beams and a ram in the gap
     for (const bx of [sx - cl * 0.3, sx + cl * 0.25]) beam(b, kit.mech, [bx, y0 + 0.3, s * cW * 0.45], [bx, y0 + 0.3, s * (zc - hw + 0.02)], 0.09 * k, 0.12 * k);
     piston(b, kit, [sx - cl * 0.05, y0 + 0.46, s * cW * 0.47], [sx - cl * 0.05, y0 + 0.5, s * (zc - hw * 0.9)], 0.025 * k, 0.5, fine);
-    smokeLaunchers(b, kit, frame([sx + cl * 0.46, pTop-.256, s * (zc + hw * 0.5)], [0, 1, 0], [Math.cos(0.45), 0, s * Math.sin(0.45)]), 3, 0.028 * k);
+    smokeLaunchers(b, kit, frame([sx + cl * .343, pTop-.251, s * (zc + hw * .322)], [0, 1, 0], [Math.cos(0.45), 0, s * Math.sin(0.45)]), 3, 0.028 * k);
   });
   ladder(b, kit, [sx - cl * 0.36, 0.05, -(zc + hw) - 0.03 * k], [sx - cl * 0.36, pTop, -(zc + hw) - 0.03 * k], 0.13 * k, [1, 0, 0], [0, 0, -1], 0.03 * k);
   monarchEngines(c,y0,k);
   // ---- deck kit: driver's hatch front-left, antennas + jerry cans left rear
-  crewHatch(b, kit, frame([X(0.9), deckY, -Z(0.26)], [0, 1, 0]), 0.08 * k, fine);
-  periscopes(b, kit, X(1.02), deckY, -Z(0.26), 3, 0.04 * k);
-  jerryCans(b, kit, frame([(rX0 + rX1) / 2, y0 + 0.08 + rh, -Z(0.44)], [0, 1, 0], [1, 0, 0]), 2, 0.08 * k);
-  antenna(b, kit, rX0 + X(0.12), y0 + 0.08 + rh, -Z(0.46), 1.0 * k, 0.009 * k, [-0.15, 0, 0]);
-  antenna(b, kit, X(-1.2), deckY, -Z(0.4), 0.7 * k, 0.008 * k, [-0.1, 0, 0]);
-  b.decal(0.24 * k, 0.24 * k, X(0.4), deckY + 0.004, Z(0.3), atlasUV(1), 0);
+  crewHatch(b, kit, frame([X(.813), deckY, -Z(.231)], [0, 1, 0]), 0.08 * k, fine);
+  periscopes(b, kit, X(.929), deckY, -Z(.211), 3, 0.04 * k);
+  jerryCans(b, kit, frame([(rX0 + rX1) / 2, y0 + 0.08 + rh, -Z(.309)], [0, 1, 0], [1, 0, 0]), 2, 0.08 * k);
+  antenna(b, kit, rX0 + X(0.12), y0 + 0.08 + rh, -Z(.303), 1.0 * k, 0.009 * k, [-0.15, 0, 0]);
+  antenna(b, kit, X(-1.2), deckY, -Z(.299), 0.7 * k, 0.008 * k, [-0.1, 0, 0]);
+  b.decal(0.24 * k, 0.24 * k, X(.689), deckY + .004, Z(.034), atlasUV(1), 0);
   const deck = (x: number, z: number) => {
     const az = Math.abs(z);
     if (az > zc - hw && az < zc + hw && x > sx - cl / 2 && x < sx + cl / 2) return pTop;
