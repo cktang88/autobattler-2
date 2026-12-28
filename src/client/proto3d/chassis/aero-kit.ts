@@ -125,23 +125,40 @@ export function soot(b: Bld, kit: Kit, F: Fuse, x0: number, x1: number, z: numbe
  *  frame = frame material (default shell, i.e. painted like the fuselage). */
 export function canopy(b: Bld, kit: Kit, x0: number, x1: number, yb: number, w: number, h: number, o: { bows?: number; frame?: MatLike; rake?: number; cz?: number } = {}): void {
   const L = x0 - x1, rake = o.rake ?? 0.32, cz = o.cz ?? 0;
-  const sec = (x: number, s: number, hh: number, ww = w): V3[] => [[x, yb, cz - ww], [x, yb, cz + ww], [x, yb + hh * 0.58, cz + ww * 0.86 * s + ww * (1 - s) * 0.5], [x, yb + hh, cz + ww * 0.42 * s], [x, yb + hh, cz - ww * 0.42 * s], [x, yb + hh * 0.58, cz - ww * 0.86 * s - ww * (1 - s) * 0.5]];
-  const prof: [number, number, number][] = [[0, 0.05, 0.7], [rake, 1, 1], [0.62, 0.96, 1], [0.86, 0.7, 0.92], [1, 0.12, 0.8]];
-  b.loft(kit.glass, prof.map(([f, hh, ww]) => sec(x0 - f * L, 1, h * hh, w * ww)));
-  const fm = o.frame ?? kit.shell;
-  const hoop = (f: number, hh: number, ww: number, t: number) => {
-    const x = x0 - f * L;
-    b.loft(fm, [sec(x + t / 2, 1, h * hh + 0.006, w * ww + 0.005), sec(x - t / 2, 1, h * hh + 0.006, w * ww + 0.005)]);
+  // A rounded laminated shell over an opaque armoured coaming. The
+  // hoops sample the actual canopy surface at both lips, so the struts
+  // follow the glass even where the rear deck narrows.
+  const fine = geoDetail() >= .8;
+  const prof: [number, number, number][] = [
+    [0,.053,.63],[rake*.52,.63,.87],[rake,.95,.97],[(rake+.66)*.5,1,1],
+    [.72,.955,.979],[.867,.688,.871],[1,.097,.697],
+  ];
+  const sec = (f:number, rise = 0): V3[] => {
+    let i = 1;
+    while (i < prof.length-1 && f > prof[i][0]) i++;
+    const p = prof[i-1], q = prof[i], k = (f-p[0])/(q[0]-p[0]);
+    const hh = h*(p[1]+(q[1]-p[1])*k)+rise, ww = w*(p[2]+(q[2]-p[2])*k)+rise;
+    const side = (s:number): V3[] => {
+      const point = (a:number,b:number): V3 => [x0-f*L,yb+a*hh,cz+s*ww*b];
+      return fine ? [point(0,1),point(.38,.957),point(.71,.79),point(.908,.526),point(1,.21)]
+        : [point(0,1),point(.71,.79),point(1,.21)];
+    };
+    return [...side(1), ...side(-1).reverse()];
   };
-  const t = Math.max(0.008, L * 0.035);
-  hoop(rake, 1, 1, t * 1.3);
+  b.loft(kit.glass,prof.map(([f]) => sec(f)));
+  const fm = o.frame ?? kit.shell;
   const n = o.bows ?? 1;
-  for (let i = 1; i <= n; i++) { const f = rake + ((0.86 - rake) * i) / (n + 1); hoop(f, 0.98 - (f - 0.6) * 0.6 * +(f > 0.6), 1, t); }
-  const crest = prof.map(([f, hh]) => [x0 - f * L, yb + h * hh, cz] as V3);
-  for (let i = 1; i < crest.length; i++) b.strut(fm, crest[i-1], crest[i], t * 0.4, t * 0.4, 5);
-  for (const s of [-1, 1]) {
-    const sill = prof.map(([f,,ww]) => [x0 - f * L, yb, cz + s * w * ww] as V3);
-    for (let i = 1; i < sill.length; i++) b.strut(kit.joint, sill[i-1], sill[i], t * 0.7, t * 0.7, 5);
+  for (let i = 0; i <= n; i++) {
+    const f = rake + (.928-rake)*i/(n+1), t = i ? .013 : .02;
+    if (fine) b.loft(kit.mech,[sec(f-t*1.62,h*.026),sec(f+t*1.62,h*.026)]);
+    b.loft(fm,[sec(f-t,h*.052),sec(f+t,h*.052)]);
+  }
+  b.loft(kit.armor2,[sec(.863,h*.037),sec(.931,h*.045),sec(1,h*.029)]);
+  if (!fine) return;
+  for (const s of [-1,1]) {
+    const sill = prof.map(([f,,ww]) => [x0-f*L,yb,cz+s*w*ww] as V3);
+    for (let i = 1; i < sill.length; i++) b.strut(kit.joint,sill[i-1],sill[i],h*.07,h*.07,6);
+    b.cylb(kit.fitting,h*.066,L*.18,h*.014,[x0-L*.752,yb,cz+s*w*.98],'x',10);
   }
 }
 
