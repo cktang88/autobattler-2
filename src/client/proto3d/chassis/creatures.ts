@@ -1,20 +1,7 @@
 import { director, intercooler } from './field-kit.ts';
-// Creature-machine hulls (mechanical, not literal animals; think salvage-robot fauna and droid crawlers), built with the
-// hard-surface kit (chassis/hs-kit.ts) and its organic extension (chassis/hs-kit-organic.ts): dark structural cores,
-// separate armour with real thickness on shadow gaps, exposed joint drums, rams and sinew cables, parts in named slots.
-//   * Bunker Crawler (crab):  a heavy crab carapace twisting on a leg hub (mech torso mode): overlapping armour bands,
-//                             a bone crest, a wedge head with mandibles, and its two medium guns as the pincers: each sits
-//                             sunk in an armoured claw cradle between a hooked lower finger and an arching upper thumb.
-//   * Tailgun Crawler (scorpion): a long armadillo of shingled carapace bands with a wedge prow; a box-section crane
-//                             boom on lift rams rises from mid-back and arches over the rear to cradle the heavy weapon;
-//                             two pincer arms out front.
-//   * Saucer Disc (saucer):   a disc with a ring of separate armour petals over a glowing rim band, a raised turret
-//                             plateau and a ribbed cockpit canopy; on legs it becomes a tripod.
-//   * Landtrain (centipede):  an articulated armoured train: a locomotive (hood, cab, plough on rams, caged lamps), four
-//                             plated gun cars that sway on their couplers (animated groups), and a caboose.
-// Shared helpers: superellipse-plan shells (planRing / shell) and forward-reaching manipulator arms (reachArmHS) whose
-// wrist housing carries a weapon; melee weapons get an open jaw so the tool reads as a claw at the end of an arm.
-
+import { mantle } from './capital.ts';
+// Armored carriers. Dimensions in each turret frame are tied to mountgeo.ts.
+// Mechanical details on the fixed chassis sit below the rotating stations.
 import * as THREE from 'three';
 import { aim, Bld, ellRing, mtx, slabGeo, strutGeo, type MatLike, type P2, type V3 } from '../geo.ts';
 import type { Kit } from '../materials.ts';
@@ -147,37 +134,9 @@ export function reachArmHS(b: Bld, kit: Kit, side: number, sh: V3, el: V3, wr: V
 
 // ---- Bunker Crawler ---------------------------------------------------------------------------------------------------
 
-/** outward wall faces of an octagonal plan ring (planRing n=8) at heights y0..y1: centre, outward normal, edge vector */
-function ringFaces(cx: number, cz: number, rxF: number, rxB: number, rz: number, y0: number, y1: number, n = 8, pw = 2): { c: V3; n: V3; e: V3; w: number }[] {
-  const r = planRing(cx, 0, cz, rxF, rxB, rz, n, pw);
-  const out: { c: V3; n: V3; e: V3; w: number }[] = [];
-  for (let i = 0; i < n; i++) {
-    const a = r[i], q = r[(i + 1) % n];
-    const e: V3 = [q[0] - a[0], 0, q[2] - a[2]], w = Math.hypot(e[0], e[2]);
-    const c: V3 = [(a[0] + q[0]) / 2, (y0 + y1) / 2, (a[2] + q[2]) / 2];
-    let nn: V3 = [e[2] / w, 0, -e[0] / w];
-    if (nn[0] * (c[0] - cx) + nn[2] * (c[2] - cz) < 0) nn = [-nn[0], 0, -nn[2]];
-    out.push({ c, n: nn, e, w });
-  }
-  return out;
-}
-
-const XA: V3 = [1, 0, 0];
 const pbox = tbox;
-/** flat plate in the x-y plane (a pincer blade / fin): poly in world (x, y), thickness th centred on z */
-function fin(b: Bld, mat: MatLike, poly: P2[], z: number, th: number): void {
-  const g = slabGeo(poly, th, Math.min(th * 0.3, 0.02));
-  b.g(g, mat, new THREE.Matrix4().makeTranslation(0, 0, z + th / 2).multiply(new THREE.Matrix4().makeRotationX(-Math.PI / 2)));
-}
-
 function bunkerCrawler(c: ChassisCtx): ChassisOut {
-  // Built round its two medium guns (1.5 cells each, the same on every hull): the guns ARE its pincers. A low leg hub
-  // (or a dark drive block) carries a heavy carapace that twists with the guns (mech torso mode): overlapping armour
-  // bands stepping up to a bone dorsal crest, a wedge head with a glowing visor V and mandibles between the claws, and at
-  // each front corner a massive claw: a shoulder drum, an armoured cradle the gun sinks into (the pod's ring sunk, the
-  // main gun with a matching lip), an outer cheek plate and two hooked pincer blades (a lower finger under the barrel, an
-  // upper thumb arching over the outer side) so each gun sits in a grasping claw. The light slot rides the crest (gun or
-  // utility). Top-down: a wide crab shell with two big gun claws thrust forward.
+  // Independent lower carriage and traversing twin gun yoke.
   const { b, kit, stance, L, W } = c;
   const k = Math.min(L / 2, W / 3); // authored at art 3 wide x 2 long
   const fine = fineFor(c.S);
@@ -213,62 +172,35 @@ function bunkerCrawler(c: ChassisCtx): ChassisOut {
   const build = (t: Bld, heroR: number, podR: number[]): V3[] => {
     const rOf = (i: number) => (i === ts.hero ? heroR : podR[ts.pods.indexOf(i)] ?? 0.75 * k / 2);
     t.cylb(kit.mech, 0.46 * k, 0.06 * k, 0.012 * k, [0, -0.02 * k, 0], 'y', 16);
-    // dark core and the overlapping carapace bands (team / dark team), side skirts dropping over the hub
-    block(t, kit.mech, -0.12 * k, 0.02 * k, 0, 1.5 * k, 1.36 * k, 0.5 * k, { top: [0.84, 0.8], ch: 0.3 * k, bev: 0.02 * k });
-    shingles(t, [kit.armor, kit.armor2], 0.52 * k, -1.02 * k, 4, 0.07 * k, (f) => [(0.78 + 0.16 * Math.sin(Math.PI * f)) * k, (0.26 + 0.1 * Math.sin(Math.PI * f)) * k, (0.38 + 0.16 * Math.sin(Math.PI * Math.min(1, f * 1.4))) * k], { cols: 5, pw: 1.6, drop: 0.28 * k, lift: 0.09 * k });
-    // bone dorsal crest with a glowing seam, and the light-slot plinth on it
-    block(t, kit.shell, -0.22 * k, 0.74 * k, 0, 0.9 * k, 0.32 * k, crest - 0.74 * k, { top: [0.7, 0.6], shift: [-0.06 * k, 0], ch: 0.08 * k, bev: 0.02 * k });
-    both((s) => pbox(t, kit.plasma, 0.6 * k, 0.03 * k, 0.03 * k, -0.24 * k, 0.8 * k, s * 0.17 * k));
-    if (!ts.armed(2)) block(t, kit.mech, -0.1 * k, crest - 0.04 * k, 0, 0.42 * k, 0.42 * k, 0.05 * k, { ch: 0.1 * k, bev: 0.01 * k });
-    else block(t, kit.armor2, -0.1 * k, crest - 0.2 * k, 0, 0.6 * k, 0.56 * k, 0.16 * k, { top: [0.9, 0.9], ch: 0.12 * k, bev: 0.015 * k });
-    // the head between the claws: a dark team wedge, a V of hot visor slits, a lamp eye, mandibles under it
-    block(t, kit.armor2, 0.62 * k, 0.04 * k, 0, 0.5 * k, 0.6 * k, 0.4 * k, { top: [0.45, 0.72], shift: [-0.08 * k, 0], ch: 0.12 * k, bev: 0.02 * k, bot: 0.02 * k });
-    both((sd) => pbox(t, kit.hot, 0.03 * k, 0.03 * k, 0.16 * k, 0.86 * k, 0.28 * k, sd * 0.09 * k, [0, sd * 0.5, -sd * 0.35]));
-    t.cyl(kit.lamp, 0.03 * k, 0.03 * k, 0.03 * k, [0.875 * k, 0.2 * k, 0], 'x', 8);
-    if (fine) mandibles(t, kit, [0.82 * k, 0.06 * k, 0], 0.3 * k, 0.035 * k, 0.12 * k, 0.4);
-    // rear: abdomen plate over a glowing vent stack, twin exhausts
-    block(t, kit.mech, -1.0 * k, 0.04 * k, 0, 0.3 * k, 0.9 * k, 0.36 * k, { top: [0.8, 0.9], ch: 0.08 * k, bev: 0.015 * k });
-    for (const f of [0.14, 0.26]) pbox(t, kit.plasma, 0.02 * k, 0.04 * k, 0.6 * k, -1.16 * k, f * k, 0);
-    both((s) => t.cyl(kit.hot, 0.045 * k, 0.045 * k, 0.015 * k, [-1.06 * k, 0.42 * k, s * 0.3 * k], 'y', 8));
-    // Flared cheek mantles follow the tilt of the upper shell. Each side
-    // carries a removable slotted grille and a tension link into the pincer.
-    both(s => {
-      const cheek = frame([-0.36*k, 0.735*k, s*0.51*k], [-0.12, 1, s*0.53]);
-      plateStack(t, kit, kit.armor, cheek, trapP(1.08*k, 0.34*k, 0.63*k, 0.09*k),
-        [{ inset: 0, thick: 0.082*k }, { inset: 0.05*k, thick: 0.043*k, mat: kit.shell }]);
-      recessPanel(t, kit, frame([-0.49*k, 0.865*k, s*0.57*k], [-0.12, 1, s*0.53]),
-        0.42*k, 0.258*k, 0.035*k, { slats: 5 });
-      piston(t, kit, [-0.39*k, 0.56*k, s*0.81*k], [0.28*k, 0.32*k, s*1.01*k], 0.076*k, 0.58, true);
-    });
-    if (!c.design.mounts[2]) director(t, kit, -0.1*k, crest, 0, 0.186*k);
-    // ---- the claws
-    for (const i of [0, 1]) {
-      const s = i === 0 ? -1 : 1, z = s * gz, armed = ts.armed(i);
-      const r = armed ? rOf(i) : 0.75 * k / 2, ct = GY - r * 0.11;
-      // shoulder: joint drum through the carapace flank, a dark arm block out to the claw
-      jointDrum(t, kit, [0.1 * k, GY - 0.12 * k, s * 0.62 * k], 0.18 * k, 0.2 * k, 'z');
-      block(t, kit.mech, 0.3 * k, ct - r * 0.62, s * 0.72 * k, 0.6 * k, 0.4 * k, r * 0.5, { top: [0.9, 0.9], ch: 0.06 * k, bev: 0.012 * k });
-      // cradle the gun sinks into: one solid dark-team mass with a dark under-tier
-      block(t, kit.armor2, gx - 0.08 * k, ct - r * 0.5, z, r * 1.9, r * 1.8, r * 0.5, { top: [0.92, 0.92], ch: r * 0.45, bev: 0.02 * k, bot: 0.03 * k });
-      block(t, kit.mech, gx - 0.1 * k, ct - r * 0.68, z, r * 1.5, r * 1.4, r * 0.2, { ch: r * 0.4, bev: 0.008 * k });
-      // outer cheek plate down the claw's flank, glow strip under its lip
-      armorPlate(t, kit, kit.armor, frame([gx - 0.08 * k, ct - r * 0.24, z + s * r * 0.9], [0, 0.0, s], XA), trapP(r * 1.6, r * 0.34, r * 0.4, 0.03 * k), 0.035 * k, { standoff: 0.012 * k });
-      pbox(t, kit.glow, r * 1.1, 0.022 * k, 0.012 * k, gx - 0.08 * k, ct - r * 0.44, z + s * (r * 0.94 + 0.01 * k));
-      // pincer: a hooked lower finger under the barrel (outer side) and an upper thumb arching over the outer flank
-      const zf = z + s * r * 0.62;
-      fin(t, kit.armor, [[gx - r * 0.4, ct - r * 0.5], [gx + r * 1.5, ct - r * 0.3], [gx + r * 1.85, ct + r * 0.05], [gx + r * 1.7, ct + r * 0.12], [gx + r * 1.35, ct - r * 0.04], [gx - r * 0.2, ct + r * 0.02]], zf, 0.07 * k);
-      fin(t, kit.armor2, [[gx - r * 1.1, ct + r * 0.05], [gx - r * 0.6, ct + r * 0.66], [gx + r * 0.5, ct + r * 0.78], [gx + r * 1.25, ct + r * 0.56], [gx + r * 1.1, ct + r * 0.44], [gx + r * 0.4, ct + r * 0.54], [gx - r * 0.45, ct + r * 0.42], [gx - r * 0.8, ct + r * 0.05]], zf + s * 0.06 * k, 0.07 * k);
-      fin(t, kit.shell, [[gx - r * 0.5, ct + r * 0.66], [gx + r * 0.5, ct + r * 0.78], [gx + r * 0.5, ct + r * 0.7], [gx - r * 0.45, ct + r * 0.58]], zf + s * 0.13 * k, 0.02 * k);
-      claw(t, kit.joint, [gx + r * 1.15, ct + r * 0.52, zf + s * 0.06 * k], [gx + r * 1.4, ct + r * 0.44, zf + s * 0.03 * k], [gx + r * 1.5, ct + r * 0.24, zf], 0.035 * k);
-      // the thumb's ram from the shoulder
-      piston(t, kit, [0.18 * k, GY + 0.06 * k, s * 0.78 * k], [gx - r * 0.4, ct + r * 0.7, zf + s * 0.06 * k], 0.026 * k, 0.55, fine);
-      if (!armed) {
-        // Counterweight with a pincer pivot instead of an empty socket.
-        jointDrum(t, kit, [gx+0.52*r, ct+0.22*r, z], 0.28*r, 1.04*r, 'z');
-        block(t, kit.armor, gx, ct - 0.02 * k, z, r * 1.6, r * 1.2, r * 0.6, { top: [0.7, 0.8], ch: r * 0.3, bev: 0.02 * k });
-      } else if (i === ts.hero) {
-        // the main gun gets the same sunk ring lip as the pod's swivel well, so both claws read alike
-        t.lathe(kit.trim, [[0, 0], [r * 0.8, 0], [r * 0.8, r * 0.2], [r * 0.74, r * 0.24], [0, r * 0.24]], [gx, ct - r * 0.12, z], 'y', 16);
+    // An armored ammunition bustle projects behind the transverse gun beam.
+    // Feed covers stop short of each receiver to expose its recoil slide.
+    mantle(t, kit.armor2, [[-1.43,.34,0,.24,.66],[-1.16,.43,0,.39,.92],
+      [-.52,.44,0,.42,.96],[.15,.39,0,.34,.8],[1.03,.23,0,.18,.39]], k);
+    mantle(t, kit.armor, [[-.91,.73,0,.105,.5],[-.57,.84,0,.12,.62],
+      [.18,.81,0,.135,.49],[.61,.51,0,.115,.35],[.91,.4,0,.072,.29]], k);
+    block(t,kit.mech, .28*k,.02*k,0,.76*k,2.62*k,.28*k,{ ch:.092*k,top:[.87,.91] });
+    recessPanel(t,kit,frame([-1.43*k,.36*k,0],[-1,0,0],[0,0,1]),.82*k,.32*k,.029*k,{slats:6});
+    if (!c.design.mounts[2]) director(t, kit, -.1*k, crest-.03*k, 0, .203*k);
+    else t.cylb(kit.joint,.29*k,.103*k,.016*k,[-.1*k,crest-.105*k,0],'y',24);
+    for (const i of [0,1]) {
+      const s = i ? 1 : -1, z = s*gz, r = ts.armed(i) ? rOf(i) : .42*k;
+      const saddle = GY - .36*r;
+      mantle(t,kit.armor,[[-1.21,.36,.69,.23,.33],[-.9,.47,.85,.34,.37],
+        [-.33,.46,.91,.35,.39],[.26,.23,1,.21,.38],[.52,.1,1.02,.115,.35]],k,0,s);
+      intercooler(t,kit,-.711*k,.771*k,.864*s*k,.75*k,.439*k,.108*k,true);
+      block(t,kit.mech,gx-.16*k,saddle-.2*k,z,1.35*k,1.48*r,.203*k,
+        {top:[.96,.88],ch:.16*k,bot:.046*k,bev:.017*k});
+      // Tapered recoil guards replace the projecting hooks.
+      const out=1.02+.72*r/k;
+      mantle(t,kit.armor2,[[-.38,.26,1.17,.176,.155],[.26,.255,out,.247,.119],
+        [1.07,.192,out,.173,.091],[1.62,.107,out-.1,.097,.062]],k,0,s);
+      piston(t,kit,[-.35*k,.53*k,s*1.215*k],[.845*k,.31*k,s*(out+.05)*k],.07*k,.62,fine);
+      if (ts.armed(i)) {
+        collar(t,kit,gx,saddle,z,r,saddle-.043*k,24);
+        if (i === ts.hero) t.cylb(kit.mech,r*.69,.32*r,.028*k,[gx,saddle,z],'y',24);
+      } else {
+        block(t,kit.armor,gx,.27*k,z,.94*k,.674*k,.35*k,{top:[.71,.86],shift:[-.13*k,0],ch:.09*k});
+        if (!c.design.mounts[i]) intercooler(t,kit,gx-.13*k,.61*k,z,.59*k,.4*k,.106*k);
       }
     }
     const hero = ts.hero >= 0 ? station(ts.hero) : station(0);
@@ -287,8 +219,6 @@ function bunkerCrawler(c: ChassisCtx): ChassisOut {
     deckAt: (x, z) => (Math.hypot(x - ax, z) < 0.5 * k ? P : -1), top, hips, custom: true, dressed: true,
     seat: (m) => {
       if (m.i === ts.hero) return { y: P, socket: true };
-      // a utility in the light slot stands on the crest plinth (on the pivot axis, so it stays on the carapace); one in
-      // a claw slot stands over that claw's closed fist
       if (Math.abs(m.z) < 0.3 * k) return { y: ringSeat(b, kit, m, top + 0.01 * k, 0.012 * k, 12), socket: true };
       const y = P + GY + 0.2 * k;
       collar(b, kit, m.x, y, m.z, m.r, y - 0.06 * k, 12);
@@ -300,117 +230,53 @@ function bunkerCrawler(c: ChassisCtx): ChassisOut {
 
 // ---- Tailgun Crawler ----------------------------------------------------------------------------------------------------
 
-/** box-section crane boom from a to c: two dark side beams with cross ties (a twin-strut frame), an armour cap plate
- *  along the top, a hose run along one side */
-function craneBoom(b: Bld, kit: Kit, a: V3, c: V3, w: number, h: number, fine: boolean, capMat: MatLike): void {
-  frameLimb(b, kit, a, c, h * 0.32, [0, 0, w * 0.5]);
-  const F = boneFrame(a, c, [0, 1, 0]);
-  const l = Math.hypot(c[0] - a[0], c[1] - a[1], c[2] - a[2]);
-  armorPlate(b, kit, capMat, F.clone().multiply(new THREE.Matrix4().makeTranslation(0, h * 0.42, l * 0.5)).multiply(new THREE.Matrix4().makeRotationY(Math.PI / 2)), trapP(l * 0.84, w * 1.15, w * 1.3, w * 0.2), h * 0.16, { standoff: h * 0.06 });
-  armorPlate(b, kit, kit.armor2, F.clone().multiply(new THREE.Matrix4().makeTranslation(0, -h * 0.4, l * 0.5)).multiply(new THREE.Matrix4().makeRotationX(Math.PI)).multiply(new THREE.Matrix4().makeRotationY(Math.PI / 2)), rectP(l * 0.6, w * 0.9, w * 0.15), h * 0.1, { standoff: h * 0.04 });
-  if (fine) hose(b, kit, [a[0], a[1] - h * 0.2, a[2] + w * 0.75], [c[0], c[1] - h * 0.2, c[2] + w * 0.75], h * 0.08, 0.04, 4);
-}
-
+// ---- Tailgun Crawler
 function tailgunCrawler(c: ChassisCtx): ChassisOut {
-  // A long armoured crawler (hard-surface + chitin): a dark keel core under five shingled carapace bands (each lifted at
-  // its rear lip, with side skirts and glow seams between), a wedge prow (glacis stack, hazard lip, triple-eye cluster);
-  // a crane boom (box-section: twin dark side beams with an armour cap) rises from a turntable on the mid-back on two
-  // lift rams and arches over the rear to a saddle cradling the heavy weapon; two pincer arms out front (chitin shells,
-  // sinew cables). Asymmetric: the turntable and boom sit left of the centre line, a muffler on the right flank, an
-  // antenna on the right of the prow.
   const { b, kit, stance, L, W } = c;
   const u = Math.min(W / 3, L / 5); // authored for 3 x 5 (art 3 x 4)
   const fine = fineFor(c.S);
   const legged = stance.legs !== null;
   const by = legged ? stance.hipY + 0.04 * u : Math.max(stance.y0 + 0.22 * u, stance.yt);
-  // keel core: dark faceted loft the bands sit on
-  b.loft(kit.mech, [
-    hexSec(1.3 * u, by - 0.22 * u, 0.32 * u, 0.42 * u, by - 0.1 * u, by + 0.12 * u, 0.32 * u, by + 0.26 * u),
-    hexSec(0.3 * u, by - 0.3 * u, 0.5 * u, 0.66 * u, by - 0.14 * u, by + 0.18 * u, 0.5 * u, by + 0.44 * u),
-    hexSec(-1.0 * u, by - 0.28 * u, 0.44 * u, 0.56 * u, by - 0.12 * u, by + 0.14 * u, 0.4 * u, by + 0.36 * u),
-    hexSec(-1.9 * u, by - 0.14 * u, 0.2 * u, 0.26 * u, by - 0.06 * u, by + 0.06 * u, 0.18 * u, by + 0.16 * u),
-  ]);
-  // carapace: five shingled bands (front to back), widest mid-body
-  const prof = (f: number): [number, number, number] => {
-    const w = (0.62 + 0.24 * Math.sin(Math.min(1, f * 1.6) * Math.PI * 0.9) - Math.max(0, f - 0.6) * 0.7) * u;
-    return [w, (0.2 + 0.1 * Math.sin(f * Math.PI)) * u, by + (0.22 + 0.08 * Math.sin(f * Math.PI)) * u];
-  };
-  shingles(b, [kit.armor, kit.armor2], 1.3 * u, -1.95 * u, 5, 0.06 * u, prof, { cols: 4, pw: 1.5, drop: 0.24 * u, lift: 0.12 * u, overlap: 0.16 });
-  // dorsal ridge plate on every band (a darker spine stepping down the back, shadow line under each)
-  for (let i = 0; i < 5; i++) {
-    const f = (i + 0.5) / 5, x = (1.3 - 3.25 * f) * u, [w, h, y0] = prof(f);
-    armorPlate(b, kit, i % 2 ? kit.shell : kit.armor2, frame([x - 0.04 * u, y0 + h + 0.035 * u, 0], [0.12, 1, 0], [1, 0, 0]), trapP(0.5 * u, w * 0.34, w * 0.46, 0.05 * u), 0.04 * u, { standoff: 0.015 * u });
+  // Offset rear gun pit over a reinforced bogie. The starboard power
+  // pack fills out the other half of the hull and balances the gun.
+  const tail = c.mounts.find(m => m.x < -.8*u);
+  const tx = tail?.x ?? -1.54*u, tz = tail?.z ?? -.8*u, tr = tail?.r ?? .48*u;
+  const cradleY = by + 1.06*u;
+  mantle(b,kit.mech,[[-2.19,.14,0,.32,1.02],[-1.43,.17,0,.46,1.32],
+    [.75,.13,0,.41,1.17],[1.6,.07,0,.29,.8],[2.36,.01,0,.149,.475]],u,by);
+  mantle(b,kit.armor,[[-1.4,.44,0,.21,.68],[-.34,.58,0,.31,.81],
+    [.67,.55,0,.299,.76],[1.17,.415,0,.227,.71],[2.16,.138,0,.131,.44]],u,by);
+  mantle(b,kit.armor2,[[-2.18,.347,.65,.29,.59],[-1.79,.451,.74,.391,.611],
+    [-.78,.472,.74,.405,.605],[-.285,.301,.81,.225,.485]],u,by);
+  intercooler(b,kit,-1.331*u,by+.81*u,.769*u,1.43*u,.806*u,.169*u,true);
+  for (const z of [.511,.905]) {
+    b.cylb(kit.metal,.141*u,.39*u,.021*u,[-2.349*u,by+.42*u,z*u],'x',18);
+    b.cyl(kit.joint,.111*u,.111*u,.415*u,[-2.363*u,by+.42*u,z*u],'x',18);
   }
-  for (let i = 1; i < 4; i++) {
-    const x = (1.3 - (3.25 * i) / 5) * u, [w, , y0] = prof(i / 5);
-    both((s) => glow(b, kit, x, y0 - 0.06 * u, s * w * 0.98, 0.04 * u, 0.04 * u, 0.04 * u));
-  }
-  // prow: dark wedge, two-layer glacis, hazard lip, triple-eye cluster, antenna on the right
-  block(b, kit.mech, 1.42 * u, by - 0.2 * u, 0, 0.5 * u, 0.9 * u, 0.34 * u, { top: [0.5, 0.8], shift: [0.1 * u, 0], ch: 0.16 * u, bev: 0.03 * u });
-  plateStack(b, kit, kit.armor, frame([1.5 * u, by + 0.02 * u, 0], [0.75, 1, 0], [0, 0, 1]), trapP(0.9 * u, 0.6 * u, 0.36 * u, 0.1 * u), [
-    { inset: 0, thick: 0.06 * u, standoff: 0.03 * u },
-    { inset: 0.06 * u, thick: 0.05 * u, mat: kit.armor2 },
-  ], { gap: 0.04 * u });
-  hazard(b, kit, 1.68 * u, by - 0.12 * u, 0, 0.08 * u, 0.5 * u, 5, Math.PI / 2);
-  eyeCluster(b, kit, frame([1.66 * u, by + 0.04 * u, 0], [0, 1, 0], [1, 0, 0]), [[-0.2 * u, 0, 0.05 * u], [0, 0.02 * u, 0.06 * u], [0.2 * u, 0, 0.05 * u]]);
-  antenna(b, kit, 1.1 * u, by + 0.42 * u, 0.42 * u, 0.8 * u, 0.012 * u, [-0.3, 0, 0.05]);
-  // crane boom: turntable drum + yoke on the mid back, boom up and back to an elbow drum, second boom down to the cradle
-  const tail = c.mounts.find((m) => m.x < -0.8 * u);
-  const tx = tail ? tail.x : -1.54 * u, tz = tail ? tail.z : -0.8 * u, tr = tail?.r ?? 0.39 * u;
-  const baseP: V3 = [-0.35 * u, by + 0.66 * u, -0.28 * u];
-  const elbow: V3 = [-0.75 * u, by + 2.05 * u, (-0.28 - 0.3) * u];
-  const cradleY = by + 1.25 * u;
-  const tipP: V3 = [tx + 0.12 * u, cradleY - 0.05 * u, tz];
-  b.cylb(kit.joint, 0.3 * u, 0.1 * u, 0.03 * u, [baseP[0], by + 0.46 * u, baseP[2]], 'y', 12);
-  block(b, kit.mech, baseP[0], by + 0.54 * u, baseP[2], 0.42 * u, 0.36 * u, 0.2 * u, { top: [0.8, 0.8], ch: 0.08 * u, bev: 0.02 * u });
-  jointDrum(b, kit, [baseP[0], baseP[1] + 0.04 * u, baseP[2]], 0.13 * u, 0.42 * u, 'z');
-  craneBoom(b, kit, baseP, elbow, 0.22 * u, 0.28 * u, fine, kit.armor);
-  for (const dz of [-0.12, 0.12]) piston(b, kit, [baseP[0] + 0.24 * u, by + 0.6 * u, baseP[2] + dz * u], mid3(baseP, elbow, 0.55, [0.1 * u, -0.04 * u, dz * u]), 0.04 * u, 0.55, fine);
-  jointDrum(b, kit, elbow, 0.15 * u, 0.36 * u, 'z');
-  hazard(b, kit, elbow[0] + 0.13 * u, elbow[1] + 0.13 * u, elbow[2], 0.26 * u, 0.18 * u, 4, -0.9);
-  craneBoom(b, kit, elbow, tipP, 0.2 * u, 0.24 * u, fine, kit.armor2);
-  // cradle: dark weapon saddle with armour cheeks at the boom tip
-  // The return arm ends in a compact split yoke under the turntable.
-  b.cylb(kit.mech, tr * 0.77, 0.18 * u, 0.032 * u, [tx, cradleY - 0.23 * u, tz], 'y', 20);
-  both(s => {
-    b.loft(kit.armor, [[-1.05, -0.175, 0.41, 0.05, 0.11], [-0.63, -0.154, 0.52, 0.12, 0.225],
-      [0.27, -0.179, 0.47, 0.147, 0.28], [0.73, -0.125, 0.23, 0.075, 0.183]]
-      .map(([x, y, z, h, w]) => ellRing(tx + x * tr, cradleY + y * u, tz + s * z * tr, h * u, w * tr, 16, 3)));
-    piston(b, kit, [tx - 0.52 * tr, cradleY - 0.19 * u, tz + s * 0.66 * tr],
-      [tx + 0.35 * tr, cradleY - 0.199 * u, tz + s * 0.7 * tr], 0.052 * u, 0.57, fine);
-  });
-  // The tail's overhead return line terminates in a double reduction gear.
-  both(s => {
-    const side = s*0.19*u;
-    const end = mid3(elbow, tipP, 0.88, [0, 0.08*u, side]);
-    piston(b, kit, [elbow[0], elbow[1], elbow[2]+side], end, 0.062*u, 0.53, true);
-    jointDrum(b, kit, end, 0.096*u, 0.11*u, 'z');
-    cableBundle(b, kit, [baseP[0], baseP[1], baseP[2]+side], [elbow[0], elbow[1], elbow[2]+side],
-      0.026*u, [1, 0, 0], 2, 0.09);
-    intercooler(b, kit, 0.4*u, by+0.375*u, s*0.54*u, 0.86*u, 0.42*u, 0.28*u);
-  });
-  if (!tail) director(b, kit, tx, cradleY-0.04*u, tz, tr*0.68);
-  // right flank muffler (asymmetric)
-  exhaustBox(b, kit, frame([-1.1 * u, by + 0.1 * u, 0.62 * u], [0, 0.3, 1], [-1, 0, 0]), 0.08 * u, fine);
-  // pincer arms out front
-  const arms = c.mounts.filter((m) => m.x > 1.0 * u);
+  block(b,kit.armor2,tx+.19*u,by+.13*u,tz,2.12*u,1.54*u,.83*u,
+    {top:[.73,.79],shift:[-.164*u,0],ch:.23*u,bot:.13*u,bev:.045*u});
+  b.cylb(kit.mech,tr*.91,.171*u,.03*u,[tx,cradleY-.2*u,tz],'y',32);
+  if (!tail) director(b,kit,tx,cradleY-.031*u,tz,.216*u);
+  const arms = c.mounts.filter(m => m.x > u);
   const podTop = new Map<MountSpec, number>();
-  both((s) => {
-    const m = arms.find((q) => Math.sign(q.z) === s);
-    const mx = m ? m.x : 1.83 * u, mz = m ? m.z : s * 0.99 * u, r = m?.r ?? 0.39 * u;
-    const jaw = isMelee(m);
-    const podL = Math.max(0.7 * u, r * 2.1), podW = Math.max(0.42 * u, r * 1.5), podH = 0.3 * u;
-    const top = reachArmHS(b, kit, s, [1.0 * u, by + 0.12 * u, s * 0.62 * u], [1.25 * u, by + 0.5 * u, s * 1.08 * u], [jaw ? mx - podL * 0.25 : mx, by - 0.08 * u, mz], { t: 0.11 * u, podL, podW, podH, jaw, fine, organic: true });
-    if (m) podTop.set(m, top);
-    else {
-      // Unarmed pincers close into two prongs on the same wrist bearing.
-      jointDrum(b, kit, [mx, top, mz], 0.138*u, 0.34*u, 'z');
-      for (const j of [-1, 1]) {
-        claw(b, kit.armor2, [mx, top, mz+j*0.11*u], [mx+0.37*u, top+0.09*u, mz+j*0.19*u],
-          [mx+0.62*u, top+0.04*u, mz+j*0.027*u], 0.109*u);
-      }
+  both(s => {
+    const m = arms.find(q => Math.sign(q.z) === s);
+    const mx=m?.x ?? 1.83*u, mz=m?.z ?? s*.99*u, r=m?.r ?? .39*u;
+    // Box spars carry the forward remote stations outboard of the glacis.
+    mantle(b,kit.armor2,[[-.86,.21,.963,.19,.36],[-.19,.373,.963,.31,.43],
+      [.75,.357,1.041,.34,.441],[1.27,.161,1.01,.261,.349],
+      [1.94,.092,1.01,.223,.428],[2.354,.013,.939,.139,.307]],u,by,s);
+    piston(b,kit,[-.79*u,by+.291*u,s*1.27*u],[1.72*u,by+.138*u,s*1.391*u],.097*u,.59,fine);
+    for (const x of [-.35,.169,.688]) {
+      armorPlate(b,kit,kit.armor,frame([x*u,by+.41*u,1.36*s*u],[0,.42,s],[1,0,0]),
+        trapP(.49*u,.29*u,.38*u,.055*u),.086*u);
     }
+    const top=by+.323*u;
+    b.cylb(kit.mech,r*.846,.159*u,.026*u,[mx,top-.157*u,mz],'y',20);
+    if(m) podTop.set(m,top);
+    else block(b,kit.armor,mx,top,mz,.82*u,.645*u,.217*u,{top:[.6,.7],shift:[-.11*u,0],ch:.123*u});
   });
+  director(b,kit,.28*u,by+.852*u,0,.192*u);
   let hips: Hip[] | undefined;
   if (legged) {
     hips = [];
@@ -423,7 +289,7 @@ function tailgunCrawler(c: ChassisCtx): ChassisOut {
   const deckTop = by + 0.6 * u;
   const deck = (x: number, z: number) => (x > -2 * u && x < 1.6 * u && Math.abs(z) < 0.7 * u ? deckTop : -1);
   return {
-    deckAt: deck, top: elbow[1], hips, custom: true, dressed: true,
+    deckAt: deck, top: cradleY, hips, custom: true, dressed: true,
     seat: (m) => {
       const pt = podTop.get(m);
       if (pt !== undefined) return { y: wristRing(b, kit, m.x, pt, m.z, m.r), socket: true };
