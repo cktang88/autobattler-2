@@ -18,9 +18,9 @@ const CREASE = Math.cos((40 * Math.PI) / 180);
 /** set the simplification error (fraction of each mesh's extent; 0 = off). Returns the previous value. */
 export function setSimplify(err: number): number { const was = SIMP; SIMP = err; return was; }
 
-function simplifyGeo(g: THREE.BufferGeometry, err = SIMP): THREE.BufferGeometry {
+function simplifyGeo(g: THREE.BufferGeometry, err = SIMP, far = false): THREE.BufferGeometry {
   const p = g.attributes.position, n = p.count, mid = g.attributes.mid;
-  if (err <= 0 || g.index || n < 96 || n % 3 || Object.keys(g.attributes).some((k) => k !== 'position' && k !== 'normal' && k !== 'mid')) return g;
+  if (err <= 0 || g.index || n < 96 || n % 3 || (!far && Object.keys(g.attributes).some((k) => k !== 'position' && k !== 'normal' && k !== 'mid'))) return g;
   // weld per part (exact position + part id)
   const key = new Map<string, number>(), P: number[] = [], M: number[] = [], idx = new Uint32Array(n);
   for (let i = 0; i < n; i++) {
@@ -30,8 +30,8 @@ function simplifyGeo(g: THREE.BufferGeometry, err = SIMP): THREE.BufferGeometry 
     if (v === undefined) { v = P.length / 3; key.set(k, v); P.push(x, y, z); M.push(m); }
     idx[i] = v;
   }
-  const [ix] = MeshoptSimplifier.simplify(idx, new Float32Array(P), 3, 0, err, []);
-  if (ix.length >= n * 0.97) return g;
+  const [ix] = MeshoptSimplifier.simplify(idx, new Float32Array(P), 3, 0, err, far ? ['ErrorAbsolute', 'Prune'] : []);
+  if (!ix.length || ix.length >= n * 0.97) return g;
   // un-index with crease-angle normals: a corner takes the area-weighted normals of the faces round its vertex that
   // lie within CREASE of its own face
   const nf = ix.length / 3, fn = new Float32Array(nf * 3), faces: number[][] = Array.from({ length: P.length / 3 }, () => []);
@@ -63,7 +63,22 @@ function simplifyGeo(g: THREE.BufferGeometry, err = SIMP): THREE.BufferGeometry 
   out.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   out.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
   if (mid) out.setAttribute('mid', new THREE.BufferAttribute(mids, 1));
-  g.dispose();
+  if (!far) g.dispose();
+  return out;
+}
+
+/** Fit-view level from the assembled mesh. Work in model space so even a
+ *  tiny component gets the same screen-space error budget as the hull.
+ *  Keep all decals and preserve every mesh transform, including gun slides. */
+export function battleGeometry(g: THREE.BufferGeometry, localError: number): THREE.BufferGeometry {
+  if (!g.attributes.mid || Object.keys(g.attributes).some(k => !['position', 'normal', 'mid', 'edgeDist', 'sdv', 'sdb'].includes(k))) return g;
+  const out = simplifyGeo(g, localError, true);
+  if (out === g) return g;
+  for (const key of ['sdv', 'sdb']) {
+    const a = g.attributes[key];
+    if (a) out.setAttribute(key, a);
+  }
+  armorEdges(out, false);
   return out;
 }
 

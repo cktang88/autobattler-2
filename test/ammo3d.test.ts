@@ -125,3 +125,21 @@ test('empty prewarmed pools stay out of render lists, including across shadow ti
   assert.equal(seen().length, n);
   layer.dispose();
 });
+
+test('fit view gives the busiest batch first access to LOD, and restores the close mesh on zoom', () => {
+  const layer = new UnitLayer();
+  const design = D('swarm', 'scout', 'wheels', ['mg']);
+  const a = layer.acquire(design, 0), b = layer.acquire(design, 1);
+  a.update(0); b.update(0);
+  layer.submit(a, 'normal'); layer.submit(b, 'normal'); layer.submit(b, 'normal');
+  layer.setFar(true); layer.flush();
+  assert.equal(a.tpl.lo, undefined);
+  assert.ok(b.tpl.lo);
+  const i = b.tpl.lo.findIndex((g, i) => g !== b.tpl.meshes[i].geometry);
+  assert.ok(i >= 0);
+  const im = b.tpl.pool[0]!.meshes[i];
+  assert.equal(im.geometry, b.tpl.lo[i]);
+  layer.submit(b, 'normal'); layer.setFar(false); layer.flush();
+  assert.equal(im.geometry, b.tpl.meshes[i].geometry);
+  layer.dispose();
+});

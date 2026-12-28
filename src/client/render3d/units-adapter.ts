@@ -15,11 +15,12 @@ import { MODULE_BY_ID } from '../../shared/parts.ts';
 import { bodyScale, mountOffsets } from '../../shared/mountgeo.ts';
 import type { Design } from '../../shared/types.ts';
 import { flyHeight } from '../render/tilt.ts';
-import { aimPod, aimTurret, buildUnit, contactShadow, recoilKick, recoilRelax, withDetail, withSurfaceDetail, type Turret, type Unit3D } from '../proto3d/index.ts';
+import { aimPod, aimTurret, buildUnit, contactShadow, recoilKick, recoilRelax, withSurfaceDetail, type Turret, type Unit3D } from '../proto3d/index.ts';
 import { OUTLINE_LAYER } from './outline3d.ts';
 
 export { buildTerrain, createRenderer, setupPost, setupStage, setSurfaceDetail, type Post, type Stage } from '../proto3d/index.ts';
 export { surfaceDetailReady } from '../proto3d/surface3d.ts';
+import { battleGeometry } from '../proto3d/geo.ts';
 import { TEAM_PAINT } from '../proto3d/materials.ts';
 
 /** linear rgb of a team's primary hull paint (debris of a blown-up hull is painted with it) */
@@ -186,43 +187,20 @@ interface Template {
   animates: boolean;
   /** instanced pools by look (index into LOOKS) */
   pool: (Pool | undefined)[];
-  /** far-view geometry per template mesh (the same build at LOD_DETAIL: rounder parts with fewer segments, no plate
-   *  chamfers), built lazily the first time the view is zoomed out; null = the low build didn't match (keep full) */
+  /** Derived lazily from the assembled, painted meshes. null keeps full detail. */
   lo?: THREE.BufferGeometry[] | null;
   design: Design;
   team: 0 | 1;
-}
-
-/** geometry detail of the far-view (fit zoom) templates; see geo.ts withDetail */
-export const LOD_DETAIL = 0.5;
-
-/** Mesh-by-mesh geometry of a low-detail build of the same design for the template meshes `hi` (same walk order).
- *  Builders are deterministic per design, so the low build has the same nodes and meshes, only fewer triangles; any
- *  difference in structure (mesh count, material, vertex attributes) returns null and the template stays full detail.
- *  Template meshes past the low build's (the flyer's contact blob added after the build) keep their own geometry. */
-export function lodGeometries(hi: THREE.Mesh[], loRoot: THREE.Object3D): THREE.BufferGeometry[] | null {
-  const lo: THREE.Mesh[] = [];
-  const walk = (o: THREE.Object3D): void => { if ((o as THREE.Mesh).isMesh) lo.push(o as THREE.Mesh); for (const c of o.children) walk(c); };
-  walk(loRoot);
-  const fail = (): null => { for (const m of lo) m.geometry.dispose(); return null; };
-  if (lo.length > hi.length) return fail();
-  const out: THREE.BufferGeometry[] = [];
-  for (let j = 0; j < hi.length; j++) {
-    const h = hi[j], l = lo[j];
-    if (!l) { out.push(h.geometry); continue; }
-    const ha = Object.keys(h.geometry.attributes).sort().join(), la = Object.keys(l.geometry.attributes).sort().join();
-    if (l.material !== h.material || ha !== la || !!h.geometry.index !== !!l.geometry.index) return fail();
-    out.push(l.geometry);
-  }
-  return out;
 }
 
 function buildLo(t: Template): void {
   // the tug of war castle stays at full detail: there are only two on the field and they are the thing to defend
   if (t.design.id.startsWith('tug-castle')) { t.lo = null; return; }
   try {
-    const u = withDetail(LOD_DETAIL, () => buildUnit(t.design, t.team));
-    t.lo = lodGeometries(t.meshes, u.root);
+    // 0.5 to 1 pixel tolerance at the near edge of the fit-view band.
+    // Large hulls can simplify further without losing the outline of a limb.
+    const error = (0.019 + 0.006 * (t.unit.S - 1)) / bodyScale(t.unit.S);
+    t.lo = t.meshes.map((m, j) => battleGeometry(m.geometry, error / t.nodes[t.meshNode[j]].rel.getMaxScaleOnAxis()));
   } catch { t.lo = null; }
 }
 
@@ -792,8 +770,7 @@ export class UnitLayer {
     l.push(r);
   }
 
-  /** far view (zoomed out): draw templates with their low-detail geometry. Low builds are made lazily, at most one
-   *  per frame, so zooming out (or a new design appearing) never stalls a frame with a batch of rebuilds. */
+  /** Far view (zoomed out): draw templates with their low-detail geometry. */
   private far = false;
   setFar(on: boolean): void { this.far = on; }
 
@@ -826,7 +803,19 @@ export class UnitLayer {
   /** write all queued instances; call once per frame after every submit() */
   flush(): void {
     if (this.far) {
-      for (const p of this.pools.values()) if (p.tpl.lo === undefined && p.rigs.length) { buildLo(p.tpl); break; }
+      // A single swarm can account for more vertices than every hero unit combined.
+      // Build massed formations up front: otherwise the first frame uploads both
+      // detail levels and draws millions of triangles. Spread smaller builds over
+      // subsequent frames in descending order of impact.
+      let next: Template | undefined, cost = 0;
+      for (const t of this.templates.values()) if (t.lo === undefined) {
+        let live = 0;
+        for (const p of t.pool) if (p) live += p.rigs.length;
+        const tris = t.unit.tris * live;
+        if (tris >= 80000) buildLo(t);
+        else if (tris > cost) { next = t; cost = tris; }
+      }
+      if (next) buildLo(next);
     }
     for (const p of this.pools.values()) { p.setFar(this.far); p.flush(); }
   }
