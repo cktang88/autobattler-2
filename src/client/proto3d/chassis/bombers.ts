@@ -1,3 +1,5 @@
+import { receiver, knuckle } from './flight-kit.ts';
+import { intercooler } from './field-kit.ts';
 import { mantle } from './capital.ts';
 // Giant and titan bombers. Shared profiles, engines and control surfaces live in aero-kit.ts.
 //
@@ -62,12 +64,21 @@ function strategic(c: ChassisCtx): AirOut {
   bladeAntenna(b, kit, 0.9, F.top(0.9), 0, 0.1);
   bladeAntenna(b, kit, -0.5, F.bot(-0.5), 0.12, 0.08, true);
   // shoulder wing, swept to the tips with a slight droop, tip pods on the end
-  const ws: Station[] = [[1.36, cy + 0.191, 0.16, 2.22, 0.183], [0.68, cy + 0.22, 0.64, 1.29, 0.136], [0.12, cy + 0.2, 1.4, 0.92, 0.1], [-0.84, cy + 0.12, 2.95, 0.42, 0.045]];
+  const ws: Station[] = [[1.36, cy + 0.191, 0.16, 2.22, 0.183], [0.68, cy + 0.22, 0.64, 1.29, 0.136], [0.12, cy + 0.2, 1.4, 0.92, 0.1], [-.412,cy+.181,2.15,.838,.1],
+    [-.941,cy+.101,2.641,.716,.078],[-1.432,cy+.046,2.95,.419,.049]];
   const lift: Lift[] = [];
   for (const s of [-1, 1] as const) {
     aeroWing(b, kit, mirrorSt(ws, s), { tip: 2.6, slat: [0.45, 2.85], flaps: [[0.3, 1.2], [1.3, 2.05], [2.15, 2.8]], stripe: [2.32, 2.45], walk: 1.0 });
-    { const t = at(ws, 2.92); const P = new Fuse([[t[0] + 0.05, t[1] - 0.02, 0.02, 0.02], [t[0] - 0.05, t[1] - 0.02, 0.05, 0.05], [t[0] - 0.5, t[1] - 0.02, 0.045, 0.045], [t[0] - 0.58, t[1] - 0.02, 0.02, 0.02]], s * 2.94, SEC_ROUND); fuselage(b, kit.armor, P); }
-    { const t = at(ws, 2.92); bx(b, s < 0 ? kit.accent : kit.glow, 0.05, 0.03, 0.03, t[0] + 0.04, t[1] - 0.02, s * 2.94); }
+    // Cranked tips terminate in long radar outriggers. The inboard
+    // trailing edge has a stepped, raised fairing over each engine mount.
+    receiver(c,-1.448,cy+.056,s*2.923,1.554);
+    aeroFin(b,kit,[[-1.308,cy+.128,s*2.934,.665,.055],[-1.895,cy+.457,s*3.195,.246,.022]],
+      {mat:kit.armor,rudder:[.18,.85]});
+    mantle(b,kit.armor2,[[-1.574,.166,1.979,.026,.047],[-.931,.229,1.965,.118,.14],
+      [-.274,.187,1.965,.136,.171],[.057,.128,1.966,.041,.078]],1,cy,s);
+    intercooler(b,kit,-.628,cy+.304,s*1.969,.564,.151,.086);
+    aeroWing(b,kit,mirrorSt([[1.902,cy+.099,.156,.789,.083],[1.429,cy+.143,.642,.356,.046],
+      [.926,cy+.181,1.002,.141,.019]],s),{mat:kit.armor2,tip:.853});
     // Ribbed leading-edge extensions. The long chine carries directly into
     // the cockpit brow, giving the bombing wing a continuous arrowhead.
     mantle(b,kit.armor, [[-0.86,0.19,0.82,0.065,0.33],[-0.3,0.24,0.73,0.151,0.51],
@@ -141,11 +152,21 @@ function superfortress(c: ChassisCtx): AirOut {
   bladeAntenna(b, kit, 0.4, F.top(0.4), 0.16, 0.12);
   bladeAntenna(b, kit, -1.0, F.top(-1.0), -0.14, 0.1);
   // the great wing: straight-ish taper, mid-mounted, slight dihedral
-  const ws: Station[] = [[1.1, cy + 0.0, 0.4, 2.28, 0.3], [0.6, cy + 0.06, 2.2, 1.6, 0.18], [0.33, cy + 0.12, 4.0, 0.66, 0.06]];
+  const ws: Station[] = [[1.1, cy + 0.0, 0.4, 2.28, 0.3], [0.6, cy + 0.06, 2.2, 1.6, 0.18], [.431,cy+.083,2.92,1.075,.122],
+    [.839,cy+.174,3.647,1.076,.106],[1.235,cy+.238,4,.628,.071]];
   const lift: Lift[] = [];
   for (const s of [-1, 1] as const) {
     aeroWing(b, kit, mirrorSt(ws, s), { tip: 3.6, slat: [0.55, 3.9], flaps: [[0.55, 1.5], [1.55, 2.45], [2.6, 3.4], [3.45, 3.9]], stripe: [3.3, 3.45], walk: 2.6 });
-    { const t = at(ws, 3.98); const P = new Fuse([[t[0] - 0.02, t[1], 0.02, 0.02], [t[0] - 0.12, t[1], 0.07, 0.07], [t[0] - 0.62, t[1], 0.06, 0.06], [t[0] - 0.72, t[1], 0.02, 0.02]], s * 4.0, SEC_ROUND); fuselage(b, kit.armor, P); bx(b, s < 0 ? kit.accent : kit.glow, 0.05, 0.035, 0.035, t[0] - 0.04, t[1], s * 4.0); }
+    // Forward-swept auxiliary planes, with a separate actuator and
+    // counterweight under the leading edge of each fin.
+    mantle(b,kit.armor,[[-.824,.166,3.858,.058,.067],[-.35,.238,3.931,.17,.173],
+      [.862,.267,3.982,.154,.192],[1.32,.223,3.989,.108,.153],[1.637,.194,3.958,.052,.065]],1,cy,s);
+    mantle(b,kit.shell,[[-.387,.213,4.079,.062,.042],[.13,.196,4.127,.099,.084],
+      [1.112,.212,4.126,.121,.076],[1.465,.207,4.048,.036,.038]],1,cy,s);
+    knuckle(c,.834,cy+.246,s*4.204,.142);
+    intercooler(b,kit,.701,cy+.379,s*3.965,.658,.207,.127);
+    aeroFin(b,kit,[[.223,cy+.298,s*3.96,.898,.102],[-.337,cy+.714,s*4.08,.651,.06],
+      [-.755,cy+.863,s*4.173,.297,.031]],{mat:kit.armor2,rudder:[.09,.889],beacon:.031});
     // Two stepped pressure fairings shield the high wing carry-through.
     // A spine of exposed cooling vanes follows each auxiliary air duct.
     mantle(b,kit.armor, [[-1.96,0.19,0.3,0.1,0.12],[-0.9,0.18,0.5,0.28,0.33],
@@ -306,6 +327,25 @@ function dreadnought(c: ChassisCtx): AirOut {
       } else gearDoors(b,kit,x,keel,z,1.106,.738,kit.armor2);
     }
 
+    // Cantilevered armoured deflectors shield the lift discs. Two
+    // separate kingposts leave a through-gap alongside the bomb bays.
+    for (const x of [-.393,.842]) {
+      b.strut(kit.joint,P(x-.122,.094,1.281),P(x,.088,2.082),.184,.121,12);
+      b.strut(kit.steel,P(x+.185,-.119,1.317),P(x,.061,2.088),.079,.069,10);
+      knuckle(c,x,cy+.072,s*2.109,.174);
+    }
+    mantle(b,kit.armor2,[[-1.006,.184,2.12,.087,.109],[-.612,.122,2.155,.208,.172],
+      [.814,.078,2.115,.211,.211],[1.662,-.033,1.984,.131,.157],[2.513,-.166,1.724,.042,.066]],1,cy,s);
+    mantle(b,kit.shell,[[-.93,.289,2.109,.049,.089],[-.434,.303,2.135,.115,.164],
+      [.23,.274,2.128,.113,.155],[.794,.213,2.112,.073,.098]],1,cy,s);
+    intercooler(b,kit,-.138,cy+.364,s*2.121,.697,.185,.132);
+    mantle(b,kit.armor,[[.745,.121,2.284,.043,.073],[1.203,.095,2.214,.114,.157],
+      [1.768,-.017,2.011,.084,.147],[2.254,-.106,1.842,.032,.068]],1,cy,s);
+    // Large rudders rise outside the axial ducts, clear of the exhaust.
+    aeroFin(b,kit,[[-2.073,cy+.127,s*2.082,1.761,.148],[-2.967,cy+.772,s*2.464,1.116,.106],
+      [-3.852,cy+1.054,s*2.686,.518,.066]],{mat:kit.armor,rudder:[.14,.86],beacon:.04});
+    mantle(b,kit.armor2,[[-4.316,.101,2.032,.056,.054],[-3.12,.272,2.171,.189,.146],
+      [-2.203,.173,2.198,.169,.136],[-1.923,.042,2.053,.048,.084]],1,cy,s);
     // Staggered pairs of axial fans. The skin stops at the duct plane;
     // the animated impeller and aft nozzle share its exact centreline.
     for (const outer of [false,true]) {
