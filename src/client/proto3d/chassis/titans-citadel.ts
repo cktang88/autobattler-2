@@ -8,7 +8,7 @@
 // drums, pinch in at the waist and end at two tall rear towers (the medium guns), and in the middle of the bailey the
 // KEEP climbs in three faceted stages (buttresses, slit bands, corbelled crown) until its roof - where the giant gun
 // stands - is above the titan guns' housings: the giant gun superfires over the bastions. Reactor between the
-// bastions' tails feeding them with coolant runs; banners and a radar mast astern.
+// bastions' tails feeding them with coolant runs; optics and a radar mast astern.
 // Hard-surface pass (hs-kit.ts / hs-kit-titan.ts): steep curtain walls with a chamfered shoulder and appliqué plates,
 // crenellated parapets, railed walkway, ladders on the waist walls and the tower shafts. SIGNATURE: the twin titan-gun
 // bastions flanking the gate, the keep and its giant gun towering behind them. Distinct from the titan walker
@@ -18,7 +18,9 @@ import type { P2, V3 } from '../geo.ts';
 import type { Lift } from '../mobility/air.ts';
 import { registerChassis, type ChassisCtx, type ChassisOut, type Hip, type MountSpec } from './registry.ts';
 import { beam, block, both, collar, glow, hazard } from './shapes.ts';
-import { banner, inPoly, reactor } from './giants-kit.ts';
+import { arrayMast, director } from './field-kit.ts';
+import { ellRing } from '../geo.ts';
+import { inPoly, reactor } from './giants-kit.ts';
 import { armorPlate, crewHatch, eraGrid, fineFor, frame, ladder, piston, recessPanel, rectP, trapP } from './hs-kit.ts';
 import { armourWalls, facePlateHS, latticeMast, ngonT, octBarbette, octTower, parapet, planLoftT, railLoop, searchlight } from './hs-kit-titan.ts';
 import { inside, faceSlit, mirror, pipeRun, sensorDome, wallFace } from './titan-greebles.ts';
@@ -268,11 +270,29 @@ function citadel(c: ChassisCtx): ChassisOut {
   reactor(b, kit, [RX, deck2 - 0.02, 0], 0.48 * k, 'y', 4);
   planLoftT(b, kit.mech, ngonT(8, 0.68 * k, 0.68 * k), [[deck2 - 0.04, 1.0], [deck2 + 0.12 * k, 0.95]], [RX, 0]);
 
-  // ---- deck furniture: hatches on the side decks, banners on the rear towers, stacks astern
+  // ---- deck furniture: hatches on the side decks, rear fire control, stacks astern
   both((s) => {
     crewHatch(b, kit, frame([KX + 0.2 * kx, deckY, s * 2.25 * kz], [0, 1, 0]), 0.2 * k, fine);
     armorPlate(b, kit, kit.shell, frame([-4.0 * kx, deckY - 0.01, s * 1.05 * kz], [0, 1, 0], [1, 0, 0]), rectP(0.5 * kx, 0.7 * kz, 0.06 * k), u, { standoff: u * 0.4 });
-    banner(b, kit, TW[0][0] - tR * 0.4, rTop, s * 3.6 * kz, 2.6 * k, 0.9 * k, s);
+    const tx = TW[0][0], tz = s * 3.6 * kz;
+    if (!nearMount(tx, tz, 0.26 * k)) {
+      if (s > 0) arrayMast(b, kit, tx, rTop, tz, 0.77 * k);
+      else director(b, kit, tx, rTop, tz, 0.68 * k);
+    }
+    // Arched magazines, carried above the side galleries on independent transport tubes.
+    const path = (p: number): V3 => [tx + (BX - BR * 0.82 - tx) * p,
+      deck2 + k * (1.08 + 0.55 * Math.sin(Math.PI * p)), tz + (s * BZ - tz) * p];
+    for (const dz of [-0.29, 0.29]) {
+      for (let i = 0; i < 4; i++) {
+        const a = path(i / 4), d = path((i + 1) / 4);
+        a[2] += dz * k; d[2] += dz * k;
+        b.strut(kit.joint, a, d, 0.24 * k, 0.24 * k, 12);
+      }
+    }
+    for (let i = 1; i <= 3; i++) {
+      b.loft(kit.armor, [[-0.14, 0.32, 0.56], [-0.11, 0.4, 0.63], [0.1, 0.39, 0.62], [0.135, 0.31, 0.56]]
+        .map(([d, h, w]) => ellRing(...path((i + d * 3) / 4), h * k, w * k, 16, 3)));
+    }
     // titan-gun ammo feeds: armoured trunking from the keep's flanks to each bastion's tail
     beam(b, kit.armor2, [KX + 1.0 * kx, deck2 + 0.35 * k, s * 1.55 * kz], [BX - BR * 0.95, yBand + 0.55 * k, s * (BZ + 0.3 * k)], 0.42 * k, 0.4 * k);
     glow(b, kit, (KX + 1.0 * kx + BX - BR * 0.95) / 2, (deck2 + yBand) / 2 + 0.72 * k, s * (1.55 * kz + BZ + 0.3 * k) / 2, 0.06 * k, 0.06 * k, 0.06 * k);

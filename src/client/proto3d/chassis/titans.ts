@@ -18,7 +18,9 @@ import { Bld, type P2, type V3 } from '../geo.ts';
 import type { Kit } from '../materials.ts';
 import { registerChassis, registerTorso, type ChassisCtx, type ChassisOut, type Hip, type MountSpec } from './registry.ts';
 import { beam, block, both, collar, glow, hazard } from './shapes.ts';
-import { banner, reactor } from './giants-kit.ts';
+import { intercooler, arrayMast } from './field-kit.ts';
+import { ellRing } from '../geo.ts';
+import { reactor } from './giants-kit.ts';
 import {
   armorPlate, cableBundle, eraGrid, fineFor, frame, frameLimb, jointDrum, ladder, piston, plateStack, recessPanel,
   rectP, stowBox, trapP,
@@ -142,8 +144,15 @@ function titanWalker(c: ChassisCtx): ChassisOut {
     planLoftT(t, kit.mech, ngonT(6, 0.8 * u, 0.8 * u, 0), [[ty1 - 0.4 * u, 1.0], [ty1 + 0.02 * u, 1.0]], [hx - 0.2 * u, hz]);
     planLoftT(t, kit.armor, cab, [[hy, 1.0], [hy + 0.45 * u, 0.98], [hy + 0.75 * u, 0.72, -0.1 * u]], [hx, hz]);
     both((s) => glow(t, kit, hx + 0.6 * u, hy + 0.33 * u, hz + s * 0.2 * u, 0.08 * u, 0.1 * u, 0.4 * u, [0, s * 0.55, s * 0.25]));
-    armorPlate(t, kit, kit.armor2, frame([hx + 0.12 * u, hy + 0.75 * u, hz], [0.25, 1, 0], [1, 0, 0]), trapP(1.15 * u, 0.7 * u, 1.1 * u, 0.1 * u), pu, { standoff: pu * 0.5 });
-    t.box(kit.accent, 0.85 * u, 0.07 * u, 0.14 * u, hx - 0.05 * u, hy + 0.98 * u, hz, 0.02);
+    // Overhanging brow and two oil-damped cheek guards leave the visor exposed.
+    t.loft(kit.shell, [[-0.86, 0.62, 0.12, 0.36], [-0.53, 0.72, 0.25, 0.64],
+      [0.08, 0.72, 0.22, 0.69], [0.63, 0.59, 0.13, 0.41], [0.85, 0.51, 0.055, 0.2]]
+      .map(([x, y, h, w]) => ellRing(hx + x * u, hy + y * u, hz, h * u, w * u, 16, 3)));
+    both((s) => {
+      t.cylb(kit.joint, 0.28 * u, 0.24 * u, 0.04 * u, [hx - 0.23 * u, hy + 0.4 * u, hz + s * 0.52 * u], s > 0 ? 'z' : '-z', 20);
+      piston(t, kit, [hx - 0.22 * u, hy + 0.4 * u, hz + s * 0.69 * u],
+        [hx + 0.64 * u, hy + 0.16 * u, hz + s * 0.38 * u], 0.095 * u, 0.6, fine);
+    });
     latticeMast(t, kit, hx - 0.45 * u, hy + 0.62 * u, hz - 0.4 * u, 1.1 * u, 0.1 * u, 0.4);
 
     // ---- RIGHT SHOULDER = the titan gun's cradle: a shoulder drum into the chest, a deep saddle block under the gun,
@@ -243,7 +252,8 @@ function titanWalker(c: ChassisCtx): ChassisOut {
     }
     for (const [dx, dy] of [[0.3, 0.4], [-0.4, 0.4], [0, 1.3]]) stowBox(t, kit, frame([bpX + dx * u, Y0 + dy * u, 1.6 * u], [0, 0, 1], [1, 0, 0]), 0.7 * u, 0.28 * u, 0.75 * u, dy > 1 ? kit.shell : kit.armor2);
     ladder(t, kit, [bpX - 0.97 * u, Y0 + 0.45 * u, 0.5 * u], [bpX - 0.97 * u, bpT, 0.5 * u], 0.36 * u, [0, 0, 1], [-1, 0, 0], 0.05 * u);
-    banner(t, kit, bpX - 0.4 * u, bpT - 0.1 * u, -1.75 * u, 3.4 * u, 0.9 * u, -1);
+    both((s) => intercooler(t, kit, bpX, bpT - 0.13 * u, s * 0.83 * u, 1.85 * u, 1.23 * u, 0.54 * u, true));
+    arrayMast(t, kit, bpX - 0.38 * u, bpT, 0, 0.48 * u);
     // pod seats on the pack: a raised barbette on its top left, a rear sponson under the titan gun's breech
     if (armed(3)) { const [x, y, z] = base(3); octBarbette(t, kit, x, bpT - 0.05 * u, z, 0.62 * u, y - bpT + 0.33 * u, { mat: kit.armor2, plates: false }); }
     if (armed(4)) {

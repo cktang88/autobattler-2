@@ -9,7 +9,9 @@
 import type { P2, V3 } from '../geo.ts';
 import { registerChassis, registerTorso, type ChassisCtx, type ChassisOut, type Hip, type MountSpec } from './registry.ts';
 import { beam, block, both, collar, glow, hazard } from './shapes.ts';
-import { banner, glowGrille } from './giants-kit.ts';
+import { director, intercooler } from './field-kit.ts';
+import { ellRing } from '../geo.ts';
+import { glowGrille } from './giants-kit.ts';
 import { armorPlate, cableBundle, eraGrid, fineFor, frame, hexSec, piston, plateStack, recessPanel, rectP, stowBox, trapP } from './hs-kit.ts';
 import { armourWalls, latticeMast, ngonT, octStack, planLoftT, searchlight, titanLift, xPrism } from './hs-kit-titan.ts';
 import type { Lift } from '../mobility/air.ts';
@@ -74,7 +76,18 @@ function lance(c: ChassisCtx): ChassisOut {
         const top = armorPlate(t, kit, i % 2 ? kit.armor : kit.shell, frame([x, (hy + yK) / 2 - 0.05 * k, s * wz], [0, 0, s], [1, 0, 0]), rectP(1.55 * kx, (yK - hy) * 0.75, 0.12 * k), pu * 1.2, { standoff: pu * 0.6 });
         if (i === 3) eraGrid(t, kit, frame([x, (hy + yK) / 2 - 0.05 * k, s * (wz + top)], [0, 0, s], [1, 0, 0]), 2, 3, 0.45 * kx, 0.3 * k, pu * 0.6, kit.armor2);
       }
-      glow(t, kit, -1.0 * kx, hy + 0.15 * k, s * 1.12 * kz, 5.6 * kx, 0.08 * k, 0.06 * k, undefined, kit.plasma);
+      // Outboard recoil rails hang from two saddles with a through gap over the capacitor bank.
+      for (const x of [-2.45, 1.54]) {
+        beam(t, kit.joint, [x * kx, hy + 0.5 * k, s * kz],
+          [(x - 0.35) * kx, hy + 0.68 * k, s * 2.06 * kz], 0.54 * k, 0.39 * k);
+      }
+      piston(t, kit, [-2.8 * kx, hy + 0.7 * k, s * 1.78 * kz],
+        [2.3 * kx, hy + 0.6 * k, s * 1.78 * kz], 0.18 * k, 0.45, fine);
+      t.loft(kit.armor, [[-3.63, 0.66, 1.66, 0.24, 0.32], [-2.96, 0.77, 1.98, 0.51, 0.55],
+        [-2.38, 0.77, 2.08, 0.56, 0.54], [0.63, 0.68, 2.25, 0.35, 0.27],
+        [2.26, 0.53, 2.04, 0.32, 0.39], [3.36, 0.35, 1.68, 0.12, 0.19]]
+        .map(([x, y, z, h, w]) => ellRing(x * kx, hy + y * k, s * z * kz, h * k, w * kz, 16, 3)));
+      intercooler(t, kit, -2.35 * kx, yK + 0.17 * k, s * 2.07 * kz, 1.62 * kx, 0.72 * kz, 0.29 * k, true);
       // capacitor bank slung under each flank: dark drums with glowing bands
       for (let i = 0; i < 3; i++) {
         const x = -1.9 * kx + i * 1.25 * kx;
@@ -128,7 +141,7 @@ function lance(c: ChassisCtx): ChassisOut {
       sensorDome(t, kit, tx - 0.2 * kx, tTop - 0.02, 0, 0.4 * k);
     }
     latticeMast(t, kit, tx - 0.75 * kx, tTop - 0.2 * k, -0.55 * kz, 1.8 * k, 0.13 * k, 0.3);
-    banner(t, kit, tx - 0.85 * kx, tTop - 0.4 * k, 0.6 * kz, 2.2 * k, 0.7 * k, 1);
+    director(t, kit, tx - 0.82 * kx, tTop - 0.17 * k, 0.55 * kz, 0.39 * k);
     octStack(t, kit, tx - 1.0 * kx, yK + 0.4 * k, 0.75 * kz, 0.18 * k, 1.5 * k, [0, 0, 1]);
     for (const dy of [0, 0.4]) stowBox(t, kit, frame([tx - 0.3 * kx, yK + dy * k, -1.15 * kz], [0, 0, -1], [1, 0, 0]), 0.6 * kx, 0.25 * k, 0.4 * k, kit.shell);
     if (fine) cableBundle(t, kit, [tx + 0.6 * kx, yK + 0.5 * k, 0.6 * kz], [base(0)[0] - 2.5 * kx, yK + 0.15 * k, 0.75 * kz], 0.04 * k, [0, 1, 0], 3, 0.1);
