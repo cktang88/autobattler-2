@@ -43,10 +43,7 @@ function makeNoise(seed: number) {
   return { noise, fbm };
 }
 const sm = (a: number, b: number, x: number) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
-const hex = (s: string): [number, number, number] => { const n = parseInt(s.slice(1), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; };
-const mixc = (a: [number, number, number], b: [number, number, number], t: number): [number, number, number] => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
-
-function makeMaps(w: number, h: number, pad: number, o: Required<Pick<TerrainOpts, 'seed' | 'ppc' | 'grid' | 'zoneFrac'>>) {
+function makeMaps(w: number, h: number, pad: number, o: Required<Pick<TerrainOpts, 'seed' | 'ppc' | 'grid' | 'zoneFrac' | 'biome'>>) {
   const PPC = o.ppc;
   const IW = Math.round(w * PPC), IH = Math.round(h * PPC); // interior (field) size in px
   w += pad * 2; h += pad * 2;
@@ -57,25 +54,33 @@ function makeMaps(w: number, h: number, pad: number, o: Required<Pick<TerrainOpt
   const height = document.createElement('canvas'); height.width = W; height.height = H;
   const ga = albedo.getContext('2d')!, gh = height.getContext('2d')!;
   const ia = ga.createImageData(W, H), ih = gh.createImageData(W, H);
-  const soil = hex('#645b4a'), sand = hex('#7e745d'), dirt = hex('#463e34'), gravel = hex('#66635a'), scrub = hex('#4f5538'), dry = hex('#72694f');
-  const k = 1 / PPC; // cells per pixel
+  // The runtime tints these by the biome's mid tone. Vary the *relationship*
+  // of the colours as well: broken loess, exposed loam, or slate under rime.
+  const frost = o.biome === 'steppe', grass = o.biome === 'plains';
+  const soil = frost ? [99, 92, 76] : grass ? [141, 101, 89] : [98, 89, 71];
+  const cover = frost ? [147, 136, 112] : grass ? [126, 111, 91] : [130, 117, 91];
+  const k = 1 / PPC;
   for (let y = 0; y < H; y++) {
     for (let x = 0; x < W; x++) {
       const cx = x * k, cy = y * k;
-      const n1 = fbm(cx * 0.09, cy * 0.09, 4), n2 = fbm(cx * 0.24 + 40, cy * 0.24 + 40, 4), n3 = fbm(cx * 0.55 + 90, cy * 0.55 + 90, 3);
-      let c = mixc(soil, sand, sm(0.42, 0.62, n1));
-      c = mixc(c, dry, sm(0.5, 0.72, fbm(cx * 0.15 + 7, cy * 0.15 + 7, 3)) * 0.5);
-      c = mixc(c, dirt, sm(0.56, 0.74, n2) * 0.32);
-      const gv = sm(0.54, 0.68, fbm(cx * 0.35 + 200, cy * 0.35 + 200, 4));
-      const grain = noise(x * 0.9, y * 0.9) * 0.6 + noise(x * 2.3 + 11, y * 2.3 + 5) * 0.4;
-      c = mixc(c, gravel, gv * 0.5);
-      const sc = sm(0.6, 0.72, fbm(cx * 0.2 + 300, cy * 0.2 + 300, 4));
-      c = mixc(c, scrub, sc * 0.26);
-      // stylized: broad painted patches, very little per-pixel grain
-      const m = 0.9 + 0.2 * (n3 * 0.7 + grain * 0.3) + (gv > 0.2 ? (grain - 0.5) * 0.1 * gv : 0);
+      // Bend strata along the contour. Wind streaks break into patches at
+      // the edge of exposed ground. A single mask drives height and colour.
+      const land = fbm(cx * 0.073, cy * 0.073, 4);
+      const fold = fbm(cx * 0.28 + 11, cy * 0.28 + land * 2, 3);
+      const wind = noise(cx * 0.31, cy * 1.4 - cx * 0.41 + fold * 3);
+      const grain = noise(x * 0.91, y * 0.91);
+      const edge = land + (fold - 0.5) * 0.59 + (wind - 0.5) * (frost ? 0.25 : 0.10) + (grain - 0.5) * 0.09;
+      const weight = sm(frost ? 0.28 : 0.24, frost ? 0.57 : 0.64, edge);
+      // Fade the field bake into a dark base beyond the rim. This hides
+      // the UV compression while the scanned layer continues in world space.
+      const field = sm(3, pad, Math.min(cx, cy, w - cx, h - cy));
+      const gain = 1 + (grain - 0.5) * 0.11 + (fold - 0.5) * 0.23 + (wind - 0.5) * (grass ? 0.03 : 0.09);
       const i = (y * W + x) * 4;
-      ia.data[i] = c[0] * m; ia.data[i + 1] = c[1] * m; ia.data[i + 2] = c[2] * m; ia.data[i + 3] = 255;
-      const hv = 128 + (n1 - 0.5) * 70 + (n2 - 0.5) * 50 + (grain - 0.5) * 12 - sc * 12;
+      ia.data[i] = 82 * (1 - field) + field * (soil[0] + (cover[0] - soil[0]) * weight) * gain;
+      ia.data[i + 1] = 74 * (1 - field) + field * (soil[1] + (cover[1] - soil[1]) * weight) * gain;
+      ia.data[i + 2] = 61 * (1 - field) + field * (soil[2] + (cover[2] - soil[2]) * weight) * gain;
+      ia.data[i + 3] = 255;
+      const hv = 128 + field * (-40 + weight * 40 + fold * 30 + (grain - 0.5) * 8);
       ih.data[i] = ih.data[i + 1] = ih.data[i + 2] = hv; ih.data[i + 3] = 255;
     }
   }
@@ -126,16 +131,14 @@ function makeMaps(w: number, h: number, pad: number, o: Required<Pick<TerrainOpt
   // deployment-zone boundaries and a faint cell grid (gameplay readability only)
   const zw = IW * o.zoneFrac;
   ga.save(); ga.translate(pad * PPC, pad * PPC);
-  const W0 = W, H0 = H;
-  void W0; void H0;
   if (o.zoneFrac > 0) {
     // concrete deployment aprons: poured slabs (4-cell joints, uneven tone), a painted edge line and hazard chevrons
     // along the front, so the board reads as a designed place even without the gameplay grid
     const apron = (x0: number, x1: number, front: number) => {
       const S = PPC * 4;
       for (let sx = x0; sx < x1 - 1; sx += S) for (let sy = 0; sy < IH - 1; sy += S) {
-        const t = 140 + r() * 22;
-        ga.fillStyle = `rgba(${t},${t - 3},${t - 10},${0.4 + r() * 0.1})`;
+        const t = 117 + r() * 12;
+        ga.fillStyle = `rgba(${t},${t - 3},${t - 10},${0.65 + r() * 0.075})`;
         ga.fillRect(sx, sy, Math.min(S, x1 - sx), Math.min(S, IH - sy));
       }
       ga.strokeStyle = 'rgba(38,35,30,0.2)'; ga.lineWidth = 2;
@@ -168,8 +171,8 @@ function makeMaps(w: number, h: number, pad: number, o: Required<Pick<TerrainOpt
     for (let j = 0; j <= IH / PPC; j++) { ga.strokeStyle = j % 5 === 0 ? 'rgba(235,232,210,0.11)' : 'rgba(235,232,210,0.045)'; ga.lineWidth = j % 5 === 0 ? 2 : 1; ga.beginPath(); ga.moveTo(0, j * PPC); ga.lineTo(IW, j * PPC); ga.stroke(); }
   }
   ga.restore();
-  const map = new THREE.CanvasTexture(albedo); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 16;
-  const bump = new THREE.CanvasTexture(height); bump.anisotropy = 8;
+  const map = new THREE.CanvasTexture(albedo); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 4;
+  const bump = new THREE.CanvasTexture(height); bump.anisotropy = 2;
   return { map, bump };
 }
 
@@ -182,7 +185,7 @@ const scans: Record<Biome, [number, number, number]> = {
   basin: [0.424, 0.425, 0.455], plains: [0.500, 0.341, 0.503],
   steppe: [0.502, 0.560, 0.498], bastion: [0.571, 0.410, 0.572],
 };
-const reliefCache = new Map<Biome, THREE.Texture>();
+const reliefCache = new Map<Biome, THREE.Uniform<THREE.Texture>>();
 
 /** Both the GLB pavement and the procedurally graded earth have local Y up.
  * Keep the full-field normal (joints, tracks) and add scanned local slopes. */
@@ -191,24 +194,24 @@ export function applyRelief(m: THREE.MeshStandardMaterial, biome: Biome): void {
   if (!detail) {
     // A one-pixel neutral texture keeps the board playable before download
     // and offline. The same texture is shared by all fields of this biome.
-    const pixel = document.createElement('canvas');
-    pixel.width = pixel.height = 1;
-    const ctx = pixel.getContext('2d')!;
-    ctx.fillStyle = 'rgb(' + scans[biome].map(v => Math.round(v * 255)).join(',') + ')';
-    ctx.fillRect(0, 0, 1, 1);
-    const texture: THREE.Texture = new THREE.Texture(pixel);
-    texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
-    texture.anisotropy = 2;
-    texture.needsUpdate = true;
-    new THREE.ImageLoader().load('assets/maps/relief/' + biome + '.webp', image => {
-      texture.image = image;
-      texture.needsUpdate = true;
+    const pixel = new Uint8Array([...scans[biome].map(v => Math.round(v * 255)), 255]);
+    const neutral = new THREE.DataTexture(pixel, 1, 1);
+    neutral.needsUpdate = true;
+    // Swap the uniform rather than resizing an already allocated WebGL
+    // texture. A slow connection may render several frames before onLoad.
+    const scan = new THREE.Uniform<THREE.Texture>(neutral);
+    new THREE.TextureLoader().load('assets/maps/relief/' + biome + '.webp', texture => {
+      texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+      texture.anisotropy = 2;
+      scan.value = texture;
+      neutral.dispose();
     });
-    reliefCache.set(biome, texture);
-    detail = texture;
+    reliefCache.set(biome, scan);
+    detail = scan;
   }
+  const scan = detail;
   m.onBeforeCompile = (sh) => {
-    sh.uniforms.detailMap = { value: detail };
+    sh.uniforms.detailMap = scan;
     sh.uniforms.scanMean = { value: new THREE.Vector3(...scans[biome]) };
     sh.uniforms.scanScale = { value: biome === 'bastion' ? 0.73 : 1 };
     const varyings = 'varying vec2 vGP; varying vec3 vEast;';
@@ -227,9 +230,10 @@ export function applyRelief(m: THREE.MeshStandardMaterial, biome: Biome): void {
         mat2 rot = mat2(0.8, 0.6, -0.6, 0.8);
         vec3 bed = texture2D(detailMap, vGP * 0.042).rgb - scanMean;
         vec3 grit = texture2D(detailMap, rot * vGP * 0.157 + 0.17).rgb - scanMean;
-        float tone = (bed.g + grit.g * 0.68) * scanScale;
+        float distanceFade = smoothstep(0.025, 0.16, length(fwidth(vGP)));
+        float tone = (bed.g + grit.g * 0.68) * scanScale * (1.0 - distanceFade * 0.52);
         diffuseColor.rgb *= clamp(1.0 + tone * 1.18, 0.48, 1.6);
-        vec2 slope = (bed.rb + grit.rb * rot * 0.82) * scanScale;`)
+        vec2 slope = (bed.rb + grit.rb * rot * 0.82) * scanScale * (1.0 - distanceFade * 0.4);`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
         roughnessFactor = clamp(roughnessFactor - 0.14 + tone * 0.62, 0.43, 1.0);`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
@@ -262,35 +266,61 @@ function rockGeometry(seed: number, flat: number): THREE.BufferGeometry {
   return g;
 }
 
+/** Every playable coordinate stays level. Widen the sample spacing outside
+ * the field so a single draw can also cover the distant foothills. The UVs
+ * compress only in this band, leaving the projected scan at world scale. */
+function gradedField(w: number, h: number, pad: number, seed: number) {
+  const { fbm, noise } = makeNoise(seed + 8);
+  const coord = (half: number) => {
+    const a: number[] = [];
+    const n = Math.ceil(half * 0.65);
+    for (let i = 0; i <= n; i++) a.push(half * (2 * i / n - 1));
+    for (let i = 1; i <= pad; i++) {
+      const at = half + i + 0.12 * i * i;
+      a.push(at);
+      a.unshift(-at);
+    }
+    for (const d of [36, 44, 54, 68]) { a.push(half + d); a.unshift(-half - d); }
+    a.push(350);
+    a.unshift(-350);
+    return a;
+  };
+  const xs = coord(w / 2), zs = coord(h / 2);
+  const g = new THREE.PlaneGeometry(700, 700, xs.length - 1, zs.length - 1);
+  const pos = g.attributes.position, uv = g.attributes.uv;
+  const tex = (x: number, size: number) => {
+    const d = Math.max(0, Math.abs(x) - size / 2);
+    return 0.5 + Math.sign(x) * (Math.abs(x) - d + Math.min(pad, d / (1 + 0.04 * d))) / (size + pad * 2);
+  };
+  for (const [j, z] of zs.entries()) for (const [i, x] of xs.entries()) {
+    const k = j * xs.length + i;
+    const d = Math.max(Math.abs(x) - w / 2, Math.abs(z) - h / 2);
+    let y = 0;
+    if (d > 1 && d < 100) {
+      const cliff = sm(0.24, 0.76, fbm(x * 0.076, z * 0.076, 4));
+      const ledge = Math.abs(noise(x * 0.59, z * 0.59) - 0.5);
+      // Hold the skyline below the lowest (15 degree) inspection angle.
+      const rise = 0.4 + cliff * (1.5 + ledge * 3 + 0.14 * d);
+      y = sm(1, 8, d) * Math.min(0.24 * d, rise);
+    }
+    pos.setXYZ(k, x, y, z);
+    uv.setXY(k, tex(x, w), tex(-z, h));
+  }
+  g.computeVertexNormals();
+  return g;
+}
+
 export function buildTerrain(w: number, h: number, opts: TerrainOpts = {}): Terrain {
   const seed = opts.seed ?? 99;
   const group = new THREE.Group();
   group.name = 'terrain';
   const pad = 12;
-  const { map, bump } = makeMaps(w, h, pad, { seed, ppc: opts.ppc ?? 24, grid: opts.grid ?? true, zoneFrac: opts.zoneFrac ?? 0.22 });
+  const { map, bump } = makeMaps(w, h, pad, { seed, biome: opts.biome ?? 'basin', ppc: opts.ppc ?? 24, grid: opts.grid ?? true, zoneFrac: opts.zoneFrac ?? 0.22 });
   const material = new THREE.MeshStandardMaterial({ map, bumpMap: bump, bumpScale: 0.26, roughness: 1, envMapIntensity: 0.5 });
   applyRelief(material, opts.biome ?? 'basin');
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(w + pad * 2, h + pad * 2).rotateX(-Math.PI / 2), material);
+  const ground = new THREE.Mesh(gradedField(w, h, pad, seed), material);
   ground.receiveShadow = true;
   group.add(ground);
-  // apron: dark tiled dirt around the slice so it does not float
-  {
-    const c = document.createElement('canvas'); c.width = c.height = 256;
-    const g = c.getContext('2d')!;
-    const { fbm } = makeNoise(seed + 3);
-    const im = g.createImageData(256, 256);
-    for (let y = 0; y < 256; y++) for (let x = 0; x < 256; x++) { const n = fbm((x % 256) / 256 * 8, (y % 256) / 256 * 8, 4); const i = (y * 256 + x) * 4; im.data[i] = 70 + n * 50; im.data[i + 1] = 62 + n * 44; im.data[i + 2] = 46 + n * 32; im.data[i + 3] = 255; }
-    g.putImageData(im, 0, 0);
-    const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(70, 70); t.colorSpace = THREE.SRGBColorSpace;
-    const apron = new THREE.Mesh(new THREE.PlaneGeometry(700, 700).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: t, roughness: 1 }));
-    apron.position.y = -0.02; apron.receiveShadow = true;
-    // 0.02 below the field is lost in depth precision once the camera pulls back (a long tug-of-war field framed whole):
-    // the apron then won over part of the field along a triangle edge. Drawn first without writing depth, the field and
-    // everything on it always cover it.
-    (apron.material as THREE.MeshStandardMaterial).depthWrite = false;
-    apron.renderOrder = -1;
-    group.add(apron);
-  }
   if (opts.props === false) return { group, ground };
 
   const r = rng(seed + 11);
