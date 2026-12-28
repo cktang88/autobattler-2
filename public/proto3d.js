@@ -38750,7 +38750,7 @@ function railDriver(C) {
   jacket(p, kit.hull, rear - h * 0.17, rear - h * 0.11, 0, 0, h * 0.72, pack * 1.62);
   for (const z of twin ? [-axis, axis] : [0]) {
     const x = rear - h * 0.22;
-    ring(p, kit.joint, x, 0, z, h * 0.14, h * 0.23, h * 0.075, 16);
+    ring(p, kit.armor2, x, 0, z, h * 0.14, h * 0.21, h * 0.075, 16);
     drum(p, kit.trim, x + h * 0.012, 0, z, h * 0.14, h * 0.068, 12);
     drum(p, kit.fitting, x - h * 0.02, 0, z, h * 0.087, h * 0.045, 6);
     if (geoDetail() >= 1) for (const side of [-1, 1]) {
@@ -40853,7 +40853,7 @@ function giantMount(t, kit, mod, primary) {
     );
     b.cyl(kit.mech, r * 0.153, r * 0.147, r * 0.15, [x, pin, lip - s * r * 0.078], s > 0 ? "z" : "-z", 12);
     b.cyl(
-      energy ? kit.rail : kit.steel,
+      kit.joint,
       r * 0.09,
       r * 0.077,
       r * 0.036,
@@ -40867,9 +40867,28 @@ function giantMount(t, kit, mod, primary) {
       cbox(b, kit.armor, rear, cap, side, r * 0.4, r * 0.2, r * 0.23);
       bx(b, kit.hazard, rear, cap + r * 0.102, side, r * 0.104, r * 0.018, r * 0.194);
     } else if (energy) {
-      cbox(b, kit.mech, rear, cap, side, r * 0.56, r * 0.36, r * 0.28);
-      bx(b, kit.plasma, rear, cap + r * 0.156, side, r * 0.49, r * 0.083, r * 0.193);
-      for (let i = -1; i <= 1; i++) cbox(b, kit.shell, rear + r * 0.164 * i, cap + r * 0.137, side, r * 0.074, r * 0.223, r * 0.32);
+      shell(b, kit.armor, [
+        [rear - r * 0.32, r * 0.095, r * 0.076, r * 0.28],
+        [rear - r * 0.21, r * 0.16, r * 0.124, r * 0.39],
+        [rear + r * 0.17, r * 0.16, r * 0.124, r * 0.39],
+        [rear + r * 0.34, r * 0.115, r * 0.082, r * 0.28]
+      ], cap - r * 0.2, side);
+      cbox(b, kit.mech, rear, cap + r * 0.19, side, r * 0.32, r * 0.021, r * 0.17);
+      if (geoDetail() >= 1) {
+        for (let i = -2; i <= 2; i++) bx(
+          b,
+          kit.joint,
+          rear + r * 0.054 * i,
+          cap + r * 0.2,
+          side,
+          r * 0.021,
+          r * 0.022,
+          r * 0.156,
+          [0, 0, -0.25]
+        );
+        bx(b, kit.trim, rear, cap, lip, r * 0.26, r * 0.063, r * 0.018);
+        bx(b, kit.plasma, rear - r * 0.076, cap, lip + s * r * 0.011, r * 0.064, r * 0.024, r * 0.01);
+      }
     } else {
       cbox(b, kit.armor, rear, cap, side, r * 0.51, r * 0.29, r * 0.31);
       b.cyl(kit.joint, r * 0.071, r * 0.071, r * 0.52, [rear, cap, lip], "x", 8);
@@ -41708,8 +41727,8 @@ var PAINT_PLAN = {
   joint: "metal"
 };
 var TEAM_PAINT = [
-  ["#526b80", "#354653", "#7c8d99", "#485057"],
-  ["#905d51", "#593d38", "#a18471", "#5c5248"]
+  ["#526b80", "#354653", "#6b7e8e", "#485057"],
+  ["#814d44", "#593d38", "#905f52", "#5c5248"]
 ];
 var METAL_FINISH = { gunmetal: 3, chrome: 16, blued: 17, bronze: 18, copper: 19, brass: 20, silver: 21 };
 var FINISH_ROWS = [

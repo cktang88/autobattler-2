@@ -480,7 +480,7 @@ export function railDriver(C: WCtx): void {
   jacket(p, kit.hull, rear - h * 0.17, rear - h * 0.11, 0, 0, h * 0.72, pack * 1.62);
   for (const z of twin ? [-axis, axis] : [0]) {
     const x = rear - h * 0.22;
-    ring(p, kit.joint, x, 0, z, h * 0.14, h * 0.23, h * 0.075, 16);
+    ring(p, kit.armor2, x, 0, z, h * 0.14, h * 0.21, h * 0.075, 16);
     drum(p, kit.trim, x + h * 0.012, 0, z, h * 0.14, h * 0.068, 12);
     drum(p, kit.fitting, x - h * 0.02, 0, z, h * 0.087, h * 0.045, 6);
     if (geoDetail() >= 1) for (const side of [-1, 1]) {

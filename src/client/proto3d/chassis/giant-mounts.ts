@@ -43,7 +43,7 @@ export function giantMount(t: Turret, kit: Kit, mod: ModuleDef, primary: boolean
     cbox(b, kit.shell, x - r * 0.042, seat + height * 0.38, side + s * r * 0.12,
       r * 0.94, height * 0.45, r * 0.121, r * 0.04, [0, 0, -0.11], 0.85);
     b.cyl(kit.mech, r * 0.153, r * 0.147, r * 0.15, [x, pin, lip - s * r * 0.078], s > 0 ? 'z' : '-z', 12);
-    b.cyl(energy ? kit.rail : kit.steel, r * 0.09, r * 0.077, r * 0.036,
+    b.cyl(kit.joint, r * 0.09, r * 0.077, r * 0.036,
       [x, pin, lip + s * r * 0.066], s > 0 ? 'z' : '-z', 8);
     const rear = x - back * 0.67, cap = seat + height * 0.75;
     if (launcher) {
@@ -52,10 +52,21 @@ export function giantMount(t: Turret, kit: Kit, mod: ModuleDef, primary: boolean
       cbox(b, kit.armor, rear, cap, side, r * 0.4, r * 0.2, r * 0.23);
       bx(b, kit.hazard, rear, cap + r * 0.102, side, r * 0.104, r * 0.018, r * 0.194);
     } else if (energy) {
-      // Capacitor stacks stand high behind the bearing, framed by ceramic fins.
-      cbox(b, kit.mech, rear, cap, side, r * 0.56, r * 0.36, r * 0.28);
-      bx(b, kit.plasma, rear, cap + r * 0.156, side, r * 0.49, r * 0.083, r * 0.193);
-      for (let i = -1; i <= 1; i++) cbox(b, kit.shell, rear + r * 0.164 * i, cap + r * 0.137, side, r * 0.074, r * 0.223, r * 0.32);
+      // Sloped ceramic capacitor jacket with a recessed heat exchanger.
+      // Keep the charge indicator small and visible through the side port.
+      shell(b, kit.armor, [
+        [rear - r * 0.32, r * 0.095, r * 0.076, r * 0.28],
+        [rear - r * 0.21, r * 0.16, r * 0.124, r * 0.39],
+        [rear + r * 0.17, r * 0.16, r * 0.124, r * 0.39],
+        [rear + r * 0.34, r * 0.115, r * 0.082, r * 0.28],
+      ], cap - r * 0.2, side);
+      cbox(b, kit.mech, rear, cap + r * 0.19, side, r * 0.32, r * 0.021, r * 0.17);
+      if (geoDetail() >= 1) {
+        for (let i = -2; i <= 2; i++) bx(b, kit.joint, rear + r * 0.054 * i,
+          cap + r * 0.2, side, r * 0.021, r * 0.022, r * 0.156, [0, 0, -0.25]);
+        bx(b, kit.trim, rear, cap, lip, r * 0.26, r * 0.063, r * 0.018);
+        bx(b, kit.plasma, rear - r * 0.076, cap, lip + s * r * 0.011, r * 0.064, r * 0.024, r * 0.01);
+      }
     } else {
       // Kinetic guns use long recuperators and an aft ammunition box.
       cbox(b, kit.armor, rear, cap, side, r * 0.51, r * 0.29, r * 0.31);

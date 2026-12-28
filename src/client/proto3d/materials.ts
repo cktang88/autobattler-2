@@ -450,8 +450,8 @@ export const PAINT_PLAN = {
 
 /** Primary, shadow and raised armour share one field paint. Canvas is neutral. */
 export const TEAM_PAINT: [string, string, string, string][] = [
-  ['#526b80', '#354653', '#7c8d99', '#485057'],
-  ['#905d51', '#593d38', '#a18471', '#5c5248'],
+  ['#526b80', '#354653', '#6b7e8e', '#485057'],
+  ['#814d44', '#593d38', '#905f52', '#5c5248'],
 ];
 /**
  * Bare-metal finishes for the joint / metal role (pistons, axles, hinges, barrels) as extra uber rows: every finish of
