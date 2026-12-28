@@ -80,6 +80,19 @@ function riot(c: ChassisCtx): ChassisOut {
   const seatY = ya + 1.02 * k;
   // ---- lower body: a narrow dark waist recessed between the running gear (the upper body overhangs it)
   block(b, kit.mech, -0.05 * kx, y0, 0, 1.45 * kx, Math.min(2 * wi * 0.9, 1.3 * kz), ya - y0 + 0.12 * k, { top: [0.96, 0.96], ch: 0.12 * k, bev: 0.025 * k, bot: 0.04 * k });
+  // Armoured bins outside the hull carry the recovery kit and power feed to the shield.
+  // Set the hinge behind the elbow, leaving room for the arm to swing.
+  if (!stance.legs) both((s) => {
+    const z = s * 1.194 * kz, x = s === os ? -0.455 * kx : -0.419 * kx;
+    block(b, kit.mech, x, ya - 0.063 * k, z, 0.97 * kx, 0.53 * kz, 0.176 * k, { ch: 0.077 * k });
+    block(b, kit.armor2, x, ya + 0.088 * k, z, 0.922 * kx, 0.517 * kz, 0.184 * k,
+      { top: [0.79, 0.9], shift: [-0.029 * kx, -s * 0.021 * kz], ch: 0.097 * k, bev: 0.029 * k });
+    if (s === os) {
+      radiator(b, kit, [x - 0.14 * kx, ya + 0.27 * k, z], 0.161 * k);
+      hose(b, kit, [x + 0.159*kx,ya + 0.23*k,z], [0.035*kx,ya + 0.7*k,s*1.163*kz], 0.041*k,0.121*k);
+    } else grille(b, kit, frame([x,ya + 0.27*k,z],[0,1,0]),0.54*kx,0.305*kz,0.046*k,4);
+    applique(b,kit,[-0.062*kx,ya - 0.038*k,s*1.435*kz],1.58*kx,0.211*k,0.079*k,3);
+  });
   // ---- torso core: one dark mass flaring out from the waist to broad shoulders over the tracks (inverted taper)
   const tY = ya + 0.58 * k; // shoulder line
   block(b, kit.mech, -0.08 * kx, ya + 0.02 * k, 0, 1.3 * kx, 1.3 * kz, tY - ya - 0.02 * k, { top: [1.22, 1.8], mid: [[0.55, 1.12, 1.5]], ch: 0.16 * k, bev: 0.03 * k });
@@ -95,6 +108,13 @@ function riot(c: ChassisCtx): ChassisOut {
   // front: sloped dark glacis from the waist up the gun shoulder's face, bone brow under the gun
   block(b, kit.armor2, hx + 0.55 * kx, ya - 0.04 * k, hz, 0.42 * kx, 0.95 * kz, seatY - ya - 0.2 * k, { top: [0.25, 0.86], shift: [-0.18 * kx, 0], ch: 0.08 * k, bev: 0.025 * k });
   block(b, kit.shell, hx + 0.48 * kx, seatY - 0.36 * k, hz, 0.22 * kx, 0.85 * kz, 0.18 * k, { top: [0.3, 0.9], shift: [-0.07 * kx, 0], ch: 0.05 * k, bev: 0.02 * k });
+  // Angled chest vents and armour cheeks break up the broad shoulder under a light gun.
+  const grilleX = hx + 0.601 * kx;
+  grille(b, kit, frame([grilleX, ya + 0.384*k, hz],[1,0.42,0],[0,0,1]),0.564*kz,0.26*k,0.052*k,3);
+  both((s) => {
+    const z = hz + s * 0.356*kz;
+    beam(b,kit.joint,[grilleX+0.106*kx,ya + 0.089*k,z],[grilleX-0.093*kx,ya + 0.699*k,z],0.086*k,0.09*k);
+  });
   // ---- chest between the shoulders: a raised spine ridge (team / bone stack) and a sloped bone breastplate down to
   // the visor head jutting out under it
   const tz = os * 0.32 * kz;
@@ -298,7 +318,14 @@ function siegeplat(c: ChassisCtx): ChassisOut {
     beam(b, kit.mech, hip, knee, 0.13 * k, 0.11 * k);
     beam(b, fx === gs ? kit.armor : kit.shell, [hip[0], hip[1] + 0.08 * k, hip[2]], [knee[0], knee[1] + 0.07 * k, knee[2]], 0.19 * k, 0.07 * k);
     b.cylb(kit.joint, 0.085 * k, 0.16 * k, 0.015 * k, [knee[0], knee[1], knee[2] - 0.08 * k], 'z', 10);
-    b.strut(kit.armor2, knee, [foot[0], foot[1] + 0.12 * k, foot[2]], 0.06 * k, 0.055 * k, 8);
+    // Telescopic hydraulic strut, swivelling shoe and broad steel claw.
+    const toe: V3 = [foot[0], foot[1] + 0.092*k, foot[2]];
+    piston(b, kit, knee, toe, 0.078*k, 0.59, fine);
+    jointDrum(b, kit, toe, 0.077*k, 0.184*k, 'z');
+    block(b,kit.joint,foot[0],foot[1]+0.019*k,foot[2],0.339*k,0.251*k,0.054*k,
+      { top: [0.76,0.89], ch: 0.059*k, bot: 0.013*k });
+    block(b,kit.armor2,knee[0],knee[1]-0.095*k,knee[2],0.263*k,0.22*k,0.17*k,
+      { top: [0.65,0.88], shift: [-fx*0.029*k,0], ch: 0.035*k, bev: 0.021*k });
     b.lathe(kit.mech, [[0, 0], [0.17 * k, 0], [0.17 * k, 0.03 * k], [0.12 * k, 0.07 * k], [0, 0.07 * k]], foot, 'y', 8);
     piston(b, kit, [hip[0] - fx * 0.1 * kx, hip[1] - 0.05 * k, s * 0.3 * kz], [knee[0] - fx * 0.05 * kx, knee[1] - 0.12 * k, knee[2] - s * 0.05 * kz], 0.028 * k, 0.5, fine);
   });
