@@ -115,6 +115,26 @@ function monolith(c: ChassisCtx): ChassisOut {
   });
   glowGrille(b, kit, -3.4 * kx, yt + 0.72 * k, 0, 1.2 * kz, 0.55 * k, 3, -1);
 
+  // Overlapping ballistic skirt around a turntable. A continuous dark
+  // race shows through the joints. Each cast segment rises on a different
+  // radius from its lower lip to wrap around the rotating casemate.
+  const drum = ngon(32, 4.05*k, 4.05*k);
+  planLoft(b,kit.mech,drum,[[yt,0.89],[yt+0.33*k,1],[yt+0.86*k,0.99],[s1+0.21*k,0.74]]);
+  const sectors = 14, arc = 2*Math.PI/sectors;
+  for (let i = 0; i < sectors; i++) {
+    const a = (i+0.5)*arc;
+    const cos = Math.cos(a), sin = Math.sin(a);
+    const roof = 1.54+0.55*Math.abs(sin);
+    const ring = (h: number, r: number, t: number, half: number): V3[] =>
+      [[-half,r-t],[-half,r-0.08],[-half+0.03,r],[0,r],[half-0.03,r],[half,r-0.08],[half,r-t],[0,r-t]]
+        .map(([da,rad]) => [k*rad*Math.cos(a+da),yt+h*k,k*rad*Math.sin(a+da)] as V3);
+    b.loft(kit.armor, [ring(0.02,3.98,0.62,0.195),ring(0.32,4.39,0.61,0.219),
+      ring(0.63,4.36,0.59,0.219),ring(1.13,4.07,0.64,0.219),ring(roof,3.29,0.57,0.204)]);
+    b.loft(kit.shell,[ring(0.77,4.28,0.2,0.17),ring(0.91,4.32,0.27,0.183),
+      ring(1.19,4.17,0.29,0.178),ring(roof+0.12,3.25,0.21,0.145)]);
+    b.strut(kit.joint,[4.31*k*cos,yt+0.48*k,4.31*k*sin],[4.44*k*cos,yt+0.48*k,4.44*k*sin],0.1*k,0.08*k,8);
+  }
+
   // ---- tier 2 (the torso): the casemate, its front slotted for the giant gun
   const yW = s1 + 0.4 * k; // waist top = the twist pivot
   const t2 = yW + 2.0 * k; // roof

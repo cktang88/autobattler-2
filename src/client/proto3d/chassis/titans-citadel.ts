@@ -251,6 +251,27 @@ function citadel(c: ChassisCtx): ChassisOut {
   planLoftT(b, kit.mech, K2, [[s2 - 0.02, 0.93], [s2 + 0.14 * k, 1.04]], [KX + 0.05 * kx, 0]);
   planLoftT(b, kit.armor2, K2, [[s2 + 0.12 * k, 1.06], [s3 - 0.06 * k, 1.06], [s3, 1.0]], [KX + 0.05 * kx, 0]);
   planLoftT(b, kit.glow, K2, [[s2 + 0.2 * k, 1.068], [s2 + 0.26 * k, 1.068]], [KX + 0.05 * kx, 0]);
+  // The fire-control bridge spans the rear towers in a hammerhead. Two
+  // inclined legs and a triangulated lower chord leave a deep opening
+  // behind the central gun. The entire bridge sits aft of the weapon wells.
+  const bridgeY = rTop + 1.44*k;
+  both(s => {
+    const z = s*3.66*k;
+    const top: V3 = [-5.37*k,bridgeY,z], root: V3 = [-3.71*k,rTop-1.11*k,z];
+    beam(b,kit.mech,root,top,0.72*k,0.91*k);
+    mantle(b,kit.armor,[[-5.96,1.23,3.74,0.65,0.68],[-5.37,0.56,3.66,1.22,0.96],
+      [-4.62,-0.92,3.66,1.52,0.94],[-3.68,-1.46,3.65,0.84,0.68]],k,rTop,s);
+    beam(b,kit.joint,[-5.32*k,bridgeY-0.2*k,s*0.73*k],[-4.51*k,bridgeY-2.16*k,z],0.35*k,0.42*k);
+    beam(b,kit.armor2,top,[-5.42*k,bridgeY+0.36*k,5.62*k*s],0.86*k,0.55*k);
+    b.cylb(kit.mech,0.48*k,0.73*k,0.07*k,[-5.43*k,bridgeY+0.05*k,s*5.34*k],'y',14);
+    sensorDome(b,kit,-5.43*k,bridgeY+0.75*k,s*5.34*k,0.36*k);
+  });
+  const span = ngonT(12,1.03*k,5.29*k,0);
+  planLoftT(b,kit.armor2,span,[[bridgeY-0.49*k,0.83],[bridgeY-0.04*k,1],[bridgeY+0.19*k,1]],[-5.36*k,0]);
+  planLoftT(b,kit.glass,span,[[bridgeY+0.17*k,0.94],[bridgeY+0.49*k,0.98,0.08*k]],[-5.36*k,0]);
+  planLoftT(b,kit.shell,span,[[bridgeY+0.48*k,1.05,0.08*k],[bridgeY+0.66*k,1.06],[bridgeY+0.91*k,0.84,-0.22*k]],[-5.36*k,0]);
+  latticeMast(b,kit,-5.49*k,bridgeY+0.82*k,0,2.13*k,0.28*k,0.58);
+  arrayMast(b,kit,-5.49*k,bridgeY+0.86*k,-2.12*k,0.59*k);
   // A free roof becomes the fire-control bridge. Its stepped visor and
   // armoured cheek aerials break up the otherwise bare octagonal crown.
   if (!c.mounts.some(m => Math.hypot(m.x - KX, m.z) < 0.8 * k)) {
