@@ -94,8 +94,19 @@ function model(id) {
   return unit;
 }
 
-window.draw = (id, far) => {
+const profile = new T.MeshBasicMaterial({ color: 0x16212a, side: T.DoubleSide });
+const paper = new T.Color(0xdbdbd2);
+const background = scene.background;
+const shadows = renderer.shadowMap.enabled;
+window.draw = (id, far, silhouette = false) => {
+  scene.overrideMaterial = silhouette ? profile : null;
+  scene.background = silhouette ? paper : background;
+  ground.visible = !silhouette;
+  renderer.shadowMap.enabled = shadows && !silhouette;
   const unit = withDetail(far ? 0.5 : 1, () => model(id));
+  if (silhouette) unit.root.traverse(o => {
+    if (o.isSprite || (o.isMesh && o.material.transparent)) o.visible = false;
+  });
   scene.add(unit.root);
   unit.root.updateMatrixWorld(true);
   const box = new T.Box3().setFromObject(unit.root, true);
