@@ -182,3 +182,22 @@ test('vehicles roll outward, aircraft bank inward and neither rotates the ground
     assert.ok(Math.abs(tilt()) < 1e-6);
   }
 });
+
+test('a full articulated batch uploads one tint stream only when its values change', () => {
+  const layer = new UnitLayer();
+  const rig = layer.acquire(D('stream', 'scout', 'wheels', ['mg']), 0);
+  rig.update(0);
+  const draw = () => { layer.submit(rig, 'normal'); layer.flush(); };
+  draw();
+  const parts = rig.tpl.pool[0]!.meshes;
+  const attr = parts[0].instanceColor!;
+  assert.ok(parts.length > 1 && parts.every(p => p.instanceColor === attr));
+  const version = attr.version;
+  draw();
+  assert.equal(attr.version, version);
+  rig.tr = 2;
+  draw();
+  assert.equal(attr.version, version + 1);
+  assert.equal(attr.getX(0), 2);
+  layer.dispose();
+});

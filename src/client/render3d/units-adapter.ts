@@ -565,6 +565,7 @@ class Pool {
   meshes: THREE.InstancedMesh[] = [];
   cap = 0;
   rigs: Rig[] = [];
+  private tint!: THREE.InstancedBufferAttribute;
   shown = false;
   readonly tpl: Template; readonly look: Look; readonly group: THREE.Group;
   /** drawing the template's far-view geometry */
@@ -598,6 +599,9 @@ class Pool {
     for (const m of this.meshes) if (m) { this.group.remove(m); m.dispose(); }
     this.meshes = [];
     this.cap = cap;
+    // Each draw in a pool uses exactly the same instance order. Send the
+    // status/heat stream once, independent of wheel and gun count.
+    this.tint = new THREE.InstancedBufferAttribute(new Float32Array(3 * cap), 3).setUsage(THREE.DynamicDrawUsage);
     this.tpl.meshes.forEach((src, j) => {
       if (this.look !== 'normal' && this.tpl.isBlob[j]) { this.meshes.push(null as unknown as THREE.InstancedMesh); return; }
       const mat = this.look === 'normal' ? (src.material as THREE.Material) : this.look === 'wreck' ? wreckMat(src.material as THREE.Material) : lookMats[this.look];
@@ -605,8 +609,7 @@ class Pool {
       // All motion is in the instance attributes. Skip local matrix recomposition.
       im.matrixAutoUpdate = false;
       im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-      im.setColorAt(0, new THREE.Color(1, 1, 1));
-      im.instanceColor!.setUsage(THREE.DynamicDrawUsage);
+      im.instanceColor = this.tint;
       im.frustumCulled = false;
       im.castShadow = false; // applyShadow() below
       im.receiveShadow = !this.tpl.isBlob[j];
@@ -635,18 +638,24 @@ class Pool {
     // but should never enter any draw, outline or shadow list until populated.
     if (!this.shown) { this.shown = true; this.applyShadow(this.minTier); }
     const meshes = this.meshes;
+    const c = this.tint.array as Float32Array;
+    let tintChanged = false;
     for (let i = 0; i < n; i++) {
-      const r = this.rigs[i];
+      const r = this.rigs[i], k = i * 3;
+      const red = Math.fround(r.tr), green = Math.fround(r.tg), blue = Math.fround(r.tb);
+      if (c[k] !== red || c[k + 1] !== green || c[k + 2] !== blue) {
+        c[k] = red; c[k + 1] = green; c[k + 2] = blue;
+        tintChanged = true;
+      }
       for (let j = 0; j < meshes.length; j++) {
         const im = meshes[j];
         if (!im) continue;
         r.meshMatrix(j, _m2);
         _m2.toArray(im.instanceMatrix.array as unknown as number[], i * 16);
-        const c = im.instanceColor!.array as Float32Array;
-        c[i * 3] = r.tr; c[i * 3 + 1] = r.tg; c[i * 3 + 2] = r.tb;
       }
     }
-    for (const im of meshes) if (im) { im.count = n; uploadPrefix(im.instanceMatrix, n); uploadPrefix(im.instanceColor!, n); }
+    if (tintChanged) uploadPrefix(this.tint, n);
+    for (const im of meshes) if (im) { im.count = n; uploadPrefix(im.instanceMatrix, n); }
     this.rigs.length = 0;
   }
 
