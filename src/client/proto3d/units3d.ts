@@ -16,6 +16,7 @@ import { CLASS_RANK, slotD, weaponD } from '../render/weaponsize.ts';
 import { fixZFight } from './zfix.ts';
 import { Bld } from './geo.ts';
 import './chassis/index.ts';
+import { wheelAxles } from './mobility/wheels.ts';
 import { chassisBuilder, mobilityBuilder, registered, type ChassisOut, type MobilityCtx, type MountSpec } from './chassis/registry.ts';
 import { buildJet, buildRotor, type Air } from './air3d.ts';
 import { applySkin, pickSkin } from './skins.ts';
@@ -37,20 +38,32 @@ export interface Unit3D {
   tris: number;
 }
 
-let blobTex: THREE.Texture | null = null;
-let blobMat: THREE.MeshBasicMaterial | null = null;
-/** soft contact shadow under a ground unit (grounds the model, cheap AO stand-in) */
-export function contactShadow(L: number, W: number): THREE.Mesh {
-  if (!blobMat) {
+const contactMaterials = new Map<string, THREE.MeshBasicMaterial>();
+/** One shared quad per vehicle. Stamp tyre contact into the existing occlusion
+ * texture so distant scouts keep their footing even without sun shadows. */
+export function contactShadow(L: number, W: number, wheels?: Parameters<typeof wheelAxles>[0]): THREE.Mesh {
+  const key = wheels ? [wheels.shape, wheels.S, L, W].join('/') : 'body';
+  let mat = contactMaterials.get(key);
+  if (!mat) {
     const c = document.createElement('canvas'); c.width = c.height = 128;
     const g = c.getContext('2d')!;
-    const gr = g.createRadialGradient(64, 64, 14, 64, 64, 64);
-    gr.addColorStop(0, 'rgba(0,0,0,0.5)'); gr.addColorStop(0.55, 'rgba(0,0,0,0.22)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
-    g.fillStyle = gr; g.fillRect(0, 0, 128, 128);
-    blobTex = new THREE.CanvasTexture(c);
-    blobMat = new THREE.MeshBasicMaterial({ map: blobTex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
+    const spot = (x: number, y: number, radius: number, core: number, edge: number) => {
+      const gr = g.createRadialGradient(x, y, radius * .22, x, y, radius);
+      gr.addColorStop(0, `rgba(0,0,0,${core})`);
+      gr.addColorStop(.55, `rgba(0,0,0,${edge})`);
+      gr.addColorStop(1, 'rgba(0,0,0,0)');
+      g.fillStyle = gr; g.fillRect(0, 0, 128, 128);
+    };
+    spot(64, 64, 64, wheels ? .72 : .5, wheels ? .4 : .22);
+    if (wheels) {
+      for (const a of wheelAxles(wheels)) for (const z of a.zs) {
+        spot(64 + a.x * 128 / (L * 1.2), 64 + z * 128 / (W * 1.2), 17, .9, .38);
+      }
+    }
+    mat = new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
+    contactMaterials.set(key, mat);
   }
-  const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), blobMat);
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), mat);
   m.scale.set(L * 1.2, 1, W * 1.2);
   m.position.y = 0.012;
   m.renderOrder = 0;
@@ -279,7 +292,7 @@ export function buildUnit(design: Design, team: 0 | 1): Unit3D {
   // faces of different parts sharing a plane flicker (z-fighting): lift the smaller of each pair a hair off it
   fixZFight(root);
   applySkin(root, body, [...specs.map((m) => ({ obj: tur[m.i]!.yaw, mount: m.i })), ...[...pods, ...riders].map((i) => ({ obj: tur[i]!.yaw, mount: i }))], kit.uber, skin, design.id);
-  if (!flying) root.add(contactShadow(L, W));
+  if (!flying) root.add(contactShadow(L, W, mob.id === 'wheels' ? { mobId: mob.id, L, W, S, shape: ch.shape } : undefined));
   let tris = 0;
   root.traverse((o) => { const me = o as THREE.Mesh; if (me.isMesh && !(me.material as THREE.MeshBasicMaterial).isMeshBasicMaterial) tris += (me.geometry.index ? me.geometry.index.count : me.geometry.attributes.position.count) / 3; });
 

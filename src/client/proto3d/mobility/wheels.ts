@@ -54,7 +54,7 @@ function tyre(b: Bld, kit: Kit, wr: number, w: number, z: number): void {
 
 interface Axle { x: number; zs: number[]; wr: number; w: number }
 
-function axles(c: MobilityCtx): Axle[] {
+export function wheelAxles(c: StanceIn): Axle[] {
   const { wr, w } = wheelDims(c);
   const zo = c.W / 2 - w / 2;
   // scout: narrower front track (arrowhead plan; chassis/light.ts WEDGE_FRONT_TRACK)
@@ -125,7 +125,7 @@ registerMobility('wheels', {
   stance: wheelStance,
   build(c) {
     const hb = new Bld();
-    const upd = buildAxles(c, axles(c), hb);
+    const upd = buildAxles(c, wheelAxles(c), hb);
     hb.mount(c.root);
     return upd;
   },

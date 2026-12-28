@@ -50265,7 +50265,7 @@ function tyre(b, kit, wr, w, z) {
   b.lathe(kit.metal, [[0, w * 0.32], [wr * 0.6, w * 0.32], [wr * 0.32, w * 0.4], [0, w * 0.48]], [0, 0, z], ax, 8);
   b.cyl(kit.trim, wr * 0.55, wr * 0.55, w * 0.8, [0, 0, z - side * w * 0.46], ax, 6);
 }
-function axles(c) {
+function wheelAxles(c) {
   const { wr, w } = wheelDims(c);
   const zo = c.W / 2 - w / 2;
   if (c.shape === "wedge") return [{ x: c.L * 0.31, zs: [-zo * 0.78, zo * 0.78], wr, w }, { x: -c.L * 0.31, zs: [-zo, zo], wr, w }];
@@ -50331,7 +50331,7 @@ registerMobility("wheels", {
   stance: wheelStance,
   build(c) {
     const hb = new Bld();
-    const upd = buildAxles(c, axles(c), hb);
+    const upd = buildAxles(c, wheelAxles(c), hb);
     hb.mount(c.root);
     return upd;
   }
@@ -52527,23 +52527,32 @@ function pickFinish(design, ch, mob, mods, skin) {
 }
 
 // src/client/proto3d/units3d.ts
-var blobTex = null;
-var blobMat = null;
-function contactShadow(L, W) {
-  if (!blobMat) {
+var contactMaterials = /* @__PURE__ */ new Map();
+function contactShadow(L, W, wheels) {
+  const key = wheels ? [wheels.shape, wheels.S, L, W].join("/") : "body";
+  let mat = contactMaterials.get(key);
+  if (!mat) {
     const c = document.createElement("canvas");
     c.width = c.height = 128;
     const g = c.getContext("2d");
-    const gr = g.createRadialGradient(64, 64, 14, 64, 64, 64);
-    gr.addColorStop(0, "rgba(0,0,0,0.5)");
-    gr.addColorStop(0.55, "rgba(0,0,0,0.22)");
-    gr.addColorStop(1, "rgba(0,0,0,0)");
-    g.fillStyle = gr;
-    g.fillRect(0, 0, 128, 128);
-    blobTex = new CanvasTexture(c);
-    blobMat = new MeshBasicMaterial({ map: blobTex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
+    const spot = (x, y, radius, core, edge) => {
+      const gr = g.createRadialGradient(x, y, radius * 0.22, x, y, radius);
+      gr.addColorStop(0, `rgba(0,0,0,${core})`);
+      gr.addColorStop(0.55, `rgba(0,0,0,${edge})`);
+      gr.addColorStop(1, "rgba(0,0,0,0)");
+      g.fillStyle = gr;
+      g.fillRect(0, 0, 128, 128);
+    };
+    spot(64, 64, 64, wheels ? 0.72 : 0.5, wheels ? 0.4 : 0.22);
+    if (wheels) {
+      for (const a of wheelAxles(wheels)) for (const z of a.zs) {
+        spot(64 + a.x * 128 / (L * 1.2), 64 + z * 128 / (W * 1.2), 17, 0.9, 0.38);
+      }
+    }
+    mat = new MeshBasicMaterial({ map: new CanvasTexture(c), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
+    contactMaterials.set(key, mat);
   }
-  const m = new Mesh(new PlaneGeometry(1, 1).rotateX(-Math.PI / 2), blobMat);
+  const m = new Mesh(new PlaneGeometry(1, 1).rotateX(-Math.PI / 2), mat);
   m.scale.set(L * 1.2, 1, W * 1.2);
   m.position.y = 0.012;
   m.renderOrder = 0;
@@ -52762,7 +52771,7 @@ function buildUnit(design, team) {
   hb.mount(body, kit.decal);
   fixZFight(root);
   applySkin(root, body, [...specs.map((m) => ({ obj: tur[m.i].yaw, mount: m.i })), ...[...pods, ...riders].map((i) => ({ obj: tur[i].yaw, mount: i }))], kit.uber, skin, design.id);
-  if (!flying) root.add(contactShadow(L, W));
+  if (!flying) root.add(contactShadow(L, W, mob.id === "wheels" ? { mobId: mob.id, L, W, S, shape: ch.shape } : void 0));
   let tris = 0;
   root.traverse((o) => {
     const me = o;
