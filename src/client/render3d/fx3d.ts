@@ -7,6 +7,7 @@
 // Pure three.js: knows nothing about the sim. FieldView3D feeds it world positions (x, y = height, z).
 
 import * as THREE from 'three';
+import { FlashLights } from './flashLights.ts';
 import { uploadPrefix } from './upload.ts';
 
 const R = (a: number, b: number) => a + Math.random() * (b - a);
@@ -190,7 +191,7 @@ class Particles {
   private mat: THREE.ShaderMaterial;
 
   readonly cap: number;
-  constructor(cap: number, atlas: THREE.Texture, mode: 'add' | 'alpha' | 'fire') {
+  constructor(cap: number, atlas: THREE.Texture, mode: 'add' | 'alpha' | 'fire', lights: FlashLights) {
     this.cap = cap;
     const f = (k: number) => new Float32Array(cap * k);
     this.px = f(1); this.py = f(1); this.pz = f(1); this.vx = f(1); this.vy = f(1); this.vz = f(1);
@@ -208,13 +209,13 @@ class Particles {
     this.geo = geo;
     const kind = mode === 'add' ? 0 : mode === 'fire' ? 1 : 2;
     this.mat = new THREE.ShaderMaterial({
-      uniforms: { map: { value: atlas }, uMode: { value: 0 }, uSun: fxView.uSun, uPxK: fxView.uPxK },
+      uniforms: { uLightPos: { value: lights.positions }, uLightFlux: { value: lights.radiance }, map: { value: atlas }, uMode: { value: 0 }, uSun: fxView.uSun, uPxK: fxView.uPxK },
       defines: { KIND: kind },
       vertexShader: /* glsl */ `
         attribute vec3 iPos; attribute vec2 iSR; attribute vec4 iCol; attribute float iTex; attribute vec3 iVel;
-        uniform float uMode; uniform vec3 uSun; uniform float uPxK;
+        uniform vec3 uLightPos[2], uLightFlux[2]; uniform float uMode; uniform vec3 uSun; uniform float uPxK;
         varying vec2 vUv; varying vec4 vCol; varying float vT; varying float vTile; varying vec2 vRot; varying vec3 vSunV;
-        varying float vSoft; varying float vGain;
+        varying float vSoft; varying float vGain; varying vec3 vSpill;
         void main() {
           float tile = floor(iTex + 1e-3);
           vT = clamp(iTex - tile, 0.0, 1.0);
@@ -252,6 +253,15 @@ class Particles {
           vec3 wp = iPos + right * o.x + up * o.y;
           gl_Position = projectionMatrix * modelViewMatrix * vec4(wp, 1.0);
           vRot = ax;
+          // Sample the two transient lights at billboard corners. Wrap the
+          // flash through smoke without another translucent pass.
+          vSpill = vec3(0.0);
+          #if KIND != 0
+            for (int i = 0; i < 2; ++i) {
+              vec3 delta = wp - uLightPos[i];
+              vSpill += uLightFlux[i] / (0.7 + dot(delta, delta));
+            }
+          #endif
           // soft particles against the ground plane: fade as the billboard nears y = 0 along the view ray
           vec3 fwd = -vec3(viewMatrix[0][2], viewMatrix[1][2], viewMatrix[2][2]);
           vSoft = (wp.y / max(0.3, -fwd.y)) / max(0.04, iSR.x * 0.3);
@@ -263,7 +273,7 @@ class Particles {
       fragmentShader: /* glsl */ `
         uniform sampler2D map; uniform float uMode;
         varying vec2 vUv; varying vec4 vCol; varying float vT; varying float vTile; varying vec2 vRot; varying vec3 vSunV;
-        varying float vSoft; varying float vGain;
+        varying float vSoft; varying float vGain; varying vec3 vSpill;
         vec2 miscUv(float m, vec2 uv) { return vec2((mod(m, 8.0) + uv.x) / 8.0, 0.5 - (floor(m / 8.0) + 1.0 - uv.y) / 8.0); }
         vec2 flipUv(float region, float fr, vec2 uv) {
           float col = mod(fr, 8.0), row = floor(fr / 8.0);
@@ -306,10 +316,11 @@ class Particles {
               float hot = smoothstep(0.04, 0.5, T);
               vec3 emit = rgb * (0.1 + 0.8 * T * T) * hot + vec3(1.0, 0.75, 0.4) * smoothstep(0.88, 1.0, T) * 0.7 * min(1.0, dot(rgb, vec3(0.33)));
               vec3 soot = vec3(0.075, 0.068, 0.062) * (0.35 + 1.5 * lit) + vec3(0.12, 0.05, 0.01) * hot;
-              rgb = mix(soot, emit, hot);
+              rgb = mix(soot + min(vSpill * 0.085, vec3(0.8)), emit, hot);
             #elif KIND == 2
               // smoke / dust: lit by the sun (wrap diffuse), thin wisps let a little light through
               rgb *= (0.3 + 1.05 * lit) * vec3(1.08, 1.0, 0.88) + tx.b * 0.1;
+              rgb += min(vSpill * (0.08 + 0.15 * tx.b), vec3(1.1)) * (1.0 - 0.52 * tx.a);
             #else
               a *= 0.8;
             #endif
@@ -1271,10 +1282,11 @@ export class Fx3D {
   hdr = 1;
   /** budget scale 0.3..1 (the view lowers it when the frame rate sags) */
   lod = 1;
+  private lights = new FlashLights();
   private atlas = makeAtlas();
-  private add = new Particles(4000, this.atlas, 'add');
-  private fire = new Particles(3000, this.atlas, 'fire');
-  private alpha = new Particles(8000, this.atlas, 'alpha');
+  private add = new Particles(4000, this.atlas, 'add', this.lights);
+  private fire = new Particles(3000, this.atlas, 'fire', this.lights);
+  private alpha = new Particles(8000, this.atlas, 'alpha', this.lights);
   private rings: Flats;
   /** splash-radius rings (sized exactly to the sim's blast radius) */
   private aoe: Flats;
@@ -1316,6 +1328,7 @@ export class Fx3D {
 
   constructor() {
     this.group.name = 'fx';
+    this.group.add(...this.lights.lights);
     // shock rings: one crisp thin line with a faint wash inside (atlas sprite; a canvas copy until it loads)
     const ringMat = new THREE.MeshBasicMaterial({ color: '#ffffff', map: makeRingTexture(), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false });
     const ringGeo = new THREE.PlaneGeometry(2 / 0.9, 2 / 0.9).rotateX(-Math.PI / 2);
@@ -1360,6 +1373,7 @@ export class Fx3D {
   }
 
   clear(): void {
+    this.lights.clear(); this.rails.update(Infinity);
     this.add.clear(); this.fire.clear(); this.alpha.clear(); this.rings.clear(); this.aoe.clear(); this.pools.clear(); this.debris.clear(); this.scrap.clear();
     this.scorchN = 0; this.scorch.count = 0;
     this.bolts.length = 0; this.brands.length = 0; this.later.length = 0; this.smokes.length = 0; this.fields.length = 0; this.radZones.length = 0;
@@ -1417,17 +1431,29 @@ export class Fx3D {
   }
 
   /** small impact: sparks + a dust puff (hull or ground) */
-  impact(x: number, y: number, z: number, big = 0.5, hot = true): void {
-    const n = this.lodN(4 + Math.round(big * 9));
-    for (let i = 0; i < n; i++) this.add.emit(x, y, z, R(-5, 5), R(1, 6), R(-5, 5), R(0.15, 0.35), 0.06 + big * 0.05, 0.02, 0, 1.5, -12, 3, RAMPS.spark, this.hdr);
-    this.add.emit(x, y, z, 0, 0, 0, 0.1, 0.35 + big * 0.5, 0.15, 0, 0, 0, 0, RAMPS.flash, hot ? this.hdr : this.hdr * 0.6);
-    if (big > 0.3) this.puff(x, y + 0.1, z, R(-0.3, 0.3), R(0.3, 0.9), R(-0.3, 0.3), R(0.5, 0.9), 0.3 + big * 0.3, 0.7 + big * 0.7, R(-1, 1), 1.5, 0, 1, this.dust);
+    // Grazing strikes shear off a fan of chips along a single plane.
+    const angle = R(0, Math.PI * 2), n = this.lodN(3 + big * 6);
+    const h = this.hdr / (1 + this.heat * 0.09);
+    for (let i = 0; i < n; i++) {
+      const a = angle + R(-0.48, 0.48) + (i % 4 === 3 ? Math.PI : 0);
+      const speed = R(2, 6) * (0.7 + big);
+      this.add.emit(x, y, z, Math.cos(a) * speed, R(0.5, 3.5), Math.sin(a) * speed,
+        R(0.09, 0.27), 0.05 + big * 0.045, 0.012, 0, 2.4, -15, 3, hot ? RAMPS.spark : RAMPS.needle, h);
+    }
+    this.add.emit(x, y, z, 0, 0, 0, 0.083, 0.38 + big * 0.49, 0.09, 0, 0, 0, 4, hot ? RAMPS.flash : RAMPS.needle, h);
+    if (big > 0.28) this.puff(x, y + 0.06, z, Math.cos(angle), 0.6, Math.sin(angle), 0.9, 0.34, 0.86, R(-1, 1), 2.4, 0, 1, y < 0.25 ? this.dust : RAMPS.oilSmoke);
   }
 
   /** shield hit: a cyan flare */
-  shieldHit(x: number, y: number, z: number): void {
-    this.add.emit(x, y, z, 0, 0, 0, 0.14, 0.4, 0.7, 0, 0, 0, 0, RAMPS.shield, this.hdr * 0.7);
-    for (let i = 0; i < 4; i++) this.add.emit(x, y, z, R(-2.5, 2.5), R(0.4, 2.5), R(-2.5, 2.5), R(0.2, 0.4), 0.09, 0.03, 0, 1.5, -4, 3, RAMPS.shield, this.hdr);
+    // A six-lobed refraction ripple lies tangent to the camera-facing shield.
+    const h = this.hdr, angle = Math.atan2(this.eye.x - x, this.eye.z - z);
+    this.add.emit(x, y, z, 0, 0, 0, 0.15, 0.68, 0.2, 0, 0, 0, 4, RAMPS.shield, h);
+    const n = this.lodN(6);
+    for (let i = 0; i < n; i++) {
+      const a = 2 * Math.PI * i / n, d = Math.cos(a) * 4;
+      this.add.emit(x, y, z, d * Math.cos(angle), Math.sin(a) * 4, -d * Math.sin(angle), 0.19,
+        0.086, 0.02, 0, 5, 0, 3, RAMPS.shield, h);
+    }
   }
 
   heal(x: number, y: number, z: number): void {
@@ -1487,6 +1513,7 @@ export class Fx3D {
   /* ------------------------------------------------------------------------------------------ beams / bolts */
 
   beam(ax: number, ay: number, az: number, bx: number, by: number, bz: number, color: THREE.Color, w: number, life = 0.12, wob = 0, grow = 0, core = 1.8): void {
+    this.lights.pulse(this.eye, bx, by + 0.18, bz, 1.4 + 7 * w, life, color, this.hdr);
     this.bolts.push({ kind: 'beam', ax, ay, az, bx, by, bz, r: color.r, g: color.g, b: color.b, w, life, max: life, seed: 0, roll: -1, pts: [], wob, grow, core });
     if (this.bolts.length > 600) this.bolts.shift();
     // muzzle + impact flares
@@ -1562,6 +1589,8 @@ export class Fx3D {
   /** Muzzle signature per weapon family at a barrel tip (dx, dz = firing direction on the ground, s = weapon size
    *  ~0.25 (light gun) .. 1.3 (titan gun)). k: spin-up fraction for rotary guns. */
   muzzleFx(x: number, y: number, z: number, dx: number, dz: number, s: number, kind: MuzzleKind, k = 1): void {
+    const cool = kind === 'gauss' || kind === 'sniper';
+    this.lights.pulse(this.eye, x, y, z, 1.1 + s * 3.8, 0.085 + s * 0.055, cool ? 0x80dfff : 0xffaf61, this.hdr * k);
     const l = Math.hypot(dx, dz) || 1, nx = dx / l, nz = dz / l, h = this.hdr;
     const px = -nz, pz = nx; // side
     switch (kind) {
@@ -1689,13 +1718,17 @@ export class Fx3D {
   apHit(x: number, y: number, z: number, dx: number, dz: number, s: number, ramp: Ramp = RAMPS.spark): void {
     const l = Math.hypot(dx, dz) || 1, nx = dx / l, nz = dz / l, h = this.hdr;
     this.add.emit(x, y, z, 0, 0, 0, 0.09, 0.3 + s * 0.9, 0.12, 0, 0, 0, 0, RAMPS.flash, h * 1.2);
-    const n = this.lodN(5 + Math.round(s * 8));
+    const rail = ramp === RAMPS.gauss;
+    this.tongue(x, y, z, nx, 0, nz, (rail ? 2.1 : 1.35) * (0.46 + s), 10, 0.075, rail ? RAMPS.railFlash : RAMPS.jet, h);
+    // Faster splinters follow the bore, cooler fragments peel off at the rim.
+    const n = this.lodN(4 + Math.round(s * 6));
     for (let i = 0; i < n; i++) {
-      const a = R(-0.45, 0.45), sp = R(5, 10), c = Math.cos(a), sn = Math.sin(a);
+      const a = R(-1, 1) * (rail ? 0.145 : 0.42), sp = (rail ? 17 : 12) * R(0.65, 1) / (1 + Math.abs(a)), c = Math.cos(a), sn = Math.sin(a);
       this.add.emit(x, y, z, (nx * c - nz * sn) * sp, R(0, 2.5), (nz * c + nx * sn) * sp, R(0.12, 0.3), 0.06 + s * 0.05, 0.015, 0, 2.5, -8, 3, ramp, h);
     }
     const nb = this.lodN(3);
     for (let i = 0; i < nb; i++) this.add.emit(x, y, z, -nx * R(1, 3) + R(-1.5, 1.5), R(1, 3), -nz * R(1, 3) + R(-1.5, 1.5), R(0.3, 0.6), 0.06, 0.02, 0, 1, -12, 3, RAMPS.molten, h);
+    if (s > 0.55 && this.lod > 0.65) this.debris.add(x, y, z, -nx * 2.7, 3.2, -nz * 2.7, 0.066 * s, 0.25, 0.88);
     this.puff(x, y, z, -nx * 0.4, 0.4, -nz * 0.4, R(0.4, 0.8), 0.15 + s * 0.2, 0.4 + s * 0.6, R(-1, 1), 2, 0, 1, RAMPS.smokeLight);
   }
 
@@ -1703,7 +1736,8 @@ export class Fx3D {
   dartHit(x: number, y: number, z: number, dx: number, dz: number): void {
     const l = Math.hypot(dx, dz) || 1, nx = dx / l, nz = dz / l, h = this.hdr;
     this.add.emit(x, y, z, 0, 0, 0, 0.07, 0.3, 0.1, 0, 0, 0, 3, RAMPS.needle, h);
-    for (let i = 0; i < 2; i++) this.add.emit(x, y, z, nx * R(7, 11) + R(-1, 1), R(-0.3, 1), nz * R(7, 11) + R(-1, 1), R(0.08, 0.16), 0.05, 0.02, 0, 1, -4, 3, RAMPS.needle, h);
+    this.tongue(x, y, z, nx, 0, nz, 0.68, 13, 0.07, RAMPS.needle, h * 0.75);
+    for (let i = 0; i < this.lodN(2); i++) this.add.emit(x, y, z, nx * R(7, 11) + R(-1, 1), R(-0.3, 1), nz * R(7, 11) + R(-1, 1), R(0.08, 0.16), 0.05, 0.02, 0, 1, -4, 3, RAMPS.needle, h);
     if (Math.random() < 0.5) this.add.emit(x, y, z, R(-2, 2), R(1, 3), R(-2, 2), R(0.15, 0.3), 0.05, 0.02, 0, 1.5, -12, 3, RAMPS.spark, h);
   }
 
@@ -1711,12 +1745,14 @@ export class Fx3D {
   pelletHit(x: number, y: number, z: number): void {
     const h = this.hdr;
     this.add.emit(x, y, z, 0, 0, 0, 0.06, 0.2, 0.08, 0, 0, 0, 0, RAMPS.flash, h * 0.8);
-    for (let i = 0; i < 2; i++) this.add.emit(x, y, z, R(-2.5, 2.5), R(0.5, 2.5), R(-2.5, 2.5), R(0.12, 0.25), 0.05, 0.02, 0, 1.5, -12, 3, RAMPS.spark, h);
+    for (let i = 0; i < this.lodN(2); i++) this.add.emit(x, y, z, R(-2.5, 2.5), R(0.5, 2.5), R(-2.5, 2.5), R(0.12, 0.25), 0.05, 0.02, 0, 1.5, -12, 3, RAMPS.spark, h);
   }
 
   /** laser / heat ray: a glowing molten spot, dripping slag and a curl of smoke (hot 0.5..2.5 scales it) */
   burnHit(x: number, y: number, z: number, s: number, hot = 1): void {
-    const h = this.hdr;
+    const h = this.hdr / (1 + this.heat * 0.07);
+    // The pool cools longer than the beam strike, leaving a cherry-red weld.
+    if (hot >= 1) this.add.emit(x, y, z, 0, -0.13, 0, 0.34, 0.22 + s * 0.45, 0.06, 0, 1, 0, 0, RAMPS.heat, h);
     this.add.emit(x, y, z, 0, 0, 0, 0.14, 0.25 + s * 0.6 * hot, 0.15, 0, 0, 0, 0, RAMPS.molten, h * Math.min(1.6, hot));
     if (Math.random() < 0.4 + 0.2 * hot) this.add.emit(x, y, z, R(-0.8, 0.8), R(0, 1.2), R(-0.8, 0.8), R(0.3, 0.6), 0.06, 0.02, 0, 0.5, -9, 3, RAMPS.molten, h);
     if (Math.random() < 0.25 + 0.15 * hot) this.puff(x, y + 0.05, z, R(-0.1, 0.1), R(0.6, 1.1), R(-0.1, 0.1), R(0.7, 1.2), 0.08 + s * 0.1, 0.3 + s * 0.4, R(-1, 1), 1, 0, 1, RAMPS.smoke);
@@ -1725,7 +1761,9 @@ export class Fx3D {
   /** electric hit: a blue flare and a few crawling arcs */
   empHit(x: number, y: number, z: number, s: number): void {
     this.add.emit(x, y, z, 0, 0, 0, 0.16, 0.4 + s * 0.6, 0.2, 0, 0, 0, 0, RAMPS.emp, this.hdr);
-    const n = Math.random() < 0.5 ? 2 : 1;
+    const k = this.hdr;
+    this.rings.add(x, z, y + 0.02, 0.035, 0.38 + s * 0.8, 0.19, 0.16 * k, 0.47 * k, 0.9 * k);
+    const n = this.lodN(2);
     for (let i = 0; i < n; i++) this.arcs(x, y, z, 0.2 + s * 0.3, 0.2 + s * 0.3);
   }
 
@@ -1733,7 +1771,11 @@ export class Fx3D {
   frostHit(x: number, y: number, z: number, s: number): void {
     const h = this.hdr;
     this.add.emit(x, y, z, 0, 0, 0, 0.14, 0.3 + s * 0.5, 0.15, 0, 0, 0, 0, RAMPS.frost, h);
-    const n = this.lodN(2);
+    const n = this.lodN(3);
+    for (let i = 0; i < n; i++) {
+      const a = i * 2.094 + R(-0.12, 0.12);
+      this.tongue(x, y, z, Math.cos(a) * 0.8, 0.6, Math.sin(a) * 0.8, R(0.2, 0.6) * (0.55 + s), 7, 0.16, RAMPS.frost, h * 0.72);
+    }
     for (let i = 0; i < n; i++) this.alpha.emit(x + R(-0.15, 0.15), y, z + R(-0.15, 0.15), R(-0.5, 0.5), R(-0.2, 0.3), R(-0.5, 0.5), R(0.5, 0.9), 0.15, 0.45, R(-1, 1), 2, -0.5, 1 + (i & 1), RAMPS.frostMist);
     if (Math.random() < 0.6) this.add.emit(x, y, z, R(-1.5, 1.5), R(0.3, 1.5), R(-1.5, 1.5), R(0.25, 0.5), 0.05, 0.02, 0, 1.5, -3, 3, RAMPS.frost, h);
   }
@@ -1742,7 +1784,9 @@ export class Fx3D {
   jamHit(x: number, y: number, z: number, s: number): void {
     const h = this.hdr;
     this.add.emit(x, y, z, 0, 0, 0, 0.18, 0.35 + s * 0.6, 0.6 + s * 0.6, 0, 0, 0, 0, RAMPS.jam, h);
-    const n = this.lodN(5);
+    this.tongue(x, y, z, 1, 0, 0, 0.2 + s * 0.6, 12, 0.1, RAMPS.jam, h * 0.6);
+    this.tongue(x, y + 0.05, z, -1, 0, 0, 0.2 + s * 0.6, 12, 0.14, RAMPS.jam, h * 0.6);
+    const n = this.lodN(3);
     for (let i = 0; i < n; i++) this.add.emit(x, y, z, R(-2, 2), R(0.5, 3), R(-2, 2), R(0.25, 0.5), 0.06, 0.02, 0, 1.5, -10, 3, RAMPS.jam, h);
   }
 
@@ -1750,6 +1794,7 @@ export class Fx3D {
   plasmaHit(x: number, y: number, z: number, s: number): void {
     const h = this.hdr;
     this.add.emit(x, y, z, 0, 0, 0, 0.14, 0.35 + s * 0.8, 0.2, 0, 0, 0, 0, RAMPS.plasma, h);
+    this.fire.emit(x, y, z, WIND_X, 0.82, WIND_Z, 0.38, 0.26 + 0.32 * s, 0.38 + s * 0.7, 1.2, 1.8, 0, 2, RAMPS.plasma, h);
     const n = this.lodN(3);
     for (let i = 0; i < n; i++) this.add.emit(x, y, z, R(-2, 2), R(0.5, 2.5), R(-2, 2), R(0.2, 0.4), 0.07, 0.02, 0, 1.5, -10, 3, RAMPS.plasma, h);
   }
@@ -1757,26 +1802,33 @@ export class Fx3D {
   /** melee grinding: a fountain of sparks */
   grind(x: number, y: number, z: number, s: number): void {
     const h = this.hdr, n = this.lodN(4 + Math.round(s * 4));
-    for (let i = 0; i < n; i++) this.add.emit(x, y, z, R(-3, 3), R(1, 4), R(-3, 3), R(0.2, 0.45), 0.06, 0.02, 0, 1, -14, 3, RAMPS.spark, h);
+    // An abrasive wheel sheds a sheet of hot filings along its tangent.
+    const tangent = x * 5 + z * 3 + Math.sin(this.time * 9) * 0.31;
+    for (let i = 0; i < n; i++) {
+      const a = tangent + R(-0.16, 0.16), v = R(2, 7);
+      this.add.emit(x, y, z, Math.cos(a) * v, R(0.4, 4.3), Math.sin(a) * v,
+        R(0.15, 0.41), 0.066, 0.012, 0, 1.8, -16, 3, i & 1 ? RAMPS.spark : RAMPS.molten, h);
+    }
     this.add.emit(x, y, z, 0, 0, 0, 0.06, 0.25 + s * 0.3, 0.1, 0, 0, 0, 0, RAMPS.flash, h * 0.7);
   }
 
   /** blunt impact / knockback: dust shoved out along the ground and a pale shock ring */
   shockwave(x: number, z: number, r: number): void {
-    const n = this.lodN(6 + Math.round(r * 5));
+    const n = this.lodN(Math.min(14, 5 + r * 3));
     for (let i = 0; i < n; i++) {
       const a = (i / n) * 6.283 + Math.random() * 0.5, sp = r * R(4, 7);
-      this.puff(x + Math.cos(a) * r * 0.3, 0.12, z + Math.sin(a) * r * 0.3, Math.cos(a) * sp, R(0.1, 0.6), Math.sin(a) * sp, R(0.5, 0.9), r * 0.4, r * 1.2, R(-1, 1), 4.5, 0, 1 + (i & 1), this.dust);
+      this.alpha.emit(x + Math.cos(a) * r * 0.32, 0.08, z + Math.sin(a) * r * 0.32, Math.cos(a) * sp,
+        R(0.15, 0.56), Math.sin(a) * sp, R(0.36, 0.6), r * 0.22, r * 0.84, R(-1, 1), 4, 0, 1 + (i & 1), this.dust);
     }
-    this.rings.add(x, z, 0.08, r * 0.3, r * 3.4, 0.3, 0.45 * this.hdr, 0.42 * this.hdr, 0.36 * this.hdr);
+    this.rings.add(x, z, 0.08, r * 0.3, r * 1.95, 0.29, 0.29 * this.hdr, 0.26 * this.hdr, 0.21 * this.hdr);
   }
 
   /** earth thrown up by a shell that buried itself before going off (artillery) */
   dirtGeyser(x: number, z: number, r: number): void {
-    const n = this.lodN(4 + Math.round(r * 4));
+    const n = this.lodN(Math.min(15, 4 + r * 3)), axis = R(0, 6.283);
     for (let i = 0; i < n; i++) {
-      const a = Math.random() * 6.283, sp = R(0.3, 1.2) * r;
-      this.alpha.emit(x, 0.15, z, Math.cos(a) * sp, R(3, 6) * (0.6 + r * 0.3), Math.sin(a) * sp, R(0.8, 1.4), r * 0.3, r * 0.9, R(-1, 1), 1.2, -6, 1 + (i & 1), this.dirt);
+      const a = axis + i * 2.39996, sp = (i % 3 === 0 ? 0.35 : 1.65) * r;
+      this.alpha.emit(x, 0.15, z, Math.cos(a) * sp, (i % 3 === 0 ? 7 : 4) * Math.sqrt(r), Math.sin(a) * sp, R(0.64, 1.1), r * 0.12, r * 0.68, R(-1, 1), 1.2, -6, 1 + (i & 1), this.dirt);
     }
     const nd = this.lodN(2 + Math.round(r * 2));
     for (let i = 0; i < nd; i++) {
@@ -1793,12 +1845,13 @@ export class Fx3D {
     this.heat += 0.35;
     this.add.emit(x, y + 0.1, z, 0, 0, 0, 0.07, r * 1.6, r * 1.0, 0, 0, 0, 0, RAMPS.flash, h * kq);
     const fr = ramp === RAMPS.fire ? RAMPS.fireball : ramp;
-    const nf = this.lodN(2 + Math.round(r * 3));
+    const nf = this.lodN(2 + Math.round(r * 2));
+    if (scorch && y < 0.2) this.pools.add(x, z, 0.045, r * 0.8, r * 2.4, 0.22, 0.75 * h * kq, 0.28 * h * kq, 0.06 * h * kq);
     for (let i = 0; i < nf; i++) {
       const a = Math.random() * 6.283, sp = r * R(0.8, 2);
-      this.fire.emit(x + Math.cos(a) * r * 0.2, y + 0.1 + r * 0.25, z + Math.sin(a) * r * 0.2, Math.cos(a) * sp, R(0.5, 1.5) * (0.6 + r), Math.sin(a) * sp, R(0.4, 0.62), r * R(0.6, 0.85), r * R(1.3, 1.7), R(-1, 1), 4, 0, 1 + (i & 1), fr, h * (0.6 + 0.4 * kq));
+      this.fire.emit(x + Math.cos(a) * r * 0.2, y + 0.1 + r * 0.25, z + Math.sin(a) * r * 0.2, Math.cos(a) * sp, R(0.5, 1.5) * (0.6 + r), Math.sin(a) * sp, R(0.27, 0.51), r * R(0.36, 0.54), r * R(1.05, 1.46), R(-1, 1), 4, 0, 1 + (i & 1), fr, h * (0.6 + 0.4 * kq));
     }
-    const nk = this.lodN(4 + Math.round(r * 8));
+    const nk = this.lodN(4 + Math.round(r * 6));
     for (let i = 0; i < nk; i++) { const a = Math.random() * 6.283, sp = R(3, 8); this.add.emit(x, y + 0.1, z, Math.cos(a) * sp, R(1.5, 5.5), Math.sin(a) * sp, R(0.22, 0.5), 0.05 + r * 0.04, 0.02, 0, 1.0, -10, 3, RAMPS.spark, h); }
     this.puff(x, y + 0.15 + r * 0.2, z, R(-0.2, 0.2) + WIND_X, R(0.4, 0.9), R(-0.2, 0.2) + WIND_Z, R(1.2, 2.0), r * 0.7, r * 2.0, R(-0.4, 0.4), 1.2, 0, 1, RAMPS.blastSmoke);
     if (ramp === RAMPS.fire && r > 0.4 && Math.random() < r) this.firebrands(x, y + 0.1, z, 1 + Math.round(r), r * 0.6);
@@ -1826,10 +1879,11 @@ export class Fx3D {
         R(0.95, 1.35) * (heavy ? 1.15 : 1), k * R(0.75, 1.0), k * R(1.8, 2.4), R(-0.5, 0.5), 2.2, 0.04, 1 + (i & 1), RAMPS.flakPuff);
     }
     // shrapnel: bright streaks radiating out in a full sphere, and a few slower glowing fragments that drop away
-    const nk = this.lodN(heavy ? 22 : 14);
+    // Stratified directions make each piece readable even under low LOD.
+    const nk = this.lodN(heavy ? 20 : 12), phase = R(0, 6.283);
     for (let i = 0; i < nk; i++) {
-      const a = Math.random() * 6.283, e = Math.asin(R(-0.85, 0.95)), sp = R(7, 13) * (heavy ? 1.15 : 1);
-      this.add.emit(x, y, z, Math.cos(a) * Math.cos(e) * sp, Math.sin(e) * sp, Math.sin(a) * Math.cos(e) * sp, R(0.14, 0.28), 0.07 + k * 0.03, 0.02, 0, 2.2, -5, 3, RAMPS.spark, h * 1.1);
+      const a = phase + i * 2.39996, e = Math.asin(2 * (i + 0.5) / nk - 1), sp = R(9, 16) * (heavy ? 1.15 : 1);
+      this.add.emit(x, y, z, Math.cos(a) * Math.cos(e) * sp, Math.sin(e) * sp, Math.sin(a) * Math.cos(e) * sp, R(0.14, 0.25), 0.07 + k * 0.03, 0.02, 0, 2.2, -5, 3, i & 1 ? RAMPS.needle : RAMPS.spark, h * kq);
     }
     const nb = this.lodN(heavy ? 5 : 3);
     for (let i = 0; i < nb; i++) { const a = Math.random() * 6.283; this.add.emit(x, y, z, Math.cos(a) * R(1.5, 3.5), R(0, 2), Math.sin(a) * R(1.5, 3.5), R(0.35, 0.6), 0.06, 0.02, 0, 1.2, -9, 3, RAMPS.molten, h); }
@@ -1843,7 +1897,7 @@ export class Fx3D {
     this.add.emit(x, y, z, 0, 0, 0, 0.06, 0.25 + s * 0.3, 0.1, 0, 0, 0, 0, RAMPS.flash, h);
     const n = this.lodN(4 + Math.round(s * 4));
     for (let i = 0; i < n; i++) {
-      const a = R(-1.1, 1.1), sp = R(2.5, 6), c = Math.cos(a), sn = Math.sin(a);
+      const a = (i & 1 ? 1 : -1) * R(0.75, 1.43), sp = R(3.5, 7), c = Math.cos(a), sn = Math.sin(a);
       // glancing off: back out toward the burst side and along the skin
       this.add.emit(x, y, z, (-nx * c - nz * sn) * sp, R(-1, 2.5), (-nz * c + nx * sn) * sp, R(0.1, 0.24), 0.05, 0.015, 0, 2, -9, 3, RAMPS.spark, h);
     }
@@ -1899,6 +1953,8 @@ export class Fx3D {
    *  out of the rails), a thick corkscrew of ionised air along the path, and a heavy impact burst. Bigger guns kick
    *  the camera. */
   railShot(ax: number, ay: number, az: number, bx: number, by: number, bz: number, s: number, mega = false): void {
+    this.lights.pulse(this.eye, ax, ay, az, 3 + 3 * s, 0.24, 0x66caff, this.hdr);
+    this.lights.pulse(this.eye, bx, by + 0.32, bz, 4 + 3 * s, 0.32, 0x80dcff, this.hdr);
     const h = this.hdr, k = mega ? 2.4 : 1;
     const dx = bx - ax, dz = bz - az, l = Math.hypot(dx, dz) || 1, nx = dx / l, nz = dz / l;
     // core + sheath + afterglow
@@ -2063,7 +2119,8 @@ export class Fx3D {
       this.add.emit(x, y, z, 0, 0, 0, 0.2, 0.4 + 1.0 * w, 0.9 + 1.4 * w, 0, 0, 0, 0, rp, h * kq * 0.8);
       const n = this.lodN(6 + Math.round(w * 8));
       for (let i = 0; i < n; i++) this.add.emit(x, y, z, R(-3, 3), R(0.5, 3.5), R(-3, 3), R(0.2, 0.45), 0.07, 0.02, 0, 1.5, -9, 3, rp, h);
-      if (kind === 'emp') this.arcs(x, y, z, 0.25 + w * 0.4, 0.25 + w * 0.4);
+      if (kind === 'emp') this.empHit(x, y, z, w);
+      else this.plasmaHit(x, y, z, w);
       return;
     }
     // flash: a hard star + a soft bloom
@@ -2072,7 +2129,8 @@ export class Fx3D {
     if (!air) this.pools.add(x, z, 0.05, 0.6 + w, 1.4 + 2 * w, 0.2, 0.7 * h * kq, 0.4 * h * kq, 0.15 * h * kq);
     if (kind === 'heat') {
       // the jet: hot spall streaking on through and out of the far side, in a narrow cone
-      const n = this.lodN(8 + Math.round(w * 12));
+      this.tongue(x, y, z, nx, 0, nz, 0.74 + 1.45 * w, 11, 0.105, RAMPS.jet, h * kq);
+      const n = this.lodN(6 + Math.round(w * 9));
       for (let i = 0; i < n; i++) {
         const a = R(-0.3, 0.3), sp = R(9, 17), c = Math.cos(a), sn = Math.sin(a);
         this.add.emit(x, y, z, (nx * c - nz * sn) * sp, R(-0.5, 2.5), (nz * c + nx * sn) * sp, R(0.12, 0.3), 0.07 + w * 0.04, 0.015, 0, 2, -6, 3, i & 1 ? RAMPS.jet : RAMPS.spark, h);
@@ -2080,7 +2138,8 @@ export class Fx3D {
       const nb = this.lodN(4 + Math.round(w * 3));
       for (let i = 0; i < nb; i++) this.add.emit(x, y, z, -nx * R(1, 3.5) + R(-1.5, 1.5), R(1, 3.5), -nz * R(1, 3.5) + R(-1.5, 1.5), R(0.35, 0.7), 0.06, 0.02, 0, 0.8, -12, 3, RAMPS.molten, h);
     } else {
-      const n = this.lodN(6 + Math.round(w * 10));
+      this.tongue(x, y, z, -nx * 0.8, 0.6, -nz * 0.8, 0.42 + 0.85 * w, 3, 0.11, RAMPS.flame, h * kq);
+      const n = this.lodN(5 + Math.round(w * 7));
       for (let i = 0; i < n; i++) { const a = Math.random() * 6.283, sp = R(3, 8) * (0.7 + w * 0.4); this.add.emit(x, y, z, Math.cos(a) * sp - nx * 1.5, R(1, 5), Math.sin(a) * sp - nz * 1.5, R(0.25, 0.5), 0.05 + w * 0.04, 0.02, 0, 1, -10, 3, RAMPS.spark, h); }
     }
     // fireball clinging to the plate (blown back off it a little), cooling to soot
@@ -2118,6 +2177,8 @@ export class Fx3D {
    *  or scorch on the ground */
   explosion(x: number, z: number, r: number, style: 'fire' | 'plasma' | 'emp' = 'fire', y = 0, debris = true, q = 1, paint?: readonly [number, number, number], air = false): void {
     r = clamp(r, 0.3, 9);
+    this.lights.pulse(this.eye, x, y + 0.35 + 0.58 * r, z, Math.min(10, 2 + 2.6 * r), 0.24 + 0.065 * r,
+      style === 'fire' ? 0xff963b : style === 'emp' ? 0x74cbff : 0xb687ff, q * this.hdr);
     const lodN = (n: number) => this.lodN(n * q);
     const fire = style === 'plasma' ? RAMPS.plasma : style === 'emp' ? RAMPS.emp : RAMPS.fireball;
     const cy = y + 0.1 + r * 0.3;
@@ -2258,6 +2319,7 @@ export class Fx3D {
   /* ------------------------------------------------------------------------------------------------ update */
 
   update(dt: number): void {
+    this.lights.update(dt);
     this.time += dt;
     // endless battles: scorch marks older than scorchLife are folded away (zero scale) every couple of seconds
     if (this.scorchLife !== Infinity && (this.scorchSweep -= dt) <= 0) {
