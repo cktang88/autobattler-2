@@ -109,7 +109,48 @@ function scout(c: ChassisCtx): ChassisOut {
 }
 
 // ---- raider: armoured gun truck ----------------------------------------------------------------------------------------
+// On legs the Raider is a compact weapons carrier. A narrow cab projects
+// between the guns and two cantilevered shoulder cradles carry their weight.
+function raiderWalker(c: ChassisCtx): ChassisOut {
+  const { b, kit, mounts } = c;
+  const y = c.stance.hipY;
+  block(b, kit.mech, 0, y - 0.075, 0, 0.36, 0.52, 0.15, { top: [0.82, 0.95], bot: 0.024 });
+  b.cylb(kit.steel, 0.14, 0.09, 0.012, [0, y + 0.048, 0], 'y', 12);
+  // Armoured prow, inset sensor strip, overhanging brow.
+  block(b, kit.armor2, 0.055, y + 0.12, 0, 0.5, 0.35, 0.18, { shift: [0.038, 0], top: [1.1, 0.9], bot: 0.025 });
+  block(b, kit.armor, 0.247, y + 0.154, 0, 0.24, 0.27, 0.136, { shift: [0.06, 0], ch: 0.06, bot: 0.018 });
+  b.box(kit.joint, 0.14, 0.065, 0.21, 0.334, y + 0.308, 0, 0.013);
+  cbox(b, kit.glow, 0.014, 0.017, 0.145, 0.403, y + 0.311, 0);
+  block(b, kit.armor, 0.28, y + 0.338, 0, 0.31, 0.255, 0.057, { shift: [-0.048, 0], top: [0.8, 0.78] });
+  // Rear power pack and slatted radiators.
+  block(b, kit.trim, -0.248, y + 0.074, 0, 0.23, 0.42, 0.273, { top: [0.9, 0.95], bot: 0.04 });
+  both(s => {
+    b.box(kit.armor2, 0.22, 0.245, 0.105, -0.285, y + 0.242, s * 0.18, 0.018);
+    grille(b, kit, frame([-0.295, y + 0.365, s * 0.18], UP), 0.15, 0.073, 0.012, 4);
+    const m = mounts.find(q => Math.sign(q.z) === s);
+    const x = m?.x ?? 0.045, z = m?.z ?? s * 0.235, r = m?.r ?? 0.14;
+    const w = Math.min(0.32, 2.2 * r);
+    const outer = z + s * w * 0.5;
+    block(b, kit.joint, x, y + 0.185, z, 0.39, w, 0.163, { bot: 0.022 });
+    block(b, kit.armor, x, y + 0.32, z, 0.46, w + 0.03, 0.088, { shift: [-0.022, 0], top: [0.91, 0.95] });
+    // Exposed pivot bearing, side armour and lower hydraulic brace.
+    b.cylb(kit.mech, 0.088, 0.038, 0.007, [x - 0.095, y + 0.269, outer - s * 0.01], s > 0 ? 'z' : '-z', 10);
+    b.cyl(kit.steel, 0.048, 0.048, 0.016, [x - 0.095, y + 0.269, outer + s * 0.026], s > 0 ? 'z' : '-z', 8);
+    b.box(kit.armor2, 0.19, 0.135, 0.047, x + 0.108, y + 0.267, outer, 0.012, [0, 0, 0.22]);
+    cbox(b, kit.accent, 0.098, 0.014, 0.01, x + 0.11, y + 0.256, outer + s * 0.024, 0, [0, 0, 0.22]);
+    piston(b, kit, [-0.13, y + 0.04, s * 0.17], [x + 0.125, y + 0.224, z], 0.028, 0.6, false);
+  });
+  antenna(b, kit, -0.28, y + 0.347, -0.073, 0.29, 0.005, [-0.22, 0, 0]);
+  const roof = y + 0.408;
+  return {
+    deckAt: (x, z) => Math.abs(x) < 0.22 && Math.abs(z) < 0.42 ? roof : -1,
+    top: roof, custom: true, dressed: true,
+    seat: m => ({ y: ringSeat(b, kit, m, roof, 0.012, 12), socket: true }),
+  };
+}
+
 function raider(c: ChassisCtx): ChassisOut {
+  if (c.stance.legs) return raiderWalker(c);
   const { b, kit, L, W, stance } = c;
   const y0 = stance.y0;
   const X = (f: number) => f * L, Z = (f: number) => f * W;
