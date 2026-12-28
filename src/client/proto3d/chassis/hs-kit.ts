@@ -14,9 +14,8 @@
 //   * 2-3 deliberately asymmetric features per unit (cupola / hatch, exhaust, stowage, antenna on one side only).
 //   * Faceted sections (facetLoft / hexSec) instead of rounded / bulged ones.
 //   * Everything writes into the unit's Bld, so it merges per material: detail costs triangles, never draw calls.
-//   * Detail level: the renderer has no LOD switch (one template per design, instanced), so `fine` (= tertiary parts:
-//     bolts, hoses, handrails, vision blocks, cage bars) is decided per unit from its size class with `fineFor(S)`;
-//     tiny repeated parts are plain 12-triangle boxes.
+//   * Retain structural parts in both meshes. Gate small fittings with
+//     geoDetail() so distant instanced units skip the inspection geometry.
 //   * Materials: only the kit's role materials (armor / armor2 / shell / mech / joint / steel / rubber / glass / lamp /
 //     hot / hazard / accent / canvas), so palette changes in materials.ts apply automatically.
 //
@@ -282,10 +281,26 @@ export function trackSystem(b: Bld, kit: Kit, o: TrackSys): P2[] {
   // ---- wheels (outer face toward `side`)
   const ax = side > 0 ? 'z' : '-z';
   const zo = z + side * hw;
+  // Inner rubber, pressed dish and detachable steel hub. Keep the same
+  // outer diameter, suspension point and tread clearance at both LODs.
+  const inspect = geoDetail() >= 1;
+  const segments = inspect ? 24 : 10;
   // road wheel: rubber-tyred dual wheel across the belt, dished steel disc and hub cap on the outer face
   for (const x of wheelsX) {
-    b.lathe(kit.rubber, [[0, 0], [rw, 0], [rw, w * 0.94], [0, w * 0.94]], [x, wy, z - side * w * 0.47], ax, 10);
-    b.lathe(kit.joint, [[0, 0], [rw * 0.84, 0], [rw * 0.5, w * 0.07], [rw * 0.26, w * 0.14], [0, w * 0.14]], [x, wy, zo - side * w * 0.04], ax, 8);
+    b.lathe(kit.rubber, [[0, 0], [rw, 0], [rw, w * 0.94], [0, w * 0.94]], [x, wy, z - side * w * 0.47], ax, segments);
+    if (inspect) {
+      b.lathe(kit.mech, [[0,0],[rw*.849,0],[rw*.849,w*.076],[rw*.74,w*.083],
+        [rw*.648,w*.053],[rw*.399,w*.063],[rw*.31,w*.136],[0,w*.136]],
+        [x,wy,zo-side*w*.047],ax,segments);
+      b.cylb(kit.steel,rw*.247,w*.06,rw*.031,[x,wy,zo+side*w*.085],ax,16);
+      if (o.fine) for (let j=0; j<6; j++) {
+        const angle = j*Math.PI/3;
+        b.cyl(kit.joint,rw*.061,rw*.061,.046*w,
+          [x+Math.cos(angle)*rw*.503,wy+Math.sin(angle)*rw*.503,zo+side*.028*w],ax,6);
+      }
+    } else {
+      b.lathe(kit.joint, [[0, 0], [rw * 0.84, 0], [rw * 0.5, w * 0.07], [rw * 0.26, w * 0.14], [0, w * 0.14]], [x, wy, zo - side * w * 0.04], ax, 8);
+    }
     // trailing suspension arm on the inner face: hub -> pivot on the hull rail ahead of the wheel
     const zi = z - side * (hw + w * 0.06);
     b.g(strutGeo([x, wy, zi], [x + rw * 0.95, wy + rw * 0.75, zi], rw * 0.17, rw * 0.13, 5), kit.mech);
@@ -299,16 +314,16 @@ export function trackSystem(b: Bld, kit: Kit, o: TrackSys): P2[] {
   }
   // drive sprocket (rear): toothed outer ring proud of the belt, hub, final-drive housing behind it
   const nT = o.heavy ? 12 : 10;
-  b.lathe(kit.joint, [[0, 0], [Rs * 0.92, 0], [Rs * 0.92, w * 0.22], [Rs * 0.4, w * 0.34], [0, w * 0.42]], [xs, ys, zo - side * w * 0.2], ax, 10);
-  b.lathe(kit.joint, [[0, 0], [Rs * 0.92, 0], [Rs * 0.92, w * 0.16], [0, w * 0.16]], [xs, ys, z - side * w * 0.5], ax, 10);
+  b.lathe(kit.joint, [[0, 0], [Rs * 0.92, 0], [Rs * 0.92, w * 0.22], [Rs * 0.4, w * 0.34], [0, w * 0.42]], [xs, ys, zo - side * w * 0.2], ax, segments);
+  b.lathe(kit.joint, [[0, 0], [Rs * 0.92, 0], [Rs * 0.92, w * 0.16], [0, w * 0.16]], [xs, ys, z - side * w * 0.5], ax, segments);
   for (let k = 0; k < nT; k++) {
     const a = (k / nT) * Math.PI * 2;
     b.g(new THREE.BoxGeometry(Rs * 0.26, Rs * 0.3, w * 0.12), kit.steel, new THREE.Matrix4().makeRotationZ(a).setPosition(xs + Math.cos(a) * (Rs + t * 0.35), ys + Math.sin(a) * (Rs + t * 0.35), zo - side * w * 0.09));
   }
   b.lathe(kit.mech, [[0, 0], [Rs * 0.62, 0], [Rs * 0.5, w * 0.3], [0, w * 0.3]], [xs, ys, z - side * (hw + w * 0.28)], ax, 8);
   // idler (front, raised): spoked disc look via a deep dish, track-tension arm to the hull
-  b.lathe(kit.joint, [[0, 0], [Ri * 0.95, 0], [Ri * 0.95, w * 0.12], [Ri * 0.5, w * 0.06], [Ri * 0.2, w * 0.2], [0, w * 0.2]], [xi, yi, zo - side * w * 0.1], ax, 10);
-  b.lathe(kit.rubber, [[0, 0], [Ri * 0.96, 0], [Ri * 0.96, w * 0.86], [0, w * 0.86]], [xi, yi, z - side * w * 0.45], ax, 10);
+  b.lathe(kit.joint, [[0, 0], [Ri * 0.95, 0], [Ri * 0.95, w * 0.12], [Ri * 0.5, w * 0.06], [Ri * 0.2, w * 0.2], [0, w * 0.2]], [xi, yi, zo - side * w * 0.1], ax, segments);
+  b.lathe(kit.rubber, [[0, 0], [Ri * 0.96, 0], [Ri * 0.96, w * 0.86], [0, w * 0.86]], [xi, yi, z - side * w * 0.45], ax, segments);
   b.g(strutGeo([xi, yi, z - side * (hw + w * 0.05)], [xi - Ri * 1.6, yi + Ri * 0.2, z - side * (hw + w * 0.05)], Ri * 0.22, Ri * 0.18, 6), kit.mech);
   // ---- fender + skirt
   const yTop = Math.max(...hull.map((q) => q[1]));
