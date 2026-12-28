@@ -1,6 +1,6 @@
 import { bogieBridges, mantle } from './capital.ts';
-// Lance Dreadnought / lance (6 wide x 10 long): a titan weapon on legs and little else. The XL gun (a 5.25-cell
-// housing, up to 11 cells long) IS the body: it lies in a long faceted gun keel that twists on the hip ring with it
+// Lance Dreadnought / lance (6 wide x 10 long): a titan weapon on legs and little else. The XL gun lies
+// in a long faceted gun keel that twists on the hip ring with it
 // (torso mode), held between two tall trunnion cheeks with glowing axle bearings, like a field railgun on its own
 // carriage (weapon_cool "Reaper", hull_b). Under the keel: capacitor banks with glow slots and coolant runs, a
 // counterweight tail with radiator fins and two thrusters astern. Behind the breech stands a slim command tower whose
@@ -131,26 +131,26 @@ function lance(c: ChassisCtx): ChassisOut {
     if (armed(0)) {
       // trunnion cheeks: two tall faceted plates either side of the gun at its pitch axis, glowing axle bearings into
       // the gun, rams from the keel up the cheeks; swept back so the breech clears them
-      const [bx0] = base(0), ax = bx0 + 0.5 * kx, ayy = yK + 0.9 * k;
+      const [bx0] = base(0), ax = bx0 + 0.5 * kx, ayy = yK + 0.741 * k;
       both((s) => {
-        const z = s * 2.62 * kz;
-        block(t, kit.armor, ax - 0.25 * kx, yK - 0.6 * k, z, 2.4 * kx, 0.42 * kz, 2.2 * k, { top: [0.55, 0.8], shift: [-0.5 * kx, 0], ch: 0.1 * k, bev: 0.06 * k, mid: [[0.45, 1.05, 1.1]] });
+        const z = s * 2.184 * kz;
+        block(t, kit.armor, ax - 0.25 * kx, yK - 0.6 * k, z, 2.4 * kx, 0.42 * kz, 1.943 * k, { top: [0.55, 0.8], shift: [-0.5 * kx, 0], ch: 0.1 * k, bev: 0.06 * k, mid: [[0.45, 1.05, 1.1]] });
         armorPlate(t, kit, kit.armor2, frame([ax - 0.4 * kx, yK + 0.4 * k, z + s * 0.2 * kz], [0, 0, s], [1, 0.35, 0]), trapP(1.7 * kx, 0.9 * k, 1.2 * k, 0.12 * k), pu * 1.2, { standoff: pu * 0.6 });
         // One continuous journal from the breech to the exposed end cap.
         // The cylinder origin is its inner end on both sides of the bed.
         const axis = s > 0 ? 'z' : '-z';
-        t.cyl(kit.mech,.271*k,.305*k,1.54*kz,[ax,ayy,s*1.09*kz],axis,16);
-        t.cylb(kit.armor2,.441*k,.41*kz,.052*k,[ax,ayy,s*2.471*kz],axis,20);
-        t.cylb(kit.joint,.329*k,.057*kz,.017*k,[ax,ayy,s*2.874*kz],axis,20);
-        t.cylb(kit.mech,.269*k,.046*kz,.011*k,[ax,ayy,s*2.921*kz],axis,16);
-        t.cyl(kit.fitting,.153*k,.132*k,.059*kz,[ax,ayy,s*2.958*kz],axis,8);
+        t.cyl(kit.mech,.271*k,.305*k,1.34*kz,[ax,ayy,s*.853*kz],axis,16);
+        t.cylb(kit.armor2,.441*k,.41*kz,.052*k,[ax,ayy,s*2.035*kz],axis,20);
+        t.cylb(kit.joint,.329*k,.057*kz,.017*k,[ax,ayy,s*2.438*kz],axis,20);
+        t.cylb(kit.mech,.269*k,.046*kz,.011*k,[ax,ayy,s*2.485*kz],axis,16);
+        t.cyl(kit.fitting,.153*k,.132*k,.059*kz,[ax,ayy,s*2.522*kz],axis,8);
         if (fine) for(let n=0;n<8;n++) {
           const a=n*Math.PI/4;
-          t.cyl(kit.steel,.028*k,.024*k,.032*kz,[ax+Math.cos(a)*.291*k,ayy+Math.sin(a)*.291*k,s*2.925*kz],axis,6);
+          t.cyl(kit.steel,.028*k,.024*k,.032*kz,[ax+Math.cos(a)*.291*k,ayy+Math.sin(a)*.291*k,s*2.489*kz],axis,6);
         }
         // cheek foot onto the keel flank (a sloped buttress)
         block(t, kit.armor2, ax - 0.3 * kx, hy + 0.1 * k, s * 1.85 * kz, 2.2 * kx, 1.2 * kz, yK - hy - 0.55 * k, { top: [0.9, 0.55], shift: [0, s * 0.45 * kz], ch: 0.15 * k });
-        piston(t, kit, [ax - 1.3 * kx, hy + 0.3 * k, s * 1.4 * kz], [ax - 0.9 * kx, yK + 0.4 * k, s * 2.35 * kz], 0.11 * k, 0.55, fine);
+        piston(t, kit, [ax - 1.3 * kx, hy + 0.3 * k, s * 1.4 * kz], [ax - 0.9 * kx, yK + 0.4 * k, s * 1.969 * kz], 0.11 * k, 0.55, fine);
       });
     }
     // counterweight tail: stepped armour blocks, radiator fins, twin thrusters, grille

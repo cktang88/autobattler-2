@@ -3,7 +3,7 @@ import { bogieBridges, mantle } from './capital.ts';
 // monolith: titans-monolith.ts; shared titan-scale parts: hs-kit-titan.ts.)
 //
 // Titan Walker ("colossal", 10 wide x 9 long): the humanoid all-rounder, built round its titan gun. The XL weapon
-// (a 5.25-cell housing) rides the RIGHT SHOULDER as a shoulder-carried titan cannon: the whole right shoulder is its
+// rides the RIGHT SHOULDER as a shoulder-carried titan cannon: the whole right shoulder is its
 // cradle (a deep armoured saddle on a shoulder drum, a breech guard fin inboard, a stepped pauldron hanging outboard
 // under the gun), so the gun IS the top of the silhouette. Everything else fits round it: the giant (L) gun is the
 // LEFT FOREARM (an armoured forearm housing on a twin-strut upper arm), a medium rides the left pauldron deck, the
