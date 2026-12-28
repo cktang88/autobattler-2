@@ -125,6 +125,31 @@ function arachne(c: ChassisCtx): ChassisOut {
     armorPlate(b, kit, kit.armor2, frame([hx + 1.3 * u, hy - 0.68 * u, s * 0.42 * u], [0.6, 0.8, 0], [1, -0.8, 0]), trapP(0.75 * u, 0.2 * u, 0.32 * u, 0.04 * u), 0.05 * u, { standoff: 0.02 * u });
   });
 
+  // Load-bearing pincers sweep in beneath the front battery. Separate the
+  // blade and its return jaw so daylight reads through the fork in plan.
+  both(s => {
+    mantle(b,kit.mech, [[1.34,0.07,1.78,0.34,0.43],[2.67,0.12,2.31,0.44,0.59],
+      [4.51,-0.16,2.87,0.31,0.36]],u,by,s);
+    mantle(b,kit.armor, [[2.23,0.27,2.33,0.28,0.4],[3.22,0.18,2.74,0.48,0.61],
+      [4.31,-0.04,2.98,0.29,0.35]],u,by,s);
+    piston(b,kit,[2.18*u,by-0.04*u,s*1.44*u],[4.55*u,by-0.18*u,s*2.84*u],0.15*u,0.58,fine);
+    jointDrum(b,kit,[4.5*u,by-0.16*u,s*2.88*u],0.4*u,0.76*u,'z');
+    mantle(b,kit.armor2, [[4.51,-0.19,2.89,0.28,0.32],[5.11,-0.23,2.82,0.43,0.41],
+      [6.06,-0.39,2.18,0.27,0.22],[6.55,-0.48,1.46,0.06,0.04]],u,by,s);
+    mantle(b,kit.metal, [[4.43,-0.27,2.75,0.2,0.22],[4.72,-0.37,2.31,0.23,0.19],
+      [5.69,-0.54,1.77,0.05,0.04]],u,by,s);
+  });
+  // Articulated upturned tail balances the extended claws.
+  mantle(b,kit.mech, [[-6.7,1.42,0,0.54,0.38],[-6.14,1.07,0,1.04,0.68],
+    [-5.26,0.29,0,0.64,0.86],[-4.66,0.36,0,0.46,0.98]],u,by);
+  jointDrum(b,kit,[-6.21*u,by+1.54*u,0],0.52*u,1.39*u,'z');
+  mantle(b,kit.armor, [[-6.91,1.98,0,0.35,0.33],[-6.57,2.12,0,0.58,0.53],
+    [-6.12,2.27,0,0.52,0.64],[-5.43,2.66,0,0.11,0.27]],u,by);
+  both(s => {
+    mantle(b,kit.shell, [[-6.52,0.97,0.42,0.17,0.18],[-5.94,0.68,0.63,0.51,0.36],
+      [-5.12,0.51,0.92,0.32,0.32]],u,by,s);
+    piston(b,kit,[-6.26*u,by+1.57*u,s*0.65*u],[-4.68*u,by+0.74*u,s*0.96*u],0.12*u,0.53,fine);
+  });
   // ---- abdomen: segmented faceted armour rings tapering back, articulation bands and cables, spinneret reactor
   const ax0 = -2.7 * u;
   xPrism(b, kit.mech, 8, [[ax0 + 0.15 * u, 0.6 * u, 0.6 * u], [ax0 - 0.3 * u, 0.55 * u, 0.55 * u]], [by + 0.3 * u, 0]);

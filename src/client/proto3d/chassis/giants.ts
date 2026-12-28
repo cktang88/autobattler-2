@@ -80,6 +80,26 @@ function leviathan(c: ChassisCtx): ChassisOut {
       [2.29,0.56,1.02,0.24,0.26],[3.23,0.31,0.52,0.1,0.16]],k,yt,s);
     piston(b,kit,[-1.82*k,yt+0.35*k,s*1.14*k],[0.72*k,yt+0.31*k,s*1.72*k],0.09*k,0.67,fine);
   });
+  // Armoured ram. A long cutter below the forecastle clears the bow gun.
+  mantle(b,kit.mech, [[1.84,0.24,0,0.36,0.86],[3.27,0.36,0,0.48,0.55],
+    [4.71,0.65,0,0.18,0.06]],k,yt);
+  both(s => {
+    mantle(b,kit.armor, [[2.04,0.31,0.81,0.25,0.32],[2.91,0.46,0.68,0.49,0.39],
+      [3.87,0.61,0.33,0.36,0.26],[4.68,0.68,0.05,0.23,0.05]],k,yt,s);
+    // Two swept exhaust trunks split around the aft launcher. The outer
+    // elbows are tied into the hull by diagonal compression members.
+    mantle(b,kit.mech, [[-4.01,1.92,1.89,0.21,0.21],[-3.36,1.22,1.57,0.89,0.48],
+      [-2.78,0.52,1.07,0.54,0.54],[-1.83,0.28,0.77,0.27,0.26]],k,yt,s);
+    mantle(b,kit.armor2, [[-3.88,1.49,2.01,0.27,0.29],[-3.29,1.04,1.88,0.85,0.51],
+      [-2.91,0.61,1.67,0.63,0.44],[-2.27,0.4,1.14,0.24,0.27]],k,yt,s);
+    mantle(b,kit.shell, [[-3.42,0.46,2.22,0.19,0.27],[-2.86,0.55,2.14,0.49,0.36],
+      [-1.31,0.36,1.47,0.23,0.26]],k,yt,s);
+    beam(b,kit.metal,[-3.19*k,yt+1.41*k,s*1.96*k],[-1.41*k,yt+0.46*k,s*1.44*k],0.16*k,0.21*k);
+    for (let i=0;i<4;i++) {
+      const x=(-3.91+i*0.16)*k, z=(1.86-i*0.076)*k;
+      beam(b,kit.metal,[x,yt+2.11*k,s*(z-0.22*k)],[x,yt+2.11*k,s*(z+0.22*k)],0.065*k,0.1*k);
+    }
+  });
   // ship hull: square-ish stern, widest at the sponsons, long fine bow rising (sheer) to a raked stem
   const st: St = [
     [-2.95 * kx, 0.8 * kz, yt - 0.05, yt + 0.12 * v, yt + 0.42 * v, 0.84],
