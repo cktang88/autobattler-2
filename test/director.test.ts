@@ -28,3 +28,12 @@ test('director holds a take, rotates leads, and drops a subject when it cloaks',
   units[0].alive = false;
   assert.equal(camera.shot(b, 0, .1), null);
 });
+
+test('large foreground hulls change the approach only when visible', () => {
+  const lead = { id: 0, side: 0, x: 48, y: 50, alive: true, stats: { size: 5 }, hitFlash: 0, mounts: [] };
+  const blocker = { ...lead, id: 1, side: 1, x: 52, y: 59, cloaked: false };
+  const b = { units: [lead, blocker] } as unknown as Battle;
+  assert.ok(new BattleDirector().shot(b, 0, .05)!.yaw > 0);
+  blocker.cloaked = true;
+  assert.ok(new BattleDirector().shot(b, 0, .05)!.yaw < 0);
+});
