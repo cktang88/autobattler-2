@@ -12,11 +12,12 @@ import * as THREE from 'three';
 import type { P2, V3 } from '../geo.ts';
 import { registerChassis, registerTorso, type ChassisCtx, type ChassisOut, type Hip, type MountSpec } from './registry.ts';
 import { beam, block, both, collar, glow, hazard, vent } from './shapes.ts';
+import { weldedPlate, sight } from './vehicle-fittings.ts';
 import { arrayMast, intercooler } from './field-kit.ts';
 import { ellRing } from '../geo.ts';
 import { glowGrille, mast, ngon, planLoft } from './giants-kit.ts';
 import { inside, faceFrame, faceSlit, hatch, mirror, pipeRun, sensorDome, wallFace, whip, type Face } from './titan-greebles.ts';
-import { armorPlate, cagedLamp, eraGrid, fineFor, frame, ladder, piston, plateStack, recessPanel, rectP, trapP } from './hs-kit.ts';
+import { smokeLaunchers, handrail, armorPlate, cagedLamp, eraGrid, fineFor, frame, ladder, piston, plateStack, recessPanel, rectP, trapP } from './hs-kit.ts';
 import { octBarbette, titanLift } from './hs-kit-titan.ts';
 import { torsoHP, torsoSlots } from './torso-kit.ts';
 import { shiftTo } from './titans.ts';
@@ -159,26 +160,6 @@ function monolith(c: ChassisCtx): ChassisOut {
     const LR: [number, number][] = [[yW - 0.02, 0.86], [lip, 1.0], [lip + 0.2 * k, 1.0], [sh2, 0.95], [t2 - 0.06 * k, 0.84], [t2, 0.82]];
     planLoft(t, kit.hull, PR, LR);
     planLoft(t, kit.accent, PR, [[lip + 0.04 * k, 1.008], [lip + 0.14 * k, 1.008]]);
-    // shield horns either side of the gun slot: battered walls, tops rising above the roof and raking forward
-    const hornTop = t2 + 0.85 * k;
-    both((s) => {
-      const H: P2[] = [[0.3 * kx, s * gw], [3.05 * kx, s * gw], [3.0 * kx, s * (gw + 0.3 * kz)], [1.75 * kx, s * 2.2 * kz], [0.3 * kx, s * 2.3 * kz]];
-      const Hs = s > 0 ? H : [...H].reverse();
-      // loft the horn by plan levels (the inner wall stays upright over the slot)
-      const cz = s * (gw + 0.5 * kz);
-      const lv = (y: number, f: number, dx = 0): V3[] => Hs.map(([x, z]) => [x + dx, y, (z - cz) * (Math.abs(z) <= gw + 1e-6 ? 1 : f) + cz] as V3);
-      t.loft(kit.hull, [lv(yW - 0.02, 0.8), lv(lip, 1.0), lv(lip + 0.2 * k, 1.0), lv(t2 - 0.3 * k, 0.94, 0.05 * kx), lv(hornTop - 0.12 * k, 0.78, -0.25 * kx), lv(hornTop, 0.66, -0.4 * kx)]);
-      // horn armour: stacked plates with ERA on the front face, a plate down the outer face, a glow slit
-      const front = frame([3.0 * kx + 0.02, (lip + t2) / 2, cz + s * 0.12 * kz], [1, 0.18, 0], [0, 0, 1]);
-      const top = plateStack(t, kit, kit.armor, front, rectP(0.75 * kz, (t2 - lip) * 0.62, u), [{ inset: 0, thick: u * 1.1, standoff: u * 0.5 }, { inset: u * 1.2, thick: u * 0.8, mat: kit.armor2 }], { gap: u });
-      eraGrid(t, kit, front.clone().multiply(new THREE.Matrix4().makeTranslation(0, top, 0)), 3, 2, 0.32 * kz, 0.4 * k, u * 0.55, kit.armor2);
-      armorPlate(t, kit, kit.armor2, frame([0.95 * kx, (lip + t2) / 2, s * 2.25 * kz], [0.05, 0, s], [1, 0, 0]), rectP(1.1 * kx, (t2 - lip) * 0.6, 0.12 * k), u * 1.2, { standoff: u * 0.5 });
-      faceSlit(t, kit, wallFace(Hs, s > 0 ? 2 : 1, [lip + 0.25 * k, 1.0], [t2 - 0.3 * k, 0.94], [0, 0]), 0, 0.35, 0.8 * k, u * 0.45);
-      // inner wall of the slot: dark liner plate and a glowing feed seam along the gun
-      t.box(kit.trim, 2.6 * kx, t2 - lip - 0.3 * k, 0.08 * kz, 1.7 * kx, (lip + t2) / 2 - 0.1 * k, s * (gw - 0.04 * kz), 0.02);
-      glow(t, kit, 1.5 * kx, t2 - 1.25 * k, s * (gw - 0.09 * kz), 2.2 * kx, 0.08 * k, 0.05 * kz, undefined, kit.plasma);
-      hazard(t, kit, 2.95 * kx, hornTop - 0.05 * k, cz, 0.12 * kx, 0.8 * kz, 4, Math.PI / 2);
-    });
     // chin cradle under the gun: a heavy sloped block filling the slot floor, glacis forward
     block(t, kit.armor2, 1.65 * kx, yW - 0.02, 0, 2.7 * kx, 2 * gw - 0.06 * kz, t2 - 0.92 * k - yW, { top: [0.88, 1], shift: [-0.15 * kx, 0], ch: 0.08 * k, bev: 0.06 * k });
     armorPlate(t, kit, kit.shell, frame([2.95 * kx, (yW + t2 - 0.9 * k) / 2, 0], [1, 0.3, 0], [0, 0, 1]), rectP(2 * gw - 0.4 * kz, (t2 - yW) * 0.42, 0.1 * k), u * 1.2, { standoff: u * 0.5 });
@@ -211,16 +192,41 @@ function monolith(c: ChassisCtx): ChassisOut {
     // Inclined casemate cheeks diverge at the bow. Upper slits sit in
     // the step below the brow and the gun tunnel stays open down the centre.
     both(s => {
-      const cheek = (x:number, y:number, width:number, length:number, dz:number): V3[] =>
-        [[-.5,-.38],[-.39,-.5],[.44,-.5],[.5,-.39],[.5,.35],[.39,.5],[-.41,.5],[-.5,.39]]
-          .map(([u,v])=>[(x+length*u)*kx,t2+y*k,(s*dz+v*width)*kz] as V3);
-      t.loft(kit.armor, [cheek(1.49,-1.64,2.05,4.34,2.15),cheek(1.52,-1.31,2.11,4.43,2.18),
-        cheek(1.35,-.51,1.99,4.1,2.21),cheek(1.08,.43,1.63,3.48,2.18),
-        cheek(.99,.57,1.53,3.37,2.17)]);
-      t.loft(kit.mech,[cheek(.98,.56,1.52,3.34,2.17),cheek(.93,.71,1.49,3.23,2.16)]);
-      t.loft(kit.armor2,[cheek(.98,.69,1.55,3.37,2.17),cheek(.92,.83,1.47,3.19,2.15)]);
-      t.box(kit.glass,.05*k,.104*k,.893*k,2.603*kx,t2+.629*k,s*2.17*kz,.012*k,[0,0,.48]);
-      intercooler(t,kit,.63*kx,hornTop-.057*k,s*2.14*kz,1.63*kx,.92*kz,.11*k);
+      // Sloped shield beams hang from two transverse pins. Each upper
+      // cassette can be lifted clear without dismantling the lower glacis.
+      const root: V3 = [0,t2,s*2.035*kz], scale: V3 = [kx,k,s*kz];
+      weldedPlate(t,kit.mech,root,scale,[
+        [-1.11,-1.84,-.44,.48],[-.51,-1.96,.38,.83],[1.4,-1.97,.28,.837],
+        [2.73,-1.94,-.477,.729],[3.51,-1.69,-1.04,.52,-.19],
+      ]);
+      weldedPlate(t,kit.armor2,root,scale,[
+        [-.9,-1.62,.37,.63],[-.42,-1.77,.816,.922],[.882,-1.808,.827,.925],
+        [2.243,-1.74,.319,.825],[3.336,-1.513,-.683,.729,-.109],
+        [3.776,-1.21,-.987,.414,-.231],
+      ]);
+      weldedPlate(t,kit.armor,root,scale,[
+        [.807,.279,.828,.699],[1.18,.173,.795,.847],
+        [2.32,-.586,.353,.806],[3.39,-1.128,-.602,.724,-.113],[3.844,-1.187,-.963,.391,-.24],
+      ]);
+      for (const [x,h] of [[-.518,.506],[.253,.517],[1.024,.323]]) {
+        weldedPlate(t,kit.armor,root,scale,[
+          [x,-1.063,h-.195,.162,.931],[x+.119,-1.287,h,.245,.976],
+          [x+.591,-1.347,h-.087,.243,.974],[x+.751,-1.217,h-.41,.139,.933],
+        ]);
+      }
+      const wall = s*3.261*kz;
+      piston(t,kit,[-1.75*kx,t2-.852*k,s*3.04*kz],[1.53*kx,t2-1*k,wall],.143*k,.57,fine);
+      for (const x of [-1.76,1.54]) {
+        t.cylb(kit.joint,.231*k,.439*k,.033*k,
+          [x*kx,t2+(x>0?-1:-.85)*k,s*(x>0?2.935:2.79)*kz],s>0?'z':'-z',16);
+      }
+      intercooler(t,kit,.013*kx,t2+.79*k,s*2.181*kz,1.475*kx,1.128*kz,.31*k,true);
+      sight(t,kit,[1.52*kx,t2+.493*k,s*2.111*kz],.673*k,kit.armor2);
+      if(fine) {
+        smokeLaunchers(t,kit,frame([2.312*kx,t2-.437*k,s*2.793*kz],[.43,.37,s]),4,.076*k);
+        handrail(t,kit,[[.84*kx,t2+.944*k,s*2.653*kz],[1.73*kx,t2+.646*k,s*2.653*kz],
+          [2.24*kx,t2+.436*k,s*2.653*kz]],.029*k,.192*k);
+      }
       // Each aft condenser has its own raked nacelle and recessed stack.
       const z=s*2.29*kz;
       block(t,kit.mech,-2.054*kx,yW-.066*k,z,2.23*kx,1.59*kz,2.3*k,{ch:.209*k,top:[.87,.85]});
@@ -230,7 +236,10 @@ function monolith(c: ChassisCtx): ChassisOut {
       t.box(kit.trim,.084*k,1.42*k,1.22*kz,-3.351*kx,t2-.559*k,z,.029*k,[0,0,-.07]);
       if(fine) for(let j=0;j<12;j++) t.box(kit.joint,.075*k,.044*k,1.13*kz,
         (-3.448+j*.009)*kx,t2+(-1.16+j*.107)*k,z,.009*k,[0,0,-.23]);
-      piston(t,kit,[-1.47*kx,t2-.48*k,s*2.82*kz],[-.29*kx,t2-.53*k,s*2.97*kz],.12*k,.53,fine);
+      recessPanel(t,kit,frame([-2.312*kx,t2-.443*k,s*3.026*kz],[0,.113,s]),
+        1.12*kx,1.179*k,.16*k,{slats:7});
+      pipeRun(t,kit,[[-2.66*kx,t2+.584*k,s*2.52*kz],[-2.66*kx,t2+.796*k,s*2.793*kz],
+        [-1.233*kx,t2+.796*k,s*2.793*kz],[-.422*kx,t2+.625*k,s*2.634*kz]],.074*k,kit.metal);
     });
     // corner gun tower (rear right): an armoured octagonal barbette rising out of the roof, the medium's seat
     {
