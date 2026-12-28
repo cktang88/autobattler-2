@@ -1,6 +1,7 @@
 // Battlefields authored in Blender (scripts/gen-map-bastion.py): a GLB of ground, land and structures centred on the
 // origin, plus a shore-distance mask driving the animated water drawn around it here. Purely visual, like every map.
 
+import { bastionWorks } from './bastionWorks.ts';
 import { applyRelief } from '../proto3d/terrain3d.ts';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -134,5 +135,6 @@ export async function loadBakedMap(dir: string): Promise<BakedTerrain> {
   water.position.y = WATER_Y;
   water.receiveShadow = false;
   group.add(water);
+  if (dir === 'bastion') group.add(bastionWorks());
   return { group, ground, tint: new THREE.Color(1, 1, 1) };
 }
