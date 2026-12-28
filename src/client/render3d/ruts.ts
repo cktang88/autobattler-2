@@ -54,10 +54,10 @@ export class Ruts {
   clear(): void { this.cursor = 0; this.geometry.setDrawRange(0, 0); }
   update(time: number, paved: boolean): void {
     this.material.uniforms.now!.value = time;
-    this.material.uniforms.strength!.value = paved ? 0.11 : 0.26;
+    this.material.uniforms.strength!.value = paved ? 0.15 : 0.34;
   }
 
-  stamp(prev: Axle | undefined, x: number, z: number, angle: number, width: number): Axle {
+  stamp(prev: Axle | undefined, x: number, z: number, angle: number, width: number, tyres = false): Axle {
     const d = prev ? Math.hypot(x - prev.x, z - prev.z) : 0;
     if (prev && d < width * .15) return prev;
     const dx = -Math.sin(angle) * width, dz = Math.cos(angle) * width;
@@ -68,7 +68,7 @@ export class Ruts {
     for (const side of [-1,1]) {
       let vertex = this.cursor++ * 4;
       for (const p of [prev,next]) for (const edge of [-1,1]) {
-        const lateral = side * .39 + edge * .105;
+        const lateral = tyres ? side * .43 + edge * .065 : side * .39 + edge * .105;
         this.points.setXYZ(vertex, p.x + lateral * p.dx, .012, p.z + lateral * p.dz);
         this.marks.setXYZ(vertex++, edge, p.distance, this.material.uniforms.now!.value);
       }

@@ -115,10 +115,11 @@ export class SunShadow {
     const s = this.sun.shadow;
     // PCF kernel radius is in texels: aim for a fixed world-space penumbra, within what 5 taps can cover cleanly
     s.radius = THREE.MathUtils.clamp(this.soft / Math.max(b.texelX, b.texelY), 1, 3.2);
-    // depth bias is in [0, 1] depth units: keep it ~0.04 world units whatever the depth range
-    s.bias = -0.04 / Math.max(1, b.far - b.near);
-    // normal offset in world units: about a texel and a half (acne on curved hull plates), never less than a hair
-    s.normalBias = THREE.MathUtils.clamp(Math.max(b.texelX, b.texelY) * 1.5, 0.008, 0.06);
+    // A constant 0.04-cell depth gap detached tyres from
+    // their shadows at grazing angles. Scale both offsets with the texel.
+    const texel = Math.max(b.texelX, b.texelY);
+    s.bias = -THREE.MathUtils.clamp(texel * .38, .002, .018) / Math.max(1, b.far - b.near);
+    s.normalBias = THREE.MathUtils.clamp(texel * .85, .005, .035);
     return true;
   }
 }

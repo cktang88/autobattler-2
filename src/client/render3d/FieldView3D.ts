@@ -1247,13 +1247,14 @@ export class FieldView3D implements BattleView {
     // mid-leap the legs hang (no strides in the air)
     if (u.leap > 0) rig.locomote(0, false, this.time + u.id * 0.37, dt);
     else rig.locomote(dist, u.moving, this.time + u.id * 0.37, dt, mdx * ca0 + mdy * sa0, -mdx * sa0 + mdy * ca0, Math.abs(turn) < 0.5 ? turn : 0);
-    if (!enemyCloak && (u.design.mobility === 'treads' || u.design.mobility === 'megatracks' || u.design.mobility === 'halftrack')) {
-      v.axle = this.ruts.stamp(v.axle, x, y, ang, rig.W);
+    const tyres = u.design.mobility === 'wheels' && this.cam.k >= 18;
+    if (!enemyCloak && (tyres || u.design.mobility === 'treads' || u.design.mobility === 'megatracks' || u.design.mobility === 'halftrack')) {
+      v.axle = this.ruts.stamp(v.axle, x, y, ang, rig.W, tyres);
     } else v.axle = undefined;
     // ground units (size >= 2, on tracks / wheels / legs) kick up a little sandy dust behind them while moving
-    if (rig.S >= 2 && !u.flying && dt > 1e-4 && dist > 1e-4 && !NO_DUST.has(u.design.mobility)) {
+    if ((rig.S >= 2 || tyres) && !enemyCloak && !u.flying && dt > 1e-4 && dist > 1e-4 && !NO_DUST.has(u.design.mobility)) {
       const k = clamp(dist / dt / 1.2, 0, 1); // heavies crawl: ~1.2 cells/s = full
-      v.dustAcc = (v.dustAcc ?? 0) + dt * (4 + 3 * rig.S) * k * this.fx.lod;
+      v.dustAcc = (v.dustAcc ?? 0) + dt * (tyres ? 2 : 4 + 3 * rig.S) * k * this.fx.lod;
       const ca = Math.cos(ang), sa = Math.sin(ang);
       while (v.dustAcc >= 1) {
         v.dustAcc--;

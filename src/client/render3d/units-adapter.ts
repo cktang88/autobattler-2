@@ -588,7 +588,10 @@ class Pool {
    *  sunlight. Aircraft blobs would appear as a second, displaced shadow. */
   applyShadow(minTier: number): void {
     const tier = this.tpl.shadowTier - (this.look === 'wreck' ? 1 : 0);
-    const on = (this.look === 'normal' || this.look === 'wreck') && tier >= minTier;
+    // Close scouts need a directional shadow too. Keep distant swarms on
+    // the cheap contact pass and respect the reduced-quality caster cutoff.
+    const nearGround = !this.far && !this.tpl.unit.flying && this.look === 'normal' && minTier <= 2;
+    const on = nearGround || ((this.look === 'normal' || this.look === 'wreck') && tier >= minTier);
     this.meshes.forEach((im, j) => {
       if (!im) return;
       im.castShadow = on && this.tpl.castOk[j];
