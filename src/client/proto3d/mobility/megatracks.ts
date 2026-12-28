@@ -14,8 +14,12 @@ import { block } from '../chassis/shapes.ts';
 import { megaPods, megaH, type MegaPod } from './bogie-layout.ts';
 export { megaPods, megaH, type MegaPod };
 
+// The Goliath has four long shallow bogies under separate fenders.
+const crawlerHeight = (s: Pick<StanceIn, 'shape' | 'S' | 'L'>) =>
+  s.shape === 'goliath' ? s.L * .137 : megaH(s.S);
+
 export function megaStance(s: StanceIn): Stance {
-  const h = megaH(s.S);
+  const h = crawlerHeight(s);
   const w = s.W * (s.S >= 5 ? 0.24 : 0.22);
   return { y0: h * 0.6, yt: h * 1.06, wi: Math.max(0.3, s.W / 2 - w - s.W * 0.02), tracked: true, legs: null, thick: 0, hipY: 0 };
 }
@@ -78,6 +82,11 @@ function loop(b: Bld, kit: Kit, x: number, z: number, l: number, h: number, w: n
   };
   disc(l / 2 - R, h - R, R * 0.86);
   disc(-(l / 2 - R), h - R, R * 0.86);
+  if (l > h * 3.2) {
+    // Four independent road wheels between elevated drive sprockets.
+    for (const i of [-1.5, -.5, .5, 1.5]) disc(i * h * .43, h * .24, h * .2);
+    return;
+  }
   const run = l / 2 - R - h * 0.32, wr = h * 0.24;
   for (let i = 0; i < 3; i++) disc(-run * 0.72 + (run * 1.44 * i) / 2, wr + h * 0.02, wr);
 }
@@ -124,6 +133,13 @@ registerMobility('megatracks', {
     // Continuous load path from hull to bogies, even on a narrow gun spine.
     const pods = megaPods(c.L, c.W, c.S);
     for (const p of pods) {
+      if (c.shape === 'goliath') {
+        p.h = crawlerHeight(c);
+        p.l = c.L * .446;
+        p.x = (p.front ? 1 : -1) * c.L * .29;
+        p.w = c.W * .196;
+        p.z = p.side * c.W * .408;
+      }
       megaPod(b, c.kit, p, c.S);
       const { x, z, h, w, l, side } = p;
       const rail = z - side * w * .4;
@@ -136,7 +152,7 @@ registerMobility('megatracks', {
       b.strut(c.kit.steel, [x * .56,h * .72,z - side * w * .133], [x * .79,h * .57,z + side * w * .122], h * .076, h * .076, 12);
     }
     // dark belly frame between the pods so generic hulls never float
-    const h = megaH(c.S);
+    const h = crawlerHeight(c);
     block(b, c.kit.trim, 0, h * 0.3, 0, c.L * 0.5, c.stance.wi * 1.7, h * 0.4, { ch: h * 0.2 });
     b.mount(c.root);
   },

@@ -6,19 +6,19 @@
 //   siegeplat  (siegeplat)  siege spire: a long dark girder keel whose gun end rises into a towering erector (twin
 //                           layered pylons, big rams, glowing coil column) lifting the hero high; ammo magazine with a
 //                           glowing feed core and a feed chute up the tower at the other end; four splayed jack legs.
-//   goliath    (goliath)    plated dreadnought with deep longitudinal load rails, an armoured bridge
+//   goliath    (goliath)    plated dreadnought with a split glacis, twin exhaust stacks
 //                           and a central gun race flanked by two raised barbettes.
 // Paint roles: kit.armor (team), kit.armor2 (near-black team), kit.shell (light bone), kit.mech (near-black mechanics),
 // kit.joint (metal), kit.glow / kit.plasma / kit.lamp (emissive, chunky enough to bloom).
 
 import * as THREE from 'three';
-import { mtx, type P2, type V3 } from '../geo.ts';
+import { geoDetail, mtx, type P2, type V3 } from '../geo.ts';
 import type { Kit, MatLike } from '../materials.ts';
 import { registerChassis, type ChassisCtx, type ChassisOut, type Hip, type MountSpec } from './registry.ts';
 import { beam, block, both, collar, type BlockOpts } from './shapes.ts';
 import { cableBundle, fineFor, jointDrum, piston } from './hs-kit.ts';
 import { castShell, applique, sight, radiator } from './vehicle-fittings.ts';
-import { frame, hose, crewHatch } from './hs-kit.ts';
+import { frame, hose, crewHatch, handrail, ladder, towHooks } from './hs-kit.ts';
 import { grille, ringSeat } from './hs-kit-vehicles.ts';
 import type { Bld } from '../geo.ts';
 
@@ -382,10 +382,10 @@ registerChassis('siegeplat', siegeplat);
 function goliath(c: ChassisCtx): ChassisOut {
   const { b, kit, L, W, S, stance } = c;
   const kx = L / 4.8, kz = W / 4, k = Math.min(kx, kz);
-  const fine = fineFor(S);
+  const fine = fineFor(S) && geoDetail() >= 1;
   const legged = stance.legs !== null;
   const y0 = stance.y0;
-  const ya = legged ? y0 + 0.3 * k : Math.max(stance.yt, y0 + 0.4 * k); // datum at the pod pivots
+  const ya = legged ? y0 + 0.3 * k : c.mob.id === 'megatracks' ? stance.yt : Math.max(stance.yt, y0 + 0.4 * k); // datum at the pod pivots
   const wi = Math.min(stance.wi, 1.1 * kz);
   const hero = c.mounts.find(m => m.i === 0);
   const hx = hero?.x ?? 0.72 * kx, R = hero?.r ?? 1.5 * k;
@@ -425,20 +425,18 @@ function goliath(c: ChassisCtx): ChassisOut {
   };
   keel(kit.armor2, [
     [-2.19,.06,.41,.73,.64], [-1.75,-.12,.87,1.2,.83], [-.74,-.12,1.04,1.44,1.1],
-    [.88,-.12,1.04,1.43,1.06], [1.66,-.12,.72,1.19,.89], [2.24,-.04,.38,.71,.51],
+    [.88,-.12,1.04,1.38,1.06], [1.42,-.12,.87,1.15,.89], [1.94,-.04,.31,.89,.56],
   ]);
   keel(kit.armor, [
     [-1.29,.75,.94,.79,.65], [-.67,.67,1.18,1.07,.86], [.91,.54,1.19,1.28,1.07],
-    [1.49,.48,1.04,1.05,.76], [1.97,.33,.71,.73,.48], [2.28,.24,.43,.51,.41],
+    [1.43,.48,1.08,1.15,.98], [1.73,.37,.76,.96,.73],
   ]);
-  // Armoured rangefinder bridge sheltered by the projecting glacis brow.
-  keel(kit.mech, [[1.69,.38,.81,.66,.55], [2.1,.39,.68,.54,.43], [2.25,.43,.61,.46,.37]]);
-  keel(kit.shell, [[1.35,.86,1.06,.67,.48], [1.91,.64,.86,.57,.46], [2.32,.61,.68,.47,.36]]);
-  b.box(kit.glass,.042*kx,.133*k,.79*kz,...point(2.25,.516,0),.012*k);
-  b.box(kit.glow,.019*kx,.036*k,.25*kz,...point(2.277,.53,.106),.006*k);
-  b.cylb(kit.joint,.092*k,.066*k,.009*k,point(2.232,.515,-.232),'x',18);
-  b.cyl(kit.glass,.072*k,.065*k,.016*k,point(2.295,.515,-.232),'x',18);
-  b.cyl(kit.lamp,.038*k,.034*k,.012*k,point(2.31,.515,-.232),'x',16);
+  // Recessed optic in the gap between the two armoured horns.
+  keel(kit.mech, [[1.69,.05,.75,.44,.39],[1.94,.04,.63,.31,.28],[2.05,.16,.52,.29,.27]]);
+  b.box(kit.glass,.04*kx,.14*k,.438*kz,...point(2.05,.385,0),.01*k);
+  b.box(kit.glow,.02*kx,.039*k,.15*kz,...point(2.072,.394,.093),.004*k);
+  b.cylb(kit.joint,.066*k,.05*k,.009*k,point(2.055,.385,-.11),'x',16);
+  b.cyl(kit.glass,.048*k,.045*k,.01*k,point(2.106,.385,-.11),'x',16);
   // Rotating race and stationary blast shield. Size the
   // bearing to the actual gun rather than forcing a fixed diameter.
   b.lathe(kit.mech, [[0,0],[R*.85,0],[R*.87,.12*k],[R*.78,.21*k],[0,.21*k]],
@@ -447,66 +445,75 @@ function goliath(c: ChassisCtx): ChassisOut {
   both(s => {
     const P = (x: number,y: number,z: number) => point(x,y,s*z);
     const z = s*shZ;
-    // Triangulated side truss. The exposed lower chord takes a pair of
-    // reaction cylinders between the engine bulkhead and front knuckle.
-    cheek(kit.mech,s,.78,.95,[
-      [-2.01,.04],[-1.52,1.12],[-1,1.47],[-.39,1.47],[1.6,.49],[1.85,.03],
+    // Twin glacis leaves. Each has a short upturned lower lip and three
+    // separate roof plates following the break in slope below the mantlet.
+    cheek(kit.armor2,s,.245,1.015,[
+      [.14,.07],[.16,.97],[.91,1.065],[1.71,.85],[2.82,.272],[2.82,.127],[2.44,-.131],[.61,-.131],
     ]);
-    cheek(kit.armor2,s,1.1,.77,[
-      [-1.97,.16],[-1.39,1.31],[-.99,1.54],[-.32,1.54],[.49,.97],[.83,.42],[.67,.16],
-    ],.09);
-    // Overlapping cheek cassettes flank a recessed bank of heat exchangers.
-    cheek(kit.armor,s,1.69,.32,[
-      [-2.04,.16],[-1.84,.86],[-1.37,1.39],[-1.19,1.34],[-1.39,.45],[-1.65,.16],
-    ],.045);
-    cheek(kit.armor,s,1.77,.26,[
-      [-.58,1.34],[-.27,1.46],[.67,.91],[.97,.61],[.86,.49],[.09,.56],[-.54,.9],
-    ],.07);
-    cheek(kit.shell,s,1.51,.45,[
-      [-1.55,1.37],[-1.24,1.575],[-.37,1.575],[.2,1.21],[.04,1.14],[-.47,1.345],
+    for (const [x,y,u,v] of [[.38,1.084,1.17,1.064],[1.18,1.064,1.756,.878],[1.77,.871,2.846,.309]]) {
+      cheek(kit.armor,s,.22,1.068,[[x,y-.12],[x,y],[u,v],[u,v-.129]]);
+      if (fine) for (const t of [.105,.893]) for (const iz of [.332,1.17]) {
+        b.cyl(kit.joint,.02*k,.018*k,.026*k,P(x+(u-x)*t,y+(v-y)*t-.01,iz),'y',6);
+      }
+    }
+    cheek(kit.armor,s,.263,.987,[[2.32,-.144],[2.81,.171],[2.82,.072],[2.49,-.144]]);
+    b.box(kit.trim,.06*kx,.121*k,.304*kz,...P(2.82,.183,.785),.018*k);
+    if (fine) towHooks(b,kit,frame(P(2.841,.18,.785),[1,0,0],[0,0,1]),.171*kz,.075*k);
+
+    // Continuous load beam and two raised side barbettes with removable
+    // armour blocks stepping forward to the front bogie deck.
+    cheek(kit.mech,s,.812,.951,[
+      [-2.155,.045],[-2.15,.887],[-1.34,1.465],[-.35,1.479],[1.4,.65],[1.69,.035],
     ]);
-    grille(b,kit,frame(P(-.88,.97,1.87),[0,0,s]),.685*kx,.62*k,.096*k,7,kit.joint);
-    // Forked frontal wedge. A cut line between the thick leaves exposes
-    // the dark backbone, continuing the line of the truss into the prow.
-    cheek(kit.armor,s,1.21,.54,[
-      [.12,.78],[.4,1.03],[1.23,.81],[2.18,.28],[2.08,.19],[1.28,.29],
-    ],.065);
-    cheek(kit.shell,s,1.16,.41,[
-      [.49,.986],[.67,1.125],[1.38,.85],[2.19,.37],[2.09,.33],[1.29,.74],
+    cheek(kit.armor2,s,1.06,.798,[
+      [-1.964,.155],[-1.96,1.142],[-1.423,1.502],[-.268,1.502],[.681,.981],[.81,.208],
     ]);
-    cheek(kit.armor2,s,1.58,.34,[
-      [.72,.54],[1.32,.45],[2.08,.17],[2,.035],[1.27,.03],[.82,.21],
+    cheek(kit.armor,s,1.176,.715,[
+      [-1.52,1.291],[-1.255,1.55],[-.312,1.55],[.221,1.277],
     ]);
-    const a = P(-.32,.52,1.94), f = P(1.45,.19,1.93);
-    jointDrum(b,kit,a,.19*k,.21*k,'z');
-    jointDrum(b,kit,f,.148*k,.2*k,'z');
-    piston(b,kit,P(-.3,.52,2.04),P(1.45,.19,2.04),.073*k,.55,fine);
-    piston(b,kit,P(-.29,.29,1.88),P(1.11,.05,1.88),.048*k,.46,fine);
-    // Scale cues on the forward corners, with short lamps tucked under
-    // deep hoods and independent optics set into the dark panoramic band.
-    // The glacis angles back underneath the bow, protecting the exposed
-    // lower keel while leaving a recess between the two tow points.
-    cheek(kit.armor2,s,.09,.64,[
-      [1.69,-.23],[1.93,.27],[2.235,.28],[2.255,.06],[1.965,-.23],
-    ],-.04);
-    b.cylb(kit.joint,.064*k,.29*k,.009*k,P(2.107,-.07,.38),s > 0 ? 'z' : '-z',12);
-    b.box(kit.mech,.16*kx,.147*k,.44*kz,...P(2.044,.238,1.46),.022*k);
-    b.box(kit.lamp,.02*kx,.057*k,.243*kz,...P(2.128,.232,1.46),.008*k);
+    for (const x of [-.632,-.23,.172]) {
+      const y = 1.42 - (x+.632)*.36;
+      cheek(kit.armor,s,1.748,.231,[[x,.549],[x,y],[x+.377,y-.126],[x+.377,.55]],.169);
+      if (fine) for (const dx of [.05,.28]) {
+        b.cyl(kit.joint,.019*k,.017*k,.031*k,P(x+.166+dx,.637,1.962),s>0?'z':'-z',6);
+      }
+    }
+    grille(b,kit,frame(P(-1.213,.886,1.863),[0,0,s]),.715*kx,.694*k,.081*k,8,kit.joint);
+    if (fine) ladder(b,kit,P(-.731,.078,1.91),P(-.731,1.444,1.91),.211*k,[1,0,0],[0,0,s],.085*k);
+    // Independent fender caps leave a visible articulation gap midships.
+    for (const d of [-1,1]) {
+      const x = d*1.388;
+      cheek(kit.armor,s,1.109,.98,[
+        [x-.97,.026],[x-.763,.265],[x+.72,.265],[x+.967,.081],[x+.928,-.014],[x-.947,-.014],
+      ]);
+      for (const t of [-1,0,1]) {
+        const u = x+t*.545;
+        cheek(kit.armor2,s,2.028,.103,[
+          [u-.262,-.151],[u-.262,.131],[u-.205,.209],[u+.215,.209],[u+.262,.13],[u+.262,-.151],
+        ]);
+        if (fine) b.box(kit.joint,.228*kx,.05*k,.044*kz,...P(u,.133,2.137),.008*k);
+      }
+    }
+    b.box(kit.mech,.265*kx,.15*k,.429*kz,...P(2.123,.227,1.662),.028*k);
+    b.box(kit.lamp,.019*kx,.046*k,.215*kz,...P(2.26,.22,1.662),.006*k);
     b.cylb(kit.joint,.408*k,.141*k,.023*k,[shX,shY-.141*k,z],'y',24);
     if (!c.mounts.some(m => Math.hypot(m.x-shX,m.z-z) < m.r + .25*k)) {
       radiator(b,kit,[shX,shY,z],.337*k);
       sight(b,kit,[shX+.34*kx,shY-.05*k,z],.31*k);
     }
-    // Triangular cooling banks aft of each bearing. Exhausts vent
-    // straight back through armoured louvers between the load rails.
-    cheek(kit.armor2,s,.62,.83,[
-      [-2.32,.14],[-2.29,.71],[-1.93,1.19],[-1.45,1.37],[-1.24,.46],[-1.53,.06],
-    ]);
-    grille(b,kit,frame(P(-2.30,.445,1.03),[-1,.07,0],[0,0,1]),.72*kz,.51*k,.084*k,6);
-    cheek(kit.armor,s,.75,.64,[
-      [-2.37,.768],[-1.97,1.28],[-1.46,1.42],[-1.41,1.21],[-1.91,1.04],[-2.21,.738],
-    ]);
-    grille(b,kit,frame(P(-2.139,1.08,1.072),[-.79,.62,0],[0,0,1]),.46*kz,.46*k,.048*k,4);
+    // Twin ducted exhausts stand clear of the rear centre mount.
+    cheek(kit.armor2,s,.51,1.145,[[-2.349,.162],[-2.349,1.03],[-1.916,1.221],[-1.415,1.224],[-1.361,.161]]);
+    grille(b,kit,frame(P(-2.351,.569,1.142),[-1,0,0],[0,0,1]),.812*kz,.57*k,.091*k,6);
+    const stack = P(-2.089,.965,.714);
+    b.lathe(kit.metal,[[.269*k,0],[.269*k,.52*k],[.214*k,.57*k],[.214*k,.931*k],[.168*k,.931*k],[.168*k,.747*k]],stack,'y',20);
+    b.cyl(kit.mech,.17*k,.17*k,.05*k,P(-2.089,1.675,.714),'y',20);
+    for (const y of [1.275,1.453,1.694]) {
+      b.cylb(kit.joint,(y<1.5?.293:.236)*k,.066*k,.012*k,P(-2.089,y,.714),'y',20);
+    }
+    if (fine) {
+      handrail(b,kit,[P(-2.308,1.366,1.017),P(-2.308,1.366,1.572),P(-1.94,1.366,1.572),P(-1.579,1.366,1.572)],.016*k,.398*k);
+      for (const x of [-2.23,-2.02,-1.81]) b.box(kit.joint,.084*kx,.368*k,.06*kz,...P(x,.64,1.657),.013*k);
+    }
     b.box(kit.hot,.055*k,.04*k,.19*k,...P(-2.32,.185,1.024),.008*k);
   });
   // Recess the rear power unit below the outboard barbettes.
