@@ -279,6 +279,30 @@ function broodmother(c: ChassisCtx): ChassisOut {
     piston(b,kit,[1.14*kx,by+.266*k,s*1.768*kz],[2.507*kx,by+.061*k,s*1.087*kz],.112*k,.519,fine);
     if (fine) towHooks(b,kit,frame([2.531*kx,by+.014*k,s*.51*kz],[1,-.14,0],[0,0,1]),.17*k,.087*k);
   });
+  // Forward reaction braces splay around the pilot's field of view.
+  // Slide rails and anchor heads stay on the chassis during traverse.
+  both(s => {
+    const pos = (x:number,y:number,z:number): V3 => [x*kx,by+y*k,s*z*kz];
+    const scale: V3 = [kx,k,s*kz];
+    weldedPlate(b,kit.mech,[0,by,0],scale,[
+      [.546,.006,.298,.184,1.262],[1.336,-.152,.468,.326,1.644],
+      [2.181,-.208,.316,.268,1.921],[3.238,-.253,.022,.153,2.219]]);
+    weldedPlate(b,kit.armor2,[0,by,0],scale,[
+      [1.106,.081,.496,.194,1.674],[1.694,-.063,.693,.337,1.946],
+      [2.313,-.163,.547,.292,2.116],[3.005,-.194,.192,.234,2.213]]);
+    weldedPlate(b,kit.armor,[0,by,0],scale,[
+      [1.359,.383,.519,.189,1.832],[1.874,.405,.713,.319,2.061],
+      [2.418,.261,.568,.289,2.207],[3.124,-.051,.188,.209,2.327]]);
+    jointDrum(b,kit,pos(1.621,.144,2.171),.232*k,.188*k,'z');
+    piston(b,kit,pos(1.722,.103,2.226),pos(3.13,-.146,2.371),.093*k,.594,fine);
+    beam(b,kit.steel,pos(2.792,-.207,2.261),pos(3.501,-.329,2.374),.211*k,.191*k);
+    armorPlate(b,kit,kit.shell,frame(pos(2.325,.212,2.399),[0,.28,s],[1,-.409,.173*s]),
+      trapP(1.019*k,.455*k,.321*k,.096*k),.107*k);
+    if(fine) {
+      cagedLamp(b,kit,frame(pos(2.702,.396,2.271),[.523,1,0]),.114*k,true);
+      towHooks(b,kit,frame(pos(3.114,.028,2.306),[1,0,0],[0,0,1]),.151*k,.088*k);
+    }
+  });
   // Six independent yokes with enough clearance for an
   // alternating tripod gait
   let hips: Hip[] | undefined;
@@ -348,6 +372,23 @@ function buildHowdah(t: Bld, c: ChassisCtx, ts: TorsoSlots, fine: boolean): void
       [.781,.409,1.186,.276,1.13],[1.83,.357,.641,.172,.662]]);
     jointDrum(t,kit,[.224,1.412,s*1.431],.285,.245,'z');
     applique(t,kit,[-.788,.764,s*1.46],1.72,.486,.107,3,kit.armor2);
+    // Splayed cooling booms frame the rear gun station. The left
+    // exchanger drops to allow clearance for a shoulder-mounted sidearm.
+    const lift = s < 0 && ts.armed(4) ? .14 : .72;
+    mantle(t,kit.mech,[[-3.273,.64+lift,2.108,.219,.238],[-2.28,.498+lift,1.818,.365,.391],
+      [-1.668,.622,1.519,.413,.489],[-.615,.533,1.213,.328,.271]],1,0,s);
+    mantle(t,kit.armor,[[-3.342,.886+lift,2.172,.151,.237],[-2.695,.991+lift,2.01,.319,.438],
+      [-2.161,.891+lift,1.814,.324,.395],[-1.019,.824,1.427,.234,.277]],1,0,s);
+    jointDrum(t,kit,[-1.547,.748,s*1.731],.263,.23,'z');
+    piston(t,kit,[-1.564,.676,s*1.79],[-2.94,.681+lift,s*2.288],.108,.6,fine);
+    recessPanel(t,kit,frame([-2.549,1.272+lift,s*1.953],[.146,1,0],[1,0,-.322*s]),
+      .854,.474,.085,{slats:7});
+    t.cylb(kit.metal,.188,.262,.034,[-3.38,.7+lift,s*2.107],'x',20);
+    t.cylb(kit.trim,.137,.038,.01,[-3.397,.7+lift,s*2.107],'x',20);
+    if(fine) {
+      handrail(t,kit,[[-2.738,1.147+lift,s*2.297],[-2.082,1.041+lift,s*2.053]],.018,.137);
+      smokeLaunchers(t,kit,frame([-1.607,.952+lift*.391,s*1.763],[0,1,s*.345]),4,.074);
+    }
     const slot = s<0 ? 2 : 3;
     if (!ts.armed(slot)) return;
     const [ax,ay,az] = B_ARM(s);
