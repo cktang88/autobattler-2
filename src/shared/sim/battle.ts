@@ -3014,8 +3014,8 @@ export class Battle {
   }
 
   /** While parked, the turrets do the aiming and the hull stays put, however slowly a heavy turret traverses (turret
-   *  traverse is a real trade, priced by stats.ts traverseFactor). The exception is a spinal (fixed-arc) gun, e.g. the
-   *  mass driver or the howitzer: it can only fire along the hull, so the hull turns toward that weapon's target (the
+   *  traverse is a real trade, priced by stats.ts traverseFactor). The exception is a spinal (fixed-arc) gun
+   *  that can only fire along the hull, so the hull turns toward that weapon's target (the
    *  highest-dps such weapon that is engaged) and carries the barrel with it -- the vehicle commits to one arc at a
    *  time. Ground units only; the hull only otherwise turns to steer while moving. */
   private faceTarget(I: Internal): void {
