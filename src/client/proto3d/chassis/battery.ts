@@ -120,10 +120,10 @@ function armoredCarriage(b: Bld, kit: Kit, gun: Turret, offset: number, siege: b
         [-back+.14,.138,.342,.135],[-back+.44,.121,.271,.16],
         [-.39,.087,.185,.132],
       ]);
-      b.cyl(kit.armor2,.215*k,.215*k,.256*k,[pump,axis,lane],'z',16);
+      b.cyl(kit.armor2,.215*k,.215*k,.256*k,[pump,axis,lane-.128*k],'z',16);
       if (fine) {
         for (const d of [-.111,.111]) {
-          b.cyl(kit.steel,.229*k,.229*k,.036*k,[pump,axis,lane+d*k],'z',16);
+          b.cyl(kit.steel,.229*k,.229*k,.036*k,[pump,axis,lane+(d-.018)*k],'z',16);
           b.cylb(kit.joint,.032*k,-pump-.338*k,.006*k,
             [pump,.31*k,lane+d*k],'x',10);
         }
@@ -137,10 +137,10 @@ function armoredCarriage(b: Bld, kit: Kit, gun: Turret, offset: number, siege: b
     const side = s > 0 ? 'z' : '-z';
     if (!offset) {
       const coupler = s*(z-.372*k);
-      b.cyl(kit.armor,.213*k,.213*k,.226*k,[pump,axis,coupler],'z',16);
+      b.cyl(kit.armor,.213*k,.213*k,.226*k,[pump,axis,coupler-.113*k],'z',16);
       if (fine) {
         for (const d of [-.098,.098]) {
-          b.cyl(kit.steel,.22*k,.22*k,.03*k,[pump,axis,coupler+d*k],'z',16);
+          b.cyl(kit.steel,.22*k,.22*k,.03*k,[pump,axis,coupler+(d-.015)*k],'z',16);
         }
         hose(b,kit,[pump,.372*k,coupler],[-.60*k,.244*k,s*(z-.208*k)],
           .038*k,.054,6,kit.metal);
