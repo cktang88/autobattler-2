@@ -154,20 +154,36 @@ function spiderFemur(b: Bld, kit: Kit, l: number, t: number) {
   jointDrum(b, kit, [0, 0, l], t * 0.72, t * 1.4, 'x');
 }
 function spiderTibia(b: Bld, kit: Kit, l: number, t: number) {
-  b.loft(kit.armor2, [hexR(0, t * 0.48, t * 0.55), hexR(l * 0.4, t * 0.44, t * 0.5), hexR(l * 0.82, t * 0.26, t * 0.3), hexR(l, t * 0.1, t * 0.12)]);
-  // outer blade fin on the bend side (the leg's top / outer face), two plates
-  armorPlate(b, kit, kit.armor, frame([0, t * 0.5, l * 0.3], [0, 1, 0], [0, 0, 1]), trapP(l * 0.5, t * 0.6, t * 1.05, t * 0.12), t * 0.18, { standoff: t * 0.08, taper: 0.7 });
-  armorPlate(b, kit, kit.shell, frame([0, t * 0.36, l * 0.62], [0, 1, 0.12], [0, 0, 1]), trapP(l * 0.22, t * 0.3, t * 0.55, t * 0.08), t * 0.1, { standoff: t * 0.05 });
-  // knee ram on the inner side, dark joint band above the claw
-  piston(b, kit, [0, -t * 0.62, -t * 0.2], [0, -t * 0.42, l * 0.42], t * 0.13, 0.55, true);
-  b.loft(kit.mech, [hexR(l * 0.78, t * 0.31, t * 0.36), hexR(l * 0.84, t * 0.3, t * 0.34)]);
+  // The pivot and the compression strut remain visible behind a flared,
+  // chamfered greave. Local +z follows the bone, +y faces out of the knee.
+  const section = (z: number, w: number, d: number): V3[] =>
+    rectP(w * t, d * t, t * 0.18).map(([x, y]) => [x, y, z * l]);
+  b.loft(kit.mech, [hexR(0, 0.62*t, 0.6*t), hexR(0.9*l, 0.42*t, 0.46*t)]);
+  b.loft(kit.shell, [section(0.09, 1.45, 1.1), section(0.24, 2.24, 1.36),
+    section(0.51, 2.15, 1.32), section(0.77, 1.56, 1.02), section(0.81, 1.42, 0.92)]);
+  b.loft(kit.armor, [section(-0.23, 1.18, 0.96), section(-0.16, 1.56, 1.34), section(0.11, 1.6, 1.3)]);
+  for (const side of [-1, 1]) {
+    b.cylb(kit.joint, t * 0.48, t * 0.18, t * 0.035, [side*t*0.79, 0, 0], 'x', 16);
+    b.cylb(kit.armor2, t * 0.37, t * 0.09, t * 0.03, [side*t*0.9, 0, 0], 'x', 12);
+    piston(b, kit, [side*t*0.43, -t*0.64, 0], [side*t*0.38, -t*0.52, l*0.76], t*0.16, 0.52, true);
+    const flank = frame([side*t*0.68, t*0.65, l*0.41], [side*0.12, 1, 0.09], [0, 0, 1]);
+    armorPlate(b, kit, kit.armor, flank, trapP(l*0.41, t*0.38, t*0.79, t*0.11), t*0.12);
+  }
+  const spine = frame([0, t*0.67, l*0.44], [0, 1, 0.08], [0, 0, 1]);
+  armorPlate(b, kit, kit.armor2, spine, trapP(l*0.72, t*0.64, t*0.98, t*0.14), t*0.1);
+  armorPlate(b, kit, kit.shell, spine, trapP(l*0.69, t*0.56, t*0.87, t*0.12), t*0.15, { standoff: t*0.09 });
+  armorPlate(b, kit, kit.shell, frame([0, t*0.68, -l*0.06], [0, 1, 0], [0, 0, 1]),
+    rectP(l*0.26, t*1.29, t*0.14), t*0.14);
 }
 function spiderHoof(b: Bld, kit: Kit, t: number) {
-  b.cyl(kit.rubber, t * 0.85, t * 0.75, t * 0.16, [0, 0, 0], 'y', 6);
-  b.lathe(kit.mech, [[0, 0], [t * 0.85, 0], [t * 0.7, t * 0.3], [t * 0.3, t * 0.55], [0, t * 0.55]], [0, t * 0.14, 0], 'y', 6);
-  for (let k = 0; k < 3; k++) {
-    const a = (k / 3) * Math.PI * 2 + 0.5;
-    b.g(new THREE.BoxGeometry(t * 0.85, t * 0.22, t * 0.3), kit.joint, new THREE.Matrix4().makeRotationY(-a).setPosition(Math.cos(a) * t * 0.8, t * 0.11, Math.sin(a) * t * 0.8));
+  b.cyl(kit.rubber, t*0.85, t*0.75, t*0.16, [0, t*0.08, 0], 'y', 10);
+  b.lathe(kit.joint, [[0, 0], [t*0.85, 0], [t*0.8, t*0.34], [t*0.4, t*0.75], [0, t*0.75]], [0, t*0.14, 0], 'y', 10);
+  // Tapered ground spades spread the load around the ankle.
+  for (const angle of [0, 2.25, -2.25]) {
+    const ring = (r: number, w: number, h: number): V3[] =>
+      rectP(t*w, t*h, t*0.06).map(([x, y]) => [x*Math.cos(angle)+r*t*Math.sin(angle),
+        y+t*h*0.5, r*t*Math.cos(angle)-x*Math.sin(angle)]);
+    b.loft(kit.armor2, [ring(0.4, 0.82, 0.61), ring(0.91, 0.77, 0.57), ring(1.47, 0.46, 0.18)]);
   }
 }
 function makeTitanSpiderLeg(g: THREE.Object3D, kit: Kit, hip: Hip, stride: number, lift: number, rate: number) {
@@ -181,6 +197,7 @@ function makeTitanSpiderLeg(g: THREE.Object3D, kit: Kit, hip: Hip, stride: numbe
   const lower = mk((b) => spiderTibia(b, kit, l2, t * 0.95));
   const footG = mk((b) => spiderHoof(b, kit, t * 0.85));
   footG.matrixAutoUpdate = true;
+  footG.rotation.y = Math.atan2(footV.x, footV.z);
   const f = new THREE.Vector3(), k = new THREE.Vector3(), dir = new THREE.Vector3(), perp = new THREE.Vector3(), tmp = new THREE.Vector3(), xa = new THREE.Vector3(), ya = new THREE.Vector3();
   const place = (a: THREE.Vector3, bb: THREE.Vector3, m: THREE.Object3D) => {
     tmp.copy(bb).sub(a).normalize();

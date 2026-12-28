@@ -24,7 +24,7 @@ import { LAYER, type LayerName } from './surface3d.ts';
 
 /** object-space units (cells) one texture tile spans, per size class 1..5 */
 const TILE_SPAN = [0, 0.95, 1.3, 1.8, 2.4, 3.0];
-const CREATURES = new Set(['mantis', 'arachnid', 'crab', 'centipede', 'scorpion', 'broodmother', 'arachne', 'leviathan']);
+const CREATURES = new Set(['mantis', 'arachnid', 'crab', 'centipede', 'scorpion', 'broodmother', 'leviathan']);
 const SUPPORT_UTIL = new Set(['support']);
 
 export interface Skin {

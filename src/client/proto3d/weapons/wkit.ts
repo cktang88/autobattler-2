@@ -376,7 +376,7 @@ export function mechHousing(C: WCtx, l: number, w: number, h: number, fwd = 1.05
   const cap = ([x, k]: number[]) => rcap(x, yb, RY * k, RZ * (0.04 + 0.96 * k), nc);
   sloft(p, kit.panel, [[x0 + span * 0.03, 0.9], [x0 + span * 0.08, 1.02], [gx - gw / 2 - span * 0.03, 1.02], [gx - gw / 2, 0.97]].map(cap));
   sloft(p, kit.hull, [[gx + gw / 2, 0.97], [gx + gw / 2 + span * 0.04, 1.03], [x1 - span * 0.3, 1.03], [x1 - span * 0.14, 0.93], [x1 - span * 0.05, 0.86]].map(cap));
-  sloft(p, kit.glow, [rbox(gx - gw * 0.45, 0, 0, RY * 0.95, RZ * 0.95, n, 3.4), rbox(gx + gw * 0.45, 0, 0, RY * 0.95, RZ * 0.95, n, 3.4)]);
+  sloft(p, kit.metal, [rbox(gx - gw * 0.45, 0, 0, RY * 0.95, RZ * 0.95, n, 3.4), rbox(gx + gw * 0.45, 0, 0, RY * 0.95, RZ * 0.95, n, 3.4)]);
   // vent cut-outs in the flanks of the rear shell, the core glowing through
   if (!dt) for (const s of [-1, 1]) win(p, kit, kit.glow, x0 + span * 0.19, RY * 0.12, s * RZ * 1.0, span * 0.18, RY * 0.32, s > 0 ? 'z+' : 'z-', 2, RY * 0.12);
   // muzzle collar
@@ -384,7 +384,7 @@ export function mechHousing(C: WCtx, l: number, w: number, h: number, fwd = 1.05
   // reactor at the back: a dark drum split by a glowing band
   const rl = r * (lv === 2 ? 0.26 : lv ? 0.2 : 0.14), DR = Math.min(RY, RZ) * 0.92;
   drum(p, kit.trim, x0 - rl, 0, 0, DR, rl * 1.02, 14, 'x', dt ? 0 : undefined);
-  ring(p, kit.glow, x0 - rl * 0.5, 0, 0, 0, DR * 1.06, rl * 0.22, 14);
+  ring(p, kit.joint, x0 - rl * 0.5, 0, 0, 0, DR * 1.06, rl * 0.22, 14);
   if (lv === 0) {
     // light: one team plate on the roof, offset back over a dark base plate
     cbox(p, kit.hull2, xm - span * 0.05, RY + r * 0.015, 0, span * 0.6, r * 0.04, RZ * 1.1, r * 0.015);
@@ -448,8 +448,8 @@ export function mechHousing(C: WCtx, l: number, w: number, h: number, fwd = 1.05
   // material batch as the rest of the housing, and drops out at tactical distance.
   if (C.mod.visual === 'gun' || C.mod.visual === 'cannon') {
     stencil(p, kit.trim, calibreMm(C.mod), xf - span * (hv ? 0.06 : 0.07), ry + r * (hv ? 0.105 : 0.085), 0, span * (hv ? 0.097 : 0.08), true);
-  } else if (dt < 2) win(p, kit, kit.glow, xf - span * (hv ? 0.06 : 0.07), ry + r * (hv ? 0.1 : 0.08), 0, span * (hv ? 0.16 : 0.12), RZ * (hv ? 0.4 : 0.34), 'y', hv && !dt ? 2 : 1, r * 0.022);
-  else bx(p, kit.glow, xf - span * (hv ? 0.06 : 0.07), ry + r * (hv ? 0.1 : 0.08), 0, span * (hv ? 0.16 : 0.12), r * 0.02, RZ * 0.3);
+  } else if (dt < 2) win(p, kit, kit.glass, xf - span * (hv ? 0.06 : 0.07), ry + r * (hv ? 0.1 : 0.08), 0, span * (hv ? 0.16 : 0.12), RZ * (hv ? 0.4 : 0.34), 'y', hv && !dt ? 2 : 1, r * 0.022);
+  else bx(p, kit.glass, xf - span * (hv ? 0.06 : 0.07), ry + r * (hv ? 0.1 : 0.08), 0, span * (hv ? 0.16 : 0.12), r * 0.02, RZ * 0.3);
   if (!dt) scope(p, kit, x0 + span * 0.18, ry + r * (hv ? 0.1 : 0.08), sensorZ * w * 0.4, r * (hv ? 0.075 : 0.06), r * (hv ? 0.42 : 0.32));
   else {
     cbox(p, kit.trim, x0 + span * 0.18, ry + r * 0.05, sensorZ * w * 0.4, r * 0.3, r * 0.1, r * 0.14, r * 0.03);
@@ -476,7 +476,7 @@ export function finishHousing(C: WCtx): void {
     // trunnion drum with a glowing hub
     const zc = s * (zp + pt * 0.5);
     if ((C.dl ?? 0) < 2) drum(b, kit.trim, px, py, zc - (s > 0 ? 0 : pt * 0.9), TR, pt * 0.9, 10, 'z');
-    ring(b, kit.glow, px, py, zc + s * pt * 0.92, 0, TR * 0.55, pt * 0.12, 10, 'z');
+    ring(b, kit.joint, px, py, zc + s * pt * 0.92, 0, TR * 0.55, pt * 0.12, 10, 'z');
   }
   b.cylb(kit.metal, r * 0.11, zp * 2 + r * 0.06, r * 0.02, [px, py, -zp - r * 0.03], 'z', 12);
 }

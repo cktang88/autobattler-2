@@ -17,13 +17,12 @@
 //               capacitor tubes and a deep hood round a big glowing iris
 //   cradle      plasma cradle: layered jaws gripping a smooth glowing plasma core held by containment rings
 //   flame       flame projector: rounded fuel cells with hot bands and hoses, a layered flared nozzle with a hot slot
-//   railDriver  rail driver (rail rifle, railgun, mass driver): open fork of two armoured rails, coil teeth, glowing
-//               breech rings, flickering arcs across the gap, swept wings
+//   railDriver  paired ceramic spars on a boxed accelerator with recessed conductor tracks
 
 import { geoDetail, type V3 } from '../geo.ts';
 import type { Bld } from '../geo.ts';
 import type { MatLike } from '../materials.ts';
-import { band, barrel, bx, stencil, cable, capsule, cbox, detail, drum, mechHousing, plinth, rbox, ring, scope, sloft, win, type WCtx } from './wkit.ts';
+import { band, barrel, bx, stencil, cable, capsule, cbox, detail, drum, jacket, mechHousing, plinth, rbox, ring, scope, sloft, win, type WCtx } from './wkit.ts';
 
 /** smooth radial segments (Bld caps them: 16 on units S >= 2, 10 on S1) */
 const SM = 16;
@@ -33,11 +32,6 @@ export function hollowMuzzle(C: WCtx, B: Bld, x: number, y: number, z: number, R
   const Ri = Ro * 0.58;
   B.lathe(mat, [[Ri, 0], [Ro * 0.9, 0], [Ro, l * 0.22], [Ro, l * 0.86], [Ro * 0.9, l], [Ri, l], [Ri, 0]], [x, y, z], 'x', seg);
   B.lathe(C.kit.rubber, [[0, l * 0.3], [Ri * 1.01, l * 0.3], [Ri * 1.01, l * 0.36], [0, l * 0.36]], [x, y, z], 'x', 8);
-}
-
-/** faceted crystal (octahedron) of radius R and half-height h along `axis` */
-function crystal(B: Bld, mat: MatLike, x: number, y: number, z: number, R: number, h: number, axis: 'x' | 'y' = 'y'): void {
-  B.lathe(mat, [[0, -h], [R, 0], [0, h]], [x, y, z], axis, 4);
 }
 
 /** cut gem: a long faceted crystal with a girdle band (6 facets), half-height h along `axis` */
@@ -458,83 +452,64 @@ export function emitter(C: WCtx): void {
 }
 
 // ---- rail driver ---------------------------------------------------------------------------------------------------
-/** Rail driver (rail rifle, railgun, spinal mass driver): an open fork of two layered armoured rails with nothing
- *  between them but a floating chain of plasma crystals. Bright metal ridges run along the rails' inner faces round a
- *  wide plasma conductor; glowing windows are cut into their outer cheeks; plasma accelerator rings sit at the breech
- *  and a glowing ring at the mouth; plasma arcs jump the gap on an off-beat spin so they flicker; swept wings carry
- *  glowing edges. Two forks side by side on a twin mass driver. */
+/** The armoured breech elevates on the standard yoke. The silver recoil
+ *  slide, insulated spars, compression collars and muzzle travel together. */
 export function railDriver(C: WCtx): void {
-  const { p, rc, sp, kit, r } = C;
-  const xl = C.tier >= 5, nf = C.nb >= 2 ? 2 : 1;
-  mechHousing(C, r * 1.8, r * 0.78, r * 0.5, 0.8);
-  const R = Math.max(C.bore * 1.2, r * 0.11) * (nf > 1 ? 0.85 : 1);
-  const len = Math.min(C.D * (xl ? 1.65 : 1.35 + 0.2 * C.c), R * (xl ? 24 : 15 + 4 * C.c)), x0 = r * 0.02, x1 = x0 + len;
-  const g = R * 1.2, rh = R * 1.15, rw = R * 2.1, xb = x0 + r * 0.72;
-  // breech block on the cradle
-  cbox(p, kit.trim, r * 0.1, 0, 0, r * 0.4, g * 2 + rh * 2.1, rw * nf + R * (nf > 1 ? 3.5 : 1.2), r * 0.05, undefined, 0.85);
-  // folded wings: each side's wing is folded down flat against the outside of the fork (a vertical swept blade bridging
-  // the upper and lower rail over the rear third), so the driver stays inside its class width. A dark root spar, the
-  // team blade with a light plate set back on it, a thick plasma leading edge and a hot slot glowing through the fold.
-  const zc = nf > 1 ? rw / 2 + R * 0.9 : 0, zo = zc + rw * 0.57, hw = g + rh * 1.1;
+  const { p, rc, kit, r } = C;
+  const xl = C.tier >= 5, twin = C.nb >= 2;
+  const lv = C.arm < 0.34 ? 0 : C.arm < 0.67 ? 1 : 2;
+  const l = r * 1.8 * (lv === 2 ? 1 : lv ? 0.85 : 0.62);
+  const w = r * 0.78 * (lv === 2 ? 1 : lv ? 0.8 : 0.55);
+  const h = r * 0.5 * (lv === 2 ? 1 : lv ? 0.85 : 0.65);
+  C.mh = { l, w, h, lv };
+  C.acc = true;
+  // Keep the two separate recoil axes of the spinal gun. Constrain the
+  // envelope of the insulators independently of the projectile calibre.
+  const bore = Math.max(C.bore * 1.2, r * 0.11) * (twin ? 0.85 : 1);
+  const axis = twin ? bore * 1.95 : 0;
+  const a = Math.min(bore, r * (twin ? 0.114 : 0.135));
+  const end = r * (xl ? 4.14 : 2.72 + C.c * 0.62);
+  const base = l * 0.34;
+  const pack = Math.max(w * 0.54, axis + a * 1.24);
+  // A narrow stepped mantlet telescopes out of a broader faceted receiver.
+  jacket(p, kit.trim, -l * 0.68, base, 0, 0, h * 1.02, pack * 2.1);
+  jacket(p, kit.hull, -l * 0.64, -l * 0.22, 0, 0, h * 1.16, pack * 2.26, 1);
+  jacket(p, kit.panel, -l * 0.2, base, 0, 0, h * 1.12, pack * 2.22, 0.91);
+  jacket(p, kit.trim, base - l * 0.065, base + a * 1.3, 0, 0, h * 0.99, pack * 2.06);
   for (const s of [-1, 1]) {
-    const zf = s * (zo + R * 0.2), xw = x0 + len * 0.2;
-    cbox(rc, kit.trim, xw - len * 0.02, 0, s * (zo + R * 0.06), len * 0.3, hw * 2 * 0.86, R * 0.2, R * 0.06, undefined, 0.8);
-    cbox(rc, kit.hull, xw, 0, zf, len * 0.3, hw * 2, R * 0.3, R * 0.1, undefined, 0.62);
-    cbox(rc, kit.panel, xw - len * 0.04, 0, zf + s * R * 0.16, len * 0.17, hw * 1.3, R * 0.1, R * 0.04, undefined, 0.7);
-    bx(rc, kit.plasma, xw + len * 0.13, 0, zf + s * R * 0.04, R * 0.42, hw * 1.7, R * 0.36, [0, 0, -0.32]);
-    bx(rc, kit.hot, xw - len * 0.04, 0, zf + s * R * 0.22, len * 0.12, R * 0.34, R * 0.06);
+    const side = s * (pack + w * 0.086);
+    cbox(p, kit.hull2, -l * 0.1, -h * 0.06, side, l * 0.84, h * 0.86, w * 0.31, h * 0.1, undefined, 0.78);
+    cbox(p, kit.hull, -l * 0.14, h * 0.07, side + s * w * 0.098, l * 0.65, h * 0.74, w * 0.24, h * 0.09, undefined, 0.81);
+    if (geoDetail() >= 1) {
+      bx(p, kit.panel, -l * 0.3, h * 0.075, side + s * w * 0.213, l * 0.053, h * 0.52, w * 0.039, [0, 0, -0.26]);
+      cbox(p, kit.trim, -l * 0.418, h * 0.577, s * pack * 0.47, l * 0.24, h * 0.044, pack * 0.34);
+    }
   }
-  for (let f = 0; f < nf; f++) {
-    const z = nf > 1 ? (f ? 1 : -1) * (rw / 2 + R * 0.9) : 0;
+  for (const z of twin ? [-axis, axis] : [0]) {
+    jacket(rc, kit.steel, base - a, base + a * 2.7, 0, z, a * 3.36, a * 2.24);
+    jacket(rc, kit.hull2, base + a * 1.9, base + a * 4.4, 0, z, a * 3.55, a * 2.38, 0.88);
+    // Continuous dark web closes the bore. Recess the current collectors
+    // into its two sides, well below the chamfered edges of the white spars.
+    const start = base + a * 2;
+    const span = end - start, mid = start + span / 2;
+    bx(rc, kit.trim, mid - a * 0.46, 0, z, span - a * 0.92, a * 1.38, a * 0.81);
     for (const s of [-1, 1]) {
-      const y = s * (g + rh / 2);
-      // the rail: a main beam (team top, light bottom), a stacked dark plate offset back on it, a lighter cap plate
-      cbox(rc, s > 0 ? kit.hull : kit.panel, (x0 + x1) / 2, y, z, len, rh, rw, rh * 0.25, undefined, 0.88);
-      cbox(rc, kit.metal, (x0 + x1) / 2 - len * 0.06, y + s * rh * 0.55, z, len * 0.82, R * 0.26, rw * 0.8, R * 0.1, undefined, 0.8); // weapon finish (silver)
-      cbox(rc, s > 0 ? kit.panel : kit.hull, (x0 + x1) / 2 - len * 0.12, y + s * rh * 0.7, z, len * 0.5, R * 0.18, rw * 0.5, R * 0.07, undefined, 0.75);
-      if (geoDetail() >= 1) {
-        // Exposed transfer contacts along the spine, inset into the existing side windows.
-        for (let i = 0; i < 5; i++) bx(rc, i === 0 ? kit.hazard : kit.steel, x0 + len * (0.51 + i * 0.064), y + s * rh * 0.66, z, len * 0.026, R * 0.13, rw * 0.56);
-        bx(rc, kit.rubber, x1 + R * 0.22, y + s * R * 0.13, z, R * 0.12, rh * 0.6, rw * 0.65, [0, 0, s * 0.1]);
-      }
-      // heavy layered tip
-      cbox(rc, kit.metal, x1 - R * 1.0, y + s * R * 0.1, z, R * 2.4, rh * 1.35, rw * 1.14, R * 0.3, [0, 0, s * 0.1], 0.8);
-      cbox(rc, s > 0 ? kit.hull : kit.panel, x1 - R * 1.3, y + s * R * 0.55, z, R * 1.6, R * 0.4, rw * 0.9, R * 0.12, [0, 0, s * 0.1], 0.75);
-      // inner face: two bright metal ridges either side of a wide plasma conductor
-      bx(rc, kit.plasma, (x0 + x1) / 2 + R * 0.6, s * g, z, len * 0.84, R * 0.14, rw * 0.32);
-      for (const q of [-1, 1]) cbox(rc, kit.steel, (x0 + x1) / 2 + R * 0.6, s * (g - R * 0.06), z + q * rw * 0.33, len * 0.84, R * 0.24, rw * 0.2, R * 0.06, undefined, 0.7);
-      // glowing windows cut into both outer cheeks
-      for (const q of [-1, 1]) for (let k = 0; k < 3; k++) {
-        const xw = x0 + len * (0.38 + k * 0.17);
-        bx(rc, kit.trim, xw, y, z + q * (rw / 2 + R * 0.01), len * 0.13, rh * 0.6, R * 0.06);
-        bx(rc, kit.plasma, xw, y, z + q * (rw / 2 + R * 0.03), len * 0.1, rh * 0.32, R * 0.04);
-      }
+      jacket(rc, kit.panel, start, end - a * 0.56, s * a * 0.996, z, a * 0.93, a * 1.88, 0.85);
+      bx(rc, kit.metal, mid - a * 0.38, s * a * 0.546, z, span - a * 0.76, a * 0.212, a * 1.44);
+      if (geoDetail() >= 1) bx(rc, kit.fitting, mid - a * 0.55, 0, z + s * a * 0.437, span - a * 1.1, a * 0.173, a * 0.114);
     }
-    // plasma accelerator rings at the breech, a glowing ring at the mouth, a floating chain of crystals between
-    for (let i = 0; i < 3; i++) {
-      const xr = xb + i * R * 1.4, Ro = g + rh * 1.06;
-      rc.lathe(kit.trim, [[g * 0.95, 0], [Ro, 0], [Ro, R * 0.45], [g * 0.95, R * 0.45], [g * 0.95, 0]], [xr, 0, z], 'x', 8, [Math.PI / 8, 0, 0]);
-      rc.lathe(i === 1 ? kit.hot : kit.plasma, [[R * 0.35, R * 0.12], [g * 0.96, R * 0.12], [g * 0.96, R * 0.38], [R * 0.35, R * 0.38], [R * 0.35, R * 0.12]], [xr, 0, z], 'x', 16);
+    // Two load-bearing clamps and a short hollow muzzle shoe. Both lips
+    // project beyond the dark liner, leaving a visible rectangular throat.
+    for (const f of [0.28, 0.76]) {
+      const x = start + span * f;
+      jacket(rc, kit.hull2, x - a * 0.53, x + a * 0.53, 0, z, a * 3.16, a * 2.06, 1);
     }
-    rc.lathe(kit.plasma, [[g * 0.7, 0], [g * 0.95, 0], [g * 0.95, R * 0.25], [g * 0.7, R * 0.25], [g * 0.7, 0]], [x1 - R * 0.6, 0, z], 'x', 16);
-    const nc = xl ? 6 : 4, cl = (x1 - R * 1.5 - (xb + R * 3.2)) / nc;
-    for (let k = 0; k < nc; k++) crystal(rc, k % 2 ? kit.glow : kit.plasma, xb + R * 3.2 + cl * (k + 0.5), 0, z, R * (0.36 - k * 0.03), cl * 0.42, 'x');
-    C.muzzle(x1 + R * 0.4, 0, z);
+    for (const s of [-1, 1]) {
+      cbox(rc, kit.steel, end - a * 0.98, s * a * 0.996, z, a * 1.96, a * 0.98, a * 1.83, a * 0.21);
+      cbox(rc, kit.trim, end - a * 1.07, 0, z + s * a * 0.739, a * 1.96, a * 1.36, a * 0.31, a * 0.08);
+    }
+    C.muzzle(end + a * 0.04, 0, z);
   }
-  // the sizzle: thick plasma arcs jumping between the rails, on an off-beat spin so they flicker rather than turn
-  C.spin('x', [x0 + len * 0.5, 0, 0]);
-  const nb = xl ? 5 : 3;
-  for (let f = 0; f < nf; f++) for (let i = 0; i < nb; i++) {
-    const z = nf > 1 ? (f ? 1 : -1) * (rw / 2 + R * 0.9) : 0, xa = (i / (nb - 1) - 0.5) * len * 0.6, a = i * 2.4 + f;
-    let prev: V3 = [xa, -g * 0.85, z];
-    for (let k = 1; k <= 4; k++) {
-      const t = k / 4, j = k < 4 ? (k % 2 ? 1 : -1) * R * 0.4 : 0;
-      const nx: V3 = [xa + j * Math.cos(a), -g * 0.85 + t * g * 1.7, z + j * Math.sin(a) * 0.6];
-      sp.strut(kit.plasma, prev, nx, R * 0.11, R * 0.11, 5);
-      prev = nx;
-    }
-  }
-  C.t.idleSpin = C.t.spinV = 23.3;
   C.t.shot = 'beam';
   C.t.rate = xl ? 3 : 2.0;
 }

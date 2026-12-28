@@ -9,13 +9,13 @@
 // claw blades) under it, flanked by two plated pedipalp weapon housings for the giant guns (ERA on their front
 // faces). Behind it a segmented faceted abdomen (each segment an 8-sided armour ring with a dorsal plate, dark
 // articulation bands and cable bundles between) ends in a faceted spinneret reactor with coolant runs forward. Hip
-// housings on exposed rams round the rim; eight hard-surface legs (mobility/titanlegs.ts) whose knees tower over the
-// body. Asymmetric: lattice mast left, team banner right, a sensor pod on the left palp.
+// housings on exposed rams round the rim; six hard-surface legs (mobility/titanlegs.ts) whose knees tower over the
+// body. Asymmetric: lattice mast left, a sensor pod on the left palp.
 
 import type { Bld, P2, V3 } from '../geo.ts';
 import { registerChassis, registerTorso, type ChassisCtx, type ChassisOut, type Hip, type MountSpec } from './registry.ts';
 import { beam, block, both, collar, glow, hazard } from './shapes.ts';
-import { banner, inPoly, reactor } from './giants-kit.ts';
+import { inPoly, reactor } from './giants-kit.ts';
 import { armorPlate, cableBundle, eraGrid, fineFor, frame, frameLimb, jointDrum, piston, plateStack, recessPanel, rectP, trapP } from './hs-kit.ts';
 import { armourWalls, facePlateHS, latticeMast, ngonT, octBarbette, planLoftT, titanLift, xPrism } from './hs-kit-titan.ts';
 import { mirror, pipeRun, sensorDome, wallFace, whip } from './titan-greebles.ts';
@@ -133,10 +133,10 @@ function arachne(c: ChassisCtx): ChassisOut {
   for (const x of [0.38, 0.12]) xPrism(b, kit.joint, 8, [[spx + x * u, 0.56 * u, 0.56 * u], [spx + x * u - 0.06 * u, 0.56 * u, 0.56 * u]], [spy, 0]);
   b.cyl(kit.hot, 0.3 * u, 0.2 * u, 0.1 * u, [spx - 0.04 * u, spy, 0], '-x', 8);
   if (fine) both((s) => pipeRun(b, kit, [[spx + 0.4 * u, spy + 0.45 * u, s * 0.35 * u], [segs[1].x, segs[1].y + segs[1].ry * 0.7, s * 0.55 * u], [ax0, by + 0.95 * u, s * 0.6 * u]], 0.045 * u, kit.joint));
-  // masts and banner on the rear of the carapace (asymmetric), grilles either side of the tower
+  // masts on the rear of the carapace (asymmetric), grilles either side of the tower
   latticeMast(b, kit, cx - 1.45 * u, by + 0.75 * u, -1.15 * u, 2.4 * u, 0.15 * u, 0.4);
   whip(b, kit, cx - 1.75 * u, by + 0.6 * u, -0.6 * u, 1.6 * u);
-  banner(b, kit, cx - 1.1 * u, by + 0.75 * u, 1.55 * u, 2.4 * u, 0.8 * u, 1);
+
   both((s) => recessPanel(b, kit, frame([cx - 0.9 * u, by + 1.05 * u, s * 0.95 * u], [-0.5, 1, s * 0.35], [1, 0, 0]), 0.6 * u, 0.42 * u, 0.06 * u, { slats: 3 }));
 
   // ---- pedipalp weapon housings at the giant-gun mounts (front flanks of the head)
@@ -166,11 +166,11 @@ function arachne(c: ChassisCtx): ChassisOut {
   let hips: Hip[] | undefined;
   if (spider) {
     hips = [];
-    const rows: [number, number, number, number][] = [[1.2, 2.2, 4.3, 3.8], [-0.4, 2.75, -0.1, 5.2], [-2.05, 2.1, -4.2, 3.9]];
+    const rows: [number, number, number, number][] = [[1.2, 2.2, 5.7, 4.8], [-0.4, 2.75, -0.1, 6.05], [-2.05, 2.1, -5.6, 4.9]];
     rows.forEach(([hxr, hz, fx, fz], i) => {
       for (const s of [-1, 1] as const) {
         const p: V3 = [cx + hxr * u, by, s * hz * u];
-        hips!.push({ p, side: s, t: stance.thick * 1.3, foot: [fx * u, 0, s * fz * u], phase: ((i % 2) ^ (s > 0 ? 1 : 0)) ? Math.PI : 0 });
+        hips!.push({ p, side: s, t: stance.thick * 2.12, foot: [fx * u, 0, s * fz * u], phase: ((i % 2) ^ (s > 0 ? 1 : 0)) ? Math.PI : 0 });
         planLoftT(b, kit.mech, ngonT(6, 0.4 * u, 0.36 * u), [[by - 0.85 * u, 0.8], [by - 0.5 * u, 1.0], [by + 0.25 * u, 0.9]], [p[0], s * (hz - 0.2) * u]);
         piston(b, kit, [p[0] + 0.15 * u, by - 0.55 * u, s * (hz - 0.45) * u], [p[0] + 0.15 * u, by + 0.35 * u, s * (hz - 1.05) * u], 0.07 * u, 0.55, fine);
       }
@@ -263,8 +263,15 @@ function buildMantle(t: Bld, c: ChassisCtx, ts: TorsoSlots, fine: boolean, heroR
       glow(t, kit, px + 0.05, ly + 0.42, pz + s * 0.72, 0.7, 0.06, 0.05, [0, 0, 0.5]);
       if (fine) piston(t, kit, [-1.2, 0.3, s * (lz + 1.1)], [px + 0.2, ly + 0.25, s * (lz + 0.9)], 0.07, 0.55, fine);
     } else {
-      // unarmed side: a low armour skirt so the keel still reads as a mantle (and the titan gun keeps its cradle)
-      block(t, kit.armor, -0.2, 0.12, s * (CH + 0.5), 2.8, 1.0, 0.75, { top: [0.9, 0.7], ch: 0.2, bev: 0.04 });
+      // Low sponson follows the trunnion, stepping out into a survey deck.
+      const z = s * (CH + 0.46);
+      block(t, kit.armor2, -0.32, 0.08, z, 4.1, 1.48, 0.57, { top: [0.95, 0.96], ch: 0.42 });
+      block(t, kit.shell, -0.32, 0.64, z, 3.98, 1.48, 0.16, { top: [0.96, 0.9], ch: 0.39 });
+      block(t, kit.armor, -1.1, 0.8, z, 1.9, 1.04, 0.44, { top: [0.77, 0.84], ch: 0.23 });
+      recessPanel(t, kit, frame([-1.1, 1.24, z], [0, 1, 0]), 1.06, 0.57, 0.05, { slats: 5 });
+      sensorDome(t, kit, 1.04, 0.81, z, 0.3);
+      if (fine) pipeRun(t, kit, [[-1.8, 0.83, z+s*0.54], [-1.48, 0.93, z+s*0.57],
+        [-0.34, 0.93, z+s*0.57], [0.15, 0.81, z+s*0.44]], 0.047, kit.joint);
     }
     if (ts.armed(0)) {
       // titan gun trunnion bearing: an upright armoured post on the channel wall, the axle into the gun
