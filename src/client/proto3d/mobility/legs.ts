@@ -192,6 +192,13 @@ export function hsThigh(b: Bld, kit: Kit, l: number, t: number, fine: boolean, h
   for (const sx of [-1, 1]) armorPlate(b, kit, kit.armor, frame([sx * t * 0.6, -t * 0.05, l * 0.36], [sx, 0, 0], [0, 0, 1]), rectP(l * 0.42, t * 0.95, t * 0.12), t * 0.13, { standoff: t * 0.06, gap: t * 0.12 });
   for (const sx of [-1, 1]) piston(b, kit, [sx * t * 0.3, -t * 0.52, l * 0.14], [sx * t * 0.28, -t * 0.46, l * 0.86], t * 0.15, 0.55, fine);
   jointDrum(b, kit, [0, 0, l], t * 0.8, t * 1.65, 'x');
+  // Captured bearing race and contrasting hex axle rather than a black disk.
+  if (fine) for (const side of [-1, 1]) {
+    const axis = side > 0 ? 'x' : '-x';
+    b.lathe(kit.hazard, [[t * 0.58, 0], [t * 0.68, 0], [t * 0.65, t * 0.05], [t * 0.56, t * 0.05]],
+      [side * t * 0.816, 0, l], axis, 14);
+    b.cyl(kit.steel, t * 0.22, t * 0.2, t * 0.12, [side * t * 0.968, 0, l], axis, 6);
+  }
   if (fine) cableBundle(b, kit, [t * 0.62, -t * 0.32, l * 0.08], [t * 0.56, -t * 0.4, l * 0.9], t * 0.06, [0, 1, 0], 2, 0.04);
 }
 export function hsShin(b: Bld, kit: Kit, l: number, t: number, fine: boolean, heavy = false) {
@@ -205,7 +212,7 @@ export function hsShin(b: Bld, kit: Kit, l: number, t: number, fine: boolean, he
   armorPlate(b, kit, kit.armor, frame([0, t * 0.62, t * 0.05], [0, 0.85, -0.5], [1, 0, 0]), trapP(t * 1.35, t * 0.9, t * 0.7, t * 0.12), t * 0.2, { standoff: t * 0.08 });
   for (const sx of [-1, 1]) piston(b, kit, [sx * t * 0.28, -t * 0.42, l * 0.1], [sx * t * 0.26, -t * 0.38, l * 0.78], t * 0.13, 0.55, fine);
   jointDrum(b, kit, [0, 0, l], t * 0.6, t * 1.35, 'x');
-  if (heavy) for (const sx of [-1, 1]) armorPlate(b, kit, kit.armor, frame([sx * t * 0.56, 0, l * 0.5], [sx, 0, 0], [0, 0, 1]), rectP(l * 0.5, t * 0.8, t * 0.1), t * 0.12, { standoff: t * 0.05 });
+  if (heavy || fine) for (const sx of [-1, 1]) armorPlate(b, kit, kit.armor, frame([sx * t * 0.56, 0, l * 0.5], [sx, 0, 0], [0, 0, 1]), rectP(l * 0.5, t * 0.8, t * 0.1), t * 0.12, { standoff: t * 0.05 });
   if (fine) hose(b, kit, [-t * 0.55, -t * 0.25, l * 0.05], [-t * 0.5, -t * 0.3, l * 0.85], t * 0.06, 0.04, 4);
 }
 export function hsFoot(b: Bld, kit: Kit, t: number, fine: boolean, heavy = false) {
@@ -246,7 +253,7 @@ export interface LegOpts {
 
 /** longest bone per unit of leg thickness: a leg has to look like it carries the hull above it, so however long a hull
  *  makes its legs, they get at least this stout (spider legs splay wide and carry from the side: stouter still) */
-const MAX_SLENDER = { spider: 4.6, biped: 4.4 };
+const MAX_SLENDER = { spider: 4.6, biped: 3.65 };
 
 export function makeLeg(g: THREE.Object3D, kit: Kit, hip: Hip, o: LegOpts): Leg {
   const spider = o.kind === 'spider';

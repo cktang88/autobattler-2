@@ -50,6 +50,17 @@ export function mechArmHS(b: Bld, kit: Kit, side: number, sh: V3, el: V3, pod0: 
   armorPlate(b, kit, kit.armor, frame([px + podL * 0.02, top, pz], [0, 1, 0]), trapP(podL * 0.96, podW * 0.8, podW, podW * 0.12), th, { standoff: so, gap: podW * 0.07 });
   armorPlate(b, kit, kit.armor2, frame([px, py + podH * 0.42, pz + side * podW * 0.41], [0, 0, side]), rectP(podL * 0.82, podH * 0.5, podH * 0.08), podH * 0.1, { standoff: podH * 0.03 });
   glow(b, kit, px + podL * 0.1, py + podH * 0.22, pz + side * podW * 0.46, podL * 0.36, podH * 0.05, podW * 0.04);
+  // Feed cassette inside the armored cheek. The end cap, trunnion and
+  // protected cable follow the wrist width when the fitted weapon changes.
+  const outerZ = pz + side * podW * 0.41;
+  const pivot: V3 = [px - podL * 0.28, py + podH * 0.44, outerZ + side * podH * 0.15];
+  jointDrum(b, kit, pivot, podH * 0.27, podH * 0.18);
+  recessPanel(b, kit, frame([px + podL * 0.11, pivot[1], pivot[2]], [0, 0, side], [0, 1, 0]),
+    podH * 0.37, podL * 0.4, podH * 0.074, { slats: 5, frame: kit.joint, slatMat: kit.panel });
+  armorPlate(b, kit, kit.panel, frame([px + podL * 0.454, py + podH * 0.4, pz], [1, 0, 0], [0, 0, 1]),
+    trapP(podW * 0.71, podH * 0.68, podH * 0.57, podH * 0.1), podH * 0.13);
+  if (fine) hose(b, kit, [el[0], el[1], el[2] + side * t * 0.57],
+    [pivot[0], pivot[1] + podH * 0.18, pivot[2]], podH * 0.056, 0.06);
   // elbow actuator: piston from the upper arm frame to the pod back
   piston(b, kit, [sh[0] - t * 0.2, sh[1] - len * 0.3, sh[2] - side * t * 0.5], [px - podL * 0.42, py + podH * 0.62, pz - side * podW * 0.3], t * 0.24, 0.55, fine);
   return top + so + th;
@@ -90,6 +101,18 @@ function strider(c: ChassisCtx): ChassisOut {
   armorPlate(b, kit, kit.armor2, frame([0.2 * u, ty0 + 0.05 * u, 0], [0.75, -0.45, 0], [0, 0, 1]), rectP(0.34 * u, 0.12 * u, 0.03 * u), 0.03 * u, { standoff: 0.01 * u });
   // ---- cockpit head (offset left), visor slit, sensor cluster on the right, antenna on the left
   const hz = -0.08 * u;
+  // Project the optical rangefinder forward of the rotating dorsal bearing.
+  // The old slit was hidden under large cannon installations.
+  const sightX = Math.max(0.36 * u, ...c.mounts.filter(m => Math.abs(m.z) < 0.42 * u).map(m => m.x + m.r * 1.18));
+  const sightY = ty1 - 0.095 * u;
+  block(b, kit.mech, (sightX + 0.16 * u) / 2, sightY - 0.055 * u, hz,
+    sightX - 0.13 * u, 0.29 * u, 0.135 * u, { ch: 0.038 * u, bev: 0.012 * u });
+  b.box(kit.panel, 0.22 * u, 0.035 * u, 0.3 * u, sightX - 0.074 * u, sightY + 0.075 * u, hz, 0.012 * u);
+  for (const s of [-1, 1]) {
+    const lens: V3 = [sightX + 0.024 * u, sightY, hz + s * 0.06 * u];
+    b.cyl(kit.joint, 0.052 * u, 0.045 * u, 0.054 * u, lens, 'x', 12);
+    b.cyl(kit.hot, 0.031 * u, 0.031 * u, 0.012 * u, [lens[0] + 0.051 * u, lens[1], lens[2]], 'x', 12);
+  }
   block(b, kit.armor, 0.2 * u, ty1 - 0.07 * u, hz, 0.24 * u, 0.2 * u, 0.15 * u, { top: [0.6, 0.8], shift: [-0.04 * u, 0], ch: 0.05 * u, bev: 0.02 * u });
   b.box(kit.glass, 0.03 * u, 0.04 * u, 0.15 * u, 0.32 * u, ty1 - 0.01 * u, hz, 0.006, [0, 0, -0.7]);
   b.box(kit.mech, 0.12 * u, 0.1 * u, 0.1 * u, 0.2 * u, ty1 - 0.03 * u, 0.1 * u, 0.015 * u);
