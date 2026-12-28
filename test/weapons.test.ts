@@ -51,7 +51,7 @@ test('howitzer vs barrage: the howitzer outranges and out-alphas it, the barrage
   const how = W('howitzer'), bar = W('barrage');
   assert.ok(how.range! >= bar.range! + 10, `reach ${how.range} vs ${bar.range}`);
   assert.ok(burstOf(how).damage > 1.5 * burstOf(bar).damage, `alpha ${burstOf(how).damage} vs ${burstOf(bar).damage}`);
-  assert.ok((how.splashEdge ?? 0) > 0.5 && how.spinal != null, 'one flat-blast shell from a fixed, hull-aimed gun');
+  assert.ok((how.splashEdge ?? 0) > 0.5 && how.spinal == null, 'one flat-blast shell on a powered turret');
   assert.ok(weaponDps(bar) > 1.25 * weaponDps(how) && bar.cooldown! < 0.5 * how.cooldown!, 'the barrage is the rapid one');
   const swarm = D('swarm16', 'scout', 'wheels', ['shotgun']); // a 16-unit light swarm
   const hm = margin(D('how', 'warden', 'treads', ['howitzer', 'plateL']), swarm, 700);
@@ -109,25 +109,31 @@ test('grenade clip: one magazine wrecks a packed light cluster', () => {
   assert.ok(dead >= 1, `kills from one clip: ${dead}`);
 });
 
-test('fixed-arc (spinal) guns commit: a target off to the side takes far longer to engage than with a turret', () => {
-  const how = W('howitzer');
-  const spinal = how.spinal;
-  const firstShot = (): number => {
-    const a = D('howtank', 'warden', 'treads', ['howitzer', 'plateL']), t = D('target', 'bastion', 'treads', ['plateH', 'plateM', 'cannon']); // its 10-cell gun can't reach back
+test('powered artillery traverses onto a rear-quarter target without rotating the hull', () => {
+  const firstShot = (a: Design, fixed: boolean): number => {
+    const t = D('target', 'bastion', 'treads', ['plateH', 'plateM', 'cannon']); // its 10-cell gun can't reach back
     const designs = [a, t];
-    const b = new Battle({ seed: 1, sides: [{ designs, units: [{ uid: 1, designId: 'howtank', x: 40, y: 2, level: 1, round: 1, stance: 'holdPos' }] }, { designs, units: [{ uid: 1, designId: 'target', x: 40, y: 2, level: 1, round: 1, stance: 'holdPos' }] }] });
+    const b = new Battle({ seed: 1, sides: [{ designs, units: [{ uid: 1, designId: a.id, x: 40, y: 2, level: 1, round: 1, stance: 'holdPos' }] }, { designs, units: [{ uid: 1, designId: 'target', x: 40, y: 2, level: 1, round: 1, stance: 'holdPos' }] }] });
     const me = b.units[0], tg = b.units.find((u) => u.side === 1)!;
     // the flanker: off the howitzer's quarter, well inside its reach and outside its minimum range
     me.x = 40; me.y = 46; me.angle = -Math.PI / 2; tg.x = 40 + 19; tg.y = 46 + 11; tg.hp = tg.maxHp = 1e6; // 120 degrees off the bow
     me.mounts[0].cooldown = 0; // loaded: only the aiming counts
     (b as unknown as { rebuildHash(): void }).rebuildHash();
-    for (let i = 0; i < 20 * TICK_RATE; i++) { b.step(); if (b.events.some((e) => e.t === 'fire' && e.unit === me.id)) return i / TICK_RATE; }
+    for (let i = 0; i < 20 * TICK_RATE; i++) { b.step(); if (b.events.some((e) => e.t === 'fire' && e.unit === me.id)) {
+      if (!fixed) assert.ok(Math.abs(me.angle + Math.PI / 2) < 1e-5, a.id + ' turned its hull');
+      return i / TICK_RATE;
+    } }
     return Infinity;
   };
-  const fixed = firstShot();
-  try { delete (how as { spinal?: number }).spinal; (how as { turretTurn?: number }).turretTurn = 1.6; } finally { /* restored below */ }
-  let turret: number;
-  try { turret = firstShot(); } finally { how.spinal = spinal; delete (how as { turretTurn?: number }).turretTurn; }
+  const how = W('howitzer'), tank = D('howtank','warden','treads',['howitzer','plateL']);
+  const turret = firstShot(tank,false);
+  assert.ok(turret > 1 && turret < 3);
+  const rail = firstShot(D('rail','lance','megatracks',['massdriver',null]),false);
+  assert.ok(rail > turret && rail < 6);
+  let fixed: number;
+  // Preserve the fixed-arc comparison with an explicitly constrained fixture.
+  try { how.spinal = 0.35; fixed = firstShot(tank,true); }
+  finally { delete how.spinal; }
   assert.ok(Number.isFinite(fixed), 'the hull swings round and the spinal gun fires in the end');
   assert.ok(fixed > turret + 0.5, `first shot at a flanker: spinal ${fixed.toFixed(2)} s vs turret ${turret.toFixed(2)} s`);
 });

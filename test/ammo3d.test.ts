@@ -250,3 +250,22 @@ test('optical barrels carry each lens all the way to its sunshade at both detail
     }
   }
 });
+
+test('ground rings and the Dreadnought deck follow a target across both broadsides with a stationary hull', () => {
+  const layer = new UnitLayer();
+  for (const d of [
+    D('siege','lance','megatracks',['massdriver',null]),
+    D('crawler','goliath','megatracks',['avenger','cannon']),
+    D('ship','dreadnought','gravlift',['siegeplasma']),
+    D('arty','warden','treads',['howitzer',null]),
+  ]) {
+    const rig = layer.acquire(d, 0), gun = rig.turrets[0]!;
+    assert.ok(!gun.fixed, d.id);
+    const before = rig.root.quaternion.clone();
+    for (const direction of [Math.PI/2, 2.9, -2.9, -Math.PI/2, 0]) {
+      for (let i=0; i<18; i++) { rig.aim(0, direction, 1/60); rig.update(1/60); }
+      assert.ok(Math.cos(direction + gun.yaw.rotation.y) > .9999, d.id);
+      assert.ok(rig.root.quaternion.angleTo(before) < 1e-5, d.id);
+    }
+  }
+});
