@@ -264,9 +264,9 @@ function makeUber(rows: Row[]): THREE.MeshStandardMaterial {
     Object.assign(sh.uniforms, surfaceUniforms);
     sh.uniforms.rimCol = { value: new THREE.Color('#a9c8ff') };
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute float mid; varying float vMid; varying vec3 vWN; varying float vWY;' + SD_VERT_DECL)
+      .replace('#include <common>', '#include <common>\nattribute float mid; attribute vec3 edgeDist; varying vec3 vEdge; varying float vMid; varying vec3 vWN; varying float vWY;' + SD_VERT_DECL)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
-        vMid = mid;${SD_VERT_MAIN}
+        vMid = mid; vEdge = edgeDist * 4.0;${SD_VERT_MAIN}
         vec4 wpS = vec4(transformed, 1.0);
         #ifdef USE_INSTANCING
           wpS = instanceMatrix * wpS;
@@ -275,7 +275,7 @@ function makeUber(rows: Row[]): THREE.MeshStandardMaterial {
       .replace('#include <defaultnormal_vertex>', '#include <defaultnormal_vertex>\nvWN = inverseTransformDirection(transformedNormal, viewMatrix);');
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
-varying float vMid; varying vec3 vWN; varying float vWY;
+varying float vMid; varying vec3 vWN; varying float vWY; varying vec3 vEdge;
 uniform vec4 uA[${N_ROWS}]; uniform vec4 uB[${N_ROWS}]; uniform vec4 uE[${N_ROWS}]; uniform vec4 uM[${N_ROWS}]; uniform vec3 rimCol;${SD_FRAG_DECL}`)
       .replace('#include <map_fragment>', /* glsl */ `
         int mi = int(floor(vMid + 0.5));
@@ -302,6 +302,17 @@ uniform vec4 uA[${N_ROWS}]; uniform vec4 uB[${N_ROWS}]; uniform vec4 uE[${N_ROWS
         // ---- surface detail (surface3d.ts): per-mesh skin layer, per-row weights ----
         float sdRowDet = rA.w, sdRowWear = rB.z, sdRowGrime = uE[mi].w; vec3 sdAccent = uA[9].rgb;
         ${SD_APPLY}
+        // Expose satin steel at plate breaks. Fade by pixel footprint so distant
+        // armor stays solid and shallow angles don't turn into wireframes.
+        float px = max(length(fwidth(vSdP)), 0.0001);
+        float distEdge = min(vEdge.x, min(vEdge.y, vEdge.z));
+        float edgeWidth = 0.003 + 0.004 * sdWear;
+        float edge = (1.0 - smoothstep(0.0, edgeWidth + px * 0.55, distEdge))
+                   * (1.0 - smoothstep(0.004, 0.022, px)) * sdRowWear;
+        float polish = edge * clamp(0.42 + sdWear + sdMot * 0.6, 0.18, 1.0);
+        base = mix(base, vec3(0.48, 0.52, 0.55), polish);
+        sdMetal = max(sdMetal, edge);
+        sdRough *= 1.0 - 0.38 * edge;
         diffuseColor.rgb = base;`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
         // row roughness, scaled by the skin (grime roughens, chipped edges are bare satin metal)
@@ -314,7 +325,7 @@ uniform vec4 uA[${N_ROWS}]; uniform vec4 uB[${N_ROWS}]; uniform vec4 uE[${N_ROWS
         float fres = pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 3.0);
         totalEmissiveRadiance += rimCol * fres * 0.08 * rB.y * (0.6 + 0.4 * smoothstep(-0.2, 0.8, wn.y));`);
   };
-  m.customProgramCacheKey = () => 'uberPBR2';
+  m.customProgramCacheKey = () => 'uberPBR3';
   return m;
 }
 

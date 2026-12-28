@@ -2,6 +2,7 @@
 // fuselages), profile lathes with hard ring edges, struts, and a per-material merging builder.
 // Everything returned is non-indexed with flat (face) normals unless noted, so chamfers catch the light.
 
+import { armorEdges } from './edges.ts';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
@@ -234,6 +235,7 @@ export class Bld {
     const mat = u ? u.base : (matl as THREE.Material);
     // row id + a small per-part jitter in its fraction (+-0.2, read back by the uber shader as a value / hue offset so
     // neighbouring plates of one role differ slightly); deterministic: a hash of the call index
+    if (u) armorEdges(n, detail >= 1 && (u.uid === 0 || u.uid === 2 || u.uid === 15 || u.uid === 8));
     if (u) n.setAttribute('mid', new THREE.Float32BufferAttribute(new Float32Array(n.attributes.position.count).fill(u.uid + partJitter(this.calls++) * 0.2), 1));
     let l = this.m.get(mat);
     if (!l) this.m.set(mat, (l = []));
