@@ -376,6 +376,72 @@ export function detail(C: WCtx): number {
   return C.dl;
 }
 
+/** Armoured access cover, heat exchanger and fluid return in pitch space.
+ * The wear lip follows the same outline as the backing seal. Moving
+ * barrels, trunnions and weapon-specific feed mechanisms stay clear. */
+function serviceCovers(C: WCtx, energy: boolean, sensorZ: number) {
+  if (geoDetail() < 1) return;
+  const { p, kit } = C, { l, h, lv } = C.mh!;
+  // Small optical housings have no outer pod.
+  const w = C.mh!.w * (energy && !lv ? 0.7 : 1);
+  for (const s of [-1, 1]) {
+    const offset = energy ? 0.058 : 0;
+    const z = s * w * (energy ? 0.806 : 0.72);
+    // Three co-registered cut profiles. The outer face is narrower
+    // at the barrel end so the elevation pin remains accessible.
+    const cx = (offset - 0.172) * l, cy = 0.124 * h;
+    const outline = [[-0.178, -0.092], [-0.17, 0.105], [-0.125, 0.272],
+      [0.018, 0.315], [0.107, 0.214], [0.139, 0.025], [0.096, -0.158], [-0.109, -0.196]];
+    const profile = (depth: number, k: number): V3[] =>
+      outline.map(([x, y]) => [cx + x * k * l - y * h * 0.217, cy + y * k * h, s * depth * w]);
+    p.loft(kit.trim, [profile(0.71, 0.94), profile(1.039, 1), profile(1.063, 0.971)]);
+    p.loft(kit.steel, [profile(1.062, 0.923), profile(1.078, 0.895)], false);
+    p.loft(kit.hull2, [profile(1.076, 0.866), profile(1.108, 0.821), profile(1.129, 0.764)], false);
+    // Dark counterbores around the heads of the retaining bolts.
+    for (const [x, y] of [[-0.104, 0.108], [0.042, 0.051], [-0.08, -0.069]]) {
+      const px = cx + x * l, py = cy + y * h;
+      ring(p, kit.trim, px, py, s * 1.132 * w, 0, h * 0.053, w * 0.012, 8, 'z');
+      ring(p, kit.steel, px, py, s * 1.138 * w, 0, h * 0.028, w * 0.013, 6, 'z');
+    }
+    if (!lv) continue;
+    // Slats sit between raised metal channels on a dark recessed bed.
+    const x = (offset - 0.152) * l;
+    const y = (energy ? 0.524 : 0.544) * h;
+    jacket(p, kit.trim, x - 0.135 * l, x + 0.126 * l, y - 0.066 * h, z, 0.174 * h, w * 0.318);
+    for (const j of [-1, 1]) {
+      bx(p, kit.steel, x, y + h * 0.032, z + j * w * 0.137, l * 0.226, 0.046 * h, w * 0.026);
+    }
+    for (let i = -2; i <= 2; i++) {
+      bx(p, kit.metal, x + i * 0.041 * l, y + 0.026 * h,
+        z, l * 0.018, h * 0.05, w * 0.235, [0, 0, -0.47]);
+    }
+
+    // Bent stainless line from the rear coupling to the heat exchanger.
+    // The side opposite the optics also carries an armoured status panel.
+    const start: V3 = [-0.479 * l, 0.433 * h, s * w * 0.509];
+    const end: V3 = [x - 0.117 * l, y - 0.009 * h, z];
+    cable(p, kit.steel, start, end, h * 0.033, [0, 0.138 * h, s * w * 0.074], 7, 7);
+    for (const [px, py, pz] of [start, end]) {
+      p.cyl(kit.trim, 0.095 * h, 0.079 * h, 0.205 * h, [px, py - h * 0.174, pz], 'y', 8);
+      p.cyl(kit.fitting, 0.072 * h, 0.072 * h, 0.089 * h, [px, py - h * 0.005, pz], 'y', 6);
+    }
+    if (s * sensorZ >= 0) continue;
+    const sx = -0.429 * l, sz = s * 0.246 * w, sy = h * (energy ? 0.557 : 0.613);
+    // Hinged inspection hatch, retained along the outside edge so it
+    // opens away from the sight. The status pair sits under a raised lip.
+    jacket(p, kit.trim, sx - 0.132 * l, sx + 0.11 * l, sy - h * 0.049, sz, h * 0.25, w * 0.401);
+    cbox(p, kit.steel, sx, sy + h * 0.069, sz, l * 0.209, h * 0.041, w * 0.371);
+    cbox(p, kit.hull2, sx, sy + h * 0.088, sz, l * 0.199, h * 0.061, w * 0.348);
+    for (const dx of [-0.069, 0.069]) {
+      p.cyl(kit.trim, h * 0.039, h * 0.039, h * 0.022, [sx + dx * l, sy + h * 0.103, sz - s * 0.109 * w], 'y', 8);
+      p.cyl(kit.steel, h * 0.029, h * 0.029, 0.048 * l, [sx + (dx - 0.024) * l, sy + h * 0.082, sz + s * w * 0.179], 'x', 8);
+    }
+    cbox(p, kit.trim, sx, sy + h * 0.116, sz + s * w * 0.035, l * 0.143, h * 0.039, w * 0.121);
+    bx(p, kit.hot, sx - l * 0.024, sy + h * 0.136, sz + s * w * 0.035, l * 0.054, h * 0.012, w * 0.047);
+    bx(p, kit.hazard, sx + l * 0.036, sy + h * 0.136, sz + s * w * 0.035, l * 0.031, h * 0.012, w * 0.047);
+  }
+}
+
 /** Cast gun housing. The receiver neck is narrow enough to see past the
  *  cheeks, which flare over the bearings and sweep in toward the mantlet.
  *  Coordinates run from the rear plug to the face of the cast breech. */
@@ -437,12 +503,8 @@ function castReceiver(C: WCtx, l: number, w: number, h: number, lv: number, fwd:
       shield(tip - 0.026, -0.107, 0.552, 0.094, 0.068),
     ]);
     if (light) continue;
-    const z = s * w * 0.747;
-    // Heat sink seated on the plateau of the shoulder rather than decals
-    // on the sides of the casting. The underside strut braces the prow.
-    jacket(p, kit.trim, -l * 0.225, -l * 0.031, h * 0.459, z, h * 0.123, w * 0.257);
-    if (geoDetail() >= 1) for (let i = 0; i < 4; i++) {
-      bx(p, kit.metal, l * (i * 0.04 - 0.198), h * 0.52, z, l * 0.019, h * 0.062, w * 0.188, [0, 0, 0.31]);
+    if (geoDetail() < 1) {
+      jacket(p, kit.trim, -l * 0.225, -l * 0.031, h * 0.459, s * w * 0.747, h * 0.123, w * 0.257);
     }
     p.strut(kit.metal, [l * 0.026, -h * 0.18, s * w * 0.322], [l * (tip - 0.67), -h * 0.159, s * w * 0.532], h * 0.084, h * 0.067, 8);
   }
@@ -464,6 +526,7 @@ export function mechHousing(C: WCtx, l: number, w: number, h: number, fwd = 1.05
   C.acc = true;
   if (['gun', 'shotgun', 'sniper', 'flak', 'cannon', 'gauss', 'mortar', 'artillery', 'gatling'].includes(C.mod.visual)) {
     castReceiver(C, l, w, h, lv, fwd, sensorZ);
+    serviceCovers(C, false, sensorZ);
     return y0 + h;
   }
   // Power core, rear annular coupler and coolant manifold. The exposed
@@ -489,6 +552,7 @@ export function mechHousing(C: WCtx, l: number, w: number, h: number, fwd = 1.05
   ]);
   drum(p, kit.joint, -l * 0.738, 0, 0, h * 0.293, l * 0.144, 16);
   ring(p, kit.metal, -l * 0.663, 0, 0, h * 0.208, h * 0.346, l * 0.049, 16);
+  serviceCovers(C, true, sensorZ);
   if (!lv) return y0 + h;
 
   // Raised, tapered arc guards either side of the core. Across the rear
@@ -511,11 +575,6 @@ export function mechHousing(C: WCtx, l: number, w: number, h: number, fwd = 1.05
     cable(p, kit.joint, [-l * 0.673, h * 0.11, s * h * 0.231],
       [-l * 0.165, h * 0.094, s * w * 0.861], h * 0.063,
       [0, h * 0.125, s * w * 0.438], 8);
-    const z = s * w * 0.82;
-    for (let i = 0; i < 4; i++) {
-      bx(p, kit.trim, (i * 0.041 - 0.152) * l, (0.519 - i * 0.007) * h,
-        z, l * 0.023, 0.052 * h, 0.174 * w, [0, 0, 0.42]);
-    }
   }
   // Offset rangefinder with a sloped roof and protected glass.
   const z = w * sensorZ * 0.234;
