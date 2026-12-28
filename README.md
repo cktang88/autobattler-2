@@ -73,6 +73,8 @@ saves its data on shutdown, so nothing is lost. Health check: `GET /api/health`.
      30mm vs Twin 30mm; plus 25 utilities (shields, shield dome, point defense, smoke, reactive armor,
      stealth & phantom cloaks, ECM, sensors, engines, gyro, autoloader, overclock, self-destruct…) and armor.
      A slot accepts its own class or smaller, and you can fill slots with utilities only.
+     Ranged weapons start at 40 m before chassis and module modifiers. The three flame projectors reach
+     40 m, 42.5 m and 45 m from light to heavy. Melee weapons and bomb bays keep their close-range limits.
    - **Weight vs capacity** sets speed (up to +25% when light, crawling when overloaded, illegal past 150%).
    - Weapons differ in firing pattern (sustained, clip + reload, salvo, single shot) and accuracy:
      beams/rails never miss, missiles home, and every other projectile leads its target (aims where a target on

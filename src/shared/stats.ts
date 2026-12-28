@@ -400,7 +400,7 @@ export const MODULE_CAL: Record<string, number> = {
   mortar: 4.078, nanite: 0.417, napalm: 0.48, overclock: 0.775, phantom: 0.476, plasma: 3.815, plasmablade: 1.719,
   plasmaorb: 2.49, pointdef: 4.171, quad20: 0.693, railgun: 9.5, ram: 0.32, reactive: 1.574, repair: 9.5,
   repairM: 4, rocketL: 2.387, rockets: 3.3, sam: 8.339, selfdestruct: 2.695, sensor: 1, shield: 2.269,
-  shieldH: 2.222, shieldL: 3.093, shockprod: 0.348, shotgun: 0.88, siege240: 1.887, siegeplasma: 0.523, skyfortress: 0.614,
+  shieldH: 2.222, shieldL: 3.093, shockprod: 0.348, shotgun: 0.7, siege240: 1.887, siegeplasma: 0.523, skyfortress: 0.614,
   slowbeam: 6.666, smoke: 3.573, sniper: 7, sonic: 0.594, stealth: 1.91, stormcore: 0.539, stormtower: 1.218,
   stungun: 0.89, swarm: 5.064, tactnuke: 3.025, targeting: 5.464, tesla: 0.72, titanfist: 0.711, turbo: 0.315,
   twin120: 2.649, twin30: 3.25, twinlaser: 1.8, twinmg: 1.85, uplink: 0.511,
