@@ -10,15 +10,23 @@ import { MODULE_BY_ID } from '../../../shared/parts.ts';
 import { PART_REST } from '../../../shared/mountgeo.ts';
 import { beam, block, both, collar, glow } from './shapes.ts';
 import {
-  armorPlate, cableBundle, cagedLamp, crewHatch, exhaustBox, fineFor, frame, frameLimb, hose, inset, jointDrum, piston, plateStack, recessPanel,
+  armorPlate, cableBundle, cagedLamp, crewHatch, exhaustBox, fineFor, frame, frameLimb, hose, jointDrum, piston, plateStack, recessPanel,
   rectP, trapP,
 } from './hs-kit.ts';
 import { boneFrame, claw, limbSegs, limbShell } from './hs-kit-organic.ts';
-import { ringSeat } from './hs-kit-vehicles.ts';
+import { grille, ringSeat } from './hs-kit-vehicles.ts';
 import { torsoSlots } from './torso-kit.ts';
 
-/** point a fraction f from a to c, plus an offset */
-const mid3 = (a: V3, c: V3, f: number, off: V3 = [0, 0, 0]): V3 => [a[0] + (c[0] - a[0]) * f + off[0], a[1] + (c[1] - a[1]) * f + off[1], a[2] + (c[2] - a[2]) * f + off[2]];
+// A recessed driving camera under an overhanging rain shield. The lower
+// band is structural, with narrow exposed optical ports behind it.
+function camera(b: Bld, kit: Kit, x: number, y: number, z: number, w: number): void {
+  b.box(kit.joint,.14*w,.34*w,w,x+.043*w,y,z,.031*w);
+  b.box(kit.armor,.263*w,.082*w,1.08*w,x+.074*w,y+.176*w,z,.023*w);
+  for (const side of [-1,1]) {
+    b.cylb(kit.metal,.132*w,.062*w,.011*w,[x+.099*w,y,z+side*.211*w],'x',16);
+    b.cyl(kit.glass,.094*w,.094*w,.018*w,[x+.161*w,y,z+side*.211*w],'x',16);
+  }
+}
 
 // ---- shared shape helpers ---------------------------------------------------------------------------------------------
 
@@ -178,6 +186,7 @@ function bunkerCrawler(c: ChassisCtx): ChassisOut {
       [-.52,.44,0,.42,.96],[.15,.39,0,.34,.8],[1.03,.23,0,.18,.39]], k);
     mantle(t, kit.armor, [[-.91,.73,0,.105,.5],[-.57,.84,0,.12,.62],
       [.18,.81,0,.135,.49],[.61,.51,0,.115,.35],[.91,.4,0,.072,.29]], k);
+    camera(t,kit,1.03*k,.23*k,0,.493*k);
     block(t,kit.mech, .28*k,.02*k,0,.76*k,2.62*k,.28*k,{ ch:.092*k,top:[.87,.91] });
     recessPanel(t,kit,frame([-1.43*k,.36*k,0],[-1,0,0],[0,0,1]),.82*k,.32*k,.029*k,{slats:6});
     if (!c.design.mounts[2]) director(t, kit, -.1*k, crest-.03*k, 0, .203*k);
@@ -276,7 +285,15 @@ function tailgunCrawler(c: ChassisCtx): ChassisOut {
     if(m) podTop.set(m,top);
     else block(b,kit.armor,mx,top,mz,.82*u,.645*u,.217*u,{top:[.6,.7],shift:[-.11*u,0],ch:.123*u});
   });
-  director(b,kit,.28*u,by+.852*u,0,.192*u);
+  director(b,kit,.28*u,by+.852*u,0,.224*u);
+  camera(b,kit,2.36*u,by+.014*u,0,.571*u);
+  both(s => {
+    // Replaceable wedge panels follow the slope of the driver enclosure.
+    armorPlate(b,kit,kit.armor2,frame([1.329*u,by+.564*u,.291*s*u],[.389,1,.213*s]),
+      trapP(.774*u,.34*u,.427*u,.049*u),.064*u);
+    grille(b,kit,frame([2.354*u,by+.013*u,s*.939*u],[1,0,0],[0,0,1]),
+      .381*u,.162*u,.038*u,3);
+  });
   let hips: Hip[] | undefined;
   if (legged) {
     hips = [];
@@ -320,6 +337,7 @@ function saucerCrown(t: Bld, kit: Kit, fine: boolean, y0: number, heroSt: number
     [.065,.22,0,.215,.431],[.875,.173,0,.097,.271]],1,y0);
   mantle(t,kit.armor,[[-1.095,.547,0,.149,.318],[-.855,.531,0,.168,.353],
     [-.419,.463,0,.164,.281],[.158,.332,0,.145,.206],[.793,.233,0,.078,.131]],1,y0);
+  camera(t,kit,.875,Y(.173),0,.334);
   block(t,kit.joint,-.081,Y(.037),0,.659,1.941,.22,{ch:.083,bev:.018});
   if(!occupied.includes(2)) director(t,kit,SAUCER_DX,Y(SAUCER_DY-.025),0,.181);
   both(s => {
@@ -364,6 +382,7 @@ function saucerDisc(c: ChassisCtx): ChassisOut {
     intercooler(b,kit,-.763*u,by+.218*u,s*.707*u,.58*u,.411*u,.089*u,true);
     b.cylb(kit.metal,.135*u,.191*u,.019*u,[-1.24*u,by,s*.655*u],'x',16);
     b.cyl(kit.joint,.112*u,.112*u,.195*u,[-1.249*u,by,s*.655*u],'x',16);
+    grille(b,kit,frame([1.229*u,by-.061*u,s*.721*u],[1,0,0],[0,0,1]),.227*u,.117*u,.026*u,3);
     if (fine) cagedLamp(b,kit,frame([1.014*u,by+.088*u,s*.754*u],[0,1,0],[1,0,0]),.067*u,true);
   });
   const hero = c.mounts.filter((m) => m.mod.kind === 'weapon').reduce<MountSpec | undefined>((a, m) => (!a || m.r > a.r ? m : a), undefined);
@@ -491,6 +510,7 @@ function landtrain(c: ChassisCtx): ChassisOut {
     b.box(kit.glass,.047,.075,.302,lx+.88,by+.438,s*.153,.013,[0,0,-.358]);
     piston(b,kit,[lx+.37,by+.011,s*.898],[lx+1.288,by+.043,s*.779],.048,.6,fine);
   });
+  grille(b,kit,frame([lx+1.508,by+.031,0],[1,0,0],[0,0,1]),.61,.14,.052,4);
   crewHatch(b,kit,frame([lx+.514,by+.511,0],[0,1,0]),.112,fine);
   // ---- caboose: dark wedge, team cap, tail lamps, twin stacks (kept low: the rear gun's housing swings over it)
   const tx = cars[3].x - 0.7;
