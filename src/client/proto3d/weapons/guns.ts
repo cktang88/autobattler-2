@@ -241,7 +241,10 @@ function castDome(C: WCtx) {
   mechHousing(C, r * 1.7, r * 0.72, h, 0.9);
   C.t.pitch.position.set(r * 0.7, y0 + h * 0.5, 0);
   cbox(p, kit.trim, 0, 0, 0, r * 0.4, h * 0.8, Math.max(R * 5.5, r * 0.62), r * 0.07, undefined, 0.78);
-  barrel(C, rc, { len: mainLen(C, C.D * 1.45, 0.72), rad: R, x0: r * 0.12, seg: 8, evac: true, brake: 'slot' });
+  // Long tapered cast mantlet with a captive recuperator.
+  jacket(p, kit.hull2, -r * 0.11, r * 0.86, 0, 0, R * 4.3, R * 5.1, 0.67);
+  p.cylb(kit.steel, R * 0.54, r * 0.87, R * 0.21, [r * 0.23, R * 1.36, 0], 'x', 10);
+  barrel(C, rc, { cap: 26, len: mainLen(C, C.D * 1.45, 0.72), rad: R, x0: r * 0.12, seg: 8, evac: true, brake: 'slot' });
   C.t.shot = 'shell';
   C.t.rate = 1.0;
 }
@@ -254,7 +257,9 @@ function wedgeTank(C: WCtx) {
   C.t.pitch.position.set(r * 0.9, y0 + h * 0.52, 0);
   cbox(p, kit.trim, 0, 0, 0, r * 0.44, h * 0.84, Math.max(R * 6, r * 0.66), r * 0.06, undefined, 0.8);
   const len = mainLen(C, C.D * 1.6, 0.76);
-  const tube = barrel(C, rc, { len, rad: R, x0: r * 0.12, seg: 12, sleeve: true, evac: true, brake: 'block' });
+  jacket(rc, kit.panel, r * 0.29, r * 1.31, 0, 0, R * 3.34, R * 3.77, 0.73);
+  for (const s of [-1, 1]) jacket(p, kit.hull2, -r * 0.21, r * 0.93, 0, s * R * 2.21, R * 3.37, R * 1.91, 0.41);
+  const tube = barrel(C, rc, { cap: 26, len, rad: R, x0: r * 0.12, seg: 12, sleeve: true, evac: true, brake: 'block' });
   cbox(rc, kit.trim, r * 0.12 + tube * 0.93, R * 1.49, 0, R * 1.6, R * 0.6, R * 0.8, R * 0.1);
   C.t.shot = 'shell';
   C.t.rate = 1.2;
@@ -267,7 +272,9 @@ function twinHex(C: WCtx) {
   mechHousing(C, r * 1.9, r * 0.92, h, 1.15);
   C.t.pitch.position.set(r * 0.85, y0 + h * 0.5, 0);
   cbox(p, kit.trim, 0, 0, 0, r * 0.4, h * 0.76, gap + R * 6, r * 0.06, undefined, 0.85);
-  for (const z of zs(2, gap)) barrel(C, rc, { len: mainLen(C, C.D * 1.4, 0.68), rad: R, x0: r * 0.1, z, seg: 8, evac: true, brake: 'slot' });
+  jacket(p, kit.hull2, r * 0.28, r * 0.91, 0, 0, R * 3.62, gap + R * 3.99);
+  jacket(rc, kit.trim, r * 0.62, r * 1.17, 0, 0, R * 3.08, gap + R * 3.55);
+  for (const z of zs(2, gap)) barrel(C, rc, { cap: 24, len: mainLen(C, C.D * 1.4, 0.68), rad: R, x0: r * 0.1, z, seg: 8, evac: true, brake: 'slot' });
   C.t.shot = 'shell';
   C.t.rate = 0.9;
 }
@@ -284,7 +291,11 @@ function siegeCasemate(C: WCtx) {
     p.cyl(kit.steel, R * 0.32, R * 0.32, r * 0.45, [r * 0.56, R * 1.54, s * R * 1.2], 'x', 8);
   }
   cbox(rc, kit.hull, r * 0.98, R * 1.36, 0, r * 0.14, R * 1.29, R * 3.3);
-  barrel(C, rc, { len: mainLen(C, C.D * 1.6, 0.7, 2.6), rad: R, x0: r * 0.15, seg: 8, sleeve: true, evac: true, brake: 'slot' });
+  for (const s of [-1, 1]) {
+    jacket(rc, kit.panel, r * 0.09, r * 1.28, -R * 0.41, s * R * 1.68, R * 2.43, R * 1.53, 0.74);
+    rc.cylb(kit.trim, R * 0.71, r * 0.95, R * 0.24, [r * 0.14, R * 1.49, s * R * 1.19], 'x', 12);
+  }
+  barrel(C, rc, { cap: 25, len: mainLen(C, C.D * 1.6, 0.7, 2.6), rad: R, x0: r * 0.15, seg: 8, sleeve: true, evac: true, brake: 'slot' });
   C.t.shot = 'shell';
   C.t.rate = 2.2;
 }
@@ -305,6 +316,11 @@ function gauss(C: WCtx) {
   const len = C.D * 1.3;
   cbox(rc, kit.metal, len / 2 + r * 0.05, 0, 0, len, R * 2.1, R * 2.1, R * 0.35);
   for (let i = 1; i <= 4; i++) rc.lathe(i % 2 ? kit.rail : kit.fitting, [[0, 0], [R * 1.75, 0], [R * 1.75, R * 0.7], [0, R * 0.7]], [len * (0.18 + i * 0.17), 0, 0], 'x', 4, [Math.PI / 4, 0, 0]);
+  for (const s of [-1, 1]) {
+    jacket(rc, kit.panel, r * 0.17, len * 0.89, s * R * 1.3, 0, R * 0.68, R * 1.95);
+    jacket(rc, kit.hull, r * 0.28, len * 0.49, 0, s * R * 1.39, R * 2.3, R * 0.91);
+  }
+  rc.cyl(kit.rubber, R * 0.91, R * 0.91, R * 0.09, [len + r * 0.08 + R * 0.55, 0, 0], 'x', 12);
   cbox(rc, kit.trim, len + r * 0.08, 0, 0, R * 1.2, R * 2.6, R * 2.6, R * 0.3);
   C.muzzle(len + r * 0.1 + R * 0.6, 0, 0);
   C.t.shot = 'shell';

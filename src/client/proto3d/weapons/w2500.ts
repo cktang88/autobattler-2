@@ -466,14 +466,51 @@ export function carbine(C: WCtx): void {
 }
 
 // ---- artillery cradle (mortar, howitzer, barrage, cluster, doomsday) ------------------------------------------------
+// Reach, tube calibre multiplier, barrel separation and elevation at rest.
+const ordnance: Record<string, [number, number, number, number]> = {
+  grenade:    [1.13, 1.43, 0, 0.63],
+  mortar:     [1.94, 1.32, 0, 0.99],
+  firebomb:   [1.45, 1.74, 0, 0.83],
+  howitzer:   [3.38, 1.03, 0, 0.45],
+  barrage:    [2.27, 0.92, 0.47, 0.56],
+  clusterhow: [2.77, 1.1, 0.67, 0.54],
+  doomsday:   [3.86, 1.21, 0.83, 0.41],
+};
 export function artillery(C: WCtx): void {
   const { rc, kit, r } = C;
   const mortar = C.mod.visual === 'mortar', nb = Math.max(1, C.nb), xl = C.tier >= 5;
   mechHousing(C, r * (mortar ? 1.3 : 1.9), r * (nb > 1 ? 0.85 : 0.7), r * 0.6, mortar ? 0.5 : 1.0, 1);
-  const R = C.bore * (mortar ? 1.4 : 1), gap = Math.max(R * 3.2, r * 0.26), len = C.D * (mortar ? 0.9 : 1.6);
+  const [reach, scale, separation, elevation] = ordnance[C.mod.id] ?? ordnance.howitzer;
+  const R = Math.min(C.bore * scale, r * (nb > 1 ? 0.19 : 0.24));
+  const gap = Math.max(R * 3.43, r * separation), len = r * reach;
+  if (nb > 1) jacket(C.p, kit.hull2, -r * 0.42, r * 0.67, 0, 0, r * 0.64, gap * (nb - 1) + R * 3.7);
+  if (C.mod.id === 'grenade') {
+    drum(C.p, kit.hull, -r * 0.11, 0, 0.19 * r, r * 0.29, r * 0.34, 12, 'z');
+    drum(C.p, kit.trim, -r * 0.11, 0, 0.51 * r, r * 0.19, r * 0.066, 10, 'z');
+  } else if (C.mod.id === 'firebomb') {
+    for (const s of [-1, 1]) {
+      capsule(C.p, kit.hull2, -r * 0.17, 0, s * r * 0.51, r * 0.19, r * 0.95);
+      band(C.p, kit.hazard, 0, 0, s * r * 0.51, r * 0.197, r * 0.11);
+    }
+  }
   for (let k = 0; k < nb; k++) {
     const z = (k - (nb - 1) / 2) * gap;
-    const L = barrel(C, rc, { len, rad: R, x0: r * 0.1, z, sleeve: !mortar, evac: !mortar, brake: mortar ? 'none' : 'slot' });
+    const L = barrel(C, rc, { len, rad: R, x0: r * 0.1, z, cap: 32, sleeve: !mortar, evac: !mortar, brake: mortar ? 'none' : 'slot' });
+    if (mortar) {
+      const muzzle = r * 0.1 + L;
+      ring(rc, kit.fitting, muzzle - R * 0.66, 0, z, R * 1.04, R * 1.44, R * 0.62, 12);
+      if (C.mod.id === 'mortar') for (const s of [-1, 1]) {
+        rc.strut(kit.steel, [0, -r * 0.09, s * r * 0.43], [L * 0.72, 0, s * R], r * 0.046, r * 0.03, 8);
+      }
+    } else {
+      const x = L * (xl ? 0.58 : 0.45);
+      jacket(rc, kit.panel, r * 0.24, x, 0, z, R * 4.27, R * 3.31, 0.83);
+      jacket(rc, kit.trim, x - L * 0.08, x + L * 0.026, 0, z, R * 4.22, R * 3.37);
+      if (xl) for (const s of [-1, 1]) {
+        drum(rc, kit.steel, L * 0.1, s * R * 2.05, z, R * 0.39, L * 0.5, 10);
+        drum(rc, kit.hull, L * 0.08, s * R * 2.05, z, R * 0.61, L * 0.28, 10);
+      }
+    }
     // breech block: a layered block at the barrel root with a hot chamber window on its roof
     cbox(rc, kit.hull2, r * 0.02, 0, z, r * 0.3, R * 3.0, R * 3.2, R * 0.4, undefined, 0.88);
     cbox(rc, kit.hull, r * 0.05, R * 1.6, z, r * 0.22, R * 0.5, R * 2.6, R * 0.2, undefined, 0.8);
@@ -486,7 +523,7 @@ export function artillery(C: WCtx): void {
       ring(rc, kit.glow, x0 + L * 0.06, yy, z, R * 0.2, R * 0.46, R * 0.35, 12);
     }
   }
-  C.t.pitch.rotation.z = mortar ? 0.9 : nb >= 3 ? 0.55 : 0.45;
+  C.t.pitch.rotation.z = elevation;
   C.t.shot = 'shell';
   C.t.rate = mortar ? 1.4 : xl ? 3 : 2.4;
 }
@@ -538,7 +575,8 @@ export function railDriver(C: WCtx): void {
   const bore = Math.max(C.bore * 1.2, r * 0.11) * (twin ? 0.85 : 1);
   const axis = twin ? bore * 1.95 : 0;
   const a = Math.min(bore, r * (twin ? 0.114 : 0.135));
-  const end = r * (xl ? 4.14 : 2.72 + C.c * 0.62);
+  const rifle = C.mod.id === 'lightrail';
+  const end = r * (xl ? 4.14 : rifle ? 2.74 : 3.49);
   const base = l * 0.34;
   const pack = Math.max(w * 0.54, axis + a * 1.24);
   // A narrow stepped mantlet telescopes out of a broader faceted receiver.
@@ -548,6 +586,17 @@ export function railDriver(C: WCtx): void {
   const rear = -l * 0.68;
   jacket(p, kit.hull2, rear - h * 0.135, rear + h * 0.045, 0, 0, h * 0.89, pack * 1.82);
   jacket(p, kit.hull, rear - h * 0.17, rear - h * 0.11, 0, 0, h * 0.72, pack * 1.62);
+  if (rifle) {
+    jacket(p, kit.trim, -l * 0.34, l * 0.24, h * 0.56, 0, r * 0.12, r * 0.23);
+    scope(p, kit, -l * 0.27, h * 0.76, 0, r * 0.097, r * 1.06, kit.glass);
+  } else if (!xl) {
+    for (const s of [-1, 1]) {
+      jacket(rc, kit.hull, base * 0.44, end * 0.44, 0, s * a * 1.44, a * 2.56, a * 1.25, 0.53);
+      drum(rc, kit.steel, base, 0, s * a * 1.48, a * 0.28, end * 0.38, 10);
+    }
+  } else {
+    jacket(rc, kit.trim, base + a * 0.31, base + a * 1.52, 0, 0, a * 2.59, 2 * axis + a);
+  }
   for (const z of twin ? [-axis, axis] : [0]) {
     const x = rear - h * 0.22;
     ring(p, kit.armor2, x, 0, z, h * 0.14, h * 0.21, h * 0.075, 16);
@@ -568,6 +617,17 @@ export function railDriver(C: WCtx): void {
       bx(p, kit.panel, -l * 0.3, h * 0.075, side + s * w * 0.213, l * 0.053, h * 0.52, w * 0.039, [0, 0, -0.26]);
       cbox(p, kit.trim, -l * 0.418, h * 0.577, s * pack * 0.47, l * 0.24, h * 0.044, pack * 0.34);
     }
+  }
+  if (rifle) {
+    jacket(p, kit.trim, -l * 0.34, l * 0.24, h * 0.56, 0, r * 0.12, r * 0.23);
+    scope(p, kit, -l * 0.27, h * 0.76, 0, r * 0.097, r * 1.06, kit.glass);
+  } else if (!xl) {
+    for (const s of [-1, 1]) {
+      jacket(rc, kit.hull, base * 0.44, end * 0.44, 0, s * a * 1.44, a * 2.56, a * 1.25, 0.53);
+      drum(rc, kit.steel, base, 0, s * a * 1.48, a * 0.28, end * 0.38, 10);
+    }
+  } else {
+    jacket(rc, kit.trim, base + a * 0.31, base + a * 1.52, 0, 0, a * 2.59, 2 * axis + a);
   }
   for (const z of twin ? [-axis, axis] : [0]) {
     jacket(rc, kit.steel, base - a, base + a * 2.7, 0, z, a * 3.36, a * 2.24);
