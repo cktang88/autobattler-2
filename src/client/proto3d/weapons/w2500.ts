@@ -165,7 +165,7 @@ export function blades(C: WCtx): void {
     .map(([x, h, w]) => rbox(x * r, 0, 0, h * r, w * r, 10, 2.5)));
   scope(p, kit, -r * 0.14, r * 0.211, 0, r * 0.084, r * 0.5, kit.glass);
   const id = C.mod.id;
-  const tip = id === 'incendiary' ? kit.hazard : kit.accent;
+  const tip = id === 'incendiary' ? kit.fitting : kit.hull2;
   const tube = cell * 0.476, close = geoDetail() >= 1;
   const sites = Math.ceil((close ? 9 : 6) / rc.segK);
   for (const s of [-1, 1]) {
@@ -192,22 +192,29 @@ export function blades(C: WCtx): void {
     rc.cyl(kit.trim, pivot, pivot * 0.87, cell * 0.21, [-bl * 0.048, 0, outer + s * cell * 0.146], shaft, 12);
     rc.cyl(kit.metal, pivot * 0.63, pivot * 0.47, cell * 0.081, [-bl * 0.048, 0, outer + s * cell * 0.34], shaft, 10);
     if (cols > 1) {
-      // Low armoured trays protect the inboard rows. The outer columns
-      // and individual stepped end caps stay exposed even from overhead.
-      const roof = (x: number, y: number, w: number, h: number) =>
-        rbox(x * bl, bh * y, z, bh * h, bw * w, 10, 3.36);
-      sloft(rc, kit.hull, [
-        roof(-0.426, 0.39, 0.272, 0.084), roof(-0.231, 0.48, 0.47, 0.17),
-        roof(-0.021, 0.528, 0.486, 0.149), roof(0.234, 0.449, 0.359, 0.085),
-        roof(big ? 0.382 : 0.323, 0.41, 0.18, 0.052),
-      ]);
+      // Split cover shoulders protect the outer tubes. The gap gives a
+      // top-down view of the clips, thermal seals and staggered canisters.
+      for (const side of [-1, 1]) {
+        const roof = (x: number, y: number, dz: number, w: number, h: number) =>
+          rbox(x * bl, bh * y, z + side * bw * dz, bh * h, bw * w, 12, 3.08);
+        sloft(rc, kit.hull, [
+          roof(-0.373, 0.33, 0.179, 0.099, 0.108), roof(-0.222, 0.47, 0.251, 0.17, 0.129),
+          roof(-0.031, 0.519, 0.266, 0.197, 0.137), roof(0.191, 0.429, 0.259, 0.139, 0.112),
+          roof(big ? 0.348 : 0.291, 0.378, 0.211, 0.064, 0.049),
+        ]);
+        if (close) {
+          const dz = z + side * bw * 0.249;
+          for (const f of [-0.127, 0.008]) {
+            drum(rc, kit.joint, bl * f, bh * 0.612, dz - cell * 0.218, cell * 0.068, cell * 0.436, 10, 'z');
+          }
+          rc.strut(kit.metal, [-bl * 0.127, bh * 0.612, dz], [bl * 0.008, bh * 0.612, dz],
+            cell * 0.041, cell * 0.041, 8);
+        }
+      }
       if (id === 'incendiary') {
         capsule(rc, kit.hull2, -bl * 0.05, bh * 0.681, z, cell * 0.32, bl * 0.748);
         band(rc, kit.hazard, bl * 0.13, bh * 0.681, z, cell * 0.33, r * 0.09);
-      } else if (big || id === 'mlrs') {
-        for (const q of [-1, 1]) {
-          jacket(rc, kit.panel, -bl * 0.365, bl * 0.133, bh * 0.601, z + q * bw * 0.29, bh * 0.182, bw * 0.158, 0.64);
-        }
+
       }
     }
     for (let i = 0; i < rows; i++) for (let j = 0; j < cols; j++) {
@@ -525,7 +532,7 @@ export function carbine(C: WCtx): void {
   mechHousing(C, r * (sniper ? 1.8 : 1.5), r * spec.width, h, sniper ? 1.1 : 0.7);
   const { l, w, h: body } = C.mh!;
   const nb = Math.max(1, C.nb), cols = nb >= 4 ? 2 : Math.min(nb, 3), rows = nb >= 4 ? 2 : 1;
-  const R = C.bore * (scat ? 1.6 : 1), gap = Math.max(R * 3.25, r * spec.pitch);
+  const R = C.bore * (scat ? 1.48 : flak ? 0.87 : 0.916), gap = Math.max(R * 3.25, r * spec.pitch);
   if (nb > 1) {
     jacket(p, kit.hull2, -l * 0.12, l * 0.4, 0, 0, (rows - 1) * gap + 3.3 * R, (cols - 1) * gap + R * 4.5);
   }
@@ -533,7 +540,10 @@ export function carbine(C: WCtx): void {
     const y = (i - (rows - 1) / 2) * gap, z = (j - (cols - 1) / 2) * gap;
     const L = barrel(C, rc, { len: r * spec.reach, rad: R, x0: r * 0.1, y, z, sleeve: sniper || spec.feed === 'belt',
       cap: sniper ? 48 : 32, brake: spec.brake });
-    if (nb > 1) jacket(rc, kit.trim, l * 0.23, L * 0.45, y, z, R * 3.1, R * 3.18);
+    if (nb > 1) {
+      rc.lathe(kit.trim, [[R, 0], [R * 1.54, 0], [R * 1.42, L * 0.171],
+        [R * 1.04, L * 0.29], [R, L * 0.29]], [l * 0.22, y, z], 'x', 14);
+    }
     if (spec.brake === 'cone') {
       const x = L + r * 0.1;
       rc.lathe(kit.hull2, [[1.28*R,-2.7*R],[1.56*R,-2.7*R],[1.97*R,-0.26*R],[1.89*R,0],[1.18*R,0]], [x,y,z], 'x', 10);
@@ -545,12 +555,17 @@ export function carbine(C: WCtx): void {
       band(rc, kit.steel, L * 0.63, 0, 0, R * 2.17, R * 0.69, 12);
       drum(rc, kit.metal, L * 0.1, 0, R * 2.14, R * 0.49, L * 0.53, 8);
     } else if (C.mod.id === 'ac20') {
-      // A long box-section recuperator tucked over the tube and a side clip.
-      jacket(rc, kit.hull2, L * 0.07, L * 0.72, R * 0.73, 0, R * 3.75, R * 3.32, 0.68);
-      jacket(rc, kit.panel, L * 0.09, L * 0.49, R * 2.23, 0, R * 1.63, R * 2.76, 0.72);
-      drum(rc, kit.steel, L * 0.44, R * 1.94, 0, R * 0.56, L * 0.33, 10);
-      jacket(p, kit.trim, -l * 0.48, l * 0.26, 0, w, h * 0.47, w * 1.45);
-      jacket(p, kit.hull, -l * 0.57, l * 0.15, h * 0.15, w * 1.48, h * 0.86, w * 0.84);
+      // Rounded recuperator with a separate sprung guide rod.
+      sloft(rc, kit.hull2, [[0.082, 0.404, 2.04, 1.621], [0.339, 0.591, 1.997, 1.61],
+        [0.57, 0.289, 1.546, 1.272], [0.714, 0.152, 1.126, 1.041]]
+        .map(([x, y, h, w]) => rbox(x * L, y * R, 0, h * R, w * R, 12, 2.61)));
+      drum(rc, kit.panel, L * 0.113, R * 2.179, 0, R * 0.744, L * 0.374, 14);
+      drum(rc, kit.metal, L * 0.46, R * 1.953, 0, R * 0.421, L * 0.188, 12);
+      band(rc, kit.trim, L * 0.641, R * 1.213, 0, R * 1.192, R * 0.333, 12);
+      jacket(p, kit.trim, -l * 0.48, l * 0.26, 0, w, h * 0.41, w * 1.36);
+      sloft(p, kit.hull, [[-0.579, 0.042, 1.15, 0.247, 0.247], [-0.416, 0.113, 1.437, 0.39, 0.381],
+        [-0.056, 0.103, 1.414, 0.347, 0.348], [0.166, -0.044, 1.18, 0.225, 0.237]]
+        .map(([x, y, z, rh, rw]) => rbox(x * l, y * h, z * w, h * rh, w * rw, 12, 3.14)));
     }
     if (spec.feed === 'tube') {
       drum(rc, kit.hull2, r * 0.05, -1.76 * R, z, R * 0.72, L * 0.8, 10);
@@ -601,6 +616,37 @@ export function carbine(C: WCtx): void {
       p.cyl(kit.fitting, R * 0.4, R * 0.32, l * 0.33, [rear - l * 0.19, body * 0.42 + rise * 0.69, width * u], 'x', 7);
     }
   }
+  // Reciprocating feed slide exposed on the crown. Belt-fed actions
+  // shuttle across the receiver. On magazine-fed weapons the locking
+  // lug travels aft instead. The rails remain fixed on the trunnion.
+  const lateral = spec.feed === 'belt' || spec.feed === 'saddle' || spec.feed === 'drum';
+  const slideX = l * (lateral ? -0.045 : 0.044);
+  const slideY = Math.max(body * 0.718, (rows - 1) * gap / 2 + R * 1.67);
+  const sx = l * 0.16, sw = w * 0.311;
+  C.travel = lateral ? [0, 0, -w * 0.338] : [-l * 0.153, 0, 0];
+  cbox(p, kit.trim, slideX - (lateral ? 0 : sx * 0.5), slideY - body * 0.123, 0,
+    sx * (lateral ? 1.36 : 2.44), body * 0.252, sw * (lateral ? 3.1 : 1.34), body * 0.051);
+  for (const s of [-1, 1]) {
+    if (lateral) drum(p, kit.metal, slideX + s * sx * 0.551, slideY, -sw * 1.47,
+      body * 0.045, 2.94 * sw, 10, 'z');
+    else drum(p, kit.metal, slideX - sx * 1.59, slideY, s * sw * 0.599, body * 0.043, 2.21 * sx, 10);
+  }
+  const offset = lateral ? sw * 0.51 : 0;
+  cbox(C.action, kit.hull2, slideX, slideY + body * 0.044, offset, sx, body * 0.154, sw, body * 0.042);
+  drum(C.action, kit.joint, slideX - sx * 0.357, slideY + body * 0.115, offset, body * 0.069, sx * 0.714, 10);
+  if (geoDetail() >= 1) {
+    // Exposed cartridge shoulders disappear into the feed gate. Flanking
+    // tie bars carry the load across the split in the barrel jacket.
+    if (lateral) for (const q of [-0.81, -0.42]) {
+      C.action.cyl(kit.fitting, body * 0.081, body * 0.053, sx * 0.84,
+        [slideX - sx * 0.43, slideY + body * 0.072, offset + sw * q], 'x', 9);
+    }
+    for (const s of [-1, 1]) {
+      const z = s * w * 0.397;
+      drum(p, kit.joint, -l * 0.32, body * 0.396, z, body * 0.078, l * 0.466, 12);
+      ring(p, kit.trim, -l * 0.204, body * 0.396, z, body * 0.063, body * 0.105, l * 0.039, 10);
+    }
+  }
   if (flak) C.t.pitch.rotation.z = 0.5;
   C.t.shot = flak ? 'shell' : pd ? 'beam' : 'tracer';
   C.t.rate = flak ? 0.35 : pd ? 0.3 : sniper ? 2.0 : scat ? 0.5 : nb >= 4 ? 0.1 : C.tier === 1 ? 0.12 : 0.2;
@@ -644,26 +690,34 @@ export function artillery(C: WCtx): void {
         rc.strut(kit.steel, [0, -r * 0.09, s * r * 0.43], [L * 0.72, 0, s * R], r * 0.046, r * 0.03, 8);
       }
     } else {
-      const x = L * (xl ? 0.58 : 0.45);
-      jacket(rc, kit.panel, r * 0.24, x, 0, z, R * 4.27, R * 3.31, 0.83);
-      jacket(rc, kit.trim, x - L * 0.08, x + L * 0.026, 0, z, R * 4.22, R * 3.37);
-      if (xl) for (const s of [-1, 1]) {
-        drum(rc, kit.steel, L * 0.1, s * R * 2.05, z, R * 0.39, L * 0.5, 10);
-        drum(rc, kit.hull, L * 0.08, s * R * 2.05, z, R * 0.61, L * 0.28, 10);
+      // A cradle and two exposed guide cylinders under the barrel.
+      // The outer ram sleeves stay fixed as their bright stems telescope.
+      const run = xl ? 0.518 : 0.424;
+      sloft(C.p, kit.hull2, [[0.006, 1.81, 1.61], [0.16, 1.873, 1.626],
+        [run * 0.699, 1.733, 1.488], [run, 1.312, 1.224]]
+        .map(([x, h, w]) => rbox(x * L, 0, z, R * h, R * w, 16, 2.86)));
+      for (const s of [-1, 1]) {
+        const dz = z + s * R * 1.069;
+        drum(C.p, kit.hull, L * 0.086, -R * 1.468, dz, R * 0.442, L * 0.224, 14);
+        drum(rc, kit.joint, L * 0.231, -R * 1.468, dz, R * 0.229, L * (run - 0.149), 12);
+        rc.strut(kit.trim, [L * (run + 0.069), -R * 1.468, dz], [L * (run + 0.069), -R * 0.791, z + s * R * 0.542],
+          R * 0.367, R * 0.341, 12);
       }
-    }
-    // breech block: a layered block at the barrel root with a hot chamber window on its roof
-    cbox(rc, kit.hull2, r * 0.02, 0, z, r * 0.3, R * 3.0, R * 3.2, R * 0.4, undefined, 0.88);
-    cbox(rc, kit.hull, r * 0.05, R * 1.6, z, r * 0.22, R * 0.5, R * 2.6, R * 0.2, undefined, 0.8);
-    win(rc, kit, kit.hot, r * 0.05, R * 1.85, z, r * 0.12, R * 1.4, 'y', 1, R * 0.2);
-    if (!mortar) for (const s of [-1, 1]) {
-      // recoil cylinders above and below: round, a glowing band near the breech
-      const yy = R * 1.55 * s, x0 = r * 0.1 + L * 0.06;
-      drum(rc, kit.trim, x0, yy, z, R * 0.4, L * 0.3, 12);
-      drum(rc, kit.metal, x0 + L * 0.3, yy, z, R * 0.3, L * 0.1, 12);
-      ring(rc, kit.glow, x0 + L * 0.06, yy, z, R * 0.2, R * 0.46, R * 0.35, 12);
+      band(rc, kit.trim, L * (run + 0.069), 0, z, R * 1.346, R * 0.566, 14);
     }
   }
+  // The rear loading gate drops between fixed cheek guides on discharge.
+  const { l, h, w } = C.mh!;
+  const rear = -l * 0.718;
+  C.travel = [0, -h * (mortar ? 0.251 : 0.417), 0];
+  for (const s of [-1, 1]) {
+    cbox(C.p, kit.trim, rear + l * 0.06, -h * 0.118, s * w * 0.374,
+      l * 0.147, h * 0.869, w * 0.133, h * 0.049);
+    drum(C.p, kit.joint, rear, -h * 0.493, s * w * 0.329, h * 0.067, h * 0.826, 10, 'y');
+  }
+  cbox(C.action, kit.hull2, rear - h * 0.118, h * 0.136, 0, h * 0.271, h * 0.747, w * 0.675, h * 0.073);
+  drum(C.action, kit.joint, rear - h * 0.292, h * 0.134, 0, h * 0.236, h * 0.156, 14);
+  drum(C.action, kit.trim, rear - h * 0.339, h * 0.134, 0, h * 0.166, h * 0.074, 14);
   C.t.pitch.rotation.z = elevation;
   C.t.shot = 'shell';
   C.t.rate = mortar ? 1.4 : xl ? 3 : 2.4;
