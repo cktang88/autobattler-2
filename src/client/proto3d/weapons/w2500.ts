@@ -85,11 +85,11 @@ function rotaryCage(C: WCtx, ro: number, n: number, len: number) {
 
 export function rotary(C: WCtx): void {
   const { p, rc, sp, kit, r, y0 } = C;
-  const big = C.tier >= 4, n = Math.max(3, C.nb);
+  const big = C.mod.id === 'avenger', n = Math.max(3, C.nb);
   const h = r * 0.5;
   mechHousing(C, r * 1.5, r * 0.7, h, 0.6);
   C.t.pitch.position.set(r * 0.5, y0 + h * 0.55, 0);
-  const cr = r * (big ? 0.234 : 0.202), br = cr * Math.sin(Math.PI / n) * 0.69, len = C.D * (big ? 0.95 : 0.8), CR = cr + br;
+  const cr = r * (big ? 0.234 : 0.202), br = cr * Math.sin(Math.PI / n) * 0.69, len = C.D * (big ? 1.21 : 0.82), CR = cr + br;
   // breech block, power cells either side (rounded, a glowing charge window facing out), feed cables into the drum
   cbox(p, kit.trim, 0, 0, 0, r * 0.5, h * 0.85, r * 0.7, r * 0.06, undefined, 0.85);
   const dt = detail(C);
@@ -99,6 +99,17 @@ export function rotary(C: WCtx): void {
     if (!dt) capsule(p, kit.hull, -r * 0.02, h * 0.08, zc, R, r * 0.56, 'x', 14);
     win(p, kit, kit.plasma, -r * 0.02, h * 0.08, zc + s * R * 0.92, r * 0.26, R * 0.7, s > 0 ? 'z+' : 'z-', dt ? 0 : 1, R * 0.3);
     if (!dt) cable(p, kit.rubber, [r * 0.24, h * 0.2, zc * 0.9], [r * 0.32, CR * 0.7, s * CR * 0.55], r * 0.025, [0, h * 0.12, s * r * 0.03], 4);
+  }
+  if (big) {
+    // Split bearing rails straddle the seven-barrel pack on the heavy mount.
+    for (const s of [-1, 1]) {
+      jacket(rc, kit.hull2, r * 0.14, len * 0.69, 0, s * CR * 1.24, CR * 0.81, CR * 0.36);
+      jacket(rc, kit.panel, r * 0.21, len * 0.48, 0, s * CR * 1.38, CR * 0.56, CR * 0.27);
+    }
+    coil(rc, kit.trim, len * 0.64, 0, 0, CR * 1.04, CR * 1.23, r * 0.11);
+  } else {
+    // Short drive motor tucked under the six-barrel assembly.
+    drum(p, kit.hull2, r * 0.06, -CR * 0.83, 0, CR * 0.43, r * 0.65, 10);
   }
   rotaryFeed(C, CR);
   rotaryCage(C, CR * 1.11, n, len);
@@ -363,32 +374,91 @@ export function flame(C: WCtx): void {
 }
 
 // ---- pulse carbine (machine guns, autocannons, quad AA, scatterguns, flak, point defence, sniper) -----------------
+// Geometry is authored in ring radii. Feed type determines the silhouette of
+// the receiver. Barrel spacing is an independent minimum for the moving slide.
+type Feed = 'belt' | 'drum' | 'tray' | 'hopper' | 'saddle' | 'tube' | 'optic';
+interface Action {
+  feed: Feed; reach: number; width: number; pitch: number;
+  brake: 'slot' | 'cone' | 'flash' | 'block' | 'none';
+}
+const actions: Record<string, Action> = {
+  mg:         { feed: 'belt',   reach: 1.84, width: 0.57, pitch: 0,    brake: 'flash' },
+  twinmg:     { feed: 'saddle', reach: 1.68, width: 0.82, pitch: 0.35, brake: 'flash' },
+  hmg:        { feed: 'drum',   reach: 2.19, width: 0.7,  pitch: 0,    brake: 'slot' },
+  shotgun:    { feed: 'tube',   reach: 1.27, width: 0.65, pitch: 0,    brake: 'none' },
+  flechette:  { feed: 'tray',   reach: 1.64, width: 0.84, pitch: 0,    brake: 'cone' },
+  ac20:       { feed: 'tray',   reach: 2.31, width: 0.74, pitch: 0,    brake: 'slot' },
+  autocannon: { feed: 'belt',   reach: 2.41, width: 0.68, pitch: 0,    brake: 'block' },
+  twin30:     { feed: 'drum',   reach: 2.13, width: 0.83, pitch: 0.47, brake: 'slot' },
+  ac40:       { feed: 'hopper', reach: 2.69, width: 0.75, pitch: 0,    brake: 'block' },
+  quad20:     { feed: 'saddle', reach: 1.86, width: 0.86, pitch: 0.58, brake: 'flash' },
+  sniper:     { feed: 'optic',  reach: 3.72, width: 0.56, pitch: 0,    brake: 'block' },
+  flak:       { feed: 'drum',   reach: 1.96, width: 0.74, pitch: 0,    brake: 'cone' },
+  heavyflak:  { feed: 'hopper', reach: 2.14, width: 0.94, pitch: 0.36, brake: 'slot' },
+  skyfortress:{ feed: 'tray',   reach: 2.47, width: 0.91, pitch: 0.56, brake: 'block' },
+};
+
 export function carbine(C: WCtx): void {
   const { p, rc, kit, r } = C;
   const v = C.mod.visual, sniper = v === 'sniper', flak = v === 'flak', pd = v === 'pointdef', scat = v === 'shotgun';
+  const spec = actions[C.mod.id] ?? actions.mg;
   const h = r * (flak ? 0.55 : 0.5);
-  const top = mechHousing(C, r * (sniper ? 1.8 : 1.5), r * (scat ? 0.7 : 0.62), h, sniper ? 1.1 : 0.7) - C.y0;
-  const { l, w, lv } = C.mh!;
+  mechHousing(C, r * (sniper ? 1.8 : 1.5), r * spec.width, h, sniper ? 1.1 : 0.7);
+  const { l, w, h: body } = C.mh!;
   const nb = Math.max(1, C.nb), cols = nb >= 4 ? 2 : Math.min(nb, 3), rows = nb >= 4 ? 2 : 1;
-  const R = C.bore * (scat ? 1.6 : 1), gap = Math.max(R * 3.2, r * 0.2);
-  const len = C.D * (sniper ? 2.4 : scat ? 0.75 : flak ? 1.3 : 1.1);
-  for (let i = 0; i < rows; i++) for (let j = 0; j < cols; j++) {
-    barrel(C, rc, { len, rad: R, x0: r * 0.1, y: (i - (rows - 1) / 2) * gap, z: (j - (cols - 1) / 2) * gap, sleeve: sniper, cap: sniper ? 44 : 18,
-      brake: flak ? 'slot' : scat ? 'none' : sniper ? 'block' : 'flash' });
+  const R = C.bore * (scat ? 1.6 : 1), gap = Math.max(R * 3.25, r * spec.pitch);
+  if (nb > 1) {
+    jacket(p, kit.hull2, -l * 0.12, l * 0.4, 0, 0, (rows - 1) * gap + 3.3 * R, (cols - 1) * gap + R * 4.5);
   }
-  if (sniper) {
-    // long optic on a raised mount: the precision rifle's signature
-    scope(rc, kit, r * 0.4, R * 2.4 + r * 0.14, 0, r * 0.075, r * 0.95, kit.rail);
-  } else if (flak) {
-    // ammo hopper on the receiver roof: a layered block with a hot feed window
-    const hy = top * 0.62 + r * 0.1;
-    cbox(p, kit.hull2, -l * 0.25, hy, w * 0.2, r * 0.42, r * 0.2, r * 0.3, r * 0.04, undefined, 0.85);
-    cbox(p, kit.hull, -l * 0.22, hy + r * 0.12, w * 0.2, r * 0.3, r * 0.06, r * 0.26, r * 0.02);
-    win(p, kit, kit.hot, -l * 0.25, hy, w * 0.2 + r * 0.15, r * 0.24, r * 0.08, 'z+', 1, r * 0.03);
-  } else if (lv) {
-    // power cell under the barrel root: a rounded cell with a glowing charge window
-    capsule(p, kit.hull, -l * 0.1, -h * 0.35, w * 0.55, r * 0.09, r * 0.5, 'x', 12);
-    win(p, kit, kit.plasma, -l * 0.1, -h * 0.35, w * 0.55 + r * 0.085, r * 0.22, r * 0.06, 'z+', 1, r * 0.03);
+  for (let i = 0; i < rows; i++) for (let j = 0; j < cols; j++) {
+    const y = (i - (rows - 1) / 2) * gap, z = (j - (cols - 1) / 2) * gap;
+    const L = barrel(C, rc, { len: r * spec.reach, rad: R, x0: r * 0.1, y, z, sleeve: sniper || spec.feed === 'belt',
+      cap: sniper ? 48 : 32, brake: spec.brake });
+    if (nb > 1) jacket(rc, kit.trim, l * 0.23, L * 0.45, y, z, R * 3.1, R * 3.18);
+    if (spec.brake === 'cone') {
+      const x = L + r * 0.1;
+      rc.lathe(kit.hull2, [[1.28*R,-2.7*R],[1.56*R,-2.7*R],[1.97*R,-0.26*R],[1.89*R,0],[1.18*R,0]], [x,y,z], 'x', 10);
+    }
+    if (spec.feed === 'tube') {
+      drum(rc, kit.hull2, r * 0.05, -1.76 * R, z, R * 0.72, L * 0.8, 10);
+      jacket(rc, kit.trim, L * 0.58, L * 0.73, -R * 0.72, z, R * 3.75, R * 2.64);
+    }
+  }
+  // Feed mechanisms move in elevation, while only the breech and tube recoil.
+  const rear = -l * 0.29;
+  if (spec.feed === 'optic') {
+    const y = R * 2.4 + r * 0.14;
+    jacket(rc, kit.trim, r * 0.21, r * 0.96, y * 0.61, 0, y * 0.7, r * 0.15);
+    scope(rc, kit, r * 0.4, y, 0, r * 0.075, r * 0.95, kit.glass);
+    cbox(rc, kit.hull2, r * 1.32, -R * 1.13, 0, r * 1.6, R * 0.7, R * 1.9);
+  } else if (spec.feed === 'drum' || spec.feed === 'belt' || spec.feed === 'saddle') {
+    const rad = r * (flak ? 0.32 : 0.226);
+    for (const s of nb > 1 ? [-1, 1] : [1]) {
+      const z = s * (w * 0.82 + rad * 0.35);
+      jacket(p, kit.trim, rear - l * 0.21, rear + l * 0.26, 0, z * 0.55, rad * 1.4, Math.abs(z));
+      if (spec.feed === 'drum') {
+        drum(p, kit.hull, rear, 0, z - rad * 0.47, rad, rad * 0.94, 14, 'z');
+        for (const [rr, off] of [[0.82, 0.47], [0.34, 0.57]]) {
+          p.cyl(rr > 0.5 ? kit.trim : kit.steel, rad * rr, rad * rr * 0.91, rad * 0.13,
+            [rear, 0, z + s * rad * off], s > 0 ? 'z' : '-z', 12);
+        }
+      } else {
+        jacket(p, kit.hull2, -l * 0.6, l * 0.08, 0, z, rad * 1.96, rad * 1.48);
+        jacket(p, kit.panel, -l * 0.58, -l * 0.16, rad * 0.86, z, rad * 0.48, rad * 1.46);
+        if (geoDetail() >= 1) for (let i = 0; i < 6; i++) {
+          const f = i / 5;
+          p.cyl(kit.fitting, r * 0.037, r * 0.027, r * 0.25, [-r * 0.13, rad * (0.56 + 0.73 * Math.sin(f * Math.PI)), z * (1 - f * 0.68)], 'x', 6);
+        }
+      }
+    }
+  } else if (spec.feed !== 'tube') {
+    const tall = spec.feed === 'hopper', rise = body * (tall ? 0.9 : 0.46);
+    const width = w * (tall ? 0.58 : 1.28);
+    jacket(p, kit.trim, rear - l * 0.18, rear + l * 0.22, body * 0.39, 0, rise + body * 0.21, width);
+    jacket(p, kit.panel, rear - l * 0.21, rear + l * 0.17, body * 0.42 + rise * 0.4, 0, rise * 0.64, width * 1.08);
+    if (geoDetail() >= 1) for (const u of [-0.3, 0, 0.3]) {
+      p.cyl(kit.fitting, R * 0.4, R * 0.32, l * 0.33, [rear - l * 0.19, body * 0.42 + rise * 0.69, width * u], 'x', 7);
+    }
   }
   if (flak) C.t.pitch.rotation.z = 0.5;
   C.t.shot = flak ? 'shell' : pd ? 'beam' : 'tracer';
