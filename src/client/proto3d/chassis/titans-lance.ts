@@ -61,20 +61,19 @@ function lance(c: ChassisCtx): ChassisOut {
     // corners of the tracked carriage. Aircraft and walkers have no spades.
     if (!stance.legs && c.mob.kind !== 'air') both((s) => {
       const anchor: V3 = [-3.08*kx, dy-.37*k, s*1.33*kz];
-      const pad: V3 = [-5.643*kx, y1-.18*k, s*4.186*kz];
+      const pad: V3 = [-6.078*kx,y1-.18*k,s*3.141*kz];
       beam(b,kit.armor2,anchor,pad,.42*k,.56*k);
-      piston(b,kit,[-2.76*kx,dy-.19*k,s*1.62*kz],[-5.554*kx,y1+.04*k,s*4.171*kz],.132*k,.59,fine);
-      // Outboard recoil shoes and raked telescopic sleeves. Leave the space
-      // between the spade and the counterweight open at full elevation.
-      mantle(b,kit.armor,[[-5.492,-.137,4.018,.266,.258],[-4.841,.068,3.362,.424,.441],
-        [-4.153,.228,2.652,.386,.382],[-3.378,.389,1.737,.24,.272]],k,y1,s);
-      mantle(b,kit.shell,[[-6.085,-.231,4.047,.228,.681],[-5.923,-.167,4.128,.334,.776],
-        [-5.478,-.198,4.133,.286,.461],[-5.283,-.186,3.877,.185,.258]],k,y1,s);
-      mantle(b,kit.armor2,[[-6.351,-.263,4.541,.247,.338],[-5.931,-.183,4.236,.447,.624],
-        [-5.061,.026,3.647,.377,.54],[-4.485,.144,3.389,.212,.224]],k,y1,s);
-      mantle(b,kit.armor,[[-5.941,.198,4.375,.132,.361],[-5.463,.244,4.044,.189,.417],
-        [-4.672,.306,3.462,.181,.315],[-4.132,.339,2.723,.121,.167]],k,y1,s);
-      b.cylb(kit.joint,.204*k,.782*k,.062*k,[-5.68*kx,y1-.116*k,s*4.013*kz],s>0?'z':'-z',16);
+      piston(b,kit,[-2.76*kx,dy-.19*k,s*1.62*kz],[-6.102*kx,y1+.04*k,s*3.174*kz],.132*k,.59,fine);
+      // Sweep the shoes aft, staying inside six cells across even deployed.
+      mantle(b,kit.armor,[[-6.04,-.137,3.117,.266,.258],[-5.159,.068,2.676,.424,.441],
+        [-4.153,.228,2.254,.386,.382],[-3.378,.389,1.737,.24,.272]],k,y1,s);
+      mantle(b,kit.shell,[[-6.518,-.231,3.141,.228,.454],[-6.221,-.167,3.114,.334,.542],
+        [-5.782,-.198,3.078,.286,.461],[-5.354,-.186,2.828,.185,.258]],k,y1,s);
+      mantle(b,kit.armor2,[[-6.761,-.263,3.408,.247,.294],[-6.327,-.183,3.157,.447,.552],
+        [-5.172,.026,2.713,.377,.54],[-4.485,.144,2.416,.212,.224]],k,y1,s);
+      mantle(b,kit.armor,[[-6.121,.198,3.28,.132,.361],[-5.641,.244,3.095,.189,.417],
+        [-4.672,.306,2.574,.181,.315],[-4.132,.339,2.182,.121,.167]],k,y1,s);
+      b.cylb(kit.joint,.204*k,.664*k,.062*k,[-6.061*kx,y1-.116*k,s*3.048*kz],s>0?'z':'-z',16);
       block(b,kit.mech,pad[0],pad[1]-.17*k,pad[2],.71*k,.65*k,.29*k,{top:[.7,.75],ch:.07*k});
     });
     // flown (grav lifters / jets): outrigger lift nacelles off the carriage deck's diagonals

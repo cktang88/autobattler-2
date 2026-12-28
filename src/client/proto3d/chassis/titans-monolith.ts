@@ -135,16 +135,16 @@ function monolith(c: ChassisCtx): ChassisOut {
   // A plough in two hinged halves rides ahead of the drive pods. The
   // diagonal trusses leave an open trench behind the flared deflectors.
   both(s => {
-    mantle(b,kit.mech,[[1.3,.381,4.36,.225,.191],[2.261,.431,3.768,.444,.422],
+    mantle(b,kit.mech,[[1.3,.381,4.119,.225,.191],[2.261,.431,3.768,.444,.422],
       [3.556,.307,2.47,.59,.646],[4.682,.246,.834,.523,.679],[4.956,.14,.228,.344,.206]],k,yt,s);
-    mantle(b,kit.armor,[[1.012,.395,4.449,.343,.135],[1.862,.387,4.246,.608,.361],
+    mantle(b,kit.armor,[[1.012,.395,4.177,.343,.135],[1.862,.387,3.975,.608,.361],
       [3.448,.398,2.934,.693,.542],[4.746,.347,.941,.752,.696],[5.067,.187,.341,.476,.291]],k,yt,s);
-    mantle(b,kit.shell,[[1.613,.899,4.292,.093,.176],[2.527,.971,3.728,.157,.287],
+    mantle(b,kit.shell,[[1.613,.899,4.043,.093,.176],[2.527,.971,3.728,.157,.287],
       [3.418,.914,2.966,.174,.344],[4.283,.94,1.598,.146,.348],[4.851,.799,.631,.159,.271]],k,yt,s);
-    mantle(b,kit.joint,[[1.274,-.22,4.569,.127,.157],[2.611,-.265,3.981,.136,.272],
+    mantle(b,kit.joint,[[1.274,-.22,4.171,.127,.157],[2.611,-.265,3.953,.136,.272],
       [3.671,-.312,2.989,.141,.28],[4.873,-.342,1.156,.149,.383],[5.174,-.258,.241,.12,.193]],k,yt,s);
     piston(b,kit,[2.677*kx,yt+.564*k,s*.848*kz],[4.389*kx,yt+.209*k,s*1.292*kz],.183*k,.62,fine);
-    b.cylb(kit.mech,.218*k,1.149*k,.029*k,[1.968*kx,yt+.326*k,s*3.249*kz],s>0?'z':'-z',20);
+    b.cylb(kit.mech,.218*k,1.023*k,.029*k,[1.968*kx,yt+.326*k,s*3.249*kz],s>0?'z':'-z',20);
   });
   // Recess the powerpack exhausts into the fixed rear quarter pods.
   // Even at full broadside the waist clears the top of each shroud.
@@ -152,15 +152,15 @@ function monolith(c: ChassisCtx): ChassisOut {
     const z = s*2.63*kz;
     // Vent to either side of the column astern. The ceramic lip shields
     // the actuator as the trunk turns out through the aft drive cover.
-    mantle(b,kit.mech,[[-4.491,.367,3.885,.242,.285],[-4.029,.391,3.541,.414,.461],
+    mantle(b,kit.mech,[[-4.661,.367,3.679,.242,.285],[-4.162,.391,3.392,.414,.461],
       [-3.47,.441,3.053,.497,.538],[-2.971,.449,2.866,.419,.417]],k,yt,s);
-    mantle(b,kit.armor,[[-4.227,.537,3.851,.251,.408],[-3.846,.641,3.757,.446,.653],
-      [-3.272,.793,3.446,.551,.592],[-2.64,.913,3.075,.432,.397],[-1.911,.991,2.855,.214,.264]],k,yt,s);
-    mantle(b,kit.shell,[[-4.19,.617,4.286,.122,.171],[-3.401,.93,4.012,.231,.241],
+    mantle(b,kit.armor,[[-4.392,.537,3.645,.251,.408],[-3.974,.641,3.523,.446,.653],
+      [-3.272,.793,3.331,.551,.592],[-2.64,.913,3.075,.432,.397],[-1.911,.991,2.855,.214,.264]],k,yt,s);
+    mantle(b,kit.shell,[[-4.35,.617,4.041,.122,.171],[-3.401,.93,3.868,.231,.241],
       [-2.359,1.032,3.436,.148,.161]],k,yt,s);
-    recessPanel(b,kit,frame([-3.341*kx,yt+1.341*k,s*3.442*kz],[-.166,1,0]),.729*k,.508*k,.115*k,{slats:5,frame:kit.joint});
-    b.cylb(kit.joint,.331*k,.519*k,.051*k,[-4.067*kx,yt+.378*k,s*3.938*kz],'-x',16);
-    b.cylb(kit.mech,.252*k,.048*k,.018*k,[-4.573*kx,yt+.378*k,s*3.938*kz],'-x',16);
+    recessPanel(b,kit,frame([-3.341*kx,yt+1.341*k,s*3.327*kz],[-.166,1,0]),.729*k,.508*k,.115*k,{slats:5,frame:kit.joint});
+    b.cylb(kit.joint,.331*k,.519*k,.051*k,[-4.237*kx,yt+.378*k,s*3.736*kz],'-x',16);
+    b.cylb(kit.mech,.252*k,.048*k,.018*k,[-4.743*kx,yt+.378*k,s*3.736*kz],'-x',16);
     block(b, kit.trim, -3.46*kx, yt+.16*k, z, .73*kx, 1.28*kz, .98*k,
       {top:[.8,.87], ch:.14*k, bev:.05*k});
     for (const dz of [-.27,.27]) {
