@@ -166,7 +166,7 @@ export function rotary(C: WCtx): void {
   C.acc = true;
   rotaryDrive(C, big);
   const cr = r * (big ? 0.254 : 0.209), br = cr * Math.sin(Math.PI / n) * 0.597;
-  const len = C.D * (big ? 1.21 : 0.82), face = r * 0.42;
+  const len = C.D * (big ? 1.37 : 0.82), face = r * 0.42;
   const sweep = cr + br * 1.28;
   // The pitch supports clear the moving assembly. A machined sleeve
   // slides through the bearing with a bright length exposed at rest.

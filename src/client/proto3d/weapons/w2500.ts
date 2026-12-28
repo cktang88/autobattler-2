@@ -137,7 +137,7 @@ function beamDirector(C: WCtx, L: number, z: number, a: number) {
 export function cradle(C: WCtx): void {
   if (C.mod.id !== 'annihilator') return plasmaInjector(C);
   const { kit, r, y0 } = C;
-  const h = r * 0.6, L = r * 2.93, cr = r * 0.178, count = 4;
+  const h = r * 0.6, L = r * 3.68, cr = r * 0.181, count = 4;
   mechHousing(C, r * 1.6, r * 0.72, h, 0.7);
   C.travel = [-r * 0.19, 0, 0];
   C.t.pitch.position.set(r * 0.4, y0 + h * 0.55, 0);
@@ -170,8 +170,8 @@ const ordnance: Record<string, [number, number, number, number]> = {
   firebomb:   [1.45, 1.74, 0, 0.83],
   howitzer:   [3.38, 1.03, 0, 0.45],
   barrage:    [2.27, 0.92, 0.47, 0.56],
-  clusterhow: [2.77, 1.1, 0.67, 0.54],
-  doomsday:   [3.86, 1.21, 0.83, 0.41],
+  clusterhow: [3.11, 1.1, 0.67, 0.54],
+  doomsday:   [4.83, 1.21, 0.83, 0.41],
 };
 export function artillery(C: WCtx): void {
   const { rc, kit, r } = C;
@@ -378,7 +378,7 @@ export function railDriver(C: WCtx): void {
   const axis = twin ? bore * 1.95 : 0;
   const a = Math.min(bore, r * (twin ? 0.114 : 0.135));
   const rifle = C.mod.id === 'lightrail';
-  const end = r * (xl ? 4.14 : rifle ? 2.74 : 3.49);
+  const end = r * (xl ? 5.14 : rifle ? 2.74 : 3.49);
   const base = l * 0.34;
   const pack = Math.max(w * 0.54, axis + a * 1.24);
   // A narrow stepped mantlet telescopes out of a broader faceted receiver.
