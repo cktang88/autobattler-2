@@ -558,7 +558,7 @@ export class FieldView3D implements BattleView {
     this.renderer.setPixelRatio(this.dprNow);
     this.controls = new CameraControls(this.cam, canvas, opts?.interactive !== false);
     this.cam.setAspect(this.ay);
-    this.cam.ayFn = (z) => Math.sin(pitchAt(z));
+    this.cam.ayFn = (z) => Math.sin(pitchAt(z, !!this.battle));
     try { setPanFlip(viewerSide === 1); } catch { /* audio optional */ }
 
     // sun up-left and a little BEHIND the field as the viewer sees it: lit tops and left flanks, darker faces toward the
@@ -612,7 +612,7 @@ export class FieldView3D implements BattleView {
   setTilt(on: boolean): void {
     if (on === this.tiltOn) return;
     this.tiltOn = on;
-    this.cam.ayFn = on ? (z) => Math.sin(pitchAt(z)) : null;
+    this.cam.ayFn = on ? (z) => Math.sin(pitchAt(z, !!this.battle)) : null;
     this.cam.setAspect(this.ay);
   }
   get mapTheme(): MapTheme { return this.map; }
@@ -646,7 +646,7 @@ export class FieldView3D implements BattleView {
     this.cam.setFitPadY(ready ? BAKED_FIT_PAD : 0);
     this.setSun(ready && map.baked ? map.baked.sun : DEFAULT_SUN);
     // atmospheric haze: distance fog toward a light sky-tinted version of the map's void colour (also the background)
-    const haze = new THREE.Color(map.void).lerp(new THREE.Color('#a7b6c4'), 0.5);
+    const haze = new THREE.Color({ basin: '#e2baa0', steppe: '#aac8e1', plains: '#abc4c2', bastion: '#abc6da' }[map.id]);
     this.scene.background = haze;
     if (this.scene.fog) (this.scene.fog as THREE.Fog).color.copy(haze);
     this.fx.setGround([clamp(map.ramp[1][0] / 255 * 0.9, 0, 1), clamp(map.ramp[1][1] / 255 * 0.9, 0, 1), clamp(map.ramp[1][2] / 255 * 0.9, 0, 1)]);
@@ -769,11 +769,11 @@ export class FieldView3D implements BattleView {
    *  viewer's side at ELEV, at the distance where one cell spans k CSS px across the centre. Cached per state. */
   private placeCamera(): void {
     const c = this.cam, k = c.k;
-    const a = this.camAt, tilt = this.tiltOn ? 1 : 0;
+    const a = this.camAt, tilt = this.tiltOn ? (this.battle ? 2 : 1) : 0;
     if (a[0] === c.cx && a[1] === c.cy && a[2] === k && a[3] === this.cssW && a[4] === this.cssH && a[5] === tilt && a[6] === this.viewerSide && a[7] === c.yaw) return;
     a[0] = c.cx; a[1] = c.cy; a[2] = k; a[3] = this.cssW; a[4] = this.cssH; a[5] = tilt; a[6] = this.viewerSide; a[7] = c.yaw;
     const t = this.toVisual(c.cx, c.cy); // symmetric: visual centre -> world centre
-    const e = this.tiltOn ? pitchAt(k / c.minK) : Math.PI / 2 - 1e-3;
+    const e = this.tiltOn ? pitchAt(k / c.minK, !!this.battle) : Math.PI / 2 - 1e-3;
     const s = this.viewerSide === 1 ? -1 : 1;
     const D = this.cssH / (2 * k * Math.tan((FOV * Math.PI) / 360));
     this.camera.aspect = this.cssW / Math.max(1, this.cssH);
@@ -846,7 +846,9 @@ export class FieldView3D implements BattleView {
     const fog = this.scene.fog as THREE.Fog | null;
     if (fog) {
       const D = this.cssH / (2 * k * Math.tan((FOV * Math.PI) / 360));
-      fog.near = D * 0.8; fog.far = D * 3.2;
+      const close = this.battle && this.tiltOn ? clamp((k / c.minK - 2) / 6, 0, 1) : 0;
+      fog.near = D * .85;
+      fog.far = lerp(D * 3.2, D + 91, close);
     }
     const hw = this.cssW / (2 * k), hh = this.cssH / (2 * k * this.ayNow);
     this.shake.setView(t.x, t.y, Math.hypot(hw, hh), k / c.minK);
@@ -864,7 +866,7 @@ export class FieldView3D implements BattleView {
       const o = this.ray.ray.origin, d = this.ray.ray.direction;
       for (const h of [0, 2.2]) {
         // rays above the horizon (never at these pitches) stop at the far haze
-        const t = d.y < -1e-3 ? Math.min((h - o.y) / d.y, cam.far) : cam.far;
+        const t = d.y < -1e-3 ? clamp((h - o.y) / d.y, 0, cam.far) : cam.far;
         pts[n++] = clamp(o.x + d.x * t, -20, FIELD_W + 20);
         pts[n++] = h;
         pts[n++] = clamp(o.z + d.z * t, -20, FIELD_H + 20);
@@ -1174,8 +1176,15 @@ export class FieldView3D implements BattleView {
 
   /** true if a ground point is far enough outside the viewport that nothing of a unit there can be seen */
   private offscreen(x: number, y: number, margin: number): boolean {
-    const p = this.worldToScreen(x, y), m = margin * this.cam.k;
-    return p.x < -m || p.x > this.cssW + m || p.y < -m * this.ayNow - 60 || p.y > this.cssH + m * this.ayNow + 60;
+    // Test in view space, before dividing by depth. At low angles points
+    // behind the camera otherwise wrap around and submit entire formations.
+    this.placeCamera();
+    const p = this.v3.set(x, 0, y).applyMatrix4(this.camera.matrixWorldInverse);
+    const depth = -p.z;
+    if (depth + margin < this.camera.near) return true;
+    const half = Math.max(0,depth) * Math.tan(FOV * Math.PI / 360);
+    return Math.abs(p.x) > half * this.camera.aspect + margin * 1.5 ||
+      Math.abs(p.y) > half + margin * 1.1 + 60 / this.cam.k;
   }
 
   private poseUnit(u: SimUnit, v: UView, dt: number): void {
@@ -1214,8 +1223,8 @@ export class FieldView3D implements BattleView {
     if (!enemyCloak && (u.design.mobility === 'treads' || u.design.mobility === 'megatracks' || u.design.mobility === 'halftrack')) {
       v.axle = this.ruts.stamp(v.axle, x, y, ang, rig.W);
     } else v.axle = undefined;
-    // heavy ground units (size >= 3, on tracks / wheels / legs) kick up a little sandy dust behind them while moving
-    if (rig.S >= 3 && !u.flying && dt > 1e-4 && dist > 1e-4 && !NO_DUST.has(u.design.mobility)) {
+    // ground units (size >= 2, on tracks / wheels / legs) kick up a little sandy dust behind them while moving
+    if (rig.S >= 2 && !u.flying && dt > 1e-4 && dist > 1e-4 && !NO_DUST.has(u.design.mobility)) {
       const k = clamp(dist / dt / 1.2, 0, 1); // heavies crawl: ~1.2 cells/s = full
       v.dustAcc = (v.dustAcc ?? 0) + dt * (4 + 3 * rig.S) * k * this.fx.lod;
       const ca = Math.cos(ang), sa = Math.sin(ang);
@@ -1258,7 +1267,9 @@ export class FieldView3D implements BattleView {
     rig.update(dt);
     v.posed = true;
     // cloaked: our own reads as a ghost; an enemy's is a near-invisible shimmer of bent air (never fully invisible)
-    this.layer.submit(rig, enemyCloak ? 'shimmer' : ext.cloaked ? 'cloak' : 'normal');
+    const depth = -this.v3.set(x,h,y).applyMatrix4(this.camera.matrixWorldInverse).z;
+    const projected = this.cssH / (2 * Math.tan(FOV * Math.PI / 360) * Math.max(.1,depth));
+    this.layer.submit(rig, enemyCloak ? 'shimmer' : ext.cloaked ? 'cloak' : 'normal', projected < 26 ? true : undefined);
     if (enemyCloak) return; // no status effects (fire, frost, sparks) to give it away
 
     // status effects
