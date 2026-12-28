@@ -58,8 +58,9 @@ export const unitScale = (S: number) => unitK(S) * (S > 2 ? 1 + 0.22 * (S - 2) :
 
 /** `cls` overrides the size class (a utility shrunk to a smaller hardpoint, same rule as the 2D art's weaponsize). */
 /** `mainL` (cells) asks the unit's main gun for a hull-proportioned barrel (units3d picks the main gun). */
-export function buildTurret(mod: ModuleDef, S: number, kit: Kit, fixed = false, cls?: MountClass, mainL = 0): Turret {
-  const kS = unitScale(S);
+export function buildTurret(mod: ModuleDef, S: number, kit: Kit, fixed = false, cls?: MountClass, mainL = 0, fit = 1): Turret {
+  // Size at construction so recoil, pitch, muzzles and socket measurements use one frame.
+  const kS = unitScale(S) * fit;
   const ov = cls && cls !== mod.mount ? cls : undefined;
   const D = weaponD(mod, ov) * kS;
   const r = D / 2;

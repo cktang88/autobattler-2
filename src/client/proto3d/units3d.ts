@@ -5,11 +5,11 @@
 
 import * as THREE from 'three';
 import { CHASSIS_BY_ID, MODULE_BY_ID, MOBILITY_BY_ID } from '../../shared/parts.ts';
-import { mountOffsets } from '../../shared/mountgeo.ts';
+import { mountOffsets, weaponOrder } from '../../shared/mountgeo.ts';
 import type { Design } from '../../shared/types.ts';
 import { makeKit, rng } from './materials.ts';
 import { AUTO_DRESS, autoDress } from './chassis/hs-kit.ts';
-import { buildTurret, type Turret } from './weapons3d.ts';
+import { buildTurret, unitScale, type Turret } from './weapons3d.ts';
 import { CLASS_RANK, weaponD } from '../render/weaponsize.ts';
 import { Bld } from './geo.ts';
 import './chassis/index.ts';
@@ -77,28 +77,41 @@ export function buildUnit(design: Design, team: 0 | 1): Unit3D {
   const kit = makeKit(team, fin.hull);
   // a utility in a smaller hardpoint than its class is drawn at the slot's size (as the 2D art does)
   const slotCls = (mod: NonNullable<(typeof mods)[number]>, i: number) => { const sl = ch.mounts[i]; return sl && mod.kind !== 'weapon' && CLASS_RANK[mod.mount] > CLASS_RANK[sl] ? sl : undefined; };
-  // the unit's main gun (biggest cannon / autocannon housing on a ground unit) gets a hull-proportioned barrel: real
-  // tank guns run ~0.75 x hull length; walkers carry theirs on an arm or shoulder, so shorter
-  const LEGGED = new Set(['legs', 'spider', 'jumpjets', 'titanlegs']);
-  let main = -1;
-  if (!flying) mods.forEach((m, i) => {
-    if (!m || (m.visual !== 'cannon' && m.visual !== 'gun') || slotCls(m, i)) return;
-    if (main < 0 || weaponD(m) > weaponD(mods[main]!)) main = i;
+  const main = flying ? -1 : weaponOrder(mods)[0] ?? -1;
+  const primary = mods.map(m => !!m && m === mods[main]);
+  const mainL = L * (['legs', 'spider', 'jumpjets', 'titanlegs'].includes(mob.id) ? 0.62 : 1);
+  // Allocate space before modelling the deck. Give matched guns the same barrel length
+  // and housing, keep auxiliary gear compact and leave clearance around the rotating ring.
+  const radii = mods.map((m, i) => m ? weaponD(m, slotCls(m, i)) * unitScale(S) / 2 : 0);
+  const fit = mods.map((m, i) => {
+    if (!m || flying || m.projectile === 'melee') return 1;
+    if (m.kind !== 'weapon') return main < 0 ? 0.9 : 0.7;
+    if (!primary[i]) return 0.94;
+    const max = S === 1 ? 1.14 : S >= 4 ? 1.2 : 1.34;
+    return Math.min(max, Math.max(1, W * 0.235 / radii[i]));
   });
-  const mainL = L * (LEGGED.has(mob.id) ? 0.62 : 1);
-  const tur = mods.map((mod, i) => (mod ? buildTurret(mod, S, makeKit(team, fin.turret[i] ?? fin.hull), flying, slotCls(mod, i), i === main ? mainL : 0) : null));
-  // calibre-true housings can outgrow tightly packed hardpoints (four M guns down a land-train spine, twin dorsal
-  // mounts on a small pod): shrink both housings of an overlapping ground pair until their rings just clear (>= 72%)
   if (!flying) {
-    const sc = tur.map(() => 1);
-    for (let i = 0; i < tur.length; i++) for (let j = i + 1; j < tur.length; j++) {
-      const a = tur[i], b = tur[j], pa = offs[i], pb = offs[j];
-      if (!a || !b || !pa || !pb) continue;
-      const d = Math.hypot(pa.x - pb.x, pa.y - pb.y), want = 0.95 * (a.r + b.r);
-      if (d < want) { const k = Math.max(0.72, d / want); sc[i] = Math.min(sc[i], k); sc[j] = Math.min(sc[j], k); }
+    // Every collar extends to ~1.3x the housing. First surrender spare space
+    // on the secondary, then reduce the pair together if still constrained.
+    for (let i = 0; i < mods.length; i++) for (let j = i + 1; j < mods.length; j++) {
+      const a = offs[i], b = offs[j];
+      if (!radii[i] || !radii[j] || !a || !b) continue;
+      const room = Math.hypot(a.x - b.x, a.y - b.y) / 1.3;
+      if (primary[i] !== primary[j]) {
+        const [p, q] = primary[i] ? [i, j] : [j, i];
+        const free = room - radii[p] * fit[p];
+        fit[q] = Math.min(fit[q], Math.max(0.65, free / radii[q]));
+      }
+      const ratio = room / (radii[i] * fit[i] + radii[j] * fit[j]);
+      if (ratio < 1) { fit[i] *= ratio; fit[j] *= ratio; }
     }
-    tur.forEach((tu, i) => { if (tu && sc[i] < 1) { tu.yaw.scale.setScalar(sc[i]); tu.r *= sc[i]; } });
+    if (main >= 0) {
+      const matched = Math.min(...fit.filter((_, i) => primary[i]));
+      primary.forEach((p, i) => { if (p) fit[i] = matched; });
+    }
   }
+  const tur = mods.map((mod, i) => mod ? buildTurret(mod, S, makeKit(team, fin.turret[i] ?? fin.hull),
+    flying, slotCls(mod, i), primary[i] ? mainL : 0, fit[i]) : null);
   const specs: MountSpec[] = [];
   tur.forEach((tu, i) => { if (tu && offs[i]) specs.push({ i, x: offs[i].x, z: offs[i].y, r: tu.r, cls: ch.mounts[i] ?? 'S', mod: mods[i]! }); });
 

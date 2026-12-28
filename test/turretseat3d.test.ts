@@ -238,3 +238,23 @@ test('the support check catches a lifted or side-shifted turret (negative contro
   assert.equal(checkDesign(d, (u) => { u.turrets[0].yaw.position.y += 0.35; }).length, 1, 'lifted turret');
   assert.equal(checkDesign(d, (u) => { u.turrets[1].yaw.position.z += u.W * 0.9; }).length, 1, 'turret beside the hull');
 });
+
+test('paired guns share proportions and all starter turret centres follow the simulation', async () => {
+  const { mountOffsets } = await import('../src/shared/mountgeo.ts');
+  for (const design of STARTER_DESIGNS) {
+    const u = buildUnit(design, 0);
+    if (u.flying) continue;
+    const offsets = mountOffsets(design).filter((_, i) => design.mounts[i]);
+    const mods = design.mounts.filter(Boolean);
+    for (const [i, t] of u.turrets.entries()) {
+      assert.equal(t.yaw.position.x, offsets[i].x, design.id);
+      assert.equal(t.yaw.position.z, offsets[i].y, design.id);
+      for (let j = 0; j < i; j++) {
+        const other = u.turrets[j];
+        const d = Math.hypot(offsets[i].x - offsets[j].x, offsets[i].y - offsets[j].y);
+        assert.ok(d >= (t.r + other.r) * 1.3 - 1e-6, design.id);
+        if (mods[i] === mods[j]) assert.equal(t.r, other.r, design.id);
+      }
+    }
+  }
+});
