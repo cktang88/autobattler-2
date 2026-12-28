@@ -227,6 +227,10 @@ function lance(c: ChassisCtx): ChassisOut {
     if (!armed(1)) {
       sensorDome(t, kit, tx - 0.2 * kx, tTop - 0.02, 0, 0.4 * k);
     }
+    // The lattice braces simplify away at tactical distances. Carry the
+    // radar bar on a continuous load-bearing telescopic post as well.
+    t.cylb(kit.armor2,.133*k,.537*k,.023*k,[tx-.75*kx,tTop-.298*k,-.55*kz],'y',10);
+    t.cylb(kit.joint,.073*k,1.54*k,.014*k,[tx-.75*kx,tTop+.094*k,-.55*kz],'y',10);
     latticeMast(t, kit, tx - 0.75 * kx, tTop - 0.2 * k, -0.55 * kz, 1.8 * k, 0.13 * k, 0.3);
     director(t, kit, tx - 0.82 * kx, tTop - 0.17 * k, 0.55 * kz, 0.39 * k);
     octStack(t, kit, tx - 1.0 * kx, yK + 0.4 * k, 0.75 * kz, 0.18 * k, 1.5 * k, [0, 0, 1]);
