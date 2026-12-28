@@ -121,15 +121,15 @@ function gunship(c: ChassisCtx): AirOut {
   const Y = c.stance.y0, cy = Y + 0.24;
   // faceted armoured fuselage: pointed chin, tandem cockpit, slim tail boom (boxy heli section)
   const F = new Fuse([
-    [1.36, cy - 0.08, 0.035, 0.04], [1.24, cy - 0.04, 0.12, 0.1], [0.95, cy, 0.22, 0.16], [0.45, cy + 0.02, 0.26, 0.2],
+    [1.36, cy - 0.08, 0.035, 0.04], [1.24, cy - 0.04, 0.12, 0.1], [0.972, cy - 0.025, 0.18, 0.138], [0.716, cy - 0.008, 0.217, 0.163], [0.45, cy + 0.02, 0.243, 0.19],
     [-0.1, cy + 0.03, 0.26, 0.21], [-0.45, cy + 0.05, 0.17, 0.14], [-0.8, cy + 0.08, 0.085, 0.07], [-1.32, cy + 0.1, 0.06, 0.05], [-1.46, cy + 0.1, 0.04, 0.035],
   ], 0, SEC_BOX);
   fuselage(b, kit.armor, F);
   overSkin(b, kit.armor2, F, 1.36, 1.2, 0.003);
   for (const x of [1.18, 0.32, -0.38, -0.82, -1.15]) panelBreak(b, kit, F, x, 0.012);
   // stepped tandem cockpits (gunner low in front, pilot raised behind), flat armoured glass with heavy frames
-  canopy(b, kit, 1.18, 0.86, F.top(1.0) - 0.04, 0.12, 0.13, { bows: 1, frame: kit.armor2, rake: 0.4 });
-  canopy(b, kit, 0.8, 0.42, F.top(0.6) - 0.01, 0.13, 0.15, { bows: 1, frame: kit.armor2, rake: 0.4 });
+  canopy(b, kit, 1.225, 0.789, F.top(1.0) - 0.034, 0.123, 0.159, { bows: 1, frame: kit.armor2, rake: 0.4 });
+  canopy(b, kit, 0.864, 0.369, F.top(0.6) - 0.013, 0.137, 0.159, { bows: 1, frame: kit.armor2, rake: 0.4 });
   // chin sensor turret, nose pitot, cheek armour / ammo bays
   sensorBall(b, kit, 1.18, F.bot(1.18) + 0.03, 0, 0.08);
   pitot(b, kit, 1.3, cy - 0.02, 0.06, 0.14, 0.006);
@@ -138,7 +138,8 @@ function gunship(c: ChassisCtx): AirOut {
   const lift: Lift[] = [];
   sides((s) => {
     const z = s * 0.19, ny = F.top(0) + 0.06;
-    const N = new Fuse([[0.26, ny, 0.06, 0.06], [0.2, ny, 0.085, 0.08], [-0.25, ny, 0.09, 0.085], [-0.46, ny + 0.01, 0.065, 0.06]], z, SEC_BOX);
+    const N = new Fuse([[0.26, ny, 0.071, 0.072], [0.165, ny - 0.018, 0.112, 0.108],
+      [-0.105, ny - 0.031, 0.122, 0.108], [-0.339, ny - 0.012, 0.097, 0.082], [-0.46, ny + 0.01, 0.065, 0.06]], z, SEC_BOX);
     fuselage(b, kit.shell, N);
     panelBreak(b, kit, N, 0.0, 0.01);
     intake(b, kit, 0.335, ny, z, 0.156, 0.144, 0.16, { side: -s });
@@ -155,7 +156,7 @@ function gunship(c: ChassisCtx): AirOut {
     soot(b, kit, F, -0.55, -1.1, s * 0.035, 0.03);
   });
   // anhedral stub wings with tip countermeasure pods
-  const sw: Station[] = [[0.36, cy - 0.04, 0.16, 0.44, 0.055], [0.3, cy - 0.11, 0.8, 0.3, 0.035]];
+  const sw: Station[] = [[0.413, cy - 0.028, 0.155, 0.657, 0.066], [0.305, cy - 0.077, 0.529, 0.421, 0.044], [0.212, cy - 0.112, 0.8, 0.261, 0.026]];
   sides((s) => {
     aeroWing(b, kit, mirrorSt(sw, s), { mat: kit.armor, flaps: [[0.4, 0.7]], stripe: [0.58, 0.64] });
     const t = at(sw, 0.8);
@@ -174,7 +175,7 @@ function gunship(c: ChassisCtx): AirOut {
   // rotor mast fairing (dark) + coax rotor
   const my = F.top(0.05) + 0.06;
   b.lathe(kit.mech, [[0, -0.08], [0.11, -0.08], [0.09, 0.04], [0.05, 0.1], [0, 0.11]], [0.05, my, 0], 'y', 8);
-  const R = 1.12;
+  const R = 1.335;
   b.cyl(kit.joint, 0.043, 0.036, 0.16, [0.05, my + 0.064, 0], 'y', 10);
   lift.push({ kind: 'coax', p: [0.05, cy + 0.57, 0], r: R, blades: load(c) > 0.7 ? 4 : 3 });
   return out(cy + 0.5, lift, (m) => hang(c, m, under(sw, m.z) + 0.01));
@@ -186,14 +187,14 @@ function heavyheli(c: ChassisCtx): AirOut {
   const Y = c.stance.y0, cy = Y + 0.32;
   const grav = c.mob.id === 'gravlift';
   const F = new Fuse([
-    [1.98, cy - 0.16, 0.1, 0.14], [1.84, cy - 0.1, 0.24, 0.3], [1.55, cy - 0.03, 0.33, 0.37], [1.0, cy, 0.37, 0.39],
+    [1.996, cy - 0.123, 0.068, 0.131], [1.914, cy - 0.105, 0.158, 0.261], [1.744, cy - 0.057, 0.235, 0.338], [1.484, cy - 0.029, 0.309, 0.369], [1.0, cy, 0.364, 0.39],
     [-1.15, cy + 0.02, 0.37, 0.39], [-1.6, cy + 0.07, 0.3, 0.33], [-1.9, cy + 0.13, 0.17, 0.24],
   ], 0, SEC_BOX);
   fuselage(b, kit.armor, F);
   for (const x of [1.45, 0.75, 0.05, -0.65, -1.3]) panelBreak(b, kit, F, x, 0.016);
   // framed nose glazing (chin windows below), shell nose cap
   overSkin(b, kit.shell, F, 1.98, 1.86, 0.004);
-  canopy(b, kit, 1.86, 1.48, F.top(1.7) - 0.09, 0.3, 0.23, { bows: 2, frame: kit.armor2, rake: 0.45 });
+  canopy(b, kit, 1.932, 1.419, F.top(1.7) - 0.093, 0.286, 0.236, { bows: 2, frame: kit.armor2, rake: 0.45 });
   sides((s) => bx(b, kit.glass, 0.16, 0.08, 0.02, 1.78, cy - 0.12, s * 0.27, [0, -s * 0.5, 0]));
   // roof walkway between the rotor pylons
   // two-tone: grey roof (shoulders + spine) over the team-coloured cabin sides
@@ -201,7 +202,9 @@ function heavyheli(c: ChassisCtx): AirOut {
   ribbon(b, kit.mech, [[0.9, F.top(0.9) + 0.016, 0], [-0.9, F.top(-0.9) + 0.016, 0]], 0.07, 0.07, 0.004);
   sides((s) => {
     // side sponsons (fuel / gear), stub pylons to the weapons, square windows, door outline
-    const P = new Fuse([[0.55, cy - 0.17, 0.06, 0.06], [0.35, cy - 0.17, 0.14, 0.11], [-0.6, cy - 0.17, 0.14, 0.11], [-0.85, cy - 0.17, 0.07, 0.06]], s * 0.4, SEC_BOX);
+    const P = new Fuse([[1.285, cy - 0.179, 0.048, 0.037], [1.014, cy - 0.203, 0.111, 0.089],
+      [0.354, cy - 0.191, 0.146, 0.119], [-0.728, cy - 0.164, 0.144, 0.117],
+      [-1.169, cy - 0.112, 0.131, 0.104], [-1.526, cy - 0.018, 0.038, 0.043]], s * 0.4, SEC_BOX);
     fuselage(b, kit.armor2, P);
     panelBreak(b, kit, P, -0.15, 0.012);
     aeroWing(b, kit, mirrorSt([[0.12, cy - 0.15, 0.48, 0.38, 0.05], [0.1, cy - 0.17, 0.78, 0.3, 0.04]], s), { mat: kit.armor });
@@ -231,7 +234,9 @@ function heavyheli(c: ChassisCtx): AirOut {
     fuselage(b, kit.armor, fp);
     b.lathe(kit.mech, [[0, 0], [0.12, 0], [0.08, 0.1], [0, 0.12]], [1.12, F.top(1.12) + 0.18, 0], 'y', 8);
     const ty = F.top(-1.45);
-    const tp = new Fuse([[-0.95, ty - 0.02, 0.06, 0.2], [-1.15, ty + 0.25, 0.3, 0.25], [-1.7, ty + 0.3, 0.34, 0.22], [-1.95, ty + 0.15, 0.2, 0.16]], 0, SEC_BOX);
+    const tp = new Fuse([[-0.641, ty - 0.014, 0.035, 0.106], [-0.964, ty + 0.063, 0.156, 0.193],
+      [-1.361, ty + 0.249, 0.345, 0.232], [-1.631, ty + 0.276, 0.376, 0.212], [-1.8, ty + 0.233, 0.339, 0.184],
+      [-1.978, ty + 0.084, 0.196, 0.121]], 0, SEC_BOX);
     fuselage(b, kit.armor, tp);
     panelBreak(b, kit, tp, -1.4, 0.014);
     b.lathe(kit.mech, [[0, 0], [0.13, 0], [0.09, 0.12], [0, 0.14]], [-1.6, tp.top(-1.6) - 0.02, 0], 'y', 8);
@@ -248,8 +253,8 @@ function heavyheli(c: ChassisCtx): AirOut {
       b.strut(kit.joint, [-0.9, ny - 0.09, z * 0.9], [-0.9, F.top(-0.9), z * 0.6], 0.016, 0.016, 4);
     }
     const n = load(c) > 0.75 ? 4 : 3;
-    lift.push({ kind: 'rotor', p: [1.12, cy + 0.72, 0], r: 1.25, blades: n, dir: 1 });
-    lift.push({ kind: 'rotor', p: [-1.6, cy + 1.2, 0], r: 1.25, blades: n, dir: -1 });
+    lift.push({ kind: 'rotor', p: [1.12, cy + 0.72, 0], r: 1.575, blades: n, dir: 1 });
+    lift.push({ kind: 'rotor', p: [-1.6, cy + 1.2, 0], r: 1.575, blades: n, dir: -1 });
   } else {
     // reactor hump amidships with louvred vents, H-tail on the upswept rear, outrigger grav pods
     const H = new Fuse([[0.45, cy + 0.33, 0.03, 0.2], [0.3, cy + 0.42, 0.12, 0.3], [-0.6, cy + 0.42, 0.12, 0.3], [-0.85, cy + 0.33, 0.03, 0.2]], 0, SEC_BOX);
@@ -278,7 +283,7 @@ function bomberhull(c: ChassisCtx): AirOut {
   // chined lifting body: narrow keel, wide chine, sloped shoulders, a flat ridge; the belly sweeps up into a blunt tail
   const LB = { kw: 0.45, lw: 0.8, ly: -0.75, chy: -0.36, sh: 0.74, shy: 0.56, tw: 0.32 };
   const body: [number, number, number, number][] = [ // [x, y bottom, height, half width]
-    [1.98, cy - 0.12, 0.16, 0.16], [1.7, cy - 0.24, 0.42, 0.5], [1.15, cy - 0.3, 0.6, 0.7], [0.2, cy - 0.32, 0.64, 0.78],
+    [2.04, cy - 0.118, 0.134, 0.135], [1.793, cy - 0.212, 0.347, 0.346], [1.312, cy - 0.299, 0.556, 0.533], [0.979, cy - 0.312, 0.598, 0.649], [0.2, cy - 0.32, 0.64, 0.742],
     [-0.8, cy - 0.28, 0.6, 0.66], [-1.5, cy - 0.12, 0.5, 0.46], [-1.96, cy + 0.02, 0.4, 0.34],
   ];
   const F = new Fuse(body.map(([x, y, h, w]) => [x, y + h / 2, h / 2, w]), 0, LB);
@@ -292,14 +297,13 @@ function bomberhull(c: ChassisCtx): AirOut {
   // hooded cockpit: framed visor glass under an armoured brow
   canopy(b, kit, 1.933, 1.42, F.top(1.7) - 0.047, 0.285, 0.265, { bows: 2, frame: kit.joint, rake: 0.447 });
   sensorBall(b, kit, 1.768, F.bot(1.768) + 0.02, 0, 0.122);
-  b.box(kit.mech, 0.306, 0.066, 0.45, 1.274, cy + 0.41, 0, 0.021);
-  b.box(kit.armor, 0.264, 0.044, 0.38, 1.274, cy + 0.45, 0, 0.02);
-  for (const x of [0.631, 0.076, -0.479, -1.034]) {
-    const y = F.top(x) + 0.021;
-    b.box(kit.mech, 0.514, 0.061, 0.314, x, y, 0, 0.02);
-    b.box(kit.joint, 0.416, 0.068, 0.235, x, y + 0.016, 0, 0.025);
-    b.box(kit.armor, 0.324, 0.073, 0.194, x + 0.024, y + 0.032, 0, 0.023);
-  }
+  // Continuous dorsal torque fairing rather than exposed cargo on the roof.
+  const tunnel = new Fuse([[1.38, F.top(1.38), 0.049, 0.213], [0.79, F.top(0.79), 0.098, 0.246],
+    [0.35, F.top(0.35), 0.092, 0.158], [-0.722, F.top(-0.722), 0.089, 0.149],
+    [-1.53, F.top(-1.53), 0.051, 0.235], [-1.904, F.top(-1.904), 0.031, 0.103]], 0, SEC_JET);
+  fuselage(b, kit.armor2, tunnel);
+  skinPanel(b, kit.armor, tunnel, 0.802, -1.312, 4, 7);
+  louvres(b, kit, 0.046, tunnel.top(0.046) + 0.011, 0, 0.516, 0.139, 8);
   const BR = new Fuse([[1.58, F.top(1.45) + 0.0, 0.03, 0.28], [1.45, F.top(1.45) + 0.06, 0.07, 0.36], [1.1, F.top(1.1) + 0.04, 0.06, 0.34], [0.95, F.top(0.95), 0.02, 0.3]], 0, SEC_BOX);
   fuselage(b, kit.armor2, BR);
   // bomb bay: dark seams around flush shell doors along the belly
@@ -314,11 +318,11 @@ function bomberhull(c: ChassisCtx): AirOut {
     aeroFin(b, kit, [[-1.4, cy + 0.26, s * 0.22, 0.42, 0.04], [-1.7, cy + 0.62, s * 0.38, 0.22, 0.03]], { rudder: [0.1, 0.9], band: [0.6, 0.8], beacon: 0.025 });
   });
   const lift: Lift[] = [];
-  const front: V3 = [1.0, cy + 0.02, 1.08], rear: V3 = [-1.12, cy + 0.12, 1.1];
+  const front: V3 = [1.0, cy + 0.02, 1.145], rear: V3 = [-1.12, cy + 0.12, 1.19];
   sides((s) => {
     // canard stub to the front fan, rear wing to the rear fan
-    aeroWing(b, kit, mirrorSt([[1.12, cy, 0.5, 0.36, 0.06], [1.12, front[1] - 0.04, 0.8, 0.3, 0.05]], s), { mat: kit.shell });
-    aeroWing(b, kit, mirrorSt([[-0.88, cy + 0.08, 0.4, 0.5, 0.07], [-0.95, rear[1] - 0.04, 0.78, 0.36, 0.05]], s), { mat: kit.shell, flaps: [[0.45, 0.75]] });
+    aeroWing(b, kit, mirrorSt([[1.448, cy, 0.433, 0.895, 0.107], [1.273, cy, 0.69, 0.544, 0.081], [1.155, front[1] - 0.015, 0.836, 0.345, 0.055]], s), { mat: kit.shell });
+    aeroWing(b, kit, mirrorSt([[-0.467, cy + 0.105, 0.371, 1.192, 0.112], [-0.754, cy + 0.098, 0.673, 0.681, 0.083], [-0.977, rear[1] - 0.023, 0.841, 0.378, 0.064]], s), { mat: kit.shell, flaps: [[0.45, 0.75]] });
     // Geared trunnions transfer thrust from the lift fans into both transverse spars.
     for (const [x, y, z] of [front, rear]) {
       const axis = s > 0 ? 'z' : '-z';
@@ -340,8 +344,8 @@ function bomberhull(c: ChassisCtx): AirOut {
     louvres(b, kit, -0.388, duct.top(-0.388), s * 0.366, 0.385, 0.15, 7);
     soot(b, kit, F, -1.3, -1.9, s * 0.2, 0.05);
     if (!grav) {
-      lift.push({ kind: 'duct', p: [front[0], front[1], s * front[2]], r: 0.29, blades: 7, dir: s as 1 | -1, tilt: 0.14 });
-      lift.push({ kind: 'duct', p: [rear[0], rear[1], s * rear[2]], r: 0.31, blades: 7, dir: -s as 1 | -1, tilt: 0.14 });
+      lift.push({ kind: 'duct', p: [front[0], front[1], s * front[2]], r: 0.364, blades: 7, dir: s as 1 | -1, tilt: 0.14 });
+      lift.push({ kind: 'duct', p: [rear[0], rear[1], s * rear[2]], r: 0.391, blades: 7, dir: -s as 1 | -1, tilt: 0.14 });
     } else {
       lift.push({ kind: 'grav', p: [front[0], front[1] - 0.06, s * (front[2] - 0.12)], r: 0.25, len: 0.2, dir: s as 1 | -1 });
       lift.push({ kind: 'grav', p: [rear[0], rear[1] - 0.06, s * (rear[2] - 0.12)], r: 0.27, len: 0.22, dir: -s as 1 | -1 });
