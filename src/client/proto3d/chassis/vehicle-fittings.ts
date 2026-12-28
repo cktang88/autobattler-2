@@ -71,3 +71,12 @@ export function castShell(b: Bld, mat: MatLike, [x, y, z]: V3, [sx, sy, sz]: V3,
     (high - low) * sy * 0.5, r * Math.abs(sz), 16, power,
   )));
 }
+
+/** Folded plate with a short lower lip and two breaking slopes over
+ * each shoulder. Station offsets are measured outboard on either flank. */
+export function weldedPlate(b: Bld, mat: MatLike, [x, y, z]: V3, [sx, sy, sz]: V3, sections: Station[]) {
+  const profile = [[-.72, 0], [-.96, .14], [-1, .26], [-1, .53], [-.938, .632], [-.71, .948], [-.637, 1],
+    [.637, 1], [.71, .948], [.938, .632], [1, .53], [1, .26], [.96, .14], [.72, 0]];
+  b.loft(mat, sections.map(([u, low, high, r, v = 0]) =>
+    profile.map(([w, f]): V3 => [x + u * sx, y + (low + f * (high - low)) * sy, z + (v + r * w) * sz])));
+}

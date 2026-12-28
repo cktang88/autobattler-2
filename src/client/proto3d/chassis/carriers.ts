@@ -7,8 +7,8 @@
 //                       blade. Top-down: blade nose, disc, two swept nacelles, a bar across the tail.
 //   bastion  'fortress' tall siege-mech torso over a tracked pelvis: hip drums, a glowing waist core behind ribs and
 //                       rams, a flared chest of stacked plates with a chin prow, the hero on the chest between two big
-//                       layered pauldrons, two tall reactor silos as a backpack. Top-down: disc + shoulder masses
-//                       sticking out both sides + two round silos behind (Vulcan read).
+//                       layered pauldrons, two elevated heat exchangers as a backpack. Top-down: disc + shoulder masses
+//                       sticking out both sides + two radiators behind (Vulcan read).
 
 import * as THREE from 'three';
 import { bevBox, ellRing, mtx, type MatLike, type V3 } from '../geo.ts';
@@ -18,7 +18,7 @@ import { registerChassis, type ChassisCtx, type ChassisOut, type MountSpec } fro
 import { block, both, collar } from './shapes.ts';
 import { frustum, ngon } from './tanks-kit.ts';
 import { exhaustBox, fineFor, frame, piston, recessPanel } from './hs-kit.ts';
-import { castShell, applique, sight, radiator } from './vehicle-fittings.ts';
+import { weldedPlate, applique, sight, radiator } from './vehicle-fittings.ts';
 import { hose, handrail } from './hs-kit.ts';
 import { frustumPlates, grille, ringSeat } from './hs-kit-vehicles.ts';
 
@@ -32,20 +32,6 @@ const pbox = (b: Bld, mat: MatLike, w: number, h: number, d: number, x: number, 
 function nacelle(b: Bld, mat: MatLike, c: V3, rx: number, ry: number, rz: number, yaw: number, prof: [number, number][], n = 12, flat = 0.3): void {
   const rings = prof.map(([f, k]) => ellRing(f * rx, 0, 0, Math.max(0.003, ry * k), Math.max(0.003, rz * k), n, 2.6, flat));
   b.loft(mat, rings, true, true, mtx(c, [0, yaw, 0]));
-}
-
-/** Reactor drum: dark core with a glowing inner cylinder seen between vertical rib plates, bevelled caps. Vertical. */
-function reactorDrum(b: Bld, kit: Kit, x: number, z: number, r: number, y0: number, y1: number, ribs: number, shellMat: MatLike, seg = 16): void {
-  const h = y1 - y0;
-  // lower shell sleeve, glowing window band, upper sleeve, cap
-  const wb0 = y0 + h * 0.36, wb1 = y0 + h * 0.7;
-  b.lathe(shellMat, [[0, 0], [r * 1.04, 0], [r * 1.04, (wb0 - y0) * 0.8], [r * 0.96, wb0 - y0], [0, wb0 - y0]], [x, y0, z], 'y', seg);
-  b.cyl(kit.plasma, r * 0.8, r * 0.8, wb1 - wb0 + 0.01, [x, wb0 - 0.005, z], 'y', seg);
-  b.lathe(shellMat, [[0, 0], [r * 0.96, 0], [r * 1.04, (y1 - wb1) * 0.2], [r * 1.04, (y1 - wb1) * 0.62], [r * 0.82, y1 - wb1], [0, y1 - wb1]], [x, wb1, z], 'y', seg);
-  for (let i = 0; i < ribs; i++) {
-    const a = (i / ribs) * Math.PI * 2 + Math.PI / ribs;
-    b.g(bevBox(r * 0.36, wb1 - wb0 + 0.004, r * 0.26, r * 0.05), kit.mech, mtx([x + Math.cos(a) * r * 0.9, (wb0 + wb1) / 2, z + Math.sin(a) * r * 0.9], [0, -a, 0]));
-  }
 }
 
 /** hip keel for legged stances: armoured belly block reaching down to the hip drums */
@@ -186,7 +172,7 @@ function striker(c: ChassisCtx): ChassisOut {
 function bastion(c: ChassisCtx): ChassisOut {
   // Tall siege mech torso standing over a tracked pelvis (Vulcan / Fortress read): low armoured pelvis on wall skirts ->
   // a dark mechanical waist (glowing core between ribs, rams up to the chest) -> a broad flared chest of stacked plates
-  // -> the hero weapon on the chest top between two big layered pauldrons, two tall reactor silos as a backpack.
+  // -> the hero weapon on the chest top between two big layered pauldrons, two elevated heat exchangers as a backpack.
   const { b, kit, L, W, S, stance } = c;
   const fine = fineFor(S);
   const kx = L / 2, kz = W / 2, k = Math.min(kx, kz); // ~1.33
@@ -207,17 +193,17 @@ function bastion(c: ChassisCtx): ChassisOut {
   block(b, kit.armor, -0.02 * kx, yt - 0.06 * k, 0, 1.3 * kx, 1.18 * kz, pY - yt + 0.06 * k, { top: [0.88, 0.9], ch: 0.14 * k, bev: 0.03 * k });
   // A recessed central chin between independent, forward-thrusting shoulder rams.
   const keelY = yt - y0;
-  castShell(b, kit.armor2, [0, y0, 0], [kx, keelY, kz], [
+  weldedPlate(b, kit.armor2, [0, y0, 0], [kx, keelY, kz], [
     [0.385, 0.12, 1.08, 0.513], [0.608, 0.049, 1.19, 0.516], [0.834, 0.077, 0.86, 0.394], [0.973, 0.154, 0.51, 0.285],
   ]);
   both((s) => {
     const bow: V3 = [0, yt, 0], sideScale: V3 = [kx, k, s * kz];
-    castShell(b, kit.armor2, bow, sideScale, [
+    weldedPlate(b, kit.armor2, bow, sideScale, [
       [0.294, -0.035, 0.163, 0.129, 0.45], [0.482, -0.066, 0.191, 0.2, 0.494],
       [0.747, -0.134, 0.203, 0.23, 0.552], [0.924, -0.146, 0.12, 0.191, 0.56],
       [1.18, -0.111, 0.017, 0.118, 0.526], [1.246, -0.087, -0.028, 0.078, 0.511],
     ]);
-    castShell(b, kit.shell, bow, sideScale, [
+    weldedPlate(b, kit.shell, bow, sideScale, [
       [0.386, 0.091, 0.154, 0.124, 0.496], [0.593, 0.073, 0.269, 0.209, 0.519],
       [0.754, 0.059, 0.258, 0.205, 0.549], [0.971, 0.032, 0.177, 0.16, 0.554],
       [1.192, -0.017, 0.059, 0.112, 0.526],
@@ -229,11 +215,11 @@ function bastion(c: ChassisCtx): ChassisOut {
   const wX0 = -0.94 * kx, wX1 = 0.38 * kx, wl = wX1 - wX0, wz = Math.max(wi + 0.2 * k, 0.8 * kz), ww = 0.36 * kz;
   both((s) => {
     const flank: V3 = [0, yt, s * wz], scale: V3 = [kx, k, s * kz];
-    castShell(b, kit.armor2, flank, scale, [
+    weldedPlate(b, kit.armor2, flank, scale, [
       [-1.09, 0.049, 0.172, 0.08, -0.052], [-0.876, -0.063, 0.243, 0.186],
       [-0.469, -0.069, 0.193, 0.201], [-0.032, -0.043, 0.163, 0.199], [0.327, 0.014, 0.094, 0.129],
     ]);
-    castShell(b, kit.armor, flank, scale, [
+    weldedPlate(b, kit.armor, flank, scale, [
       [-1.132, 0.154, 0.264, 0.074, -0.083], [-0.891, 0.089, 0.346, 0.156, -0.023],
       [-0.674, 0.074, 0.333, 0.173], [-0.256, 0.08, 0.205, 0.138], [0.181, 0.053, 0.112, 0.092],
     ]);
@@ -290,31 +276,59 @@ function bastion(c: ChassisCtx): ChassisOut {
   both((s) => {
     b.cylb(kit.joint, 0.13 * k, pz - cW * 0.42, 0.02 * k, [hx, pyC - 0.04 * k, s * cW * 0.42], s > 0 ? 'z' : '-z', 14);
     b.lathe(kit.mech, [[0, 0], [0.17 * k, 0], [0.14 * k, 0.05 * k], [0, 0.05 * k]], [hx, pyC - 0.04 * k, s * (pz - 0.14 * k)], s > 0 ? 'z' : '-z', 14);
-    nacelle(b, kit.armor2, [hx - 0.02 * k, pyC - 0.04 * k, s * pz], 0.5 * k, 0.2 * k, 0.24 * k, 0, [[-1, 0.5], [-0.75, 0.9], [0.5, 1], [0.85, 0.85], [1, 0.5]], 14, 0.55);
-    nacelle(b, kit.armor, [hx, pyC + 0.02 * k, s * (pz + 0.02 * k)], 0.46 * k, 0.17 * k, 0.25 * k, 0, [[-0.95, 0.5], [-0.7, 0.92], [0.4, 1], [0.8, 0.88], [0.95, 0.5]], 14, 0.15);
-    nacelle(b, kit.shell, [hx + 0.04 * k, pyC + 0.12 * k, s * (pz + 0.04 * k)], 0.34 * k, 0.06 * k, 0.17 * k, 0, [[-1, 0.5], [-0.6, 1], [0.6, 1], [1, 0.45]], 10, 0.9);
-    // Overlapping shoulder lames protect the main elevation pivot. Two hydraulic returns run under the crest.
-    const cheekZ = s * (pz + 0.22 * k);
-    block(b, kit.mech, hx - 0.035 * k, pyC - 0.135 * k, cheekZ, 0.64 * k, 0.18 * k, 0.28 * k, { top: [0.88, 0.87], ch: 0.045 * k });
-    for (let j = 0; j < 2; j++) {
-      const px = hx + (0.121 - j * 0.289) * k;
-      block(b, j ? kit.armor2 : kit.shell, px, pyC - 0.12 * k, cheekZ + s * 0.068 * k, 0.303 * k, 0.16 * k, 0.314 * k,
-        { top: [0.71, 0.72], shift: [-0.074 * k, -s * 0.047 * k], ch: 0.035 * k, bev: 0.023 * k, bot: 0.021 * k });
-    }
-    grille(b, kit, frame([hx - 0.198 * k, pyC + 0.049 * k, cheekZ + s * 0.141 * k], [0, 0.24, s]), 0.18 * k, 0.15 * k, 0.026 * k, 4);
-    // glowing strip along each pauldron's outer face, lamp at its nose
-    pbox(b, kit.glow, 0.3 * k, 0.026 * k, 0.03 * k, hx - 0.04 * k, pyC - 0.105 * k, s * (pz + 0.37 * k));
-    pbox(b, kit.lamp, 0.03 * k, 0.05 * k, 0.1 * k, hx + 0.47 * k, pyC - 0.02 * k, s * (pz + 0.04 * k));
+    // Box spar from the shoulder bearing to a reinforced foot over the
+    // leading idler. Two overlapping mantlet plates rake down its length.
+    const root: V3 = [hx, pyC, s * pz], scale: V3 = [k, k, s * k];
+    weldedPlate(b, kit.mech, root, scale, [
+      [-.634,-.142,.036,.18],[-.273,-.229,.084,.257],[.162,-.312,.083,.281],
+      [.445,-.589,-.294,.246,-.087],[.593,-.704,-.479,.166,-.203],
+    ]);
+    weldedPlate(b, kit.armor2, root, scale, [
+      [-.686,-.127,.087,.137],[-.466,-.166,.191,.271],[-.08,-.236,.22,.279],
+      [.211,-.341,.181,.268,-.043],[.544,-.549,-.196,.181,-.121],[.716,-.613,-.428,.133,-.164],
+    ]);
+    weldedPlate(b, kit.armor, root, scale, [
+      [-.329,.029,.176,.208],[-.194,-.094,.257,.258,.034],[.198,-.169,.218,.267,.051],
+      [.491,-.348,-.083,.237,-.025],[.712,-.536,-.369,.153,-.103],
+    ]);
+    // Split replaceable leading shoes sit over the pivoting upper plate.
+    weldedPlate(b, kit.armor2, root, scale, [
+      [.28,-.107,.137,.189,.039], [.39,-.199,.074,.214,.013],
+      [.684,-.472,-.293,.149,-.086], [.733,-.53,-.369,.118,-.092],
+    ]);
+    weldedPlate(b, kit.shell, root, scale, [
+      [.344,-.071,.102,.125,.026], [.421,-.183,.04,.169,.001], [.64,-.37,-.226,.119,-.061],
+    ]);
+    recessPanel(b,kit,frame([hx+.494*k,pyC-.048*k,s*pz],[.79,.618,0],[0,0,s]),
+      .161*k,.202*k,.022*k,{ slats: 3, frame: kit.armor2 });
+    const face = s * (pz + .292 * k);
+    b.cylb(kit.mech, .164*k, .178*k, .016*k, [hx, pyC-.057*k, s*(pz+.179*k)], s>0?'z':'-z', 14);
+    b.cylb(kit.joint, .121*k, .084*k, .014*k, [hx, pyC-.057*k, face+s*.052*k], s>0?'z':'-z', 14);
+    b.cyl(kit.armor, .076*k, .066*k, .032*k, [hx, pyC-.057*k, face+s*.131*k], s>0?'z':'-z', 8);
+    piston(b, kit, [hx+.04*k, pyC-.083*k, face], [hx+.526*k, yt+.153*k, s*wz], .047*k, .583, fine);
+    grille(b, kit, frame([hx-.048*k, pyC+.247*k, s*pz], [.095,1,0]), .243*k, .315*k, .026*k, 5);
+    pbox(b, kit.lamp, .032*k, .045*k, .137*k, hx+.712*k, pyC-.459*k, s*(pz-.146*k));
   });
-  // ---- backpack: two tall reactor silos behind the torso, a bridge block and a feed spine down to the pelvis
+  // ---- backpack: two elevated heat exchangers behind the torso, a bridge block and a feed spine down to the pelvis
   const sX = -0.8 * kx, sZ = 0.44 * kz, sR = 0.19 * k, sTop = seatY + 0.26 * k;
   block(b, kit.armor2, sX + 0.02 * k, pY - 0.02 * k, 0, 0.5 * k, 2 * sZ + 0.3 * k, 0.14 * k, { top: [0.9, 0.94], ch: 0.07 * k, bev: 0.02 * k });
   both((s) => {
-    reactorDrum(b, kit, sX, s * sZ, sR, pY + 0.1 * k, sTop, 8, kit.shell, 20);
-    b.lathe(kit.armor, [[0, 0], [sR * 1.2, 0], [sR * 1.2, 0.08 * k], [sR * 1.08, 0.11 * k], [0, 0.11 * k]], [sX, pY + 0.1 * k, s * sZ], 'y', 16);
-    b.lathe(kit.armor, [[0, 0], [sR * 1.1, 0], [sR * 1.1, 0.06 * k], [0, 0.06 * k]], [sX, sTop - 0.22 * k, s * sZ], 'y', 16);
-    b.lathe(kit.armor2, [[0, 0], [sR * 0.86, 0], [sR * 0.7, 0.07 * k], [sR * 0.38, 0.1 * k], [0, 0.1 * k]], [sX, sTop - 0.005, s * sZ], 'y', 16);
-    b.cyl(kit.hot, sR * 0.28, sR * 0.28, 0.01, [sX, sTop + 0.096 * k, s * sZ], 'y', 10);
+    // Deep vertical coolant packs with removable radiator doors.
+    // The rear support reaches from the track rail to the chest.
+    const root: V3 = [sX,pY,s*sZ], scale: V3 = [k,k,s*k], top = (sTop-pY)/k;
+    weldedPlate(b, kit.mech, root, scale, [
+      [-.223,.055,top-.091,.174],[-.132,.041,top-.031,.221],[.211,.006,top-.046,.219],
+      [.466,.013,.728,.151,.127],[.728,.059,.419,.118,.173],
+    ]);
+    weldedPlate(b, kit.armor2, root, scale, [
+      [-.239,.212,top-.048,.157],[-.174,.157,top,.234],[.214,.149,top,.223],
+      [.39,.155,top-.16,.162,.075],[.472,.245,.674,.099,.097],
+    ]);
+    grille(b, kit, frame([sX+.012*k,sTop,s*sZ],[0,1,0]), .348*k,.301*k,.038*k,7);
+    grille(b, kit, frame([sX-.23*k, pY+.542*k, s*sZ],[-1,0,0],[0,1,0]), .47*k,.3*k,.043*k,7);
+    piston(b,kit,[sX-.13*k,pY+.212*k,s*(sZ+.201*k)],
+      [sX+.262*k,sTop-.21*k,s*(sZ+.227*k)],.038*k,.62,fine);
+    handrail(b,kit,[[sX-.137*k,sTop,s*(sZ+.161*k)],[sX+.181*k,sTop,s*(sZ+.161*k)]],.011*k,.037*k);
   });
   const bH = seatY - 0.12 * k;
   block(b, kit.armor, sX + 0.02 * k, pY + 0.1 * k, 0, 0.34 * k, 2 * sZ - sR * 1.4, bH - pY - 0.1 * k, { top: [0.86, 0.9], shift: [0.02 * k, 0], ch: 0.06 * k, bev: 0.025 * k });
