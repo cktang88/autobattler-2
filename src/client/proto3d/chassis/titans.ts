@@ -19,6 +19,7 @@ import { Bld, type P2, type V3 } from '../geo.ts';
 import type { Kit } from '../materials.ts';
 import { registerChassis, registerTorso, type ChassisCtx, type ChassisOut, type Hip, type MountSpec } from './registry.ts';
 import { beam, block, both, collar, glow, hazard } from './shapes.ts';
+import { sight, weldedPlate } from './vehicle-fittings.ts';
 import { intercooler, arrayMast } from './field-kit.ts';
 import { ellRing } from '../geo.ts';
 import { reactor } from './giants-kit.ts';
@@ -159,7 +160,21 @@ function titanWalker(c: ChassisCtx): ChassisOut {
     });
     // An elevated command head projects out past the shoulder saddle. The
     // articulated neck and lower gorget keep its visor clear of breech travel.
-    const hx = 1.68*u, hz = -0.86*u, hy = ty1 + 0.61*u;
+    const hx = 1.96*u, hz = -0.86*u, hy = ty1 + 1.43*u;
+    // The neck rises clear of both weapon spines. A forward armoured
+    // throat protects the exposed slew drive, with rams either side.
+    t.cylb(kit.joint,.524*u,1.086*u,.071*u,[hx-.32*u,ty1+.296*u,hz],'y',24);
+    for(const h of [.64,.985,1.264]) t.cylb(kit.metal,.571*u,.122*u,.029*u,
+      [hx-.32*u,ty1+h*u,hz],'y',24);
+    weldedPlate(t,kit.armor2,[hx,hy,hz],[u,u,u],[
+      [-.92,-1.123,-.667,.386],[-.13,-1.437,-.495,.668],
+      [.396,-1.209,-.404,.561],[.584,-.829,-.376,.368],
+    ]);
+    weldedPlate(t,kit.armor,[hx,hy,hz],[u,u,u],[
+      [-.92,-.227,.183,.476],[.229,-.383,.127,.742],
+      [.648,-.313,.089,.469],[.836,-.139,.089,.336],
+    ]);
+    sight(t,kit,[hx+.574*u,hy+.09*u,hz],.804*u,kit.armor2);
     mantle(t,kit.mech,[[-0.64,2.81,0.67,0.55,0.93],[0.74,3.02,0.77,0.76,0.96],
       [1.73,3.19,0.86,0.51,0.76],[2.02,3.34,0.86,0.21,0.42]],u,Y0,-1);
     both(s => {
@@ -183,6 +198,17 @@ function titanWalker(c: ChassisCtx): ChassisOut {
     });
     latticeMast(t, kit, hx - 0.45 * u, hy + 0.62 * u, hz - 0.4 * u, 1.1 * u, 0.1 * u, 0.4);
 
+    // Heavy plates shade the tracking optics and tie the collar to the
+    // thorax. Leave the cable trench between the ear and the chin visible.
+    both(s=>{
+      weldedPlate(t,kit.armor,[hx,hy,hz],[u,u,s*u],[
+        [-.853,.067,.551,.118,.536],[-.512,.186,.821,.256,.608],
+        [.056,.417,.841,.217,.672],[.746,.341,.549,.102,.456],
+      ]);
+      t.cylb(kit.metal,.206*u,.187*u,.031*u,[hx-.266*u,hy+.321*u,hz+s*.713*u],s>0?'z':'-z',16);
+      if(fine) cableBundle(t,kit,[hx-.532*u,hy+.174*u,hz+s*.751*u],
+        [hx-.811*u,hy-.744*u,hz+s*.68*u],.043*u,[1,0,0],2,.167);
+    });
     // A vertical exchanger supplies the left shoulder. Lower the guard
     // around the trunnion to leave a clear line from the cab to the gun.
     mantle(t,kit.armor2,[[-3.22,2.57,3.72,0.51,0.49],[-2.41,2.98,3.8,0.91,0.766],
@@ -215,6 +241,14 @@ function titanWalker(c: ChassisCtx): ChassisOut {
       mantle(t, kit.shell, [[-1.84,2.64,3.65,0.29,0.53], [-0.9,2.66,4.02,0.43,0.65],
         [0.6,2.53,4.06,0.31,0.62], [1.76,2.09,3.63,0.13,0.39]],u,Y0);
       piston(t,kit,[-1.54*u,Y0+1.62*u,4.51*u],[1.64*u,Y0+1.44*u,4.1*u],0.13*u,0.53,fine);
+      // Expose the shoulder actuator behind a raked replaceable guard.
+      weldedPlate(t,kit.armor2,[0,Y0,0],[u,u,u],[
+        [-1.825,1.646,2.34,.281,4.282],[-.907,1.32,2.618,.423,4.57],
+        [.34,1.46,2.461,.413,4.631],[1.454,1.683,1.982,.225,4.117],
+      ]);
+      recessPanel(t,kit,frame([-.354*u,Y0+2.098*u,4.973*u],[0,.213,1]),
+        1.336*u,.478*u,.119*u,{slats:6});
+      jointDrum(t,kit,[.434*u,Y0+1.453*u,4.727*u],.397*u,.44*u,'z');
       if (biped) {
         // Full counterweight arm below the cannon saddle. Keep the aft
         // ram and elbow pin visible between the two armoured cuffs.
