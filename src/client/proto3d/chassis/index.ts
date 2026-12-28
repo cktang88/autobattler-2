@@ -1,6 +1,7 @@
 // Registers every chassis and mobility builder (side-effect imports). Add new group files here.
 import './generic.ts';
 import './walkers.ts';
+import './warlord.ts';
 import './tanks.ts';
 import './giants.ts';
 import './titans.ts';
