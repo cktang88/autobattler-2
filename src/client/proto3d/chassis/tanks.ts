@@ -1,3 +1,4 @@
+import { wardenBeak, longarmCab, monarchEngines } from './motorpool.ts';
 import { weldedPlate, applique, radiator, sight } from './vehicle-fittings.ts';
 // Tracked / heavy ground hulls, all in the hard-surface style (chassis/hs-kit.ts + hs-kit-vehicles.ts): a dark
 // structural belly, faceted armour lofts / frustums (flat decks, sharp shoulders), separate thick plates on shadow gaps,
@@ -156,6 +157,7 @@ function warden(c: ChassisCtx): ChassisOut {
   // Optical head biased toward the driver side, under a reinforced lip.
   sight(b, kit, [0.823 * kx, yt + 0.031 * k, -0.21 * kz], 0.18 * k);
   b.decal(0.09 * k, 0.09 * k, -0.925 * kx, podT + 0.047 * k, pz, atlasUV(1), 0);
+  wardenBeak(c,yt,k);
   const deckFn = (x: number, z: number) => {
     const az = Math.abs(z);
     if (Math.hypot(x - mx, z) < R * 0.66) return seatY;
@@ -278,6 +280,7 @@ function longarm(c: ChassisCtx): ChassisOut {
     exhaustBox(b, kit, frame([cwX1 + 0.05 * kx, cwT - 0.03 * k, s * nz], [0, 1, 0], [-1, 0, 0]), 0.035 * k, false);
   });
   antenna(b, kit, cwX0 - 0.1 * kx, cwT, -nz, 0.7 * k, 0.008 * k, [-0.15, 0, 0]);
+  longarmCab(c,yt,k);
   // ---- recoil spades at the tail on hydraulic arms (dug in when grounded, raised otherwise)
   const g = grounded(c);
   both((s) => {
@@ -451,6 +454,7 @@ function colossus(c: ChassisCtx): ChassisOut {
     smokeLaunchers(b, kit, frame([sx + cl * 0.46, pTop-.256, s * (zc + hw * 0.5)], [0, 1, 0], [Math.cos(0.45), 0, s * Math.sin(0.45)]), 3, 0.028 * k);
   });
   ladder(b, kit, [sx - cl * 0.36, 0.05, -(zc + hw) - 0.03 * k], [sx - cl * 0.36, pTop, -(zc + hw) - 0.03 * k], 0.13 * k, [1, 0, 0], [0, 0, -1], 0.03 * k);
+  monarchEngines(c,y0,k);
   // ---- deck kit: driver's hatch front-left, antennas + jerry cans left rear
   crewHatch(b, kit, frame([X(0.9), deckY, -Z(0.26)], [0, 1, 0]), 0.08 * k, fine);
   periscopes(b, kit, X(1.02), deckY, -Z(0.26), 3, 0.04 * k);

@@ -1,3 +1,4 @@
+import { strikerDucts, bastionShields } from './motorpool.ts';
 // Vertical weapon carriers (round 2 hull pass): hulls that grow UP into the hero weapon instead of a flat deck with a
 // turret on it. Low dark running chassis -> tall layered torso (stacked bevelled tiers, a dark seam with a glowing core
 // seen through rib cut-outs) -> the hero weapon on top; the top-down silhouette comes from the masses that stick out
@@ -126,11 +127,12 @@ function striker(c: ChassisCtx): ChassisOut {
     b.cylb(kit.joint, 0.09, 0.16, 0.015, [root[0], root[1], root[2] - s * 0.04], s > 0 ? 'z' : '-z', 12);
     if (fine) piston(b, kit, [root[0] - 0.12, t1, s * R * 0.66], [cN[0] - 0.18, nY + 0.12, s * (nZ - 0.16)], 0.02, 0.55, true);
   });
+  strikerDucts(c,yt);
   // ---- tail reactor: a big transverse drum behind the torso (glowing core between ribs) on two dark yoke arms, team
   // end caps with hot exhaust rings, and a light dorsal blade standing on it (the cross bar of the top-down silhouette)
   const bX = X(-1.2), bZ = Z(0.62), bR = 0.2, bY = yt + 0.26, bTop = seatY + 0.22;
   block(b, kit.armor2, bX + 0.06, yt - 0.04, 0, 0.5, Z(0.9), 0.14, { top: [0.9, 0.9], ch: 0.08, bev: 0.02 });
-  b.cyl(kit.plasma, bR * 0.8, bR * 0.8, bZ * 1.6, [bX, bY, -bZ * 0.8], 'z', 16);
+  b.cyl(kit.joint, bR * 0.8, bR * 0.8, bZ * 1.6, [bX, bY, -bZ * 0.8], 'z', 16);
   for (let i = 0; i < 9; i++) {
     const a = (i / 9) * Math.PI * 2;
     b.g(bevBox(0.07, 0.06, bZ * 1.56, 0.012), kit.mech, mtx([bX + Math.cos(a) * bR * 0.84, bY + Math.sin(a) * bR * 0.84, 0], [0, 0, a]));
@@ -140,7 +142,7 @@ function striker(c: ChassisCtx): ChassisOut {
     block(b, kit.mech, bX + 0.02, yt + 0.04, s * (bZ * 0.8 + 0.04), 0.22, 0.08, bY - yt, { top: [0.7, 1], ch: 0.03, bev: 0.012 });
     b.lathe(kit.armor, [[0, 0], [bR * 1.12, 0], [bR * 1.16, 0.04], [bR * 1.16, bZ * 0.2], [bR * 0.92, bZ * 0.28], [0, bZ * 0.28]], [bX, bY, s * bZ * 0.8], s > 0 ? 'z' : '-z', 16);
     b.lathe(kit.shell, [[0, 0], [bR * 1.2, 0], [bR * 1.2, 0.05], [0, 0.05]], [bX, bY, s * (bZ * 0.8 + 0.08)], s > 0 ? 'z' : '-z', 16);
-    b.cyl(kit.hot, bR * 0.5, bR * 0.5, 0.012, [bX, bY, s * (bZ * 1.08 + 0.002)], s > 0 ? 'z' : '-z', 12);
+    b.cyl(kit.joint, bR * 0.68, bR * 0.68, 0.012, [bX, bY, s * (bZ * 1.08 + 0.002)], s > 0 ? 'z' : '-z', 12);
   });
   // spine: a raised team block from the torso back to the drum (light cap, dark seam), under the turret's overhang
   const spX0 = bX + bR * 0.6, spX1 = hx - R * 0.55;
@@ -309,6 +311,7 @@ function bastion(c: ChassisCtx): ChassisOut {
     grille(b, kit, frame([hx-.048*k, pyC+.247*k, s*pz], [.095,1,0]), .243*k, .315*k, .026*k, 5);
     pbox(b, kit.lamp, .032*k, .045*k, .137*k, hx+.712*k, pyC-.459*k, s*(pz-.146*k));
   });
+  bastionShields(c,yt,k);
   // ---- backpack: two elevated heat exchangers behind the torso, a bridge block and a feed spine down to the pelvis
   const sX = -0.8 * kx, sZ = 0.44 * kz, sR = 0.19 * k, sTop = seatY + 0.26 * k;
   block(b, kit.armor2, sX + 0.02 * k, pY - 0.02 * k, 0, 0.5 * k, 2 * sZ + 0.3 * k, 0.14 * k, { top: [0.9, 0.94], ch: 0.07 * k, bev: 0.02 * k });
