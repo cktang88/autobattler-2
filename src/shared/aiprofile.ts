@@ -125,7 +125,10 @@ export function profile(d: Design): Profile {
     flying: s.flying, heal: s.heal, role: 'skirmisher', defaults: defaultOrders(d),
     weapons, cloak, detect, smoke, jammer, reactive, energyResist, dome,
   };
-  p.role = classify(p);
+  // Heavy flame projectors fight from the first rank. Their penetration
+  // and reach would otherwise put them in the tank hunter or artillery row.
+  p.role = !p.flying && !p.heal && p.size >= 2 && p.range <= 11 && mods.some(m => m.projectile === 'flame')
+    ? 'frontline' : classify(p);
   profileCache.set(key, p);
   return p;
 }

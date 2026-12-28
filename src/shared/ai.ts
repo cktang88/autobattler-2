@@ -97,12 +97,12 @@ function moduleWeight(m: ModuleDef, role: Role, firstSlot: boolean): number {
     case 'artillery':
       if (cat === 'artillery') return 5;
       if (m.rangeBonus && !firstSlot) return 1.5;
-      return hitsGround && (m.range ?? 0) >= 8 ? 2.5 : 0;
+      return hitsGround && (m.range ?? 0) >= 12 ? 2.5 : 0;
     case 'frontline':
       if (armorW) return 2;
       if (m.shield) return 1.5;
       if (cat === 'flame' || cat === 'disruption') return 1.4;
-      return hitsGround && (m.range ?? 0) <= 7 ? 1.3 : 0;
+      return hitsGround && (m.range ?? 0) <= 9 ? 1.3 : 0;
     case 'support':
       if (m.heal) return firstSlot ? 4 : 1.5;
       return m.shield ? 1 : isW ? 0.8 : 0;
@@ -153,7 +153,12 @@ export function generateDesign(rng: Rng, role: Role, id: string, giant = false):
     const d: Design = { id, name: '', chassis: c.id, mobility: mob.id, mounts };
     c.mounts.forEach((slot, i) => {
       const cands = MODULES.filter((m) => !m.retired && !slotError(c, mob.id, i, m) && !weaponFitError(d, i, m))
-        .map((m) => ({ item: m.id, w: moduleWeight(m, role, i === 0) * (m.mount === slot ? 1.6 : 0.6) }));
+        .map((m) => {
+          // A slow heavy needs a main gun that can contribute on the approach.
+          const short = c.size >= 3 && mob.kind !== 'air' && m.kind === 'weapon' &&
+            m.targetsGround !== false && !m.heal && (m.range ?? 0) < 10;
+          return { item: m.id, w: moduleWeight(m, role, i === 0) * (m.mount === slot ? 1.6 : 0.6) * (short ? 0.4 : 1) };
+        });
       mounts.push(weightedPick(rng, cands));
     });
     d.name = `${pick(rng, DESIGN_NAMES_A)}${pick(rng, DESIGN_NAMES_B)}`;
@@ -184,12 +189,22 @@ function acceptable(d: Design, role: Role): boolean {
 
 const DECK_ROLES: Role[] = ['frontline', 'antiArmor', 'antiAir', 'artillery', 'flyer', 'swarm', 'support', 'skirmisher', 'flyer'];
 
+/** Discount slow brawlers in the draft, including learned designs. Use
+ * ground firepower so a long AA secondary can't disguise a short main gun. */
+function approachWeight(d: Design): number {
+  const p = profile(d);
+  if (p.flying || p.size < 3 || p.stats.speed >= 1.5 || !p.groundDps) return 1;
+  let short = 0;
+  for (const w of p.weapons) if (w.ground && w.range < 10) short += w.dps;
+  return 1 - 0.6 * short / p.groundDps;
+}
+
 /** Build an AI deck of up to DECK_SIZE valid designs (deterministic for a seed). 'normal' / 'hard' draw from `pool`
  *  (the browser's learned pool; default: the curated pool). */
 export function aiDeck(seed: number, difficulty: AiDifficulty, pool?: AiPool, oppDeck?: Design[]): Design[] {
   if (difficulty !== 'easy') {
     const P = pool ?? defaultPool();
-    const deck = drawDeck(P, mixSeed(seed >>> 0, 0x40a1), DECK_SIZE, 1.5, undefined, AI_KNOBS.riotMix);
+    const deck = drawDeck(P, mixSeed(seed >>> 0, 0x40a1), DECK_SIZE, 1.5, approachWeight, AI_KNOBS.riotMix);
     const opp = (oppDeck ?? []).filter((d) => { try { return isValidDesign(d); } catch { return false; } });
     if (difficulty === 'hard' && opp.length && deck.length >= 6) return draftDeck(P, seed, deck, opp);
     if (deck.length >= 6) return deck;
@@ -207,7 +222,7 @@ const DRAFT_TICKS = 1200;
 function draftDeck(pool: AiPool, seed: number, first: Design[], opp: Design[]): Design[] {
   let best = first, bestScore = -Infinity;
   for (let k = 0; k < DRAFT_DECKS; k++) {
-    const deck = k === 0 ? first : drawDeck(pool, mixSeed(seed >>> 0, 0x40a1 + 7919 * k), DECK_SIZE, 1.5, undefined, AI_KNOBS.riotMix);
+    const deck = k === 0 ? first : drawDeck(pool, mixSeed(seed >>> 0, 0x40a1 + 7919 * k), DECK_SIZE, 1.5, approachWeight, AI_KNOBS.riotMix);
     if (deck.length < 6) continue;
     let score = -1e9;
     try {
@@ -338,9 +353,10 @@ function designScore(d: Design, opp: Threat, mine: Threat, mineRoles: Map<Role, 
 function preferredRow(p: Profile, h: number, rng: Rng): number {
   const back = DEPLOY_D - h;
   if (p.flying) return Math.floor(rng() * (back + 1));
+  if (p.role === 'frontline') return 0;
   if (p.role === 'artillery' || p.range >= 9) return back;
   if (p.role === 'support') return Math.min(back, 3);
-  if (p.role === 'frontline' || p.range <= 4.5 || p.role === 'swarm') return 0;
+  if (p.range <= 4.5 || p.role === 'swarm') return 0;
   if (p.range >= 7) return Math.min(back, 4);
   return Math.min(back, 2);
 }
