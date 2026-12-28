@@ -159,22 +159,21 @@ export function bastionShields(c:ChassisCtx,y:number,k:number) {
   });
 }
 
-// Cavalry tank: an undercut spearpoint extending ahead of the track
-// ends. Split the shoulders back to the exposed final drive.
+// Separate running shields protect the idlers and leave the driver's
+// horizontal field clear between the two inward-curving daylight lenses.
 export function wardenBeak(c:ChassisCtx,y:number,k:number) {
-  const {kit,b}=c;
+  const {kit}=c;
   both(s=>{
-    const {skin,p,rail,axle,vent}=flank(c,y,k,s);
-    skin(kit.armor2,[[.403,-.038,.118,.246,.253],[.858,-.121,.143,.248,.247],
-      [1.222,-.142,.019,.133,.137],[1.387,-.068,-.019,.038,.044]]);
-    skin(kit.shell,[[.534,.072,.203,.117,.264],[.809,.045,.182,.171,.259],
-      [1.172,-.033,.113,.104,.152],[1.372,-.034,.019,.031,.048]]);
-    rail([.521,.161,.473],[1.254,.035,.189],.043,.054,kit.joint);
+    const {skin,rail,axle,vent}=flank(c,y,k,s);
+    skin(kit.armor2,[[.248,-.098,.121,.123,.678],[.771,-.162,.16,.265,.797],
+      [1.202,-.167,.112,.219,.839],[1.571,-.098,.036,.117,.754],[1.671,-.051,-.022,.071,.698]]);
+    skin(kit.armor,[[.155,.081,.147,.084,.692],[.433,.073,.235,.204,.839],
+      [.765,-.03,.239,.258,.817],[1.143,-.063,.17,.216,.834],[1.606,-.039,.061,.099,.744]]);
+    skin(kit.shell,[[.618,.196,.244,.069,.76],[.858,.129,.249,.126,.773],
+      [1.201,.084,.176,.121,.781],[1.537,.037,.096,.066,.725]]);
+    rail([.743,.127,.59],[1.521,.011,.654],.043,.064,kit.joint);
     axle([.447,.007,.787],.116,.244);
-    skin(kit.armor,[[.197,.074,.168,.091,.751],[.533,.072,.232,.194,.87],
-      [.809,-.044,.195,.158,.881],[1.089,-.119,.059,.086,.77]]);
-    vent([.603,.22,.878],.153,.182,.111);
-    sight(b,kit,p(.96,.064,.774),.145*k);
+    vent([.59,.235,.894],.162,.138);
   });
 }
 

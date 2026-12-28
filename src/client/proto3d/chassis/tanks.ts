@@ -60,9 +60,9 @@ function warden(c: ChassisCtx): ChassisOut {
   const pz = 0.8 * kz, pw = 0.64 * kz;
   const fX0 = 0.13 * kx, fX1 = 1.14 * kx, rX0 = -0.13 * kx, rX1 = -1.08 * kx;
   // ---- core: dark belly between the tracks + the inner frame every gap shows
-  const belly: [number, number, number][] = [[1.0, yt - 0.05 * k, 0.55], [0.84, y0 + 0.04 * k, 1], [-0.9, y0, 1], [-1.0, y0 + 0.07 * k, 0.9]];
+  const belly: [number, number, number][] = [[.774, yt - 0.05 * k, 0.55], [0.66, y0 + 0.04 * k, 1], [-0.9, y0, 1], [-1.0, y0 + 0.07 * k, 0.9]];
   b.loft(kit.mech, belly.map(([x, yb, f]) => hexSec(x * kx, yb, wi * f * 0.9, wi * f, yb + 0.03 * k, yt - 0.01, wi * f, yt + 0.01)));
-  block(b, kit.mech, -0.02 * kx, yt - 0.04 * k, 0, 1.8 * kx, 2 * (pz - pw / 2) + 0.04 * kz, 0.14 * k, { ch: 0.1 * k, bev: 0.02 * k });
+  block(b, kit.mech, -0.02 * kx, yt - 0.04 * k, 0, 1.52 * kx, 2 * (pz - pw / 2) + 0.04 * kz, 0.14 * k, { ch: 0.1 * k, bev: 0.02 * k });
   // ---- four track pods
   const pod = (x0: number, x1: number, s: -1 | 1, front: boolean) => {
     const x = (x0 + x1) / 2, l = Math.abs(x1 - x0), z = s * pz;
@@ -101,16 +101,11 @@ function warden(c: ChassisCtx): ChassisOut {
   both((s) => {
     pod(fX0, fX1, s, true);
     pod(rX0, rX1, s, false);
-    // Inward swept pair of glazed headlight housings above the sacrificial blades.
-    weldedPlate(b, kit.armor, [0, yt, s * pz], [kx, k, s * kz], [
-      [0.626, 0.112, 0.178, 0.151, 0.043], [0.721, 0.096, 0.235, 0.258, 0.055],
-      [0.927, 0.045, 0.202, 0.249, 0.05], [1.122, 0.011, 0.117, 0.179, 0.018],
-      [1.281, -0.008, 0.047, 0.132, -0.072],
-    ]);
-    const lamp = frame([1.274 * kx, yt + 0.019 * k, s * (pz - 0.071 * kz)], [1, 0.13, -s * 0.22], [0, 0, 1]);
-    b.g(bevBox(0.238 * kz, 0.052 * k, 0.082 * k, 0.013 * k), kit.mech, lamp);
-    b.g(new THREE.BoxGeometry(0.162 * kz, 0.014 * k, 0.033 * k), kit.lamp, sub(lamp, 0, 0.028 * k, 0));
-    beam(b, kit.joint, [0.704 * kx, yt + 0.188 * k, s * (pz + 0.197 * kz)], [1.13 * kx, yt + 0.067 * k, s * (pz + 0.173 * kz)], 0.046 * k, 0.051 * k);
+    // Project the track noses well beyond the recessed driver compartment.
+    // The lamp lens follows the cut on the inner jaw of the armoured runner.
+    const lamp = frame([1.605 * kx, yt + .007 * k, s * .741 * k], [1, .12, -s * .42], [0, 0, 1]);
+    b.g(bevBox(.176 * k, .066 * k, .082 * k, .013 * k), kit.mech, lamp);
+    b.g(new THREE.BoxGeometry(.131 * k, .018 * k, .033 * k), kit.lamp, sub(lamp, 0, .032 * k, 0));
     // A dropped sill runs between the two idler housings, leaving the
     // cross shaft and suspension above the upper run visible from the side.
     weldedPlate(b, kit.armor2, [0, yt, s * pz], [kx, k, s * kz], [
@@ -128,7 +123,7 @@ function warden(c: ChassisCtx): ChassisOut {
     piston(b, kit, [rX0 - 0.12 * kx, podM - 0.02 * k, s * (pz + pw * 0.18)], [fX0 + 0.14 * kx, podM - 0.02 * k, s * (pz + pw * 0.18)], 0.026 * k, 0.55, fine);
   });
   // ---- glacis: low team wedge between the front pods (under the turret's front edge), light plate + dark lower plate
-  const gw = 2 * (pz - pw / 2) - 2 * G, gX0 = 0.42 * kx, gX1 = 1.122 * kx, gl = gX1 - gX0;
+  const gw = 2 * (pz - pw / 2) - 2 * G, gX0 = 0.42 * kx, gX1 = .776 * kx, gl = gX1 - gX0;
   // Scissor nose protects the differential while leaving a central
   // notch for a towing shackle and the recessed driver's slit.
   weldedPlate(b, kit.armor2, [gX0, yt, 0], [gl, k, gw], [
@@ -155,7 +150,7 @@ function warden(c: ChassisCtx): ChassisOut {
   b.lathe(kit.armor2, [[0, 0], [R * 0.76, 0], [R * 0.74, 0.08 * k], [R * 0.7, 0.1 * k], [0, 0.1 * k]], [mx, yt + 0.06 * k, 0], 'y', 8);
   b.lathe(kit.shell, [[0, 0], [R * 0.68, 0], [R * 0.66, seatY - yt - 0.18 * k], [R * 0.62, seatY - yt - 0.16 * k], [0, seatY - yt - 0.16 * k]], [mx, yt + 0.16 * k, 0], 'y', 8);
   // Optical head biased toward the driver side, under a reinforced lip.
-  sight(b, kit, [0.823 * kx, yt + 0.031 * k, -0.21 * kz], 0.18 * k);
+  sight(b, kit, [0.631 * kx, yt + 0.031 * k, -0.21 * kz], 0.18 * k);
   b.decal(0.09 * k, 0.09 * k, -0.925 * kx, podT + 0.047 * k, pz, atlasUV(1), 0);
   wardenBeak(c,yt,k);
   const deckFn = (x: number, z: number) => {
@@ -184,7 +179,7 @@ function longarm(c: ChassisCtx): ChassisOut {
   // Rear turret race and a low armored cab ride on continuous longitudinal
   // members. The front steering axle stays visible below the split prow.
   const { b, kit, L, W, S, stance } = c;
-  const kx = L / 3, kz = W, k = Math.min(kx, kz);
+  const kx = L / 3, kz = W * .93, k = Math.min(kx, kz);
   const fine = fineFor(S);
   const X = (f: number) => f * kx, Z = (f: number) => f * kz;
   const y0 = stance.y0, yt = Math.max(stance.yt, y0 + 0.12 * k);
@@ -197,13 +192,13 @@ function longarm(c: ChassisCtx): ChassisOut {
   const datum: V3 = [0,yt,0];
   weldedPlate(b,kit.mech,datum,[kx,k,kz],[
     [-1.421,-.091,.169,.275],[-1.008,-.131,.24,.363],[.192,-.129,.184,.331],
-    [.872,-.098,.108,.286],[1.377,-.079,.073,.179],[1.52,-.012,.031,.117],
+    [.872,-.098,.108,.21],[1.377,-.079,.073,.112],[1.651,-.012,.031,.062],
   ]);
   // A sloping bow sweeps from the lower glacis into the barbette.
   weldedPlate(b,kit.armor,datum,[kx,k,kz],[
     [-1.212,.013,.194,.271],[-.843,-.031,.393,.391],[-.232,-.049,.408,.378],
-    [.168,-.044,.362,.353],[.49,.015,.302,.321],[.978,.024,.154,.263],
-    [1.396,.018,.107,.181],[1.549,.002,.052,.132],
+    [.168,-.044,.362,.353],[.49,.015,.302,.321],[.978,.024,.154,.19],
+    [1.396,.018,.107,.118],[1.691,.002,.052,.057],
   ]);
   both(s => {
     const S: V3 = [kx,k,s*kz];
@@ -212,15 +207,15 @@ function longarm(c: ChassisCtx): ChassisOut {
     weldedPlate(b,kit.armor2,datum,S,[
       [-.216,.167,.383,.093,.279],[.084,.117,.402,.127,.283],
       [.418,.106,.361,.116,.255],[.739,.082,.248,.133,.209],
-      [1.17,.057,.187,.103,.21],[1.448,.071,.105,.056,.178],
+      [1.17,.057,.187,.082,.152],[1.448,.071,.105,.056,.117],
     ]);
     weldedPlate(b,kit.armor,datum,S,[
-      [.787,.021,.099,.045,.264],[1.022,.022,.171,.086,.261],
-      [1.201,.007,.176,.078,.257],[1.436,-.054,.055,.049,.213],
+      [.787,.021,.099,.045,.221],[1.022,.022,.171,.086,.205],
+      [1.201,.007,.176,.078,.195],[1.436,-.054,.055,.049,.133],
     ]);
     recessPanel(b,kit,frame([X(.304),yt+.383*k,s*Z(.269)],[.161,1,0]),
       X(.32),Z(.094),.023*k,{slats:4,frame:kit.armor2});
-    b.box(kit.lamp,.029*k,.033*k,Z(.065),X(1.468),yt+.039*k,s*Z(.178),.006*k);
+    b.box(kit.lamp,.029*k,.033*k,Z(.065),X(1.448),yt+.039*k,s*Z(.117),.006*k);
   });
   block(b,kit.mech,X(1.14),yt-.18*k,0,X(.22),Z(.34),.162*k,{ch:.03*k,bev:.01*k});
   sight(b,kit,[X(.767),yt+.192*k,-Z(.074)],.203*k,kit.armor2);
@@ -284,11 +279,19 @@ function longarm(c: ChassisCtx): ChassisOut {
   // ---- recoil spades at the tail on hydraulic arms (dug in when grounded, raised otherwise)
   const g = grounded(c);
   both((s) => {
-    const a: V3 = [X(-1.42), y0 + 0.12 * k, s * Z(0.2)];
-    const e: V3 = g ? [X(-1.78), 0.12 * k, s * Z(0.36)] : [X(-1.66), y0 + 0.24 * k, s * Z(0.34)];
-    beam(b, kit.armor2, a, e, 0.06 * k, 0.07 * k);
-    piston(b, kit, [X(-1.36), yt + 0.02 * k, s * Z(0.14)], [(a[0] + e[0]) / 2, (a[1] + e[1]) / 2 + 0.04 * k, s * Z(0.28)], 0.02 * k, 0.55, fine);
-    spade(b, kit, new THREE.Matrix4().makeRotationY(-Math.PI / 2).multiply(new THREE.Matrix4().makeRotationX(g ? -0.4 : 0.6)).setPosition(e[0] - 0.02 * k, e[1] + 0.02 * k, e[2]), 0.2 * k, g ? 0.16 * k : 0.12 * k, 0.02 * k, kit.shell);
+    // Diagonal drag arms hinge outside the final drive. Keep the gap
+    // under the breech open for spent cases and the rear ammunition lift.
+    const a: V3 = [X(-1.249), yt + .084 * k, s * Z(.421)];
+    const e: V3 = [X(-1.985), g ? .145 * k : y0 + .251 * k, s * Z(.778)];
+    const h = e[1] - a[1];
+    beam(b, kit.mech, a, e, .139 * k, .118 * k);
+    weldedPlate(b,kit.armor,[0,a[1],0],[kx,1,s*kz],[
+      [-1.933,.89*h-.061*k,.89*h+.087*k,.068,.751],[-1.733,.64*h-.094*k,.64*h+.116*k,.089,.662],
+      [-1.448,.26*h-.087*k,.26*h+.123*k,.098,.525],[-1.256,-.047*k,.107*k,.054,.436],
+    ]);
+    piston(b,kit,[X(-1.36),yt+.251*k,s*Z(.399)], [X(-1.914),e[1]+.069*k,s*Z(.693)],.045*k,.54,fine);
+    b.cylb(kit.joint,.093*k,.316*k,.01*k,[e[0],e[1],e[2]-.158*k],'z',14);
+    spade(b, kit, new THREE.Matrix4().makeRotationY(-Math.PI / 2 + s*.24).multiply(new THREE.Matrix4().makeRotationX(g ? -.4 : .6)).setPosition(e[0] - .065*k, e[1], e[2]), .471*k, g ? .258*k : .177*k, .048*k, kit.shell);
   });
   const deck = (x: number, z: number) => {
     const az = Math.abs(z);
