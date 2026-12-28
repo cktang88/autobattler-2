@@ -291,16 +291,16 @@ function longarm(c: ChassisCtx): ChassisOut {
     // Diagonal drag arms hinge outside the final drive. Keep the gap
     // under the breech open for spent cases and the rear ammunition lift.
     const a: V3 = [X(-1.249), yt + .084 * k, s * Z(.421)];
-    const e: V3 = [X(-1.985), g ? .24 * k : y0 + .265 * k, s * Z(.778)];
+    const e: V3 = [X(-1.985), g ? .24 * k : y0 + .265 * k, s * Z(.572)];
     const h = e[1] - a[1];
     beam(b, kit.mech, a, e, .182 * k, .139 * k);
     weldedPlate(b,kit.armor,[0,a[1],0],[kx,1,s*kz],[
-      [-1.933,.89*h-.061*k,.89*h+.087*k,.091,.751],[-1.733,.64*h-.094*k,.64*h+.143*k,.124,.662],
-      [-1.448,.26*h-.087*k,.26*h+.156*k,.119,.525],[-1.256,-.047*k,.107*k,.054,.436],
+      [-1.933,.89*h-.061*k,.89*h+.087*k,.089,.562],[-1.733,.64*h-.094*k,.64*h+.143*k,.107,.517],
+      [-1.448,.26*h-.087*k,.26*h+.156*k,.103,.464],[-1.256,-.047*k,.107*k,.054,.436],
     ]);
-    piston(b,kit,[X(-1.36),yt+.251*k,s*Z(.399)], [X(-1.914),e[1]+.069*k,s*Z(.641)],.063*k,.54,fine);
+    piston(b,kit,[X(-1.36),yt+.251*k,s*Z(.399)], [X(-1.914),e[1]+.069*k,s*Z(.454)],.063*k,.54,fine);
     b.cylb(kit.joint,.093*k,.316*k,.01*k,[e[0],e[1],e[2]-.158*k],'z',14);
-    spade(b, kit, new THREE.Matrix4().makeRotationY(-Math.PI / 2 + s*.24).multiply(new THREE.Matrix4().makeRotationX(g ? -.4 : .6)).setPosition(e[0] - .065*k, e[1], e[2]), .471*k, g ? .258*k : .177*k, .048*k, kit.shell);
+    spade(b, kit, new THREE.Matrix4().makeRotationY(-Math.PI / 2 + s*.24).multiply(new THREE.Matrix4().makeRotationX(g ? -.4 : .6)).setPosition(e[0] - .065*k, e[1], e[2]), .397*k, g ? .258*k : .177*k, .048*k, kit.shell);
   });
   const deck = (x: number, z: number) => {
     const az = Math.abs(z);
