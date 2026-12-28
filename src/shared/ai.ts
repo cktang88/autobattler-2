@@ -907,8 +907,8 @@ function survivalPerf(view: MatchState, side: Side): RoundPerf {
   return { block, mine: avg(mine), threat: avg(theirs) };
 }
 
-/** Estimated ms of one battle on a laptop: ~1.1 us per unit per tick (fitted on mid-game AI armies). */
-const MS_PER_UNIT_TICK = 0.0011;
+/** Estimate includes the longer avoidance sweep and formation clearance. Keep this deterministic across clients. */
+const MS_PER_UNIT_TICK = 0.00235;
 function unitCount(pl: Placement[], deck: Design[]): number {
   const byId = new Map(deck.map((d) => [d.id, d] as const));
   return pl.reduce((k, u) => { const d = byId.get(u.designId); return k + (d && isValidDesign(d) ? profile(d).stats.squad : 1); }, 0);
