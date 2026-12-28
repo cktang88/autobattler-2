@@ -7,7 +7,7 @@
 // nodes. Hip positions come from the chassis (ChassisOut.hips) or the defaults below.
 
 import * as THREE from 'three';
-import { Bld, strutGeo, type V3 } from '../geo.ts';
+import { Bld, geoDetail, strutGeo, type V3 } from '../geo.ts';
 import type { Kit, MatLike } from '../materials.ts';
 import { registerMobility, type Hip, type Stance, type StanceIn } from '../chassis/registry.ts';
 import { bodyScale } from '../../../shared/mountgeo.ts';
@@ -369,7 +369,7 @@ export function makeLeg(g: THREE.Object3D, kit: Kit, hip: Hip, o: LegOpts): Leg 
 
 /** cheap leg LOD for small units and many-legged hulls (keeps squads inside the triangle budget); giant-class hulls
  *  always get the full legs (they are few on the field and seen close) */
-export const liteLegs = (S: number, n: number, kind: 'biped' | 'spider') => S < 4 && (S <= 1 || n > 6 || (kind === 'spider' && S <= 2 && n > 4));
+export const liteLegs = (S: number, n: number, kind: 'biped' | 'spider') => geoDetail() < 1 && S < 4 && (S <= 1 || n > 6 || (kind === 'spider' && S <= 2 && n > 4));
 
 /** hull shapes that walk on arthropod (chitin) legs; every other hull gets machine legs */
 const ORGANIC_LEGS = new Set(['crab', 'scorpion', 'broodmother', 'arachnid', 'arachne', 'mantis']);

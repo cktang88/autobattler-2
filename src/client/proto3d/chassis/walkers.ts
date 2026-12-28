@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import type { P2, V3 } from '../geo.ts';
 import type { Kit } from '../materials.ts';
 import { lathe as latheGeo, mtx, slabGeo, strutGeo, type MatLike } from '../geo.ts';
-import { Bld } from '../geo.ts';
+import { Bld, ellRing } from '../geo.ts';
 import { registerChassis, registerTorso, type ChassisCtx, type ChassisOut, type Hip, type MountSpec } from './registry.ts';
 import { beam, block, both, collar, exhaust, glow, hazard, sensor } from './shapes.ts';
 import {
@@ -152,7 +152,9 @@ function strider(c: ChassisCtx): ChassisOut {
   // Helmet: exposed neck bearing, cheek guards, black recessed visor and brow.
   b.cylb(kit.joint, 0.127, 0.175, 0.014, [0.04, neck - 0.066, 0], 'y', 14);
   block(b, kit.mech, 0.098, neck + 0.052, 0, 0.31, 0.29, 0.258, { top: [0.98, 1.1], ch: 0.06, bev: 0.032 });
-  block(b, kit.armor, 0.074, neck + 0.24, 0, 0.402, 0.368, 0.137, { top: [0.68, 0.73], shift: [-0.047, 0], ch: 0.064, bev: 0.021 });
+  b.loft(kit.armor, [[-0.156, 0.245, 0.039, 0.111], [-0.081, 0.278, 0.092, 0.179],
+    [0.028, 0.298, 0.096, 0.194], [0.18, 0.294, 0.071, 0.188], [0.308, 0.249, 0.018, 0.127]]
+    .map(([x, y, h, w]) => ellRing(x, neck + y, 0, h, w, 20, 2.7)));
   b.box(kit.glass, 0.061, 0.098, 0.274, 0.238, neck + 0.188, 0, 0.019);
   b.box(kit.panel, 0.143, 0.112, 0.136, 0.215, neck + 0.093, 0, 0.023, [0, 0, -0.18]);
   for (const y of [0.08, 0.106]) b.box(kit.mech, 0.014, 0.013, 0.08, 0.287, neck + y, 0, 0);
@@ -177,7 +179,10 @@ function strider(c: ChassisCtx): ChassisOut {
     const w = Math.max(0.272, (m?.r ?? 0.15) * 1.74);
     const top = mechArmHS(b, kit, s, sh, el, [ax - 0.11, hip + 0.065, az], 0.566, w, 0.252, 0.15, true);
     wrists.set(i, top);
-    block(b, kit.armor, -0.047, shoulder - 0.092, s * 0.539, 0.465, 0.4, 0.273, { top: [0.78, 0.88], ch: 0.085, bev: 0.033 });
+    b.loft(kit.armor, [[-0.336, 0.032, 0.474, 0.082, 0.136], [-0.207, 0.045, 0.537, 0.147, 0.209],
+      [0.033, 0.026, 0.569, 0.162, 0.214], [0.148, -0.016, 0.592, 0.132, 0.188],
+      [0.242, -0.118, 0.618, 0.042, 0.099]]
+      .map(([x, y, z, h, w]) => ellRing(x, shoulder + y, s * z, h, w, 20, 2.75)));
     armorPlate(b, kit, kit.armor2, frame([-0.05, shoulder, s * 0.724], [0, 0.38, s]),
       trapP(0.428, 0.27, 0.338, 0.036), 0.045);
     // Swept shoulder cowls surround a duct running outboard of the neck.

@@ -2,7 +2,7 @@ import { director, intercooler } from './field-kit.ts';
 // Heavy assault walker. Two independent shoulder races flank the helmet,
 // leaving the reinforced forearms free for direct fire or melee tools.
 import * as THREE from 'three';
-import type { P2, V3 } from '../geo.ts';
+import { ellRing, type P2, type V3 } from '../geo.ts';
 import { registerChassis, type ChassisCtx, type ChassisOut, type Hip, type MountSpec } from './registry.ts';
 import { beam, block, both, collar, exhaust } from './shapes.ts';
 import { wristRing } from './creatures.ts';
@@ -145,8 +145,13 @@ function warlord(c: ChassisCtx): ChassisOut {
     const cz = mount?.z ?? s * 1.04 * k;
     const r = Math.max(0.39 * k, (mount?.r ?? 0) * 1.24);
     block(b, kit.mech, -0.155 * k, shY - 0.18 * k, s * 0.91 * k, 0.824 * k, 0.705 * k, 0.445 * k, { bot: 0.068 * k });
-    block(b, kit.armor, cx + 0.128 * k, shY + 0.012 * k, cz, r * 2.5, r * 2.24, 0.414 * k,
-      { top: [0.88, 0.9], shift: [-0.09 * k, 0], ch: 0.184 * k, bot: 0.05 * k });
+    // The shoulder shell rolls down into a leading elbow guard. A level race above
+    // it carries the gun, keeping its yaw axis clear of the tapered outer skin.
+    b.loft(kit.armor, [[-1.26, 0.11, -0.18, 0.112, 0.67], [-0.87, 0.203, -0.04, 0.203, 1.01],
+      [-0.14, 0.187, 0, 0.231, 1.145], [0.72, 0.157, 0.06, 0.243, 1.128],
+      [1.27, 0.034, 0.105, 0.229, 0.916], [1.67, -0.196, 0.25, 0.076, 0.612]]
+      .map(([x, y, z, h, w]) => ellRing(cx + x * r, shY + y * k, cz + s * z * r, h * k, w * r, 20, 3.25)));
+    b.cylb(kit.armor2, 0.94 * r, 0.114 * k, 0.025 * k, [cx, shY + 0.314 * k, cz], 'y', 24);
     const edge = cz + s * r;
     for (let j = 0; j < 2; j++) armorPlate(b, kit, j ? kit.armor2 : kit.armor,
       frame([cx + 0.13 * k, shY + (0.17 - 0.17 * j) * k, edge + s * j * 0.09 * k], [0, 0.3, s]),
