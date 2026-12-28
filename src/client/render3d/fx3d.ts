@@ -835,18 +835,18 @@ class Ribbons {
           }
           // Tracer: short incandescent tip, narrowing copper-coloured wake.
           // Continuous beams keep a uniform inner filament.
-          float tip = exp(-pow((1.0 - x) * 6.5, 2.0));
-          float k = mix(1.0, 0.09 + 0.91 * x * x + 0.76 * tip, vHead);
+          float tip = exp(-pow((1.0 - x) * 9.0, 2.0));
+          float k = mix(1.0, 0.12 + 0.88 * x + 0.59 * tip, vHead);
           if (vHead > 0.5) {
             // The head burns white against a coloured wake. Avoid a white
             // line across the whole trajectory during massed volleys.
-            vec3 copper = vec3(0.96, 0.47, 0.19);
+            vec3 copper = vec3(1.0, 0.38, 0.085);
             vec3 ion = vec3(0.39, 0.69, 1.0);
             vec3 tint = mix(copper, ion, step(vCol.r, vCol.b));
-            vec3 tail = vCol.rgb * mix(tint, vec3(1.0), x * x);
+            vec3 tail = vCol.rgb * mix(tint, vec3(1.0), x * x * x);
             float bright = max(tail.r, max(tail.g, tail.b));
             float wake = exp(-v2 * (5.6 - 2.4 * x));
-            vec3 incandescence = mix(tail, vec3(bright), 0.22 + 0.64 * tip);
+            vec3 incandescence = mix(tail, vec3(bright), 0.045 + 0.87 * tip);
             vec3 shot = incandescence * core * 1.64 + tail * wake * 0.65;
             gl_FragColor = vec4(shot * cap * k, 1.0);
             return;

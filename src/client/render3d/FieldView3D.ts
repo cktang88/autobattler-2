@@ -339,7 +339,7 @@ const LOOK = {
  *  target in a frame or three and is gone (real bullets are far too fast to watch fly; the hit lands on the sim's time) */
 const FLASH = new Set<Fam>(['mg', 'hmg', 'gatling', 'twinmg', 'sniper']);
 /** seconds a flash round's head takes from the muzzle to the target */
-const FLASH_T = 0.05;
+const FLASH_T = 0.05, TRACER_T = 0.09;
 
 /** families whose beam / bolt event draws its own impact (their 'hit' only flares a shield) */
 const SELF_IMPACT = new Set<Fam>(['laser', 'focus', 'leech', 'prism', 'void', 'entropy', 'heatray', 'slow', 'disarm', 'gravity', 'heal', 'pd', 'rail']);
@@ -1485,10 +1485,15 @@ export class FieldView3D implements BattleView {
     const vis = Math.max(this.barAlpha(v, S), u.para > 0 || slowed || disarmed ? 1 : 0);
     if (vis <= 0.01) return;
     const top = h + rig.height + 0.05;
-    const boss = S >= 4;
+    // Size automatic damage meters to leave a clear firing lane between
+    // ranks. Explicit health requests retain the segmented heavy gauge.
+    const detailed = this.alwaysShowHealth || this.altHeld;
+    const boss = S >= 4 && detailed;
     const team = this.teamOf(u.side);
-    const w = boss ? Math.max(40, ((rig.L + rig.W) / 2) * k * 1.0) : Math.max(14, ((rig.L + rig.W) / 2) * k * 0.78);
-    const bh = boss ? (S >= 5 ? 9 : 7) : S >= 2 ? 4 : 3;
+    const span = (rig.L + rig.W) * 0.5 * k;
+    const w = !detailed ? clamp(span * 0.58, S >= 4 ? 27 : 12, S >= 4 ? 56 : 40)
+      : boss ? Math.max(40, span) : Math.max(14, span * 0.78);
+    const bh = !detailed ? (S >= 4 ? 4 : 3) : boss ? (S >= 5 ? 9 : 7) : S >= 2 ? 4 : 3;
     const x0 = -w / 2;
     const y0 = hy * k * this.ayNow * (boss ? 1.1 : 1.04) + 4;
     // Overlay offsets are camera-plane distances scaled by 1/k. Suppress
@@ -1520,7 +1525,7 @@ export class FieldView3D implements BattleView {
       }
     }
     const f = clamp(u.hp / u.maxHp, 0, 1), fs = clamp(v.hpShown / u.maxHp, 0, 1);
-    const pad = boss ? 3 : 1.5;
+    const pad = detailed ? (boss ? 3 : 1.5) : 1;
     ui.rect(x, top, y, x0 - pad, y0 - pad, w + pad * 2, bh + pad * 2, boss ? BAR_COL[team] : BLACK, boss ? 0.95 * vis : 0.88 * vis);
     if (boss) ui.rect(x, top, y, x0 - pad + 1.2, y0 - pad + 1.2, w + pad * 2 - 2.4, bh + pad * 2 - 2.4, BLACK, 0.92 * vis);
     ui.rect(x, top, y, x0, y0, w * fs, bh, WHITE, 0.85 * vis);
@@ -1749,8 +1754,8 @@ export class FieldView3D implements BattleView {
             const sx = rec.sx, sy = rec.y0, sz0 = rec.sz;
             const L = Math.max(0.1, Math.hypot(ex - sx, ez - sz0));
             if (st.fam === 'sniper' && !rec.laid) { rec.laid = true; this.fx.sniperShot(sx, sy, sz0, ex, rec.hEnd, ez, rec.team === 1); }
-            const chunk = clamp(0.5 * L, 1.0, 4.5) / L; // fraction of the path the flash spans
-            const th = Math.max(0.24, age / FLASH_T), tt = th - chunk;
+            const chunk = (T ? clamp(0.62 * L, 1.2, 5.8) : clamp(0.5 * L, 1.0, 4.5)) / L; // fraction of the path the flash spans
+            const th = Math.max(0.24, age / (T ? TRACER_T : FLASH_T)), tt = th - chunk;
             if (tt < 1) {
               const a0 = Math.max(0, tt), a1 = Math.min(1, th);
               const fade = 1 - 0.5 * clamp(tt, 0, 1);
