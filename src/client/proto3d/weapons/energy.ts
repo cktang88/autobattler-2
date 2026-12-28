@@ -39,19 +39,36 @@ function lensEmitter(C: WCtx, B: Bld, e: number, len: number, z = 0, core: MatLi
   C.muzzle(len + e * 0.4, 0, z);
 }
 
+/** A split heat sink clamps the dark optical bench. The armored sides
+ * leave a central gap for the emitter's elevation and a sight behind it. */
+function opticalBench(C: WCtx) {
+  const { b, kit, r, y0 } = C;
+  cbox(b, kit.mech, -0.14 * r, y0 + 0.32 * r, 0, 1.3 * r, 0.64 * r, 1.12 * r);
+  for (const s of [-1, 1]) {
+    const z = s * 0.55 * r;
+    cbox(b, kit.armor, -0.16 * r, y0 + 0.39 * r, z, 1.32 * r, 0.66 * r, 0.42 * r, 0.1 * r, undefined, 0.78);
+    cbox(b, kit.panel, -0.24 * r, y0 + 0.72 * r, z, 0.91 * r, 0.11 * r, 0.36 * r);
+    for (let i = 0; i < 4; i++) bx(b, kit.mech, (-0.54 + i * 0.14) * r, y0 + 0.78 * r, z, 0.072 * r, 0.026 * r, 0.27 * r);
+    b.cyl(kit.joint, 0.2 * r, 0.18 * r, 0.1 * r, [0.17 * r, y0 + 0.37 * r, s * 0.71 * r], s > 0 ? 'z' : '-z', 12);
+    b.cyl(kit.hazard, 0.094 * r, 0.09 * r, 0.03 * r, [0.17 * r, y0 + 0.37 * r, s * 0.805 * r], s > 0 ? 'z' : '-z', 8);
+  }
+  cbox(b, kit.joint, -0.34 * r, y0 + 0.74 * r, 0, 0.56 * r, 0.26 * r, 0.38 * r);
+  bx(b, kit.rail, -0.05 * r, y0 + 0.75 * r, 0, 0.03 * r, 0.095 * r, 0.27 * r);
+}
+
 function laser(C: WCtx) {
   const { b, p, rc, kit, r, y0 } = C;
-  ball(b, kit.panel, 0, y0 + r * 0.38, 0, r * 0.78, 0.6, 10);
+  opticalBench(C);
   C.t.pitch.position.set(r * 0.4, y0 + r * 0.4, 0);
   ball(p, kit.trim, 0, 0, 0, r * 0.3, 1, 8, 'x');
   lensEmitter(C, rc, r * 0.17, C.D * 1.05);
-  accent(C, -r * 0.25, y0 + r * 0.85, 0, r * 0.35, r * 0.12);
+  band(rc, kit.hazard, C.D * 0.92, 0, 0, r * 0.22, r * 0.065, 12);
   C.t.rate = 0.5;
 }
 
 function twinLaser(C: WCtx) {
   const { b, p, rc, kit, r, y0 } = C;
-  eggHousing(C, 0.9, 0.62, 0.5);
+  opticalBench(C);
   C.t.pitch.position.set(r * 0.25, y0 + r * 0.42, 0);
   for (const s of [-1, 1]) cbox(p, kit.trim, 0, 0, s * r * 0.55, r * 0.5, r * 0.32, r * 0.22);
   for (const s of [-1, 1]) lensEmitter(C, rc, r * 0.15, C.D * 1.0, s * r * 0.55);

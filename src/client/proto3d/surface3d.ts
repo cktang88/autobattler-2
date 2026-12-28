@@ -243,7 +243,8 @@ export const SD_APPLY = /* glsl */ `
     base = mix(base, vec3(0.6, 0.53, 0.42), mk * l1.y * 0.3 * (1.0 - 0.8 * smoothstep(0.1, 0.6, vWY)));
     base *= 1.0 + mk * l1.z * 0.35;
     float grimeSrc = max(sdGrime, sdMask * l1.w);
-    sdGlow = mk * l1.x;
+    // Energy conduits terminate at the turret. Keep leg and hull enamel passive.
+    sdGlow = mk * l1.x * (sdRegion == 1.0 ? 0.48 : 0.0);
     // mottling and grime: low on the hull, underneath and in streaks down the sides; top faces stay clean
     // (darkening only, and gentle: big pale blotches across a hull read from the game camera as cloud shadows
     // lying on the unit)
