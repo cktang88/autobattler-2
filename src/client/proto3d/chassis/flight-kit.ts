@@ -32,3 +32,18 @@ export function knuckle({ b,kit }: ChassisCtx,x:number,y:number,z:number,r:numbe
   if(geoDetail()>=.8)
     piston(b,kit,[x-2.27*r,y-.1*r,z-.59*s*r],[x-.15*r,y-.56*r,z+.2*s*r],r*.12,.57);
 }
+
+/** Outboard skid for the exposed lift fans. The rail hugs the rim but
+ * leaves the full swept blade area open. A small light marks the tip. */
+export function fanGuard({ b,kit }:ChassisCtx,x:number,y:number,z:number,r:number,tilt:number,roll=0) {
+  const s = Math.sign(z);
+  const rail = (u:number,v:number,h:number,w:number): [number,number,number,number,number] =>
+    [x+u*r,-r*(u*tilt+v*roll),Math.abs(z)+r*v,r*h,r*w];
+  mantle(b,kit.joint,[rail(-.78,1.091,.087,.109),rail(-.37,1.231,.184,.118),
+    rail(.34,1.226,.176,.113),rail(.781,1.074,.087,.121)],1,y,s);
+  mantle(b,kit.armor,[rail(-1.658,1.21,.046,.049),rail(-.72,1.339,.179,.147),
+    rail(-.143,1.373,.245,.18),rail(.554,1.315,.211,.147),rail(1.12,1.061,.071,.063)],1,y,s);
+  if(geoDetail()<.8) return;
+  intercooler(b,kit,x-.113*r,y+r*(.194-1.37*roll),z+s*1.365*r,.619*r,.20*r,.132*r);
+  b.cyl(kit.lamp,.038*r,.034*r,.063*r,[x+1.127*r,y-r*(tilt+roll),z+s*1.06*r],'x',10);
+}

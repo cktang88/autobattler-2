@@ -1,4 +1,4 @@
-import { receiver, knuckle } from './flight-kit.ts';
+import { receiver, knuckle, fanGuard } from './flight-kit.ts';
 import { intercooler } from './field-kit.ts';
 import { mantle } from './capital.ts';
 // Aircraft: every flying chassis gets its own airframe built from the aero kit (chassis/aero-kit.ts) and places its
@@ -120,6 +120,7 @@ function drone(c: ChassisCtx): AirOut {
       const axis = s > 0 ? 'z' : '-z';
       b.cyl(kit.mech,0.029,0.021,0.069,[x,cy+h,s*(z-r*1.67)],axis,10);
       b.cyl(kit.steel,0.023,0.023,0.015,[x,cy+h,s*(z-r*1.43)],axis,10);
+      fanGuard(c,x,cy+h,s*z,r,.11,.065);
       lift.push({kind:'duct',p:[x,cy+h,s*z],r,blades:7,dir:dir as 1|-1,tilt:0.11,roll:s*0.065});
     }
   });
@@ -418,6 +419,8 @@ function bomberhull(c: ChassisCtx): AirOut {
     louvres(b, kit, -0.388, duct.top(-0.388), s * 0.366, 0.385, 0.15, 7);
     soot(b, kit, F, -1.3, -1.9, s * 0.2, 0.05);
     if (!grav) {
+      fanGuard(c,front[0],front[1],s*front[2],.364,.14);
+      fanGuard(c,rear[0],rear[1],s*rear[2],.443,.14);
       lift.push({ kind: 'duct', p: [front[0], front[1], s * front[2]], r: 0.364, blades: 7, dir: s as 1 | -1, tilt: 0.14 });
       lift.push({ kind: 'duct', p: [rear[0], rear[1], s * rear[2]], r: 0.443, blades: 8, dir: -s as 1 | -1, tilt: 0.14 });
     } else {
