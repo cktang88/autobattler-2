@@ -393,6 +393,18 @@ export function cradle(C: WCtx): void {
       coil(rc, kit.steel, L * (0.59 + i * 0.19 / (count - 1)), 0, z, cr * 0.95, cr * 1.34, L * 0.028);
     }
     for (const s of [-1, 1]) jacket(rc, big ? kit.panel : kit.hull2, L * 0.08, L * (lance ? 0.71 : 0.51), 0, z + s * cr * 1.17, cr * 1.7, cr * 0.72, 0.61);
+    if (C.mod.id === 'voidlance') {
+      // Two swept return vanes reach past the focusing throat. The roots
+      // enclose the collectors and the tapered tips ride the recoil slide.
+      for (const s of [-1, 1]) {
+        const offset = s * cr;
+        rc.strut(kit.trim, [L * 0.08, 0, offset], [L * 0.49, 0, offset * 2.45], cr * 1.01, cr * 0.69, 8);
+        rc.strut(kit.metal, [L * 0.81, 0, offset * 0.83], [L * 0.73, 0, offset * 2.35], cr * 0.43, cr * 0.51, 8);
+        jacket(rc, kit.hull2, L * 0.23, L * 0.83, 0, offset * 2.26, cr * 2.83, cr * 1.49, 0.54);
+        jacket(rc, kit.panel, L * 0.33, L * 1.038, cr * 0.51, offset * 2.26, cr * 1.87, cr * 1.17, 0.26);
+        drum(rc, kit.fitting, L * 0.29, -cr * 0.45, offset * 2.87, cr * 0.28, L * 0.41, 10);
+      }
+    }
     // the core: a smooth glowing plasma body, held by three containment rings
     rc.lathe(kit.plasma, [[0, 0], [cr * 0.55, L * 0.04], [cr * 0.95, L * 0.16], [cr, L * 0.4], [cr * 0.8, L * 0.56], [0, L * 0.66]], [L * 0.1, 0, z], 'x', SM);
     for (const f of dt ? [0.3, 0.48] : [0.24, 0.38, 0.52]) coil(rc, kit.trim, L * f, 0, z, cr * 0.92, cr * 1.3, L * 0.035);
@@ -431,13 +443,21 @@ export function flame(C: WCtx): void {
     if (big) drum(rc, kit.steel, L * 0.68, -hh * 0.85, z, hh * 0.37, L * 0.31, 10);
   }
   // fuel cells riding the receiver: rounded tanks with a hot band, dark end caps, hoses running forward to the nozzle
-  const tR = r * (lv ? 0.13 : 0.1), ty = top * 0.5 + tR * 0.75;
+  const tR = r * (big ? 0.208 : lv ? 0.13 : 0.1), ty = top * 0.5 + tR * 0.75;
+  const tankLength = r * (big ? 1.51 : 0.62), tankX = r * (big ? -0.17 : -0.42);
   for (const s of [-1, 1]) {
-    const zc = s * r * 0.2;
-    capsule(p, kit.hull2, -r * 0.42, ty, zc, tR, r * 0.62, 'x', 14);
-    ring(p, kit.hot, -r * 0.42, ty, zc, tR * 0.85, tR * 1.04, r * 0.07, 14);
-    ring(p, kit.trim, -r * 0.24, ty, zc, tR * 0.7, tR * 1.06, r * 0.05, 14);
-    cable(p, kit.rubber, [-r * 0.1, ty, zc], [r * 0.05, hh * 0.9, s * w * 0.4], r * 0.03, [0, r * 0.05, s * r * 0.02], 4);
+    const zc = s * r * (big ? 0.465 : 0.2);
+    capsule(p, kit.hull2, tankX, ty, zc, tR, tankLength, 'x', 14);
+    ring(p, kit.hazard, tankX, ty, zc, tR * 0.85, tR * 1.04, r * 0.07, 14);
+    ring(p, kit.trim, tankX + tankLength * 0.29, ty, zc, tR * 0.7, tR * 1.06, r * 0.05, 14);
+    if (big) {
+      jacket(p, kit.hull, tankX - tankLength * 0.48, tankX + tankLength * 0.47, ty - tR * 0.79, zc, tR * 1.32, tR * 2.47);
+      ring(p, kit.steel, tankX - tankLength * 0.32, ty, zc, tR * 0.84, tR * 1.074, r * 0.085, 12);
+      drum(p, kit.trim, tankX + tankLength * 0.43, ty, zc, tR * 0.56, tR * 0.85, 12);
+      cable(p, kit.rubber, [tankX + tankLength * 0.51, ty, zc], [L * 0.49, 0, s * w], r * 0.058, [0, 0, s * r * 0.2], 6);
+    } else {
+      cable(p, kit.rubber, [-r * 0.12, ty, zc], [r * 0.05, hh * 0.9, s * w * 0.4], r * 0.03, [0, r * 0.05, s * r * 0.02], 4);
+    }
   }
   // nozzle: smooth rounded sections flaring flat and wide toward the mouth, a team armour plate over its top with a
   // hot slot, a dark lower jaw plate, a hot mouth inside a dark lip, a pilot igniter under it
