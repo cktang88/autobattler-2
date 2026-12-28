@@ -27,10 +27,11 @@ export interface Stage {
 }
 
 /** Procedural sky dome rendered once into a PMREM environment: warm horizon haze, cool zenith, dark ground, hot sun disc. */
-function skyEnvironment(renderer: THREE.WebGLRenderer, sunDir: THREE.Vector3): THREE.Texture {
+function skyEnvironment(renderer: THREE.WebGLRenderer, sunDir: THREE.Vector3, studio: boolean): THREE.Texture {
   const s = new THREE.Scene();
   const mat = new THREE.ShaderMaterial({
     side: THREE.BackSide,
+    defines: studio ? { STUDIO: 1 } : {},
     uniforms: { sunDir: { value: sunDir.clone().normalize() } },
     vertexShader: 'varying vec3 vD; void main(){ vD = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
     fragmentShader: /* glsl */ `
@@ -52,6 +53,16 @@ function skyEnvironment(renderer: THREE.WebGLRenderer, sunDir: THREE.Vector3): T
         float band = h - 0.23 - 0.06 * sin(d.z * 5.0);
         c += vec3(1.55, 2.1, 3.0) * exp(-band * band * 105.0) * cloud;
         c *= mix(0.33, 1.0, smoothstep(-0.05, 0.11, h));
+        #ifdef STUDIO
+          // A long overhead softbox and two high side windows, baked into
+          // the PMREM once. Curved armour catches them as the stage orbits.
+          c *= vec3(0.55, 0.59, 0.65);
+          vec2 roof = abs(d.xz / max(h, 0.001));
+          vec2 strip = 1.0 - smoothstep(vec2(0.22, 1.6), vec2(0.28, 1.72), roof);
+          c += vec3(2.9, 3.3, 3.9) * strip.x * strip.y * step(0.0, h);
+          float windowY = 1.0 - smoothstep(0.08, 0.13, abs(h - 0.34));
+          c += vec3(3.7, 4.6, 5.5) * windowY * smoothstep(0.72, 0.8, abs(d.z));
+        #endif
         gl_FragColor = vec4(c, 1.0);
       }`,
   });
@@ -64,12 +75,12 @@ function skyEnvironment(renderer: THREE.WebGLRenderer, sunDir: THREE.Vector3): T
 
 /** o.sun: sun position relative to the view target (direction + height; default up-left-front). A sun from the side and
  *  a little behind the subject (as seen by the camera) gives form and visible glints on painted plates. */
-export function setupStage(renderer: THREE.WebGLRenderer, scene: THREE.Scene, o: { shadowRes?: number; fog?: boolean; sun?: [number, number, number] } = {}): Stage {
+export function setupStage(renderer: THREE.WebGLRenderer, scene: THREE.Scene, o: { studio?: boolean; shadowRes?: number; fog?: boolean; sun?: [number, number, number] } = {}): Stage {
   const fogCol = new THREE.Color('#6f6a58');
   scene.background = fogCol;
   if (o.fog !== false) scene.fog = new THREE.Fog(fogCol, 110, 300);
   const sunPos = new THREE.Vector3(...(o.sun ?? [-30, 40, 20]));
-  scene.environment = skyEnvironment(renderer, sunPos);
+  scene.environment = skyEnvironment(renderer, sunPos, !!o.studio);
   scene.environmentIntensity = 0.52;
   // strong warm key + low sky fill (the PMREM sky environment does most of the fill and all the reflections on the
   // painted-metal unit materials) + a faint cool back light: forms get a clear lit side and shadow side
@@ -84,7 +95,7 @@ export function setupStage(renderer: THREE.WebGLRenderer, scene: THREE.Scene, o:
   scene.add(sun, sun.target);
   const hemi = new THREE.HemisphereLight('#d6e2f0', '#6e624e', 0.3);
   scene.add(hemi);
-  const back = new THREE.DirectionalLight('#a8d6ff', 1.12);
+  const back = new THREE.DirectionalLight('#a8d6ff', o.studio ? 1.85 : 1.12);
   // opposite the sun, low: a cool kicker on the shadow side
   back.position.set(-sunPos.x, 8, -sunPos.z);
   scene.add(back);

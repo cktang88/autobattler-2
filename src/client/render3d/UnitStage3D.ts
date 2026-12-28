@@ -128,7 +128,7 @@ export class UnitStage3D {
     const d = typeof devicePixelRatio === 'number' && devicePixelRatio > 0 ? devicePixelRatio : 1;
     this.renderer.setPixelRatio(Math.min(1.5, d));
     const toSun: V3 = [-SUN[0], SUN[1], SUN[2]];
-    const stage = setupStage(this.renderer, this.scene, { fog: true, shadowRes: 2048, sun: toSun });
+    const stage = setupStage(this.renderer, this.scene, { studio: true, fog: true, shadowRes: 2048, sun: toSun });
     this.sun = stage.sun;
     this.outline.sun = this.sun;
     this.sunShadow = new SunShadow(this.sun, toSun, [0, 0, 0]);
