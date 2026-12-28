@@ -462,37 +462,55 @@ function juggernaut(c: ChassisCtx): ChassisOut {
     const ta: P2 = [a[0] * 0.9 - 0.06 * kx, a[1] * 0.93], te: P2 = [e[0] * 0.9 - 0.06 * kx, e[1] * 0.93];
     const p0: V3 = [(a[0] + e[0]) / 2, y1 + h1 * 0.12, (a[1] + e[1]) / 2], p1: V3 = [(ta[0] + te[0]) / 2, y1 + h1 * 0.92, (ta[1] + te[1]) / 2];
     const F = facePlate(b, kit, kit.armor2, p0, p1, [e[0] - a[0], 0, e[1] - a[1]], Math.hypot(e[0] - a[0], e[1] - a[1]) * 0.86, 0.04 * k, [1, 0.3, s], { standoff: 0.014 * k, gap: 0.03 * k, fill: 1 });
-    eraGrid(b, kit, sub(F, 0, 0.014 * k + 0.04 * k, 0), 2, 5, Math.hypot(e[0] - a[0], e[1] - a[1]) * 0.15, h1 * 0.4, 0.03 * k, kit.armor);
+    eraGrid(b, kit, sub(F, 0, 0.014 * k + 0.04 * k, 0), 2, 5, Math.hypot(e[0] - a[0], e[1] - a[1]) * 0.15, h1 * 0.4, 0.03 * k, kit.panel);
   });
   frustumPlates(b, kit, kit.armor2, t1, y1, h1, 0.91, 0.03 * k, { standoff: 0.01 * k, gap: 0.022 * k, f0: 0.15, f1: 0.85, skip: (i) => i === 0 || i === t1.length - 1 || i === 3, widthK: 0.8 });
   // tier 2: set-back casemate, flat roof
   const t2 = sc(mirrorPlan([[0.74, 0.26], [0.05, 1.4], [-0.85, 1.4], [-1.3, 0.8]]), kx, kz);
   const h2 = 0.24 * k;
   frustum(b, kit.mech, scalePlan(t2, 1.04, 1.03), d1 - 0.03 * k, 0.06 * k, { top: [0.99, 0.99], bev: 0.01 * k });
-  frustum(b, kit.armor, t2, d1 + 0.02 * k, h2 - 0.02 * k, { top: [0.86, 0.88], shift: [-0.06 * kx, 0], bev: 0.012 * k });
-  frustumPlates(b, kit, kit.armor, t2, d1 + 0.02 * k, h2 - 0.02 * k, 0.87, 0.025 * k, { standoff: 0.008 * k, gap: 0.018 * k, f0: 0.15, f1: 0.85, skip: (i) => i > 1 && i < t2.length - 2, widthK: 0.78 });
+  frustum(b, kit.armor2, t2, d1 + 0.02 * k, h2 - 0.02 * k, { top: [0.86, 0.88], shift: [-0.06 * kx, 0], bev: 0.012 * k });
+  frustumPlates(b, kit, kit.panel, t2, d1 + 0.02 * k, h2 - 0.02 * k, 0.87, 0.025 * k, { standoff: 0.008 * k, gap: 0.018 * k, f0: 0.15, f1: 0.85, skip: (i) => i > 1 && i < t2.length - 2, widthK: 0.78 });
   const d2 = d1 + h2;
   const main = biggest(c.mounts);
   const mx = main?.x ?? -0.42 * kx, mz = main?.z ?? 0;
-  const keepY = d2 + 0.16 * k;
+  const keepY = d2 + 0.055 * k;
   const kp = ngon(6, 0.62 * k, 0.66 * k, 0, mx, mz);
   frustum(b, kit.armor, kp, d2 - 0.03 * k, keepY - d2 + 0.03 * k, { top: [0.86, 0.86], bev: 0.01 * k });
   frustumPlates(b, kit, kit.armor2, kp, d2 - 0.03 * k, keepY - d2 + 0.03 * k, 0.86, 0.022 * k, { standoff: 0.008 * k, gap: 0.015 * k, skip: (i) => i === 2 || i === 3, widthK: 0.72 });
+  // Raised sponsons flank the low casemate. A pale applique nose, dark radiator
+  // and removable drive cover read as separate masses even from straight above.
+  both((s) => {
+    const shoulder = frame([-0.27 * kx, d1 - 0.01 * k, s * 1.61 * kz], [0, 1, 0]);
+    armorPlate(b, kit, kit.armor2, shoulder, rectP(1.24 * kx, 0.43 * kz, 0.08 * k), 0.065 * k);
+    const lid = sub(shoulder, 0.35 * kx, 0.094 * k, 0);
+    armorPlate(b, kit, kit.panel, lid, rectP(0.49 * kx, 0.39 * kz, 0.07 * k), 0.066 * k);
+    recessPanel(b, kit, sub(shoulder, -0.20 * kx, 0.094 * k, 0, 0, Math.PI / 2, 0),
+      0.35 * kz, 0.68 * kx, 0.06 * k, { slats: 9, frame: kit.joint, slatMat: kit.armor2 });
+    for (const z of [-0.08, 0.08]) {
+      b.g(bevBox(0.035 * k, 0.04 * k, 0.12 * kz, 0.004), kit.hot, sub(lid, 0.245 * kx, 0.06 * k, z * kz));
+    }
+    // Twin hydraulic cylinders tucked under the cheeks of the main bearing.
+    piston(b, kit, [0.76 * kx, d1 + 0.04 * k, s * 0.48 * kz], [0.19 * kx, d2 - 0.03 * k, s * 0.56 * kz], 0.048 * k, 0.6, fine);
+  });
   // mine plough: two V halves of toothed blades across the front, on push arms and rams
   const pw = yt * 0.78;
   both((s) => {
     const a: P2 = [1.78 * kx, 0], e: P2 = [0.72 * kx, s * 2.0 * kz];
-    const len = Math.hypot(e[0] - a[0], e[1] - a[1]), yaw = Math.atan2(e[0] - a[0], e[1] - a[1]);
+    const len = Math.hypot(e[0] - a[0], e[1] - a[1]), yaw = Math.atan2(s * (e[0] - a[0]), s * (e[1] - a[1]));
     const M = new THREE.Matrix4().makeRotationY(yaw).multiply(new THREE.Matrix4().makeRotationZ(0.35)).setPosition((a[0] + e[0]) / 2, 0.04 * k + pw / 2, (a[1] + e[1]) / 2);
     b.g(bevBox(0.05 * k, pw, len, 0.01 * k), kit.armor2, M);
-    b.g(new THREE.BoxGeometry(0.03 * k, 0.04 * k, len * 0.96), kit.hazard, M.clone().multiply(new THREE.Matrix4().makeTranslation(0.01 * k, pw / 2 - 0.02 * k, 0)));
+    b.g(new THREE.BoxGeometry(0.03 * k, 0.04 * k, len * 0.96), kit.hazard, M.clone().multiply(new THREE.Matrix4().makeTranslation(0.031 * k, pw / 2 - 0.02 * k, 0)));
     const nT = 6;
     for (let i = 0; i < nT; i++) {
       const zz = -len / 2 + (len * (i + 0.5)) / nT;
-      b.g(new THREE.BoxGeometry(0.16 * k, 0.04 * k, 0.05 * k), kit.steel, M.clone().multiply(new THREE.Matrix4().makeTranslation(0.08 * k, -pw / 2 + 0.005, zz)).multiply(new THREE.Matrix4().makeRotationZ(-0.6)));
+      const shoe = sub(M, 0.025 * k, -0.035 * k, zz);
+      armorPlate(b, kit, kit.joint, sub(shoe, 0, 0, 0, 0, 0, -Math.PI / 2),
+        rectP(pw * 0.69, len / nT * 0.93, 0.028 * k), 0.032 * k, { standoff: 0.006 * k });
+      b.g(new THREE.BoxGeometry(0.16 * k, 0.04 * k, 0.085 * k), kit.steel, M.clone().multiply(new THREE.Matrix4().makeTranslation(0.08 * k, -pw / 2 + 0.005, zz)).multiply(new THREE.Matrix4().makeRotationZ(-0.6)));
     }
-    beam(b, kit.mech, [1.6 * kx, 0.1 * k + pw * 0.5, s * 0.8 * kz], [0.95 * kx, y0 + 0.05 * k, s * 1.2 * kz], 0.08 * k, 0.09 * k);
-    piston(b, kit, [1.15 * kx, d1 - 0.04 * k, s * 0.7 * kz], [1.55 * kx, 0.04 * k + pw * 0.9, s * 0.62 * kz], 0.03 * k, 0.55, fine);
+    beam(b, kit.mech, [1.30 * kx, 0.1 * k + pw * 0.5, s * 0.8 * kz], [0.95 * kx, y0 + 0.05 * k, s * 1.2 * kz], 0.08 * k, 0.09 * k);
+    piston(b, kit, [1.15 * kx, d1 - 0.04 * k, s * 0.7 * kz], [1.39 * kx, 0.04 * k + pw * 0.9, s * 0.62 * kz], 0.03 * k, 0.55, fine);
     cagedLamp(b, kit, frame([0.8 * kx, d1, s * 1.45 * kz], [0, 1, 0], [1, 0, 0]), 0.08 * k, fine);
   });
   // commander's cupola (left of the keep), driver's periscopes, crew hatch
