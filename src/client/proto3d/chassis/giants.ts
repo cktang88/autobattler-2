@@ -1,29 +1,19 @@
+import { sight, weldedPlate, applique } from './vehicle-fittings.ts';
 import { bogieBridges, mantle } from './capital.ts';
 import { director, intercooler } from './field-kit.ts';
 // Giant hulls (size 4). Each one has a strong plan shape that is NOT the footprint box:
 //   (goliath lives in chassis/heavies.ts)
 //   leviathan              land battleship: long hull with a raked prow and tapered stern, two big centreline turrets
 //                          either side of a tall stepped bridge tower with a mast, sponson guns, funnel.
-//   broodmother            matriarch spider: armoured cephalothorax + head with eye cluster, a huge segmented egg-sac
-//                          abdomen with glowing pods, eight legs; its guns ride a weapon howdah on a raised neck
-//                          (torso mode): mediums on pedipalp arms, the giant gun in a cradle, a rider medium on top.
-// Hard-surface pass (chassis/hs-kit.ts + hs-kit-organic.ts): every hull is a dark faceted core plated face by face with
-// separate armour on shadow gaps (quadPlate over the loft faces), functional parts in named slots (smoke dischargers,
-// caged lamps, ladders, handrails, tow hooks, stowage, mufflers, cranes), and 2-3 one-sided features per hull.
+//   broodmother            six-legged mobile battery with a separate rotating weapons deck.
 
-import { strutGeo, type Bld, type MatLike, type P2, type V3 } from '../geo.ts';
+import { strutGeo, type Bld, type MatLike, type V3 } from '../geo.ts';
 import { registerChassis, registerTorso, type ChassisCtx, type ChassisOut, type Hip, type MountSpec } from './registry.ts';
-import { beam, block, both, collar, exhaust, glow, hazard, pod, sensor, stationHull, stationTop } from './shapes.ts';
-import { glowGrille, inPoly, mast, ngon, planLoft, reactor } from './giants-kit.ts';
-import {
-  armorPlate, cableBundle, cagedLamp, cupola, exhaustBox, fineFor, frame, frameLimb, handrail, inset, jointDrum, ladder, piston, plateStack,
-  recessPanel, rectP, skirtRun, smokeLaunchers, stowBox, towHooks, trapP,
-} from './hs-kit.ts';
+import { beam, block, both, collar, exhaust, glow, hazard, sensor, stationHull, stationTop } from './shapes.ts';
+import { glowGrille, mast, ngon, planLoft, reactor } from './giants-kit.ts';
+import { armorPlate, cagedLamp, exhaustBox, fineFor, frame, frameLimb, handrail, jointDrum, ladder, piston, recessPanel, rectP, smokeLaunchers, stowBox, towHooks, trapP } from './hs-kit.ts';
 import { torsoHP, torsoSlots, type TorsoSlots } from './torso-kit.ts';
-import { planLoftT } from './hs-kit-titan.ts';
-import { wallFace } from './titan-greebles.ts';
-import { facePlateHS } from './hs-kit-titan.ts';
-import { archShell, boneFrame, claw, deckFrame, eyeCluster, limbShell, quadPlate, shingles, spike, stationQuads } from './hs-kit-organic.ts';
+import { deckFrame, quadPlate, stationQuads } from './hs-kit-organic.ts';
 
 type St = [number, number, number, number, number, number][];
 
@@ -255,13 +245,6 @@ registerChassis('leviathan', leviathan);
 
 // ---- BROODMOTHER ---------------------------------------------------------------------------------------------------
 function broodmother(c: ChassisCtx): ChassisOut {
-  // Matriarch spider, a walking fortress built like a machine-creature (chassis/hs-kit-organic.ts): an octagonal
-  // cephalothorax (dark core) under a carapace of separate chitin plates (eight wall plates, eight roof sectors stepping
-  // up to a dorsal cap, gaps between them showing the core), a head with a faceted brow shell, a six-lens eye cluster and
-  // hooked chelicerae on rams, a pedicel joint drum carrying sinew cables back to a huge abdomen of shingled carapace
-  // bands with glowing brood pods in dark cups along the flanks and spinnerets at the tail, eight legs from armoured coxa
-  // housings. Asymmetric: a sensor mast on the left of the carapace, a vent stack on the right of the abdomen, a crew
-  // ladder up the right coxa.
   const { b, kit, L, W, stance } = c;
   // authored for the 5 (long) x 7 (wide) footprint; art box ~3.75 x 4.9 holds the body, legs splay to the footprint
   const kx = L / 5 * 1.12, kz = W / 7 * 1.12, k = Math.min(kx, kz);
@@ -273,69 +256,30 @@ function broodmother(c: ChassisCtx): ChassisOut {
     planLoft(b, kit.mech, ngon(8, 1.5 * kx, 1.5 * kz), [[0, 1.1], [by - 0.3, 1.0], [by, 0.85]], [-0.3 * kx, 0]);
     planLoft(b, kit.armor2, ngon(8, 1.5 * kx, 1.5 * kz), [[0.05, 1.16], [0.35, 1.12]], [-0.3 * kx, 0]);
   }
-  // ---- cephalothorax: dark core + chitin carapace plates
-  const cx = 0.0, cp = ngon(8, 1.15 * kx, 1.45 * kz, Math.PI / 8);
-  const cy0 = by - 0.45 * k, cW0 = by + 0.08 * k, cW1 = by + 0.3 * k, cR = by + 0.5 * k, cTop = by + 0.62 * k;
-  planLoft(b, kit.mech, cp, [[cy0, 0.7], [by - 0.1 * k, 0.95], [cW0, 0.98], [cW1, 0.98], [cR, 0.78], [cTop - 0.06 * k, 0.56]], [cx, 0]);
-  const ring = (y: number, s: number): V3[] => cp.map(([px, pz]) => [cx + px * s, y, pz * s] as V3);
-  const rL = ring(by - 0.1 * k, 0.95), rW0 = ring(cW0, 0.98), rW1 = ring(cW1, 0.98), rR = ring(cR, 0.78), rT = ring(cTop - 0.06 * k, 0.56);
-  const pt = 0.07 * k, so = 0.035 * k;
-  for (let i = 0; i < 8; i++) {
-    const j = (i + 1) % 8;
-    const mx = (cp[i][0] + cp[j][0]) / 2, mz = (cp[i][1] + cp[j][1]) / 2;
-    quadPlate(b, kit, i % 2 ? kit.armor2 : kit.armor, [rL[i], rL[j], rW1[j], rW1[i]], pt, [mx, 0, mz], { margin: 0.06 * k, standoff: so });
-    quadPlate(b, kit, i % 2 ? kit.armor : kit.armor2, [rW1[i], rW1[j], rR[j], rR[i]], pt, [mx, 0.6, mz], { margin: 0.06 * k, standoff: so });
-    quadPlate(b, kit, kit.shell, [rR[i], rR[j], rT[j], rT[i]], pt * 0.8, [mx, 1.4, mz], { margin: 0.07 * k, standoff: so });
-  }
-  void rW0;
-  // dorsal cap plate (the giant gun turns on it)
-  armorPlate(b, kit, kit.armor, frame([cx, cTop - 0.06 * k, 0], [0, 1, 0], [1, 0, 0]), inset(cp.map(([px, pz]) => [px * 0.56, pz * 0.56] as P2), 0.05 * k), 0.05 * k, { standoff: 0.02 * k });
-  const capY = cTop + 0.01 * k;
-  // The armour on each side of the head overlaps the shoulder sockets
-  // like folded mandibles, with a second, shorter rim following the brow.
+  // The leg drives attach to two longitudinal beams. The spanning torsion
+  // box also carries the race so the gun can turn over any pair of legs.
+  const cx = 0, capY = by+.827*k;
+  weldedPlate(b,kit.mech,[0,by,0],[kx,k,kz],[
+    [-2.53,-.069,.314,.78],[-2.074,-.368,.541,1.055],[-.976,-.41,.64,1.14],
+    [.95,-.41,.61,1.14],[1.763,-.316,.505,.923],[2.606,-.04,.175,.671]]);
+  weldedPlate(b,kit.armor,[0,by,0],[kx,k,kz],[
+    [-2.336,.314,.574,.948],[-1.362,.271,.798,1.221],[-.791,.339,.821,1.299],
+    [.786,.317,.817,1.287],[1.549,.205,.665,1.004],[2.584,.059,.284,.672]]);
+  sight(b,kit,[1.924*kx,by+.437*k,0],.367*k);
   both(s => {
-    mantle(b,kit.armor2,[[-0.75,0.39,1.12,0.26,0.36],[0.09,0.37,1.45,0.38,0.39],
-      [1.08,0.17,1.06,0.48,0.39],[1.73,-0.06,0.78,0.29,0.26],[2.07,-0.49,0.7,0.11,0.14]],k,by,s);
-    mantle(b,kit.armor, [[-0.74,0.45,1.04,0.19,0.29],[0.32,0.65,1.33,0.31,0.48],
-      [1.21,0.47,1.02,0.23,0.32],[1.83,0.12,0.69,0.19,0.19]],k,by,s);
-    piston(b,kit,[0.34*k,by+0.32*k,s*1.83*k],[1.74*k,by-0.2*k,s*1.02*k],0.105*k,0.48,fine);
+    const scale: V3 = [kx,k,s*kz];
+    weldedPlate(b,kit.armor2,[0,by,0],scale,[
+      [-2.687,.087,.448,.317,1.286],[-2.32,-.084,.74,.461,1.263],
+      [-1.43,-.164,.847,.54,1.261],[-.907,-.015,.591,.439,1.223]]);
+    intercooler(b,kit,-1.84*kx,by+.765*k,s*1.297*kz,1.145*kx,.692*kz,.136*k,true);
+    applique(b,kit,[-1.821*kx,by+.248*k,s*1.705*kz],1.294*kx,.436*k,.076*k,3);
+    weldedPlate(b,kit.armor,[0,by,0],scale,[
+      [.349,.129,.701,.371,1.105],[1.117,.086,.851,.544,1.3],
+      [1.856,-.091,.576,.411,1.208],[2.75,-.169,.202,.221,.83]]);
+    piston(b,kit,[1.14*kx,by+.266*k,s*1.768*kz],[2.507*kx,by+.061*k,s*1.087*kz],.112*k,.519,fine);
+    if (fine) towHooks(b,kit,frame([2.531*kx,by+.014*k,s*.51*kz],[1,-.14,0],[0,0,1]),.17*k,.087*k);
   });
-  // ---- head: dark core, faceted brow shell, eye cluster, chelicerae on rams, mandibles
-  const hx = 1.3 * kx, hy = by + 0.05 * k;
-  block(b, kit.mech, hx - 0.05 * kx, hy - 0.3 * k, 0, 0.9 * kx, 1.0 * kz, 0.56 * k, { top: [0.7, 0.8], shift: [0.08 * kx, 0], ch: 0.2 * k, bev: 0.04 * k });
-  archShell(b, kit.armor, { x: hx, len: 1.0 * kx, y0: hy + 0.06 * k, w: 0.6 * kz, h: 0.22 * k, thick: 0.07 * k, cols: 5, pw: 2.4, taperF: 0.7, taperB: 1.0, lift: 0.08 * k, drop: 0.18 * k });
-  eyeCluster(b, kit, frame([hx + 0.42 * kx, hy + 0.02 * k, 0], [0, 1, 0], [1, 0, 0]),
-    [[0.13 * kz, 0.1 * k, 0.07 * k], [-0.13 * kz, 0.1 * k, 0.07 * k], [0.3 * kz, 0.2 * k, 0.05 * k], [-0.3 * kz, 0.2 * k, 0.05 * k], [0.34 * kz, -0.04 * k, 0.045 * k], [-0.34 * kz, -0.04 * k, 0.045 * k]]);
-  both((s) => {
-    const a: V3 = [hx + 0.35 * kx, hy - 0.18 * k, s * 0.3 * kz], kn: V3 = [hx + 0.85 * kx, hy - 0.45 * k, s * 0.4 * kz], tip: V3 = [hx + 1.0 * kx, hy - 0.88 * k, s * 0.2 * kz];
-    b.g(strutGeo(a, kn, 0.11 * k, 0.09 * k, 6), kit.mech);
-    limbShell(b, kit.armor2, 0.05 * k, 0.5 * k, 0.12 * k, 0.06 * k, 0.07 * k, 0.04 * k, { m: boneFrame(a, kn, [0, 1, 0]), tp: 0.8 });
-    claw(b, kit.joint, kn, [kn[0] + 0.15 * kx, kn[1] - 0.2 * k, kn[2] - s * 0.05 * kz], tip, 0.09 * k);
-    piston(b, kit, [hx + 0.1 * kx, hy - 0.05 * k, s * 0.2 * kz], [kn[0] - 0.1 * kx, kn[1] + 0.06 * k, kn[2] - s * 0.04 * kz], 0.045 * k, 0.55, fine);
-  });
-  // ---- pedicel: joint drum + sinew cables to the abdomen
-  jointDrum(b, kit, [-0.95 * kx, by + 0.12 * k, 0], 0.34 * k, 0.8 * kz, 'z');
-  both((s) => cableBundle(b, kit, [-0.7 * kx, by + 0.3 * k, s * 0.3 * kz], [-1.1 * kx, by + 0.36 * k, s * 0.42 * kz], 0.05 * k, [0, 1, 0], fine ? 2 : 1, 0.08));
-  // ---- abdomen: dark core, shingled carapace bands, brood pods in dark cups, spinnerets
-  const ax = -1.55 * kx, ay = by + 0.42 * k;
-  pod(b, kit.mech, [ax, ay - 0.1 * k, 0], 1.0 * kx, 0.7 * k, 1.12 * kz, 10, 6, 2.2, 0.2);
-  shingles(b, [kit.armor, kit.armor2], ax + 0.95 * kx, ax - 1.05 * kx, 4, 0.07 * k,
-    (f) => { const e = Math.sin((0.15 + f * 0.8) * Math.PI); return [1.18 * kz * (0.7 + 0.32 * e), 0.42 * k * (0.6 + 0.4 * e), ay - 0.02 * k + 0.12 * k * e]; },
-    { cols: 6, pw: 2.2, drop: 0.32 * k, lift: 0.09 * k, overlap: 0.18 });
-  both((s) => {
-    for (let i = 0; i < 3; i++) {
-      const x = ax + (0.5 - i * 0.5) * kx, zz = s * 1.12 * kz * (1 - Math.abs(i - 1) * 0.14);
-      b.cyl(kit.mech, 0.17 * k, 0.21 * k, 0.12 * k, [x, ay - 0.22 * k, zz], s > 0 ? 'z' : '-z', 6);
-      pod(b, kit.glow, [x, ay - 0.22 * k, zz + s * 0.06 * kz], 0.13 * kx, 0.13 * k, 0.09 * kz, 6, 3, 2.2);
-    }
-  });
-  for (const dz of [-0.16, 0, 0.16]) spike(b, dz ? kit.joint : kit.armor2, [ax - 0.95 * kx, ay - 0.1 * k, dz * kz], [ax - 1.25 * kx, ay - 0.28 * k, dz * 1.5 * kz], 0.07 * k);
-  glow(b, kit, ax - 1.02 * kx, ay - 0.08 * k, 0, 0.05, 0.12 * k, 0.3 * kz);
-  const abTop = ay + 0.7 * k;
-  // asymmetric kit: sensor mast on the left of the carapace, vent stack on the right of the abdomen
-  mast(b, kit, -0.35 * kx, cR - 0.04 * k, -0.95 * kz, 1.1 * k, 0.035);
-  exhaust(b, kit, ax + 0.3 * kx, ay + 0.3 * k, 0.75 * kz, 0.09 * k, 0.5 * k, 0.3);
-  // ---- hips: 6 legs from heavy coxa housings around the cephalothorax (front, middle, rear: room between them),
+  // Six independent yokes with enough clearance for an
   // alternating tripod gait
   let hips: Hip[] | undefined;
   if (spider) {
@@ -345,7 +289,7 @@ function broodmother(c: ChassisCtx): ChassisOut {
       for (const s of [-1, 1] as const) {
         const p: V3 = [hxr * kx, by, s * 1.12 * kz];
         hips!.push({ p, side: s, t: stance.thick * 1.38, foot: [fx * kx, 0, s * fz * kz], phase: ((i % 2) ^ (s > 0 ? 1 : 0)) ? Math.PI : 0 });
-        // Splayed hip yokes on the abdomen. Stagger shells clear of the leg sweep.
+        // Splayed hip yokes on the beams. Stagger shells clear of the leg sweep.
         const joint: V3 = [p[0]+hxr*0.21*kx, by+0.37*k, s*1.34*kz];
         jointDrum(b, kit, joint, 0.198*k, 0.46*k, 'x');
         piston(b, kit, [p[0]*0.7, by+0.61*k, s*0.84*kz], joint, 0.094*k, 0.56, true);
@@ -359,60 +303,28 @@ function broodmother(c: ChassisCtx): ChassisOut {
   } else if (stance.legs === 'biped') {
     hips = ([-1, 1] as const).map((s) => ({ p: [-0.1 * kx, stance.hipY, s * 1.1 * kz] as V3, side: s, t: stance.thick, foot: [-0.1 * kx, 0, s * 1.3 * kz] as V3, phase: s > 0 ? Math.PI : 0 }));
   }
-  // ---- neck: the weapon howdah turns on a raised swivel column over the carapace (clear of the abdomen when it slews):
-  // a glowing core in a ribbed cage between a dark base drum and a bright bearing race
   const ts = torsoSlots(c);
-  const heroSeat = ts.hero >= 0 ? c.mounts.find((m) => m.i === ts.hero) : undefined;
-  const yW = Math.max(capY, abTop) + 0.1 * k;
+  const heroSeat = c.mounts.find(m => m.i === ts.hero);
+  const yW = capY+.269*k;
   if (heroSeat) {
-    b.cyl(kit.mech, 0.62 * k, 0.75 * k, 0.16 * k, [cx, capY + 0.06 * k, 0], 'y', 16);
-    const hN = yW - capY - 0.2 * k;
-    b.cyl(kit.plasma, 0.42 * k, 0.42 * k, hN, [cx, capY + 0.14 * k + hN / 2, 0], 'y', 12);
-    for (let i = 0; i < 10; i++) {
-      const a = ((i + 0.5) / 10) * Math.PI * 2;
-      b.box(kit.mech, 0.14 * k, hN, 0.13 * k, cx + Math.cos(a) * 0.47 * k, capY + 0.14 * k + hN / 2, Math.sin(a) * 0.47 * k, 0.01, [0, -a, 0]);
-    }
-    b.cylb(kit.joint, 0.66 * k, 0.08 * k, 0.012 * k, [cx, yW - 0.06 * k, 0], 'y', 16);
-    both((s) => piston(b, kit, [cx - 0.3 * k, capY + 0.02 * k, s * 0.55 * k], [cx - 0.15 * k, yW - 0.1 * k, s * 0.5 * k], 0.05 * k, 0.55, fine));
+    b.lathe(kit.armor2,[[0,0],[1.462*k,0],[1.411*k,.155*k],[1.268*k,.272*k],[0,.272*k]],
+      [cx,capY-.107*k,0],'y',32);
+    b.cylb(kit.joint,1.202*k,.124*k,.017*k,[cx,yW-.131*k,0],'y',32);
   }
-  const deck = (x: number, z: number) => (inPoly(cp.map(([px, pz]) => [px * 0.6 + cx, pz * 0.6] as P2), x, z) ? capY : -1);
   return {
-    deckAt: deck, top: heroSeat ? yW + 2.3 : Math.max(capY, abTop), custom: true, dressed: true, hips,
-    seat: (m: MountSpec) => {
-      // the hero's yaw is the howdah's swivel (torso: at = the neck top)
-      if (m === heroSeat) return { y: yW, socket: true };
-      if (m.x > 0.9 * kx) {
-        // head turret between the eyes, on the brow shell
-        const y = hy + 0.36 * k;
-        collar(b, kit, m.x, y, m.z, m.r, hy, 16);
-        return { y, socket: true };
-      }
-      if (m.x < -1.0 * kx) {
-        const y = ay + 0.76 * k * Math.sqrt(Math.max(0.1, 1 - ((m.x - ax) / (1.05 * kx)) ** 2)) + 0.04;
-        collar(b, kit, m.x, y, m.z, m.r, y - 0.24, 16);
-        return { y, socket: true };
-      }
-      if (Math.abs(m.z) > 0.8 * kz) {
-        // flank guns on armoured shoulder humps: dark core, armour cap
-        const y = by + 0.5 * k;
-        block(b, kit.mech, m.x, by, m.z, m.r * 2.5, m.r * 2.3, y - by - 0.06 * k, { top: [0.8, 0.8], ch: m.r * 0.5, bev: 0.04 });
-        armorPlate(b, kit, kit.armor, frame([m.x, y - 0.06 * k, m.z], [0, 1, 0], [1, 0, 0]), rectP(m.r * 2.4, m.r * 2.2, m.r * 0.5), 0.04 * k, { standoff: 0.01 * k });
-        collar(b, kit, m.x, y, m.z, m.r, y - 0.08, 16);
-        return { y, socket: true };
-      }
-      const y = capY + 0.04;
-      collar(b, kit, m.x, y, m.z, m.r, capY - 0.2, 20);
-      return { y, socket: true };
+    deckAt: (x,z) => Math.abs(x)<2.12*kx && Math.abs(z)<1.31*kz ? capY : -1,
+    top: heroSeat ? yW+2.3 : capY, custom:true, dressed:true, hips,
+    seat(m) {
+      if (m === heroSeat) return { y:yW, socket:true };
+      const y = capY+.05*k;
+      collar(b,kit,m.x,y,m.z,m.r,by+.19*k,20);
+      return { y, socket:true };
     },
     torso: heroSeat ? (t, { heroR }) => { buildHowdah(t, c, ts, fine); return { hp: torsoHP(ts, broodBase, heroR), at: [cx, yW, 0] }; } : undefined,
   };
 }
 
-// ---- weapon howdah (torso): the matriarch's guns stacked in tiers on one swivel -------------------------------------
-// Yaw frame (origin = the neck top, +x forward), world cells, laid out round the fixed class housings (L 2.4, M 1.5,
-// S 0.75): the giant gun rides high in a chitin-plated cradle between two cheek shells; the two flank mediums hang low
-// and forward on armoured pedipalp arms; the third medium rides a raised hump over the giant gun's breech; the small
-// gun sits under the giant gun's barrel as a chin gun. Tiers: arms -> cradle -> rider, every housing in clear air.
+// Rotating battery. Side cradles sit below the primary, the rear sight line clears its breech.
 const B_L: V3 = [0.0, 1.0, 0];
 const B_ARM = (s: number): V3 => [0.95, 0.38, s * 1.8];
 const B_RIDE: V3 = [-2.2, 2.3, 0];
@@ -420,52 +332,31 @@ const B_SIDE: V3 = [-2.0, 1.62, -0.95];
 const broodBase = (i: number): V3 => (i === 0 ? B_L : i === 1 ? B_RIDE : i === 2 ? B_ARM(-1) : i === 3 ? B_ARM(1) : i === 4 ? B_SIDE : [-1.2, 1.2, 0]);
 
 function buildHowdah(t: Bld, c: ChassisCtx, ts: TorsoSlots, fine: boolean): void {
+  const pu = .045;
   const { kit } = c;
-  const pu = 0.045;
   // swivel race
   t.cyl(kit.mech, 0.7, 0.8, 0.16, [0, 0.08, 0], 'y', 16);
-  // saddle: the faceted howdah body (dark core, team chitin plates on its walls), nose forward over the head
-  const SP: P2[] = [[1.85, 0], [1.4, -0.66], [0.4, -1.02], [-1.7, -1.02], [-2.75, -0.66], [-3.0, 0], [-2.75, 0.66], [-1.7, 1.02], [0.4, 1.02], [1.4, 0.66]];
-  planLoftT(t, kit.mech, SP, [[0.08, 0.78], [0.22, 0.98]]);
-  planLoftT(t, kit.armor2, SP, [[0.2, 0.985], [0.78, 1.0], [0.9, 0.9]]);
-  // deck: a team armour plate over the saddle top with a bone brow on the nose
-  armorPlate(t, kit, kit.armor, frame([0, 0.9, 0], [0, 1, 0], [1, 0, 0]), SP.map(([x, z]) => [x * 0.86, z * 0.84] as P2), 0.05, { standoff: 0.015 });
-  archShell(t, kit.shell, { x: 1.2, len: 0.9, y0: 0.9, w: 0.55, h: 0.12, thick: 0.06, cols: 4, taperF: 0.5, taperB: 1.0, lift: 0.04 });
-  for (let i = 0; i < SP.length; i++) {
-    const f = wallFace(SP, i, [0.24, 0.98], [0.76, 1.0]);
-    if (f.w < 0.3) continue;
-    facePlateHS(t, kit, f, 0, 0, f.w * 0.84, f.h * 0.76, pu * 1.2, i % 3 === 1 ? kit.shell : i % 2 ? kit.armor2 : kit.armor, pu * 0.5);
-  }
-  // gun bed: a dark drum the giant gun lies on, a glowing feed core aft of it
-  t.cyl(kit.mech, 0.72, 0.82, 0.14, [B_L[0], B_L[1] - 0.05, 0], 'y', 16);
-  glow(t, kit, -1.0, 0.92, 0, 1.2, 0.04, 0.3, undefined, kit.plasma);
-  // cradle: low swept fenders either side of the giant gun, bearing posts and the trunnion axle into it
-  if (ts.armed(0)) both((s) => {
-    const z = s * 1.28, px = B_L[0] + 0.23, py = B_L[1] + 0.55;
-    block(t, kit.armor, -0.25, 0.85, z, 2.1, 0.34, 0.5, { top: [0.55, 0.75], shift: [-0.4, s * 0.03], ch: 0.1, bev: 0.03 });
-    archShell(t, kit.shell, { x: -0.35, len: 1.3, y0: 1.32, w: 0.18, h: 0.06, thick: 0.05, cols: 3, cz: z, taperF: 0.5, taperB: 1.0, lift: 0.04 });
-    block(t, kit.armor2, px, 0.85, s * 1.18, 0.5, 0.24, py - 0.85 + 0.18, { top: [0.7, 0.9], ch: 0.06, bev: 0.02 });
-    t.cyl(kit.joint, 0.16, 0.16, 0.4, [px, py, s * 0.98], 'z', 12);
-    t.cyl(kit.plasma, 0.09, 0.09, 0.05, [px, py, s * 1.32], 'z', 10);
-    glow(t, kit, -0.4, 1.05, s * 1.46, 0.9, 0.05, 0.04);
-  });
-  // pedipalp gun arms: a joint drum on the saddle flank, an armoured arm out to a cowled gun seat under each medium
-  both((s) => {
-    const slot = s < 0 ? 2 : 3;
+  // Raked mantlet with a deep counterweight and two cheek trunnions.
+  weldedPlate(t,kit.mech,[0,0,0],[1,1,1],[
+    [-2.918,.192,.573,.552],[-2.465,.135,.798,.905],
+    [-.934,.092,.941,1.198],[.667,.128,.927,1.153],[1.874,.389,.602,.466]]);
+  t.cylb(kit.joint,1.082,.139,.024,[0,.852,0],'y',28);
+  both(s => {
+    weldedPlate(t,kit.armor,[0,0,0],[1,1,s],[
+      [-2.66,.328,.83,.224,.583],[-1.574,.182,1.075,.366,.922],
+      [-.645,.238,1.517,.381,1.213],[.223,.355,1.731,.285,1.244],
+      [.781,.409,1.186,.276,1.13],[1.83,.357,.641,.172,.662]]);
+    jointDrum(t,kit,[.224,1.412,s*1.431],.285,.245,'z');
+    applique(t,kit,[-.788,.764,s*1.46],1.72,.486,.107,3,kit.armor2);
+    const slot = s<0 ? 2 : 3;
     if (!ts.armed(slot)) return;
-    const [ax, ay, az] = B_ARM(s);
-    jointDrum(t, kit, [0.35, 0.5, s * 0.98], 0.24, 0.3, 'z');
-    beam(t, kit.mech, [0.35, 0.48, s * 0.98], [ax, ay - 0.1, az * 0.9], 0.34, 0.24);
-    block(t, kit.armor, ax - 0.05, ay - 0.36, az, 1.3, 1.05, 0.36, { top: [0.9, 0.9], ch: 0.22, bev: 0.03, bot: 0.04 });
-    // cowl: a stepped chitin plate over the arm's outboard edge, a claw tip under the muzzle
-    plateStack(t, kit, kit.armor2, frame([ax - 0.05, ay - 0.18, az + s * 0.54], [0, 0, s], [1, 0, 0]), rectP(1.15, 0.3, 0.05), [
-      { inset: 0, thick: pu * 1.2, standoff: pu * 0.4 }, { inset: pu * 1.4, thick: pu, mat: kit.armor },
-    ], { gap: pu });
-    claw(t, kit.joint, [ax + 0.55, ay - 0.28, az], [ax + 0.85, ay - 0.45, az - s * 0.05], [ax + 0.95, ay - 0.75, az - s * 0.18], 0.07);
-    if (fine) piston(t, kit, [0.1, 0.85, s * 0.98], [ax - 0.3, ay - 0.08, az * 0.92], 0.045, 0.55, fine);
-    glow(t, kit, ax - 0.1, ay - 0.22, az - s * 0.53, 0.8, 0.05, 0.04);
+    const [ax,ay,az] = B_ARM(s);
+    beam(t,kit.mech,[.048,.496,s*.877],[ax,ay-.146,az],.435,.371);
+    block(t,kit.armor,ax-.05,ay-.36,az,1.37,1.145,.303,{top:[.9,.9],ch:.24,bev:.036});
+    collar(t,kit,ax,ay,az,.69,ay-.128,20);
+    piston(t,kit,[.162,.83,s*1.076],[ax-.333,ay-.079,az],.077,.564,fine);
   });
-  // rider hump over the breech: a stepped chitin mass rising aft to the top medium's seat, a reactor slot in its back
+  // Elevated rear station or a rangefinder with heat exchangers.
   if (ts.armed(1)) {
     const [rx, ry] = B_RIDE;
     block(t, kit.armor, rx, 0.85, 0, 1.5, 1.6, 0.75, { top: [0.82, 0.8], shift: [-0.08, 0], ch: 0.32, bev: 0.04 });
@@ -474,7 +365,7 @@ function buildHowdah(t: Bld, c: ChassisCtx, ts: TorsoSlots, fine: boolean): void
     both((s) => glow(t, kit, rx - 0.1, ry - 0.3, s * 0.5, 0.6, 0.05, 0.04, undefined, kit.plasma));
     glow(t, kit, rx - 0.78, 1.2, 0, 0.05, 0.4, 0.5, undefined, kit.plasma);
   } else {
-    // Clamshell roof with a recessed rangefinder on the riderless howdah.
+
     director(t, kit, -2.11, 1.28, 0, 0.32);
     both(s => {
       intercooler(t, kit, -1.45, 0.918, s*0.67, 1.48, 0.48, 0.42);

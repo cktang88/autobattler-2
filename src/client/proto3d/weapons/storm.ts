@@ -49,6 +49,20 @@ export function storm(C: WCtx) {
     // A sliding compression collar and spider are keyed to the same mast.
     action.strut(kit.steel, point(0.44, 0.338), point(0.582, 0.389), r * 0.053, r * 0.036, 8);
   }
+  // Rear heat shield folds up into a split, finned back stop. Leave a
+  // clear forward aperture and room for the moving compression collar.
+  for (const side of [-1,1]) {
+    const plate = (x:number,f:number,h:number,w:number,z:number) =>
+      rbox(x*r, at(f), side*z*r, h*H, w*r, 12, 3.8);
+    sloft(p,kit.mech,[plate(-.846,.216,.093,.133,.228),plate(-.632,.401,.317,.189,.26),
+      plate(-.451,.482,.388,.146,.316),plate(-.322,.356,.267,.103,.357)]);
+    sloft(p,kit.hull,[plate(-.837,.303,.079,.094,.341),plate(-.618,.517,.248,.127,.403),
+      plate(-.435,.63,.258,.128,.431),plate(-.281,.528,.198,.075,.458)]);
+    if (fine) for (let j=0; j<4; j++) {
+      const z = side*(.146+.073*j)*r;
+      p.strut(kit.trim,[-.81*r,at(.312),z],[-.478*r,at(.876),z],.045*r,.031*r,8);
+    }
+  }
   C.travel = [0, -r * 0.118, 0];
   ring(action, kit.trim, 0, at(0.441), 0, r * 0.319, r * 0.444, H * 0.065, seg, 'y');
   ring(action, kit.metal, 0, at(0.586), 0, r * 0.37, r * 0.442, H * 0.048, seg, 'y');
