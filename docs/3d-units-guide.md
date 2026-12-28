@@ -93,6 +93,18 @@ src/client/render3d/     game renderer: units-adapter.ts (instanced rigs from a 
 - Turret rig groups: `yaw` (traverse) > `pitch` > `recoil` > `spin`; static parts merged per material per group
   (`C.b` yaw, `C.p` pitch, `C.rc` recoil, `C.sp` spin). `C.muzzle(x,y,z)` adds a muzzle point; the game fires
   effects from the muzzle's world position.
+- **Moving weapon parts** live in pitch coordinates. On the Twin 120, the second tube and
+  its recuperator rods use `C.second`. Register that muzzle second. Each shot advances the barrel
+  index once, so the flash and the slide use the same tube. Use `C.action` with `C.travel` for
+  a separate translating part such as a feed shuttle, breech gate or focusing lens. It opens
+  after the initial stroke and closes before the barrel returns. Keep the rails on `C.p`.
+- **Suspension** moves `Unit3D.body` around a pivot above the ground. Attach feet and running gear
+  to `root` so the contact patch stays fixed. The oscillator and slide clocks belong to each rig.
+  Keep shared templates at rest. Test with `node --test test/ammo3d.test.ts`.
+- **Inspection** in the 3D designer uses **Cycle** to move the selected weapon or the whole
+  battery. This is a slow dry cycle. Check flash alignment and smoke in battle. For repeatable
+  close and overhead images run `OUT=/tmp/inspection node scripts/3d/review.cjs warden twin120`
+  with Playwright Chromium installed.
 - **Standard ground mounts** (`shared/mountgeo.ts` `DRAW_D`): one drawn housing diameter per
   size class on fixed-class mounts, regardless of which gun leads. S 0.75, M 1.5, L 3.0, XL 5.25 cells (each class twice the one
   below, XL 1.75x L: classes must read apart at a glance; titans are built round guns this big) (calibre moves it a
@@ -330,3 +342,23 @@ no texture-painted colour panels ("Mondrian blanket"): colour and depth come fro
 - Visible ammunition is built into `C.am` (warhead tips in launcher cells, the missile on a cruise / nuke erector,
   bombs on a rack): it becomes `Turret.ammo`, and the game hides it when the weapon fires (`Rig.spent`) until the
   weapon has reloaded (its cooldown / reload). Any new launcher family must put its rounds in `C.am`, not `rc`.
+
+## Surface and effects references
+
+- [CROWS](https://en.wikipedia.org/wiki/CROWS), [CV90](https://en.wikipedia.org/wiki/Combat_Vehicle_90)
+  and [M109](https://en.wikipedia.org/wiki/M109_howitzer) show how a mount changes with vehicle
+  scale. Look at the open space around the weapon, the placement of optics and the transition
+  from painted housings to exposed sliding metal. The source and image notes in
+  [3d-turret-demo](https://github.com/cktang88/3d-turret-demo/blob/HEAD/TURRET_REFERENCES.md)
+  cover the reference vehicles.
+- [Mech-game](https://github.com/cktang88/mech-game) uses separate clocks for the heavy cannon
+  slide, breech and tray. Its mech material separates paint, primer and exposed steel.
+  [Tower-defense](https://github.com/cktang88/tower-defense) reduces specular shimmer at distance.
+  Here the shader uses local texture footprint and normal variation to soften highlights. Edge
+  distances come from mesh folds so wear follows the real silhouette.
+- [pmndrs postprocessing](https://github.com/pmndrs/postprocessing) documents the benefit of
+  keeping HDR until output. [Three.Quarks](https://github.com/Alchemist0823/three.quarks)
+  illustrates particle batching. The game uses its Three.js composer and custom batches.
+  Keep scatter in the half-resolution bloom pyramid before tone mapping, the outline before
+  final grading, and health bars outside the effects chain. Check direct rendering as well,
+  since adaptive quality can disable postprocessing entirely.
