@@ -1,3 +1,4 @@
+import { mantle } from './capital.ts';
 // Aircraft: every flying chassis gets its own airframe built from the aero kit (chassis/aero-kit.ts) and places its
 // own lift units (AirOut.lift, rendered by mobility/air.ts) according to its mobility and how heavily it is loaded
 // (chassis + module weight vs. the mobility's capacity for this size): more / bigger fans, rotors, nozzles or grav
@@ -365,6 +366,16 @@ function carrier(c: ChassisCtx): AirOut {
   spinePanel(b, kit.shell, K, 1.5, -1.85, 0.004, 0.012);
   ribbon(b, kit.mech, K.xs(1.4, -1.0).map((x) => [x, deckY(x) + 0.017, 0] as V3), 0.12, 0.12, 0.003);
   for (const x of [1.2, 0.6, 0, -0.6]) bx(b, kit.lamp, 0.1, 0.008, 0.02, x, deckY(x) + 0.022, 0);
+  // Carry a pair of forked flight-deck lips out over the optical bay.
+  // Tie each aft chine into the wing root with a shrouded thrust link.
+  sides(s => {
+    mantle(b,kit.armor2,[[-1.89,0.09,0.61,0.14,0.19],[-1.1,0.13,0.81,0.31,0.28],
+      [0.42,0.17,0.76,0.29,0.35],[1.47,0.08,0.62,0.26,0.22],[2.27,-0.12,0.34,0.07,0.12]],1,cy,s);
+    mantle(b,kit.armor,[[-0.63,0.38,0.69,0.12,0.19],[0.15,0.44,0.74,0.16,0.27],
+      [0.87,0.36,0.73,0.18,0.24],[1.69,0.18,0.56,0.15,0.19],[2.3,-0.055,0.35,0.05,0.1]],1,cy,s);
+    b.strut(kit.joint,[-1.38,cy+0.28,s*0.83],[-0.78,cy+0.28,s*1.43],0.086,0.092,10);
+    b.strut(kit.steel,[-0.79,cy+0.28,s*1.43],[-0.37,cy+0.16,s*1.99],0.056,0.052,10);
+  });
   // hangar mouth at the bow
   overSkin(b, kit.joint, K, 1.875, 1.692, 0.016);
   bx(b, kit.mech, 0.076, 0.148, 0.366, 1.976, cy, 0);

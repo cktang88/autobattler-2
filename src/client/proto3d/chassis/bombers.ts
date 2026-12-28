@@ -1,3 +1,4 @@
+import { mantle } from './capital.ts';
 // Giant and titan bombers. Shared profiles, engines and control surfaces live in aero-kit.ts.
 //
 //   strategic      size 4 jet: long slender faceted fuselage, shoulder wings swept to the tips with a slight droop,
@@ -67,6 +68,13 @@ function strategic(c: ChassisCtx): AirOut {
     aeroWing(b, kit, mirrorSt(ws, s), { tip: 2.6, slat: [0.45, 2.85], flaps: [[0.3, 1.2], [1.3, 2.05], [2.15, 2.8]], stripe: [2.32, 2.45], walk: 1.0 });
     { const t = at(ws, 2.92); const P = new Fuse([[t[0] + 0.05, t[1] - 0.02, 0.02, 0.02], [t[0] - 0.05, t[1] - 0.02, 0.05, 0.05], [t[0] - 0.5, t[1] - 0.02, 0.045, 0.045], [t[0] - 0.58, t[1] - 0.02, 0.02, 0.02]], s * 2.94, SEC_ROUND); fuselage(b, kit.armor, P); }
     { const t = at(ws, 2.92); bx(b, s < 0 ? kit.accent : kit.glow, 0.05, 0.03, 0.03, t[0] + 0.04, t[1] - 0.02, s * 2.94); }
+    // Ribbed leading-edge extensions. The long chine carries directly into
+    // the cockpit brow, giving the bombing wing a continuous arrowhead.
+    mantle(b,kit.armor, [[-0.86,0.19,0.82,0.065,0.33],[-0.3,0.24,0.73,0.151,0.51],
+      [0.61,0.27,0.49,0.163,0.37],[1.38,0.2,0.31,0.14,0.22],[2.17,0.08,0.16,0.057,0.09]],1,cy,s);
+    mantle(b,kit.armor2,[[-1.42,0.21,0.41,0.06,0.17],[-0.44,0.34,0.49,0.11,0.18],
+      [0.53,0.37,0.38,0.09,0.15],[1.28,0.3,0.24,0.038,0.07]],1,cy,s);
+    louvres(b,kit,-0.19,cy+0.449,s*0.49,0.36,0.126,5);
     // twin-engine pods hung on pylons ahead of the leading edge
     // ECM cheek fairings below the shoulders and a swept fairing over the wing box.
     const cheek = new Fuse([[1.87, cy + 0.035, 0.036, 0.048], [1.53, cy + 0.084, 0.116, 0.092], [0.68, cy + 0.095, 0.125, 0.114], [-0.27, cy + 0.08, 0.046, 0.072]], s * 0.216, SEC_BOX);
@@ -138,6 +146,15 @@ function superfortress(c: ChassisCtx): AirOut {
   for (const s of [-1, 1] as const) {
     aeroWing(b, kit, mirrorSt(ws, s), { tip: 3.6, slat: [0.55, 3.9], flaps: [[0.55, 1.5], [1.55, 2.45], [2.6, 3.4], [3.45, 3.9]], stripe: [3.3, 3.45], walk: 2.6 });
     { const t = at(ws, 3.98); const P = new Fuse([[t[0] - 0.02, t[1], 0.02, 0.02], [t[0] - 0.12, t[1], 0.07, 0.07], [t[0] - 0.62, t[1], 0.06, 0.06], [t[0] - 0.72, t[1], 0.02, 0.02]], s * 4.0, SEC_ROUND); fuselage(b, kit.armor, P); bx(b, s < 0 ? kit.accent : kit.glow, 0.05, 0.035, 0.035, t[0] - 0.04, t[1], s * 4.0); }
+    // Two stepped pressure fairings shield the high wing carry-through.
+    // A spine of exposed cooling vanes follows each auxiliary air duct.
+    mantle(b,kit.armor, [[-1.96,0.19,0.3,0.1,0.12],[-0.9,0.18,0.5,0.28,0.33],
+      [0.4,0.19,0.62,0.29,0.38],[1.49,0.16,0.53,0.26,0.23],[2.53,0.075,0.36,0.108,0.13]],1,cy,s);
+    mantle(b,kit.shell,[[-1.38,0.28,0.44,0.09,0.19],[-0.55,0.39,0.61,0.18,0.24],
+      [0.92,0.38,0.56,0.17,0.2],[1.76,0.24,0.43,0.125,0.16]],1,cy,s);
+    louvres(b,kit,-0.14,cy+0.572,s*0.61,0.87,0.17,8);
+    mantle(b,kit.armor2, [[-1.25,0.09,1.67,0.05,0.11],[-0.48,0.15,1.57,0.14,0.24],
+      [0.39,0.17,1.54,0.11,0.22],[0.86,0.14,1.5,0.04,0.12]],1,cy,s);
     // three pusher nacelles through the wing: intake lip ahead of the leading edge, exhaust burning past the trailing edge
     // Reinforced carry-through box wrapping around the main spar.
     const brace = new Fuse([[1.658, cy + 0.087, 0.068, 0.082], [1.024, cy + 0.09, 0.274, 0.196], [-0.813, cy + 0.115, 0.256, 0.216], [-1.592, cy + 0.115, 0.109, 0.079]], s * 0.425, SEC_BOX);
@@ -244,7 +261,18 @@ function dreadnought(c: ChassisCtx): AirOut {
     fuselage(b, kit.shell, G);
     overSkin(b, kit.armor, G, 3.92, 3.38, 0.006);
     overSkin(b, kit.armor, G, -3.0, -3.85, 0.006);
-    for (const x of [2.9, 2.2, 1.5, 0.8, 0.1, -0.6, -1.3, -2.0, -2.7]) panelBreak(b, kit, G, x, 0.035);
+    // Armoured beaks curve inward around the bow mount. Two long raised
+    // strakes turn the rounded pressure tanks into a split warship prow.
+    mantle(b,kit.armor,[[-0.28,0.52,1.8,0.33,0.39],[1.52,0.69,1.91,0.41,0.41],
+      [2.76,0.68,1.77,0.53,0.59],[3.72,0.44,1.47,0.43,0.49],[4.46,0.18,1.29,0.18,0.26]],1,cy,s);
+    mantle(b,kit.shell,[[1.87,0.94,1.91,0.17,0.32],[2.51,1.1,1.79,0.22,0.41],
+      [3.46,0.79,1.49,0.2,0.34],[4.32,0.32,1.26,0.13,0.19]],1,cy,s);
+    mantle(b,kit.armor2,[[2.01,0.08,2.05,0.3,0.27],[3.08,-0.06,1.98,0.43,0.34],
+      [4.02,-0.15,1.53,0.32,0.26],[4.55,0.02,1.29,0.13,0.18]],1,cy,s);
+    b.strut(kit.joint,[2.79,cy+0.31,s*2.24],[3.54,cy+0.23,s*2.1],0.095,0.095,12);
+    b.strut(kit.steel,[3.5,cy+0.24,s*2.1],[4.3,cy+0.14,s*1.49],0.071,0.063,10);
+    mantle(b,kit.armor,[[-3.91,0.34,1.68,0.21,0.2],[-2.34,0.67,1.9,0.49,0.43],
+      [-1.84,0.62,1.92,0.53,0.46],[-0.41,0.42,1.85,0.36,0.39]],1,cy,s);
     // dorsal catwalk with handrail posts, a team band behind the nose cap
     ribbon(b, kit.mech, G.xs(2.8, -2.8).map((x) => [x, G.top(x) + 0.01, z] as V3), 0.09, 0.09, 0.006);
     for (const x of [2.4, 1.2, 0, -1.2, -2.4]) bx(b, kit.joint, 0.02, 0.06, 0.02, x, G.top(x) + 0.04, z + 0.1);
