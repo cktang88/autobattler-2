@@ -5,7 +5,7 @@ type Point = [number, number, number]
 // Each station is a transverse frame, ordered stern to bow.
 type Frame = [x:number, bottom:number, top:number, radius:number, center?:number]
 
-export function buildHull(kind:string, seed:number, far:boolean, system:string='', variant:string=''): THREE.Group {
+export function buildHull(kind:string, seed:number, far:boolean, system:string='', variant:string='', services='', weapons=0): THREE.Group {
   const group = new THREE.Group()
   const buckets = new Map<Surface, number[]>()
   let state = seed | 0
@@ -113,6 +113,12 @@ export function buildHull(kind:string, seed:number, far:boolean, system:string='
   loft('steel',[[back,.055,.114,half*.59],[-.183,0,.136,half*.93],[.14,0,.108,half*.92],[walker?.207:nose-.022,.043,walker?.137:lip-.004,tip*.93]])
   loft('armor',body,1,walker?.37:.25)
   if(flight) {
+    // A continuous spar runs under the wing skin out to each pair of stores.
+    for(let pair=0;pair<Math.floor(weapons/2);pair++)for(const side of [-1,1]){
+      const z=.205+.118*pair
+      loft('steel',[[-.095,.104,.143,.029,z],[-.024,.021,.147,.032,z],[.102,.02,.125,.035,z],[.184,.068,.102,.021,z]],side)
+      loft('armor',[[-.052,.044,.092,.038,z],[.072,.025,.108,.041,z],[.213,.054,.082,.018,z]],side)
+    }
     // Dorsal fairing blends the electronics bay into the canopy sill.
     const w=kind==='bomber'?.119:.079
     const peak=kind==='bomber'?.268:.28
@@ -127,6 +133,30 @@ export function buildHull(kind:string, seed:number, far:boolean, system:string='
         loft('team',[[-.328,.155,.201,.011,.037],[-.163,.189,.245,.016,w*.62],[.033,.208,.26,.011,w*.99]],side)
         loft('armor',[[.079,.156,.229,.025,w],[.227,.139,.209,.029,w*.92],[.419,.121,.158,.012,w*.52]],side)
       }
+    }
+  } else if(!system) {
+    // Unarmed support variants replace the entire bearing with a mission bay.
+    const relay=/sensor|uplink|jammer|target|stealth|link/.test(services)
+    const field=/shield|dome|aegis|deflector/i.test(services)
+    loft('steel',[[-.24,.132,.214,.153],[-.136,.117,.318,.186],[.078,.116,.323,.183],[.221,.106,.191,.123]])
+    for(const s of [-1,1]){
+      loft('armor',[[-.212,.172,.237,.077,.132],[-.122,.152,.344,.076,.127],[.068,.156,.347,.078,.121],[.189,.142,.209,.047,.103]],s)
+      loft('team',[[-.12,.314,.346,.026,.129],[.068,.319,.349,.026,.125],[.174,.202,.231,.018,.119]],s)
+      if(!far)grille(-.115,.331,.043,.086,.047,s)
+    }
+    if(field||relay){
+      disc('recess',0,.309,0,.106,.059,24)
+      disc('steel',0,.365,0,.085,.036,24)
+      if(relay){
+        loft('armor',[[-.046,.39,.461,.18],[.031,.396,.448,.176],[.052,.4,.415,.162]])
+        block('glass',.036,.402,0,.018,.034,.278)
+      }else{
+        disc('light',0,.397,0,.073,.017,24)
+        disc('armor',0,.414,0,.081,.017,24)
+      }
+    }else{
+      block('armor',.012,.307,0,.226,.059,.109,1,.31)
+      for(const s of [-1,1])block('steel',s*.066,.353,0,.016,.024,.112)
     }
   } else {
     // The bearing sits inside either a recoil box, insulated power saddle or launcher yoke.
@@ -343,6 +373,14 @@ export function buildHull(kind:string, seed:number, far:boolean, system:string='
       case 'assault':
       case 'heavy': {
         const H=kind==='heavy', roof=H?.206:.159, knee=H?.245:.087+.131*trim
+        if(variant==='riot'||variant==='juggernaut'||variant==='colossus'){
+          const reach=variant==='riot'?.548:.502
+          loft('steel',[[.21,.047,.131,.066,.424],[.362,-.027,.164,.104,.392],[reach,-.059,.093,.087,.334]],s)
+          loft('armor',[[.282,.07,.155,.086,.406],[.41,-.045,.159,.126,.379],[reach,-.067,.118,.103,.331],[reach+.031,-.048,.051,.075,.303]],s)
+          loft('team',[[.408,.125,.164,.036,.374],[reach,.083,.122,.037,.334],[reach+.032,.03,.055,.036,.303]],s)
+          block('recess',reach+.019,-.016,.309,.022,.047,.114,s,.24)
+          block('light',reach+.031,.001,.308,.008,.012,.084,s)
+        }
         // A load-bearing crossmember spans the idlers below the glacis.
         if(s===1) {
           loft('steel',[[.083,-.036,.112,.294],[.294,-.063,.115,.309],[nose-.019,-.034,lip-.012,.278],[nose+.004,.012,lip-.011,.245]],1,.29)

@@ -109,3 +109,28 @@ test('twins traverse together but recoil separately',()=>{
   assert.equal(a.recoil.position.x,0);
   assert.ok(before.distanceTo(muzzle())>.001);
 });
+
+test('flight animation spins the rotors but leaves fixed propulsion in the airframe',()=>{
+  for(const id of ['interceptor','saucer','heavyheli']){
+    const u=build(id,designs[id]);
+    u.root.updateMatrixWorld(true);
+    const fixed=u.root.getObjectByName('gear')!;
+    const before=fixed.matrixWorld.clone();
+    u.animate(.83,.016,1);
+    u.root.updateMatrixWorld(true);
+    assert.ok(before.equals(fixed.matrixWorld));
+    const pivots=u.root.children.flatMap(c=>c.children.filter(o=>o instanceof T.Group));
+    assert.equal(pivots.filter(o=>o.name==='rotor').length,id==='heavyheli'?2:0);
+    assert.ok(pivots.every(o=>o.name==='rotor'||u.turrets.some(t=>t.yaw===o)));
+  }
+});
+
+test('unarmed support hulls have a mission bay and keep utility indices',()=>{
+  const u=build('warden','treads:shield');
+  assert.equal(u.turrets.length,1);
+  assert.equal(u.turrets[0].shot,'none');
+  assert.equal(u.root.getObjectByName('bearing0'),undefined);
+  u.root.updateMatrixWorld(true);
+  const hull=u.root.getObjectByName('hull')!;
+  assert.ok(new T.Box3().setFromObject(hull).max.y>u.body.position.y+.3*Math.min(u.L,u.W));
+});

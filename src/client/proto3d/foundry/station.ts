@@ -48,6 +48,24 @@ export function station(system: string, width:number, paired:boolean, far:boolea
   ring(.068,.218,.037,'steel');
   ring(.094,.225,.012,'steel');
   ring(.122,.219,.046,'recess');
+  if(system==='manipulator'){
+    // Forked forearms on a turning crossbeam keep the cutting planes
+    // outside the cheeks. A single tool uses a central extending ram.
+    for(const s of [-1,1]){
+      skin([[-.28,.127,.25,0,.161],[-.135,.091,.31,0,.312],[.079,.122,.295,0,.325],[.196,.145,.257,0,.239]],s,'steel');
+      skin([[-.217,.173,.305,0,.128],[-.071,.194,.389,0,.167],[.127,.176,.327,0,.13],[.199,.211,.291,0,.101]],s,'armor');
+      piece(new T.BoxGeometry(.015,.044,.087),'glass',.198,.255,s*.046);
+      piece(new T.BoxGeometry(.013,.012,.077),'light',.206,.261,s*.046);
+      const edge=paired?.404:.176;
+      skin([[-.161,.167,.318,edge-.183,edge+.019],[.01,.115,.338,edge-.164,edge+.084],[.187,.069,.231,edge-.144,edge+.064]],s,'armor');
+      skin([[.072,.097,.201,edge-.11,edge+.054],[.259,.041,.18,edge-.098,edge+.047],[.42,.066,.189,edge-.097,edge+.038]],s,'steel');
+      piece(new T.CylinderGeometry(.094,.094,.07,far?10:32),'recess',.106,.163,s*(edge+.045)).rotation.x=Math.PI/2;
+      piece(new T.CylinderGeometry(.065,.065,.019,far?10:28),'team',.106,.163,s*(edge+.081)).rotation.x=Math.PI/2;
+      if(!far)for(const z of [-.07,.012])
+        piece(new T.CylinderGeometry(.017,.017,.292,12),'trim',.281,.189,s*(edge+z)).rotation.z=1.39;
+    }
+    return g;
+  }
   const span=gap+(paired?.11:torso?.212:recon?.096:.145);
   // A common cooling plenum across the back, capped by the traverse rail.
   if(auxiliary>0){

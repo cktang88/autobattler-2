@@ -49,7 +49,10 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
   const plane=frame==='aircraft'||frame==='bomber';
   const seed=Array.from(ch.id).reduce((x,c)=>(Math.imul(x,31)+c.charCodeAt(0))>>>0,5);
   const offsets=mountOffsets(design);
-  const mods=design.mounts.flatMap((id,i)=>id&&offsets[i]?[MODULE_BY_ID.get(id)!]:[]);
+  const mods=design.mounts.flatMap((id,i)=>{
+    const mod=id&&offsets[i]&&MODULE_BY_ID.get(id);
+    return mod?[mod]:[];
+  });
   // Design around the largest weapon even when the editor lists a smaller
   // module first. Keep the simulator's original indices for muzzle events.
   const ranks={S:1,M:2,L:3,XL:4};
@@ -60,7 +63,7 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
   const primary=arms[0];
   const system=primary?.id??'';
   const twin=!!primary&&arms[1]?.id===system;
-  const auxiliary=arms.length-(twin?2:1);
+  const auxiliary=Math.max(0,arms.length-(twin?2:1));
   const root=new T.Group(), body=new T.Group(), base=new T.Group();
   const H=Math.min(L,W)*rise;
   const gear=runningGear(drive,seed,far,ch.id);
@@ -81,7 +84,7 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
   }
   const moving:T.Group[]=[];
   for(const obj of [...gear.children]){
-    if(!(obj instanceof T.Group))continue;
+    if(!(obj instanceof T.Group)||!['limb','rotor'].includes(obj.name))continue;
     gear.remove(obj);
     const pivot=new T.Group();
     pivot.position.copy(obj.position);pivot.rotation.copy(obj.rotation);pivot.name=obj.name;
@@ -91,8 +94,9 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
   bake('gear',gear,base);
   const feed=primary?shot(primary):'none';
   const machinery=feed==='rocket'?'missile':feed==='orb'||feed==='beam'?'rail':system;
-  const profile=frame==='scout'?'recon':drive==='legs'?'torso':machinery;
-  bake('hull',buildHull(frame,seed,far,machinery,ch.id),body,L,H,W);
+  const profile=primary?.projectile==='melee'?'manipulator':frame==='scout'?'recon':drive==='legs'?'torso':machinery;
+  const services=mods.filter(m=>m.kind!=='weapon').map(m=>m.id).join(' ');
+  bake('hull',buildHull(frame,seed,far,machinery,ch.id,services,arms.length),body,L,H,W);
 
   const turrets:Turret[]=Array(mods.length);
   let number=0,leader=-1;
@@ -113,9 +117,10 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
     const rack=type==='rocket'||mod.requires==='air';
     const long=/massdriver|railgun|sniper|howitzer|siege240/.test(mod.id);
     const scale=Math.min(L*.84,W*beam)*(plane?.58:main?(frame==='scout'?.76:1):paired?.54:.49);
-    const breadth=scale*(paired?.49:.62);
+    const tool=main&&profile==='manipulator';
+    const breadth=scale*(tool?.68:paired?.49:.62);
     const spacing=breadth*(mod.id==='buzzsaw'?.315:.26);
-    const length=mod.id==='buzzsaw'?breadth:plane?L*(rack?.36:.42):main?L*(rack?.49:long?.92:type==='tracer'?.63:.74):scale*.96;
+    const length=tool?breadth:plane?L*(rack?.36:.42):main?L*(rack?.49:long?.92:type==='tracer'?.63:.74):scale*.96;
     t.r=scale*.3;
     if(plane){
       // Opposed wing racks, single ordnance on the keel.
@@ -139,7 +144,8 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
         }
         bake('bearing'+index,station(main?profile:'yoke',paired?.51:.30,paired,far,auxiliary),yaw,scale,scale,scale);
       }
-      pitch.position.set(.082*scale,(main?(profile==='recon'?.249:.287):.198)*scale,paired?(sister?spacing:-spacing):0);
+      if(tool)pitch.position.set(.414*scale,.146*scale,paired?(sister?.405:-.405)*scale:0);
+      else pitch.position.set(.082*scale,(main?(profile==='recon'?.249:.287):.198)*scale,paired?(sister?spacing:-spacing):0);
     }
     const gun=buildGun(mod.id,seed,far);
     // Keep transforms in world units for the recoil spring. Bake only the
