@@ -435,10 +435,20 @@ function interceptor(c: ChassisCtx): AirOut {
   canopy(b, kit, 0.68, 0.3, F.top(0.5) - 0.025, 0.05, 0.07, { bows: 1 });
   pitot(b, kit, 1.0, cy - 0.005, 0, 0.13, 0.004);
   // side intakes with splitter plates, engine-bay heat panel at the tail
-  sides((s) => intake(b, kit, 0.28, cy - 0.015, s * 0.15, 0.055, 0.08, 0.34, { side: -s }));
+  sides((s) => {
+    // Continuous shoulder from the canard pivot into the forward-swept main wing.
+    const strake = new Fuse([[0.32, cy + 0.029, 0.016, 0.024], [0.18, cy, 0.066, 0.063], [-0.31, cy, 0.065, 0.092], [-0.71, cy, 0.027, 0.038]], s * 0.116, SEC_JET);
+    fuselage(b, kit.armor, strake);
+    intake(b, kit, 0.305, cy - 0.012, s * 0.148, 0.088, 0.098, 0.26, { side: -s, ramp: 0.55 });
+    panelBreak(b, kit, strake, -0.096, 0.007);
+    louvres(b, kit, 0.031, strake.top(0.031), s * 0.137, 0.14, 0.044);
+    b.strut(kit.armor2, [0.162, cy, s * 0.505], [-0.091, cy, s * 0.505], 0.019, 0.014, 8);
+  });
+  skinPanel(b, kit.armor, F, 0.25, -0.34, 4, 7);
+  louvres(b, kit, -0.495, F.top(-0.495), 0, 0.145, 0.056);
   skinPanel(b, kit.joint, F, -0.66, -0.9, 3, 8, 0.002, 0.003);
   // forward-swept main wings, canards, twin canted fins
-  const ws: Station[] = [[-0.25, cy - 0.02, 0.07, 0.48, 0.036], [0.15, cy + 0.0, 0.5, 0.17, 0.014]];
+  const ws: Station[] = [[-0.11, cy - 0.02, 0.07, 0.64, 0.052], [-0.113, cy - 0.012, 0.23, 0.382, 0.036], [0.172, cy, 0.454, 0.266, 0.02], [0.135, cy, 0.504, 0.214, 0.014]];
   sides((s) => {
     aeroWing(b, kit, mirrorSt(ws, s), { tip: 0.42, flaps: [[0.13, 0.27], [0.28, 0.41]], stripe: [0.33, 0.37], lights: 0.012, slat: [0.12, 0.42] });
     aeroWing(b, kit, mirrorSt([[0.52, cy + 0.025, 0.07, 0.2, 0.016], [0.45, cy + 0.035, 0.22, 0.08, 0.008]], s), { mat: kit.shell });
@@ -467,7 +477,9 @@ function strikejet(c: ChassisCtx): AirOut {
   bladeAntenna(b, kit, 0.1, F.top(0.1), 0, 0.05);
   gearDoors(b, kit, 0.6, F.bot(0.6) + 0.004, 0, 0.3, 0.1);
   // straight tapered wing
-  const ws: Station[] = [[0.36, cy - 0.02, 0.12, 0.82, 0.07], [0.08, cy + 0.025, 1.0, 0.42, 0.03]];
+  const ws: Station[] = [[0.72, cy - 0.02, 0.12, 1.32, 0.098], [0.36, cy, 0.45, 0.89, 0.078], [0.174, cy + 0.026, 0.84, 0.634, 0.046], [-0.02, cy + 0.107, 1.04, 0.39, 0.026]];
+  skinPanel(b, kit.armor, F, 0.426, -0.614, 4, 7);
+  louvres(b, kit, -0.067, F.top(-0.067) + 0.012, 0, 0.213, 0.115);
   const bz = 0.45;
   sides((s) => {
     aeroWing(b, kit, mirrorSt(ws, s), { tip: 0.88, slat: [0.54, 0.96], flaps: [[0.16, 0.37], [0.54, 0.86]], stripe: [0.72, 0.78], walk: 0.38, lights: 0.018 });
@@ -475,9 +487,12 @@ function strikejet(c: ChassisCtx): AirOut {
     const B = new Fuse([
       [0.6, cy - 0.01, 0.06, 0.055], [0.48, cy - 0.005, 0.095, 0.09], [0.0, cy, 0.105, 0.098], [-0.6, cy + 0.01, 0.09, 0.085], [-1.1, cy + 0.02, 0.072, 0.067], [-1.42, cy + 0.02, 0.07, 0.065],
     ], s * bz, { kw: 0.42, lw: 0.86, ly: -0.62, chy: 0, sh: 0.86, shy: 0.58, tw: 0.42 });
-    fuselage(b, kit.shell, B);
-    b.lathe(kit.shell, [[0.04, 0], [0.058, 0.01], [0.06, 0.04], [0.045, 0.04]], [0.6, cy - 0.01, s * bz], 'x', 10);
-    b.cyl(kit.mech, 0.046, 0.046, 0.01, [0.6, cy - 0.01, s * bz], '-x', 10);
+    fuselage(b, kit.armor, B);
+    roundIntake(b, kit, 0.638, cy - 0.01, s * bz, 0.091);
+    overSkin(b, kit.shell, B, 0.573, 0.289);
+    louvres(b, kit, 0.343, B.top(0.343) + 0.003, s * bz, 0.153, 0.089);
+    skinPanel(b, kit.armor2, B, -0.531, -0.94, 4, 7);
+    aeroWing(b, kit, mirrorSt([[-0.65, cy + 0.01, bz, 0.67, 0.045], [-1.095, cy + 0.01, 0.71, 0.235, 0.022]], s), { mat: kit.armor, flaps: [[0.535, 0.696]] });
     for (const x of [0.2, -0.45, -0.95]) panelBreak(b, kit, B, x, 0.01);
     skinPanel(b, kit.joint, B, -1.12, -1.42, 3, 8, 0.002, 0.003);
     // fins on the boom ends
@@ -530,7 +545,17 @@ function deltawing(c: ChassisCtx): AirOut {
   for (const x of [1.15, 0.5, -0.2, -0.85]) panelBreak(b, kit, F, x, 0.01);
   canopy(b, kit, 1.08, 0.64, F.top(0.86) - 0.03, 0.07, 0.09, { bows: 1 });
   pitot(b, kit, 1.48, cy, 0, 0.14, 0.005);
-  intake(b, kit, 0.55, cy - 0.13, 0, 0.24, 0.1, 0.7, { ramp: 0.5 });
+  sides(s => {
+    const shoulder = new Fuse([[0.53, cy + 0.081, 0.04, 0.074], [0.366, cy + 0.097, 0.085, 0.105], [-0.51, cy + 0.094, 0.074, 0.113], [-1.23, cy + 0.032, 0.063, 0.082]], s * 0.218, SEC_JET);
+    fuselage(b, kit.armor, shoulder);
+    intake(b, kit, 0.69, cy + 0.108, s * 0.218, 0.176, 0.144, 0.415, { ramp: 0.83, side: -s });
+    for (const x of [0.212, -0.58, -0.99]) panelBreak(b, kit, shoulder, x);
+    louvres(b, kit, 0.044, shoulder.top(0.044), s * 0.218, 0.212, 0.094);
+    overSkin(b, kit.joint, shoulder, -0.995, -1.23);
+    // Raised fence outboard of the engine and a split air brake over the trailing edge.
+    aeroFin(b, kit, [[0.016, cy + 0.039, s * 0.484, 0.854, 0.015], [-0.17, cy + 0.124, s * 0.484, 0.43, 0.009]], { mat: kit.armor2 });
+    wingSkin(b, kit.armor, mirrorSt(ws, s), 0.338, 0.457, 0.526, 0.7, { th: 0.026 });
+  });
   gearDoors(b, kit, -0.25, cy - 0.11, 0, 0.4, 0.16);
   skinPanel(b, kit.joint, F, -1.05, -1.3, 3, 8, 0.002, 0.003);
   bladeAntenna(b, kit, 0.3, F.top(0.3), 0, 0.05);
@@ -556,18 +581,27 @@ function stratobomber(c: ChassisCtx): AirOut {
       const wy = over(ws, z) - 0.04;
       const H = new Fuse([[x + 0.72 * k, wy, 0.01, 0.1 * k], [x + 0.5 * k, wy + 0.1 * k, 0.1 * k, 0.17 * k], [x - 0.3 * k, wy + 0.1 * k, 0.09 * k, 0.17 * k], [x - 0.7 * k, wy + 0.02 * k, 0.03 * k, 0.12 * k]], s * z, SEC_JET);
       fuselage(b, kit.shell, H);
-      intake(b, kit, x + 0.48 * k, wy + 0.17 * k, s * z, 0.24 * k, 0.07 * k, 0.4 * k, { ramp: 0.6 });
+      intake(b, kit, x + 0.648 * k, wy + 0.15 * k, s * z, 0.263 * k, 0.125 * k, 0.43 * k, { ramp: 0.49 });
+      panelBreak(b, kit, H, x, 0.016);
+      overSkin(b, kit.joint, H, x - 0.395 * k, x - 0.668 * k);
+      louvres(b, kit, x - 0.176 * k, H.top(x - 0.176 * k), s * z, 0.23 * k, 0.156 * k);
       ribbon(b, kit.joint, [[x - 0.66 * k, over(ws, z) + 0.002, s * z], [x - 1.05 * k, over(ws, z) - 0.03, s * z]], 0.1 * k, 0.12 * k, 0.004);
       lift.push({ kind: 'jet', p: [x - 0.72 * k, wy + 0.04 * k, s * z], r: 0.085 * k, len: 0.1 });
     }
+    for (const z of [1.144, 1.317, 1.49]) {
+      const half = mirrorSt(ws, s);
+      wingSkin(b, kit.mech, half, z, z + 0.168, 0.525, 0.703);
+      wingSkin(b, kit.armor, half, z + 0.009, z + 0.159, 0.532, 0.684, { th: 0.019 });
+    }
+    wingSkin(b, kit.armor2, mirrorSt(ws, s), 0.025, 0.312, 0.61, 0.96);
     if (load(c) > 0.85) lift.push({ kind: 'jet', p: [-0.9, cy + 0.07, s * 1.3], r: 0.065, len: 0.1 });
   });
   // cockpit hump with a framed slit windscreen, dorsal team stripe, tail stinger with the gun
   const C = new Fuse([[1.75, cy + 0.02, 0.02, 0.06], [1.45, cy + 0.14, 0.13, 0.3], [1.0, cy + 0.17, 0.16, 0.36], [0.4, cy + 0.15, 0.12, 0.3], [-0.3, cy + 0.08, 0.05, 0.2]], 0, SEC_JET);
   fuselage(b, kit.shell, C);
   panelBreak(b, kit, C, 0.75, 0.014);
-  canopy(b, kit, 1.52, 1.18, C.top(1.35) - 0.06, 0.2, 0.08, { bows: 2, rake: 0.55 });
-  ribbon(b, kit.accent, [[0.6, C.top(0.6) + 0.002, 0], [0.0, C.top(0.0) + 0.002, 0]], 0.03, 0.03, 0.003);
+  canopy(b, kit, 1.52, 1.085, C.top(1.35) - 0.03, 0.215, 0.14, { bows: 2, rake: 0.55 });
+  louvres(b, kit, 0.245, cy + 0.421, 0, 0.38, 0.205, 8);
   bladeAntenna(b, kit, 0.2, C.top(0.2), 0.15, 0.08);
   const T = new Fuse([[-1.56, cy - 0.03, 0.06, 0.07], [-1.72, cy - 0.03, 0.1, 0.12], [-2.02, cy - 0.04, 0.06, 0.07], [-2.12, cy - 0.04, 0.02, 0.02]], 0, SEC_JET);
   fuselage(b, kit.armor2, T);
