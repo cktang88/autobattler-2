@@ -18,6 +18,7 @@ import { Bld, loft, type P2 } from './geo.ts';
 import { accent, deckRing, finishHousing, type WCtx } from './weapons/wkit.ts';
 import { buildGun } from './weapons/guns.ts';
 import { buildLauncher } from './weapons/launchers.ts';
+import { cassettes } from './weapons/cassettes.ts';
 import { buildEnergy } from './weapons/energy.ts';
 import { buildMelee } from './weapons/melee.ts';
 import { buildUtility } from './weapons/utility.ts';
@@ -122,7 +123,8 @@ export function buildTurret(mod: ModuleDef, S: number, kit: Kit, fixed = false, 
     : v === 'gun' || v === 'shotgun' || v === 'flak' || v === 'pointdef' || v === 'sniper' ? carbine
     : v === 'mortar' || v === 'artillery' ? artillery
     : v === 'heatray' || v === 'emp' || v === 'slowbeam' || v === 'sonic' || v === 'gravity' ? emitter : null;
-  if (W25) W25(C);
+  if (mod.id === 'mlrs' || mod.id === 'missilebattery') cassettes(C);
+  else if (W25) W25(C);
   else if (GUNS.has(v)) buildGun(C);
   else if (LAUNCH.has(v)) buildLauncher(C);
   else if (ENERGY.has(v)) buildEnergy(C);
