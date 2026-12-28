@@ -59,3 +59,20 @@ for (const reversed of [false, true]) {
     assert.ok(speed > 0.7 && speed < 1, 'back at marching pace');
   });
 }
+
+test('a short-range guard settles at its leash instead of reversing every tick', () => {
+  const { b, squad: [guard], anchor } = convoy('Gnasher', false);
+  const foe = b.units.find(u => u.side === 1)!;
+  anchor.para = anchor.maxHp * 2;
+  foe.para = foe.maxHp * 2;
+  foe.x = guard.x = anchor.x;
+  foe.y = anchor.y - 11.8;
+  guard.y = anchor.y - 5;
+  const distances = [];
+  for (let i = 0; i < 120; i++) {
+    b.step();
+    if (i > 80) distances.push(Math.hypot(guard.x - anchor.x, guard.y - anchor.y));
+  }
+  assert.ok(Math.min(...distances) > 6, 'the guard advanced');
+  assert.ok(Math.max(...distances) - Math.min(...distances) < 0.02, 'no oscillation at the leash');
+});

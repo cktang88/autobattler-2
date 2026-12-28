@@ -2849,7 +2849,8 @@ export class Battle {
     if (I.escortBlock >= 0 && I.escUnit >= 0 && !charge) {
       const E = this.units[I.escUnit];
       if (E.alive) {
-        const dE = Math.hypot(E.x - u.x, E.y - u.y);
+        const lead = this.ints[E.id];
+        const dE = Math.hypot(lead.px - u.x, lead.py - u.y);
         const thr = this.movementGoal(I, I.escThreat);
         const mine = this.myTarget(I);
         if (this.outrun(I, E, dE)) {
@@ -2858,7 +2859,6 @@ export class Battle {
         } else if (thr && dE <= ESCORT_LEASH) { goal = thr; escorting = true; }
         else if (mine && dE <= ESCORT_LEASH) { goal = mine; escorting = true; } // shot at / in reach of something: answer it, don't turn our back on it
         else {
-          const lead = this.ints[E.id];
           const room = this.followRoom(I, lead);
           if (I.hold && !u.flying && !E.flying && lead.stance !== 'holdPos' && !lead.isStatic) {
             // Preserve the deployed screen, keeping slots outside the leader's hull.
@@ -2929,6 +2929,24 @@ export class Battle {
         gy = clamp(u.y - (dy / Math.max(d, 1e-6)) * 3, I.radius, FIELD_H - I.radius);
         stopDist = 0;
       } else {
+        // A threat outside the leash can never be reached by shuttling
+        // across its edge. Track a moving intercept on the inside instead.
+        if (escorting && (!engaged || I.meleeOnly || relevantMelee)) {
+          const lead = this.ints[I.escUnit];
+          const ex = goal.x - lead.px, ey = goal.y - lead.py;
+          const reach = Math.hypot(ex, ey);
+          if (reach > ESCORT_LEASH - 0.3) {
+            // Spread the squad along the arc so its members don't all
+            // push each other across the boundary at the same intercept.
+            const files = this.blockUnits[I.block];
+            const file = files.indexOf(u.id) - (files.length - 1) * 0.5;
+            const spacing = Math.min(2.1 / files.length, (2 * I.radius + 0.5) / ESCORT_LEASH);
+            const angle = Math.atan2(ey, ex) + file * spacing * clamp(reach - ESCORT_LEASH, 0, 1);
+            const radius = ESCORT_LEASH - 0.4;
+            this.follow(I, lead, Math.cos(angle) * radius, Math.sin(angle) * radius, 0.12);
+            return;
+          }
+        }
         // flank: swing out to the owner's left/right edge, run along it, then turn in
         if ((I.stance === 'flankLeft' || I.stance === 'flankRight') && !I.flankDone) {
           const past = fwd < 0 ? u.y < FIELD_H / 2 : u.y > FIELD_H / 2;
@@ -3072,7 +3090,7 @@ export class Battle {
       const d = (H.u.x - u.x) * (H.u.x - u.x) + (H.u.y - u.y) * (H.u.y - u.y);
       if (d < bd) { bd = d; best = H; }
     }
-    if (best) this.steer(I, best.u.x, best.u.y, 1.5 + I.radius + best.radius, best.u.id);
+    if (best) this.follow(I, best, 0, 0, 1.5 + I.radius + best.radius);
     else this.steer(I, u.x, u.side === 0 ? FIELD_H - I.radius - 0.6 : I.radius + 0.6, 0.1, -1);
   }
 
@@ -3288,6 +3306,7 @@ export class Battle {
     const u = I.u;
     let want: number;
     I.orbiting = false;
+    let airspeed = I.speed * (1 - u.slow);
     const esc = hold ? null : this.jetEscort(I);
     if (esc?.thr) goal = esc.thr;
     const margin = 1.5;
@@ -3304,10 +3323,16 @@ export class Battle {
       // Steer along the circle's tangent, bending in or out to hold the orbit radius (never tighter than the jet can turn)
       const E = esc.E;
       if (this.ints[E.id].strafe) {
-        // escorting another jet: you can't circle something that flies as fast as you, so fly on its wing instead
-        // (aim for a slot just behind and beside it; once there, hold its heading)
-        const side = I.loopDir * 1.2, bx = E.x - Math.cos(E.angle) * 1.5 - Math.sin(E.angle) * side, by = E.y - Math.sin(E.angle) * 1.5 + Math.cos(E.angle) * side;
-        want = Math.hypot(bx - u.x, by - u.y) < 1 ? E.angle : Math.atan2(by - u.y, bx - u.x);
+        // Blend into the wing slot instead of snapping from pursuit to
+        // parallel flight. A faster jet can throttle back without stalling.
+        const lead = this.ints[E.id], side = I.loopDir * 1.2;
+        const c = Math.cos(E.angle), s = Math.sin(E.angle);
+        const dx = lead.px - c * 1.5 - s * side - u.x;
+        const dy = lead.py - s * 1.5 + c * side - u.y;
+        const cruise = lead.speed * (1 - E.slow);
+        const vx = cruise * c + dx * 1.6, vy = cruise * s + dy * 1.6;
+        want = Math.atan2(vy, vx);
+        airspeed = clamp(Math.hypot(vx, vy), airspeed * 0.35, airspeed);
       } else { want = this.orbitHeading(I, E.x, E.y); I.orbiting = true; }
       I.strafeT = 0;
     } else if (this.needsResupply(I)) {
@@ -3349,7 +3374,7 @@ export class Battle {
     }
     // a stunned jet can't steer but keeps gliding
     if (u.stun <= 0) u.angle = turnToward(u.angle, want, I.turn * DT);
-    const sp = I.speed * (1 - u.slow) * DT;
+    const sp = airspeed * DT;
     u.x += Math.cos(u.angle) * sp;
     u.y += Math.sin(u.angle) * sp;
     u.x = clamp(u.x, 0.5, FIELD_W - 0.5);
