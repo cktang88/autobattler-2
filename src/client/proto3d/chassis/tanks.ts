@@ -260,7 +260,7 @@ function longarm(c: ChassisCtx): ChassisOut {
   });
   // ---- counterweight: twin engine nacelles flanking a low dark engine deck behind the gun (the weapon body's own rear
   // swings down between them when the gun elevates), light caps, dark radiator fins splayed out like a tail
-  const cwX0 = mx - R - 0.06 * k, cwX1 = X(-1.5), cwL = cwX0 - cwX1, cwC = (cwX0 + cwX1) / 2, cwT = seatY - 0.01 * k;
+  const cwX0 = Math.max(mx - R - 0.06 * k, X(-1.035)), cwX1 = X(-1.5), cwL = cwX0 - cwX1, cwC = (cwX0 + cwX1) / 2, cwT = seatY - 0.01 * k;
   const nz = Z(0.4), nw = Z(0.26);
   block(b, kit.armor2, cwC, yt - 0.08 * k, 0, cwL, Z(0.5), 0.13 * k, { top: [0.96, 0.9], ch: 0.06 * k, bev: 0.02 * k });
   recessPanel(b, kit, frame([cwC + 0.02 * kx, yt + 0.05 * k, 0], [0, 1, 0]), cwL * 0.6, Z(0.2), 0.015 * k, { slats: 3, frame: kit.armor2 });
@@ -306,26 +306,29 @@ function longarm(c: ChassisCtx): ChassisOut {
 
 // ---------------------------------------------------------------------------------------------------------------------
 function colossus(c: ChassisCtx): ChassisOut {
-  // Multi-turret heavy (walks or rolls) as a MODULAR assembly (Mechabellum / modular-mech style): a dark structural
-  // frame carrying separate modules with deep gaps between them, each in its own role colour:
-  //   centre    team-colour main module (the centre guns), framed panel grid on its flanks
-  //   nose      light wedge module with a dark lower plate; rear: dark engine module with grilles + exhaust stacks
-  //   casemates light container-like side modules over the flanks carrying the side guns: team roof cap, framed
-  //             recessed panels, vertical ribs, a dark band, joined to the centre by dark beams and hydraulic rams
-  // Asymmetric: driver's hatch + periscopes front-left, ladder on the left casemate, antennas + cans left rear.
+  // The twin turret races are carried on two deep box girders. The
+  // command hull between them projects past the track guards at both ends.
   const { b, kit, L, W, S, stance } = c;
   const kx = L / 4, kz = W / 3, k = Math.min(kx, kz);
   const fine = fineFor(S);
   const y0 = stance.y0;
   const X = (f: number) => f * kx, Z = (f: number) => f * kz;
-  const G = 0.05 * k, deckY = y0 + 0.62, pTop = y0 + 0.74;
+  const G = 0.05 * k, deckY = y0 + .898, pTop = y0 + 1.081;
   // ---- frame: dark keel the modules sit on (shows in every gap)
   block(b, kit.mech, X(-0.1), y0, 0, X(3.7), Z(1.3), 0.3, { ch: 0.1 * k, bev: 0.03 * k, bot: 0.04 * k });
   // ---- centre module (team colour)
   const cX0 = X(-1.45), cX1 = X(1.15), cW = Z(1.04);
-  block(b, kit.armor, (cX0 + cX1) / 2, y0 + 0.08, 0, cX1 - cX0, cW, deckY - y0 - 0.08, { top: [0.97, 0.9], ch: 0.12 * k, bev: 0.035 * k });
-  both((s) => {
-    for (const gx of [-0.9, -0.15, 0.6]) recessPanel(b, kit, frame([X(gx), y0 + 0.36, s * cW / 2], [0, 0, s], [1, 0, 0]), X(0.6), 0.2, 0.02 * k, { frame: kit.armor });
+  weldedPlate(b,kit.armor,[0,y0,0],[kx,1,kz],[
+    [-1.589,.099,.493,.496],[-1.268,.077,.898,.576],
+    [.833,.028,.898,.611],[1.156,.054,.792,.529],[1.596,.111,.394,.389],
+  ]);
+  // Sloped cuirass joins the gun decks without obscuring the lower rails.
+  both(s => {
+    weldedPlate(b,kit.armor2,[0,y0,0],[kx,1,s*kz],[
+      [-1.444,.259,.562,.096,.452],[-1.113,.122,.821,.179,.487],
+      [.731,.126,.867,.183,.489],[1.342,.167,.665,.144,.459],
+      [1.756,.162,.349,.112,.422],
+    ]);
   });
   // Load-bearing outriggers continue into the front and rear track
   // guards. Low cut-outs between them expose the ram and final drive.
@@ -350,7 +353,7 @@ function colossus(c: ChassisCtx): ChassisOut {
   // ---- nose module: light wedge, dark lower plate, caged lamps
   const nX0 = cX1 + G, nX1 = X(2.02), nl = nX1 - nX0;
   weldedPlate(b, kit.shell, [0, y0, 0], [kx, 1, kz], [
-    [1.143, 0.133, 0.514, 0.34], [1.264, 0.088, 0.594, 0.503], [1.551, 0.068, 0.55, 0.468],
+    [.806,.182,.861,.373], [1.264, .088, .751, .548], [1.551, .068, .553, .468],
     [1.842, 0.073, 0.304, 0.379], [2.037, 0.096, 0.191, 0.309],
   ]);
   block(b, kit.armor2, X(1.86), y0 + 0.02, 0, X(0.36), Z(0.8), 0.14, { top: [0.6, 0.9], shift: [-X(0.05), 0], ch: 0.05 * k, bev: 0.015 * k });
@@ -377,9 +380,9 @@ function colossus(c: ChassisCtx): ChassisOut {
   }
   // Recessed driver compartment behind the raked nose. In a gun installation the front breech fills this volume.
   if (clear(X(1.418), 0, 0.25 * k)) {
-    block(b, kit.armor2, X(1.47), y0 + 0.325, 0, X(0.533), Z(0.718), 0.327,
+    block(b, kit.armor2, X(1.39), y0 + 0.432, 0, X(0.611), Z(0.718), 0.366,
       { top: [0.69, 0.8], shift: [-0.104 * k, 0], ch: 0.074 * k, bev: 0.027 * k });
-    sight(b, kit, [X(1.4), y0 + 0.648, 0], 0.353 * k);
+    sight(b, kit, [X(1.4), y0 + 0.795, 0], 0.353 * k);
     both((s) => b.box(kit.joint, X(0.295), 0.048 * k, Z(0.081), X(1.61), y0 + 0.489, s * Z(0.342), 0.012 * k, [0, 0, -0.67]));
   }
   // ---- side casemates (light container modules) over the flanks, carrying the side guns
@@ -407,17 +410,35 @@ function colossus(c: ChassisCtx): ChassisOut {
     ]);
     block(b, kit.joint, sx + X(1.371), cy0 + 0.151, s * (zc + Z(0.132)), X(0.166), Z(0.432), 0.118, { ch: 0.057 * k, bev: 0.019 * k });
     pbox(b, kit.lamp, X(0.027), 0.046, Z(0.237), sx + X(1.452), cy0 + 0.208, s * (zc + Z(0.132)));
+    // Inclined fixed turret breastworks wrap the forward side of each
+    // race and taper into a covered smoke bank above the track guard.
+    weldedPlate(b,kit.mech,root,scale,[
+      [-1.073,.319,.482,.203],[-.672,.296,.821,.406],
+      [.368,.388,.827,.456],[1.028,.301,.483,.342,.056],
+    ]);
+    weldedPlate(b,kit.armor,root,scale,[
+      [-1.167,.316,.513,.172,-.018],[-.723,.358,.904,.351,-.035],
+      [-.376,.387,.981,.456,-.031],[.392,.392,.981,.487,-.027],
+      [.71,.43,.821,.437],[1.031,.329,.658,.351,.049],
+      [1.538,.205,.318,.191,.082],
+    ]);
+    weldedPlate(b,kit.armor2,root,scale,[
+      [.456,.517,.812,.186,.212],[.683,.459,.841,.235,.211],
+      [1.257,.254,.526,.233,.179],[1.597,.186,.267,.096,.104],
+    ]);
+    recessPanel(b,kit,frame([sx-X(.859),cy0+.801,s*zc],[-.63,1,0]),
+      X(.253),Z(.365),.038*k,{slats:5,frame:kit.armor2});
     const ox = s * (zc + hw);
     // Raised access panels and a recoil channel on the long track decks.
     if (clear(sx, s * zc, .405 * k)) {
       weldedPlate(b, kit.armor2, root, scale, [
-        [-.572, .563, .624, .219], [-.378, .591, .722, .244],
-        [.423, .592, .722, .253], [.767, .483, .566, .159, .033],
+        [-.572, .798, .904, .219], [-.378, .891, 1.084, .244],
+        [.423, .891, 1.084, .253], [.767, .744, .79, .159, .033],
       ]);
-      recessPanel(b, kit, frame([sx+X(.011),cy0+.724,s*zc], [0,1,0]), X(.568), Z(.256), .039*k, { slats: 6 });
+      recessPanel(b, kit, frame([sx+X(.011),cy0+1.085,s*zc], [0,1,0]), X(.568), Z(.256), .039*k, { slats: 6 });
     }
     // Reinforced forward third, slotted heat exchanger aft and a dropped hydraulic sponson.
-    applique(b, kit, [sx + cl * 0.185, cy0 + 0.235, ox], cl * 0.59, 0.405 * k, 0.115 * k, 2);
+    applique(b, kit, [sx + cl * 0.185, cy0 + 0.388, ox], cl * 0.59, 0.492 * k, 0.115 * k, 2);
     recessPanel(b, kit, frame([sx - cl * 0.268, cy0 + 0.29, ox], [0, 0, s]), cl * 0.245, 0.245 * k, 0.035 * k, { frame: kit.armor2, slats: 5 });
     const pod = sx - cl * 0.52;
     block(b, kit.mech, pod, cy0 + 0.04, s * zc, 0.58 * kx, hw * 1.52, 0.4 * k, { ch: 0.07 * k });
@@ -427,7 +448,7 @@ function colossus(c: ChassisCtx): ChassisOut {
     // connectors to the centre module: two dark beams and a ram in the gap
     for (const bx of [sx - cl * 0.3, sx + cl * 0.25]) beam(b, kit.mech, [bx, y0 + 0.3, s * cW * 0.45], [bx, y0 + 0.3, s * (zc - hw + 0.02)], 0.09 * k, 0.12 * k);
     piston(b, kit, [sx - cl * 0.05, y0 + 0.46, s * cW * 0.47], [sx - cl * 0.05, y0 + 0.5, s * (zc - hw * 0.9)], 0.025 * k, 0.5, fine);
-    smokeLaunchers(b, kit, frame([sx + cl * 0.42, pTop, s * (zc + hw * 0.5)], [0, 1, 0], [Math.cos(0.45), 0, s * Math.sin(0.45)]), 3, 0.028 * k);
+    smokeLaunchers(b, kit, frame([sx + cl * 0.46, pTop-.256, s * (zc + hw * 0.5)], [0, 1, 0], [Math.cos(0.45), 0, s * Math.sin(0.45)]), 3, 0.028 * k);
   });
   ladder(b, kit, [sx - cl * 0.36, 0.05, -(zc + hw) - 0.03 * k], [sx - cl * 0.36, pTop, -(zc + hw) - 0.03 * k], 0.13 * k, [1, 0, 0], [0, 0, -1], 0.03 * k);
   // ---- deck kit: driver's hatch front-left, antennas + jerry cans left rear
@@ -449,7 +470,7 @@ function colossus(c: ChassisCtx): ChassisOut {
   return {
     deckAt: deck, top: pTop + 0.1 * k, custom: true, dressed: true,
     seat: (m) => {
-      if (Math.abs(m.z) > 0.4 * kz) return { y: ringSeat(b, kit, m, pTop, 0.02 * k, 16), socket: true };
+      if (Math.abs(m.z) > 0.4 * kz) return { y: ringSeat(b, kit, m, pTop, 0.04 * k, 24), socket: true };
       const base = Math.max(y0, H.deck(m.x, m.z));
       if (m.x > X(1.2)) {
         // nose barbette rising off the glacis to deck level
