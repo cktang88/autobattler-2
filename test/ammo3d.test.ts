@@ -41,7 +41,7 @@ test('a fired launcher shows no ammunition until it reloads', () => {
 
 test('each muzzle sits on its own weapon, away from the unit centre', () => {
   const layer = new UnitLayer();
-  const rig = layer.acquire(D('t', 'titan', 'megatracks', ['annihilator', 'siegeplasma', 'cannon', 'mlrs', null]), 0);
+  const rig = layer.acquire(D('t', 'titan', 'megatracks', ['annihilator', 'siegeplasma', null, 'mlrs', null]), 0);
   rig.update(0);
   const m = new THREE.Vector3(), tp = new THREE.Vector3();
   rig.turrets.forEach((t, i) => {

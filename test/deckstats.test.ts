@@ -9,14 +9,14 @@ import type { Design } from '../src/shared/types.ts';
 const starter = (name: string): Design => STARTER_DESIGNS.find((d) => d.name === name)!;
 
 test('mountDps matches weaponDps on a plain design and follows the sim for fire-rate / reload utilities', () => {
-  const plain = fireMods({ ...starter('Commander'), mounts: [null, 'twin30', 'hmg'] });
+  const plain = fireMods({ ...starter('Commander'), mounts: [null, 'hmg', 'hmg'] });
   for (const id of ['twin30', 'hmg', 'ac20', 'mg']) {
     const m = MODULE_BY_ID.get(id)!;
     assert.ok(Math.abs(mountDps(m, plain) - weaponDps(m)) < 1e-9, id);
     assert.ok(Math.abs(mountDps(m, plain, 2) - weaponDps(m) * 1.3) < 1e-9, `${id} level 2`);
   }
-  const base = unitDps({ ...starter('Commander'), mounts: [null, 'twin30', 'hmg'] });
-  const oc = unitDps({ ...starter('Commander'), mounts: ['overclock', 'twin30', 'hmg'] });
+  const base = unitDps({ ...starter('Commander'), mounts: [null, 'hmg', 'hmg'] });
+  const oc = unitDps({ ...starter('Commander'), mounts: ['overclock', 'hmg', 'hmg'] });
   assert.ok(Math.abs(oc.ground - base.ground * 1.2) < 1e-9, 'overclock: cooldowns tick 20% faster');
   // autoloader shortens clip reloads only (ac20 has a magazine)
   const ac = MODULE_BY_ID.get('ac20')!;

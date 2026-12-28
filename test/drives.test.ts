@@ -139,13 +139,13 @@ test('hover floats over burning ground and takes half damage from ground bursts 
 test('standoff jet: an artillery jet circles its ground target inside its guns\' reach and keeps firing', async () => {
   const { TICK_RATE } = await import('../src/shared/sim/types.ts');
   const { jetStandoff, standoffOrbit } = await import('../src/shared/stats.ts');
-  const sf: Design = { id: 'sf', name: 'sf', chassis: 'superfortress', mobility: 'jet', mounts: ['barrage', 'barrage', 'barrage', 'mlrs', null, null, 'mirror', 'pointdef', null, null] }; // 4 weapons: the titan cap
+  const sf: Design = { id: 'sf', name: 'sf', chassis: 'superfortress', mobility: 'jet', mounts: ['barrage', 'barrage', 'mlrs', 'mlrs', null, null, 'mirror', 'pointdef', null, null] }; // two matching pairs on a Superfortress
   const wall: Design = { id: 'wall', name: 'wall', chassis: 'bastion', mobility: 'treads', mounts: ['plateH', 'plateM', 'cannon'] }; // (ground-only gun: can't shoot back)
   assert.deepEqual(jetStandoff(sf), { range: 20, minRange: 6 }); // the barrage's 20-cell reach (MLRS min range 6)
   const R = standoffOrbit(sf);
   assert.ok(R > 6 && R < 20 * 0.9, `orbit ${R}`);
   // bombers keep their bomb runs, fighters their dogfights, gun jets their strafing passes
-  for (const mounts of [['bombs', 'bombs', 'bombs', 'mg'], ['aamissile', 'aamissile', 'aamissile', 'mg'], ['autocannon', 'autocannon', 'mg', 'mg']]) {
+  for (const mounts of [['bombs', 'bombs', null, null], ['aamissile', 'aamissile', null, null], ['autocannon', 'autocannon', null, null]]) {
     assert.equal(standoffOrbit({ id: 'x', name: 'x', chassis: 'stratobomber', mobility: 'jet', mounts }), 0, mounts.join(','));
   }
   const designs = [sf, wall];

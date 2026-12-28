@@ -21,16 +21,16 @@ const DESIGNS: Design[] = [
   D('lancer', 'raider', 'legs', ['laser', 'laser']),
   D('bulwark', 'warden', 'treads', ['autocannon', 'plateL']),
   D('buster', 'longarm', 'halftrack', ['cannon']),
-  D('skyguard', 'warden', 'halftrack', ['flak', 'mg']),
+  D('skyguard', 'warden', 'halftrack', ['flak', 'targeting']),
   D('arty', 'longarm', 'spider', ['howitzer']),
   D('hornet', 'drone', 'rotor', ['mg']),
   D('strafer', 'strikejet', 'jet', ['rockets', null, null]),
   D('medic', 'aegis', 'halftrack', ['autocannon', 'repair']),
-  D('storm', 'striker', 'halftrack', ['tesla', 'autocannon', 'shieldL']),
-  D('ironclad', 'bastion', 'treads', ['cannon', 'plateM', 'autocannon']),
-  D('spire', 'warden', 'anchor', ['sam', 'mg']),
+  D('storm', 'striker', 'halftrack', ['tesla', 'tesla', 'shieldL']),
+  D('ironclad', 'bastion', 'treads', ['cannon', 'plateM', 'cannon']),
+  D('spire', 'warden', 'anchor', ['sam', 'targeting']),
   D('hopper', 'raider', 'jumpjets', ['flamer', 'flamer']),
-  D('zapper', 'raider', 'halftrack', ['stungun', 'mg']),
+  D('zapper', 'raider', 'halftrack', ['stungun', 'stungun']),
   D('fortress', 'bastion', 'treads', ['plateH', 'plateM', 'repairM']),
   D('fortgun', 'bastion', 'treads', ['plateH', 'plateM', 'autocannon']),
   D('rotorflak', 'drone', 'rotor', ['aamissile']),
@@ -49,7 +49,7 @@ const DESIGNS: Design[] = [
   D('brawler', 'mantis', 'legs', ['buzzsaw', 'buzzsaw']),
   D('runner', 'scout', 'wheels', ['flamer']), // fast and cheap: a 16-unit squad
   D('mortartruck', 'warden', 'halftrack', ['mortar', null]),
-  D('ghost', 'striker', 'halftrack', ['stealth', 'autocannon', 'mg']),
+  D('ghost', 'striker', 'halftrack', ['stealth', 'autocannon', null]),
   D('spotter', 'raider', 'halftrack', ['sensor', 'mg']),
   D('pdtank', 'warden', 'halftrack', ['autocannon', 'pointdef']),
   D('plaintank', 'warden', 'halftrack', ['autocannon', 'plateL']),
@@ -793,13 +793,13 @@ test('stance holdPos: never moves but still fires', () => {
 
 test('stance charge: closes to contact range instead of stopping to shoot', () => {
   const run = (stance?: 'charge') => {
-    const b = new Battle(input(2, [{ ...P('gunner', 10, 0), stance }], [{ ...P('ironclad', 10, 0), stance: 'holdPos' }]));
+    const b = new Battle(input(2, [{ ...P('gunner', 10, 0), stance }], [{ ...P('fortress', 10, 0), stance: 'holdPos' }]));
     let min = 99;
     for (let i = 0; i < 500 && !b.done; i++) {
       b.step();
       min = Math.min(min, Math.hypot(b.units[0].x - b.units[1].x, b.units[0].y - b.units[1].y));
     }
-    return min - 1.35; // edge distance to the ironclad
+    return min - 1.35; // edge distance to a non-firing Bastion so the gunner survives the approach
   };
   const range = computeStats(DESIGNS.find((d) => d.id === 'gunner')!).range;
   const c = run('charge'), n = run();
@@ -1000,8 +1000,8 @@ test('stances + priorities: 120v120 stays fast and deterministic', () => {
 });
 
 test('titan battle: giants/titans fight, crush smaller units, stay deterministic and fast', () => {
-  const titan = D('titanw', 'titan', 'megatracks', ['stormcore', 'siege240', 'cannon', 'cannon', 'plateM']);
-  const giant = D('giantw', 'goliath', 'titanlegs', ['siege240', 'cannon', 'cannon', 'plateM']);
+  const titan = D('titanw', 'titan', 'megatracks', ['stormcore', 'siege240', 'cannon', null, 'plateM']);
+  const giant = D('giantw', 'goliath', 'titanlegs', ['siege240', 'cannon', null, 'plateM']);
   const designs = [...DESIGNS, titan, giant];
   for (const d of [titan, giant]) assert.deepEqual(validateDesign(d, true), [], d.id);
   const mk = (): BattleInput => {
@@ -1028,7 +1028,7 @@ test('titan battle: giants/titans fight, crush smaller units, stay deterministic
 });
 
 test('kiteMount: kiting on the mg mount holds closer than kiting on the mortar', () => {
-  const mm = D('mortmg', 'warden', 'halftrack', ['mortar', 'mg']);
+  const mm = D('mortmg', 'goliath', 'spider', ['mortar', 'mg', null, null]);
   assert.deepEqual(validateDesign(mm, true), []);
   const designs = [...DESIGNS, mm];
   const run = (kiteMount?: number) => {
@@ -1144,7 +1144,7 @@ function duel(designs: Design[], a: Partial<Placement> & { designId: string }, b
 
 test('kite: a rapid-fire secondary gun does not pin a backing-off kiter in place', () => {
   // the mg (0.15 s cooldown) was always "about to fire", so the mortar carrier never backed away and died in place
-  const designs = [D('mortmg', 'warden', 'halftrack', ['mortar', 'mg']), D('mortonly', 'warden', 'halftrack', ['mortar', null]), DESIGNS.find((d) => d.id === 'bulwark')!];
+  const designs = [D('mortmg', 'goliath', 'spider', ['mortar', 'mg', null, null]), D('mortonly', 'goliath', 'spider', ['mortar', null, null, null]), DESIGNS.find((d) => d.id === 'bulwark')!];
   const run = (id: string) => {
     const { b, k, e } = duel(designs, { designId: id, kite: true }, { designId: 'bulwark', kite: false }, 5);
     for (let i = 0; i < 120 && !b.done; i++) b.step();
@@ -1227,7 +1227,7 @@ test('flames reach a long hull seen end-on (projectiles hit the capsule, not the
 
 test('the biggest hull (10x10 weaver titan) is found by the spatial hash: splash at its edge hits it', () => {
   // MAX_RADIUS (gather margin) was 4.0 while the arachne's footprint reaches 4.5 from its centre
-  const big = D('weaver', 'arachne', 'spider', ['massdriver', 'flak', 'stormtower', 'railgun']);
+  const big = D('weaver', 'arachne', 'spider', ['massdriver', null, 'stormtower', 'railgun']);
   assert.deepEqual(validateDesign(big, true), []);
   const { b, e } = duel([big, DESIGNS.find((d) => d.id === 'bulwark')!], { designId: 'bulwark' }, { designId: 'weaver', stance: 'holdPos' }, 40);
   // impact 0.2 outside the hull edge (hullK * 10 from the centre), placed so the hull's hash cell lies just past the

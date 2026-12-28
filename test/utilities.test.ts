@@ -31,7 +31,7 @@ test('every trade-off module is legal on a hull, priced, and shows its gains and
   assert.ok(tradeoffs.length >= 12, `${tradeoffs.length} trade-off modules`);
   for (const m of tradeoffs) {
     const d = m.mount === 'L' ? D(`t-${m.id}`, 'goliath', 'megatracks', [m.id, 'cannon', 'cannon', null])
-      : D(`t-${m.id}`, 'striker', 'halftrack', ['autocannon', m.mount === 'S' ? 'twin30' : m.id, m.mount === 'S' ? m.id : null]);
+      : D(`t-${m.id}`, 'striker', 'halftrack', ['autocannon', m.mount === 'S' ? 'autocannon' : m.id, m.mount === 'S' ? m.id : null]);
     assert.deepEqual(validateDesign(d), [], m.id);
     const base = computeStats({ ...d, mounts: d.mounts.map((x) => (x === m.id ? null : x)) });
     assert.ok(computeStats(d).cost >= base.cost, `${m.id}: a net gain costs supply`);
@@ -65,7 +65,7 @@ test('stacking diminishes: a second copy adds less, and gains and costs stack se
   assert.equal(signedStack([0.25, 0.25]), stackBonus([0.25, 0.25]));
   assert.ok(signedStack([0.25, 0.25]) < 0.5);
   assert.ok(Math.abs(signedStack([0.25, -0.15]) - 0.1) < 1e-9);
-  const one = computeStats(D('a', 'striker', 'halftrack', ['autocannon', 'twin30', 'shortbarrel']));
+  const one = computeStats(D('a', 'striker', 'halftrack', ['autocannon', 'autocannon', 'shortbarrel']));
   const two = computeStats(D('b', 'raider', 'halftrack', ['shortbarrel', 'shortbarrel']));
   void two;
   assert.ok(one.tune.gunDamage! > 0.24 && one.tune.gunDamage! < 0.26);
@@ -139,11 +139,11 @@ test('Overclocked Core cooks its own hull while firing, never below a quarter', 
 
 test('retired modules (Autoloader, Gyro) swap for their replacement in saved designs and are no longer buildable', () => {
   for (const id of ['autoloader', 'gyro']) assert.ok(MODULE_BY_ID.get(id)!.retired, id);
-  const old = { id: 'old', name: 'Old', chassis: 'striker', mobility: 'halftrack', mounts: ['autocannon', 'twin30', 'autoloader'] };
+  const old = { id: 'old', name: 'Old', chassis: 'striker', mobility: 'halftrack', mounts: ['autocannon', 'autocannon', 'autoloader'] };
   assert.match(validateDesign(old as Design).join(), /no longer available/);
   const r = repairDesign(old)!;
-  assert.deepEqual(r.mounts, ['autocannon', 'twin30', 'overcharge']);
-  assert.deepEqual(repairDesign({ ...old, mounts: ['autocannon', 'twin30', 'gyro'] })!.mounts, ['autocannon', 'twin30', 'optics']);
+  assert.deepEqual(r.mounts, ['autocannon', 'autocannon', 'overcharge']);
+  assert.deepEqual(repairDesign({ ...old, mounts: ['autocannon', 'autocannon', 'gyro'] })!.mounts, ['autocannon', 'autocannon', 'optics']);
 });
 
 test('small-hull utilities: evasion scales down with hull size, the deflector beats small hits only', async () => {

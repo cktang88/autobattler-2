@@ -13,7 +13,7 @@ const designs = [
   D('void', 'warden', 'treads', ['voidlance', null]),
   D('entropy', 'warden', 'treads', ['entropy', null]),
   D('swarm', 'scout', 'wheels', ['mg']),
-  D('tank', 'bastion', 'treads', ['cannon', 'plateM', 'autocannon']),
+  D('tank', 'bastion', 'treads', ['cannon', 'plateM', 'cannon']),
   D('titan', 'titan', 'megatracks', ['siege240', 'cannon', null, null, null]),
 ];
 const pl = (designId: string, uid: number, x = 10, extra: Partial<Placement> = {}): Placement => ({ uid, designId, x, y: 0, level: 1, round: 1, ...extra });

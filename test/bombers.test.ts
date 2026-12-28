@@ -41,8 +41,8 @@ test('a bomber that empties its bays flies home, rearms and comes back for more 
 test('air roles: bomb bays make a bomber, AA jets a fighter, gun jets a harasser, hovering flyers a gunship', () => {
   assert.equal(airRole(D('b', 'stratobomber', 'jet', ['bombs', 'bombs', null, 'shieldL'])), 'bomber');
   assert.equal(airRole(D('f', 'strikejet', 'jet', ['aamissile', 'aamissile', 'targeting'])), 'fighter');
-  assert.equal(airRole(D('i', 'interceptor', 'jet', ['twinmg', 'mg'])), 'fighter');
-  assert.equal(airRole(D('h', 'deltawing', 'jet', ['rockets', 'mg', 'targeting'])), 'harasser');
+  assert.equal(airRole(D('i', 'interceptor', 'jet', ['twinmg', 'twinmg'])), 'fighter');
+  assert.equal(airRole(D('h', 'deltawing', 'jet', ['rockets', null, 'targeting'])), 'harasser');
   assert.equal(airRole(D('g', 'gunship', 'rotor', ['autocannon', 'autocannon'])), 'gunship');
   assert.equal(airRole(D('t', 'warden', 'treads', ['autocannon', 'plateL'])), null);
 });
@@ -75,7 +75,7 @@ test('bombs, artillery shells and their splash, bomblets and fire never hit airc
     assert.equal(!!m.targetsAir, false, `${m.id} targets aircraft`);
   }
   // a bomber pounding a tank that has an enemy helicopter hovering right over it: only the tank takes bomb damage
-  const strato = D('strato', 'stratobomber', 'jet', ['heavybomb', 'clusterbombs', null, null]);
+  const strato = D('strato', 'stratobomber', 'jet', ['clusterbombs', 'clusterbombs', null, null]);
   const tank = D('tank', 'bastion', 'anchor', ['cannon', 'plateM', null]);
   assert.deepEqual(validateDesign(tank, true), []);
   const heli = D('heli', 'gunship', 'rotor', ['flak', null]);
@@ -98,9 +98,9 @@ test('bombs, artillery shells and their splash, bomblets and fire never hit airc
 });
 
 // ---- giant / titan bombers (strategic, superfortress, dreadnought airship) ----
-const STRAT = D('strat', 'strategic', 'jet', ['bombs', 'bombs', 'heavybomb', 'plateM', 'pointdef', 'shieldL']);
+const STRAT = D('strat', 'strategic', 'jet', ['heavybomb', null, 'heavybomb', 'plateM', 'pointdef', 'shieldL']);
 const SFORT = D('sfort', 'superfortress', 'jet', ['heavybomb', 'bombs', 'bombs', 'heavybomb', 'plateM', null, 'pointdef', 'shieldL', null, null]);
-const DREAD = D('dread', 'dreadnought', 'gravlift', ['avenger', 'heavybomb', 'bombs', 'bombs', 'plateM', 'shieldL', 'pointdef']);
+const DREAD = D('dread', 'dreadnought', 'gravlift', ['avenger', 'heavybomb', 'bombs', null, 'plateM', 'shieldL', 'pointdef']);
 const isBomb = (id: string | null) => !!id && !!MODULES.find((m) => m.id === id)?.resupply;
 
 test('giant and titan bombers: legal single-unit bombers, slower than the strato and too big to jink', () => {
@@ -160,7 +160,7 @@ test('giant jet bombers fly their runs, go home to rearm, wait until every bay i
 
 test('a gun-armed hovering bomber flies over its target to bomb it instead of parking at machine-gun range', () => {
   // (bombs + machine guns only: a heavy deck gun like the avenger kills the tanks before the bays get a look in)
-  const r = sortie(D('dreadb', 'dreadnought', 'gravlift', ['heavybomb', 'bombs', 'bombs', 'bombs', 'plateM', 'shieldL', 'pointdef']), 20 * 100);
+  const r = sortie(D('dreadb', 'dreadnought', 'gravlift', ['heavybomb', 'bombs', null, null, 'plateM', 'shieldL', 'mg']), 20 * 100);
   assert.ok(r.drops >= 4, `dreadnought drops ${r.drops}`);
   assert.ok(r.b.units.some((x) => x.side === 1 && !x.alive), 'the dreadnought killed nothing');
 });

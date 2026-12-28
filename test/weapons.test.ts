@@ -178,7 +178,7 @@ test('rails hit aircraft at a penalty; the pulse laser is a dual-role gun, not a
 test('load: a light build turns faster than a heavy one, an overloaded one slower than at capacity', () => {
   assert.ok(loadTurnFactor(0.3) > 1.1 && loadTurnFactor(1) === 1 && loadTurnFactor(1.3) < 0.7);
   const light = computeStats(D('l', 'warden', 'halftrack', ['mg' as string, null]));
-  const heavy = computeStats(D('h', 'warden', 'halftrack', ['twin120', 'hmg']));
+  const heavy = computeStats(D('h', 'warden', 'halftrack', ['twin120', 'plateL']));
   assert.ok(light.load < heavy.load);
   assert.ok(light.turn > heavy.turn * 1.1, `turn ${light.turn.toFixed(2)} vs ${heavy.turn.toFixed(2)}`);
   for (const [lo, hi] of [[0.2, 0.8], [0.8, 1], [1, 1.2], [1.2, 1.5]]) assert.ok(loadTurnFactor(lo) > loadTurnFactor(hi), `${lo} vs ${hi}`);

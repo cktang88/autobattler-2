@@ -125,7 +125,7 @@ test('prices are raw cost / 5: supply, upgrades and unit costs share one scale',
   // the starter titan fits a few rounds of income, as at the old scale (it would be ~5x supply if prices regressed)
   assert.ok(maxCost > 300 && maxCost <= totalSupplyThrough(4), `starter titan ${maxCost}`);
   // the biggest titans are ~2000, not 10 000
-  const big = D('bigt', 'citadel', 'megatracks', ['doomsday', 'doomsday', 'annihilator', 'cannon', 'plateM', 'targeting']);
+  const big = D('bigt', 'citadel', 'megatracks', ['doomsday', 'doomsday', 'cannon', 'cannon', 'plateM', 'targeting']);
   if (validateDesign(big).length === 0) assert.ok(designCost(big) < 4000, `citadel ${designCost(big)}`);
 });
 
@@ -366,14 +366,13 @@ test('overkill prevention does not let one point-defense laser swat a whole miss
 test('a fire-on-move walker with a gun and a melee weapon closes to contact and swings (not parked at 70% gun range)', () => {
   // the fire-on-move "hold at 70% of range" stop ignored that a melee weapon needs contact: legs / titan-legs hulls
   // with a gun plus a buzzsaw or titan fist parked out of reach and never swung (treads closed in fine)
-  const walker = D('sawwalker', 'strider', 'legs', ['autocannon', 'buzzsaw', null]);
+  const walker = D('sawwalker', 'titan', 'titanlegs', ['autocannon', 'buzzsaw', null, null, null]);
   const wall = D('sawwall', 'bastion', 'anchor', ['flak', 'plateM', 'plateM']); // air-only gun: can't shoot back
   assert.deepEqual(validateDesign(walker, true), []);
   assert.deepEqual(validateDesign(wall, true), []);
   const { b } = duel([walker, wall], { designId: 'sawwalker', kite: false }, { designId: 'sawwall' }, 20);
   let swings = 0;
-  // (the walker comes as a pair, so the wall is parked in its own deploy zone; bipedal legs walk ~1.4 cells/s since the
-  // drive rework, 2 before: 80 s to cross the field and swing, and either walker of the pair may land the first one)
+  // The mixed gun and melee build uses a titan walker, which needs time to reach the wall.
   for (let i = 0; i < 80 * TICK_RATE && !b.done; i++) {
     b.step();
     for (const ev of b.events) if (ev.t === 'fire' && b.units[ev.unit].side === 0 && ev.mount === 1) swings++;
@@ -384,7 +383,7 @@ test('a fire-on-move walker with a gun and a melee weapon closes to contact and 
 test('a fire-on-move titan whose guns sit behind its centre keeps closing until one reaches (no park with nothing in range)', () => {
   // the 70% stop is measured from the hull centre, ranges from the mounts: this layout puts the laser 2.5 cells aft,
   // so the walker parked at 70% of the laser's range with every gun out of reach and never fired
-  const titan = D('reartitan', 'titan', 'titanlegs', ['shotgun', 'twinmg', 'shotgun', 'laser', null]); // 4 weapons: the titan cap
+  const titan = D('reartitan', 'titan', 'titanlegs', ['shotgun', null, 'shotgun', 'laser', null]);
   const wall = D('rearwall', 'bastion', 'anchor', ['flak', 'plateM', 'plateM']); // air-only gun: can't shoot back
   assert.deepEqual(validateDesign(titan, true), []);
   const { b, k, e } = duel([titan, wall], { designId: 'reartitan', kite: false }, { designId: 'rearwall' }, 25);
@@ -397,9 +396,8 @@ test('a fire-on-move titan whose guns sit behind its centre keeps closing until 
 });
 
 test('the contact pivot swings a gun that can fire at contact range, not a longer one held back by its minimum range', () => {
-  // same nose-in as the land-train test above, plus a howitzer: the pivot picked the longest-ranged gun (the howitzer,
-  // mounted near the centre, so no pivot at all), although its 8-cell minimum range never lets it fire there
-  const train = D('trainH', 'centipede', 'halftrack', ['howitzer', null, 'shieldH', 'flamer']);
+  // The howitzer has the longest range, but its 8-cell minimum range prevents firing at contact.
+  const train = D('trainH', 'leviathan', 'treads', ['howitzer', null, 'shieldH', 'flamer']);
   const fort = D('fort', 'leviathan', 'anchor', [null, null, 'flak', null]);
   assert.deepEqual(validateDesign(train, true), []);
   const { b, k } = duel([train, fort], { designId: 'trainH', kite: false, focus: false }, { designId: 'fort' }, 20);
@@ -427,7 +425,7 @@ test('blocks that escort each other (A -> B, B -> A) fight normally instead of h
 
 test('server input checks accept every legal design: the 10-mount superfortress, a full board of upgrades', async () => {
   const { sanitizeDeck, sanitizeGarage, sanitizeAction } = await import('../src/server/validate.ts');
-  const sf = D('sf', 'superfortress', 'jet', ['bombs', 'bombs', 'bombs', 'bombs', 'plateM', null, 'pointdef', 'shieldL', null, null]); // 4 bays: the titan weapon cap
+  const sf = D('sf', 'superfortress', 'jet', ['bombs', 'bombs', 'bombs', 'bombs', 'plateM', null, 'pointdef', 'shieldL', null, null]); // 4 identical bays on a Superfortress
   assert.deepEqual(validateDesign(sf, true), []);
   // the server used to cap mount lists at 8: a deck with one was a 400, and a garage with one failed to sync at all
   assert.equal(sanitizeDeck([sf])[0].mounts.length, 10);
@@ -479,8 +477,8 @@ test('a squad of long hulls holding formation keeps its deployed spacing in the 
 });
 
 test('a slow titan deployed behind a long row of its own emplacements works its way round (no rocking in place)', () => {
-  const titan = D('titan', 'titan', 'megatracks', ['ac40', 'ac40', 'autocannon', 'autocannon', null]);
-  const post = D('post', 'hunter', 'anchor', ['twinlaser', 'mg']), tank = D('tank', 'warden', 'treads', ['autocannon', null]);
+  const titan = D('titan', 'titan', 'megatracks', ['ac40', null, 'autocannon', 'autocannon', null]);
+  const post = D('post', 'hunter', 'anchor', ['twinlaser', null]), tank = D('tank', 'warden', 'treads', ['autocannon', null]);
   const foe = D('foe', 'warden', 'treads', ['autocannon', null]);
   // a 12-cell wall of emplacements right in front of a 7-cell titan, a tank behind it: it has to slide ~8 cells sideways,
   // which takes longer than the 1.5 s the dodge used to keep its side before flipping (it rocked in place for a minute)
@@ -496,7 +494,7 @@ test('a slow titan deployed behind a long row of its own emplacements works its 
 });
 
 test('a charging unit with a gun and a melee weapon closes to contact and swings (not parked at 40% gun range)', () => {
-  const brute = D('brute', 'warlord', 'spider', ['mortar', 'buzzsaw', null, null]), wall = D('wall', 'bastion', 'anchor', ['plateH', 'plateH', 'repairM']); // one gun + one melee weapon: the 2-weapon cap
+  const brute = D('brute', 'titan', 'spider', ['mortar', 'buzzsaw', null, null, null]), wall = D('wall', 'bastion', 'anchor', ['plateH', 'plateH', 'repairM']); // one gun + one melee weapon: the 2-weapon cap
   const b = new Battle({ seed: 1, sides: [{ designs: [brute], units: [pl('brute', { y: 2, stance: 'charge' })] }, { designs: [wall], units: [pl('wall', { y: 2 })] }] });
   let swings = 0;
   for (let t = 0; t < 60 * TICK_RATE && !b.done; t++) {

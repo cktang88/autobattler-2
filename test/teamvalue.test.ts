@@ -136,7 +136,7 @@ test('rules 5: repricing keeps every squad (tiers use the analytic price), and b
 });
 
 test('relegalizeBoard: a reshaped block moves to the nearest free spot, or is sold back when nothing fits', () => {
-  const big = D('big', 'bastion', 'treads', ['cannon', 'plateM', 'autocannon']);
+  const big = D('big', 'bastion', 'treads', ['cannon', 'plateM', 'cannon']);
   const small = D('small', 'warden', 'treads', ['autocannon', 'plateL']);
   const deck = [big, small];
   const m = newMatch('rl', 'ai', 1, newPlayer('A', deck), newPlayer('B', deck, true), 0);
