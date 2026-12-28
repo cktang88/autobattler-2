@@ -1,0 +1,30 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { BattleDirector } from '../src/client/render3d/director.ts';
+import { ELEV, FOV, pitchAt } from '../src/client/render3d/view3d.ts';
+import type { Battle } from '../src/shared/sim/battle.ts';
+
+test('close combat framing keeps the top ray below the horizon and deployment stays high', () => {
+  assert.equal(pitchAt(1, true), ELEV);
+  assert.ok(pitchAt(10, true) < pitchAt(10));
+  for (let z = 1; z < 20; z += .1) {
+    assert.ok(pitchAt(z, true) > FOV * Math.PI / 360);
+    assert.ok(pitchAt(z, true) <= pitchAt(z - .1, true));
+  }
+});
+
+test('director holds a take, rotates leads, and drops a subject when it cloaks', () => {
+  const units = [0, 1].map(id => ({
+    id, x: 30 + 36 * id, y: 40, stats: { size: 3 }, side: id, alive: true,
+    hitFlash: 0, mounts: [{ target: 1 - id }], cloaked: false,
+  }));
+  const b = { units } as unknown as Battle;
+  const camera = new BattleDirector();
+  for (let i = 0; i < 70; i++) assert.ok(camera.shot(b, 0, .1)!.x < 48);
+  for (let i = 0; i < 3; i++) camera.shot(b, 0, .1);
+  assert.ok(camera.shot(b, 0, .1)!.x > 48);
+  units[1].cloaked = true;
+  assert.equal(camera.shot(b, 0, .1)!.x, 30);
+  units[0].alive = false;
+  assert.equal(camera.shot(b, 0, .1), null);
+});

@@ -1294,9 +1294,7 @@ export class FieldView3D implements BattleView {
     rig.update(dt);
     v.posed = true;
     // cloaked: our own reads as a ghost; an enemy's is a near-invisible shimmer of bent air (never fully invisible)
-    const depth = -this.v3.set(x,h,y).applyMatrix4(this.camera.matrixWorldInverse).z;
-    const projected = this.cssH / (2 * Math.tan(FOV * Math.PI / 360) * Math.max(.1,depth));
-    this.layer.submit(rig, enemyCloak ? 'shimmer' : ext.cloaked ? 'cloak' : 'normal', projected < (rig.S <= 2 ? 43 : 32) ? true : undefined);
+    this.layer.submit(rig, enemyCloak ? 'shimmer' : ext.cloaked ? 'cloak' : 'normal', this.farRank(rig, x, h, y));
     if (enemyCloak) return; // no status effects (fire, frost, sparks) to give it away
 
     // status effects
@@ -1922,6 +1920,14 @@ export class FieldView3D implements BattleView {
 
   /* ---------------------------------------------------------------------------------------------- wrecks */
 
+  // Perspective can put an entire battlefield behind a single close hull.
+  // Use the same screen-space detail cut for fallen and moving vehicles.
+  private farRank(rig: Rig, x: number, h: number, z: number): true | undefined {
+    const depth = -this.v3.set(x, h, z).applyMatrix4(this.camera.matrixWorldInverse).z;
+    const projected = this.cssH / (2 * Math.tan(FOV * Math.PI / 360) * Math.max(.1, depth));
+    return projected < (rig.S <= 2 ? 43 : 32) ? true : undefined;
+  }
+
   private syncWrecks(dt: number): void {
     if (this.wreckLife_ !== Infinity && this.wrecks.length) {
       // endless battles (tug of war): a wreck sinks into the ground over its last seconds, then goes
@@ -1948,7 +1954,7 @@ export class FieldView3D implements BattleView {
       if (w.rig) {
         // the wreck look reads the instance colour as data: char amount, ember heat, soot-pattern seed
         w.rig.tr = w.char; w.rig.tg = w.heat; w.rig.tb = (w.lv + w.seed * 0.98) / 4;
-        this.layer.submit(w.rig, 'wreck');
+        this.layer.submit(w.rig, 'wreck', this.farRank(w.rig, w.x, w.deck, w.z));
       }
       if (w.smoke > 0) {
         // thin columns out of two or three holes / hatches (seeded per wreck): black and oily while fresh, thinning to
