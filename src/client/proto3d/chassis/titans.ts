@@ -232,14 +232,47 @@ function titanWalker(c: ChassisCtx): ChassisOut {
     }
     cableBundle(t,kit,[-1.87*u,Y0+4.271*u,-3.783*u],[-0.362*u,Y0+2.889*u,-2.013*u],
       0.126*u,[0,1,0],2,0.42);
+    // Canted auxiliary cooler on the opposite side of the shoulder gun.
+    // The two spar roots leave an open slot between the exchanger and crane.
+    if (armed(0) && !fist) {
+      const scale: V3 = [u,u,-u], root: V3 = [0,Y0,0];
+      weldedPlate(t,kit.mech,root,scale,[
+        [-5.37,2.36,3.17,.348,5.174],[-4.291,2.166,3.592,.627,4.921],
+        [-3.521,2.236,3.578,.492,4.447],[-1.803,2.047,3.236,.599,3.917],
+      ]);
+      weldedPlate(t,kit.armor,root,scale,[
+        [-5.534,2.681,3.504,.277,5.321],[-4.917,2.54,3.937,.649,5.091],
+        [-3.97,2.486,3.94,.696,4.757],[-3.364,2.562,3.518,.437,4.401],
+        [-2.886,2.743,3.248,.297,4.022],
+      ]);
+      recessPanel(t,kit,frame([-4.437*u,Y0+3.931*u,-4.921*u],[0,1,0],[1,0,.352]),
+        .838*u,.702*u,.104*u,{slats:7,frame:kit.joint});
+      piston(t,kit,[-1.28*u,Y0+2.59*u,-4.453*u],[-4.646*u,Y0+2.886*u,-5.533*u],.144*u,.614,fine);
+      if(fine) cableBundle(t,kit,[-2.508*u,Y0+3.627*u,-4.291*u],
+        [-4.213*u,Y0+3.445*u,-4.433*u],.082*u,[0,1,0],3,.284);
+    }
     // ---- RIGHT SHOULDER = the titan gun's cradle: a shoulder drum into the chest, a deep saddle block under the gun,
     // a breech guard fin inboard, a hanging stepped pauldron outboard, rams from the chest into the saddle
     if (armed(0) && !fist) {
       jointDrum(t, kit, [-0.4 * u, Y0 + 2.2 * u, 1.75 * u], 0.75 * u, 0.7 * u, 'z');
-      // saddle: battered armoured block, its top the cradle the gun's belly rests over
-      block(t, kit.armor, -0.35 * u, Y0 + 1.25 * u, gz, 3.9 * u, 2.6 * u, yS - Y0 - 1.25 * u, { top: [0.92, 0.9], ch: 0.32 * u, bev: 0.08 * u, mid: [[0.35, 1.06, 1.08]] });
-      planLoftT(t, kit.mech, rectP(3.2 * u, 1.9 * u, 0.25 * u), [[yS - 0.04 * u, 1.0], [yS + 0.06 * u, 0.96]], [-0.35 * u, gz]);
-      glow(t, kit, -0.35 * u, yS - 0.18 * u, gz + 1.32 * u, 2.6 * u, 0.1 * u, 0.06 * u, undefined, kit.plasma);
+      // The bearing sits down between two narrow shoes. Leave the
+      // return rods visible from the front instead of boxing in the breech.
+      const bed: V3 = [0,Y0,gz];
+      weldedPlate(t,kit.mech,bed,[u,u,u],[
+        [-2.01,1.94,2.63,.43],[-1.31,1.38,2.94,.812],[-.52,1.26,3.01,1.004],
+        [.64,1.58,2.97,.813],[1.29,2.06,2.72,.408],
+      ]);
+      both(s => {
+        weldedPlate(t,kit.armor,bed,[u,u,u*s],[
+          [-1.92,2.351,2.89,.102,.568],[-1.525,2.106,3.05,.289,.733],
+          [.412,2.202,3.05,.284,.802],[1.007,2.435,3.042,.152,.662],
+          [1.412,2.659,2.831,.077,.542],
+        ]);
+        piston(t,kit,[.312*u,Y0+1.953*u,gz+s*.473*u],
+          [1.263*u,Y0+2.687*u,gz+s*.49*u],.114*u,.578,fine);
+      });
+      planLoftT(t,kit.joint,rectP(2.327*u,1.548*u,.299*u),
+        [[yS-.121*u,1],[yS+.042*u,.933]],[-.129*u,gz]);
       // A tapered, two-part elbow cowl instead of a flat hanging shield.
       mantle(t, kit.armor, [[-2.54,1.8,3.03,0.51,0.68], [-1.48,1.94,3.7,1.05,0.86],
         [0.37,1.75,3.79,0.92,0.93], [1.69,1.51,3.34,0.69,0.81], [2.29,1.13,2.89,0.27,0.46]], u,Y0);
