@@ -23,3 +23,10 @@ test('a sustained barrage only limits nearby glare and recovers with elapsed tim
   heat.clear();
   assert.equal(heat.at(10, 10), 0);
 });
+
+test('the deep end of a tug-of-war field has distinct exposure cells', () => {
+  const heat = new BlastExposure();
+  heat.add(20, 115, 1);
+  assert.equal(heat.at(20, 96), 0);
+  assert.equal(heat.at(20, 115), 1);
+});
