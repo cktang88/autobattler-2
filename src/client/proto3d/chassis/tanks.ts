@@ -283,6 +283,27 @@ function colossus(c: ChassisCtx): ChassisOut {
   recessPanel(b, kit, frame([(rX0 + rX1) / 2, y0 + 0.08 + rh, 0], [0, 1, 0]), rl * 0.6, Z(0.7), 0.03 * k, { slats: 5, frame: kit.armor2 });
   both((s) => exhaustBox(b, kit, frame([rX0 + X(0.06), y0 + 0.3, s * Z(0.36)], [-1, 0, 0], [0, 0, 1]), 0.06 * k, fine));
   towHooks(b, kit, frame([rX0 - 0.005, y0 + 0.2, 0], [-1, 0, 0], [0, 0, 1]), Z(0.7), 0.05 * k);
+  // The single- and twin-gun variants share the same powertrain. A rear weapon or utility replaces
+  // the top inspection hatch, never the lateral intake ducts.
+  const clear = (x: number, z: number, r: number) => !c.mounts.some((m) => Math.hypot(x-m.x,z-m.z) < m.r+r);
+  if (clear(X(-0.992),0,0.33*k)) {
+    block(b,kit.mech,X(-0.99),deckY-0.015*k,0,X(0.83),Z(0.78),0.084*k,{ch:0.092*k});
+    block(b,kit.armor2,X(-1.036),deckY+0.055*k,0,X(0.714),Z(0.722),0.123*k,
+      {top:[0.87,0.86],shift:[0.04*k,0],ch:0.105*k,bev:0.033*k});
+    const lidY = deckY+0.178*k;
+    crewHatch(b,kit,frame([X(-1.069),lidY,0],[0,1,0]),0.203*k,fine);
+    both((s) => {
+      beam(b,kit.joint,[X(-1.32),deckY+0.094*k,s*Z(0.332)],[X(-0.74),deckY+0.145*k,s*Z(0.342)],0.076*k,0.072*k);
+      piston(b,kit,[X(-0.737),lidY,s*Z(0.16)],[X(-0.421),deckY+0.019*k,s*Z(0.19)],0.037*k,0.55,false);
+    });
+  }
+  // Recessed driver compartment behind the raked nose. In a gun installation the front breech fills this volume.
+  if (clear(X(1.418),0,0.25*k)) {
+    block(b,kit.armor2,X(1.47),y0+0.325,0,X(0.533),Z(0.718),0.327,
+      {top:[0.69,0.8],shift:[-0.104*k,0],ch:0.074*k,bev:0.027*k});
+    sight(b,kit,[X(1.4),y0+0.648,0],0.353*k);
+    both((s) => b.box(kit.joint,X(0.295),0.048*k,Z(0.081),X(1.61),y0+0.489,s*Z(0.342),0.012*k,[0,0,-0.67]));
+  }
   // ---- side casemates (light container modules) over the flanks, carrying the side guns
   const side = c.mounts.filter((m) => Math.abs(m.z) > 0.4 * kz);
   const sx = side.length ? side[0].x : X(0.08), sz = side.length ? Math.abs(side[0].z) : Z(0.9);
@@ -467,10 +488,32 @@ function juggernaut(c: ChassisCtx): ChassisOut {
     block(t, kit.armor2, -0.42 * k, WT, -wz, 0.3 * k, 0.26 * k, 0.12 * k, { top: [0.8, 0.8], ch: 0.04 * k, bev: 0.012 * k });
     sight(t,kit,[-0.39*k,WT+0.116*k,-wz],0.21*k);
     antenna(t, kit, -0.6 * k, WT, -wz - 0.06 * k, 0.8 * k, 0.008 * k, [-0.2, 0, 0]);
+    // Armored feed cassette with split doors and inspection port under the back of the breech.
+    // It rotates with the gun to keep the return lines clear of the static plough.
+    block(t,kit.joint,-0.731*k,0.374*k,0,0.639*k,1.19*k,0.123*k,{ch:0.084*k,bev:0.019*k});
+    both((s) => {
+      const z = s * 0.295*k;
+      block(t,kit.armor2,-0.803*k,0.477*k,z,0.63*k,0.55*k,0.198*k,
+        {top:[0.79,0.84],shift:[-0.045*k,0],ch:0.072*k,bev:0.026*k});
+      block(t,kit.armor,-0.842*k,0.663*k,z,0.417*k,0.406*k,0.057*k,{ch:0.047*k,bev:0.016*k});
+      if (s < 0) crewHatch(t,kit,frame([-0.85*k,0.717*k,z],[0,1,0]),0.163*k,fine);
+      else recessPanel(t,kit,frame([-0.85*k,0.72*k,z],[0,1,0]),0.28*k,0.32*k,0.052*k,{slats:5,frame:kit.joint});
+      const lineZ = s*0.57*k;
+      piston(t,kit,[-1.175*k,0.58*k,lineZ],[-0.41*k,0.842*k,lineZ],0.052*k,0.58);
+      t.cylb(kit.joint,0.116*k,0.203*k,0.014*k,[-0.419*k,0.842*k,s*0.558*k],s>0?'z':'-z',12);
+      // Lifting eyes on the armoured gun walls, set forward of the sensor and shoulder socket.
+      block(t,kit.shell,0.142*k,WT-0.159*k,s*wz,0.369*k,0.264*k,0.127*k,
+        {top:[0.73,0.86],shift:[-0.037*k,0],ch:0.038*k});
+      handrail(t,kit,[[0.024*k,WT-0.035*k,s*wz],[0.186*k,WT-0.035*k,s*wz]],0.018*k,0.061*k);
+    });
     // reactor bustle overhanging the rear: dark block, glowing vent stack, twin exhausts
     block(t, kit.mech, -1.12 * k, 0.08 * k, 0, 0.36 * k, 1.1 * k, 0.5 * k, { top: [0.8, 0.9], shift: [-0.04 * k, 0], ch: 0.08 * k, bev: 0.015 * k });
     for (const f of [0.2, 0.32, 0.44]) pbox(t, kit.plasma, 0.02 * k, 0.04 * k, 0.8 * k, -1.31 * k, f * k, 0);
-    both((s) => t.cyl(kit.hot, 0.05 * k, 0.05 * k, 0.015 * k, [-1.2 * k, 0.58 * k, s * 0.34 * k], 'y', 8));
+    both((s) => {
+      t.cylb(kit.joint,0.134*k,0.102*k,0.016*k,[-1.19*k,0.562*k,s*0.317*k],'y',14);
+      t.cyl(kit.mech,0.103*k,0.103*k,0.012*k,[-1.19*k,0.662*k,s*0.317*k],'y',14);
+      t.cyl(kit.hot,0.061*k,0.061*k,0.013*k,[-1.19*k,0.673*k,s*0.317*k],'y',12);
+    });
   };
   if (!main) {
     const tb = new Bld(), g = new THREE.Group();
