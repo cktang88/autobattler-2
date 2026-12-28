@@ -159,3 +159,25 @@ test('screens beyond the armour leash keep independent wings', () => {
   assert.equal(wings.at(-1)!.escort, undefined);
   assert.ok(wings[3].escort != null);
 });
+
+test('mixed columns keep both wings through first contact instead of chasing a single anchor', () => {
+  const army = () => ({
+    designs: STARTER_DESIGNS,
+    units: smartDeploy([...STARTER_DESIGNS.slice(0, 11).map(d => ({ d, n: 5 })),
+      ...STARTER_DESIGNS.slice(-3).map(d => ({ d, n: 1 }))]),
+  });
+  const b = new Battle({ seed: 5, sides: [army(), army()] });
+  while (!b.done && b.tick < 359) b.step();
+  assert.ok(b.units.some(u => u.alive && u.mounts.some(m => m.target >= 0)), 'the firing lines have engaged');
+  for (const side of [0, 1]) {
+    const ground = b.units.filter(u => u.alive && !u.flying && u.side === side);
+    for (const left of [true, false]) {
+      const wing = ground.filter(u => left ? u.x < 32 : u.x > 64);
+      assert.ok(wing.length > ground.length * .18, 'each wing keeps a fighting force');
+    }
+    for (const u of ground) {
+      const neighbours = ground.filter(v => Math.abs(v.x - u.x) < 10);
+      assert.ok(neighbours.length < ground.length * .56, 'no single 20-cell lane absorbs most troops');
+    }
+  }
+});
