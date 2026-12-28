@@ -298,7 +298,7 @@ uniform vec4 uA[${N_ROWS}]; uniform vec4 uB[${N_ROWS}]; uniform vec4 uE[${N_ROWS
         // scouts and raiders came out sand-washed head to toe while walkers above it stayed clean)
         float dustK = (1.0 - smoothstep(0.0, 0.14, vWY)) * rB.w * 0.6;
         base *= mix(1.0, mix(0.8, 1.0, smoothstep(0.0, 0.18, vWY)), rB.w);
-        base = mix(base, vec3(0.43, 0.37, 0.28) * (0.75 + 0.5 * dot(base, vec3(0.33))), dustK * (0.28 + 0.2 * smoothstep(0.3, -0.3, wn.y)));
+        base = mix(base, vec3(0.43, 0.37, 0.28) * (0.75 + 0.5 * dot(base, vec3(0.33))), dustK * (0.28 + 0.2 * (1.0 - smoothstep(-0.3, 0.3, wn.y))));
         // ---- surface detail (surface3d.ts): per-mesh skin layer, per-row weights ----
         float sdRowDet = rA.w, sdRowWear = rB.z, sdRowGrime = uE[mi].w; vec3 sdAccent = uA[9].rgb;
         ${SD_APPLY}
@@ -377,8 +377,8 @@ export const PAINT_PLAN = {
 
 /** team paint: [armor, armor2, shell, canvas]; matches render/palette.ts TEAM_PAL body / dark */
 export const TEAM_PAINT: [string, string, string, string][] = [
-  ['#34486f', '#253352', '#62686e', '#4a5258'],
-  ['#7d3324', '#56231a', '#6b645d', '#5c5248'],
+  ['#345780', '#192e48', '#959d9f', '#4a5258'],
+  ['#993c26', '#59251d', '#a99e88', '#5c5248'],
 ];
 /**
  * Bare-metal finishes for the joint / metal role (pistons, axles, hinges, barrels) as extra uber rows: every finish of
@@ -431,22 +431,22 @@ function baseKit(team: 0 | 1): Kit {
   const names = ['hull', 'trim', 'panel', 'metal', 'steel', 'rubber', 'glass', 'canvas', 'hazard', 'accent', 'glow', 'lamp', 'hot', 'plasma', 'rail', 'hull2'] as const;
   const tp = TEAM_PAINT[team];
   const rows: Row[] = [
-    /* hull   */ { color: tp[0], rough: 0.68, metal: 0.04, det: 0.85, grime: 0.8, wear: 0.85 },
-    /* trim   */ { color: '#26292c', rough: 0.62, metal: 0.35, bev: 0.5, det: 0.7, grime: 0.9, wear: 0.5 },
-    /* panel  */ { color: tp[2], rough: 0.66, metal: 0.03, det: 0.75, grime: 0.75, wear: 0.75 },
-    /* metal  */ { color: '#383d42', rough: 0.45, metal: 0.75, bev: 0.6, det: 0.45, wear: 0.4, grime: 0.7 },
+    /* hull   */ { color: tp[0], rough: 0.46, metal: 0.18, det: 0.85, grime: 0.8, wear: 0.85 },
+    /* trim   */ { color: '#191e24', rough: 0.62, metal: 0.35, bev: 0.5, det: 0.7, grime: 0.9, wear: 0.5 },
+    /* panel  */ { color: tp[2], rough: 0.48, metal: 0.22, det: 0.75, grime: 0.75, wear: 0.75 },
+    /* metal  */ { color: '#515960', rough: 0.32, metal: 0.86, bev: 0.6, det: 0.45, wear: 0.4, grime: 0.7 },
     /* steel  */ { color: '#b3bac0', rough: 0.26, metal: 0.95, bev: 0.6, det: 0.2, wear: 0, grime: 0.4 },
     /* rubber */ { color: '#1b1c1e', rough: 0.88, metal: 0, bev: 0.3, rim: 0.4, det: 0.15, wear: 0, grime: 1.1 },
     /* glass  */ { color: '#14262f', rough: 0.08, metal: 0.3, bev: 0.4, rim: 2.2, em: p.glow, emI: 0.12, det: 0, wear: 0, grime: 0.2 },
     /* canvas */ { color: tp[3], rough: 0.85, metal: 0, det: 0.12, wear: 0.2 },
     /* hazard */ { color: '#c99a32', rough: 0.45, metal: 0.05, det: 0.5, wear: 1.2, grime: 0.6 },
     /* accent */ { color: p.accent, rough: 0.55, metal: 0.05, bev: 0.3, det: 0.35, wear: 0.6, grime: 0.4 },
-    /* glow   */ { color: '#000000', bev: 0, rim: 0, ao: 0, em: p.glow, emI: 1.6 },
-    /* lamp   */ { color: '#000000', bev: 0, rim: 0, ao: 0, em: '#ffe8c4', emI: 1.45 },
+    /* glow   */ { color: '#000000', bev: 0, rim: 0, ao: 0, em: p.glow, emI: 3.1 },
+    /* lamp   */ { color: '#000000', bev: 0, rim: 0, ao: 0, em: '#ffe8c4', emI: 2.7 },
     /* hot    */ { color: '#000000', bev: 0, rim: 0, ao: 0, em: '#ff7a2a', emI: 2.6 },
     /* plasma */ { color: '#000000', bev: 0, rim: 0, ao: 0, em: '#79f0d6', emI: 2.0 },
     /* rail   */ { color: '#000000', bev: 0, rim: 0, ao: 0, em: '#86adff', emI: 2.4 },
-    /* hull2  */ { color: tp[1], rough: 0.7, metal: 0.04, det: 0.85, grime: 0.85, wear: 0.75 },
+    /* hull2  */ { color: tp[1], rough: 0.52, metal: 0.19, det: 0.85, grime: 0.85, wear: 0.75 },
     ...FINISH_ROWS, // 16..20: METAL_FINISH
   ];
   const uber = makeUber(rows);

@@ -41,11 +41,17 @@ function skyEnvironment(renderer: THREE.WebGLRenderer, sunDir: THREE.Vector3): T
         vec3 zenith = vec3(0.20, 0.36, 0.62), mid = vec3(0.52, 0.66, 0.80), hor = vec3(0.95, 0.80, 0.62), gnd = vec3(0.20, 0.17, 0.13);
         vec3 c = mix(hor, mid, smoothstep(0.0, 0.22, h));
         c = mix(c, zenith, smoothstep(0.2, 0.9, h));
-        c = mix(c, gnd, smoothstep(0.0, -0.18, h));
+        c = mix(c, gnd, 1.0 - smoothstep(-0.18, 0.0, h));
         float sd = max(dot(d, normalize(sunDir)), 0.0);
         c += vec3(1.0, 0.82, 0.55) * (pow(sd, 6.0) * 0.35 + pow(sd, 400.0) * 40.0);
         // soft cloud-ish streaks so reflections on metal are not a perfect gradient
         c *= 0.92 + 0.12 * sin(d.x * 9.0 + sin(d.z * 7.0) * 2.0) * smoothstep(0.0, 0.5, h);
+        // A broken band of bright sky above a dark horizon. Narrow reflections move
+        // across machined parts with the camera, even when shadow maps are disabled.
+        float cloud = smoothstep(-0.45, 0.65, sin(d.x * 6.0 + d.z * 4.0));
+        float band = h - 0.23 - 0.06 * sin(d.z * 5.0);
+        c += vec3(1.55, 2.1, 3.0) * exp(-band * band * 105.0) * cloud;
+        c *= mix(0.33, 1.0, smoothstep(-0.05, 0.11, h));
         gl_FragColor = vec4(c, 1.0);
       }`,
   });
@@ -64,10 +70,10 @@ export function setupStage(renderer: THREE.WebGLRenderer, scene: THREE.Scene, o:
   if (o.fog !== false) scene.fog = new THREE.Fog(fogCol, 110, 300);
   const sunPos = new THREE.Vector3(...(o.sun ?? [-30, 40, 20]));
   scene.environment = skyEnvironment(renderer, sunPos);
-  scene.environmentIntensity = 0.6;
+  scene.environmentIntensity = 0.52;
   // strong warm key + low sky fill (the PMREM sky environment does most of the fill and all the reflections on the
   // painted-metal unit materials) + a faint cool back light: forms get a clear lit side and shadow side
-  const sun = new THREE.DirectionalLight('#fff0d8', 3.4);
+  const sun = new THREE.DirectionalLight('#ffe5c4', 3.85);
   sun.position.copy(sunPos);
   sun.castShadow = true;
   const res = o.shadowRes ?? 4096;
@@ -78,9 +84,9 @@ export function setupStage(renderer: THREE.WebGLRenderer, scene: THREE.Scene, o:
   scene.add(sun, sun.target);
   const hemi = new THREE.HemisphereLight('#d6e2f0', '#6e624e', 0.3);
   scene.add(hemi);
-  const back = new THREE.DirectionalLight('#9ab8ff', 0.35);
+  const back = new THREE.DirectionalLight('#a8d6ff', 1.12);
   // opposite the sun, low: a cool kicker on the shadow side
-  back.position.set(-sunPos.x, 18, -sunPos.z);
+  back.position.set(-sunPos.x, 8, -sunPos.z);
   scene.add(back);
   const dir = sunPos.clone();
   const fitShadow = (cx: number, cz: number, radius: number) => {
@@ -104,7 +110,7 @@ export interface Post {
 }
 
 const GradeShader = {
-  uniforms: { tDiffuse: { value: null as THREE.Texture | null }, vig: { value: 0.14 }, time: { value: 0 } },
+  uniforms: { tDiffuse: { value: null as THREE.Texture | null }, vig: { value: 0.22 } },
   vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
   fragmentShader: /* glsl */ `
     uniform sampler2D tDiffuse; uniform float vig; varying vec2 vUv;
@@ -114,11 +120,11 @@ const GradeShader = {
       float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
       // gentle contrast S-curve + split tone (cool shadows, warm highlights). No saturation boost: the units wear
       // muted military paint and only markings / lights carry full chroma (a boost turns the paint back into toy plastic)
-      c = mix(c, c * c * (3.0 - 2.0 * c), 0.2);
-      c += vec3(-0.008, 0.0, 0.012) * (1.0 - l) + vec3(0.016, 0.008, -0.006) * l;
+      c = mix(c, c * c * (3.0 - 2.0 * c), 0.26);
+      c += vec3(-0.008, 0.009, 0.018) * (1.0 - l) + vec3(0.016, 0.008, -0.006) * l;
       vec2 d = (vUv - 0.5) * vec2(1.0, 0.85);
-      c *= 1.0 - vig * smoothstep(0.25, 0.85, length(d));
-      
+      c *= 1.0 - vig * smoothstep(0.18, 0.72, length(d));
+      c += (hash(gl_FragCoord.xy) - 0.5) / 255.0;
       gl_FragColor = vec4(c, 1.0);
     }`,
 };
@@ -131,8 +137,8 @@ export function setupPost(renderer: THREE.WebGLRenderer, scene: THREE.Scene, cam
   if (o.ao !== false) {
     gtao = new GTAOPass(scene, camera, w, h);
     gtao.output = GTAOPass.OUTPUT.Default;
-    gtao.blendIntensity = 0.5;
-    gtao.updateGtaoMaterial({ radius: 0.6, distanceExponent: 1.6, thickness: 1.2, scale: 1.0, samples: 12 });
+    gtao.blendIntensity = 0.78;
+    gtao.updateGtaoMaterial({ radius: 0.34, distanceExponent: 1.6, thickness: 1.2, scale: 1.0, samples: 12 });
     composer.addPass(gtao);
   }
   if (o.bloom !== false) {
