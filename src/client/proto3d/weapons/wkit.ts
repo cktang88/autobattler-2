@@ -459,7 +459,7 @@ export function mechHousing(C: WCtx, l: number, w: number, h: number, fwd = 1.05
 }
 
 /** After a family built a mechHousing weapon: trunnion near the ring centre, a yoke under it (a dark base narrower
- *  than the turret, two layered pylons up to the trunnion outside the side pods, round trunnion drums with glowing
+ *  than the turret, two layered pylons up to the trunnion outside the side pods, round trunnion drums with steel
  *  hubs, a metal axle). */
 export function finishHousing(C: WCtx): void {
   if (!C.mh) return;
@@ -473,7 +473,7 @@ export function finishHousing(C: WCtx): void {
     cbox(b, kit.hull2, px, (yb + py) / 2, s * zp, r * (lv ? 0.4 : 0.26), py - yb + r * 0.1, pt, r * 0.02);
     // outer layer: a light plate offset down and back, tapered
     if (lv && (C.dl ?? 0) < 2) cbox(b, kit.panel, px - r * 0.05, yb + (py - yb) * 0.4, s * (zp + pt * 0.6), r * (lv === 2 ? 0.34 : 0.28), (py - yb) * 0.7, pt * 0.4, pt * 0.15, undefined, 0.7);
-    // trunnion drum with a glowing hub
+    // trunnion drum with a steel hub
     const zc = s * (zp + pt * 0.5);
     if ((C.dl ?? 0) < 2) drum(b, kit.trim, px, py, zc - (s > 0 ? 0 : pt * 0.9), TR, pt * 0.9, 10, 'z');
     ring(b, kit.joint, px, py, zc + s * pt * 0.92, 0, TR * 0.55, pt * 0.12, 10, 'z');

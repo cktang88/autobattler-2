@@ -35,3 +35,21 @@ test('torso hulls build their upper body', () => {
   }
   assert.ok(n >= 3, `only ${n} torso starters checked`);
 });
+
+test('Weaver keeps its paired mass-driver exits ahead of the hull at both detail levels', async () => {
+  const { withDetail } = await import('../src/client/proto3d/geo.ts');
+  const { validateDesign } = await import('../src/shared/stats.ts');
+  const design = { id: 'weaver', name: 'Weaver', chassis: 'arachne', mobility: 'spider', mounts: ['massdriver', null, null, null] };
+  assert.deepEqual(validateDesign(design), []);
+  for (const detail of [1, 0.5]) {
+    const unit = withDetail(detail, () => buildUnit(design, 0));
+    unit.animate(0, 0.016, 0);
+    unit.root.updateMatrixWorld(true);
+    assert.equal(unit.turrets.length, 1);
+    const { muzzles } = unit.turrets[0];
+    assert.equal(muzzles.length, 2);
+    const [a, b] = muzzles.map(m => m.getWorldPosition(m.position.clone()));
+    assert.ok(a.x > unit.L / 2 && Math.abs(a.x - b.x) < 0.001);
+    assert.ok(a.z * b.z < 0 && Math.abs(a.z + b.z) < 0.001);
+  }
+});

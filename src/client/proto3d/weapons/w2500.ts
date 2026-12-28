@@ -473,6 +473,20 @@ export function railDriver(C: WCtx): void {
   const pack = Math.max(w * 0.54, axis + a * 1.24);
   // A narrow stepped mantlet telescopes out of a broader faceted receiver.
   jacket(p, kit.trim, -l * 0.68, base, 0, 0, h * 1.02, pack * 2.1);
+  // A removable breech cover with a recessed locking spindle for each bore.
+  // The lid stays with the receiver as the two slides run forward.
+  const rear = -l * 0.68;
+  jacket(p, kit.hull2, rear - h * 0.135, rear + h * 0.045, 0, 0, h * 0.89, pack * 1.82);
+  jacket(p, kit.hull, rear - h * 0.17, rear - h * 0.11, 0, 0, h * 0.72, pack * 1.62);
+  for (const z of twin ? [-axis, axis] : [0]) {
+    const x = rear - h * 0.22;
+    ring(p, kit.joint, x, 0, z, h * 0.14, h * 0.23, h * 0.075, 16);
+    drum(p, kit.trim, x + h * 0.012, 0, z, h * 0.14, h * 0.068, 12);
+    drum(p, kit.fitting, x - h * 0.02, 0, z, h * 0.087, h * 0.045, 6);
+    if (geoDetail() >= 1) for (const side of [-1, 1]) {
+      drum(p, kit.steel, x + h * 0.025, h * 0.23 * side, z, h * 0.026, h * 0.04, 6);
+    }
+  }
   jacket(p, kit.hull, -l * 0.64, -l * 0.22, 0, 0, h * 1.16, pack * 2.26, 1);
   jacket(p, kit.panel, -l * 0.2, base, 0, 0, h * 1.12, pack * 2.22, 0.91);
   jacket(p, kit.trim, base - l * 0.065, base + a * 1.3, 0, 0, h * 0.99, pack * 2.06);
@@ -489,7 +503,7 @@ export function railDriver(C: WCtx): void {
     jacket(rc, kit.steel, base - a, base + a * 2.7, 0, z, a * 3.36, a * 2.24);
     jacket(rc, kit.hull2, base + a * 1.9, base + a * 4.4, 0, z, a * 3.55, a * 2.38, 0.88);
     // Continuous dark web closes the bore. Recess the current collectors
-    // into its two sides, well below the chamfered edges of the white spars.
+    // into its two sides, well below the chamfered edges of the upper and lower spars.
     const start = base + a * 2;
     const span = end - start, mid = start + span / 2;
     bx(rc, kit.trim, mid - a * 0.46, 0, z, span - a * 0.92, a * 1.38, a * 0.81);

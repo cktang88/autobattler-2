@@ -230,6 +230,15 @@ function buildMantle(t: Bld, c: ChassisCtx, ts: TorsoSlots, fine: boolean, heroR
   const KP = mirror([[2.45, 0], [1.95, -1.45], [0.9, -CH], [-2.3, -CH], [-3.3, -1.4], [-3.7, 0]]);
   planLoftT(t, kit.armor2, KP, [[0.1, 0.8], [0.3, 1.0], [0.6, 0.98], [0.72, 0.92]]);
   armourWalls(t, kit, KP, [0.3, 1.0], [0.6, 0.98], { u: pu, pitch: 1.0, fill: 0.72, front: 0.75, rear: -0.9 });
+  // Recessed maintenance hatches follow the angled corners of the aft deck.
+  if (fine) both((s) => {
+    const x = -2.82, z = s * 0.73;
+    block(t, kit.mech, x, 0.715, z, 0.71, 0.64, 0.044, { ch: 0.13 });
+    block(t, kit.shell, x, 0.758, z, 0.65, 0.58, 0.065, { ch: 0.11 });
+    for (const dz of [-0.14, 0.14]) t.cylb(kit.joint, 0.041, 0.14, 0.008, [x+0.31, 0.81, z+dz], 'z', 8);
+    pipeRun(t, kit, [[x-0.15, 0.81, z-0.1], [x-0.15, 0.9, z-0.1],
+      [x-0.15, 0.9, z+0.1], [x-0.15, 0.81, z+0.1]], 0.024, kit.joint);
+  });
   // the bed under the gun: a dark trough with a glowing feed core showing between the gun and the keel
   planLoftT(t, kit.mech, ngonT(8, 1.95, 1.05), [[0.68, 1.0], [0.77, 0.96]], [-0.4, 0]);
   glow(t, kit, -0.4, 0.79, 0, 2.7, 0.05, 0.55, undefined, kit.plasma);
@@ -277,8 +286,7 @@ function buildMantle(t: Bld, c: ChassisCtx, ts: TorsoSlots, fine: boolean, heroR
       // titan gun trunnion bearing: an upright armoured post on the channel wall, the axle into the gun
       block(t, kit.armor2, bx, 0.6, s * (CH + 0.12), 1.0, 0.36, byy + 0.32 - 0.6, { top: [0.7, 0.85], ch: 0.1, bev: 0.03 });
       t.cyl(kit.joint, 0.28, 0.28, 0.42, [bx, byy, s * (CH - 0.12)], 'z', 14);
-      t.cyl(kit.plasma, 0.15, 0.15, 0.06, [bx, byy, s * (CH + 0.32)], 'z', 10);
-      hazard(t, kit, bx, byy + 0.2, s * (CH + 0.31), 0.7, 0.1, 3);
+      t.cyl(kit.joint, 0.15, 0.15, 0.06, [bx, byy, s * (CH + 0.32)], 'z', 10);
     }
   });
   if (ts.armed(3)) {

@@ -286,7 +286,7 @@ uniform vec4 uA[${N_ROWS}]; uniform vec4 uB[${N_ROWS}]; uniform vec4 uE[${N_ROWS
         float pj = clamp((vMid - float(mi)) * 5.0, -1.0, 1.0);
         // Recesses are local to the dominant face of the object.
         // Creature and stealth skins keep their own look.
-        float plateSeam = 0.0;
+        float plateSeam = 0.0, lip = 0.0;
         float skinL = floor(vSdV.x + 0.5);
         if ((mi == 0 || mi == 2 || mi == 15) && skinL != 8.0 && skinL != 11.0) {
           vec3 n = normalize(vNormal);
@@ -314,6 +314,7 @@ uniform vec4 uA[${N_ROWS}]; uniform vec4 uB[${N_ROWS}]; uniform vec4 uE[${N_ROWS
           float aa = min(px * 0.44, 0.026);
           float nearK = 1.0 - smoothstep(0.018, 0.117, px);
           plateSeam = (1.0 - smoothstep(0.005 - aa, 0.012 + aa, e)) * nearK;
+          lip = nearK * (1.0 - smoothstep(0.012, 0.068 + aa, e));
           base *= 1.0 + 0.14 * nearK * (1.0 - smoothstep(0.018, 0.03 + aa, e)) * (1.0 - plateSeam);
           base *= 1.0 - 0.46 * plateSeam;
           // Captive fasteners, countersunk with a central recess. Subpixel
@@ -354,9 +355,25 @@ uniform vec4 uA[${N_ROWS}]; uniform vec4 uB[${N_ROWS}]; uniform vec4 uE[${N_ROWS
         float edgeWidth = 0.003 + 0.004 * sdWear;
         float edge = (1.0 - smoothstep(0.0, edgeWidth + px * 0.55, distEdge))
                    * (1.0 - smoothstep(0.004, 0.022, px)) * sdRowWear;
-        float polish = edge * clamp(0.42 + sdWear + sdMot * 0.6, 0.18, 1.0);
-        base = mix(base, vec3(0.48, 0.52, 0.55), polish * 0.42);
-        sdMetal = max(sdMetal, edge);
+        // Abrasion follows exposed edges. In the recess beside the lip the
+        // same wear texture traps dark residue, with a dry dust line above it.
+        float closeUp = 1.0 - smoothstep(0.009, 0.062, px * max(vSdV.y, 0.3));
+        float polish = edge * clamp(0.22 + 1.7 * sdWear + sdMot * 0.7, 0.1, 1.0);
+        if (sdOn > 0.5 && sdRowGrime > 0.0) {
+          float dirt = clamp(sdGrime * 1.65 - 0.1, 0.0, 1.0);
+          float settle = smoothstep(0.22, 0.87, wn.y);
+          float pocket = max(lip, clamp(1.0 - sdCav, 0.0, 1.0));
+          float deposit = closeUp * sdRowGrime * dirt * (0.22 + 0.78 * pocket);
+          base *= 1.0 - deposit * vec3(0.46, 0.52, 0.61);
+          base = mix(base, vec3(0.32, 0.255, 0.18), deposit * settle * 0.31 * (1.0 - plateSeam));
+          // Oil films on hinges and bearing races reflect the sky more sharply.
+          float oil = sdRegion > 1.5 && (mi == 3 || mi == 4 || mi >= 16) ? dirt * closeUp : 0.0;
+          sdRough *= 1.0 + deposit * 0.48 + sdMot * closeUp * 0.29 - oil * 0.36;
+          float scuff = smoothstep(0.32, 0.84, sdWear) * sdRowWear * closeUp;
+          polish = max(polish, scuff * (0.25 + 0.75 * max(lip, bev)));
+        }
+        base = mix(base, vec3(0.48, 0.52, 0.55), polish * 0.68);
+        sdMetal = max(sdMetal, polish);
         sdRough *= 1.0 - 0.38 * edge;
         diffuseColor.rgb = base;`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
@@ -368,7 +385,7 @@ uniform vec4 uA[${N_ROWS}]; uniform vec4 uB[${N_ROWS}]; uniform vec4 uE[${N_ROWS
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
         totalEmissiveRadiance = uE[mi].rgb + uE[10].rgb * sdGlow * 0.5;
         float fres = pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 3.0);
-        totalEmissiveRadiance += rimCol * fres * 0.08 * rB.y * (0.6 + 0.4 * smoothstep(-0.2, 0.8, wn.y));`);
+        totalEmissiveRadiance += rimCol * fres * 0.035 * rB.y * (0.6 + 0.4 * smoothstep(-0.2, 0.8, wn.y));`);
   };
   m.customProgramCacheKey = () => 'uberPBR3';
   return m;
@@ -433,8 +450,8 @@ export const PAINT_PLAN = {
 
 /** Primary, shadow and raised armour share one field paint. Canvas is neutral. */
 export const TEAM_PAINT: [string, string, string, string][] = [
-  ['#475d70', '#303f4d', '#637583', '#485057'],
-  ['#805047', '#503732', '#936e5b', '#5c5248'],
+  ['#526b80', '#354653', '#7c8d99', '#485057'],
+  ['#905d51', '#593d38', '#a18471', '#5c5248'],
 ];
 /**
  * Bare-metal finishes for the joint / metal role (pistons, axles, hinges, barrels) as extra uber rows: every finish of
@@ -486,7 +503,7 @@ function baseKit(team: 0 | 1): Kit {
   const hit = kits[team];
   if (hit) return hit;
   const p = TEAM_PAL[team];
-  const marking = team ? "#b04f33" : "#397bb2";
+  const marking = team ? '#b04f33' : '#397bb2';
   const names = ['hull', 'trim', 'panel', 'metal', 'steel', 'rubber', 'glass', 'canvas', 'hazard', 'accent', 'glow', 'lamp', 'hot', 'plasma', 'rail', 'hull2'] as const;
   const tp = TEAM_PAINT[team];
   const rows: Row[] = [

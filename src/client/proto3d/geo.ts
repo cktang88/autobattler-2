@@ -366,7 +366,10 @@ export class Bld {
     for (const [mat, list] of this.m) {
       const g0 = mergeGeometries(list, false);
       if (!g0) continue;
-      const g = simplifyGeo(g0, this.simp === undefined ? SIMP : Math.min(this.simp, SIMP));
+      // Long guns and splayed limbs have a large bounding box relative to their
+      // fittings. Preserve the bevels and hose ends on the inspection mesh.
+      const tolerance = detail >= 1 ? Math.min(SIMP, 0.00125) : SIMP;
+      const g = simplifyGeo(g0, Math.min(this.simp ?? tolerance, tolerance));
       // Derive wear from the surviving edges, after meshoptimizer rebuilds the faces.
       if (g.attributes.mid) armorEdges(g, detail >= 1);
       const mesh = new THREE.Mesh(g, mat);
