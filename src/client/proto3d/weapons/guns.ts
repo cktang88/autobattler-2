@@ -2,6 +2,7 @@
 // gatlings (fork mounts with thin clamped barrel clusters + ammo drum), tank cannons (cast domes, angular wedges, twin hexes, siege
 // casemates), gauss (square coil barrels), sniper (open long rifle), rails (twin glowing prongs), flak and point defence.
 
+import { geoDetail } from '../geo.ts';
 import { calibreMm } from '../../render/weaponsize.ts';
 import { accent, band, ball, barrel, bx, capsule, cbox, shell, type Station, type WCtx } from './wkit.ts';
 
@@ -104,9 +105,9 @@ function wedgeAC(C: WCtx) {
     // side box magazine + feed chute
     cbox(p, kit.hull, -r * 0.05, -h * 0.05, -(mw / 2 + r * 0.1), r * 0.3, h * 0.5, r * 0.16, r * 0.03);
   }
-  bx(b, kit.hull, -r * 0.35, y0 + h * 0.75, r * 0.72, r * 0.6, h * 0.5, r * 0.22);
+  shoulders(C, h, 0.36, 0.75);
   cbox(b, kit.trim, -r * 0.45, y0 + h + r * 0.06, -r * 0.2, r * 0.26, r * 0.12, r * 0.26);
-  accent(C, -r * 0.1, y0 + h + 0.002, r * 0.25, r * 0.55, r * 0.1);
+  accent(C, -r * 0.1, y0 + h, r * 0.17, r * 0.45, r * 0.09);
   C.t.rate = 0.18 + (1 - C.c) * 0.1;
 }
 
@@ -229,10 +230,47 @@ function gatling(C: WCtx) {
   C.t.rate = 0.07;
 }
 
+/** Split cheek armour. A deep shadow line along the central breech separates the traversing
+ * shoulders from the moving gun. Keep the trunnions and sights off the recoil group. */
+function shoulders(C: WCtx, h: number, inner: number, front: number) {
+  const { b, kit, r, y0 } = C;
+  const span = (0.98 - inner) * r, zc = inner * r + span / 2;
+  const top = y0 + h + r * 0.11;
+  for (const s of [-1, 1]) {
+    const z = s * zc;
+    shell(b, kit.hull2, [
+      [-0.78 * r, span * 0.36, span * 0.25, h * 0.87],
+      [-0.54 * r, span * 0.52, span * 0.39, h * 1.08],
+      [0.35 * r, span * 0.53, span * 0.4, h * 1.08],
+      [front * r, span * 0.27, span * 0.17, h * 0.65],
+    ], y0 + h * 0.12, z);
+    shell(b, kit.hull, [
+      [-0.12 * r, span * 0.5, span * 0.4, h * 0.83 + r * 0.11],
+      [0.3 * r, span * 0.54, span * 0.4, h * 0.83 + r * 0.11],
+      [front * r, span * 0.3, span * 0.16, h * 0.55],
+    ], y0 + h * 0.17, z);
+    cbox(b, kit.panel, -0.39 * r, top - r * 0.028, z, r * 0.48, r * 0.13, span * 0.8, r * 0.036);
+    if (geoDetail() < 1) continue;
+    // Louvres and the outboard pivot pins stay in the same material batch.
+    for (let i = 0; i < 4; i++) bx(b, kit.trim, (-0.52 + i * 0.085) * r, top + r * 0.036, z, r * 0.045, r * 0.016, span * 0.54);
+    b.cylb(kit.trim, r * 0.125, r * 0.1, r * 0.022, [r * 0.13, y0 + h * 0.65, s * r * 0.977 - r * 0.05], 'z', 12);
+    b.cyl(kit.steel, r * 0.073, r * 0.066, r * 0.04, [r * 0.13, y0 + h * 0.65, s * r * 1.028 - r * 0.02], 'z', 8);
+    bx(b, kit.hazard, r * 0.2, top, z, r * 0.055, r * 0.018, span * 0.63);
+  }
+}
+
 const tankCommon = (C: WCtx, roofY: number, cx: number, cz: number) => {
   const { b, kit, r } = C;
-  b.lathe(kit.trim, [[0, 0], [r * 0.17, 0], [r * 0.15, r * 0.1], [0, r * 0.12]], [cx, roofY - 0.002, cz], 'y', 8);
-  bx(b, kit.glass, cx + r * 0.15, roofY + r * 0.05, cz, r * 0.03, r * 0.05, r * 0.12);
+  const h = roofY - C.y0;
+  shoulders(C, h, C.nb > 1 ? 0.47 : 0.35, C.tier >= 4 ? 0.78 : 0.92);
+  // Autoloader spine, a low-profile armoured optic and its separate protective brow.
+  cbox(b, kit.hull2, -r * 0.3, roofY, 0, r * 1.06, r * 0.18, r * 0.55);
+  cbox(b, kit.panel, -r * 0.44, roofY + r * 0.087, 0, r * 0.63, r * 0.079, r * 0.44);
+  cbox(b, kit.trim, cx, roofY + r * 0.13, cz, r * 0.38, r * 0.23, r * 0.3, r * 0.05);
+  cbox(b, kit.hull, cx, roofY + r * 0.235, cz, r * 0.47, r * 0.09, r * 0.35);
+  bx(b, kit.glass, cx + r * 0.19, roofY + r * 0.15, cz, r * 0.035, r * 0.11, r * 0.23);
+  bx(b, kit.glow, cx + r * 0.21, roofY + r * 0.16, cz, r * 0.015, r * 0.046, r * 0.14);
+  accent(C, -r * 0.56, roofY + r * 0.13, 0, r * 0.11, r * 0.41);
 };
 
 /** 75 mm class: low, wide cast turret (flattened dome) with a rear bustle, cast mantlet and a long gun with a fume
@@ -260,11 +298,9 @@ function wedgeTank(C: WCtx) {
   const R = C.bore, h = r * 0.42;
   // wide, flat wedge: sharp cheeks forward, long bustle behind the ring
   shell(b, kit.hull, [[-r * 1.25, r * 0.5, r * 0.4, h * 0.85], [-r * 0.75, r * 0.92, r * 0.72, h], [r * 0.3, r * 0.96, r * 0.74, h], [r * 0.75, r * 0.7, r * 0.5, h * 0.85], [r * 1.0, r * 0.34, r * 0.22, h * 0.6]], y0);
-  for (const s of [-1, 1]) cbox(b, kit.hull2, -r * 0.3, y0 + h * 0.5, s * r * 1.0, r * 0.95, h * 0.6, r * 0.08, r * 0.025, [0, -s * 0.06, 0]);
   // bustle stowage rack (dark frame) across the rear
   cbox(b, kit.trim, -r * 1.32, y0 + h * 0.55, 0, r * 0.14, h * 0.55, r * 0.9, r * 0.02);
   tankCommon(C, y0 + h, -r * 0.45, -r * 0.32);
-  accent(C, -r * 0.2, y0 + h + 0.002, r * 0.3, r * 0.6, r * 0.12);
   C.t.pitch.position.set(r * 0.86, y0 + h * 0.52, 0);
   cbox(p, kit.hull2, 0, 0, 0, r * 0.36, h * 0.8, Math.max(R * 6, r * 0.66), r * 0.06, undefined, 0.8);
   const len = mainLen(C, C.D * 1.6, 0.76);
@@ -281,8 +317,6 @@ function twinHex(C: WCtx) {
   const R = C.bore, h = r * 0.4, gap = Math.max(R * 3.6, r * 0.3);
   shell(b, kit.hull, [[-r * 0.95, r * 0.5, r * 0.4, h * 0.9], [-r * 0.5, r * 0.95, r * 0.75, h], [r * 0.45, r * 0.95, r * 0.75, h], [r * 0.95, r * 0.55, r * 0.42, h * 0.8]], y0);
   tankCommon(C, y0 + h, -r * 0.5, r * 0.4);
-  cbox(b, kit.hull, -r * 0.4, y0 + h + r * 0.05, -r * 0.35, r * 0.4, r * 0.1, r * 0.3);
-  accent(C, -r * 0.1, y0 + h + 0.002, 0, r * 0.2, r * 0.9);
   C.t.pitch.position.set(r * 0.85, y0 + h * 0.5, 0);
   cbox(p, kit.trim, 0, 0, 0, r * 0.32, h * 0.7, gap + R * 6, r * 0.06, undefined, 0.85);
   for (const z of zs(2, gap)) barrel(C, rc, { len: mainLen(C, C.D * 1.4, 0.68), rad: R, x0: r * 0.1, z, seg: 8, evac: true, brake: 'slot' });
@@ -295,13 +329,15 @@ function siegeCasemate(C: WCtx) {
   const { b, p, rc, kit, r, y0 } = C;
   const R = C.bore, h = r * 0.62;
   shell(b, kit.panel, [[-r * 0.95, r * 0.68, r * 0.45, h * 0.9], [r * 0.15, r * 0.78, r * 0.5, h], [r * 0.6, r * 0.78, r * 0.5, h * 0.7], [r * 0.9, r * 0.62, r * 0.42, h * 0.32]], y0);
-  for (const s of [-1, 1]) cbox(b, kit.hull, -r * 0.35, y0 + h * 0.45, s * r * 0.82, r * 1.0, h * 0.6, r * 0.1, r * 0.03);
   tankCommon(C, y0 + h, -r * 0.55, r * 0.35);
   b.lathe(kit.metal, [[0, 0], [r * 0.09, 0], [r * 0.09, r * 0.18], [0, r * 0.2]], [-r * 0.7, y0 + h, -r * 0.4], 'y', 6);
-  accent(C, -r * 0.35, y0 + h + 0.002, -r * 0.05, r * 0.7, r * 0.14);
   C.t.pitch.position.set(r * 0.55, y0 + h * 0.6, 0);
   cbox(p, kit.trim, 0, 0, 0, r * 0.4, h * 0.85, R * 5, r * 0.07, undefined, 0.85);
-  for (const s of [-1, 1]) p.cyl(kit.steel, R * 0.4, R * 0.4, C.D * 0.45, [r * 0.1, R * 1.5, s * R * 1.2], 'x', 6);
+  for (const s of [-1, 1]) {
+    p.cylb(kit.hull2, R * 0.55, r * 0.58, r * 0.03, [0, R * 1.54, s * R * 1.2], 'x', 10);
+    p.cyl(kit.steel, R * 0.32, R * 0.32, r * 0.45, [r * 0.56, R * 1.54, s * R * 1.2], 'x', 8);
+  }
+  cbox(rc, kit.hull, r * 0.98, R * 1.36, 0, r * 0.14, R * 1.29, R * 3.3);
   barrel(C, rc, { len: mainLen(C, C.D * 1.6, 0.7, 2.6), rad: R, x0: r * 0.15, seg: 10, sleeve: true, evac: true, brake: 'slot' });
   C.t.shot = 'shell';
   C.t.rate = 2.2;

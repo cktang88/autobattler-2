@@ -3,7 +3,7 @@
 // Rig groups: b = yaw (traverse, static housing), p = pitch (elevating cradle / mantlet), rc = recoil (barrels, launch
 // boxes: everything that kicks back), sp = spin (gatling clusters, saw discs, drills; rotated about its local +X).
 //
-// Style rules (chunky toy-like, cel shaded, few big forms):
+// Style rules (layered armour, clear silhouettes at combat scale):
 //   * housings are lofts of 8-point sections (wedges, casemates, hexes) or low-poly lathes (balls, drums), not boxes;
 //   * small parts use cbox (32 tris) or plain boxes (12 tris), never the extruded bevel box (60+ tris);
 //   * radial segments: 6-8 for barrels and small drums, 10-14 for big drums; one team accent per turret.
@@ -13,7 +13,7 @@
 
 import * as THREE from 'three';
 import type { ModuleDef } from '../../../shared/types.ts';
-import { Bld, sec8, mtx, type V3 } from '../geo.ts';
+import { Bld, geoDetail, sec8, mtx, type V3 } from '../geo.ts';
 import type { Kit, MatLike } from '../materials.ts';
 import type { Turret } from '../weapons3d.ts';
 
@@ -80,9 +80,25 @@ export function barrel(C: WCtx, B: Bld, o: {
   const at: V3 = [x0, y, z];
   const brake = o.brake ?? 'none';
   const bl = brake === 'none' ? 0 : brake === 'flash' ? R * 2.6 : brake === 'slot' ? R * 3.2 : R * 2.8;
-  const tubeEnd = L - bl * 0.85;
+  const heavy = o.evac && geoDetail() >= 1;
+  const tubeEnd = L - (heavy && brake === 'none' ? R * 1.2 : bl * 0.85);
+  const sides = heavy ? 16 : seg;
   // tube: thick root (collar), taper to the muzzle
-  B.lathe(o.mat ?? kit.metal, [[0, 0], [R * 1.25, 0], [R * 1.25, L * 0.1], [R, L * 0.14], [R * tp, tubeEnd], [0, tubeEnd]], at, 'x', seg);
+  B.lathe(o.mat ?? kit.metal, [[0, 0], [R * 1.25, 0], [R * 1.25, L * 0.1], [R, L * 0.14], [R * tp, tubeEnd], [0, tubeEnd]], at, 'x', sides);
+  if (heavy) {
+    // A ventilated thermal guard, keyed to the recoil slide. Leave the polished forward tube exposed.
+    const a = x0 + L * 0.09, len = L * 0.26;
+    cbox(B, kit.hull2, a + len / 2, R * 1.05 + y, z, len, R * 1.08, R * 2.36, R * 0.32);
+    for (const side of [-1, 1]) {
+      bx(B, kit.steel, a + len * 0.45, y + R * 0.64, z + side * R * 1.13, len * 0.82, R * 0.17, R * 0.16);
+    }
+    for (let i = 0; i < 4; i++) bx(B, kit.trim, a + len * (0.3 + i * 0.16), y + R * 1.59, z, len * 0.075, R * 0.08, R * 1.32);
+    band(B, kit.steel, x0 + L * 0.41, y, z, R * 1.29, R * 0.26, sides);
+    if (brake === 'none') {
+      B.lathe(kit.steel, [[R * tp * 0.96, L - R * 1.6], [R, L - R * 1.4], [R, L - R * 0.13], [R * 0.89, L], [R * 0.63, L]], at, 'x', sides);
+      B.lathe(kit.rubber, [[R * 0.63, L], [R * 0.63, L - R], [0, L - R]], at, 'x', sides);
+    }
+  }
   // recoil / thermal sleeve over the breech end: reads as a stepped barrel, not a pipe
   if (o.sleeve) B.lathe(kit.trim, [[0, L * 0.12], [R * 1.2, L * 0.12], [R * 1.28, L * 0.15], [R * 1.28, L * 0.4], [R * 1.08, L * 0.44], [0, L * 0.44]], at, 'x', seg);
   // fume extractor: a short spindle-shaped bulge a little past mid-barrel
@@ -92,8 +108,10 @@ export function barrel(C: WCtx, B: Bld, o: {
   const m0 = L - bl;
   if (brake === 'slot') {
     // double-baffle muzzle brake: a slim core with two flat baffle plates wider than tall (reads as a cross-bar from above)
-    B.lathe(kit.metal, [[0, m0], [R * 1.12, m0], [R * 1.12, L], [R * 0.55, L], [0, L - bl * 0.1]], at, 'x', seg);
-    for (const f of [0.3, 0.8]) cbox(B, kit.metal, x0 + m0 + bl * f, y, z, bl * 0.24, R * 2.0, R * 3.0, R * 0.24);
+    B.lathe(kit.metal, [[0, m0], [R * 1.12, m0], [R * 1.12, L - R * 0.14], [R, L], [R * 0.65, L]], at, 'x', sides);
+    B.lathe(kit.rubber, [[R * 0.65, L], [R * 0.65, L - R * 0.5], [0, L - R * 0.5]], at, 'x', sides);
+    for (const f of [0.28, 0.68]) cbox(B, kit.fitting, x0 + m0 + bl * f, y, z, bl * 0.21, R * 2.0, R * 3.0, R * 0.24);
+    if (heavy) for (const side of [-1, 1]) bx(B, kit.steel, x0 + m0 + bl * 0.48, y + side * R * 1.09, z, bl * 0.7, R * 0.22, R * 1.35);
   } else if (brake === 'block') {
     cbox(B, kit.metal, x0 + m0 + bl / 2, y, z, bl, R * 2.0, R * 2.6, R * 0.4);
   } else if (brake === 'cone' || brake === 'flash') {
