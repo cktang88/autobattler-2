@@ -1,3 +1,5 @@
+import { receiver, knuckle } from './flight-kit.ts';
+import { intercooler } from './field-kit.ts';
 import { mantle } from './capital.ts';
 // Aircraft: every flying chassis gets its own airframe built from the aero kit (chassis/aero-kit.ts) and places its
 // own lift units (AirOut.lift, rendered by mobility/air.ts) according to its mobility and how heavily it is loaded
@@ -12,7 +14,7 @@ import { mantle } from './capital.ts';
 //   bomberhull   chined lifting-body bomber with a hooded cockpit, four tilting ducted fans (grav: four to six pods)
 //   carrier      wide manta flying fortress: keel hull, swept wing-hulls with tip nacelles, offset bridge, grav pods
 //   interceptor  slender single-engine fighter: forward-swept wings, canards, twin canted fins, side intakes
-//   strikejet    twin-boom fighter-bomber: bubble-canopy central pod, engines in the booms, high tail between them
+//   strikejet    twin-boom fighter-bomber: bubble-canopy central pod, engines in the booms, split butterfly tail
 //   deltawing    ogival tailless delta with one tall fin, shoulder intakes and twin buried engines
 //   stratobomber sawtooth flying wing with a cockpit hump, dorsal engine humps and exhaust troughs, tail stinger
 //   (the giant / titan bombers - strategic, superfortress, dreadnought airship - live in bombers.ts)
@@ -543,7 +545,10 @@ function interceptor(c: ChassisCtx): AirOut {
     [0.112, cy + 0.012, 0.616, 0.231, 0.012]];
   sides((s) => {
     aeroWing(b, kit, mirrorSt(ws, s), { tip: 0.554, flaps: [[0.21, 0.392], [0.398, 0.549]], lights: 0.012, slat: [0.249, 0.589] });
-    aeroWing(b, kit, mirrorSt([[0.52, cy + 0.025, 0.07, 0.2, 0.016], [0.322, cy + 0.036, 0.284, 0.107, 0.009]], s), { mat: kit.shell });
+    // The two long receiver rails complete the forward rake.
+    receiver(c,.119,cy+.012,s*.61,.684);
+    aeroWing(b,kit,mirrorSt([[.163,cy,.599,.201,.022],[.32,cy+.101,.719,.075,.011]],s),{mat:kit.armor2});
+    aeroWing(b, kit, mirrorSt([[0.52, cy + 0.025, 0.07, 0.2, 0.016], [.395,cy+.043,.238,.17,.017],[.294,cy+.033,.361,.052,.008]], s), { mat: kit.shell });
     aeroFin(b, kit, [[-0.397, cy + 0.048, s * 0.074, 0.491, 0.021], [-0.682, cy + 0.229, s * 0.173, 0.227, 0.014], [-0.774, cy + 0.268, s * 0.201, 0.109, 0.008]], { rudder: [0.12, 0.88], band: [0.6, 0.8] });
   });
   bladeAntenna(b, kit, -0.15, F.top(-0.15), 0, 0.04);
@@ -577,6 +582,11 @@ function strikejet(c: ChassisCtx): AirOut {
   const bz = 0.45;
   sides((s) => {
     aeroWing(b, kit, mirrorSt(ws, s), { tip: 1.162, slat: [0.57, 1.158], flaps: [[0.16, 0.37], [0.575, 0.812], [0.823, 1.145]], walk: 0.38, lights: 0.018 });
+    // Close-coupled foreplanes sweep outward ahead of the engine lips.
+    aeroWing(b,kit,mirrorSt([[.996,cy+.024,.114,.251,.048],[.862,cy+.105,.354,.158,.021],
+      [.723,cy+.133,.61,.087,.014]],s),{mat:kit.armor,tip:.525});
+    mantle(b,kit.armor2,[[-.59,.061,1.185,.014,.031],[-.26,.095,1.194,.039,.056],[.094,.134,1.236,.012,.019]],1,cy,s);
+    knuckle(c,-.23,cy+.1,s*1.234,.042);
     // engine boom: intake, faceted engine body, heat panel and soot at the exhaust
     const B = new Fuse([
       [0.6, cy - 0.01, 0.092, 0.102], [0.48, cy - 0.005, 0.112, 0.126],
@@ -592,9 +602,9 @@ function strikejet(c: ChassisCtx): AirOut {
     for (const x of [0.2, -0.45, -0.95]) panelBreak(b, kit, B, x, 0.01);
     skinPanel(b, kit.joint, B, -1.12, -1.42, 3, 8, 0.002, 0.003);
     // fins on the boom ends
-    aeroFin(b, kit, [[-0.774, cy + 0.062, s * bz, 0.594, 0.03], [-1.122, cy + 0.294, s * bz, 0.331, 0.023], [-1.271, cy + 0.372, s * bz, 0.184, 0.012]], { rudder: [0.12, 0.88], band: [0.55, 0.78] });
-    // high tailplane half between the fin tops (elevator)
-    aeroWing(b, kit, [[-1.18, cy + 0.33, 0, 0.19, 0.024], [-1.2, cy + 0.33, s * bz, 0.17, 0.022]], { mat: kit.armor, flaps: [[0.03, bz - 0.03]] });
+    aeroFin(b, kit, [[-0.774, cy + 0.062, s * bz, 0.594, 0.03], [-1.122, cy + 0.294, s * .584, 0.331, 0.023], [-1.271, cy + 0.372, s * .663, 0.184, 0.012]], { rudder: [0.12, 0.88], band: [0.55, 0.78] });
+    aeroWing(b,kit,mirrorSt([[-1.16,cy+.338,.627,.22,.029],[-1.367,cy+.399,.805,.09,.012]],s),{mat:kit.shell});
+    intercooler(b,kit,-.447,cy+.106,s*bz,.469,.147,.065);
   });
   // The visible half of each wing station is a swept dorsal fairing.
   // Launchers get paired exhaust channels, guns a long recoil spine.
@@ -627,8 +637,9 @@ function strikejet(c: ChassisCtx): AirOut {
 function deltawing(c: ChassisCtx): AirOut {
   const { b, kit } = c;
   const Y = c.stance.y0, cy = Y + 0.1;
-  // ogival delta panel: curved leading edge, straight trailing edge
-  const ws: Station[] = [[1.0, cy, 0.0, 2.3, 0.12], [0.62, cy, 0.25, 1.9, 0.1], [0.078, cy + 0.01, 0.497, 1.198, 0.07], [-0.363, cy + 0.02, 0.772, 0.841, 0.04], [-0.79, cy + 0.03, 1.075, 0.26, 0.014]];
+  // Double delta with two cut-back elevons, outboard cranked fins and overhung drive fairings.
+  const ws: Station[] = [[1.0, cy, 0.0, 2.3, 0.12], [0.62, cy, 0.25, 1.9, 0.1], [0.078, cy + 0.01, 0.497, 1.198, 0.07], [-.275,cy+.02,.735,.391,.05],
+    [-.409,cy+.027,.846,.506,.042],[-.519,cy+.035,.964,.618,.031],[-.456,cy+.032,1.075,.355,.019]];
   sides((s) => {
     aeroWing(b, kit, mirrorSt(ws, s), { tip: 0.86, slat: [0.3, 0.9], flaps: [[0.22, 0.52], [0.54, 0.84]], stripe: [0.66, 0.72], walk: 0.45, lights: 0.018 });
   });
@@ -648,6 +659,11 @@ function deltawing(c: ChassisCtx): AirOut {
     for (const x of [0.212, -0.58, -0.99]) panelBreak(b, kit, shoulder, x);
     louvres(b, kit, 0.044, shoulder.top(0.044), s * 0.218, 0.212, 0.094);
     overSkin(b, kit.joint, shoulder, -0.995, -1.23);
+    aeroFin(b,kit,[[-.451,cy+.017,s*1.033,.526,.044],[-.63,cy+.201,s*1.115,.319,.026],
+      [-.876,cy+.263,s*1.182,.098,.012]],{mat:kit.armor,rudder:[.09,.76]});
+    mantle(b,kit.armor,[[-1.32,.028,.46,.021,.022],[-1.026,.039,.459,.061,.078],
+      [-.481,.055,.424,.089,.085],[-.105,.023,.396,.014,.046]],1,cy,s);
+    intercooler(b,kit,-.715,cy+.105,s*.447,.431,.101,.053);
     // Raised fence outboard of the engine and a split air brake over the trailing edge.
     aeroFin(b, kit, [[0.016, cy + 0.039, s * 0.484, 0.854, 0.015], [-0.17, cy + 0.124, s * 0.484, 0.43, 0.009]], { mat: kit.armor2 });
     wingSkin(b, kit.armor, mirrorSt(ws, s), 0.338, 0.457, 0.526, 0.7, { th: 0.026 });
@@ -666,10 +682,17 @@ function stratobomber(c: ChassisCtx): AirOut {
   const { b, kit } = c;
   const Y = c.stance.y0, cy = Y + 0.12;
   // sawtooth flying wing: [le, y, z, chord, thick]; trailing edge zig-zags W
-  const ws: Station[] = [[1.75, cy, 0.0, 3.75, 0.42], [1.17, cy, 0.5, 2.5, 0.3], [0.62, cy + 0.01, 1.0, 2.32, 0.17], [0.07, cy + 0.02, 1.5, 1.22, 0.09], [-0.45, cy + 0.04, 1.98, 0.32, 0.035]];
+  const ws: Station[] = [[1.75, cy, 0.0, 3.75, 0.42], [1.17, cy, 0.5, 2.5, 0.3], [.62,cy+.01,1,2.46,.17],
+    [.243,cy+.02,1.37,.879,.101],[-.364,cy+.053,1.79,1.034,.068],[-.579,cy+.071,1.98,.507,.053],
+    [-.973,cy-.204,2.214,.193,.024]];
   const lift: Lift[] = [];
   sides((s) => {
     aeroWing(b, kit, mirrorSt(ws, s), { tip: 1.8, flaps: [[0.56, 0.98], [1.04, 1.46], [1.54, 1.92]], stripe: [1.62, 1.7], walk: 1.2, lights: 0.03 });
+    // Folding outer bomber panels break sharply downward at the knuckle.
+    mantle(b,kit.armor,[[-1.379,.069,1.963,.026,.047],[-.951,.082,1.963,.091,.106],
+      [-.564,.078,1.921,.078,.087],[-.113,.039,1.885,.026,.034]],1,cy,s);
+    knuckle(c,-.693,cy+.075,s*1.998,.086);
+    intercooler(b,kit,-1.029,cy+.124,s*1.966,.334,.128,.083);
     // panel lines across the span
     for (const z of [0.5, 1.0, 1.5]) wingSkin(b, kit.mech, mirrorSt(ws, s), s * (z - 0.006), s * (z + 0.006), 0.03, 0.7, { th: 0.002 });
     // dorsal engine humps: faceted fairings, black intakes up front, exhaust troughs with soot behind
