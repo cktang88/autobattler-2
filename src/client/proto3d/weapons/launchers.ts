@@ -152,7 +152,6 @@ function atgm(C: WCtx) {
   C.t.pitch.position.set(0, y0 + r * 0.68, 0);
   cbox(p, kit.trim, 0, 0, 0, r * 0.3, r * 0.22, r * 0.5);
   cbox(p, kit.panel, r * 0.05, r * 0.02, -r * 0.42, r * 0.4, r * 0.3, r * 0.26);
-  p.cyl(kit.glass, r * 0.08, r * 0.08, r * 0.02, [r * 0.25, r * 0.04, -r * 0.42], 'x', 6);
   const z = r * 0.38;
   const breech = -tl * 0.4, mouth = tl * 0.6;
   p.lathe(kit.hull, [[tr * 0.85, 0], [tr * 1.039, 0], [tr * 1.039, tr * 0.29],
@@ -181,7 +180,14 @@ function railRocket(C: WCtx) {
   const { b, p, kit, r, y0 } = C;
   const R = r * 0.15, L = r * 1.75;
   pedestal(C, 0.5);
-  cbox(b, kit.trim, 0, y0 + r * 0.38, 0, r * 0.3, r * 0.34, r * 0.32);
+  // Paired clevis forks with an exposed cross-pin underneath the rail.
+  for (const s of [-1, 1]) {
+    b.loft(kit.hull2, [[-0.341, 0.33, 0.114], [-0.132, 0.412, 0.221], [0, 0.43, 0.259],
+      [0.155, 0.382, 0.189], [0.331, 0.27, 0.052]]
+      .map(([x, y, h]) => ellRing(x * r, y0 + y * r, s * 0.183 * r, h * r, 0.069 * r, 14, 2.87)));
+    b.cylb(kit.metal, 0.112 * r, 0.094 * r, 0.014 * r, [0, y0 + 0.594 * r, s * 0.202 * r], s > 0 ? 'z' : '-z', 14);
+  }
+  b.cylb(kit.joint, 0.084 * r, 0.619 * r, 0.017 * r, [0, y0 + 0.594 * r, -0.3095 * r], 'z', 14);
   C.t.pitch.position.set(0, y0 + r * 0.6, 0);
   C.t.pitch.rotation.z = 0.12;
   cbox(p, kit.panel, r * 0.05, 0, 0, L * 0.9, r * 0.14, r * 0.22, r * 0.03);
@@ -273,8 +279,20 @@ function erector(C: WCtx) {
   const { b, p, kit, r, y0 } = C;
   const nuke = C.mod.id === 'tactnuke';
   const R = r * (nuke ? 0.26 : 0.22), L = r * 2.0;
-  shell(b, kit.panel, [[-r * 0.85, r * 0.62, r * 0.52, r * 0.24], [r * 0.6, r * 0.62, r * 0.52, r * 0.24]], y0);
-  for (const s of [-1, 1]) cbox(b, kit.trim, -r * 0.4, y0 + r * 0.3, s * (R * 1.25 + r * 0.12), r * 0.42, r * 0.26, r * 0.1, r * 0.03);
+  // A rotating saddle spans two independent pivot housings. Leave the
+  // middle open below the nose so the rails remain visible when empty.
+  b.cylb(kit.joint, 0.455 * r, 0.123 * r, 0.023 * r, [0, y0, 0], 'y', 20);
+  b.cylb(kit.hull2, 0.397 * r, 0.119 * r, 0.021 * r, [0, y0 + 0.103 * r, 0], 'y', 20);
+  for (const s of [-1, 1]) {
+    b.loft(kit.panel, [[-0.861, 0.14, 0.311, 0.052, 0.101], [-0.601, 0.191, 0.363, 0.184, 0.173],
+      [-0.388, 0.22, 0.375, 0.221, 0.192], [-0.141, 0.169, 0.378, 0.134, 0.16],
+      [0.314, 0.133, 0.336, 0.103, 0.128], [0.681, 0.167, 0.237, 0.053, 0.07]]
+      .map(([x, y, z, h, w]) => ellRing(x * r, y0 + y * r, s * z * r, h * r, w * r, 16, 2.87)));
+    b.cylb(kit.hull2, r * 0.136, r * 0.157, r * 0.023, [-0.4 * r, y0 + 0.34 * r, s * 0.406 * r], s > 0 ? 'z' : '-z', 16);
+    b.cylb(kit.joint, r * 0.092, r * 0.071, r * 0.012, [-0.4 * r, y0 + 0.34 * r, s * 0.531 * r], s > 0 ? 'z' : '-z', 16);
+    b.strut(kit.metal, [-0.312 * r, y0 + 0.254 * r, s * 0.536 * r],
+      [0.37 * r, y0 + 0.188 * r, s * 0.399 * r], r * 0.032, r * 0.032, 12);
+  }
   C.t.pitch.position.set(-r * 0.4, y0 + r * 0.34, 0);
   C.t.pitch.rotation.z = 0.06;
   // hinge drum at the back, cradle rails, low armoured cheeks along the missile's flanks with a glowing seam each
@@ -283,7 +301,7 @@ function erector(C: WCtx) {
     cbox(p, kit.trim, r * 0.35, 0, s * R * 0.9, L * 0.75, r * 0.1, r * 0.08);
     cbox(p, kit.hull, r * 0.55, R * 0.45, s * (R * 1.12 + r * 0.04), L * 0.55, R * 1.2, r * 0.09, r * 0.03, undefined, 0.85);
     cbox(p, kit.panel, r * 0.4, R * 0.3, s * (R * 1.12 + r * 0.1), L * 0.28, R * 0.8, r * 0.04, r * 0.015, undefined, 0.85);
-    bx(p, kit.glow, r * 0.95, R * 0.55, s * (R * 1.12 + r * 0.09), L * 0.16, R * 0.32, r * 0.03);
+    bx(p, kit.glow, r * 0.95, R * 0.55, s * (R * 1.12 + r * 0.09), L * 0.048, R * 0.073, r * 0.023);
   }
   for (const f of [0.15, 0.6]) bx(p, kit.metal, f * L, R * 0.4, 0, r * 0.08, R * 1.4, R * 2.4);
   // the missile itself is ammunition: it leaves the erector when fired (C.am) and a fresh one is raised on reload
