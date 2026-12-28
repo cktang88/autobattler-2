@@ -11,7 +11,7 @@ import { artBox, drawnSeats, PART_SHAPES, independentArms, mountOffsets, podSeat
 import type { Design } from '../../shared/types.ts';
 import { makeKit, rng } from './materials.ts';
 import { AUTO_DRESS, autoDress } from './chassis/hs-kit.ts';
-import { buildTurret, type Turret } from './weapons3d.ts';
+import { buildTurret, fitOrdnance, type Turret } from './weapons3d.ts';
 import { CLASS_RANK, slotD, weaponD } from '../render/weaponsize.ts';
 import { fixZFight } from './zfix.ts';
 import { Bld } from './geo.ts';
@@ -111,8 +111,10 @@ export function buildUnit(design: Design, team: 0 | 1): Unit3D {
     // builder. The other ground rigs use their fixed class-sized housing.
     const cls = slotCls(mod, i);
     const fit = arms ? 2 * seats.r[i] / (weaponD(mod, cls) * unitWeaponScale(S)) : 1;
-    return buildTurret(mod, S, makeKit(team, fin.turret[i] ?? fin.hull), airScale, cls,
+    const t = buildTurret(mod, S, makeKit(team, fin.turret[i] ?? fin.hull), airScale, cls,
       airScale || arms ? 0 : 2 * seats.r[i], fit);
+    fitOrdnance(t, mod, L, W);
+    return t;
   });
   const hero = seats.hero;
   if (airScale) tur.forEach((tu) => { if (tu) { tu.yaw.scale.setScalar(1.1); tu.r *= 1.1; } });

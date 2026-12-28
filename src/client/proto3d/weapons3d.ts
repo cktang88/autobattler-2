@@ -155,6 +155,27 @@ export function buildTurret(mod: ModuleDef, S: number, kit: Kit, fixed = false, 
   return t;
 }
 
+/** Fit the working gun about its physical trunnion. The ring and through-pin
+ * remain socket-sized, including on torsos that supply their own bearings.
+ * Equal radial scales preserve circular bores and the rotary spin plane.
+ * The muzzle, ammunition and both recoil slides inherit the same transform. */
+export function fitOrdnance(t: Turret, mod: ModuleDef, length: number, width: number): void {
+  if (mod.kind !== 'weapon' || mod.projectile === 'melee' || mod.visual === 'charge') return;
+  const v = mod.visual;
+  const pod = v === 'rocketPod' || v === 'missileRack' || v === 'cruise';
+  const axial = v === 'rail' || v === 'sniper' || v === 'gauss' || v === 'artillery';
+  // On narrow decks leave more daylight around the moving breech. Short,
+  // broad launch packs need enough height for their cells above the yoke.
+  const section = ({ S: 0.91, M: 0.86, L: 0.79, XL: 0.71 })[mod.mount];
+  const envelope = Math.min(1, 0.51 * width / (2 * t.r));
+  const radial = Math.max(pod ? 0.85 : 0, section * (0.84 + 0.16 * envelope));
+  // A long spinal accelerator keeps more of its reach than a beam emitter
+  // or a stubby close-support rotary. Short decks trim the overhang first.
+  const room = Math.min(1, length / (4 * t.r));
+  const reach = pod ? radial : section * (0.8 + 0.2 * room) * (axial ? 1.075 : v === 'gatling' ? 0.955 : 1);
+  t.pitch.scale.set(reach, radial, radial);
+}
+
 /** Slew a turret's yaw toward a target given in the owning unit's local XZ plane (x fwd, z right). Returns the remaining error (rad). */
 export function aimTurret(t: Turret, lx: number, lz: number, dt: number, rate = 3): number {
   if (t.fixed) return 0;
