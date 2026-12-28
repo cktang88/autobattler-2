@@ -360,7 +360,7 @@ function terrainFor(map: MapTheme): BuiltTerrain {
   let t = terrainCache.get(key);
   if (t) { terrainCache.delete(key); terrainCache.set(key, t); return t; }
   // no baked cell grid: the board reads as a place during battle; the placement grid is an overlay shown while deploying
-  const b = buildTerrain(FIELD_H, FIELD_W, { seed: map.seed * 13 + 5, ppc: 14, grid: false, zoneFrac: DEPLOY_D / FIELD_H, props: false });
+  const b = buildTerrain(FIELD_H, FIELD_W, { seed: map.seed * 13 + 5, ppc: 14, biome: map.id, grid: false, zoneFrac: DEPLOY_D / FIELD_H, props: false });
   // restyle per map: multiply the sandy base by the 2D theme's mid ramp colour (relative to the base's own tone)
   const c1 = new THREE.Color().setRGB(map.ramp[1][0] / 255, map.ramp[1][1] / 255, map.ramp[1][2] / 255, THREE.SRGBColorSpace);
   const ref = new THREE.Color().setRGB(120 / 255, 108 / 255, 84 / 255, THREE.SRGBColorSpace);
@@ -951,7 +951,7 @@ export class FieldView3D implements BattleView {
     const wide = this.cam.k < 12;
     this.shadowTier = SHADOW_TIER + (L >= 2 ? 1 : 0) + (wide && load > 250 ? 1 : 0) + (wide && load > 420 ? 1 : 0);
     this.layer.setShadowTier(shadow ? this.shadowTier : Infinity);
-    this.sunShadow.setMapSize(L === 0 && this.bigShadowOk() ? 4096 : 2048);
+    this.sunShadow.setMapSize(L === 0 && (!wide || load <= 250) && this.bigShadowOk() ? 4096 : 2048);
     return { ao, bloom: L <= 1, shadow, direct: L >= 3 };
   }
 
@@ -983,7 +983,11 @@ export class FieldView3D implements BattleView {
     else {
       if (this.post.gtao) this.post.gtao.enabled = q.ao;
       if (this.post.bloom) { this.post.bloom.enabled = q.bloom; this.post.bloom.strength = 0.3 + 0.25 * clamp(this.flashScale, 0, 1); }
-      this.outline.renderMask(this.renderer, this.scene, this.camera);
+      // A second geometry pass costs most when armies fill the screen. At
+      // close range it also inks the panels like a miniature. Keep only a
+      // faint separation edge on lighter tactical views.
+      this.outline.enabled = this.lodFar && units + this.wrecks.length <= 180 && this.level < 2;
+      if (this.outline.enabled) this.outline.renderMask(this.renderer, this.scene, this.camera);
       this.post.render();
     }
     // overlay on top of the finished frame (exact colours, no tone mapping)
@@ -1250,12 +1254,12 @@ export class FieldView3D implements BattleView {
     const a = this.alpha;
     const c = this.curU.get(u.id), pr = this.prevU.get(u.id) ?? c;
     let x = u.x, y = u.y, ang = u.angle;
-    let mounts = u.mounts.map((m) => m.angle);
+
     if (c && pr) {
       x = lerp(pr.x, c.x, a); y = lerp(pr.y, c.y, a);
       if (Math.hypot(c.x - pr.x, c.y - pr.y) > 3) { x = c.x; y = c.y; }
       ang = lerpAngle(pr.angle, c.angle, a);
-      mounts = u.mounts.map((m, i) => lerpAngle(pr.mounts[i] ?? m.angle, c.mounts[i] ?? m.angle, a));
+
     }
     const ext = u as SimUnit & { cloaked?: boolean };
     const enemyCloak = !!ext.cloaked && u.side !== this.viewerSide;
@@ -1267,7 +1271,11 @@ export class FieldView3D implements BattleView {
     v.lx = x; v.ly = y; v.la = ang; v.seen = true;
     this.trackVis(u, v);
     v.posed = false;
-    if (this.offscreen(x, y, rig.radius + 5)) return;
+    // Keep room for overhanging barrels and projected aircraft shadows,
+    // without submitting five extra cells of ground troops on every side.
+    const pad = u.flying || u.leap > 0 ? 5 : Math.max(1, rig.radius, rig.height);
+    if (this.offscreen(x, y, rig.radius + pad)) { v.axle = undefined; return; }
+    const mounts = u.mounts.map((m, i) => c && pr ? lerpAngle(pr.mounts[i] ?? m.angle, c.mounts[i] ?? m.angle, a) : m.angle);
     const h = u.flying ? flyHeight(rig.S, rig.jet) + 0.4 + Math.sin(this.time * 2.1 + u.id) * 0.05 : u.leap * 1.8 * rig.S;
     rig.root.position.set(x, h, y);
     // (heavy guns rock the hull: Rig.update tilts the quaternion, so the full rotation is reset here every frame)

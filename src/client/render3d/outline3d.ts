@@ -26,11 +26,11 @@ const OutlineShader = {
     texel: { value: new THREE.Vector2(1 / 512, 1 / 512) },
     col: { value: new THREE.Color(14 / 255, 15 / 255, 17 / 255) },
     /** opacity of the inner (1 px) ring and of the soft outer (2 px) ring */
-    a1: { value: 0.5 },
-    a2: { value: 0.22 },
+    a1: { value: 0.24 },
+    a2: { value: 0.065 },
     /** edge light strength (0 = off) and crevice darkening */
-    edge: { value: 0.36 },
-    crease: { value: 0.3 },
+    edge: { value: 0.16 },
+    crease: { value: 0.16 },
     /** sun direction in view space (set each frame from UnitOutline.sun) */
     sunV: { value: new THREE.Vector3(0, 1, 0) },
     /** depth step (cells) above which two neighbouring pixels are different surfaces (no edge light between them) */
