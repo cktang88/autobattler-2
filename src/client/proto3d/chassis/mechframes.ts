@@ -339,7 +339,9 @@ const lerp = (a: number, e: number, f: number) => a + (e - a) * f;
 // ---- hunter: raptor carrier ---------------------------------------------------------------------------------------------
 function hunter(c: ChassisCtx): ChassisOut {
   const { b, kit, stance, L, W } = c;
-  const kx = L / 2, kz = W; // authored at L = 2, W = 1
+  // Axles span the wheel track. A walker has no wheel arches and
+  // carries the narrower recoil spine on a braced hip joint.
+  const kx = L / 2, kz = stance.legs ? .724 * W : W;
   const k = Math.min(kx, kz);
   const legs = !!stance.legs;
   const y0 = stance.y0, yt = Math.max(stance.yt, y0 + 0.1 * k);
@@ -355,7 +357,7 @@ function hunter(c: ChassisCtx): ChassisOut {
   block(b, kit.shell, 0.66 * kx, yt + 0.115 * k, 0, 0.18 * kx, 0.2 * kz, 0.03 * k, { top: [0.6, 0.7], ch: 0.03 * k, bev: 0.008 * k });
   both((s) => pbox(b, kit.lamp, 0.03 * kx, 0.016 * k, 0.07 * kz, 0.94 * kx, yt + 0.02 * k, s * 0.1 * kz, [0, -s * 0.5, 0.35]));
   // ---- chest pylon under the gun: barrel-chested team block, bone front plates, dark ribs at the sides
-  const cY = yt + 0.02 * k, cT = yt + 0.26 * k, seatY = cT + 0.06 * k;
+  const cY = yt + 0.02 * k, cT = yt + (legs ? .468 : .301) * k, seatY = cT + 0.06 * k;
   block(b, kit.armor, hx - 0.02 * kx, cY, hz, 0.56 * kx, 0.66 * kz, cT - cY, { top: [0.74, 0.76], shift: [0.02 * kx, 0], ch: 0.1 * k, bev: 0.03 * k, bot: 0.02 * k, mid: [[0.42, 1.05, 1.05]] });
   both((s) => {
     facePlate(b, kit, kit.shell, [hx + 0.28 * kx, cY + 0.03 * k, s * 0.12 * kz], [hx + 0.22 * kx, cT - 0.02 * k, s * 0.11 * kz], ZA, 0.17 * kz, 0.022 * k, XA, { standoff: 0.006 * k, gap: 0.01 * k, fill: 0.9 });
@@ -401,6 +403,19 @@ function hunter(c: ChassisCtx): ChassisOut {
     beam(b, kit.shell, [sh[0] + 0.03 * kx, sh[1] + 0.01 * k, sh[2] + s * 0.035 * kz], [ft[0] - 0.08 * kx, ft[1] + 0.04 * k, ft[2] + s * 0.035 * kz], 0.02 * kz, 0.06 * k, [0, 0, s]);
     block(b, kit.armor2, ft[0] + 0.02 * kx, ft[1] - 0.03 * k, ft[2], 0.3 * kx, 0.13 * kz, 0.06 * k, { top: [0.6, 0.85], shift: [0.02 * kx, 0], ch: 0.04 * k, bev: 0.012 * k });
   });
+  if (legs) both(side => {
+    const scale: V3 = [kx,k,side*kz];
+    weldedPlate(b,kit.armor2,[0,yt,0],scale,[
+      [-.91,.042,.264,.112,.306],[-.572,.156,.421,.154,.375],
+      [-.213,.019,.398,.152,.342],[.291,.015,.267,.116,.351],
+      [.688,.062,.138,.068,.346]]);
+    weldedPlate(b,kit.armor,[0,yt,0],scale,[
+      [-.853,.248,.327,.078,.378],[-.642,.284,.461,.121,.403],
+      [-.326,.229,.472,.143,.391],[.049,.171,.365,.106,.364],[.31,.163,.27,.064,.351]]);
+    grille(b,kit,frame([-.477*kx,yt+.469*k,side*.389*kz],[0,1,0],XA),.311*kx,.213*kz,.036*k,6);
+    piston(b,kit,[-.511*kx,yt+.14*k,side*.511*kz],
+      [.311*kx,yt+.089*k,side*.459*kz],.047*k,.49,true);
+  });
   // Rear suspension housings
   both((s) => {
     const p: V3 = [-0.66 * kx, yt + 0.02 * k, s * 0.36 * kz];
@@ -431,7 +446,7 @@ function hunter(c: ChassisCtx): ChassisOut {
   return {
     hips: stance.legs === 'biped' ? ([-1,1] as const).map(side => ({
       p: [-0.093*kx,stance.hipY,side*0.266*kz] as V3, side, t: stance.thick*1.14,
-      foot: [side*0.135*kx,0,side*0.373*kz] as V3, phase: side>0 ? Math.PI : 0,
+      foot: [side*0.135*kx,0,side*0.373*W] as V3, phase: side>0 ? Math.PI : 0,
     })) : undefined,
     deckAt: deck, top: seatY + 0.02 * k, custom: true, dressed: true,
     seat: (m) => {
