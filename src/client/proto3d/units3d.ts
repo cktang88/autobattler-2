@@ -1,3 +1,6 @@
+import { foundryEnabled } from '../foundry-mode.ts';
+import { buildFoundryUnit } from './foundry/index.ts';
+import { geoDetail } from './geo.ts';
 // Procedural 3D unit assembly from a Design: mobility stance -> chassis builder (chassis/registry.ts) -> running gear ->
 // turrets at mountOffsets(). See chassis/registry.ts for the builder architecture and conventions.
 // Unit-local frame: +X = forward, +Y = up, +Z = right (sim +y). 1 unit = 1 cell (5 m).
@@ -71,6 +74,7 @@ export function contactShadow(L: number, W: number, wheels?: Parameters<typeof w
 }
 
 export function buildUnit(design: Design, team: 0 | 1): Unit3D {
+  if(foundryEnabled()) return buildFoundryUnit(design,team,geoDetail()<.9,contactShadow);
   const ch = CHASSIS_BY_ID.get(design.chassis)!;
   const mob = MOBILITY_BY_ID.get(design.mobility)!;
   const S = ch.size;

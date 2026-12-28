@@ -1,3 +1,5 @@
+import { buildFoundryUnit } from '../proto3d/foundry/index.ts';
+import { foundryEnabled } from '../foundry-mode.ts';
 // The ONLY module that touches src/client/proto3d/*. Turns the prototype's per-design builder into cheap, instanced units:
 //
 //  * One template per (design, team) built with buildUnit() (shared geometry + the shared per-team "uber" material).
@@ -214,6 +216,15 @@ function buildLo(t: Template): void {
   // the tug of war castle stays at full detail: there are only two on the field and they are the thing to defend
   if (t.design.id.startsWith('tug-castle')) { t.lo = null; return; }
   try {
+    if (t.unit.root.name === 'foundry') {
+      // Match rigid sections by function. Some fine receiver components
+      // disappear entirely at distance, so mesh order is not stable.
+      const lo = buildFoundryUnit(t.design, t.team, true, contactShadow);
+      const sections = new Map<string, THREE.BufferGeometry>();
+      lo.root.traverse(o => { if (o instanceof THREE.Mesh && o.name) sections.set(o.name, o.geometry); });
+      t.lo = t.meshes.map(m => sections.get(m.name) ?? m.geometry);
+      return;
+    }
     // 0.5 to 1 pixel tolerance at the near edge of the fit-view band.
     // Large hulls can simplify further without losing the outline of a limb.
     const error = (0.019 + 0.006 * (t.unit.S - 1)) / bodyScale(t.unit.S);
@@ -668,7 +679,7 @@ class Pool {
   dispose(): void { for (const m of this.meshes) if (m) { this.group.remove(m); m.dispose(); } this.meshes = []; }
 }
 
-const sig = (d: Design, team: number) => `${team}|${d.id}|${d.chassis}|${d.mobility}|${d.mounts.join(',')}`;
+const sig = (d: Design, team: number) => `${+foundryEnabled()}|${team}|${d.id}|${d.chassis}|${d.mobility}|${d.mounts.join(',')}`;
 export const templateKey = sig;
 
 /** legged drives: their feet stride the way the hull travels (Template.walks) */

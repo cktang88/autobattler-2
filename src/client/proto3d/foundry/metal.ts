@@ -1,6 +1,7 @@
 import * as T from 'three';
 
-export const surfaces: Record<string,number> = {
+export const finishDetail={value:1};
+const surfaces: Record<string,number> = {
   armor:0x60635b, steel:0x424950, recess:0x1c1d20, trim:0x94958e,
   team:0x276aa7, glass:0x284457, light:0xf2f4ce, heat:0xe26322, rubber:0x222324
 };
@@ -9,9 +10,11 @@ export const surfaces: Record<string,number> = {
 // so the surface follows the recoil group without swimming across seams.
 export function finish(m:T.MeshStandardMaterial) {
   m.onBeforeCompile=(shader)=>{
-    shader.vertexShader='varying vec3 millP; varying vec2 coating;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n millP = position; coating=uv;');
+    shader.uniforms.finishDetail=finishDetail;
+    shader.vertexShader='attribute vec3 bevel; varying vec3 rim; attribute vec3 alloy; varying vec3 albedo; varying vec3 millP; varying vec2 coating;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n rim=bevel; albedo=alloy; millP = position; coating=uv;');
     shader.fragmentShader=`
-      varying vec3 millP; varying vec2 coating;
+      uniform float finishDetail;
+      varying vec3 rim; varying vec3 albedo; varying vec3 millP; varying vec2 coating;
       float chipHash(vec3 a) {
         a=fract(a*.1031);
         a+=dot(a,a.yxz+33.33);
@@ -24,27 +27,39 @@ export function finish(m:T.MeshStandardMaterial) {
         return mix(mix(mix(chipHash(a),chipHash(a+dx),b.x),mix(chipHash(a+dy),chipHash(a+dy+dx),b.x),b.y),
           mix(mix(chipHash(a+dz),chipHash(a+dz+dx),b.x),mix(chipHash(a+dz+dy),chipHash(a+1.),b.x),b.y),b.z);
       }
-    `+shader.fragmentShader.replace('#include <roughnessmap_fragment>',`
+    `+shader.fragmentShader.replace('#include <color_fragment>', 'diffuseColor.rgb *= albedo;\n#include <color_fragment>').replace('#include <roughnessmap_fragment>',`
       #include <roughnessmap_fragment>
       roughnessFactor=coating.x;
       float px=max(length(dFdx(millP)),length(dFdy(millP)));
-      float closeView=1.-smoothstep(.002,.018,px);
+      float closeView=finishDetail*(1.-smoothstep(.0015,.011,px));
+      float border=min(rim.x,min(rim.y,rim.z));
+      float roll=(1.-smoothstep(.0002,.004,border))*closeView;
       if(closeView>.001) {
         float oil=grain(millP*9.);
         float dust=grain(millP*vec3(285.,148.,340.));
         float brush=(grain(millP*vec3(58.,460.,310.))-.5)*(1.-smoothstep(.0006,.004,px));
         roughnessFactor=clamp(roughnessFactor+closeView*(.19*(oil-.5)+.13*(dust-.5)+.21*brush),.22,.94);
+        float chip=smoothstep(.43,.68,dust+.35*(oil-.5))*roll;
+        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.4,.386,.36),chip*.38);
+        roughnessFactor=mix(roughnessFactor,.28,roll*.7);
         diffuseColor.rgb*=1.+closeView*(.22*(oil-.5)+.10*(dust-.5)+.09*brush);
       }
     `).replace('#include <metalnessmap_fragment>',`
       #include <metalnessmap_fragment>
       metalnessFactor=min(.92,coating.y);
       if(coating.y>1.) totalEmissiveRadiance+=diffuseColor.rgb*(coating.y-1.);
+    `).replace('#include <normal_fragment_maps>',`
+      #include <normal_fragment_maps>
+      vec3 tangentX=cross(dFdy(vViewPosition),normal);
+      vec3 tangentY=cross(normal,dFdx(vViewPosition));
+      float area=dot(dFdx(vViewPosition),tangentX);
+      vec3 slope=dFdx(border)*tangentX+dFdy(border)*tangentY;
+      normal=normalize(normal-sign(area)*roll*.26*slope/max(length(slope),1.e-10));
     `);
   };
 }
 
-const paint = new T.MeshStandardMaterial({vertexColors:true});
+const paint = new T.MeshStandardMaterial({});
 finish(paint);
 const finishes:Record<string,[number,number]>={
   armor:[.49,.39], team:[.43,.28], recess:[.65,.52], trim:[.35,.79],
@@ -55,6 +70,7 @@ const finishes:Record<string,[number,number]>={
 // the vertex so even a multi-metal breech takes one instanced draw.
 export function cast(source:T.Group,team:number,far:boolean) {
   const p:number[]=[], n:number[]=[], c:number[]=[], uv:number[]=[], idx:number[]=[];
+  const edges:number[]=[];
   const v=new T.Vector3(), normal=new T.Matrix3(), color=new T.Color();
   source.updateMatrixWorld(true);
   source.traverse(o=>{
@@ -74,13 +90,15 @@ export function cast(source:T.Group,team:number,far:boolean) {
       uv.push(rough,metal);
     }
     const index=o.geometry.index;
+    if(!far&&!index) plateEdges(p,base,edges);
+    else for(let i=0;i<position.count*3;i++)edges.push(1);
     for(let i=0;i<(index?.count??position.count);i++)idx.push(base+(index?index.getX(i):i));
   });
   if(!p.length)return;
   if(!far)bakeOcclusion(p,n,idx,c);
   const geo=new T.BufferGeometry();
   geo.setIndex(idx);
-  for(const [key,data] of Object.entries({position:p,normal:n,color:c,uv}))
+  for(const [key,data] of Object.entries({position:p,normal:n,alloy:c,bevel:edges,uv}))
     geo.setAttribute(key,new T.Float32BufferAttribute(data,key==='uv'?2:3));
   const m=new T.Mesh(geo,paint);
   m.castShadow=m.receiveShadow=true;
@@ -105,5 +123,40 @@ function bakeOcclusion(p:number[],n:number[],idx:number[],c:number[]){
     const k=key(q[i]+1.68*n[i],q[i+1]+1.68*n[i+1],q[i+2]+1.68*n[i+2]);
     const shade=1-.19*grid[k]-.067*(grid[k-1]+grid[k+1]+grid[k-64]+grid[k+64]+grid[k-4096]+grid[k+4096]);
     for(let j=i;j<i+3;j++)c[j]*=shade;
+  }
+}
+
+// Each channel is the actual distance to one of a triangle's edges.
+// Cancel coplanar diagonals so only folds in the armor roll the reflection.
+function plateEdges(p:number[],base:number,out:number[]){
+  const points:number[]=[];
+  const pairs=new Map<number,number>();
+  const normals:T.Vector3[]=[];
+  const a=new T.Vector3(),b=a.clone(),d=a.clone(),v=a.clone();
+  const start=base*3;
+  for(let i=start;i<p.length;i+=3){
+    points.push(Math.round(p[i]*4000)+8192*Math.round(p[i+1]*4000)+67108864*Math.round(p[i+2]*4000));
+    out.push(1,1,1);
+  }
+  for(let i=start;i<p.length;i+=9){
+    a.fromArray(p,i);b.fromArray(p,i+3);d.fromArray(p,i+6);
+    const normal=new T.Vector3().crossVectors(v.subVectors(b,a),d.sub(a));
+    const area=normal.length();
+    normals.push(normal.normalize());
+    if(area<.00006)continue;
+    for(let j=0;j<3;j++){
+      const u=(i-start)/3+(j+1)%3,w=(i-start)/3+(j+2)%3;
+      const x=points[u],y=points[w];
+      const key=Math.min(x,y)*1373+Math.max(x,y);
+      const prev=pairs.get(key);
+      if(prev!==undefined&&normal.dot(normals[Math.floor((prev-start)/9)])>.948){
+        for(let t=0;t<3;t++)out[prev+t*3]=1;
+        continue;
+      }
+      pairs.set(key,i+j);
+      const length=a.fromArray(p,start+u*3).distanceTo(b.fromArray(p,start+w*3));
+      if(length<.018)continue;
+      for(let t=0;t<3;t++)out[i+j+t*3]=t===j?area/length:0;
+    }
   }
 }

@@ -1,0 +1,111 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import * as T from 'three';
+import { CHASSIS, MODULES } from '../src/shared/parts.ts';
+import { buildFoundryUnit } from '../src/client/proto3d/foundry/index.ts';
+import { buildGun } from '../src/client/proto3d/foundry/guns.ts';
+import { recoilKick, recoilRelax } from '../src/client/proto3d/weapons3d.ts';
+
+const designs:Record<string,string>={
+  scout: 'wheels:mg',
+  drone: 'rotor:twinmg',
+  raider: 'legs:laser,laser',
+  warden: 'treads:twin120',
+  striker: 'spider:mlrs,mlrs',
+  longarm: 'treads:howitzer',
+  aegis: 'halftrack:twin30',
+  gunship: 'rotor:rockets,rockets',
+  bastion: 'treads:railgun,railgun',
+  colossus: 'treads:cannon,cannon',
+  mantis: 'legs:buzzsaw,buzzsaw',
+  strider: 'legs:atgm,atgm',
+  arachnid: 'spider:plasma',
+  crab: 'spider:cannon,cannon',
+  saucer: 'hover:tesla',
+  deltawing: 'jet:aamissile',
+  warlord: 'titanlegs:cannon,cannon',
+  scorpion: 'spider:railgun',
+  centipede: 'halftrack:mortar,mortar',
+  carriage: 'wheels:mg',
+  hunter: 'legs:sniper',
+  riot: 'treads:flamer,flamer',
+  interceptor: 'jet:laser,laser',
+  siegeplat: 'treads:howitzer,howitzer',
+  juggernaut: 'treads:minigun',
+  bomberhull: 'rotor:bombs,bombs',
+  strikejet: 'jet:guidedrocket,guidedrocket',
+  stratobomber: 'jet:heavybomb',
+  strategic: 'jet:bombs,heavybomb',
+  superfortress: 'jet:bombs,bombs,bombs,bombs',
+  heavyheli: 'rotor:atgm,atgm',
+  goliath: 'megatracks:avenger,cannon',
+  leviathan: 'megatracks:siege240,missilebattery',
+  carrier: 'gravlift:missilebattery',
+  broodmother: 'spider:stormtower',
+  dreadnought: 'gravlift:siegeplasma',
+  titan: 'titanlegs:annihilator,siegeplasma,cannon',
+  citadel: 'megatracks:annihilator,annihilator,cannon,cannon',
+  arachne: 'spider:massdriver',
+  lance: 'megatracks:massdriver',
+  monolith: 'megatracks:stormtower',
+};
+
+function build(chassis:string,load:string,far=false) {
+  const [mobility,weapons]=load.split(':');
+  const mounts=CHASSIS.find(c=>c.id===chassis)!.mounts.map((_,i)=>weapons.split(',')[i]??null);
+  return buildFoundryUnit({id:'test',name:'Test',chassis,mobility,mounts},0,far,()=>new T.Mesh());
+}
+
+test('all production frames have grounded, finite Foundry assemblies at both detail levels',()=>{
+  for(const ch of CHASSIS){
+    assert.ok(designs[ch.id],ch.id);
+    const high=build(ch.id,designs[ch.id]);
+    const low=build(ch.id,designs[ch.id],true);
+    assert.ok(low.tris<high.tris,ch.id);
+    for(const u of [high,low]){
+      assert.equal(u.turrets.length,u.design.mounts.filter(Boolean).length,ch.id);
+      const bounds=new T.Box3();
+      u.root.updateMatrixWorld(true);
+      u.root.traverse(o=>{
+        if(!(o instanceof T.Mesh)||!o.name)return;
+        const g=o.geometry;
+        for(const a of Object.values(g.attributes) as T.BufferAttribute[]){
+          assert.equal(a.count,g.attributes.position.count);
+          assert.ok(a.array.every(Number.isFinite),ch.id+' '+o.name);
+        }
+        g.computeBoundingBox();
+        bounds.union(g.boundingBox.clone().applyMatrix4(o.matrixWorld));
+      });
+      if(!u.flying)assert.ok(Math.abs(bounds.min.y)<.025,ch.id+' '+bounds.min.y);
+      for(const t of u.turrets)assert.ok(t.muzzles.length,ch.id);
+    }
+  }
+});
+
+test('every weapon carries its full set of muzzle locators at distance',()=>{
+  for(const mod of MODULES.filter(m=>m.kind==='weapon')){
+    for(const far of [true,false]){
+      const gun=buildGun(mod.id,31,far);
+      assert.equal(gun.getObjectsByProperty('name','muzzle').length,mod.barrels??1,mod.id);
+    }
+  }
+});
+
+test('unequal weapon order preserves the main bearing and simulator event indices',()=>{
+  const a=build('leviathan','megatracks:siege240,missilebattery');
+  const b=build('leviathan','megatracks:missilebattery,siege240');
+  assert.equal(a.turrets[1].host,0);
+  assert.equal(b.turrets[0].host,1);
+  assert.deepEqual(a.turrets[0].muzzles[0].getWorldPosition(new T.Vector3()),b.turrets[1].muzzles[0].getWorldPosition(new T.Vector3()));
+});
+
+test('twins traverse together but recoil separately',()=>{
+  const [a,b]=build('bastion',designs.bastion).turrets;
+  assert.equal(b.yaw.parent,a.yaw);
+  a.yaw.rotation.y=1.22;
+  const muzzle=()=>b.muzzles[0].getWorldPosition(new T.Vector3());
+  const before=muzzle();
+  recoilKick(b);recoilRelax(b,.025);
+  assert.equal(a.recoil.position.x,0);
+  assert.ok(before.distanceTo(muzzle())>.001);
+});

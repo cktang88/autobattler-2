@@ -1,3 +1,4 @@
+import { foundryEnabled, setFoundryEnabled } from '../foundry-mode.ts';
 // Settings: volumes, default battle speed, garage reset.
 
 import { h, type App, type Screen } from '../app.ts';
@@ -113,6 +114,16 @@ export function settingsScreen(app: App): Screen {
             rendererHost,
           ),
           h('p.muted', null, webglAvailable() ? '2D is the classic hand-drawn look; 3D renders the units as 3D models (experimental). Applies to the next match or menu visit.' : '3D needs WebGL, which is unavailable here.'),
+          h('div.setting.check', null, (() => {
+            const host = h('span');
+            const draw = () => host.replaceChildren(kit.toggle({
+              label: 'Foundry vehicles (3D)', on: foundryEnabled(),
+              title: 'Try the experimental vehicle models',
+              onChange: (v) => { setFoundryEnabled(v); sfx('click'); draw(); },
+            }));
+            draw();
+            return host;
+          })(), h('span.muted', null, 'Experimental models built around the main weapon. Applies to newly opened views.')),
           h('div.setting.check', null, (() => {
             const host = h('span');
             const draw = () => host.replaceChildren(kit.toggle({

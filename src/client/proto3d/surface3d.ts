@@ -21,6 +21,7 @@
 // toggle) flips all of them at once without recompiling. Until the images arrive sdOn = 0 and the plain look shows.
 
 import * as THREE from 'three';
+import { finishDetail } from './foundry/metal.ts';
 
 let base = 'assets/tex/';
 /** Override the texture folder (relative to the page). */
@@ -108,7 +109,7 @@ const NEED = 3;
 const sync = () => { surfaceUniforms.sdOn.value = loaded === NEED && wanted ? 1 : 0; };
 
 /** Enable / disable the detail (quality setting). Cheap: a uniform branch, no recompile. */
-export function setSurfaceDetail(on: boolean): void { wanted = on; sync(); }
+export function setSurfaceDetail(on: boolean): void { wanted = on; finishDetail.value = Number(on); sync(); }
 export const surfaceDetailReady = () => loaded === NEED;
 
 function loadImage(src: string): Promise<HTMLImageElement> {

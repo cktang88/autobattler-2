@@ -1,0 +1,176 @@
+import * as T from 'three';
+import { CHASSIS_BY_ID, MODULE_BY_ID, MOBILITY_BY_ID } from '../../../shared/parts.ts';
+import { artBox, mountOffsets } from '../../../shared/mountgeo.ts';
+import type { Design, ModuleDef } from '../../../shared/types.ts';
+import type { Unit3D } from '../units3d.ts';
+import type { Turret } from '../weapons3d.ts';
+import { buildGun } from './guns.ts';
+import { buildHull } from './hulls.ts';
+import { runningGear } from './drivetrain.ts';
+import { station } from './station.ts';
+import { cast } from './metal.ts';
+
+// Frame, roof height, maximum broadside bearing diameter in beams.
+// The gun group determines the cross-section and machinery inside that envelope.
+const frames:Record<string,[string,number,number]>={
+  scout:['scout',.85,.62], drone:['aircraft',.83,.51], raider:['walker',.92,.72],
+  warden:['assault',.96,.8], striker:['siege',.87,.74], longarm:['siege',.91,.84],
+  aegis:['assault',1.05,.68], gunship:['aircraft',.98,.64], bastion:['heavy',.9,.86],
+  colossus:['heavy',1.06,.82], mantis:['walker',.86,.72], strider:['walker',1.07,.82],
+  arachnid:['hover',.79,.74], crab:['assault',.87,.8], saucer:['hover',.69,.71],
+  deltawing:['aircraft',.68,.48], warlord:['walker',1.15,.94], scorpion:['siege',.8,.85],
+  centipede:['carrier',.91,.78], carriage:['scout',.78,.58], hunter:['walker',.95,.71],
+  riot:['assault',.82,.76], interceptor:['aircraft',.74,.52], siegeplat:['siege',1.07,.87],
+  juggernaut:['heavy',1.11,.76], bomberhull:['bomber',1,.55], strikejet:['aircraft',.81,.5],
+  stratobomber:['bomber',.76,.6], strategic:['bomber',.86,.54], superfortress:['bomber',.93,.57],
+  heavyheli:['bomber',1.02,.66], goliath:['heavy',1,.78], leviathan:['fortress',.94,.85],
+  carrier:['carrier',.81,.69], broodmother:['carrier',.97,.74], dreadnought:['fortress',.82,.84],
+  titan:['walker',1.18,.85], citadel:['fortress',1.12,.81], arachne:['hover',.9,.83],
+  lance:['siege',.76,.86], monolith:['fortress',1.16,.75]
+};
+
+function shot(m:ModuleDef):Turret['shot'] {
+  switch(m.projectile){
+    case 'rocket': case 'missile':return 'rocket';
+    case 'beam': case 'lightning': case 'rail':return 'beam';
+    case 'shell': case 'arc':return 'shell';
+    case 'flame':case 'orb':return m.projectile;
+    case 'bullet':return 'tracer';
+    default:return 'none';
+  }
+}
+
+export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:number,w:number)=>T.Mesh):Unit3D{
+  const ch=CHASSIS_BY_ID.get(design.chassis)!;
+  const [W,L]=artBox(ch), S=ch.size;
+  const flying=(ch.domain??'ground')!=='ground'||MOBILITY_BY_ID.get(design.mobility)?.kind==='air';
+  const drive=/legs|jump/.test(design.mobility)?'legs':design.mobility==='gravlift'?'hover':design.mobility;
+  const [frame,rise,beam]=frames[ch.id]??frames.warden;
+  const plane=frame==='aircraft'||frame==='bomber';
+  const seed=Array.from(ch.id).reduce((x,c)=>(Math.imul(x,31)+c.charCodeAt(0))>>>0,5);
+  const offsets=mountOffsets(design);
+  const mods=design.mounts.flatMap((id,i)=>id&&offsets[i]?[MODULE_BY_ID.get(id)!]:[]);
+  // Design around the largest weapon even when the editor lists a smaller
+  // module first. Keep the simulator's original indices for muzzle events.
+  const ranks={S:1,M:2,L:3,XL:4};
+  const order=mods.map((_,i)=>i).sort((a,b)=>
+    ranks[mods[b].mount]-ranks[mods[a].mount]||mods[b].weight-mods[a].weight||mods[a].id.localeCompare(mods[b].id));
+  const weapons=order.filter(i=>mods[i].kind==='weapon');
+  const arms=weapons.map(i=>mods[i]);
+  const primary=arms[0];
+  const system=primary?.id??'';
+  const twin=!!primary&&arms[1]?.id===system;
+  const auxiliary=arms.length-(twin?2:1);
+  const root=new T.Group(), body=new T.Group(), base=new T.Group();
+  const H=Math.min(L,W)*rise;
+  const gear=runningGear(drive,seed,far,ch.id);
+  const suspension=drive==='legs'?Math.min(W,L):Math.min(L,W*1.2);
+  base.scale.set(L,suspension,W*(drive==='spider'?.76:1));
+  const clearance=flying?0:-new T.Box3().setFromObject(gear).min.y*suspension;
+  body.position.y=base.position.y=clearance;
+  root.add(body,base);
+  if(!flying)root.add(shadow(L,W));
+  let tris=0;
+  function bake(key:string,source:T.Group,parent:T.Group,x=1,y=1,z=1){
+    const mesh=cast(source,team,far);
+    if(!mesh)return;
+    mesh.name=key;
+    mesh.scale.set(x,y,z);
+    parent.add(mesh);
+    tris+=mesh.geometry.index!.count/3;
+  }
+  const moving:T.Group[]=[];
+  for(const obj of [...gear.children]){
+    if(!(obj instanceof T.Group))continue;
+    gear.remove(obj);
+    const pivot=new T.Group();
+    pivot.position.copy(obj.position);pivot.rotation.copy(obj.rotation);pivot.name=obj.name;
+    obj.position.setScalar(0);obj.rotation.set(0,0,0);
+    bake('joint'+moving.length,obj,pivot);base.add(pivot);moving.push(pivot);
+  }
+  bake('gear',gear,base);
+  const feed=primary?shot(primary):'none';
+  const machinery=feed==='rocket'?'missile':feed==='orb'||feed==='beam'?'rail':system;
+  const profile=frame==='scout'?'recon':drive==='legs'?'torso':machinery;
+  bake('hull',buildHull(frame,seed,far,machinery,ch.id),body,L,H,W);
+
+  const turrets:Turret[]=Array(mods.length);
+  let number=0,leader=-1;
+  for(const index of order){
+    const mod=mods[index];
+    const yaw=new T.Group(),pitch=new T.Group(),recoil=new T.Group();
+    const t:Turret={yaw,pitch,recoil,muzzles:[],fixed:plane,shot:shot(mod),rate:mod.cooldown??1,
+      r:0,tris:0,spinV:0,idleSpin:0};
+    yaw.add(pitch);pitch.add(recoil);body.add(yaw);
+    turrets[index]=t;
+    if(mod.kind!=='weapon')continue;
+    const start=tris,i=number++;
+    if(i===0)leader=index;
+    const main=i===0||i===1&&twin;
+    const paired=main?twin:auxiliary===2&&arms.at(-1)?.id===arms.at(-2)?.id;
+    const sister=paired&&(main?i===1:i===arms.length-1);
+    const type=t.shot;
+    const rack=type==='rocket'||mod.requires==='air';
+    const long=/massdriver|railgun|sniper|howitzer|siege240/.test(mod.id);
+    const scale=Math.min(L*.84,W*beam)*(plane?.58:main?(frame==='scout'?.76:1):paired?.54:.49);
+    const breadth=scale*(paired?.49:.62);
+    const spacing=breadth*(mod.id==='buzzsaw'?.315:.26);
+    const length=mod.id==='buzzsaw'?breadth:plane?L*(rack?.36:.42):main?L*(rack?.49:long?.92:type==='tracer'?.63:.74):scale*.96;
+    t.r=scale*.3;
+    if(plane){
+      // Opposed wing racks, single ordnance on the keel.
+      const lateral=arms.length%2&&i===arms.length-1?0:(i%2?1:-1)*(.205+.118*Math.floor(i/2));
+      yaw.position.set((lateral?.092:.125)*L,lateral?.036*H:-.021*H,lateral*W);
+    }else{
+      if(sister){
+        t.coupled=true;
+        t.host=main?leader:weapons[i-1];
+        turrets[t.host].yaw.add(yaw);
+      }else{
+        if(main)yaw.position.y=.271*H-(profile==='missile'?.079:.108)*scale;
+        else {
+          // Independent anti-air yokes sit in a common transverse fairing.
+          const host=turrets[leader];
+          t.host=leader;t.roofRing=true;
+          host.yaw.add(yaw);
+          const side=auxiliary===2&&!paired?(i===arms.length-1?1:-1):0;
+          const cradle=host.r/.3;
+          yaw.position.set(-.26*cradle,.326*cradle,side*.204*cradle);
+        }
+        bake('bearing'+index,station(main?profile:'yoke',paired?.51:.30,paired,far,auxiliary),yaw,scale,scale,scale);
+      }
+      pitch.position.set(.082*scale,(main?(profile==='recon'?.249:.287):.198)*scale,paired?(sister?spacing:-spacing):0);
+    }
+    const gun=buildGun(mod.id,seed,far);
+    // Keep transforms in world units for the recoil spring. Bake only the
+    // rigid meshes, leaving all muzzle locators attached to the right joint.
+    function section(src:T.Group,dst:T.Group){
+      for(const obj of [...src.children]){
+        if(obj.name==='muzzle'){
+          obj.position.multiply(new T.Vector3(length,breadth,breadth));
+          dst.add(obj);t.muzzles.push(obj);
+        }else if(obj instanceof T.Group){
+          src.remove(obj);
+          const node=obj.name==='recoil'?recoil:new T.Group();
+          if(obj.name==='spin')t.spin=node;
+          dst.add(node);section(obj,node);
+        }
+      }
+      bake(index+(dst===pitch?'receiver':dst===recoil?'slide':'rotary'),src,dst,length,breadth,breadth);
+    }
+    section(gun,pitch);
+    t.tris=tris-start;
+  }
+  root.name='foundry';
+  return {root,body,design,team,turrets,L,W,S,flying,radius:Math.max(L,W)*.65,tris,
+    animate(time,dt,speed,dir=0){
+      moving.forEach((joint,i)=>{
+        if(joint.name==='rotor'){joint.rotation.y=time*(i%2?-30:30);return;}
+        const stride=time*6.28+Math.PI*(i+(joint.position.z>0&&moving.length%4===0?1:0));
+        const swing=Math.sin(stride)*speed;
+        joint.rotation.z=.29*swing*Math.cos(dir);
+        joint.rotation.x=-.19*swing*Math.sin(dir);
+        joint.position.y=.045*speed*Math.max(0,Math.cos(stride));
+      });
+    }};
+}
