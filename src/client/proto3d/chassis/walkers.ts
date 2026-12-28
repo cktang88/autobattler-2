@@ -1,3 +1,4 @@
+import { director, intercooler } from './field-kit.ts';
 // The Strider and Warlord carry independently aimed weapons on shoulder and
 // wrist bearings. Mantis and Arachnid turn their torsos with the main gun.
 import { wristRing } from './creatures.ts';
@@ -162,6 +163,8 @@ function strider(c: ChassisCtx): ChassisOut {
   });
   antenna(b, kit, -0.075, neck + 0.206, 0.16, 0.273, 0.006, [-0.17, 0, 0.05]);
 
+  armorPlate(b, kit, kit.shell, frame([0.045, neck+0.37, 0], [0, 1, 0]),
+    trapP(0.29, 0.08, 0.176, 0.029), 0.022);
   // Spread the shoulder axle. Upper arms slope back to an elbow, then gauntlets
   // come forward to the wrist hardpoints. Fingers curl under each receiver.
   const wrists = new Map<number, number>();
@@ -177,7 +180,14 @@ function strider(c: ChassisCtx): ChassisOut {
     block(b, kit.armor, -0.047, shoulder - 0.092, s * 0.539, 0.465, 0.4, 0.273, { top: [0.78, 0.88], ch: 0.085, bev: 0.033 });
     armorPlate(b, kit, kit.armor2, frame([-0.05, shoulder, s * 0.724], [0, 0.38, s]),
       trapP(0.428, 0.27, 0.338, 0.036), 0.045);
-    b.box(kit.hazard, 0.25, 0.038, 0.018, -0.05, shoulder + 0.014, s * 0.798, 0.004);
+    // Swept shoulder cowls surround a duct running outboard of the neck.
+    intercooler(b, kit, 0.005, shoulder + 0.125, s * 0.57, 0.43, 0.292, 0.132);
+    piston(b, kit, [-0.2, shoulder - 0.048, s*0.68], [-0.23, el[1], az], 0.034, 0.65, true);
+    cableBundle(b, kit, [-0.28, shoulder, s*0.505], [-0.38, hip+0.53, s*0.26], 0.018, [0, 1, 0], 2, 0.08);
+    // Lower hip plates protect the waist actuators without locking the thighs.
+    armorPlate(b, kit, kit.armor, frame([0, hip+0.02, s*0.296], [0.14, 0.32, s]),
+      trapP(0.34, 0.235, 0.29, 0.046), 0.051);
+    b.cylb(kit.joint, 0.049, 0.055, 0.008, [0.038, hip+0.056, s*0.33], s > 0 ? 'z' : '-z', 12);
     b.strut(kit.joint, [-0.095, hip + 0.25, az], [0.1, hip + 0.195, az], 0.123, 0.112, 10);
     b.box(kit.joint, 0.17, 0.174, 0.205, ax + 0.067, hip + 0.015, az, 0.024);
     for (let j = -1; j <= 1; j++) {
@@ -296,11 +306,21 @@ function needle(c: ChassisCtx): ChassisOut {
       armorPlate(t, kit, kit.armor2, F, trapP(0.44 * k, 0.1 * k, 0.12 * k, 0.025 * k), 0.022 * k, { standoff: 0.012 * k, gap: 0.012 * k });
     });
 
+    // The hips preload the paired scythes through outboard return springs.
+    both(sd => {
+      const z = sd * (r1*0.78);
+      jointDrum(t, kit, [dx, dtop-0.086*k, z], 0.098*k, 0.134*k, 'z');
+      piston(t, kit, [dx-0.32*k, dtop+0.116*k, z], [dx+0.16*k, dtop-0.12*k, z], 0.029*k, 0.6, true);
+      armorPlate(t, kit, kit.armor, frame([0.135*k, 0.239*k, sd*0.13*k], [0, 0.52, sd]),
+        trapP(0.375*k, 0.135*k, 0.206*k, 0.029*k), 0.038*k);
+      cableBundle(t, kit, [dx, 0.23*k, sd*0.21*k], [0.265*k, 0.124*k, sd*0.19*k], 0.014*k, [0, 1, 0], 2, 0.054);
+    });
+    if (!podR.length) intercooler(t, kit, dx, dtop-0.02*k, 0, 0.5*k, 0.44*k, 0.14*k);
     // tall blade fins swept back off the saddle's flanks, glow strips along them; wing-case vanes off the thorax
     both((sd) => {
       const fz = sd * (r1 * 0.83 + 0.015 * k);
       fin(t, kit.armor2, [[dx + 0.2 * k, dtop - 0.14 * k], [dx - 0.26 * k, dtop - 0.14 * k], [dx - 0.5 * k, dtop + 0.26 * k], [dx - 0.36 * k, dtop + 0.22 * k], [dx + 0.06 * k, dtop - 0.02 * k]], fz - 0.0125 * k, 0.025 * k);
-      pbox(t, kit.glow, 0.24 * k, 0.014 * k, 0.034 * k, dx - 0.2 * k, dtop + 0.06 * k, fz, [0, 0, -0.72]);
+      pbox(t, kit.joint, 0.24 * k, 0.014 * k, 0.034 * k, dx - 0.2 * k, dtop + 0.06 * k, fz, [0, 0, -0.72]);
       fin(t, kit.armor, [[0.1 * k, 0.18 * k], [-0.34 * k, 0.12 * k], [-0.52 * k, 0.0], [-0.2 * k, 0.06 * k]], sd * 0.17 * k - 0.01 * k, 0.02 * k);
     });
     return [[gx, gy, gz], [dx, dy, 0]];
@@ -386,6 +406,24 @@ function orbwalker(c: ChassisCtx): ChassisOut {
       t.g(new THREE.BoxGeometry(0.36 * u, 0.02 * u, 0.05 * u), kit.plasma, F);
       for (const f of [-0.12, 0, 0.12]) t.g(new THREE.BoxGeometry(0.03 * u, 0.04 * u, 0.07 * u), kit.mech, F.clone().multiply(new THREE.Matrix4().makeTranslation(f * u, 0.012 * u, 0)));
     });
+    // Concentric braces tie the optical blister into the gimbal. The
+    // unarmed flank takes a thermal exchange pod instead of an empty plate.
+    for (const s of [-1, 1]) {
+      for (const [a0, a1] of [[0.42, 1.1], [1.14, 1.82], [1.86, 2.55]]) {
+        const a = (a0+a1)*0.5;
+        const F = frame([Math.cos(a)*rx*0.86, oy + Math.sin(a)*ry*0.86, s*rz*0.48],
+          [Math.cos(a), Math.sin(a), s*0.61], [Math.sin(a), -Math.cos(a), 0]);
+        plateStack(t, kit, kit.armor, F, trapP(0.438*u, 0.29*u, 0.36*u, 0.052*u),
+          [{ inset: 0, thick: 0.051*u }, { inset: 0.032*u, thick: 0.025*u, mat: kit.shell }]);
+      }
+    }
+    director(t, kit, 0.42*u, oy + 0.545*u, 0, 0.125*u);
+    if (!podR.length) {
+      const deck = gy - r2*0.11;
+      intercooler(t, kit, gx, deck, -gz, 1.66*r2, 1.28*r2, 0.63*r2);
+      for (const s of [-1, 1]) hose(t, kit, [gx-0.48*r2, deck, -gz+s*0.6*r2],
+        [-rx*0.89, oy-0.15*u, -rz*0.36], 0.037*u, 0.16);
+    }
     // visor: a dark slot across the face under the brow, three hot eyes in a triangle, brow lip
     orbBand(t, kit.mech, O, rx * 1.025, ry * 1.0, rz * 1.025, 0.02, 0.17, 0.08, 2, 20);
     // a V of hot slits under the cowl's brow, a lamp eye at its point

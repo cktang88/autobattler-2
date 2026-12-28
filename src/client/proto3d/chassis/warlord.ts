@@ -1,3 +1,4 @@
+import { director, intercooler } from './field-kit.ts';
 // Heavy assault walker. Two independent shoulder races flank the helmet,
 // leaving the reinforced forearms free for direct fire or melee tools.
 import * as THREE from 'three';
@@ -100,6 +101,13 @@ function warlord(c: ChassisCtx): ChassisOut {
   exhaustBox(b, kit, frame([rx + 0.02 * k, ry + 0.3 * k, 0.32 * k], [0, 1, 0], [-1, 0, 0]), 0.09 * k, fine);
   if (fine) ladder(b, kit, [-0.7 * k, ty0 + 0.1 * k, 0.5 * k], [-0.58 * k, ty1, 0.5 * k], 0.16 * k, [0, 0, 1], [-1, 0, 0], 0.03 * k);
   crewHatch(b, kit, frame([-0.62 * k, ty1 - 0.06 * k, -0.28 * k], [-0.3, 1, 0]), 0.09 * k, fine);
+  // Split turbine nacelles and a raised spine around the cockpit.
+  both(s => {
+    intercooler(b, kit, -0.46*k, ty1-0.14*k, s*0.43*k, 0.73*k, 0.38*k, 0.36*k, true);
+    armorPlate(b, kit, kit.shell, frame([0.28*k, hy+0.47*k, s*0.255*k], [0.18, 0.7, s]),
+      trapP(0.47*k, 0.104*k, 0.23*k, 0.045*k), 0.052*k);
+    piston(b, kit, [-0.49*k, ty1-0.24*k, s*0.67*k], [-0.54*k, ty0+0.18*k, s*0.43*k], 0.071*k, 0.52, true);
+  });
   // ---- pauldrons + arms with forearm gauntlets carrying the arm weapons
   const armM = c.mounts.filter((m) => m.i === 1 || m.i === 2);
   const podTop = new Map<MountSpec, number>();
@@ -143,8 +151,23 @@ function warlord(c: ChassisCtx): ChassisOut {
     for (let j = 0; j < 2; j++) armorPlate(b, kit, j ? kit.armor2 : kit.armor,
       frame([cx + 0.13 * k, shY + (0.17 - 0.17 * j) * k, edge + s * j * 0.09 * k], [0, 0.3, s]),
       trapP(1.72 * r, 0.306 * k, 0.232 * k, 0.042 * k), 0.074 * k, { standoff: 0.015 * k });
-    b.box(kit.accent, 0.055 * k, 0.172 * k, r * 1.32, cx + 0.11 * k + 1.186 * r, shY + 0.22 * k, cz,
-      0.012 * k, [0, 0, 0.34]);
+    const deck = shY + 0.426*k;
+    if (!mount) {
+      // A sight on the starboard deck, twin oil coolers on the port deck.
+      if (s > 0) {
+        director(b, kit, cx+0.26*r, deck, cz, 0.57*r);
+        antenna(b, kit, cx-0.5*r, deck, cz-0.43*r, 1.09*r, 0.033*r, [-0.24, 0, 0]);
+      } else {
+        for (const dz of [-0.39, 0.39]) intercooler(b, kit, cx, deck-0.032*r, cz+dz*r, 1.87*r, 0.72*r, 0.43*r);
+      }
+    }
+    // Mantlet on the leading face and hinge barrels across its lower lip.
+    const fx = cx + 0.08*k + 1.13*r;
+    const guard = frame([fx, shY+0.19*k, cz], [1, 0.29, 0], [0, 0, 1]);
+    plateStack(b, kit, kit.armor2, guard, trapP(1.68*r, 0.39*k, 0.36*k, 0.064*k),
+      [{ inset: 0, thick: 0.053*k }, { inset: 0.037*k, thick: 0.059*k, mat: kit.shell }]);
+    for (const dz of [-0.61, 0.29]) b.cylb(kit.joint, 0.055*k, 0.32*r, 0.009*k,
+      [fx+0.09*k, shY+0.057*k, cz+dz*r], 'z', 12);
     if (mount) {
       const seatY = shY + 0.468 * k;
       collar(b, kit, cx, seatY, cz, mount.r, shY + 0.34 * k, 16);
