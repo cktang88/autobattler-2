@@ -1,3 +1,4 @@
+import { applique, radiator, sight } from './vehicle-fittings.ts';
 // Tracked / heavy ground hulls, all in the hard-surface style (chassis/hs-kit.ts + hs-kit-vehicles.ts): a dark
 // structural belly, faceted armour lofts / frustums (flat decks, sharp shoulders), separate thick plates on shadow gaps,
 // functional parts in named slots and 2-3 one-sided features per hull. Each class keeps its own plan shape:
@@ -70,9 +71,15 @@ function warden(c: ChassisCtx): ChassisOut {
     block(b, kit.mech, x, podM - 0.005, z, l - 0.08 * k, pw - 0.07 * kz, 0.03 * k, { ch: 0.05 * k, bev: 0.008 * k });
     block(b, front ? kit.shell : kit.armor, x - (front ? 0.04 : -0.02) * kx, podM + 0.02 * k, z, l - 0.1 * k, pw - 0.04 * kz, podT - podM - 0.02 * k,
       { top: [front ? 0.8 : 0.86, 0.84], shift: [(front ? -0.06 : 0.04) * kx, -s * 0.02 * kz], ch: 0.08 * k, bev: 0.03 * k });
-    // outer skirt plate on a shadow gap, down over the track
-    const F = frame([x, podB + 0.05 * k, s * (pz + pw / 2 + 0.005)], [0, 0.18, s], [1, 0, 0]);
-    armorPlate(b, kit, front ? kit.armor : kit.armor2, F, rectP(l * 0.8, 0.14 * k, 0.03 * k), 0.035 * k, { standoff: 0.008 * k, gap: 0.015 * k });
+    // Replaceable skirt cassettes wrap the upper track run. Leave the central suspension visible.
+    applique(b, kit, [x, podB + 0.045 * k, s * (pz + pw * 0.5)], l * 0.94, (front ? 0.24 : 0.19) * k, 0.076 * k, front ? 3 : 2, front ? kit.armor : kit.armor2);
+    if (front) {
+      // The sloping bonnet sits on a black gasket. The crew can lift it by its steel grab.
+      const cap = x - 0.16 * kx, zc = s * (pz + pw * 0.035);
+      block(b, kit.mech, cap, podT - 0.006 * k, zc, 0.36 * kx, pw * 0.54, 0.024 * k);
+      block(b, kit.armor2, cap, podT + 0.015 * k, zc, 0.335 * kx, pw * 0.49, 0.045 * k, { top: [0.84, 0.88], shift: [-0.014 * k, 0], ch: 0.044 * k });
+      handrail(b, kit, [[cap - 0.09*kx,podT + 0.058*k,zc],[cap + 0.06*kx,podT + 0.058*k,zc]], 0.009*k, 0.035*k);
+    } else radiator(b, kit, [-0.661 * kx, podT, s * (pz + pw * 0.085)], 0.123*k);
   };
   both((s) => {
     pod(fX0, fX1, s, true);
@@ -106,7 +113,9 @@ function warden(c: ChassisCtx): ChassisOut {
   // ---- turret pedestal: squat octagon (dark base, light ring) narrower than the turret it carries
   b.lathe(kit.armor2, [[0, 0], [R * 0.76, 0], [R * 0.74, 0.08 * k], [R * 0.7, 0.1 * k], [0, 0.1 * k]], [mx, yt + 0.06 * k, 0], 'y', 8);
   b.lathe(kit.shell, [[0, 0], [R * 0.68, 0], [R * 0.66, seatY - yt - 0.18 * k], [R * 0.62, seatY - yt - 0.16 * k], [0, seatY - yt - 0.16 * k]], [mx, yt + 0.16 * k, 0], 'y', 8);
-  b.decal(0.12 * k, 0.12 * k, -0.6 * kx, podT + 0.003, pz, atlasUV(1), 0);
+  // Optical head biased toward the driver side, under a reinforced lip.
+  sight(b, kit, [0.823*kx, yt + 0.031*k, -0.21*kz], 0.18*k);
+  b.decal(0.09 * k, 0.09 * k, -0.925 * kx, podT + 0.047*k, pz, atlasUV(1), 0);
   const deckFn = (x: number, z: number) => {
     const az = Math.abs(z);
     if (Math.hypot(x - mx, z) < R * 0.66) return seatY;
@@ -167,6 +176,16 @@ function longarm(c: ChassisCtx): ChassisOut {
   const cx = X(0.3), cz = -Z(0.17);
   b.g(bevBox(0.2 * k, 0.07 * k, Z(0.13), 0.012 * k), kit.armor2, mtx([cx, yt + 0.105 * k, cz]));
   b.g(bevBox(0.02 * k, 0.03 * k, Z(0.1), 0.004 * k), kit.glass, mtx([cx + 0.1 * k, yt + 0.11 * k, cz]));
+  // Longitudinal recoil rails connect the pedestal to the nose fork. Each has a short exposed chrome slide.
+  both((s) => {
+    const z = s * Z(0.264);
+    beam(b, kit.mech, [X(-0.12),yt - 0.07*k,z],[X(1.32),yt - 0.08*k,z*0.82],0.095*k,0.09*k);
+    piston(b,kit,[X(0.04),yt,z],[X(1.26),yt - 0.01*k,z*0.84],0.035*k,0.62,fine);
+    for (const j of [0.1, 0.58, 1.12]) {
+      const l = j > 1 ? 0.23 : 0.115;
+      block(b,kit.armor2,X(j),yt - 0.13*k,z*(1-j*0.126),X(l),Z(0.15),0.197*k,{top:[0.67,0.8],shift:[-0.02*kx,0],ch:0.032*k});
+    }
+  });
   // barrel rest: A-frame on the middle segment with a hazard cradle
   const tx = X(0.86), tb = yt + 0.04 * k, th = 0.16 * k;
   both((s) => b.g(strutGeo([tx - 0.07 * k, tb, s * Z(0.12)], [tx, tb + th, s * Z(0.05)], 0.014 * k, 0.012 * k, 5), kit.joint));
@@ -176,6 +195,10 @@ function longarm(c: ChassisCtx): ChassisOut {
   block(b, kit.armor2, mx, yt - 0.06 * k, 0, shL * 0.9, Z(0.42), seatY - yt + 0.03 * k, { top: [0.8, 0.84], ch: 0.1 * k, bev: 0.02 * k });
   both((s) => {
     block(b, kit.shell, mx, yt - 0.1 * k, s * Z(0.37), shL, Z(0.2), seatY - yt + 0.07 * k, { top: [0.8, 0.7], shift: [0, -s * Z(0.02)], ch: 0.06 * k, bev: 0.025 * k });
+    // Exposed transverse recoil lock and outer keeper.
+    b.cylb(kit.mech,0.107*k,0.12*k,0.01*k,[mx,yt+0.033*k,s*Z(0.4)],s>0?'z':'-z',14);
+    b.cyl(kit.joint,0.081*k,0.066*k,0.029*k,[mx,yt+0.033*k,s*Z(0.515)],s>0?'z':'-z',12);
+    b.cyl(kit.steel,0.032*k,0.032*k,0.013*k,[mx,yt+0.033*k,s*Z(0.542)],s>0?'z':'-z',6);
     // team plate hung on each cheek over the track
     armorPlate(b, kit, kit.armor, frame([mx, yt - 0.04 * k, s * Z(0.47)], [0, 0.15, s], [1, 0, 0]), rectP(shL * 0.8, 0.12 * k, 0.03 * k), 0.03 * k, { standoff: 0.006 * k, gap: 0.012 * k });
     piston(b, kit, [mx + shL * 0.42, yt - 0.02 * k, s * Z(0.25)], [mx - shL * 0.25, seatY - 0.04 * k, s * Z(0.25)], 0.024 * k, 0.55, false);
@@ -270,8 +293,14 @@ function colossus(c: ChassisCtx): ChassisOut {
     block(b, kit.armor, sx - X(0.04), pTop - 0.05 * k, s * zc, cl * 0.84, hw * 1.7, 0.05 * k, { top: [0.94, 0.9], ch: 0.06 * k, bev: 0.015 * k });
     block(b, kit.armor2, sx, cy0 - 0.02, s * zc, cl * 1.02, hw * 2.04, 0.1, { ch: 0.1 * k, bev: 0.02 * k });
     const ox = s * (zc + hw);
-    for (let i = 0; i < 4; i++) b.box(kit.mech, 0.035 * k, (pTop - cy0) * 0.62, 0.03 * k, sx - cl * 0.36 + i * cl * 0.24, cy0 + 0.1 + (pTop - cy0) * 0.31, ox + s * 0.012 * k, 0.008 * k);
-    for (let i = 0; i < 3; i++) recessPanel(b, kit, frame([sx - cl * 0.24 + i * cl * 0.24, cy0 + 0.1 + (pTop - cy0) * 0.34, ox], [0, 0, s], [1, 0, 0]), cl * 0.18, (pTop - cy0) * 0.42, 0.02 * k, { frame: kit.shell, slats: i === 1 ? 4 : 0 });
+    // Reinforced forward third, slotted heat exchanger aft and a dropped hydraulic sponson.
+    applique(b,kit,[sx+cl*0.185,cy0+0.235,ox],cl*0.59,0.405*k,0.115*k,2);
+    recessPanel(b,kit,frame([sx-cl*0.268,cy0+0.29,ox],[0,0,s]),cl*0.245,0.245*k,0.035*k,{frame:kit.armor2,slats:5});
+    const pod = sx - cl*0.52;
+    block(b,kit.mech,pod,cy0+0.04,s*zc,0.58*kx,hw*1.52,0.4*k,{ch:0.07*k});
+    block(b,kit.armor2,pod-0.08*kx,cy0+0.11,s*zc,0.54*kx,hw*1.67,0.41*k,{top:[0.79,0.83],shift:[-0.048*k,0],ch:0.077*k});
+    radiator(b,kit,[pod-0.115*kx,cy0+0.52*k,s*zc],0.163*k);
+    hose(b,kit,[pod-0.16*kx,cy0+0.25,s*zc],[rX1,cy0+0.24,s*Z(0.4)],0.042*k,0.2);
     // connectors to the centre module: two dark beams and a ram in the gap
     for (const bx of [sx - cl * 0.3, sx + cl * 0.25]) beam(b, kit.mech, [bx, y0 + 0.3, s * cW * 0.45], [bx, y0 + 0.3, s * (zc - hw + 0.02)], 0.09 * k, 0.12 * k);
     piston(b, kit, [sx - cl * 0.05, y0 + 0.46, s * cW * 0.47], [sx - cl * 0.05, y0 + 0.5, s * (zc - hw * 0.9)], 0.025 * k, 0.5, fine);
@@ -420,6 +449,14 @@ function juggernaut(c: ChassisCtx): ChassisOut {
       armorPlate(t, kit, kit.armor2, frame([-0.12 * k, 0.6 * k, s * (wz + 0.26 * k)], [0, 0.18, s], [1, 0, 0]), trapP(1.1 * k, 0.44 * k, 0.34 * k, 0.06 * k), 0.04 * k, { standoff: 0.015 * k, gap: 0.03 * k });
       pbox(t, kit.glow, 0.7 * k, 0.03 * k, 0.02 * k, -0.12 * k, 0.33 * k, s * (wz + 0.282 * k));
       block(t, kit.armor2, 0.62 * k, 0.12 * k, z, 0.24 * k, 0.3 * k, 0.5 * k, { top: [0.3, 0.7], shift: [-0.08 * k, 0], ch: 0.06 * k, bev: 0.012 * k });
+      // Deep keyed trunnion cap and the tapered forward blast shield turn with the casemate.
+      const axis = s > 0 ? 'z' : '-z';
+      t.cylb(kit.mech,0.214*k,0.127*k,0.022*k,[0.14*k,0.59*k,s*1.21*k],axis,16);
+      t.cylb(kit.joint,0.176*k,0.045*k,0.01*k,[0.14*k,0.59*k,s*1.332*k],axis,16);
+      t.cyl(kit.armor,0.142*k,0.124*k,0.048*k,[0.14*k,0.59*k,s*1.37*k],axis,8);
+      t.cyl(kit.steel,0.048*k,0.043*k,0.019*k,[0.14*k,0.59*k,s*1.411*k],axis,6);
+      block(t,kit.shell,0.5*k,0.38*k,s*1.114*k,0.38*k,0.22*k,0.53*k,{top:[0.62,0.72],shift:[-0.145*k,-s*0.065*k],ch:0.05*k,bev:0.035*k,bot:0.035*k});
+      piston(t,kit,[-0.72*k,0.48*k,s*1.28*k],[-0.045*k,0.65*k,s*1.31*k],0.043*k);
       // trunnion bearing in the wall's inner face + the pin into the gun
       t.cylb(kit.joint, 0.13 * k, 0.12 * k, 0.015 * k, [hp0[0] - 0.02 * k, hp0[1] - 0.06 * k, s > 0 ? z - 0.29 * k : z + 0.17 * k], 'z', 12);
       t.cyl(kit.mech, 0.06 * k, 0.06 * k, 0.36 * k, [hp0[0] - 0.02 * k, hp0[1] - 0.06 * k, s > 0 ? 0.36 * k : -0.72 * k], 'z', 8);
@@ -428,7 +465,7 @@ function juggernaut(c: ChassisCtx): ChassisOut {
     block(t, kit.armor2, -0.5 * k, 0.3 * k, wz, 0.62 * k, 0.6 * k, WT - 0.34 * k, { top: [0.9, 0.9], ch: 0.1 * k, bev: 0.02 * k });
     block(t, kit.mech, -0.5 * k, WT - 0.06 * k, wz, 0.46 * k, 0.46 * k, 0.04 * k, { ch: 0.08 * k, bev: 0.01 * k });
     block(t, kit.armor2, -0.42 * k, WT, -wz, 0.3 * k, 0.26 * k, 0.12 * k, { top: [0.8, 0.8], ch: 0.04 * k, bev: 0.012 * k });
-    pbox(t, kit.lamp, 0.012 * k, 0.04 * k, 0.16 * k, -0.265 * k, WT + 0.07 * k, -wz);
+    sight(t,kit,[-0.39*k,WT+0.116*k,-wz],0.21*k);
     antenna(t, kit, -0.6 * k, WT, -wz - 0.06 * k, 0.8 * k, 0.008 * k, [-0.2, 0, 0]);
     // reactor bustle overhanging the rear: dark block, glowing vent stack, twin exhausts
     block(t, kit.mech, -1.12 * k, 0.08 * k, 0, 0.36 * k, 1.1 * k, 0.5 * k, { top: [0.8, 0.9], shift: [-0.04 * k, 0], ch: 0.08 * k, bev: 0.015 * k });
