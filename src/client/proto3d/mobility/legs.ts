@@ -7,7 +7,7 @@
 // nodes. Hip positions come from the chassis (ChassisOut.hips) or the defaults below.
 
 import * as THREE from 'three';
-import { Bld, geoDetail, strutGeo, type V3 } from '../geo.ts';
+import { Bld, ellRing, geoDetail, strutGeo, type V3 } from '../geo.ts';
 import type { Kit, MatLike } from '../materials.ts';
 import { registerMobility, type Hip, type Stance, type StanceIn } from '../chassis/registry.ts';
 import { bodyScale } from '../../../shared/mountgeo.ts';
@@ -145,8 +145,7 @@ function spFoot(b: Bld, kit: Kit, t: number, style: LegStyle, fine: boolean, lit
 // wrapping the face and flanks with a team plate layered over it at an offset (a light bone panel on the flanks / lower
 // face), so every plate edge steps. Joints are big round layered drums (dark core band, machined flanges, team hub
 // caps, bright pins). Bright hydraulic rams run down the back of every bone out of the drums; the shin carries one big
-// calf ram. Feet are wide stepped pads: sole, two tiers, parallel armoured toes with bone toe caps, a heel block, ankle
-// cheeks around an ankle drum and an ankle ram. Segments stay flat-shaded lofts (cheap, crisp facets): the triangle
+// calf ram. Feet are split into splayed toes, a sprung heel and a floating arch under the ankle drum. Segments stay flat-shaded lofts (cheap, crisp facets): the triangle
 // budget goes into the drums and the silhouette, not into greebles.
 //
 // Local frame for the bone segments: +Z along the bone, +Y the armoured face (toward the knee bend; reverse-jointed legs
@@ -247,24 +246,46 @@ function armShin(b: Bld, kit: Kit, l: number, t: number, q: LegQ) {
 
 function armFoot(b: Bld, kit: Kit, t: number, q: LegQ, heavy = false) {
   const L = t * (heavy ? 4.8 : 4.1), W = t * (heavy ? 3.3 : 2.8);
-  // sole and two stepped tiers: a wide, low, heavy footprint with sloped edges
-  block(b, kit.mech, 0, 0, 0, L, W, t * 0.24, { ch: t * 0.5, bev: t * 0.05 });
-  block(b, kit.armor2, -t * 0.1, t * 0.22, 0, L * 0.86, W * 0.88, t * 0.32, { top: [0.92, 0.94], ch: t * 0.45, bev: t * 0.08 });
-  block(b, kit.mech, -t * 0.35, t * 0.52, 0, L * 0.52, W * 0.6, t * 0.46, { top: [0.76, 0.84], ch: t * 0.3, bev: t * 0.08 });
-  // parallel armoured toes, each a sloped team block with a light toe cap layered on top
-  const n = heavy ? 4 : 3, tw = (W * 0.92) / n;
+  // A gap under the arch separates the heel from the articulated toes.
+  // Contact patches stay on local y=0 for the planted-foot IK.
+  const section = ([x, y, z, h, w]: number[]) =>
+    ellRing(x * L, y * t, z * W, h * t, w * W, q.seg, 3.1);
+  block(b, kit.rubber, -L * 0.316, 0, 0, L * 0.366, W * 0.716, t * 0.22,
+    { top: [0.86, 0.88], ch: t * 0.23, bev: t * 0.034 });
+  b.loft(kit.mech, [
+    [-0.458, 0.323, 0, 0.184, 0.247], [-0.278, 0.413, 0, 0.279, 0.319],
+    [-0.074, 0.632, 0, 0.374, 0.254], [0.102, 0.578, 0, 0.308, 0.286],
+    [0.263, 0.341, 0, 0.195, 0.328],
+  ].map(section));
+  b.loft(kit.armor2, [
+    [-0.487, 0.355, 0, 0.165, 0.26], [-0.383, 0.473, 0, 0.291, 0.334],
+    [-0.255, 0.492, 0, 0.243, 0.351], [-0.152, 0.538, 0, 0.184, 0.254],
+  ].map(section));
+  const n = heavy ? 3 : 2, tw = 1 / n;
   for (let i = 0; i < n; i++) {
-    const z = (i - (n - 1) / 2) * tw, x = L * 0.2 + (i === 0 || i === n - 1 ? -t * 0.12 : 0);
-    block(b, kit.armor, x, t * 0.2, z, t * 1.9, tw * 0.86, t * 0.5, { top: [0.55, 0.86], shift: [-t * 0.32, 0], ch: t * 0.16, bev: t * 0.07 });
-    if (q.layers >= 2) block(b, kit.shell, x - t * 0.36, t * 0.68, z, t * 0.86, tw * 0.62, t * 0.16, { top: [0.62, 0.8], shift: [-t * 0.06, 0], ch: t * 0.1, bev: t * 0.05 });
+    const z = (i - (n - 1) / 2) * tw, tip = heavy && z === 0 ? 0.543 : 0.495;
+    block(b, kit.rubber, L * (tip - 0.171), 0, z * W, L * 0.349, tw * W * 0.86, t * 0.218,
+      { top: [0.92, 0.91], ch: t * 0.157, bev: t * 0.03 });
+    b.loft(kit.armor, [
+      [0.047, 0.581, z * 0.645, 0.154, tw * 0.315], [0.163, 0.552, z * 0.852, 0.348, tw * 0.418],
+      [0.257, 0.473, z * 0.972, 0.332, tw * 0.445], [tip - 0.079, 0.301, z, 0.171, tw * 0.423],
+      [tip, 0.242, z, 0.093, tw * 0.314],
+    ].map(section));
+    if (!q.lite) {
+      b.cylb(kit.joint, t * 0.167, W * tw * 0.923, t * 0.031,
+        [0.185 * L, t * 0.551, W * (z * 0.88 - tw * 0.462)], 'z', q.seg);
+      ram(b, kit, [0.069 * L, 0.913 * t, z * 0.678 * W],
+        [0.33 * L, 0.583 * t, z * W], 0.091 * t, q);
+    }
   }
-  // heel block sloping back, a light cap on it
-  block(b, kit.armor, -L * 0.36, t * 0.2, 0, t * 1.3, W * 0.56, t * 0.56, { top: [0.6, 0.82], shift: [t * 0.22, 0], ch: t * 0.22, bev: t * 0.07 });
-  if (q.layers >= 2) block(b, kit.shell, -L * 0.33, t * 0.74, 0, t * 0.6, W * 0.36, t * 0.14, { top: [0.6, 0.8], ch: t * 0.1, bev: t * 0.04 });
-  // ankle: team cheeks either side of the shin around a drum across the foot, a bright ram from the heel
-  for (const s of [-1, 1]) block(b, kit.armor, -t * 0.12, t * 0.5, s * t * 0.86, t * 1.5, t * 0.3, t * 0.86, { top: [0.66, 1], shift: [-t * 0.08, 0], ch: t * 0.1, bev: t * 0.06 });
-  drum(b, kit, [-t * 0.1, t * 0.86, 0], t * 0.56, t * 1.3, q, kit.armor2, 'z');
-  ram(b, kit, [-L * 0.3, t * 0.7, 0], [-t * 0.62, t * 1.12, 0], t * 0.18, q, 0.5);
+  drum(b, kit, [-t * 0.1, t * 0.86, 0], t * 0.526, t * 1.47, q, kit.armor2, 'z');
+  for (const s of [-1, 1]) {
+    b.loft(kit.armor, [
+      [-0.27, 0.428, s * 0.264, 0.147, 0.092], [-0.127, 0.623, s * 0.281, 0.358, 0.099],
+      [-0.034, 0.756, s * 0.288, 0.437, 0.072], [0.126, 0.587, s * 0.287, 0.204, 0.067],
+    ].map(section));
+    ram(b, kit, [-L * 0.365, t * 0.697, s * W * 0.181], [-t * 0.317, t * 1.117, s * W * 0.218], t * 0.119, q);
+  }
 }
 
 // ---- exported segment builders (titanlegs.ts / jumpjets.ts reuse them) ----------------------------------------------
