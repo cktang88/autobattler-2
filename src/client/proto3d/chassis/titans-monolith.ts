@@ -150,6 +150,17 @@ function monolith(c: ChassisCtx): ChassisOut {
   // Even at full broadside the waist clears the top of each shroud.
   both(s => {
     const z = s*2.63*kz;
+    // Vent to either side of the column astern. The ceramic lip shields
+    // the actuator as the trunk turns out through the aft drive cover.
+    mantle(b,kit.mech,[[-4.491,.367,3.885,.242,.285],[-4.029,.391,3.541,.414,.461],
+      [-3.47,.441,3.053,.497,.538],[-2.971,.449,2.866,.419,.417]],k,yt,s);
+    mantle(b,kit.armor,[[-4.227,.537,3.851,.251,.408],[-3.846,.641,3.757,.446,.653],
+      [-3.272,.793,3.446,.551,.592],[-2.64,.913,3.075,.432,.397],[-1.911,.991,2.855,.214,.264]],k,yt,s);
+    mantle(b,kit.shell,[[-4.19,.617,4.286,.122,.171],[-3.401,.93,4.012,.231,.241],
+      [-2.359,1.032,3.436,.148,.161]],k,yt,s);
+    recessPanel(b,kit,frame([-3.341*kx,yt+1.341*k,s*3.442*kz],[-.166,1,0]),.729*k,.508*k,.115*k,{slats:5,frame:kit.joint});
+    b.cylb(kit.joint,.331*k,.519*k,.051*k,[-4.067*kx,yt+.378*k,s*3.938*kz],'-x',16);
+    b.cylb(kit.mech,.252*k,.048*k,.018*k,[-4.573*kx,yt+.378*k,s*3.938*kz],'-x',16);
     block(b, kit.trim, -3.46*kx, yt+.16*k, z, .73*kx, 1.28*kz, .98*k,
       {top:[.8,.87], ch:.14*k, bev:.05*k});
     for (const dz of [-.27,.27]) {
