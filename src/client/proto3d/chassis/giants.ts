@@ -95,15 +95,15 @@ function leviathan(c: ChassisCtx): ChassisOut {
     sight(b,kit,[2.771*k,yt+.635*k,s*1.738*k],.224*k);
     // Two swept exhaust trunks split around the aft launcher. The outer
     // elbows are tied into the hull by diagonal compression members.
-    mantle(trunks,kit.mech, [[-4.01,1.92,1.89,0.21,0.21],[-3.36,1.22,1.57,0.89,0.48],
+    mantle(trunks,kit.mech, [[-3.279,1.92,1.207,0.21,0.21],[-2.998,1.22,1.436,0.89,0.48],
       [-2.78,0.52,1.07,0.54,0.54],[-1.83,0.28,0.77,0.27,0.26]],k,yt,s);
-    mantle(trunks,kit.armor2, [[-3.88,1.49,2.01,0.27,0.29],[-3.29,1.04,1.88,0.85,0.51],
+    mantle(trunks,kit.armor2, [[-3.243,1.49,1.377,0.27,0.29],[-3.058,1.04,1.611,0.85,0.51],
       [-2.91,0.61,1.67,0.63,0.44],[-2.27,0.4,1.14,0.24,0.27]],k,yt,s);
-    mantle(trunks,kit.shell, [[-3.42,0.46,2.22,0.19,0.27],[-2.86,0.55,2.14,0.49,0.36],
+    mantle(trunks,kit.shell, [[-3.19,0.46,1.439,0.19,0.27],[-2.69,0.55,1.883,0.49,0.36],
       [-1.31,0.36,1.47,0.23,0.26]],k,yt,s);
-    beam(trunks,kit.metal,[-3.19*k,yt+1.41*k,s*1.96*k],[-1.41*k,yt+0.46*k,s*1.44*k],0.16*k,0.21*k);
+    beam(trunks,kit.metal,[-3.091*k,yt+1.41*k,s*1.637*k],[-1.41*k,yt+0.46*k,s*1.44*k],0.16*k,0.21*k);
     for (let i=0;i<4;i++) {
-      const x=(-3.91+i*0.16)*k, z=(1.86-i*0.076)*k;
+      const x=(-3.234+i*.07)*k, z=(1.239+i*.055)*k;
       beam(trunks,kit.metal,[x,yt+2.11*k,s*(z-0.22*k)],[x,yt+2.11*k,s*(z+0.22*k)],0.065*k,0.1*k);
     }
   });
