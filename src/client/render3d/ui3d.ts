@@ -89,7 +89,7 @@ export class Overlay {
 // An energy dome: a hex lattice (projected from above, so the cells read evenly from the battle camera) that ripples
 // like water, a bright fresnel rim, a glowing band where it meets the ground, shimmering cells, and up to 4 hit
 // ripples at once (rings racing out from each impact, lighting the hex edges as they pass). Additive, both faces (the
-// far inside wall adds depth at a third of the strength).
+// far inside wall adds depth at reduced strength).
 const shieldVS = /* glsl */ `
   varying vec3 vN; varying vec3 vP; varying vec3 vV;
   void main() {
@@ -102,7 +102,6 @@ const shieldVS = /* glsl */ `
 const shieldFS = /* glsl */ `
   varying vec3 vN; varying vec3 vP; varying vec3 vV;
   uniform float uBase; uniform float uTime; uniform vec3 uCol; uniform vec4 uHits[4]; uniform float uSeed;
-  float h21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
   // nearest hex cell: xy = offset from its centre, zw = cell id
   vec4 hexCell(vec2 uv) {
     const vec2 s = vec2(1.0, 1.7320508);
@@ -124,19 +123,18 @@ const shieldFS = /* glsl */ `
       flash += exp(-ang * ang * 40.0) * k * k;
       warp += sin(d * 26.0) * exp(-d * d * 12.0) * k;
     }
-    vec2 uv = vP.xz * 3.6 + vec2(sin(vP.z * 9.0 + uTime * 1.3), cos(vP.x * 8.0 - uTime * 1.1)) * 0.06 + p.xz * warp * 0.35;
-    vec4 hx = hexCell(uv);
-    float hd = max(dot(abs(hx.xy), vec2(0.8660254, 0.5)), abs(hx.y));
-    float edge = smoothstep(0.36, 0.48, hd);
-    float rid = h21(hx.zw + uSeed);
-    float shimmer = smoothstep(0.82, 1.0, sin(uTime * (1.2 + rid * 2.0) + rid * 40.0)) * 0.6;
-    float fres = 1.0 - abs(dot(normalize(vN), normalize(vV)));
-    float rim = pow(fres, 2.6);
-    float ground = exp(-pow((vP.y + 0.42) * 10.0, 2.0));
-    float face = gl_FrontFacing ? 1.0 : 0.35;
-    float a = uBase * (0.2 + 0.9 * rim + edge * (0.9 + 1.6 * rim) + shimmer * (1.0 - edge) * 0.3)
-            + rim * 0.06 + ground * uBase * 2.2
-            + ring * (0.25 + edge * 1.6) + flash * 0.4;
+    // Keep a clear centre. Resolve the lattice only as a pressure
+    // wave crosses it, filtering cells smaller than a pixel.
+    vec2 uv = vP.xz * (6. + warp * .4);
+    vec2 cell = abs(hexCell(uv).xy);
+    float hd = max(dot(cell, vec2(.8660254, .5)), cell.y);
+    float edge = smoothstep(.42, .5, hd) * (1. - smoothstep(.2, .65, length(fwidth(uv))));
+    float fres = 1. - abs(dot(normalize(vN), normalize(vV)));
+    float rim = pow(max(0., fres), 3.2);
+    float sweep = .5 + .5 * sin(p.y * 9. - uTime * 1.4 + uSeed);
+    float face = gl_FrontFacing ? 1. : .22;
+    float a = uBase * (.065 + rim * (1.35 + .25 * sweep)) + .045 * rim
+            + ring * (.18 + edge * .58) + flash * .38;
     vec3 col = uCol * (1.0 + ring * 1.4 + flash) + vec3(0.6, 0.8, 1.0) * (ring * edge + flash * 0.6);
     gl_FragColor = vec4(col * a * face, 1.0);
   }`;
@@ -154,7 +152,7 @@ export class ShieldPool {
     let b = this.items[this.used];
     if (!b) {
       const mat = new THREE.ShaderMaterial({
-        vertexShader: shieldVS, fragmentShader: shieldFS, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, toneMapped: false,
+        vertexShader: shieldVS, fragmentShader: shieldFS, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, forceSinglePass: true, toneMapped: false,
         uniforms: {
           uBase: { value: 0.1 }, uTime: { value: 0 }, uCol: { value: new THREE.Color(0.3, 0.72, 1.7) }, uSeed: { value: Math.random() * 50 },
           uHits: { value: [0, 1, 2, 3].map(() => new THREE.Vector4(0, 1, 0, 1)) },
