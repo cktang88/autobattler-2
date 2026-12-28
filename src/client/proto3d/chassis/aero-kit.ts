@@ -1,18 +1,9 @@
 // Aero kit: "stylized realistic" construction parts for aircraft (chassis/air.ts, chassis/bombers.ts), the airborne
 // counterpart of the hard-surface kit (hs-kit.ts).
 //
-// The old airframes were smooth superellipse lofts painted all over in the team armour colour with a few accent
-// boxes: they read as moulded toys. Real aircraft (and the stylized-realistic references) read through:
-//   * FACETED sections with chines and a flat spine, broken into panels (dark panel-break bands, a dorsal spine panel);
-//   * thin wings with real thickness whose surface is broken up by function: leading-edge slats, flaps / ailerons with
-//     hinge gaps, a wingtip cap with nav lights, "no step" walkway lines;
-//   * dark functional openings: intakes with a lip, a splitter plate and a black duct; nozzles; gear-door seams;
-//   * scale cues: framed canopies, blade antennas, pitot probes, sensor bumps, pylons with sway braces;
-//   * a paint plan per real aircraft: light-grey SHELL on fuselage and wings, darker MECH at intakes / nozzles /
-//     gear wells / walkways, the muted team ARMOUR tint only on tail surfaces, wingtips, nose panels and spine, and
-//     full-chroma ACCENT kept for small, readable stripes / chevrons / roundels on the TOP surfaces (the RTS camera
-//     sees the top), soot streaks behind exhausts.
-// Rivet lines come from the skin textures (skins.ts 'air' / 'rotor'), never from geometry.
+// Aircraft use a closed faceted fuselage with wraparound panels and separate airfoil sections for
+// control surfaces. Shell and armour carry the paint. Use gunmetal for load paths, trim for recessed
+// openings, and small coloured lights for orientation.
 // Everything writes into the unit's Bld (merged per material): detail costs triangles, never draw calls.
 //
 // FRAME: hull-local, +x nose, +y up, +z right. Fuselage stations are [x, cy, ry, rz] ordered nose (high x) -> tail.
@@ -156,9 +147,11 @@ export function canopy(b: Bld, kit: Kit, x0: number, x1: number, yb: number, w: 
 
 /** Recessed heat exchanger, pitched vanes and longitudinal stiffening rails. */
 export function louvres(b: Bld, kit: Kit, x: number, y: number, z: number, l: number, w: number, count = 5): void {
-  const pitch = l / count, t = Math.min(w * 0.09, pitch * 0.4);
+  const t = Math.min(w * 0.09, l / count * 0.4);
   bx(b, kit.mech, l, t * 2, w, x, y, z);
-  if (geoDetail() < 1) return;
+  if (geoDetail() < 1 && l < 0.2) return;
+  if (geoDetail() < 1) count = Math.min(count, 4);
+  const pitch = l / count;
   for (let i = 0; i < count; i++) {
     bx(b, kit.joint, pitch * 0.65, t * 0.48, w * 0.94, x - l / 2 + pitch * (i + 0.5), y + t, z, [0, 0, 0.46]);
   }
@@ -263,8 +256,10 @@ export function foil(le: V3, c: number, t: number, up: 'y' | 'z' = 'y'): V3[] {
 
 /** interpolate a station table at span coordinate s (|z| for wings, y for fins via `key`) -> a full station */
 export function stAt(st: Station[], s: number, key: 1 | 2 = 2): Station {
-  const a = Math.abs(s);
-  const v = (q: Station) => Math.abs(q[key]);
+  // Both wing halves use absolute span. Ventral fins instead descend through signed heights.
+  const dir = st[st.length - 1][1] < st[0][1] ? -1 : 1;
+  const a = key === 2 ? Math.abs(s) : dir * s;
+  const v = (q: Station) => key === 2 ? Math.abs(q[2]) : dir * q[1];
   let i = 0;
   while (i < st.length - 2 && v(st[i + 1]) < a) i++;
   const p = st[i], q = st[i + 1];
@@ -294,7 +289,9 @@ export function wingSkin(b: Bld, mat: MatLike, st: Station[], z0: number, z1: nu
     return [...fs.map((f) => pt(f, e + th)), ...fs.slice().reverse().map((f) => pt(f, e))];
   };
   // Carry the skin through each crank, including the sawtooth bomber trailing edge.
-  const between = st.map(q => Math.abs(q[key])).filter(v => v > Math.abs(z0) + 1e-5 && v < Math.abs(z1) - 1e-5);
+  const a = key === 2 ? Math.abs(z0) : z0, c = key === 2 ? Math.abs(z1) : z1;
+  const between = st.map(q => key === 2 ? Math.abs(q[2]) : q[1])
+    .filter(v => v > Math.min(a, c) + 1e-5 && v < Math.max(a, c) - 1e-5);
   b.loft(mat, [z0, ...between, z1].map(ring));
 }
 
@@ -307,7 +304,7 @@ export interface WingOpts {
   slat?: [number, number];
   /** flaps (inboard) and ailerons (outboard) spans; hinge at 74% chord */
   flaps?: [number, number][];
-  /** full-chroma team stripe across the top at span [z0, z1] */
+  /** dark reinforcing band across the top at span [z0, z1] */
   stripe?: [number, number];
   /** walkway / no-step line from the root to this span */
   walk?: number;
@@ -359,7 +356,7 @@ function tipLightsOne(b: Bld, kit: Kit, x: number, y: number, z: number, sz: num
 }
 
 /** Fin (vertical / canted) through stations root -> tip ([le x, y, z, chord, thickness along z]): muted team paint,
- *  a rudder hinge line and rudder surface on both faces, optional full-chroma band and tip beacon. */
+ *  a rudder hinge line and rudder surface on both faces, optional dark band and tip beacon. */
 export function aeroFin(b: Bld, kit: Kit, st: Station[], o: { mat?: MatLike; rudder?: [number, number]; band?: [number, number]; beacon?: number } = {}): void {
   const mat = o.mat ?? kit.armor;
   b.loft(mat, st.map(([x, y, z, c, t]) => foil([x, y, z], c, t, 'z')));

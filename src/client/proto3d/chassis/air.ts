@@ -12,14 +12,9 @@
 //   carrier      wide manta flying fortress: keel hull, swept wing-hulls with tip nacelles, offset bridge, grav pods
 //   interceptor  slender single-engine fighter: forward-swept wings, canards, twin canted fins, side intakes
 //   strikejet    twin-boom fighter-bomber: bubble-canopy central pod, engines in the booms, high tail between them
-//   deltawing    ogival tailless delta with one tall fin, a chin intake and twin buried engines
+//   deltawing    ogival tailless delta with one tall fin, shoulder intakes and twin buried engines
 //   stratobomber sawtooth flying wing with a cockpit hump, dorsal engine humps and exhaust troughs, tail stinger
 //   (the giant / titan bombers - strategic, superfortress, dreadnought airship - live in bombers.ts)
-//
-// Paint (per real aircraft, see aero-kit.ts): jets wear light-grey shell on fuselage and wings with the muted team
-// armour on fins, wingtips and radome-adjacent panels; helicopters and rotor craft wear the muted team armour (their
-// "camo") with grey shell cowlings; mechanics (intakes, nozzles, seams, walkways) are near-black; full-chroma team
-// accent only on small top-surface stripes, chevrons and roundels.
 //
 // Frame: belly reference y0 = stance.y0 (the render lifts the unit to cruise altitude). Weapons are fixed pods hung
 // from pylons under wings / fuselage at the exact mount points (seat() builds the pylon, socket = true); carrier deck
@@ -199,7 +194,7 @@ function heavyheli(c: ChassisCtx): AirOut {
   overSkin(b, kit.shell, F, 1.98, 1.86, 0.004);
   canopy(b, kit, 1.86, 1.48, F.top(1.7) - 0.09, 0.3, 0.23, { bows: 2, frame: kit.armor2, rake: 0.45 });
   sides((s) => bx(b, kit.glass, 0.16, 0.08, 0.02, 1.78, cy - 0.12, s * 0.27, [0, -s * 0.5, 0]));
-  // roof walkway between the rotor pylons (dark anti-slip strip with a team stripe) and a hazard band at the door
+  // roof walkway between the rotor pylons
   // two-tone: grey roof (shoulders + spine) over the team-coloured cabin sides
   skinPanel(b, kit.shell, F, 1.44, -1.88, 4, 7, 0.004, 0.01);
   ribbon(b, kit.mech, [[0.9, F.top(0.9) + 0.016, 0], [-0.9, F.top(-0.9) + 0.016, 0]], 0.07, 0.07, 0.004);
@@ -223,7 +218,7 @@ function heavyheli(c: ChassisCtx): AirOut {
     if (!grav) louvres(b, kit, 0.146, F.top(0.146) + 0.01, s * 0.2, 0.74, 0.105, 10);
     gearDoors(b, kit, -0.15, F.bot(-0.15) + 0.004, s * 0.4, 0.4, 0.14);
   });
-  // rear loading ramp outline + hazard band
+  // rear loading ramp outline
   bx(b, kit.mech, 0.04, 0.3, 0.5, -1.93, cy + 0.08, 0, [0, 0, -0.5]);
   bx(b, kit.lamp, 0.03, 0.03, 0.08, 1.96, cy - 0.12, 0);
   bladeAntenna(b, kit, 0.4, F.bot(0.4) + 0.005, 0, 0.1, true);
@@ -288,7 +283,7 @@ function bomberhull(c: ChassisCtx): AirOut {
   const F = new Fuse(body.map(([x, y, h, w]) => [x, y + h / 2, h / 2, w]), 0, LB);
   fuselage(b, kit.armor, F);
   for (const x of [1.45, 0.75, -0.1, -0.9, -1.55]) panelBreak(b, kit, F, x, 0.016);
-  // chine strakes in shell grey, dorsal ridge panel in shell with a dark walkway and team stripes
+  // chine strakes in shell grey, dorsal ridge panel in shell with a raised service spine
   sides((s) => skinPanel(b, kit.shell, F, 1.6, -1.7, s > 0 ? 2 : 8, s > 0 ? 3 : 9, 0.004, 0.01));
   // two-tone: the whole upper deck (shoulders + ridge) in shell grey over the team-coloured flanks
   skinPanel(b, kit.shell, F, 1.3, -1.85, 4, 7, 0.004, 0.012);
@@ -366,7 +361,7 @@ function carrier(c: ChassisCtx): AirOut {
   fuselage(b, kit.armor, K);
   for (const x of [1.55, 0.9, 0.2, -0.5, -1.2, -1.75]) panelBreak(b, kit, K, x, 0.02);
   const deckY = (x: number) => K.top(x);
-  // flight deck: shell plating, dark runway centreline with lamps, team chevrons at the bow, hazard band at the end
+  // flight deck: shell plating, illuminated runway and armoured sensor bow
   spinePanel(b, kit.shell, K, 1.5, -1.85, 0.004, 0.012);
   ribbon(b, kit.mech, K.xs(1.4, -1.0).map((x) => [x, deckY(x) + 0.017, 0] as V3), 0.12, 0.12, 0.003);
   for (const x of [1.2, 0.6, 0, -0.6]) bx(b, kit.lamp, 0.1, 0.008, 0.02, x, deckY(x) + 0.022, 0);
@@ -630,7 +625,7 @@ function stratobomber(c: ChassisCtx): AirOut {
     wingSkin(b, kit.armor2, mirrorSt(ws, s), 0.025, 0.312, 0.61, 0.96);
     if (load(c) > 0.85) lift.push({ kind: 'jet', p: [-0.9, cy + 0.07, s * 1.3], r: 0.065, len: 0.1 });
   });
-  // cockpit hump with a framed slit windscreen, dorsal team stripe, tail stinger with the gun
+  // cockpit hump with a framed slit windscreen, dorsal cooling bank, tail stinger with the gun
   const C = new Fuse([[1.75, cy + 0.02, 0.02, 0.06], [1.45, cy + 0.14, 0.13, 0.3], [1.0, cy + 0.17, 0.16, 0.36], [0.4, cy + 0.15, 0.12, 0.3], [-0.3, cy + 0.08, 0.05, 0.2]], 0, SEC_JET);
   fuselage(b, kit.shell, C);
   panelBreak(b, kit, C, 0.75, 0.014);

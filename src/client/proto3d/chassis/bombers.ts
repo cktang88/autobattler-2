@@ -1,7 +1,4 @@
-// Giant and titan bombers (size 4-5 aircraft): each one is its own airframe, not a stretched strato bomber. Built from
-// the aero kit (chassis/aero-kit.ts) with the jets' paint plan: light-grey shell on fuselage and wings, muted team
-// armour on the tail surfaces, wingtips and nacelle bands, near-black mechanics at intakes / bays / seams, full-chroma
-// accent only on small top-surface stripes, chevrons and roundels.
+// Giant and titan bombers. Shared profiles, engines and control surfaces live in aero-kit.ts.
 //
 //   strategic      size 4 jet: long slender faceted fuselage, shoulder wings swept to the tips with a slight droop,
 //                  four twin-engine pods slung ahead of the leading edge (eight exhausts), a tall swept fin, a long
@@ -57,7 +54,7 @@ function strategic(c: ChassisCtx): AirOut {
   fuselage(b, kit.shell, F);
   overSkin(b, kit.armor2, F, 2.42, 2.22, 0.004);
   for (const x of [2.15, 1.3, 0.6, -0.1, -0.9, -1.6, -2.1]) panelBreak(b, kit, F, x, 0.016);
-  // stepped cockpit glazing, spine walkway with a team stripe, antennas
+  // stepped cockpit glazing, spine walkway, antennas
   canopy(b, kit, 2.06, 1.62, F.top(1.85) - 0.05, 0.19, 0.12, { bows: 2, rake: 0.42 });
   pitot(b, kit, 2.36, cy + 0.04, 0.08, 0.16, 0.006);
   ribbon(b, kit.mech, F.xs(1.3, -1.5).map((x) => [x, F.top(x) + 0.003, 0] as V3), 0.05, 0.05, 0.004);
@@ -159,7 +156,7 @@ function superfortress(c: ChassisCtx): AirOut {
       overSkin(b, kit.joint, N, x1 + 0.235, x1, 0.007);
       bx(b, kit.mech, 0.3, 0.05, 0.03, (x0 + x1) / 2 - 0.1, wy - 0.02 - r * 0.85, s * z); // cooling scoop
       soot(b, kit, N, x1 + 0.3, x1, s * z, r * 0.3);
-      lift.push({ kind: 'jet', p: [x1 + 0.02, wy - 0.02, s * z], r: r * 0.62, len: 0.14 });
+      lift.push({ kind: 'jet', p: [x1 - 0.138, wy - 0.02, s * z], r: r * 0.74, len: 0.192 });
     }
     // outboard twin jet pod on a pylon
     {
@@ -296,7 +293,7 @@ function dreadnought(c: ChassisCtx): AirOut {
     [4.0, 0.12, ky0 + 0.22, ky1 + 0.05, ky2 - 0.12, 0.6], [3.6, 0.42, ky0 + 0.06, ky1, ky2, 0.8], [2.8, 0.56, ky0, ky1, ky2, 0.88],
     [-2.8, 0.56, ky0, ky1, ky2, 0.88], [-3.5, 0.44, ky0 + 0.1, ky1, ky2 - 0.04, 0.8], [-3.9, 0.2, ky0 + 0.24, ky1 + 0.04, ky2 - 0.1, 0.6],
   ], 0, 0.82);
-  // deck plating in shell grey with dark plank seams, a team chevron at the bow, armour belts along both sides
+  // deck plating in shell grey with dark plank seams, armour belts along both sides
   b.box(kit.shell, 6.2, 0.04, 0.86, 0.2, ky2 + 0.015, 0, 0.012);
   for (const x of [2.4, 1.4, 0.4, -0.6, -1.6]) bx(b, kit.mech, 0.02, 0.008, 0.84, x, ky2 + 0.037, 0);
   for (const s of [-1, 1]) {
@@ -324,7 +321,6 @@ function dreadnought(c: ChassisCtx): AirOut {
   }
   bx(b, kit.lamp, 0.04, 0.04, 0.04, bx0 - 0.14, ky2 + 1.07, 0);
   bladeAntenna(b, kit, bx0 - 0.3, ky2 + 0.75, 0.15, 0.12);
-  // ram bow hazard band
   return out(cy + 1.2, lift, (m: MountSpec): Seat => {
     if (m.mod.resupply) return hang(c, m, ky0 + 0.02, 0.55);
     if (Math.abs(m.z) > 1) {

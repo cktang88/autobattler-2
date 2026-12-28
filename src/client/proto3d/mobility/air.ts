@@ -1,7 +1,7 @@
 // Flying mobility (rotor, jet, gravlift): renders the lift units an airframe asks for. Each air chassis builder
 // (chassis/air.ts) returns AirOut.lift, a list of lift points it placed for ITS mobility and load (how many rotors /
 // fans / nozzles / grav pods, where, how big); this module turns them into hardware on the unit root:
-//   rotor  open rotor head: thin twisted tapered blades with root cuffs and painted tips, hub + swashplate with
+//   rotor  open rotor head: thin twisted tapered blades with root cuffs and swept tips, hub + swashplate with
 //          pitch links (main rotors), spins about its local y
 //   coax   two counter-rotating rotor discs on one mast (no tail rotor needed)
 //   tail   small anti-torque rotor spinning about z
