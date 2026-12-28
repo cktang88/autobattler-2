@@ -87,6 +87,9 @@ const SHRED_REGEN = 4;
 const SHIELD_MULT = new Map([...MODULE_BY_ID.values()].filter((m) => m.shieldMult && m.shieldMult !== 1).map((m) => [m.id, m.shieldMult!]));
 /** cells: the closest two friendly units' centres get, even without keep spread (small squads used to pile into one blob) */
 const MIN_SEP = 0.75;
+// Friendly columns leave space for track guards and a manoeuvring lane.
+// Kept separate from hit radii, splash, melee reach and enemy collisions.
+const LANE_GAP = .86;
 const JET_SEP_SOFT = 0.5;
 /** a flyer releases bombs at a target inside this cone ahead of its nose (bombs keep the plane's forward speed, so
  *  they're dropped short of the target and carry on to it); straight overhead always counts */
@@ -2826,7 +2829,18 @@ export class Battle {
         } else if (thr && dE <= ESCORT_LEASH) { goal = thr; escorting = true; }
         else if (mine && dE <= ESCORT_LEASH) { goal = mine; escorting = true; } // shot at / in reach of something: answer it, don't turn our back on it
         else {
-          if (dE <= ESCORT_NEAR) this.faceTarget(I);
+          if (I.hold && !u.flying && !E.flying && this.ints[E.id].stance !== 'holdPos' && !this.ints[E.id].isStatic) {
+            // Move the deployed screen with its charge. Compress the block's
+            // displacement first, preserving individual files inside the leash.
+            const lead = this.ints[E.id];
+            const dx = clamp(I.postX - I.offx - lead.postX, -3.8, 3.8) + I.offx;
+            const dy = clamp(I.postY - I.offy - lead.postY, -2.8, 2.8) + I.offy;
+            const scale = Math.min(1, (ESCORT_LEASH - 1.25) / Math.max(1, Math.hypot(dx, dy)));
+            const x = clamp(E.x + dx * scale, I.radius, FIELD_W - I.radius);
+            const y = clamp(E.y + dy * scale, I.radius, FIELD_H - I.radius);
+            if (Math.hypot(x - u.x, y - u.y) <= .55) this.faceTarget(I);
+            else this.steer(I, x, y, .45, E.id);
+          } else if (dE <= ESCORT_NEAR) this.faceTarget(I);
           // an aircraft charge flies over things a ground escort has to go round: follow where it is headed, slower
           else this.steer(I, E.x, E.y, (E.flying && !u.flying ? ESCORT_NEAR + 1 : ESCORT_NEAR) - 0.4, E.id);
           return;
@@ -2923,17 +2937,27 @@ export class Battle {
         // only the guns that can hit this goal count (an AA-only long gun must not park us out of reach of a ground goal)
         const engageR = relevantR > 0 ? relevantR : I.maxRange;
         // tug of war: march on the far enemy core straighter still (the lane holds until the core is near)
-        const lw = clamp(1 - (d - engageR - 2) / 8, goal.id === this.cores[goal.side] ? 0.12 : 0.3, 1);
+        const keepLane = !I.meleeOnly && !charge && !u.flying && Math.abs(dy) > Math.abs(dx) * .7;
+        const lw = keepLane
+          ? clamp(1 - (d - engageR) / 12, .085, 1)
+          : clamp(1 - (d - engageR - 2) / 8, goal.id === this.cores[goal.side] ? 0.12 : 0.3, 1);
         let hx = dx, hy = dy;
         if (I.hold && this.anchorN[I.block] > 0) {
           // formation: aim at our slot around the goal, pulled toward our slot around the squad's anchor. The pull
           // fades out as we close to our own weapon range: an outer member's slot can lie farther from the goal than
           // its guns reach, and it used to park there for good (squadmate spacing is still kept by separation).
           const kf = clamp((d - engageR) / (Math.hypot(I.offx, I.offy) + 1), 0, 1);
-          hx += kf * (I.offx + 0.6 * (this.anchorX[I.block] + I.offx - u.x));
+          // Deploy from the march into a broader firing line. Outer files
+          // fan out and rear ranks stagger into the gaps, mirrored for the
+          // other team. Release the bias at weapon range or near a sideline.
+          const room = clamp((Math.min(u.x, FIELD_W - u.x) - I.radius) / 3, 0, 1);
+          const spread = room * clamp((engageR + 22 - d) / 14, 0, 1);
+          const lane = clamp(I.offx * .38, -1.2, 1.2) + clamp(I.offy * .23, -.48, .48);
+          hx += kf * (I.offx + spread * lane + 0.6 * (this.anchorX[I.block] + I.offx - u.x));
           hy += kf * (I.offy + 0.6 * (this.anchorY[I.block] + I.offy - u.y));
         }
-        gx = u.x + hx * lw;
+        // Preserve lateral slot correction even during a straight march.
+        gx = u.x + (keepLane ? dx * lw + (hx - dx) * .88 : hx * lw);
         gy = u.y + hy;
         stopDist = 0;
         // charge closes in further than advance, never less: a melee weapon that can hit the goal takes it all the way
@@ -3094,17 +3118,17 @@ export class Battle {
   /** Steering offset (radians) to slip around allies (or emplacements) that block the way ahead. */
   private avoid(I: Internal, dirX: number, dirY: number, goalId: number): number {
     const u = I.u;
-    const look = I.bound + MAX_RADIUS + 0.8;
+    const look = I.bound + MAX_RADIUS + 1.65;
     // enemies only matter when they field emplacements; otherwise scan just our own side (same order, fewer ids)
     const foeSide = u.side === 0 ? 1 : 0;
-    // anything that can pass the along/perp window below (0 < along <= clear + 0.8, |perp| < clear) lies in the
+    // anything that can pass the along/perp window below (0 < along <= clear + 1.2, |perp| < clear) lies in the
     // bounding box of that window at its widest clear
     let cnt = 0;
     if (this.staticOn[foeSide] || !this.posMoveOk) cnt = this.gather(u.x, u.y, look);
     else {
       // gatherSideBox(u.side, u.x, u.y, look, <window box>), written out here: this runs for every moving unit
       // every tick and a call would box all its float arguments
-      const cMax = I.radius + this.maxSepQ + 0.1, aMax = cMax + 0.8, m = this.drift + 1e-6;
+      const cMax = I.radius + this.maxSepQ + .45, aMax = cMax + 1.2, m = this.drift + 1e-6;
       const bx0 = u.x + (Math.min(0, aMax * dirX) - cMax * Math.abs(dirY)) - m, bx1 = u.x + (Math.max(0, aMax * dirX) + cMax * Math.abs(dirY)) + m;
       const by0 = u.y + (Math.min(0, aMax * dirY) - cMax * Math.abs(dirX)) - m, by1 = u.y + (Math.max(0, aMax * dirY) + cMax * Math.abs(dirX)) + m;
       const x0 = clamp(Math.floor((u.x - look) / CELL), 0, HCOLS - 1), x1 = clamp(Math.floor((u.x + look) / CELL), 0, HCOLS - 1);
@@ -3130,8 +3154,8 @@ export class Battle {
       const rx = (live ? sx[j] : this.units[j].x) - ux, ry = (live ? sy[j] : this.units[j].y) - uy;
       const along = rx * dirX + ry * dirY;
       if (along <= 0) continue;
-      const clear = I.radius + radA[j] + 0.1;
-      if (along > clear + 0.8) continue;
+      const clear = I.radius + radA[j] + (u.flying ? .1 : .45);
+      if (along > clear + 1.2) continue;
       const perp = rx * -dirY + ry * dirX; // >0: obstacle on our left (in +perp direction)
       if (Math.abs(perp) >= clear) continue;
       const o = this.units[j];
@@ -3140,8 +3164,14 @@ export class Battle {
       if (O.leapT >= 0) continue;
       // enemies are only obstacles when they can't be pushed (emplacements)
       if (o.side !== u.side && !O.isStatic) continue;
+      // The screen follows this block. Steering the leader around its own
+      // guards creates a feedback loop that drags the column sideways.
+      if (o.side === u.side && O.escortBlock === I.block) continue;
       // allies moving our way at a decent clip aren't in the way
       if (O.vx * dirX + O.vy * dirY > mySpeed) continue;
+      // Neighbours in the same rank are not obstacles ahead. Steering
+      // around them on tiny differences in progress breaks a whole line.
+      if (o.side === u.side && along < clear * .52 && Math.abs(perp) > clear * .6) continue;
       if (along < best) { best = along; bestPerp = perp; bestClear = clear; }
     }
     if (best === Infinity) {
@@ -3456,7 +3486,7 @@ export class Battle {
       const A = ints[i];
       if (A.leapT >= 0) continue;
       const ccx = clamp(Math.floor(a.x / CELL), 0, HCOLS - 1), ccy = clamp(Math.floor(a.y / CELL), 0, HROWS - 1);
-      const reach = Math.max(1, Math.ceil((A.bound + MAX_RADIUS) / CELL));
+      const reach = Math.max(1, Math.ceil((A.bound + MAX_RADIUS + LANE_GAP) / CELL));
       // (the cells the original neighbourhood scan visits, in this row-major order)
       const rowLo = Math.max(0, ccy - reach), rowHi = Math.min(HROWS - 1, ccy + reach);
       const colLo = Math.max(0, ccx - reach), colHi = Math.min(HCOLS - 1, ccx + reach);
@@ -3464,7 +3494,7 @@ export class Battle {
       // (or A's hold-formation spacing). Units that could be that close now sit in hash cells within that reach + D
       // of `a`, so only those cells are walked; the window is recomputed whenever `a` or D moves.
       const qi = sq[i], holdCap = A.hold ? Math.min(2.9, A.sepMin) * 0.95 : MIN_SEP;
-      const far0 = Math.max(qi + this.maxSepQ, holdCap) * (1 + 1e-9) + 1e-6;
+      const far0 = Math.max(qi + this.maxSepQ + LANE_GAP, holdCap) * (1 + 1e-9) + 1e-6;
       let far = far0 + D;
       let wy1 = Math.min(rowHi, clamp(Math.floor((py[i] + far) / CELL), 0, HROWS - 1));
       let wx0 = Math.max(colLo, clamp(Math.floor((px[i] - far) / CELL), 0, HCOLS - 1));
@@ -3475,7 +3505,7 @@ export class Battle {
           if (head[c] < 0 || tail[c] <= i) continue;
           for (let j = head[c]; j >= 0; j = next[j]) {
             if (j <= i) continue;
-            const qx = px[j] - px[i], qy = py[j] - py[i], ql = Math.max(qi + sq[j], holdCap, MIN_SEP) * (1 + 1e-9);
+            const qx = px[j] - px[i], qy = py[j] - py[i], ql = Math.max(qi + sq[j] + LANE_GAP, holdCap, MIN_SEP) * (1 + 1e-9);
             if (qx * qx + qy * qy >= ql * ql) continue;
             const b = units[j];
             if (!b.alive || b.flying !== a.flying) continue;
@@ -3502,18 +3532,26 @@ export class Battle {
               continue;
             }
             let dx = b.x - a.x, dy = b.y - a.y;
-            let rr = A.radius + B.radius;
+            // Ease the clearance in as columns depart. Keep static and
+            // waiting deployments still. Same-squad files use a narrower
+            // interval than independently manoeuvring blocks.
+            const friendly = a.side === b.side && !A.isStatic && !B.isStatic
+              && A.stance !== 'holdPos' && B.stance !== 'holdPos';
+            const marched = friendly ? Math.min(1, (a.odometer + b.odometer) * .33) : 0;
+            const gap = marched * (A.block === B.block ? .42 : LANE_GAP)
+              * (A.meleeOnly || B.meleeOnly ? .38 : 1);
+            let rr = A.radius + B.radius + gap;
             let d2 = dx * dx + dy * dy;
             if (A.elong || B.elong) {
               // capsule vs capsule: separate along the closest points of the two core segments; squadmates holding
               // formation also keep the formation pitch between centres, like round hulls (long hulls used to close
               // up to touching once in range, whatever spacing the block was deployed with)
               const sp = A.hold && B.hold && A.block === B.block ? Math.min(2.9, A.sepMin) * 0.95 : 0;
-              const bb = Math.max(A.bound + B.bound, sp);
+              const bb = Math.max(A.bound + B.bound + gap, sp);
               if (d2 >= bb * bb) continue;
               const cd = this.capsuleSep(A, B, a, b);
-              if (cd.d < A.capR + B.capR) {
-                rr = A.capR + B.capR;
+              if (cd.d < A.capR + B.capR + gap) {
+                rr = A.capR + B.capR + gap;
                 dx = cd.nx * cd.d; dy = cd.ny * cd.d; d2 = cd.d * cd.d;
               } else if (d2 < sp * sp) rr = sp; // apart along the centre line
               else continue;
