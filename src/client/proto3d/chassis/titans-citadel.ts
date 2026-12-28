@@ -159,10 +159,31 @@ function citadel(c: ChassisCtx): ChassisOut {
     }
   });
   if (!occupied(KX, 0, 1.119 * k)) {
-    intercooler(b, kit, -2.796 * kx, s3, -.559 * kz, 1.217 * k, .825 * k, .185 * k);
-    sensorDome(b, kit, -1.896 * kx, s3, .869 * kz, .449 * k);
-    director(b, kit, -.944 * kx, s3, -.598 * kz, .307 * k);
-    latticeMast(b, kit, -2.967 * kx, s3, .647 * kz, 1.33 * k, .243 * k, .31);
+    // An offset naval island leaves a passage to the forward director.
+    // Both the tower and its wing decks disappear for a superfiring gun.
+    const island: [number,number] = [-2.435*kx,-.241*kz];
+    const rad = s3+1.391*k;
+    const spine = mirror([[1.055,0],[.744,-.652],[-.646,-.735],[-.944,0]])
+      .map(([x,z]):P2=>[x*kx,z*kz]);
+    planLoftT(b,kit.armor2,spine,[[s3-.09*k,1.23],[s3+.253*k,1.28],
+      [s3+.89*k,.843,-.14*kx]],island);
+    planLoftT(b,kit.glass,spine,[[s3+.83*k,.866,-.14*kx],[rad-.132*k,1.042,-.14*kx]],island);
+    planLoftT(b,kit.armor,spine,[[rad-.201*k,1.175,-.14*kx],[rad,1,-.14*kx]],island);
+    arrayMast(b,kit,-2.827*kx,rad,-.281*kz,.86*k);
+    director(b,kit,-2.106*kx,rad,-.19*kz,.258*k);
+    both(s=>{
+      const z=s*1.323*kz;
+      weldedPlate(b,kit.armor2,[keepX,s3,z],[kx,k,s*kz],[
+        [-1.724,-.165,.148,.216],[-1.27,-.081,.312,.402],
+        [-.172,-.055,.33,.373],[.448,-.141,.129,.189],
+      ]);
+      if(s>0) sensorDome(b,kit,-2.594*kx,s3+.291*k,z,.413*k);
+      else intercooler(b,kit,-2.234*kx,s3+.206*k,z,1.5*kx,.678*kz,.294*k,true);
+      if(fine) handrail(b,kit,[[-3.122*kx,s3+.233*k,s*1.771*kz],[-1.696*kx,s3+.233*k,s*1.771*kz],
+        [-.86*kx,s3+.233*k,s*1.721*kz],[-.284*kx,s3+.233*k,s*1.14*kz]],.026*k,.287*k);
+    });
+    crewHatch(b,kit,frame([-.983*kx,s3,.732*kz],[0,1,0]),.281*k,fine);
+    director(b, kit, -.944 * kx, s3, -.598 * kz, .397 * k);
   }
   // Two low side galleries support medium weapons, radar or ventilation.
   for (const [x, z] of TW) {
