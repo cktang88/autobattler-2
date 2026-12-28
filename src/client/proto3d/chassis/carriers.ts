@@ -17,7 +17,7 @@ import type { Bld } from '../geo.ts';
 import type { Kit } from '../materials.ts';
 import { registerChassis, type ChassisCtx, type ChassisOut, type MountSpec } from './registry.ts';
 import { block, both, collar } from './shapes.ts';
-import { frustum, ngon } from './tanks-kit.ts';
+import { frustum, ngon, place, XBld } from './tanks-kit.ts';
 import { exhaustBox, fineFor, frame, piston, recessPanel } from './hs-kit.ts';
 import { weldedPlate, applique, sight, radiator } from './vehicle-fittings.ts';
 import { hose, handrail } from './hs-kit.ts';
@@ -316,19 +316,23 @@ function bastion(c: ChassisCtx): ChassisOut {
   const sX = -0.8 * kx, sZ = 0.44 * kz, sR = 0.19 * k, sTop = seatY + 0.26 * k;
   block(b, kit.armor2, sX + 0.02 * k, pY - 0.02 * k, 0, 0.5 * k, 2 * sZ + 0.3 * k, 0.14 * k, { top: [0.9, 0.94], ch: 0.07 * k, bev: 0.02 * k });
   both((s) => {
+    // Cant each coolant tower outward around its forward coupling.
+    // Intake, radiator doors and rails all travel with the heat exchanger.
+    const b = new XBld(c.b, place(sX-.301*k,0,s*(sZ+.308*k),s*.484)
+      .multiply(place(-sX,0,-s*sZ)));
     // Deep vertical coolant packs with removable radiator doors.
     // The rear support reaches from the track rail to the chest.
     const root: V3 = [sX,pY,s*sZ], scale: V3 = [k,k,s*k], top = (sTop-pY)/k;
     weldedPlate(b, kit.mech, root, scale, [
-      [-.223,.055,top-.091,.174],[-.132,.041,top-.031,.221],[.211,.006,top-.046,.219],
+      [-.367,.185,top-.191,.131],[-.132,.041,top-.031,.221],[.211,.006,top-.046,.219],
       [.466,.013,.728,.151,.127],[.728,.059,.419,.118,.173],
     ]);
     weldedPlate(b, kit.armor2, root, scale, [
-      [-.239,.212,top-.048,.157],[-.174,.157,top,.234],[.214,.149,top,.223],
+      [-.388,.303,top-.15,.149],[-.174,.157,top,.234],[.214,.149,top,.223],
       [.39,.155,top-.16,.162,.075],[.472,.245,.674,.099,.097],
     ]);
     grille(b, kit, frame([sX+.012*k,sTop,s*sZ],[0,1,0]), .348*k,.301*k,.038*k,7);
-    grille(b, kit, frame([sX-.23*k, pY+.542*k, s*sZ],[-1,0,0],[0,1,0]), .47*k,.3*k,.043*k,7);
+    grille(b, kit, frame([sX-.367*k, pY+.542*k, s*sZ],[-1,0,0],[0,1,0]), .47*k,.3*k,.043*k,7);
     piston(b,kit,[sX-.13*k,pY+.212*k,s*(sZ+.201*k)],
       [sX+.262*k,sTop-.21*k,s*(sZ+.227*k)],.038*k,.62,fine);
     handrail(b,kit,[[sX-.137*k,sTop,s*(sZ+.161*k)],[sX+.181*k,sTop,s*(sZ+.161*k)]],.011*k,.037*k);
@@ -338,8 +342,10 @@ function bastion(c: ChassisCtx): ChassisOut {
   block(b, kit.shell, sX + 0.03 * k, bH - 0.005, 0, 0.26 * k, 2 * sZ - sR * 2.1, 0.05 * k, { top: [0.86, 0.86], ch: 0.04 * k, bev: 0.015 * k });
   radiator(b, kit, [sX + 0.03 * k, bH + 0.044 * k, 0], 0.103 * k);
   both((s) => {
-    hose(b, kit, [sX, pY + 0.27 * k, s * sZ], [hx - 0.23 * k, pyC - 0.09 * k, s * pz], 0.038 * k, 0.142 * k, 6);
-    hose(b, kit, [sX, pY + 0.39 * k, s * sZ], [hx - 0.28 * k, pyC + 0.018 * k, s * pz], 0.025 * k, 0.135 * k, 6, kit.joint);
+    const socket: V3 = [sX-.266*k,pY+.27*k,s*(sZ+.244*k)];
+    piston(b,kit,[sX+.245*k,pY+.079*k,s*.511*k],socket,.066*k,.62,fine);
+    hose(b, kit, socket, [hx - 0.23 * k, pyC - 0.09 * k, s * pz], 0.038 * k, 0.142 * k, 6);
+    hose(b, kit, [socket[0],pY+.39*k,socket[2]], [hx - 0.28 * k, pyC + 0.018 * k, s * pz], 0.025 * k, 0.135 * k, 6, kit.joint);
   });
   // spine: dark beam from the bridge into the chest's back
   b.g(bevBox(0.16 * k, 0.12 * k, hx - cL * 0.4 - sX, 0.02 * k), kit.mech, mtx([(sX + hx - cL * 0.4) / 2, bH - 0.1 * k, 0], [0, Math.PI / 2, 0]));
