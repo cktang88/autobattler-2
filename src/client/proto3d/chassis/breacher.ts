@@ -3,7 +3,7 @@
 // Dimensions are in cells for the 3 x 2 chassis, relative to the track tops.
 import { geoDetail, type V3, type MatLike } from '../geo.ts';
 import type { ChassisCtx, ChassisOut } from './registry.ts';
-import { armorPlate, cableBundle, cagedLamp, frame, handrail, jointDrum, piston,
+import { at as onFace, armorPlate, cableBundle, cagedLamp, frame, handrail, jointDrum, piston,
   rectP, smokeLaunchers, towHooks, trapP } from './hs-kit.ts';
 import { grille } from './hs-kit-vehicles.ts';
 import { beam, block, both, collar } from './shapes.ts';
@@ -52,7 +52,10 @@ function plough(c: ChassisCtx, deck: number, side: number, fine: boolean): void 
       b.cyl(kit.fitting,.014,.014,.014,p(v,.114,.089),'x',6);
     }
   }
-  const a = p(.7,.17,-.089), d = p(.7,.866,-.106);
+  // Vertical hinge axis sits in a bracket on the convex back of the blade.
+  const a = p(.7,.17,-.178), end = p(.7,.866,-.178);
+  const d: V3 = [a[0],end[1],a[2]];
+  for (const f of [.208,.795]) beam(b,kit.mech,[a[0],p(.7,f)[1],a[2]],p(.7,f,-.04),.139,.086);
   b.strut(kit.joint,a,d,.053,.053,14);
   if (fine) for (const f of [.25,.52,.776]) {
     b.cyl(kit.mech,.067,.067,.061,[a[0],a[1]+(d[1]-a[1])*f,a[2]],'y',12);
@@ -87,17 +90,28 @@ function trackGuard(c: ChassisCtx, y: number, side: number, fine: boolean): void
     const F = frame(at(x,(top+bot)/2,1.425),[0,.23,side],[1,0,0]);
     armorPlate(b,kit,kit.armor,F,trapP(l,top-bot-.057,top-bot,.064),.09,
       {standoff:.044,gap:.032,taper:.86});
-    const pin = at(x,top-.041,1.497);
+    const pin = onFace(F,0,.122,-side*((top-bot)*.5-.062));
+    // Each hinge is fixed to the skirt by a saddle and retaining ears.
+    b.box(kit.mech,l*.51,.089,.163,x,pin[1]+.011,pin[2]-side*.061,.014);
     b.cylb(kit.mech,.046,l*.581,.008,[pin[0]-l*.29,pin[1],pin[2]],'x',12);
     if (fine) {
       b.cylb(kit.joint,.027,l*.788,.005,[pin[0]-l*.394,pin[1],pin[2]],'x',10);
-      for (const dx of [-1,1]) b.cyl(kit.joint,.019,.019,.04,at(x+dx*l*.301,bot+.086,1.593),'z',6);
+      for (const dx of [-1,1]) {
+        b.cyl(kit.joint,.016,.019,.024,onFace(F,dx*l*.266,.137,side*((top-bot)*.5-.137)),'z',6);
+        b.box(kit.joint,.042,.108,.105,x+l*.333*dx,pin[1],pin[2]-.021*side,.011);
+      }
     }
   }
   // Sloping glacis plates break independently across the shoulder.
   for (const [x,h,a,len] of [[-.34,.692,.07,.387],[.104,.647,.26,.44],[.496,.537,.36,.31]]) {
     const F = frame(at(x,h,1.163),[a,1,side*.273],[1,-a,0]);
     armorPlate(b,kit,kit.armor,F,trapP(len,.475,.511,.053),.092,{standoff:.019,gap:.021});
+    if (fine && x<.3) {
+      const a = onFace(F,0,.144,-.092), d = onFace(F,0,.144,.092);
+      b.strut(kit.joint,a,d,.012);
+      b.strut(kit.mech,a,onFace(F,0,.107,-.092),.015);
+      b.strut(kit.mech,d,onFace(F,0,.107,.092),.015);
+    }
   }
   // The optic sits in a recessed slot above the work lamps. The smoke
   // bank faces off-axis, outside the gun's projected firing lane.
@@ -112,7 +126,9 @@ function trackGuard(c: ChassisCtx, y: number, side: number, fine: boolean): void
     [-1.312,.103,.438,.208,.969],[-1.138,.077,.654,.366,1.026],
     [-.766,.067,.671,.368,1.033],[-.49,.209,.619,.255,1.067]]);
   radiator(b,kit,at(-.917,.661,1.04),.259);
-  grille(b,kit,frame(at(-1.235,.367,1.046),[-1,.349,0],[0,0,1]),.473,.223,.072,6);
+  grille(b,kit,frame(at(-1.306,.321,.984),[-1,0,0],[0,0,1]),.436,.218,.047,5);
+  block(b,kit.mech,-1.271,y+.173,side*.984,.163,.406,.064,{ch:.014,bev:.009});
+  b.box(kit.hot,.019,.025,.17,-1.356,y+.205,side*1.043,.004);
   if (fine) {
     handrail(b,kit,[at(-1.19,.674,1.281),at(-1.049,.757,1.337),at(-.676,.757,1.337)],.016,.222);
     towHooks(b,kit,frame(at(-1.275,.12,.964),[-1,0,0],[0,0,1]),.183,.087);
@@ -142,6 +158,22 @@ export function riot(c: ChassisCtx): ChassisOut {
       rectP(.438,.379,.043),.076,{standoff:.03,gap:.026});
     // Serrated baffle shields the air outlet from debris kicked up by the tracks.
     grille(b,kit,frame([-1.157,y+.534,side*.317],[-.719,1,0],[0,0,1]),.54,.298,.069,7);
+  });
+  // Recovery winch sits low between the towing eyes. Rollers guide
+  // the line away from the stepped exhaust bank and the tracks.
+  const drum: V3 = [-1.318,y+.218,0];
+  b.cyl(kit.mech,.116,.116,.696,drum,'z',16);
+  b.cyl(kit.joint,.093,.093,.52,[-1.368,y+.216,0],'z',16);
+  both(s=>{
+    const z = s*.366;
+    block(b,kit.armor2,-1.308,y+.049,z,.348,.153,.309,
+      {top:[.85,.93],shift:[.025,0],ch:.041,bev:.012});
+    b.cyl(kit.joint,.045,.045,.269,[-1.456,y+.211,z*.756],'y',12);
+    b.cyl(kit.steel,.031,.031,.563,[-1.456,y+.213+s*.101,0],'z',12);
+    if (fine) {
+      b.cyl(kit.mech,.083,.086,.197,[-1.347,y+.217,z],'z',14);
+      for (let i=1;i<6;i++) b.cyl(kit.steel,.095,.095,.018,[-1.369,y+.215,s*i*.039],'z',10);
+    }
   });
   sight(b,kit,[.567,y+.609,0],.334,kit.armor2);
   // The lower race is keyed to the frame. The upper saddle belongs to
