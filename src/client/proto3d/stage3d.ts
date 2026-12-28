@@ -120,6 +120,55 @@ export interface Post {
   render(): void;
 }
 
+// Keep the existing five-level bloom pyramid. The extraction and lens response
+// run at half resolution, before tone mapping, without another fullscreen pass.
+function fitLens(bloom: UnrealBloomPass) {
+  bloom.materialHighPassFilter.fragmentShader = /* glsl */ `
+    varying vec2 vUv;
+    uniform sampler2D tDiffuse;
+    uniform float luminosityThreshold;
+    void main() {
+      // A quadratic shoulder admits dimmer wisps without a hard on/off edge
+      // when a tracer crosses the threshold. Preserve saturated blue arcs.
+      vec3 c = clamp(texture2D(tDiffuse, vUv).rgb, 0.0, 128.0);
+      float peak = max(c.r, max(c.g, c.b));
+      float energy = mix(dot(c, vec3(0.2126,0.7152,0.0722)), peak, 0.38);
+      float knee = 0.48 * luminosityThreshold;
+      float hot = energy - luminosityThreshold;
+      float ramp = clamp(hot + knee, 0.0, 2.0 * knee);
+      float spill = max(hot, ramp * ramp / max(4.0 * knee, 0.001));
+      // Bright cores remain in the main image. Limit their scattered
+      // energy so overlapping blasts don't wash out an entire formation.
+      vec3 light = c * (spill / max(energy, 0.001)) / (1.0 + peak * 0.042);
+      gl_FragColor = vec4(light, 1.0);
+    }`;
+  bloom.compositeMaterial.fragmentShader = /* glsl */ `
+    varying vec2 vUv;
+    uniform sampler2D blurTexture1, blurTexture2, blurTexture3, blurTexture4, blurTexture5;
+    uniform float bloomStrength, bloomRadius;
+    vec3 pairAt(sampler2D layer, float x) {
+      vec2 delta = vec2(x, 0.0);
+      return texture2D(layer, vUv - delta).rgb + texture2D(layer, vUv + delta).rgb;
+    }
+    void main() {
+      vec3 core = texture2D(blurTexture1, vUv).rgb;
+      vec3 spill = texture2D(blurTexture2, vUv).rgb;
+      vec3 halo = texture2D(blurTexture3, vUv).rgb;
+      vec3 veil = texture2D(blurTexture4, vUv).rgb * 0.65 + texture2D(blurTexture5, vUv).rgb * 0.35;
+      // Short horizontal lens scatter sampled from progressively wider
+      // kernels. Each tap overlaps its neighbours, including at high DPI.
+      float dx = 1.0 / float(textureSize(blurTexture1, 0).x);
+      vec3 streak = pairAt(blurTexture1, dx * 3.0) * 0.26
+                  + pairAt(blurTexture2, dx * 9.0) * 0.16
+                  + pairAt(blurTexture2, dx * 18.0) * 0.08;
+      vec3 nearGlow = core * 0.61 + spill * 0.39;
+      vec3 farGlow = halo * 0.7 + veil * 0.3;
+      vec3 glow = mix(nearGlow, farGlow, 0.58 * bloomRadius);
+      vec3 c = bloomStrength * (4.0 * glow + vec3(0.92, 1.04, 1.18) * streak);
+      gl_FragColor = vec4(c, max(c.r, max(c.g, c.b)));
+    }`;
+}
+
 const GradeShader = {
   uniforms: { tDiffuse: { value: null as THREE.Texture | null }, vig: { value: 0.22 } },
   vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
@@ -128,6 +177,16 @@ const GradeShader = {
     float hash(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
     void main(){
       vec3 c = texture2D(tDiffuse, vUv).rgb;
+      // Recover medium contrast etched detail lost to the MSAA resolve
+      // without drawing a dark fringe around white-hot projectiles.
+      vec2 px = 1.0 / vec2(textureSize(tDiffuse, 0));
+      vec3 mean = (texture2D(tDiffuse, vUv + vec2(px.x,0)).rgb
+                 + texture2D(tDiffuse, vUv - vec2(px.x,0)).rgb
+                 + texture2D(tDiffuse, vUv + vec2(0,px.y)).rgb
+                 + texture2D(tDiffuse, vUv - vec2(0,px.y)).rgb) * 0.25;
+      vec3 detail = c - mean;
+      float sharp = 0.32 * (1.0 - smoothstep(0.09, 0.29, length(detail)));
+      c = clamp(c + sharp * detail, 0.0, 1.0);
       float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
       // gentle contrast S-curve + split tone (cool shadows, warm highlights). No saturation boost: the units wear
       // muted military paint and only markings / lights carry full chroma (a boost turns the paint back into toy plastic)
@@ -154,6 +213,7 @@ export function setupPost(renderer: THREE.WebGLRenderer, scene: THREE.Scene, cam
   }
   if (o.bloom !== false) {
     bloom = new UnrealBloomPass(new THREE.Vector2(w, h), 0.28, 0.45, 1.25); // high threshold: only true emissives bloom
+    fitLens(bloom);
     composer.addPass(bloom);
   }
   composer.addPass(new OutputPass());

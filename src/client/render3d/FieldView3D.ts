@@ -972,7 +972,7 @@ export class FieldView3D implements BattleView {
     this.renderer.shadowMap.needsUpdate = q.shadow;
     const hdr = lerp(0.35, 1, clamp(this.flashScale, 0, 1));
     this.fx.hdr = hdr;
-    this.renderer.toneMappingExposure = 1 + this.fx.flashA * 0.5 * clamp(this.flashScale, 0, 1);
+    this.renderer.toneMappingExposure = 1 + this.fx.flashA * 0.16 * clamp(this.flashScale, 0, 1);
     this.renderer.info.reset();
     if (q.direct) this.renderer.render(this.scene, this.camera);
     else {
