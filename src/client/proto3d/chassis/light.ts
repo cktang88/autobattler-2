@@ -2,8 +2,7 @@
 // belly inside the running gear, a faceted armour hull on top (flat deck, sharp shoulders, sloped glacis), separate
 // thick plates on shadow gaps, functional parts in named slots and 2-3 one-sided features per hull. Size-1 hulls are
 // ~20 px in game, so they carry a strong silhouette and a few bold functional parts, no tertiary detail (fineFor).
-//   scout    (wedge)    recon car: low arrowhead hull on four wheels, telescopic sensor mast (right rear), driver's
-//                       visor + periscopes (left), whip antenna (left), spare wheel on the rear plate
+//   scout    (wedge)    recon car: V-bottom tub, raised weapon deck, four independent wheel guards, forward sensor brow
 //   raider   (box)      armoured gun truck: raised fighting casemate carrying the twin guns, open cargo bed behind with
 //                       a roll bar, spare wheel, jerry cans and tarp, bull bar on the nose, exhaust stack (right)
 //   carriage (carriage) self-propelled field gun: cradle on the axle, faceted gun shield (sight box left), equilibrator
@@ -18,17 +17,17 @@
 
 import * as THREE from 'three';
 import type { P2, V3 } from '../geo.ts';
-import { bevBox, Bld, mtx, slabGeo, strutGeo } from '../geo.ts';
+import { geoDetail, bevBox, Bld, mtx, slabGeo, strutGeo } from '../geo.ts';
 import { atlasUV, type Kit, type MatLike } from '../materials.ts';
 import { registerChassis, type ChassisCtx, type ChassisOut, type MountSpec } from './registry.ts';
-import { castShell, sight } from './vehicle-fittings.ts';
+import { sight, weldedPlate } from './vehicle-fittings.ts';
 import { beam, block, both } from './shapes.ts';
 import {
   antenna, armorPlate, cagedLamp, plateStack, crewHatch, exhaustBox, fineFor, frame, hose, jerryCans, piston, recessPanel, rectP, smokeLaunchers,
   stowBox, sub, towHooks,
 } from './hs-kit.ts';
 import {
-  bullBar, dish, facePlate, grille, facetHull, periscopes, ringSeat, sensorMast, spade, spareWheel, wheelArch, type FSt,
+  bullBar, dish, facePlate, grille, facetHull, periscopes, ringSeat, spade, spareWheel, type FSt,
 } from './hs-kit-vehicles.ts';
 
 /** cheap unbevelled box (12 tris) for small parts: lamps, strips, accents, brackets */
@@ -49,8 +48,6 @@ const UP: V3 = [0, 1, 0], ZA: V3 = [0, 0, 1], XA: V3 = [1, 0, 0];
 
 /** wheel radius / track for the 'wheels' mobility (mirrors mobility/wheels.ts wheelDims) */
 const wheelR = (S: number) => 0.08 + 0.05 * S;
-/** the scout's front axle runs a narrower track (mobility/wheels.ts): the arrowhead plan reads even at 20 px */
-const WEDGE_FRONT_TRACK = 0.78;
 
 /** mudguards over the axles a 'wheels' mobility will put under this hull: a flat fender from the hull side out over
  *  the tyre with a sloped front lip (plain boxes: these hulls are small) */
@@ -67,90 +64,87 @@ function arches(c: ChassisCtx, xs: number[], mat?: MatLike, track: number[] = []
   }));
 }
 
-// ---- scout: recon car ------------------------------------------------------------------------------------------------
+// Scout. Four independent wheel stations flank a V-bottom hull. The compact
+// remote weapon station traverses over the sight brow and powerpack roof.
 function scout(c: ChassisCtx): ChassisOut {
   const { b, kit, L, W, stance } = c;
-  const y0 = stance.y0;
-  const X = (f: number) => f * L, Z = (f: number) => f * W;
-  keel(c, L * 0.5, -L * 0.05);
-  // Inset armoured capsule high at the engine and tapering into the brush guard. The swept
-  // gun deck rides above the half-shafts, with an open waist between the front and rear fenders.
-  facetHull(c, kit.mech, [[X(-0.44), 0, 0.01, 0.05, 0.06, Z(0.204), Z(0.24), Z(0.24)], [X(0.46), 0.03, 0.035, 0.05, 0.06, Z(0.096), Z(0.132), Z(0.132)]]);
-  const st: FSt[] = [
-    [X(-0.503), 0.05, 0.071, 0.135, 0.155, Z(0.169), Z(0.246), Z(0.196)],
-    [X(-0.37), 0.016, 0.052, 0.163, 0.207, Z(0.204), Z(0.314), Z(0.241)],
-    [X(-0.15), 0.01, 0.071, 0.175, 0.228, Z(0.183), Z(0.29), Z(0.225)],
-    [X(0.104), 0.029, 0.061, 0.167, 0.216, Z(0.17), Z(0.27), Z(0.195)],
-    [X(0.335), 0.044, 0.056, 0.094, 0.129, Z(0.147), Z(0.19), Z(0.119)],
-    [X(0.526), 0.042, 0.05, 0.06, 0.069, Z(0.102), Z(0.136), Z(0.075)],
-  ];
-  const H = facetHull(c, kit.armor, st);
-  const dk = (x: number, z = 0) => Math.max(y0, H.deck(x, z));
-  // upper glacis plate on a shadow gap, driver's visor + two periscopes on its left half (asymmetric)
-  facePlate(b, kit, kit.armor2, [X(0.3), dk(X(0.3)), 0], [X(0.07), dk(X(0.07)), 0], ZA, Z(0.38), 0.012, UP, { standoff: 0.004, gap: 0.008, fill: 0.86 });
-  b.g(new THREE.BoxGeometry(0.05, 0.03, Z(0.12)), kit.armor2, mtx([X(0.16), dk(X(0.16)) + 0.012, -Z(0.12)], [0, 0, 0.2]));
-  periscopes(b, kit, X(0.185), dk(X(0.16)) + 0.012, -Z(0.12), 2, 0.022);
-  // engine louvres on the rear deck, spare wheel on the rear plate, tow eye
-  grille(b, kit, frame([X(-0.38), dk(X(-0.38)), Z(0.02)], UP), X(0.13), Z(0.22), 0.012, 3);
-  spareWheel(b, kit, [X(-0.48) - 0.028, y0 + 0.085, -Z(0.05)], '-x', 0.075, 0.045);
-  // recon signature: telescopic sensor mast (right rear) + whip antenna (left rear)
-  sensorMast(b, kit, [X(-0.28), dk(X(-0.28)), Z(0.16)], 0.3, 0.011, 0.2);
-  antenna(b, kit, X(-0.42), dk(X(-0.42)), -Z(0.18), 0.42, 0.0045, [-0.18, 0, 0]);
-  // Low reconnaissance prow with a faceted brush guard. Sweep its flanks back over the steering hubs.
-  const brow = y0 + 0.065;
-  block(b, kit.mech, X(0.398), brow - 0.04, 0, X(0.266), Z(0.38), 0.052, { ch: 0.049, bot: 0.009 });
-  bullBar(b, kit, X(0.523), brow - 0.02, 0, Z(0.278), 0.079, 0.009);
-  both((s) => {
-    const z = s * Z(0.206);
-    const knuckle: V3 = [X(0.495), brow - 0.015, z];
-    const seat: V3 = [X(0.184), y0 + 0.097, s * Z(0.278)];
-    beam(b, kit.armor2, seat, knuckle, 0.079, 0.071);
-    beam(b, kit.shell, [seat[0], seat[1] + 0.032, seat[2]], [X(0.44), brow + 0.032, z], 0.069, 0.028);
-    block(b, kit.armor, X(0.398), brow - 0.008, z, 0.147, 0.118, 0.061, { top: [0.62, 0.81], shift: [-0.019, -s * 0.008], ch: 0.019 });
-    cbox(b, kit.lamp, 0.018, 0.019, 0.05, X(0.474), brow + 0.009, z);
-    // The roll bars terminate on outboard mounting blocks, leaving a clear traverse path.
-    const rear: V3 = [X(-0.241), y0 + 0.137, s * Z(0.302)];
-    const front: V3 = [X(0.105), y0 + 0.139, s * Z(0.302)];
-    for (const a of [rear, front]) block(b, kit.armor2, a[0], a[1] - 0.045, a[2], 0.079, 0.085, 0.057);
-    b.g(strutGeo(rear, front, 0.013, 0.013, 8), kit.joint);
-    b.g(strutGeo(front, seat, 0.013, 0.011, 8), kit.joint);
-  });
-  b.cyl(kit.joint, 0.012, 0.012, 0.06, [X(-0.4), y0 + 0.08, -Z(0.37)], 'x', 6);
-  cbox(b, kit.accent, X(0.1), 0.004, Z(0.04), X(-0.06), dk(X(-0.06), Z(0.19)) + 0.002, Z(0.19));
-  both((s) => {
-    const archY = Math.max(stance.yt, y0 + 0.139);
-    const root: V3 = [0, archY, 0], scale: V3 = [L, 1, s * W];
-    // Thin articulated wheel arches free the tyre shoulders. The split
-    // between the axles exposes the side sill and the jacking points.
-    const crest = archY + 0.076;
-    const tread = (fore: boolean) => {
-      const axis = fore ? 0.31 : -0.31, z = fore ? 0.378 : 0.435;
-      const y = crest - (fore ? 0.017 : 0);
-      const stations: [number, number, number, number, number][] = [
-        [-0.191,-0.091,-0.059,0.049,z-0.044],[-0.121,-0.012,0.021,0.076,z],
-        [-0.058,0.008,0.037,0.079,z],[0.076,0.005,0.032,0.077,z],
-        [0.151,-0.045,-0.012,0.068,z-0.012],[0.186,-0.087,-0.054,0.041,z-0.027],
-      ];
-      castShell(b, kit.armor2, [X(axis), y, 0], scale, stations, 4);
-      for (const f of [-0.096,0.078]) {
-        const x = X(axis+f);
-        beam(b, kit.joint, [x,y0+0.054,s*Z(0.218)], [x,y+0.008,s*Z(z-0.037)], 0.039,0.024);
+  const y = Math.max(stance.y0, stance.yt - 0.17);
+  const x = (f: number) => f * L, z = (f: number) => f * W;
+  keel(c, x(.57), x(-.04));
+  // Protected tub runs down to the suspension crossmembers even with a
+  // tall track option. Sloped lower chines expose the wheel articulation.
+  facetHull(c, kit.mech, [
+    [x(-.49),.042,.075,.147,.17,z(.17),z(.25),z(.22)],
+    [x(-.26),0,.064,.17,.2,z(.155),z(.28),z(.236)],
+    [x(.25),.011,.068,.156,.21,z(.144),z(.26),z(.212)],
+    [x(.54),.078,.097,.136,.15,z(.138),z(.188),z(.172)],
+  ]);
+  const origin: V3 = [0,y,0], scale: V3 = [L,1,W];
+  weldedPlate(b,kit.armor,origin,scale,[
+    [-.518,.118,.234,.195],[-.42,.099,.277,.306],[-.26,.088,.291,.319],
+    [-.181,.065,.321,.322],[.078,.058,.321,.32],[.174,.072,.297,.295],
+    [.382,.086,.214,.272],[.543,.127,.16,.193],
+  ]);
+  // Recessed camera array under a sloped ballistic cover, with the
+  // projecting headlamps protected behind a folded bumper.
+  weldedPlate(b,kit.armor2,origin,scale,[
+    [.134,.248,.31,.148],[.22,.238,.292,.189],[.39,.203,.224,.164],[.431,.193,.211,.143],
+  ]);
+  sight(b,kit,[x(.421),y+.164,0],.132,kit.armor);
+  block(b,kit.mech,x(.487),y+.069,0,x(.184),z(.552),.079,
+    { ch:.046, top:[.89,.93], shift:[-.013,0], bot:.023, bev:.007 });
+  grille(b,kit,frame([x(.576),y+.111,0],[1,.23,0],ZA),z(.215),.052,.009,3);
+  towHooks(b,kit,frame([x(.578),y+.101,0],XA,ZA),z(.341),.016);
+  both(s => {
+    const mirror: V3 = [L,1,s*W];
+    // Stepped sill ties both wheel pods to the armored cell. The first
+    // underside break of each fender clears the outer tread at full lock.
+    weldedPlate(b,kit.armor2,origin,mirror,[
+      [-.455,.19,.227,.058,.271],[-.275,.147,.27,.097,.273],
+      [-.129,.073,.276,.078,.308],[.129,.075,.249,.078,.302],
+      [.331,.17,.232,.066,.249],[.509,.116,.169,.058,.231],
+    ]);
+    for (const a of [-.31,.31]) {
+      const zc = a<0 ? .431 : .384;
+      weldedPlate(b,kit.armor,[x(a),y,0],mirror,[
+        [-.189,.111,.139,.069,zc-.047],[-.14,.174,.207,.091,zc-.015],
+        [-.072,.211,.246,.099,zc],[.062,.209,.237,.097,zc],
+        [.142,.163,.193,.086,zc-.011],[.199,.093,.129,.062,zc-.061],
+      ]);
+      // Outer flange and two bolt-on supports, separate from the tyre.
+      for (const f of [-.098,.087]) {
+        const X=x(a+f);
+        beam(b,kit.joint,[X,y+.104,s*z(.216)], [X,y+.211,s*z(zc-.032)],.033,.026);
+        if (geoDetail()>=1) b.cyl(kit.joint,.009,.01,.012,[X,y+.211,s*z(zc+.041)],'y',6);
       }
-    };
-    tread(true);
-    tread(false);
-    beam(b, kit.mech, [X(-0.31),y0+0.041,s*Z(0.306)], [X(0.256),y0+0.041,s*Z(0.244)], 0.084,0.091);
-    castShell(b,kit.armor,root,scale,[
-      [-0.474,-0.066,0.004,0.079,0.265],[-0.281,-0.054,0.087,0.106,0.278],
-      [-0.155,-0.044,0.101,0.107,0.251],[0.048,-0.046,0.074,0.09,0.219],
-      [0.285,-0.101,0.005,0.071,0.201],[0.476,-0.124,-0.077,0.038,0.174],
-    ],3.8);
-    b.strut(kit.joint,[X(-0.149),y0+0.046,s*Z(0.362)],[X(0.132),y0+0.054,s*Z(0.292)],0.012,0.012,8);
-    grille(b,kit,frame([X(-0.255),archY+0.087,s*Z(0.277)],UP),X(0.107),Z(0.085),0.01,4);
+    }
+    block(b,kit.armor,x(.48),y+.126,s*z(.235),x(.136),z(.121),.064,
+      {ch:.017,top:[.52,.73],shift:[-.025,-s*.009],bev:.004});
+    cbox(b,kit.joint,.019,.032,z(.081),x(.539),y+.147,s*z(.238));
+    cbox(b,kit.lamp,.01,.015,z(.049),x(.551),y+.147,s*z(.238));
+    // Flank cassette above the jack point and rear cooling duct.
+    const flank = frame([x(-.012),y+.166,s*z(.382)],[0,.11,s],XA);
+    armorPlate(b,kit,kit.armor,flank,rectP(x(.237),.104,.022),.015,
+      {standoff:.004,gap:.008});
+    grille(b,kit,frame([x(-.352),y+.272,s*z(.214)],[0,1,s*.23],XA),x(.165),z(.081),.014,5);
+    b.strut(kit.joint,[x(-.124),y+.077,s*z(.362)],[x(.114),y+.082,s*z(.361)],.013,.013,8);
   });
+  // Frontal splinter rails and their two bolted cross-pins protect
+  // the camera cable duct on the glacis.
+  both(s => {
+    const A: V3 = [x(.172),y+.296,s*z(.155)], B: V3 = [x(.378),y+.224,s*z(.141)];
+    beam(b,kit.joint,A,B,.026,.019);
+    for (const p of [A,B]) b.cyl(kit.steel,.008,.007,.007,[p[0],p[1]+.008,p[2]],'y',6);
+  });
+  // Engine service door and two concealed exhaust mouths under its lip.
+  grille(b,kit,frame([x(-.37),y+.284,0],[-.12,1,0],XA),x(.154),z(.262),.017,6);
+  both(s => b.cylb(kit.joint,.031,.059,.006,[x(-.48),y+.177,s*z(.133)],'-x',12));
+  antenna(b,kit,x(-.429),y+.248,-z(.243),.282,.005,[-.39,0,0]);
+  const deck = y+.321;
   return {
-    deckAt: H.deck, top: dk(0) + 0.03, custom: true, dressed: true,
-    seat: (m) => ({ y: ringSeat(b, kit, m, dk(m.x, m.z), 0.022, 12), socket: true }),
+    deckAt: (u,v) => Math.abs(u)<x(.218) && Math.abs(v)<z(.22) ? deck : -1,
+    top: deck+.05, custom:true, dressed:true,
+    seat: m => ({y:ringSeat(b,kit,{...m,r:Math.min(m.r,.225)},deck,.038,24,kit.armor2),socket:true}),
   };
 }
 
@@ -249,7 +243,7 @@ function carriage(c: ChassisCtx): ChassisOut {
     beam(b, kit.armor2, h0, e, 0.15 * k, 0.13 * k);
     // armour cap along the trail top, bright lift handle near the end
     beam(b, kit.armor, [h0[0] - 0.06 * k, h0[1] + 0.075 * k, h0[2] + s * 0.02 * k], [e[0] + 0.12 * k, e[1] + 0.07 * k, e[2] - s * 0.04 * k], 0.1 * k, 0.03 * k);
-    pbox(b, kit.glow, 0.26 * k, 0.018 * k, 0.012 * k, (h0[0] + e[0]) / 2, (h0[1] + e[1]) / 2 + 0.01 * k, (h0[2] + e[2]) / 2 + s * 0.068 * k, [0, Math.atan2(e[2] - h0[2], e[0] - h0[0]) * -1 + Math.PI, 0]);
+    pbox(b, kit.joint, 0.26 * k, 0.018 * k, 0.012 * k, (h0[0] + e[0]) / 2, (h0[1] + e[1]) / 2 + 0.01 * k, (h0[2] + e[2]) / 2 + s * 0.068 * k, [0, Math.atan2(e[2] - h0[2], e[0] - h0[0]) * -1 + Math.PI, 0]);
     // Telescoping trail lock and its locking pin on the outside of the trail.
     const pin: V3 = [e[0] + 0.155 * k, e[1] + 0.076 * k, e[2] - s * 0.081 * k];
     piston(b, kit, [h0[0] - 0.046 * k, h0[1] + 0.081 * k, h0[2] + s * 0.095 * k], pin, 0.03 * k, 0.56, false);
@@ -258,10 +252,10 @@ function carriage(c: ChassisCtx): ChassisOut {
     spade(b, kit, new THREE.Matrix4().makeRotationY(Math.PI / 2).multiply(new THREE.Matrix4().makeRotationX(-0.35)).setPosition(e[0] - 0.04 * k, e[1] + 0.06 * k, e[2]), 0.32 * k, 0.22 * k, 0.03 * k, kit.armor2);
     b.cylb(kit.joint, 0.04 * k, 0.24 * k, 0.006 * k, [e[0] - 0.02 * k, e[1] + 0.04 * k, e[2] - 0.12 * k], 'z', 8);
   });
-  // power pack between the trails (the gun drives itself): dark block, glowing vents, an exhaust out the back
+  // Auxiliary drive between the trails
   const pp = -0.5 * k;
   block(b, kit.mech, pp, Math.max(0.05 * k, ay - 0.1 * k), 0, 0.36 * k, 0.3 * k, 0.2 * k, { top: [0.9, 0.85], ch: 0.05 * k, bev: 0.012 * k });
-  pbox(b, kit.plasma, 0.2 * k, 0.012 * k, 0.2 * k, pp, Math.max(0.05 * k, ay - 0.1 * k) + 0.205 * k, 0);
+  grille(b, kit, frame([pp, Math.max(.05*k, ay-.1*k)+.2*k, 0],UP),.23*k,.23*k,.021*k,5);
   b.cyl(kit.hot, 0.025 * k, 0.025 * k, 0.01 * k, [pp - 0.185 * k, ay, 0.06 * k], '-x', 8);
   arches(c, []);
 
@@ -286,29 +280,29 @@ function carriage(c: ChassisCtx): ChassisOut {
       t.cylb(kit.metal,0.074*k,0.034*k,0.01*k,[hp[0],hp[1],s*0.719*k],s>0?'z':'-z',12);
       // equilibrator ram from the top carriage up to the cheek head
       piston(t, kit, [-0.36 * k, 0.12 * k, s * 0.5 * k], [-0.08 * k, 0.5 * k, s * 0.53 * k], 0.03 * k, 0.55, S >= 2);
-      // Folded blast deflectors rake back to the axle instead of a
-      // vertical wall across the sight line. Each sits on two stays.
+      // Independent blast plates break around the sight and cradle.
+      // The open throat also gives a small-calibre refit a clear silhouette.
       const scale: V3 = [k,k,s*k];
-      castShell(t,kit.armor2,[0,0,0],scale,[
-        [0.101,-0.094,0.123,0.067,0.839],[0.343,-0.117,0.338,0.126,0.745],
-        [0.533,-0.083,0.378,0.141,0.608],[0.702,0.022,0.26,0.089,0.439],
-        [0.813,0.071,0.128,0.032,0.302],
-      ],3.9);
-      castShell(t,kit.armor,[0,0,0],scale,[
-        [0.282,0.036,0.167,0.012,0.896],[0.411,0.014,0.272,0.057,0.832],
-        [0.562,0.056,0.261,0.054,0.708],[0.72,0.112,0.181,0.026,0.498],
+      weldedPlate(t,kit.armor2,[0,0,0],scale,[
+        [.074,-.021,.134,.063,.778],[.311,-.068,.404,.088,.722],
+        [.423,-.036,.44,.102,.605],[.567,.023,.288,.092,.465],
+        [.632,.115,.213,.054,.359],
       ]);
+      weldedPlate(t,kit.armor,[0,0,0],scale,[
+        [.279,.039,.261,.029,.797],[.374,.016,.355,.051,.769],
+        [.496,.048,.311,.046,.634],[.653,.121,.183,.023,.412],
+      ]);
+      grille(t,kit,frame([.509*k,.18*k,s*.616*k],[.84,.2,s*.55],UP),.127*k,.133*k,.025*k,4);
       for (const y of [0.121,0.244]) beam(t,kit.mech,[0.159*k,y*k,s*0.532*k],
         [0.482*k,(y+0.04)*k,s*0.667*k],0.078*k,0.072*k);
       piston(t,kit,[0.3*k,0.179*k,s*0.482*k],[0.592*k,0.236*k,s*0.465*k],0.044*k,0.56,true);
     });
-    castShell(t,kit.mech,[0,0,0],[k,k,k],[
-      [0.213,-0.16,0.072,0.29],[0.54,-0.19,0.107,0.54],[0.806,-0.087,0.112,0.435],
-      [0.857,-0.046,0.028,0.311],
-    ],3.74);
-    grille(t,kit,frame([0.823*k,0.044*k,0],[1,0.49,0],ZA),0.465*k,0.113*k,0.035*k,4);
+    weldedPlate(t,kit.mech,[0,0,0],[k,k,k],[
+      [.197,-.08,.062,.265],[.366,-.087,.089,.441],[.573,.023,.113,.382],
+      [.648,.065,.098,.264],
+    ]);
     // Optical director sits on the wing brace. Traverse crank and handgrip on the gunner's side.
-    beam(t, kit.joint, [0.55 * k, 0.24 * k, -0.62 * k], [0.38 * k, 0.54 * k, -0.83 * k], 0.058 * k, 0.057 * k);
+    beam(t, kit.joint, [0.433 * k, 0.24 * k, -0.62 * k], [0.38 * k, 0.54 * k, -0.83 * k], 0.058 * k, 0.057 * k);
     sight(t, kit, [0.38 * k, 0.52 * k, -0.83 * k], 0.22 * k);
     const wheel: V3 = [-0.154 * k, 0.296 * k, -0.811 * k];
     t.cyl(kit.joint, 0.037 * k, 0.037 * k, 0.206 * k, wheel, 'z', 8);
