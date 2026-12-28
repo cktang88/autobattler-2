@@ -18,8 +18,8 @@ function plough(c: ChassisCtx, deck: number, side: number, fine: boolean): void 
   // One common datum for the curved skins, gussets, shoes and push links.
   // The raised ends roll debris away from both tracks.
   const p = (v: number, h: number, shim = 0): V3 => [
-    1.811 - .494*v - .173*Math.max(0, v-.7) - .591*h + .494*h*h + shim,
-    bottom + h * (height + .19*Math.max(0, v-.51)), side*(.046 + 1.562*v),
+    2.184 - .789*v - .638*Math.max(0, v-.7) - .591*h + .494*h*h + shim,
+    bottom + h * (height + .19*Math.max(0, v-.51)), side*(.046 + 1.932*v),
   ];
   const strip = (mat: MatLike, a: number, d: number, low: number, high: number,
     back: number, front: number, steps = 1) => {
@@ -60,6 +60,13 @@ function plough(c: ChassisCtx, deck: number, side: number, fine: boolean): void 
   if (fine) for (const f of [.25,.52,.776]) {
     b.cyl(kit.mech,.067,.067,.061,[a[0],a[1]+(d[1]-a[1])*f,a[2]],'y',12);
   }
+  // The wide outboard sweep is supported by a second telescoping
+  // stay. Leave the triangular relief between the push beams open.
+  const shoe: V3 = [.523,deck+.148,side*1.373];
+  const link = p(.864,.471,-.106);
+  jointDrum(b,kit,shoe,.098,.186);
+  piston(b,kit,shoe,link,.068,.56,fine);
+  jointDrum(b,kit,link,.084,.142);
   const lug = p(.394,.451,-.124);
   const pivot: V3 = [.277,deck-.049,side*.77];
   const upper: V3 = [.465,deck+.459,side*.692];

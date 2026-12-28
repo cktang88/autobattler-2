@@ -238,8 +238,8 @@ registerMobility(['treads', 'halftrack', 'megatracks'], {
       for (const z of zs) trackUnit(b, k, c.L * 0.95, h, w, z, Math.sign(z), { skirt: Math.abs(z) > c.W * 0.3, heavy: true });
       block(b, k.trim, 0, h * 0.25, 0, c.L * 0.66, c.W * 0.56, h * 0.6, { ch: h * 0.2 });
     } else if (style === 'hs') {
-      const TL = c.L * 0.93, fine = fineFor(c.S);
-      for (const z of zs) trackSystem(new XBld(b, place(-c.L * 0.02, 0, 0)), k, { L: TL, h, w, z, side: Math.sign(z), skirt: Math.max(3, Math.round(TL / (h * 1.05))), skirtDrop: 0.36, fine, coverTop: true });
+      const TL = c.L * 0.81, fine = fineFor(c.S);
+      for (const z of zs) trackSystem(new XBld(b, place(c.L * 0.04, 0, 0)), k, { L: TL, h, w, z, side: Math.sign(z), skirt: Math.max(3, Math.round(TL / (h * 1.05))), skirtDrop: 0.36, fine, coverTop: true });
     } else if (style === 'round') {
       for (const z of zs) {
         // short nacelles set back: the hull's prow runs out ahead of them
@@ -285,7 +285,9 @@ registerMobility(['treads', 'halftrack', 'megatracks'], {
       for (const f of [-1, 1]) b.cyl(k.metal, h * 0.09, h * 0.09, c.W * 0.86, [f * c.L * 0.32, h * 0.5, -c.W * 0.43], 'z', 8);
     } else if (style === 'wall') {
       // walls set back so the ram prow leads
-      for (const z of zs) wallSkirt(new XBld(b, place(-c.L * 0.14, 0, 0)), k, c.L * 0.66, h, w, z, Math.sign(z));
+      const plough = c.shape === 'juggernaut';
+      const carriage = new XBld(b, place(-c.L * (plough ? .12 : .105), 0, 0));
+      for (const z of zs) wallSkirt(carriage, k, c.L * (plough ? .54 : .59), h, w, z, Math.sign(z));
     } else if (style === 'twin') {
       // long inner tracks under the spine (set back), short outer tracks in rounded nacelles under the sponsons
       for (const z of zs) {
@@ -293,8 +295,8 @@ registerMobility(['treads', 'halftrack', 'megatracks'], {
         if (Math.abs(z) > c.W * 0.3) {
           const TL = c.L * 0.5;
           // outer tracks: the hull's armoured side casemates cover the top run, segmented skirts below
-          trackUnit(b, k, TL, h, w, z, s, { skirt: true, noFender: true, heavy: true, cleatMaxY: h * 0.42 });
-        } else trackUnit(new XBld(b, place(-c.L * 0.07, 0, 0)), k, c.L * 0.8, h, w, z, s, { skirt: false, heavy: true });
+          trackUnit(new XBld(b, place(-c.L * .055, 0, 0)), k, TL, h, w, z, s, { skirt: true, noFender: true, heavy: true, cleatMaxY: h * 0.42 });
+        } else trackUnit(new XBld(b, place(-c.L * 0.125, 0, 0)), k, c.L * 0.8, h, w, z, s, { skirt: false, heavy: true });
       }
     } else {
       for (const z of zs) trackUnit(b, k, c.L * 0.97, h, w, z, Math.sign(z), { skirt: c.S >= 2, fine: c.S >= 2 });
