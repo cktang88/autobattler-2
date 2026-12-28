@@ -457,17 +457,18 @@ function saucerDisc(c: ChassisCtx): ChassisOut {
     const pos = (x:number,y:number,z:number): V3 => [x*u,by+y*u,s*z*u];
     mantle(b,kit.armor,[[-1.329,.106,1.147,.074,.178],[-.914,.128,.979,.182,.274],
       [-.367,.109,.901,.146,.247],[.19,.04,.924,.073,.144]],u,by,s);
-    const fx = -1.034*u, fz = 1.423*s*u;
+    const fx = -1.196*u, fz = 1.545*s*u;
     b.lathe(kit.armor2,[[.294*u,.161*u],[.294*u,-.087*u],[.322*u,-.143*u],[.417*u,-.097*u],
       [.438*u,.062*u],[.394*u,.191*u],[.329*u,.211*u],[.294*u,.161*u]],[fx,by,fz],'y',28);
     b.cyl(kit.joint,.116*u,.129*u,.246*u,[fx,by,fz],'y',16);
+    b.cylb(kit.shell,.101*u,.063*u,.014*u,[fx,by+.111*u,fz],'y',18);
     for(let i=0;i<9;i++){
       const a = i*Math.PI*2/9;
       b.box(kit.trim,.231*u,.042*u,.089*u,fx+.208*u*Math.cos(a),by,fz-.208*u*Math.sin(a),0,[.33,a,0]);
     }
     for(const dx of [-.243,.243]) beam(b,kit.mech,[fx,by+.088*u,fz],[fx+dx*u,by+.121*u,fz+.188*s*u],.047*u,.055*u);
     beam(b,kit.mech,[fx,by+.088*u,fz],[fx,by+.145*u,fz-.329*s*u],.058*u,.072*u);
-    piston(b,kit,pos(-.653,.078,1.327),pos(.351,.019,1.006),.059*u,.47,fine);
+    piston(b,kit,pos(-.841,.078,1.368),pos(.351,.019,1.006),.059*u,.47,fine);
     armorPlate(b,kit,kit.shell,frame(pos(.424,.044,1.028),[0,.29,s],[1,0,-.063*s]),
       trapP(.979*u,.314*u,.22*u,.068*u),.052*u);
     grille(b,kit,frame(pos(.64,.257,.819),[.069,1,0]),.498*u,.226*u,.051*u,6);
@@ -639,7 +640,8 @@ function landtrain(c: ChassisCtx): ChassisOut {
   cars.forEach((cr, i) => {
     const cb = new Bld();
     const s = cr.z < 0 ? -1 : 1, zg = Math.abs(cr.z);
-    trainCar(cb, kit, fine, by, ysOf(i), s, zg, cr.m?.r ?? 0.75, i % 2 === 0, i === cars.length - 1);
+    const deckHeight = cr.m ? ysOf(i) : by+.361;
+    trainCar(cb, kit, fine, by, deckHeight, s, zg, cr.m?.r ?? 0.52, i % 2 === 0, i === cars.length - 1);
     // Individual armored arches bridge the wheels on each moving car.
     both(side => {
       const z = side===s ? .824 : .617;
@@ -654,14 +656,14 @@ function landtrain(c: ChassisCtx): ChassisOut {
     else {
       // Low ammunition cassettes fill unused bays, dropping down behind
       // the adjacent receiver instead of stacking up like extra turrets.
-      const y=ysOf(i), z=cr.z;
+      const y=deckHeight, z=cr.z;
       mantle(cb,kit.armor2,[[-.438,.041,z,.111,.29],[-.298,.072,z,.143,.387],
         [.19,.073,z,.14,.366],[.448,.009,z,.084,.273]],1,y);
       intercooler(cb,kit,-.034,y+.18,z,.626,.47,.08);
     }
     both(side => {
       const j = side*0.215;
-      piston(cb, kit, [j, by+0.02, -s*0.43], [j, ysOf(i)-0.091, s*0.16], 0.038, 0.52, fine);
+      piston(cb, kit, [j, by+0.02, -s*0.43], [j, deckHeight-0.091, s*0.16], 0.038, 0.52, fine);
     });
     const g = new THREE.Group(), inner = new THREE.Group();
     g.position.set(cr.x, 0, cr.z);

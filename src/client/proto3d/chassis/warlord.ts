@@ -95,8 +95,8 @@ function warlord(c: ChassisCtx): ChassisOut {
   recessPanel(b,kit,frame([0.883*k,ty0+0.51*k,0],[1,-0.28,0],[0,0,1]),0.32*k,0.143*k,0.041*k,{slats:4});
   // A recessed panoramic visor below an angled brow, guarded optical pods,
   // lower respirator grille and a central armoured crest.
-  const hy = ty1 + 0.017 * k;
-  b.cylb(kit.mech, 0.19 * k, 0.27 * k, 0.025 * k, [0.13 * k, ty1 - 0.08 * k, 0], 'y', 12);
+  const hy = ty1 + 0.132 * k;
+  b.cylb(kit.mech, 0.19 * k, 0.385 * k, 0.025 * k, [0.13 * k, ty1 - 0.08 * k, 0], 'y', 12);
   block(b, kit.joint, 0.18 * k, hy, 0, 0.53 * k, 0.52 * k, 0.46 * k, { ch: 0.13 * k, bot: 0.07 * k });
   b.loft(kit.armor, [[-0.208, 0.278, 0.116, 0.188], [-0.105, 0.361, 0.162, 0.312],
     [0.12, 0.439, 0.141, 0.357], [0.299, 0.418, 0.147, 0.347], [0.521, 0.368, 0.072, 0.295],

@@ -124,7 +124,7 @@ function torsoOut(c: ChassisCtx, at: V3, build: (t: Bld, heroR: number, podR: nu
 function strider(c: ChassisCtx): ChassisOut {
   const { b, kit, stance, mounts } = c;
   const hip = stance.legs === 'biped' ? stance.hipY : Math.max(stance.yt, stance.hipY) + 0.16;
-  const shoulder = hip + 0.748, neck = hip + 0.795;
+  const shoulder = hip + 0.748, neck = hip + 0.878;
   const hips: Hip[] | undefined = stance.legs === 'biped' ? ([-1, 1] as const).map(side => ({
     p: [0, hip, side * 0.292], side, t: 0.205,
     foot: [side * 0.141, 0, side * 0.593], phase: side > 0 ? Math.PI : 0,
@@ -179,7 +179,7 @@ function strider(c: ChassisCtx): ChassisOut {
 
   // Low independent sight turret. A recessed rangefinder peers out
   // from under the brow, clear of the traversing shoulder mount.
-  b.cylb(kit.joint,0.143,0.15,0.016,[0.068,neck-0.048,0],'y',16);
+  b.cylb(kit.joint,0.143,0.233,0.016,[0.068,neck-0.131,0],'y',16);
   castShell(b,kit.mech,[0,neck,0],[1,1,1],[
     [-0.147,0.103,0.188,0.1],[-0.046,0.063,0.248,0.173],
     [0.194,0.071,0.237,0.204],[0.264,0.104,0.191,0.137],
@@ -324,8 +324,8 @@ function needle(c: ChassisCtx): ChassisOut {
       piston(t,kit,pos(-.87,.507,.553),pos(-.096,.311,edge+.115),.049*k,.6,fineFor(c.S));
       t.cylb(kit.joint,.093*k,.151*k,.012*k,pos(-1.123,.612,.524),'x',16);
       t.cylb(kit.mech,.061*k,.018*k,.003*k,pos(-1.129,.612,.524),'x',16);
+      grille(t,kit,frame(pos(-.829,.789,.454),[.31,1,.1*s],[1,0,-.33*s]),.216*k,.142*k,.034*k,4);
       if (fineFor(c.S)) {
-        grille(t,kit,frame(pos(-.829,.789,.454),[.31,1,.1*s],[1,0,-.33*s]),.216*k,.142*k,.034*k,4);
         cableBundle(t,kit,pos(-.782,.482,.437),pos(-.357,.173,.224),.021*k,[0,0,1],2,.113*k);
       }
       armorPlate(t,kit,kit.shell,frame(pos(-.134,.389,edge+.116),[0,.21,s],[1,-.596,0]),
@@ -356,13 +356,14 @@ function outrider(c: ChassisCtx): ChassisOut {
     hips = [];
     for (const [sx, ph] of [[1, 0], [-1, Math.PI]] as [number, number][]) for (const s of [-1, 1] as const) {
       const p: V3 = [sx * 0.32 * u, hy + 0.08 * u, s * 0.32 * u];
-      hips.push({ p, side: s, t: t * 1.245, foot: [sx * 1.167 * u, 0, s * 1.19 * u], phase: ph + (s > 0 ? Math.PI : 0) });
+      hips.push({ p, side: s, t: t * 1.245, foot: [sx * 1.167 * u, 0, s * 1.39 * u], phase: ph + (s > 0 ? Math.PI : 0) });
 
       const a = Math.atan2(s, sx);
       b.g(new THREE.BoxGeometry(0.26 * u, t * 2.4, 0.2 * u), kit.armor, new THREE.Matrix4().makeRotationY(-a).setPosition(sx * 0.28 * u, hy, s * 0.28 * u));
       pbox(b, kit.glow, 0.02 * u, t * 0.4, 0.12 * u, sx * 0.37 * u, hy + t * 0.6, s * 0.37 * u, [0, -a, 0]);
     }
-    P = hy + t * 1.4 + 0.06 * u;
+    P = hy + t * 1.4 + 0.16 * u;
+    b.cylb(kit.joint,.321*u,.178*u,.017*u,[0,P-.181*u,0],'y',22);
   } else if (biped) {
     const hy = stance.hipY, t = stance.thick;
     block(b, kit.mech, -0.04 * u, hy - t, 0, 0.42 * u, 0.5 * u, t + 0.1 * u, { top: [0.86, 1.0], ch: 0.08 * u, bev: 0.02 * u });
@@ -414,8 +415,10 @@ function outrider(c: ChassisCtx): ChassisOut {
         [1.649,.091,z+.141,.056,.064],[1.78,.054,z+.084,.031,.038]],u,0,s);
       jointDrum(t,kit,pos(.436,.231,.212),.132*u,.127*u,'z');
       piston(t,kit,pos(.503,.198,.213),pos(1.359,.139,.197),.051*u,.641,fine);
+      grille(t,kit,frame(pos(.784,.487,.113),[.093,1,0]),.319*u,.227*u,.044*u,5);
+      armorPlate(t,kit,kit.armor2,frame(pos(1.263,.361,.095),[.41,1,0],[1,0,-.094*s]),
+        trapP(.438*u,.238*u,.162*u,.044*u),.053*u);
       if(fine) {
-        grille(t,kit,frame(pos(.784,.487,.113),[.093,1,0]),.319*u,.227*u,.044*u,5);
         cableBundle(t,kit,pos(.306,.271,.179),[-.263*u,.28*u,s*(twin?.938:.91)*u],.022*u,[0,1,0],2,.109*u);
       }
     });
