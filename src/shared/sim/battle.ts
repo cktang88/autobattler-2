@@ -3538,7 +3538,10 @@ export class Battle {
             const friendly = a.side === b.side && !A.isStatic && !B.isStatic
               && A.stance !== 'holdPos' && B.stance !== 'holdPos';
             const marched = friendly ? Math.min(1, (a.odometer + b.odometer) * .33) : 0;
-            const gap = marched * (A.block === B.block ? .42 : LANE_GAP)
+            // Independent formations already have their own ordered pitch.
+            // Extra clearance is for traffic and escorts sharing a leader.
+            const formed = (A.block === B.block || (A.hold && B.hold)) && A.escortBlock < 0 && B.escortBlock < 0;
+            const gap = marched * (formed ? 0 : A.block === B.block ? .42 : LANE_GAP)
               * (A.meleeOnly || B.meleeOnly ? .38 : 1);
             let rr = A.radius + B.radius + gap;
             let d2 = dx * dx + dy * dy;
