@@ -257,6 +257,7 @@ test('ground rings and the Dreadnought deck follow a target across both broadsid
     D('siege','lance','megatracks',['massdriver',null]),
     D('crawler','goliath','megatracks',['avenger','cannon']),
     D('ship','dreadnought','gravlift',['siegeplasma']),
+    D('carrier','carrier','gravlift',['missilebattery']),
     D('arty','warden','treads',['howitzer',null]),
   ]) {
     const rig = layer.acquire(d, 0), gun = rig.turrets[0]!;

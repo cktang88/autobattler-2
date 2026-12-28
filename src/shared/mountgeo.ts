@@ -395,8 +395,6 @@ export function podSeat(slot: number, heroR: number, podR: number): { x: number;
 export const TORSO_SEATS: Record<string, { by: 'role' | 'slot'; at: Record<string, [number, number]> }> = {
   raider: { by: 'role', at: { 'H:S': [0.039, 0.572], 'P0:S': [0.081, -0.572] } },
   aegis: { by: 'slot', at: { 'S0:M:H': [0.1, 0], 'S0:S:H': [0.1, 0], 'S0:S:P': [-0.918, 0.78], 'S1:S:H': [-0.64, 0], 'S1:S:P': [-0.17, 0.78] } },
-  mantis: { by: 'role', at: { 'H:S': [0.36, 0], 'P0:S': [-0.298, 0] } },
-  arachnid: { by: 'role', at: { 'H:M': [0.06, 1.035], 'H:S': [0.06, 0.788], 'P0:M': [0.175, -1.035], 'P0:S': [0.102, -1.035] } },
   crab: { by: 'slot', at: { 'S0:M:H': [0.7, -1.02], 'S0:M:P': [0.815, -1.02], 'S0:S:P': [0.742, -1.02], 'S1:M:H': [0.7, 1.02], 'S1:M:P': [0.815, 1.02], 'S1:S:H': [0.7, 1.02], 'S1:S:P': [0.662, 1.02], 'S2:S:H': [-0.26, 0], 'S2:S:P': [-0.224, 0] } },
   saucer: { by: 'slot', at: { 'S0:M:H': [0, -0.86], 'S0:M:P': [0.115, -0.86], 'S0:S:P': [0.042, -0.86], 'S1:M:H': [0, 0.86], 'S1:M:P': [0.115, 0.86], 'S1:S:H': [0, 0.86], 'S1:S:P': [-0.038, 0.86], 'S2:S:H': [-0.86, 0], 'S2:S:P': [-0.824, 0] } },
   juggernaut: { by: 'role', at: { 'H:M': [-0.06, 0], 'H:S': [-0.06, 0], 'P0:S': [-0.73, 0.96] } },
@@ -420,7 +418,18 @@ export function fireOffsets(d: Design): { x: number; y: number }[] {
   const offs = mountOffsets(d), st = drawnSeats(d);
   const ts = st.torso ? TORSO_SEATS[d.chassis] : undefined;
   out = offs.map((o, i) => {
-    if (ts && o && (i === st.hero || st.pod[i] >= 0)) {
+    if (st.torso && o && (i === st.hero || st.pod[i] >= 0)) {
+      // Split saddles replace the center bearing only with a second
+      // weapon installed. Keep the garage and shot origins on that axis.
+      if (d.chassis === 'saucer' && !st.pod.includes(0)) return { x: 0, y: 0 };
+      if (d.chassis === 'mantis' || d.chassis === 'arachnid') {
+        const mate = st.pod.indexOf(0);
+        const radius = st.r[st.hero];
+        const breacher = d.chassis === 'mantis';
+        const dz = mate < 0 ? 0 : breacher ? Math.max(.405, radius*1.04) : Math.max(radius,st.r[mate])*1.11;
+        return { x: breacher ? .29 : i === st.hero ? .19*radius : 0, y: i === st.hero ? dz : -dz };
+      }
+      if (!ts) return o;
       const id = d.mounts[i], cls = id ? MODULE_BY_ID.get(id)?.mount : undefined;
       const role = i === st.hero ? 'H' : `P${st.pod[i]}`;
       const p = ts.by === 'role' ? ts.at[`${role}:${cls}`] : ts.at[`S${i}:${cls}:${role[0]}`];

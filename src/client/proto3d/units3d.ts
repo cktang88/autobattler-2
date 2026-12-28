@@ -113,7 +113,7 @@ export function buildUnit(design: Design, team: 0 | 1): Unit3D {
     const fit = arms ? 2 * seats.r[i] / (weaponD(mod, cls) * unitWeaponScale(S)) : 1;
     // A ship's deck station has an azimuth bearing even though its scale
     // follows the airframe. Resupplied stores remain attached to pylons.
-    const deckGun = ch.id === 'dreadnought' && mod.kind === 'weapon' && !mod.resupply;
+    const deckGun = (ch.id === 'dreadnought' || ch.id === 'carrier') && mod.kind === 'weapon' && !mod.resupply;
     const t = buildTurret(mod, S, makeKit(team, fin.turret[i] ?? fin.hull), airScale && !deckGun, cls,
       airScale || arms ? 0 : 2 * seats.r[i], fit);
     fitOrdnance(t, mod, L, W, ch.id);

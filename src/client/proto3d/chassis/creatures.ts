@@ -352,6 +352,24 @@ const SAUCER_SP = 0.86, SAUCER_SPY = 0.33, SAUCER_DX = -0.86, SAUCER_DY = 0.7;
 function saucerCrown(t: Bld, kit: Kit, fine: boolean, y0: number, heroSt: number, heroR: number, occupied: number[] = []): void {
   const Y = (y: number) => y0 + y;
   const SP = SAUCER_SP, SY = SAUCER_SPY;
+  // Solo fit has its own centerline cradle. Remove both side sockets
+  // and use their width for armored coolant ducts and recoil buffers.
+  if (heroSt >= 0 && occupied.length === 1) {
+    mantle(t,kit.mech,[[-1.029,.184,0,.141,.36],[-.64,.181,0,.18,.74],
+      [.17,.165,0,.171,.807],[.63,.128,0,.091,.422]],1,y0);
+    t.cylb(kit.joint,heroR*.81,.163,.025,[0,Y(.225),0],'y',24);
+    both(s => {
+      mantle(t,kit.armor2,[[-.908,.274,.457,.18,.234],[-.476,.342,.643,.325,.285],
+        [.192,.314,.661,.276,.236],[.728,.188,.577,.123,.166]],1,y0,s);
+      mantle(t,kit.armor,[[-.714,.51,.535,.107,.18],[-.431,.555,.618,.192,.233],
+        [.061,.529,.689,.168,.196],[.617,.304,.603,.054,.133]],1,y0,s);
+      jointDrum(t,kit,[.079,Y(.492),s*.784],.147,.189,'z');
+      piston(t,kit,[-.693,Y(.294),s*.792],[.426,Y(.209),s*.823],.051,.58,fine);
+      intercooler(t,kit,-.352,Y(.702),s*.625,.437,.253,.084,true);
+    });
+    camera(t,kit,.64,Y(.142),0,.348);
+    return;
+  }
   // Compact anti-aircraft carriage, sweeping the two pods on one bearing.
   // The dorsal station doubles as the fire control head when vacant.
   mantle(t,kit.mech,[[-1.124,.248,0,.21,.355],[-.691,.266,0,.259,.48],
@@ -441,7 +459,7 @@ function saucerDisc(c: ChassisCtx): ChassisOut {
       // pods are the other weapons in slot order: each takes its slot's station
       const pods = c.design.mounts.map((id, i) => (i !== hero.i && id && MODULE_BY_ID.get(id)?.kind === 'weapon' ? i : -1)).filter((i) => i >= 0);
       saucerCrown(t, kit, fine, 0, Math.min(hero.i, 2), hero.r, [hero.i, ...pods]);
-      const h0 = st(Math.min(hero.i, 2));
+      const h0 = pods.length ? st(Math.min(hero.i, 2)) : [0, SAUCER_SPY, 0];
       return { hp: [[h0[0], h0[1] + pitchEst(hero), h0[2]], ...pods.map((i) => st(Math.min(i, 2)))], at: [0, crownY, 0] };
     } : undefined,
   };

@@ -93,3 +93,13 @@ test('fortress banks preserve logical indices while pairing guns across the hull
     assert.equal(new Set(off.filter((_, i) => mounts[i]).map(p => JSON.stringify(p))).size, mounts.filter(Boolean).length);
   }
 });
+
+test('light rotating carriers center single guns and split paired firing lanes across the hull', () => {
+  for (const [chassis,mobility,gun] of [['mantis','legs','buzzsaw'],['arachnid','spider','plasma'],['saucer','hover','tesla']]) {
+    const d = {id:chassis, name:chassis, chassis, mobility, mounts:[gun,null]};
+    assert.equal(fireOffsets(d)[0].y,0);
+    assert.equal(fireOffsets({...d,mounts:[null,gun]})[1].y,0);
+    const [a,b] = fireOffsets({...d,mounts:[gun,gun]});
+    assert.ok(Math.abs(a.y) >= .4 && Math.abs(a.y+b.y) < 1e-6, chassis);
+  }
+});
