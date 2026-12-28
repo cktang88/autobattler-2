@@ -1,7 +1,7 @@
 // Garage refit rules (pure: no DOM, testable in node): re-seating a loadout on another hull, and the hull a unit-class
 // switch lands on.
 
-import { slotError } from '../../shared/stats.ts';
+import { slotError, weaponFitError } from '../../shared/stats.ts';
 import { meleeSlots } from '../../shared/mountgeo.ts';
 import { CHASSIS, MOBILITY, MOBILITY_BY_ID, MODULE_BY_ID, MOUNT_RANK, chassisDomain, pairingError } from '../../shared/parts.ts';
 import type { ChassisDef, Design, Domain, ModuleDef } from '../../shared/types.ts';
@@ -24,13 +24,14 @@ const isMelee = (m: ModuleDef) => m.category === 'melee';
  *  one of the same size is free, so they don't take the only place a blade fits. Parts that fit nowhere are dropped. */
 export function reseat(mods: (string | null)[], c: ChassisDef, mobility: string): (string | null)[] {
   const out: (string | null)[] = c.mounts.map(() => null);
+  const loadout = { chassis: c.id, mounts: out };
   const edge = meleeSlots(c);
   const list = mods.filter((m): m is string => !!m && MODULE_BY_ID.has(m))
     .map((id) => MODULE_BY_ID.get(id)!)
     .sort((a, b) => MOUNT_RANK[b.mount] - MOUNT_RANK[a.mount] || Number(isMelee(b)) - Number(isMelee(a)));
   for (const mod of list) {
     const slots = c.mounts.map((cls, i) => ({ cls, i }))
-      .filter((s) => out[s.i] === null && !slotError(c, mobility, s.i, mod))
+      .filter((s) => out[s.i] === null && !slotError(c, mobility, s.i, mod) && !weaponFitError(loadout, s.i, mod))
       .sort((a, b) => MOUNT_RANK[a.cls] - MOUNT_RANK[b.cls] || (isMelee(mod) ? 0 : Number(edge[a.i]) - Number(edge[b.i])));
     if (slots.length) out[slots[0].i] = mod.id;
   }

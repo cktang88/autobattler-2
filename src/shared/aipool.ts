@@ -13,7 +13,7 @@
 // Cost-efficiency of the curated designs: scripts/aipool-check.ts (equal-supply mixed armies, ~50% = priced right).
 
 import { classify, profile, ROLES, type Role } from './aiprofile.ts';
-import { CHASSIS, MOBILITY, MODULES, MODULE_BY_ID, pairingError } from './parts.ts';
+import { allowsWeaponPairs, requiresMatchingWeapons, CHASSIS, MOBILITY, MODULES, MODULE_BY_ID, pairingError } from './parts.ts';
 import { dropExtraWeapons, isValidDesign, MAX_LEVEL, replaceRetiredModules, slotError } from './stats.ts';
 import { DECK_SIZE, battleInputFor, placementValue } from './match.ts';
 import { makeRng, mixSeed, type Rng } from './rng.ts';
@@ -42,22 +42,22 @@ export const AI_POOL: Design[] = [
   D('pool-gausslance', 'Gauss Lance', 'longarm', 'spider', ['gauss']), //               long-range anti-armour, hits air
   // ---- anti-air ----
   D('pool-flakdisc', 'Flak Disc', 'saucer', 'hover', ['flak', 'flak', 'shieldL']), // ground AA: twin flak
-  D('pool-skyspear', 'Skyspear', 'strider', 'legs', ['sam', 'aamissile', 'targeting']), // ground AA: SAM walker
+  D('pool-skyspear', 'Skyspear', 'strider', 'legs', ['sam', 'sensor', 'targeting']), // ground AA: SAM walker
   D('pool-interceptor', 'Talon', 'interceptor', 'jet', ['aamissile', 'aamissile']), //  interceptor flyers (air superiority)
   // ---- artillery / long range ----
   D('pool-cruisewalker', 'Cruise Walker', 'longarm', 'spider', ['cruise']), //          cruise-missile carrier, ~170 m reach
   D('pool-rocketcart', 'Rocket Cart', 'carriage', 'halftrack', ['rockets']), //         rocket artillery carts (8)
   D('pool-railstrider', 'Railstrider', 'striker', 'spider', ['lightrail', 'lightrail', 'targeting']), // twin rails, long range
-  D('pool-shade', 'Wraith', 'striker', 'halftrack', ['lightrail', 'stealth', 'sniper']), // cloaked sniper
-  D('pool-siegebattery', 'Siege Battery', 'siegeplat', 'spider', ['barrage', 'mortar']), // barrage + mortar artillery
+  D('pool-shade', 'Wraith', 'striker', 'halftrack', ['lightrail', 'stealth', 'optics']), // cloaked sniper
+  D('pool-siegebattery', 'Siege Battery', 'siegeplat', 'spider', ['barrage', 'targeting']), // guided barrage artillery
   // ---- flyers ----
   D('pool-laserdrone', 'Laser Drone', 'drone', 'rotor', ['laser']), //                  laser drones (4)
-  D('pool-clusterdart', 'Cluster Dart', 'deltawing', 'jet', ['clusterbombs', 'hmg', 'shieldL']), // cluster-bomb jets
+  D('pool-clusterdart', 'Cluster Dart', 'deltawing', 'jet', ['clusterbombs', 'evasion', 'shieldL']), // cluster-bomb jets
   D('pool-painter', 'Spotter', 'raider', 'halftrack', ['laser', 'painter']), //         laser spotter: marks targets for the army
   D('pool-berserker', 'Ravager', 'mantis', 'legs', ['buzzsaw', 'berserker']), //       melee berserker: hits hardest when hurt
   D('pool-longgun', 'Long Gun', 'warden', 'spider', ['cannon', 'longbarrel']), //      long-barrel tank killer
-  D('pool-stundart', 'Stun Dart', 'deltawing', 'jet', ['stuncluster', 'hmg', 'shieldL']), // stun-cluster jets: lock down swarms ahead of the push
-  D('pool-stormcopter', 'Stormcopter', 'gunship', 'rotor', ['tesla', 'heatray']), //    tesla / heat-ray gunship
+  D('pool-stundart', 'Stun Dart', 'deltawing', 'jet', ['stuncluster', 'evasion', 'shieldL']), // stun-cluster jets: lock down swarms ahead of the push
+  D('pool-stormcopter', 'Stormcopter', 'gunship', 'rotor', ['tesla', 'tesla']), //    twin tesla gunship
   // ---- support / stealth / giant ----
   D('pool-domecar', 'Dome Car', 'striker', 'halftrack', ['dome', 'uplink', 'hmg']), //  shield dome + fire-rate uplink
   D('pool-jamstrider', 'Jamstrider', 'strider', 'legs', ['jammer', 'laser', 'laser']), // ECM laser walker
@@ -546,7 +546,12 @@ export function mutateDesign(d: Design, rng: Rng, id: string): Design | null {
       const s = slots[Math.floor(rng() * slots.length)];
       const opts = MODULES.filter((m) => isWeapon(m) && !m.retired && m.id !== s.m!.id && sameFamily(m, s.m!) && !slotError(c, out.mobility, s.i, m));
       if (!opts.length) continue;
-      out.mounts[s.i] = opts[Math.floor(rng() * opts.length)].id;
+      const replacement = opts[Math.floor(rng() * opts.length)].id;
+      out.mounts[s.i] = replacement;
+      if (requiresMatchingWeapons(c) || (allowsWeaponPairs(c) && slots.length === 4)) {
+        const mate = slots.find((x) => x.i !== s.i && x.m === s.m);
+        if (mate) out.mounts[mate.i] = replacement;
+      }
     } else if (r < 0.7) {
       const slots = out.mounts.map((m, i) => ({ m: m ? MODULE_BY_ID.get(m) : undefined, i })).filter((x) => !x.m || !isWeapon(x.m));
       if (!slots.length) continue;

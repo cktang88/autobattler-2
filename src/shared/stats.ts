@@ -1,6 +1,6 @@
 // Design -> UnitStats, plus design validation.
 
-import { CHASSIS_BY_ID, MOBILITY_BY_ID, MODULE_BY_ID, fitsMount, moduleTier, pairingError, weaponCap } from './parts.ts';
+import { CHASSIS_BY_ID, MOBILITY_BY_ID, MODULE_BY_ID, fitsMount, moduleTier, pairingError, allowsWeaponPairs, requiresMatchingWeapons, weaponCap } from './parts.ts';
 import { hullK, meleeSlots } from './mountgeo.ts';
 import { REPAIR_AURA_RANGE } from './types.ts';
 import type { ChassisDef, Design, ModuleDef, TuneKey, UnitStats } from './types.ts';
@@ -893,6 +893,32 @@ export function slotError(c: ChassisDef, mobilityId: string | null | undefined, 
   return null;
 }
 
+function weaponRuleError(c: ChassisDef, weapons: ModuleDef[]): string | null {
+  const cap = weaponCap(c);
+  if (weapons.length > cap) return `Too many weapons: ${weapons.length}/${cap}. This hull carries at most ${cap} weapons; use the other sockets for utilities.`;
+  if (requiresMatchingWeapons(c) && weapons.some((m) => m.id !== weapons[0].id))
+    return `This hull needs two identical weapons. Match the ${weapons[0].name} or use a utility.`;
+  if (weapons.length === 4 && allowsWeaponPairs(c)) {
+    const ids = weapons.map((m) => m.id).sort();
+    if (ids[0] !== ids[1] || ids[2] !== ids[3]) return 'Four weapons require two matching pairs or four identical weapons.';
+  }
+  return null;
+}
+
+/** Weapon pairing and count after replacing one socket. Mount and drive restrictions are checked by slotError. */
+export function weaponFitError(d: Pick<Design, 'chassis' | 'mounts'>, index: number, mod: ModuleDef): string | null {
+  if (mod.kind !== 'weapon') return null;
+  const c = CHASSIS_BY_ID.get(d.chassis);
+  if (!c) return 'Unknown hull';
+  const weapons: ModuleDef[] = [];
+  d.mounts.forEach((id, i) => {
+    const existing = i !== index && id ? MODULE_BY_ID.get(id) : undefined;
+    if (existing?.kind === 'weapon') weapons.push(existing);
+  });
+  weapons.push(mod);
+  return weaponRuleError(c, weapons);
+}
+
 /** Returns a list of problems; empty means the design is legal. */
 /** `allowRetired`: accept retired parts (the Anchor Mount); only the sim does, so old records and tests still run. */
 export function validateDesign(d: Design, allowRetired = false): string[] {
@@ -905,7 +931,8 @@ export function validateDesign(d: Design, allowRetired = false): string[] {
   if (!allowRetired && MOBILITY_BY_ID.get(d.mobility)?.retired) { errs.push(`${MOBILITY_BY_ID.get(d.mobility)!.name} is no longer available`); return errs; }
   const c = CHASSIS_BY_ID.get(d.chassis)!;
   if (!Array.isArray(d.mounts) || d.mounts.length !== c.mounts.length) { errs.push('Mount count mismatch'); return errs; }
-  let weapons = 0;
+  const weapons: ModuleDef[] = [];
+  let hasUtility = false;
   d.mounts.forEach((id, i) => {
     if (id == null) return;
     const mod = MODULE_BY_ID.get(id);
@@ -913,11 +940,12 @@ export function validateDesign(d: Design, allowRetired = false): string[] {
     if (mod.retired && !allowRetired) errs.push(`${mod.name} is no longer available`);
     const why = slotError(c, d.mobility, i, mod);
     if (why) errs.push(why);
-    if (mod.kind === 'weapon' || mod.kind === 'utility') weapons++;
+    if (mod.kind === 'weapon') weapons.push(mod);
+    if (mod.kind === 'utility') hasUtility = true;
   });
-  if (weapons === 0) errs.push('Needs at least one weapon or utility module');
-  const nw = weaponCount(d), cap = weaponCap(c);
-  if (nw > cap) errs.push(`Too many weapons: ${nw}/${cap}. This hull carries at most ${cap} weapons; use the other sockets for utilities.`);
+  if (!weapons.length && !hasUtility) errs.push('Needs at least one weapon or utility module');
+  const weaponError = weaponRuleError(c, weapons);
+  if (weaponError) errs.push(weaponError);
   if (errs.length) return errs;
   const s = computeStats(d);
   if (s.load > MAX_LOAD) errs.push(`Overloaded: ${s.weight} / ${s.capacity} weight (max ${Math.round(MAX_LOAD * 100)}%)`);
@@ -961,12 +989,31 @@ export function dropExtraWeapons(d: Design): string[] {
   const c = CHASSIS_BY_ID.get(d.chassis);
   if (!c || !Array.isArray(d.mounts)) return [];
   const ws = d.mounts.map((id, i) => ({ i, m: id ? MODULE_BY_ID.get(id) : undefined })).filter((x) => x.m?.kind === 'weapon');
-  const over = ws.length - weaponCap(c);
-  if (over <= 0) return [];
+  const cap = weaponCap(c);
+  if (!weaponRuleError(c, ws.map((x) => x.m!))) return [];
   const worth = (m: ModuleDef) => { try { return weaponValue(m); } catch { return 0; } };
-  ws.sort((a, b) => worth(a.m!) - worth(b.m!) || b.i - a.i);
+  ws.sort((a, b) => worth(b.m!) - worth(a.m!) || a.i - b.i);
+  // Compare the best unrestricted subset with the best complete pair(s), preserving original socket order on ties.
+  const pairSlots = allowsWeaponPairs(c) ? 4 : requiresMatchingWeapons(c) ? 2 : 0;
+  let keep = ws.slice(0, pairSlots ? Math.min(cap, pairSlots - 1) : cap);
+  if (pairSlots && cap >= pairSlots) {
+    const pending = new Map<string, typeof ws[number]>();
+    const pairs: typeof ws = [];
+    for (const x of ws) {
+      const id = x.m!.id, mate = pending.get(id);
+      if (!mate) { pending.set(id, x); continue; }
+      pairs.push(mate, x);
+      pending.delete(id);
+      if (pairs.length === pairSlots) break;
+    }
+    const value = (items: typeof ws) => items.reduce((sum, x) => sum + worth(x.m!), 0);
+    if (pairs.length === pairSlots && value(pairs) >= value(keep)) keep = pairs;
+  }
   const out: string[] = [];
-  for (const x of ws.slice(0, over)) { out.push(d.mounts[x.i]!); d.mounts[x.i] = null; }
+  for (const x of ws) if (!keep.includes(x)) {
+    out.push(d.mounts[x.i]!);
+    d.mounts[x.i] = null;
+  }
   return out;
 }
 

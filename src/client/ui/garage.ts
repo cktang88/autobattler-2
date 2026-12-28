@@ -13,9 +13,9 @@ import { drawUnitPreview, type PreviewGeom } from '../render/field.ts';
 import { METERS_PER_CELL, fmtMeters } from '../../shared/grid.ts';
 import { randomDesignName } from '../../shared/names.ts';
 import { DECK_SIZE } from '../../shared/match.ts';
-import { slotError, weaponCount } from '../../shared/stats.ts';
+import { slotError, weaponCount, weaponFitError } from '../../shared/stats.ts';
 import { meleeSlots } from '../../shared/mountgeo.ts';
-import { CATEGORIES, CHASSIS, CHASSIS_BY_ID, DOMAINS, chassisDomain, mobilityDomain, MOBILITY, MOBILITY_BY_ID, MODULES, MODULE_BY_ID, ROLES, fitsMount, pairingError, MOUNT_RANK, MOUNT_LETTER, MOUNT_NAME, moduleRoles, weaponCap } from '../../shared/parts.ts';
+import { CATEGORIES, CHASSIS, CHASSIS_BY_ID, DOMAINS, chassisDomain, mobilityDomain, MOBILITY, MOBILITY_BY_ID, MODULES, MODULE_BY_ID, ROLES, fitsMount, pairingError, MOUNT_RANK, MOUNT_LETTER, MOUNT_NAME, moduleRoles, weaponCap, requiresMatchingWeapons, allowsWeaponPairs } from '../../shared/parts.ts';
 import * as kit from './kit.ts';
 import { AIR_ROLE_INFO, MAX_LOAD, standoffOrbit, PARTS_WEIGHT, POWER_K, PRICE_DIV, TEAM_VALUE, accuracyRating, airRole, computeStats, defaultOrders, fmtUnitPrice, loadSpeedFactor, loadTurnFactor, validateDesign, weaponDps } from '../../shared/stats.ts';
 import type { ChassisDef, Design, Domain, MobilityDef, ModuleDef, MountClass, UnitStats } from '../../shared/types.ts';
@@ -727,23 +727,44 @@ export const garageScreen: ScreenFn<{ name: 'garage' }> = (app) => {
   /** why a module can't be mounted with the current mobility (null = fine) */
   const reqReason = (mod: { requires?: 'air' | 'ground' }, mobility = draft.mobility) => reqReasonFor(mod, mobility);
 
-  /** null if `mod` can go into socket `i`, else the reason it can't (shared rules: size, melee edge, air/ground) */
-  function slotBlock(mod: ModuleDef, i: number): string | null {
+  /** Moving an installed part preserves the loadout. Only new parts can change the weapon count or break a pair. */
+  function slotBlock(mod: ModuleDef, i: number, moving = false): string | null {
     const cls = chassis().mounts[i];
     if (!cls) return 'No such socket';
     if (!fitsMount(cls, mod.mount)) return `Needs a size ${ML[mod.mount]} socket (this is ${ML[cls]})`;
-    const se = slotError(chassis(), draft.mobility, i, mod);
-    if (se) return se;
-    // the hull's weapon cap: a weapon may replace a weapon, but not take a utility / empty socket once the cap is reached
-    const here = draft.mounts[i] ? MODULE_BY_ID.get(draft.mounts[i]!) : undefined;
-    if (mod.kind === 'weapon' && here?.kind !== 'weapon' && atWeaponCap()) {
-      const cap = weaponCap(chassis());
-      return `Weapon limit reached (${cap}/${cap}): the ${chassis().name} carries at most ${cap} weapons — this socket takes utilities only`;
-    }
-    return null;
+    return slotError(chassis(), draft.mobility, i, mod) ?? (moving ? null : weaponFitError(draft, i, mod));
   }
-  /** the draft already carries as many weapons as its hull allows */
-  const atWeaponCap = () => weaponCount(draft) >= weaponCap(chassis());
+
+  const mountedWeapon = (i: number) => {
+    const m = MODULE_BY_ID.get(draft.mounts[i] ?? '');
+    return m?.kind === 'weapon' ? m : undefined;
+  };
+
+  /** When only a matching copy can be added, check the size and edge of this particular socket too. */
+  function utilityOnly(i: number): boolean {
+    if (mountedWeapon(i)) return false;
+    const c = chassis(), count = weaponCount(draft);
+    if (count >= weaponCap(c)) return true;
+    if (!(count === 1 && requiresMatchingWeapons(c)) && !(count === 3 && allowsWeaponPairs(c))) return false;
+    return !draft.mounts.some((_, j) => {
+      const mod = mountedWeapon(j);
+      return mod && !slotBlock(mod, i);
+    });
+  }
+
+  function weaponRule(c: ChassisDef): string {
+    const cap = weaponCap(c);
+    if (cap === 1) return 'One weapon';
+    if (requiresMatchingWeapons(c)) return 'One weapon or two identical weapons';
+    if (allowsWeaponPairs(c)) return 'Up to three weapons of any type. Four require two matched pairs or four identical weapons.';
+    return `Up to ${cap} weapons of any type`;
+  }
+
+  function weaponSummary(c: ChassisDef): string {
+    if (allowsWeaponPairs(c)) return '3 or 2 pairs';
+    if (weaponCap(c) > 1 && requiresMatchingWeapons(c)) return '1 or a pair';
+    return `${weaponCap(c)} max`;
+  }
 
   /** why `mod` fits no socket of the current chassis + mobility (null = it fits somewhere) */
   function noFitReason(mod: ModuleDef): string | null {
@@ -768,12 +789,12 @@ export const garageScreen: ScreenFn<{ name: 'garage' }> = (app) => {
     draft = { ...draft, mounts };
   }
 
-  function equip(slot: number, id: string | null, quiet = false) {
+  function equip(slot: number, id: string | null, focus = slot) {
     const mounts = [...draft.mounts];
     mounts[slot] = id;
     setMounts(mounts);
-    activeSlot = slot;
-    if (!quiet) sfx(id ? 'place' : 'click');
+    activeSlot = focus;
+    sfx(id ? 'place' : 'click');
     update();
   }
 
@@ -794,13 +815,14 @@ export const garageScreen: ScreenFn<{ name: 'garage' }> = (app) => {
     if (from === to) return;
     const a = draft.mounts[from] ?? null, b = draft.mounts[to] ?? null;
     const ma = a ? MODULE_BY_ID.get(a) : undefined, mb = b ? MODULE_BY_ID.get(b) : undefined;
-    if (ma && slotBlock(ma, to)) { sfx('invalid'); app.toast(slotBlock(ma, to)!, 'error'); return; }
+    const why = ma && slotBlock(ma, to, true);
+    if (why) { sfx('invalid'); app.toast(why, 'error'); return; }
     const mounts = [...draft.mounts];
     mounts[to] = a;
     mounts[from] = null;
     if (mb) {
       // the displaced module swaps back if it fits, else moves to another free socket that takes it
-      const home = !slotBlock(mb, from) ? from : chassis().mounts.findIndex((_, k) => k !== to && !mounts[k] && !slotBlock(mb, k));
+      const home = !slotBlock(mb, from, true) ? from : chassis().mounts.findIndex((_, k) => k !== to && !mounts[k] && !slotBlock(mb, k, true));
       if (home < 0) { sfx('invalid'); app.toast(`No free socket left for ${mb.name} — unmount it first`, 'error'); return; }
       mounts[home] = b;
       if (home !== from) app.toast(`${mb.name} moved to socket ${home + 1}`);
@@ -860,7 +882,7 @@ export const garageScreen: ScreenFn<{ name: 'garage' }> = (app) => {
     if (activeSlot === i) { activeSlot = null; sfx('click'); update(); return; }
     activeSlot = i;
     const cur = draft.mounts[i] ? MODULE_BY_ID.get(draft.mounts[i]!) : undefined;
-    const want: Tab = cur ? (isWeaponTab(cur) ? 'weapons' : 'systems') : (tab === 'systems' ? 'systems' : 'weapons');
+    const want: Tab = cur ? (isWeaponTab(cur) ? 'weapons' : 'systems') : (tab === 'systems' || utilityOnly(i) ? 'systems' : 'weapons');
     if (cur) pinned[want] = { kind: 'module', id: cur.id };
     if (tab !== want) { tab = want; saveTab(want); hoverInspect = null; }
     sfx('click');
@@ -947,7 +969,7 @@ export const garageScreen: ScreenFn<{ name: 'garage' }> = (app) => {
     el.classList.add('dragging');
     if (drag.src.from !== null) el.classList.add('drag-out');
     for (const s of sockets()) {
-      const why = s.i === drag.src.from ? null : slotBlock(mod, s.i);
+      const why = s.i === drag.src.from ? null : slotBlock(mod, s.i, drag.src.from !== null);
       s.el.classList.toggle('can', !why);
       s.el.classList.toggle('cant', !!why);
     }
@@ -961,7 +983,7 @@ export const garageScreen: ScreenFn<{ name: 'garage' }> = (app) => {
     if (hot === drag.hot) return;
     drag.hot = hot;
     for (const s of sockets()) s.el.classList.toggle('hot', s.i === hot);
-    drag.ghost.classList.toggle('bad', hot !== null && hot !== drag.src.from && !!slotBlock(MODULE_BY_ID.get(drag.src.mod)!, hot));
+    drag.ghost.classList.toggle('bad', hot !== null && hot !== drag.src.from && !!slotBlock(MODULE_BY_ID.get(drag.src.mod)!, hot, drag.src.from !== null));
     drag.ghost.classList.toggle('del', hot === null && drag.src.from !== null);
     if (hot !== null) sfx('hover');
   }
@@ -1457,14 +1479,16 @@ export const garageScreen: ScreenFn<{ name: 'garage' }> = (app) => {
   function renderLoadout() {
     const c = chassis();
     const nw = weaponCount(draft), cap = weaponCap(c), full = nw >= cap;
-    // the weapon cap, at a glance: "Weapons 2/2" next to the sockets (amber when full: the rest take utilities only)
+    const match = cap > 1 && requiresMatchingWeapons(c);
+    const hint = allowsWeaponPairs(c) ? (full ? 'two pairs' : '4th needs pairs')
+      : match ? (full ? 'matched pair' : 'pair must match') : full ? 'full' : '';
     const counter = h('div.g-wcount', {
       role: 'status', class: full ? 'full' : null, 'data-fk': 'wcount',
-      title: `The ${c.name} carries at most ${cap} weapons; its other sockets take utilities, armour and shields`,
-    }, icon('target'), h('span', null, 'Weapons '), h('b', null, `${nw}/${cap}`), full ? h('span.g-wcount-note', null, 'limit reached') : null);
+      title: `${weaponRule(c)} · Other sockets take utilities, armour and shields.`,
+    }, icon('target'), h('span', null, 'Weapons '), h('b', null, `${nw}/${cap}`), hint ? h('span.g-wcount-note', null, hint) : null);
     loadoutEl.replaceChildren(counter, ...c.mounts.map((cls, i) => {
       const cur = draft.mounts[i] ? MODULE_BY_ID.get(draft.mounts[i]!) : undefined;
-      const utilOnly = !cur && full;
+      const utilOnly = !cur && utilityOnly(i);
       const card = h('div.g-lslot', {
         role: 'listitem', 'data-sock': String(i),
         class: [cur ? `k-${cur.kind}` : 'empty', utilOnly ? 'utilonly' : '', activeSlot === i ? 'active' : '', isEdge(i) ? 'edge' : ''].join(' '),
@@ -1496,9 +1520,9 @@ export const garageScreen: ScreenFn<{ name: 'garage' }> = (app) => {
       const cur = draft.mounts[i] ? MODULE_BY_ID.get(draft.mounts[i]!) : undefined;
       const b = h('button.g-sock', {
         type: 'button', 'data-sock': String(i), tabindex: '-1',
-        class: [cur ? 'full' : 'empty', !cur && atWeaponCap() ? 'utilonly' : '', `c${cls}`, activeSlot === i ? 'active' : '', isEdge(i) ? 'edge' : ''].join(' '),
+        class: [cur ? 'full' : 'empty', !cur && utilityOnly(i) ? 'utilonly' : '', `c${cls}`, activeSlot === i ? 'active' : '', isEdge(i) ? 'edge' : ''].join(' '),
         style: cur ? { '--cat': moduleCategoryColor(cur.id) } : null,
-        title: (cur ? `Socket ${i + 1} (size ${ML[cls]}): ${cur.name}` : `Socket ${i + 1}: empty size ${ML[cls]} socket${atWeaponCap() ? ' — weapon limit reached: utility only' : ''}`) + (isEdge(i) ? ' — Edge mount: fits melee weapons' : ''),
+        title: (cur ? `Socket ${i + 1} (size ${ML[cls]}): ${cur.name}` : `Socket ${i + 1}: empty size ${ML[cls]} socket${utilityOnly(i) ? ' — utility only with this loadout' : ''}`) + (isEdge(i) ? ' — Edge mount: fits melee weapons' : ''),
         'aria-label': cur ? `Socket ${i + 1}, ${cur.name}` : `Socket ${i + 1}, empty size ${ML[cls]}`,
         // the 2nd click of a double-click must not toggle the socket straight back off
         onclick: (e: MouseEvent) => { if (!suppressClick && e.detail < 2) focusSlot(i); },
@@ -1566,7 +1590,7 @@ export const garageScreen: ScreenFn<{ name: 'garage' }> = (app) => {
   /** Tap a socket: pick what goes in it (the tab its current part belongs to; systems once the weapon limit is hit). */
   function openSlotPicker(i: number) {
     const cur = draft.mounts[i] ? MODULE_BY_ID.get(draft.mounts[i]!) : undefined;
-    const which = cur ? (isWeaponTab(cur) ? 'weapons' : 'systems') : atWeaponCap() ? 'systems' : 'weapons';
+    const which = cur ? (isWeaponTab(cur) ? 'weapons' : 'systems') : utilityOnly(i) ? 'systems' : 'weapons';
     activeSlot = i;
     openPicker({ kind: 'slot', slot: i, which });
   }
@@ -1716,7 +1740,7 @@ export const garageScreen: ScreenFn<{ name: 'garage' }> = (app) => {
     const shown = pool.filter((c) => c.id === draft.chassis || (sizeSel === 0 || c.size === sizeSel))
       .sort((a, b) => a.size - b.size || a.weight - b.weight);
     const tiles = shown.map((c) => partTile({
-      kind: 'chassis', id: c.id, name: c.name, sub: `${footDims(c)} · socket${c.mounts.length > 1 ? 's' : ''} ${[...c.mounts].sort((x, y) => RANK[y] - RANK[x]).map((m) => ML[m]).join(' ')} · ${weaponCap(c)} weapons`,
+      kind: 'chassis', id: c.id, name: c.name, sub: `${footDims(c)} · socket${c.mounts.length > 1 ? 's' : ''} ${[...c.mounts].sort((x, y) => RANK[y] - RANK[x]).map((m) => ML[m]).join(' ')} · ${weaponSummary(c)}`,
       trait: traitLine(c.traits),
       cls: [c.id === draft.chassis ? 'sel' : '', pinned.hull?.id === c.id ? 'pin' : ''].join(' '), fk: `${pick ? 'pk-' : ''}ch-${c.id}`,
       onclick: () => { if (pick) picker = null; pickChassis(c.id); },
@@ -1766,6 +1790,39 @@ export const garageScreen: ScreenFn<{ name: 'garage' }> = (app) => {
     ];
   }
 
+  /** A duplicate goes only into an empty socket. Never discard an installed utility to make a pair. */
+  function weaponOptions(pickSlot: number | null, pk: string) {
+    const c = chassis(), rule = weaponRule(c);
+    const slots = c.mounts.map((_, i) => i).filter(mountedWeapon);
+    const note = (text: string, action?: HTMLElement) => h('div.g-slotnote', null, h('span', null, text), action ?? null);
+    if (pickSlot !== null && utilityOnly(pickSlot)) return note(`Only systems fit this socket with your current weapons. ${rule}`);
+    const selected = pickSlot ?? activeSlot;
+    if (requiresMatchingWeapons(c) && slots.length === 2) {
+      const keep = selected === slots[1] ? slots[1] : slots[0];
+      const remove = keep === slots[1] ? slots[0] : slots[1];
+      return note('Remove one copy to change weapon type.', h('button.g-btn.small', {
+        type: 'button', 'data-fk': `${pk}split-pair`, onclick: () => equip(remove, null, keep),
+      }, `Remove #${remove + 1}`));
+    }
+    if (slots.length >= weaponCap(c)) {
+      return note(allowsWeaponPairs(c) ? 'Remove a weapon to change the pairs.' : 'Weapon limit reached. Replace a weapon or add systems.');
+    }
+    if (slots.length === 1 || (slots.length === 3 && allowsWeaponPairs(c))) {
+      for (const i of slots) {
+        const mod = mountedWeapon(i)!;
+        const empty = c.mounts.map((_, j) => j).filter((j) => !draft.mounts[j] && !slotBlock(mod, j));
+        const dest = selected !== null && empty.includes(selected) ? selected : empty[0];
+        if (dest === undefined || (pickSlot !== null && pickSlot !== dest)) continue;
+        return note(rule, h('button.g-btn.small', {
+          type: 'button', 'data-fk': `${pk}pair-weapon`, title: `Fit another ${mod.name} in socket ${dest + 1}`,
+          onclick: () => { picker = null; equip(dest, mod.id); },
+        }, icon('plus'), `Pair ${mod.name}`));
+      }
+      if (requiresMatchingWeapons(c)) return note(`Only a second ${mountedWeapon(slots[0])!.name} can pair with this weapon. Replace #${slots[0] + 1} to change type.`);
+    }
+    return note(rule);
+  }
+
   /** `pickSlot`: in the touch picker for that socket: only parts that fit it, a tap mounts one and closes the picker */
   function renderModuleTab(which: 'weapons' | 'systems', pickSlot: number | null = null): HTMLElement[] {
     const pk = pickSlot !== null ? 'pk-' : '';
@@ -1787,19 +1844,19 @@ export const garageScreen: ScreenFn<{ name: 'garage' }> = (app) => {
     const tile = (m: ModuleDef) => {
       const fitsActive = pickSlot === null && activeSlot !== null && !slotBlock(m, activeSlot);
       const fh = fitsHull(m);
-      // weapon limit reached: weapon tiles stay live (drag one onto a mounted weapon to replace it) but get a note
-      const capped = m.kind === 'weapon' && atWeaponCap();
+      const dest = fh && m.kind === 'weapon' ? pickSlot ?? autoSlot(m) : null;
+      const replaces = dest !== null && draft.mounts[dest] && draft.mounts[dest] !== m.id ? MODULE_BY_ID.get(draft.mounts[dest]!) : undefined;
       const t = partTile({
         kind: 'module', id: m.id, name: m.name, sub: `${fmt(m.weight)} wt`, chip: m.mount, cat: moduleCategoryColor(m.id), count: counts.get(m.id),
         cls: [pin?.id === m.id ? 'pin' : '', fh ? '' : 'nofit', fitsActive ? 'fitsel' : '', counts.has(m.id) ? 'mounted' : ''].join(' '),
-        fk: `${pk}mod-${m.id}`, title: !fh ? (pickSlot !== null ? slotBlock(m, pickSlot) : noFitReason(m)) ?? undefined : capped ? `Weapon limit reached (${weaponCap(chassis())}/${weaponCap(chassis())}): it can only replace a mounted weapon` : m.category === 'melee' ? 'Melee: fits edge mounts only' : undefined,
+        fk: `${pk}mod-${m.id}`, title: !fh ? (pickSlot !== null ? slotBlock(m, pickSlot) : noFitReason(m)) ?? undefined : replaces ? `Replaces ${replaces.name} in socket ${dest! + 1}` : m.category === 'melee' ? 'Melee: fits edge mounts only' : undefined,
         onclick: () => { if (pickSlot !== null) { mountFromPicker(m); return; } pinned[which] = { kind: 'module', id: m.id }; hoverInspect = null; sfx('click'); update(); },
         ondblclick: pickSlot !== null ? undefined : () => quickEquip(m.id),
-        onkeydown: (e) => { if (e.key === 'Enter' && (e.shiftKey || pinned[which]?.id === m.id)) { e.preventDefault(); quickEquip(m.id); } },
+        onkeydown: pickSlot !== null ? undefined : (e) => { if (e.key === 'Enter' && (e.shiftKey || pinned[which]?.id === m.id)) { e.preventDefault(); quickEquip(m.id); } },
       });
       // penetration + damage type at a glance on weapon tiles
       if (m.kind === 'weapon') t.querySelector('.g-ptile-sub')?.append(' ', apBadge(m), ' ', damageKindBadges(m));
-      if (capped) t.append(h('span.g-ptile-cap', null, 'weapon limit reached'));
+      if (replaces) t.append(h('span.g-ptile-cap', null, `Replaces #${dest! + 1}`));
       if (fh && pickSlot === null) armDrag(t, () => ({ mod: m.id, from: null }));
       return t;
     };
@@ -1812,6 +1869,7 @@ export const garageScreen: ScreenFn<{ name: 'garage' }> = (app) => {
       if (!mods.length) continue;
       const ok = mods.filter(fitsHull), no = mods.filter((m) => !fitsHull(m));
       hiddenN += no.length;
+      if (!ok.length && !showAllMods) continue;
       sections.push(
         h('div.g-sec', { style: { '--cat': CATEGORY_COLOR[catId] ?? '#b0b8c0' } },
           h('span.g-sec-name', null, def?.name ?? catId),
@@ -1844,6 +1902,7 @@ export const garageScreen: ScreenFn<{ name: 'garage' }> = (app) => {
         options: groups.map((g) => ({ value: g.id, label: h('span', null, g.label, mountedIn(g) ? h('i.g-gdot', { title: 'Something from this group is mounted' }) : null), title: g.tip })),
         onChange: (v) => { groupSel[which] = v; sfx('click'); update(); listTop(); },
       }),
+      which === 'weapons' ? weaponOptions(pickSlot, pk) : null,
       activeSlot !== null && pickSlot === null ? h('div.g-slotnote', null,
         h('span', null, 'Fitting socket ', h('b', null, String(activeSlot + 1)), ' ', h('span.g-chip', { class: `c${slotCls}` }, ML[slotCls!]), ' · double-click a part to mount it'),
         h('button.g-rclear', { type: 'button', onclick: () => { activeSlot = null; sfx('click'); update(); } }, icon('x'), 'Done')) : null,
@@ -1852,7 +1911,7 @@ export const garageScreen: ScreenFn<{ name: 'garage' }> = (app) => {
         title: pickSlot !== null ? "Parts that can't go in this socket are hidden; show them greyed out" : 'Parts that fit no socket on this chassis + drive are hidden; show them greyed out',
         onclick: () => { showAllMods = !showAllMods; sfx('click'); update(); },
       }, showAllMods ? 'Hide unusable parts' : `Show all (${hiddenN} hidden)`) : null,
-      ...(sections.length ? sections : [h('p.g-nomatch', null, `No ${which} match.`)]),
+      ...(sections.length ? sections : [h('p.g-nomatch', null, hiddenN ? `No compatible ${which} in this group.` : `No ${which} match.`)]),
     ].filter(Boolean) as HTMLElement[];
   }
 
@@ -1948,7 +2007,7 @@ export const garageScreen: ScreenFn<{ name: 'garage' }> = (app) => {
         kstat(sq > 1 ? 'Hull each' : 'Hull', String(c.hp), 'hp'),
         kstat('Armor', String(c.armor)),
         kstat('Sockets', h('span.g-chips', null, ...c.mounts.map((m) => h('span.g-chip', { class: `c${m}`, title: sizeTip(m) }, ML[m])))),
-        kstat('Weapons', String(weaponCap(c)), 'max')),
+        kstat('Weapons', weaponSummary(c), '', 'txt')),
       h('p.g-insp-desc', null, c.desc),
       next ? compare(next, 'If you switch') : null,
       h('div.g-insp-act', null, cur

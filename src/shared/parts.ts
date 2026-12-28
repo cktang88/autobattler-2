@@ -37,7 +37,7 @@ export const CHASSIS: ChassisDef[] = [
   { id: 'stratobomber', name: 'Strato Bomber', desc: 'Long-range jet bomber with three bomb bays and a tail gun.', size: 3, hp: 1100, armor: 5, weight: 18, cost: 300, footprint: [4, 4], mounts: ['M', 'M', 'M', 'S'], agility: 0.8, domain: 'jet', roles: ['bomber', 'flyer'], traits: [], shape: 'stratobomber' },
   // ---- Heavy bombers (giant / titan class aircraft) ----
   { id: 'strategic', name: 'Strategic Bomber', desc: 'Giant swept-wing jet bomber: four bomb bays down a long belly, chin and tail gun turrets, eight podded engines. Slower and wider-turning than the Strato, but hauls a far bigger load and soaks far more fire.', size: 4, hp: 3600, armor: 9, weight: 40, cost: 500, footprint: [6, 5], art: [6, 4.8], mounts: ['M', 'M', 'M', 'M', 'S', 'S'], agility: 0.7, domain: 'jet', roles: ['bomber', 'flyer'], traits: [], shape: 'strategic' },
-  { id: 'superfortress', name: 'Superfortress', desc: 'Titan-class flying fortress: a vast straight wing with ten engines, six bomb bays and four defensive gun blisters. Slow and wide in the turn, it lays carpets of bombs and takes a lot of flak to bring down.', size: 5, hp: 6500, armor: 12, weight: 70, cost: 900, footprint: [8, 6], art: [8, 5.8], mounts: ['M', 'M', 'M', 'M', 'M', 'M', 'S', 'S', 'S', 'S'], agility: 0.6, domain: 'jet', roles: ['bomber', 'flyer'], traits: [], shape: 'superfortress' },
+  { id: 'superfortress', maxWeapons: 4, name: 'Superfortress', desc: 'Titan-class flying fortress: a vast straight wing with ten engines, six bomb bays and four defensive gun blisters. Slow and wide in the turn, it lays carpets of bombs and takes a lot of flak to bring down.', size: 5, hp: 6500, armor: 12, weight: 70, cost: 900, footprint: [8, 6], art: [8, 5.8], mounts: ['M', 'M', 'M', 'M', 'M', 'M', 'S', 'S', 'S', 'S'], agility: 0.6, domain: 'jet', roles: ['bomber', 'flyer'], traits: [], shape: 'superfortress' },
   { id: 'heavyheli', name: 'Heavy Helicopter', desc: 'Tandem-rotor heavy helicopter. Slow, tough, hauls big guns.', size: 3, hp: 1300, armor: 6, weight: 20, cost: 280, footprint: [2, 4], art: [1.9, 3.65], mounts: ['M', 'M', 'S'], agility: 0.85, domain: 'heli', roles: ['flyer', 'assault'], traits: [], shape: 'heavyheli' },
   // ---- Giant class (size 4, 20 m) ----
   { id: 'goliath', name: 'Warhulk Frame', desc: 'Giant assault frame: a giant-class mount backed by two heavies.', size: 4, hp: 4160, armor: 16, weight: 70, cost: 190, footprint: [4, 5], art: [4, 4.8], mounts: ['L', 'M', 'M', 'M'], agility: 0.75, roles: ['assault'], traits: [], shape: 'goliath' },
@@ -47,7 +47,7 @@ export const CHASSIS: ChassisDef[] = [
   // ---- Titan class (size 5, 25 m) ----
   { id: 'dreadnought', name: 'Dreadnought Airship', desc: 'Titan-class twin-hull grav airship: a heavy bow mount, four keel bays (bombs drop from the keel, guns ride on top) and gun blisters on both gasbags. Very slow, enormously tough. Grav lifters only.', size: 5, hp: 9500, armor: 15, weight: 105, cost: 500, footprint: [5, 8], art: [4.8, 8], domain: 'heli', mounts: ['L', 'M', 'M', 'M', 'M', 'S', 'S'], agility: 0.55, roles: ['bomber', 'flyer'], traits: ['airOnly'], shape: 'airship' },
   { id: 'titan', name: 'Titan Walker', desc: 'The all-rounder titan: a titan mount, a giant mount and three mediums, and field workshops that repair nearby allies.', size: 5, hp: 6500, armor: 22, weight: 120, cost: 955, footprint: [10, 9], mounts: ['XL', 'L', 'M', 'M', 'M'], agility: 0.7, roles: ['assault', 'siege'], traits: ['repairAura'], shape: 'colossal' },
-  { id: 'citadel', name: 'Citadel Fortress', desc: 'Mobile fortress with twin titan mounts and long-range fire control (+20% range). The biggest thing on the field, and the slowest to turn.', size: 5, hp: 8000, armor: 28, weight: 140, cost: 1915, footprint: [10, 10], art: [10, 9.2], mounts: ['XL', 'XL', 'L', 'M', 'M', 'S'], agility: 0.45, roles: ['siege', 'tank'], traits: ['rangeBoost'], shape: 'citadel' },
+  { id: 'citadel', maxWeapons: 4, name: 'Citadel Fortress', desc: 'Mobile fortress with twin titan mounts and long-range fire control (+20% range). The biggest thing on the field, and the slowest to turn.', size: 5, hp: 8000, armor: 28, weight: 140, cost: 1915, footprint: [10, 10], art: [10, 9.2], mounts: ['XL', 'XL', 'L', 'M', 'M', 'S'], agility: 0.45, roles: ['siege', 'tank'], traits: ['rangeBoost'], shape: 'citadel' },
   { id: 'arachne', name: 'Weaver Titan', desc: 'The fast titan: a titan mount and twin giant mounts on many legs. Turns and strides quickly, but carries lighter armour.', size: 5, hp: 6800, armor: 16, weight: 115, cost: 340, footprint: [10, 10], art: [7.1, 7.1], mounts: ['XL', 'L', 'L', 'M'], agility: 1.05, mobility: ['spider', 'anchor'], roles: ['assault'], traits: ['swift'], shape: 'arachne' },
   { id: 'lance', name: 'Lance Dreadnought', desc: 'A titan weapon on legs and little else: one titan mount and one medium. Lighter, quicker and cheaper than other titans, but nothing to fall back on if the big gun is the wrong tool.', size: 5, hp: 5000, armor: 20, weight: 78, cost: 520, footprint: [6, 10], mounts: ['XL', 'M'], agility: 0.95, roles: ['siege', 'assault'], traits: [], shape: 'lance' },
   { id: 'monolith', name: 'Monolith', desc: 'A walking bunker: enormous hit points and armour, but only a giant and a medium mount. Holds a line no one else can.', size: 5, hp: 13000, armor: 32, weight: 150, cost: 900, footprint: [7, 7], art: [7, 7], mounts: ['L', 'M'], agility: 0.5, roles: ['tank'], traits: [], shape: 'monolith' },
@@ -274,7 +274,7 @@ export const MODULES: ModuleDef[] = [
   util({ id: 'gyro', name: 'Gyro Stabilizer', family: 'Stabilizer', desc: 'Retired: replaced by Precision Optics.', category: 'systems', visual: 'gyro', caliber: 0.3, mount: 'S', weight: 1, cost: 3, gyro: true, spreadMult: 0.85, retired: true, replacedBy: 'optics' }),
   util({ id: 'autoloader', name: 'Autoloader', family: 'Ammo feed', desc: 'Retired: replaced by the Overcharge Capacitor.', category: 'systems', visual: 'coolant', caliber: 0.3, mount: 'S', weight: 1, cost: 14, reloadBonus: 0.4, retired: true, replacedBy: 'overcharge' }),
   util({ id: 'overclock', name: 'Overclocked Core', family: 'Overclock', desc: 'All weapons fire 20% faster, but the core runs hot: +20% fire rate · −1% hp per second while firing (never below 25%).', category: 'systems', visual: 'coolant', caliber: 0.5, mount: 'M', weight: 1.5, cost: 5, fireRateBonus: 0.2, overheat: 0.01 }),
-  // ---- trade-off utilities: with at most 2 weapons a hull (giants 3, titans 4), the other sockets take these. Each is
+  // ---- trade-off utilities: with limited weapon slots, the other sockets take these. Each is
   // a net gain with a real cost (stats.ts tuneOf / tunedWeapon; the same numbers drive the sim and the price) ----
   util({ id: 'shortbarrel', name: 'Short-Barrel Kit', family: 'Barrel', desc: 'Cut-down barrels: harder hits at shorter reach (guns only: melee weapons gain nothing). +25% gun damage · −15% range.', category: 'systems', visual: 'gyro', caliber: 0.3, mount: 'S', weight: 0.6, cost: 8, tune: { gunDamage: 0.25, range: -0.15 } }),
   util({ id: 'longbarrel', name: 'Long Barrel', family: 'Barrel', desc: 'Extended barrels: more reach, slower handling. +20% range · −15% fire rate.', category: 'systems', visual: 'sensor', caliber: 0.4, mount: 'S', weight: 1, cost: 8, tune: { range: 0.2, fireRate: -0.15 } }),
@@ -341,14 +341,12 @@ export const MODULES: ModuleDef[] = [
 
 const byId = <T extends { id: string }>(list: T[]) => new Map(list.map((p) => [p.id, p] as const));
 export const CHASSIS_BY_ID = byId(CHASSIS);
-/** Weapon cap by hull size: light, medium and heavy hulls (sizes 1-3) carry at most 2 weapons, giants (4) 3, titans (5)
- *  4. Every other socket takes utilities, armour, shields and other non-weapons only. */
-export function maxWeaponsFor(size: number): number {
-  return size >= 5 ? 4 : size === 4 ? 3 : 2;
-}
-/** The weapon cap of a hull: its own ChassisDef.maxWeapons, else the size default, never more than it has sockets. */
+/** Titans have room for a third weapon. The two fortresses can also run two matched pairs. */
+export function maxWeaponsFor(size: number): number { return size >= 5 ? 3 : 2; }
+export const allowsWeaponPairs = (c: Pick<ChassisDef, 'size' | 'maxWeapons'>): boolean => c.size >= 5 && c.maxWeapons === 4;
 export const weaponCap = (c: Pick<ChassisDef, 'size' | 'maxWeapons'> & { mounts?: readonly unknown[] }): number =>
-  Math.min(c.maxWeapons ?? maxWeaponsFor(c.size), c.mounts?.length ?? Infinity);
+  Math.min(allowsWeaponPairs(c) ? 4 : maxWeaponsFor(c.size), c.maxWeapons ?? Infinity, c.mounts?.length ?? Infinity);
+export const requiresMatchingWeapons = (c: Pick<ChassisDef, 'size'>): boolean => c.size < 4;
 export const MOBILITY_BY_ID = byId(MOBILITY);
 export const MODULE_BY_ID = byId(MODULES);
 
