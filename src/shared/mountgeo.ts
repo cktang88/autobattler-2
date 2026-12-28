@@ -2,13 +2,13 @@
 //
 // Hardpoint positions are fractions of the footprint (X = length along the facing, Y = width across; square
 // chassis X = Y = S) in the hull-local frame: +x = forward (nose), +y = right. The render's
-// `layoutOf(design).mounts[i].x/.y` (src/client/render/unitart.ts) is built from exactly these tables (socket i always
+// `layoutOf(design).mounts[i].x/.y` (src/client/render/unitart.ts) is built from these tables and batteryPoints (socket i always
 // sits on hardpoint i), so `mountOffsets(design)` matches it by construction. The one exception is mounts that ride animated
 // anatomy on footprint frames (arms, claws, tails, train cars): the art places those from its part rig, which is
 // render-only, so their rest-pose positions are snapshotted in PART_REST below (test/mountgeo.test.ts asserts
 // parity with layoutOf for every chassis + starter design, so a rig change that moves a weapon fails loudly).
 
-import { CHASSIS_BY_ID, MODULE_BY_ID } from './parts.ts';
+import { CHASSIS_BY_ID, MODULE_BY_ID, moduleTier } from './parts.ts';
 import type { ChassisDef, Design, ModuleDef, MountClass } from './types.ts';
 
 type Pt = [number, number];
@@ -147,10 +147,64 @@ export function meleeSlots(chassis: ChassisDef): boolean[] {
   return out;
 }
 
-/** perm[i] = hardpoint index module i occupies. Sockets are fixed by the chassis: the part the player puts in socket i
- *  sits on hardpoint i (its class and edge/melee eligibility come from that same hardpoint), never re-shuffled by role. */
-export function mountPerm(chassis: ChassisDef, _pts: Pt[], _mods: (ModuleDef | null)[]): number[] {
-  return chassis.mounts.map((_, i) => i);
+/** Main battery first, by weapon tier, then mass. Keep socket order on ties. */
+export function weaponOrder(mods: (ModuleDef | null)[]): number[] {
+  return mods.map((_, i) => i).filter(i => mods[i]?.kind === 'weapon').sort((a, b) =>
+    moduleTier(mods[b]!) - moduleTier(mods[a]!) || mods[b]!.weight - mods[a]!.weight);
+}
+
+/** Place the battery first on adaptable gun decks. Each point is returned in the original socket order.
+ *  Arm, claw, melee, flight and other fixed hardpoints keep their authored positions. */
+function batteryPoints(ch: ChassisDef, mods: (ModuleDef | null)[]): Pt[] {
+  const pts = hardpointsOf(ch);
+  const guns = weaponOrder(mods);
+  if (!guns.length) return pts;
+  const [main, second] = guns;
+  const twin = second !== undefined && mods[main] === mods[second];
+  const out = pts.slice();
+  switch (ch.id) {
+    case 'bastion': {
+      // Three interchangeable M sockets. Matched guns ride the two shoulder drums.
+      // A single or heavier gun owns the central keep, with the secondaries behind it.
+      const keep = twin ? pts.findIndex((_, i) => i !== main && i !== second) : main;
+      const shoulders = pts.map((_, i) => i).filter(i => i !== keep);
+      out[keep] = [twin ? 0.11 : 0.065, 0];
+      shoulders.forEach((i, j) => { out[i] = [twin ? -0.095 : -0.22, j ? 0.27 : -0.27]; });
+      break;
+    }
+    case 'warden':
+      // Rear remote station needs a forward firing lane beside the main mantlet.
+      out[0] = [0.04, -0.045];
+      out[1] = [-0.265, mods[1]?.kind === 'weapon' ? 0.235 : 0.105];
+      break;
+    case 'siegeplat':
+      // Separate the two firing lines on the narrow platform. The forward gun
+      // sits to starboard, away from the driver's cab on the forward port corner.
+      out[main] = [0.155, second === undefined ? 0 : 0.175];
+      out[1 - main] = [-0.17, -0.175];
+      break;
+    case 'riot':
+    case 'raider':
+    case 'arachnid': {
+      // One central saddle for a lone weapon, a wide symmetric yoke for twins.
+      const light = ch.id === 'raider', spider = ch.id === 'arachnid';
+      const x = light ? 0.045 : spider ? -0.14 : -0.18;
+      const spread = light ? 0.235 : spider ? 0.205 : 0.18;
+      const side = main ? 1 : -1;
+      out[main] = [x, side * (second === undefined ? spread * 0.36 : spread)];
+      out[1 - main] = [x - (twin ? 0 : 0.11), -side * spread * (second === undefined ? 1.28 : 1)];
+      break;
+    }
+    case 'striker':
+      // Side casemates are built at these points. Bring ordnance forward,
+      // keep support gear tight against the rear of the central hull.
+      for (const i of [0, 1]) {
+        const gun = mods[i]?.kind === 'weapon';
+        out[i] = [gun ? 0.09 : -0.095, (i ? 1 : -1) * (gun ? 0.35 : 0.285)];
+      }
+      break;
+  }
+  return out;
 }
 
 /** Melee tools (saws, prods, claws, rams...) sit at the hull's front edge so the tool reaches out ahead of it, not on a
@@ -193,14 +247,13 @@ export function mountOffsets(d: Design): { x: number; y: number }[] {
   if (out) return out;
   const chassis = CHASSIS_BY_ID.get(d.chassis) ?? CHASSIS_BY_ID.get('scout')!;
   const [Y, X] = artBox(chassis);
-  const pts = hardpointsOf(chassis);
   const mods = chassis.mounts.map((_, i) => { const id = d.mounts[i] ?? null; return id ? MODULE_BY_ID.get(id) ?? null : null; });
-  const perm = mountPerm(chassis, pts, mods);
+  const pts = batteryPoints(chassis, mods);
   const rest = FOOT_MOUNTS[chassis.shape] && PART_SHAPES.has(chassis.shape) ? PART_REST[chassis.id] : undefined;
   out = chassis.mounts.map((_, i) => {
     const r = rest?.[i];
     if (r) return { x: r[0], y: r[1] };
-    const p = pts[perm[i]] ?? [0, 0];
+    const p = pts[i] ?? [0, 0];
     return { x: PART_SHAPES.has(chassis.shape) ? p[0] * X : meleeFront(mods[i], p[0] * X, X), y: p[1] * Y };
   });
   offCache.set(key, out);

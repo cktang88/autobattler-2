@@ -47,3 +47,22 @@ test('mountOffsets matches the render layout (layoutOf) for every starter design
   }
   assert.ok(n > 500);
 });
+
+test('the Bastion reserves the keep for its main gun and pairs matching guns on the shoulders', () => {
+  const place = (mounts: Design['mounts']) => mountOffsets({ id: 'b', name: '', chassis: 'bastion', mobility: 'treads', mounts });
+  const mixed = place(['plateM', 'cannon', 'mg']);
+  assert.equal(mixed[1].y, 0);
+  assert.ok(mixed[1].x > mixed[2].x);
+  const pair = place(['autocannon', 'plateM', 'autocannon']);
+  assert.equal(pair[0].y, -pair[2].y);
+  assert.equal(pair[0].x, pair[2].x);
+  assert.equal(pair[1].y, 0);
+  assert.deepEqual(place(['cannon', 'plateM', 'mg']), [mixed[1], mixed[0], mixed[2]]);
+});
+
+test('rear guns have their own forward firing lane on tandem decks', () => {
+  for (const chassis of ['warden', 'siegeplat']) {
+    const [a, b] = mountOffsets({ id: 't', name: '', chassis, mobility: 'treads', mounts: ['cannon', 'mg'] });
+    assert.ok(Math.abs(a.y - b.y) > 0.5);
+  }
+});

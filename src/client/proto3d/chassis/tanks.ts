@@ -163,8 +163,7 @@ function bastion(c: ChassisCtx): ChassisOut {
     smokeLaunchers(b, kit, frame([p[0] - 0.06 * k, deckY, p[2] * 0.82], [0, 1, 0], [Math.cos(0.4), 0, s * Math.sin(0.4)]), 4, 0.03 * k);
     cagedLamp(b, kit, frame([1.18 * kx, deckY, s * 0.28 * kz], [0, 1, 0], [1, 0, 0]), 0.08 * k, fine);
   });
-  const sorted = [...c.mounts].sort((a, q) => q.x - a.x);
-  const front = sorted[0];
+  const front = c.mounts.find(m => m.x > 0);
   const fx = front?.x ?? 0.18 * kx;
   // stepped octagonal keep for the front gun, sloped front plate, driver's hatch + periscopes ahead-left of it
   const keep = ngon(8, 0.66 * k, 0.62 * k, Math.PI / 8, fx, 0);
@@ -175,7 +174,7 @@ function bastion(c: ChassisCtx): ChassisOut {
   periscopes(b, kit, fx + 0.96 * k, deckY, -0.42 * kz, 3, 0.04 * k);
   // rear barbettes: faceted octagonal drums with a stepped armour band
   const towerY = deckY + 0.2 * k;
-  const towers = sorted.slice(1);
+  const towers = c.mounts.filter(m => m !== front);
   const towerAt: [number, number, number][] = towers.length ? towers.map((m) => [m.x, m.z, m.r]) : [[-0.72 * kx, -0.75 * kz, 0.24 * k], [-0.72 * kx, 0.75 * kz, 0.24 * k]];
   for (const [x, z, mr] of towerAt) {
     const r = Math.max(mr, 0.24 * k) * 1.42;
