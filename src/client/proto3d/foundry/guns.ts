@@ -228,6 +228,9 @@ export function buildGun(kind:string, seed:number, far:boolean): THREE.Group {
       plate('team',.421,.478,0,0,.205,.249,.9);
       const axle=tube('steel',.62,.87,0,0,.079);
       axle.rotation.z=Math.PI/2;
+      parent=new THREE.Group();
+      parent.name='cutter';
+      recoil.add(parent);
       for(const sign of sides){
         const y=sign*.069;
         const disk=tube('steel',.724,.768,y,0,.213,.213,24);
@@ -249,6 +252,9 @@ export function buildGun(kind:string, seed:number, far:boolean): THREE.Group {
         tube('light',.898,1,0,sign*.105,.049,.007);
       }
     }else if(/drill/.test(id)){
+      parent=new THREE.Group();
+      parent.name='spin';
+      recoil.add(parent);
       tube('steel',.27,1,0,0,.168,.004);
       for(let i=0;i<7;i++){
         const x=.31+i*.089,r=(1-x)*.255;

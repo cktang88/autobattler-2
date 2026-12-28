@@ -158,7 +158,26 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
         }else if(obj instanceof T.Group){
           src.remove(obj);
           const node=obj.name==='recoil'?recoil:new T.Group();
-          if(obj.name==='spin')t.spin=node;
+          if(obj.name==='cutter'){
+            // The common rotary drive turns around X. Turn the bearing up
+            // and express both discs in that bearing's local coordinates.
+            const hub=new T.Group();
+            hub.position.x=.746*length;
+            hub.rotation.z=Math.PI/2;
+            dst.add(hub);hub.add(node);
+            const blades=new T.Group();
+            obj.position.x=-.746;
+            blades.rotation.z=-Math.PI/2;
+            blades.add(obj);
+            bake(index+'rotary',blades,node,breadth,breadth,breadth);
+            t.spin=node;
+            t.spinV=t.idleSpin=6;
+            continue;
+          }
+          if(obj.name==='spin'){
+            t.spin=node;
+            if(tool)t.spinV=t.idleSpin=6;
+          }
           dst.add(node);section(obj,node);
         }
       }

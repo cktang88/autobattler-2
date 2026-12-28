@@ -1,3 +1,4 @@
+import { foundryEnabled } from '../foundry-mode.ts';
 // UnitStage3D: one unit on a service turntable, drawn exactly as the battlefield draws it, for the garage's
 // designer stage (ui/garage.ts). Reuses the battle renderer's parts: the instanced unit layer (units-adapter: same
 // template builder, team paint, wreck-free normal look, contact blobs, flyer height), the stage lights / sky / fog,
@@ -150,7 +151,7 @@ export class UnitStage3D {
 
   /** Show `d` (rebuilds only when the hull / drive / fitted parts change). */
   setDesign(d: Design): void {
-    const sig = `${d.id}|${d.chassis}|${d.mobility}|${d.mounts.join(',')}`;
+    const sig = `${+foundryEnabled()}|${d.id}|${d.chassis}|${d.mobility}|${d.mounts.join(',')}`;
     if (sig === this.sig && this.rig) { this.design = d; return; }
     this.sig = sig;
     this.cycling = 0;
@@ -217,7 +218,9 @@ export class UnitStage3D {
     this.pts = ch.mounts.map((cls, i) => {
       const ti = tpl.mountTurret[i] ?? -1;
       const tu = ti >= 0 ? u.turrets[ti] : undefined;
-      if (tu) {
+      // Foundry utilities are built into the hull. Mark their deck position
+      // instead of stacking every marker at the common bearing.
+      if (tu && (u.root.name !== 'foundry' || tu.muzzles.length)) {
         // this weapon's own parts only: not the pods riding it (their own sockets) nor a mech torso built into its yaw
         const others = new Set<THREE.Object3D>(u.turrets.filter((t) => t !== tu).map((t) => t.yaw));
         const b = new THREE.Box3();
@@ -235,9 +238,9 @@ export class UnitStage3D {
         // the ring sits on the housing (the barrel's length does not count): over the yaw pivot, or over the weapon's
         // trunnion when the weapon hangs off a torso away from the pivot
         const torso = tu.yaw.children.some((c) => c.userData.torso);
-        const p2 = new THREE.Vector3().setFromMatrixPosition((torso ? tu.pitch : tu.yaw).matrixWorld);
+        const p2 = new THREE.Vector3().setFromMatrixPosition((torso || u.root.name === 'foundry' ? tu.pitch : tu.yaw).matrixWorld);
         p.x = p2.x; p.z = p2.z;
-        return { p, r: Math.max(0.12, tu.r), meshes, own };
+        return { p, r: Math.max(0.12, u.root.name === 'foundry' && tu.pitch.position.z ? tu.r * 0.42 : tu.r), meshes, own };
       }
       // where a gun put in this slot would be drawn (a torso hull hangs it on the torso, a small hull on its main turret)
       const o = slotSeat(d, i) ?? { x: 0, y: 0 };

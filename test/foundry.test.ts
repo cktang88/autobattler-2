@@ -134,3 +134,12 @@ test('unarmed support hulls have a mission bay and keep utility indices',()=>{
   const hull=u.root.getObjectByName('hull')!;
   assert.ok(new T.Box3().setFromObject(hull).max.y>u.body.position.y+.3*Math.min(u.L,u.W));
 });
+
+test('paired saws clear the chest and spin around their own hubs',()=>{
+  const [a,b]=build('mantis',designs.mantis).turrets;
+  assert.ok(a.pitch.position.z<0 && b.pitch.position.z>0);
+  const hub=b.spin!.getWorldPosition(new T.Vector3());
+  recoilRelax(b,.1);
+  assert.ok(b.spin!.rotation.x>0);
+  assert.ok(hub.distanceTo(b.spin!.getWorldPosition(new T.Vector3()))<1e-6);
+});
