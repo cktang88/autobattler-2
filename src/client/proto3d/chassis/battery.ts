@@ -102,6 +102,12 @@ function armoredCarriage(b: Bld, kit: Kit, gun: Turret, offset: number, siege: b
       [.13,.053,.423,.135],[.38,.111,.221,.076],
     ]);
     sight(b,kit,[-.093*k,.426*k,0],.294*k,kit.armor);
+  } else {
+    // Keep the top of the gearbox below the solo weapon's recoil path.
+    block(b,kit.armor2,pump,.044*k,0,.422*k,.54*k,.34*k,
+      { ch:.049*k, top:[.82,.89], bev:.015*k });
+    if (fine) recessPanel(b,kit,frame([pump-.21*k,.198*k,0],[-1,0,0]),
+      .353*k,.168*k,.023*k,{slats:4});
   }
   for (const s of [-1,1] as const) {
     weldedPlate(b,kit.mech,[0,0,s*(z-.12*k)],[k,k,s*k],[
@@ -129,6 +135,17 @@ function armoredCarriage(b: Bld, kit: Kit, gun: Turret, offset: number, siege: b
     }
     const outer = s*(z+.209*k);
     const side = s > 0 ? 'z' : '-z';
+    if (!offset) {
+      const coupler = s*(z-.372*k);
+      b.cyl(kit.armor,.213*k,.213*k,.226*k,[pump,axis,coupler],'z',16);
+      if (fine) {
+        for (const d of [-.098,.098]) {
+          b.cyl(kit.steel,.22*k,.22*k,.03*k,[pump,axis,coupler+d*k],'z',16);
+        }
+        hose(b,kit,[pump,.372*k,coupler],[-.60*k,.244*k,s*(z-.208*k)],
+          .038*k,.054,6,kit.metal);
+      }
+    }
     // Fork with a tapered wraparound nose and a separate field-replaceable
     // side plate. Riot's deeper prow shields the shorter burner assembly.
     const tip = siege ? .81 : 1.064;
