@@ -16,14 +16,13 @@
 // Bombs (resupply weapons) always hang from the belly / keel at their mount point; defensive guns sit in blisters
 // (collars) where the mount table puts them. Frame and conventions as chassis/air.ts.
 
-import { atlasUV } from '../materials.ts';
 import type { V3 } from '../geo.ts';
 import { registerChassis, type ChassisCtx, type MountSpec, type Seat } from './registry.ts';
 import { block, collar, stationHull } from './shapes.ts';
 import { type AirOut, type Lift } from '../mobility/air.ts';
 import { at, hang, load, out, over } from './air.ts';
 import {
-  Fuse, SEC_BOX, SEC_ROUND, aeroFin, aeroWing, bladeAntenna, bx, canopy, fuselage, gearDoors, mirrorSt, nacelle, overSkin,
+  Fuse, louvres, wingSkin, intake, SEC_BOX, SEC_ROUND, aeroFin, aeroWing, bladeAntenna, bx, canopy, fuselage, gearDoors, mirrorSt, nacelle, overSkin,
   panelBreak, pitot, ribbon, sides, skinPanel, soot, spinePanel, type Station,
 } from './aero-kit.ts';
 
@@ -62,21 +61,31 @@ function strategic(c: ChassisCtx): AirOut {
   canopy(b, kit, 2.06, 1.62, F.top(1.85) - 0.05, 0.19, 0.12, { bows: 2, rake: 0.42 });
   pitot(b, kit, 2.36, cy + 0.04, 0.08, 0.16, 0.006);
   ribbon(b, kit.mech, F.xs(1.3, -1.5).map((x) => [x, F.top(x) + 0.003, 0] as V3), 0.05, 0.05, 0.004);
-  ribbon(b, kit.accent, F.xs(-1.55, -1.75).map((x) => [x, F.top(x) + 0.003, 0] as V3), 0.12, 0.1, 0.004);
   bladeAntenna(b, kit, 0.9, F.top(0.9), 0, 0.1);
   bladeAntenna(b, kit, -0.5, F.bot(-0.5), 0.12, 0.08, true);
   // shoulder wing, swept to the tips with a slight droop, tip pods on the end
-  const ws: Station[] = [[1.0, cy + 0.22, 0.2, 1.45, 0.16], [0.12, cy + 0.2, 1.4, 0.92, 0.1], [-0.84, cy + 0.12, 2.95, 0.42, 0.045]];
+  const ws: Station[] = [[1.36, cy + 0.191, 0.16, 2.22, 0.183], [0.68, cy + 0.22, 0.64, 1.29, 0.136], [0.12, cy + 0.2, 1.4, 0.92, 0.1], [-0.84, cy + 0.12, 2.95, 0.42, 0.045]];
   const lift: Lift[] = [];
   for (const s of [-1, 1] as const) {
     aeroWing(b, kit, mirrorSt(ws, s), { tip: 2.6, slat: [0.45, 2.85], flaps: [[0.3, 1.2], [1.3, 2.05], [2.15, 2.8]], stripe: [2.32, 2.45], walk: 1.0 });
     { const t = at(ws, 2.92); const P = new Fuse([[t[0] + 0.05, t[1] - 0.02, 0.02, 0.02], [t[0] - 0.05, t[1] - 0.02, 0.05, 0.05], [t[0] - 0.5, t[1] - 0.02, 0.045, 0.045], [t[0] - 0.58, t[1] - 0.02, 0.02, 0.02]], s * 2.94, SEC_ROUND); fuselage(b, kit.armor, P); }
     { const t = at(ws, 2.92); bx(b, s < 0 ? kit.accent : kit.glow, 0.05, 0.03, 0.03, t[0] + 0.04, t[1] - 0.02, s * 2.94); }
     // twin-engine pods hung on pylons ahead of the leading edge
+    // ECM cheek fairings below the shoulders and a swept fairing over the wing box.
+    const cheek = new Fuse([[1.87, cy + 0.035, 0.036, 0.048], [1.53, cy + 0.084, 0.116, 0.092], [0.68, cy + 0.095, 0.125, 0.114], [-0.27, cy + 0.08, 0.046, 0.072]], s * 0.216, SEC_BOX);
+    fuselage(b, kit.armor, cheek);
+    overSkin(b, kit.joint, cheek, 1.856, 1.566);
+    panelBreak(b, kit, cheek, 1.19, 0.018);
+    louvres(b, kit, 1.308, cheek.top(1.308), s * 0.246, 0.176, 0.083);
     for (const z of [1.1, 1.98]) {
       const [lex, wy] = at(ws, z);
       const ny = wy - 0.24, nx = lex - 0.06;
       skinPylon(c, nx + 0.1, wy - 0.02, ny + 0.06, s * z, 0.62, 0.04);
+      // The two separate fans attach to one crossbeam under the pylon.
+      b.box(kit.joint, 0.42, 0.092, 0.242, nx + 0.077, ny + 0.052, s * z, 0.032);
+      const shoe = new Fuse([[lex + 0.09, wy, 0.035, 0.026], [lex - 0.163, wy + 0.068, 0.091, 0.067], [lex - 0.484, wy + 0.07, 0.077, 0.061], [lex - 0.678, wy, 0.022, 0.018]], s * z, SEC_BOX);
+      fuselage(b, kit.armor, shoe);
+      louvres(b, kit, lex - 0.36, shoe.top(lex - 0.36), s * z, 0.18, 0.074);
       for (const d of [-0.11, 0.11]) {
         const zz = s * z + d;
         const N = nacelle(b, kit, nx + 0.48, nx - 0.46, ny, zz, 0.09);
@@ -88,16 +97,13 @@ function strategic(c: ChassisCtx): AirOut {
     aeroWing(b, kit, mirrorSt([[-1.82, cy + 0.2, 0.08, 0.52, 0.05], [-2.22, cy + 0.2, 0.88, 0.22, 0.025]], s), { tip: 0.7, flaps: [[0.15, 0.82]] });
   }
   // tall swept fin with rudder, team band and a beacon
-  aeroFin(b, kit, [[-1.5, cy + 0.3, 0, 0.92, 0.07], [-2.16, cy + 1.28, 0, 0.42, 0.035]], { rudder: [0.06, 0.94], band: [0.62, 0.8], beacon: 0.04 });
+  aeroFin(b, kit, [[-0.87, cy + 0.324, 0, 1.53, 0.096], [-1.717, cy + 0.602, 0, 0.706, 0.065], [-2.16, cy + 1.28, 0, 0.42, 0.035]], { rudder: [0.06, 0.94], band: [0.62, 0.8], beacon: 0.04 });
   // long belly bay with its doors hanging open, glazed chin and tail blisters, nose-gear doors
   bayDoors(c, 1.42, -1.5, F.bot(0) + 0.01, 0.15);
   gearDoors(b, kit, 1.8, F.bot(1.8) + 0.004, 0, 0.3, 0.14);
   blister(c, 2.02, F.bot(2.02) + 0.04, 0, 0.12, -1);
   blister(c, -2.26, F.bot(-2.26) + 0.03, 0, 0.09, -1);
   bx(b, kit.lamp, 0.03, 0.03, 0.08, 2.4, cy + 0.02, 0);
-  b.decal(0.42, 0.42, -0.2, over(ws, 1.6) + 0.006, 1.6, atlasUV(3), 0);
-  b.decal(0.42, 0.42, -0.2, over(ws, 1.6) + 0.006, -1.6, atlasUV(3), 0);
-  b.decal(0.3, 0.3, 1.3, F.top(1.3) + 0.008, 0, atlasUV(1), 0);
   return out(cy + 1.3, lift, (m) => {
     if (m.mod.resupply) return hang(c, m, F.bot(m.x) + 0.02, 0.55);
     return hang(c, m, F.bot(m.x) - 0.06, 0.45); // defensive guns under their glazed blisters
@@ -127,7 +133,6 @@ function superfortress(c: ChassisCtx): AirOut {
   for (const x of [2.83, 2.74, 2.64]) panelBreak(b, kit, F, x, 0.018, kit.shell);
   canopy(b, kit, 2.32, 1.88, F.top(2.1) - 0.07, 0.24, 0.13, { bows: 2, rake: 0.42 });
   ribbon(b, kit.mech, F.xs(1.6, -1.9).map((x) => [x, F.top(x) + 0.003, 0] as V3), 0.07, 0.07, 0.004);
-  for (const x of [1.0, 0.86]) bx(b, kit.accent, 0.08, 0.008, 0.5, x, F.top(x) + 0.006, 0);
   bladeAntenna(b, kit, 0.4, F.top(0.4), 0.16, 0.12);
   bladeAntenna(b, kit, -1.0, F.top(-1.0), -0.14, 0.1);
   // the great wing: straight-ish taper, mid-mounted, slight dihedral
@@ -137,10 +142,21 @@ function superfortress(c: ChassisCtx): AirOut {
     aeroWing(b, kit, mirrorSt(ws, s), { tip: 3.6, slat: [0.55, 3.9], flaps: [[0.55, 1.5], [1.55, 2.45], [2.6, 3.4], [3.45, 3.9]], stripe: [3.3, 3.45], walk: 2.6 });
     { const t = at(ws, 3.98); const P = new Fuse([[t[0] - 0.02, t[1], 0.02, 0.02], [t[0] - 0.12, t[1], 0.07, 0.07], [t[0] - 0.62, t[1], 0.06, 0.06], [t[0] - 0.72, t[1], 0.02, 0.02]], s * 4.0, SEC_ROUND); fuselage(b, kit.armor, P); bx(b, s < 0 ? kit.accent : kit.glow, 0.05, 0.035, 0.035, t[0] - 0.04, t[1], s * 4.0); }
     // three pusher nacelles through the wing: intake lip ahead of the leading edge, exhaust burning past the trailing edge
+    // Reinforced carry-through box wrapping around the main spar.
+    const brace = new Fuse([[1.658, cy + 0.087, 0.068, 0.082], [1.024, cy + 0.09, 0.274, 0.196], [-0.813, cy + 0.115, 0.256, 0.216], [-1.592, cy + 0.115, 0.109, 0.079]], s * 0.425, SEC_BOX);
+    fuselage(b, kit.armor, brace);
+    for (const x of [0.85, 0.37, -0.245, -0.737]) panelBreak(b, kit, brace, x, 0.022);
+    for (const x of [0.604, -0.49]) louvres(b, kit, x, brace.top(x), s * 0.447, 0.334, 0.174);
     for (const z of [0.96, 1.76, 2.56]) {
       const [lex, wy, ch] = at(ws, z);
       const x0 = lex + 0.32, x1 = lex - ch - 0.42, r = 0.19 - z * 0.012;
       const N = nacelle(b, kit, x0, x1, wy - 0.02, s * z, r);
+      const top = wy + at(ws, z)[3];
+      const duct = new Fuse([[lex + 0.139, wy + r * 0.74, 0.08, 0.09], [lex - ch * 0.26, top, 0.138, 0.166], [lex - ch * 0.607, top, 0.104, 0.145], [x1 + 0.206, wy, 0.105, 0.087]], s * z, SEC_BOX);
+      fuselage(b, kit.armor, duct);
+      panelBreak(b, kit, duct, lex - ch * 0.34, 0.022);
+      louvres(b, kit, lex - ch * 0.445, duct.top(lex - ch * 0.445), s * z, ch * 0.148, 0.166);
+      overSkin(b, kit.joint, N, x1 + 0.235, x1, 0.007);
       bx(b, kit.mech, 0.3, 0.05, 0.03, (x0 + x1) / 2 - 0.1, wy - 0.02 - r * 0.85, s * z); // cooling scoop
       soot(b, kit, N, x1 + 0.3, x1, s * z, r * 0.3);
       lift.push({ kind: 'jet', p: [x1 + 0.02, wy - 0.02, s * z], r: r * 0.62, len: 0.14 });
@@ -149,6 +165,8 @@ function superfortress(c: ChassisCtx): AirOut {
     {
       const z = 3.28, [lex, wy] = at(ws, z), ny = wy - 0.2, nx = lex - 0.12;
       skinPylon(c, nx, wy - 0.02, ny + 0.05, s * z, 0.5, 0.04);
+      b.box(kit.joint, 0.34, 0.092, 0.234, nx, ny + 0.047, s * z, 0.024);
+      wingSkin(b, kit.armor, mirrorSt(ws, s), 3.041, 3.482, 0.286, 0.682, { th: 0.024 });
       for (const d of [-0.1, 0.1]) {
         nacelle(b, kit, nx + 0.42, nx - 0.4, ny, s * z + d, 0.085);
         lift.push({ kind: 'jet', p: [nx - 0.42, ny, s * z + d], r: 0.06, len: 0.1 });
@@ -186,7 +204,6 @@ function superfortress(c: ChassisCtx): AirOut {
     const len = wing ? 1.4 : 0.78;
     block(b, kit.armor, x, top - 0.15, z, len, 0.42, 0.24, { top: [0.69, 0.76], shift: [-0.055, 0], ch: 0.1 });
     block(b, kit.shell, x + len * 0.092, top + 0.083, z, len * 0.34, 0.28, 0.038);
-    bx(b, kit.accent, len * 0.069, 0.009, 0.258, x + len * 0.16, top + 0.123, z);
     bx(b, kit.mech, len * 0.25, 0.03, 0.24, x - len * 0.24, top + 0.093, z);
     for (let j = 0; j < 4; j++) bx(b, kit.steel, len * 0.026, 0.02, 0.22, x - len * (0.15 + 0.056 * j), top + 0.11, z);
   }
@@ -196,9 +213,6 @@ function superfortress(c: ChassisCtx): AirOut {
   blister(c, -2.73, F.bot(-2.73) + 0.04, 0, 0.1, -1);
   gearDoors(b, kit, 2.15, F.bot(2.15) + 0.004, 0, 0.36, 0.2);
   for (const s of [-1, 1]) bx(b, kit.lamp, 0.03, 0.03, 0.06, 2.42, cy - 0.18, s * 0.3);
-  b.decal(0.6, 0.6, -0.2, over(ws, 2.3) + 0.012, 2.3, atlasUV(3), 0);
-  b.decal(0.6, 0.6, -0.2, over(ws, 2.3) + 0.012, -2.3, atlasUV(3), 0);
-  b.decal(0.4, 0.4, 1.4, F.top(1.4) + 0.008, 0, atlasUV(1), 0);
   return out(cy + 1.1, lift, (m) => {
     if (m.mod.resupply) {
       if (Math.abs(m.z) > 0.6) { const [, wy, , t] = at(ws, m.z); return hang(c, m, wy - t * 0.45, 0.55); }
@@ -237,12 +251,30 @@ function dreadnought(c: ChassisCtx): AirOut {
     // dorsal catwalk with handrail posts, a team band behind the nose cap
     ribbon(b, kit.mech, G.xs(2.8, -2.8).map((x) => [x, G.top(x) + 0.01, z] as V3), 0.09, 0.09, 0.006);
     for (const x of [2.4, 1.2, 0, -1.2, -2.4]) bx(b, kit.joint, 0.02, 0.06, 0.02, x, G.top(x) + 0.04, z + 0.1);
-    skinPanel(b, kit.accent, G, 3.25, 3.05, 4, 7, 0.008, 0.008);
+    // Independent pressure cells with structural bands. The outer truss carries a
+    // longitudinal service gallery, condenser banks and a pair of outrigger jets.
+    for (const x of [2.68, 1.34, 0, -1.34, -2.68]) {
+      overSkin(b, kit.joint, G, x + 0.08, x - 0.08, 0.031);
+      overSkin(b, kit.armor2, G, x + 0.046, x - 0.046, 0.048);
+    }
+    for (const x of [2.01, 0.67, -0.67, -2.01]) {
+      skinPanel(b, kit.armor, G, x + 0.55, x - 0.55, s > 0 ? 3 : 6, s > 0 ? 4 : 7, 0.014, 0.04);
+      const ry = G.top(x) - 0.217;
+      block(b, kit.armor2, x, ry - 0.152, z + s * 0.57, 1.086, 0.374, 0.247, { top: [0.836, 0.834], shift: [-0.068, 0] });
+      louvres(b, kit, x - 0.091, ry + 0.095, z + s * 0.57, 0.617, 0.246, 8);
+    }
+    const gallery = new Fuse([[3.214, cy + 0.093, 0.107, 0.104], [2.734, cy + 0.122, 0.203, 0.182], [-2.418, cy + 0.105, 0.222, 0.18], [-2.93, cy + 0.043, 0.096, 0.121]], z + s * 0.74, SEC_BOX);
+    fuselage(b, kit.armor2, gallery);
+    intake(b, kit, 3.324, cy + 0.122, z + s * 0.74, 0.265, 0.272, 0.591);
+    for (const x of [2.68, 1.34, 0, -1.34, -2.64]) {
+      overSkin(b, kit.joint, gallery, x + 0.079, x - 0.079, 0.028);
+      b.strut(kit.joint, [x, gallery.top(x), z + s * 0.782], [x, G.top(x) - 0.1, z + s * 0.51], 0.053, 0.041, 8);
+    }
     // cruciform tail fins on the bag
     const tx = -2.95;
     aeroFin(b, kit, [[tx + 0.2, G.top(tx) - 0.08, z, 0.95, 0.06], [tx - 0.55, G.top(tx) + 0.55, z, 0.5, 0.035]], { rudder: [0.15, 0.9], band: [0.45, 0.7], beacon: 0.04 });
     aeroFin(b, kit, [[tx + 0.2, G.bot(tx) + 0.08, z, 0.95, 0.06], [tx - 0.4, G.bot(tx) - 0.4, z, 0.5, 0.035]], { rudder: [0.15, 0.9] });
-    aeroWing(b, kit, [[tx + 0.2, G.cy(tx), z + s * 0.5, 0.95, 0.06], [tx - 0.55, G.cy(tx), z + s * 1.05, 0.5, 0.035]], { mat: kit.armor, flaps: [[0.55, 1.0]] });
+    aeroWing(b, kit, [[tx + 0.2, G.cy(tx), z + s * 0.5, 0.95, 0.06], [tx - 0.55, G.cy(tx), z + s * 1.05, 0.5, 0.035]], { mat: kit.armor, flaps: [[BZ + 0.55, BZ + 1.0]] });
     // engine gondolas under the bag on dark struts, nose lamp
     for (const x of [1.6, -1.2]) {
       const gy = G.bot(x) + 0.02;
@@ -267,10 +299,8 @@ function dreadnought(c: ChassisCtx): AirOut {
   // deck plating in shell grey with dark plank seams, a team chevron at the bow, armour belts along both sides
   b.box(kit.shell, 6.2, 0.04, 0.86, 0.2, ky2 + 0.015, 0, 0.012);
   for (const x of [2.4, 1.4, 0.4, -0.6, -1.6]) bx(b, kit.mech, 0.02, 0.008, 0.84, x, ky2 + 0.037, 0);
-  b.decal(0.6, 0.6, 3.0, ky2 + 0.04, 0, atlasUV(1), 0);
   for (const s of [-1, 1]) {
     b.box(kit.mech, 6.0, 0.08, 0.04, 0.0, ky1 - 0.02, s * 0.57, 0.01);
-    bx(b, kit.accent, 1.0, 0.05, 0.03, 3.0, ky1 + 0.12, s * 0.555, [0, s * 0.06, 0]);
     // trussed girders from the keel out to the bags
     for (const x of [2.9, 1.3, -0.6, -2.3]) {
       b.box(kit.armor2, 0.12, 0.1, BZ - 0.75, x, cy - 0.05, s * (0.55 + (BZ - 0.75) / 2), 0.015);
@@ -287,13 +317,14 @@ function dreadnought(c: ChassisCtx): AirOut {
   b.box(kit.shell, 0.5, 0.18, 0.4, bx0 - 0.06, ky2 + 0.66, 0, 0.02);
   bx(b, kit.glass, 0.04, 0.05, 0.3, bx0 + 0.2, ky2 + 0.68, 0);
   b.strut(kit.joint, [bx0 - 0.1, ky2 + 0.72, 0], [bx0 - 0.14, ky2 + 1.05, 0], 0.02, 0.012, 6);
-  bx(b, kit.joint, 0.07, 0.08, 0.5, bx0 - 0.13, ky2 + 0.92, 0);
+  b.box(kit.armor, 0.137, 0.194, 0.744, bx0 - 0.13, ky2 + 0.92, 0, 0.027);
+  bx(b, kit.mech, 0.018, 0.134, 0.644, bx0 - 0.058, ky2 + 0.92, 0);
+  for (const s of [-1, 1]) {
+    b.strut(kit.joint, [bx0, ky2 + 0.396, s * 0.273], [bx0 - 0.166, ky2 + 1.227, s * 0.279], 0.033, 0.009, 6);
+  }
   bx(b, kit.lamp, 0.04, 0.04, 0.04, bx0 - 0.14, ky2 + 1.07, 0);
   bladeAntenna(b, kit, bx0 - 0.3, ky2 + 0.75, 0.15, 0.12);
   // ram bow hazard band
-  bx(b, kit.hazard, 0.06, 0.12, 0.5, 3.62, ky1 + 0.04, 0);
-  b.decal(0.55, 0.55, 0.6, gs[4][1] + gs[4][2] + 0.02, BZ, atlasUV(3), 0);
-  b.decal(0.55, 0.55, 0.6, gs[4][1] + gs[4][2] + 0.02, -BZ, atlasUV(3), 0);
   return out(cy + 1.2, lift, (m: MountSpec): Seat => {
     if (m.mod.resupply) return hang(c, m, ky0 + 0.02, 0.55);
     if (Math.abs(m.z) > 1) {
