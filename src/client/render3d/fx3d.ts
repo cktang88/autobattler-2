@@ -289,10 +289,11 @@ class Particles {
             // cool down the barrel axis. Let turbulence erode the outer flame.
             float phase = x * (23.0 + 11.0 * x) - 5.0 * vT;
             float cells = 0.5 + 0.5 * cos(phase);
-            float curl = sin(phase * 1.67 + y * 6.3) * sin(x * 69.0 - y * 12.0 + vT * 13.0);
-            float prof = pow(x, 0.45) * pow(1.0 - x, 0.9) * (2.1 + 0.38 * cells + 0.45 * curl);
+            float curl = sin(x * 16.0 + y * 5.3 - vT * 11.0)
+                       + 0.55 * sin(x * 39.0 - y * 8.0 + vT * 13.0 + sin(y * 15.0 + x * 9.0));
+            float prof = pow(x, 0.45) * pow(1.0 - x, 0.9) * (2.14 + 0.12 * cells + 0.49 * curl);
             float d = abs(y) / max(prof, 1e-3);
-            a = (1.0 - smoothstep(0.4, 1.0, d)) * smoothstep(0.0, 0.05, x) * vCol.a;
+            a = (1.0 - smoothstep(0.23, 1.0, d)) * smoothstep(0.0, 0.05, x) * vCol.a;
             // white-hot along the axis near the root, burning out to orange-yellow at the edges and the tip
             float core = exp(-d * d * 5.0) * (1.0 - 0.75 * x);
             float diamonds = exp(-d * (4.0 + 9.0 * cells)) * cells * (1.0 - x);
@@ -698,6 +699,18 @@ class Ribbons {
           float v2 = vV * vV;
           float core = exp(-v2 * 22.0 / max(0.15, vCore)), glow = exp(-v2 * 3.5) * 0.55;
           float x = clamp(vAlong / vLen, 0.0, 1.0);
+          if (vHead < 0.0) {
+            // Exhaust is rooted at B. Compression cells at the nozzle
+            // dissolve down the plume and converge to a smooth line at range.
+            float resolved = 1.0 - smoothstep(0.05, 0.135, fwidth(x));
+            float cells = 0.5 + 0.5 * cos((1.0 - x) * 24.0 + x * x * 5.0);
+            float shock = mix(0.45, cells, resolved * x);
+            float jet = exp(-v2 * (11.0 + 18.0 * shock));
+            vec3 hot = mix(vCol.rgb, vec3(vCol.r), x * x * 0.79);
+            vec3 gas = vCol.rgb * glow * (0.6 + 0.2 * shock) + hot * jet * (0.62 + 0.96 * shock);
+            gl_FragColor = vec4(gas * cap * smoothstep(0.0, 0.86, x), 1.0);
+            return;
+          }
           // Tracer: short incandescent tip, narrowing copper-coloured wake.
           // Continuous beams keep a uniform inner filament.
           float tip = exp(-pow((1.0 - x) * 6.5, 2.0));
@@ -1116,6 +1129,10 @@ export class ProjLayer {
     // one soft ribbon: a white-hot core in a coloured glow, brightest at the head
     this.streaks.seg(ax, ay, az, bx, by, bz, w * 1.9, 2.6 * (r + 0.15), 2.6 * (g + 0.12), 2.6 * (b + 0.1), 1, 1.3);
   }
+  /** Motor plume runs from the tail of the exhaust to the nozzle. */
+  exhaust(ax: number, ay: number, az: number, bx: number, by: number, bz: number, w: number, r: number, g: number, b: number): void {
+    this.streaks.seg(ax, ay, az, bx, by, bz, w * 2.5, 2.8 * r, 2.8 * g, 2.8 * b, -1);
+  }
   /** calibre-sized round (bullet / shell tracer) from tail to head: half-width w as given (no widening), white-hot
    *  core in a glow of the given (linear, may exceed 1) colour, brightest at the head */
   round(ax: number, ay: number, az: number, bx: number, by: number, bz: number, w: number, r: number, g: number, b: number): void {
@@ -1436,7 +1453,7 @@ export class Fx3D {
     // The hot core collapses first. A longer, transparent jet breaks into cooler lobes at the ports.
     const len = q * R(1.36, 1.76) * plume;
     this.tongue(x, y, z, nx, 0, nz, len, 4.4 * Math.sqrt(plume), life, ramp, h);
-    this.add.emit(x, y, z, 0, 0, 0, life * 0.9, q * 0.73, q * 0.19, 0, 0, 0, 0, RAMPS.jet, h);
+    this.add.emit(x, y, z, 0, 0, 0, life * 0.9, q * 0.59, q * 0.17, 0, 0, 0, 0, RAMPS.jet, h);
     const roll = brake ? 0 : Math.random() * Math.PI * 2;
     const count = brake ? 2 : Math.max(2, this.lodN(prongs));
     for (let i = 0; i < count; i++) {
@@ -1669,8 +1686,8 @@ export class Fx3D {
       }
       case 'cannon': case 'he': {
         const heavy = kind === 'he', q = s * (heavy ? 1.27 : 1.05);
-        this.gunFlash(x, y, z, nx, nz, q, 2, true, h, heavy ? 1.04 : 1.43, 0.088);
-        if (y < 2.6) this.pools.add(x + nx * q, z + nz * q, 0.05, q * 1.8, q * 3.6, 0.17, 0.8 * h, 0.39 * h, 0.11 * h);
+        this.gunFlash(x, y, z, nx, nz, q, 2, true, h * 0.72, heavy ? 1.04 : 1.31, 0.088);
+        if (y < 2.6) this.pools.add(x + nx * q, z + nz * q, 0.05, q * 1.8, q * 3.6, 0.17, 0.42 * h, 0.18 * h, 0.06 * h);
         // Brake jets peel backwards on either side. The soot rolls up as the gas loses momentum.
         for (let sign = -1; sign <= 1; sign += 2) {
           const vx = (px * sign - nx * 0.32) * q, vz = (pz * sign - nz * 0.32) * q;
@@ -1683,8 +1700,9 @@ export class Fx3D {
         const n = this.lodN(heavy ? 8 : 6), phase = R(0, 6.283);
         for (let i = 0; i < n; i++) {
           const a = phase + 6.283 * i / n, c = Math.cos(a), up = Math.sin(a);
-          const rad = q * R(0.11, 0.2), speed = q * R(2.1, 3.4);
-          this.alpha.emit(x + nx * q * 0.68 + px * c * rad, y + rad * up, z + nz * q * 0.68 + pz * c * rad,
+          const rad = q * R(0.06, 0.17), speed = q * R(2.1, 3.4);
+          const advance = q * R(0.22, 0.79);
+          this.alpha.emit(x + nx * advance + px * c * rad, y + rad * up, z + nz * advance + pz * c * rad,
             nx * q * 3.6 + px * c * speed, up * speed + 0.34, nz * q * 3.6 + pz * c * speed,
             R(0.24, 0.43), q * 0.24, q * 0.86, c * 2, 5.2, 0.48, 1 + (i & 1), RAMPS.exhaustSmoke);
           if (i % 3 === 0) this.add.emit(x, y, z, nx * 7 + px * c * 3, up * 2.3, nz * 7 + pz * c * 3,
@@ -2240,12 +2258,13 @@ export class Fx3D {
         const c = Math.cos(a), sn = sign * Math.sin(a);
         const ux = nx * c - nz * sn, uz = nz * c + nx * sn;
         const speed = s * R(3.7, 5.5) * (1 + 0.43 * c);
-        this.alpha.emit(x + ux * s * 0.24, 0.094, z + uz * s * 0.24, ux * speed + WIND_X,
-          R(0.14, 0.36), uz * speed + WIND_Z, R(0.34, 0.62), s * 0.17, s * R(0.72, 1.22),
+        const distance = s * R(0.11, 0.42);
+        this.alpha.emit(x + ux * distance, 0.094, z + uz * distance, ux * speed + WIND_X,
+          R(0.14, 0.36), uz * speed + WIND_Z, R(0.34, 0.62), s * R(0.19, 0.37), s * R(0.72, 1.22),
           sign * R(0.5, 1.5), 4, 0.14, 1 + (i & 1), this.dust);
       }
     }
-    this.rings.add(x, z, 0.062, s * 0.27, s * 2.16, 0.165, 0.17 * this.hdr, 0.14 * this.hdr, 0.1 * this.hdr);
+    this.rings.add(x, z, 0.062, s * 0.27, s * 2.16, 0.15, 0.046 * this.hdr, 0.037 * this.hdr, 0.025 * this.hdr);
   }
 
   /* ------------------------------------------------------------------------------------------- explosions */

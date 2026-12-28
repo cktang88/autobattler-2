@@ -1798,7 +1798,7 @@ export class FieldView3D implements BattleView {
               const d = Math.max(0.13, st.rw * 2), len = d * 2.6;
               proj.shell('bomb', X, H, Z, dx, dy, dz, len, d, age * 6 + rec.seed, LOOK.fire);
               const fl = 0.7 + 0.6 * Math.random(), t0 = len * 0.4, t1 = t0 + 0.3 * fl;
-              proj.streak(bx(t1), by(t1), bz(t1), bx(t0), by(t0), bz(t0), d * 0.3 * fl, 1.2, 0.32, 0.05);
+              proj.exhaust(bx(t1), by(t1), bz(t1), bx(t0), by(t0), bz(t0), d * 0.3 * fl, 1.2, 0.32, 0.05);
               this.fx.glow(bx(len * 0.6), by(len * 0.6), bz(len * 0.6), 0.32, dt * 2.2, RAMPS.ember);
               trailAlong(len * 0.8, 'firebomb', 0.85, 0.2);
               if (emit && Math.random() < 0.6 * lod) this.fx.trail(bx(len * 0.5), by(len * 0.5), bz(len * 0.5), 'spark', 1.3);
@@ -1872,9 +1872,9 @@ export class FieldView3D implements BattleView {
           const len = 0.36 + 0.22 * sz;
           proj.shell('rocket', X, H, Z, dx, dy, dz, len, 0.07 + 0.06 * sz, age * 7 + rec.seed, inc ? LOOK.incend : st.def?.id === 'mlrs' ? LOOK.mlrs : LOOK.rocket);
           // burn: the motor roars hardest early on, the flame tongue flickers every frame
-          const fl = (0.7 + 0.6 * Math.random()) * (1.2 - 0.35 * kp);
+          const fl = (1 + 0.17 * Math.sin(age * 93 + rec.seed) + 0.08 * Math.sin(age * 137)) * (1.2 - 0.35 * kp);
           const t0 = len * 0.5, t1 = t0 + (0.22 + 0.2 * sz) * fl;
-          proj.streak(bx(t1), by(t1), bz(t1), bx(t0), by(t0), bz(t0), (0.03 + sz * 0.025) * fl, 1, inc ? 0.3 : 0.5, 0.1);
+          proj.exhaust(bx(t1), by(t1), bz(t1), bx(t0), by(t0), bz(t0), (0.03 + sz * 0.025) * fl, 1, inc ? 0.3 : 0.5, 0.1);
           this.fx.glow(bx(t0 + 0.08), by(t0 + 0.08), bz(t0 + 0.08), (0.22 + 0.18 * sz) * fl, dt * 2.2, inc ? RAMPS.ember : RAMPS.exhaust);
           trailAlong(t0 + 0.12, inc ? 'incend' : 'rocket', 0.5 + warheadOf(st.def) * 0.8, 0.12);
           break;
@@ -1888,9 +1888,9 @@ export class FieldView3D implements BattleView {
             if (nuke) this.fx.glow(X, H, Z, len * (1 + 0.15 * Math.sin(age * 6)), dt * 2.2, RAMPS.rad);
           } else proj.body(X, H, Z, dx, dy, dz, len, md, 0.95, 0.95, 0.92);
           const boost = Math.max(0, 1 - age / (big ? 0.9 : 0.6));
-          const fl = (0.8 + 0.4 * Math.random()) * (1 + 0.9 * boost);
+          const fl = (1 + 0.13 * Math.sin(age * 83 + rec.seed)) * (1 + 0.9 * boost);
           const t0 = len * 0.5, t1 = t0 + (big ? 0.45 : 0.25) * (0.6 + sz) * fl;
-          proj.streak(bx(t1), by(t1), bz(t1), bx(t0), by(t0), bz(t0), (0.025 + sz * 0.03) * fl * (big ? 1.6 : 1), 1, 0.9, 0.7);
+          proj.exhaust(bx(t1), by(t1), bz(t1), bx(t0), by(t0), bz(t0), (0.025 + sz * 0.03) * fl * (big ? 1.6 : 1), 1, 0.9, 0.7);
           this.fx.glow(bx(t0 + 0.06), by(t0 + 0.06), bz(t0 + 0.06), (big ? 0.45 : 0.24) * (0.6 + sz) * fl, dt * 2.2, RAMPS.flash);
           trailAlong(t0 + 0.08, big ? 'bigMissile' : 'missile', (0.5 + warheadOf(st.def) * 0.8) * (1 + 0.3 * boost), big ? 0.14 : 0.1);
           break;
