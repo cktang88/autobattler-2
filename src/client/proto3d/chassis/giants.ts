@@ -1,3 +1,4 @@
+import { leviathanGalleries } from './motorpool.ts';
 import { sight, weldedPlate, applique } from './vehicle-fittings.ts';
 import { bogieBridges, mantle } from './capital.ts';
 import { director, intercooler } from './field-kit.ts';
@@ -51,6 +52,7 @@ function leviathan(c: ChassisCtx): ChassisOut {
   // right of the bridge roof, the ladder on the left of the tower.
   const { b, kit, L, W, stance } = c;
   bogieBridges(c, 0.57);
+  leviathanGalleries(c,yt,k);
   const kx = L / 6, kz = W / 3, k = Math.min(kx, kz), v = Math.min(1.1, (kx + kz) / 2);
   const fine = fineFor(c.S);
   const legged = stance.legs !== null;
@@ -381,7 +383,7 @@ function buildHowdah(t: Bld, c: ChassisCtx, ts: TorsoSlots, fine: boolean): void
       [-2.161,.891+lift,1.814,.324,.395],[-1.019,.824,1.427,.234,.277]],1,0,s);
     jointDrum(t,kit,[-1.547,.748,s*1.731],.263,.23,'z');
     piston(t,kit,[-1.564,.676,s*1.79],[-2.94,.681+lift,s*2.288],.108,.6,fine);
-    recessPanel(t,kit,frame([-2.549,1.272+lift,s*1.953],[.146,1,0],[1,0,-.322*s]),
+    recessPanel(t,kit,frame([-2.549,1.222+lift,s*1.953],[.146,1,0],[1,0,-.322*s]),
       .854,.474,.085,{slats:7});
     t.cylb(kit.metal,.188,.262,.034,[-3.38,.7+lift,s*2.107],'x',20);
     t.cylb(kit.trim,.137,.038,.01,[-3.397,.7+lift,s*2.107],'x',20);

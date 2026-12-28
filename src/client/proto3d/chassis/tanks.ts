@@ -1,4 +1,4 @@
-import { wardenBeak, longarmCab, monarchEngines } from './motorpool.ts';
+import { wardenBeak, longarmCab, monarchEngines, juggernautRollers } from './motorpool.ts';
 import { weldedPlate, applique, radiator, sight } from './vehicle-fittings.ts';
 // Tracked / heavy ground hulls, all in the hard-surface style (chassis/hs-kit.ts + hs-kit-vehicles.ts): a dark
 // structural belly, faceted armour lofts / frustums (flat decks, sharp shoulders), separate thick plates on shadow gaps,
@@ -692,6 +692,7 @@ function juggernaut(c: ChassisCtx): ChassisOut {
     c.body.add(g);
   }
   const t2top = scalePlan(t2, 0.86, 0.88, -0.05 * kx, 0);
+  juggernautRollers(c,d1,k);
   const deck = (x: number, z: number) => (inPlan(t2top, x, z) ? d2 : inPlan(t1, x, z) ? d1 : -1);
   return {
     deckAt: deck, top: P + WT, custom: true, dressed: true,

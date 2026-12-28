@@ -222,3 +222,54 @@ export function monarchEngines(c:ChassisCtx,y:number,k:number) {
     }
   });
 }
+
+// The breacher carries outboard flails on sprung arms, clear of the
+// central blade. The cutting discs get a serrated rim only up close.
+export function juggernautRollers(c:ChassisCtx,y:number,k:number) {
+  const {kit,b}=c;
+  both(s=>{
+    const {rail,skin,axle,ram,p,fine}=flank(c,y,k,s);
+    const h=.26-y/k;
+    rail([.698,.041,1.623],[1.645,h,1.679],.159,.177);
+    ram([.451,.176,1.637],[1.465,h+.119,1.706],.067);
+    skin(kit.armor,[[.465,.045,.251,.156,1.668],[.804,-.083,.209,.22,1.651],
+      [1.311,h+.029,h+.241,.187,1.655],[1.617,h-.038,h+.122,.086,1.664]]);
+    axle([1.635,h,1.241],.149,.823);
+    for(let i=0;i<5;i++){
+      const z=1.282+.152*i;
+      b.cylb(kit.joint,.231*k,.101*k,.014*k,p(1.635,h,z),s>0?'z':'-z',20);
+      if(fine) for(let j=0;j<10;j++){
+        const a=j*.62832+i*.296;
+        const tooth=(r:number):V3=>[1.635+Math.cos(a)*r,h+Math.sin(a)*r,z+.051];
+        rail(tooth(.216),tooth(.257),.113,.047,kit.steel);
+      }
+    }
+  });
+}
+
+// Split side galleries leave the naval bow clear. Each armoured pontoon
+// hangs off two box girders with open space between the cooling trunks.
+export function leviathanGalleries(c:ChassisCtx,y:number,k:number) {
+  const {kit,b}=c;
+  both(s=>{
+    const {rail,skin,axle,ram,vent,p}=flank(c,y,k,s);
+    for(const x of [-1.224,.563]){
+      rail([x,.162,1.219],[x+.442,.082,2.049],.327,.277);
+      ram([x-.148,.393,1.399],[x+.114,.298,1.993],.081);
+      axle([x+.29,.166,1.775],.214,.406);
+    }
+    skin(kit.armor2,[[-1.675,.073,.417,.147,1.95],[-1.105,-.163,.568,.314,2.014],
+      [.855,-.152,.447,.299,2.066],[1.728,-.093,.331,.238,1.947],[2.533,.142,.291,.082,1.698]]);
+    skin(kit.armor,[[-1.923,.301,.649,.135,2.186],[-1.519,.224,.807,.301,2.149],
+      [-.734,.115,.763,.322,2.078],[-.386,.243,.546,.243,2.062],[-.079,.272,.339,.124,2.073]]);
+    radiator(b,kit,p(-1.142,.778,2.108),.224*k);
+    vent([-.584,.661,2.085],.294,.299,.608);
+    skin(kit.shell,[[.173,.303,.468,.145,2.06],[.619,.114,.676,.282,2.094],
+      [1.387,.111,.709,.321,2.021],[1.891,.198,.593,.247,1.922],[2.473,.229,.387,.134,1.712]]);
+    skin(kit.armor,[[1.479,.377,.601,.174,1.921],[1.903,.239,.651,.226,1.874],
+      [2.522,.128,.539,.209,1.699],[3.062,.219,.387,.081,1.419]]);
+    vent([1.025,.688,2.059],.503,.336,-.043);
+    sight(b,kit,p(2.553,.334,1.686),.287*k,kit.armor2);
+    rail([.281,.31,2.298],[1.411,.231,2.346],.087,.124,kit.joint);
+  });
+}
