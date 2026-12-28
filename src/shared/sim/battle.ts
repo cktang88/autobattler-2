@@ -2143,7 +2143,10 @@ export class Battle {
         tx = ax - s * be1 + c * be2;
         ty = ay + c * be1 + s * be2;
       } else if (kind === 'flame') {
-        const a = aim + (this.rng() - 0.5) * 0.5;
+        // Keep the jet footprint at full reach close to the nozzle's original
+        // width. A fixed angle would scatter the longer stream past a hull.
+        const spread = def.id === 'flamer' ? 2.5 : 3;
+        const a = aim + (this.rng() - 0.5) * spread / w.range;
         tx = mx + Math.cos(a) * w.range;
         ty = my + Math.sin(a) * w.range;
       } else if (err > 0) {
