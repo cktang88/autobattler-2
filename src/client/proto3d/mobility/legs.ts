@@ -205,19 +205,24 @@ function armThigh(b: Bld, kit: Kit, l: number, t: number, q: LegQ) {
   // dark mechanical core: a waisted spine from the hip drum into the knee drum
   b.loft(kit.mech, [sec(t * 0.2, t * 0.5, t * 0.55), sec(l * 0.32, t * 0.6, t * 0.62), sec(l * 0.72, t * 0.5, t * 0.52), sec(l - t * 0.2, t * 0.46, t * 0.48)]);
   drum(b, kit, [0, 0, 0], t * 1.12, t * 1.46, q);
-  const gp = Math.min(t * 0.34, l * 0.07), zA0 = t * 0.95, zA1 = l * 0.5, zB0 = l * 0.5 + gp, zB1 = l - t * 0.8;
-  // upper segment: heavy dark-team shell wrapping face and flanks, a team plate layered over its face (offset edges)
-  shell(b, kit.armor2, [[zA0, t * 0.86, t * 0.58, t * 0.18], [l * 0.28, t * 0.94, t * 0.66, t * 0.22], [zA1, t * 0.8, t * 0.56, t * 0.14]], t * 0.16);
-  if (q.layers >= 2) shell(b, kit.armor, [[zA0 + t * 0.3, t * 0.7, t * 0.22, t * 0.84], [l * 0.3, t * 0.76, t * 0.26, t * 0.92], [zA1 - t * 0.16, t * 0.62, t * 0.22, t * 0.76]], t * 0.11);
-  if (q.layers >= 3) shell(b, kit.armor2, [[zA0 + t * 0.62, t * 0.46, t * 0.12, t * 1.16], [zA1 - t * 0.4, t * 0.4, t * 0.12, t * 1.04]], t * 0.07);
-  // light side panels on the flanks of the upper segment
-  if (q.layers >= 2) for (const s of [-1, 1]) shell(b, kit.shell, [[l * 0.16, t * 0.1, t * 0.4, t * 0.06], [zA1 - t * 0.2, t * 0.1, t * 0.34, t * 0.04]], t * 0.05, s * t * 0.96);
-  // lower segment: team shell over the knee, a light bone strip layered on its face
-  shell(b, kit.armor, [[zB0, t * 0.74, t * 0.52, t * 0.14], [zB1, t * 0.66, t * 0.48, t * 0.12]], t * 0.13);
-  if (q.layers >= 2) shell(b, kit.shell, [[zB0 + t * 0.16, t * 0.5, t * 0.16, t * 0.66], [zB1 - t * 0.12, t * 0.42, t * 0.15, t * 0.62]], t * 0.07);
-  if (q.layers >= 3) for (const s of [-1, 1]) shell(b, kit.armor2, [[zB0 + t * 0.1, t * 0.09, t * 0.36, t * 0.08], [zB1 - t * 0.1, t * 0.09, t * 0.3, t * 0.06]], t * 0.04, s * t * 0.8);
-  // glowing core block in the gap between the segments
-  if (q.glow) shell(b, kit.glow, [[zA1 - t * 0.04, t * 0.4, t * 0.14, t * 0.46], [zB0 + t * 0.04, t * 0.36, t * 0.12, t * 0.44]], t * 0.03);
+  // Work in fractions of bone length so the bevels never cross over
+  // on a deeply bent stance. The hip cup and knee journals stay exposed.
+  const bevel = Math.min(t * 0.105, l * 0.042);
+  shell(b, kit.armor2, [
+    [l*0.113,t*0.759,t*0.56,t*0.12],[l*0.274,t*0.988,t*0.745,t*0.106],
+    [l*0.564,t*0.916,t*0.638,t*0.144],[l*0.798,t*0.738,t*0.513,t*0.069],
+  ],bevel);
+  if (q.layers >= 2) {
+    shell(b,kit.armor,[[l*0.178,t*0.747,t*0.191,t*0.759],[l*0.334,t*0.865,t*0.25,t*0.84],
+      [l*0.656,t*0.71,t*0.2,t*0.719],[l*0.752,t*0.532,t*0.151,t*0.586]],bevel*0.68);
+    for (const s of [-1,1]) shell(b,kit.metal,[[l*0.26,t*0.132,t*0.327,t*0.086],
+      [l*0.62,t*0.09,t*0.264,t*0.114]],bevel*0.55,s*t*0.916);
+  }
+  if (q.layers >= 3) for (const s of [-1,1]) {
+    shell(b,kit.armor,[[l*0.33,t*0.144,t*0.586,t*0.034],
+      [l*0.562,t*0.13,t*0.44,t*0.065]],bevel*0.6,s*t*0.98);
+    b.cyl(kit.steel,t*0.089,t*0.089,t*0.069,[s*t*1.085,t*0.22,l*0.43],s>0?'x':'-x',8);
+  }
   // bright rams down the back, out of the hip drum into the knee
   if (q.rams === 2) for (const s of [-1, 1]) ram(b, kit, [s * t * 0.36, -t * 0.66, t * 0.5], [s * t * 0.34, -t * 0.62, l * 0.86], t * 0.17, q);
   else ram(b, kit, [0, -t * 0.66, t * 0.5], [0, -t * 0.6, l * 0.86], t * 0.2, q);
@@ -229,15 +234,21 @@ function armShin(b: Bld, kit: Kit, l: number, t: number, q: LegQ) {
   // knee cap: a big rounded plate over the front of the knee drum, a light plate layered on it
   shell(b, kit.armor, [[-t * 0.62, t * 0.6, t * 0.28, t * 0.82], [t * 0.12, t * 0.8, t * 0.42, t * 0.96], [t * 0.86, t * 0.66, t * 0.3, t * 0.74]], t * 0.15);
   if (q.layers >= 2) shell(b, kit.shell, [[-t * 0.36, t * 0.4, t * 0.13, t * 1.26], [t * 0.16, t * 0.5, t * 0.15, t * 1.34], [t * 0.62, t * 0.38, t * 0.12, t * 1.12]], t * 0.07);
-  const gp = Math.min(t * 0.32, l * 0.07), zA0 = t * 0.9, zA1 = l * 0.56, zB0 = l * 0.56 + gp, zB1 = l * 0.86;
-  // upper shin: dark-team shell, a team plate layered over the face, light flank panels
-  shell(b, kit.armor2, [[zA0, t * 0.84, t * 0.58, t * 0.14], [l * 0.3, t * 0.88, t * 0.64, t * 0.18], [zA1, t * 0.72, t * 0.54, t * 0.12]], t * 0.15);
-  if (q.layers >= 2) shell(b, kit.armor, [[zA0 + t * 0.2, t * 0.64, t * 0.22, t * 0.8], [l * 0.32, t * 0.66, t * 0.24, t * 0.86], [zA1 - t * 0.14, t * 0.5, t * 0.2, t * 0.72]], t * 0.1);
-  if (q.layers >= 3) for (const s of [-1, 1]) shell(b, kit.shell, [[zA0 + t * 0.3, t * 0.1, t * 0.38, t * 0.04], [zA1 - t * 0.2, t * 0.1, t * 0.32, t * 0.02]], t * 0.05, s * t * 0.9);
-  // lower shin: team shell narrowing to the ankle, a light plate on its face
-  shell(b, kit.armor, [[zB0, t * 0.64, t * 0.5, t * 0.1], [zB1, t * 0.54, t * 0.42, t * 0.06]], t * 0.12);
-  if (q.layers >= 2) shell(b, kit.shell, [[zB0 + t * 0.14, t * 0.44, t * 0.15, t * 0.6], [zB1 - t * 0.1, t * 0.36, t * 0.13, t * 0.5]], t * 0.06);
-  if (q.glow) shell(b, kit.glow, [[zA1 - t * 0.04, t * 0.36, t * 0.13, t * 0.44], [zB0 + t * 0.04, t * 0.32, t * 0.12, t * 0.42]], t * 0.03);
+  // Raked greave. A flared shell spans the exposed cylinder pack,
+  // tapering sharply at the ankle to clear the boot at full extension.
+  const bevel = Math.min(t * 0.112, l * 0.039);
+  shell(b,kit.armor2,[[0.154*l,t*0.74,t*0.537,t*0.087],
+    [0.327*l,t*1.01,t*0.71,t*0.04],[0.624*l,t*0.926,t*0.638,0],
+    [0.824*l,t*0.672,t*0.44,t*0.05]],bevel);
+  if (q.layers >= 2) {
+    shell(b,kit.armor,[[0.19*l,t*0.693,t*0.197,t*0.775],[0.326*l,t*0.88,t*0.27,t*0.88],
+      [0.597*l,t*0.814,t*0.25,t*0.74],[0.773*l,t*0.57,t*0.166,t*0.509]],bevel*0.75);
+    for (const s of [-1,1]) {
+      shell(b,kit.armor,[[0.225*l,t*0.152,t*0.464,t*0.027],[0.361*l,t*0.253,t*0.67,-0.049*t],
+        [0.627*l,t*0.177,t*0.498,-0.129*t],[0.745*l,t*0.143,t*0.268,-0.179*t]],bevel*0.67,s*t*0.919);
+      if (q.layers >= 3) b.cyl(kit.joint,0.171*t,0.152*t,t*0.09,[s*1.113*t,0,0.409*l],s>0?'x':'-x',12);
+    }
+  }
   // the big calf ram down the back of the shin (bracket block at its top), slim side rams on heavy legs
   shell(b, kit.mech, [[t * 0.3, t * 0.34, t * 0.24, -t * 0.72], [t * 1.1, t * 0.3, t * 0.2, -t * 0.66]], t * 0.06);
   ram(b, kit, [0, -t * 0.82, t * 0.7], [0, -t * 0.58, l * 0.9], t * (q.lite ? 0.2 : 0.24), q, 0.45);
@@ -245,7 +256,7 @@ function armShin(b: Bld, kit: Kit, l: number, t: number, q: LegQ) {
 }
 
 function armFoot(b: Bld, kit: Kit, t: number, q: LegQ, heavy = false) {
-  const L = t * (heavy ? 4.8 : 4.1), W = t * (heavy ? 3.3 : 2.8);
+  const L = t * (heavy ? 3.91 : 3.76), W = t * (heavy ? 2.83 : 2.61);
   // A gap under the arch separates the heel from the articulated toes.
   // Contact patches stay on local y=0 for the planted-foot IK.
   const section = ([x, y, z, h, w]: number[]) =>

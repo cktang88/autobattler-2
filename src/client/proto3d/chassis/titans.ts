@@ -60,7 +60,7 @@ function titanWalker(c: ChassisCtx): ChassisOut {
   // ---- lower body (static): pelvis on the legs, or an armoured pedestal on tracks / anchor / spider legs
   let pelvisY: number;
   let lift: Lift[] | undefined;
-  if (biped) pelvisY = stance.hipY;
+  if (biped) pelvisY = stance.hipY + 0.78 * u;
   else if (stance.legs === 'spider') {
     pelvisY = stance.hipY + 0.9 * u;
     planLoftT(b, kit.mech, ngonT(8, 2.3 * u, 2.3 * u), [[stance.y0 - 0.1, 0.8], [stance.hipY, 1.0], [pelvisY, 0.8]], [-0.3 * u, 0]);
@@ -183,19 +183,24 @@ function titanWalker(c: ChassisCtx): ChassisOut {
     });
     latticeMast(t, kit, hx - 0.45 * u, hy + 0.62 * u, hz - 0.4 * u, 1.1 * u, 0.1 * u, 0.4);
 
-    // A tall, left-only blast shield balances the long right-hand weapon.
-    // Its open cheek reveals the truss running back to the workshop pack.
-    const shoulder: V3 = [-1.55*u,Y0+3.13*u,-3.98*u];
-    const cap: V3 = [-2.66*u,Y0+5.24*u,-4.68*u];
-    beam(t,kit.joint,shoulder,cap,0.52*u,0.83*u);
-    piston(t,kit,[-3.18*u,Y0+1.62*u,-1.47*u],cap,0.21*u,0.5,fine);
-    mantle(t,kit.armor,[[-3.56,5.76,4.9,0.41,0.38],[-2.78,5.14,4.73,1.05,0.64],
-      [-1.56,4.11,4.42,1.45,0.88],[-0.46,3.53,4.24,1.33,0.81],[0.8,3.13,4.1,0.72,0.63],
-      [1.58,2.53,3.81,0.28,0.36]],u,Y0,-1);
-    mantle(t,kit.armor2,[[-3.42,5.67,5.24,0.26,0.21],[-2.83,5.02,5.25,0.76,0.37],
-      [-1.54,3.95,5.09,0.94,0.48],[-0.42,2.84,4.88,0.37,0.45]],u,Y0,-1);
-    beam(t,kit.mech,[-2.77*u,Y0+4.89*u,-5.57*u],[-1.1*u,Y0+3.41*u,-5.37*u],0.16*u,0.3*u);
-    t.cylb(kit.joint,0.46*u,0.31*u,0.05*u,[-1.11*u,Y0+3.52*u,-5.28*u],'-z',16);
+    // A vertical exchanger supplies the left shoulder. Lower the guard
+    // around the trunnion to leave a clear line from the cab to the gun.
+    mantle(t,kit.armor2,[[-3.22,2.57,3.72,0.51,0.49],[-2.41,2.98,3.8,0.91,0.766],
+      [-1.3,2.873,4.061,0.863,0.872],[0.199,2.44,4.091,0.774,0.718],
+      [1.018,1.906,3.823,0.311,0.35]],u,Y0,-1);
+    const tank: V3 = [-2.45*u,Y0+2.238*u,-3.766*u];
+    t.cylb(kit.mech,0.752*u,2.384*u,0.109*u,tank,'y',20);
+    for (const dy of [0.56,1.53,2.191]) t.cylb(kit.joint,0.824*u,0.171*u,0.041*u,
+      [tank[0],tank[1]+dy*u,tank[2]],'y',20);
+    t.cylb(kit.armor,0.646*u,0.193*u,0.04*u,[tank[0],tank[1]+2.302*u,tank[2]],'y',16);
+    t.cyl(kit.mech,0.413*u,0.392*u,0.076*u,[tank[0],tank[1]+2.449*u,tank[2]],'y',16);
+    for (let j=0;j<6;j++) {
+      const a=j*Math.PI/3;
+      t.strut(kit.steel,[tank[0],tank[1]+2.541*u,tank[2]],
+        [tank[0]+Math.cos(a)*0.421*u,tank[1]+2.551*u,tank[2]+Math.sin(a)*0.421*u],0.038*u,0.024*u,6);
+    }
+    cableBundle(t,kit,[-1.87*u,Y0+4.271*u,-3.783*u],[-0.362*u,Y0+2.889*u,-2.013*u],
+      0.126*u,[0,1,0],2,0.42);
     // ---- RIGHT SHOULDER = the titan gun's cradle: a shoulder drum into the chest, a deep saddle block under the gun,
     // a breech guard fin inboard, a hanging stepped pauldron outboard, rams from the chest into the saddle
     if (armed(0) && !fist) {
@@ -210,6 +215,20 @@ function titanWalker(c: ChassisCtx): ChassisOut {
       mantle(t, kit.shell, [[-1.84,2.64,3.65,0.29,0.53], [-0.9,2.66,4.02,0.43,0.65],
         [0.6,2.53,4.06,0.31,0.62], [1.76,2.09,3.63,0.13,0.39]],u,Y0);
       piston(t,kit,[-1.54*u,Y0+1.62*u,4.51*u],[1.64*u,Y0+1.44*u,4.1*u],0.13*u,0.53,fine);
+      if (biped) {
+        // Full counterweight arm below the cannon saddle. Keep the aft
+        // ram and elbow pin visible between the two armoured cuffs.
+        const elbow: V3 = [-0.685*u,Y0-0.241*u,4.161*u];
+        frameLimb(t,kit,[-0.664*u,Y0+1.925*u,3.717*u],elbow,0.267*u,[0.625*u,0,0]);
+        jointDrum(t,kit,elbow,0.642*u,1.472*u,'z');
+        piston(t,kit,[-1.913*u,Y0+1.674*u,3.981*u],elbow,0.219*u,0.48,fine);
+        mantle(t,kit.armor2,[[-1.283,-0.181,4.182,0.279,0.318],[-0.431,-0.689,4.211,0.782,0.793],
+          [0.712,-1.268,4.42,0.881,0.736],[1.446,-1.809,4.453,0.426,0.554]],u,Y0);
+        mantle(t,kit.mech,[[0.627,-1.337,4.351,0.539,0.46],[1.451,-1.983,4.392,0.523,0.427],
+          [1.986,-2.311,4.423,0.391,0.489]],u,Y0);
+        for (let j=-1;j<=1;j++) beam(t,kit.joint,[1.603*u,Y0-1.979*u,(4.423+j*0.339)*u],
+          [1.982*u,Y0-2.942*u,(4.423+j*0.344)*u],0.314*u,0.306*u);
+      }
       // breech guard fin inboard of the gun (between the head and the gun), swept back
       block(t, kit.armor2, -1.0 * u, ty1 - 0.1 * u, 0.0, 2.6 * u, 0.3 * u, yS - ty1 + 0.95 * u, { top: [0.55, 1], shift: [-0.7 * u, 0], ch: 0.08 * u, bev: 0.04 * u });
       glow(t, kit, -1.35 * u, yS + 0.3 * u, 0.0, 1.0 * u, 0.12 * u, 0.33 * u, [0, 0, 0.5]);
@@ -303,7 +322,7 @@ function titanWalker(c: ChassisCtx): ChassisOut {
 
   // ---- legs
   const hips: Hip[] | undefined = biped ? ([-1, 1] as const).map((s) => ({
-    p: [pc, stance.hipY, s * 1.85 * u] as V3, side: s, t: stance.thick * 1.3, foot: [pc + 0.1 * u, 0, s * 2.25 * u] as V3, phase: s > 0 ? Math.PI : 0,
+    p: [pc, pelvisY, s * 1.85 * u] as V3, side: s, t: stance.thick * 1.24, foot: [pc + s * 0.514 * u, 0, s * 3.063 * u] as V3, phase: s > 0 ? Math.PI : 0,
   })) : undefined;
   const at: V3 = [pc, yP, 0];
   const tFrame = (t: Bld) => shiftTo(t, at);
