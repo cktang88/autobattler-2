@@ -196,7 +196,12 @@ function titanWalker(c: ChassisCtx): ChassisOut {
       piston(t, kit, [hx - 0.22 * u, hy + 0.4 * u, hz + s * 0.69 * u],
         [hx + 0.64 * u, hy + 0.16 * u, hz + s * 0.38 * u], 0.095 * u, 0.6, fine);
     });
-    latticeMast(t, kit, hx - 0.45 * u, hy + 0.62 * u, hz - 0.4 * u, 1.1 * u, 0.1 * u, 0.4);
+    // The truss legs disappear at tactical distance. A solid signal post
+    // keeps the aerial connected to its socket at every detail level.
+    const postX = hx-.45*u, postZ = hz-.4*u;
+    t.cylb(kit.joint,.127*u,.382*u,.026*u,[postX,hy+.617*u,postZ],'y',12);
+    t.cyl(kit.metal,.064*u,.039*u,.693*u,[postX,hy+.966*u,postZ],'y',10);
+    t.box(kit.armor2,.17*u,.133*u,.384*u,postX,hy+1.665*u,postZ,.019*u,[0,-.37,0]);
 
     // Heavy plates shade the tracking optics and tie the collar to the
     // thorax. Leave the cable trench between the ear and the chin visible.

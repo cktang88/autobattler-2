@@ -113,7 +113,7 @@ function goliath(c: ChassisCtx): ChassisOut {
       [1.186,.468,.944,.343,.083],[1.701,.449,.903,.429,.128],
       [2.483,.324,.611,.363,.154],[2.79,.344,.409,.216,.118],
     ]);
-    b.box(kit.glass,.053*k,.104*k,.465*k,...P(2.554,.327,1.482),.016*k);
+    b.box(kit.glass,.053*k,.104*k,.465*k,...P(2.605,.293,1.482),.016*k);
     piston(b,kit,P(.637,.617,1.869),P(2.226,.361,1.87),.082*k,.63,fine);
     if (fine) {
       smokeLaunchers(b,kit,frame(P(1.297,.71,1.855),[.252,.537,s]),4,.056*k);
@@ -155,7 +155,7 @@ function goliath(c: ChassisCtx): ChassisOut {
         if (fine) b.box(kit.joint,.228*kx,.05*k,.044*kz,...P(u,.133,2.137),.008*k);
       }
     }
-    b.box(kit.lamp,.024*kx,.043*k,.194*kz,...P(2.591,.331,1.475),.006*k);
+    b.box(kit.lamp,.024*kx,.043*k,.194*kz,...P(2.637,.29,1.475),.006*k);
     intercooler(b,kit,-1.861*kx,ya+1.178*k,s*1.354*kz,.783*kx,.542*kz,.266*k,true);
     b.cylb(kit.joint,.408*k,.141*k,.023*k,[shX,shY-.141*k,z],'y',24);
     if (!c.mounts.some(m => Math.hypot(m.x-shX,m.z-z) < m.r + .25*k)) {
