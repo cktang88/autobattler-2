@@ -139,26 +139,6 @@ export function strikerDucts(c:ChassisCtx,y:number) {
   });
 }
 
-// Bastion has a shield on a pair of transverse pins on each side of
-// the central glacis. Keep a deep sight channel below the main guns.
-export function bastionShields(c:ChassisCtx,y:number,k:number) {
-  const {b,kit}=c;
-  both(s=>{
-    const {skin,rail,ram,axle,p,vent}=flank(c,y,k,s);
-    axle([.663,.218,.506],.134,.443);
-    rail([.374,.362,.86],[1.217,.002,.741],.153,.188);
-    ram([.377,.526,.936],[1.086,.181,.884],.055);
-    skin(kit.armor,[[.502,.207,.583,.113,.738],[.657,.026,.607,.196,.799],
-      [.923,-.119,.527,.231,.777],[1.177,-.142,.298,.198,.698],[1.292,-.093,.145,.123,.659]]);
-    skin(kit.shell,[[.776,.477,.601,.127,.797],[.968,.326,.533,.163,.768],
-      [1.173,.157,.348,.151,.706],[1.327,.025,.167,.098,.659]]);
-    skin(kit.armor2,[[.889,-.126,.046,.154,.778],[1.191,-.201,.061,.225,.686],
-      [1.334,-.199,.041,.169,.638],[1.429,-.161,-.086,.124,.63]]);
-    vent([.862,.558,.775],.169,.185,.397);
-    sight(b,kit,p(1.296,.012,.639),k*.163,kit.armor2);
-  });
-}
-
 // Separate running shields protect the idlers and leave the driver's
 // horizontal field clear between the two inward-curving daylight lenses.
 export function wardenBeak(c:ChassisCtx,y:number,k:number) {
