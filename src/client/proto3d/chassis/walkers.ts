@@ -1,3 +1,4 @@
+import { grille } from './hs-kit-vehicles.ts';
 import { mantle } from './capital.ts';
 import { castShell, sight } from './vehicle-fittings.ts';
 import { intercooler } from './field-kit.ts';
@@ -191,6 +192,27 @@ function strider(c: ChassisCtx): ChassisOut {
   antenna(b,kit,-0.075,neck+0.206,0.156,0.254,0.006,[-0.17,0,0.05]);
   // Spread the shoulder axle. Upper arms slope back to an elbow, then gauntlets
   // come forward to the wrist hardpoints. Fingers curl under each receiver.
+  // Split vector pack. The aft pods sit behind the shoulder line so
+  // the arms can swing independently of the thrust gimbals.
+  both(s => {
+    const clear = mounts.some(m => m.i === 0) && s < 0;
+    const h = hip - (clear ? .24 : 0);
+    beam(b, kit.joint, [-.24, hip+.59, s*.18], [-.56, h+.76, s*.41], .18, .23);
+    mantle(b, kit.armor2, [[-.9,.65,.5,.103,.104],[-.79,.825,.46,.276,.165],
+      [-.55,.87,.38,.347,.178],[-.37,.856,.312,.192,.121]],1,h,s);
+    mantle(b, kit.armor, [[-.836,.98,.481,.062,.104],[-.68,1.131,.445,.12,.156],
+      [-.556,1.16,.38,.097,.148],[-.37,.974,.315,.067,.103]],1,h,s);
+    b.cyl(kit.joint,.123,.15,.201,[-.754,h+.554,s*.46],'y',18);
+    b.cylb(kit.trim,.116,.024,.004,[-.754,h+.447,s*.46],'y',18);
+    grille(b,kit,frame([-.714,h+.886,s*.61],[0,.18,s]),.214,.248,.03,6);
+    cableBundle(b,kit,[-.754,h+.537,s*.345],[-.22,hip+.422,s*.202],.016,[0,0,1],2,.128);
+    if (!clear) {
+      mantle(b,kit.armor,[[-.401,.894,.713,.041,.094],[-.198,.963,.74,.108,.223],
+        [.021,.908,.721,.108,.206],[.221,.737,.726,.054,.152]],1,hip,s);
+      armorPlate(b,kit,kit.shell,frame([-.121,hip+.79,s*.918],[0,.32,s], [1,-.24,0]),
+        trapP(.376,.302,.201,.054),.053,{standoff:.009});
+    }
+  });
   const wrists = new Map<number, number>();
   both(s => {
     const i = s < 0 ? 1 : 2;

@@ -1,3 +1,5 @@
+import { mantle } from './capital.ts';
+import { grille } from './hs-kit-vehicles.ts';
 import { castShell } from './vehicle-fittings.ts';
 import { director, intercooler } from './field-kit.ts';
 // Heavy assault walker. Two independent shoulder races flank the helmet,
@@ -212,6 +214,29 @@ function warlord(c: ChassisCtx): ChassisOut {
       collar(b, kit, cx, seatY, cz, mount.r, shY + 0.34 * k, 16);
       podTop.set(mount, seatY);
     }
+  });
+  // Two canted heat exchangers rise behind the head like a split collar.
+  // Their outer skins clear the transverse bearings on the shoulder guns.
+  both(s => {
+    const pos = (x:number, y:number, z:number): V3 => [x*k,ty1+y*k,s*z*k];
+    mantle(b,kit.mech,[[-1.686,.33,.52,.281,.148],[-1.38,.077,.51,.663,.229],
+      [-1.025,-.21,.427,.696,.233],[-.654,-.453,.37,.446,.218]],k,ty1,s);
+    mantle(b,kit.armor,[[-1.721,.488,.49,.188,.197],[-1.364,.51,.477,.289,.261],
+      [-1.127,.314,.432,.317,.202],[-.831,-.216,.364,.261,.173]],k,ty1,s);
+    mantle(b,kit.armor2,[[-1.621,.014,.634,.207,.101],[-1.379,-.103,.632,.417,.165],
+      [-1.164,-.32,.606,.414,.186],[-.991,-.638,.543,.197,.128]],k,ty1,s);
+    grille(b,kit,frame(pos(-1.523,.739,.486),[-.32,1,0]),.351*k,.292*k,.06*k,5);
+    grille(b,kit,frame(pos(-1.394,.088,.762),[0,.24,s],[.56,-1,0]),.648*k,.259*k,.063*k,7);
+    piston(b,kit,pos(-1.561,-.026,.514),pos(-1.054,-1.04,.393),.082*k,.58,fine);
+    if(fine) {
+      cableBundle(b,kit,pos(-1.195,-.693,.644),pos(-.554,-.806,.528),.034*k,[0,0,1],3,.178*k);
+      antenna(b,kit,-1.291*k,ty1+.637*k,s*.354*k,(s>0?.537:.81)*k,.016*k,[-.307,0,.092*s]);
+    }
+    // Flared pelvic faulds cover the moving hip linkages.
+    mantle(b,kit.armor,[[-.74,-.134,.67,.134,.118],[-.337,-.103,.746,.317,.184],
+      [.017,-.087,.716,.269,.166],[.262,.061,.536,.104,.087]],k,pelvisY,s);
+    armorPlate(b,kit,kit.shell,frame([-.32*k,pelvisY-.137*k,s*.879*k],[0,.37,s],[1,.21,0]),
+      trapP(.498*k,.311*k,.405*k,.068*k),.062*k,{standoff:.02*k});
   });
   const hips: Hip[] | undefined = biped ? ([-1, 1] as const).map((s) => ({
     p: [-0.15 * k, pelvisY, s * 0.574 * k] as V3, side: s, t, foot: [(-0.145 + s * 0.218) * k, 0, s * 1.135 * k] as V3, phase: s > 0 ? Math.PI : 0,
