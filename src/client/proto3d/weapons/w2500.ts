@@ -273,14 +273,23 @@ export function arc(C: WCtx): void {
   }
   // Insulated centre post, captured by the bridges from the outboard terminals.
   C.t.pitch.position.set(0, cy, 0);
-  capsule(rc, kit.metal, 0, 0, 0, r * 0.168, r * 0.93, 'y', 14);
-  for (const f of [-0.24, 0.23]) coil(rc, kit.panel, 0, r * f, 0, r * 0.13, r * 0.248, r * 0.11, 'y');
+  // The corona cage closes along the fixed mast. Only its lateral
+  // discharge pin kicks back with the muzzle.
+  C.travel = [0, -r * 0.15, 0];
+  capsule(C.p, kit.metal, 0, 0, 0, r * 0.168, r * 0.93, 'y', 14);
+  for (const f of [-0.24, 0.23]) {
+    coil(C.action, kit.panel, 0, r * f, 0, r * 0.163, r * 0.248, r * 0.11, 'y');
+    coil(C.action, kit.fitting, 0, r * (f + 0.069), 0, r * 0.161, r * 0.208, r * 0.035, 'y');
+  }
   drum(rc, kit.trim, 0, 0, 0, r * 0.128, r * 0.28, 12);
   drum(rc, kit.rail, r * 0.267, 0, 0, r * 0.092, r * 0.025, 12);
   const gR = r * 0.5;
-  rc.lathe(kit.trim, [[gR * 0.86, 0], [gR, 0], [gR, r * 0.07], [gR * 0.86, r * 0.07], [gR * 0.86, 0]], [0, -r * 0.035, 0], 'y', SM);
-  rc.lathe(kit.panel, [[gR * 0.72, 0], [gR * 0.84, 0], [gR * 0.84, r * 0.06], [gR * 0.72, r * 0.06], [gR * 0.72, 0]], [0, 0, 0], 'y', SM, [Math.PI / 2, 0, 0.5]);
-  ring(rc, kit.rail, 0, 0, 0, gR * 0.78, gR * 0.88, r * 0.03, SM, 'y');
+  C.action.lathe(kit.trim, [[gR * 0.86, 0], [gR, 0], [gR, r * 0.07], [gR * 0.86, r * 0.07], [gR * 0.86, 0]], [0, -r * 0.035, 0], 'y', SM);
+  C.p.lathe(kit.panel, [[gR * 0.72, 0], [gR * 0.84, 0], [gR * 0.84, r * 0.06], [gR * 0.72, r * 0.06], [gR * 0.72, 0]], [0, 0, 0], 'y', SM, [Math.PI / 2, 0, 0.5]);
+  ring(C.action, kit.rail, 0, 0, 0, gR * 0.78, gR * 0.88, r * 0.03, SM, 'y');
+  for (const s of [-1, 1]) {
+    C.action.strut(kit.metal, [0, 0.23 * r, s * r * 0.212], [0, 0, s * r * 0.47], r * 0.036, r * 0.023, 8);
+  }
   C.muzzle(r * 0.3, 0, 0);
   C.acc = true;
   C.t.rate = 0.95;
@@ -294,16 +303,20 @@ function arcCannon(C: WCtx): void {
   mechHousing(C, r * 1.55, r * 0.7, r * 0.55, 0.7);
   const lance = C.mod.id === 'arclance';
   const L = r * (lance ? 2.48 : 1.18), g = r * 0.36, cx = r * 0.25 + L * 0.9, x0 = r * 0.2;
+  // The insulated rails retain a moving pair of shunts over a bare collector.
+  C.travel = [-L * 0.19, 0, 0];
   for (const s of [-1, 1]) {
     const z = s * g;
-    cbox(rc, kit.hull2, x0 + L * 0.45, 0, z, L * 0.9, r * 0.3, r * 0.15, r * 0.04, undefined, 0.75);
-    cbox(rc, kit.hull, x0 + L * 0.4, r * 0.01, z + s * r * 0.07, L * 0.66, r * 0.24, r * 0.06, r * 0.02, undefined, 0.8);
-    cbox(rc, kit.panel, x0 + L * 0.3, r * 0.16, z, L * 0.4, r * 0.04, r * 0.13, r * 0.012);
-    win(rc, kit, kit.glow, x0 + L * 0.55, 0, z - s * r * 0.075, L * 0.5, r * 0.1, s > 0 ? 'z-' : 'z+', 2, r * 0.035);
+    cbox(C.p, kit.hull2, x0 + L * 0.45, 0, z, L * 0.9, r * 0.3, r * 0.15, r * 0.04, undefined, 0.75);
+    cbox(C.p, kit.hull, x0 + L * 0.4, r * 0.01, z + s * r * 0.07, L * 0.66, r * 0.24, r * 0.06, r * 0.02, undefined, 0.8);
+    drum(C.p, kit.steel, x0 + L * 0.095, r * 0.174, z, r * 0.042, L * 0.674, 10);
+    jacket(C.action, kit.panel, x0 + L * 0.314, x0 + L * 0.67, r * 0.177, z, r * 0.116, r * 0.194, 0.77);
+    ring(C.action, kit.joint, x0 + L * 0.35, r * 0.174, z, r * 0.041, r * 0.073, r * 0.044, 12);
+    win(C.p, kit, kit.glow, x0 + L * 0.55, 0, z - s * r * 0.075, L * 0.5, r * 0.1, s > 0 ? 'z-' : 'z+', 2, r * 0.035);
     drum(rc, kit.trim, x0 + L * 0.86, 0, z, r * 0.09, r * 0.08, 10);
     drum(rc, kit.fitting, x0 + L * 0.87, 0, z, r * 0.065, L * 0.13, 10);
-    if (lance) jacket(rc, kit.panel, x0, L * 0.68, 0, z, r * 0.32, r * 0.22);
-    else capsule(rc, kit.trim, L * 0.42, 0, z * 1.23, r * 0.13, L * 0.65);
+    if (lance) jacket(C.p, kit.panel, x0, L * 0.68, 0, z, r * 0.32, r * 0.22);
+    else capsule(C.p, kit.trim, L * 0.42, 0, z * 1.23, r * 0.13, L * 0.65);
   }
   // coil stack at the root between the rails
   rc.lathe(kit.glow, [[0, 0], [r * 0.07, 0], [r * 0.07, L * 0.45], [0, L * 0.45]], [x0, 0, 0], 'x', 10);
@@ -329,6 +342,9 @@ export function lens(C: WCtx): void {
   const e = r * (n === 3 ? 0.157 : n === 2 ? 0.19 : 0.25);
   mechHousing(C, r * 1.5, r * 0.68, h, 0.6);
   const dt = detail(C);
+  // The telescope carriage travels over the outer barrel as the glass
+  // and its hood recoil beneath it. The guide remains on the pitching frame.
+  C.travel = [-L * 0.119, 0, 0];
   C.t.pitch.position.set(r * 0.35, y0 + h * 0.55, 0);
   for (let k = 0; k < n; k++) {
     const z = (k - (n - 1) / 2) * r * (n === 3 ? 0.39 : 0.58);
@@ -346,7 +362,11 @@ export function lens(C: WCtx): void {
     sloft(rc, kit.hull, [[0, 0.62, 0.62], [L * 0.05, 0.75, 0.75], [L * 0.62, 0.72, 0.72], [L * 0.86, 0.6, 0.6]].map(([x, a, c]) => rbox(x, 0, z, e * a, e * c, dt ? 10 : 14, 2.6)));
     // cooling collars, a glowing focusing channel along the top, capacitor tubes on the flanks with glowing caps
     for (const f of dt ? [0.18] : [0.12, 0.27]) coil(rc, kit.trim, L * f, 0, z, e * 0.5, e * 0.98, L * 0.07);
-    cbox(rc, kit.panel, L * 0.36, e * 0.7, z, L * 0.3, e * 0.16, e * 1.0, e * 0.05, undefined, 0.85);
+    drum(C.p, kit.joint, L * 0.157, e * 0.992, z, e * 0.169, L * 0.44, 10);
+    sloft(C.action, kit.panel, [[0.307, 0.171, 0.29], [0.34, 0.256, 0.43],
+      [0.483, 0.256, 0.416], [0.555, 0.173, 0.299]].map(([x, a, w]) =>
+      rbox(x * L, e * 0.992, z, e * a, e * w, 12, 3.2)));
+    ring(C.action, kit.metal, L * 0.39, e * 0.992, z, e * 0.167, e * 0.287, e * 0.192, 14);
     win(rc, kit, kit.glow, L * 0.64, e * 0.7, z, L * 0.22, e * 0.36, 'y', dt ? 0 : 2, e * 0.14);
     for (const s of [-1, 1]) {
       if (n > 1 && (s !== Math.sign(z))) continue; // twin emitters: tubes and windows on the outer flanks only
@@ -393,14 +413,19 @@ export function cradle(C: WCtx): void {
   const h = r * (big ? 0.6 : 0.52);
   mechHousing(C, r * 1.6, r * 0.72, h, 0.7);
   const dt = detail(C);
+  // Slide the compression winding as one assembly down the insulated neck.
+  C.travel = [-r * (lance ? 0.19 : 0.124), 0, 0];
   C.t.pitch.position.set(r * 0.4, y0 + h * 0.55, 0);
   for (let k = 0; k < n; k++) {
     const [length, radius, bell, count] = injectors[C.mod.id] ?? injectors.plasma;
     const z = n > 1 ? (k - 0.5) * r * 0.66 : 0, L = r * length, cr = r * radius;
     // Refractory neck bridges the coil stack and flared nozzle under the armour.
-    drum(rc, kit.trim, L * 0.54, 0, z, cr * 0.99, L * 0.31, 14);
+    drum(C.p, kit.trim, L * 0.463, 0, z, cr * 0.975, L * 0.38, 14);
     for (let i = 0; i < count; i++) {
-      coil(rc, kit.steel, L * (0.59 + i * 0.19 / (count - 1)), 0, z, cr * 0.95, cr * 1.34, L * 0.028);
+      coil(C.action, kit.steel, L * (0.59 + i * 0.19 / (count - 1)), 0, z, cr * 0.95, cr * 1.34, L * 0.028);
+    }
+    for (const s of [-1, 1]) {
+      drum(C.action, kit.fitting, L * 0.572, 0, z + s * cr * 1.209, cr * 0.097, L * 0.215, 8);
     }
     for (const s of [-1, 1]) jacket(rc, big ? kit.panel : kit.hull2, L * 0.08, L * (lance ? 0.71 : 0.51), 0, z + s * cr * 1.17, cr * 1.7, cr * 0.72, 0.61);
     if (C.mod.id === 'voidlance') {
@@ -486,9 +511,14 @@ export function flame(C: WCtx): void {
   // nozzle: smooth rounded sections flaring flat and wide toward the mouth, a team armour plate over its top with a
   // hot slot, a dark lower jaw plate, a hot mouth inside a dark lip, a pilot igniter under it
   sloft(rc, kit.hull2, [[0, 1, 0.7], [L * 0.55, 0.9, 0.75], [L * 0.85, 0.72, 1.12], [L, 0.64, 1.38]].map(([x, a, c]) => rbox(x, 0, 0, hh * a, w * c, 16, 3)));
-  cbox(rc, kit.hull, L * 0.4, hh * 0.92, 0, L * 0.62, hh * 0.3, w * 1.4, hh * 0.1, undefined, 0.85);
-  cbox(rc, kit.panel, L * 0.16, hh * 1.12, 0, L * 0.22, hh * 0.22, w * 1.1, hh * 0.08, undefined, 0.8);
-  win(rc, kit, kit.hot, L * 0.48, hh * 1.07, 0, L * 0.26, w * 0.6, 'y', 1, hh * 0.15);
+  // A sliding purge valve exposes the preheated pilot channel.
+  C.travel = [-L * 0.134, 0, 0];
+  for (const s of [-1, 1]) drum(p, kit.joint, L * 0.075, hh * 1.04, s * w * 0.48, hh * 0.15, L * 0.621, 10);
+  sloft(C.action, kit.hull, [[0.22, 0.158, 0.635], [0.292, 0.273, 0.783],
+    [0.625, 0.244, 0.68], [0.692, 0.151, 0.572]].map(([x, a, b]) =>
+    rbox(x * L, hh * 1.043, 0, hh * a, w * b, 14, 3.04)));
+  cbox(p, kit.panel, L * 0.16, hh * 1.12, 0, L * 0.22, hh * 0.22, w * 1.1, hh * 0.08, undefined, 0.8);
+  win(C.action, kit, kit.hot, L * 0.48, hh * 1.30, 0, L * 0.26, w * 0.6, 'y', 1, hh * 0.15);
   cbox(rc, kit.trim, L * 0.6, -hh * 0.8, 0, L * 0.5, hh * 0.32, w * 1.6, hh * 0.1);
   bx(rc, kit.rubber, L + r * 0.004, 0, 0, r * 0.02, hh * 1.25, w * 2.65);
   bx(rc, kit.hot, L + r * 0.012, 0, 0, r * 0.02, hh * 0.8, w * 2.3);
@@ -750,12 +780,15 @@ export function emitter(C: WCtx): void {
   ring(rc, core, r * 0.37, 0, 0, e * 0.3, e * 0.6, r * 0.05);
   drum(rc, kit.hull2, r * 0.4, 0, 0, e * 0.58, r * 0.1);
   rc.lathe(core, [[0, 0], [e * 0.12, 0], [e * 0.12, L * 0.7], [0, L * 0.7]], [r * 0.5, 0, 0], 'x', 10);
-  // Equally spaced pole shoes seated in the rear insulating block.
+  // The retracting pole shoes slide over the charged bus. Their
+  // visible length varies with the type of emitter.
+  C.travel = [-L * (v === 'sonic' ? 0.088 : 0.179), 0, 0];
   for (let i = 0; i < poles; i++) {
     const a = (i / poles) * Math.PI * 2 + Math.PI / poles, ca = Math.cos(a), sa = Math.sin(a), rot: V3 = [Math.PI / 2 - a, 0, 0];
-    cbox(rc, kit.hull2, r * 0.3 + L * 0.5, sa * e * 1.05, ca * e * 1.05, L * 0.95, e * 0.4, e * 0.46, e * 0.1, rot, 0.7);
-    cbox(rc, kit.hull, r * 0.3 + L * 0.45, sa * e * 1.3, ca * e * 1.3, L * 0.7, e * 0.16, e * 0.36, e * 0.05, rot, 0.8);
-    bx(rc, core, r * 0.3 + L * 0.62, sa * e * 0.82, ca * e * 0.82, L * 0.5, e * 0.06, e * 0.16, rot);
+    cbox(C.p, kit.hull2, r * 0.3 + L * 0.5, sa * e * 1.05, ca * e * 1.05, L * 0.95, e * 0.4, e * 0.46, e * 0.1, rot, 0.7);
+    cbox(C.action, kit.hull, r * 0.3 + L * 0.536, sa * e * 1.3, ca * e * 1.3, L * 0.6, e * 0.19, e * 0.375, e * 0.06, rot, 0.8);
+    drum(C.action, kit.metal, r * 0.3 + L * 0.68, sa * e * 1.32, ca * e * 1.32, e * 0.116, L * 0.164, 10);
+    bx(C.p, core, r * 0.3 + L * 0.62, sa * e * 0.82, ca * e * 0.82, L * 0.5, e * 0.06, e * 0.16, rot);
   }
   drum(rc, kit.metal, r * 0.48, 0, 0, e * 0.21, x - r * 0.51, 10);
   ring(rc, kit.fitting, x - e * 0.14, 0, 0, e * 0.57, e * 1.09, e * 0.18, 12);
