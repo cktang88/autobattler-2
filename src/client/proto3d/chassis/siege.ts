@@ -24,7 +24,7 @@ export function siegeplat(c: ChassisCtx): ChassisOut {
 
   // Both generator covers and rear guards pivot around the same
   // bulkhead. The wheels themselves remain parallel to the spine.
-  const rear = (s:number) => new XBld(b, place(-.48,0,s*.321,s*.247)
+  const rear = (s:number) => new XBld(b, place(-.48,0,s*.321,s*.184)
     .multiply(place(.48,0,-s*.414)));
 
   // Keep the belly high so the cutout between the two drive units is
