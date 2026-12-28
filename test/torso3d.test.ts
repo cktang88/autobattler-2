@@ -53,3 +53,52 @@ test('Weaver keeps its paired mass-driver exits ahead of the hull at both detail
     assert.ok(a.z * b.z < 0 && Math.abs(a.z + b.z) < 0.001);
   }
 });
+
+// The aligned review loadouts may deploy side by side with no spacing.
+// Use actual transformed vertices so a tilted barrel's bounding box or
+// a transparent shadow quad cannot report a false collision.
+test('heavy review loadouts stay in their lateral deployment lanes at both detail levels', async () => {
+  const { CHASSIS } = await import('../src/shared/parts.ts');
+  const { bodyScale } = await import('../src/shared/mountgeo.ts');
+  const { withDetail } = await import('../src/client/proto3d/geo.ts');
+  const { Mesh, Vector3 } = await import('three');
+  const fits = [
+    ['warden', 'treads', 'twin120'],
+    ['longarm', 'treads', 'howitzer'],
+    ['bastion', 'treads', 'railgun', 'railgun'],
+    ['colossus', 'treads', 'cannon', 'cannon'],
+    ['juggernaut', 'treads', 'minigun'],
+    ['riot', 'treads', 'flamer', 'flamer'],
+    ['siegeplat', 'treads', 'howitzer', 'howitzer'],
+    ['goliath', 'megatracks', 'avenger', 'cannon'],
+    ['leviathan', 'megatracks', 'siege240', 'missilebattery'],
+    ['monolith', 'megatracks', 'stormtower'],
+    ['titan', 'titanlegs', 'annihilator', 'siegeplasma', 'cannon'],
+    ['citadel', 'megatracks', 'annihilator', 'annihilator', 'cannon', 'cannon'],
+    ['lance', 'megatracks', 'massdriver'],
+    ['arachne', 'spider', 'massdriver'],
+    ['warlord', 'titanlegs', 'cannon', 'cannon'],
+  ];
+  const v = new Vector3();
+  const errors: string[] = [];
+  for (const [chassis, mobility, ...guns] of fits) {
+    const ch = CHASSIS.find(c => c.id === chassis)!;
+    const mounts = ch.mounts.map((_, i) => guns[i] ?? null);
+    const pitch = ch.footprint?.[0] ?? ch.size;
+    for (const lod of [.5, 1]) {
+      const unit = withDetail(lod, () => buildUnit({ id: chassis, name: chassis, chassis, mobility, mounts }, 0));
+      unit.root.updateMatrixWorld(true);
+      let edge = 0;
+      unit.root.traverse(o => {
+        if (!(o instanceof Mesh) || o.material.transparent) return;
+        const p = o.geometry.getAttribute('position');
+        for (let i = 0; i < p.count; i++) {
+          edge = Math.max(edge, Math.abs(v.fromBufferAttribute(p, i).applyMatrix4(o.matrixWorld).z));
+        }
+      });
+      const width = 2 * edge * bodyScale(ch.size);
+      if (!(width > 0 && width <= pitch)) errors.push(chassis + ' at LOD ' + lod + ' needs ' + width + ' of ' + pitch);
+    }
+  }
+  assert.deepEqual(errors, []);
+});
