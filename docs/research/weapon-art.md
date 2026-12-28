@@ -25,3 +25,9 @@ The names below are catalogue IDs. The links point to visual references for orig
 | claw ram hammer titanfist plasmablade | [Excavator](https://en.wikipedia.org/wiki/Bucket-wheel_excavator) and [Hall thruster](https://en.wikipedia.org/wiki/Hall-effect_thruster). Articulated links and worn working edges, with a narrow luminous edge for the blade. |
 
 For a review, compare the same loadout at a shallow three-quarter angle and from above. Check the fixed support, the moving assembly and the muzzle separately. Then compare weapons mounted on the same chassis at a common world scale. Individually framed catalogue renders hide sizing errors.
+
+## Close-up review
+
+The supplied Revenant ballistic Gatling image informed the overhanging rotor guards, separate feed shoe, bent lines and restrained amber status lights. The supplied C7 launcher image and the [Wargames pack screenshots](https://www.gameassetdeals.com/asset/150720/weapons-spaceships-pack) informed the contrast between the exposed faceplate, recessed cells and angular supports. Use the photos in the table for proportions and the game references for readability.
+
+Run `OUT=/tmp/review node scripts/3d/review.cjs avenger missilebattery plasma strider` with Playwright available. Omit the IDs to cover the full catalogue. Inspect the side of the pump for a readable serial between two fasteners, check the circular pivots for visible retaining washers, and look down the launcher for individual dark bores. Check that the tubes on Strider project beyond the wrist at both levels of detail.

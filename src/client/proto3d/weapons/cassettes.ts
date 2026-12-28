@@ -42,6 +42,31 @@ function launchPack(C: WCtx, z: number, y: number, x: number, cols: number, rows
     }
   }
   jacket(rc, kit.trim, aft + length * 0.294, aft + length * 0.61, roof, z, step * 0.159, w * 0.179);
+  // Distinguish loaded packs in plan view. The shared face is almost
+  // edge-on from the tactical camera, so keep the major roof relief at LOD.
+  const id = C.mod.id;
+  if (id === 'incendiary') {
+    // Armored thermal blanket with a recessed heat-dissipation grille.
+    const top = roof + step * 0.24;
+    jacket(rc, kit.hull2, aft+length*0.15, aft+length*0.75, top-step*0.09, z, step*0.29, w*0.84);
+    cbox(rc, kit.trim, x, top+step*0.062, z, length*0.39, step*0.087, w*0.62);
+    if (fine) for (let i=-2;i<=2;i++) {
+      bx(rc, kit.fitting, x+length*i*0.068, top+step*0.117, z,
+        length*0.032, step*0.047, w*0.55, [0,0,-0.28]);
+    }
+  } else if (id === 'swarm') {
+    // Wide triangular magazine latch on the short micro-missile pods.
+    const latch = (f: number, rise: number, width: number) =>
+      rbox(aft+length*f, roof+step*rise, z, step*0.127, w*width, 8, 3.5);
+    sloft(rc, kit.panel, [latch(.14,.12,.37),latch(.25,.256,.424),latch(.67,.19,.116)]);
+    drum(rc, kit.trim, aft+length*.32, roof+step*.31, z, step*.265, step*.12, 12, 'y');
+  } else if (id === 'sam' || id === 'rocketL') {
+    // Long insulated tube spine and two transverse hold-down collars.
+    const radius = step * (id === 'sam' ? .207 : .172);
+    drum(rc, kit.metal, aft+length*.11, roof+step*.153, z, radius, length*.707, 12);
+    for (const f of [.22,.67]) cbox(rc, kit.panel, aft+length*f, roof+step*.185, z,
+      step*.26, step*.407, w*.68, step*.079);
+  }
   if (fine) {
     drum(rc, kit.joint, aft + length * 0.082, roof + step * 0.073, z - w * 0.36, step * 0.108, w * 0.72, 8, 'z');
     for (const f of [0.315, 0.565]) {
@@ -58,7 +83,7 @@ function launchPack(C: WCtx, z: number, y: number, x: number, cols: number, rows
 
 export function cassettes(C: WCtx) {
   launchFrame(C, C.mod.id === 'missilebattery'
-    ? { rows: 2, pitch: 0.205, depth: 1.897, angle: 0.235, gap: 0.115 }
+    ? { rows: 2, pitch: 0.197, depth: 1.897, angle: 0.235, gap: 0.115 }
     : { rows: 2, pitch: 0.224, depth: 2.032, angle: 0.408, gap: 0.103 });
 }
 
