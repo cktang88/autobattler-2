@@ -203,3 +203,32 @@ test('a full articulated batch uploads one tint stream only when its values chan
   assert.equal(attr.getX(0), 2);
   layer.dispose();
 });
+
+test('rotary tips follow each turning tube through recoil while the feed shoe travels independently', () => {
+  const layer = new UnitLayer();
+  for (const [design, count] of [
+    [D('heavy', 'goliath', 'megatracks', ['avenger', 'cannon', 'shieldH', 'plateM']), 7],
+    [D('light', 'striker', 'halftrack', ['minigun', 'minigun', 'targeting']), 6],
+  ] as const) {
+    const rig = layer.acquire(design, 0);
+    const gun = rig.turrets[0]!;
+    assert.ok(gun.spin && gun.action);
+    assert.equal(rig.muzzleCount(0), count);
+    rig.update(0);
+    const tip = (i: number) => rig.muzzleWorld(0, new THREE.Vector3(), i)!;
+    const inRotor = (i: number) => tip(i).applyMatrix4(gun.spin!.matrixWorld.clone().invert());
+    const local = gun.muzzles.map((_, i) => inRotor(i));
+    for (let i = 0; i < count; i++) {
+      assert.equal(rig.nextBarrel(0), i);
+      assert.ok(local[i].distanceTo(local[(i + 1) % count]) > gun.r * 0.13);
+    }
+    const rest = tip(0);
+    rig.kick(0, 1, 9, rig.nextBarrel(0));
+    rig.update(0.031);
+    assert.ok(gun.spin.rotation.x > 0 && gun.recoil.position.x < 0);
+    assert.ok(gun.action.position.z < 0 && rest.distanceTo(tip(0)) > 0.05);
+    for (let i = 0; i < count; i++) assert.ok(local[i].distanceTo(inRotor(i)) < 1e-6);
+    rig.update(0.15);
+    assert.equal(gun.action.position.z, 0);
+  }
+});

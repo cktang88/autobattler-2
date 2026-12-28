@@ -5,8 +5,7 @@
 // segments), and chunky emissive cores that bloom (kit.plasma / glow / rail / hot with real width, never hairlines);
 // no rows of tiny boxes.
 //
-//   rotary      rotary pulse driver (minigun, avenger): thick round barrels round a fat glowing core rod, a split
-//               breech drum with a glowing band, clamp discs, power cells with charge windows and feed cables
+//   rotary      rotary cannon (minigun, avenger): separated tubes, open spider clamps and a reciprocating feed shoe
 //   blades      missile blades (rocket pods, MLRS, SAM, swarm, VLS, AA pair, rail rocket, ATGM): two layered launch
 //               slabs either side of a trunnion drum, round tubes with team-colour ogive warheads, glowing seams
 //               and hot exhaust louvres at the back
@@ -40,95 +39,121 @@ function coil(B: Bld, mat: MatLike, x: number, y: number, z: number, Ri: number,
   B.lathe(mat, [[Ri, 0], [Ro - e, 0], [Ro, e], [Ro, t - e], [Ro - e, t], [Ri, t], [Ri, 0]], at, axis, seg);
 }
 
-// ---- rotary pulse driver --------------------------------------------------------------------------------------------
-/** Exposed ammunition spool and curved linked feed. All components pitch with the receiver. */
-function rotaryFeed(C: WCtx, ro: number) {
-  const { p, kit, r } = C;
-  const z = r * 0.68, x = -r * 0.4, y = r * 0.122, a = r * 0.221;
-  p.cylb(kit.trim, a, r * 0.57, r * 0.03, [x - r * 0.29, y, z], 'x', 16);
-  for (const f of [-0.26, 0.23]) band(p, kit.panel, x + f * r, y, z, a * 1.04, r * 0.085, 16);
-  p.cyl(kit.metal, a * 0.43, a * 0.37, r * 0.053, [x + r * 0.27, y, z], 'x', 10);
-  cbox(p, kit.hull, x, y, z / 2, r * 0.3, a, z);
-  cbox(p, kit.trim, -r * 0.14, ro * 0.85, r * 0.34, r * 0.49, r * 0.29, r * 0.34);
-  if (geoDetail() < 1) return;
-  // Links climb around the outside of the spool and enter the upper feed block.
-  for (let i = 0; i < 10; i++) {
-    const angle = i * 0.262 - 0.15;
-    const cy = y + Math.sin(angle) * a * 1.06, cz = z + Math.cos(angle) * a * 1.06;
-    p.cyl(i % 3 ? kit.steel : kit.hazard, r * 0.031, r * 0.029, r * 0.38, [x - r * 0.16, cy, cz], 'x', 6);
-    bx(p, kit.metal, x, cy, cz, r * 0.091, r * 0.064, r * 0.096, [-angle, 0, 0]);
-    const sy = y + Math.sin(angle * 2.4) * a * 0.71, sz = z + Math.cos(angle * 2.4) * a * 0.71;
-    p.cyl(kit.trim, r * 0.041, r * 0.042, r * 0.018, [x + r * 0.269, sy, sz], 'x', 6);
+// ---- rotary cannon -------------------------------------------------------------------------------------------------
+/** The rotating block sits inside a stationary trunnion. Only the cartridge
+ * shoe reciprocates on the pitch frame. The entire barrel cage runs back. */
+function rotaryDrive(C: WCtx, big: boolean) {
+  const { kit, p, r, action } = C;
+  const fine = geoDetail() >= 1;
+  const aft = big ? 1 : 0.78;
+  const section = (x: number, y: number, ry: number, rz: number) =>
+    rbox(r * (x < 0 ? aft * x : x), y * r, 0, ry * r, rz * r, 12, 3.12);
+  // Gearbox, tapered rear casting, and the two removable drive covers.
+  sloft(p, kit.mech, [
+    section(-1.04, 0.025, 0.205, 0.226), section(-0.89, 0.028, 0.294, 0.355),
+    section(-0.21, 0.01, 0.327, 0.405), section(0.29, 0, 0.305, 0.342),
+  ]);
+  sloft(p, kit.hull2, [
+    section(-0.99, 0.064, 0.21, 0.256), section(-0.83, 0.065, 0.288, 0.372),
+    section(-0.48, 0.084, 0.28, 0.423), section(-0.415, 0.06, 0.247, 0.409),
+  ]);
+  for (const s of [-1, 1]) {
+    const plate = (x: number, y: number, z: number, h: number, w: number) =>
+      rbox(x * r, y * r, s * z * r, h * r, w * r, 10, 3.4)
+        .map(([a, b, c]): V3 => [a - b * 0.16, b, c - s * b * 0.19]);
+    // Bearing cheeks lean in to meet the fixed race. A cut under each
+    // exposes the diagonal strut that carries recoil to the pivot.
+    sloft(p, kit.armor, [
+      plate(-0.36, 0.02, 0.319, 0.23, 0.121), plate(-0.16, 0.068, 0.453, 0.31, 0.176),
+      plate(0.13, 0.072, 0.464, 0.298, 0.153), plate(0.49, 0.106, 0.404, 0.175, 0.105),
+      plate(0.79, 0.047, 0.39, 0.105, 0.059),
+    ]);
+    p.strut(kit.joint, [0, -0.195 * r, s * r * 0.53], [r * 0.72, -r * 0.05, s * 0.394 * r], r * 0.062, r * 0.049, 10);
+    if (fine) {
+      sloft(p, kit.panel, [
+        plate(-0.23, 0.231, 0.465, 0.086, 0.11), plate(-0.115, 0.29, 0.47, 0.108, 0.131),
+        plate(0.051, 0.29, 0.48, 0.096, 0.129), plate(0.411, 0.228, 0.437, 0.049, 0.088),
+      ]);
+      p.strut(kit.steel, [0.34 * r, -0.123 * r, s * 0.473 * r],
+        [0.56 * r, -0.078 * r, s * 0.427 * r], 0.063 * r, 0.063 * r, 8);
+    }
   }
-}
-
-/** Spinning muzzle cage with open ports matching the number of tubes. */
-function rotaryCage(C: WCtx, ro: number, n: number, len: number) {
-  const { sp, kit, r } = C;
-  const a = len * 0.66, d = len * 0.15;
-  ring(sp, kit.hull2, a, 0, 0, ro * 0.8, ro, r * 0.085, 16);
-  ring(sp, kit.metal, a + d, 0, 0, ro * 0.8, ro, r * 0.069, 16);
-  if (geoDetail() < 1) return;
-  ring(sp, kit.hazard, a - r * 0.05, 0, 0, ro * 0.84, ro * 1.02, r * 0.036, 16);
-  for (let j = 0; j < n; j++) {
-    const angle = (j + 0.5) * Math.PI * 2 / n;
-    bx(sp, kit.metal, a + d / 2, Math.sin(angle) * ro * 0.87, Math.cos(angle) * ro * 0.87,
-      d, ro * 0.34, ro * 0.21, [-angle, 0, 0]);
+  // Finned crown over a recessed oil cooler.
+  jacket(p, kit.hull, -r * 0.91 * aft, r * 0.26, r * 0.319, 0, r * 0.14, r * 0.48);
+  cbox(p, kit.trim, -r * 0.31 * aft, r * 0.389, 0, r * 0.63 * aft, r * 0.032, r * 0.334);
+  if (fine) for (let i = 0; i < 7; i++) {
+    bx(p, kit.metal, r * (-0.563 + 0.083 * i) * aft, r * 0.414, 0, r * 0.032, r * 0.042, r * 0.302, [0, 0, -0.48]);
+  }
+  const x = -r * 0.666 * aft, z = r * 0.546;
+  // Off-axis loader opposite the hydraulic drive. Connected cartridges
+  // climb the sprocket and dive inward into a moving feed shoe.
+  drum(p, kit.metal, x - r * 0.264, r * 0.117, z, r * 0.184, r * 0.48, 16);
+  for (const end of [-0.26, 0.162]) {
+    drum(p, kit.hull2, x + end * r, r * 0.117, z, r * 0.221, r * 0.083, 16);
+  }
+  drum(p, kit.joint, x - r * 0.323, r * 0.117, z, r * 0.114, r * 0.068, 12);
+  drum(p, kit.joint, x - r * 0.34, r * 0.08, -z * 0.86, r * 0.165, r * 0.68, 12);
+  jacket(p, kit.hull, x - r * 0.19, -r * 0.18, r * 0.119, -z * 0.86, r * 0.326, r * 0.33);
+  cbox(p, kit.trim, x, r * 0.313, r * 0.32, r * 0.398, r * 0.125, r * 0.243);
+  C.travel = [r * 0.058, 0, -r * 0.082];
+  cbox(action, kit.fitting, x - r * 0.036, r * 0.37, r * 0.387, r * 0.276, r * 0.092, r * 0.16);
+  if (!fine) return;
+  cable(p, kit.trim, [x - r * 0.291, r * 0.18, -z * 0.86], [-r * 0.32, r * 0.21, -r * 0.334], r * 0.034, [0, r * 0.156, 0]);
+  for (let j = 0; j < 8; j++) {
+    const a = 0.21 + j * 0.289;
+    const y = r * (0.117 + Math.sin(a) * 0.217), side = z + Math.cos(a) * r * 0.217;
+    p.cyl(kit.fitting, r * 0.028, r * 0.024, r * 0.283, [x - r * 0.161, y, side], 'x', 7);
+    bx(p, kit.mech, x - r * 0.068, y, side, r * 0.071, r * 0.064, r * 0.061, [-a, 0, 0]);
   }
 }
 
 export function rotary(C: WCtx): void {
-  const { p, rc, sp, kit, r, y0 } = C;
-  const big = C.mod.id === 'avenger', n = Math.max(3, C.nb);
-  const h = r * 0.5;
-  mechHousing(C, r * 1.5, r * 0.7, h, 0.6);
-  C.t.pitch.position.set(r * 0.5, y0 + h * 0.55, 0);
-  const cr = r * (big ? 0.234 : 0.202), br = cr * Math.sin(Math.PI / n) * 0.69, len = C.D * (big ? 1.21 : 0.82), CR = cr + br;
-  // breech block, power cells either side (rounded, a glowing charge window facing out), feed cables into the drum
-  cbox(p, kit.trim, 0, 0, 0, r * 0.5, h * 0.85, r * 0.7, r * 0.06, undefined, 0.85);
-  const dt = detail(C);
-  for (const s of [-1, 1]) {
-    const zc = s * r * 0.43, R = r * 0.14;
-    cbox(p, kit.hull2, -r * 0.08, -h * 0.12, zc, r * 0.5, h * 0.5, r * 0.2, r * 0.04);
-    if (!dt) capsule(p, kit.hull, -r * 0.02, h * 0.08, zc, R, r * 0.56, 'x', 14);
-    win(p, kit, kit.plasma, -r * 0.02, h * 0.08, zc + s * R * 0.92, r * 0.26, R * 0.7, s > 0 ? 'z+' : 'z-', dt ? 0 : 1, R * 0.3);
-    if (!dt) cable(p, kit.rubber, [r * 0.24, h * 0.2, zc * 0.9], [r * 0.32, CR * 0.7, s * CR * 0.55], r * 0.025, [0, h * 0.12, s * r * 0.03], 4);
+  const { p, rc, sp, kit, r } = C;
+  const big = C.mod.id === 'avenger', n = Math.max(3, C.nb), fine = geoDetail() >= 1;
+  detail(C);
+  // Retain the original ring and pitch axle so the new assembly fits every
+  // authored socket, including a torso that replaces the traverse yoke.
+  C.mh = big ? { l: r * 1.5, w: r * 0.7, h: r * 0.5, lv: 2 }
+             : { l: r * 1.275, w: r * 0.56, h: r * 0.425, lv: 1 };
+  C.acc = true;
+  rotaryDrive(C, big);
+  const cr = r * (big ? 0.254 : 0.209), br = cr * Math.sin(Math.PI / n) * 0.597;
+  const len = C.D * (big ? 1.21 : 0.82), face = r * 0.42;
+  const sweep = cr + br * 1.28;
+  // The pitch supports clear the moving assembly. A machined sleeve
+  // slides through the bearing with a bright length exposed at rest.
+  drum(rc, kit.joint, 0, 0, 0, sweep, face, 18);
+  coil(p, kit.hull2, r * 0.333, 0, 0, sweep * 1.012, sweep * 1.19, r * 0.159, 'x', 20);
+  coil(p, kit.joint, r * 0.699, 0, 0, sweep * 1.03, r * 0.405, r * 0.124, 'x', 20);
+  C.spin('x', [face, 0, 0]);
+  const rotor = C.t.spin!;
+  const seg = fine ? 14 : 10;
+  const stations = [len * 0.43, len * 0.84];
+  // An open spider ties the tubes into a torque shaft. Narrow steel
+  // bridges between adjacent barrels leave daylight through the cage.
+  sp.cyl(kit.joint, cr * 0.254, cr * 0.163, stations[1], [0, 0, 0], 'x', seg);
+  for (const x of stations) {
+    drum(sp, kit.metal, x - r * 0.07, 0, 0, cr * 0.408, r * 0.14, seg);
+    ring(sp, kit.joint, x, 0, 0, sweep * 0.913, sweep, r * 0.082, n * 3);
   }
-  if (big) {
-    // Split bearing rails straddle the seven-barrel pack on the heavy mount.
-    for (const s of [-1, 1]) {
-      jacket(rc, kit.hull2, r * 0.14, len * 0.69, 0, s * CR * 1.24, CR * 0.81, CR * 0.36);
-      jacket(rc, kit.panel, r * 0.21, len * 0.48, 0, s * CR * 1.38, CR * 0.56, CR * 0.27);
-    }
-    coil(rc, kit.trim, len * 0.64, 0, 0, CR * 1.04, CR * 1.23, r * 0.11);
-  } else {
-    // Short drive motor tucked under the six-barrel assembly.
-    drum(p, kit.hull2, r * 0.06, -CR * 0.83, 0, CR * 0.43, r * 0.65, 10);
-  }
-  rotaryFeed(C, CR);
-  rotaryCage(C, CR * 1.11, n, len);
-  cbox(rc, kit.panel, r * 0.39 + len * 0.24, CR * 1.08, 0, len * 0.54, r * 0.079, CR * 1.14, r * 0.023);
-  if (geoDetail() >= 1) for (let i = 0; i < 4; i++) {
-    bx(rc, kit.trim, r * 0.42 + len * (0.07 + i * 0.108), CR * 1.08 + r * 0.04, 0, len * 0.052, r * 0.014, CR * 0.78);
-  }
-  // split breech drum (recoils): team front half, dark back half, a glowing band in the split
-  drum(rc, kit.trim, r * 0.12, 0, 0, CR * 1.12, r * 0.13, SM, 'x', dt ? 0 : undefined);
-  ring(rc, kit.plasma, r * 0.275, 0, 0, CR * 0.6, CR * 1.06, r * 0.06);
-  drum(rc, kit.hull, r * 0.3, 0, 0, CR * 1.18, r * 0.14, SM, 'x', dt ? 0 : undefined);
-  // the spinning cluster: round stepped barrels round a fat glowing core rod, a mid clamp disc, hollow collars, the
-  // rod ending in a glowing emitter cone between the muzzles
-  C.spin('x', [r * 0.42, 0, 0]);
-  const L2 = len - br * 2.2;
   for (let i = 0; i < n; i++) {
-    const a = (i / n) * Math.PI * 2, yy = Math.sin(a) * cr, zz = Math.cos(a) * cr;
-    sp.lathe(kit.metal, [[0, 0], [br * 1.12, 0], [br * 1.12, len * 0.16], [br, len * 0.19], [br, L2], [0, L2]], [0, yy, zz], 'x', 12);
-    hollowMuzzle(C, sp, L2, yy, zz, br * 1.3, br * 2.2);
+    const a = (i / n) * Math.PI * 2, y = Math.sin(a) * cr, z = Math.cos(a) * cr;
+    // Turned chamber jacket, relieved tube, flared crown and dark
+    // counterbore. No solid cap across the bore at any detail level.
+    const crown = len - br * 2.35;
+    sp.lathe(kit.joint, [[0, 0], [br * 1.29, 0], [br * 1.29, len * 0.22], [br, len * 0.28],
+      [br * 0.86, crown], [0, crown]], [0, y, z], 'x', seg);
+    hollowMuzzle(C, sp, crown, y, z, br * 1.139, len - crown, kit.metal, seg);
+    if (fine) ring(sp, kit.fitting, crown + br * 0.56, y, z, br * 1.09, br * 1.19, br * 0.4, 12);
+    for (const x of stations) {
+      bx(sp, kit.metal, x, y * 0.61, z * 0.61, r * 0.077, br * 1.05, cr * 0.73, [-a, 0, 0]);
+      sp.cyl(kit.fitting, br * 1.22, br * 1.18, r * 0.104, [x - r * 0.052, y, z], 'x', 10);
+      if (fine) sp.cyl(kit.steel, br * 0.215, br * 0.215, r * 0.022, [x + r * 0.038, y * 0.606, z * 0.606], 'x', 6);
+    }
+    // Fire from the physical lip, including after arbitrary spin and recoil.
+    C.muzzle(len, y, z);
+    rotor.add(C.t.muzzles[i]);
   }
-  sp.lathe(kit.plasma, [[0, 0], [cr * 0.36, 0], [cr * 0.36, len * 0.84], [cr * 0.2, len * 0.9], [0, len * 0.93]], [0, 0, 0], 'x', 12);
-  coil(sp, kit.trim, len * 0.47, 0, 0, cr * 0.5, CR * 1.04, len * 0.07);
-  if (!dt) ring(sp, kit.metal, len * 0.47, 0, 0, CR * 0.96, CR * 1.1, len * 0.025);
-  coil(sp, kit.hull2, L2 - br * 0.4, 0, 0, cr * 0.5, CR * 0.98, br * 0.5);
-  C.muzzle(r * 0.42 + len + r * 0.04, 0, 0);
   C.t.rate = big ? 0.05 : 0.07;
 }
 
