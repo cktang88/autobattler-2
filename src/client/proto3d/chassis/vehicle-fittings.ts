@@ -1,7 +1,7 @@
 // Field-replaceable assemblies. Dimensions in hull-local cells, +x forward, a positive z on the right.
 // Only static, mergeable geometry. At battle detail keep the outer shells and the recesses.
 import * as THREE from 'three';
-import { geoDetail, mtx, type Bld, type V3 } from '../geo.ts';
+import { ellRing, geoDetail, mtx, type Bld, type V3 } from '../geo.ts';
 import type { Kit, MatLike } from '../materials.ts';
 import { block, both } from './shapes.ts';
 
@@ -53,4 +53,15 @@ export function sight(b: Bld, kit: Kit, [x,y,z]: V3, w: number, paint: MatLike =
     b.cyl(kit.glass,r*0.78,r*0.7,w*0.035,[x+w*0.44,cy,cz],'x',10);
     b.cyl(s>0 ? kit.glow : kit.lamp,r*0.46,r*0.42,w*0.012,[x+w*0.469,cy,cz],'x',8);
   });
+}
+
+/** Longitudinal cast armour. Each station sets x, keel, crown, half-beam and transverse offset.
+ * Negative z scale mirrors a flank. Independently raked spines, bellies and centres let the shell
+ * bend around a wheel, duck under the gun or turn out into a blade at the tip. */
+type Station = [x: number, bottom: number, top: number, radius: number, offset?: number];
+export function castShell(b: Bld, mat: MatLike, [x, y, z]: V3, [sx, sy, sz]: V3, sections: Station[], power = 3.25) {
+  b.loft(mat, sections.map(([u, low, high, r, v = 0]) => ellRing(
+    x + u * sx, y + (low + high) * sy * 0.5, z + v * sz,
+    (high - low) * sy * 0.5, r * Math.abs(sz), 16, power,
+  )));
 }

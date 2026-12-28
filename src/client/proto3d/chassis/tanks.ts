@@ -1,4 +1,4 @@
-import { applique, radiator, sight } from './vehicle-fittings.ts';
+import { castShell, applique, radiator, sight } from './vehicle-fittings.ts';
 // Tracked / heavy ground hulls, all in the hard-surface style (chassis/hs-kit.ts + hs-kit-vehicles.ts): a dark
 // structural belly, faceted armour lofts / frustums (flat decks, sharp shoulders), separate thick plates on shadow gaps,
 // functional parts in named slots and 2-3 one-sided features per hull. Each class keeps its own plan shape:
@@ -65,12 +65,28 @@ function warden(c: ChassisCtx): ChassisOut {
   // ---- four track pods
   const pod = (x0: number, x1: number, s: -1 | 1, front: boolean) => {
     const x = (x0 + x1) / 2, l = Math.abs(x1 - x0), z = s * pz;
-    // dark track guard (wraps the top run, its outer face drops over the track side)
-    block(b, kit.armor2, x, podB, z, l, pw, podM - podB, { top: [0.97, 0.94], shift: [0, -s * 0.01 * kz], ch: 0.07 * k, bev: 0.02 * k });
-    // dark seam, then the hood: light at the front, team at the back
-    block(b, kit.mech, x, podM - 0.005, z, l - 0.08 * k, pw - 0.07 * kz, 0.03 * k, { ch: 0.05 * k, bev: 0.008 * k });
-    block(b, front ? kit.shell : kit.armor, x - (front ? 0.04 : -0.02) * kx, podM + 0.02 * k, z, l - 0.1 * k, pw - 0.04 * kz, podT - podM - 0.02 * k,
-      { top: [front ? 0.8 : 0.86, 0.84], shift: [(front ? -0.06 : 0.04) * kx, -s * 0.02 * kz], ch: 0.08 * k, bev: 0.03 * k });
+    // A split clamshell hugs the upper run, with a separate hooked blade projecting beyond each idler.
+    const root: V3 = [0, yt, z], scale: V3 = [kx, k, s*kz];
+    if (front) {
+      castShell(b, kit.armor2, root, scale, [
+        [0.14,-0.054,0.062,0.142,-0.04], [0.31,-0.122,0.102,0.293], [0.61,-0.155,0.116,0.358,0.022],
+        [0.92,-0.138,0.068,0.331,0.045], [1.15,-0.096,0.006,0.254,0.009], [1.35,-0.063,-0.018,0.105,-0.096],
+      ]);
+      castShell(b, kit.shell, root, scale, [
+        [0.17,0.035,0.076,0.131,-0.07], [0.302,0.068,0.162,0.243], [0.48,0.066,0.192,0.316],
+        [0.62,0.067,0.166,0.332,0.023], [0.946,0.014,0.103,0.283,0.034], [1.17,-0.009,0.041,0.209,-0.016],
+        [1.33,-0.028,0.003,0.086,-0.096],
+      ]);
+    } else {
+      castShell(b, kit.armor2, root, scale, [
+        [-1.23,-0.026,0.112,0.123,0.086], [-1.072,-0.108,0.138,0.252,0.051],
+        [-0.76,-0.145,0.109,0.34], [-0.39,-0.125,0.062,0.31], [-0.132,-0.05,0.026,0.146,-0.034],
+      ]);
+      castShell(b, kit.armor, root, scale, [
+        [-1.216,0.085,0.138,0.094,0.084], [-1.028,0.08,0.198,0.234,0.048],
+        [-0.76,0.072,0.187,0.32], [-0.499,0.054,0.163,0.302], [-0.171,-0.018,0.054,0.134,-0.042],
+      ]);
+    }
     // Replaceable skirt cassettes wrap the upper track run. Leave the central suspension visible.
     applique(b, kit, [x, podB + 0.045 * k, s * (pz + pw * 0.5)], l * 0.94, (front ? 0.24 : 0.19) * k, 0.076 * k, front ? 3 : 2, front ? kit.armor : kit.armor2);
     if (front) {
@@ -84,12 +100,16 @@ function warden(c: ChassisCtx): ChassisOut {
   both((s) => {
     pod(fX0, fX1, s, true);
     pod(rX0, rX1, s, false);
-    // front pod prow: a raised team-colour wedge ahead of the turret disc, with a lamp in its nose
-    const nx = 0.93 * kx, nl = 0.38 * kx;
-    block(b, kit.armor, nx, podT - 0.03 * k, s * pz, nl, pw * 0.86, 0.14 * k, { top: [0.46, 0.8], shift: [-0.1 * kx, -s * 0.02 * kz], ch: 0.06 * k, bev: 0.02 * k });
-    block(b, kit.mech, nx - nl * 0.42, podT + 0.06 * k, s * pz, 0.05 * kx, pw * 0.5, 0.05 * k, { ch: 0.015 * k, bev: 0.008 * k });
-    pbox(b, kit.lamp, 0.03 * k, 0.04 * k, 0.16 * kz, fX1 + 0.005, podM - 0.01 * k, s * pz);
-    pbox(b, kit.glow, 0.24 * kx, 0.016 * k, 0.02 * k, 0.62 * kx, podT - 0.002, s * (pz + pw * 0.33));
+    // Inward swept pair of glazed headlight housings above the sacrificial blades.
+    castShell(b, kit.armor, [0,yt,s*pz], [kx,k,s*kz], [
+      [0.626,0.112,0.178,0.151,0.043], [0.721,0.096,0.235,0.258,0.055],
+      [0.927,0.045,0.202,0.249,0.05], [1.122,0.011,0.117,0.179,0.018],
+      [1.281,-0.008,0.047,0.132,-0.072],
+    ]);
+    const lamp = frame([1.274*kx, yt + 0.019*k, s*(pz-0.071*kz)], [1,0.13,-s*0.22], [0,0,1]);
+    b.g(bevBox(0.238*kz,0.052*k,0.082*k,0.013*k),kit.mech,lamp);
+    b.g(new THREE.BoxGeometry(0.162*kz,0.014*k,0.033*k),kit.lamp,sub(lamp,0,0.028*k,0));
+    beam(b,kit.joint,[0.704*kx,yt+0.188*k,s*(pz+0.197*kz)],[1.13*kx,yt+0.067*k,s*(pz+0.173*kz)],0.046*k,0.051*k);
     // rear pod: tail cap (light) and a smoke-grenade bank
     block(b, kit.shell, -0.92 * kx, podT - 0.005, s * pz, 0.2 * kx, pw * 0.8, 0.05 * k, { top: [0.8, 0.85], ch: 0.04 * k, bev: 0.015 * k });
     smokeLaunchers(b, kit, frame([-0.45 * kx, podT, s * (pz + pw * 0.2)], [0, 1, 0], [-Math.cos(0.6), 0, s * Math.sin(0.6)]), 3, 0.028 * k);
@@ -99,7 +119,7 @@ function warden(c: ChassisCtx): ChassisOut {
     piston(b, kit, [rX0 - 0.12 * kx, podM - 0.02 * k, s * (pz + pw * 0.18)], [fX0 + 0.14 * kx, podM - 0.02 * k, s * (pz + pw * 0.18)], 0.026 * k, 0.55, fine);
   });
   // ---- glacis: low team wedge between the front pods (under the turret's front edge), light plate + dark lower plate
-  const gw = 2 * (pz - pw / 2) - 2 * G, gX0 = 0.42 * kx, gX1 = 1.06 * kx, gl = gX1 - gX0;
+  const gw = 2 * (pz - pw / 2) - 2 * G, gX0 = 0.42 * kx, gX1 = 0.907 * kx, gl = gX1 - gX0;
   block(b, kit.armor, (gX0 + gX1) / 2, y0 + 0.04 * k, 0, gl, gw, yt + 0.1 * k - y0 - 0.04 * k, { top: [0.5, 0.9], shift: [-gl * 0.24, 0], ch: 0.08 * k, bev: 0.025 * k, bot: 0.03 * k });
   block(b, kit.shell, gX0 + gl * 0.32, yt + 0.095 * k, 0, gl * 0.36, gw * 0.7, 0.03 * k, { top: [0.8, 0.85], ch: 0.04 * k, bev: 0.012 * k });
   pbox(b, kit.glow, 0.02 * k, 0.025 * k, gw * 0.6, gX1 - 0.03 * kx, yt - 0.02 * k, 0);
@@ -274,7 +294,10 @@ function colossus(c: ChassisCtx): ChassisOut {
   });
   // ---- nose module: light wedge, dark lower plate, caged lamps
   const nX0 = cX1 + G, nX1 = X(2.02), nl = nX1 - nX0;
-  block(b, kit.shell, (nX0 + nX1) / 2, y0 + 0.12, 0, nl, Z(0.96), deckY - y0 - 0.16, { top: [0.4, 0.86], shift: [-nl * 0.3, 0], ch: 0.1 * k, bev: 0.03 * k });
+  castShell(b, kit.shell, [0,y0,0], [kx,1,kz], [
+    [1.143,0.133,0.514,0.34], [1.264,0.088,0.594,0.503], [1.551,0.068,0.55,0.468],
+    [1.842,0.073,0.304,0.379], [2.037,0.096,0.191,0.309],
+  ]);
   block(b, kit.armor2, X(1.86), y0 + 0.02, 0, X(0.36), Z(0.8), 0.14, { top: [0.6, 0.9], shift: [-X(0.05), 0], ch: 0.05 * k, bev: 0.015 * k });
   both((s) => cagedLamp(b, kit, frame([X(1.72), y0 + 0.36, s * Z(0.36)], [0, 1, 0], [1, 0, 0]), 0.07 * k, fine));
   // ---- rear engine module (dark), grilles on top, twin exhaust stacks out the back
@@ -309,10 +332,26 @@ function colossus(c: ChassisCtx): ChassisOut {
   const sx = side.length ? side[0].x : X(0.08), sz = side.length ? Math.abs(side[0].z) : Z(0.9);
   const hw = Z(0.4), zc = sz + Z(0.12), cl = X(1.9), cy0 = y0 + 0.1;
   both((s) => {
-    block(b, kit.shell, sx, cy0, s * zc, cl, hw * 2, pTop - cy0 - 0.045 * k, { top: [0.9, 0.9], shift: [-X(0.05), 0], ch: 0.1 * k, bev: 0.025 * k });
-    // team roof cap, dark band round the base, vertical ribs and a framed panel grid on the outer flank
-    block(b, kit.armor, sx - X(0.04), pTop - 0.05 * k, s * zc, cl * 0.84, hw * 1.7, 0.05 * k, { top: [0.94, 0.9], ch: 0.06 * k, bev: 0.015 * k });
-    block(b, kit.armor2, sx, cy0 - 0.02, s * zc, cl * 1.02, hw * 2.04, 0.1, { ch: 0.1 * k, bev: 0.02 * k });
+    // Flank gunboats: high, broad saddles and two low sweeping bows with open channels beside the centre hull.
+    const root: V3 = [sx,cy0,s*zc], scale: V3 = [kx,1,s*kz];
+    castShell(b, kit.armor2, root, scale, [
+      [-1.236,0.022,0.24,0.179,0.063], [-0.879,-0.032,0.401,0.357],
+      [-0.29,-0.051,0.428,0.428], [0.599,-0.033,0.396,0.422,0.02],
+      [1.055,0.034,0.344,0.319,0.107], [1.394,0.102,0.227,0.178,0.136],
+    ]);
+    castShell(b, kit.shell, root, scale, [
+      [-1.018,0.152,0.387,0.246], [-0.781,0.126,0.544,0.383],
+      [-0.504,0.102,0.593,0.417], [0.473,0.108,0.593,0.446],
+      [0.805,0.137,0.532,0.398,0.035], [1.046,0.17,0.436,0.328,0.094],
+      [1.334,0.216,0.332,0.228,0.127], [1.455,0.22,0.277,0.152,0.142],
+    ], 3.84);
+    castShell(b, kit.armor, root, scale, [
+      [-0.869,0.419,0.52,0.225], [-0.579,0.467,0.64,0.335],
+      [0.497,0.468,0.64,0.377], [0.882,0.411,0.555,0.332,0.048],
+      [1.243,0.311,0.388,0.209,0.127],
+    ]);
+    block(b, kit.joint, sx+X(1.371), cy0+0.151, s*(zc+Z(0.132)), X(0.166),Z(0.432),0.118,{ch:0.057*k,bev:0.019*k});
+    pbox(b,kit.lamp,X(0.027),0.046,Z(0.237),sx+X(1.452),cy0+0.208,s*(zc+Z(0.132)));
     const ox = s * (zc + hw);
     // Reinforced forward third, slotted heat exchanger aft and a dropped hydraulic sponson.
     applique(b,kit,[sx+cl*0.185,cy0+0.235,ox],cl*0.59,0.405*k,0.115*k,2);
@@ -403,15 +442,23 @@ function juggernaut(c: ChassisCtx): ChassisOut {
   // Raised sponsons flank the low casemate. A pale applique nose, dark radiator
   // and removable drive cover read as separate masses even from straight above.
   both((s) => {
-    const shoulder = frame([-0.27 * kx, d1 - 0.01 * k, s * 1.61 * kz], [0, 1, 0]);
-    armorPlate(b, kit, kit.armor2, shoulder, rectP(1.24 * kx, 0.43 * kz, 0.08 * k), 0.065 * k);
-    const lid = sub(shoulder, 0.35 * kx, 0.094 * k, 0);
-    armorPlate(b, kit, kit.panel, lid, rectP(0.49 * kx, 0.39 * kz, 0.07 * k), 0.066 * k);
-    recessPanel(b, kit, sub(shoulder, -0.20 * kx, 0.094 * k, 0, 0, Math.PI / 2, 0),
-      0.35 * kz, 0.68 * kx, 0.06 * k, { slats: 9, frame: kit.joint, slatMat: kit.armor2 });
-    for (const z of [-0.08, 0.08]) {
-      b.g(bevBox(0.035 * k, 0.04 * k, 0.12 * kz, 0.004), kit.hot, sub(lid, 0.245 * kx, 0.06 * k, z * kz));
-    }
+    // Outriggers flare around the swept volume of the casemate. Each curves in toward the plough,
+    // then climbs over a gap above the suspended track drive to a high radiator fairing at the stern.
+    const scale: V3 = [kx,k,s*kz], root: V3 = [0,d1,0];
+    castShell(b,kit.armor2,root,scale,[
+      [-1.274,-0.04,0.237,0.146,1.487],[-0.911,-0.081,0.367,0.263,1.667],
+      [-0.487,-0.105,0.332,0.284,1.699],[0.031,-0.02,0.214,0.25,1.679],
+      [0.393,-0.01,0.158,0.207,1.584],[0.797,-0.028,0.095,0.143,1.217],
+      [1.061,-0.052,0.049,0.083,0.861],
+    ]);
+    castShell(b,kit.shell,root,scale,[
+      [-0.211,0.14,0.239,0.151,1.686],[0.026,0.127,0.319,0.223,1.679],
+      [0.362,0.096,0.241,0.233,1.552],[0.709,0.054,0.149,0.172,1.296],
+      [0.979,0.025,0.077,0.072,0.949],
+    ]);
+    const inlet = frame([-0.667*kx,d1+0.345*k,s*1.691*kz],[0.087,1,0],[0,0,1]);
+    recessPanel(b,kit,inlet,0.362*kz,0.605*kx,0.074*k,{slats:7,frame:kit.joint,slatMat:kit.armor});
+    beam(b,kit.joint,[0.294*kx,d1+0.213*k,s*1.709*kz],[0.854*kx,d1+0.072*k,s*1.184*kz],0.057*k,0.063*k);
     // Twin hydraulic cylinders tucked under the cheeks of the main bearing.
     piston(b, kit, [0.76 * kx, d1 + 0.04 * k, s * 0.48 * kz], [0.19 * kx, d2 - 0.03 * k, s * 0.56 * kz], 0.048 * k, 0.6, fine);
   });
