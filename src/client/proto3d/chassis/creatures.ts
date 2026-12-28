@@ -222,6 +222,24 @@ function bunkerCrawler(c: ChassisCtx): ChassisOut {
         if (!c.design.mounts[i]) intercooler(t,kit,gx-.13*k,.61*k,z,.59*k,.4*k,.106*k);
       }
     }
+    // Telescoping side bulwarks leave a protected trough for each
+    // recoil carriage, with the outboard ram anchored at the feed end.
+    both(s => {
+      const pos = (x:number,y:number,z:number): V3 => [x*k,y*k,s*z*k];
+      mantle(t,kit.mech,[[-.826,.417,1.067,.196,.211],[-.176,.39,1.324,.292,.245],
+        [.324,.32,1.442,.237,.221],[1.257,.202,1.582,.136,.143]],k,0,s);
+      mantle(t,kit.armor,[[-.446,.492,1.406,.14,.146],[-.094,.584,1.528,.356,.183],
+        [.287,.534,1.633,.412,.211],[.748,.36,1.705,.329,.182],
+        [1.402,.209,1.682,.183,.127],[1.563,.11,1.633,.084,.073]],k,0,s);
+      armorPlate(t,kit,kit.shell,frame(pos(.529,.513,1.834),[0,.238,s],[1,-.4,0]),
+        trapP(.945*k,.574*k,.312*k,.091*k),.079*k);
+      jointDrum(t,kit,pos(.238,.358,1.812),.186*k,.171*k,'z');
+      piston(t,kit,pos(.261,.288,1.815),pos(1.337,.193,1.747),.068*k,.57,fine);
+      if(fine) {
+        grille(t,kit,frame(pos(.082,.923,1.559),[0,1,0],[1,0,.244*s]),.346*k,.181*k,.051*k,5);
+        cableBundle(t,kit,pos(-.264,.328,1.485),pos(-.915,.426,1.094),.028*k,[0,1,0],3,.13*k);
+      }
+    });
     const hero = ts.hero >= 0 ? station(ts.hero) : station(0);
     return [hero, ...ts.pods.map((i) => { const p = station(i); return [p[0], p[1] - rOf(i) * 0.36, p[2]] as V3; })];
   };
@@ -262,9 +280,9 @@ function tailgunCrawler(c: ChassisCtx): ChassisOut {
   const tx = tail?.x ?? -1.54*u, tz = tail?.z ?? -.8*u, tr = tail?.r ?? .48*u;
   const cradleY = by + 1.06*u;
   mantle(b,kit.mech,[[-2.19,.14,0,.32,1.02],[-1.43,.17,0,.46,1.32],
-    [.75,.13,0,.41,1.17],[1.6,.07,0,.29,.8],[2.36,.01,0,.149,.475]],u,by);
+    [.75,.13,0,.41,1.17],[1.334,.073,0,.247,.543],[1.687,.027,0,.141,.287]],u,by);
   mantle(b,kit.armor,[[-1.4,.44,0,.21,.68],[-.34,.58,0,.31,.81],
-    [.67,.55,0,.299,.76],[1.17,.415,0,.227,.71],[2.16,.138,0,.131,.44]],u,by);
+    [.67,.55,0,.299,.76],[1.17,.415,0,.227,.71],[1.724,.138,0,.119,.284]],u,by);
   mantle(b,kit.armor2,[[-2.18,.347,.65,.29,.59],[-1.79,.451,.74,.391,.611],
     [-.78,.472,.74,.405,.605],[-.285,.301,.81,.225,.485]],u,by);
   intercooler(b,kit,-1.331*u,by+.81*u,.769*u,1.43*u,.806*u,.169*u,true);
@@ -283,7 +301,7 @@ function tailgunCrawler(c: ChassisCtx): ChassisOut {
     const mx=m?.x ?? 1.83*u, mz=m?.z ?? s*.99*u, r=m?.r ?? .39*u;
     // Box spars carry the forward remote stations outboard of the glacis.
     mantle(b,kit.armor2,[[-.86,.21,.963,.19,.36],[-.19,.373,.963,.31,.43],
-      [.75,.357,1.041,.34,.441],[1.27,.161,1.01,.261,.349],
+      [.75,.357,1.041,.34,.441],[1.27,.161,1.066,.261,.292],
       [1.94,.092,1.01,.223,.428],[2.354,.013,.939,.139,.307]],u,by,s);
     piston(b,kit,[-.79*u,by+.291*u,s*1.27*u],[1.72*u,by+.138*u,s*1.391*u],.097*u,.59,fine);
     for (const x of [-.35,.169,.688]) {
@@ -294,6 +312,22 @@ function tailgunCrawler(c: ChassisCtx): ChassisOut {
     b.cylb(kit.mech,r*.846,.159*u,.026*u,[mx,top-.157*u,mz],'y',20);
     if(m) podTop.set(m,top);
     else block(b,kit.armor,mx,top,mz,.82*u,.645*u,.217*u,{top:[.6,.7],shift:[-.11*u,0],ch:.123*u});
+  });
+  // A deep cutout between the driving compartment and the remote
+  // stations exposes the steering links below the nose. Forward field
+  // batteries ride on the two descending ribs beside the driver's hatch.
+  both(s => {
+    const pos = (x:number,y:number,z:number): V3 => [x*u,by+y*u,s*z*u];
+    mantle(b,kit.armor,[[-.884,.588,.701,.094,.161],[-.462,.679,.763,.253,.238],
+      [.114,.726,.882,.216,.212],[.658,.637,.944,.174,.211],[1.332,.321,.956,.089,.119]],u,by,s);
+    grille(b,kit,frame(pos(-.146,.918,.826),[0,1,0],[1,0,.206*s]),.581*u,.261*u,.062*u,6);
+    mantle(b,kit.armor2,[[.887,.233,1.317,.152,.156],[1.362,.117,1.46,.232,.189],
+      [2.129,.062,1.593,.191,.161],[2.846,-.029,1.758,.082,.102]],u,by,s);
+    mantle(b,kit.shell,[[1.634,.216,1.511,.084,.139],[2.019,.223,1.615,.122,.153],
+      [2.531,.149,1.707,.085,.141],[2.922,.018,1.761,.049,.112]],u,by,s);
+    piston(b,kit,pos(1.168,.081,1.572),pos(2.494,.032,1.778),.067*u,.526,fine);
+    jointDrum(b,kit,pos(1.304,.093,1.631),.152*u,.148*u,'z');
+    if(fine) cagedLamp(b,kit,frame(pos(2.538,.205,1.731),[.314,1,0]),.075*u,true);
   });
   // A raised electronics fairing and twin plenum intakes break the
   // long slope in front of the rear barbette.
