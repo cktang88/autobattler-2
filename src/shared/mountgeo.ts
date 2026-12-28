@@ -235,6 +235,10 @@ export interface Seats {
   /** drawn as an aircraft (fixed hardpoint guns); a lifted titan is not */
   flying: boolean;
   torso: boolean;
+  /** Lateral displacement from a common rotating saddle to each twin receiver. */
+  twin?: number;
+  /** Logical slot -> physical limb for mirrored wrist pairs. */
+  limbs?: number[];
 }
 
 const seatCache = new Map<string, Seats>();
@@ -282,12 +286,50 @@ export function drawnSeats(d: Design): Seats {
   let hero = -1;
   mods.forEach((m, i) => { if (m && m.kind === 'weapon' && (hero < 0 || weaponD(m) > weaponD(mods[hero]!))) hero = i; });
   const pod = mods.map(() => -1);
+  const guns = mods.flatMap((m, i) => m?.kind === 'weapon' ? [i] : []);
+  const matched = guns.length === 2 && mods[guns[0]] === mods[guns[1]];
+  // Reassign complete banks, never individual barrels. Keep equipment in
+  // its original position where possible and swap displaced modules into
+  // the freed seats. The logical design order stays intact for the sim.
+  const bank = (order: number[], targets: number[]) => {
+    const slots = mods.map((_, i) => i);
+    order.forEach((i, k) => {
+      const j = slots.indexOf(targets[k]);
+      [slots[i], slots[j]] = [slots[j], slots[i]];
+    });
+    return slots.map((j, i) => mods[i] ? { ...offs[j] } : null);
+  };
+  if ((ch.id === 'citadel' || ch.id === 'superfortress') && guns.length === 4) {
+    const pair = guns.filter(i => mods[i] === mods[hero]).slice(0, 2);
+    const second = guns.filter(i => !pair.includes(i));
+    if (pair.length === 2 && mods[second[0]] === mods[second[1]]) {
+      const targets = ch.id === 'citadel' ? [0, 1, 3, 4]
+        : mods[second[0]]!.mount === 'S' ? [4, 5, 8, 9] : [4, 5, 0, 1];
+      out = { hero, pod, r, flying, torso, pos: bank([...pair, ...second], targets) };
+      seatCache.set(key, out);
+      return out;
+    }
+  }
+  if (matched && ['strikejet', 'deltawing', 'bomberhull', 'heavyheli', 'scorpion'].includes(ch.id)) {
+    out = { hero, pod, r, flying, torso, pos: bank(guns, [1, 2]) };
+    seatCache.set(key, out);
+    return out;
+  }
   if (!flying && independentArms(ch.id)) {
-    // Slot identity determines where the arm, shoulder or utility is mounted.
-    // Moving a heavy weapon to the first socket would detach it from its limb.
-    const pos = offs.map((p, i) => mods[i] ? { ...p } : null);
-    const radii = mods.map((m, i) => m ? armRadius(ch, m, i, hero >= 0) : 0);
-    out = { hero, pos, pod, r: radii, flying, torso };
+    // A matched battery occupies the two forearms even when the player
+    // picked the shoulder socket first. Exchange its equipment with that
+    // of the vacant wrist, preserving logical indices for firing and refits.
+    const limbs = mods.map((_, i) => i);
+    if (matched) {
+      const free = [1, 2].filter(i => !guns.includes(i));
+      for (const i of guns) if (i !== 1 && i !== 2) {
+        const j = free.shift()!;
+        limbs[i] = j; limbs[j] = i;
+      }
+    }
+    const pos = limbs.map((j, i) => mods[i] ? { ...offs[j] } : null);
+    const radii = mods.map((m, i) => m ? armRadius(ch, m, limbs[i], hero >= 0) : 0);
+    out = { hero, pos, pod, r: radii, flying, torso, limbs };
     seatCache.set(key, out);
     return out;
   }
@@ -297,6 +339,15 @@ export function drawnSeats(d: Design): Seats {
     mods.forEach((m, i) => { if (n < max && i !== hero && m && m.kind === 'weapon' && offs[i]) pod[i] = n++; });
   }
   const pos = offs.map((o, i) => (o && mods[i] && pod[i] < 0 ? { x: o.x, y: o.y } : null));
+  const saddle = !flying && !torso && ch.size <= 3 && !PART_SHAPES.has(ch.shape);
+  let twin: number | undefined;
+  if (saddle && matched) {
+    // Fit both breeches inside the shoulder width. The hull supports the
+    // shared bearing at its centre, and the two fire lanes straddle it.
+    const radius = Math.min(r[hero], artBox(ch)[0] * 0.245);
+    for (const i of guns) r[i] = radius;
+    twin = radius * 1.035;
+  }
   if (!flying && !torso && hero >= 0 && pos[hero]) {
     // the hero takes the primary socket (biggest class, first of a tie); the module that was there takes its slot
     let prim = -1;
@@ -306,8 +357,13 @@ export function drawnSeats(d: Design): Seats {
       if (pos[prim]) pos[prim] = pos[hero];
       pos[hero] = t;
     }
+    if (saddle) pos[hero]!.y = 0;
     const stand = pos.map((p, i) => (p ? i : -1)).filter((i) => i >= 0);
-    const clash = (i: number, x: number, y: number) => stand.some((j) => j !== i && Math.hypot(pos[j]!.x - x, pos[j]!.y - y) < 0.9 * (r[i] + r[j]));
+    const clash = (i: number, x: number, y: number) => stand.some((j) => {
+      if (i === j) return false;
+      const dy = Math.abs(pos[j]!.y - y);
+      return Math.hypot(pos[j]!.x - x, j === hero && twin ? Math.max(0, dy - twin) : dy) < 0.9 * (r[i] + r[j]);
+    });
     // move the smaller module of a clashing pair (never the hero); candidates on a grid over the hull, inside its outline
     const [W, L] = artBox(ch);
     for (const i of [...stand].sort((a, b) => r[a] - r[b])) {
@@ -321,7 +377,7 @@ export function drawnSeats(d: Design): Seats {
       if (best) pos[i] = best;
     }
   }
-  out = { hero, pos, pod, r, flying, torso };
+  out = { hero, pos, pod, r, flying, torso, twin };
   seatCache.set(key, out);
   return out;
 }
@@ -370,7 +426,12 @@ export function fireOffsets(d: Design): { x: number; y: number }[] {
       const p = ts.by === 'role' ? ts.at[`${role}:${cls}`] : ts.at[`S${i}:${cls}:${role[0]}`];
       if (p) return { x: p[0], y: p[1] };
     }
-    if (st.torso || st.flying) return o;
+    if (st.torso) return o;
+    if (st.flying) return st.pos[i] ?? o;
+    if (st.twin && (i === st.hero || st.pod[i] >= 0)) {
+      const pivot = st.pos[st.hero]!;
+      return { x: pivot.x, y: pivot.y + (i === st.hero ? -st.twin : st.twin) };
+    }
     if (st.pod[i] >= 0 && st.pos[st.hero]) {
       const p = podSeat(st.pod[i], st.r[st.hero], st.r[i]);
       return { x: st.pos[st.hero]!.x + p.x, y: st.pos[st.hero]!.y + p.y };
@@ -387,7 +448,9 @@ export function slotSeat(d: Design, i: number): { x: number; y: number } | null 
   const ch = CHASSIS_BY_ID.get(d.chassis);
   const cls = ch?.mounts[i];
   if (!cls) return null;
-  const gun = MODULES.find((m) => m.kind === 'weapon' && m.mount === cls && m.projectile !== 'melee');
+  const primary = d.mounts.map(id => id && MODULE_BY_ID.get(id)).find(m => m && m.kind === 'weapon');
+  const gun = primary && ch.size <= 3 && RANK[primary.mount] <= RANK[cls] ? primary
+    : MODULES.find((m) => m.kind === 'weapon' && m.mount === cls && m.projectile !== 'melee');
   if (!gun) return mountOffsets(d)[i] ?? null;
   return fireOffsets({ ...d, mounts: ch.mounts.map((_, j) => (j === i ? gun.id : d.mounts[j] ?? null)) })[i] ?? null;
 }

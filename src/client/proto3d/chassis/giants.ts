@@ -113,35 +113,60 @@ function leviathan(c: ChassisCtx): ChassisOut {
     return y + h;
   };
   const fwdY = bar(fwdX, 0.3 * v), aftY = bar(aftX, 0.42 * v);
-  // bridge tower: stepped plated decks between the big guns, glass band, wings with searchlights, mast, radar
-  const bx = -0.2 * kx, d0 = deck(bx, 0);
-  const t1 = platedBox(c, bx, d0 - 0.04, 0, 1.5 * kx, 0.95 * kz, 0.75 * v, kit.armor, 0.05 * k, kit.armor2);
-  const t2 = platedBox(c, bx - 0.05 * kx, t1, 0, 1.05 * kx, 0.78 * kz, 0.62 * v, kit.shell, 0.04 * k, null);
-  const t3 = platedBox(c, bx + 0.05 * kx, t2, 0, 0.8 * kx, 0.92 * kz, 0.46 * v, kit.armor, 0.04 * k);
-  b.box(kit.glass, 0.05, 0.1 * v, 0.8 * kz, bx + 0.44 * kx, t2 + 0.22 * v, 0, 0.01, [0, 0, -0.5]);
-  glow(b, kit, bx + 0.46 * kx, t2 + 0.08 * v, 0, 0.04, 0.04, 0.74 * kz, [0, 0, -0.5]);
-  both((s) => {
-    platedBox(c, bx + 0.25 * kx, t2 + 0.06 * v, s * 0.66 * kz, 0.4 * kx, 0.4 * kz, 0.14 * v, kit.armor2, 0.025 * k);
-    cagedLamp(b, kit, frame([bx + 0.35 * kx, t2 + 0.24 * v, s * 0.74 * kz], [0, 1, 0], [1, 0, s * 0.3]), 0.12 * k, fine);
-  });
-  mast(b, kit, bx - 0.1 * kx, t3, 0, 1.7 * v, 0.05);
-  b.box(kit.joint, 0.06, 0.06, 1.1 * kz, bx - 0.1 * kx, t3 + 1.1 * v, 0, 0.01);
-  b.box(kit.joint, 0.05, 0.05, 0.7 * kz, bx - 0.1 * kx, t3 + 1.4 * v, 0, 0.01);
-  b.lathe(kit.shell, [[0, 0], [0.3 * k, 0.1 * k], [0.34 * k, 0.16 * k], [0, 0.05 * k]], [bx + 0.15 * kx, t3 + 0.25 * v, 0.25 * kz], 'y', 10, [0, 0, 0.6]);
-  b.cyl(kit.joint, 0.04, 0.04, 0.25 * v, [bx + 0.15 * kx, t3, 0.25 * kz], 'y', 6);
-  sensor(b, kit, bx + 0.1 * kx, t3 + 0.08 * v, -0.2 * kz, 0.2 * k);
-  ladder(b, kit, [bx - 0.4 * kx, d0, -0.5 * kz], [bx - 0.4 * kx, t1, -0.5 * kz], 0.24 * k, [1, 0, 0], [0, 0, -1], 0.04 * k);
-  if (fine) handrail(b, kit, [[bx - 0.6 * kx, t1 + 0.12 * k, -0.42 * kz], [bx + 0.6 * kx, t1 + 0.12 * k, -0.42 * kz]], 0.012 * k, 0.12 * k);
-  // plated funnel with a hot cap behind the bridge
-  const fx = -0.95 * kx, fy = deck(fx, 0);
-  platedBox(c, fx - 0.06 * kx, fy - 0.03, 0, 0.66 * kx, 0.6 * kz, 1.2 * v, kit.armor2, 0.035 * k, null);
-  b.box(kit.mech, 0.5 * kx, 0.06, 0.46 * kz, fx - 0.06 * kx, fy + 1.2 * v, 0, 0.01);
-  b.box(kit.hot, 0.38 * kx, 0.03, 0.34 * kz, fx - 0.06 * kx, fy + 1.24 * v, 0, 0.01);
-  b.box(kit.accent, 0.7 * kx, 0.1 * v, 0.64 * kz, fx - 0.06 * kx, fy + 0.95 * v, 0, 0.01);
+  // A second broadside needs the centreline clear all the way forward. Move
+  // command into split armoured wing cabins and recess the intake between them.
+  const aftBattery = c.mounts.some(m => m.mod.kind === 'weapon' && m.x < -kx);
+  let t3: number;
+  if (aftBattery) {
+    t3 = deck(0, 0) + 0.22 * v;
+    platedBox(c, 0, deck(0, 0) - 0.07, 0, 0.9 * kx, 1.36 * kz, 0.16 * v, kit.armor2, 0.025 * k);
+    for (const dx of [-0.26, -0.13, 0, 0.13, 0.26])
+      b.box(kit.mech, 0.071 * kx, 0.046 * v, 0.84 * kz, dx * kx, t3 - 0.086 * v, 0, 0);
+    for (const s of [-1, 1]) {
+      const z = s * 0.96 * kz;
+      if (c.mounts.some(m => Math.hypot(m.x, m.z - z) < m.r + 0.35 * k)) continue;
+      const y = deck(0, z);
+      const roof = platedBox(c, 0, y - 0.08, z, 0.81 * kx, 0.51 * kz, 0.49 * v, kit.armor, 0.04 * k);
+      b.box(kit.glass, 0.76 * kx, 0.117 * v, 0.49 * kz, 0, roof + 0.034 * v, z, 0.025 * k);
+      block(b, kit.shell, -0.04 * kx, roof + 0.09 * v, z, 0.88 * kx, 0.58 * kz, 0.1 * v, { top: [0.8, 0.82] });
+      glow(b, kit, 0.381 * kx, roof + 0.035 * v, z, 0.02, 0.05, 0.33 * kz);
+      if (s === -1) {
+        mast(b, kit, -0.1 * kx, roof + 0.16 * v, z, 1.35 * v, 0.038 * k);
+        b.box(kit.joint, 0.05, 0.052, 0.67 * kz, -0.1 * kx, roof + 1.18 * v, z, 0.009);
+      } else sensor(b, kit, 0, roof + 0.18 * v, z, 0.15 * k);
+      t3 = Math.max(t3, roof + 0.19 * v);
+    }
+  } else {
+    // bridge tower: stepped plated decks between the big guns, glass band, wings with searchlights, mast, radar
+    const bx = -0.2 * kx, d0 = deck(bx, 0);
+    const t1 = platedBox(c, bx, d0 - 0.04, 0, 1.5 * kx, 0.95 * kz, 0.75 * v, kit.armor, 0.05 * k, kit.armor2);
+    const t2 = platedBox(c, bx - 0.05 * kx, t1, 0, 1.05 * kx, 0.78 * kz, 0.62 * v, kit.shell, 0.04 * k, null);
+    t3 = platedBox(c, bx + 0.05 * kx, t2, 0, 0.8 * kx, 0.92 * kz, 0.46 * v, kit.armor, 0.04 * k);
+    b.box(kit.glass, 0.05, 0.1 * v, 0.8 * kz, bx + 0.44 * kx, t2 + 0.22 * v, 0, 0.01, [0, 0, -0.5]);
+    glow(b, kit, bx + 0.46 * kx, t2 + 0.08 * v, 0, 0.04, 0.04, 0.74 * kz, [0, 0, -0.5]);
+    both((s) => {
+      platedBox(c, bx + 0.25 * kx, t2 + 0.06 * v, s * 0.66 * kz, 0.4 * kx, 0.4 * kz, 0.14 * v, kit.armor2, 0.025 * k);
+      cagedLamp(b, kit, frame([bx + 0.35 * kx, t2 + 0.24 * v, s * 0.74 * kz], [0, 1, 0], [1, 0, s * 0.3]), 0.12 * k, fine);
+    });
+    mast(b, kit, bx - 0.1 * kx, t3, 0, 1.7 * v, 0.05);
+    b.box(kit.joint, 0.06, 0.06, 1.1 * kz, bx - 0.1 * kx, t3 + 1.1 * v, 0, 0.01);
+    b.box(kit.joint, 0.05, 0.05, 0.7 * kz, bx - 0.1 * kx, t3 + 1.4 * v, 0, 0.01);
+    b.lathe(kit.shell, [[0, 0], [0.3 * k, 0.1 * k], [0.34 * k, 0.16 * k], [0, 0.05 * k]], [bx + 0.15 * kx, t3 + 0.25 * v, 0.25 * kz], 'y', 10, [0, 0, 0.6]);
+    b.cyl(kit.joint, 0.04, 0.04, 0.25 * v, [bx + 0.15 * kx, t3, 0.25 * kz], 'y', 6);
+    sensor(b, kit, bx + 0.1 * kx, t3 + 0.08 * v, -0.2 * kz, 0.2 * k);
+    ladder(b, kit, [bx - 0.4 * kx, d0, -0.5 * kz], [bx - 0.4 * kx, t1, -0.5 * kz], 0.24 * k, [1, 0, 0], [0, 0, -1], 0.04 * k);
+    if (fine) handrail(b, kit, [[bx - 0.6 * kx, t1 + 0.12 * k, -0.42 * kz], [bx + 0.6 * kx, t1 + 0.12 * k, -0.42 * kz]], 0.012 * k, 0.12 * k);
+    // plated funnel with a hot cap behind the bridge
+    const fx = -0.95 * kx, fy = deck(fx, 0);
+    platedBox(c, fx - 0.06 * kx, fy - 0.03, 0, 0.66 * kx, 0.6 * kz, 1.2 * v, kit.armor2, 0.035 * k, null);
+    b.box(kit.mech, 0.5 * kx, 0.06, 0.46 * kz, fx - 0.06 * kx, fy + 1.2 * v, 0, 0.01);
+    b.box(kit.hot, 0.38 * kx, 0.03, 0.34 * kz, fx - 0.06 * kx, fy + 1.24 * v, 0, 0.01);
+    b.box(kit.accent, 0.7 * kx, 0.1 * v, 0.64 * kz, fx - 0.06 * kx, fy + 0.95 * v, 0, 0.01);
+  }
   // aft deck: louvred grilles, muffler (right), deck crane (left), stowage, flag pole, tow hooks
   both((s) => recessPanel(b, kit, deckFrame(deck, -2.5 * kx, s * 0.55 * kz, [1, 0, 0]), 0.5 * kx, 0.38 * kz, 0.05 * k, { slats: 4 }));
   exhaustBox(b, kit, frame([-2.1 * kx, deck(-2.1 * kx, 0.8 * kz), 0.8 * kz], [0, 1, 0], [-1, 0, 0]), 0.09 * k, fine);
-  {
+  if (!aftBattery) {
     const cb: V3 = [-2.2 * kx, deck(-2.2 * kx, -0.75 * kz), -0.75 * kz];
     b.cylb(kit.joint, 0.12 * k, 0.12 * k, 0.02 * k, cb, 'y', 8);
     const jib: V3 = [cb[0] + 0.7 * kx, cb[1] + 0.9 * v, cb[2] + 0.1 * kz];

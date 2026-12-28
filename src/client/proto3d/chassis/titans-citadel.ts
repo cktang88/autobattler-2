@@ -117,6 +117,17 @@ function citadel(c: ChassisCtx): ChassisOut {
       at: [x, z], u, pitch: 1.3 * k, fill: 0.72, front: 0.55, rear: -2, slits: true,
       skip: (p) => (p[2] - z) * sz < -0.75 * BR,
     });
+    // External magazine shutters. A dark gap separates each of the replaceable
+    // cassettes from the white backing plate, even from the tactical camera.
+    for (let i = 0; i < 12; i++) {
+      const f = wallFace(P12, i, [yBand + 0.16 * k, 1.06], [yCor - 0.05 * k, 0.972], [x, z]);
+      if (f.n.z * sz < 0.3 || f.n.x < -0.6) continue;
+      facePlateHS(b, kit, f, 0, 0, f.w * 0.78, f.h * 0.81, u * 0.55, kit.mech, u * 1.25);
+      for (const j of [-1, 0, 1]) {
+        facePlateHS(b, kit, f, 0, f.h * j * 0.247, f.w * 0.71, f.h * 0.212,
+          u * 0.8, j === 1 ? kit.shell : kit.armor2, u * 1.72);
+      }
+    }
     // plinth: a glowing seam and heavy feet plates
     for (let i = 0; i < 12; i++) {
       const f = wallFace(P12, i, [yb0 + 0.05 * k, 1.17], [yBand - 0.05 * k, 1.1], [x, z]);
@@ -194,6 +205,18 @@ function citadel(c: ChassisCtx): ChassisOut {
     const ai = Math.atan2(tz, tx) + Math.PI, ca = Math.cos(ai), sa = Math.sin(ai);
     const r0 = tR * 0.98;
     ladder(b, kit, [tx + ca * r0, deckY, tz + sa * r0], [tx + ca * r0, rTop - (rTop - base) * 0.2, tz + sa * r0], 0.28 * k, [-sa, 0, ca], [ca, 0, sa], 0.06 * k);
+    // Armoured service trunks span the tower and the keep. Each trunk
+    // carries two staggered lids and a recessed cooling grille.
+    const sign = Math.sign(tz), bridgeZ = sign * 2.14 * kz, roof = rTop - 0.54 * k;
+    block(b, kit.mech, tx, deckY - 0.36 * k, bridgeZ, 1.22 * kx, 2.13 * kz, roof - deckY + 0.36 * k,
+      { top: [0.84, 0.96], shift: [0.16 * k, 0], ch: 0.19 * k });
+    for (const j of [-1, 1]) {
+      const z = bridgeZ + sign * j * 0.39 * kz;
+      block(b, j > 0 ? kit.armor2 : kit.shell, tx + 0.16 * k, roof - u, z,
+        1.23 * kx, 0.73 * kz, u * (j > 0 ? 2.4 : 2), { bev: 0.05 * k });
+    }
+    recessPanel(b, kit, frame([tx + 0.16 * k, roof + u * 1.4, bridgeZ + sign * 0.39 * kz], [0, 1, 0], [1, 0, 0]),
+      0.83 * kx, 0.49 * kz, 0.055 * k, { slats: 5 });
     towers.push([tx, rTop, tz]);
   }
 
@@ -213,6 +236,23 @@ function citadel(c: ChassisCtx): ChassisOut {
   planLoftT(b, kit.mech, K2, [[s2 - 0.02, 0.93], [s2 + 0.14 * k, 1.04]], [KX + 0.05 * kx, 0]);
   planLoftT(b, kit.armor2, K2, [[s2 + 0.12 * k, 1.06], [s3 - 0.06 * k, 1.06], [s3, 1.0]], [KX + 0.05 * kx, 0]);
   planLoftT(b, kit.glow, K2, [[s2 + 0.2 * k, 1.068], [s2 + 0.26 * k, 1.068]], [KX + 0.05 * kx, 0]);
+  // A free roof becomes the fire-control bridge. Its stepped visor and
+  // armoured cheek aerials break up the otherwise bare octagonal crown.
+  if (!c.mounts.some(m => Math.hypot(m.x - KX, m.z) < 0.8 * k)) {
+    block(b, kit.mech, KX, s3 - u, 0, 1.64 * kx, 1.88 * kz, 0.48 * k, { top: [0.93, 0.83], ch: 0.26 * k });
+    block(b, kit.glass, KX + 0.28 * kx, s3 + 0.32 * k, 0, 1.17 * kx, 1.42 * kz, 0.25 * k,
+      { top: [1.06, 1.1], shift: [0.09 * k, 0], ch: 0.28 * k });
+    block(b, kit.shell, KX + 0.12 * kx, s3 + 0.54 * k, 0, 1.96 * kx, 1.79 * kz, 0.2 * k,
+      { top: [0.84, 0.93], shift: [-0.13 * k, 0], ch: 0.35 * k });
+    both(s => {
+      block(b, kit.armor, KX - 0.17 * kx, s3 + 0.24 * k, s * 0.84 * kz, 1.26 * kx, 0.36 * kz, 0.63 * k,
+        { top: [0.7, 0.75], shift: [-0.17 * k, 0] });
+      b.box(kit.lamp, u, u * 0.72, u, KX + 0.12 * kx, s3 + 0.82 * k, s * 0.84 * kz);
+      b.box(kit.steel, u * 0.67, 0.26 * k, u * 0.48, KX + 0.92 * kx, s3 + 0.45 * k, s * 0.24 * kz, 0, [0, 0, -0.39]);
+    });
+    recessPanel(b, kit, frame([KX - 0.38 * kx, s3 + 0.74 * k, 0], [0, 1, 0], [0, 0, 1]), 1.04 * kz, 0.53 * kx, 0.05 * k, { slats: 4 });
+    crewHatch(b, kit, frame([KX + 0.32 * kx, s3 + 0.74 * k, 0], [0, 1, 0]), 0.28 * k, fine);
+  }
   // keep buttresses on the diagonals: thick fin plates from the terrace to the first stage's roof
   for (let i = 0; i < 4; i++) {
     const a = Math.PI / 4 + (i * Math.PI) / 2, ca = Math.cos(a), sa = Math.sin(a);

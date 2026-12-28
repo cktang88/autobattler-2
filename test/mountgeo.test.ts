@@ -53,9 +53,9 @@ test('a heavy weapon takes the Bastion keep and secondary guns ride the flanks',
     const d = { id: 'b', name: '', chassis: 'bastion', mobility: 'treads', mounts };
     const seats = drawnSeats(d), origins = fireOffsets(d);
     assert.equal(seats.hero, mounts[0] === 'plateM' ? 1 : 0);
-    assert.equal(origins[seats.hero].y, 0);
+    assert.equal(origins[seats.hero].y, seats.twin ? -origins[2].y : 0);
     assert.equal(seats.pod[2], 0);
-    assert.ok(origins[2].y >= 0.9 * (seats.r[seats.hero] + seats.r[2]));
+    assert.ok(origins[2].y - origins[seats.hero].y >= 0.9 * (seats.r[seats.hero] + seats.r[2]));
   }
 });
 
@@ -75,5 +75,21 @@ test('independent walker sockets stay on their limbs after upgrading or emptying
     assert.deepEqual(offsets[2], slotSeat(d, 2));
     assert.equal(offsets[1].y, -offsets[2].y);
     assert.ok(offsets[0].x < offsets[1].x && offsets[0].y !== 0);
+  }
+});
+
+test('fortress banks preserve logical indices while pairing guns across the hull', () => {
+  for (const [chassis, mobility, mounts, pairs] of [
+    ['citadel', 'megatracks', ['cannon', 'minigun', 'cannon', 'minigun', 'plateM', 'sensor'], [[0, 2], [1, 3]]],
+    ['superfortress', 'jet', ['bombs', 'mg', 'bombs', null, null, null, 'mg', null, null, null], [[0, 2], [1, 6]]],
+  ] as const) {
+    const d = { id: chassis, name: chassis, chassis, mobility, mounts: [...mounts] };
+    const off = fireOffsets(d);
+    for (const [a, b] of pairs) {
+      assert.equal(off[a].x, off[b].x);
+      assert.equal(off[a].y, -off[b].y);
+      assert.ok(Math.abs(off[a].y) > 0.2);
+    }
+    assert.equal(new Set(off.filter((_, i) => mounts[i]).map(p => JSON.stringify(p))).size, mounts.filter(Boolean).length);
   }
 });

@@ -19,7 +19,7 @@
 import { atlasUV } from '../materials.ts';
 import type { V3 } from '../geo.ts';
 import { registerChassis, type ChassisCtx, type MountSpec, type Seat } from './registry.ts';
-import { collar, stationHull } from './shapes.ts';
+import { block, collar, stationHull } from './shapes.ts';
 import { type AirOut, type Lift } from '../mobility/air.ts';
 import { at, hang, load, out, over } from './air.ts';
 import {
@@ -165,6 +165,30 @@ function superfortress(c: ChassisCtx): AirOut {
     aeroWing(b, kit, mirrorSt([[-1.9, cy + 0.26, 0.15, 0.78, 0.07], [-2.18, cy + 0.26, 1.78, 0.42, 0.04]], s), { tip: 1.5, flaps: [[0.3, 1.6]] });
     aeroFin(b, kit, [[-1.98, cy + 0.2, s * 1.74, 0.62, 0.05], [-2.38, cy + 1.02, s * 1.78, 0.32, 0.03]], { rudder: [0.08, 0.92], band: [0.55, 0.75], beacon: 0.04 });
     aeroFin(b, kit, [[-2.0, cy + 0.26, s * 1.74, 0.55, 0.045], [-2.2, cy - 0.12, s * 1.74, 0.3, 0.03]], {});
+  }
+  // Follow actual fitted stations. The deep carry-through webs connect the
+  // underslung launchers to their dorsal ammunition & conditioning packs.
+  for (const m of c.mounts) {
+    if (m.mod.kind !== 'weapon') continue;
+    const { x, z } = m;
+    if (Math.abs(z) > 2) {
+      const [, wy, , t] = at(ws, z);
+      block(b, kit.armor2, x, wy - 0.05, z, 0.92, 0.54, t * 0.5 + 0.14, { top: [0.71, 0.8], shift: [0.07, 0] });
+      continue;
+    }
+    const wing = Math.abs(z) > 0.6;
+    const top = wing ? over(ws, z) : F.top(x);
+    const root = m.mod.resupply ? (wing ? at(ws, z)[1] - 0.13 : F.bot(x) + 0.02) : F.bot(x) - 0.1;
+    if (wing || !m.mod.resupply) {
+      block(b, kit.mech, x, root, z, 0.58, 0.2, top - root, { top: [1.4, 1.35], shift: [-0.045, 0] });
+      block(b, kit.armor2, x, root + 0.035, z, 0.49, 0.25, (top - root) * 0.72, { top: [1.52, 1.21] });
+    }
+    const len = wing ? 1.4 : 0.78;
+    block(b, kit.armor, x, top - 0.15, z, len, 0.42, 0.24, { top: [0.69, 0.76], shift: [-0.055, 0], ch: 0.1 });
+    block(b, kit.shell, x + len * 0.092, top + 0.083, z, len * 0.34, 0.28, 0.038);
+    bx(b, kit.accent, len * 0.069, 0.009, 0.258, x + len * 0.16, top + 0.123, z);
+    bx(b, kit.mech, len * 0.25, 0.03, 0.24, x - len * 0.24, top + 0.093, z);
+    for (let j = 0; j < 4; j++) bx(b, kit.steel, len * 0.026, 0.02, 0.22, x - len * (0.15 + 0.056 * j), top + 0.11, z);
   }
   // long belly bay (doors open), glazed chin and tail blisters, landing lamps, nose-gear doors
   bayDoors(c, 1.86, -1.76, F.bot(0) + 0.02, 0.2);

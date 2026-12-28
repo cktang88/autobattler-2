@@ -68,6 +68,7 @@ test('starter gun pivots follow the shared placement including pods on a rotatin
       if (!id) continue;
       const t = u.turrets[k++];
       const p = t.yaw.getWorldPosition(new THREE.Vector3());
+      if (seats.twin && i === seats.hero) p.z += t.pitch.position.z;
       assert.ok(Math.abs(p.x - offsets[i].x) < 1e-6 && Math.abs(p.z - offsets[i].y) < 1e-6, design.id);
       assert.ok(Math.abs(t.r - seats.r[i]) < 1e-6, design.id);
     }
@@ -91,5 +92,38 @@ test('empty decks retain their socket covers without creating ghost weapons', ()
     assert.equal(u.turrets.length, 0);
     const bounds = new THREE.Box3().setFromObject(u.root);
     assert.ok(Number.isFinite(bounds.max.y) && bounds.max.y > 0);
+  }
+});
+
+test('paired guns share a traverse bearing and retain individual recoil groups at both camera scales', async () => {
+  const { withDetail } = await import('../src/client/proto3d/geo.ts');
+  for (const detail of [1, 0.5]) {
+    const d = { id: 'pair', name: 'pair', chassis: 'striker', mobility: 'spider', mounts: ['mlrs', 'mlrs', null] };
+    const [a, b] = withDetail(detail, () => buildUnit(d, 0)).turrets;
+    assert.equal(b.host, 0);
+    assert.equal(b.coupled, true);
+    const muzzle = (t: typeof a) => t.muzzles[0].getWorldPosition(new THREE.Vector3());
+    const first = muzzle(a), second = muzzle(b);
+    const off = fireOffsets(d);
+    assert.ok(Math.abs(first.y - second.y) < 1e-6);
+    assert.ok(Math.abs(second.z - first.z - (off[1].y - off[0].y)) < 1e-6);
+    a.yaw.rotation.y = Math.PI / 2;
+    assert.ok(Math.abs(muzzle(b).x - muzzle(a).x - (second.z - first.z)) < 1e-6);
+    const before = muzzle(a);
+    b.recoil.position.x -= 0.15;
+    assert.ok(before.distanceTo(muzzle(a)) < 1e-6);
+  }
+});
+
+test('a shoulder and one wrist refit as mirrored weapons with the sensor on the freed shoulder', () => {
+  for (const chassis of ['strider', 'warlord']) {
+    const d = { id: chassis, name: chassis, chassis, mobility: chassis === 'strider' ? 'legs' : 'titanlegs',
+      mounts: chassis === 'strider' ? ['atgm', 'atgm', 'sensor'] : ['cannon', 'cannon', 'sensor', 'targeting'] };
+    const [a, b, utility] = buildUnit(d, 0).turrets;
+    assert.equal(a.r, b.r);
+    assert.equal(a.yaw.position.y, b.yaw.position.y);
+    assert.equal(a.yaw.position.z, -b.yaw.position.z);
+    assert.ok(utility.yaw.position.y > a.yaw.position.y);
+    assert.equal(fireOffsets(d)[0].y, a.yaw.position.z);
   }
 });

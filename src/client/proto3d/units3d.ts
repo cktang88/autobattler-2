@@ -4,8 +4,10 @@
 // Static sub-geometry is merged per material, so a typical vehicle is ~10-25 draw calls plus its turrets.
 
 import * as THREE from 'three';
+import { fitBattery } from './chassis/battery.ts';
+import { giantMount } from './chassis/giant-mounts.ts';
 import { CHASSIS_BY_ID, MODULE_BY_ID, MOBILITY_BY_ID } from '../../shared/parts.ts';
-import { artBox, drawnSeats, independentArms, mountOffsets, podSeat, unitWeaponScale } from '../../shared/mountgeo.ts';
+import { artBox, drawnSeats, PART_SHAPES, independentArms, mountOffsets, podSeat, unitWeaponScale } from '../../shared/mountgeo.ts';
 import type { Design } from '../../shared/types.ts';
 import { makeKit, rng } from './materials.ts';
 import { AUTO_DRESS, autoDress } from './chassis/hs-kit.ts';
@@ -106,7 +108,8 @@ export function buildUnit(design: Design, team: 0 | 1): Unit3D {
   // on the torso (torso() returns `up`), they never stand on the static lower body under the torso's sweep
   const riders = torsoHull && hero >= 0 && tur[hero] && !tur[hero]!.fixed
     ? mods.map((m, i) => (m && m.kind !== 'weapon' && tur[i] && offs[i] ? i : -1)).filter((i) => i >= 0) : [];
-  const sockets = ch.mounts.map((cls, i) => Math.max(tur[i]?.r ?? 0, slotD(cls) * unitWeaponScale(S) * 0.39));
+  const sockets = ch.mounts.map((cls, i) => Math.max(tur[i]?.r ?? 0,
+    slotD(ch.mounts[seats.limbs?.[i] ?? i] ?? cls) * unitWeaponScale(S) * 0.39));
   const specs: MountSpec[] = [];
   tur.forEach((tu, i) => { if (tu && pos[i] && podOf[i] < 0 && !riders.includes(i)) specs.push({ i, x: pos[i]!.x, z: pos[i]!.y, r: arms ? sockets[i] : tu.r, cls: ch.mounts[i] ?? 'S', mod: mods[i]! }); });
 
@@ -120,7 +123,14 @@ export function buildUnit(design: Design, team: 0 | 1): Unit3D {
   } else {
     const mb = mobilityBuilder(mob.id);
     const stance = mb.stance({ mobId: mob.id, L, W, S, shape: ch.shape });
-    out = chassisBuilder(ch)({ b: hb, kit, design, ch, mob, L, W, S, stance, mounts: specs, rnd, body, root, updates });
+    // Keep the design indices in specs. Only the anatomy builder sees
+    // physical limb numbers, including when a support module changed limbs.
+    const physical = seats.limbs ? specs.map(m => ({ ...m, i: seats.limbs![m.i] })) : specs;
+    out = chassisBuilder(ch)({ b: hb, kit, design, ch, mob, L, W, S, stance, mounts: physical, rnd, body, root, updates });
+    if (physical !== specs && out.seat) {
+      const seat = out.seat;
+      out.seat = m => seat(physical[specs.indexOf(m)]);
+    }
     // hard-surface functional kit in the hull's named slots (chassis/hs-kit.ts) for hulls not dressed by hand
     const dress = AUTO_DRESS[ch.shape];
     if (dress && !flying && !out.dressed) autoDress({ b: hb, kit, L, W, S, mounts: specs }, out.deckAt, dress);
@@ -131,7 +141,7 @@ export function buildUnit(design: Design, team: 0 | 1): Unit3D {
 
   // Blank off vacant hardpoints on real deck surfaces. Skip gaps between
   // limbs and thin antenna tips rather than hanging a disc in space.
-  if (!flying && !torsoHull) offs.forEach(({ x, y: z }, i) => {
+  if (!flying && !torsoHull && !arms && hero < 0) offs.forEach(({ x, y: z }, i) => {
     if (tur[i]) return;
     const r = sockets[i];
     // A turret-swapped weapon can already occupy this nominally empty slot.
@@ -182,7 +192,10 @@ export function buildUnit(design: Design, team: 0 | 1): Unit3D {
   }
   // pods onto the hero turret (its local frame is scaled by the hero's size factor kH: positions in its unscaled units)
   const pods = podOf.map((s, i) => (s >= 0 ? i : -1)).filter((i) => i >= 0);
-  if (pods.length) {
+  const battery = !flying && S <= 3 && !torsoHull && !PART_SHAPES.has(ch.shape) && hero >= 0;
+  if (battery && (seats.twin || (!pods.length && mods[hero]?.projectile !== 'melee'))) {
+    fitBattery(kit, mods[hero]!, tur[hero]!, seats.twin ? tur[pods[0]]! : undefined, seats.twin);
+  } else if (pods.length) {
     const H = tur[hero]!, kH = H.yaw.scale.x, r0 = H.r / kH, py = H.pitch.position.y;
     const bk = new Bld();
     for (const i of pods) {
@@ -250,6 +263,11 @@ export function buildUnit(design: Design, team: 0 | 1): Unit3D {
         H.yaw.add(tu.yaw);
       });
     }
+  }
+  if (S >= 4 && !airScale) {
+    tur.forEach((tu, i) => {
+      if (tu && mods[i] && offs[i]) giantMount(tu, kit, mods[i], mods[i].id === mods[hero]?.id);
+    });
   }
   // turret list in design mount order (render3d maps mount i -> the i-th present turret)
   mods.forEach((_, i) => { if (tur[i] && offs[i]) turrets.push(tur[i]!); });

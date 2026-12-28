@@ -45,6 +45,8 @@ export interface Turret {
   /** weapon pod riding another turret (index into the unit's turrets): it turns with its host and aims only a little
    *  on its own (aimPod) */
   host?: number;
+  /** A twin saddle shares traverse, but each receiver has its own recoil and elevation. */
+  coupled?: boolean;
   /** visual projectile style */
   shot: 'tracer' | 'shell' | 'beam' | 'orb' | 'rocket' | 'flame' | 'none';
   /** cooldown seconds between visual shots */
@@ -148,6 +150,7 @@ export function aimTurret(t: Turret, lx: number, lz: number, dt: number, rate = 
 /** Aim a pod riding a host turret: the pod's yaw is relative to the host, so it takes the wanted unit-local angle
  *  (0 = forward, +ve toward +z) minus the host's traverse, clamped to +-0.4 rad. Returns the remaining error (rad). */
 export function aimPod(t: Turret, hostYaw: number, localAngle: number, dt: number, rate = 3): number {
+  if (t.coupled) return 0;
   let want = -localAngle - hostYaw;
   want = Math.atan2(Math.sin(want), Math.cos(want));
   const tgt = Math.max(-0.4, Math.min(0.4, want));
