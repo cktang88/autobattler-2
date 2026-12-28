@@ -16,7 +16,7 @@ import { setDetailPx } from './titandetail.ts';
 import { FOOT, footDetails, footHullPath, footMobility, footUnderlay } from './footart.ts';
 import { drawSuperstructure, drawTurretSeats, type SuperIn } from './superstructure.ts';
 import { CLASS_RANK, sizeKey, slotD, weaponD } from './weaponsize.ts';
-import { PART_SHAPES, RANK, artBox, mountOffsets, unitK } from '../../shared/mountgeo.ts';
+import { PART_SHAPES, RANK, artBox, hardpointsOf, meleeFront, mountPerm, unitK } from '../../shared/mountgeo.ts';
 import { GIANT_SHAPES, emis, drawBarbette, drawGiantFx, drawGravlift, drawMegatracks, drawTitanLegs, giantHullDetails, giantHullPath, giantTopLayer } from './giantart.ts';
 
 type Shape = ChassisDef['shape'];
@@ -158,16 +158,22 @@ export function layoutOf(d: Design): UnitLayout {
   // art box: Y = width across, X = length along the facing (square chassis: S x S); the footprint may be larger
   const [Y, X] = artBox(chassis);
   const F = FOOT[shape];
-  const offs = mountOffsets(d);
+  const pts = hardpointsOf(chassis);
   const mods = chassis.mounts.map((_, i) => { const id = d.mounts[i] ?? null; return id ? MODULE_BY_ID.get(id) ?? null : null; });
+  // layout solver: which hardpoint each module occupies (anatomical frames keep their fixed points)
+  const perm = mountPerm(chassis, pts, mods);
   const mounts: MountSlot[] = chassis.mounts.map((slot, i) => {
     const mod = mods[i];
+    const j = perm[i];
+    const cap = chassis.mounts[j] ?? slot;
+    // utilities are sized to the hardpoint they were moved to; weapons always fit theirs
     let cls = mod?.mount ?? slot;
-    if (mod && mod.kind !== 'weapon' && RANK[cls] > RANK[slot]) cls = slot;
-    const ms = chassisK(F?.scale ? (F.scale[i] ?? F.scale[0]) : MOUNT_SCALE_I[chassis.id]?.[i] ?? MOUNT_SCALE[chassis.id] ?? 1);
+    if (mod && mod.kind !== 'weapon' && RANK[cls] > RANK[cap]) cls = cap;
+    const p = pts[j] ?? [0, 0];
+    const ms = chassisK(F?.scale ? (F.scale[j] ?? F.scale[0]) : MOUNT_SCALE_I[chassis.id]?.[j] ?? MOUNT_SCALE[chassis.id] ?? 1);
     const k = unitK(S) * ms;
-    const dd = (mod ? weaponD(mod, cls) : slotD(slot)) * k;
-    return { ...offs[i], slot, mod, d: dd, sd: slotD(slot) * k, turret: !!mod && mod.kind !== 'armor' && mod.visual !== 'plate' };
+    const dd = (mod ? weaponD(mod, cls) : slotD(cap)) * k;
+    return { x: PART_SHAPES.has(shape) ? p[0] * X : meleeFront(mod, p[0] * X, X), y: p[1] * Y, slot: cap, mod, d: dd, sd: slotD(cap) * k, turret: !!mod && mod.kind !== 'armor' && mod.visual !== 'plate' };
   });
   const main = PART_SHAPES.has(shape) ? -1 : scaleMounts(mounts, S);
   enforceOrder(mounts);

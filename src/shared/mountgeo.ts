@@ -253,8 +253,15 @@ function armRadius(ch: ChassisDef, mod: ModuleDef, i: number, armed: boolean): n
   const r = weaponD(mod, drawCls(ch, mod, i)) * unitWeaponScale(ch.size) / 2;
   if (mod.kind !== 'weapon') return r * (armed ? 0.7 : 0.9);
   if (mod.projectile === 'melee') return r;
+  // The Warlord's broad pauldrons carry a larger bearing than the wrist.
+  // Leave the inner shoulder edge clear of the helmet as the turret slews.
+  if (ch.id === 'warlord') {
+    if (i === 0) return Math.min(0.55, r * 1.59);
+    if (i === 3) return Math.min(0.42, r * 1.38);
+    return Math.min(0.49, r * 1.7);
+  }
   if (i === 0) return Math.min(r * 1.1, artBox(ch)[0] * 0.158);
-  if (i <= 2) return Math.min(r * 1.48, Math.max(r, ch.size === 2 ? 0.24 : 0.32));
+  if (i <= 2) return Math.min(r * 1.48, Math.max(r, 0.24));
   return r * 0.94;
 }
 

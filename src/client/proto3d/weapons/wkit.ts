@@ -132,12 +132,38 @@ export function barrel(C: WCtx, B: Bld, o: {
     for (let i = 0; i < 4; i++) band(B, kit.steel, x0 + L * (0.48 + i * 0.046), y, z, R * 1.31, R * 0.28, 8);
     band(B, kit.hazard, x0 + L * 0.74, y, z, R * 1.08, R * 0.58, 8);
   }
-  // muzzle: a HOLLOW round sleeve (inner wall + a near-black core set deep inside, so the bore reads as a hole), with
-  // dark side ports on ported kinds
-  const m0 = L - bl, Ro = R * (brake === 'none' ? 1.15 : 1.45), Ri = R * 0.72;
-  B.lathe(kit.metal, [[Ri, 0], [Ro * 0.9, 0], [Ro, bl * 0.18], [Ro, bl * 0.86], [Ro * 0.92, bl], [Ri, bl], [Ri, 0]], [x0 + m0, y, z], 'x', seg);
-  B.lathe(kit.rubber, [[0, bl * 0.25], [Ri * 1.01, bl * 0.25], [Ri * 1.01, bl * 0.3], [0, bl * 0.3]], [x0 + m0, y, z], 'x', 8);
-  if (brake !== 'none' && brake !== 'flash') for (const f of [0.4, 0.75]) for (const s of [-1, 1]) bx(B, kit.rubber, x0 + m0 + bl * f, y, z + s * Ro * 0.9, bl * 0.16, R * 0.9, R * 0.3);
+  // Big cannon brakes have actual spaces between the baffles. Build the sleeve at a
+  // minimum roundness in the close-up rig even when the host reduces radial segments.
+  if (geoDetail() >= 1 && C.mod.visual === 'cannon') {
+    const a = x0 + L - bl, sides = Math.ceil(8 / B.segK);
+    const face = a + bl;
+    // Continuous dark inner tube with a countersunk steel lip. The open bore ends
+    // behind the front baffle so the inside stays shaded at a glancing angle.
+    B.lathe(kit.trim, [[0.76 * R, 0], [0.98 * R, 0], [0.98 * R, bl - 0.2 * R], [0.7 * R, bl - 0.2 * R]], [a, y, z], 'x', sides);
+    B.lathe(kit.steel, [[0.96 * R, -0.23 * R], [1.06 * R, -0.19 * R], [0.95 * R, 0], [0.74 * R, 0]], [face, y, z], 'x', sides);
+    B.lathe(kit.rubber, [[0.74 * R, 0], [0.71 * R, -0.73 * R], [0, -0.73 * R]], [face, y, z], 'x', sides);
+    for (const f of [0.09, 0.45, 0.81]) {
+      B.lathe(f === 0.45 ? kit.steel : kit.metal,
+        [[0.91 * R, 0], [1.33 * R, 0], [1.33 * R, 0.42 * R], [0.91 * R, 0.42 * R]],
+        [a + bl * f - 0.21 * R, y, z], 'x', sides);
+    }
+    // Bridge plates visually tie the brake together, leaving both sides open.
+    for (const s of [-1, 1]) {
+      bx(B, kit.hull2, a + bl * 0.45, y + s * 1.22 * R, z, bl * 0.84, R * 0.3, R * 1.23);
+    }
+    bx(B, kit.hazard, a + bl * 0.2, y + R * 1.38, z, bl * 0.105, R * 0.05, R * 1.13);
+    // Ribbed top cover on the forward shroud. Keep all fittings on the recoil group.
+    const l = sEnd - cut - g * 0.5;
+    cbox(B, kit.hull2, x0 + sEnd - l * 0.54, y + R, z, l * 0.84, R * 0.44, R * 1.57, R * 0.13);
+    for (let i = 0; i < 4; i++) bx(B, kit.trim, x0 + sEnd - l * (0.29 + i * 0.16), y + R * 1.22, z, l * 0.071, R * 0.055, R * 1.12);
+  } else {
+    // muzzle: a HOLLOW round sleeve (inner wall + a near-black core set deep inside, so the bore reads as a hole), with
+    // dark side ports on ported kinds
+    const m0 = L - bl, Ro = R * (brake === 'none' ? 1.15 : 1.45), Ri = R * 0.72;
+    B.lathe(kit.metal, [[Ri, 0], [Ro * 0.9, 0], [Ro, bl * 0.18], [Ro, bl * 0.86], [Ro * 0.92, bl], [Ri, bl], [Ri, 0]], [x0 + m0, y, z], 'x', seg);
+    B.lathe(kit.rubber, [[0, bl * 0.25], [Ri * 1.01, bl * 0.25], [Ri * 1.01, bl * 0.3], [0, bl * 0.3]], [x0 + m0, y, z], 'x', 8);
+    if (brake !== 'none' && brake !== 'flash') for (const f of [0.4, 0.75]) for (const s of [-1, 1]) bx(B, kit.rubber, x0 + m0 + bl * f, y, z + s * Ro * 0.9, bl * 0.16, R * 0.9, R * 0.3);
+  }
   if (!o.noMuzzle) C.muzzle(x0 + L + R * 0.3, y, z);
   return L;
 }

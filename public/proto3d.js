@@ -36543,8 +36543,13 @@ function armRadius(ch, mod, i, armed) {
   const r = weaponD(mod, drawCls(ch, mod, i)) * unitWeaponScale(ch.size) / 2;
   if (mod.kind !== "weapon") return r * (armed ? 0.7 : 0.9);
   if (mod.projectile === "melee") return r;
+  if (ch.id === "warlord") {
+    if (i === 0) return Math.min(0.55, r * 1.59);
+    if (i === 3) return Math.min(0.42, r * 1.38);
+    return Math.min(0.49, r * 1.7);
+  }
   if (i === 0) return Math.min(r * 1.1, artBox(ch)[0] * 0.158);
-  if (i <= 2) return Math.min(r * 1.48, Math.max(r, ch.size === 2 ? 0.24 : 0.32));
+  if (i <= 2) return Math.min(r * 1.48, Math.max(r, 0.24));
   return r * 0.94;
 }
 function drawnSeats(d) {
@@ -36675,10 +36680,34 @@ function barrel(C, B, o) {
     for (let i = 0; i < 4; i++) band(B, kit.steel, x0 + L * (0.48 + i * 0.046), y, z, R * 1.31, R * 0.28, 8);
     band(B, kit.hazard, x0 + L * 0.74, y, z, R * 1.08, R * 0.58, 8);
   }
-  const m0 = L - bl, Ro = R * (brake === "none" ? 1.15 : 1.45), Ri = R * 0.72;
-  B.lathe(kit.metal, [[Ri, 0], [Ro * 0.9, 0], [Ro, bl * 0.18], [Ro, bl * 0.86], [Ro * 0.92, bl], [Ri, bl], [Ri, 0]], [x0 + m0, y, z], "x", seg);
-  B.lathe(kit.rubber, [[0, bl * 0.25], [Ri * 1.01, bl * 0.25], [Ri * 1.01, bl * 0.3], [0, bl * 0.3]], [x0 + m0, y, z], "x", 8);
-  if (brake !== "none" && brake !== "flash") for (const f of [0.4, 0.75]) for (const s of [-1, 1]) bx(B, kit.rubber, x0 + m0 + bl * f, y, z + s * Ro * 0.9, bl * 0.16, R * 0.9, R * 0.3);
+  if (geoDetail() >= 1 && C.mod.visual === "cannon") {
+    const a = x0 + L - bl, sides3 = Math.ceil(8 / B.segK);
+    const face = a + bl;
+    B.lathe(kit.trim, [[0.76 * R, 0], [0.98 * R, 0], [0.98 * R, bl - 0.2 * R], [0.7 * R, bl - 0.2 * R]], [a, y, z], "x", sides3);
+    B.lathe(kit.steel, [[0.96 * R, -0.23 * R], [1.06 * R, -0.19 * R], [0.95 * R, 0], [0.74 * R, 0]], [face, y, z], "x", sides3);
+    B.lathe(kit.rubber, [[0.74 * R, 0], [0.71 * R, -0.73 * R], [0, -0.73 * R]], [face, y, z], "x", sides3);
+    for (const f of [0.09, 0.45, 0.81]) {
+      B.lathe(
+        f === 0.45 ? kit.steel : kit.metal,
+        [[0.91 * R, 0], [1.33 * R, 0], [1.33 * R, 0.42 * R], [0.91 * R, 0.42 * R]],
+        [a + bl * f - 0.21 * R, y, z],
+        "x",
+        sides3
+      );
+    }
+    for (const s of [-1, 1]) {
+      bx(B, kit.hull2, a + bl * 0.45, y + s * 1.22 * R, z, bl * 0.84, R * 0.3, R * 1.23);
+    }
+    bx(B, kit.hazard, a + bl * 0.2, y + R * 1.38, z, bl * 0.105, R * 0.05, R * 1.13);
+    const l = sEnd - cut - g * 0.5;
+    cbox(B, kit.hull2, x0 + sEnd - l * 0.54, y + R, z, l * 0.84, R * 0.44, R * 1.57, R * 0.13);
+    for (let i = 0; i < 4; i++) bx(B, kit.trim, x0 + sEnd - l * (0.29 + i * 0.16), y + R * 1.22, z, l * 0.071, R * 0.055, R * 1.12);
+  } else {
+    const m0 = L - bl, Ro = R * (brake === "none" ? 1.15 : 1.45), Ri = R * 0.72;
+    B.lathe(kit.metal, [[Ri, 0], [Ro * 0.9, 0], [Ro, bl * 0.18], [Ro, bl * 0.86], [Ro * 0.92, bl], [Ri, bl], [Ri, 0]], [x0 + m0, y, z], "x", seg);
+    B.lathe(kit.rubber, [[0, bl * 0.25], [Ri * 1.01, bl * 0.25], [Ri * 1.01, bl * 0.3], [0, bl * 0.3]], [x0 + m0, y, z], "x", 8);
+    if (brake !== "none" && brake !== "flash") for (const f of [0.4, 0.75]) for (const s of [-1, 1]) bx(B, kit.rubber, x0 + m0 + bl * f, y, z + s * Ro * 0.9, bl * 0.16, R * 0.9, R * 0.3);
+  }
   if (!o.noMuzzle) C.muzzle(x0 + L + R * 0.3, y, z);
   return L;
 }
@@ -43126,12 +43155,12 @@ function warlord(c) {
   );
   b.box(kit.panel, 0.45 * k, 0.058 * k, 0.132 * k, 0.14 * k, hy + 0.55 * k, 0, 0.018 * k);
   block(b, kit.glass, 0.388 * k, hy + 0.177 * k, 0, 0.224 * k, 0.51 * k, 0.142 * k, { ch: 0.065 * k });
-  b.box(kit.glow, 0.03 * k, 0.051 * k, 0.36 * k, 0.499 * k, hy + 0.247 * k, 0, 8e-3 * k);
-  block(b, kit.armor2, 0.405 * k, hy - 0.018 * k, 0, 0.246 * k, 0.275 * k, 0.2 * k, { top: [1, 0.75], bot: 0.03 * k });
+  b.box(kit.glow, 0.046 * k, 0.071 * k, 0.384 * k, 0.519 * k, hy + 0.247 * k, 0, 8e-3 * k);
+  block(b, kit.armor2, 0.445 * k, hy - 0.018 * k, 0, 0.246 * k, 0.275 * k, 0.2 * k, { top: [1, 0.75], bot: 0.03 * k });
   recessPanel(
     b,
     kit,
-    frame([0.529 * k, hy + 0.08 * k, 0], [1, 0, 0], [0, 0, 1]),
+    frame([0.574 * k, hy + 0.08 * k, 0], [1, 0, 0], [0, 0, 1]),
     0.14 * k,
     0.11 * k,
     0.015 * k,

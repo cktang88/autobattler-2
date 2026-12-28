@@ -93,10 +93,10 @@ src/client/render3d/     game renderer: units-adapter.ts (instanced rigs from a 
 - Turret rig groups: `yaw` (traverse) > `pitch` > `recoil` > `spin`; static parts merged per material per group
   (`C.b` yaw, `C.p` pitch, `C.rc` recoil, `C.sp` spin). `C.muzzle(x,y,z)` adds a muzzle point; the game fires
   effects from the muzzle's world position.
-- **Weapon size belongs to the weapon, never to the hull** (units3d `DRAW_D`): one drawn housing diameter per
-  size class, the same on every hull, main gun or not: S 0.75, M 1.5, L 3.0, XL 5.25 cells (each class twice the one
+- **Standard ground mounts** (`shared/mountgeo.ts` `DRAW_D`): one drawn housing diameter per
+  size class on fixed-class mounts, regardless of which gun leads. S 0.75, M 1.5, L 3.0, XL 5.25 cells (each class twice the one
   below, XL 1.75x L: classes must read apart at a glance; titans are built round guns this big) (calibre moves it a
-  little inside the class: sqrt of weaponD / slotD). The same gun is the same size everywhere, so players read
+  little inside the class: sqrt of weaponD / slotD). The same gun is the same size across standard mounts, so players read
   weapons by size. A hull gets its integrated look by being designed round its biggest slots (its 1-2 main weapon
   slots, which are the bigger classes) with everything else fitting round them, NOT by inflating the main gun.
   The weapon body's armour level (`C.arm`) also follows the size class only.
@@ -105,9 +105,14 @@ src/client/render3d/     game renderer: units-adapter.ts (instanced rigs from a 
   size, at most 1.2 cells), never turret-sized. Design a hull round its 1-2 biggest weapon sockets (its main weapon
   system) plus the rest of its cap; the fit audit arms the biggest sockets up to the cap and fills the rest with
   utilities. Aircraft keep their own hardpoint
-  scale. Never rescale a weapon per hull (no hero boost, no shrinking to fit: fix the layout / mounts instead).
+  scale. For standard mounts, fix clearance by moving the seat and shaping the hull around it.
   The housing is exactly `DRAW_D` (buildTurret `drawD`); only barrels vary (bore from calibre, length per weapon),
   all on one drawing scale `DRAW_K`. No hull-based barrel stretch either.
+- **Independent arms** on ground Strider and Warlord use fitted shoulder and forearm bearings.
+  Slot 0 sits above the shoulder, slots 1 and 2 remain on the wrists, and Warlord has a second shoulder at slot 3.
+  `drawnSeats` preserves these slot identities across refits. Its `armRadius` sets the fitted size once for the
+  3D builder and garage. Keep `PART_REST` in sync with `footart.ts` and verify `test/mountgeo.test.ts` and
+  `test/turretseat3d.test.ts` after moving a limb. These rigs aim independently and have no `TORSO_SEATS` entry.
 - **The hull follows its guns**: a hull must be big enough for the class housings it carries (an M housing is 1.5
   cells, so an M-carrying hull is >= 2 cells wide). Resize the footprint in `parts.ts` when it isn't (the art box may
   not overhang the footprint: a test enforces it); carriage, longarm and hunter went from 1 to 2 cells wide for this.
@@ -152,7 +157,7 @@ src/client/render3d/     game renderer: units-adapter.ts (instanced rigs from a 
   `titans.ts` `shiftTo(t, pivot)` wraps the torso Bld so the upper body is authored in hull coordinates (one builder for
   the torso and for the static fallback when there is no torso: all-utility fits, flyers). Utilities stay static: seat
   them outside the torso's sweep (or the fit audit flags them against the hero's yaw origin).
-  More examples: the walkers in `chassis/walkers.ts` (strider, mantis, arachnid; shared `torsoOut()` helper, which
+  More examples: the walkers in `chassis/walkers.ts` (mantis, arachnid; shared `torsoOut()` helper, which
   also builds the torso static when a fit has no weapon so all-utility fits still have a body).
   Torso lessons:
   - `hp[0]` is the hero's PITCH point, `hp[1..]` are the pods' YAW origins: a pod still has its own black turret ring
@@ -163,11 +168,11 @@ src/client/render3d/     game renderer: units-adapter.ts (instanced rigs from a 
   - Two S guns cannot sit side by side on a 1-cell hull (2 x 0.75 + a body): put them on the centre line one behind
     the other instead (mantis: chin gun under the head, second gun on a dorsal hump).
   - Arm guns: trunnion just outside the chest flank (z ~ 0.3 + 0.78 r), the chest narrow at gun height and the
-    shoulders / pauldrons widening above the gun (strider): top-heavy without the gun clipping the body.
+    shoulders / pauldrons widening above the gun: top-heavy without the gun clipping the body.
   - Utilities stay static at their own mounts while the torso twists. Put the twist pivot (`at`) right under a utility
     socket so its module stays on the torso's axis (crab: pivot under the light slot, the rig on the crest), or carry
     the utility on a static frame above the torso's sweep (aegis: a rear gantry over the gun's breech); only fall back
-    to a mast / stub at the mount (walkers, warlord arm slots).
+    to a mast / stub at the mount (walkers).
   - Even single-gun vehicles use torso mode when the gun's surroundings must turn with it: a field gun's shield and
     trunnion cheeks (carriage), a casemate's gun walls (juggernaut). An M housing is ~1.6 cells long: anything static
     within that radius of the pivot and above the deck clips the breech when the gun traverses.
@@ -227,6 +232,9 @@ Sim side, spider legs ('omni') sidestep across the line of fire while holding at
   1. weld vertices per part (exact position + part id `mid`, so parts / colours never merge),
   2. `MeshoptSimplifier.simplify` down to a geometric error of `SIMP` x the mesh's extent (default **0.004**),
   3. rebuild normals with a **40 deg crease angle** (hard edges stay hard, curves stay smooth), un-index.
+  4. For painted meshes, `edges.ts` computes three distances per vertex on the final triangles. This keeps
+     chipped highlights off internal diagonals and smooth curves. Distant units use a constant attribute
+     value to skip the adjacency pass while retaining a shared shader layout.
 - Result: about **1/3 fewer triangles** across the roster (311k -> 208k). Not 1/4 of the original: the models are
   hard-surface, so most triangles are hard edges and bevels that ARE the detail. Measured:
   - keeping every hard edge as a seam: only 14-23% saved;

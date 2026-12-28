@@ -76,9 +76,9 @@ function warlord(c: ChassisCtx): ChassisOut {
     { ch: 0.12 * k, top: [0.72, 0.84], shift: [-0.08 * k, 0], bev: 0.04 * k });
   b.box(kit.panel, 0.45 * k, 0.058 * k, 0.132 * k, 0.14 * k, hy + 0.55 * k, 0, 0.018 * k);
   block(b, kit.glass, 0.388 * k, hy + 0.177 * k, 0, 0.224 * k, 0.51 * k, 0.142 * k, { ch: 0.065 * k });
-  b.box(kit.glow, 0.03 * k, 0.051 * k, 0.36 * k, 0.499 * k, hy + 0.247 * k, 0, 0.008 * k);
-  block(b, kit.armor2, 0.405 * k, hy - 0.018 * k, 0, 0.246 * k, 0.275 * k, 0.2 * k, { top: [1, 0.75], bot: 0.03 * k });
-  recessPanel(b, kit, frame([0.529 * k, hy + 0.08 * k, 0], [1, 0, 0], [0, 0, 1]),
+  b.box(kit.glow, 0.046 * k, 0.071 * k, 0.384 * k, 0.519 * k, hy + 0.247 * k, 0, 0.008 * k);
+  block(b, kit.armor2, 0.445 * k, hy - 0.018 * k, 0, 0.246 * k, 0.275 * k, 0.2 * k, { top: [1, 0.75], bot: 0.03 * k });
+  recessPanel(b, kit, frame([0.574 * k, hy + 0.08 * k, 0], [1, 0, 0], [0, 0, 1]),
     0.14 * k, 0.11 * k, 0.015 * k, { slats: 3 });
   both(s => {
     b.box(kit.armor, 0.275 * k, 0.243 * k, 0.092 * k, 0.345 * k, hy + 0.12 * k, s * 0.217 * k,
