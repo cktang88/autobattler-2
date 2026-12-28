@@ -1657,7 +1657,7 @@ function gunBooms(L: UnitLayout): PartDef[] {
   const len = (big ? 0.22 : 0.2) * m, r = (big ? 0.072 : 0.066) * m, off = (big ? 0.06 : 0.05) * m;
   for (const s of [-1, 1]) {
     out.push({
-      px: -0.02 * L.X, py: s * (big ? 0.29 : 0.29) * L.Y, ext: len * 1.2 + r + off + 0.05, layer: 'over', mounts: [s < 0 ? 1 : 2], mountAt: [len * 0.25, s * off],
+      px: -0.02 * L.X, py: s * (big ? 0.29 : 0.29) * L.Y, ext: len * 1.2 + r + off + 0.05, layer: 'over', mounts: [s < 0 ? 1 : 2], mountAt: [len * (big ? 0.25 : 0.75), s * off],
       draw: (g, pal, o) => {
         const y = s * off;
         beam(g, 0, 0, r * 0.5, 0, y, r * 0.45, METAL.light, METAL.dark, o);

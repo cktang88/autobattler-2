@@ -83,12 +83,12 @@ export function buildUnit(design: Design, team: 0 | 1): Unit3D {
   // Allocate space before modelling the deck. Give matched guns the same barrel length
   // and housing, keep auxiliary gear compact and leave clearance around the rotating ring.
   const radii = mods.map((m, i) => m ? weaponD(m, slotCls(m, i)) * unitScale(S) / 2 : 0);
-  // Arms, shoulder blades and chin stations traverse on distinct vertical levels.
+  // Arm and shoulder stations traverse on distinct vertical levels.
   // A plan-view collision between different levels must not shrink a forearm gun.
   const level = (i: number) => {
     switch (ch.id) {
       case 'strider': return i === 0 ? 1 : 0;
-      case 'warlord': return i === 0 ? 1 : i === 3 ? -1 : 0;
+      case 'warlord': return i === 0 || i === 3 ? 1 : 0;
       case 'titan': return i < 2 ? 0 : i === 4 ? 2 : 1;
       default: return 0;
     }

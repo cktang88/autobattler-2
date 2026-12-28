@@ -28,7 +28,8 @@ export function legStance(s: StanceIn): Stance {
   }
   // titan-class legs carry far more mass: thicker for the same reach
   // (x0.88: slimmer structure; walkers read as machines when the frame is thinner than the masses it carries)
-  const hipY = 0.4 * m + 0.12, t = (0.062 * m + 0.04) * (s.mobId === 'titanlegs' ? 1.2 : 1) * 0.88;
+  const humanoid = s.shape === 'mech' || s.shape === 'warlord';
+  const hipY = (humanoid ? 0.51 : 0.4) * m + 0.12, t = (0.062 * m + 0.04) * (s.mobId === 'titanlegs' ? 1.2 : 1) * 0.88;
   return { y0: hipY - t * 0.5, yt: hipY + t * 0.6, wi: s.W * 0.34, tracked: false, legs: 'biped', thick: t, hipY };
 }
 
@@ -365,7 +366,7 @@ registerMobility(['legs', 'titanlegs', 'spider'], {
     const style = legStyleFor(c.shape);
     // spider legs come four to eight at a time: tertiary detail (pin caps, clevis eyes, second cables) from heavy up
     const fine = kind === 'spider' ? c.S >= 3 : c.S >= 2;
-    const legs = hips.map((h) => makeLeg(c.root, c.kit, h, { kind, stride, lift: st.hipY * (kind === 'spider' ? 0.32 : 0.26), lite, hs: kind === 'biped', fine, style }));
+    const legs = hips.map((h) => makeLeg(c.root, c.kit, h, { kind, stride, lift: st.hipY * (kind === 'spider' ? 0.32 : 0.26), lite, hs: kind === 'biped', fine, style, reach: kind === 'biped' && (c.shape === 'mech' || c.shape === 'warlord') ? 0.91 : 1 }));
     return (t, mv, dir) => { for (const l of legs) l.step(t, mv, dir); };
   },
 });
