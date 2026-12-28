@@ -172,6 +172,17 @@ function goliath(c: ChassisCtx): ChassisOut {
       else radiator(b,kit,[shX,shY,z],.337*k);
       sight(b,kit,[shX+.411*kx,shY-.091*k,z],.298*k);
     }
+    // The two waste-heat channels curve behind the recovery bay into
+    // the aft fan. Their outer shells open up around a short strut.
+    weldedPlate(b,kit.armor2,datum,side,[
+      [-3.697,.012,.432,.192,.493],[-3.11,-.094,.659,.396,.766],
+      [-2.59,-.114,.773,.397,1.331],[-1.927,.062,.759,.361,1.64],
+    ]);
+    weldedPlate(b,kit.armor,datum,side,[
+      [-3.315,.458,.743,.216,.873],[-2.778,.256,.912,.327,1.453],
+      [-2.324,.2,.916,.317,1.769],[-1.576,.133,.536,.152,2.172],
+    ]);
+    piston(b,kit,P(-2.619,.377,1.597),P(-1.032,.243,2.079),.089*k,.52,fine);
     // Twin ducted exhausts stand clear of the rear centre mount.
     cheek(kit.armor2,s,.51,1.145,[[-2.349,.162],[-2.349,1.03],[-1.916,1.221],[-1.415,1.224],[-1.361,.161]]);
     grille(b,kit,frame(P(-2.351,.569,1.142),[-1,0,0],[0,0,1]),.812*kz,.57*k,.091*k,6);
@@ -187,10 +198,17 @@ function goliath(c: ChassisCtx): ChassisOut {
     }
     b.box(kit.hot,.055*k,.04*k,.19*k,...P(-2.32,.185,1.024),.008*k);
   });
+  // The radiator faces upward, with two protected exits beneath it.
+  keel(kit.mech,[[-3.978,.077,.421,.457,.366],[-3.498,-.114,.62,.871,.713],
+    [-2.851,-.12,.696,.862,.69],[-2.139,.042,.53,.433,.334]]);
+  keel(kit.armor,[[-3.873,.41,.64,.418,.297],[-3.573,.33,.842,.726,.511],
+    [-2.729,.339,.856,.711,.568],[-2.426,.302,.632,.548,.474]]);
+  radiator(b,kit,point(-3.149,.837,0),.524*k);
+  grille(b,kit,frame(point(-3.963,.256,0),[-1,0,0],[0,0,1]),.647*kz,.259*k,.073*k,6);
   // Recess the rear power unit below the outboard barbettes.
   block(b,kit.mech,humpX,ya-.08*k,0,1.17*kx,1.54*kz,1.09*k,
     { top:[.87,.73], ch:.19*k, bev:.045*k });
-  grille(b,kit,frame(point(-2.2,.49,0),[-1,.07,0],[0,0,1]),1.17*kz,.73*k,.115*k,7);
+
   if (!c.mounts.some(m => Math.hypot(m.x-humpX,m.z) < m.r+.24*k)) {
     crewHatch(b,kit,frame([humpX,humpY,0],[0,1,0]),.247*k);
   }
