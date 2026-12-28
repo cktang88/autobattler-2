@@ -392,7 +392,10 @@ function goliath(c: ChassisCtx): ChassisOut {
   // Everything above the crawler pivots is fabricated from folded plate.
   // Sections in this builder are relative to the bearing plane, in cells.
   // Keep the main carriage broad and low. The lateral seats step up behind it.
-  const chestTop = ya + 1.23 * k, seatY = chestTop + .065 * k;
+  // Superfire over the flank guns. Without a second battery the main
+  // bearing can sit flush with the glacis.
+  const stepped = c.mounts.some(m => m !== hero && m.mod.kind === 'weapon');
+  const chestTop = ya + 1.23 * k, seatY = chestTop + (stepped ? .91 : .065) * k;
   const shY = ya + 1.62 * k;
   const flank = c.mounts.find(m => Math.abs(m.z) > .9 * kz);
   const shX = flank?.x ?? -.768 * kx, shZ = flank ? Math.abs(flank.z) : 1.48 * kz;
@@ -538,7 +541,15 @@ function goliath(c: ChassisCtx): ChassisOut {
   return {
     deckAt: deck, top: shY + 0.1 * k, custom: true, dressed: true, hips,
     seat: (m: MountSpec) => {
-      if (m === hero) { collar(b, kit, m.x, seatY, m.z, m.r, chestTop - 0.1 * k, 20); return { y: seatY, socket: true }; }
+      if (m === hero) {
+        if (stepped) {
+          b.lathe(kit.armor2, [[0,0],[R*.93,0],[R*.91,.19*k],[R*.74,.61*k],[R*.74,.71*k],[0,.71*k]],
+            [m.x,chestTop-.04*k,m.z],'y',24);
+          b.cylb(kit.metal,R*.77,.1*k,.019*k,[m.x,seatY-.26*k,m.z],'y',32);
+        }
+        collar(b,kit,m.x,seatY,m.z,R,stepped ? seatY-.17*k : chestTop-.1*k,32);
+        return { y: seatY, socket: true };
+      }
       if (Math.abs(m.z) > 0.9 * kz) { collar(b, kit, m.x, shY, m.z, m.r, shY - 0.12 * k, 16); return { y: shY, socket: true }; }
       if (m.x < -1.2 * kx) { collar(b, kit, m.x, humpY, m.z, m.r, humpY - 0.1 * k, 16); return { y: humpY, socket: true }; }
       return { y: ringSeat(b, kit, m, Math.max(ya, deck(m.x, m.z)), 0.04 * k, 14), socket: true };

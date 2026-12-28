@@ -269,3 +269,22 @@ test('ground rings and the Dreadnought deck follow a target across both broadsid
     }
   }
 });
+
+test('Lance roof station counter-rotates on its moving host and Goliath fires over its flank gun', () => {
+  const layer = new UnitLayer();
+  const rig = layer.acquire(D('cover','lance','megatracks',['massdriver','cannon']),0);
+  const rail = rig.turrets[0]!, roof = rig.turrets[1]!;
+  for (const bearing of [-2.9, 2.9, 1.5, 0]) {
+    for (let i=0; i<32; i++) {
+      rig.aim(0,bearing,1/60);
+      rig.aim(1,-1.1,1/60);
+      rig.update(1/60);
+    }
+    assert.ok(Math.cos(rail.yaw.rotation.y + roof.yaw.rotation.y - 1.1) > .9999);
+  }
+  const heavy = layer.acquire(D('mixed','goliath','megatracks',['avenger','cannon']),0);
+  const [main, flank] = heavy.turrets;
+  assert.ok(main && flank);
+  const bore = (g: typeof main) => g.yaw.position.y + g.pitch.position.y * g.yaw.scale.y;
+  assert.ok(bore(main) - bore(flank) > .7);
+});

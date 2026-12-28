@@ -247,6 +247,7 @@ export function buildUnit(design: Design, team: 0 | 1): Unit3D {
     H.pitch.position.set(p0[0] / kH, p0[1] / kH, p0[2] / kH);
     pods.forEach((i, j) => {
       const p = res.hp[j + 1], tu = tur[i]!;
+      if (design.chassis === 'lance' && i === 1 && hero === 0) tu.roofRing = true;
       if (p) tu.yaw.position.set(p[0] / kH, p[1] / kH, p[2] / kH);
     });
     // riding utilities: where the chassis put them on the torso, else spread across the back of the torso's top,

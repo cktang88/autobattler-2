@@ -52,6 +52,8 @@ export interface Turret {
   /** weapon pod riding another turret (index into the unit's turrets): it turns with its host and aims only a little
    *  on its own (aimPod) */
   host?: number;
+  /** Elevated remote station with clearance to traverse independently. */
+  roofRing?: boolean;
   /** A twin saddle shares traverse, but each receiver has its own recoil and elevation. */
   coupled?: boolean;
   /** visual projectile style */
@@ -221,11 +223,17 @@ export function aimTurret(t: Turret, lx: number, lz: number, dt: number, rate = 
   return Math.abs(diff);
 }
 /** Aim a pod riding a host turret: the pod's yaw is relative to the host, so it takes the wanted unit-local angle
- *  (0 = forward, +ve toward +z) minus the host's traverse, clamped to +-0.4 rad. Returns the remaining error (rad). */
+ *  (0 = forward, +ve toward +z) minus the host's traverse, clamped to +-0.4 rad for side brackets. Returns the remaining error (rad). */
 export function aimPod(t: Turret, hostYaw: number, localAngle: number, dt: number, rate = 3): number {
   if (t.coupled) return 0;
   let want = -localAngle - hostYaw;
   want = Math.atan2(Math.sin(want), Math.cos(want));
+  if (t.roofRing) {
+    const delta = want - t.yaw.rotation.y;
+    const arc = Math.atan2(Math.sin(delta), Math.cos(delta));
+    t.yaw.rotation.y += arc * Math.min(1, dt * rate);
+    return Math.abs(arc) * (1 - Math.min(1, dt * rate));
+  }
   const tgt = Math.max(-0.4, Math.min(0.4, want));
   t.yaw.rotation.y += (tgt - t.yaw.rotation.y) * Math.min(1, dt * rate);
   return Math.abs(want - t.yaw.rotation.y);
