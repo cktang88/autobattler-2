@@ -7,6 +7,7 @@
 // Pure three.js: knows nothing about the sim. FieldView3D feeds it world positions (x, y = height, z).
 
 import * as THREE from 'three';
+import { plumeNoise } from './plumeNoise.ts';
 import { FlashLights } from './flashLights.ts';
 import { uploadPrefix } from './upload.ts';
 
@@ -191,7 +192,7 @@ class Particles {
   private mat: THREE.ShaderMaterial;
 
   readonly cap: number;
-  constructor(cap: number, atlas: THREE.Texture, mode: 'add' | 'alpha' | 'fire', lights: FlashLights) {
+  constructor(cap: number, atlas: THREE.Texture, mode: 'add' | 'alpha' | 'fire', lights: FlashLights, noise: THREE.Texture) {
     this.cap = cap;
     const f = (k: number) => new Float32Array(cap * k);
     this.px = f(1); this.py = f(1); this.pz = f(1); this.vx = f(1); this.vy = f(1); this.vz = f(1);
@@ -209,7 +210,7 @@ class Particles {
     this.geo = geo;
     const kind = mode === 'add' ? 0 : mode === 'fire' ? 1 : 2;
     this.mat = new THREE.ShaderMaterial({
-      uniforms: { uLightPos: { value: lights.positions }, uLightFlux: { value: lights.radiance }, map: { value: atlas }, uMode: { value: 0 }, uSun: fxView.uSun, uPxK: fxView.uPxK },
+      uniforms: { uNoise: { value: noise }, uLightPos: { value: lights.positions }, uLightFlux: { value: lights.radiance }, map: { value: atlas }, uMode: { value: 0 }, uSun: fxView.uSun, uPxK: fxView.uPxK },
       defines: { KIND: kind },
       vertexShader: /* glsl */ `
         attribute vec3 iPos; attribute vec2 iSR; attribute vec4 iCol; attribute float iTex; attribute vec3 iVel;
@@ -271,7 +272,7 @@ class Particles {
           vCol = iCol;
         }`,
       fragmentShader: /* glsl */ `
-        uniform sampler2D map; uniform float uMode;
+        uniform sampler2D map, uNoise; uniform float uMode;
         varying vec2 vUv; varying vec4 vCol; varying float vT; varying float vTile; varying vec2 vRot; varying vec3 vSunV;
         varying float vSoft; varying float vGain; varying vec3 vSpill;
         vec2 miscUv(float m, vec2 uv) { return vec2((mod(m, 8.0) + uv.x) / 8.0, 0.5 - (floor(m / 8.0) + 1.0 - uv.y) / 8.0); }
@@ -306,6 +307,13 @@ class Particles {
           } else if (vTile > 0.5 && vTile < 2.5) {
             // billowing flipbook puff, two frames blended
             vec2 uv = vTile > 1.5 ? vec2(1.0 - vUv.x, vUv.y) : vUv;
+            // Advect fine structure in the rotating particle's frame. The tiled field
+            // dissolves into its mip average for small projected smoke puffs.
+            vec2 flow = uv * (1.27 - 0.36 * vT) + vRot * 0.37 - vT * vec2(0.08, 0.46);
+            float eddy = texture2D(uNoise, flow).r - 0.5;
+            float detail = texture2D(uNoise, flow * 2.7 + 0.34 * eddy).r - 0.5;
+            float fold = eddy + 0.57 * detail;
+            uv += vec2(eddy, detail) * 0.067 * (1.0 - pow(max(abs(uv.x - 0.5), abs(uv.y - 0.5)) * 2.0, 4.0));
             float fr = vT * 62.999, f0 = floor(fr);
             float region = ${kind === 1 ? '0.0' : '1.0'};
             vec4 tx = mix(texture2D(map, flipUv(region, f0, uv)), texture2D(map, flipUv(region, min(f0 + 1.0, 63.0), uv)), fr - f0);
@@ -316,18 +324,26 @@ class Particles {
             float ndl = dot(n, vSunV);
             float lit = clamp(ndl * 0.62 + 0.42, 0.0, 1.0);
             float soft = clamp(vSoft, 0.0, 1.0);
-            a = tx.a * vCol.a * soft;
+            float density = clamp(tx.a * (1.0 + fold * (1.7 - tx.a)), 0.0, 1.0);
+            a = density * vCol.a * soft;
             #if KIND == 1
-              // fireball: emission by temperature (tinted by the particle colour), cold parts are lit soot
-              float T = tx.b;
-              float hot = smoothstep(0.12, 0.66, T);
-              vec3 emit = rgb * (0.1 + 0.8 * T * T) * hot + vec3(1.0, 0.75, 0.4) * smoothstep(0.9, 1.0, T) * 0.57 * min(1.0, dot(rgb, vec3(0.33)));
-              vec3 soot = vec3(0.075, 0.068, 0.062) * (0.35 + 1.5 * lit) + vec3(0.12, 0.05, 0.01) * hot;
-              rgb = mix(soot + min(vSpill * 0.085, vec3(0.8)), emit, hot);
+              // Burning pockets and partially opaque soot share a surface. Only
+              // the hottest folds approach white, keeping the billows visible.
+              float heat = clamp(tx.b + 0.62 * fold - 0.16 * vT, 0.0, 1.0);
+              float flame = smoothstep(0.27, 0.74, heat);
+              float core = smoothstep(0.78, 1.0, heat);
+              vec3 gas = rgb * (0.13 + 0.84 * heat * heat);
+              gas *= mix(vec3(1.0, 0.32, 0.1), vec3(1.0), heat * heat);
+              gas += vec3(0.5, 0.47, 0.29) * core * min(1.0, dot(rgb, vec3(0.33)));
+              vec3 soot = vec3(0.058, 0.052, 0.049) * (0.27 + 1.62 * lit);
+              rgb = mix(soot + min(vSpill * 0.044, vec3(0.48)), gas, flame);
             #elif KIND == 2
-              // smoke / dust: lit by the sun (wrap diffuse), thin wisps let a little light through
-              rgb *= (0.3 + 1.05 * lit) * vec3(1.08, 1.0, 0.88) + tx.b * 0.1;
-              rgb += min(vSpill * (0.08 + 0.15 * tx.b), vec3(1.1)) * (1.0 - 0.52 * tx.a);
+              // Thin lobes transmit sunlight. The dense centre self-shadows
+              // and scatters short-lived flashes from nearby detonations.
+              float trans = exp(-2.5 * density);
+              float rim = (1.0 - smoothstep(0.0, 0.46, abs(ndl))) * trans;
+              rgb *= (0.19 + 0.86 * lit + 0.41 * trans + 0.35 * rim) * vec3(1.08, 1.0, 0.91);
+              rgb += min(vSpill * (0.04 + 0.14 * tx.b), vec3(0.89)) * (0.42 + 0.58 * trans);
             #else
               a *= 0.8;
             #endif
@@ -1324,9 +1340,10 @@ export class Fx3D {
   lod = 1;
   private lights = new FlashLights();
   private atlas = makeAtlas();
-  private add = new Particles(4000, this.atlas, 'add', this.lights);
-  private fire = new Particles(3000, this.atlas, 'fire', this.lights);
-  private alpha = new Particles(8000, this.atlas, 'alpha', this.lights);
+  private noise = plumeNoise();
+  private add = new Particles(4000, this.atlas, 'add', this.lights, this.noise);
+  private fire = new Particles(3000, this.atlas, 'fire', this.lights, this.noise);
+  private alpha = new Particles(8000, this.atlas, 'alpha', this.lights, this.noise);
   private rings: Flats;
   /** splash-radius rings (sized exactly to the sim's blast radius) */
   private aoe: Flats;
@@ -1418,7 +1435,7 @@ export class Fx3D {
     this.add.clear(); this.fire.clear(); this.alpha.clear(); this.rings.clear(); this.aoe.clear(); this.pools.clear(); this.debris.clear(); this.scrap.clear();
     this.scorchN = 0; this.scorch.count = 0;
     this.bolts.length = 0; this.brands.length = 0; this.later.length = 0; this.smokes.length = 0; this.fields.length = 0; this.radZones.length = 0;
-    this.trauma = 0; this.flashA = 0;
+    this.trauma = 0; this.flashA = 0; this.heat = 0;
   }
 
   get particleCount(): number { return this.add.n + this.fire.n + this.alpha.n; }
@@ -2289,7 +2306,7 @@ export class Fx3D {
     const green = (style === 'fire' ? 0.39 : style === 'emp' ? 0.68 : 0.28) * h;
     const blue = (style === 'fire' ? 0.09 : 1) * h;
     this.add.emit(x, cy, z, 0, 0, 0, 0.09, r * 1.7, r * 0.8, 0, 0, 0, 4, RAMPS.flash, h);
-    this.add.emit(x, cy, z, 0, 0.3, 0, 0.42, r * 1.3, r * 1.9, 0, 0, 0, 0, style === 'fire' ? RAMPS.fire : fire, h * 0.38);
+    this.add.emit(x, cy, z, 0, 0.3, 0, 0.42, r * 1.3, r * 1.9, 0, 0, 0, 0, style === 'fire' ? RAMPS.fire : fire, h * 0.18);
     if (!air) {
       this.pools.add(x, z, y + 0.04, r, r * 2.3, 0.42, red, green, blue);
       if (q >= 1) this.rings.add(x, z, y + 0.07, r * 0.35, r * 2.6, 0.2 + r * 0.03, red * 0.52, green * 0.72, blue * 0.76);
@@ -2546,7 +2563,7 @@ export class Fx3D {
   dispose(): void {
     this.disposed = true;
     this.add.dispose(); this.fire.dispose(); this.alpha.dispose(); this.groundFire.dispose();
-    this.atlas.dispose();
+    this.atlas.dispose(); this.noise.dispose();
   }
 }
 
