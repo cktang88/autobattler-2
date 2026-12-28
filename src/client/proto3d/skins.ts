@@ -20,6 +20,7 @@
 
 import * as THREE from 'three';
 import type { ChassisDef, Design, MobilityDef, ModuleDef } from '../../shared/types.ts';
+import { coatCode } from './livery.ts';
 import { LAYER, type LayerName } from './surface3d.ts';
 
 /** object-space units (cells) one texture tile spans, per size class 1..5 */
@@ -29,6 +30,7 @@ const SUPPORT_UTIL = new Set(['support']);
 
 export interface Skin {
   hull: LayerName;
+  coat?: number;
   /** giants: skin of the superstructure panels */
   secondary: LayerName | null;
   /** per-mount turret skin (index = mount) */
@@ -71,7 +73,7 @@ export function pickSkin(design: Design, ch: ChassisDef, mob: MobilityDef, mods:
   else hull = S >= 3 ? 'dullmetal' : S === 2 ? 'cast' : 'scout';
   const secondary: LayerName | null = !giant ? null
     : hull === 'carapace' ? 'ceramic' : hull === 'air' || hull === 'rotor' ? 'scout' : hull === 'ceramic' ? 'scout' : 'scout';
-  return { hull, secondary, turret: mods.map((m) => turretSkin(m, hull, giant)), density: 1 / TILE_SPAN[S], giant, size: S };
+  return { hull, coat: coatCode(ch.id), secondary, turret: mods.map((m) => turretSkin(m, hull, giant)), density: 1 / TILE_SPAN[S], giant, size: S };
 }
 
 function setAttr(g: THREE.BufferGeometry, name: string, v: [number, number, number, number]): void {
@@ -105,7 +107,7 @@ export function applySkin(root: THREE.Object3D, body: THREE.Object3D, turretRoot
     if (!me.isMesh || me.material !== uber) return;
     const { region, mount, torso } = regionOf(me);
     const layer = region === 1 ? LAYER[skin.turret[mount] ?? skin.hull] : prim;
-    setAttr(me.geometry, 'sdv', [layer, skin.density, prim, sec + 32 * region]);
+    setAttr(me.geometry, 'sdv', [layer, skin.density, prim, sec + 32 * region + 128 * (skin.coat ?? 0)]);
     if (region === 0 && !torso) hullMeshes.push(me);
   });
   if (!hullMeshes.length || skin.hull === 'stealth' || skin.hull === 'carapace') return;

@@ -3,6 +3,7 @@
 // surface3d.ts adds triplanar plate seams / wear / grime. paint() is the older standalone triplanar panel material.
 
 import * as THREE from 'three';
+import { ENAMELS } from './livery.ts';
 import { TEAM_PAL } from '../render/palette.ts';
 import type { UMat, MatLike } from './geo.ts';
 import { surfaceUniforms, loadSurfaceTextures, SD_VERT_DECL, SD_VERT_MAIN, SD_FRAG_DECL, SD_APPLY, sdBumpGLSL } from './surface3d.ts';
@@ -262,6 +263,7 @@ function makeUber(rows: Row[]): THREE.MeshStandardMaterial {
   m.onBeforeCompile = (sh) => {
     sh.uniforms.uA = { value: A }; sh.uniforms.uB = { value: B }; sh.uniforms.uE = { value: E }; sh.uniforms.uM = { value: M };
     Object.assign(sh.uniforms, surfaceUniforms);
+    sh.uniforms.enamel = { value: Object.values(ENAMELS).map(hex => new THREE.Color(hex)) };
     sh.uniforms.rimCol = { value: new THREE.Color('#a9c8ff') };
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nattribute float mid; attribute vec3 edgeDist; varying vec3 vEdge; varying float vMid; varying vec3 vWN; varying float vWY;' + SD_VERT_DECL)
@@ -276,7 +278,7 @@ function makeUber(rows: Row[]): THREE.MeshStandardMaterial {
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
 varying float vMid; varying vec3 vWN; varying float vWY; varying vec3 vEdge;
-uniform vec4 uA[${N_ROWS}]; uniform vec4 uB[${N_ROWS}]; uniform vec4 uE[${N_ROWS}]; uniform vec4 uM[${N_ROWS}]; uniform vec3 rimCol;${SD_FRAG_DECL}`)
+uniform vec4 uA[${N_ROWS}]; uniform vec4 uB[${N_ROWS}]; uniform vec4 uE[${N_ROWS}]; uniform vec4 uM[${N_ROWS}]; uniform vec3 enamel[${Object.keys(ENAMELS).length}]; uniform vec3 rimCol;${SD_FRAG_DECL}`)
       .replace('#include <map_fragment>', /* glsl */ `
         int mi = int(floor(vMid + 0.5));
         vec4 rA = uA[mi], rB = uB[mi], rM = uM[mi];
@@ -287,6 +289,26 @@ uniform vec4 uA[${N_ROWS}]; uniform vec4 uB[${N_ROWS}]; uniform vec4 uE[${N_ROWS
         // Use the authored triplanar panel lines. A second grid crossing the
         // actual armour joints used to bisect hatches and wrap over castings.
         bool painted = mi == 0 || mi == 2 || mi == 15;
+        // Factory paint on the main shell and gun jacket. Keep the
+        // raised armour panels in unit colours. Recognition shapes use
+        // local plate coordinates so their boundaries survive animation.
+        if (painted && vCoat > 0.5) {
+          float code = floor(vCoat - 0.5);
+          float scheme = floor(code / 16.0);
+          vec3 coat = enamel[int(mod(code, 16.0))];
+          vec2 p = vSdP.xz * vSdV.y;
+          float region = floor(vSdV.w / 32.0);
+          float boundary = scheme < .5 ? abs(p.y) - .155 :
+            scheme < 1.5 ? .39 - abs(p.y) :
+            scheme < 2.5 ? .32 - p.x :
+            abs(p.x + abs(p.y) * .65 - .24) - .104;
+          float mark = 1.0 - smoothstep(-.014,.014,boundary);
+          // A rotating weapon carries a darker jacket and shoulder caps.
+          if (region > .5) mark = 0.0;
+          coat *= (mi == 15 ? .45 : 1.0) * (region > .5 ? .72 : 1.0);
+          vec3 teamPaint = mix(uA[0].rgb, uA[9].rgb, .72);
+          base = mix(coat, teamPaint, mi == 2 ? .87 : .085 + .87 * mark);
+        }
         // painted top-light (subtle: the lighting does the form) + darker undersides (fake AO for faces looking down)
         base *= mix(0.86, 1.02, smoothstep(-0.7, 0.85, wn.y));
         base *= mix(1.0, mix(0.72, 1.0, smoothstep(-0.75, -0.05, wn.y)), rB.w);
@@ -374,7 +396,7 @@ uniform vec4 uA[${N_ROWS}]; uniform vec4 uB[${N_ROWS}]; uniform vec4 uE[${N_ROWS
         // Check both axes so a grazing view alone won't trigger the tint.
         if (vSdV.y > 1.0 && (painted || hardware || mi == 1 || mi == 5)) {
           float tiny = smoothstep(0.05, 0.13, min(length(sdDx), length(sdDy)));
-          base = mix(base, uA[9].rgb * 0.85, tiny * (painted ? 0.62 : 0.48));
+          base = mix(base, uA[9].rgb * 0.85, tiny * (painted ? 0.48 : 0.38));
         }
         float variance = min(0.12, dot(fwidth(wn), fwidth(wn)) * 0.32);
         diffuseColor.rgb = base;`)
@@ -391,7 +413,7 @@ uniform vec4 uA[${N_ROWS}]; uniform vec4 uB[${N_ROWS}]; uniform vec4 uE[${N_ROWS
         float fres = pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 3.0);
         totalEmissiveRadiance += rimCol * fres * 0.035 * rB.y * (0.6 + 0.4 * smoothstep(-0.2, 0.8, wn.y));`);
   };
-  m.customProgramCacheKey = () => 'uberPBR4';
+  m.customProgramCacheKey = () => 'uberPBR5';
   return m;
 }
 

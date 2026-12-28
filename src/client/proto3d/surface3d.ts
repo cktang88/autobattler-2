@@ -161,10 +161,10 @@ export function loadSurfaceTextures(): void {
 /** vertex: declarations (after #include <common>) */
 export const SD_VERT_DECL = /* glsl */ `
 attribute vec4 sdv; attribute vec4 sdb;
-varying vec3 vSdP; varying vec4 vSdV; varying vec4 vSdB; varying vec3 vSdAX; varying vec3 vSdAY; varying vec3 vSdAZ;`;
+varying float vCoat; varying vec3 vSdP; varying vec4 vSdV; varying vec4 vSdB; varying vec3 vSdAX; varying vec3 vSdAY; varying vec3 vSdAZ;`;
 /** vertex: body (after #include <begin_vertex>); object-space position + the object axes in view space */
 export const SD_VERT_MAIN = /* glsl */ `
-  vSdP = position; vSdV = sdv; vSdB = sdb;
+  vSdP = position; vSdV = sdv; vCoat = floor(sdv.w / 128.0); vSdV.w = mod(sdv.w,128.0); vSdB = sdb;
   {
     mat3 sdMv = mat3(modelViewMatrix);
     #ifdef USE_INSTANCING
@@ -174,7 +174,7 @@ export const SD_VERT_MAIN = /* glsl */ `
   }`;
 /** fragment: declarations (after #include <common>) + sdRun(): picks the skin layer for this fragment and samples it */
 export const SD_FRAG_DECL = /* glsl */ `
-varying vec3 vSdP; varying vec4 vSdV; varying vec4 vSdB; varying vec3 vSdAX; varying vec3 vSdAY; varying vec3 vSdAZ;
+varying float vCoat; varying vec3 vSdP; varying vec4 vSdV; varying vec4 vSdB; varying vec3 vSdAX; varying vec3 vSdAY; varying vec3 vSdAZ;
 uniform highp sampler2DArray sdA; uniform sampler2D sdB; uniform sampler2D sdM; uniform float sdOn; uniform float sdBump;
 uniform vec4 sdL0[16]; uniform vec4 sdL1[16]; uniform vec4 sdL2[16]; uniform vec4 sdU[16];
 float sdFootprint, sdDetail; vec3 sdDx, sdDy;

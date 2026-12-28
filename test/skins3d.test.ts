@@ -1,3 +1,5 @@
+import { CHASSIS } from '../src/shared/parts.ts';
+import { coatCode } from '../src/client/proto3d/livery.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { BoxGeometry, Group, InstancedBufferAttribute, Mesh, MeshStandardMaterial } from 'three';
@@ -27,4 +29,10 @@ test('one skin and hull stencil per mesh cover the entire batch, including separ
   assert.deepEqual([...gear.sdv.array], [LAYER.titan, 0.5, LAYER.titan, 65]);
   assert.equal(turret.sdb, undefined);
   assert.equal(gear.sdb, undefined);
+});
+
+test('every chassis has its own enamel and recognition panel combination', () => {
+  const codes = CHASSIS.map(c => coatCode(c.id));
+  assert.ok(codes.every(n => n > 0 && n <= 64));
+  assert.equal(new Set(codes).size, codes.length);
 });
