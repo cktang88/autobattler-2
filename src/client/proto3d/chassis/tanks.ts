@@ -7,7 +7,7 @@ import { weldedPlate, applique, radiator, sight } from './vehicle-fittings.ts';
 //                            team prows, team rear pods), low glacis wedge and dark engine block between them.
 //   (bastion 'fortress' lives in chassis/carriers.ts)
 //   longarm    'long'       long-gun carrier: the gun on a raised shoulder yoke far back, twin engine-nacelle
-//                            counterweight with splayed radiator fins and recoil spades at the tail, long low segmented
+//                            counterweight with shielded radiator ducts and recoil spades at the tail, a split armored
 //                            prow out to a castor pair.
 //   colossus   'titan'      multi-turret heavy tank: long central hull, two armoured side casemates over the outer tracks,
 //                            nose barbette, rear MG cupola, handrails and a ladder.
@@ -28,7 +28,7 @@ import {
   piston, recessPanel, rectP, smokeLaunchers, spareTrack, stowBox, sub, towHooks, trapP,
 } from './hs-kit.ts';
 import { facePlate, facetHull, frustumPlates, outrigger, periscopes, ringSeat, sensorMast, spade, trussRun } from './hs-kit-vehicles.ts';
-import { Bld, mtx, strutGeo } from '../geo.ts';
+import { Bld, mtx } from '../geo.ts';
 
 const sc = (p: P2[], kx: number, kz: number): P2[] => p.map(([x, z]) => [x * kx, z * kz]);
 const biggest = (ms: MountSpec[]) => ms.reduce<MountSpec | undefined>((a, m) => (!a || m.r > a.r ? m : a), undefined);
@@ -179,11 +179,8 @@ function warden(c: ChassisCtx): ChassisOut {
 
 // ---------------------------------------------------------------------------------------------------------------------
 function longarm(c: ChassisCtx): ChassisOut {
-  // Long-gun CARRIER: one huge gun set far back on a raised shoulder yoke, balanced by a heavy engine COUNTERWEIGHT
-  // behind it with radiator fins splayed out like a tail, recoil spades on rams at the very back, and a long, low,
-  // segmented prow running out ahead under the barrel to a castor pair. From above: a long thin spine, the gun disc
-  // two thirds back, a wide finned block at the tail. Assembly: dark keel and spine beam show in the gaps between the
-  // three prow segments (team / light / team), light yoke cheeks either side of the dark pedestal with rams in the gap.
+  // Rear turret race and a low armored cab ride on continuous longitudinal
+  // members. The front steering axle stays visible below the split prow.
   const { b, kit, L, W, S, stance } = c;
   const kx = L / 3, kz = W, k = Math.min(kx, kz);
   const fine = fineFor(S);
@@ -191,31 +188,40 @@ function longarm(c: ChassisCtx): ChassisOut {
   const y0 = stance.y0, yt = Math.max(stance.yt, y0 + 0.12 * k);
   const main = biggest(c.mounts);
   const mx = main?.x ?? X(-0.51), R = main?.r ?? 0.4 * k;
-  const seatY = yt + 0.17 * k;
-  const G = 0.04 * k;
+  const seatY = yt + 0.47 * k;
   // ---- keel: dark structure from the tail to the castor fork, a steel spine beam along the top of it
   block(b, kit.mech, X(-0.4), y0, 0, X(2.2), Z(0.44), yt - y0 + 0.02 * k, { ch: 0.06 * k, bev: 0.02 * k, top: [0.98, 0.9] });
   b.cylb(kit.joint, 0.035 * k, X(1.9), 0.008 * k, [X(-0.4), yt - 0.02 * k, 0], 'x', 8);
-  // ---- long low prow: three segments (team / light / team) on shadow gaps, stepping down to the nose
-  const pro: [number, number, number, number, number, MatLike, MatLike][] = [
-    // x0, x1, y bottom, y top, width, body, cap
-    [X(-0.06), X(0.5), y0 + 0.02 * k, yt + 0.07 * k, Z(0.5), kit.armor, kit.shell],
-    [X(0.5) + G, X(1.0), yt - 0.14 * k, yt + 0.04 * k, Z(0.44), kit.shell, kit.armor2],
-    [X(1.0) + G, X(1.52), yt - 0.12 * k, yt + 0.0 * k, Z(0.38), kit.armor, kit.shell],
-  ];
-  pro.forEach(([x0, x1, yb, ytp, w, mat, cap], i) => {
-    const l = x1 - x0, nose = i === 2;
-    block(b, mat, (x0 + x1) / 2, yb, 0, l, w, ytp - yb, { top: nose ? [0.55, 0.78] : [0.92, 0.84], shift: [nose ? -l * 0.2 : 0, 0], ch: 0.06 * k, bev: 0.02 * k });
-    block(b, cap, (x0 + x1) / 2 - (nose ? l * 0.18 : 0), ytp - 0.004, 0, l * (nose ? 0.4 : 0.66), w * 0.56, 0.03 * k, { top: [0.86, 0.8], ch: 0.03 * k, bev: 0.01 * k });
+  const datum: V3 = [0,yt,0];
+  weldedPlate(b,kit.mech,datum,[kx,k,kz],[
+    [-1.421,-.091,.169,.275],[-1.008,-.131,.24,.363],[.192,-.129,.184,.331],
+    [.872,-.098,.108,.286],[1.377,-.079,.073,.179],[1.52,-.012,.031,.117],
+  ]);
+  // A sloping bow sweeps from the lower glacis into the barbette.
+  weldedPlate(b,kit.armor,datum,[kx,k,kz],[
+    [-1.212,.013,.194,.271],[-.843,-.031,.393,.391],[-.232,-.049,.408,.378],
+    [.168,-.044,.362,.353],[.49,.015,.302,.321],[.978,.024,.154,.263],
+    [1.396,.018,.107,.181],[1.549,.002,.052,.132],
+  ]);
+  both(s => {
+    const S: V3 = [kx,k,s*kz];
+    // Linked cheek armor covers the upper receiver, leaving a service slot
+    // above the recoil slide. The lower shoe wraps the nose axle.
+    weldedPlate(b,kit.armor2,datum,S,[
+      [-.216,.167,.383,.093,.279],[.084,.117,.402,.127,.283],
+      [.418,.106,.361,.116,.255],[.739,.082,.248,.133,.209],
+      [1.17,.057,.187,.103,.21],[1.448,.071,.105,.056,.178],
+    ]);
+    weldedPlate(b,kit.armor,datum,S,[
+      [.787,.021,.099,.045,.264],[1.022,.022,.171,.086,.261],
+      [1.201,.007,.176,.078,.257],[1.436,-.054,.055,.049,.213],
+    ]);
+    recessPanel(b,kit,frame([X(.304),yt+.383*k,s*Z(.269)],[.161,1,0]),
+      X(.32),Z(.094),.023*k,{slats:4,frame:kit.armor2});
+    b.box(kit.lamp,.029*k,.033*k,Z(.065),X(1.468),yt+.039*k,s*Z(.178),.006*k);
   });
-  // castor fork over the nose wheels, lamps and a glow bar in the nose
-  block(b, kit.mech, X(1.14), yt - 0.18 * k, 0, X(0.22), Z(0.34), 0.08 * k, { ch: 0.03 * k, bev: 0.01 * k });
-  both((s) => b.box(kit.lamp, 0.02 * k, 0.035 * k, 0.07 * k, X(1.53), yt - 0.07 * k, s * Z(0.11), 0.008 * k));
-  pbox(b, kit.glow, 0.24 * kx, 0.014 * k, 0.018 * k, X(0.76), yt + 0.045 * k, 0);
-  // driver's pod on the left of the first segment: dark box with a visor
-  const cx = X(0.3), cz = -Z(0.17);
-  b.g(bevBox(0.2 * k, 0.07 * k, Z(0.13), 0.012 * k), kit.armor2, mtx([cx, yt + 0.105 * k, cz]));
-  b.g(bevBox(0.02 * k, 0.03 * k, Z(0.1), 0.004 * k), kit.glass, mtx([cx + 0.1 * k, yt + 0.11 * k, cz]));
+  block(b,kit.mech,X(1.14),yt-.18*k,0,X(.22),Z(.34),.162*k,{ch:.03*k,bev:.01*k});
+  sight(b,kit,[X(.767),yt+.192*k,-Z(.074)],.203*k,kit.armor2);
   // Longitudinal recoil rails connect the pedestal to the nose fork. Each has a short exposed chrome slide.
   both((s) => {
     const z = s * Z(0.264);
@@ -226,15 +232,24 @@ function longarm(c: ChassisCtx): ChassisOut {
       block(b, kit.armor2, X(j), yt - 0.13 * k, z * (1 - j * 0.126), X(l), Z(0.15), 0.197 * k, { top: [0.67, 0.8], shift: [-0.02 * kx, 0], ch: 0.032 * k });
     }
   });
-  // barrel rest: A-frame on the middle segment with a hazard cradle
-  const tx = X(0.86), tb = yt + 0.04 * k, th = 0.16 * k;
-  both((s) => b.g(strutGeo([tx - 0.07 * k, tb, s * Z(0.12)], [tx, tb + th, s * Z(0.05)], 0.014 * k, 0.012 * k, 5), kit.joint));
-  b.g(new THREE.BoxGeometry(0.05 * k, 0.025 * k, Z(0.15)), kit.hazard, mtx([tx, tb + th, 0]));
+  // Folding travel lock under the tube, clear of the turret sweep.
+  both(s => {
+    b.strut(kit.joint,[X(.806),yt+.194*k,s*Z(.146)],
+      [X(1.077),yt+.249*k,s*Z(.073)],.026*k,.019*k,10);
+  });
+  block(b,kit.mech,X(1.077),yt+.232*k,0,X(.083),Z(.177),.042*k,{ch:.014*k});
   // ---- gun shoulder: dark pedestal, light yoke cheeks over the tracks, rams in the gaps between them
   const shL = 2 * R * 0.95;
   block(b, kit.armor2, mx, yt - 0.06 * k, 0, shL * 0.9, Z(0.42), seatY - yt + 0.03 * k, { top: [0.8, 0.84], ch: 0.1 * k, bev: 0.02 * k });
   both((s) => {
-    block(b, kit.shell, mx, yt - 0.1 * k, s * Z(0.37), shL, Z(0.2), seatY - yt + 0.07 * k, { top: [0.8, 0.7], shift: [0, -s * Z(0.02)], ch: 0.06 * k, bev: 0.025 * k });
+    weldedPlate(b,kit.armor,[mx,yt,0],[shL,k,s*kz],[
+      [-.563,.014,.221,.051,.37],[-.427,-.048,.367,.107,.383],
+      [-.227,-.063,.426,.129,.373],[.185,-.044,.411,.126,.379],
+      [.407,.024,.318,.113,.362],[.582,.043,.187,.073,.307],
+    ]);
+    const keeper = frame([mx,yt+.259*k,s*Z(.492)],[0,.24,s]);
+    armorPlate(b,kit,kit.armor2,keeper,trapP(shL*.62,.173*k,.12*k,.029*k),.028*k,
+      {standoff:.009*k,gap:.013*k});
     // Exposed transverse recoil lock and outer keeper.
     b.cylb(kit.mech, 0.107 * k, 0.12 * k, 0.01 * k, [mx, yt + 0.033 * k, s * Z(0.4)], s > 0 ? 'z' : '-z', 14);
     b.cyl(kit.joint, 0.081 * k, 0.066 * k, 0.029 * k, [mx, yt + 0.033 * k, s * Z(0.515)], s > 0 ? 'z' : '-z', 12);
@@ -253,13 +268,13 @@ function longarm(c: ChassisCtx): ChassisOut {
   both((s) => {
     block(b, kit.armor, cwC - 0.02 * kx, yt - 0.14 * k, s * nz, cwL, nw, cwT - yt + 0.14 * k, { top: [0.84, 0.78], shift: [-0.04 * kx, s * Z(0.01)], ch: 0.07 * k, bev: 0.025 * k, bot: 0.03 * k });
     block(b, kit.shell, cwC - 0.06 * kx, cwT - 0.005, s * nz, cwL * 0.5, nw * 0.6, 0.04 * k, { top: [0.82, 0.8], ch: 0.03 * k, bev: 0.012 * k });
-    const nF = 3;
-    for (let i = 0; i < nF; i++) {
-      const fx = cwX0 - cwL * (0.18 + (0.62 * i) / (nF - 1)), fl = Z(0.16) + i * 0.035 * k, z0 = nz + nw * 0.42;
-      pbox(b, kit.mech, 0.03 * k, 0.2 * k, fl, fx, yt + 0.06 * k, s * (z0 + fl / 2), [0, s * 0.14, 0]);
-      pbox(b, kit.glow, 0.032 * k, 0.012 * k, fl * 0.6, fx, yt + 0.165 * k, s * (z0 + fl * 0.55), [0, s * 0.14, 0]);
-    }
-    b.cylb(kit.joint, 0.018 * k, cwL * 0.75, 0.004 * k, [cwX0 - cwL * 0.1, yt + 0.1 * k, s * (nz + nw * 0.45)], '-x', 6);
+    // Recess the radiator behind a sloped side intake, clear of the spades.
+    weldedPlate(b,kit.armor2,[cwC,yt,0],[cwL,k,s*kz],[
+      [-.65,.068,.237,.06,.486],[-.433,.032,.349,.092,.503],
+      [.162,.057,.358,.09,.49],[.483,.11,.302,.047,.463],
+    ]);
+    recessPanel(b,kit,frame([cwC-.132*cwL,yt+.227*k,s*Z(.581)],[0,.254,s]),
+      cwL*.546,.184*k,.038*k,{slats:5,frame:kit.mech});
     exhaustBox(b, kit, frame([cwX1 + 0.05 * kx, cwT - 0.03 * k, s * nz], [0, 1, 0], [-1, 0, 0]), 0.035 * k, false);
   });
   antenna(b, kit, cwX0 - 0.1 * kx, cwT, -nz, 0.7 * k, 0.008 * k, [-0.15, 0, 0]);
@@ -277,7 +292,7 @@ function longarm(c: ChassisCtx): ChassisOut {
     if (x > cwX1 && x < cwX0 && Math.abs(az - nz) < nw / 2) return cwT;
     if (x > cwX1 && x < cwX0 && az < Z(0.25)) return yt + 0.05 * k;
     if (Math.abs(x - mx) < shL / 2 && az < Z(0.47)) return seatY;
-    for (const [x0, x1, , ytp, w] of pro) if (x >= x0 && x <= x1 && az < w / 2) return ytp;
+    if (x > 0 && x < X(1.5) && az < Z(.22)) return yt + k * (.372 - .212 * x / kx);
     return Math.abs(x) <= X(1.5) && az < Z(0.25) ? yt : -1;
   };
   return {
