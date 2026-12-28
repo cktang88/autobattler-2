@@ -7,21 +7,21 @@ import { mantle } from './capital.ts';
 //   superfortress  size 5 jet: a vast straight tapered wing, a fat fuselage with a framed greenhouse nose and a
 //                  stepped flight deck, six pusher nacelles burning out of the trailing edge plus twin jet pods
 //                  outboard, an H-tail; belly and wing-root bays, waist gun blisters on top of the wing
-//   dreadnought    size 5 grav airship: twin rib-framed gasbags with cruciform tail fins and big rear ducted
-//                  propulsors, an armoured keel between them carrying the bow gun, a bridge castle and the bays (bombs
-//                  drop from under the keel, guns ride the deck), gun blisters on top of the bags, grav pods under both
+//   dreadnought    size 5 grav airship: split bow, open gun race, four armoured fan nacelles,
+//                  stepped conning tower and a suspended keel with four ordnance stations.
 //
 // Bombs (resupply weapons) always hang from the belly / keel at their mount point; defensive guns sit in blisters
 // (collars) where the mount table puts them. Frame and conventions as chassis/air.ts.
 
-import type { V3 } from '../geo.ts';
+import { geoDetail, type V3 } from '../geo.ts';
 import { registerChassis, type ChassisCtx, type MountSpec, type Seat } from './registry.ts';
+import { handrail } from './hs-kit.ts';
 import { block, collar, stationHull } from './shapes.ts';
 import { type AirOut, type Lift } from '../mobility/air.ts';
 import { at, hang, load, out, over } from './air.ts';
 import {
-  Fuse, louvres, wingSkin, intake, SEC_BOX, SEC_ROUND, aeroFin, aeroWing, bladeAntenna, bx, canopy, fuselage, gearDoors, mirrorSt, nacelle, overSkin,
-  panelBreak, pitot, ribbon, sides, skinPanel, soot, spinePanel, type Station,
+  Fuse, louvres, wingSkin, SEC_BOX, SEC_ROUND, aeroFin, aeroWing, bladeAntenna, bx, canopy, fuselage, gearDoors, mirrorSt, nacelle, overSkin,
+  panelBreak, pitot, ribbon, sides, soot, spinePanel, type Station,
 } from './aero-kit.ts';
 
 /** open bomb-bay doors hanging down both sides of a bay slot (x0..x1 along the belly at height y, half width w) */
@@ -245,122 +245,133 @@ function superfortress(c: ChassisCtx): AirOut {
 // =====================================================================================================================
 function dreadnought(c: ChassisCtx): AirOut {
   const { b, kit } = c;
-  const Y = c.stance.y0, cy = Y + 0.55;
-  const BZ = 1.44; // gasbag centrelines (mount table: blisters at z = +-0.3 W)
-  // gasbag stations: ogive nose, long parallel body, tapered tail (12-sided-ish faceted envelope)
-  const gs: [number, number, number, number][] = [
-    [3.92, cy + 0.12, 0.05, 0.05], [3.75, cy + 0.12, 0.4, 0.4], [3.35, cy + 0.12, 0.66, 0.65], [2.6, cy + 0.12, 0.8, 0.78], [0.5, cy + 0.12, 0.84, 0.82],
-    [-1.6, cy + 0.12, 0.8, 0.78], [-2.8, cy + 0.12, 0.62, 0.6], [-3.55, cy + 0.12, 0.34, 0.33], [-3.85, cy + 0.12, 0.08, 0.08],
-  ];
-  const ENV = { kw: 0.4, lw: 0.82, ly: -0.66, chy: 0.0, sh: 0.86, shy: 0.6, tw: 0.42 };
+  const cy = c.stance.y0 + .55;
   const lift: Lift[] = [];
-  for (const s of [-1, 1] as const) {
-    const z = s * BZ;
-    const G = new Fuse(gs, z, ENV);
-    // envelope in light shell grey, the nose cap and tail cone in the muted team colour, dark rib frames
-    fuselage(b, kit.shell, G);
-    overSkin(b, kit.armor, G, 3.92, 3.38, 0.006);
-    overSkin(b, kit.armor, G, -3.0, -3.85, 0.006);
-    // Armoured beaks curve inward around the bow mount. Two long raised
-    // strakes turn the rounded pressure tanks into a split warship prow.
-    mantle(b,kit.armor,[[-0.28,0.52,1.8,0.33,0.39],[1.52,0.69,1.91,0.41,0.41],
-      [2.76,0.68,1.77,0.53,0.59],[3.72,0.44,1.47,0.43,0.49],[4.46,0.18,1.29,0.18,0.26]],1,cy,s);
-    mantle(b,kit.shell,[[1.87,0.94,1.91,0.17,0.32],[2.51,1.1,1.79,0.22,0.41],
-      [3.46,0.79,1.49,0.2,0.34],[4.32,0.32,1.26,0.13,0.19]],1,cy,s);
-    mantle(b,kit.armor2,[[2.01,0.08,2.05,0.3,0.27],[3.08,-0.06,1.98,0.43,0.34],
-      [4.02,-0.15,1.53,0.32,0.26],[4.55,0.02,1.29,0.13,0.18]],1,cy,s);
-    b.strut(kit.joint,[2.79,cy+0.31,s*2.24],[3.54,cy+0.23,s*2.1],0.095,0.095,12);
-    b.strut(kit.steel,[3.5,cy+0.24,s*2.1],[4.3,cy+0.14,s*1.49],0.071,0.063,10);
-    mantle(b,kit.armor,[[-3.91,0.34,1.68,0.21,0.2],[-2.34,0.67,1.9,0.49,0.43],
-      [-1.84,0.62,1.92,0.53,0.46],[-0.41,0.42,1.85,0.36,0.39]],1,cy,s);
-    // dorsal catwalk with handrail posts, a team band behind the nose cap
-    ribbon(b, kit.mech, G.xs(2.8, -2.8).map((x) => [x, G.top(x) + 0.01, z] as V3), 0.09, 0.09, 0.006);
-    for (const x of [2.4, 1.2, 0, -1.2, -2.4]) bx(b, kit.joint, 0.02, 0.06, 0.02, x, G.top(x) + 0.04, z + 0.1);
-    // Independent pressure cells with structural bands. The outer truss carries a
-    // longitudinal service gallery, condenser banks and a pair of outrigger jets.
-    for (const x of [2.68, 1.34, 0, -1.34, -2.68]) {
-      overSkin(b, kit.joint, G, x + 0.08, x - 0.08, 0.031);
-      overSkin(b, kit.armor2, G, x + 0.046, x - 0.046, 0.048);
+  const fine = geoDetail() >= 1;
+  const keel = cy - .45, deck = cy + .34;
+  // The centre box ends beneath the bow bearing. Nothing spans the
+  // opening ahead of it, even with the main gun turned broadside.
+  stationHull(b,kit.armor2,[
+    [-3.92,.33,cy-.16,cy,cy+.17,.81],[-3.48,.98,cy-.35,cy,cy+.28,.85],
+    [-2.32,1.22,keel,cy,deck,.9],[1.22,1.17,keel,cy,deck,.88],
+    [1.88,.83,keel,cy,cy+.199,.91],[2.83,.662,keel,cy,cy+.198,.91],
+    [3.04,.48,cy-.29,cy,cy+.086,.95],
+  ]);
+  block(b,kit.mech,2.372,cy+.038,0,1.254,1.245,.257,{ ch:.26, top:[.83,.88] });
+  b.cylb(kit.metal,.545,.11,.018,[2.4,cy+.274,0],'y',32);
+  for (const s of [-1,1] as const) {
+    const P = (x:number,y:number,z:number): V3 => [x,cy+y,s*z];
+    // x, inner edge, outer chine, roof, belly. Long planar facets keep
+    // the tips sharp, with a vertical inboard blast wall along the trench.
+    type Section = [number,number,number,number,number];
+    const profile: Section[] = [
+      [-4.13,1.92,2.02,.082,-.075],[-3.57,1.31,2.168,.181,-.149],
+      [-2.91,.62,2.131,.271,-.251],[-1.53,.52,1.927,.33,-.313],
+      [-.87,.643,1.456,.361,-.387],[-.27,.72,1.615,.405,-.39],
+      [.77,.759,1.55,.399,-.386],[1.12,.718,1.442,.361,-.359],
+      [1.796,.659,1.282,.31,-.329],[2.89,.586,.994,.244,-.259],
+      [3.796,.443,.732,.128,-.169],[4.442,.354,.396,.014,-.033],
+    ];
+    const section = ([x,i,o,t,d]:Section, e=0):V3[] => {
+      const w = o-i, h = t-d;
+      return [P(x,d,i+w*.09),P(x,d,o-w*.27),P(x,d+h*.43,o+e),
+        P(x,d+h*.724,o+e),P(x,t+e,o-w*.236),P(x,t+e,i+w*.105),
+        P(x,t-h*.12,i-e),P(x,d+h*.19,i-e)];
+    };
+    b.loft(kit.armor2, profile.map(a => section(a)));
+    for (let i=1; i<profile.length; i++) {
+      const a = profile[i-1], u = profile[i];
+      const interp = (t:number) => a.map((v,j) => v+(u[j]-v)*t) as Section;
+      // Narrow gaps expose the compression frame between plate sections.
+      b.loft(kit.armor,[section(interp(.012),.016),section(interp(.986),.016)]);
+      if (fine && i>=4 && i<=9) {
+        const [x,inner,outer,top] = interp(.15);
+        for (const f of [.194,.657]) b.cyl(kit.joint,.014,.013,.011,[x,cy+top+.015,s*(inner+(outer-inner)*f)],'y',6);
+      }
     }
-    for (const x of [2.01, 0.67, -0.67, -2.01]) {
-      skinPanel(b, kit.armor, G, x + 0.55, x - 0.55, s > 0 ? 3 : 6, s > 0 ? 4 : 7, 0.014, 0.04);
-      const ry = G.top(x) - 0.217;
-      block(b, kit.armor2, x, ry - 0.152, z + s * 0.57, 1.086, 0.374, 0.247, { top: [0.836, 0.834], shift: [-0.068, 0] });
-      louvres(b, kit, x - 0.091, ry + 0.095, z + s * 0.57, 0.617, 0.246, 8);
+    // Recessed deck raceways leading from the magazines to the bearing.
+    b.strut(kit.mech,P(1.183,.295,.723),P(2.902,.181,.547),.078,.047,8);
+    b.strut(kit.joint,P(1.193,.327,.667),P(2.915,.205,.515),.034,.023,10);
+    b.box(kit.lamp,.066,.023,.042,...P(.742,.083,1.553),.005);
+    block(b,kit.armor2,.086,cy+.371,s*1.145,.81,.349,.084,{ch:.067,bev:.016});
+    louvres(b,kit,.095,cy+.453,s*1.145,.613,.245,8);
+    if (fine) {
+      handrail(b,kit,[P(-1.343,.516,.797),P(-.947,.528,.814),P(-.441,.552,.882),P(.177,.552,.895)],.009,.187);
+      for (const x of [-.64,.64]) block(b,kit.panel,x,deck-.034,s*.48,.87,.765,.069,{ch:.11,bev:.011});
     }
-    const gallery = new Fuse([[3.214, cy + 0.093, 0.107, 0.104], [2.734, cy + 0.122, 0.203, 0.182], [-2.418, cy + 0.105, 0.222, 0.18], [-2.93, cy + 0.043, 0.096, 0.121]], z + s * 0.74, SEC_BOX);
-    fuselage(b, kit.armor2, gallery);
-    intake(b, kit, 3.324, cy + 0.122, z + s * 0.74, 0.265, 0.272, 0.591);
-    for (const x of [2.68, 1.34, 0, -1.34, -2.64]) {
-      overSkin(b, kit.joint, gallery, x + 0.079, x - 0.079, 0.028);
-      b.strut(kit.joint, [x, gallery.top(x), z + s * 0.782], [x, G.top(x) - 0.1, z + s * 0.51], 0.053, 0.041, 8);
+    for (const x of [-.64,.64]) {
+      const z = s*.48;
+      if (c.mounts.some(m => m.mod.resupply && Math.hypot(x-m.x,z-m.z)<.2)) {
+        bayDoors(c,x+.548,x-.548,keel+.003,.347,z);
+      } else gearDoors(b,kit,x,keel,z,1.106,.738,kit.armor2);
     }
-    // cruciform tail fins on the bag
-    const tx = -2.95;
-    aeroFin(b, kit, [[tx + 0.2, G.top(tx) - 0.08, z, 0.95, 0.06], [tx - 0.55, G.top(tx) + 0.55, z, 0.5, 0.035]], { rudder: [0.15, 0.9], band: [0.45, 0.7], beacon: 0.04 });
-    aeroFin(b, kit, [[tx + 0.2, G.bot(tx) + 0.08, z, 0.95, 0.06], [tx - 0.4, G.bot(tx) - 0.4, z, 0.5, 0.035]], { rudder: [0.15, 0.9] });
-    aeroWing(b, kit, [[tx + 0.2, G.cy(tx), z + s * 0.5, 0.95, 0.06], [tx - 0.55, G.cy(tx), z + s * 1.05, 0.5, 0.035]], { mat: kit.armor, flaps: [[BZ + 0.55, BZ + 1.0]] });
-    // engine gondolas under the bag on dark struts, nose lamp
-    for (const x of [1.6, -1.2]) {
-      const gy = G.bot(x) + 0.02;
-      b.strut(kit.mech, [x + 0.1, gy, z + s * 0.38], [x + 0.1, gy - 0.12, z + s * 0.55], 0.03, 0.03, 4);
-      b.strut(kit.mech, [x - 0.15, gy, z + s * 0.38], [x - 0.15, gy - 0.12, z + s * 0.55], 0.03, 0.03, 4);
-      const N = nacelle(b, kit, x + 0.36, x - 0.36, gy - 0.12, z + s * 0.62, 0.12, { mat: kit.armor2, band: null });
-      void N;
-      b.cyl(kit.hot, 0.08, 0.06, 0.02, [x - 0.37, gy - 0.12, z + s * 0.62], '-x', 10);
+
+    // Staggered pairs of axial fans. The skin stops at the duct plane;
+    // the animated impeller and aft nozzle share its exact centreline.
+    for (const outer of [false,true]) {
+      const x = outer ? -1.266 : -1.713, tail = outer ? -3.198 : -3.58;
+      const y = cy + (outer ? .483 : .559), z = s*(outer ? 1.894 : .987);
+      const r = outer ? .442 : .394;
+      const engine = new Fuse([[x-.06,y,r*.957,r*.955],[x-.298,y,r,r],[tail+.515,y,r*.967,r*.978],
+        [tail+.227,y,r*.855,r*.852],[tail,y,r*.748,r*.746]],z,SEC_ROUND);
+      fuselage(b,kit.armor,engine);
+      overSkin(b,kit.metal,engine,tail+.369,tail,.012);
+      panelBreak(b,kit,engine,x-.406,.037,kit.joint);
+      panelBreak(b,kit,engine,tail+.61,.031,kit.armor2);
+      spinePanel(b,kit.armor2,engine,x-.404,tail+.63,.007,.018);
+      if (fine) louvres(b,kit,(x+tail)/2+.135,engine.top((x+tail)/2)+.021,z,.382,.184,6);
+      b.cyl(kit.mech,r*.825,r*.815,.028,[x-.036,y,z],'-x',24);
+      lift.push({kind:'duct',p:[x,y,z],r:r*.749,blades:16,dir:s,tilt:Math.PI/2});
+      // Recess the flame holder inside the convergent shroud. Its edge
+      // masks the core at grazing angles, leaving the exhaust visible aft.
+      b.lathe(kit.metal,[[r*.794,0],[r*.863,.085],[r*.723,.278],[r*.655,.278],[r*.74,.092]],
+        [tail+.013,y,z],'-x',20);
+      lift.push({kind:'jet',p:[tail-.137,y,z],r:r*.724,len:.189});
     }
-    bx(b, kit.lamp, 0.03, 0.06, 0.06, 3.92, cy + 0.12, z);
-    bx(b, s < 0 ? kit.accent : kit.glow, 0.06, 0.035, 0.035, 2.6, G.top(2.6) - 0.05, z + s * 0.62);
-    // big ducted propulsor astern, grav pods under the bag (more when loaded)
-    lift.push({ kind: 'duct', p: [-3.95, cy + 0.12, z], r: 0.36, blades: 7, dir: s, tilt: Math.PI / 2 });
-    for (const x of load(c) > 0.85 ? [2.6, 0.9, -0.8, -2.4] : [2.4, 0, -2.4]) lift.push({ kind: 'grav', p: [x, G.bot(x) - 0.12, z], r: 0.3, len: 0.24, dir: s });
+    block(b,kit.armor2,-2.24,cy+.174,s*1.44,1.021,.554,.547,{ch:.137,top:[.67,.57]});
+    // Independent ventral lift discs leave both bomb wells clear.
+    for (const x of load(c)>.85 ? [-2.47,-1.49,-.23,.996,1.883] : [-2.47,-.67,.624,1.883]) {
+      const z = x>1.3 ? .954 : x< -1 ? 1.265 : 1.124;
+      const y = x>1.3 ? -.313 : x< -1 ? -.259 : -.364;
+      const r = x>1.3 ? .177 : .261;
+      b.cylb(kit.metal,r*1.118,.214,.02,P(x,y-.046,z),'y',18);
+      lift.push({kind:'grav', p:P(x,y-.087,z),r,len:.21,dir:s});
+    }
   }
-  // armoured keel between the bags: ram bow, flat gun deck, belly with the bay well
-  const ky0 = cy - 0.5, ky1 = cy - 0.12, ky2 = cy + 0.22;
-  stationHull(b, kit.armor, [
-    [4.0, 0.12, ky0 + 0.22, ky1 + 0.05, ky2 - 0.12, 0.6], [3.6, 0.42, ky0 + 0.06, ky1, ky2, 0.8], [2.8, 0.56, ky0, ky1, ky2, 0.88],
-    [-2.8, 0.56, ky0, ky1, ky2, 0.88], [-3.5, 0.44, ky0 + 0.1, ky1, ky2 - 0.04, 0.8], [-3.9, 0.2, ky0 + 0.24, ky1 + 0.04, ky2 - 0.1, 0.6],
-  ], 0, 0.82);
-  // deck plating in shell grey with dark plank seams, armour belts along both sides
-  b.box(kit.shell, 6.2, 0.04, 0.86, 0.2, ky2 + 0.015, 0, 0.012);
-  for (const x of [2.4, 1.4, 0.4, -0.6, -1.6]) bx(b, kit.mech, 0.02, 0.008, 0.84, x, ky2 + 0.037, 0);
-  for (const s of [-1, 1]) {
-    b.box(kit.mech, 6.0, 0.08, 0.04, 0.0, ky1 - 0.02, s * 0.57, 0.01);
-    // trussed girders from the keel out to the bags
-    for (const x of [2.9, 1.3, -0.6, -2.3]) {
-      b.box(kit.armor2, 0.12, 0.1, BZ - 0.75, x, cy - 0.05, s * (0.55 + (BZ - 0.75) / 2), 0.015);
-      b.strut(kit.joint, [x, cy - 0.1, s * 0.56], [x, cy + 0.2, s * (BZ - 0.75)], 0.012, 0.012, 4);
+  // Stepped bridge with raked glazing with pressure frames and a sensor mast.
+  block(b,kit.armor,-1.961,cy+.269,0,1.969,1.359,.451,{ch:.231,shift:[-.057,0],top:[.919,.857]});
+  block(b,kit.mech,-2.014,cy+.706,0,1.75,1.137,.168,{ch:.218,top:[.913,.918]});
+  block(b,kit.armor,-2.02,cy+.867,0,1.718,1.122,.175,{ch:.204,top:[.779,.733]});
+  block(b,kit.mech,-2.272,cy+1.03,0,.564,.486,.104,{ch:.092,bev:.017});
+  for (const s of [-1,1] as const) {
+    for (const z of [.082,.245]) {
+      b.box(kit.glass,.021,.119,.137,-1.167,cy+.788,s*z,.006,[0,0,.46]);
+      if (fine) b.box(kit.joint,.027,.174,.011,-1.167,cy+.788,s*(z+.078),.003,[0,0,.46]);
+    }
+    b.strut(kit.joint,[-2.196,cy+1.1,s*.163],[-2.227,cy+1.49,s*.163],.023,.007,8);
+    if (fine) for (const x of [-2.594,-2.363,-2.132,-1.901,-1.67,-1.439]) {
+      b.strut(kit.joint,[x,cy+.719,s*.568],[x-.012,cy+.875,s*.524],.016,.016,5);
     }
   }
-  // bay well under the keel (doors open)
-  bayDoors(c, 1.1, -1.1, ky0 + 0.01, 0.36);
-  // bridge castle aft: stepped faceted block, framed glazed band, mast with radar bar and beacon
-  const bx0 = -2.4;
-  const T = new Fuse([[bx0 + 0.45, ky2 + 0.25, 0.25, 0.3], [bx0 + 0.3, ky2 + 0.3, 0.3, 0.36], [bx0 - 0.45, ky2 + 0.28, 0.28, 0.34]], 0, SEC_BOX);
-  fuselage(b, kit.armor2, T);
-  bx(b, kit.glass, 0.08, 0.08, 0.5, bx0 + 0.45, ky2 + 0.36, 0, [0, 0, -0.3]);
-  b.box(kit.shell, 0.5, 0.18, 0.4, bx0 - 0.06, ky2 + 0.66, 0, 0.02);
-  bx(b, kit.glass, 0.04, 0.05, 0.3, bx0 + 0.2, ky2 + 0.68, 0);
-  b.strut(kit.joint, [bx0 - 0.1, ky2 + 0.72, 0], [bx0 - 0.14, ky2 + 1.05, 0], 0.02, 0.012, 6);
-  b.box(kit.armor, 0.137, 0.194, 0.744, bx0 - 0.13, ky2 + 0.92, 0, 0.027);
-  bx(b, kit.mech, 0.018, 0.134, 0.644, bx0 - 0.058, ky2 + 0.92, 0);
-  for (const s of [-1, 1]) {
-    b.strut(kit.joint, [bx0, ky2 + 0.396, s * 0.273], [bx0 - 0.166, ky2 + 1.227, s * 0.279], 0.033, 0.009, 6);
-  }
-  bx(b, kit.lamp, 0.04, 0.04, 0.04, bx0 - 0.14, ky2 + 1.07, 0);
-  bladeAntenna(b, kit, bx0 - 0.3, ky2 + 0.75, 0.15, 0.12);
-  return out(cy + 1.2, lift, (m: MountSpec): Seat => {
-    if (m.mod.resupply) return hang(c, m, ky0 + 0.02, 0.55);
-    if (Math.abs(m.z) > 1) {
-      // gun blisters on top of the gasbags
-      const G = new Fuse(gs, Math.sign(m.z) * BZ, ENV);
-      const y = G.top(m.x) + 0.02;
-      collar(b, kit, m.x, y, m.z, m.r, y - 0.1, 14);
-      return { y, socket: true };
+  b.cylb(kit.joint,.142,.086,.015,[-1.731,cy+1.029,0],'y',16);
+  block(b,kit.armor2,-3.196,cy+.226,0,.661,.751,.098,{ch:.058});
+  louvres(b,kit,-3.196,cy+.324,0,.58,.682,7);
+  return out(cy+1.49,lift,(m:MountSpec):Seat => {
+    if (m.mod.resupply) {
+      const bottom = Math.abs(m.z)>1 ? cy-.245 : keel;
+      return hang(c,m,bottom+.02,.55);
     }
-    const y = ky2 + 0.04;
-    collar(b, kit, m.x, y, m.z, m.r, y - 0.08, 16);
-    return { y, socket: true };
+    // Superfire amidships batteries over the bow rather than aiming
+    // their tubes through the main receiver when the ship fires ahead.
+    const battery = m.mod.kind==='weapon' && Math.abs(m.z)<1 && m.x<1.3;
+    const y = cy + (Math.abs(m.z)>1 ? .97 : m.x>1.3 ? .413 : battery ? (m.x>0 ? .817 : 1.079) : .47);
+    if (battery) {
+      block(b,kit.armor,m.x,deck-.01,m.z,1.016,.916,y-deck-.046,
+        {ch:.176,bev:.038,top:[.738,.816]});
+      b.cylb(kit.joint,Math.min(.354,m.r),.075,.009,[m.x,y-.077,m.z],'y',20);
+    }
+    collar(b,kit,m.x,y,m.z,m.r,cy+(Math.abs(m.z)>1 ? .692 : .287),20);
+    return {y,socket:true};
   });
 }
 
