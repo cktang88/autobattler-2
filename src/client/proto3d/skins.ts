@@ -75,10 +75,10 @@ export function pickSkin(design: Design, ch: ChassisDef, mob: MobilityDef, mods:
 }
 
 function setAttr(g: THREE.BufferGeometry, name: string, v: [number, number, number, number]): void {
-  const n = g.attributes.position.count;
-  const a = new Float32Array(n * 4);
-  for (let i = 0; i < n; i++) a.set(v, i * 4);
-  g.setAttribute(name, new THREE.BufferAttribute(a, 4));
+  // The skin and stencil each describe the whole mesh. Reuse their first
+  // vector across the entire draw (the garage is a single instance). A large
+  // divisor covers all batches without duplicating 16-32 bytes per vertex.
+  g.setAttribute(name, new THREE.InstancedBufferAttribute(new Float32Array(v), 4, false, 65535));
 }
 
 /** Write the skin attributes onto every mesh of a freshly built unit that uses the shared uber material. */
