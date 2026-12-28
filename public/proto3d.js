@@ -7972,11 +7972,11 @@ var Color = class {
    * @param {string} [colorSpace=SRGBColorSpace] - The color space.
    * @return {Color} A reference to this color.
    */
-  setHex(hex2, colorSpace = SRGBColorSpace) {
-    hex2 = Math.floor(hex2);
-    this.r = (hex2 >> 16 & 255) / 255;
-    this.g = (hex2 >> 8 & 255) / 255;
-    this.b = (hex2 & 255) / 255;
+  setHex(hex, colorSpace = SRGBColorSpace) {
+    hex = Math.floor(hex);
+    this.r = (hex >> 16 & 255) / 255;
+    this.g = (hex >> 8 & 255) / 255;
+    this.b = (hex & 255) / 255;
     ColorManagement.colorSpaceToWorking(this, colorSpace);
     return this;
   }
@@ -8081,17 +8081,17 @@ var Color = class {
           warn("Color: Unknown color model " + style);
       }
     } else if (m = /^\#([A-Fa-f\d]+)$/.exec(style)) {
-      const hex2 = m[1];
-      const size = hex2.length;
+      const hex = m[1];
+      const size = hex.length;
       if (size === 3) {
         return this.setRGB(
-          parseInt(hex2.charAt(0), 16) / 15,
-          parseInt(hex2.charAt(1), 16) / 15,
-          parseInt(hex2.charAt(2), 16) / 15,
+          parseInt(hex.charAt(0), 16) / 15,
+          parseInt(hex.charAt(1), 16) / 15,
+          parseInt(hex.charAt(2), 16) / 15,
           colorSpace
         );
       } else if (size === 6) {
-        return this.setHex(parseInt(hex2, 16), colorSpace);
+        return this.setHex(parseInt(hex, 16), colorSpace);
       } else {
         warn("Color: Invalid hex color " + style);
       }
@@ -8114,9 +8114,9 @@ var Color = class {
    * @return {Color} A reference to this color.
    */
   setColorName(style, colorSpace = SRGBColorSpace) {
-    const hex2 = _colorKeywords[style.toLowerCase()];
-    if (hex2 !== void 0) {
-      this.setHex(hex2, colorSpace);
+    const hex = _colorKeywords[style.toLowerCase()];
+    if (hex !== void 0) {
+      this.setHex(hex, colorSpace);
     } else {
       warn("Color: Unknown color " + style);
     }
@@ -20282,6 +20282,25 @@ PropertyBinding.prototype.SetterByBindingTypeAndVersioning = [
   ]
 ];
 var _controlInterpolantsResultBuffer = new Float32Array(1);
+var Uniform = class _Uniform {
+  /**
+   * Constructs a new uniform.
+   *
+   * @param {any} value - The uniform value.
+   */
+  constructor(value) {
+    this.value = value;
+  }
+  /**
+   * Returns a new uniform with copied values from this instance.
+   * If the value has a `clone()` method, the value is cloned as well.
+   *
+   * @return {Uniform} A clone of this instance.
+   */
+  clone() {
+    return new _Uniform(this.value.clone === void 0 ? this.value : this.value.clone());
+  }
+};
 var _matrix = /* @__PURE__ */ new Matrix4();
 var Raycaster = class {
   /**
@@ -33965,13 +33984,18 @@ function setSimplify(err) {
   SIMP = err;
   return was;
 }
-function simplifyGeo(g, err = SIMP) {
+function simplifyGeo(g, err = SIMP, far = false) {
   const p = g.attributes.position, n = p.count, mid = g.attributes.mid;
-  if (err <= 0 || g.index || n < 96 || n % 3 || Object.keys(g.attributes).some((k) => k !== "position" && k !== "normal" && k !== "mid")) return g;
-  const key = /* @__PURE__ */ new Map(), P = [], M = [], idx = new Uint32Array(n);
+  if (err <= 0 || g.index || n < 96 || n % 3 || !far && Object.keys(g.attributes).some((k) => k !== "position" && k !== "normal" && k !== "mid")) return g;
+  const parts = /* @__PURE__ */ new Map();
+  const P = [], M = [], idx = new Uint32Array(n);
   for (let i = 0; i < n; i++) {
     const x = p.getX(i), y = p.getY(i), z = p.getZ(i), m = mid ? mid.getX(i) : 0;
-    const k = `${Math.round(x * 1e4)},${Math.round(y * 1e4)},${Math.round(z * 1e4)},${Math.round(m * 1e3)}`;
+    const part = Math.round(m * 1e3);
+    let key = parts.get(part);
+    if (!key) parts.set(part, key = /* @__PURE__ */ new Map());
+    const X = Math.round(x * 1e4), Y = Math.round(y * 1e4), Z = Math.round(z * 1e4);
+    const k = Math.max(Math.abs(X), Math.abs(Y), Math.abs(Z)) < 65536 ? (X * 131072 + Y) * 131072 + Z : `${X},${Y},${Z}`;
     let v = key.get(k);
     if (v === void 0) {
       v = P.length / 3;
@@ -33981,9 +34005,9 @@ function simplifyGeo(g, err = SIMP) {
     }
     idx[i] = v;
   }
-  const [ix] = MeshoptSimplifier.simplify(idx, new Float32Array(P), 3, 0, err, []);
-  if (ix.length >= n * 0.97) return g;
-  const nf = ix.length / 3, fn = new Float32Array(nf * 3), faces = Array.from({ length: P.length / 3 }, () => []);
+  const [ix] = MeshoptSimplifier.simplify(idx, new Float32Array(P), 3, 0, err, far ? ["ErrorAbsolute", "Prune"] : []);
+  if (!ix.length || ix.length >= n * 0.97) return g;
+  const nf = ix.length / 3, fn = new Float32Array(nf * 3), lengths = new Float64Array(nf), faces = Array.from({ length: P.length / 3 }, () => []);
   for (let f = 0; f < nf; f++) {
     const a = ix[f * 3] * 3, b = ix[f * 3 + 1] * 3, c = ix[f * 3 + 2] * 3;
     const ux = P[b] - P[a], uy = P[b + 1] - P[a + 1], uz = P[b + 2] - P[a + 2];
@@ -33991,11 +34015,12 @@ function simplifyGeo(g, err = SIMP) {
     fn[f * 3] = uy * vz - uz * vy;
     fn[f * 3 + 1] = uz * vx - ux * vz;
     fn[f * 3 + 2] = ux * vy - uy * vx;
+    lengths[f] = Math.hypot(fn[f * 3], fn[f * 3 + 1], fn[f * 3 + 2]) || 1;
     for (let j = 0; j < 3; j++) faces[ix[f * 3 + j]].push(f);
   }
   const pos = new Float32Array(nf * 9), nor = new Float32Array(nf * 9), mids = new Float32Array(nf * 3);
   for (let f = 0; f < nf; f++) {
-    const l0 = Math.hypot(fn[f * 3], fn[f * 3 + 1], fn[f * 3 + 2]) || 1;
+    const l0 = lengths[f];
     const ax = fn[f * 3] / l0, ay = fn[f * 3 + 1] / l0, az = fn[f * 3 + 2] / l0;
     for (let j = 0; j < 3; j++) {
       const v = ix[f * 3 + j], o = (f * 3 + j) * 3;
@@ -34005,7 +34030,7 @@ function simplifyGeo(g, err = SIMP) {
       mids[f * 3 + j] = M[v];
       let sx = 0, sy = 0, sz = 0;
       for (const h of faces[v]) {
-        const bx3 = fn[h * 3], by = fn[h * 3 + 1], bz = fn[h * 3 + 2], lb = Math.hypot(bx3, by, bz) || 1;
+        const bx3 = fn[h * 3], by = fn[h * 3 + 1], bz = fn[h * 3 + 2], lb = lengths[h];
         if ((ax * bx3 + ay * by + az * bz) / lb >= CREASE) {
           sx += bx3;
           sy += by;
@@ -34022,7 +34047,7 @@ function simplifyGeo(g, err = SIMP) {
   out2.setAttribute("position", new BufferAttribute(pos, 3));
   out2.setAttribute("normal", new BufferAttribute(nor, 3));
   if (mid) out2.setAttribute("mid", new BufferAttribute(mids, 1));
-  g.dispose();
+  if (!far) g.dispose();
   return out2;
 }
 var _q = new Quaternion();
@@ -42457,6 +42482,7 @@ var SD_FRAG_DECL = (
 varying vec3 vSdP; varying vec4 vSdV; varying vec4 vSdB; varying vec3 vSdAX; varying vec3 vSdAY; varying vec3 vSdAZ;
 uniform highp sampler2DArray sdA; uniform sampler2D sdB; uniform sampler2D sdM; uniform float sdOn; uniform float sdBump;
 uniform vec4 sdL0[16]; uniform vec4 sdL1[16]; uniform vec4 sdL2[16]; uniform vec4 sdU[16];
+float sdFootprint, sdDetail; vec3 sdDx, sdDy;
 float sdCav, sdWear, sdGrime, sdMot, sdMask, sdLayer, sdRegion, sdGiant; vec3 sdGrad; vec3 sdON;
 float sdLayerFor(int mi, float wny) {
   float w = floor(vSdV.w + 0.5);
@@ -42483,33 +42509,48 @@ void sdRun(int mi, vec3 nView) {
   sdCav = 1.0; sdWear = 0.0; sdGrime = 0.0; sdMot = 0.0; sdMask = 0.0; sdGrad = vec3(0.0); sdLayer = 0.0;
   sdON = normalize(vec3(dot(nView, vSdAX), dot(nView, vSdAY), dot(nView, vSdAZ)));
   sdLayer = sdLayerFor(mi, sdON.y);
-  if (sdOn < 0.5) return;
+  // Below ~16 pixels per skin tile, seams, scuffs and stencils only add
+  // temporal noise. Fade to the clean paint before skipping the samples.
+  // Take derivatives before branching so adjacent triangles and pixels at
+  // the cutoff still select valid mip levels on every projection.
   float dens = vSdV.y > 0.001 ? vSdV.y : 0.8;
+  sdDx = dFdx(vSdP); sdDy = dFdy(vSdP);
+  sdFootprint = max(length(abs(sdDx) + abs(sdDy)) * dens, 0.00001);
+  sdDetail = sdOn * (1.0 - smoothstep(0.03125, 0.0625, sdFootprint));
+  if (sdDetail <= 0.0) return;
+  vec3 dx = sdDx * dens, dy = sdDy * dens;
   vec3 tw = pow(abs(sdON), vec3(6.0)); tw /= (tw.x + tw.y + tw.z);
   vec3 p = vSdP * dens;
   vec2 uX = p.zy + vec2(0.37, 0.11), uY = p.xz + vec2(0.71, 0.29), uZ = p.xy + vec2(0.13, 0.57);
-  vec4 aX = texture(sdA, vec3(uX, sdLayer)), aY = texture(sdA, vec3(uY, sdLayer)), aZ = texture(sdA, vec3(uZ, sdLayer));
-  vec3 bX = texture2D(sdB, uX * 0.5).rgb, bY = texture2D(sdB, uY * 0.5).rgb, bZ = texture2D(sdB, uZ * 0.5).rgb;
+  vec4 aX = textureGrad(sdA, vec3(uX, sdLayer), dx.zy, dy.zy);
+  vec4 aY = textureGrad(sdA, vec3(uY, sdLayer), dx.xz, dy.xz);
+  vec4 aZ = textureGrad(sdA, vec3(uZ, sdLayer), dx.xy, dy.xy);
+  vec3 bX = textureGrad(sdB, uX * 0.5, dx.zy * 0.5, dy.zy * 0.5).rgb;
+  vec3 bY = textureGrad(sdB, uY * 0.5, dx.xz * 0.5, dy.xz * 0.5).rgb;
+  vec3 bZ = textureGrad(sdB, uZ * 0.5, dx.xy * 0.5, dy.xy * 0.5).rgb;
   vec4 a = aX * tw.x + aY * tw.y + aZ * tw.z;
   vec3 b = bX * tw.x + bY * tw.y + bZ * tw.z;
-  sdCav = a.b / 0.75; sdMask = a.a;
-  float macro = texture2D(sdB, (vSdP.xz + vSdP.yy * vec2(0.6, -0.4)) * 0.17 + vec2(0.5, 0.2)).g;
-  sdWear = b.r; sdGrime = b.g * (0.45 + 0.9 * macro); sdMot = b.b - 0.5 + (0.35 - macro) * 0.35;
+  sdCav = mix(1.0, a.b / 0.75, sdDetail); sdMask = a.a * sdDetail;
+  vec2 drift = vec2(0.6, -0.4);
+  float macro = textureGrad(sdB, (vSdP.xz + vSdP.yy * drift) * 0.17 + vec2(0.5, 0.2),
+    (sdDx.xz + sdDx.yy * drift) * 0.17, (sdDy.xz + sdDy.yy * drift) * 0.17).g;
+  sdWear = b.r * sdDetail; sdGrime = b.g * (0.45 + 0.9 * macro) * sdDetail;
+  sdMot = (b.b - 0.5 + (0.35 - macro) * 0.35) * sdDetail;
   vec2 sX = aX.rg - 0.5, sY = aY.rg - 0.5, sZ = aZ.rg - 0.5;
   sdGrad = tw.x * vec3(0.0, sX.y, sX.x) + tw.y * vec3(sY.x, 0.0, sY.y) + tw.z * vec3(sZ.x, sZ.y, 0.0);
-  sdGrad *= sdL0[int(sdLayer)].x;
+  sdGrad *= sdL0[int(sdLayer)].x * sdDetail;
 }
 /** one glyph of the marks atlas painted on the flank (object x/y), read from the side the fragment faces */
 float sdGlyph(float cell, vec2 c, float h, float sgn) {
   float u = (vSdP.x - c.x) * sgn / (0.75 * h) + 0.5, v = (vSdP.y - c.y) / h + 0.5;
   float inb = step(0.0, u) * step(u, 1.0) * step(0.0, v) * step(v, 1.0);
-  return texture2D(sdM, vec2((cell + clamp(u, 0.01, 0.99)) / 12.0, clamp(v, 0.01, 0.99))).r * inb;
+  return textureLod(sdM, vec2((cell + clamp(u, 0.01, 0.99)) / 12.0, clamp(v, 0.01, 0.99)), 0.0).r * inb;
 }
 /** the same on the top deck, upright when seen from behind (object z across, x up the glyph) */
 float sdGlyphTop(float cell, vec2 c, float h) {
   float u = (vSdP.z - c.y) / (0.75 * h) + 0.5, v = (vSdP.x - c.x) / h + 0.5;
   float inb = step(0.0, u) * step(u, 1.0) * step(0.0, v) * step(v, 1.0);
-  return texture2D(sdM, vec2((cell + clamp(u, 0.01, 0.99)) / 12.0, clamp(v, 0.01, 0.99))).r * inb;
+  return textureLod(sdM, vec2((cell + clamp(u, 0.01, 0.99)) / 12.0, clamp(v, 0.01, 0.99)), 0.0).r * inb;
 }`
 );
 var SD_APPLY = (
@@ -42522,8 +42563,7 @@ var SD_APPLY = (
     vec4 l0 = sdL0[sl], l1 = sdL1[sl], l2 = sdL2[sl], up = sdU[int(vSdV.z + 0.5)];
     // fine detail (seams, rivets, small stencils, pits) fades out once a texel is well under a pixel, so a zoomed-out
     // battle shows clean paint instead of averaged-down grey mud; big features (masks, markings, wear on edges) stay
-    float dens = vSdV.y > 0.001 ? vSdV.y : 0.8;
-    float lod = log2(max(length(fwidth(vSdP)) * dens * 512.0, 1e-4));
+    float lod = log2(sdFootprint * 512.0);
     float fine = 1.0 - smoothstep(2.2, 4.0, lod);
     float det = sdRowDet * fine;
     float sdW = sdRowWear * up.x, sdGr = sdRowGrime * up.y;
@@ -42565,7 +42605,7 @@ var SD_APPLY = (
     wm = smoothstep(0.55, 0.8, wm);
     base = mix(base, vec3(0.36, 0.37, 0.38) * (0.8 + 0.3 * sdCav), wm * 0.6);
     sdMetal = max(wm, metalK * 0.75); sdRough = mix(mix(1.0 + gr * 0.3, l2.z, metalK), 0.55, wm);
-    if (sdOn > 0.5) {
+    if (sdDetail > 0.0) {
       // a hull number + insignia + kill tally on the flanks, the number again on the rear deck
       if (vSdB.z > 0.0 && (mi == 0 || mi == 2)) {
         float sgn = sign(sdON.z), side = smoothstep(0.6, 0.8, abs(sdON.z));
@@ -42576,7 +42616,7 @@ var SD_APPLY = (
         float gIns = sdGlyph(11.0, c - vec2(2.1 * h, 0.0), 1.15 * h, sgn) * side;
         float th = 1.12 * h, tx = c.x - 2.9 * h, top = smoothstep(0.8, 0.92, sdON.y) * (mi == 0 ? 1.0 : 0.0);
         gNum = max(gNum * side, top * max(sdGlyphTop(floor(num / 10.0), vec2(tx, -0.4 * th), th), sdGlyphTop(mod(num, 10.0), vec2(tx, 0.4 * th), th)));
-        float keep = 1.0 - 0.75 * smoothstep(0.3, 0.6, wearSrc);
+        float keep = sdDetail * (1.0 - 0.75 * smoothstep(0.3, 0.6, wearSrc));
         base = mix(base, mi == 2 ? vec3(0.026) : vec3(0.88, 0.87, 0.82), max(gNum, gTally) * keep * 0.54);
         base = mix(base, sdAccent, gIns * keep * 0.9);
       }
@@ -42952,16 +42992,15 @@ uniform vec4 uA[${N_ROWS}]; uniform vec4 uB[${N_ROWS}]; uniform vec4 uE[${N_ROWS
         ${SD_APPLY}
         // Measure the texture footprint in object space. The same worn rim
         // should merge into a solid silhouette before the camera sees sparkles.
-        vec3 dpX = dFdx(vSdP), dpY = dFdy(vSdP);
-        float px = max(length(abs(dpX) + abs(dpY)), 0.0001);
-        float footprint = px * max(0.3, vSdV.y);
+        float footprint = sdFootprint;
+        float px = footprint / max(0.3, vSdV.y);
         float closeUp = 1.0 - smoothstep(0.005, 0.046, footprint);
         float distEdge = min(vEdge.x, min(vEdge.y, vEdge.z));
         float edge = (1.0 - smoothstep(0.0, 0.007 + px * 0.4, distEdge)) * closeUp;
         float cavity = 1.0 - smoothstep(0.46, 0.99, sdCav);
         float scoured = (1.0 - smoothstep(0.05, 0.32, vWY)) * (1.0 - dustK);
         bool hardware = mi == 3 || mi == 4 || mi >= 16;
-        if (sdOn > 0.5 && (painted || hardware || mi == 1)) {
+        if (closeUp > 0.0 && sdOn > 0.5 && (painted || hardware || mi == 1)) {
           // Draw along a part's milling direction. Explicit gradients avoid
           // sampling across projection changes at a corner or material boundary.
           vec3 plane = abs(sdON);
@@ -42970,7 +43009,7 @@ uniform vec4 uA[${N_ROWS}]; uniform vec4 uB[${N_ROWS}]; uniform vec4 uE[${N_ROWS
           vec2 scale = max(vSdV.y, 0.35) * vec2(0.47, hardware ? 7.8 : 3.2);
           mat3x2 projectUV = transpose(mat2x3(U, V));
           vec2 uv = (projectUV * vSdP) * scale + pj;
-          vec3 grain = textureGrad(sdB, uv, projectUV * dpX * scale, projectUV * dpY * scale).rgb;
+          vec3 grain = textureGrad(sdB, uv, projectUV * sdDx * scale, projectUV * sdDy * scale).rgb;
           float tooth = (grain.b - 0.5) * closeUp;
           float dirt = smoothstep(0.07, 0.79, sdGrime + 0.26 * sdMot);
           float pocket = cavity * closeUp;
@@ -42989,9 +43028,15 @@ uniform vec4 uA[${N_ROWS}]; uniform vec4 uB[${N_ROWS}]; uniform vec4 uE[${N_ROWS
             // residue down the flanks while dust settles on upward shelves.
             float flank = 1.0 - smoothstep(0.32, 0.88, abs(wn.y));
             float runoff = closeUp * smoothstep(0.14, 0.61, sdGrime) * flank;
-            float powder = closeUp * smoothstep(0.24, 0.84, wn.y) * (0.35 + dirt);
+            float powder = closeUp * smoothstep(0.24, 0.84, wn.y);
+            // Weather across adjacent panels in one sweep. Chalky deposits
+            // catch on exposed shelves. The rain-washed areas between them
+            // stay darker and a little more reflective.
+            float film = smoothstep(0.07, 0.53, sdGrime + 0.36 * sdMot) * powder;
             base *= 1.0 + 0.34 * sdMot * closeUp - vec3(0.22, 0.25, 0.29) * runoff;
-            base = mix(base, vec3(0.29, 0.237, 0.17), powder * 0.106);
+            base *= 1.0 - 0.13 * (powder - film);
+            base = mix(base, vec3(0.29, 0.237, 0.17), 0.18 * film);
+            sdRough += 0.23 * film;
             sdRough += (0.19 * sdMot + 0.1 * dirt) * closeUp;
             float score = smoothstep(0.09, 0.42, grain.r) * smoothstep(0.0, 0.24, sdMot) * closeUp * 0.36;
             base = mix(base, vec3(0.16, 0.123, 0.084), primer * 0.76);
@@ -43005,19 +43050,33 @@ uniform vec4 uA[${N_ROWS}]; uniform vec4 uB[${N_ROWS}]; uniform vec4 uE[${N_ROWS
         sdMetal *= 1.0 - 0.57 * cavity * closeUp;
         // Increase the apparent width of the specular lobe when fine
         // machining or normal variation is smaller than the pixel.
-        float calm = smoothstep(0.015, 0.095, footprint);
+        // Merge the tiny chrome studs, hinges and deep shadow gaps into
+        // the surrounding livery as they become smaller than a pixel.
+        float calm = smoothstep(0.018, 0.1, footprint);
+        if (hardware || mi == 1 || mi == 5) {
+          base = mix(base, uA[0].rgb, calm * (hardware ? 0.34 : 0.2));
+        }
+        // At full-field zoom the slim rotors and exposed hardware on
+        // scouts can cover more pixels than the painted hull. Carry the
+        // identification paint across those subpixel parts as one mass.
+        // Check both axes so a grazing view alone won't trigger the tint.
+        if (vSdV.y > 1.0 && (painted || hardware || mi == 1 || mi == 5)) {
+          float tiny = smoothstep(0.05, 0.13, min(length(sdDx), length(sdDy)));
+          base = mix(base, uA[9].rgb * 0.85, tiny * (painted ? 0.62 : 0.48));
+        }
         float variance = min(0.12, dot(fwidth(wn), fwidth(wn)) * 0.32);
         diffuseColor.rgb = base;`
     ).replace("#include <roughnessmap_fragment>", `#include <roughnessmap_fragment>
         // row roughness, scaled by the skin (grime roughens, chipped edges are bare satin metal)
         roughnessFactor = clamp(mix(rM.x * sdRough, 0.45, sdMetal * 0.5) + pj * 0.05 * rB.w + dustK * 0.15, 0.08, 1.0);
-        if (painted || hardware) roughnessFactor = min(1.0, max(roughnessFactor, 0.18 + 0.36 * calm) + variance);`).replace("#include <metalnessmap_fragment>", `#include <metalnessmap_fragment>
-        metalnessFactor = mix(rM.y, 0.8, sdMetal * 0.8);`).replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>" + sdBumpGLSL("sdGradR")).replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>
+        if (painted || hardware) roughnessFactor = min(1.0, max(roughnessFactor, 0.23 + 0.42 * calm) + variance);`).replace("#include <metalnessmap_fragment>", `#include <metalnessmap_fragment>
+        metalnessFactor = mix(rM.y, 0.8, sdMetal * 0.8);
+        if (hardware) metalnessFactor *= 1.0 - 0.35 * calm;`).replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>" + sdBumpGLSL("sdGradR")).replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>
         totalEmissiveRadiance = uE[mi].rgb + uE[10].rgb * sdGlow * 0.5;
         float fres = pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 3.0);
         totalEmissiveRadiance += rimCol * fres * 0.035 * rB.y * (0.6 + 0.4 * smoothstep(-0.2, 0.8, wn.y));`);
   };
-  m.customProgramCacheKey = () => "uberPBR3";
+  m.customProgramCacheKey = () => "uberPBR4";
   return m;
 }
 var PAINT_PLAN = {
@@ -43072,11 +43131,11 @@ function baseKit(team) {
   const tp = TEAM_PAINT[team];
   const rows = [
     /* hull   */
-    { color: tp[0], rough: 0.49, metal: 0.19, det: 0.85, grime: 0.8, wear: 0.85 },
+    { color: tp[0], rough: 0.57, metal: 0.12, det: 0.85, grime: 0.8, wear: 0.85 },
     /* trim   */
     { color: "#191e24", rough: 0.62, metal: 0.35, bev: 0.5, det: 0.7, grime: 0.9, wear: 0.5 },
     /* panel  */
-    { color: tp[2], rough: 0.47, metal: 0.22, det: 0.75, grime: 0.75, wear: 0.75 },
+    { color: tp[2], rough: 0.54, metal: 0.15, det: 0.75, grime: 0.75, wear: 0.75 },
     /* metal  */
     { color: "#515960", rough: 0.32, metal: 0.86, bev: 0.6, det: 0.45, wear: 0.4, grime: 0.7 },
     /* steel  */
@@ -43102,7 +43161,7 @@ function baseKit(team) {
     /* rail   */
     { color: "#000000", bev: 0, rim: 0, ao: 0, em: "#86adff", emI: 0.72 },
     /* hull2  */
-    { color: tp[1], rough: 0.52, metal: 0.19, det: 0.85, grime: 0.85, wear: 0.75 },
+    { color: tp[1], rough: 0.59, metal: 0.12, det: 0.85, grime: 0.85, wear: 0.75 },
     ...FINISH_ROWS
     // 16..21: METAL_FINISH
   ];
@@ -43157,7 +43216,7 @@ function pass(root) {
       if (area2 < 1e-7) continue;
       n.normalize();
       const pl = n.dot(a);
-      const key = `${Math.round(n.x * 150)},${Math.round(n.y * 150)},${Math.round(n.z * 150)},${Math.round(pl * 1500)}`;
+      const key = ((Math.round(pl * 1500) * 301 + Math.round(n.x * 150)) * 301 + Math.round(n.y * 150)) * 301 + Math.round(n.z * 150);
       const t = { mesh: mi, f, part: mi * 1e5 + (mid ? Math.round(mid.getX(f) * 1e3) : 0), a, b, d, n, area: area2, c: a.clone().add(b).add(d).divideScalar(3) };
       let l = buckets.get(key);
       if (!l) buckets.set(key, l = []);
@@ -52317,10 +52376,7 @@ function pickSkin(design, ch, mob, mods) {
   return { hull, secondary, turret: mods.map((m) => turretSkin(m, hull, giant)), density: 1 / TILE_SPAN[S], giant, size: S };
 }
 function setAttr(g, name, v) {
-  const n = g.attributes.position.count;
-  const a = new Float32Array(n * 4);
-  for (let i = 0; i < n; i++) a.set(v, i * 4);
-  g.setAttribute(name, new BufferAttribute(a, 4));
+  g.setAttribute(name, new InstancedBufferAttribute(new Float32Array(v), 4, false, 65535));
 }
 function applySkin(root, body, turretRoots, uber, skin, designId) {
   const prim = LAYER[skin.hull];
@@ -52762,11 +52818,6 @@ var sm = (a, b, x) => {
   const t = Math.max(0, Math.min(1, (x - a) / (b - a)));
   return t * t * (3 - 2 * t);
 };
-var hex = (s) => {
-  const n = parseInt(s.slice(1), 16);
-  return [n >> 16 & 255, n >> 8 & 255, n & 255];
-};
-var mixc = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
 function makeMaps(w, h, pad, o) {
   const PPC = o.ppc;
   const IW = Math.round(w * PPC), IH = Math.round(h * PPC);
@@ -52783,27 +52834,27 @@ function makeMaps(w, h, pad, o) {
   height.height = H;
   const ga = albedo.getContext("2d"), gh = height.getContext("2d");
   const ia = ga.createImageData(W, H), ih = gh.createImageData(W, H);
-  const soil = hex("#645b4a"), sand = hex("#7e745d"), dirt = hex("#463e34"), gravel = hex("#66635a"), scrub = hex("#4f5538"), dry = hex("#72694f");
+  const frost = o.biome === "steppe", grass = o.biome === "plains";
+  const soil = frost ? [99, 92, 76] : grass ? [141, 101, 89] : [98, 89, 71];
+  const cover = frost ? [147, 136, 112] : grass ? [126, 111, 91] : [130, 117, 91];
   const k = 1 / PPC;
   for (let y = 0; y < H; y++) {
     for (let x = 0; x < W; x++) {
       const cx = x * k, cy = y * k;
-      const n1 = fbm(cx * 0.09, cy * 0.09, 4), n2 = fbm(cx * 0.24 + 40, cy * 0.24 + 40, 4), n3 = fbm(cx * 0.55 + 90, cy * 0.55 + 90, 3);
-      let c = mixc(soil, sand, sm(0.42, 0.62, n1));
-      c = mixc(c, dry, sm(0.5, 0.72, fbm(cx * 0.15 + 7, cy * 0.15 + 7, 3)) * 0.5);
-      c = mixc(c, dirt, sm(0.56, 0.74, n2) * 0.32);
-      const gv = sm(0.54, 0.68, fbm(cx * 0.35 + 200, cy * 0.35 + 200, 4));
-      const grain = noise(x * 0.9, y * 0.9) * 0.6 + noise(x * 2.3 + 11, y * 2.3 + 5) * 0.4;
-      c = mixc(c, gravel, gv * 0.5);
-      const sc2 = sm(0.6, 0.72, fbm(cx * 0.2 + 300, cy * 0.2 + 300, 4));
-      c = mixc(c, scrub, sc2 * 0.26);
-      const m = 0.9 + 0.2 * (n3 * 0.7 + grain * 0.3) + (gv > 0.2 ? (grain - 0.5) * 0.1 * gv : 0);
+      const land = fbm(cx * 0.073, cy * 0.073, 4);
+      const fold = fbm(cx * 0.28 + 11, cy * 0.28 + land * 2, 3);
+      const wind = noise(cx * 0.31, cy * 1.4 - cx * 0.41 + fold * 3);
+      const grain = noise(x * 0.91, y * 0.91);
+      const edge = land + (fold - 0.5) * 0.59 + (wind - 0.5) * (frost ? 0.25 : 0.1) + (grain - 0.5) * 0.09;
+      const weight = sm(frost ? 0.28 : 0.24, frost ? 0.57 : 0.64, edge);
+      const field = sm(3, pad, Math.min(cx, cy, w - cx, h - cy));
+      const gain = 1 + (grain - 0.5) * 0.11 + (fold - 0.5) * 0.23 + (wind - 0.5) * (grass ? 0.03 : 0.09);
       const i = (y * W + x) * 4;
-      ia.data[i] = c[0] * m;
-      ia.data[i + 1] = c[1] * m;
-      ia.data[i + 2] = c[2] * m;
+      ia.data[i] = 82 * (1 - field) + field * (soil[0] + (cover[0] - soil[0]) * weight) * gain;
+      ia.data[i + 1] = 74 * (1 - field) + field * (soil[1] + (cover[1] - soil[1]) * weight) * gain;
+      ia.data[i + 2] = 61 * (1 - field) + field * (soil[2] + (cover[2] - soil[2]) * weight) * gain;
       ia.data[i + 3] = 255;
-      const hv = 128 + (n1 - 0.5) * 70 + (n2 - 0.5) * 50 + (grain - 0.5) * 12 - sc2 * 12;
+      const hv = 128 + field * (-40 + weight * 40 + fold * 30 + (grain - 0.5) * 8);
       ih.data[i] = ih.data[i + 1] = ih.data[i + 2] = hv;
       ih.data[i + 3] = 255;
     }
@@ -52887,15 +52938,12 @@ function makeMaps(w, h, pad, o) {
   const zw = IW * o.zoneFrac;
   ga.save();
   ga.translate(pad * PPC, pad * PPC);
-  const W0 = W, H0 = H;
-  void W0;
-  void H0;
   if (o.zoneFrac > 0) {
     const apron = (x0, x1, front) => {
       const S = PPC * 4;
       for (let sx = x0; sx < x1 - 1; sx += S) for (let sy = 0; sy < IH - 1; sy += S) {
-        const t = 140 + r() * 22;
-        ga.fillStyle = `rgba(${t},${t - 3},${t - 10},${0.4 + r() * 0.1})`;
+        const t = 117 + r() * 12;
+        ga.fillStyle = `rgba(${t},${t - 3},${t - 10},${0.65 + r() * 0.075})`;
         ga.fillRect(sx, sy, Math.min(S, x1 - sx), Math.min(S, IH - sy));
       }
       ga.strokeStyle = "rgba(38,35,30,0.2)";
@@ -52971,69 +53019,59 @@ function makeMaps(w, h, pad, o) {
   ga.restore();
   const map = new CanvasTexture(albedo);
   map.colorSpace = SRGBColorSpace;
-  map.anisotropy = 16;
+  map.anisotropy = 4;
   const bump = new CanvasTexture(height);
-  bump.anisotropy = 8;
+  bump.anisotropy = 2;
   return { map, bump };
 }
-function makeDetail() {
-  const N = 512;
-  const { noise } = makeNoise(31);
-  const r = rng(77);
-  const c = document.createElement("canvas");
-  c.width = c.height = N;
-  const g = c.getContext("2d");
-  const im = g.createImageData(N, N);
-  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
-    const u = x / N, v = y / N;
-    const n = (f, o2) => noise(u * f % 1 * 256 * 0 + u * f * 256 % 256, v * f * 256 % 256) + o2 * 0;
-    const a = n(1, 0) * 0.5 + n(2, 0) * 0.3 + n(4, 0) * 0.2;
-    const i = (y * N + x) * 4;
-    im.data[i] = 90 + a * 130;
-    im.data[i + 1] = 90 + a * 130;
-    im.data[i + 2] = 128;
-    im.data[i + 3] = 255;
+var scans = {
+  basin: [0.424, 0.425, 0.455],
+  plains: [0.5, 0.341, 0.503],
+  steppe: [0.502, 0.56, 0.498],
+  bastion: [0.571, 0.41, 0.572]
+};
+var reliefCache = /* @__PURE__ */ new Map();
+function applyRelief(m, biome) {
+  let detail3 = reliefCache.get(biome);
+  if (!detail3) {
+    const pixel = new Uint8Array([...scans[biome].map((v) => Math.round(v * 255)), 255]);
+    const neutral = new DataTexture(pixel, 1, 1);
+    neutral.needsUpdate = true;
+    const scan2 = new Uniform(neutral);
+    new TextureLoader().load("assets/maps/relief/" + biome + ".webp", (texture) => {
+      texture.wrapS = texture.wrapT = RepeatWrapping;
+      texture.anisotropy = 2;
+      scan2.value = texture;
+      neutral.dispose();
+    });
+    reliefCache.set(biome, scan2);
+    detail3 = scan2;
   }
-  g.putImageData(im, 0, 0);
-  for (let i = 0; i < 700; i++) {
-    const x = r() * N, y = r() * N, rad = 1.2 + r() * r() * 5;
-    for (const [ox, oy] of [[0, 0], [N, 0], [-N, 0], [0, N], [0, -N]]) {
-      const gr = g.createRadialGradient(x + ox - rad * 0.3, y + oy - rad * 0.3, 0, x + ox, y + oy, rad);
-      gr.addColorStop(0, "rgba(255,240,220,0.5)");
-      gr.addColorStop(0.7, "rgba(150,140,125,0.25)");
-      gr.addColorStop(1, "rgba(0,0,0,0.0)");
-      g.fillStyle = gr;
-      g.beginPath();
-      g.arc(x + ox, y + oy, rad, 0, 7);
-      g.fill();
-    }
-  }
-  const t = new CanvasTexture(c);
-  t.wrapS = t.wrapT = RepeatWrapping;
-  t.anisotropy = 8;
-  return t;
-}
-function groundMaterial(map, bump) {
-  const detail3 = makeDetail();
-  const m = new MeshStandardMaterial({ map, bumpMap: bump, bumpScale: 0.6, roughness: 1, metalness: 0, envMapIntensity: 0.5 });
+  const scan = detail3;
   m.onBeforeCompile = (sh) => {
-    sh.uniforms.detailMap = { value: detail3 };
-    sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nvarying vec2 vGP;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvGP = position.xz;");
-    sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec2 vGP; uniform sampler2D detailMap;").replace("#include <map_fragment>", `#include <map_fragment>
-        vec4 dt1 = texture2D(detailMap, vGP * 0.9); vec4 dt2 = texture2D(detailMap, vGP * 0.23 + 0.37);
-        float dtl = dt1.r * 0.65 + dt2.r * 0.35;
-        diffuseColor.rgb *= 0.93 + 0.14 * dtl;
-        float dH = dt1.g * 0.7 + dt2.g * 0.3;`).replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>
-        {
-          vec3 sx = normalize(dFdx(-vViewPosition)), sy = normalize(dFdy(-vViewPosition));
-          vec3 r1 = cross(sy, normal), r2 = cross(normal, sx);
-          float det = dot(sx, r1) * faceDirection;
-          vec2 dh = vec2(dFdx(dH), dFdy(dH)) * 1.2;
-          normal = normalize(abs(det) * normal - sign(det) * (dh.x * r1 + dh.y * r2));
-        }`);
+    sh.uniforms.detailMap = scan;
+    sh.uniforms.scanMean = { value: new Vector3(...scans[biome]) };
+    sh.uniforms.scanScale = { value: biome === "bastion" ? 0.73 : 1 };
+    const varyings = "varying vec2 vGP; varying vec3 vEast;";
+    sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\n" + varyings).replace("#include <begin_vertex>", `#include <begin_vertex>
+        vGP = position.xz * vec2(1.0, -1.0);
+        vEast = modelViewMatrix[0].xyz;`);
+    sh.fragmentShader = sh.fragmentShader.replace("#include <common>", `#include <common>
+        ${varyings}
+        uniform sampler2D detailMap; uniform vec3 scanMean; uniform float scanScale;`).replace("#include <map_fragment>", `#include <map_fragment>
+        // Two incommensurate scales break up repetition across the arena.
+        // Rotate the finer slopes back into the tangent frame before adding.
+        mat2 rot = mat2(0.8, 0.6, -0.6, 0.8);
+        vec3 bed = texture2D(detailMap, vGP * 0.042).rgb - scanMean;
+        vec3 grit = texture2D(detailMap, rot * vGP * 0.157 + 0.17).rgb - scanMean;
+        float distanceFade = smoothstep(0.025, 0.16, length(fwidth(vGP)));
+        float tone = (bed.g + grit.g * 0.68) * scanScale * (1.0 - distanceFade * 0.52);
+        diffuseColor.rgb *= clamp(1.0 + tone * 1.18, 0.48, 1.6);
+        vec2 slope = (bed.rb + grit.rb * rot * 0.82) * scanScale * (1.0 - distanceFade * 0.4);`).replace("#include <roughnessmap_fragment>", `#include <roughnessmap_fragment>
+        roughnessFactor = clamp(roughnessFactor - 0.14 + tone * 0.62, 0.43, 1.0);`).replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>
+        normal = normalize(normal + (vEast * slope.x + cross(normal, vEast) * slope.y) * 1.28);`);
   };
-  m.customProgramCacheKey = () => "ground2";
-  return m;
+  m.customProgramCacheKey = () => "groundRelief1";
 }
 function rockGeometry(seed, flat2) {
   const { fbm } = makeNoise(seed);
@@ -53061,41 +53099,59 @@ function rockGeometry(seed, flat2) {
   g.computeVertexNormals();
   return g;
 }
+function gradedField(w, h, pad, seed) {
+  const { fbm, noise } = makeNoise(seed + 8);
+  const coord = (half) => {
+    const a = [];
+    const n = Math.ceil(half * 0.65);
+    for (let i = 0; i <= n; i++) a.push(half * (2 * i / n - 1));
+    for (let i = 1; i <= pad; i++) {
+      const at2 = half + i + 0.12 * i * i;
+      a.push(at2);
+      a.unshift(-at2);
+    }
+    for (const d of [36, 44, 54, 68]) {
+      a.push(half + d);
+      a.unshift(-half - d);
+    }
+    a.push(350);
+    a.unshift(-350);
+    return a;
+  };
+  const xs = coord(w / 2), zs2 = coord(h / 2);
+  const g = new PlaneGeometry(700, 700, xs.length - 1, zs2.length - 1);
+  const pos = g.attributes.position, uv = g.attributes.uv;
+  const tex = (x, size) => {
+    const d = Math.max(0, Math.abs(x) - size / 2);
+    return 0.5 + Math.sign(x) * (Math.abs(x) - d + Math.min(pad, d / (1 + 0.04 * d))) / (size + pad * 2);
+  };
+  for (const [j, z] of zs2.entries()) for (const [i, x] of xs.entries()) {
+    const k = j * xs.length + i;
+    const d = Math.max(Math.abs(x) - w / 2, Math.abs(z) - h / 2);
+    let y = 0;
+    if (d > 1 && d < 100) {
+      const cliff = sm(0.24, 0.76, fbm(x * 0.076, z * 0.076, 4));
+      const ledge = Math.abs(noise(x * 0.59, z * 0.59) - 0.5);
+      const rise = 0.4 + cliff * (1.5 + ledge * 3 + 0.14 * d);
+      y = sm(1, 8, d) * Math.min(0.24 * d, rise);
+    }
+    pos.setXYZ(k, x, y, z);
+    uv.setXY(k, tex(x, w), tex(-z, h));
+  }
+  g.computeVertexNormals();
+  return g;
+}
 function buildTerrain(w, h, opts = {}) {
   const seed = opts.seed ?? 99;
   const group = new Group();
   group.name = "terrain";
   const pad = 12;
-  const { map, bump } = makeMaps(w, h, pad, { seed, ppc: opts.ppc ?? 24, grid: opts.grid ?? true, zoneFrac: opts.zoneFrac ?? 0.22 });
-  const ground = new Mesh(new PlaneGeometry(w + pad * 2, h + pad * 2).rotateX(-Math.PI / 2), groundMaterial(map, bump));
+  const { map, bump } = makeMaps(w, h, pad, { seed, biome: opts.biome ?? "basin", ppc: opts.ppc ?? 24, grid: opts.grid ?? true, zoneFrac: opts.zoneFrac ?? 0.22 });
+  const material = new MeshStandardMaterial({ map, bumpMap: bump, bumpScale: 0.26, roughness: 1, envMapIntensity: 0.5 });
+  applyRelief(material, opts.biome ?? "basin");
+  const ground = new Mesh(gradedField(w, h, pad, seed), material);
   ground.receiveShadow = true;
   group.add(ground);
-  {
-    const c = document.createElement("canvas");
-    c.width = c.height = 256;
-    const g = c.getContext("2d");
-    const { fbm } = makeNoise(seed + 3);
-    const im = g.createImageData(256, 256);
-    for (let y = 0; y < 256; y++) for (let x = 0; x < 256; x++) {
-      const n = fbm(x % 256 / 256 * 8, y % 256 / 256 * 8, 4);
-      const i = (y * 256 + x) * 4;
-      im.data[i] = 70 + n * 50;
-      im.data[i + 1] = 62 + n * 44;
-      im.data[i + 2] = 46 + n * 32;
-      im.data[i + 3] = 255;
-    }
-    g.putImageData(im, 0, 0);
-    const t = new CanvasTexture(c);
-    t.wrapS = t.wrapT = RepeatWrapping;
-    t.repeat.set(70, 70);
-    t.colorSpace = SRGBColorSpace;
-    const apron = new Mesh(new PlaneGeometry(700, 700).rotateX(-Math.PI / 2), new MeshStandardMaterial({ map: t, roughness: 1 }));
-    apron.position.y = -0.02;
-    apron.receiveShadow = true;
-    apron.material.depthWrite = false;
-    apron.renderOrder = -1;
-    group.add(apron);
-  }
   if (opts.props === false) return { group, ground };
   const r = rng(seed + 11);
   const keep = opts.keepOut ?? (() => false);
