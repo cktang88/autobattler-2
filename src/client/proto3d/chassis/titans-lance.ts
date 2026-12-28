@@ -137,6 +137,23 @@ function lance(c: ChassisCtx): ChassisOut {
     });
     glowGrille(t, kit, -5.9 * kx, yK - 0.15 * k, 0, 0.9 * kz, 0.45 * k, 2, -1);
 
+    // Splayed thermal vanes carry the counterweight aft like the flights
+    // of a dart. They rotate with the rail bed, separated by open air from
+    // the rear tower. Keep the centre channel clear for the secondary.
+    both(s => {
+      mantle(t,kit.mech,[[-6.34,2.51,3.37,0.37,0.14],[-5.04,1.42,2.73,0.73,0.28],
+        [-3.16,0.89,1.93,0.68,0.52],[-1.89,0.76,1.24,0.26,0.26]],k,hy,s);
+      mantle(t,kit.armor,[[-6.95,3.28,3.59,0.22,0.13],[-5.63,2.83,3.1,0.95,0.19],
+        [-4.08,1.97,2.44,1.27,0.34],[-2.83,1.38,1.98,0.68,0.46],[-2.05,1.05,1.84,0.25,0.32]],k,hy,s);
+      mantle(t,kit.armor2,[[-6.47,3.19,3.4,0.32,0.18],[-5.49,3.34,3.13,0.41,0.22],
+        [-3.75,2.41,2.46,0.65,0.34],[-3.18,1.76,2.26,0.21,0.26]],k,hy,s);
+      piston(t,kit,[-5.75*k,hy+1.97*k,s*3.12*k],[-3.21*k,hy+0.71*k,s*2.14*k],0.13*k,0.58,fine);
+      // The two exposed forward tension members frame the muzzle in plan.
+      const heel: V3 = [1.38*k,hy+0.71*k,s*2.17*k], toe: V3 = [5.68*k,hy+0.58*k,s*1.32*k];
+      beam(t,kit.mech,heel,toe,0.36*k,0.4*k);
+      mantle(t,kit.armor,[[1.61,0.79,2.15,0.44,0.44],[2.3,0.73,2.31,0.52,0.39],
+        [4.29,0.68,1.87,0.38,0.36],[5.91,0.62,1.33,0.24,0.24],[6.38,0.76,1.24,0.12,0.14]],k,hy,s);
+    });
     // ---- command tower behind the breech: a slim swept plated tower, visor band forward, the medium on its roof
     const TP: P2[] = [[0.8 * kx, 0], [0.45 * kx, 0.85 * kz], [-0.75 * kx, 0.95 * kz], [-0.95 * kx, 0.5 * kz], [-0.95 * kx, -0.5 * kz], [-0.75 * kx, -0.95 * kz], [0.45 * kx, -0.85 * kz]];
     planLoftT(t, kit.armor, TP, [[yK - 0.05, 1.0], [yK + 1.2 * k, 0.96, -0.1 * kx], [tTop - 0.3 * k, 0.86, -0.18 * kx], [tTop, 0.78, -0.2 * kx]], [tx, 0]);

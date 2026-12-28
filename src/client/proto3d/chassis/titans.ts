@@ -157,8 +157,17 @@ function titanWalker(c: ChassisCtx): ChassisOut {
         [1.57,2.56,0.83,0.19,0.41], [1.95,2.1,0.59,0.08,0.29]], u, Y0, s);
       piston(t, kit, [0.65*u,Y0+0.26*u,s*1.02*u],[1.43*u,Y0+1.97*u,s*0.83*u],0.115*u,0.47,fine);
     });
-    // head: a low faceted command cabin, sunk left of the titan gun's breech; V visor, brow plate
-    const hx = 0.75 * u, hz = -0.55 * u, hy = ty1 - 0.08 * u;
+    // An elevated command head projects out past the shoulder saddle. The
+    // articulated neck and lower gorget keep its visor clear of breech travel.
+    const hx = 1.68*u, hz = -0.86*u, hy = ty1 + 0.61*u;
+    mantle(t,kit.mech,[[-0.64,2.81,0.67,0.55,0.93],[0.74,3.02,0.77,0.76,0.96],
+      [1.73,3.19,0.86,0.51,0.76],[2.02,3.34,0.86,0.21,0.42]],u,Y0,-1);
+    both(s => {
+      const z = hz + s*0.7*u;
+      piston(t,kit,[0.9*u,ty1-0.48*u,z],[1.73*u,hy+0.17*u,z],0.16*u,0.5,fine);
+      mantle(t,kit.armor,[[-0.22,2.89,0.86+s*0.82,0.51,0.32],[1.09,3.17,0.86+s*0.94,0.67,0.43],
+        [1.83,3.32,0.86+s*0.86,0.43,0.25],[2.27,3.49,0.86+s*0.66,0.24,0.16]],u,Y0,-1);
+    });
     const cab: P2[] = [[0.75 * u, 0], [0.45 * u, 0.6 * u], [-0.6 * u, 0.62 * u], [-0.75 * u, 0.3 * u], [-0.75 * u, -0.3 * u], [-0.6 * u, -0.62 * u], [0.45 * u, -0.6 * u]];
     planLoftT(t, kit.mech, ngonT(6, 0.8 * u, 0.8 * u, 0), [[ty1 - 0.4 * u, 1.0], [ty1 + 0.02 * u, 1.0]], [hx - 0.2 * u, hz]);
     planLoftT(t, kit.armor, cab, [[hy, 1.0], [hy + 0.45 * u, 0.98], [hy + 0.75 * u, 0.72, -0.1 * u]], [hx, hz]);
@@ -174,6 +183,19 @@ function titanWalker(c: ChassisCtx): ChassisOut {
     });
     latticeMast(t, kit, hx - 0.45 * u, hy + 0.62 * u, hz - 0.4 * u, 1.1 * u, 0.1 * u, 0.4);
 
+    // A tall, left-only blast shield balances the long right-hand weapon.
+    // Its open cheek reveals the truss running back to the workshop pack.
+    const shoulder: V3 = [-1.55*u,Y0+3.13*u,-3.98*u];
+    const cap: V3 = [-2.66*u,Y0+5.24*u,-4.68*u];
+    beam(t,kit.joint,shoulder,cap,0.52*u,0.83*u);
+    piston(t,kit,[-3.18*u,Y0+1.62*u,-1.47*u],cap,0.21*u,0.5,fine);
+    mantle(t,kit.armor,[[-3.56,5.76,4.9,0.41,0.38],[-2.78,5.14,4.73,1.05,0.64],
+      [-1.56,4.11,4.42,1.45,0.88],[-0.46,3.53,4.24,1.33,0.81],[0.8,3.13,4.1,0.72,0.63],
+      [1.58,2.53,3.81,0.28,0.36]],u,Y0,-1);
+    mantle(t,kit.armor2,[[-3.42,5.67,5.24,0.26,0.21],[-2.83,5.02,5.25,0.76,0.37],
+      [-1.54,3.95,5.09,0.94,0.48],[-0.42,2.84,4.88,0.37,0.45]],u,Y0,-1);
+    beam(t,kit.mech,[-2.77*u,Y0+4.89*u,-5.57*u],[-1.1*u,Y0+3.41*u,-5.37*u],0.16*u,0.3*u);
+    t.cylb(kit.joint,0.46*u,0.31*u,0.05*u,[-1.11*u,Y0+3.52*u,-5.28*u],'-z',16);
     // ---- RIGHT SHOULDER = the titan gun's cradle: a shoulder drum into the chest, a deep saddle block under the gun,
     // a breech guard fin inboard, a hanging stepped pauldron outboard, rams from the chest into the saddle
     if (armed(0) && !fist) {
