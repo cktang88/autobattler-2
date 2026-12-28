@@ -3,7 +3,7 @@
 // baseplate at steep elevation), howitzers (long barrel, open gun-house), bombs and charges.
 
 import type { MatLike } from '../materials.ts';
-import type { Bld } from '../geo.ts';
+import { geoDetail, type Bld } from '../geo.ts';
 import { accent, band, barrel, bx, capsule, cbox, hazardRings, shell, type WCtx } from './wkit.ts';
 
 export function buildLauncher(C: WCtx): void {
@@ -49,13 +49,41 @@ function rocketBundle(C: WCtx) {
   for (let i = 0; i < rows; i++) for (let j = 0; j < cols; j++) {
     const y = (i - (rows - 1) / 2) * g, z = (j - (cols - 1) / 2) * g;
     rc.lathe(kit.panel, [[0, 0], [tr * 0.9, 0], [tr, tr * 0.3], [tr, pl], [tr * 0.78, pl], [tr * 0.78, pl - tr * 0.5], [0, pl - tr * 0.5]], [ox, y, z], 'x', 8);
+    band(rc, kit.hull2, ox + pl * 0.88, y, z, tr * 1.046, r * 0.135, 10);
     rc.lathe(tip, [[0, 0], [tr * 0.62, 0], [0, tr * 0.7]], [ox + pl - tr * 0.5, y, z], 'x', 6);
     C.muzzle(ox + pl + 0.01, y, z);
   }
   for (const f of [0.2, 0.7]) cbox(rc, kit.trim, ox + pl * f, 0, 0, r * 0.14, ph + r * 0.06, pw + r * 0.06, r * 0.03);
-  accent(C, ox + pl * 0.45, ph / 2 + r * 0.01, 0, pl * 0.3, pw * 0.5, undefined, rc);
+  cbox(rc, kit.hull, ox + pl * 0.45, ph * 0.45, 0, pl * 0.42, r * 0.105, pw * 0.95);
+  accent(C, ox + pl * 0.45, ph * 0.45 + r * 0.054, 0, pl * 0.3, pw * 0.5, undefined, rc);
   C.t.shot = 'rocket';
   C.t.rate = 0.9;
+}
+
+/** Common removable launch pack. The pivot drum stays on the yoke while the layered
+ * backplate, rails and replaceable canisters kick with the tubes. */
+function cassette(C: WCtx, x: number, base: number, l: number, h: number, w: number) {
+  const { rc, p, kit, r } = C;
+  cbox(rc, kit.trim, x, base + h * 0.5, 0, l, h, w, r * 0.06);
+  cbox(rc, kit.hull, x - l * 0.45, base + h * 0.5, 0, l * 0.13, h + r * 0.055, w + r * 0.06);
+  const top = base + h;
+  for (const s of [-1, 1]) {
+    const z = s * w * 0.5;
+    cbox(rc, kit.hull2, x, base + h * 0.52, z, l * 0.78, h * 0.89, r * 0.11, r * 0.038);
+    cbox(rc, kit.panel, x + l * 0.26, base + h * 0.58, z + s * r * 0.055, l * 0.26, h * 0.65, r * 0.055);
+    cbox(rc, kit.panel, x - l * 0.025, top, z * 0.49, l * 0.71, r * 0.115, w * 0.44, r * 0.043);
+    cbox(rc, kit.hull, x + l * 0.41, base + h * 0.5, z * 0.5, l * 0.134, h + r * 0.104, w * 0.494);
+    p.cylb(kit.hull, r * 0.19, r * 0.19, r * 0.024, [0, 0, z + s * r * 0.06 - r * 0.095], 'z', 12);
+    if (geoDetail() < 1) continue;
+    p.cyl(kit.steel, r * 0.091, r * 0.084, r * 0.045, [0, 0, z + s * r * 0.155 - r * 0.0225], 'z', 8);
+    for (let i = 0; i < 3; i++) {
+      bx(rc, kit.trim, x - l * (0.26 - i * 0.082), top + r * 0.058, z * 0.49, l * 0.038, r * 0.018, w * 0.29);
+      bx(rc, kit.steel, x - l * (0.21 - i * 0.105), base + h * 0.71, z + s * r * 0.055, l * 0.04, h * 0.27, r * 0.022, [0, 0, -0.35]);
+    }
+    bx(rc, kit.hazard, x + l * 0.27, base + h * 0.54, z + s * r * 0.083, l * 0.056, h * 0.48, r * 0.018);
+    bx(rc, kit.hull2, x + l * 0.41, top + r * 0.04, z * 0.5, l * 0.091, r * 0.09, w * 0.31);
+  }
+  accent(C, x + l * 0.16, top + r * 0.06, w * 0.25, l * 0.08, w * 0.37, undefined, rc);
 }
 
 /** MLRS: big launcher box (4 x 3) on a turntable, raised, with lid ribs. */
@@ -68,10 +96,8 @@ function mlrs(C: WCtx) {
   C.t.pitch.position.set(-r * 0.3, y0 + r * 0.55, 0);
   C.t.pitch.rotation.z = 0.28;
   const ox = pl * 0.25;
-  cbox(rc, kit.panel, ox, ph * 0.5, 0, pl, ph, pw, r * 0.06);
-  for (const f of [-0.3, 0.1]) bx(rc, kit.hull, ox + pl * f, ph + r * 0.02, 0, pl * 0.12, r * 0.04, pw * 1.02);
+  cassette(C, ox, 0, pl, ph, pw);
   tipGridAt(C, rc, ox + pl / 2, ph * 0.5, cols, rows, cell, kit.hazard);
-  accent(C, ox - pl * 0.1, ph + 0.003, 0, pl * 0.35, pw * 0.4, undefined, rc);
   C.t.shot = 'rocket';
   C.t.rate = 0.35;
 }
@@ -80,7 +106,11 @@ function tipGridAt(C: WCtx, B: Bld, xFace: number, yc: number, cols: number, row
   bx(B, C.kit.trim, xFace, yc, 0, C.r * 0.03, rows * cell, cols * cell);
   for (let i = 0; i < rows; i++) for (let j = 0; j < cols; j++) {
     const y = yc + (i - (rows - 1) / 2) * cell, z = (j - (cols - 1) / 2) * cell;
-    B.lathe(tip, [[0, 0], [cell * 0.36, 0], [0, cell * 0.42]], [xFace, y, z], 'x', 6);
+    if (geoDetail() >= 1) {
+      B.lathe(C.kit.steel, [[cell * 0.44, 0], [cell * 0.44, cell * 0.15], [cell * 0.34, cell * 0.15], [cell * 0.34, 0]], [xFace, y, z], 'x', 10);
+      B.cyl(C.kit.hull2, cell * 0.28, cell * 0.19, cell * 0.28, [xFace, y, z], 'x', 9);
+      B.cyl(tip, cell * 0.19, cell * 0.065, cell * 0.11, [xFace + cell * 0.28, y, z], 'x', 9);
+    } else B.cyl(tip, cell * 0.32, cell * 0.08, cell * 0.39, [xFace, y, z], 'x', 6);
     C.muzzle(xFace + cell * 0.4, y, z);
   }
 }
@@ -150,21 +180,21 @@ function samCells(C: WCtx) {
   C.t.pitch.position.set(-r * 0.2, y0 + r * 0.55, 0);
   C.t.pitch.rotation.z = 0.32;
   const ox = pl * 0.25;
-  cbox(rc, kit.panel, ox, pw * 0.5, 0, pl, pw, pw, r * 0.06);
+  cassette(C, ox, 0, pl, pw, pw);
   // dark face frame, four cell covers each with a frangible hazard cap
   bx(rc, kit.trim, ox + pl / 2 + r * 0.01, pw * 0.5, 0, r * 0.03, pw * 0.94, pw * 0.94);
   for (let i = 0; i < 2; i++) for (let j = 0; j < 2; j++) {
     const y = pw * 0.5 + (i - 0.5) * cell, z = (j - 0.5) * cell;
     cbox(rc, kit.hull, ox + pl / 2 + r * 0.03, y, z, r * 0.05, cell * 0.8, cell * 0.8, r * 0.02);
-    cbox(rc, kit.hazard, ox + pl / 2 + r * 0.06, y, z, r * 0.03, cell * 0.44, cell * 0.44, r * 0.01);
+    rc.cyl(kit.trim, cell * 0.36, cell * 0.31, r * 0.023, [ox + pl / 2 + r * 0.05, y, z], 'x', 10);
+    rc.cyl(kit.hazard, cell * 0.21, cell * 0.15, r * 0.022, [ox + pl / 2 + r * 0.07, y, z], 'x', 10);
     C.muzzle(ox + pl / 2 + r * 0.08, y, z);
   }
-  accent(C, ox - pl * 0.15, pw + 0.003, 0, pl * 0.4, pw * 0.35, undefined, rc);
   C.t.shot = 'rocket';
   C.t.rate = 0.8;
 }
 
-/** Swarm: rounded pod with a honeycomb face of small warheads. */
+/** Swarm: compact pod with a honeycomb face of small warheads. */
 function swarm(C: WCtx) {
   const { b, p, rc, kit, r, y0, nb } = C;
   const cols = 4, rows = Math.ceil(nb / cols), cell = r * 0.3;
@@ -174,9 +204,8 @@ function swarm(C: WCtx) {
   C.t.pitch.position.set(-r * 0.1, y0 + r * 0.55 + ph * 0.5, 0);
   C.t.pitch.rotation.z = 0.2;
   const ox = pl * 0.2;
-  shell(rc, kit.panel, [[ox - pl / 2, pw * 0.38, pw * 0.3, ph * 0.8], [ox - pl * 0.3, pw * 0.5, pw * 0.42, ph], [ox + pl / 2, pw * 0.5, pw * 0.42, ph]], -ph / 2);
-  tipGridAt(C, rc, ox + pl / 2, -ph / 2 + ph * 0.5, cols, rows, cell, kit.hazard);
-  accent(C, ox - pl * 0.05, ph / 2 + 0.003, 0, pl * 0.4, pw * 0.4, undefined, rc);
+  cassette(C, ox, -ph / 2, pl, ph, pw);
+  tipGridAt(C, rc, ox + pl / 2, 0, cols, rows, cell, kit.hazard);
   C.t.shot = 'rocket';
   C.t.rate = 0.6;
 }
@@ -192,9 +221,8 @@ function vls(C: WCtx) {
   C.t.pitch.position.set(-r * 0.45, y0 + r * 0.62, 0);
   C.t.pitch.rotation.z = 0.75;
   const ox = pl * 0.3;
-  cbox(rc, kit.panel, ox, pw * 0.5, 0, pl, pw, pw, r * 0.07);
+  cassette(C, ox, 0, pl, pw, pw);
   tipGridAt(C, rc, ox + pl / 2, pw * 0.5, cols, rows, cell, kit.hazard);
-  accent(C, ox, pw + 0.003, 0, pl * 0.6, pw * 0.3, undefined, rc);
   C.t.shot = 'rocket';
   C.t.rate = 0.4;
 }

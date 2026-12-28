@@ -382,23 +382,49 @@ function sniper(C: WCtx) {
   C.t.rate = 2.0;
 }
 
-/** Rail: low wedge, twin steel prongs with a glowing channel and coil rings, rear capacitor block. */
+/** Split induction gun. The two insulated blades slide together in a fixed armoured saddle.
+ * The muzzle is open all the way back to the injector, with light on the inner contacts only. */
 function rail(C: WCtx) {
   const { b, p, rc, kit, r, y0 } = C;
-  const R = Math.max(C.bore * 1.25, r * 0.11), h = r * 0.46;
-  const xl = C.tier >= 5;
-  shell(b, kit.panel, [[-r * 0.95, r * 0.55, r * 0.4, h * 0.9], [-r * 0.4, r * 0.82, r * 0.58, h], [r * 0.5, r * 0.7, r * 0.5, h], [r * 0.95, r * 0.32, r * 0.2, h * 0.65]], y0);
-  cbox(b, kit.trim, -r * 0.55, y0 + h + r * 0.1, 0, r * 0.5, r * 0.2, r * 0.55);
-  for (const s of [-1, 1]) bx(b, kit.rail, -r * 0.55, y0 + h + r * 0.12, s * r * 0.28, r * 0.36, r * 0.1, r * 0.02);
-  accent(C, r * 0.2, y0 + h + 0.002, 0, r * 0.4, r * 0.18);
-  C.t.pitch.position.set(r * 0.5, y0 + h * 0.55, 0);
-  cbox(p, kit.trim, 0, 0, 0, r * 0.32, h * 0.75, R * 6);
-  const len = C.D * (xl ? 1.6 : 1.3 + 0.2 * C.c);
-  for (const s of [-1, 1]) cbox(rc, kit.metal, len / 2 + r * 0.05, 0, s * R * 1.25, len, R * 2.4, R * 0.9, R * 0.3);
-  bx(rc, kit.rail, len / 2 + r * 0.1, 0, 0, len * 0.95, R * 1.6, R * 1.4);
-  const nr = xl ? 5 : C.c > 0.6 ? 4 : 3;
-  for (let i = 0; i < nr; i++) rc.lathe(kit.fitting, [[0, 0], [R * 2.1, 0], [R * 2.1, R * 0.8], [0, R * 0.8]], [len * (0.12 + (0.7 * i) / Math.max(1, nr - 1)), 0, 0], 'x', 6, [Math.PI / 6, 0, 0]);
-  C.muzzle(len + r * 0.08, 0, 0);
+  const xl = C.tier >= 5, light = C.mod.id === 'lightrail';
+  const R = Math.min(Math.max(C.bore * 1.12, r * 0.125), r * 0.19);
+  const h = r * (xl ? 0.65 : 0.52), end = r * 0.05 + C.D * (xl ? 1.6 : 1.3 + 0.2 * C.c);
+  shell(b, kit.hull2, [
+    [-r * 0.97, r * 0.38, r * 0.3, h * 0.72],
+    [-r * 0.56, r * 0.72, r * 0.5, h],
+    [r * 0.24, r * 0.73, r * 0.41, h],
+    [r * 0.74, r * 0.5, r * 0.3, h * 0.35],
+  ], y0);
+  shoulders(C, h, xl ? 0.53 : 0.44, light ? 0.74 : 0.96);
+  cbox(b, kit.trim, -r * 0.43, y0 + h, 0, r * 1.06, r * 0.35, r * 0.64);
+  cbox(b, kit.hull, -r * 0.51, y0 + h + r * 0.16, 0, r * 0.7, r * 0.17, r * 0.73);
+  accent(C, -r * 0.68, y0 + h + r * 0.245, 0, r * 0.1, r * 0.57);
+  C.t.pitch.position.set(r * 0.35, y0 + h * 0.68, 0);
+  cbox(p, kit.trim, r * 0.1, 0, 0, r * 0.83, R * 3.72, R * 5.7, R * 0.51);
+  cbox(p, kit.panel, r * 0.12, R * 1.53, 0, r * 0.72, R * 1.29, R * 4.86, R * 0.46, undefined, 0.74);
+  cbox(rc, kit.metal, r * 0.48, 0, 0, r * 0.35, R * 2.59, R * 4.58);
+  bx(rc, kit.rail, r * 0.66, 0, 0, r * 0.04, R * 0.74, R * 1.6);
+  for (const s of [-1, 1]) {
+    const z = s * R * 1.52;
+    cbox(rc, kit.metal, end * 0.53, 0, z, end * 0.94, R * 2.15, R * 1.41, R * 0.28);
+    bx(rc, kit.rail, end * 0.58, R * 0.42, s * R * 0.79, end * 0.75, R * 0.62, R * 0.2);
+    // Long top guard, exposed cooling channel and a separate strike plate at the tip.
+    shell(rc, kit.panel, [
+      [end * 0.12, R * 0.79, R * 0.5, R * 1.37],
+      [end * 0.29, R * 0.99, R * 0.68, R * 1.23],
+      [end * 0.81, R * 0.76, R * 0.5, R * 0.87],
+      [end * 0.9, R * 0.53, R * 0.39, R * 0.53],
+    ], R * 0.67, z);
+    cbox(rc, kit.hull, end * 0.93, 0, z, end * 0.13, R * 2.51, R * 1.7, R * 0.28);
+    bx(rc, kit.steel, end, 0, z, R * 0.17, R * 1.54, R * 1.12);
+    if (geoDetail() < 1) continue;
+    const n = xl ? 10 : light ? 5 : 7;
+    for (let i = 0; i < n; i++) bx(rc, kit.fitting, end * (0.29 + 0.45 * i / n), 0, s * R * 2.26, end * 0.23 / n, R * 1.28, R * 0.25, [0, 0, -0.28]);
+    bx(rc, kit.hull2, end * 0.5, -R * 0.84, z, end * 0.65, R * 0.69, R * 1.8);
+    bx(rc, kit.trim, end + R * 0.09, 0, z, R * 0.08, R * 0.93, R * 0.61);
+    for (let i = 0; i < 3; i++) bx(b, kit.steel, -r * (0.24 + i * 0.095), y0 + h + r * 0.24, s * r * 0.15, r * 0.047, r * 0.037, r * 0.2);
+  }
+  C.muzzle(end + r * 0.03, 0, 0);
   C.t.shot = 'beam';
   C.t.rate = 2.0;
 }
