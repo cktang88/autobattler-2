@@ -5,17 +5,20 @@ import type { ModuleDef } from '../../../shared/types.ts';
 import { Bld, geoDetail } from '../geo.ts';
 import type { Kit } from '../materials.ts';
 import type { Turret } from '../weapons3d.ts';
-import { weldedPlate } from './vehicle-fittings.ts';
+import { director } from './field-kit.ts';
+import { frame, hose, piston, recessPanel } from './hs-kit.ts';
+import { sight, weldedPlate } from './vehicle-fittings.ts';
 import { block } from './shapes.ts';
 
-export function fitBattery(kit: Kit, mod: ModuleDef, main: Turret, mate?: Turret, offset = 0): void {
+export function fitBattery(kit: Kit, mod: ModuleDef, main: Turret, mate?: Turret, offset = 0, hull = ''): void {
+  const armored = hull === 'riot' || hull === 'siegeplat';
   // Open remote stations already carry their own yoke, sights and feed
   // boxes. A second set of blast cheeks would obstruct the feed paths.
-  if (!mate && ['mg', 'twinmg', 'hmg', 'ac20', 'autocannon', 'ac40'].includes(mod.id)) return;
+  if (!armored && !mate && ['mg', 'twinmg', 'hmg', 'ac20', 'autocannon', 'ac40'].includes(mod.id)) return;
   const rack = ['rocketPod', 'missileRack', 'mortar', 'artillery'].includes(mod.visual);
   // The single receiver includes its own armoured cheeks and bearing.
   // Only a launch rack needs lateral blast guards above the deck.
-  if (!mate && !rack) return;
+  if (!armored && !mate && !rack) return;
   const b = new Bld(), r = main.r;
   const lift = mate ? r * 0.26 : 0;
   if (mate) {
@@ -42,7 +45,8 @@ export function fitBattery(kit: Kit, mod: ModuleDef, main: Turret, mate?: Turret
     ]);
     b.box(kit.glass,.103*r,.097*r,.201*r,.105*r,lift+.257*r,0,.013*r);
   }
-  if (rack) for (const side of [-1,1]) {
+  if (armored) armoredCarriage(b, kit, main, offset, hull === 'siegeplat', rack);
+  else if (rack) for (const side of [-1,1]) {
     // A short sacrificial shield over the rear launch vents leaves the
     // front and elevation axis visible from both sides.
     const z = side * (offset + .825 * r);
@@ -63,4 +67,80 @@ export function fitBattery(kit: Kit, mod: ModuleDef, main: Turret, mate?: Turret
   saddle.userData.torso = true; // keep hull hardware out of module picking
   b.mount(saddle);
   main.yaw.add(saddle);
+}
+
+// A turret in the yaw frame. Only the saddles and the ends of the
+// trunnions touch the weapons. The channels aft of both slides stay open.
+function armoredCarriage(b: Bld, kit: Kit, gun: Turret, offset: number, siege: boolean, rack: boolean): void {
+  const fine = geoDetail() >= 1;
+  const r = gun.r, x = gun.pitch.position.x, y = gun.pitch.position.y;
+  // Lateral separation follows the actual breech. Depth is set by the hull
+  // so even small autoguns retain their armored traverse drive.
+  const k = siege ? .77 : .71;
+  const z = offset + r * (rack ? 1.05 : .83);
+  const span = z + .14*k;
+  const back = siege ? 1.59 : 1.18;
+  const pivot = Math.max(.345*k, y);
+  if (fine) b.simp = .0018;
+  b.cylb(kit.joint, Math.min(.67,span*.86), .097*k, .012*k, [0,0,0], 'y', 36);
+  weldedPlate(b,kit.mech,[0,0,0],[k,k,span],[
+    [-back-.095,.084,.21,.59],[-back+.14,.042,.245,.88],
+    [-.73,.041,.222,1],[.287,.038,.187,.97],[.667,.069,.128,.59],
+  ]);
+  for (const s of [-1,1] as const) {
+    const outer = s*(z+.209*k);
+    const side = s > 0 ? 'z' : '-z';
+    // Fork with a tapered wraparound nose and a separate field-replaceable
+    // side plate. Riot's deeper prow shields the shorter burner assembly.
+    const tip = siege ? .81 : 1.064;
+    weldedPlate(b,kit.armor2,[0,0,s*z],[k,k,s*k],[
+      [-back,.112,.427,.148,-.128],[-.79,.059,.625,.198,-.042],
+      [-.237,.045,.704,.196],[.279,.059,.687,.178],
+      [tip*.74,.103,.482,.152],[tip,.201,.306,.064,-.092],
+    ]);
+    weldedPlate(b,kit.armor,[0,0,s*z],[k,k,s*k],[
+      [-.798,.249,.61,.074,.124],[-.617,.186,.715,.109,.124],
+      [-.214,.126,.725,.131,.123],[.104,.164,.709,.113,.149],
+      [tip*.75,.19,.542,.084,.147],[tip+.039,.245,.365,.049,.016],
+    ]);
+    // The through-pin is coaxial to the elevating assembly. A geared
+    // ring sits outboard, a short ram links the arm to the rear magazine.
+    const pin = Math.min(.178*k, pivot*.43);
+    b.cylb(kit.mech,pin,.676*k,.021*k,[x,pivot,s*(z-.389*k)],side,24);
+    b.cylb(kit.joint,pin*.72,.042*k,.009*k,[x,pivot,s*(z+.281*k)],side,20);
+    b.cylb(kit.armor2,pin*.56,.034*k,.009*k,[x,pivot,s*(z+.32*k)],side,12);
+    if (fine) {
+      piston(b,kit,[-.856*k,.443*k,outer],[x-.04*k,pivot,outer+s*.081*k],.049*k,.6,true);
+      for (const a of [0,1,2,3,4,5]) {
+        const u = a*Math.PI/3;
+        b.cyl(kit.steel,.018*k,.018*k,.022*k,[x+Math.cos(u)*pin*.84,
+          pivot+Math.sin(u)*pin*.84,s*(z+.29*k)],side,6);
+      }
+    }
+    // Isolated side cassettes. Siege gets tall slide-in power modules,
+    // Riot gets low pressure bottles tucked behind the front shoulders.
+    const cx = -(back-.226)*k, cz = s*(z-.055*k);
+    if (siege) {
+      block(b,kit.armor2,cx,.151*k,cz,.728*k,.515*k,.569*k,
+        { ch:.093*k, top:[.902,.813], shift:[.037*k,0], bev:.022*k });
+      block(b,kit.armor,cx,.704*k,cz,.684*k,.464*k,.11*k,
+        {ch:.088*k,top:[.91,.922],bev:.019*k});
+      if (fine) {
+        recessPanel(b,kit,frame([cx,.811*k,cz],[0,1,0]),.466*k,.253*k,.041*k,{slats:5});
+        hose(b,kit,[cx,.433*k,outer],[-.526*k,.303*k,outer+s*.017*k],.031*k,.125);
+      }
+    } else {
+      const centre = .426*k;
+      b.cylb(kit.metal,.246*k,.824*k,.069*k,[cx-.498*k,centre,cz],'x',20);
+      for (const dx of [-.38,.068]) {
+        b.cylb(kit.trim,.271*k,.083*k,.016*k,[cx+dx*k,centre,cz],'x',20);
+      }
+      b.cylb(kit.mech,.166*k,.075*k,.021*k,[cx-.536*k,centre,cz],'x',16);
+      if (fine) hose(b,kit,[cx-.523*k,centre,cz],[-.417*k,.264*k,outer],.035*k,.153);
+    }
+  }
+  // The panoramic sight looks along the outer shoulder, away from both
+  // weapon paths. The inner end of that shoulder carries the power run.
+  if (siege) director(b,kit,-.713*k,.614*k,-z,.216*k);
+  else sight(b,kit,[-.393*k,.722*k,-z],.345*k,kit.armor2);
 }
