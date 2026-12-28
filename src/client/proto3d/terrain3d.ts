@@ -248,7 +248,12 @@ export function applyRelief(m: THREE.MeshStandardMaterial, biome: Biome): void {
         // Rotate the finer slopes back into the tangent frame before adding.
         mat2 rot = mat2(0.8, 0.6, -0.6, 0.8);
         vec3 bed = texture2D(detailMap, vGP * 0.042).rgb - scanMean;
-        vec3 grit = texture2D(detailMap, rot * vGP * 0.157 + 0.17).rgb - scanMean;
+        // Offset the close grain relative to the larger scanned ridges. Limit
+        // the displacement at grazing angles to keep the road edges stable.
+        vec3 eye = normalize(vViewPosition);
+        vec2 sight = vec2(dot(eye, vEast), dot(eye, cross(normalize(vNormal), vEast)));
+        vec2 reliefUV = vGP + sight * clamp(bed.g * 0.34, -0.06, 0.06);
+        vec3 grit = texture2D(detailMap, rot * reliefUV * 0.157 + 0.17).rgb - scanMean;
         #ifdef USE_EMISSIVEMAP
           // Sea Bastion: abrade the old white range paint where the
           // pavement is pitted, preserving the inset light fixtures.
@@ -266,7 +271,7 @@ export function applyRelief(m: THREE.MeshStandardMaterial, biome: Biome): void {
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
         normal = normalize(normal + (vEast * slope.x + cross(normal, vEast) * slope.y) * 1.28);`);
   };
-  m.customProgramCacheKey = () => 'groundRelief1';
+  m.customProgramCacheKey = () => 'groundRelief2';
 }
 
 export function rockGeometry(seed: number, flat: number): THREE.BufferGeometry {
@@ -291,6 +296,45 @@ export function rockGeometry(seed: number, flat: number): THREE.BufferGeometry {
   }
   g.computeVertexNormals();
   return g;
+}
+
+/** Broken, partly buried strips along the shoulders of the haul roads and
+ * smaller windrows in open country. One batch, low enough for tyres to cross. */
+function scree(w: number, h: number, seed: number, biome: Biome) {
+  const r = rng(seed + 341), n = Math.ceil(w * h * .12);
+  const geo = new THREE.IcosahedronGeometry(1, 1);
+  const pos = geo.attributes.position;
+  const colors = new Float32Array(pos.count * 3);
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+    const height = Math.min(.64 + x * .24, y + .13 * Math.sin(5*x + 8*z));
+    pos.setXYZ(i, x + .3*z, height, z);
+    colors.fill(.42 + .56 * sm(-.04,.48,height), i*3, i*3+3);
+  }
+  geo.computeVertexNormals();
+  geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: .97, vertexColors: true });
+  const base = new THREE.Color(biome === 'steppe' ? 0x90989b : biome === 'plains' ? 0x5e5745 : 0x96735a);
+  const batch = new THREE.InstancedMesh(geo, mat, n);
+  const p = new THREE.Vector3(), scale = new THREE.Vector3(), q = new THREE.Quaternion();
+  const m = new THREE.Matrix4(), up = new THREE.Vector3(0,1,0), color = new THREE.Color();
+  let x = 0, z = 0, angle = 0;
+  for (let i = 0; i < n; i++) {
+    if (i % 7 === 0) {
+      x = (r() - .5) * w;
+      z = r() < .36 ? haulRoad(x, w, h, false) + (r() < .5 ? -1 : 1) * (2.1 + r()) : (r() - .5) * h;
+      angle = (r() - .5) * 1.3;
+    }
+    const radius = (.055 + r() * .16) * (1 - .1 * (i % 7));
+    const d = (r() - .5) * 2.8;
+    p.set(x + d * Math.cos(angle), -.006, z + d * Math.sin(angle) + (r()-.5)*.5);
+    q.setFromAxisAngle(up, angle + r()*.6);
+    scale.set(radius, radius * .34, radius * (.45 + r()*.4));
+    batch.setMatrixAt(i, m.compose(p, q, scale));
+    batch.setColorAt(i, color.copy(base).multiplyScalar(.76 + r()*.45));
+  }
+  batch.receiveShadow = true;
+  return batch;
 }
 
 /** Connect opposing outposts with staggered, gently graded switchbacks. */
@@ -362,6 +406,7 @@ export function buildTerrain(w: number, h: number, opts: TerrainOpts = {}): Terr
   ground.receiveShadow = true;
   group.add(ground);
   if (works) group.add(landmarks(works === 'bastion' ? 'basin' : works, w, h));
+  if (works) group.add(scree(w, h, seed, works));
   if (opts.props === false) return { group, ground };
 
   const r = rng(seed + 11);

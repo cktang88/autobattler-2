@@ -686,7 +686,15 @@ export class FieldView3D implements BattleView {
     const geo = rockGeometry(map.seed, .66);
     let s = map.seed * 7919 + 3;
     const rnd = () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
-    const mat = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.95, metalness: 0, envMapIntensity: 0.7 });
+    const mat = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.95, metalness: 0, envMapIntensity: 0.7, vertexColors: true });
+    const vertices = geo.attributes.position;
+    const tint = new Float32Array(vertices.count * 3);
+    for (let i = 0; i < vertices.count; i++) {
+      const y = vertices.getY(i), seam = y * 25 + vertices.getX(i)*3 + vertices.getZ(i)*2;
+      const exposure = clamp(.63 + y * .64 + .11 * Math.sin(seam) + .05 * Math.sin(3 * seam), .3, 1.15);
+      tint.fill(exposure, i * 3, i * 3 + 3);
+    }
+    geo.setAttribute('color', new THREE.BufferAttribute(tint, 3));
     const base = new THREE.Color(map.id === 'steppe' ? 0x737983 : map.id === 'plains' ? 0x635f51 : 0x856953);
     const rocks = new THREE.InstancedMesh(geo, mat, 128);
     const m = new THREE.Matrix4(), col = new THREE.Color(), q = new THREE.Quaternion(), e = new THREE.Euler();
@@ -713,7 +721,7 @@ export class FieldView3D implements BattleView {
       }
     }
     rocks.count = count;
-    rocks.receiveShadow = true;
+    rocks.receiveShadow = rocks.castShadow = true;
     this.scene.add(rocks);
     this.rocks.push(rocks);
   }
