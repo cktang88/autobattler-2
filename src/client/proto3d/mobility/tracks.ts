@@ -274,13 +274,14 @@ registerMobility(['treads', 'halftrack', 'megatracks'], {
     } else if (style === 'bogies') {
       const BL = c.L * 0.34;
       for (const z of zs) for (const f of [-1, 1]) {
-        const s = Math.sign(z), x = f * c.L * 0.32, toe = f * s * -0.1;
-        const xb = new XBld(b, place(x, 0, z, toe));
+        const s = Math.sign(z), x = f * c.L * 0.32;
+        const spread = f < 0 ? .31 : 0, toe = f < 0 ? 0 : -s * .1;
+        const xb = new XBld(b, place(x, 0, z + spread*s, toe));
         trackUnit(xb, k, BL, h, w, 0, s, { skirt: false, bigWheels: true, noFender: true });
         // swing arm from the bogie hub up under the hull
-        b.box(k.metal, BL * 0.5, h * 0.18, w * 0.5, x - f * BL * 0.1, h * 0.72, z - s * w * 0.6, h * 0.05, [0, toe, 0]);
+        b.box(k.metal, BL * 0.5, h * 0.18, w * 0.5 + spread, x - f * BL * 0.1, h * 0.72, z + s * (spread * .5 - w * 0.6), h * 0.05, [0, toe, 0]);
         armorPlate(xb, k, k.armor2, frame([-BL * 0.04, h * 0.98, 0], [0, 1, 0], [1, 0, 0]), rectP(BL * 0.7, w * 1.08, h * 0.08), h * 0.06, { standoff: h * 0.02, gap: h * 0.04 });
-        b.box(f > 0 ? k.hazard : k.trim, h * 0.06, h * 0.05, w * 0.9, x + f * BL * 0.34, h * 1.06, z, h * 0.01, [0, toe, 0]);
+        b.box(f > 0 ? k.hazard : k.trim, h * 0.06, h * 0.05, w * 0.9, x + f * BL * 0.34, h * 1.06, z + spread*s, h * 0.01, [0, toe, 0]);
       }
       for (const f of [-1, 1]) b.cyl(k.metal, h * 0.09, h * 0.09, c.W * 0.86, [f * c.L * 0.32, h * 0.5, -c.W * 0.43], 'z', 8);
     } else if (style === 'wall') {

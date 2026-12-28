@@ -1,6 +1,7 @@
 // A four-bogie siege carrier. Dimensions are in cells from the track tops.
 // The transmission tunnel, final drives, trunnion bed and generator are
 // separate fabrications. Only the gun cradle follows the yaw bearing.
+import { place, XBld } from './tanks-kit.ts';
 import { geoDetail, type V3 } from '../geo.ts';
 import type { ChassisCtx, ChassisOut } from './registry.ts';
 import { beam, block, both, collar } from './shapes.ts';
@@ -21,16 +22,21 @@ export function siegeplat(c: ChassisCtx): ChassisOut {
   const origin = p(0,0,0);
   const deployed = c.mob.id === 'anchor';
 
+  // Both generator covers and rear guards pivot around the same
+  // bulkhead. The wheels themselves remain parallel to the spine.
+  const rear = (s:number) => new XBld(b, place(-.48,0,s*.414,s*.389)
+    .multiply(place(.48,0,-s*.414)));
+
   // Keep the belly high so the cutout between the two drive units is
   // visible in profile. A pair of box spars flanks the transfer shaft.
-  block(b,kit.mech,-.04,stance.y0,0,3.78,Math.min(.84,stance.wi*1.93),y-stance.y0+.198,
+  block(b,kit.mech,-.04,stance.y0,0,3.49,Math.min(.68,stance.wi*1.93),y-stance.y0+.198,
     {ch:.148,bev:.032,bot:.064});
   if (stance.legs) {
     block(b,kit.mech,0,stance.hipY-.8*stance.thick,0,2.14,.86,
       stance.y0-stance.hipY+.91*stance.thick,{ch:.12,top:[1.05,.89]});
   }
   weldedPlate(b,kit.armor2,origin,[1,1,1],[
-    [-2.151,.012,.236,.428],[-1.735,-.118,.358,.591],[-.57,-.103,.281,.542],
+    [-1.88,.012,.236,.232],[-1.525,-.118,.358,.375],[-.57,-.103,.281,.542],
     [.284,-.034,.37,.538],[1.488,-.151,.415,.595],[2.164,.067,.203,.338]]);
   both(s => {
     const flank: V3 = [1,1,s];
@@ -47,6 +53,7 @@ export function siegeplat(c: ChassisCtx): ChassisOut {
     // Swept mudguards hug the individual bogies. Each pair of skirts is
     // hung from its own hinge pin, with a stepped gap over the sprocket.
     for (const end of [-1,1]) {
+      const b = end < 0 ? rear(s) : c.b;
       const x = end*1.28;
       weldedPlate(b,kit.mech,p(x,0,0),[end,1,s],[
         [-.75,.029,.211,.176,.539],[-.498,.009,.343,.311,.644],
@@ -64,10 +71,10 @@ export function siegeplat(c: ChassisCtx): ChassisOut {
         }
       }
 
-      // A telescopic spade folds flat along each fender on mobile fits.
+      // Swing-out spades spread the load at the rear. The lead pair folds against the track guards.
       const hinge = p(x-end*.473,.226,s*.869);
-      const knuckle = deployed ? p(x+end*.152,.217,s*1.37) : p(x+end*.319,.274,s*.981);
-      const foot: V3 = deployed ? [x+end*.452,.065,s*1.604] : p(x+end*.581,.178,s*1.003);
+      const knuckle = deployed ? p(x+end*.152,.217,s*1.37) : p(x+end*.319,.274,s*(end<0?1.167:.981));
+      const foot: V3 = deployed ? [x+end*.452,.065,s*1.604] : p(x+end*.581,.178,s*(end<0?1.263:1.003));
       jointDrum(b,kit,hinge,.131,.31,'z');
       beam(b,kit.mech,hinge,knuckle,.13,.163);
       piston(b,kit,[hinge[0],hinge[1]+.119,hinge[2]],knuckle,.059,.64,fine);
@@ -132,6 +139,7 @@ export function siegeplat(c: ChassisCtx): ChassisOut {
   // Rear module split along a service passage. Port carries protected
   // charge bins, starboard carries the engine with two screened fans.
   both(s => {
+    const b = rear(s);
     const z = .501*s;
     weldedPlate(b,kit.armor2,origin,[1,1,s],[
       [-2.188,.086,.442,.253,.453],[-1.994,.102,.68,.356,.477],
@@ -162,19 +170,23 @@ export function siegeplat(c: ChassisCtx): ChassisOut {
     crewHatch(b,kit,frame(p(-.388,.502,0),up),.226,fine);
   }
   // Split powerplant service hatch and recessed reverse lamps.
-  const stern = frame(p(-2.137,.217,0),[-1,.127,0],[0,0,1]);
+  // Recessed power take-off beneath the loading passage between packs.
+  weldedPlate(b,kit.mech,origin,[1,1,1],[
+    [-1.929,.012,.424,.203],[-1.634,-.046,.416,.321],[-1.02,.021,.399,.458]]);
+  const stern = frame(p(-1.907,.217,0),[-1,.127,0],[0,0,1]);
   armorPlate(b,kit,kit.mech,stern,rectP(.522,.515,.064),.056,{standoff:.027});
-  armorPlate(b,kit,kit.armor,frame(p(-2.226,.225,0),[-1,.127,0],[0,0,1]),
+  armorPlate(b,kit,kit.armor,frame(p(-1.981,.225,0),[-1,.127,0],[0,0,1]),
     rectP(.424,.403,.046),.043,{standoff:.014});
   both(s => {
+    const b = rear(s);
     block(b,kit.mech,-2.185,y+.184,s*.707,.146,.209,.143,{ch:.024,bev:.012});
     b.box(kit.lamp,.021,.036,.132,-2.263,y+.247,s*.707,.008);
     if (fine) {
-      b.cylb(kit.joint,.026,.156,.005,p(-2.264,.061,s*.154-.078),'z',12);
-      b.box(kit.joint,.044,.053,.061,-2.297,y+.344,s*.132,.007);
+      c.b.cylb(kit.joint,.026,.156,.005,p(-2.038,.061,s*.154-.078),'z',12);
+      c.b.box(kit.joint,.044,.053,.061,-2.053,y+.344,s*.132,.007);
     }
   });
-  if (fine) antenna(b,kit,-1.978,y+.698,-.227,.29,.012,[-.44,0,-.12]);
+  if (fine) antenna(rear(-1),kit,-1.978,y+.698,-.227,.29,.012,[-.44,0,-.12]);
   return {
     custom:true, dressed:true, top:seat,
     deckAt(x,z) {
