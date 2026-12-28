@@ -285,12 +285,18 @@ class Particles {
             // muzzle tongue: narrow neck at the muzzle, fat body a third of the way out, pointed tip; white-hot along the
             // axis near the root
             float x = vUv.x, y = vUv.y * 2.0 - 1.0;
-            float prof = pow(x, 0.45) * pow(1.0 - x, 0.9) * 2.3;
+            // Underexpanded jet: successive compression cells shrink and
+            // cool down the barrel axis. Let turbulence erode the outer flame.
+            float phase = x * (23.0 + 11.0 * x) - 5.0 * vT;
+            float cells = 0.5 + 0.5 * cos(phase);
+            float curl = sin(phase * 1.67 + y * 6.3) * sin(x * 69.0 - y * 12.0 + vT * 13.0);
+            float prof = pow(x, 0.45) * pow(1.0 - x, 0.9) * (2.1 + 0.38 * cells + 0.45 * curl);
             float d = abs(y) / max(prof, 1e-3);
             a = (1.0 - smoothstep(0.4, 1.0, d)) * smoothstep(0.0, 0.05, x) * vCol.a;
             // white-hot along the axis near the root, burning out to orange-yellow at the edges and the tip
             float core = exp(-d * d * 5.0) * (1.0 - 0.75 * x);
-            rgb = mix(rgb * vec3(0.62, 0.42, 0.2), rgb * 1.05, core);
+            float diamonds = exp(-d * (4.0 + 9.0 * cells)) * cells * (1.0 - x);
+            rgb = mix(rgb * vec3(0.68, 0.31, 0.12), rgb * 1.12, core) + rgb * vec3(0.7, 0.87, 1.0) * diamonds;
           } else if (uMode < 0.5) {
             // procedural fallback atlas (2 x 2)
             float t = vTile > 3.5 ? 0.0 : vTile;
@@ -328,7 +334,7 @@ class Particles {
             if (vTile > 4.5) {
               // velocity streak: gaussian across, hot head, long tapering tail
               vec2 c = vUv * 2.0 - 1.0;
-              a = exp(-c.y * c.y * 6.0) * smoothstep(1.0, 0.75, c.x) * smoothstep(-1.0, 0.2, c.x) * (0.45 + 0.55 * (c.x * 0.5 + 0.5)) * vCol.a * vGain;
+              a = exp(-c.y * c.y * 6.0) * (1.0 - smoothstep(0.75, 1.0, c.x)) * smoothstep(-1.0, 0.2, c.x) * (0.45 + 0.55 * (c.x * 0.5 + 0.5)) * vCol.a * vGain;
             } else {
               float m = vTile < 0.5 ? ${MISC.glow}.0 : vTile < 3.5 ? ${MISC.dot}.0 : ${MISC.star}.0;
               a = texture2D(map, miscUv(m, vUv)).a * vCol.a * vGain;
@@ -688,12 +694,18 @@ class Ribbons {
           float e = max(-vAlong, vAlong - vLen) / vW;
           // the gaussians are still a few % at the quad's border: window them to exactly 0 there (bright, wide bolts such
           // as the rail crackle otherwise show a faint hard-edged box)
-          float cap = exp(-max(e, 0.0) * max(e, 0.0) * 3.0) * smoothstep(1.0, 0.6, e) * smoothstep(1.0, 0.6, abs(vV));
+          float cap = exp(-max(e, 0.0) * max(e, 0.0) * 3.0) * (1.0 - smoothstep(0.6, 1.0, e)) * (1.0 - smoothstep(0.6, 1.0, abs(vV)));
           float v2 = vV * vV;
           float core = exp(-v2 * 22.0 / max(0.15, vCore)), glow = exp(-v2 * 3.5) * 0.55;
           float x = clamp(vAlong / vLen, 0.0, 1.0);
-          float k = mix(1.0, mix(0.25, 1.35, x * x), vHead);
+          // Tracer: short incandescent tip, narrowing copper-coloured wake.
+          // Continuous beams keep a uniform inner filament.
+          float tip = exp(-pow((1.0 - x) * 6.5, 2.0));
+          float k = mix(1.0, 0.14 + 0.84 * x * x + 0.76 * tip, vHead);
+          core *= mix(1.0, exp(-v2 * 45.0 * (1.0 - x)), vHead);
           vec3 c = vCol.rgb * glow + mix(vCol.rgb, vec3(max(vCol.r, max(vCol.g, vCol.b))), 0.55) * core * 1.4;
+          vec3 filament = mix(vCol.rgb, vec3(max(vCol.r, max(vCol.g, vCol.b))), 0.76);
+          c += filament * exp(-v2 * 95.0) * (0.36 + vHead * tip * 0.48);
           gl_FragColor = vec4(c * cap * k, 1.0);
         }`,
       // the quad is turned toward the eye in the shader, so its winding depends on the segment's direction: without
@@ -770,7 +782,14 @@ void main() {
   float ground = smoothstep(0.0, clamp(uHW * 0.5, 0.12, 0.7), vY);
   float a = (core * 1.6 + (glow + halo + wisp) * capFall) * win * ground * mix(1.0, lit, 0.85) * (1.0 - smoothstep(0.75, 1.0, t));
   vec3 col = mix(uColor, vec3(1.0), clamp(core * 1.3, 0.0, 1.0));
-  gl_FragColor = vec4(col * a * uHdr, 1.0);
+  // Twisting ion filaments peel off the core, then shear into the
+  // noisy afterimage. Fade unresolved turns at tactical zoom.
+  float phase = vAl * 5.4 - uAge * 17.0 + uSeed + 1.8 * n2;
+  float coil = sin(phase) * (0.17 + 0.26 * t) * ends;
+  float strand = exp(-abs(vv - coil) * 31.0) + exp(-abs(vv + coil) * 40.0);
+  float fade = 1.0 - smoothstep(0.65, 2.0, fwidth(phase));
+  vec3 corona = vec3(0.18, 0.76, 1.0) * strand * fade * ends * win * ground * lit * (1.0 - t);
+  gl_FragColor = vec4((col * a + corona * 0.76) * uHdr, 1.0);
 }`;
 class RailBeams {
   readonly group = new THREE.Group();
@@ -1051,10 +1070,14 @@ function orbMaterial(uTime: { value: number }): THREE.ShaderMaterial {
       void main() {
         float f = clamp(dot(normalize(vN), normalize(vV)), 0.0, 1.0);
         float t = uTime * 1.0 + vSeed * 3.1;
-        float sw = 0.5 + 0.5 * sin(vP.x * 9.0 + t * 11.0) * sin(vP.y * 8.0 - t * 9.0 + vP.z * 7.0);
+        // Convection around the core, with thin magnetic loops across the limb.
+        vec3 flow = vP * 6.2 + sin(vP.zxy * 4.5 + t * vec3(3.0, -4.0, 6.0));
+        float band = sin(flow.x + t * 5.0) + cos(flow.y - t * 3.0) + sin(flow.z);
+        float sw = 0.5 + 0.5 * sin(2.1 * band + t * 4.0);
+        float arc = exp(-abs(band) * 5.0) * (1.0 - smoothstep(0.3, 1.2, fwidth(band)));
         vec3 rim = vCol * pow(1.0 - f, 1.4) * 1.3;
         vec3 core = mix(vCol, vec3(1.0), 0.45) * pow(f, 4.0) * 1.3;
-        gl_FragColor = vec4(rim + core + vCol * (0.25 + 0.5 * sw) * f, 1.0);
+        gl_FragColor = vec4(rim + core + vCol * ((0.16 + 0.52 * sw) * f + arc * 1.2), 1.0);
       }`,
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
   });
@@ -1409,28 +1432,37 @@ export class Fx3D {
    *  barrel (x plume), prongs out of the flash hider at a random roll every shot (so the star changes shot to shot), or
    *  with brake set two jets thrown sideways out of a muzzle brake, and a faint bloom of light. It is over in 2-3 frames. */
   private gunFlash(x: number, y: number, z: number, nx: number, nz: number, q: number, prongs: number, brake: boolean, h: number, plume = 1, life = 0.045, ramp: Ramp = RAMPS.flash): void {
-    this.add.emit(x, y, z, 0, 0, 0, life * 0.8, q * 0.45, q * 0.25, 0, 0, 0, 0, ramp, h * 0.8);
-    this.tongue(x, y, z, nx, 0, nz, q * R(1.25, 1.8) * plume, R(2.8, 3.6) * Math.sqrt(plume), life, ramp, h);
-    const px = -nz, pz = nx, r0 = brake ? 0 : Math.random() * 6.283;
-    for (let i = 0; i < prongs; i++) {
-      const a = r0 + (i * 6.283) / prongs, c = Math.cos(a), sn = Math.sin(a), f = brake ? R(-0.25, -0.05) : R(0.05, 0.35);
-      const ux = nx * f + px * c, uy = brake ? R(0, 0.15) : sn, uz = nz * f + pz * c, l = Math.hypot(ux, uy, uz);
-      this.tongue(x, y, z, ux / l, uy / l, uz / l, q * (brake ? R(0.55, 0.75) : R(0.35, 0.65)), R(2.2, 3), life * 0.8, ramp, h);
+    const px = -nz, pz = nx;
+    // The hot core collapses first. A longer, transparent jet breaks into cooler lobes at the ports.
+    const len = q * R(1.36, 1.76) * plume;
+    this.tongue(x, y, z, nx, 0, nz, len, 4.4 * Math.sqrt(plume), life, ramp, h);
+    this.add.emit(x, y, z, 0, 0, 0, life * 0.9, q * 0.73, q * 0.19, 0, 0, 0, 0, RAMPS.jet, h);
+    const roll = brake ? 0 : Math.random() * Math.PI * 2;
+    const count = brake ? 2 : Math.max(2, this.lodN(prongs));
+    for (let i = 0; i < count; i++) {
+      const a = roll + i * Math.PI * 2 / count, c = Math.cos(a);
+      const f = brake ? -0.29 : R(0.36, 0.8), inv = 1 / Math.hypot(f, 1);
+      this.tongue(x, y, z, (nx * f + px * c) * inv, Math.sin(a) * inv, (nz * f + pz * c) * inv,
+        q * (brake ? R(0.8, 1.03) : R(0.46, 0.82)), R(2.6, 3.6), life * 0.89, RAMPS.exhaust, h);
     }
-    this.add.emit(x + nx * q * 0.5, y, z + nz * q * 0.5, 0, 0, 0, life * 1.4, q * 1.6, q * 1.2, 0, 0, 0, 0, RAMPS.fire, h * 0.1);
+    // A detached knot of still-burning gas moves forward after the sharp flash has vanished.
+    this.fire.emit(x + nx * len * 0.27, y, z + nz * len * 0.27, nx * q * 6, q * 0.65, nz * q * 6,
+      life * 1.87, q * 0.34, q * 0.85, R(-3, 3), 5, 0, 1, RAMPS.exhaust, h * 0.58);
   }
 
   /** muzzle flash at a barrel tip (machine guns and other small arms): a sharp star of flame and (big guns) a puff of
    *  smoke */
   muzzle(x: number, y: number, z: number, dx: number, dz: number, cal: number): void {
-    const l = Math.hypot(dx, dz) || 1, nx = dx / l, nz = dz / l, s = 0.28 + cal * 0.75;
-    this.gunFlash(x, y, z, nx, nz, 0.1 + cal * 0.7, Math.random() < 0.5 ? 4 : 3, false, this.hdr);
-    if (cal > 0.55) {
-      for (let i = 0; i < 2; i++) this.puff(x + nx * 0.2, y, z + nz * 0.2, nx * R(0.8, 2) + R(-0.3, 0.3), R(0.2, 0.7), nz * R(0.8, 2) + R(-0.3, 0.3), R(0.7, 1.3), s * 0.5, s * 1.7, R(-0.6, 0.6), 1.6, 0, 1 + (i & 1), RAMPS.smokeLight);
+    const l = Math.hypot(dx, dz) || 1, nx = dx / l, nz = dz / l, q = 0.1 + cal * 0.7;
+    this.gunFlash(x, y, z, nx, nz, q, 3, false, this.hdr);
+    if (cal > 0.45 && Math.random() < 0.6 * this.lod) {
+      this.alpha.emit(x + nx * q, y, z + nz * q, nx + WIND_X, 0.43, nz + WIND_Z,
+        R(0.26, 0.46), q * 0.32, q * 1.24, R(-1, 1), 2, 0, 2, RAMPS.smokeLight);
     }
   }
 
   /** small impact: sparks + a dust puff (hull or ground) */
+  impact(x: number, y: number, z: number, big = 0.5, hot = true): void {
     // Grazing strikes shear off a fan of chips along a single plane.
     const angle = R(0, Math.PI * 2), n = this.lodN(3 + big * 6);
     const h = this.hdr / (1 + this.heat * 0.09);
@@ -1445,6 +1477,7 @@ export class Fx3D {
   }
 
   /** shield hit: a cyan flare */
+  shieldHit(x: number, y: number, z: number): void {
     // A six-lobed refraction ripple lies tangent to the camera-facing shield.
     const h = this.hdr, angle = Math.atan2(this.eye.x - x, this.eye.z - z);
     this.add.emit(x, y, z, 0, 0, 0, 0.15, 0.68, 0.2, 0, 0, 0, 4, RAMPS.shield, h);
@@ -1464,24 +1497,28 @@ export class Fx3D {
   trail(x: number, y: number, z: number, kind: TrailKind, size = 1, ramp?: Ramp): void {
     const pf = 1 + (Math.random() < 0.5 ? 1 : 0);
     switch (kind) {
-      case 'rocket': // unguided rocket: sputtering orange flame and a thick, billowing grey smoke trail that lingers and drifts
-        if (Math.random() < 0.6) this.fire.emit(x, y, z, R(-0.2, 0.2), R(-0.1, 0.2), R(-0.2, 0.2), R(0.1, 0.2), 0.26 * size, 0.1 * size, 0, 1, 0, pf, RAMPS.fire, this.hdr);
-        this.alpha.emit(x, y, z, R(-0.05, 0.05) + WIND_X * 0.5, R(0.02, 0.1), R(-0.05, 0.05) + WIND_Z * 0.5, R(0.45, 0.8), 0.07 * size, 0.3 * size, R(-0.3, 0.3), 0.5, 0.01, pf, RAMPS.exhaustSmoke);
+      case 'rocket': case 'incend': case 'missile': case 'bigMissile': {
+        const guided = kind === 'missile', heavy = kind === 'bigMissile', hot = kind === 'incend';
+        // Distance-sampled points share a rolling wake. Vary density, expansion and
+        // crosswind together so contrails unravel continuously behind each round.
+        const phase = x * 2.24 + y * 3.46 + z * 1.81 - this.time * 3.9;
+        const swirl = Math.sin(phase), cross = Math.cos(phase);
+        const radius = size * (heavy ? 0.43 : guided ? 0.23 : 0.34);
+        const life = (heavy ? 0.94 : guided ? 0.59 : 0.68) * (1 + swirl * 0.19);
+        this.alpha.emit(x, y, z, WIND_X * 0.62 + cross * radius * 0.52, 0.07 + swirl * radius * 0.3,
+          WIND_Z * 0.62 - swirl * radius * 0.49, life, radius * 0.34, radius * (1 + 0.18 * cross),
+          cross * 0.66, 0.58, 0.086, pf, hot ? RAMPS.smoke : RAMPS.exhaustSmoke);
+        if (guided || heavy) {
+          if (heavy || Math.random() < 0.42) this.add.emit(x, y, z, 0, 0, 0, heavy ? 0.11 : 0.07,
+            size * (heavy ? 0.35 : 0.2), size * 0.046, 0, 0, 0, 0, RAMPS.jet, this.hdr * 0.91);
+        } else if (hot || Math.random() < 0.57) {
+          this.fire.emit(x, y, z, cross * 0.25, 0.12, swirl * 0.25, hot ? 0.28 : 0.15,
+            size * 0.29, size * 0.088, swirl * 2, 1, 0, pf, hot ? RAMPS.ember : RAMPS.exhaust, this.hdr);
+        }
+        if (hot && Math.random() < 0.31) this.add.emit(x, y, z, cross * 0.91, 0.57, swirl * 0.91,
+          R(0.29, 0.44), size * 0.052, 0.014, 0, 1, -5, 3, RAMPS.ember, this.hdr);
         break;
-      case 'incend': // incendiary rocket: red-orange flame, embers and dark smoke
-        this.fire.emit(x, y, z, R(-0.2, 0.2), R(0, 0.3), R(-0.2, 0.2), R(0.2, 0.35), 0.3 * size, 0.15 * size, 0, 1, 0, pf, RAMPS.ember, this.hdr);
-        if (Math.random() < 0.5) this.add.emit(x, y, z, R(-0.8, 0.8), R(-0.2, 0.6), R(-0.8, 0.8), R(0.3, 0.6), 0.05, 0.02, 0, 1, -5, 3, RAMPS.ember, this.hdr);
-        this.alpha.emit(x, y, z, R(-0.05, 0.05) + WIND_X * 0.5, R(0.05, 0.2), R(-0.05, 0.05) + WIND_Z * 0.5, R(0.5, 0.9), 0.07 * size, 0.3 * size, R(-0.6, 0.6), 0.5, 0.01, pf, RAMPS.smoke);
-        break;
-      case 'missile': // guided missile: a white-hot exhaust point and a thin light-grey exhaust streak that fades fast
-        if (Math.random() < 0.6) this.add.emit(x, y, z, 0, 0, 0, 0.08, 0.2 * size, 0.08, 0, 0, 0, 0, RAMPS.flash, this.hdr * 1.4);
-        this.alpha.emit(x, y, z, R(-0.03, 0.03) + WIND_X * 0.5, R(0.01, 0.06), R(-0.03, 0.03) + WIND_Z * 0.5, R(0.5, 0.85), 0.05 * size, 0.22 * size, R(-0.3, 0.3), 0.4, 0.01, pf, RAMPS.exhaustSmoke);
-        break;
-      case 'bigMissile': // cruise / nuke: a flame tongue and a somewhat thicker (still short-lived) grey exhaust
-        this.add.emit(x, y, z, 0, 0, 0, 0.12, 0.35 * size, 0.15, 0, 0, 0, 0, RAMPS.flash, this.hdr);
-        this.fire.emit(x, y, z, R(-0.15, 0.15), R(0, 0.15), R(-0.15, 0.15), R(0.12, 0.22), 0.22 * size, 0.12 * size, 0, 2, 0, pf, RAMPS.fire, this.hdr);
-        this.alpha.emit(x, y, z, R(-0.05, 0.05) + WIND_X * 0.5, R(0.02, 0.1), R(-0.05, 0.05) + WIND_Z * 0.5, R(0.7, 1.1), 0.09 * size, 0.4 * size, R(-0.3, 0.3), 0.4, 0.01, pf, RAMPS.exhaustSmoke);
-        break;
+      }
       case 'gauss': // magnetic slug: blue ionisation sparkle
         this.add.emit(x, y, z, R(-0.3, 0.3), R(-0.2, 0.3), R(-0.3, 0.3), R(0.2, 0.4), 0.14 * size, 0.03, 0, 2, 0, 3, RAMPS.gauss, this.hdr);
         break;
@@ -1559,10 +1596,22 @@ export class Fx3D {
   /** a flamethrower jet particle at `prog` 0..1 of its reach: white-yellow and tight at the nozzle, billowing orange
    *  further out, rolling into dark smoke at the tip; napalm burns redder and sootier */
   flameJet(x: number, y: number, z: number, prog: number, size: number, napalm: boolean): void {
-    const pf = 1 + (Math.random() < 0.5 ? 1 : 0), g = 0.3 + prog * 0.9;
-    if (prog < 0.45) this.add.emit(x + R(-0.05, 0.05), y, z + R(-0.05, 0.05), R(-0.2, 0.2), R(0, 0.3), R(-0.2, 0.2), R(0.08, 0.14), 0.22 * size * (0.6 + prog), 0.1 * size, 0, 2, 0, 0, RAMPS.flash, this.hdr * 0.8);
-    this.fire.emit(x + R(-0.1, 0.1) * g, y, z + R(-0.1, 0.1) * g, R(-0.5, 0.5) * g, R(0.3, 1.2) * g, R(-0.5, 0.5) * g, R(0.22, 0.4), 0.25 * size * g, 0.8 * size * g, R(-3, 3), 1.2, 0.8, pf, napalm ? RAMPS.ember : RAMPS.flame, this.hdr);
-    if (prog > 0.55 && Math.random() < (napalm ? 0.45 : 0.25)) this.puff(x, y + 0.15, z, R(-0.2, 0.2), R(0.7, 1.3), R(-0.2, 0.2), R(0.9, 1.6), 0.25 * size, 0.9 * size, R(-1, 1), 0.8, 0.2, pf, RAMPS.smoke);
+    // Adjacent samples of the travelling stream share a rolling eddy. The narrow
+    // fuel core fades before the envelope breaks up and rises at the tip.
+    const t = clamp(prog, 0, 1), g = size * (0.24 + 0.96 * t);
+    const phase = this.time * 13 - t * 18, roll = Math.sin(phase), curl = Math.cos(phase);
+    const vx = roll * g, vz = curl * g, lift = (0.14 + t * t) * (napalm ? 0.7 : 1.15);
+    if (t < 0.54) this.add.emit(x, y, z, 0, 0.16, 0, 0.115, 0.44 * size, 0.06 * size, 0, 1, 0, 0,
+      napalm ? RAMPS.molten : RAMPS.jet, this.hdr * (1 - t));
+    this.fire.emit(x + vx * 0.08, y, z + vz * 0.08, vx * 0.63, lift, vz * 0.63,
+      R(0.19, 0.32) + t * 0.096, g * 0.36, g * 0.91, roll * 3.4, 1.5, 0.75, roll > 0 ? 1 : 2,
+      napalm ? RAMPS.ember : RAMPS.flame, this.hdr);
+    if (t > 0.52 && Math.random() < this.lod * (napalm ? 0.29 : 0.14)) {
+      this.alpha.emit(x, y + g * 0.23, z, WIND_X + vx * 0.2, lift, WIND_Z + vz * 0.2, R(0.44, 0.78),
+        g * 0.25, g * 0.86, -roll * 1.7, 1.1, 0.24, 2, RAMPS.blastSmoke);
+    } else if (napalm && Math.random() < 0.12 * this.lod) {
+      this.add.emit(x, y, z, vx, R(0.2, 1.2), vz, 0.33, g * 0.068, 0.014, 0, 1, -5, 3, RAMPS.ember, this.hdr);
+    }
   }
 
   /** One wisp of travel dust kicked up behind a heavy ground unit (call at a rate set by size and speed): low, sandy,
@@ -1594,9 +1643,17 @@ export class Fx3D {
     const l = Math.hypot(dx, dz) || 1, nx = dx / l, nz = dz / l, h = this.hdr;
     const px = -nz, pz = nx; // side
     switch (kind) {
-      case 'gatling': { // a ragged, rounder star (the barrels spin under it) that grows with the spin
-        this.gunFlash(x, y, z, nx, nz, (0.1 + s * 0.6) * (0.6 + 0.5 * k), 5, false, h, 0.8, 0.04);
-        if (Math.random() < 0.35 * k) this.add.emit(x, y, z, px * R(-2, 2) + nx, R(0.5, 2), pz * R(-2, 2) + nz, R(0.15, 0.3), 0.05, 0.02, 0, 1.5, -12, 3, RAMPS.spark, h);
+      case 'gatling': {
+        // Walk the ignition point around the cluster as the drive spools up.
+        const phase = this.time * (27 + k * 35), radius = 0.12 * s;
+        const side = Math.cos(phase) * radius;
+        this.gunFlash(x + px * side, y + Math.sin(phase) * radius, z + pz * side, nx, nz,
+          (0.12 + s * 0.62) * (0.65 + 0.48 * k), 3, false, h, 0.95, 0.048);
+        if (Math.random() < 0.38 * k * this.lod) {
+          const sideV = R(-1.7, 1.7);
+          this.add.emit(x, y, z, px * sideV + nx * 3, R(0.5, 1.8), pz * sideV + nz * 3,
+            R(0.16, 0.26), 0.044, 0.012, 0, 2.6, -11, 3, RAMPS.spark, h);
+        }
         break;
       }
       case 'blast': case 'darts': { // shotgun / flechette: a wide fan of flame and a smoke cone
@@ -1610,31 +1667,41 @@ export class Fx3D {
         for (let i = 0; i < n; i++) this.puff(x + nx * 0.15, y, z + nz * 0.15, nx * R(1.5, 3) + px * R(-1, 1), R(0.1, 0.5), nz * R(1.5, 3) + pz * R(-1, 1), R(0.5, 0.9), s * 0.35, s * 1.3, R(-1, 1), 3, 0, 1 + (i & 1), RAMPS.smokeLight);
         break;
       }
-      case 'cannon': case 'he': { // big flash, muzzle-brake side jets, a smoke ring and ground dust
-        this.add.emit(x, y, z, 0, 0, 0, 0.12, s * 2.3, s * 1.0, 0, 0, 0, 0, RAMPS.flash, h);
-        // the flash lights up the ground around the gun for an instant
-        this.pools.add(x + nx * s * 0.5, z + nz * s * 0.5, 0.05, s * 1.6, s * 3.2, 0.16, 0.8 * h, 0.5 * h, 0.2 * h);
-        this.add.emit(x + nx * s * 0.3, y, z + nz * s * 0.3, 0, 0, 0, 0.07, s * 2.6, s * 1.4, 0, 0, 0, 4, RAMPS.flash, h);
-        this.tongue(x, y, z, nx, 0, nz, s * R(1.6, 2.1), 2.6, 0.09, RAMPS.flash, h);
-        for (const sd of [-1, 1]) {
-          const ux = px * sd - nx * 0.2, uz = pz * sd - nz * 0.2, l = Math.hypot(ux, uz);
-          this.tongue(x, y, z, ux / l, 0.05, uz / l, s * R(0.8, 1.1), 2.4, 0.08, RAMPS.fire, h);
+      case 'cannon': case 'he': {
+        const heavy = kind === 'he', q = s * (heavy ? 1.27 : 1.05);
+        this.gunFlash(x, y, z, nx, nz, q, 2, true, h, heavy ? 1.04 : 1.43, 0.088);
+        if (y < 2.6) this.pools.add(x + nx * q, z + nz * q, 0.05, q * 1.8, q * 3.6, 0.17, 0.8 * h, 0.39 * h, 0.11 * h);
+        // Brake jets peel backwards on either side. The soot rolls up as the gas loses momentum.
+        for (let sign = -1; sign <= 1; sign += 2) {
+          const vx = (px * sign - nx * 0.32) * q, vz = (pz * sign - nz * 0.32) * q;
+          this.fire.emit(x + vx * 0.26, y, z + vz * 0.26, vx * 4.6, 0.6, vz * 4.6, 0.17,
+            q * 0.41, q * 0.89, sign * 3, 5, 0, 1, RAMPS.fire, h * 0.72);
+          this.alpha.emit(x + vx * 0.39, y, z + vz * 0.39, vx * 4.4 + WIND_X, 0.35, vz * 4.4 + WIND_Z,
+            R(0.42, 0.66), q * 0.32, q * 1.21, sign * 2.25, 5, 0.48, 2, RAMPS.smokeLight);
         }
-        const n = this.lodN(kind === 'he' ? 6 : 4);
+        // A hollow pressure front normal to the bore. Sample the rim in world space.
+        const n = this.lodN(heavy ? 8 : 6), phase = R(0, 6.283);
         for (let i = 0; i < n; i++) {
-          const a = (i / n) * 6.283;
-          this.puff(x + nx * s * 0.4, y, z + nz * s * 0.4, nx * 1.4 + Math.cos(a) * 1.2, R(0.1, 0.6), nz * 1.4 + Math.sin(a) * 1.2, R(0.9, 1.6), s * 0.45, s * 1.6, R(-0.6, 0.6), 2.2, 0, 1 + (i & 1), i & 1 ? RAMPS.smokeLight : RAMPS.smoke);
+          const a = phase + 6.283 * i / n, c = Math.cos(a), up = Math.sin(a);
+          const rad = q * R(0.11, 0.2), speed = q * R(2.1, 3.4);
+          this.alpha.emit(x + nx * q * 0.68 + px * c * rad, y + rad * up, z + nz * q * 0.68 + pz * c * rad,
+            nx * q * 3.6 + px * c * speed, up * speed + 0.34, nz * q * 3.6 + pz * c * speed,
+            R(0.24, 0.43), q * 0.24, q * 0.86, c * 2, 5.2, 0.48, 1 + (i & 1), RAMPS.exhaustSmoke);
+          if (i % 3 === 0) this.add.emit(x, y, z, nx * 7 + px * c * 3, up * 2.3, nz * 7 + pz * c * 3,
+            R(0.14, 0.28), q * 0.066, 0.012, 0, 3.8, -6, 3, RAMPS.spark, h);
         }
-        for (let i = 0; i < 3; i++) this.puff(x + nx * s, 0.1, z + nz * s, nx * R(1, 2.5) + px * R(-1.5, 1.5), R(0, 0.3), nz * R(1, 2.5) + pz * R(-1.5, 1.5), R(0.5, 0.9), s * 0.5, s * 1.4, R(-1, 1), 3, 0, 1, this.dust);
         break;
       }
-      case 'gauss': { // blue flash with a ring of electric sparks around the barrel
-        this.add.emit(x, y, z, 0, 0, 0, 0.12, s * 1.6, s * 0.8, 0, 0, 0, 0, RAMPS.gauss, h);
-        this.add.emit(x + nx * s * 0.5, y, z + nz * s * 0.5, nx * 7, 0, nz * 7, 0.08, s * 1.1, s * 0.3, 0, 3, 0, 3, RAMPS.bolt, h);
+      case 'gauss': {
+        this.tongue(x, y, z, nx, 0, nz, s * 2.3, 9, 0.085, RAMPS.railFlash, h);
+        this.glow(x, y, z, s * 1.36, 0.14, RAMPS.gauss);
         const n = this.lodN(10);
         for (let i = 0; i < n; i++) {
-          const a = (i / n) * 6.283, c = Math.cos(a), sn = Math.sin(a);
-          this.add.emit(x, y, z, px * c * 3 + nx, sn * 3, pz * c * 3 + nz, R(0.12, 0.25), 0.07, 0.02, 0, 3, 0, 3, RAMPS.gauss, h);
+          const a = i * 6.283 / n, c = Math.cos(a), u = Math.sin(a), d = s * 0.23;
+          const lateral = s * (c * 2.6 - u * 1.6);
+          this.add.emit(x + px * c * d, y + u * d, z + pz * c * d, nx * 2 + px * lateral,
+            s * (u * 2.6 + c * 1.6), nz * 2 + pz * lateral, R(0.13, 0.24), d * 0.56, 0.015,
+            0, 4, 0, 3, RAMPS.gauss, h);
         }
         break;
       }
@@ -1643,22 +1710,20 @@ export class Fx3D {
         this.puff(x + nx * 0.3, y, z + nz * 0.3, nx * 1.5, 0.2, nz * 1.5, R(0.6, 1.0), s * 0.4, s * 1.4, R(-1, 1), 2.5, 0, 1, RAMPS.smokeLight);
         break;
       }
-      case 'rocket': { // flame burst and a backblast cloud thrown out behind the pod
-        this.add.emit(x, y, z, 0, 0, 0, 0.1, s * 1.3, s * 0.7, 0, 0, 0, 0, RAMPS.fire, h);
+      case 'rocket': case 'missile': {
+        // Rack-level vent only. Each round triggers its own ignition in launch().
+        this.alpha.emit(x, y, z, WIND_X - nx * 1.2, 0.47, WIND_Z - nz * 1.2, 0.54,
+          s * 0.38, s * 1.27, 1.4, 2, 0.26, 1, kind === 'missile' ? RAMPS.steam : RAMPS.smokeLight);
+        break;
+      }
+      case 'mortar': {
+        this.tongue(x, y, z, nx * 0.48, 0.88, nz * 0.48, s * 1.8, 3.1, 0.094, RAMPS.flash, h);
         const n = this.lodN(4);
-        for (let i = 0; i < n; i++) this.puff(x - nx * 0.3, y, z - nz * 0.3, -nx * R(2, 4) + px * R(-1, 1), R(0.2, 0.8), -nz * R(2, 4) + pz * R(-1, 1), R(0.8, 1.5), s * 0.4, s * 1.8, R(-1, 1), 2.4, 0, 1 + (i & 1), RAMPS.smokeLight);
-        break;
-      }
-      case 'missile': { // white launch puff + hot ignition flare
-        this.add.emit(x, y, z, 0, 0, 0, 0.12, s * 1.1, s * 0.5, 0, 0, 0, 0, RAMPS.flash, h * 1.2);
-        const n = this.lodN(3);
-        for (let i = 0; i < n; i++) this.puff(x, y, z, R(-0.8, 0.8), R(0.3, 0.9), R(-0.8, 0.8), R(0.9, 1.6), s * 0.45, s * 1.7, R(-1, 1), 1.8, 0, 1 + (i & 1), RAMPS.contrail);
-        break;
-      }
-      case 'mortar': { // flash thrown upward and a smoke puff rising from the tube
-        this.add.emit(x, y + s * 0.2, z, nx * 0.6, 3, nz * 0.6, 0.09, s * 1.2, s * 0.5, 0, 3, 0, 0, RAMPS.flash, h);
-        const n = this.lodN(3);
-        for (let i = 0; i < n; i++) this.puff(x, y + 0.1, z, nx * R(0.2, 0.8) + R(-0.3, 0.3), R(1.2, 2.2), nz * R(0.2, 0.8) + R(-0.3, 0.3), R(0.9, 1.6), s * 0.4, s * 1.6, R(-1, 1), 2, 0, 1 + (i & 1), RAMPS.smokeLight);
+        for (let i = 0; i < n; i++) {
+          const side = R(-1, 1);
+          this.alpha.emit(x, y + 0.08, z, nx + px * side, R(1.5, 3), nz + pz * side, R(0.43, 0.72),
+            s * 0.34, s * 1.24, side * 2, 3, 0.24, 1 + (i & 1), RAMPS.smokeLight);
+        }
         break;
       }
       case 'flak': { // a hot flash out of the brake, dark smoke
@@ -1679,15 +1744,23 @@ export class Fx3D {
    *  ground beneath it */
   launch(x: number, y: number, z: number, dx: number, dz: number, s: number, kind: 0 | 1 | 2): void {
     const l = Math.hypot(dx, dz) || 1, nx = dx / l, nz = dz / l, h = this.hdr;
-    const q = kind === 2 ? 1.6 : 1;
-    this.add.emit(x, y, z, 0, 0, 0, 0.09, s * 1.1 * q, s * 0.5, 0, 0, 0, 0, kind ? RAMPS.flash : RAMPS.fire, h);
-    this.fire.emit(x - nx * 0.25, y, z - nz * 0.25, -nx * 5, R(0, 0.4), -nz * 5, R(0.12, 0.2), s * 0.7 * q, s * 0.25, 0, 4, 0, 1, RAMPS.fire, h);
-    const n = this.lodN(kind === 2 ? 6 : 3);
+    const q = s * (kind === 2 ? 1.42 : 1), reach = 0.14 + q * 0.54;
+    const ax = x - nx * reach, az = z - nz * reach;
+    // The hot point travels with the round. The backblast stays at the launch tube.
+    this.add.emit(x, y, z, nx * 3, 0.44, nz * 3, 0.096, q * 0.84, q * 0.31, 0, 3, 0, 0,
+      kind ? RAMPS.jet : RAMPS.fire, h);
+    this.tongue(ax, y, az, -nx, -0.08, -nz, q * R(1.23, 1.66), 3.4, 0.116, RAMPS.exhaust, h);
+    const n = this.lodN(kind === 2 ? 5 : 3);
     for (let i = 0; i < n; i++) {
-      this.alpha.emit(x - nx * 0.35, y, z - nz * 0.35, -nx * R(1.5, 3.5) + nz * R(-0.8, 0.8) + WIND_X, R(0.2, 0.8), -nz * R(1.5, 3.5) - nx * R(-0.8, 0.8) + WIND_Z,
-        R(1.2, 2.2) * q, s * 0.4 * q, s * 1.9 * q, R(-0.8, 0.8), 2.2, 0, 1 + (i & 1), kind ? RAMPS.contrail : RAMPS.smokeLight);
+      const side = (i - (n - 1) * 0.5) * 0.93, speed = R(2.4, 4.3);
+      this.alpha.emit(ax, y, az, -nx * speed - nz * side + WIND_X, R(0.23, 0.76),
+        -nz * speed + nx * side + WIND_Z, R(0.61, 1.14), q * 0.28, q * R(1.13, 1.88),
+        side, 3.2, 0.22, 1 + (i & 1), kind ? RAMPS.exhaustSmoke : RAMPS.smokeLight);
     }
-    if (y < 1.6) this.puff(x - nx * 0.6, 0.12, z - nz * 0.6, -nx * R(1, 2), R(0, 0.2), -nz * R(1, 2), R(0.6, 1.0), s * 0.5 * q, s * 1.6 * q, R(-1, 1), 3, 0, 1, this.dust);
+    if (y < 1.6) {
+      this.pools.add(ax, az, 0.05, q, q * 2.36, 0.138, h * 0.49, h * 0.21, h * 0.07);
+      this.puff(ax, 0.12, az, -nx * 2, 0.2, -nz * 2, 0.96, q * 0.51, q * 2.8, 1, 3, 0, 1, this.dust);
+    }
   }
 
   /** a soft dark spot on the ground under an airborne round, for one frame (dt) */
@@ -2158,13 +2231,21 @@ export class Fx3D {
   /** a heavy gun's muzzle blast slapping the ground under the barrel: a dust ring shoved out (mostly forward) and a
    *  faint shock ring; s = gun size */
   gunDust(x: number, z: number, nx: number, nz: number, s: number): void {
-    const n = this.lodN(6 + Math.round(s * 8));
-    for (let i = 0; i < n; i++) {
-      const a = (i / n) * 6.283 + Math.random() * 0.4, c = Math.cos(a), sn = Math.sin(a);
-      const fw = 1 + 1.4 * Math.max(0, c * nx + sn * nz), sp = R(2.2, 4) * s * fw;
-      this.puff(x + c * s * 0.3, 0.1, z + sn * s * 0.3, c * sp, R(0.1, 0.5), sn * sp, R(0.6, 1.2), s * 0.35, s * 1.3, R(-1, 1), 3.4, 0, 1 + (i & 1), this.dust);
+    // Twin pressure lobes race outward along the ground. Keep a clear path down the
+    // centreline for the tracer and let the wind carry the slower dust back across it.
+    const n = this.lodN(2 + Math.round(s * 3));
+    for (let sign = -1; sign <= 1; sign += 2) {
+      for (let i = 0; i < n; i++) {
+        const a = (i + R(0.24, 0.76)) / n * 1.91 + 0.22;
+        const c = Math.cos(a), sn = sign * Math.sin(a);
+        const ux = nx * c - nz * sn, uz = nz * c + nx * sn;
+        const speed = s * R(3.7, 5.5) * (1 + 0.43 * c);
+        this.alpha.emit(x + ux * s * 0.24, 0.094, z + uz * s * 0.24, ux * speed + WIND_X,
+          R(0.14, 0.36), uz * speed + WIND_Z, R(0.34, 0.62), s * 0.17, s * R(0.72, 1.22),
+          sign * R(0.5, 1.5), 4, 0.14, 1 + (i & 1), this.dust);
+      }
     }
-    this.rings.add(x, z, 0.07, s * 0.3, s * 2.4, 0.25, 0.3 * this.hdr, 0.28 * this.hdr, 0.24 * this.hdr);
+    this.rings.add(x, z, 0.062, s * 0.27, s * 2.16, 0.165, 0.17 * this.hdr, 0.14 * this.hdr, 0.1 * this.hdr);
   }
 
   /* ------------------------------------------------------------------------------------------- explosions */
