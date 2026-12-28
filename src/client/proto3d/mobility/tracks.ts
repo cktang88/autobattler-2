@@ -275,7 +275,7 @@ registerMobility(['treads', 'halftrack', 'megatracks'], {
       const BL = c.L * 0.34;
       for (const z of zs) for (const f of [-1, 1]) {
         const s = Math.sign(z), x = f * c.L * 0.32;
-        const spread = f < 0 ? .31 : 0, toe = f < 0 ? 0 : -s * .1;
+        const spread = f < 0 ? .076 : 0, toe = f < 0 ? 0 : -s * .1;
         const xb = new XBld(b, place(x, 0, z + spread*s, toe));
         trackUnit(xb, k, BL, h, w, 0, s, { skirt: false, bigWheels: true, noFender: true });
         // swing arm from the bogie hub up under the hull

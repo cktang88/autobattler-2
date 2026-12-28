@@ -24,7 +24,7 @@ export function siegeplat(c: ChassisCtx): ChassisOut {
 
   // Both generator covers and rear guards pivot around the same
   // bulkhead. The wheels themselves remain parallel to the spine.
-  const rear = (s:number) => new XBld(b, place(-.48,0,s*.414,s*.389)
+  const rear = (s:number) => new XBld(b, place(-.48,0,s*.321,s*.247)
     .multiply(place(.48,0,-s*.414)));
 
   // Keep the belly high so the cutout between the two drive units is
@@ -73,8 +73,8 @@ export function siegeplat(c: ChassisCtx): ChassisOut {
 
       // Swing-out spades spread the load at the rear. The lead pair folds against the track guards.
       const hinge = p(x-end*.473,.226,s*.869);
-      const knuckle = deployed ? p(x+end*.152,.217,s*1.37) : p(x+end*.319,.274,s*(end<0?1.167:.981));
-      const foot: V3 = deployed ? [x+end*.452,.065,s*1.604] : p(x+end*.581,.178,s*(end<0?1.263:1.003));
+      const knuckle = deployed ? p(x+end*.152,.217,s*(end<0?1.034:1.139)) : p(x+end*.319,.274,s*(end<0?.978:.981));
+      const foot: V3 = deployed ? [x+end*.452,.065,s*(end<0?.886:1.139)] : p(x+end*.681,.178,s*(end<0?.884:1.003));
       jointDrum(b,kit,hinge,.131,.31,'z');
       beam(b,kit.mech,hinge,knuckle,.13,.163);
       piston(b,kit,[hinge[0],hinge[1]+.119,hinge[2]],knuckle,.059,.64,fine);
