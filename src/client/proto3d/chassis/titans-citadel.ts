@@ -29,7 +29,7 @@ function citadel(c: ChassisCtx): ChassisOut {
   const u = 0.12 * k; // plate unit
   // A low cutwater runs underneath both guns. The lower shelf spreads
   // into each leg socket or the upper bogie turntables on a crawler.
-  const BX = .22 * L, BZ = .26 * W, BR = 1.896 * k, KX = -.27 * L;
+  const BX = .22 * L, BZ = .26 * W, BR = 1.692 * k, KX = -.27 * L;
   const bastions: [number, number][] = [[BX, -BZ], [BX, BZ]];
   const TW: [number, number][] = [[-3.25 * kx, -3.6 * kz], [-3.25 * kx, 3.6 * kz]];
   const towers: V3[] = [];
@@ -119,15 +119,15 @@ function citadel(c: ChassisCtx): ChassisOut {
   // The listening galleries cantilever aft off two separate spars.
   // Their wing tips carry the low-frequency receivers clear of the keep.
   both(s => {
-    mantle(b,kit.mech,[[-5.989,.764,6.005,.404,.402],[-4.337,.939,5.719,.586,.572],
+    mantle(b,kit.mech,[[-5.989,.764,5.615,.404,.402],[-4.337,.939,5.329,.586,.572],
       [-2.439,.906,4.418,.556,.779],[-1.379,.481,3.405,.337,.423]],k,yt,s);
-    mantle(b,kit.armor,[[-6.483,.718,5.948,.201,.253],[-5.097,.861,5.996,.571,.697],
-      [-3.742,1.037,5.554,.754,.722],[-2.641,1.091,4.912,.759,.751],[-1.427,.788,3.776,.474,.589]],k,yt,s);
-    mantle(b,kit.shell,[[-5.289,1.22,6.162,.162,.233],[-3.937,1.623,5.738,.243,.493],
+    mantle(b,kit.armor,[[-6.483,.718,5.558,.201,.253],[-5.097,.861,5.606,.571,.697],
+      [-3.742,1.037,5.164,.754,.722],[-2.641,1.091,4.912,.759,.751],[-1.427,.788,3.776,.474,.589]],k,yt,s);
+    mantle(b,kit.shell,[[-5.289,1.22,5.772,.162,.233],[-3.937,1.623,5.348,.243,.493],
       [-2.952,1.697,5.054,.227,.436],[-1.694,1.186,3.948,.137,.237]],k,yt,s);
-    piston(b,kit,[-2.79*kx,yt+1.161*k,s*3.788*kz],[-5.224*kx,yt+.947*k,s*5.825*kz],.172*k,.57,fine);
-    intercooler(b,kit,-3.814*kx,yt+1.774*k,s*5.613*kz,.871*k,.612*k,.145*k,true);
-    director(b,kit,-5.069*kx,yt+1.264*k,s*5.902*kz,.386*k);
+    piston(b,kit,[-2.79*kx,yt+1.161*k,s*3.788*kz],[-5.224*kx,yt+.947*k,s*5.435*kz],.172*k,.57,fine);
+    intercooler(b,kit,-3.814*kx,yt+1.774*k,s*5.223*kz,.871*k,.612*k,.145*k,true);
+    director(b,kit,-5.069*kx,yt+1.264*k,s*5.512*kz,.386*k);
   });
   // Welded superstructure. An inclined bridge wraps the gun deck. The
   // dark glass band sits under the roof and is divided by armoured mullions.
