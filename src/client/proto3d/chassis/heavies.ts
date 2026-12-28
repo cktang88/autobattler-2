@@ -6,10 +6,8 @@
 //   siegeplat  (siegeplat)  siege spire: a long dark girder keel whose gun end rises into a towering erector (twin
 //                           layered pylons, big rams, glowing coil column) lifting the hero high; ammo magazine with a
 //                           glowing feed core and a feed chute up the tower at the other end; four splayed jack legs.
-//   goliath    (goliath)    warhulk: a hunched titan torso standing on the four corner track pods: pelvis between the
-//                           pods, a tall chest carrying the giant gun in a chest cradle, two huge shoulder masses with
-//                           the flank guns on top (mirrored pair) and arms knuckling down to the front pods, a reactor
-//                           hump with the rear gun, glowing cores in the gaps.
+//   goliath    (goliath)    plated dreadnought with deep longitudinal load rails, an armoured bridge
+//                           and a central gun race flanked by two raised barbettes.
 // Paint roles: kit.armor (team), kit.armor2 (near-black team), kit.shell (light bone), kit.mech (near-black mechanics),
 // kit.joint (metal), kit.glow / kit.plasma / kit.lamp (emissive, chunky enough to bloom).
 
@@ -379,7 +377,7 @@ function siegeplat(c: ChassisCtx): ChassisOut {
 registerChassis('siegeplat', siegeplat);
 
 // =====================================================================================================================
-// GOLIATH: warhulk (hunched titan torso on the corner track pods: chest gun, shoulder guns, knuckle arms, reactor hump)
+// GOLIATH: low dreadnought with an armored bridge and two stepped barbettes
 // =====================================================================================================================
 function goliath(c: ChassisCtx): ChassisOut {
   const { b, kit, L, W, S, stance } = c;
@@ -387,104 +385,137 @@ function goliath(c: ChassisCtx): ChassisOut {
   const fine = fineFor(S);
   const legged = stance.legs !== null;
   const y0 = stance.y0;
-  const ya = legged ? y0 + 0.3 * k : Math.max(stance.yt, y0 + 0.4 * k); // the torso starts at the pod tops
+  const ya = legged ? y0 + 0.3 * k : Math.max(stance.yt, y0 + 0.4 * k); // datum at the pod pivots
   const wi = Math.min(stance.wi, 1.1 * kz);
-  const hero = biggest(c.mounts);
+  const hero = c.mounts.find(m => m.i === 0);
   const hx = hero?.x ?? 0.72 * kx, R = hero?.r ?? 1.5 * k;
-  const chestTop = ya + 1.45 * k, seatY = chestTop + 0.06 * k;
-  const shY = ya + 1.95 * k; // shoulder gun seats (above the chest: the flank guns ride high, Fortress / Vulcan style)
-  const flank = c.mounts.find((m) => m !== hero && Math.abs(m.z) > 0.9 * kz);
-  const shX = flank?.x ?? -0.77 * kx, shZ = flank ? Math.abs(flank.z) : 1.48 * kz;
-  const humpX = -1.63 * kx, humpY = ya + 1.2 * k;
-  // ---- pelvis: dark girder block between the pods, a pelvis armour belt over it
-  block(b, kit.mech, -0.05 * kx, y0, 0, 4.0 * kx, 2 * wi * 0.95, ya - y0 + 0.12 * k, { top: [0.96, 0.95], ch: 0.15 * k, bev: 0.04 * k, bot: 0.06 * k });
-  block(b, kit.armor2, 0.1 * kx, ya - 0.06 * k, 0, 2.2 * kx, 2.3 * kz, 0.22 * k, { top: [0.94, 0.9], ch: 0.18 * k, bev: 0.05 * k });
-  // ---- waist: narrow dark core with a glowing reactor drum across it, visible in the deep gap under the chest
-  block(b, kit.mech, -0.2 * kx, ya + 0.1 * k, 0, 1.7 * kx, 1.5 * kz, 0.62 * k, { top: [0.9, 0.9], ch: 0.2 * k, bev: 0.04 * k });
-  glowCore(b, kit, [-0.15 * kx, ya + 0.42 * k, 0], 0.26 * k, 2.1 * kz, 'z', 8);
-  // ---- chest: tall layered torso (dark core, team chest shell, bone breastplates stepping up to the gun cradle)
-  const cx0 = -1.25 * kx, cx1 = 1.45 * kx, cl = cx1 - cx0, ccx = (cx0 + cx1) / 2;
-  block(b, kit.mech, ccx, ya + 0.6 * k, 0, cl * 0.92, 2.1 * kz, chestTop - ya - 0.6 * k, { top: [0.86, 0.8], ch: 0.25 * k, bev: 0.05 * k });
-  // The keel rolls down into a projecting chin under the main bearing.
-  castShell(b, kit.armor, [0, ya, 0], [kx, k, kz], [
-    [-1.417, 0.781, 1.115, 0.703], [-1.068, 0.714, 1.349, 1.049],
-    [-0.47, 0.673, 1.429, 1.13], [0.546, 0.527, 1.425, 1.223],
-    [1.123, 0.427, 1.35, 1.176], [1.417, 0.256, 0.917, 0.809],
-    [1.848, 0.219, 0.527, 0.402],
+  // Everything above the crawler pivots is fabricated from folded plate.
+  // Sections in this builder are relative to the bearing plane, in cells.
+  // Keep the main carriage broad and low. The lateral seats step up behind it.
+  const chestTop = ya + 1.23 * k, seatY = chestTop + .065 * k;
+  const shY = ya + 1.62 * k;
+  const flank = c.mounts.find(m => Math.abs(m.z) > .9 * kz);
+  const shX = flank?.x ?? -.768 * kx, shZ = flank ? Math.abs(flank.z) : 1.48 * kz;
+  const humpX = -1.632 * kx, humpY = ya + 1.03 * k;
+  const point = (x: number, y: number, z: number): V3 => [x * kx, ya + y * k, z * kz];
+  // A side elevation cut through a billet, with a recessed backing,
+  // a sheared face and a narrow bright edge along the outer perimeter.
+  function cheek(mat: MatLike, side: number, z: number, depth: number, profile: P2[], rake = 0) {
+    let cx = 0, cy = 0;
+    for (const [x,y] of profile) { cx += x; cy += y; }
+    cx /= profile.length; cy /= profile.length;
+    const ring = (t: number, scale: number) => profile.map(([x,y]) =>
+      point(cx + (x-cx)*scale + t*rake, cy + (y-cy)*scale, side * (z + depth*t)));
+    b.loft(mat, [ring(0,.96), ring(.12,1), ring(.81,1), ring(1,.91)]);
+  }
+  // The lower keel narrows between the track pods. The deck chines flare
+  // out again at shoulder height and converge on the central bow optic.
+  const cx0 = -1.28 * kx, cx1 = 1.52 * kx;
+  block(b, kit.mech, -.07*kx, y0, 0, 4.07*kx, wi*1.96, ya-y0+.13*k,
+    { ch: .25*k, bot: .09*k, top: [1,.89] });
+  const keel = (mat: MatLike, sections: [number,number,number,number,number][]) => {
+    b.loft(mat, sections.map(([x,lo,hi,beam,roof]) => {
+      const h = hi-lo;
+      return [
+        point(x,lo,-beam*.76), point(x,lo,beam*.76), point(x,lo+h*.27,beam),
+        point(x,lo+h*.63,beam), point(x,hi,roof), point(x,hi,-roof),
+        point(x,lo+h*.63,-beam), point(x,lo+h*.27,-beam),
+      ];
+    }));
+  };
+  keel(kit.armor2, [
+    [-2.19,.06,.41,.73,.64], [-1.75,-.12,.87,1.2,.83], [-.74,-.12,1.04,1.44,1.1],
+    [.88,-.12,1.04,1.43,1.06], [1.66,-.12,.72,1.19,.89], [2.24,-.04,.38,.71,.51],
   ]);
+  keel(kit.armor, [
+    [-1.29,.75,.94,.79,.65], [-.67,.67,1.18,1.07,.86], [.91,.54,1.19,1.28,1.07],
+    [1.49,.48,1.04,1.05,.76], [1.97,.33,.71,.73,.48], [2.28,.24,.43,.51,.41],
+  ]);
+  // Armoured rangefinder bridge sheltered by the projecting glacis brow.
+  keel(kit.mech, [[1.69,.38,.81,.66,.55], [2.1,.39,.68,.54,.43], [2.25,.43,.61,.46,.37]]);
+  keel(kit.shell, [[1.35,.86,1.06,.67,.48], [1.91,.64,.86,.57,.46], [2.32,.61,.68,.47,.36]]);
+  b.box(kit.glass,.042*kx,.133*k,.79*kz,...point(2.25,.516,0),.012*k);
+  b.box(kit.glow,.019*kx,.036*k,.25*kz,...point(2.277,.53,.106),.006*k);
+  b.cylb(kit.joint,.092*k,.066*k,.009*k,point(2.232,.515,-.232),'x',18);
+  b.cyl(kit.glass,.072*k,.065*k,.016*k,point(2.295,.515,-.232),'x',18);
+  b.cyl(kit.lamp,.038*k,.034*k,.012*k,point(2.31,.515,-.232),'x',16);
+  // Rotating race and stationary blast shield. Size the
+  // bearing to the actual gun rather than forcing a fixed diameter.
+  b.lathe(kit.mech, [[0,0],[R*.85,0],[R*.87,.12*k],[R*.78,.21*k],[0,.21*k]],
+    [hx,chestTop-.18*k,hero?.z ?? 0],'y',32);
+  b.cylb(kit.joint, R*.824,.07*k,.014*k,[hx,chestTop-.053*k,hero?.z ?? 0],'y',32);
   both(s => {
-    castShell(b, kit.armor2, [0, ya, 0], [kx, k, s * kz], [
-      [0.668, 0.637, 1.198, 0.252, 0.876], [1.032, 0.546, 1.343, 0.357, 0.846],
-      [1.329, 0.417, 1.202, 0.335, 0.708], [1.684, 0.348, 0.863, 0.277, 0.452],
-      [1.82, 0.315, 0.605, 0.146, 0.307],
+    const P = (x: number,y: number,z: number) => point(x,y,s*z);
+    const z = s*shZ;
+    // Triangulated side truss. The exposed lower chord takes a pair of
+    // reaction cylinders between the engine bulkhead and front knuckle.
+    cheek(kit.mech,s,.78,.95,[
+      [-2.01,.04],[-1.52,1.12],[-1,1.47],[-.39,1.47],[1.6,.49],[1.85,.03],
     ]);
-    grille(b, kit, frame([1.53 * kx, ya + 1.002 * k, s * 0.625 * kz], [0.843, 1, s * 0.439], [0, 0, 1]),
-      0.422 * kz, 0.337 * k, 0.052 * k, 4);
-    b.cylb(kit.joint, 0.112 * k, 0.127 * k, 0.014 * k, [1.729 * kx, ya + 0.481 * k, s * 0.317 * kz], 'x', 16);
-    b.cyl(kit.lamp, 0.079 * k, 0.066 * k, 0.029 * k, [1.729 * kx + 0.122 * k, ya + 0.481 * k, s * 0.317 * kz], 'x', 16);
-  });
-  // gun cradle on the chest: a stepped octagonal ring stack under the collar (narrower than the turret)
-  b.lathe(kit.armor2, [[0, 0], [R * 0.7, 0], [R * 0.72, 0.08 * k], [R * 0.66, 0.12 * k], [0, 0.12 * k]], [hx, chestTop - 0.08 * k, 0], 'y', 16);
-  // ---- shoulders: two towering layered masses down the flanks (Vulcan-like), standing over the gap between the front
-  // and rear pods, carrying the flank guns on top; joint drums into the chest, a forearm ram block knuckling forward
-  // onto the front pod
-  both((s) => {
-    const z = s * shZ, sl = 1.55 * kx;
-    jointDrum(b, kit, [shX + 0.1 * kx, chestTop - 0.35 * k, s * 1.05 * kz], 0.32 * k, 0.42 * k, 'z');
-    // High shoulder fairings hook forward over the exposed cylinder.
-    // A separate saddle spans the core to keep the side gun level.
-    const base: V3 = [shX, ya, z], scale: V3 = [kx, k, s * kz];
-    castShell(b, kit.armor2, base, scale, [
-      [-1.04, -0.068, 0.319, 0.294], [-0.765, -0.213, 0.587, 0.477],
-      [-0.24, -0.278, 0.886, 0.543], [0.459, -0.194, 0.667, 0.505],
-      [0.76, -0.156, 0.422, 0.471], [0.911, -0.018, 0.327, 0.319],
+    cheek(kit.armor2,s,1.1,.77,[
+      [-1.97,.16],[-1.39,1.31],[-.99,1.54],[-.32,1.54],[.49,.97],[.83,.42],[.67,.16],
+    ],.09);
+    // Overlapping cheek cassettes flank a recessed bank of heat exchangers.
+    cheek(kit.armor,s,1.69,.32,[
+      [-2.04,.16],[-1.84,.86],[-1.37,1.39],[-1.19,1.34],[-1.39,.45],[-1.65,.16],
+    ],.045);
+    cheek(kit.armor,s,1.77,.26,[
+      [-.58,1.34],[-.27,1.46],[.67,.91],[.97,.61],[.86,.49],[.09,.56],[-.54,.9],
+    ],.07);
+    cheek(kit.shell,s,1.51,.45,[
+      [-1.55,1.37],[-1.24,1.575],[-.37,1.575],[.2,1.21],[.04,1.14],[-.47,1.345],
     ]);
-    castShell(b, kit.armor, base, scale, [
-      [-0.972, 0.329, 1.08, 0.266, -0.045], [-0.682, 0.326, 1.617, 0.448],
-      [-0.286, 0.369, 1.794, 0.49, 0.063], [0.242, 0.419, 1.791, 0.51, 0.049],
-      [0.621, 0.472, 1.493, 0.427, 0.073], [0.97, 0.588, 1.019, 0.337, 0.057],
-      [1.178, 0.652, 0.782, 0.175, 0.024],
-    ], 2.68);
-    castShell(b, kit.shell, base, scale, [
-      [-0.715, 1.195, 1.471, 0.198], [-0.404, 1.438, 1.871, 0.34],
-      [0.096, 1.494, 1.888, 0.37], [0.505, 1.396, 1.728, 0.326],
-      [0.99, 0.961, 1.208, 0.231], [1.29, 0.741, 0.839, 0.146],
+    grille(b,kit,frame(P(-.88,.97,1.87),[0,0,s]),.685*kx,.62*k,.096*k,7,kit.joint);
+    // Forked frontal wedge. A cut line between the thick leaves exposes
+    // the dark backbone, continuing the line of the truss into the prow.
+    cheek(kit.armor,s,1.21,.54,[
+      [.12,.78],[.4,1.03],[1.23,.81],[2.18,.28],[2.08,.19],[1.28,.29],
+    ],.065);
+    cheek(kit.shell,s,1.16,.41,[
+      [.49,.986],[.67,1.125],[1.38,.85],[2.19,.37],[2.09,.33],[1.29,.74],
     ]);
-    b.cylb(kit.joint, 0.354 * k, 0.185 * k, 0.025 * k, [shX, shY - 0.195 * k, z], 'y', 20);
-    // Louvered engine cheek and a bolted belt above the running gear.
-    applique(b, kit, [shX, ya + 0.017 * k, z + s * 0.52 * kz], sl * 0.96, 0.47 * k, 0.14 * k, 3, kit.armor2);
-    grille(b, kit, frame([shX + 0.12 * kx, ya + 1.13 * k, z + s * 0.523 * kz], [0, 0.175, s]), 0.67 * kx, 0.56 * k, 0.088 * k, 6);
-    // For single-gun builds fit paired fan cowls where the optional outboard guns would sit.
-    if (!c.mounts.some((m) => Math.hypot(m.x - shX, m.z - z) < m.r + 0.36 * k)) {
-      b.cylb(kit.armor2, 0.387 * k, 0.218 * k, 0.041 * k, [shX, shY - 0.168 * k, z], 'y', 20);
-      radiator(b, kit, [shX - 0.08 * kx, shY + 0.05 * k, z], 0.271 * k);
-      if (s < 0) sight(b, kit, [shX + 0.31 * kx, shY + 0.05 * k, z], 0.34 * k);
+    cheek(kit.armor2,s,1.58,.34,[
+      [.72,.54],[1.32,.45],[2.08,.17],[2,.035],[1.27,.03],[.82,.21],
+    ]);
+    const a = P(-.32,.52,1.94), f = P(1.45,.19,1.93);
+    jointDrum(b,kit,a,.19*k,.21*k,'z');
+    jointDrum(b,kit,f,.148*k,.2*k,'z');
+    piston(b,kit,P(-.3,.52,2.04),P(1.45,.19,2.04),.073*k,.55,fine);
+    piston(b,kit,P(-.29,.29,1.88),P(1.11,.05,1.88),.048*k,.46,fine);
+    // Scale cues on the forward corners, with short lamps tucked under
+    // deep hoods and independent optics set into the dark panoramic band.
+    // The glacis angles back underneath the bow, protecting the exposed
+    // lower keel while leaving a recess between the two tow points.
+    cheek(kit.armor2,s,.09,.64,[
+      [1.69,-.23],[1.93,.27],[2.235,.28],[2.255,.06],[1.965,-.23],
+    ],-.04);
+    b.cylb(kit.joint,.064*k,.29*k,.009*k,P(2.107,-.07,.38),s > 0 ? 'z' : '-z',12);
+    b.box(kit.mech,.16*kx,.147*k,.44*kz,...P(2.044,.238,1.46),.022*k);
+    b.box(kit.lamp,.02*kx,.057*k,.243*kz,...P(2.128,.232,1.46),.008*k);
+    b.cylb(kit.joint,.408*k,.141*k,.023*k,[shX,shY-.141*k,z],'y',24);
+    if (!c.mounts.some(m => Math.hypot(m.x-shX,m.z-z) < m.r + .25*k)) {
+      radiator(b,kit,[shX,shY,z],.337*k);
+      sight(b,kit,[shX+.34*kx,shY-.05*k,z],.31*k);
     }
-    // forearm: a big layered ram block from the shoulder's front sloping down onto the front pod
-    const a: V3 = [shX + sl * 0.45, ya + 0.75 * k, z], f: V3 = [1.6 * kx, ya + 0.1 * k, s * 1.55 * kz];
-    const len = Math.hypot(f[0] - a[0], f[1] - a[1]), pitch = Math.atan2(f[1] - a[1], f[0] - a[0]);
-    const M = new THREE.Matrix4().makeTranslation((a[0] + f[0]) / 2, (a[1] + f[1]) / 2, (a[2] + f[2]) / 2).multiply(new THREE.Matrix4().makeRotationZ(pitch));
-    mblock(b, kit.mech, M.clone().multiply(new THREE.Matrix4().makeTranslation(0, -0.2 * k, 0)), len, 0.4 * kz, 0.36 * k, { ch: 0.1 * k, bev: 0.03 * k });
-    mblock(b, kit.armor, M.clone().multiply(new THREE.Matrix4().makeTranslation(-0.05 * kx, 0.08 * k, 0)), len * 0.8, 0.56 * kz, 0.2 * k, { top: [0.9, 0.75], ch: 0.12 * k, bev: 0.04 * k });
-    mblock(b, kit.shell, new THREE.Matrix4().makeTranslation(f[0] + 0.05 * kx, f[1] - 0.12 * k, f[2]), 0.5 * kx, 0.62 * kz, 0.36 * k, { top: [0.5, 0.82], shift: [-0.1 * kx, 0], ch: 0.1 * k, bev: 0.035 * k });
-    // Knuckle exposed behind the nose armour. The outboard cylinder reacts against the shoulder.
-    const elbow: V3 = [a[0] + 0.2 * kx, a[1] - 0.08 * k, z + s * 0.274 * kz];
-    const joint: V3 = [f[0] - 0.11 * kx, f[1] + 0.026 * k, f[2] + s * 0.285 * kz];
-    jointDrum(b, kit, elbow, 0.223 * k, 0.25 * k, 'z');
-    jointDrum(b, kit, joint, 0.136 * k, 0.2 * k, 'z');
-    piston(b, kit, [elbow[0], elbow[1], elbow[2] + s * 0.107 * kz], [joint[0], joint[1], joint[2] + s * 0.08 * kz], 0.072 * k);
-    piston(b, kit, [shX + 0.1 * kx, ya + 0.35 * k, s * (shZ - 0.4 * kz)], [a[0] + len * 0.55, ya + 0.32 * k, s * (shZ - 0.32 * kz)], 0.06 * k, 0.5, fine);
+    // Triangular cooling banks aft of each bearing. Exhausts vent
+    // straight back through armoured louvers between the load rails.
+    cheek(kit.armor2,s,.62,.83,[
+      [-2.32,.14],[-2.29,.71],[-1.93,1.19],[-1.45,1.37],[-1.24,.46],[-1.53,.06],
+    ]);
+    grille(b,kit,frame(P(-2.30,.445,1.03),[-1,.07,0],[0,0,1]),.72*kz,.51*k,.084*k,6);
+    cheek(kit.armor,s,.75,.64,[
+      [-2.37,.768],[-1.97,1.28],[-1.46,1.42],[-1.41,1.21],[-1.91,1.04],[-2.21,.738],
+    ]);
+    grille(b,kit,frame(P(-2.139,1.08,1.072),[-.79,.62,0],[0,0,1]),.46*kz,.46*k,.048*k,4);
+    b.box(kit.hot,.055*k,.04*k,.19*k,...P(-2.32,.185,1.024),.008*k);
   });
-  // ---- reactor hump at the back carrying the rear gun: twin glowing cores in cut-outs, exhaust stacks
-  block(b, kit.mech, humpX, ya - 0.1 * k, 0, 1.15 * kx, 1.35 * kz, humpY - ya + 0.1 * k, { top: [0.8, 0.8], ch: 0.22 * k, bev: 0.04 * k });
-  block(b, kit.armor, humpX + 0.08 * kx, humpY - 0.36 * k, 0, 1.0 * kx, 1.05 * kz, 0.36 * k, { top: [0.82, 0.8], ch: 0.18 * k, bev: 0.05 * k });
-  both((s) => {
-    glowCore(b, kit, [humpX - 0.1 * kx, ya + 0.6 * k, s * 0.66 * kz], 0.24 * k, 0.8 * k, 'y', 6);
-    b.cylb(kit.mech, 0.09 * k, 1.0 * k, 0.02 * k, [humpX - 0.5 * kx, ya + 0.3 * k, s * 0.3 * kz], 'y', 10);
-    b.cyl(kit.hot, 0.06 * k, 0.06 * k, 0.02 * k, [humpX - 0.5 * kx, ya + 1.305 * k, s * 0.3 * kz], 'y', 10);
-  });
-  if (!c.mounts.some((m) => Math.hypot(m.x - humpX, m.z) < m.r + 0.24 * k)) crewHatch(b, kit, frame([humpX, humpY, 0], [0, 1, 0]), 0.235 * k);
-  if (fine) both((s) => cableBundle(b, kit, [humpX + 0.4 * kx, humpY - 0.2 * k, s * 0.5 * kz], [shX - 0.3 * kx, shY - 0.3 * k, s * 1.2 * kz], 0.04 * k, [0, 1, 0], 2, 0.1));
+  // Recess the rear power unit below the outboard barbettes.
+  block(b,kit.mech,humpX,ya-.08*k,0,1.17*kx,1.54*kz,1.09*k,
+    { top:[.87,.73], ch:.19*k, bev:.045*k });
+  grille(b,kit,frame(point(-2.2,.49,0),[-1,.07,0],[0,0,1]),1.17*kz,.73*k,.115*k,7);
+  if (!c.mounts.some(m => Math.hypot(m.x-humpX,m.z) < m.r+.24*k)) {
+    crewHatch(b,kit,frame([humpX,humpY,0],[0,1,0]),.247*k);
+  }
   let hips: Hip[] | undefined;
   if (stance.legs === 'biped') {
     hips = ([-1, 1] as const).map((s) => ({ p: [-0.2 * kx, stance.hipY, s * 1.15 * kz] as V3, side: s, t: stance.thick, foot: [-0.2 * kx, 0, s * 1.35 * kz] as V3, phase: s > 0 ? Math.PI : 0 }));
