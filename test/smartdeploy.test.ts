@@ -7,7 +7,7 @@ import { Battle } from '../src/shared/sim/battle.ts';
 import { START_DELAYS } from '../src/shared/types.ts';
 import { MODULE_BY_ID } from '../src/shared/parts.ts';
 import { computeStats } from '../src/shared/stats.ts';
-import { blockInZone, blocksOverlap } from '../src/shared/grid.ts';
+import { blockDims, blockInZone, blocksOverlap } from '../src/shared/grid.ts';
 import type { Design } from '../src/shared/types.ts';
 
 const S = (id: string) => STARTER_DESIGNS.find((d) => d.id === `starter-${id}`)!;
@@ -125,4 +125,37 @@ test('timing: with no ground line to wait for, aircraft go at once', () => {
   // add a ground line and the same aircraft are timed to its clash again (a jet waits)
   const mixed = smartDeploy([...ds, S('bulwark')].map((d) => ({ d, n: 1 })));
   assert.ok((mixed.find((p) => p.designId === 'starter-strafer')!.delay ?? 0) > 0, 'jets wait for the ground clash');
+});
+
+test('large mixed deployment keeps the titan, spreads armour and avoids cross-field escorts', () => {
+  const specs = [...STARTER_DESIGNS.slice(0, 11).map(d => ({ d, n: 5 })),
+    ...STARTER_DESIGNS.slice(-3).map(d => ({ d, n: 1 }))];
+  const place = smartDeploy(specs);
+  assert.equal(place.length, 58);
+  const blocks = place.map(p => {
+    const d = STARTER_DESIGNS.find(d => d.id === p.designId)!;
+    const stats = computeStats(d);
+    return { p, stats, role: deployRole(d), x: p.x + blockDims(stats, p.spacing).w / 2 };
+  });
+  assert.equal(blocks.reduce((sum, b) => sum + b.stats.squad, 0), 233);
+  const anchors = blocks.filter(b => b.role === 'armor');
+  const xs = anchors.map(b => b.x).sort((a, b) => a - b);
+  assert.ok(xs.at(-1)! - xs[0] > 70);
+  assert.ok(xs.slice(1).every((x, i) => x - xs[i] >= 10));
+  for (const { p, x, stats } of blocks) {
+    assert.ok(blockInZone(p.x, p.y, stats, p.spacing));
+    for (const b of blocks) if (b.p !== p) assert.ok(!blocksOverlap(p, stats, b.p, b.stats));
+    if (p.escort != null) {
+      const leader = anchors.find(b => b.p.uid === p.escort)!;
+      assert.ok(Math.abs(leader.x - x) <= 7);
+    }
+  }
+});
+
+test('screens beyond the armour leash keep independent wings', () => {
+  const place = smartDeploy([{ d: S('buzzsaw'), n: 7 }, { d: S('bulwark'), n: 1 }]);
+  const wings = place.filter(p => p.designId === 'starter-buzzsaw');
+  assert.equal(wings[0].escort, undefined);
+  assert.equal(wings.at(-1)!.escort, undefined);
+  assert.ok(wings[3].escort != null);
 });

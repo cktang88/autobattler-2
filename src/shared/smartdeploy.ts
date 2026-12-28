@@ -172,7 +172,9 @@ export function smartDeployBlocks(input: DeployBlock[], o: DeployOpts = {}): Pla
   const width = (bs: B[], sp: number, gap: number) => bs.reduce((a, b) => a + dimsOf(b, sp).w + gap, 0);
   /** a centred line of blocks at row y */
   const line = (bs: B[], y: number, sp: number, gap: number, extra: (b: B) => Partial<Placement>, centre: number, rowW = 2.5) => {
-    let x = centre - width(bs, sp, gap) / 2;
+    const natural = width(bs, sp, 0);
+    if (bs.length > 1) gap = Math.min(gap, Math.max(0, (DEPLOY_W - natural) / (bs.length - 1)));
+    let x = centre - (natural + gap * (bs.length - 1)) / 2;
     const placed: Placement[] = [];
     for (const b of bs) {
       const p = put(b, x, y, extra(b), sp, rowW);
@@ -184,8 +186,23 @@ export function smartDeployBlocks(input: DeployBlock[], o: DeployOpts = {}): Pla
   const depth = (bs: B[], sp: number) => Math.max(0, ...bs.map((b) => dimsOf(b, sp).h));
   const exDepth = (qs: typeof occ) => Math.max(0, ...qs.map((q) => blockDims(q.shape, q.spacing, q.rot).h));
 
-  const chaff = of('chaff'), armor = of('armor'), riot = of('riot'), melee = of('melee');
-  const ranged = of('ranged'), support = of('support'), arty = of('artillery'), air = of('air');
+  // Distribute repeated purchases across both wings instead of assigning
+  // every tank destroyer to one flank and every light walker to the other.
+  const alternate = (role: DeployRole) => {
+    const counts = new Map<string, number>();
+    return of(role).map(b => {
+      const rank = counts.get(b.d.id) ?? 0;
+      counts.set(b.d.id, rank + 1);
+      return { b, rank };
+    }).sort((a, b) => a.rank - b.rank).map(v => v.b);
+  };
+  const chaff = alternate('chaff'), armor = of('armor'), riot = of('riot'), melee = of('melee');
+  const ranged = alternate('ranged'), support = of('support'), arty = of('artillery'), air = alternate('air');
+  // Use the same frontage for each rank, with enough armour to support
+  // the distance between lanes. A single tank stays central.
+  const frontage = Math.min(DEPLOY_W - 6, Math.max(width(chaff, 1, 2), width(ranged, 1, 3), width(armor, 0, 5)));
+  const spread = (bs: B[], sp: number, span: number, maxGap: number) =>
+    Math.max(1, Math.min(maxGap, (span - width(bs, sp, 0)) / Math.max(1, bs.length - 1)));
   const exArmor = ex('armor'), exChaff = ex('chaff');
   const anyChaff = chaff.length + exChaff.length > 0;
   // rows, front to back (an armour line already on the board keeps its row)
@@ -201,41 +218,61 @@ export function smartDeployBlocks(input: DeployBlock[], o: DeployOpts = {}): Pla
   };
   const e0 = extent();
   if (e0) centre = (e0.l + e0.r) / 2;
-  if (!e0) line(armor, armorY, 0, 1, () => ({ hold: true }), centre, 6);
+  if (!e0) {
+    // Heaviest anchors go to the inner lanes, with the rest filling the wings.
+    const lanes: B[] = [];
+    armor.sort((a, b) => b.shape.size - a.shape.size).forEach((b, i) => {
+      if (i % 2) lanes.unshift(b); else lanes.push(b);
+    });
+    line(lanes, armorY, 0, spread(lanes, 0, frontage, 14), () => ({ hold: true }), centre, 6);
+  }
   else armor.forEach((b, i) => {
     const e = extent()!, w = dimsOf(b, 0).w;
     put(b, i % 2 === 0 ? e.r + 1 : e.l - 1 - w, armorY, { hold: true }, 0, 6);
   });
-  const armorUids = occ.filter((q) => q.role === 'armor').map((q) => q.uid);
+  const anchors = ex('armor');
   const ext = extent();
   if (ext) centre = (ext.l + ext.r) / 2;
   const armorW = Math.max(16, ext ? ext.r - ext.l : 0);
-  const armorDepth = exDepth(occ.filter((q) => q.role === 'armor'));
-  const hasArmor = armorUids.length > 0;
+  const armorDepth = exDepth(anchors);
+  const hasArmor = anchors.length > 0;
   // timing: when / where our armour line meets the enemy front (clashPoint; a mirror enemy unless o.foe says otherwise)
   const { clash, arrive, airDelay } = formationClock(occ.filter((q) => q.role === 'armor').map((q) => q.shape),
     [...occ, ...blocks].filter((q) => q.role !== 'air' && q.role !== 'artillery' && q.role !== 'support').map((q) => q.shape), armorY, o.foe);
-  /** the armour block nearest x (escort target) */
-  const nearArmor = (x: number) => {
-    let best = -1, bd = Infinity;
-    for (const q of occ) if (q.role === 'armor') { const dd = Math.abs(q.x + blockDims(q.shape, q.spacing, q.rot).w / 2 - x); if (dd < bd) { bd = dd; best = q.uid; } }
-    return best;
+  // Keep a screen in its own lane. Existing escorts count against the load
+  // too, so incremental buys won't all attach to the same tank. Independent
+  // wings outside the escort leash advance rather than crossing the board.
+  const loads = new Map<number, number>();
+  const reserve = (id: number) => loads.set(id, (loads.get(id) ?? 0) + 1);
+  for (const { p } of o.existing ?? []) if (p.escort != null) reserve(p.escort);
+  const assignEscorts = (ps: Placement[]) => {
+    if (!hasArmor) return;
+    for (const p of ps) {
+      const q = occ.find(q => q.uid === p.uid)!;
+      const x = p.x + blockDims(q.shape, q.spacing).w / 2;
+      let best: number | undefined, score = Infinity;
+      for (const a of anchors) {
+        const dx = Math.abs(a.x + blockDims(a.shape, a.spacing, a.rot).w / 2 - x);
+        if (dx > 7 && q.role !== 'support') continue;
+        const cost = dx + 1.5 * (loads.get(a.uid) ?? 0);
+        if (cost < score) { best = a.uid; score = cost; }
+      }
+      if (best !== undefined) { p.escort = best; reserve(best); }
+    }
   };
-  // the chaff screen: directly in front of the armour, at least as wide as the armour line. Chaff is fast: it escorts
-  // the armour (keeps by it and goes for whatever the armour is about to fight), so it meets the enemy just ahead of
-  // the armour instead of running across alone and dying before the armour gets there
-  const chaffGap = chaff.length > 1 ? Math.max(1, (armorW - width(chaff, 1, 0)) / (chaff.length - 1)) : 1;
-  const chaffP = line(chaff, 0, 1, Math.min(4, chaffGap), () => ({ hold: true }), centre, 6);
-  if (hasArmor) for (const p of chaffP) p.escort = nearArmor(p.x + 1);
+  assignEscorts(line(chaff, 0, 1, spread(chaff, 1, Math.max(armorW, frontage), 5), () => ({ hold: true }), centre, 6));
   // chaff clear: level with the armour line's ends, then right behind it, escorting the armour (they reach the enemy
   // chaff when the lines meet, not ahead of the armour)
   const behindArmor = armorY + Math.max(2, armorDepth) + 1;
   const riot0 = ex('riot').length;
   riot.forEach((b, j) => {
     const i = j + riot0, side = i % 2 === 0 ? -1 : 1, k = Math.floor(i / 2);
-    const p = k === 0 && hasArmor ? put(b, centre + side * (armorW / 2 + 1) - (side < 0 ? dimsOf(b, 1).w : 0), armorY, {}, 1)
+    const lane = (j + 1) / (riot.length + 1) - 0.5;
+    const p = hasArmor && anchors.length > 2 && armorW >= 6 * (riot.length + 1)
+      ? put(b, centre + lane * armorW - dimsOf(b, 1).w / 2, armorY + 1, {}, 1, 5)
+      : k === 0 && hasArmor ? put(b, centre + side * ((ext!.r - ext!.l) / 2 + 1) - (side < 0 ? dimsOf(b, 1).w : 0), armorY, {}, 1)
       : put(b, centre + side * 4 * k, hasArmor ? behindArmor : armorY, {}, 1);
-    if (p && hasArmor) p.escort = nearArmor(p.x);
+    if (p) assignEscorts([p]);
   });
   // melee on the flanks, held a moment so the armour engages first
   const melee0 = ex('melee').length;
@@ -243,16 +280,10 @@ export function smartDeployBlocks(input: DeployBlock[], o: DeployOpts = {}): Pla
     const i = j + melee0, side = i % 2 === 0 ? -1 : 1, k = Math.floor(i / 2);
     put(b, side < 0 ? 2 + 6 * k : DEPLOY_W - 2 - dimsOf(b, 1).w - 6 * k, armorY, { delay: arrive(b.shape.speed, armorY, MELEE_LAG) }, 1);
   });
-  // fast / fragile ranged units and support behind the armour, escorting it
-  let esc = ex('ranged').length;
-  const escort = (): Partial<Placement> => (armorUids.length ? { escort: armorUids[esc++ % armorUids.length] } : { delay: 3 });
-  const rangedY = (hasArmor ? behindArmor : armorY) + (riot.length + riot0 > 2 ? 3 : 0);
-  line(ranged, rangedY, 1, 1, escort, centre);
-  line(support, rangedY + depth(ranged, 1) + 1, 0, 2, () => (armorUids.length ? { escort: armorUids[0] } : {}), centre);
   // artillery: as far back as it can stay while still reaching the enemy front when the lines meet (a mover walks up
   // until its guns reach and parks there, so it only needs to get there in time; an emplacement must already reach,
   // clear of its minimum range), always behind the armour; guns spread apart against splash. Aircraft at the back.
-  const backY = DEPLOY_D - Math.max(2, depth(arty, 1), exDepth(ex('artillery')));
+  const backY = DEPLOY_D - Math.max(2, Math.min(3, Math.max(depth(arty, 1), exDepth(ex('artillery')))));
   const artyY = (b: B) => {
     const R = b.shape.range - 1.5, mv = b.shape.isStatic ? 0 : b.shape.speed;
     const minR = Math.max(0, ...b.d.mounts.map((id) => (id ? MODULE_BY_ID.get(id)?.minRange ?? 0 : 0)));
@@ -261,7 +292,9 @@ export function smartDeployBlocks(input: DeployBlock[], o: DeployOpts = {}): Pla
     if (mv === 0) y = Math.max(y, Math.ceil(clash.enemyY + minR + 1));
     return Math.max(Math.min(DEPLOY_D - h, hasArmor ? behindArmor : armorY + 3), Math.min(DEPLOY_D - h, y));
   };
-  for (const b of arty) {
+  // A titan can occupy nine rows. Reserve the deepest footprints before
+  // fragmenting the rear with smaller artillery and skirmisher squads.
+  for (const b of arty.sort((a, b) => dimsOf(b, 1).h - dimsOf(a, 1).h)) {
     const ty = artyY(b), sp = spOf(b, 1), { w, h } = blockDims(b.shape, sp);
     let bx = -1, by = ty, bs = -Infinity;
     for (let yy = ty; yy + h <= DEPLOY_D; yy++) for (let xx = 0; xx + w <= DEPLOY_W; xx++) {
@@ -270,15 +303,26 @@ export function smartDeployBlocks(input: DeployBlock[], o: DeployOpts = {}): Pla
       const s = gap - 0.08 * Math.abs(xx + w / 2 - DEPLOY_W / 2) - 1.5 * (yy - ty);
       if (s > bs) { bs = s; bx = xx; by = yy; }
     }
-    if (bx >= 0) put(b, bx, by, {}, sp);
+    put(b, bx >= 0 ? bx : centre - w / 2, by, {}, sp);
   }
+  // Escort the nearest actual tank, including when a blocked lane moved
+  // sideways. Round-robin assignment made whole squads cross the army.
+  const rangedY = (hasArmor ? behindArmor : armorY) + (riot.length + riot0 > 2 && armorW < 6 * (riot.length + 1) ? 3 : 0);
+  const span = Math.max(frontage, armorW);
+  assignEscorts(line(ranged, rangedY, 1, spread(ranged, 1, span, 6), () => hasArmor ? {} : { delay: 3 }, centre));
+  assignEscorts(line(support, rangedY + depth(ranged, 1) + 1, 0, spread(support, 0, span, 10), () => ({}), centre));
   const airY = Math.max(0, backY - depth(air, 1) - 1);
   // timed from the row each block actually landed on (the same clock formationDelays re-times a board with)
-  let ax = DEPLOY_W / 2 - width(air, 1, 2) / 2;
-  for (const b of air) {
-    const p = put(b, ax, airY, {}, 1);
-    if (p) p.delay = airDelay(b.shape.speed, p.y);
-    ax += dimsOf(b, 1).w + 2;
-  }
+  // Wide flights use two ranks instead of piling the last few squadrons
+  // on top of the right wing. Leave a passage for a central titan.
+  const flights: Placement[] = [];
+  if (width(air, 1, 1) > DEPLOY_W) {
+    const ranks: B[][] = [[], []];
+    for (const b of air) ranks[width(ranks[0], 1, 2) <= width(ranks[1], 1, 2) ? 0 : 1].push(b);
+    ranks.sort((a, b) => depth(b, 1) - depth(a, 1));
+    ranks.forEach((rank, i) => flights.push(...line(rank, i ? backY - depth(rank, 1) : airY, 1,
+      spread(rank, 1, DEPLOY_W - 6, 12), () => ({}), DEPLOY_W / 2)));
+  } else flights.push(...line(air, airY, 1, 2, () => ({}), DEPLOY_W / 2));
+  for (const p of flights) p.delay = airDelay(occ.find(q => q.uid === p.uid)!.shape.speed, p.y);
   return out;
 }
