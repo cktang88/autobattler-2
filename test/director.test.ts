@@ -37,3 +37,18 @@ test('large foreground hulls change the approach only when visible', () => {
   blocker.cloaked = true;
   assert.ok(new BattleDirector().shot(b, 0, .05)!.yaw < 0);
 });
+
+test('a clear second take tracks the flank and leaves lead room for the gun', () => {
+  const units = [0, 1].map(id => ({
+    id, x: 30 + 36 * id, y: 40, stats: { size: 3 }, side: id, alive: true,
+    hitFlash: 0, mounts: [{ target: 1 - id }], cloaked: false,
+  }));
+  const b = { units } as unknown as Battle;
+  const camera = new BattleDirector();
+  const wide = camera.shot(b,0,.1)!;
+  for (let i=0; i<72; i++) camera.shot(b,0,.1);
+  const flank = camera.shot(b,0,.1)!;
+  assert.ok(flank.zoom > wide.zoom*2);
+  assert.ok(flank.x > 64 && flank.x < 66);
+  assert.ok(Math.abs(flank.yaw + Math.PI/2) > 1);
+});

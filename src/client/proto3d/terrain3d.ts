@@ -345,7 +345,9 @@ export function applyRelief(m: THREE.MeshStandardMaterial, biome: Biome): void {
         ${skinFragment}`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
         #ifdef USE_EMISSIVEMAP
-          totalEmissiveRadiance *= 1.-.87*nearGround;
+          // Dim inset range lamps across the whole low-angle shot,
+          // including the portion of the road beyond the detail mips.
+          totalEmissiveRadiance *= mix(.08, 1., smoothstep(8.,34.,cameraPosition.y));
         #endif`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
         roughnessFactor = clamp(roughnessFactor - 0.12 + tone * 0.52 - wet*.48 - glossPatch, 0.24, 1.0);`)

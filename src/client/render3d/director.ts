@@ -10,6 +10,8 @@ export class BattleDirector {
   private age = 0;
   private orbit = 1;
   private aim = 0;
+  private takes = 0;
+  private flank = false;
 
   shot(b: Battle, viewer: Side, dt: number) {
     this.age += Math.min(.1, dt);
@@ -17,33 +19,32 @@ export class BattleDirector {
       !!u?.alive && (!u.cloaked || u.side === viewer);
     let lead = b.units[this.subject];
     if (!visible(lead) || this.age >= 7) {
-      let best = -Infinity;
+      const candidates: {unit:SimUnit; score:number}[] = [];
       for (const u of b.units) {
         if (!visible(u)) continue;
         const firing = u.mounts.some(m => m.target >= 0 && visible(b.units[m.target]));
         const score = u.stats.size + (firing ? 6 : 0) + Math.min(1, u.hitFlash)*2 +
           (u.side === viewer ? .8 : 0) + (u.moving ? .4 : 0) - (u.flying ? 4 : 0) -
           (u.id === this.subject ? 4 : 0) - Math.abs(u.x-FIELD_W/2)*.012;
-        if (score > best) { best = score; lead = u; }
+        candidates.push({unit:u,score});
       }
-      if (!visible(lead)) return null;
+      if (!candidates.length) return null;
+      candidates.sort((a,b)=>b.score-a.score);
       this.age = 0;
-      this.subject = lead.id;
       this.orbit *= -1;
-      const target = lead.mounts.map(m => b.units[m.target]).find(visible);
       const side = viewer === 0 ? 1 : -1;
-      const dx = target ? (target.x-lead.x)*side : 0;
-      const dy = target ? (lead.y-target.y)*side : 1;
-      this.aim = Math.atan2(dx,dy);
-      // Check the two camera approaches once per take. Don't swing back
-      // and forth as formations pass, or reveal a hidden enemy by avoiding it.
-      const obstruction = (orbit: number) => {
-        const yaw = this.aim + orbit * .42;
+      const bearing = (u: SimUnit) => {
+        const target = u.mounts.map(m => b.units[m.target]).find(visible);
+        return target ? Math.atan2((target.x-u.x)*side,(u.y-target.y)*side) : 0;
+      };
+      // Check camera approaches once per take. Don't swing back and forth
+      // as formations pass, or reveal a hidden enemy by avoiding it.
+      const obstruction = (subject:SimUnit, yaw:number, close:boolean) => {
         const backX = -side * Math.sin(yaw), backY = side * Math.cos(yaw);
         let cost = 0;
         for (const other of b.units) {
-          if (other === lead || !visible(other) || other.flying || other.stats.size < 3) continue;
-          const x = other.x - lead.x, y = other.y - lead.y;
+          if (other === subject || !visible(other) || other.flying || other.stats.size < (close ? 2 : 3)) continue;
+          const x = other.x - subject.x, y = other.y - subject.y;
           const along = x * backX + y * backY;
           if (along < 0 || along > other.stats.size * 3.5) continue;
           const across = Math.abs(x * backY - y * backX);
@@ -51,15 +52,35 @@ export class BattleDirector {
         }
         return cost;
       };
-      if (obstruction(this.orbit) > obstruction(-this.orbit) + .5) this.orbit *= -1;
+      // Alternate establishing views down the line of fire with a low
+      // tracking shot across it. In a crowd try more than one subject
+      // before falling back to the wide view.
+      lead = candidates[0].unit;
+      this.flank = false;
+      if (++this.takes % 2 === 0) {
+        for (const {unit} of candidates.slice(0,12)) {
+          if (unit.flying || unit.id === this.subject) continue;
+          const aim = bearing(unit);
+          if (obstruction(unit,aim-1.18,true) <= .65 || obstruction(unit,aim+1.18,true) <= .65) {
+            lead = unit;
+            this.flank = true;
+            break;
+          }
+        }
+      }
+      this.subject = lead.id;
+      this.aim = bearing(lead);
+      const angle = this.orbit * (this.flank ? 1.18 : .42);
+      if (obstruction(lead,this.aim+angle,this.flank) > obstruction(lead,this.aim-angle,this.flank) + .5)
+        this.orbit *= -1;
     }
-    const yaw = this.aim + this.orbit * (.54 - this.age * .046);
-    const reach = Math.min(4, 1.25 + lead.stats.size*.6);
+    const yaw = this.aim + this.orbit * (this.flank ? 1.32 - this.age*.039 : .54 - this.age * .046);
+    const reach = this.flank ? .48 + .24*lead.stats.size : Math.min(4, 1.25 + lead.stats.size*.6);
     const sign = viewer === 0 ? 1 : -1;
     return {
       x: lead.x + sign * reach*Math.sin(this.aim),
       y: lead.y - sign * reach*Math.cos(this.aim),
-      zoom: (lead.flying ? 4 : 12 - lead.stats.size) * (1 + .02*this.age),
+      zoom: (lead.flying ? 4 : this.flank ? 32 - 3*lead.stats.size : 12 - lead.stats.size) * (1 + .02*this.age),
       yaw,
     };
   }

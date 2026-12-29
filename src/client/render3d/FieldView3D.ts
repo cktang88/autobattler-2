@@ -609,8 +609,8 @@ export class FieldView3D implements BattleView {
 
     this.deployment = new Deployment(viewerSide);
     this.scene.add(this.deployment.group, this.selectionMarks);
-    this.fxRoot.add(this.ruts.mesh, this.fx.group, this.shields.group);
-    this.scene.add(this.layer.group, this.fxRoot, this.wreckHardware.group, this.scatter.group);
+    this.fxRoot.add(this.scatter.group, this.ruts.mesh, this.fx.group, this.shields.group);
+    this.scene.add(this.layer.group, this.fxRoot, this.wreckHardware.group);
 
     this.setMapNow(this.map);
     this.resize();
@@ -686,7 +686,7 @@ export class FieldView3D implements BattleView {
     if (this.scene.fog) (this.scene.fog as THREE.Fog).color.copy(haze);
     const wind = { bastion: [.78, .21], plains: [-.45, .25], basin: [.95, -.3], steppe: [-1.1, -.18] }[map.id];
     this.fx.setWind(wind[0],wind[1]);
-    this.fx.setGround([clamp(map.ramp[1][0] / 255 * 0.9, 0, 1), clamp(map.ramp[1][1] / 255 * 0.9, 0, 1), clamp(map.ramp[1][2] / 255 * 0.9, 0, 1)]);
+    this.fx.setGround(map.id === 'steppe' ? [.43,.61,.85] : [clamp(map.ramp[1][0] / 255 * 0.9, 0, 1), clamp(map.ramp[1][1] / 255 * 0.9, 0, 1), clamp(map.ramp[1][2] / 255 * 0.9, 0, 1)]);
   }
 
   private setSun(s: BakedSun): void {
@@ -1321,7 +1321,11 @@ export class FieldView3D implements BattleView {
       const ca = Math.cos(ang), sa = Math.sin(ang);
       while (v.dustAcc >= 1) {
         v.dustAcc--;
-        const side = (Math.random() - 0.5) * rig.W * 0.8, back = rig.L * R2(0.45, 0.65);
+        // Begin each wake at a loaded wheel or tread, leaving cleaner
+        // ground under the belly. Walkers retain a broad footfall plume.
+        const side = v.axle ? (Math.random()<.5 ? -1 : 1) * rig.W * R2(.34,.45)
+          : (Math.random() - 0.5) * rig.W * 0.8;
+        const back = rig.L * R2(.39, .54);
         this.fx.trackDust(x - ca * back - sa * side, y - sa * back + ca * side, -ca, -sa, rig.S, k);
       }
     }

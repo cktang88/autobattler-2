@@ -11,7 +11,7 @@ export class Ruts {
   private marks = new THREE.BufferAttribute(new Float32Array(LIMIT * 12), 3).setUsage(THREE.DynamicDrawUsage);
   private material = new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
-    uniforms: { now: { value: 0 }, strength: { value: 0.22 }, soil:{value:new THREE.Color(0x231d19)} },
+    uniforms: { snow:{value:0}, now: { value: 0 }, strength: { value: 0.22 }, soil:{value:new THREE.Color(0x231d19)} },
     vertexShader: `
       attribute vec3 mark;
       varying vec3 vMark;
@@ -21,14 +21,20 @@ export class Ruts {
       }`,
     fragmentShader: `
       varying vec3 vMark;
-      uniform float now, strength; uniform vec3 soil;
+      uniform float now, strength, snow; uniform vec3 soil;
       void main() {
-        float across = abs(vMark.x);
-        float phase = vMark.y + across * .28;
-        float tread = smoothstep(.25,.55,abs(fract(phase)-.5)) * (1.-smoothstep(.18,.6,fwidth(phase)));
-        float edge = 1.-smoothstep(.62,1.,across);
+        // Offset tyre coordinates carry the wheel type in the same stream.
+        float tyre = step(2.,vMark.x);
+        float across = abs(vMark.x-tyre*4.);
+        float phase = vMark.y + across * mix(.14,.49,tyre);
+        float sharp = 1.-smoothstep(.21,.72,fwidth(phase));
+        float tread = smoothstep(.21,.39,abs(fract(phase)-.5)) * sharp;
+        float groove = (1.-smoothstep(.045,.16,abs(across-.34)))*sharp;
+        float edge = 1.-smoothstep(.71,1.,across);
+        float berm = (1.-smoothstep(.04,.22,abs(across-.82)))*snow*sharp;
+        vec3 tint = mix(soil,vec3(.48,.62,.81),berm*.78);
         float fade = 1.-smoothstep(6.,17.,now-vMark.z);
-        gl_FragColor = vec4(soil,strength*fade*edge*(.72+.65*tread));
+        gl_FragColor = vec4(tint,clamp(strength*fade*edge*(.68+.71*tread+.29*groove+.5*berm),0.,.92));
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`,
@@ -54,8 +60,9 @@ export class Ruts {
   clear(): void { this.cursor = 0; this.geometry.setDrawRange(0, 0); }
   update(time: number, paved: boolean, biome=''): void {
     this.material.uniforms.now!.value = time;
-    this.material.uniforms.strength!.value = paved ? .32 : biome==='steppe'?.55:.44;
-    this.material.uniforms.soil.value.set(paved?0x10161d:biome==='steppe'?0x273b50:biome==='plains'?0x332616:0x4e2714);
+    this.material.uniforms.snow.value = biome==='steppe'?1:0;
+    this.material.uniforms.strength!.value = paved ? .43 : biome==='steppe'?.69:.44;
+    this.material.uniforms.soil.value.set(paved?0x10161d:biome==='steppe'?0x112238:biome==='plains'?0x332616:0x4e2714);
   }
 
   stamp(prev: Axle | undefined, x: number, z: number, angle: number, width: number, tyres = false): Axle {
@@ -71,7 +78,7 @@ export class Ruts {
       for (const p of [prev,next]) for (const edge of [-1,1]) {
         const lateral = tyres ? side * .43 + edge * .065 : side * .39 + edge * .105;
         this.points.setXYZ(vertex, p.x + lateral * p.dx, .012, p.z + lateral * p.dz);
-        this.marks.setXYZ(vertex++, edge, p.distance, this.material.uniforms.now!.value);
+        this.marks.setXYZ(vertex++, edge + (tyres ? 4 : 0), p.distance, this.material.uniforms.now!.value);
       }
     }
     this.geometry.drawRange.count = Math.max(this.geometry.drawRange.count, this.cursor * 6);

@@ -29,12 +29,14 @@ export function groundSkin(biome:Biome, invalidate:()=>void) {
     });
   }
   return {
+    grassland:{value:biome==='plains'}, frozen:{value:biome==='steppe'},
     skinMap:map, skinMean:{value:new THREE.Vector4().fromArray(mean)},
     skinParams:{value:new THREE.Vector3(repeats,normal,damp)},
   };
 }
 
 export const skinDeclarations = `
+  uniform bool frozen, grassland;
   uniform sampler2D skinMap;
   uniform vec4 skinMean;
   uniform vec3 skinParams;
@@ -57,7 +59,12 @@ export const skinFragment = `
     vec2 offsetUV = sight * clamp(a.a*.045, -.016, .016);
     vec4 b = textureGrad(skinMap,uv-offsetUV,gx,gy)-skinMean;
     float blend = smoothstep(-.24,.22,bed.g+.64*grit.g+.35*(a.a-b.a));
-    vec4 chip = mix(b,vec4((a.rb*turn).x,a.g,(a.rb*turn).y,a.a),.12+.76*blend);
+    a.rb = a.rb*turn;
+    vec4 chip = mix(b,a,.12+.76*blend);
+    // Broad areas with less surface variation provide contrast against
+    // patches of scoured stone. The mask stays fixed as the camera orbits.
+    float patchG = textureLod(detailMap,vGP*.085+.73,4.).g-scanMean.g;
+    float polish = smoothstep(-.075,.09,patchG+tone*.17);
     // Shallow water stays in hollows. Dusty gravel has diffuse shoulders,
     // glossy low points flatten the normals and pick up reflected skylight.
     float pool = smoothstep(.08,.42,.42*wet-.55*tone-chip.a)*skinParams.z;
@@ -65,7 +72,20 @@ export const skinFragment = `
     slope += nearGround * (chip.rb*skinParams.y*(1.-.73*pool) - slope*pool*.46);
     float value = clamp(1.+chip.g*1.14+min(0.,chip.a)*.92-.36*pool,.31,1.72);
     diffuseColor.rgb *= mix(1.,value,nearGround);
-    if (isDeck>.5) {
+    if (frozen) {
+      float crust = nearGround * (.31+.63*polish);
+      diffuseColor.rgb = mix(diffuseColor.rgb,vec3(.29,.39,.52)*exposure*(.91+chip.g*.38),crust*.69);
+      slope *= 1.-crust*.58;
+      glossPatch += crust*.1;
+    } else if (grassland) {
+      float soil = nearGround * smoothstep(.46,.97,polish+chip.a*.45);
+      vec3 loam = vec3(.132,.088,.046) * exposure * value * (1.+tone);
+      diffuseColor.rgb = mix(diffuseColor.rgb,loam,.76*soil);
+    } else if (isDeck>.5) {
+      float worn = polish * nearGround;
+      slope *= 1.-.52*worn;
+      diffuseColor.rgb = mix(diffuseColor.rgb, surface*exposure,.63*worn);
+      glossPatch += worn*.12;
       // Fractured expansion joints, with an occluded core and opposing
       // sloped shoulders. The scatter pass uses the same slab dimensions.
       vec2 spacing = vec2(1.80,1.35);
@@ -74,9 +94,13 @@ export const skinFragment = `
       float width = clamp(.006-.02*chip.a-.009*grit.g,.003,.015);
       vec2 seam = 1.-smoothstep(-aa,aa,abs(joint)-width);
       vec2 lip = 1.-smoothstep(aa,aa+.019,abs(joint));
-      float wear = nearGround * clamp(.84+tone+.7*chip.g,.22,1.);
+      float wear = nearGround * smoothstep(-.20,.093,.084+tone+.32*chip.g-.19*polish);
+      // Pour strips run lengthwise. Cross joints disappear first where
+      // heavy traffic has compacted dirt and aggregate into the cuts.
+      seam.x *= .65*(1.-.86*polish);
+      lip.x *= .65*(1.-.86*polish);
       slope -= sign(joint) * (lip-seam)*wear*.42;
-      diffuseColor.rgb *= 1.-wear*(.69*max(seam.x,seam.y)+.14*max(lip.x,lip.y));
+      diffuseColor.rgb *= 1.-wear*(.53*max(seam.x,seam.y)+.11*max(lip.x,lip.y));
     }
   }
 `;
