@@ -1,7 +1,7 @@
 import * as T from 'three';
 import { plateAtlas, stampFaces } from './plates.ts';
+import { finishDetail, surfaceUniforms } from '../surface3d.ts';
 
-export const finishDetail={value:1};
 const surfaces: Record<string,number> = {
   armor:0x777e83, steel:0x414c55, recess:0x1c242b, trim:0xa9b2b8,
   glass:0x183942, light:0xf2f4ce, heat:0xe26322, rubber:0x232323,
@@ -13,6 +13,7 @@ const surfaces: Record<string,number> = {
 export function finish(m:T.MeshStandardMaterial) {
   m.onBeforeCompile=(shader)=>{
     shader.uniforms.finishDetail=finishDetail;
+    shader.uniforms.coatWear=surfaceUniforms.sdB;
     shader.uniforms.plateAtlas={value:plateAtlas()};
     shader.vertexShader='attribute vec2 stamping; varying vec2 plateUV; attribute vec3 bevel; varying vec3 rim; attribute vec3 alloy; varying vec3 albedo; varying vec3 millP; varying vec2 coating;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n plateUV=stamping; rim=bevel; albedo=alloy; millP = position; coating=uv;');
     if(m.defines?.MECHANISM){
@@ -51,21 +52,9 @@ export function finish(m:T.MeshStandardMaterial) {
       varying vec3 incandescence;
       #endif
       varying vec2 plateUV;
-      uniform sampler2D plateAtlas;
+      uniform sampler2D plateAtlas, coatWear;
       uniform float finishDetail;
       varying vec3 rim; varying vec3 albedo; varying vec3 millP; varying vec2 coating;
-      float chipHash(vec3 a) {
-        a=fract(a*.1031);
-        a+=dot(a,a.yxz+33.33);
-        return fract((a.x+a.y)*a.z);
-      }
-      float grain(vec3 p) {
-        vec3 a=floor(p),b=fract(p);
-        b=b*b*(3.-2.*b);
-        vec3 dx=vec3(1,0,0),dy=dx.yxz,dz=dx.yzx;
-        return mix(mix(mix(chipHash(a),chipHash(a+dx),b.x),mix(chipHash(a+dy),chipHash(a+dy+dx),b.x),b.y),
-          mix(mix(chipHash(a+dz),chipHash(a+dz+dx),b.x),mix(chipHash(a+dz+dy),chipHash(a+1.),b.x),b.y),b.z);
-      }
     `+shader.fragmentShader.replace('#include <color_fragment>', 'diffuseColor.rgb *= albedo;\n#include <color_fragment>').replace('#include <roughnessmap_fragment>',`
       #include <roughnessmap_fragment>
       roughnessFactor=coating.x;
@@ -73,7 +62,8 @@ export function finish(m:T.MeshStandardMaterial) {
         const float roll=0.;
         const float closeView=0.;
       #else
-      float px=max(length(dFdx(millP)),length(dFdy(millP)));
+      vec3 dx=dFdx(millP), dy=dFdy(millP);
+      float px=max(length(dx),length(dy));
       float closeView=finishDetail*(1.-smoothstep(.002,.019,px));
       float border=min(rim.x,min(rim.y,rim.z));
       float roll=(1.-smoothstep(.00015,.0029,border))*closeView;
@@ -90,18 +80,34 @@ export function finish(m:T.MeshStandardMaterial) {
         roughnessFactor+=.12*(1.-card.g)*strength;
       }
       if(closeView>.001) {
-        // Rolled sheet has a directional finish. Keep the centre of each
-        // facet optically flat and restrict exposed metal to the fold.
-        float brush=(grain(millP*vec3(17.,310.,294.))-.5)*(1.-smoothstep(.0007,.005,px));
-        float edge=1.-smoothstep(.002,.021,border);
-        float wear=grain(millP*vec3(137.,117.,158.));
-        float seam=edge*closeView*(.5+.5*wear);
-        float exposed=step(.29,coating.y)*step(coating.y,.85);
-        float chip=smoothstep(.38,.72,wear)*roll*exposed;
-        diffuseColor.rgb*=1.-.13*seam;
-        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.42,.46,.48),chip*.25);
-        roughnessFactor=clamp(roughnessFactor+closeView*.083*brush+.06*seam,.14,.94);
-        roughnessFactor=mix(roughnessFactor,.235,roll*.49*exposed);
+        // Project the existing packed wear map onto the largest face in
+        // the part's rest pose. Runoff stays vertical on both sets of walls.
+        // Derivatives come from before the projection switch so grazing
+        // triangles and moving plates select the right mip at their edges.
+        vec3 axis=abs(cross(dx,dy));
+        bool roof=axis.y*1.031>max(axis.x,axis.z);
+        bool bow=axis.x*1.019>axis.z;
+        vec2 uv=roof?millP.xz:bow?millP.zy:millP.xy;
+        vec2 ux=roof?dx.xz:bow?dx.zy:dx.xy;
+        vec2 uy=roof?dy.xz:bow?dy.zy:dy.xy;
+        vec3 wash=textureGrad(coatWear,uv*1.47+vec2(.36,.59),ux*1.47,uy*1.47).rgb;
+        vec3 grain=textureGrad(coatWear,uv*4.7+vec2(.16,.32),ux*4.7,uy*4.7).rgb;
+        float edge=1.-smoothstep(.002,.024,border);
+        float shell=step(.29,coating.y)*step(coating.y,.46);
+        float steel=step(.7,coating.y)*step(coating.y,.85);
+        float mask=closeView*(shell+.45*steel);
+        // Dust gathers at folds and along the lower apron. Oxidation
+        // changes the broad reflection before the pigment itself fades.
+        float dry=clamp(.5+(wash.b-.5)*2.6+(grain.b-.5)*.85,0.,1.);
+        float silt=mask*smoothstep(.12,.74,wash.g+.22*grain.g)
+          *(.35+.46*edge+.32*(1.-smoothstep(-.16,.22,millP.y)));
+        float scuff=smoothstep(.08,.55,grain.r+.46*wash.r);
+        float chip=mask*clamp(scuff*(.17+edge*.65)+roll*(.26+.53*dry),0.,1.);
+        diffuseColor.rgb*=1.+mask*((dry-.5)*.31-edge*.11)-.3*silt;
+        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.195,.147,.092),silt*.37);
+        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.43,.455,.467),chip*.49);
+        roughnessFactor=clamp(roughnessFactor+mask*(dry-.5)*.19+.2*silt,.16,.92);
+        roughnessFactor=mix(roughnessFactor,.235,chip*.82);
       }
       #endif
     `).replace('#include <metalnessmap_fragment>',`

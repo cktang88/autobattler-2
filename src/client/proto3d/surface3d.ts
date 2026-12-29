@@ -21,7 +21,7 @@
 // toggle) flips all of them at once without recompiling. Until the images arrive sdOn = 0 and the plain look shows.
 
 import * as THREE from 'three';
-import { finishDetail } from './foundry/metal.ts';
+export const finishDetail = { value: 1 };
 
 let base = 'assets/tex/';
 /** Override the texture folder (relative to the page). */
