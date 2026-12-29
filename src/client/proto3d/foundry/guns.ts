@@ -511,6 +511,70 @@ export function buildGun(kind:string, seed:number, far:boolean, chassis='', flan
     markMuzzle(.88,0,0);
     return gun;
   }
+  // Exposed stores hang under a slipper with separate fore and aft
+  // stations. Everything below the shoes leaves with the payload.
+  if(bomb||cells[id]===1){
+    const cluster=id.includes('cluster'),heavy=id==='heavybomb'||id==='tactnuke'
+    const long=id==='cruise'||id==='tactnuke',guided=!bomb
+    const r=cluster?.092:heavy?.166:long?.129:guided?.092:.134
+    const length=heavy?.679:cluster?.478:long?.707:guided?.566:.464
+    const round=new THREE.Group()
+    round.name='payload'
+    recoil.add(round)
+    plate('steel',-.326,.662,r+.042,0,.091,cluster?.378:.226,.78,-.37)
+    plate('steel',-.239,.149,r*.52,0,r+.09,.152,.79,-.17)
+    plate('armor',-.113,.279,r+.068,0,.112,.148,.65,-.77)
+    for(const sign of sides){
+      const z=sign*(cluster?.144:.068)
+      plate('steel',-.213,.603,r+.028,z,.049,.038,.86,-.22)
+      if(!far){
+        tube('trim',-.171,.564,r+.052,z,.009)
+        for(const x of [.409,.562]){
+          plate('steel',x,x+.061,r+.01,z,.071,.061,.9,.33)
+          tube('trim',x+.015,x+.045,r+.012,z+sign*.028,.011,.011,8).rotation.y=Math.PI/2
+        }
+      }
+    }
+    for(const sign of cluster?sides:[0]){
+      const z=sign*.115,tip=guided?(long?.698:.752):cluster?.866:.802
+      const tail=tip-length
+      parent=recoil
+      markMuzzle(1,0,z)
+      parent=round
+      tube('steel',tail-.163,tail,0,z,r*.63,r)
+      tube('armor',tail,tip,0,z,r)
+      tube('armor',tip,tip+(1-tip)*.56,0,z,r,r*(guided?.69:.84))
+      tube('steel',tip+(1-tip)*.56,.984,0,z,r*(guided?.69:.84),r*(guided?.32:.45))
+      tube(guided?'glass':id.includes('stun')?'ion':'steel',.984,1,0,z,r*(guided?.32:.45),r*.14)
+      const band=id==='empbomb'||id.includes('stun')?'ion':id==='tactnuke'?'brass':'team'
+      tube(band,tip-.091,tip-.056,0,z,r*1.018)
+      // Raked cruciform tail vanes and folded cruise wings.
+      for(let i=0;i<4;i++){
+        const a=i*Math.PI/2+Math.PI/4
+        const vane=plate('steel',tail-.132,tail+.045,-r*Math.sin(a),z+r*Math.cos(a),.019,r*.93,.18)
+        vane.rotation.x=a
+        if(!far){
+          tube('steel',tail-.12,tail+.018,-r*.887*Math.sin(a),z+r*.887*Math.cos(a),.013,.009,8)
+          if(id==='guidedrocket'||id==='atgm')
+            plate('steel',tip-.196,tip-.123,-r*Math.sin(a),z+r*Math.cos(a),.012,r*.75,.16).rotation.x=a
+        }
+      }
+      if(long)for(const d of sides){
+        plate('steel',tail+.046,tip-.112,.012,z+d*r,.029,.048,.78,-.5)
+        plate('armor',tail+.096,tip-.139,.036,z+d*r,.021,.066,.63,-.5)
+      }
+      if(!far){
+        tube('steel',tail-.189,tail-.151,0,z,r*.592,r*.706)
+        tube('recess',tail-.191,tail-.187,0,z,r*.479)
+        for(const x of [tail+.012,tip-.136])tube('steel',x,x+.014,0,z,r*1.024)
+        if(cluster||id==='empbomb')for(let i=0;i<6;i++){
+          const a=i*Math.PI/3
+          cover('steel',tail+.031,tip-.153,0,z,r*1.038,a,.95)
+        }
+      }
+    }
+    return gun
+  }
   // Isolated cradle, rear locking cap and replaceable cheek plates.
   plate('rubber',-.304,.235,-.145,0,.07,.28,1,0,.16);
   plate('steel',-.322,.265,0,0,.317,.332,.96);
@@ -558,24 +622,37 @@ export function buildGun(kind:string, seed:number, far:boolean, chassis='', flan
     recoil.add(rounds);
     // One firing event still uses one locator and clears one payload node.
 
-    const count=bomb?(/cluster/.test(id)?2:1):cells[id]??4;
+    const count=cells[id]??4;
     const rows=count>12?4:count===12?3:count>=4?2:1;
     const cols=count/rows;
     const step=Math.min(.414/cols,.412/rows,.29);
     const r=step*.452;
     const guided=/miss|atgm|guided|sam|cruise|tactnuke|swarm/.test(id);
-    const color=/incend|nuke/.test(id)?'heat':/emp|stun/.test(id)?'light':'team';
-    const end=count===1?.623:guided?.748:.846;
+    const end=guided?.748:.846;
     const cy=rows===1?0:.062;
     const h=rows*step+.045,w=cols*step+.044;
-    if(bomb||count===1){
-      // Open launch rail and detachable finned payload.
-      plate('steel',-.309,.731,.124,0,.081,.305,.76,-.4);
-      for(const sign of sides) {
-        box('trim',.051,.697,.105,sign*.127,.031,.023);
-        plate('armor',.018,.354,0,sign*.158,.228,.063,.63,-.56);
+    {
+      // A thick breech profile identifies battery racks even with all
+      // cells empty. The rear exhaust grid stays on the launcher.
+      const hood=count>8?.351:guided?.205:count>2?.133:.062;
+      for(const sign of sides){
+        plate('steel',-.339,.062,cy,sign*w*.399,h*.82,w*.287,.87,-.29);
+        plate('armor',-.238,hood,cy+h*.476,sign*w*.357,.095,w*.323,.451,-.381);
+        if(far)continue;
+        const edge=sign*(w*.5+.012);
+        if(id==='incendiary')tube('brass',-.145,.392,cy-.061,edge,.027,.022,12);
+        if(guided)sight(.249,cy+.044,edge);
+        if(count>8){
+          plate('steel',-.266,.239,cy-h*.41,edge,.086,.074,.84,-.324);
+          loom('rubber',.011,[-.256,cy-h*.37,edge],[-.129,cy-h*.478,edge*1.17],
+            [.196,cy-h*.46,edge*1.16],[.341,cy-h*.282,edge*.91]);
+        }
+        for(let k=0;k<rows;k++){
+          const y=cy+(k-(rows-1)/2)*step;
+          tube('steel',-.381,-.272,y,sign*w*.251,step*.335,step*.43,10);
+          tube('recess',-.384,-.38,y,sign*w*.251,step*.252,step*.27,10);
+        }
       }
-    }else{
       // Leave the launch tubes and longitudinal ties exposed between
       // the magazine body and the face plate at inspection distance.
       plate('steel',-.303,end-(far?.064:.196),cy,0,h,w,1,0,.104);
@@ -619,36 +696,18 @@ export function buildGun(kind:string, seed:number, far:boolean, chassis='', flan
     }
     for(let j=0;j<rows;j++)for(let k=0;k<cols;k++){
       const y=cy+(j-(rows-1)/2)*step,z=(k-(cols-1)/2)*step;
-      const radius=bomb?r*.978:count===1?r*.91:r*.706;
-      const sealed=!bomb && count>1;
-      const nose=sealed?end+.036:1;
-      const tip=sealed?end+.016:guided?.839:.92;
+      const radius=r*.706;
+      const nose=end+.036,tip=end+.016;
       parent=gun;
-      if(sealed){
-        if(!far)tube('steel',end-.204,end-.033,y,z,r,r,10);
-        markMuzzle(end+.044,y,z);
-        if(far&&count>8)tube('steel',end-.005,end+.044,y,z,r,r,5);
-        else muzzle(end-.048,end+.044,y,z,r,r*.795);
-        if(!far)tube('trim',end+.016,end+.025,y,z,r*1.025);
-      }
-      parent=recoil;
-      if(bomb||count===1)markMuzzle(1,y,z);
+      if(!far)tube('steel',end-.204,end-.033,y,z,r,r,10);
+      markMuzzle(end+.044,y,z);
+      if(far&&count>8)tube('steel',end-.005,end+.044,y,z,r,r,5);
+      else muzzle(end-.048,end+.044,y,z,r,r*.795);
+      if(!far)tube('trim',end+.016,end+.025,y,z,r*1.025);
       parent=rounds;
-      const start=sealed?end-.004:.166;
-      tube('armor',start,tip,y,z,radius,radius,far?6:16);
-      if(!sealed)tube(color,tip-.047,tip-.02,y,z,radius*1.025,radius*1.025,far?5:12);
-      tube('steel',tip,nose,y,z,radius,radius*(guided?.19:.08),far?6:16);
-      if(!far){
-        tube(guided?'glass':'trim',nose-(sealed?.009:.029),nose,y,z,radius*(guided?.35:.43),radius*.13,12);
-        if(bomb||count===1){
-          for(let i=0;i<4;i++){
-            const ang=i*Math.PI/2;
-            plate('steel',.208,.447,y-radius*Math.sin(ang),z+radius*Math.cos(ang),.015,radius*.77,.32,-.2).rotation.x=ang;
-          }
-          tube('team',.475,.529,y,z,radius*1.015);
-          tube('trim',.691,.71,y,z,radius*1.01);
-        }
-      }
+      tube('armor',end-.004,tip,y,z,radius,radius,far?6:16);
+      tube(id==='incendiary'?'brass':'steel',tip,nose,y,z,radius,radius*(guided?.19:.08),far?6:16);
+      if(!far)tube(guided?'glass':'trim',nose-.009,nose,y,z,radius*(guided?.35:.43),radius*.13,12);
     }
   }else if(blade){
     plate('team',.185,.325,0,0,.342,.385,.93,-.15);
