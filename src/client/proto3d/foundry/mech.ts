@@ -1,4 +1,4 @@
-import type {Frame,Surface} from './hulls.ts'
+import type {Frame,Surface,Point} from './hulls.ts'
 
 import type {Tooling as Shop} from './platforms.ts'
 
@@ -29,9 +29,11 @@ export function mech(h:Shop,id:string,far:boolean) {
   }
   // Central traverse seat, deeper than the deck to expose its lower rim
   // through the slots between the fairings.
-  h.disc('recess',0,.087,0,.143,.16,far?12:32)
-  h.disc('steel',0,.225,0,.152,.03,far?12:32)
-  h.disc('trim',0,.249,0,.147,.01,far?12:32)
+  if(id!=='mantis'){
+    h.disc('recess',0,.087,0,.143,.16,far?12:32)
+    h.disc('steel',0,.225,0,.152,.03,far?12:32)
+    h.disc('trim',0,.249,0,.147,.01,far?12:32)
+  }
   switch(id){
     case 'raider':
       plate('steel',1,[-331,59,142,91],[-150,-7,194,157],[156,7,199,142],[427,44,75,28])
@@ -49,6 +51,11 @@ export function mech(h:Shop,id:string,far:boolean) {
     case 'mantis':
       plate('steel',1,[-342,42,133,133],[-231,18,184,141],[26,-38,191,129],[274,70,206,71])
       plate('armor',1,[135,97,190,87],[226,112,216,126],[317,118,181,98],[367,129,152,34])
+      // The cutters hang below the jaw. The exposed spine carries their
+      // hydraulic return lines alongside a narrow armoured service cover.
+      h.disc('recess',0,-.116,0,.12,.154,far?12:24)
+      plate('armor',1,[-171,121,203,67],[-82,136,237,96],[74,154,234,88],[157,154,193,74])
+      h.grille(-.014,.237,0,.098,.076,1)
       visor(327,75,124)
       for(const s of [-1,1]){
         stack(-258,191,362,s)
@@ -182,14 +189,24 @@ function crawler(h:Shop,id:string,far:boolean,plate:(tag:Surface,s:number,...sec
         plate('trim',s,[314,174,243,29,178],[401,182,242,21,181],[594,246,266,8,139],[651,278,282,2,114])
         // Joined horseshoe exhaust. Armor follows the outer edge of each
         // louver section, leaving its copper heat exchanger exposed in plan.
-        for(let j=0;j<6;j++){
-          function arc(a:number,edge:number):Frame{
-            const t=.097+a*.235
-            return [-198-Math.cos(t)*(361+edge),106+24*Math.sin(t),263+117*Math.cos(t)+edge,55,Math.sin(t)*(359+edge)]
+        function segment(tag:Surface,begin:number,end:number,inner:number,outer:number,base:number,lip:number){
+          function section(at:number):Point[]{
+            const a=.072+at*.242, c=Math.cos(a),d=Math.sin(a)
+            const top=lip+.11*c
+            const cut=Math.min(.01,(outer-inner)*.28)
+            return [[inner,base],[inner,top-cut],[inner+cut,top],
+              [outer-cut,top],[outer,top-cut],[outer,base]].map(([r,y])=>[-.198-c*r,y,d*r])
           }
-          plate('heat',s,arc(j,-18),arc(j+.97,-18))
-          plate('armor',s,arc(j,31),arc(j+.94,31))
-          plate('recess',s,arc(j,-21),arc(j+.17,-21))
+          h.shell(tag,[section(begin),section(end)],s)
+        }
+        for(let j=0;j<6;j++){
+          segment('recess',j,j+1,.246,.398,.096,.231)
+          segment('armor',j+.01,j+.99,.342,.398,.108,.282)
+          segment('steel',j,j+1,.244,.262,.156,.246)
+          segment('brass',j,j+1,.262,.342,.146,.235)
+          segment('steel',j,j+.09,.259,.344,.142,.267)
+          if(!far)for(let k=1;k<=5;k++)
+            segment('recess',j+k*.17,j+k*.17+.068,.262,.342,.195,.25)
         }
       }
       break
