@@ -129,9 +129,9 @@ export function heavyLegs(titan:boolean,far:boolean){
     limb.rotation.y=-s*(titan?.052:.009)
     base.add(limb)
     const {casting,ram,plate,pipe}=mill(limb,far,s)
-    const step=s*(titan?49:16)
-    const kx=titan?137+step*.3:-173+step*.37, ky=titan?-291:-214, kz=titan?138:107
-    const ax=titan?-52+step:-493+step, ay=titan?-678:-505, az=titan?201:257
+    const step=s*(titan?49:73)
+    const kx=titan?137+step*.3:-240+step*.37, ky=titan?-291:-214, kz=titan?138:145
+    const ax=titan?-52+step:-34+step, ay=titan?-678:-542, az=titan?201:267
     const sole=ay-(titan?113:109)
     const hip:P=[0,0,0],knee:P=[kx,ky,kz],ankle:P=[ax,ay,az]
     function at(a:P,b:P,t:number,dx=0,dz=0):P{
@@ -228,9 +228,14 @@ export function heavyLegs(titan:boolean,far:boolean){
         actuator(at(knee,ankle,.085,15,z),at(knee,ankle,.921,31,z),20)
         ram('steel',at(knee,ankle,.067,-27,z),at(knee,ankle,.86,-35,z),15)
       }
-      casting('steel',[ay+22,ax-57,ax+65,az,62],[ay+79,ax-13,ax+117,az-18,73],[ay+124,ax+44,ax+146,az-29,49])
-      casting('armor',[ay+28,ax-62,ax+49,az,46],[ay+71,ax-49,ax+58,az-9,62],[ay+118,ax+17,ax+81,az-25,47])
-      pipe([[-81,-7,61],[-134,-112,131],[kx+67,ky-3,kz+98],[ax+47,ay+31,az+72]],9)
+      // A dogleg returns the ankle under the turret bearing. Build the
+      // greave on the link itself so each offset foot keeps its own rake.
+      const [mx,my,mz]=at(ankle,knee,.36)
+      casting('steel',[ay+22,ax-57,ax+65,az,62],[my,mx-48,mx+72,mz,73],[my+64,mx-73,mx+24,mz-21,49])
+      casting('armor',[ay+29,ax-35,ax+56,az,51],[my,mx-16,mx+99,mz,72],[my+43,mx-38,mx+64,mz-16,61],[my+92,mx-85,mx-4,mz-33,35])
+      casting('armor',[ky-79,kx-36,kx+89,kz+34,55],[ky-21,kx-99,kx+37,kz,81],[ky+47,kx-81,kx+34,kz-11,76],[ky+96,kx-36,kx+75,kz-28,47])
+      casting('team',[my-6,mx+95,mx+102,mz,38],[my+9,mx+87,mx+96,mz-3,43])
+      pipe([[-81,-7,61],[-134,-112,131],[kx+67,ky-3,kz+98],[mx+27,my,mz+79],[ax+47,ay+31,az+72]],9)
     }
     // The heel and splayed toes each have an independent rubber contact pad.
     const heel=titan?156:117
