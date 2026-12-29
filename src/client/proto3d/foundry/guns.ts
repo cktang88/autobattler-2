@@ -2194,9 +2194,22 @@ export function buildGun(kind:string, seed:number, far:boolean, chassis='', flan
           for(const sign of sides)cover('steel',.867,.979,0,0,.049,sign*1.525,2.57,.828);
         }
       }else if(small||scatter){
-        const jackets:Record<string,number>={mg:.414,twinmg:.454,hmg:.55,ac20:.486,
+        const jackets:Record<string,number>={mg:.414,twinmg:.454,hmg:chassis==='warden'?.68:.55,ac20:.486,
           twin30:.553,quad20:.537,ac40:.638,shotgun:.733,flechette:.641,autocannon:.572};
         const length=jackets[id]??.495+.022*variant;
+        // The guard vehicle fires from directly behind the blade. A
+        // fluted blast shield over the gas return clears the close lip.
+        if(id==='hmg'&&chassis==='warden'){
+          for(const s of sides){
+            plate('armor',.197,.516,.015,.082*s,.164,.041,.676,-.5)
+            if(far)continue
+            for(let i=0;i<5;i++){
+              const x=.276+.043*i
+              plate('recess',x,x+.023,.019,(.1035-.001*i)*s,.067,.006,.833,-.38)
+            }
+            tube('steel',.187,.375,.088,.074*s,.016,.011,9)
+          }
+        }
         // Each barrel rides in its own guide. The recoiling jacket clears
         // the neighbour at full extension on the twin and quad groups.
         const radius=r*(barrels>1?1.871:scatter?1.906:2.249);

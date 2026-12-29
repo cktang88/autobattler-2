@@ -1,3 +1,4 @@
+import {wardenMount,wardenRace} from './warden.ts'
 import {sentryMount} from './aegis.ts'
 import {carriageMount} from './gunCarriage.ts'
 import {titanBattery} from './titanBattery.ts'
@@ -22,6 +23,7 @@ export function roofPivot(chassis:string,slot:number,paired:boolean):[number,num
 // prow. The azimuth race stays directly over its structural bulkhead.
 export function axleLead(id:string) {
   switch(id){
+    case 'warden':return wardenRace.lead;
     case 'titan':return .215;
     case 'leviathan':return .284;
     default:return .082;
@@ -33,6 +35,7 @@ export function axleLead(id:string) {
 export function station(system:string, width:number, paired:boolean, far:boolean, auxiliary=0,
     kind='',category='',axis=.287,giant=false,armSpan=0,pairedRoof=false,chassis='') {
   if(chassis==='titan' && system!=='yoke' && system!=='torso' && giant)return titanBattery(far,kind,axis);
+  if(chassis==='warden' && system!=='yoke')return wardenMount(far,axis,width*.5,kind);
   if(chassis==='aegis' && system!=='yoke')return sentryMount(far,axis,width*.5);
   if(chassis==='carriage' && system!=='yoke')return carriageMount(far,axis,width*.5,category==='rocket');
   if(chassis==='leviathan' && system!=='yoke')return leviathanMount(far,paired,axis,kind==='missilebattery');
@@ -609,48 +612,6 @@ export function station(system:string, width:number, paired:boolean, far:boolean
       drive(s,.144,.047);
       strut('trim',[-.183,.105,s*.114],[.079,axis,s*.114],.012);
     }
-    return g;
-  }
-  if(chassis==='warden' && kind==='twin120'){
-    // Low arrow-shaped mantlet wraps both recoil cylinders.
-    for(const s of sides){
-      skin([[-.55,.153,.287,0,.272],[-.383,.097,.398,0,.358],[-.024,.066,.416,.092,.581],
-        [.262,.116,.303,.129,.418],[.506,.182,.222,.133,.219]],s,'armor');
-      skin([[-.482,.134,.203,.22,.288],[-.136,.087,.342,.288,.559],[.087,.123,.296,.359,.534],
-        [.281,.137,.219,.249,.361]],s,'steel');
-      skin([[-.337,.328,.404,.031,.246],[-.108,.349,.447,.078,.314],[.172,.289,.371,.129,.284],
-        [.428,.202,.26,.128,.181]],s,'armor');
-      // Warden's paired cheek blisters wrap the sight looms, with a
-      // clipped leading edge and a visible rear aperture. Both halves
-      // remain on the turning ring clear of the gun slides.
-      skin([[-.334,.213,.324,.23,.398],[-.202,.196,.386,.315,.516],
-        [-.013,.145,.38,.36,.606],[.151,.157,.261,.31,.48]],s,'steel');
-      skin([[-.314,.282,.339,.253,.393],[-.21,.31,.398,.277,.511],[-.109,.267,.389,.313,.56]],s,'armor');
-      skin([[-.1,.252,.39,.315,.565],[-.019,.252,.399,.32,.598],[.127,.19,.295,.323,.499],[.159,.189,.243,.367,.45]],s,'armor');
-      if(!far){
-        shaft('steel',-.099,.388,s*.411,.015,.134,'z',10);
-        shaft('trim',-.099,.388,s*.411,.009,.157,'z',8);
-        for(const z of [.369,.458])box('armor',-.112,.384,s*z,.071,.032,.029);
-        skin([[-.297,.299,.36,.159,.291],[-.219,.359,.419,.24,.369],[-.149,.338,.415,.283,.386]],s,'steel');
-        // Recessed intake in each outboard fairing.
-        box('recess',-.19,.396,s*.392,.088,.012,.088).rotation.y=-s*.315;
-        for(let i=0;i<4;i++)box('steel',-.221+i*.019,.407,s*(.383+i*.006),.009,.016,.082).rotation.y=-s*.315;
-        shaft('steel',-.039,.401,s*.456,.048,.027,'y',20);
-        shaft('recess',-.039,.416,s*.456,.042,.009,'y',20);
-        shaft('armor',-.039,.423,s*.456,.034,.009,'y',16);
-        box('steel',-.039,.43,s*.456,.048,.009,.013);
-        hose([[-.296,.313,s*.285],[-.331,.413,s*.313],[-.276,.425,s*.336],[-.249,.393,s*.363]],.011);
-      }
-      shaft('steel',-.372,.247,.255*s,.066,.464,'x');
-      shaft('trim',-.566,.247,.255*s,.067,.027,'x');
-      shaft('recess',-.368,.38,s*.211,.076,.018,'y');
-      if(!far)for(let j=0;j<5;j++)box('steel',-.419+j*.023,.394,s*.211,.013,.018,.127);
-      strut('steel',[-.272,.343,s*.341],[-.245,.477,s*.346],.009);
-      strut('trim',[-.245,.477,s*.346],[-.206,.724,s*.351],.003);
-    }
-    ring(.415,.149,.049,'steel');
-    box('armor',-.026,.484,0,.186,.091,.202);
-    optic(.052,.485,-.046,.037);optic(.052,.485,.046,.037);
     return g;
   }
   if(torso&&['hunter','raider','strider','titan','mantis'].includes(chassis)){

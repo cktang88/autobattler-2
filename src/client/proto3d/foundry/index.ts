@@ -39,6 +39,7 @@ import { impactCar } from './impactCar.ts';
 import { buildHull } from './hulls.ts';
 import { runningGear } from './drivetrain.ts';
 import { siegeMount } from './siege-mount.ts';
+import {roadBlade,wardenRace} from './warden.ts';
 import { gunDeck } from './gunCarriage.ts'
 import { station, roofPivot, axleLead } from './station.ts';
 import { cast } from './metal.ts';
@@ -51,6 +52,7 @@ const enamel:Record<string,readonly [number,number]>={
   lance:[0x657781,0x736b60],
   warlord:[0x5b6b78,0x72695c],
   broodmother:[0x627381,0x76716a],
+  warden:[0x71807c,0x897967],
   scout:[0x5b6b72,0x746957], carriage:[0x68757b,0x847668], aegis:[0x727d80,0x817661],
   interceptor:[0x637583,0x787366], strikejet:[0x606f70,0x72695b],
   deltawing:[0x606d78,0x706a62],
@@ -65,7 +67,7 @@ const enamel:Record<string,readonly [number,number]>={
 // The gun group determines the cross-section and machinery inside that envelope.
 const frames:Record<string,[string,number,number]>={
   scout:['scout',.85,.416], drone:['aircraft',.83,.51], raider:['walker',.92,0.38],
-  warden:['assault',.96,0.56], striker:['siege',.87,.502], longarm:['siege',.91,0.64],
+  warden:['assault',.96,wardenRace.beam], striker:['siege',.87,.502], longarm:['siege',.91,0.64],
   aegis:['assault',1.02,.61], gunship:['aircraft',.98,.64], bastion:['heavy',.9,0.556],
   colossus:['heavy',1.06,trackedBeds.colossus.beam], mantis:['walker',.86,.72], strider:['walker',1.07,0.68],
   arachnid:['hover',.79,.39], crab:['assault',.83,trackedBeds.crab.beam], saucer:['hover',.69,.447],
@@ -83,7 +85,7 @@ const frames:Record<string,[string,number,number]>={
 // Length of the primary installation, relative to its family envelope.
 const gunLengths:Record<string, number>={
   arachne:.682, scout:.81, carriage:.82, aegis:.562, saucer:.77, carrier:.42, broodmother:.49, dreadnought:.346, lance:.583, monolith:.62,
-  warden:.98, longarm:1.04, bastion:.757, colossus:.746, riot:.795, juggernaut:.826, goliath:.781, leviathan:.513, citadel:.395,
+  warden:.816, longarm:1.04, bastion:.757, colossus:.746, riot:.795, juggernaut:.826, goliath:.781, leviathan:.513, citadel:.395,
   striker:.579, raider:.68, warlord:.875, arachnid:.75, crab:.82};
 
 function shot(m:ModuleDef):Turret['shot'] {
@@ -234,6 +236,13 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
     }
     bake('hull',hull,body,L,H,hullWidth)
   }
+  const blade=ch.id==='warden'?new T.Group():undefined
+  if(blade){
+    const {mesh,fork}=roadBlade(far)
+    blade.position.set(fork.x*L,fork.y*H,0)
+    body.add(blade)
+    bake('roadBlade',mesh,blade,L,H,W)
+  }
   const array=ch.id==='aegis'?new T.Group():undefined
   if(array){
     array.position.set(aegisDeck.mast*L,aegisDeck.collar*H,0)
@@ -290,10 +299,10 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
     const breadth=scale*(aircraftPod?(mod.id==='aamissile'?1.09:.867):wingPod?.756:lowScope?.645:siegePair?.42:warlord?(mod.id==='cannon'?.433:.496):tool?.68:shoulders?.69:paired?.551:rack?.824:giant?.831:.725);
     const splitBattery=!main&&paired&&ch.id==='citadel';
     const spacing=sharedBattery&&main?W*.137:strider?W*.352:siegePair?W*.151:shoulders?scale*.408:splitBattery?scale*.448:breadth*(rack?.292:.267);
-    const axis=ch.id==='aegis'?.32:ch.id==='carriage'?.298:ch.id==='centipede'&&mod.id==='mortar'?.401:profile==='torso'?.259:profile==='recon'?.254:rack?.314:artillery?.335:giant?.312:.276;
+    const axis=ch.id==='warden'?.314:ch.id==='aegis'?.32:ch.id==='carriage'?.298:ch.id==='centipede'&&mod.id==='mortar'?.401:profile==='torso'?.259:profile==='recon'?.254:rack?.314:artillery?.335:giant?.312:.276;
     const mouth=paired||strider?spacing/scale:0;
     const gap=mouth+(breadth/scale)*(rack?.249:.201);
-    const primaryLength=wingPod?.19:lowScope?.708:ch.id==='warden'&&mod.id==='twin120'?.693:ch.id==='goliath'&&mod.id==='avenger'?.769:siegePair?.664:warlord?(mod.id==='cannon'?.658:mod.id==='twin30'?.557:.613):ch.id==='titan'&&mod.id==='massdriver'?.609:ch.id==='titan'&&mod.id==='annihilator'?.589:ch.id==='crab'?(rack?.386:.474):ch.id==='strider'&&rack?.327:ch.id==='siegeplat'&&long?.51:
+    const primaryLength=wingPod?.19:lowScope?.708:ch.id==='warden'&&mod.id==='hmg'?.446:ch.id==='goliath'&&mod.id==='avenger'?.769:siegePair?.664:warlord?(mod.id==='cannon'?.658:mod.id==='twin30'?.557:.613):ch.id==='titan'&&mod.id==='massdriver'?.609:ch.id==='titan'&&mod.id==='annihilator'?.589:ch.id==='crab'?(rack?.386:.474):ch.id==='strider'&&rack?.327:ch.id==='siegeplat'&&long?.51:
       ch.id==='lance'&&!giant?.221:(gunLengths[ch.id]??1)*(rack?.477*rackScale:long?.968:compact?.528:shoulders?.661:type==='tracer'?.643:.761);
     const chinLength=weaver?(compact?.794:.921):ch.id==='monolith'?1.01:ch.id==='titan'&&drive==='megatracks'?(mod.projectile==='melee'?.876:mod.id==='cannon'?.914:.693):long?1.61:rack?.93:compact?.87:1.22;
     const length=outrigger?scale*chinLength:corner?scale*(rack?.87:long?1.72:ch.id==='colossus'?1.64:1.33):train?W*(mod.id==='mortar'?.74:rack?.53:.69):tool?breadth:store?L*store.length:main?L*primaryLength:scale*(rack?.822:long?1.31:1.111);
@@ -490,6 +499,7 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
         }
         const bearing=station(main?profile:'yoke',main?gap*2:splitBattery?1.06:paired?.51:.30,paired,far,raised,mod.id,mod.category,axis,giant,mouth,auxiliary===2&&arms.at(-1)?.id===arms.at(-2)?.id,ch.id);
         if(main&&matriarch)yaw.position.set(0,raceHeight*k-.09*scale,0)
+        if(main && ch.id==='warden')t.depression=c=>.287-.110*Math.max(0,-c)-.074*Math.max(0,c);
         if(main && ch.id==='scout')t.depression=()=>.26;
         if(main && ch.id==='aegis'){
           // Elevate over the turning antenna when covering the tail.
@@ -651,6 +661,7 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
     animate(time,dt,speed,dir=0,brace=0){
       if(walk)walk(time,dt,speed,dir)
       for(const step of presses)step(time,speed,dir,cycle/suspension)
+      if(blade)blade.rotation.z=.112*speed
       if(array)array.rotation.y=time*1.2
       if(fans)fans(time)
       gait?.pose(time,speed,dir,brace)

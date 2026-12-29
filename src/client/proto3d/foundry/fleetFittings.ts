@@ -58,25 +58,6 @@ export function fleetFittings(h:Tooling,id:string,far:boolean){
       for(const t of [-1,0,1])block('steel',x-.01,y+t*r*.39,z,.005,.003,r*1.23,side)
     }
     switch(id){
-      case 'warden':
-        if(!far){
-          // Raised hinge and folded return on each swept skirt.
-          for(const [x,z,y] of [[-.298,.49,.182],[-.174,.505,.198],[-.051,.512,.193],[.073,.502,.182],[.19,.48,.148]]){
-            block('steel',x+.047,y-.087,z+.009,.067,.023,.031,side,.24)
-            disc('trim',x+.014,y-.075,z+.024,.008,.068,10,side,true)
-            loft('steel',[[x-.007,y-.162,y-.144,.007,z+.023],[x+.048,y-.094,y-.071,.007,z+.017]],side)
-          }
-        }
-        // Open scallop between a V-shaped spring shield and the glacis.
-        cover([119,95,184,389,59],[262,78,184,414,65],[347,30,144,387,43],[414,8,82,339,31],[491,-18,29,288,13])
-        loft('steel',[[.214,.008,.103,.078,.328],[.391,-.012,.062,.05,.308],[.493,-.024,.017,.015,.286]],side)
-        conduit(11,[190,151,315],[278,142,331],[368,103,312],[436,48,307])
-        pin(.246,.182,.403,.032)
-        if(!far){
-          for(const x of [.265,.31])block('steel',x,.123,.312,.023,.021,.081,side,.13)
-          loft('team',[[.373,.113,.123,.026,.368],[.398,.091,.101,.019,.35]],side)
-        }
-        break
       case 'longarm':
         // Scissor guards turn down over the front sprockets, wrapping
         // each exposed idler journal and diverging at the recovery beam.

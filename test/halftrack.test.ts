@@ -64,3 +64,38 @@ test('steering tyre and track meet the same ground plane on both production half
     assert.ok(Math.abs(tyre)<.003&&Math.abs(track)<.003,id+' wheel '+tyre+' track '+track);
   }
 });
+
+test('Warden raises its blade for travel without entering the gun envelope',()=>{
+  const point=new T.Vector3(), tip=new T.Vector3(), start=new T.Vector3(), axis=new T.Vector3();
+  for(const far of [true,false])for(const gun of frameGuns('warden',0)){
+    const {u,solids}=assemble('warden',gun,far);
+    const t=u.turrets[0], blade=u.body.getObjectByName('roadBlade')!;
+    let floor=0;
+    for(const speed of [0,.5,1,0]){
+      u.animate(3,.05,speed);
+      u.root.updateMatrixWorld(true);
+      const height=new T.Box3().setFromObject(blade,true).min.y;
+      assert.ok(height>.012&&height<.15,'blade edge '+height);
+      if(speed===0){
+        if(floor)assert.ok(Math.abs(height-floor)<1e-5);
+        floor=height;
+        continue;
+      }
+      assert.ok(height-floor>speed*.06);
+      for(const [tube,m] of t.muzzles.entries())for(let j=-10;j<=10;j++){
+        const a=j*Math.PI/30;
+        for(const r of [.8,1.3,6]){
+          point.set(Math.cos(a)*r,.42,Math.sin(a)*r);
+          layGun(t,t.yaw.parent!.matrixWorld,point,tube);
+          u.root.updateMatrixWorld(true);
+          tip.setFromMatrixPosition(m.matrixWorld);
+          axis.setFromMatrixColumn(m.matrixWorld,0).normalize();
+          start.setFromMatrixPosition(t.pitch.matrixWorld).sub(tip);
+          start.copy(tip).addScaledVector(axis,start.dot(axis));
+          assert.equal(obstacle(solids,undefined,0,start,tip)?.name,undefined,gun+' in raised blade at '+j*6);
+          if(r===6)assert.equal(obstruction(solids,undefined,0,t,tube,point),null);
+        }
+      }
+    }
+  }
+});

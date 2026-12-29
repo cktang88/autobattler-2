@@ -2,7 +2,7 @@ import {leviathan} from './leviathan.ts'
 import { trackedBeds } from '../../../shared/mountgeo.ts'
 import { aerial, director, hatch, raceDoors, transom } from './deckworks.ts'
 import { juggernaut } from './juggernaut.ts'
-import { warden } from './warden.ts'
+import { warden,wardenRace } from './warden.ts'
 import {warhulk,warhulkFeed} from './warhulk.ts'
 import { bastion } from './bastion.ts'
 import { redoubt, monarchSeats } from './redoubt.ts'
@@ -12,7 +12,7 @@ import type { Frame, Point, Surface } from './hulls.ts'
 
 // Centre of the final drive ring in hull space.
 export const turretBeds:Record<string,[number,number]>={
-  warden:[-.063,.216], longarm:[-.228,.221], bastion:[-.093,.211],
+  warden:[wardenRace.x,wardenRace.y], longarm:[-.228,.221], bastion:[-.093,.211],
   colossus:[.155,.257], centipede:[-.087,.257], riot:[-.105,.273],
   siegeplat:[trackedBeds.siegeplat.ring,.194], juggernaut:[trackedBeds.juggernaut.ring,.196], goliath:[trackedBeds.goliath.ring,.257],
   leviathan:[.155,.273], citadel:[0,.41],
@@ -33,7 +33,7 @@ export function armor(h: Tooling, id: string, far: boolean, floor=-.321, weapons
   // A continuous steel rim behind removable side shields. Hinge pins on the
   // outboard faces follow the panel spacing and disappear at tactical zoom.
   function guards(s:number,a:number,b:number,z:number,y:number,count:number) {
-    const depth=id==='colossus'||id==='goliath'?.183:id==='warden'?.153:.116
+    const depth=id==='colossus'||id==='goliath'?.183:.116
     block('recess',(a+b)/2,y-depth+.021,z-.011,b-a,depth-.021,.026,s,.19)
     for(let i=0;i<count;i++){
       const u=a+(b-a)*i/count+.003, v=a+(b-a)*(i+1)/count-.003
@@ -173,12 +173,6 @@ export function armor(h: Tooling, id: string, far: boolean, floor=-.321, weapons
     }
   }
   switch(id){
-    case 'warden':
-      // Two leaves either side of the nose weld, a shorter folded
-      // shoulder above each idler. Leave the running lights exposed.
-      laminate([.164,.012,.171,.184,.14],[.242,.012,.18,.16,.112],[.357,.009,.129,.108,.073],[.463,.006,.084,.043,.014])
-      laminate([.154,.317,.451,.184,.17],[.257,.305,.455,.155,.134],[.332,.241,.402,.12,.074])
-      break
     case 'colossus':
       laminate([.378,.141,.306,.218,.21],[.449,.132,.273,.14,.129],[.515,.089,.232,.065,.047])
       laminate([.347,.329,.517,.215,.193],[.418,.31,.493,.15,.129],[.472,.289,.473,.103,.075])
@@ -191,7 +185,7 @@ export function armor(h: Tooling, id: string, far: boolean, floor=-.321, weapons
       break
   }
   if(id==='warden'){
-    warden(h,far)
+    return warden(h,far)
   } else if(id==='longarm'){
     loft('steel',[[-.494,.007,.152,.262],[-.374,.008,.198,.344],[-.112,.01,.172,.224],[.037,.033,.104,.19]])
     // The box-section torque beam sits behind the paired front idlers,
