@@ -1,7 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from 'three';
-import type {Turret} from '../src/client/proto3d/weapons3d.ts';
 import {layGun} from '../src/client/render3d/fireControl.ts';
 
 test('off-centre bores line up through hull roll, recoil, host traverse and changing target height',()=>{
@@ -12,7 +11,7 @@ test('off-centre bores line up through hull roll, recoil, host traverse and chan
   host.position.set(.5,.62,-.22);
   yaw.position.set(.82,.5,.2); pitch.position.set(.21,.17,-.43);
   muzzles[0].position.set(1.3,.08,.08); muzzles[1].position.set(1.3,-.02,-.08);
-  const gun={yaw,pitch,muzzles,lift:{rest:.5,stroke:.26,start:.44,end:-.27}} as Turret;
+  const gun={fixed:false,yaw,pitch,muzzles,lift:{rest:.5,stroke:.26,start:.44,end:-.27}};
   for(let i=0;i<120;i++){
     base.rotation.set(.07*Math.sin(i),.042*i,.11*Math.cos(i));
     slide.position.x=-.14*Math.sin(.4*i);

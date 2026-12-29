@@ -62,7 +62,7 @@ test('concentrated fire shares a halo budget without dimming other targets', () 
   fx.update(.02,1);
   const g = fx.mesh.geometry, b = g.getAttribute('iB'), p=g.getAttribute('iPower');
   assert.equal(b.getW(0),.5);
-  assert.equal(b.getW(4),1);
+  assert.equal(b.getW(4),0);
   assert.equal(p.getX(0),p.getX(4));
   fx.dispose();
 });

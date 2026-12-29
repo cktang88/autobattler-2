@@ -44,7 +44,7 @@ const vertex = /* glsl */ `
     float pixel = max(.00001,-p.z * uPxK);
     float sigma = iA.w * iColor.w;
     vPart = part;
-    vHalo = iB.w;
+    vHalo = 1. - iB.w;
     vColor = iColor;
     vPower = iPower;
     vPhase = iPhase;
@@ -261,7 +261,7 @@ export class BeamChannels {
       const strike=arrival ? .15+.85*fade((f.age-arrival+.035)/.042) : 1;
       const hit = strike*(.91+.68*Math.exp(-Math.abs(f.age-(arrival||.042))*27))*(tail ? 1-cool : envelope);
       a.setXYZW(n,f.a.x,f.a.y,f.a.z,f.width);
-      b.setXYZW(n,f.b.x,f.b.y,f.b.z,1);
+      b.setXYZW(n,f.b.x,f.b.y,f.b.z,0);
       const target=f.options.target;
       if (target!==undefined && target>=0)
         this.heat.set(target,(this.heat.get(target)??0)+Math.min(1,hit));
@@ -277,7 +277,7 @@ export class BeamChannels {
     // Leave the narrow core and unrelated engagements at full brightness.
     for (let i=0;i<n;i++) {
       const heat=this.heat.get(this.active[i].options.target ?? -1) ?? 0;
-      if (heat>1) b.setW(i,1/Math.sqrt(heat));
+      if (heat>1) b.setW(i,1-1/Math.sqrt(heat));
     }
     this.active.length = n;
     this.geometry.instanceCount = n;

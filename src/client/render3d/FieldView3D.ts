@@ -2655,9 +2655,10 @@ export class FieldView3D implements BattleView {
           const h1 = this.aimHeightAt(p1.x, p1.y, byId, e.side);
           const sx = i === 1 && m ? m.x : p0.x, sy = i === 1 && m ? m.y : hPrev, sz = i === 1 && m ? m.z : p0.y;
           const end = this.shotEnd(sx, sz, p1.x, p1.y, byId);
-          const tube=e.unit!==undefined && e.mount!==undefined ? this.lastBarrel.get(e.unit*16+e.mount)??0 : 0;
+          const {unit,mount}=e;
+          const tube=unit!==undefined && mount!==undefined ? this.lastBarrel.get(unit*16+mount)??0 : 0;
           this.afterPose.push(()=>{
-            const tip=i===1 && e.mount!==undefined ? this.posedRig(e.unit)?.muzzleWorld(e.mount,_v3,tube) : null;
+            const tip=i===1 && mount!==undefined ? this.posedRig(unit)?.muzzleWorld(mount,_v3,tube) : null;
             const x=tip?.x??sx,y=tip?.y??sy,z=tip?.z??sz;
             fx.lightning(x,y,z,end.x,h1,end.y,col,w,life);
             if (heavy) fx.lightning(x,y,z,end.x,h1,end.y,col,w*.55,life*.7);
