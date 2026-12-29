@@ -67,6 +67,7 @@ interface PSnap { x: number; y: number; z: number; angle: number; progress: numb
 /** per-unit presentation state */
 interface UView {
   rig: Rig;
+  fireLines?: ({point:THREE.Vector3; until:number; tube:number; arc:boolean; target?:number; dx?:number; dz?:number}|undefined)[];
   lx: number; ly: number; seen: boolean;
   /** heading drawn last frame (gear animation: walkers step round while turning on the spot) */
   la?: number;
@@ -533,6 +534,7 @@ export class FieldView3D implements BattleView {
   private time = 0;
   private altHeld = false;
   private hitBudget = 0;
+  private afterPose: (()=>void)[] = [];
   private muzzleQueue: { event: Extract<BattleEvent, { t: 'fire' }>; barrel: number; spin: number }[] = [];
   // A piercing shot reports one hit per hull before reporting the full path.
   private railOrigin?: Extract<BattleEvent, { t:'fire' }>;
@@ -1045,6 +1047,7 @@ export class FieldView3D implements BattleView {
     for (const f of this.fallers) this.layer.release(f.rig);
     this.fallers = [];
     this.lastBarrel.clear(); this.shotN.clear();
+    this.afterPose.length=this.muzzleQueue.length=0;
     this.ruts.clear();
     this.selectionMarks.visible = true;
     this.fx.clear();
@@ -1236,6 +1239,8 @@ export class FieldView3D implements BattleView {
       const v = this.bu.get(u.id)!;
       this.poseUnit(u, v, dt, byId);
     }
+    for(const emit of this.afterPose) emit();
+    this.afterPose.length=0;
     for (const {event:e, barrel, spin} of this.muzzleQueue) {
       const m = this.posedRig(e.unit)?.muzzleWorld(e.mount, _v3, barrel);
       const st = styleOf(e.moduleId);
@@ -1360,7 +1365,20 @@ export class FieldView3D implements BattleView {
       }
       const drive = rig.turrets[i];
       if (drive) prepareWeapon(drive, m.cooldown, m.target >= 0 && u.stun <= 0 && u.disarm <= 0, !!m.reloading, dt);
-      rig.aim(i, normAng(bearing - ang), dt);
+      const line=v.fireLines?.[i];
+      if (line && line.until>=this.time) {
+        // Keep the active optic on the same interpolated contact as the
+        // ribbon, even if the simulation begins acquiring its next target.
+        const target=line.target===undefined ? undefined : byId.get(line.target);
+        if (target?.alive) {
+          const at=this.drawnAt(target);
+          line.point.set(at.x+line.dx!,this.unitHeight(target.id,byId),at.y+line.dz!);
+        }
+        rig.lay(i,line.point,line.tube,line.arc);
+      } else {
+        if (line) v.fireLines![i]=undefined;
+        rig.aim(i, normAng(bearing - ang), dt);
+      }
     }
 
     // status tint: hit flash, burning flicker, stun crackle
@@ -2493,6 +2511,15 @@ export class FieldView3D implements BattleView {
         const launcher = st.fam === 'rocket' || st.fam === 'incend' || st.fam === 'missile' || st.fam === 'bigMissile';
         this.lastBarrel.set(key, launcher ? 0 : v.rig.nextBarrel(e.mount));
         if (this.offscreen(e.x, e.y, 3)) break;
+        // The simulation uses abstract mount points. Keep its lead solution
+        // and reproject it through the actual articulated barrel.
+        if(e.aimX!==undefined && e.aimY!==undefined && st.def?.projectile!=='melee') {
+          const h=e.target===undefined ? GUN_H : this.unitHeight(e.target,byId);
+          (v.fireLines??=[])[e.mount]={
+            point:new THREE.Vector3(e.aimX,h,e.aimY),
+            until:this.time+.049,tube:this.lastBarrel.get(key)??0,arc:st.def?.projectile==='arc',
+          };
+        }
         // recoil: the barrel slams back and runs out (slowly on heavy guns), heavy guns rock the whole hull
         const rc = RECOIL[st.fam] ?? [1, 9, 0, false];
         v.rig.kick(e.mount, rc[0] * (0.8 + 0.4 * Math.min(1.2, st.s)), rc[1], this.lastBarrel.get(key));
@@ -2527,16 +2554,33 @@ export class FieldView3D implements BattleView {
           life += 0.05 * rk;
         }
         const s = st.s;
+        const unit = e.unit, mount = e.mount;
+        const tube = unit !== undefined && mount !== undefined ? this.lastBarrel.get(unit * 16 + mount) ?? 0 : 0;
+        const shooter = unit===undefined ? undefined : this.bu.get(unit);
+        if (shooter && mount!==undefined) {
+          const lines=shooter.fireLines??=[];
+          // One prism sends secondary rays away from its optical axis.
+          // Its first, primary strike determines the physical bearing.
+          if (!st.def?.split || lines[mount]?.target===undefined) {
+            const victim=end.target===undefined ? undefined : byId.get(end.target);
+            const c=victim ? this.drawnAt(victim) : undefined;
+            lines[mount]={point:new THREE.Vector3(end.x,by,end.y),tube,arc:false,
+              until:this.time+(st.fam==='rail'?.055:life), target:end.target,
+              dx:c ? end.x-c.x : 0, dz:c ? end.y-c.y : 0};
+          }
+        }
         if (st.fam === 'rail') {
           // railguns get their own big signature (core + sheath + muzzle blast + ion corkscrew + impact + kick)
           const def = MODULE_BY_ID.get(e.moduleId);
-          fx.railShot(sx, ay, sz, end.x, by, end.y, 0.3 + (def?.beamWidth ?? 0.1) * 2.2, def?.mount === 'XL'); // width follows the slug's hit width: rail rifle ~0.4, railgun ~0.55, mass driver ~1.3
+          this.afterPose.push(()=>{
+            const muzzle=mount===undefined ? null : this.posedRig(unit)?.muzzleWorld(mount,_v3,tube);
+            fx.railShot(muzzle?.x??sx,muzzle?.y??ay,muzzle?.z??sz,end.x,by,end.y,
+              .3+(def?.beamWidth??.1)*2.2,def?.mount==='XL');
+          });
           break;
         }
         // Events arrive before poseUnit. Resolve again after posing and
         // during recoil. A pooled rig must never drag a beam to a new unit.
-        const unit = e.unit, mount = e.mount;
-        const tube = unit !== undefined && mount !== undefined ? this.lastBarrel.get(unit * 16 + mount) ?? 0 : 0;
         const lens = m ?? new THREE.Vector3();
         const emitter = unit !== undefined && mount !== undefined
           ? () => this.posedRig(unit)?.muzzleWorld(mount, lens, tube) ?? null : undefined;
@@ -2596,10 +2640,16 @@ export class FieldView3D implements BattleView {
           const h1 = this.aimHeightAt(p1.x, p1.y, byId, e.side);
           const sx = i === 1 && m ? m.x : p0.x, sy = i === 1 && m ? m.y : hPrev, sz = i === 1 && m ? m.z : p0.y;
           const end = this.shotEnd(sx, sz, p1.x, p1.y, byId);
-          fx.lightning(sx, sy, sz, end.x, h1, end.y, col, w, life);
-          if (heavy) fx.lightning(sx, sy, sz, end.x, h1, end.y, col, w * 0.55, life * 0.7);
+          const tube=e.unit!==undefined && e.mount!==undefined ? this.lastBarrel.get(e.unit*16+e.mount)??0 : 0;
+          this.afterPose.push(()=>{
+            const tip=i===1 && e.mount!==undefined ? this.posedRig(e.unit)?.muzzleWorld(e.mount,_v3,tube) : null;
+            const x=tip?.x??sx,y=tip?.y??sy,z=tip?.z??sz;
+            fx.lightning(x,y,z,end.x,h1,end.y,col,w,life);
+            if (heavy) fx.lightning(x,y,z,end.x,h1,end.y,col,w*.55,life*.7);
+            if(i===1) fx.glow(x,y,z,.35+s*.5,.18,RAMPS.bolt);
+          });
           fx.empHit(end.x, h1, end.y, s * (i === 1 ? 1 : 0.7));
-          if (i === 1) fx.glow(sx, sy, sz, 0.35 + s * 0.5, 0.18, RAMPS.bolt);
+
           hPrev = h1;
         }
         break;

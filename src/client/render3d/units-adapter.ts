@@ -1,3 +1,4 @@
+import { layGun } from './fireControl.ts';
 import { plumeNoise } from './plumeNoise.ts';
 import { CHAR_VERTEX, CHAR_EMBER, CHAR_FRAG_DECL, CHAR_COLOR, CHAR_VERT_DECL } from './wreckMetal.ts';
 import { fieldAlloy } from './fieldAlloy.ts';
@@ -285,6 +286,15 @@ export class Rig {
   readonly turrets: (Turret | null)[];
   readonly all: Turret[];
   private objs: (THREE.Object3D | null)[];
+  private lays = new Map<THREE.Group,{gun:Turret; point:THREE.Vector3; tube:number; arc:boolean}>();
+  /** A discharge must leave the tube on the current pose. Queue the solve
+   * until the transform walk reaches this bearing, parent before child. */
+  lay(i:number, point:THREE.Vector3, tube=0, arc=false) {
+    const gun=this.turrets[i];
+    if (!gun || gun.fixed || gun.coupled || !gun.muzzles.length) return;
+    this.dirty=true;
+    this.lays.set(gun.yaw,{gun, point, tube, arc});
+  }
   look: Look = 'normal';
   readonly L: number; readonly W: number; readonly S: number;
   readonly flying: boolean;
@@ -457,7 +467,15 @@ export class Rig {
     const tu = this.turrets[i];
     if (!tu || tu.fixed) return;
     this.dirty = true;
-    if (tu.host !== undefined) { aimPod(tu, this.all[tu.host].yaw.rotation.y, localAngle, dt, 22); return; }
+    if (tu.host !== undefined) {
+      let host:Turret|undefined=this.all[tu.host], yaw=0;
+      while (host) {
+        yaw+=host.yaw.rotation.y;
+        host=host.host===undefined ? undefined : this.all[host.host];
+      }
+      aimPod(tu, yaw, localAngle, dt, 22);
+      return;
+    }
     const x0 = tu.yaw.position.x, z0 = tu.yaw.position.z;
     aimTurret(tu, x0 + Math.cos(localAngle) * 10, z0 + Math.sin(localAngle) * 10, dt, 22);
   }
@@ -627,6 +645,12 @@ export class Rig {
     const tpl = this.tpl;
     for (const i of tpl.dynOrder) {
       const n = tpl.nodes[i], o = this.objs[i]!;
+      const order=this.lays.size && this.lays.get(o as THREE.Group);
+      if (order) {
+        const parent=n.parent===0 ? rm : tpl.nodes[n.parent].dyn
+          ? this.objs[n.parent]!.matrixWorld : _m.multiplyMatrices(rm,tpl.nodes[n.parent].rel);
+        layGun(order.gun,parent,order.point,order.tube,order.arc);
+      }
       if (n.live && !n.manual) o.updateMatrix();
       else if (n.live) { /* matrix copied in animate() */ }
       const p = n.parent;
@@ -634,6 +658,7 @@ export class Rig {
       else if (tpl.nodes[p].dyn) o.matrixWorld.multiplyMatrices(this.objs[p]!.matrixWorld, o.matrix);
       else { _m.multiplyMatrices(rm, tpl.nodes[p].rel); o.matrixWorld.multiplyMatrices(_m, o.matrix); }
     }
+    this.lays.clear();
   }
 
   /** world position of mount i's barrel tip (barrel `b` of a multi-barrel gun / launcher) */

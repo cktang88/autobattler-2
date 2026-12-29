@@ -2027,7 +2027,7 @@ export class Battle {
     const aim = Math.atan2(ay - py, ax - px);
     let mx = px + Math.cos(aim) * w.muz;
     let my = py + Math.sin(aim) * w.muz;
-    if (salvoK === 0) this.events.push({ t: 'fire', unit: u.id, mount: mi, moduleId: def.id, x: mx, y: my, angle: aim });
+    if (salvoK === 0) this.events.push({ t: 'fire', unit: u.id, mount: mi, moduleId: def.id, x: mx, y: my, angle: aim, aimX: ax, aimY: ay, target:t?.id });
     if (salvoN > 1) {
       // each tube of the pod launches from its own spot across the launcher face
       const lat = ((salvoK + 0.5) / salvoN - 0.5) * Math.min(0.6, 0.08 * salvoN);

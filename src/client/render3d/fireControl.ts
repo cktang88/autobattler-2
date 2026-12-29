@@ -1,0 +1,33 @@
+import * as T from 'three';
+import type { Turret } from '../proto3d/weapons3d.ts';
+
+const target = new T.Vector3(), inverse = new T.Matrix4();
+const asin = (v:number) => Math.asin(T.MathUtils.clamp(v,-1,1));
+
+/** Solve in the bearing parent's current frame, after suspension, aircraft
+ * bank and any host turntable. The bore may miss both axes of rotation.
+ * Project its lateral offset out of the yaw triangle, then the tube height
+ * out of the elevation triangle. Recoil only changes distance along +X. */
+export function layGun(t:Turret, parent:T.Matrix4, point:T.Vector3, tube:number, arc=false) {
+  const tip=t.muzzles[tube % t.muzzles.length];
+  if (t.fixed || t.coupled || !tip) return;
+  const pivot=t.pitch.position, bearing=t.yaw.position;
+  target.copy(point).applyMatrix4(inverse.copy(parent).invert()).sub(bearing);
+  const range=Math.hypot(target.x,target.z);
+  if (range<1e-5) return;
+  const side=pivot.z+tip.position.z;
+  const yaw=-Math.atan2(target.z,target.x)+asin(side/range);
+  t.yaw.rotation.y=yaw;
+  if (t.lift) {
+    const {rest,stroke,start,end}=t.lift;
+    const next=rest+stroke*(1-T.MathUtils.smoothstep(Math.cos(yaw),end,start));
+    target.y+=bearing.y-next;
+    bearing.y=next;
+  }
+  if (arc) return;
+  const forward=Math.sqrt(Math.max(0,range*range-side*side))-pivot.x;
+  const up=target.y-pivot.y;
+  const length=Math.hypot(forward,up);
+  if(length<1e-5) return;
+  t.pitch.rotation.z=T.MathUtils.clamp(Math.atan2(up,forward)-asin(tip.position.y/length),-1.49,1.49);
+}
