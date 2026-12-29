@@ -1,0 +1,61 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { InstancedBufferGeometry, Mesh, Vector3 } from 'three';
+import { Fx3D, type MuzzleKind } from '../src/client/render3d/fx3d.ts';
+
+// Tile 6 stores the flame's direction in iVel and its fixed port in iPos.
+// Inspect what the shader actually receives, including secondary brake jets.
+function jets(fx: Fx3D, tip: Vector3, label: string): Vector3[] {
+  const directions: Vector3[] = [];
+  fx.group.traverse(o => {
+    if (!(o instanceof Mesh) || !(o.geometry instanceof InstancedBufferGeometry)) return;
+    const { iTex, iVel, iPos } = o.geometry.attributes;
+    if (!iTex || !iVel || !iPos) return;
+    for (let i = 0; i < o.geometry.instanceCount; i++) {
+      if (Math.floor(iTex.getX(i)) !== 6) continue;
+      const origin = new Vector3().fromBufferAttribute(iPos, i);
+      assert.ok(origin.distanceTo(tip) < 1e-5, label + ' flash left the firing tube');
+      const direction = new Vector3().fromBufferAttribute(iVel, i).normalize();
+      assert.ok(Math.abs(direction.length() - 1) < 1e-5, label + ' invalid jet axis');
+      directions.push(direction);
+    }
+  });
+  return directions;
+}
+
+test('muzzle flames follow posed barrels and opposing brake ports through elevation', () => {
+  // Only the fallback sprite atlas needs a canvas for this CPU-side check.
+  const ctx = new Proxy({}, { get: () => () => ({ addColorStop() {} }) });
+  const globals = globalThis as { document?: unknown };
+  const saved = globals.document;
+  globals.document ??= { createElement: () => ({ getContext: () => ctx }) };
+  const fx = new Fx3D();
+  try {
+    const kinds: MuzzleKind[] = ['gun', 'gatling', 'cannon', 'he', 'ac', 'gauss', 'mortar', 'sniper', 'flak'];
+    const braked = new Set<MuzzleKind>(['cannon', 'he', 'ac', 'sniper', 'flak']);
+    const tip = new Vector3(1, 2, 3);
+    const axes = [
+      new Vector3(.54, .67, .4).normalize(), new Vector3(0, 1, 0), new Vector3(0, -1, 0),
+      new Vector3(.3, -.7, .2).normalize(), new Vector3(1, 0, 0),
+    ];
+    for (const axis of axes) for (const kind of kinds) {
+      fx.clear();
+      // Deliberately disagree with the horizontal fallback firing angle.
+      fx.muzzleFx(tip.x, tip.y, tip.z, 0, -1, .75, kind, 1, axis);
+      fx.update(.016);
+      const label = kind + ' at ' + axis.toArray();
+      const all = jets(fx, tip, label);
+      const ports = all.filter(v => v.dot(axis) < .9999);
+      assert.equal(all.length - ports.length, 1, label + ' missing axial jet');
+      if (!braked.has(kind)) continue;
+      assert.equal(ports.length, 2, label);
+      assert.ok(ports.every(v => v.dot(axis) < 0), label + ' brake exhaust must point back');
+      const lateral = ports.map(v => v.projectOnPlane(axis).normalize());
+      assert.ok(lateral[0].dot(lateral[1]) < -.9999, label + ' brake jets must oppose each other');
+    }
+  } finally {
+    fx.dispose();
+    if (saved === undefined) delete globals.document;
+    else globals.document = saved;
+  }
+});
