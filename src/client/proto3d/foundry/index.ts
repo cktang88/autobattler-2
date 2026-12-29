@@ -29,6 +29,7 @@ import type { Design, ModuleDef } from '../../../shared/types.ts';
 import type { Unit3D } from '../units3d.ts';
 import type { Turret } from '../weapons3d.ts';
 import { buildGun } from './guns.ts';
+import { fitGun } from './fitGun.ts';
 import { impactCar } from './impactCar.ts';
 import { buildHull } from './hulls.ts';
 import { runningGear } from './drivetrain.ts';
@@ -545,62 +546,9 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
       continue
     }
     const gun=buildGun(mod.id,seed,far,ch.id,paired&&!sister?-1:1,length/breadth);
-    // The assembled length and diameter are independent. Read both
-    // from the installed store so the in-flight model fits its tube.
-    if(gun.userData.boreDiameter)t.boreDiameter=gun.userData.boreDiameter*breadth;
-    const casing=gun.userData.store;
-    if(casing)t.store={length:casing.length*length,diameter:casing.diameter*breadth,exposed:casing.exposed};
     // The slipper midpoint sits under both fixed ejector heads. Keep
     // the casing clear of the pylon even when swapping payload sizes.
     if(store?.fixed) pitch.position.set(-.17*length,-gun.userData.shoeHeight*breadth-.013*H,0);
-    // Keep transforms in world units for the recoil spring. Bake only the
-    // rigid meshes, leaving all muzzle locators attached to the right joint.
-    function section(src:T.Group,dst:T.Group){
-      for(const obj of [...src.children]){
-        if(obj.name==='muzzle'){
-          obj.position.multiply(new T.Vector3(length,breadth,breadth));
-          dst.add(obj);t.muzzles.push(obj);
-        }else if(obj instanceof T.Group){
-          src.remove(obj);
-          const node=obj.name==='recoil'?recoil:new T.Group();
-          if(obj.name==='payload'){
-            dst.add(node);
-            t.ammo=node;
-            if(obj.userData.ram) node.userData.ram=length*obj.userData.ram;
-            bake(index+'payload',obj,node,length,breadth,breadth);
-            continue;
-          }
-          if(obj.name==='cutter'){
-            // The common rotary drive turns around X. Turn the bearing up
-            // and express both discs in that bearing's local coordinates.
-            const hub=new T.Group();
-            hub.position.x=.746*length;
-            hub.rotation.z=Math.PI/2;
-            dst.add(hub);hub.add(node);
-            const blades=new T.Group();
-            obj.position.x=-.746;
-            blades.rotation.z=-Math.PI/2;
-            blades.add(obj);
-            bake(index+'rotary',blades,node,breadth,breadth,breadth);
-            // Expand the cutting plane only. The hub stays on its axle.
-            if(ch.id==='mantis')node.scale.set(1,1.4,1.4);
-            t.spin=node;
-            t.spinV=t.idleSpin=6;
-            continue;
-          }
-          if(obj.name==='action'){
-            t.action=node;
-            t.travel=[0,-.09*breadth,0];
-          }
-          if(obj.name==='spin'){
-            t.spin=node;
-            if(tool)t.spinV=t.idleSpin=6;
-          }
-          dst.add(node);section(obj,node);
-        }
-      }
-      bake(index+(dst===pitch?'receiver':dst===recoil?'slide':dst===t.action?'action':'rotary'),src,dst,length,breadth,breadth);
-    }
     if(ch.id==='siegeplat' && !paired && main){
       // Bake the rack into the elevating receiver without another draw call.
       const rack=siegeMount(far,gap,axis,true);
@@ -614,7 +562,7 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
         gun.add(mesh);
       }
     }
-    section(gun,pitch);
+    fitGun(t,index,gun,bake,length,breadth,ch.id,tool);
     if(tool && ch.id==='crab'){
       // Attack the opponent's deck, below the wrist bearing. The rod
       // keeps its overlap with the gland throughout the downward stroke.
