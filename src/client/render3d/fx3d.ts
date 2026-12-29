@@ -24,6 +24,9 @@ const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 /** 3-stop colour ramp (rgba x 3) at particle age 0, 0.35, 1. rgb > 1 is HDR (blooms). */
 export type Ramp = readonly number[];
 export const RAMPS = {
+  // Short radiant pulse, followed by amber flame and a dim cooling lip.
+  ignition: [5.2, 4.45, 3.05, 1, 3.85, 1.64, 0.29, 0.78, 1.12, 0.085, 0.005, 0],
+  powder: [0.84, 0.57, 0.31, 0.12, 0.36, 0.34, 0.31, 0.43, 0.24, 0.25, 0.26, 0],
   // Broad, strongly coloured spill surrounding the much smaller incandescent cores.
   blastSpill: [2.6, .28, .024, .94, 1.54, .093, .008, .69, .44, .018, .002, 0],
   ionSpill: [.035, .42, 2.7, .98, .025, .15, 1.72, .76, .06, .01, .65, 0],
@@ -180,7 +183,7 @@ const fxView = {
 /** Particle tiles (emit `tex`): 0 glow, 1 + 2 billowing puff (fire pool: fireball flipbook, otherwise smoke flipbook;
  *  2 is the mirrored variant), 3 spark (a streak stretched along its velocity once the atlas is in), 4 star flare,
  *  6 muzzle tongue (a flame petal rooted at its position, pointing along its velocity, |velocity| = length / width;
- *  it does not move), 7 ejecta, 8 rising sheet of burning fuel. */
+ *  it does not move), 7 ejecta, 8 rising sheet of burning fuel, 9 spill, 10 short ballistic flash. */
 class Particles {
   readonly mesh: THREE.Mesh;
   n = 0;
@@ -240,11 +243,22 @@ class Particles {
               float len = iSR.x * 1.36 + sp * mix(0.053, 0.019, vT);
               float w = iSR.x * 0.5, wMin = uPxK * dist * 2.6;
               vGain = min(1.0, w / wMin) * 1.6;
-              q = vec2(position.x * len, position.y * max(w, wMin));
+              // The spark marks its current position, with the shutter trail behind it.
+              // Limit the trail on the strike frame so it cannot cross the plate.
+              len *= mix(0.36, 1.0, smoothstep(0.0, 0.23, vT));
+              q = vec2((position.x - 0.31) * len, position.y * max(w, wMin));
               tile = 5.0; // streak sprite
             }
           }
-          if (tile > 8.5) {
+          if (tile > 9.5) {
+            // Keep the core on the world-space contact. Optical scatter stays
+            // parallel to the sensor regardless of the hull or weapon yaw.
+            ax = vec2(1.,0.);
+            ay = vec2(0.,1.);
+            float width = max(iSR.x, min(iSR.x * 2.3, uPxK * dist * 12.0));
+            vGain = iSR.x / max(0.001, width);
+            q = position.xy * width;
+          } else if (tile > 8.5) {
             // Keep a visible scattering radius at overview zoom. Attenuate
             // subpixel sources so small-arms volleys stay below saturation.
             float diameter = max(iSR.x, min(iSR.x * 2.2, uPxK * dist * 18.0));
@@ -279,7 +293,17 @@ class Particles {
             ax = sp > 1e-4 ? vv.xy / sp : vec2(1.0, 0.0); ay = vec2(-ax.y, ax.x);
             float wd = iSR.x / max(1.0, vl);
             float len = max(iSR.x * (vl > 1e-4 ? sp / vl : 0.0), wd * 1.1);
-            q = vec2((position.x + 0.5) * len, position.y * wd);
+            // Short straight jet, expanding flame, then the last gas travels
+            // away from the port. Seen down the bore it stays centred.
+            float advance = smoothstep(0.0, 0.32, vT);
+            float release = smoothstep(0.28, 1.0, vT);
+            float view = sp / max(vl, 1.e-4);
+            float head = len * (0.42 + 0.58 * advance + 0.19 * release);
+            float tail = head * 0.74 * release;
+            float thick = wd * (0.53 + 0.55 * advance + 0.45 * release);
+            float width = max(thick, uPxK * dist * 2.1);
+            vGain = min(1.0, thick / max(width, 1.e-4));
+            q = vec2(mix(tail, head, uv.x) - 0.38 * (head + tail) * (1.0 - view), position.y * width);
           }
           vec2 o = ax * q.x + ay * q.y;
           vec3 wp = iPos + right * o.x + up * o.y;
@@ -313,7 +337,19 @@ class Particles {
         }
         void main() {
           vec3 rgb = vCol.rgb; float a;
-          if (vTile > 8.5) {
+          if (vTile > 9.5) {
+            // Compact burning gas with a much fainter horizontal lens skirt.
+            // The glint closes before the last incandescent fragments die.
+            vec2 p = 2.0 * vUv - 1.0;
+            float r2 = dot(p,p);
+            float pulse = 1.0 - smoothstep(0.12, 0.76, vT);
+            float core = exp2(-r2 * (19.0 + 36.0 * vT));
+            float streak = exp2(-3.8 * p.x*p.x - 420.0 * p.y*p.y);
+            float veil = max(0., 1.0-r2);
+            a = (core + 0.24 * streak * pulse + 0.31 * veil / (1.0 + 14.0*r2))
+                * veil * vCol.a * vGain;
+            rgb *= mix(vec3(0.86,0.42,0.13), vec3(1.18,1.17,1.1), max(core, pulse * 0.56));
+          } else if (vTile > 8.5) {
             // Lens scattering with a tight inner glow and soft inverse-square skirt.
             vec2 p = vUv * 2.0 - 1.0;
             float r2 = dot(p, p);
@@ -370,7 +406,12 @@ class Particles {
             float core = exp(-d * d * 5.0) * (1.0 - 0.75 * x);
             float diamonds = exp(-d * (4.0 + 9.0 * cells)) * cells * (1.0 - x);
             rgb = mix(rgb * vec3(0.64, 0.24, 0.06), rgb, core) + rgb * vec3(0.7, 0.87, 1.0) * diamonds;
-            rgb *= 0.89 + 0.52 * jetBreak;
+            // The white pressure cells die first. The remaining turbulent
+            // fringe breaks up as the gas leaves the bore.
+            float decay = smoothstep(0.24, 0.89, vT);
+            float tear = smoothstep(-0.21, 0.23, jetBreak + eddy + 0.2 - 0.36 * d);
+            rgb *= (0.89 + 0.52 * jetBreak) * mix(vec3(1.), vec3(0.82, 0.51, 0.26), decay);
+            a *= vGain * mix(1., tear, decay);
             a *= (1.0 - smoothstep(0.78, 1.0, abs(vUv.y * 2.0 - 1.0))) * (1.0 - smoothstep(0.85, 1.0, x));
           } else if (uMode < 0.5) {
             // procedural fallback atlas (2 x 2)
@@ -439,9 +480,14 @@ class Particles {
             }
           }
           if (a < 0.003) discard;
-          ${mode === 'fire' ? 'gl_FragColor = vec4(rgb * a, a);' : 'gl_FragColor = vec4(rgb, a);'}
+          gl_FragColor = vec4(rgb, a);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
+          // Tone map straight radiance first. Premultiplying before conversion
+          // gives faint soot an opaque bright outline in direct rendering.
+          #if KIND == 1
+            gl_FragColor.rgb *= a;
+          #endif
         }`,
       transparent: true, depthWrite: false, depthTest: true,
       blending: mode === 'add' ? THREE.AdditiveBlending : mode === 'fire' ? THREE.CustomBlending : THREE.NormalBlending,
@@ -1684,40 +1730,44 @@ export class Fx3D {
   /** one flame tongue of a muzzle flash, rooted at (x, y, z) along the unit vector (ux, uy, uz): len long, len /
    *  aspect wide (Particles tile 6) */
   private tongue(x: number, y: number, z: number, ux: number, uy: number, uz: number, len: number, aspect: number, life: number, ramp: Ramp, h: number): void {
-    this.add.emit(x, y, z, ux * aspect, uy * aspect, uz * aspect, life, len, len * 0.8, 0, 0, 0, 6, ramp, h);
+    this.add.emit(x, y, z, ux * aspect, uy * aspect, uz * aspect, life, len, len * 1.02, 0, 0, 0, 6, ramp, h);
   }
 
   /** A gun's muzzle flash, sized q (~ its tongue length): a small white-hot core, the main tongue straight out of the
    *  barrel (x plume), prongs out of the flash hider at a random roll every shot (so the star changes shot to shot), or
    *  with brake set two jets thrown sideways out of a muzzle brake, and a faint bloom of light. It is over in 2-3 frames. */
-  private gunFlash(x: number, y: number, z: number, nx: number, nz: number, q: number, prongs: number, brake: boolean, h: number, plume = 1, life = 0.045, ramp: Ramp = RAMPS.flash): void {
-    const px = -nz, pz = nx;
+  private gunFlash(x: number, y: number, z: number, nx: number, nz: number, q: number, prongs: number, brake: boolean, h: number, plume = 1, life = 0.056, ramp: Ramp = RAMPS.ignition, ny = 0): void {
+    // Resolve the sideways and upward vectors in a plane perpendicular
+    // to the bore. Even an elevated howitzer vents to both sides.
+    const flat = Math.hypot(nx, nz);
+    const px = flat > 1e-5 ? -nz / flat : 0, pz = flat > 1e-5 ? nx / flat : 1;
     // The hot core collapses first. A longer, transparent jet breaks into cooler lobes at the ports.
     const len = q * R(1.55, 1.94) * plume;
-    this.tongue(x, y, z, nx, 0, nz, len, 4.4 * Math.sqrt(plume), life, ramp, h);
-    this.add.emit(x, y, z, 0, 0, 0, life * 0.9, q * 0.59, q * 0.17, 0, 0, 0, 0, RAMPS.jet, h);
-    this.add.emit(x + nx * len * 0.16, y, z + nz * len * 0.16, 0, 0, 0,
-      life * 1.65, q * 1.94, q * 0.32, 0, 0, 0, 0, RAMPS.exhaust, h * 0.48);
+    this.tongue(x, y, z, nx, ny, nz, len, 4.4 * Math.sqrt(plume), life, ramp, h);
+    this.add.emit(x, y, z, 0, 0, 0, life * 1.08, q * 1.42, q * 0.28, 0, 0, 0, 10, RAMPS.ignition, h);
+    this.add.emit(x + nx * len * 0.16, y + ny * len * 0.16, z + nz * len * 0.16, 0, 0, 0,
+      life * 1.78, q * 2.05, q * 0.77, 0, 0, 0, 9, RAMPS.exhaust, h * 0.38);
     const roll = brake ? 0 : Math.random() * Math.PI * 2;
     const count = brake ? 2 : Math.max(2, this.lodN(prongs));
     for (let i = 0; i < count; i++) {
-      const a = roll + i * Math.PI * 2 / count, c = Math.cos(a);
+      const a = roll + i * Math.PI * 2 / count, c = Math.cos(a), up = Math.sin(a);
       const f = brake ? -0.29 : R(0.36, 0.8), inv = 1 / Math.hypot(f, 1);
-      this.tongue(x, y, z, (nx * f + px * c) * inv, Math.sin(a) * inv, (nz * f + pz * c) * inv,
+      this.tongue(x, y, z, (nx * f + px * c - pz * ny * up) * inv, (ny * f + flat * up) * inv, (nz * f + pz * c + px * ny * up) * inv,
         q * (brake ? R(0.8, 1.03) : R(0.46, 0.82)), R(2.6, 3.6), life * (brake ? 1.26 : 0.95), RAMPS.exhaust, h);
     }
     // A detached knot of still-burning gas moves forward after the sharp flash has vanished.
-    this.fire.emit(x + nx * len * 0.27, y, z + nz * len * 0.27, nx * q * 6, q * 0.65, nz * q * 6,
-      life * 1.87, q * 0.34, q * 0.85, R(-3, 3), 5, 0, 1, RAMPS.exhaust, h * 0.58);
+    this.fire.emit(x + nx * len * 0.27, y + ny * len * 0.27, z + nz * len * 0.27, nx * q * 6, q * (0.65 + ny * 6), nz * q * 6,
+      life * 2.15, q * 0.31, q * 0.9, R(-3, 3), 5, 0, 1, RAMPS.fireball, h * 0.76);
   }
 
   /** muzzle flash at a barrel tip (machine guns and other small arms): a sharp star of flame and (big guns) a puff of
    *  smoke */
-  muzzle(x: number, y: number, z: number, dx: number, dz: number, cal: number): void {
-    const l = Math.hypot(dx, dz) || 1, nx = dx / l, nz = dz / l, q = 0.1 + cal * 0.7;
-    this.gunFlash(x, y, z, nx, nz, q, 3, false, this.hdr);
+  muzzle(x: number, y: number, z: number, dx: number, dz: number, cal: number, direction?: THREE.Vector3): void {
+    const l = Math.hypot(dx, dz) || 1, q = 0.1 + cal * 0.7;
+    const nx = direction?.x ?? dx / l, ny = direction?.y ?? 0, nz = direction?.z ?? dz / l;
+    this.gunFlash(x, y, z, nx, nz, q, 3, false, this.hdr, 1, 0.056, RAMPS.ignition, ny);
     if (cal > 0.45 && Math.random() < 0.6 * this.lod) {
-      this.alpha.emit(x + nx * q, y, z + nz * q, nx + this.windX, 0.43, nz + this.windZ,
+      this.alpha.emit(x + nx * q, y + ny * q, z + nz * q, nx + this.windX, 0.43 + ny, nz + this.windZ,
         R(0.26, 0.46), q * 0.32, q * 1.24, R(-1, 1), 2, 0, 2, RAMPS.smokeLight);
     }
   }
@@ -1728,14 +1778,16 @@ export class Fx3D {
     const angle = nx || nz ? Math.atan2(nz, nx) : R(0, Math.PI * 2), n = this.lodN(3 + big * 6);
     const h = this.hdr / (1 + this.heat.at(x, z) * 0.09);
     for (let i = 0; i < n; i++) {
-      const a = angle + R(-0.48, 0.48) + (i % 4 === 3 ? Math.PI : 0);
+      // Incoming direction points into the target. Shed the visible
+      // fragments back out of the entry face, with one hotter ricochet.
+      const a = angle + Math.PI + (i === 0 ? R(0.88, 1.36) * (Math.random() < 0.5 ? -1 : 1) : R(-0.72, 0.72));
       const speed = (i === 0 ? 10 : R(2, 6)) * (0.7 + big);
       this.add.emit(x, y, z, Math.cos(a) * speed, R(0.5, 3.5), Math.sin(a) * speed,
         R(0.09, 0.27), 0.05 + big * 0.045, 0.012, 0, 2.4, -15, 3, hot ? RAMPS.spark : RAMPS.needle, h);
     }
-    this.add.emit(x, y, z, 0, 0, 0, 0.083, 0.38 + big * 0.49, 0.09, 0, 0, 0, 4, hot ? RAMPS.flash : RAMPS.needle, h);
-    if (hot) this.add.emit(x, y, z, nx, 0.25, nz, 0.14, 0.68 + big, 0.12, 0, 4, 0, 0, RAMPS.exhaust, h * 0.62);
-    if (big > 0.28) this.puff(x, y + 0.06, z, Math.cos(angle), 0.6, Math.sin(angle), 0.9, 0.34, 0.86, R(-1, 1), 2.4, 0, 1, y < 0.25 ? this.dust : RAMPS.oilSmoke);
+    this.add.emit(x, y, z, 0, 0, 0, 0.094, 0.62 + big * 0.76, 0.18, 0, 0, 0, hot ? 10 : 4, hot ? RAMPS.ignition : RAMPS.needle, h);
+    if (hot) this.add.emit(x, y, z, -nx * 0.44, 0.25, -nz * 0.44, 0.18, 0.58 + big, 0.14, 0, 4, 0, 9, RAMPS.exhaust, h * 0.58);
+    if (big > 0.28) this.puff(x, y + 0.06, z, -Math.cos(angle), 0.6, -Math.sin(angle), 0.9, 0.34, 0.86, R(-1, 1), 2.4, 0, 1, y < 0.25 ? this.dust : RAMPS.oilSmoke);
   }
 
   /** shield hit: a cyan flare */
@@ -1913,22 +1965,24 @@ export class Fx3D {
 
   /** Muzzle signature per weapon family at a barrel tip (dx, dz = firing direction on the ground, s = weapon size
    *  ~0.25 (light gun) .. 1.3 (titan gun)). k: spin-up fraction for rotary guns. */
-  muzzleFx(x: number, y: number, z: number, dx: number, dz: number, s: number, kind: MuzzleKind, k = 1): void {
+  muzzleFx(x: number, y: number, z: number, dx: number, dz: number, s: number, kind: MuzzleKind, k = 1, direction?: THREE.Vector3): void {
     const cool = kind === 'gauss' || kind === 'sniper';
     this.spill(x, y, z, 0.85 + s * 2.4, 0.14 + s * 0.08, cool ? RAMPS.ionSpill : RAMPS.blastSpill, this.hdr * k * 0.48);
     this.lights.pulse(this.eye, x, y, z, 1.1 + s * 3.8, 0.085 + s * 0.055, cool ? 0x80dfff : 0xffaf61, this.hdr * k);
-    const l = Math.hypot(dx, dz) || 1, nx = dx / l, nz = dz / l, h = this.hdr;
-    const px = -nz, pz = nx; // side
+    // Match the posed barrel, including the pitch of artillery and banked
+    // aircraft. Culled shooters fall back to the simulation's horizontal ray.
+    const l = Math.hypot(dx, dz) || 1, h = this.hdr;
+    const nx = direction?.x ?? dx / l, ny = direction?.y ?? 0, nz = direction?.z ?? dz / l;
+    const flat = Math.hypot(nx, nz);
+    const px = flat > 1e-5 ? -nz / flat : 0, pz = flat > 1e-5 ? nx / flat : 1;
     switch (kind) {
       case 'gatling': {
-        // Walk the ignition point around the cluster as the drive spools up.
-        const phase = this.time * (27 + k * 35), radius = 0.12 * s;
-        const side = Math.cos(phase) * radius;
-        this.gunFlash(x + px * side, y + Math.sin(phase) * radius, z + pz * side, nx, nz,
-          (0.12 + s * 0.62) * (0.65 + 0.48 * k), 3, false, h, 0.95, 0.048);
+        // The posed rig already picked and rotated the firing tube.
+        this.gunFlash(x, y, z, nx, nz, (0.12 + s * 0.62) * (0.65 + 0.48 * k),
+          3, false, h, 0.95, 0.048, RAMPS.ignition, ny);
         if (Math.random() < 0.38 * k * this.lod) {
           const sideV = R(-1.7, 1.7);
-          this.add.emit(x, y, z, px * sideV + nx * 3, R(0.5, 1.8), pz * sideV + nz * 3,
+          this.add.emit(x, y, z, px * sideV + nx * 3, R(0.5, 1.8) + ny * 3, pz * sideV + nz * 3,
             R(0.16, 0.26), 0.044, 0.012, 0, 2.6, -11, 3, RAMPS.spark, h);
         }
         break;
@@ -1938,7 +1992,7 @@ export class Fx3D {
         this.add.emit(x, y, z, 0, 0, 0, 0.08, s * 1.5, s * 0.8, 0, 0, 0, 0, col, h);
         for (let i = -2; i <= 2; i++) {
           const a = i * 0.22, cx = nx * Math.cos(a) - nz * Math.sin(a), cz = nz * Math.cos(a) + nx * Math.sin(a);
-          this.add.emit(x + cx * s * 0.4, y, z + cz * s * 0.4, cx * 6, 0, cz * 6, 0.06, s * 0.55, s * 0.2, 0, 3, 0, 3, col, h);
+          this.add.emit(x + cx * s * 0.4, y + ny * s * 0.4, z + cz * s * 0.4, cx * 6, ny * 6, cz * 6, 0.06, s * 0.55, s * 0.2, 0, 3, 0, 3, col, h);
         }
         const n = this.lodN(3);
         for (let i = 0; i < n; i++) this.puff(x + nx * 0.15, y, z + nz * 0.15, nx * R(1.5, 3) + px * R(-1, 1), R(0.1, 0.5), nz * R(1.5, 3) + pz * R(-1, 1), R(0.5, 0.9), s * 0.35, s * 1.3, R(-1, 1), 3, 0, 1 + (i & 1), RAMPS.smokeLight);
@@ -1946,7 +2000,7 @@ export class Fx3D {
       }
       case 'cannon': case 'he': {
         const heavy = kind === 'he', q = s * (heavy ? 1.27 : 1.05);
-        this.gunFlash(x, y, z, nx, nz, q, 2, true, h * 0.72, heavy ? 1.04 : 1.31, 0.088);
+        this.gunFlash(x, y, z, nx, nz, q, 2, true, h * 0.72, heavy ? 1.04 : 1.31, 0.088, RAMPS.ignition, ny);
         if (y < 2.6) this.pools.add(x + nx * q, z + nz * q, 0.05, q * 1.8, q * 3.6, 0.17, 0.42 * h, 0.18 * h, 0.06 * h);
         // Break the pressure wake into separate lateral sheets that settle
         // into the same moving air as the wreck plume and vehicle wash.
@@ -1958,11 +2012,11 @@ export class Fx3D {
         }
         // Brake jets peel backwards on either side. The soot rolls up as the gas loses momentum.
         for (let sign = -1; sign <= 1; sign += 2) {
-          const vx = (px * sign - nx * 0.32) * q, vz = (pz * sign - nz * 0.32) * q;
-          this.fire.emit(x + vx * 0.26, y, z + vz * 0.26, vx * 4.6, 0.6, vz * 4.6, 0.17,
+          const vx = (px * sign - nx * 0.32) * q, vy = -ny * 0.32 * q, vz = (pz * sign - nz * 0.32) * q;
+          this.fire.emit(x + vx * 0.26, y + vy * 0.26, z + vz * 0.26, vx * 4.6, 0.6 + vy * 4.6, vz * 4.6, 0.17,
             q * 0.41, q * 0.89, sign * 3, 5, 0, 1, RAMPS.fire, h * 0.72);
-          this.alpha.emit(x + vx * 0.39, y, z + vz * 0.39, vx * 4.4 + this.windX, 0.35, vz * 4.4 + this.windZ,
-            R(0.42, 0.66), q * 0.32, q * 1.21, sign * 2.25, 5, 0.48, 2, RAMPS.smokeLight);
+          this.alpha.emit(x + vx * 0.39, y + vy * 0.39, z + vz * 0.39, vx * 4.4 + this.windX, 0.35 + vy * 4.4, vz * 4.4 + this.windZ,
+            R(0.57, 0.82), q * 0.34, q * 1.47, sign * 2.25, 5, 0.48, 2, RAMPS.powder);
         }
         // A hollow pressure front normal to the bore. Sample the rim in world space.
         const n = this.lodN(heavy ? 8 : 6), phase = R(0, 6.283);
@@ -1970,16 +2024,17 @@ export class Fx3D {
           const a = phase + 6.283 * i / n, c = Math.cos(a), up = Math.sin(a);
           const rad = q * R(0.06, 0.17), speed = q * R(2.1, 3.4);
           const advance = q * R(0.22, 0.79);
-          this.alpha.emit(x + nx * advance + px * c * rad, y + rad * up, z + nz * advance + pz * c * rad,
-            nx * q * 3.6 + px * c * speed, up * speed + 0.34, nz * q * 3.6 + pz * c * speed,
-            R(0.24, 0.43), q * 0.24, q * 0.86, c * 2, 5.2, 0.48, 1 + (i & 1), RAMPS.exhaustSmoke);
-          if (i % 3 === 0) this.add.emit(x, y, z, nx * 7 + px * c * 3, up * 2.3, nz * 7 + pz * c * 3,
+          const rx = px * c - pz * ny * up, ry = flat * up, rz = pz * c + px * ny * up;
+          this.alpha.emit(x + nx * advance + rx * rad, y + ny * advance + ry * rad, z + nz * advance + rz * rad,
+            nx * q * 3.6 + rx * speed, ny * q * 3.6 + ry * speed + 0.34, nz * q * 3.6 + rz * speed,
+            R(0.33, 0.56), q * 0.24, q * 1.04, c * 2, 5.2, 0.48, 1 + (i & 1), RAMPS.powder);
+          if (i % 3 === 0) this.add.emit(x, y, z, nx * 7 + rx * 3, ny * 7 + ry * 2.3, nz * 7 + rz * 3,
             R(0.14, 0.28), q * 0.066, 0.012, 0, 3.8, -6, 3, RAMPS.spark, h);
         }
         break;
       }
       case 'gauss': {
-        this.tongue(x, y, z, nx, 0, nz, s * 2.3, 9, 0.085, RAMPS.railFlash, h);
+        this.tongue(x, y, z, nx, ny, nz, s * 2.3, 9, 0.085, RAMPS.railFlash, h);
         this.glow(x, y, z, s * 1.36, 0.14, RAMPS.gauss);
         const n = this.lodN(10);
         for (let i = 0; i < n; i++) {
@@ -1992,7 +2047,7 @@ export class Fx3D {
         break;
       }
       case 'sniper': { // a long thin tongue, muzzle-brake side jets and a puff of dust
-        this.gunFlash(x, y, z, nx, nz, 0.12 + s * 0.8, 2, true, h, 1.6, 0.06);
+        this.gunFlash(x, y, z, nx, nz, 0.12 + s * 0.8, 2, true, h, 1.6, 0.06, RAMPS.ignition, ny);
         this.puff(x + nx * 0.3, y, z + nz * 0.3, nx * 1.5, 0.2, nz * 1.5, R(0.6, 1.0), s * 0.4, s * 1.4, R(-1, 1), 2.5, 0, 1, RAMPS.smokeLight);
         break;
       }
@@ -2003,7 +2058,7 @@ export class Fx3D {
         break;
       }
       case 'mortar': {
-        this.tongue(x, y, z, nx * 0.48, 0.88, nz * 0.48, s * 1.8, 3.1, 0.094, RAMPS.flash, h);
+        this.tongue(x, y, z, direction ? nx : nx * 0.48, direction ? ny : 0.88, direction ? nz : nz * 0.48, s * 1.8, 3.1, 0.094, RAMPS.flash, h);
         const n = this.lodN(4);
         for (let i = 0; i < n; i++) {
           const side = R(-1, 1);
@@ -2013,15 +2068,15 @@ export class Fx3D {
         break;
       }
       case 'flak': { // a hot flash out of the brake, dark smoke
-        this.gunFlash(x, y, z, nx, nz, 0.15 + s * 0.8, 2, true, h, 1, 0.06, RAMPS.fire);
+        this.gunFlash(x, y, z, nx, nz, 0.15 + s * 0.8, 2, true, h, 1, 0.06, RAMPS.fire, ny);
         this.puff(x + nx * 0.2, y, z + nz * 0.2, nx * 1.2, 0.5, nz * 1.2, R(0.7, 1.2), s * 0.4, s * 1.3, R(-1, 1), 2, 0, 1, RAMPS.smoke);
         break;
       }
       case 'ac': { // autocannon: a chunky tongue + muzzle-brake side jets, no smoke
-        this.gunFlash(x, y, z, nx, nz, 0.14 + s * 0.8, 2, true, h, 1.1, 0.055);
+        this.gunFlash(x, y, z, nx, nz, 0.14 + s * 0.8, 2, true, h, 1.1, 0.055, RAMPS.ignition, ny);
         break;
       }
-      default: this.muzzle(x, y, z, dx, dz, s); break;
+      default: this.muzzle(x, y, z, dx, dz, s, direction); break;
     }
   }
 
@@ -2076,7 +2131,7 @@ export class Fx3D {
    *  thrown back out of the entry hole */
   apHit(x: number, y: number, z: number, dx: number, dz: number, s: number, ramp: Ramp = RAMPS.spark): void {
     const l = Math.hypot(dx, dz) || 1, nx = dx / l, nz = dz / l, h = this.hdr;
-    this.add.emit(x, y, z, 0, 0, 0, 0.09, 0.3 + s * 0.9, 0.12, 0, 0, 0, 0, RAMPS.flash, h * 1.2);
+    this.add.emit(x, y, z, 0, 0, 0, 0.11, 0.58 + s * 1.47, 0.17, 0, 0, 0, 10, RAMPS.ignition, h * 1.2);
     const rail = ramp === RAMPS.gauss;
     this.spill(x, y, z, 1.15 + 2.8 * s, 0.22, rail ? RAMPS.ionSpill : RAMPS.blastSpill, h * 0.69);
     this.tongue(x, y, z, nx, 0, nz, (rail ? 2.1 : 1.35) * (0.46 + s), 10, 0.075, rail ? RAMPS.railFlash : RAMPS.jet, h);
@@ -2216,7 +2271,7 @@ export class Fx3D {
     r = clamp(r, 0.15, 2);
     const h = this.hdr, kq = 1 / (1 + this.heat.at(x, z) * 0.3);
     this.heat.add(x, z, 0.35);
-    this.add.emit(x, y + 0.1, z, 0, 0, 0, 0.07, r * 1.6, r * 1.0, 0, 0, 0, 0, RAMPS.flash, h * kq);
+    this.add.emit(x, y + 0.1, z, 0, 0, 0, 0.095, r * 2.2, r * 0.88, 0, 0, 0, 10, RAMPS.ignition, h * kq);
     const fr = ramp === RAMPS.fire ? RAMPS.fireball : ramp;
     const nf = this.lodN(2 + Math.round(r * 2));
     if (scorch && y < 0.2) this.pools.add(x, z, 0.045, r * 0.8, r * 2.4, 0.22, 0.75 * h * kq, 0.28 * h * kq, 0.06 * h * kq);
@@ -2489,9 +2544,9 @@ export class Fx3D {
       else this.plasmaHit(x, y, z, w);
       return;
     }
-    // flash: a hard star + a soft bloom
-    this.add.emit(x, y, z, 0, 0, 0, 0.1, (0.7 + 1.3 * w) * (kind === 'heat' ? 1.2 : 1), 0.3, 0, 0, 0, 4, kind === 'heat' ? RAMPS.jet : RAMPS.flash, h * kq);
-    this.add.emit(x, y, z, 0, 0, 0, 0.16, 0.9 + 1.8 * w, 0.4 + 0.8 * w, 0, 0, 0, 0, RAMPS.flash, h * kq * 0.8);
+    // Incandescent contact decays ahead of the expanding bloom.
+    this.add.emit(x, y, z, 0, 0, 0, 0.115, (0.85 + 1.66 * w) * (kind === 'heat' ? 1.2 : 1), 0.45, 0, 0, 0, 10, kind === 'heat' ? RAMPS.jet : RAMPS.ignition, h * kq);
+    this.add.emit(x, y, z, 0, 0, 0, 0.23, 0.67 + 0.91 * w, 1.0 + 1.88 * w, 0, 0, 0, 9, RAMPS.fire, h * kq * 0.53);
     if (!air) this.pools.add(x, z, 0.05, 0.6 + w, 1.4 + 2 * w, 0.2, 0.7 * h * kq, 0.4 * h * kq, 0.15 * h * kq);
     if (kind === 'heat') {
       // the jet: hot spall streaking on through and out of the far side, in a narrow cone
@@ -2562,7 +2617,7 @@ export class Fx3D {
     const red = (style === 'fire' ? 1 : style === 'emp' ? 0.16 : 0.64) * h;
     const green = (style === 'fire' ? 0.39 : style === 'emp' ? 0.68 : 0.28) * h;
     const blue = (style === 'fire' ? 0.09 : 1) * h;
-    this.add.emit(x, cy, z, 0, 0, 0, 0.11, r * 2, r * 0.67, 0, 0, 0, 4, style === 'fire' ? RAMPS.flash : fire, h);
+    this.add.emit(x, cy, z, 0, 0, 0, 0.14, r * 2.45, r * 0.84, 0, 0, 0, style === 'fire' ? 10 : 4, style === 'fire' ? RAMPS.ignition : fire, h);
     this.spill(x, cy, z, Math.min(11, 1.4 + 4.4 * r), 0.42 + r * 0.06,
       style === 'fire' ? RAMPS.blastSpill : style === 'emp' ? RAMPS.ionSpill : RAMPS.violetSpill, h * q * 0.82);
     // The pressure front outruns the rising flame and leaves a hot pocket inside the smoke.
@@ -2596,7 +2651,7 @@ export class Fx3D {
         const u = Math.cos(a) * Math.cos(e), v = Math.sin(a) * Math.cos(e), w = Math.sin(e);
         const sp = r * (i === 0 ? R(4.1, 5.2) : R(1.6, 3.8)), d = r * 0.18;
         const curl = i & 1 ? -1 : 1;
-        this.tongue(x, cy, z, u, w, v, sp * 0.7, R(4, 8), 0.14, RAMPS.jet, h);
+        this.tongue(x, cy, z, u, w, v, sp * (i === 0 ? 0.65 : 0.46), R(3.5, 6.5), R(0.095, 0.17), RAMPS.ignition, h);
         this.fire.emit(x + u*d, cy + w*d, z + v*d, u*sp, w*sp + 0.35, v*sp,
           duration * (i === 0 ? 1.32 : R(0.74, 1.19)), r * 0.38, r * R(1.04, 1.71), curl * R(0.5, 1.6), 3, 0.79,
           1 + (i & 1), fire, h * (i === 0 ? 1.06 : 0.82));

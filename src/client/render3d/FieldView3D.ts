@@ -1221,7 +1221,7 @@ export class FieldView3D implements BattleView {
       if (!st.muzzle) continue;
       const ca = Math.cos(e.angle), sa = Math.sin(e.angle);
       const x = m?.x ?? e.x, y = m?.y ?? GUN_H, z = m?.z ?? e.y;
-      this.fx.muzzleFx(x, y, z, ca, sa, st.s, st.muzzle, spin);
+      this.fx.muzzleFx(x, y, z, ca, sa, st.s, st.muzzle, spin, this.posedRig(e.unit)?.muzzleDir(e.mount, _v3b, barrel) ?? undefined);
       if (RECOIL[st.fam]?.[3] && st.s >= .45 && y < 2.6)
         this.fx.gunDust(x + ca * .2, z + sa * .2, ca, sa, st.s * (st.fam === 'mortar' || st.fam === 'firebomb' ? .6 : 1));
     }
