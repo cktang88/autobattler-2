@@ -27,18 +27,32 @@ test('fixed-scale crew and tools stand on the deck across aircraft, scouts and T
   }
 });
 
-test('walls cut away on orbit and the entire hangar clears for range inspection', () => {
-  const hangar = new Hangar(), camera = new T.PerspectiveCamera();
+test('the hall faces the orbit camera and clears for range inspection', () => {
+  const hangar = new Hangar();
   hangar.fit(7.4, 0);
-  const walls = hangar.root.children.filter(o => o instanceof T.Group);
-  for (let i = 0; i < 4; i++) {
-    camera.position.set(0, 4, -100).applyAxisAngle(new T.Vector3(0, 1, 0), i * Math.PI / 2);
-    hangar.root.localToWorld(camera.position);
-    hangar.update(camera, false);
+  for (const yaw of [0, .96, 2.4, 4.72]) {
+    hangar.update(yaw, false);
+    const center = hangar.root.localToWorld(new T.Vector3(0, 0, -1));
+    assert.ok(center.normalize().distanceTo(new T.Vector3(Math.sin(yaw), 0, -Math.cos(yaw))) < 1e-6);
     assert.equal(hangar.root.visible, true);
-    assert.equal(walls[i].visible, false);
-    assert.equal(walls[(i+2)%4].visible, true);
-    hangar.update(camera, true);
+    hangar.update(yaw, true);
     assert.equal(hangar.root.visible, false);
+  }
+});
+
+test('the full aircraft bay fits its geometry budget, independent of frame size', () => {
+  const hangar = new Hangar();
+  for(const radius of [.78, 7.4]){
+    hangar.fit(radius, .36);
+    let calls = 0, triangles = 0, bytes = 0;
+    hangar.root.traverseVisible(o => {
+      if(!(o instanceof T.Mesh)) return;
+      const geometry: T.BufferGeometry = o.geometry;
+      calls++;
+      triangles += (geometry.index?.count ?? geometry.attributes.position.count) / 3 * (o instanceof T.InstancedMesh ? o.count : 1);
+      bytes += geometry.index?.array.byteLength ?? 0;
+      for(const attribute of Object.values(geometry.attributes)) bytes += attribute.array.byteLength;
+    });
+    assert.ok(calls <= 11 && triangles < 30000 && bytes < 1600000, JSON.stringify({ calls, triangles, bytes }));
   }
 });

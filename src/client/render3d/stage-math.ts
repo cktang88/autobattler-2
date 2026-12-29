@@ -33,11 +33,11 @@ export const DEFAULT_YAW = -(Math.PI - 0.75);
 
 /** Look across the gun at fit zoom. Pull out for socket placement, or
  *  tilt down to see the actuator and feed assemblies under the armor. */
-export const STAGE_LOW = Math.PI / 12;
+export const STAGE_LOW = Math.PI / 15;
 export const STAGE_HIGH = 72 * Math.PI / 180;
 export function stagePitch(zoom: number): number {
   const z = clamp(Math.log2(zoom), -1, 1);
-  return (32 - z * (z < 0 ? 28 : 10)) * Math.PI / 180;
+  return (17 - z * (z < 0 ? 43 : 5)) * Math.PI / 180;
 }
 
 export type V3 = [number, number, number];
@@ -109,7 +109,7 @@ export class OrbitCam {
     this.tilt = lin(this.tilt, this.ttilt, 1e-4);
     this.px = lin(this.px, this.tpx, 1e-3);
     this.pz = lin(this.pz, this.tpz, 1e-3);
-    // the tilt range moves with the zoom pitch: keep the result inside 43..60 deg
+    // the tilt range moves with the zoom pitch: keep the result inside the inspection range
     const base = stagePitch(this.zoom);
     this.tilt = clamp(this.tilt, STAGE_LOW - base, STAGE_HIGH - base);
     this.ttilt = clamp(this.ttilt, STAGE_LOW - base, STAGE_HIGH - base);

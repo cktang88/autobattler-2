@@ -15,7 +15,7 @@ test('stage mode: 3D only when the renderer setting asks for it and WebGL works'
   assert.equal(stageMode('3d', true, true), '2d', 'a stage that failed to start falls back to 2D');
 });
 
-test('orbit camera: pitch stays in the inspection range (15..72 deg) whatever the zoom and tilt', () => {
+test('orbit camera: pitch stays in the inspection range (12..72 deg) whatever the zoom and tilt', () => {
   const c = new OrbitCam();
   for (const z of [ZOOM_MIN, 0.8, 1, 1.75, 3, ZOOM_MAX]) {
     c.setZoom(z); c.settle();
@@ -27,7 +27,7 @@ test('orbit camera: pitch stays in the inspection range (15..72 deg) whatever th
   }
   // the zoom alone: steep zoomed out, inspection pitch zoomed in, in between at the fit view
   assert.ok(Math.abs(stagePitch(ZOOM_MIN) - 60 * DEG) < 1e-9);
-  assert.ok(Math.abs(stagePitch(ZOOM_MAX) - 22 * DEG) < 1e-9);
+  assert.ok(Math.abs(stagePitch(ZOOM_MAX) - 12 * DEG) < 1e-9);
   assert.ok(stagePitch(1) < stagePitch(ZOOM_MIN) && stagePitch(1) > stagePitch(ZOOM_MAX));
 });
 

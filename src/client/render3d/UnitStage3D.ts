@@ -133,6 +133,10 @@ export class UnitStage3D {
     const toSun: V3 = [-SUN[0], SUN[1], SUN[2]];
     const stage = setupStage(this.renderer, this.scene, { studio: true, fog: true, shadowRes: 2048, sun: toSun });
     this.sun = stage.sun;
+    this.sun.color.set(0xffd59e);
+    this.sun.intensity = 3.25;
+    this.scene.environmentIntensity = .4;
+    stage.hemi.color.set(0xb4cee6);
     this.outline.sun = this.sun;
     this.sunShadow = new SunShadow(this.sun, toSun, [0, 0, 0]);
     this.renderer.shadowMap.autoUpdate = false;
@@ -141,7 +145,7 @@ export class UnitStage3D {
     if (this.post.bloom) this.post.bloom.strength = 0.34;
     this.scene.add(this.deck.mesh,this.hangar.root);
     this.scene.background = new THREE.Color('#101923');
-    this.scene.fog = new THREE.Fog('#101923', 28, 158);
+    this.scene.fog = new THREE.Fog('#576c82', 28, 158);
     this.layer.setShadowTier(this.shadowsOn ? 0 : Infinity);
     this.scene.add(this.deco, this.layer.group, this.rings, this.hl);
     this.onLostEv = (e: Event) => { e.preventDefault(); this.lost = true; this.onLost?.(); };
@@ -176,8 +180,13 @@ export class UnitStage3D {
     const R = Math.max(Math.abs(box.min.x), box.max.x, Math.abs(box.min.z), box.max.z) * this.bs;
     const H = Math.max(0.3, box.max.y) * this.bs;
     this.unitR = Math.max(R, H * 0.6, 0.3);
-    this.unitExt = Math.max(2.2 * R, 1.53 * H, 1.2);
-    this.target = [0, rig.flying ? (this.pos.y + H) * .55 : Math.min(H * 0.42, 1.6), 0];
+    const ch = CHASSIS_BY_ID.get(d.chassis)!;
+    const [width, length] = ch.footprint ?? [ch.size, ch.size];
+    this.deck.radius.value = Math.max(.68, Math.hypot(width, length) * .55);
+    // Include the ground crew in the first fit even for narrow aircraft.
+    this.unitExt = Math.max(2.2 * R, 1.53 * H, 1.2, rig.flying ? 2.12 * this.deck.radius.value : 0);
+    this.hangar.fit(this.deck.radius.value, rig.flying ? this.pos.y + (rig.hull[2] + rig.hull[3]) * .47 : 0);
+    this.target = [0, rig.flying ? (this.pos.y + H) * .55 : H * .43, 0];
     // Contact shade follows the scale of the machinery. A fixed world
     // radius missed the space under large gun cradles on the titan bench.
     if (this.post.gtao) {
@@ -378,8 +387,6 @@ export class UnitStage3D {
     const fw = ch.footprint?.[0] ?? ch.size, fl = ch.footprint?.[1] ?? ch.size;
     // nose up-screen (-z): the footprint's width runs along x
     const x0 = -fw / 2, z0 = -fl / 2, n = Math.ceil(this.unitExt / 2) + 3;
-    this.deck.radius.value = Math.max(.68,Math.hypot(fw, fl) * .55);
-    this.hangar.fit(this.deck.radius.value,rig.flying ? this.pos.y + rig.midY : 0);
     const pts: number[] = [];
     for (let i = -n; i <= fw + n; i++) pts.push(x0 + i, 0.03, z0 - n, x0 + i, 0.03, z0 + fl + n);
     for (let j = -n; j <= fl + n; j++) pts.push(x0 - n, 0.03, z0 + j, x0 + fw + n, 0.03, z0 + j);
@@ -504,11 +511,16 @@ export class UnitStage3D {
     setSurfaceDetail(this.textures);
     this.buildDeco();
     this.placeCamera();
-    this.hangar.update(this.camera, !!this.ringKey);
+    this.hangar.update(this.cam.yaw, !!this.ringKey);
+    this.deck.yaw.value = this.hangar.root.rotation.y;
+    this.deck.range.value = this.ringKey ? 1 : 0;
     this.deco.visible = !!this.ringKey;
     const D = this.cam.distance(this.cssH);
     const fog = this.scene.fog as THREE.Fog | null;
-    if (fog) { fog.near = D * 0.8 + 10; fog.far = D * 3.2 + 40; }
+    if (fog) {
+      fog.near = D + this.deck.radius.value * .55;
+      fog.far = D + this.deck.radius.value * (this.ringKey ? 35 : 6);
+    }
     if (animates) { rig.locomote(0, false, this.time, dt); this.shadowDirty = true; }
     // Ease the first 300 ms for inspection without slowing the orbit camera.
     const step = this.cycling > 1.25 ? dt * 0.4 : dt;

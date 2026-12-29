@@ -3,12 +3,12 @@
 import * as T from 'three';
 import { hangarCrew } from './hangarCrew.ts';
 import { hangarTools } from './hangarTools.ts';
-import { DEFAULT_YAW } from './stage-math.ts';
+import { hoist } from './hoist.ts';
 
 // Flatten static, individually painted pieces into one vertex-colour mesh.
 // Keep independent transforms only for items that move between bays.
 function batch(root:T.Object3D, lit=true) {
-  const positions:number[]=[], normals:number[]=[], colors:number[]=[];
+  const positions:number[]=[], normals:number[]=[], colors:number[]=[], indices:number[]=[];
   const v=new T.Vector3(), normal=new T.Matrix3();
   const meshes = new Set<T.BufferGeometry>(), materials = new Set<T.Material>();
   root.updateWorldMatrix(true,true);
@@ -22,8 +22,9 @@ function batch(root:T.Object3D, lit=true) {
     const a=geo.attributes;
     if(!a.normal) geo.computeVertexNormals();
     const color=mat.color;
-    for(let i=0;i<(geo.index?.count ?? a.position.count);i++){
-      const j=geo.index?.getX(i) ?? i;
+    const offset=positions.length/3;
+    for(let i=0;i<(geo.index?.count ?? a.position.count);i++) indices.push(offset+(geo.index?.getX(i) ?? i));
+    for(let j=0;j<a.position.count;j++){
       v.fromBufferAttribute(a.position,j).applyMatrix4(matrix);
       positions.push(v.x,v.y,v.z);
       v.fromBufferAttribute(a.normal,j).applyNormalMatrix(normal);
@@ -37,6 +38,7 @@ function batch(root:T.Object3D, lit=true) {
   const g=new T.BufferGeometry();
   for (const [name,values] of [['position',positions],['normal',normals],['color',colors]] as const)
     g.setAttribute(name,new T.Float32BufferAttribute(values,3));
+  g.setIndex(indices);
   const m=lit?new T.MeshStandardMaterial({vertexColors:true,roughness:.69,metalness:.27})
     :new T.MeshBasicMaterial({vertexColors:true});
   const result=new T.Mesh(g,m);
@@ -44,80 +46,105 @@ function batch(root:T.Object3D, lit=true) {
   return result;
 }
 
-// Repeat one full-height structural bay. Braces, cable runs, lamp troughs,
-// wall panels and the mezzanine are aligned with the same column spacing.
-function gantry() {
-  const structure=new T.Group(), lamps=new T.Group();
+// One open-front maintenance nave. Local dimensions are multiples of the
+// table radius. The clear aisle is wider than the full swept gun envelope.
+// Keep the detailed foreground tools and people in actual metres.
+function hall(){
+  const scene=new T.Group(), solids=new T.Group(), lamps=new T.Group();
   const cube=new T.BoxGeometry();
-  const graphite=0x151e27, steel=0x33414a, deck=0x52626b, paint=0xc0802d;
-  function block(col:number,x:number,y:number,z:number,l:number,h:number,d:number,glow=false) {
-    const mesh=new T.Mesh(cube,new T.MeshBasicMaterial({color:col}));
-    mesh.scale.set(l,h,d);mesh.position.set(x,y,z);
-    (glow?lamps:structure).add(mesh);
+  const mats=new Map<number,T.MeshBasicMaterial>();
+  const dark=0x171f26, blue=0x354854, steel=0x536067, rail=0xba751f, black=0x11161b;
+  function block(c:number,x:number,y:number,z:number,w:number,h:number,d:number,glow=0){
+    const key=c+0x1000000*glow;
+    let mat=mats.get(key);
+    if(!mat){
+      mat=new T.MeshBasicMaterial({color:c});
+      if(glow) mat.color.multiplyScalar(glow);
+      mats.set(key,mat);
+    }
+    const mesh=new T.Mesh(cube,mat);
+    mesh.scale.set(w,h,d);
+    mesh.position.set(x,y,z);
+    (glow?lamps:solids).add(mesh);
     return mesh;
   }
-  block(graphite,0,24,-.32,6,48,.48);
-  for(let level=0;level<6;level++){
-    const y=8*level;
-    for(const s of [-1,1]){
-      block(steel,1.38*s,y+3.9,-.04,2.66,7.74,.12);
-      block(graphite,1.38*s,y+1.66,.08,2.48,2.92,.18);
-      for(let j=0;j<9;j++) block(steel,1.38*s,y+.33+j*.308,.16,2.37,.252,.11);
-      block(deck,1.44*s,y+5.7,.17,.18,4.42,.21).rotation.z=s*.63;
+  // Daylight through parted doors, yard cranes barely visible in the haze.
+  block(0xa3bdce,0,1.1,-5.5,4,3,.05,1.5);
+  for(const s of [-1,1]){
+    block(blue,2.2*s,1.8,-3.75,2.8,3.65,.15);
+    block(dark,.77*s,1.52,-3.62,.13,3.04,.19);
+    block(rail,.713*s,1.52,-3.5,.022,3.04,.032);
+    block(0xa4bbc6,.44*s,.66,-4.85,.06,1.32,.05,1);
+    block(0xa4bbc6,.56*s,1.22,-4.89,.67,.029,.03,1).rotation.z=s*.16;
+    for(let i=0;i<4;i++)block(0xb9cdd7,(.13+i*.38)*s,.04,-4.93,.43,.65+.28*Math.sin(i*6.7+s),.11,1);
+    block(steel,1.03*s,1.54,-3.55,.36,3.08,.12);
+    for(let i=0;i<6;i++)block(dark,1.03*s,.21+.48*i,-3.47,.35,.017,.06);
+
+    // Recessed lateral service aisles, trusses, cable trays and crane guides.
+    block(dark,s*2.89,1.8,-.4,.09,3.6,6.7);
+    block(blue,s*2.75,.32,-.4,.15,.64,6.7);
+    for(const y of [.64,1.74,2.8])block(steel,s*2.69,y,-.4,.18,.058,6.7);
+    for(let i=0;i<6;i++){
+      const z=-3.25+i*1.05;
+      block(blue,2.55*s,1.7,z,.16,3.4,.105);
+      block(steel,2.46*s,1.7,z,.03,3.4,.17);
+      block(rail,2.44*s,.26,z,.025,.52,.15);
+      block(blue,2.72*s,1.21,z+.47,.06,1.53,.043).rotation.x=.71;
+      block(0x8aa4b8,2.78*s,2.25,z+.52,.08,.63,.93,1);
+      for(let k=0;k<4;k++)block(black,2.65*s,2.25,z+.21+.21*k,.07,.66,.02);
     }
-    block(steel,-2.84,y+4,.2,.33,8,.57);
-    block(deck,-2.84,y+4,.51,.49,8,.09);
-    block(paint,-2.84,y+1,.57,.38,1.98,.05);
-    block(graphite,0,y+3.52,.58,6,.29,1.43);
-    block(deck,0,y+3.38,1.24,6,.16,.11);
-    for(let i=0;i<5;i++)block(paint,-2.95+1.2*i,y+4.2,1.24,.045,1.06,.045);
-    for(const offset of [3.86,4.26,4.73])block(paint,0,y+offset,1.24,6,.04,.04);
+    // Dockside loading platforms. Foreground left open for the dolly.
+    for(let i=0;i<2;i++){
+      const x=(1.58+i*.51)*s;
+      for(const z of [-2.94,-1.92,-.9]){
+        block(steel,x,1.42,z,.073,2.84,.09);
+        block(dark,x,.13,z,.093,.26,.12);
+        block(rail,x,.34,z,.08,.17,.102);
+      }
+    }
     for(let i=0;i<3;i++){
-      block(i===1?0x885130:graphite,0,y+7.05+i*.26,.36,6,.14,.19);
-      block(deck,1.97,y+7.05+i*.26,.36,.13,.19,.22);
+      const y=.51+i*.73;
+      block(black,1.84*s,y,-1.92,.62,.068,2.12);
+      block(rail,1.52*s,y,-1.92,.046,.078,2.12);
+      for(const h of [.13,.21])block(rail,1.53*s,y+h,-1.92,.009,.01,2.06);
+      for(let j=0;j<9;j++)block(rail,1.53*s,y+.112,-2.94+j*.255,.011,.224,.011);
+      block(steel,1.84*s,y,-.9,.62,.062,.071);
+      block(0xffcc84,1.84*s,y-.048,-.855,.49,.018,.02,2.2);
+      block(0xffdfb2,1.51*s,y-.045,-1.84,.022,.021,1.83,2.1);
     }
-    block(graphite,0,y+3.14,1.17,3.95,.28,.24);
-    for(const s of [-1,1])block(0xbce6ff,.89*s,y+3.12,1.308,1.67,.085,.028,true);
-    block(0xff8436,-2.84,y+2.53,.61,.166,.15,.08,true);
-    block(graphite,0,y+6.04,.46,4.68,1.47,.41);
-    for(let n=0;n<6;n++){
-      block(n%3===1?0x233542:0x3c5563,-1.87+n*.75,y+6.05,.68,.692,1.18,.062);
-      block(0xacd9f6,-1.87+n*.75,y+6.49,.72,.48,.04,.04,true);
+    for(let j=0;j<4;j++){
+      const z=-2.58+j*.46;
+      block(0x30434b,1.92*s,.187,z,.46,.37,.39);
+      for(const y of [.04,.32])block(dark,1.92*s,y,z,.48,.035,.42);
+    }
+    for(let i=0;i<3;i++)block(i===1?rail:steel,2.35*s,1.36+i*.088,-.56,.074,.069,6.2);
+    block(0xffcc86,1.36*s,1.97,-3.4,.25,.04,.035,6);
+    for(let j=0;j<3;j++){
+      block(0xffcb8c,1.33*s+j*.055,.235,-2.67,.038,.038,.035,6);
     }
   }
-  return [batch(structure),batch(lamps,false)];
-}
-
-
-// The doors span several structural bays. Their face is forward of the
-// catwalks so the entire painted opening stays clear at any viewing angle.
-function door() {
-  const parts=new T.Group(), cube=new T.BoxGeometry();
-  function plate(col:number,x:number,y:number,z:number,w:number,h:number,d:number){
-    const mesh=new T.Mesh(cube,new T.MeshBasicMaterial({color:col}));
-    mesh.position.set(x,y,z);mesh.scale.set(w,h,d);
-    parts.add(mesh);
-  }
-  plate(0x101821,0,.5,1.38,1,1,.1);
-  for(const side of [-1,1]){
-    for(let i=0;i<5;i++){
-      plate(0x2a3944,.222*side,.096+.185*i,1.46,.428,.178,.08);
-      plate(0x43515b,.222*side,.176+.185*i,1.53,.428,.006,.08);
-    }
-    for(const x of [.02,.397,.45]){
-      plate(0x19242e,x*side,.46,1.55,.013,.92,.12);
-    }
-    plate(0x43515b,.471*side,.47,1.06,.052,.94,1.5);
-    plate(0x9e6626,.464*side,.131,1.82,.028,.261,.04);
-    plate(0x9e6626,.033*side,.46,1.52,.006,.91,.03);
-    plate(0x43515b,.14*side,.47,1.52,.1,.008,.034);
-    plate(0x43515b,.14*side,.51,1.52,.1,.008,.034);
-    plate(0x738d96,.28*side,.963,1.73,.35,.009,.03);
-  }
-  plate(0x33454f,0,.947,1.52,.99,.041,.36);
-  const gate=batch(parts);
-  gate.castShadow=false;
-  return gate;
+  block(steel,0,3.2,-3.65,7.3,.47,.24);
+  const frame=batch(solids), practicals=batch(lamps,false);
+  frame.castShadow=frame.receiveShadow=false;
+  practicals.material.fog=false;
+  // Bake daylight, warm spill and high-bay dust into the wall colours.
+  // The glow is confined to architecture, leaving steel silhouettes crisp.
+  frame.material.onBeforeCompile=shader=>{
+    shader.vertexShader='varying vec3 hallPos;\n'+shader.vertexShader.replace('#include <begin_vertex>',
+      '#include <begin_vertex>\nhallPos=position;');
+    shader.fragmentShader='varying vec3 hallPos;\n'+shader.fragmentShader.replace('#include <opaque_fragment>', `
+      vec3 q=vec3(abs(hallPos.x),hallPos.yz);
+      vec3 b=q-vec3(1.34,1.4,-3.4);
+      float shaft=exp(-dot(b.xz,b.xz)*8.)*smoothstep(0.,1.,q.y);
+      vec2 lamp = vec2(mod(q.y-.095,.73)-.365,q.z+.87);
+      float pool=exp(-dot(lamp,lamp)*19.)*smoothstep(1.26,1.64,q.x);
+      outgoingLight+=vec3(.73,.37,.105)*(.22*shaft+.24*pool);
+      outgoingLight+=vec3(.07,.12,.17)*smoothstep(1.5,3.6,-q.z);
+      #include <opaque_fragment>
+    `);
+  };
+  scene.add(frame,practicals);
+  return scene;
 }
 
 // Hydraulic service cradle. The y axis stretches to the fuselage centre.
@@ -135,73 +162,56 @@ function lift(){
 
 export class Hangar {
   readonly root=new T.Group();
-  private walls:T.Group[]=[];
+  // The light-space shadow texture is cached on orbit. Ground the crew in
+  // local space instead of leaving stale shadows at previous orientations.
+  private shade=new T.InstancedMesh(new T.PlaneGeometry(1,1).rotateX(-Math.PI/2),
+    new T.ShaderMaterial({
+      transparent:true,depthWrite:false,
+      vertexShader:`varying vec2 q;
+        void main(){q=uv*2.-1.;gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.);}`,
+      fragmentShader:`varying vec2 q;
+        void main(){float f=max(0.,1.-dot(q,q));gl_FragColor=vec4(.004,.006,.008,.78*f*f);}`,
+    }),6);
+  private bay=hall();
   private props:T.Mesh[];
-  private half=0;
   private cradle=lift();
-  private eye=new T.Vector3();
   constructor(){
     this.root.scale.setScalar(.2);
-    this.root.rotation.y=-DEFAULT_YAW;
-    const panel=gantry(), gate=door();
-    for(let i=0;i<4;i++){
-      const wall=new T.Group();
-      wall.rotation.y=i*Math.PI/2;
-      for(const part of panel){
-        const row=new T.InstancedMesh(part.geometry,part.material,36);
-        row.receiveShadow=false;
-        wall.add(row);
-      }
-      wall.add(gate.clone());
-      this.root.add(wall);this.walls.push(wall);
-    }
+    const crane=batch(hoist());
+    crane.position.z=-1.26;
+    crane.castShadow=crane.receiveShadow=false;
+    this.bay.add(crane);
     this.props=[...hangarCrew().children,...hangarTools().children].map(o=>batch(o));
-    this.root.add(...this.props,this.cradle);
+    for(const p of this.props) p.castShadow=false;
+    this.root.add(this.bay,...this.props,this.cradle,this.shade);
   }
-  fit(radius:number, liftHeight:number) {
+  fit(radius:number, liftHeight:number){
     const r=radius*5;
+    this.bay.scale.setScalar(Math.max(4,r));
     this.cradle.visible=liftHeight>0;
-    const width=Math.max(.62,r*.13);
+    const width=Math.max(.62,r*.15);
     this.cradle.scale.set(width,liftHeight*5,width);
-    this.half=Math.max(7,Math.ceil((r*1.24+3.7)/3)*3);
-    const bays=this.half/3;
-    const m=new T.Matrix4();
-    for(const wall of this.walls) for(const piece of wall.children){
-      if(!(piece instanceof T.InstancedMesh)){
-        piece.position.z=-this.half;
-        piece.scale.set(this.half*1.04,Math.min(47,this.half*.83),1);
-        continue;
-      }
-      const row=piece;
-      row.count=Math.min(bays,row.instanceMatrix.count);
-      for(let i=0;i<row.count;i++)row.setMatrixAt(i,m.makeTranslation(6*(i-(row.count-1)/2),0,-this.half));
-      row.instanceMatrix.needsUpdate=true;
-      row.computeBoundingSphere();
-    }
-    // Ground crews approach the flank, keeping clear of the moving lift.
-    const flank=liftHeight>0?r*.76:r+.36;
+    const flank=r+.32;
+    const contact=new T.Matrix4();
     const place=(i:number,x:number,z:number,yaw:number)=>{
       this.props[i].position.set(x,.014,z);
       this.props[i].rotation.y=yaw;
+      contact.makeRotationY(yaw).scale(i===3?new T.Vector3(5,1,3.2):i===5?new T.Vector3(4,1,1.85):new T.Vector3(1.32,1,1.53));
+      this.shade.setMatrixAt(i,contact.setPosition(x,.017,z));
     };
-    place(0,-flank*.86,flank*.58,2.16);
-    place(1,-flank*.86-.89,flank*.58-.45,1.07);
-    place(2,flank*.74,flank*.76,-1.83);
-    place(3,flank+.87,-flank*.28,-1.28);
-    place(4,-flank-.81,flank*.19-.7,1.32);
-    place(5,-flank*.86,-flank*.78,.24);
+    place(0,-flank*.88,flank*.57,2.16);
+    place(1,-flank*.88-.89,flank*.57-.45,1.07);
+    place(2,flank*.85,flank*.61,-1.83);
+    place(3,flank*(r<5?1.09:1.26),-flank*.12,-1.13);
+    place(4,-flank-.69,-flank*.13,1.32);
+    place(5,-flank*.85,-flank*.78,.24);
+    this.shade.instanceMatrix.needsUpdate=true;
+    this.shade.computeBoundingSphere();
   }
-  update(camera:T.Camera,range:boolean) {
+  update(yaw:number,range:boolean){
+    // In camera space the hall stays put and the turntable turns. This
+    // preserves all socket positions, aim axes and picking in world space.
+    this.root.rotation.y=-yaw;
     this.root.visible=!range;
-    if(range)return;
-    this.root.worldToLocal(this.eye.copy(camera.position));
-    // Cut away the camera-facing walls on orbit. Keep the far gantry
-    // visible under steep inspection angles without enclosing the camera.
-    const {x,z}=this.eye;
-    const cut=this.half*.8;
-    this.walls[0].visible=-z<cut;
-    this.walls[1].visible=-x<cut;
-    this.walls[2].visible=z<cut;
-    this.walls[3].visible=x<cut;
   }
 }

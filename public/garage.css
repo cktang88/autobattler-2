@@ -1150,3 +1150,9 @@
   box-shadow: 0 0 0 1px #07101ab3;
 }
 .garage .g-stage.is3d .g-sock.full.active::after { display: none; }
+
+/* Keep the silhouette readable at rest. Show blade sockets during fitting. */
+.garage .g-stage .g-prev-cost-l { color: #faeed5; text-shadow: 0 1px 3px #050a0d, 0 0 6px #050a0d; }
+.garage:not(.dragging):not(.picking) .g-sock.edge.full:not(:hover)::before,
+.garage:not(.dragging):not(.picking) .g-sock.edge.full:not(:hover) .g-sock-edge { display: none; }
+.garage:not(.dragging):not(.picking) .g-sock.edge.full:not(:hover) .g-sock-ring { outline: none; border-style: solid; }

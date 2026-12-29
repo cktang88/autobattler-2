@@ -67,6 +67,11 @@ export function serviceDeck() {
         float poolBlur = min(.074, .58 * fwidth(wetness));
         float pool = smoothstep(.54-poolBlur, .62+poolBlur, wetness + .06*gab);
         float damp = smoothstep(.26, .6, wetness);
+        // Keep the service pad dry beneath the machine. Leave the stronger
+        // reflections out in the apron on each side of the silhouette.
+        float wetZone=smoothstep(.84,1.26,r);
+        pool*=wetZone*.83;
+        damp*=.32+.68*wetZone;
         float wear = smoothstep(.27,.61, dot(vec3(stain.a,grit.a,fleck.b),vec3(.42,.36,.22)));
 
         // Twin black wheel bands down the approach and a turning arc.
@@ -85,8 +90,8 @@ export function serviceDeck() {
         float seam = deckBand(panel,.0024,px)*smoothstep(.34,.35,r);
         seam = max(seam, deckBand(r-.345,.0035,px));
         float polish = sin(214.*r + .8*grit.g) * .04 * clamp(.011/px,0.,1.);
-        vec3 steel = mix(vec3(.071,.082,.094), vec3(.12,.129,.132), race);
-        steel *= (.82 + polish + .16*grit.b + .2*stain.a) * (1.-.48*seam);
+        vec3 steel = mix(vec3(.028,.034,.042), vec3(.12,.129,.132), race);
+        steel *= (.91 + polish + .07*grit.b + .11*stain.a) * (1.-.48*seam);
         steel *= 1.-.34*oil-.2*damp;
         float lip = max(deckBand(r-.978,.0042,px), deckBand(r-1.022,.003,px));
         vec3 base = mix(slabColor,steel,turn) + lip * vec3(.084,.093,.1);
@@ -111,6 +116,11 @@ export function serviceDeck() {
         bump = vec2(dot(bay[0],bump),dot(bay[1],bump)) * (1.-.82*pool);
         normal = normalize(normal + mat3(viewMatrix)*vec3(bump.x, 0., bump.y));
       `)
+      .replace('#include <lights_fragment_end>', `
+        #include <lights_fragment_end>
+        reflectedLight.directSpecular *= .20 + .39 * wetZone;
+        reflectedLight.indirectSpecular *= .38 + .35 * wetZone;
+      `)
       .replace('#include <emissivemap_fragment>', /* glsl */ `
         // Broken reflections stretch toward the viewer. Their broad shape
         // follows the hangar, while the wet film changes at physical scale.
@@ -129,7 +139,7 @@ export function serviceDeck() {
         float window = 1.-smoothstep(.148,.164,sector);
         float lamp = deckBand(r-.945,.009,px) * window * clamp(.014/px,0.,1.);
         float spread = exp(-abs(r-.945+wobble*.45)*19.) * (1.-smoothstep(.13,.25,sector));
-        totalEmissiveRadiance += (light * broken + amber * (.23*spread*broken + 1.44*lamp)) * (1.-deckRange);
+        totalEmissiveRadiance += (light * broken * wetZone * .68 + amber * (.23*spread*broken + 1.44*lamp)) * (1.-deckRange);
       `);
   };
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(500, 500).rotateX(-Math.PI / 2), material);
