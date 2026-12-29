@@ -334,9 +334,10 @@ export const garageScreen: ScreenFn<{ name: 'garage' }> = (app) => {
     zbtn('Fit', 'Fit the unit (0 / double-click)', () => resetView()),
     zbtn('+', 'Zoom in (+)', () => setZoom(curZoom() * 1.4)),
     zoomLbl);
+  const stageHud = h('div.g-stage-hud', null, stageTags, h('span.spacer'), zoomCtl, cycleBtn, rangeBtn);
   const stage = h('div.g-stage', null,
     stageStatus, ringLbls, socketsEl,
-    h('div.g-stage-hud', null, stageTags, h('span.spacer'), zoomCtl, cycleBtn, rangeBtn),
+    stageHud,
     stageCost,
     stageHint,
   );
@@ -2198,7 +2199,9 @@ export const garageScreen: ScreenFn<{ name: 'garage' }> = (app) => {
       ringLblKey = key;
       ringLbls.replaceChildren(...ls.map((o) => h('span.g-ringlbl', { style: { '--rc': o.color } }, o.label)));
     }
+    if (!ls.length) return;
     const W = ringLbls.clientWidth, H = ringLbls.clientHeight;
+    const top = stageHud.offsetTop + stageHud.offsetHeight + 14;
     // keep the labels on screen and off each other (stacked rings share a side)
     const boxes: { x0: number; x1: number; y: number }[] = [];
     ls.forEach((o, i) => {
@@ -2206,7 +2209,7 @@ export const garageScreen: ScreenFn<{ name: 'garage' }> = (app) => {
       if (!n) return;
       const hw = Math.min(W / 2, n.offsetWidth / 2 + 2);
       const x = Math.max(hw, Math.min(W - hw, o.x));
-      let y = Math.max(14, Math.min(H - 14, o.y));
+      let y = Math.max(top, Math.min(H - 14, o.y));
       for (let k = 0; k < 8 && boxes.some((b) => b.x0 < x + hw && b.x1 > x - hw && Math.abs(b.y - y) < 24); k++) y += 24;
       boxes.push({ x0: x - hw, x1: x + hw, y });
       n.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -50%)`;
