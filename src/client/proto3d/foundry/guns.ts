@@ -135,6 +135,29 @@ export function buildGun(kind:string, seed:number, far:boolean, chassis='', flan
     plate('armor',x-.122,x+.034,y+.04,z,.026,.099,.759,.17);
     box('steel',x-.11,x-.097,y+.005,z+.038,.06,.014);
   }
+  // Ribbed motor over the rear bearing and a linkless transfer drum.
+  // The feed elbow and motor stay clear of the spinning barrel cluster.
+  function rotorDrive(x:number){
+    tube('steel',x-.22,x+.021,.178,0,.058,.05,far?8:14);
+    plate('steel',x-.194,x-.119,.145,0,.055,.174);
+    tube('recess',x-.025,x+.033,.178,0,.052,.045,10);
+    tube('trim',x+.031,x+.045,.178,0,.034,.029,10);
+    tube('steel',x-.22,x-.078,.015,flank*.18,.074,.074,far?8:16);
+    if(far)return;
+    tube('recess',x-.231,x-.219,.015,flank*.18,.057,.057,10);
+    tube('trim',x-.234,x-.231,.015,flank*.18,.039,.039,8);
+    for(let i=-2;i<=2;i++){
+      const a=i*.58;
+      box('steel',x-.191,x-.053,.178+.052*Math.cos(a),.052*Math.sin(a),.022,.012).rotation.x=a;
+    }
+    for(const q of [-.213,-.123,-.072]){
+      tube('steel',x+q,x+q+.013,.178,0,.063,.062,12);
+    }
+    const lead=new THREE.CatmullRomCurve3([new THREE.Vector3(x-.197,.178,.039*flank),
+      new THREE.Vector3(x-.153,.174,.142*flank),new THREE.Vector3(x-.143,.096,.197*flank),
+      new THREE.Vector3(x-.129,.067,.209*flank)]);
+    mesh('rubber',new THREE.TubeGeometry(lead,9,.011,6,false),0,0,0);
+  }
   // The siege slide and the shoulder cannon use a pair of longitudinal
   // load paths. Leave daylight between them at the muzzle. The recuperator
   // stays on the pitch cradle while the guide shoes run on the slide.
@@ -234,6 +257,7 @@ export function buildGun(kind:string, seed:number, far:boolean, chassis='', flan
         box('recess',x,x+.011,y,side*.045,.034,.039);
       }
     }
+    rotorDrive(.046);
     const spindle=new THREE.Group();
     spindle.name='spin';
     recoil.add(spindle);
@@ -380,14 +404,21 @@ export function buildGun(kind:string, seed:number, far:boolean, chassis='', flan
         plate('armor',.018,.354,0,sign*.158,.228,.063,.63,-.56);
       }
     }else{
-      plate('steel',-.303,end-.064,cy,0,h,w,1,0,.104);
-      plate('armor',-.26,end-.13,cy,0,h+.014,w+.016,1,0,.1);
-      plate('recess',end-.086,end,cy,0,h-.012,w-.012,1,0,.1);
+      // Leave the launch tubes and longitudinal ties exposed between
+      // the magazine body and the face plate at inspection distance.
+      plate('steel',-.303,end-(far?.064:.196),cy,0,h,w,1,0,.104);
+      plate('armor',-.26,end-.197,cy,0,h+.014,w+.016,1,0,.1);
+      plate('recess',end-.042,end,cy,0,h-.012,w-.012,1,0,.1);
       for(const x of [-.21,end-.163,end-.082]){
         plate(x<0?'steel':x===end-.163?'team':'armor',x,x+.045,cy,0,h+.024,w+.023,1,0,.1);
       }
       for(const sign of sides){
         const z=sign*(w/2+.013);
+        if(!far)for(const s of sides){
+          const y=cy+s*h*.398;
+          box('steel',end-.253,end-.036,y,z-sign*.025,.026,.024);
+          tube('trim',end-.076,end-.028,y,z-sign*.025,.009,.009,6);
+        }
         plate('rubber',.057,end-.215,cy,z,h*.52,.022);
         plate('armor',.084,end-.237,cy,z*1.026,h*.41,.022);
         box('steel',-.128,end-.217,cy+h/2+.015,sign*w*.28,.02,.039);
@@ -406,9 +437,12 @@ export function buildGun(kind:string, seed:number, far:boolean, chassis='', flan
     for(let j=0;j<rows;j++)for(let k=0;k<cols;k++){
       const y=cy+(j-(rows-1)/2)*step,z=(k-(cols-1)/2)*step;
       const radius=bomb?r*.978:count===1?r*.91:r*.706;
-      const tip=guided?.839:.92;
+      const sealed=!bomb && count>1;
+      const nose=sealed?end+.036:1;
+      const tip=sealed?end+.016:guided?.839:.92;
       parent=gun;
-      if(!bomb&&count!==1){
+      if(sealed){
+        if(!far)tube('steel',end-.204,end-.033,y,z,r,r,10);
         markMuzzle(end+.044,y,z);
         if(far&&count>8)tube('steel',end-.005,end+.044,y,z,r,r,5);
         else muzzle(end-.048,end+.044,y,z,r,r*.795);
@@ -417,12 +451,12 @@ export function buildGun(kind:string, seed:number, far:boolean, chassis='', flan
       parent=recoil;
       if(bomb||count===1)markMuzzle(1,y,z);
       parent=rounds;
-      const start=(bomb||count===1)?.166:end+.004;
+      const start=sealed?end-.004:.166;
       tube('armor',start,tip,y,z,radius,radius,far?6:16);
-      if(!far||count<12)tube(color,tip-.047,tip-.02,y,z,radius*1.025,radius*1.025,far?5:12);
-      tube('steel',tip,1,y,z,radius,radius*(guided?.19:.08),far?6:16);
+      if(!sealed)tube(color,tip-.047,tip-.02,y,z,radius*1.025,radius*1.025,far?5:12);
+      tube('steel',tip,nose,y,z,radius,radius*(guided?.19:.08),far?6:16);
       if(!far){
-        tube(guided?'glass':'trim',.971,1,y,z,radius*(guided?.35:.43),radius*.13,12);
+        tube(guided?'glass':'trim',nose-(sealed?.009:.029),nose,y,z,radius*(guided?.35:.43),radius*.13,12);
         if(bomb||count===1){
           for(let i=0;i<4;i++){
             const ang=i*Math.PI/2;
@@ -497,6 +531,7 @@ export function buildGun(kind:string, seed:number, far:boolean, chassis='', flan
   }else if(rotor){
     const count=id==='avenger'?7:6;
     tube('armor',.016,.191,0,0,.174,.148);
+    rotorDrive(-.012);
     const spin=new THREE.Group();
     spin.name='spin';
     recoil.add(spin);
@@ -514,6 +549,23 @@ export function buildGun(kind:string, seed:number, far:boolean, chassis='', flan
       if(!far)for(const x of [.456,.811])tube('trim',x,x+.024,y,z,.037,.037,10);
     }
   }else if(arc){
+    // A capacitor tray sits under twin return lines. Coils and emitters
+    // slide under the connection rack without flexing the rear fittings.
+    if(!far)for(const side of sides){
+      const z=side*.117;
+      plate('steel',-.291,.121,.148,z,.069,.073,.919,-.16);
+      for(let i=0;i<4;i++){
+        const x=-.243+i*.065;
+        tube('steel',x-.027,x+.027,.186,z,.028,.028,10).rotation.z=Math.PI/2;
+        tube('trim',x-.008,x+.008,.214,z,.016,.016,8).rotation.z=Math.PI/2;
+      }
+      box('steel',-.257,-.024,.217,z,.011,.021);
+      const arc=new THREE.CatmullRomCurve3([
+        new THREE.Vector3(-.042,.217,z),new THREE.Vector3(.006,.234,z),
+        new THREE.Vector3(.156,.203,z*.82),new THREE.Vector3(.205,.118,z*.51)]);
+      mesh('rubber',new THREE.TubeGeometry(arc,10,.014,6,false),0,0,0);
+      tube('trim',.084,.108,.223,z*.913,.019,.019,8);
+    }
     if(electric||id==='sonic'||id==='gravity'){
       const coils=id==='stormcore'?3:id==='stormtower'?4:id==='sonic'?1:2;
       tube('steel',.131,.441,0,0,.151,.089);
@@ -659,10 +711,16 @@ export function buildGun(kind:string, seed:number, far:boolean, chassis='', flan
     }
   }else if(flame){
     for(const s of sides) {
-      tube('team',-.252,.384,0,s*.151,.083);
+      tube('armor',-.252,.384,0,s*.151,.083);
+      tube('team',.204,.24,0,s*.151,.085);
       tube('steel',.384,.462,0,s*.151,.082,.038);
       for(const x of [-.186,.261])tube('rubber',x,x+.036,0,s*.151,.088);
-      tube('trim',.385,.817,-.059,s*.086,.019);
+      tube('steel',.366,.462,-.041,s*.113,.041,.028);
+      tube('trim',.417,.792,-.059,s*.086,.019);
+      if(!far){
+        plate('steel',.537,.557,-.042,s*.082,.079,.046);
+        tube('rubber',.709,.773,-.059,s*.086,.026,.024,10);
+      }
     }
     parent=recoil;
     tube('steel',.194,.826,0,0,.097,.068);
@@ -670,6 +728,7 @@ export function buildGun(kind:string, seed:number, far:boolean, chassis='', flan
     muzzle(.89,1,0,0,.141,.12);
     markMuzzle(1,0,0);
     tube('heat',.934,.944,0,0,.109);
+    plate('steel',.764,.833,-.104,0,.096,.067,.81);
     tube('steel',.72,.988,-.138,0,.025);
     tube('heat',.986,1,-.138,0,.018);
     if(!far)for(let j=0;j<8;j++)tube('rubber',.31+.048*j,.331+.048*j,0,0,.098);
