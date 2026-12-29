@@ -25,10 +25,16 @@ export function measureExit(view, id) {
   if (x < .65 || !Number.isFinite(r)) throw Error('Missing brake lip');
   const mouth = new Vector3(x,0,0).applyMatrix4(bar);
   const axis = new Vector3().setFromMatrixColumn(bar,0).normalize();
-  const radius = r * bar.getMaxScaleOnAxis();
   const center = new Vector3().setFromMatrixPosition(round);
   const shot = new Vector3().setFromMatrixColumn(round,0);
   const length = shot.length(), width = new Vector3().setFromMatrixColumn(round,1).length();
+  // A flat cap inside the liner can hide behind the opening. Sample
+  // the entire section occupied at release for intruding vertices.
+  const rear = x - length * .5 / bar.getMaxScaleOnAxis();
+  for (let i = 0; i < p.count; i++) {
+    if (p.getX(i) > rear) r = Math.min(r, Math.hypot(p.getY(i),p.getZ(i)));
+  }
+  const radius = r * bar.getMaxScaleOnAxis();
   const alignment = shot.normalize().dot(axis);
   const delta = center.clone().sub(mouth);
   const forward = delta.dot(axis);

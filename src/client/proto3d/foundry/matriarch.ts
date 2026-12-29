@@ -205,13 +205,19 @@ export function matriarchTurret(far:boolean,roof:boolean) {
   ] as const)slide.shaft(tag,(a+b)/2,0,0,r,b-a,'x',t,far?12:48)
   if(!far)for(const x of [2.98,3.96,4.44,5.69,6.48])slide.shaft('steel',x,0,0,x<4?.507:x<5?.479:.445,.064)
   slide.shaft('recess',6.835,0,0,.387,.026)
-  // The ported shroud sits over a blackened, hollow inner liner.
-  // Continue the bore all the way to the baffle, including oblique views.
-  const bore=new T.LatheGeometry([new T.Vector2(.339,6.8),new T.Vector2(.361,6.8),
-    new T.Vector2(.361,7.99),new T.Vector2(.339,7.99),new T.Vector2(.339,6.8)],far?12:48)
-  bore.rotateZ(-Math.PI/2)
-  slide.group.add(Object.assign(new T.Mesh(bore),{name:'recess'}))
-  slide.shaft('rubber',7.48,0,0,.345,.07)
+  // Interrupted liner. The side windows go all the way into the bore
+  // between the baffles, including the opening behind the departing shell.
+  const sector=(tag:string,x0:number,x1:number,r:number,t:number,start=0,arc=2*Math.PI)=>{
+    const part=new T.LatheGeometry([new T.Vector2(r,x0),new T.Vector2(t,x0),new T.Vector2(t,x1),
+      new T.Vector2(r,x1),new T.Vector2(r,x0)],Math.ceil((far?12:48)*arc/(2*Math.PI)),start,arc)
+    part.rotateZ(-Math.PI/2)
+    slide.group.add(Object.assign(new T.Mesh(part),{name:tag}))
+  }
+  for(const [a,b] of [[6.8,6.93],[7.156,7.244],[7.496,7.584],[7.81,7.99]])
+    sector('recess',a,b,.339,.361)
+  for(const a of [1.571,4.712]){
+    sector('recess',6.93,7.81,.339,.359,a-1.04,2.08)
+  }
   for(const [a,b] of [[6.82,6.92],[7.82,7.98],[7.98,8.02]]) {
     const profile=[new T.Vector2(.348,a),new T.Vector2(.488,a),new T.Vector2(.507,a+.03),new T.Vector2(.504,b),new T.Vector2(.348,b),new T.Vector2(.348,a)]
     const rim=new T.LatheGeometry(profile,far?12:48)
@@ -223,7 +229,9 @@ export function matriarchTurret(far:boolean,roof:boolean) {
     panel.rotateZ(-Math.PI/2)
     slide.group.add(Object.assign(new T.Mesh(panel),{name:'steel'}))
   }
-  for(const side of [-1,1])for(const x of [7.2,7.54])slide.box('steel',x,0,side*.416,.089,.514,.114)
+  for(const x of [7.2,7.54]){
+    for(const a of [0,Math.PI])sector('steel',x-.045,x+.045,.36,.494,a-.536,1.072)
+  }
   slide.fasteners(8.024,0,0,.431,'x',12)
   return {deck,receiver:fixed.group,barrel:slide.group}
 }

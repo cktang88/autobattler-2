@@ -2075,16 +2075,19 @@ export class Fx3D {
 
   /** Muzzle signature per weapon family at a barrel tip (dx, dz = firing direction on the ground, s = weapon size
    *  ~0.25 (light gun) .. 1.3 (titan gun)). k: spin-up fraction for rotary guns. */
-  muzzleFx(x: number, y: number, z: number, dx: number, dz: number, s: number, kind: MuzzleKind, k = 1, direction?: THREE.Vector3): void {
+  muzzleFx(x: number, y: number, z: number, dx: number, dz: number, s: number, kind: MuzzleKind, k = 1, direction?: THREE.Vector3, flashLead = 0): void {
     // Booster ignition happens at the departing motor, never in the pod.
     if (kind === 'rocket' || kind === 'missile') return;
     const cool = kind === 'gauss' || kind === 'sniper';
     this.spill(x, y, z, 0.85 + s * 2.4, 0.14 + s * 0.08, cool ? RAMPS.ionSpill : RAMPS.blastSpill, this.hdr * k * 0.48);
-    this.lights.pulse(this.eye, x, y, z, 1.1 + s * 3.8, 0.085 + s * 0.055, cool ? 0x80dfff : 0xffaf61, this.hdr * k);
     // Match the posed barrel, including the pitch of artillery and banked
     // aircraft. Culled shooters fall back to the simulation's horizontal ray.
     const l = Math.hypot(dx, dz) || 1, h = this.hdr;
     const nx = direction?.x ?? dx / l, ny = direction?.y ?? 0, nz = direction?.z ?? dz / l;
+    // A large bore vents enough powder for the luminous centre to sit
+    // out in the jet. A point light inside the brake clips its entire face.
+    this.lights.pulse(this.eye, x + nx*flashLead, y + ny*flashLead, z + nz*flashLead,
+      1.1 + s * 3.8, (0.085 + s * 0.055) / (1 + flashLead * .5), cool ? 0x80dfff : 0xffaf61, this.hdr * k / (1 + flashLead));
     const flat = Math.hypot(nx, nz);
     const px = flat > 1e-5 ? -nz / flat : 0, pz = flat > 1e-5 ? nx / flat : 1;
     switch (kind) {

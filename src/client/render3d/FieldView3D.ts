@@ -1323,7 +1323,7 @@ export class FieldView3D implements BattleView {
       if (!st.muzzle) continue;
       const ca = Math.cos(e.angle), sa = Math.sin(e.angle);
       const x = m?.x ?? e.x, y = m?.y ?? GUN_H, z = m?.z ?? e.y;
-      this.fx.muzzleFx(x, y, z, ca, sa, st.s * st.flash, st.muzzle, spin, this.posedRig(e.unit)?.muzzleDir(e.mount, _v3b, barrel) ?? undefined);
+      this.fx.muzzleFx(x, y, z, ca, sa, st.s * st.flash, st.muzzle, spin, this.posedRig(e.unit)?.muzzleDir(e.mount, _v3b, barrel) ?? undefined, st.def?.id === 'siege240' ? st.rw * 7 : 0);
       // Blast washes across the ground even from an elevated barbette.
       // Attenuate with height so airborne cannons cannot kick up a full wake.
       const reach = st.s * st.plume;
@@ -2084,9 +2084,9 @@ export class FieldView3D implements BattleView {
             proj.shell('ogive', X, H, Z, dx, dy, dz, st.shellLength, rw, 0, LOOK.siege);
             // The tracer burns at the base. Keep it and the hot wake
             // outside the barrel even when seen obliquely through the brake.
-            const base = st.shellLength * .5, tail = Math.min(flown, base + rw * 5);
+            const base = st.shellLength * .5, tail = Math.min(flown, base + rw * 2.8);
             if (!inTube && tail > base) {
-              proj.round(bx(tail),by(tail),bz(tail),bx(base),by(base),bz(base),rw*.35,1.9,.65,.2);
+              proj.round(bx(tail),by(tail),bz(tail),bx(base),by(base),bz(base),rw*.26,1.23,.38,.06);
               trailAlong(base, 'shell', 0.5 + sz * 0.5, 0.35);
             }
           } else { // AP shot: slim bright penetrator with a hot red tank tracer
