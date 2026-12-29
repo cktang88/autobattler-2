@@ -92,12 +92,12 @@ export function titanWorkshop(h:Tooling,far:boolean,fit:Workshop) {
     }
     // Reinforcing V below the ring, with two protected work lights.
     cast('steel',[221,-76,3,57,125],[281,-57,42,67,133],
-      [399,4,51,42,104],[454,26,63,34,80])
+      [399,34,62,42,104],[454,41,67,34,80])
     if(!far){
-      turn('steel',[226,-74,152],[361,-5,91],12,14,12)
-      turn('steel',[361,-8,92],[451,36,76],14,13,12)
-      turn('recess',[331,-26,102],[349,-34,102],14,14,10)
-      turn('trim',[347,-33,102],[352,-35,102],7,7,8)
+      turn('steel',[226,-74,152],[361,23,91],12,14,12)
+      turn('steel',[361,21,92],[451,48,76],14,13,12)
+      turn('recess',[331,2,102],[349,-6,102],14,14,10)
+      turn('trim',[347,-5,102],[352,-7,102],7,7,8)
     }
     // The central forging is the actual attachment for both bogies and
     // the idler guards. The exposed span carries the suspension cylinder.

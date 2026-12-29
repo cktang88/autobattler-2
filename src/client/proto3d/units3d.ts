@@ -10,7 +10,7 @@ import * as THREE from 'three';
 import { fitBattery } from './chassis/battery.ts';
 import { giantMount } from './chassis/giant-mounts.ts';
 import { CHASSIS_BY_ID, MODULE_BY_ID, MOBILITY_BY_ID } from '../../shared/parts.ts';
-import { artBox, drawnSeats, trackedOffsets, PART_SHAPES, independentArms, mountOffsets, podSeat, unitWeaponScale } from '../../shared/mountgeo.ts';
+import { artBox, bodyScale, drawnSeats, trackedOffsets, PART_SHAPES, independentArms, mountOffsets, podSeat, unitWeaponScale } from '../../shared/mountgeo.ts';
 import type { Design } from '../../shared/types.ts';
 import { makeKit, rng } from './materials.ts';
 import { AUTO_DRESS, autoDress } from './chassis/hs-kit.ts';
@@ -158,6 +158,19 @@ export function buildUnit(design: Design, team: 0 | 1): Unit3D {
   // The comparison rig must keep the same outboard firing stations as
   // Foundry. These guns sit on fixed outriggers, never on the turret.
   const tracked = trackedOffsets(design);
+  if (ch.id === 'goliath' && tracked) {
+    // Keep the simulation's outboard trunnions. The comparison model's
+    // class-sized guns include a wide collar that needs a narrower fit
+    // here, especially when two projectors straddle the forward drive.
+    const edge = ch.footprint![0] / (2 * bodyScale(S));
+    tracked.forEach((seat, i) => {
+      const gun = tur[i];
+      if (!gun || !seat.y) return;
+      const fit = Math.min(1, (edge - Math.abs(seat.y)) / (1.1 * gun.r));
+      gun.yaw.scale.multiplyScalar(fit);
+      gun.r *= fit;
+    });
+  }
   const podOf = seats.pod.map((slot,i)=>tracked?.[i]?.y ? -1 : slot);
   const torsoHull = seats.torso;
   const pos = offs.map((o, i) => tracked?.[i] ?? seats.pos[i] ?? (o ? { x: o.x, y: o.y } : o));

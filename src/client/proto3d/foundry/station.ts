@@ -73,6 +73,22 @@ export function station(system:string, width:number, paired:boolean, far:boolean
   }
   const gap=width*.5;
   if(system==='yoke'){
+    if(chassis==='titan'&&kind==='missilebattery'){
+      // A deep fork carries all four rows beneath the chin. Its cheeks
+      // run outside the cassette so no support crosses a launch cell.
+      ring(.007,.265,.031,'steel')
+      ring(.029,.224,.018,'recess')
+      for(const s of [-1,1]){
+        skin([[-.201,.005,.077,.128,.215],[-.052,.002,.089,.148,.291],
+          [.119,.008,.087,.164,.292],[.165,.029,.064,.189,.238]],s,'steel')
+        skin([[-.131,.033,.127,.214,.263],[.011,.022,axis+.041,.212,.307],
+          [.112,.037,axis+.052,.209,.302],[.163,.131,axis+.011,.207,.258]],s,'armor')
+        for(const [d,r,w,tag] of [[.256,.094,.134,'steel'],[.326,.067,.021,'armor'],[.339,.041,.013,'recess']] as const){
+          piece(new T.CylinderGeometry(r,r,w,far?8:20),tag,.082,axis,s*d).rotation.x=Math.PI/2
+        }
+      }
+      return g
+    }
     const split=chassis==='citadel'&&paired;
     ring(.032,split?.217:gap+.019,.078,'steel');
     ring(.08,split?.214:gap,.03,'recess');

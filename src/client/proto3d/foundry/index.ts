@@ -340,11 +340,13 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
       if(matriarch)yaw.position.set(3.72*k,2.93*k,1.28*k)
       else yaw.position.set(x*L,y*H,z*W);
       if(!fixed){
-        const mount=station('yoke',.30,false,far,0,mod.id,mod.category,.198,giant);
+        const underRack=ch.id==='titan'&&outrigger.down&&mod.id==='missilebattery';
+        const offset=underRack?.345:.198;
+        const mount=station('yoke',.30,false,far,0,mod.id,mod.category,offset,giant,0,false,underRack?'titan':'');
         if(ch.id==='citadel')yaw.position.y+=scale*raisedRace(mount,.125,.17,far);
         if(outrigger.down)mount.rotation.x=Math.PI;
         bake('bearing'+index,mount,yaw,scale,scale,scale);
-        pitch.position.set((ch.id==='citadel'?.177:.082)*scale,(outrigger.down?-.198:.198)*scale,0);
+        pitch.position.set((ch.id==='citadel'?.177:.082)*scale,(outrigger.down?-offset:offset)*scale,0);
       }
     }else if(light && ch.id==='raider'){
       if(sister){
@@ -447,7 +449,11 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
           // Begin the Crab's lift before crossing the inboard filter pack.
           // Full extension clears the fan when the nose is pointed away.
           const [travel,start,end]=offsetBreacher ? [.24,.83,-.25]
-            : ch.id==='bastion' ? [.257,.28,-.32] : [.247,.14,-.41];
+            : ch.id==='bastion' ? [.257,.28,-.32]
+            // The Avenger's spinning outer tubes sweep the forward
+            // arm before the centerline reaches a broadside.
+            : ch.id==='goliath' && mod.id==='avenger' ? [.298,.963,.57]
+            : [.247,.14,-.41];
           const stroke=H*travel;
           t.lift={rest:yaw.position.y,stroke,start,end};
           // Nested piston sleeve retracts into the well below the deck.
