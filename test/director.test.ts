@@ -52,3 +52,17 @@ test('a clear second take tracks the flank and leaves lead room for the gun', ()
   assert.ok(flank.x > 64 && flank.x < 66);
   assert.ok(Math.abs(flank.yaw + Math.PI/2) > 1);
 });
+
+test('the cover walker gets a low front quarter only when its approach is clear',()=>{
+  const lead = { id:0, side:0, x:48, y:50, alive:true, stats:{size:4}, design:{chassis:'broodmother'}, hitFlash:0, mounts:[] };
+  const units=[lead];
+  const battle={units} as unknown as Battle;
+  const lens=()=>new BattleDirector(true).shot(battle,0,.05)!;
+  assert.equal(new BattleDirector().shot(battle,0,.05)!.lift,0);
+  assert.equal(lens().lift,1.3);
+  assert.ok(lens().yaw>2);
+  units.push({...lead,id:1,x:44,y:45,design:{chassis:'goliath'}});
+  assert.ok(lens().yaw < -2);
+  units.push({...lead,id:2,x:52,y:45,design:{chassis:'goliath'}});
+  assert.equal(lens().field,0);
+})

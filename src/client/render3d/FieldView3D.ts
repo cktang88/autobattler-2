@@ -521,9 +521,13 @@ export class FieldView3D implements BattleView {
   private battle: Battle | null = null;
   private director?: BattleDirector;
   private directorInput = 0;
+  private lowTake = 0;
+  private lensHeight = 0;
   onDirectorChange?: (enabled: boolean) => void;
-  setDirector(on: boolean): void {
-    this.director = on ? new BattleDirector() : undefined;
+  setDirector(on: boolean, showcase = false): void {
+    this.director = on ? new BattleDirector(showcase) : undefined;
+    this.lowTake = this.lensHeight = 0;
+    this.camAt[0] = NaN;
     if (on) this.cam.userAt = this.directorInput = performance.now();
     this.onDirectorChange?.(on);
   }
@@ -830,7 +834,7 @@ export class FieldView3D implements BattleView {
     this.ndc.set((px / Math.max(1, this.cssW)) * 2 - 1, 1 - (py / Math.max(1, this.cssH)) * 2);
     this.ray.setFromCamera(this.ndc, this.camera);
     const o = this.ray.ray.origin, d = this.ray.ray.direction;
-    const t = Math.abs(d.y) > 1e-6 ? -o.y / d.y : 0;
+    const t = d.y < -1e-6 ? Math.min(this.camera.far,-o.y / d.y) : this.camera.far;
     return { x: o.x + d.x * t, y: o.z + d.z * t };
   }
   scaleAt(x: number, y: number): { k: number; ay: number } {
@@ -851,7 +855,10 @@ export class FieldView3D implements BattleView {
     if (a[0] === c.cx && a[1] === c.cy && a[2] === k && a[3] === this.cssW && a[4] === this.cssH && a[5] === tilt && a[6] === this.viewerSide && a[7] === c.yaw) return;
     a[0] = c.cx; a[1] = c.cy; a[2] = k; a[3] = this.cssW; a[4] = this.cssH; a[5] = tilt; a[6] = this.viewerSide; a[7] = c.yaw;
     const t = this.toVisual(c.cx, c.cy); // symmetric: visual centre -> world centre
-    const e = this.tiltOn ? pitchAt(k / c.minK, !!this.battle) : Math.PI / 2 - 1e-3;
+    // Only the opt-in director may look above the horizon. Deployment
+    // and manual zoom keep a valid ground ray at every screen corner.
+    const e = this.tiltOn ? lerp(pitchAt(k / c.minK, !!this.battle),.035,this.lowTake) : Math.PI / 2 - 1e-3;
+    const height = this.tiltOn ? this.lensHeight : 0;
     const s = this.viewerSide === 1 ? -1 : 1;
     const D = this.cssH / (2 * k * Math.tan((FOV * Math.PI) / 360));
     this.camera.aspect = this.cssW / Math.max(1, this.cssH);
@@ -860,9 +867,9 @@ export class FieldView3D implements BattleView {
     // turned view (Camera.yaw): the camera orbits the look-at point; screen down is the visual (-sin, cos) direction,
     // which the side-1 flip turns into s * that in the world
     const sy = Math.sin(c.yaw), cy = Math.cos(c.yaw);
-    this.camera.position.set(t.x - s * sy * D * Math.cos(e), D * Math.sin(e), t.y + s * cy * D * Math.cos(e));
+    this.camera.position.set(t.x - s * sy * D * Math.cos(e), height + D * Math.sin(e), t.y + s * cy * D * Math.cos(e));
     this.camera.up.set(s * sy, 0, -s * cy);
-    this.camera.lookAt(t.x, 0, t.y);
+    this.camera.lookAt(t.x, height, t.y);
     this.camera.updateProjectionMatrix();
     this.camera.updateMatrixWorld();
   }
@@ -954,7 +961,7 @@ export class FieldView3D implements BattleView {
       this.ray.setFromCamera(this.ndc, cam);
       const o = this.ray.ray.origin, d = this.ray.ray.direction;
       for (const h of [0, 2.2]) {
-        // rays above the horizon (never at these pitches) stop at the far haze
+        // rays above the horizon in a low tracking shot stop at the far haze
         const t = d.y < -1e-3 ? clamp((h - o.y) / d.y, 0, cam.far) : cam.far;
         pts[n++] = clamp(o.x + d.x * t, -20, FIELD_W + 20);
         pts[n++] = h;
@@ -1247,7 +1254,13 @@ export class FieldView3D implements BattleView {
       const shot = this.director.shot(battle, this.viewerSide, dt);
       if (shot) {
         this.cam.tyaw = shot.yaw;
-        this.focusOn(shot.x, shot.y, shot.zoom);
+        const low = this.tiltOn && shot.field > 0;
+        const mix = 1 - Math.exp(-dt*4);
+        this.lowTake = lerp(this.lowTake,low ? 1 : 0,mix);
+        this.lensHeight = lerp(this.lensHeight,low ? shot.lift : 0,mix);
+        // Back off on portrait screens to keep the gun and rear legs in frame.
+        const zoom = low ? Math.min(this.cssH,this.cssW/1.6)/(this.cam.minK*shot.field) : shot.zoom;
+        this.focusOn(shot.x, shot.y, zoom);
       }
     }
     this.cam.update(dt);

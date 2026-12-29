@@ -28,6 +28,8 @@ const rigs = {
 };
 // Optional detail studies, excluded from the full roster by default.
 const studies = {
+  // Run --giants matriarch to record the in-game director and featured fit.
+  matriarch: ['broodmother', 0, 0, 'spider', 'siege240'],
   // Keep the pre-production biped for geometry regression tests only.
   legs: ['titan', 6.35, 5.45, 'titanlegs', 'massdriver', 'avenger'],
   foot: ['monolith', 18, 1.12, 'titanlegs', 'avenger', 'cannon'],
@@ -84,6 +86,8 @@ window.film = async (id, seed, quick = false) => {
   view.reset(battle);
   view.quality = 1;
   lift = height;
+  const showcase = id === 'matriarch';
+  view.setDirector(showcase, showcase);
   let state = 1823;
   Math.random = () => ((state = (Math.imul(1664525, state) + 1013904223) >>> 0) / 4294967296);
   const frames = [];
@@ -98,8 +102,10 @@ window.film = async (id, seed, quick = false) => {
     moved ||= Math.hypot(a.x - origin.x, a.y - origin.y) > .01;
     // Prime locomotion, suspension and effect history before recording.
     view.render = i < -lead ? () => view.layer.flush() : render;
-    view.cam.yaw = view.cam.tyaw = -2.15 + (i + 1) * .017;
-    view.focusOn(a.x, a.y - (id === 'strategic' ? 1.05 : .4), zoom, true);
+    if (!showcase) {
+      view.cam.yaw = view.cam.tyaw = -2.15 + (i + 1) * .017;
+      view.focusOn(a.x, a.y - (id === 'strategic' ? 1.05 : .4), zoom, true);
+    }
     view.pushEvents(battle.events);
     view.drawBattle(battle, DT);
     if (i < -lead) continue;

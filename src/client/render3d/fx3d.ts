@@ -18,6 +18,10 @@ const R = (a: number, b: number) => a + Math.random() * (b - a);
 const _rc = new THREE.Color();
 /** share of blast / hit / muzzle smoke and dust puffs actually emitted (see Fx3D.puff) */
 const PUFF_KEEP = 0.45;
+// The port vents almost normal to the tube (about 5° aft). Limit the
+// luminous part to the brake's vicinity. The pressure wave carries on.
+const BRAKE_CANT = .09;
+const ventLength = (q: number) => Math.min(.85, q * .8);
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 
 /* ------------------------------------------------------------------------------------------------ colour ramps */
@@ -1809,9 +1813,9 @@ export class Fx3D {
     const count = brake ? 2 : Math.max(2, this.lodN(prongs));
     for (let i = 0; i < count; i++) {
       const a = roll + i * Math.PI * 2 / count, c = Math.cos(a), up = Math.sin(a);
-      const f = brake ? -0.29 : R(0.36, 0.8), inv = 1 / Math.hypot(f, 1);
+      const f = brake ? -BRAKE_CANT : R(0.36, 0.8), inv = 1 / Math.hypot(f, 1);
       this.tongue(x, y, z, (nx * f + px * c - pz * ny * up) * inv, (ny * f + flat * up) * inv, (nz * f + pz * c + px * ny * up) * inv,
-        q * (brake ? R(0.8, 1.03) : R(0.46, 0.82)), R(2.6, 3.6), life * (brake ? 1.26 : 0.95), RAMPS.exhaust, h);
+        brake ? ventLength(q) * R(.9, 1.05) : q * R(.46, .82), R(2.6, 3.6), life * (brake ? 1.05 : .95), RAMPS.exhaust, h);
     }
     // A detached knot of still-burning gas moves forward after the sharp flash has vanished.
     this.fire.emit(x + nx * len * 0.27, y + ny * len * 0.27, z + nz * len * 0.27, nx * axial * 6, q * 0.65 + ny * axial * 6, nz * axial * 6,
@@ -2123,13 +2127,18 @@ export class Fx3D {
               q * (nx * 0.62 + px * side * 1.59), q * (nz * 0.62 + pz * side * 1.59), 1.27);
           }
         }
-        // Brake jets peel backwards on either side. The soot rolls up as the gas loses momentum.
+        // Keep the incandescent gas on the same axis as its port jet.
+        // Scaling its radius and offset by the full blast had put a second
+        // explosion over the barrel when seen from the front quarter.
+        const vent = ventLength(q);
         for (let sign = -1; sign <= 1; sign += 2) {
-          const vx = (px * sign - nx * 0.32) * q, vy = -ny * 0.32 * q, vz = (pz * sign - nz * 0.32) * q;
-          this.fire.emit(x + vx * 0.26, y + vy * 0.26, z + vz * 0.26, vx * 4.6, 0.6 + vy * 4.6, vz * 4.6, 0.17,
-            q * 0.41, q * 0.89, sign * 3, 5, 0, 1, RAMPS.fire, h * 0.72);
-          this.alpha.emit(x + vx * 0.39, y + vy * 0.39, z + vz * 0.39, vx * 4.4 + this.windX, 0.35 + vy * 4.4, vz * 4.4 + this.windZ,
-            R(0.57, 0.82), q * 0.34, q * 1.47, sign * 2.25, 5, 0.48, 2, RAMPS.powder);
+          const vx = px * sign - nx * BRAKE_CANT, vy = -ny * BRAKE_CANT, vz = pz * sign - nz * BRAKE_CANT;
+          const port = vent * .32, flow = vent * 3.6;
+          this.fire.emit(x + vx * port, y + vy * port, z + vz * port, vx * flow, .26 + vy * flow, vz * flow, .12,
+            vent * .35, vent * .69, sign * 3, 5, 0, 1, RAMPS.exhaust, h * .52);
+          const wash = q * 3.6;
+          this.alpha.emit(x + vx * port, y + vy * port, z + vz * port, vx * wash + this.windX, .35 + vy * wash, vz * wash + this.windZ,
+            R(.57, .82), vent * .39, q * 1.36, sign * 2.25, 5, .48, 2, RAMPS.powder);
         }
         // A hollow pressure front normal to the bore. Sample the rim in world space.
         const n = this.lodN(heavy ? 8 : 6), phase = R(0, 6.283);

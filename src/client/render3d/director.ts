@@ -12,6 +12,11 @@ export class BattleDirector {
   private aim = 0;
   private takes = 0;
   private flank = false;
+  private low = false;
+  // The title demonstration deliberately opens on the featured walker.
+  // Regular matches open wide to establish both armies.
+  private readonly showcase: boolean;
+  constructor(showcase = false) { this.showcase = showcase; }
   // Keep enough diagonal depth to see past a broadside into the next rank.
   private readonly flankAngle = .94;
 
@@ -59,7 +64,22 @@ export class BattleDirector {
       // before falling back to the wide view.
       lead = candidates[0].unit;
       this.flank = false;
-      if (++this.takes % 2 === 0) {
+      this.low = false;
+      const opening = this.showcase && this.takes === 0;
+      if (++this.takes % 2 === 0 || opening) {
+        // Look back along the barrel from a clear front quarter. A low
+        // camera cannot see over another giant, so score both approaches.
+        const subjects = opening ? candidates.filter(c=>c.unit.side===viewer && c.unit.design?.chassis==='broodmother') : candidates.slice(0,8);
+        for (const {unit} of subjects) {
+          if (unit.flying || unit.id === this.subject || unit.stats.size < 4) continue;
+          const aim = bearing(unit);
+          if (Math.min(obstruction(unit,aim-2.41,true),obstruction(unit,aim+2.41,true)) > .2) continue;
+          lead = unit;
+          this.low = true;
+          break;
+        }
+      }
+      if (!this.low && this.takes % 2 === 0) {
         for (const {unit} of candidates.slice(0,12)) {
           if (unit.flying || unit.id === this.subject) continue;
           const aim = bearing(unit);
@@ -72,18 +92,22 @@ export class BattleDirector {
       }
       this.subject = lead.id;
       this.aim = bearing(lead);
-      const angle = this.orbit * (this.flank ? this.flankAngle : .42);
-      if (obstruction(lead,this.aim+angle,this.flank) > obstruction(lead,this.aim-angle,this.flank) + .5)
+      if (opening) this.orbit = 1;
+      const angle = this.orbit * (this.low ? 2.41 : this.flank ? this.flankAngle : .42);
+      if (obstruction(lead,this.aim+angle,this.flank || this.low) > obstruction(lead,this.aim-angle,this.flank || this.low) + .5)
         this.orbit *= -1;
     }
-    const yaw = this.aim + this.orbit * (this.flank ? this.flankAngle + .14 - this.age*.039 : .54 - this.age * .046);
-    const reach = this.flank ? .48 + .24*lead.stats.size : Math.min(4, 1.25 + lead.stats.size*.6);
+    const yaw = this.aim + this.orbit * (this.low ? 2.41 - this.age*.036 : this.flank ? this.flankAngle + .14 - this.age*.039 : .54 - this.age * .046);
+    const reach = this.low ? .17*lead.stats.size : this.flank ? .48 + .24*lead.stats.size : Math.min(4, 1.25 + lead.stats.size*.6);
     const sign = viewer === 0 ? 1 : -1;
     return {
       x: lead.x + sign * reach*Math.sin(this.aim),
       y: lead.y - sign * reach*Math.cos(this.aim),
       zoom: (lead.flying ? 4 : this.flank ? 23 - 2*lead.stats.size : 12 - lead.stats.size) * (1 + .02*this.age),
       yaw,
+      // Field height and focus height in world cells, independent of screen size.
+      field: this.low ? (lead.stats.size === 5 ? 8.3 : 4.6) : 0,
+      lift: this.low ? (lead.stats.size === 5 ? 2.25 : 1.3) : 0,
     };
   }
 }

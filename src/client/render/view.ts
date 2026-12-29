@@ -23,7 +23,7 @@ export interface BattleView {
   /** the view can draw a turned field (right-drag orbit, Q / E); only the 3D view */
   readonly canRotate?: boolean;
   /** Opt-in tracking shots, interrupted by any manual camera input. */
-  setDirector?(on: boolean): void;
+  setDirector?(on: boolean, showcase?: boolean): void;
   onDirectorChange?: (enabled: boolean) => void;
   /** true if the pointer gesture that just ended was a pan/pinch */
   readonly wasDrag: boolean;
