@@ -1,4 +1,4 @@
-import { Vector3 } from 'three';
+import { DefaultLoadingManager, Vector3 } from 'three';
 import { obstruction } from '../../src/client/render3d/bore-clearance.ts';
 import { MODULE_BY_ID } from '../../src/shared/parts.ts';
 import { drill, ids } from './arc-drill.js';
@@ -6,6 +6,12 @@ import { DT } from '../../src/shared/sim/types.ts';
 import { FieldView3D } from '../../src/client/render3d/FieldView3D.ts';
 import { MAPS } from '../../src/client/render/ground.ts';
 
+// The field mesh can be present while Three is still decoding its detail,
+// strata and relief maps. Do not freeze the event loop to record the first
+// battle until the textures have replaced their one-pixel fallbacks.
+let loading = false;
+DefaultLoadingManager.onStart = () => { loading = true; };
+DefaultLoadingManager.onLoad = () => { loading = false; };
 const canvas = document.querySelector('canvas');
 const view = new FieldView3D(canvas, 0);
 view.fit(true);
@@ -13,7 +19,7 @@ view.setMap(MAPS.find(m => m.id === 'bastion'));
 view.muted = true;
 view.quality = 1;
 view.shakeScale = 0;
-window.ready = () => !view.mapTheme.baked || view.terrain.ground.name === 'field';
+window.ready = () => !loading && (!view.mapTheme.baked || view.terrain.ground.name === 'field');
 window.ids = ids;
 
 // As in giants-scene, move the focus plane with the shooter and lift
