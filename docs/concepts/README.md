@@ -2,7 +2,7 @@
 
 The left column shows the original AI-generated concepts. The right column shows the playable Three.js models on Sea Bastion with the battle camera framed on each vehicle. Each row pairs an oblique view with a direct overhead view. Select a sheet to inspect the details.
 
-[See the full visual ranking](ranking.md) or jump to [line armor](#line-armor), [siege armor](#siege-armor), [bipeds](#bipeds) or [capital vehicles](#capital-vehicles).
+[See the six revised concepts and playable frames](iterations.md) · [See the earlier visual ranking](ranking.md) or jump to [line armor](#line-armor), [siege armor](#siege-armor), [bipeds](#bipeds) or [capital vehicles](#capital-vehicles).
 
 Each chassis appears once with a representative loadout. The game uses the chosen weapons, mobility and team paint. The model builders share working parts such as wheel assemblies, joints, recoil mechanisms and weapon families.
 

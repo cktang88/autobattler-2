@@ -16,7 +16,9 @@ Foundry is the default 3D vehicle set. Use `?foundry=1` or `?foundry=0` to compa
 
 ## Chassis gallery
 
-[Compare all 41 chassis with their original concepts](docs/concepts/README.md). [See the visual rankings](docs/concepts/ranking.md) for the differences reviewers found at close range and from directly above.
+[Six new vehicle studies and their in-game counterparts](docs/concepts/iterations.md) · [Bastion, Warlord and Warhulk](docs/concepts/heavy-playable.jpg) · [Strider, Hunter and Warden](docs/concepts/line-playable.jpg)
+
+[Compare all 41 chassis with their original concepts](docs/concepts/README.md). [See the first-round visual rankings](docs/concepts/ranking.md) for the differences reviewers found at close range and from directly above.
 
 [Compare the five largest original mismatches before and after the rebuild](docs/concepts/rebuilds.jpg). From top to bottom, the rows show Landtrain, Citadel, Leviathan, Bunker Crawler and Siege Platform. Each pair uses the same loadout.
 
