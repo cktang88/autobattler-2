@@ -103,16 +103,18 @@ export const FOOT_MOUNTS: Record<string, Pt[]> = {
   round: [[-0.02, 0], [-0.39, 0]],
 };
 
+export const trainSeats = [.195, 0, -.195, -.39];
+
 /** Rest-pose positions (hull-local cells) of mounts riding animated parts on footprint frames, per chassis id and
  *  mount index (null = not part-riding). SNAPSHOT of the art rig (footart footParts / creatures buildParts, which
  *  are render-only); regenerate from `layoutOf` if the rig moves a weapon point (test/mountgeo.test.ts fails). */
 export const PART_REST: Record<string, (Pt | null)[]> = {
-  mantis: [[0.54, -0.29500000000000004], [0.54, 0.29500000000000004]],
+  mantis: [[0.498, -0.29500000000000004], [0.498, 0.29500000000000004]],
   strider: [null, [0.26, -0.68], [0.26, 0.68]],
-  crab: [[0.76, -1.24], [0.76, 1.24], null],
+  crab: [[0.9668, -1.1516], [0.9668, 1.1516], null],
   warlord: [null, [0.10500000000000001, -1.3399999999999999], [0.10500000000000001, 1.3399999999999999], null],
   scorpion: [[-1.54, -0.798], [1.83, -0.99], [1.83, 0.99]],
-  centipede: [[0.7599999999999999, 0.6], [0.04750000000000004, -0.6], [-0.665, 0.6], [-1.3775000000000002, -0.6]],
+  centipede: trainSeats.map(x => [x * CHASSIS_BY_ID.get('centipede')!.art![1], 0]),
 };
 
 export const RANK: Record<MountClass, number> = { S: 1, M: 2, L: 3, XL: 4 };
@@ -286,6 +288,12 @@ export function drawnSeats(d: Design): Seats {
   let hero = -1;
   mods.forEach((m, i) => { if (m && m.kind === 'weapon' && (hero < 0 || weaponD(m) > weaponD(mods[hero]!))) hero = i; });
   const pod = mods.map(() => -1);
+  if (ch.id === 'centipede') {
+    // The tractor has no turret. Empty cars stay in place when a slot is vacant.
+    out = { hero, pod, r, flying, torso, pos: offs.map((o,i) => mods[i] ? { ...o } : null) };
+    seatCache.set(key, out);
+    return out;
+  }
   const guns = mods.flatMap((m, i) => m?.kind === 'weapon' ? [i] : []);
   const matched = guns.length === 2 && mods[guns[0]] === mods[guns[1]];
   // Reassign complete banks, never individual barrels. Keep equipment in

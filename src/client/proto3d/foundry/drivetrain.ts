@@ -89,7 +89,7 @@ export function runningGear(drive: string, seed: number, far: boolean, variant =
   }
   const wheeled=drive==='wheels';
   const ground=!['rotor','jet','hover','legs','spider'].includes(drive);
-  if(ground&&variant!=='carriage'){
+  if(ground&&variant!=='carriage'&&variant!=='centipede'){
     // Load-bearing tub with sloping lower sides, a kick-up at either end and a
     // continuous sill behind each wheel well. The deck sits inside the hull.
     const sections=[
@@ -597,8 +597,8 @@ export function runningGear(drive: string, seed: number, far: boolean, variant =
     }
     for(const [aft,bow,span,width] of carriage(variant,drive)){
       const len=bow-aft,mid=(aft+bow)/2,z=s*span
-      const inset=Math.min(.069,len*.167),r=Math.min(.06,len*.143)
-      const n=Math.max(1,Math.round((len-2*inset-.065)/.143))
+      const inset=Math.min(.069,len*.167),r=variant==='centipede'?.052:Math.min(.06,len*.143)
+      const n=variant==='centipede'?4:Math.max(1,Math.round((len-2*inset-.065)/.143))
       // Half shafts and dampers spring each truck separately off the keel.
       part(root,cube,'recess',mid,-.017,z,len-.08,.109,width*1.32)
       part(root,cube,'steel',mid,.038,z,len-.044,.027,width*1.71)

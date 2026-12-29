@@ -1,3 +1,4 @@
+import {trainSeats} from '../../../shared/mountgeo.ts'
 import type {Tooling} from './platforms.ts'
 
 export function train(h:Tooling,far:boolean) {
@@ -43,4 +44,3 @@ export function train(h:Tooling,far:boolean) {
     disc('armor',x,.236,0,.157,.021,n)
   }
 }
-export const trainSeats=[.195,0,-.195,-.39]
