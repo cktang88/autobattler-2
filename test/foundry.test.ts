@@ -5,6 +5,7 @@ import { CHASSIS, MODULES } from '../src/shared/parts.ts';
 import { buildFoundryUnit, foundryScale } from '../src/client/proto3d/foundry/index.ts';
 import { buildGun } from '../src/client/proto3d/foundry/guns.ts';
 import { aimPod, aimTurret, recoilKick, recoilRelax } from '../src/client/proto3d/weapons3d.ts';
+import { layGun } from '../src/client/render3d/fireControl.ts';
 
 const designs:Record<string,string>={
   scout: 'wheels:mg',
@@ -173,6 +174,29 @@ test('aircraft train guns and launchers independently while bomb bays remain fix
     if(id==='bomberhull'){
       aimTurret(other,-10,10,1);
       assert.equal(other.yaw.rotation.y,0);
+    }
+  }
+});
+
+test('Dreadnought bow and keel batteries clear their hull when tracking ground vehicles',()=>{
+  for(const far of [false,true]){
+    const u=build('dreadnought','gravlift:siegeplasma,cannon',far);
+    const hull=u.body.getObjectByName('hull')!;
+    // Captured approach: ~2.6 cells above ground, firing at a tank
+    // 11 cells away. Check the closing pass and off-axis shots as well.
+    u.root.position.y=2.6;
+    u.root.scale.setScalar(foundryScale(u.S));
+    u.root.updateMatrixWorld(true);
+    for(const gun of u.turrets)for(const range of [8,11,16])for(const azimuth of [0,-.45,.45]){
+      const point=new T.Vector3(range*Math.cos(azimuth),.42,range*Math.sin(azimuth));
+      layGun(gun,gun.yaw.parent!.matrixWorld,point,0);
+      u.root.updateMatrixWorld(true);
+      const pivot=gun.pitch.getWorldPosition(new T.Vector3());
+      const muzzle=gun.muzzles[0].getWorldPosition(new T.Vector3());
+      const direction=point.clone().sub(pivot).normalize();
+      assert.ok(muzzle.clone().sub(pivot).normalize().dot(direction)>.99999);
+      const ray=new T.Raycaster(pivot,direction,0,pivot.distanceTo(point));
+      assert.equal(ray.intersectObject(hull,false).length,0,`deck obstruction at ${range} / ${azimuth}`);
     }
   }
 });

@@ -990,11 +990,11 @@ function capital(h:Tooling,id:string,far:boolean,
       // Carry the gun ahead of the bridge on a tapered deckhouse. A round
       // slewing race seats in the roof, independent of the keel mounts.
       loft('steel',[[-.113,.178,.224,.092],[.096,.144,.248,.148],[.322,.082,.29,.126],[.436,.078,.232,.052],[.483,.094,.132,.029]])
-      loft('armor',[[-.096,.203,.234,.079],[.096,.217,.263,.114],[.281,.185,.317,.125],[.398,.171,.314,.096],[.462,.142,.174,.047]])
+      loft('armor',[[-.096,.203,.234,.079],[.096,.217,.263,.114],[.281,.185,.317,.125],[.366,.171,.305,.096],[.447,.142,.164,.047]])
       const [bx,by]=bowRing
-      disc('recess',bx,by-.078,0,.142,.043,n)
-      disc('steel',bx,by-.035,0,.134,.019,n)
-      disc('trim',bx,by-.016,0,.131,.016,n)
+      disc('recess',bx,by-.078,0,.075,.043,n)
+      disc('steel',bx,by-.035,0,.068,.019,n)
+      disc('trim',bx,by-.016,0,.063,.016,n)
       if(!far)for(const side of [-1,1]){
         grille(.054,.257,.058,.101,.053,side)
         loft('armor',[[.155,.19,.244,.014,.119],[.237,.174,.276,.018,.126],[.334,.14,.252,.011,.114]],side)

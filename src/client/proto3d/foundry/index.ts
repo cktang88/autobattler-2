@@ -8,6 +8,7 @@ import { strikerGear } from './striker.ts'
 import { trainDeck, trainHardware } from './trainHardware.ts';
 import { citadelSeats, monarchSeats } from './redoubt.ts';
 import { turretBeds } from './armor.ts';
+import { bowRing } from './expeditions.ts';
 import { artilleryWalker } from './jack.ts';
 import { aviationGear, flightStation } from './aviation.ts';
 import * as T from 'three';
@@ -157,6 +158,7 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
     if(i===0)leader=index;
     const train=ch.id==='centipede';
     const corner=ch.id==='citadel'?citadelSeats[i]:ch.id==='colossus'?monarchSeats[i]:undefined;
+    const ship=ch.id==='dreadnought';
     const main=train||!!corner||i===0||i===1&&twin;
     const paired=train||corner?false:main?twin:auxiliary===2&&arms.at(-1)?.id===arms.at(-2)?.id;
     const sister=paired&&(main?i===1:i===arms.length-1);
@@ -237,7 +239,16 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
       t.tris=tris-start
       continue
     }
-    if(corner){
+    if(ship&&!main){
+      // Secondary guns traverse independently below the keel. A roof pod
+      // would fire through the primary when aiming down at the same tank.
+      const slot=i-(twin?2:1);
+      yaw.position.set(.231*L,-.135*H,auxiliary===1?0:(slot===0?-.092:.092)*W);
+      const mount=station('yoke',.30,false,far,0,mod.id,mod.category,.198,giant);
+      mount.rotation.x=Math.PI;
+      bake('bearing'+index,mount,yaw,scale,scale,scale);
+      pitch.position.set(.082*scale,-.198*scale,0);
+    }else if(corner){
       // Separate corner towers have no common turntable. Preserve each gun's
       // own pitch and recoil when the opposite station traverses.
       const [x,y,z]=corner;
@@ -258,7 +269,7 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
         turrets[t.host].yaw.add(yaw);
       }else{
         if(main){
-          const bed=wingPod?[-.057,.264]:lowScope?[0,.213]:light&&paired&&ch.id==='raider'?[0,.127]:light&&tool?[0,.126]:ch.id==='carriage'?[0,.178]:ch.id==='broodmother'?[0,.37]:ch.id==='crab'?[.5,.14]:turretBeds[ch.id];
+          const bed=ship?bowRing:wingPod?[-.057,.264]:lowScope?[0,.213]:light&&paired&&ch.id==='raider'?[0,.127]:light&&tool?[0,.126]:ch.id==='carriage'?[0,.178]:ch.id==='broodmother'?[0,.37]:ch.id==='crab'?[.5,.14]:turretBeds[ch.id];
           const deckX=ch.id==='carrier'?-.29:ch.id==='warlord'?0:undefined;
           yaw.position.y=(bed?.[1]??(tool&&ch.id==='mantis'?-.119:.257))*H-(profile==='torso'?.103:tool?.058:.09)*scale;
           yaw.position.x=(bed?.[0]??deckX??(artillery?-.062:long?-.035:rack?-.061:0))*L;
@@ -280,7 +291,7 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
           torso.position.copy(yaw.position).negate();
           yaw.add(torso);
         }
-        const bearing=station(main?profile:'yoke',main?gap*2:splitBattery?1.06:paired?.51:.30,paired,far,auxiliary,mod.id,mod.category,axis,giant,mouth,auxiliary===2&&arms.at(-1)?.id===arms.at(-2)?.id,ch.id);
+        const bearing=station(main?profile:'yoke',main?gap*2:splitBattery?1.06:paired?.51:.30,paired,far,ship?0:auxiliary,mod.id,mod.category,axis,giant,mouth,auxiliary===2&&arms.at(-1)?.id===arms.at(-2)?.id,ch.id);
         if(main && (ch.id==='bastion'||ch.id==='goliath')){
           const siege=ch.id==='bastion';
           const stroke=H*(siege?.257:.161);
@@ -294,7 +305,7 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
         bake('bearing'+index,bearing,yaw,scale,scale,scale);
       }
       if(tool)pitch.position.set((ch.id==='mantis'&&paired?1.104:.414)*scale,.146*scale,paired?(sister?.405:-.405)*scale:0);
-      else pitch.position.set(.082*scale,(main?axis:.198)*scale,paired?(sister?spacing:-spacing):0);
+      else pitch.position.set((ship?.153:.082)*scale,(main?axis:.198)*scale,paired?(sister?spacing:-spacing):0);
       if(sister){
         // The common saddle turns with the lead weapon. Traverse the
         // second gun about its own trunnion, without orbiting the saddle.
