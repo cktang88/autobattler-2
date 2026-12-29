@@ -1,20 +1,29 @@
 import type {Tooling} from './platforms.ts'
-import type {Frame,Point,Surface} from './hulls.ts'
+import type {Point,Surface} from './hulls.ts'
 
 // Flight decks, field carriages and siege machinery. Local +X is the bow.
 export function expedition(h:Tooling,id:string,far:boolean) {
   const {loft,disc,grille,block,shell}=h
   const sides=[-1,1], n=far?12:32
   function fan(x:number,z:number,y:number,r:number,s:number) {
-    disc('steel',x,y-.09,z,r,.085,n,s)
-    disc('armor',x,y-.048,z,r*1.02,.054,n,s)
-    disc('trim',x,y+.006,z,r*.87,.007,n,s)
-    disc('recess',x,y+.013,z,r*.83,.004,n,s)
-    disc('steel',x,y+.017,z,r*.23,.019,n,s)
-    disc('armor',x,y+.035,z,r*.18,.009,n,s)
+    // The carrier's game footprint is broader than long. Keep the ducts round.
+    const rz=id==='carrier'?r*3/5.8:r
+    function course(tag:Surface,bottom:number,top:number,k:number){
+      const section=(dy:number):Point[]=>Array.from({length:n},(_,i)=>{
+        const a=i*Math.PI*2/n
+        return [x+r*k*Math.sin(a),y+dy,z+rz*k*Math.cos(a)]
+      })
+      shell(tag,[section(bottom),section(top)],s)
+    }
+    course('steel',-.09,-.005,1)
+    course('armor',-.048,.006,1.02)
+    course('trim',.006,.013,.87)
+    course('recess',.013,.017,.83)
+    course('steel',.017,.036,.23)
+    course('armor',.035,.044,.18)
     if(far)return
     for(let j=0;j<12;j++){
-      const ring=(d:number,a:number,t:number):Point=>[x+r*d*Math.cos(a+j*Math.PI/6),y+t,z+r*d*Math.sin(a+j*Math.PI/6)]
+      const ring=(d:number,a:number,t:number):Point=>[x+r*d*Math.cos(a+j*Math.PI/6),y+t,z+rz*d*Math.sin(a+j*Math.PI/6)]
       shell('steel',[[ring(.2,0,.018),ring(.2,.27,.027),ring(.2,.25,.029),ring(.2,-.05,.02)],
         [ring(.81,.09,.018),ring(.81,.33,.027),ring(.81,.32,.03),ring(.81,.08,.021)]],s)
     }
@@ -129,7 +138,7 @@ function capital(h:Tooling,id:string,far:boolean,
         block('recess',.128,.138,.253,.837,.005,.139,s)
         for(const x of [-.393,.396]){
           block('armor',x,-.027,.39,.272,.148,.146,s,.4)
-          fan(x,.434,.151,.097,s)
+          fan(x,.418,.151,.14,s)
           block('team',x,.031,.464,.191,.035,.013,s)
         }
         for(const x of [-.217,-.069,.079,.227,.375,.513]){
@@ -194,6 +203,8 @@ function capital(h:Tooling,id:string,far:boolean,
         loft('armor',[[-.546,.037,.341,.198,.212],[-.451,.058,.353,.216,.228],[-.327,.079,.221,.087,.19]],s)
         loft('steel',[[-.396,.181,.264,.037,.217],[-.096,.154,.202,.021,.156]],s)
         disc('trim',-.378,.237,.174,.018,.214,n,s,true)
+        loft('steel',[[-.49,.219,.447,.044,.258],[-.423,.221,.45,.042,.241],[-.167,.135,.21,.029,.185]],s)
+        loft('armor',[[-.531,.202,.366,.051,.349],[-.455,.186,.469,.043,.258],[-.393,.153,.382,.044,.24]],s)
         optic(.671,.06,.252,s)
         grille(.354,.16,.264,.095,.083,s)
         grille(-.187,.183,.301,.112,.063,s)
@@ -217,6 +228,11 @@ function capital(h:Tooling,id:string,far:boolean,
           shell('team',[ring(.31,.11),ring(.328,.104)],s)
           disc('steel',x,.499,z,.094,.016,n,s)
           disc('recess',x,.515,z,.081,.002,n,s)
+          disc('steel',x,.517,z,.021,.011,n,s)
+          if(!far)for(let i=-4;i<=4;i++){
+            const d=i*.016
+            block('trim',x,.518,z+d,2*Math.sqrt(.08**2-d**2),.004,.003,s)
+          }
           if(!far)for(const [y,r] of [[.266,.131],[.39,.089],[.474,.087]])disc('steel',x,y,z,r,.005,n,s)
         }
         grille(-.016,.222,.353,.082,.136,s)

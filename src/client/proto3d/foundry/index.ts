@@ -176,6 +176,30 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
     }
     // Park the mortar on its arc. Live aim takes over this same pitch joint.
     if(!plane&&mod.id==='mortar')pitch.rotation.z=.56;
+    if(main && !paired && ch.id==='monolith' && mod.id==='stormtower'){
+      // A vertical discharge column conducts through its crown. Its locator
+      // remains on the turntable even as the targeting system changes pitch.
+      const tower=new T.Group()
+      function drum(tag:string,y:number,r:number,h:number,x=0,z=0) {
+        const part=new T.Mesh(new T.CylinderGeometry(r,r,h,far?8:20))
+        part.position.set(x,y,z);part.name=tag;tower.add(part)
+      }
+      drum('steel',.275,.178,.21)
+      drum('armor',.38,.135,.07)
+      drum('glass',.665,.082,.55)
+      for(let j=0;j<6;j++){
+        const a=j*Math.PI/3,x=Math.cos(a),z=Math.sin(a)
+        drum('steel',.672,.023,.59,.123*x,.123*z)
+        drum('light',.673,.012,.49,.092*x,.092*z)
+      }
+      for(const y of [.42,.915,.97])drum('trim',y,.146,.033)
+      drum('steel',1,.104,.062)
+      drum('light',1.05,.047,.04)
+      bake(index+'receiver',tower,yaw,scale,scale,scale)
+      const tip=new T.Object3D();tip.position.y=1.07*scale;yaw.add(tip);t.muzzles.push(tip)
+      t.tris=tris-start
+      continue
+    }
     const gun=buildGun(mod.id,seed,far);
     // Keep transforms in world units for the recoil spring. Bake only the
     // rigid meshes, leaving all muzzle locators attached to the right joint.
