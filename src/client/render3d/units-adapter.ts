@@ -649,7 +649,12 @@ export class Rig {
       if (order) {
         const parent=n.parent===0 ? rm : tpl.nodes[n.parent].dyn
           ? this.objs[n.parent]!.matrixWorld : _m.multiplyMatrices(rm,tpl.nodes[n.parent].rel);
-        layGun(order.gun,parent,order.point,order.tube,order.arc);
+        const { gun, point, tube, arc } = order;
+        // The instanced rig flattens the hierarchy. Use its template to
+        // distinguish spinning tubes from a separate rotating mechanism.
+        const source = tpl.unit.turrets[tpl.turretNodes.get(i)!];
+        const rotates = gun.spin && source.muzzles[tube % source.muzzles.length].parent === source.spin;
+        layGun(gun, parent, point, tube, arc, rotates ? gun.spin : undefined);
       }
       if (n.live && !n.manual) o.updateMatrix();
       else if (n.live) { /* matrix copied in animate() */ }
