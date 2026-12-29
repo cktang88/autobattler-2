@@ -69,6 +69,8 @@ export const RAMPS = {
   exhaust: [2.2, 1.2, 0.35, 0.9, 1.4, 0.45, 0.08, 0.6, 0.4, 0.08, 0.02, 0],
   /** missile contrail: thin white */
   contrail: [0.92, 0.92, 0.9, 0.55, 0.86, 0.86, 0.85, 0.36, 0.8, 0.8, 0.8, 0],
+  /** Windborne flakes from burning fuel. Cool through red before disintegrating. */
+  cinder: [4.1, 1.15, .15, .95, 3.3, .41, .035, .82, .54, .035, .004, 0],
   /** napalm / incendiary: sticky deep orange + dark smoke */
   ember: [4.2, 2.2, 0.4, 1, 3.2, 1.0, 0.08, 0.95, 0.7, 0.15, 0, 0],
   molten: [3.2, 2.0, 0.8, 1, 2.4, 0.9, 0.15, 0.9, 0.8, 0.15, 0.02, 0],
@@ -1993,7 +1995,16 @@ export class Fx3D {
         this.windZ * .86 - roll, R(1.7, 2.45) + .49 * s, s * .47, .55 + s * 2.55,
         R(-.67, .67), .26, .11, pf, RAMPS.sootColumn);
     }
-    if (Math.random() < 0.12) this.add.emit(px, py + 0.2, pz, R(-0.6, 0.6), R(1.2, 2.8), R(-0.6, 0.6), R(0.5, 1), 0.04, 0.02, 0, 0.6, 0.6, 3, RAMPS.ember, this.hdr);
+    // The heavier flakes peel out of a thermal together, spread in the wind
+    // and lose lift. Share the ballistic spark batch and its shutter trails.
+    if (Math.random() < .12) {
+      const count = this.nearField(x, z) ? 4 : 1;
+      const lift = R(1.3, 2.5);
+      for (let i = 0; i < count; i++) {
+        this.add.emit(px, py + .2, pz, this.windX * 3 + R(-.66, .66), lift * R(.72, 1.32),
+          this.windZ * 3 + R(-.66, .66), R(.73, 1.64), R(.031, .052), .013, 0, .38, -.96, 3, RAMPS.cinder, this.hdr);
+      }
+    }
   }
 
   /** a flamethrower jet particle at `prog` 0..1 of its reach: white-yellow and tight at the nozzle, billowing orange
@@ -2017,6 +2028,12 @@ export class Fx3D {
     }
   }
 
+  private nearField(x: number, z: number): boolean {
+    // Skip fine spray once its smallest fragments would be subpixel.
+    const d2 = (x - this.eye.x) ** 2 + (z - this.eye.z) ** 2 + this.eye.y ** 2;
+    return d2 * fxView.uPxK.value ** 2 < .015 ** 2;
+  }
+
   /** One wisp of travel dust kicked up behind a heavy ground unit (call at a rate set by size and speed): low, sandy,
    *  translucent, drifting back along the path and gone in well under a second. (bx, bz) = backward unit vector,
    *  S = hull size, k = 0..1 how fast it moves. */
@@ -2025,6 +2042,15 @@ export class Fx3D {
     if (k > 0.16 && Math.random() < 0.28) {
       this.wake.add(x, 0.13, z, this.time, -(0.38 + 0.17 * S) * (0.7 + 0.53 * k),
         bx * k * 0.64, bz * k * 0.64, R(1.64, 2.9));
+    }
+    // A tread sheds a short fan of clods and fines together. The clods
+    // fall back through the wind-driven layer instead of drifting with it.
+    if (k > .25 && this.nearField(x, z) && Math.random() < .34 * k) {
+      const side = R(-1.2, 1.2), throwSpeed = R(.8, 1.7) * k;
+      const vx = bx * throwSpeed - bz * side, vz = bz * throwSpeed + bx * side;
+      this.debris.add(x, .07, z, vx, R(.9, 2), vz, R(.023, .046), this.dirtRgb);
+      this.alpha.emit(x, .07, z, vx * .72, R(.44, .82), vz * .72, R(.25, .48),
+        .055, .18 + .08 * k, 0, 1.7, -2.6, 7, this.dirt);
     }
     const sp = R(0.3, 0.8) * (0.5 + k);
     this.alpha.emit(x, R(0.05, 0.15), z, bx * sp + R(-0.15, 0.15), R(0.08, 0.3), bz * sp + R(-0.15, 0.15), R(0.6, 1.0),
@@ -2648,7 +2674,15 @@ export class Fx3D {
     // Twin pressure lobes race outward along the ground. Keep a clear path down the
     // centreline for the tracer and let the wind carry the slower dust back across it.
     const n = this.lodN(2 + Math.round(s * 3));
+    const close = this.nearField(x, z);
     for (let sign = -1; sign <= 1; sign += 2) {
+      if (close) {
+        // A broad, slower sheet persists under each brake jet after the
+        // pressure front passes. No new draw call or per-frame CPU work.
+        const lateral = sign * s * R(.9, 1.4);
+        this.wake.add(x, .08, z, this.time, -s * R(.85, 1.15),
+          nx * s * .4 - nz * lateral, nz * s * .4 + nx * lateral, R(1.04, 1.55));
+      }
       for (let i = 0; i < n; i++) {
         const a = (i + R(0.24, 0.76)) / n * 1.91 + 0.22;
         const c = Math.cos(a), sn = sign * Math.sin(a);

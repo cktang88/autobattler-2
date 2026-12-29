@@ -79,13 +79,20 @@ const plumeVertex = /* glsl */ `
     vec4 view = modelViewMatrix * vec4(center, 1.0);
     p = position.xy * 2.0;
     vec2 draft = (viewMatrix * vec4(wind.x, 0.0, wind.y, 0.0)).xy;
-    vec2 span = p * vec2(1.0, mix(0.54, 0.96, soot)) + draft * p.y * 0.32;
+    // A dust sheet is low and broad edge-on, almost round from above.
+    // Keep a rising plume upright; shear its cap with the prevailing wind.
+    float overhead = abs(viewMatrix[1][2]);
+    float aspect = mix(0.34 + 0.62 * overhead, 0.96, soot);
+    vec2 span = p * vec2(1.0, aspect) + draft * p.y * (0.19 + 0.13 * soot);
     float radius = size * (0.36 + 0.5 * push + 0.79 * age);
     view.xy += span * radius;
     float height = center.y + radius * (viewMatrix[1][0] * span.x + viewMatrix[1][1] * span.y);
     float fade = smoothstep(0.0, 0.14, age) * (1.0 - smoothstep(0.21, 1.0, age));
-    opacity = fade * smoothstep(0.0, 0.29 * radius, height) * mix(0.18, 0.49, soot);
-    tint = mix(soil * 0.72 + vec3(0.18), vec3(0.047, 0.042, 0.038), soot);
+    // Long optical path at grazing angles, sparse enough to read units
+    // through the same cloud from a tactical camera.
+    opacity = fade * smoothstep(0.0, 0.22 * radius, height)
+            * mix(mix(0.39, 0.14, overhead), mix(0.65, 0.45, overhead), soot);
+    tint = mix(soil * 0.57 + vec3(0.19, 0.155, 0.123), vec3(0.037, 0.034, 0.032), soot);
     gl_Position = projectionMatrix * view;
   }
 `;
@@ -96,16 +103,21 @@ const plumeFragment = /* glsl */ `
     vec2 q = p * 0.61 + seed * 6.2 - age * vec2(0.22, 0.43);
     float swirl = texture2D(noiseMap, q).r;
     float detail = texture2D(noiseMap, q * 2.8 + swirl * 0.52).r;
-    float mass = swirl + 0.53 * detail;
-    float coverage = (1.0 - smoothstep(0.04, 0.94, dot(p, p))) * smoothstep(0.26, 1.16, mass);
+    // Erode the contour first so the cloud separates into rolling pockets.
+    float mass = swirl + 0.63 * detail;
+    float envelope = 1.0 - smoothstep(0.04, 0.98, dot(p, p));
+    float coverage = envelope * smoothstep(0.83 - 0.53 * envelope, 1.19, mass);
     float a = coverage * opacity;
     if (a < 0.004) discard;
     vec3 sunV = mat3(viewMatrix) * sun;
-    float light = max(0.0, dot(sunV.xy, p) + 0.47 + detail * 0.37);
-    vec3 rgb = tint * (0.72 + light * 0.78 - coverage * 0.39);
-    // Backscatter from the fire below fades as the cap climbs away.
-    float backlight = (1.0 - smoothstep(0.0, 0.36, age)) * clamp(0.58 - p.y + detail * 0.4, 0.0, 1.0);
-    rgb += vec3(0.39, 0.077, 0.009) * soot * backlight;
+    float light = clamp(dot(sunV.xy, p) + 0.31 + detail * 0.42, 0.0, 1.0);
+    float rim = light * light * (1.0 - coverage);
+    vec3 rgb = tint * (0.49 + light * 0.84 - coverage * 0.36);
+    rgb += vec3(.52, .45, .37) * rim * (1.0 - 0.46 * soot);
+    // Heat concentrates in the gaps at the base and dies before the soot.
+    float backlight = (1.0 - smoothstep(0.0, 0.45, age))
+                    * smoothstep(0.03, 0.95, 0.37 - p.y + detail - 0.51 * swirl);
+    rgb += vec3(0.69, 0.115, 0.011) * soot * backlight;
     gl_FragColor = vec4(rgb, a);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
