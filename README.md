@@ -14,6 +14,14 @@ Choose **3D** under **Settings → Battlefield art** and select the **Thunderhea
 
 Foundry is the default 3D vehicle set. Use `?foundry=1` or `?foundry=0` to compare vehicle sets without changing your saved preference.
 
+## Sea Bastion battle and model review
+
+[566-unit battle recordings and measurements](docs/concepts/formation-review.md) · [Wall-clock capture](docs/concepts/live-drill.mp4) · [Consecutive simulation steps](docs/concepts/step-drill.mp4)
+
+[![Bastion and Peregrine in close and overhead battlefield views](docs/concepts/fork-playable.jpg)](docs/concepts/fork-playable.jpg)
+
+[Compare the design study](docs/concepts/fork-study.png) · [Line and siege armor](docs/concepts/detail-line.jpg) · [Capital vehicles and walkers](docs/concepts/detail-capital.jpg)
+
 ## Chassis in motion
 
 [Watch the 41-chassis drill (MP4)](docs/concepts/motion.mp4) · [Jump to a chassis by timestamp](docs/concepts/motion.md)

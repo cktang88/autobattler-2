@@ -1,0 +1,31 @@
+# Sea Bastion formation review
+
+[Wall-clock recording](live-drill.mp4) · [Consecutive simulation steps](step-drill.mp4) · [Vehicle comparisons](#vehicle-comparisons)
+
+Both runs start with a 566-unit matchup including escorts, aircraft, artillery and heavy armor. There are 561 survivors at the first camera position. The camera looks down at the formations at 1.18×, moves to 3.5× and finishes at 10×. The wall-clock capture predates the last Warhulk rear armor pass. The close section of the step capture was rerendered after the rear armor and muzzle timing changes.
+
+## What the recordings measure
+
+The [wall-clock capture](live-drill.mp4) advances the simulation against elapsed time. It holds each rendered frame until the next capture and skips no waiting time. The encoder repeats frames to preserve timing. Chromium used Mesa llvmpipe software rendering at 640 × 360 with synchronous JPEG readback. The run produced 17 distinct frames in 18.12 seconds, or **0.88 captured FPS**. The first pass produced 8 in 20.07 seconds, or **0.35 captured FPS**. Neither run is smooth. These timings include capture overhead and can vary with CPU contention.
+
+| View | Initial median triangles | Revised median triangles | Initial median capture time | Revised median capture time |
+| --- | ---: | ---: | ---: | ---: |
+| 1.18× | 2,975,037 | 1,428,138 | 3,065 ms | 1,630 ms |
+| 3.5× | 2,807,258 | 912,542 | 2,339 ms | 783 ms |
+| 10× | 4,235,565 | 1,003,466 | 3,052 ms | 905 ms |
+
+The two runs use seed 5, identical armies, a camera aimed at field coordinates (48, 46) and zoom changes at six and twelve seconds. Each side uses twelve groups per selected starter, except for one Gargantua and eighteen Missile Spires. Recording starts after 265 simulation ticks. Frames land at different simulation ticks. Automatic quality now responds to repeated stalls. The counts include the resulting change in render passes, with fewer shadows and effects under load. A hardware GPU benchmark is still needed.
+
+The [step capture](step-drill.mp4) renders one frame per simulation tick for 96 ticks at quality level 2. Each camera gets 32 consecutive frames. Playback at 20 Hz shows intended motion, projectile continuity and recoil. This clip was rendered offline.
+
+## Vehicle comparisons
+
+[Original design study](fork-study.png) · [In-game close and overhead views](fork-playable.jpg)
+
+Bastion carries two long ion rails over an open center channel. Its rear drums replace the crane in the study. Peregrine carries a rotating projector ahead of the observation dome between its two forward hulls.
+
+[![Bastion and Peregrine on Sea Bastion](fork-playable.jpg)](fork-playable.jpg)
+
+[Line and siege armor](detail-line.jpg) shows Warden, Longarm, Siege Platform, Warhulk and Monolith Hull. Warhulk is shown from behind to expose the cooling and service housings.
+
+[Capital vehicles and walkers](detail-capital.jpg) shows Sky Carrier, Lance Dreadnought, Superfortress, Titan, Bunker Crawler and Warlord.
