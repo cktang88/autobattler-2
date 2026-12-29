@@ -71,32 +71,38 @@ export function heavyMantle(hull:T.Group,id:string,far:boolean){
       ram('heat',[364,-40,281],[368,-40,281],11)
       pipe([[-160,116,521],[-84,89,586],[43,97,579],[134,128,533]],9)
     }else{
-      // Shoulder gearbox behind an arch of spaced armour. The outer shell
-      // is swept back in plan, with a separate overlapping collar.
-      ram('steel',[0,134,184],[0,134,426],86)
-      ram('recess',[0,134,316],[0,134,397],101)
-      ram('armor',[0,134,342],[0,134,362],106)
-      ram('trim',[0,134,383],[0,134,394],98)
-      casting('steel',[-21,21,185,488,27],[98,-127,199,442,80],[191,-211,169,403,74],[233,-165,91,358,68])
-      casting('armor',[172,-218,164,391,79],[225,-168,168,375,90],[246,-147,138,351,77],[251,-105,108,342,63])
-      casting('armor',[116,34,254,368,38],[141,-18,254,372,55],[208,-57,196,342,66],[222,-24,166,341,58])
-      casting('armor',[-46,-34,165,547,31],[-23,-51,197,551,43],[102,-188,262,489,54],[163,-226,203,442,51],[179,-185,145,413,41])
-      casting('steel',[-41,-43,153,559,28],[91,-187,257,504,45],[118,-211,233,484,38])
-      casting('team',[-36,19,68,569,27],[83,-16,39,518,37],[121,-44,11,496,35])
-      casting('armor',[-48,136,174,551,27],[-22,143,204,554,45],[92,208,274,494,54],[113,201,257,484,52])
-      casting('recess',[41,198,271,499,26],[88,212,272,487,28])
-      ram('steel',[207,72,488],[274,72,488],24)
-      ram('glass',[274,72,488],[279,72,488],19)
-      ram('heat',[279,72,488],[281,72,488],10)
-      plate('recess',[-38,247,383],114,12,47)
-      if(!far){
-        for(let j=0;j<7;j++)plate('steel',[-83+j*15,259,383],8,10,43).rotation.z=-.32
-        for(const x of [-66,82,164]){
-          ram('steel',[x,-16,594],[x-58,92,541],6)
-          ram('trim',[x,-16,586],[x,-16,599],6,6,6)
+      // Exposed gearbox under three overhanging leaves stepped outwards
+      // from the gun plate. The two pierced ribs follow the outer rake.
+      ram('steel',[0,144,97],[0,144,313],62)
+      ram('recess',[0,144,119],[0,144,169],78)
+      ram('trim',[0,144,144],[0,144,153],80)
+      ram('steel',[26,146,253],[76,113,378],76,51)
+      ram('recess',[26,148,266],[32,143,282],77)
+      casting('steel',[59,-88,117,337,32],[104,-119,175,314,88],[186,-138,135,306,78],[219,-118,83,295,51])
+      casting('armor',[146,83,215,218,31],[171,41,237,226,56],[236,22,146,254,54],[266,-34,81,251,44])
+      casting('steel',[11,34,169,444,36],[72,-75,177,404,63],[109,-118,146,383,62])
+      casting('armor',[-16,88,184,488,11],[26,15,196,467,24],[72,-94,214,431,34],[108,-121,166,406,36],[126,-114,111,393,28])
+      // Each upper strip bends over its own crest with a short return lip.
+      for(let i=0;i<3;i++){
+        const x=158-i*98,y=7-i*6,z=3-i*7
+        casting('steel',[58+y,x-51,x+63,446+z,12],[123+y,x-65,x+51,406+z,32],[181+y,x-72,x+43,364+z,43],[197+y,x-67,x+19,342+z,44])
+        casting('armor',[69+y,x-49,x+62,455+z,9],[123+y,x-59,x+47,427+z,18],[171+y,x-63,x+44,391+z,22],[221+y,x-75,x+33,321+z,43],[236+y,x-61,x+17,305+z,33])
+        if(i===1)casting('team',[104+y,x-16,x+9,451+z,6],[129+y,x-17,x+8,444+z,5],[176+y,x-19,x+6,406+z,5],[225+y,x-26,x-1,353+z,7],[235+y,x-26,x-1,336+z,6])
+        if(!far)for(const dx of [-32,27]){
+          ram('steel',[x+dx,113+y,424+z],[x+dx,125+y,448+z],6,5,6)
+          ram('steel',[x+dx-16,187+y,359+z],[x+dx-16,198+y,381+z],5,5,6)
         }
-        pipe([[-148,104,314],[-188,41,357],[-69,28,394],[-26,91,388]],12)
-        pipe([[-169,126,295],[-196,18,281],[14,20,319],[52,74,332]],8)
+      }
+      if(!far){
+        ram('steel',[-239,167,107],[-239,167,191],23)
+        ram('steel',[-242,149,83],[-242,258,83],18)
+        for(const x of [-101,-44]){
+          ram('steel',[x,139,22],[x,167,175],21)
+          ram('trim',[x,149,77],[x,153,96],23,23,10)
+        }
+        pipe([[-374,228,147],[-357,234,94],[-259,246,61],[-168,223,91],[-64,176,133]],12)
+        pipe([[-148,147,251],[-188,76,257],[-69,62,294],[-26,91,288]],11)
+        pipe([[-169,126,195],[-196,51,181],[14,61,219],[52,74,232]],8)
       }
     }
   }
@@ -107,16 +113,16 @@ export function heavyMantle(hull:T.Group,id:string,far:boolean){
 export function heavyLegs(titan:boolean,far:boolean){
   const base=new T.Group()
   for(const side of [-1,1]){
-    const s=side, stance=titan?239:285, upper=mill(base,far,s)
+    const s=side, stance=titan?239:183, upper=mill(base,far,s)
     const limb=new T.Group()
     limb.name='limb'
     limb.position.z=s*stance*.001
-    limb.rotation.y=-s*(titan?.052:.125)
+    limb.rotation.y=-s*(titan?.052:.032)
     base.add(limb)
     const {casting,ram,plate,pipe}=mill(limb,far,s)
-    const step=s*(titan?49:21)
-    const kx=titan?137+step*.3:-154+step*.37, ky=titan?-291:-217, kz=titan?74:47
-    const ax=titan?-52+step:206+step, ay=titan?-678:-503, az=titan?119:74
+    const step=s*(titan?49:16)
+    const kx=titan?137+step*.3:-297+step*.37, ky=titan?-291:-152, kz=titan?74:107
+    const ax=titan?-52+step:-451+step, ay=titan?-678:-436, az=titan?119:204
     const sole=ay-(titan?113:109)
     const hip:P=[0,0,0],knee:P=[kx,ky,kz],ankle:P=[ax,ay,az]
     function at(a:P,b:P,t:number,dx=0,dz=0):P{
@@ -180,25 +186,25 @@ export function heavyLegs(titan:boolean,far:boolean){
       }
       pipe([[-62,28,42],[-164,-54,72],[kx-161,ky+61,kz+92],[kx-46,ky,kz+78]],11)
     }else{
-      // An open return linkage gives the lighter frame a pronounced hock.
-      casting('steel',[ky+37,kx-46,kx+58,44,64],[-82,-129,56,39,84],[-28,-84,68,9,79])
-      casting('armor',[ky+73,kx-34,kx+68,41,58],[-131,-163,26,62,94],[-51,-126,75,31,98],[-17,-59,67,14,71])
-      casting('armor',[ky-58,kx-56,kx+17,kz,44],[ky-11,kx-96,kx+28,kz,81],[ky+79,kx-77,kx+26,kz,62])
-      casting('team',[-121,-91,-32,144,9],[-106,-86,-29,142,9])
-      actuator([kx+71,ky+51,kz],[ax+72,ay+25,az],26)
+      // Armoured upper thigh slopes aft. Two links leave a through-slot
+      // for the shin jack and a clear gap between the heel and the hock.
+      casting('steel',[ky-29,kx-16,kx+67,107,52],[ky+41,kx-42,kx+155,85,66],[-28,-238,64,44,83],[44,-167,82,17,69])
+      casting('armor',[ky+28,kx-11,kx+114,104,57],[-66,-292,-27,72,88],[13,-218,87,38,96],[64,-169,86,14,83],[89,-143,41,11,52])
+      casting('armor',[-139,-178,-68,139,36],[-74,-221,22,126,46],[7,-182,83,103,42],[46,-139,51,84,29])
+      casting('armor',[-183,-69,36,93,21],[-98,-93,86,83,54],[-29,-138,136,64,67],[27,-117,116,58,52],[61,-76,61,43,41])
+      casting('steel',[-118,61,77,86,35],[-46,103,144,65,53],[8,86,133,61,48])
+      actuator([kx+71,ky+51,kz],[ax+72,ay+25,az],24)
       for(const dir of [-1,1]){
-        const z=dir*61
-        actuator(at(knee,ankle,.104,32,z),at(knee,ankle,.921,44,z),21)
-        ram('steel',at(knee,ankle,.067,-23,z),at(knee,ankle,.86,-37,z),19)
+        const z=dir*64
+        actuator(at(knee,ankle,.085,15,z),at(knee,ankle,.921,31,z),20)
+        ram('steel',at(knee,ankle,.067,-27,z),at(knee,ankle,.86,-35,z),15)
       }
-      casting('armor',[-72,-132,57,4,71],[-11,-119,129,0,85],[69,-71,135,0,85],[98,-48,86,0,69])
-      casting('steel',[-57,72,91,0,42],[58,114,144,0,59])
-      casting('steel',[ay+22,ax-27,ax+84,az,62],[ay+79,ax-59,ax+92,az-9,73],[ay+149,ax-94,ax+15,az-21,62])
-      casting('armor',[ay+28,ax+31,ax+101,az,46],[ay+88,ax+7,ax+98,az-9,62],[ay+124,ax-14,ax+59,az-21,47])
-      pipe([[31,-7,61],[81,-112,124],[kx+67,ky-3,kz+98],[ax+47,ay+31,az+72]],9)
+      casting('steel',[ay+22,ax-57,ax+65,az,62],[ay+79,ax-13,ax+117,az-18,73],[ay+124,ax+44,ax+146,az-29,49])
+      casting('armor',[ay+28,ax-62,ax+49,az,46],[ay+71,ax-49,ax+58,az-9,62],[ay+118,ax+17,ax+81,az-25,47])
+      pipe([[-81,-7,61],[-134,-112,131],[kx+67,ky-3,kz+98],[ax+47,ay+31,az+72]],9)
     }
     // The heel and splayed toes each have an independent rubber contact pad.
-    const heel=titan?156:189
+    const heel=titan?156:117
     casting('rubber',[sole,ax-heel,ax+56,az,96],[sole+21,ax-heel-7,ax+65,az,99])
     casting('steel',[sole+21,ax-heel-8,ax+72,az,99],[sole+49,ax-heel,ax+91,az,107],[ay+6,ax-73,ax+81,az,88])
     casting('armor',[sole+36,ax-heel,ax-57,az,93],[sole+61,ax-heel+8,ax-45,az,99],[ay+29,ax-75,ax-36,az,65])
