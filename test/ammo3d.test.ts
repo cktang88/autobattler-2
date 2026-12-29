@@ -327,6 +327,45 @@ test('Foundry reloads, muzzle positions and far geometry survive instancing', as
     assert.ok(hull.index!.array.every(i=>i<vertices));
     assert.equal(hull.attributes.stamping.normalized,true);
     for(const attr of Object.values(hull.attributes))assert.equal(attr.count,vertices);
+
+    // A single type can stretch from the camera into the back ranks.
+    // Each distance must keep its own instance stream and vertex buffers.
+    const near=layer.acquire(design,0), tiny=layer.acquire(design,0);
+    near.update(0);
+    tiny.update(0);
+    layer.submit(near,'normal',false);
+    layer.submit(rig,'normal',true);
+    layer.submit(tiny,'normal','formation');
+    layer.flush();
+    assert.ok(rig.tpl.formation);
+    assert.ok(rig.tpl.formation.reduce((n,g)=>n+tris(g),0)<low*.75);
+    assert.equal(rig.tpl.lo.reduce((n,g)=>n+tris(g),0),low);
+    const j=rig.tpl.meshes.findIndex(m=>m.name==='hull');
+    for (const geometry of [rig.tpl.meshes[j].geometry, hull, rig.tpl.formation[j]]) {
+      const batch=layer.group.children.find(o=>o instanceof THREE.InstancedMesh && o.geometry===geometry);
+      assert.ok(batch instanceof THREE.InstancedMesh);
+      assert.equal(batch.count,1);
+      assert.equal(geometry.attributes.stamping.normalized,true);
+    }
+    // Cull offscreen pivots only if all moving parts have left the view.
+    const camera=new THREE.OrthographicCamera(-5,5,5,-5,.01,100);
+    camera.position.z=25;
+    camera.updateMatrixWorld();
+    near.root.position.x=50;
+    near.update(0);
+    tiny.root.position.x=5.01;
+    tiny.update(0);
+    for(const r of [near,tiny,rig]) layer.submit(r,'normal','formation');
+    layer.flush(camera);
+    const formation=layer.group.children.find(o=>o instanceof THREE.InstancedMesh && o.geometry===rig.tpl.formation![j]);
+    assert.ok(formation instanceof THREE.InstancedMesh);
+    assert.equal(formation.count,2);
+    const transform=new THREE.Matrix4();
+    formation.getMatrixAt(0,transform);
+    assert.ok(transform.elements[12]>4);
+    layer.submit(near,'normal','formation');
+    layer.flush(camera);
+    assert.equal(formation.count,0);
   } finally {
     layer.dispose();
     mode.setFoundryEnabled(previous);

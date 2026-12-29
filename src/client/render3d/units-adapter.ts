@@ -210,6 +210,8 @@ interface Template {
   pool: (Pool | undefined)[];
   /** Derived lazily from the assembled, painted meshes. null keeps full detail. */
   lo?: THREE.BufferGeometry[] | null;
+  /** Second reduction used only when an entire vehicle fits in a few dozen pixels. */
+  formation?: THREE.BufferGeometry[];
   design: Design;
   team: 0 | 1;
 }
@@ -224,23 +226,30 @@ function visualScale(u:Unit3D) {
 // This mesh belongs exclusively to the distant template. Simplify indices
 // in place so the retained vertices still address their original alloy,
 // normal and paint attributes. Never simplify across moving part boundaries.
-function reduceDistantSection(g: THREE.BufferGeometry, size: number) {
+function reduceDistantSection(g: THREE.BufferGeometry, size: number, formation = false) {
   const index = g.index;
   if (!index || index.count < 240 || !g.attributes.alloy) return g;
   // At formation scale, a scout can cover just 8–20 pixels. Spend
   // triangles on its outline instead of subpixel hoses and latch details.
   // Limit the relative error more tightly on wide capital decks.
   const small = size <= 2;
+  // Formation draws start from the already reduced mesh. Leave small
+  // sights, muzzles and cutters intact and preserve their moving nodes.
+  const fraction = formation ? .17 : small ? .096 : .213;
+  const error = formation ? .053 : small ? .025 : .014;
   const [reduced] = MeshoptSimplifier.simplify(
     Uint32Array.from(index.array), g.attributes.position.array as Float32Array, 3,
-    3 * Math.max(24, Math.floor(index.count * (small ? .032 : .071))), small ? .025 : .014, ['Permissive', 'Prune'],
+    3 * Math.max(formation ? 16 : 24, Math.floor(index.count / 3 * fraction)), error, ['Permissive', 'Prune'],
   );
   if (!reduced.length || reduced.length >= index.count) return g;
+  // The other distance bands still own the source geometry.
+  const attributes = g.attributes;
+  if (formation) g = new THREE.BufferGeometry();
   // The simplifier leaves holes in each stream. Pack the surviving
   // vertices in first-use order before Three uploads the distant rig.
   // compactMesh rewrites reduced, so all streams must share this remap.
   const [remap,count] = MeshoptSimplifier.compactMesh(reduced);
-  for (const [key,attr] of Object.entries(g.attributes)) {
+  for (const [key,attr] of Object.entries(attributes)) {
     const {array,itemSize,normalized}=attr;
     const packed=array.slice(0,count*itemSize);
     for (let i=0;i<remap.length;i++) {
@@ -276,6 +285,7 @@ function buildLo(t: Template): void {
 
 const _m = new THREE.Matrix4();
 const _m2 = new THREE.Matrix4();
+const _view = new THREE.Frustum(), _bound = new THREE.Sphere();
 const _tmpV = new THREE.Vector3();
 const _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _s = new THREE.Vector3(), _eu = new THREE.Euler();
 
@@ -310,6 +320,7 @@ export class Rig {
   tr = 1; tg = 1; tb = 1;
   /** true for rigs that never move again (wrecks): transforms are not recomputed */
   frozen = false;
+  inFormation = false;
   private settle = 2;
   /** walkers: odometer signed along the stride axis (runs back while reversing), its current sign, and how long the
    *  walk is held through a stop-start */
@@ -655,11 +666,18 @@ class Pool {
   /** drawing the template's far-view geometry */
   private far = false;
   detailOverride?: boolean;
+  formation = false;
   constructor(tpl: Template, look: Look, group: THREE.Group) { this.tpl = tpl; this.look = look; this.group = group; }
+
+  private distantGeometry() {
+    const t=this.tpl;
+    if (!this.formation || !t.lo) return t.lo;
+    return t.formation ??= t.lo.map(g=>reduceDistantSection(g,t.unit.S,true));
+  }
 
   /** switch between the full and the far-view geometry (only once the template's low build exists) */
   setFar(on: boolean): void {
-    const lo = this.tpl.lo;
+    const lo = on ? this.distantGeometry() : undefined;
     const want = on && !!lo;
     if (want === this.far) return;
     this.far = want;
@@ -703,7 +721,7 @@ class Pool {
     this.tpl.meshes.forEach((src, j) => {
       if (this.look !== 'normal' && this.tpl.isBlob[j]) { this.meshes.push(null as unknown as THREE.InstancedMesh); return; }
       const mat = this.look === 'normal' ? (src.material as THREE.Material) : this.look === 'wreck' ? wreckMat(src.material as THREE.Material) : lookMats[this.look];
-      const im = new THREE.InstancedMesh(this.far && this.tpl.lo ? this.tpl.lo[j] : src.geometry, mat, cap);
+      const im = new THREE.InstancedMesh(this.far ? this.distantGeometry()![j] : src.geometry, mat, cap);
       if(this.look==='normal' && src.geometry.attributes.drive && this.detailOverride!==true){
         // A pool owns its instance stream, even when several pools draw the
         // same template. The immutable vertex data stays shared.
@@ -736,7 +754,27 @@ class Pool {
   /** build the (empty) instanced meshes now, so their programs can be compiled ahead of first use */
   ensureBuilt(): void { if (!this.meshes.length) this.build(16); }
 
-  flush(): void {
+  // This batch may span the whole battlefield. Test each articulated part
+  // only when the pivot is outside, so turrets, rotor tips and shadows can
+  // still enter the picture before their vehicle does.
+  private intersects(r: Rig, view: THREE.Frustum): boolean {
+    if (view.containsPoint(r.root.position)) return true;
+    const lo = this.far ? this.distantGeometry() : undefined;
+    for (let j = 0; j < this.tpl.meshes.length; j++) {
+      const g = lo?.[j] ?? this.tpl.meshes[j].geometry;
+      if (!g.boundingSphere) g.computeBoundingSphere();
+      r.meshMatrix(j, _m2);
+      if (view.intersectsSphere(_bound.copy(g.boundingSphere!).applyMatrix4(_m2))) return true;
+    }
+    return false;
+  }
+
+  flush(view?: THREE.Frustum): void {
+    if (view) {
+      let kept = 0;
+      for (const r of this.rigs) if (this.intersects(r, view)) this.rigs[kept++] = r;
+      this.rigs.length = kept;
+    }
     const n = this.rigs.length;
     if (n === 0) {
       if (this.shown) { for (const m of this.meshes) if (m) { m.count = 0; m.visible = false; } this.shown = false; }
@@ -931,6 +969,7 @@ export class UnitLayer {
     const t = this.template(design, team);
     const r = this.free.get(t.key)?.pop() ?? new Rig(t);
     if (r.dirty) r.restPose();
+    r.inFormation = false;
     r.look = 'normal'; r.frozen = false; r.mv = 0; r.odo = 0; r.sodo = 0; r.driveDistance = r.driveTurn = r.steer = 0; r.way = 0; r.wodo = 0; r.wsign = 1; r.walkHold = 0; r.tr = r.tg = r.tb = 1;
     r.root.position.set(0, 0, 0); r.root.rotation.set(0, 0, 0); r.root.scale.setScalar(visualScale(t.unit)); // wrecks squash it
     return r;
@@ -948,13 +987,15 @@ export class UnitLayer {
 
   /** Keep far ranks in their own instance batch at shallow camera angles.
    *  Unspecified detail inherits setFar() at flush time, even after submission. */
-  submit(r: Rig, look: Look, far?: boolean): void {
-    const li = LOOKS.indexOf(look) + (far === undefined ? 0 : far ? 1 : 2) * LOOKS.length;
+  submit(r: Rig, look: Look, far?: boolean | 'formation'): void {
+    const formation = far === 'formation';
+    const li = LOOKS.indexOf(look) + (formation ? 3 : far === undefined ? 0 : far ? 1 : 2) * LOOKS.length;
     let p = r.tpl.pool[li];
     if (!p) {
       p = new Pool(r.tpl, look, this.group);
       p.minTier = this.shadowMin;
-      p.detailOverride = far;
+      p.formation = formation;
+      p.detailOverride = formation ? true : far;
       r.tpl.pool[li] = p;
       this.pools.set(r.tpl.key + '|' + li, p);
     }
@@ -981,7 +1022,8 @@ export class UnitLayer {
     return added;
   }
   /** write all queued instances; call once per frame after every submit() */
-  flush(): void {
+  flush(camera?: THREE.Camera): void {
+    const view = camera && _view.setFromProjectionMatrix(_m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     if (this.far || this.hasFarRanks) {
       this.hasFarRanks = false;
       // A single swarm can account for more vertices than every hero unit combined.
@@ -998,7 +1040,7 @@ export class UnitLayer {
       }
       if (next) buildLo(next);
     }
-    for (const p of this.pools.values()) { p.setFar(p.detailOverride ?? this.far); p.flush(); }
+    for (const p of this.pools.values()) { p.setFar(p.detailOverride ?? this.far); p.flush(view); }
   }
 
   /** count of instanced meshes with live instances (for diagnostics) */
@@ -1007,7 +1049,10 @@ export class UnitLayer {
   dispose(): void {
     for (const p of this.pools.values()) p.dispose();
     this.pools.clear();
-    for (const t of this.templates.values()) if (t.lo) t.lo.forEach((g, j) => { if (g !== t.meshes[j].geometry) g.dispose(); });
+    for (const t of this.templates.values()) {
+      t.formation?.forEach((g,j)=>{ if (g !== t.lo?.[j]) g.dispose(); });
+      t.lo?.forEach((g,j)=>{ if (g !== t.meshes[j].geometry) g.dispose(); });
+    }
   }
 }
 

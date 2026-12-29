@@ -960,13 +960,14 @@ export class FieldView3D implements BattleView {
     this.lastUnits = units;
     this.lodFar = this.cam.k < (this.lodFar ? LOD_NEAR_K : LOD_FAR_K);
     this.layer.setFar(this.lodFar);
-    this.layer.flush();
+    const q = this.updateQuality(units, units + this.wrecks.length);
+    this.syncCamera();
+    // Off-camera casters can still shade visible ground.
+    this.layer.flush(q.shadow ? undefined : this.camera);
     // compile the wreck / cloak twins of each design as it first shows up, off the frame (the parallel-compile
     // extension), instead of synchronously on its first death mid-fight (a visible hitch)
     // (only the unit layer, lit by the scene: compiling the whole scene again stalled software-GL browsers)
     if (this.layer.prewarm()) this.renderer.compileAsync(this.layer.group, this.camera, this.scene).catch(() => { /* lost context */ });
-    const q = this.updateQuality(units, units + this.wrecks.length);
-    this.syncCamera();
     this.sun.castShadow = q.shadow;
     this.renderer.shadowMap.enabled = q.shadow;
     this.renderer.shadowMap.needsUpdate = q.shadow;
@@ -2027,9 +2028,15 @@ export class FieldView3D implements BattleView {
 
   // Perspective can put an entire battlefield behind a single close hull.
   // Use the same screen-space detail cut for fallen and moving vehicles.
-  private farRank(rig: Rig, x: number, h: number, z: number): boolean | undefined {
+  private farRank(rig: Rig, x: number, h: number, z: number): boolean | 'formation' | undefined {
     const depth = -this.v3.set(x, h, z).applyMatrix4(this.camera.matrixWorldInverse).z;
     const projected = this.cssH / (2 * Math.tan(FOV * Math.PI / 360) * Math.max(.1, depth));
+    if (rig.tpl.unit.root.name === 'foundry') {
+      const span = projected * Math.max(rig.L, rig.W, rig.height);
+      // Hysteresis prevents walking or camera shake from toggling the mesh.
+      rig.inFormation = span < (this.level >= 2 ? 38 : 24) * (rig.inFormation ? 1.1 : 1);
+      if (rig.inFormation) return 'formation';
+    }
     // A titan can occupy 130 pixels even when a scout is a dozen pixels
     // wide. Preserve its mechanical detail at tactical zoom.
     // Avoid full receiver assemblies in the rear ranks when recovering
