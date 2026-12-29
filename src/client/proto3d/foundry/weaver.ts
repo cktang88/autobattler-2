@@ -69,15 +69,15 @@ export function spiderCarriage(id:string,far:boolean){
   const heavy=id==='arachne', base=new Workshop(far)
   const mounts=heavy?[-1,0,1]:[-1,1]
   for(const s of [-1,1])for(const station of mounts){
-    const hip=vec(station*(heavy?.187:.158),0,s*(heavy?.154:.129))
-    const fore=station*(heavy?.591:.693)
+    const hip=vec(station*(heavy?.187:.158),0,s*(heavy?.193:.152))
+    const fore=station*(heavy?.538:.546)
     const radial=vec(fore,0,Math.sqrt(1-fore*fore)*s)
     const axis=radial.clone().cross(up)
     const at=(u:number,h:number)=>offset(vec(0,h,0),radial,u)
     const a=at(.006,0)
-    const b=heavy?at(.146,-.089):at(.099,-.055)
-    const c=heavy?at(.302,.029):at(.204,-.039)
-    const d=heavy?at(.423,-.305):at(.359,-.214)
+    const b=heavy?at(.175,-.089):at(.132,-.055)
+    const c=heavy?at(.392,.029):at(.289,-.039)
+    const d=heavy?at(.597,-.305):at(.478,-.214)
     const foot=heavy?-.395:-.278
     const leg=new Workshop(far)
     leg.root.name='limb'
