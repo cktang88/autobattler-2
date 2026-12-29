@@ -1102,6 +1102,37 @@ export function buildGun(kind:string, seed:number, far:boolean, chassis='', flan
         }
       }
       parent=recoil;
+      // Shape the insulation around the electrodes. Keep these collars
+      // on the moving part of the assembly and clear of the arc tips.
+      if(id==='empcannon'||id==='stormtower'){
+        const tower=id==='stormtower'
+        const radius=tower?.222:.209
+        for(const a of [0,Math.PI*.5,Math.PI,Math.PI*1.5]){
+          cover('steel',.424,.69,0,0,radius,a,1.49,.94)
+          cover('armor',.442,tower?.531:.632,0,0,radius+.016,a,1.368,.98)
+          if(!far){
+            cover('trim',.645,.658,0,0,radius,a,1.341,.99)
+            if(tower)cover('armor',.68,.86,0,0,radius*.94,a,.64,.81)
+          }
+        }
+      }else if(id==='stormcore'){
+        for(let i=0;i<3;i++){
+          const a=i*Math.PI*2/3
+          plate('steel',.221,.692,.149*Math.sin(a),.149*Math.cos(a),.141,.091,.81,-.21).rotation.x=-a
+          plate('armor',.298,.537,.185*Math.sin(a),.185*Math.cos(a),.127,.061,.81,-.31).rotation.x=-a
+        }
+      }else if(id==='stungun'){
+        plate('steel',.41,.728,.042,0,.107,.22,.52,-.45)
+        plate('armor',.439,.672,.106,0,.063,.147,.4,-.48)
+      }else if(id==='tesla'){
+        for(const side of sides){
+          tube('steel',.144,.254,.028,.159*side,.044,.078)
+          tube('armor',.254,.429,.028,.159*side,.078,.062)
+          tube('steel',.429,.484,.028,.159*side,.062,.027)
+          if(!far)for(const x of [.277,.344,.411])
+            tube('steel',x,x+.012,.028,.159*side,.078-(x-.254)*.09)
+        }
+      }
       if(id!=='stormcore')markMuzzle(1,0,0);
       for(let i=0;i<coils;i++){
         const theta=i*Math.PI*2/coils;
@@ -1291,6 +1322,25 @@ export function buildGun(kind:string, seed:number, far:boolean, chassis='', flan
       // A visible reaction chamber runs through the cage. Magnetic vanes
       // converge on a separate ceramic throat, with two throats on the titan.
       const split=id==='annihilator',heavy=split||id==='siegeplasma';
+      if(id==='plasmaorb'){
+        // A capacitive drum across the breech gives the short pulse
+        // weapon a very different shoulder from the long beam emitters.
+        tube('steel',-.198,.306,.033,0,.115,.115,far?10:24).rotation.y=Math.PI/2
+        for(const side of sides){
+          const z=.212*side
+          tube('armor',.007,.101,.033,z,.141,.141,far?10:24).rotation.y=Math.PI/2
+          tube('steel',.04,.068,.033,side*.258,.101).rotation.y=Math.PI/2
+          if(!far){
+            tube('recess',.047,.061,.033,side*.276,.081).rotation.y=Math.PI/2
+            tube('trim',.046,.062,.033,side*.282,.04).rotation.y=Math.PI/2
+          }
+        }
+      }
+      if(split)for(const side of sides){
+        plate('steel',.089,.554,.038,side*.176,.214,.118,.89,-.48)
+        plate('armor',.135,.421,.079,side*.209,.196,.098,.75,-.54)
+        if(!far)tube('steel',.166,.416,.158,side*.196,.036,.024)
+      }
       const fins=id==='plasmaorb'?3:heavy?6:4;
       if(id==='voidlance'){
         // Long split saddle ending in braced tips, in contrast to the
@@ -1443,6 +1493,13 @@ export function buildGun(kind:string, seed:number, far:boolean, chassis='', flan
     // Flamer carries its pilot line under the barrel. The gel gun has
     // a starboard pressure accumulator, Inferno a mirrored pair behind
     // a split heat shield with the return line visible through each gap.
+    if(id==='napalm'){
+      // External refill port, heat guard and locking clamp.
+      plate('steel',.046,.299,.027,.196,.18,.101,.96,-.36)
+      plate('armor',.056,.238,.051,.222,.156,.096,.8,-.26)
+      tube('steel',.098,.176,.136,.211,.051,.048).rotation.z=Math.PI/2
+      tube('trim',.132,.142,.177,.211,.031,.031,8).rotation.z=Math.PI/2
+    }
     const pair=id==='inferno'
     if(pair||id==='napalm'){
       for(const d of pair?sides:[1]){
@@ -1606,6 +1663,29 @@ export function buildGun(kind:string, seed:number, far:boolean, chassis='', flan
             plate('steel',.688,.724,side*.103,0,.024,.244,.902);
             parent=gun;
           }
+        }
+      }
+    }
+    if(id==='doomsday'||id==='clusterhow'){
+      // Doomsday has two overhung recuperators. Cluster ammunition
+      // instead enters through a broad offset loading gate.
+      if(id==='doomsday')for(const side of sides){
+        const z=side*.157
+        plate('steel',-.18,.347,.082,z,.164,.126,.84,-.39)
+        tube('steel',-.205,.461,.137,z,.076,.062)
+        tube('armor',-.151,.188,.137,z,.084,.078)
+        tube('recess',.22,.257,.137,z,.072)
+        tube('trim',.458,.603,.137,z,.029)
+        plate('steel',.586,.621,.091,z*.81,.137,.112,.8,-.24)
+        if(!far)for(const a of [-.16,.175,.41])tube('steel',a,a+.026,.137,z,a<.21?.084:.067)
+      }
+      else{
+        plate('steel',-.213,.049,.038,-.2,.218,.157,.85,-.26)
+        plate('armor',-.201,-.042,.068,-.242,.218,.107,.93,-.38)
+        plate('steel',-.028,.071,.072,-.217,.171,.098,.83,-.26)
+        if(!far)for(let j=0;j<4;j++){
+          const x=-.169+.032*j
+          tube('steel',x,x+.022,.18,-.213,.058,.058,10).rotation.y=Math.PI/2
         }
       }
     }
