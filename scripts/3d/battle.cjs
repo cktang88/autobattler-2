@@ -9,20 +9,21 @@ const path = require('node:path');
 
 async function main() {
   const out = process.env.OUT || 'battle-review';
-  const map = process.argv[2] || 'bastion';
+  const giants = process.argv[2] === '--giants';
+  const map = giants ? 'bastion' : process.argv[2] || 'bastion';
   const formation = process.env.FORMATION === '1';
   const frames = Number(process.env.FRAMES || (formation ? 5 : 4));
   const seed = Number(process.env.SEED || 5), tick = Number(process.env.TICK || (formation ? 265 : 350));
   if (![frames, seed, tick].every(Number.isSafeInteger) || frames < 1 || tick < 0) throw Error('Invalid frame count, seed or tick');
   const src = buildSync({
-    entryPoints: [path.join(__dirname, 'battle-scene.js')], bundle: true, format: 'esm', write: false,
+    entryPoints: [path.join(__dirname, giants ? 'giants-scene.js' : 'battle-scene.js')], bundle: true, format: 'esm', write: false,
   }).outputFiles[0].text;
   const browser = await chromium.launch({
     executablePath: process.env.CHROMIUM,
     args: process.env.MESA ? ['--use-gl=angle', '--use-angle=gl-egl', '--ignore-gpu-blocklist'] : [],
   });
   try {
-    const page = await browser.newPage({ viewport: formation ? { width: 640, height: 360 } : { width: 1280, height: 720 } });
+    const page = await browser.newPage({ viewport: giants ? { width: 800, height: 450 } : formation ? { width: 640, height: 360 } : { width: 1280, height: 720 } });
     const errors = [];
     page.on('pageerror', e => errors.push(e.message));
     page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
@@ -32,9 +33,26 @@ async function main() {
       if (file.startsWith('/assets/')) return route.fulfill({ path: path.join(__dirname, '../../public', file) });
       return route.abort();
     });
-    await page.goto(formation ? 'http://battle.test/?foundry=1' : 'http://battle.test/');
+    await page.goto(giants || formation ? 'http://battle.test/?foundry=1' : 'http://battle.test/');
     await page.addScriptTag({ content: src, type: 'module' });
     await page.waitForFunction(() => !!window.prepare, null, { timeout: 180000 });
+    if (giants) {
+      const ids = await page.evaluate(args => window.prepare(...args), [map, seed, process.argv.slice(3)]);
+      await page.waitForFunction(() => window.ready(), null, { timeout: 180000 });
+      await page.waitForLoadState('networkidle');
+      await page.exposeFunction('storeFrame', (id, i, data) => {
+        const file = path.join(out, id, String(i).padStart(4, '0') + '.jpg');
+        fs.writeFileSync(file, Buffer.from(data.split(',')[1], 'base64'));
+      });
+      for (const id of ids) {
+        fs.mkdirSync(path.join(out, id), { recursive: true });
+        const stats = await page.evaluate(args => window.film(...args), [id, seed]);
+        if (errors.length) throw Error(errors.join('\n'));
+        fs.writeFileSync(path.join(out, id, 'stats.json'), JSON.stringify(stats, null, 2));
+        console.log(id, stats[10]);
+      }
+      return;
+    }
     const units = await page.evaluate(args => window.prepare(...args), [map, seed, tick, formation]);
     await page.waitForFunction(() => window.ready(), null, { timeout: 180000 });
     await page.waitForLoadState('networkidle');
