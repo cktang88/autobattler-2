@@ -25,24 +25,36 @@ export function runningGear(drive: string, seed: number, far: boolean, variant =
     m.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),v.normalize());
   }
   // Tapered shin and thigh shells are aligned to the actual paired joints.
-  function gaiter(parent:T.Group,a:number[],b:number[],w:number,d:number,tag:string){
+  function gaiter(parent:T.Group,a:number[],b:number[],w:number,d:number,tag:string,band=false){
     const v=new T.Vector3(b[0]-a[0],b[1]-a[1],b[2]-a[2])
     const cross=[[-.38,-.43],[-.49,-.27],[-.49,.29],[-.31,.49],[.34,.49],[.5,.23],[.5,-.26],[.36,-.43]]
-    const vertices:number[]=[],indices:number[]=[]
-    for(const [i,[y,k,offset]] of [[-.5,.7,0],[-.32,1.07,.025],[.24,.94,0],[.5,.54,-.075]].entries()){
+    const vertices:number[]=[],indices:number[]=[],paint:number[]=[]
+    // Divide the tapered casting itself at the paint boundary. The band
+    // shares its edges with both adjoining faces, including the chamfers.
+    const rows=[[-.5,.7,0],[-.32,1.07,.025],[.24,.94,0],[.5,.54,-.075]]
+    if(band)rows.splice(2,0,...[.14,.33].map(t=>[-.32+.56*t,1.07-.13*t,.025*(1-t)]))
+    for(const [i,[y,k,offset]] of rows.entries()){
       for(const [x,z] of cross)vertices.push(x*k+offset,y,z*k)
       if(i)for(let j=0;j<8;j++){
         const u=i*8+j,t=i*8+(j+1)%8
-        indices.push(u-8,t-8,t,u-8,t,u)
+        const faces=band&&i===3?paint:indices
+        faces.push(u-8,t-8,t,u-8,t,u)
       }
     }
-    for(let i=1;i<7;i++)indices.push(0,i+1,i,24,24+i,25+i)
+    const last=(rows.length-1)*8
+    for(let i=1;i<7;i++)indices.push(0,i+1,i,last,last+i,last+i+1)
     const geo=new T.BufferGeometry()
     geo.setAttribute('position',new T.Float32BufferAttribute(vertices,3))
     geo.setIndex(indices)
     const g=geo.toNonIndexed();g.computeVertexNormals()
     const m=part(parent,g,tag,(a[0]+b[0])*.5,(a[1]+b[1])*.5,(a[2]+b[2])*.5,w,v.length(),d)
     m.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),v.normalize())
+    if(band){
+      geo.setIndex(paint)
+      const stripe=geo.toNonIndexed()
+      stripe.computeVertexNormals()
+      part(parent,stripe,'team',m.position.x,m.position.y,m.position.z,w,m.scale.y,d).quaternion.copy(m.quaternion)
+    }
     if(far)return
     // Form short recessed channels in the tapered flats. Their depth follows
     // the shin taper so that the lip remains proud at both ends of the casting.
@@ -322,14 +334,17 @@ export function runningGear(drive: string, seed: number, far: boolean, variant =
           link(p,upper(.276,w*.19),upper(.417,w*.19),w*1.313,w*1.127,'team')
         }
         link(p,knee,foot,w*.73,w*.67,'steel')
-        gaiter(p,lower(.016,w*.109),lower(crab?.838:.651,w*.109),w*(massive?1.56:1.11),w*(tower?.937:1.221),'armor')
+        gaiter(p,lower(.016,w*.109),lower(crab?.838:.651,w*.109),w*(massive?1.56:1.11),w*(tower?.937:1.221),'armor',outer||swarm)
         link(p,lower(.46,w*.19),lower(.81,w*.19),w*.77,w*.42,'steel')
         if(fork){
           // The outriggers terminate in an inward curling pincer.
-          const hook=[.268,-.084,s*(reach-.046)]
-          gaiter(p,lower(.19,.026),hook,.137,.119,'armor')
-          gaiter(p,hook,[.363,-.105,s*(reach-.201)],.086,.062,'steel')
-          gaiter(p,lower(.41),[.233,-.147,s*(reach-.195)],.061,.063,'team')
+          const hook=[.265,.099,s*(reach-.049)]
+          const hinge=[.131,.087,s*(reach-.112)]
+          gaiter(p,lower(.109,.018),hook,.127,.115,'armor',true)
+          gaiter(p,hook,[.375,.067,s*(reach-.212)],.082,.061,'steel')
+          part(p,cyl,'steel',hinge[0],hinge[1],hinge[2],.051,.108,.051)
+          part(p,cyl,'trim',hinge[0],hinge[1]+.056,hinge[2],.026,.009,.026)
+          gaiter(p,hinge,[.254,.066,s*(reach-.237)],.059,.061,'armor')
         }
         for(const [j,v] of [knee,foot].entries()){
           const radius=w*(j===0?.652:.409)
@@ -356,7 +371,6 @@ export function runningGear(drive: string, seed: number, far: boolean, variant =
           toe.rotation.set(s*.19,s*sign*(tower?.261:.119),0)
         }
         part(p,cyl,'steel',0,.046+w*.892,0,w*.332,w*.113,w*.332)
-        if(outer||swarm)link(p,lower(.223,w*.106),lower(.302,w*.106),w*(massive?1.59:1.142),w*(tower?.985:1.25),'team')
       }
       continue
     }
