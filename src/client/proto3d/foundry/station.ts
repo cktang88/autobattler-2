@@ -85,19 +85,32 @@ export function station(system:string, width:number, paired:boolean, far:boolean
       piece(new T.BoxGeometry(.013,.012,.077),'light',.206,.261,s*.046);
       const edge=paired?.404:.176;
       if(chassis==='mantis'&&paired){
-        // Exposed twin telescopic jacks terminate in a transverse wrist.
+        // Dropped elbows and paired return cylinders under the saw wrists.
         const z=s*edge
         for(const offset of [-.042,.042]){
-          strut('steel',[.279,.116,z+offset],[.687,.099,z+offset],.032)
-          strut('trim',[.678,.098,z+offset],[1.102,.143,z+offset],.019)
-          strut('recess',[.648,.1,z+offset],[.713,.1,z+offset],.037)
+          strut('steel',[.295,.121,z+offset],[.554,-.073,z+offset],.041)
+          strut('steel',[.554,-.073,z+offset],[.784,.008,z+offset],.032)
+          strut('trim',[.761,.001,z+offset],[1.102,.143,z+offset],.019)
+          strut('recess',[.754,-.002,z+offset],[.796,.012,z+offset],.038)
         }
-        strut('steel',[.33,.185,z],[.545,.215,z],.028)
-        strut('trim',[.545,.215,z],[.982,.182,z],.014)
-        shaft('steel',.565,.118,z,.063,.176)
-        shaft('recess',.565,.118,z,.041,.186)
-        shaft('trim',.565,.118,z,.028,.192)
-        skin([[.89,.067,.197,edge-.054,edge+.054],[1.049,.052,.249,edge-.091,edge+.091],[1.149,.088,.219,edge-.072,edge+.072]],s,'armor')
+        strut('steel',[.376,.141,z],[.594,.016,z],.028)
+        strut('trim',[.594,.016,z],[.982,.182,z],.014)
+        shaft('steel',.554,-.073,z,.077,.176)
+        shaft('recess',.554,-.073,z,.055,.186)
+        shaft('trim',.554,-.073,z,.028,.192)
+        skin([[.89,.042,.168,edge-.054,edge+.054],[1.049,.052,.249,edge-.091,edge+.091],[1.149,.088,.219,edge-.072,edge+.072]],s,'armor')
+        if(kind==='buzzsaw'||kind==='grinder'){
+          // The transverse cutter centre is .746 tool lengths past the wrist.
+          // Shield the return arc only, exposing the leading teeth.
+          skin([[1.024,.174,.232,edge-.041,edge+.041],[1.29,.244,.317,edge-.063,edge+.063],
+            [1.468,.287,.391,edge-.09,edge+.09],[1.607,.322,.399,edge-.094,edge+.094],
+            [1.735,.274,.332,edge-.079,edge+.079],[1.842,.193,.207,edge-.054,edge+.054]],s,'armor')
+          if(!far){
+            skin([[1.315,.298,.319,edge+.058,edge+.067],[1.474,.36,.384,edge+.079,edge+.094],
+              [1.603,.373,.389,edge+.084,edge+.098]],s,'team')
+            strut('steel',[1.09,.19,z],[1.402,.298,z],.023)
+          }
+        }
         shaft('steel',1.104,.146,z,.066,.19)
         shaft('trim',1.104,.146,z,.041,.209)
       }
