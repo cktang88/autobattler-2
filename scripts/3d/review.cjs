@@ -1,5 +1,5 @@
 // Render production meshes in close and tactical views, without a running server.
-// NODE_PATH=$(npm root -g) OUT=/tmp/review node scripts/3d/review.cjs [strider mg ...]
+// NODE_PATH=$(npm root -g) OUT=/tmp/review node scripts/3d/review.cjs [strider mg crab:drill ...]
 // Add SILHOUETTES=1 to export solid profiles alongside the lit views.
 // Requires Playwright Chromium or CHROMIUM=/path/to/chromium.
 const { chromium } = require('playwright');
@@ -33,13 +33,14 @@ async function main() {
     await page.addScriptTag({ content: src, type: 'module' });
     await page.waitForFunction(() => window.ready?.(), null, { timeout: 180000 });
     const ids = await page.evaluate(() => window.ids);
-    for (const id of selected) if (!ids.includes(id)) throw Error('Unknown model ' + id);
+    for (const id of selected) if (!ids.includes(id.split(":")[0])) throw Error('Unknown model ' + id);
     fs.mkdirSync(out, { recursive: true });
     for (const id of selected.length ? selected : ids) {
       const views = ['close', 'overhead'];
+      if (process.env.INSPECT) views.push('side','underside','front');
       if (process.env.SILHOUETTES === '1') views.push('close-profile', 'overhead-profile');
       for (const view of views) {
-        const data = await page.evaluate(([id, view]) => window.draw(id, view.startsWith('overhead'), view.endsWith('-profile')), [id, view]);
+        const data = await page.evaluate(([id, view]) => window.draw(id, view.startsWith('overhead'), view.endsWith('-profile'),view), [id, view]);
         if (errors.length) throw Error(errors.join('\n'));
         fs.writeFileSync(path.join(out, id + '-' + view + '.jpg'), Buffer.from(data.split(',')[1], 'base64'));
       }

@@ -21,7 +21,8 @@ ground.rotation.x = -Math.PI / 2;
 ground.receiveShadow = true;
 scene.add(ground);
 
-function model(id) {
+function model(key) {
+  const [id,loadout]=key.split(':');
   const i = window.ids.indexOf(id), team = i % 2;
   const gun = guns[i - CHASSIS.length];
   // Review only playable designs. Fitting a single weapon to its real
@@ -30,6 +31,11 @@ function model(id) {
   if (!c) throw Error('Missing production carrier for ' + id);
   const slot = gun ? c.mounts.findIndex((_,k) => frameGuns(c.id,k).includes(id)) : -1;
   const d = refitFrame({ id: 'review', name: c.id, chassis: c.id, mounts:c.mounts.map((_,k) => k === slot ? id : null) });
+  if (loadout) {
+    if(gun) throw Error('Specify a chassis before the colon');
+    const modules=loadout.split(',');
+    d.mounts=c.mounts.map((_,i)=>modules[i]||null);
+  }
   const errors = frameErrors(d);
   if (errors.length) throw Error(id + ' ' + errors.join('/'));
   const unit = buildUnit(d, team);
@@ -49,10 +55,10 @@ const profile = new T.MeshBasicMaterial({ color: 0x16212a, side: T.DoubleSide })
 const paper = new T.Color(0xdbdbd2);
 const background = scene.background;
 const shadows = renderer.shadowMap.enabled;
-window.draw = (id, far, silhouette = false) => {
+window.draw = (id, far, silhouette = false, view='close') => {
   scene.overrideMaterial = silhouette ? profile : null;
   scene.background = silhouette ? paper : background;
-  ground.visible = !silhouette;
+  ground.visible = !silhouette && view!=='underside';
   renderer.shadowMap.enabled = shadows && !silhouette;
   const unit = withDetail(far ? 0.5 : 1, () => model(id));
   if (silhouette) unit.root.traverse(o => {
@@ -63,7 +69,10 @@ window.draw = (id, far, silhouette = false) => {
   const box = new T.Box3().setFromObject(unit.root, true);
   const center = box.getCenter(new T.Vector3());
   ground.position.y = box.min.y - (unit.flying ? 0.9 : 0.01);
-  const dir = new T.Vector3(far ? 0.15 : 0.64, far ? 3.5 : 0.72, 1).normalize();
+  const dir = view==='front' ? new T.Vector3(1,.035,.01)
+    : view==='side' ? new T.Vector3(0,.04,1)
+    : view==='underside' ? new T.Vector3(-.52,-.8,1).normalize()
+    : new T.Vector3(far ? 0.15 : 0.64, far ? 3.5 : 0.72, 1).normalize();
   const bounds = new T.Box3(), point = new T.Vector3(), matrix = new T.Matrix4();
   const span = box.getSize(point).length();
   let distance = span * 2.1;
