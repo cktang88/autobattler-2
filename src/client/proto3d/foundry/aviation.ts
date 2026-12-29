@@ -250,6 +250,34 @@ export function airframe(id:string,far:boolean,weapons:number,{loft,shell,disc,b
     }
     block('trim',x+.013,y-h*.89,z,.014,h*1.78,.004,s)
   }
+  // A stand-off laminate on an engine's outboard wall. The backing
+  // extends past the removable tile, with a folded return below and
+  // paired hinge shoes above. Stations follow the taper of the casing.
+  function cheek(s:number,x:number,a:number,len:number,b:number,y:number,h:number){
+    const station=(q:number,lo:number,hi:number,t:number):Frame=>
+      [x+q*len,y+h*lo,y+h*hi,t,a+(b-a)*q]
+    loft('steel',[station(0,.29,.71,.008),station(.13,0,1,.011),
+      station(.86,0,1,.011),station(1,.23,.69,.008)],s,.12)
+    loft('armor',[station(.04,.32,.69,.012),station(.16,.1,.91,.017),
+      station(.82,.1,.91,.017),station(.956,.28,.67,.012)],s,.15)
+    if(far)return
+    for(const q of [.23,.72]){
+      const z=a+(b-a)*q
+      block('steel',x+q*len,y+.78*h,z+.014,.017,.25*h,.011,s,.14)
+      disc('trim',x+q*len-.012,y+.96*h,z+.017,.004,.024,8,s,true)
+    }
+    // Finger recess for the flush cam latch.
+    block('recess',x+.51*len,y+.21*h,(a+b)*.5+.017,.03,.013,.004,s)
+    block('steel',x+.51*len,y+.215*h,(a+b)*.5+.019,.021,.006,.003,s)
+  }
+  // A flush maintenance panel on the crown, just proud of the skin.
+  function hatch(s:number,x:number,y:number,z:number,l:number,w:number){
+    if(far)return
+    block('recess',x,y-.023,z,l,.026,w,s,.16)
+    block('armor',x,y+.002,z,l-.009,.007,w-.009,s,.14)
+    block('steel',x+l*.31,y+.008,z,.006,.004,w*.4,s)
+    for(const d of [-1,1])disc('steel',x-l*.31,y+.009,z+d*w*.27,.003,.002,8,s)
+  }
   switch(id){
     case 'drone':
       loft('armor',[[-.341,.118,.148,.033],[-.239,.079,.191,.072],[-.102,.042,.23,.106],[.071,.024,.256,.121],[.178,.042,.232,.098],[.256,.098,.189,.074],[.283,.138,.164,.054]],1,.43)
@@ -378,6 +406,14 @@ export function airframe(id:string,far:boolean,weapons:number,{loft,shell,disc,b
         }
         loft('steel',[[-.103,.184,.207,.017,.275],[-.025,.165,.219,.046,.279],[.072,.181,.208,.024,.278]],s)
         loft('armor',[[-.326,.017,.168,.023,.084],[-.182,-.038,.194,.042,.105],[.132,-.033,.165,.041,.106],[.347,.012,.169,.052,.081],[.443,.04,.096,.024,.052]],s)
+        cheek(s,-.16,.146,.259,.145,.005,.124)
+        cheek(s,.105,.144,.224,.132,.022,.112)
+        loft('steel',[[.248,.046,.117,.014,.11],[.339,.045,.13,.022,.119],[.435,.055,.096,.01,.079]],s,.14)
+        if(!far){
+          // Recessed chin cooling slits behind the forward light cluster.
+          loft('recess',[[.341,.067,.117,.005,.139],[.403,.07,.094,.004,.111]],s,0)
+          for(let i=0;i<4;i++)block('steel',.35+i*.014,.068,.137-i*.0065,.005,.046-i*.005,.009,s)
+        }
         vane(.063,-.355,.184,.133,.133,.024,.057,s)
         loft('armor',[[-.309,.121,.23,.023,.069],[-.162,.18,.245,.036,.078],[.077,.173,.282,.044,.091],[.16,.185,.259,.034,.086]],s)
         grille(.054,.281,.091,.058,.041,s)
@@ -398,6 +434,12 @@ export function airframe(id:string,far:boolean,weapons:number,{loft,shell,disc,b
         loft('steel',[[-.136,.091,.167,.014,.194],[-.027,.044,.213,.048,.194],[.181,.04,.214,.05,.194],[.219,.057,.198,.044,.194]],s,.41)
         loft('armor',[[-.081,.164,.209,.023,.194],[.111,.172,.252,.042,.194],[.205,.139,.214,.041,.194],[.316,.114,.137,.006,.194]],s,.42)
         intake(.224,.122,.194,.039,.059,s)
+        // Separate the inlet splitter from the lifting skin. Leave
+        // the central intake vanes clear from the front.
+        loft('armor',[[-.084,.067,.119,.011,.237],[.023,.039,.134,.019,.244],
+          [.165,.037,.143,.018,.248],[.236,.073,.124,.007,.236]],s,.18)
+        loft('steel',[[.071,.048,.072,.016,.243],[.179,.034,.059,.017,.251],[.224,.055,.067,.012,.238]],s)
+        hatch(s,.146,.239,.194,.047,.038)
         jet(-.155,.126,.194,.031,s)
         if(!far){
           grille(.067,.244,.191,.071,.038,s)
@@ -419,6 +461,13 @@ export function airframe(id:string,far:boolean,weapons:number,{loft,shell,disc,b
           loft('steel',[[-.367,.089,.105,.026,.093],[-.31,.078,.132,.045,.093],[-.252,.073,.153,.034,.093]],s)
           for(const d of [-1,1])loft('trim',[[-.352,.102,.141,.003,.093+d*.029],[-.298,.112,.174,.004,.093+d*.038]],s)
         }
+        // Broad shielded flat exhaust, with a separate cooler cover and
+        // an inspection port aft of the high-pressure compressor.
+        loft('armor',[[-.273,.161,.199,.026,.096],[-.198,.196,.229,.037,.094],
+          [-.064,.224,.251,.036,.094],[.009,.216,.243,.017,.093]],s,.18)
+        hatch(s,-.031,.249,.093,.047,.041)
+        loft('steel',[[-.342,.098,.131,.004,.141],[-.268,.104,.176,.011,.151],
+          [-.164,.131,.197,.008,.147]],s,.15)
         block('heat',-.344,.134,.093,.004,.007,.042,s)
         for(let i=0;i<3;i++){
           const x=.051+.036*i
@@ -455,6 +504,20 @@ export function airframe(id:string,far:boolean,weapons:number,{loft,shell,disc,b
             if(!far)loft('steel',[[b-.098,.089,.117,.005,z+d*.058],[b+.014,.086,.123,.005,z+d*.044]],s)
           }
           jet(a-.039,.106,z,.052,s)
+          // The four turbines are distinct serviceable machines.
+          // Segmented side shields break up the long slab below the spar.
+          cheek(s,a+.113,z+.054,-a-.227,z+.059,.038,.119)
+          cheek(s,-.111,z+.059,.208,z+.059,.011,.136)
+          cheek(s,.105,z+.059,b-.234,z+.054,.025,.113)
+          hatch(s,-.217,.235,z,.079,.051)
+          loft('steel',[[b-.157,.009,.073,.035,z],[b-.073,.003,.061,.043,z],
+            [b+.02,.033,.054,.028,z]],s,.12)
+          if(!far){
+            for(const d of [-1,1]){
+              loft('trim',[[b-.131,.058,.067,.003,z+d*.051],[b+.012,.058,.065,.003,z+d*.039]],s,0)
+            }
+            for(const x of [.18,.241,.302])block('steel',x,.221,z,.013,.017,.079,s,.17)
+          }
           grille(.083,.248,z,.121,.046,s)
           if(!far){
             for(let j=0;j<5;j++)block('armor',-.129+j*.057,-.046,z,.053,.062,.093,s,.36)
@@ -484,6 +547,13 @@ export function airframe(id:string,far:boolean,weapons:number,{loft,shell,disc,b
         foil([[.069,-.119,.193,.166,.061],[.209,-.026,.159,.202,.048],[.349,-.048,.101,.173,.046],[.434,-.034,.069,.12,.024],[.503,-.043,.038,.022,.018]],s)
         loft('steel',[[-.483,.126,.166,.021,.281],[-.208,.087,.159,.031,.319],[-.019,.041,.209,.048,.331],[.115,.066,.215,.043,.332]],s)
         loft('armor',[[-.238,.089,.161,.037,.319],[-.144,.058,.213,.042,.331],[.035,.017,.247,.061,.334],[.106,.007,.229,.058,.334],[.169,.049,.182,.046,.334]],s)
+        cheek(s,-.191,.366,.152,.389,.123,.074)
+        loft('armor',[[.038,.029,.154,.014,.381],[.115,.02,.182,.023,.385],[.182,.054,.159,.009,.373]],s,.14)
+        if(!far){
+          // Lower intake cheek and fasteners outside the blade plane.
+          loft('steel',[[.056,.039,.071,.01,.393],[.113,.034,.074,.015,.395],[.172,.055,.082,.009,.378]],s,.14)
+          for(const x of [.093,.128])disc('trim',x,.172,.386,.005,.008,8,s)
+        }
         intake(.172,.115,.334,.04,.066,s)
         loft('armor',[[-.466,.139,.155,.018,.282],[-.367,.119,.174,.032,.296],[-.207,.098,.174,.039,.318],[-.119,.084,.183,.041,.331]],s)
         if(!far)loft('trim',[[-.416,.151,.157,.003,.307],[-.261,.149,.155,.005,.346]],s)
