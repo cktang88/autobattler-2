@@ -2,6 +2,8 @@
 
 The left column shows the original AI-generated concepts. The right column shows the playable Three.js models on Sea Bastion with the battle camera framed on each vehicle. Each row pairs an oblique view with a direct overhead view. Select a sheet to inspect the details.
 
+[See the full visual ranking](ranking.md) or jump to [line armor](#line-armor), [siege armor](#siege-armor), [bipeds](#bipeds) or [capital vehicles](#capital-vehicles).
+
 Each chassis appears once with a representative loadout. The game uses the chosen weapons, mobility and team paint. The model builders share working parts such as wheel assemblies, joints, recoil mechanisms and weapon families.
 
 ## Patrol and support
@@ -22,6 +24,8 @@ Sky Carrier · Matriarch · Dreadnought Airship · Lance Dreadnought · Monolith
 
 ## Line armor
 
+The Landtrain uses a six-wheel tractor and four tracked cars. This loadout has two working mortars. The rear cars carry ammunition hoists.
+
 Warden Hull · Longarm Platform · Bastion Hull · Monarch Frame · Landtrain Hull
 
 | Concept | Battle renderer |
@@ -29,6 +33,8 @@ Warden Hull · Longarm Platform · Bastion Hull · Monarch Frame · Landtrain Hu
 | [![Line armor designs](armor1.jpg)](armor1.jpg) | [![Line armor on Sea Bastion](field-armor1.jpg)](field-armor1.jpg) |
 
 ## Siege armor
+
+The Citadel has four independently traversing corner emplacements. The Siege Platform uses a recessed central mount with four outriggers.
 
 Riot Frame · Siege Platform · Monolith Hull · Warhulk Frame · Leviathan Hull · Citadel Fortress
 

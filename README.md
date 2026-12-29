@@ -16,7 +16,7 @@ Foundry is the default 3D vehicle set. Use `?foundry=1` or `?foundry=0` to compa
 
 ## Chassis gallery
 
-[Compare all 41 chassis with their original concepts](docs/concepts/README.md). Each battlefield sheet shows one loadout per chassis at close range and from directly above.
+[Compare all 41 chassis with their original concepts](docs/concepts/README.md). [See the visual rankings](docs/concepts/ranking.md) for the differences reviewers found at close range and from directly above.
 
 | Chassis group | Design | In battle |
 |---|---|---|
