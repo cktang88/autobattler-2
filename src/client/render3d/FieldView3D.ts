@@ -2031,10 +2031,12 @@ export class FieldView3D implements BattleView {
   private farRank(rig: Rig, x: number, h: number, z: number): boolean | 'formation' | undefined {
     const depth = -this.v3.set(x, h, z).applyMatrix4(this.camera.matrixWorldInverse).z;
     const projected = this.cssH / (2 * Math.tan(FOV * Math.PI / 360) * Math.max(.1, depth));
-    if (rig.tpl.unit.root.name === 'foundry') {
+    // Keep the original distant model for thin wings and rotor spans.
+    if (!rig.flying && rig.tpl.unit.root.name === 'foundry') {
       const span = projected * Math.max(rig.L, rig.W, rig.height);
       // Hysteresis prevents walking or camera shake from toggling the mesh.
-      rig.inFormation = span < (this.level >= 2 ? 38 : 24) * (rig.inFormation ? 1.1 : 1);
+      const cutoff = this.level >= 2 ? (rig.S >= 3 ? 30 : 36) : 24;
+      rig.inFormation = span < cutoff * (rig.inFormation ? 1.1 : 1);
       if (rig.inFormation) return 'formation';
     }
     // A titan can occupy 130 pixels even when a scout is a dozen pixels

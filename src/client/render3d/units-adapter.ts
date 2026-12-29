@@ -235,8 +235,8 @@ function reduceDistantSection(g: THREE.BufferGeometry, size: number, formation =
   const small = size <= 2;
   // Formation draws start from the already reduced mesh. Leave small
   // sights, muzzles and cutters intact and preserve their moving nodes.
-  const fraction = formation ? .17 : small ? .096 : .213;
-  const error = formation ? .053 : small ? .025 : .014;
+  const fraction = formation ? .21 : small ? .096 : .213;
+  const error = formation ? .038 : small ? .025 : .014;
   const [reduced] = MeshoptSimplifier.simplify(
     Uint32Array.from(index.array), g.attributes.position.array as Float32Array, 3,
     3 * Math.max(formation ? 16 : 24, Math.floor(index.count / 3 * fraction)), error, ['Permissive', 'Prune'],
@@ -261,6 +261,21 @@ function reduceDistantSection(g: THREE.BufferGeometry, size: number, formation =
   }
   g.setIndex(new THREE.BufferAttribute(count<=65535 ? new Uint16Array(reduced) : reduced, 1));
   return g;
+}
+
+// Pruning a small disconnected fitting can take a whole outrigger with it.
+// Reject the extra reduction if either end retreats by over 8% of the span.
+function formationSection(g: THREE.BufferGeometry, size: number) {
+  const tiny = reduceDistantSection(g, size, true);
+  if (tiny === g) return g;
+  if (!g.boundingBox) g.computeBoundingBox();
+  tiny.computeBoundingBox();
+  const a = g.boundingBox!, b = tiny.boundingBox!;
+  const tolerance = .08 * Math.max(a.max.x - a.min.x, a.max.y - a.min.y, a.max.z - a.min.z);
+  for (const axis of ['x','y','z'] as const) {
+    if (b.min[axis] - a.min[axis] > tolerance || a.max[axis] - b.max[axis] > tolerance) return g;
+  }
+  return tiny;
 }
 
 function buildLo(t: Template): void {
@@ -672,7 +687,7 @@ class Pool {
   private distantGeometry() {
     const t=this.tpl;
     if (!this.formation || !t.lo) return t.lo;
-    return t.formation ??= t.lo.map(g=>reduceDistantSection(g,t.unit.S,true));
+    return t.formation ??= t.lo.map(g => formationSection(g, t.unit.S));
   }
 
   /** switch between the full and the far-view geometry (only once the template's low build exists) */
