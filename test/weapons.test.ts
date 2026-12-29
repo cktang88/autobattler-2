@@ -200,3 +200,21 @@ test('price model: slow shells, dead zones and fixed arcs cost value; a flat bla
   const flak = W('flak');
   assert.ok(weaponValue(flak) > weaponValue({ ...flak, proximity: undefined }), 'proximity fuse');
 });
+
+test('a renderer can track the closing enemy before the first shot without acquiring it',()=>{
+  const titan = D('platform', 'titan', 'megatracks', ['annihilator', 'siegeplasma', 'cannon', null, null]);
+  const foe = STARTER_DESIGNS.find(d => d.name === 'Bulwark')!;
+  const side = (d:Design) => ({designs:[d], units:pack([d])});
+  const battle = new Battle({seed:5, sides:[side(titan), side(foe)]});
+  const shooter = battle.units[0], mount = shooter.mounts[0];
+  let candidate = -1;
+  while (!battle.done && battle.tick < 1400) {
+    battle.step();
+    if (mount.target >= 0) break;
+    candidate = battle.preaimTarget(shooter.id,0);
+    assert.equal(mount.target, -1);
+  }
+  assert.ok(candidate >= 0);
+  assert.equal(mount.target, candidate);
+  assert.equal(battle.preaimTarget(shooter.id,0), -1);
+});

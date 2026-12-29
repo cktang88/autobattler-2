@@ -166,6 +166,12 @@ function inBox(b: HullBox, x: number, z: number, pad: number): boolean {
 /** straight round fired at an aircraft: the sim flies those at z = 1 (arcing shells and missiles have their own z) */
 const airShot = (p: SimProjectile) => (p.kind === 'bullet' || p.kind === 'shell' || p.kind === 'rocket' || p.kind === 'orb' || p.kind === 'missile') && Math.abs(p.z - 1) < 1e-6;
 
+// Use one contact depth for both tracking and the visible beam endpoint.
+function contactRadius(target: SimUnit, rig: Rig): number {
+  return target.shield > 0 || target.auraShield > 0
+    ? Math.max(rig.L, rig.W) * .58 + .18 : Math.min(rig.L, rig.W) * .42;
+}
+
 /** beams / bolts: colour + width + life by module visual */
 function beamStyle(moduleId: string): { color: string; w: number; life: number; wob: number } {
   const def = MODULE_BY_ID.get(moduleId), v = def?.visual;
@@ -1334,34 +1340,46 @@ export class FieldView3D implements BattleView {
     }
     for (let i = 0; i < u.mounts.length; i++) {
       let bearing = mounts[i];
-      // artillery lays its barrels to the arc it fires at its target's range (the sim lobs z = 4 arcH k (1 - k) with
-      // arcH = 1 + range x 0.38 for a mortar, 0.2 for a gun): the shell then leaves along the barrel
       const m = u.mounts[i]!, def = m.moduleId ? MODULE_BY_ID.get(m.moduleId) : undefined;
-      if (def?.projectile === 'arc' && !def.resupply && !u.flying && m.target >= 0) {
-        const t = this.battle?.units[m.target];
-        if (t) {
-          const d = Math.max(1, Math.hypot(t.x - x, t.y - y)), arcH = 1 + d * (def.visual === 'mortar' ? 0.38 : 0.2);
-          rig.elevate(i, clamp(Math.atan((4 * arcH) / d), 0.15, 1.4), dt);
-        }
-      } else if (def?.projectile === 'beam' || def?.projectile === 'orb') {
-        // A tower or a high flight deck cannot fire horizontally into a
-        // low vehicle. Lay the projector from the pitch bearing, not the
-        // muzzle (whose height already includes last frame's depression).
-        const target = byId.get(m.target), gun = rig.turrets[i];
-        let pitch = 0;
-        if (target && gun && hadPose) {
-          const pivot = _v3.setFromMatrixPosition(gun.pitch.matrixWorld);
-          const dx = target.x - pivot.x, dz = target.y - pivot.z;
-          const range = Math.hypot(dx, dz);
-          // Simulated hardpoints can be metres off the rendered centreline.
-          // Blend out that parallax only in the final part of the traverse.
-          const correction = normAng(Math.atan2(dz, dx) - bearing);
-          bearing += correction * clamp((.65 - Math.abs(correction)) / .32, 0, 1);
-          pitch = clamp(Math.atan2(this.unitHeight(target.id, byId) - pivot.y, range), -.34, .88);
-        }
-        rig.elevate(i, pitch, dt, 13);
-      }
       const drive = rig.turrets[i];
+      // The simulation slews towards a candidate before it enters range.
+      // Start changing elevation then too, so a high trunnion does not
+      // have to drop to the target's deck on its first firing tick.
+      if (drive && !drive.fixed && !drive.coupled && def?.projectile && def.projectile !== 'none' &&
+          def.projectile !== 'melee' && !def.resupply) {
+        const id = m.target >= 0 ? m.target : this.battle?.preaimTarget(u.id, i) ?? -1;
+        const target = id >= 0 ? byId.get(id) : undefined;
+        if (def.projectile === 'arc') {
+          if (!u.flying && target?.alive) {
+            // The shell's world parabola is sampled from the actual
+            // launch pitch. Reach that pitch before recoil begins.
+            const d = Math.max(1, Math.hypot(target.x - x, target.y - y));
+            const arcH = 1 + d * (def.visual === 'mortar' ? .38 : .2);
+            rig.elevate(i, clamp(Math.atan(4 * arcH / d), .15, 1.4), dt, 7);
+          }
+        } else if (target?.alive && hadPose) {
+          const pivot = _v3.setFromMatrixPosition(drive.pitch.matrixWorld);
+          const dx = target.x - pivot.x, dz = target.y - pivot.z;
+          let range = Math.hypot(dx, dz);
+          const ray = def.projectile === 'beam' || def.projectile === 'rail';
+          if (ray) {
+            // Beams terminate at the facing surface, as in shotEnd().
+            const victim = this.bu.get(id)?.rig;
+            if (victim) {
+              const r = contactRadius(target, victim);
+              if (range > r) range -= r;
+            }
+          }
+          if (ray || def.projectile === 'orb') {
+            const correction = normAng(Math.atan2(dz, dx) - bearing);
+            bearing += correction * clamp((.65 - Math.abs(correction)) / .32, 0, 1);
+          }
+          const pitch = Math.atan2(this.unitHeight(id, byId) - pivot.y, range);
+          rig.elevate(i, clamp(pitch, -1.4, 1.4), dt, 13);
+        } else {
+          rig.elevate(i, 0, dt, 5);
+        }
+      }
       if (drive) prepareWeapon(drive, m.cooldown, m.target >= 0 && u.stun <= 0 && u.disarm <= 0, !!m.reloading, dt);
       const line=v.fireLines?.[i];
       if (line && line.until>=this.time) {
@@ -2492,7 +2510,7 @@ export class FieldView3D implements BattleView {
     // the model is drawn interpolated (a tick behind the sim): end on it, not where the sim already has it
     const c = this.drawnAt(t);
     const d = Math.hypot(x1 - c.x, y1 - c.y);
-    const r = t.shield > 0 || t.auraShield > 0 ? Math.max(v.rig.L, v.rig.W) * 0.58 + 0.18 : Math.min(v.rig.L, v.rig.W) * 0.42;
+    const r = contactRadius(t, v.rig);
     if (d <= r) return { ...c, target: t.id };
     return { x: c.x + ((x1 - c.x) / d) * r, y: c.y + ((y1 - c.y) / d) * r, target: t.id };
   }

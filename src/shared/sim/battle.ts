@@ -1355,6 +1355,12 @@ export class Battle {
   /** collision radius of a unit (cells): what other units are kept out of */
   radiusOf(id: number): number { return this.ints[id].radius; }
 
+  /** Visual tracking before a target enters firing range. Read the same
+   * candidate used to slew this mount, without running acquisition again. */
+  preaimTarget(id:number, mount:number):number {
+    return this.ints[id]?.wpns[mount]?.preaim ?? -1;
+  }
+
   /** Widen a unit's collision circle (tug of war: the castle's drawn base reaches past its hull's footprint). Capped at
    *  the largest hull's bound (MAX_RADIUS), which the neighbour scans are sized for. Between step()s only. */
   setRadius(id: number, r: number): void {
