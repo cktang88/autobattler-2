@@ -232,22 +232,6 @@ export function fleetFittings(h:Tooling,id:string,far:boolean){
           port(-.367,.193,.474,.02)
         }
         break
-      case 'goliath':
-        // Separate armored covers for the visible lateral drive shafts
-        // between the front support horns and the starved waist.
-        cover([-216,33,143,474,38],[-145,107,228,486,44],[-69,148,237,481,42],[46,112,213,493,36],[122,47,139,463,21])
-        cover([176,33,141,446,31],[244,81,212,466,49],[367,32,154,434,41],[471,-17,69,401,29],[536,-36,14,346,12])
-        if(!far){
-          conduit(11,[-235,162,463],[-106,224,493],[-21,208,504],[75,179,483])
-          for(const x of [-.142,-.036])pin(x,.231,.471,.02)
-          grille(.264,.202,.464,.059,.044,side)
-          // Matched folding footrests on both sides of the cooling banks.
-          for(const x of [-.457,-.396,-.335]){
-            block('steel',x,.088,.528,.023,.055,.057,side,.18)
-            block('trim',x,.142,.543,.029,.006,.031,side)
-          }
-        }
-        break
       case 'leviathan':
         // The raised engine-room intake sits abaft the main bearing,
         // inside the side gun envelope. Offset radar on the bridge wing.

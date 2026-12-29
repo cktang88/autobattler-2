@@ -185,12 +185,6 @@ export function armor(h: Tooling, id: string, far: boolean, floor=-.321, weapons
     case 'riot':
       laminate([.149,.011,.236,.184,.177],[.269,.009,.254,.138,.132],[.388,.008,.252,.081,.078])
       break
-    case 'goliath':
-      // Carry the inner leaf over the crest at z=.20. The second leaf
-      // turns onto the outboard slope, leaving the plug at z=.227 free.
-      laminate([.35,.148,.322,.191,.166],[.424,.135,.32,.155,.134])
-      laminate([.431,.252,.342,.141,.122],[.527,.256,.307,.078,.06],[.588,.228,.276,.029,.019])
-      break
     case 'leviathan':
       laminate([.414,.023,.174,.213,.207],[.526,.014,.13,.209,.204],[.622,.011,.094,.204,.196])
       laminate([.34,.344,.49,.326,.303],[.405,.325,.483,.215,.207],[.502,.287,.409,.171,.147])

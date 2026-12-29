@@ -1,5 +1,6 @@
 import { outboardStations } from '../../../shared/outriggers.ts';
 import { support, raisedRace } from './sponsons.ts';
+import { warhulkArm } from './warhulkArm.ts';
 import { contactPhase, spiderStride } from './giantGait.ts'
 import { inductionShield } from './induction.ts'
 import { liftFans } from './impeller.ts'
@@ -186,7 +187,10 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
     if(ch.id==='warlord')mantle.scale.z=.716
     hull.add(mantle)
     const hullWidth=ch.id==='titan'?W*.86:W
-    for(const pt of outriggers)if(pt)support(hull,pt,new T.Vector3(L,H,W),hullWidth,far)
+    for(const pt of outriggers)if(pt){
+      if(ch.id==='goliath' && pt.down)hull.add(warhulkArm(pt,far))
+      else support(hull,pt,new T.Vector3(L,H,W),hullWidth,far)
+    }
     bake('hull',hull,body,L,H,hullWidth)
   }
   const fans=!far && liftFans(ch.id,body,L,H,W,bake)
@@ -406,7 +410,7 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
           // Begin the Crab's lift before crossing the inboard filter pack.
           // Full extension clears the fan when the nose is pointed away.
           const [travel,start,end]=offsetBreacher ? [.24,.83,-.25]
-            : ch.id==='bastion' ? [.257,.28,-.32] : [.161,.14,-.41];
+            : ch.id==='bastion' ? [.257,.28,-.32] : [.247,.14,-.41];
           const stroke=H*travel;
           t.lift={rest:yaw.position.y,stroke,start,end};
           // Nested piston sleeve retracts into the well below the deck.

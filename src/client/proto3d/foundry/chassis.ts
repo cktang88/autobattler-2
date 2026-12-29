@@ -14,7 +14,9 @@ export const trucks:Record<string,Bogie[]>={
   // track is wider to counteract the overhanging projector.
   juggernaut:[[-.469,-.071,.329,.09,.157],[-.034,.504,.407,.115,.231]],
   centipede:trainSeats.map(x=>[x-.084,x+.084,.346,.104,.168]),
-  goliath:[[-.535,-.234,.458,.123,.193],[-.185,.099,.448,.128,.191],[.153,.514,.408,.122,.168]],
+  // Each of Warhulk’s six independent runs needs a load roller between
+  // the end sprockets. The shorter old trucks were riding on empty belt.
+  goliath:[[-.566,-.218,.437,.119,.193],[-.178,.17,.462,.122,.191],[.21,.558,.38,.108,.168]],
   leviathan:[[-.557,-.103,.363,.111,.191],[.076,.477,.377,.118,.211]],
   // Extend inboard to leave a ground-bearing road wheel between the
   // two end sprockets. Both drives stay under the existing arch.

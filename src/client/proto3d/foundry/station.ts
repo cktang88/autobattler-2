@@ -389,6 +389,30 @@ export function station(system:string, width:number, paired:boolean, far:boolean
       strut('trim',[-.461,.485,s*.34],[-.461,.77,s*.34],.005);
       for(const x of [-.35,.015])box('steel',x,.277,s*.558,.082,.042,.066);
     }
+    // Port trunnion gearbox. The bearing races break the side shield
+    // directly on the axis of the receiver. The split front apron bolts
+    // to the casting with room for the two optical heads above it.
+    skin([[-.157,.16,.364,.529,.62],[-.043,.121,.401,.523,.664],
+      [.136,.119,.403,.453,.644],[.264,.145,.344,.361,.541],
+      [.448,.172,.299,.268,.401],[.526,.201,.264,.183,.296]],-1,'steel');
+    skin([[.175,.139,.341,.473,.607],[.268,.158,.316,.371,.557],
+      [.439,.18,.281,.263,.427],[.512,.199,.253,.211,.331]],-1,'armor');
+    shaft('steel',.082,axis,-.614,.138,.116,'z',far?10:28);
+    shaft('recess',.082,axis,-.675,.112,.021,'z',far?10:24);
+    shaft('armor',.082,axis,-.693,.084,.028,'z',far?10:24);
+    if(!far){
+      shaft('steel',.082,axis,-.709,.048,.018,'z',16);
+      shaft('trim',.082,axis,-.724,.027,.012,'z',8);
+      for(let j=0;j<8;j++){
+        const a=j*Math.PI/4;
+        shaft('trim',.082+.096*Math.cos(a),axis+.096*Math.sin(a),-.691,.009,.016,'z',6);
+      }
+      strut('steel',[.212,.24,-.594],[.421,.227,-.455],.014);
+      strut('trim',[.395,.227,-.474],[.489,.213,-.386],.009);
+      skin([[-.132,.21,.407,.499,.628],[-.059,.219,.422,.491,.656],[-.036,.237,.333,.486,.662]],-1,'armor');
+      skin([[.208,.309,.362,.277,.479],[.252,.313,.397,.286,.48],
+        [.358,.289,.352,.278,.443],[.411,.273,.29,.262,.391]],-1,'recess');
+    }
     optic(.271,.345,-.324,.048);
     optic(.271,.345,-.411,.027);
     // A removable magazine to starboard, with a visible feed curving
@@ -423,12 +447,41 @@ export function station(system:string, width:number, paired:boolean, far:boolean
       const cover=box('steel',p.x,p.y+.012,p.z,far?.101:.034,.106,.137);
       cover.rotation.y=yaw;
       if(far)continue;
-      const lip=box('trim',p.x,p.y+.066,p.z,.012,.012,.116);
+      const lip=box('armor',p.x,p.y+.066,p.z,.012,.012,.116);
       lip.rotation.y=yaw;
       const nx=Math.sin(yaw),nz=Math.cos(yaw);
       shaft('trim',p.x+nx*.072,p.y+.014,p.z+nz*.072,.008,.012,'z',8)
         .rotation.set(Math.PI/2,yaw,0,'YXZ');
       if(i%4===0)box('brass',p.x+nx*.067,p.y+.057,p.z+nz*.067,.013,.018,.012).rotation.y=yaw;
+    }
+    // The articulated chute wraps around an idler, with a curved
+    // outboard keeper and a lift-off dust cover over the return bend.
+    shaft('steel',.235,.318,.34,.104,.206,'y',far?10:24);
+    shaft('recess',.235,.418,.34,.079,.022,'y',far?10:20);
+    shaft('armor',.235,.431,.34,.064,.019,'y',far?10:20);
+    skin([[.31,.317,.428,.444,.543],[.425,.275,.392,.334,.505],
+      [.491,.238,.366,.264,.401],[.504,.237,.33,.234,.327]],1,'steel');
+    skin([[.335,.376,.429,.457,.56],[.425,.344,.399,.366,.512],
+      [.485,.309,.371,.307,.411]],1,'armor');
+    if(!far){
+      shaft('trim',.235,.448,.34,.023,.022,'y',8);
+      const keeper=new T.CatmullRomCurve3([
+        new T.Vector3(-.304,.478,.628),new T.Vector3(-.046,.452,.644),
+        new T.Vector3(.2,.406,.587),new T.Vector3(.389,.344,.521),
+        new T.Vector3(.474,.29,.438),new T.Vector3(.498,.263,.317)
+      ]);
+      piece(new T.TubeGeometry(keeper,24,.018,8,false),'steel');
+      for(const u of [.033,.32,.573,.92]){
+        const p=keeper.getPointAt(u);
+        shaft('steel',p.x,p.y-.05,p.z,.023,.122,'y',8);
+        shaft('trim',p.x,p.y+.019,p.z,.014,.015,'y',6);
+      }
+      // Outer return rollers are visible between the skirt and chute.
+      for(const [x,y,z] of [[-.156,.424,.65],[.053,.391,.643],[.258,.362,.55]]){
+        shaft('recess',x,y,z,.047,.088,'y',14);
+        shaft('steel',x,y+.044,z,.039,.012,'y',12);
+        shaft('trim',x,y+.058,z,.013,.019,'y',8);
+      }
     }
     return g;
   }

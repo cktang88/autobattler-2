@@ -7,7 +7,9 @@ import type { ModuleDef } from './types.ts';
 type Point = [number,number,number];
 type Pair = [root:Point, seat:Point, inverted?:boolean];
 const cheeks:Record<string,Pair> = {
-  goliath:    [[.297,.154,.362],[.613,.084,.388],true],
+  // Carry the chin yoke outside the forward track's shoulder. This keeps
+  // the retreating side arc open under the armor and out of the end drive.
+  goliath:    [[.339,.162,.388],[.687,.058,.603],true],
   leviathan:  [[.36,.186,.423],[.48,.207,.404]],
   broodmother:[[.399,.216,.18],[.557,.08,.206],true],
   titan:      [[.319,.109,.141],[.497,.012,.149],true],
@@ -72,6 +74,9 @@ export function outboardStations(id:string, arms:ModuleDef[], drive:string) {
       }else if(m.projectile==='melee'){
         seat=[.481,.021,.136];
       }
+    } else if(id==='goliath'&&m.id==='inferno'){
+      // Long flame-projector barrels need clearance for an inward sweep.
+      seat=[.767,.068,.599];
     } else if(id==='goliath'&&aa){
       root=[0,.209,0];seat=[-.034,.257,0];down=false;
     } else if(id==='titan'&&drive==='legs'){
