@@ -1,9 +1,11 @@
+import { heavyLegs } from './heavywalker.ts'
 import { walkers, bipeds } from './walkers.ts'
 import { carriage, wheelStops } from './chassis.ts'
 // Local axes are nose, elevation and starboard. All dimensions in hull lengths.
 import * as T from 'three';
 
 export function runningGear(drive: string, seed: number, far: boolean, variant = '', longitudinalScale=1): T.Group {
+  if(drive==='legs'&&(variant==='warlord'||variant==='titan'))return heavyLegs(variant==='titan',far)
   const root = new T.Group();
   const cube = new T.BoxGeometry();
   const cyl = new T.CylinderGeometry(1, 1, 1, far ? 8 : 20);
