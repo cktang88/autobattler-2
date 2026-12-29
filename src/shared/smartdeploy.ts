@@ -179,8 +179,17 @@ export function smartDeployBlocks(input: DeployBlock[], o: DeployOpts = {}): Pla
     if (bs.length > 1) gap = Math.min(gap, Math.max(0, (DEPLOY_W - natural) / (bs.length - 1)));
     let x = centre - (natural + gap * (bs.length - 1)) / 2;
     const placed: Placement[] = [];
-    for (const b of bs) {
-      const p = put(b, x, y, extra(b), sp, rowW);
+    // On long fronts deploy in sections. The leading element screens its
+    // wingmen, with an open interval between sections. Keep small buys and
+    // the armour clock's reference row intact. The fit search stays final.
+    const echelon = bs.length >= 5 && blocks.length >= 18 && gap >= 1;
+    const stride = bs.length % 3 === 1 ? 2 : 3;
+    for (const [i,b] of bs.entries()) {
+      const wing = i % stride;
+      const depth = b.role === 'armor' ? 0 : b.role === 'chaff' ? 1 : 2;
+      const stagger = echelon ? (wing === 0 ? 0 : depth) : 0;
+      const inset = echelon ? ((stride-1)*.5-wing)*Math.min(gap*.55,2) : 0;
+      const p = put(b, x+inset, y+stagger, extra(b), sp, rowW);
       if (p) placed.push(p);
       x += dimsOf(b, sp).w + gap;
     }
@@ -299,11 +308,16 @@ export function smartDeployBlocks(input: DeployBlock[], o: DeployOpts = {}): Pla
   // fragmenting the rear with smaller artillery and skirmisher squads.
   for (const b of arty.sort((a, b) => dimsOf(b, 1).h - dimsOf(a, 1).h)) {
     const ty = artyY(b), sp = spOf(b, 1), { w, h } = blockDims(b.shape, sp);
+    // Offset alternating batteries forward out of a shared splash line.
+    // Never strand short guns, static mounts or minimum-range weapons.
+    const lead = arty.length>=5 && !b.shape.isStatic && ex('artillery').length%2 &&
+      !b.d.mounts.some(id=>id&&MODULE_BY_ID.get(id)?.minRange) ? 3 : 0;
+    const preferred = Math.min(ty, Math.max(behindArmor+1, ty-lead));
     let bx = -1, by = ty, bs = -Infinity;
-    for (let yy = ty; yy + h <= DEPLOY_D; yy++) for (let xx = 0; xx + w <= DEPLOY_W; xx++) {
+    for (let yy = preferred; yy + h <= DEPLOY_D; yy++) for (let xx = 0; xx + w <= DEPLOY_W; xx++) {
       if (!fits(xx, yy, b.shape, sp)) continue;
       const gap = Math.min(12, ...occ.filter((q) => q.role === 'artillery').map((q) => Math.hypot(q.x + blockDims(q.shape, q.spacing, q.rot).w / 2 - xx - w / 2, 0.5 * (q.y - yy))));
-      const s = gap - 0.08 * Math.abs(xx + w / 2 - DEPLOY_W / 2) - 1.5 * (yy - ty);
+      const s = gap - 0.08 * Math.abs(xx + w / 2 - DEPLOY_W / 2) - 1.5 * (yy - preferred);
       if (s > bs) { bs = s; bx = xx; by = yy; }
     }
     put(b, bx >= 0 ? bx : centre - w / 2, by, {}, sp);
