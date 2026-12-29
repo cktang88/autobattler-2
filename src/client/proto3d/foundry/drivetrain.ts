@@ -55,37 +55,37 @@ export function runningGear(drive: string, seed: number, far: boolean, variant =
       stripe.computeVertexNormals()
       part(parent,stripe,'team',m.position.x,m.position.y,m.position.z,w,m.scale.y,d).quaternion.copy(m.quaternion)
     }
-    if(far)return
-    // Form short recessed channels in the tapered flats. Their depth follows
-    // the shin taper so that the lip remains proud at both ends of the casting.
-    const inset=(axis:number,side:number,tag:string,depth:number,lo:number,hi:number,width:number)=>{
-      const p:number[]=[],ix:number[]=[]
-      const wall=axis===0?(side>0?.5:.49):(side>0?.49:.43)
-      for(const [j,[u,k]] of [[lo,.54],[lo+.052,1],[hi-.064,.74],[hi,.4]].entries()){
-        const t=(u+.32)/.56,r=1.07-.13*t
-        for(const [w,z] of [[-1,-.051],[1,-.051],[1,depth],[-1,depth]]){
-          const f=(wall*r+z)*side
-          const x=.025*(1-t)+(axis===0?f:w*width*k)
-          p.push(x,u,axis===0?w*width*k:f)
-        }
-        if(j)for(let k=0;k<4;k++){
-          const a=j*4+k,b=j*4+(k+1)%4
-          ix.push(a-4,b-4,b,a-4,b,a)
+  }
+  // Horizontal cuts through a swept shield, expressed in the hinge plane.
+  // The broad cap overhangs the exposed actuator and narrows at the ankle.
+  type Cut=[y:number,rear:number,lip:number,mid:number,radius:number]
+  function shield(parent:T.Group,tag:string,rows:Cut[],outward=0){
+    const vertices:number[]=[],indices:number[]=[]
+    const n=far?4:8
+    for(const [i,[y,a,b,c,w]] of rows.entries()){
+      const d=Math.min(w*.37,(b-a)*.23)
+      const ring=far?[[a,-w],[a,w],[b,w],[b,-w]]:
+        [[a,d-w],[a,w-d],[a+d,w],[b-d,w],[b,w-d],[b,d-w],[b-d,-w],[a+d,-w]]
+      for(const [j,[u,l]] of ring.entries()){
+        if(outward)vertices.push(c+l,y,u*outward)
+        else vertices.push(u,y,c+l)
+        if(i){
+          const p=i*n+j,q=i*n+(j+1)%n
+          indices.push(p-n,q-n,q,p-n,q,p)
         }
       }
-      ix.push(0,2,1,0,3,2,12,13,14,12,14,15)
-      const plate=new T.BufferGeometry()
-      plate.setAttribute('position',new T.Float32BufferAttribute(p,3))
-      plate.setIndex((axis===0?side:-side)>0?ix:ix.reverse())
-      const flat=plate.toNonIndexed();flat.computeVertexNormals()
-      const panel=part(parent,flat,tag,m.position.x,m.position.y,m.position.z,w,m.scale.y,d)
-      panel.quaternion.copy(m.quaternion)
+      if(!i||i===rows.length-1)for(let j=1;j<n-1;j++){
+        const k=i*n
+        if(i)indices.push(k,k+j,k+j+1)
+        else indices.push(0,j+1,j)
+      }
     }
-    for(const side of [-1,1])for(const axis of [0,2]){
-      inset(axis,side,'recess',.019,-.249,.216,.188)
-      inset(axis,side,'steel',.029,-.207,.177,.134)
-      inset(axis,side,'trim',.036,-.174,.074,.047)
-    }
+    const geometry=new T.BufferGeometry()
+    geometry.setAttribute('position',new T.Float32BufferAttribute(vertices,3))
+    geometry.setIndex(outward===1?indices.reverse():indices)
+    const g=geometry.toNonIndexed()
+    g.computeVertexNormals()
+    part(parent,g,tag,0,0,0,1,1,1)
   }
   const wheeled=drive==='wheels';
   const ground=!['rotor','jet','hover','legs','spider'].includes(drive);
@@ -322,7 +322,7 @@ export function runningGear(drive: string, seed: number, far: boolean, variant =
         link(root,[x*.83,.096,s*.129],[x,.054,s*span],w*1.38,w*1.18,'armor')
         part(p,cyl,'recess',0,.046,0,w*.871,w*1.36,w*.871)
         part(p,cyl,'steel',0,.046+w*.651,0,w*.786,w*.32,w*.786)
-        part(p,cyl,'team',0,.046+w*.823,0,w*.536,w*.12,w*.536)
+        part(p,cyl,'team',0,.046+w*.823,0,w*.359,w*.12,w*.359)
         link(p,hip,knee,w*.82,w*.87,'recess')
         const broad=swarm?1.673:battering?1.827:tower?1.397:fork?1.495:1.225
         gaiter(p,upper(.064,.022),upper(.964,.022),w*broad,w*1.16,'armor')
@@ -334,8 +334,26 @@ export function runningGear(drive: string, seed: number, far: boolean, variant =
           link(p,upper(.276,w*.19),upper(.417,w*.19),w*1.313,w*1.127,'team')
         }
         link(p,knee,foot,w*.73,w*.67,'steel')
-        gaiter(p,lower(.016,w*.109),lower(crab?.838:.651,w*.109),w*(massive?1.56:1.11),w*(tower?.937:1.221),'armor',outer||swarm)
-        link(p,lower(.46,w*.19),lower(.81,w*.19),w*.77,w*.42,'steel')
+        const radius=w*(massive?.823:.719)
+        const panel=(f:number,heel:number,lip:number,width:number):Cut=>{
+          const [,y,z]=lower(f)
+          return [y,s*z+w*heel,s*z+w*lip,0,radius*width]
+        }
+        shield(p,'armor',[panel(.883,.086,.523,.37),panel(.798,.083,.59,.441),
+          panel(.433,-.087,.751,.781),panel(.346,-.103,.789,.849)],s)
+        shield(p,'armor',[panel(.369,.042,.794,.817),panel(.255,-.147,.885,1.036),
+          panel(.06,-.296,.821,.964),panel(-.101,-.501,.461,.741),panel(-.119,-.382,.37,.563)],s)
+        shield(p,'armor',[panel(.057,-.105,.664,.81),panel(-.069,-.372,.553,.862),
+          panel(-.137,-.577,.269,.723),panel(-.164,-.465,.013,.432)],s)
+        for(const sign of [-1,1]){
+          const dx=w*.483*sign
+          link(p,lower(.16,-w*.112,dx),lower(.894,-w*.091,dx),w*.116,w*.116,'trim',true)
+          link(p,lower(.533,-w*.107,dx),lower(.929,-w*.111,dx),w*.161,w*.161,'steel',true)
+          if(!far){
+            link(p,upper(.126,w*.433,dx),upper(.819,w*.417,dx),.011,.011,'trim',true)
+            link(p,upper(.148,w*.427,dx),upper(.483,w*.418,dx),.016,.016,'steel',true)
+          }
+        }
         if(fork){
           // The outriggers terminate in an inward curling pincer.
           const hook=[.265,.099,s*(reach-.049)]
@@ -356,8 +374,14 @@ export function runningGear(drive: string, seed: number, far: boolean, variant =
         }
         const [,y,z]=foot
         const pad=battering?1.92:swarm?1.562:tower?1.219:1.431
-        part(p,cube,'steel',0,y-w*.157,z+s*w*.071,w*pad,w*.301,w*1.475)
-        part(p,cube,'rubber',0,y-w*.37,z+s*w*.092,w*(pad+.072),w*.16,w*1.669)
+        const floor=y-w*.45
+        shield(p,'rubber',[[floor,reach-w*.77,reach+w*.59,0,w*.554],[y-w*.228,reach-w*.659,reach+w*.518,0,w*.607]],s)
+        shield(p,'steel',[[floor+.004,reach-w*.926,reach+w*.426,0,w*.643],[y-w*.119,reach-w*.602,reach+w*.471,0,w*.663],[y+w*.204,reach-w*.29,reach+w*.264,0,w*.586]],s)
+        for(const sign of [-1,1]){
+          const v=w*pad*.268*sign, t=w*pad*.217
+          shield(p,'steel',[[floor,reach-w*.21,reach+w*1.412,v,t],[floor+w*.136,reach-w*.237,reach+w*1.255,v,t*1.07],
+            [y+w*.093,reach-w*.312,reach+w*.557,v,t],[y+w*.156,reach-w*.153,reach+w*.238,v,t*.754]],s)
+        }
         if(battering||tower||siege&&i===0){
           gaiter(p,lower(.623,-w*.018),[0,y-w*.123,z-s*w*.815],w*.733,w*.58,'steel')
           part(p,cube,'armor',0,y-w*.251,z-s*w*.841,w*.963,w*.395,w*.519)
@@ -367,8 +391,6 @@ export function runningGear(drive: string, seed: number, far: boolean, variant =
           link(p,lower(.2,-w*.427,w*.34*sign),lower(.938,-w*.183,w*.34*sign),w*.083,w*.083,'trim',true)
           link(p,lower(.117,-w*.467,w*.34*sign),lower(.493,-w*.322,w*.34*sign),w*.139,w*.139,'recess',true)
           link(p,upper(.11,0,sign*w*.59),upper(.819,.011,sign*w*.593),.014,.016,'steel')
-          const toe=part(p,cube,'armor',w*.361*sign,y-w*.119,z+s*w*.552,w*.596,w*.307,w*1.149)
-          toe.rotation.set(s*.19,s*sign*(tower?.261:.119),0)
         }
         part(p,cyl,'steel',0,.046+w*.892,0,w*.332,w*.113,w*.332)
       }
@@ -471,7 +493,10 @@ export function runningGear(drive: string, seed: number, far: boolean, variant =
       }
       if(sprung){
         link(p,foot,ankle,w*.507,w*.583,'steel')
-        gaiter(p,foot,ankle,w*.681,w*.739,'armor')
+        gaiter(p,foot,ankle,w*.779,w*.91,'armor')
+        const [x,y,z]=foot
+        shield(p,'armor',[[y-w*.354,x-.032,x+.043,z,w*.406],
+          [y+w*.119,x-w*.576,x+w*.631,z,w*.528],[y+w*.459,x-w*.413,x+w*.48,z,w*.416]])
         pin(p,ankle[0],ankle[1],ankle[2],w*.366,w*.941,'recess')
         pin(p,ankle[0],ankle[1],ankle[2]+s*w*.467,w*.227,w*.101,'trim')
       }
@@ -481,16 +506,24 @@ export function runningGear(drive: string, seed: number, far: boolean, variant =
         pin(p,x,y,z+s*w*.593,w*.419,w*.287,'steel')
         pin(p,x,y,z+s*w*.744,w*.191,w*.051,'team')
       }
-      if(heavy){
-        part(p,cube,'steel',knee[0]+w*.457,knee[1],knee[2],w*.56,w*1.19,w*1.18).rotation.z=.19;
-        gaiter(p,[knee[0]+w*.61,knee[1]+w*.604,knee[2]],[knee[0]+w*.726,knee[1]-w*.456,knee[2]],w*.47,w*1.36,'armor')
-        if(titan)part(p,cube,'team',knee[0]+w*.853,knee[1]+w*.084,knee[2],w*.045,w*.183,w*1.27).rotation.z=.19;
+      if(!reverse){
+        const [x,y,z]=knee
+        const f=heavy?1.19:1
+        shield(p,'armor',[[y-w*.421,x+w*.198,x+w*.644,z,w*.391*f],
+          [y-w*.139,x-w*.087,x+w*.776,z,w*.571*f],
+          [y+w*.339,x-w*.29,x+w*.612,z,w*.58*f],
+          [y+w*.632,x-w*.288,x+w*.218,z,w*.377*f]])
+        if(!far){
+          const duct=part(p,cube,'recess',x+w*.634,y+w*.264,z+s*w*.202,w*.071,w*.261,w*.113)
+          duct.rotation.z=.322
+          for(let j=0;j<4;j++)part(p,cube,'steel',x+w*(.69-j*.02),y+w*(.17+j*.063),z+s*w*.202,w*.054,w*.025,w*.101).rotation.z=.322
+        }
       }
       link(p,hip,knee,w*.74,w*.76,'steel');
       link(p,knee,foot,w*.78,w*.72,'recess');
       const upper=(f:number,front:number,z=0)=>hip.map((a,k)=>a+(knee[k]-a)*f+(k===0?front:k===2?z:0))
       gaiter(p,upper(.02,w*.11),upper(.84,w*.11),w*1.021,w*1.161,'armor')
-      link(p,upper(.36,w*.12),upper(.49,w*.12),w*.935,w*1.01,'team')
+      link(p,upper(.36,w*.12),upper(.49,w*.12),w*.935,w*1.01,'steel')
       if(!far) {
         link(p,upper(.22,-w*.35),upper(.82,-w*.43),w*.24,w*.69,'recess')
         link(p,upper(.09,w*.14,s*w*.51),upper(.61,w*.14,s*w*.51),w*.35,w*.055,'steel')
@@ -509,7 +542,8 @@ export function runningGear(drive: string, seed: number, far: boolean, variant =
         p.add(digit);
         const reach=mantis?1.197:hunter?1.404:raider?1.574:guard?.965:1.08;
         const width=titan?.928:heavy?.814:guard?.751:mantis?.454:.571;
-        part(digit,cube,'rubber',w*reach*.5,-w*.5,0,w*reach,w*.18,w*width);
+        shield(digit,'steel',[[-w*.59,-w*.36,w*reach*1.127,0,w*width*.447],[-w*.464,-w*.341,w*reach*1.038,0,w*width*.543],
+          [-w*.187,-w*.267,w*reach*.682,0,w*width*.527],[-w*.069,-w*.173,w*reach*.313,0,w*width*.387]])
         gaiter(digit,[-w*.14,-w*.11,0],[w*reach,-w*.37,0],w*.55,w*width*1.12,'armor');
         if(!far){
           pin(digit,w*.14,-w*.19,side*w*width*.46,w*.19,w*.12,'steel');
@@ -540,8 +574,14 @@ export function runningGear(drive: string, seed: number, far: boolean, variant =
         }
       }
       const between=(f:number,front:number,z=0)=>foot.map((a,k)=>a+(knee[k]-a)*f+(k===0?front:k===2?z:0));
-      link(p,between(.27,w*.37),between(.91,w*.46),w*.45,w*.94,'armor');
-      gaiter(p,between(.94,w*.25),between(.19,w*.21),w*.963,w*1.124,'armor')
+      const greave=(f:number,a:number,b:number,r:number):Cut=>{
+        const [x,y,z]=between(f,0)
+        return [y,x+a*w,x+b*w,z,w*r]
+      }
+      shield(p,'armor',[greave(.084,.12,.539,.286),greave(.171,.042,.638,.365),greave(.634,.078,.763,.607),
+        greave(.851,-.237,.747,.636),greave(.998,-.286,.46,.434)])
+
+      gaiter(p,between(.94,w*.07),between(.19,w*.066),w*.81,w*.899,'steel')
       if(titan||guard) {
         const width=titan?1.439:1.236
         gaiter(p,between(.821,w*.439),between(.082,w*.426),w*.621,w*width,'armor')
