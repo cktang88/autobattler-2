@@ -1,4 +1,5 @@
 import { aerial, director, hatch, raceDoors, transom } from './deckworks.ts'
+import { juggernaut } from './juggernaut.ts'
 import { warden } from './warden.ts'
 import {warhulk} from './warhulk.ts'
 import { bastion } from './bastion.ts'
@@ -11,7 +12,7 @@ import type { Frame, Point, Surface } from './hulls.ts'
 export const turretBeds:Record<string,[number,number]>={
   warden:[-.063,.216], longarm:[-.228,.221], bastion:[-.093,.211],
   colossus:[.155,.257], centipede:[-.087,.257], riot:[-.105,.273],
-  siegeplat:[-.061,.194], juggernaut:[-.121,.257], goliath:[-.034,.257],
+  siegeplat:[-.061,.194], juggernaut:[-.058,.196], goliath:[-.034,.257],
   leviathan:[.155,.273], citadel:[0,.41],
 }
 
@@ -182,10 +183,6 @@ export function armor(h: Tooling, id: string, far: boolean, floor=-.321, weapons
       break
     case 'riot':
       laminate([.149,.011,.236,.184,.177],[.269,.009,.254,.138,.132],[.388,.008,.252,.081,.078])
-      break
-    case 'juggernaut':
-      laminate([.124,.349,.426,.222,.223],[.246,.339,.414,.201,.201],[.362,.341,.404,.148,.148],[.443,.343,.391,.106,.106])
-      laminate([.13,.46,.53,.212,.203],[.252,.453,.518,.191,.182],[.407,.433,.49,.126,.111])
       break
     case 'goliath':
       // Carry the inner leaf over the crest at z=.20. The second leaf
@@ -513,67 +510,7 @@ export function armor(h: Tooling, id: string, far: boolean, floor=-.321, weapons
       }
     }
   } else if(id==='juggernaut'){
-    // The ram and shoulders are bent over three different radii, with
-    // sacrificial longitudinal ribs projecting beyond the return curve.
-    const arc=(x:number,y:number,rx:number,ry:number,r:number,z:number):Frame[]=>{
-      const count=far?4:11
-      return Array.from({length:count+1},(_,i)=>{
-        const a=i*1.518/count
-        return [x+rx*Math.sin(a),y-.088,y+ry*Math.cos(a),r,z]
-      })
-    }
-    loft('armor',[[-.399,.022,.153,.23],[-.271,.006,.205,.373],[.106,.006,.195,.389]])
-    loft('armor',arc(.049,.022,.435,.194,.293,0),1,.17)
-    // A transverse reserve drum feeds the fixed transfer shoe below the
-    // turret race. The yawing gun keeps its own ready magazine.
-    block('steel',-.372,.039,0,.245,.125,.711,1,.32)
-    for(const s of sides){
-      function drum(material:Surface,z:number,len:number,r:number) {
-        const rim=(d:number):Point[]=>Array.from({length:n},(_,i)=>{
-          const t=2*Math.PI*i/n
-          return [-.42+r*Math.cos(t),.257+r*1.86*Math.sin(t),d]
-        })
-        shell(material,[rim(z),rim(z+len)],s)
-      }
-      drum('steel',0,.298,.093)
-      drum('recess',.279,.074,.104)
-      drum('armor',.342,.023,.112)
-      drum('steel',.364,.019,.081)
-      drum('trim',.382,.009,.032)
-      for(const z of [.027,.177,.253])drum('armor',z,.013,.103)
-      if(!far)for(let j=0;j<8;j++){
-        const t=Math.PI*j/4
-        block('steel',-.42+.064*Math.cos(t),.25+.12*Math.sin(t),.385,.012,.021,.009,s,.25)
-      }
-      for(const z of [.045,.135,.225]){
-        loft('armor',arc(.093,.023,.41,.201,.017,z),s,.11)
-        loft('steel',arc(.091,.023,.411,.201,.005,z+.023),s,.09)
-        if(!far)for(const a of [.27,.68,1.19]){
-          const px=.091+.41*Math.sin(a),py=.023+.201*Math.cos(a)
-          block('steel',px,py-.003,z,.031,.021,.036,s,.25)
-          disc('trim',px,py+.015,z,.004,.003,6,s)
-        }
-      }
-      loft('steel',[[-.478,.011,.106,.091,.312],[-.284,.029,.163,.098,.335],[-.094,.008,.155,.087,.393],[.286,.001,.142,.106,.417],[.49,-.05,.061,.086,.426]],s)
-      loft('armor',[[-.448,.065,.152,.087,.361],[-.238,.048,.187,.104,.371],[-.177,.036,.144,.067,.386]],s)
-      loft('armor',[[-.148,.031,.139,.076,.429],[.042,.027,.234,.11,.44],[.251,.016,.201,.098,.428],[.448,-.042,.106,.09,.411],[.591,-.118,-.076,.027,.366]],s)
-      loft('team',[[-.096,.137,.176,.011,.442],[.042,.213,.237,.011,.441],[.25,.184,.205,.011,.429],[.449,.093,.111,.009,.412]],s)
-      lamp(.45,.048,.41,s)
-      grille(.086,.229,.356,.121,.052,s)
-      // Two feed belts wrap down from the drums into the race shoulders.
-      const path:Frame[]=[]
-      for(let j=0;j<=18;j++){
-        const t=j/18,x=-.42+.427*t,y=.261+.201*Math.exp(-t*t*17),z=.093+.178*Math.sin(t*Math.PI*.76)
-        path.push([x,y-.039,y,.049,z])
-        if(!far){
-          block('brass',x,y-.009,z,.014,.017,.076,s,.16)
-          block('steel',x,y-.004,z+.021,.016,.014,.024,s,.18)
-        }
-      }
-      loft('steel',path,s)
-      block('armor',-.003,.197,.212,.092,.081,.127,s,.29)
-      block('glass',.045,.219,.212,.007,.024,.092,s)
-    }
+    juggernaut(h,far)
   } else if(id==='goliath'){
     warhulk(h,far)
   } else if(id==='leviathan'){

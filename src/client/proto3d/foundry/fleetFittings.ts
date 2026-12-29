@@ -248,23 +248,6 @@ export function fleetFittings(h:Tooling,id:string,far:boolean){
           port(-.367,.193,.474,.02)
         }
         break
-      case 'juggernaut':
-        // Forward armored scoops cap the segmented battering plate on
-        // each side. Their lower race exposes a pair of shock pistons.
-        cover([34,117,208,453,49],[183,91,231,481,57],[287,46,197,481,49],
-          [417,-5,109,436,44],[503,-36,43,389,24])
-        conduit(13,[161,181,487],[253,204,493],[328,171,479],[448,63,431])
-        if(!far){
-          for(const z of [.417,.463]){
-            disc('steel',.271,.086,z,.022,.091,14,side,true)
-            disc('trim',.36,.086,z,.014,.065,12,side,true)
-          }
-          pin(.224,.217,.485,.024)
-          // A perforated heat deflector floats clear of the brass links.
-          loft('steel',[[-.214,.332,.367,.021,.239],[-.127,.279,.323,.039,.263],[-.039,.274,.303,.017,.272]],side)
-          for(let j=0;j<4;j++)block('recess',-.119+j*.014,.315-j*.003,.264,.008,.008,.048,side)
-        }
-        break
       case 'goliath':
         // Separate armored covers for the visible lateral drive shafts
         // between the front support horns and the starved waist.
