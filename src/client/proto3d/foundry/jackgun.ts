@@ -6,7 +6,7 @@ type Profile=[number,number][];
 
 // The pitch pin is the datum. All axial dimensions refer to the fully run-out
 // barrel, so the rod ends and breech block can travel on a single slide.
-export function jackGun(far:boolean):T.Group {
+export function jackGun(far:boolean,rail=false):T.Group {
   const housing=new T.Group(),slide=new T.Group();
   slide.name='recoil';
   housing.add(slide);
@@ -68,6 +68,18 @@ export function jackGun(far:boolean):T.Group {
     const flat=geo.toNonIndexed();
     flat.computeVertexNormals();
     add(p,tag,flat,0,y,z);
+  }
+
+  if(rail){
+    casting(housing,'steel',-2.59,2.86,0,0,1.31,1.83,.19)
+    casting(slide,'recess',2.82,12.2,0,0,.41,.39,.055)
+    for(const s of [-1,1]){
+      casting(slide,'steel',2.68,11.91,0,.262*s,.59,.162,.066)
+      casting(slide,'trim',3.06,11.6,.3,s*.237,.033,.051,.012)
+      for(const x of [3,5.6,8.23,11.57])casting(slide,'steel',x,x+.269,0,0,.69,.77,.081)
+      if(!far)for(let i=0;i<6;i++)box(housing,'recess',1.52+i*.18,.653,s*.43,.091,.033,.428)
+    }
+    return housing
   }
 
   // The brake is a perforated sleeve. Unwrap each sector into axial and

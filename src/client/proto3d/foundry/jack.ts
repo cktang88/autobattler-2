@@ -22,7 +22,8 @@ export function artilleryWalker(design:Design,team:0|1,far:boolean,L:number,W:nu
     m.name=key;m.scale.setScalar(12*k);dst.add(m)
     tris+=m.geometry.index!.count/3
   }
-  const {tub,deck}=saddle(far)
+  const rail=primary.id==='railgun'
+  const {tub,deck}=saddle(far,rail)
   bake('gear',tub,base)
   const legs=jackLegs(far)
   const feet=[...legs.children].map((limb,i)=>{
@@ -42,7 +43,7 @@ export function artilleryWalker(design:Design,team:0|1,far:boolean,L:number,W:nu
     const start=tris
     bake('bearing'+i,deck,yaw)
     pitch.position.set(-.6*k,4.83*k,0)
-    const gun=jackGun(far),slide=gun.getObjectByName('recoil') as T.Group
+    const gun=jackGun(far,rail),slide=gun.getObjectByName('recoil') as T.Group
     gun.remove(slide)
     bake('receiver'+i,gun,pitch)
     bake('slide'+i,slide,recoil)

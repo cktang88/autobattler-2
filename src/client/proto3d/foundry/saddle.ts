@@ -3,7 +3,7 @@ import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeom
 
 // The keel and the gun saddle are separate castings on a common turntable.
 // Coordinates are design metres, +X downrange. The recoil tunnel stays open.
-export function saddle(far:boolean) {
+export function saddle(far:boolean,rail=false) {
   const deck=new T.Group(), tub=new T.Group()
   let target=tub
   function attach(tag:string,g:T.BufferGeometry,x=0,y=0,z=0){
@@ -52,6 +52,26 @@ export function saddle(far:boolean) {
   pin('recess',0,3.24,0,1.77,.25,'y',1.84,far?16:48)
   target=deck
   pin('steel',0,3.37,0,1.86,.14,'y',1.85,far?16:48)
+  if(rail){
+    // Backstop stores charge cassettes behind the elevation axle.
+    skin('steel',1,[[-4.86,3.57,4.36,-1.24,1.24],[-3.44,3.31,4.63,-1.68,1.68],[.78,3.37,4.07,-1.56,1.56],[3.16,3.77,4.09,-.93,.93]])
+    for(const s of [-1,1]){
+      skin('armor',s,[[-4.71,3.78,4.94,.05,1.39],[-3.6,3.59,5.27,.12,1.59],[-2.38,3.61,5.32,.87,1.74],[-1.19,3.49,5.74,.97,1.92],[.58,3.53,5.54,.94,1.83],[2.53,3.74,4.84,.74,1.16],[3.32,3.96,4.48,.63,.95]])
+      pin('steel',-.6,4.83,s*1.06,.78,.59,'z')
+      skin('team',s,[[.11,3.54,5.619,.956,1.875],[.61,3.55,5.558,.941,1.838]])
+      slab('recess',-2.95,4.385,s*1.64,3.27,1.62,.52)
+      for(const x of [-4.1,-3.33,-2.56,-1.79])for(const y of [4.07,4.79]){
+        slab('armor',x,y,s*1.93,.694,.639,.51)
+        slab('steel',x,y,s*2.197,.47,.34,.055)
+        if(!far)slab('brass',x,y,s*2.24,.217,.084,.055)
+      }
+      slab('recess',-3.73,5.264,s*.69,1.29,.08,.81)
+      if(!far)for(let j=0;j<9;j++)slab('steel',-4.26+j*.14,5.334,s*.69,.068,.064,.796)
+      pin('steel',-3.81,5.81,s*1.21,.027,1.38)
+      slab('glass',3.214,4.18,s*.625,.27,.214,.416)
+    }
+    return {tub,deck}
+  }
   skin('steel',1,[[-4.07,3.59,4.19,-1.16,1.16],[-3.05,3.35,4.36,-1.71,1.71],[.61,3.36,4.02,-1.54,1.54],[3.68,3.43,3.92,-1.05,1.05],[4.14,3.65,3.88,-.79,.79]])
   for(const s of [-1,1]){
     // The structural cheek follows the trunnion down to the rangefinder.
