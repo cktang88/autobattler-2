@@ -36732,6 +36732,7 @@ var FOOT_MOUNTS = {
   hex: [[0.04, 0], [-0.24, 0]],
   round: [[-0.02, 0], [-0.39, 0]]
 };
+var trainLane = (car) => car % 2 ? 0.19 : -0.19;
 var trainSeats = [0.195, 0, -0.195, -0.39];
 var carriageAxles = [-0.339, -0.061, 0.319];
 var PART_REST = {
@@ -36740,7 +36741,10 @@ var PART_REST = {
   crab: [[0.9668, -1.1516], [0.9668, 1.1516], null],
   warlord: [null, [0.10500000000000001, -1.3399999999999999], [0.10500000000000001, 1.3399999999999999], null],
   scorpion: [[-1.54, -0.798], [1.83, -0.99], [1.83, 0.99]],
-  centipede: trainSeats.map((x) => [x * CHASSIS_BY_ID.get("centipede").art[1], 0])
+  centipede: trainSeats.map((x, i) => {
+    const [width, length] = CHASSIS_BY_ID.get("centipede").art;
+    return [x * length, trainLane(i) * width];
+  })
 };
 var RANK = { S: 1, M: 2, L: 3, XL: 4 };
 var PART_SHAPES = /* @__PURE__ */ new Set(["mantis", "mech", "warlord", "arachnid", "broodmother", "arachne", "crab", "saucer", "scorpion", "centipede"]);
@@ -45537,6 +45541,43 @@ function foundryEnabled() {
   return enabled;
 }
 
+// src/client/proto3d/foundry/induction.ts
+function inductionShield(group, tower) {
+  function piece(name, g) {
+    const mesh = new Mesh(g);
+    mesh.name = name;
+    group.add(mesh);
+    return mesh;
+  }
+  function shoe(a, arc2, tag, profile) {
+    piece(tag, new LatheGeometry(profile.map(([r, y]) => new Vector2(r, y)), 10, a - arc2 / 2, arc2));
+  }
+  function pin(a, d, y, r, h, tag) {
+    piece(tag, new CylinderGeometry(r * 0.86, r, h, 10)).position.set(d * Math.sin(a), y, d * Math.cos(a));
+  }
+  for (let j = 0; j < 6; j++) {
+    const angle = j * Math.PI / 3;
+    if (tower) {
+      shoe(angle, 0.69, "steel", [[0.134, 0.278], [0.193, 0.33], [0.181, 0.406], [0.132, 0.592], [0.11, 0.586], [0.134, 0.278]]);
+      shoe(angle, 0.531, "armor", [[0.173, 0.356], [0.195, 0.371], [0.182, 0.433], [0.131, 0.501], [0.173, 0.356]]);
+      shoe(angle, 0.814, "steel", [[0.116, 0.774], [0.132, 0.781], [0.155, 0.916], [0.14, 0.944], [0.116, 0.929], [0.116, 0.774]]);
+      shoe(angle, 0.727, "armor", [[0.107, 0.957], [0.157, 0.956], [0.152, 0.988], [0.112, 1.025], [0.092, 1.014], [0.107, 0.957]]);
+      pin(angle, 0.15, 0.471, 0.019, 0.081, "trim");
+      const loop2 = [[0.145, 0.509], [0.153, 0.57], [0.142, 0.746], [0.132, 0.813]].map(([d, y]) => new Vector3(d * Math.sin(angle), y, d * Math.cos(angle)));
+      piece("brass", new TubeGeometry(new CatmullRomCurve3(loop2), 9, 9e-3, 7, false));
+    } else {
+      shoe(angle, 0.902, "steel", [[0.34, 0.025], [0.39, 0.028], [0.378, 0.079], [0.334, 0.129], [0.28, 0.123], [0.34, 0.025]]);
+      shoe(angle, 0.778, "armor", [[0.336, 0.071], [0.383, 0.068], [0.369, 0.105], [0.324, 0.137], [0.299, 0.137], [0.336, 0.071]]);
+      shoe(angle + Math.PI / 12, 0.409, "steel", [[0.209, 0.134], [0.28, 0.128], [0.26, 0.17], [0.217, 0.189], [0.209, 0.134]]);
+      pin(angle, 0.184, 0.191, 0.019, 0.037, "brass");
+      for (const offset2 of [-0.316, 0.316]) {
+        pin(angle + offset2, 0.328, 0.131, 0.012, 0.024, "steel");
+        pin(angle + offset2, 0.328, 0.143, 6e-3, 9e-3, "trim");
+      }
+    }
+  }
+}
+
 // src/client/proto3d/foundry/impeller.ts
 var peregrineDuct = { x: -0.385, z: 0.441, y: 0.427, r: 0.176 };
 var carrierDeck = (x) => 0.303 + 0.176 * x;
@@ -45595,6 +45636,17 @@ function mill(target, far, side) {
   }
   function casting(tag, ...rows) {
     const p = [], ix = [];
+    if (tag === "armor" && !far) {
+      const rim = (a, b) => {
+        const [h, left, right, z, r] = a;
+        const d = Math.min(5.5, (right - left) * 0.08, r * 0.15, Math.abs(b[0] - h) * 0.18);
+        if (d < 1.3) return [a];
+        const t = d / Math.abs(b[0] - h);
+        return [[h, left + d, right - d, z, r - d], a.map((v, i) => v + (b[i] - v) * t)];
+      };
+      const end2 = rows.length - 1;
+      rows = [...rim(rows[0], rows[1]), ...rows.slice(1, end2), ...rim(rows[end2], rows[end2 - 1]).reverse()];
+    }
     for (const [h, a, b, z, r] of rows) {
       const i = p.length / 3, d = Math.min((b - a) * 0.21, r * 0.41, 35);
       const ring4 = [[a + d, z - r], [b - d, z - r], [b, z - r + d], [b, z + r - d], [b - d, z + r], [a + d, z + r], [a, z + r - d], [a, z - r + d]];
@@ -45639,6 +45691,17 @@ function heavyMantle(hull, id, far) {
   for (const side of [-1, 1]) {
     const { casting, ram: ram3, plate, pipe } = mill(hull, far, side);
     if (titan) {
+      ram3("steel", [-268, 251, 267], [211, 307, 299], 29, 21);
+      for (let i = 0; i < 3; i++) {
+        const x = -154 + i * 148, y = 260 + i * 17, z = 278 + i * 9;
+        casting("steel", [y - 44, x - 58, x + 43, z + 8, 34], [y + 34, x - 53, x + 37, z + 5, 44], [y + 59, x - 39, x + 28, z, 31]);
+        casting("armor", [y + 18, x - 52, x + 49, z + 41, 54], [y + 56, x - 44, x + 21, z + 13, 43], [y + 73, x - 24, x + 13, z, 18]);
+        if (!far) {
+          ram3("steel", [x, y + 20, z + 33], [x, y + 20, z + 108], 24, 18);
+          ram3("trim", [x, y + 20, z + 107], [x, y + 20, z + 114], 11, 10, 8);
+          pipe([[x - 30, y + 14, z - 39], [x - 52, y + 32, z - 53], [x - 92, y + 12, z - 56], [x - 98, y - 49, z - 12]], 7);
+        }
+      }
       ram3("steel", [0, 126, 116], [0, 126, 421], 95, 73);
       ram3("recess", [0, 126, 278], [0, 126, 329], 98);
       ram3("steel", [0, 126, 289], [0, 126, 300], 101);
@@ -45651,6 +45714,14 @@ function heavyMantle(hull, id, far) {
         const sweep = 274 - i * 23;
         casting("steel", [y - 57, x - 223 - sweep, x - 178 - sweep, 554, 12], [y + 89, x - 171 - sweep * 0.57, x + 38 - sweep * 0.57, 485, 43], [y + 230, x - 105, x + 92, 364, 61]);
         casting("armor", [y - 89, x - 235 - sweep, x - 209 - sweep, 571, 4], [y + 58, x - 183 - sweep * 0.71, x + 34 - sweep * 0.71, 526, 31], [y + 169, x - 127 - sweep * 0.39, x + 96 - sweep * 0.39, 463, 36], [y + 261, x - 94, x + 136, 372, 55], [y + 296, x - 74, x + 102, 331, 39]);
+        const u = x - sweep * 0.39, v = x - sweep * 0.71;
+        casting("steel", [y - 25, v - 209, v - 168, 565, 7], [y + 61, v - 151, v - 26, 553, 14], [y + 165, u - 84, u + 36, 496, 12], [y + 237, x - 56, x + 87, 446, 11]);
+        casting("armor", [y + 76, v - 112, v - 31, 553, 11], [y + 143, u - 98, u + 2, 517, 13], [y + 162, u - 72, u + 19, 508, 11]);
+        casting("armor", [y + 175, u - 61, u + 48, 497, 11], [y + 221, x - 69, x + 59, 459, 12], [y + 236, x - 38, x + 77, 445, 9]);
+        if (!far) {
+          ram3("steel", [u - 29, y + 156, 481], [u - 29, y + 156, 525], 18);
+          ram3("trim", [u - 29, y + 156, 525], [u - 29, y + 156, 531], 11, 10, 8);
+        }
         if (i === 1) casting("team", [y + 21, x - 294, x - 265, 552, 6], [y + 167, x - 122, x - 91, 498, 5], [y + 260, x + 18, x + 49, 427, 5], [y + 296, x + 5, x + 34, 374, 5]);
         if (!far) {
           ram3("trim", [x - 133 - sweep * 0.74, y + 49, 538], [x - 73 - sweep * 0.39, y + 163, 491], 5);
@@ -45698,6 +45769,24 @@ function heavyMantle(hull, id, far) {
         if (!far) for (const dx of [-32, 27]) {
           ram3("steel", [x + dx, 113 + y, 424 + z], [x + dx, 125 + y, 448 + z], 6, 5, 6);
           ram3("steel", [x + dx - 16, 187 + y, 359 + z], [x + dx - 16, 198 + y, 381 + z], 5, 5, 6);
+        }
+      }
+      casting("steel", [105, -349, -105, 333, 36], [194, -305, -79, 304, 69], [247, -277, -147, 281, 55]);
+      casting("armor", [175, -372, -196, 317, 23], [232, -321, -141, 299, 61], [273, -266, -169, 266, 58], [296, -233, -181, 248, 36]);
+      ram3("steel", [-207, 239, 266], [-207, 296, 266], 52, 48, far ? 10 : 24);
+      ram3("recess", [-207, 296, 266], [-207, 303, 266], 41);
+      ram3("armor", [-207, 303, 266], [-207, 309, 266], 28, 25);
+      ram3("steel", [-213, 209, 268], [-69, 218, 264], 28, 17);
+      if (!far) {
+        ram3("trim", [-207, 309, 266], [-207, 314, 266], 11, 10, 8);
+        for (let j = 0; j < 6; j++) {
+          const a = j * Math.PI / 3, x = -207 + 35 * Math.sin(a), z = 266 + 35 * Math.cos(a);
+          ram3("steel", [x, 301, z], [x, 308, z], 5, 5, 6);
+        }
+        for (const z of [217, 238]) {
+          ram3("steel", [-202, 236, z], [-111, 259, z], 12, 12);
+          ram3("trim", [-113, 258, z], [-23, 240, z], 7);
+          ram3("steel", [-32, 244, z], [-3, 228, z], 12);
         }
       }
       casting("steel", [87, -264, -59, 305, 54], [172, -279, -83, 324, 44], [213, -218, -107, 318, 32]);
@@ -45794,7 +45883,13 @@ function heavyLegs(titan, far) {
       ram3("steel", at4(knee, ankle, 0.134, 19, dir * 52), at4(knee, ankle, 0.945, 10, dir * 43), titan ? 28 : 17);
     }
     if (titan) {
-      casting("armor", [-222, kx - 25, kx + 63, kz - 18, 76], [-142, -31, 182, 85, 105], [-82, -84, 148, 51, 119], [-13, -53, 90, 0, 92]);
+      casting("steel", [-229, kx - 24, kx + 58, kz - 18, 70], [-144, -29, 174, 85, 98], [-81, -79, 145, 51, 114], [-13, -49, 87, 0, 87]);
+      casting("armor", [-218, kx - 25, kx + 63, kz - 18, 76], [-155, -27, 179, 86, 105], [-129, -31, 177, 81, 104]);
+      casting("armor", [-118, -43, 171, 69, 108], [-82, -84, 148, 51, 119], [-13, -53, 90, 0, 92]);
+      actuator2([2, -57, 128], [kx - 35, ky + 22, kz + 93], 18);
+      ram3("steel", [19, -64, 117], [19, -64, 173], 31, 29);
+      ram3("trim", [19, -64, 173], [19, -64, 181], 16, 14, 10);
+      pipe([[46, -94, 139], [82, -119, 205], [kx + 19, ky + 122, kz + 89], [kx + 31, ky + 43, kz + 59]], 10);
       casting("steel", [-169, 39, 121, 144, 13], [-62, -41, 114, 144, 17], [-32, -29, 58, 112, 12]);
       casting("armor", [ky - 103, kx + 7, kx + 65, kz, 75], [ky - 34, kx - 19, kx + 111, kz, 108], [ky + 33, kx - 22, kx + 123, kz, 103], [ky + 101, kx - 27, kx + 65, kz, 81]);
       casting("steel", [ky - 77, kx + 61, kx + 89, kz, 39], [ky - 21, kx + 99, kx + 128, kz, 56], [ky + 41, kx + 99, kx + 128, kz, 54], [ky + 68, kx + 79, kx + 103, kz, 44]);
@@ -45861,6 +45956,78 @@ function heavyLegs(titan, far) {
   return base3;
 }
 
+// src/client/proto3d/foundry/walkerSystems.ts
+function shoulderSystems(h, id, far) {
+  const { loft: loft2, disc, block: block3 } = h;
+  const n = far ? 8 : 20;
+  function cover(s, tag, ...stations3) {
+    h.shell(tag, stations3.map(([x, y, z, w, r]) => {
+      const arc2 = [[x, y - 11, z - w]];
+      const m = far ? 4 : 12;
+      for (let i = 0; i <= m; i++) {
+        const a = Math.PI * i / m;
+        arc2.push([x, y + r * Math.sin(a), z - w * Math.cos(a)]);
+      }
+      arc2.push([x, y - 11, z + w]);
+      return arc2.map(([x2, y2, z2]) => [x2 * 1e-3, y2 * 1e-3, z2 * 1e-3]);
+    }), s);
+  }
+  if (id === "hunter") {
+    cover(1, "steel", [-259, 224, 232, 41, 34], [-173, 267, 266, 91, 56], [24, 225, 283, 87, 62], [91, 194, 279, 53, 26]);
+    cover(1, "armor", [-249, 245, 250, 44, 25], [-174, 284, 281, 76, 55], [-134, 284, 291, 78, 52]);
+    cover(1, "armor", [-16, 261, 299, 83, 54], [34, 243, 296, 78, 49], [111, 193, 275, 49, 39]);
+    loft2("steel", [[-0.166, 0.223, 0.328, 0.018, 0.206], [-0.067, 0.229, 0.318, 0.021, 0.209], [0.066, 0.19, 0.28, 0.012, 0.233]]);
+    if (!far) {
+      for (let i = 0; i < 5; i++) {
+        const x = -0.121 + 0.022 * i, y = 0.323 - 4e-3 * i;
+        block3("steel", x, y - 0.028, 0.282, 0.019, 0.022, 0.123, 1, 0.15);
+        block3("brass", x, y - 8e-3, 0.275, 0.015, 9e-3, 0.082, 1, 0.25);
+      }
+      disc("steel", -0.166, 0.279, 0.36, 0.016, 0.191, n, 1, true);
+      disc("trim", -0.118, 0.279, 0.36, 0.017, 0.066, n, 1, true);
+      cover(-1, "steel", [18, 484, 339, 32, 30], [66, 470, 343, 37, 32], [145, 451, 338, 28, 25]);
+    }
+    return;
+  }
+  for (const s of [-1, 1]) {
+    if (id === "strider") {
+      cover(s, "steel", [-285, 214, 169, 27, 58], [-233, 239, 202, 55, 83], [-165, 247, 272, 55, 42], [-87, 165, 332, 38, 32]);
+      cover(s, "armor", [-293, 242, 167, 29, 36], [-244, 265, 202, 52, 77], [-211, 257, 238, 59, 67]);
+      if (!far) {
+        for (let i = 0; i < 3; i++) disc("steel", -0.301, 0.2 + i * 0.024, 0.169, 0.011, 0.058, 10, s, true);
+        for (const z of [0.12, 0.187]) {
+          disc("steel", -0.245, 0.294, z, 0.017, 0.066, n, s);
+          disc("trim", -0.245, 0.36, z, 0.014, 0.012, n, s);
+        }
+        disc("steel", -0.245, 0.37, 0.12, 6e-3, s < 0 ? 0.162 : 0.101, 9, s);
+      }
+    } else if (id === "mantis") {
+      loft2("steel", [[-0.193, 0.282, 0.36, 0.024, 0.421], [-0.073, 0.197, 0.399, 0.061, 0.454], [0.076, 0.173, 0.293, 0.05, 0.47], [0.213, 0.126, 0.206, 0.015, 0.503]], s);
+      cover(s, "armor", [-205, 344, 383, 33, 22], [-112, 395, 426, 65, 57], [-38, 382, 447, 65, 62], [39, 316, 467, 52, 59]);
+      cover(s, "armor", [46, 310, 468, 51, 58], [119, 228, 497, 54, 69], [228, 144, 516, 22, 43], [251, 138, 517, 9, 18]);
+      disc("steel", -0.069, 0.321, 0.438, 0.047, 0.126, n, s);
+      disc("trim", -0.069, 0.447, 0.438, 0.036, 9e-3, n, s);
+      disc("recess", -0.069, 0.456, 0.438, 0.029, 6e-3, n, s);
+      if (!far) {
+        disc("steel", -0.069, 0.462, 0.438, 0.02, 7e-3, 8, s);
+        for (const z of [0.491, 0.511]) disc("steel", -0.149, 0.301, z, 0.013, 0.163, 12, s, true);
+        for (let i = 0; i < 3; i++) block3("steel", -0.14 + 0.033 * i, 0.278, 0.511, 0.012, 0.045, 0.019, s, 0.16);
+      }
+    } else {
+      cover(s, "steel", [-377, 311, 498, 14, 13], [-203, 337, 440, 53, 61], [-64, 321, 418, 64, 67], [86, 255, 424, 38, 52]);
+      cover(s, "armor", [-397, 335, 505, 11, 12], [-316, 363, 477, 34, 29], [-226, 375, 441, 57, 43], [-159, 377, 426, 62, 45]);
+      cover(s, "armor", [-153, 378, 425, 62, 42], [-52, 369, 422, 64, 54], [46, 322, 425, 56, 45], [137, 238, 412, 31, 23]);
+      disc("steel", -0.103, 0.373, 0.404, 0.053, 0.051, n, s);
+      disc("recess", -0.103, 0.424, 0.404, 0.044, 4e-3, n, s);
+      if (!far) {
+        for (let i = -3; i <= 3; i++) block3("steel", -0.103 + i * 0.011, 0.428, 0.404, 5e-3, 7e-3, 2 * Math.sqrt(0.044 ** 2 - (i * 0.011) ** 2), s, 0.17);
+        disc("trim", -0.103, 0.431, 0.404, 0.014, 7e-3, n, s);
+        for (let i = 0; i < 3; i++) disc("steel", -0.306, 0.327, 0.414 + i * 0.026, 0.012, 0.151, 12, s, true);
+      }
+    }
+  }
+}
+
 // src/client/proto3d/foundry/lightWalker.ts
 var lightWalker = (id) => ["raider", "hunter", "mantis", "strider"].includes(id);
 function lightChest(h, id, far) {
@@ -45868,6 +46035,7 @@ function lightChest(h, id, far) {
   const sniper2 = id === "hunter", breach = id === "mantis", rack = id === "strider";
   const n = far ? 9 : 22;
   const roof = sniper2 ? 0.174 : breach ? 0.248 : rack ? 0.255 : 0.28;
+  shoulderSystems(h, id, far);
   function cheek2(side, out2, shape) {
     const x2 = shape.reduce((t, p) => t + p[0], 0) / shape.length;
     const y2 = shape.reduce((t, p) => t + p[1], 0) / shape.length;
@@ -45908,6 +46076,13 @@ function lightChest(h, id, far) {
       loft2("armor", [[-0.191, 0.102, 0.211, 0.061, 0.263], [-0.132, 0.074, 0.248, 0.097, 0.273], [0.056, 0.052, 0.228, 0.092, 0.29], [0.165, 0.097, 0.176, 0.043, 0.255]], s);
       cheek2(s, 393, [[-141, 117], [-111, 87], [22, 76], [72, 111], [55, 191], [-94, 212], [-141, 186]]);
       clasp(s, -0.063, 0.132, 0.395);
+      loft2("steel", [[-0.196, 0.122, 0.207, 0.021, 0.354], [-0.104, 0.077, 0.252, 0.031, 0.393], [9e-3, 0.063, 0.194, 0.027, 0.401], [0.151, 0.097, 0.128, 0.011, 0.288]], s);
+      loft2("armor", [[-0.147, 0.134, 0.213, 0.023, 0.41], [-0.084, 0.112, 0.24, 0.027, 0.412], [0.034, 0.092, 0.153, 0.017, 0.412]], s);
+      if (!far) {
+        disc("steel", -0.097, 0.202, 0.387, 0.037, 0.056, n, s);
+        disc("trim", -0.097, 0.258, 0.387, 0.027, 6e-3, n, s);
+        disc("steel", -0.107, 0.109, 0.427, 0.013, 0.138, 10, s, true);
+      }
       grille2(-0.072, 0.244, 0.278, 0.093, 0.101, s);
       continue;
     }
@@ -46109,6 +46284,33 @@ function walkingDrive(id, gear, base3, bake, far) {
         c.ram("steel", [81, 26, d * 54], [89, 34, d * 54], 6, 6, 6);
         c.casting("steel", [-92, heel + 9, heel + 53, d * 98 + 9, 12], [-63, heel + 6, heel + 59, d * 97 + 9, 16], [-39, heel + 15, heel + 51, d * 95 + 9, 11]);
       }
+    }
+    if (breach) {
+      c.casting("steel", [-91, 38, 128, 116, 14], [-68, -48, 132, 116, 23], [-26, 11, 94, 104, 21]);
+      c.casting("armor", [-67, 22, 139, 124, 15], [-42, 8, 124, 121, 23], [31, 24, 61, 86, 14]);
+      b.casting("steel", [-164, 52, 95, 57, 17], [-61, 41, 129, 87, 25], [7, 46, 146, 88, 25]);
+      b.casting("armor", [-169, 66, 87, 64, 12], [-88, 57, 117, 91, 26], [-13, 59, 144, 97, 25], [63, 61, 113, 82, 17]);
+      if (!far) for (const y of [-74, -43, -12]) b.ram("steel", [94, y, 97], [94, y, 124], 9, 7, 8);
+    } else if (rack) {
+      c.casting("steel", [-97, -173, -71, 14, 87], [-68, -168, -82, 13, 101], [-33, -114, -47, 11, 69]);
+      c.casting("armor", [-72, -171, -114, 17, 91], [-36, -144, -92, 12, 86], [7, -104, -52, 6, 72]);
+      b.ram("steel", [-54, -28, 63], [-118, -l + 82, 84], 26, 21);
+      b.ram("trim", [-116, -l + 89, 84], [-122, -l + 54, 84], 14);
+      b.ram("steel", [-122, -l + 54, 84], [-61, -l + 51, 48], 21, 17);
+      if (!far) b.pipe([[-73, -37, 49], [-109, -75, 68], [-139, -161, 83], [-124, -l + 79, 87]], 8);
+    } else if (sniper2) {
+      for (const z of [-71, 88]) {
+        c.casting("rubber", [-100, 113, 203, z, 29], [-79, 91, 211, z, 31]);
+        c.casting("steel", [-81, 107, 207, z, 31], [-53, 97, 169, z, 29], [-34, 79, 124, z, 23]);
+        c.ram("steel", [85, -24, z], [155, -52, z], 15, 9);
+      }
+      b.ram("steel", [3, -38, 97], [6, -l + 91, 91], 21, 19);
+      b.ram("trim", [6, -l + 92, 91], [2, -l + 49, 84], 11);
+      b.ram("steel", [2, -l + 49, 84], [-4, -l + 48, 45], 17);
+    } else {
+      b.casting("steel", [-l + 53, -69, -28, 68, 21], [-129, -78, -21, 71, 23], [-45, -114, -44, 79, 19]);
+      b.casting("armor", [-l + 91, -61, -34, 82, 19], [-125, -93, -38, 88, 22], [-54, -137, -66, 93, 21], [-26, -157, -118, 94, 11]);
+      for (const z of [-68, 74]) c.ram("steel", [-119, -41, z], [-32, 19, z], 13, 18);
     }
     bake("thigh" + s, thigh2, upper);
     bake("shin" + s, shin2, lower);
@@ -46314,6 +46516,18 @@ function spiderCarriage(id, far) {
     leg.shell("steel", [[0, 0, 0, 0.032, 0.035], [length, 0, 0, 0.044, 0.044]], b, upper, axis);
     leg.shell("armor", [[3e-3, 0.034, 0, 0.018, 0.049], [length * 0.48, 0.048, 0, 0.026, 0.052], [length, 0.055, 0, 0.017, 0.037]], b, upper, axis);
     for (const side of [-1, 1]) {
+      const p = offset(b, axis, 0.052 * side), q = offset(c, axis, 0.059 * side);
+      leg.bar("steel", p, between(p, q, 0.6), 0.023, 0.02);
+      leg.bar("trim", between(p, q, 0.58), q, 0.011);
+      if (!far) {
+        leg.bar("recess", between(p, q, 0.53), between(p, q, 0.62), 0.024);
+        leg.bar("steel", between(p, q, 0.61), between(p, q, 0.66), 0.018);
+      }
+      if (heavy) {
+        leg.shell("armor", [[0.03, 0.017, 0.048 * side, 0.021, 0.026], [run * 0.32, 0.034, 0.065 * side, 0.032, 0.027], [run * 0.68, 0.012, 0.052 * side, 0.015, 0.015]], c, lower, axis);
+      }
+    }
+    for (const side of [-1, 1]) {
       leg.shell("armor", [[-0.134, 0.026, 0.042 * side, 0.012, 0.011], [-0.025, 0.048, 0.071 * side, 0.047, 0.018], [0.032, 0.036, 0.072 * side, 0.037, 0.016], [0.074, -0.016, 0.052 * side, 9e-3, 9e-3]], c, radial, axis);
       leg.bar("trim", offset(c, axis, 0.076 * side), offset(c, axis, 0.09 * side), 0.014);
     }
@@ -46342,7 +46556,11 @@ function spiderCarriage(id, far) {
     const heel = vec(d.x, foot2, d.z);
     leg.shell("steel", [[-0.049, 0.014, 0, 0.014, 0.042], [0.019, 0.025, 0, 0.025, 0.059], [0.069, 0.016, 0, 0.016, 0.048]], heel, radial, axis);
     leg.shell("armor", [[-0.024, 0.042, 0, 0.014, 0.032], [0, d.y - foot2 - 0.01, 0, 0.028, 0.029], [0.058, 0.032, 0, 0.017, 0.024], [0.095, 0.016, 0, 0.016, 0.017]], heel, radial, axis);
-    if (!far) for (const z of [-0.043, 0.043]) {
+    for (const s2 of [-1, 1]) {
+      leg.shell("rubber", [[-0.061, 8e-3, 0.032 * s2, 8e-3, 0.019], [-0.032, 0.014, 0.052 * s2, 0.014, 0.023], [0.052, 0.013, 0.062 * s2, 0.013, 0.022], [0.089, 7e-3, 0.055 * s2, 7e-3, 0.015]], heel, radial, axis);
+      leg.bar("steel", offset(d, axis, 0.023 * s2), offset(offset(heel, up, 0.024), axis, 0.058 * s2), 0.021, 0.017);
+    }
+    if (!far) for (const z of [-0.053, 0.053]) {
       leg.shell("armor", [[9e-3, 0.028, z, 0.018, 0.015], [0.049, 0.023, z, 0.023, 0.018], [0.083, 0.013, z, 0.013, 0.012]], heel, radial, axis);
     }
   }
@@ -46387,6 +46605,19 @@ function collector(h, s) {
   }
   h.shell("steel", [[-0.437, 0.227, s * 0.159, 0.038, 0.033], [-0.317, 0.109, s * 0.206, 0.062, 0.06], [-0.211, 0.082, s * 0.275, 0.061, 0.064], [-0.152, 0.083, s * 0.227, 0.042, 0.041]]);
   h.bar("trim", vec(-0.174, 0.134, s * 0.149), at3(0.331, 0.224, -0.025), 0.017);
+  for (const t of [0.028, 0.49, 0.921]) {
+    segment("steel", t - 0.022, t + 0.069, 0.176, 0.371, 0.019, 0.052);
+    segment("armor", t - 0.012, t + 0.056, 0.194, 0.365, 0.074, 0.022);
+    if (!h.far) {
+      h.bar("steel", at3(t + 0.02, 0.257, 0.079), at3(t + 0.02, 0.257, 0.111), 0.021);
+      h.bar("trim", at3(t + 0.02, 0.257, 0.111), at3(t + 0.02, 0.257, 0.119), 0.013);
+    }
+  }
+  if (!h.far) for (const r of [0.192, 0.352]) {
+    for (let j = 0; j < 18; j++) h.bar("steel", at3(j / 18, r, 0.054), at3((j + 1) / 18, r, 0.054), 9e-3);
+  }
+  h.bar("steel", vec(-0.201, 0.112, s * 0.183), at3(0.927, 0.285, 0.024), 0.032, 0.021);
+  h.bar("trim", at3(0.927, 0.225, 0.021), at3(0.927, 0.298, 0.022), 0.027);
 }
 function blade2(h, s) {
   const path2 = (t) => {
@@ -46406,6 +46637,24 @@ function blade2(h, s) {
   ribs("armor", -0.936, 0.038, 0.021, 0.145);
   ribs("armor", 0.92, 0.034, 0.023, 0.162);
   ribs("brass", 0, 0.037, 7e-3, 0.79);
+  for (const [a, b] of [[0.086, 0.253], [0.429, 0.513], [0.708, 0.784], [0.914, 0.997]]) {
+    const rows = [];
+    for (const t of [a, a + 0.016, b - 0.016, b]) {
+      const p2 = path2(t), lip = t === a || t === b;
+      rows.unshift([p2.x, p2.y + 0.034, p2.z, lip ? 0.031 : 0.047 - t * 0.013, p2.r * (lip ? 1.13 : 1.23)]);
+    }
+    h.shell("armor", rows);
+    const p = path2((a + b) * 0.5);
+    if (!h.far) {
+      for (const sign2 of [-1, 1]) {
+        const k = p.z + p.r * sign2 * 0.72;
+        h.bar("steel", vec(p.x, p.y + 0.052, k), vec(p.x, p.y + 0.086 - 0.013 * b, k), 9e-3);
+      }
+    }
+  }
+  const root = path2(0.184);
+  h.journal(vec(root.x, root.y + 0.034, root.z), up, 0.054, 0.046);
+  h.bar("steel", vec(-0.322, 0.127, s * 0.117), vec(-0.336, 0.351, s * 0.318), 0.022, 0.012);
   if (!h.far) for (let i = 5; i < 36; i++) {
     const p = path2(i / 36);
     h.bar("steel", vec(p.x, 0.046 + p.y, p.z - 0.79 * p.r), vec(p.x, 0.046 + p.y, p.z + 0.79 * p.r), 38e-4);
@@ -46492,17 +46741,35 @@ function strikerHull(h, far) {
     loft2("armor", [[-0.53, 0.196, 0.216, 0.064, 0.074], [-0.471, 0.173, 0.249, 0.107, 0.105], [-0.387, 0.127, 0.239, 0.089, 0.124], [-0.29, 0.123, 0.212, 0.057, 0.128]], s);
     grille2(-0.441, 0.245, 0.088, 0.066, 0.087, s);
     loft2("armor", [[-0.439, 0.088, 0.168, 0.029, 0.164], [-0.34, 0.045, 0.205, 0.06, 0.169], [-0.222, 0.03, 0.183, 0.077, 0.174], [-0.169, 0.058, 0.166, 0.062, 0.164]], s);
+    loft2("steel", [[-0.57, 0.115, 0.177, 0.028, 0.243], [-0.431, 0.087, 0.241, 0.071, 0.197], [-0.313, 0.109, 0.226, 0.077, 0.193], [-0.193, 0.124, 0.182, 0.034, 0.193]], s);
+    loft2("armor", [[-0.536, 0.149, 0.209, 0.037, 0.236], [-0.44, 0.157, 0.269, 0.061, 0.199], [-0.405, 0.174, 0.265, 0.069, 0.192]], s);
+    loft2("armor", [[-0.397, 0.183, 0.263, 0.069, 0.19], [-0.323, 0.141, 0.251, 0.078, 0.187], [-0.218, 0.144, 0.206, 0.049, 0.191]], s);
+    disc("steel", -0.345, 0.221, 0.189, 0.052, 0.035, n, s);
+    disc("recess", -0.345, 0.256, 0.189, 0.044, 5e-3, n, s);
+    disc("steel", -0.345, 0.261, 0.189, 0.017, 9e-3, n, s);
+    disc("steel", -0.58, 0.152, 0.232, 0.043, 0.106, n, s, true);
+    disc("recess", -0.583, 0.152, 0.232, 0.034, 7e-3, n, s, true);
+    if (!far) {
+      for (let i = 0; i < 10; i++) {
+        const a = i * Math.PI / 5;
+        disc("steel", -0.345 + 0.03 * Math.cos(a), 0.261, 0.189 + 0.03 * Math.sin(a), 7e-3, 4e-3, 8, s);
+      }
+      for (const z of [0.211, 0.235]) {
+        disc("steel", -0.303, 0.221, z, 0.011, 0.112, 12, s, true);
+        disc("trim", -0.226, 0.221, z, 0.012, 0.019, 12, s, true);
+      }
+    }
     loft2("steel", [[-0.24, 4e-3, 0.137, 0.046, 0.162], [-0.159, -6e-3, 0.186, 0.069, 0.176], [0.19, 4e-3, 0.167, 0.075, 0.174], [0.281, 0.039, 0.152, 0.062, 0.158]], s);
     loft2("armor", [[-0.195, 0.051, 0.203, 0.044, 0.167], [-0.151, 0.049, 0.211, 0.074, 0.169], [0.082, 0.031, 0.205, 0.077, 0.167], [0.177, 0.019, 0.197, 0.071, 0.174], [0.235, 0.052, 0.174, 0.047, 0.175]], s);
     loft2("team", [[-0.177, 0.114, 0.209, 0.047, 0.185], [-0.156, 0.051, 0.215, 0.067, 0.18], [-0.113, 0.045, 0.216, 0.068, 0.18], [-0.102, 0.195, 0.215, 0.062, 0.181]], s, 0.1);
     loft2("armor", [[0.182, 0.079, 0.19, 0.066, 0.166], [0.236, 0.051, 0.189, 0.061, 0.174], [0.349, 0.041, 0.164, 0.049, 0.192], [0.398, 0.026, 0.112, 0.036, 0.195]], s);
     loft2("steel", [[0.261, -6e-3, 0.071, 0.026, 0.198], [0.321, -0.017, 0.102, 0.043, 0.199], [0.417, -0.045, 0.049, 0.032, 0.187]], s);
     loft2("armor", [[0.33, 0.036, 0.119, 0.037, 0.187], [0.356, 0.011, 0.151, 0.055, 0.196], [0.424, -0.033, 0.102, 0.043, 0.186], [0.472, -0.018, 0.029, 0.024, 0.175]], s);
-    const knife = [[0.424, -0.013, 0.063, 0.035, 0.184], [0.476, -0.029, 0.045, 0.042, 0.204], [0.581, -0.077, -0.021, 0.027, 0.233], [0.767, -0.184, -0.179, 3e-3, 0.269]];
+    const knife = [[0.424, -0.013, 0.063, 0.035, 0.184], [0.476, -0.029, 0.045, 0.042, 0.204], [0.561, -0.059, -0.011, 0.029, 0.232], [0.677, -0.073, -0.062, 7e-3, 0.259]];
     loft2("steel", [[0.102, 0.051, 0.161, 0.042, 0.219], [0.242, 0.066, 0.197, 0.052, 0.231], [0.426, 0.018, 0.112, 0.029, 0.207], [0.539, -0.035, 0.018, 0.012, 0.218]], s);
     loft2("armor", [[-0.359, 0.183, 0.202, 0.015, 0.284], [-0.164, 0.096, 0.261, 0.052, 0.269], [0.044, 0.091, 0.233, 0.071, 0.259], [0.26, 0.133, 0.221, 0.043, 0.222], [0.379, 0.082, 0.153, 0.023, 0.202]], s);
     loft2("team", [[-0.15, 0.104, 0.267, 0.055, 0.269], [-0.107, 0.106, 0.26, 0.061, 0.266]], s);
-    loft2("armor", [[0.166, 0.128, 0.159, 0.017, 0.267], [0.286, 0.104, 0.199, 0.032, 0.269], [0.412, 0.026, 0.137, 0.051, 0.238], [0.537, -0.048, 0.037, 0.03, 0.216], [0.627, -0.099, -0.069, 9e-3, 0.237]], s);
+    loft2("armor", [[0.166, 0.128, 0.159, 0.017, 0.267], [0.286, 0.104, 0.199, 0.032, 0.269], [0.412, 0.026, 0.137, 0.051, 0.238], [0.537, -0.048, 0.037, 0.03, 0.216], [0.603, -0.059, -0.028, 0.012, 0.245]], s);
     loft2("steel", knife, s, 0.33);
     loft2("trim", knife.map(([x, b, t, w, z]) => [x, b - 1e-3, b + (t - b) * 0.46, w * 0.93, z]), s, 0.27);
     loft2("trim", knife.map(([x, b, t, w, z]) => [x, t - 5e-3, t + 2e-3, w * 0.35, z]), s, 0.19);
@@ -46746,6 +47013,7 @@ var RoundedBoxGeometry = class _RoundedBoxGeometry extends BoxGeometry {
 };
 
 // src/client/proto3d/foundry/trainHardware.ts
+var trainDeck = (car) => car < 2 ? 0.423 : 0.689;
 function trainHardware(hull, length, height, width, armed, far) {
   const frame3 = new Group(), aspect2 = length / width, rise = height / width;
   frame3.scale.set(1 / aspect2, 1 / rise, 1);
@@ -46828,7 +47096,26 @@ function trainHardware(hull, length, height, width, armed, far) {
         for (let k = 0; k < 4; k++) cast2("recess", -0.31 + 0.026 * k, 0.259, 0.166 * s, 0.014, 6e-3, 0.118);
       }
     }
-    if (!armed[i]) {
+    if (armed[i]) {
+      const z = trainLane(i), h = trainDeck(i);
+      pin("steel", 0, 0.252, z * 0.43, 0.239, 0.065);
+      pin("armor", 0, (h + 0.221) / 2, z, 0.174, h - 0.221);
+      pin("steel", 0, h - 0.041, z, 0.197, 0.044);
+      pin("recess", 0, h - 0.019, z, 0.18, 0.018);
+      pin("trim", 0, h - 5e-3, z, 0.169, 0.01);
+      for (const d of [-1, 1]) {
+        rod("steel", 0.04, [d * 0.133, 0.211, -z * 0.53], [d * 0.132, h - 0.058, z * 0.61]);
+        if (!far) {
+          rod("trim", 0.015, [d * 0.19, 0.216, -z * 0.66], [d * 0.169, h - 0.041, z * 0.59]);
+          pin("steel", d * 0.124, h - 0.082, z * 1.62, 0.021, 0.094);
+        }
+      }
+    } else {
+      const hoist = new Group();
+      parent.add(hoist);
+      hoist.scale.y = 0.55;
+      hoist.position.y = 0.22 * (1 - hoist.scale.y);
+      parent = hoist;
       pin("steel", -0.24, 0.249, 0, 0.122, 0.112);
       pin("armor", -0.24, 0.316, 0, 0.114, 0.045);
       cast2("armor", -0.24, 0.416, 0, 0.166, 0.184, 0.209);
@@ -46853,6 +47140,7 @@ function trainHardware(hull, length, height, width, armed, far) {
       }
       for (const z of [-0.111, 0.111]) cast2("armor", 0.135, 0.343, z, 0.328, 0.041, 0.022);
     }
+    if (!armed[i]) parent = parent.parent;
     if (!far) for (let k = 0; k < 12; k++) {
       const a = k * Math.PI / 6;
       pin("trim", 0.209 * Math.cos(a), 0.222, 0.209 * Math.sin(a), 8e-3, 7e-3);
@@ -46864,8 +47152,8 @@ function trainHardware(hull, length, height, width, armed, far) {
 var citadelSeats = [
   [0.336, 0.406, -0.386],
   [0.336, 0.406, 0.386],
-  [-0.336, 0.421, -0.386],
-  [-0.336, 0.421, 0.386]
+  [-0.336, 0.534, -0.386],
+  [-0.336, 0.534, 0.386]
 ];
 function redoubt({ loft: loft2, disc, block: block3, grille: grille2, shell: shell3 }, far) {
   const n = far ? 12 : 24;
@@ -46923,7 +47211,23 @@ function redoubt({ loft: loft2, disc, block: block3, grille: grille2, shell: she
         }
       }
       shell3("armor", [section(0.162, 0.241, 0.305, 0.084), section(0.26, 0.242, 0.304, 0.073), section(0.405, 0.24, 0.281, 0.078)], s);
-      shell3("team", [section(0.208, 0.294, 0.307, 0.011), section(0.26, 0.297, 0.307, 0.011), section(0.417, 0.268, 0.284, 0.011)], s);
+      shell3("team", [section(0.208, 0.292, 0.31, 0.011), section(0.26, 0.292, 0.31, 0.011), section(0.417, 0.265, 0.289, 0.011)], s);
+      if (!far) for (const k of [-1, 1]) {
+        const v = k * 0.053;
+        shell3("recess", [section(0.215, 0.285, 0.317, 0.031, v), section(0.268, 0.284, 0.316, 0.033, v), section(0.373, 0.267, 0.298, 0.028, v)], s);
+        for (let j = 0; j < 5; j++) {
+          const u = 0.233 + j * 0.021, t = 0.321 - Math.max(0, u - 0.26) * 0.18;
+          shell3("steel", [section(u, t - 0.015, t, 0.024, v), section(u + 9e-3, t - 0.012, t + 4e-3, 0.024, v)], s);
+        }
+        const pipe = (u, t, r) => Array.from({ length: 10 }, (_, i) => {
+          const a = i * 0.2 * Math.PI;
+          const d = k * 0.099 + Math.sin(a) * r;
+          return [end * (0.657 * u - 0.754 * d), t + Math.cos(a) * r, 0.754 * u + 0.657 * d];
+        });
+        const duct = (u, t, r) => end > 0 ? pipe(u, t, r) : pipe(u, t, r).reverse();
+        shell3("steel", [duct(0.154, 0.209, 0.014), duct(0.201, 0.301, 0.014), duct(0.321, 0.305, 0.014), duct(0.405, 0.248, 0.014)], s);
+        for (const u of [0.205, 0.294]) shell3("trim", [duct(u, 0.302, 0.018), duct(u + 9e-3, 0.302, 0.018)], s);
+      }
       for (const d of [-1, 1]) {
         const v = d * 0.143;
         shell3("steel", [
@@ -46983,11 +47287,29 @@ function redoubt({ loft: loft2, disc, block: block3, grille: grille2, shell: she
     shell3("steel", [section(0.28, 0.103), section(0.301, 0.104)], s);
     shell3("glass", [section(0.301, 0.099), section(0.326, 0.098)], s);
     shell3("armor", [section(0.326, 0.107), section(h - 0.022, 0.088)], s);
+    if (x < 0) {
+      shell3("steel", [section(0.369, 0.105), section(0.39, 0.113), section(0.409, 0.106)], s);
+      shell3("steel", [section(0.455, 0.103), section(0.464, 0.103)], s);
+      if (!far) for (const d of [-1, 1]) {
+        loft2("armor", [
+          [x - 0.064, 0.359, 0.433, 0.012, z + d * 0.076],
+          [x - 0.021, 0.352, 0.481, 0.016, z + d * 0.098],
+          [x + 0.026, 0.351, 0.465, 0.016, z + d * 0.098],
+          [x + 0.064, 0.359, 0.424, 0.012, z + d * 0.076]
+        ], s);
+      }
+    }
     disc("steel", x, h - 0.022, z, 0.089, 0.013, n, s);
     disc("armor", x, h - 9e-3, z, 0.082, 0.011, n, s);
     disc("steel", x, 0.242, z, 0.134, 0.022, n, s);
     disc("recess", x, 0.261, z, 0.124, 0.013, n, s);
     if (!far) {
+      shell3("steel", [section(0.353, 0.101), section(0.361, 0.099)], s);
+      for (let j = 0; j < 10; j++) {
+        const a = j * Math.PI / 5;
+        const skirt2 = (y, r) => [[r - 0.016, -0.056], [r + 4e-3, -0.067], [r + 8e-3, 0.053], [r - 0.016, 0.068]].map(([k, b]) => [x + k * Math.sin(a + b), y, z + k * Math.cos(a + b)]);
+        shell3("armor", [skirt2(0.326, 0.106), skirt2(0.361, 0.102), skirt2(h - 0.028, 0.091)], s);
+      }
       for (let i = 0; i < 10; i++) {
         const theta = (i + 0.5) * Math.PI / 5;
         const dx = Math.sin(theta), dz = Math.cos(theta);
@@ -48339,6 +48661,23 @@ function jackGun(far, rail2 = false) {
       band3(slide, "trim", 3.145, 1.934, 0.072, 0, s * 0.726, far ? 8 : 14);
       casting(slide, "steel", 3.912, 4.209, 0.012, s * 0.539, 0.208, 0.48, 0.069);
       if (far) continue;
+      casting(housing, "armor", -2.49, 1.298, 0.561, s * 0.661, 0.296, 0.475, 0.073);
+      casting(housing, "recess", -2.269, 0.956, 0.706, s * 0.651, 0.041, 0.251, 0.016);
+      for (const x of [-1.996, -0.851, 0.661]) {
+        casting(housing, "steel", x - 0.081, x + 0.081, 0.738, s * 0.688, 0.164, 0.409, 0.066);
+        pin(housing, "trim", x, 0.76, s * 0.902, 0.037, 0.041, 6);
+      }
+      for (const offset2 of [-0.073, 0.073]) {
+        const feed = new CatmullRomCurve3([
+          new Vector3(-2.31, 0.627, s * (0.659 + offset2)),
+          new Vector3(-1.949, 0.784, s * (0.659 + offset2)),
+          new Vector3(0.653, 0.764, s * (0.659 + offset2)),
+          new Vector3(1.147, 0.684, s * (0.751 + offset2)),
+          new Vector3(1.593, 0.561, s * (0.91 + offset2)),
+          new Vector3(2.011, 0.061, s * 0.807)
+        ]);
+        add2(housing, offset2 > 0 ? "trim" : "steel", new TubeGeometry(feed, 19, 0.039, 8, false));
+      }
       for (const [a, b, h, w] of [[3.56, 5.53, 0.556, 0.19], [5.94, 8.13, 0.481, 0.152], [8.603, 10.63, 0.422, 0.131]]) {
         casting(slide, "recess", a - 0.073, b + 0.044, 8e-3, s * 0.404, h + 0.018, w + 0.044, 0.051);
         casting(slide, "armor", a, b, 0.034, s * 0.433, h, w, 0.056);
@@ -48457,6 +48796,22 @@ function jackGun(far, rail2 = false) {
         box(slide, "recess", (a + b) * 0.5, 0.083, s * (r + 0.09), b - a - 0.266, 0.077, 0.014);
         for (const x of [a + 0.11, b - 0.11]) pin(slide, "trim", x, 0.074, s * (r + 0.096), 0.031, 0.027, 6);
       }
+    }
+    for (const side of [-1, 1]) {
+      const curve = [
+        [8.137, 0.298],
+        [8.179, 0.321],
+        [8.228, 0.327],
+        [9.27, 0.31],
+        [9.423, 0.292],
+        [9.423, 0.277],
+        [8.212, 0.294],
+        [8.137, 0.298]
+      ].map(([x, r]) => new Vector2(r, x));
+      const shield = new LatheGeometry(curve, 18, side > 0 ? -1.433 : Math.PI - 1.433, 2.866).rotateZ(-Math.PI / 2);
+      add2(slide, "steel", shield);
+      casting(slide, "armor", 8.212, 9.332, 0.097, side * 0.301, 0.194, 0.084, 0.034);
+      for (const x of [8.346, 9.183]) pin(slide, "trim", x, 0.098, side * 0.347, 0.027, 0.025, 6);
     }
     casting(slide, "steel", 10.56, 10.997, 0.289, 0, 0.19, 0.195, 0.039);
     band3(slide, "recess", 10.548, 0.043, 0.066, 0.315, 0, 12);
@@ -48798,6 +49153,24 @@ function saddle(far, rail2 = false) {
     for (const s of [-1, 1]) {
       skin("armor", s, [[-4.71, 3.78, 4.94, 0.05, 1.39], [-3.6, 3.59, 5.27, 0.12, 1.59], [-2.38, 3.61, 5.32, 0.87, 1.74], [-1.19, 3.49, 5.74, 0.97, 1.92], [0.58, 3.53, 5.54, 0.94, 1.83], [2.53, 3.74, 4.84, 0.74, 1.16], [3.32, 3.96, 4.48, 0.63, 0.95]]);
       pin("steel", -0.6, 4.83, s * 1.06, 0.78, 0.59, "z");
+      skin("steel", s, [[-7.94, 4.28, 4.92, 0.43, 0.75], [-7.11, 4.19, 4.88, 0.46, 0.84], [-4.19, 4.01, 5.14, 0.51, 1.15]]);
+      skin("armor", s, [[-8.12, 4.43, 5.16, 0.49, 0.85], [-7.53, 4.37, 5.03, 0.42, 0.99], [-6.91, 4.39, 4.97, 0.39, 0.77]]);
+      skin("armor", s, [[-5.62, 4.21, 4.96, 0.53, 0.85], [-4.92, 4.08, 5.21, 0.51, 1.27], [-4.17, 3.93, 5.22, 0.48, 1.38]]);
+      skin("steel", s, [[-2.42, 4.58, 5.27, 1.44, 1.87], [-1.11, 4.09, 5.83, 1.1, 2.09], [0.19, 4.05, 5.61, 1.2, 2.1], [2.17, 4, 4.97, 0.88, 1.42]]);
+      skin("armor", s, [[-2.5, 5.07, 5.39, 1.18, 1.84], [-1.63, 5.23, 5.84, 1.16, 2.02], [-1.26, 5.21, 5.98, 1.1, 2.08]]);
+      skin("armor", s, [[-1.21, 5.17, 5.98, 1.11, 2.09], [-0.49, 5.28, 5.88, 1.21, 2.17], [-0.11, 5.08, 5.72, 1.24, 2.13]]);
+      skin("armor", s, [[0.66, 4.86, 5.52, 1.02, 1.98], [1.57, 4.21, 5.31, 0.93, 1.79], [2.93, 4.05, 4.79, 0.74, 1.21]]);
+      pin("steel", -0.6, 4.83, s * 1.97, 0.72, 0.48, "z", 0.68, far ? 10 : 28);
+      pin("recess", -0.6, 4.83, s * 2.215, 0.56, 0.05, "z");
+      pin("armor", -0.6, 4.83, s * 2.26, 0.423, 0.091, "z", 0.38);
+      if (!far) {
+        for (const z of [0.59, 0.79]) pin("trim", -6.28, 4.91, s * z, 0.073, 1.88, "x");
+        for (let i = 0; i < 8; i++) {
+          const a = i * Math.PI * 0.25;
+          pin("trim", -0.6 + 0.49 * Math.sin(a), 4.83 + 0.49 * Math.cos(a), s * 2.25, 0.042, 0.07, "z", 0.04, 6);
+        }
+        for (let i = 0; i < 5; i++) slab("steel", 1.01 + i * 0.161, 5.47 - i * 0.041, s * (1.51 - i * 0.047), 0.094, 0.101, 0.442).rotation.z = -0.26;
+      }
       skin("team", s, [[0.11, 3.54, 5.619, 0.956, 1.875], [0.61, 3.55, 5.558, 0.941, 1.838]]);
       slab("recess", -2.95, 4.385, s * 1.64, 3.27, 1.62, 0.52);
       for (const x of [-4.1, -3.33, -2.56, -1.79]) for (const y of [4.07, 4.79]) {
@@ -49016,11 +49389,29 @@ function aviationGear(id, far, beam4) {
         ring4("armor", [[1.137, -0.115], [1.143, 0.08], [1.116, 0.205], [1.069, 0.223]], a + 0.042, 0.097);
         part(root, barrel2, "trim", x + r * 1.087 * Math.sin(a + 0.093), h + 0.219 * r, z + r * 1.087 * Math.cos(a + 0.093), 3e-3, 4e-3, 3e-3);
       }
+      for (const d of [-1, 1]) {
+        const a = d * Math.PI / 2;
+        ring4("armor", [[1.064, -0.194], [1.18, -0.153], [1.224, 0.173], [1.18, 0.254], [1.09, 0.263], [1.05, 0.207]], a - 0.18, 0.36);
+        if (!far) {
+          ring4("steel", [[1.209, -0.128], [1.236, 0.169], [1.19, 0.275], [1.095, 0.277], [1.06, 0.215]], a - 0.069, 0.138);
+          part(root, barrel2, "trim", x + d * r * 1.14, h + 0.272 * r, z, r * 0.035, 5e-3, r * 0.035);
+        }
+      }
     } else {
       const base3 = id === "gunship" ? hand < 0 ? 0.394 : 0.31 : 0.214;
       part(root, barrel2, "steel", x, (h + base3) / 2, z, 0.019, h - base3, 0.019);
       part(root, barrel2, "trim", x, h - 0.035, z, 0.033, 9e-3, 0.033);
       part(root, barrel2, "recess", x, h - 0.047, z, 0.03, 0.01, 0.03);
+      if (!far) {
+        part(root, barrel2, "steel", x, h - 0.056, z, 0.036, 9e-3, 0.036);
+        part(root, barrel2, "armor", x, h - 0.063, z, 0.026, 8e-3, 0.026);
+        for (let j = 0; j < 3; j++) {
+          const a = j * Math.PI * 2 / 3;
+          const u = x + 0.029 * Math.cos(a), v = z + 0.029 * Math.sin(a);
+          part(root, barrel2, "steel", u, h - 0.067, v, 6e-3, 0.023, 6e-3);
+          part(root, barrel2, "trim", u, h - 0.055, v, 3e-3, 0.016, 3e-3);
+        }
+      }
       if (!far) for (let k = 0; k < blades2; k++) {
         const a = k * 2 * Math.PI / blades2;
         part(spindle, barrel2, "steel", 0.033 * Math.cos(a), -0.018, -0.033 * Math.sin(a), 3e-3, 0.038, 3e-3);
@@ -49249,6 +49640,11 @@ function airframe(id, far, weapons, { loft: loft2, shell: shell3, disc, block: b
       loft2("armor", [[-0.341, 0.118, 0.148, 0.033], [-0.239, 0.079, 0.191, 0.072], [-0.102, 0.042, 0.23, 0.106], [0.071, 0.024, 0.256, 0.121], [0.178, 0.042, 0.232, 0.098], [0.256, 0.098, 0.189, 0.074], [0.283, 0.138, 0.164, 0.054]], 1, 0.43);
       loft2("steel", [[-0.315, 0.133, 0.158, 0.033], [-0.185, 0.164, 0.22, 0.049], [0.01, 0.223, 0.265, 0.061], [0.168, 0.209, 0.246, 0.054], [0.283, 0.161, 0.173, 0.053]]);
       grille2(-0.104, 0.24, 0, 0.069, 0.048, 1);
+      hatch2(1, 0.023, 0.265, 0, 0.092, 0.072);
+      loft2("steel", [[-0.25, 0.184, 0.286, 6e-3], [-0.231, 0.181, 0.292, 8e-3], [-0.191, 0.19, 0.21, 0.012]]);
+      loft2("armor", [[-0.266, 0.168, 0.212, 0.012], [-0.228, 0.181, 0.282, 0.018], [-0.182, 0.158, 0.224, 0.019]]);
+      loft2("steel", [[-0.296, 0.277, 0.298, 0.01], [-0.253, 0.269, 0.314, 0.023], [-0.211, 0.276, 0.311, 0.018], [-0.19, 0.288, 0.299, 7e-3]]);
+      if (!far) block3("glass", -0.19, 0.288, 0, 8e-3, 0.011, 0.017, 1, 0.17);
       disc("steel", 0.229, 0.094, 0, 0.065, 0.078, 22, 1, true);
       disc("recess", 0.307, 0.094, 0, 0.053, 9e-3, 24, 1, true);
       disc("glass", 0.315, 0.1, 0, 0.033, 0.012, 22, 1, true);
@@ -49256,6 +49652,14 @@ function airframe(id, far, weapons, { loft: loft2, shell: shell3, disc, block: b
       disc("glass", 0.33, 0.1, 0, 0.017, 5e-3, 18, 1, true);
       disc("light", 0.335, 0.109, -3e-3, 5e-3, 2e-3, 10, 1, true);
       pair((s) => {
+        loft2("steel", [[0.022, 0.135, 0.231, 0.026, 0.091], [0.141, 0.116, 0.235, 0.047, 0.091], [0.239, 0.063, 0.204, 0.038, 0.084], [0.306, 0.065, 0.131, 0.014, 0.069]], s, 0.28);
+        loft2("armor", [[0.052, 0.179, 0.239, 0.028, 0.101], [0.145, 0.14, 0.248, 0.043, 0.104], [0.223, 0.093, 0.211, 0.034, 0.095], [0.285, 0.117, 0.158, 0.015, 0.079]], s, 0.19);
+        cheek2(s, 0.145, 0.146, 0.092, 0.121, 0.148, 0.044);
+        if (!far) {
+          grille2(0.104, 0.247, 0.106, 0.051, 0.035, s);
+          disc("steel", 0.256, 0.163, 0.084, 0.016, 0.028, 12, s, true);
+          disc("glass", 0.282, 0.163, 0.084, 0.012, 6e-3, 10, s, true);
+        }
         for (const d of [-1, 1]) {
           foil3([[0.063, d * 0.115 - 0.064, d * 0.115 + 0.064, 0.145, 0.058], [0.12, d * 0.119 - 0.034, d * 0.119 + 0.034, 0.153, 0.042], [0.175, d * 0.139 - 0.021, d * 0.139 + 0.025, 0.185, 0.029]], s, false, "steel");
           loft2("steel", [[d * 0.13 - 0.036, 0.036, 0.13, 0.021, 0.079], [d * 0.13, -0.043, 0.052, 0.016, 0.133], [d * 0.13 + 0.028, -0.095, -0.038, 0.013, 0.171]], s);
@@ -49276,6 +49680,15 @@ function airframe(id, far, weapons, { loft: loft2, shell: shell3, disc, block: b
       disc("armor", 0.025, 0.32, 0, 0.052, 0.021, 20);
       disc("glass", 0.432, 0.036, 0, 0.031, 0.042, 16, 1, true);
       pair((s) => {
+        loft2("steel", [[-0.185, 0.139, 0.222, 0.018, 0.189], [-0.081, 0.122, 0.252, 0.059, 0.183], [0.025, 0.134, 0.247, 0.051, 0.186], [0.081, 0.152, 0.218, 0.032, 0.168]], s);
+        loft2("armor", [[-0.169, 0.193, 0.237, 0.019, 0.181], [-0.074, 0.212, 0.274, 0.051, 0.192], [0.036, 0.187, 0.252, 0.041, 0.185], [0.087, 0.199, 0.223, 0.023, 0.167]], s);
+        intake2(0.078, 0.183, 0.172, 0.034, 0.029, s);
+        cheek2(s, -0.129, 0.227, 0.14, 0.233, 0.151, 0.065);
+        vane(0.358, -0.089, 0.119, 0.104, 0.078, 0.027, 0.034, s);
+        if (!far) {
+          disc("steel", -0.138, 0.214, 0.187, 0.017, 0.067, 12, s, true);
+          hatch2(s, -0.067, 0.27, 0.195, 0.065, 0.039);
+        }
         foil3([[0.064, -0.119, 0.161, 0.166, 0.055], [0.191, -0.116, 0.131, 0.171, 0.034], [0.308, -0.107, 0.051, 0.148, 0.023], [0.391, -0.098, 0.019, 0.104, 0.015]], s);
         loft2("steel", [[-0.49, 0.156, 0.179, 0.014, 0.193], [-0.34, 0.139, 0.183, 0.019, 0.179], [-0.161, 0.094, 0.216, 0.046, 0.158], [-0.087, 0.093, 0.201, 0.056, 0.142]], s);
         loft2("armor", [[-0.209, 0.13, 0.205, 0.031, 0.154], [-0.119, 0.113, 0.267, 0.06, 0.151], [-0.019, 0.119, 0.275, 0.066, 0.144], [0.081, 0.141, 0.217, 0.043, 0.121]], s);
@@ -49291,6 +49704,17 @@ function airframe(id, far, weapons, { loft: loft2, shell: shell3, disc, block: b
           loft2("trim", [[-0.029, -0.087, -0.051, 9e-3, 0.145], [0.057, 0.012, 0.049, 0.011, 0.103]], s);
           loft2("armor", [[0.079, 0.057, 0.199, 0.033, 0.108], [0.256, 0.061, 0.156, 0.023, 0.086], [0.387, 0.074, 0.122, 7e-3, 0.066]], s);
           grille2(0.166, 0.181, 0.106, 0.067, 0.027, s);
+          cheek2(s, 0.12, 0.134, 0.128, 0.115, 0.064, 0.085);
+          loft2("steel", [[0.236, 0.048, 0.132, 0.016, 0.106], [0.322, 0.057, 0.118, 0.028, 0.092], [0.402, 0.065, 0.099, 0.011, 0.07]], s);
+          loft2("armor", [[0.248, 0.088, 0.146, 0.012, 0.108], [0.321, 0.074, 0.131, 0.023, 0.098], [0.387, 0.081, 0.104, 9e-3, 0.077]], s);
+          loft2("trim", [[0.182, 0.151, 0.162, 4e-3, 0.127], [0.272, 0.133, 0.142, 4e-3, 0.109], [0.348, 0.112, 0.123, 3e-3, 0.093]], s);
+          disc("steel", 0.337, 0.081, 0.086, 0.017, 0.056, 14, s, true);
+          disc("glass", 0.393, 0.081, 0.086, 0.012, 6e-3, 12, s, true);
+          disc("trim", 0.268, 0.142, 0.107, 5e-3, 6e-3, 6, s);
+          block3("recess", 0.315, 0.085, 0.123, 0.04, 0.021, 6e-3, s, 0.18);
+          block3("glass", 0.318, 0.09, 0.127, 0.028, 0.011, 3e-3, s);
+          loft2("steel", [[0.371, 0.029, 0.082, 9e-3, 0.055], [0.433, 0.011, 0.084, 0.015, 0.034], [0.478, 0.046, 0.081, 9e-3, 0.023]], s);
+          loft2("armor", [[0.391, 0.071, 0.103, 0.013, 0.059], [0.47, 0.064, 0.095, 7e-3, 0.024]], s);
         }
         loft2("armor", [[-0.116, 0.107, 0.145, 0.022, 0.258], [-0.023, 0.086, 0.161, 0.038, 0.257], [0.075, 0.088, 0.146, 0.031, 0.257], [0.115, 0.099, 0.125, 0.012, 0.255]], s);
         block3("glass", 0.108, 0.109, 0.255, 0.014, 0.013, 0.027, s);
@@ -49300,8 +49724,17 @@ function airframe(id, far, weapons, { loft: loft2, shell: shell3, disc, block: b
     case "deltawing":
       loft2("armor", [[-0.303, 0.087, 0.169, 0.11], [-0.227, 0.062, 0.211, 0.148], [-0.038, 0.043, 0.247, 0.156], [0.129, 0.056, 0.208, 0.114], [0.361, 0.093, 0.169, 0.053], [0.499, 0.119, 0.125, 4e-3]], 1, 0.34);
       loft2("steel", [[-0.329, 0.13, 0.178, 0.042], [-0.187, 0.194, 0.241, 0.071], [0.012, 0.222, 0.258, 0.058], [0.374, 0.126, 0.167, 0.026], [0.495, 0.122, 0.129, 2e-3]]);
+      loft2("steel", [[-0.203, 0.216, 0.247, 0.02], [-0.052, 0.216, 0.283, 0.058], [0.139, 0.198, 0.268, 0.062], [0.327, 0.147, 0.186, 0.018]], 1, 0.28);
+      loft2("armor", [[-0.145, 0.228, 0.256, 0.011], [0.024, 0.239, 0.311, 0.044], [0.149, 0.221, 0.294, 0.051], [0.242, 0.186, 0.245, 0.032], [0.307, 0.168, 0.19, 0.014]], 1, 0.37);
       pair((s) => {
-        foil3([[0.038, -0.301, 0.432, 0.128, 0.091], [0.141, -0.428, 0.271, 0.123, 0.093], [0.321, -0.374, -0.011, 0.123, 0.059], [0.477, -0.321, -0.231, 0.127, 0.033], [0.531, -0.296, -0.282, 0.136, 0.016]], s, true, "armor", true);
+        loft2("armor", [[0.012, 0.19, 0.249, 0.017, 0.074], [0.108, 0.199, 0.237, 0.041, 0.072], [0.211, 0.145, 0.212, 0.026, 0.059], [0.364, 0.119, 0.165, 8e-3, 0.037]], s, 0.17);
+        loft2("glass", [[0.121, 0.187, 0.226, 0.015, 0.09], [0.195, 0.159, 0.213, 0.016, 0.07], [0.232, 0.161, 0.19, 8e-3, 0.067]], s, 0.27);
+        foil3([[0.106, -0.327, -0.157, 0.141, 0.027], [0.151, -0.434, -0.171, 0.159, 0.025], [0.183, -0.488, -0.333, 0.182, 0.012], [0.201, -0.472, -0.418, 0.184, 8e-3]], s, false, "steel");
+        if (!far) {
+          disc("steel", -0.435, 0.182, 0.174, 0.013, 0.106, 14, s, true);
+          hatch2(s, 0.081, 0.237, 0.076, 0.042, 0.027);
+        }
+        foil3([[0.038, -0.301, 0.432, 0.128, 0.091], [0.141, -0.428, 0.271, 0.123, 0.093], [0.292, -0.313, 0.053, 0.119, 0.063], [0.343, -0.38, 0.026, 0.126, 0.055], [0.473, -0.333, -0.201, 0.127, 0.033], [0.506, -0.31, -0.241, 0.136, 0.023]], s, true, "armor", true);
         loft2("steel", [[-0.396, 0.122, 0.154, 8e-3, 0.497], [-0.329, 0.108, 0.167, 0.019, 0.49], [-0.264, 0.12, 0.153, 0.016, 0.492], [-0.201, 0.128, 0.138, 5e-3, 0.476]], s, 0.29);
         loft2("armor", [[-0.359, 0.132, 0.163, 0.011, 0.492], [-0.302, 0.134, 0.178, 0.018, 0.489], [-0.224, 0.129, 0.151, 6e-3, 0.479]], s, 0.24);
         if (!far) {
@@ -49324,8 +49757,29 @@ function airframe(id, far, weapons, { loft: loft2, shell: shell3, disc, block: b
       loft2("steel", [[-0.358, 0.132, 0.16, 0.031], [-0.103, 0.184, 0.262, 0.053], [0.157, 0.159, 0.225, 0.044], [0.374, 0.134, 0.161, 0.025]]);
       canopy2(0.121, 0.241, 0, 0.195, 0.072, 0.056);
       pair((s) => {
+        foil3([
+          [0.062, 0.178, 0.28, 0.178, 0.026],
+          [0.139, 0.163, 0.248, 0.203, 0.025],
+          [0.241, 0.206, 0.295, 0.216, 0.018],
+          [0.326, 0.271, 0.334, 0.203, 0.012],
+          [0.363, 0.31, 0.337, 0.168, 8e-3]
+        ], s, false);
+        loft2("steel", [
+          [0.044, 0.147, 0.202, 0.016, 0.108],
+          [0.189, 0.14, 0.213, 0.031, 0.094],
+          [0.266, 0.152, 0.192, 0.013, 0.077]
+        ], s);
+        disc("steel", 0.204, 0.185, 0.111, 0.032, 0.035, far ? 8 : 18, s);
+        disc("armor", 0.204, 0.218, 0.111, 0.024, 9e-3, far ? 8 : 18, s);
+        if (!far) {
+          disc("trim", 0.204, 0.226, 0.111, 0.011, 4e-3, 10, s);
+          loft2("steel", [[0.14, 0.181, 0.21, 9e-3, 0.14], [0.191, 0.195, 0.226, 0.011, 0.14], [0.259, 0.197, 0.211, 5e-3, 0.14]], s);
+          loft2("armor", [[0.248, 0.185, 0.203, 7e-3, 0.316], [0.306, 0.185, 0.216, 0.013, 0.327], [0.348, 0.188, 0.203, 6e-3, 0.332]], s);
+          disc("glass", 0.342, 0.196, 0.332, 6e-3, 0.011, 10, s, true);
+          hatch2(s, -0.057, 0.244, 0.148, 0.066, 0.047);
+          loft2("steel", [[-0.346, 0.151, 0.203, 6e-3, 0.061], [-0.268, 0.161, 0.26, 0.012, 0.064], [-0.095, 0.22, 0.264, 6e-3, 0.067]], s);
+        }
         foil3([[0.061, -0.286, 0.208, 0.147, 0.074], [0.179, -0.234, 0.142, 0.146, 0.061], [0.35, -0.274, -7e-3, 0.141, 0.048], [0.571, -0.318, -0.203, 0.119, 0.032], [0.646, -0.333, -0.295, 0.118, 0.014]], s, true, "armor", true);
-        foil3([[0.037, 0.167, 0.291, 0.143, 0.023], [0.18, 0.139, 0.174, 0.183, 9e-3]], s, false);
         motor(0.137, -0.381, 0.037, 0.147, 0.076, s);
         loft2("armor", [[-0.326, 0.143, 0.214, 0.061, 0.137], [-0.227, 0.124, 0.241, 0.079, 0.137], [-0.021, 0.121, 0.245, 0.072, 0.134], [0.084, 0.147, 0.21, 0.049, 0.112]], s);
         vane(0.168, -0.326, 0.194, 0.194, 0.231, 0.114, -0.085, s);
@@ -49344,6 +49798,35 @@ function airframe(id, far, weapons, { loft: loft2, shell: shell3, disc, block: b
       disc("steel", -0.376, 0.139, 0, 0.082, 0.083, 24, 1, true);
       grille2(-0.056, 0.255, 0, 0.119, 0.061, 1);
       pair((s) => {
+        loft2("steel", [
+          [0.067, 0.138, 0.247, 0.016, 0.124],
+          [0.194, 0.073, 0.226, 0.023, 0.111],
+          [0.304, 0.072, 0.211, 0.031, 0.081],
+          [0.403, 0.079, 0.161, 0.016, 0.052],
+          [0.486, 0.092, 0.125, 9e-3, 0.013]
+        ], s, 0.22);
+        loft2("armor", [
+          [0.117, 0.151, 0.243, 0.012, 0.126],
+          [0.215, 0.118, 0.226, 0.018, 0.117],
+          [0.323, 0.097, 0.193, 0.023, 0.084],
+          [0.395, 0.111, 0.159, 0.012, 0.055]
+        ], s, 0.22);
+        loft2("steel", [[0.265, 0.113, 0.187, 0.033, 0.035], [0.359, 0.072, 0.201, 0.039, 0.023], [0.445, 0.08, 0.152, 0.022, 0.019], [0.502, 0.105, 0.123, 6e-3, 9e-3]], s, 0.31);
+        if (!far) {
+          loft2("glass", [[0.308, 0.119, 0.152, 7e-3, 0.106], [0.36, 0.107, 0.136, 9e-3, 0.086], [0.385, 0.099, 0.116, 5e-3, 0.067]], s);
+          loft2("trim", [[0.222, 0.199, 0.209, 4e-3, 0.128], [0.306, 0.181, 0.19, 5e-3, 0.1], [0.378, 0.151, 0.161, 3e-3, 0.066]], s);
+          disc("steel", 0.384, 0.108, 0.053, 7e-3, 0.079, 10, s, true);
+          disc("trim", 0.462, 0.108, 0.053, 4e-3, 0.033, 8, s, true);
+          cheek2(s, 0.159, 0.129, 0.111, 0.114, 0.085, 0.091);
+        }
+        loft2("steel", [[-0.381, 0.118, 0.139, 9e-3, 0.548], [-0.239, 0.105, 0.151, 0.025, 0.537], [-0.119, 0.109, 0.141, 0.018, 0.525], [-0.073, 0.122, 0.127, 3e-3, 0.517]], s);
+        vane(0.55, -0.321, 0.119, 0.141, 0.113, 0.047, 0.031, s);
+        if (!far) {
+          disc("glass", -0.39, 0.128, 0.548, 9e-3, 0.018, 10, s, true);
+          cheek2(s, 0.032, 0.316, 0.22, 0.315, 0.108, 0.051);
+          disc("steel", 0.243, 0.141, 0.312, 0.011, 0.062, 10, s, true);
+          disc("glass", 0.302, 0.141, 0.312, 9e-3, 8e-3, 10, s, true);
+        }
         foil3([[0.082, -0.278, 0.138, 0.164, 0.075], [0.238, -0.249, 0.079, 0.173, 0.061], [0.401, -0.241, 0.028, 0.212, 0.039], [0.58, -0.317, -0.167, 0.109, 0.019], [0.602, -0.324, -0.207, 0.067, 0.012]], s);
         loft2("steel", [[-0.317, 0.105, 0.19, 0.023, 0.105], [-0.174, 0.052, 0.254, 0.069, 0.141], [0.019, 0.069, 0.24, 0.081, 0.159], [0.115, 0.079, 0.216, 0.062, 0.155]], s);
         intake2(0.115, 0.146, 0.155, 0.057, 0.06, s);
@@ -49367,6 +49850,13 @@ function airframe(id, far, weapons, { loft: loft2, shell: shell3, disc, block: b
       loft2("steel", [[-0.424, 0.149, 0.176, 0.019], [-0.204, 0.233, 0.286, 0.046], [0.104, 0.226, 0.27, 0.051], [0.221, 0.211, 0.234, 0.027]]);
       grille2(-0.145, 0.284, 0, 0.126, 0.039, 1);
       pair((s) => {
+        loft2("steel", [[-0.21, 0.188, 0.231, 0.021, 0.153], [-0.101, 0.214, 0.244, 0.021, 0.221], [0.086, 0.215, 0.244, 0.02, 0.221], [0.19, 0.188, 0.233, 0.021, 0.153]], s);
+        loft2("armor", [[-0.152, 0.22, 0.248, 0.015, 0.239], [-0.081, 0.219, 0.263, 0.028, 0.221], [0.053, 0.22, 0.257, 0.028, 0.221], [0.135, 0.216, 0.245, 0.014, 0.244]], s);
+        foil3([[0.105, -0.104, 0.044, 0.211, 0.031], [0.225, -0.062, 0.026, 0.222, 0.025]], s, false, "steel");
+        if (!far) {
+          hatch2(s, -0.013, 0.262, 0.223, 0.061, 0.035);
+          for (const x of [-0.106, 0.073]) disc("steel", x, 0.205, 0.226, 0.018, 0.046, 12, s);
+        }
         for (const x of [-0.221, 0.192]) for (const d of [-1, 1]) {
           const a = x + 0.089 * d;
           foil3([[0.057, a - 0.057, a + 0.052, 0.176, 0.072], [0.142, a - 0.031, a + 0.027, 0.192, 0.053], [0.178, a - 0.023, a + 0.02, 0.202, 0.032]], s, false, "steel");
@@ -49396,6 +49886,13 @@ function airframe(id, far, weapons, { loft: loft2, shell: shell3, disc, block: b
       loft2("steel", [[-0.144, 0.099, 0.171, 0.024], [-0.018, 0.038, 0.202, 0.054], [0.106, 0.031, 0.208, 0.055], [0.226, 0.079, 0.192, 0.046], [0.293, 0.127, 0.144, 8e-3]]);
       canopy2(0.136, 0.124, 0, 0.181, 0.047, 0.034);
       pair((s) => {
+        loft2("steel", [[0.077, 0.129, 0.198, 0.014, 0.289], [0.159, 0.07, 0.163, 0.033, 0.281], [0.241, 0.062, 0.14, 0.031, 0.262], [0.29, 0.09, 0.124, 0.013, 0.249]], s);
+        foil3([[0.192, 0.061, 0.218, 0.123, 0.051], [0.248, 0.052, 0.222, 0.126, 0.041], [0.281, 0.092, 0.18, 0.121, 0.024]], s, false);
+        disc("glass", 0.275, 0.102, 0.249, 0.016, 0.022, 12, s, true);
+        if (!far) {
+          cheek2(s, 0.116, 0.314, 0.119, 0.295, 0.1, 0.041);
+          hatch2(s, -0.021, 0.219, 0.137, 0.073, 0.043);
+        }
         foil3([[0.011, -0.125, 0.279, 0.135, 0.086], [0.084, -0.081, 0.229, 0.139, 0.074], [0.183, -0.101, 0.193, 0.151, 0.069], [0.291, -0.131, 0.132, 0.146, 0.056], [0.376, -0.179, 0.054, 0.123, 0.045], [0.465, -0.243, -0.064, 0.081, 0.031], [0.518, -0.295, -0.177, 0.02, 0.024], [0.546, -0.352, -0.292, -0.048, 0.012], [0.555, -0.392, -0.389, -0.156, 5e-3]], s, false);
         foil3([[0.301, -0.115, -0.061, 0.149, 0.024], [0.355, -0.238, -0.139, 0.122, 0.021], [0.416, -0.315, -0.259, 0.083, 0.012], [0.452, -0.336, -0.302, 0.067, 8e-3]], s, false, "steel");
         loft2("armor", [[-0.296, 0.071, 0.099, 9e-3, 0.414], [-0.218, 0.079, 0.138, 0.025, 0.367], [-0.129, 0.129, 0.164, 0.017, 0.33]], s, 0.16);
@@ -49428,6 +49925,12 @@ function airframe(id, far, weapons, { loft: loft2, shell: shell3, disc, block: b
       loft2("steel", [[-0.494, 0.124, 0.142, 9e-3], [-0.196, 0.168, 0.222, 0.031], [0.116, 0.186, 0.243, 0.053], [0.351, 0.134, 0.171, 0.032]]);
       canopy2(0.226, 0.132, 0, 0.175, 0.043, 0.044);
       pair((s) => {
+        loft2("steel", [[-0.269, 0.116, 0.126, 3e-3, 0.358], [-0.191, 0.099, 0.151, 0.014, 0.352], [-0.038, 0.091, 0.163, 0.028, 0.346], [0.021, 0.117, 0.132, 8e-3, 0.342]], s);
+        loft2("armor", [[-0.213, 0.123, 0.143, 0.011, 0.352], [-0.124, 0.129, 0.173, 0.022, 0.347], [-0.029, 0.129, 0.169, 0.017, 0.343]], s, 0.13);
+        if (!far) {
+          block3("glass", -0.155, 0.145, 0.364, 0.052, 0.01, 5e-3, s);
+          hatch2(s, -0.106, 0.169, 0.344, 0.051, 0.024);
+        }
         foil3([[9e-3, -0.391, 0.431, 0.119, 0.095], [0.081, -0.253, 0.302, 0.132, 0.096], [0.144, -0.305, 0.249, 0.131, 0.087], [0.203, -0.178, 0.194, 0.124, 0.077], [0.263, -0.243, 0.128, 0.118, 0.063], [0.322, -0.146, 0.067, 0.117, 0.054], [0.371, -0.197, 0.016, 0.117, 0.045], [0.449, -0.102, -0.062, 0.114, 0.032], [0.498, -0.154, -0.114, 0.116, 0.024], [0.529, -0.163, -0.145, 0.117, 8e-3]], s, false);
         loft2("steel", [[-0.334, 0.108, 0.169, 0.034, 0.093], [-0.212, 0.117, 0.218, 0.055, 0.093], [-0.035, 0.166, 0.248, 0.063, 0.093], [0.069, 0.162, 0.223, 0.051, 0.093]], s);
         block3("recess", -0.338, 0.115, 0.093, 9e-3, 0.049, 0.054, s, 0.14);
@@ -49467,6 +49970,15 @@ function airframe(id, far, weapons, { loft: loft2, shell: shell3, disc, block: b
       loft2("armor", [[0.086, 0.301, 0.341, 0.029], [0.268, 0.324, 0.367, 0.042], [0.415, 0.292, 0.31, 0.036]], 1, 0.32);
       if (!far) for (const x of [0.128, 0.164, 0.197, 0.239]) disc("steel", x, 0.338, 0, 3e-3, 0.158 - x * 0.423, 8);
       pair((s) => {
+        loft2("steel", [[-0.293, 0.205, 0.264, 0.017, 0.047], [-0.16, 0.23, 0.318, 0.035, 0.049], [-0.063, 0.251, 0.321, 0.028, 0.056], [0.035, 0.243, 0.291, 0.019, 0.067]], s, 0.18);
+        grille2(-0.126, 0.317, 0.05, 0.083, 0.033, s);
+        vane(0.052, -0.198, 0.301, 0.084, 0.084, 0.049, 0.019, s);
+        foil3([[0.393, -0.352, -0.041, 0.153, 0.029], [0.443, -0.395, -0.123, 0.183, 0.017], [0.494, -0.475, -0.348, 0.217, 7e-3]], s, false);
+        if (!far) {
+          hatch2(s, 0.264, 0.357, 0.016, 0.061, 0.026);
+          disc("steel", -0.041, 0.281, 0.056, 0.016, 0.046, 14, s);
+          disc("trim", -0.041, 0.325, 0.056, 8e-3, 0.037, 8, s);
+        }
         foil3([[0.05, -0.21, 0.078, 0.218, 0.071], [0.147, -0.144, 6e-3, 0.216, 0.06], [0.372, -0.152, -0.029, 0.229, 0.047], [0.451, -0.176, -0.083, 0.194, 0.042], [0.521, -0.222, -0.175, 0.094, 0.022]], s);
         foil3([[0.041, 0.137, 0.262, 0.075, 0.038], [0.347, 0.115, 0.223, 0.088, 0.031]], s, false, "steel");
         vane(0.051, -0.427, 0.189, 0.212, 0.139, 0.042, 0.082, s);
@@ -49487,6 +49999,24 @@ function airframe(id, far, weapons, { loft: loft2, shell: shell3, disc, block: b
           loft2("steel", [[a, 0.046, 0.164, 0.042, z], [a + 0.161, 0.014, 0.213, 0.054, z], [0.152, -0.02, 0.229, 0.059, z], [b - 0.096, 0.016, 0.203, 0.049, z], [b, 0.042, 0.168, 0.035, z]], s, 0.38);
           loft2("armor", [[a + 0.058, 0.123, 0.187, 0.041, z], [-0.158, 0.136, 0.242, 0.047, z], [0.124, 0.131, 0.248, 0.052, z], [b - 0.081, 0.143, 0.214, 0.046, z], [b + 0.011, 0.136, 0.175, 0.034, z]], s, 0.41);
           intake2(b + 9e-3, 0.105, z, 0.039, 0.064, s);
+          if (!outer) {
+            loft2("steel", [
+              [0.12, 0.179, 0.237, 0.019, z - 0.012],
+              [0.251, 0.204, 0.268, 0.032, z - 0.01],
+              [0.385, 0.193, 0.257, 0.031, z],
+              [0.507, 0.148, 0.204, 0.012, z]
+            ], s);
+            loft2("armor", [
+              [0.172, 0.212, 0.253, 0.011, z - 0.012],
+              [0.264, 0.231, 0.277, 0.028, z - 9e-3],
+              [0.404, 0.216, 0.262, 0.019, z],
+              [0.483, 0.17, 0.221, 0.013, z]
+            ], s);
+            if (!far) {
+              grille2(0.305, 0.272, z - 9e-3, 0.072, 0.032, s);
+              loft2("trim", [[0.292, 0.247, 0.259, 4e-3, z + 0.019], [0.41, 0.222, 0.238, 3e-3, z + 0.019]], s);
+            }
+          }
           for (const d of [-1, 1]) {
             loft2("armor", [[b - 0.184, 0.087, 0.221, 0.013, z + d * 0.039], [b - 0.053, 0.077, 0.196, 0.016, z + d * 0.043], [b + 0.019, 0.114, 0.167, 8e-3, z + d * 0.039]], s);
             if (!far) loft2("steel", [[b - 0.098, 0.089, 0.117, 5e-3, z + d * 0.058], [b + 0.014, 0.086, 0.123, 5e-3, z + d * 0.044]], s);
@@ -49536,6 +50066,26 @@ function airframe(id, far, weapons, { loft: loft2, shell: shell3, disc, block: b
       disc("light", 0.467, 0.057, 0, 9e-3, 2e-3, 12, 1, true);
       grille2(-0.134, 0.244, 0, 0.088, 0.046, 1);
       pair((s) => {
+        loft2("steel", [[0.129, 0.025, 0.146, 0.018, 0.122], [0.212, 0.016, 0.133, 0.036, 0.126], [0.319, 0.011, 0.116, 0.035, 0.097], [0.413, 0.042, 0.086, 0.014, 0.064]], s);
+        loft2("armor", [[0.166, 0.077, 0.145, 0.021, 0.125], [0.247, 0.062, 0.143, 0.039, 0.118], [0.322, 0.067, 0.127, 0.031, 0.097], [0.381, 0.058, 0.104, 0.016, 0.078]], s);
+        if (!far) {
+          loft2("trim", [[0.239, 0.135, 0.141, 4e-3, 0.141], [0.313, 0.12, 0.129, 5e-3, 0.117], [0.37, 0.096, 0.106, 3e-3, 0.092]], s);
+          loft2("steel", [[0.223, 0.017, 0.074, 0.011, 0.147], [0.279, 0.027, 0.087, 0.013, 0.141], [0.345, 0.044, 0.075, 8e-3, 0.111]], s);
+          cheek2(s, 0.195, 0.156, 0.113, 0.137, 0.043, 0.073);
+          disc("steel", 0.338, 0.069, 0.099, 0.021, 0.05, 16, s, true);
+          disc("glass", 0.388, 0.069, 0.099, 0.015, 7e-3, 12, s, true);
+          disc("light", 0.395, 0.072, 0.099, 6e-3, 2e-3, 8, s, true);
+          block3("steel", 0.362, 0.128, 0.027, 0.03, 9e-3, 0.019, s, 0.14);
+          loft2("steel", [[0.022, 0.06, 0.165, 9e-3, 0.412], [0.083, 0.073, 0.175, 0.015, 0.401], [0.142, 0.099, 0.164, 9e-3, 0.391]], s);
+          block3("trim", 0.077, 0.172, 0.404, 0.021, 5e-3, 0.011, s);
+        }
+        foil3([[0.084, -0.409, -0.288, 0.119, 0.019], [0.167, -0.455, -0.341, 0.138, 0.027], [0.278, -0.429, -0.328, 0.15, 0.023], [0.363, -0.484, -0.397, 0.158, 0.013]], s, false);
+        loft2("steel", [[-0.453, 0.136, 0.171, 0.013, 0.236], [-0.374, 0.112, 0.189, 0.026, 0.229], [-0.316, 0.124, 0.166, 0.011, 0.227]], s);
+        if (!far) {
+          hatch2(s, -0.383, 0.19, 0.228, 0.047, 0.031);
+          cheek2(s, -0.111, 0.114, 0.154, 0.13, 0.057, 0.077);
+          intake2(0.127, 0.107, 0.136, 0.021, 0.034, s);
+        }
         foil3([[0.069, -0.119, 0.193, 0.166, 0.061], [0.209, -0.026, 0.159, 0.202, 0.048], [0.349, -0.048, 0.101, 0.173, 0.046], [0.434, -0.034, 0.069, 0.12, 0.024], [0.503, -0.043, 0.038, 0.022, 0.018]], s);
         loft2("steel", [[-0.483, 0.126, 0.166, 0.021, 0.281], [-0.208, 0.087, 0.159, 0.031, 0.319], [-0.019, 0.041, 0.209, 0.048, 0.331], [0.115, 0.066, 0.215, 0.043, 0.332]], s);
         loft2("armor", [[-0.238, 0.089, 0.161, 0.037, 0.319], [-0.144, 0.058, 0.213, 0.042, 0.331], [0.035, 0.017, 0.247, 0.061, 0.334], [0.106, 7e-3, 0.229, 0.058, 0.334], [0.169, 0.049, 0.182, 0.046, 0.334]], s);
@@ -49932,6 +50482,22 @@ function buildGun2(kind, seed, far, chassis = "", flank2 = 1) {
       plate("recess", 0.202, 0.302, 0.238, 0, 0.012, 0.068, 0.91);
       for (let i = 0; i < 5; i++) box("steel", 0.212 + i * 0.018, 0.221 + i * 0.018, 0.247, 0, 0.013, 0.057);
       box("trim", 0.532, 0.649, 0.164, 0, 7e-3, 0.033);
+      for (const side of sides4) {
+        loom(
+          "steel",
+          0.012,
+          [0.619, 0.126, side * 0.084],
+          [0.667, 0.154, side * 0.079],
+          [0.812, 0.144, side * 0.069],
+          [0.911, 0.122, side * 0.065]
+        );
+        for (const x of [0.694, 0.835]) {
+          plate("steel", x, x + 0.024, 0.14, side * 0.071, 0.047, 0.071, 0.772, -0.221);
+          tube2("trim", x + 5e-3, x + 0.021, 0.164, side * 0.071, 0.011, 0.01, 8).rotation.z = Math.PI / 2;
+        }
+        plate("steel", 0.823, 0.914, 0.061, side * 0.141, 0.081, 0.034, 0.869, -0.373);
+        tube2("ion", 0.892, 0.925, 0.076, side * 0.148, 0.016, 0.012, 10);
+      }
     }
     plate("steel", 0.913, 0.978, 0, 0, 0.286, 0.241, 0.985, 0, 0.19);
     plate("trim", 0.967, 0.98, 0, 0, 0.264, 0.211, 0.985, 0, 0.196);
@@ -50027,6 +50593,13 @@ function buildGun2(kind, seed, far, chassis = "", flank2 = 1) {
         box("recess", x, x + 0.024, s * (0.144 - 9e-4 * j), 0, 7e-3, 0.092);
       }
       for (const x of [0.915, 0.973]) plate("trim", x, x + 8e-3, y, z, 0.056, 9e-3);
+      plate("steel", 0.882, 0.971, s * 0.147, 0, 0.019, 0.159, 0.941, -0.079 * s);
+      box("recess", 0.897, 0.956, s * 0.157, 0, 7e-3, 0.119);
+      for (const v2 of sides4) {
+        tube2("trim", 0.722, 0.859, s * 0.127, v2 * 0.054, 9e-3, 8e-3, 8);
+        for (const x of [0.698, 0.841]) plate("steel", x, x + 0.03, s * 0.123, v2 * 0.051, 0.048, 0.035, 0.861);
+        tube2("steel", 0.663, 0.712, s * 0.13, v2 * 0.052, 0.017, 0.016, 10);
+      }
     }
     markMuzzle(1, 0, 0);
     return gun;
@@ -50049,6 +50622,19 @@ function buildGun2(kind, seed, far, chassis = "", flank2 = 1) {
         for (let j = 0; j < 5; j++) {
           const x = 0.249 + j * 0.021;
           box("recess", x, x + 0.011, side * (0.19 - j * 26e-4), 0, 0.011, 0.089);
+        }
+        cover("steel", 0.029, 0.197, 0, 0, 0.211, side * 1.111, 1.037, 0.878);
+        loom(
+          "rubber",
+          0.014,
+          [-0.089, 0.136, side * 0.14],
+          [0.013, 0.162, side * 0.154],
+          [0.178, 0.142, side * 0.151],
+          [0.277, 0.093, side * 0.134]
+        );
+        for (const x of [0.039, 0.147]) {
+          plate("steel", x, x + 0.039, 0.134, side * 0.147, 0.081, 0.053, 0.816, -0.418);
+          tube2("trim", x + 9e-3, x + 0.027, 0.135, side * 0.176, 0.013, 0.011, 6).rotation.y = Math.PI / 2;
         }
         tube2("steel", 0.253, 0.476, -0.071, side * 0.143, 0.024, 0.018);
         tube2("trim", 0.472, 0.497, -0.071, side * 0.143, 0.015, 0.014, 8);
@@ -50103,7 +50689,14 @@ function buildGun2(kind, seed, far, chassis = "", flank2 = 1) {
       plate("armor", -0.498, 0.419, 0.142, sign2 * 0.11, 0.046, 0.165, 0.92);
       if (!far) {
         box("recess", -0.374, 0.293, 0.165, sign2 * 0.11, 5e-3, 0.098);
-        box("steel", -0.338, 0.263, 0.17, sign2 * 0.11, 9e-3, 0.073);
+        plate("steel", -0.338, 0.263, 0.17, sign2 * 0.11, 0.016, 0.076, 0.85, -0.13);
+        plate("armor", -0.328, 0.184, 0.181, sign2 * 0.109, 0.022, 0.061, 0.762, -0.41);
+        tube2("trim", -0.322, 0.173, 0.19, sign2 * 0.087, 9e-3, 8e-3, 8);
+        for (const x of [-0.429, 0.291]) {
+          plate("steel", x, x + 0.084, 0.174, sign2 * 0.109, 0.034, 0.123, 0.754, -0.31);
+          tube2("steel", x + 8e-3, x + 0.069, 0.196, sign2 * 0.111, 0.019, 0.017, 10).rotation.y = Math.PI / 2;
+          tube2("trim", x + 0.032, x + 0.045, 0.216, sign2 * 0.111, 0.011, 0.01, 8).rotation.z = Math.PI / 2;
+        }
         box("team", 0.552, 0.691, 0.14, sign2 * 0.134, 0.012, 0.066);
         plate("steel", 0.747, 0.815, 0, z, 0.29, 0.03);
       }
@@ -50120,6 +50713,151 @@ function buildGun2(kind, seed, far, chassis = "", flank2 = 1) {
     }
     parent = recoil;
     markMuzzle(0.88, 0, 0);
+    return gun;
+  }
+  if (bomb || cells[id] === 1) {
+    const cluster = id.includes("cluster"), heavy2 = id === "heavybomb" || id === "tactnuke";
+    const long = id === "cruise" || id === "tactnuke", guided = !bomb;
+    const stun = id.includes("stun"), emp = id === "empbomb", nuclear = id === "tactnuke";
+    const r = cluster ? 0.092 : heavy2 ? 0.166 : emp ? 0.15 : long ? 0.119 : guided ? 0.092 : stun ? 0.105 : 0.121;
+    const tip = nuclear ? 0.736 : long ? 0.618 : guided ? 0.752 : cluster ? 0.866 : emp ? 0.772 : heavy2 ? 0.816 : stun ? 0.697 : 0.676;
+    const tail = long || heavy2 ? 0.024 : guided ? 0.145 : cluster ? 0.164 : stun ? 0.117 : 0.086;
+    const round = new Group();
+    round.name = "payload";
+    recoil.add(round);
+    plate("steel", -0.326, 0.662, r + 0.042, 0, 0.091, cluster ? 0.378 : 0.226, 0.78, -0.37);
+    plate("steel", -0.297, -0.202, r * 0.52, 0, r + 0.096, 0.14, 0.93, -0.12);
+    plate("steel", -0.238, 0.149, r + 0.021, 0, 0.052, 0.152, 0.79, -0.17);
+    plate("armor", -0.113, 0.279, r + 0.068, 0, 0.112, 0.148, 0.65, -0.77);
+    for (const sign2 of sides4) {
+      const z = sign2 * (cluster ? 0.144 : 0.068);
+      plate("steel", -0.213, 0.603, r + 0.028, z, 0.049, 0.038, 0.86, -0.22);
+      if (!far) {
+        tube2("trim", -0.171, 0.564, r + 0.052, z, 9e-3);
+        for (const x of [0.409, 0.562]) {
+          plate("steel", x, x + 0.061, r + 0.01, z, 0.071, 0.061, 0.9, 0.33);
+          tube2("trim", x + 0.015, x + 0.045, r + 0.012, z + sign2 * 0.028, 0.011, 0.011, 8).rotation.y = Math.PI / 2;
+        }
+      }
+    }
+    const spread = cluster ? 0.149 : heavy2 ? 0.104 : 0.076;
+    const mountY = r + 0.091;
+    if (id === "atgm") {
+      plate("recess", 0.217, 0.612, mountY, 0, 0.045, 0.151, 0.9);
+      plate("armor", 0.241, 0.416, mountY + 0.021, 0, 0.058, 0.144, 0.8, -0.39);
+      tube2("steel", 0.39, 0.642, mountY + 0.016, 0, 0.048, 0.042);
+      tube2("glass", 0.642, 0.652, mountY + 0.016, 0, 0.034);
+      if (!far) for (const s of sides4) tube2("trim", 0.355, 0.579, mountY + 0.014, s * 0.058, 9e-3);
+    } else if (guided) {
+      const end = long ? 0.376 : 0.522;
+      for (const s of sides4) {
+        plate("steel", -0.191, end, mountY - 0.012, s * spread, 0.062, 0.059, 0.86, -0.42);
+        plate("armor", -0.168, end - 0.167, mountY + 0.015, s * spread, 0.043, 0.053, 0.68, -0.22);
+        if (!far) tube2("steel", end - 0.19, end + 0.051, mountY + 8e-3, s * spread, 0.014);
+      }
+    } else {
+      for (const s of sides4) plate("steel", -0.201, 0.514, mountY - 0.019, s * spread, 0.045, 0.056, 0.93);
+      if (cluster) {
+        for (const x of [0.213, 0.506]) {
+          plate("steel", x - 0.059, x + 0.062, mountY - 0.035, 0, 0.056, 0.426, 0.94, -0.28);
+          plate("armor", x - 0.048, x + 0.039, mountY - 9e-3, 0, 0.044, 0.379, 0.91);
+          if (!far) for (const s of sides4) tube2("steel", x - 0.034, x + 0.021, mountY + 7e-3, s * 0.116, 0.013);
+        }
+      }
+      if (heavy2 || id === "empbomb" || id === "stuncluster") {
+        plate("steel", -0.172, 0.31, mountY + 0.011, 0, 0.079, 0.112, 0.94);
+        plate("armor", -0.159, 0.129, mountY + 0.046, 0, 0.049, 0.108, 0.72, -0.47);
+        if (!far) for (let j = 0; j < 5; j++) box("steel", 0.136 + 0.031 * j, 0.15 + 0.031 * j, mountY + 0.047, 0, 0.024, 0.083);
+      }
+    }
+    for (const sign2 of cluster ? sides4 : [0]) {
+      const z = sign2 * 0.115;
+      parent = gun;
+      for (const x of [0.213, 0.506]) for (const d of sides4) {
+        const u = z + d * 0.63 * r, h = 0.77 * r;
+        plate("steel", x - 0.041, x + 0.048, (r + 0.045 + h) / 2, u, r + 0.053 - h, 0.036, 0.93, -0.17);
+        plate("armor", x - 0.035, x + 0.038, r + 0.047, u, 0.063, 0.058, 0.86, -0.27);
+        if (!far) {
+          plate("rubber", x - 0.036, x + 0.036, h + 5e-3, u, 0.026, 0.036).rotation.x = d * 0.68;
+          tube2("steel", x - 0.031, x + 0.029, r + 0.034, u + d * 0.022, 0.016, 0.016, 12).rotation.y = Math.PI / 2;
+          tube2("trim", x - 0.012, x + 0.01, r + 0.034, u + d * 0.051, 9e-3, 9e-3, 8).rotation.y = Math.PI / 2;
+        }
+      }
+      if (nuclear) for (const d of sides4) {
+        plate("steel", -0.248, 0.603, r + 0.057, d * 0.129, 0.094, 0.083, 0.72, -0.44);
+        plate("armor", -0.186, 0.378, r + 0.102, d * 0.133, 0.042, 0.072, 0.65, -0.47);
+        if (!far) {
+          tube2("steel", 0.351, 0.594, r + 0.073, d * 0.135, 0.023, 0.015);
+          tube2("glass", 0.594, 0.605, r + 0.073, d * 0.135, 0.013);
+        }
+      }
+      parent = recoil;
+      markMuzzle(1, 0, z);
+      parent = round;
+      tube2("steel", tail - 0.163, tail, 0, z, r * 0.63, r);
+      tube2("armor", tail, tip, 0, z, r);
+      const blunt = cluster || emp;
+      const shoulder = blunt ? 0.956 : heavy2 ? 0.873 : 0.808;
+      const rim = blunt ? 0.946 : heavy2 ? 0.831 : stun ? 0.712 : 0.74;
+      const cap = blunt ? 0.68 : nuclear ? 0.42 : guided ? 0.28 : stun ? 0.365 : 0.202;
+      tube2("armor", tip, shoulder, 0, z, r, r * rim);
+      tube2("steel", shoulder, 0.984, 0, z, r * rim, r * cap);
+      tube2(guided ? "glass" : stun ? "ion" : "steel", 0.984, 1, 0, z, r * cap, r * cap * 0.71);
+      if (heavy2) {
+        tube2("steel", tail + 0.029, tail + 0.084, 0, z, r * 1.08, r * 1.024);
+        for (const d of sides4) {
+          plate("steel", tail + 0.043, tip - 0.182, -0.019, d * r, 0.061, 0.068, 0.6, -0.4);
+          plate("armor", tail + 0.067, tip - 0.293, -0.015, d * (r + 0.029), 0.049, 0.062, 0.55, -0.48);
+          if (!far) tube2("trim", tail + 0.099, tip - 0.336, -0.013, d * (r + 0.056), 8e-3, 4e-3);
+        }
+      } else if (emp || stun) {
+        tube2("steel", tip - 0.046, tip + 0.022, 0, z, r * 1.087);
+        for (let i = 0; i < (emp ? 3 : 2); i++) {
+          const x = 0.305 + i * 0.055;
+          tube2("steel", x, x + 0.029, 0, z, r * 1.087);
+          if (!far) tube2("trim", x + 7e-3, x + 0.014, 0, z, r * 1.097);
+        }
+      }
+      if (cluster) {
+        tube2("steel", tip + 0.019, tip + 0.048, 0, z, r * 1.055);
+        plate("steel", tail + 0.031, tip - 0.127, 0, z + sign2 * r, 0.061, 0.049, 0.67, -0.21);
+        if (!far) for (let i = 0; i < 3; i++)
+          plate("armor", tail + 0.053 + 0.153 * i, tail + 0.196 + 0.153 * i, 0, z + sign2 * (r + 0.022), 0.052, 0.021, 0.86);
+      }
+      const band3 = id === "empbomb" || id.includes("stun") ? "ion" : id === "tactnuke" ? "brass" : "team";
+      tube2(band3, tip - 0.091, tip - 0.056, 0, z, r * 1.018);
+      for (let i = 0; i < 4; i++) {
+        const a = i * Math.PI / 2 + Math.PI / 4;
+        const vane = plate("steel", tail - 0.132, tail + 0.045, -r * Math.sin(a), z + r * Math.cos(a), 0.019, r * 0.93, 0.18);
+        vane.rotation.x = a;
+        if (!far) {
+          tube2("steel", tail - 0.12, tail + 0.018, -r * 0.887 * Math.sin(a), z + r * 0.887 * Math.cos(a), 0.013, 9e-3, 8);
+          if (id === "guidedrocket" || id === "atgm")
+            plate("steel", tip - 0.196, tip - 0.123, -r * Math.sin(a), z + r * Math.cos(a), 0.012, r * 0.75, 0.16).rotation.x = a;
+        }
+      }
+      if (id === "guidedrocket") for (const d of sides4) {
+        plate("steel", tail + 0.063, tip - 0.117, 5e-3, d * r, 0.026, 0.119, 0.16, -0.31);
+        tube2("steel", tail + 0.019, tip - 0.104, 5e-3, d * r, 0.021, 0.013);
+      }
+      if (id === "cruise") for (const d of sides4) {
+        plate("steel", tail + 0.108, tip - 0.021, -0.027, z + d * (r + 0.036), 0.026, 0.142, 0.26, -0.52);
+        plate("armor", tail + 0.159, tip - 0.099, -0.014, z + d * (r + 0.062), 0.018, 0.071, 0.28, -0.51);
+      }
+      if (long) for (const d of sides4) {
+        plate("steel", tail + 0.046, tip - 0.112, 0.012, z + d * r, 0.029, 0.048, 0.78, -0.5);
+        plate("armor", tail + 0.096, tip - 0.139, 0.036, z + d * r, 0.021, 0.066, 0.63, -0.5);
+      }
+      if (!far) {
+        tube2("steel", tail - 0.189, tail - 0.151, 0, z, r * 0.592, r * 0.706);
+        tube2("recess", tail - 0.191, tail - 0.187, 0, z, r * 0.479);
+        for (const x of [tail + 0.012, tip - 0.136]) tube2("steel", x, x + 0.014, 0, z, r * 1.024);
+        if (cluster || id === "empbomb") for (let i = 0; i < 6; i++) {
+          const a = i * Math.PI / 3;
+          cover("steel", tail + 0.031, tip - 0.153, 0, z, r * 1.038, a, 0.95);
+        }
+      }
+    }
     return gun;
   }
   plate("rubber", -0.304, 0.235, -0.145, 0, 0.07, 0.28, 1, 0, 0.16);
@@ -50165,25 +50903,96 @@ function buildGun2(kind, seed, far, chassis = "", flank2 = 1) {
     const rounds = new Group();
     rounds.name = "payload";
     recoil.add(rounds);
-    const count = bomb ? /cluster/.test(id) ? 2 : 1 : cells[id] ?? 4;
+    const count = cells[id] ?? 4;
     const rows = count > 12 ? 4 : count === 12 ? 3 : count >= 4 ? 2 : 1;
     const cols = count / rows;
     const step = Math.min(0.414 / cols, 0.412 / rows, 0.29);
     const r = step * 0.452;
     const guided = /miss|atgm|guided|sam|cruise|tactnuke|swarm/.test(id);
-    const color = /incend|nuke/.test(id) ? "heat" : /emp|stun/.test(id) ? "light" : "team";
-    const end = count === 1 ? 0.623 : guided ? 0.748 : 0.846;
+    const end = guided ? 0.748 : 0.846;
     const cy = rows === 1 ? 0 : 0.062;
     const h = rows * step + 0.045, w = cols * step + 0.044;
-    if (bomb || count === 1) {
-      plate("steel", -0.309, 0.731, 0.124, 0, 0.081, 0.305, 0.76, -0.4);
+    const openRoof = !far && (id === "mlrs" || id === "swarm" || id === "rocketl");
+    const lip = id === "mlrs" ? 0.231 : id === "swarm" ? 0.287 : 0.173;
+    {
+      const hood = count > 8 ? 0.351 : guided ? 0.205 : count > 2 ? 0.133 : 0.062;
       for (const sign2 of sides4) {
-        box("trim", 0.051, 0.697, 0.105, sign2 * 0.127, 0.031, 0.023);
-        plate("armor", 0.018, 0.354, 0, sign2 * 0.158, 0.228, 0.063, 0.63, -0.56);
+        plate("steel", -0.339, 0.062, cy, sign2 * w * 0.399, h * 0.82, w * 0.287, 0.87, -0.29);
+        plate("armor", -0.238, hood, cy + h * 0.476, sign2 * w * 0.357, 0.095, w * 0.323, 0.451, -0.381);
+        if (far) continue;
+        const edge = sign2 * (w * 0.5 + 0.012);
+        if (id === "incendiary") tube2("brass", -0.145, 0.392, cy - 0.061, edge, 0.027, 0.022, 12);
+        if (guided) sight2(0.249, cy + 0.044, edge);
+        if (count > 8) {
+          plate("steel", -0.266, 0.239, cy - h * 0.41, edge, 0.086, 0.074, 0.84, -0.324);
+          loom(
+            "rubber",
+            0.011,
+            [-0.256, cy - h * 0.37, edge],
+            [-0.129, cy - h * 0.478, edge * 1.17],
+            [0.196, cy - h * 0.46, edge * 1.16],
+            [0.341, cy - h * 0.282, edge * 0.91]
+          );
+        }
+        for (let k = 0; k < rows; k++) {
+          const y = cy + (k - (rows - 1) / 2) * step;
+          tube2("steel", -0.381, -0.272, y, sign2 * w * 0.251, step * 0.335, step * 0.43, 10);
+          tube2("recess", -0.384, -0.38, y, sign2 * w * 0.251, step * 0.252, step * 0.27, 10);
+        }
       }
-    } else {
-      plate("steel", -0.303, end - (far ? 0.064 : 0.196), cy, 0, h, w, 1, 0, 0.104);
-      plate("armor", -0.26, end - 0.197, cy, 0, h + 0.014, w + 0.016, 1, 0, 0.1);
+      const roof = cy + h / 2;
+      if (id === "sam") {
+        plate("steel", -0.177, 0.29, roof + 0.033, 0, 0.089, 0.176, 0.719, -0.13);
+        tube2("steel", -0.127, 0.21, roof + 0.088, 0, 0.093, 0.076);
+        tube2("armor", 0.198, 0.259, roof + 0.088, 0, 0.079, 0.06);
+        tube2("glass", 0.259, 0.282, roof + 0.088, 0, 0.053, 0.044);
+        if (!far) sight2(0.217, roof + 0.07, flank2 * 0.126);
+      }
+      for (const side of sides4) {
+        if (id === "mlrs" || id === "missilebattery") {
+          const z = side * (id === "mlrs" ? 0.159 : 0.088);
+          const rise = id === "mlrs" ? 0.094 : 0.058;
+          plate("steel", -0.317, end - 0.127, roof + 0.011, z, rise * 1.53, 0.137, 0.694, -0.18);
+          plate("armor", -0.182, end - 0.303, roof + rise * 0.631, z, rise, 0.104, 0.725, -0.222);
+          if (!far) for (const x of [-0.16, 0.112, end - 0.417]) {
+            plate("steel", x, x + 0.042, roof + rise * 0.847, z, 0.053, 0.111, 0.982);
+            tube2("trim", x + 0.012, x + 0.03, roof + rise * 1.145, z, 0.011, 0.011, 8).rotation.z = Math.PI / 2;
+          }
+        } else if (id === "incendiary") {
+          const z = side * 0.222, y = cy + 0.071;
+          tube2("steel", -0.283, 0.478, y, z, 0.076, 0.069, far ? 8 : 20);
+          tube2("armor", -0.17, 0.37, y, z, 0.079, 0.072);
+          tube2("steel", 0.461, 0.524, y, z, 0.069, 0.034);
+          if (!far) {
+            for (const x of [-0.195, 0.326]) tube2("recess", x, x + 0.035, y, z, 0.082);
+            loom("brass", 0.015, [0.484, y, z], [0.553, y, z * 1.059], [0.561, cy - 0.044, z * 1.069], [0.492, cy - 0.061, z]);
+          }
+        } else if (id === "rockets" || id === "swarm") {
+          const z = side * (id === "swarm" ? 0.137 : 0.217);
+          plate("steel", -0.264, 0.316, roof, z, 0.146, 0.129, 0.491, -0.328);
+          tube2("steel", -0.195, 0.286, roof + 0.049, z, 0.044, 0.032, 12);
+          if (!far) {
+            loom("trim", 0.013, [-0.196, roof + 0.039, z], [-0.119, roof + 0.103, z], [0.17, roof + 0.085, z], [0.236, roof + 0.03, z]);
+            for (const x of [-0.106, 0.128]) plate("steel", x, x + 0.03, roof + 0.078, z, 0.083, 0.051);
+          }
+        } else if (id === "aamissile") {
+          plate("steel", -0.139, 0.56, cy + 0.026, side * 0.248, 0.122, 0.104, 0.352, -0.461);
+          tube2("trim", -0.025, 0.496, cy + 0.047, side * 0.271, 0.013, 8e-3, 8);
+        }
+      }
+      plate("steel", -0.303, openRoof ? lip : end - (far ? 0.064 : 0.196), cy, 0, h, w, 1, 0, 0.104);
+      plate("armor", -0.26, openRoof ? lip - 0.012 : end - 0.197, cy, 0, h + 0.014, w + 0.016, 1, 0, 0.1);
+      if (openRoof) {
+        const depth = h - step;
+        plate("steel", lip - 0.048, end - 0.184, cy - step / 2, 0, depth, w, 0.967, 0, 0.098);
+        for (const side of sides4) {
+          plate("armor", lip - 0.029, end - 0.081, cy - step * 0.177, side * w * 0.486, h * 0.789, 0.048, 0.874, -0.136);
+          tube2("steel", lip - 0.039, end - 0.092, roof - 0.031, side * w * 0.479, 0.019, 0.014, 10);
+          tube2("trim", lip - 0.027, end - 0.132, roof - 0.041, side * w * 0.496, 9e-3, 8e-3, 8);
+          for (const x of [lip - 0.044, end - 0.248])
+            plate("steel", x, x + 0.046, roof - 0.055, side * w * 0.465, 0.111, 0.059, 0.86, -0.176);
+        }
+      }
       plate("recess", end - 0.042, end, cy, 0, h - 0.012, w - 0.012, 1, 0, 0.1);
       for (const x of [-0.21, end - 0.163, end - 0.082]) {
         plate(x < 0 ? "steel" : x === end - 0.163 ? "team" : "armor", x, x + 0.045, cy, 0, h + 0.024, w + 0.023, 1, 0, 0.1);
@@ -50197,6 +51006,12 @@ function buildGun2(kind, seed, far, chassis = "", flank2 = 1) {
         }
         plate("rubber", 0.057, end - 0.215, cy, z, h * 0.52, 0.022);
         plate("armor", 0.084, end - 0.237, cy, z * 1.026, h * 0.41, 0.022);
+        if (openRoof) {
+          plate("steel", -0.154, lip - 0.031, roof + 0.011, sign2 * w * 0.112, 0.039, w * 0.203, 0.863, -0.142);
+          plate("armor", -0.131, lip - 0.069, roof + 0.032, sign2 * w * 0.112, 0.022, w * 0.177, 0.806, -0.18);
+          for (const x of [-0.106, lip - 0.107]) tube2("trim", x, x + 0.017, roof + 0.043, sign2 * w * 0.121, 0.011, 0.011, 8).rotation.z = Math.PI / 2;
+          continue;
+        }
         box("steel", -0.128, end - 0.217, cy + h / 2 + 0.015, sign2 * w * 0.28, 0.02, 0.039);
         if (!far) {
           const top = cy + h / 2;
@@ -50221,47 +51036,79 @@ function buildGun2(kind, seed, far, chassis = "", flank2 = 1) {
     }
     for (let j = 0; j < rows; j++) for (let k = 0; k < cols; k++) {
       const y = cy + (j - (rows - 1) / 2) * step, z = (k - (cols - 1) / 2) * step;
-      const radius = bomb ? r * 0.978 : count === 1 ? r * 0.91 : r * 0.706;
-      const sealed = !bomb && count > 1;
-      const nose = sealed ? end + 0.036 : 1;
-      const tip = sealed ? end + 0.016 : guided ? 0.839 : 0.92;
+      const radius = r * 0.706;
+      const nose = end + 0.036, tip = end + 0.016;
       parent = gun;
-      if (sealed) {
-        if (!far) tube2("steel", end - 0.204, end - 0.033, y, z, r, r, 10);
-        markMuzzle(end + 0.044, y, z);
-        if (far && count > 8) tube2("steel", end - 5e-3, end + 0.044, y, z, r, r, 5);
-        else muzzle(end - 0.048, end + 0.044, y, z, r, r * 0.795);
-        if (!far) tube2("trim", end + 0.016, end + 0.025, y, z, r * 1.025);
-      }
-      parent = recoil;
-      if (bomb || count === 1) markMuzzle(1, y, z);
+      if (openRoof && j === rows - 1) {
+        tube2("steel", lip - 0.041, end - 0.033, y, z, r, r, 16);
+        tube2("trim", lip + 0.037, end - 0.274, y, z, r * 1.035, r * 0.974, 16);
+        for (const x of [lip + 0.014, end - 0.269]) tube2("recess", x, x + 0.028, y, z, r * 1.078, r * 1.061, 16);
+      } else if (!far) tube2("steel", end - 0.204, end - 0.033, y, z, r, r, 10);
+      markMuzzle(end + 0.044, y, z);
+      if (far && count > 8) tube2("steel", end - 5e-3, end + 0.044, y, z, r, r, 5);
+      else muzzle(end - 0.048, end + 0.044, y, z, r, r * 0.795);
+      if (!far) tube2("trim", end + 0.016, end + 0.025, y, z, r * 1.025);
       parent = rounds;
-      const start = sealed ? end - 4e-3 : 0.166;
-      tube2("armor", start, tip, y, z, radius, radius, far ? 6 : 16);
-      if (!sealed) tube2(color, tip - 0.047, tip - 0.02, y, z, radius * 1.025, radius * 1.025, far ? 5 : 12);
-      tube2("steel", tip, nose, y, z, radius, radius * (guided ? 0.19 : 0.08), far ? 6 : 16);
+      tube2("armor", end - 4e-3, tip, y, z, radius, radius, far ? 6 : 16);
+      tube2(id === "incendiary" ? "brass" : "steel", tip, nose, y, z, radius, radius * (guided ? 0.19 : 0.08), far ? 6 : 16);
+      if (!far) tube2(guided ? "glass" : "trim", nose - 9e-3, nose, y, z, radius * (guided ? 0.35 : 0.43), radius * 0.13, 12);
+    }
+  } else if (blade5) {
+    plate("steel", 0.164, 0.325, 0, 0, 0.313, 0.337, 0.719, -0.15);
+    tube2("recess", 0.214, 0.337, 0, 0, 0.164, 0.148);
+    tube2("team", 0.263, 0.281, 0, 0, 0.166, 0.161);
+    for (const sign2 of sides4) {
+      const impact = /hammer|ram|fist/.test(id);
+      plate("armor", -8e-3, 0.273, 0.026, sign2 * 0.171, 0.227, 0.072, 0.61, -0.368);
+      cover("steel", 0.184, 0.313, 0, 0, 0.181, sign2 * 1.366, 1.579, 0.916);
       if (!far) {
-        tube2(guided ? "glass" : "trim", nose - (sealed ? 9e-3 : 0.029), nose, y, z, radius * (guided ? 0.35 : 0.43), radius * 0.13, 12);
-        if (bomb || count === 1) {
-          for (let i = 0; i < 4; i++) {
-            const ang = i * Math.PI / 2;
-            plate("steel", 0.208, 0.447, y - radius * Math.sin(ang), z + radius * Math.cos(ang), 0.015, radius * 0.77, 0.32, -0.2).rotation.x = ang;
-          }
-          tube2("team", 0.475, 0.529, y, z, radius * 1.015);
-          tube2("trim", 0.691, 0.71, y, z, radius * 1.01);
+        tube2("steel", 0.043, 0.13, 0.032, sign2 * 0.19, 0.08, 0.069, 16).rotation.y = Math.PI / 2;
+        tube2("trim", 0.07, 0.097, 0.032, sign2 * 0.232, 0.046, 0.046, 8).rotation.y = Math.PI / 2;
+        loom(
+          "rubber",
+          0.013,
+          [-0.153, -0.05, sign2 * 0.154],
+          [-0.072, -0.083, sign2 * 0.193],
+          [0.048, -0.084, sign2 * 0.201],
+          [0.247, -0.06, sign2 * 0.139]
+        );
+        if (impact) {
+          plate("steel", -0.248, 0.162, 0.152, sign2 * 0.122, 0.095, 0.091, 0.89, -0.25);
+          tube2("trim", -0.195, 0.113, 0.195, sign2 * 0.117, 0.013, 0.013, 10);
         }
       }
     }
-  } else if (blade5) {
-    plate("team", 0.185, 0.325, 0, 0, 0.342, 0.385, 0.93, -0.15);
     parent = recoil;
     markMuzzle(1, 0, 0);
     if (/hammer|fist|ram$/.test(id)) {
+      const knuckles = id === "titanfist" ? 4 : id === "ram" ? 3 : 1;
       tube2("steel", 0.269, 0.772, 0, 0, 0.128, 0.081);
       tube2("trim", 0.488, 0.764, 0, 0, 0.111);
-      plate("steel", 0.686, 0.891, 0, 0, 0.272, 0.362, 1.2);
-      plate("armor", 0.829, 0.989, 0, 0, 0.355, 0.437, 0.89);
-      for (let j = -2; j <= 2; j++) box("trim", 0.95, 1, 0, 0.071 * j, 0.253, 0.041);
+      plate("steel", 0.686, 0.829, 0, 0, 0.272, 0.362, 1.2);
+      plate("armor", 0.735, 0.851, 0, 0, 0.346, 0.427, 0.89);
+      for (let i = 0; i < knuckles; i++) {
+        const z = 0.102 * (i - (knuckles - 1) / 2);
+        if (id === "ram") {
+          tube2("steel", 0.8, 0.89, 0, z, 0.063, 0.053, 8);
+          tube2("trim", 0.88, 1, 0, z, 0.051, 5e-3, 8);
+        } else {
+          const w = knuckles === 1 ? 0.407 : 0.093;
+          plate("steel", 0.801, 0.969, 0.02, z, 0.324, w, 0.93, -0.19);
+          plate("armor", 0.852, 0.986, 0.055, z, 0.292, w * 0.93, 0.82, -0.17);
+          if (!far) for (let j = 0; j < 3; j++)
+            box("trim", 0.964, 0.998, -0.071 + j * 0.098, z, 0.03, w * 0.84);
+        }
+      }
+      for (const s of sides4) {
+        tube2("steel", 0.263, 0.539, 0, s * 0.157, 0.048, 0.042, 10);
+        tube2("trim", 0.518, 0.749, 0, s * 0.157, 0.023, 0.023, 10);
+        if (!far) {
+          tube2("brass", 0.533, 0.551, 0, s * 0.157, 0.039, 0.039, 10);
+          plate("steel", 0.412, 0.487, 0, s * 0.12, 0.126, 0.148, 0.88, -0.16);
+          cover("armor", 0.328, 0.521, 0, 0, 0.158, s * 0.791, 0.997, 0.91);
+          loom("rubber", 0.013, [0.285, -0.041, s * 0.109], [0.364, -0.096, s * 0.132], [0.448, -0.047, s * 0.167]);
+        }
+      }
     } else if (/buzzsaw|grinder/.test(id)) {
       if (chassis === "mantis") {
         parent = gun;
@@ -50293,6 +51140,20 @@ function buildGun2(kind, seed, far, chassis = "", flank2 = 1) {
         for (const sign2 of sides4) {
           plate("steel", 0.31, 0.62, 0.149 * sign2, -0.139, 0.033, 0.092, 0.64, -0.46);
           tube2("trim", 0.374, 0.627, 0.15 * sign2, -0.153, 0.016);
+          if (!far) {
+            plate("steel", 0.296, 0.492, 0.166 * sign2, -0.189, 0.044, 0.117, 0.736, -0.361);
+            loom(
+              "steel",
+              0.012,
+              [0.342, 0.168 * sign2, -0.174],
+              [0.382, 0.172 * sign2, -0.219],
+              [0.525, 0.131 * sign2, -0.322],
+              [0.626, 0.131 * sign2, -0.357]
+            );
+            for (const x of [0.323, 0.412]) {
+              tube2("trim", x - 0.014, x + 0.014, 0.19 * sign2, -0.187, 0.022, 0.021, 8).rotation.z = Math.PI / 2;
+            }
+          }
         }
       } else {
         plate("steel", 0.246, 0.737, 0, 0, 0.167, 0.205, 0.66);
@@ -50312,7 +51173,14 @@ function buildGun2(kind, seed, far, chassis = "", flank2 = 1) {
         mesh("steel", rim, 0.746, y, 0);
         tube2("armor", 0.708, 0.784, y, 0, 0.081).rotation.z = Math.PI / 2;
         tube2("trim", 0.703, 0.789, y, 0, 0.049).rotation.z = Math.PI / 2;
-        const teeth = 12;
+        const teeth = id === "grinder" ? 18 : 12;
+        if (!far) {
+          for (const d of [-1, 1]) {
+            tube2("steel", 0.691, 0.801, y + d * 0.014, 0, 0.037, 0.037, 10).rotation.z = Math.PI / 2;
+            const rim2 = mesh(id === "grinder" ? "brass" : "steel", new TorusGeometry(0.197, 7e-3, 5, 36), 0.746, y + 0.017 * d, 0);
+            rim2.rotation.x = Math.PI / 2;
+          }
+        }
         for (let j = 0; j < teeth; j++) {
           const a = (j + sign2 * 0.25) * Math.PI * 2 / teeth;
           const c = Math.cos(a), s = Math.sin(a);
@@ -50335,6 +51203,11 @@ function buildGun2(kind, seed, far, chassis = "", flank2 = 1) {
       for (const sign2 of sides4) {
         tube2("armor", 0.232, 0.576, 0, sign2 * 0.105, 0.079, 0.059);
         tube2("trim", 0.55, 0.915, 0, sign2 * 0.105, 0.045, 0.029);
+        plate("steel", 0.253, 0.561, 0, sign2 * 0.134, 0.123, 0.114, 0.72, -0.15);
+        if (!far) for (let j = 0; j < 5; j++) {
+          const x = 0.588 + j * 0.052;
+          tube2("glass", x, x + 0.025, 0, sign2 * 0.105, 0.059 - j * 4e-3, 0.045 - j * 4e-3, 10);
+        }
         tube2("light", 0.898, 1, 0, sign2 * 0.105, 0.049, 7e-3);
       }
     } else if (/drill/.test(id)) {
@@ -50342,20 +51215,83 @@ function buildGun2(kind, seed, far, chassis = "", flank2 = 1) {
       parent.name = "spin";
       recoil.add(parent);
       tube2("steel", 0.27, 1, 0, 0, 0.168, 4e-3);
+      if (!far) for (const d of sides4) {
+        const helix = Array.from({ length: 38 }, (_, i) => {
+          const x = 0.313 + i * 0.017, r = (1 - x) * 0.226;
+          return new Vector3(x, r * Math.cos(i * 0.36) * d, r * Math.sin(i * 0.36) * d);
+        });
+        mesh("trim", new TubeGeometry(new CatmullRomCurve3(helix), 56, 0.017, 7, false), 0, 0, 0);
+      }
       for (let i = 0; i < 7; i++) {
         const x = 0.31 + i * 0.089, r = (1 - x) * 0.255;
         tube2(i % 2 ? "trim" : "armor", x, x + 0.068, 0, 0, r * 0.78, r);
       }
     } else {
+      if (id === "chainsaw") {
+        plate("steel", 0.233, 0.884, 0, 0, 0.292, 0.111, 0.76);
+        tube2("steel", 0.808, 0.948, 0, 0, 0.111, 0.111, far ? 8 : 24).rotation.y = Math.PI / 2;
+        if (!far) {
+          for (let j = 0; j < 9; j++) {
+            const a = (j + 1) * Math.PI / 10;
+            const tooth = plate("trim", -0.016, 0.016, 0.118 * Math.cos(a), 0, 0.038, 0.086, 0.53, -0.48);
+            tooth.position.x = 0.878 + 0.118 * Math.sin(a);
+            tooth.rotation.z = -a;
+          }
+        }
+        for (const d of sides4) {
+          plate("armor", 0.305, 0.885, 0, d * 0.052, 0.199, 0.025, 0.61);
+          tube2("trim", 0.861, 0.895, 0, d * 0.073, 0.043, 0.041, 10).rotation.y = Math.PI / 2;
+          if (!far) for (let j = 0; j < 15; j++) {
+            const x = 0.291 + 0.041 * j;
+            plate("trim", x, x + 0.032, d * (0.149 - j * 2e-3), 0, 0.039, 0.086, 0.53, -d * 0.48);
+          }
+        }
+        return gun;
+      }
       const count = /claw/.test(id) ? 3 : 1;
-      for (let k = 0; k < count; k++) {
-        const z = (k - (count - 1) / 2) * 0.134;
-        plate(id === "plasmablade" ? "light" : "trim", 0.26, 0.999, 0, z, 0.31, 0.058, 0.012, -0.38, 0.42);
-        plate("steel", 0.256, 0.913, 0.023, z, 0.203, 0.073, 0.05, -0.35);
-        plate("team", 0.302, 0.696, 0.049, z, 0.057, 0.077, 0.03, -0.4);
+      for (const sign2 of sides4) {
+        const z = sign2 * (count === 3 ? 0.167 : 0.067);
+        plate("steel", 0.23, 0.541, 0.034, z, 0.233, 0.089, 0.39, -0.37);
+        if (!far) {
+          tube2("trim", 0.311, 0.351, 0.042, z * 1.17, 0.061, 0.059, 12).rotation.y = Math.PI / 2;
+          loom("steel", 0.012, [0.299, 0.09, z], [0.346, 0.15, z * 0.796], [0.528, 0.103, z * 0.601], [0.578, 0.079, z * 0.538]);
+        }
+      }
+      if (count === 3) {
+        for (const side of sides4) {
+          const jaw = (a, b, h, start, finish2, w, tag, taper) => {
+            const angle = Math.atan2(start - finish2, b - a);
+            const part = plate(tag, 0, Math.hypot(b - a, start - finish2), 0, side * start, h, w, taper, -0.124);
+            part.position.x = a;
+            part.rotation.y = angle * side;
+          };
+          jaw(0.311, 0.625, 0.207, 0.141, 0.217, 0.102, "steel", 0.79);
+          jaw(0.38, 0.589, 0.156, 0.175, 0.233, 0.082, "armor", 0.77);
+          jaw(0.596, 0.832, 0.166, 0.213, 0.178, 0.086, "steel", 0.764);
+          jaw(0.789, 0.969, 0.133, 0.184, 0.051, 0.078, "trim", 0.046);
+          if (!far) {
+            jaw(0.63, 0.814, 0.141, 0.179, 0.136, 0.029, "trim", 0.78);
+            for (const [x, z] of [[0.61, 0.214], [0.813, 0.179]]) {
+              tube2("steel", x - 0.086, x + 0.086, 0, side * z, 0.055, 0.055, 14).rotation.z = Math.PI / 2;
+              tube2("trim", x - 0.096, x + 0.096, 0, side * z, 0.026, 0.026, 6).rotation.z = Math.PI / 2;
+            }
+          }
+        }
+        plate("steel", 0.239, 0.713, -0.019, 0, 0.229, 0.113, 0.646, -0.279);
+        plate("trim", 0.643, 1, -0.016, 0, 0.143, 0.079, 0.024, -0.076);
+      } else {
+        const start = recoil.children.length;
+        plate("light", 0.26, 0.999, 0, 0, 0.31, 0.058, 0.012, -0.38, 0.42);
+        plate("steel", 0.256, 0.913, 0.023, 0, 0.203, 0.073, 0.05, -0.35);
+        plate("team", 0.302, 0.696, 0.049, 0, 0.057, 0.077, 0.03, -0.4);
         if (!far) for (let j = 0; j < 12; j++) {
           const x = 0.32 + j * 0.043;
-          plate("trim", x, x + 0.029, -0.144 + j * 8e-3, z, 0.036, 0.032, 0.49, -0.63);
+          plate("trim", x, x + 0.029, -0.144 + j * 8e-3, 0, 0.036, 0.032, 0.49, -0.63);
+        }
+        const cant = new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), flank2 * 0.815);
+        for (const part of recoil.children.slice(start)) {
+          part.position.applyQuaternion(cant);
+          part.quaternion.premultiply(cant);
         }
       }
     }
@@ -50372,7 +51308,19 @@ function buildGun2(kind, seed, far, chassis = "", flank2 = 1) {
     if (!far) {
       parent = gun;
       for (const side of sides4) {
-        cover("armor", 0.092, 0.285, 0, 0, 0.188, side * Math.PI / 2, 1.99, 0.956);
+        const stop = id === "avenger" ? 0.474 : id === "ciws" ? 0.532 : 0.285;
+        cover("armor", 0.092, stop, 0, 0, 0.188, side * Math.PI / 2, 1.99, 0.956);
+        cover("steel", stop - 0.026, stop + 0.011, 0, 0, 0.192, side * Math.PI / 2, 1.86, 0.979);
+        loom(
+          "trim",
+          9e-3,
+          [0.046, 0.063, side * 0.152],
+          [0.082, 0.115, side * 0.172],
+          [stop - 0.037, 0.12, side * 0.156],
+          [stop - 0.012, 0.083, side * 0.144]
+        );
+        for (const x of [0.103, stop - 0.091]) plate("steel", x, x + 0.023, 0.101, side * 0.159, 0.067, 0.055, 0.903, -0.17);
+        plate("steel", 0.099, stop - 0.036, -0.029, side * 0.184, 0.058, 0.027, 0.759, -0.49);
         plate("steel", 0.236, 0.394, 0, side * 0.169, 0.118, 0.034, 0.66, -0.313);
         tube2("trim", 0.148, 0.356, 0.061, side * 0.157, 0.01, 9e-3, 8);
         plate("armor", 0.179, 0.231, 0.012, side * 0.179, 0.097, 0.033, 0.954, -0.33);
@@ -50409,16 +51357,111 @@ function buildGun2(kind, seed, far, chassis = "", flank2 = 1) {
     if (electric || id === "sonic" || id === "gravity") {
       const coils = id === "stormcore" ? 3 : id === "stormtower" ? 4 : id === "sonic" ? 1 : 2;
       tube2("steel", 0.131, 0.441, 0, 0, 0.151, 0.089);
-      for (let j = 0; j < 5; j++) tube2(j % 2 ? "light" : "armor", 0.254 + j * 0.053, 0.296 + j * 0.053, 0, 0, 0.157 - j * 8e-3);
+      tube2("recess", 0.232, 0.437, 0, 0, 0.157, 0.128);
+      tube2("trim", 0.288, 0.327, 0, 0, 0.155, 0.147);
+      tube2("ion", 0.421, 0.429, 0, 0, 0.131);
+      const span = id === "gravity" ? 0.151 : id === "disarm" ? 0.13 : id === "stungun" ? 0.075 : 0.102;
+      const guard = id === "arclance" ? 0.52 : id === "empcannon" ? 0.878 : id === "gravity" ? 0.784 : 0.665;
+      for (const side of sides4) {
+        plate("steel", 0.152, guard - 0.066, 0, side * 0.123, 0.195, 0.107, span / 0.147, -0.35);
+        cover("armor", 0.25, 0.452, 0, 0, 0.184, side * 1.24, 1.624, 0.91);
+        if (!far) {
+          loom(
+            "trim",
+            0.012,
+            [0.154, 0.106, side * 0.115],
+            [0.275, 0.133, side * 0.131],
+            [0.424, 0.115, side * 0.123],
+            [0.489, 0.064, side * span]
+          );
+          plate("steel", 0.321, 0.353, 0.112, side * 0.132, 0.063, 0.045, 0.97);
+        }
+      }
       parent = recoil;
+      if (id === "empcannon" || id === "stormtower") {
+        const tower = id === "stormtower";
+        const radius = tower ? 0.222 : 0.209;
+        for (const a of [0, Math.PI * 0.5, Math.PI, Math.PI * 1.5]) {
+          cover("steel", 0.424, 0.69, 0, 0, radius, a, 1.49, 0.94);
+          cover("armor", 0.442, tower ? 0.531 : 0.632, 0, 0, radius + 0.016, a, 1.368, 0.98);
+          if (!far) {
+            cover("trim", 0.645, 0.658, 0, 0, radius, a, 1.341, 0.99);
+            if (tower) cover("armor", 0.68, 0.86, 0, 0, radius * 0.94, a, 0.64, 0.81);
+          }
+        }
+      } else if (id === "stormcore") {
+        for (let i = 0; i < 3; i++) {
+          const a = i * Math.PI * 2 / 3;
+          plate("steel", 0.221, 0.692, 0.149 * Math.sin(a), 0.149 * Math.cos(a), 0.141, 0.091, 0.81, -0.21).rotation.x = -a;
+          plate("armor", 0.298, 0.537, 0.185 * Math.sin(a), 0.185 * Math.cos(a), 0.127, 0.061, 0.81, -0.31).rotation.x = -a;
+        }
+      } else if (id === "stungun") {
+        for (const side of sides4) {
+          const plateArm = plate("steel", 0, 0.391, 0.041, side * 0.086, 0.141, 0.092, 0.496, -0.355);
+          plateArm.position.x = 0.352;
+          plateArm.rotation.y = -side * 0.325;
+          const guard2 = plate("armor", 0, 0.244, 0.067, side * 0.133, 0.131, 0.079, 0.621, -0.479);
+          guard2.position.x = 0.426;
+          guard2.rotation.y = -side * 0.334;
+          if (!far) {
+            tube2("steel", 0.643, 0.697, 0.058, side * 0.188, 0.039, 0.033, 12).rotation.y = Math.PI / 2;
+            tube2("trim", 0.659, 0.681, 0.058, side * 0.216, 0.019, 0.016, 8).rotation.y = Math.PI / 2;
+          }
+        }
+      } else if (id === "tesla") {
+        for (const side of sides4) {
+          tube2("steel", 0.144, 0.254, 0.028, 0.159 * side, 0.044, 0.078);
+          tube2("armor", 0.254, 0.429, 0.028, 0.159 * side, 0.078, 0.062);
+          tube2("steel", 0.429, 0.484, 0.028, 0.159 * side, 0.062, 0.027);
+          if (!far) for (const x of [0.277, 0.344, 0.411])
+            tube2("steel", x, x + 0.012, 0.028, 0.159 * side, 0.078 - (x - 0.254) * 0.09);
+        }
+      }
       if (id !== "stormcore") markMuzzle(1, 0, 0);
       for (let i = 0; i < coils; i++) {
         const theta = i * Math.PI * 2 / coils;
-        const y = 0.102 * Math.sin(theta), z = coils === 1 ? 0 : 0.102 * Math.cos(theta);
+        const y = span * Math.sin(theta), z = coils === 1 ? 0 : span * Math.cos(theta);
         if (id === "stormcore") markMuzzle(1, y, z);
-        const r = coils === 1 ? 0.134 : 0.069;
+        if (id === "sonic") {
+          tube2("steel", 0.364, 0.744, 0, 0, 0.126, 0.069);
+          tube2("recess", 0.676, 0.729, 0, 0, 0.078);
+          tube2("glass", 0.728, 0.739, 0, 0, 0.045);
+          const horn2 = [
+            [0.621, 0.087],
+            [0.738, 0.093],
+            [0.839, 0.112],
+            [0.917, 0.15],
+            [0.976, 0.206],
+            [0.997, 0.206],
+            [1, 0.193],
+            [0.934, 0.143],
+            [0.839, 0.098],
+            [0.738, 0.078],
+            [0.678, 0.076]
+          ];
+          mesh("steel", new LatheGeometry(horn2.map(([x, r2]) => new Vector2(r2, x)), far ? 10 : 36).rotateZ(-Math.PI / 2), 0, 0, 0);
+          for (const side of sides4) {
+            cover("armor", 0.563, 0.799, 0, 0, 0.12, side * Math.PI / 2, 1.611, 0.971);
+            plate("steel", 0.519, 0.694, 0, 0.119 * side, 0.063, 0.042, 0.8, -0.355);
+          }
+          continue;
+        }
+        const r = id === "arclance" ? 0.045 : id === "gravity" ? 0.057 : id === "empcannon" ? 0.084 : 0.069;
         tube2("steel", 0.365, 0.93, y, z, r * 0.76, r * 0.47);
-        for (let j = 0; j < 6; j++) tube2(j % 2 ? "trim" : "glass", 0.473 + j * 0.057, 0.507 + j * 0.057, y, z, r * (1 - j * 0.068), r * 0.68, far ? 6 : 16);
+        tube2("glass", 0.442, 0.814, y, z, r * 0.912, r * 0.552);
+        if (!far) for (let j = 0; j < 5; j++) {
+          const x = 0.47 + j * 0.068;
+          tube2("steel", x, x + 0.036, y, z, r * (1.2 - j * 0.102), r * 0.737, 16);
+          tube2("trim", x, x + 8e-3, y, z, r * (1.211 - j * 0.102), r * (1.211 - j * 0.102), 16);
+        }
+        const axis = Math.PI / 2 - theta;
+        cover("armor", 0.413, guard, y, z, r * 1.27, axis, 2.21, 0.813);
+        if (id === "gravity" || id === "tesla" || id === "disarm") {
+          const h = id === "gravity" ? 0.276 : id === "tesla" ? 0.118 : 0.166;
+          plate("steel", guard - 0.164, guard, 0, z * 1.36, h, 0.043, 0.76, -0.213);
+          plate("armor", guard - 0.183, guard - 0.041, 0, z * 1.47, h * 0.88, 0.039, 0.79, -0.38);
+          tube2("trim", guard - 0.175, guard + 0.019, 0, z * 1.56, 0.016, 0.012, 10);
+        }
         tube2("glass", 0.791, 0.94, y, z, r * 0.56, r);
         tube2("trim", 0.924, 0.954, y, z, r * 1.054);
         tube2("glass", 0.954, 0.989, y, z, r * 0.91, r * 0.48);
@@ -50427,6 +51470,40 @@ function buildGun2(kind, seed, far, chassis = "", flank2 = 1) {
       return gun;
     }
     if (/laser|prism|leech|heatray|entropy|slowbeam/.test(id)) {
+      if (id === "prism") {
+        for (let k = 0; k < 3; k++) {
+          const a = k * Math.PI * 2 / 3;
+          cover("armor", 0.196, 0.598, 0, 0, 0.214, Math.PI / 2 + a, 1.507, 0.844);
+          plate("steel", 0.262, 0.712, -0.184 * Math.sin(a), 0.184 * Math.cos(a), 0.091, 0.046, 0.674, -0.471).rotation.x = a;
+          if (!far) box("trim", 0.313, 0.559, -0.209 * Math.sin(a), 0.209 * Math.cos(a), 0.032, 0.014).rotation.x = a;
+        }
+      }
+      if (id === "leech" || id === "entropy" || id === "slowbeam") {
+        const hot = id === "entropy", dual = id === "leech";
+        const peak = hot ? 0.227 : 0.181, stop = dual ? 0.768 : hot ? 0.539 : 0.417;
+        for (const side of sides4) {
+          const z = side * (dual ? 0.173 : hot ? 0.194 : 0.149);
+          plate("steel", -0.185, stop, 0.017, z, peak, 0.097, 0.721, -0.419);
+          plate("armor", -0.096, stop - 0.029, 0.042, z + side * 0.023, peak * 0.935, 0.089, 0.69, -0.316);
+          if (!far) {
+            tube2("steel", -0.151, stop - 0.121, 0.069, z + side * 0.044, 0.037, 0.019, 12);
+            tube2("trim", -0.117, stop - 0.081, 0.072, z + side * 0.066, 0.011, 9e-3, 8);
+            if (hot) for (let i = 0; i < 6; i++) {
+              const x = 0.183 + i * 0.044;
+              plate("steel", x, x + 0.024, 0.132, z, 0.161, 0.084, 0.87, -0.413);
+            }
+            if (dual) loom(
+              "steel",
+              0.014,
+              [0.093, 0.084, z],
+              [0.241, 0.141, z],
+              [0.488, 0.136, z],
+              [0.571, 0.092, z],
+              [0.618, 0.072, z * 0.686]
+            );
+          }
+        }
+      }
       if (chassis === "raider") {
         plate("steel", 0.21, 0.804, 0, 0, 0.286, 0.272, 0.76, -0.29);
         for (const sign2 of sides4) {
@@ -50453,6 +51530,29 @@ function buildGun2(kind, seed, far, chassis = "", flank2 = 1) {
         for (const sign2 of sides4) {
           plate("armor", 0.427, 0.793, y + r * 0.772 * sign2, z, r * 0.71, r * 1.24, 0.58, sign2 * -0.28);
           box(lens2, 0.504, 0.727, y + sign2 * r * 0.98, z, 0.016, r * 0.21);
+        }
+        if (!far) {
+          const hot = id === "heatray" || id === "entropy";
+          for (const side of sides4) {
+            if (count2 > 1 && side * Math.cos(angle) < -0.01) continue;
+            const reach = id === "leech" ? 0.964 : id === "slowbeam" ? 0.914 : hot ? 0.689 : 0.79;
+            cover("steel", 0.45, reach, y, z, r * 1.164, side * Math.PI / 2, 1.249, 0.943);
+            cover("armor", 0.493, reach - 0.036, y, z, r * 1.23, side * 1.298, 0.734, 0.964);
+            const outer = z + side * r * 1.152;
+            loom(
+              hot ? "brass" : "trim",
+              r * 0.077,
+              [0.431, y, z + r * side * 0.97],
+              [0.469, y - r * 0.484, outer],
+              [0.713, y - r * 0.431, outer],
+              [0.788, y - r * 0.243, z + r * side * 0.867]
+            );
+            for (const x of [0.503, 0.674]) plate("steel", x, x + 0.019, y - r * 0.421, outer, r * 0.413, r * 0.261);
+            if (hot) for (let k = 0; k < 5; k++) {
+              const x = 0.506 + k * 0.043;
+              plate("steel", x, x + 0.021, y + r * 0.162, outer, r * (id === "entropy" ? 1.687 : 1.122), r * 0.328, 0.79, -0.182);
+            }
+          }
         }
         tube2("team", 0.78, 0.813, y, z, r * 0.94);
         tube2("steel", 0.813, 0.945, y, z, r * 0.94, r * 1.17);
@@ -50484,6 +51584,20 @@ function buildGun2(kind, seed, far, chassis = "", flank2 = 1) {
         cover("armor", 0.354, 0.554, 0, 0, 0.156, s * 1.244, 1.862, 0.903);
         cover("steel", 0.568, 0.667, 0, 0, 0.14, s * 1.244, 1.362, 0.914);
         cover("armor", 0.798, 0.929, 0, 0, 0.123, s * 1.37, 1.754, 0.964);
+        cover("steel", 0.914, 0.979, 0, 0, 0.122, s * 1.221, 1.347, 0.889);
+        plate("steel", 0.763, 0.922, 0.083, s * 0.082, 0.042, 0.046, 0.794, -0.456);
+        loom(
+          "trim",
+          8e-3,
+          [0.714, 0.051, s * 0.103],
+          [0.779, 0.087, s * 0.098],
+          [0.882, 0.091, s * 0.087],
+          [0.918, 0.065, s * 0.071]
+        );
+        for (const x of [0.797, 0.866]) {
+          plate("steel", x, x + 0.022, 0.09, s * 0.087, 0.051, 0.042, 0.912, -0.16);
+          tube2("trim", x + 3e-3, x + 0.018, 0.116, s * 0.087, 8e-3, 8e-3, 6).rotation.z = Math.PI / 2;
+        }
         plate("steel", 0.413, 0.593, 0.063, s * 0.125, 0.039, 0.051, 0.78, -0.62);
         plate("armor", 0.596, 0.753, 0.043, s * 0.116, 0.089, 0.038, 0.672, -0.42);
         loom(
@@ -50515,7 +51629,34 @@ function buildGun2(kind, seed, far, chassis = "", flank2 = 1) {
     }
     if (/plasma|annihilator|voidlance/.test(id)) {
       const split = id === "annihilator", heavy2 = split || id === "siegeplasma";
+      if (id === "plasmaorb") {
+        tube2("steel", -0.198, 0.306, 0.033, 0, 0.115, 0.115, far ? 10 : 24).rotation.y = Math.PI / 2;
+        for (const side of sides4) {
+          const z = 0.212 * side;
+          tube2("armor", 7e-3, 0.101, 0.033, z, 0.141, 0.141, far ? 10 : 24).rotation.y = Math.PI / 2;
+          tube2("steel", 0.04, 0.068, 0.033, side * 0.258, 0.101).rotation.y = Math.PI / 2;
+          if (!far) {
+            tube2("recess", 0.047, 0.061, 0.033, side * 0.276, 0.081).rotation.y = Math.PI / 2;
+            tube2("trim", 0.046, 0.062, 0.033, side * 0.282, 0.04).rotation.y = Math.PI / 2;
+          }
+        }
+      }
+      if (split) for (const side of sides4) {
+        plate("steel", 0.089, 0.554, 0.038, side * 0.176, 0.214, 0.118, 0.89, -0.48);
+        plate("armor", 0.135, 0.421, 0.079, side * 0.209, 0.196, 0.098, 0.75, -0.54);
+        if (!far) tube2("steel", 0.166, 0.416, 0.158, side * 0.196, 0.036, 0.024);
+      }
       const fins = id === "plasmaorb" ? 3 : heavy2 ? 6 : 4;
+      if (id === "voidlance") {
+        for (const side of sides4) {
+          plate("steel", 0.063, 0.829, 0.014, side * 0.17, 0.119, 0.079, 0.633, -0.537);
+          plate("armor", 0.116, 0.754, 0.047, side * 0.19, 0.138, 0.081, 0.523, -0.418);
+          if (!far) {
+            tube2("trim", 0.227, 0.704, 0.071, side * 0.222, 0.013, 9e-3, 8);
+            for (const x of [0.216, 0.647]) plate("steel", x, x + 0.041, 0.066, side * 0.213, 0.072, 0.054, 0.705, -0.27);
+          }
+        }
+      }
       tube2("steel", 0.139, 0.314, 0, 0, 0.161, 0.133);
       tube2("team", 0.272, 0.33, 0, 0, 0.166);
       parent = recoil;
@@ -50543,12 +51684,38 @@ function buildGun2(kind, seed, far, chassis = "", flank2 = 1) {
         const radius = split ? 0.083 : id === "voidlance" ? 0.071 : 0.113;
         tube2("recess", 0.638, 0.938, 0, z, radius * 1.056, radius * 0.816);
         tube2("armor", 0.724, 0.824, 0, z, radius * 1.12, radius);
+        for (const side of sides4) {
+          cover("steel", 0.672, 0.805, 0, z, radius * 1.206, side > 0 ? 0 : Math.PI, 1.452, 0.963);
+          plate("steel", 0.72, 0.921, side * radius, z, radius * 0.344, radius * 0.522, 0.722, -0.253);
+          if (!far) box("trim", 0.734, 0.88, side * radius * 1.164, z, radius * 0.094, radius * 0.173);
+        }
         tube2("trim", 0.855, 0.88, 0, z, radius);
         muzzle(0.896, 1, 0, z, radius, radius * 0.732);
         tube2("light", 0.941, 0.953, 0, z, radius * 0.72, radius * 0.57);
         markMuzzle(1, 0, z);
       }
       return gun;
+    }
+    if (id === "railgun") {
+      for (const sign2 of sides4) {
+        plate("steel", -0.186, 0.587, 0.026, sign2 * 0.183, 0.192, 0.097, 0.493, -0.373);
+        plate("armor", -0.134, 0.412, 0.061, sign2 * 0.203, 0.191, 0.087, 0.69, -0.354);
+        if (!far) {
+          tube2("steel", 0.138, 0.56, 0.066, sign2 * 0.218, 0.025, 0.018, 10);
+          loom(
+            "trim",
+            0.012,
+            [-0.093, 0.116, sign2 * 0.192],
+            [0.061, 0.172, sign2 * 0.208],
+            [0.319, 0.161, sign2 * 0.198],
+            [0.456, 0.109, sign2 * 0.179]
+          );
+          for (const x of [0.083, 0.279]) {
+            plate("steel", x, x + 0.031, 0.139, sign2 * 0.192, 0.077, 0.067);
+            tube2("trim", x + 6e-3, x + 0.026, 0.144, sign2 * 0.227, 0.011, 0.011, 8).rotation.y = Math.PI / 2;
+          }
+        }
+      }
     }
     const count = rail2 ? 2 : 3 + variant % 2;
     tube2("steel", 0.17, 0.439, 0, 0, 0.151, 0.113);
@@ -50564,7 +51731,25 @@ function buildGun2(kind, seed, far, chassis = "", flank2 = 1) {
       for (const sign2 of sides4) {
         const h = id === "massdriver" ? 0.147 : 0.107;
         plate("steel", 0.21, 0.864, h * sign2, 0, 0.069, 0.249, 0.59, -sign2 * 0.52);
-        plate("team", 0.275, 0.51, h * sign2, 0, 0.084, 0.309, 0.93, -sign2 * 0.514);
+        plate("armor", 0.275, 0.51, h * sign2, 0, 0.084, 0.309, 0.93, -sign2 * 0.514);
+        plate("team", 0.271, 0.313, h * sign2, 0, 0.087, 0.311, 0.979, -sign2 * 0.514);
+        if (id === "massdriver") {
+          plate("steel", 0.117, 0.749, 0.049, sign2 * 0.173, 0.202, 0.106, 0.662, -0.471);
+          plate("armor", 0.169, 0.552, 0.092, sign2 * 0.205, 0.177, 0.079, 0.863, -0.277);
+          if (!far) {
+            plate("steel", 0.312, 0.493, h * sign2, sign2 * 0.122, 0.161, 0.074, 0.71, -0.189);
+            tube2("trim", 0.213, 0.643, 0.086, sign2 * 0.237, 0.015, 0.011, 10);
+            for (const x of [0.261, 0.477]) plate("steel", x, x + 0.043, 0.087, sign2 * 0.232, 0.073, 0.051, 0.825, -0.14);
+            loom(
+              "steel",
+              0.014,
+              [0.222, h * sign2, sign2 * 0.11],
+              [0.308, 0.227 * sign2, sign2 * 0.122],
+              [0.479, 0.209 * sign2, sign2 * 0.106],
+              [0.583, h * sign2, sign2 * 0.095]
+            );
+          }
+        }
         if (!far) for (let j = 0; j < 4; j++) {
           const x = 0.526 + j * 0.064;
           box("trim", x, x + 0.024, h * sign2, 0, 0.062, 0.214);
@@ -50581,10 +51766,15 @@ function buildGun2(kind, seed, far, chassis = "", flank2 = 1) {
       fin3(plate("team", 0.661, 0.705, y * 1.12, z * 1.12, 0.131, 0.095, 1, -0.21));
       fin3(box("light", 0.417, 0.961, y * 0.66, z * 0.66, 0.047, 0.023));
       fin3(box("trim", 0.769, 1, y * 1.28, z * 1.28, 0.061, 0.018));
+      if (!far) {
+        cover("steel", 0.691, 0.886, 0, 0, 0.17, Math.PI / 2 + angle, 0.481, 0.902);
+        fin3(plate("armor", 0.747, 0.964, y * 1.376, z * 1.376, 0.083, 0.031, 0.732, -0.273));
+        fin3(box("trim", 0.789, 0.939, y * 1.493, z * 1.493, 0.019, 0.011));
+      }
       if (!far) for (let j = 0; j < 8; j++) {
         const x = 0.27 + 0.044 * j;
         fin3(box("recess", x, x + 0.025, y * 1.54, z * 1.54, 0.086, 0.011));
-        fin3(box("light", x, x + 0.012, y * 1.59, z * 1.59, 0.061, 6e-3));
+        fin3(box("steel", x, x + 8e-3, y * 1.59, z * 1.59, 0.061, 6e-3));
       }
     }
     if (!far) for (let j = 0; j < 7; j++) {
@@ -50613,7 +51803,63 @@ function buildGun2(kind, seed, far, chassis = "", flank2 = 1) {
     plate("steel", 0.764, 0.833, -0.104, 0, 0.096, 0.067, 0.81);
     tube2("steel", 0.72, 0.988, -0.138, 0, 0.025);
     tube2("heat", 0.986, 1, -0.138, 0, 0.018);
-    if (!far) for (let j = 0; j < 8; j++) tube2("rubber", 0.31 + 0.048 * j, 0.331 + 0.048 * j, 0, 0, 0.098);
+    const nozzle2 = id === "inferno" ? 0.872 : id === "napalm" ? 0.747 : 0.625;
+    tube2("recess", 0.286, 0.694, 0, 0, 0.098, 0.078);
+    if (id === "napalm") {
+      plate("steel", 0.046, 0.299, 0.027, 0.196, 0.18, 0.101, 0.96, -0.36);
+      plate("armor", 0.056, 0.238, 0.051, 0.222, 0.156, 0.096, 0.8, -0.26);
+      tube2("steel", 0.098, 0.176, 0.136, 0.211, 0.051, 0.048).rotation.z = Math.PI / 2;
+      tube2("trim", 0.132, 0.142, 0.177, 0.211, 0.031, 0.031, 8).rotation.z = Math.PI / 2;
+    }
+    const pair = id === "inferno";
+    if (pair || id === "napalm") {
+      for (const d of pair ? sides4 : [1]) {
+        const z = d * (pair ? 0.165 : 0.149), x = pair ? 0.574 : 0.441;
+        plate("steel", 0.08, x, 4e-3, z * 0.81, 0.146, 0.091, 0.67, -0.38);
+        tube2("steel", 0.127, 0.188, 0.015, z, 0.052, 0.079);
+        tube2("armor", 0.188, x, 0.015, z, 0.079, 0.071);
+        tube2("steel", x, x + 0.061, 0.015, z, 0.071, 0.04);
+        if (!far) {
+          for (const a of [0.216, x - 0.071]) tube2("steel", a, a + 0.018, 0.015, z, 0.081);
+          tube2("trim", x + 0.054, x + 0.083, 0.015, z, 0.03, 0.018);
+          loom("steel", 0.014, [x + 0.076, 0.015, z], [x + 0.114, 0.037, z], [x + 0.133, 0.089, z * 0.75], [x + 0.144, 0.063, z * 0.43]);
+        }
+        if (pair) {
+          plate("steel", 0.381, 0.907, 0.082, d * 0.165, 0.126, 0.092, 0.639, -0.409);
+          plate("armor", 0.427, 0.809, 0.113, d * 0.183, 0.122, 0.091, 0.671, -0.478);
+          plate("steel", 0.786, 0.96, 0.063, d * 0.171, 0.133, 0.052, 0.4, -0.553);
+          if (!far) {
+            tube2("steel", 0.467, 0.839, 0.141, d * 0.177, 0.022, 0.013, 12);
+            tube2("trim", 0.541, 0.801, 0.16, d * 0.172, 0.011, 0.01, 8);
+            for (const x2 of [0.496, 0.683]) plate("steel", x2, x2 + 0.044, 0.144, d * 0.183, 0.067, 0.065, 0.832, -0.323);
+          }
+        }
+      }
+    } else if (!far) {
+      tube2("steel", 0.271, 0.493, 0.113, 0, 0.033, 0.024);
+      tube2("trim", 0.481, 0.528, 0.113, 0, 0.026, 0.019);
+    }
+    for (const side of sides4) {
+      cover("armor", 0.279, nozzle2, 0, 0, 0.121, side * 0.94, 1.774, 0.914);
+      plate("steel", 0.278, nozzle2 - 0.021, 0.073, side * 0.089, 0.072, 0.05, 0.753, -0.373);
+      if (!far) {
+        loom(
+          "brass",
+          0.012,
+          [0.261, 0.064, side * 0.146],
+          [0.373, 0.106, side * 0.127],
+          [0.536, 0.107, side * 0.084],
+          [0.624, 0.073, side * 0.072],
+          [0.696, 0.036, side * 0.061]
+        );
+        for (const x of [0.401, 0.55]) plate("steel", x, x + 0.023, 0.086, side * (0.21 - 0.225 * x), 0.077, 0.056);
+        cover("steel", 0.83, 0.972, 0, 0, 0.149, side * 1.263, 1.226, 1.035);
+        for (let i = 0; i < 4; i++) {
+          const x = 0.846 + i * 0.028;
+          box("recess", x, x + 0.014, 0.044, side * 0.145, 0.064, 0.011).rotation.x = side * 0.31;
+        }
+      }
+    }
   } else {
     const quad = /quad|skyfortress/.test(id);
     const triple = /heavyflak|barrage/.test(id);
@@ -50646,7 +51892,66 @@ function buildGun2(kind, seed, far, chassis = "", flank2 = 1) {
       breech(-0.35);
       sight2(-0.024, 0.19, flank2 * 0.117);
     }
-    if (small && !/snip/.test(id)) {
+    if (id === "hmg" || id === "twinmg") {
+      const twin2 = id === "twinmg", radius = twin2 ? 0.081 : 0.113;
+      for (const side of twin2 ? sides4 : [flank2]) {
+        const z = side * 0.178, y = twin2 ? 0.071 : 0.036;
+        tube2("steel", -0.299, 0.037, y, z, radius, radius * 0.937);
+        tube2("armor", -0.256, -0.059, y, z, radius * 1.036, radius * 1.018);
+        tube2("steel", 0.037, 0.067, y, z, radius * 0.904, radius * 0.527);
+        if (!far) {
+          for (const x of [-0.263, -0.072]) tube2("recess", x, x + 0.023, y, z, radius * 1.074);
+          tube2("trim", 0.061, 0.075, y, z, radius * 0.379, radius * 0.39, 10);
+          plate("steel", -0.177, -0.099, 0.124, z * 0.72, 0.119, 0.118, 0.741, -0.194);
+          loom(
+            "steel",
+            0.013,
+            [-0.228, y + radius * 0.79, z],
+            [-0.137, y + radius * 1.18, z * 0.86],
+            [-0.059, 0.17, z * 0.61],
+            [0.019, 0.117, z * 0.53]
+          );
+        }
+      }
+    } else if (id === "quad20" || id === "twin30") {
+      const quad2 = id === "quad20", top = quad2 ? 0.139 : 0.081;
+      for (const side of sides4) {
+        const z = side * 0.186;
+        plate("steel", -0.312, 0.122, 0, z, top * 2.29, 0.102, 0.73, -0.247);
+        plate("armor", -0.26, 0.017, 0.017, z * 1.098, top * 2.183, 0.104, 0.911, -0.218);
+        plate("recess", -0.249, -0.021, top + 0.026, z, 0.033, 0.121);
+        if (!far) for (let i = 0; i < 6; i++) {
+          const x = -0.222 + 0.034 * i;
+          tube2("steel", x - 0.064, x + 0.064, top + 0.051, z, 0.018, 0.015, 9).rotation.y = Math.PI / 2;
+          box("trim", x - 9e-3, x + 0.01, top + 0.065, z, 0.011, 0.039);
+        }
+      }
+      if (quad2) plate("steel", -0.191, 0.247, 0.159, 0, 0.114, 0.129, 0.418, -0.287);
+    } else if (id === "ac20" || id === "autocannon" || id === "ac40") {
+      const heavy2 = id === "ac40", belt = id === "autocannon";
+      const z = flank2 * (belt ? 0.218 : 0.177), y = belt ? 0.059 : -0.029;
+      plate("steel", -0.333, 0.123, y, z, 0.167, 0.14, 0.602, -0.326);
+      plate("armor", -0.243, 0.044, y + 0.026, z * 1.118, 0.158, 0.116, 0.773, -0.314);
+      if (heavy2) {
+        plate("steel", -0.292, 0.191, 0.157, 0, 0.172, 0.276, 0.638, -0.282);
+        plate("armor", -0.244, 0.089, 0.183, 0, 0.132, 0.206, 0.871, -0.424);
+      } else if (belt) {
+        plate("steel", -0.098, 0.24, 0.095, -flank2 * 0.131, 0.143, 0.129, 0.63, -0.328);
+        if (!far) sight2(0.141, 0.173, -flank2 * 0.141);
+      }
+      if (!far) {
+        plate("recess", -0.227, -0.014, y + 0.108, z, 0.042, 0.128);
+        for (let j = 0; j < 6; j++) {
+          const x = -0.209 + j * 0.034;
+          tube2("trim", x - 0.083, x + 0.083, y + 0.138, z, 0.016, 0.013, 8).rotation.y = Math.PI / 2;
+          box("steel", x - 0.011, x + 0.013, y + 0.149, z, 0.015, 0.042);
+        }
+        if (heavy2) for (const side of sides4) {
+          tube2("steel", -0.259, 0.197, 0.21, side * 0.117, 0.025, 0.015, 12);
+          tube2("trim", 0.059, 0.22, 0.211, side * 0.117, 0.014, 0.011, 10);
+        }
+      }
+    } else if (id === "mg") {
       plate("rubber", -0.283, 0.016, -0.03, flank2 * 0.165, 0.235, 0.125, 1, 0.1);
       plate("armor", -0.268, 4e-3, -0.033, flank2 * 0.181, 0.211, 0.124);
       plate("steel", -0.287, 0.021, 0.076, flank2 * 0.179, 0.044, 0.148);
@@ -50664,12 +51969,63 @@ function buildGun2(kind, seed, far, chassis = "", flank2 = 1) {
       plate("steel", 0.093, 0.488, 0, 0, 0.168, 0.154, 0.59);
       plate("armor", 0.107, 0.387, 0, 0, 0.182, 0.165, 0.68, -0.36);
       tube2("trim", 0.483, 0.508, 0, 0, 0.061, 0.051);
+      for (const side of sides4) {
+        const hunter3 = chassis === "hunter";
+        const out2 = side * (hunter3 ? 0.113 : 0.082);
+        plate("steel", 0.053, 0.434, 0.052, out2, 0.121, 0.054, 0.669, -0.462);
+        plate("armor", 0.118, 0.385, 0.083, out2, 0.091, 0.073, 0.614, -0.428);
+        if (!far) {
+          tube2("trim", 0.153, 0.411, 0.094, out2 * 1.21, 9e-3, 8e-3, 8);
+          for (const x of [0.157, 0.303]) plate("steel", x, x + 0.025, 0.086, out2 * 1.17, 0.048, 0.037, 0.74, -0.11);
+          if (side === flank2) sight2(0.315, 0.126, out2);
+        }
+      }
     }
     if (id === "sniper" || id === "flak" || id === "ac40") {
       tube2("rubber", -0.26, 0.253, 0.227, 0, 0.039);
       tube2("steel", 0.092, 0.238, 0.227, 0, 0.043, 0.063);
       tube2("glass", 0.235, 0.254, 0.227, 0, 0.052);
       for (const x of [-0.185, -0.034]) plate("armor", x, x + 0.036, 0.211, 0, 0.13, 0.105);
+    }
+    if (triple || id === "skyfortress") {
+      const sky = id === "skyfortress", barrage = id === "barrage";
+      const end = barrage ? 0.323 : sky ? 0.517 : 0.429;
+      for (const side of sides4) {
+        plate("steel", -0.118, end, barrage ? -0.047 : 0.012, side * 0.149, 0.203, 0.076, 0.491, -0.429);
+        plate("armor", -0.017, end - 0.036, barrage ? -0.056 : 0.043, side * 0.175, 0.186, 0.073, 0.537, -0.283);
+        if (!far) {
+          tube2("trim", 0.019, end - 0.019, barrage ? -0.041 : 0.075, side * 0.192, 0.012, 9e-3, 8);
+          for (const x of [0.064, end - 0.111]) plate("steel", x, x + 0.024, barrage ? -0.057 : 0.054, side * 0.189, 0.071, 0.047, 0.819, -0.193);
+          if (sky) sight2(0.232, 0.15, side * 0.151);
+          if (!barrage) {
+            parent = recoil;
+            plate("steel", 0.688, 0.724, 0, side * 0.116, 0.196, 0.029, 0.905);
+            plate("steel", 0.688, 0.724, side * 0.103, 0, 0.024, 0.244, 0.902);
+            parent = gun;
+          }
+        }
+      }
+    }
+    if (id === "doomsday" || id === "clusterhow") {
+      if (id === "doomsday") for (const side of sides4) {
+        const z = side * 0.157;
+        plate("steel", -0.18, 0.347, 0.082, z, 0.164, 0.126, 0.84, -0.39);
+        tube2("steel", -0.205, 0.461, 0.137, z, 0.076, 0.062);
+        tube2("armor", -0.151, 0.188, 0.137, z, 0.084, 0.078);
+        tube2("recess", 0.22, 0.257, 0.137, z, 0.072);
+        tube2("trim", 0.458, 0.603, 0.137, z, 0.029);
+        plate("steel", 0.586, 0.621, 0.091, z * 0.81, 0.137, 0.112, 0.8, -0.24);
+        if (!far) for (const a of [-0.16, 0.175, 0.41]) tube2("steel", a, a + 0.026, 0.137, z, a < 0.21 ? 0.084 : 0.067);
+      }
+      else {
+        plate("steel", -0.213, 0.049, 0.038, -0.2, 0.218, 0.157, 0.85, -0.26);
+        plate("armor", -0.201, -0.042, 0.068, -0.242, 0.218, 0.107, 0.93, -0.38);
+        plate("steel", -0.028, 0.071, 0.072, -0.217, 0.171, 0.098, 0.83, -0.26);
+        if (!far) for (let j = 0; j < 4; j++) {
+          const x = -0.169 + 0.032 * j;
+          tube2("steel", x, x + 0.022, 0.18, -0.213, 0.058, 0.058, 10).rotation.y = Math.PI / 2;
+        }
+      }
     }
     if (heavy || mortar2 || id === "cannon") {
       for (const sign2 of sides4) {
@@ -50741,7 +52097,47 @@ function buildGun2(kind, seed, far, chassis = "", flank2 = 1) {
           box("recess", 0.536, 0.626, y, z + sign2 * 0.071, 0.017, 3e-3);
         }
       } else if (small || scatter2) {
-        const length = scatter2 ? 0.74 : 0.495 + 0.022 * variant;
+        const jackets = {
+          mg: 0.414,
+          twinmg: 0.454,
+          hmg: 0.55,
+          ac20: 0.486,
+          twin30: 0.553,
+          quad20: 0.537,
+          ac40: 0.638,
+          shotgun: 0.733,
+          flechette: 0.641,
+          autocannon: 0.572
+        };
+        const length = jackets[id] ?? 0.495 + 0.022 * variant;
+        const radius = r * (barrels > 1 ? 1.871 : scatter2 ? 1.906 : 2.249);
+        const hood = id === "hmg" || id === "shotgun" || id === "ac40" || id === "twin30";
+        plate("steel", shroud - 0.05, base3 + 0.052, y, z, radius * 1.97, radius * 2.259, 0.85, -0.16);
+        if (!far) {
+          for (const sign2 of sides4) {
+            const end = hood ? length - 0.037 : base3 + 0.121;
+            cover("armor", base3 - 0.019, end, y, z, radius, sign2 * 1.172, 1.713, 0.731);
+            plate("steel", base3 - 0.034, end + 0.029, y + radius * 0.425, z + radius * 0.76 * sign2, radius * 0.627, radius * 0.482, 0.524, -0.256);
+            if (barrels === 1) {
+              tube2("trim", base3 - 0.011, end + 0.043, y + radius * 0.217, z + radius * 0.907 * sign2, radius * 0.117, radius * 0.101, 8);
+              tube2("steel", end - 0.017, end + 0.056, y + radius * 0.217, z + radius * 0.907 * sign2, radius * 0.197, radius * 0.173, 10);
+            }
+          }
+          if (barrels <= 2) {
+            const center = y - 1.657 * r;
+            tube2("steel", base3 - 0.04, length + 0.112, center, z, r * 0.455, r * 0.323, 10);
+            for (const x of [base3 + 0.034, length + 0.063]) {
+              plate("steel", x, x + 0.023, y - 0.989 * r, z, r * 2.506, r * 1.249, 0.903);
+              tube2("trim", x - 0.01, x + 0.029, center, z, r * 0.598, r * 0.415, 8);
+            }
+          }
+          if (id === "flechette" || id === "ac20" || id === "autocannon") {
+            sleeve(length + 0.047, 0.838, y, z, r * 1.212, false);
+          }
+          if (id === "shotgun" || id === "hmg" || id === "twin30" || id === "ac40") {
+            for (let k = 0; k < 5; k++) cover("steel", 0.889, 0.981, y, z, r * 1.385, k * 2 * Math.PI / 5, 0.849, 0.878);
+          }
+        }
         tube2("steel", base3 + 0.015, length, y, z, r * 1.42, r * 1.33);
         tube2("trim", length, length + 0.018, y, z, r * 1.335);
         if (!far) for (let j = 0; j < 7; j++) {
@@ -50759,7 +52155,30 @@ function buildGun2(kind, seed, far, chassis = "", flank2 = 1) {
         tube2("team", mid + 0.079, mid + 0.096, y, z, r * 1.36);
       }
       if (!far) {
-        if (!mortar2 && !small && barrels <= 2) {
+        if (mortar2) {
+          const end = id === "mortar" ? 0.762 : id === "grenade" ? 0.516 : 0.652;
+          const angle = id === "firebomb" ? 0.54 : 1.23;
+          for (const side of sides4) {
+            cover("armor", 0.327, end, y, z, r * 1.678, side * angle, 1.823, 0.924);
+            plate("steel", 0.311, end + 0.022, 0.035, side * 0.118, 0.068, 0.043, 0.78, -0.3);
+            tube2("trim", 0.373, end + 0.058, 0.018, side * 0.13, 0.01, 9e-3, 8);
+            for (const x of [0.387, end - 0.039]) {
+              plate("steel", x, x + 0.02, 0.012, side * 0.12, 0.054, 0.052, 0.96);
+              tube2("trim", x - 0.012, x + 0.026, 0.012, side * 0.137, 0.011, 9e-3, 8);
+            }
+            if (id === "firebomb") {
+              tube2("steel", 0.265, 0.604, -0.039, side * 0.139, 0.051, 0.042);
+              tube2("brass", 0.59, 0.628, -0.039, side * 0.139, 0.042, 0.035);
+              loom("steel", 0.017, [0.613, -0.039, side * 0.139], [0.699, -0.035, side * 0.132], [0.775, -0.025, side * 0.083]);
+            }
+          }
+          if (id === "grenade") {
+            tube2("steel", 0.556, 0.577, y, z, r * 1.372);
+            tube2("trim", 0.577, 0.612, y, z, r * 1.358, r * 1.13);
+          }
+          sleeve(0.83, 0.907, y, z, r * 1.134, false);
+        }
+        if (!mortar2 && !small && !scatter2 && barrels <= 2) {
           const extractor = 0.433 + variant * 0.035;
           if (heavy) {
             sleeve(0.481, 0.568, y, z, r * 1.556, true);
@@ -50777,6 +52196,12 @@ function buildGun2(kind, seed, far, chassis = "", flank2 = 1) {
             sleeve(0.213, extractor - 0.046, y, z, r * 1.362, true);
             sleeve(extractor + 0.143, brake - 0.044, y, z, r * 1.174, false);
           }
+          const clamp3 = heavy ? 0.46 : extractor;
+          for (const sign2 of sides4) {
+            cover("steel", clamp3 + 9e-3, clamp3 + 0.08, y, z, r * 1.457, sign2 * 1.254, 1.236, 0.981);
+            plate("armor", clamp3 - 0.022, clamp3 + 0.069, y + r * 0.872, z + sign2 * r * 1.11, r * 0.813, r * 0.624, 0.811, -0.237);
+            tube2("trim", clamp3 - 9e-3, clamp3 + 0.053, y + r, z + sign2 * r * 1.395, r * 0.108, r * 0.112, 8);
+          }
           plate("steel", brake - 0.038, brake + 0.036, y + r * 1.156, z, r * 0.82, r * 0.99, 0.842, -0.187);
           tube2("steel", brake - 0.061, brake - 0.025, y + r * 1.277, z, r * 0.322, r * 0.363, 12);
           tube2("glass", brake - 0.063, brake - 0.059, y + r * 1.277, z, r * 0.226, r * 0.238, 12);
@@ -50789,6 +52214,11 @@ function buildGun2(kind, seed, far, chassis = "", flank2 = 1) {
         tube2("rubber", brake - 0.018, brake, y, z, r);
       }
       if (/how|siege240|doomsday|barrage/.test(id)) {
+        if (id === "doomsday" && i === 0) for (const side of sides4) {
+          plate("steel", 0.18, 0.703, 0.039, side * 0.153, 0.156, 0.069, 0.438, -0.412);
+          plate("armor", 0.215, 0.572, 0.074, side * 0.178, 0.153, 0.075, 0.683, -0.383);
+          if (!far) tube2("trim", 0.268, 0.647, 0.094, side * 0.206, 0.016, 9e-3, 10);
+        }
         tube2("steel", brake - 0.011, brake + 0.021, y, z, r * 1.19, r * 1.38);
         for (const sign2 of sides4) {
           plate("steel", brake + 4e-3, 0.977, y + sign2 * r * 1.138, z, r * 0.34, r * 2.06, 0.935);
@@ -50814,6 +52244,377 @@ function buildGun2(kind, seed, far, chassis = "", flank2 = 1) {
     }
   }
   return gun;
+}
+
+// src/client/proto3d/foundry/fleetFittings.ts
+function fleetFittings(h, id, far) {
+  const { shell: shell3, disc, block: block3, loft: loft2, grille: grille2 } = h;
+  for (const side of [-1, 1]) {
+    let cover2 = function(...path2) {
+      function row([x, b, t, z, w], under2 = 0) {
+        const bend = Math.min((t - b) * 0.68, w * 0.59);
+        const pts = [];
+        for (const d of [-1, 1]) {
+          const n = far ? 1 : 4;
+          for (let j = 0; j <= n; j++) {
+            const a = (d < 0 ? j : n - j) / n * Math.PI / 2;
+            pts.push([
+              x / 1e3,
+              (t - bend + Math.sin(a) * bend - under2) / 1e3,
+              (z + d * (w - bend + Math.cos(a) * bend - under2 * 0.32)) / 1e3
+            ]);
+          }
+        }
+        pts.unshift([x / 1e3, b / 1e3, (z - w + under2 * 0.32) / 1e3]);
+        pts.push([x / 1e3, b / 1e3, (z + w - under2 * 0.32) / 1e3]);
+        return pts;
+      }
+      if (far) {
+        shell3("armor", path2.map((r) => row(r)), side);
+        return;
+      }
+      shell3("recess", path2.map((r) => row(r, 5)), side);
+      for (let i = 1; i < path2.length; i++) {
+        const a = path2[i - 1], b = path2[i], gap = Math.min(0.08, 1.7 / (b[0] - a[0]));
+        const at3 = (t) => a.map((v, k) => v + (b[k] - v) * t);
+        shell3("armor", [row(at3(gap), 2), row(at3(gap * 2)), row(at3(1 - gap * 2)), row(at3(1 - gap), 2)], side);
+      }
+    }, conduit2 = function(r, ...path2) {
+      if (far) return;
+      const section = ([x, y, z], radius) => Array.from({ length: 10 }, (_, i) => {
+        const a = i * Math.PI / 5;
+        return [x / 1e3, (y + radius * Math.cos(a)) / 1e3, (z + radius * Math.sin(a)) / 1e3];
+      });
+      shell3("steel", path2.map((v) => section(v, r)), side);
+      for (const [x, y, z] of [path2[0], path2[path2.length - 1]]) {
+        disc("trim", (x - r * 0.47) / 1e3, y / 1e3, z / 1e3, r * 133e-5, r * 1e-3, 10, side, true);
+      }
+    }, pin2 = function(x, y, z, r) {
+      if (far) return;
+      disc("steel", x, y - 0.027, z, r, 0.03, 16, side);
+      disc("recess", x, y + 3e-3, z, r * 0.78, 2e-3, 12, side);
+      disc("trim", x, y + 5e-3, z, r * 0.41, 4e-3, 6, side);
+    }, port2 = function(x, y, z, r) {
+      if (far) return;
+      disc("steel", x - 6e-3, y, z, r, 0.036, 16, side, true);
+      disc("recess", x - 8e-3, y, z, r * 0.79, 5e-3, 14, side, true);
+      for (const t of [-1, 0, 1]) block3("steel", x - 0.01, y + t * r * 0.39, z, 5e-3, 3e-3, r * 1.23, side);
+    };
+    var cover = cover2, conduit = conduit2, pin = pin2, port = port2;
+    switch (id) {
+      case "scout":
+        cover2([170, 76, 128, 116, 18], [254, 64, 145, 149, 41], [384, 63, 125, 138, 43], [492, 35, 93, 92, 29], [545, 36, 66, 75, 16]);
+        cover2([-494, 71, 104, 96, 17], [-371, 69, 158, 145, 43], [-268, 75, 161, 178, 31], [-198, 65, 133, 177, 21]);
+        conduit2(9, [-401, 111, 144], [-305, 163, 203], [-236, 145, 202], [-144, 111, 224]);
+        conduit2(7, [81, 137, 185], [201, 123, 178], [295, 116, 169]);
+        pin2(0.295, 0.139, 0.145, 0.019);
+        port2(-0.457, 0.11, 0.114, 0.024);
+        if (!far) {
+          grille2(0.351, 0.132, 0.137, 0.045, 0.038, side);
+          block3("steel", 0.491, 0.064, 0.095, 0.038, 0.029, 0.061, side, 0.22);
+          block3("glass", 0.511, 0.067, 0.095, 6e-3, 0.019, 0.05, side);
+          block3("light", 0.515, 0.071, 0.096, 3e-3, 6e-3, 0.028, side);
+        }
+        break;
+      case "aegis":
+        loft2("steel", [[0.307, 0.18, 0.216, 0.097, 0.094], [0.381, 0.156, 0.203, 0.119, 0.119], [0.434, 0.122, 0.17, 0.065, 0.064]], side);
+        loft2("glass", [[0.368, 0.17, 0.192, 0.106, 0.115], [0.411, 0.151, 0.189, 0.081, 0.088], [0.453, 0.138, 0.161, 0.036, 0.039]], side);
+        loft2("armor", [[0.313, 0.203, 0.216, 0.089, 0.097], [0.38, 0.19, 0.213, 0.102, 0.108], [0.448, 0.156, 0.174, 0.042, 0.043]], side);
+        if (!far) {
+          block3("light", 0.443, 0.15, 0.053, 0.019, 7e-3, 0.031, side);
+          conduit2(6, [265, 193, 83], [293, 216, 117], [355, 204, 165]);
+        }
+        cover2([-497, 159, 225, 361, 43], [-416, 118, 286, 421, 67], [-278, 143, 254, 424, 69], [-165, 137, 223, 402, 46], [-121, 126, 194, 368, 27]);
+        cover2([102, 108, 213, 323, 41], [218, 133, 254, 383, 58], [311, 84, 218, 397, 39], [408, 56, 148, 323, 21]);
+        conduit2(12, [-297, 225, 403], [-183, 228, 446], [-98, 208, 401], [46, 178, 393], [157, 198, 379]);
+        for (const z of [0.403, 0.447]) port2(-0.443, 0.216, z, 0.021);
+        if (!far) {
+          grille2(-0.381, 0.283, 0.427, 0.07, 0.067, side);
+          for (let i = 0; i < 4; i++) block3("steel", -0.1 + i * 0.041, 0.135, 0.39, 0.026, 0.063, 0.039, side, 0.17);
+          pin2(0.223, 0.253, 0.383, 0.032);
+        }
+        break;
+      case "carriage":
+        cover2([270, 129, 165, 116, 26], [353, 111, 182, 113, 34], [427, 81, 161, 101, 33], [492, 45, 104, 81, 18]);
+        if (!far) {
+          block3("steel", 0.438, 0.083, 0.04, 0.045, 0.03, 0.081, side, 0.16);
+          block3("recess", 0.465, 0.088, 0.035, 0.01, 0.018, 0.068, side);
+          for (const x of [0.371, 0.401, 0.431]) block3("steel", x, 0.132 - (x - 0.376) * 0.36, 0.037, 0.012, 0.026, 0.077, side);
+          pin2(0.365, 0.179, 0.115, 0.015);
+        }
+        cover2([209, 67, 112, 327, 29], [256, 81, 145, 368, 61], [337, 79, 157, 381, 69], [407, 54, 124, 365, 56], [496, 39, 73, 286, 25]);
+        cover2([-487, 66, 105, 335, 33], [-387, 83, 152, 385, 62], [-264, 98, 163, 401, 52], [-95, 93, 146, 378, 57], [21, 64, 112, 343, 31]);
+        conduit2(8, [190, 89, 256], [284, 143, 287], [376, 124, 302]);
+        pin2(0.295, 0.151, 0.397, 0.018);
+        if (!far) for (const z of [0.365, 0.395]) {
+          block3("steel", -0.21, 0.151, z, 0.173, 0.01, 0.016, side, 0.24);
+          for (const x of [-0.285, -0.132]) disc("trim", x, 0.159, z, 5e-3, 4e-3, 6, side);
+        }
+        break;
+      case "warden":
+        if (!far) {
+          for (const [x, z, y] of [[-0.298, 0.49, 0.182], [-0.174, 0.505, 0.198], [-0.051, 0.512, 0.193], [0.073, 0.502, 0.182], [0.19, 0.48, 0.148]]) {
+            block3("steel", x + 0.047, y - 0.087, z + 9e-3, 0.067, 0.023, 0.031, side, 0.24);
+            disc("trim", x + 0.014, y - 0.075, z + 0.024, 8e-3, 0.068, 10, side, true);
+            loft2("steel", [[x - 7e-3, y - 0.162, y - 0.144, 7e-3, z + 0.023], [x + 0.048, y - 0.094, y - 0.071, 7e-3, z + 0.017]], side);
+          }
+        }
+        cover2([119, 95, 184, 389, 59], [262, 78, 184, 414, 65], [347, 30, 144, 387, 43], [414, 8, 82, 339, 31], [491, -18, 29, 288, 13]);
+        loft2("steel", [[0.214, 8e-3, 0.103, 0.078, 0.328], [0.391, -0.012, 0.062, 0.05, 0.308], [0.493, -0.024, 0.017, 0.015, 0.286]], side);
+        conduit2(11, [190, 151, 315], [278, 142, 331], [368, 103, 312], [436, 48, 307]);
+        pin2(0.246, 0.182, 0.403, 0.032);
+        if (!far) {
+          for (const x of [0.265, 0.31]) block3("steel", x, 0.123, 0.312, 0.023, 0.021, 0.081, side, 0.13);
+          block3("team", 0.382, 0.085, 0.404, 0.025, 0.017, 0.029, side, 0.2);
+        }
+        break;
+      case "longarm":
+        cover2([137, 57, 164, 393, 49], [276, 51, 149, 422, 46], [406, 24, 127, 401, 54], [497, 6, 78, 351, 43], [547, -21, 31, 318, 23]);
+        conduit2(9, [112, 131, 389], [232, 164, 391], [314, 137, 377], [428, 92, 354]);
+        pin2(0.41, 0.125, 0.4, 0.025);
+        if (!far) {
+          for (let i = 0; i < 4; i++) block3("steel", 0.251 + i * 0.022, 0.144 - i * 3e-3, 0.427, 0.013, 9e-3, 0.048, side);
+          disc("steel", 0.468, 0.024, 0.349, 0.036, 0.069, 14, side, true);
+          disc("trim", 0.535, 0.024, 0.349, 0.019, 6e-3, 8, side, true);
+        }
+        break;
+      case "siegeplat":
+        cover2([-392, 143, 284, 443, 47], [-294, 134, 332, 479, 74], [-161, 108, 291, 489, 65], [-69, 103, 207, 457, 39]);
+        cover2([82, 76, 169, 449, 38], [194, 106, 255, 474, 67], [309, 81, 205, 433, 63], [475, 42, 107, 382, 24]);
+        for (const z of [474, 511]) {
+          conduit2(14, [-231, 262, z], [-116, 258, z], [-23, 243, z], [147, 217, z], [243, 173, z - 23]);
+          port2(-0.34, 0.224, z / 1e3, 0.023);
+        }
+        if (!far) {
+          grille2(-0.273, 0.328, 0.481, 0.067, 0.056, side);
+          pin2(0.231, 0.24, 0.459, 0.026);
+          for (const x of [-0.08, 0.044]) {
+            block3("steel", x, 0.129, 0.479, 0.022, 0.116, 0.089, side, 0.21);
+            for (const z of [0.474, 0.511]) disc("trim", x - 9e-3, 0.24 - x * 0.21, z, 0.017, 0.018, 12, side, true);
+          }
+        }
+        break;
+      case "bastion":
+        cover2([72, 29, 106, 449, 31], [201, 56, 181, 523, 48], [321, 27, 178, 541, 53], [438, -9, 121, 522, 44], [538, -27, 74, 478, 32], [626, -88, 3, 412, 17]);
+        if (!far) {
+          pin2(0.302, 0.175, 0.523, 0.029);
+          conduit2(9, [319, 113, 555], [419, 91, 569], [528, 29, 516], [567, -21, 453]);
+          loft2("steel", [[0.476, -0.026, 0.074, 0.018, 0.457], [0.543, -0.067, 0.046, 0.031, 0.459], [0.602, -0.122, -0.026, 0.022, 0.427]], side);
+          block3("team", 0.47, 0.059, 0.53, 0.027, 0.02, 0.033, side, 0.18);
+        }
+        cover2([-574, 91, 175, 443, 38], [-471, 107, 217, 489, 46], [-365, 125, 227, 509, 39], [-224, 98, 195, 492, 22]);
+        port2(-0.555, 0.132, 0.445, 0.027);
+        if (!far) {
+          for (const [x, z] of [[-0.329, 0.59], [0.251, 0.546]]) {
+            loft2("steel", [
+              [x - 0.086, 1e-3, 0.062, 0.011, z - 0.036],
+              [x, 0.012, 0.107, 0.023, z - 0.01],
+              [x + 0.084, 0.026, 0.074, 0.012, z - 0.031]
+            ], side);
+            loft2("armor", [
+              [x - 0.072, 0.03, 0.07, 0.01, z - 0.021],
+              [x, 0.049, 0.112, 0.015, z + 2e-3],
+              [x + 0.051, 0.043, 0.089, 0.011, z - 9e-3]
+            ], side);
+            for (const d of [-1, 1]) block3("steel", x + d * 0.023, 0.057, z + 9e-3, 0.016, 0.026, 0.014, side, 0.18);
+          }
+          conduit2(7, [125, 81, 159], [168, 135, 156], [219, 135, 157], [262, 74, 181]);
+        }
+        break;
+      case "colossus":
+        if (!far) {
+          grille2(6e-3, 0.616, 0.056, 0.064, 0.052, side);
+          loft2("steel", [[0.022, 0.601, 0.643, 0.023, 0.026], [0.051, 0.592, 0.648, 0.028, 0.03], [0.092, 0.566, 0.611, 0.021, 0.042]], side);
+          block3("glass", 0.075, 0.602, 0.037, 0.026, 0.018, 0.038, side, 0.16);
+          disc("steel", -0.062, 0.642, 0.031, 0.011, 0.049, 10, side);
+          for (const [x, z] of [[-0.357, 0.519], [-0.257, 0.519], [0.244, 0.528], [0.327, 0.528]]) {
+            block3("steel", x, 0.077, z + 0.019, 0.042, 0.062, 0.021, side, 0.23);
+            block3("recess", x, 0.094, z + 0.03, 0.026, 0.024, 5e-3, side);
+            disc("trim", x - 0.026, 0.138, z + 0.024, 8e-3, 0.052, 8, side, true);
+          }
+        }
+        cover2([288, 109, 214, 476, 38], [385, 77, 202, 457, 74], [464, 27, 141, 392, 67], [549, 2, 91, 353, 49], [594, 2, 51, 329, 17]);
+        cover2([-593, 61, 108, 352, 26], [-503, 88, 215, 408, 51], [-418, 105, 244, 466, 48], [-284, 138, 233, 483, 32]);
+        if (!far) {
+          for (const z of [348, 377]) {
+            conduit2(8, [361, 134, z], [421, 161, z], [508, 105, z], [541, 54, z]);
+            port2(-0.558, 0.12, z / 1e3, 0.018);
+          }
+          pin2(0.395, 0.196, 0.464, 0.026);
+          grille2(0.416, 0.177, 0.44, 0.045, 0.057, side);
+        }
+        break;
+      case "centipede":
+        for (const seat of trainSeats) {
+          const x = seat * 1e3;
+          cover2([x - 72, 66, 132, 403, 37], [x - 32, 88, 217, 456, 59], [x + 6, 136, 246, 435, 67], [x + 44, 79, 184, 436, 51], [x + 68, 55, 117, 388, 21]);
+          if (far) continue;
+          block3("steel", seat, 0.119, 0.501, 0.045, 0.049, 0.031, side, 0.17);
+          grille2(seat, 0.242, 0.432, 0.029, 0.067, side);
+          for (const u of [-0.022, 0.021]) {
+            block3("steel", seat + u, 0.188, 0.473, 4e-3, 0.036, 0.036, side);
+            block3("trim", seat + u, 0.217, 0.473, 6e-3, 6e-3, 0.021, side);
+          }
+        }
+        cover2([311, 323, 382, 178, 55], [339, 358, 416, 204, 78], [394, 364, 429, 207, 81], [431, 313, 381, 203, 69]);
+        block3("glass", 0.43, 0.335, 0.203, 9e-3, 0.036, 0.087, side, 0.17);
+        break;
+      case "riot":
+        cover2([-407, 114, 176, 431, 33], [-341, 152, 277, 453, 51], [-239, 211, 286, 437, 47], [-179, 209, 251, 432, 31]);
+        cover2([8, 148, 271, 437, 43], [87, 109, 253, 426, 57], [172, 74, 183, 406, 26]);
+        if (!far) {
+          for (const z of [410, 452]) {
+            conduit2(11, [-312, 253, z], [-231, 283, z], [-134, 276, z], [-4, 268, z], [78, 227, z]);
+            disc("steel", -0.105, 0.277, z / 1e3, 0.015, 0.028, 10, side, true);
+          }
+          pin2(-0.302, 0.285, 0.451, 0.028);
+          block3("steel", -0.132, 0.249, 0.427, 0.021, 0.035, 0.093, side, 0.13);
+          port2(-0.367, 0.193, 0.474, 0.02);
+        }
+        break;
+      case "juggernaut":
+        cover2(
+          [34, 117, 208, 453, 49],
+          [183, 91, 231, 481, 57],
+          [287, 46, 197, 481, 49],
+          [417, -5, 109, 436, 44],
+          [503, -36, 43, 389, 24]
+        );
+        conduit2(13, [161, 181, 487], [253, 204, 493], [328, 171, 479], [448, 63, 431]);
+        if (!far) {
+          for (const z of [0.417, 0.463]) {
+            disc("steel", 0.271, 0.086, z, 0.022, 0.091, 14, side, true);
+            disc("trim", 0.36, 0.086, z, 0.014, 0.065, 12, side, true);
+          }
+          pin2(0.224, 0.217, 0.485, 0.024);
+          loft2("steel", [[-0.214, 0.332, 0.367, 0.021, 0.239], [-0.127, 0.279, 0.323, 0.039, 0.263], [-0.039, 0.274, 0.303, 0.017, 0.272]], side);
+          for (let j = 0; j < 4; j++) block3("recess", -0.119 + j * 0.014, 0.315 - j * 3e-3, 0.264, 8e-3, 8e-3, 0.048, side);
+        }
+        break;
+      case "goliath":
+        cover2([-216, 33, 143, 474, 38], [-145, 107, 228, 486, 44], [-69, 148, 237, 481, 42], [46, 112, 213, 493, 36], [122, 47, 139, 463, 21]);
+        cover2([176, 33, 141, 446, 31], [244, 81, 212, 466, 49], [367, 32, 154, 434, 41], [471, -17, 69, 401, 29], [536, -36, 14, 346, 12]);
+        if (!far) {
+          conduit2(11, [-235, 162, 463], [-106, 224, 493], [-21, 208, 504], [75, 179, 483]);
+          for (const x of [-0.142, -0.036]) pin2(x, 0.231, 0.471, 0.02);
+          grille2(0.264, 0.202, 0.464, 0.059, 0.044, side);
+          for (const x of [-0.457, -0.396, -0.335]) {
+            block3("steel", x, 0.088, 0.528, 0.023, 0.055, 0.057, side, 0.18);
+            block3("trim", x, 0.142, 0.543, 0.029, 6e-3, 0.031, side);
+          }
+        }
+        break;
+      case "leviathan":
+        cover2([-167, 213, 269, 131, 61], [-135, 218, 304, 152, 83], [-76, 224, 298, 148, 76], [-18, 213, 253, 139, 54]);
+        grille2(-0.111, 0.302, 0.152, 0.061, 0.106, side);
+        if (!far) {
+          loft2("steel", [[-0.396, 0.33, 0.378, 0.017, 0.203], [-0.263, 0.33, 0.361, 0.018, 0.213], [-0.175, 0.231, 0.298, 0.016, 0.197]], side);
+          for (const [x, y, z] of [[-0.214, 0.346, 0.204], [-0.236, 0.454, 0.151], [-0.251, 0.562, 0.103]]) {
+            loft2("steel", [[x - 0.08, y - 0.011, y + 8e-3, 0.011, z], [x + 0.043, y - 0.01, y + 8e-3, 0.017, z]], side);
+            for (const u of [-0.077, -0.014, 0.039]) block3("trim", x + u, y, z, 4e-3, 0.037, 4e-3, side);
+            disc("steel", x - 0.08, y + 0.035, z, 4e-3, 0.12, 8, side, true);
+          }
+          if (side === 1) {
+            disc("steel", -0.362, 0.423, 0.13, 0.021, 0.182, 10, side);
+            disc("armor", -0.362, 0.599, 0.13, 0.032, 0.027, 14, side);
+            disc("trim", -0.362, 0.622, 0.13, 5e-3, 0.089, 8, side);
+          }
+          for (const [x, y, z] of [[-0.167, 0.289, 0.11], [-0.185, 0.395, 0.087], [-0.209, 0.506, 0.062]]) {
+            block3("steel", x, y, z, 0.029, 0.033, 0.073, side, 0.23);
+            block3("glass", x + 0.015, y + 9e-3, z, 6e-3, 0.018, 0.057, side);
+            block3("light", x + 0.019, y + 0.014, z, 4e-3, 5e-3, 0.027, side);
+          }
+        }
+        cover2([184, 141, 223, 473, 24], [276, 88, 303, 496, 49], [388, 29, 212, 478, 58], [521, -7, 147, 436, 49], [616, -24, 39, 401, 21]);
+        cover2([-584, 41, 141, 396, 24], [-487, 54, 228, 423, 57], [-391, 78, 275, 455, 66], [-301, 123, 217, 482, 39]);
+        if (!far) {
+          port2(-0.582, 0.089, 0.396, 0.031);
+          conduit2(9, [256, 232, 503], [303, 243, 541], [398, 172, 541], [484, 109, 469]);
+          pin2(-0.397, 0.272, 0.448, 0.028);
+          loft2("steel", [[0.491, 0.019, 0.119, 0.017, 0.48], [0.57, -9e-3, 0.083, 0.023, 0.45], [0.619, -0.022, 0.038, 0.012, 0.422]], side);
+          disc("steel", 0.549, 0.031, 0.419, 0.022, 0.07, 16, side, true);
+          disc("glass", 0.616, 0.031, 0.419, 0.016, 6e-3, 16, side, true);
+        }
+        break;
+      case "citadel":
+        if (!far) {
+          for (const sign2 of [-1, 1]) {
+            const x = 0.338 * sign2;
+            for (const u of [-0.083, 0.083]) {
+              block3("steel", x + u, 0.032, 0.564, 0.068, 0.091, 0.036, side, 0.18);
+              block3("armor", x + u, 0.049, 0.582, 0.054, 0.065, 0.027, side, 0.28);
+              disc("steel", x + u - 0.031, 0.123, 0.582, 9e-3, 0.062, 12, side, true);
+            }
+            const s = 0.485 * sign2;
+            disc("steel", s - 0.049, 0.102, 0.389, 0.034, 0.096, 14, side, true);
+            if (sign2 > 0) {
+              disc("glass", s + 0.046, 0.102, 0.389, 0.025, 7e-3, 14, side, true);
+              disc("light", s + 0.052, 0.102, 0.389, 0.014, 4e-3, 10, side, true);
+            }
+          }
+        }
+        cover2([-601, 21, 108, 463, 33], [-553, 12, 184, 479, 68], [-486, 43, 226, 478, 81], [-404, 91, 216, 508, 56], [-311, 43, 157, 525, 28]);
+        cover2([293, 18, 149, 527, 21], [387, 38, 219, 514, 51], [468, 18, 204, 482, 79], [537, 13, 148, 444, 62], [601, 15, 79, 397, 24]);
+        if (!far) {
+          for (const z of [0.443, 0.481]) port2(-0.604, 0.068, z, 0.021);
+          grille2(-0.456, 0.221, 0.516, 0.064, 0.052, side);
+          conduit2(8, [-521, 149, 518], [-484, 161, 568], [-406, 157, 574], [-351, 117, 529]);
+          for (const x of [0.404, 0.449]) pin2(x, 0.215, 0.515, 0.018);
+          for (const z of [405, 451]) conduit2(5, [509, 136, z + 12], [523, 169, z + 9], [552, 142, z - 8], [555, 106, z - 10]);
+        }
+        break;
+      case "lance":
+        cover2([317, 82, 125, 391, 12], [382, 77, 188, 402, 36], [459, 59, 172, 389, 33], [581, 39, 113, 338, 29], [664, 26, 73, 301, 14]);
+        cover2([-582, 44, 128, 395, 29], [-511, 84, 258, 419, 58], [-402, 112, 288, 462, 57], [-298, 131, 195, 446, 37], [-217, 68, 136, 398, 17]);
+        if (!far) {
+          for (const z of [0, 23]) conduit2(7, [364, 159, 374 + z], [405, 194, 376 + z], [459, 182, 359 + z], [581, 124, 313 + z], [638, 74, 290 + z]);
+          port2(-0.587, 0.089, 0.396, 0.028);
+          pin2(-0.41, 0.287, 0.459, 0.028);
+          for (const y of [123, 159]) conduit2(8, [-456, y, 486], [-393, y, 529], [-335, y, 517], [-277, y - 31, 431]);
+        }
+        break;
+      case "monolith":
+        if (!far) for (const x of [-196, 181]) {
+          for (const dz of [-17, 17]) {
+            const sign2 = Math.sign(x);
+            const pipe = [
+              [x, 381, 250 + dz],
+              [x + sign2 * 44, 347, 323 + dz],
+              [x + sign2 * 113, 322, 358 + dz],
+              [x + sign2 * 157, 254, 336 + dz]
+            ];
+            conduit2(11, ...sign2 < 0 ? pipe.reverse() : pipe);
+          }
+          pin2(x / 1e3, 0.279, 0.463, 0.029);
+          block3("steel", x / 1e3, 0.216, 0.461, 0.057, 0.052, 0.065, side, 0.2);
+        }
+        cover2([-339, 21, 92, 399, 22], [-257, 21, 181, 463, 48], [-172, 73, 256, 479, 61], [-106, 83, 246, 484, 56], [-39, 46, 129, 463, 31]);
+        cover2([46, 63, 122, 464, 28], [113, 88, 242, 491, 48], [196, 94, 253, 477, 62], [289, 32, 193, 431, 47], [385, 15, 109, 359, 21]);
+        if (!far) {
+          for (const z of [477, 509]) conduit2(11, [-123, 191, z], [-56, 195, z + 12], [48, 195, z + 12], [129, 191, z]);
+          grille2(-0.139, 0.253, 0.477, 0.068, 0.052, side);
+          pin2(0.177, 0.251, 0.474, 0.031);
+          for (const x of [-0.179, 0.169]) {
+            block3("steel", x, 0.047, 0.525, 0.101, 0.077, 0.033, side, 0.25);
+            for (const d of [-1, 0, 1]) block3("recess", x, 0.077 + d * 0.016, 0.541, 0.068, 8e-3, 5e-3, side);
+          }
+        }
+        break;
+      case "broodmother":
+        cover2([189, 42, 135, 403, 27], [257, 39, 237, 399, 52], [343, 45, 206, 396, 48], [423, 14, 118, 367, 37], [537, -23, 61, 321, 22]);
+        cover2([-531, 27, 108, 333, 21], [-441, 68, 191, 367, 43], [-362, 91, 235, 402, 46], [-285, 117, 193, 411, 29]);
+        if (!far) {
+          conduit2(9, [268, 168, 423], [339, 158, 453], [422, 94, 413], [505, 48, 339]);
+          disc("steel", 0.479, 0.019, 0.32, 0.027, 0.068, 16, side, true);
+          disc("glass", 0.546, 0.019, 0.32, 0.02, 8e-3, 16, side, true);
+          disc("light", 0.554, 0.023, 0.318, 8e-3, 2e-3, 12, side, true);
+          pin2(0.279, 0.232, 0.397, 0.022);
+          port2(-0.539, 0.072, 0.335, 0.024);
+          for (const x of [-102, 81]) conduit2(6, [x - 66, 228, 329], [x - 37, 284, 329], [x + 37, 284, 329], [x + 66, 228, 329]);
+        }
+        break;
+    }
+  }
 }
 
 // src/client/proto3d/foundry/artillery.ts
@@ -51219,7 +53020,88 @@ function expedition(h, id, far, forwardCoil = false) {
         disc("armor", -0.143, 0.242, 0.31, 0.034, 0.012, n, s);
         const { x, z, y, r } = peregrineDuct;
         fan(x, z, y, r, s);
+        const intake2 = (q) => 0.202 - 0.023 * q - 0.036 * q * q;
+        const throat = (t, drop, half) => {
+          const h2 = intake2(t) - drop;
+          return [0.123 + 0.26 * t, h2 - 0.027, h2, half, 0.211];
+        };
+        loft2("steel", [throat(0, 1e-3, 0.022), throat(0.09, 0, 0.043), throat(0.82, 0, 0.043), throat(1, 4e-3, 0.019)], s, 0.12);
+        loft2("recess", [throat(0.04, -5e-3, 0.022), throat(0.095, -5e-3, 0.036), throat(0.805, -5e-3, 0.036), throat(0.952, -5e-3, 0.018)], s, 0.06);
+        loft2("steel", [
+          [0.118, -0.056, 0.025, 0.022, 0.265],
+          [0.175, -0.074, 4e-3, 0.069, 0.281],
+          [0.299, -0.062, 2e-3, 0.073, 0.273],
+          [0.386, -0.034, 0.019, 0.032, 0.246]
+        ], s, 0.17);
         if (far) continue;
+        for (const d of [-1, 1]) {
+          loft2("armor", [0.011, 0.128, 0.817, 0.971].map((t) => {
+            const h2 = intake2(t);
+            return [0.123 + 0.26 * t, h2 - 0.021, h2 + 0.016, 7e-3, 0.211 + d * (t < 0.1 || t > 0.9 ? 0.021 : 0.039)];
+          }), s, 0.16);
+          loft2("trim", [0.132, 0.41, 0.8].map((t) => {
+            const h2 = intake2(t);
+            return [0.123 + 0.26 * t, h2 + 8e-3, h2 + 0.017, 2e-3, 0.211 + d * 0.036];
+          }), s);
+        }
+        for (let j = 0; j < 8; j++) {
+          const t = 0.125 + j * 0.099, u = 0.123 + 0.26 * t, h2 = intake2(t);
+          loft2("steel", [[u - 8e-3, h2 + 1e-3, h2 + 0.011, 0.034, 0.211], [u + 8e-3, h2 + 0.01, h2 + 0.023, 0.035, 0.211]], s, 0.09);
+          loft2("armor", [[u + 3e-3, h2 + 0.015, h2 + 0.021, 0.033, 0.211], [u + 0.01, h2 + 0.017, h2 + 0.024, 0.033, 0.211]], s, 0.07);
+        }
+        loft2("steel", [
+          [0.165, -0.064, 0.014, 0.014, 0.337],
+          [0.229, -0.063, 9e-3, 0.018, 0.353],
+          [0.312, -0.045, 0.014, 0.015, 0.34],
+          [0.367, -0.026, 0.022, 0.012, 0.289]
+        ], s);
+        loft2("recess", [[0.166, -0.046, -0.016, 7e-3, 0.351], [0.231, -0.043, -0.015, 7e-3, 0.37], [0.315, -0.026, 2e-3, 7e-3, 0.351]], s, 0.06);
+        for (let j = 0; j < 5; j++) {
+          const k = j * 0.026;
+          block3("steel", 0.186 + k, -0.049 + 0.11 * k, 0.375 - Math.abs(0.045 - k) * 0.25, 8e-3, 0.037, 0.01, s, 0.13);
+        }
+        loft2("steel", [
+          [0.088, 0.137, 0.18, 9e-3, 0.337],
+          [0.194, 0.136, 0.186, 0.034, 0.354],
+          [0.294, 0.119, 0.163, 0.047, 0.338],
+          [0.377, 0.078, 0.143, 0.039, 0.303],
+          [0.535, 0.036, 0.077, 0.01, 0.216]
+        ], s);
+        loft2("armor", [
+          [0.099, 0.152, 0.185, 8e-3, 0.335],
+          [0.204, 0.132, 0.193, 0.032, 0.355],
+          [0.281, 0.12, 0.171, 0.037, 0.341],
+          [0.309, 0.111, 0.16, 0.021, 0.332]
+        ], s, 0.16);
+        loft2("armor", [
+          [0.312, 0.101, 0.158, 0.019, 0.331],
+          [0.359, 0.092, 0.153, 0.037, 0.313],
+          [0.429, 0.057, 0.124, 0.028, 0.27],
+          [0.536, 0.038, 0.079, 8e-3, 0.216]
+        ], s, 0.19);
+        loft2("steel", [
+          [0.111, 0.177, 0.194, 0.027, 0.273],
+          [0.195, 0.171, 0.187, 0.041, 0.284],
+          [0.257, 0.15, 0.174, 0.029, 0.278]
+        ], s, 0.06);
+        loft2("armor", [
+          [0.118, 0.19, 0.198, 0.023, 0.274],
+          [0.197, 0.178, 0.191, 0.036, 0.284],
+          [0.247, 0.169, 0.18, 0.025, 0.278]
+        ], s, 0.09);
+        for (const [x2, y2, z2] of [[0.147, 0.195, 0.263], [0.222, 0.184, 0.297], [0.335, 0.156, 0.346], [0.387, 0.14, 0.32]]) {
+          disc("steel", x2, y2 - 3e-3, z2, 6e-3, 5e-3, 8, s);
+          disc("trim", x2, y2 + 2e-3, z2, 3e-3, 2e-3, 6, s);
+        }
+        loft2("recess", [[0.181, 0.128, 0.143, 6e-3, 0.405], [0.239, 0.105, 0.123, 5e-3, 0.419], [0.327, 0.086, 0.101, 6e-3, 0.394]], s, 0.04);
+        loft2("trim", [[0.207, 0.126, 0.13, 3e-3, 0.418], [0.245, 0.113, 0.117, 3e-3, 0.424], [0.306, 0.099, 0.103, 3e-3, 0.407]], s, 0.05);
+        loft2("steel", [[-0.227, 0.143, 0.175, 0.025, 0.232], [-0.173, 0.175, 0.216, 0.041, 0.228], [-0.098, 0.171, 0.222, 0.037, 0.236]], s);
+        block3("recess", -0.096, 0.198, 0.237, 7e-3, 0.018, 0.061, s, 0.1);
+        block3("steel", -0.092, 0.197, 0.237, 6e-3, 0.019, 5e-3, s);
+        loft2("trim", [[-0.198, 0.188, 0.199, 4e-3, 0.252], [-0.17, 0.21, 0.219, 4e-3, 0.26], [-0.105, 0.214, 0.224, 4e-3, 0.26]], s);
+        loft2("steel", [[-0.387, 0.316, 0.375, 0.016, 0.294], [-0.288, 0.245, 0.302, 0.013, 0.304], [-0.167, 0.156, 0.21, 0.016, 0.299]], s);
+        loft2("trim", [[-0.336, 0.297, 0.309, 6e-3, 0.294], [-0.214, 0.195, 0.206, 6e-3, 0.302]], s);
+        disc("steel", -0.368, 0.299, 0.288, 0.016, 0.079, 10, s);
         for (let j = 0; j < 6; j++) {
           const a = (j + 0.5) * Math.PI / 3;
           const band3 = (d) => [[0.985, 0.028], [1.063, 0.03], [1.086, 0.017], [1.091, -0.054], [1.056, -0.055], [1.043, 0.018], [0.985, 0.02]].map(([k, h2]) => [x + k * r * Math.sin(a + d), y + h2, z + k * r * Math.cos(a + d)]);
@@ -51240,11 +53122,6 @@ function expedition(h, id, far, forwardCoil = false) {
         for (const u of [-0.038, 0.068]) {
           block3("steel", u, 0.206, 0.298, 0.017, 7e-3, 0.022, s);
           disc("trim", u, 0.207, 0.231, 5e-3, 4e-3, 6, s);
-        }
-        loft2("recess", [[0.147, 0.147, 0.19, 0.027, 0.213], [0.27, 0.135, 0.173, 0.026, 0.214], [0.344, 0.111, 0.151, 0.026, 0.213]], s, 0.1);
-        for (let j = 0; j < 11; j++) {
-          const q = j * 0.016;
-          block3("steel", 0.155 + q, 0.177 - 0.177 * q, 0.214, 8e-3, 0.012, 0.048, s, 0.15);
         }
         loft2("steel", [[0.326, 0.139, 0.152, 0.042, 0.275], [0.407, 0.106, 0.132, 0.029, 0.254], [0.469, 0.08, 0.108, 0.022, 0.223]], s);
         loft2("armor", [[0.329, 0.15, 0.159, 0.033, 0.276], [0.402, 0.121, 0.138, 0.025, 0.253], [0.459, 0.09, 0.113, 0.017, 0.224]], s);
@@ -51342,6 +53219,70 @@ function capital(h, id, far, fan, optic, mast2, bearing) {
           optic(0.47, 0.137, 0.434, s);
         }
         loft2("armor", [[-0.49, 0.111, 0.229, 0.037, 0.154], [-0.401, 0.139, 0.271, 0.051, 0.174], [-0.296, 0.15, 0.218, 0.044, 0.182]], s);
+        if (!far) {
+          loft2("steel", [[-0.198, 0.19, 0.223, 0.031, 0.104], [-0.157, 0.177, 0.204, 0.042, 0.081], [-0.075, 0.129, 0.171, 0.042, 0.065]], s);
+          loft2("glass", [[-0.161, 0.174, 0.204, 0.034, 0.078], [-0.105, 0.149, 0.192, 0.044, 0.067], [-0.081, 0.136, 0.157, 0.038, 0.065]], s);
+          loft2("armor", [[-0.198, 0.211, 0.228, 0.027, 0.1], [-0.146, 0.2, 0.219, 0.047, 0.08], [-0.098, 0.184, 0.202, 0.047, 0.067]], s);
+          block3("steel", -0.095, 0.15, 0.054, 9e-3, 0.046, 6e-3, s, 0.15);
+          block3("light", -0.094, 0.179, 0.084, 9e-3, 6e-3, 0.025, s);
+          loft2("armor", [[-0.195, 0.202, 0.22, 0.016, 0.051], [-0.132, 0.154, 0.203, 0.022, 0.018], [-0.07, 0.13, 0.16, 0.011, 8e-3]], s);
+          loft2("steel", [[-0.567, 0.098, 0.166, 0.043, 0.089], [-0.5, 0.153, 0.236, 0.062, 0.091], [-0.442, 0.216, 0.242, 0.033, 0.108]], s);
+          loft2("armor", [[-0.549, 0.131, 0.19, 0.037, 0.085], [-0.498, 0.179, 0.247, 0.056, 0.089], [-0.455, 0.21, 0.25, 0.04, 0.097]], s);
+          grille2(-0.486, 0.248, 0.094, 0.058, 0.084, s);
+          loft2("steel", [[-0.472, 0.191, 0.233, 0.01, 0.13], [-0.365, 0.218, 0.246, 0.014, 0.124], [-0.231, 0.214, 0.241, 0.012, 0.147], [-0.157, 0.178, 0.204, 8e-3, 0.132]], s);
+          for (let i = 0; i < 4; i++) block3("steel", -0.351 + i * 0.049, 0.221, 0.143, 0.017, 0.019, 0.033, s);
+        }
+        loft2("steel", [
+          [-0.591, 0.019, 0.092, 0.012, 0.368],
+          [-0.503, -0.032, 0.167, 0.066, 0.332],
+          [-0.422, 0.021, 0.18, 0.071, 0.303],
+          [-0.328, 0.067, 0.144, 0.027, 0.249]
+        ], s);
+        loft2("armor", [
+          [-0.579, 0.064, 0.122, 0.013, 0.358],
+          [-0.49, 0.099, 0.204, 0.051, 0.334],
+          [-0.41, 0.122, 0.207, 0.045, 0.304],
+          [-0.334, 0.098, 0.148, 0.014, 0.26]
+        ], s);
+        loft2("steel", [
+          [-0.596, 0.259, 0.28, 5e-3, 0.398],
+          [-0.56, 0.131, 0.3, 9e-3, 0.377],
+          [-0.494, 0.135, 0.233, 0.015, 0.349],
+          [-0.452, 0.163, 0.195, 0.016, 0.33]
+        ], s);
+        if (!far) {
+          loft2("armor", [
+            [-0.588, 0.263, 0.28, 4e-3, 0.402],
+            [-0.555, 0.172, 0.295, 8e-3, 0.383],
+            [-0.49, 0.174, 0.224, 0.013, 0.36],
+            [-0.47, 0.174, 0.198, 0.013, 0.345]
+          ], s);
+          loft2("glass", [
+            [-0.493, 0.183, 0.219, 0.019, 0.246],
+            [-0.432, 0.184, 0.23, 0.035, 0.252],
+            [-0.382, 0.164, 0.213, 0.032, 0.248],
+            [-0.356, 0.158, 0.197, 0.018, 0.233]
+          ], s);
+          loft2("armor", [
+            [-0.502, 0.213, 0.231, 0.013, 0.245],
+            [-0.437, 0.223, 0.248, 0.042, 0.251],
+            [-0.38, 0.21, 0.228, 0.037, 0.248],
+            [-0.35, 0.187, 0.204, 0.017, 0.235]
+          ], s);
+          for (const [x, y, z] of [[-0.456, 0.205, 0.28], [-0.421, 0.204, 0.285], [-0.393, 0.195, 0.282]]) {
+            block3("steel", x, y, z, 6e-3, 0.029, 9e-3, s);
+            block3("light", x + 9e-3, y + 9e-3, z, 9e-3, 5e-3, 7e-3, s);
+          }
+          block3("steel", -0.566, 0.015, 0.218, 0.024, 0.094, 0.139, s, 0.14);
+          block3("recess", -0.581, 0.026, 0.218, 9e-3, 0.073, 0.119, s, 0.08);
+          for (let i = 0; i < 3; i++) block3("trim", -0.586, 0.036 + i * 0.023, 0.218, 9e-3, 4e-3, 0.112, s);
+          loft2("steel", [[0.397, 0.084, 0.161, 8e-3, 0.53], [0.46, 0.074, 0.172, 0.018, 0.528], [0.538, 0.05, 0.113, 8e-3, 0.473]], s);
+          for (const x of [0.407, 0.444]) {
+            disc("recess", x, 0.146, 0.529, 0.013, 0.027, 12, s);
+            disc("trim", x, 0.173, 0.529, 8e-3, 4e-3, 10, s);
+          }
+          loft2("trim", [[0.307, 0.147, 0.152, 3e-3, 0.404], [0.382, 0.198, 0.208, 4e-3, 0.426], [0.483, 0.158, 0.179, 3e-3, 0.447]], s);
+        }
         block3("glass", -0.386, 0.228, 0.217, 0.109, 0.026, 0.012, s);
         optic(-0.083, 0.106, 0.077, s);
         mast2(-0.389, 0.158, 0.211, s);
@@ -51443,6 +53384,51 @@ function capital(h, id, far, fan, optic, mast2, bearing) {
           [0.419, -0.012, 0.066, 0.011, 0.084],
           [0.492, 0.047, 0.067, 8e-3, 0.042]
         ], s, 0.13);
+        loft2("steel", [
+          [0.042, 0.037, 0.074, 0.016, 0.312],
+          [0.116, 0.023, 0.092, 0.079, 0.25],
+          [0.213, 0.038, 0.1, 0.059, 0.202],
+          [0.352, 0.063, 0.085, 0.016, 0.113]
+        ], s, 0.14);
+        loft2("armor", [
+          [0.072, 0.062, 0.084, 0.021, 0.306],
+          [0.146, 0.076, 0.111, 0.066, 0.245],
+          [0.233, 0.081, 0.118, 0.049, 0.192],
+          [0.346, 0.076, 0.098, 0.012, 0.114]
+        ], s, 0.18);
+        if (!far) {
+          loft2("steel", [
+            [0.028, 0.047, 0.069, 6e-3, 0.332],
+            [0.085, 0.052, 0.091, 0.014, 0.317],
+            [0.184, 0.083, 0.112, 7e-3, 0.269]
+          ], s);
+          loft2("armor", [
+            [0.021, 0.054, 0.068, 3e-3, 0.335],
+            [0.07, 0.068, 0.094, 0.01, 0.328],
+            [0.139, 0.084, 0.109, 8e-3, 0.297],
+            [0.212, 0.092, 0.108, 4e-3, 0.256]
+          ], s);
+          loft2("recess", [
+            [0.097, 0.092, 0.099, 9e-3, 0.287],
+            [0.167, 0.101, 0.116, 0.015, 0.243],
+            [0.248, 0.102, 0.118, 6e-3, 0.19]
+          ], s);
+          loft2("trim", [
+            [0.122, 0.099, 0.106, 2e-3, 0.275],
+            [0.166, 0.114, 0.12, 3e-3, 0.246],
+            [0.224, 0.113, 0.121, 2e-3, 0.209]
+          ], s);
+          for (let i = 0; i < 3; i++) {
+            const x = 0.245 + i * 0.065, z = 0.139 - i * 0.028, y = 0.179 - i * 0.014;
+            loft2("steel", [[x, y - 0.052, y, 0.02, z], [x + 0.062, y - 0.061, y - 0.013, 0.017, z - 0.028]], s);
+            loft2("armor", [
+              [x + 4e-3, y - 0.038, y + 5e-3, 0.018, z + 4e-3],
+              [x + 0.018, y - 0.046, y + 4e-3, 0.023, z - 1e-3],
+              [x + 0.059, y - 0.047, y - 9e-3, 0.016, z - 0.021]
+            ], s);
+            disc("trim", x + 0.018, y + 3e-3, z - 2e-3, 4e-3, 4e-3, 6, s);
+          }
+        }
         loft2("steel", [[-0.336, 2e-3, 0.104, 0.032, 0.334], [-0.25, -7e-3, 0.128, 0.123, 0.274], [-0.162, 3e-3, 0.12, 0.107, 0.257], [-0.106, 0.027, 0.118, 0.035, 0.195]], s);
         loft2("armor", [[-0.318, 0.078, 0.134, 0.026, 0.357], [-0.237, 0.096, 0.166, 0.106, 0.269], [-0.186, 0.103, 0.17, 0.106, 0.249], [-0.129, 0.083, 0.163, 0.026, 0.183]], s);
         loft2("steel", [[-0.672, 0.087, 0.106, 9e-3, 0.257], [-0.462, 0.048, 0.133, 0.022, 0.314], [-0.324, 0.032, 0.141, 0.043, 0.345], [-0.122, 0.081, 0.138, 0.021, 0.35]], s);
@@ -51500,6 +53486,23 @@ function capital(h, id, far, fan, optic, mast2, bearing) {
           block3("steel", -0.405 + j * 0.038, 0.185, 0.103, 0.034, 0.018, 0.041, s, 0.16);
           block3("light", -0.124 + j * 0.056, 0.048, 0.225, 0.021, 7e-3, 5e-3, s);
         }
+        loft2("steel", [[-0.284, 0.128, 0.153, 0.019, 0.32], [-0.226, 0.138, 0.175, 0.041, 0.269], [-0.152, 0.137, 0.176, 0.031, 0.223]], s);
+        loft2("armor", [[-0.271, 0.14, 0.159, 0.014, 0.314], [-0.216, 0.152, 0.18, 0.032, 0.262], [-0.155, 0.155, 0.18, 0.026, 0.218]], s);
+        loft2("trim", [[-0.25, 0.163, 0.171, 4e-3, 0.312], [-0.196, 0.171, 0.18, 4e-3, 0.269]], s);
+        disc("steel", -0.191, 0.172, 0.246, 0.012, 0.011, 10, s);
+        disc("recess", -0.458, 0.052, 0.389, 0.079, 0.011, n, s, true);
+        disc("steel", -0.466, 0.052, 0.389, 0.035, 0.012, 16, s, true);
+        disc("heat", -0.47, 0.052, 0.389, 0.026, 5e-3, 16, s, true);
+        for (let i = 0; i < 12; i++) {
+          const petal = (x, r, w) => [[-w, r - 6e-3], [-w, r], [0, r + 4e-3], [w, r], [w, r - 6e-3], [0, r - 2e-3]].map(([d, k]) => {
+            const a = i * Math.PI / 6 + d;
+            return [x, 0.052 + k * Math.sin(a) / 0.82, 0.389 + k * Math.cos(a)];
+          });
+          shell3("steel", [petal(-0.383, 0.096, 0.247), petal(-0.424, 0.085, 0.245), petal(-0.472, 0.089, 0.219)], s);
+        }
+        loft2("steel", [[-0.411, 0.142, 0.161, 0.011, 0.431], [-0.305, 0.161, 0.187, 0.014, 0.446], [-0.251, 0.144, 0.177, 0.012, 0.465]], s);
+        loft2("armor", [[-0.396, 0.149, 0.166, 7e-3, 0.431], [-0.308, 0.168, 0.192, 0.012, 0.445], [-0.278, 0.165, 0.182, 9e-3, 0.456]], s);
+        block3("brass", -0.327, 0.18, 0.444, 0.012, 0.014, 0.024, s);
         block3("steel", -0.232, 0.156, 0.453, 0.098, 0.014, 0.014, s, 0.2);
         block3("steel", -0.232, 0.186, 0.389, 0.094, 0.013, 0.072, s, 0.2);
         grille2(-0.232, 0.199, 0.389, 0.072, 0.058, s);
@@ -51827,6 +53830,23 @@ function crawler(h, id, far, plate, visor, lens2, stack) {
         plate("team", s, [176, 57, 218, 64, 285], [211, 58, 220, 64, 301]);
         h.disc("steel", 0.304, 0.028, 0.337, 0.093, 0.244, far ? 10 : 24, s);
         h.disc("trim", 0.304, 0.272, 0.337, 0.056, 0.011, far ? 10 : 24, s);
+        h.disc("steel", 0.309, 0.235, 0.344, 0.074, 0.066, far ? 10 : 28, s);
+        h.disc("recess", 0.309, 0.301, 0.344, 0.058, 9e-3, far ? 10 : 28, s);
+        h.disc("armor", 0.309, 0.31, 0.344, 0.039, 0.011, far ? 10 : 24, s);
+        plate("steel", s, [105, 72, 129, 28, 277], [214, 42, 107, 29, 347], [335, 37, 117, 23, 393]);
+        plate("armor", s, [-318, 269, 351, 19, 123], [-217, 353, 428, 34, 153], [-153, 373, 459, 32, 174], [-29, 368, 450, 27, 171], [89, 323, 408, 18, 126]);
+        if (!far) {
+          for (let i = 0; i < 6; i++) {
+            const a = i * Math.PI / 3;
+            h.disc("trim", 0.309 + 0.048 * Math.cos(a), 0.31, 0.344 + 0.048 * Math.sin(a), 5e-3, 8e-3, 6, s);
+          }
+          for (const z of [0.164, 0.182]) h.disc("steel", -0.205, 0.418, z, 0.01, 0.216, 10, s, true);
+          for (const x of [-0.182, -0.043]) h.block("steel", x, 0.414, 0.171, 0.023, 0.049, 0.046, s, 0.14);
+          for (let i = 0; i < 4; i++) {
+            const x = 422 + i * 39, z = 295 - i * 9;
+            plate("steel", s, [x, 16 - i * 18, 55 - i * 16, 14, z], [x + 15, 32 - i * 18, 84 - i * 16, 13, z], [x + 26, 16 - i * 18, 47 - i * 16, 11, z]);
+          }
+        }
         plate("armor", s, [276, 196, 264, 64, 341], [379, 171, 321, 82, 381], [473, 181, 294, 59, 415], [578, 141, 219, 31, 422], [693, 89, 101, 8, 372]);
         plate("steel", s, [296, 27, 127, 69, 335], [427, -42, 61, 48, 294], [567, -71, -19, 27, 268], [626, -35, -26, 9, 289]);
         plate("armor", s, [337, 1, 99, 68, 328], [408, -62, 63, 57, 292], [507, -91, -14, 39, 255], [618, -69, -19, 19, 272], [682, -14, -4, 7, 303]);
@@ -51937,11 +53957,12 @@ var walkers = {
     [-0.068, 0.364, 0.211, 0.168, 0.269, 0.489, 0.097],
     [0.264, 0.328, 0.85, 0.132, 0.212, 0.353, 0.086]
   ] },
-  // Ten load-bearing legs in closely spaced parallel pairs.
+  // Six radial legs. Splay the end pairs past the hangar corners,
+  // leaving a clear path for the central pair during the stride.
   broodmother: { clearance: 0.219, stations: [
-    [-0.281, 0.399, -0.65, 0.097, 0.164, 0.329, 0.077],
-    [0.012, 0.449, 0.039, 0.125, 0.211, 0.377, 0.085],
-    [0.284, 0.397, 0.675, 0.094, 0.165, 0.321, 0.079]
+    [-0.281, 0.399, -0.787, 0.119, 0.237, 0.423, 0.077],
+    [0.012, 0.449, 0.039, 0.149, 0.255, 0.367, 0.085],
+    [0.284, 0.397, 0.799, 0.137, 0.264, 0.429, 0.079]
   ] },
   // The mid-hip pair straddles the main gun bearing, clear of the radiators.
   arachne: { clearance: 0.306, stations: [
@@ -53085,6 +55106,7 @@ function buildHull(kind, seed, far, system = "", variant = "", services = "", we
   else if (!articulated && walker) buildWalkerHull(variant, drive === "spider", system, far, tools);
   else if (!articulated) platform(variant, drive, far, tools);
   if (variant === "carriage" || variant === "longarm" || variant === "siegeplat") artilleryDeck(tools, variant, far);
+  if (!flight) fleetFittings(tools, variant, far);
   if (!flight && !system) {
     const relay = /sensor|uplink|jammer|target|stealth|link/.test(services);
     const field = /shield|dome|aegis|deflector/i.test(services);
@@ -53552,6 +55574,19 @@ function runningGear(drive, seed, far, variant = "", longitudinalScale = 1) {
         link(p, hip, knee, w * 0.82, w * 0.87, "recess");
         const broad = swarm2 ? 1.673 : battering ? 1.827 : tower ? 1.397 : fork ? 1.495 : 1.225;
         gaiter(p, upper(0.064, 0.022), upper(0.964, 0.022), w * broad, w * 1.16, "armor");
+        if (crab) {
+          const crown = rise + 0.022 + w * 0.55;
+          part(p, cyl, "steel", 0, crown, s * kneeSpan, w * 0.518, w * 0.48, w * 0.518);
+          part(p, cyl, "recess", 0, crown + w * 0.25, s * kneeSpan, w * 0.39, w * 0.061, w * 0.39);
+          part(p, cyl, "armor", 0, crown + w * 0.31, s * kneeSpan, w * 0.25, w * 0.074, w * 0.25);
+          if (!far) for (const dir of [-1, 1]) {
+            const rod = (t) => upper(t, w * 0.64 + 0.019, w * 0.36 * dir);
+            link(p, rod(0.12), rod(0.56), w * 0.135, w * 0.135, "steel", true);
+            link(p, rod(0.54), rod(0.88), w * 0.083, w * 0.083, "trim", true);
+            link(p, rod(0.46), rod(0.53), w * 0.153, w * 0.153, "recess", true);
+            link(p, rod(0.88), upper(0.99, w * 0.44, w * 0.3 * dir), w * 0.13, w * 0.13, "steel", true);
+          }
+        }
         if (tower || swarm2 || battering) {
           gaiter(p, upper(0.124, w * 0.51), upper(0.845, w * 0.696), w * (swarm2 ? 1.576 : 1.87), w * 0.653, "armor");
           link(p, upper(0.272, w * 0.841), upper(0.436, w * 0.86), w * 0.799, w * 0.077, "team");
@@ -53591,6 +55626,15 @@ function runningGear(drive, seed, far, variant = "", longitudinalScale = 1) {
             link(p, upper(0.126, w * 0.433, dx), upper(0.819, w * 0.417, dx), 0.011, 0.011, "trim", true);
             link(p, upper(0.148, w * 0.427, dx), upper(0.483, w * 0.418, dx), 0.016, 0.016, "steel", true);
           }
+        }
+        if (swarm2 && !far) {
+          shield(p, "recess", [panel(0.712, 0.414, 0.688, 0.249), panel(0.315, 0.471, 0.897, 0.366), panel(0.128, 0.49, 0.913, 0.444)], s);
+          link(p, lower(0.236, w * 0.91), lower(0.629, w * 0.766), w * 0.109, w * 0.125, "trim", true);
+          link(p, lower(0.142, w * 0.929), lower(0.341, w * 0.874), w * 0.203, w * 0.203, "steel", true);
+          for (const [u, d] of [[0.34, 0.857], [0.608, 0.767]]) {
+            link(p, lower(u, w * d, -w * 0.295), lower(u, w * d, w * 0.295), w * 0.112, w * 0.128, "steel");
+          }
+          link(p, upper(0.377, w * 0.995), upper(0.728, w * 1.043), w * 0.381, w * 0.093, "steel");
         }
         if (fork) {
           const hook = [0.265, 0.099, s * (reach - 0.049)];
@@ -54216,7 +56260,28 @@ function station(system, width, paired, far, auxiliary = 0, kind = "", category 
     shaft("armor", x, axis, side * (z + 0.028), r * 0.806, 0.023);
     shaft("steel", x, axis, side * (z + 0.043), r * 0.49, 0.022, "z", 8);
     if (far) return;
+    const outer = side * (z + 0.029);
+    for (const turn of [0, Math.PI]) {
+      const lip = new LatheGeometry([
+        new Vector2(0.83 * r, -9e-3),
+        new Vector2(r, -9e-3),
+        new Vector2(r, 4e-3),
+        new Vector2(0.941 * r, 0.016),
+        new Vector2(0.836 * r, 0.016),
+        new Vector2(0.83 * r, -9e-3)
+      ], 16, turn + 0.124, Math.PI - 0.248).rotateX(side * Math.PI / 2);
+      piece(lip, "steel", x, axis, outer);
+    }
     shaft("trim", x, axis, side * (z + 0.057), r * 0.275, 0.011, "z", 6);
+    shaft("recess", x, axis, side * (z + 0.063), r * 0.16, 4e-3, "z", 6);
+    shaft("steel", x - r * 0.932, axis - r * 0.657, outer, r * 0.224, 0.024, "z", 10);
+    shaft("trim", x - r * 0.932, axis - r * 0.657, side * (z + 0.044), r * 0.127, 0.018, "z", 6);
+    hose2([
+      [x - r * 0.932, axis - r * 0.657, side * (z + 0.044)],
+      [x - r * 0.974, axis - r * 0.438, side * (z + 0.056)],
+      [x - r * 0.781, axis - r * 0.208, side * (z + 0.059)],
+      [x - r * 0.446, axis - r * 0.117, side * (z + 0.041)]
+    ], r * 0.067);
     for (let j = 0; j < 8; j++) {
       const a = Math.PI * j / 4;
       shaft("trim", x + Math.cos(a) * r * 0.654, axis + Math.sin(a) * r * 0.654, side * (z + 0.043), r * 0.068, 0.012, "z", 6);
@@ -55032,6 +57097,7 @@ function buildFoundryUnit(design, team, far, shadow) {
         contact.position.set(0.285 * Math.sin(a), 0.142, 0.285 * Math.cos(a));
         crown.add(contact);
       }
+      if (!far) inductionShield(crown, false);
       yaw.position.y = 0.369 * H;
       bake("bearing" + index, crown, yaw, scale, scale, scale);
       const tip = new Object3D();
@@ -55047,7 +57113,8 @@ function buildFoundryUnit(design, team, far, shadow) {
       bake("bearing" + index, station(profile, gap * 2, false, far, 0, mod.id, mod.category, axis, giant, 0, false, ch.id), yaw, scale, scale, scale);
       pitch.position.set(0.082 * scale, axis * scale, 0);
     } else if (train2) {
-      yaw.position.set(offsets[sockets[index]].x, 0.256 * H - 0.09 * scale, 0);
+      const car = sockets[index], seat = offsets[car];
+      yaw.position.set(seat.x, trainDeck(car) * W - 0.09 * scale, seat.y);
       bake("bearing" + index, station(profile, gap * 2, false, far, 0, mod.id, mod.category, axis, giant, 0, false, ch.id), yaw, scale, scale, scale);
       pitch.position.set(0, axis * scale, 0);
     } else if (store) {
@@ -55114,6 +57181,7 @@ function buildFoundryUnit(design, team, far, shadow) {
       }
       for (const y of [0.42, 0.915, 0.97]) drum4("trim", y, 0.146, 0.033);
       drum4("steel", 1, 0.104, 0.062);
+      if (!far) inductionShield(tower, true);
       drum4("light", 1.05, 0.047, 0.04);
       bake(index + "receiver", tower, yaw, scale, scale, scale);
       const tip = new Object3D();
