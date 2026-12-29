@@ -10,6 +10,17 @@ export function runningGear(drive: string, seed: number, far: boolean, variant =
   const root = new T.Group();
   const cube = new T.BoxGeometry();
   const cyl = new T.CylinderGeometry(1, 1, 1, far ? 8 : 20);
+  // Forged shoes on the capital chassis. The stepped grouser and two
+  // replaceable pads share one animated link, including on the return arc.
+  const heavy=!far && (drive==='megatracks'||variant==='colossus'||variant==='bastion');
+  const shoe=heavy ? new T.ExtrudeGeometry(new T.Shape([
+    [-.46,-.19],[-.38,-.34],[-.17,-.34],[-.12,-.50],[.12,-.50],
+    [.19,-.34],[.4,-.34],[.46,-.15],[.41,.29],[-.37,.29],
+  ].map(([x,y])=>new T.Vector2(x,y))),{depth:1,bevelEnabled:false}).translate(0,0,-.5) : cube;
+  const boss=heavy ? new T.CylinderGeometry(1,1,1,8) : cyl;
+  const rim=heavy ? new T.LatheGeometry([
+    [.62,0],[.64,.35],[.72,.61],[.79,.62],[.85,.27],[.85,-.04],
+  ].map(([x,y])=>new T.Vector2(x,y)),24) : cyl;
   let motion:Drive|undefined
   // Radius zero tags the sprung frame. A nonzero span blends each arm
   // from full load at its inboard pivot to the fixed outboard knuckle.
@@ -759,7 +770,16 @@ export function runningGear(drive: string, seed: number, far: boolean, variant =
         if(far)continue
         pin(suspension,x,y,z+s*(width*.698+.013),r*.61,.012,'recess')
         pin(suspension,x,y,z+s*(width*.698+.022),r*.315,.014,'trim')
-        for(let j=0;j<6;j++){
+        if(heavy){
+          const outer=z+s*(width*.698+.008)
+          part(suspension,rim,'steel',x,y,outer,r,.016,r).rotation.x=s*Math.PI/2
+          pin(suspension,x,y,outer+s*.022,r*.205,.006,'steel')
+          pin(suspension,x,y,outer+s*.026,r*.092,.004,'recess')
+          for(let j=0;j<8;j++){
+            const a=j*Math.PI/4, u=Math.cos(a), v=Math.sin(a)
+            part(suspension,boss,'trim',x+.468*r*u,y+.468*r*v,outer+s*.013,.0037,.006,.0037).rotation.x=Math.PI/2
+          }
+        }else for(let j=0;j<6;j++){
           const a=j*Math.PI/3
           part(suspension,cube,'steel',x+.48*r*Math.cos(a),y+.48*r*Math.sin(a),z+s*(width*.698+.02),.017,.007,.009).rotation.z=a
         }
@@ -774,6 +794,14 @@ export function runningGear(drive: string, seed: number, far: boolean, variant =
         pin(suspension,x,h,z+s*(width*.725+.013),rad*.37,.019,'steel')
         pin(suspension,x,h,z+s*(width*.725+.024),rad*.29,.008,'trim')
         pin(suspension,x,h,z+s*(width*.725+.029),rad*.19,.006,'recess')
+        if(heavy){
+          part(suspension,rim,'armor',x,h,z+s*(width*.725+.005),rad,.017,rad).rotation.x=s*Math.PI/2
+          for(let i=0;i<9;i++){
+            const angle=(i+.5)*Math.PI*2/9
+            part(suspension,boss,'steel',x+Math.cos(angle)*rad*.48,h+Math.sin(angle)*rad*.48,
+              z+s*(width*.725+.012),.0045,.012,.0045).rotation.x=Math.PI/2
+          }
+        }
         for(let i=0;i<9;i++){
           const a=i*Math.PI*2/9,u=Math.cos(a),v=Math.sin(a)
           part(suspension,cube,'steel',x+u*rad,h+v*rad,z,.015,.017,width*1.49).rotation.z=a
@@ -791,8 +819,18 @@ export function runningGear(drive: string, seed: number, far: boolean, variant =
         part(suspension,cube,'rubber',mid+x,y,z,pitch*1.09,.019,width*1.77).rotation.z=angle
         if(far)continue
         motion=[mid,half,-d,z]
-        part(suspension,cube,i===0?'armor':'steel',mid+x,y,z,pitch*.79,.029,width*1.89).rotation.z=angle
-        part(suspension,cube,'trim',mid+x,y,z+s*width*.953,.011,.011,.005).rotation.z=angle
+        part(suspension,shoe,i===0?'armor':'steel',mid+x,y,z,pitch*(heavy?1:.79),.029,width*1.89).rotation.z=angle
+        if(heavy){
+          const u=Math.cos(angle),v=Math.sin(angle)
+          // Two contact pads either side of the guide gap, and the
+          // recessed end connector that carries the hinge pin.
+          for(const side of [-1,1])
+            part(suspension,cube,'rubber',mid+x+v*.009,y-u*.009,z+side*width*.45,
+              pitch*.67,.009,width*.61).rotation.z=angle
+          const cx=mid+x+u*pitch*.31, cy=y+v*pitch*.31
+          part(suspension,boss,'armor',cx,cy,z+s*width*.94,.009,.014,.009).rotation.x=Math.PI/2
+          part(suspension,boss,'trim',cx,cy,z+s*(width*.94+.008),.0048,.004,.0048).rotation.x=Math.PI/2
+        }else part(suspension,cube,'trim',mid+x,y,z+s*width*.953,.011,.011,.005).rotation.z=angle
         motion=undefined
       }
     }
