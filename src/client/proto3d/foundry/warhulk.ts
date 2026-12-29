@@ -1,131 +1,131 @@
 import type {Tooling} from './platforms.ts'
-import type {Frame,Point} from './hulls.ts'
+import type {Point} from './hulls.ts'
+import {trucks} from './chassis.ts'
 
-// Warhulk. The forward armor is a V in plan, with the two track noses tucked
-// under its chines. The return runs stay exposed below the removable skirts.
+// Warhulk. An open trough under the gun separates the two windbreaks on
+// the prow. Each cheek folds over one of the forward track assemblies.
 export function warhulk({loft,shell,disc,block,grille}:Tooling,far:boolean){
-  loft('steel',[[-.506,.004,.148,.372],[-.376,-.041,.192,.442],[.146,-.036,.202,.451],[.401,-.049,.132,.292],[.576,-.074,.014,.078],[.645,-.079,-.042,.004]])
-  loft('armor',[[-.494,.128,.191,.332],[-.342,.121,.222,.387],[.125,.137,.227,.378],[.263,.113,.199,.296],[.486,.023,.086,.151],[.651,-.068,-.024,.005]])
-  // The centerline channel has a hood at the high end and louvers stepped
-  // into a sump at the prow. It follows the pitch change in the foredeck.
-  loft('recess',[[.205,.196,.216,.088],[.348,.135,.172,.07],[.48,.069,.104,.047],[.546,.023,.061,.031]])
-  loft('steel',[[.188,.212,.231,.083],[.234,.198,.218,.078],[.273,.186,.208,.07]])
-  loft('armor',[[.336,.164,.184,.068],[.423,.116,.136,.053]])
+  loft('steel',[[-.514,.034,.141,.193],[-.402,-.034,.171,.374],[.153,-.044,.165,.431],[.33,-.068,.071,.278],[.422,-.083,.013,.216]])
+  loft('armor',[[-.501,.097,.188,.175],[-.346,.114,.214,.323],[.114,.105,.216,.392],[.266,.023,.125,.291]])
+  // Recessed recoil channel and blast louvers. The sloping floor terminates
+  // well before the tips of the blades, leaving a V cutout in plan.
+  loft('recess',[[.119,.159,.222,.086],[.184,.107,.191,.093],[.342,.029,.097,.124],[.429,-.061,.024,.137]])
+  grille(-.402,.209,0,.137,.202,1)
   if(!far){
-    for(let i=0;i<5;i++){
-      const x=.279+.011*i,y=.204-.004*i
-      loft('steel',[[x,y-.008,y+.003,.061],[x+.006,y-.009,y+.002,.061]])
+    for(let i=0;i<11;i++){
+      const x=.188+i*.014,y=.195-.0084*i
+      loft('steel',[[x,y-.014,y+.007,.078],[x+.008,y-.012,y,.078]],1,0)
     }
-    for(let i=0;i<7;i++){
-      const x=.43+.015*i,y=.135-.009*i
-      loft('steel',[[x,y-.007,y+.003,.048-.003*i],[x+.008,y-.011,y,.048-.003*i]])
-    }
+    block('steel',-.455,.172,0,.089,.05,.149,1,.23)
+    disc('recess',-.459,.216,0,.039,.01,24)
+    disc('steel',-.459,.225,0,.031,.007,24)
   }
   for(const s of [-1,1]){
-    // One trapezoidal cassette per track shoe group, with a common dark
-    // subframe. The outer faces slope outwards toward the road wheels.
-    function skirts(start:number,end:number,z:number,top:number,count:number){
-      const span=(end-start)/count
-      loft('steel',[[start,.012,top-.044,.122,z-.146],[start+.025,-.023,top-.015,.129,z-.14],[end-.021,-.023,top-.015,.129,z-.14],[end,.014,top-.044,.122,z-.146]],s)
-      for(let j=0;j<count;j++){
-        const a=start+j*span+.003, b=a+span-.006
-        const low=j===0||j===count-1?-.043:-.074
-        const row=(x:number,edge:number):Point[]=>[
-          [x,low+edge,z-.045],[x,top-.034-edge,z-.108],[x,top-edge,z-.091],
-          [x,top-edge,z-.071],[x,top-.027-edge,z-.046],[x,.014,z-.002-edge],
-          [x,low+.011+edge,z-edge],[x,low+edge,z-.009-edge]]
-        shell('armor',[row(a,.007),row(a+.009,0),row(b-.009,0),row(b,.007)],s)
+    // Rolling shoulder plates descend in two tiers. The track packs each
+    // have their own forward kick and trailing lip, exposing the pivots.
+    for(const [a,b,span,,h] of trucks.goliath){
+      const z=span+.128
+      const nose=a>0
+      const fall=(x:number)=>nose?Math.max(0,x-.253)*.436:0
+      loft('steel',[[a-.005,.026,h-.073,.107,span],[a+.039,.003,h-.027,.118,span],[b-.064,.008,h-.037-fall(b-.064),.096,span],[b,.012,h-.029-fall(b),.072,span]],s)
+      // Each skirt is wider across the bottom. A second shorter overlay
+      // covers the mounting bolts and casts a shadow over the lower leaf.
+      const lower=(x:number,inset:number):Point[]=>{
+        const top=h-.054-fall(x)*.45
+        const bottom=-.064+inset*.68
+        const outside=z-.011-inset
+        return [[x,bottom,outside-.026],[x,top-.018,outside-.081],
+          [x,top,outside-.065],[x,top-.011,outside-.047],
+          [x,bottom+.018,outside],[x,bottom,outside-.009]]
+      }
+      const upper=(x:number,inset:number):Point[]=>{
+        const top=h-fall(x), edge=z-inset
+        return [[x,top-.059,span-.148],[x,top-.014,span-.13],[x,top,span-.081],
+          [x,top-.019,edge-.076],[x,top-.046,edge-.037],
+          [x,top-.111,edge],[x,top-.121,edge-.007],[x,top-.117,edge-.033]]
+      }
+      shell('armor',[lower(a+.016,.039),lower(a+.051,0),lower(b-.05,0),lower(b-.012,.042)],s)
+      const joint=a+(b-a)*.55
+      for(const [u,v] of [[a-.018,joint-.003],[joint+.003,b+.004]]){
+        const edge=u<a?.028:.004,tip=v>b?.034:.004
+        shell('armor',[upper(u,edge),upper(u+.022,.001),upper(v-.023,0),upper(v,tip)],s)
         if(far)continue
-        for(const x of [a+.021,b-.021]){
-          disc('steel',x-.012,top-.003,z-.081,.009,.024,8,s,true)
-          block('steel',x,low+.021,z-.001,.018,.015,.006,s,.19)
+        for(const x of [u+.03,v-.035]){
+          const y=h-fall(x)
+          disc('steel',x-.013,y-.012,z-.12,.009,.027,10,s,true)
+          block('steel',x,y-.103,z-.009,.013,.018,.008,s,.18)
         }
-        block('steel',(a+b)/2,low+.007,z-.003,span-.027,.007,.009,s)
+        // The top seam follows the drop toward the bow, not world Y.
+        loft('steel',[[u+.019,h-fall(u+.019)-.016,h-fall(u+.019)-.008,.009,span+.006],
+          [v-.02,h-fall(v-.02)-.016,h-fall(v-.02)-.008,.009,span+.006]],s,0)
       }
-    }
-    skirts(-.495,-.093,.585,.147,4)
-    skirts(.018,.437,.558,.128,4)
-    // Faceted return roller caps wrap forward and down over each track.
-    loft('armor',[[.318,.082,.142,.115,.407],[.433,.036,.093,.126,.413],[.507,-.022,.033,.096,.414],[.528,-.061,-.037,.078,.414]],s)
-    loft('steel',[[.428,.031,.098,.032,.406],[.509,-.036,.031,.029,.409],[.532,-.064,-.033,.019,.412]],s)
-    loft('armor',[[-.53,-.02,.105,.065,.443],[-.457,.018,.184,.112,.435],[-.226,.045,.195,.104,.43],[.07,.052,.173,.092,.414]],s)
-    // An upper armored rail floats clear of the belt. Individual removable
-    // side bins follow the chassis shoulder, with access to the center joint.
-    loft('steel',[[-.491,.142,.216,.067,.423],[-.346,.118,.227,.104,.422],[-.039,.072,.231,.092,.431],[.226,.116,.202,.096,.372]],s)
-    for(const x of [-.426,-.303,-.18,-.057,.066]){
-      block('armor',x,.151,.431,.117,.084,.162,s,.21)
-      block('recess',x,.166,.511,.101,.05,.009,s,.18)
       if(!far){
-        block('steel',x,.232,.443,.094,.009,.082,s,.22)
-        for(const d of [-1,1])block('steel',x+.037*d,.18,.521,.012,.018,.008,s)
+        for(const x of [a+.065,b-.068]){
+          block('steel',x,-.059,z-.018,.022,.024,.008,s,.16)
+          block('trim',x,-.055,z-.011,.009,.008,.003,s)
+        }
+        disc('steel',a-.027,.081,span-.049,.031,.101,12,s,true)
+        disc('trim',a-.029,.081,span-.049,.014,.011,10,s,true)
       }
     }
-    block('armor',-.092,.084,.495,.277,.134,.084,s,.24)
-    block('steel',-.092,.102,.537,.221,.101,.008,s,.12)
-    for(let i=-1;i<=1;i++){
-      const x=-.092+i*.041
-      loft('team',[[x-.023,.117,.119,.003,.542],[x-.005,.117,.189,.003,.542],[x+.006,.117,.189,.003,.542],[x+.024,.187,.189,.003,.542]],s,0)
+    // Forward tine. Each station describes the upper crease and its inboard
+    // and outboard margins. A thin hardened nose cap extends beyond the keel.
+    const wedge=(x:number,bottom:number,y:number,l:number,c:number,r:number):Point[]=>{
+      const t=y-bottom
+      return [[x,bottom,l+.006],[x,bottom+.016,l],[x,y-t*.36,l],[x,y-.004,c-.014],
+        [x,y,c],[x,y-t*.21,r-.021],[x,y-t*.43,r],[x,bottom+.014,r],[x,bottom,r-.017]]
     }
-    // A narrow stepped cheek on either side of the turret introduces the
-    // taper. The headlamp and intake sit behind the outer lip of the blade.
-    loft('steel',[[.056,.124,.197,.132,.309],[.17,.109,.221,.162,.332],[.288,.066,.182,.145,.276],[.444,.009,.108,.099,.184],[.633,-.054,-.018,.015,.025]],s)
-    loft('armor',[[.071,.172,.229,.073,.27],[.197,.164,.239,.112,.264],[.347,.113,.181,.097,.191],[.507,.011,.088,.055,.121],[.639,-.047,-.017,.008,.016]],s)
-    loft('armor',[[.191,.177,.224,.062,.121],[.324,.143,.186,.067,.134],[.502,.059,.104,.034,.081],[.638,-.033,-.006,.005,.011]],s)
-    loft('recess',[[.201,.108,.198,.066,.431],[.337,.069,.156,.064,.337],[.529,-.008,.038,.026,.158]],s)
-    // Split spaced armor follows the diagonal at the prow. The outer lip
-    // kicks down over each gap, leaving thin sections of the intake exposed.
-    const rim=(x:number,dy:number):Frame=>{
-      const t=(x-.179)/.456
-      const y=.227-.148*t-.109*t*t
-      return [x,y-.061+.037*t+dy,y+dy,.084-.079*t,.437-.422*t]
-    }
-    for(const [a,b] of [[.179,.282],[.287,.356],[.402,.471],[.503,.584],[.588,.633]]){
-      loft('armor',[rim(a,-.006),rim(a+.009,0),rim(b-.009,0),rim(b,-.006)],s,.18)
-      if(!far&&a<.5){
-        const [x,,y,,z]=rim(a+.017,0)
-        disc('steel',x,y-.006,z!, .006,.01,6,s)
-      }
-    }
-    block('steel',.481,.041,.151,.04,.041,.091,s,.23)
-    block('glass',.499,.049,.151,.009,.025,.068,s)
-    for(const d of [-1,1])block('light',.504,.054,.151+.016*d,.009,.015,.022,s)
+    shell('steel',[wedge(.091,.021,.216,.072,.222,.431),wedge(.283,-.014,.189,.075,.211,.43),
+      wedge(.462,-.069,.109,.111,.222,.383),wedge(.569,-.083,.031,.154,.224,.304),wedge(.64,-.086,-.042,.205,.224,.245)],s)
+    shell('armor',[wedge(.046,.152,.229,.094,.217,.343),wedge(.209,.138,.232,.068,.192,.408),
+      wedge(.311,.105,.202,.069,.199,.421),wedge(.425,.059,.149,.078,.208,.368)],s)
+    shell('armor',[wedge(.429,.055,.147,.079,.208,.366),wedge(.536,-.023,.077,.132,.223,.318),
+      wedge(.616,-.059,-.004,.171,.22,.266),wedge(.657,-.072,-.032,.208,.224,.239)],s)
+    loft('steel',[[.576,-.081,-.04,.083,.224],[.651,-.083,-.05,.024,.223],[.666,-.074,-.064,.011,.225]],s)
+    // Back-swept shoulder and inlaid team band flank the prow's raised ridge.
+    loft('armor',[[.042,.149,.208,.059,.398],[.152,.163,.225,.083,.394],
+      [.211,.146,.222,.076,.39],[.327,.102,.177,.043,.397],[.389,.092,.137,.012,.368]],s)
+    loft('team',[[.261,.179,.225,.007,.19],[.287,.164,.21,.069,.26],[.348,.139,.18,.052,.365],[.362,.138,.161,.018,.396]],s,0)
+    loft('armor',[[-.23,.131,.219,.053,.395],[-.179,.136,.231,.111,.372],[.043,.143,.226,.106,.368],[.14,.159,.202,.061,.347]],s)
+    loft('steel',[[.152,.13,.206,.014,.083],[.285,.116,.187,.018,.081],[.459,.037,.097,.009,.109],[.613,-.039,-.017,.004,.176]],s)
     if(!far){
-      for(let i=0;i<4;i++){
-        const x=.359+i*.011
-        loft('steel',[rim(x,-.014),rim(x+.005,-.014)],s,0)
+      // Ports, inspection panels, tie-down eyes and recessed optical slit.
+      loft('steel',[[.166,.21,.239,.061,.278],[.227,.21,.244,.059,.282],[.265,.184,.217,.043,.291]],s)
+      block('glass',.255,.202,.289,.012,.017,.058,s)
+      disc('steel',.495,.088,.227,.021,.015,20,s)
+      disc('recess',.495,.101,.227,.015,.005,16,s)
+      disc('armor',.495,.106,.227,.01,.004,12,s)
+      for(const x of [-.126,.012]){
+        block('steel',x,.217,.401,.122,.015,.082,s,.24)
+        block('armor',x,.231,.401,.113,.007,.073,s,.24)
+        for(const d of [-1,1])block('steel',x+.044*d,.229,.419,.013,.014,.033,s)
       }
-      // Observation hoods and service hatches on the flanking decks.
-      disc('steel',.163,.228,.243,.048,.014,24,s)
-      disc('recess',.163,.242,.243,.041,.004,24,s)
-      disc('armor',.163,.246,.243,.036,.006,16,s)
-      block('steel',.128,.247,.243,.012,.01,.049,s)
-      block('steel',.252,.187,.304,.105,.046,.071,s,.26)
-      block('glass',.304,.197,.304,.01,.025,.049,s)
-      block('armor',.264,.228,.304,.102,.013,.077,s,.21)
-      grille(-.219,.224,.272,.084,.096,s)
     }
-    // Two canted radiator banks, each in its own armored cassette with a
-    // center divider, top rim, angled cooling fins and transverse hinge.
-    loft('armor',[[-.519,.124,.292,.094,.181],[-.461,.151,.349,.139,.181],[-.421,.157,.349,.142,.181],[-.275,.181,.222,.137,.181]],s)
-    loft('recess',[[-.432,.315,.354,.111,.181],[-.289,.19,.232,.111,.181]],s)
+    // Lean both radiator stacks out over the aft tracks. Each cassette has
+    // a hollow front lip and a full-height bank of canted, vertical fins.
+    const bank=(x:number,y:number,z:number,r:number,depth:number):Point[]=>[
+      [x-depth,y,z+r-.018],[x-depth+.016,y,z+r],[x-.016,y,z+r],[x,y,z+r-.016],
+      [x,y,z-r+.016],[x-.016,y,z-r],[x-depth+.016,y,z-r],[x-depth,y,z-r+.018]]
+    shell('armor',[bank(-.268,.148,.351,.14,.243),bank(-.276,.242,.364,.148,.257),
+      bank(-.365,.401,.394,.131,.171),bank(-.381,.421,.394,.113,.136)],s)
+    loft('recess',[[-.363,.342,.406,.108,.39],[-.27,.188,.25,.121,.366]],s)
     for(const d of [-1,1]){
-      const z=.181+.119*d
-      loft('steel',[[-.446,.31,.365,.012,z],[-.283,.194,.237,.013,z]],s)
+      loft('steel',[[-.378,.381,.419,.014,.393+d*.117],[-.259,.215,.256,.014,.363+d*.129]],s)
     }
+    block('steel',-.364,.399,.39,.031,.019,.217,s,.22)
+    block('steel',-.264,.23,.365,.034,.026,.237,s,.24)
     if(!far){
-      for(let j=0;j<11;j++){
-        const x=-.424+.0125*j, y=.351-.0107*j
-        loft('steel',[[x,y-.006,y+.006,.107,.181],[x+.006,y-.011,y+.004,.107,.181]],s,0)
+      for(let j=-7;j<=7;j++){
+        const z=j*.014
+        loft('steel',[[-.36,.388,.409,.003,.39+z],[-.264,.221,.25,.003,.366+z*1.1]],s,0)
       }
-      loft('steel',[[-.433,.343,.364,.005,.181],[-.288,.225,.241,.005,.181]],s,0)
-      block('steel',-.445,.342,.181,.027,.022,.216,s,.23)
-      for(const z of [.087,.272]){
-        block('steel',-.283,.219,z,.037,.026,.039,s,.21)
-        disc('trim',-.283,.243,z,.006,.006,8,s)
+      for(const z of [.263,.466]){
+        block('steel',-.276,.25,z,.053,.016,.029,s,.21)
+        disc('trim',-.25,.262,z,.006,.006,8,s)
       }
-      disc('steel',-.32,.238,.388,.018,.031,12,s)
-      disc('trim',-.32,.267,.388,.009,.026,10,s)
-      disc('steel',-.32,.292,.388,.003,.089,6,s)
+      grille(-.394,.208,.151,.125,.064,s)
+      disc('steel',-.49,.406,.391,.009,.031,12,s)
+      disc('steel',-.49,.435,.391,.003,.129,6,s)
     }
   }
 }
