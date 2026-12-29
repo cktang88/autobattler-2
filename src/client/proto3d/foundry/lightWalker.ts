@@ -77,6 +77,16 @@ export function lightChest(h:Tooling,id:string,far:boolean){
       continue
     }
     if(rack){
+      // Load paths from the pod sockets converge in a folded cuirass
+      // beneath the tracker, leaving room for both pods to pitch.
+      loft('steel',[[-.119,.031,.155,.068,.219],[.057,.012,.191,.114,.196],[.2,.006,.191,.079,.108],[.271,.05,.128,.033,.052]],s)
+      loft('armor',[[.01,.048,.149,.047,.256],[.13,.046,.2,.053,.173],[.23,.07,.176,.043,.097],[.281,.104,.14,.026,.052]],s)
+      loft('armor',[[.028,.112,.266,.041,.13],[.139,.151,.278,.059,.128],[.218,.142,.207,.034,.117]],s)
+      if(!far){
+        disc('steel',.16,.1,.163,.036,.029,n,s,true)
+        disc('trim',.189,.1,.163,.019,.007,8,s,true)
+        loft('team',[[.084,.17,.24,.012,.182],[.117,.178,.243,.011,.183]],s)
+      }
       block('steel',-.036,.141,.312,.174,.097,.156,s,.23)
       disc('armor',-.057,.229,.316,.081,.036,n,s)
       cheek(s,397,[[-129,109],[-54,89],[65,119],[74,152],[27,184],[-126,178]])
@@ -318,6 +328,12 @@ export function walkingDrive(id:string,gear:T.Group,base:T.Group,bake:Bake,far:b
       b.casting('armor',[-169,66,87,64,12],[-88,57,117,91,26],[-13,59,144,97,25],[63,61,113,82,17])
       if(!far)for(const y of [-74,-43,-12])b.ram('steel',[94,y,97],[94,y,124],9,7,8)
     }else if(rack){
+      // Two-part metatarsal shield and raised slotted knee shell.
+      c.casting('steel',[-54,77,161,8,114],[-14,72,136,8,119],[18,46,109,7,95])
+      for(const z of [-48,62])c.casting('armor',[-49,103,163,z,52],[-19,68,146,z,53],[23,43,102,z,48])
+      b.casting('steel',[-121,45,91,0,64],[-59,72,134,0,109],[72,29,109,0,89])
+      for(const z of [-54,54])b.casting('armor',[-132,48,86,z*.66,33],[-52,85,149,z,51],[49,77,138,z,51],[96,21,73,z*.7,36])
+      if(!far)for(const z of [-66,66])b.ram('trim',[136,-21,z],[151,-21,z],9,9,6)
       // Wide rocker and aft recoil buffer, with the heel projecting
       // past the sole. The piston ends on its own knee segment.
       c.casting('steel',[-97,-173,-71,14,87],[-68,-168,-82,13,101],[-33,-114,-47,11,69])
