@@ -1,13 +1,13 @@
 import type { Tooling } from './platforms.ts'
 import type { Frame, Point, Surface } from './hulls.ts'
-import { crawlerSeat } from '../../../shared/mountgeo.ts'
+import { trackedBeds } from '../../../shared/mountgeo.ts'
 
 // Uncrewed breacher. Two long sponsons protect the tracks and transfer
 // loads from the cutting shoes into the final drives. Inside them the
 // turret can depress through a low, open throat.
 export function breacher(h:Tooling, far:boolean) {
   const {loft,disc,grille,block,shell}=h
-  const x0=crawlerSeat.ring
+  const x0=trackedBeds.crab.ring
   const sides=[-1,1]
   const n=far?10:24
   // Cylindrical components are circular in the finished (non-square) hull.

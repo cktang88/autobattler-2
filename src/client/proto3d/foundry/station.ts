@@ -1,3 +1,4 @@
+import { trackedBeds } from '../../../shared/mountgeo.ts'
 import { fieldMount } from './fieldmount.ts';
 import * as T from 'three';
 
@@ -6,7 +7,7 @@ export function roofPivot(chassis:string,slot:number,paired:boolean):[number,num
   if(slot>=2)return [-.378,.428,0];
   const side=paired?0:slot===0?1:-1;
   if(chassis==='lance'||chassis==='monolith')return [-.151,.556,side*.424];
-  if(chassis==='goliath')return [-.152,.441,paired?side*.26:0];
+  if(chassis==='goliath')return [trackedBeds.goliath.roof,.441,paired?side*.26:0];
   if(chassis==='leviathan')return [-.062,.564,side*.549];
   return [-.231,.367,side*.342];
 }
@@ -98,6 +99,20 @@ export function station(system:string, width:number, paired:boolean, far:boolean
       piece(new T.BoxGeometry(.015,.044,.087),'glass',.198,.255,s*.046);
       piece(new T.BoxGeometry(.013,.012,.077),'light',.206,.261,s*.046);
       const edge=paired?.404:.176;
+      if(chassis==='crab'){
+        // Armoured slide rails around the extending centre ram. The wrist
+        // clears the nose before the hydraulic stroke starts.
+        skin([[.242,.064,.185,.062,.208],[.41,.046,.228,.082,.197],
+          [.538,.059,.214,.071,.173],[.706,.087,.192,.058,.137]],s,'steel');
+        skin([[.291,.121,.203,.122,.211],[.41,.139,.246,.098,.208],
+          [.557,.129,.221,.086,.182],[.614,.126,.185,.096,.155]],s,'armor');
+        shaft('recess',.69,.146,s*.12,.059,.071);
+        shaft('trim',.69,.146,s*.161,.034,.018);
+        if(!far){
+          strut('trim',[.416,.111,s*.184],[.668,.145,s*.132],.019);
+          hose([[.164,.207,s*.218],[.336,.248,s*.161],[.47,.225,s*.134],[.654,.175,s*.082]],.012);
+        }
+      }
       if(chassis==='mantis'&&paired){
         // Dropped elbows and paired return cylinders under the saw wrists.
         const z=s*edge

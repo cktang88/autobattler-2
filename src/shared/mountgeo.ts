@@ -6,6 +6,7 @@
 // so it projects each discharge from the animated barrel into the simulation path.
 
 import { CHASSIS_BY_ID, MOBILITY_BY_ID, MODULE_BY_ID, MODULES } from './parts.ts';
+import { outboardStations } from './outriggers.ts';
 import { weaponD } from './weaponsize.ts';
 import type { ChassisDef, Design, ModuleDef, MountClass } from './types.ts';
 
@@ -417,9 +418,47 @@ export const TORSO_SEATS: Record<string, { by: 'role' | 'slot'; at: Record<strin
 };
 
 const fireCache = new Map<string, { x: number; y: number }[]>();
-// Forward rotary bearing of the tracked breacher. Tool arms reach farther
-// along the same centreline than the gun trunnions.
-export const crawlerSeat = { ring:.135, beam:.49, gunLead:.082, toolLead:.414 };
+// Shared by the hull, weapon rig, and the simulation at neutral traverse.
+// Ring coordinates are fractions of hull length, bearing diameters of width.
+export const trackedBeds = {
+  crab: { ring:.135, beam:.49, toolLead:.717 },
+  juggernaut: { ring:-.058, beam:.51 },
+  colossus: { ring:-.09, beam:.45 },
+  siegeplat: { ring:-.061, beam:.617 },
+  goliath: { ring:-.034, beam:.438, rotary:.513, roof:-.152 },
+};
+
+function trackedOffsets(d: Design) {
+  const id=d.chassis;
+  if (!Object.hasOwn(trackedBeds,id) || d.mobility!==(id==='goliath'?'megatracks':'treads')) return;
+  const bed=trackedBeds[id as keyof typeof trackedBeds];
+  const slots:number[]=[];
+  const weapons:ModuleDef[]=[];
+  for(const [i,key] of d.mounts.entries()){
+    const mod=key && MODULE_BY_ID.get(key);
+    if(mod && mod.kind==='weapon'){ slots.push(i); weapons.push(mod); }
+  }
+  // Production rigs have one centreline weapon, or a large main and
+  // optional medium auxiliary on the Goliath. Preserve other layouts.
+  if(!weapons.length || slots.at(-1)! > (id==='goliath'?1:0))return;
+  const [w,l]=artBox(CHASSIS_BY_ID.get(id)!);
+  const sides=outboardStations(id,weapons,d.mobility);
+  const primary=w*(id==='goliath' && weapons[0].id==='avenger'?trackedBeds.goliath.rotary:bed.beam);
+  const out:{x:number;y:number}[]=[];
+  for(const [i,slot] of slots.entries()){
+    const side=sides[i];
+    if(side){
+      out[slot]={x:l*side.seat[0]+.082*w*side.scale,y:w*side.seat[2]};
+    }else if(i===1){
+      // A dorsal AA cradle rides on the main turret's rotating bustle.
+      out[slot]={x:l*bed.ring+trackedBeds.goliath.roof*primary+.082*w*bed.beam*.63,y:0};
+    }else{
+      const lead=id==='crab' && weapons[i].projectile==='melee'?trackedBeds.crab.toolLead:.082;
+      out[slot]={x:l*bed.ring+primary*lead,y:0};
+    }
+  }
+  return out;
+}
 
 /**
  * Where each mount fires from at rest (hull-local cells, +x forward, +y right; same frame and scaling as mountOffsets):
@@ -432,18 +471,9 @@ export function fireOffsets(d: Design): { x: number; y: number }[] {
   if (out) return out;
   const offs = mountOffsets(d), st = drawnSeats(d);
   const ts = st.torso ? TORSO_SEATS[d.chassis] : undefined;
+  const tracked=trackedOffsets(d);
   out = offs.map((o, i) => {
-    if (i===0 && d.mobility==='treads' && (d.chassis==='colossus'||d.chassis==='juggernaut') &&
-        !d.mounts.slice(1).some(id=>id && MODULE_BY_ID.get(id)?.kind==='weapon')) {
-      const [w,l]=artBox(CHASSIS_BY_ID.get(d.chassis)!);
-      const [ring,beam]=d.chassis==='colossus'?[-.09,.45]:[-.058,.51];
-      return {x:l*ring+w*beam*.082,y:0};
-    }
-    if (i===0 && d.chassis==='crab' && d.mobility==='treads') {
-      const [w,l]=artBox(CHASSIS_BY_ID.get('crab')!);
-      const tool=MODULE_BY_ID.get(d.mounts[i]??'')?.projectile==='melee';
-      return {x:l*crawlerSeat.ring+w*crawlerSeat.beam*(tool?crawlerSeat.toolLead:crawlerSeat.gunLead),y:0};
-    }
+    if (tracked?.[i]) return tracked[i];
     if (st.torso && o && (i === st.hero || st.pod[i] >= 0)) {
       // Split saddles replace the center bearing only with a second
       // weapon installed. Keep the garage and shot origins on that axis.

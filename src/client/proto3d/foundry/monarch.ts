@@ -1,10 +1,11 @@
+import { trackedBeds } from '../../../shared/mountgeo.ts'
 import type { Tooling } from './platforms.ts'
 import type { Point } from './hulls.ts'
 
 // The single-receiver Monarch is a low rail carrier. A through-beam above
 // the fourth road wheels transfers recoil equally into both suspension rails.
 // Its twin capacitor trunks straddle a deep, clear channel under the bore.
-export const monarchRing = [-.09,.194] as const
+export const monarchRing = [trackedBeds.colossus.ring,.194] as const
 
 export function monarch({loft,block,shell,grille,disc}:Tooling,far:boolean){
   const [cx,seat]=monarchRing

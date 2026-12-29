@@ -1,3 +1,4 @@
+import { trackedBeds } from '../../../shared/mountgeo.ts'
 import { aerial, director, hatch, raceDoors, transom } from './deckworks.ts'
 import { juggernaut } from './juggernaut.ts'
 import { warden } from './warden.ts'
@@ -12,7 +13,7 @@ import type { Frame, Point, Surface } from './hulls.ts'
 export const turretBeds:Record<string,[number,number]>={
   warden:[-.063,.216], longarm:[-.228,.221], bastion:[-.093,.211],
   colossus:[.155,.257], centipede:[-.087,.257], riot:[-.105,.273],
-  siegeplat:[-.061,.194], juggernaut:[-.058,.196], goliath:[-.034,.257],
+  siegeplat:[trackedBeds.siegeplat.ring,.194], juggernaut:[trackedBeds.juggernaut.ring,.196], goliath:[trackedBeds.goliath.ring,.257],
   leviathan:[.155,.273], citadel:[0,.41],
 }
 

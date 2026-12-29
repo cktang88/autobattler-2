@@ -1,4 +1,5 @@
-import { outboardStations, support, raisedRace } from './sponsons.ts';
+import { outboardStations } from '../../../shared/outriggers.ts';
+import { support, raisedRace } from './sponsons.ts';
 import { contactPhase, spiderStride } from './giantGait.ts'
 import { inductionShield } from './induction.ts'
 import { liftFans } from './impeller.ts'
@@ -16,7 +17,7 @@ import { artilleryWalker } from './jack.ts';
 import { aviationGear, flightStations, flightBearing } from './aviation.ts';
 import * as T from 'three';
 import { CHASSIS_BY_ID, MODULE_BY_ID, MOBILITY_BY_ID } from '../../../shared/parts.ts';
-import { artBox, bodyScale, crawlerSeat, mountOffsets } from '../../../shared/mountgeo.ts';
+import { artBox, bodyScale, trackedBeds, mountOffsets } from '../../../shared/mountgeo.ts';
 import type { Design, ModuleDef } from '../../../shared/types.ts';
 import type { Unit3D } from '../units3d.ts';
 import type { Turret } from '../weapons3d.ts';
@@ -32,14 +33,14 @@ const frames:Record<string,[string,number,number]>={
   scout:['scout',.85,.416], drone:['aircraft',.83,.51], raider:['walker',.92,0.38],
   warden:['assault',.96,0.56], striker:['siege',.87,.502], longarm:['siege',.91,0.64],
   aegis:['assault',1.05,.553], gunship:['aircraft',.98,.64], bastion:['heavy',.9,0.556],
-  colossus:['heavy',1.06,0.45], mantis:['walker',.86,.72], strider:['walker',1.07,0.68],
-  arachnid:['hover',.79,.39], crab:['assault',.83,crawlerSeat.beam], saucer:['hover',.69,.447],
+  colossus:['heavy',1.06,trackedBeds.colossus.beam], mantis:['walker',.86,.72], strider:['walker',1.07,0.68],
+  arachnid:['hover',.79,.39], crab:['assault',.83,trackedBeds.crab.beam], saucer:['hover',.69,.447],
   deltawing:['aircraft',.68,.48], warlord:['walker',1.15,.85], scorpion:['siege',.8,.85],
   centipede:['carrier',.91,.78], carriage:['scout',.78,.46], hunter:['walker',.95,.491],
-  riot:['assault',.94,0.515], interceptor:['aircraft',.74,.52], siegeplat:['siege',.92,.617],
-  juggernaut:['heavy',.86,.51], bomberhull:['bomber',1,.55], strikejet:['aircraft',.81,.5],
+  riot:['assault',.94,0.515], interceptor:['aircraft',.74,.52], siegeplat:['siege',.92,trackedBeds.siegeplat.beam],
+  juggernaut:['heavy',.86,trackedBeds.juggernaut.beam], bomberhull:['bomber',1,.55], strikejet:['aircraft',.81,.5],
   stratobomber:['bomber',.76,.6], strategic:['bomber',.86,.54], superfortress:['bomber',.93,.57],
-  heavyheli:['bomber',1.02,.66], goliath:['heavy',.89,.438], leviathan:['fortress',1.02,0.556],
+  heavyheli:['bomber',1.02,.66], goliath:['heavy',.89,trackedBeds.goliath.beam], leviathan:['fortress',1.02,0.556],
   carrier:['carrier',.9,.254], broodmother:['carrier',.97,.327], dreadnought:['fortress',.82,.337],
   titan:['walker',1.18,.494], citadel:['fortress',1.12,0.32], arachne:['hover',.9,.434],
   lance:['siege',.76,.403], monolith:['fortress',1.16,.411]
@@ -48,7 +49,7 @@ const frames:Record<string,[string,number,number]>={
 // Length of the primary installation, relative to its family envelope.
 const gunLengths:Record<string, number>={
   scout:.81, carriage:.82, saucer:.77, carrier:.42, broodmother:.49, dreadnought:.346, lance:.583, monolith:.62,
-  warden:.98, longarm:1.04, bastion:.757, colossus:.746, riot:.795, juggernaut:1.07, goliath:.781, leviathan:.513, citadel:.395,
+  warden:.98, longarm:1.04, bastion:.757, colossus:.746, riot:.795, juggernaut:.826, goliath:.781, leviathan:.513, citadel:.395,
   striker:.579, raider:.68, warlord:.875, arachnid:.75, crab:.82};
 
 function shot(m:ModuleDef):Turret['shot'] {
@@ -197,7 +198,7 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
     const store=racks[i];
     const battery=ch.id==='citadel'?(i<2?.196:.157):(i<2?.314:.189);
     const rotaryKeep=ch.id==='goliath' && primary?.id==='avenger' && !twin;
-    const scale=outrigger?outrigger.scale*W:rotaryKeep && main ? W*.513 : ch.id==='titan'&&!main?W*.164:corner?W*battery:train?W*.59:Math.min(L*.84,W*beam)*rackScale*(store?store.scale:main?(frame==='scout'?.86:1):paired?.61:auxiliary===1?.63:.53);
+    const scale=outrigger?outrigger.scale*W:rotaryKeep && main ? W*trackedBeds.goliath.rotary : ch.id==='titan'&&!main?W*.164:corner?W*battery:train?W*.59:Math.min(L*.84,W*beam)*rackScale*(store?store.scale:main?(frame==='scout'?.86:1):paired?.61:auxiliary===1?.63:.53);
     const tool=main&&profile==='manipulator';
     const siegePair=ch.id==='bastion'&&paired&&main&&mod.id==='railgun';
     const shoulderCannon=shoulders&&ch.id==='warlord'&&mod.id==='cannon';
@@ -320,7 +321,7 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
         turrets[t.host].yaw.add(yaw);
       }else{
         if(main){
-          const bed=ship?bowRing:ch.id==='colossus'?monarchRing:ch.id==='titan'?[.221,.308]:ch.id==='arachne'?arachneRing:ch.id==='monolith'?monolithRing:ch.id==='lance'?lanceRing:strider?[-.057,.264]:lowScope?[0,.213]:light&&tool?[0,.126]:ch.id==='carriage'?[0,.178]:ch.id==='broodmother'?[0,.37]:ch.id==='crab'?[crawlerSeat.ring,.241]:turretBeds[ch.id];
+          const bed=ship?bowRing:ch.id==='colossus'?monarchRing:ch.id==='titan'?[.221,.308]:ch.id==='arachne'?arachneRing:ch.id==='monolith'?monolithRing:ch.id==='lance'?lanceRing:strider?[-.057,.264]:lowScope?[0,.213]:light&&tool?[0,.126]:ch.id==='carriage'?[0,.178]:ch.id==='broodmother'?[0,.37]:ch.id==='crab'?[trackedBeds.crab.ring,.241]:turretBeds[ch.id];
           const deckX=ch.id==='carrier'?-.29:ch.id==='warlord'?0:undefined;
           yaw.position.y=(bed?.[1]??(tool&&ch.id==='mantis'?-.119:.257))*H-(profile==='torso'?.103:tool?.058:.09)*scale;
           yaw.position.x=(bed?.[0]??deckX??(artillery?-.062:long?-.035:rack?-.061:0))*L;
@@ -368,7 +369,7 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
         }
         bake('bearing'+index,bearing,yaw,scale,scale,scale);
       }
-      if(tool)pitch.position.set((ch.id==='mantis'&&paired?1.104:.414)*scale,.146*scale,paired?(sister?.405:-.405)*scale:0);
+      if(tool)pitch.position.set((ch.id==='mantis'&&paired?1.104:ch.id==='crab'?trackedBeds.crab.toolLead:.414)*scale,.146*scale,paired?(sister?.405:-.405)*scale:0);
       else pitch.position.set((ship?.153:main?axleLead(ch.id):.082)*scale,(main?axis:.198)*scale,paired||strider?(sister?spacing:-spacing):0);
       if(sister){
         // The common saddle turns with the lead weapon. Traverse the
@@ -466,6 +467,7 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
       bake(index+(dst===pitch?'receiver':dst===recoil?'slide':dst===t.action?'action':'rotary'),src,dst,length,breadth,breadth);
     }
     section(gun,pitch);
+    if(tool && ch.id==='crab')t.thrust=.26*breadth;
     // Turn the complete Mantis drive, including the axle, onto its edge.
     if(ch.id==='mantis'&&tool&&t.spin)recoil.rotation.x=Math.PI/2;
     if(ch.id==='mantis'&&tool&&/^(buzzsaw|grinder)$/.test(mod.id)){

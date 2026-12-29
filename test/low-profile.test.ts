@@ -1,0 +1,65 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import * as T from 'three';
+import { frameDrive, frameGuns } from '../src/shared/frames.ts';
+import { fireOffsets } from '../src/shared/mountgeo.ts';
+import { CHASSIS_BY_ID } from '../src/shared/parts.ts';
+import { buildFoundryUnit, foundryScale } from '../src/client/proto3d/foundry/index.ts';
+import { recoilKick, recoilRelax } from '../src/client/proto3d/weapons3d.ts';
+
+const profiles = ['crab','juggernaut','colossus','goliath','siegeplat'];
+function design(id:string, ...guns:(string|null)[]) {
+  const ch = CHASSIS_BY_ID.get(id)!;
+  return { id, name:id, chassis:id, mobility:frameDrive(id), mounts:ch.mounts.map((_,i)=>guns[i]??null) };
+}
+
+test('neutral firing anchors follow actual tracked trunnions, even with an empty main socket',()=>{
+  for(const id of profiles){
+    for(const a of [null,...frameGuns(id,0)]) for(const b of [null,...frameGuns(id,1)]){
+      if(!a&&!b)continue;
+      const d=design(id,a,b);
+      const rig=buildFoundryUnit(d,0,true,()=>new T.Mesh());
+      rig.root.updateMatrixWorld(true);
+      const origins=fireOffsets(d);
+      let weapon=0;
+      d.mounts.forEach((gun,slot)=>{
+        if(!gun)return;
+        const pivot=rig.turrets[weapon++].pitch.getWorldPosition(new T.Vector3());
+        const origin=origins[slot];
+        assert.ok(Math.hypot(pivot.x-origin.x,pivot.z-origin.y)<1e-5,id+' '+[a,b]+' '+gun);
+      });
+    }
+  }
+});
+
+test('tracked defaults stay grounded and within their placement widths at both detail levels',()=>{
+  for(const id of profiles)for(const far of [true,false]){
+    const d=design(id,frameGuns(id,0)[0]);
+    const rig=buildFoundryUnit(d,0,far,()=>new T.Mesh());
+    rig.root.scale.setScalar(foundryScale(rig.S));
+    const box=new T.Box3().setFromObject(rig.root,true);
+    assert.ok(Math.abs(box.min.y)<.01,id+' ground '+box.min.y);
+    assert.ok(Math.max(-box.min.z,box.max.z)<=CHASSIS_BY_ID.get(id)!.footprint![0]/2,id+' lane width');
+    if(id==='crab'||id==='juggernaut'||id==='colossus')
+      assert.ok(box.max.y<1.4,id+' roof '+box.max.y);
+  }
+});
+
+test('crawler tools clear the nose at rest, thrust on contact and return into their guides',()=>{
+  for(const tool of ['drill','claw']){
+    const rig=buildFoundryUnit(design('crab',tool),0,false,()=>new T.Mesh());
+    const t=rig.turrets[0];
+    const parent=t.yaw.parent!;
+    parent.remove(t.yaw);
+    const nose=new T.Box3().setFromObject(rig.root,true).max.x;
+    parent.add(t.yaw);
+    const reach=()=>t.muzzles[0].getWorldPosition(new T.Vector3()).x;
+    const rest=reach();
+    assert.ok(rest>nose+.1,tool+' at rest');
+    recoilKick(t);
+    recoilRelax(t,.04);
+    assert.ok(reach()>rest+.12,tool+' at impact');
+    recoilRelax(t,1);
+    assert.ok(Math.abs(reach()-rest)<1e-6,tool+' at recovery');
+  }
+});

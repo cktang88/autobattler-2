@@ -136,6 +136,24 @@ export function runningGear(drive: string, seed: number, far: boolean, variant =
     const l=open?.66:variant==='riot'?.81:.92, w=open?.592:.837
     part(root,facets,'steel',0,0,0,l,1,w)
     part(root,cube,'recess',0,-.087,0,.688*l,.019,.38*w)
+    if(!far && ['crab','juggernaut','colossus','siegeplat','goliath'].includes(variant)){
+      // Recessed transmission sump between two sacrificial skids. Keep
+      // the drain and fasteners above the skids even under compression.
+      for(const side of [-1,1]){
+        part(root,cube,'steel',0,-.101,side*.161*w,.657*l,.023,.038*w)
+        for(const x of [-.33,.33]){
+          part(root,cube,'trim',x*l,-.099,side*.161*w,.039*l,.017,.033*w).rotation.z=Math.sign(x)*.41
+        }
+      }
+      for(const x of [-.242,-.053,.171]){
+        const length=x<-.2?.141:x>0?.248:.212
+        part(root,cube,'armor',x*l,-.097,0,length*l,.011,.253*w)
+        for(const end of [-1,1])for(const side of [-1,1])
+          part(root,boss,'trim',(x+end*(length/2-.017))*l,-.104,side*.099*w,.006,.005,.006)
+      }
+      part(root,cyl,'recess',-.06*l,-.103,0,.049,.005,.049)
+      part(root,boss,'steel',-.06*l,-.106,0,.035,.006,.035)
+    }
     for(const sign of [-1,1]){
       part(root,cube,'recess',0,-.004,sign*.264*w,.814*l,.108,.072)
       part(root,cube,'steel',0,.033,sign*.296*w,.858*l,.043,.08)
