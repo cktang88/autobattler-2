@@ -19,12 +19,12 @@ export function bastion(h:Tooling, far:boolean) {
   if(!far)for(const y of [.031,.058,.085,.112])block('steel',.13,y,0,.012,.011,.381)
   function diagonal(y:number,z:number,yy:number,zz:number,s:number) {
     const section=(v:number,w:number):Point[]=>[[.184,v,w-.009],[.208,v,w-.009],[.208,v,w+.009],[.184,v,w+.009]]
-    shell('steel',[section(y,z),section(yy,zz)],s)
+    shell('steel',[section(yy,zz),section(y,z)],s)
   }
   for(const s of [-1,1]){
     function pin(x:number,y:number,z:number,r:number,w:number,tag:Surface) {
       const row=(d:number):Point[]=>Array.from({length:n},(_,i)=>{
-        const a=i*Math.PI*2/n
+        const a=-i*Math.PI*2/n
         return [x+r*.602*Math.sin(a),y+r*1.11*Math.cos(a),d]
       })
       shell(tag,[row(z),row(z+w)],s)
@@ -127,7 +127,7 @@ export function bastion(h:Tooling, far:boolean) {
       for(const z of [.312,.432]){
         block('steel',.402,.085,z,.044,.013,.026,s,.2)
         const section=(a:number):Point[]=>Array.from({length:8},(_,i)=>{
-          const t=i*Math.PI/4,rad=.027+.006*Math.cos(t)
+          const t=-i*Math.PI/4,rad=.027+.006*Math.cos(t)
           return [.402+.602*rad*Math.cos(a),.092+rad*1.11*Math.sin(a),z+.006*Math.sin(t)]
         })
         shell('steel',Array.from({length:15},(_,i)=>section(i*Math.PI/14)),s)
@@ -158,7 +158,7 @@ export function bastion(h:Tooling, far:boolean) {
     const point=(a:number,r:number,z:number):Point=>[cx+.602*r*Math.cos(a),cy+1.111*r*Math.sin(a),z]
     function barrel(tag:Surface,r:number,z:number,end:number,q=r){
       const count=far?14:36
-      const row=(v:number,w:number)=>Array.from({length:count},(_,i)=>point(-2*Math.PI*i/count,v,w))
+      const row=(v:number,w:number)=>Array.from({length:count},(_,i)=>point(2*Math.PI*i/count,v,w))
       shell(tag,[row(r,z),row(q,end)],s)
     }
     for(const z of [.073,.363]){
