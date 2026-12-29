@@ -47,7 +47,7 @@ export function bastion(h:Tooling, far:boolean) {
     if(!far)for(const d of [-1,0,1])block('light',.236,.159,.195+d*.023,.004,.012,.012,s)
 
     // Continuous armored girder over two independently sprung track runs.
-    loft('recess',[[-.501,.029,.106,.086,.417],[-.366,.01,.184,.118,.411],[-.106,.026,.157,.102,.395],[.132,.01,.151,.106,.372],[.434,.008,.065,.103,.372],[.533,-.042,.012,.064,.372]],s)
+    loft('recess',[[-.501,.029,.106,.086,.417],[-.366,.01,.184,.118,.411],[-.106,.026,.157,.102,.395],[.132,.01,.151,.106,.372],[.407,.008,.081,.098,.372],[.438,-.013,.048,.086,.372]],s)
     loft('armor',[[-.493,.054,.174,.103,.414],[-.4,.034,.204,.118,.418],[-.169,.018,.196,.122,.414],[-.109,.043,.166,.103,.393]],s)
     loft('steel',[[-.137,.032,.133,.09,.374],[-.068,.019,.196,.114,.372],[.122,.013,.189,.119,.372],[.212,.043,.12,.091,.372]],s)
     // Sloped applique plates follow the shoulder. The forward access bay
@@ -87,26 +87,28 @@ export function bastion(h:Tooling, far:boolean) {
               [x,y-d*.07,z-r*.42],[x,y,z-r*.16],[x,y,z+r*.16],
               [x,y-d*.07,z+r*.42],[x,y-d*.35,z+r*.99],[x,bottom+d*.18,z+r],[x,bottom,z+r*.84]]
     }
-    shell('steel',[wedge(.219,.105,.133,-.059),wedge(.375,.091,.123,-.052),wedge(.498,.022,.106,-.101),wedge(.594,-.08,.008,-.093)],s)
+    shell('steel',[wedge(.219,.105,.133,-.059),wedge(.394,.114,.121,-.038),wedge(.501,.045,.071,-.069),wedge(.632,-.064,.008,-.082)],s)
     // Separate heel, knee and end shoe sections with a steel reveal.
     for(const [a,b,top,end,r,q,low,base] of [
       [.179,.276,.163,.158,.127,.142,.012,-.02],
-      [.28,.379,.158,.134,.142,.133,-.02,-.031],
-      [.383,.482,.131,.036,.132,.079,-.034,-.061],
-      [.485,.593,.033,-.076,.078,.009,-.061,-.093]
+      [.28,.369,.158,.146,.142,.135,-.02,-.035],
+      [.373,.431,.145,.118,.135,.128,-.035,-.047],
+      [.434,.499,.117,.073,.127,.089,-.048,-.049],
+      [.502,.561,.071,.019,.087,.052,-.05,-.058],
+      [.564,.635,.016,-.058,.05,.007,-.059,-.079]
     ]){
       shell('armor',[wedge(a,top,r,low),wedge(b,end,q,base)],s)
       if(far)continue
       const seat=(x:number)=>top+(x-a)*(end-top)/(b-a)
       for(const d of [-1,1]){
         const stripe=(x:number,t:number):Point[]=>{
-          const y=seat(x)-(seat(x)-low)*.057,z=.372+d*t*.39
+          const y=seat(x)-(seat(x)-(x===a?low:base))*.057,z=.372+d*t*.39
           return [[x,y-.004,z-.002],[x,y+.002,z-.002],[x,y+.002,z+.002],[x,y-.004,z+.002]]
         }
         shell('steel',[stripe(a,r),stripe(b,q)],s)
-        if(a<.48)for(const x of [a+.012,b-.012]){
+        if(a<.55)for(const x of [a+.012,b-.012]){
           const k=(x-a)/(b-a),z=.372+d*.28*(r+(q-r)*k)
-          disc('steel',x,seat(x)-.009,z,.005,.007,6,s)
+          disc('steel',x,seat(x)-.009,z,.005,.008,6,s)
         }
       }
     }
@@ -125,12 +127,24 @@ export function bastion(h:Tooling, far:boolean) {
       for(let i=-2;i<=2;i++)block('steel',.348,.145,.372+i*.015,.012,.014,.004,s)
       // Bifurcated towing eyes rolled over a circular mandrel.
       for(const z of [.312,.432]){
-        block('steel',.402,.085,z,.044,.013,.026,s,.2)
+        loft('steel',[[.379,.116,.139,.016,z],[.423,.097,.117,.016,z]],s,.18)
         const section=(a:number):Point[]=>Array.from({length:8},(_,i)=>{
           const t=-i*Math.PI/4,rad=.027+.006*Math.cos(t)
-          return [.402+.602*rad*Math.cos(a),.092+rad*1.11*Math.sin(a),z+.006*Math.sin(t)]
+          return [.402+.602*rad*Math.cos(a),.124+rad*(1.11*Math.sin(a)-.3*Math.cos(a)),z+.006*Math.sin(t)]
         })
         shell('steel',Array.from({length:15},(_,i)=>section(i*Math.PI/14)),s)
+      }
+    }
+    // Armored lock rails at the inner and outer edges of the lift-out nose.
+    // The two rakes meet at a small ridge to avoid one wide mirror-like face.
+    for(const side of [-1,1]){
+      const edge=(x:number,y:number,r:number):Point[]=>{
+        const z=.372+r*side
+        return [[x,y-.009,z-.01],[x,y+.002,z-.01],[x,y+.006,z],[x,y+.002,z+.01],[x,y-.009,z+.01]]
+      }
+      shell('steel',[edge(.354,.119,.106),edge(.431,.086,.102),edge(.499,.05,.068),edge(.558,.003,.037)],s)
+      if(!far)for(const [x,y,z] of [[.376,.114,.104],[.428,.09,.101],[.489,.058,.074],[.538,.022,.047]]){
+        disc('steel',x,y,.372+side*z,.006,.005,6,s)
       }
     }
     grille(.04,.207,.342,.071,.088,s)
