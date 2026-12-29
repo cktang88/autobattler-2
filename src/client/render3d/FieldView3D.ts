@@ -343,7 +343,7 @@ const FLASH = new Set<Fam>(['mg', 'hmg', 'gatling', 'twinmg', 'sniper']);
 const FLASH_T = 0.05, TRACER_T = 0.09;
 
 /** families whose beam / bolt event draws its own impact (their 'hit' only flares a shield) */
-const SELF_IMPACT = new Set<Fam>(['laser', 'focus', 'leech', 'prism', 'void', 'entropy', 'heatray', 'slow', 'disarm', 'gravity', 'heal', 'pd', 'rail']);
+const SELF_IMPACT = new Set<Fam>(['laser', 'focus', 'leech', 'prism', 'void', 'entropy', 'heatray', 'slow', 'disarm', 'gravity', 'heal', 'pd']);
 
 const _v3 = new THREE.Vector3();
 const _v3b = new THREE.Vector3();
@@ -527,6 +527,8 @@ export class FieldView3D implements BattleView {
   private muzzleQueue: { event: Extract<BattleEvent, { t: 'fire' }>; barrel: number; spin: number }[] = [];
   /** where the beam / arc that just struck a unit came from, and the last blast (this event batch): hits the sim reports
    *  at a unit's centre (beams, arcs, splash) are moved out to the side facing them */
+  // A piercing shot reports one hit per hull before reporting the full path.
+  private railOrigin?: Extract<BattleEvent, { t:'fire' }>;
   private shotFrom = new Map<number, { x: number; y: number }>();
   private lastBlast: { x: number; y: number; r: number } | null = null;
   /** rotary guns (ModuleDef.spinUp): spin estimate per unit * 16 + mount, rebuilt from the fire cadence */
@@ -842,7 +844,7 @@ export class FieldView3D implements BattleView {
       }
       case 'beam': {
         const st = styleOf(e.moduleId);
-        if (st.fam === 'rail') sh.add(e.x2, e.y2, st.def?.mount === 'XL' ? 3.2 : 0.4 + st.s * 0.8);
+        if (st.fam === 'rail') sh.add(e.x1, e.y1, st.def?.mount === 'XL' ? 3.2 : 0.4 + st.s * 0.8);
         break;
       }
       case 'explode': {
@@ -1178,6 +1180,7 @@ export class FieldView3D implements BattleView {
     if (events.length) {
       setActiveShake(this.shake);
       for (const e of events) { this.shakeFor(e); this.handleEvent(e, byId); }
+      this.railOrigin = undefined;
       this.shotFrom.clear(); this.lastBlast = null;
       if (!this.muted) try { battleSfx(events); } catch { /* audio optional */ }
     }
@@ -2419,6 +2422,7 @@ export class FieldView3D implements BattleView {
       case 'fire': {
         const v = this.bu.get(e.unit);
         const st = styleOf(e.moduleId);
+        if (st.fam === 'rail') this.railOrigin = e;
         // rotary guns track their spin even off screen (the tracers and barrel glow read it)
         const k = st.fam === 'gatling' ? this.spinShot(e.unit, e.mount, st.def?.spinUp ?? 1.5) : 1;
         if (!v) break;
@@ -2527,6 +2531,7 @@ export class FieldView3D implements BattleView {
         const v = this.bu.get(e.unit);
         let yh = this.unitHeight(e.unit, byId);
         const su = byId.get(e.unit);
+        if (this.railOrigin?.moduleId === e.moduleId) this.shotFrom.set(e.unit,this.railOrigin);
         const d0 = v && su ? Math.hypot(e.x - su.x, e.y - su.y) : 0;
         // direction the shot was travelling when it struck (AP sparks and darts carry on along it)
         let tdx = 0, tdz = 0;

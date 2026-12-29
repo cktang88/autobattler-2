@@ -898,120 +898,150 @@ class Ribbons {
   }
 }
 
-/** Railgun beams: camera-facing ribbons with one smooth glow (white-hot core fading through blue to nothing across
- *  the width), soft round caps, and a decay pass: after the shot the ionised channel breaks up from the muzzle
- *  forward, the line wisps sideways in drifting noise and the glow thins out until the air is clear again.
- *  The quad is built in the vertex shader: turned toward the eye per vertex (so it never shows its edge at the far end
- *  of a long beam under a close camera) and stretched past both ends so the glow ends in a soft rounded cap instead
- *  of a square cut. Every term is windowed to exactly zero at the quad's edge (the drifting wisps and the wide halo
- *  used to reach it, which showed as a hard-edged rectangle on the mass driver), and it fades into the ground instead
- *  of being clipped by it in a straight line. */
-const RAIL_VERT = `
-uniform vec3 uA, uB; uniform float uHW;
-varying float vAl, vV, vY;
+/** Rail shots are instantaneous. The path stays fixed in world space while
+ * the conducting filament extinguishes and its cooler pressure wake spreads. */
+const RAIL_VERT = /* glsl */ `
+uniform float uPxK;
+attribute vec4 iA, iB, iC;
+attribute float iAge;
+varying vec4 vCoord, vTime;
+varying vec3 vIon;
 void main() {
-  vec3 d = uB - uA; float L = max(1e-3, length(d)); d /= L;
-  // caps: a little past the muzzle (it sits in the barrel), a full half-width past the impact
-  float s = mix(-0.6 * uHW, L + uHW, uv.x), v = uv.y * 2.0 - 1.0;
-  vec3 P = uA + d * s;
-  vec3 side = normalize(cross(d, cameraPosition - P) + vec3(1e-5, 0.0, 0.0));
-  P += side * v * uHW;
-  vAl = s; vV = v; vY = P.y;
-  gl_Position = projectionMatrix * viewMatrix * vec4(P, 1.0);
+  vec3 d = iB.xyz - iA.xyz;
+  float len = max(1e-4, length(d));
+  d /= len;
+  vec3 p = mix(iA.xyz, iB.xyz, uv.x);
+  float pix = uPxK * length(cameraPosition - p);
+  float radius = max(iA.w, 3.2 * pix);
+  float x = (uv.x * 2.0 - 1.0) * radius;
+  float y = uv.y * 2.0 - 1.0;
+  vec3 side = normalize(cross(d, cameraPosition - p) + vec3(1e-6, 0.0, 0.0));
+  p += x * d + side * (y * radius);
+  vCoord = vec4(uv.x * len + x, y, len, p.y);
+  vTime = vec4(iAge, iAge / iB.w, iC.w, iA.w / radius);
+  vIon = iC.rgb;
+  gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
 }`;
-const RAIL_FRAG = `
-varying float vAl, vV, vY;
-uniform vec3 uColor; uniform float uT, uLen, uSeed, uHdr, uAge, uHW;
-float h21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
-float vnoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
-  return mix(mix(h21(i), h21(i + vec2(1, 0)), f.x), mix(h21(i + vec2(0, 1)), h21(i + vec2(1, 1)), f.x), f.y); }
+const RAIL_FRAG = /* glsl */ `
+varying vec4 vCoord, vTime;
+varying vec3 vIon;
+float hash(float x) { return fract(52.982 * fract(x * .1031) * fract(x * .3173 + .571)); }
+float eddy(float x) {
+  float i = floor(x), f = fract(x);
+  return mix(hash(i), hash(i + 1.), f*f*(3. - 2.*f));
+}
+float gaussian(float x, float width) {
+  x /= width;
+  return exp(-x*x);
+}
 void main() {
-  float u = clamp(vAl / uLen, 0.0, 1.0), v = vV, t = uT;
-  // distance past either end, in half-widths: the glow rounds off over the caps
-  float e = max(0.0, max(-vAl, vAl - uLen) / uHW);
-  float r2 = e * e + v * v;
-  // window: 1 on the axis, smoothly 0 at the quad's edge and the cap's rim (no term can reach the border)
-  float win = max(0.0, 1.0 - r2); win *= win;
-  float capFall = exp(-e * e * 2.5);
-  // the white-hot core tapers to a point at the muzzle and the impact
-  float ends = smoothstep(0.0, min(0.5, 0.7 / uLen), u) * smoothstep(0.0, min(0.5, 0.45 / uLen), 1.0 - u) * step(e, 0.0);
-  // the channel deionises from the muzzle forward, with a ragged noisy front
-  float front = smoothstep(0.2, 1.0, t) * 1.2 - 0.1 + (vnoise(vec2(u * uLen * 0.8, uSeed)) - 0.5) * 0.25 * t;
-  float lit = smoothstep(front - 0.02, front + 0.18, u);
-  // wisping: the line drifts and frays sideways more as it decays (kept inside the window)
-  float n1 = vnoise(vec2(u * uLen * 1.3 - uAge * 1.5, uSeed + uAge * 2.0));
-  float n2 = vnoise(vec2(u * uLen * 3.1 + uAge * 2.5, uSeed * 1.7 - uAge * 3.0));
-  float vv = v + (n1 - 0.5) * 0.8 * t;
-  // Preserve subpixel energy over distance. The conducting channel flares
-  // once at ionisation, then collapses faster than the turbulent envelope.
-  float width = max(0.031, 0.68 * fwidth(v));
-  float core = exp(-vv * vv / (width * width)) * (0.031 / width) * ends * exp(-4.8 * t);
-  float glow = exp(-vv * vv * 56.0) * (0.49 - 0.36 * t);
-  float halo = exp(-v * v * 7.0) * 0.12 * (1.0 - t * 0.8);
-  float wisp = exp(-vv * vv * 5.0) * smoothstep(0.45, 0.85, n2) * t * 0.46;
-  // soft against the ground: fade out as the ribbon dips toward y = 0 instead of being cut off by the depth test
-  float ground = smoothstep(0.0, clamp(uHW * 0.5, 0.12, 0.7), vY);
-  float a = (core * 1.21 + (glow + halo + wisp) * capFall) * win * ground * mix(1.0, lit, 0.85) * (1.0 - smoothstep(0.75, 1.0, t));
-  vec3 col = mix(uColor, vec3(1.0), clamp(core * 1.3, 0.0, 1.0));
-  // Twisting ion filaments peel off the core, then shear into the
-  // noisy afterimage. Fade unresolved turns at tactical zoom.
-  float phase = vAl * 5.4 - uAge * 17.0 + uSeed + 1.8 * n2;
-  float coil = sin(phase) * (0.24 + 0.28 * t + 0.14 * n1) * ends;
-  float strand = exp(-abs(vv - coil) * 31.0) + exp(-abs(vv + coil) * 40.0);
-  float fade = 1.0 - smoothstep(0.65, 2.0, fwidth(phase));
-  vec3 corona = vec3(0.025, 0.53, 1.0) * strand * fade * ends * win * ground * lit * (1.0 - t);
-  float shock = abs(vv) - (0.24 + 0.47 * t + 0.22 * n1);
-  float edge = exp(-abs(shock) * 37.0) * smoothstep(0.16, 0.85, n2) * fade;
-  vec3 vapour = vec3(0.23, 0.57, 0.84) * edge * ends * lit * ground * win * (1.0 - t);
-  gl_FragColor = vec4((col * a + corona * 0.85 + vapour) * uHdr, 1.0);
+  float x = vCoord.x, v = vCoord.y, len = vCoord.z;
+  float age = vTime.x, t = vTime.y, seed = vTime.z, coverage = vTime.w;
+  float along = clamp(x / len, 0., 1.);
+  float endDist = min(x, len - x);
+  float endSoft = min(.22, .3 * len);
+  float caps = smoothstep(0., endSoft, endDist);
+  // The slug deposits its energy in a single simulation tick. Peak heat
+  // sweeps towards contact, with a faster collapse at the firing end.
+  float local = max(0., age - .029 * along);
+  float ignition = .43 + .57 * smoothstep(.0, .014, age);
+  float heat = ignition * exp(-local * 13.5);
+  float surface = smoothstep(.0, .12, vCoord.w);
+  float mask = surface * (1. - smoothstep(.56, 1., abs(v))) * (1. - smoothstep(.66, 1., t));
+  float pixel = max(.002, .64 * fwidth(v));
+  float width = .032 + .041 * heat;
+  float aa = sqrt(width*width + pixel*pixel);
+  float axis = gaussian(v, aa) * sqrt(width / aa);
+  // Bright vent shoulder at launch. Let the wake run out without a
+  // false impact at the maximum range of a piercing shot.
+  float lens = gaussian(x, .46);
+  float envelope = smoothstep(-endSoft, 0., endDist) * (1. - smoothstep(.94, 1., along));
+  float core = axis * caps * heat * (2.4 + 1.8 * lens);
+  float aureole = gaussian(v, .30 + .5 * pixel) * (.40 + .35 * lens) * heat;
+  // Streamwise eddies break up the expanding condensation shell. Filter
+  // the fine layer as turns cross a pixel to avoid sparkling on long shots.
+  float large = eddy(x * .78 - age * .91 + seed);
+  float detail = 1. - smoothstep(.14, .67, fwidth(x));
+  float small = mix(.5, eddy(x * 3.1 + age * 1.7 + seed * 2.), detail);
+  float turbulence = (large - .5) * .77 + (small - .5) * .25;
+  float offset = v - turbulence * smoothstep(.025, .56, t);
+  float radius = .095 + .46 * (1. - exp(-local * 5.)) + turbulence * .12;
+  float wall = gaussian(abs(offset) - radius, .045 + .14 * t + .5 * pixel);
+  float sheath = gaussian(offset, .14 + .23 * t + .55 * pixel);
+  float coolant = (sheath * .82 + wall * (.12 + .53 * small) * detail)
+      * exp(-local * 5.) * (.77 + .40 * large);
+  float haze = gaussian(offset, .36) * smoothstep(.10, .42, t) * (.035 + .12 * large);
+  vec3 white = vec3(.87, .96, 1.) * vIon.b;
+  vec3 color = white * core + vIon * (aureole + coolant) + mix(white, vIon, .45) * haze;
+  gl_FragColor = vec4(color * mask * envelope * sqrt(coverage), 1.);
 }`;
+
+/** Keep the whole salvo in one draw. A new shot evicts the most faded
+ * channel when full, so old vapour can never suppress a fresh discharge. */
 class RailBeams {
   readonly group = new THREE.Group();
-  private pool: { mesh: THREE.Mesh; mat: THREE.ShaderMaterial; age: number; life: number; on: boolean }[] = [];
-  /** unit quad (u along the beam, v across); the vertex shader places it */
-  private geo = new THREE.PlaneGeometry(1, 1);
+  private readonly cap = 32;
+  private readonly geo = new THREE.InstancedBufferGeometry();
+  private readonly mat = new THREE.ShaderMaterial({
+    uniforms: { uPxK: fxView.uPxK },
+    vertexShader: RAIL_VERT, fragmentShader: RAIL_FRAG,
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false,
+    side: THREE.DoubleSide, forceSinglePass: true,
+  });
+  private readonly mesh = new THREE.Mesh(this.geo, this.mat);
+  private attr(name: string, size: number) {
+    const a = new THREE.InstancedBufferAttribute(new Float32Array(this.cap * size), size).setUsage(THREE.DynamicDrawUsage);
+    this.geo.setAttribute(name, a);
+    return a;
+  }
+  private readonly a = this.attr('iA', 4);
+  private readonly b = this.attr('iB', 4);
+  private readonly c = this.attr('iC', 4);
+  private readonly age = this.attr('iAge', 1);
+  private readonly streams = [this.a, this.b, this.c, this.age];
+  private n = 0;
+  constructor() {
+    const quad = new THREE.PlaneGeometry();
+    this.geo.index = quad.index;
+    this.geo.setAttribute('position', quad.attributes.position);
+    this.geo.setAttribute('uv', quad.attributes.uv);
+    this.geo.instanceCount = 0;
+    this.mesh.frustumCulled = this.mesh.matrixAutoUpdate = this.mesh.visible = false;
+    this.mesh.name = 'rail-channels';
+    this.mesh.renderOrder = 10;
+    this.group.add(this.mesh);
+  }
   add(ax: number, ay: number, az: number, bx: number, by: number, bz: number, w: number, life: number, color: THREE.Color, hdr: number): void {
-    let b = this.pool.find((x) => !x.on);
-    if (!b) {
-      if (this.pool.length >= 32) b = this.pool.reduce((p, q) => (q.age / q.life > p.age / p.life ? q : p));
-      else {
-        const mat = new THREE.ShaderMaterial({
-          vertexShader: RAIL_VERT, fragmentShader: RAIL_FRAG, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false, side: THREE.DoubleSide, forceSinglePass: true,
-          uniforms: {
-            uColor: { value: new THREE.Color() }, uT: { value: 0 }, uLen: { value: 1 }, uSeed: { value: 0 }, uHdr: { value: 1 }, uAge: { value: 0 },
-            uA: { value: new THREE.Vector3() }, uB: { value: new THREE.Vector3() }, uHW: { value: 0.5 },
-          },
-        });
-        const mesh = new THREE.Mesh(this.geo, mat);
-        mesh.frustumCulled = false; mesh.renderOrder = 10;
-        mesh.matrixAutoUpdate = false;
-        this.group.add(mesh);
-        b = { mesh, mat, age: 0, life: 1, on: false };
-        this.pool.push(b);
-      }
+    if (Math.hypot(bx - ax, by - ay, bz - az) < 1e-4) return;
+    let i = 0;
+    if (this.n < this.cap) i = this.n++;
+    else for (let j = 1; j < this.n; j++) {
+      if (this.age.getX(j) / this.b.getW(j) > this.age.getX(i) / this.b.getW(i)) i = j;
     }
-    b.age = 0; b.life = life; b.on = true;
-    const U = b.mat.uniforms;
-    U.uColor.value.copy(color);
-    U.uSeed.value = Math.random() * 100;
-    U.uHdr.value = hdr;
-    U.uA.value.set(ax, ay, az);
-    U.uB.value.set(bx, by, bz);
-    U.uHW.value = w / 2;
-    U.uLen.value = Math.max(0.5, Math.hypot(bx - ax, by - ay, bz - az));
-    U.uT.value = 0; U.uAge.value = 0;
-    b.mesh.visible = true;
+    this.a.setXYZW(i, ax, ay, az, w * .5);
+    this.b.setXYZW(i, bx, by, bz, life);
+    this.c.setXYZW(i, color.r * hdr, color.g * hdr, color.b * hdr, Math.random() * 100);
+    this.age.setX(i, -1);
   }
-  /** advance every beam (each one faces the camera in its vertex shader) */
   update(dt: number): void {
-    for (const b of this.pool) {
-      if (!b.on) continue;
-      b.age += dt;
-      if (b.age >= b.life) { b.on = false; b.mesh.visible = false; continue; }
-      b.mat.uniforms.uT.value = b.age / b.life;
-      b.mat.uniforms.uAge.value = b.age;
+    let kept = 0;
+    if (Number.isFinite(dt)) for (let i = 0; i < this.n; i++) {
+      const age = this.age.getX(i);
+      // Events arrive before integration. Expose the attack even after a hitch.
+      const next = age < 0 ? Math.min(.018, dt) : age + dt;
+      if (next >= this.b.getW(i)) continue;
+      if (kept !== i) {
+        this.a.copyAt(kept, this.a, i);
+        this.b.copyAt(kept, this.b, i);
+        this.c.copyAt(kept, this.c, i);
+      }
+      this.age.setX(kept++, next);
     }
+    this.geo.instanceCount = this.n = kept;
+    this.mesh.visible = kept > 0;
+    for (const a of this.streams) uploadPrefix(a, kept);
   }
+  dispose(): void { this.geo.dispose(); this.mat.dispose(); }
 }
 
 interface BoltFx {
@@ -2291,61 +2321,51 @@ export class Fx3D {
 
   /* ----------------------------------------------------------------------------------- weapon signatures (trails) */
 
-  /** Railgun shot (s = weapon scale ~0.5 rail rifle .. 1 railgun, mega = spinal mass driver): a white-hot core inside a
-   *  wide electric-blue sheath that lingers and fades, a muzzle blast (flash, shockwave ring, sparks venting sideways
-   *  out of the rails), a thick corkscrew of ionised air along the path, and a heavy impact burst. Bigger guns kick
-   *  the camera. */
+  /** A rail event spans the entire range. Each pierced hull supplies its
+   * own hit event, so the far end is just a cooling channel in the air. */
   railShot(ax: number, ay: number, az: number, bx: number, by: number, bz: number, s: number, mega = false): void {
-    this.spill(ax, ay, az, 1.8 + 3 * s, 0.31, RAMPS.ionSpill, this.hdr);
-    this.spill(bx, by, bz, 2.2 + 4 * s, 0.39, RAMPS.ionSpill, this.hdr);
-    this.lights.pulse(this.eye, ax, ay, az, 3 + 3 * s, 0.24, 0x66caff, this.hdr);
-    this.lights.pulse(this.eye, bx, by + 0.32, bz, 4 + 3 * s, 0.32, 0x80dcff, this.hdr);
-    const h = this.hdr, k = mega ? 2.4 : 1;
-    const dx = bx - ax, dz = bz - az, l = Math.hypot(dx, dz) || 1, nx = dx / l, nz = dz / l;
-    // core + sheath + afterglow
-    // one smooth beam: white-hot core -> blue glow -> soft halo, then the channel deionises and wisps away
-    _rc.setRGB(0.045, 0.33, 1);
-    this.rails.add(ax, ay, az, bx, by, bz, (0.85 + 0.65 * s) * k, 0.8 + 0.35 * k, _rc, this.hdr);
-    // muzzle blast: flash, ground shockwave, sparks venting sideways out of the rails
-    this.add.emit(ax, ay, az, 0, 0, 0, 0.12 + 0.05 * k, (0.35 + 0.5 * s) * k, 0.15, 0, 0, 0, 0, RAMPS.railFlash, h * 0.65);
-    this.rings.add(ax, az, 0.08, 0.1 * s * k, (0.6 + 0.7 * s) * k, 0.28 + 0.1 * k, 0.12 * h, 0.22 * h, 0.5 * h);
-    const nv = this.lodN(Math.round((6 + 10 * s) * k));
+    const h = this.hdr, k = mega ? 1.42 : 1;
+    const dx = bx - ax, dy = by - ay, dz = bz - az;
+    const flat = Math.hypot(dx, dz) || 1, nx = dx / flat, nz = dz / flat;
+    const len = Math.hypot(dx, dy, dz) || 1;
+    this.spill(ax, ay, az, 1.8 + 2.3 * s, .19, RAMPS.ionSpill, h * .75);
+    this.lights.pulse(this.eye, ax, ay, az, 3 + 3 * s, .16, 0x88dbff, h);
+    _rc.setRGB(.095, .45, 1);
+    this.rails.add(ax, ay, az, bx, by, bz, (.84 + .86 * s) * k, .57 + .26 * s, _rc, h);
+    // Brief axial flash, then the two vent ports eject hot gas and shavings.
+    this.tongue(ax, ay, az, dx / len, dy / len, dz / len, .64 + 1.2 * s, 8, .069, RAMPS.railFlash, h * .68);
+    this.add.emit(ax, ay, az, 0, 0, 0, .11 + .025 * s, .36 + .56 * s, .13, 0, 0, 0, 0, RAMPS.railFlash, h * .73);
+    for (const side of [-1, 1]) {
+      const tx = -nz * side, tz = nx * side;
+      this.tongue(ax, ay, az, tx, 0, tz, .24 + .48 * s, 4, .072, RAMPS.railFlash, h * .49);
+      this.puff(ax, ay, az, tx * 2.9, .44, tz * 2.9, 1.35, .27, .75 + .6 * s, R(-1, 1), 3, .2, 2, RAMPS.smokeLight);
+    }
+    const nv = this.lodN(5 + Math.round(7 * s));
     for (let i = 0; i < nv; i++) {
-      const side = i & 1 ? 1 : -1, sp = R(5, 11) * k, fwd = R(-0.5, 1.5);
-      this.add.emit(ax, ay, az, (-nz * side * sp) + nx * fwd, R(0.2, 2), (nx * side * sp) + nz * fwd, R(0.12, 0.28), 0.06 + 0.04 * s, 0.015, 0, 2.5, -8, 3, RAMPS.gauss, h);
+      const side = i & 1 ? 1 : -1, sp = R(3, 8) * k, fwd = R(-.7, 1.6);
+      this.add.emit(ax, ay, az, -nz * side * sp + nx * fwd, R(.2, 2), nx * side * sp + nz * fwd,
+        R(.11, .27), .046 + .041 * s, .012, 0, 2.5, -8, 3, RAMPS.gauss, h);
     }
-    // ionised corkscrew + vapour puffs hanging on the line
     this.railTrail(ax, ay, az, bx, by, bz, RAMPS.gauss, Math.min(1.6, s * 1.3 * k));
-    // electric crackle: short jagged arcs flickering along the slug's path (no end flares: there are several)
-    const len = Math.hypot(dx, by - ay, dz);
-    const na = Math.min(10, this.lodN(Math.round((2 + 3 * s) * k + len / 8)));
-    for (let i = 0; i < na && this.bolts.length < 560; i++) {
-      const t0 = Math.random() * 0.9, t1 = Math.min(1, t0 + R(1.2, 3) / Math.max(1, len));
-      const o0 = R(-0.18, 0.18) * k, o1 = R(-0.18, 0.18) * k;
-      const lf = R(0.12, 0.3);
-      this.bolts.push({
-        kind: 'bolt', ax: ax + dx * t0 - nz * o0, ay: ay + (by - ay) * t0 + R(-0.05, 0.15), az: az + dz * t0 + nx * o0,
-        bx: ax + dx * t1 - nz * o1, by: ay + (by - ay) * t1 + R(-0.05, 0.15), bz: az + dz * t1 + nx * o1,
-        r: 0.12, g: 0.49, b: 1, w: (0.02 + 0.015 * s) * k, life: lf, max: lf, seed: (Math.random() * 1e9) | 0, roll: -1, pts: [], wob: 0,
-      });
-    }
-    // impact: white flash, blue shock ring, spray of sparks along the line of fire, molten debris
-    this.add.emit(bx, by, bz, 0, 0, 0, 0.16 + 0.06 * k, (0.45 + 0.7 * s) * k, 0.2, 0, 0, 0, 0, RAMPS.railFlash, h * 1.1);
-    this.rings.add(bx, bz, 0.08, 0.12 * s * k, (0.7 + 0.9 * s) * k, 0.34 + 0.1 * k, 0.14 * h, 0.26 * h, 0.55 * h);
-    this.apHit(bx, by, bz, dx, dz, Math.min(2, (0.8 + s) * k), RAMPS.gauss);
-    this.trauma = Math.min(1, this.trauma + (mega ? 0.35 : 0.03 + 0.07 * s));
+    this.trauma = Math.min(1, this.trauma + (mega ? .35 : .03 + .07 * s));
   }
 
-  /** rail slug path: an ionised streak of light puffs and sparkles left hanging along the line */
+  /** Pressure pushes condensate out of the channel. Scattered hot flecks
+   * drift with the same wind as missile wakes and cool before the mist. */
   railTrail(ax: number, ay: number, az: number, bx: number, by: number, bz: number, ramp: Ramp, s: number): void {
-    const len = Math.hypot(bx - ax, by - ay, bz - az);
-    const n = this.lodN(Math.min(48, Math.round(len / 0.4)));
+    const dx = bx - ax, dy = by - ay, dz = bz - az;
+    const len = Math.hypot(dx, dy, dz);
+    if (len < .12) return;
+    const n = this.lodN(Math.min(22, Math.round(len * 1.1)));
+    const flat = Math.hypot(dx, dz) || 1;
     for (let i = 0; i < n; i++) {
-      const t = (i + Math.random()) / n, x = ax + (bx - ax) * t, y = ay + (by - ay) * t, z = az + (bz - az) * t;
-      if (i % 2 === 0) this.puff(x, y, z, R(-0.1, 0.1), R(0.05, 0.25), R(-0.1, 0.1), R(0.8, 1.4), 0.1 + s * 0.12, 0.35 + s * 0.4, R(-1, 1), 1.5, 0, 1 + (i & 1), RAMPS.smoke);
-      // ionised air: a corkscrew of glowing motes that hangs on the line after the slug has gone
-      const ph = t * len * 2.2, rr = 0.06 + s * 0.08;
-      this.add.emit(x + Math.cos(ph) * rr, y + Math.sin(ph) * rr, z + Math.sin(ph) * rr, 0, R(0.05, 0.2), 0, R(0.35, 0.7), 0.1 + s * 0.08, 0.03, 0, 1, 0, 0, ramp, this.hdr);
+      const t = (i + Math.random()) / n, x = ax + dx * t, y = ay + dy * t, z = az + dz * t;
+      const lateral = R(-.52, .52) * (.48 + s);
+      const vx = this.windX - lateral * dz / flat, vz = this.windZ + lateral * dx / flat;
+      this.puff(x, y, z, vx, R(.14, .38), vz, R(1.1, 1.8), .11 + .1 * s, .46 + .42 * s, R(-1, 1), .55, .09, 1 + (i & 1), RAMPS.smokeLight);
+      if ((i & 1) === 0) {
+        this.add.emit(x, y, z, vx * 1.7, R(-.18,.44), vz * 1.7, R(.14, .34), .048 + .046 * s, .013, 0, 1, 0, 0, ramp, this.hdr * .66);
+      }
     }
   }
 
@@ -2809,6 +2829,7 @@ export class Fx3D {
 
   dispose(): void {
     this.disposed = true;
+    this.rails.dispose();
     this.add.dispose(); this.fire.dispose(); this.alpha.dispose(); this.groundFire.dispose();
     this.wake.dispose(); this.scars.dispose();
     this.atlas.dispose(); this.noise.dispose();
