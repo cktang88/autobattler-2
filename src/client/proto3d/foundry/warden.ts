@@ -4,7 +4,7 @@ import type { Point } from './hulls.ts'
 // The blade is the nose of a single V-section hull. Its hollow wings
 // bridge the front idlers and overlap the first suspended cheek plates.
 export function warden({loft,disc,block,shell,grille}:Tooling,far:boolean){
-  loft('steel',[[-.501,.009,.123,.301],[-.396,-.046,.163,.384],[-.161,-.062,.198,.395],[.193,-.047,.173,.359],[.384,-.064,.045,.197],[.611,-.106,-.061,.012]])
+  loft('steel',[[-.501,.009,.123,.301],[-.396,-.046,.163,.384],[-.161,-.062,.198,.395],[.193,-.047,.173,.359],[.384,-.064,.045,.197],[.585,-.106,-.061,.012]])
   loft('armor',[[-.367,.091,.183,.248],[-.236,.128,.201,.291],[.117,.064,.205,.303],[.195,.063,.168,.242]])
   // Butt joints follow the change in pitch. Narrow spine facets prevent
   // the highlight washing across the whole nose on grazing sun angles.
@@ -16,7 +16,7 @@ export function warden({loft,disc,block,shell,grille}:Tooling,far:boolean){
   }
   const rows=[
     [.083,.208,.241,.032],[.226,.163,.269,-.019],[.374,.099,.181,-.062],
-    [.486,.028,.107,-.083],[.642,-.074,.004,-.092]
+    [.486,.028,.107,-.083],[.619,-.074,.004,-.092]
   ]
   for(let i=1;i<rows.length;i++){
     const [x,y,w,b]=rows[i-1], [xx,yy,ww,bb]=rows[i]
@@ -39,8 +39,15 @@ export function warden({loft,disc,block,shell,grille}:Tooling,far:boolean){
     // the final drive. A visible rail bridges the gap on each side.
     loft('steel',[[-.284,.05,.137,.016,.492],[-.161,.041,.166,.033,.514],
       [.07,.061,.143,.058,.528],[.241,.024,.116,.044,.502],[.369,.002,.067,.024,.404]],s)
-    loft('armor',[[-.222,.079,.111,.015,.522],[-.113,.041,.172,.028,.539],
-      [.021,.018,.182,.044,.554],[.105,-.004,.169,.046,.558]],s)
+    loft('armor',[[-.222,.079,.111,.015,.522],[-.145,.047,.155,.026,.539],
+      [-.102,.037,.161,.029,.544]],s)
+    // A forward-facing louvred intake in the gap between the return
+    // skirts. The lower rail follows the datum of the front panel.
+    loft('recess',[[-.119,.032,.159,.019,.54],[-.038,.031,.159,.038,.547],
+      [.034,.021,.168,.039,.555]],s)
+    loft('armor',[[-.103,.026,.063,.028,.547],[.019,.007,.043,.042,.557],
+      [.077,.007,.035,.043,.555]],s)
+    loft('armor',[[.022,.011,.182,.044,.554],[.105,-.004,.169,.046,.558]],s)
     loft('armor',[[.113,-.009,.165,.046,.557],[.205,-.029,.153,.049,.544],
       [.309,-.022,.107,.038,.482],[.42,-.018,.039,.019,.387]],s)
     loft('steel',[[.072,.067,.161,.016,.526],[.204,.041,.147,.031,.459],[.317,.007,.081,.021,.416]],s)
@@ -51,11 +58,14 @@ export function warden({loft,disc,block,shell,grille}:Tooling,far:boolean){
         disc('trim',x,.186,.551,.009,.005,6,s)
       }
       loft('team',[[.218,.148,.154,.038,.538],[.254,.132,.139,.032,.517]],s)
-      disc('steel',-.162,.105,.564,.012,.164,10,s,true)
-      disc('trim',-.163,.105,.564,.007,.012,8,s,true)
       for(let j=0;j<4;j++){
-        const x=-.108+j*.027
-        block('steel',x,.168+j*.003,.543,.012,.009,.038,s,.23)
+        const x=-.103+j*.026,z=.555+j*.005
+        loft('steel',[[x,.059,.151,.016,z],[x+.017,.064,.169+j*.003,.023,z+.009],
+          [x+.022,.077,.165+j*.003,.024,z+.01]],s)
+      }
+      for(const x of [.138,.165,.192]){
+        const z=.601-(x-.136)*.09
+        loft('steel',[[x,.006,.04,.006,z],[x+.026,.099,.123,.006,z-.004]],s)
       }
     }
     // Wrapped track shoulder, descending to the leading link.
@@ -101,21 +111,21 @@ export function warden({loft,disc,block,shell,grille}:Tooling,far:boolean){
     }
     // Exhaust diverters draw inward past the final drives. A recessed
     // rounded mouth under each hood leaves a break in the rear profile.
-    loft('steel',[[-.657,.096,.148,.024,.244],[-.55,.046,.183,.076,.288],
+    loft('steel',[[-.611,.096,.148,.024,.244],[-.53,.046,.183,.076,.288],
       [-.42,.069,.206,.074,.345]],s)
-    loft('armor',[[-.671,.104,.151,.031,.239],[-.615,.107,.191,.062,.269],
+    loft('armor',[[-.626,.104,.151,.031,.239],[-.578,.107,.191,.062,.269],
       [-.523,.117,.218,.087,.313],[-.441,.134,.223,.057,.354]],s)
     for(const z of [.222,.264]){
-      disc('steel',-.683,.115,z,.028,.091,far?7:16,s,true)
-      disc('recess',-.685,.115,z,.023,.007,far?7:16,s,true)
+      disc('steel',-.637,.115,z,.028,.091,far?7:16,s,true)
+      disc('recess',-.639,.115,z,.023,.007,far?7:16,s,true)
       if(!far){
-        disc('trim',-.675,.115,z,.03,.006,16,s,true)
-        for(const i of [-1,0,1])block('steel',-.685,.113+i*.012,z,.004,.005,.038,s)
+        disc('trim',-.631,.115,z,.03,.006,16,s,true)
+        for(const i of [-1,0,1])block('steel',-.641,.113+i*.012,z,.004,.005,.038,s)
       }
     }
     if(!far){
       for(let j=0;j<4;j++){
-        const x=-.582+j*.024
+        const x=-.561+j*.023
         block('steel',x,.197+j*.006,.29+j*.013,.011,.014,.083,s,.2)
       }
     }

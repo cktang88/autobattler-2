@@ -133,7 +133,7 @@ export function fleetFittings(h:Tooling,id:string,far:boolean){
         pin(.246,.182,.403,.032)
         if(!far){
           for(const x of [.265,.31])block('steel',x,.123,.312,.023,.021,.081,side,.13)
-          block('team',.382,.085,.404,.025,.017,.029,side,.2)
+          loft('team',[[.373,.113,.123,.026,.368],[.398,.091,.101,.019,.35]],side)
         }
         break
       case 'longarm':
