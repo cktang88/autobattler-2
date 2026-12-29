@@ -106,6 +106,10 @@ export function cast(source:T.Group,team:number,far:boolean) {
   const p:number[]=[], n:number[]=[], c:number[]=[], uv:number[]=[], idx:number[]=[];
   const edges:number[]=[];
   let drive:number[]|undefined;
+  // Narrow IFF strips disappear on a 12-pixel vehicle. Carry their
+  // colour onto the upper surfaces of the tactical mesh, keeping the
+  // mechanical frame, optics and vertical armour in their native finish.
+  const deck=new T.Color(team?0xba6c48:0x4589bc);
   const plates:[number,number][]=[];
   const v=new T.Vector3(), normal=new T.Matrix3(), color=new T.Color();
   source.updateMatrixWorld(true);
@@ -121,7 +125,7 @@ export function cast(source:T.Group,team:number,far:boolean) {
     }
     const [rough,metal]=finishes[o.name]??finishes.steel;
     const tag=o.name;
-    const tint=tag==='team'?(team?0xc4612f:0x216689)
+    const tint=tag==='team'?(far?(team?0xff843e:0x43b6f5):(team?0xc4612f:0x216689))
       :tag==='armor'?(team?surfaces.armor:0x647582)
       :tag==='light'?(team?0xff9b51:0x75deff):surfaces[tag]??surfaces.steel;
     color.set(tint);
@@ -132,7 +136,11 @@ export function cast(source:T.Group,team:number,far:boolean) {
       v.fromBufferAttribute(norm,i).applyNormalMatrix(normal);
       n.push(v.x,v.y,v.z);
       const shade=.904+.096*v.y;
-      c.push(color.r*shade,color.g*shade,color.b*shade);
+      if(far&&tag==='armor'&&v.y>.1){
+        const k=Math.min(.87,(v.y-.1)*1.1);
+        c.push((color.r+(deck.r-color.r)*k)*shade,
+          (color.g+(deck.g-color.g)*k)*shade,(color.b+(deck.b-color.b)*k)*shade);
+      }else c.push(color.r*shade,color.g*shade,color.b*shade);
       uv.push(rough,metal);
     }
     const index=o.geometry.index;
