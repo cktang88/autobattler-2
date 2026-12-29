@@ -267,7 +267,7 @@ function famOf(def: ModuleDef | undefined): Fam {
 const MUZZLE: Partial<Record<Fam, MuzzleKind>> = {
   mg: 'gun', twinmg: 'gun', hmg: 'gun', gatling: 'gatling', shotgun: 'blast', flechette: 'darts', ac: 'ac', apc: 'cannon', he: 'he',
   gauss: 'gauss', sniper: 'sniper', rocket: 'rocket', incend: 'rocket', missile: 'missile', bigMissile: 'missile', grenade: 'mortar',
-  mortar: 'mortar', firebomb: 'mortar', howitzer: 'cannon', cluster: 'cannon', flak: 'flak', other: 'gun',
+  mortar: 'mortar', firebomb: 'mortar', howitzer: 'ordnance', cluster: 'ordnance', flak: 'flak', other: 'gun',
 };
 
 const STYLES = new Map<string, WStyle>();

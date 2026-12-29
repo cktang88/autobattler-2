@@ -31,8 +31,8 @@ test('muzzle flames follow posed barrels and opposing brake ports through elevat
   globals.document ??= { createElement: () => ({ getContext: () => ctx }) };
   const fx = new Fx3D();
   try {
-    const kinds: MuzzleKind[] = ['gun', 'gatling', 'cannon', 'he', 'ac', 'gauss', 'mortar', 'sniper', 'flak'];
-    const braked = new Set<MuzzleKind>(['cannon', 'he', 'ac', 'sniper', 'flak']);
+    const kinds: MuzzleKind[] = ['gun', 'gatling', 'cannon', 'ordnance', 'he', 'ac', 'gauss', 'mortar', 'sniper', 'flak'];
+    const braked = new Set<MuzzleKind>(['cannon', 'ordnance', 'he', 'ac', 'sniper', 'flak']);
     const tip = new Vector3(1, 2, 3);
     const axes = [
       new Vector3(.54, .67, .4).normalize(), new Vector3(0, 1, 0), new Vector3(0, -1, 0),

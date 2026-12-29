@@ -1592,7 +1592,7 @@ function paintChip(paint: readonly [number, number, number] | undefined, dirt: r
 /** muzzle flash families (Fx3D.muzzleFx) */
 export type TrailKind = 'contrail' | 'rocket' | 'incend' | 'missile' | 'bigMissile' | 'shell' | 'heavyShell' | 'firebomb' | 'gauss' | 'spark' | 'orb' | 'flame' | 'bullet';
 export type WispKind = 'steam' | 'oil' | 'black' | 'elec' | 'dust';
-export type MuzzleKind = 'gun' | 'gatling' | 'blast' | 'darts' | 'cannon' | 'he' | 'gauss' | 'sniper' | 'rocket' | 'missile' | 'mortar' | 'flak' | 'ac';
+export type MuzzleKind = 'gun' | 'gatling' | 'blast' | 'darts' | 'cannon' | 'ordnance' | 'he' | 'gauss' | 'sniper' | 'rocket' | 'missile' | 'mortar' | 'flak' | 'ac';
 
 export interface GlowDef { x: number; y: number; z: number; size: number; life: number; ramp?: Ramp }
 
@@ -1789,7 +1789,7 @@ export class Fx3D {
   /** A gun's muzzle flash, sized q (~ its tongue length): a small white-hot core, the main tongue straight out of the
    *  barrel (x plume), prongs out of the flash hider at a random roll every shot (so the star changes shot to shot), or
    *  with brake set two jets thrown sideways out of a muzzle brake, and a faint bloom of light. It is over in 2-3 frames. */
-  private gunFlash(x: number, y: number, z: number, nx: number, nz: number, q: number, prongs: number, brake: boolean, h: number, plume = 1, life = 0.056, ramp: Ramp = RAMPS.ignition, ny = 0): void {
+  private gunFlash(x: number, y: number, z: number, nx: number, nz: number, q: number, prongs: number, brake: boolean, h: number, plume = 1, life = 0.056, ramp: Ramp = RAMPS.ignition, ny = 0, axial = q): void {
     // Resolve the sideways and upward vectors in a plane perpendicular
     // to the bore. Even an elevated howitzer vents to both sides.
     const flat = Math.hypot(nx, nz);
@@ -1812,7 +1812,7 @@ export class Fx3D {
         q * (brake ? R(0.8, 1.03) : R(0.46, 0.82)), R(2.6, 3.6), life * (brake ? 1.26 : 0.95), RAMPS.exhaust, h);
     }
     // A detached knot of still-burning gas moves forward after the sharp flash has vanished.
-    this.fire.emit(x + nx * len * 0.27, y + ny * len * 0.27, z + nz * len * 0.27, nx * q * 6, q * (0.65 + ny * 6), nz * q * 6,
+    this.fire.emit(x + nx * len * 0.27, y + ny * len * 0.27, z + nz * len * 0.27, nx * axial * 6, q * 0.65 + ny * axial * 6, nz * axial * 6,
       life * 2.15, q * 0.31, q * 0.9, R(-3, 3), 5, 0, 1, RAMPS.fireball, h * 0.76);
   }
 
@@ -2080,9 +2080,14 @@ export class Fx3D {
         for (let i = 0; i < n; i++) this.puff(x + nx * 0.15, y, z + nz * 0.15, nx * R(1.5, 3) + px * R(-1, 1), R(0.1, 0.5), nz * R(1.5, 3) + pz * R(-1, 1), R(0.5, 0.9), s * 0.35, s * 1.3, R(-1, 1), 3, 0, 1 + (i & 1), RAMPS.smokeLight);
         break;
       }
-      case 'cannon': case 'he': {
+      case 'cannon': case 'ordnance': case 'he': {
         const heavy = kind === 'he', q = s * (heavy ? 1.27 : 1.05);
-        this.gunFlash(x, y, z, nx, nz, q, 2, true, h * 0.72, Math.min(heavy ? .8 : 1.04, 1.12 / q), .076, RAMPS.ignition, ny);
+        // Slow arcing shells spend longer beside the muzzle. Vent sideways
+        // through the brake so the powder cloud doesn't overtake the round.
+        const artillery = kind === 'ordnance';
+        const axial = artillery ? Math.min(q, .54) : q;
+        const plume = artillery ? .72 * axial / Math.max(.001, q) : Math.min(heavy ? .8 : 1.04, 1.12 / q);
+        this.gunFlash(x, y, z, nx, nz, q, 2, true, h * 0.72, plume, .076, RAMPS.ignition, ny, axial);
         if (y < 2.6) this.pools.add(x + nx * q, z + nz * q, 0.05, q * 1.8, q * 3.6, 0.17, 0.42 * h, 0.18 * h, 0.06 * h);
         // Break the pressure wake into separate lateral sheets that settle
         // into the same moving air as the wreck plume and vehicle wash.
@@ -2105,10 +2110,10 @@ export class Fx3D {
         for (let i = 0; i < n; i++) {
           const a = phase + 6.283 * i / n, c = Math.cos(a), up = Math.sin(a);
           const rad = q * R(0.06, 0.17), speed = q * R(2.1, 3.4);
-          const advance = q * R(0.22, 0.79);
+          const advance = axial * R(0.22, 0.79);
           const rx = px * c - pz * ny * up, ry = flat * up, rz = pz * c + px * ny * up;
           this.alpha.emit(x + nx * advance + rx * rad, y + ny * advance + ry * rad, z + nz * advance + rz * rad,
-            nx * q * 3.6 + rx * speed, ny * q * 3.6 + ry * speed + 0.34, nz * q * 3.6 + rz * speed,
+            nx * axial * 3.6 + rx * speed, ny * axial * 3.6 + ry * speed + 0.34, nz * axial * 3.6 + rz * speed,
             R(0.33, 0.56), q * 0.24, q * 1.04, c * 2, 5.2, 0.48, 1 + (i & 1), RAMPS.powder);
           if (i % 3 === 0) this.add.emit(x, y, z, nx * 7 + rx * 3, ny * 7 + ry * 2.3, nz * 7 + rz * 3,
             R(0.14, 0.28), q * 0.066, 0.012, 0, 3.8, -6, 3, RAMPS.spark, h);
