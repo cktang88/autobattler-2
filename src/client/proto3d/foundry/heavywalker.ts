@@ -65,13 +65,14 @@ export function heavyMantle(hull:T.Group,id:string,far:boolean){
       // Offset overlapping folds. The outer edge drops aft and narrows
       // to a knife, leaving daylight under each shield.
       for(let i=0;i<3;i++){
-        const x=170-i*131,y=17-i*22
-        casting('steel',[y-57,x-223,x-178,554,12],[y+89,x-171,x+38,485,51],[y+230,x-105,x+92,364,61])
-        casting('armor',[y-89,x-235,x-209,571,4],[y+58,x-183,x+34,526,31],[y+169,x-127,x+106,463,36],[y+261,x-94,x+125,372,67],[y+296,x-74,x+45,331,39])
-        if(i===1)casting('team',[y+21,x-124,x-95,552,6],[y+167,x-36,x-5,498,5],[y+260,x+18,x+49,440,5],[y+296,x+5,x+34,374,5])
+        const x=206-i*148,y=17-i*22
+        const sweep=169-i*64
+        casting('steel',[y-57,x-223-sweep,x-178-sweep,554,12],[y+89,x-171-sweep*.57,x+38-sweep*.57,485,43],[y+230,x-105,x+92,364,61])
+        casting('armor',[y-89,x-235-sweep,x-209-sweep,571,4],[y+58,x-183-sweep*.71,x+34-sweep*.71,526,31],[y+169,x-127-sweep*.39,x+96-sweep*.39,463,36],[y+261,x-94,x+136,372,55],[y+296,x-74,x+102,331,39])
+        if(i===1)casting('team',[y+21,x-209,x-180,552,6],[y+167,x-77,x-46,498,5],[y+260,x+18,x+49,427,5],[y+296,x+5,x+34,374,5])
         if(!far){
-          ram('trim',[x-163,y+49,538],[x-73,y+163,491],5)
-          ram('steel',[x-74,y+164,489],[x-36,y+238,432],7)
+          ram('trim',[x-133-sweep*.74,y+49,538],[x-73-sweep*.39,y+163,491],5)
+          ram('steel',[x-74-sweep*.39,y+164,489],[x-36,y+238,432],7)
           for(let k=0;k<5;k++)plate('steel',[x-54+k*17,y+286,369],10,16,57).rotation.x=side*.43
         }
       }
