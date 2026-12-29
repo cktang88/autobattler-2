@@ -54,6 +54,15 @@ export function aviationGear(id:string,far:boolean,beam:number){
         ring('armor',[[1.137,-.115],[1.143,.08],[1.116,.205],[1.069,.223]],a+.042,.097)
         part(root,barrel,'trim',x+r*1.087*Math.sin(a+.093),h+.219*r,z+r*1.087*Math.cos(a+.093),.003,.004,.003)
       }
+      if(!far&&id==='drone'){
+        // Keep the stator fasteners exposed above the thicker rolled
+        // lip. The outboard clamp also carries the navigation light.
+        const out=z<0?Math.PI:0
+        for(const d of [-1,1])ring('steel',[[1.106,.012],[1.19,.121],[1.167,.219],[1.057,.245],[1.023,.214]],out+d*.67-.059,.118)
+        ring('armor',[[1.11,-.133],[1.228,-.098],[1.224,.186],[1.138,.242],[1.085,.232]],out-.17,.34)
+        ring('recess',[[1.229,-.062],[1.232,.131],[1.207,.206]],out-.107,.214)
+        ring('light',[[1.236,.011],[1.238,.06]],out-.05,.1)
+      }
       // Bolted saddles sit on the load-bearing rim. Leave the inlet
       // fully open and mirror the forward and aft fairings.
       for(const d of [-1,1]){
@@ -246,9 +255,10 @@ export function airframe(id:string,far:boolean,weapons:number,{loft,shell,disc,b
       for(const k of [.403,.707]){
         const bow=(f:number):Frame=>{
           const [a,b,t,d]=pane(f)
-          return [a,b,t+.003,d+.002,z]
+          return id==='gunship'?[a,b-.004,t+.006,d+.005,z]:[a,b,t+.003,d+.002,z]
         }
-        loft('steel',[bow(k-.017),bow(k+.017)],s,.38)
+        if(id==='gunship')loft('armor',[bow(k-.027),bow(k+.027)],s,.38)
+        else loft('steel',[bow(k-.017),bow(k+.017)],s,.38)
       }
       for(const d of [-1,1]){
         loft('armor',[[x+.031*l,y-h*.44,y,.007,z+d*w*.39],[x+.43*l,y-h*.44,y+.009,.008,z+d*w],[x+.756*l,y-h*.39,y+.007,.007,z+d*w*.91],[x+.952*l,y-h*.34,y,.005,z+d*w*.52]],s)
