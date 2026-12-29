@@ -82,3 +82,66 @@ export function shoulderSystems(h:Tooling,id:string,far:boolean){
     }
   }
 }
+
+// The breacher leads with the wide brow. Both cheeks curl around the
+// debris visor and carry impact loads to the arm pivots. The rotating
+// waist remains beneath the hood and the two wrists extend underneath.
+export function breachHood(h:Tooling,far:boolean){
+  const {loft,disc,grille}=h
+  const n=far?8:20
+  loft('steel',[[-.131,.163,.333,.079],[-.052,.185,.41,.23],[.132,.111,.418,.246],[.286,.163,.332,.148]])
+  loft('recess',[[.151,.184,.419,.207],[.294,.19,.314,.178],[.348,.224,.292,.103]])
+  loft('armor',[[-.216,.301,.349,.071],[-.111,.348,.429,.156],[.051,.387,.485,.239],[.166,.384,.481,.218],[.273,.331,.404,.141]])
+  // Ring drive for an inset blast shutter. The eye is under the lip,
+  // with two small ranging channels looking along the cutter arms.
+  disc('recess',.084,.469,0,.104,.02,n)
+  disc('steel',.084,.489,0,.087,.019,n)
+  disc('armor',.084,.507,0,.068,.013,n)
+  disc('steel',.317,.258,0,.051,.038,n,1,true)
+  disc('glass',.355,.258,0,.044,.009,n,1,true)
+  disc('heat',.364,.258,0,.021,.004,n,1,true)
+  loft('steel',[[.229,.321,.41,.107],[.316,.308,.391,.15],[.386,.293,.327,.096]])
+  loft('armor',[[.229,.392,.438,.116],[.31,.365,.407,.16],[.397,.319,.349,.101]])
+  for(const s of [-1,1]){
+    loft('steel',[[-.118,.269,.401,.074,.262],[.071,.245,.396,.133,.304],[.242,.252,.361,.117,.278],[.381,.233,.297,.038,.212]],s)
+    loft('armor',[[-.143,.356,.417,.044,.259],[.004,.329,.495,.116,.286],[.14,.303,.45,.112,.307],[.24,.284,.393,.085,.294]],s)
+    loft('armor',[[.245,.286,.391,.081,.292],[.319,.212,.362,.072,.257],[.414,.18,.266,.031,.193],[.435,.186,.217,.014,.169]],s)
+    loft('team',[[.244,.302,.394,.067,.29],[.272,.276,.381,.064,.279]],s)
+    disc('steel',.291,.261,.134,.03,.065,n,s,true)
+    if(!far){
+      disc('heat',.355,.261,.134,.016,.005,12,s,true)
+      disc('steel',.089,.518,.021,.009,.011,6,s)
+      grille(-.015,.496,.276,.071,.106,s)
+      for(let j=0;j<3;j++){
+        const a=Math.PI*(j+.5)/3
+        disc('trim',.084+.076*Math.cos(a),.505,.076*Math.sin(a),.005,.006,6,s)
+      }
+      loft('steel',[[.057,.362,.401,.017,.401],[.145,.32,.39,.024,.411],[.213,.3,.351,.012,.386]],s)
+      disc('steel',.025,.356,.411,.015,.138,10,s,true)
+    }
+  }
+}
+
+// The launcher vehicle's acquisition array is offset aft so the mast
+// can rise between the two pods without crossing their exhausts.
+export function launcherSensor(h:Tooling,far:boolean){
+  const {loft,disc,block}=h,n=far?9:24
+  loft('steel',[[-.377,.264,.317,.047],[-.24,.177,.351,.114],[-.138,.221,.338,.09]])
+  loft('armor',[[-.363,.321,.363,.052],[-.282,.276,.38,.079],[-.17,.247,.351,.061]])
+  disc('steel',-.294,.287,0,.061,.174,n)
+  disc('trim',-.294,.419,0,.067,.018,n)
+  disc('recess',-.294,.461,0,.077,.024,n)
+  // Canted phased-array panels over a narrow pedestal. Keep the wing
+  // tips behind the rear faces of the launch boxes.
+  loft('steel',[[-.416,.466,.549,.158],[-.352,.445,.588,.299],[-.287,.468,.609,.211],[-.248,.501,.586,.089]])
+  for(const s of [-1,1]){
+    loft('armor',[[-.447,.459,.528,.034,.269],[-.404,.453,.586,.075,.244],[-.311,.514,.61,.112,.126],[-.24,.566,.612,.037,.046]],s)
+    loft('glass',[[-.382,.467,.558,.027,.295],[-.328,.48,.569,.032,.246],[-.26,.488,.584,.021,.088],[-.24,.501,.573,.034,.047]],s)
+    if(!far){
+      disc('steel',-.381,.439,.245,.025,.062,n,s)
+      disc('light',-.381,.436,.245,.013,.004,10,s)
+      block('steel',-.339,.407,.043,.074,.066,.027,s,.12)
+      for(let i=0;i<4;i++)block('steel',-.287-.025*i,.581-i*.007,.073+.045*i,.024,.036,.017,s,.21)
+    }
+  }
+}

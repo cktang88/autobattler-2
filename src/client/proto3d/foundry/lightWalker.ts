@@ -1,7 +1,7 @@
 import * as T from 'three'
 import type {Tooling} from './platforms.ts'
 import {mill} from './heavywalker.ts'
-import { shoulderSystems } from './walkerSystems.ts'
+import { breachHood, launcherSensor, shoulderSystems } from './walkerSystems.ts'
 
 export const lightWalker=(id:string)=>['raider','hunter','mantis','strider'].includes(id)
 
@@ -35,7 +35,7 @@ export function lightChest(h:Tooling,id:string,far:boolean){
   loft('steel',[[-.247,.094,roof-.032,.118],[-.16,.042,roof,.193],[.048,.01,roof,.216],[.184,.067,roof-.03,.126]])
   // Stacked battery pack, removable bus covers and a pair of exposed
   // return ducts under the back plate.
-  const rear=sniper?-.301:rack?-.218:-.279
+  const rear=sniper?-.301:rack?-.218:breach?-.215:-.279
   loft('armor',[[rear,.109,roof+.018,.097],[rear+.039,.074,roof+.065,.156],[-.127,.086,roof+.062,.164],[-.084,.139,roof,.121]])
   grille(rear+.079,roof+.064,0,.069,.182,1)
   for(const s of [-1,1]){
@@ -146,8 +146,10 @@ export function lightChest(h:Tooling,id:string,far:boolean){
     block('armor',-.081,.214,.247,.173,.082,.137,1,.32)
     return
   }
-  const x=breach?.259:rack?.174:.211,y=breach?.333:rack?.306:.283
-  const w=breach?.132:rack?.09:.108
+  if(breach)return breachHood(h,far)
+  if(rack)launcherSensor(h,far)
+  const x=rack?.174:.294,y=rack?.306:.283
+  const w=rack?.09:.103
   // A thin, folded sensor hood over a dark visor box. Leave the central
   // lifting strip proud of both roof leaves and the optical cavity open.
   loft('recess',[[-.041,.138,y+.065,w*.8],[x-.119,.112,y+.101,w],[x-.014,y-.118,y+.019,w*.78],[x+.016,y-.094,y-.009,w*.66]])
@@ -161,8 +163,8 @@ export function lightChest(h:Tooling,id:string,far:boolean){
   }
   loft('steel',[[.001,y+.063,y+.11,.012],[x-.119,y+.094,y+.143,.013],[x-.066,y+.083,y+.116,.013],[x+.029,y+.009,y+.032,.009]],1,.1)
   block('steel',x-.012,y-.128,0,.079,.041,.132,1,.12)
-  if(breach||rack){
-    const r=breach?.056:.039
+  if(rack){
+    const r=.039
     disc('steel',x-.006,y-.058,0,r,.044,n,1,true)
     disc('trim',x+.038,y-.058,0,r*.865,.005,n,1,true)
     disc('glass',x+.043,y-.058,0,r*.766,.008,n,1,true)
@@ -179,8 +181,8 @@ export function lightChest(h:Tooling,id:string,far:boolean){
 type Bake=(key:string,src:T.Group,parent:T.Group)=>void
 export function walkingDrive(id:string,gear:T.Group,base:T.Group,bake:Bake,far:boolean){
   const breach=id==='mantis',sniper=id==='hunter',rack=id==='strider'
-  const hip=rack?.236:breach?.207:sniper?.256:.202
-  const reach=sniper?.571:breach?.5:rack?.551:.527
+  const hip=rack?.236:breach?.253:sniper?.256:.192
+  const reach=sniper?.571:breach?.472:rack?.551:.557
   const length=reach*.56
   const legs:{s:number,upper:T.Group,lower:T.Group,boot:T.Group}[]=[]
   for(const s of [-1,1]){
