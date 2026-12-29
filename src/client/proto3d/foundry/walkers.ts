@@ -33,7 +33,7 @@ export const walkers:Record<string,Spider>={
   // leaving a clear path for the central pair during the stride.
   broodmother:{clearance:.219,stations:[
     [-.281,.399,-.787,.119,.237,.423,.077],
-    [ .012,.449,.039,.149,.255,.412,.085],
+    [ .012,.449,.039,.149,.255,.367,.085],
     [ .284,.397,.799,.137,.264,.429,.079],
   ]},
   // The mid-hip pair straddles the main gun bearing, clear of the radiators.
