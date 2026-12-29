@@ -3,6 +3,8 @@
 // the unit centre), so FieldView3D can spawn each projectile at its own weapon.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { Battle } from '../src/shared/sim/battle.ts';
+import { DT } from '../src/shared/sim/types.ts';
 
 const ctx2d: unknown = new Proxy({}, {
   get(_t, k) {
@@ -37,6 +39,68 @@ test('a fired launcher shows no ammunition until it reloads', () => {
   assert.ok(size() < full * 0.01, 'hidden after firing');
   for (let t = 0; t < 30; t++) rig.update(0.1);
   assert.ok(size() > full * 0.99, 'back after the reload');
+});
+
+test('jet doors open on approach, hold through a ripple and stay empty until the real second sortie', async ctx => {
+  const mode = await import('../src/client/foundry-mode.ts');
+  const previousMode = mode.foundryEnabled();
+  mode.setFoundryEnabled(true);
+  ctx.after(() => mode.setFoundryEnabled(previousMode));
+  const jet = D('strato', 'stratobomber', 'jet', ['bombs', 'bombs', null, 'shieldL']);
+  const targets = D('tank', 'warden', 'treads', ['autocannon', 'plateL']);
+  const designs = [jet, targets];
+  const b = new Battle({ seed: 4, sides: [
+    { designs, units: [{ uid: 1, designId: jet.id, x: 40, y: 4, level: 1, round: 1 }] },
+    { designs, units: Array.from({ length: 6 }, (_, i) => ({ uid: i+1, designId: targets.id, x: 20+i*8,
+      y: 2, level: 1, round: 1, stance: 'holdPos' as const })) },
+  ] });
+  const layer = new UnitLayer(), rig = layer.acquire(jet, 0), parked = layer.acquire(jet, 0);
+  const { meshes } = rig.tpl;
+  const receiver = meshes.findIndex(m => m.name === '0receiver');
+  const payload = meshes.findIndex(m => m.name === '0payload');
+  assert.ok(receiver >= 0 && payload >= 0);
+  const size = (r: typeof rig) => {
+    r.update(0);
+    const m = new THREE.Matrix4();
+    r.meshMatrix(payload, m);
+    return new THREE.Vector3().setFromMatrixScale(m).length();
+  };
+  const loaded = size(parked);
+  let releases = 0, fed = 0, empty = 0, opened = false, armed = false;
+  for (; !b.done && b.tick < 90/DT && releases < 5;) {
+    b.step();
+    const m = b.units[0].mounts[0], stage = b.bombRunStage(0, 0);
+    const previous = rig.turrets[0]!.charge!;
+    rig.gravityStore(0, stage, m.flash, !!m.reloading, DT);
+    const position = rig.turrets[0]!.charge!, shown = size(rig) > loaded*.99;
+    if (!releases && position > 0 && position < 1) opened = true;
+    if (m.flash === 1) {
+      assert.equal(previous, 1, 'opened late');
+      assert.ok(!shown, 'spent round remained on the rail');
+      releases++;
+    }
+    if (stage === 'ripple') {
+      assert.equal(position, 1, 'closed during the stick');
+      if (shown) fed++;
+    }
+    if (m.reloading && !m.flash && stage !== 'ripple') {
+      assert.ok(!shown);
+      if (position === 0) empty++;
+    }
+    if (empty && !m.reloading && shown) armed = true;
+    if (m.flash === 1 || (releases === 0 && position > 0 && position < 1)) {
+      layer.submit(rig, 'normal'); layer.submit(parked, 'normal'); layer.flush();
+      const doors = rig.tpl.pool[0]!.meshes[receiver].geometry.attributes.cycleState;
+      assert.ok(Math.abs(doors.getY(0)-position) < .004);
+      assert.equal(doors.getY(1), 0, 'same-design aircraft shared door motion');
+      assert.equal(size(parked), loaded);
+    }
+  }
+  assert.ok(opened && armed && releases === 5 && fed > 1 && empty > 5/DT);
+  rig.restPose();
+  assert.equal(size(rig), loaded);
+  assert.equal(rig.turrets[0]!.charge, 0);
+  layer.dispose();
 });
 
 test('each muzzle sits on its own weapon, away from the unit centre', () => {

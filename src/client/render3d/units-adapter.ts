@@ -352,6 +352,9 @@ export class Rig {
   private bank = 0;
   /** per template node: seconds until a fired launcher's ammunition (Turret.ammo) shows again */
   private ammoT = new Map<number, number>();
+  /** Per-airframe copies. A bay follows the simulation's home rearm
+   * gate, independent of the cooldown on any other aircraft. */
+  private bayPayload?: THREE.Object3D[];
 
   constructor(tpl: Template) {
     this.tpl = tpl;
@@ -381,6 +384,9 @@ export class Rig {
       muzzles: tu.muzzles.map((m) => map.get(m)!), spin: tu.spin ? map.get(tu.spin) : undefined,
     }));
     this.turrets = tpl.mountTurret.map((i) => (i >= 0 ? this.all[i] : null));
+    if (this.flying) this.turrets.forEach((tu, i) => {
+      if (tu?.fixed && tu.ammo) (this.bayPayload ??= [])[i] = map.get(tu.ammo)!;
+    });
   }
 
   /** Advance gear animation (legs / wheels / rotors). t is the unit's own phase clock, moving 0..1. */
@@ -549,7 +555,28 @@ export class Rig {
     attr.setXYZW(i,rk[0],rk[1],rk[2],body ? (body.position.y-this.tpl.unit.body.position.y) / height : 0);
   }
 
-  /** the weapon on mount i fired its visible ammunition (warheads, a missile on its erector, bombs): it is gone
+  /** Drive the doors independently from cooldown so a stick stays open
+   * even when the flight computer switches targets mid-pass. */
+  gravityStore(i: number, stage: 'idle' | 'approach' | 'ripple', flash: number, reloading: boolean, dt: number): void {
+    const round = this.bayPayload?.[i];
+    if (!round) return;
+    const t = this.turrets[i]!;
+    const opening = t.charge ?? 0;
+    t.charge = flash > 0 || stage === 'ripple' ? 1
+      : stage === 'approach' ? Math.min(1, opening + dt/.22) : Math.max(0, opening - dt/.34);
+    if (t.charge !== opening) this.dirty = true;
+    // Feed the next round from inside the keel after separation. The
+    // simulation debits a complete stick at its first release.
+    const empty = reloading && stage !== 'ripple';
+    const scale = empty || flash > .72 ? 1e-4 : 1;
+    const height = empty ? 0 : -t.pitch.position.y * THREE.MathUtils.smoothstep(flash, .1, .82);
+    if (round.scale.x === scale && round.position.y === height) return;
+    round.position.y = height;
+    round.scale.setScalar(scale);
+    round.updateMatrix();
+    this.dirty = true;
+  }
+  /** the weapon on mount i fired its visible ammunition (warheads or a missile on its erector): it is gone
    *  from the launcher until `sec` seconds later, when the reload puts it back */
   spent(i: number, sec: number): void {
     const tu = this.turrets[i];

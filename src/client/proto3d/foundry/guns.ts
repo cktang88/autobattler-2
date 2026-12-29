@@ -1,4 +1,5 @@
 import {flightCassette} from './flightCassette.ts';
+import {payloadBay} from './payloadBay.ts';
 import * as THREE from 'three';
 
 type Surface = 'ion'|'brass'|'armor'|'steel'|'recess'|'trim'|'team'|'glass'|'light'|'heat'|'rubber';
@@ -671,6 +672,8 @@ export function buildGun(kind:string, seed:number, far:boolean, chassis='', flan
     const round=new THREE.Group()
     round.name='payload'
     recoil.add(round)
+    if(bomb&&/^(deltawing|bomberhull|stratobomber|strategic|superfortress)$/.test(chassis))
+      payloadBay({plate,tube,mesh},far,r,tail,cluster)
     plate('steel',-.326,.662,r+.042,0,.091,cluster?.378:.226,.78,-.37)
     plate('steel',-.297,-.202,r*.52,0,r+.096,.14,.93,-.12)
     plate('steel',-.238,.149,r+.021,0,.052,.152,.79,-.17)
@@ -692,7 +695,7 @@ export function buildGun(kind:string, seed:number, far:boolean, chassis='', flan
     const mountY=r+.091
     // The ejector foot mates to the top of the shoe, above the casing.
     if(bomb)gun.userData.shoeHeight=mountY+.018
-    else gun.userData.store={length:1-tail+.163,diameter:r*2,exposed:true}
+    gun.userData.store={length:1-tail+.163,diameter:r*2,exposed:true}
     if(id==='atgm'){
       plate('recess',.217,.612,mountY,0,.045,.151,.9)
       plate('armor',.241,.416,mountY+.021,0,.058,.144,.8,-.39)

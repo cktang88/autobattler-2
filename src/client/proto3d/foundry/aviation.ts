@@ -914,6 +914,15 @@ export function flightStations(id:string,arms:readonly ModuleDef[]){
     ordered.forEach((slot,i)=>{
       const mod=arms[slot]
       const rack=flightStation(id,i,ordered.length,top,mod.projectile==='arc'&&!!mod.resupply)
+      // Fixed bays return into the keel or the thick wing root. The
+      // deeper traversing gun seats would hang them in open air.
+      if(rack.fixed)switch(id){
+        case 'deltawing':rack.x=rack.z?-.094:.021;rack.y=rack.z?.083:.067;break
+        case 'bomberhull':rack.x=rack.z?-.051:.091;rack.y=rack.z?-.038:-.048;break
+        case 'stratobomber':rack.x=rack.z?.021:.043;rack.y=rack.z?.066:.048;break
+        case 'strategic':rack.x=rack.z?.021:.073;rack.y=rack.z?.079:.046;break
+        case 'superfortress':rack.x=rack.z?rack.x:.118;rack.y=rack.z?-.026:.039;break
+      }
       // The two-row launcher has its own downward fork. Leave room for
       // the rear of the cassette at full depression without suspending
       // it a second time from a full-length cannon pylon.

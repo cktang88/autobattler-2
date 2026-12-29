@@ -189,6 +189,34 @@ test('fixed stores separate from the belly at the centre of the moving payload',
   }
 })
 
+test('bay leaves sweep outside every gravity store, including outboard fins, before release',()=>{
+  for(const weapon of ['bombs','heavybomb','clusterbombs','stunbomb','empbomb','stuncluster']){
+    const u=buildFoundryUnit({id:'test',name:'Bay',chassis:'stratobomber',mobility:'jet',mounts:[weapon]},
+      0,false,()=>new T.Mesh())
+    u.root.updateMatrixWorld(true)
+    const frame=u.root.getObjectByName('0receiver') as T.Mesh
+    const {position,machine}=frame.geometry.attributes
+    const box=new T.Box3().setFromObject(u.turrets[0].ammo!,true).applyMatrix4(frame.matrixWorld.clone().invert())
+    const sides=new Set<number>()
+    for(let i=0;i<position.count;i++){
+      if(machine.getX(i)!==6)continue
+      const y=machine.getY(i)/8192,z=machine.getZ(i)/8192
+      const dy=position.getY(i)-y,dz=position.getZ(i)-z
+      const angle=machine.getW(i)/8192
+      sides.add(Math.sign(z))
+      assert.ok(Math.sign(z)===Math.sign(angle))
+      // A fully open leaf is clear of the complete downward path.
+      assert.ok(Math.abs(position.getZ(i))>box.max.z,weapon+' blocks the falling round')
+      for(let k=1;k<=12;k++){
+        const a=angle*k/12,c=Math.cos(a),s=Math.sin(a)
+        const h=y+dy*c-dz*s,w=z+dy*s+dz*c
+        assert.ok(h<box.min.y||Math.abs(w)>box.max.z,weapon+' clips the loaded round')
+      }
+    }
+    assert.equal(sides.size,2)
+  }
+})
+
 test('paired tiltrotor flak mounts sit on the mast axes with no obstruction in either swept disk',()=>{
   for(const far of [true,false]){
     const u=buildFoundryUnit({id:'aa',name:'AA',chassis:'heavyheli',mobility:'rotor',

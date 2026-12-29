@@ -48,6 +48,14 @@ export function finish(m:T.MeshStandardMaterial) {
         }else if(act.x==5.){
           movingPoint+=act.yzw*charge;
           if(uv.y>1.) incandescence=alloy*4.1*charge*charge;
+        }else if(act.x==6.){
+          // Longitudinal bay hinges close inboard at rest. Open early
+          // in the release sequence and stay clear through the ripple.
+          float angle=act.w*(1.-smoothstep(0.,1.,charge));
+          float c=cos(angle),s=sin(angle);
+          mat2 hinge=mat2(c,s,-s,c);
+          objectNormal.yz=hinge*objectNormal.yz;
+          movingPoint.yz=act.yz+hinge*(position.yz-act.yz);
         }
       `).replace('#include <begin_vertex>','vec3 transformed=movingPoint;');
     }

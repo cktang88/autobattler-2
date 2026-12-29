@@ -1371,6 +1371,24 @@ export class Battle {
     return this.ints[id]?.wpns[mount]?.preaim ?? -1;
   }
 
+  /** Visual cue only. A fast jet can traverse the pre-aim band between
+   * scans. Use its existing flight goal to start travel of the bay doors.
+   * The last stick may still have a second round on the shuttle after
+   * the magazine has been debited and the return flight has started. */
+  bombRunStage(id:number, mount:number): 'idle' | 'approach' | 'ripple' {
+    const I = this.ints[id], w = I?.wpns[mount];
+    if (!w?.bomb || !I.u.alive || I.u.stun > 0 || I.u.disarm > 0) return 'idle';
+    if (w.burstLeft > 0) return 'ripple';
+    const u = I.u, m = u.mounts[mount];
+    if (m.reloading || I.rearming) return 'idle';
+    if (m.target >= 0) return 'approach';
+    const t = this.units[w.preaim >= 0 ? w.preaim : I.goal];
+    if (!t?.alive || t.flying || t.side === u.side || !this.visible(u,t)) return 'idle';
+    const dx = t.x-u.x, dy = t.y-u.y;
+    const lead = w.range + this.ints[t.id].bound + I.bound + .43 * I.speed;
+    return dx*dx+dy*dy <= lead*lead ? 'approach' : 'idle';
+  }
+
   /** Widen a unit's collision circle (tug of war: the castle's drawn base reaches past its hull's footprint). Capped at
    *  the largest hull's bound (MAX_RADIUS), which the neighbour scans are sized for. Between step()s only. */
   setRadius(id: number, r: number): void {

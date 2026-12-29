@@ -1,6 +1,7 @@
 import { rocketPitch } from './fireControl.ts';
 import { fitToolStroke } from './toolReach.ts';
 import { Booster } from './booster.ts';
+import { GravityRelease, dispenserCell } from './gravity-release.ts';
 import { ordnanceScale } from './ordnance.ts';
 import { BattleQueue } from './battleQueue.ts'
 import { ToolContacts } from './toolContact.ts';
@@ -119,6 +120,7 @@ interface ProjRec {
   /** Simulator altitude at first sight and the bore axis for guided launch. */
   altitude: number;
   motor?: Booster;
+  drop?: GravityRelease;
   /** Visible body in cells, taken from the gun at launch. A given
    * module can sit in very different scaled saddles. */
   diameter: number;
@@ -371,6 +373,7 @@ const LOOK = {
   incend: look([.107,.079,.065], [.81,.238,.058], SHELL_PAT.rocket),
   /** aerial bombs: olive iron bomb with yellow nose bands and fins; blockbuster blued steel; stun / EMP pale blue */
   bomb: look([0.2, 0.23, 0.13], [0.95, 0.75, 0.1], SHELL_PAT.rings),
+  dispenser: look([.134, .155, .166], [.72, .54, .17], SHELL_PAT.rings),
   bigBomb: look([.072, .089, .105], [.61, .37, .16], SHELL_PAT.jacket),
   stunBomb: look([0.5, 0.6, 0.72], [0.45, 0.95, 2.6], SHELL_PAT.pulse),
 } as const;
@@ -1485,7 +1488,9 @@ export class FieldView3D implements BattleView {
           rig.elevate(i, 0, dt, 5);
         }
       }
-      if (drive) prepareWeapon(drive, m.cooldown, m.target >= 0 && u.stun <= 0 && u.disarm <= 0, !!m.reloading, dt);
+      if (drive?.fixed && def?.resupply && def.projectile === 'arc') {
+        rig.gravityStore(i, this.battle?.bombRunStage(u.id, i) ?? 'idle', m.flash, !!m.reloading, dt);
+      } else if (drive) prepareWeapon(drive, m.cooldown, m.target >= 0 && u.stun <= 0 && u.disarm <= 0, !!m.reloading, dt);
       const line=v.fireLines?.[i];
       if (line && (line.lastTubeTick===undefined ? line.until>=this.time : this.curTick<=line.lastTubeTick)) {
         // Keep the active optic on the same interpolated contact as the
@@ -1854,7 +1859,9 @@ export class FieldView3D implements BattleView {
         const booster = p.kind === 'rocket' || p.kind === 'missile';
         // A salvo has a single trigger event. Additional missiles walk the rack,
         // while every pellet of a shotgun discharge leaves the same muzzle.
-        const bi = (p.shot !== undefined ? this.shotBarrels.get(p.shot) : undefined)
+        const cell = st.fam === 'bomb' ? dispenserCell(p.id-(p.shot ?? p.id), st.def?.pellets ?? 1,
+          rig?.muzzleCount?.(p.mount!) ?? st.def?.barrels ?? 1) : undefined;
+        const bi = cell?.tube ?? (p.shot !== undefined ? this.shotBarrels.get(p.shot) : undefined)
           ?? (booster && rig ? rig.nextBarrel(p.mount!) : this.lastBarrel.get(key) ?? 0);
         const tip = rig?.muzzleWorld(p.mount!, _v3, bi);
         // A fast round may already be several cells downrange on its first
@@ -1924,6 +1931,10 @@ export class FieldView3D implements BattleView {
           rec.bore = { mount:p.mount!, tube:bi };
         }
         seen.set(p.id, rec);
+        if (cell) {
+          rec.drop = new GravityRelease(rig, p.mount!, cell, _v3.set(sx,y0,sz0), bore ?? _v3b.set(ca,0,sa),
+            (.08+.07*warheadOf(st.def)) * (cell.size > 1 ? .62 : 1));
+        }
         if (booster) {
           const heavy = st.fam === 'bigMissile';
           const kind = p.kind === 'rocket' ? 0 : heavy ? 2 : 1;
@@ -1953,6 +1964,9 @@ export class FieldView3D implements BattleView {
       let X = pos.x, Z = pos.y, H = lerp(rec.y0, rec.hEnd, q);
       if (rec.bomblet) {
         H = pos.z + .12 + rec.bh * (1 - kp);
+      } else if (rec.drop) {
+        const center = rec.drop.advance(this.posedRig(p.src), q, p.tx ?? pos.x, p.ty ?? pos.y);
+        X = center.x; H = center.y; Z = center.z;
       } else if (rec.motor) {
         const loft = lofts ? pos.z - rec.altitude * (1 - q) : 0;
         const nose = rec.motor.advance(this.posedRig(p.src), pos.x-rec.fx0, H+loft, pos.y-rec.fz0, q);
@@ -2031,6 +2045,10 @@ export class FieldView3D implements BattleView {
       }
       if (rec.motor) {
         const facing = rec.motor.orient(rec.dx,rec.dy,rec.dz);
+        rec.dx = facing.x; rec.dy = facing.y; rec.dz = facing.z;
+      }
+      if (rec.drop) {
+        const facing = rec.drop.orient(q,rec.dx,rec.dy,rec.dz);
         rec.dx = facing.x; rec.dy = facing.y; rec.dz = facing.z;
       }
       const dx = rec.dx, dy = rec.dy, dz = rec.dz;
@@ -2161,9 +2179,18 @@ export class FieldView3D implements BattleView {
               break;
             }
             case 'bomb': { // dropped bomb, nose tipping down as it falls, its fins turning it slowly; stun / EMP bombs crackle
-              const stun = !!st.def?.stun, wh = warheadOf(st.def);
-              const d = 0.08 + 0.07 * wh * (st.def?.pellets ? 0.5 : 1), len = d * 3;
-              proj.shell('bomb', X, H, Z, dx, dy, dz, len, d, age * 3 + rec.seed, stun ? LOOK.stunBomb : wh > 1.2 ? LOOK.bigBomb : LOOK.bomb);
+              const drop = rec.drop!;
+              if (!drop.separated && !drop.leader) break;
+              const stun = !!st.def?.stun;
+              const d = drop.diameter * (drop.separated ? .43 : 1);
+              const len = drop.length * (drop.separated ? .122 : 1);
+              const paint = stun ? LOOK.stunBomb : drop.cluster ? LOOK.dispenser :
+                warheadOf(st.def) > 1.2 ? LOOK.bigBomb : LOOK.bomb;
+              proj.shell(drop.cluster ? 'ogive' : 'bomb', X, H, Z, dx, dy, dz, len, d, age * 3 + rec.seed, paint);
+              if (drop.opening && drop.leader) {
+                this.fx.trail(X, H, Z, 'spark', .58);
+                this.fx.trail(X, H, Z, 'contrail', .41);
+              }
               if (stun) {
                 this.fx.glow(X, H, Z, d * 3, dt * 2.2, ORB_HALO.emp);
                 if (Math.random() < fdt * (st.def?.pellets ? 2 : 6)) this.fx.arcs(X, H, Z, d * 1.4, d * 1.4);
@@ -2735,9 +2762,8 @@ export class FieldView3D implements BattleView {
         if (e.shot !== undefined) this.shotBarrels.set(e.shot, barrel);
         if (this.offscreen(e.x, e.y, 3)) break;
         if (st.fam === 'bomb') {
-          // Gravity stores separate from a fixed shoe. No gun impulse, hot
-          // barrel or firing flash at the pylon.
-          v.rig.spent(e.mount, (st.def?.reload ?? 1) * .9);
+          // poseUnit drives the doors and ammunition from the actual
+          // magazine. Gravity release has no firing flash or recoil.
           break;
         }
         // The simulation uses abstract mount points. Keep its lead solution

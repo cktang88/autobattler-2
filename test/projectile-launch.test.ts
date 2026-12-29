@@ -141,12 +141,17 @@ test('a ventral grenade aimed downward does not acquire a ground mortar loft', (
   assert.ok(r.lastH < 6 && r.dy < 0);
 });
 
-test('dispenser pellets fall from the same release shoe without cannon flash or recoil', () => {
+test('twin dispensers fall from separate shoes before their contents scatter without cannon flash or recoil', () => {
   for (const moduleId of ['clusterbombs','stuncluster']) {
     const { view, fire } = scene(true);
     const rig = view.bu.get(1).rig;
     rig.kick = () => assert.fail('a gravity store cannot kick like a cannon');
     rig.nextBarrel = () => 1;
+    rig.muzzleCount = () => 2;
+    rig.root.scale = new Vector3(.8,.8,.8);
+    rig.turrets = [{ store: { length: .6, diameter: .1, exposed: true } }];
+    const bodies: number[][] = [];
+    view.fx.proj.shell = (_:string,...body:number[]) => bodies.push(body);
     view.handleEvent({t:'fire', unit:1, mount:0, moduleId, x:4, y:8, angle:0, aimX:10, aimY:8, target:2, shot:10}, new Map());
     assert.equal(view.muzzleQueue.length, 0);
     const pellets = Array.from({length:12}, (_, i) => ({
@@ -154,7 +159,30 @@ test('dispenser pellets fall from the same release shoe without cannon flash or 
     }));
     fire(...pellets);
     assert.equal(view.projRec.size, pellets.length);
-    for (const r of view.projRec.values()) assert.deepEqual([r.px,r.lastH,r.py], [4,6,9]);
+    assert.equal(bodies.length, 2, 'only the two complete carriers have left the aircraft');
+    assert.deepEqual(bodies.map(b=>b.slice(0,3)),[[4,6,8],[4,6,9]]);
+    for (const b of bodies) {
+      assert.equal(b[6], .6*.8);
+      assert.equal(b[7], .1*.8);
+    }
+    for (const [id,r] of view.projRec) assert.deepEqual([r.px,r.lastH,r.py],[4,6,id<16?8:9]);
+    for (const progress of [.4,.65,1]) {
+      rig.muzzleWorld = (_:number,p:Vector3,tube:number)=>p.set(4.4,6,8+tube);
+      bodies.length=0;
+      for (const p of pellets) p.progress=progress;
+      fire(...pellets);
+      if (progress===.4) {
+        assert.equal(bodies.length, 2);
+        assert.ok(bodies.every(b=>b[0]===4.4 && b[1]<6),'failed to inherit the carrier motion');
+      } else {
+        assert.equal(bodies.length, 12);
+        assert.ok(bodies.every(b=>b[6]<.12 && b[7]<.04));
+        if (progress===1) for (const p of pellets) {
+          const r = view.projRec.get(p.id);
+          assert.ok(Math.hypot(r.px-p.tx!,r.py-p.ty!)<1e-6);
+        }
+      }
+    }
   }
 });
 
