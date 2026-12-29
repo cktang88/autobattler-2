@@ -10,6 +10,8 @@ Build a fighting force from purpose-built vehicles, weapons and equipment in thi
 
 ## Foundry vehicles
 
+[Watch Monolith walking before and after the leg rebuild](docs/concepts/capital/monolith.mp4) · [Inspect the ankle close-up](docs/concepts/capital/README.md)
+
 [Visual standard and review checklist](docs/3d-units-guide.md#thunderhead-standard) · [Frame and weapon compatibility](src/shared/frames.ts)
 
 Choose **3D** under **Settings → Battlefield art** and select the **Thunderhead** starter. Its howitzer sits between two armored shoulders above four articulated legs. The upper assembly turns independently of the feet. The orange stripe marks the red team and changes to blue on the opposing side. The Backstop Crawler pairs the same walking mechanism with a rail accelerator and two banks of charge cassettes.
