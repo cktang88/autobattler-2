@@ -582,7 +582,7 @@ export class FieldView3D implements BattleView {
   // quality
   /** 'auto' scales AO / bloom / shadows / resolution from frame time; a number pins the level (0 best) */
   quality: 'auto' | 0 | 1 | 2 | 3 = 'auto';
-  /** textured unit surfaces (plate seams, wear, grime); the lowest quality level drops them too */
+  /** Textured surfaces. Respect the explicit off switch even in director close-ups. */
   unitTextures = true;
   setUnitTextures(on: boolean): void { this.unitTextures = on; }
   private level = 0;
@@ -993,7 +993,11 @@ export class FieldView3D implements BattleView {
       else if (this.fastT > 9000 && this.level > 0) { this.level--; this.fastT = 0; }
     } else this.level = this.quality;
     const L = this.level;
-    setSurfaceDetail(this.unitTextures && L < 3);
+    // Adaptive recovery can remove the post passes and shadow map without
+    // stripping all surface relief from a single screen-filling vehicle.
+    // Explicit low quality and the user's texture switch still take priority.
+    const closeDetail = this.quality === 'auto' && this.cam.k >= 70;
+    setSurfaceDetail(this.unitTextures && (L < 3 || closeDetail));
     const dpr = this.dprFor(L);
     if (dpr !== this.dprNow) { this.dprNow = dpr; this.resize(); }
     // AO only pays off when zoomed in and the scene is light
