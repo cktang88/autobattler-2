@@ -37,7 +37,10 @@ export function aviationGear(id:string,far:boolean,beam:number){
       ring('armor',[[1.091,-.121],[1.127,-.087],[1.127,.074],[1.106,.133]])
       ring('steel',[[1.093,.091],[1.111,.184],[1.069,.212],[1,.212]])
       ring('recess',[[.992,.21],[.992,-.21]])
-      ring('trim',[[1.042,.217],[1,.217],[1,.195]])
+      if(id==='drone'){
+        // Rolled inlet lips catch skylight even with the fan seen end-on.
+        ring('armor',[[1.135,.079],[1.169,.16],[1.147,.209],[1.084,.234],[1.016,.222],[1,.192]])
+      }else ring('trim',[[1.042,.217],[1,.217],[1,.195]])
       ring('team',[[1.129,-.086],[1.129,.075],[1.11,.135]],Math.PI/2-Math.sign(z)*.6-.19,.38)
       for(let i=0;i<4;i++){
         const a=i*Math.PI/2
@@ -107,7 +110,10 @@ export function aviationGear(id:string,far:boolean,beam:number){
       spindle.add(p)
       part(p,cube,'steel',.16*r,0,0,.21*r,.012,chord*.46)
       part(p,blade,'steel',0,0,0)
-      if(!duct)part(p,cube,'team',.96*r,-.003,.16*chord,.024*r,.006,chord*.6).rotation.x=hand*.2
+      if(id==='gunship'){
+        part(p,cube,'armor',.499*r,-.001,-.295*chord,.6*r,.006,chord*.28).rotation.x=hand*.2
+        part(p,cube,'team',.938*r,-.003,.16*chord,.076*r,.006,chord*.61).rotation.x=hand*.2
+      }else if(!duct)part(p,cube,'team',.96*r,-.003,.16*chord,.024*r,.006,chord*.6).rotation.x=hand*.2
       if(!far){
         part(p,barrel,'trim',.224*r,.008,0,.009,.007,.009)
         if(!duct){
@@ -331,14 +337,25 @@ export function airframe(id:string,far:boolean,weapons:number,{loft,shell,disc,b
       disc('glass',.33,.1,0,.017,.005,18,1,true)
       disc('light',.335,.109,-.003,.005,.002,10,1,true)
       pair(s=>{
-        // A bifurcated housing keeps the central tracking eye exposed.
-        loft('steel',[[.022,.135,.231,.026,.091],[.141,.116,.235,.047,.091],[.239,.063,.204,.038,.084],[.306,.065,.131,.014,.069]],s,.28)
-        loft('armor',[[.052,.179,.239,.028,.101],[.145,.14,.248,.043,.104],[.223,.093,.211,.034,.095],[.285,.117,.158,.015,.079]],s,.19)
-        cheek(s,.145,.146,.092,.121,.148,.044)
+        // Long rangefinder baselines flank the central gimbal. Rigid
+        // cheek rails return the optical benches to the front fan spar.
+        loft('steel',[[.022,.135,.231,.026,.091],[.126,.116,.235,.046,.097],
+          [.234,.069,.203,.058,.129],[.332,.062,.153,.042,.144],[.392,.079,.133,.026,.14]],s,.28)
+        loft('armor',[[.052,.179,.239,.028,.101],[.146,.147,.248,.046,.109],
+          [.229,.108,.221,.057,.136],[.321,.115,.18,.048,.146],[.388,.122,.146,.027,.139]],s,.19)
+        disc('recess',.372,.103,.141,.027,.026,far?8:16,s,true)
+        disc('glass',.398,.103,.141,.02,.008,far?8:16,s,true)
         if(!far){
-          grille(.104,.247,.106,.051,.035,s)
-          disc('steel',.256,.163,.084,.016,.028,12,s,true)
-          disc('glass',.282,.163,.084,.012,.006,10,s,true)
+          cheek(s,.157,.157,.136,.189,.158,.048)
+          grille(.118,.247,.106,.052,.042,s)
+          disc('trim',.404,.103,.141,.012,.004,14,s,true)
+          disc('glass',.407,.103,.141,.01,.004,14,s,true)
+          loft('steel',[[.204,.185,.217,.009,.119],[.272,.169,.211,.018,.133],
+            [.369,.14,.162,.012,.143]],s)
+          block('glass',.369,.151,.143,.008,.011,.018,s)
+          // Thermal isolation channel below the brow.
+          loft('recess',[[.211,.138,.152,.006,.183],[.277,.122,.134,.007,.191],
+            [.328,.114,.127,.006,.185]],s)
         }
         for(const d of [-1,1]){
           // Two independent load paths around the fan opening.
@@ -347,8 +364,14 @@ export function airframe(id:string,far:boolean,weapons:number,{loft,shell,disc,b
           disc('trim',d*.13,.021,.128,.013,.018,12,s)
         }
         loft('steel',[[-.223,-.078,-.067,.007,.17],[-.152,-.102,-.083,.013,.17],[.174,-.102,-.083,.013,.17],[.232,-.073,-.062,.005,.17]],s)
-        foil([[.029,-.326,-.173,.146,.028],[.074,-.382,-.266,.156,.019],[.164,-.446,-.365,.257,.01]],s)
-        vane(.079,-.367,.15,.126,.126,.085,.085,s)
+        foil([[.029,-.339,-.145,.141,.037],[.096,-.385,-.213,.153,.029],
+          [.222,-.461,-.354,.244,.015],[.262,-.469,-.416,.289,.009]],s)
+        loft('steel',[[-.461,.239,.259,.006,.221],[-.369,.166,.218,.015,.15],
+          [-.236,.137,.198,.024,.073],[-.116,.135,.177,.018,.057]],s)
+        if(!far){
+          disc('steel',-.457,.246,.224,.014,.073,12,s,true)
+          disc('light',-.462,.246,.224,.008,.006,10,s,true)
+        }
         block('light',.191,.187,.089,.017,.008,.006,s)
       })
       break
@@ -359,7 +382,15 @@ export function airframe(id:string,far:boolean,weapons:number,{loft,shell,disc,b
       canopy(.24,.209,-.014,.139,.089,.067)
       disc('steel',.025,.262,0,.069,.063,24)
       disc('armor',.025,.32,0,.052,.021,20)
-      disc('glass',.432,.036,0,.031,.042,16,1,true)
+      // Duct the exhaust down the centerline between two splayed booms.
+      loft('steel',[[-.271,.088,.197,.062],[-.214,.059,.231,.079],
+        [-.118,.041,.248,.089],[-.042,.06,.201,.093]],1,.42)
+      loft('armor',[[-.235,.155,.221,.037],[-.137,.192,.268,.086],[-.043,.194,.267,.093]],1,.31)
+      jet(-.292,.141,0,.057,1)
+      if(!far)grille(-.171,.258,0,.064,.081,1)
+      disc('steel',.397,.036,0,.039,.071,far?8:18,1,true)
+      disc('recess',.468,.036,0,.034,.011,far?8:18,1,true)
+      disc('glass',.479,.036,0,.024,.007,far?8:18,1,true)
       pair(s=>{
         // Separate compressor cowls flank the coaxial shaft. The
         // outer lips and the stub wing carry the pod's recoil into the spine.
@@ -374,11 +405,22 @@ export function airframe(id:string,far:boolean,weapons:number,{loft,shell,disc,b
           hatch(s,-.067,.27,.195,.065,.039)
         }
         foil([[.064,-.119,.161,.166,.055],[.191,-.116,.131,.171,.034],[.308,-.107,.051,.148,.023],[.391,-.098,.019,.104,.015]],s)
-        loft('steel',[[-.49,.156,.179,.014,.193],[-.34,.139,.183,.019,.179],[-.161,.094,.216,.046,.158],[-.087,.093,.201,.056,.142]],s)
+        // The H-tail connects both booms and leaves the jet wash clear.
+        foil([[0,-.524,-.427,.198,.023],[.169,-.501,-.385,.197,.022],
+          [.26,-.496,-.424,.192,.014]],s,false)
+        loft('steel',[[-.526,.177,.201,.012,.226],[-.437,.151,.219,.03,.222],
+          [-.312,.116,.181,.032,.2],[-.161,.094,.216,.046,.158],[-.087,.093,.201,.056,.142]],s)
+        loft('armor',[[-.474,.191,.216,.02,.22],[-.408,.167,.228,.037,.223],
+          [-.292,.139,.196,.031,.195],[-.149,.161,.233,.042,.156]],s)
         loft('armor',[[-.209,.13,.205,.031,.154],[-.119,.113,.267,.06,.151],[-.019,.119,.275,.066,.144],[.081,.141,.217,.043,.121]],s)
-        vane(.189,-.488,.155,.111,.128,.018,-.073,s)
-        vane(.187,-.483,.177,.092,-.072,.011,.042,s)
-        jet(-.239,.163,.151,.032,s)
+        vane(.224,-.511,.185,.15,.143,.047,.069,s)
+        vane(.219,-.48,.174,.101,-.089,.024,.035,s)
+        if(!far){
+          disc('steel',-.531,.186,.224,.022,.092,14,s,true)
+          disc('glass',-.537,.186,.224,.014,.009,12,s,true)
+          loft('steel',[[-.382,.171,.188,.007,.25],[-.292,.144,.165,.01,.225],[-.177,.135,.159,.013,.191]],s)
+          hatch(s,-.414,.224,.219,.052,.036)
+        }
         if(!far){
           grille(-.071,.271,.143,.076,.056,s)
           block('recess',.079,.151,.123,.008,.051,.061,s,.33)
@@ -575,7 +617,7 @@ export function airframe(id:string,far:boolean,weapons:number,{loft,shell,disc,b
         disc('glass',.388,.126,.269,.018,.011,16,s,true)
         if(!far){
           grille(-.293,.393,.193,.062,.045,s)
-          grille(-.173,.237,.347,.061,.054,s)
+          grille(-.167,.216,.347,.061,.054,s)
           block('team',.276,.083,.269,.013,.096,.094,s,.37)
           for(let d=0;d<3;d++)block('steel',.167+d*.038,.172,.302,.006,.014,.038,s)
         }
