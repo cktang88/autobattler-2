@@ -12,7 +12,7 @@ export function jackLegs(far:boolean):T.Group {
   const nut=new T.CylinderGeometry(1,1,1,6)
   const pad=new T.BoxGeometry()
   for(const dir of [1,-1])for(const side of [1,-1]){
-    const front=dir>0, x=front?2.45:2.4, z=front?1.66:1.41
+    const front=dir>0, x=front?2.98:3.08, z=front?1.66:1.41
     const limb=new T.Group()
     limb.name='limb'
     limb.position.set(front?2.55:-2.85,2.96,side*1.89)
@@ -40,7 +40,7 @@ export function jackLegs(far:boolean):T.Group {
     function cast(tag:Finish,rows:Slice[],bevel=.24) {
       const pos:number[]=[],idx:number[]=[]
       for(const [i,[y,a,b,v,radius]] of rows.entries()){
-        const r=radius*1.4
+        const r=radius*(y<.64?1.2:1.4)
         const f=Math.min(r*bevel,(b-a)*.22)
         const points=far?[[a,-r],[a,r],[b,r],[b,-r]]:
           [[a,-r+f],[a,r-f],[a+f,r],[b-f,r],[b,r-f],[b,-r+f],[b-f,-r],[a+f,-r]]
@@ -91,7 +91,7 @@ export function jackLegs(far:boolean):T.Group {
       }
     }
 
-    const k=front?1.54:1.46, h=front?2.31:1.855, v=z-(front?.193:.156)
+    const k=front?1.78:1.88, h=front?2.31:1.855, v=z-(front?.193:.156)
     // The bolted hip cradle fits over the axle with a deep return underneath.
     axle([.087,2.84,.407],.548,.723)
     cast('steel',[[h-.231,k-.338,k+.101,v,.28],[h+.074,k-.665,k+.252,v-.071,.384],[2.731,-.127,.954,.643,.47],[3.027,-.243,.485,.336,.317]])
@@ -108,7 +108,7 @@ export function jackLegs(far:boolean):T.Group {
       }
     }
     axle([k,h,v],front?.474:.436,.702)
-    axle([x,.629,z],.326,.607)
+
     // Lower leg has two independent rams, protected by an outer prow
     // and backed by a separate load path from ankle to knee.
     cast('recess',[[.454,x-.227,x+.159,z,.244],[.847,x-.382,x+.169,z-.041,.281],[h-.175,k-.25,k+.401,v,.278],[h+.091,k-.238,k+.182,v,.23]])
@@ -162,16 +162,17 @@ export function jackLegs(far:boolean):T.Group {
       cast('steel',[[.484,x-.32,x+.059,z,.218],[1.172,k-.126,k+.38,v-.009,.233],[1.389,k-.157,k+.191,v-.047,.176]])
     }
     // Split toes sit on distinct wear pads with an open channel down the centre.
-    const length=front?1.356:1.043
+    axle([x-.035,.648,z],.376,.592)
+    const length=front?1.52:1.297
     cast('rubber',[[0,x-.696,x+.352,z,.479],[.168,x-.63,x+.39,z,.501]])
     cast('steel',[[.043,x-.72,x+.441,z,.526],[.245,x-.658,x+.405,z,.551],[.408,x-.508,x+.281,z,.423]])
     for(const s of [-1,1]){
-      const u=z+s*.463
+      const u=z+s*.394
       cast('steel',[[0,x-.285,x+length,u+s*.045,.251],[.056,x-.321,x+length-.015,u+s*.041,.26],[.308,x-.322,x+length-.23,u,.271],[.537,x-.265,x+length*.39,u,.248],[.628,x-.129,x+.161,u,.192]],.17)
       cast('steel',[[.038,x-.894,x-.22,z+s*.603,.173],[.234,x-.746,x-.202,z+s*.627,.175],[.351,x-.539,x-.239,z+s*.599,.104]])
       if(!far){
-        box('recess',[x+.058,.181,u+s*.373],.462,.128,.027)
-        for(let i=0;i<5;i++)box('steel',[x-.115+i*.084,.177,u+s*.391],.032,.105,.019)
+        box('recess',[x+.058,.181,u+s*.326],.462,.128,.027)
+        for(let i=0;i<5;i++)box('steel',[x-.115+i*.084,.177,u+s*.342],.032,.105,.019)
         if(front)for(const t of [.071,.868]){
           const y=.786+(1.643-.786)*t
           const a=x+.457+(k+.973-x-.457)*t

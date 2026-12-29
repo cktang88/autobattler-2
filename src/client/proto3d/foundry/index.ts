@@ -1,3 +1,4 @@
+import { artilleryWalker } from './jack.ts';
 import { aviationGear } from './aviation.ts';
 import * as T from 'three';
 import { CHASSIS_BY_ID, MODULE_BY_ID, MOBILITY_BY_ID } from '../../../shared/parts.ts';
@@ -62,6 +63,8 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
   const weapons=order.filter(i=>mods[i].kind==='weapon');
   const arms=weapons.map(i=>mods[i]);
   const primary=arms[0];
+  if(drive==='spider'&&arms.length===1&&primary&&((ch.id==='scorpion'&&primary.id==='railgun')||(ch.id==='longarm'&&primary.id==='howitzer')))
+    return artilleryWalker(design,team,far,L,W,S,mods,primary,shot(primary),shadow);
   const system=primary?.id??'';
   const twin=!!primary&&arms[1]?.id===system;
   const auxiliary=Math.max(0,arms.length-(twin?2:1));

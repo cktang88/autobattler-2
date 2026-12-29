@@ -143,3 +143,30 @@ test('paired saws clear the chest and spin around their own hubs',()=>{
   assert.ok(b.spin!.rotation.x>0);
   assert.ok(hub.distanceTo(b.spin!.getWorldPosition(new T.Vector3()))<1e-6);
 });
+
+test('artillery walker slews above stationary hips and recoils on the elevated bore',()=>{
+  for(const [chassis,load] of [['scorpion','spider:railgun'],['longarm','spider:howitzer']]){
+    for(const far of [false,true]){
+      const u=build(chassis,load,far);
+      const legs=u.root.getObjectsByProperty('name','limb');
+      assert.equal(legs.length,4);
+      const gun=u.turrets[0];
+      const [tip]=gun.muzzles;
+      assert.equal(tip.parent,gun.recoil);
+      const pos=()=>tip.getWorldPosition(new T.Vector3());
+      const before=pos();
+      const hips=legs.map(m=>m.getWorldPosition(new T.Vector3()));
+      gun.yaw.rotation.y=Math.PI/2;
+      gun.pitch.rotation.z=.22;
+      const raised=pos();
+      assert.ok(raised.y>before.y && raised.z<0);
+      gun.recoil.position.x=-.18;
+      assert.ok(Math.abs(pos().distanceTo(raised)-.18)<1e-5);
+      legs.forEach((m,i)=>assert.deepEqual(m.getWorldPosition(new T.Vector3()),hips[i]));
+      u.animate(.8,.016,1);
+      assert.ok(legs.some(m=>m.rotation.z!==0));
+      u.animate(0,0,0);
+      for(const m of legs)assert.ok(Math.abs(new T.Box3().setFromObject(m,true).min.y)<.005);
+    }
+  }
+});

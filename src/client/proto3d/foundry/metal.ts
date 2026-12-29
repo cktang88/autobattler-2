@@ -3,8 +3,9 @@ import { plateAtlas, stampFaces } from './plates.ts';
 
 export const finishDetail={value:1};
 const surfaces: Record<string,number> = {
-  armor:0x9dacab, steel:0x424950, recess:0x1c1d20, trim:0x94958e,
-  team:0x187bc0, glass:0x195465, light:0xf2f4ce, heat:0xe26322, rubber:0x222324
+  armor:0x696656, steel:0x504d4a, recess:0x272523, trim:0x98938c,
+  glass:0x183942, light:0xf2f4ce, heat:0xe26322, rubber:0x232323,
+  ink:0xffedce, brass:0xc39045
 };
 
 // Brushed substrate under a deposited coating. Sample in part coordinates
@@ -61,13 +62,16 @@ export function finish(m:T.MeshStandardMaterial) {
         float brush=(grain(millP*vec3(58.,460.,310.))-.5)*(1.-smoothstep(.0006,.004,px));
         roughnessFactor=clamp(roughnessFactor+closeView*(.25*(oil-.5)+.095*(dust-.5)+.14*brush+.12*(stain-.5)),.22,.94);
         float chip=smoothstep(.43,.68,dust+.35*(oil-.5))*roll;
-        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.4,.386,.36),chip*.38);
-        roughnessFactor=mix(roughnessFactor,.28,roll*.7);
+        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.4,.386,.36),chip*.26);
+        roughnessFactor=mix(roughnessFactor,.28,roll*.48);
         diffuseColor.rgb*=1.+closeView*(.25*(oil-.5)+.09*(dust-.5)+.09*brush);
       }
     `).replace('#include <metalnessmap_fragment>',`
       #include <metalnessmap_fragment>
       metalnessFactor=min(.92,coating.y);
+      // Preserve sky fill at tactical distance, particularly on the underside
+      // of recoiling guns. Scale with surface reflectance to keep slots dark.
+      totalEmissiveRadiance+=albedo*(.082+.16*(1.-closeView));
       if(coating.y>1.) totalEmissiveRadiance+=diffuseColor.rgb*(coating.y-1.);
     `).replace('#include <normal_fragment_maps>',`
       #include <normal_fragment_maps>
@@ -85,8 +89,8 @@ export function finish(m:T.MeshStandardMaterial) {
 const paint = new T.MeshStandardMaterial({});
 finish(paint);
 const finishes:Record<string,[number,number]>={
-  armor:[.49,.39], team:[.43,.28], recess:[.65,.52], trim:[.35,.79],
-  steel:[.38,.76], rubber:[.87,.03], glass:[.16,.57], heat:[.38,3], light:[.19,4]
+  armor:[.49,.39], team:[.54,.29], brass:[.34,.72], ink:[.65,.09], recess:[.65,.52], trim:[.35,.79],
+  steel:[.425,.69], rubber:[.87,.03], glass:[.16,.57], heat:[.38,3], light:[.19,4]
 };
 
 // Collapse each rigid section separately. Coating parameters travel with
@@ -103,8 +107,8 @@ export function cast(source:T.Group,team:number,far:boolean) {
     const base=p.length/3;
     const [rough,metal]=finishes[o.name]??finishes.steel;
     const tag=o.name;
-    const tint=tag==='team'?(team?0xc34128:0x167cc6)
-      :tag==='armor'?(team?0xa7927e:0x879ba3)
+    const tint=tag==='team'?(team?0xc4612f:0x29869e)
+      :tag==='armor'?(team?surfaces.armor:0x606b68)
       :tag==='light'?(team?0xff9b51:0x75deff):surfaces[tag]??surfaces.steel;
     color.set(tint);
     normal.getNormalMatrix(o.matrixWorld);
