@@ -1197,7 +1197,7 @@ export class FieldView3D implements BattleView {
       }
       alive++;
       const v = this.bu.get(u.id)!;
-      this.poseUnit(u, v, dt);
+      this.poseUnit(u, v, dt, byId);
     }
     this.syncWrecks(dt);
     this.syncFallers(dt);
@@ -1227,7 +1227,7 @@ export class FieldView3D implements BattleView {
       Math.abs(p.y) > half + margin * 1.1 + 60 / this.cam.k;
   }
 
-  private poseUnit(u: SimUnit, v: UView, dt: number): void {
+  private poseUnit(u: SimUnit, v: UView, dt: number, byId: Map<number, SimUnit>): void {
     const rig = v.rig;
     const a = this.alpha;
     const c = this.curU.get(u.id), pr = this.prevU.get(u.id) ?? c;
@@ -1247,6 +1247,7 @@ export class FieldView3D implements BattleView {
     const turn = v.seen && v.la !== undefined ? Math.atan2(Math.sin(ang - v.la), Math.cos(ang - v.la)) : 0;
     v.lx = x; v.ly = y; v.la = ang; v.seen = true;
     this.trackVis(u, v);
+    const hadPose = v.posed;
     v.posed = false;
     // Keep room for overhanging barrels and projected aircraft shadows,
     // without submitting five extra cells of ground troops on every side.
@@ -1277,7 +1278,7 @@ export class FieldView3D implements BattleView {
       }
     }
     for (let i = 0; i < u.mounts.length; i++) {
-      rig.aim(i, normAng(mounts[i] - ang), dt);
+      let bearing = mounts[i];
       // artillery lays its barrels to the arc it fires at its target's range (the sim lobs z = 4 arcH k (1 - k) with
       // arcH = 1 + range x 0.38 for a mortar, 0.2 for a gun): the shell then leaves along the barrel
       const m = u.mounts[i]!, def = m.moduleId ? MODULE_BY_ID.get(m.moduleId) : undefined;
@@ -1287,7 +1288,25 @@ export class FieldView3D implements BattleView {
           const d = Math.max(1, Math.hypot(t.x - x, t.y - y)), arcH = 1 + d * (def.visual === 'mortar' ? 0.38 : 0.2);
           rig.elevate(i, clamp(Math.atan((4 * arcH) / d), 0.15, 1.4), dt);
         }
+      } else if (def?.projectile === 'beam' || def?.projectile === 'orb') {
+        // A tower or a high flight deck cannot fire horizontally into a
+        // low vehicle. Lay the projector from the pitch bearing, not the
+        // muzzle (whose height already includes last frame's depression).
+        const target = byId.get(m.target), gun = rig.turrets[i];
+        let pitch = 0;
+        if (target && gun && hadPose) {
+          const pivot = _v3.setFromMatrixPosition(gun.pitch.matrixWorld);
+          const dx = target.x - pivot.x, dz = target.y - pivot.z;
+          const range = Math.hypot(dx, dz);
+          // Simulated hardpoints can be metres off the rendered centreline.
+          // Blend out that parallax only in the final part of the traverse.
+          const correction = normAng(Math.atan2(dz, dx) - bearing);
+          bearing += correction * clamp((.65 - Math.abs(correction)) / .32, 0, 1);
+          pitch = clamp(Math.atan2(this.unitHeight(target.id, byId) - pivot.y, range), -.34, .88);
+        }
+        rig.elevate(i, pitch, dt, 13);
       }
+      rig.aim(i, normAng(bearing - ang), dt);
     }
 
     // status tint: hit flash, burning flicker, stun crackle
@@ -1675,7 +1694,7 @@ export class FieldView3D implements BattleView {
       // ignition. Smoothstep preserves the launch tangent and the guided path.
       const ease = age < 0.15 ? 1 - age / 0.15 : 0;
       let offset = ease * ease;
-      if (p.kind === 'rocket' || p.kind === 'missile') {
+      if (p.kind === 'rocket' || p.kind === 'missile' || p.kind === 'orb') {
         const u = clamp((kp - rec.k0) / Math.max(0.001, (1 - rec.k0) * 0.5), 0, 1);
         offset = 1 - u * u * (3 - 2 * u);
       }
@@ -2409,7 +2428,13 @@ export class FieldView3D implements BattleView {
           fx.warheadHit(end.x, by, end.y, end.x - sx, end.y - sz, 0.25, 'plasma');
           break;
         }
-        fx.beam(sx, ay, sz, end.x, by, end.y, col, w, life, bs.wob);
+        // Events arrive before poseUnit. Resolve again after posing and
+        // during recoil. A pooled rig must never drag a beam to a new unit.
+        const unit = e.unit, mount = e.mount;
+        const tube = unit !== undefined && mount !== undefined ? this.lastBarrel.get(unit * 16 + mount) ?? 0 : 0;
+        const emitter = m && unit !== undefined && mount !== undefined
+          ? () => this.posedRig(unit)?.muzzleWorld(mount, m, tube) ?? null : undefined;
+        fx.beam(sx, ay, sz, end.x, by, end.y, col, w, life, bs.wob, 0, 1.8, emitter);
         switch (st.fam) {
           case 'focus': fx.burnHit(end.x, by, end.y, s, 0.6 + 1.9 * rk); break;
           case 'heatray': fx.burnHit(end.x, by, end.y, s, 1.4); break;

@@ -1023,6 +1023,8 @@ interface BoltFx {
   grow?: number;
   /** beams: core width (1 normal, larger = a fatter white-hot core) */
   core?: number;
+  /** Follow a live emitter while a sustained beam remains connected. */
+  emitter?: () => THREE.Vector3 | null;
 }
 
 function mulberry(a: number) { return () => { a = (a + 0x6d2b79f5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
@@ -1780,7 +1782,7 @@ export class Fx3D {
 
   /* ------------------------------------------------------------------------------------------ beams / bolts */
 
-  beam(ax: number, ay: number, az: number, bx: number, by: number, bz: number, color: THREE.Color, w: number, life = 0.12, wob = 0, grow = 0, core = 1.8): void {
+  beam(ax: number, ay: number, az: number, bx: number, by: number, bz: number, color: THREE.Color, w: number, life = 0.12, wob = 0, grow = 0, core = 1.8, emitter?: () => THREE.Vector3 | null): void {
     const spill = this.beamSpill;
     spill[0] = spill[4] = color.r;
     spill[1] = spill[5] = color.g;
@@ -1788,10 +1790,10 @@ export class Fx3D {
     this.spill(ax, ay, az, 0.88 + 11 * w, life, spill, this.hdr * 0.74);
     this.spill(bx, by, bz, 1.4 + 16 * w, life * 1.42, spill, this.hdr * 1.24);
     this.lights.pulse(this.eye, bx, by + 0.18, bz, 1.4 + 7 * w, life, color, this.hdr);
-    this.bolts.push({ kind: 'beam', ax, ay, az, bx, by, bz, r: color.r, g: color.g, b: color.b, w, life, max: life, seed: 0, roll: -1, pts: [], wob, grow, core });
+    this.bolts.push({ kind: 'beam', ax, ay, az, bx, by, bz, r: color.r, g: color.g, b: color.b, w, life, max: life, seed: 0, roll: -1, pts: [], wob, grow, core, emitter });
     if (this.bolts.length > 600) this.bolts.shift();
     // muzzle + impact flares
-    this.add.emit(ax, ay, az, 0, 0, 0, life * 0.8, w * 5, w * 3, 0, 0, 0, 0, [color.r * 2.5, color.g * 2.5, color.b * 2.5, 1, color.r, color.g, color.b, 0.6, 0, 0, 0, 0], this.hdr);
+    if (!emitter) this.add.emit(ax, ay, az, 0, 0, 0, life * 0.8, w * 5, w * 3, 0, 0, 0, 0, [color.r * 2.5, color.g * 2.5, color.b * 2.5, 1, color.r, color.g, color.b, 0.6, 0, 0, 0, 0], this.hdr);
     this.add.emit(bx, by, bz, 0, 0, 0, life * 1.2, w * 7, w * 3, 0, 0, 0, 0, [color.r * 3, color.g * 3, color.b * 3, 1, color.r * 1.2, color.g * 1.2, color.b * 1.2, 0.6, 0, 0, 0, 0], this.hdr);
     if (Math.random() < 0.5) this.add.emit(bx, by, bz, R(-2, 2), R(0.5, 3), R(-2, 2), R(0.15, 0.3), 0.07, 0.02, 0, 1.5, -10, 3, RAMPS.spark, this.hdr);
   }
@@ -2776,6 +2778,8 @@ export class Fx3D {
       if (f.life <= 0) { this.bolts.splice(i, 1); continue; }
       const k = f.life / f.max, a = k < 0.5 ? k * 2 : 1;
       if (f.kind === 'beam') {
+        const tip = f.emitter?.();
+        if (tip) { f.ax = tip.x; f.ay = tip.y; f.az = tip.z; }
         const w = f.w * (1 + (f.wob ? Math.sin(this.time * 55 + i) * f.wob : 0)) * (0.6 + 0.4 * a);
         const k = a * this.hdr;
         // a pulse: the head shoots out to b, then the channel fades from the emitter end
@@ -2783,6 +2787,13 @@ export class Fx3D {
         const t0 = f.grow && g >= 1 ? Math.max(0, 1 - f.life / (f.max - f.grow)) * 0.85 : 0;
         const ex = f.ax + (f.bx - f.ax) * g, ey = f.ay + (f.by - f.ay) * g, ez = f.az + (f.bz - f.az) * g;
         const sx = f.ax + (f.bx - f.ax) * t0, sy = f.ay + (f.by - f.ay) * t0, sz = f.az + (f.bz - f.az) * t0;
+        // Attached emitters need a hot core at the moving lens, not
+        // a world-space flash particle stranded at the pre-recoil pose.
+        if (tip) {
+          const t = Math.min(1, w * 2 / Math.max(.001, Math.hypot(ex - sx, ey - sy, ez - sz)));
+          this.beams.seg(sx, sy, sz, sx + (ex - sx) * t, sy + (ey - sy) * t, sz + (ez - sz) * t,
+            w * 4, f.r * k * 2, f.g * k * 2, f.b * k * 2, 0, 2.5);
+        }
         this.beams.seg(sx, sy, sz, ex, ey, ez, w * 2.4, (0.04 + f.r * 1.2) * k, (0.04 + f.g * 1.2) * k, (0.04 + f.b * 1.2) * k, f.grow ? 1 : 0, f.core ?? 1.8);
       } else {
         const roll = Math.floor((f.max - f.life) / 0.045);
