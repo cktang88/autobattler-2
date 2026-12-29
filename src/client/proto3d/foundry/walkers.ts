@@ -13,10 +13,8 @@ export const walkers:Record<string,Spider>={
   ]},
   // Narrow waist with long low back legs and a high leading pair.
   arachnid:{clearance:.198,stations:[
-    [-.287,.304,-.813,.117,.219,.481,.082],
-    [-.091,.347,-.229,.143,.236,.402,.087],
-    [ .118,.337, .283,.196,.281,.455,.09],
-    [ .295,.297, .918,.249,.235,.416,.1],
+    [-.235,.293,-.868,.112,.256,.511,.093],
+    [ .216,.278, .916,.149,.245,.481,.104],
   ]},
   // Nearly horizontal leading arms brace the two front claws.
   crab:{clearance:.149,stations:[
@@ -38,12 +36,11 @@ export const walkers:Record<string,Spider>={
     [ .183,.396, .353,.164,.286,.495,.109],
     [ .36, .365, .716,.132,.263,.417,.114],
   ]},
-  // Two distinct pairs at each end bridge the open centre of the gun bed.
+  // The mid-hip pair straddles the main gun bearing, clear of the radiators.
   arachne:{clearance:.306,stations:[
-    [-.378,.269,-.926,.289,.293,.491,.131],
-    [-.168,.341,-.31,.338,.342,.573,.113],
-    [ .168,.341, .31,.338,.342,.573,.113],
-    [ .378,.269, .926,.289,.293,.491,.131],
+    [-.264,.302,-.82,.231,.338,.509,.109],
+    [ .016,.346, .02,.267,.373,.569,.119],
+    [ .282,.283, .79,.231,.338,.509,.109],
   ]},
   centipede:{clearance:.234,stations:Array.from({length:5},(_,i)=>[(i-2)*.193,.356,(i-2)*.214,.143,.243,.471,.091])},
 }
