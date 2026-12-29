@@ -343,6 +343,14 @@ export function heavyLegs(titan:boolean,far:boolean){
         casting('steel',[y-54,x-19,x+74,z,r-28],[y+49,x+14,x+124,z,r-6])
         casting('armor',[y-57,x+16,x+74,z,r-17],[y-33,x+3,x+114,z,r],[y+28,x+18,x+135,z,r+4],[y+45,x+36,x+128,z,r])
         if(j===1)casting('team',[y-22,x+103,x+119,z,52],[y-4,x+108,x+125,z,59])
+        if(!far){
+          // Each overlapping greave carries its own recessed step and grab bar.
+          plate('recess',[x+65,y,z+r+1],63,27,10)
+          plate('steel',[x+65,y-13,z+r+6],67,7,16)
+          for(const dx of [34,96])
+            ram('steel',[x+dx,y+11,z+r-4],[x+dx,y+11,z+r+17],6,6,8)
+          ram('trim',[x+34,y+11,z+r+17],[x+96,y+11,z+r+17],4,4,8)
+        }
         if(!far)for(const d of [-1,1])ram('trim',[x+99,y-21,z+d*(r-27)],[x+126,y-21,z+d*(r-27)],6,6,6)
       }
       pipe([[-62,28,42],[-164,-54,72],[kx-161,ky+61,kz+92],[kx-46,ky,kz+78]],11)
