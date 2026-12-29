@@ -1,3 +1,4 @@
+import { Battle } from "../src/shared/sim/battle.ts";
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from 'three';
@@ -71,4 +72,26 @@ test('no permission across a masked sector boundary or below the first usable ra
   assert.equal(laneOpen(lanes,false,-.11,6),false);
   assert.ok(clearBearing(lanes,false,-.11,6)===0);
   assert.equal(clearBearing(lanes,true,1,2),undefined);
+});
+
+test('AA stops mid-burst when the drone falls instead of shooting at its ground shadow',()=>{
+  const b=new Battle({seed:5,sides:[{designs:[],units:[]},{designs:[],units:[]}]});
+  const fit=(chassis:string,mounts:Design['mounts'])=>({
+    chassis,id:chassis,name:chassis,mobility:frameDrive(chassis),mounts,
+  });
+  b.spawnBlock(0,1,fit('heavyheli',['heavyflak','heavyflak',null]),1,[{x:48,y:46}]);
+  const drone=fit('drone',['grenade']);
+  const heading=b.units[0].angle+.25;
+  b.spawnBlock(1,2,drone,1,[{x:48+3.3*Math.cos(heading),y:46+3.3*Math.sin(heading)}],2);
+  b.spawnBlock(1,3,drone,1,[{x:8,y:9}],30);
+  let shots=0;
+  for(let i=0;i<30;i++){
+    b.step();
+    for(const e of b.events) if(e.t==='fire' && e.unit===0){
+      assert.equal(e.target,1);
+      shots++;
+    }
+  }
+  assert.ok(shots>0);
+  assert.equal(b.units[1].alive,false);
 });

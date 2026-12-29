@@ -1783,7 +1783,9 @@ export class Battle {
         if (u.disarm > 0) { w.burstLeft = 0; continue; }
         w.burstTimer -= DT * (1 - u.slow) * (I.fireRate + I.rateAura);
         // follow-up rounds wait for the barrel too (a target that moves out of the arc pauses the burst)
-        if (!t && this.masked(u,w,t,w.aimX,w.aimY)) { w.burstLeft=0; continue; }
+        // The last X/Z of an aircraft is not a valid point on the
+        // ground. Never drop a live AA burst through the rotor deck.
+        if (!t && (!w.hitG || this.masked(u,w,t,w.aimX,w.aimY))) { w.burstLeft=0; continue; }
         if (w.burstTimer <= 0 && (!t || onTarget)) {
           // bombs: the rest of the load also respects the stick spacing and the overkill tally (hold it while the
           // bombs already falling will finish this target; the run carries the plane onto the next one)
@@ -1831,7 +1833,8 @@ export class Battle {
               w.salvoWait = false;
             }
           }
-          if (this.masked(u,w,st,st && t===st ? ax : w.salvoAx,st && t===st ? ay : w.salvoAy)) {
+          const lostAircraft=!st && units[w.salvoTgt]?.flying;
+          if (lostAircraft || this.masked(u,w,st,st && t===st ? ax : w.salvoAx,st && t===st ? ay : w.salvoAy)) {
             // The target passed behind the deck in mid-ripple. Release
             // stale overkill reservations so another battery can engage.
             this.releaseSalvo(w); w.salvoLeft=0; continue;
