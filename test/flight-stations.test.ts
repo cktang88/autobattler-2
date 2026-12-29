@@ -110,3 +110,25 @@ test('fixed stores separate from the belly at the centre of the moving payload',
     }
   }
 })
+
+test('paired tiltrotor flak mounts sit on the mast axes with no obstruction in either swept disk',()=>{
+  for(const far of [true,false]){
+    const u=buildFoundryUnit({id:'aa',name:'AA',chassis:'heavyheli',mobility:'rotor',
+      mounts:['heavyflak','heavyflak']},0,far,()=>new T.Mesh())
+    u.root.updateMatrixWorld(true)
+    const hull=u.body.getObjectByName('hull')!
+    const rotors=u.root.getObjectsByProperty('name','rotor')
+    assert.equal(rotors.length,2)
+    for(const rotor of rotors){
+      const at=rotor.getWorldPosition(new T.Vector3())
+      const pivot=u.turrets.map(t=>t.yaw.getWorldPosition(new T.Vector3())).find(p=>p.z*at.z>0)!
+      assert.ok(Math.hypot(pivot.x-at.x,pivot.z-at.z)<1e-6)
+      assert.ok(pivot.y-at.y>.09*u.W)
+      for(let k=0;k<48;k++){
+        const a=k*Math.PI/24
+        const ray=new T.Raycaster(at,new T.Vector3(Math.cos(a),0,Math.sin(a)),.04*u.W,.277*u.W)
+        assert.equal(ray.intersectObject(hull,true).length,0)
+      }
+    }
+  }
+})

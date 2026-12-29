@@ -454,6 +454,16 @@ export function airframe(id:string,far:boolean,racks:readonly FlightStation[],{l
           foil([[.063,d*.115-.064,d*.115+.064,.145,.058],[.12,d*.119-.034,d*.119+.034,.153,.042],[.175,d*.139-.021,d*.139+.025,.185,.029]],s,false,'steel')
           loft('steel',[[d*.13-.036,.036,.13,.021,.079],[d*.13,-.043,.052,.016,.133],[d*.13+.028,-.095,-.038,.013,.171]],s)
           disc('trim',d*.13,.021,.128,.013,.018,12,s)
+          if(!far){
+            // Fold links terminate in broad clamps so the thin sprung
+            // runners have a visible hinge and pickup point.
+            const toe=d*.13+.026
+            loft('armor',[[toe-.034,-.039,.019,.012,.139],
+              [toe,-.087,-.034,.017,.161],[toe+.023,-.092,-.073,.016,.17]],s)
+            block('steel',toe,-.104,.17,.048,.027,.036,s,.16)
+            disc('trim',toe-.025,-.084,.17,.009,.052,10,s,true)
+            disc('steel',toe+.027,-.084,.17,.005,.004,8,s,true)
+          }
         }
         loft('steel',[[-.223,-.078,-.067,.007,.17],[-.152,-.102,-.083,.013,.17],[.174,-.102,-.083,.013,.17],[.232,-.073,-.062,.005,.17]],s)
         foil([[.029,-.339,-.145,.141,.037],[.096,-.385,-.213,.153,.029],
@@ -1058,6 +1068,21 @@ export function airframe(id:string,far:boolean,racks:readonly FlightStation[],{l
       loft('steel',[[-.275,.132,.187,.04],[-.096,.174,.255,.061],[.027,.188,.275,.071],[.178,.149,.216,.079],[.298,.099,.154,.057]])
       canopy(.012,.186,0,.228,.074,.06)
       canopy(.159,.169,0,.173,.071,.067)
+      // Twin keel doors close around the ventral equipment pallet.
+      // The plated sill ends just aft of the lower chin bearing.
+      if(!far)pair(s=>{
+        loft('steel',[[-.222,-.007,.04,.011,.021],[-.137,-.033,.02,.031,.037],
+          [.126,-.045,.022,.043,.046],[.281,-.016,.038,.021,.033]],s,.14)
+        loft('armor',[[-.16,-.035,-.018,.018,.031],[-.063,-.045,-.02,.032,.041],
+          [.129,-.049,-.026,.035,.045],[.234,-.03,-.012,.021,.035]],s,.18)
+        for(const x of [-.113,.08,.174]){
+          const y=x<0?-.039:x>.12?-.044:-.051
+          block('recess',x,y,.049,.021,.008,.017,s,.12)
+          block('trim',x,y-.002,.049,.013,.006,.005,s)
+        }
+        loft('steel',[[-.193,.025,.067,.004,.087],[-.084,-.012,.046,.008,.14],
+          [.072,-.003,.032,.009,.156],[.137,.013,.041,.005,.155]],s)
+      })
       // Chin sensor and armored eyebrow under a staggered tandem cockpit.
       loft('armor',[[.26,.091,.154,.062],[.351,.084,.147,.072],[.44,.063,.093,.041]])
       disc('steel',.398,.052,0,.047,.054,16,1,true)
@@ -1122,6 +1147,22 @@ export function airframe(id:string,far:boolean,racks:readonly FlightStation[],{l
     const {x,y,z,rootY,top,fixed}=station
     const sign=top?1:-1
     const seat=y-sign*(fixed?.012:.044)
+    if(id==='heavyheli' && top && z!==0){
+      // The fixed inner shaft passes up the hollow rotor spindle. The
+      // thrust collar and locking bolts sit above the entire swept disk.
+      disc('steel',x,rootY,z,.014,seat-rootY,far?10:16)
+      disc('armor',x,seat-.026,z,.026,.023,far?10:20)
+      disc('steel',x,seat-.009,z,.037,.018,far?10:20)
+      if(!far){
+        disc('trim',x,seat-.018,z,.028,.005,18)
+        disc('recess',x,seat+.009,z,.032,.006,18)
+        for(let i=0;i<6;i++){
+          const a=i*Math.PI/3
+          disc('steel',x+.033*Math.cos(a),seat+.008,z+.033*Math.sin(a),.0028,.004,6)
+        }
+      }
+      continue
+    }
     // A tapered load path, buried at one end in an actual spar or
     // nacelle. The terminal rib meets a bearing or a fixed ejector rack.
     const rib=(dx:number,a:number,b:number,w:number):Frame=>
@@ -1216,8 +1257,8 @@ const stations:Record<string,Rig>={
   heavyheli:{length:.266,scale:.407,
     // The simulator numbers the tiltrotor's starboard launcher first.
     lower:{single:[.327,0,.052,-.095],pairs:[[.05,-.211,.127,-.106]]},
-    // The forward wing root lies inside the clear slot between the rotors.
-    upper:{single:[-.093,0,.203,.433],pairs:[[.287,-.109,.103,.445]]}},
+    // Single centreline dorsal station, or a mount atop each rotor hub.
+    upper:{single:[-.093,0,.203,.433],pairs:[[.069,-.334,.213,.463]]}},
 }
 export interface FlightStation {
   x:number; y:number; z:number; length:number; scale:number
