@@ -1,3 +1,4 @@
+import { ordnanceScale } from './ordnance.ts';
 import { BattleQueue } from './battleQueue.ts'
 // FieldView3D: three.js battlefield renderer implementing BattleView (see render/view.ts).
 // Perspective camera (narrow FOV) looking down at ~60 degrees from the viewer's side of the board, so nearer units read
@@ -31,6 +32,7 @@ import { WreckHardware } from './wreckHardware.ts';
 import { UnitLayer, setShimmerTime, teamHullRgb, templateKey, type Look, type Rig } from './units-adapter.ts';
 import { prepareWeapon } from '../proto3d/weapons3d.ts';
 import { BeamProfile } from './beamChannels.ts';
+import { burstRadius, contactPower, plateCharge } from './impactScale.ts';
 import { Fx3D, RAMPS, SHELL_PAT, type MuzzleKind, type Ramp, type ShellLook, type TrailKind, type WispKind } from './fx3d.ts';
 import { Overlay, ShieldPool, rgb } from './ui3d.ts';
 import { UnitOutline } from './outline3d.ts';
@@ -202,7 +204,13 @@ type Fam =
   | 'gravity' | 'flame' | 'melee' | 'heal' | 'pd' | 'other';
 interface WStyle {
   fam: Fam;
-  /** effect size: ~0.25 light gun .. ~1.25 titan gun (mount class x calibre) */
+  /** Per-shot response is computed once per weapon, shared by every firing rig. */
+  flash: number;
+  plume: number;
+  trace: number;
+  impulse: number;
+  blast: number;
+  /** Mount class × caliber. */
   s: number;
   /** drawn round diameter (cells): ~0.75 x the bore of the barrel that fires it (7.62 mm ~0.015 .. 240 mm ~0.14) */
   rw: number;
@@ -211,10 +219,6 @@ interface WStyle {
   def: ModuleDef | undefined;
   muzzle: MuzzleKind | null;
 }
-// Effect scale tracks discharge energy. The heavy barrels retain their reach
-// even when mounted in slimmer L and XL housings.
-const CLASS_S: Record<string, number> = { S: 0.3, M: 0.6, L: 1.2, XL: 2.1 };
-
 function famOf(def: ModuleDef | undefined): Fam {
   if (!def) return 'other';
   if (def.pointDefense) return 'pd';
@@ -268,14 +272,14 @@ function styleOf(id: string): WStyle {
   if (!st) {
     const def = MODULE_BY_ID.get(id);
     const fam = famOf(def);
-    const s = (CLASS_S[def?.mount ?? 'M'] ?? 0.5) * (0.75 + 0.5 * (def?.caliber ?? 0.5));
+    const {size:s, flash, plume, trace, impulse, blast} = ordnanceScale(def);
     // the round is as wide as the drawn barrel it leaves (battlefield body scale ~0.78)
     const rw = def ? Math.max(0.012, 0.8 * drawnBore(def)) : 0.03;
     let h = 0;
     for (let i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) >>> 0;
     const j = ((h % 1000) / 1000 - 0.5) * 0.12; // +-6% per module
     const base = ROUND_TINT[fam] ?? [1, 0.75, 0.4];
-    st = { fam, s, rw, tint: [base[0], clamp(base[1] * (1 + j), 0, 1), clamp(base[2] * (1 - j), 0, 1)], def, muzzle: MUZZLE[fam] ?? null };
+    st = { fam, s, rw, flash, plume, trace, impulse, blast, tint: [base[0], clamp(base[1] * (1 + j), 0, 1), clamp(base[2] * (1 - j), 0, 1)], def, muzzle: MUZZLE[fam] ?? null };
     STYLES.set(id, st);
   }
   return st;
@@ -331,9 +335,9 @@ const LOOK = {
   fire: look([0.3, 0.05, 0.02], [2.4, 0.8, 0.12], SHELL_PAT.molten, [2.6, 0.9, 0.2]),
   /** cluster cargo shell: dull grey canister, yellow bands */
   cluster: look([0.24, 0.25, 0.22], [1, 0.78, 0.08], SHELL_PAT.rings, [1.6, 0.6, 0.15]),
-  /** 240 mm siege / doomsday: black with yellow hazard stripes and a heat-glow nose */
-  siege: look([0.03, 0.03, 0.03], [1, 0.76, 0.03], SHELL_PAT.hazard, [2.6, 0.75, 0.12], 0.75),
-  doom: look([0.025, 0.025, 0.025], [1, 0.68, 0.02], SHELL_PAT.hazard, [3.2, 0.9, 0.15], 1),
+  /** Dark steel, copper and brass driving bands. Only the base tracer burns white-hot. */
+  siege: look([.099, .119, .14], [.72, .31, .13], SHELL_PAT.jacket, [2.6, .75, .12], .025),
+  doom: look([.069, .082, .105], [.79, .49, .21], SHELL_PAT.jacket, [3.2, .9, .15], .055),
   /** tactical nuke: white warhead, radiation-yellow band with a black trefoil, yellow fins */
   nuke: look([0.9, 0.9, 0.84], [1, 0.8, 0.04], SHELL_PAT.rad),
   cruise: look([0.62, 0.64, 0.66], [0.75, 0.1, 0.06], SHELL_PAT.rings),
@@ -341,9 +345,9 @@ const LOOK = {
   rocket: look([0.3, 0.33, 0.2], [0.95, 0.72, 0.1], SHELL_PAT.rings),
   mlrs: look([0.18, 0.2, 0.19], [0.85, 0.1, 0.05], SHELL_PAT.rings),
   incend: look([0.4, 0.08, 0.03], [2, 0.6, 0.1], SHELL_PAT.molten),
-  /** aerial bombs: olive iron bomb with yellow nose bands and fins; blockbuster black-and-yellow; stun / EMP pale blue */
+  /** aerial bombs: olive iron bomb with yellow nose bands and fins; blockbuster blued steel; stun / EMP pale blue */
   bomb: look([0.2, 0.23, 0.13], [0.95, 0.75, 0.1], SHELL_PAT.rings),
-  bigBomb: look([0.05, 0.05, 0.05], [1, 0.74, 0.04], SHELL_PAT.hazard),
+  bigBomb: look([.072, .089, .105], [.61, .37, .16], SHELL_PAT.jacket),
   stunBomb: look([0.5, 0.6, 0.72], [0.45, 0.95, 2.6], SHELL_PAT.pulse),
 } as const;
 
@@ -1251,9 +1255,15 @@ export class FieldView3D implements BattleView {
       if (!st.muzzle) continue;
       const ca = Math.cos(e.angle), sa = Math.sin(e.angle);
       const x = m?.x ?? e.x, y = m?.y ?? GUN_H, z = m?.z ?? e.y;
-      this.fx.muzzleFx(x, y, z, ca, sa, st.s, st.muzzle, spin, this.posedRig(e.unit)?.muzzleDir(e.mount, _v3b, barrel) ?? undefined);
-      if (RECOIL[st.fam]?.[3] && st.s >= .45 && y < 2.6)
-        this.fx.gunDust(x + ca * .2, z + sa * .2, ca, sa, st.s * (st.fam === 'mortar' || st.fam === 'firebomb' ? .6 : 1));
+      this.fx.muzzleFx(x, y, z, ca, sa, st.s * st.flash, st.muzzle, spin, this.posedRig(e.unit)?.muzzleDir(e.mount, _v3b, barrel) ?? undefined);
+      // Blast washes across the ground even from an elevated barbette.
+      // Attenuate with height so airborne cannons cannot kick up a full wake.
+      const reach = st.s * st.plume;
+      if (RECOIL[st.fam]?.[3] && reach >= .45 && !this.posedRig(e.unit)?.flying) {
+        const pressure = Math.min(2.55, reach) * clamp(1.28 - y / (2.6 + 1.55 * reach), 0, 1);
+        if (pressure > .28) this.fx.gunDust(x + ca * .2, z + sa * .2, ca, sa,
+          pressure * (st.fam === 'mortar' || st.fam === 'firebomb' ? .6 : 1));
+      }
     }
     this.muzzleQueue.length = 0;
     this.syncWrecks(dt);
@@ -1896,7 +1906,7 @@ export class FieldView3D implements BattleView {
           // Rounds are sized by the calibre of the gun that fires them (width ~ the barrel's bore) and carry only a short
           // tail. Fast guns load a tracer every Nth round (by fire rate): same size as the ball rounds between them,
           // just brighter. Machine guns / rotaries fire FLASH rounds (see FLASH).
-          const T = rec.tracer, w = st.rw * 0.6, tn = st.tint;
+          const T = rec.tracer, w = st.rw * 0.6 * st.trace, tn = st.tint;
           const red = rec.team === 1 ? 0.85 : 1;
           const gk = st.fam === 'gatling' ? 0.6 + 0.4 * rec.k : 1;
           const lum = (T ? 3.6 : 1.18) * gk;
@@ -1954,7 +1964,7 @@ export class FieldView3D implements BattleView {
             proj.body(X, H, Z, dx, dy, dz, rw * 3.2, rw, 0.55, 0.55, 0.35);
             roundT(rw * 4, rw * 0.45, 1.7, 0.85, 0.3);
             trailAlong(0, 'shell', 0.4 + sz * 0.6, 0.35);
-          } else if (st.def?.id === 'siege240') { // 240 mm siege shell: black with yellow hazard stripes, a heat-glow nose, hot tracer
+          } else if (st.def?.id === 'siege240') { // 240 mm siege shell with a hot tracer
             proj.shell('ogive', X, H, Z, dx, dy, dz, rw * 4.2, rw, 0, LOOK.siege);
             roundT(rw * 7, rw * 0.5, 1.9, 0.65, 0.2);
             trailAlong(rw * 2, 'shell', 0.5 + sz * 0.5, 0.35);
@@ -2034,7 +2044,7 @@ export class FieldView3D implements BattleView {
             }
             default: { // howitzer / barrage / doomsday: a big painted shell, a glowing base-bleed tracer and a lazy grey streamer
               const doom = st.def?.mount === 'XL', bar = (st.def?.pellets ?? 1) > 1;
-              const d = st.rw * (bar ? 1.2 : 1.3), len = d * (doom ? 4.4 : bar ? 3.6 : 5);
+              const d = st.rw * (doom ? .78 : bar ? 1.04 : 1.13), len = d * (doom ? 4.4 : bar ? 3.6 : 5);
               proj.shell('ogive', X, H, Z, dx, dy, dz, len, d, 0, doom ? LOOK.doom : bar ? LOOK.barrage : LOOK.longTom);
               const t0 = len * 0.45, t1 = t0 + (bar ? 0.35 : 0.7 + sz * 0.5);
               proj.round(bx(t1), by(t1), bz(t1), bx(t0), by(t0), bz(t0), d * (bar ? 0.4 : 0.45), 1.7, bar ? 0.75 : 0.6, 0.14);
@@ -2555,11 +2565,11 @@ export class FieldView3D implements BattleView {
         }
         // recoil: the barrel slams back and runs out (slowly on heavy guns), heavy guns rock the whole hull
         const rc = RECOIL[st.fam] ?? [1, 9, 0, false];
-        v.rig.kick(e.mount, rc[0] * (0.8 + 0.4 * Math.min(1.2, st.s)), rc[1], this.lastBarrel.get(key));
+        v.rig.kick(e.mount, rc[0] * (0.8 + 0.4 * Math.min(1.2, st.s)) * Math.sqrt(st.impulse), rc[1], this.lastBarrel.get(key));
         // launchers: the warheads / missile / bombs leave the rack and are back once the weapon has reloaded
         if (st.def) v.rig.spent(e.mount, Math.max(st.def.cooldown ?? 1, st.def.reload ?? 0) * 0.9);
         const su = byId.get(e.unit);
-        if (rc[2] > 0 && su && !su.flying && v.posed) v.rig.rock(normAng(e.angle - su.angle), rc[2] * st.s, e.mount);
+        if (rc[2] > 0 && su && !su.flying && v.posed) v.rig.rock(normAng(e.angle - su.angle), rc[2] * st.s * st.impulse, e.mount);
         if (!st.muzzle) break; // beams / bolts / flame / melee draw their own flare
         // Apply recoil now but sample the barrel after this frame's
         // traverse, elevation and suspension have reached the rig.
@@ -2579,7 +2589,7 @@ export class FieldView3D implements BattleView {
         const end = this.shotEnd(sx, sz, e.x2, e.y2, byId);
         const by = end.target === undefined ? this.aimHeightAt(e.x2, e.y2, byId, e.side) : this.unitHeight(end.target, byId);
         const col = _col.set(bs.color).clone();
-        let w = bs.w * (0.7 + st.s * 0.8), life = bs.life;
+        let w = bs.w * (0.7 + st.s * 0.8) * st.trace, life = bs.life;
         if (st.fam === 'focus') {
           // Sustained focus walks the cobalt sheath up to cyan-white.
           col.lerp(_c2.setRGB(.44,.89,1), rk*.73);
@@ -2612,7 +2622,7 @@ export class FieldView3D implements BattleView {
           this.afterPose.push(()=>{
             const muzzle=mount===undefined ? null : this.posedRig(unit)?.muzzleWorld(mount,_v3,tube);
             fx.railShot(muzzle?.x??sx,muzzle?.y??ay,muzzle?.z??sz,end.x,by,end.y,
-              .3+(def?.beamWidth??.1)*2.2,def?.mount==='XL');
+              (.3+(def?.beamWidth??.1)*2.2)*st.trace,def?.mount==='XL');
           });
           break;
         }
@@ -2652,18 +2662,19 @@ export class FieldView3D implements BattleView {
           interval:sustained ? interval : undefined,
           tail:st.fam === 'pd' || st.fam === 'heal' ? 0 : st.fam === 'void' ? .29 : .205,
         });
+        const strike = Math.max(st.s * st.blast, contactPower(st.s, st.blast));
         switch (st.fam) {
-          case 'laser': fx.burnHit(end.x, by, end.y, s*.68, 1.04); break;
-          case 'focus': fx.burnHit(end.x, by, end.y, s*.56, .36 + .9*rk); break;
-          case 'heatray': fx.burnHit(end.x, by, end.y, s*.63, 1.1); break;
-          case 'slow': fx.beamMotes(sx, ay, sz, end.x, by, end.y, RAMPS.frost, 3); fx.frostHit(end.x, by, end.y, s); break;
-          case 'disarm': fx.beamMotes(sx, ay, sz, end.x, by, end.y, RAMPS.jam, 4); fx.jamHit(end.x, by, end.y, s); break;
+          case 'laser': fx.burnHit(end.x, by, end.y, strike*.68, 1.04); break;
+          case 'focus': fx.burnHit(end.x, by, end.y, strike*.56, .36 + .9*rk); break;
+          case 'heatray': fx.burnHit(end.x, by, end.y, strike*.63, 1.1); break;
+          case 'slow': fx.beamMotes(sx, ay, sz, end.x, by, end.y, RAMPS.frost, 3); fx.frostHit(end.x, by, end.y, strike); break;
+          case 'disarm': fx.beamMotes(sx, ay, sz, end.x, by, end.y, RAMPS.jam, 4); fx.jamHit(end.x, by, end.y, strike); break;
           case 'gravity': fx.beamMotes(end.x, by, end.y, sx, ay, sz, RAMPS.gravity, 5); break;
           // leech: life motes flow back along the beam into the shooter
-          case 'leech': fx.burnHit(end.x, by, end.y, s, 0.6); fx.beamMotes(end.x, by, end.y, sx, ay, sz, RAMPS.heal, 4); break;
-          case 'prism': fx.burnHit(end.x, by, end.y, s * 0.6, 0.5); break;
+          case 'leech': fx.burnHit(end.x, by, end.y, strike, 0.6); fx.beamMotes(end.x, by, end.y, sx, ay, sz, RAMPS.heal, 4); break;
+          case 'prism': fx.burnHit(end.x, by, end.y, strike * 0.6, 0.5); break;
           case 'void': fx.beamMotes(sx, ay, sz, end.x, by, end.y, RAMPS.gravity, 5); break;
-          case 'entropy': fx.beamMotes(sx, ay, sz, end.x, by, end.y, RAMPS.jam, 3); fx.burnHit(end.x, by, end.y, s, 0.5); break;
+          case 'entropy': fx.beamMotes(sx, ay, sz, end.x, by, end.y, RAMPS.jam, 3); fx.burnHit(end.x, by, end.y, strike, 0.5); break;
           case 'plasma': fx.railTrail(sx, ay, sz, end.x, by, end.y, RAMPS.plasma, s * 0.6); break;
           default: break;
         }
@@ -2693,7 +2704,7 @@ export class FieldView3D implements BattleView {
             if (heavy) fx.lightning(x,y,z,end.x,h1,end.y,col,w*.55,life*.7);
             if(i===1) fx.glow(x,y,z,.35+s*.5,.18,RAMPS.bolt);
           });
-          fx.empHit(end.x, h1, end.y, s * (i === 1 ? 1 : 0.7));
+          fx.empHit(end.x, h1, end.y, contactPower(sty.s, sty.blast) * (i === 1 ? 1 : 0.7));
 
           hPrev = h1;
         }
@@ -2743,25 +2754,25 @@ export class FieldView3D implements BattleView {
           }
         }
         if (this.hitBudget-- <= 0 || this.offscreen(e.x, e.y, 2)) break;
-        const st = styleOf(e.moduleId), s = st.s;
-        if (e.shieldHit) { fx.shieldHit(e.x, yh, e.y); break; }
+        const st = styleOf(e.moduleId), s = contactPower(st.s, st.blast);
+        if (e.shieldHit) { fx.shieldHit(e.x, yh, e.y, st.blast); break; }
         // knockback weapons shove the hull: dust kicked up under it
         if (st.def?.impulse && st.def.impulse > 0 && su && !su.flying && v && Math.random() < 0.7) fx.dustPuff(e.x, e.y, 0.3 + v.rig.S * 0.12);
         if (SELF_IMPACT.has(st.fam)) break;
         // explosive rounds without a blast radius (AT missiles) burst on the plate they hit; AP shells punch in with a
         // penetrator flash. (Rounds with a splash radius get theirs in 'explode', placed on the hull they struck.)
-        if (EXPLOSIVE.has(st.fam) && !(st.def?.splash && st.def.splash > 0) && su && !su.flying) {
-          fx.warheadHit(e.x, yh, e.y, tdx, tdz, warheadOf(st.def), st.fam === 'plasmaOrb' ? 'plasma' : st.fam === 'empOrb' ? 'emp' : st.fam === 'missile' || st.fam === 'apc' ? 'heat' : 'he');
+        if (EXPLOSIVE.has(st.fam) && !(st.def?.splash && st.def.splash > 0) && su) {
+          fx.warheadHit(e.x, yh, e.y, tdx, tdz, plateCharge(st.def?.damage ?? 50, st.blast), st.fam === 'plasmaOrb' ? 'plasma' : st.fam === 'empOrb' ? 'emp' : st.fam === 'missile' || st.fam === 'apc' ? 'heat' : 'he', su.flying);
           break;
         }
         switch (st.fam) {
-          case 'mg': case 'gatling': fx.impact(e.x, yh, e.y, 0.1 + s * 0.4, true, tdx, tdz); break;
-          case 'twinmg': fx.impact(e.x, yh, e.y, 0.1 + s * 0.3, true, tdx, tdz); if (Math.random() < 0.35) fx.frostHit(e.x, yh, e.y, 0.15); break;
+          case 'mg': case 'gatling': fx.impact(e.x, yh, e.y, s * 0.42, true, tdx, tdz); break;
+          case 'twinmg': fx.impact(e.x, yh, e.y, s * 0.34, true, tdx, tdz); if (Math.random() < 0.35) fx.frostHit(e.x, yh, e.y, 0.15 * st.blast); break;
           case 'hmg': case 'sniper': case 'apc': fx.apHit(e.x, yh, e.y, tdx, tdz, s); break;
           case 'gauss': case 'rail': fx.apHit(e.x, yh, e.y, tdx, tdz, s, RAMPS.gauss); break;
-          case 'shotgun': fx.pelletHit(e.x, yh, e.y); break;
-          case 'flechette': fx.dartHit(e.x, yh, e.y, tdx, tdz); break;
-          case 'ac': fx.impact(e.x, yh, e.y, 0.1, true, tdx, tdz); break; // its 'explode' pops right after
+          case 'shotgun': fx.pelletHit(e.x, yh, e.y, st.blast); break;
+          case 'flechette': fx.dartHit(e.x, yh, e.y, tdx, tdz, st.blast); break;
+          case 'ac': fx.impact(e.x, yh, e.y, s * 0.24, true, tdx, tdz); break; // its 'explode' pops right after
           case 'flak': fx.flakHit(e.x, yh, e.y, tdx, tdz, s); break; // shrapnel from the burst beside it (drawn by 'explode')
           case 'plasma': case 'plasmaOrb': fx.plasmaHit(e.x, yh, e.y, s); break;
           case 'chain': case 'empOrb': fx.empHit(e.x, yh, e.y, s); break;
@@ -2781,7 +2792,7 @@ export class FieldView3D implements BattleView {
       }
       case 'explode': {
         this.lastBlast = { x: e.x, y: e.y, r: e.radius };
-        const st = styleOf(e.moduleId), r = Math.max(0.3, e.radius);
+        const st = styleOf(e.moduleId), r = burstRadius(e.radius, st.blast);
         // a cluster shell that comes down on a hull splits on its roof (its bomblets fall from there), not under the model
         const cargo = st.fam === 'cluster' && e.radius >= 1.1;
         const roof = cargo ? this.impactFor(e.x, e.y, e.moduleId, byId) : null;
@@ -2793,7 +2804,7 @@ export class FieldView3D implements BattleView {
         if (e.air || (st.def?.targetsAir && !st.def.targetsGround)) {
           const at = this.airBurstAt(e.x, e.y, e.radius, e.moduleId, byId);
           if (st.fam === 'flak') fx.flakBurst(at.x, at.y, at.z, r, (st.def?.caliber ?? 0.5) >= 0.8);
-          else if (r < 0.6) fx.pop(at.x, at.y, at.z, Math.max(0.25, r * 0.8), RAMPS.fire, false);
+          else if (e.radius < 0.6) fx.pop(at.x, at.y, at.z, r * 0.8, RAMPS.fire, false);
           else fx.explosion(at.x, at.z, r * 0.8, st.fam === 'plasmaOrb' || st.fam === 'plasma' ? 'plasma' : st.fam === 'empOrb' || st.fam === 'chain' ? 'emp' : 'fire', at.y - 0.1 - r * 0.25, false, 0.7, undefined, true);
           break;
         }
@@ -2803,8 +2814,10 @@ export class FieldView3D implements BattleView {
         let ex = e.x, ez = e.y, ey = 0;
         const imp = EXPLOSIVE.has(st.fam) && st.fam !== 'flak' && !(st.fam === 'cluster' && e.radius >= 1.1) ? this.impactFor(e.x, e.y, e.moduleId, byId) : null;
         if (imp) {
-          const w = warheadOf(st.def) * (st.fam === 'cluster' ? 0.6 : 1);
-          fx.warheadHit(imp.x, imp.y, imp.z, imp.nx, imp.nz, w, st.fam === 'plasmaOrb' ? 'plasma' : st.fam === 'empOrb' || (st.fam === 'bomb' && st.def?.stun) ? 'emp' : 'he');
+          // The flash and chips of a light autocannon shell already come
+          // from pop + impact. Reserve a second plate burst for heavy rounds.
+          const w = plateCharge(st.def?.damage ?? 50, st.blast) * (st.fam === 'cluster' ? 0.6 : 1);
+          if (w >= .32) fx.warheadHit(imp.x, imp.y, imp.z, imp.nx, imp.nz, w, st.fam === 'plasmaOrb' ? 'plasma' : st.fam === 'empOrb' || (st.fam === 'bomb' && st.def?.stun) ? 'emp' : 'he');
           ex = imp.x; ez = imp.z;
           ey = Math.max(0, imp.y - 0.1 - (imp.top ? 0 : 0.3 * r));
         }
@@ -2849,7 +2862,7 @@ export class FieldView3D implements BattleView {
             else fx.grind(e.x, 0.4, e.y, r);
             break;
           }
-          default: fx.explosion(e.x, e.y, r, 'fire', ey); break;
+          default: fx.explosion(ex, ez, r, 'fire', ey); break;
         }
         break;
       }

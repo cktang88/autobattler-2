@@ -1157,7 +1157,7 @@ function jag(f: BoltFx, rnd: () => number, out: number[]): void {
 const _shadowRamp = [0, 0, 0, 0.3, 0, 0, 0, 0.3, 0, 0, 0, 0];
 
 /** Paint scheme of a big shell (per instance): how its band colour is laid over the body. */
-export const SHELL_PAT = { plain: 0, hazard: 1, driving: 2, pulse: 3, rings: 4, rad: 5, molten: 6 } as const;
+export const SHELL_PAT = { plain: 0, jacket: 1, driving: 2, pulse: 3, rings: 4, rad: 5, molten: 6 } as const;
 /** A big round's look: body paint, band paint + scheme, glow colour (base tracer, and the nose with `heat` > 0). Linear rgb;
  *  band / glow may exceed 1 (they're emissive). Shared constants: no per-shell allocation. */
 export interface ShellLook {
@@ -1240,15 +1240,23 @@ vBand = iBand; vGlow = iGlow; vLoc = position; vPart = part; vSeed = float(gl_In
       .replace('#include <common>', `#include <common>
 uniform float uTime;
 varying vec4 vBand; varying vec4 vGlow; varying vec3 vLoc; varying float vPart; varying float vSeed;
+// Integrate a narrow band across the pixel footprint so it fades as
+// the shell recedes instead of blinking on and off between frames.
+float shellBand(float x, float center, float radius, float pixel) {
+  float d = x - center;
+  return max(0.0, min(d + 0.5 * pixel, radius) - max(d - 0.5 * pixel, -radius)) / pixel;
+}
 float sBand(float x, float c, float w) { return 1.0 - smoothstep(w * 0.75, w, abs(x - c)); }`)
       .replace('#include <color_fragment>', `#include <color_fragment>
 float shX = vLoc.x, shA = atan(vLoc.z, vLoc.y);
 int shPat = int(vBand.w + 0.5);
 float shFin = step(0.5, vPart);
-float shBody = (1.0 - shFin) * smoothstep(-0.42, -0.38, shX) * (1.0 - smoothstep(0.1, 0.14, shX));
+float shPixel = max(0.001, fwidth(shX));
 float shM = 0.0, shE = 0.0, shDark = 0.0;
-if (shPat == 1) { // hazard: diagonal black / yellow stripes wound round the body, yellow fins
-  shM = shBody * step(0.5, fract(shX * 4.5 + shA * 0.3183)) + shFin;
+if (shPat == 1) { // turned steel, paired driving bands, threaded fuze collar
+  shM = (shellBand(shX,-.325,.032,shPixel) + shellBand(shX,-.262,.012,shPixel)) * (1.0 - shFin);
+  shDark = shellBand(shX,.286,.012,shPixel) * .85 + shellBand(shX,-.371,.009,shPixel) * .72;
+  diffuseColor.rgb *= 1.0 + 1.6 * smoothstep(.286,.32,shX) + .68 * shellBand(shX,.251,.02,shPixel);
 } else if (shPat == 2) { // driving bands: two bright copper-orange rings at the base, a thin one under the nose
   shM = (sBand(shX, -0.34, 0.05) + sBand(shX, -0.24, 0.03) + sBand(shX, 0.12, 0.02)) * (1.0 - shFin);
   shE = shM * 0.45;
@@ -1269,6 +1277,10 @@ if (shPat == 1) { // hazard: diagonal black / yellow stripes wound round the bod
 }
 shM = clamp(shM, 0.0, 1.0);
 diffuseColor.rgb = mix(diffuseColor.rgb, vBand.rgb, shM) * (1.0 - 0.9 * shDark);`)
+      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+if (shPat == 1) roughnessFactor = mix(.39, .25, shM);`)
+      .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>
+if (shPat == 1) metalnessFactor = mix(.65, .84, shM);`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
 float shTail = (1.0 - shFin) * (1.0 - smoothstep(-0.5, -0.43, shX));
 float shNose = vGlow.w * smoothstep(0.22, 0.5, shX) * (1.0 - shFin);
@@ -1790,30 +1802,33 @@ export class Fx3D {
   /** small impact: sparks + a dust puff (hull or ground) */
   impact(x: number, y: number, z: number, big = 0.5, hot = true, nx = 0, nz = 0): void {
     // Grazing strikes shear off a fan of chips along a single plane.
-    const angle = nx || nz ? Math.atan2(nz, nx) : R(0, Math.PI * 2), n = this.lodN(3 + big * 6);
+    const angle = nx || nz ? Math.atan2(nz, nx) : R(0, Math.PI * 2), n = this.lodN(Math.min(11, 1.5 + big * 8));
+    // A rifle strike flashes for an instant before the only long chip
+    // glances away. Larger rounds leave glowing metal on the surface.
+    const flash = .11 + 1.31 * big, spread = Math.min(1.45, .45 + big);
     const h = this.hdr / (1 + this.heat.at(x, z) * 0.09);
     for (let i = 0; i < n; i++) {
       // Incoming direction points into the target. Shed the visible
       // fragments back out of the entry face, with one hotter ricochet.
       const a = angle + Math.PI + (i === 0 ? R(0.88, 1.36) * (Math.random() < 0.5 ? -1 : 1) : R(-0.72, 0.72));
-      const speed = (i === 0 ? 10 : R(2, 6)) * (0.7 + big);
-      this.add.emit(x, y, z, Math.cos(a) * speed, R(0.5, 3.5), Math.sin(a) * speed,
-        R(0.09, 0.27), 0.05 + big * 0.045, 0.012, 0, 2.4, -15, 3, hot ? RAMPS.spark : RAMPS.needle, h);
+      const speed = (i === 0 ? 10 : R(2, 6)) * spread;
+      this.add.emit(x, y, z, Math.cos(a) * speed, R(0.5, 3.5) * spread, Math.sin(a) * speed,
+        R(0.09, 0.27) * spread, 0.031 + big * 0.065, 0.012, 0, 2.4, -15, 3, hot ? RAMPS.spark : RAMPS.needle, h);
     }
-    this.add.emit(x, y, z, 0, 0, 0, 0.094, 0.62 + big * 0.76, 0.18, 0, 0, 0, hot ? 10 : 4, hot ? RAMPS.ignition : RAMPS.needle, h);
-    if (hot) this.add.emit(x, y, z, -nx * 0.44, 0.25, -nz * 0.44, 0.18, 0.58 + big, 0.14, 0, 4, 0, 9, RAMPS.exhaust, h * 0.58);
+    this.add.emit(x, y, z, 0, 0, 0, .047 + .055 * spread, flash, flash * .19, 0, 0, 0, hot ? 10 : 4, hot ? RAMPS.ignition : RAMPS.needle, h);
+    if (hot && big > .18) this.add.emit(x, y, z, -nx * 0.44, 0.25, -nz * 0.44, .16 * spread, flash * .94, .14, 0, 4, 0, 9, RAMPS.exhaust, h * 0.58);
     if (big > 0.28) this.puff(x, y + 0.06, z, -Math.cos(angle), 0.6, -Math.sin(angle), 0.9, 0.34, 0.86, R(-1, 1), 2.4, 0, 1, y < 0.25 ? this.dust : RAMPS.oilSmoke);
   }
 
   /** shield hit: a cyan flare */
-  shieldHit(x: number, y: number, z: number): void {
+  shieldHit(x: number, y: number, z: number, blast = 1): void {
     // A six-lobed refraction ripple lies tangent to the camera-facing shield.
     const h = this.hdr, angle = Math.atan2(this.eye.x - x, this.eye.z - z);
-    this.add.emit(x, y, z, 0, 0, 0, 0.15, 0.68, 0.2, 0, 0, 0, 4, RAMPS.shield, h);
-    const n = this.lodN(6);
+    this.add.emit(x, y, z, 0, 0, 0, 0.15, 0.68 * blast, 0.2 * blast, 0, 0, 0, 4, RAMPS.shield, h);
+    const n = this.lodN(6 * Math.min(1, blast));
     for (let i = 0; i < n; i++) {
-      const a = 2 * Math.PI * i / n, d = Math.cos(a) * 4;
-      this.add.emit(x, y, z, d * Math.cos(angle), Math.sin(a) * 4, -d * Math.sin(angle), 0.19,
+      const a = 2 * Math.PI * i / n, d = Math.cos(a) * 4 * blast;
+      this.add.emit(x, y, z, d * Math.cos(angle), Math.sin(a) * 4 * blast, -d * Math.sin(angle), 0.19,
         0.086, 0.02, 0, 5, 0, 3, RAMPS.shield, h);
     }
   }
@@ -2168,16 +2183,24 @@ export class Fx3D {
    *  thrown back out of the entry hole */
   apHit(x: number, y: number, z: number, dx: number, dz: number, s: number, ramp: Ramp = RAMPS.spark): void {
     const l = Math.hypot(dx, dz) || 1, nx = dx / l, nz = dz / l, h = this.hdr;
-    this.add.emit(x, y, z, 0, 0, 0, 0.11, 0.58 + s * 1.47, 0.17, 0, 0, 0, 10, RAMPS.ignition, h * 1.2);
+    // Thin rounds chip the entry face. Only full-size AP and rail
+    // penetrators get a penetrating jet and a broad spill of light.
+    if (s < .4) { this.impact(x, y, z, s * .65, true, nx, nz); return; }
+    const spread = Math.min(1.45, Math.sqrt(s));
+    this.add.emit(x, y, z, 0, 0, 0, .06 + .057 * spread, .24 + s * 1.55, .19 * spread, 0, 0, 0, 10, RAMPS.ignition, h * 1.2);
     const rail = ramp === RAMPS.gauss;
-    this.spill(x, y, z, 1.15 + 2.8 * s, 0.22, rail ? RAMPS.ionSpill : RAMPS.blastSpill, h * 0.69);
+    this.spill(x, y, z, .69 + 3.1 * s, .22 * spread, rail ? RAMPS.ionSpill : RAMPS.blastSpill, h * 0.69);
     this.tongue(x, y, z, nx, 0, nz, (rail ? 2.1 : 1.35) * (0.46 + s), 10, 0.075, rail ? RAMPS.railFlash : RAMPS.jet, h);
     // Faster splinters follow the bore, cooler fragments peel off at the rim.
     const n = this.lodN(4 + Math.round(s * 6));
     for (let i = 0; i < n; i++) {
-      const a = R(-1, 1) * (rail ? 0.145 : 0.42), sp = (rail ? 17 : 12) * R(0.65, 1) / (1 + Math.abs(a)), c = Math.cos(a), sn = Math.sin(a);
+      const a = R(-1, 1) * (rail ? 0.145 : 0.42), sp = (rail ? 17 : 12) * R(0.65, 1) * spread / (1 + Math.abs(a)), c = Math.cos(a), sn = Math.sin(a);
       this.add.emit(x, y, z, (nx * c - nz * sn) * sp, R(0, 2.5), (nz * c + nx * sn) * sp, R(0.12, 0.3), 0.06 + s * 0.05, 0.015, 0, 2.5, -8, 3, ramp, h);
     }
+    // A heavy penetrator peels an incandescent scab from the entry
+    // face. It cools in place while fragments fan back towards the gun.
+    if (s > 1.2) this.add.emit(x, y, z, -nx * .24, -.12, -nz * .24,
+      .2 + .1 * s, s * .54, .09, 0, 1.8, 0, 0, RAMPS.heat, h);
     const nb = this.lodN(3);
     for (let i = 0; i < nb; i++) this.add.emit(x, y, z, -nx * R(1, 3) + R(-1.5, 1.5), R(1, 3), -nz * R(1, 3) + R(-1.5, 1.5), R(0.3, 0.6), 0.06, 0.02, 0, 1, -12, 3, RAMPS.molten, h);
     if (s > 0.55 && this.lod > 0.65) this.debris.add(x, y, z, -nx * 2.7, 3.2, -nz * 2.7, 0.066 * s, 0.25, 0.88);
@@ -2185,18 +2208,18 @@ export class Fx3D {
   }
 
   /** flechette darts zipping through a hull: thin bright needles continuing on and a glint */
-  dartHit(x: number, y: number, z: number, dx: number, dz: number): void {
+  dartHit(x: number, y: number, z: number, dx: number, dz: number, blast = 1): void {
     const l = Math.hypot(dx, dz) || 1, nx = dx / l, nz = dz / l, h = this.hdr;
-    this.add.emit(x, y, z, 0, 0, 0, 0.07, 0.3, 0.1, 0, 0, 0, 3, RAMPS.needle, h);
-    this.tongue(x, y, z, nx, 0, nz, 0.68, 13, 0.07, RAMPS.needle, h * 0.75);
+    this.add.emit(x, y, z, 0, 0, 0, 0.07, 0.3 * blast, 0.1, 0, 0, 0, 3, RAMPS.needle, h);
+    this.tongue(x, y, z, nx, 0, nz, 0.68 * blast, 13, 0.07, RAMPS.needle, h * 0.75);
     for (let i = 0; i < this.lodN(2); i++) this.add.emit(x, y, z, nx * R(7, 11) + R(-1, 1), R(-0.3, 1), nz * R(7, 11) + R(-1, 1), R(0.08, 0.16), 0.05, 0.02, 0, 1, -4, 3, RAMPS.needle, h);
     if (Math.random() < 0.5) this.add.emit(x, y, z, R(-2, 2), R(1, 3), R(-2, 2), R(0.15, 0.3), 0.05, 0.02, 0, 1.5, -12, 3, RAMPS.spark, h);
   }
 
   /** shotgun pellet: a pinprick of sparks */
-  pelletHit(x: number, y: number, z: number): void {
+  pelletHit(x: number, y: number, z: number, blast = 1): void {
     const h = this.hdr;
-    this.add.emit(x, y, z, 0, 0, 0, 0.06, 0.2, 0.08, 0, 0, 0, 0, RAMPS.flash, h * 0.8);
+    this.add.emit(x, y, z, 0, 0, 0, 0.06, 0.2 * blast, 0.08, 0, 0, 0, 0, RAMPS.flash, h * 0.8);
     for (let i = 0; i < this.lodN(2); i++) this.add.emit(x, y, z, R(-2.5, 2.5), R(0.5, 2.5), R(-2.5, 2.5), R(0.12, 0.25), 0.05, 0.02, 0, 1.5, -12, 3, RAMPS.spark, h);
   }
 
@@ -2305,20 +2328,23 @@ export class Fx3D {
   /** small high-explosive pop (autocannon round, grenade, an AP shell's bursting charge, bomblet): flash, a fist of
    *  flame, sparks and a puff; no smoke column or debris */
   pop(x: number, y: number, z: number, r: number, ramp: Ramp = RAMPS.fire, scorch = true): void {
-    r = clamp(r, 0.15, 2);
+    r = clamp(r, 0.1, 2);
+    // Small explosive tips burn out quickly. Keep grenades and the
+    // bursting charges of large AP shells visible for the full roll.
+    const life = Math.min(1, .28 + r * 1.48);
     const h = this.hdr, kq = 1 / (1 + this.heat.at(x, z) * 0.3);
     this.heat.add(x, z, 0.35);
-    this.add.emit(x, y + 0.1, z, 0, 0, 0, 0.095, r * 2.2, r * 0.88, 0, 0, 0, 10, RAMPS.ignition, h * kq);
+    this.add.emit(x, y + 0.1, z, 0, 0, 0, 0.095 * life, r * 2.2, r * 0.88, 0, 0, 0, 10, RAMPS.ignition, h * kq);
     const fr = ramp === RAMPS.fire ? RAMPS.fireball : ramp;
-    const nf = this.lodN(2 + Math.round(r * 2));
+    const nf = this.lodN((2 + r * 2) * life);
     if (scorch && y < 0.2) this.pools.add(x, z, 0.045, r * 0.8, r * 2.4, 0.22, 0.75 * h * kq, 0.28 * h * kq, 0.06 * h * kq);
     for (let i = 0; i < nf; i++) {
       const a = Math.random() * 6.283, sp = r * R(0.8, 2);
-      this.fire.emit(x + Math.cos(a) * r * 0.2, y + 0.1 + r * 0.25, z + Math.sin(a) * r * 0.2, Math.cos(a) * sp, R(0.5, 1.5) * (0.6 + r), Math.sin(a) * sp, R(0.27, 0.51), r * R(0.36, 0.54), r * R(1.05, 1.46), R(-1, 1), 4, 0, 1 + (i & 1), fr, h * (0.6 + 0.4 * kq));
+      this.fire.emit(x + Math.cos(a) * r * 0.2, y + 0.1 + r * 0.25, z + Math.sin(a) * r * 0.2, Math.cos(a) * sp, R(0.5, 1.5) * (0.6 + r), Math.sin(a) * sp, R(0.27, 0.51) * life, r * R(0.36, 0.54), r * R(1.05, 1.46), R(-1, 1), 4, 0, 1 + (i & 1), fr, h * (0.6 + 0.4 * kq));
     }
-    const nk = this.lodN(4 + Math.round(r * 6));
-    for (let i = 0; i < nk; i++) { const a = Math.random() * 6.283, sp = R(3, 8); this.add.emit(x, y + 0.1, z, Math.cos(a) * sp, R(1.5, 5.5), Math.sin(a) * sp, R(0.22, 0.5), 0.05 + r * 0.04, 0.02, 0, 1.0, -10, 3, RAMPS.spark, h); }
-    this.puff(x, y + 0.15 + r * 0.2, z, R(-0.2, 0.2) + this.windX, R(0.4, 0.9), R(-0.2, 0.2) + this.windZ, R(1.2, 2.0), r * 0.7, r * 2.0, R(-0.4, 0.4), 1.2, 0, 1, RAMPS.blastSmoke);
+    const nk = this.lodN((4 + r * 6) * life);
+    for (let i = 0; i < nk; i++) { const a = Math.random() * 6.283, sp = R(3, 8) * life; this.add.emit(x, y + 0.1, z, Math.cos(a) * sp, R(1.5, 5.5), Math.sin(a) * sp, R(0.22, 0.5) * life, 0.05 + r * 0.04, 0.02, 0, 1.0, -10, 3, RAMPS.spark, h); }
+    this.puff(x, y + 0.15 + r * 0.2, z, R(-0.2, 0.2) + this.windX, R(0.4, 0.9), R(-0.2, 0.2) + this.windZ, R(1.2, 2.0) * life, r * 0.7, r * 2.0, R(-0.4, 0.4), 1.2, 0, 1, RAMPS.blastSmoke);
     if (ramp === RAMPS.fire && r > 0.4 && Math.random() < r) this.firebrands(x, y + 0.1, z, 1 + Math.round(r), r * 0.6);
     if (scorch && y < 0.2) this.addScorch(x, z, r * 0.8);
     this.trauma = Math.min(1, this.trauma + 0.01 + r * 0.03);
