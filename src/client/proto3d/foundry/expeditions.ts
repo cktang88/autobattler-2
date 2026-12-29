@@ -562,6 +562,17 @@ function capital(h:Tooling,id:string,far:boolean,
         strip('recess',.132,.138,0,.69)
         strip('trim',.137,.14,0,.014)
         for(const {x,z,y,r} of carrierDucts)fan(x,z,y,r,s)
+        // The cantilever loads of the forward fan pair return through
+        // an open diagonal box spar to the centre of the command hull.
+        loft('steel',[[-.139,-.092,.034,.061,.059],[-.047,-.089,.057,.069,.103],
+          [.063,-.06,.067,.086,.199],[.178,-.04,.084,.037,.287]],s)
+        loft('armor',[[-.089,.04,.117,.037,.109],[-.028,.023,.109,.041,.141],
+          [.123,.033,.101,.053,.239],[.193,.052,.068,.011,.267]],s)
+        if(!far)for(const d of [-1,1]){
+          const z=d*.046
+          loft('steel',[[-.074,.027,.107,.009,.11+z],[.019,.049,.113,.009,.168+z],
+            [.132,.061,.09,.009,.251+z]],s,0)
+        }
         // Sloped blast screens enclose the outboard service passage.
         // Follow the actual deck taper, preserving the centre strip.
         if(!far)for(let j=1;j<stations.length;j++){
@@ -574,12 +585,16 @@ function capital(h:Tooling,id:string,far:boolean,
               const k=(m+q)/count
               return [x+k*l,lo,hi,w,edge(k)+.009]
             }
-            loft('armor',[panel(.02,-.011,.062,.012),panel(.14,-.039,.078,.023),
-              panel(.83,-.037,.076,.023),panel(.976,.008,.051,.013)],s,.14)
-            if(!far){
-              loft('recess',[panel(.23,.011,.04,.024),panel(.68,.01,.039,.024)],s,0)
-              loft('steel',[panel(.31,.021,.034,.026),panel(.6,.021,.034,.026)],s,0)
-            }
+            loft('armor',[panel(.02,.003,.048,.012),panel(.14,-.039,.078,.023),
+              panel(.69,-.031,.076,.023),panel(.973,.021,.051,.013)],s,.14)
+            // Paired tensioning rails run inside a shadowed recess, with
+            // the forward end anchored to the removable thrust shoe.
+            loft('recess',[panel(.16,-.008,.052,.024),panel(.63,.002,.051,.024),
+              panel(.81,.024,.047,.023)],s,0)
+            for(const y of [.014,.032])
+              loft('steel',[panel(.18,y,y+.007,.028),panel(.65,y+.004,y+.011,.028)],s,0)
+            loft('trim',[panel(.21,.029,.035,.029),panel(.43,.032,.038,.029)],s,0)
+            loft('steel',[panel(.65,.009,.068,.026),panel(.73,.016,.067,.028)],s,0)
           }
         }
         loft('steel',[[.425,-.059,.048,.067,deck(.425)],[.528,-.074,.051,.069,deck(.528)],[.567,-.023,.058,.046,deck(.567)]],s,.16)
@@ -598,6 +613,36 @@ function capital(h:Tooling,id:string,far:boolean,
         // with a swept inlet whose roof follows the rotor clearance arc.
         loft('steel',[[-.162,.009,.126,.036,.425],[-.114,-.014,.155,.069,.433],[.011,-.013,.134,.055,.441],[.072,.022,.117,.023,.471]],s)
         loft('armor',[[-.144,.074,.157,.047,.436],[-.072,.109,.191,.056,.427],[.027,.112,.184,.061,.433],[.079,.057,.143,.017,.466]],s)
+        // Open the thrust-vector module outboard. The lip projects
+        // beyond both fan housings while the vanes sit back in the throat.
+        loft('steel',[[-.139,.025,.098,.023,.473],[-.11,-.014,.14,.036,.493],
+          [.014,-.014,.122,.031,.491],[.064,.028,.095,.016,.485]],s)
+        loft('armor',[[-.144,.089,.121,.014,.477],[-.098,.112,.159,.036,.497],
+          [.016,.101,.142,.032,.499],[.066,.076,.106,.016,.481]],s)
+        if(!far){
+          block('recess',-.049,.013,.522,.134,.096,.018,s)
+          for(let i=0;i<7;i++){
+            const x=-.106+i*.019
+            loft('steel',[[x,.019,.107,.014,.521],[x+.008,.021,.104,.009,.536]],s,0)
+          }
+          for(const x of [-.117,.02]){
+            block('steel',x,.004,.526,.014,.123,.039,s)
+            block('armor',x,.031,.546,.01,.065,.008,s)
+          }
+          block('steel',-.048,.005,.526,.149,.013,.038,s)
+          // A swivel boss visibly couples each of the moving vanes.
+          disc('steel',-.119,.124,.522,.013,.024,12,s)
+          disc('trim',-.119,.147,.522,.007,.004,6,s)
+          // Anti-blast shutters on the inboard face below the launch rail.
+          for(let j=4;j<=7;j++){
+            const a=stations[j-1],b=stations[j]
+            const u=deck(a)-widths[j-1]*.85,v=deck(b)-widths[j]*.85
+            loft('armor',[[a,-.036,.081,.012,u],[a*.3+b*.7,-.048,.077,.018,u*.3+v*.7],
+              [b,-.016,.063,.01,v]],s)
+            loft('steel',[[a*.9+b*.1,.001,.024,.006,u*.9+v*.1-.011],
+              [a*.3+b*.7,.006,.027,.005,u*.3+v*.7-.016]],s,0)
+          }
+        }
         block('steel',-.159,.021,.439,.033,.096,.098,s,.19)
         block('recess',-.177,.038,.439,.006,.065,.078,s)
         loft('team',[[.361,.152,.207,.043,.446],[.388,.151,.207,.044,.451]],s)
