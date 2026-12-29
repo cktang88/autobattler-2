@@ -115,33 +115,35 @@ export function lightChest(h:Tooling,id:string,far:boolean){
     // One large ranging objective and two smaller channels on a separate
     // vibration-isolated pan head to port, with the feed box to starboard.
     disc('steel',-.033,.189,-.259,.104,.116,n)
-    loft('armor',[[-.188,.342,.447,.073,-.243],[-.128,.268,.504,.134,-.252],[.038,.269,.499,.137,-.261],[.104,.305,.468,.113,-.267]])
-    for(const [y,z,r] of [[.388,-.298,.082],[.429,-.186,.034],[.347,-.186,.034]]){
-      disc('steel',.076,y,z,r,.039,n,1,true)
-      disc('trim',.114,y,z,r*.87,.006,n,1,true)
-      disc('recess',.119,y,z,r*.82,.008,n,1,true)
+    loft('armor',[[-.172,.283,.36,.063,-.202],[-.104,.241,.434,.089,-.205],[.081,.25,.436,.079,-.19],[.126,.332,.414,.052,-.167]])
+    for(const [y,z,r,x] of [[.39,-.293,.096,.182],[.411,-.164,.03,.115],[.347,-.164,.027,.115]]){
+      disc('steel',x-.014,y,z,r,.039,n,1,true)
+      disc('trim',x+.024,y,z,r*.87,.006,n,1,true)
+      disc('recess',x+.029,y,z,r*.82,.008,n,1,true)
       if(far||r<.05){
-        disc('glass',.126,y,z,r*.71,.005,n,1,true)
-        if(r<.05)disc('heat',.131,y,z,r*.17,.002,9,1,true)
+        disc('glass',x+.036,y,z,r*.71,.005,n,1,true)
+        if(r<.05)disc('heat',x+.041,y,z,r*.17,.002,9,1,true)
       }else{
         // Convex objective with an annular retaining ring. The glass
         // reflects the sky independently of the two active illuminators.
-        h.shell('glass',[[.126,.06],[.131,.055],[.136,.043],[.139,.026],[.14,.009]].map(
+        h.shell('glass',[[.218,.07],[.223,.061],[.228,.045],[.231,.026],[.232,.009]].map(
           ([x,radius])=>Array.from({length:n},(_,i)=>{
             const a=i*Math.PI*2/n
             return [x,y+Math.cos(a)*radius,z+Math.sin(a)*radius]
           })))
-        disc('recess',.139,y,z,.016,.002,16,1,true)
-        for(const side of [-1,1])block('steel',.122,y-.006,z+side*.064,.012,.012,.008)
+        disc('recess',.231,y,z,.016,.002,16,1,true)
+        for(const side of [-1,1])block('steel',.218,y-.006,z+side*.074,.012,.012,.008)
       }
     }
-    // Offset rangefinder with a replaceable hood and recessed iris.
-    cheek(-1,407,[[-145,341],[-98,302],[21,302],[41,452],[-84,471],[-145,439]])
-    clasp(-1,-.067,.356,.409)
-    loft('recess',[[-.142,.475,.503,.103,-.26],[.093,.454,.488,.107,-.267]])
-    loft('armor',[[-.146,.485,.511,.094,-.26],[-.114,.501,.526,.115,-.26],[.023,.495,.519,.121,-.26],[.112,.469,.489,.099,-.267]],1,.14)
+    for(const x of [.052,.142]){
+      disc('steel',x,.39,.293,.107,.021,n,-1,true)
+      if(!far)disc('trim',x+.004,.39,.293,.108,.006,n,-1,true)
+    }
     if(!far){
-      grille(-.063,.523,-.26,.067,.118,1)
+      disc('steel',-.091,.487,.307,.035,.068,n,-1)
+      disc('trim',-.091,.55,.307,.027,.011,n,-1)
+      disc('recess',-.091,.561,.307,.018,.006,n,-1)
+      for(let j=0;j<4;j++)disc('steel',-.216,.354+j*.029,.396,.007,.254,10,-1,true)
     }
     block('armor',-.081,.214,.247,.173,.082,.137,1,.32)
     return

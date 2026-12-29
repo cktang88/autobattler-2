@@ -20,6 +20,16 @@ export function shoulderSystems(h:Tooling,id:string,far:boolean){
     }),s)
   }
   if(id==='hunter'){
+    // Full-length port optic above a short, right-handed magazine.
+    // A massive fluted objective shades the glass from the adjacent gun.
+    disc('steel',-.232,.39,.293,.096,.422,n,-1,true)
+    disc('recess',-.179,.39,.293,.119,.225,n,-1,true)
+    disc('armor',-.156,.39,.293,.124,.134,n,-1,true)
+    cover(-1,'armor',[-237,417,295,72,35],[-156,456,304,107,78],[13,449,299,111,91],[122,438,292,98,59])
+    cover(-1,'steel',[-27,455,301,111,92],[0,455,301,111,92])
+    cover(-1,'armor',[136,425,298,89,63],[194,426,298,93,61],[273,451,298,69,33])
+    loft('steel',[[-.394,.134,.212,.028,.303],[-.349,.123,.25,.071,.291],[-.174,.11,.298,.074,.272]],1)
+    cover(1,'armor',[-397,197,301,27,31],[-327,227,292,62,44],[-184,256,279,74,53])
     // Eccentric magazine opposite the sight. The inner guide continues
     // under the barrel carriage. The exposed link run ends at a roller.
     cover(1,'steel',[-259,224,232,41,34],[-173,267,266,91,56],[24,225,283,87,62],[91,194,279,53,26])
@@ -34,7 +44,9 @@ export function shoulderSystems(h:Tooling,id:string,far:boolean){
       }
       disc('steel',-.166,.279,.36,.016,.191,n,1,true)
       disc('trim',-.118,.279,.36,.017,.066,n,1,true)
-      cover(-1,'steel',[18,484,339,32,30],[66,470,343,37,32],[145,451,338,28,25])
+      disc('steel',-.326,.264,.249,.018,.167,n,1,true)
+      disc('trim',-.291,.264,.249,.019,.047,n,1,true)
+      for(const x of [-.338,-.219])block('steel',x,.235,.267,.026,.059,.061,1,.14)
     }
     return
   }
@@ -50,7 +62,7 @@ export function shoulderSystems(h:Tooling,id:string,far:boolean){
           disc('steel',-.245,.294,z,.017,.066,n,s)
           disc('trim',-.245,.36,z,.014,.012,n,s)
         }
-        disc('steel',-.245,.37,.12,.006,s<0?.162:.101,9,s)
+        disc('steel',-.245,.37,.12,.006,.058,9,s)
       }
     }else if(id==='mantis'){
       // Thick, forward-swept clearing guards protect the saw arm. A
@@ -69,8 +81,18 @@ export function shoulderSystems(h:Tooling,id:string,far:boolean){
     }else{
       // Draw the interceptor shoulder aft into a pair of slotted,
       // swept heat exchangers, with the fan flush in its root.
-      cover(s,'steel',[-377,311,498,14,13],[-203,337,440,53,61],[-64,321,418,64,67],[86,255,424,38,52])
-      cover(s,'armor',[-397,335,505,11,12],[-316,363,477,34,29],[-226,375,441,57,43],[-159,377,426,62,45])
+      loft('steel',[[-.499,.401,.466,.029,.511],[-.374,.281,.424,.051,.471],[-.228,.23,.395,.067,.403],[-.149,.273,.389,.054,.396]],s)
+      cover(s,'steel',[-469,423,499,36,27],[-331,373,461,57,46],[-203,337,440,53,61],[-64,321,418,64,67],[86,255,424,38,52])
+      cover(s,'armor',[-532,464,524,17,17],[-443,438,501,45,57],[-318,378,461,68,56],[-222,369,426,63,39])
+      cover(s,'armor',[-216,362,423,62,37],[-167,371,416,71,53],[-147,368,417,62,48])
+      loft('armor',[[-.481,.355,.394,.019,.529],[-.332,.252,.349,.032,.489],[-.16,.211,.316,.019,.446]],s)
+      if(!far){
+        for(let i=0;i<5;i++){
+          const x=-.441+i*.031,y=.414-i*.014,z=.491-i*.009
+          loft('steel',[[x,y-.079,y+.01,.051,z],[x+.011,y-.088,y+.004,.049,z]],s,.07)
+        }
+        loft('trim',[[-.481,.439,.451,.009,.533],[-.322,.365,.377,.009,.527],[-.223,.354,.364,.008,.48]],s)
+      }
       cover(s,'armor',[-153,378,425,62,42],[-52,369,422,64,54],[46,322,425,56,45],[137,238,412,31,23])
       disc('steel',-.103,.373,.404,.053,.051,n,s)
       disc('recess',-.103,.424,.404,.044,.004,n,s)
