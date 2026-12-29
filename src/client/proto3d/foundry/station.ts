@@ -1,3 +1,4 @@
+import { fieldMount } from './fieldmount.ts';
 import * as T from 'three';
 
 // Bearing and gun must reference the same pivot even on a traversing host.
@@ -5,7 +6,7 @@ export function roofPivot(chassis:string,slot:number,paired:boolean):[number,num
   if(slot>=2)return [-.378,.428,0];
   const side=paired?0:slot===0?1:-1;
   if(chassis==='goliath')return [-.164,.314,side*.454];
-  if(chassis==='leviathan')return [-.224,.349,side*.494];
+  if(chassis==='leviathan')return [-.204,.358,side*.549];
   return [-.231,.367,side*.342];
 }
 
@@ -51,8 +52,8 @@ export function station(system:string, width:number, paired:boolean, far:boolean
     ring(.032,split?.217:gap+.019,.078,'steel');
     ring(.08,split?.214:gap,.03,'recess');
     if(chassis==='goliath'||chassis==='leviathan'){
-      ring(.029,.209,.071,'armor');
-      ring(.068,.196,.021,'steel');
+      ring(.029,.237,.082,'armor');
+      ring(.073,.216,.026,'steel');
     }
     for(const s of [-1,1]){
       if(split){
@@ -207,6 +208,8 @@ export function station(system:string, width:number, paired:boolean, far:boolean
     }
     return g;
   }
+  const feed=rotary||kind==='flamer'?'drum':energy?'charge':'slide';
+  if(fieldMount(chassis,far,gap,axis,feed,{skin,shaft,strut,hose,drive,optic}))return g;
   for(const s of sides){
     const e=edge;
     if(launcher||artillery||remote||rotary){

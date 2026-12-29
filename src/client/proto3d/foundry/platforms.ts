@@ -1,3 +1,4 @@
+import { skirt } from './skirts.ts'
 import { siege } from './siege.ts'
 import { lift } from './lift.ts'
 import { assault } from './assault.ts'
@@ -144,6 +145,7 @@ export function platform(id:string,drive:string,far:boolean,tools:Tooling) {
       if(trucks.length===1){
         loft('steel',[[rear+.123,.027,.09,.116,.246],[mid,.038,.153,.14,.255],[front-.117,.022,.094,.113,.244]],s)
       }
+      if(skirt(id,j,trucks[j],s,far,tools))continue
       const fall=frontmost&&!broad?.073:t*.63
       const skins:Frame[]=[
         [rear-.014,.037,t*.59,r*.68,z-.018],

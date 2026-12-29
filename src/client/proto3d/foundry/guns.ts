@@ -489,6 +489,12 @@ export function buildGun(kind:string, seed:number, far:boolean): THREE.Group {
       const brake=small?.904:mortar?.922:heavy?.832:.866;
       const base=shroud+.062;
       if(/siege240|howitzer|doomsday/.test(id)){
+        if(id==='howitzer'){
+          tube('steel',.156,.328,y,z,r*1.91,r*1.63)
+          tube('armor',.301,.478,y,z,r*1.682,r*1.309)
+          tube('recess',.452,.472,y,z,r*1.377)
+          tube('trim',.473,.505,y,z,r*1.292,r*1.123)
+        }
         const sideOffset=barrels===2?.048:.091;
         for(const sign of sides){
           tube('steel',.077,.359,y+.057,z+sideOffset*sign,.027,.024);

@@ -71,7 +71,7 @@ export function finish(m:T.MeshStandardMaterial) {
       metalnessFactor=min(.92,coating.y);
       // Preserve sky fill at tactical distance, particularly on the underside
       // of recoiling guns. Scale with surface reflectance to keep slots dark.
-      totalEmissiveRadiance+=albedo*(.082+.16*(1.-closeView));
+      totalEmissiveRadiance+=albedo*(.111+.16*(1.-closeView));
       if(coating.y>1.) totalEmissiveRadiance+=diffuseColor.rgb*(coating.y-1.);
     `).replace('#include <normal_fragment_maps>',`
       #include <normal_fragment_maps>
@@ -107,8 +107,8 @@ export function cast(source:T.Group,team:number,far:boolean) {
     const base=p.length/3;
     const [rough,metal]=finishes[o.name]??finishes.steel;
     const tag=o.name;
-    const tint=tag==='team'?(team?0xc4612f:0x29869e)
-      :tag==='armor'?(team?surfaces.armor:0x606b68)
+    const tint=tag==='team'?(team?0xc4612f:0x216689)
+      :tag==='armor'?(team?surfaces.armor:0x595e54)
       :tag==='light'?(team?0xff9b51:0x75deff):surfaces[tag]??surfaces.steel;
     color.set(tint);
     normal.getNormalMatrix(o.matrixWorld);
