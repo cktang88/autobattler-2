@@ -75,7 +75,7 @@ export const profiles: string[] = [
   "fff8fff8ff00fff8fff8fff80000fff8fff8fff80000fff8fff8fff80000fff8",
   "fffefffefffefffefffefffe1ffefffefffefffe07fefffefffefffefffefffe",
   "fffc0000fffefffefffefc000000fffcfffc0000f000fffefffefffeff00fff8",
-  "fffcfffcfffcfff8fff8fff8fff8fff8fff8fff8fffcfffcfffcfffcfffcfffc",
+  "fffcfffcfffcfffcfffefffefffcfffcfffcfffcfffcfffefffcfffcfffcfffc",
   "fffefffefffefffffffffffffffffffffffffffffffefffefffefffefffcfffc",
   "fffefffefffefffffffffffefff1fffefffffffefff1fffefffffffffffefffe",
   "fffefffefffefffefffe001e0000fffefffefffe0000001efffefffefffefffe",

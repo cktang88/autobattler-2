@@ -361,10 +361,13 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
         if(main && ch.id==='leviathan'){
           yaw.position.y+=(.09+raisedRace(bearing,.203,.304,far))*scale;
         }
-        if(main && (ch.id==='bastion'||ch.id==='goliath')){
-          const siege=ch.id==='bastion';
-          const stroke=H*(siege?.257:.161);
-          t.lift={rest:yaw.position.y,stroke,start:siege?.28:.14,end:siege?-.32:-.41};
+        if(main && (ch.id==='bastion'||ch.id==='goliath'||offsetBreacher)){
+          // Begin the Crab's lift before crossing the inboard filter pack.
+          // Full extension clears the fan when the nose is pointed away.
+          const [travel,start,end]=offsetBreacher ? [.24,.83,-.25]
+            : ch.id==='bastion' ? [.257,.28,-.32] : [.161,.14,-.41];
+          const stroke=H*travel;
+          t.lift={rest:yaw.position.y,stroke,start,end};
           // Nested piston sleeve retracts into the well below the deck.
           const sleeve=new T.Mesh(new T.CylinderGeometry(.21,.223,stroke/scale+.05,far?12:32));
           sleeve.position.y=.048-stroke/(2*scale);

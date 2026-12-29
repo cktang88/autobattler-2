@@ -6,6 +6,7 @@ import { fireOffsets } from '../src/shared/mountgeo.ts';
 import { CHASSIS_BY_ID } from '../src/shared/parts.ts';
 import { buildFoundryUnit, foundryScale } from '../src/client/proto3d/foundry/index.ts';
 import { recoilKick, recoilRelax } from '../src/client/proto3d/weapons3d.ts';
+import { layGun } from '../src/client/render3d/fireControl.ts';
 
 const profiles = ['crab','juggernaut','colossus','goliath','siegeplat'];
 function design(id:string, ...guns:(string|null)[]) {
@@ -103,5 +104,44 @@ test('shared projectors use each hull’s own bearing and the breaching wrist st
       const unit=buildFoundryUnit(design('crab',tool),0,far,()=>new T.Mesh());
       assert.equal(unit.turrets[0].yaw.position.z,0);
     }
+  }
+});
+
+test('depressed crawler guns clear the filter pack and rear fan, then retract',()=>{
+  // A clear ray from the muzzle can still leave the receiver inside the deck.
+  const ray=new T.Raycaster(), down=new T.Vector3(0,-1,0);
+  const v=new T.Vector3(), pivot=new T.Vector3();
+  for(const gun of ['incendiary','napalm','sonic']){
+    const rig=buildFoundryUnit(design('crab',gun),0,false,()=>new T.Mesh());
+    const t=rig.turrets[0], hull=rig.root.getObjectByName('hull')!;
+    rig.root.scale.setScalar(foundryScale(rig.S));
+    rig.root.updateMatrixWorld(true);
+    const rest=t.yaw.position.y;
+    for(const [angle,range] of [[45,2.1],[60,2.1],[164,2.8],[180,2],[0,3.24]]){
+      const a=angle*Math.PI/180;
+      layGun(t,t.yaw.parent!.matrixWorld,new T.Vector3(Math.cos(a)*range,.42,Math.sin(a)*range),0);
+      t.yaw.updateMatrixWorld(true);
+      t.pitch.getWorldPosition(pivot);
+      // Sample the lower envelope outside the socket. Keep the bottom
+      // vertex per horizontal patch to bound the number of raycasts.
+      const underside=new Map<number,T.Vector3>();
+      t.pitch.traverse(mesh=>{
+        if(!(mesh instanceof T.Mesh))return;
+        const points=mesh.geometry.attributes.position;
+        for(let i=0;i<points.count;i++){
+          v.fromBufferAttribute(points,i).applyMatrix4(mesh.matrixWorld);
+          if(v.distanceTo(pivot)<.18)continue;
+          const key=Math.round(v.x*12)*256+Math.round(v.z*12);
+          if(v.y<(underside.get(key)?.y??Infinity))underside.set(key,v.clone());
+        }
+      });
+      assert.ok(underside.size>0);
+      for(const point of underside.values()){
+        ray.set(v.copy(point).setY(3),down);
+        const deck=ray.intersectObject(hull,false)[0];
+        if(deck)assert.ok(point.y-deck.point.y>.015,gun+' at '+angle+'° touches the deck');
+      }
+    }
+    assert.equal(t.yaw.position.y,rest);
   }
 });
