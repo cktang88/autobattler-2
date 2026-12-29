@@ -8,7 +8,7 @@ import type { Turret } from '../weapons3d.ts';
 import { buildGun } from './guns.ts';
 import { buildHull } from './hulls.ts';
 import { runningGear } from './drivetrain.ts';
-import { station } from './station.ts';
+import { station, roofPivot } from './station.ts';
 import { cast } from './metal.ts';
 
 // Frame, roof height, maximum broadside bearing diameter in beams.
@@ -25,7 +25,7 @@ const frames:Record<string,[string,number,number]>={
   juggernaut:['heavy',1.11,.76], bomberhull:['bomber',1,.55], strikejet:['aircraft',.81,.5],
   stratobomber:['bomber',.76,.6], strategic:['bomber',.86,.54], superfortress:['bomber',.93,.57],
   heavyheli:['bomber',1.02,.66], goliath:['heavy',1,.78], leviathan:['fortress',.94,.85],
-  carrier:['carrier',.81,.69], broodmother:['carrier',.97,.74], dreadnought:['fortress',.82,.84],
+  carrier:['carrier',.81,.565], broodmother:['carrier',.97,.74], dreadnought:['fortress',.82,.84],
   titan:['walker',1.18,.85], citadel:['fortress',1.12,.81], arachne:['hover',.9,.83],
   lance:['siege',.76,.86], monolith:['fortress',1.16,.75]
 };
@@ -122,14 +122,16 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
     const shoulders=main&&profile==='torso'&&paired;
     const artillery=mod.category==='artillery';
     const compact=/stungun|tesla|storm|sonic|gravity|mortar|flamer|shotgun/.test(mod.id);
-    const scale=Math.min(L*.84,W*beam)*(plane?.58:main?(frame==='scout'?.86:1):paired?.61:auxiliary===1?.63:.53);
+    const rackScale=!rack?1:ch.id==='carrier'?.83:!main&&ch.id==='leviathan'?.78:1;
+    const scale=Math.min(L*.84,W*beam)*rackScale*(plane?.58:main?(frame==='scout'?.86:1):paired?.61:auxiliary===1?.63:.53);
     const tool=main&&profile==='manipulator';
     const breadth=scale*(tool?.68:shoulders?.69:paired?.551:rack?.824:giant?.831:.725);
-    const spacing=shoulders?scale*.408:breadth*(rack?.292:.267);
-    const axis=profile==='torso'?.259:profile==='recon'?.254:rack?.314:artillery?.335:giant?.312:.276;
+    const splitBattery=!main&&paired&&ch.id==='citadel';
+    const spacing=shoulders?scale*.408:splitBattery?scale*.448:breadth*(rack?.292:.267);
+    const axis=ch.id==='centipede'&&mod.id==='mortar'?.401:profile==='torso'?.259:profile==='recon'?.254:rack?.314:artillery?.335:giant?.312:.276;
     const mouth=paired?spacing/scale:0;
     const gap=mouth+(breadth/scale)*(rack?.249:.201);
-    const length=tool?breadth:plane?L*(rack?.36:.42):main?L*(rack?.477:long?.968:compact?.528:shoulders?.661:type==='tracer'?.643:.761):scale*(rack?.822:long?1.31:1.111);
+    const length=tool?breadth:plane?L*(rack?.36:.42):main?L*(rack?.477*rackScale:long?.968:compact?.528:shoulders?.661:type==='tracer'?.643:.761):scale*(rack?.822:long?1.31:1.111);
     t.r=scale*.3;
     if(plane){
       // Opposed wing racks, single ordnance on the keel.
@@ -151,15 +153,17 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
           t.host=leader;t.roofRing=true;
           host.yaw.add(yaw);
           const slot=i-(twin?2:1);
-          const side=paired?0:slot===0?1:slot===1?-1:0;
+          const [x,y,z]=roofPivot(ch.id,slot,paired);
           const cradle=host.r/.3;
-          yaw.position.set((slot>=2?-.378:-.231)*cradle,(slot>=2?.428:.367)*cradle,side*.342*cradle);
+          yaw.position.set(x*cradle,y*cradle,z*cradle);
         }
-        bake('bearing'+index,station(main?profile:'yoke',main?gap*2:paired?.51:.30,paired,far,auxiliary,mod.id,mod.category,axis,giant,mouth,auxiliary===2&&arms.at(-1)?.id===arms.at(-2)?.id),yaw,scale,scale,scale);
+        bake('bearing'+index,station(main?profile:'yoke',main?gap*2:splitBattery?1.06:paired?.51:.30,paired,far,auxiliary,mod.id,mod.category,axis,giant,mouth,auxiliary===2&&arms.at(-1)?.id===arms.at(-2)?.id,ch.id),yaw,scale,scale,scale);
       }
       if(tool)pitch.position.set(.414*scale,.146*scale,paired?(sister?.405:-.405)*scale:0);
       else pitch.position.set(.082*scale,(main?axis:.198)*scale,paired?(sister?spacing:-spacing):0);
     }
+    // Park the mortar on its arc. Live aim takes over this same pitch joint.
+    if(!plane&&mod.id==='mortar')pitch.rotation.z=.56;
     const gun=buildGun(mod.id,seed,far);
     // Keep transforms in world units for the recoil spring. Bake only the
     // rigid meshes, leaving all muzzle locators attached to the right joint.

@@ -1,9 +1,18 @@
 import * as T from 'three';
 
+// Bearing and gun must reference the same pivot even on a traversing host.
+export function roofPivot(chassis:string,slot:number,paired:boolean):[number,number,number] {
+  if(slot>=2)return [-.378,.428,0];
+  const side=paired?0:slot===0?1:-1;
+  if(chassis==='goliath')return [-.164,.314,side*.454];
+  if(chassis==='leviathan')return [-.224,.349,side*.494];
+  return [-.231,.367,side*.342];
+}
+
 // The breech rides between the two trunnion housings. The rear overhang
 // counterbalances the barrel and encloses the feed drive or capacitor bank.
 export function station(system:string, width:number, paired:boolean, far:boolean, auxiliary=0,
-    kind='',category='',axis=.287,giant=false,armSpan=0,pairedRoof=false) {
+    kind='',category='',axis=.287,giant=false,armSpan=0,pairedRoof=false,chassis='') {
   const g=new T.Group();
   const torso=system==='torso', launcher=category==='missile'||category==='rocket'||category==='bomb';
   const artillery=category==='artillery'||/siege240|doomsday/.test(kind);
@@ -38,10 +47,21 @@ export function station(system:string, width:number, paired:boolean, far:boolean
   }
   const gap=width*.5;
   if(system==='yoke'){
-    ring(.032,gap+.019,.078,'steel');
-    ring(.08,gap,.03,'recess');
+    const split=chassis==='citadel'&&paired;
+    ring(.032,split?.217:gap+.019,.078,'steel');
+    ring(.08,split?.214:gap,.03,'recess');
+    if(chassis==='goliath'||chassis==='leviathan'){
+      ring(.029,.209,.071,'armor');
+      ring(.068,.196,.021,'steel');
+    }
     for(const s of [-1,1]){
-      skin([[-.26,.04,.115,0,gap*.82],[-.14,.026,.174,0,gap+.046],[.13,.044,.147,0,gap+.057],[.18,.088,.132,0,gap]],s,'steel');
+      if(split){
+        // Split fork around the roof encoder. Leave daylight between the arms.
+        skin([[-.211,.076,.136,.042,.112],[-.137,.036,.16,.024,.252],[.078,.034,.139,.08,.195],[.132,.069,.107,.131,.164]],s,'armor');
+        skin([[-.201,.086,.124,.112,.229],[-.106,.076,.167,.178,.432],[.081,.052,.128,.357,.503],[.14,.086,.116,.423,.464]],s,'steel');
+        skin([[-.174,.13,.154,.247,.341],[-.127,.114,.178,.272,.417],[.06,.107,.145,.381,.476]],s,'armor');
+        if(!far)for(let i=0;i<3;i++)piece(new T.BoxGeometry(.056,.016,.013),'recess',-.102+i*.024,.173-i*.004,s*(.301+i*.024)).rotation.y=-s*.65;
+      }else skin([[-.26,.04,.115,0,gap*.82],[-.14,.026,.174,0,gap+.046],[.13,.044,.147,0,gap+.057],[.18,.088,.132,0,gap]],s,'steel');
       skin([[-.17,.075,.191,gap-.028,gap+.068],[.018,.053,.264,gap-.012,gap+.092],[.122,.112,.213,gap-.02,gap+.087]],s,'armor');
       piece(new T.CylinderGeometry(.057,.057,.044,far?8:24),'steel',.04,.169,s*(gap+.075)).rotation.x=Math.PI/2;
     }
@@ -140,12 +160,14 @@ export function station(system:string, width:number, paired:boolean, far:boolean
     // A common backbone ties independently traversing secondary guns to the main drive.
     for(const s of sides)skin([[-.404,.169,.299,0,.153],[-.346,.13,.377,0,.218],[-.154,.134,.375,0,.21],[-.087,.165,.269,0,.132]],s,'steel');
     for(let i=0;i<(pairedRoof?1:Math.min(3,auxiliary));i++){
-      const z=pairedRoof||i===2?0:i===0?.342:-.342;
-      const x=i===2?-.378:-.231;
-      const y=i===2?.428:.367;
+      const [x,y,z]=roofPivot(chassis,i,pairedRoof);
       box('steel',x,y-.056,z*.59,.181,.087,.331);
       shaft('recess',x,y-.037,z,.119,.088,'y');
       shaft('trim',x,y+.004,z,.11,.012,'y');
+      if(Math.abs(z)>.4){
+        const side=Math.sign(z);
+        skin([[x-.158,.164,.211,.289,.429],[x-.086,.119,y,.249,.529],[x+.079,.127,y,.266,.546],[x+.171,.181,.218,.284,.416]],side,'armor');
+      }
       if(z!==0){
         strut('armor',[x+.049,.152,z*.74],[x+.049,y-.045,z*1.148],.038);
         strut('steel',[x-.068,.152,z*.74],[x-.068,y-.045,z*1.148],.033);

@@ -1,3 +1,4 @@
+import { siege } from './siege.ts'
 import { lift } from './lift.ts'
 import { assault } from './assault.ts'
 import { roadBody } from './road.ts'
@@ -48,7 +49,6 @@ export function platform(id:string,drive:string,far:boolean,tools:Tooling) {
   const [aft,tail,waist,bow,tip,h]=profiles[id]??profiles.warden
   const spider=drive==='spider', hover=drive==='hover'
   const wheels=drive==='wheels',half=drive==='halftrack'
-  const giant=['citadel','monolith','leviathan','goliath','lance','dreadnought','arachne'].includes(id)
   const trucks=hover||spider||wheels?[]:carriage(id,drive)
   const round=['saucer','broodmother','arachnid','monolith','siegeplat'].includes(id)
 
@@ -172,9 +172,10 @@ export function platform(id:string,drive:string,far:boolean,tools:Tooling) {
         }
       }
       const deck=rear+L*.36
-      if((j===0&&id!=='siegeplat')||id==='monolith'){
-        if(['goliath','citadel','bastion','leviathan','monolith','centipede'].includes(id))
-          impeller(deck,t,z,r*.641,s,id==='monolith')
+      if(j===0&&id!=='siegeplat'){
+        if(['goliath','citadel','bastion','centipede'].includes(id))
+          impeller(deck,t,z,r*.641,s,false)
+        else if(id==='leviathan')impeller(rear+L*.541,t,z+.051,r*.46,s,false)
         else grille(deck,t,z,Math.min(.158,L*.29),r*.92,s)
       }
       if(trucks.length>1&&!far&&id!=='bastion')socket(pivot,.152,inner+f*.694,Math.min(.07,f*.5),s)
@@ -248,6 +249,7 @@ export function platform(id:string,drive:string,far:boolean,tools:Tooling) {
       }
     }
     assault(id,s,far,tools)
+    siege(id,s,far,tools)
     // Plough hardpoints, recoil braces and tail equipment follow each mission.
     switch(id){
       case 'leviathan':
@@ -268,31 +270,6 @@ export function platform(id:string,drive:string,far:boolean,tools:Tooling) {
         }
         break
       }
-      case 'siegeplat':
-      case 'monolith':
-      case 'citadel': {
-        const citadel=id==='citadel'
-        for(const end of [-1,1]){
-          const x=end*(citadel?.327:.299)
-          loft('steel',[[x-.098,.094,.145,.069,.232],[x,.046,.226,.11,.276],[x+.092,.112,.167,.073,.247]],s)
-          if(citadel) {
-            block('armor',x,.11,.262,.176,.14,.138,s,.24)
-            grille(x,.25,.262,.124,.089,s)
-          }else {
-            socket(x,.22,.277,.086,s)
-            if(!far)hose('trim',[[x,.208,.279],[x*.83,.204,.178],[x*.71,.202,.113]],.011,s)
-          }
-        }
-        if(id==='monolith') {
-          for(let j=0;j<7;j++){
-            const a=(j+.5)*Math.PI/7
-            const row=(angle:number):Point[]=>[[.239,.128],[.394,.092],[.429,.148],[.354,.214],[.257,.244],[.219,.212]].map(([r,y])=>[r*Math.cos(angle),y,r*Math.sin(angle)])
-            shell(j===3?'team':'armor',[row(a-.204),row(a),row(a+.204)],s)
-          }
-        }
-        break
-      }
-      case 'longarm':
       case 'scorpion':
       case 'striker':
         cast('armor',[[-.539,.029,.173,.058,.165],[-.428,.025,.256,.086,.176],[-.246,.031,.256,.083,.192],[-.129,.04,.158,.043,.123]],s)

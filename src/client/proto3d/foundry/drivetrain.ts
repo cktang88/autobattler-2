@@ -135,7 +135,7 @@ export function runningGear(drive: string, seed: number, far: boolean, variant =
     // Formed steel mudguard follows the tyre with clearance at full droop.
     part(root,cube,'steel',x,.049,z,.135,.018,.142);
     for(const side of [-1,1]){
-      const guard=part(root,cube,'armor',x+side*.088,.032,z,.06,.015,.141);
+      const guard=part(root,cube,'armor',x+side*.088,.032,z,.06,.015,variant==='centipede'?.112:.141);
       guard.rotation.z=-side*.69;
     }
     if(!tire){
