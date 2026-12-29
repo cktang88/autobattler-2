@@ -1,3 +1,4 @@
+import { inductionShield } from './induction.ts'
 import { liftFans } from './impeller.ts'
 import { lightWalker, walkingDrive } from './lightWalker.ts'
 import { peregrine } from './peregrine.ts'
@@ -226,6 +227,7 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
         contact.position.set(.285*Math.sin(a),.142,.285*Math.cos(a))
         crown.add(contact)
       }
+      if(!far)inductionShield(crown,false)
       yaw.position.y=.369*H
       bake('bearing'+index,crown,yaw,scale,scale,scale)
       const tip=new T.Object3D();tip.position.y=.245*scale;yaw.add(tip);t.muzzles.push(tip)
@@ -312,6 +314,7 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
       }
       for(const y of [.42,.915,.97])drum('trim',y,.146,.033)
       drum('steel',1,.104,.062)
+      if(!far)inductionShield(tower,true)
       drum('light',1.05,.047,.04)
       bake(index+'receiver',tower,yaw,scale,scale,scale)
       const tip=new T.Object3D();tip.position.y=1.07*scale;yaw.add(tip);t.muzzles.push(tip)

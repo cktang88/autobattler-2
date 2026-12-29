@@ -232,7 +232,7 @@ export function jackGun(far:boolean,rail=false):T.Group {
     for(const side of [-1,1]){
       const curve=[[8.137,.298],[8.179,.321],[8.228,.327],[9.27,.31],[9.423,.292],
         [9.423,.277],[8.212,.294],[8.137,.298]].map(([x,r])=>new T.Vector2(r,x))
-      const shield=new T.LatheGeometry(curve,18,side*Math.PI/2-1.433,2.866).rotateZ(-Math.PI/2)
+      const shield=new T.LatheGeometry(curve,18,side>0?-1.433:Math.PI-1.433,2.866).rotateZ(-Math.PI/2)
       add(slide,'steel',shield)
       casting(slide,'armor',8.212,9.332,.097,side*.301,.194,.084,.034)
       for(const x of [8.346,9.183])pin(slide,'trim',x,.098,side*.347,.027,.025,6)
