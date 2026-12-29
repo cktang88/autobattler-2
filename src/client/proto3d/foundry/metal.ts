@@ -98,6 +98,7 @@ const finishes:Record<string,[number,number]>={
 export function cast(source:T.Group,team:number,far:boolean) {
   const p:number[]=[], n:number[]=[], c:number[]=[], uv:number[]=[], idx:number[]=[];
   const edges:number[]=[];
+  let drive:number[]|undefined;
   const plates:[number,number][]=[];
   const v=new T.Vector3(), normal=new T.Matrix3(), color=new T.Color();
   source.updateMatrixWorld(true);
@@ -105,6 +106,12 @@ export function cast(source:T.Group,team:number,far:boolean) {
     if(!(o instanceof T.Mesh))return;
     const {position,normal:norm}=o.geometry.attributes;
     const base=p.length/3;
+    const motion=o.userData.drive
+    if(motion&&!drive)drive=new Array(base*4).fill(0)
+    if(drive)for(let i=0;i<position.count;i++){
+      if(motion)drive.push(motion[0],motion[1],motion[2],motion[3])
+      else drive.push(0,0,0,0)
+    }
     const [rough,metal]=finishes[o.name]??finishes.steel;
     const tag=o.name;
     const tint=tag==='team'?(team?0xc4612f:0x216689)
@@ -133,6 +140,7 @@ export function cast(source:T.Group,team:number,far:boolean) {
   if(!far)bakeOcclusion(p,n,idx,c);
   const geo=new T.BufferGeometry();
   geo.setIndex(idx);
+  if(drive)geo.setAttribute('drive',new T.Float32BufferAttribute(drive,4))
   const stamps=new Uint16Array(2*p.length/3);
   for(const [base,end] of plates)stampFaces(p,base,end,stamps,base);
   geo.setAttribute('stamping',new T.BufferAttribute(stamps,2,true));

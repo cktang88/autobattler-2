@@ -1,3 +1,4 @@
+import { rollingVertex } from '../proto3d/foundry/rolling.ts';
 import { buildFoundryUnit, foundryScale } from '../proto3d/foundry/index.ts';
 import { foundryEnabled } from '../foundry-mode.ts';
 // The ONLY module that touches src/client/proto3d/*. Turns the prototype's per-design builder into cheap, instanced units:
@@ -282,6 +283,9 @@ export class Rig {
   mv = 0;
   odo = 0;
   sodo = 0;
+  /** Signed forward displacement and accumulated hull turn for independently driven sides. */
+  driveDistance = 0;
+  driveTurn = 0;
   way = 0;
   /** tint multiplier (hit flash etc.) */
   tr = 1; tg = 1; tb = 1;
@@ -394,6 +398,8 @@ export class Rig {
     this.mv += (target - this.mv) * Math.min(1, dt * (tpl.walks ? 9 : 7));
     if (this.mv < 0.01) this.mv = 0;
     this.odo += dist;
+    this.driveDistance += THREE.MathUtils.clamp(fwd, -dist, dist);
+    this.driveTurn += turn;
     this.wodo += sign * dist;
     this.sodo += Math.abs(fwd) > 1e-6 ? Math.sign(fwd) * dist : 0;
     if (!tpl.walks && Math.abs(fwd) + Math.abs(lat) > 1e-4) {
@@ -595,11 +601,28 @@ export class Rig {
   }
 }
 
+// Only the near, live running-gear batch needs the belt shader. Shadow,
+// deployment, cloak, wreck and distant passes keep the ordinary material.
+const rollingPaint=new WeakMap<THREE.Material,THREE.Material>();
+function rollingMaterial(src:THREE.Material){
+  const hit=rollingPaint.get(src);
+  if(hit)return hit;
+  const m=src.clone();
+  m.onBeforeCompile=(shader,renderer)=>{
+    src.onBeforeCompile(shader,renderer);
+    shader.vertexShader=rollingVertex(shader.vertexShader);
+  };
+  m.customProgramCacheKey=()=>src.customProgramCacheKey()+'|drive';
+  rollingPaint.set(src,m);
+  return m;
+}
+
 class Pool {
   meshes: THREE.InstancedMesh[] = [];
   cap = 0;
   rigs: Rig[] = [];
   private tint!: THREE.InstancedBufferAttribute;
+  private rolling?:{index:number,geometry:THREE.BufferGeometry,travel:THREE.InstancedBufferAttribute};
   shown = false;
   readonly tpl: Template; readonly look: Look; readonly group: THREE.Group;
   /** drawing the template's far-view geometry */
@@ -614,7 +637,15 @@ class Pool {
     if (want === this.far) return;
     this.far = want;
     this.applyShadow(this.minTier);
-    this.meshes.forEach((im, j) => { if (im) im.geometry = want ? lo![j] : this.tpl.meshes[j].geometry; });
+    this.meshes.forEach((im, j) => {
+      if(!im)return;
+      const src=this.tpl.meshes[j];
+      im.geometry=want?lo![j]:src.geometry;
+      if(this.rolling?.index===j){
+        if(!want)im.geometry=this.rolling.geometry;
+        im.material=want?src.material:rollingMaterial(src.material as THREE.Material);
+      }
+    });
   }
 
   /** per-mesh castShadow under the layer's current minimum tier (wrecks count a tier lower: squashed and burnt out).
@@ -636,6 +667,8 @@ class Pool {
   private build(cap: number): void {
     for (const m of this.meshes) if (m) { this.group.remove(m); m.dispose(); }
     this.meshes = [];
+    this.rolling?.geometry.dispose();
+    this.rolling=undefined;
     this.cap = cap;
     // Each draw in a pool uses exactly the same instance order. Send the
     // status/heat stream once, independent of wheel and gun count.
@@ -644,6 +677,17 @@ class Pool {
       if (this.look !== 'normal' && this.tpl.isBlob[j]) { this.meshes.push(null as unknown as THREE.InstancedMesh); return; }
       const mat = this.look === 'normal' ? (src.material as THREE.Material) : this.look === 'wreck' ? wreckMat(src.material as THREE.Material) : lookMats[this.look];
       const im = new THREE.InstancedMesh(this.far && this.tpl.lo ? this.tpl.lo[j] : src.geometry, mat, cap);
+      if(this.look==='normal' && src.geometry.attributes.drive && this.detailOverride!==true){
+        // A pool owns its instance stream, even when several pools draw the
+        // same template. The immutable vertex data stays shared.
+        const geometry=new THREE.BufferGeometry();
+        geometry.setIndex(src.geometry.index);
+        for(const [name,a] of Object.entries(src.geometry.attributes))geometry.setAttribute(name,a);
+        const travel=new THREE.InstancedBufferAttribute(new Float32Array(cap*2),2).setUsage(THREE.DynamicDrawUsage);
+        geometry.setAttribute('odometer',travel);
+        this.rolling={index:j,geometry,travel};
+        if(!this.far){im.geometry=geometry;im.material=rollingMaterial(mat);}
+      }
       // All motion is in the instance attributes. Skip local matrix recomposition.
       im.matrixAutoUpdate = false;
       im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -678,8 +722,10 @@ class Pool {
     const meshes = this.meshes;
     const c = this.tint.array as Float32Array;
     let tintChanged = false;
+    const travel=!this.far&&this.rolling?.travel;
     for (let i = 0; i < n; i++) {
       const r = this.rigs[i], k = i * 3;
+      if(travel)travel.setXY(i,r.driveDistance,r.driveTurn);
       const red = Math.fround(r.tr), green = Math.fround(r.tg), blue = Math.fround(r.tb);
       if (c[k] !== red || c[k + 1] !== green || c[k + 2] !== blue) {
         c[k] = red; c[k + 1] = green; c[k + 2] = blue;
@@ -694,12 +740,13 @@ class Pool {
         _m2.toArray(im.instanceMatrix.array as unknown as number[], i * 16);
       }
     }
+    if(travel)uploadPrefix(travel,n);
     if (tintChanged) uploadPrefix(this.tint, n);
     for (const im of meshes) if (im) { im.count = n; uploadPrefix(im.instanceMatrix, n); }
     this.rigs.length = 0;
   }
 
-  dispose(): void { for (const m of this.meshes) if (m) { this.group.remove(m); m.dispose(); } this.meshes = []; }
+  dispose(): void { this.rolling?.geometry.dispose(); for (const m of this.meshes) if (m) { this.group.remove(m); m.dispose(); } this.meshes = []; }
 }
 
 const sig = (d: Design, team: number) => `${+foundryEnabled()}|${team}|${d.id}|${d.chassis}|${d.mobility}|${d.mounts.join(',')}`;
@@ -857,7 +904,7 @@ export class UnitLayer {
     const t = this.template(design, team);
     const r = this.free.get(t.key)?.pop() ?? new Rig(t);
     if (r.dirty) r.restPose();
-    r.look = 'normal'; r.frozen = false; r.mv = 0; r.odo = 0; r.sodo = 0; r.way = 0; r.wodo = 0; r.wsign = 1; r.walkHold = 0; r.tr = r.tg = r.tb = 1;
+    r.look = 'normal'; r.frozen = false; r.mv = 0; r.odo = 0; r.sodo = 0; r.driveDistance = r.driveTurn = 0; r.way = 0; r.wodo = 0; r.wsign = 1; r.walkHold = 0; r.tr = r.tg = r.tb = 1;
     r.root.position.set(0, 0, 0); r.root.rotation.set(0, 0, 0); r.root.scale.setScalar(visualScale(t.unit)); // wrecks squash it
     return r;
   }

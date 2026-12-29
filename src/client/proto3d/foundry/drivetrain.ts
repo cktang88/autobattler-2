@@ -1,3 +1,4 @@
+import { shoeAt, trackRadius, type Drive } from './rolling.ts'
 import { heavyLegs } from './heavywalker.ts'
 import { walkers, bipeds } from './walkers.ts'
 import { carriage, wheelStops } from './chassis.ts'
@@ -9,9 +10,11 @@ export function runningGear(drive: string, seed: number, far: boolean, variant =
   const root = new T.Group();
   const cube = new T.BoxGeometry();
   const cyl = new T.CylinderGeometry(1, 1, 1, far ? 8 : 20);
+  let motion:Drive|undefined
   function part(parent: T.Group, g: T.BufferGeometry, tag: string, x: number, y: number, z: number, a: number, b: number, c: number) {
     const m = new T.Mesh(g);
     m.name = tag;
+    if(motion&&!far)m.userData.drive=motion;
     m.position.set(x,y,z);
     m.scale.set(a,b,c);
     parent.add(m);
@@ -133,7 +136,7 @@ export function runningGear(drive: string, seed: number, far: boolean, variant =
   const tire=(wheeled||drive==="halftrack")&&!far?tireProfile():null;
   // Build wheels and bogies in suspension units, then map their local X
   // back to the hull. The train is much longer than a single suspension.
-  const ratio=variant==='centipede'?longitudinalScale:1
+  const ratio=longitudinalScale
   const suspension=new T.Group()
   suspension.scale.x=1/ratio
   root.add(suspension)
@@ -184,7 +187,9 @@ export function runningGear(drive: string, seed: number, far: boolean, variant =
         guard.rotation.z=-side*.69;
       }
     }
+    motion=[x,y,.104,z]
     wheelHub(suspension,x,y,z,s)
+    motion=undefined
   }
   function wheelHub(hub:T.Group,x:number,y:number,z:number,s:number){
     if(!tire){
@@ -208,7 +213,13 @@ export function runningGear(drive: string, seed: number, far: boolean, variant =
       part(hub,cube,'trim',x+u*.024,y+v*.024,z+s*.077,.007,.007,.008).rotation.z=a;
     }
     pin(hub,x,y,z+s*.067,.032,.015,'armor');
+    // Bead lock counterbore and reduction hub with a service cap.
     pin(hub,x,y,z+s*.076,.018,.013,'steel');
+    part(hub,new T.TorusGeometry(.062,.0028,4,24),'armor',x,y,z+s*.063,1,1,1)
+    for(let j=0;j<8;j++){
+      const a=(j+.5)*Math.PI/4
+      part(hub,cube,'steel',x+Math.cos(a)*.061,y+Math.sin(a)*.061,z+s*.066,.006,.005,.005).rotation.z=a
+    }
     pin(hub,x,y,z+s*.083,.011,.005,'trim');
   }
   for (const side of [-1,1]) {
@@ -656,12 +667,14 @@ export function runningGear(drive: string, seed: number, far: boolean, variant =
       // the steering axle and puts a powered track in place of the tandem.
       for(const x of wheelStops.carriage){
         if(!wheeled&&x<0)continue
-        const y=-.064
+        const y=wheeled?-.064:-.056
         const hub=new T.Group()
-        hub.position.set(x,y,s*.392)
-        hub.scale.set(1.18/longitudinalScale,1.18,1.16)
+        hub.position.set(x*ratio,y,s*.392)
+        hub.scale.set(1.18,1.18,1.16)
         suspension.add(hub)
+        motion=[x*ratio,y,.104*1.18,s*.392]
         wheelHub(hub,0,0,0,s)
+        motion=undefined
         pin(suspension,x,y,s*.166,.036,.349,'steel')
         pin(suspension,x,y,s*.29,.056,.059,'recess')
         pin(suspension,x,y,s*.274,.062,.018,'armor')
@@ -682,8 +695,13 @@ export function runningGear(drive: string, seed: number, far: boolean, variant =
     for(const [start,endX,span,width] of carriage(variant,drive)){
       const aft=start*ratio,bow=endX*ratio
       const len=bow-aft,mid=(aft+bow)/2,z=s*span
-      const inset=Math.min(.069,len*.167),r=variant==='centipede'?.052:Math.min(.06,len*.143)
-      const n=variant==='centipede'?4:Math.max(1,Math.round((len-2*inset-.065)/.143))
+      // Resolve the largest road-wheel radius whose rim clears both end
+      // sprockets even on the short split bogies. Space further wheels on
+      // pitch, leaving the rubber tire clear of the neighboring roller.
+      const half=len*.5-trackRadius
+      const r=Math.min(.06, (half*half+.08**2-.078**2)/.316)
+      const usable=Math.max(0,half-Math.sqrt((r+.078)**2-(.08-r)**2))
+      const n=r<.025?0:1+Math.floor(2*usable/(2*r+.005))
       // Half shafts and dampers spring each truck separately off the keel.
       part(suspension,cube,'recess',mid,-.017,z,len-.08,.109,width*1.32)
       part(suspension,cube,'steel',mid,.038,z,len-.044,.027,width*1.71)
@@ -694,42 +712,49 @@ export function runningGear(drive: string, seed: number, far: boolean, variant =
         if(!far)link(suspension,[mid,.036,s*.172],[x,.052,z],.012,.012,'trim',true)
       }
       for(let i=0;i<n;i++){
-        const x=mid+((i+.5)/n-.5)*(len-inset*2-.019), y=-.153+r
+        const x=mid+(n>1?2*i/(n-1)-1:0)*usable, y=-.15+r
+        if(!far)link(suspension,[x-.029,.008,z-s*width*.68],[x,y,z-s*width*.61],.034,.041,'steel')
+        motion=[x,y,r,z]
         pin(suspension,x,y,z,r,width*1.36,'rubber')
         pin(suspension,x,y,z+s*width*.698,r*.8,.015,'armor')
         if(far)continue
-        link(suspension,[x-.029,.008,z-s*width*.68],[x,y,z-s*width*.61],.034,.041,'steel')
         pin(suspension,x,y,z+s*(width*.698+.013),r*.61,.012,'recess')
         pin(suspension,x,y,z+s*(width*.698+.022),r*.315,.014,'trim')
         for(let j=0;j<6;j++){
           const a=j*Math.PI/3
           part(suspension,cube,'steel',x+.48*r*Math.cos(a),y+.48*r*Math.sin(a),z+s*(width*.698+.02),.017,.007,.009).rotation.z=a
         }
+        motion=undefined
       }
       for(const end of [-1,1]){
-        const x=mid+(len*.5-inset)*end,h=-.038,rad=inset*.8
+        const x=mid+half*end,h=-.07,rad=.069
+        motion=[x,h,trackRadius,z]
         pin(suspension,x,h,z,rad,width*1.44,'steel')
         if(far)continue
         pin(suspension,x,h,z+s*width*.725,rad*.79,.014,'recess')
-        pin(suspension,x,h,z+s*(width*.725+.013),rad*.37,.019,'trim')
+        pin(suspension,x,h,z+s*(width*.725+.013),rad*.37,.019,'steel')
+        pin(suspension,x,h,z+s*(width*.725+.024),rad*.29,.008,'trim')
+        pin(suspension,x,h,z+s*(width*.725+.029),rad*.19,.006,'recess')
         for(let i=0;i<9;i++){
           const a=i*Math.PI*2/9,u=Math.cos(a),v=Math.sin(a)
           part(suspension,cube,'steel',x+u*rad,h+v*rad,z,.015,.017,width*1.49).rotation.z=a
           part(suspension,cube,'armor',x+u*rad*.55,h+v*rad*.55,z+s*(width*.725+.009),rad*.59,.009,.009).rotation.z=a
         }
+        motion=undefined
       }
-      const edge=[[aft,-.036],[aft+inset,-.143],[aft+inset*1.47,-.164],[bow-inset*1.47,-.164],[bow-inset,-.143],[bow,-.036],[bow-.024,.024],[aft+.024,.024]]
-      for(let i=0;i<edge.length;i++){
-        const [x0,y0]=edge[i], [x1,y1]=edge[(i+1)%edge.length]
-        const dx=x1-x0,dy=y1-y0,d=Math.hypot(dx,dy),a=Math.atan2(dy,dx)
-        part(suspension,cube,'rubber',x0+dx/2,y0+dy/2,z,d+.005,.022,width*1.77).rotation.z=a
+      // A closed loop of equal pitch links runs over both sprockets.
+      // The flexible inner belt stays continuous behind the steel shoes.
+      const loop=4*half+2*Math.PI*trackRadius
+      const count=Math.ceil(loop/(far?.098:.05)), pitch=loop/count
+      for(let i=0;i<count;i++){
+        const d=(i+.5)*pitch
+        const {x,y,angle}=shoeAt(d,half)
+        part(suspension,cube,'rubber',mid+x,y,z,pitch*1.09,.019,width*1.77).rotation.z=angle
         if(far)continue
-        const steps=Math.max(1,Math.round(d/.047))
-        for(let j=0;j<steps;j++){
-          const f=(j+.5)/steps
-          part(suspension,cube,'steel',x0+f*dx,y0+f*dy,z,d/steps*.78,.029,width*1.89).rotation.z=a
-          part(suspension,cube,'trim',x0+f*dx,y0+f*dy,z+s*width*.953,.011,.011,.005).rotation.z=a
-        }
+        motion=[mid,half,-d,z]
+        part(suspension,cube,'steel',mid+x,y,z,pitch*.79,.029,width*1.89).rotation.z=angle
+        part(suspension,cube,'trim',mid+x,y,z+s*width*.953,.011,.011,.005).rotation.z=angle
+        motion=undefined
       }
     }
   }
