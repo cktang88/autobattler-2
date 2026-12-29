@@ -852,6 +852,56 @@ function capital(h:Tooling,id:string,far:boolean,
             disc('trim',x+.018,y+.003,z-.002,.004,.004,6,s)
           }
         }
+        // The command deck sits below the cannon bearing. A projecting
+        // eyebrow shades the glazing and carries an outboard cable chase.
+        loft('steel',[[-.164,.054,.176,.021,.211],[-.111,.039,.193,.039,.215],
+          [.079,.053,.201,.04,.212],[.168,.085,.172,.018,.18]],s)
+        loft('glass',[[-.128,.101,.157,.021,.232],[-.083,.099,.166,.027,.233],
+          [.068,.097,.172,.026,.232],[.118,.107,.154,.018,.208]],s)
+        loft('armor',[[-.142,.141,.177,.026,.229],[-.071,.156,.202,.031,.235],
+          [.069,.162,.207,.033,.235],[.149,.127,.181,.021,.197]],s)
+        loft('armor',[[-.142,.067,.104,.019,.231],[-.081,.048,.115,.029,.234],
+          [.075,.044,.109,.032,.231],[.151,.081,.135,.016,.194]],s)
+        // Ventral chine and spar bend upward to meet the tapered prow.
+        // Break the long lower edge into compression and tension members.
+        loft('steel',[[.112,-.102,-.028,.014,.197],[.264,-.116,-.017,.024,.155],
+          [.414,-.081,.019,.021,.082],[.493,-.034,.052,.012,.041]],s)
+        loft('armor',[[.136,-.098,-.052,.015,.202],[.237,-.118,-.041,.021,.175],
+          [.328,-.103,-.017,.026,.131],[.428,-.054,.016,.012,.081]],s)
+        if(!far){
+          // Recess the bridge lights. Stout ribs transfer the outer
+          // stringer into the outboard trim-plane hinge below each mullion.
+          for(let j=0;j<6;j++){
+            const x=-.093+j*.032,z=.259-j*.0003
+            block('steel',x,.094,z,.006,.077,.01,s)
+            block('light',x+.012,.126,z,.012,.007,.004,s)
+          }
+          loft('trim',[[-.079,.111,.115,.003,.264],[.069,.108,.112,.003,.263]],s,0)
+          for(const x of [-.107,-.04,.027,.094]){
+            loft('steel',[[x-.029,.044,.086,.008,.26],[x-.012,.041,.123,.009,.261],
+              [x+.01,.083,.107,.008,.259]],s,0)
+          }
+          // Paired access covers sit on different slopes of the keel.
+          for(let j=0;j<3;j++){
+            const x=.241+j*.068,z=.182-j*.028
+            loft('armor',[[x,-.038,.034,.011,z],[x+.042,-.039,.051,.012,z-.017],
+              [x+.064,-.017,.043,.009,z-.028]],s)
+            loft('recess',[[x+.009,-.017,.007,.005,z+.005],[x+.046,-.016,.013,.005,z-.009]],s,0)
+            loft('steel',[[x+.013,-.009,-.004,.004,z+.008],[x+.041,-.007,0,.004,z-.003]],s,0)
+          }
+          // Extend the outboard nacelle with an upper bypass channel.
+          // Keep the front ring open all the way around its intake.
+          loft('steel',[[-.341,.155,.185,.022,.389],[-.274,.168,.203,.041,.39],
+            [-.166,.176,.213,.043,.391],[-.082,.132,.18,.032,.39],[-.046,.116,.141,.013,.392]],s)
+          loft('armor',[[-.197,.185,.217,.039,.391],[-.137,.18,.221,.043,.392],
+            [-.063,.15,.182,.034,.391]],s)
+          block('recess',-.114,.197,.39,.052,.014,.046,s)
+          for(let j=0;j<4;j++)block('steel',-.137+j*.012,.207-.005*j,.39,.006,.016,.046,s)
+          for(const z of [.345,.434]){
+            loft('steel',[[-.208,.163,.199,.008,z],[-.128,.159,.21,.009,z],[-.041,.111,.131,.005,z]],s)
+            block('trim',-.141,.201,z,.009,.012,.012,s)
+          }
+        }
         // Swept spars bridge daylight between the outboard fans and fuselage.
         loft('steel',[[-.336,.002,.104,.032,.334],[-.25,-.007,.128,.123,.274],[-.162,.003,.12,.107,.257],[-.106,.027,.118,.035,.195]],s)
         loft('armor',[[-.318,.078,.134,.026,.357],[-.237,.096,.166,.106,.269],[-.186,.103,.17,.106,.249],[-.129,.083,.163,.026,.183]],s)
@@ -872,7 +922,8 @@ function capital(h:Tooling,id:string,far:boolean,
         shell('armor',[ring(-.043,.087),ring(-.061,.098),ring(-.103,.109),ring(-.16,.114),ring(-.301,.112),ring(-.347,.098),ring(-.391,.079)],s)
         shell('steel',[ring(-.355,.096),ring(-.386,.094),ring(-.424,.08),ring(-.452,.082)],s)
         shell('team',[ring(-.119,.112),ring(-.142,.114)],s)
-        shell('trim',[ring(-.019,.085),ring(-.028,.09),ring(-.056,.098)],s)
+        shell('steel',[ring(-.019,.085),ring(-.028,.094),ring(-.056,.098)],s)
+        shell('trim',[ring(-.018,.084),ring(-.027,.095)],s)
         disc('recess',-.019,.052,.389,.079,.004,n,s,true)
         disc('steel',-.015,.052,.389,.026,.021,n,s,true)
         disc('light',.006,.052,.389,.012,.002,n,s,true)
@@ -904,7 +955,6 @@ function capital(h:Tooling,id:string,far:boolean,
           const x=.184+j*.059
           loft('armor',[[x,.181-j*.013,.205-j*.013,.017-j*.003,.022-j*.003],[x+.054,.168-j*.013,.193-j*.013,.014-j*.003,.019-j*.003]],s)
           block('steel',-.405+j*.038,.185,.103,.034,.018,.041,s,.16)
-          block('light',-.124+j*.056,.048,.225,.021,.007,.005,s)
         }
         // Reinforced pylon spar follows the rake of the inlet.
         loft('steel',[[-.284,.128,.153,.019,.32],[-.226,.138,.175,.041,.269],[-.152,.137,.176,.031,.223]],s)
@@ -927,8 +977,8 @@ function capital(h:Tooling,id:string,far:boolean,
         loft('armor',[[-.396,.149,.166,.007,.431],[-.308,.168,.192,.012,.445],[-.278,.165,.182,.009,.456]],s)
         block('brass',-.327,.18,.444,.012,.014,.024,s)
         block('steel',-.232,.156,.453,.098,.014,.014,s,.2)
-        block('steel',-.232,.186,.389,.094,.013,.072,s,.2)
-        grille(-.232,.199,.389,.072,.058,s)
+        block('steel',-.232,.192,.389,.094,.019,.072,s,.2)
+        grille(-.232,.211,.389,.072,.058,s)
       }
       bearing(0,.119)
       break
