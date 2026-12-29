@@ -125,6 +125,16 @@ export function heavyMantle(hull:T.Group,id:string,far:boolean,tracked=false){
             plate('recess',[335,82,z],104,5,47)
             for(let j=0;j<7;j++)plate('steel',[293+j*14,87,z],7,8,43).rotation.z=-.33
           }
+          // Return oil runs down to the forward tensioner beneath a
+          // perforated step. Two sockets tie the line to the drive case.
+          pipe([[310,104,487],[262,91,516],[198,90,539],[164,64,548]],6)
+          casting('steel',[16,119,244,541,12],[44,136,267,549,17],[67,142,241,534,22])
+          for(const x of [153,224]){
+            ram('steel',[x,36,543],[x,36,574],14)
+            ram('trim',[x,36,574],[x,36,579],8,8,6)
+          }
+          plate('recess',[54,72,509],94,19,58)
+          for(let j=0;j<6;j++)plate('steel',[16+j*15,82,509],9,11,54).rotation.z=.34
           plate('steel',[428,70,433],37,47,117)
           plate('glass',[448,73,433],7,21,101)
           for(const z of [399,444])plate('light',[453,74,z],4,7,26)
@@ -146,6 +156,27 @@ export function heavyMantle(hull:T.Group,id:string,far:boolean,tracked=false){
         if(!far){
           ram('steel',[u-29,y+156,481],[u-29,y+156,525],18)
           ram('trim',[u-29,y+156,525],[u-29,y+156,531],11,10,8)
+        }
+        if(!far){
+          // Front ranging array, central coolant intake and rear cable
+          // chase each use the fold itself as their support.
+          if(i===0){
+            casting('steel',[y+184,x-85,x+31,489,15],[y+219,x-51,x+50,466,17])
+            plate('glass',[x-2,y+207,482],77,19,8).rotation.x=-side*.53
+            for(const k of [-1,0,1])
+              ram('steel',[x-2+24*k,y+208,470],[x-2+24*k,y+211,494],8,7,10)
+            ram('light',[x+22,y+211,493],[x+22,y+211,495],5,5,10)
+          }else if(i===1){
+            casting('recess',[y+180,x-105,x-4,500,10],[y+230,x-58,x+42,454,13])
+            for(let j=0;j<5;j++){
+              const a:P=[x-99+9*j,y+186+10*j,507-9*j]
+              ram('steel',a,[a[0]+86,a[1],a[2]],5,5,6)
+            }
+          }else{
+            pipe([[x+4,y+259,419],[x-85,y+211,494],[u-85,y+166,526],[v-108,hem(y+88),565]],7)
+            for(const h of [0,1])
+              ram('steel',[u-77+h*39,y+168+h*21,495-h*15],[u-77+h*39,y+168+h*21,532-h*15],11)
+          }
         }
         if(i===1)casting('team',[hem(y+21),x-294,x-265,552,6],[y+167,x-122,x-91,498,5],[y+260,x+18,x+49,427,5],[y+296,x+5,x+34,374,5])
         if(!far){
