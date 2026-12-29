@@ -794,12 +794,19 @@ test('stance holdPos: never moves but still fires', () => {
 test('stance charge: closes to contact range instead of stopping to shoot', () => {
   const run = (stance?: 'charge') => {
     const b = new Battle(input(2, [{ ...P('gunner', 10, 0), stance }], [{ ...P('fortress', 10, 0), stance: 'holdPos' }]));
+    // Measure to the oriented Bastion hull now that the footprint is rectangular.
+    const target = computeStats(DESIGNS.find(d => d.id === 'fortress')!);
     let min = 99;
     for (let i = 0; i < 500 && !b.done; i++) {
       b.step();
-      min = Math.min(min, Math.hypot(b.units[0].x - b.units[1].x, b.units[0].y - b.units[1].y));
+      const [a, t] = b.units;
+      const dx = a.x - t.x, dy = a.y - t.y;
+      const c = Math.cos(t.angle), s = Math.sin(t.angle);
+      const along = Math.max(0, Math.abs(dx*c + dy*s) - hullK(target.size)*target.fh);
+      const across = Math.max(0, Math.abs(dy*c - dx*s) - hullK(target.size)*target.fw);
+      min = Math.min(min, Math.hypot(along, across));
     }
-    return min - 1.35; // edge distance to a non-firing Bastion so the gunner survives the approach
+    return min;
   };
   const range = computeStats(DESIGNS.find((d) => d.id === 'gunner')!).range;
   const c = run('charge'), n = run();
