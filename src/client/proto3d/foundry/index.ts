@@ -1,6 +1,6 @@
 import { turretBeds } from './armor.ts';
 import { artilleryWalker } from './jack.ts';
-import { aviationGear } from './aviation.ts';
+import { aviationGear, flightStation } from './aviation.ts';
 import * as T from 'three';
 import { CHASSIS_BY_ID, MODULE_BY_ID, MOBILITY_BY_ID } from '../../../shared/parts.ts';
 import { artBox, mountOffsets } from '../../../shared/mountgeo.ts';
@@ -127,7 +127,8 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
     const artillery=mod.category==='artillery';
     const compact=/stungun|tesla|storm|sonic|gravity|mortar|flamer|shotgun/.test(mod.id);
     const rackScale=!rack?1:ch.id==='carrier'?.83:!main&&ch.id==='leviathan'?.78:1;
-    const scale=Math.min(L*.84,W*beam)*rackScale*(plane?(ch.id==='drone'&&!rack?.745:.58):main?(frame==='scout'?.86:1):paired?.61:auxiliary===1?.63:.53);
+    const store=plane?flightStation(ch.id,i,arms.length):undefined;
+    const scale=Math.min(L*.84,W*beam)*rackScale*(store?store.scale:main?(frame==='scout'?.86:1):paired?.61:auxiliary===1?.63:.53);
     const tool=main&&profile==='manipulator';
     const breadth=scale*(tool?.68:shoulders&&ch.id==='warlord'?.795:shoulders?.69:paired?.551:rack?.824:giant?.831:.725);
     const splitBattery=!main&&paired&&ch.id==='citadel';
@@ -135,12 +136,10 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
     const axis=ch.id==='centipede'&&mod.id==='mortar'?.401:profile==='torso'?.259:profile==='recon'?.254:rack?.314:artillery?.335:giant?.312:.276;
     const mouth=paired?spacing/scale:0;
     const gap=mouth+(breadth/scale)*(rack?.249:.201);
-    const length=tool?breadth:plane?L*(ch.id==='drone'&&!rack?.328:rack?.36:.42):main?L*(rack?.477*rackScale:long?.968:compact?.528:shoulders?.661:type==='tracer'?.643:.761):scale*(rack?.822:long?1.31:1.111);
+    const length=tool?breadth:store?L*store.length:main?L*(rack?.477*rackScale:long?.968:compact?.528:shoulders?.661:type==='tracer'?.643:.761):scale*(rack?.822:long?1.31:1.111);
     t.r=scale*.3;
-    if(plane){
-      // Opposed wing racks, single ordnance on the keel.
-      const lateral=arms.length%2&&i===arms.length-1?0:(i%2?1:-1)*(.205+.118*Math.floor(i/2));
-      yaw.position.set((lateral?.092:.125)*L,lateral?.036*H:-.021*H,lateral*W);
+    if(store){
+      yaw.position.set(store.x*L,store.y*H,store.z*W);
     }else{
       if(sister){
         t.coupled=true;

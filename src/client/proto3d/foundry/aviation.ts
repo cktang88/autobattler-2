@@ -268,8 +268,30 @@ export function airframe(id:string,far:boolean,weapons:number,{loft,shell,disc,b
   }
   // Recessed hardpoint shoes descend to the paired racks or centre bay.
   for(let i=0;i<weapons;i++){
-    const z=weapons%2&&i===weapons-1?0:(i%2?1:-1)*(.205+.118*Math.floor(i/2))
-    const x=z?.092:.125
-    loft('steel',[[x-.176,.054,.118,.012,z],[x-.06,z?.023:-.031,.127,.022,z],[x+.032,z?.032:-.02,.097,.014,z]])
+    const {x,y,z}=flightStation(id,i,weapons)
+    loft('steel',[[x-.048,y+.015,.093,.012,z],[x+.021,y-.009,.119,.02,z],[x+.081,y+.017,.092,.017,z]])
   }
+}
+
+// The same shoe coordinates drive the static rib and animated store.
+// Receiver origins sit behind their release points. Keep these far enough
+// aft for large ordnance to stay inside the leading edge of the nose.
+type Rack=[aft:number,lateral:number,height:number,length:number,scale:number]
+const stations:Record<string,Rack>={
+  drone:[.189,0,.013,.31,.59],
+  gunship:[-.052,.271,.029,.248,.405],
+  deltawing:[-.122,.16,.029,.275,.378],
+  interceptor:[-.068,.178,.029,.31,.405],
+  strikejet:[-.046,.26,.071,.281,.36],
+  bomberhull:[-.087,.154,-.018,.324,.37],
+  stratobomber:[-.051,.083,.054,.254,.28],
+  strategic:[-.119,.125,.017,.251,.264],
+  superfortress:[-.159,.178,.007,.253,.31],
+  heavyheli:[.025,.202,.033,.238,.442]
+}
+export function flightStation(id:string,i:number,count:number){
+  const [aft,lateral,height,length,scale]=stations[id]
+  const center=count%2&&i===count-1
+  const z=center?0:(i%2?1:-1)*(lateral+.125*Math.floor(i/2))
+  return {x:aft-(i>=2&&!center?.046:0),y:center?Math.min(.004,height):height,z,length,scale}
 }
