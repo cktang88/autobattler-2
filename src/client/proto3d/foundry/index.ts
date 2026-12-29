@@ -347,7 +347,9 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
           // tracked hull keeps its recessed turntable.
           yaw.position.y+=(.103+raisedRace(bearing,.037,.265,far))*scale;
         }
-        if(main && ch.id==='broodmother'&&mod.id==='missilebattery'){
+        // A long breech needs the same elevated race as the missile rack
+        // to depress past the rear powerplant during a withdrawal.
+        if(main && ch.id==='broodmother'&&(mod.id==='missilebattery'||mod.id==='siege240')){
           yaw.position.y+=(.09+raisedRace(bearing,.118,.285,far))*scale;
         }
         if(main && ch.id==='leviathan'){

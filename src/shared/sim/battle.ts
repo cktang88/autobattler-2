@@ -4,6 +4,7 @@
 // Each tick: weapons (targeting, turrets, firing) -> movement -> spatial hash -> separation/crush ->
 // auras -> projectiles -> bookkeeping -> end check.
 
+import { clearBearing, laneOpen, stationLanes, type FireLanes } from './fireControl.ts';
 import { CHASSIS, CHASSIS_BY_ID, MOBILITY_BY_ID, MODULE_BY_ID } from '../parts.ts';
 import { approxTurretD, bodyScale, fireOffsets, hullK } from '../mountgeo.ts';
 import { SPLASH_EDGE, dodgeChance, tunedWeapon, airRole, computeStats, standoffOrbit, damageKinds, stackedBonuses, defaultOrders, isValidDesign, levelMult, turretTurnRate, weaponDps } from '../stats.ts';
@@ -226,6 +227,10 @@ const hypotGt = (dx: number, dy: number, r: number): boolean => {
 };
 
 interface Wpn {
+  lanes?: FireLanes;
+  masked?: boolean;
+  blockedBearing?: number;
+  blockedRange?: number;
   /** tick of this gun's last volley, and of its last overcharged one (ModuleDef.overcharge) */
   lastFire: number;
   ocShot: number;
@@ -845,9 +850,10 @@ export class Battle {
     let canHitG = false, canHitA = false, maxRange = 0, minWeaponRange = Infinity, hasWeapon = false, hasHeal = false;
     // [mount origins] where the 3D model draws each weapon at rest (mountgeo fireOffsets) + hull size for the muzzle reach
     const offs = fireOffsets(design);
+    const lanes = stationLanes(design);
     const hullS = (CHASSIS_BY_ID.get(design.chassis) ?? CHASSIS_BY_ID.get('scout')!).size;
     const bs = bodyScale(stats.size), hk = hullK(stats.size);
-        for (const mid of design.mounts) {
+    for (const mid of design.mounts) {
       const def0 = mid ? MODULE_BY_ID.get(mid) ?? null : null;
       mounts.push({ moduleId: mid ?? null, angle: heading, cooldown: 0, flash: 0, target: -1 });
       if (!def0 || (def0.kind === 'armor') || (def0.kind === 'utility' && !def0.heal)) { wpns.push(null); continue; }
@@ -861,6 +867,7 @@ export class Battle {
       const bombBay = isWeapon && def.projectile === 'arc' && stats.flying && !!def.resupply;
       const range = (def.range ?? 0) * (melee ? 1 : stats.rangeMult) + (bombBay ? stats.speed * BOMB_FALL : 0);
       const w: Wpn = {
+        lanes: melee || bombBay ? undefined : lanes[mounts.length - 1],
         def, heal: def.heal ?? 0, range, minRange: def.minRange ?? 0,
         hitG: isWeapon && !!def.targetsGround, hitA: isWeapon && !!def.targetsAir,
         burstLeft: 0, burstTimer: 0, retarget: (id * 0.037) % RETARGET_EVERY, aimX: 0, aimY: 0, healAcc: 0, healTimer: 0, preaim: -1, turnDir: 0,
@@ -1675,6 +1682,20 @@ export class Battle {
     return best;
   }
 
+  private masked(u:SimUnit,w:Wpn,t:SimUnit|null,x:number,y:number) {
+    if (!w.lanes) return false;
+    const dx=x-u.x, dy=y-u.y;
+    const bearing=Math.atan2(dy,dx);
+    // High-speed aircraft cannot eject back into their own wing or tail.
+    // Hold the round during the overshoot and fire on the next approach.
+    if (u.design.mobility==='jet' && (w.def.projectile==='missile' || w.def.projectile==='rocket') &&
+        dx*Math.cos(u.angle)+dy*Math.sin(u.angle)<0) return true;
+    // Tall decks need a margin for recoil, banking and moving running gear.
+    // Treat close contacts as one range step nearer on the big chassis.
+    const range=Math.sqrt(dx*dx+dy*dy) * (u.stats.size>=4 ? .86 : 1);
+    return !laneOpen(w.lanes, !!t && (t.flying || t.stats.size>=4), bearing-u.angle,range);
+  }
+
   private updateWeapons(I: Internal): void {
     const u = I.u;
     const units = this.units;
@@ -1743,9 +1764,16 @@ export class Battle {
       if (w.bomb) m.angle = u.angle; // bomb bay: aimed by flying at the target
       else if (w.def.spinal != null) m.angle = u.angle + clamp(angDiff(u.angle, want), -w.def.spinal, w.def.spinal); // fixed in the hull: only the hull's heading aims it
       else m.angle = slewTurret(w, m.angle, want, w.traverse * DT);
-      const onTarget = w.bomb
+      // Keep tracking a masked target so the drive can open the lane.
+      // Do not consume a round, reset a reload or apply hitscan damage.
+      w.masked = !!t && this.masked(u,w,t,ax,ay);
+      if (w.masked) {
+        w.blockedBearing=Math.atan2(ay-u.y,ax-u.x);
+        w.blockedRange=Math.hypot(ax-u.x,ay-u.y)*(u.stats.size>=4 ? .86 : 1);
+      }
+      const onTarget = !w.masked && (w.bomb
         ? !!t && (Math.abs(angDiff(u.angle, want)) < BOMB_CONE || Math.hypot(t.x - u.x, t.y - u.y) < 1.5)
-        : Math.abs(angDiff(m.angle, want)) < AIM_TOLERANCE;
+        : Math.abs(angDiff(m.angle, want)) < AIM_TOLERANCE);
       // rotary barrels spin up while laid on a target, and wind down without one
       const su = w.def.spinUp;
       if (su) w.spin = t && u.disarm <= 0 && Math.abs(angDiff(m.angle, want)) < AIM_TOLERANCE ? Math.min(1, w.spin + DT / su) : Math.max(0, w.spin - DT / su);
@@ -1755,6 +1783,7 @@ export class Battle {
         if (u.disarm > 0) { w.burstLeft = 0; continue; }
         w.burstTimer -= DT * (1 - u.slow) * (I.fireRate + I.rateAura);
         // follow-up rounds wait for the barrel too (a target that moves out of the arc pauses the burst)
+        if (!t && this.masked(u,w,t,w.aimX,w.aimY)) { w.burstLeft=0; continue; }
         if (w.burstTimer <= 0 && (!t || onTarget)) {
           // bombs: the rest of the load also respects the stick spacing and the overkill tally (hold it while the
           // bombs already falling will finish this target; the run carries the plane onto the next one)
@@ -1801,6 +1830,11 @@ export class Battle {
               if (!t || t !== st || !onTarget) { w.salvoTimer = 0; continue; }
               w.salvoWait = false;
             }
+          }
+          if (this.masked(u,w,st,st && t===st ? ax : w.salvoAx,st && t===st ? ay : w.salvoAy)) {
+            // The target passed behind the deck in mid-ripple. Release
+            // stale overkill reservations so another battery can engage.
+            this.releaseSalvo(w); w.salvoLeft=0; continue;
           }
           w.salvoTimer = w.ripple;
           // this tube books its own round (fire): take it off the reservation
@@ -2002,7 +2036,7 @@ export class Battle {
       const o = units[j];
       if (!o.alive || o.side === u.side || o === t || !this.canHit(w, o) || !this.visible(u, o)) continue;
       const d = this.inRangeFrom(mx, my, u, w, o, 1);
-      if (d < 0 || d < w.minRange || covered(o)) continue;
+      if (d < 0 || d < w.minRange || covered(o) || this.masked(u,w,o,o.x,o.y)) continue;
       const dd = (o.x - rx) ** 2 + (o.y - ry) ** 2;
       if (dd < bestD) { bestD = dd; best = o; }
     }
@@ -2031,8 +2065,11 @@ export class Battle {
     this.mountAt(I, w);
     const px = this.mpx, py = this.mpy;
     const aim = Math.atan2(ay - py, ax - px);
-    let mx = px + Math.cos(aim) * w.muz;
-    let my = py + Math.sin(aim) * w.muz;
+    // In a vertical pass the horizontal projection of the barrel can
+    // shrink to zero. Never start beyond the aim point and shoot backwards.
+    const reach = Math.min(w.muz, .85 * Math.hypot(ax-px,ay-py));
+    let mx = px + Math.cos(aim) * reach;
+    let my = py + Math.sin(aim) * reach;
     const fire: Extract<BattleEvent, { t: 'fire' }> | undefined = salvoK === 0 ? { t: 'fire', unit: u.id, mount: mi, moduleId: def.id, x: mx, y: my, angle: aim, aimX: ax, aimY: ay, target:t?.id } : undefined;
     if (fire) this.events.push(fire);
     if (salvoN > 1) {
@@ -2808,6 +2845,36 @@ export class Battle {
     this.steer(I, u.x + vx, u.y + vy, 0, lead.u.id, speed, d - slack);
   }
 
+  /** Turrets normally aim independently. If terrain on the vehicle itself
+   * masks a station, bring the nearest open sector to bear. Fixed posts
+   * may pivot but never break their hold order to gain barrel clearance. */
+  private openLane(I:Internal) {
+    const u=I.u;
+    let best=-1, dps=0;
+    for(let i=0;i<I.wpns.length;i++) {
+      const w=I.wpns[i];
+      if (!w || w.heal || u.mounts[i].target<0 || w.dps<=dps) continue;
+      dps=w.dps; best=i;
+    }
+    if(best<0)return false;
+    const w=I.wpns[best]!;
+    if(!w.masked || !w.lanes) return false;
+    const t=this.units[u.mounts[best].target];
+    if(!t.alive)return false;
+    const dx=t.x-u.x,dy=t.y-u.y;
+    const direction=Math.atan2(dy,dx), distance=Math.hypot(dx,dy);
+    const aim=w.blockedBearing??direction;
+    const lane=clearBearing(w.lanes,t.flying||t.stats.size>=4, aim-u.angle,w.blockedRange??distance);
+    if(lane!==undefined || I.stance==='holdPos' || Math.abs(angDiff(u.angle,direction))>.48) {
+      u.angle=turnToward(u.angle,lane===undefined?direction:aim-lane,spinRate(I)*DT);
+    } else {
+      // A short steering request engages reverse on tracks and wheels.
+      const inv=1/Math.max(.01,distance);
+      this.steer(I,u.x-dx*inv,u.y-dy*inv,0,t.id);
+    }
+    return true;
+  }
+
   private move(I: Internal): void {
     const u = I.u;
     if (I.isStatic) return;
@@ -2833,6 +2900,7 @@ export class Battle {
       if (I.strafe) this.strafeMove(I, null, true); // a jet waiting out its start delay circles over its spot
       return;
     }
+    if (!I.strafe && !I.retreating && this.openLane(I)) return;
     let goal = this.movementGoal(I, I.goal);
     const goalEdge = (x: number, y: number): number => goal ? this.edgeC(this.ints[goal.id], x, y, goal) : Infinity;
     if (I.stance === 'holdPos') {

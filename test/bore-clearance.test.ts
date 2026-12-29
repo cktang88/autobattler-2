@@ -1,0 +1,74 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import * as T from 'three';
+import { obstruction, solidsFor } from '../src/client/render3d/bore-clearance.ts';
+import type { Turret } from '../src/client/proto3d/weapons3d.ts';
+import type { Unit3D } from '../src/client/proto3d/units3d.ts';
+import { laneOpen, stationLanes, clearBearing } from '../src/shared/sim/fireControl.ts';
+import { CHASSIS, MODULE_BY_ID } from '../src/shared/parts.ts';
+import { frameDrive, frameErrors, frameGuns } from '../src/shared/frames.ts';
+import type { Design } from '../src/shared/types.ts';
+
+test('sleeve, articulated hull, independent rotating gun and target behind the crown',()=>{
+  const yaw=new T.Group(), pitch=new T.Group(), tip=new T.Group(), pod=new T.Group();
+  yaw.add(pitch,pod); pitch.add(tip); tip.position.x=2;
+  const box=(name:string,x:number,parent:T.Group)=>{
+    const m=new T.Mesh(new T.BoxGeometry(.25,.3,.25));
+    m.name=name; m.position.x=x; parent.add(m); return m;
+  };
+  const meshes=[box('sleeve',1,pitch),box('hull',1.6,yaw),box('slide',3,pod)];
+  const gun={yaw,pitch,muzzles:[tip]} as unknown as Turret;
+  const parts=solidsFor({turrets:[gun,{yaw:pod}]} as Unit3D,meshes);
+  const check=(x:number)=>{
+    yaw.updateMatrixWorld(true);
+    return obstruction(parts,undefined,0,gun,0,new T.Vector3(x,0,0));
+  };
+  assert.equal(check(6),'hull');
+  meshes[1].position.z=1;
+  assert.equal(check(6),'slide');
+  pod.rotation.y=.5;
+  assert.equal(check(6),null);
+  assert.equal(check(1),'behind muzzle');
+  pod.rotation.y=0;
+  assert.equal(check(2.5),null);
+});
+
+test('every production weapon station has a firing solution, including empty adjacent sockets',()=>{
+  for(const ch of CHASSIS) {
+    const d:Design={id:ch.id,name:ch.id,chassis:ch.id,mobility:frameDrive(ch.id),mounts:[]};
+    let fitted=0;
+    function visit(i:number) {
+      if(i<ch.mounts.length){
+        for (const id of [null,...frameGuns(ch.id,i)]) { d.mounts[i]=id; visit(i+1); }
+        return;
+      }
+      if (!d.mounts.some(Boolean) || frameErrors(d).length) return;
+      fitted++;
+      const stations=stationLanes(d);
+      d.mounts.forEach((id,i)=>{
+        const label=ch.id+' '+d.mounts.join('/')+' @'+i;
+        if (!id) return assert.equal(stations[i],undefined,label);
+        const lanes=stations[i];
+        assert.ok(lanes,label);
+        const mod=MODULE_BY_ID.get(id)!;
+        for(const high of [true,false]) {
+          if(high ? !mod.targetsAir : !mod.targetsGround) continue;
+          assert.ok(lanes[high?1:0].some(v=>v!==0),label);
+        }
+      });
+    }
+    visit(0);
+    assert.ok(fitted>0,ch.id);
+  }
+});
+
+test('no permission across a masked sector boundary or below the first usable range',()=>{
+  const lo=new Uint16Array(16);
+  lo[0]=0xff00;
+  const lanes=[lo,lo] as const;
+  assert.equal(laneOpen(lanes,false,0,5.999),false);
+  assert.equal(laneOpen(lanes,false,0,6),true);
+  assert.equal(laneOpen(lanes,false,-.11,6),false);
+  assert.ok(clearBearing(lanes,false,-.11,6)===0);
+  assert.equal(clearBearing(lanes,true,1,2),undefined);
+});
