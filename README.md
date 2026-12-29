@@ -20,7 +20,13 @@ Foundry is the default 3D vehicle set. Use `?foundry=1` or `?foundry=0` to compa
 
 [Compare all four ground surfaces and the film references](docs/concepts/ground/README.md). In a 3D battle, use the camera button beside zoom to follow the action. Pan to take control again.
 
-## Weapons in motion
+## Firing from a moving platform
+
+[![A thermal cutter firing between two heavy hulls](docs/concepts/fire-control/line.jpg)](docs/concepts/fire-control/README.md)
+
+[Watch the sniper fire in slow motion](docs/concepts/fire-control/sniper.gif) · [Compare prism fire and heavy vehicle close-ups](docs/concepts/fire-control/README.md)
+
+## Earlier weapons in motion
 
 [![Two formations trading fire at Sea Bastion](docs/concepts/salvo.jpg)](docs/concepts/salvo.mp4)
 
