@@ -29,40 +29,56 @@ export function redoubt({loft,disc,block,grille,shell}:Tooling,far:boolean){
     }
   }
 
-  // Main keep is offset aft so that the front elevation reads as stairs.
-  gallery(0,.009,.433,.45,.193)
-  gallery(-.028,.196,.363,.368,.125)
-  gallery(-.063,.315,.288,.286,.111)
-  gallery(-.109,.422,.193,.211,.092)
-  gallery(-.133,.505,.121,.127,.082)
-  gallery(-.131,.587,.076,.082,.047)
-  disc('steel',-.129,.631,0,.054,.027,n)
-  disc('armor',-.129,.658,0,.041,.023,n)
-  disc('trim',-.129,.681,0,.006,.114,8)
-  block('steel',-.129,.698,0,.013,.013,.089)
-
-  // Reinforced rolling gate and sloped glacis.
-  loft('armor',[[.344,-.022,.241,.134],[.405,-.031,.219,.135],[.517,-.068,.109,.097]])
-  block('recess',.512,-.069,0,.023,.164,.157)
-  for(let j=-3;j<=3;j++)block('steel',.526,-.061,.018*j,.008,.137,.015)
+  // A central command island rests on four hollow radial bridge girders.
+  // Each arm flares into a separately driven barbette at its outer end.
+  gallery(-.006,.086,.188,.188,.161)
+  gallery(-.016,.241,.158,.145,.157)
+  gallery(-.034,.393,.114,.112,.117)
+  gallery(-.047,.507,.071,.062,.105)
+  disc('steel',-.051,.616,0,.043,.026,n)
+  disc('armor',-.051,.642,0,.031,.018,n)
+  disc('trim',-.051,.66,0,.005,.124,8)
+  block('steel',-.051,.698,0,.016,.013,.089)
   for(const s of [-1,1]){
-    loft('armor',[[.365,-.032,.223,.048,.16],[.456,-.039,.176,.045,.161],[.499,-.071,.087,.041,.161]],s)
-    grille(.394,.21,.168,.058,.054,s)
-    block('armor',.45,.125,.028,.063,.031,.159,s,.25)
-    block('light',.485,.134,.042,.01,.006,.052,s)
-    // An uninterrupted armored buttress down the front of each terrace.
-    for(const [x,y,z,w] of [[.443,.02,.213,.029],[.339,.177,.17,.03],[.22,.295,.131,.025],[.083,.407,.101,.021]]){
-      loft('armor',[[x-.114,y+.016,y+.132,w,z],[x-.074,y,y+.143,w,z],[x+.025,y-.004,y+.021,w,z]],s)
+    for(const end of [-1,1]){
+      // Local axes run radially out and tangent to the curved inner arch.
+      const section=(u:number,b:number,t:number,w:number,v=0):Point[]=>{
+        const point=(y:number,d:number):Point=>[end*(.657*u-.754*d),y,.754*u+.657*d]
+        const row=[point(b,v-w),point(t,v-w),point(t,v+w),point(b,v+w)]
+        return end===1?row:row.reverse()
+      }
+      shell('steel',[section(.112,.092,.27,.13),section(.238,.172,.271,.111),
+        section(.324,.173,.254,.097),section(.442,.083,.262,.127)],s)
+      for(const d of [-1,1]){
+        const v=d*.109
+        shell('armor',[section(.14,.212,.294,.019,v),section(.26,.213,.286,.016,v),section(.431,.185,.293,.017,v)],s)
+        shell('steel',[section(.15,.033,.082,.012,v),section(.23,.091,.126,.012,v),
+          section(.288,.119,.144,.012,v),section(.345,.105,.132,.012,v),section(.431,.024,.053,.012,v)],s)
+        if(!far)for(let j=0;j<6;j++){
+          const u=.17+.041*j,b=.123-Math.pow(u-.282,2)*5
+          shell('steel',[section(u,b,b+.021,.009,v),section(u+.02,.199,.224,.009,v)],s)
+          shell('steel',[section(u+.02,.199,.224,.009,v),section(u+.041,b,b+.021,.009,v)],s)
+        }
+      }
+      shell('armor',[section(.162,.241,.305,.084),section(.26,.242,.304,.073),section(.405,.24,.281,.078)],s)
+      shell('team',[section(.208,.294,.307,.011),section(.26,.297,.307,.011),section(.417,.268,.284,.011)],s)
+      const x=.336*end
+      loft('armor',[[x-.154,.024,.092,.109,.432],[x-.091,-.021,.196,.148,.415],
+        [x+.091,-.021,.196,.148,.415],[x+.154,.023,.092,.109,.432]],s,.35)
+      for(const d of [-1,1]){
+        const c=x+d*.084
+        loft('armor',[[c-.048,.031,.169,.037,.515],[c-.024,-.033,.235,.049,.516],[c+.024,-.033,.235,.049,.516],[c+.048,.031,.169,.037,.515]],s)
+        grille(c,.236,.516,.044,.051,s)
+      }
+      if(!far)for(const u of [.253,.291,.329,.367]){
+        shell('trim',[section(u,.265,.304,.004,-.069),section(u+.006,.265,.304,.004,-.069)],s)
+      }
+      loft('armor',[[-.151,.214,.264,.031,.187],[-.111,.215,.482,.029,.129],
+        [-.082,.218,.533,.021,.102],[-.036,.223,.357,.028,.136]].map(([x,b,t,w,v])=>[x+(.087+end*.087),b,t,w,v]),s)
     }
-    for(const [y,z,x] of [[.019,.465,.178],[.201,.375,.137],[.318,.287,.099]]){
-      for(const sign of [-1,1])loft('armor',[[x*sign-.033,y,y+.027,.06,z-.046],[x*sign-.023,y,y+.119,.044,z-.052],[x*sign+.023,y,y+.119,.044,z-.052],[x*sign+.033,y,y+.029,.06,z-.046]],s)
-    }
-    for(let j=-1;j<=1;j++)block('team',.337,.229,.038*j+.016,.008,.042,.022,s)
-    grille(-.297,.426,.08,.065,.059,s)
-    if(!far)for(const [x,y,z] of [[-.126,.588,.107],[-.199,.512,.185],[-.331,.325,.285]]){
-      disc('armor',x,y,z,.018,.019,10,s)
-      disc('steel',x,y+.019,z,.004,.079,6,s)
-    }
+    grille(.127,.403,.052,.046,.053,s)
+    block('glass',.174,.129,.043,.043,.072,.083,s,.17)
+    block('light',.197,.18,.043,.008,.009,.061,s)
   }
   for(const [x,h,w] of citadelSeats){
     const z=Math.abs(w),s=Math.sign(w)
