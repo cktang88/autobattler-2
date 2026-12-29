@@ -109,8 +109,21 @@ export function lightChest(h:Tooling,id:string,far:boolean){
     for(const [y,z,r] of [[.388,-.298,.082],[.429,-.186,.034],[.347,-.186,.034]]){
       disc('steel',.076,y,z,r,.039,n,1,true)
       disc('trim',.114,y,z,r*.87,.006,n,1,true)
-      disc('glass',.119,y,z,r*.78,.006,n,1,true)
-      disc('heat',.125,y,z,r*.25,.004,9,1,true)
+      disc('recess',.119,y,z,r*.82,.008,n,1,true)
+      if(far||r<.05){
+        disc('glass',.126,y,z,r*.71,.005,n,1,true)
+        if(r<.05)disc('heat',.131,y,z,r*.17,.002,9,1,true)
+      }else{
+        // Convex objective with an annular retaining ring. The glass
+        // reflects the sky independently of the two active illuminators.
+        h.shell('glass',[[.126,.06],[.131,.055],[.136,.043],[.139,.026],[.14,.009]].map(
+          ([x,radius])=>Array.from({length:n},(_,i)=>{
+            const a=i*Math.PI*2/n
+            return [x,y+Math.cos(a)*radius,z+Math.sin(a)*radius]
+          })))
+        disc('recess',.139,y,z,.016,.002,16,1,true)
+        for(const side of [-1,1])block('steel',.122,y-.006,z+side*.064,.012,.012,.008)
+      }
     }
     // Offset rangefinder with a replaceable hood and recessed iris.
     cheek(-1,407,[[-145,341],[-98,302],[21,302],[41,452],[-84,471],[-145,439]])
@@ -118,8 +131,6 @@ export function lightChest(h:Tooling,id:string,far:boolean){
     loft('recess',[[-.142,.475,.503,.103,-.26],[.093,.454,.488,.107,-.267]])
     loft('armor',[[-.146,.485,.511,.094,-.26],[-.114,.501,.526,.115,-.26],[.023,.495,.519,.121,-.26],[.112,.469,.489,.099,-.267]],1,.14)
     if(!far){
-      disc('recess',.122,.388,-.298,.043,.005,n,1,true)
-      disc('heat',.127,.388,-.298,.019,.004,n,1,true)
       grille(-.063,.523,-.26,.067,.118,1)
     }
     block('armor',-.081,.214,.247,.173,.082,.137,1,.32)
