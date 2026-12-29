@@ -16,11 +16,13 @@ Foundry is the default 3D vehicle set. Use `?foundry=1` or `?foundry=0` to compa
 
 ## Sea Bastion battle and model review
 
-[566-unit battle review](docs/concepts/formation-review.md) · [Latest wall-clock recording](docs/concepts/fleet-live.mp4) · [Earlier consecutive simulation steps](docs/concepts/step-drill.mp4)
+[Compare all 19 light chassis](docs/concepts/small-review.md) · [Walkers](docs/concepts/small-walk.jpg) · [Ground vehicles](docs/concepts/small-drive.jpg) · [Aircraft](docs/concepts/small-air.jpg)
 
-[![Blue and copper formations exchanging fire on Sea Bastion](docs/concepts/fleet-overview.jpg)](docs/concepts/formation-review.md)
+[![Sea Bastion at three zoom levels before and after the renderer changes](docs/concepts/small-battle.jpg)](docs/concepts/small-review.md#battle-test)
 
-The latest recording preserves the stalls on the software renderer. See the [timings and paired overhead views](docs/concepts/formation-review.md) for the capture setup.
+[566-unit battle timings](docs/concepts/small-review.md#battle-test) · [Wall-clock recording](docs/concepts/small-live.mp4) · [Earlier formation tests](docs/concepts/formation-review.md) · [Consecutive simulation steps](docs/concepts/step-drill.mp4)
+
+The wall-clock recording includes the stalls on the software renderer. The simulation clip plays one frame per tick to show recoil, projectile movement and impacts.
 
 [![Bastion and Peregrine in close and overhead battlefield views](docs/concepts/fork-playable.jpg)](docs/concepts/fork-playable.jpg)
 

@@ -1,6 +1,6 @@
 # Sea Bastion formation review
 
-[Latest recording](fleet-live.mp4) · [All 41 chassis](README.md) · [All 83 weapons](arsenal/README.md)
+[Latest battle test](small-review.md#battle-test) · [Earlier recording](fleet-live.mp4) · [All 41 chassis](README.md) · [All 83 weapons](arsenal/README.md)
 
 ## Fleet review
 
@@ -10,7 +10,7 @@ The two frames show the same 566-unit battle on tick 265 with 561 units still al
 | --- | --- |
 | [![Before](fleet-overview-before.jpg)](fleet-overview-before.jpg) | [![After](fleet-overview.jpg)](fleet-overview.jpg) |
 
-The [latest capture](fleet-live.mp4) moves from 1.18× to 3.5× and 10×. The first frame shows the formations and the final frames show vehicles firing between wrecks. The independent reviewer could separate the teams at the widest view, though individual small chassis were still hard to identify.
+The [fleet capture](fleet-live.mp4) moves from 1.18× to 3.5× and 10×. The first frame shows the formations and the final frames show vehicles firing between wrecks. The independent reviewer could separate the teams at the widest view, though individual small chassis were still hard to identify.
 
 The renderer now compacts distant vertex attributes after mesh simplification. For one representative loadout per chassis, 315 of 322 rigid sections shrank. Combined vertex attributes fell from 53,097,720 to 17,746,620 bytes, a 66.6% reduction. This measurement excludes index buffers, textures, close models and instance transforms.
 
