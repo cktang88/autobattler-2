@@ -64,6 +64,14 @@ export function strikerHull(h: Tooling,far:boolean) {
     loft('trim',knife.map(([x,b,t,w,z]):Frame=>[x,b-.001,b+(t-b)*.46,w*.93,z]),s,.27)
     loft('trim',knife.map(([x,b,t,w,z]):Frame=>[x,t-.005,t+.002,w*.35,z]),s,.19)
     if(far)continue
+    // Exposed fork cylinder and the load bridge under the outer skin.
+    loft('steel',[[-.176,.071,.148,.023,.311],[-.057,.038,.188,.044,.31],[.052,.043,.178,.037,.287]],s)
+    loft('armor',[[-.171,.129,.184,.022,.326],[-.111,.108,.235,.041,.328],[-.031,.133,.218,.039,.314],[.064,.127,.175,.012,.305]],s)
+    disc('steel',-.013,.146,.313,.021,.168,12,s,true)
+    disc('trim',.146,.146,.313,.012,.122,10,s,true)
+    disc('steel',.247,.146,.313,.019,.061,12,s,true)
+    block('steel',.275,.124,.308,.046,.047,.049,s,.18)
+    loft('steel',[[.292,.139,.197,.013,.27],[.419,.081,.132,.014,.265],[.533,.01,.047,.01,.234]],s)
     // Access plates, recessed maintenance handles, latch pins and a pair
     // of roof-mounted radio whips behind the sweep of the launcher.
     for(const x of [-.34,.046,.117,.252]){

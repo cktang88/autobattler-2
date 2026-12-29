@@ -63,6 +63,22 @@ export function warden({loft,disc,block,shell,grille}:Tooling,far:boolean){
       block('steel',x-.022,rise-.004,.332,.049,.008,.018,s,.22)
       block('recess',x-.017,rise-.002,.34,.022,.009,.008,s)
     }
+    // Two swept exhaust housings bracket the rear deck and leave the
+    // radiator cores clear. Cover the final drive at the shoulder only.
+    loft('steel',[[-.584,.066,.151,.049,.281],[-.459,.031,.163,.079,.334],
+      [-.332,.058,.189,.081,.363],[-.267,.036,.144,.066,.337]],s)
+    loft('armor',[[-.596,.109,.178,.052,.287],[-.516,.113,.2,.079,.322],
+      [-.42,.128,.217,.071,.358],[-.304,.13,.203,.081,.376]],s)
+    loft('armor',[[-.39,.06,.125,.074,.434],[-.24,.072,.176,.082,.469],
+      [-.166,.048,.136,.036,.477]],s)
+    disc('steel',-.616,.129,.277,.038,.134,far?8:16,s,true)
+    disc('recess',-.618,.129,.277,.027,.008,far?8:16,s,true)
+    if(!far){
+      for(const x of [-.61,-.56])disc('steel',x,.129,.277,.042,.012,14,s,true)
+      for(const x of [-.507,-.479,-.451])block('steel',x,.201+(x+.501)*.18,.339,.014,.009,.087,s,.22)
+      disc('steel',-.316,.173,.462,.028,.012,14,s)
+      disc('trim',-.316,.185,.462,.012,.007,6,s)
+    }
     // Separate trailing radiators. Coolant elbows enter below the narrow
     // transverse frame, leaving the core removable from directly above.
     loft('armor',[[-.508,.054,.133,.108,.146],[-.481,.049,.184,.148,.148],[-.322,.08,.187,.148,.148],[-.289,.096,.16,.122,.149]],s)
@@ -85,7 +101,7 @@ export function warden({loft,disc,block,shell,grille}:Tooling,far:boolean){
         block('steel',x,.19,.146,.016,.025,.217,s,.24)
         for(const z of [.03,.262])disc('steel',x,.168,z,.014,.052,10,s)
       }
-      grille(-.376,.173,.368,.074,.063,s)
+      grille(-.376,.213,.368,.074,.063,s)
       block('recess',.31,.069,.362,.024,.031,.11,s,.24)
       for(const z of [.337,.383])block('glass',.322,.073,z,.005,.015,.036,s)
     }

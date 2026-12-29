@@ -131,7 +131,17 @@ function crawler(h:Shop,id:string,far:boolean,plate:(tag:Surface,s:number,...sec
       h.disc('recess',.5,.109,0,.118,.024,far?12:28)
       h.disc('steel',.5,.13,0,.098,.016,far?12:28)
       h.disc('steel',-.101,.417,0,.092,.023,far?12:30)
-      h.disc('armor',-.101,.44,0,.076,.017,far?12:30)
+      h.disc('recess',-.101,.44,0,.079,.017,far?12:30)
+      h.disc('armor',-.101,.457,0,.067,.008,far?12:30)
+      h.block('steel',-.083,.462,0,.044,.024,.096,1,.18)
+      h.block('glass',-.061,.471,0,.007,.011,.071)
+      if(!far){
+        h.disc('steel',-.138,.465,0,.016,.009,14)
+        for(let j=0;j<8;j++){
+          const a=Math.PI*j/4
+          h.disc('steel',-.101+.07*Math.cos(a),.453,.07*Math.sin(a),.005,.011,6)
+        }
+      }
       for(const s of [-1,1]){
         for(let i=0;i<3;i++){
           const x=i*157-346,z=i===1?311:268
@@ -139,6 +149,13 @@ function crawler(h:Shop,id:string,far:boolean,plate:(tag:Surface,s:number,...sec
           plate('armor',s,[x,115,252,47,z-35],[x+58,128,311,79,z-39],[x+149,119,287,71,z-35],[x+174,96,211,36,z-24])
           if(!far)h.grille((x+65)*.001,.31,(z-41)*.001,.063,.084,s)
         }
+        // Raised aft transmission horns vent beside the round hatch.
+        plate('steel',s,[-519,114,185,29,112],[-413,128,267,57,175],[-299,182,292,44,219])
+        plate('armor',s,[-527,139,203,21,119],[-433,197,285,44,169],[-337,205,312,51,214],[-257,193,297,39,233])
+        plate('steel',s,[-462,129,189,18,171],[-313,114,252,42,273],[-251,133,255,46,287])
+        h.disc('steel',-.484,.185,.139,.034,.104,far?8:14,s,true)
+        h.disc('recess',-.49,.185,.139,.026,.009,far?8:14,s,true)
+        if(!far)h.grille(-.343,.31,.214,.076,.052,s)
         // Each pair of scissor guards leaves the traverse slot clear.
         plate('steel',s,[46,48,183,53,201],[193,56,219,62,295],[361,82,213,44,346])
         plate('team',s,[176,57,218,64,285],[211,58,220,64,301])
@@ -158,6 +175,15 @@ function crawler(h:Shop,id:string,far:boolean,plate:(tag:Surface,s:number,...sec
         plate('armor',s,[-38,388,429,17,91],[47,401,445,33,64],[154,339,385,29,39],[213,322,348,15,18])
         lens(162,357,41,14,s)
         if(!far){
+          h.disc('steel',.304,.284,.337,.043,.008,16,s)
+          h.disc('recess',.304,.292,.337,.026,.005,16,s)
+          h.disc('trim',.304,.297,.337,.011,.003,6,s)
+          plate('steel',s,[367,268,301,16,341],[424,264,324,22,390],[510,201,274,17,425],[592,146,203,8,421])
+          plate('armor',s,[437,205,262,17,447],[524,179,241,22,459],[581,139,207,17,456],[641,97,132,6,404])
+          for(const z of [.377,.435]){
+            h.disc('steel',.408,.226,z,.013,.102,10,s,true)
+            h.disc('trim',.503,.226,z,.01,.035,10,s,true)
+          }
           h.disc('trim',.387,.096,.302,.015,.092,12,s,true)
           h.disc('steel',.414,.086,.302,.025,.037,12,s,true)
           for(const i of [0,1,2])plate('steel',s,[345+i*26,240,307-i*2,8,445-i*3],[358+i*26,239,310-i*2,7,444-i*3])

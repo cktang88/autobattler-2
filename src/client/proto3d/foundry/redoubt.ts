@@ -41,6 +41,8 @@ export function redoubt({loft,disc,block,grille,shell}:Tooling,far:boolean){
   block('steel',-.051,.698,0,.016,.013,.089)
   for(const s of [-1,1]){
     for(const end of [-1,1]){
+      // A low armoured coolant header follows the diagonal bridge and
+      // descends into the outer drive. Expose the bends at either end.
       // Local axes run radially out and tangent to the curved inner arch.
       const section=(u:number,b:number,t:number,w:number,v=0):Point[]=>{
         const point=(y:number,d:number):Point=>[end*(.657*u-.754*d),y,.754*u+.657*d]
@@ -62,6 +64,19 @@ export function redoubt({loft,disc,block,grille,shell}:Tooling,far:boolean){
       }
       shell('armor',[section(.162,.241,.305,.084),section(.26,.242,.304,.073),section(.405,.24,.281,.078)],s)
       shell('team',[section(.208,.294,.307,.011),section(.26,.297,.307,.011),section(.417,.268,.284,.011)],s)
+      // Widen each bridge near the gantry and reveal a second channel
+      // carrying the hydraulic lines above the arch.
+      for(const d of [-1,1]){
+        const v=d*.143
+        shell('steel',[section(.175,.137,.234,.046,v),section(.253,.12,.248,.058,v),
+          section(.341,.129,.207,.029,v)],s)
+        shell('armor',[section(.167,.184,.253,.036,v),section(.233,.165,.279,.052,v),
+          section(.304,.163,.247,.041,v),section(.366,.138,.218,.029,v)],s)
+        if(!far)for(const w of [.011,.032]){
+          shell('steel',[section(.19,.253,.264,.006,v-d*w),section(.237,.271,.289,.006,v-d*w),
+            section(.313,.235,.254,.006,v-d*w),section(.374,.173,.215,.006,v-d*w)],s)
+        }
+      }
       const x=.336*end
       loft('armor',[[x-.154,.024,.092,.109,.432],[x-.091,-.021,.196,.148,.415],
         [x+.091,-.021,.196,.148,.415],[x+.154,.023,.092,.109,.432]],s,.35)
@@ -93,8 +108,16 @@ export function redoubt({loft,disc,block,grille,shell}:Tooling,far:boolean){
     shell('armor',[section(.326,.107),section(h-.022,.088)],s)
     disc('steel',x,h-.022,z,.089,.013,n,s)
     disc('armor',x,h-.009,z,.082,.011,n,s)
+    // Recessed bearing gap below the turret. Short ribbed buttresses
+    // step into the drive housings without entering the swept volume.
+    disc('steel',x,.242,z,.134,.022,n,s)
+    disc('recess',x,.261,z,.124,.013,n,s)
     if(!far){
       for(let i=0;i<10;i++){
+        const theta=(i+.5)*Math.PI/5
+        const dx=Math.sin(theta),dz=Math.cos(theta)
+        disc('steel',x+.119*dx,.179,z+.119*dz,.012,.067,8,s)
+        disc('trim',x+.116*dx,.273,z+.116*dz,.006,.009,6,s)
         const a=i*Math.PI/5
         block('brass',x+.095*Math.sin(a),.307,z+.095*Math.cos(a),.012,.01,.012,s)
       }

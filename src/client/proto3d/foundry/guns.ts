@@ -118,6 +118,40 @@ export function buildGun(kind:string, seed:number, far:boolean, chassis='', flan
       tube('trim',x+w-.003,x+w+.004,sy*.047,cz*.047,.007,.007,6);
     }
   }
+  // A service line must terminate inside its two fittings, both on the
+  // same articulated part. Use a shallow arc with swaged ferrules.
+  function loom(tag:Surface,r:number,...points:number[][]){
+    if(far)return;
+    const path=new THREE.CatmullRomCurve3(points.map(p=>new THREE.Vector3(...p)));
+    mesh(tag,new THREE.TubeGeometry(path,points.length*2,r,7,false),0,0,0);
+    for(const t of [.064,.936]){
+      const p=path.getPointAt(t);
+      const fitting=mesh('steel',new THREE.CylinderGeometry(r*1.53,r*1.53,r*3.8,8),p.x,p.y,p.z);
+      fitting.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),path.getTangentAt(t));
+    }
+  }
+  // The access panels stop each side of the top seam. Keeping the two
+  // halves separate gives the jacket an undercut in profile and a spine
+  // from directly overhead. Retaining clips bridge that seam.
+  function sleeve(a:number,b:number,y:number,z:number,r:number,insulated:boolean){
+    if(far)return;
+    const run=b-a;
+    for(const s of sides){
+      cover(insulated?'armor':'steel',a,b,y,z,r,s*1.36,2.402,.92);
+      const edge=z+s*r*.27;
+      tube('steel',a+.005,b-.007,y+r*.92,edge,.009,.006,8);
+      if(insulated)for(const t of [.26,.71]){
+        const x=a+run*t;
+        box('steel',x-.013,x+.013,y,z+s*r*.951,r*.97,.013).rotation.z=-.25;
+        tube('trim',x-.005,x+.005,y,z+s*r*1.04,.008,.008,6).rotation.y=Math.PI/2;
+      }
+    }
+    for(const t of [.114,.891]){
+      const x=a+run*t;
+      box('steel',x-.009,x+.009,y+r*(.983-t*.08),z,.014,r*.961);
+      for(const sign of sides)tube('trim',x-.005,x+.005,y+r*(1.079-t*.08),z+sign*r*.33,.006,.006,6).rotation.z=Math.PI/2;
+    }
+  }
   // Hollow muzzle with a rifling shadow set back from the bright crown.
   function muzzle(a:number,b:number,y:number,z:number,r:number,bore:number){
     if(far) {
@@ -278,6 +312,15 @@ export function buildGun(kind:string, seed:number, far:boolean, chassis='', flan
       if(siege) tube('heat',.303,.934,-.018,z,.007);
       else plate('armor',.5,.89,.006,z,.095,.041,.69,-.23);
       if(far)continue;
+      // Return conduit under a removable two-piece armoured rail.
+      loom('steel',.013,[.155,.032,z*1.447],[.212,.073,z*1.215],
+        [.397,.073,z*1.161],[.482,.063,z],[.547,.056,z*.92]);
+      for(const [x,end] of [[.189,.352],[.364,.519]]){
+        plate('steel',x,end,s*.148,0,.029,.109,.911,-s*.29);
+        plate('armor',x+.008,end-.011,s*.159,0,.017,.089,.91,-s*.31);
+        for(const v of sides)box('steel',x+.027,end-.032,s*.169,v*.034,.008,.011);
+      }
+      tube('steel',.576,.797,.042,z*.99,.013,.011,8);
       for(const x of [.253,.443,.625,.85]){
         plate('steel',x,x+.017,.002,z,.177,.031,.98,-.04);
         for(const v of sides)tube('trim',x+.006,x+.012,v*.061,z*1.17,.008,.008,6).rotation.y=Math.PI/2;
@@ -471,6 +514,17 @@ export function buildGun(kind:string, seed:number, far:boolean, chassis='', flan
         plate('armor',.084,end-.237,cy,z*1.026,h*.41,.022);
         box('steel',-.128,end-.217,cy+h/2+.015,sign*w*.28,.02,.039);
         if(!far){
+          // Separate top-opening service doors and a transverse release
+          // bar keep the cassette recognisable from a vertical camera.
+          const top=cy+h/2;
+          const edge=w*sign;
+          plate('steel',-.144,end-.238,top+.016,edge*.123,.022,w*.221,.898);
+          plate('armor',-.132,end-.256,top+.031,edge*.123,.019,w*.184,.895,.18);
+          tube('steel',-.081,end-.301,top+.043,edge*.202,.009,.009,8);
+          for(const x of [-.066,end-.36]){
+            box('steel',x,x+.041,top+.046,edge*.145,.018,w*.194);
+            tube('trim',x+.013,x+.026,top+.055,edge*.121,.008,.008,6).rotation.z=Math.PI/2;
+          }
           for(let j=0;j<9;j++){
             const x=.117+j*(end-.392)/9;
             box('steel',x,x+.018,cy,z*1.026+sign*.012,h*.33,.009).rotation.z=-.27;
@@ -752,6 +806,25 @@ export function buildGun(kind:string, seed:number, far:boolean, chassis='', flan
         box('trim',.372,.827,.06,side*.093,.022,.019)
         if(!far)for(let i=0;i<5;i++)box('recess',.278+i*.028,.29+i*.028,.059,side*.154,.059,.01)
       }
+      if(!far)for(const s of sides){
+        // Twin tapered side casings span an open waist. Their pipes run
+        // in the shadow below the shoulder of each condenser.
+        cover('armor',.354,.554,0,0,.156,s*1.244,1.862,.903);
+        cover('steel',.568,.667,0,0,.14,s*1.244,1.362,.914);
+        cover('armor',.798,.929,0,0,.123,s*1.37,1.754,.964);
+        plate('steel',.413,.593,.063,s*.125,.039,.051,.78,-.62);
+        plate('armor',.596,.753,.043,s*.116,.089,.038,.672,-.42);
+        loom('trim',.009,[.374,-.042,s*.133],[.405,-.068,s*.132],[.642,-.068,s*.119],
+          [.72,-.054,s*.11],[.788,-.043,s*.11],[.819,-.035,s*.099]);
+        for(const x of [.456,.514,.637]){
+          tube('steel',x-.012,x+.012,-.068,s*(.158-.059*x),.015,.015,8);
+          plate('steel',x-.01,x+.01,-.055,s*.107,.063,.045,.928);
+        }
+        for(let i=0;i<6;i++){
+          const x=.409+i*.018;
+          box('recess',x,x+.009,.118-i*.002,s*.079,.023,.049).rotation.x=s*.528;
+        }
+      }
       tube('steel',.93,.994,0,0,.104,.095,20)
       for(const z of [-.042,.042]){
         muzzle(.985,1,0,z,.041,.032)
@@ -779,6 +852,13 @@ export function buildGun(kind:string, seed:number, far:boolean, chassis='', flan
         plate('steel',.292,.794,y*r,z*r,.099,.072,.626,.15).rotation.x=-a;
         plate(j%3===1?'team':'armor',.365,.59,y*r*1.19,z*r*1.19,.097,.061,.677,-.47).rotation.x=-a;
         if(!far)box('trim',.318,.591,y*r*.74,z*r*.74,.037,.043).rotation.x=-a;
+      }
+      if(!far)for(const side of sides){
+        cover('steel',.361,.563,0,0,heavy?.219:.197,side*Math.PI/2,1.174,.902);
+        cover('armor',.385,.494,0,0,heavy?.233:.212,side*Math.PI/2,.894,.946);
+        const w=side*(heavy?.186:.169);
+        loom('steel',.012,[.245,.035,side*.133],[.283,.094,w],[.508,.106,w],[.648,.091,w*.877],[.698,.053,w*.566]);
+        for(const x of [.321,.535])plate('steel',x,x+.022,.096,w,.042,.066,.94,-.174);
       }
       if(!far)for(let j=0;j<5;j++)tube(j===2?'light':'trim',.397+j*.041,.411+j*.041,0,0,.12-j*.005);
       for(const z of split?[-.089,.089]:[0]){
@@ -983,13 +1063,39 @@ export function buildGun(kind:string, seed:number, far:boolean, chassis='', flan
         }
       }else{
         // Stepped fume extractor and retaining bands.
-        const mid=mortar?.684:.433+variant*.035;
+        const mid=mortar?.684:heavy?.467:.433+variant*.035;
         tube('armor',mid-.042,mid,y,z,r*1.12,r*1.385);
         tube('armor',mid,mid+.111,y,z,r*1.385,r*1.32);
         tube('steel',mid+.111,mid+.137,y,z,r*1.32,r*.993);
         tube('team',mid+.079,mid+.096,y,z,r*1.36);
       }
       if(!far){
+        if(!mortar&&!small&&barrels<=2){
+          const extractor=.433+variant*.035;
+          if(heavy){
+            sleeve(.481,.568,y,z,r*1.556,true);
+            sleeve(.61,.672,y,z,r*1.225,false);
+            sleeve(.684,brake-.034,y,z,r*1.125,false);
+            // A pair of folded guide shields wraps the thick rear jacket
+            // and ends in a quick-release catch on each side.
+            for(const side of sides){
+              const outer=side*r*1.82+z;
+              plate('steel',.179,.383,y+.044,outer,.094,.036,.67,-.26);
+              plate('armor',.185,.317,y+.083,outer,.052,.064,.77,-.32);
+              tube('trim',.282,.377,y+.073,outer+side*.012,.008,.008,8);
+              tube('steel',.361,.391,y+.066,outer+side*.016,.018,.016,8);
+              tube('trim',.377,.395,y+.066,outer+side*.016,.009,.008,6);
+            }
+          }else{
+            sleeve(.213,extractor-.046,y,z,r*1.362,true);
+            sleeve(extractor+.143,brake-.044,y,z,r*1.174,false);
+          }
+          // Low reference head with a hood and recessed objective facing
+          // back along the barrel. It rides the recoiling muzzle collar.
+          plate('steel',brake-.038,brake+.036,y+r*1.156,z,r*.82,r*.99,.842,-.187);
+          tube('steel',brake-.061,brake-.025,y+r*1.277,z,r*.322,r*.363,12);
+          tube('glass',brake-.063,brake-.059,y+r*1.277,z,r*.226,r*.238,12);
+        }
         for(let j=0;j<4;j++){
           const x=base-.075+.017*j;
           tube('steel',x,x+.011,y,z,r*(1.55-j*.038));
@@ -1011,10 +1117,15 @@ export function buildGun(kind:string, seed:number, far:boolean, chassis='', flan
         }
       }else if(!mortar&&!small){
         const extent=r*1.33;
-        plate('steel',brake,.961,y,z,extent*1.86,extent*2,1,-.15);
-        if(!far)for(const sign of sides)for(let j=0;j<3;j++){
-          const x=brake+.009+j*(.95-brake)/3;
-          box('recess',x,x+.015,y,z+sign*extent,r*1.43,.005).rotation.z=-.22;
+        if(far)plate('steel',brake,.961,y,z,extent*1.86,extent*2,1,-.15);
+        else{
+          // Windowed muzzle housing with two side ports between three
+          // baffles. The openings remain clear at grazing camera angles.
+          for(const x of [brake,.907,.946]){
+            plate('steel',x,x+.011,y,z,extent*1.82,extent*1.98,1,-.15);
+            tube('recess',x+.009,x+.014,y,z,r*.812,r*.824,12);
+          }
+          for(const sign of sides)plate('steel',brake,.959,y+sign*extent*.771,z,extent*.311,extent*1.56,.942,-.15);
         }
       }
       muzzle(small||mortar?brake:.95,1,y,z,r*1.122,r*.758);

@@ -45,12 +45,24 @@ export function train(h:Tooling,far:boolean) {
     block('steel',x+.095,.01,0,.044,.072,.215)
     disc('trim',x+.096,.073,0,.037,.018,n)
     for(const s of [-1,1]){
+      // Leave the bogie ends and the coupling visible. A pair of formed
+      // shoulders carry each car's individual turret above the wheels.
+      loft('steel',[[x-.078,.018,.146,.046,.353],[x-.022,.041,.212,.106,.393],
+        [x+.052,.037,.195,.071,.389],[x+.075,.062,.113,.035,.361]],s)
+      loft('armor',[[x-.054,.085,.164,.031,.401],[x-.019,.054,.235,.071,.448],
+        [x+.028,.066,.213,.062,.417],[x+.051,.086,.142,.029,.397]],s)
+      if(!far){
+        disc('steel',x-.012,.221,.445,.039,.026,16,s)
+        disc('trim',x-.012,.247,.445,.017,.012,8,s)
+        for(const u of [-.039,.029])block('steel',x+u,.067,.467,.006,.077,.019,s,.17)
+        disc('steel',x+.075,.062,.081,.028,.226,10,s,true)
+      }
       for(const j of [-1,0,1]){
         const a=x+.05*j
         block('armor',a,.021,.408,.047,.136,.109,s,.22)
         if(!far)block('steel',a,.058,.464,.029,.033,.009,s)
       }
-      grille(x,.222,.312,.11,.103,s)
+      grille(x,.222,.299,.097,.081,s)
       block('team',x-.05,.111,.462,.019,.044,.009,s)
       if(!far)for(const d of [-1,1]){
         disc('trim',x+.055*d,.181,.376,.008,.083,6,s)

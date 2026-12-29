@@ -243,7 +243,28 @@ export function station(system:string, width:number, paired:boolean, far:boolean
       skin([[-.419,.342,.417,.076,.332],[-.171,.36,.459,.117,.349],[.062,.345,.42,.151,.304],
         [.315,.276,.366,.15,.25],[.41,.227,.321,.14,.203]],s,'steel');
       skin([[-.241,.394,.464,.166,.315],[.033,.374,.437,.161,.311],[.261,.319,.395,.171,.253]],s,'armor');
+      // Split magazine shoulders. The upper lids hinge at the front of
+      // the bustle and rake outwards, exposing a narrow side service bay.
+      skin([[-.526,.223,.308,.309,.406],[-.364,.196,.38,.442,.591],[-.253,.203,.352,.492,.647]],s,'steel');
+      skin([[-.471,.311,.373,.324,.48],[-.364,.336,.411,.391,.582],[-.254,.328,.398,.431,.613]],s,'armor');
       if(far)continue;
+      skin([[-.247,.295,.373,.423,.611],[-.126,.314,.398,.398,.622],[-.087,.31,.377,.427,.608]],s,'steel');
+      skin([[-.239,.341,.39,.434,.591],[-.128,.328,.407,.415,.615],[-.094,.309,.39,.428,.602]],s,'armor');
+      for(const d of [-1,1]){
+        shaft('steel',-.249,.398,s*(.498+.047*d),.017,.059,'z',12);
+        shaft('trim',-.249,.398,s*(.501+.047*d),.01,.07,'z',8);
+      }
+      // Flush pulls follow the sloped deck instead of sitting on posts.
+      box('recess',-.35,.408,s*.459,.079,.013,.114).rotation.y=-s*.286;
+      box('steel',-.35,.417,s*.459,.019,.011,.095).rotation.y=-s*.286;
+      for(const z of [.412,.521]){
+        shaft('steel',-.334,.408,s*z,.013,.013,'y',10);
+        shaft('trim',-.334,.417,s*z,.007,.005,'y',6);
+      }
+      // Bent handrail around each service opening and a paired latch
+      // tied directly to the crown. Keep the roof bearing lane clear.
+      for(const x of [-.45,-.165])shaft('steel',x,.405,s*.341,.015,.118,'y',10);
+      strut('steel',[-.45,.461,s*.341],[-.165,.461,s*.341],.011);
       shaft('steel',-.309,.436,s*.214,.091,.027,'y');
       shaft('armor',-.309,.454,s*.214,.078,.014,'y');
       for(let i=0;i<7;i++)box('recess',-.567+i*.023,.398+i*.003,s*.204,.013,.009,.204);
@@ -373,6 +394,27 @@ export function station(system:string, width:number, paired:boolean, far:boolean
         [.281,.137,.219,.249,.361]],s,'steel');
       skin([[-.337,.328,.404,.031,.246],[-.108,.349,.447,.078,.314],[.172,.289,.371,.129,.284],
         [.428,.202,.26,.128,.181]],s,'armor');
+      // Warden's paired cheek blisters wrap the sight looms, with a
+      // clipped leading edge and a visible rear aperture. Both halves
+      // remain on the turning ring clear of the gun slides.
+      skin([[-.334,.213,.324,.23,.398],[-.202,.196,.386,.315,.516],
+        [-.013,.145,.38,.36,.606],[.151,.157,.261,.31,.48]],s,'steel');
+      skin([[-.314,.282,.339,.253,.393],[-.21,.31,.398,.277,.511],[-.109,.267,.389,.313,.56]],s,'armor');
+      skin([[-.1,.252,.39,.315,.565],[-.019,.252,.399,.32,.598],[.127,.19,.295,.323,.499],[.159,.189,.243,.367,.45]],s,'armor');
+      if(!far){
+        shaft('steel',-.099,.388,s*.411,.015,.134,'z',10);
+        shaft('trim',-.099,.388,s*.411,.009,.157,'z',8);
+        for(const z of [.369,.458])box('armor',-.112,.384,s*z,.071,.032,.029);
+        skin([[-.297,.299,.36,.159,.291],[-.219,.359,.419,.24,.369],[-.149,.338,.415,.283,.386]],s,'steel');
+        // Recessed intake in each outboard fairing.
+        box('recess',-.19,.396,s*.392,.088,.012,.088).rotation.y=-s*.315;
+        for(let i=0;i<4;i++)box('steel',-.221+i*.019,.407,s*(.383+i*.006),.009,.016,.082).rotation.y=-s*.315;
+        shaft('steel',-.039,.401,s*.456,.048,.027,'y',20);
+        shaft('recess',-.039,.416,s*.456,.042,.009,'y',20);
+        shaft('armor',-.039,.423,s*.456,.034,.009,'y',16);
+        box('steel',-.039,.43,s*.456,.048,.009,.013);
+        hose([[-.296,.313,s*.285],[-.331,.413,s*.313],[-.276,.425,s*.336],[-.249,.393,s*.363]],.011);
+      }
       shaft('steel',-.372,.247,.255*s,.066,.464,'x');
       shaft('trim',-.566,.247,.255*s,.067,.027,'x');
       shaft('recess',-.368,.38,s*.211,.076,.018,'y');

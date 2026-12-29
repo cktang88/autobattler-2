@@ -76,6 +76,29 @@ export function heavyMantle(hull:T.Group,id:string,far:boolean){
           for(let k=0;k<5;k++)plate('steel',[x-54+k*17,y+286,369],10,16,57).rotation.x=side*.43
         }
       }
+      // A stepped drive shroud occupies the front third, terminating
+      // in a separate ranging head. The folded return leaves remain
+      // exposed behind the upper trunnion rather than sharing one edge.
+      casting('steel',[71,148,348,368,46],[174,133,382,394,59],[249,152,356,384,43])
+      casting('armor',[153,233,441,426,23],[243,176,399,413,48],[285,159,323,394,35],[302,164,259,376,22])
+      casting('steel',[104,170,361,437,19],[166,124,364,443,27],[216,129,323,423,28])
+      ram('steel',[223,218,352],[223,218,441],42)
+      ram('trim',[223,218,432],[223,218,453],26)
+      ram('recess',[223,218,450],[223,218,455],17)
+      if(!far){
+        for(const x of [-179,-33,112]){
+          // Raised seams and inboard latch plates over the leaf joints.
+          plate('steel',[x,286+(x+33)*.15,346],12,18,63).rotation.x=.27*side
+          ram('trim',[x,287+(x+33)*.15,341],[x,301+(x+33)*.15,341],6,6,6)
+        }
+        for(const y of [112,151]){
+          ram('steel',[29,y,448],[167,y,463],14,14,10)
+          ram('trim',[163,y,463],[282,y+12,453],9,9,10)
+          ram('steel',[251,y+9,456],[317,y+11,435],13,16,10)
+        }
+        pipe([[293,169,406],[352,136,402],[328,97,391],[243,79,412]],9)
+        casting('steel',[232,305,372,396,22],[256,282,358,397,17],[268,287,316,402,11])
+      }
       ram('steel',[174,138,331],[305,138,331],36)
       ram('glass',[305,138,331],[311,138,331],28)
       ram('heat',[311,138,331],[316,138,331],14)
@@ -102,7 +125,16 @@ export function heavyMantle(hull:T.Group,id:string,far:boolean){
           ram('steel',[x+dx-16,187+y,359+z],[x+dx-16,198+y,381+z],5,5,6)
         }
       }
+      // Counterbalance pack, with its rails staggered behind the
+      // weapon bearing. Cover the feed elbow, not the barrel path.
+      casting('steel',[87,-264,-59,305,54],[172,-279,-83,324,44],[213,-218,-107,318,32])
+      casting('armor',[125,-331,-157,351,16],[183,-285,-102,361,41],[236,-224,-88,341,43],[242,-198,-117,334,32])
+      ram('steel',[-279,143,322],[-236,143,322],36,37)
+      ram('recess',[-286,143,322],[-277,143,322],29)
       if(!far){
+        ram('steel',[-218,212,314],[-158,214,314],23)
+        for(let j=0;j<4;j++)plate('steel',[-196+j*18,244,337],10,8,51).rotation.z=-.21
+        pipe([[-181,165,358],[-169,127,408],[-74,116,397],[-52,139,355]],9)
         ram('steel',[-239,167,107],[-239,167,191],23)
         ram('steel',[-242,149,83],[-242,258,83],18)
         for(const x of [-101,-44]){
