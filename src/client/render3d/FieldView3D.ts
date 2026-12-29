@@ -568,6 +568,9 @@ export class FieldView3D implements BattleView {
   private muzzleQueue: { event: Extract<BattleEvent, { t: 'fire' }>; barrel: number; spin: number }[] = [];
   // A piercing shot reports one hit per hull before reporting the full path.
   private railOrigin?: Extract<BattleEvent, { t:'fire' }>;
+  // The simulator emits each contact synchronously with its own fire
+  // event. Retain the mount, including when two cutters hit one target.
+  private toolOrigin?: Extract<BattleEvent, { t:'fire' }>;
   /** where the beam / arc that just struck a unit came from, and the last blast (this event batch): hits the sim reports
    *  at a unit's centre (beams, arcs, splash) are moved out to the side facing them */
   private shotFrom = new Map<number, { x: number; y: number }>();
@@ -1273,7 +1276,7 @@ export class FieldView3D implements BattleView {
     if (events.length) {
       setActiveShake(this.shake);
       for (const e of events) { this.shakeFor(e); this.handleEvent(e, byId); }
-      this.railOrigin = undefined;
+      this.railOrigin = this.toolOrigin = undefined;
       this.shotFrom.clear(); this.lastBlast = null;
       if (!this.muted) try { battleSfx(events); } catch { /* audio optional */ }
     }
@@ -2671,6 +2674,7 @@ export class FieldView3D implements BattleView {
       case 'fire': {
         const v = this.bu.get(e.unit);
         const st = styleOf(e.moduleId);
+        this.toolOrigin = st.fam === 'melee' ? e : undefined;
         if (st.fam === 'rail') this.railOrigin = e;
         // rotary guns track their spin even off screen (the tracers and barrel glow read it)
         const k = st.fam === 'gatling' ? this.spinShot(e.unit, e.mount, st.def?.spinUp ?? 1.5) : 1;
@@ -2880,7 +2884,7 @@ export class FieldView3D implements BattleView {
           // hits reported at (about) the centre (beams, arcs, splash) go to the hull side facing the shot or blast;
           // shield hits always flare on the bubble, not inside it
           const lb = this.lastBlast;
-          const from = d0 < 0.3 ? this.shotFrom.get(e.unit) ?? (lb && Math.hypot(lb.x - su.x, lb.y - su.y) <= lb.r + 3 ? lb : null) : null;
+          const from = d0 < 0.3 && e.moduleId !== 'crush' ? this.shotFrom.get(e.unit) ?? (lb && Math.hypot(lb.x - su.x, lb.y - su.y) <= lb.r + 3 ? lb : null) : null;
           // drawn a tick behind the sim (interpolation): the flare goes on the model as drawn
           const c = this.drawnAt(su);
           if (from || e.shieldHit) {
@@ -2932,11 +2936,26 @@ export class FieldView3D implements BattleView {
           case 'flame': break; // the flames and the burn say it all
           case 'melee': {
             const vis = st.def?.visual;
-            if (vis === 'prod') fx.empHit(e.x, yh, e.y, s);
-            else if (vis === 'blade') fx.plasmaHit(e.x, yh, e.y, s);
-            else if (vis === 'claw') { fx.grind(e.x, yh, e.y, s); fx.jamHit(e.x, yh, e.y, s * 0.6); }
-            else if (vis === 'hammer' || vis === 'ram') { fx.impact(e.x, yh, e.y, 0.5 + s * 0.5, false); fx.shockwave(e.x, e.y, 0.3 + s * 0.4); }
-            else fx.grind(e.x, yh, e.y, s);
+            const tool = this.toolOrigin;
+            const paired = tool?.target === e.unit && tool.moduleId === e.moduleId;
+            const {x, y:z} = e;
+            // Get the contact after this frame's lunge. A saw bites at its
+            // rim, even if the target's simulation centre is metres away.
+            // Collateral hits stay on their own victims.
+            this.afterPose.push(() => {
+              const tip = paired && this.posedRig(tool.unit)?.muzzleWorld(tool.mount,_v3);
+              const px = tip ? tip.x : x, py = tip ? tip.y : yh, pz = tip ? tip.z : z;
+              if (vis === 'prod') fx.empHit(px,py,pz,s);
+              else if (vis === 'blade') fx.plasmaHit(px,py,pz,s);
+              else if (vis === 'hammer' || vis === 'ram') {
+                fx.impact(px,py,pz,.5+s*.5,false);
+                fx.shockwave(px,pz,.3+s*.4);
+              } else {
+                const tangent = paired ? tool.angle + (tool.mount % 2 ? 1 : -1)*Math.PI/2 : undefined;
+                fx.grind(px,py,pz,s,tangent);
+                if (vis === 'claw') fx.jamHit(px,py,pz,s*.6);
+              }
+            });
             break;
           }
           default: fx.impact(e.x, yh, e.y, 0.1 + s * 0.35, true, tdx, tdz); break;
@@ -3008,13 +3027,16 @@ export class FieldView3D implements BattleView {
           }
           case 'sonic': fx.shockwave(e.x, e.y, r); fx.sonicPulse(e.x, 0.4, e.y, r * 1.4); break;
           case 'pd': fx.pop(e.x, 1, e.y, 0.25, RAMPS.fire, false); break;
-          case 'melee': {
-            const vis = st.def?.visual;
-            if (vis === 'blade') fx.pop(e.x, 0.3, e.y, r * 0.6, RAMPS.plasma, false);
-            else if (vis === 'hammer' || vis === 'ram') { fx.shockwave(e.x, e.y, r); fx.dustPuff(e.x, e.y, r); }
-            else fx.grind(e.x, 0.4, e.y, r);
+          case 'melee':
+            // The primary hit already emits from the moving contact tool.
+            // Splash damage must not produce a second spark at hull centre.
+            if (this.toolOrigin?.moduleId === e.moduleId) break;
+            if (st.def?.visual === 'blade') fx.pop(e.x,.3,e.y,r*.6,RAMPS.plasma,false);
+            else if (st.def?.visual === 'hammer' || st.def?.visual === 'ram') {
+              fx.shockwave(e.x,e.y,r);
+              fx.dustPuff(e.x,e.y,r);
+            } else fx.grind(e.x,.4,e.y,r);
             break;
-          }
           default: fx.explosion(ex, ez, r, 'fire', ey); break;
         }
         break;

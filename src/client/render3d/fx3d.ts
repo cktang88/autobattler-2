@@ -2329,10 +2329,10 @@ export class Fx3D {
   }
 
   /** melee grinding: a fountain of sparks */
-  grind(x: number, y: number, z: number, s: number): void {
+  grind(x: number, y: number, z: number, s: number, direction?:number): void {
     const h = this.hdr, n = this.lodN(4 + Math.round(s * 4));
     // An abrasive wheel sheds a sheet of hot filings along its tangent.
-    const tangent = x * 5 + z * 3 + Math.sin(this.time * 9) * 0.31;
+    const tangent = (direction ?? x * 5 + z * 3) + Math.sin(this.time * 9) * 0.19;
     for (let i = 0; i < n; i++) {
       const a = tangent + R(-0.16, 0.16), v = R(2, 7);
       this.add.emit(x, y, z, Math.cos(a) * v, R(0.4, 4.3), Math.sin(a) * v,

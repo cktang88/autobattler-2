@@ -2503,6 +2503,13 @@ export class Battle {
     }
     t.hitFlash = 1;
     T.sinceDamage = 0;
+    if (moduleId === 'crush' && srcU) {
+      // Contact takes place on the facing rim of the victim's capsule,
+      // including glancing collisions at the ends of long vehicles.
+      const c = this.capsuleSep(T,this.ints[srcU.id],t,srcU);
+      x = c.ax + c.nx * T.capR;
+      y = c.ay + c.ny * T.capR;
+    }
     this.events.push({ t: 'hit', unit: t.id, damage: dealt, shieldHit, x, y, moduleId });
     // vampiric weapons: part of what the hit took (hull or shield) flows back into the shooter's hull
     const ls = LIFESTEAL.get(moduleId);
@@ -3627,9 +3634,9 @@ export class Battle {
     return this.gatherSideBox(side, x, y, r, x - need, x + need, y - need, y + need);
   }
 
-  private capSeg = { d: 0, nx: 0, ny: 0 };
+  private capSeg = { d: 0, nx: 0, ny: 0, ax: 0, ay: 0 };
   /** closest distance between the core segments of two capsules, with the unit vector from A's point to B's point */
-  private capsuleSep(A: Internal, B: Internal, a: SimUnit, b: SimUnit): { d: number; nx: number; ny: number } {
+  private capsuleSep(A: Internal, B: Internal, a: SimUnit, b: SimUnit) {
     const ar = A.capAcross ? a.angle + Math.PI / 2 : a.angle, br = B.capAcross ? b.angle + Math.PI / 2 : b.angle;
     const ux = Math.cos(ar) * A.capS, uy = Math.sin(ar) * A.capS, vx = Math.cos(br) * B.capS, vy = Math.sin(br) * B.capS;
     // segments P(s) = a + s*u, Q(t) = b + t*v with s,t in [-1,1]
@@ -3650,6 +3657,7 @@ export class Battle {
     let ddx = qx - px, ddy = qy - py;
     const dd = Math.sqrt(ddx * ddx + ddy * ddy);
     const r = this.capSeg;
+    r.ax = px; r.ay = py;
     if (dd < 1e-6) { ddx = b.x - a.x; ddy = b.y - a.y; const l = Math.sqrt(ddx * ddx + ddy * ddy); if (l < 1e-6) { r.nx = 1; r.ny = 0; } else { r.nx = ddx / l; r.ny = ddy / l; } r.d = 0; }
     else { r.nx = ddx / dd; r.ny = ddy / dd; r.d = dd; }
     return r;

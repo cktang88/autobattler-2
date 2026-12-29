@@ -1,6 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Vector3 } from 'three';
+import { Battle } from '../src/shared/sim/battle.ts';
+import { FIELD_W, FIELD_H } from '../src/shared/grid.ts';
 import type { SimProjectile } from '../src/shared/sim/types.ts';
 import { FieldView3D } from '../src/client/render3d/FieldView3D.ts';
 
@@ -187,4 +189,44 @@ test('a siege shell moves on the first display interval and clears the moving br
     step(Math.ceil(.11*fps));
     assert.ok(dir.x>.7 && center.y<6 && center.z===8);
   }
+});
+
+test('two cutters striking the same target throw filings from their independently posed edges', () => {
+  const {view}=scene(), sparks:number[][]=[];
+  view.afterPose=[];
+  view.hitBudget=10;
+  view.fx.grind=(...args:number[])=>sparks.push(args);
+  const units=new Map();
+  const hit={t:'hit',moduleId:'buzzsaw',unit:2,damage:32,shieldHit:false,x:16,y:9};
+  for(const mount of [0,1]){
+    view.handleEvent({t:'fire',moduleId:'buzzsaw',unit:1,target:2,mount,x:9,y:7,angle:0},units);
+    view.handleEvent(hit,units);
+  }
+  view.handleEvent({...hit,unit:3},units);
+  assert.equal(sparks.length,0);
+  view.bu.get(1).rig.muzzleWorld=(mount:number,p:Vector3)=>p.set(13,.7,6+mount);
+  for(const draw of view.afterPose)draw();
+  assert.deepEqual(sparks.map(p=>p.slice(0,3)),[[13,.7,6],[13,.7,7],[16,1.5,9]]);
+  assert.ok(sparks[0][4] < 0 && sparks[1][4] > 0);
+});
+
+
+test('the first track collision flashes on the victim’s leading edge', () => {
+  const battle = new Battle({seed: 5, sides: [{designs: [], units: []}, {designs: [], units: []}]});
+  battle.spawnBlock(0, 1, {id:'saw',name:'Saw',chassis:'mantis',mobility:'legs',mounts:['buzzsaw',null]}, 1,
+    [{x:FIELD_W/2, y:FIELD_H/2+10}]);
+  battle.spawnBlock(1, 2, {id:'wall',name:'Wall',chassis:'warden',mobility:'treads',mounts:[null,'sensor']}, 3,
+    [{x:FIELD_W/2+2, y:FIELD_H/2-10}], 90);
+  while (!battle.done && battle.tick < 400) {
+    battle.step();
+    for (const e of battle.events) if (e.t === 'hit' && e.moduleId === 'crush') {
+      const [saw, wall] = battle.units;
+      assert.equal(e.unit, saw.id);
+      const x = e.x-saw.x, y = e.y-saw.y;
+      assert.ok(Math.hypot(x,y) > .3 && Math.hypot(x,y) < .9);
+      assert.ok(x*(wall.x-saw.x)+y*(wall.y-saw.y) > 0);
+      return;
+    }
+  }
+  assert.fail('formation never made contact');
 });
