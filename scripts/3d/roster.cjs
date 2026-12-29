@@ -1,0 +1,80 @@
+// OUT=/tmp/roster node scripts/3d/roster.cjs [scout warlord broodmother ...]
+// TEAM=0 (blue), 1 (red), both. VIEWS=close,top (also side,rear,tactical). FRAMES=8, WIDTH=640,
+// MAP=bastion, SEED=5, QUALITY=1. Override gun slots with e.g. scout:mg.
+// Optional POSE_ONLY=1 performs the replays without drawing. MESA=0 disables
+// automatic Mesa software rendering on Linux. Requires Playwright Chromium.
+// Images are in OUT/chassis/team/view/0000.jpg etc. Each stats.json lists
+// the primary discharge index (lead), tick, shot events and clip extents.
+// top is a fitted overhead inspection. tactical keeps the ordinary distant
+// battle lens for smaller units and permits their lower-detail meshes.
+const { chromium } = require('playwright');
+const { buildSync } = require('esbuild');
+const fs = require('node:fs');
+const path = require('node:path');
+
+async function main() {
+  const env = process.env;
+  const out = env.OUT || 'roster-review';
+  const frames = Number(env.FRAMES || 8), width = Number(env.WIDTH || 640);
+  const seed = Number(env.SEED || 5), quality = Number(env.QUALITY || 1);
+  const teams = env.TEAM === 'both' ? [0,1] : [Number(env.TEAM || 0)];
+  const angles = (env.VIEWS || 'close,top').split(',');
+  const poseOnly = env.POSE_ONLY === '1';
+  if (![frames,width,seed,quality].every(Number.isSafeInteger) || frames<1 || width<200 || quality<0 || quality>3 ||
+      teams.some(s=>![0,1].includes(s)) || angles.some(v=>!['close','top','rear','side','tactical'].includes(v))) throw Error('Invalid capture options');
+  const mesa = env.MESA === '1' || (env.MESA !== '0' && process.platform==='linux');
+  const script = buildSync({
+    entryPoints:[path.join(__dirname,'roster-scene.js')], bundle:true,format:'esm',write:false,
+  }).outputFiles[0].text;
+  const browser = await chromium.launch({
+    executablePath:env.CHROMIUM || (fs.existsSync('/usr/bin/chromium') ? '/usr/bin/chromium' : undefined),
+    env:mesa ? {...env, EGL_PLATFORM:'surfaceless',LIBGL_ALWAYS_SOFTWARE:'1'} : env,
+    args:mesa ? ['--use-gl=angle','--use-angle=gl-egl','--ignore-gpu-blocklist'] : [],
+  });
+  try {
+    const page = await browser.newPage({viewport:{width,height:Math.round(width*9/16)}});
+    const errors = [];
+    page.on('pageerror',e=>errors.push(e.message));
+    page.on('console',m=>{if (m.type()==='error') errors.push(m.text());});
+    await page.route('**/*',route=>{
+      const file = new URL(route.request().url()).pathname;
+      if (file === '/') return route.fulfill({body:'<!doctype html><body style="margin:0"><canvas style="width:100vw;height:100vh"></canvas>',contentType:'text/html'});
+      if (file.startsWith('/assets/')) return route.fulfill({path:path.join(__dirname,'../../public',file)});
+      return route.abort();
+    });
+    await page.goto('http://battle.test/?foundry=1');
+    await page.addScriptTag({content:script,type:'module'});
+    await page.waitForFunction(()=>!!window.prepare,null,{timeout:180000});
+    const ids = await page.evaluate(map=>window.prepare(map),env.MAP||'bastion');
+    await page.waitForFunction(()=>window.ready(),null,{timeout:180000});
+    await page.waitForLoadState('networkidle');
+    const selected = process.argv.slice(2);
+    for (const key of selected.length ? selected : ids) {
+      if (!ids.includes(key.split(':')[0]) || !/^[a-z0-9]+(:[a-zA-Z0-9,]+)?$/.test(key)) throw Error('Unknown chassis '+key);
+      for (const team of teams) {
+        const dir = path.join(out,key,String(team)), result = {};
+        const start = Date.now();
+        for (const angle of angles) {
+          if (env.VERBOSE) console.log('Recording',key,team,angle);
+          const shot = await page.evaluate(args=>window.film(args),{key,team,angle,seed,quality,frames,poseOnly});
+          if (errors.length) throw Error(errors.join('\n'));
+          result[angle] = shot;
+          fs.mkdirSync(path.join(dir,angle),{recursive:true});
+          shot.frames.forEach((f,i)=>{
+            if (!f.image) return;
+            fs.writeFileSync(path.join(dir,angle,String(i).padStart(4,'0')+'.jpg'),Buffer.from(f.image.split(',')[1],'base64'));
+            delete f.image;
+          });
+        }
+        fs.writeFileSync(path.join(dir,'stats.json'),JSON.stringify(result,null,2));
+        const samples = Object.values(result).flatMap(r=>r.frames);
+        const held = samples.filter(f=>f.withheld.length || f.shot.some(e=>e.blocked)).length;
+        const cropped = samples.filter(f=>f.clipped || f.extent.some(x=>Math.abs(x)>1)).length;
+        const offsets = samples.flatMap(f=>f.launches.map(p=>p.error)).filter(Number.isFinite);
+        const miss = offsets.length ? Math.max(...offsets).toFixed(5) : 'n/a';
+        console.log(key,'team',team,'tick',result[angles[0]].tick,'held',held,'cropped',cropped,'marker error',miss,((Date.now()-start)/1e3).toFixed(2)+'s');
+      }
+    }
+  } finally { await browser.close(); }
+}
+main().catch(e=>{console.error(e);process.exitCode=1;});

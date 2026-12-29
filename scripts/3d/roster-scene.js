@@ -1,0 +1,165 @@
+// Browser side of roster.cjs. The scout pass picks a real discharge. Replay
+// identical ticks in both views, moving the camera only, never the models.
+import { DefaultLoadingManager, Matrix4, Vector3, Box3 } from 'three';
+import { DT } from '../../src/shared/sim/types.ts';
+import { FieldView3D } from '../../src/client/render3d/FieldView3D.ts';
+import { MAPS } from '../../src/client/render/ground.ts';
+import { loadSurfaceTextures, surfaceDetailReady } from '../../src/client/proto3d/surface3d.ts';
+import { engagement, ids } from './roster-drill.js';
+
+const canvas = document.querySelector('canvas');
+let loading = false;
+DefaultLoadingManager.onStart = () => { loading = true; };
+DefaultLoadingManager.onLoad = () => { loading = false; };
+const view = new FieldView3D(canvas, 0, {interactive:false});
+const { cam, camera } = view;
+view.muted = true;
+view.shakeScale = 0;
+view.fit(true);
+const render = view.render.bind(view), place = view.placeCamera.bind(view);
+let lift = 0;
+// Follow a jet at its actual flight altitude. Keep the battle perspective
+// and focus height consistent across camera placement and shadow passes.
+view.placeCamera = () => {
+  view.camAt[0] = NaN;
+  place();
+  camera.position.y += lift;
+  camera.updateMatrixWorld();
+};
+window.prepare = map => {
+  const theme = MAPS.find(m=>m.id===map);
+  if (!theme) throw Error('Unknown map ' + map);
+  view.setMap(theme);
+  loadSurfaceTextures();
+  return ids;
+};
+window.ready = () => !loading && surfaceDetailReady() && (!view.mapTheme.baked || view.terrain.ground.name === 'field');
+
+function bounds(rig) {
+  const vp = new Matrix4().multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
+  const box = new Box3(), p = new Vector3(), m = new Matrix4();
+  rig.tpl.meshes.forEach((mesh,i) => {
+    if (rig.tpl.isBlob[i] || mesh.material.transparent) return;
+    rig.meshMatrix(i,m);
+    m.premultiply(vp);
+    const pos = mesh.geometry.attributes.position;
+    for (let k=0; k<pos.count; k++) box.expandByPoint(p.fromBufferAttribute(pos,k).applyMatrix4(m));
+  });
+  return box;
+}
+
+// Measure the posed vehicle, including its moving barrels, in clip space.
+// Hold framing during recoil. Refitting on every shot hides the kick.
+function frame(rig,fill) {
+  const origin = rig.root.position.clone();
+  const center = origin.clone();
+  center.y += rig.midY;
+  let k = cam.vh / (Math.max(rig.L,rig.W,rig.height)*1.5);
+  for (let i=0; i<5; i++) {
+    lift = center.y;
+    view.camAt[0] = NaN;
+    cam.setTarget(center.x,center.z,k,true);
+    view.placeCamera();
+    const box = bounds(rig);
+    if (box.isEmpty()) throw Error('Empty projection');
+    const mid = box.getCenter(new Vector3());
+    const size = box.getSize(new Vector3());
+    const dx = .5*cam.vw*mid.x/cam.k, dy = .5*cam.vh*mid.y/cam.k;
+    center.add(new Vector3(dx,dy,0).applyQuaternion(camera.quaternion));
+    k = cam.k * fill * 2 / Math.max(size.x,size.y);
+  }
+  return {offset:center.sub(origin), k};
+}
+
+// Log actual emitter and submitted initial projectile samples. Agreement
+// here alone cannot certify a centered bore. Check the paired images too.
+function launches(b,rig) {
+  const list=[];
+  for (const p of b.projectiles) {
+    if (p.src!==0 || p.bomblet) continue;
+    const r = view.projRec.get(p.id);
+    if (!r || r.born!==view.time) continue;
+    const head = new Vector3(r.px,r.lastH,r.py);
+    const tip = new Vector3(), axis = new Vector3();
+    let nearest;
+    for (let tube=0; tube<rig.muzzleCount(p.mount); tube++) {
+      rig.muzzleWorld(p.mount,tip,tube);
+      const error = head.distanceTo(tip);
+      if (nearest && error>=nearest.error) continue;
+      const alignment = rig.muzzleDir(p.mount,axis,tube).dot(new Vector3(r.dx,r.dy,r.dz));
+      nearest = {tube,error,alignment,tip:tip.toArray(),head:head.toArray()};
+    }
+    list.push({gun:p.moduleId,mount:p.mount,...nearest});
+  }
+  return list;
+}
+
+window.film = ({key, team, seed, frames, angle, quality, poseOnly}) => {
+  const {fight, design, target, primary, tick, angle:facing} = engagement(key,team,seed);
+  let state = seed;
+  Math.random = () => ((state = (Math.imul(1664525,state)+1013904223)>>>0)/4294967296);
+  const b = fight(), a = b.units[0];
+  const top = angle==='top', tactical = angle==='tactical';
+  const lead = Math.min(tick-1,Math.floor(frames/2));
+  const output = [];
+  view.reset(b);
+  view.quality = quality;
+  view.time = 0;
+  view.setTilt(!top);
+  view.setDirector(true);
+  view.director.shot = () => null; // use a tracked lens with normal HUD suppression
+  // These inspection lenses can zoom past the normal limit for a 1-cell scout.
+  cam.maxK = 1800;
+  // Allow extra movement for the Outrider's advancing pair of front feet.
+  const fill = design.chassis==='arachnid' && !top ? .67 : .775;
+  const rotation = {top:0, close:design.chassis==='mantis' ? -.33 : .58, rear:-.61, side:0};
+  const yaw = tactical ? Math.PI*team : facing + Math.PI + rotation[angle];
+  cam.yaw = cam.tyaw = yaw;
+  lift=0;
+  let tracking;
+  for (let i=1-tick; i<frames-lead; i++) {
+    if (b.done) throw Error(key+' battle ended before the last frame');
+    // The draw interpolates the preceding snapshot. Track the previous
+    // simulation point for culling, then the actual rig for projection.
+    const x = a.x, y = a.y;
+    b.step();
+    if (i < -lead-20) continue;
+    if (tracking) cam.setTarget(x+tracking.offset.x,y+tracking.offset.z,tracking.k,true);
+    else view.focusOn(x,y,4,true);
+    // Fit one tick before saving, since poseUnit chooses a geometry level
+    // before render(). A last-minute zoom would record a distant scout
+    // mesh for exactly one frame, even though its projected size is large.
+    view.render = i < -lead-1 ? () => view.layer.flush() : units => {
+      const rig = view.bu.get(0)?.rig;
+      if (!rig) throw Error(key+' is missing at '+b.tick);
+      if (!tracking || i === -lead) {
+        tracking = tactical ? {
+          offset:new Vector3(0,rig.midY,0),
+          k:Math.min(19,cam.vh*.64/Math.max(rig.L,rig.W,rig.height)),
+        } : frame(rig,fill);
+      }
+      const at = rig.root.position;
+      lift = at.y + tracking.offset.y;
+      cam.setTarget(at.x+tracking.offset.x,at.z+tracking.offset.z,tracking.k,true);
+      if (poseOnly || i < -lead) { view.syncCamera(); view.layer.flush(); }
+      else render(units);
+    };
+    view.pushEvents(b.events);
+    view.drawBattle(b,DT);
+    if (i < -lead) continue;
+    const actor = view.bu.get(0);
+    if (!actor?.posed) throw Error(key+' lost at '+b.tick);
+    const {rig} = actor;
+    const shot = b.events.filter(e=>e.t==='fire' && e.unit===0).map(e=>({
+      gun:e.moduleId,mount:e.mount,blocked:rig.blocked(e.mount),
+    }));
+    const box = bounds(rig);
+    const extent = [box.min.x,box.min.y,box.max.x,box.max.y].map(v=>+v.toFixed(3));
+    const withheld = b.projectiles.filter(p=>p.src===0 && view.withheld?.has(p.id)).map(p=>p.id);
+    output.push({tick:b.tick,offset:i,x:a.x,y:a.y,shot,launches:launches(b,rig),withheld,extent,
+      clipped:box.min.z < -1 || box.max.z > 1, pixelsPerCell:cam.k, formation:rig.inFormation,
+      triangles:poseOnly ? undefined : view.stats.triangles,image:poseOnly ? undefined : canvas.toDataURL('image/jpeg',.95)});
+  }
+  if (!output[lead].shot.some(e=>e.mount===primary)) throw Error(key+' discharge replay mismatch');
+  return {design,target,map:view.mapTheme.id,seed,team,angle,quality,tick,lead,fps:1/DT,frames:output};
+};
