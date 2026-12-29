@@ -1,6 +1,7 @@
 // Garage refit rules (pure: no DOM, testable in node): re-seating a loadout on another hull, and the hull a unit-class
 // switch lands on.
 
+import { refitFrame } from '../../shared/frames.ts';
 import { slotError, weaponFitError } from '../../shared/stats.ts';
 import { meleeSlots } from '../../shared/mountgeo.ts';
 import { CHASSIS, MOBILITY, MOBILITY_BY_ID, MODULE_BY_ID, MOUNT_RANK, chassisDomain, pairingError } from '../../shared/parts.ts';
@@ -42,18 +43,40 @@ export function reseat(mods: (string | null)[], c: ChassisDef, mobility: string)
  *  need the other class's drive, such as bomb bays or melee, are dropped), then the one nearest the current hull's
  *  size, then the smallest and lightest; its first legal drive. null when the class has no hulls. */
 export function refitForClass(d: Design, dom: Domain): Design | null {
+  return bestRefit(d, dom, (c) => {
+    const mobility = firstLegalMobility(c.id);
+    const usable = d.mounts.map((id) => (id && !reqReason(MODULE_BY_ID.get(id) ?? {}, mobility) ? id : null));
+    return { ...d, chassis: c.id, mobility, mounts: reseat(usable, c, mobility) };
+  });
+}
+
+/** Count actual retained parts. A replacement primary must not hide a lost gun or pair. */
+export function keptModules(before: Design, after: Design): number {
+  const remaining = [...after.mounts];
+  let kept = 0;
+  for (const id of before.mounts) {
+    if (!id) continue;
+    const i = remaining.indexOf(id);
+    if (i >= 0) { remaining[i] = null; kept++; }
+  }
+  return kept;
+}
+
+export function refitFrameForClass(d: Design, dom: Domain): Design | null {
+  return bestRefit(d, dom, (c) => refitFrame(d, c.id));
+}
+
+function bestRefit(d: Design, dom: Domain, fit: (c: ChassisDef) => Design): Design | null {
   const cur = CHASSIS.find((c) => c.id === d.chassis);
   const size = cur?.size ?? 1;
   let best: { d: Design; kept: number; c: ChassisDef } | null = null;
   for (const c of CHASSIS) {
     if (chassisDomain(c) !== dom) continue;
-    const mobility = firstLegalMobility(c.id);
-    const usable = d.mounts.map((id) => (id && !reqReason(MODULE_BY_ID.get(id) ?? {}, mobility) ? id : null));
-    const mounts = reseat(usable, c, mobility);
-    const kept = mounts.filter(Boolean).length;
+    const next = fit(c);
+    const kept = keptModules(d, next);
     const better = !best || kept > best.kept || (kept === best.kept && (
       Math.abs(c.size - size) - Math.abs(best.c.size - size) || c.size - best.c.size || c.weight - best.c.weight) < 0);
-    if (better) best = { d: { ...d, chassis: c.id, mobility, mounts }, kept, c };
+    if (better) best = { d: next, kept, c };
   }
   return best?.d ?? null;
 }
