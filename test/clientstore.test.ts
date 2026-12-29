@@ -111,20 +111,21 @@ test('settings from older builds or corrupt storage fall back per field', () => 
 
 test('a legal design on every hull passes the server garage / deck checks (sync must not reject the whole garage)', async () => {
   const { sanitizeGarage, sanitizeDeck } = await import('../src/server/validate.ts');
+  const { frameDrive, frameSlotError, frameErrors } = await import('../src/shared/frames.ts');
   const all: Design[] = [];
   for (const c of CHASSIS) {
-    const mobility = firstLegalMobility(c.id);
+    const mobility = frameDrive(c.id);
     const d: Design = { id: `gen-${c.id}`.slice(0, 40), name: 'Gen', chassis: c.id, mobility, mounts: c.mounts.map(() => null) };
     for (let i = 0; i < c.mounts.length && weaponCount(d) < weaponCap(c); i++) { // up to the hull's weapon cap
-      for (const m of MODULES.filter((m) => m.kind === 'weapon' && !slotError(c, mobility, i, m))) {
+      for (const m of MODULES.filter((m) => m.kind === 'weapon' && !frameSlotError(c, i, m))) {
         d.mounts[i] = m.id;
-        if (!validateDesign(d).some((e) => /Overload/.test(e))) break;
+        if (!frameErrors(d).length) break;
         d.mounts[i] = null;
       }
     }
-    if (validateDesign(d).length === 0) all.push(d);
+    if (frameErrors(d).length === 0) all.push(d);
   }
-  assert.ok(all.length >= CHASSIS.length - 2, 'a legal design for (nearly) every hull');
+  assert.equal(all.length, CHASSIS.length, 'a legal design for every hull');
   assert.ok(all.some((d) => d.mounts.length > 8), 'covers a hull with more than 8 sockets');
   const g = sanitizeGarage({ designs: all, deck: all.slice(0, 9).map((d) => d.id) });
   assert.equal(g.designs.length, all.length);

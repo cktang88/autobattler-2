@@ -4,7 +4,8 @@
 import { TUG, validateRoster } from '../shared/tug.ts';
 import { DECK_SIZE, MAX_BLOCKS, validateDeck } from '../shared/match.ts';
 import { CHASSIS } from '../shared/parts.ts';
-import { MAX_LEVEL, validateDesign } from '../shared/stats.ts';
+import { frameErrors } from '../shared/frames.ts';
+import { MAX_LEVEL } from '../shared/stats.ts';
 import { STANCES, START_DELAYS, TARGET_PRIORITIES } from '../shared/types.ts';
 import type { DeployAction, Design, Placement, UnitBehavior, UnitConfig } from '../shared/types.ts';
 
@@ -81,7 +82,7 @@ export function sanitizeDeck(raw: unknown): Design[] {
     return design;
   });
   for (const d of deck) {
-    const errs = validateDesign(d);
+    const errs = frameErrors(d);
     if (errs.length) bad(`${d.name || d.id}: ${errs.join(', ')}`);
   }
   const errs = validateDeck(deck);
@@ -118,7 +119,7 @@ export function sanitizeGarage(raw: unknown): { designs: Design[]; deck: string[
     if (seen.has(design.id)) return;
     seen.add(design.id);
     let ok = false;
-    try { ok = validateDesign(design).length === 0; } catch { ok = false; }
+    try { ok = frameErrors(design).length === 0; } catch { ok = false; }
     if (ok) designs.push(design);
   });
   const deckRaw = g.deck ?? [];

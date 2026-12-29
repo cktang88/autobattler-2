@@ -12,7 +12,8 @@ import { DT, TICK_RATE } from './sim/types.ts';
 import { DEPLOY_D, FIELD_H, FIELD_W, MAX_SPACING, STANDARD_FIELD, blockDims, normSpacing, setField, squadOffsets, type FieldSize } from './grid.ts';
 import { MODULE_BY_ID } from './parts.ts';
 import { hullK } from './mountgeo.ts';
-import { computeStats, validateDesign, weaponDps } from './stats.ts';
+import { frameErrors } from './frames.ts';
+import { computeStats, weaponDps } from './stats.ts';
 import type { Design, ModuleDef, Side, Size } from './types.ts';
 
 export const TUG = {
@@ -129,7 +130,7 @@ export function validateRoster(r: Design[]): string[] {
   for (const d of r) {
     if (ids.has(d.id)) errs.push(`Duplicate design ${d.id}`);
     ids.add(d.id);
-    const e = validateDesign(d);
+    const e = frameErrors(d);
     if (e.length) errs.push(`${d.name}: ${e.join(', ')}`);
   }
   return errs;

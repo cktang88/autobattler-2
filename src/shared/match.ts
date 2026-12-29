@@ -13,6 +13,7 @@
 // Units persist between rounds (killed units come back at full hp next round at their placement).
 // No Math.random / Date: callers pass `now` for timestamps.
 
+import { frameErrors } from './frames.ts';
 import { AIR_LASER_CAL, ARMOR_PRICE, GIANT_JET_CAL, LONG_REACH, HOVER_BRAWL, SIZE_K, SMALL_AIR_CAL, analyticStats, clearPriceCache, computeStats, dropExtraWeapons, replaceRetiredModules, levelMult, MAX_LEVEL, MOBILITY_CAL, MODULE_CAL, roundPrice, statsWithSquad, validateDesign } from './stats.ts';
 import type { BlockShape } from './grid.ts';
 import { DEPLOY_D, DEPLOY_W, MAX_SPACING, blockInZone, blocksOverlap, hasSpacing, normSpacing, squadLayout } from './grid.ts';
@@ -545,7 +546,7 @@ export function validateDeck(deck: Design[]): string[] {
   if (deck.length > DECK_SIZE) errs.push(`Deck can hold at most ${DECK_SIZE} designs`);
   const ids = new Set<string>();
   for (const d of deck) {
-    const de = validateDesign(d);
+    const de = frameErrors(d);
     const label = d && typeof d === 'object' && typeof d.name === 'string' ? d.name : '?';
     for (const e of de) errs.push(`${label}: ${e}`);
     if (d && typeof d === 'object' && d.behavior !== undefined) {

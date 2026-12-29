@@ -3,7 +3,8 @@
 
 import { DECK_SIZE } from '../shared/match.ts';
 import { STARTER_DESIGNS } from '../shared/starters.ts';
-import { MAX_LOAD, computeStats, dropExtraWeapons, replaceRetiredModules, slotError, validateDesign } from '../shared/stats.ts';
+import { frameErrors, refitFrame } from '../shared/frames.ts';
+import { MAX_LOAD, computeStats, dropExtraWeapons, replaceRetiredModules, slotError } from '../shared/stats.ts';
 import { CHASSIS_BY_ID, MOBILITY_BY_ID, MODULE_BY_ID, pairingError } from '../shared/parts.ts';
 import type { Design } from '../shared/types.ts';
 import { loadDeckIds, loadDesigns, saveDeckIds, saveDesigns } from './storage.ts';
@@ -22,7 +23,7 @@ function sane(d: unknown): d is Design {
   if (typeof x.id !== 'string' || typeof x.name !== 'string' || typeof x.chassis !== 'string' || typeof x.mobility !== 'string') return false;
   if (!Array.isArray(x.mounts) || !x.mounts.every((m) => m === null || typeof m === 'string')) return false;
   try {
-    return validateDesign(x).length === 0;
+    return frameErrors(x).length === 0;
   } catch {
     return false;
   }
@@ -62,6 +63,7 @@ export function repairDesign(raw: unknown): Design | null {
   };
   replaceRetiredModules(d); // retired parts (rules 7: Autoloader, Gyro) swap for their replacement
   dropExtraWeapons(d); // over the hull's weapon cap (rules 7): the weakest extra weapons go back to stores
+  if (d.mounts.some(Boolean)) Object.assign(d, refitFrame(d));
   const overloaded = () => { try { return computeStats(d).load > MAX_LOAD; } catch { return false; } };
   while (overloaded()) {
     let k = -1;
