@@ -48,10 +48,13 @@ const scarFragment = /* glsl */ `
     float slope = dot(dir, sun.xz) * (2.0 * smoothstep(0.41, 0.53, d) - 1.0);
     float cover = (0.88 * floorK + lip * 0.47 + ash * 0.49) * (1.0 - smoothstep(0.76, 1.0, r));
     if (cover < 0.004) discard;
-    vec3 albedo = mix(tint * 0.081 + vec3(0.017, 0.012, 0.008), tint * 0.42, lip);
-    albedo *= max(0.1, 0.71 + grit + 0.37 * rough + slope * 1.2);
-    float cinders = smoothstep(0.12, 0.34, grit + rough * 0.6) * exp(-age * 1.37);
-    albedo += vec3(2.1, 0.32, 0.024) * cinders * floorK;
+    vec3 albedo = mix(tint * 0.081 + vec3(0.017, 0.012, 0.008), tint * 0.24, lip);
+    albedo *= max(0.1, 0.71 + grit + 0.37 * rough + slope * 0.94);
+    // Craters retain heat near the broken lip as the centre cools.
+    float pockets = smoothstep(0.14, 0.36, grit + rough * 0.59 + spokes * 0.33);
+    float pulse = 0.86 + 0.14 * sin(age * 8.1 + spokes * 18.0 + seed);
+    float hot = exp(-age * 0.94) * floorK + exp(-age * 0.43) * lip * pulse;
+    albedo += vec3(2.8, 0.19, 0.009) * pockets * hot;
     gl_FragColor = vec4(albedo, min(0.81, cover) * opacity);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
@@ -81,8 +84,8 @@ const plumeVertex = /* glsl */ `
     view.xy += span * radius;
     float height = center.y + radius * (viewMatrix[1][0] * span.x + viewMatrix[1][1] * span.y);
     float fade = smoothstep(0.0, 0.14, age) * (1.0 - smoothstep(0.21, 1.0, age));
-    opacity = fade * smoothstep(0.0, 0.29 * radius, height) * mix(0.18, 0.35, soot);
-    tint = mix(soil * 0.72 + vec3(0.18), vec3(0.074, 0.067, 0.058), soot);
+    opacity = fade * smoothstep(0.0, 0.29 * radius, height) * mix(0.18, 0.49, soot);
+    tint = mix(soil * 0.72 + vec3(0.18), vec3(0.047, 0.042, 0.038), soot);
     gl_Position = projectionMatrix * view;
   }
 `;
@@ -100,7 +103,9 @@ const plumeFragment = /* glsl */ `
     vec3 sunV = mat3(viewMatrix) * sun;
     float light = max(0.0, dot(sunV.xy, p) + 0.47 + detail * 0.37);
     vec3 rgb = tint * (0.72 + light * 0.78 - coverage * 0.39);
-    rgb += vec3(0.22, 0.074, 0.015) * soot * (1.0 - smoothstep(0.02, 0.22, age));
+    // Backscatter from the fire below fades as the cap climbs away.
+    float backlight = (1.0 - smoothstep(0.0, 0.36, age)) * clamp(0.58 - p.y + detail * 0.4, 0.0, 1.0);
+    rgb += vec3(0.39, 0.077, 0.009) * soot * backlight;
     gl_FragColor = vec4(rgb, a);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>

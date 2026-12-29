@@ -655,7 +655,7 @@ export class FieldView3D implements BattleView {
     this.cam.setFitPadY(ready ? BAKED_FIT_PAD : 0);
     this.setSun(ready && map.baked ? map.baked.sun : DEFAULT_SUN);
     // atmospheric haze: distance fog toward a light sky-tinted version of the map's void colour (also the background)
-    const haze = new THREE.Color({ basin: '#e2baa0', steppe: '#aac8e1', plains: '#abc4c2', bastion: '#abc6da' }[map.id]);
+    const haze = new THREE.Color({ basin: '#e2baa0', steppe: '#aac8e1', plains: '#abc4c2', bastion: '#7994ad' }[map.id]);
     this.scene.background = haze;
     // Keep shaded armour readable in the lee of the key. Cold overcast
     // snow reflects more skylight than the exposed industrial deck.
@@ -663,6 +663,11 @@ export class FieldView3D implements BattleView {
     if (!ready && !baked) {
       this.sun.color.set({ basin: '#ffdbad', plains: '#ffe6be', steppe: '#eef6ff', bastion: '#ffe6c8' }[map.id]);
       this.sun.intensity = map.id === 'steppe' ? 3.15 : 4.05;
+    }
+    if (map.id==='bastion') {
+      this.sun.color.set('#ffdeb2');
+      this.sun.intensity=4.25;
+      this.scene.environmentIntensity=.43;
     }
     if (this.scene.fog) (this.scene.fog as THREE.Fog).color.copy(haze);
     const wind = { bastion: [.78, .21], plains: [-.45, .25], basin: [.95, -.3], steppe: [-1.1, -.18] }[map.id];
@@ -873,8 +878,8 @@ export class FieldView3D implements BattleView {
     if (fog) {
       const D = this.cssH / (2 * k * Math.tan((FOV * Math.PI) / 360));
       const close = this.battle && this.tiltOn ? clamp((k / c.minK - 2) / 6, 0, 1) : 0;
-      fog.near = D * .85;
-      fog.far = lerp(D * 3.2, D + 114, close);
+      fog.near = D * .83;
+      fog.far = lerp(D * 2.72, D + 93, close);
     }
     const hw = this.cssW / (2 * k), hh = this.cssH / (2 * k * this.ayNow);
     this.shake.setView(t.x, t.y, Math.hypot(hw, hh), k / c.minK);
@@ -1714,6 +1719,7 @@ export class FieldView3D implements BattleView {
       const bx = (b: number) => X - dx * b, by = (b: number) => H - dy * b, bz = (b: number) => Z - dz * b;
       // streaks never reach back behind the barrel the round left
       const flown = Math.hypot(X - rec.sx, Z - rec.sz) + 0.05;
+      proj.side = p.kind === 'bullet' || p.kind === 'shell' ? rec.team : undefined;
       const tracer = (len: number, w: number, r: number, g: number, b: number) => { len = Math.min(len, flown); proj.streak(bx(len), by(len), bz(len), X, H, Z, w, r, g, b); };
       /** a calibre-sized round: a short soft streak `len` long behind the head, half-width w, colour as given */
       const roundT = (len: number, w: number, r: number, g: number, b: number) => { len = Math.min(len, flown); proj.round(bx(len), by(len), bz(len), X, H, Z, w, r, g, b); };

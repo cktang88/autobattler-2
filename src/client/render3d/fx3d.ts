@@ -24,6 +24,10 @@ const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 /** 3-stop colour ramp (rgba x 3) at particle age 0, 0.35, 1. rgb > 1 is HDR (blooms). */
 export type Ramp = readonly number[];
 export const RAMPS = {
+  // Broad, strongly coloured spill surrounding the much smaller incandescent cores.
+  blastSpill: [2.6, .28, .024, .94, 1.54, .093, .008, .69, .44, .018, .002, 0],
+  ionSpill: [.035, .42, 2.7, .98, .025, .15, 1.72, .76, .06, .01, .65, 0],
+  violetSpill: [.86, .055, 2.3, .98, .39, .04, 1.74, .72, .19, .01, .62, 0],
   fire: [3.8, 2.7, 1.1, 0.9, 2.7, 1.1, 0.16, 0.8, 0.5, 0.12, 0.02, 0],
   flame: [3.6, 2.3, 0.6, 0.95, 2.7, 0.95, 0.12, 0.8, 0.45, 0.08, 0.02, 0],
   plasma: [2.8, 1.6, 3.2, 1, 1.6, 0.5, 2.4, 0.85, 0.2, 0.05, 0.4, 0],
@@ -240,7 +244,13 @@ class Particles {
               tile = 5.0; // streak sprite
             }
           }
-          if (tile > 7.5) {
+          if (tile > 8.5) {
+            // Keep a visible scattering radius at overview zoom. Attenuate
+            // subpixel sources so small-arms volleys stay below saturation.
+            float diameter = max(iSR.x, min(iSR.x * 2.2, uPxK * dist * 18.0));
+            vGain = iSR.x / max(0.001, diameter);
+            q = position.xy * diameter;
+          } else if (tile > 7.5) {
             // Resolve buoyancy in the camera plane. At steep camera pitches
             // the same flame is seen end-on, close to a round pocket of gas.
             vec2 drift = (viewMatrix * vec4(iVel, 0.0)).xy;
@@ -303,7 +313,13 @@ class Particles {
         }
         void main() {
           vec3 rgb = vCol.rgb; float a;
-          if (vTile > 7.5) {
+          if (vTile > 8.5) {
+            // Lens scattering with a tight inner glow and soft inverse-square skirt.
+            vec2 p = vUv * 2.0 - 1.0;
+            float r2 = dot(p, p);
+            float edge = max(0.0, 1.0 - r2);
+            a = vCol.a * vGain * edge * edge / (1.0 + 11.0 * r2);
+          } else if (vTile > 7.5) {
             // Fuel carried up through a twisting shear layer. Erode the
             // edges first, leaving separated ribbons at the cooling tip.
             vec2 q = vec2(vUv.x * 2.0 - 1.0, vUv.y);
@@ -785,16 +801,16 @@ class Ribbons {
           float w = iA.w;
           // Preserve the incandescent nose at B. At tactical distances a
           // calibre-length slug vanishes between samples. Stretch just the
-          // copper tail, bounded by the round's size and five screen pixels.
+          // tail at field zoom, preserving the original flight direction.
           float pixel = uPxK * length(cameraPosition - B);
           if (iB.w > 0.5) {
-            float extra = clamp(5.0 * pixel - len, 0.0, min(0.64, len * 2.1));
+            float extra = clamp(13.0 * pixel - len, 0.0, min(1.18, len * 2.6));
             A -= d * extra;
             len += extra;
           }
           vec3 P = mix(A, B, position.x);
           float dist = length(cameraPosition - P);
-          float wMin = uPxK * dist * (iB.w > 0.5 ? 1.62 : 1.3);
+          float wMin = uPxK * dist * (iB.w > 0.5 ? 2.42 : 2.85);
           float we = max(w, wMin);
           vec3 side = normalize(cross(d, cameraPosition - P) + vec3(1e-5, 0.0, 0.0));
           // caps: stretch the quad past both ends by the width
@@ -803,7 +819,7 @@ class Ribbons {
           vAlong = position.x * len + ext; vLen = len; vW = we;
           vV = position.y;
           float coverage = min(1.0, w / we);
-          vCol = vec4(iC.rgb * (iB.w > 0.5 ? sqrt(coverage) : coverage), 1.0);
+          vCol = vec4(iC.rgb * (iB.w > 0.5 ? sqrt(coverage) : mix(coverage, sqrt(coverage), 0.72)), 1.0);
           vHead = iB.w; vCore = iC.w;
           gl_Position = projectionMatrix * modelViewMatrix * vec4(P, 1.0);
         }`,
@@ -833,27 +849,23 @@ class Ribbons {
             gl_FragColor = vec4(gas * cap * smoothstep(0.0, 0.86, x), 1.0);
             return;
           }
-          // Tracer: short incandescent tip, narrowing copper-coloured wake.
+          // Tracer: short incandescent tip, narrowing coloured wake.
           // Continuous beams keep a uniform inner filament.
-          float tip = exp(-pow((1.0 - x) * 9.0, 2.0));
+          float tip = exp(-pow((1.0 - x) * 10.0, 2.0));
           float k = mix(1.0, 0.12 + 0.88 * x + 0.59 * tip, vHead);
           if (vHead > 0.5) {
             // The head burns white against a coloured wake. Avoid a white
             // line across the whole trajectory during massed volleys.
-            vec3 copper = vec3(1.0, 0.38, 0.085);
-            vec3 ion = vec3(0.39, 0.69, 1.0);
-            vec3 tint = mix(copper, ion, step(vCol.r, vCol.b));
-            vec3 tail = vCol.rgb * mix(tint, vec3(1.0), x * x * x);
-            float bright = max(tail.r, max(tail.g, tail.b));
-            float wake = exp(-v2 * (5.6 - 2.4 * x));
-            vec3 incandescence = mix(tail, vec3(bright), 0.045 + 0.87 * tip);
-            vec3 shot = incandescence * core * 1.64 + tail * wake * 0.65;
+            float bright = max(vCol.r, max(vCol.g, vCol.b));
+            vec3 wake = vCol.rgb * exp(-v2 * (5.8 - 3.0 * x));
+            vec3 slug = mix(vCol.rgb, vec3(bright), 0.016 + 0.83 * tip);
+            vec3 shot = slug * core * 1.26 + wake * 0.82;
             gl_FragColor = vec4(shot * cap * k, 1.0);
             return;
           }
 
-          vec3 c = vCol.rgb * glow + mix(vCol.rgb, vec3(max(vCol.r, max(vCol.g, vCol.b))), 0.55) * core * 1.4;
-          vec3 filament = mix(vCol.rgb, vec3(max(vCol.r, max(vCol.g, vCol.b))), 0.76);
+          vec3 c = vCol.rgb * glow + mix(vCol.rgb, vec3(max(vCol.r, max(vCol.g, vCol.b))), 0.19) * core * 1.4;
+          vec3 filament = mix(vCol.rgb, vec3(max(vCol.r, max(vCol.g, vCol.b))), 0.62);
           c += filament * exp(-v2 * 95.0) * 0.36;
           if (vHead == 0.0 && vLen > 1.3) {
             // Sliding hot packets on long continuous beams, filtered at field zoom.
@@ -1247,6 +1259,9 @@ function orbMaterial(uTime: { value: number }): THREE.ShaderMaterial {
 
 export class ProjLayer {
   readonly group = new THREE.Group();
+  /** Mark conventional ammunition by side. Energy weapons carry their own spectra. */
+  side: 0 | 1 | undefined;
+  hdr = 1;
   private streaks = new Ribbons(2400, 9);
   private bodies: THREE.InstancedMesh;
   private nb = 0;
@@ -1272,7 +1287,7 @@ export class ProjLayer {
     this.orbs.frustumCulled = false; this.orbs.count = 0; this.orbs.renderOrder = 8;
     this.group.add(this.bodies, this.shells.ogive.mesh, this.shells.bomb.mesh, this.shells.rocket.mesh, this.orbs, this.streaks.mesh);
   }
-  begin(time?: number): void { this.streaks.begin(time); this.nb = 0; this.no = 0; if (time !== undefined) this.uTime.value = time; }
+  begin(time?: number): void { this.streaks.begin(time); this.side = undefined; this.nb = 0; this.no = 0; if (time !== undefined) this.uTime.value = time; }
   /** bright streak (tracer round / energy bolt) from tail to head */
   streak(ax: number, ay: number, az: number, bx: number, by: number, bz: number, w: number, r: number, g: number, b: number): void {
     // one soft ribbon: a white-hot core in a coloured glow, brightest at the head
@@ -1285,7 +1300,14 @@ export class ProjLayer {
   /** calibre-sized round (bullet / shell tracer) from tail to head: half-width w as given (no widening), white-hot
    *  core in a glow of the given (linear, may exceed 1) colour, brightest at the head */
   round(ax: number, ay: number, az: number, bx: number, by: number, bz: number, w: number, r: number, g: number, b: number): void {
-    this.streaks.seg(ax, ay, az, bx, by, bz, w, 2 * r, 2 * g, 2 * b, 1, 1.4);
+    if (this.side !== undefined && r > g && g > b) {
+      // Keep the source luminosity and calibre. A narrow white tip carries
+      // direction while the tail retains colour even under filmic tonemapping.
+      if (this.side === 0) { b = r * 1.28; g *= 0.53; r *= 0.025; }
+      else { g *= 0.12; b *= 0.073; }
+    }
+    const gain = 2 * this.hdr;
+    this.streaks.seg(ax, ay, az, bx, by, bz, w, gain * r, gain * g, gain * b, 1, 1.4);
   }
   /** basis for a round centred at c pointing along d (len along it, diameter dia), rolled `roll` rad about its axis */
   private basis(cx: number, cy: number, cz: number, dx: number, dy: number, dz: number, len: number, dia: number, roll: number): THREE.Matrix4 {
@@ -1455,7 +1477,8 @@ export class Fx3D {
   trauma = 0;
   flashA = 0;
   /** multiplies HDR brightness of flashes (flashScale accessibility) 0.35..1 */
-  hdr = 1;
+  get hdr(): number { return this.proj.hdr; }
+  set hdr(value: number) { this.proj.hdr = value; }
   /** budget scale 0.3..1 (the view lowers it when the frame rate sags) */
   lod = 1;
   private lights = new FlashLights();
@@ -1474,6 +1497,7 @@ export class Fx3D {
   private wake = new BattleResidue(false, this.noise, fxView.uSun.value, 640);
   scorchLife = Infinity;
   private beams = new Ribbons(4000, 10);
+  private readonly beamSpill = [0, 0, 0, 1, 0, 0, 0, .53, 0, 0, 0, 0];
   private rails = new RailBeams();
   /** camera position (set by the view each frame) so rail beams can face it */
   readonly eye = new THREE.Vector3(0, 100, 0);
@@ -1607,6 +1631,16 @@ export class Fx3D {
     this.add.emit(x, y, z, 0, 0, 0, life, size, size * 1.25, 0, 0, 0, tex, ramp, this.hdr);
   }
 
+  /** Local scattering uses the additive particle batch and the ground light
+   * pool. Only the strongest two sources need real-time point lighting. */
+  private spill(x: number, y: number, z: number, size: number, life: number, ramp: Ramp, strength: number): void {
+    if (!(strength > 0)) return;
+    this.add.emit(x, y + 0.08, z, 0, 0, 0, life, size * 0.84, size, 0, 0, 0, 9, ramp, strength);
+    if (y > size * 0.72 || size < 1.4) return;
+    const energy = strength * 0.47 * (1 - y / size);
+    this.pools.add(x, z, 0.048, size * 0.88, size * 1.35, life, ramp[0] * energy, ramp[1] * energy, ramp[2] * energy);
+  }
+
   /* ----------------------------------------------------------------------------------------------- shooting */
 
   /** A smoke / dust puff from a blast, hit or gun, toned well down: only some are kept, and those are smaller and
@@ -1701,13 +1735,13 @@ export class Fx3D {
         const phase = x * 2.24 + y * 3.46 + z * 1.81 - this.time * 3.9;
         const swirl = Math.sin(phase), cross = Math.cos(phase);
         const radius = Math.max(2.3 * spacing, size * (heavy ? 0.51 : guided ? 0.31 : 0.38));
-        const life = (heavy ? 1.32 : guided ? 0.93 : 0.85) * (1 + swirl * 0.19);
+        const life = (heavy ? 1.75 : guided ? 1.19 : 1.04) * (1 + swirl * 0.19);
         this.alpha.emit(x, y, z, this.windX * 0.62 + cross * radius * 0.52, 0.07 + swirl * radius * 0.3,
           this.windZ * 0.62 - swirl * radius * 0.49, life, radius * 0.82, radius * (1.55 + 0.2 * cross),
           cross * 0.66, 0.58, 0.086, pf, hot ? RAMPS.smoke : RAMPS.exhaustSmoke);
         if (guided || heavy) {
-          if (heavy || Math.random() < 0.42) this.add.emit(x, y, z, 0, 0, 0, heavy ? 0.11 : 0.07,
-            size * (heavy ? 0.35 : 0.2), size * 0.046, 0, 0, 0, 0, RAMPS.jet, this.hdr * 0.91);
+          if (heavy || Math.random() < 0.42) this.add.emit(x, y, z, 0, 0, 0, heavy ? 0.22 : 0.145,
+            Math.max(spacing * 3, size * (heavy ? 0.68 : 0.49)), size * 0.13, 0, 0, 0, 9, RAMPS.ionSpill, this.hdr * 0.86);
         } else if (hot || Math.random() < 0.57) {
           this.fire.emit(x, y, z, cross * 0.25, 0.12, swirl * 0.25, hot ? 0.28 : 0.15,
             size * 0.29, size * 0.088, swirl * 2, 1, 0, pf, hot ? RAMPS.ember : RAMPS.exhaust, this.hdr);
@@ -1747,6 +1781,12 @@ export class Fx3D {
   /* ------------------------------------------------------------------------------------------ beams / bolts */
 
   beam(ax: number, ay: number, az: number, bx: number, by: number, bz: number, color: THREE.Color, w: number, life = 0.12, wob = 0, grow = 0, core = 1.8): void {
+    const spill = this.beamSpill;
+    spill[0] = spill[4] = color.r;
+    spill[1] = spill[5] = color.g;
+    spill[2] = spill[6] = color.b;
+    this.spill(ax, ay, az, 0.88 + 11 * w, life, spill, this.hdr * 0.74);
+    this.spill(bx, by, bz, 1.4 + 16 * w, life * 1.42, spill, this.hdr * 1.24);
     this.lights.pulse(this.eye, bx, by + 0.18, bz, 1.4 + 7 * w, life, color, this.hdr);
     this.bolts.push({ kind: 'beam', ax, ay, az, bx, by, bz, r: color.r, g: color.g, b: color.b, w, life, max: life, seed: 0, roll: -1, pts: [], wob, grow, core });
     if (this.bolts.length > 600) this.bolts.shift();
@@ -1785,8 +1825,9 @@ export class Fx3D {
     this.fire.emit(px + vx * 0.1, py + s * 0.45, pz + vz * 0.1, vx * 1.3, vy * 1.4, vz * 1.3, R(0.22, 0.38), s * 0.6, s * 0.12, R(-1, 1), 1.6, 1.5, 8, RAMPS.flame, this.hdr);
     this.fire.emit(px + vx * 0.2, py + s * 0.8, pz + vz * 0.2, vx * 1.5, vy * 1.8, vz * 1.5, R(0.15, 0.25), s * 0.35, s * 0.08, 0, 1.6, 1.5, pf, RAMPS.flame, this.hdr);
     if (Math.random() < 0.45) this.add.emit(px, py + 0.05, pz, 0, R(0.6, 1.2), 0, R(0.12, 0.22), s * 0.6, s * 0.2, 0, 1, 0, 0, RAMPS.flash, this.hdr * 0.7);
-    // a thin dark trail rising off the flame (narrow, fading fast), not a cloud
-    if (Math.random() < 0.45) this.alpha.emit(px, py + 0.3 + s, pz, R(-0.08, 0.08) + this.windX * 0.7, R(1.0, 1.6), R(-0.08, 0.08) + this.windZ * 0.7, R(0.8, 1.4), s * 0.3, s * 1.0, R(-1, 1), 0.6, 0.15, pf, RAMPS.blackSmoke);
+    this.spill(px, py + s * 0.43, pz, s * 3.7, 0.45, RAMPS.blastSpill, this.hdr * 0.41);
+    // Oil smoke drifts above each flame.
+    if (Math.random() < 0.45) this.alpha.emit(px, py + 0.3 + s, pz, R(-0.08, 0.08) + this.windX * 0.7, R(1.0, 1.6), R(-0.08, 0.08) + this.windZ * 0.7, R(1.2, 2.1), s * 0.41, s * 1.6, R(-1, 1), 0.6, 0.15, pf, RAMPS.blackSmoke);
     if (Math.random() < 0.12) this.add.emit(px, py + 0.2, pz, R(-0.6, 0.6), R(1.2, 2.8), R(-0.6, 0.6), R(0.5, 1), 0.04, 0.02, 0, 0.6, 0.6, 3, RAMPS.ember, this.hdr);
   }
 
@@ -1841,6 +1882,7 @@ export class Fx3D {
    *  ~0.25 (light gun) .. 1.3 (titan gun)). k: spin-up fraction for rotary guns. */
   muzzleFx(x: number, y: number, z: number, dx: number, dz: number, s: number, kind: MuzzleKind, k = 1): void {
     const cool = kind === 'gauss' || kind === 'sniper';
+    this.spill(x, y, z, 0.85 + s * 2.4, 0.14 + s * 0.08, cool ? RAMPS.ionSpill : RAMPS.blastSpill, this.hdr * k * 0.48);
     this.lights.pulse(this.eye, x, y, z, 1.1 + s * 3.8, 0.085 + s * 0.055, cool ? 0x80dfff : 0xffaf61, this.hdr * k);
     const l = Math.hypot(dx, dz) || 1, nx = dx / l, nz = dz / l, h = this.hdr;
     const px = -nz, pz = nx; // side
@@ -2003,6 +2045,7 @@ export class Fx3D {
     const l = Math.hypot(dx, dz) || 1, nx = dx / l, nz = dz / l, h = this.hdr;
     this.add.emit(x, y, z, 0, 0, 0, 0.09, 0.3 + s * 0.9, 0.12, 0, 0, 0, 0, RAMPS.flash, h * 1.2);
     const rail = ramp === RAMPS.gauss;
+    this.spill(x, y, z, 1.15 + 2.8 * s, 0.22, rail ? RAMPS.ionSpill : RAMPS.blastSpill, h * 0.69);
     this.tongue(x, y, z, nx, 0, nz, (rail ? 2.1 : 1.35) * (0.46 + s), 10, 0.075, rail ? RAMPS.railFlash : RAMPS.jet, h);
     // Faster splinters follow the bore, cooler fragments peel off at the rim.
     const n = this.lodN(4 + Math.round(s * 6));
@@ -2250,6 +2293,8 @@ export class Fx3D {
    *  out of the rails), a thick corkscrew of ionised air along the path, and a heavy impact burst. Bigger guns kick
    *  the camera. */
   railShot(ax: number, ay: number, az: number, bx: number, by: number, bz: number, s: number, mega = false): void {
+    this.spill(ax, ay, az, 1.8 + 3 * s, 0.31, RAMPS.ionSpill, this.hdr);
+    this.spill(bx, by, bz, 2.2 + 4 * s, 0.39, RAMPS.ionSpill, this.hdr);
     this.lights.pulse(this.eye, ax, ay, az, 3 + 3 * s, 0.24, 0x66caff, this.hdr);
     this.lights.pulse(this.eye, bx, by + 0.32, bz, 4 + 3 * s, 0.32, 0x80dcff, this.hdr);
     const h = this.hdr, k = mega ? 2.4 : 1;
@@ -2410,6 +2455,7 @@ export class Fx3D {
     const l = Math.hypot(dx, dz) || 1, nx = dx / l, nz = dz / l, h = this.hdr;
     const kq = 1 / (1 + this.heat.at(x, z) * 0.3);
     this.heat.add(x, z, 0.4 + w * 0.3);
+    this.spill(x, y, z, 1.7 + 3.1 * w, 0.3, kind === 'plasma' ? RAMPS.violetSpill : kind === 'emp' ? RAMPS.ionSpill : RAMPS.blastSpill, h * kq);
     if (kind === 'plasma' || kind === 'emp') {
       const rp = kind === 'plasma' ? RAMPS.plasma : RAMPS.emp;
       this.add.emit(x, y, z, 0, 0, 0, 0.1, 0.5 + 1.3 * w, 0.3, 0, 0, 0, 4, rp, h * kq);
@@ -2494,6 +2540,8 @@ export class Fx3D {
     const green = (style === 'fire' ? 0.39 : style === 'emp' ? 0.68 : 0.28) * h;
     const blue = (style === 'fire' ? 0.09 : 1) * h;
     this.add.emit(x, cy, z, 0, 0, 0, 0.11, r * 2, r * 0.67, 0, 0, 0, 4, style === 'fire' ? RAMPS.flash : fire, h);
+    this.spill(x, cy, z, Math.min(11, 1.4 + 4.4 * r), 0.42 + r * 0.06,
+      style === 'fire' ? RAMPS.blastSpill : style === 'emp' ? RAMPS.ionSpill : RAMPS.violetSpill, h * q * 0.82);
     // The pressure front outruns the rising flame and leaves a hot pocket inside the smoke.
     this.add.emit(x, cy, z, 0, r * 1.5, 0, 0.19, r * 1.24, r * 0.34, 0, 2, 0, 0,
       style === 'fire' ? RAMPS.jet : fire, h * 1.15);
