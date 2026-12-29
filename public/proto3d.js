@@ -40859,6 +40859,7 @@ function cast(source, team, far) {
   const p = [], n = [], c = [], uv = [], idx = [];
   const edges = [];
   let drive;
+  const deck = new Color(team ? 12217416 : 4557244);
   const plates = [];
   const v = new Vector3(), normal = new Matrix3(), color = new Color();
   source.updateMatrixWorld(true);
@@ -40874,7 +40875,7 @@ function cast(source, team, far) {
     }
     const [rough, metal] = finishes[o.name] ?? finishes.steel;
     const tag = o.name;
-    const tint = tag === "team" ? team ? 12869935 : 2188937 : tag === "armor" ? team ? surfaces.armor : 6583682 : tag === "light" ? team ? 16751441 : 7724799 : surfaces[tag] ?? surfaces.steel;
+    const tint = tag === "team" ? far ? team ? 16745534 : 4437749 : team ? 12869935 : 2188937 : tag === "armor" ? team ? surfaces.armor : 6583682 : tag === "light" ? team ? 16751441 : 7724799 : surfaces[tag] ?? surfaces.steel;
     color.set(tint);
     normal.getNormalMatrix(o.matrixWorld);
     for (let i = 0; i < position.count; i++) {
@@ -40883,7 +40884,14 @@ function cast(source, team, far) {
       v.fromBufferAttribute(norm2, i).applyNormalMatrix(normal);
       n.push(v.x, v.y, v.z);
       const shade = 0.904 + 0.096 * v.y;
-      c.push(color.r * shade, color.g * shade, color.b * shade);
+      if (far && tag === "armor" && v.y > 0.1) {
+        const k = Math.min(0.87, (v.y - 0.1) * 1.1);
+        c.push(
+          (color.r + (deck.r - color.r) * k) * shade,
+          (color.g + (deck.g - color.g) * k) * shade,
+          (color.b + (deck.b - color.b) * k) * shade
+        );
+      } else c.push(color.r * shade, color.g * shade, color.b * shade);
       uv.push(rough, metal);
     }
     const index = o.geometry.index;
@@ -51288,7 +51296,7 @@ function buildGun2(kind, seed, far, chassis = "", flank2 = 1) {
           const x = 0.32 + j * 0.043;
           plate("trim", x, x + 0.029, -0.144 + j * 8e-3, 0, 0.036, 0.032, 0.49, -0.63);
         }
-        const cant = new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), flank2 * 0.815);
+        const cant = new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), -flank2 * 0.73);
         for (const part of recoil.children.slice(start)) {
           part.position.applyQuaternion(cant);
           part.quaternion.premultiply(cant);
@@ -51979,6 +51987,45 @@ function buildGun2(kind, seed, far, chassis = "", flank2 = 1) {
           for (const x of [0.157, 0.303]) plate("steel", x, x + 0.025, 0.086, out2 * 1.17, 0.048, 0.037, 0.74, -0.11);
           if (side === flank2) sight2(0.315, 0.126, out2);
         }
+      }
+    }
+    if (id === "flak" || id === "heavyflak") {
+      const wide = id === "heavyflak";
+      const z = wide ? 0.219 : 0.176;
+      plate("steel", -0.198, 0.047, 0.148, 0, 0.079, z * 2, 0.87, -0.21);
+      for (const side of sides4) {
+        const end = wide ? 0.186 : 0.113;
+        plate("steel", -0.213, end, 0.118, z * side, 0.139, 0.091, 0.74, -0.36);
+        plate("armor", -0.19, -8e-3, 0.158, z * side, 0.12, 0.109, 0.94, -0.19);
+        tube2("steel", -0.041, end + 0.021, 0.153, z * side, 0.044, 0.053);
+        tube2("glass", end + 0.019, end + 0.027, 0.153, z * side, 0.042, 0.037);
+        if (!far) tube2("trim", end - 0.013, end + 5e-3, 0.153, z * side, 0.056);
+      }
+    } else if (id === "grenade") {
+      const z = 0.176 * flank2;
+      tube2("steel", -0.164, -0.058, 0.031, z, 0.149, 0.149, far ? 10 : 24).rotation.y = Math.PI / 2;
+      tube2("armor", -0.146, -0.076, 0.031, z * 1.29, 0.121, 0.121, far ? 10 : 24).rotation.y = Math.PI / 2;
+      tube2("steel", -0.129, -0.093, 0.031, z * 1.49, 0.067).rotation.y = Math.PI / 2;
+      if (!far) for (let i = 0; i < 7; i++) {
+        const a = Math.PI * i / 6;
+        const x = -0.111 + 0.12 * Math.cos(a);
+        tube2("steel", x - 0.038, x + 0.038, 0.031 + 0.12 * Math.sin(a), z * 1.25, 0.013, 0.013, 8).rotation.y = Math.PI / 2;
+      }
+    } else if (id === "siege240") {
+      for (const side of sides4) {
+        const z = 0.151 * side;
+        plate("steel", -0.083, 0.373, 0.043, z, 0.153, 0.124, 0.79, -0.33);
+        tube2("steel", -0.03, 0.417, 0.075, z, 0.081, 0.063);
+        tube2("armor", 0.027, 0.316, 0.075, z, 0.088, 0.074);
+        tube2("recess", 0.39, 0.424, 0.075, z, 0.069);
+        parent = recoil;
+        tube2("trim", 0.295, 0.608, 0.075, z, 0.029);
+        plate("steel", 0.562, 0.623, 0.042, z * 0.68, 0.119, 0.152, 0.86, -0.37);
+        if (!far) {
+          tube2("steel", 0.53, 0.606, 0.075, z, 0.042);
+          plate("armor", 0.544, 0.614, 0.092, z * 0.69, 0.052, 0.134, 0.87, -0.18);
+        }
+        parent = gun;
       }
     }
     if (id === "sniper" || id === "flak" || id === "ac40") {
