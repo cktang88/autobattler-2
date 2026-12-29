@@ -49116,7 +49116,7 @@ function jackGun(far, rail2 = false) {
     return housing;
   }
   function brake() {
-    const surfaces2 = { steel: [], trim: [], recess: [] };
+    const surfaces3 = { steel: [], trim: [], recess: [] };
     const start = 11.119, step = 0.201;
     const rows = 6, cornerSteps = 4;
     if (far) {
@@ -49147,7 +49147,7 @@ function jackGun(far, rail2 = false) {
         }
         return pts;
       }, join2 = function(tag, a, b) {
-        const out2 = surfaces2[tag];
+        const out2 = surfaces3[tag];
         for (let k = 0; k < a.length; k++) {
           const l = (k + 1) % a.length;
           const distinct = (u, v) => Math.abs(u[0] - v[0]) + Math.abs(u[1] - v[1]) + Math.abs(u[2] - v[2]) > 1e-8;
@@ -49165,9 +49165,9 @@ function jackGun(far, rail2 = false) {
       join2("recess", inner, ring5(0.207, 0, true));
     }
     for (const tag of ["steel", "trim", "recess"]) {
-      if (!surfaces2[tag].length) continue;
+      if (!surfaces3[tag].length) continue;
       const geometry = new BufferGeometry();
-      geometry.setAttribute("position", new Float32BufferAttribute(surfaces2[tag], 3));
+      geometry.setAttribute("position", new Float32BufferAttribute(surfaces3[tag], 3));
       geometry.computeVertexNormals();
       add2(slide, tag, geometry);
     }
@@ -70719,6 +70719,106 @@ function buildUnit(design, team) {
   };
 }
 
+// src/client/proto3d/groundSkin.ts
+var surfaces2 = {
+  bastion: { mean: [0.506, 0.516, 0.506, 0.542], repeats: 1.42, normal: 1.84, damp: 0.86 },
+  basin: { mean: [0.523, 0.334, 0.519, 0.506], repeats: 1.6, normal: 1.12, damp: 0.06 },
+  plains: { mean: [0.496, 0.314, 0.493, 0.519], repeats: 1.28, normal: 1.34, damp: 0.68 },
+  steppe: { mean: [0.679, 0.661, 0.68, 0.461], repeats: 1.32, normal: 0.92, damp: 0.45 }
+};
+var maps = /* @__PURE__ */ new Map();
+function groundSkin(biome, invalidate) {
+  const { mean, repeats, normal, damp: damp2 } = surfaces2[biome];
+  let map = maps.get(biome);
+  if (!map) {
+    const pixel = new DataTexture(Uint8Array.from(mean, (x) => Math.round(255 * x)), 1, 1);
+    pixel.needsUpdate = true;
+    const data = new Uniform(pixel);
+    maps.set(biome, data);
+    map = data;
+    new TextureLoader().load("assets/maps/relief/" + biome + "-detail.webp", (t) => {
+      t.wrapS = t.wrapT = RepeatWrapping;
+      t.anisotropy = 4;
+      data.value = t;
+      pixel.dispose();
+      invalidate();
+    });
+  }
+  return {
+    grassland: { value: biome === "plains" },
+    frozen: { value: biome === "steppe" },
+    skinMap: map,
+    skinMean: { value: new Vector4().fromArray(mean) },
+    skinParams: { value: new Vector3(repeats, normal, damp2) }
+  };
+}
+var skinDeclarations = `
+  uniform bool frozen, grassland;
+  uniform sampler2D skinMap;
+  uniform vec4 skinMean;
+  uniform vec3 skinParams;
+`;
+var skinFragment = `
+  vec2 dx = dFdx(vGP), dy = dFdy(vGP);
+  vec2 footprint = abs(dx)+abs(dy);
+  float nearGround = 1.-smoothstep(.026,.097,length(footprint));
+  float glossPatch = 0.;
+  if (nearGround > 0.) {
+    vec2 uv = vGP * skinParams.x;
+    vec2 gx = dx * skinParams.x, gy = dy * skinParams.x;
+    // Coarse height from a second orientation. The relief shift is capped
+    // even with the camera just above the road. Undo the UV rotation on XY.
+    mat2 turn = mat2(.6,-.8,.8,.6);
+    vec4 a = textureGrad(skinMap,turn*uv*.61+.36,turn*gx*.61,turn*gy*.61)-skinMean;
+    vec2 offsetUV = sight * clamp(a.a*.045, -.016, .016);
+    vec4 b = textureGrad(skinMap,uv-offsetUV,gx,gy)-skinMean;
+    float blend = smoothstep(-.24,.22,bed.g+.64*grit.g+.35*(a.a-b.a));
+    a.rb = a.rb*turn;
+    vec4 chip = mix(b,a,.12+.76*blend);
+    // Broad areas with less surface variation provide contrast against
+    // patches of scoured stone. The mask stays fixed as the camera orbits.
+    float patchG = textureLod(detailMap,vGP*.085+.73,4.).g-scanMean.g;
+    float polish = smoothstep(-.075,.09,patchG+tone*.17);
+    // Shallow water stays in hollows. Dusty gravel has diffuse shoulders,
+    // glossy low points flatten the normals and pick up reflected skylight.
+    float pool = smoothstep(.08,.42,.42*wet-.55*tone-chip.a)*skinParams.z;
+    glossPatch = nearGround * (.43*pool - .24*chip.a);
+    slope += nearGround * (chip.rb*skinParams.y*(1.-.73*pool) - slope*pool*.46);
+    float value = clamp(1.+chip.g*1.14+min(0.,chip.a)*.92-.36*pool,.31,1.72);
+    diffuseColor.rgb *= mix(1.,value,nearGround);
+    if (frozen) {
+      float crust = nearGround * (.31+.63*polish);
+      diffuseColor.rgb = mix(diffuseColor.rgb,vec3(.29,.39,.52)*exposure*(.91+chip.g*.38),crust*.69);
+      slope *= 1.-crust*.58;
+      glossPatch += crust*.1;
+    } else if (grassland) {
+      float soil = nearGround * smoothstep(.46,.97,polish+chip.a*.45);
+      vec3 loam = vec3(.132,.088,.046) * exposure * value * (1.+tone);
+      diffuseColor.rgb = mix(diffuseColor.rgb,loam,.76*soil);
+    } else if (isDeck>.5) {
+      float worn = polish * nearGround;
+      slope *= 1.-.52*worn;
+      diffuseColor.rgb = mix(diffuseColor.rgb, surface*exposure,.63*worn);
+      glossPatch += worn*.12;
+      // Fractured expansion joints, with an occluded core and opposing
+      // sloped shoulders. The scatter pass uses the same slab dimensions.
+      vec2 spacing = vec2(1.80,1.35);
+      vec2 joint = mod(vGP-vec2(.41,-.26)+spacing*.5,spacing)-spacing*.5;
+      vec2 aa = max(footprint*.58,vec2(.001));
+      float width = clamp(.006-.02*chip.a-.009*grit.g,.003,.015);
+      vec2 seam = 1.-smoothstep(-aa,aa,abs(joint)-width);
+      vec2 lip = 1.-smoothstep(aa,aa+.019,abs(joint));
+      float wear = nearGround * smoothstep(-.20,.093,.084+tone+.32*chip.g-.19*polish);
+      // Pour strips run lengthwise. Cross joints disappear first where
+      // heavy traffic has compacted dirt and aggregate into the cuts.
+      seam.x *= .65*(1.-.86*polish);
+      lip.x *= .65*(1.-.86*polish);
+      slope -= sign(joint) * (lip-seam)*wear*.42;
+      diffuseColor.rgb *= 1.-wear*(.53*max(seam.x,seam.y)+.11*max(lip.x,lip.y));
+    }
+  }
+`;
+
 // src/client/proto3d/impacts.ts
 var impacts = {
   bastion: [[0.51, -41.21, 1.57], [32.26, -19.4, 3.23], [19.21, -39.71, 3.6], [9.53, 26.36, 1.81], [7.41, 21.68, 2.08], [-27.58, -35.23, 3.19], [-11.57, -39.45, 2.21], [-10.88, 10.62, 2.22], [32.75, 10.86, 2.73], [7.87, -35.61, 3.51], [-23.21, -33.91, 2.59], [-10.25, -3.07, 1.99], [-8.61, 41.37, 2.84], [31.05, -28.86, 1.8], [-21.08, -41.45, 3.19], [-3.63, 24.31, 2.82], [7.81, 0.15, 2.53], [3.89, -6.31, 2.76], [-39.63, 10.86, 3.22], [34.5, 15.75, 2.87], [-23.43, 32.55, 1.66], [11.94, 40.22, 2.6], [31.48, 11.49, 1.81]],
@@ -70733,31 +70833,44 @@ function ejecta(biome, w, h) {
   const base3 = new Color({ bastion: 5461591, basin: 8801586, plains: 6313796, steppe: 7635598 }[biome]);
   let seed = 777;
   const rand = () => (seed = Math.imul(seed, 1664525) + 1013904223 >>> 0) / 4294967296;
+  function fragment2(x, z, yaw, len) {
+    const depth = len * (0.33 + rand() * 0.59), lift2 = len * (0.07 + rand() * 0.18);
+    const co = Math.cos(yaw), si = Math.sin(yaw), tone = 0.48 + rand() * 0.78;
+    const i = positions.length / 3, sides4 = 4 + Math.floor(rand() * 4);
+    const lean = rand() * 0.45 + 0.16;
+    for (let k = 0; k < sides4; k++) {
+      const a = (k + 0.46 * rand()) * 2 * Math.PI / sides4;
+      const radius = 0.38 + 0.24 * rand(), bevel = 0.44 + 0.43 * rand();
+      const u = Math.cos(a) * depth * radius, v = Math.sin(a) * len * radius;
+      const height = lift2 * (0.57 + lean * Math.cos(a) + 0.14 * rand());
+      const dx = co * u - si * v, dz = si * u + co * v;
+      positions.push(
+        x + dx * 1.24,
+        -5e-3,
+        z + dz * 1.24,
+        x + dx,
+        height * 0.47,
+        z + dz,
+        x + dx * bevel,
+        height,
+        z + dz * bevel
+      );
+      for (const l of [0.085, 0.55 * tone, tone]) colors2.push(base3.r * l, base3.g * l, base3.b * l);
+      const m = i + k * 3, n = i + (k + 1) % sides4 * 3;
+      indices.push(m, m + 1, n, n, m + 1, n + 1, m + 1, m + 2, n + 1, n + 1, m + 2, n + 2);
+      if (k > 0 && k < sides4 - 1) indices.push(i + 2, n + 2, m + 2);
+    }
+  }
   for (const [cx, cz, r] of impacts[biome]) {
     if (Math.abs(cx) + r > w * 0.5 || Math.abs(cz) + r > h * 0.5) continue;
-    const count = Math.floor(15 * r);
-    for (let j = 0; j < count * 2; j++) {
-      if (rand() < 0.26) continue;
-      const a = j / count * Math.PI * 2, co = Math.cos(a), si = Math.sin(a);
-      const out2 = j >= count;
-      const rad = r * (0.88 + 0.13 * rand() + (out2 ? 0.24 + rand() ** 2 * 0.83 : 0));
-      const len = (out2 ? 0.17 : 0.35) * (0.44 + 0.76 * rand());
-      const depth = len * (0.54 + rand()), lift2 = 0.011 + rand() * 0.17 * len;
-      const i = positions.length / 3;
-      const hue = 0.48 + rand() * 0.96;
-      for (let k = 0; k < 10; k++) {
-        const t = k * 2 * Math.PI / 5;
-        const u = Math.cos(t) * depth * (k < 5 ? 0.59 : 0.45) + rad;
-        const v = Math.sin(t) * len * (k < 5 ? 0.64 : 0.49);
-        positions.push(cx + co * u - si * v, k < 5 ? -0.041 : lift2 * (0.48 + rand() * 0.6), cz + si * u + co * v);
-        const l = k < 5 ? 0.23 : hue;
-        colors2.push(base3.r * l, base3.g * l, base3.b * l);
-        if (k < 5) {
-          const m = i + k, n = i + (k + 1) % 5;
-          indices.push(m, m + 5, n, n, m + 5, n + 5);
-        }
+    for (let j = 0; j < 8 * r; j++) {
+      const a = rand() * 2 * Math.PI, co = Math.cos(a), si = Math.sin(a);
+      const rad = r * (0.79 + rand() ** 2 * 0.58), size = 0.079 + rand() ** 2 * 0.32;
+      const count = 2 + rand() * 3;
+      for (let k = 0; k < count; k++) {
+        const d = rad + k * size * rand() * 1.3, side = (rand() - 0.5) * size * 1.65;
+        fragment2(cx + co * d - si * side, cz + si * d + co * side, a + rand() * 2.4 - 1.2, size / (1 + k * 0.82));
       }
-      for (let k = 1; k <= 3; k++) indices.push(i + 5, i + k + 6, i + k + 5);
     }
   }
   const g = new BufferGeometry();
@@ -71253,12 +71366,16 @@ function applyRelief(m, biome) {
     strataCache.set(biome, uniform);
     layer = uniform;
   }
+  const skin = groundSkin(biome, () => {
+    reliefRevision++;
+  });
   const strata = layer;
   const drift = { value: 0 };
   m.onBeforeRender = () => {
     drift.value = performance.now() * 18e-6 % 2;
   };
   m.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, skin);
     sh.uniforms.detailMap = scan;
     sh.uniforms.fieldMask = strata;
     sh.uniforms.cloudDrift = drift;
@@ -71268,9 +71385,10 @@ function applyRelief(m, biome) {
     const varyings = "varying vec2 vGP; varying vec3 vEast;";
     sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\n" + varyings).replace("#include <begin_vertex>", `#include <begin_vertex>
         vGP = position.xz * vec2(1.0, -1.0);
-        vEast = modelViewMatrix[0].xyz;`);
+        vEast = normalize(modelViewMatrix[0].xyz);`);
     sh.fragmentShader = sh.fragmentShader.replace("#include <common>", `#include <common>
         ${varyings}
+        ${skinDeclarations}
         uniform sampler2D fieldMask;
         uniform vec3 strataColors[3];
         uniform float cloudDrift;
@@ -71332,11 +71450,17 @@ function applyRelief(m, biome) {
         surface=mix(surface,strataColors[2]*(.6+tone*.75),wet*.62);
         surface*=mix(vec3(1.16,1.10,1.0),vec3(.51,.61,.74),sunBreak);
         diffuseColor.rgb=max(surface*exposure,vec3(.002));
-        vec2 slope = (bed.rb + grit.rb * rot * 0.82) * scanScale * (1.0 - distanceFade * 0.4);`).replace("#include <roughnessmap_fragment>", `#include <roughnessmap_fragment>
-        roughnessFactor = clamp(roughnessFactor - 0.12 + tone * 0.52 - wet*.48, 0.24, 1.0);`).replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>
+        vec2 slope = (bed.rb + grit.rb * rot * 0.82) * scanScale * (1.0 - distanceFade * 0.4);
+        ${skinFragment}`).replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>
+        #ifdef USE_EMISSIVEMAP
+          // Dim inset range lamps across the whole low-angle shot,
+          // including the portion of the road beyond the detail mips.
+          totalEmissiveRadiance *= mix(.08, 1., smoothstep(8.,34.,cameraPosition.y));
+        #endif`).replace("#include <roughnessmap_fragment>", `#include <roughnessmap_fragment>
+        roughnessFactor = clamp(roughnessFactor - 0.12 + tone * 0.52 - wet*.48 - glossPatch, 0.24, 1.0);`).replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>
         normal = normalize(normal + (vEast * slope.x + cross(normal, vEast) * slope.y) * 1.28);`);
   };
-  m.customProgramCacheKey = () => "groundStrata3";
+  m.customProgramCacheKey = () => "groundStrata4";
 }
 function rockGeometry(seed, flat2) {
   const { fbm } = makeNoise(seed);

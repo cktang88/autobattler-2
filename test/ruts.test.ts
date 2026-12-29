@@ -31,3 +31,20 @@ test('a long drive wraps within the same GPU allocation', () => {
   assert.ok(pos.getX(0) > 1000);
   r.dispose();
 });
+
+test('tires and treads share a batch and the snow treatment resets on map change', () => {
+  const r=new Ruts();
+  r.update(1,false,'steppe');
+  assert.equal(r.mesh.material.uniforms.snow.value,1);
+  const a=r.stamp(undefined,0,0,0,1);
+  r.stamp(a,.3,0,0,1,true);
+  r.stamp(a,.4,0,0,1,false);
+  const marks=r.mesh.geometry.getAttribute('mark');
+  for(let i=0;i<8;i++) {
+    assert.ok(marks.getX(i)>2);
+    assert.ok(Math.abs(marks.getX(i+8))<=1);
+  }
+  r.update(2,true,'bastion');
+  assert.equal(r.mesh.material.uniforms.snow.value,0);
+  r.dispose();
+});

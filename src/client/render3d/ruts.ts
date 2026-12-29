@@ -11,17 +11,31 @@ export class Ruts {
   private marks = new THREE.BufferAttribute(new Float32Array(LIMIT * 12), 3).setUsage(THREE.DynamicDrawUsage);
   private material = new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
-    uniforms: { snow:{value:0}, now: { value: 0 }, strength: { value: 0.22 }, soil:{value:new THREE.Color(0x231d19)} },
+    fog:true,
+    uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), snow:{value:0}, now: { value: 0 }, strength: { value: 0.22 }, soil:{value:new THREE.Color(0x231d19)} },
     vertexShader: `
+      #include <fog_pars_vertex>
       attribute vec3 mark;
       varying vec3 vMark;
+      varying vec2 road;
       void main() {
         vMark = mark;
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.);
+        road = position.xz * 17.;
+        vec4 mvPosition = modelViewMatrix * vec4(position, 1.);
+        gl_Position = projectionMatrix * mvPosition;
+        #include <fog_vertex>
       }`,
     fragmentShader: `
       varying vec3 vMark;
+      varying vec2 road;
+      #include <fog_pars_fragment>
       uniform float now, strength, snow; uniform vec3 soil;
+      // Break impressions on fixed clods so successive passes line up.
+      float grain(vec2 cell) {
+        vec3 p = fract(cell.xyx * .1031);
+        p += dot(p, p.yzx+33.33);
+        return fract((p.x+p.y)*p.z);
+      }
       void main() {
         // Offset tyre coordinates carry the wheel type in the same stream.
         float tyre = step(2.,vMark.x);
@@ -30,13 +44,18 @@ export class Ruts {
         float sharp = 1.-smoothstep(.21,.72,fwidth(phase));
         float tread = smoothstep(.21,.39,abs(fract(phase)-.5)) * sharp;
         float groove = (1.-smoothstep(.045,.16,abs(across-.34)))*sharp;
-        float edge = 1.-smoothstep(.71,1.,across);
+        vec2 cell=floor(road), f=smoothstep(vec2(0.),vec2(1.),fract(road));
+        float grit = mix(mix(grain(cell),grain(cell+vec2(1,0)),f.x),
+                         mix(grain(cell+vec2(0,1)),grain(cell+vec2(1,1)),f.x),f.y);
+        grit = mix(.5,grit,1.-smoothstep(.6,1.6,length(fwidth(road))));
+        float edge = 1.-smoothstep(.54+.28*grit,1.,across);
         float berm = (1.-smoothstep(.04,.22,abs(across-.82)))*snow*sharp;
         vec3 tint = mix(soil,vec3(.48,.62,.81),berm*.78);
         float fade = 1.-smoothstep(6.,17.,now-vMark.z);
-        gl_FragColor = vec4(tint,clamp(strength*fade*edge*(.68+.71*tread+.29*groove+.5*berm),0.,.92));
+        gl_FragColor = vec4(tint,clamp(strength*fade*edge*(.49+.62*tread+.24*groove+.53*berm)*(.49+.88*grit),0.,.92));
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
+        #include <fog_fragment>
       }`,
   });
   readonly mesh = new THREE.Mesh(this.geometry, this.material);
@@ -62,7 +81,7 @@ export class Ruts {
     this.material.uniforms.now!.value = time;
     this.material.uniforms.snow.value = biome==='steppe'?1:0;
     this.material.uniforms.strength!.value = paved ? .43 : biome==='steppe'?.69:.44;
-    this.material.uniforms.soil.value.set(paved?0x10161d:biome==='steppe'?0x112238:biome==='plains'?0x332616:0x4e2714);
+    this.material.uniforms.soil.value.set(paved?0x10161d:biome==='steppe'?0x1b324c:biome==='plains'?0x332616:0x4e2714);
   }
 
   stamp(prev: Axle | undefined, x: number, z: number, angle: number, width: number, tyres = false): Axle {
