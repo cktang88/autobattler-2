@@ -49,6 +49,85 @@ function airfoil(rows:Blade[],hand:number,far:boolean){
 
 export const scoutFan={x:.016,h:.153,z:.343,r:.149}
 
+// The aft pair sit higher and wider. Their intake lips clear the wake
+// of the forward pair. Both stages share the same fan/keel trunnions.
+export const cargoFans=[
+  {x:-.215,h:.218,z:.333,r:.165},
+  {x:.206,h:.137,z:.308,r:.157},
+]
+
+export function bomberDucts(far:boolean,beam:number){
+  const root=new T.Group()
+  // Alternating insertion order makes opposite corners turn together
+  // when the common flight rig drives the four independent spindles.
+  for(const s of [-1,1])for(let i=0;i<2;i++){
+    const {x,h,z,r}=cargoFans[s<0?i:1-i]
+    const hand=i===0?1:-1
+    const shroud=new T.Group()
+    shroud.position.set(x/beam,h,s*z)
+    shroud.scale.setScalar(r)
+    root.add(shroud)
+    const hub=new T.Group()
+    hub.scale.setScalar(r)
+    spindle(root,x/beam,h,s*z).add(hub)
+    const n=far?16:40
+    const outside=s<0?Math.PI:0
+    if(far){
+      profile(shroud,'armor',[[1,-.29],[1.111,-.162],[1.127,.148],[1.061,.25],[1,.21],[1,-.29]],n)
+      profile(shroud,'steel',[[0,-.282],[.157,-.251],[.182,-.062]],9)
+      profile(hub,'armor',[[.182,-.061],[.204,.05],[.144,.16],[0,.19]],9)
+    }else{
+      // Separate intake lip, rubbed seal, lower diffuser and the
+      // protection ring at tip height. Leave the centre fully open.
+      profile(shroud,'steel',[[1.013,-.317],[1.06,-.315],[1.081,-.221],
+        [1.061,-.091],[1.074,.14],[1.018,.214],[.995,.15],[.994,-.092],[1.013,-.317]],n)
+      profile(shroud,'armor',[[1.074,-.217],[1.105,-.183],[1.131,.104],[1.108,.179],[1.05,.158]],n)
+      profile(shroud,'recess',[[1.11,-.135],[1.135,-.062],[1.137,.014],[1.115,.055]],n)
+      profile(shroud,'steel',[[1.122,.066],[1.156,.151],[1.121,.218],[1.075,.252],
+        [1.031,.237],[.997,.182],[.99,.074]],n)
+      profile(shroud,'armor',[[1.14,.167],[1.131,.22],[1.079,.261],[1.024,.251],[.999,.213]],n)
+      profile(shroud,'trim',[[1.132,.215],[1.12,.238],[1.108,.242]],n)
+      profile(shroud,'recess',[[.995,.159],[.989,.126],[.988,-.091],[1.004,-.168]],n)
+      // Exterior cooling shoes are separate from the two heavier spar
+      // fittings. The inner fittings butt into the carry-through beam.
+      for(let j=0;j<8;j++){
+        const a=j*Math.PI/4,load=(j%4)===2,w=load?.132:.061
+        profile(shroud,load?'steel':'armor',[[1.078,-.229],[1.115,-.182],
+          [1.171,.162],[1.134,.234],[1.072,.268],[1.039,.253]],4,a-w,2*w)
+        if(load)profile(shroud,'armor',[[1.131,-.167],[1.226,-.103],[1.243,.195],
+          [1.113,.273],[1.059,.278],[1.03,.267]],5,a-.077,.154)
+        fit(shroud,new T.CylinderGeometry(.023,.028,.023,7),'trim',
+          Math.sin(a)*1.079,load?.274:.268,Math.cos(a)*1.079)
+      }
+      profile(shroud,'recess',[[1.119,-.087],[1.191,-.053],[1.191,.06],[1.143,.082]],5,outside-.132,.264)
+      profile(shroud,'light',[[1.188,-.024],[1.197,-.018],[1.197,.015],[1.188,.023]],4,outside-.064,.128)
+      profile(shroud,'steel',[[0,-.314],[.108,-.305],[.158,-.233],[.164,-.071],[.131,-.056]],16)
+      profile(shroud,'trim',[[.14,-.263],[.154,-.251],[.155,-.245]],16)
+      profile(hub,'steel',[[.14,-.069],[.192,-.064],[.209,.039],[.186,.117],[.15,.12]],20)
+      profile(hub,'armor',[[.179,.113],[.174,.146],[.121,.191],[.074,.201],[.03,.207],[0,.207]],20)
+      profile(hub,'trim',[[.175,.14],[.168,.152],[.161,.158]],20)
+    }
+    for(const angle of [outside-.56,outside+.56])
+      profile(shroud,'team',[[1.108,-.121],[1.143,.034],[1.151,.203],[1.111,.25],[1.075,.267],[1.022,.259]],
+        far?2:5,angle-.124,.248)
+    // Swept stationary guide stage extracts swirl below the rotating
+    // blade roots. The two stages have different blade counts.
+    const outlet=airfoil([[.142,.171,-.19,.013,-.185],[1.022,.143,-.283,-.121,-.231]],hand,far)
+    for(let j=0;j<(far?4:9);j++)fit(shroud,outlet,'steel').rotation.y=j*Math.PI*2/(far?4:9)
+    const cuff:Blade=[.168,.149,.58,0,0],mid:Blade=[.61,.339,.292,-.03,.01]
+    const band:Blade=[.798,.277,.212,.057,.016],tip:Blade=[.937,.193,.171,.16,.021]
+    const vane=airfoil(far?[cuff,mid,tip]:[cuff,[.299,.237,.417,-.042,.009],
+      [.42,.296,.35,-.072,.008],mid,band],hand,far)
+    const end=!far&&airfoil([band,[.891,.238,.186,.094,.02],tip],hand,false)
+    for(let j=0;j<7;j++){
+      const a=j*Math.PI*2/7
+      fit(hub,vane,'steel').rotation.y=a
+      if(end)fit(hub,end,j===0?'team':'armor').rotation.y=a
+    }
+  }
+  return root
+}
+
 // Upper lip rolls into the intake. A separate lower diffuser carries the
 // fixed guide stage. The live rotor turns between them, just below the lip.
 export function ductedScout(far:boolean,beam:number){
