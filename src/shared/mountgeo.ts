@@ -276,6 +276,14 @@ export function drawnSeats(d: Design): Seats {
   const offs = mountOffsets(d);
   const mods = ch.mounts.map((_, i) => { const id = d.mounts[i] ?? null; return id ? MODULE_BY_ID.get(id) ?? null : null; });
   const r = mods.map((m, i) => (!m ? 0 : m.kind === 'weapon' ? DRAW_D[drawCls(ch, m, i)] / 2 : Math.min(DRAW_D[drawCls(ch, m, i)] * 0.6, 1.2) / 2));
+  if(ch.id==='goliath'){
+    // Size the outboard collar to its remaining lane before drawing either
+    // the socket in the editor or the comparison rig's weapon assembly.
+    const edge=ch.footprint![0]/(2*bodyScale(ch.size));
+    trackedOffsets(d)?.forEach((p,i)=>{
+      if(p.y)r[i]=Math.min(r[i],(edge-Math.abs(p.y))/1.1);
+    });
+  }
   let hero = -1;
   mods.forEach((m, i) => { if (m && m.kind === 'weapon' && (hero < 0 || weaponD(m) > weaponD(mods[hero]!))) hero = i; });
   const pod = mods.map(() => -1);
