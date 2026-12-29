@@ -11,13 +11,13 @@ function view(side=0) {
   return camera;
 }
 
-test('ground chips stay local, rooted and within two bounded draws in each biome', () => {
+test('ground chips stay local, rooted and within bounded draws in each biome', () => {
   const s=new GroundScatter();
   const camera=view();
   const [chips,contact]=s.group.children;
   assert.ok(chips instanceof T.InstancedMesh && contact instanceof T.InstancedMesh);
   assert.equal(chips.instanceMatrix,contact.instanceMatrix);
-  assert.equal(s.group.children.length,2);
+  assert.equal(s.group.children.length,3);
   const materials=new Set();
   const m=new T.Matrix4();
   const p=new T.Vector3();
@@ -72,5 +72,27 @@ test('shake reuses the instance stream, red and blue views see the same fragment
   assert.deepEqual(mesh.instanceMatrix.array.slice(0,mesh.count*16),before);
   s.update('bastion',96,92,view(),25,0,0);
   assert.equal(s.group.visible,false);
+  s.dispose();
+});
+
+test('one grounded tussock batch follows selected Plains clusters and disappears on a biome change', () => {
+  const s=new GroundScatter(), camera=view();
+  const [chips,,grass]=s.group.children;
+  assert.ok(chips instanceof T.InstancedMesh && grass instanceof T.InstancedMesh);
+  s.update('plains',96,92,camera,128,0,0);
+  assert.ok(grass.visible && grass.count>5 && grass.count<=144);
+  const locations=new Set();
+  const m=new T.Matrix4();
+  for(let i=0;i<chips.count;i++){
+    chips.getMatrixAt(i,m);
+    locations.add([m.elements[12],m.elements[14]].join('/'));
+  }
+  for(let i=0;i<grass.count;i++){
+    grass.getMatrixAt(i,m);
+    assert.equal(m.elements[13],0);
+    assert.ok(locations.has([m.elements[12],m.elements[14]].join('/')));
+  }
+  s.update('basin',96,92,camera,128,0,0);
+  assert.ok(!grass.visible && grass.count===0);
   s.dispose();
 });

@@ -3,7 +3,7 @@ import { impacts } from '../proto3d/impacts.ts';
 import type { Biome } from '../proto3d/landmarks.ts';
 import { uploadPrefix } from './upload.ts';
 
-const TILE = 4, CAP = 1100;
+const TILE = 4, CAP = 1100, GRASS_CAP = 144;
 // Dimensions are in five-metre cells. Neighbouring fragments are from
 // the same break, so share a material and a loose direction of travel.
 const strata = {
@@ -15,7 +15,7 @@ const strata = {
 
 interface Chip {
   x:number; z:number; radius:number; width:number; height:number;
-  cos:number; sin:number; color:T.Color;
+  cos:number; sin:number; color:T.Color; grass:boolean;
 }
 
 function tile(biome:Biome, tx:number, tz:number, width:number, height:number) {
@@ -54,6 +54,7 @@ function tile(biome:Biome, tx:number, tz:number, width:number, height:number) {
       const radius=j===0?r:r*(.23+rand()*.6)*(1-.46*run);
       const angle=direction+(rand()-.5)*4;
       chips.push({
+        grass:biome==='plains' && !rim && j===0 && (state & 7)<5,
         x:px,z:pz,radius,width:radius*style.width*(.63+.68*rand()),
         height:radius*style.height*(.57+rand()),cos:Math.cos(angle),sin:Math.sin(angle),
         color:base.clone().multiplyScalar(.69+.54*rand()),
@@ -85,6 +86,42 @@ function shard() {
   geometry.setIndex(index);
   geometry.computeVertexNormals();
   return geometry;
+}
+
+// A dry crown and a smaller shoot leaning away from the same stone.
+// Each tapered blade has its own bend, twist, rooted heel and straw tip.
+function tussock() {
+  const g=new T.BufferGeometry();
+  const p:number[]=[], colors:number[]=[], index:number[]=[];
+  let seed=70677;
+  const rand=()=>(seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296;
+  for(let i=0;i<43;i++){
+    const main=i<30;
+    const a=i*2.4, dx=Math.cos(a), dz=Math.sin(a), reach=rand();
+    const x=dx*reach*.74, z=dz*reach*.71;
+    const h=(.95+rand()*1.7)*(1.-.45*reach);
+    const twist=a+rand()*2.1, width=.073+rand()*.076;
+    const tint=.46+.68*rand(), size=main?1:.64;
+    const start=p.length/3;
+    for(const t of [0,.61,1]){
+      const bend=(.27+reach*1.28)*t*t;
+      const u=x+dx*bend+.26*t, v=z+dz*bend;
+      for(const edge of t===1?[0]:[-1,1]){
+        const w=width*(1.-.73*t)*edge;
+        p.push((main?1.66:3.7)+size*(u+Math.cos(twist+t)*w),
+          size*(h*t-.034), (main?0:1.45)+size*(v+Math.sin(twist+t)*w));
+        const c=t===0?0x343822:t===1?0xd0b879:i%3===0?0x79753d:0xa19454;
+        const color=new T.Color(c).multiplyScalar(tint);
+        colors.push(color.r,color.g,color.b);
+      }
+    }
+    index.push(start,start+1,start+2, start+2,start+1,start+3, start+2,start+3,start+4);
+  }
+  g.setAttribute('position',new T.Float32BufferAttribute(p,3));
+  g.setAttribute('color',new T.Float32BufferAttribute(colors,3));
+  g.setIndex(index);
+  g.computeVertexNormals();
+  return g;
 }
 
 // Shrink the chip and its contact together through the last resolved
@@ -124,6 +161,10 @@ export class GroundScatter {
         #include <colorspace_fragment>
       }`,
   }),CAP);
+  private readonly wind={value:0};
+  private readonly grass=new T.InstancedMesh(tussock(),new T.MeshLambertMaterial({
+    vertexColors:true,side:T.DoubleSide,emissive:0x141205,
+  }),GRASS_CAP);
   private readonly tiles = new Map<number,Chip[]>();
   private readonly bins = Array.from({length:64},()=>[] as Chip[]);
   private low = false;
@@ -152,7 +193,25 @@ export class GroundScatter {
         '#include <begin_vertex>\n transformed *= chipScale();');
     };
     this.chips.material.customProgramCacheKey=()=>'fractured-ground-1';
-    this.group.add(this.chips,this.contact);
+    this.grass.visible=false;
+    this.grass.frustumCulled=false;
+    this.grass.receiveShadow=true;
+    this.grass.instanceMatrix.setUsage(T.DynamicDrawUsage);
+    this.grass.material.onBeforeCompile=shader=>{
+      shader.uniforms.scatter=this.scatter;
+      shader.uniforms.windClock=this.wind;
+      shader.vertexShader=scaleGLSL+'\nuniform float windClock;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+        #include <begin_vertex>
+        vec2 root = instanceMatrix[3].xz;
+        float wave = sin(windClock + dot(root,vec2(2.7,-1.8)));
+        float flutter = sin(windClock*2.3 + position.z*2.1 + root.y);
+        vec2 downwind = vec2(dot(normalize(instanceMatrix[0].xz),vec2(-.87,.49)),
+                             dot(normalize(instanceMatrix[2].xz),vec2(-.87,.49)));
+        transformed.xz += downwind*(.044+.033*wave+.013*flutter)*position.y*position.y;
+        transformed *= chipScale();`);
+    };
+    this.grass.material.customProgramCacheKey=()=>'plains-tussock-1';
+    this.group.add(this.chips,this.contact,this.grass);
   }
 
   update(biome:Biome,width:number,height:number,camera:T.PerspectiveCamera,pixelsPerCell:number,quality:number,viewerSide:number) {
@@ -183,6 +242,7 @@ export class GroundScatter {
       this.collect(biome,width,height,viewerSide===1);
     }
     this.group.visible=this.chips.count>0;
+    if (this.grass.visible) this.wind.value=performance.now()*.0029;
   }
 
   private collect(biome:Biome,width:number,height:number,flip:boolean) {
@@ -223,7 +283,7 @@ export class GroundScatter {
     // Slide the fade boundary up to the last full bucket, so exhaustion
     // cannot leave a straight line of missing debris through the view.
     const budget=this.low?430:CAP;
-    let n=0, cutoff=1;
+    let n=0, plants=0, cutoff=1;
     for(let i=this.bins.length-1;i>=0;i--){
       const bin=this.bins[i];
       if(n+bin.length>budget){ cutoff=1+(i+1)/8; break; }
@@ -234,18 +294,27 @@ export class GroundScatter {
           s*chip.radius,0,c*chip.width,pz, 0,0,0,1);
         this.chips.setMatrixAt(n,this.matrix);
         this.chips.setColorAt(n,chip.color);
+        if(chip.grass && plants<GRASS_CAP){
+          // Use the same footprint and distance fade as the host stone.
+          const r=chip.radius;
+          this.matrix.set(c*r,0,-s*r,px, 0,r+chip.height*.46,0,0, s*r,0,c*r,pz, 0,0,0,1);
+          this.grass.setMatrixAt(plants++,this.matrix);
+        }
         n++;
       }
     }
     this.scatter.value.z=minSpan*cutoff;
     this.scatter.value.w=limit/cutoff;
     this.chips.count=this.contact.count=n;
+    this.grass.visible=plants>0;
+    this.grass.count=plants;
+    if(plants) uploadPrefix(this.grass.instanceMatrix,plants);
     uploadPrefix(this.chips.instanceMatrix,n);
     uploadPrefix(this.chips.instanceColor!,n);
   }
 
   dispose(){
-    for(const mesh of [this.chips,this.contact]){
+    for(const mesh of [this.chips,this.contact,this.grass]){
       mesh.geometry.dispose();
       mesh.material.dispose();
       mesh.dispose();
