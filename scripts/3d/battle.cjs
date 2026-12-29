@@ -1,4 +1,5 @@
 // Requires Playwright. Example: CHROMIUM=/usr/bin/chromium OUT=/tmp/war node scripts/3d/battle.cjs bastion
+// QUICK=1 with --giants records only the four frames around first discharge.
 // Set FRAMES for the number of ticks per angle, SEED and TICK for the engagement.
 // FORMATION=1 runs the fixed 566-unit low-quality benchmark at 640 × 360.
 // To use software Mesa on Linux, set MESA=1 EGL_PLATFORM=surfaceless LIBGL_ALWAYS_SOFTWARE=1.
@@ -46,10 +47,11 @@ async function main() {
       });
       for (const id of ids) {
         fs.mkdirSync(path.join(out, id), { recursive: true });
-        const stats = await page.evaluate(args => window.film(...args), [id, seed]);
+        const quick = process.env.QUICK === '1';
+        const stats = await page.evaluate(args => window.film(...args), [id, seed, quick]);
         if (errors.length) throw Error(errors.join('\n'));
         fs.writeFileSync(path.join(out, id, 'stats.json'), JSON.stringify(stats, null, 2));
-        console.log(id, stats[10]);
+        console.log(id, stats[quick ? 1 : 10]);
       }
       return;
     }
