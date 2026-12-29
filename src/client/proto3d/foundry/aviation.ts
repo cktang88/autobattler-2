@@ -55,9 +55,9 @@ export function aviationGear(id:string,far:boolean,beam:number){
       // fully open and mirror the forward and aft fairings.
       for(const d of [-1,1]){
         const a=d*Math.PI/2
-        ring('armor',[[1.05,.207],[1.09,.263],[1.18,.254],[1.224,.173],[1.18,-.153],[1.064,-.194]],a-.18,.36)
+        ring('armor',[[1.064,-.194],[1.18,-.153],[1.224,.173],[1.18,.254],[1.09,.263],[1.05,.207]],a-.18,.36)
         if(!far){
-          ring('steel',[[1.06,.215],[1.095,.277],[1.19,.275],[1.236,.169],[1.209,-.128]],a-.069,.138)
+          ring('steel',[[1.209,-.128],[1.236,.169],[1.19,.275],[1.095,.277],[1.06,.215]],a-.069,.138)
           part(root,barrel,'trim',x+d*r*1.14,h+.272*r,z,r*.035,.005,r*.035)
         }
       }
@@ -68,6 +68,18 @@ export function aviationGear(id:string,far:boolean,beam:number){
       part(root,barrel,'steel',x,(h+base)/2,z,.019,h-base,.019)
       part(root,barrel,'trim',x,h-.035,z,.033,.009,.033)
       part(root,barrel,'recess',x,h-.047,z,.03,.01,.03)
+      if(!far){
+        // Three stationary servo jacks push the nonrotating race. Leave
+        // a radial gap between the jack cylinders and the pitch links.
+        part(root,barrel,'steel',x,h-.056,z,.036,.009,.036)
+        part(root,barrel,'armor',x,h-.063,z,.026,.008,.026)
+        for(let j=0;j<3;j++){
+          const a=j*Math.PI*2/3
+          const u=x+.029*Math.cos(a),v=z+.029*Math.sin(a)
+          part(root,barrel,'steel',u,h-.067,v,.006,.023,.006)
+          part(root,barrel,'trim',u,h-.055,v,.003,.016,.003)
+        }
+      }
       if(!far)for(let k=0;k<blades;k++){
         const a=k*2*Math.PI/blades
         part(spindle,barrel,'steel',.033*Math.cos(a),-.018,-.033*Math.sin(a),.003,.038,.003)
@@ -374,6 +386,19 @@ export function airframe(id:string,far:boolean,weapons:number,{loft,shell,disc,b
           loft('trim',[[-.029,-.087,-.051,.009,.145],[.057,.012,.049,.011,.103]],s)
           loft('armor',[[.079,.057,.199,.033,.108],[.256,.061,.156,.023,.086],[.387,.074,.122,.007,.066]],s)
           grille(.166,.181,.106,.067,.027,s)
+          // Stand-off side armor, an integrated warning receiver and a
+          // recessed laser window below the stepped tandem cockpit.
+          cheek(s,.12,.134,.128,.115,.064,.085)
+          loft('steel',[[.236,.048,.132,.016,.106],[.322,.057,.118,.028,.092],[.402,.065,.099,.011,.07]],s)
+          loft('armor',[[.248,.088,.146,.012,.108],[.321,.074,.131,.023,.098],[.387,.081,.104,.009,.077]],s)
+          loft('trim',[[.182,.151,.162,.004,.127],[.272,.133,.142,.004,.109],[.348,.112,.123,.003,.093]],s)
+          disc('steel',.337,.081,.086,.017,.056,14,s,true)
+          disc('glass',.393,.081,.086,.012,.006,12,s,true)
+          disc('trim',.268,.142,.107,.005,.006,6,s)
+          block('recess',.315,.085,.123,.04,.021,.006,s,.18)
+          block('glass',.318,.09,.127,.028,.011,.003,s)
+          loft('steel',[[.371,.029,.082,.009,.055],[.433,.011,.084,.015,.034],[.478,.046,.081,.009,.023]],s)
+          loft('armor',[[.391,.071,.103,.013,.059],[.47,.064,.095,.007,.024]],s)
         }
         // Each visible pod is the actual weapon on its ejector rack.
         // Keep the outer wing clear rather than duplicating the rockets.
@@ -421,7 +446,7 @@ export function airframe(id:string,far:boolean,weapons:number,{loft,shell,disc,b
       pair(s=>{
         // An outboard canard elbow creates a break in the silhouette
         // ahead of the cropped delta. The chord pivots on a faired pin.
-        foil([[.084,.164,.273,.165,.026],[.158,.124,.244,.191,.021],[.234,.084,.139,.213,.012],[.253,.076,.102,.218,.008]],s,false)
+        foil([[.069,.161,.299,.165,.026],[.158,.163,.264,.191,.021],[.261,.136,.19,.213,.012],[.327,.113,.131,.218,.008]],s,false)
         loft('steel',[[.011,.146,.198,.013,.113],[.177,.123,.207,.024,.092],[.232,.161,.189,.01,.091]],s)
         disc('armor',.179,.198,.094,.022,.014,far?8:18,s)
         if(!far){
@@ -431,7 +456,6 @@ export function airframe(id:string,far:boolean,weapons:number,{loft,shell,disc,b
           loft('steel',[[-.346,.151,.203,.006,.061],[-.268,.161,.26,.012,.064],[-.095,.22,.264,.006,.067]],s)
         }
         foil([[.061,-.286,.208,.147,.074],[.179,-.234,.142,.146,.061],[.35,-.274,-.007,.141,.048],[.571,-.318,-.203,.119,.032],[.646,-.333,-.295,.118,.014]],s,true,'armor',true)
-
         motor(.137,-.381,.037,.147,.076,s)
         loft('armor',[[-.326,.143,.214,.061,.137],[-.227,.124,.241,.079,.137],[-.021,.121,.245,.072,.134],[.084,.147,.21,.049,.112]],s)
         vane(.168,-.326,.194,.194,.231,.114,-.085,s)
@@ -696,8 +720,23 @@ export function airframe(id:string,far:boolean,weapons:number,{loft,shell,disc,b
       disc('light',.467,.057,0,.009,.002,12,1,true)
       grille(-.134,.244,0,.088,.046,1)
       pair(s=>{
-        // A transverse stabilizer joins the twin tail booms, with
-        // a dropped clearance notch for the rear cargo hatch.
+        // Split stabilizers on the tail booms clear the rear cargo hatch.
+        // The swept cheek pods carry the outer cameras offset from the
+        // central rangefinder. The upper coaming returns into the sill.
+        loft('steel',[[.129,.025,.146,.018,.122],[.212,.016,.133,.036,.126],[.319,.011,.116,.035,.097],[.413,.042,.086,.014,.064]],s)
+        loft('armor',[[.166,.077,.145,.021,.125],[.247,.062,.143,.039,.118],[.322,.067,.127,.031,.097],[.381,.058,.104,.016,.078]],s)
+        if(!far){
+          loft('trim',[[.239,.135,.141,.004,.141],[.313,.12,.129,.005,.117],[.37,.096,.106,.003,.092]],s)
+          loft('steel',[[.223,.017,.074,.011,.147],[.279,.027,.087,.013,.141],[.345,.044,.075,.008,.111]],s)
+          cheek(s,.195,.156,.113,.137,.043,.073)
+          disc('steel',.338,.069,.099,.021,.05,16,s,true)
+          disc('glass',.388,.069,.099,.015,.007,12,s,true)
+          disc('light',.395,.072,.099,.006,.002,8,s,true)
+          block('steel',.362,.128,.027,.03,.009,.019,s,.14)
+          // Bracketed blade fold joint on the outboard wing.
+          loft('steel',[[.022,.06,.165,.009,.412],[.083,.073,.175,.015,.401],[.142,.099,.164,.009,.391]],s)
+          block('trim',.077,.172,.404,.021,.005,.011,s)
+        }
         foil([[.084,-.409,-.288,.119,.019],[.167,-.455,-.341,.138,.027],[.278,-.429,-.328,.15,.023],[.363,-.484,-.397,.158,.013]],s,false)
         loft('steel',[[-.453,.136,.171,.013,.236],[-.374,.112,.189,.026,.229],[-.316,.124,.166,.011,.227]],s)
         if(!far){
