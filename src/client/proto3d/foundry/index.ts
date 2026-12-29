@@ -475,7 +475,7 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
       t.tris=tris-start
       continue
     }
-    const gun=buildGun(mod.id,seed,far,ch.id,paired&&!sister?-1:1);
+    const gun=buildGun(mod.id,seed,far,ch.id,paired&&!sister?-1:1,length/breadth);
     // The assembled length and diameter are independent. Read both
     // from the installed store so the in-flight model fits its tube.
     const casing=gun.userData.store;

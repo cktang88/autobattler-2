@@ -52,6 +52,32 @@ test('the emerging round follows the moving rail and keeps its axis through side
   assert.equal(shot.plumeLimit,0);
 });
 
+test('a tube or rail clears the tail before vane travel and ignition, even with a moving lip', () => {
+  for (const exposed of [false,true]) {
+    const {rig,lip,shot}=launcher(exposed);
+    const {length:L,diameter:D}=shot;
+    for (const d of [0,L/2,L]) {
+      shot.advance(rig,d,3,0,.01);
+      assert.equal(shot.deployment,0);
+      assert.equal(shot.plumeLimit,0);
+    }
+    // A slewing tip can close the gap without moving the whole vehicle.
+    const second=launcher(exposed,false,true);
+    second.shot.advance(second.rig,L,3,0,.05);
+    second.lip.x+=2.2*D;
+    second.shot.advance(second.rig,L+2.1*D,3,0,.06);
+    assert.equal(second.shot.deployment,0);
+    assert.equal(second.shot.plumeLimit,0);
+    shot.advance(rig,L+D,3,0,.08);
+    assert.ok(shot.deployment>0 && shot.deployment<1);
+    assert.equal(shot.plumeLimit,0);
+    const nose=shot.advance(rig,L+D*3,3,0,.1);
+    assert.equal(shot.deployment,1);
+    assert.ok(shot.plumeLimit>0);
+    assert.ok(nose.x-L-shot.plumeLimit>lip.x+D);
+  }
+});
+
 test('an exposed rail releases a full unlit casing and inherits no movement after separation', () => {
   const { rig, lip, shot } = launcher(true);
   shot.advance(rig,0,3,0,0);

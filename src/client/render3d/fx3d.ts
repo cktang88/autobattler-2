@@ -13,6 +13,7 @@ import { plumeNoise } from './plumeNoise.ts';
 import { FlashLights } from './flashLights.ts';
 import { BeamChannels, type BeamOptions } from './beamChannels.ts';
 import { uploadPrefix } from './upload.ts';
+import { deployVanes, MOTOR_PAINT, motorFinish, motorGeometry } from './motorBody.ts';
 
 const R = (a: number, b: number) => a + Math.random() * (b - a);
 const _rc = new THREE.Color();
@@ -1163,7 +1164,7 @@ function jag(f: BoltFx, rnd: () => number, out: number[]): void {
 const _shadowRamp = [0, 0, 0, 0.3, 0, 0, 0, 0.3, 0, 0, 0, 0];
 
 /** Paint scheme of a big shell (per instance): how its band colour is laid over the body. */
-export const SHELL_PAT = { plain: 0, jacket: 1, driving: 2, pulse: 3, rings: 4, rad: 5, molten: 6, guided: 7 } as const;
+export const SHELL_PAT = { plain: 0, jacket: 1, driving: 2, pulse: 3, rings: 4, molten: 6, ...MOTOR_PAINT } as const;
 /** A big round's look: body paint, band paint + scheme, glow colour (base tracer, and the nose with `heat` > 0). Linear rgb;
  *  band / glow may exceed 1 (they're emissive). Shared constants: no per-shell allocation. */
 export interface ShellLook {
@@ -1224,25 +1225,6 @@ function bombGeometry(): THREE.BufferGeometry {
   const p: [number, number][] = [[0, 0], [0, 0.13], [0.3, 0.13], [0.46, 0.36], [0.62, 0.5], [0.76, 0.48], [0.88, 0.4], [0.96, 0.25], [1, 0]];
   return withParts(latheX(p, 12), fins(-0.5, -0.17, 0.06, 0.52, 0.035));
 }
-/** Axial silhouette of a live motor. Recess the throat, add a rear skirt
- * and two banks of tapered, swept fins. Shared by every volley. */
-function rocketGeometry(): THREE.BufferGeometry {
-  const p: [number, number][] = [[.041,0],[.041,.17],[0,.29],[0,.35],[.028,.37],
-    [.038,.46],[.055,.5],[.65,.5],[.655,.485],[.672,.485],[.676,.5],[.788,.5],
-    [.823,.472],[.879,.38],[.929,.26],[.978,.11],[1,.02],[1,0]];
-  const foils: THREE.BufferGeometry[] = [];
-  for (const [root, chord, sweep, span] of [[-.453,.173,.117,1.30],[-.059,.153,.114,1.008]]) {
-    const shape = new THREE.Shape();
-    shape.moveTo(root,.45);
-    shape.lineTo(root+chord,.45);
-    shape.lineTo(root+chord-sweep,span);
-    shape.lineTo(root-.027,span);
-    shape.closePath();
-    const blade = new THREE.ExtrudeGeometry(shape,{depth:.052,bevelEnabled:false}).translate(0,0,-.026);
-    for (let i=0; i<4; i++) foils.push(blade.clone().rotateX((i+.5)*Math.PI/2));
-  }
-  return withParts(latheX(p, 12), foils);
-}
 
 /** shared material for the big shells: standard lit metal, painted per instance (band scheme + colour, base tracer,
  *  heat-glow nose, pulsing energy band) in the shader from the round's local position. One program for all shapes. */
@@ -1255,7 +1237,8 @@ function shellMaterial(uTime: { value: number }): THREE.MeshStandardMaterial {
 attribute vec4 iBand; attribute vec4 iGlow; attribute float part;
 varying vec4 vBand; varying vec4 vGlow; varying vec3 vLoc; varying float vPart; varying float vSeed;`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
-vBand = iBand; vGlow = iGlow; vLoc = position; vPart = part; vSeed = float(gl_InstanceID);`);
+${deployVanes}
+vBand = iBand; vGlow = iGlow; vLoc = transformed; vPart = part; vSeed = float(gl_InstanceID);`);
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
 uniform float uTime;
@@ -1289,28 +1272,17 @@ if (shPat == 1) { // turned steel, paired driving bands, threaded fuze collar
   shE = shM * (0.6 + 2.2 * pu);
 } else if (shPat == 4) { // hazard rings: two bands under the nose, one at the base, painted fins
   shM = (sBand(shX, 0.16, 0.035) + sBand(shX, 0.06, 0.025) + sBand(shX, -0.32, 0.035)) * (1.0 - shFin) + shFin;
-} else if (shPat == 5) { // radiation: a yellow waist band with black trefoil blades, yellow fins
-  float wb = sBand(shX, -0.02, 0.17) * (1.0 - shFin);
-  float blade = wb * step(0.45, cos(3.0 * shA)) * step(0.035, abs(shX + 0.02)) * step(abs(shX + 0.02), 0.13);
-  float hub = wb * step(abs(shX + 0.02), 0.022);
-  shM = wb + shFin; shDark = max(blade, hub);
+} else if (shPat == ${MOTOR_PAINT.rocket} || shPat == ${MOTOR_PAINT.guided}) {
+${motorFinish}
 } else if (shPat == 6) { // molten: the whole casing flickers with licking flame
   float fl = 0.5 + 0.5 * sin(shX * 26.0 + shA * 3.0 + uTime * 21.0 + vSeed * 2.3) * sin(shX * 11.0 - shA * 2.0 - uTime * 13.0);
   shM = fl * (1.0 - shFin * 0.5); shE = shM * 1.6 + 0.15;
 }
-if (shPat == 7) { // steel fin roots, cool guidance bay and ceramic radome
-  shM = (shellBand(shX,-.268,.016,shPixel) + shellBand(shX,-.089,.021,shPixel)) * (1.0 - shFin);
-  shDark = .76 * shellBand(shX,-.033,.014,shPixel)
-         + .57 * shellBand(shX,.157,.006,shPixel)
-         + .42 * shellBand(shX,.277,.013,shPixel)
-         + .80 * (1.0 - smoothstep(-.464,-.447,shX));
-  diffuseColor.rgb *= mix(vec3(1.0), vec3(1.65,1.42,1.07), smoothstep(.274,.299,shX));
-  diffuseColor.rgb *= 1.0 - .56*shFin;
-}
 shM = clamp(shM, 0.0, 1.0);
 diffuseColor.rgb = mix(diffuseColor.rgb, vBand.rgb, shM) * (1.0 - 0.9 * shDark);`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
-if (shPat == 1) roughnessFactor = mix(.39, .25, shM);`)
+if (shPat == 1) roughnessFactor = mix(.39, .25, shM);
+if (shPat == ${MOTOR_PAINT.guided}) roughnessFactor = mix(.44,.19,smoothstep(.372,.389,shX));`)
       .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>
 if (shPat == 1) metalnessFactor = mix(.65, .84, shM);`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
@@ -1339,7 +1311,7 @@ class ShellSet {
     this.mesh.instanceColor!.setUsage(THREE.DynamicDrawUsage);
     this.mesh.frustumCulled = false; this.mesh.count = 0;
   }
-  add(m: THREE.Matrix4, L: ShellLook, tint: number, visible: number): void {
+  add(m: THREE.Matrix4, L: ShellLook, tint: number, visible: number, deployment?: number): void {
     if (this.n >= this.cap) return;
     const i = this.n++;
     m.toArray(this.mesh.instanceMatrix.array as unknown as number[], i * 16);
@@ -1347,7 +1319,8 @@ class ShellSet {
     c[i * 3] = L.body[0] * tint; c[i * 3 + 1] = L.body[1] * tint; c[i * 3 + 2] = L.body[2] * tint;
     const b = this.band.array as Float32Array, g = this.glow.array as Float32Array;
     b[i * 4] = L.band[0]; b[i * 4 + 1] = L.band[1]; b[i * 4 + 2] = L.band[2]; b[i * 4 + 3] = L.pat;
-    g[i * 4] = L.glow[0]; g[i * 4 + 1] = L.glow[1]; g[i * 4 + 2] = L.glow[2]; g[i * 4 + 3] = visible < 1 ? visible - 1 : L.heat;
+    g[i * 4] = L.glow[0]; g[i * 4 + 1] = L.glow[1]; g[i * 4 + 2] = L.glow[2];
+    g[i * 4 + 3] = visible < 1 ? visible - 1 : deployment ?? L.heat;
   }
   end(): void {
     this.mesh.count = this.n;
@@ -1411,7 +1384,7 @@ export class ProjLayer {
     this.bodies.instanceColor!.setUsage(THREE.DynamicDrawUsage);
     this.bodies.frustumCulled = false; this.bodies.count = 0;
     const mat = shellMaterial(this.uTime);
-    this.shells = { ogive: new ShellSet(ogiveGeometry(), mat, 600), bomb: new ShellSet(bombGeometry(), mat, 600), rocket: new ShellSet(rocketGeometry(), mat, 800) };
+    this.shells = { ogive: new ShellSet(ogiveGeometry(), mat, 600), bomb: new ShellSet(bombGeometry(), mat, 600), rocket: new ShellSet(motorGeometry(), mat, 800) };
     this.orbs = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.5, 2), orbMaterial(this.uTime), 300);
     this.orbs.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.orbs.setColorAt(0, new THREE.Color(1, 1, 1));
@@ -1465,8 +1438,8 @@ export class ProjLayer {
   }
   /** a big painted round (artillery / siege shell, finned bomb, rocket) centred at c, pointing along (dx,dy,dz), spun
    *  `roll` rad about its axis; `tint` darkens / brightens the body paint (team shade) */
-  shell(shape: ShellShape, cx: number, cy: number, cz: number, dx: number, dy: number, dz: number, len: number, d: number, roll: number, look: ShellLook, tint = 1, visible = 1): void {
-    this.shells[shape].add(this.basis(cx, cy, cz, dx, dy, dz, len, d, roll), look, tint, visible);
+  shell(shape: ShellShape, cx: number, cy: number, cz: number, dx: number, dy: number, dz: number, len: number, d: number, roll: number, look: ShellLook, tint = 1, visible = 1, deployment?: number): void {
+    this.shells[shape].add(this.basis(cx, cy, cz, dx, dy, dz, len, d, roll), look, tint, visible, deployment);
   }
   /** an energy ball of radius rad: white-hot core, rim of the given linear colour (may exceed 1), shimmering surface */
   orb(cx: number, cy: number, cz: number, rad: number, r: number, g: number, b: number): void {
@@ -2204,10 +2177,14 @@ export class Fx3D {
 
   /** Cold launch. A brief puff of ejector gas escapes at the mouth.
    * Exhaust and light are attached to the nozzle after full separation. */
-  launch(x: number, y: number, z: number, dx: number, dz: number, s: number, kind: 0 | 1 | 2, dy = 0): void {
-    const size = (.052 + s * .076) * (kind === 2 ? 1.35 : 1);
-    this.alpha.emit(x, y, z, dx * 1.4 + this.windX, dy * 1.4 + .13, dz * 1.4 + this.windZ,
-      .21, size, size * 2.5, .46, .95, .06, 1, RAMPS.vapor);
+  launch(x: number, y: number, z: number, dx: number, dz: number, diameter: number, kind: 0 | 1 | 2, dy = 0): void {
+    // Cold gas only. The leading puff travels with the case while its
+    // lower-pressure collar lingers at the cell and peels away on the wind.
+    const d = Math.max(.024,diameter), speed = Math.min(3.7, d * 24);
+    this.alpha.emit(x, y, z, dx*speed + this.windX*.26, dy*speed + .11, dz*speed + this.windZ*.26,
+      kind === 2 ? .34 : .23, d*1.39, d*4.3, .84, .58, .05, 1, RAMPS.exhaustSmoke);
+    this.alpha.emit(x, y, z, dx*speed*.23 + this.windX, dy*speed*.23 + .095, dz*speed*.23 + this.windZ,
+      .33, d*1.72, d*5.4, -.73, .94, .06, 1, RAMPS.vapor);
   }
 
   /** a soft dark spot on the ground under an airborne round, for one frame (dt) */

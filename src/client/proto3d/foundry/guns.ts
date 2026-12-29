@@ -5,7 +5,7 @@ const colors = {ion:0x96c8ff, brass:0xc39045, armor:0x536060, steel:0x353c44, re
   team:0xb95625, glass:0x175e6e, light:0x89faff, heat:0xff7422, rubber:0x1c2022};
 
 /** Turret attachment in metres. The recoil node translates along the bore (+X). */
-export function buildGun(kind:string, seed:number, far:boolean, chassis='', flank=1): THREE.Group {
+export function buildGun(kind:string, seed:number, far:boolean, chassis='', flank=1, aspect=1): THREE.Group {
   const gun = new THREE.Group(), recoil = new THREE.Group();
   gun.name = kind;
   recoil.name = 'recoil';
@@ -176,6 +176,24 @@ export function buildGun(kind:string, seed:number, far:boolean, chassis='', flan
       new THREE.Vector2(r*.94,0),new THREE.Vector2(bore*1.06,0),
       new THREE.Vector2(bore,-.004),new THREE.Vector2(bore,-depth)];
     mesh('steel',new THREE.LatheGeometry(profile,n).rotateZ(-Math.PI/2),b,y,z);
+  }
+  // The trunnion width and usable rack length scale independently. A short
+  // shoulder station needs a smaller motor inside its original mounting.
+  // Use the same casing for the loaded store, the bore and the fired round.
+  function motorRadius(r:number,length:number,slenderness:number) {
+    return Math.min(r, length*aspect/(2*slenderness));
+  }
+  function launchCell(exit:number,y:number,z:number,outer:number,radius:number) {
+    // The liner stays open even on distant racks. Eight flat sides at low
+    // detail still have clearance between the inside flats and the round.
+    const bore=radius*1.13, seat=exit-.046;
+    const lip=far?[[seat,outer],[exit,outer],[exit,bore],[seat,bore]]:
+      [[seat,outer],[exit-.014,outer],[exit-.012,outer*1.02],[exit-.006,outer*1.02],
+       [exit,outer*.94],[exit,bore*1.04],[exit-.004,bore],[seat,bore]];
+    const liner=new THREE.LatheGeometry(lip.map(([x,r])=>new THREE.Vector2(r,x)),far?8:16);
+    mesh('steel',liner.rotateZ(-Math.PI/2),0,y,z);
+    tube('recess',seat-.003,seat+.001,y,z,outer*.96,outer*.96,far?8:16);
+    markMuzzle(exit,y,z);
   }
   const id = kind.toLowerCase().replace(/[^a-z0-9]/g,'');
   const v = (Math.imul((seed>>>0)^0x5bd1e995,0x45d9f3b)>>>0);
@@ -556,17 +574,18 @@ export function buildGun(kind:string, seed:number, far:boolean, chassis='', flan
     }
     // The cassette has eight offset cells. A centerline locator would
     // eject through a solid divider between the four inner rounds.
-    gun.userData.store={length:1.46,diameter:.064,exposed:false};
+    const radius=motorRadius(.032,1.46,10);
+    gun.userData.store={length:1.46,diameter:2*radius,exposed:false};
     for(let i=0;i<8;i++){
       const y=i<4?.051:-.051,z=(i%4-1.5)*.098;
       parent=gun;
-      muzzle(.774,.84,y,z,.047,.039);
-      markMuzzle(.87,y,z);
+      tube('steel',.774,.824,y,z,.047);
+      launchCell(.87,y,z,.047,radius);
       if(!far)tube('steel',-.783,-.717,y,z,.042,.046);
       if(!far)tube('recess',-.788,-.781,y,z,.034);
       parent=rounds;
-      tube('steel',.799,.855,y,z,.032,.024);
-      tube('armor',.855,.87,y,z,.024,.013);
+      tube('steel',.823,.852,y,z,radius,.79*radius);
+      tube('glass',.852,.866,y,z,.79*radius,.36*radius);
     }
     return gun;
   }
@@ -578,7 +597,7 @@ export function buildGun(kind:string, seed:number, far:boolean, chassis='', flan
     const rounds=new THREE.Group()
     rounds.name='payload'
     recoil.add(rounds)
-    const exit=.676, radius=.072, pitch=.128, bore=.088
+    const exit=.676, radius=motorRadius(.072,exit-.107,10), pitch=.128, bore=radius*1.2
     rounds.userData.ram=.19
     gun.userData.store={length:exit-.107,diameter:2*radius,exposed:false}
     plate('steel',-.114,.217,0,0,.23,.496,.91,-.12)
@@ -627,9 +646,10 @@ export function buildGun(kind:string, seed:number, far:boolean, chassis='', flan
       markMuzzle(exit,0,z)
       parent=rounds
       tube('steel',.441,.544,0,z,radius)
-      tube('armor',.544,.614,0,z,radius,.052)
-      tube('glass',.614,.649,0,z,.052,.025)
-      tube('glass',.649,.653,0,z,.025,.013)
+      tube('armor',.544,.614,0,z,radius,radius*.72)
+      const nose=exit-.3*radius
+      tube('glass',.614,nose-.007,0,z,radius*.72,radius*.35)
+      tube('glass',nose-.007,nose,0,z,radius*.35,radius*.18)
       if(!far)tube('brass',.531,.544,0,z,radius*1.019)
     }
     return gun
@@ -640,11 +660,12 @@ export function buildGun(kind:string, seed:number, far:boolean, chassis='', flan
     const cluster=id.includes('cluster'),heavy=id==='heavybomb'||id==='tactnuke'
     const long=id==='cruise'||id==='tactnuke',guided=!bomb
     const stun=id.includes('stun'),emp=id==='empbomb',nuclear=id==='tactnuke'
-    const r=cluster?.092:heavy?.166:emp?.15:long?.119:guided?.092:stun?.105:.121
     // Keep both contact stations on the cylindrical body, inboard of
     // the nose fairing and ahead of the folding tail.
     const tip=nuclear?.736:long?.618:guided?.752:cluster?.866:emp?.772:heavy?.816:stun?.697:.676
     const tail=long||heavy?.024:guided?.145:cluster?.164:stun?.117:.086
+    const r=guided?motorRadius(nuclear?.166:long?.119:.092,1-tail+.163,nuclear?7.7:long?9:10.8):
+      cluster?.092:heavy?.166:emp?.15:stun?.105:.121
     const round=new THREE.Group()
     round.name='payload'
     recoil.add(round)
@@ -727,6 +748,29 @@ export function buildGun(kind:string, seed:number, far:boolean, chassis='', flan
       // guided rails still use the forward exit as their muzzle origin.
       markMuzzle(bomb?(tail-.163+1)*.5:1,0,z)
       parent=round
+      if(guided){
+        // Restrained fins stay inside their longitudinal pockets while the
+        // store rides under the shoe. Keep the flight model's axial stations.
+        const aft=tail-.163, x=(u:number)=>aft+(1-aft)*u
+        tube('steel',aft,x(.054),0,z,r*.71,r*.96)
+        tube('steel',x(.054),x(.773),0,z,r)
+        tube('steel',x(.773),x(.878),0,z,r,r*.84)
+        tube('glass',x(.878),x(.962),0,z,r*.84,r*.57)
+        tube('glass',x(.962),1,0,z,r*.57,r*.17)
+        tube('brass',x(.676),x(.701),0,z,r*1.012)
+        if(!far){
+          tube('recess',aft-.001,aft+.005,0,z,r*.54)
+          for(const u of [.067,.22,.75])tube('trim',x(u),x(u+.007),0,z,r*1.01)
+          for(let i=0;i<4;i++){
+            const a=i*Math.PI/2+Math.PI/4
+            for(const [start,end] of [[.071,.234],[.449,.591]]){
+              tube('recess',x(start),x(end),-r*.96*Math.sin(a),z+r*.96*Math.cos(a),r*.103,r*.084,8)
+              tube('steel',x(start+.01),x(end-.01),-r*1.018*Math.sin(a),z+r*1.018*Math.cos(a),r*.05,r*.045,8)
+            }
+          }
+        }
+        continue
+      }
       tube('steel',tail-.163,tail,0,z,r*.63,r)
       tube('armor',tail,tip,0,z,r)
       // A blunt petalled dispenser, ogival penetrator, or stepped
@@ -734,10 +778,10 @@ export function buildGun(kind:string, seed:number, far:boolean, chassis='', flan
       const blunt=cluster||emp
       const shoulder=blunt?.956:heavy?.873:.808
       const rim=blunt?.946:heavy?.831:stun?.712:.74
-      const cap=blunt?.68:nuclear?.42:guided?.28:stun?.365:.202
+      const cap=blunt?.68:stun?.365:.202
       tube('armor',tip,shoulder,0,z,r,r*rim)
       tube('steel',shoulder,.984,0,z,r*rim,r*cap)
-      tube(guided?'glass':stun?'ion':'steel',.984,1,0,z,r*cap,r*cap*.71)
+      tube(stun?'ion':'steel',.984,1,0,z,r*cap,r*cap*.71)
       if(heavy){
         // Armored reinforcing belt and two offset chutes for folded
         // control surfaces. Keep the upper arc clear of the rack.
@@ -763,32 +807,16 @@ export function buildGun(kind:string, seed:number, far:boolean, chassis='', flan
         if(!far)for(let i=0;i<3;i++)
           plate('armor',tail+.053+.153*i,tail+.196+.153*i,0,z+sign*(r+.022),.052,.021,.86)
       }
-      const band=id==='empbomb'||id.includes('stun')?'ion':id==='tactnuke'?'brass':'team'
+      const band=id==='empbomb'||id.includes('stun')?'ion':'team'
       tube(band,tip-.091,tip-.056,0,z,r*1.018)
-      // Raked cruciform tail vanes and folded cruise wings.
+      // Raked cruciform tail vanes on free-fall stores.
       for(let i=0;i<4;i++){
         const a=i*Math.PI/2+Math.PI/4
         const vane=plate('steel',tail-.132,tail+.045,-r*Math.sin(a),z+r*Math.cos(a),.019,r*.93,.18)
         vane.rotation.x=a
         if(!far){
           tube('steel',tail-.12,tail+.018,-r*.887*Math.sin(a),z+r*.887*Math.cos(a),.013,.009,8)
-          if(id==='guidedrocket'||id==='atgm')
-            plate('steel',tip-.196,tip-.123,-r*Math.sin(a),z+r*Math.cos(a),.012,r*.75,.16).rotation.x=a
         }
-      }
-      if(id==='guidedrocket')for(const d of sides){
-        plate('steel',tail+.063,tip-.117,.005,d*r,.026,.119,.16,-.31)
-        tube('steel',tail+.019,tip-.104,.005,d*r,.021,.013)
-      }
-      if(id==='cruise')for(const d of sides){
-        // Swept clear of the belly, the folded wings sit beside the
-        // cruise motor and extend beyond the canister in plan view.
-        plate('steel',tail+.108,tip-.021,-.027,z+d*(r+.036),.026,.142,.26,-.52)
-        plate('armor',tail+.159,tip-.099,-.014,z+d*(r+.062),.018,.071,.28,-.51)
-      }
-      if(long)for(const d of sides){
-        plate('steel',tail+.046,tip-.112,.012,z+d*r,.029,.048,.78,-.5)
-        plate('armor',tail+.096,tip-.139,.036,z+d*r,.021,.066,.63,-.5)
       }
       if(!far){
         tube('steel',tail-.189,tail-.151,0,z,r*.592,r*.706)
@@ -858,7 +886,8 @@ export function buildGun(kind:string, seed:number, far:boolean, chassis='', flan
     const end=guided?.748:.846;
     // Dimensions are in the same model axes as the cell and its liner.
     // The missile fits the bore even on narrow paired installations.
-    gun.userData.store={length:end+.13,diameter:r*2*.706,exposed:false};
+    const radius=motorRadius(r*.706,end+.13,guided?10.5:12.5);
+    gun.userData.store={length:end+.13,diameter:2*radius,exposed:false};
     const cy=rows===1?0:.062;
     const h=rows*step+.045,w=cols*step+.044;
     const openRoof=!far&&(id==='mlrs'||id==='swarm'||id==='rocketl');
@@ -985,7 +1014,6 @@ export function buildGun(kind:string, seed:number, far:boolean, chassis='', flan
     }
     for(let j=0;j<rows;j++)for(let k=0;k<cols;k++){
       const y=cy+(j-(rows-1)/2)*step,z=(k-(cols-1)/2)*step;
-      const radius=r*.706;
       const nose=end+.036,tip=end+.016;
       parent=gun;
       if(openRoof&&j===rows-1){
@@ -993,10 +1021,7 @@ export function buildGun(kind:string, seed:number, far:boolean, chassis='', flan
         tube('trim',lip+.037,end-.274,y,z,r*1.035,r*.974,16);
         for(const x of [lip+.014,end-.269])tube('recess',x,x+.028,y,z,r*1.078,r*1.061,16);
       }else if(!far)tube('steel',end-.204,end-.033,y,z,r,r,10);
-      markMuzzle(end+.044,y,z);
-      if(far&&count>8)tube('steel',end-.005,end+.044,y,z,r,r,5);
-      else muzzle(end-.048,end+.044,y,z,r,r*.795);
-      if(!far)tube('trim',end+.016,end+.025,y,z,r*1.025);
+      launchCell(end+.044,y,z,r,radius);
       parent=rounds;
       tube('armor',end-.004,tip,y,z,radius,radius,far?6:16);
       tube(id==='incendiary'?'brass':'steel',tip,nose,y,z,radius,radius*(guided?.19:.08),far?6:16);

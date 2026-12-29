@@ -2,6 +2,57 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from 'three'
 import { buildGun } from '../src/client/proto3d/foundry/guns.ts'
+import { buildFoundryUnit } from '../src/client/proto3d/foundry/index.ts'
+import { frameDrive, frameGuns } from '../src/shared/frames.ts'
+import { CHASSIS, MODULE_BY_ID } from '../src/shared/parts.ts'
+
+test('every rocket cell has a seated nose and an open annulus at either detail level', () => {
+  for (const id of ['rocketL','rockets','mlrs','incendiary','swarm','sam','missilebattery','atgm']) {
+    for (const far of [false,true]) {
+      const gun=buildGun(id,0,far,id==='atgm'?'strider':'',1,.65)
+      gun.updateMatrixWorld(true)
+      const payload=gun.getObjectByName('payload')!
+      const cells=gun.getObjectsByProperty('name','muzzle')
+      const {diameter,exposed}=gun.userData.store
+      assert.ok(!exposed && cells.length>1,id)
+      const ray=new T.Raycaster(new T.Vector3(),new T.Vector3(-1,0,0),0,.04)
+      for(const cell of cells){
+        ray.ray.origin.copy(cell.position)
+        assert.ok(ray.intersectObject(payload).length,id+' missing loaded seeker')
+      }
+      payload.removeFromParent()
+      for(const cell of cells){
+        for(let k=0;k<16;++k){
+          const a=k*Math.PI/8
+          ray.ray.origin.copy(cell.position).addScaledVector(new T.Vector3(0,Math.sin(a),Math.cos(a)),diameter/2)
+          assert.equal(ray.intersectObject(gun).length,0,id+' casing clips mouth')
+        }
+      }
+    }
+  }
+})
+
+test('the actual single and paired mounts keep their motor proportions after independent axis scaling', () => {
+  for (const ch of CHASSIS) {
+    const guns = ch.mounts.map((_,i)=>frameGuns(ch.id,i))
+    for (const id of new Set(guns.flat())) {
+      const mod = MODULE_BY_ID.get(id)!
+      if (mod.projectile!=='missile' && mod.projectile!=='rocket') continue
+      const stations = guns.filter(ids=>ids.includes(id)).length
+      for (const count of new Set([1,stations])) {
+        let n=0
+        const mounts=guns.map(ids=>ids.includes(id) && n++<count ? id : null)
+        const unit=buildFoundryUnit({id,name:id,chassis:ch.id,mobility:frameDrive(ch.id),mounts},0,true,()=>new T.Mesh())
+        assert.equal(unit.turrets.length,count,ch.id+' '+id)
+        for (const turret of unit.turrets) {
+          const store=turret.store
+          const minimum=mod.projectile==='rocket'?12:id==='tactnuke'?7.5:id==='cruise'?9:10
+          assert.ok(store && store.diameter>0 && store.length/store.diameter>=minimum-1e-6,ch.id+' '+id)
+        }
+      }
+    }
+  }
+})
 
 test('ejector pads sit on each loaded store and stay behind when it drops', () => {
   for (const id of ['bombs', 'heavybomb', 'clusterbombs', 'stunbomb', 'stuncluster',

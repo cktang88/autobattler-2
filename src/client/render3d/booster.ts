@@ -23,6 +23,7 @@ export class Booster {
   private readonly mount: number;
   private released = false;
   visible = 0;
+  deployment = 0;
   plumeLimit = 0;
   lit = false;
 
@@ -78,9 +79,11 @@ export class Booster {
     nose.x -= this.offsetX * converge;
     nose.z -= this.offsetZ * converge;
     this.visible = this.exposed ? 1 : Math.min(1, relative);
-    // Limit even the translucent outer plume to the distance from the
-    // moving tube. The air gap keeps the bloom off the launcher lip.
-    this.plumeLimit = Math.max(0, Math.min(distance, muzzle ? nose.distanceTo(muzzle) : distance) - L - D * 1.5);
+    // The tail has to clear the lip before the first fin can come out.
+    // Leave another gap behind the nozzle before lighting the main motor.
+    const gap = Math.min(distance, muzzle ? nose.distanceTo(muzzle) : distance) - L;
+    this.deployment = MathUtils.clamp(gap / (1.7 * D), 0, 1);
+    this.plumeLimit = Math.max(0, gap - D * 1.5);
     return nose;
   }
 

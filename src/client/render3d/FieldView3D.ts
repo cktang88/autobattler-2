@@ -348,14 +348,13 @@ const LOOK = {
   /** Dark steel, copper and brass driving bands. Only the base tracer burns white-hot. */
   siege: look([.099, .119, .14], [.72, .31, .13], SHELL_PAT.jacket, [2.6, .75, .12], .025),
   doom: look([.069, .082, .105], [.79, .49, .21], SHELL_PAT.jacket, [3.2, .9, .15], .055),
-  /** tactical nuke: white warhead, radiation-yellow band with a black trefoil, yellow fins */
-  nuke: look([0.9, 0.9, 0.84], [1, 0.8, 0.04], SHELL_PAT.rad),
-  guided: look([.48,.53,.56], [.027,.159,.223], SHELL_PAT.guided),
-  cruise: look([0.62, 0.64, 0.66], [0.75, 0.1, 0.06], SHELL_PAT.rings),
-  /** rockets: olive with a yellow band; MLRS dark grey with red; incendiary flickering red-orange */
-  rocket: look([0.3, 0.33, 0.2], [0.95, 0.72, 0.1], SHELL_PAT.rings),
-  mlrs: look([0.18, 0.2, 0.19], [0.85, 0.1, 0.05], SHELL_PAT.rings),
-  incend: look([0.4, 0.08, 0.03], [2, 0.6, 0.1], SHELL_PAT.molten),
+  /** One identification stripe over non-emissive painted metal. */
+  nuke: look([.076,.081,.086], [.81,.51,.086], SHELL_PAT.guided),
+  guided: look([.081,.098,.114], [.66,.45,.165], SHELL_PAT.guided),
+  cruise: look([.142,.157,.169], [.57,.138,.063], SHELL_PAT.guided),
+  rocket: look([.084,.103,.077], [.72,.48,.099], SHELL_PAT.rocket),
+  mlrs: look([.073,.089,.093], [.57,.098,.048], SHELL_PAT.rocket),
+  incend: look([.107,.079,.065], [.81,.238,.058], SHELL_PAT.rocket),
   /** aerial bombs: olive iron bomb with yellow nose bands and fins; blockbuster blued steel; stun / EMP pale blue */
   bomb: look([0.2, 0.23, 0.13], [0.95, 0.75, 0.1], SHELL_PAT.rings),
   bigBomb: look([.072, .089, .105], [.61, .37, .16], SHELL_PAT.jacket),
@@ -1901,7 +1900,12 @@ export class FieldView3D implements BattleView {
           const kind = p.kind === 'rocket' ? 0 : heavy ? 2 : 1;
           rec.motor = new Booster(rig, p.mount!, bi, _v3.set(sx,y0,sz0), bore ?? _v3b.set(ca,0,sa),
             (heavy ? .6 : .37) + .28 * st.s, (heavy ? .085 : .045) + .033 * st.s, pos.x, pos.y);
-          if (!this.offscreen(sx, sz0, 3)) this.fx.launch(sx, y0, sz0, rec.dx, rec.dz, st.s, kind, rec.dy);
+          if (!this.offscreen(sx, sz0, 3)) {
+            // Ejector gas escapes the tube mouth or the heel of the shoe.
+            // An exposed store's muzzle marker sits at the seeker tip.
+            const back = rec.motor.exposed ? rec.motor.length * .85 : 0;
+            this.fx.launch(sx-rec.dx*back, y0-rec.dy*back, sz0-rec.dz*back, rec.dx, rec.dz, rec.motor.diameter, kind, rec.dy);
+          }
         }
       }
       if (rec.hit) continue; // burst on a hull (drawn by the event that ends it in the sim)
@@ -2188,9 +2192,9 @@ export class FieldView3D implements BattleView {
             : inc ? LOOK.incend : st.def?.id === 'mlrs' ? LOOK.mlrs : LOOK.rocket;
           const L = motor.length, D = motor.diameter, center = .5 * L;
           proj.shell('rocket', bx(center), by(center), bz(center), dx, dy, dz, L, D,
-            missile ? rec.seed : rec.seed + age * 7, look, 1, motor.visible);
+            missile ? rec.seed : rec.seed + age * 7, look, 1, motor.visible, motor.deployment);
           if (motor.plumeLimit <= 0) break;
-          const ignition = Math.min(1, motor.plumeLimit / (D * 2.8));
+          const ignition = Math.min(1, motor.plumeLimit / (D * 1.35));
           const boost = 1 - THREE.MathUtils.smoothstep(q,.08,big ? .82 : .63);
           const flutter = 1 + .092 * Math.sin(age*83+rec.seed) + .065 * Math.sin(age*137);
           const length = Math.min(motor.plumeLimit, (D * 3.4 + L * .26) * (1 + .69 * boost) * flutter);
