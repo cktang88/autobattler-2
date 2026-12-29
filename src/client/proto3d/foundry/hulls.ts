@@ -1,3 +1,4 @@
+import {titanWorkshop,type Workshop} from './titanWorkshop.ts'
 import {monarch} from './monarch.ts'
 import {fleetFittings} from './fleetFittings.ts'
 import {artilleryDeck} from './artillery.ts'
@@ -132,7 +133,7 @@ export function makeShell(far:boolean) {
   return {tools:{loft,shell,disc,block,grille,jet},finish}
 }
 
-export function buildHull(kind:string, seed:number, far:boolean, system:string='', variant:string='', services='', weapons=0, drive='', floor?:number, racks:readonly FlightStation[]=[], fit:{offsetBreacher?:boolean,sideFeed?:boolean}={}): THREE.Group {
+export function buildHull(kind:string, seed:number, far:boolean, system:string='', variant:string='', services='', weapons=0, drive='', floor?:number, racks:readonly FlightStation[]=[], fit:{offsetBreacher?:boolean,sideFeed?:boolean,workshop?:Workshop}={}): THREE.Group {
   const {tools,finish}=makeShell(far)
   const {loft,disc,block,grille}=tools
   const flight=kind==='aircraft'||kind==='bomber'
@@ -140,9 +141,10 @@ export function buildHull(kind:string, seed:number, far:boolean, system:string='
   const launcher=/rocket|missile|sam|pod|bomb|rack|mlrs|swarm/.test(system)
   const electric=/plasma|ion|beam|rail|laser|gauss|tesla|energy/.test(system)
   const tracked=!flight&&variant in turretBeds
-  const articulated=!flight&&(mech(tools,variant,far,{offsetBreacher:fit.offsetBreacher,weapons,system})||expedition(tools,variant,far,system==='tesla'))
+  const articulated=!flight&&!fit.workshop&&(mech(tools,variant,far,{offsetBreacher:fit.offsetBreacher,weapons,system})||expedition(tools,variant,far,system==='tesla'))
   const railCarrier=variant==='colossus'&&weapons===1
-  if(railCarrier) monarch(tools,far)
+  if(fit.workshop)titanWorkshop(tools,far,fit.workshop)
+  else if(railCarrier) monarch(tools,far)
   else if(flight) airframe(variant,far,racks,tools)
   else if(tracked) armor(tools,variant,far,floor,weapons,fit.sideFeed)
   else if(!articulated&&walker) buildWalkerHull(variant,drive==='spider',system,far,tools)

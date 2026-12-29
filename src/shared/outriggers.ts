@@ -65,14 +65,16 @@ export function outboardStations(id:string, arms:ModuleDef[], drive:string) {
         seat=[ordinal===2?-.128:x,carrier?-.137:-.162,z];
       }
     } else if(id==='titan'&&drive==='megatracks'){
-      // Below the prow, between the tracks. Reserve the centre
-      // chin for the third gun if the hydraulic fist occupies the bow.
+      // Keep the two low races ahead of the lead sprockets. The
+      // air-defense station takes the place of the starboard boom.
       if(aa){
-        root=[.137,.164,.253];seat=[.327,.242,.364];down=false;
+        root=[.125,.149,.372];seat=[.211,.281,.302];down=false;
       }else if(ordinal>=2){
         root=[.412,.126,0];seat=[.526,.104,0];down=true;
       }else if(m.projectile==='melee'){
         seat=[.481,.021,.136];
+      }else{
+        root=[.238,.116,.186];seat=ordinal===1?[.592,.017,.159]:[.567,.002,.139];down=true;
       }
     } else if(id==='goliath'&&m.id==='inferno'){
       // Long flame-projector barrels need clearance for an inward sweep.

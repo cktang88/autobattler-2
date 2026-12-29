@@ -143,7 +143,7 @@ export function runningGear(drive: string, seed: number, far: boolean, variant =
     const l=open?.66:variant==='riot'?.81:.92, w=open?.592:.837
     part(root,facets,'steel',0,0,0,l,1,w)
     part(root,cube,'recess',0,-.087,0,.688*l,.019,.38*w)
-    if(!far && ['crab','juggernaut','colossus','siegeplat','goliath'].includes(variant)){
+    if(!far && ['crab','juggernaut','colossus','siegeplat','goliath','leviathan','titan'].includes(variant)){
       // Recessed transmission sump between two sacrificial skids. Keep
       // the drain and fasteners above the skids even under compression.
       for(const side of [-1,1]){

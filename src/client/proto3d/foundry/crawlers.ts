@@ -5,17 +5,17 @@ import type {Frame,Point,Surface} from './hulls.ts'
 // Drawing stations are thousandths of each envelope. Turned parts and their
 // fastener circles are cut in physical space to keep round pins round.
 export type Rake = [x:number,inside:number,outside:number,innerY:number,outerY:number]
-export function crawler(h:Tooling, far:boolean, side:number, length:number, width:number) {
+export function crawler(h:Tooling, far:boolean, side:number, length:number, width:number, bevelFar=false) {
   const scale:Point = [length,1,width]
   function normalized([x,y,z]:Point):Point { return [x*.001,y*.001,z*.001] }
   function cast(tag:Surface,...cuts:Frame[]) {
-    h.loft(tag,cuts.map(([x,y,t,r,z=0])=>[x*.001,y*.001,t*.001,r*.001,z*.001]),side,far?0:.21)
+    h.loft(tag,cuts.map(([x,y,t,r,z=0])=>[x*.001,y*.001,t*.001,r*.001,z*.001]),side,far&&!bevelFar?0:.21)
   }
   // A fitted glacis has different inner and outer elevations. Roll the
   // cut edge only where it could catch light. The face can change taper
   // and section as it wraps down over the idler.
   function sheet(tag:Surface,depth:number,...rows:Rake[]){
-    const edge=far?0:Math.min(depth*.31,4)
+    const edge=far&&!bevelFar?0:Math.min(depth*.31,far?8:4)
     h.shell(tag,rows.map(([x,i,o,y,z]):Point[]=>{
       const f=(u:number,d:number):Point=>normalized([x,y+(z-y)*(u-i)/(o-i)-d,u])
       const c=Math.min(edge,(o-i)*.15)
@@ -33,7 +33,7 @@ export function crawler(h:Tooling, far:boolean, side:number, length:number, widt
     const m=Math.hypot(dx,dy,dz), l=Math.hypot(dx,dy)
     const u:Point=l?[dy/l,-dx/l,0]:[1,0,0]
     const v:Point=[-dz*u[1]/m,dz*u[0]/m,(dx*u[1]-dy*u[0])/m]
-    n=far?Math.min(n,8):n
+    n=far?Math.min(n,bevelFar&&Math.max(r,t)>=76?12:8):n
     const circles:Point[][]=[[],[]]
     for(let j=0;j<n;j++){
       const angle=(j+.5)*Math.PI*2/n,c=Math.cos(angle),s=Math.sin(angle)

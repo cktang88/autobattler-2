@@ -61,7 +61,7 @@ export function mill(target:T.Group,far:boolean,side:number){
   return {casting,ram,plate,pipe}
 }
 
-export function heavyMantle(hull:T.Group,id:string,far:boolean,tracked=false){
+export function heavyMantle(hull:T.Group,id:string,far:boolean){
   if(id!=='warlord'&&id!=='titan')return
   const titan=id==='titan'
   for(const side of [-1,1]){
@@ -85,73 +85,21 @@ export function heavyMantle(hull:T.Group,id:string,far:boolean,tracked=false){
       ram('recess',[0,126,278],[0,126,329],98)
       ram('steel',[0,126,289],[0,126,300],101)
       ram('steel',[-134,109,303],[212,72,401],39,28)
-      ram('trim',[161,78,388],[303,tracked?104:64,424],20)
+      ram('trim',[161,78,388],[303,64,424],20)
       pipe([[-108,169,201],[-226,101,323],[-99,61,399],[56,84,391]],14)
       casting('steel',[41,-88,144,377,27],[154,-138,191,368,76],[223,-152,96,339,63])
-      // On the tracked installation the return run is at y=33. Fold the
-      // lower leaves up as a unit, retaining their order and hinge centres.
-      const hem=(h:number)=>tracked && h<120?55+(h+120)*65/240:h
-      if(tracked){
-        // A pair of recovery beams tie the belly pan back into the track
-        // boxes. The sockets sit inboard of the turning sprockets.
-        casting('steel',[-46,-454,-351,141,119],[9,-472,-346,157,153],[63,-432,-332,149,136])
-        casting('armor',[18,-473,-389,154,148],[47,-465,-372,151,148],[73,-418,-352,147,116])
-        if(!far){
-          plate('recess',[-471,-1,99],15,46,158)
-          for(const y of [-15,-3,9])plate('steel',[-479,y,99],9,6,149).rotation.z=.32
-          for(const z of [196,239])plate('steel',[-476,-8,z],38,62,13)
-          ram('trim',[-487,-8,187],[-487,-8,248],10,10,10)
-          plate('glass',[-466,36,216],16,22,93)
-          plate('heat',[-475,36,216],5,9,68)
-        }
-        // Three separate hinged track covers meet the compensator clevis.
-        // The knuckle captures the chrome shaft beneath the forward cheek.
-        casting('steel',[38,-457,435,448,99],[54,-451,418,448,103],[65,-401,386,448,91])
-        for(const [a,b] of [[-463,-167],[-162,99],[104,441]]){
-          casting('armor',[49,a,b,449,112],[65,a+9,b-15,451,106],[81,a+24,b-42,448,91])
-          if(far)continue
-          for(const x of [a+39,b-46]){
-            ram('steel',[x-17,57,554],[x+17,57,554],12,12,10)
-            plate('steel',[x,71,535],21,21,41)
-            ram('trim',[x,81,531],[x,86,531],6,6,6)
-          }
-        }
-        casting('steel',[69,236,397,413,57],[108,273,362,421,51],[158,301,338,419,32])
-        ram('steel',[313,108,378],[313,108,489],31)
-        ram('trim',[313,108,487],[313,108,493],18,18,10)
-        if(!far){
-          ram('recess',[313,108,492],[313,108,497],11,11,6)
-          for(const z of [353,492]){
-            plate('recess',[335,82,z],104,5,47)
-            for(let j=0;j<7;j++)plate('steel',[293+j*14,87,z],7,8,43).rotation.z=-.33
-          }
-          // Return oil runs down to the forward tensioner beneath a
-          // perforated step. Two sockets tie the line to the drive case.
-          pipe([[310,104,487],[262,91,516],[198,90,539],[164,64,548]],6)
-          casting('steel',[16,119,244,541,12],[44,136,267,549,17],[67,142,241,534,22])
-          for(const x of [153,224]){
-            ram('steel',[x,36,543],[x,36,574],14)
-            ram('trim',[x,36,574],[x,36,579],8,8,6)
-          }
-          plate('recess',[54,72,509],94,19,58)
-          for(let j=0;j<6;j++)plate('steel',[16+j*15,82,509],9,11,54).rotation.z=.34
-          plate('steel',[428,70,433],37,47,117)
-          plate('glass',[448,73,433],7,21,101)
-          for(const z of [399,444])plate('light',[453,74,z],4,7,26)
-        }
-      }
       // Offset overlapping folds. The outer edge drops aft and narrows
       // to a knife, leaving daylight under each shield.
       for(let i=0;i<3;i++){
         const x=206-i*148,y=17-i*22
-        const sweep=274-i*23, tip=x-sweep+(tracked?58:0)
-        casting('steel',[hem(y-57),tip-223,tip-178,554,12],[hem(y+89),x-171-sweep*.57,x+38-sweep*.57,485,43],[y+230,x-105,x+92,364,61])
-        casting('armor',[hem(y-89),tip-235,tip-209,571,4],[hem(y+58),x-183-sweep*.71,x+34-sweep*.71,526,31],[y+169,x-127-sweep*.39,x+96-sweep*.39,463,36],[y+261,x-94,x+136,372,55],[y+296,x-74,x+102,331,39])
+        const sweep=274-i*23, tip=x-sweep
+        casting('steel',[y-57,tip-223,tip-178,554,12],[y+89,x-171-sweep*.57,x+38-sweep*.57,485,43],[y+230,x-105,x+92,364,61])
+        casting('armor',[y-89,tip-235,tip-209,571,4],[y+58,x-183-sweep*.71,x+34-sweep*.71,526,31],[y+169,x-127-sweep*.39,x+96-sweep*.39,463,36],[y+261,x-94,x+136,372,55],[y+296,x-74,x+102,331,39])
         // Outer face splits at the elbow of the fold. Keep a dark
         // rebate between the edge strip and the raised service door.
         const u=x-sweep*.39,v=x-sweep*.71
-        casting('steel',[hem(y-25),v-209,v-168,565,7],[hem(y+61),v-151,v-26,553,14],[y+165,u-84,u+36,496,12],[y+237,x-56,x+87,446,11])
-        casting('armor',[hem(y+76),v-112,v-31,553,11],[y+143,u-98,u+2,517,13],[y+162,u-72,u+19,508,11])
+        casting('steel',[y-25,v-209,v-168,565,7],[y+61,v-151,v-26,553,14],[y+165,u-84,u+36,496,12],[y+237,x-56,x+87,446,11])
+        casting('armor',[y+76,v-112,v-31,553,11],[y+143,u-98,u+2,517,13],[y+162,u-72,u+19,508,11])
         casting('armor',[y+175,u-61,u+48,497,11],[y+221,x-69,x+59,459,12],[y+236,x-38,x+77,445,9])
         if(!far){
           ram('steel',[u-29,y+156,481],[u-29,y+156,525],18)
@@ -173,14 +121,14 @@ export function heavyMantle(hull:T.Group,id:string,far:boolean,tracked=false){
               ram('steel',a,[a[0]+86,a[1],a[2]],5,5,6)
             }
           }else{
-            pipe([[x+4,y+259,419],[x-85,y+211,494],[u-85,y+166,526],[v-108,hem(y+88),565]],7)
+            pipe([[x+4,y+259,419],[x-85,y+211,494],[u-85,y+166,526],[v-108,y+88,565]],7)
             for(const h of [0,1])
               ram('steel',[u-77+h*39,y+168+h*21,495-h*15],[u-77+h*39,y+168+h*21,532-h*15],11)
           }
         }
-        if(i===1)casting('team',[hem(y+21),x-294,x-265,552,6],[y+167,x-122,x-91,498,5],[y+260,x+18,x+49,427,5],[y+296,x+5,x+34,374,5])
+        if(i===1)casting('team',[y+21,x-294,x-265,552,6],[y+167,x-122,x-91,498,5],[y+260,x+18,x+49,427,5],[y+296,x+5,x+34,374,5])
         if(!far){
-          ram('trim',[x-133-sweep*.74,hem(y+49),538],[x-73-sweep*.39,y+163,491],5)
+          ram('trim',[x-133-sweep*.74,y+49,538],[x-73-sweep*.39,y+163,491],5)
           ram('steel',[x-74-sweep*.39,y+164,489],[x-36,y+238,432],7)
           for(let k=0;k<5;k++)plate('steel',[x-54+k*17,y+286,369],10,16,57).rotation.x=side*.43
         }

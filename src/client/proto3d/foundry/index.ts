@@ -129,7 +129,7 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
   root.add(body,base);
 
   function bake(key:string,source:T.Group,parent:T.Group,x=1,y=1,z=1){
-    const mesh=cast(source,team,far,key,far ? undefined : enamel[ch.id]?.[team]);
+    const mesh=cast(source,team,far,key,far && ch.id!=='titan' ? undefined : enamel[ch.id]?.[team]);
     if(!mesh)return;
     mesh.name=key;
     mesh.scale.set(x,y,z);
@@ -178,7 +178,8 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
   if(matriarch) {
     castMetric('hull',matriarchTub(far,outriggers.some(Boolean)),body)
   } else {
-    const hull=arachnid?spiderChassis(ch.id,far):buildHull(frame,seed,far,machinery,ch.id,services,arms.length,drive,-clearance/H,racks,{offsetBreacher,sideFeed})
+    const workshop=ch.id==='titan' && drive==='megatracks'?{system,outriggers}:undefined
+    const hull=arachnid?spiderChassis(ch.id,far):buildHull(frame,seed,far,machinery,ch.id,services,arms.length,drive,-clearance/H,racks,{offsetBreacher,sideFeed,workshop})
     if(ch.id==='centipede'){
       const armed=design.mounts.map(id=>!!id&&MODULE_BY_ID.get(id)?.kind==='weapon')
       trainHardware(hull,L,H,W,armed,far)
@@ -186,11 +187,11 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
     // Keep the mantle inside the walking envelope. Its inner drive shaft
     // overlaps the shoulder bearing even on the narrow waist variant.
     const mantle=new T.Group()
-    heavyMantle(mantle,ch.id,far,drive==='megatracks')
+    if(!workshop)heavyMantle(mantle,ch.id,far)
     if(ch.id==='warlord')mantle.scale.z=.716
     hull.add(mantle)
     const hullWidth=ch.id==='titan'?W*.86:W
-    for(const pt of outriggers)if(pt){
+    for(const pt of outriggers)if(pt&&!workshop){
       if(ch.id==='goliath' && pt.down)hull.add(warhulkArm(pt,far))
       else support(hull,pt,new T.Vector3(L,H,W),hullWidth,far)
     }
@@ -251,7 +252,7 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
     const gap=mouth+(breadth/scale)*(rack?.249:.201);
     const primaryLength=wingPod?.19:lowScope?.708:ch.id==='warden'&&mod.id==='twin120'?.693:ch.id==='goliath'&&mod.id==='avenger'?.769:siegePair?.664:shoulderCannon?.603:ch.id==='titan'&&mod.id==='massdriver'?.609:ch.id==='titan'&&mod.id==='annihilator'?.589:ch.id==='crab'?(rack?.386:.474):ch.id==='strider'&&rack?.327:ch.id==='siegeplat'&&long?.51:
       ch.id==='lance'&&drive!=='legs'&&mod.id==='massdriver'?.464:(gunLengths[ch.id]??1)*(rack?.477*rackScale:long?.968:compact?.528:shoulders?.661:type==='tracer'?.643:.761);
-    const chinLength=ch.id==='titan'&&drive==='megatracks'?(mod.projectile==='melee'?.876:.693):long?1.61:rack?.93:compact?.87:1.22;
+    const chinLength=ch.id==='titan'&&drive==='megatracks'?(mod.projectile==='melee'?.876:mod.id==='cannon'?.914:.693):long?1.61:rack?.93:compact?.87:1.22;
     const length=outrigger?scale*chinLength:corner?scale*(rack?.87:long?1.72:ch.id==='colossus'?1.64:1.33):train?W*(mod.id==='mortar'?.74:rack?.53:.69):tool?breadth:store?L*store.length:main?L*primaryLength:scale*(rack?.822:long?1.31:1.111);
     t.r=scale*.3;
     if(siegeWalker && main){
@@ -376,7 +377,7 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
         turrets[t.host].yaw.add(yaw);
       }else{
         if(main){
-          const bed=ship?bowRing:ch.id==='colossus'?monarchRing:ch.id==='titan'?[.221,.308]:ch.id==='arachne'?arachneRing:ch.id==='monolith'?monolithRing:ch.id==='lance'?lanceRing:strider?[-.057,.264]:lowScope?[0,.213]:light&&tool?[0,.126]:ch.id==='carriage'?[0,.178]:ch.id==='broodmother'?[0,.37]:ch.id==='crab'?[trackedBeds.crab.ring,.241]:turretBeds[ch.id];
+          const bed=ship?bowRing:ch.id==='colossus'?monarchRing:ch.id==='titan'?(drive==='megatracks'?[.202,.335]:[.221,.308]):ch.id==='arachne'?arachneRing:ch.id==='monolith'?monolithRing:ch.id==='lance'?lanceRing:strider?[-.057,.264]:lowScope?[0,.213]:light&&tool?[0,.126]:ch.id==='carriage'?[0,.178]:ch.id==='broodmother'?[0,.37]:ch.id==='crab'?[trackedBeds.crab.ring,.241]:turretBeds[ch.id];
           if(offsetBreacher)yaw.position.z=trackedBeds.crab.gunSide*W;
           const deckX=ch.id==='carrier'?-.29:ch.id==='warlord'?0:undefined;
           yaw.position.y=(bed?.[1]??(tool&&ch.id==='mantis'?-.119:.257))*H-(profile==='torso'?.103:tool?.058:.09)*scale;
@@ -402,6 +403,13 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
         }
         const bearing=station(main?profile:'yoke',main?gap*2:splitBattery?1.06:paired?.51:.30,paired,far,raised,mod.id,mod.category,axis,giant,mouth,auxiliary===2&&arms.at(-1)?.id===arms.at(-2)?.id,ch.id);
         if(main&&matriarch)yaw.position.set(0,raceHeight*k-.09*scale,0)
+        if(main && ch.id==='titan' && drive==='megatracks'){
+          // Clear the folded recovery booms on a broadside. The race
+          // nests in the annular well and moves as one with the sights.
+          const stroke=H*.235;
+          raisedRace(bearing,stroke/scale+.068,.302,far);
+          t.lift={rest:yaw.position.y,stroke,start:.88,end:.51};
+        }
         if(main && ch.id==='titan' && drive==='legs'){
           // The standing hull shoots down over the folded mantle. The
           // tracked hull keeps its recessed turntable.

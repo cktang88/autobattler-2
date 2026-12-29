@@ -24,6 +24,9 @@ export const trucks:Record<string,Bogie[]>={
   // two end sprockets. Both drives stay under the existing arch.
   citadel:[[-.518,-.101,.451,.144,.257],[.087,.504,.451,.144,.257]],
   lance:[[-.531,-.059,.454,.104,.211],[.043,.528,.31,.093,.131]],
+  // Split the workshop into four loaded crawlers. The broad bow
+  // straddles the two underslung weapons and their service passage.
+  titan:[[-.543,-.112,.341,.132,.172],[.008,.406,.378,.108,.191]],
   monolith:[[-.435,-.041,.428,.123,.184],[.041,.435,.428,.123,.184]],
 }
 
