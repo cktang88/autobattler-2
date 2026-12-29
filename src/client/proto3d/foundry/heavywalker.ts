@@ -118,12 +118,12 @@ export function heavyLegs(titan:boolean,far:boolean){
     limb.name='limb'
     limb.position.z=s*stance*.001
     if(!titan)limb.position.y=-.133
-    limb.rotation.y=-s*(titan?.052:.032)
+    limb.rotation.y=-s*(titan?.052:.009)
     base.add(limb)
     const {casting,ram,plate,pipe}=mill(limb,far,s)
     const step=s*(titan?49:16)
     const kx=titan?137+step*.3:-173+step*.37, ky=titan?-291:-214, kz=titan?74:107
-    const ax=titan?-52+step:-347+step, ay=titan?-678:-505, az=titan?119:204
+    const ax=titan?-52+step:-493+step, ay=titan?-678:-505, az=titan?119:257
     const sole=ay-(titan?113:109)
     const hip:P=[0,0,0],knee:P=[kx,ky,kz],ankle:P=[ax,ay,az]
     function at(a:P,b:P,t:number,dx=0,dz=0):P{

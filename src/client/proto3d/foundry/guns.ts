@@ -5,7 +5,7 @@ const colors = {armor:0x536060, steel:0x353c44, recess:0x0b1014, trim:0xadb4ae,
   team:0xb95625, glass:0x175e6e, light:0x89faff, heat:0xff7422, rubber:0x1c2022};
 
 /** Turret attachment in metres. The recoil node translates along the bore (+X). */
-export function buildGun(kind:string, seed:number, far:boolean, chassis=''): THREE.Group {
+export function buildGun(kind:string, seed:number, far:boolean, chassis='', flank=1): THREE.Group {
   const gun = new THREE.Group(), recoil = new THREE.Group();
   gun.name = kind;
   recoil.name = 'recoil';
@@ -222,23 +222,43 @@ export function buildGun(kind:string, seed:number, far:boolean, chassis=''): THR
     rounds.name='payload';
     recoil.add(rounds);
     plate('steel',-.547,.63,-.074,0,.132,.358,.83,.19);
-    plate('armor',-.716,.419,.017,0,.206,.383,1.08,.48);
-    plate('recess',-.731,-.703,.018,0,.152,.326);
+    // Each launcher has an outboard trailing blade and an inboard
+    // relief for the shoulder joint. Leave the face perpendicular to aim.
+    plate('steel',-.477,.419,.017,0,.202,.284,1.39,.48);
     plate('recess',.398,.815,.002,0,.223,.428,.959,.03);
-    plate('armor',-.849,.096,.133,0,.056,.451,1.14,-1.02);
-    plate('armor',.111,1,.137,0,.055,.507,.946,.39);
     plate('steel',.462,.871,-.118,0,.028,.398,.99);
-    for(const s of sides){
-      plate('steel',-.547,.759,.017,s*.211,.22,.054,.91,.63);
-      plate('armor',-.884,.197,.06,s*.226,.177,.067,1.17,.85);
-      plate('armor',.21,.881,.026,s*.229,.204,.049,.88,.78);
-      if(!far){
-        plate('trim',-.361,.711,.159,s*.173,.008,.018);
-        plate('steel',-.698,-.038,-.052,s*.167,.051,.061,.744);
-        for(let i=0;i<6;i++){
-          const x=-.48+i*.068;
-          box('recess',x,x+.042,.038,s*.258,.083,.009).rotation.z=.27;
+    function hood(tag:Surface,rows:number[][]){
+      const v:number[]=[],indices:number[]=[];
+      for(const [x,lo,hi,z,w] of rows){
+        const start=v.length/3;
+        for(const [y,d] of [[hi,w*.64],[hi-.034,w],[lo,w*.92],[lo,-w],[hi-.021,-w],[hi,-w*.75]])
+          v.push(x,y,(z+d)*flank);
+        if(start)for(let j=0;j<6;j++){
+          const a=start+j,b=start+(j+1)%6;
+          indices.push(a-6,b-6,a,b-6,b,a);
         }
+      }
+      const last=v.length/3-6;
+      for(let i=1;i<5;i++)indices.push(0,i+1,i,last,last+i,last+i+1);
+      const geo=new THREE.BufferGeometry();
+      geo.setAttribute('position',new THREE.Float32BufferAttribute(v,3));
+      geo.setIndex(flank<0?indices.reverse():indices);
+      const flat=geo.toNonIndexed(); flat.computeVertexNormals();
+      mesh(tag,flat,0,0,0);
+    }
+    hood('armor',[[-1.14,.143,.182,.288,.025],[-.624,.068,.166,.14,.18],[-.18,.086,.187,.053,.246],[.112,.101,.192,.025,.236]]);
+    hood('armor',[[.122,.108,.192,.023,.236],[.582,.11,.177,0,.261],[1.04,.119,.163,-.018,.227]]);
+    hood('steel',[[-.841,-.003,.107,.18,.035],[-.378,-.082,.136,.196,.113],[.456,-.071,.157,.208,.058],[.918,.063,.148,.201,.027]]);
+    hood('armor',[[-.653,-.009,.071,.271,.044],[-.247,-.087,.147,.274,.049],[.188,-.069,.148,.251,.041],[.802,-.091,.131,.215,.025]]);
+    if(!far){
+      for(const side of sides){
+        tube('steel',-.594,-.31,.017,side*.059,.052);
+        tube('recess',-.608,-.592,.017,side*.059,.041);
+        tube('trim',-.307,.366,-.104,side*.11,.011);
+      }
+      for(let j=0;j<5;j++){
+        const x=-.144+j*.047;
+        box('recess',x,x+.025,.19,.073*flank,.009,.127);
       }
     }
     for(let i=0;i<8;i++){

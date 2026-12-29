@@ -286,3 +286,23 @@ test('Warlord turns its armored torso and both cannons without moving the feet',
   assert.equal(other.yaw.parent,gun.yaw);
   feet.forEach((f,i)=>assert.ok(f.matrixWorld.equals(before[i])));
 });
+
+test('Strider yaws the two swept launchers with its torso and reloads on separate rails',()=>{
+  for(const far of [false,true]){
+    const u=build('strider',designs.strider,far);
+    const [a,b]=u.turrets;
+    assert.ok(a.ammo && b.ammo && a.ammo!==b.ammo);
+    assert.equal(a.muzzles.length,1);
+    assert.equal(b.muzzles.length,1);
+    assert.equal(u.root.getObjectByName('hull')!.parent,a.yaw);
+    const point=(gun:typeof a)=>gun.muzzles[0].getWorldPosition(new T.Vector3());
+    const distance=point(a).distanceTo(point(b));
+    assert.ok(distance>.5*u.W);
+    aimTurret(a,-1,1,1);
+    assert.ok(Math.abs(point(a).distanceTo(point(b))-distance)<1e-5);
+    const other=point(b);
+    a.ammo.visible=false;
+    assert.equal(b.ammo.visible,true);
+    assert.deepEqual(point(b),other);
+  }
+});

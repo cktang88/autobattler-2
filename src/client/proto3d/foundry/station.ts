@@ -229,7 +229,7 @@ export function station(system:string, width:number, paired:boolean, far:boolean
   const back=artillery?-.52:energy?-.475:remote?-.261:launcher?-.242:-.401;
   const edge=gap+(launcher?.09:remote?.095:energy?.156:artillery?.135:giant?.207:.165);
   // Low common slew bed. Keep a well through the centre for the moving breech.
-  for(const s of sides){
+  if(!direct)for(const s of sides){
     const outer=torso?.272:edge;
     skin([[back,.107,.171,0,outer*.63],[-.17,.076,.165,0,outer],[.139,.087,.167,0,outer],[.232,.111,.148,0,outer*.65]],s,'steel');
     if(!far)for(let j=0;j<6;j++){

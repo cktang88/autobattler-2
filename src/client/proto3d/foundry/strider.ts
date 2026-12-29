@@ -44,7 +44,8 @@ export function striderLegs(far:boolean){
   for(const s of [-1,1]){
     const limb=new T.Group()
     limb.name='limb'
-    limb.position.set(-.107,0,.246*s)
+    limb.position.set(-.193,0,.274*s)
+    limb.rotation.y=s*.35
     base.add(limb)
     const {ram,casting,pipe}=mill(limb,far,s)
     const hip:P=[0,0,0],knee:P=[-164,-132,134],ankle:P=[-244,-284,177]

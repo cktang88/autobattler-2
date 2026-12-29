@@ -89,7 +89,7 @@ export function finish(m:T.MeshStandardMaterial) {
 const paint = new T.MeshStandardMaterial({});
 finish(paint);
 const finishes:Record<string,[number,number]>={
-  armor:[.49,.39], team:[.54,.29], brass:[.34,.72], ink:[.65,.09], recess:[.65,.52], trim:[.35,.79],
+  armor:[.596,.312], team:[.54,.29], brass:[.34,.72], ink:[.65,.09], recess:[.65,.52], trim:[.35,.79],
   steel:[.425,.69], rubber:[.87,.03], glass:[.16,.57], heat:[.38,3], light:[.19,4]
 };
 
