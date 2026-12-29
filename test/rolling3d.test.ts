@@ -48,8 +48,8 @@ test('live running gear has independent travel, turn and reverse while tactical 
     assert.deepEqual([odometer.getX(0),odometer.getY(0),odometer.getX(1),odometer.getY(1)],[.5,.125,-.25,-.25]);
     assert.equal(odometer.getZ(0)>0,mobility!=='treads');
     assert.equal(odometer.getZ(1)>0,mobility!=='treads');
-    assert.equal(drive.array.some((v,i)=>i%4===2&&v<0),mobility!=='wheels');
-    assert.ok(drive.array.some((v,i)=>i%4===2&&v>0));
+    assert.equal(drive.array.some((v:number,i:number)=>i%4===2&&v<0),mobility!=='wheels');
+    assert.ok(drive.array.some((v:number,i:number)=>i%4===2&&v>0));
     layer.release(a);
     const reuse=layer.acquire(design,0);
     layer.setFar(true);layer.submit(reuse,'normal');layer.flush();
