@@ -1132,3 +1132,12 @@
 .garage .g-baybody.t-weapons .g-ptile-sub { font-size: .8rem; }
 .garage .g-baybody.t-weapons .g-ptile-well { width: 42px; height: 42px; }
 .garage .g-baybody.t-weapons .g-ptile-well > :first-child { max-width: 100%; max-height: 100%; }
+@media (max-width: 480px) {
+  .garage .g-title-k { white-space: normal; font-size: .95rem; letter-spacing: .04em; }
+  .garage .g-deckchip { padding: 0 8px; flex-shrink: 0; }
+  .garage .g-prev-cost-l { font-size: .76rem; letter-spacing: .08em; text-align: right; }
+  .garage .g-readout .g-gauge-v { white-space: normal; font-size: 1.25rem; }
+  .garage .g-readout .g-gauge-v small { font-size: .78rem; }
+  .garage .g-readout .g-gauge .g-delta { position: static; align-self: flex-start; order: 1; }
+  .garage .g-readout .g-gauge-s { white-space: normal; font-size: .78rem; }
+}
