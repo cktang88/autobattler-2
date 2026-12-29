@@ -130,7 +130,29 @@ export function spiderCarriage(id:string,far:boolean){
     leg.shell('armor',[[.009,.041,0,.017,.041],[run*.21,.042,0,.028,.058],[run*.52,.041,0,.026,.049],[run*.716,.034,0,.012,.029]],c,lower,axis)
     if(!far){
       leg.shell('steel',[[run*.22,.071,0,.005,.032],[run*.54,.066,0,.005,.031]],c,lower,axis)
-      leg.shell('armor',[[run*.24,.076,0,.004,.026],[run*.51,.072,0,.004,.026]],c,lower,axis)
+      if(heavy){
+        // Expose the cooler behind the long shin face. The slats follow
+        // the angle of the recess as it narrows towards the foot.
+        leg.shell('recess',[[run*.24,.076,0,.004,.026],[run*.51,.072,0,.004,.026]],c,lower,axis)
+        for(let j=0;j<9;j++){
+          const x=run*(.247+j*.03),y=.08-j*.00044
+          leg.shell('steel',[[x,y,0,.003,.024],[x+.008,y+.006,0,.003,.024]],c,lower,axis)
+        }
+        leg.shell('team',[[run*.156,.068,0,.004,.047],[run*.198,.071,0,.004,.052]],c,lower,axis)
+        const normal=axis.clone().cross(lower)
+        for(const side of [-1,1]){
+          const p=offset(offset(c,axis,.047*side),normal,.018)
+          const shaft=(k:number)=>offset(p,lower,k*run)
+          leg.bar('steel',shaft(.53),shaft(.724),.016,.014)
+          leg.bar('trim',shaft(.724),shaft(.926),.008)
+          leg.bar('recess',shaft(.703),shaft(.748),.017)
+          leg.bar('steel',shaft(.924),offset(d,axis,.033*side),.012)
+          for(const k of [.201,.551]){
+            const start=offset(offset(c,axis,.034*side),lower,k*run)
+            leg.bar('steel',offset(start,normal,.052),offset(start,normal,.074),.008)
+          }
+        }
+      }else leg.shell('armor',[[run*.24,.076,0,.004,.026],[run*.51,.072,0,.004,.026]],c,lower,axis)
       const rear=offset(c,radial,-.041),toe=offset(d,radial,-.023)
       leg.bar('steel',rear,between(rear,toe,.59),.012)
       leg.bar('trim',between(rear,toe,.59),toe,.007)
@@ -274,7 +296,19 @@ export function spiderChassis(id:string,far:boolean){
     h.bar('recess',vec(x-.04,.078,s*.04),vec(x+.008,.078,s*.04),.032)
     h.bar('glass',vec(x+.008,.078,s*.04),vec(x+.017,.078,s*.04),.024)
     h.bar('light',vec(x+.017,.078,s*.04),vec(x+.02,.078,s*.04),.012)
-    if(heavy)collector(h,s)
+    if(heavy){
+      collector(h,s)
+      // Triangulate the long forward spars around two independent
+      // rangefinders. Keep the centre clear below the main gun.
+      h.shell('steel',[[.291,.138,s*.139,.044,.027],[.396,.133,s*.136,.039,.038],[.547,.19,s*.101,.016,.022]])
+      h.shell('armor',[[.3,.163,s*.16,.035,.017],[.397,.157,s*.164,.038,.026],[.511,.184,s*.127,.022,.019]])
+      if(!far){
+        h.bar('steel',vec(.38,.128,s*.137),vec(.473,.153,s*.127),.027,.021)
+        h.bar('glass',vec(.473,.153,s*.127),vec(.481,.155,s*.126),.016)
+        h.bar('trim',vec(.395,.103,s*.146),vec(.552,.178,s*.105),.006)
+        h.bar('steel',vec(.315,.122,s*.154),vec(.407,.111,s*.145),.013)
+      }
+    }
     else {
       blade(h,s)
       // Forward gimballed scopes sit at the ends of short swept braces

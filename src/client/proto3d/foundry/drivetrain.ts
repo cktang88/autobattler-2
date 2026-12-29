@@ -557,6 +557,14 @@ export function runningGear(drive: string, seed: number, far: boolean, variant =
         pin(root,-.033,-.061,pelvic+s*.103,.107,.028,'armor')
         pin(root,-.033,-.061,pelvic+s*.121,.067,.022,'team')
         pin(root,-.033,-.061,pelvic+s*.137,.049,.019,'steel')
+        if(!far&&(variant==='lance'||variant==='monolith')){
+          pin(root,-.033,-.061,pelvic+s*.15,.039,.014,'recess')
+          pin(root,-.033,-.061,pelvic+s*.159,.027,.013,'trim')
+          for(let j=0;j<10;j++){
+            const a=j*Math.PI/5
+            pin(root,-.033+.086*Math.cos(a),-.061+.086*Math.sin(a),pelvic+s*.119,.009,.015,'steel')
+          }
+        }
         gaiter(root,[-.273,.125,s*.218],[-.361,-.092,s*.179],.173,.143,'armor')
         if(!far)for(let j=0;j<4;j++)
           part(root,cube,'steel',-.396,.066-j*.026,s*.193,.054,.014,.114).rotation.z=-.375
@@ -660,6 +668,16 @@ export function runningGear(drive: string, seed: number, far: boolean, variant =
         if(!far){
           pin(digit,w*.14,-w*.19,side*w*width*.46,w*.19,w*.12,'steel');
           pin(digit,w*.14,-w*.19,side*w*width*.53,w*.09,w*.05,'trim');
+          if(variant==='lance'||variant==='monolith'){
+            // Worn steel toe shoe with inset rubber contact blocks.
+            for(let j=0;j<4;j++){
+              const u=.17+j*.27
+              part(digit,cube,'rubber',u*w,-w*.51,0,w*.137,w*.141,w*.992)
+            }
+            part(digit,cube,'steel',w*1.093,-w*.391,0,w*.123,w*.202,w*.826).rotation.z=-.35
+            for(const z of [-.27,.27])
+              part(digit,cube,'trim',w*1.153,-w*.405,w*z,w*.024,w*.052,w*.079).rotation.z=-.35
+          }
           part(digit,cube,'steel',w*reach*.93,-w*.39,0,w*.25,w*.19,w*width*.84).rotation.z=-.24;
           for(const f of [.5,.68])part(digit,cube,'recess',w*reach*f,w*(.16-.26*f),0,w*.052,w*.042,w*width*.56).rotation.z=-.21;
         }
@@ -700,6 +718,39 @@ export function runningGear(drive: string, seed: number, far: boolean, variant =
         link(p,between(.521,w*.747),between(.647,w*.747),w*.076,w*width*.779,'team')
       }
       if(far)continue;
+      if(variant==='lance'||variant==='monolith'){
+        const [x,y,z]=knee
+        // A sloping louvred shroud follows the angle of the knee plate.
+        shield(p,'steel',[[y-w*.28,x+w*.56,x+w*.75,z,w*.337],
+          [y-w*.12,x+w*.67,x+w*.848,z,w*.492],[y+w*.23,x+w*.558,x+w*.725,z,w*.463],
+          [y+w*.39,x+w*.481,x+w*.64,z,w*.347]])
+        part(p,cube,'recess',x+.783*w,y+.035*w,z,.065*w,.34*w,.651*w).rotation.z=.34
+        for(let j=0;j<5;j++)part(p,cube,'steel',x+w*(.853-.024*j),y+w*(j*.068-.099),z,.084*w,.024*w,.617*w).rotation.z=-.14
+        for(const d of [-1,1])link(p,[x+.857*w,y-.13*w,z+d*.363*w],
+          [x+.716*w,y+.273*w,z+d*.363*w],w*.067,w*.071,'armor')
+        // External hydraulic return with a ring gland and two pinned
+        // clevises. All hardware stays in the moving leg's own frame.
+        const outside=(t:number,z:number)=>between(t,-w*.12,s*z*w)
+        link(p,outside(.11,.61),outside(.87,.64),w*.068,w*.068,'trim',true)
+        link(p,outside(.16,.61),outside(.53,.625),w*.128,w*.128,'steel',true)
+        link(p,outside(.46,.622),outside(.54,.625),w*.142,w*.142,'brass',true)
+        for(const t of [.12,.865]){
+          const [x,y,z]=outside(t,.465)
+          pin(p,x,y,z,w*.157,w*.452,'steel')
+          pin(p,x,y,z+s*w*.236,w*.091,w*.037,'trim')
+        }
+        if(variant==='monolith'){
+          // Split guard flanking the outer cylinder, with lift lugs.
+          for(const sign of [-1,1]){
+            const edge=(t:number)=>between(t,w*(.12+sign*.408),s*w*.602)
+            gaiter(p,edge(.21),edge(.81),w*.28,w*.29,'armor')
+            for(const t of [.31,.69]){
+              const [x,y,z]=edge(t)
+              pin(p,x,y,z+s*.144*w,.039*w,.038*w,'steel')
+            }
+          }
+        }
+      }
       link(p,between(.17,w*.3),between(.33,w*.45),w*.3,w*.77,'steel');
       link(p,between(.67,w*.61),between(.83,w*.64),w*.13,w*.83,'team');
       for(const z of [-w*.36,w*.36]){

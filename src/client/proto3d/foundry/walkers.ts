@@ -53,4 +53,8 @@ export const bipeds:Record<string,Biped>={
   strider:[.171,.439,.235,.102,.161,.49,.164,.109],
   warlord:[.171,.609,.223,.058,.135,.426,.168,.135],
   titan:[.223,.672,.282,.043,.071,.483,.109,.057],
+  // The long fork rides high over a raked pair of knees. The bunker
+  // squats lower on wide, almost vertical load columns.
+  lance:[.164,.571,.249,.058,.126,.437,.093,.066],
+  monolith:[.221,.493,.284,.036,.073,.515,.064,.082],
 }
