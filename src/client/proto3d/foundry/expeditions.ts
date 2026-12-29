@@ -300,6 +300,10 @@ export function expedition(h:Tooling,id:string,far:boolean,forwardCoil=false) {
         block('recess',-.096,.198,.237,.007,.018,.061,s,.1)
         block('steel',-.092,.197,.237,.006,.019,.005,s)
         loft('trim',[[-.198,.188,.199,.004,.252],[-.17,.21,.219,.004,.26],[-.105,.214,.224,.004,.26]],s)
+        // A trailing torque link keeps the fan saddle from twisting.
+        loft('steel',[[-.387,.316,.375,.016,.294],[-.288,.245,.302,.013,.304],[-.167,.156,.21,.016,.299]],s)
+        loft('trim',[[-.336,.297,.309,.006,.294],[-.214,.195,.206,.006,.302]],s)
+        disc('steel',-.368,.299,.288,.016,.079,10,s)
         // Exterior hoop braces stop short of the inner fan lip.
         for(let j=0;j<6;j++){
           const a=(j+.5)*Math.PI/3
@@ -436,6 +440,22 @@ function capital(h:Tooling,id:string,far:boolean,
           optic(.47,.137,.434,s)
         }
         loft('armor',[[-.49,.111,.229,.037,.154],[-.401,.139,.271,.051,.174],[-.296,.15,.218,.044,.182]],s)
+        if(!far){
+          // Armored glacis with a recessed two-piece bridge window.
+          // Stagger the frames along the slope of the deck.
+          loft('steel',[[-.198,.19,.223,.031,.104],[-.157,.177,.204,.042,.081],[-.075,.129,.171,.042,.065]],s)
+          loft('glass',[[-.161,.174,.204,.034,.078],[-.105,.149,.192,.044,.067],[-.081,.136,.157,.038,.065]],s)
+          loft('armor',[[-.198,.211,.228,.027,.1],[-.146,.2,.219,.047,.08],[-.098,.184,.202,.047,.067]],s)
+          block('steel',-.095,.15,.054,.009,.046,.006,s,.15)
+          block('light',-.094,.179,.084,.009,.006,.025,s)
+          loft('armor',[[-.195,.202,.22,.016,.051],[-.132,.154,.203,.022,.018],[-.07,.13,.16,.011,.008]],s)
+          // Aft heat exchangers and two catwalks frame the main race.
+          loft('steel',[[-.567,.098,.166,.043,.089],[-.5,.153,.236,.062,.091],[-.442,.216,.242,.033,.108]],s)
+          loft('armor',[[-.549,.131,.19,.037,.085],[-.498,.179,.247,.056,.089],[-.455,.21,.25,.04,.097]],s)
+          grille(-.486,.248,.094,.058,.084,s)
+          loft('steel',[[-.472,.191,.233,.01,.13],[-.365,.218,.246,.014,.124],[-.231,.214,.241,.012,.147],[-.157,.178,.204,.008,.132]],s)
+          for(let i=0;i<4;i++)block('steel',-.351+i*.049,.221,.143,.017,.019,.033,s)
+        }
         // A pair of blast-deflector fins and an elevated operations
         // gallery run outboard of the gun race, aft of the rotor disks.
         loft('steel',[[-.591,.019,.092,.012,.368],[-.503,-.032,.167,.066,.332],
@@ -645,6 +665,11 @@ function capital(h:Tooling,id:string,far:boolean,
           block('steel',-.405+j*.038,.185,.103,.034,.018,.041,s,.16)
           block('light',-.124+j*.056,.048,.225,.021,.007,.005,s)
         }
+        // Reinforced pylon spar follows the rake of the inlet.
+        loft('steel',[[-.284,.128,.153,.019,.32],[-.226,.138,.175,.041,.269],[-.152,.137,.176,.031,.223]],s)
+        loft('armor',[[-.271,.14,.159,.014,.314],[-.216,.152,.18,.032,.262],[-.155,.155,.18,.026,.218]],s)
+        loft('trim',[[-.25,.163,.171,.004,.312],[-.196,.171,.18,.004,.269]],s)
+        disc('steel',-.191,.172,.246,.012,.011,10,s)
         // Split variable-area exhaust. The actuator saddles land on
         // the aft band, leaving a radial gap between the nozzle petals.
         disc('recess',-.458,.052,.389,.079,.011,n,s,true)
