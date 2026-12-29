@@ -95,3 +95,32 @@ function ground(chassis:string,id:string,lane:number){
 test('Striker keeps constant leg lengths and two level pads planted through strafe and reverse',()=>{
   ground('striker','minigun',2)
 })
+
+test('Backstop traverses all four channels with a central pivot and an unobstructed release',()=>{
+  for(const id of ['railgun','gauss','lightrail','entropy'])
+    for(const far of [false,true])exercise('scorpion',id,false,far)
+})
+
+test('Backstop loads the ground on opposed pairs through strafe and reverse',()=>{
+  ground('scorpion','railgun',3)
+})
+
+test('Backstop release plane is the open crown, with recessed liner or optic behind it',()=>{
+  for(const id of ['railgun','gauss','lightrail','entropy'])for(const far of [false,true]){
+    const u=build('scorpion',id,false,far)
+    u.root.updateMatrixWorld(true)
+    const t=u.turrets[0],tip=t.muzzles[0].getWorldPosition(new T.Vector3())
+    const slide=u.root.getObjectByName('0slide') as T.Mesh
+    const bound=new T.Box3().setFromObject(slide,true)
+    assert.ok(Math.abs(bound.max.x-tip.x)<1e-6,id+' crown')
+    const ray=new T.Raycaster()
+    const radius=t.boreDiameter!*.5*u.root.scale.x
+    for(const sign of [-1,0,1]){
+      ray.set(tip.clone().add(new T.Vector3(.2,radius*.74*sign,0)),new T.Vector3(-1,0,0))
+      const hits=ray.intersectObject(slide)
+      assert.ok(hits.length)
+      const depth=(tip.x-hits[0].point.x)/u.root.scale.x
+      assert.ok(depth>(id==='entropy'?.002:.017)&&depth<.05,id+' liner depth '+depth)
+    }
+  }
+})

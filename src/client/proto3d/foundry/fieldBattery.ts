@@ -18,7 +18,7 @@ export interface Battery {
   finish:[number,number]
   // The pitch frame can carry additional guides and cheek pieces. Mount
   // these in receiver coordinates so they share its draw call and pose.
-  fit:(gun:string,side:number)=>{length:number,breadth:number,guard?:T.Group}
+  fit:(gun:string,side:number)=>{length:number,breadth:number,guard?:T.Group,weapon?:T.Group}
 }
 
 // The barrel kit is made in axes of firing length and breech diameter.
@@ -79,8 +79,8 @@ export function fieldBattery(d:Design,team:0|1,far:boolean,L:number,W:number,S:n
       }
     }
     const side=Math.sign(pin.y)||1
-    const {length,breadth,guard}=kit.fit(mod.id,side)
-    const gun=buildGun(mod.id,seed,far,d.chassis,side,length/breadth)
+    const {length,breadth,guard,weapon}=kit.fit(mod.id,side)
+    const gun=weapon??buildGun(mod.id,seed,far,d.chassis,side,length/breadth)
     if(guard)attach(gun,guard,length,breadth)
     // Light rail rifles have a split channel between conductors, with
     // 0.07 breech units of clearance each side of the shot line.

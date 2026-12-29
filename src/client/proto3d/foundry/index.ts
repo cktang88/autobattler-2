@@ -14,6 +14,7 @@ import { peregrine } from './peregrine.ts'
 import { spiderCarriage, spiderChassis, arachneRing } from './weaver.ts'
 import { heavyMantle } from './heavywalker.ts'
 import { striker } from './striker.ts'
+import { scorpion } from './scorpion.ts'
 import { fieldBattery } from './fieldBattery.ts'
 import { trainDeck, trainHardware } from './trainHardware.ts';
 import { monarchRing } from './monarch.ts';
@@ -121,7 +122,9 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
   if(ch.id==='striker' && drive==='spider')
     return fieldBattery(design,team,far,L,W,S,seed,mods,sockets,shot,shadow,striker(far,arms.length>1),foundryScale(S));
   if(ch.id==='arachnid'&&drive==='spider')return outrider(design,team,far,mods,shot,shadow);
-  if(drive==='spider'&&arms.length===1&&primary&&((ch.id==='scorpion'&&primary.id==='railgun')||(ch.id==='longarm'&&primary.id==='howitzer')))
+  if(ch.id==='scorpion' && drive==='spider' && arms.length<=1)
+    return fieldBattery(design,team,far,L,W,S,seed,mods,sockets,shot,shadow,scorpion(far),foundryScale(S));
+  if(ch.id==='longarm' && drive==='spider' && arms.length===1 && primary?.id==='howitzer')
     return artilleryWalker(design,team,far,L,W,S,mods,primary,shot(primary),shadow);
   const system=primary?.id??'';
   // Leviathan's two L stations flank one turntable. The independent
