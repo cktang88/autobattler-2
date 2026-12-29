@@ -157,10 +157,10 @@ export function buildUnit(design: Design, team: 0 | 1): Unit3D {
   if (airScale) tur.forEach((tu) => { if (tu) { tu.yaw.scale.setScalar(1.1); tu.r *= 1.1; } });
   // The comparison rig must keep the same outboard firing stations as
   // Foundry. These guns sit on fixed outriggers, never on the turret.
-  const cheeks = ch.id === 'goliath' ? trackedOffsets(design) : undefined;
-  const podOf = seats.pod.map((slot,i)=>cheeks?.[i]?.y ? -1 : slot);
+  const tracked = trackedOffsets(design);
+  const podOf = seats.pod.map((slot,i)=>tracked?.[i]?.y ? -1 : slot);
   const torsoHull = seats.torso;
-  const pos = offs.map((o, i) => cheeks?.[i]?.y ? cheeks[i] : seats.pos[i] ?? (o ? { x: o.x, y: o.y } : o));
+  const pos = offs.map((o, i) => tracked?.[i] ?? seats.pos[i] ?? (o ? { x: o.x, y: o.y } : o));
   // utilities, armour and shields on a torso hull ride the torso too (they turn with it): the chassis places them
   // on the torso (torso() returns `up`), they never stand on the static lower body under the torso's sweep
   const riders = torsoHull && hero >= 0 && tur[hero] && !tur[hero]!.fixed
