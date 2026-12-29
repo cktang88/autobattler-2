@@ -84,27 +84,36 @@ export function expedition(h:Tooling,id:string,far:boolean,forwardCoil=false) {
         loft('armor',[[.077,.147,.236,.014,.152],[.105,.148,.236,.016,.145],[.261,.13,.157,.013,.106]],s)
         loft('team',[[-.166,.099,.111,.008,.201],[.069,.139,.153,.008,.195]],s)
         loft('steel',[[-.444,.058,.092,.017,.086],[-.241,.117,.145,.021,.171],[-.178,.093,.131,.024,.165]],s)
-        // A long optical baseline gives the light scout a hammerhead
-        // plan. Swept supports keep the steering corners open. The paired
-        // sensor pods extend beyond the wishbones, below the weapon arc.
-        loft('steel',[[.302,.062,.138,.063,.117],[.409,.048,.132,.116,.189],
-          [.501,.047,.112,.111,.284],[.533,.058,.092,.042,.339]],s)
-        loft('armor',[[.297,.111,.14,.029,.134],[.371,.098,.165,.057,.191],
-          [.446,.093,.148,.058,.289],[.493,.084,.141,.041,.374]],s)
-        loft('steel',[[.435,.072,.102,.061,.333],[.495,.039,.135,.064,.381],
-          [.569,.046,.122,.047,.389]],s)
-        loft('armor',[[.423,.098,.137,.021,.341],[.482,.103,.166,.066,.373],
-          [.551,.083,.143,.061,.386],[.593,.094,.119,.045,.391]],s)
-        disc('steel',.548,.084,.392,.038,.037,far?8:16,s,true)
-        disc('glass',.585,.084,.392,.03,.007,far?7:16,s,true)
+        // Triangular camera shoulders pivot on the upper spring mounts.
+        // Each housing sits over its axle with an open steering pocket
+        // beneath it. The two return struts land on the crash rails.
+        loft('armor',[[.193,.106,.158,.029,.151],[.234,.108,.177,.053,.192],
+          [.298,.083,.167,.072,.266],[.344,.075,.146,.068,.263],
+          [.395,.063,.133,.038,.243]],s)
+        loft('steel',[[.287,.047,.127,.052,.279],[.373,.052,.112,.054,.239],
+          [.46,.032,.092,.037,.119]],s)
+        // A stepped central skid leads the wheel line. Its two raised
+        // shoulders frame a black recessed cooling channel on the bonnet.
+        loft('steel',[[.244,.074,.147,.064,.063],[.385,.031,.131,.085,.081],
+          [.494,.008,.091,.062,.062],[.559,.021,.071,.035,.034]],s)
+        loft('armor',[[.257,.131,.164,.041,.086],[.327,.119,.156,.049,.083],
+          [.459,.079,.131,.042,.065],[.556,.057,.091,.029,.039]],s)
         if(!far){
-          disc('trim',.58,.084,.392,.04,.006,16,s,true)
-          disc('light',.592,.084,.392,.009,.003,9,s,true)
-          for(const x of [.464,.487,.51]){
-            block('recess',x,.158-(x-.464)*.21,.368,.011,.006,.059,s,.24)
+          disc('steel',.228,.147,.17,.029,.036,16,s)
+          disc('recess',.228,.181,.17,.021,.005,14,s)
+          disc('trim',.228,.185,.17,.011,.006,6,s)
+          disc('steel',.355,.097,.261,.04,.046,16,s,true)
+          disc('glass',.399,.097,.261,.03,.007,16,s,true)
+          disc('trim',.395,.097,.261,.042,.005,16,s,true)
+          disc('light',.405,.097,.261,.009,.003,9,s,true)
+          for(const x of [.294,.319,.344]){
+            block('recess',x,.161-(x-.294)*.42,.274,.011,.008,.063,s,.24)
           }
-          disc('steel',.473,.142,.316,.017,.021,12,s)
-          disc('trim',.473,.163,.316,.011,.004,6,s)
+          disc('steel',.362,.086,.198,.014,.064,10,s,true)
+          loft('team',[[.331,.148,.158,.039,.083],[.361,.145,.153,.037,.079]],s)
+          for(const x of [.282,.309,.336,.363]){
+            block('steel',x,.141-(x-.282)*.13,.015,.012,.009,.029,s,.19)
+          }
         }
         // A swept, self-contained battery sill sits between the wishbones.
         // Leave air at each end so wheel lock is visible from above.
@@ -119,7 +128,6 @@ export function expedition(h:Tooling,id:string,far:boolean,forwardCoil=false) {
           disc('steel',-.443,.137,.091,.025,.127,14,s,true)
           disc('recess',-.449,.137,.091,.018,.007,12,s,true)
         }
-        optic(.344,.09,.071,s)
         mast(-.22,.112,.188,s)
         if(!far)for(let j=0;j<5;j++)block('recess',-.112+j*.022,.046,.204,.013,.037,.007,s)
       }
