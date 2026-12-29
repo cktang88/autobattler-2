@@ -50891,7 +50891,7 @@ function stampFaces(p, start, end, out2) {
 
 // src/client/proto3d/foundry/metal.ts
 var surfaces = {
-  armor: 7831171,
+  armor: 10131603,
   steel: 4279381,
   recess: 1844267,
   trim: 11121336,
@@ -51012,7 +51012,7 @@ function finish(m) {
       metalnessFactor=min(.92,coating.y);
       // Preserve sky fill at tactical distance, particularly on the underside
       // of recoiling guns. Scale with surface reflectance to keep slots dark.
-      totalEmissiveRadiance+=albedo*(.111+.16*(1.-closeView));
+      totalEmissiveRadiance+=albedo*(.126+.21*(1.-closeView));
       if(coating.y>1.) totalEmissiveRadiance+=diffuseColor.rgb*(coating.y-1.);
       #ifdef MECHANISM
       totalEmissiveRadiance+=incandescence;
@@ -51021,6 +51021,11 @@ function finish(m) {
       #include <lights_fragment_end>
       // Compress the sun reflection on broad coated stock before bloom.
       // Bare edges keep a brighter glint. Emissive sights are unaffected.
+      // Broad grazing reflection from the sky. Restrict it to exposed
+      // stock so the shadow inside a vent or a muzzle stays properly dark.
+      float skyEdge=1.-clamp(dot(normal,geometryViewDir),0.,1.);
+      float exposureMask=smoothstep(.036,.24,max(albedo.r,max(albedo.g,albedo.b)));
+      reflectedLight.indirectSpecular+=vec3(.077,.101,.125)*skyEdge*skyEdge*exposureMask;
       vec3 sun=reflectedLight.directSpecular;
       float peak=max(sun.r,max(sun.g,sun.b));
       float shoulder=mix(.68,1.6,max(roll,smoothstep(.54,.79,coating.y)));
@@ -51068,7 +51073,7 @@ function cast(source, team, far, key = "") {
   const barrel2 = !far && /slide|rotary/.test(key);
   const weapon = barrel2 || !far && /receiver|action/.test(key);
   const parts = [];
-  const deck = new Color(team ? 12217416 : 4557244);
+  const deck = new Color(team ? 15497532 : 3848182);
   const plates = [];
   const v = new Vector3(), normal = new Matrix3(), color = new Color();
   source.updateMatrixWorld(true);
@@ -51091,7 +51096,7 @@ function cast(source, team, far, key = "") {
       const kind = weapon && (tag === "ion" || tag === "heat" || tag === "light") ? 2 : barrel2 && (tag === "steel" || tag === "trim") ? 1 : 0;
       if (act || kind) parts.push({ start: base3, end: base3 + position.count, act: act ?? [kind, 0, 0, 0] });
     }
-    const tint = tag === "team" ? far ? team ? 16745534 : 4437749 : team ? 12869935 : 2188937 : tag === "armor" ? team ? surfaces.armor : 6583682 : tag === "light" ? team ? 16751441 : 7724799 : surfaces[tag] ?? surfaces.steel;
+    const tint = tag === "team" ? far ? team ? 16745534 : 4437749 : team ? 15036713 : 2198216 : tag === "armor" ? team ? surfaces.armor : 8296361 : tag === "light" ? team ? 16751441 : 7724799 : surfaces[tag] ?? surfaces.steel;
     color.set(tint);
     normal.getNormalMatrix(o.matrixWorld);
     for (let i = 0; i < position.count; i++) {
@@ -73178,6 +73183,13 @@ function applyRelief(m, biome) {
         }
         surface=mix(surface,strataColors[2]*(.6+tone*.75),wet*.62);
         surface*=mix(vec3(1.16,1.10,1.0),vec3(.51,.61,.74),sunBreak);
+        // Preserve the bright snowfield and the shadow under each vehicle.
+        // Compress mid-tone pavement under the tactical camera, where
+        // fracture detail can otherwise read as individual scout hulls.
+        float tactical=smoothstep(16.,58.,cameraPosition.y);
+        float groundLuma=dot(surface,vec3(.2126,.7152,.0722));
+        float shade=(1.-smoothstep(.14,.31,groundLuma))*(.11+.19*tactical);
+        surface=mix(surface,vec3(groundLuma),.17*tactical)*(1.-shade);
         diffuseColor.rgb=max(surface*exposure,vec3(.002));
         vec2 slope = (bed.rb + grit.rb * rot * 0.82) * scanScale * (1.0 - distanceFade * 0.4);
         ${skinFragment}`).replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>
