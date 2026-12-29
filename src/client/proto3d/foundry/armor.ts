@@ -1,3 +1,4 @@
+import {train} from './train.ts'
 import type { Tooling } from './platforms.ts'
 import type { Frame, Point, Surface } from './hulls.ts'
 
@@ -182,37 +183,8 @@ export function armor(h: Tooling, id: string, far: boolean) {
       loft('team',[[.286,.184,.201,.034,.421],[.434,.085,.106,.025,.417]],s)
     }
   } else if(id==='centipede'){
-    // Tractor and two tracked caissons. Leave daylight through both hitches.
-    loft('armor',[[.2,.006,.187,.244],[.261,-.014,.213,.315],[.381,.01,.19,.273],[.508,.025,.087,.177]])
-    block('glass',.333,.175,0,.142,.048,.522,1,.25)
-    block('armor',.323,.221,0,.173,.017,.56,1,.26)
-    disc('steel',.294,.23,0,.064,.02,n)
-    disc('armor',.294,.249,0,.052,.011,n)
-    block('steel',.391,.152,0,.051,.053,.341,1,.31)
-    block('glass',.416,.163,0,.008,.029,.296)
-    mast(.248,.236,.202,1)
-    for(const s of sides){
-      loft('armor',[[.197,.069,.17,.083,.391],[.338,.062,.17,.113,.38],[.47,.022,.086,.083,.296]],s)
-      lamp(.461,.061,.304,s)
-      grille(.328,.236,.167,.107,.079,s)
-      insignia(.271,.122,.492,s,.89)
-    }
-    fan(-.374,.195,0,.106,1)
-    for(const x of [-.377,-.027]){
-      block('steel',x,.016,0,.291,.157,.683,1,.27)
-      block('armor',x,.153,0,.29,.042,.809,1,.23)
-      for(const s of sides){
-        guards(s,x-.125,x+.126,.455,.143,3)
-        block('steel',x,.191,.254,.21,.016,.11,s,.21)
-        grille(x,.208,.254,.167,.085,s)
-        tube('steel',x+.125,.074,.211,.058,.112,s)
-        disc('brass',x+.171,.074,.211,.063,.011,n,s,true)
-        if(!far){
-          for(const d of [-1,1])disc('trim',x+d*.108,.192,.376,.005,.058,6,s)
-          disc('trim',x-.113,.248,.376,.005,.226,6,s,true)
-        }
-      }
-    }
+    train(h,far)
+    return
   }
   else if(id==='riot'){
     glacis([[-.43,.012,.175,.256],[-.31,-.011,.207,.327],[.16,-.009,.182,.347],[.408,.002,.068,.313]])
