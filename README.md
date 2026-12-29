@@ -10,7 +10,7 @@ Build a fighting force from purpose-built vehicles, weapons and equipment in thi
 
 ## Foundry vehicles
 
-[Watch Monolith walking before and after the leg rebuild](docs/concepts/capital/monolith.mp4) · [Inspect the ankle close-up](docs/concepts/capital/README.md)
+[Watch all 12 Giants and Titans firing](docs/concepts/capital/giants.mp4) · [Compare Monolith before and after the leg rebuild](docs/concepts/capital/monolith.mp4) · [Inspect the ankle close-up](docs/concepts/capital/README.md)
 
 [Visual standard and review checklist](docs/3d-units-guide.md#thunderhead-standard) · [Frame and weapon compatibility](src/shared/frames.ts)
 
@@ -154,7 +154,7 @@ saves its data on shutdown, so nothing is lost. Health check: `GET /api/health`.
 ## How it plays
 
 1. **Garage** — Pick one of 41 frames. Each comes with its own running gear, weapon positions and equipment bays. Search by frame, drive or weapon to see the carriers for a particular gun.
-   - **Weapons** — Each station accepts a short list of compatible weapons. The five grades are Light, Standard, Heavy, Siege and Capital. Most twin mounts take a matching pair. A Warden can carry a 120 mm cannon, while a Thunderhead uses a dedicated four-legged howitzer carriage.
+   - **Weapons** — Each station accepts a short list of compatible weapons. The five grades are W1 Light, W2 Standard, W3 Heavy, W4 Siege and W5 Capital. Most twin mounts take a matching pair. A Warden can carry a 120 mm cannon, while a Thunderhead uses a dedicated four-legged howitzer carriage.
    - **Equipment** — Armor and utilities fit separate bays. Adding a sensor or changing a plate leaves the gun positions alone. Frame changes retain compatible equipment and fit a default weapon when the old armament cannot transfer.
    - **Range** — Ranged weapons start at 40 m before chassis and module modifiers. The three flame projectors reach
      40 m, 42.5 m and 45 m from light to heavy. Melee weapons and bomb bays keep their close-range limits.
