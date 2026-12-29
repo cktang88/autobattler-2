@@ -18,6 +18,12 @@ In the designer, select the **Thunderhead** starter. Its howitzer sits between t
 
 Foundry is the default 3D vehicle set. Use `?foundry=1` or `?foundry=0` to compare vehicle sets without changing your saved preference.
 
+### Weapon mounts in combat
+
+[![Six gameplay frames showing weapons firing from ground vehicles, rotorcraft and jets](docs/screenshots/firing-stations.jpg)](docs/3d-units-guide.md#7-firing-effects-match-the-guns)
+
+The Warden and Warhulk fire from traversing gun mounts. The Heavy Helicopter’s flak batteries sit above the rotor disks, and the Strike Jet launches missiles from dorsal rails. The Strategic Bomber fires down from a belly turret while the Lance carries its accelerator between two forward trunnions.
+
 ## Inside the hangar
 
 ![Thunderhead on the service table with mechanics, a tow tractor and a rolling crane](docs/screenshots/designer.jpg)

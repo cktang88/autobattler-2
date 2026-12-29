@@ -313,6 +313,22 @@ no texture-painted colour panels ("Mondrian blanket"): colour and depth come fro
 
 ## 7. Firing effects match the guns
 
+[Six first-discharge captures from Sea Bastion](screenshots/firing-stations.jpg)
+
+Run the short camera check with Playwright and Chromium installed. Omit `QUICK=1` to inspect approach, traverse, recoil and recovery through the longer sequence.
+
+```sh
+QUICK=1 OUT=/tmp/discharge node scripts/3d/battle.cjs --giants rifle goliath flak jet bomb strategic lance
+node --test test/projectile-launch.test.ts test/fire-control.test.ts test/walker-clearance.test.ts test/flight-stations.test.ts
+```
+
+The recorder compares each newly visible projectile with the posed muzzle or release shoe on that frame. A distance over 0.001 cell fails the capture. The `alignment` field in each vehicle’s `stats.json` is the dot product of the bore axis and initial direction. A single direct shot should be close to 1. Pellets can spread. Instant beams have no projectile sample, so inspect both ends of the beam in the frames.
+
+The Warden, Warhulk, Heavy Helicopter, Strike Jet, Strategic Bomber and Delta Wing all measured zero launch offset on their first discharge in the seed 5 review. The Lance crop was widened to retain the tip of the accelerator. The most crowded view is the Heavy Helicopter at ignition, where the flash briefly hides detail between the rotor masts. Check the frames on either side as well. The clearance tests cover approaching targets, outward fire, rotor sweeps and downward releases. They do not certify every rearward angle or overlapping target.
+
+- Keep the trigger's `shot` ID on its projectiles. Resolve the barrel once, after traverse, suspension, drum rotation and recoil. Each subsequent rocket takes the next tube. A cluster shell's secondary fragments start at the split.
+- Ground attack aircraft use clear nose or ventral arcs. Gravity stores leave from the casing center without a recoil impulse. Airborne grenade launchers depress toward the target. Reserve dorsal and mast mounts for air defense.
+
 - **Artillery shells leave along the barrel.** Arcing guns (mortar, howitzer, barrage, cluster, doomsday...) lay their
   barrels each frame to the arc the sim will fly at the target's range (FieldView3D `rig.elevate`: launch angle
   atan(4 arcH / range), arcH = 1 + range x 0.38 mortar / 0.2 gun, as battle.ts). Each shell flies a quadratic Bezier
