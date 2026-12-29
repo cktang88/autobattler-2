@@ -11,7 +11,7 @@ export function monarch({loft,block,shell,grille,disc}:Tooling,far:boolean){
   const [cx,seat]=monarchRing
   const n=far?12:36
   loft('steel',[[-.49,.004,.088,.21],[-.408,-.032,.135,.296],[-.13,-.059,.146,.315],
-    [.184,-.04,.078,.284],[.406,-.083,.019,.192],[.48,-.036,.016,.094]])
+    [.137,-.04,.078,.284],[.294,-.083,.019,.179],[.537,-.036,-.008,.044]])
   loft('recess',[[-.19,.051,.101,.234],[-.127,.014,.119,.419],[-.041,.014,.119,.417],[.025,.049,.101,.208]])
   // Stepped seat with an exposed race at the front. The upper rim nests
   // into the rotary base, clear of the retained fasteners around the race.
@@ -26,7 +26,7 @@ export function monarch({loft,block,shell,grille,disc}:Tooling,far:boolean){
   }
   // Two reverse-raked cheeks surround the armoured driver's slit.
   loft('armor',[[.042,.052,.119,.109],[.157,.042,.124,.14],[.292,.024,.081,.136],
-    [.428,-.052,.034,.163],[.507,-.021,.001,.10]])
+    [.428,-.052,.034,.096],[.552,-.031,-.004,.039]])
   loft('steel',[[.096,.099,.143,.067],[.148,.099,.141,.077],[.212,.08,.103,.052]])
   block('glass',.177,.116,0,.039,.015,.129,1,.2)
   block('armor',.158,.131,0,.087,.014,.163,1,.3)
@@ -35,16 +35,16 @@ export function monarch({loft,block,shell,grille,disc}:Tooling,far:boolean){
   loft('armor',[[-.505,.002,.073,.196],[-.462,.052,.121,.213],[-.272,.078,.152,.21],[-.219,.103,.131,.185]])
   for(const s of [-1,1]){
     // Continuous steel stringer, then separate armoured nose and access tail.
-    loft('steel',[[-.488,.025,.075,.093,.385],[-.402,.026,.097,.124,.41],
-      [.244,.026,.079,.126,.406],[.403,.024,.057,.112,.414],[.45,.023,.034,.071,.42]],s)
+    loft('steel',[[-.448,.025,.068,.058,.41],[-.337,.026,.097,.127,.41],
+      [.127,.026,.079,.11,.406],[.263,.024,.057,.071,.401],[.33,.023,.034,.038,.419]],s)
     // Sloped armour tiles follow the outer chine. Section coordinates are
     // bottom and top at the two edges, so breaks stay straight over the bend.
     type Rib = [number,number,number,number,number]
     function skin([x,i,o,h,l]:Rib,rise:number,edge:number):Point[]{
-      const ridge=i+(o-i)*.47, c=(h+l)*.5+.018
-      return [[x,h-.049,i],[x,h+rise-.014,i],[x,h+rise,i+edge],
-        [x,c+rise,ridge-.014],[x,c+rise-.001,ridge+.012],
-        [x,l+rise,o-edge-.017],[x,l+rise-.022,o],[x,l-.047,o]]
+      const ridge=i+(o-i)*.47, c=(h+l)*.5+.018, k=Math.min(1,(o-i)/.102)
+      return [[x,h-.049,i],[x,h+rise-.014,i],[x,h+rise,i+edge*k],
+        [x,c+rise,ridge-.014*k],[x,c+rise-.001,ridge+.012*k],
+        [x,l+rise,o-(edge+.017)*k],[x,l+rise-.022,o],[x,l-.047,o]]
     }
     function shroud(...p:Rib[]){
       shell('recess',p.map(r=>skin(r,-.01,.012).map(([x,y,z],j):Point=>[x,y-(j===0||j===7 ? .01 : 0),z+(j<4 ? .005 : -.005)])),s)
@@ -57,38 +57,47 @@ export function monarch({loft,block,shell,grille,disc}:Tooling,far:boolean){
           skin(at(1-cut*2),.006,.012),skin(at(1-cut),.001,.02)],s)
         for(const q of [.15,.82]){
           const [x,i,o,h,l]=at(q)
-          disc('steel',x,l+(h-l)*.12+.011,o-.032,.006,.004,8,s)
+          disc('steel',x,l+(h-l)*.12+.011,o-Math.min(.032,(o-i)*.32),.006,.004,8,s)
         }
       }
     }
-    shroud([-.483,.242,.444,.091,.078],[-.41,.215,.509,.135,.115],[-.273,.204,.516,.157,.114],[-.213,.24,.483,.146,.105])
-    shroud([-.189,.289,.506,.137,.107],[.012,.292,.519,.149,.114],[.136,.3,.493,.136,.093])
-    shroud([.155,.263,.494,.14,.092],[.278,.223,.514,.13,.092],[.381,.184,.504,.094,.079],[.46,.163,.417,.051,.051])
+    // Sweep aft across the bogies, leaving the outer ends of the belts
+    // accessible. A deep cut between each inner cheek and the track brow
+    // carries debris past the pointed glacis instead of trapping it.
+    shroud([-.472,.288,.379,.081,.057],[-.394,.249,.45,.132,.108],[-.273,.205,.508,.161,.113],[-.205,.249,.534,.144,.097])
+    shroud([-.192,.276,.544,.148,.092],[-.133,.295,.558,.156,.093],[.019,.289,.504,.132,.09],[.128,.312,.465,.117,.072])
+    shroud([.144,.313,.459,.117,.066],[.205,.323,.429,.096,.062],[.316,.362,.403,.068,.054])
+    // Bridge over the moving return run. The lamps sit at its tips, well
+    // above the idlers and clear of the exposed outer edge of each belt.
+    loft('steel',[[.207,.074,.105,.048,.369],[.316,.074,.098,.034,.383],
+      [.398,.074,.099,.042,.412],[.454,.074,.096,.038,.414]],s)
+    loft('armor',[[.237,.091,.11,.029,.379],[.315,.091,.115,.026,.386],
+      [.377,.086,.107,.027,.41],[.403,.084,.098,.018,.417]],s)
     // Bank of long pulse-forming modules, jacket coolant return exposed along
     // the inner edge. The dark axial break reads at tactical zoom.
     loft('recess',[[-.228,.059,.125,.049,.251],[-.166,.074,.141,.071,.242],
       [.106,.048,.124,.093,.23],[.318,.016,.079,.072,.186],[.434,-.012,.029,.024,.178]],s)
     loft('armor',[[-.234,.111,.137,.031,.243],[-.164,.096,.174,.065,.25],[.039,.114,.178,.071,.247],
       [.103,.094,.164,.036,.263]],s)
-    loft('team',[[.05,.129,.163,.019,.204],[.121,.111,.156,.03,.21],[.279,.056,.119,.026,.165],[.376,.03,.073,.009,.166]],s)
-    loft('armor',[[.12,.091,.157,.026,.262],[.225,.078,.144,.046,.225],[.373,.044,.088,.046,.21],
-      [.497,-.03,.019,.031,.223],[.53,-.045,-.017,.016,.236]],s)
+    loft('team',[[.05,.129,.163,.019,.204],[.121,.111,.156,.034,.21],[.279,.056,.127,.036,.158],[.391,.03,.073,.017,.122]],s)
+    loft('armor',[[.092,.091,.157,.039,.254],[.204,.046,.147,.082,.213],[.336,.011,.091,.056,.166],
+      [.437,-.03,.044,.04,.109],[.511,-.048,.001,.022,.079]],s)
     // An inset sight protected by a brow on the inside of the prow.
     loft('steel',[[.257,.043,.089,.054,.083],[.317,.054,.101,.045,.078],[.351,.042,.081,.043,.069]],s)
     block('glass',.347,.061,.07,.033,.022,.069,s,.23)
     loft('armor',[[.253,.078,.096,.032,.078],[.291,.088,.11,.048,.081],[.372,.079,.093,.041,.064]],s)
     // Rear deck warm-air bypass with hinged vanes and separate armoured lip.
-    loft('steel',[[-.449,.096,.126,.051,.364],[-.394,.101,.158,.074,.378],[-.271,.126,.165,.064,.363]],s)
-    grille(-.345,.164,.372,.102,.102,s)
+    loft('steel',[[-.439,.086,.116,.034,.343],[-.384,.098,.161,.056,.348],[-.271,.126,.164,.062,.348]],s)
+    grille(-.34,.164,.348,.091,.084,s)
     // Deck grilles and running lights sit below the turret's swept volume.
     grille(-.359,.14,.096,.125,.125,s)
     grille(-.08,.178,.244,.113,.072,s)
-    block('recess',.442,.043,.386,.047,.041,.107,s,.23)
-    block('glass',.463,.048,.385,.019,.024,.093,s,.23)
-    block('light',.472,.056,.38,.006,.009,.058,s)
-    block('armor',.435,.078,.386,.083,.01,.12,s,.28)
+    block('recess',.442,.081,.414,.047,.041,.082,s,.23)
+    block('glass',.463,.088,.414,.019,.024,.073,s,.23)
+    block('light',.472,.095,.414,.006,.009,.052,s)
+    loft('armor',[[.378,.089,.114,.028,.409],[.432,.107,.132,.052,.414],[.473,.112,.12,.042,.414]],s)
     // The skirt follows the road wheels and leaves both sprockets serviceable.
-    for(const [aft,bow,z] of [[-.399,-.208,.524],[-.192,-.037,.531],[-.025,.138,.531],[.154,.344,.523]]){
+    for(const [aft,bow,z] of [[-.319,-.181,.524],[-.168,-.034,.531],[-.022,.111,.515]]){
       loft('steel',[[aft,.019,.058,.016,z-.014],[aft+.027,-.018,.087,.024,z],[bow-.021,-.03,.077,.024,z],[bow,.018,.068,.016,z]],s)
       loft('armor',[[aft+.007,.031,.077,.014,z],[aft+.036,-.011,.098,.019,z+.011],
         [bow-.041,-.021,.087,.019,z+.011],[bow,.022,.064,.011,z]],s)
@@ -108,14 +117,12 @@ export function monarch({loft,block,shell,grille,disc}:Tooling,far:boolean){
     // Paired hydraulic runs pass through clamped unions at the recoil beam.
     for(const z of [.31,.332]){
       disc('steel',-.227,.158,z,.009,.356,12,s,true)
-      for(const x of [-.211,.031,.115])disc('trim',x,.158,z,.011,.015,10,s,true)
+      for(const x of [-.211,.031,.115]){
+        disc('trim',x,.158,z,.011,.015,10,s,true)
+        block('steel',x+.007,.098,z,.014,.058,.021,s,.15)
+      }
     }
-    // Raised hold-downs follow the angle of the forward plates.
-    for(const x of [.202,.337]){
-      loft('steel',[[x-.031,.092,.116,.018,.389],[x,.096,.137,.026,.389],
-        [x+.026,.086,.112,.017,.389]],s)
-      disc('trim',x,.121,.389,.007,.009,8,s)
-    }
+    for(const x of [.256,.32,.38])disc('steel',x,.101,.368+(x-.256)*.22,.005,.013,8,s)
     for(const z of [.111,.167]){
       disc('steel',-.517,.044,z,.029,.041,20,s,true)
       disc('recess',-.523,.044,z,.021,.012,16,s,true)
