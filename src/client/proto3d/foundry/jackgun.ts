@@ -28,7 +28,18 @@ export function jackGun(far:boolean):T.Group {
     const a=x-w*.5,b=x+w*.5;
     const profile:Profile=far?[[a,0],[a,r],[b,r],[b,0]]:
       [[a,0],[a,r-d],[a+d,r],[b-d,r],[b,r-d],[b,0]];
-    turn(p,tag,profile,y,z,n);
+    // Closed ends need only one triangle per spoke. Avoid the duplicate
+    // pole triangles produced by revolving a point on the axis.
+    const geometry=new T.LatheGeometry(profile.map(([x,r])=>new T.Vector2(r,x)),n);
+    const stride=profile.length;
+    const index:number[]=[];
+    for(let i=0;i<n;i++)for(let k=0;k<stride-1;k++){
+      const a=i*stride+k,b=a+stride;
+      if(k!==0)index.push(a,b,a+1);
+      if(k!==stride-2)index.push(b,b+1,a+1);
+    }
+    geometry.setIndex(index);
+    add(p,tag,geometry.rotateZ(-Math.PI/2),0,y,z);
   }
   function pin(p:T.Group,tag:Finish,x:number,y:number,z:number,r:number,w:number,n=far?8:16){
     return add(p,tag,new T.CylinderGeometry(r,r,w,n).rotateX(Math.PI/2),x,y,z);
@@ -81,8 +92,13 @@ export function jackGun(far:boolean):T.Group {
           const theta=(q+u/cornerSteps)*Math.PI/2;
           const sx=q===0||q===3?1:-1,sy=q<2?1:-1;
           const a=(theta-q*Math.PI/2);
-          let dx=sx*.018+(.047+pad)*Math.cos(theta);
-          let da=sy*.203+(.163+pad/.305)*Math.sin(theta);
+          // Narrow the inner throat and stagger the opposing vents. The
+          // diagonal port wall keeps the far opening in shadow.
+          const throat=r<.25;
+          const offset=(j%2?1:-1)*(throat?.038:.019);
+          const radius=(throat?.037:.058)+pad;
+          let dx=offset+sx*.002+radius*Math.cos(theta);
+          let da=sy*.193+radius/.305*Math.sin(theta);
           if(edge){
             // The adjoining outer cells share their boundary points exactly.
             const f=a*2/Math.PI;
@@ -97,16 +113,17 @@ export function jackGun(far:boolean):T.Group {
         const out=surfaces[tag];
         for(let k=0;k<a.length;k++){
           const l=(k+1)%a.length;
-          out.push(...a[k],...a[l],...b[l],...a[k],...b[l],...b[k]);
+          // Consecutive corners of the rectangular sector share a midpoint.
+          const distinct=(u:Point,v:Point)=>Math.abs(u[0]-v[0])+Math.abs(u[1]-v[1])+Math.abs(u[2]-v[2])>1e-8;
+          if(distinct(a[k],a[l]))out.push(...a[k],...a[l],...b[l]);
+          if(distinct(b[k],b[l]))out.push(...a[k],...b[l],...b[k]);
         }
       }
-      const outer=ring(.305,0,true),lip=ring(.305,.009),inner=ring(.207,0);
+      const outer=ring(.305,0,true),lip=ring(.305,.005),inner=ring(.207,0);
       join('steel',outer,lip);
-      {
-        const shoulder=ring(.292,0);
-        join('trim',lip,shoulder);
-        join('recess',shoulder,inner);
-      }
+      const shoulder=ring(.298,0);
+      join('trim',lip,shoulder);
+      join('recess',shoulder,inner);
       join('recess',inner,ring(.207,0,true));
     }
     for(const tag of ['steel','trim','recess'] as const){
@@ -117,8 +134,9 @@ export function jackGun(far:boolean):T.Group {
       add(slide,tag,geometry);
     }
     turn(slide,'steel',[[11.058,.273],[11.089,.304],[11.119,.305],[11.119,.207],[11.058,.207]],0,0,far?12:24);
-    turn(slide,'trim',[[12.124,.305],[12.179,.305],[12.2,.286],[12.2,.263],[12.192,.26],[12.192,.212],[12.178,.205],[12.124,.207]],0,0,far?12:24);
-    turn(slide,'recess',[[11.065,.207],[10.706,.205],[10.705,0]]);
+    turn(slide,'steel',[[12.124,.305],[12.184,.305],[12.2,.291],[12.2,.27],[12.192,.261],[12.192,.219]],0,0,far?12:24);
+    turn(slide,'recess',[[12.192,.219],[12.182,.207],[12.124,.207]],0,0,far?12:24);
+    turn(slide,'recess',[[11.065,.207],[10.994,.205],[10.991,0]]);
   }
 
   // Forged tube, stepped thermal jacket and retaining collars.
@@ -126,7 +144,7 @@ export function jackGun(far:boolean):T.Group {
     [2.35,.492],[2.462,.463],[3.716,.431],[3.981,.38],[4.243,.347],
     [6.562,.331],[6.692,.309],[7.929,.297],[8.021,.278],[10.832,.265],[11.059,.274],[11.059,.207]]);
   brake();
-  for(const [x,w,r] of [[2.38,.26,.519],[3.024,.107,.463],[3.914,.11,.418],[6.627,.091,.345],[7.982,.112,.316],[10.856,.084,.291]]){
+  for(const [x,w,r] of [[2.623,.069,.537],[3.024,.107,.463],[3.914,.11,.418],[6.627,.091,.345],[7.982,.112,.316],[10.856,.084,.291]]){
     band(slide,'steel',x,w,r);
     if(!far){
       band(slide,'trim',x+w*.55,.021,r*.992);
@@ -139,19 +157,44 @@ export function jackGun(far:boolean):T.Group {
   }
   casting(slide,'steel',-3.35,-1.423,.014,0,1.02,1.208,.205);
   casting(slide,'recess',-3.253,-3.052,.009,0,1.078,1.247,.165);
-  casting(slide,'steel',-3.129,-1.73,.529,0,.254,.829,.096);
+  casting(slide,'steel',-3.303,-1.73,.529,0,.263,.907,.096);
+  casting(slide,'steel',-1.926,-1.313,.552,0,.262,.452,.058);
+  // The locking spindle runs between the recuperators to the forward yoke.
+  turn(slide,'steel',[[-1.602,.124],[-1.183,.124],[-1.129,.082],[1.819,.082],[1.949,.099],[2.161,.099]],.542,0,far?6:14);
+  band(slide,'steel',-1.212,.208,.158,.542,0,far?6:14);
+  band(slide,'recess',1.853,.148,.129,.542,0,far?6:14);
+  casting(slide,'steel',1.924,2.289,.547,0,.246,.28,.052);
   box(slide,'recess',-2.553,.652,0,1.036,.024,.481);
   if(!far){
     for(let j=0;j<11;j++)box(slide,'steel',-3.015+j*.093,.672,0,.057,.037,.43);
     casting(slide,'steel',-2.383,-2.101,.697,0,.096,.604,.042);
-    casting(slide,'steel',-3.067,-2.866,.687,0,.074,.521,.03);
+    casting(slide,'steel',-3.089,-2.866,.687,0,.074,.627,.03);
+    for(const s of [-1,1]){
+      box(slide,'recess',-2.557,.639,s*.338,1.39,.054,.129);
+      box(slide,'steel',-2.579,.673,s*.349,1.327,.044,.062);
+      for(const x of [-3.164,-2.817,-2.148,-1.935]){
+        casting(slide,'steel',x-.066,x+.066,.665,s*.348,.133,.179,.029);
+        add(slide,'trim',new T.CylinderGeometry(.032,.032,.024,6),x,.735,s*.348);
+      }
+      casting(slide,'steel',-3.344,-2.627,.134,s*.632,.673,.19,.062);
+      box(slide,'recess',-3.037,.464,s*.622,.453,.025,.118);
+      box(slide,'trim',-3.017,.483,s*.623,.274,.018,.056);
+    }
   }
   // Two longitudinal rails suspend the cradle beneath the barrel.
   casting(housing,'steel',-2.941,2.326,-.544,0,.292,1.678,.094);
   casting(housing,'recess',-2.37,-1.096,-.035,0,1.164,1.921,.211);
   casting(housing,'steel',-2.26,-1.147,-.041,0,1.15,1.983,.237);
-  band(slide,'steel',2.176,.409,.568);
-  band(slide,'recess',1.952,.106,.537);
+  band(slide,'steel',2.182,.471,.648,0,0,far?10:28);
+  band(slide,'recess',1.926,.103,.596);
+  turn(slide,'steel',[[2.386,.634],[2.437,.619],[2.531,.541],[2.667,.514],[2.73,.464]],0,0,far?10:24);
+  if(!far){
+    band(slide,'steel',2.343,.056,.666,0,0,28);
+    for(let i=0;i<12;i++){
+      const theta=i*tau/12;
+      add(slide,'steel',new T.CylinderGeometry(.029,.029,.043,6).rotateZ(Math.PI/2),2.441,.607*Math.sin(theta),.607*Math.cos(theta));
+    }
+  }
   for(const s of [-1,1]){
     const y=.43,z=.65*s;
     casting(housing,'steel',-2.806,2.246,-.368,.749*s,.378,.269,.077);
