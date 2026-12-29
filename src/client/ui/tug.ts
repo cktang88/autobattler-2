@@ -6,7 +6,7 @@
 
 import { h, type App, type Screen, type ScreenFn } from '../app.ts';
 import { playMusic, sfx } from '../audio.ts';
-import { allDesigns, activeDeck } from '../collection.ts';
+import { allDesigns, activeDeck, stripStandard, isStandard } from '../collection.ts';
 import {
   NetError, flushTugReports, reportTugGame, tugCommand, tugCreate, tugJoin, tugLeave, tugList, tugPoll, tugQuick, tugResult, type TugRoom,
 } from '../net.ts';
@@ -46,6 +46,7 @@ function loadRosterIds(): string[] | null {
 function saveRosterIds(ids: string[]): void {
   try { localStorage.setItem(KEY_ROSTER, JSON.stringify(ids)); } catch { /* storage unavailable */ }
 }
+const shortName = (d: Design) => isStandard(d) ? stripStandard(d.name) : d.name;
 const costOf = (d: Design) => { try { return computeStats(d).cost; } catch { return Infinity; } };
 const sizeOf = (d: Design): Size => { try { return computeStats(d).size; } catch { return 5; } };
 
@@ -84,6 +85,7 @@ export const tugSetupScreen: ScreenFn<{ name: 'tug' }> = (app) => {
   let abort: AbortController | null = null;
   let destroyed = false;
 
+  const tally = h('span.tug-tally');
   const rosterHost = h('div.tug-roster');
   const statsHost = h('div.db-stats');
   const poolHost = h('div.tug-pool');
@@ -115,7 +117,7 @@ export const tugSetupScreen: ScreenFn<{ name: 'tug' }> = (app) => {
         renderRoster();
       },
     }, h('span.tug-card-badge', { 'aria-hidden': 'true' }, inRoster ? '✕' : '+'), cv,
-      h('div.tug-card-name', null, d.name),
+      h('div.tug-card-name', null, shortName(d)),
       h('div.tug-card-meta', null, h('span.gold', null, `${costOf(d)}g`), ' · ', h('span', { class: size > TUG.startTier ? 'warn' : 'muted' }, sizeLabel(size))),
       info ? h('div.tug-card-caps', null,
         info.gnd > 0 ? h('span.db-chip.gnd', { title: 'Hits ground units' }, 'GND') : null,
@@ -125,6 +127,7 @@ export const tugSetupScreen: ScreenFn<{ name: 'tug' }> = (app) => {
   };
 
   const renderRoster = () => {
+    tally.textContent = `${roster.length} / ${TUG.rosterSize}`;
     rosterHost.replaceChildren(
       ...roster.map((d) => card(d, true)),
       ...Array.from({ length: TUG.rosterSize - roster.length }, () => h('div.tug-card.empty', null, 'empty')),
@@ -214,9 +217,9 @@ export const tugSetupScreen: ScreenFn<{ name: 'tug' }> = (app) => {
   let tab: 'ai' | 'online' = recall(KEY_TAB) === 'online' ? 'online' : 'ai';
   let diff: AiDifficulty = (['easy', 'normal', 'hard'] as const).find((d) => d === recall(KEY_DIFF)) ?? 'normal';
   const DIFFS: { v: AiDifficulty; name: string; desc: string }[] = [
-    { v: 'easy', name: 'Easy', desc: 'Slow to react, light on economy. Learn the ropes.' },
-    { v: 'normal', name: 'Normal', desc: 'Invests, unlocks bigger hulls, answers your pushes.' },
-    { v: 'hard', name: 'Hard', desc: 'Fast economy and quick counters. Bring a plan.' },
+    { v: 'easy', name: 'Easy', desc: 'Slow attacks and limited investment.' },
+    { v: 'normal', name: 'Normal', desc: 'Upgrades hulls and counters attacks.' },
+    { v: 'hard', name: 'Hard', desc: 'Rapid growth and fast counterattacks.' },
   ];
   const playPanel = h('section.panel.tug-play');
   const renderPlay = () => {
@@ -255,19 +258,19 @@ export const tugSetupScreen: ScreenFn<{ name: 'tug' }> = (app) => {
       h('div.spacer'),
     ),
     h('div.screen-scroll.grow', null, h('div.page', null,
-      h('p.muted', null,
-        'One endless battle on a long, narrow field. Gold flows in every second: spend it on units from your roster and drop them anywhere in your deploy zone — ',
-        `after a ${TUG.spawnFreeze} s spawn time (frozen, but already shooting) they march up their lane, fight whatever comes within reach and shell the enemy castle. Invest gold to raise your income, `,
-        `or unlock bigger hulls (you start with ${TIER_NAMES[1]} and ${TIER_NAMES[2]}). Destroy the enemy castle to win.`),
+      h('header.tug-brief', null,
+        h('h1', null, 'Destroy the enemy castle'),
+        h('p', null, 'Spend gold on units, income or heavier hulls. Units fire immediately and advance after ', String(TUG.spawnFreeze), ' seconds.')),
       h('div.tug-cols', null,
-        h('div.tug-left', null, playPanel, h('section.panel', null, statsHost)),
+        playPanel,
         h('section.panel.tug-rosterpanel', null,
-          h('h3', null, `Tug roster (up to ${TUG.rosterSize})`),
-          h('p.muted', null, 'The designs you can buy in Tug of War (separate from your Classic Loadout). ✕ removes one; + below adds one.'),
+          h('h3', null, 'Tug roster', tally),
+          h('p.muted', null, 'Select a unit to remove it, then add a replacement below. Your Classic loadout stays unchanged.'),
           rosterHost,
           h('h4', { style: { marginTop: '12px' } }, 'Your designs'),
           poolHost,
         ),
+        h('section.panel.tug-analysis', null, statsHost),
       ),
     )),
   );
@@ -359,6 +362,10 @@ export const tugMatchScreen: ScreenFn<{ name: 'tugmatch'; launch: TugLaunch }> =
   const renderSpeed = () => speedBtns?.querySelectorAll('button').forEach((b) => {
     const s = Number((b as HTMLElement).dataset.s);
     b.classList.toggle('on', s === 0 ? paused : !paused && speed === s);
+    if (s === 0) {
+      b.textContent = paused ? '▶︎' : '❚❚';
+      b.setAttribute('aria-label', paused ? 'Resume' : 'Pause');
+    }
   });
   const cardsEl = h('div.tug-cards');
   const hint = h('div.tug-hint');
@@ -483,7 +490,7 @@ export const tugMatchScreen: ScreenFn<{ name: 'tugmatch'; launch: TugLaunch }> =
         if (c.dataset.lp) return; // the tap that ends a long-press opened the stat sheet: don't also pick the card
         sfx('click'); hideCardHover(); sel = sel === i ? -1 : i; renderCards();
       },
-    }, cv, cd, h('div.tug-unit-name', null, d.name), h('div.tug-unit-meta', null, cost, st.squad > 1 ? h('span.muted', null, ` ×${st.squad}`) : null),
+    }, cv, cd, h('div.tug-unit-name', null, shortName(d)), h('div.tug-unit-meta', null, cost, st.squad > 1 ? h('span.muted', null, ` ×${st.squad}`) : null),
     // what it can shoot, readable at a glance on a phone: AIR is struck through when it can't hit aircraft
     h('div.tug-unit-caps', null,
       hitsGnd ? h('span.db-chip.gnd', { title: 'Hits ground units' }, 'GND') : null,
@@ -1008,7 +1015,9 @@ export const tugMatchScreen: ScreenFn<{ name: 'tugmatch'; launch: TugLaunch }> =
     netEl.textContent = net && netDown ? 'reconnecting…' : '';
     // the placement hint stays up while a card is picked (a refusal flashes over it for a moment)
     if (sel >= 0 && !hintTimer) {
-      hint.textContent = `Click your deploy zone to drop ${cards[sel].d.name}${computeStats(cards[sel].d).squad > 1 ? ' · Shift + wheel / [ ] spacing · R rotates' : ''} · right-click / Esc cancels · right-drag turns the view`;
+      const d = cards[sel].d;
+      hint.textContent = window.matchMedia('(hover: none)').matches ? `Tap your zone to place ${shortName(d)}`
+        : `Place ${shortName(d)} in your zone${computeStats(d).squad > 1 ? ' · [ ] spacing · R to rotate' : ''} · Esc to cancel`;
       hint.classList.add('show');
     } else if (sel < 0 && !hintTimer) hint.classList.remove('show');
     // picking a card to drop closes an inspected unit's card (once: a unit clicked while a card stays picked keeps it)

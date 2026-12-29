@@ -9,7 +9,7 @@
 import { createMinimap, type MiniDot } from './minimap.ts';
 import { h, type App, type Screen } from '../app.ts';
 import { playMusic, sfx } from '../audio.ts';
-import { allDesigns } from '../collection.ts';
+import { allDesigns, isStandard, stripStandard } from '../collection.ts';
 import type { BoardOverlay, BoardUnit } from '../render/field.ts';
 import type { BattleView } from '../render/view.ts';
 import { makeView } from '../render/viewfactory.ts';
@@ -54,6 +54,7 @@ function randomSeed(): number {
 
 export function playgroundScreen(app: App): Screen {
   const settings = loadSettings();
+  const compact = window.matchMedia('(max-width:760px), (max-height:620px)');
   let speed = BATTLE_SPEEDS.includes(settings.battleSpeed) ? settings.battleSpeed : 1;
 
   // ---------- designs ----------
@@ -212,7 +213,7 @@ export function playgroundScreen(app: App): Screen {
   };
   const matchesQuery = (d: Design) => !query || query.split(/\s+/).every((w) => textOf(d).includes(w));
   const searchInput = h('input.pg-search-in', {
-    type: 'search', placeholder: 'Search units, hulls, weapons', 'aria-label': 'Search units',
+    type: 'search', placeholder: 'Find units', 'aria-label': 'Search units, hulls and weapons', title: 'Search units, hulls and weapons',
     oninput: (e: Event) => { query = (e.target as HTMLInputElement).value.trim().toLowerCase(); renderCards(); },
     onkeydown: (e: KeyboardEvent) => {
       if (e.key === 'Escape') { e.stopPropagation(); const el = e.target as HTMLInputElement; if (el.value) { el.value = ''; query = ''; renderCards(); } else el.blur(); }
@@ -220,16 +221,20 @@ export function playgroundScreen(app: App): Screen {
   }) as HTMLInputElement;
   const searchEl = h('label.pg-search', null, svgIcon('search', 14), searchInput);
   function renderFilter() {
-    filterEl.replaceChildren(kit.segmented<CardFilter>({
+    const filters = {
       value: cardFilter, label: 'Filter cards', className: 'card-filter',
       options: CARD_FILTERS.map((x) => {
         const n = designs.filter((d) => { const i = infoOf(d); return !!i && x.test(i); }).length;
         return { value: x.value, label: x.value === 'all' ? x.label : `${x.label} ${n}`, title: x.value === 'all' ? 'Every design in your garage' : x.title, disabled: x.value !== 'all' && n === 0 };
       }),
-      onChange: (v) => {
+      onChange: (v: CardFilter) => {
         cardFilter = v; try { localStorage.setItem(FILTER_KEY, v); } catch { /* ignore */ }
         sfx('click'); renderFilter(); renderCards();
       },
+    };
+    filterEl.replaceChildren(kit.segmented<CardFilter>(filters), kit.select<CardFilter>({
+      ...filters, className: 'pg-filter-menu',
+      options: filters.options.map(o => o.value === 'all' ? { ...o, label: 'All units' } : o),
     }));
   }
   const undoBtn = h('button.small', { title: 'Undo (Backspace / Ctrl+Z)', onclick: () => undo() }, 'Undo');
@@ -401,7 +406,7 @@ export function playgroundScreen(app: App): Screen {
       h('span.key'),
       h('span.count'),
       st.squad > 1 ? h('span.card-squad', { title: `One block is a squad of ${st.squad} units` }, `×${st.squad}`) : null,
-      h('div.name', null, d.name),
+      h('div.name', null, isStandard(d) ? stripStandard(d.name) : d.name),
       inf ? h('div.card-roles', null,
         inf.gnd > 0 ? h('span.db-chip.gnd', { title: 'Hits ground units' }, 'GND') : null,
         inf.air > 0 ? h('span.db-chip.air', { title: 'Hits aircraft' }, 'AIR') : null) : null,
@@ -419,6 +424,7 @@ export function playgroundScreen(app: App): Screen {
 
   function selectCard(i: number) {
     if (phase !== 'edit' || !designs[i]) return;
+    hideTip();
     selCard = selCard === i ? -1 : i;
     sel = null;
     multi = [];
@@ -514,14 +520,21 @@ export function playgroundScreen(app: App): Screen {
     if (phase === 'edit' && escortPick) t = 'Click a friendly block to escort · Esc to cancel';
     else if (phase === 'edit') {
       const d = designs[selCard];
-      if (d) t = hover && !hover.valid && hover.reason ? hover.reason
-        : `Place ${d.name}${squadOf(d) > 1 ? ' squad' : ''} on ${placeSide === 'auto' ? 'either side' : SIDE_NAME[placeSide]}${hasSpacing(shapeOf(d)) ? ' · [ ] spacing · R rotate' : ''} · T side · Esc to cancel`;
-      else if (multi.length >= 2) t = `${multi.length} blocks selected · Shift+click to add/remove · Del removes them · Esc to clear`;
+      const short = compact.matches;
+      if (d && hover && !hover.valid && hover.reason) t = hover.reason;
+      else if (d) {
+        const name = isStandard(d) ? stripStandard(d.name) : d.name;
+        const where = placeSide === 'auto' ? 'either side' : SIDE_NAME[placeSide];
+        t = short ? `Place ${name} on ${where}`
+          : `Place ${name}${squadOf(d) > 1 ? ' squad' : ''} on ${where}${hasSpacing(shapeOf(d)) ? ' · [ ] spacing · R rotate' : ''} · T side · Esc to cancel`;
+      } else if (multi.length >= 2) {
+        t = `${multi.length} blocks selected` + (short ? '' : ' · Shift+click to add/remove · Del removes them · Esc to clear');
+      } else if (boxMode) t = short ? 'Drag a box around several blocks' : 'Drag a box over blocks to select them together · turn off Box select to pan';
       else if (boards[0].length || boards[1].length) {
-        t = boxMode ? 'Drag a box over blocks to select them together · turn off Box select to pan'
+        t = short ? 'Select a block to adjust it'
           : window.matchMedia('(hover: none)').matches ? 'Tap a block to adjust it · Box select picks several to set their orders together'
             : `Click a block to adjust it · drag a box over several, or double-click to pick every one of a kind · right-drag (or Ctrl / Option + drag) to ${view.canRotate ? 'turn the view · WASD / middle-drag to pan' : 'pan'}`;
-      } else t = 'Pick a unit card, then click either half of the field';
+      } else t = short ? 'Pick a unit, then tap the field' : 'Pick a unit, then click either side of the field';
     } else if (phase === 'battle') t = 'Battle in progress';
     hintEl.textContent = t;
     hintEl.classList.toggle('hidden', !t);
@@ -538,6 +551,7 @@ export function playgroundScreen(app: App): Screen {
     pauseBtn.textContent = paused ? '▶' : '❚❚';
     pauseBtn.setAttribute('aria-label', paused ? 'Resume' : 'Pause');
     speedbar.classList.toggle('hidden', phase !== 'battle');
+    el.classList.toggle('pg-running', phase !== 'edit');
     zoomBar.querySelector('.director')?.classList.toggle('hidden', phase !== 'battle');
     rangeBar.classList.toggle('hidden', phase !== 'edit');
     renderHint();
@@ -652,7 +666,7 @@ export function playgroundScreen(app: App): Screen {
   }
   const removeBlock = (s: NonNullable<Sel>) => removeBlocks([s]);
 
-  const narrow = () => window.matchMedia('(max-width: 760px), (hover: none)').matches;
+  const narrow = () => compact.matches || window.matchMedia('(hover: none)').matches;
   /** while placing (card selected, nothing selected) the panel previews the card's stats; hidden on phones */
   function renderCardPreview(): boolean {
     const d = phase === 'edit' && !sel && !narrow() ? designs[selCard] : undefined;
@@ -1372,7 +1386,7 @@ export function playgroundScreen(app: App): Screen {
   const ro = new ResizeObserver(() => { try { view.resize(); } catch { /* */ } });
   ro.observe(fieldwrap);
   let paintTimer = 0;
-  const onResize = () => { clearTimeout(paintTimer); paintTimer = window.setTimeout(paintCards, 150); };
+  const onResize = () => { renderHint(); if (selCard >= 0 && !sel) renderInfo(); clearTimeout(paintTimer); paintTimer = window.setTimeout(paintCards, 150); };
   window.addEventListener('resize', onResize);
   let gone = false;
 

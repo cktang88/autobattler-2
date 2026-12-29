@@ -202,3 +202,55 @@
   .battle-hud .rbtns button svg, .battle-hud .cap-bar { display: none; }
   .battle-hud .cap-row { grid-template-columns: 1fr auto; }
 }
+
+/* Playground keeps placement tools and Fight visible while the roster
+   scrolls. Compact screens use one capability selector beside search. */
+.playground .pg-filter-menu { display:none; }
+@media (max-width:760px), (max-height:620px) {
+  .playground .pg-head, .playground .fps, .playground .card-filter, .playground .pg-lbl,
+  .playground .card .key, .playground .card .meta, .playground.pg-running .pg-side { display:none; }
+  .playground .pg-side {
+    display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); grid-template-rows:repeat(3,34px) auto auto;
+    padding:6px 8px calc(6px + var(--safe-b)); gap:5px;
+  }
+  .playground .pg-opts, .playground .pg-row, .playground .side-actions .row { display:contents; }
+  .playground .pg-map { grid-column:2; grid-row:1; }
+  .playground .pg-side :is(.k-seg-b,.k-select) { min-width:0; padding:3px 5px; font-size:14px; height:34px; min-height:0; }
+  .playground .capmeter { width:100%; gap:0; padding:0; border:0; }
+  .playground .cap-row { grid-template-columns:auto 1fr auto; font-size:13px; line-height:16px; }
+  .playground .pg-search { min-width:0; margin:0; height:34px; padding:0 6px; }
+  .playground .card-filter-wrap { padding:0; }
+  .playground .pg-filter-menu { display:flex; width:100%; }
+  .playground .cards,.playground .side-actions { grid-column:1/-1; padding:0; gap:5px; }
+  .playground .cards { min-width:0; }
+  .playground .card { min-width:0; flex-basis:108px; padding:4px; height:90px; border-radius:1px; }
+  .playground .card canvas { height:40px; }
+  .playground .card .name { font:600 14px/16px var(--display); letter-spacing:.03em; text-transform:uppercase; }
+  .playground .card .card-squad { top:3px; left:3px; padding:0 3px; font-size:12px; }
+  .playground .side-actions { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); border:0; }
+  .playground .side-actions button, .playground .side-actions .deploy-btn {
+    padding:3px; font-size:14px; min-height:34px; min-width:0; line-height:1; border-radius:1px;
+  }
+  .playground .side-actions .deploy-btn { grid-row:1; grid-column:3; font-size:17px; }
+  .playground .fieldwrap > .hint { width:max-content; max-width:calc(100% - 100px); padding:4px 8px; font-size:13px; }
+  .playground .fieldwrap:has(.minimap.on) > .hint { display:none; }
+  .playground .rangebar { left:5px; bottom:5px; max-width:calc(100% - 10px); }
+  .playground .rbtns { gap:4px; }
+  .playground .rbtn { padding:3px 6px; font-size:13px; min-height:32px; }
+  .playground .mini-wrap { top:38px; width:max-content; max-width:calc(100% - 110px); }
+  .playground .ministats { padding:3px 6px; gap:3px 6px; font-size:12px; }
+  .playground .ministats b { font-size:14px; }
+  .playground .speedbar { left:5px; right:5px; gap:3px; justify-content:center; }
+  .playground .speedbar button { min-width:0; padding:4px; font-size:14px; }
+}
+@media (min-width:540px) and (max-height:620px) {
+  .playground .mbody { flex-direction:row; }
+  .playground .pg-side {
+    width:clamp(238px,39vw,330px); border-left:1px solid #314457; border-top:0;
+    grid-template-rows:repeat(3,34px) minmax(0,1fr) auto;
+  }
+  .playground .cards { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); overflow:auto; scroll-snap-type:none; }
+}
+@media (max-width:350px), (max-width:680px) and (max-height:620px) {
+  .playground .rbtn svg { display:none; }
+}

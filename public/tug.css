@@ -1,9 +1,49 @@
 /* Tug of war: setup page + live game (src/client/ui/tug.ts) */
 
-.tug-cols { display: grid; grid-template-columns: minmax(260px, 340px) 1fr; gap: 14px; align-items: start; }
-@media (max-width: 760px) { .tug-cols { grid-template-columns: 1fr; } }
-.tug-setup .panel { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px; }
-.tug-roster, .tug-pool { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 8px; }
+.tug-setup.lobby .page { display:flex; flex-direction:column; gap:18px; max-width:1190px; padding-top:22px; }
+.tug-brief h1 { font:700 clamp(27px,3.3vw,44px)/1 var(--display); letter-spacing:.018em; }
+.tug-brief p,.tug-rosterpanel p { color:#b9cad8; font-size:14px; margin:7px 0 0; }
+.tug-cols { display:grid; grid-template-columns: minmax(295px, 32%) minmax(0,1fr); gap:16px; align-items:start; grid-template-rows:auto 1fr; }
+.tug-cols > * { min-width:0; }
+.tug-cols .tug-rosterpanel { grid-column:2; grid-row:1 / 3; }
+.tug-setup .tug-rosterpanel h3 { display:flex; justify-content:space-between; margin-bottom:6px; }
+.tug-tally { color:var(--accent); font-size:20px; }
+.tug-rosterpanel p { margin-bottom:14px; font-size:13px; }
+.tug-rosterpanel h4 { margin:0 0 10px; font-size:19px; }
+.tug-roster, .tug-pool { display:grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap:8px; }
+.tug-setup .tug-play button.go.primary { font-size:19px; }
+.tug-setup .tug-play button.go::after { content:none; }
+.tug-setup button.choice .ch-desc { text-transform:none; font-size:13px; line-height:1.35; }
+.tug-setup button.choice { padding:10px; background:#172533; }
+.tug-setup button.choice.on { background:#173344; }
+.tug-setup button.tug-card { min-width:0; background:radial-gradient(ellipse at 50% 17%, #243344,#101922 80%); border-color:#304555; text-transform:none; }
+.tug-setup .tug-card-name { font-size:17px; }
+.tug-setup .tug-card-meta { font:500 12px/1.35 var(--font-body); }
+.tug-setup .tug-card-caps { margin-top:4px; }
+.tug-setup .tug-card-badge { display:grid; place-items:center; width:22px; height:22px; background:#0a1620b8; border-radius:50%; }
+@media (max-width:980px) {
+  .tug-setup.lobby .page { max-width:none; padding:12px; gap:12px; }
+  .tug-cols { gap:10px; }
+  .tug-cols .panel { padding:10px; }
+}
+@media (max-width:760px) {
+  .tug-cols { grid-template-columns:minmax(0,1fr); grid-template-rows:auto; }
+  .tug-cols .tug-rosterpanel { grid-area:auto; }
+  .tug-setup .tug-card-name { font-size:15px; }
+  .tug-setup button.tug-card { padding:4px; }
+  .tug-roster, .tug-pool { gap:5px; }
+  .tug-setup .tug-card-caps > :not(.db-chip) { display:none; }
+}
+@media (max-height:480px) and (min-width:761px) {
+  .tug-setup.lobby .topbar { padding:4px 12px; min-height:0; }
+  .tug-brief { display:flex; align-items:center; gap:14px; }
+  .tug-brief h1 { flex:none; font-size:23px; }
+  .tug-brief p { font-size:12px; margin:0; }
+  .tug-setup .choice-label { display:none; }
+  .tug-setup button.choice { padding:5px 8px; }
+  .tug-setup .tug-play :is(.tabbar,.choices) { margin-bottom:6px; }
+  .tug-setup button.choice .ch-desc { font-size:12px; }
+}
 .tug-pool { max-height: 46vh; overflow-y: auto; padding-right: 4px; }
 .tug-card { display: flex; flex-direction: column; align-items: stretch; gap: 2px; padding: 6px; min-height: 0; text-align: center; background: var(--panel2); }
 .tug-card { position: relative; clip-path: none; }
@@ -17,7 +57,6 @@
 .tug-thumb { width: 100%; height: 56px; display: block; }
 .tug-card-name { font-family: var(--font-head); font-weight: 600; font-size: 0.95rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tug-card-meta { font-size: 0.8rem; }
-.tug-left { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
 .tug-card-caps { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 3px; margin-top: 2px; font-size: 0.75rem; }
 .tug-card-caps .db-chip { padding: 0 4px; }
 .gold { color: var(--gold); }
@@ -148,3 +187,40 @@ button.gunshop-card .gunshop-need { font-size: 0.75rem; color: var(--bad); }
 .tug-field .stat-tip.pinned { pointer-events: auto; }
 .tug-field .stat-tip.pinned .sc-head { padding-right: 44px; }
 @media (max-width: 700px), (max-height: 560px) { .tug-field .stat-tip.pinned { max-height: 58%; overflow-y: auto; } }
+
+/* Keep the castle controls readable with a long roster or a narrow playfield. */
+.tug-match { --gold:#ffbf62; --accent:#65d3ec; }
+.tug-match .tug-top, .tug-match .tug-bottom { background:#0b121b; }
+.tug-match :is(.tug-top,.tug-bottom) button { background:#162433; clip-path:none; border:1px solid #334b60; letter-spacing:0; text-transform:none; }
+.tug-match :is(.tug-top,.tug-bottom) button:enabled:hover { border-color:var(--accent); }
+.tug-match .tug-speed { gap:4px; }
+.tug-match .tug-speed button.on, .tug-match .tug-unit.sel { border-color:var(--accent); background:#193749; box-shadow:none; }
+.tug-match .tug-hptxt { background:#0211205e; font-weight:600; }
+.tug-match .tug-cards { align-items:stretch; }
+.tug-match .tug-unit { width:116px; }
+.tug-match .tug-unit-name { font-size:16px; }
+.tug-match .tug-unit-meta { font-size:15px; }
+.tug-match .tug-eco { font:600 13px/1.25 var(--font-body); }
+@media (max-width:640px) {
+  .tug-match .tug-top { gap:6px; padding-inline:6px; }
+  .tug-match .tug-speed { position:absolute; right:8px; bottom:calc(175px + var(--safe-b)); z-index:3; }
+  .tug-match .tug-speed button { min-width:34px; min-height:34px; padding:3px; }
+  .tug-match .tug-bottom { gap:6px; padding-inline:6px; }
+  .tug-match .tug-unit { width:98px; }
+  .tug-match .tug-eco { font-size:11px; min-height:29px; padding:3px 4px; }
+}
+.tug-match .tug-eco small { font-size:12px; }
+.tug-match .tug-gunbtn small { font-size:11px; }
+@media (max-width:375px) {
+  .tug-match .tug-hptxt { font-size:10px; padding-inline:3px; }
+  .tug-match .tug-eco small { font-size:11px; }
+}
+@media (max-height:480px) and (min-width:641px) {
+  .tug-match .tug-bottom { padding-block:4px calc(4px + var(--safe-b)); }
+  .tug-match .tug-econ { display:grid; grid-template-columns:1fr 1fr; width:204px; gap:4px; }
+  .tug-match .tug-gold { text-align:center; align-self:center; }
+  .tug-match .tug-eco { flex-direction:column; align-items:center; justify-content:center; min-width:0; gap:1px; font-size:11px; padding:3px; }
+  .tug-match .tug-unit { width:94px; }
+  .tug-match .tug-unit .tug-thumb { height:32px; }
+  .tug-match .tug-unit-name,.tug-match .tug-unit-meta { line-height:1.1; font-size:14px; }
+}
