@@ -13,6 +13,8 @@ import { monarchRing } from './monarch.ts';
 import { citadelSeats, monarchSeats } from './redoubt.ts';
 import { turretBeds } from './armor.ts';
 import { bowRing, lanceRing, monolithRing } from './expeditions.ts';
+import { mountMatriarchLegs } from './matriarchLegs.ts'
+import { matriarchTub, matriarchTurret, raceHeight } from './matriarch.ts'
 import { artilleryWalker } from './jack.ts';
 import { aviationGear, flightStations, flightBearing } from './aviation.ts';
 import * as T from 'three';
@@ -102,12 +104,15 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
   const suspension=drive==='legs'?Math.min(W,L):Math.min(L,W*1.2);
   const arachnid=ch.id==='arachne'||ch.id==='arachnid'
   const light=lightWalker(ch.id) && drive==='legs'
-  const gear=light?new T.Group():arachnid&&drive==='spider'?spiderCarriage(ch.id,far):
+  const matriarch=ch.id==='broodmother' && drive==='spider'
+  const k=Math.min(W/11.7,L/9.7)
+  const siegeWalker=matriarch && system==='siege240'
+  const gear=light||matriarch?new T.Group():arachnid&&drive==='spider'?spiderCarriage(ch.id,far):
     ch.id==='striker'&&drive==='spider'?strikerGear(far):plane?aviationGear(ch.id,far,W/L):runningGear(drive,seed,far,ch.id,L/suspension);
   base.scale.set(plane||light?W:L,plane?W:suspension,W*(drive==='spider'?(ch.id==='crab'?.71:.76):1));
   let tris=0;
   const gait=light?walkingDrive(ch.id,gear,base,bake,far):undefined
-  const clearance=flying?0:gait?gait.height*suspension:-new T.Box3().setFromObject(gear,true).min.y*suspension;
+  const clearance=matriarch?0:flying?0:gait?gait.height*suspension:-new T.Box3().setFromObject(gear,true).min.y*suspension;
   body.position.y=base.position.y=clearance;
   root.add(body,base);
 
@@ -119,6 +124,12 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
     parent.add(mesh);
     tris+=mesh.geometry.index!.count/3;
   }
+  function castMetric(key:string,src:T.Group,dst:T.Group){
+    src.scale.setScalar(1/12)
+    bake(key,src,dst,k*12,k*12,k*12)
+  }
+  if(matriarch)base.scale.setScalar(1)
+  const walk=matriarch && mountMatriarchLegs(base,far,k,castMetric)
   const moving:T.Group[]=[];
   const strides:ReturnType<typeof spiderStride>[]=[]
   for(const obj of [...gear.children]){
@@ -152,20 +163,24 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
   const racks=plane?flightStations(ch.id,arms):[]
   const offsetBreacher=ch.id==='crab' && drive==='treads' && arms.length===1 && profile!=='manipulator';
   const sideFeed=ch.id==='goliath' && arms.length>0 && arms.every((_,i)=>outriggers[i]?.down);
-  const hull=arachnid?spiderChassis(ch.id,far):buildHull(frame,seed,far,machinery,ch.id,services,arms.length,drive,-clearance/H,racks,{offsetBreacher,sideFeed})
-  if(ch.id==='centipede'){
-    const armed=design.mounts.map(id=>!!id&&MODULE_BY_ID.get(id)?.kind==='weapon')
-    trainHardware(hull,L,H,W,armed,far)
+  if(matriarch) {
+    castMetric('hull',matriarchTub(far,outriggers.some(Boolean)),body)
+  } else {
+    const hull=arachnid?spiderChassis(ch.id,far):buildHull(frame,seed,far,machinery,ch.id,services,arms.length,drive,-clearance/H,racks,{offsetBreacher,sideFeed})
+    if(ch.id==='centipede'){
+      const armed=design.mounts.map(id=>!!id&&MODULE_BY_ID.get(id)?.kind==='weapon')
+      trainHardware(hull,L,H,W,armed,far)
+    }
+    // Keep the mantle inside the walking envelope. Its inner drive shaft
+    // overlaps the shoulder bearing even on the narrow waist variant.
+    const mantle=new T.Group()
+    heavyMantle(mantle,ch.id,far,drive==='megatracks')
+    if(ch.id==='warlord')mantle.scale.z=.716
+    hull.add(mantle)
+    const hullWidth=ch.id==='titan'?W*.86:W
+    for(const pt of outriggers)if(pt)support(hull,pt,new T.Vector3(L,H,W),hullWidth,far)
+    bake('hull',hull,body,L,H,hullWidth)
   }
-  // Keep the mantle inside the walking envelope. Its inner drive shaft
-  // overlaps the shoulder bearing even on the narrow waist variant.
-  const mantle=new T.Group()
-  heavyMantle(mantle,ch.id,far,drive==='megatracks')
-  if(ch.id==='warlord')mantle.scale.z=.716
-  hull.add(mantle)
-  const hullWidth=ch.id==='titan'?W*.86:W
-  for(const pt of outriggers)if(pt)support(hull,pt,new T.Vector3(L,H,W),hullWidth,far)
-  bake('hull',hull,body,L,H,hullWidth)
   const fans=!far && liftFans(ch.id,body,L,H,W,bake)
 
   const turrets:Turret[]=Array(mods.length);
@@ -224,6 +239,21 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
     const chinLength=ch.id==='titan'&&drive==='megatracks'?(mod.projectile==='melee'?.876:.693):long?1.61:rack?.93:compact?.87:1.22;
     const length=outrigger?scale*chinLength:corner?scale*(rack?.87:long?1.72:ch.id==='colossus'?1.64:1.33):train?W*(mod.id==='mortar'?.74:rack?.53:.69):tool?breadth:store?L*store.length:main?L*primaryLength:scale*(rack?.822:long?1.31:1.111);
     t.r=scale*.3;
+    if(siegeWalker && main){
+      const {deck,receiver,barrel}=matriarchTurret(far,arms.length>1&&!outriggers[1])
+      yaw.position.y=raceHeight*k
+      pitch.position.set(.79*k,1.29*k,0)
+      castMetric('bearing'+index,deck,yaw)
+      castMetric(index+'receiver',receiver,pitch)
+      castMetric(index+'slide',barrel,recoil)
+      const tip=new T.Object3D()
+      tip.position.x=8.02*k
+      recoil.add(tip)
+      t.muzzles.push(tip)
+      t.r=1.29*k
+      t.tris=tris-start
+      continue
+    }
     if(ch.id==='saucer'&&mod.id==='tesla'&&arms.length===1){
       const {deck,yoke,projector,trunnion,reach}=peregrine(far)
       const coil=W*.679
@@ -268,7 +298,7 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
         crown.add(contact)
       }
       if(!far)inductionShield(crown,false)
-      yaw.position.y=.369*H
+      yaw.position.y=matriarch?raceHeight*k:.369*H
       bake('bearing'+index,crown,yaw,scale,scale,scale)
       const tip=new T.Object3D();tip.position.y=.245*scale;yaw.add(tip);t.muzzles.push(tip)
       t.tris=tris-start
@@ -276,7 +306,8 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
     }
     if(outrigger){
       const [x,y,z]=outrigger.seat;
-      yaw.position.set(x*L,y*H,z*W);
+      if(matriarch)yaw.position.set(3.72*k,2.93*k,1.28*k)
+      else yaw.position.set(x*L,y*H,z*W);
       if(!fixed){
         const mount=station('yoke',.30,false,far,0,mod.id,mod.category,.198,giant);
         if(ch.id==='citadel')yaw.position.y+=scale*raisedRace(mount,.125,.17,far);
@@ -338,7 +369,8 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
           const slot=i-(twin?2:1)-outriggers.slice(twin?2:1,i).filter(Boolean).length;
           const [x,y,z]=roofPivot(ch.id,slot,paired);
           const cradle=host.r/.3;
-          yaw.position.set(x*cradle,y*cradle,z*cradle);
+          if(siegeWalker)yaw.position.set(-1.99*k,2.2*k-.09*scale,0)
+          else yaw.position.set(x*cradle,y*cradle,z*cradle);
         }
         if(main && (ch.id==='warlord'||light)){
           // Carry the armored shoulders, their magazines and the rear
@@ -348,6 +380,7 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
           yaw.add(torso);
         }
         const bearing=station(main?profile:'yoke',main?gap*2:splitBattery?1.06:paired?.51:.30,paired,far,raised,mod.id,mod.category,axis,giant,mouth,auxiliary===2&&arms.at(-1)?.id===arms.at(-2)?.id,ch.id);
+        if(main&&matriarch)yaw.position.set(0,raceHeight*k-.09*scale,0)
         if(main && ch.id==='titan' && drive==='legs'){
           // The standing hull shoots down over the folded mantle. The
           // tracked hull keeps its recessed turntable.
@@ -532,6 +565,7 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
   root.name='foundry';
   return {root,body,design,team,turrets,L,W,S,flying,radius:Math.max(L,W)*.65,tris,
     animate(time,dt,speed,dir=0){
+      if(walk)walk(time,dt,speed,dir)
       if(fans)fans(time)
       gait?.pose(time,speed,dir)
       moving.forEach((joint,i)=>{

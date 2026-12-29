@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import * as T from 'three';
 import { CHASSIS, MODULES } from '../src/shared/parts.ts';
 import { buildFoundryUnit, foundryScale } from '../src/client/proto3d/foundry/index.ts';
+import { matriarchPace } from '../src/client/proto3d/foundry/matriarchLegs.ts';
 import { buildGun } from '../src/client/proto3d/foundry/guns.ts';
 import { runningGear } from '../src/client/proto3d/foundry/drivetrain.ts';
 import { aimPod, aimTurret, recoilKick, recoilRelax } from '../src/client/proto3d/weapons3d.ts';
@@ -529,8 +530,8 @@ test('giants plant feet through diagonal strides and recover continuously',()=>{
     const spider=id==='arachne'||id==='broodmother'
     const u=build(id,spider?designs[id]:'titanlegs:'+designs[id].split(':')[1],far)
     const feet=u.root.getObjectsByProperty('name',spider?'shoe':'limb')
-    const pace=spider?(id==='broodmother'?1.8:1.3):1
-    assert.equal(feet.length,spider?id==='broodmother'?6:4:2)
+    const pace=id==='broodmother'?matriarchPace(Math.min(u.W/11.7,u.L/9.7)):spider?1.3:1
+    assert.equal(feet.length,spider?4:2)
     for(const dir of [0,.84,Math.PI/2]){
       let prev:T.Vector3[]=[]
       for(let i=0;i<=32;i++){
@@ -581,3 +582,27 @@ test('heavy walker rocker sits on isolated heel and staggered rubber forefoot pa
     }
   }
 });
+
+test('Matriarch keeps the 240 mm bore on the slide and the defense gun on an independent axis',()=>{
+  for(const far of [true,false]){
+    for(const aux of ['cannon','heavyflak']){
+      const u=build('broodmother','spider:siege240,'+aux,far)
+      const [main,defense]=u.turrets
+      const tube=main.muzzles[0]
+      assert.equal(tube.parent,main.recoil)
+      assert.equal(main.shot,'shell')
+      assert.equal(u.root.getObjectsByProperty('name','shoe').length,4)
+      const point=(p:T.Object3D)=>p.getWorldPosition(new T.Vector3())
+      const m0=point(tube),pivot=point(main.pitch),second=point(defense.pitch)
+      assert.ok(aux==='cannon'?second.y<pivot.y:second.y>pivot.y)
+      defense.yaw.rotation.y=.47
+      assert.ok(m0.distanceTo(point(tube))<1e-6)
+      recoilKick(main)
+      recoilRelax(main,.046)
+      const setback=m0.x-point(tube).x
+      assert.ok(setback>.09 && setback<.4)
+      recoilRelax(main,1)
+      assert.ok(m0.distanceTo(point(tube))<1e-6)
+    }
+  }
+})

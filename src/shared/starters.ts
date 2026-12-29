@@ -39,6 +39,7 @@ export const STARTER_DESIGNS: Design[] = [
   { id: 'starter-aegiswall', name: 'Aegis Wall', chassis: 'bastion', mobility: 'treads', mounts: ['cannon75', null, 'shieldH'] },
   // ---- support aura: command vehicle that boosts fire rate for its escorts ----
   { id: 'starter-commander', name: 'Commander', chassis: 'crab', mobility: 'treads', mounts: ['sonic', 'uplink', 'repair'] },
+  { id: 'starter-matriarch', name: 'Matriarch', chassis: 'broodmother', mobility: 'spider', mounts: ['siege240', null, null, null, null] },
   // ---- giant (size 4): all-round assault walker ----
   { id: 'starter-juggernaut', name: 'Gargantua', chassis: 'goliath', mobility: 'megatracks', mounts: ['avenger', 'cannon', 'shieldH', 'plateM'] },
   // ---- titan (size 5): beam-armed war machine ----
