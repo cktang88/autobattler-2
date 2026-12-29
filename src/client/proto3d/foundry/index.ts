@@ -353,6 +353,21 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
     if(ch.id==='mantis'&&tool&&t.spin)recoil.rotation.x=Math.PI/2;
     t.tris=tris-start;
   }
+  // The Warlord's toes extend well beyond the hip centre. Cache just the
+  // sole outline so the planted heel or toe follows the ground as it rolls.
+  const soles=ch.id==='warlord'&&drive==='legs'?moving.map(joint=>{
+    const mesh=joint.children[0] as T.Mesh
+    const pos=mesh.geometry.attributes.position
+    mesh.geometry.computeBoundingBox()
+    const floor=mesh.geometry.boundingBox!.min.y
+    const points=new Map<string,T.Vector3>()
+    for(let i=0;i<pos.count;i++){
+      if(pos.getY(i)>floor+.00001)continue
+      const v=new T.Vector3().fromBufferAttribute(pos,i)
+      points.set(v.x+','+v.z,v)
+    }
+    return [...points.values()]
+  }):undefined
   const restHeights=moving.map(joint=>joint.position.y);
   root.name='foundry';
   return {root,body,design,team,turrets,L,W,S,flying,radius:Math.max(L,W)*.65,tris,
@@ -361,9 +376,17 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
         if(joint.name==='rotor'){joint.rotation.y=time*(i%2?-30:30);return;}
         const stride=time*6.28+Math.PI*(i+(joint.position.z>0&&moving.length%4===0?1:0));
         const swing=Math.sin(stride)*speed;
-        joint.rotation.z=.29*swing*Math.cos(dir);
-        joint.rotation.x=-.19*swing*Math.sin(dir);
-        joint.position.y=restHeights[i]+.045*speed*Math.max(0,Math.cos(stride));
+        joint.rotation.z=(soles?.21:.29)*swing*Math.cos(dir);
+        joint.rotation.x=(soles?-.114:-.19)*swing*Math.sin(dir);
+        let y=restHeights[i]
+        if(soles && speed>0){
+          joint.updateMatrix()
+          const m=joint.matrix.elements
+          let bottom=Infinity
+          for(const v of soles[i])bottom=Math.min(bottom,m[1]*v.x+m[5]*v.y+m[9]*v.z)
+          y=-clearance/suspension-bottom
+        }
+        joint.position.y=y+.045*speed*Math.max(0,Math.cos(stride));
       });
     }};
 }

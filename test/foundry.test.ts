@@ -307,3 +307,18 @@ test('Strider yaws the two swept launchers with its torso and reloads on separat
     assert.deepEqual(point(b),other);
   }
 });
+
+test('Warlord keeps a planted foot through forward and lateral strides',()=>{
+  for(const far of [false,true]){
+    const u=build('warlord',designs.warlord,far)
+    const feet=u.root.getObjectsByProperty('name','limb')
+    for(const dir of [0,Math.PI/4,Math.PI/2,Math.PI]){
+      for(let i=0;i<16;i++){
+        u.animate(i/16,.016,1,dir)
+        u.root.updateMatrixWorld(true)
+        const heights=feet.map(f=>new T.Box3().setFromObject(f,true).min.y)
+        assert.ok(Math.abs(Math.min(...heights))<.0001,heights.join(','))
+      }
+    }
+  }
+})
