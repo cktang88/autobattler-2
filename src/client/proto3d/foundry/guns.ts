@@ -535,6 +535,42 @@ export function buildGun(kind:string, seed:number, far:boolean, chassis='', flan
         }
       }
     }
+    // Stationary ejector mechanism. Leave the lower round independent
+    // so releasing a store never removes the sway braces with it.
+    const spread=cluster?.149:heavy?.104:.076
+    const mountY=r+.091
+    if(id==='atgm'){
+      plate('recess',.217,.612,mountY,0,.045,.151,.9)
+      plate('armor',.241,.416,mountY+.021,0,.058,.144,.8,-.39)
+      tube('steel',.39,.642,mountY+.016,0,.048,.042)
+      tube('glass',.642,.652,mountY+.016,0,.034)
+      if(!far)for(const s of sides)tube('trim',.355,.579,mountY+.014,s*.058,.009)
+    }else if(guided){
+      const end=long?.376:.522
+      for(const s of sides){
+        plate('steel',-.191,end,mountY-.012,s*spread,.062,.059,.86,-.42)
+        plate('armor',-.168,end-.167,mountY+.015,s*spread,.043,.053,.68,-.22)
+        if(!far)tube('steel',end-.19,end+.051,mountY+.008,s*spread,.014)
+      }
+    }else{
+      // Two independent latches per canister on the wide carriage.
+      const x=id.includes('stun')?.145:heavy?.057:.239
+      for(const s of sides){
+        plate('steel',-.201,.514,mountY-.019,s*spread,.045,.056,.93)
+        for(const a of [x-.219,x+.213]){
+          plate('armor',a,a+.101,mountY-.055,s*spread,.163,.082,.82,-.16)
+          if(!far){
+            tube('steel',a+.029,a+.073,mountY-.016,s*(spread+.041),.024,.024,12).rotation.y=Math.PI/2
+            plate('trim',a+.024,a+.051,mountY+.024,s*spread,.012,.053)
+          }
+        }
+      }
+      if(heavy||id==='empbomb'||id==='stuncluster'){
+        plate('steel',-.172,.31,mountY+.011,0,.079,.112,.94)
+        plate('armor',-.159,.129,mountY+.046,0,.049,.108,.72,-.47)
+        if(!far)for(let j=0;j<5;j++)box('steel',.136+.031*j,.15+.031*j,mountY+.047,0,.024,.083)
+      }
+    }
     for(const sign of cluster?sides:[0]){
       const z=sign*.115,tip=guided?(long?.698:.752):cluster?.866:.802
       const tail=tip-length
@@ -558,6 +594,10 @@ export function buildGun(kind:string, seed:number, far:boolean, chassis='', flan
           if(id==='guidedrocket'||id==='atgm')
             plate('steel',tip-.196,tip-.123,-r*Math.sin(a),z+r*Math.cos(a),.012,r*.75,.16).rotation.x=a
         }
+      }
+      if(id==='guidedrocket')for(const d of sides){
+        plate('steel',tail+.063,tip-.117,.005,d*r,.026,.119,.16,-.31)
+        tube('steel',tail+.019,tip-.104,.005,d*r,.021,.013)
       }
       if(long)for(const d of sides){
         plate('steel',tail+.046,tip-.112,.012,z+d*r,.029,.048,.78,-.5)
@@ -1214,6 +1254,31 @@ export function buildGun(kind:string, seed:number, far:boolean, chassis='', flan
     tube('heat',.986,1,-.138,0,.018);
     const nozzle=id==='inferno'?.872:id==='napalm'?.747:.625;
     tube('recess',.286,.694,0,0,.098,.078);
+    // Flamer carries its pilot line under the barrel. The gel gun has
+    // a starboard pressure accumulator, Inferno a mirrored pair behind
+    // a split heat shield with the return line visible through each gap.
+    const pair=id==='inferno'
+    if(pair||id==='napalm'){
+      for(const d of pair?sides:[1]){
+        const z=d*(pair?.165:.149),x=pair?.574:.441
+        plate('steel',.08,x,.004,z*.81,.146,.091,.67,-.38)
+        tube('steel',.127,.188,.015,z,.052,.079)
+        tube('armor',.188,x,.015,z,.079,.071)
+        tube('steel',x,x+.061,.015,z,.071,.04)
+        if(!far){
+          for(const a of [.216,x-.071])tube('steel',a,a+.018,.015,z,.081)
+          tube('trim',x+.054,x+.083,.015,z,.03,.018)
+          loom('steel',.014,[x+.076,.015,z],[x+.114,.037,z],[x+.133,.089,z*.75],[x+.144,.063,z*.43])
+        }
+        if(pair){
+          plate('steel',.423,.818,.099,d*.117,.065,.068,.85,-.27)
+          plate('armor',.51,.765,.122,d*.114,.049,.086,.71,-.23)
+        }
+      }
+    }else if(!far){
+      tube('steel',.271,.493,.113,0,.033,.024)
+      tube('trim',.481,.528,.113,0,.026,.019)
+    }
     for(const side of sides){
       cover('armor',.279,nozzle,0,0,.121,side*.94,1.774,.914);
       plate('steel',.278,nozzle-.021,.073,side*.089,.072,.05,.753,-.373);
