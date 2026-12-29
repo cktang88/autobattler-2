@@ -307,20 +307,94 @@ export function buildGun(kind:string, seed:number, far:boolean): THREE.Group {
         tube('steel',.365,.93,y,z,r*.76,r*.47);
         for(let j=0;j<6;j++)tube(j%2?'trim':'glass',.473+j*.057,.507+j*.057,y,z,r*(1-j*.068),r*.68,far?6:16);
         tube('glass',.791,.94,y,z,r*.56,r);
-        tube('light',.94,1,y,z,r,r*.44);
+        tube('trim',.924,.954,y,z,r*1.054);
+        tube('glass',.954,.989,y,z,r*.91,r*.48);
+        tube('light',.989,1,y,z,r*.425,r*.293);
       }
       return gun;
     }
-    const count=rail||/twin|leech|annihilator/.test(id)?2:id==='prism'?3:3+variant%2;
+    if(/laser|prism|leech|heatray|entropy|slowbeam/.test(id)){
+      // Discrete beam directors, each with its own objective and split sunshade.
+      const count=id==='prism'?3:/twin|leech/.test(id)?2:1;
+      const lens=/heatray|entropy/.test(id)?'heat':'light';
+      plate('steel',.177,.452,0,0,.268,.337,.786,-.32);
+      parent=recoil;
+      for(let j=0;j<count;j++){
+        const angle=j*2*Math.PI/count;
+        const z=count===1?0:Math.cos(angle)*.092,y=-Math.sin(angle)*.092;
+        const r=count===1?(id==='laser'?.087:.12):.063;
+        tube('recess',.36,.926,y,z,r*.88,r*.66);
+        tube('steel',.381,.564,y,z,r*1.18,r);
+        for(const sign of sides){
+          plate('armor',.427,.793,y+r*.772*sign,z,r*.71,r*1.24,.58,sign*-.28);
+          box(lens,.504,.727,y+sign*r*.98,z,.016,r*.21);
+        }
+        tube('team',.78,.813,y,z,r*.94);
+        tube('steel',.813,.945,y,z,r*.94,r*1.17);
+        muzzle(.903,1,y,z,r*1.18,r*.934);
+        tube('glass',.951,.985,y,z,r*.916,r*.844);
+        tube(lens,.983,.989,y,z,r*.556,r*.437);
+        if(!far)for(let k=0;k<6;k++){
+          const a=k*Math.PI/3;
+          box('steel',.816,.941,y+Math.sin(a)*r,z+Math.cos(a)*r,.012,.023).rotation.x=-a;
+        }
+        markMuzzle(1,y,z);
+      }
+      return gun;
+    }
+    if(/plasma|annihilator|voidlance/.test(id)){
+      // A visible reaction chamber runs through the cage. Magnetic vanes
+      // converge on a separate ceramic throat, with two throats on the titan.
+      const split=id==='annihilator',heavy=split||id==='siegeplasma';
+      const fins=id==='plasmaorb'?3:heavy?6:4;
+      tube('steel',.139,.314,0,0,.161,.133);
+      tube('team',.272,.33,0,0,.166);
+      parent=recoil;
+      tube('glass',.277,.687,0,0,.119,.088);
+      for(const x of [.333,.609]){
+        tube('steel',x,x+.044,0,0,.174);
+        tube('light',x+.031,x+.039,0,0,.177);
+      }
+      for(let j=0;j<fins;j++){
+        const a=Math.PI*2*(j+.5)/fins,y=Math.sin(a),z=Math.cos(a);
+        const r=heavy?.161:.139;
+        plate('steel',.292,.794,y*r,z*r,.099,.072,.626,.15).rotation.x=-a;
+        plate(j%3===1?'team':'armor',.365,.59,y*r*1.19,z*r*1.19,.097,.061,.677,-.47).rotation.x=-a;
+        if(!far)box('trim',.318,.591,y*r*.74,z*r*.74,.037,.043).rotation.x=-a;
+      }
+      if(!far)for(let j=0;j<5;j++)tube(j===2?'light':'trim',.397+j*.041,.411+j*.041,0,0,.12-j*.005);
+      for(const z of split?[-.089,.089]:[0]){
+        const radius=split?.083:id==='voidlance'?.071:.113;
+        tube('recess',.638,.938,0,z,radius*1.056,radius*.816);
+        tube('armor',.724,.824,0,z,radius*1.12,radius);
+        tube('trim',.855,.88,0,z,radius);
+        muzzle(.896,1,0,z,radius,radius*.732);
+        tube('light',.941,.953,0,z,radius*.72,radius*.57);
+        markMuzzle(1,0,z);
+      }
+      return gun;
+    }
+    const count=rail?2:3+variant%2;
     tube('steel',.17,.439,0,0,.151,.113);
     parent=recoil;
-    const emitters=id==='prism'?3:/twinlaser|leech|massdriver|annihilator/.test(id)?2:1;
+    const emitters=id==='massdriver'?2:1;
     for(let i=0;i<emitters;i++){
       const theta=i*2*Math.PI/emitters,r=emitters===1?0:.093;
       markMuzzle(1,-r*Math.sin(theta),r*Math.cos(theta));
     }
     tube('recess',.39,.836,0,0,.081,.051);
     tube('light',.812,.864,0,0,.052,.036);
+    if(id==='massdriver'||id==='gauss'){
+      for(const sign of sides){
+        const h=id==='massdriver'?.147:.107;
+        plate('steel',.21,.864,h*sign,0,.069,.249,.59,-sign*.52);
+        plate('team',.275,.51,h*sign,0,.084,.309,.93,-sign*.514);
+        if(!far)for(let j=0;j<4;j++){
+          const x=.526+j*.064;
+          box('trim',x,x+.024,h*sign,0,.062,.214);
+        }
+      }
+    }
     for(let i=0;i<count;i++){
       const angle=i*2*Math.PI/count, radius=rail?.129:.107, y=-radius*Math.sin(angle),z=radius*Math.cos(angle);
       const fin=(m:THREE.Mesh)=>{m.rotation.x=angle;};
@@ -410,6 +484,15 @@ export function buildGun(kind:string, seed:number, far:boolean): THREE.Group {
       const y=triple?.091*Math.sin(i*2*Math.PI/3+Math.PI/2):quad?(i>1?.075:-.075):0;
       const brake=small?.904:mortar?.922:heavy?.832:.866;
       const base=shroud+.062;
+      if(/siege240|howitzer|doomsday/.test(id)){
+        const sideOffset=barrels===2?.048:.091;
+        for(const sign of sides){
+          tube('steel',.077,.359,y+.057,z+sideOffset*sign,.027,.024);
+          tube('trim',.345,.458,y+.057,z+sideOffset*sign,.016);
+          plate('armor',.411,.459,y+.016,z+sideOffset*sign*.68,.141,.086,.868,-.16);
+        }
+        plate('steel',.146,.217,y,z,r*3.72,r*3.36,.898,-.191);
+      }
       tube('steel',shroud-.056,brake+.032,y,z,r*1.17,r*.85);
       tube('rubber',shroud-.033,base,y,z,r*1.55,r*1.36);
       tube('trim',base,base+.017,y,z,r*1.27);
@@ -440,7 +523,15 @@ export function buildGun(kind:string, seed:number, far:boolean): THREE.Group {
         tube('trim',brake-.028,brake-.018,y,z,r*.985);
         tube('rubber',brake-.018,brake,y,z,r);
       }
-      if(!mortar&&!small){
+      if(/how|siege240|doomsday|barrage/.test(id)){
+        // Suspended muzzle brake plates, separated by open gas ports.
+        tube('steel',brake-.009,.953,y,z,r*.914);
+        for(const sign of sides)box('steel',brake,.973,y+sign*r*1.119,z,r*.32,r*1.7);
+        for(const x of [brake,.889,.946]){
+          plate('steel',x,x+.015,y,z,r*2.79,r*3.25,1,-.081);
+          if(!far)tube('recess',x+.016,x+.028,y,z,r*.958);
+        }
+      }else if(!mortar&&!small){
         const extent=r*1.33;
         plate('steel',brake,.961,y,z,extent*1.86,extent*2,1,-.15);
         if(!far)for(const sign of sides)for(let j=0;j<3;j++){

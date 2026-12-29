@@ -18,7 +18,7 @@ import { foundryEnabled } from '../foundry-mode.ts';
 import * as THREE from 'three';
 import type { Design } from '../../shared/types.ts';
 import { CHASSIS_BY_ID, MODULE_BY_ID } from '../../shared/parts.ts';
-import { approxTurretD, bodyScale, slotSeat } from '../../shared/mountgeo.ts';
+import { approxTurretD, slotSeat } from '../../shared/mountgeo.ts';
 import { flyHeight } from '../render/tilt.ts';
 import { serviceDeck } from './serviceDeck.ts';
 import { TEAM_PAL } from '../render/palette.ts';
@@ -162,7 +162,7 @@ export class UnitStage3D {
     if (this.layer.stats.templates >= MAX_TEMPLATES) this.newLayer();
     const rig = this.layer.acquire(d, 0);
     this.rig = rig;
-    this.bs = bodyScale(rig.S);
+    this.bs = rig.root.scale.x;
     this.pos.set(0, rig.flying ? flyHeight(rig.S, rig.jet) + 0.4 : 0, 0);
     rig.root.position.copy(this.pos);
     rig.root.rotation.set(0, -FACING, 0);

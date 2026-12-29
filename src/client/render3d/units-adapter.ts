@@ -212,6 +212,13 @@ interface Template {
   team: 0 | 1;
 }
 
+// Heavy frames use the width of their reserved cells. Leave a little
+// clearance for neighbouring rigs, especially for rotating turrets.
+function visualScale(u:Unit3D) {
+  if (u.root.name !== 'foundry') return bodyScale(u.S);
+  return u.S>=5?.96:u.S===4?.89:u.S===3?.83:bodyScale(u.S);
+}
+
 function buildLo(t: Template): void {
   // the tug of war castle stays at full detail: there are only two on the field and they are the thing to defend
   if (t.design.id.startsWith('tug-castle')) { t.lo = null; return; }
@@ -219,7 +226,7 @@ function buildLo(t: Template): void {
     if (t.unit.root.name === 'foundry') {
       // Match rigid sections by function. Some fine receiver components
       // disappear entirely at distance, so mesh order is not stable.
-      const lo = buildFoundryUnit(t.design, t.team, true, contactShadow);
+      const lo = buildFoundryUnit(t.design, t.team, true, (l,w) => contactShadow(l,w));
       const sections = new Map<string, THREE.BufferGeometry>();
       lo.root.traverse(o => { if (o instanceof THREE.Mesh && o.name) sections.set(o.name, o.geometry); });
       t.lo = t.meshes.map(m => sections.get(m.name) ?? m.geometry);
@@ -227,7 +234,7 @@ function buildLo(t: Template): void {
     }
     // 0.5 to 1 pixel tolerance at the near edge of the fit-view band.
     // Large hulls can simplify further without losing the outline of a limb.
-    const error = (0.019 + 0.006 * (t.unit.S - 1)) / bodyScale(t.unit.S);
+    const error = (0.019 + 0.006 * (t.unit.S - 1)) / visualScale(t.unit);
     t.lo = t.meshes.map((m, j) => battleGeometry(m.geometry, error / t.nodes[t.meshNode[j]].rel.getMaxScaleOnAxis()));
   } catch { t.lo = null; }
 }
@@ -286,7 +293,7 @@ export class Rig {
     this.tpl = tpl;
     const u = tpl.unit;
     // battlefield body scale (shared/mountgeo bodyScale): the whole rig shrinks about its origin, sizes follow
-    const bs = bodyScale(u.S);
+    const bs = visualScale(u);
     this.root.scale.setScalar(bs);
     this.L = u.L * bs; this.W = u.W * bs; this.S = u.S; this.flying = u.flying; this.jet = tpl.design.mobility === 'jet'; this.height = tpl.height * bs; this.midY = tpl.midY * bs; this.radius = u.radius * bs;
     this.hull = tpl.hull.map((v) => v * bs) as unknown as Rig['hull'];
@@ -710,7 +717,7 @@ function buildTemplate(design: Design, team: 0 | 1): Template {
     sprung = new THREE.Group();
     sprung.add(...root.children);
     root.add(sprung);
-    const bs = bodyScale(unit.S);
+    const bs = visualScale(unit);
     const blob = contactShadow(unit.L * 0.85, unit.W * 0.85);
     // (+0.065: clear of the ground through the +-0.05 cruise bob)
     blob.position.y = (0.065 - (flyHeight(unit.S, design.mobility === 'jet') + 0.4)) / bs;
@@ -779,7 +786,7 @@ function buildTemplate(design: Design, team: 0 | 1): Template {
     mountTurret.push(mod && offs[i] ? tn++ : -1);
   });
   const isBlob = meshes.map((m) => (m.material as THREE.Material & { isMeshBasicMaterial?: boolean }).isMeshBasicMaterial === true);
-  const bs0 = bodyScale(unit.S);
+  const bs0 = visualScale(unit);
   const castOk = meshes.map((m, j) => {
     if (isBlob[j] || (m.material as THREE.Material).alphaTest > 0 || (m.material as THREE.Material).transparent) return false;
     if (!m.geometry.boundingSphere) m.geometry.computeBoundingSphere();
@@ -835,7 +842,7 @@ export class UnitLayer {
     const r = this.free.get(t.key)?.pop() ?? new Rig(t);
     if (r.dirty) r.restPose();
     r.look = 'normal'; r.frozen = false; r.mv = 0; r.odo = 0; r.sodo = 0; r.way = 0; r.wodo = 0; r.wsign = 1; r.walkHold = 0; r.tr = r.tg = r.tb = 1;
-    r.root.position.set(0, 0, 0); r.root.rotation.set(0, 0, 0); r.root.scale.setScalar(bodyScale(t.unit.S)); // wrecks squash it
+    r.root.position.set(0, 0, 0); r.root.rotation.set(0, 0, 0); r.root.scale.setScalar(visualScale(t.unit)); // wrecks squash it
     return r;
   }
   release(r: Rig): void {

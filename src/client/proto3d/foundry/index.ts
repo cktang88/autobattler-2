@@ -40,7 +40,7 @@ function shot(m:ModuleDef):Turret['shot'] {
   }
 }
 
-export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:number,w:number)=>T.Mesh):Unit3D{
+export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:number,w:number,base?:T.Group)=>T.Mesh):Unit3D{
   const ch=CHASSIS_BY_ID.get(design.chassis)!;
   const [W,L]=artBox(ch), S=ch.size;
   const flying=(ch.domain??'ground')!=='ground'||MOBILITY_BY_ID.get(design.mobility)?.kind==='air';
@@ -72,7 +72,7 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
   const clearance=flying?0:-new T.Box3().setFromObject(gear).min.y*suspension;
   body.position.y=base.position.y=clearance;
   root.add(body,base);
-  if(!flying)root.add(shadow(L,W));
+
   let tris=0;
   function bake(key:string,source:T.Group,parent:T.Group,x=1,y=1,z=1){
     const mesh=cast(source,team,far);
@@ -92,11 +92,12 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
     bake('joint'+moving.length,obj,pivot);base.add(pivot);moving.push(pivot);
   }
   bake('gear',gear,base);
+  if(!flying)root.add(shadow(L,W,drive==='hover'?undefined:base));
   const feed=primary?shot(primary):'none';
   const machinery=feed==='rocket'?'missile':feed==='orb'||feed==='beam'?'rail':system;
   const profile=primary?.projectile==='melee'?'manipulator':frame==='scout'?'recon':drive==='legs'?'torso':machinery;
   const services=mods.filter(m=>m.kind!=='weapon').map(m=>m.id).join(' ');
-  bake('hull',buildHull(frame,seed,far,machinery,ch.id,services,arms.length),body,L,H,W);
+  bake('hull',buildHull(frame,seed,far,machinery,ch.id,services,arms.length,drive),body,L,H,W);
 
   const turrets:Turret[]=Array(mods.length);
   let number=0,leader=-1;
@@ -115,12 +116,19 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
     const sister=paired&&(main?i===1:i===arms.length-1);
     const type=t.shot;
     const rack=type==='rocket'||mod.requires==='air';
-    const long=/massdriver|railgun|sniper|howitzer|siege240/.test(mod.id);
-    const scale=Math.min(L*.84,W*beam)*(plane?.58:main?(frame==='scout'?.76:1):paired?.54:.49);
+    const long=/massdriver|railgun|sniper|howitzer|siege240|doomsday/.test(mod.id);
+    const giant=mod.mount==='XL'||mod.mount==='L';
+    const shoulders=main&&profile==='torso'&&paired;
+    const artillery=mod.category==='artillery';
+    const compact=/stungun|tesla|storm|sonic|gravity|mortar|flamer|shotgun/.test(mod.id);
+    const scale=Math.min(L*.84,W*beam)*(plane?.58:main?(frame==='scout'?.86:1):paired?.61:auxiliary===1?.63:.53);
     const tool=main&&profile==='manipulator';
-    const breadth=scale*(tool?.68:paired?.49:.62);
-    const spacing=breadth*(mod.id==='buzzsaw'?.315:.26);
-    const length=tool?breadth:plane?L*(rack?.36:.42):main?L*(rack?.49:long?.92:type==='tracer'?.63:.74):scale*.96;
+    const breadth=scale*(tool?.68:shoulders?.69:paired?.551:rack?.824:giant?.831:.725);
+    const spacing=shoulders?scale*.408:breadth*(rack?.292:.267);
+    const axis=profile==='torso'?.259:profile==='recon'?.254:rack?.314:artillery?.335:giant?.312:.276;
+    const mouth=paired?spacing/scale:0;
+    const gap=mouth+(breadth/scale)*(rack?.249:.201);
+    const length=tool?breadth:plane?L*(rack?.36:.42):main?L*(rack?.477:long?.968:compact?.528:shoulders?.661:type==='tracer'?.643:.761):scale*(rack?.822:long?1.31:1.111);
     t.r=scale*.3;
     if(plane){
       // Opposed wing racks, single ordnance on the keel.
@@ -132,20 +140,24 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
         t.host=main?leader:weapons[i-1];
         turrets[t.host].yaw.add(yaw);
       }else{
-        if(main)yaw.position.y=.271*H-(profile==='missile'?.079:.108)*scale;
+        if(main){
+          yaw.position.y=.257*H-(profile==='torso'?.103:tool?.058:.09)*scale;
+          yaw.position.x=(artillery?-.062:long?-.035:rack?-.061:0)*L;
+        }
         else {
           // Independent anti-air yokes sit in a common transverse fairing.
           const host=turrets[leader];
           t.host=leader;t.roofRing=true;
           host.yaw.add(yaw);
-          const side=auxiliary===2&&!paired?(i===arms.length-1?1:-1):0;
+          const slot=i-(twin?2:1);
+          const side=paired?0:slot===0?1:slot===1?-1:0;
           const cradle=host.r/.3;
-          yaw.position.set(-.26*cradle,.326*cradle,side*.204*cradle);
+          yaw.position.set((slot>=2?-.378:-.231)*cradle,(slot>=2?.428:.367)*cradle,side*.342*cradle);
         }
-        bake('bearing'+index,station(main?profile:'yoke',paired?.51:.30,paired,far,auxiliary),yaw,scale,scale,scale);
+        bake('bearing'+index,station(main?profile:'yoke',main?gap*2:paired?.51:.30,paired,far,auxiliary,mod.id,mod.category,axis,giant,mouth,auxiliary===2&&arms.at(-1)?.id===arms.at(-2)?.id),yaw,scale,scale,scale);
       }
       if(tool)pitch.position.set(.414*scale,.146*scale,paired?(sister?.405:-.405)*scale:0);
-      else pitch.position.set(.082*scale,(main?(profile==='recon'?.249:.287):.198)*scale,paired?(sister?spacing:-spacing):0);
+      else pitch.position.set(.082*scale,(main?axis:.198)*scale,paired?(sister?spacing:-spacing):0);
     }
     const gun=buildGun(mod.id,seed,far);
     // Keep transforms in world units for the recoil spring. Bake only the

@@ -2,12 +2,14 @@ import * as T from 'three';
 
 // The breech rides between the two trunnion housings. The rear overhang
 // counterbalances the barrel and encloses the feed drive or capacitor bank.
-export function station(system: string, width:number, paired:boolean, far:boolean, auxiliary=0) {
+export function station(system:string, width:number, paired:boolean, far:boolean, auxiliary=0,
+    kind='',category='',axis=.287,giant=false,armSpan=0,pairedRoof=false) {
   const g=new T.Group();
-  const launcher=/rocket|missile|sam|pod|bomb|rack|mlrs|swarm/.test(system);
-  const electric=/plasma|ion|beam|rail|laser|gauss|tesla|energy/.test(system);
-  const recon=system==='recon', torso=system==='torso';
-  const end=recon?-.32:launcher?-.36:electric?-.55:torso?-.405:-.455;
+  const torso=system==='torso', launcher=category==='missile'||category==='rocket'||category==='bomb';
+  const artillery=category==='artillery'||/siege240|doomsday/.test(kind);
+  const energy=category==='energy'||category==='disruption'||/rail|gauss|massdriver/.test(kind);
+  const rotary=/minigun|avenger/.test(kind), rapid=category==='machinegun'||category==='autocannon'||category==='antiair';
+  const remote=system==='recon'||kind==='sniper';
   function piece(geo:T.BufferGeometry,tag:string,x=0,y=0,z=0) {
     const m=new T.Mesh(geo);m.position.set(x,y,z);m.name=tag;g.add(m);return m;
   }
@@ -20,7 +22,8 @@ export function station(system: string, width:number, paired:boolean, far:boolea
     const p:number[]=[], ix:number[]=[];
     for (const [x,low,top,inner,outer] of rows){
       const b=p.length/3;
-      for(const [y,z] of [[low,inner],[low,outer-.025],[low+.042,outer],[top-.034,outer-.027],[top,outer-.075],[top,inner]])p.push(x,y,z*s);
+      const h=Math.min(.04,(top-low)*.36),w=Math.min(.03,(outer-inner)*.32);
+      for(const [y,z] of [[low,inner],[low,outer-w],[low+h,outer],[top-h,outer-w*.59],[top,outer-w*1.83],[top,inner]])p.push(x,y,z*s);
       if(b)for(let i=0;i<6;i++){
         const u=b+i,v=b+(i+1)%6;
         ix.push(u-6,u,v,v,v-6,u-6);
@@ -44,10 +47,12 @@ export function station(system: string, width:number, paired:boolean, far:boolea
     }
     return g;
   }
-  ring(.026,.246,.067,'recess');
-  ring(.068,.218,.037,'steel');
-  ring(.094,.225,.012,'steel');
-  ring(.122,.219,.046,'recess');
+  const base=giant?.322:remote?.161:torso?.248:paired?.274:.237;
+  ring(.013,base*1.135,.081,'steel');
+  ring(.034,base*1.053,.059,'recess');
+  ring(.053,base*.98,.032,'steel');
+  ring(.078,base*.92,.022,'trim');
+  ring(.101,base*.96,.034,'recess');
   if(system==='manipulator'){
     // Forked forearms on a turning crossbeam keep the cutting planes
     // outside the cheeks. A single tool uses a central extending ram.
@@ -66,49 +71,206 @@ export function station(system: string, width:number, paired:boolean, far:boolea
     }
     return g;
   }
-  const span=gap+(paired?.11:torso?.212:recon?.096:.145);
-  // A common cooling plenum across the back, capped by the traverse rail.
-  if(auxiliary>0){
-    const half=auxiliary===2?.28:.196;
-    for(const s of [-1,1])skin([[-.391,.24,.315,0,half*.83],[-.34,.198,.353,0,half],[-.163,.23,.354,0,half]],s,'steel');
+  function box(tag:string,x:number,y:number,z:number,l:number,h:number,w:number){
+    return piece(new T.BoxGeometry(l,h,w),tag,x,y,z);
   }
-  for (const s of [-1,1]){
-    skin([[end,.125,.247,0,span*.74],[-.25,.095,.298,0,span*.97],[-.16,.1,.313,0,span],[.06,.105,.29,0,span*.94],[.234,.147,.234,0,span*.74]],s,'steel');
-    skin([[end-.015,.165,.285,0,span*.76],[end+.06,.154,.32,0,span*.96],[-.18,.16,.34,0,span]],s,'armor');
-    const rear=end-.019;
-    piece(new T.BoxGeometry(.013,.078,span*.56),'recess',rear,.218,s*span*.35);
-    if(!far)for(let j=0;j<4;j++)
-      piece(new T.BoxGeometry(.017,.007,span*.52),'steel',rear-.007,.19+.018*j,s*span*.35).rotation.z=.23;
-    skin([[end-.02,.247,.286,span*.48,span*.76],[end+.055,.25,.325,span*.53,span*.86],[-.18,.285,.346,span*.58,span*.88]],s,'team');
-    if(torso){
-      skin([[-.265,.12,.31,.24,.37],[-.158,.07,.401,.24,.447],[.043,.101,.38,.23,.482],[.227,.17,.295,.22,.374]],s,'armor');
-      skin([[-.142,.302,.408,.294,.406],[.043,.297,.387,.302,.431],[.15,.274,.34,.28,.382]],s,'team');
-    }
-    if(launcher){
-      skin([[-.198,.093,.189,gap-.045,span],[.126,.127,.24,gap-.05,span+.023],[.4,.154,.212,gap-.045,span-.021]],s,'armor');
-    }else if(electric){
-      skin([[end,.163,.237,span*.72,span*.87],[-.21,.126,.286,span*.72,span+.038],[.143,.149,.287,span*.75,span+.006],[.371,.184,.263,gap,span-.037]],s,'steel');
-    }
-    skin([[-.164,.124,.35,gap,span],[.006,.128,.385,gap,span+.014],[.148,.145,.343,gap,span-.006],[.27,.18,.27,gap,span-.026]],s,'armor');
-    piece(new T.CylinderGeometry(.079,.079,.058,far?10:28),'recess',.07,.264,s*(span-.013)).rotation.x=Math.PI/2;
-    piece(new T.CylinderGeometry(.06,.062,.019,far?10:28),'steel',.07,.264,s*(span+.021)).rotation.x=Math.PI/2;
-    if(far)continue;
-    const y=.253;
-    for(let i=0;i<6;i++){
-      const a=i*Math.PI/3;
-      piece(new T.CylinderGeometry(.006,.006,.009,6),'trim',.07+.043*Math.cos(a),.264+.043*Math.sin(a),s*(span+.032)).rotation.x=Math.PI/2;
-    }
-    const n=electric?8:4;
-    for(let j=0;j<n;j++){
-      const x=end+.071+(-.254-end)*j/n;
-      piece(new T.BoxGeometry(.012,.091,.038),electric?'trim':'recess',x,y,s*(span-.025)).rotation.x=-s*.19;
-    }
-    piece(new T.BoxGeometry(.11,.032,.026),'team',-.096,.281,s*(span-.008)).rotation.x=-s*.19;
-    piece(new T.BoxGeometry(.092,.043,.073),'recess',-.085,.366,s*(gap+.032));
-    piece(new T.BoxGeometry(.009,.019,.052),'glass',-.037,.37,s*(gap+.032));
+  function shaft(tag:string,x:number,y:number,z:number,r:number,w:number,axis:'x'|'y'|'z'='z',n=far?8:18){
+    const m=piece(new T.CylinderGeometry(r,r,w,n),tag,x,y,z);
+    if(axis==='z')m.rotation.x=Math.PI/2;
+    if(axis==='x')m.rotation.z=Math.PI/2;
+    return m;
   }
-  if(recon||launcher){
-    g.scale.y=.76;g.position.y=.0192;
+  function strut(tag:string,a:number[],b:number[],r:number){
+    const v=new T.Vector3(b[0]-a[0],b[1]-a[1],b[2]-a[2]);
+    const m=shaft(tag,a[0]+v.x/2,a[1]+v.y/2,a[2]+v.z/2,r,v.length(),'y',far?6:10);
+    m.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),v.normalize());
+  }
+  function hose(points:number[][],r:number){
+    if(far)return;
+    const spline=new T.CatmullRomCurve3(points.map(p=>new T.Vector3(...p)));
+    piece(new T.TubeGeometry(spline,12,r,7,false),'rubber');
+  }
+  function optic(x:number,y:number,z:number,r:number){
+    shaft('steel',x,y,z,r,.097,'x');
+    shaft('recess',x+.052,y,z,r*.83,.021,'x');
+    shaft('glass',x+.065,y,z,r*.69,.01,'x');
+    if(!far)shaft('light',x+.071,y+r*.17,z-r*.24,r*.17,.004,'x',8);
+  }
+  function drive(side:number,z:number,r:number){
+    const x=.082;
+    shaft('steel',x,axis,side*(z-.066),r*.82,.192);
+    shaft('recess',x,axis,side*z,r,.053);
+    shaft('armor',x,axis,side*(z+.028),r*.806,.023);
+    shaft('steel',x,axis,side*(z+.043),r*.49,.022,'z',8);
+    if(far)return;
+    shaft('trim',x,axis,side*(z+.057),r*.275,.011,'z',6);
+    for(let j=0;j<8;j++){
+      const a=Math.PI*j/4;
+      shaft('trim',x+Math.cos(a)*r*.654,axis+Math.sin(a)*r*.654,side*(z+.043),r*.068,.012,'z',6);
+    }
+  }
+  const sides=[-1,1];
+  const back=artillery?-.52:energy?-.475:remote?-.261:launcher?-.242:-.401;
+  const edge=gap+(launcher?.09:remote?.095:energy?.156:artillery?.135:giant?.207:.165);
+  // Low common slew bed. Keep a well through the centre for the moving breech.
+  for(const s of sides){
+    const outer=torso?.272:edge;
+    skin([[back,.107,.171,0,outer*.63],[-.17,.076,.165,0,outer],[.139,.087,.167,0,outer],[.232,.111,.148,0,outer*.65]],s,'steel');
+    if(!far)for(let j=0;j<6;j++){
+      const a=(j+.5)*Math.PI/6;
+      box('steel',base*.968*Math.cos(a),.089,s*base*.968*Math.sin(a),.021,.034,.036).rotation.y=-a*s;
+    }
+  }
+  // Armour overlaps the exposed traverse race. Segmented jambs leave the
+  // actuator teeth visible through narrow gaps above the hull roof.
+  if(!remote&&!torso){
+    for(const s of sides){
+      const r=base;
+      skin([[-r*1.19,.041,.106,r*.25,r*.63],[-r*.57,.018,.136,r*.49,r*1.12],[r*.51,.018,.127,r*.51,r*1.119],[r*1.13,.057,.109,r*.18,r*.668]],s,'steel');
+      if(!far){
+        for(let i=0;i<3;i++){
+          const x=(i-1)*r*.34;
+          box('armor',x,.074,s*r*1.088,r*.308,.065,.035).rotation.x=-s*.13;
+          box('recess',x,.073,s*(r*1.088+.018),r*.176,.015,.006);
+        }
+      }
+    }
+  }
+  if(auxiliary){
+    // A common backbone ties independently traversing secondary guns to the main drive.
+    for(const s of sides)skin([[-.404,.169,.299,0,.153],[-.346,.13,.377,0,.218],[-.154,.134,.375,0,.21],[-.087,.165,.269,0,.132]],s,'steel');
+    for(let i=0;i<(pairedRoof?1:Math.min(3,auxiliary));i++){
+      const z=pairedRoof||i===2?0:i===0?.342:-.342;
+      const x=i===2?-.378:-.231;
+      const y=i===2?.428:.367;
+      box('steel',x,y-.056,z*.59,.181,.087,.331);
+      shaft('recess',x,y-.037,z,.119,.088,'y');
+      shaft('trim',x,y+.004,z,.11,.012,'y');
+      if(z!==0){
+        strut('armor',[x+.049,.152,z*.74],[x+.049,y-.045,z*1.148],.038);
+        strut('steel',[x-.068,.152,z*.74],[x-.068,y-.045,z*1.148],.033);
+      }
+    }
+  }
+  if(torso){
+    // Separate shoulder motors carry the weapons. The pilot capsule, sensor
+    // brow and armour collar occupy the space between the arm pivots.
+    const shoulders=paired?armSpan:.271;
+    const crown=giant?.48:.432;
+    for(const s of sides){
+      skin([[-.317,.152,.254,0,.136],[-.219,.111,.356,0,.238],[-.012,.089,.394,0,.257],[.164,.129,.323,0,.198],[.252,.176,.258,0,.089]],s,'armor');
+      skin([[-.231,.155,.389,.165,.248],[-.109,.152,.435,.166,.299],[.065,.187,.378,.153,.284],[.211,.20,.307,.101,.198]],s,'steel');
+      shaft('steel',.082,axis,s*shoulders*.59,.092,shoulders*1.18);
+      const z=paired?shoulders+.117:.337;
+      skin([[-.197,.198,.358,z-.273,z-.024],[-.126,.197,.431,z-.25,z+.047],[.029,.23,.449,z-.238,z+.079],[.198,.208,.394,z-.214,z+.053],[.268,.233,.312,z-.186,z-.008]],s,'armor');
+      skin([[-.113,.396,.434,z-.184,z+.012],[.026,.413,.453,z-.18,z+.04],[.184,.369,.403,z-.16,z+.021]],s,'team');
+      drive(s,z+.044,giant?.123:.093);
+      hose([[-.19,.19,s*.184],[-.221,.145,s*z],[-.122,.14,s*(z+.026)],[.026,axis-.036,s*z]],.017);
+      if(!far){
+        for(let i=0;i<4;i++)box('recess',-.117+i*.027,.328,s*(z+.04+i*.005),.014,.087,.029).rotation.z=.19;
+        shaft('recess',-.209,.335,s*.196,.037,.172,'y');
+        shaft('steel',-.209,.414,s*.196,.041,.027,'y');
+      }
+      if(paired){
+        skin([[-.128,.334,crown-.054,0,.076],[-.048,.339,crown,0,.115],[.102,.345,crown-.009,0,.116],[.173,.367,crown-.038,0,.079]],s,'armor');
+        box('recess',.17,crown-.076,s*.047,.041,.064,.093);
+        if(!far)for(let i=0;i<4;i++)box('steel',.19,crown-.097+i*.015,s*.041,.015,.007,.081);
+        skin([[.066,.187,.271,0,.132],[.224,.149,.281,0,.132],[.294,.201,.253,0,.063]],s,'team');
+      }
+    }
+    if(!paired){
+      box('steel',-.147,.382,0,.178,.105,.312);
+      optic(-.065,.416,.101,.036);
+      optic(-.065,.416,-.101,.036);
+    }
+    return g;
+  }
+  for(const s of sides){
+    const e=edge;
+    if(launcher||artillery||remote||rotary){
+      // Open elevating fork. A diagonal ram sits outside each inclined web.
+      skin([[-.154,.108,.187,gap-.027,e-.014],[.023,.114,axis+.078,gap-.016,e],[.123,.133,axis+.089,gap-.018,e+.024],[.206,.149,axis+.011,gap-.008,e-.004]],s,'armor');
+      const z=s*(e+.026);
+      strut('trim',[-.21,.132,z],[.061,axis+.008,z],.014);
+      strut('steel',[-.21,.132,z],[-.058,axis*.56+.047,z],.026);
+      shaft('steel',-.209,.144,s*(e-.017),.039,.11);
+      if(artillery){
+        skin([[-.55,.136,.261,.04,e-.046],[-.453,.114,.32,.054,e+.031],[-.258,.121,.32,.048,e+.031],[-.177,.13,.228,.059,e-.007]],s,'armor');
+        for(let j=0;j<3;j++){
+          const z=s*(.102+j*.07);
+          shaft('steel',-.357,.327,z,.029,.253,'x');
+          shaft('team',-.433,.327,z,.03,.032,'x');
+          shaft('trim',-.228,.327,z,.022,.031,'x');
+        }
+      }
+      if(launcher){
+        box('recess',-.166,.174,s*(e-.064),.199,.072,.133);
+        box('team',-.167,.211,s*(e-.053),.158,.023,.105);
+      }
+    }else if(category==='disruption'){
+      // Vertical accumulator stacks and a high bridge leave the coil tips clear.
+      const height=kind==='stormtower'?.526:giant?.501:.388;
+      skin([[-.368,.117,.202,.027,e-.048],[-.194,.108,.244,.027,e+.029],[.142,.127,axis+.064,gap-.035,e+.023],[.238,.167,axis+.017,gap-.016,e-.043]],s,'steel');
+      for(const x of [-.252,-.116]){
+        const z=s*(e-.042),h=height+(x<-.2?0:-.045);
+        shaft('recess',x,h*.5+.073,z,.074,h-.146,'y');
+        shaft('armor',x,.214,z,.083,.124,'y');
+        shaft('team',x,h-.046,z,.075,.076,'y');
+        shaft('steel',x,h,z,.075,.028,'y');
+        shaft('glass',x,h+.018,z,.044,.016,'y');
+        if(!far)for(let i=0;i<4;i++)shaft('trim',x,.28+(h-.356)*i/4,z,.078,.009,'y');
+      }
+      hose([[-.251,height,s*(e-.03)],[-.218,height+.025,s*(e+.051)],[-.144,.242,s*(e+.08)],[.084,axis,s*(e+.014)]],.02);
+    }else if(energy){
+      // Laminated capacitor banks run longitudinally beyond the pivot bearings.
+      skin([[back,.108,.217,.01,e-.057],[-.285,.111,.342,.031,e+.03],[-.133,.111,axis+.057,gap-.024,e+.016],[.152,.106,axis+.059,gap-.013,e],[.394,.161,.22,gap,e-.057]],s,'steel');
+      skin([[-.424,.199,.253,gap-.026,e+.014],[-.315,.257,.379,gap-.049,e+.04],[-.131,.253,.368,gap-.018,e+.024],[.005,.232,.327,gap-.01,e]],s,'armor');
+      box('recess',-.248,.254,s*(e+.025),.231,.099,.046);
+      box('light',-.248,.265,s*(e+.051),.214,.016,.008);
+      if(!far)for(let j=0;j<8;j++)box('steel',-.343+j*.027,.257,s*(e+.058),.012,.111,.015).rotation.z=-.21;
+      for(let j=0;j<(giant?3:2);j++){
+        const z=s*(gap-.005+j*.053);
+        shaft('recess',-.283,.357,z,.029,.245,'x');
+        shaft(j===1?'team':'steel',-.263,.36,z,.03,.192,'x');
+      }
+      hose([[-.41,.217,s*e],[-.412,.12,s*(e+.032)],[-.208,.136,s*(e+.066)],[.054,axis-.036,s*e]],.017);
+    }else{
+      // Low, swept cheek armour with independent outer applique and an aft bustle.
+      const prow=giant?.412:rapid?.228:.328;
+      skin([[back,.131,.247,0,e*.79],[-.306,.115,.321,0,e],[-.166,.103,.336,gap-.039,e+.013],[.079,.089,axis+.067,gap-.013,e+.017],[prow,.144,.232,gap,e-.073]],s,'armor');
+      skin([[-.298,.166,.257,e-.058,e+.017],[-.132,.134,.313,e-.05,e+.068],[.106,.144,.296,e-.034,e+.034],[prow-.025,.167,.224,e-.094,e-.03]],s,'steel');
+      skin([[-.338,.235,.301,e-.169,e-.033],[-.232,.273,.346,e-.157,e-.008],[-.05,.274,.356,e-.146,e+.014],[.075,.289,.342,e-.125,e-.004]],s,'team');
+      if(!far){
+        box('recess',-.212,.231,s*(e+.047),.123,.093,.029).rotation.y=-s*.245;
+        for(let j=0;j<5;j++)box('armor',-.259+j*.023,.231,s*(e+.051+j*.006),.011,.097,.018).rotation.z=-.19;
+        box('steel',-.15,.344,s*(e-.092),.116,.028,.081);
+      }
+    }
+    drive(s,e+.025,giant?.106:remote?.063:.082);
+    if(rapid||rotary||category==='flame'){
+      const r=rotary?.123:remote?.072:.092;
+      const x=remote?-.117:-.226,z=e+.022;
+      if(s<0||rotary||category==='flame'){
+        shaft('recess',x,.224,s*(z-.05),r,.157);
+        shaft('armor',x,.224,s*(z+.018),r*.943,.063);
+        shaft('steel',x,.224,s*(z+.054),r*.68,.017);
+        shaft('team',x,.224,s*(z+.066),r*.34,.014);
+        hose([[x,.209,s*(z+.027)],[x-.086,.228,s*(z+.076)],[x-.107,.117,s*(z-.069)],[x+.06,.117,s*(z-.104)]],.014);
+      }
+    }
+  }
+  if(!auxiliary&&category!=='disruption'){
+    const x=remote?-.112:launcher?-.149:artillery?-.303:-.189;
+    const y=remote?.237:launcher?.211:artillery?.342:.35;
+    const z=launcher?edge-.059:remote?edge-.018:edge-.097;
+    box('steel',x,y,z,.153,.101,.109);
+    box('armor',x-.011,y+.045,z,.143,.033,.139);
+    optic(x+.058,y,z,.044);
+    if(!far){
+      optic(x+.046,y+.018,z+.061,.022);
+      shaft('rubber',x-.044,y+.073,z,.016,.049,'y');
+      shaft('steel',x-.044,y+.132,z,.004,.103,'y',6);
+    }
   }
   return g;
 }

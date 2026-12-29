@@ -1185,7 +1185,7 @@ export class FieldView3D implements BattleView {
     let alive = 0;
     for (const u of battle.units) if (u.alive) alive++;
     // damage smoke: full rate up to ~90 units on the field, thinned out beyond (and with the effect LOD)
-    this.ruts.update(this.rt * DT, !!this.map.baked);
+    this.ruts.update(this.rt * DT, !!this.map.baked, this.map.id);
     this.dmgK = Math.min(1, 90 / Math.max(1, alive)) * this.fx.lod;
     alive = 0;
     for (const u of battle.units) {
@@ -1262,7 +1262,8 @@ export class FieldView3D implements BattleView {
     else rig.locomote(dist, u.moving, this.time + u.id * 0.37, dt, mdx * ca0 + mdy * sa0, -mdx * sa0 + mdy * ca0, Math.abs(turn) < 0.5 ? turn : 0);
     const tyres = u.design.mobility === 'wheels' && this.cam.k >= 18;
     if (!enemyCloak && (tyres || u.design.mobility === 'treads' || u.design.mobility === 'megatracks' || u.design.mobility === 'halftrack')) {
-      v.axle = this.ruts.stamp(v.axle, x, y, ang, rig.W, tyres);
+      const trail=rig.L*.32;
+      v.axle = this.ruts.stamp(v.axle, x-ca0*trail, y-sa0*trail, ang, rig.W, tyres);
     } else v.axle = undefined;
     // ground units (size >= 2, on tracks / wheels / legs) kick up a little sandy dust behind them while moving
     if ((rig.S >= 2 || tyres) && !enemyCloak && !u.flying && dt > 1e-4 && dist > 1e-4 && !NO_DUST.has(u.design.mobility)) {

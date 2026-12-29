@@ -44,8 +44,8 @@ export interface Unit3D {
 const contactMaterials = new Map<string, THREE.MeshBasicMaterial>();
 /** One shared quad per vehicle. Stamp tyre contact into the existing occlusion
  * texture so distant scouts keep their footing even without sun shadows. */
-export function contactShadow(L: number, W: number, wheels?: Parameters<typeof wheelAxles>[0]): THREE.Mesh {
-  const key = wheels ? [wheels.shape, wheels.S, L, W].join('/') : 'body';
+export function contactShadow(L: number, W: number, wheels?: Parameters<typeof wheelAxles>[0], footprint?: {id:string,base:THREE.Group}): THREE.Mesh {
+  const key = footprint?.id ?? (wheels ? [wheels.shape, wheels.S, L, W].join('/') : 'body');
   let mat = contactMaterials.get(key);
   if (!mat) {
     const c = document.createElement('canvas'); c.width = c.height = 128;
@@ -58,6 +58,24 @@ export function contactShadow(L: number, W: number, wheels?: Parameters<typeof w
       g.fillStyle = gr; g.fillRect(0, 0, 128, 128);
     };
     spot(64, 64, 64, wheels ? .72 : .5, wheels ? .4 : .22);
+    if (footprint) {
+      // Project the bottom slice of the actual shoes, tyres or individual
+      // bogies. Stamp each small patch once, independent of mesh density.
+      const grid=new Set<number>(),v=new THREE.Vector3();
+      footprint.base.updateMatrixWorld(true);
+      footprint.base.traverse(o=>{
+        if(!(o instanceof THREE.Mesh))return;
+        const points=o.geometry.attributes.position;
+        for(let i=0;i<points.count;i++){
+          v.fromBufferAttribute(points,i).applyMatrix4(o.matrixWorld);
+          if(v.y>.043*Math.min(L,W))continue;
+          const x=Math.round(16+v.x*32/(1.2*L)),y=Math.round(16+v.z*32/(1.2*W));
+          if(x>=0&&x<=32&&y>=0&&y<=32)grid.add(x+y*33);
+        }
+      });
+      for(const index of grid)spot(4*(index%33),4*Math.floor(index/33),10,.39,.17);
+      spot(64,64,59,.46,.27);
+    }
     if (wheels) {
       for (const a of wheelAxles(wheels)) for (const z of a.zs) {
         spot(64 + a.x * 128 / (L * 1.2), 64 + z * 128 / (W * 1.2), 17, .9, .38);
@@ -74,7 +92,7 @@ export function contactShadow(L: number, W: number, wheels?: Parameters<typeof w
 }
 
 export function buildUnit(design: Design, team: 0 | 1): Unit3D {
-  if(foundryEnabled()) return buildFoundryUnit(design,team,geoDetail()<.9,contactShadow);
+  if(foundryEnabled()) return buildFoundryUnit(design,team,geoDetail()<.9,(l,w,base)=>contactShadow(l,w,undefined,base?{id:design.chassis+'/'+design.mobility,base}:undefined));
   const ch = CHASSIS_BY_ID.get(design.chassis)!;
   const mob = MOBILITY_BY_ID.get(design.mobility)!;
   const S = ch.size;
