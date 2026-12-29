@@ -635,6 +635,32 @@ export function armor(h: Tooling, id: string, far: boolean, floor=-.321, weapons
       for(const x of [-.47,-.389])fan(x,.259,.127,.064,s)
       grille(.298,.351,.41,.066,.1,s)
       lamp(.542,.099,.28,s)
+      if(!far){
+        // The prow side is a stepped rangefinder housing. A folded
+        // eyebrow shades the windows and a conduit returns to the bridge.
+        loft('steel',[[.287,.095,.208,.016,.516],[.334,.074,.191,.021,.52],
+          [.397,.041,.15,.019,.508],[.43,.039,.113,.021,.484]],s,.15)
+        for(let j=0;j<4;j++){
+          const x=.315+j*.023,y=.155-j*.014,z=.541-j*.0044
+          block('recess',x,y-.037,z,.021,.058,.009,s,.12)
+          block('glass',x,y-.026,z+.005,.015,.039,.005,s)
+          block('trim',x,y+.016,z+.005,.02,.005,.013,s)
+        }
+        // The hydraulic feed doors slide in rails under the shoulder.
+        // Flush handles span the middle of each door, clear of its seals.
+        for(const [x,z] of [[-.251,.566],[.1825,.562]]){
+          for(const y of [.127,.331]){
+            disc('steel',x-.081,y,z-.007,.009,.162,10,s,true)
+            for(const d of [-1,1])block('trim',x+d*.067,y-.009,z-.006,.008,.019,.023,s,.24)
+          }
+          for(const d of [-1,1]){
+            const at=x+d*.022
+            block('recess',at,.221,z-.002,.028,.06,.008,s,.16)
+            for(const y of [.229,.266])block('steel',at,y,z+.003,.009,.007,.021,s)
+            disc('trim',at,.232,z+.012,.004,.038,8,s)
+          }
+        }
+      }
       mast(-.328,.459,.159,s)
       guards(s,-.512,-.335,.47,.139,2)
       if(!far){

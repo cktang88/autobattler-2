@@ -319,8 +319,17 @@ export function station(system:string, width:number, paired:boolean, far:boolean
     piece(new T.TubeGeometry(path,far?7:25,.048,far?5:12,false),'steel');
     if(!far)for(let i=0;i<24;i++){
       const t=i/24,p=path.getPointAt(t),d=path.getTangentAt(t);
-      const link=box(i%4===0?'steel':'brass',p.x,p.y+.012,p.z,.024,.078,.109);
-      link.rotation.y=-Math.atan2(d.z,d.x);
+      // Interlocked steel skins, with only the roller pin and the
+      // latch on every fourth link visible outside the flexible chute.
+      const yaw=-Math.atan2(d.z,d.x);
+      const cover=box('steel',p.x,p.y+.012,p.z,.026,.079,.108);
+      cover.rotation.y=yaw;
+      const lip=box('armor',p.x,p.y+.047,p.z,.022,.016,.119);
+      lip.rotation.y=yaw;
+      const nx=Math.sin(yaw),nz=Math.cos(yaw);
+      shaft('trim',p.x+nx*.054,p.y+.014,p.z+nz*.054,.008,.012,'z',8)
+        .rotation.set(Math.PI/2,yaw,0,'YXZ');
+      if(i%4===0)box('brass',p.x+nx*.055,p.y-.009,p.z+nz*.055,.013,.018,.012).rotation.y=yaw;
     }
     return g;
   }
