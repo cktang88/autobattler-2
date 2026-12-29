@@ -142,6 +142,9 @@ const fragment = /* glsl */ `
       } else light += iris * mix(dye,white,.33) * .47;
       light *= edge*power;
     }
+    // Four rays share one projector. The emitter would otherwise clip
+    // to white and the overlapping paths would mask smaller targets.
+    if (family == 5.) light *= vPart < 0. ? .30 : vPart > 0. ? .84 : .68;
     gl_FragColor = vec4(light,1.);
   }
 `;
