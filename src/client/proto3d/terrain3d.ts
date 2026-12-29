@@ -352,9 +352,18 @@ export function applyRelief(m: THREE.MeshStandardMaterial, biome: Biome): void {
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
         roughnessFactor = clamp(roughnessFactor - 0.12 + tone * 0.52 - wet*.48 - glossPatch, 0.24, 1.0);`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
-        normal = normalize(normal + (vEast * slope.x + cross(normal, vEast) * slope.y) * 1.28);`);
+        normal = normalize(normal + (vEast * slope.x + cross(normal, vEast) * slope.y) * 1.28);`)
+      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+        if (isDeck>.5) {
+          // Grazing sunlight can blow out an entire puddle. Roll off only
+          // the direct glint before the terrain cache or display transform,
+          // preserving its hue, sky reflection, diffuse light and markings.
+          vec3 glint = reflectedLight.directSpecular;
+          float peak = max(glint.r, max(glint.g, glint.b));
+          reflectedLight.directSpecular /= 1. + 3.5 * peak;
+        }`);
   };
-  m.customProgramCacheKey = () => 'groundStrata4';
+  m.customProgramCacheKey = () => 'groundStrata5';
 }
 
 export function rockGeometry(seed: number, flat: number): THREE.BufferGeometry {
