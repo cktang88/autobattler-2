@@ -524,6 +524,7 @@ export class FieldView3D implements BattleView {
   private time = 0;
   private altHeld = false;
   private hitBudget = 0;
+  private muzzleQueue: { event: Extract<BattleEvent, { t: 'fire' }>; barrel: number; spin: number }[] = [];
   /** where the beam / arc that just struck a unit came from, and the last blast (this event batch): hits the sim reports
    *  at a unit's centre (beams, arcs, splash) are moved out to the side facing them */
   private shotFrom = new Map<number, { x: number; y: number }>();
@@ -1210,6 +1211,17 @@ export class FieldView3D implements BattleView {
       const v = this.bu.get(u.id)!;
       this.poseUnit(u, v, dt, byId);
     }
+    for (const {event:e, barrel, spin} of this.muzzleQueue) {
+      const m = this.posedRig(e.unit)?.muzzleWorld(e.mount, _v3, barrel);
+      const st = styleOf(e.moduleId);
+      if (!st.muzzle) continue;
+      const ca = Math.cos(e.angle), sa = Math.sin(e.angle);
+      const x = m?.x ?? e.x, y = m?.y ?? GUN_H, z = m?.z ?? e.y;
+      this.fx.muzzleFx(x, y, z, ca, sa, st.s, st.muzzle, spin);
+      if (RECOIL[st.fam]?.[3] && st.s >= .45 && y < 2.6)
+        this.fx.gunDust(x + ca * .2, z + sa * .2, ca, sa, st.s * (st.fam === 'mortar' || st.fam === 'firebomb' ? .6 : 1));
+    }
+    this.muzzleQueue.length = 0;
     this.syncWrecks(dt);
     this.syncFallers(dt);
     this.syncProjectiles(battle.projectiles, byId);
@@ -2415,15 +2427,9 @@ export class FieldView3D implements BattleView {
         const su = byId.get(e.unit);
         if (rc[2] > 0 && su && !su.flying && v.posed) v.rig.rock(normAng(e.angle - su.angle), rc[2] * st.s * 1.5 / Math.sqrt(Math.max(1, v.rig.S)));
         if (!st.muzzle) break; // beams / bolts / flame / melee draw their own flare
-        const m = v.posed ? v.rig.muzzleWorld(e.mount, _v3, this.lastBarrel.get(key) ?? 0) : null;
-        const ca = Math.cos(e.angle), sa = Math.sin(e.angle);
-        if (m) fx.muzzleFx(m.x, m.y, m.z, ca, sa, st.s, st.muzzle, k);
-        else fx.muzzleFx(e.x, GUN_H, e.y, ca, sa, st.s, st.muzzle, k);
-        // heavy guns: the blast slaps the ground under the muzzle
-        if (rc[3] && st.s >= 0.45) {
-          const mx = m ? m.x : e.x, mz = m ? m.z : e.y, my = m ? m.y : GUN_H;
-          if (my < 2.6) fx.gunDust(mx + ca * 0.2, mz + sa * 0.2, ca, sa, st.s * (st.fam === 'mortar' || st.fam === 'firebomb' ? 0.6 : 1));
-        }
+        // Apply recoil now but sample the barrel after this frame's
+        // traverse, elevation and suspension have reached the rig.
+        this.muzzleQueue.push({event:e, barrel:this.lastBarrel.get(key) ?? 0, spin:k});
         break;
       }
       case 'beam': {
