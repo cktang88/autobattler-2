@@ -1,3 +1,4 @@
+import {peregrineDuct, carrierDeck, carrierDucts} from './impeller.ts'
 import type {Tooling} from './platforms.ts'
 import type {Point,Surface} from './hulls.ts'
 
@@ -21,12 +22,6 @@ export function expedition(h:Tooling,id:string,far:boolean) {
     course('recess',.013,.017,.83)
     course('steel',.017,.036,.23)
     course('armor',.035,.044,.18)
-    if(far)return
-    for(let j=0;j<12;j++){
-      const ring=(d:number,a:number,t:number):Point=>[x+r*d*Math.cos(a+j*Math.PI/6),y+t,z+rz*d*Math.sin(a+j*Math.PI/6)]
-      shell('steel',[[ring(.2,0,.018),ring(.2,.27,.027),ring(.2,.25,.029),ring(.2,-.05,.02)],
-        [ring(.81,.09,.018),ring(.81,.33,.027),ring(.81,.32,.03),ring(.81,.08,.021)]],s)
-    }
   }
   function optic(x:number,y:number,z:number,s:number){
     block('steel',x,y,z,.057,.039,.086,s,.28)
@@ -147,7 +142,8 @@ export function expedition(h:Tooling,id:string,far:boolean) {
         loft('armor',[[-.34,.361,.39,.022,.377],[-.217,.294,.337,.025,.332],[-.158,.202,.241,.021,.246]],s)
         disc('armor',-.219,.261,.292,.046,.091,n,s)
         disc('trim',-.219,.352,.292,.021,.008,n,s)
-        fan(-.385,.441,.427,.176,s)
+        const {x,z,y,r}=peregrineDuct
+        fan(x,z,y,r,s)
         loft('steel',[[.072,.044,.139,.097,.308],[.226,.026,.084,.066,.398],[.379,-.012,.045,.038,.38],[.54,-.065,-.052,.004,.294]],s)
         // Crescent vanes sweep around the open barrel channel.
         loft('armor',[[-.152,.041,.11,.018,.136],[-.059,.008,.175,.128,.222],[.026,-.004,.164,.16,.283],[.141,.002,.111,.101,.382],[.251,.029,.098,.058,.424],[.367,.01,.061,.037,.391],[.459,-.026,.014,.021,.345],[.541,-.06,-.049,.004,.296]],s)
@@ -190,7 +186,7 @@ function capital(h:Tooling,id:string,far:boolean,
       for(const s of [-1,1]){
         // Flared launch lanes. Each fascia and its guide lights follow
         // the same centreline, swept out from the aft command island.
-        const deck=(x:number)=>.303+.176*x
+        const deck=carrierDeck
         const stations=[-.499,-.322,-.158,.162,.406,.56]
         const widths=[.065,.174,.195,.161,.124,.069]
         const strip=(tag:Surface,y:number,t:number,z:number,k:number)=>
@@ -199,7 +195,7 @@ function capital(h:Tooling,id:string,far:boolean,
         strip('armor',.073,.132,0,1)
         strip('recess',.132,.138,0,.69)
         strip('trim',.137,.14,0,.014)
-        for(const x of [-.239,.136])fan(x,deck(x)+.052,.199,.074,s)
+        for(const {x,z,y,r} of carrierDucts)fan(x,z,y,r,s)
         for(let j=0;j<10;j++){
           const x=-.138+j*.069,z=deck(x),w=.18-(x+.138)*.112
           loft('steel',[[x,-.052,.112,.017,z-w],[x+.024,-.042,.104,.019,z-w+.006]],s)

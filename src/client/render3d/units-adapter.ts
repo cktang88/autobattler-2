@@ -416,7 +416,7 @@ export class Rig {
       this.way += Math.atan2(Math.sin(d), Math.cos(d)) * k;
     }
     if (!tpl.animates) return;
-    if (this.flying) { this.animate(t, dt, 1); return; }
+    if (this.flying || (tpl.design.chassis==='saucer' && tpl.design.mobility==='hover')) { this.animate(t, dt, 1); return; }
     const clock = (tpl.walks ? this.wodo : this.sodo) * tpl.phaseK, way = tpl.walks ? this.way : 0;
     if (this.mv > 0) { this.settle = 2; this.animate(clock, dt, this.mv, way); }
     else if (this.settle > 0) { this.settle--; this.animate(clock, dt, 0, way); }

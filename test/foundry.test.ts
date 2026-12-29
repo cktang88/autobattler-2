@@ -117,7 +117,7 @@ test('twins traverse together but recoil separately',()=>{
 });
 
 test('flight animation spins the rotors but leaves fixed propulsion in the airframe',()=>{
-  const counts={interceptor:0,saucer:0,heavyheli:2,drone:2,gunship:2,bomberhull:4};
+  const counts={interceptor:0,saucer:2,carrier:4,heavyheli:2,drone:2,gunship:2,bomberhull:4};
   for(const [id,count] of Object.entries(counts)){
     const u=build(id,designs[id]);
     u.root.updateMatrixWorld(true);
