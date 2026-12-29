@@ -267,7 +267,7 @@ function capital(h:Tooling,id:string,far:boolean,
       loft('armor',[[-.49,.072,.198,.164],[-.25,.089,.221,.469],[.238,.089,.221,.469],[.492,.036,.164,.148]])
       loft('armor',[[.306,.061,.224,.127],[.441,.03,.216,.133],[.563,-.027,.107,.094],[.579,-.024,.064,.078]])
       loft('steel',[[.371,.188,.227,.103],[.453,.173,.218,.092],[.487,.161,.183,.086]])
-      for(const s of sides){
+      for(const s of [-1,1]){
         optic(.546,.056,.043,s)
         optic(.453,.188,.043,s)
         // Air intakes, removable diagonal cheeks and two cross-deck manifolds.
