@@ -63,7 +63,8 @@ test('all production frames have grounded, finite Foundry assemblies at both det
     const low=build(ch.id,designs[ch.id],true);
     assert.ok(low.tris<high.tris,ch.id);
     for(const u of [high,low]){
-      if (['titan','goliath','broodmother','striker','arachne','warlord','crab','centipede'].includes(ch.id)) {
+      if (['titan','goliath','broodmother','striker','arachne','warlord','crab','centipede',
+        'longarm','colossus','riot','siegeplat','juggernaut','leviathan','citadel'].includes(ch.id)) {
         const rest = new T.Box3().setFromObject(u.root, true);
         const reach = Math.max(-rest.min.z, rest.max.z) * foundryScale(u.S);
         assert.ok(reach <= ch.footprint![0] / 2, ch.id + ' crosses its deployment lane at rest');

@@ -58,7 +58,10 @@ function shot(m:ModuleDef):Turret['shot'] {
 
 export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:number,w:number,base?:T.Group)=>T.Mesh):Unit3D{
   const ch=CHASSIS_BY_ID.get(design.chassis)!;
-  const [W,L]=artBox(ch), S=ch.size;
+  const [artWidth,L]=artBox(ch), S=ch.size;
+  // Citadel’s four independent corner drives extend outside the old deck.
+  // Narrow the 3D frame and all of its yaw pivots together to fit its lane.
+  const W=ch.id==='citadel'?artWidth*.874:artWidth;
   const flying=(ch.domain??'ground')!=='ground'||MOBILITY_BY_ID.get(design.mobility)?.kind==='air';
   const drive=/legs|jump/.test(design.mobility)?'legs':design.mobility==='gravlift'?'hover':design.mobility;
   const [frame,rise,beam]=frames[ch.id]??frames.warden;
