@@ -420,6 +420,17 @@ export function runningGear(drive: string, seed: number, far: boolean, variant =
             link(p,upper(.148,w*.427,dx),upper(.483,w*.418,dx),.016,.016,'steel',true)
           }
         }
+        if(swarm&&!far){
+          // Split shin shield around the exposed hydraulic return.
+          // Both cradles travel with the leg, below the knee pivot.
+          shield(p,'recess',[panel(.712,.414,.688,.249),panel(.315,.471,.897,.366),panel(.128,.49,.913,.444)],s)
+          link(p,lower(.236,w*.91),lower(.629,w*.766),w*.109,w*.125,'trim',true)
+          link(p,lower(.142,w*.929),lower(.341,w*.874),w*.203,w*.203,'steel',true)
+          for(const [u,d] of [[.34,.857],[.608,.767]]){
+            link(p,lower(u,w*d,-w*.295),lower(u,w*d,w*.295),w*.112,w*.128,'steel')
+          }
+          link(p,upper(.377,w*.995),upper(.728,w*1.043),w*.381,w*.093,'steel')
+        }
         if(fork){
           // The outriggers terminate in an inward curling pincer.
           const hook=[.265,.099,s*(reach-.049)]
