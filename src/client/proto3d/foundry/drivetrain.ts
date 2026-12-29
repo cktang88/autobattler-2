@@ -12,7 +12,7 @@ export function runningGear(drive: string, seed: number, far: boolean, variant =
   const cyl = new T.CylinderGeometry(1, 1, 1, far ? 8 : 20);
   // Forged shoes on the capital chassis. The stepped grouser and two
   // replaceable pads share one animated link, including on the return arc.
-  const heavy=!far && (drive==='megatracks'||variant==='colossus'||variant==='bastion');
+  const heavy=!far && (drive==='megatracks'||variant==='colossus'||variant==='bastion'||variant==='juggernaut');
   const shoe=heavy ? new T.ExtrudeGeometry(new T.Shape([
     [-.46,-.19],[-.38,-.34],[-.17,-.34],[-.12,-.50],[.12,-.50],
     [.19,-.34],[.4,-.34],[.46,-.15],[.41,.29],[-.37,.29],

@@ -417,6 +417,10 @@ export const TORSO_SEATS: Record<string, { by: 'role' | 'slot'; at: Record<strin
 };
 
 const fireCache = new Map<string, { x: number; y: number }[]>();
+// Forward rotary bearing of the tracked breacher. Tool arms reach farther
+// along the same centreline than the gun trunnions.
+export const crawlerSeat = { ring:.135, beam:.49, gunLead:.082, toolLead:.414 };
+
 /**
  * Where each mount fires from at rest (hull-local cells, +x forward, +y right; same frame and scaling as mountOffsets):
  * the 3D model's seat for it (drawnSeats; a pod sits on its hero turret's flank). Torso hulls carry their weapons where
@@ -429,6 +433,17 @@ export function fireOffsets(d: Design): { x: number; y: number }[] {
   const offs = mountOffsets(d), st = drawnSeats(d);
   const ts = st.torso ? TORSO_SEATS[d.chassis] : undefined;
   out = offs.map((o, i) => {
+    if (i===0 && d.mobility==='treads' && (d.chassis==='colossus'||d.chassis==='juggernaut') &&
+        !d.mounts.slice(1).some(id=>id && MODULE_BY_ID.get(id)?.kind==='weapon')) {
+      const [w,l]=artBox(CHASSIS_BY_ID.get(d.chassis)!);
+      const [ring,beam]=d.chassis==='colossus'?[-.09,.45]:[-.058,.51];
+      return {x:l*ring+w*beam*.082,y:0};
+    }
+    if (i===0 && d.chassis==='crab' && d.mobility==='treads') {
+      const [w,l]=artBox(CHASSIS_BY_ID.get('crab')!);
+      const tool=MODULE_BY_ID.get(d.mounts[i]??'')?.projectile==='melee';
+      return {x:l*crawlerSeat.ring+w*crawlerSeat.beam*(tool?crawlerSeat.toolLead:crawlerSeat.gunLead),y:0};
+    }
     if (st.torso && o && (i === st.hero || st.pod[i] >= 0)) {
       // Split saddles replace the center bearing only with a second
       // weapon installed. Keep the garage and shot origins on that axis.

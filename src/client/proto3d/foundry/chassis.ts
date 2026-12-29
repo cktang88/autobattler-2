@@ -10,7 +10,9 @@ export const trucks:Record<string,Bogie[]>={
   bastion:[[-.494,-.146,.416,.118,.247],[-.037,.552,.372,.122,.164]],
   colossus:[[-.492,.446,.425,.124,.199]],
   siegeplat:[[-.461,-.068,.37,.105,.203],[.068,.461,.37,.105,.203]],
-  juggernaut:[[-.449,-.112,.329,.086,.157],[-.062,.504,.421,.138,.231]],
+  // Long enough for a road wheel between the rear sprockets. The nose
+  // track is wider to counteract the overhanging projector.
+  juggernaut:[[-.469,-.071,.329,.09,.157],[-.034,.504,.407,.115,.231]],
   centipede:trainSeats.map(x=>[x-.084,x+.084,.346,.104,.168]),
   goliath:[[-.535,-.234,.458,.123,.193],[-.185,.099,.448,.128,.191],[.153,.514,.408,.122,.168]],
   leviathan:[[-.557,-.103,.363,.111,.191],[.076,.477,.377,.118,.211]],

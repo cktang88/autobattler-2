@@ -1,3 +1,4 @@
+import { breacher } from './breacher.ts'
 import { lightChest, lightWalker } from './lightWalker.ts'
 import { strikerHull } from './striker.ts'
 import type {Frame,Surface,Point} from './hulls.ts'
@@ -122,111 +123,7 @@ function crawler(h:Shop,id:string,far:boolean,plate:(tag:Surface,s:number,...sec
       }
       break
     case 'crab':
-      // Narrow octagonal citadel, stepped parapet and dropped gun bridge.
-      plate('steel',1,[-494,64,134,131],[-366,6,206,248],[-119,-38,236,319],[123,-26,217,286],[289,17,178,181],[547,51,105,59])
-      plate('armor',1,[-443,133,239,98],[-294,131,333,213],[65,174,324,239],[241,158,263,115])
-      plate('recess',1,[-296,229,344,142],[-163,319,391,184],[69,281,381,161],[231,208,306,91])
-      plate('armor',1,[-295,314,367,124],[-174,379,433,152],[48,364,421,146],[222,296,337,84])
-      visor(232,212,173)
-      h.disc('recess',.5,.109,0,.118,.024,far?12:28)
-      h.disc('steel',.5,.13,0,.098,.016,far?12:28)
-      h.disc('steel',-.101,.417,0,.092,.023,far?12:30)
-      h.disc('recess',-.101,.44,0,.079,.017,far?12:30)
-      h.disc('armor',-.101,.457,0,.067,.008,far?12:30)
-      h.block('steel',-.083,.462,0,.044,.024,.096,1,.18)
-      h.block('glass',-.061,.471,0,.007,.011,.071)
-      if(!far){
-        h.disc('steel',-.138,.465,0,.016,.009,14)
-        for(let j=0;j<8;j++){
-          const a=Math.PI*j/4
-          h.disc('steel',-.101+.07*Math.cos(a),.453,.07*Math.sin(a),.005,.011,6)
-        }
-      }
-      for(const s of [-1,1]){
-        for(let i=0;i<3;i++){
-          const x=i*157-346,z=i===1?311:268
-          plate('steel',s,[x,36,168,65,z-57],[x+101,5,235,89,z-47],[x+183,26,204,51,z-28])
-          plate('armor',s,[x,115,252,47,z-35],[x+58,128,311,79,z-39],[x+149,119,287,71,z-35],[x+174,96,211,36,z-24])
-          if(!far)h.grille((x+65)*.001,.31,(z-41)*.001,.063,.084,s)
-        }
-        // Fan-shaped exhaust cheeks over the first two walk drives,
-        // with a stepped return around the intake and a separate cover
-        // ending short of the front joint. The waist below stays open.
-        plate('steel',s,[-397,187,269,26,241],[-278,204,319,68,291],[-94,224,306,54,317],[51,221,273,31,258])
-        plate('armor',s,[-378,247,299,19,249],[-283,273,352,49,321],[-164,287,348,44,361],[-121,258,328,38,362])
-        plate('armor',s,[-114,257,325,38,360],[-42,258,312,57,333],[49,239,313,47,291],[124,207,282,21,234])
-        plate('armor',s,[-363,247,311,22,154],[-246,281,389,59,198],[-104,304,416,46,204],[69,301,380,26,164])
-        plate('recess',s,[-336,294,327,19,217],[-228,314,364,56,264],[-128,319,356,48,290],[-66,277,333,39,281])
-        if(!far){
-          for(let j=0;j<7;j++){
-            const x=-302+28*j,z=242+8*j,y=361-Math.abs(j-3)*7
-            plate('steel',s,[x,310,y,42,z],[x+12,320,y+8,43,z+3])
-          }
-          h.disc('steel',-.159,.312,.354,.033,.038,16,s)
-          h.disc('trim',-.159,.35,.354,.021,.009,16,s)
-          h.disc('recess',-.159,.359,.354,.012,.003,6,s)
-        }
-        // Raised aft transmission horns vent beside the round hatch.
-        plate('steel',s,[-519,114,185,29,112],[-413,128,267,57,175],[-299,182,292,44,219])
-        plate('armor',s,[-527,139,203,21,119],[-433,197,285,44,169],[-337,205,312,51,214],[-257,193,297,39,233])
-        plate('steel',s,[-462,129,189,18,171],[-313,114,252,42,273],[-251,133,255,46,287])
-        h.disc('steel',-.484,.185,.139,.034,.104,far?8:14,s,true)
-        h.disc('recess',-.49,.185,.139,.026,.009,far?8:14,s,true)
-        if(!far)h.grille(-.343,.31,.214,.076,.052,s)
-        // Each pair of scissor guards leaves the traverse slot clear.
-        plate('steel',s,[46,48,183,53,201],[193,56,219,62,295],[361,82,213,44,346])
-        plate('team',s,[176,57,218,64,285],[211,58,220,64,301])
-        h.disc('steel',.304,.028,.337,.093,.244,far?10:24,s)
-        h.disc('trim',.304,.272,.337,.056,.011,far?10:24,s)
-        // Offset crown and locking dogs atop the hinge. The heavy
-        // return link dives below the claw and ties into the same bearing.
-        h.disc('steel',.309,.235,.344,.074,.066,far?10:28,s)
-        h.disc('recess',.309,.301,.344,.058,.009,far?10:28,s)
-        h.disc('armor',.309,.31,.344,.039,.011,far?10:24,s)
-        plate('steel',s,[105,72,129,28,277],[214,42,107,29,347],[335,37,117,23,393])
-        plate('armor',s,[-318,269,351,19,123],[-217,353,428,34,153],[-153,373,459,32,174],[-29,368,450,27,171],[89,323,408,18,126])
-        if(!far){
-          for(let i=0;i<6;i++){
-            const a=i*Math.PI/3
-            h.disc('trim',.309+.048*Math.cos(a),.31,.344+.048*Math.sin(a),.005,.008,6,s)
-          }
-          for(const z of [.164,.182])h.disc('steel',-.205,.418,z,.01,.216,10,s,true)
-          for(const x of [-.182,-.043])h.block('steel',x,.414,.171,.023,.049,.046,s,.14)
-          for(let i=0;i<4;i++){
-            const x=422+i*39,z=295-i*9
-            plate('steel',s,[x,16-i*18,55-i*16,14,z],[x+15,32-i*18,84-i*16,13,z],[x+26,16-i*18,47-i*16,11,z])
-          }
-        }
-        // The upper talon opens outboard, the lower one cups the inner
-        // edge. Leave daylight between them in both elevation and plan.
-        plate('armor',s,[276,196,264,64,341],[379,171,321,82,381],[473,181,294,59,415],[578,141,219,31,422],[693,89,101,8,372])
-        plate('steel',s,[296,27,127,69,335],[427,-42,61,48,294],[567,-71,-19,27,268],[626,-35,-26,9,289])
-        plate('armor',s,[337,1,99,68,328],[408,-62,63,57,292],[507,-91,-14,39,255],[618,-69,-19,19,272],[682,-14,-4,7,303])
-        plate('steel',s,[331,98,169,42,341],[419,81,181,46,342],[497,111,163,31,346])
-        h.disc('steel',.467,.139,.346,.027,.122,far?10:18,s,true)
-        h.disc('trim',.556,.139,.346,.032,.032,far?10:18,s,true)
-        h.disc('recess',.587,.139,.346,.022,.004,far?10:18,s,true)
-        plate('steel',s,[-261,342,382,24,112],[-181,377,452,29,119],[47,369,443,31,112],[193,317,358,18,68])
-        h.grille(-.119,.45,.119,.088,.041,s)
-        plate('armor',s,[-38,388,429,17,91],[47,401,445,33,64],[154,339,385,29,39],[213,322,348,15,18])
-        lens(162,357,41,14,s)
-        if(!far){
-          h.disc('steel',.304,.284,.337,.043,.008,16,s)
-          h.disc('recess',.304,.292,.337,.026,.005,16,s)
-          h.disc('trim',.304,.297,.337,.011,.003,6,s)
-          plate('steel',s,[367,268,301,16,341],[424,264,324,22,390],[510,201,274,17,425],[592,146,203,8,421])
-          plate('armor',s,[437,205,262,17,447],[524,179,241,22,459],[581,139,207,17,456],[641,97,132,6,404])
-          for(const z of [.377,.435]){
-            h.disc('steel',.408,.226,z,.013,.102,10,s,true)
-            h.disc('trim',.503,.226,z,.01,.035,10,s,true)
-          }
-          h.disc('trim',.387,.096,.302,.015,.092,12,s,true)
-          h.disc('steel',.414,.086,.302,.025,.037,12,s,true)
-          for(const i of [0,1,2])plate('steel',s,[345+i*26,240,307-i*2,8,445-i*3],[358+i*26,239,310-i*2,7,444-i*3])
-          h.disc('steel',-.241,.352,.112,.009,.112,10,s)
-          h.disc('trim',-.241,.464,.112,.003,s>0?.091:.145,6,s)
-        }
-      }
+      breacher(h,far)
       break
     case 'titan':
       // Tie the forward gun race into the actuator channels behind the visor.
