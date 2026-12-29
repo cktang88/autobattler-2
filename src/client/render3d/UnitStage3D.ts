@@ -1,7 +1,7 @@
 import { foundryEnabled } from '../foundry-mode.ts';
 // UnitStage3D: one unit on a service turntable, drawn exactly as the battlefield draws it, for the garage's
 // designer stage (ui/garage.ts). Reuses the battle renderer's parts: the instanced unit layer (units-adapter: same
-// template builder, team paint, wreck-free normal look, contact blobs, flyer height), the stage lights / sky / fog,
+// template builder, team paint, wreck-free normal look, contact blobs), the stage lights / sky / fog,
 // the post chain (AO, bloom, grade) with the unit contact outline + edge light (outline3d), the fixed-sun shadow map
 // (shadow3d) and the camera constants (view3d: FOV, pitch curve, sun).
 //
@@ -11,15 +11,15 @@ import { foundryEnabled } from '../foundry-mode.ts';
 //  * Sockets: every chassis mount gets a hull-local point (turret housing centre for a fitted mount, the deck under an
 //    empty hardpoint, found by a ray down onto the hull) that is projected to CSS px after each render (geom()), with a
 //    screen radius and an occlusion flag (ray from the camera hits the hull first), for the garage's HTML socket rings.
-//  * Highlights: the hovered / targeted socket's turret meshes get an additive tint (plus a faint x-ray pass so a
-//    turret behind the hull still shows); an empty socket gets a glowing ring on the deck.
+//  * Highlights: the hovered / targeted socket's turret meshes get an additive tint (empty sockets
+//    retain a faint x-ray ring when the hull obscures the deck).
 //  * One WebGL context, released by dispose().
 
 import * as THREE from 'three';
 import type { Design } from '../../shared/types.ts';
 import { CHASSIS_BY_ID, MODULE_BY_ID } from '../../shared/parts.ts';
 import { approxTurretD, slotSeat } from '../../shared/mountgeo.ts';
-import { flyHeight } from '../render/tilt.ts';
+import { Hangar } from './hangar.ts';
 import { serviceDeck } from './serviceDeck.ts';
 import { TEAM_PAL } from '../render/palette.ts';
 import { UnitLayer, createRenderer, setSurfaceDetail, setupPost, setupStage, surfaceDetailReady, type Post, type Rig } from './units-adapter.ts';
@@ -63,6 +63,7 @@ export class UnitStage3D {
   /** extra view extent (cells) the stage must fit, e.g. weapon ranges */
   minExtent = 1.55;
   private deck = serviceDeck();
+  private hangar = new Hangar();
   /** pause the idle auto-turn (pointer over the stage, a part being dragged) */
   hold = false;
   /** set when the WebGL context is lost: the garage falls back to the 2D blueprint */
@@ -138,7 +139,7 @@ export class UnitStage3D {
     this.post = setupPost(this.renderer, this.scene, this.camera, 512, 512, { ao: true, bloom: true, grade: true });
     this.outline.install(this.post.composer.passes, (p, i) => this.post.composer.insertPass(p, i));
     if (this.post.bloom) this.post.bloom.strength = 0.34;
-    this.scene.add(this.deck.mesh);
+    this.scene.add(this.deck.mesh,this.hangar.root);
     this.scene.background = new THREE.Color('#101923');
     this.scene.fog = new THREE.Fog('#101923', 28, 158);
     this.layer.setShadowTier(this.shadowsOn ? 0 : Infinity);
@@ -163,19 +164,20 @@ export class UnitStage3D {
     const rig = this.layer.acquire(d, 0);
     this.rig = rig;
     this.bs = rig.root.scale.x;
-    this.pos.set(0, rig.flying ? flyHeight(rig.S, rig.jet) + 0.4 : 0, 0);
+    // Park aircraft at working height. The airborne combat offset would
+    // leave the entire crew out of frame when inspecting a small drone.
+    const box = new THREE.Box3().setFromObject(rig.tpl.unit.root);
+    this.pos.set(0, rig.flying ? .24 - box.min.y * this.bs : 0, 0);
     rig.root.position.copy(this.pos);
     rig.root.rotation.set(0, -FACING, 0);
     rig.update(0);
     this.buildMounts(d, rig);
-    const tpl = rig.tpl;
     // framing: the hull's horizontal reach and height at battle scale
-    const box = new THREE.Box3().setFromObject(tpl.unit.root);
     const R = Math.max(Math.abs(box.min.x), box.max.x, Math.abs(box.min.z), box.max.z) * this.bs;
     const H = Math.max(0.3, box.max.y) * this.bs;
     this.unitR = Math.max(R, H * 0.6, 0.3);
     this.unitExt = Math.max(2.2 * R, 1.53 * H, 1.2);
-    this.target = [0, rig.flying ? this.pos.y + rig.midY : Math.min(H * 0.42, 1.6), 0];
+    this.target = [0, rig.flying ? (this.pos.y + H) * .55 : Math.min(H * 0.42, 1.6), 0];
     // Contact shade follows the scale of the machinery. A fixed world
     // radius missed the space under large gun cradles on the titan bench.
     if (this.post.gtao) {
@@ -273,18 +275,19 @@ export class UnitStage3D {
     const rig = this.rig, pt = mount === null ? undefined : this.pts[mount];
     if (!rig || !pt) return;
     const col = TONE[tone];
+    // The HTML tag marks the selected gun. X-ray blending every plate
+    // of a dense assembly would turn the entire receiver solid yellow.
+    if (tone === 'active' && pt.meshes.length) return;
     if (pt.meshes.length) {
       for (const j of pt.meshes) {
         const src = rig.tpl.meshes[j];
-        for (const xray of [false, true]) {
-          const m = new THREE.Mesh(src.geometry, this.hlMat(col, xray));
-          m.matrixAutoUpdate = false;
-          m.matrixWorldAutoUpdate = false;
-          m.frustumCulled = false;
-          m.renderOrder = xray ? 6 : 5;
-          m.userData.j = j;
-          this.hl.add(m);
-        }
+        const m = new THREE.Mesh(src.geometry, this.hlMat(col, false));
+        m.matrixAutoUpdate = false;
+        m.matrixWorldAutoUpdate = false;
+        m.frustumCulled = false;
+        m.renderOrder = 5;
+        m.userData.j = j;
+        this.hl.add(m);
       }
     } else {
       for (const xray of [false, true]) {
@@ -301,7 +304,7 @@ export class UnitStage3D {
     let m = this.hlMats.get(k);
     if (!m) {
       m = new THREE.MeshBasicMaterial({
-        color: col, transparent: true, opacity: xray ? 0.16 : 0.42, blending: THREE.AdditiveBlending, depthWrite: false,
+        color: col, transparent: true, opacity: xray ? .12 : .22, blending: THREE.AdditiveBlending, depthWrite: false,
         depthTest: !xray, fog: false, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
       });
       this.hlMats.set(k, m);
@@ -313,6 +316,7 @@ export class UnitStage3D {
   setRings(rings: StageRing[] | null): void {
     const key = rings ? `${this.sig}|` + rings.map((o) => `${o.r},${o.min},${o.color},${o.label},${o.mounts.join(':')},${o.melee}`).join(';') : '';
     if (key === this.ringKey) return;
+    if (!!this.ringKey !== !!key) this.shadowDirty = true;
     this.ringKey = key;
     this.dirty = true;
     for (const c of [...this.rings.children]) {
@@ -374,7 +378,8 @@ export class UnitStage3D {
     const fw = ch.footprint?.[0] ?? ch.size, fl = ch.footprint?.[1] ?? ch.size;
     // nose up-screen (-z): the footprint's width runs along x
     const x0 = -fw / 2, z0 = -fl / 2, n = Math.ceil(this.unitExt / 2) + 3;
-    this.deck.radius.value = Math.hypot(fw, fl) * 0.61;
+    this.deck.radius.value = Math.max(.68,Math.hypot(fw, fl) * .55);
+    this.hangar.fit(this.deck.radius.value,rig.flying ? this.pos.y + rig.midY : 0);
     const pts: number[] = [];
     for (let i = -n; i <= fw + n; i++) pts.push(x0 + i, 0.03, z0 - n, x0 + i, 0.03, z0 + fl + n);
     for (let j = -n; j <= fl + n; j++) pts.push(x0 - n, 0.03, z0 + j, x0 + fw + n, 0.03, z0 + j);
@@ -499,6 +504,8 @@ export class UnitStage3D {
     setSurfaceDetail(this.textures);
     this.buildDeco();
     this.placeCamera();
+    this.hangar.update(this.camera, !!this.ringKey);
+    this.deco.visible = !!this.ringKey;
     const D = this.cam.distance(this.cssH);
     const fog = this.scene.fog as THREE.Fog | null;
     if (fog) { fog.near = D * 0.8 + 10; fog.far = D * 3.2 + 40; }
@@ -590,6 +597,7 @@ export class UnitStage3D {
       for (const c of [...this.hl.children]) this.hl.remove(c);
       this.scene.traverse((o) => {
         const m = o as THREE.Mesh;
+        if (o instanceof THREE.InstancedMesh) free(o);
         if (m.geometry) free(m.geometry);
         const mats = Array.isArray(m.material) ? m.material : m.material ? [m.material] : [];
         for (const mat of mats) {
