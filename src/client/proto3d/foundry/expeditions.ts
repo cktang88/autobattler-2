@@ -224,9 +224,23 @@ export function expedition(h:Tooling,id:string,far:boolean,forwardCoil=false) {
               [[-.014,0],[.014,0],[.014,-.006],[-.014,-.006]].map(([d,h]):Point=>
                 [center+.87*(r+h)*Math.sin(a+d),y,(r+h)*Math.cos(a+d)])))
           }
-          disc('steel',center,.338,0,.048,.008,20)
-          disc('armor',center,.346,0,.04,.005,20)
-          block('steel',center,.351,0,.031,.007,.043,1,.19)
+          // Roof spine joins the upper access hatch to the antenna
+          // pedestal aft of the gun's travel. The two returns sit over
+          // the side cheeks of the observation cell.
+          loft('steel',[[-.442,.118,.217,.031],[-.352,.178,.293,.062],[-.276,.228,.348,.079],[-.107,.299,.366,.057],[-.056,.272,.317,.047]])
+          loft('armor',[[-.431,.177,.243,.027],[-.356,.244,.306,.053],[-.271,.311,.359,.067],[-.148,.327,.377,.066],[-.083,.312,.343,.053]],1,.13)
+          block('recess',-.186,.353,0,.088,.021,.087,1,.22)
+          block('armor',-.186,.374,0,.08,.01,.078,1,.19)
+          block('steel',-.165,.384,0,.018,.007,.047,1,.14)
+          grille(-.274,.358,0,.052,.072,1)
+          for(const sign of sides){
+            loft('armor',[[-.341,.239,.301,.027,.044],[-.263,.277,.336,.053,.111],[-.199,.284,.321,.028,.133]],sign,.13)
+            loft('steel',[[-.308,.249,.269,.011,.115],[-.238,.233,.264,.038,.174],[-.18,.223,.246,.015,.184]],sign)
+            disc('trim',-.235,.337,.121,.007,.008,8,sign)
+            disc('steel',-.349,.286,.032,.009,.041,8,sign)
+            disc('steel',-.349,.327,.032,.003,sign<0?.052:.109,8,sign)
+            block('trim',-.228,.365,.049,.018,.011,.018,sign)
+          }
         }
         loft('steel',[[.048,.103,.17,.123],[.138,.098,.202,.165],[.223,.124,.211,.166],[.304,.062,.144,.127]])
         disc('recess',.178,.189,0,.103,.031,n)
@@ -252,12 +266,24 @@ export function expedition(h:Tooling,id:string,far:boolean,forwardCoil=false) {
         const {x,z,y,r}=peregrineDuct
         fan(x,z,y,r,s)
         if(far)continue
+        // Exterior hoop braces stop short of the inner fan lip.
+        for(let j=0;j<6;j++){
+          const a=(j+.5)*Math.PI/3
+          const band=(d:number):Point[]=>[[.985,.028],[1.063,.03],[1.086,.017],[1.091,-.054],[1.056,-.055],[1.043,.018],[.985,.02]]
+            .map(([k,h])=>[x+k*r*Math.sin(a+d),y+h,z+k*r*Math.cos(a+d)])
+          shell('steel',[band(-.043),band(.043)],s)
+          disc('trim',x+1.024*r*Math.sin(a),y+.029,z+1.024*r*Math.cos(a),.005,.004,6,s)
+        }
         disc('trim',-.143,.253,.31,.014,.006,8,s)
         loft('trim',[[-.302,.304,.322,.009,.413],[-.214,.219,.242,.01,.385],[-.129,.145,.163,.012,.338]],s)
         for(const k of [-1,1]){
           disc('steel',-.454,.105,.092+k*.027,.024,.099,14,s,true)
           disc('recess',-.457,.105,.092+k*.027,.017,.005,12,s,true)
         }
+        // Inlet lip and armoured service ladder on the outer wall.
+        loft('steel',[[-.141,.064,.151,.009,.371],[-.057,.037,.157,.016,.393],[.023,.022,.148,.014,.365],[.106,.043,.136,.011,.361]],s)
+        loft('armor',[[-.098,.071,.139,.009,.389],[-.052,.063,.151,.012,.402],[.028,.055,.126,.011,.377]],s)
+        for(let i=0;i<4;i++)block('steel',-.071+.019*i,.08,.415-.005*i,.009,.041,.015,s)
         // Access bays, transverse locks and the sloped cooling slot.
         block('recess',.016,.189,.262,.169,.011,.116,s,.12)
         block('armor',.016,.2,.262,.152,.008,.103,s,.16)

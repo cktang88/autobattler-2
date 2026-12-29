@@ -1,3 +1,4 @@
+import { BattleQueue } from './battleQueue.ts'
 // FieldView3D: three.js battlefield renderer implementing BattleView (see render/view.ts).
 // Perspective camera (narrow FOV) looking down at ~60 degrees from the viewer's side of the board, so nearer units read
 // bigger and you look out across the field at the enemy. Camera/CameraControls (render/camera.ts) keep the pan/zoom
@@ -518,7 +519,7 @@ export class FieldView3D implements BattleView {
   private projRec = new Map<number, ProjRec>();
   /** this frame's hull hit boxes by unit id (null: not drawn) */
   private boxes = new Map<number, HullBox | null>();
-  private pending: BattleEvent[] = [];
+  private pending = new BattleQueue();
   private usePush = false;
   private time = 0;
   private altHeld = false;
@@ -547,6 +548,7 @@ export class FieldView3D implements BattleView {
   unitTextures = true;
   setUnitTextures(on: boolean): void { this.unitTextures = on; }
   private level = 0;
+  private severeFrames = 0;
   private ema = 16;
   private lastRender = 0;
   private slowT = 0;
@@ -914,10 +916,14 @@ export class FieldView3D implements BattleView {
     const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
     const dtMs = this.lastRender ? now - this.lastRender : 16;
     this.lastRender = now;
-    // gaps over a second are stalls / background tabs; anything shorter is a real (maybe very slow) frame and must count,
-    // or a GPU that only manages a few fps would never step the quality down
-    if (dtMs < 1000) this.ema += (Math.min(dtMs, 150) - this.ema) * 0.08;
+    // Ignore a single resume or compilation gap. Repeated multi-second
+    // frames in a visible tab must still trigger automatic recovery.
+    const visible = typeof document === 'undefined' || !document.hidden;
+    this.severeFrames = visible && dtMs > 145 ? this.severeFrames + 1 : 0;
+    if (visible && (dtMs < 1000 || this.severeFrames > 1))
+      this.ema += (Math.min(dtMs, 150) - this.ema) * 0.08;
     if (this.quality === 'auto') {
+      if (this.severeFrames >= 2 && load > 120) this.level = 3;
       if (this.ema > 26) { this.slowT += dtMs; this.fastT = 0; } else if (this.ema < 15) { this.fastT += dtMs; this.slowT = 0; } else { this.slowT = this.fastT = 0; }
       if (this.slowT > 1500 && this.level < 3) { this.level++; this.slowT = 0; this.ema = 16; }
       else if (this.fastT > 9000 && this.level > 0) { this.level--; this.fastT = 0; }
@@ -1020,7 +1026,7 @@ export class FieldView3D implements BattleView {
     this.projRec.clear();
     this.spin.clear(); this.ramp.clear(); this.clusterPts.length = 0;
     this.prevU.clear(); this.curU.clear(); this.prevP.clear(); this.curP.clear();
-    this.pending = [];
+    this.pending = new BattleQueue();
   }
   private releaseBoard(): void {
     for (const r of this.deployUsed) this.layer.release(r);
@@ -1082,8 +1088,7 @@ export class FieldView3D implements BattleView {
 
   pushEvents(events: BattleEvent[]): void {
     this.usePush = true;
-    for (const e of events) this.pending.push(e);
-    if (this.pending.length > 6000) this.pending.splice(0, this.pending.length - 6000);
+    this.pending.push(events);
   }
 
   private reset(b: Battle): void {
@@ -1160,13 +1165,18 @@ export class FieldView3D implements BattleView {
       if (!this.bu.has(u.id)) this.bu.set(u.id, { rig: this.layer.acquire(u.design, this.teamOf(u.side)), lx: u.x, ly: u.y, seen: false, dmgT: -99, healT: -99, hpLast: u.hp, shLast: u.shield, hpShown: u.hp, shT: -99, hx: 0, hy: 0, hz: 0, hits: 0, posed: false });
     }
     this.hitBudget = 60;
-    const events = newTicks ?? this.pending;
+    const events = newTicks ?? this.pending.drain(e => {
+      if (e.t !== 'death') { this.handleEvent(e, byId); return; }
+      const v = this.bu.get(e.unit);
+      if (!v) return;
+      if (!e.flying) this.toWreck(e.unit, v.rig, e.x, e.y, byId.get(e.unit)?.angle ?? 0, e.wreck, e.kind, true);
+      else { this.layer.release(v.rig); this.bu.delete(e.unit); }
+    });
     if (events.length) {
       setActiveShake(this.shake);
       for (const e of events) { this.shakeFor(e); this.handleEvent(e, byId); }
       this.shotFrom.clear(); this.lastBlast = null;
       if (!this.muted) try { battleSfx(events); } catch { /* audio optional */ }
-      if (!newTicks) this.pending = [];
     }
     if (this.director && this.cam.userAt !== this.directorInput) this.setDirector(false);
     if (this.director && !battle.done) {
@@ -2009,6 +2019,10 @@ export class FieldView3D implements BattleView {
     const projected = this.cssH / (2 * Math.tan(FOV * Math.PI / 360) * Math.max(.1, depth));
     // A titan can occupy 130 pixels even when a scout is a dozen pixels
     // wide. Preserve its mechanical detail at tactical zoom.
+    // Avoid full receiver assemblies in the rear ranks when recovering
+    // from a stall. Hero subjects still cross to the near rig on approach.
+    if(this.level>=2 && rig.tpl.unit.root.name==='foundry')
+      return projected*Math.max(rig.L,rig.W) < (this.level===3 ? 134 : 106);
     if(rig.S>=4 && this.level<2 && rig.tpl.unit.root.name==='foundry')
       return projected*Math.max(rig.L,rig.W)<88;
     return projected < (rig.S <= 2 ? 43 : 32) ? true : undefined;

@@ -29,7 +29,7 @@ test('Peregrine clears the observation dome and both lift disks through a depres
           // Bound the elliptical glass and roof together, including the hatch.
           if (Math.hypot((v.x+.163)/.87,v.z)<.189) {
             overDome = true
-            assert.ok(v.y>.358,'projector clips the observation cell')
+            assert.ok(v.y>.392,'projector clips the observation cell')
           }
           const {x,z,r} = peregrineDuct
           assert.ok(Math.hypot(v.x-x,Math.abs(v.z)-z)>r*1.1,'projector crosses a fan')

@@ -552,7 +552,7 @@ export function airframe(id:string,far:boolean,weapons:number,{loft,shell,disc,b
           jet(a-.039,.106,z,.052,s)
           // The four turbines are distinct serviceable machines.
           // Segmented side shields break up the long slab below the spar.
-          cheek(s,a+.113,z+.054,-.11,z+.059,.038,.119)
+          cheek(s,a+.113,z+.054,-a-.227,z+.059,.038,.119)
           cheek(s,-.111,z+.059,.208,z+.059,.011,.136)
           cheek(s,.105,z+.059,b-.145,z+.054,.025,.113)
           hatch(s,-.217,.235,z,.079,.051)

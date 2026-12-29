@@ -1,6 +1,6 @@
 import * as T from 'three';
 
-type Finish='steel'|'recess'|'trim'|'rubber';
+type Finish='armor'|'ion'|'steel'|'recess'|'trim'|'rubber';
 type Point=[number,number,number];
 type Profile=[number,number][];
 
@@ -92,6 +92,25 @@ export function jackGun(far:boolean,rail=false):T.Group {
       band(slide,'trim',3.145,1.934,.072,0,s*.726,far?8:14)
       casting(slide,'steel',3.912,4.209,.012,s*.539,.208,.48,.069)
       if(far)continue
+      // Clip-on side shields leave the accelerator slot unobstructed.
+      // Their end returns overlap the old cross ties, which carry the
+      // assembly when the rail pair retracts through the mantlet.
+      for(const [a,b,h,w] of [[3.56,5.53,.556,.19],[5.94,8.13,.481,.152],[8.603,10.63,.422,.131]]){
+        casting(slide,'recess',a-.073,b+.044,.008,s*.404,h+.018,w+.044,.051)
+        casting(slide,'armor',a,b,.034,s*.433,h,w,.056)
+        casting(slide,'steel',a+.083,b-.119,.034,s*(.436+w*.5),h*.498,.038,.017)
+        box(slide,'trim',(a+b)*.5,.087,s*(.458+w*.5),b-a-.316,.031,.013)
+        for(const x of [a+.097,b-.097])for(const y of [-.121,.168])
+          pin(slide,'steel',x,y,s*(.443+w*.5),.036,.048,6)
+      }
+      // Short ceramic caps and the recessed ion strip inside the tips
+      // read as a fork even at a shallow camera angle.
+      casting(slide,'steel',10.792,12.139,.002,s*.357,.585,.123,.042)
+      casting(slide,'recess',10.961,12.15,.002,s*.414,.202,.046,.017)
+      box(slide,'ion',11.577,.007,s*.439,1.083,.054,.017)
+      casting(slide,'trim',12.065,12.181,.004,s*.289,.634,.208,.069)
+      casting(slide,'recess',12.165,12.193,.004,s*.288,.519,.169,.057)
+      box(slide,'ion',12.196,.007,s*.262,.008,.354,.038)
       casting(housing,'recess',1.382,2.641,.637,s*.481,.112,.487,.042)
       for(let i=0;i<6;i++)box(housing,'steel',1.493+i*.19,.697,s*.481,.081,.066,.429).rotation.z=-.25
       for(const x of [4.02,6.71,9.29]){
@@ -184,6 +203,18 @@ export function jackGun(far:boolean,rail=false):T.Group {
     }
   }
   if(!far){
+    // A two-piece thermal sleeve sits on the moving tube. Each side
+    // has its own top fasteners and a tapering external chase.
+    for(const s of [-1,1]){
+      for(const [a,b,r] of [[4.3,6.42,.343],[6.772,7.76,.309]]){
+        casting(slide,'steel',a,b,.042,s*r,.291,.117,.047)
+        casting(slide,'armor',a+.062,b-.064,.072,s*(r+.034),.248,.11,.039)
+        box(slide,'recess',(a+b)*.5,.083,s*(r+.09),b-a-.266,.077,.014)
+        for(const x of [a+.11,b-.11])pin(slide,'trim',x,.074,s*(r+.096),.031,.027,6)
+      }
+    }
+    casting(slide,'steel',10.56,10.997,.289,0,.19,.195,.039)
+    band(slide,'recess',10.548,.043,.066,.315,0,12)
     for(const [x,r] of [[2.657,.479],[2.723,.465],[3.742,.439],[4.126,.378],[6.459,.344],[7.834,.307],[9.501,.279],[9.545,.279],[10.938,.296]])
       band(slide,'steel',x,.027,r,0,0,16);
   }
