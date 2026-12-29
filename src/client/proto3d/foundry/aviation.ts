@@ -347,6 +347,41 @@ export function airframe(id:string,far:boolean,weapons:number,{loft,shell,disc,b
     }
     block('trim',x+.013,y-h*.89,z,.014,h*1.78,.004,s)
   }
+  // Superfortress turbine face. Build the intake from an uncapped rolled
+  // lip and a duct that transitions from the slab cowl to the axial fan.
+  function bypass(x:number,z:number,s:number,outer:boolean){
+    const y=.105,r=outer?.042:.045
+    if(far){intake(x,y,z,r,.064,s);return}
+    const point=(u:number,a:number,w:number,h:number,power:number):Point=>{
+      const curve=(k:number)=>Math.sign(k)*Math.abs(k)**power
+      return [x+u,y+h*curve(Math.cos(a)),z+w*curve(Math.sin(a))]
+    }
+    const section=(a:number):Point[]=>[
+      point(-.016,a,r+.004,.065,.51),point(.027,a,r+.002,.069,.58),
+      point(.034,a,r-.001,.066,.62),point(.034,a,r-.005,.059,.76),
+      point(.005,a,r-.008,.051,1),point(-.016,a,r-.007,.055,.63),
+    ]
+    const count=20
+    for(let i=0;i<count;i++){
+      const a=i*Math.PI*2/count,b=(i+1)*Math.PI*2/count
+      shell(i===0||i===count-1?'trim':'steel',[section(b),section(a)],s)
+    }
+    const throat=(u:number)=>Array.from({length:count},(_,i)=>point(u,i*Math.PI*2/count,r-.006,.053,1))
+    shell('recess',[throat(.002),throat(.007)],s)
+    // A deeply set inlet guide stage, with each vane twisted toward the
+    // outer ring. Keep the centrebody set back from the leading lip.
+    for(let i=0;i<12;i++){
+      const a=i*Math.PI/6
+      const vane=(k:number):Point[]=>{
+        const edge=(u:number,t:number)=>point(u,a+t+k*.25,(r-.007)*k,.052*k,1)
+        return [edge(.009,0),edge(.018,.123),edge(.018,.255),edge(.009,.118)]
+      }
+      shell('steel',[vane(.99),vane(.22)],s)
+    }
+    disc('steel',x+.005,y,z,.011,.017,12,s,true)
+    disc('trim',x+.021,y,z,.007,.005,10,s,true)
+    disc('recess',x+.025,y,z,.004,.003,8,s,true)
+  }
   // A stand-off laminate on an engine's outboard wall. The backing
   // extends past the removable tile, with a folded return below and
   // paired hinge shoes above. Stations follow the taper of the casing.
@@ -871,7 +906,8 @@ export function airframe(id:string,far:boolean,weapons:number,{loft,shell,disc,b
             [.132,.166,.25,.013,.138+.049*d],[.179,.171,.235,.006,.139+.044*d]],s)
         }
         if(!far){
-          for(const z of [.118,.14,.162])block('steel',.16,.197,z,.014,.04,.003,s)
+          for(const z of [.118,.14,.162])block('steel',.163,.203,z,.014,.037,.003,s)
+          for(const y of [.209,.222])block('steel',.163,y,.139,.012,.003,.079,s)
           // Thermal barrier and vectoring vanes inside the slot nozzle.
           for(let j=0;j<5;j++)block('steel',-.344,.117,.071+j*.011,.006,.038,.003,s)
           for(const y of [.121,.149])block('trim',-.345,y,.093,.007,.003,.058,s)
@@ -890,7 +926,29 @@ export function airframe(id:string,far:boolean,weapons:number,{loft,shell,disc,b
       loft('steel',[[.028,.28,.315,.039],[.179,.258,.352,.046],[.37,.229,.326,.036],[.454,.214,.279,.023]])
       loft('glass',[[.299,.269,.341,.044],[.381,.249,.312,.042],[.417,.252,.297,.035]])
       loft('armor',[[.086,.301,.341,.029],[.268,.324,.367,.042],[.415,.292,.31,.036]],1,.32)
-      if(!far)for(const x of [.128,.164,.197,.239])disc('steel',x,.338,0,.003,.158-x*.423,8)
+      // Dorsal conformal radar canoe and the flight crew's lower
+      // navigation blister. Route the receiver back into the main spar.
+      loft('steel',[[.034,.301,.331,.029],[.103,.327,.367,.042],
+        [.183,.331,.376,.037],[.257,.34,.363,.024]])
+      loft('armor',[[.054,.333,.341,.014],[.088,.349,.378,.026],
+        [.156,.351,.386,.033],[.231,.357,.373,.017]],1,.38)
+      loft('steel',[[.355,.103,.19,.041],[.452,.112,.194,.051],
+        [.523,.158,.222,.025],[.553,.187,.209,.011]])
+      loft('glass',[[.414,.121,.166,.042],[.473,.116,.177,.042],[.511,.147,.195,.026]])
+      if(!far){
+        block('steel',.476,.117,0,.011,.038,.087)
+        block('steel',.497,.139,0,.019,.038,.071)
+        for(const s of [-1,1]){
+          block('steel',.455,.138,.042,.051,.014,.009,s)
+          block('light',.471,.141,.047,.014,.005,.003,s)
+          disc('steel',.099,.369,.016,.005,.026,8,s)
+          disc('trim',.099,.394,.016,.002,.054,6,s)
+          loft('steel',[[.298,.271,.332,.005,.046],[.348,.26,.33,.005,.044],
+            [.431,.251,.312,.004,.033]],s)
+          block('glass',.359,.278,.046,.058,.022,.005,s)
+          for(const x of [.338,.358,.378])block('steel',x,.276,.049,.003,.028,.004,s)
+        }
+      }
       pair(s=>{
         // The dorsal navigation deck carries two isolated mast roots
         // and laddered cooling ducts over the aft reactor.
@@ -927,7 +985,7 @@ export function airframe(id:string,far:boolean,weapons:number,{loft,shell,disc,b
           }
           loft('steel',[[a,.046,.164,.042,z],[a+.161,.014,.213,.054,z],[.152,-.02,.229,.059,z],[b-.096,.016,.203,.049,z],[b,.042,.168,.035,z]],s,.38)
           loft('armor',[[a+.058,.123,.187,.041,z],[-.158,.136,.242,.047,z],[.124,.131,.248,.052,z],[b-.081,.143,.214,.046,z],[b+.011,.136,.175,.034,z]],s,.41)
-          intake(b+.009,.105,z,.039,.064,s)
+          bypass(b+.012,z,s,outer)
           if(!outer){
             // Inner pair carry the hotter core. A raised bypass fairing
             // bleeds air from the intake ramp along its inboard side.
@@ -952,6 +1010,23 @@ export function airframe(id:string,far:boolean,weapons:number,{loft,shell,disc,b
           cheek(s,-.111,z+.059,.208,z+.059,.011,.136)
           cheek(s,.105,z+.059,b-.145,z+.054,.025,.113)
           hatch(s,-.217,.235,z,.079,.051)
+          if(!far){
+            // External bypass bleeds between the side armour hinges.
+            // The outboard port is aft to clear the swept tip fence.
+            const x=outer?-.067:.198
+            block('steel',x,.049,z+.074,.114,.067,.011,s)
+            block('recess',x,.058,z+.08,.099,.049,.005,s)
+            for(let j=0;j<6;j++){
+              const u=x-.044+j*.016
+              loft('steel',[[u,.061,.104,.005,z+.081],
+                [u+.008,.064,.101,.004,z+.087]],s,0)
+            }
+            for(const u of [x-.053,x+.053])block('armor',u,.043,z+.079,.011,.081,.017,s)
+            // Insulated fuel return along the lower lip of the service bay.
+            disc('steel',x-.071,.033,z+.075,.006,.141,8,s,true)
+            for(const u of [x-.056,x+.046])
+              disc('trim',u,.033,z+.075,.008,.01,6,s,true)
+          }
           loft('steel',[[b-.157,.009,.073,.035,z],[b-.073,.003,.061,.043,z],
             [b+.02,.033,.054,.028,z]],s,.12)
           if(!far){
@@ -972,7 +1047,7 @@ export function airframe(id:string,far:boolean,weapons:number,{loft,shell,disc,b
               const x=.161+k*(outer?.033:.061)
               loft('armor',[[x,.105,.238-.005*k,.054,z],[x+(outer?.028:.053),.122,.234-.005*k,.051,z]],s,.32)
             }
-            block('light',b+.012,.151,z,.009,.007,.012,s)
+            block('light',b+.016,.169,z+.033,.009,.005,.009,s)
           }
         }
       })
