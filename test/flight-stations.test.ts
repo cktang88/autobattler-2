@@ -166,12 +166,26 @@ test('rocket breeches remain below the yaw race throughout a straight-down attac
   }
 })
 
+test('wing tips and duct rings fit the assigned deployment lane at both detail levels',()=>{
+  for(const id of ['deltawing','bomberhull','interceptor','strikejet','stratobomber','strategic','superfortress']){
+    const ch=CHASSIS_BY_ID.get(id)!
+    for(const far of [true,false]){
+      const u=buildFoundryUnit({id,name:id,chassis:id,mobility:id==='bomberhull'?'gravlift':'jet',
+        mounts:ch.mounts.map(()=>null)},0,far,()=>new T.Mesh())
+      const box=new T.Box3().setFromObject(u.root,true)
+      const width=2*Math.max(-box.min.z,box.max.z)*foundryScale(u.S)
+      assert.ok(width<=ch.footprint![0],id+' intrudes into the next lane at '+width)
+    }
+  }
+})
+
 test('fixed stores separate from the belly at the centre of the moving payload',()=>{
   for(const [id,mobility,weapon] of [
     ['deltawing','jet','clusterbombs'],['bomberhull','gravlift','heavybomb'],
-    ['stratobomber','jet','empbomb'],['strategic','jet','bombs'],
+    ['stratobomber','jet','empbomb'],['strategic','jet','bombs'],['superfortress','jet','heavybomb'],
   ])for(const far of [true,false]){
-    const mounts=CHASSIS_BY_ID.get(id)!.mounts.map((_,i)=>i===0?weapon:null)
+    const slot=id==='superfortress'?1:0
+    const mounts=CHASSIS_BY_ID.get(id)!.mounts.map((_,i)=>i===slot?weapon:null)
     const u=buildFoundryUnit({id,name:id,chassis:id,mobility,mounts},0,far,()=>new T.Mesh())
     u.root.updateMatrixWorld(true)
     const t=u.turrets[0]
@@ -179,6 +193,15 @@ test('fixed stores separate from the belly at the centre of the moving payload',
     const store=new T.Box3().setFromObject(t.ammo,true)
     const pivot=t.yaw.getWorldPosition(new T.Vector3())
     assert.ok(store.max.y<pivot.y,id+' release rail cuts through the store')
+    // Also clear the ends of the casing and folded fins. A single ray
+    // through the release marker misses an overhanging belly fairing.
+    const hull=u.body.getObjectByName('hull')!
+    for(const x of [.03,.25,.67,.93])for(const z of [.03,.5,.97]){
+      const point=store.min.clone().lerp(store.max,x)
+      point.setY(-u.W).setZ(T.MathUtils.lerp(store.min.z,store.max.z,z))
+      const path=new T.Raycaster(point,new T.Vector3(0,1,0),0,u.W+store.max.y)
+      assert.equal(path.intersectObject(hull,false).length,0,id+' blocked at '+[x,z])
+    }
     for(const tip of t.muzzles){
       const release=tip.getWorldPosition(new T.Vector3())
       assert.ok(store.containsPoint(release))
