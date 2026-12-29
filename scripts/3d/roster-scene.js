@@ -94,7 +94,7 @@ function launches(b,rig) {
   return list;
 }
 
-window.film = ({key, team, seed, frames, angle, quality, poseOnly}) => {
+window.film = ({key, team, seed, frames, sub=1, angle, quality, poseOnly}) => {
   const {fight, design, target, primary, tick, angle:facing} = engagement(key,team,seed);
   let state = seed;
   Math.random = () => ((state = (Math.imul(1664525,state)+1013904223)>>>0)/4294967296);
@@ -145,21 +145,23 @@ window.film = ({key, team, seed, frames, angle, quality, poseOnly}) => {
       else render(units);
     };
     view.pushEvents(b.events);
-    view.drawBattle(b,DT);
-    if (i < -lead) continue;
-    const actor = view.bu.get(0);
-    if (!actor?.posed) throw Error(key+' lost at '+b.tick);
-    const {rig} = actor;
-    const shot = b.events.filter(e=>e.t==='fire' && e.unit===0).map(e=>({
-      gun:e.moduleId,mount:e.mount,blocked:rig.blocked(e.mount),
-    }));
-    const box = bounds(rig);
-    const extent = [box.min.x,box.min.y,box.max.x,box.max.y].map(v=>+v.toFixed(3));
-    const withheld = b.projectiles.filter(p=>p.src===0 && view.withheld?.has(p.id)).map(p=>p.id);
-    output.push({tick:b.tick,offset:i,x:a.x,y:a.y,shot,launches:launches(b,rig),withheld,extent,
-      clipped:box.min.z < -1 || box.max.z > 1, pixelsPerCell:cam.k, formation:rig.inFormation,
-      triangles:poseOnly ? undefined : view.stats.triangles,image:poseOnly ? undefined : canvas.toDataURL('image/jpeg',.95)});
+    for(let sample=0; sample<sub; sample++) {
+      view.drawBattle(b,DT/sub);
+      if (i < -lead) continue;
+      const actor = view.bu.get(0);
+      if (!actor?.posed) throw Error(key+' lost at '+b.tick);
+      const {rig} = actor;
+      const shot = sample ? [] : b.events.filter(e=>e.t==='fire' && e.unit===0).map(e=>({
+        gun:e.moduleId,mount:e.mount,blocked:rig.blocked(e.mount),
+      }));
+      const box = bounds(rig);
+      const extent = [box.min.x,box.min.y,box.max.x,box.max.y].map(v=>+v.toFixed(3));
+      const withheld = b.projectiles.filter(p=>p.src===0 && view.withheld?.has(p.id)).map(p=>p.id);
+      output.push({tick:b.tick,offset:i+sample/sub,x:a.x,y:a.y,shot,launches:launches(b,rig),withheld,extent,
+        clipped:box.min.z < -1 || box.max.z > 1, pixelsPerCell:cam.k, formation:rig.inFormation,
+        triangles:poseOnly ? undefined : view.stats.triangles,image:poseOnly ? undefined : canvas.toDataURL('image/jpeg',.95)});
+    }
   }
-  if (!output[lead].shot.some(e=>e.mount===primary)) throw Error(key+' discharge replay mismatch');
-  return {design,target,map:view.mapTheme.id,seed,team,angle,quality,tick,lead,fps:1/DT,frames:output};
+  if (!output[lead*sub].shot.some(e=>e.mount===primary)) throw Error(key+' discharge replay mismatch');
+  return {design,target,map:view.mapTheme.id,seed,team,angle,quality,tick,lead:lead*sub,fps:sub/DT,frames:output};
 };

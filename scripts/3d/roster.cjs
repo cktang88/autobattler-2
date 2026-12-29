@@ -1,5 +1,6 @@
 // OUT=/tmp/roster node scripts/3d/roster.cjs [scout warlord broodmother ...]
 // TEAM=0 (blue), 1 (red), both. VIEWS=close,top (also side,rear,tactical). FRAMES=8, WIDTH=640,
+// SUBFRAMES=3 draws the three 60 Hz samples within each simulation frame.
 // MAP=bastion, SEED=5, QUALITY=1. Override gun slots with e.g. scout:mg.
 // Optional POSE_ONLY=1 performs the replays without drawing. MESA=0 disables
 // automatic Mesa software rendering on Linux. Requires Playwright Chromium.
@@ -16,6 +17,8 @@ async function main() {
   const env = process.env;
   const out = env.OUT || 'roster-review';
   const frames = Number(env.FRAMES || 8), width = Number(env.WIDTH || 640);
+  const sub = Number(env.SUBFRAMES || 1);
+  if (!Number.isInteger(sub) || sub < 1 || sub > 12) throw Error('Expected 1..12 subframes');
   const seed = Number(env.SEED || 5), quality = Number(env.QUALITY || 1);
   const teams = env.TEAM === 'both' ? [0,1] : [Number(env.TEAM || 0)];
   const angles = (env.VIEWS || 'close,top').split(',');
@@ -56,7 +59,7 @@ async function main() {
         const start = Date.now();
         for (const angle of angles) {
           if (env.VERBOSE) console.log('Recording',key,team,angle);
-          const shot = await page.evaluate(args=>window.film(args),{key,team,angle,seed,quality,frames,poseOnly});
+          const shot = await page.evaluate(args=>window.film(args),{key,team,angle,seed,quality,frames,sub,poseOnly});
           if (errors.length) throw Error(errors.join('\n'));
           result[angle] = shot;
           fs.mkdirSync(path.join(dir,angle),{recursive:true});
