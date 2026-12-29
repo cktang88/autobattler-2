@@ -5,7 +5,7 @@ import { peregrine } from './peregrine.ts'
 import { spiderCarriage, spiderChassis } from './weaver.ts'
 import { heavyMantle } from './heavywalker.ts'
 import { strikerGear } from './striker.ts'
-import { trainHardware } from './trainHardware.ts';
+import { trainDeck, trainHardware } from './trainHardware.ts';
 import { citadelSeats, monarchSeats } from './redoubt.ts';
 import { turretBeds } from './armor.ts';
 import { artilleryWalker } from './jack.ts';
@@ -243,7 +243,8 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
       pitch.position.set(.082*scale,axis*scale,0);
     }else if(train){
       // A car keeps its own azimuth, even if another socket has the same gun.
-      yaw.position.set(offsets[sockets[index]].x,.256*H-.09*scale,0);
+      const car=sockets[index], seat=offsets[car];
+      yaw.position.set(seat.x,trainDeck(car)*W-.09*scale,seat.y);
       bake('bearing'+index,station(profile,gap*2,false,far,0,mod.id,mod.category,axis,giant,0,false,ch.id),yaw,scale,scale,scale);
       pitch.position.set(0,axis*scale,0);
     }else if(store){

@@ -1,4 +1,4 @@
-import { carriageAxles, trainSeats } from '../../shared/mountgeo.ts';
+import { carriageAxles, trainLane, trainSeats } from '../../shared/mountgeo.ts';
 // Footprint art: chassis whose footprint is not square (ChassisDef.footprint = [w, h]: w across, h = length along
 // the facing). Each frame is designed for its own proportions - long lances, land-trains, battleships, wide wedges,
 // flying wings, real aircraft - in one house shape grammar: bulbous pods and orb bodies, faceted wedge cabs, fendered
@@ -1646,7 +1646,7 @@ function footParts(L: UnitLayout): PartDef[] | null {
       cars.forEach((p,j) => {
         p.px = (p.mounts ? trainSeats[p.mounts[0]] : j === 0 ? -.489 : .367) * L.X;
         p.py = 0;
-        if (p.mounts) p.mountAt = [0, 0];
+        if (p.mounts) p.mountAt = [0, trainLane(p.mounts[0])*L.Y];
       });
       for (const p of ps) if (!cars.includes(p)) { p.px = 0.48 * L.X; p.py = Math.sign(p.py) * 0.06 * L.Y; }
       break;

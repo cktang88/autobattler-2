@@ -1,7 +1,11 @@
 import * as T from 'three'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
-import { trainSeats } from '../../../shared/mountgeo.ts'
+import { trainLane, trainSeats } from '../../../shared/mountgeo.ts'
 import type { Surface } from './hulls.ts'
+
+// Roof heights in tractor widths. Each rear mount has a clear forward
+// line over the gun two cars ahead. Both forward bores clear the cab.
+export const trainDeck=(car:number)=>car<2?.423:.689
 
 // Build in units of tractor width. Undo the non-uniform hull transform once
 // for the assembly so a hoist pivot, handrail or cylinder stays circular.
@@ -88,7 +92,27 @@ export function trainHardware(hull:T.Group, length:number, height:number, width:
         for(let k=0;k<4;k++)cast('recess',-.31+.026*k,.259,.166*s,.014,.006,.118)
       }
     }
-    if(!armed[i]){
+    if(armed[i]){
+      const z=trainLane(i),h=trainDeck(i)
+      pin('steel',0,.252,z*.43,.239,.065)
+      pin('armor',0,(h+.221)/2,z,.174,h-.221)
+      pin('steel',0,h-.041,z,.197,.044)
+      pin('recess',0,h-.019,z,.18,.018)
+      pin('trim',0,h-.005,z,.169,.01)
+      for(const d of [-1,1]){
+        rod('steel',.04,[d*.133,.211,-z*.53],[d*.132,h-.058,z*.61])
+        if(!far){
+          rod('trim',.015,[d*.19,.216,-z*.66],[d*.169,h-.041,z*.59])
+          pin('steel',d*.124,h-.082,z*1.62,.021,.094)
+        }
+      }
+    }else{
+      // Stow the recovery hook under the gun lanes on empty cars.
+      const hoist=new T.Group()
+      parent.add(hoist)
+      hoist.scale.y=.55
+      hoist.position.y=.22*(1-hoist.scale.y)
+      parent=hoist
       // Folded resupply crane on a full-width pivot, hoist sling and pallet
       // of vertical cartridges. An armed car replaces all of it with its gun.
       pin('steel',-.24,.249,0,.122,.112)
@@ -115,6 +139,7 @@ export function trainHardware(hull:T.Group, length:number, height:number, width:
       }
       for(const z of [-.111,.111])cast('armor',.135,.343,z,.328,.041,.022)
     }
+    if(!armed[i])parent=parent.parent as T.Group
     if(!far)for(let k=0;k<12;k++){
       const a=k*Math.PI/6
       pin('trim',.209*Math.cos(a),.222,.209*Math.sin(a),.008,.007)

@@ -5,7 +5,7 @@ import type { Point } from './hulls.ts'
 // The two front batteries control the gate, the rear pair protect the flanks.
 export const citadelSeats = [
   [.336,.406,-.386], [.336,.406,.386],
-  [-.336,.421,-.386], [-.336,.421,.386],
+  [-.336,.534,-.386], [-.336,.534,.386],
 ] as const
 
 export function redoubt({loft,disc,block,grille,shell}:Tooling,far:boolean){
@@ -124,6 +124,16 @@ export function redoubt({loft,disc,block,grille,shell}:Tooling,far:boolean){
     shell('steel',[section(.28,.103),section(.301,.104)],s)
     shell('glass',[section(.301,.099),section(.326,.098)],s)
     shell('armor',[section(.326,.107),section(h-.022,.088)],s)
+    if(x<0){
+      // The raised stern pair fires over the gate batteries. A tapered
+      // collar carries the extra load into the corner tower.
+      shell('steel',[section(.369,.105),section(.39,.113),section(.409,.106)],s)
+      shell('steel',[section(.455,.103),section(.464,.103)],s)
+      if(!far)for(const d of [-1,1]){
+        loft('armor',[[x-.064,.359,.433,.012,z+d*.076],[x-.021,.352,.481,.016,z+d*.098],
+          [x+.026,.351,.465,.016,z+d*.098],[x+.064,.359,.424,.012,z+d*.076]],s)
+      }
+    }
     disc('steel',x,h-.022,z,.089,.013,n,s)
     disc('armor',x,h-.009,z,.082,.011,n,s)
     // Recessed bearing gap below the turret. Short ribbed buttresses

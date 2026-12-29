@@ -399,3 +399,25 @@ test('light bipeds plant a level sole and maintain link lengths during strafes a
     }
   }
 })
+
+test('forward fire clears the cab and adjacent batteries at both detail levels',()=>{
+  for(const [chassis,load] of [
+    ['citadel',designs.citadel],
+    ['centipede','halftrack:cannon,cannon,cannon,cannon'],
+    ['centipede','halftrack:mlrs,mlrs,mlrs,mlrs'],
+    ['centipede','halftrack:,cannon,,cannon'],
+  ])for(const far of [true,false]){
+    const u=build(chassis,load,far);
+    u.root.updateMatrixWorld(true);
+    const front=new T.Vector3(1,0,0);
+    for(const [index,t] of u.turrets.entries()){
+      const obstructions=u.turrets.filter(other=>other!==t).map(other=>other.yaw as T.Object3D);
+      obstructions.push(u.root.getObjectByName('hull')!);
+      for(const tip of t.muzzles){
+        const ray=new T.Raycaster(tip.getWorldPosition(new T.Vector3()),front);
+        const hit=ray.intersectObjects(obstructions,true)[0];
+        assert.ok(!hit,load+' mount '+index+' obstructed by '+hit?.object.name);
+      }
+    }
+  }
+});

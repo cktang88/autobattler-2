@@ -103,6 +103,8 @@ export const FOOT_MOUNTS: Record<string, Pt[]> = {
   round: [[-0.02, 0], [-0.39, 0]],
 };
 
+// Alternate the two firing lanes while keeping the bogies on the spine.
+export const trainLane = (car:number) => car%2 ? .19 : -.19;
 export const trainSeats = [.195, 0, -.195, -.39];
 // Wheel centers in fractions of hull length, shared by all three renderers.
 export const carriageAxles = [-.339, -.061, .319];
@@ -116,7 +118,10 @@ export const PART_REST: Record<string, (Pt | null)[]> = {
   crab: [[0.9668, -1.1516], [0.9668, 1.1516], null],
   warlord: [null, [0.10500000000000001, -1.3399999999999999], [0.10500000000000001, 1.3399999999999999], null],
   scorpion: [[-1.54, -0.798], [1.83, -0.99], [1.83, 0.99]],
-  centipede: trainSeats.map(x => [x * CHASSIS_BY_ID.get('centipede')!.art![1], 0]),
+  centipede: trainSeats.map((x,i) => {
+    const [width,length]=CHASSIS_BY_ID.get('centipede')!.art!;
+    return [x*length, trainLane(i)*width] as Pt;
+  }),
 };
 
 export const RANK: Record<MountClass, number> = { S: 1, M: 2, L: 3, XL: 4 };
