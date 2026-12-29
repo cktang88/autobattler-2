@@ -20,9 +20,14 @@ export function runningGear(drive: string, seed: number, far: boolean, variant =
     [.19,-.34],[.4,-.34],[.46,-.15],[.41,.29],[-.37,.29],
   ].map(([x,y])=>new T.Vector2(x,y))),{depth:1,bevelEnabled:false}).translate(0,0,-.5) : cube;
   const boss=heavy ? new T.CylinderGeometry(1,1,1,8) : cyl;
-  const rim=heavy ? new T.LatheGeometry([
-    [.62,0],[.64,.35],[.72,.61],[.79,.62],[.85,.27],[.85,-.04],
-  ].map(([x,y])=>new T.Vector2(x,y)),24) : cyl;
+  const cap=new T.CylinderGeometry(1,1,1,far?6:10)
+  const nut=new T.CylinderGeometry(1,1,1,6)
+  // Lathed flanges and dished covers share a section across each truck.
+  // Local radius and depth are fractions of the underlying road wheel.
+  const flange=new T.LatheGeometry([[.46,-.01],[.65,.085],[.79,.134],[.89,.1],[.924,-.056]]
+    .reverse().map(([r,w])=>new T.Vector2(r,w)),heavy?24:18)
+  const bell=new T.LatheGeometry([[.05,.247],[.34,.247],[.436,.166],[.453,.033],[.53,.011],[.547,-.08]]
+    .reverse().map(([r,w])=>new T.Vector2(r,w)),heavy?18:14)
   let motion:Drive|undefined
   // Radius zero tags the sprung frame. A nonzero span blends each arm
   // from full load at its inboard pivot to the fixed outboard knuckle.
@@ -873,51 +878,48 @@ export function runningGear(drive: string, seed: number, far: boolean, variant =
         if(!far)link(suspension,[mid,.036,s*.172],[x,openRun?-.013:.052,z],.012,.012,'trim',true)
       }
       motion=undefined
+      // Recessed road wheels carry the load. At the ends only the rear
+      // sprocket has drive teeth. The front drum is a smooth tensioner.
+      function hub(x:number,y:number,rad:number,at:number,kind:'load'|'drive'|'idler') {
+        const powered=kind==='drive', bearing=kind==='load'
+        const seat=at+s*.002
+        function plug(shape:T.BufferGeometry,tag:string,a:number,d:number,offset:number,r:number,w:number){
+          part(suspension,shape,tag,x+Math.cos(a)*d*rad,y+Math.sin(a)*d*rad,
+            seat+s*offset*rad,r*rad,w*rad,r*rad).rotation.x=s*Math.PI/2
+        }
+        plug(cyl,'recess',0,0,0,.922,.085)
+        plug(flange,bearing?'steel':'armor',0,0,0,1,1)
+        plug(bell,powered?'steel':'armor',0,0,0,powered?1.18:.82,powered?.98:.74)
+        plug(cap,'steel',0,0,powered?.243:.182,powered?.31:.211,.063)
+        plug(nut,'recess',0,0,powered?.277:.218,powered?.145:.116,.039)
+        // Roller covers are deliberately quieter than the inspection
+        // sockets around the final drive. Keep a dark annulus on all three.
+        const count=powered?8:6
+        for(let i=0;i<count;i++){
+          const a=i*2*Math.PI/count+.081
+          if(!bearing)plug(nut,powered?'steel':'recess',a,.71,.102,powered?.067:.114,.082)
+          if(powered||heavy)plug(nut,powered?'trim':'steel',a,powered?.465:.29,powered?.198:.185,.048,.068)
+        }
+      }
       for(let i=0;i<n;i++){
         const x=mid+(n>1?2*i/(n-1)-1:0)*usable, y=-.15+r
         if(!far)link(suspension,[x-.029,openRun?-.02:.008,z-s*width*.68],[x,y,z-s*width*.61],.034,.041,'steel')
         motion=[x,y,r,z]
         pin(suspension,x,y,z,r,width*1.36,'rubber')
-        pin(suspension,x,y,z+s*width*.698,r*.8,.015,'armor')
-        if(far)continue
-        pin(suspension,x,y,z+s*(width*.698+.013),r*.61,.012,'recess')
-        pin(suspension,x,y,z+s*(width*.698+.022),r*.315,.014,'trim')
-        if(heavy){
-          const outer=z+s*(width*.698+.008)
-          part(suspension,rim,'steel',x,y,outer,r,.016,r).rotation.x=s*Math.PI/2
-          pin(suspension,x,y,outer+s*.022,r*.205,.006,'steel')
-          pin(suspension,x,y,outer+s*.026,r*.092,.004,'recess')
-          for(let j=0;j<8;j++){
-            const a=j*Math.PI/4, u=Math.cos(a), v=Math.sin(a)
-            part(suspension,boss,'trim',x+.468*r*u,y+.468*r*v,outer+s*.013,.0037,.006,.0037).rotation.x=Math.PI/2
-          }
-        }else for(let j=0;j<6;j++){
-          const a=j*Math.PI/3
-          part(suspension,cube,'steel',x+.48*r*Math.cos(a),y+.48*r*Math.sin(a),z+s*(width*.698+.02),.017,.007,.009).rotation.z=a
-        }
+        if(far)pin(suspension,x,y,z+s*width*.698,r*.8,.015,'armor')
+        else hub(x,y,r,z+s*width*.68,'load')
         motion=undefined
       }
       for(const end of [-1,1]){
-        const x=mid+half*end,h=-.07,rad=.069
+        const x=mid+half*end,h=-.07,powered=end<0,rad=powered?.069:.079
         motion=[x,h,trackRadius,z]
-        pin(suspension,x,h,z,rad,width*1.44,'steel')
-        if(far)continue
-        pin(suspension,x,h,z+s*width*.725,rad*.79,.014,'recess')
-        pin(suspension,x,h,z+s*(width*.725+.013),rad*.37,.019,'steel')
-        pin(suspension,x,h,z+s*(width*.725+.024),rad*.29,.008,'trim')
-        pin(suspension,x,h,z+s*(width*.725+.029),rad*.19,.006,'recess')
-        if(heavy){
-          part(suspension,rim,'armor',x,h,z+s*(width*.725+.005),rad,.017,rad).rotation.x=s*Math.PI/2
-          for(let i=0;i<9;i++){
-            const angle=(i+.5)*Math.PI*2/9
-            part(suspension,boss,'steel',x+Math.cos(angle)*rad*.48,h+Math.sin(angle)*rad*.48,
-              z+s*(width*.725+.012),.0045,.012,.0045).rotation.x=Math.PI/2
+        pin(suspension,x,h,z,rad,width*1.44,powered?'steel':'rubber')
+        if(!far){
+          hub(x,h,rad,z+s*width*.72,powered?'drive':'idler')
+          if(powered)for(let i=0;i<12;i++){
+            const a=i*Math.PI/6
+            part(suspension,cube,'steel',x+.074*Math.cos(a),h+.074*Math.sin(a),z,.017,.016,width*1.52).rotation.z=a
           }
-        }
-        for(let i=0;i<9;i++){
-          const a=i*Math.PI*2/9,u=Math.cos(a),v=Math.sin(a)
-          part(suspension,cube,'steel',x+u*rad,h+v*rad,z,.015,.017,width*1.49).rotation.z=a
-          part(suspension,cube,i===0?'trim':'armor',x+u*rad*.55,h+v*rad*.55,z+s*(width*.725+.009),rad*.59,.009,.009).rotation.z=a
         }
         motion=undefined
       }
@@ -940,9 +942,14 @@ export function runningGear(drive: string, seed: number, far: boolean, variant =
             part(suspension,cube,'rubber',mid+x+v*.009,y-u*.009,z+side*width*.45,
               pitch*.67,.009,width*.61).rotation.z=angle
           const cx=mid+x+u*pitch*.31, cy=y+v*pitch*.31
-          part(suspension,boss,'armor',cx,cy,z+s*(width*.953-.006),.009,.011,.009).rotation.x=Math.PI/2
-          part(suspension,boss,'trim',cx,cy,z+s*width*.953,.0048,.004,.0048).rotation.x=Math.PI/2
-        }else part(suspension,cube,'trim',mid+x,y,z+s*width*.953,.011,.011,.005).rotation.z=angle
+          part(suspension,boss,'steel',cx,cy,z+s*(width*.953-.006),.009,.011,.009).rotation.x=Math.PI/2
+          part(suspension,nut,'recess',cx,cy,z+s*width*.953,.0048,.004,.0048).rotation.x=Math.PI/2
+        }else {
+          const u=Math.cos(angle),v=Math.sin(angle)
+          part(suspension,nut,'steel',mid+x+u*pitch*.31,y+v*pitch*.31,
+            z+s*width*.914,.008,.011,.008).rotation.x=Math.PI/2
+          part(suspension,cube,'rubber',mid+x+v*.011,y-u*.011,z,pitch*.59,.009,width*1.38).rotation.z=angle
+        }
         motion=undefined
       }
     }
