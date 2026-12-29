@@ -22,7 +22,11 @@ Foundry is the default 3D vehicle set. Use `?foundry=1` or `?foundry=0` to compa
 
 [![Six gameplay frames showing weapons firing from ground vehicles, rotorcraft and jets](docs/screenshots/firing-stations.jpg)](docs/3d-units-guide.md#7-firing-effects-match-the-guns)
 
-The Warden and Warhulk fire from traversing gun mounts. The Heavy Helicopter’s flak batteries sit above the rotor disks, and the Strike Jet launches missiles from dorsal rails. The Strategic Bomber fires down from a belly turret while the Lance carries its accelerator between two forward trunnions.
+[![Strike Jet ejecting paired missiles before their motors light in slow motion](docs/screenshots/strike-jet-release.gif)](docs/screenshots/fire-review/)
+
+[Inspect the close-range firing sequences for all 41 chassis](docs/screenshots/fire-review/)
+
+The Warden and Warhulk fire from traversing gun mounts. The Heavy Helicopter’s flak batteries sit above the rotor disks, and the Strike Jet ejects missiles from paired nacelle pods before their motors ignite. The Strategic Bomber fires down from a belly turret while the Lance carries its accelerator between two forward trunnions.
 
 ## Inside the hangar
 

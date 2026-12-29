@@ -313,7 +313,22 @@ no texture-painted colour panels ("Mondrian blanket"): colour and depth come fro
 
 ## 7. Firing effects match the guns
 
-[Six first-discharge captures from Sea Bastion](screenshots/firing-stations.jpg)
+[Six firing captures from Sea Bastion](screenshots/firing-stations.jpg)
+
+[Rear contact review of all 41 chassis](screenshots/fire-review/)
+
+The simulation samples the assembled vehicle at 16 bearings, 16 distances and two target heights. The production rig checks the selected tube again after recoil, suspension and traverse, against the articulated hull and adjacent weapons. A simulation gate holds fire before expenditure. A last-moment render veto only suppresses the visible discharge. Treat a veto as a failed review even when another shot clears later.
+
+After changing a mount, silhouette, weapon or allowed fit, regenerate the scan and review both contact directions. The scan uses the lower-detail meshes and the first tube. The articulated check uses the actual indexed tube. Both have to pass. Each drill starts with one representative fit per chassis. Inspect other fits and intermediate bearings separately.
+
+```sh
+node scripts/3d/fire-lanes.ts > /tmp/lanes.ts && cp /tmp/lanes.ts src/shared/sim/lanes.generated.ts
+node --test test/bore-clearance.test.ts test/booster.test.ts test/beam-channels.test.ts
+OUT=/tmp/rear node scripts/3d/arc-review.cjs
+FRONT=1 OUT=/tmp/front node scripts/3d/arc-review.cjs
+```
+
+Set `POSE_ONLY=1` for a faster check of the submitted transforms without writing the images. A missing trigger, obstructed line, veto or withheld projectile fails the run. Check `review.json` for the affected mount. Inspect the [Strike Jet release](screenshots/strike-jet-release.gif) frame by frame. Require an unlit case first, clear daylight between nozzle and tube when the motor lights, and no recapture by the wing as it banks.
 
 Run the short camera check with Playwright and Chromium installed. Omit `QUICK=1` to inspect approach, traverse, recoil and recovery through the longer sequence.
 
@@ -326,6 +341,7 @@ The recorder compares each newly visible projectile with the posed muzzle or rel
 
 The Warden, Warhulk, Heavy Helicopter, Strike Jet, Strategic Bomber and Delta Wing all measured zero launch offset on their first discharge in the seed 5 review. The Lance crop was widened to retain the tip of the accelerator. The most crowded view is the Heavy Helicopter at ignition, where the flash briefly hides detail between the rotor masts. Check the frames on either side as well. The clearance tests cover approaching targets, outward fire, rotor sweeps and downward releases. They do not certify every rearward angle or overlapping target.
 
+- Keep ground rocket pods on their loft through the full ripple. Inspect the last tube as well as the trigger frame. On the Centipede the forward rack must clear the cab and the rear rack must clear the next car. See the [12-round launch](screenshots/fire-review/mlrs.jpg).
 - Keep the trigger's `shot` ID on its projectiles. Resolve the barrel once, after traverse, suspension, drum rotation and recoil. Each subsequent rocket takes the next tube. A cluster shell's secondary fragments start at the split.
 - Ground attack aircraft use clear nose or ventral arcs. Gravity stores leave from the casing center without a recoil impulse. Airborne grenade launchers depress toward the target. Reserve dorsal and mast mounts for air defense.
 
