@@ -1,6 +1,8 @@
 import * as T from 'three'
 import type { Surface } from './hulls.ts'
 
+export const arachneRing = [.218,.345] as const
+
 // Normalized coordinates. X is the bore axis. The independent hip groups
 // pivot at y=0, so every sole must share a common vertical datum.
 type V=T.Vector3
@@ -290,9 +292,28 @@ export function spiderChassis(id:string,far:boolean){
   const x=heavy?.45:.377
   h.shell('steel',[[-.379,.096,0,.061,.089],[-.22,.08,0,.103,.134],[.169,.083,0,.102,.138],[x,.085,0,.037,.077]])
   h.shell('armor',[[-.312,.127,0,.053,.099],[-.157,.149,0,.084,.159],[.165,.144,0,.084,.137],[x-.064,.103,0,.039,.106],[x,.077,0,.027,.084]])
-  h.bar('steel',vec(0,.135,0),vec(0,.242,0),.169,.141)
-  h.bar('recess',vec(0,.238,0),vec(0,.253,0),.148)
-  h.bar('trim',vec(0,.253,0),vec(0,.267,0),.137)
+  if(heavy){
+    // A swept saddle ties both optical spars to the forward bearing.
+    // Leave the descending arc between the two outriggers open.
+    const [ax,ay]=arachneRing
+    h.shell('steel',[[-.118,.185,0,.037,.079],[.032,.213,0,.062,.128],[.174,.226,0,.088,.144],[.287,.223,0,.078,.103],[.385,.138,0,.029,.049]])
+    h.shell('armor',[[-.136,.208,0,.018,.057],[.048,.256,0,.031,.107],[.152,.275,0,.043,.113],[.28,.25,0,.052,.095],[.34,.181,0,.021,.067]])
+    h.bar('recess',vec(ax,ay-.096,0),vec(ax,ay-.027,0),.134,.121)
+    h.bar('steel',vec(ax,ay-.027,0),vec(ax,ay-.011,0),.119)
+    h.bar('trim',vec(ax,ay-.011,0),vec(ax,ay,0),.107)
+    for(const s of [-1,1]){
+      h.shell('armor',[[.033,.174,s*.129,.028,.013],[.158,.237,s*.145,.046,.025],[.223,.243,s*.14,.036,.021],[.314,.207,s*.132,.012,.008]])
+      h.bar('steel',vec(.002,.184,s*.134),vec(.135,.253,s*.149),.016,.021)
+      if(!far){
+        h.bar('trim',vec(-.063,.156,s*.139),vec(.053,.209,s*.141),.009)
+        h.journal(vec(.158,.245,s*.155),vec(0,0,s),.026,.012)
+      }
+    }
+  }else{
+    h.bar('steel',vec(0,.135,0),vec(0,.242,0),.169,.141)
+    h.bar('recess',vec(0,.238,0),vec(0,.253,0),.148)
+    h.bar('trim',vec(0,.253,0),vec(0,.267,0),.137)
+  }
   for(const s of [-1,1]){
     const q=vec(0,0,s)
     h.shell('armor',[[-.264,.103,s*.136,.045,.058],[-.11,.118,s*.144,.083,.061],[.148,.118,s*.138,.078,.067],[.291,.097,s*.132,.039,.046]])

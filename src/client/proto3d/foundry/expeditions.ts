@@ -5,6 +5,7 @@ import type {Point,Surface} from './hulls.ts'
 // Bow ring relative to hull length and height. The weapon rig shares
 // this datum so a nose-down shot clears the forward deck at both LODs.
 export const bowRing = [.36,.345] as const
+export const monolithRing = [.45,.401] as const
 
 // Flight decks, field carriages and siege machinery. Local +X is the bow.
 export function expedition(h:Tooling,id:string,far:boolean,forwardCoil=false) {
@@ -1181,7 +1182,23 @@ function capital(h:Tooling,id:string,far:boolean,
           mast(x,.423,.205,s)
         }
       }
-      bearing()
+      // A forward casemate carries the gun clear of the four cooling
+      // stacks. Its side rails land on the prow above the drive housings.
+      const [mx,my]=monolithRing
+      loft('steel',[[.28,.182,.268,.091],[.349,.188,.351,.118],[.465,.164,.367,.106],[.555,.128,.214,.07],[.62,.102,.131,.039]])
+      loft('armor',[[.32,.235,.293,.082],[.391,.249,.365,.116],[.468,.206,.36,.114],[.57,.142,.182,.059]])
+      disc('recess',mx,my-.081,0,.107,.045,n)
+      disc('steel',mx,my-.036,0,.091,.022,n)
+      disc('trim',mx,my-.014,0,.088,.014,n)
+      for(const s of [-1,1]){
+        loft('steel',[[.251,.21,.261,.016,.085],[.337,.197,.332,.024,.118],[.478,.206,.315,.022,.113],[.57,.126,.182,.013,.068]],s)
+        loft('armor',[[.293,.231,.292,.009,.116],[.375,.217,.338,.022,.133],[.488,.176,.287,.017,.119],[.55,.137,.192,.012,.088]],s)
+        if(!far){
+          block('recess',.402,.271,.154,.059,.033,.007,s)
+          block('light',.402,.282,.159,.04,.007,.004,s)
+          for(const x of [.365,.451])disc('trim',x,.313,.124,.008,.019,8,s)
+        }
+      }
       break
     default:return false
   }
