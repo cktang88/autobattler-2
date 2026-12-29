@@ -768,6 +768,8 @@ export function buildGun(kind:string, seed:number, far:boolean, chassis='', flan
     const end=guided?.748:.846;
     const cy=rows===1?0:.062;
     const h=rows*step+.045,w=cols*step+.044;
+    const openRoof=!far&&(id==='mlrs'||id==='swarm'||id==='rocketl');
+    const lip=id==='mlrs'?.231:id==='swarm'?.287:.173;
     {
       // A thick breech profile identifies battery racks even with all
       // cells empty. The rear exhaust grid stays on the launcher.
@@ -833,8 +835,21 @@ export function buildGun(kind:string, seed:number, far:boolean, chassis='', flan
       }
       // Leave the launch tubes and longitudinal ties exposed between
       // the magazine body and the face plate at inspection distance.
-      plate('steel',-.303,end-(far?.064:.196),cy,0,h,w,1,0,.104);
-      plate('armor',-.26,end-.197,cy,0,h+.014,w+.016,1,0,.1);
+      plate('steel',-.303,openRoof?lip:end-(far?.064:.196),cy,0,h,w,1,0,.104);
+      plate('armor',-.26,openRoof?lip-.012:end-.197,cy,0,h+.014,w+.016,1,0,.1);
+      if(openRoof){
+        // Expose the top row between the breech and the forward tie. The
+        // other rows still sit in an armoured trough below the tubes.
+        const depth=h-step;
+        plate('steel',lip-.048,end-.184,cy-step/2,0,depth,w,.967,0,.098);
+        for(const side of sides){
+          plate('armor',lip-.029,end-.081,cy-step*.177,side*w*.486,h*.789,.048,.874,-.136);
+          tube('steel',lip-.039,end-.092,roof-.031,side*w*.479,.019,.014,10);
+          tube('trim',lip-.027,end-.132,roof-.041,side*w*.496,.009,.008,8);
+          for(const x of [lip-.044,end-.248])
+            plate('steel',x,x+.046,roof-.055,side*w*.465,.111,.059,.86,-.176);
+        }
+      }
       plate('recess',end-.042,end,cy,0,h-.012,w-.012,1,0,.1);
       for(const x of [-.21,end-.163,end-.082]){
         plate(x<0?'steel':x===end-.163?'team':'armor',x,x+.045,cy,0,h+.024,w+.023,1,0,.1);
@@ -848,6 +863,12 @@ export function buildGun(kind:string, seed:number, far:boolean, chassis='', flan
         }
         plate('rubber',.057,end-.215,cy,z,h*.52,.022);
         plate('armor',.084,end-.237,cy,z*1.026,h*.41,.022);
+        if(openRoof){
+          plate('steel',-.154,lip-.031,roof+.011,sign*w*.112,.039,w*.203,.863,-.142);
+          plate('armor',-.131,lip-.069,roof+.032,sign*w*.112,.022,w*.177,.806,-.18);
+          for(const x of [-.106,lip-.107])tube('trim',x,x+.017,roof+.043,sign*w*.121,.011,.011,8).rotation.z=Math.PI/2;
+          continue;
+        }
         box('steel',-.128,end-.217,cy+h/2+.015,sign*w*.28,.02,.039);
         if(!far){
           // Separate top-opening service doors and a transverse release
@@ -877,7 +898,11 @@ export function buildGun(kind:string, seed:number, far:boolean, chassis='', flan
       const radius=r*.706;
       const nose=end+.036,tip=end+.016;
       parent=gun;
-      if(!far)tube('steel',end-.204,end-.033,y,z,r,r,10);
+      if(openRoof&&j===rows-1){
+        tube('steel',lip-.041,end-.033,y,z,r,r,16);
+        tube('trim',lip+.037,end-.274,y,z,r*1.035,r*.974,16);
+        for(const x of [lip+.014,end-.269])tube('recess',x,x+.028,y,z,r*1.078,r*1.061,16);
+      }else if(!far)tube('steel',end-.204,end-.033,y,z,r,r,10);
       markMuzzle(end+.044,y,z);
       if(far&&count>8)tube('steel',end-.005,end+.044,y,z,r,r,5);
       else muzzle(end-.048,end+.044,y,z,r,r*.795);
@@ -1060,10 +1085,20 @@ export function buildGun(kind:string, seed:number, far:boolean, chassis='', flan
     }else{
       if(id==='chainsaw'){
         plate('steel',.233,.884,0,0,.292,.111,.76)
-        tube('steel',.812,1,0,0,.106,.106,far?8:24).rotation.y=Math.PI/2
+        tube('steel',.808,.948,0,0,.111,.111,far?8:24).rotation.y=Math.PI/2
+        if(!far){
+          // The return teeth follow a half circle around the nose sprocket
+          // at the same pitch as the two runs along the guide bar.
+          for(let j=0;j<9;j++){
+            const a=(j+1)*Math.PI/10;
+            const tooth=plate('trim',-.016,.016,.118*Math.cos(a),0,.038,.086,.53,-.48)
+            tooth.position.x=.878+.118*Math.sin(a)
+            tooth.rotation.z=-a
+          }
+        }
         for(const d of sides){
-          plate('armor',.305,.925,0,d*.052,.199,.025,.61)
-          tube('trim',.887,.925,0,d*.093,.043,.041,10).rotation.y=Math.PI/2
+          plate('armor',.305,.885,0,d*.052,.199,.025,.61)
+          tube('trim',.861,.895,0,d*.073,.043,.041,10).rotation.y=Math.PI/2
           if(!far)for(let j=0;j<15;j++){
             const x=.291+.041*j
             plate('trim',x,x+.032,d*(.149-j*.002),0,.039,.086,.53,-d*.48)
@@ -1080,14 +1115,45 @@ export function buildGun(kind:string, seed:number, far:boolean, chassis='', flan
           loom('steel',.012,[.299,.09,z],[.346,.15,z*.796],[.528,.103,z*.601],[.578,.079,z*.538])
         }
       }
-      for(let k=0;k<count;k++){
-        const z=(k-(count-1)/2)*.134;
-        plate(id==='plasmablade'?'light':'trim',.26,.999,0,z,.31,.058,.012,-.38,.42);
-        plate('steel',.256,.913,.023,z,.203,.073,.05,-.35);
-        plate('team',.302,.696,.049,z,.057,.077,.03,-.4);
+      if(count===3){
+        // Form the outer jaws around a workpiece instead of three parallel
+        // tines. A short cutting face turns inward at each knuckle.
+        for(const side of sides){
+          const jaw=(a:number,b:number,h:number,start:number,finish:number,w:number,tag:Surface,taper:number)=>{
+            const angle=Math.atan2(start-finish,b-a);
+            const part=plate(tag,0,Math.hypot(b-a,start-finish),0,side*start,h,w,taper,-.124);
+            part.position.x=a;
+            part.rotation.y=angle*side;
+          }
+          jaw(.311,.625,.207,.141,.217,.102,'steel',.79);
+          jaw(.38,.589,.156,.175,.233,.082,'armor',.77);
+          jaw(.596,.832,.166,.213,.178,.086,'steel',.764);
+          jaw(.789,.969,.133,.184,.051,.078,'trim',.046);
+          if(!far){
+            jaw(.63,.814,.141,.179,.136,.029,'trim',.78);
+            for(const [x,z] of [[.61,.214],[.813,.179]]){
+              tube('steel',x-.086,x+.086,0,side*z,.055,.055,14).rotation.z=Math.PI/2;
+              tube('trim',x-.096,x+.096,0,side*z,.026,.026,6).rotation.z=Math.PI/2;
+            }
+          }
+        }
+        plate('steel',.239,.713,-.019,0,.229,.113,.646,-.279);
+        plate('trim',.643,1,-.016,0,.143,.079,.024,-.076);
+      }else{
+        // Cant the plasma cutting plane around its root. The spine and
+        // teeth follow the same roll, preserving the central contact tip.
+        const start=recoil.children.length;
+        plate('light',.26,.999,0,0,.31,.058,.012,-.38,.42);
+        plate('steel',.256,.913,.023,0,.203,.073,.05,-.35);
+        plate('team',.302,.696,.049,0,.057,.077,.03,-.4);
         if(!far)for(let j=0;j<12;j++){
           const x=.32+j*.043;
-          plate('trim',x,x+.029,-.144+j*.008,z,.036,.032,.49,-.63);
+          plate('trim',x,x+.029,-.144+j*.008,0,.036,.032,.49,-.63);
+        }
+        const cant=new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1,0,0),flank*.815);
+        for(const part of recoil.children.slice(start)){
+          part.position.applyQuaternion(cant);
+          part.quaternion.premultiply(cant);
         }
       }
     }
@@ -1181,8 +1247,18 @@ export function buildGun(kind:string, seed:number, far:boolean, chassis='', flan
           plate('armor',.298,.537,.185*Math.sin(a),.185*Math.cos(a),.127,.061,.81,-.31).rotation.x=-a
         }
       }else if(id==='stungun'){
-        plate('steel',.41,.728,.042,0,.107,.22,.52,-.45)
-        plate('armor',.439,.672,.106,0,.063,.147,.4,-.48)
+        for(const side of sides){
+          const plateArm=plate('steel',0,.391,.041,side*.086,.141,.092,.496,-.355);
+          plateArm.position.x=.352;
+          plateArm.rotation.y=-side*.325;
+          const guard=plate('armor',0,.244,.067,side*.133,.131,.079,.621,-.479);
+          guard.position.x=.426;
+          guard.rotation.y=-side*.334;
+          if(!far){
+            tube('steel',.643,.697,.058,side*.188,.039,.033,12).rotation.y=Math.PI/2;
+            tube('trim',.659,.681,.058,side*.216,.019,.016,8).rotation.y=Math.PI/2;
+          }
+        }
       }else if(id==='tesla'){
         for(const side of sides){
           tube('steel',.144,.254,.028,.159*side,.044,.078)
@@ -1573,8 +1649,14 @@ export function buildGun(kind:string, seed:number, far:boolean, chassis='', flan
           loom('steel',.014,[x+.076,.015,z],[x+.114,.037,z],[x+.133,.089,z*.75],[x+.144,.063,z*.43])
         }
         if(pair){
-          plate('steel',.423,.818,.099,d*.117,.065,.068,.85,-.27)
-          plate('armor',.51,.765,.122,d*.114,.049,.086,.71,-.23)
+          plate('steel',.381,.907,.082,d*.165,.126,.092,.639,-.409)
+          plate('armor',.427,.809,.113,d*.183,.122,.091,.671,-.478)
+          plate('steel',.786,.96,.063,d*.171,.133,.052,.4,-.553)
+          if(!far){
+            tube('steel',.467,.839,.141,d*.177,.022,.013,12)
+            tube('trim',.541,.801,.16,d*.172,.011,.01,8)
+            for(const x of [.496,.683])plate('steel',x,x+.044,.144,d*.183,.067,.065,.832,-.323)
+          }
         }
       }
     }else if(!far){
