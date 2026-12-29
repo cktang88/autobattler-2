@@ -131,8 +131,8 @@ export function heavyLegs(titan:boolean,far:boolean){
     base.add(limb)
     const {casting,ram,plate,pipe}=mill(limb,far,s)
     const step=s*(titan?49:73)
-    const kx=titan?137+step*.3:-240+step*.37, ky=titan?-291:-214, kz=titan?138:145
-    const ax=titan?-52+step:-34+step, ay=titan?-678:-542, az=titan?201:267
+    const kx=titan?137+step*.3:-298+step*.37, ky=titan?-291:-214, kz=titan?138:242
+    const ax=titan?-52+step:-58+step, ay=titan?-678:-542, az=titan?201:273
     const sole=ay-(titan?113:109)
     const hip:P=[0,0,0],knee:P=[kx,ky,kz],ankle:P=[ax,ay,az]
     function at(a:P,b:P,t:number,dx=0,dz=0):P{
@@ -213,9 +213,9 @@ export function heavyLegs(titan:boolean,far:boolean){
     }else{
       // Armoured upper thigh slopes aft. Two links leave a through-slot
       // for the shin jack and a clear gap between the heel and the hock.
-      casting('steel',[ky-29,kx-16,kx+67,107,52],[ky+41,kx-42,kx+155,85,66],[-28,-238,64,44,83],[44,-167,82,17,69])
-      casting('armor',[ky+28,kx-11,kx+114,104,57],[-83,-241,-27,72,76],[13,-155,87,38,85],[64,-106,86,14,72],[77,-71,41,11,46])
-      casting('armor',[-139,-178,-68,139,36],[-74,-221,22,126,46],[7,-182,83,103,42],[46,-139,51,84,29])
+      casting('steel',[ky-29,kx-16,kx+67,kz,52],[ky+41,kx-42,kx+155,kz-48,66],[-28,-238,64,44,83],[44,-167,82,17,69])
+      casting('armor',[ky+28,kx-11,kx+114,kz-25,57],[-83,-241,-27,109,76],[13,-155,87,38,85],[64,-106,86,14,72],[77,-71,41,11,46])
+      casting('armor',[-159,-239,-134,209,49],[-74,-221,22,126,46],[7,-182,83,103,42],[46,-139,51,84,29])
       casting('armor',[-165,-46,44,112,24],[-112,-71,97,104,51],[-46,-105,131,85,62],[23,-86,109,62,46],[49,-63,81,49,38])
       casting('steel',[-118,61,77,86,35],[-46,103,144,65,53],[8,86,133,61,48])
       casting('armor',[-42,-158,89,48,74],[39,-103,74,35,72],[67,-64,35,31,51])
@@ -236,7 +236,7 @@ export function heavyLegs(titan:boolean,far:boolean){
       casting('armor',[ay+29,ax-35,ax+56,az,51],[my,mx-16,mx+99,mz,72],[my+43,mx-38,mx+64,mz-16,61],[my+92,mx-85,mx-4,mz-33,35])
       casting('armor',[ky-79,kx-36,kx+89,kz+34,55],[ky-21,kx-99,kx+37,kz,81],[ky+47,kx-81,kx+34,kz-11,76],[ky+96,kx-36,kx+75,kz-28,47])
       casting('team',[my-6,mx+95,mx+102,mz,38],[my+9,mx+87,mx+96,mz-3,43])
-      pipe([[-81,-7,61],[-134,-112,131],[kx+67,ky-3,kz+98],[mx+27,my,mz+79],[ax+47,ay+31,az+72]],9)
+      pipe([[-81,-7,61],[-134,-112,183],[kx+67,ky-3,kz+98],[mx+27,my,mz+79],[ax+47,ay+31,az+72]],9)
     }
     // The heel and splayed toes each have an independent rubber contact pad.
     const heel=titan?156:117

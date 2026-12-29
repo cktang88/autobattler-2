@@ -25,7 +25,7 @@ export function artilleryWalker(design:Design,team:0|1,far:boolean,L:number,W:nu
   const rail=primary.id==='railgun'
   const {tub,deck}=saddle(far,rail)
   bake('gear',tub,base)
-  const legs=jackLegs(far)
+  const legs=jackLegs(far,rail)
   const feet=[...legs.children].map((limb,i)=>{
     legs.remove(limb)
     const p=new T.Group();p.name='limb';base.add(p)

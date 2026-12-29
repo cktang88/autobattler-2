@@ -124,7 +124,12 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
     const armed=design.mounts.map(id=>!!id&&MODULE_BY_ID.get(id)?.kind==='weapon')
     trainHardware(hull,L,H,W,armed,far)
   }
-  heavyMantle(hull,ch.id,far)
+  // Keep the mantle inside the walking envelope. Its inner drive shaft
+  // overlaps the shoulder bearing even on the narrow waist variant.
+  const mantle=new T.Group()
+  heavyMantle(mantle,ch.id,far)
+  if(ch.id==='warlord')mantle.scale.z=.716
+  hull.add(mantle)
   bake('hull',hull,body,L,H,ch.id==='titan'?W*.86:W)
 
   const turrets:Turret[]=Array(mods.length);

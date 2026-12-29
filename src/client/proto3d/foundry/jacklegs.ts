@@ -6,13 +6,13 @@ type Finish='armor'|'steel'|'trim'|'recess'|'rubber'
 
 // The casting sections are specified in rising horizontal slices. Reach is
 // measured away from the hip on both pairs. The pivots carry no mirror scale.
-export function jackLegs(far:boolean):T.Group {
+export function jackLegs(far:boolean,rail=false):T.Group {
   const frame=new T.Group()
   const tube=new T.CylinderGeometry(1,1,1,far?6:14)
   const nut=new T.CylinderGeometry(1,1,1,6)
   const pad=new T.BoxGeometry()
   for(const dir of [1,-1])for(const side of [1,-1]){
-    const front=dir>0, x=front?2.98:3.08, z=front?1.66:1.41
+    const front=dir>0, x=front?2.98:3.08, z=front?1.66:rail?2.04:1.41
     const limb=new T.Group()
     limb.name='limb'
     limb.position.set(front?2.55:-2.85,2.96,side*1.89)
