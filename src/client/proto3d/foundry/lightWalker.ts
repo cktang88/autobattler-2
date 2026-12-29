@@ -289,45 +289,52 @@ export function walkingDrive(id:string,gear:T.Group,base:T.Group,bake:Bake,far:b
       }
     }
     b.casting('armor',[-l+15,-59,21,0,61],[-l+59,-69,0,0,73],[-l+136,-51,-12,0,52])
-    // Ground plane -100. The broader outside pad absorbs lateral loads
-    // while the inside edge keeps clearance at full cross-step.
-    const span=breach?133:rack?127:sniper?116:121
+    // Shoe geometry follows the load path. Keep the ankle spindle, heel
+    // damper and cradle common, and give each role its own ground contact.
     const heel=rack?-142:sniper?-131:-119
-    const toe=breach?192:rack?185:sniper?178:174
-    c.casting('rubber',[-100,heel,59,7,97],[-81,heel-3,84,7,102])
-    c.casting('steel',[-83,heel-1,98,7,104],[-39,heel+11,116,7,105],[16,-61,81,0,73])
-    c.casting('armor',[-68,heel,-31,10,106],[-31,heel+9,-39,8,99],[18,-65,-17,0,64])
-    c.casting('steel',[-39,22,112,4,89],[12,27,104,4,84],[36,38,82,4,69])
-    c.casting('armor',[-8,52,119,4,83],[16,34,111,4,92],[44,37,77,4,81])
-    // Three replaceable toe blocks with a projecting central tread. The
-    // high instep bridges the knuckles without covering the ankle pin.
-    for(const d of [-1,0,1]){
-      const w=d?(span-47)*.5:45
-      const z=10+d*(50+w),tip=toe-Math.abs(d)*21
-      c.casting('rubber',[-100,55,tip-3,z,w-2],[-79,50,tip,z,w])
-      c.casting('armor',[-82,51,tip+1,z,w],[-55,45,tip-8,z,w],[-21,23,tip-44,z,w-2],[9,27,74,z*.83,w-5])
+    c.casting('rubber',[-100,heel,42,7,89],[-82,heel-2,56,7,94])
+    c.casting('steel',[-85,heel-1,62,7,93],[-53,heel+9,99,7,99],[-11,-65,84,0,79],[19,-52,52,0,61])
+    c.casting('armor',[-68,heel,-31,10,99],[-31,heel+9,-39,8,88],[18,-65,-17,0,64])
+    c.casting('steel',[-57,22,108,4,82],[3,27,91,4,72],[26,38,72,4,62])
+    // A runner is one replaceable length of sole with a sloping strike
+    // face. Keep a visible slot between the two sides under full load.
+    const runner=(z:number,w:number,tip:number)=>{
+      c.casting('rubber',[-100,24,tip-8,z,w-5],[-86,22,tip,z,w],[-79,23,tip-1,z,w])
+      c.casting('steel',[-81,18,tip,z,w],[-63,14,tip-5,z,w],[-30,13,tip-46,z*.94,w-6],[-12,20,81,z*.82,w-12])
+      c.casting('armor',[-68,58,tip-7,z,w-2],[-52,46,tip-18,z,w-1],[-15,33,tip-68,z*.89,w-8],[1,27,75,z*.78,w-13])
       if(!far){
-        c.plate('steel',[tip-3,-66,z],9,26,w*1.31).rotation.z=.34
-        c.ram('steel',[tip-39,-43,z],[tip-28,-29,z],6,6,6)
+        c.casting('steel',[-75,tip-19,tip+1,z,w-4],[-62,tip-23,tip-3,z,w-5])
+        c.ram('trim',[tip-47,-42,z],[tip-41,-31,z],5,5,6)
       }
     }
     if(!far){
-      c.ram('steel',[0,0,99],[0,0,106],29,24,8)
-      c.ram('trim',[0,0,106],[0,0,109],11,11,6)
+      c.ram('recess',[0,0,98],[0,0,105],38,36)
+      c.ram('steel',[0,0,104],[0,0,109],31,26,10)
+      c.ram('trim',[0,0,109],[0,0,112],11,11,6)
       for(const d of [-1,1]){
-        c.ram('steel',[81,26,d*54],[89,34,d*54],6,6,6)
-        c.casting('steel',[-92,heel+9,heel+53,d*98+9,12],[-63,heel+6,heel+59,d*97+9,16],[-39,heel+15,heel+51,d*95+9,11])
+        c.ram('steel',[14,-37,d*79],[71,-12,d*64],12,9)
+        c.casting('steel',[-91,heel+9,heel+53,d*91+9,11],[-65,heel+6,heel+59,d*92+9,14],[-39,heel+15,heel+51,d*85+9,11])
       }
+      // Scuff guard above the outer piston socket and its captive pin.
+      b.casting('steel',[-l+26,-27,43,67,11],[-l+55,-26,61,71,12],[-l+76,5,41,65,7])
+      b.ram('trim',[14,-l+49,78],[14,-l+49,86],7,7,6)
     }
     // Match the lower leg to the mass carried above it. Keep the
     // load shoes on the foot node so they stay level at heel strike.
     if(breach){
+      // Breacher braces against the cutter's reaction on the outer
+      // skid. A single wraparound apron shields its split drive shoe.
+      runner(-49,52,158)
+      runner(75,65,194)
+      c.casting('armor',[-52,86,145,41,78],[-24,65,118,31,92],[17,32,81,19,64])
       c.casting('steel',[-91,38,128,116,14],[-68,-48,132,116,23],[-26,11,94,104,21])
       c.casting('armor',[-67,22,139,124,15],[-42,8,124,121,23],[31,24,61,86,14])
       b.casting('steel',[-164,52,95,57,17],[-61,41,129,87,25],[7,46,146,88,25])
       b.casting('armor',[-169,66,87,64,12],[-88,57,117,91,26],[-13,59,144,97,25],[63,61,113,82,17])
       if(!far)for(const y of [-74,-43,-12])b.ram('steel',[94,y,97],[94,y,124],9,7,8)
     }else if(rack){
+      runner(-52,53,188)
+      runner(72,58,188)
       // Two-part metatarsal shield and raised slotted knee shell.
       c.casting('steel',[-54,77,161,8,114],[-14,72,136,8,119],[18,46,109,7,95])
       for(const z of [-48,62])c.casting('armor',[-49,103,163,z,52],[-19,68,146,z,53],[23,43,102,z,48])
@@ -345,14 +352,23 @@ export function walkingDrive(id:string,gear:T.Group,base:T.Group,bake:Bake,far:b
     }else if(sniper){
       // Long two-pronged boot with a sprung pad under each knuckle.
       for(const z of [-71,88]){
-        c.casting('rubber',[-100,113,203,z,29],[-79,91,211,z,31])
-        c.casting('steel',[-81,107,207,z,31],[-53,97,169,z,29],[-34,79,124,z,23])
-        c.ram('steel',[85,-24,z],[155,-52,z],15,9)
+        runner(z,37,211)
+        c.ram('steel',[60,-16,z*.69],[131,-25,z],15,10)
+        if(!far)c.ram('trim',[131,-25,z],[177,-52,z],7,7)
+      }
+      if(!far){
+        c.ram('recess',[73,-16,-68],[73,-16,87],16,16)
+        c.ram('steel',[73,-16,86],[73,-16,109],14,10,8)
       }
       b.ram('steel',[3,-38,97],[6,-l+91,91],21,19)
       b.ram('trim',[6,-l+92,91],[2,-l+49,84],11)
       b.ram('steel',[2,-l+49,84],[-4,-l+48,45],17)
     }else{
+      // The sprinter rolls onto a long outside blade. Its inboard
+      // guide stops early to leave space during the cross-step.
+      runner(-47,42,142)
+      runner(59,54,186)
+      c.casting('armor',[-21,41,104,56,44],[6,37,96,39,33],[29,17,59,24,23])
       // Tapered carbon spring housing and twin heel links on Raider.
       b.casting('steel',[-l+53,-69,-28,68,21],[-129,-78,-21,71,23],[-45,-114,-44,79,19])
       b.casting('armor',[-l+91,-61,-34,82,19],[-125,-93,-38,88,22],[-54,-137,-66,93,21],[-26,-157,-118,94,11])
