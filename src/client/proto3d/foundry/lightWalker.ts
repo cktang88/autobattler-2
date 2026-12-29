@@ -122,7 +122,7 @@ export function lightChest(h:Tooling,id:string,far:boolean){
       disc('recess',x+.029,y,z,r*.82,.008,n,1,true)
       if(far||r<.05){
         disc('glass',x+.036,y,z,r*.71,.005,n,1,true)
-        if(r<.05)disc('heat',x+.041,y,z,r*.17,.002,9,1,true)
+        disc('heat',x+.041,y,z,r*.17,.002,9,1,true)
       }else{
         // Convex objective with an annular retaining ring. The glass
         // reflects the sky independently of the two active illuminators.
@@ -131,7 +131,9 @@ export function lightChest(h:Tooling,id:string,far:boolean){
             const a=i*Math.PI*2/n
             return [x,y+Math.cos(a)*radius,z+Math.sin(a)*radius]
           })))
-        disc('recess',.231,y,z,.016,.002,16,1,true)
+        disc('recess',.229,y,z,.024,.004,16,1,true)
+        disc('heat',.233,y,z,.017,.002,16,1,true)
+        disc('glass',.235,y,z,.011,.001,16,1,true)
         for(const side of [-1,1])block('steel',.218,y-.006,z+side*.074,.012,.012,.008)
       }
     }
@@ -140,6 +142,11 @@ export function lightChest(h:Tooling,id:string,far:boolean){
       if(!far)disc('trim',x+.004,.39,.293,.108,.006,n,-1,true)
     }
     if(!far){
+      // External focus drive links both collars, with bare coolant
+      // lines returning to the socket under the sunshade.
+      loft('steel',[[-.166,.339,.402,.021,.404],[-.087,.327,.423,.038,.409],[.029,.34,.398,.029,.408],[.131,.354,.384,.014,.395]],-1)
+      loft('armor',[[-.139,.358,.409,.021,.43],[-.079,.336,.421,.022,.438],[.004,.344,.407,.022,.43],[.061,.368,.393,.012,.422]],-1)
+      for(const y of [.344,.371])disc('trim',.031,y,.41,.007,.116,10,-1,true)
       disc('steel',-.091,.487,.307,.035,.068,n,-1)
       disc('trim',-.091,.55,.307,.027,.011,n,-1)
       disc('recess',-.091,.561,.307,.018,.006,n,-1)
