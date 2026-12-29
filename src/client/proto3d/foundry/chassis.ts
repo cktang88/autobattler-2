@@ -14,7 +14,9 @@ export const trucks:Record<string,Bogie[]>={
   centipede:trainSeats.map(x=>[x-.084,x+.084,.346,.104,.168]),
   goliath:[[-.535,-.234,.458,.123,.193],[-.185,.099,.448,.128,.191],[.153,.514,.408,.122,.168]],
   leviathan:[[-.557,-.103,.363,.111,.191],[.076,.477,.377,.118,.211]],
-  citadel:[[-.518,-.191,.451,.144,.257],[.186,.504,.451,.144,.257]],
+  // Extend inboard to leave a ground-bearing road wheel between the
+  // two end sprockets. Both drives stay under the existing arch.
+  citadel:[[-.518,-.101,.451,.144,.257],[.087,.504,.451,.144,.257]],
   lance:[[-.531,-.059,.454,.104,.211],[.043,.528,.31,.093,.131]],
   monolith:[[-.435,-.041,.428,.123,.184],[.041,.435,.428,.123,.184]],
 }

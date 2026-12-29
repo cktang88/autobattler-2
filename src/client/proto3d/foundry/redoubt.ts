@@ -121,6 +121,44 @@ export function redoubt(hull:Tooling,far:boolean,weapons:number){
         loft('armor',[[c-.048,.031,.169,.037,.515],[c-.024,-.033,.235,.049,.516],[c+.024,-.033,.235,.049,.516],[c+.048,.031,.169,.037,.515]],s)
         grille(c,.236,.516,.044,.051,s)
       }
+      if(!far){
+        // A deep vertical radiator between the two armored trunnion
+        // covers. The top pipe returns into the wall of the turret well.
+        loft('steel',[[x-.068,.012,.126,.024,.558],[x-.05,-.006,.171,.036,.567],
+          [x+.05,-.006,.171,.036,.567],[x+.068,.012,.126,.024,.558]],s,.17)
+        block('recess',x,.018,.604,.091,.126,.009,s,.08)
+        for(let j=0;j<8;j++){
+          const y=.021+.015*j
+          shell('armor',[-.042,.042].map(dx=>[
+            [x+dx,y,.604],[x+dx,y+.009,.604],[x+dx,y+.003,.616],[x+dx,y-.002,.616]
+          ]),s)
+        }
+        disc('steel',x-.069,.15,.598,.009,.138,12,s,true)
+        for(const dx of [-.059,.049]){
+          disc('trim',x+dx,.15,.598,.011,.01,10,s,true)
+          block('steel',x+dx,.142,.574,.012,.038,.033,s,.15)
+        }
+        // Suspension access from the arch. Inner armored cheeks cover
+        // the extended belt return and retain room for the track to flex.
+        const near=x-end*.13
+        block('steel',near,.016,.452,.2,.066,.244,s,.25)
+        loft('armor',[[near-.092,.029,.072,.027,.558],[near-.06,.014,.111,.033,.56],
+          [near+.06,.014,.111,.033,.56],[near+.092,.029,.072,.027,.558]],s)
+        for(const d of [-1,1])block('steel',near+d*.044,.056,.593,.013,.032,.009,s)
+        if(end>0){
+          // Recessed ranging channel and a replaceable ram shoe. A
+          // compact aperture sits below each outer barbette.
+          loft('steel',[[.497,.015,.122,.042,.48],[.538,.006,.107,.043,.501],
+            [.58,.004,.074,.026,.462],[.61,.011,.048,.011,.427]],s)
+          block('recess',.539,.031,.543,.055,.046,.01,s,.14)
+          block('glass',.539,.042,.549,.049,.024,.004,s)
+          for(const dx of [-.013,.013])block('light',.539+dx,.052,.552,.015,.005,.003,s)
+          loft('steel',[[.564,-.012,.037,.046,.403],[.608,-.016,.048,.041,.401],
+            [.626,-.004,.026,.032,.4]],s,.22)
+          disc('recess',.624,.013,.4,.014,.006,12,s,true)
+          disc('trim',.629,.013,.4,.007,.004,8,s,true)
+        }
+      }
       if(!far)for(const u of [.253,.291,.329,.367]){
         shell('trim',[section(u,.265,.304,.004,-.069),section(u+.006,.265,.304,.004,-.069)],s)
       }
