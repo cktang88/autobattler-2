@@ -14,6 +14,12 @@ Choose **3D** under **Settings → Battlefield art** and select the **Thunderhea
 
 Foundry is the default 3D vehicle set. Use `?foundry=1` or `?foundry=0` to compare vehicle sets without changing your saved preference.
 
+## At track height
+
+[![A shielded column advancing past a wreck on Sea Bastion](docs/concepts/ground/engagement.jpg)](docs/concepts/ground/README.md)
+
+[Compare all four ground surfaces and the film references](docs/concepts/ground/README.md). In a 3D battle, use the camera button beside zoom to follow the action. Pan to take control again.
+
 ## Weapons in motion
 
 [![Two formations trading fire at Sea Bastion](docs/concepts/salvo.jpg)](docs/concepts/salvo.mp4)
