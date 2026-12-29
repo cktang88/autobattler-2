@@ -216,7 +216,7 @@ function reduceDistantSection(g: THREE.BufferGeometry, size: number, formation =
 
 // Pruning a small disconnected fitting can take a whole outrigger with it.
 // Reject the extra reduction if either end retreats by over 8% of the span.
-function formationSection(g: THREE.BufferGeometry, size: number, miniature = false) {
+function formationSection(g: THREE.BufferGeometry, size: number, miniature = false): THREE.BufferGeometry {
   const tiny = reduceDistantSection(g, size, true, miniature);
   if (tiny === g) return g;
   if (!g.boundingBox) g.computeBoundingBox();
