@@ -35,7 +35,7 @@ export interface Unit3D {
   L: number; W: number; S: number;
   flying: boolean;
   /** per-frame idle/locomotion animation (t = seconds, moving 0..1, dir = travel direction in the hull frame, rad) */
-  animate(t: number, dt: number, moving: number, dir?: number): void;
+  animate(t: number, dt: number, moving: number, dir?: number, brace?: number): void;
   radius: number;
   /** static triangle count of this unit */
   tris: number;

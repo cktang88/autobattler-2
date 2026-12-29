@@ -646,11 +646,11 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
   const restHeights=moving.map(joint=>joint.position.y);
   root.name='foundry';
   return {root,body,design,team,turrets,L,W,S,flying,radius:Math.max(L,W)*.65,tris,
-    animate(time,dt,speed,dir=0){
+    animate(time,dt,speed,dir=0,brace=0){
       if(walk)walk(time,dt,speed,dir)
       for(const step of presses)step(time,speed,dir,cycle/suspension)
       if(fans)fans(time)
-      gait?.pose(time,speed,dir)
+      gait?.pose(time,speed,dir,brace)
       moving.forEach((joint,i)=>{
         if(joint.name==='rotor'){
           // Four blades at 30 rad/s nearly repeat the same silhouette

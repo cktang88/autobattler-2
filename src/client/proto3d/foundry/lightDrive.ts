@@ -147,7 +147,7 @@ export function drive(id:keyof typeof stance,gear:T.Group,base:T.Group,bake:Bake
   // Rig.locomote supplies an odometer in frame-size units. Set the rate
   // from the physical sole travel so the stance pad rests on the ground.
   const rate=3.2*(.2+.2*size)/(travel*base.scale.y*bodyScale(size))
-  function pose(time:number,speed:number,dir:number){
+  function pose(time:number,speed:number,dir:number,brace=0){
     for(const {s,upper,lower,boot} of legs){
       const cycle=rate*time+(s<0?.5:0),phase=cycle-Math.floor(cycle)
       // Lift before advancing and finish the return before landing. The
@@ -155,7 +155,9 @@ export function drive(id:keyof typeof stance,gear:T.Group,base:T.Group,bake:Bake
       // Broadening the top of the lift clears the tread past the other leg.
       const step=travel*speed*(.25-phase+T.MathUtils.smootherstep(phase,.535,.965))
       const up=Math.max(0,-Math.sin(2*Math.PI*phase))**2
-      const raised=lift*speed*up*(1+.85*(1-up))
+      // Settle onto the contact plane under load. Keep the stride's
+      // horizontal travel and solve both links to the lowered ankle.
+      const raised=lift*speed*up*(1+.85*(1-up))*(1-brace)
       boot.position.set(lead+s*.036+step*Math.cos(dir),-reach+raised,s*span+step*Math.sin(dir))
       boot.rotation.y=-s*toe
       delta.subVectors(boot.position,upper.position)

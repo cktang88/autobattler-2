@@ -75,3 +75,28 @@ test('each Mantis wrist extends down and forward for a strike, single or paired'
     }
   }
 });
+
+test('a braced Needle lands the swinging foot without dragging either planted pad sideways',()=>{
+  for(const far of [true,false]){
+    const d={id:'brace',name:'Needle',chassis:'mantis',mobility:'legs',mounts:['ram','ram']};
+    const unit=buildFoundryUnit(d,0,far,()=>new T.Mesh());
+    const boots=unit.root.getObjectsByProperty('name','boot');
+    const knees=unit.root.getObjectsByProperty('name','knee');
+    assert.equal(boots.length,2);
+    const rest=boots[0].position.y;
+    let lifted=false;
+    for(let i=0;i<64;i++){
+      unit.animate(i/64,.016,1,.24);
+      const free=boots.map(b=>b.position.clone());
+      lifted ||= free.some(p=>p.y>rest+.04);
+      unit.animate(i/64,.016,1,.24,1);
+      for(const [j,b] of boots.entries()){
+        assert.equal(b.position.y,rest);
+        assert.equal(b.position.x,free[j].x);
+        assert.equal(b.position.z,free[j].z);
+        assert.ok(Math.abs(b.position.distanceTo(knees[j].position)-.292)<1e-6);
+      }
+    }
+    assert.ok(lifted);
+  }
+});

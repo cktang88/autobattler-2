@@ -387,7 +387,15 @@ export class Rig {
   animate(t: number, dt: number, moving: number, way = 0): void {
     const tpl = this.tpl;
     this.dirty = true;
-    tpl.unit.animate(t, dt, moving, way);
+    // The Mantis braces against its own live wrist cycle. Several walkers
+    // may share the template at different phases of attack.
+    let brace = 0;
+    if (tpl.design.chassis === 'mantis') for (const arm of this.all) {
+      if (!arm.thrust || !arm.cycle || arm.cycle.age >= .2) continue;
+      const age = arm.cycle.age + dt;
+      brace = Math.max(brace, THREE.MathUtils.smoothstep(age,0,.035) * (1-THREE.MathUtils.smoothstep(age,.11,.2)));
+    }
+    tpl.unit.animate(t, dt, moving, way, brace);
     for (const k of tpl.animated) {
       const s = tpl.nodes[k], d = this.objs[k]!;
       if (s.manual) d.matrix.copy(s.src.matrix);

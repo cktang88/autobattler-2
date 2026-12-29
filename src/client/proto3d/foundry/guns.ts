@@ -1122,7 +1122,20 @@ export function buildGun(kind:string, seed:number, far:boolean, chassis='', flan
         plate('steel',-.404,.253,0,0,.242,.306,.84,-.28);
         plate('armor',-.286,.163,.061,0,.255,.372,.83,-.19);
         for(const sign of sides){
-          tube('steel',-.61,.231,.007,sign*.113,.074,.062);
+          // Close the full return stroke inside a gland. The rear plug,
+          // retaining ring and pressure line stay on the stationary half.
+          const z=sign*.113;
+          tube('steel',-.811,.231,.007,z,.074,.062);
+          tube('recess',-.837,-.76,.007,z,.071,.086);
+          if(!far){
+            tube('trim',-.786,-.768,.007,z,.088);
+            tube('steel',-.849,-.831,.007,z,.058,.067);
+            tube('recess',-.854,-.847,.007,z,.042);
+            tube('trim',-.863,-.853,.007,z,.026,.028,6);
+            tube('steel',-.524,-.462,.007,z,.081,.077);
+            loom('steel',.019,[-.808,.009,z],[-.779,.089,z],[-.697,.113,z],[-.258,.114,z]);
+            tube('trim',-.67,-.564,.113,z,.021);
+          }
           tube('trim',.178,.212,.007,sign*.113,.069);
           tube('rubber',.214,.24,.007,sign*.113,.058);
           parent=recoil;
