@@ -67,6 +67,57 @@ export function buildGun(kind:string, seed:number, far:boolean, chassis='', flan
     const geo = new THREE.CylinderGeometry(front,r,b-a,segments,1,false);
     return mesh(t,geo.rotateZ(-Math.PI/2),(a+b)/2,y,z);
   }
+  // Rolled, split covers leave a continuous strip of the inner tube
+  // exposed. Sweep a folded rim around X, with separate normals along
+  // the return lips. All parts merge into the existing slide or spindle.
+  function cover(tag:Surface,a:number,b:number,y:number,z:number,r:number,
+                 angle:number,sweep:number,taper=1){
+    if(far)return;
+    const arc=Math.max(4,Math.ceil(sweep*4)),v:number[]=[],idx:number[]=[];
+    const fold=Math.min((b-a)*.16,r*.066);
+    const path=[[a,r*.85],[a,r-fold],[a+fold,r],[b-fold,r*taper],
+      [b,r*taper-fold],[b,r*taper*.85]];
+    const emit=(i:number,j:number)=>{
+      const theta=angle+(i/arc-.5)*sweep;
+      const [x,d]=path[j];
+      v.push(x,y+Math.cos(theta)*d,z+Math.sin(theta)*d);
+    };
+    for(let j=0;j<path.length;j++){
+      const start=v.length/3;
+      for(let i=0;i<=arc;i++){
+        emit(i,j);emit(i,(j+1)%path.length);
+        if(!i)continue;
+        const k=start+i*2;
+        idx.push(k-2,k,k-1,k-1,k,k+1);
+      }
+    }
+    for(const i of [0,arc]){
+      const k=v.length/3;
+      for(let j=0;j<path.length;j++)emit(i,j);
+      for(let j=1;j<path.length-1;j++)
+        if(i===0)idx.push(k,k+j,k+j+1);else idx.push(k,k+j+1,k+j);
+    }
+    const geo=new THREE.BufferGeometry();
+    geo.setAttribute('position',new THREE.Float32BufferAttribute(v,3));
+    geo.setIndex(idx);geo.computeVertexNormals();
+    mesh(tag,geo,0,0,0);
+  }
+  // The clamp arms end in split bosses around the bores. A thin tie hoop
+  // holds the tips, leaving daylight between the arms on oblique views.
+  function spider(x:number,w:number,count:number,pitch:number,r:number){
+    if(far){tube('steel',x,x+w,0,0,r);return;}
+    tube('steel',x,x+w,0,0,r*.454,r*.451,14);
+    const path=[[x,r*.936],[x,r*.97],[x+.004,r],[x+w-.004,r],[x+w,r*.967],[x+w,r*.936],[x,r*.936]];
+    mesh('steel',new THREE.LatheGeometry(path.map(([p,q])=>new THREE.Vector2(q,p)),count*4)
+      .rotateZ(-Math.PI/2),0,0,0);
+    for(let i=0;i<count;i++){
+      const a=i*2*Math.PI/count,sy=Math.sin(a),cz=Math.cos(a);
+      box('steel',x+.002,x+w-.002,sy*pitch*.584,cz*pitch*.584,.026,pitch*.66).rotation.x=-a;
+      tube('steel',x-.003,x+w+.003,sy*pitch,cz*pitch,r-pitch,r-pitch,12);
+      tube('trim',x+w,x+w+.006,sy*pitch,cz*pitch,.034,.032,10);
+      tube('trim',x+w-.003,x+w+.004,sy*.047,cz*.047,.007,.007,6);
+    }
+  }
   // Hollow muzzle with a rifling shadow set back from the bright crown.
   function muzzle(a:number,b:number,y:number,z:number,r:number,bore:number){
     if(far) {
@@ -249,12 +300,21 @@ export function buildGun(kind:string, seed:number, far:boolean, chassis='', flan
     tube('steel',.197,.242,0,0,.163,.156);
     for(const side of sides){
       const y=side*.139;
-      plate('steel',.211,.547,y,0,.043,.123,.71,side*.29);
+      plate('steel',.211,.529,y*1.073,0,.042,.151,.78,side*.23);
       plate('armor',.112,.29,y,0,.074,.185,.61,side*.13);
-      tube('trim',.245,.534,y,side*.058,.009);
-      if(!far)for(let j=0;j<13;j++){
-        const x=.292+j*.018;
-        box('recess',x,x+.011,y,side*.045,.034,.039);
+      if(!far){
+        cover('armor',.231,.363,0,0,.196,side<0?Math.PI:0,1.87,.91);
+        cover('steel',.365,.443,0,0,.177,side<0?Math.PI:0,1.14,.983);
+        tube('trim',.214,.523,.113,side*.146,.011,.011,10);
+        plate('armor',.442,.522,.113,side*.14,.057,.048,.76,-.24);
+        plate('steel',.284,.336,.117,side*.142,.063,.049,.97,-.13);
+        for(let j=0;j<5;j++){
+          const x=.249+j*.021;
+          box('recess',x,x+.011,side*(.19-j*.0026),0,.011,.089);
+        }
+        tube('steel',.253,.476,-.071,side*.143,.024,.018);
+        tube('trim',.472,.497,-.071,side*.143,.015,.014,8);
+        plate('steel',.247,.281,-.083,side*.133,.09,.057,.91,-.16);
       }
     }
     rotorDrive(.046);
@@ -263,10 +323,7 @@ export function buildGun(kind:string, seed:number, far:boolean, chassis='', flan
     recoil.add(spindle);
     parent=spindle;
     tube('steel',.214,.975,0,0,.035);
-    for(const x of [.269,.546,.941]){
-      tube('steel',x,x+.024,0,0,.125);
-      if(!far)tube('trim',x,x+.004,0,0,.127);
-    }
+    for(const x of [.269,.546,.941])spider(x,.024,7,.086,.125);
     for(let j=0;j<7;j++){
       const a=j*Math.PI*2/7,y=.086*Math.sin(a),z=.086*Math.cos(a);
       tube('steel',.226,.979,y,z,.029,.025,far?6:14);
@@ -580,9 +637,17 @@ export function buildGun(kind:string, seed:number, far:boolean, chassis='', flan
     recoil.add(spin);
     parent=spin;
     tube('recess',.15,.923,0,0,.047);
-    for(const x of [.182,.58,.857]){
-      tube(x===.58?'team':'steel',x,x+.059,0,0,.148);
-      if(!far)for(const offset of [0,.051])tube('trim',x+offset,x+offset+.008,0,0,.151);
+    for(const x of [.182,.58,.857])spider(x,.041,count,.103,.143);
+    if(!far){
+      parent=gun;
+      for(const side of sides){
+        cover('armor',.092,.285,0,0,.188,side*Math.PI/2,1.99,.956);
+        plate('steel',.236,.394,0,side*.169,.118,.034,.66,-.313);
+        tube('trim',.148,.356,.061,side*.157,.01,.009,8);
+        plate('armor',.179,.231,.012,side*.179,.097,.033,.954,-.33);
+        plate('steel',.325,.37,.041,side*.16,.056,.039,.899);
+      }
+      parent=spin;
     }
     for(let i=0;i<count;i++){
       const angle=i*2*Math.PI/count, y=.103*Math.sin(angle),z=.103*Math.cos(angle);
