@@ -26,7 +26,38 @@ export function artilleryDeck(h:Tooling,id:string,far:boolean){
       }
       block('steel',x,y+.022,z,.048,.006,.012,s,.24)
     }
+    if(id==='longarm'||id==='siegeplat'){
+      // Recessed recovery pins tie into the ends of the front load beam.
+      // Replaceable rub plates cover the span between the two pockets.
+      const twin=id==='siegeplat'
+      const x=twin?.469:.488,top=twin?.113:.044,z=twin?.174:.215
+      block('steel',x-.028,top-.082,z,.095,.091,.079,s,.14)
+      block('recess',x+.014,top-.066,z,.014,.054,.061,s)
+      for(const y of [top-.078,top-.012])
+        block('armor',x+.018,y,z,.061,.016,.077,s,.18)
+      disc('steel',x+.035,top-.074,z,.011,.082,far?8:16,s)
+      disc('trim',x+.035,top+.005,z,.014,.007,8,s)
+      const width=z-.05
+      block('steel',x-.033,top-.026,z*.5-.02,.073,.033,width+.009,s,.11)
+      loft('armor',[[x-.068,top-.006,top+.011,width*.46,width*.51],
+        [x-.019,top+.004,top+.021,width*.49,width*.51],
+        [x+.011,top-.03,top+.002,width*.415,width*.51]],s,.13)
+      if(!far){
+        for(const p of [.18,.82])disc('steel',x-.029,top+.016,p*width,.006,.006,6,s)
+        block('recess',x+.006,top-.057,width*.51,.009,.026,width*.74,s,.2)
+        block('steel',x+.009,top-.051,width*.51,.006,.009,width*.61,s)
+      }
+    }
     if(id==='carriage'){
+      // Two removable nose skins step down from the recessed camera strip.
+      loft('recess',[[.367,.113,.14,.071,.078],[.472,.087,.1,.051,.057]],s,.07)
+      loft('armor',[[.371,.128,.146,.067,.078],[.423,.108,.132,.063,.073],[.476,.094,.105,.046,.057]],s,.14)
+      if(!far){
+        block('steel',.382,.141,.107,.017,.009,.032,s,.2)
+        disc('steel',.456,.107,.031,.007,.008,6,s)
+        block('recess',.361,.131,.06,.007,.013,.086,s)
+        block('glass',.365,.134,.06,.003,.007,.068,s)
+      }
       // Split ammunition lockers, one behind each spring tower. The short
       // armored trunk feeds the underside of the turntable.
       loft('steel',[[-.384,.116,.183,.033,.202],[-.32,.106,.202,.063,.215],[-.19,.081,.197,.069,.222],[-.112,.079,.149,.045,.184]],s)
