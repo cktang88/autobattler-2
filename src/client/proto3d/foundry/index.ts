@@ -1,3 +1,4 @@
+import { citadelSeats, monarchSeats } from './redoubt.ts';
 import { turretBeds } from './armor.ts';
 import { artilleryWalker } from './jack.ts';
 import { aviationGear, flightStation } from './aviation.ts';
@@ -125,8 +126,9 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
     const start=tris,i=number++;
     if(i===0)leader=index;
     const train=ch.id==='centipede';
-    const main=train||i===0||i===1&&twin;
-    const paired=train?false:main?twin:auxiliary===2&&arms.at(-1)?.id===arms.at(-2)?.id;
+    const corner=ch.id==='citadel'?citadelSeats[i]:ch.id==='colossus'?monarchSeats[i]:undefined;
+    const main=train||!!corner||i===0||i===1&&twin;
+    const paired=train||corner?false:main?twin:auxiliary===2&&arms.at(-1)?.id===arms.at(-2)?.id;
     const sister=paired&&(main?i===1:i===arms.length-1);
     const type=t.shot;
     const rack=type==='rocket'||mod.requires==='air';
@@ -137,7 +139,8 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
     const compact=/stungun|tesla|storm|sonic|gravity|mortar|flamer|shotgun/.test(mod.id);
     const rackScale=!rack?1:ch.id==='carrier'?.83:!main&&ch.id==='leviathan'?.78:1;
     const store=plane?flightStation(ch.id,i,arms.length):undefined;
-    const scale=train?W*.59:Math.min(L*.84,W*beam)*rackScale*(store?store.scale:main?(frame==='scout'?.86:1):paired?.61:auxiliary===1?.63:.53);
+    const battery=ch.id==='citadel'?(i<2?.196:.157):(i<2?.314:.189);
+    const scale=corner?W*battery:train?W*.59:Math.min(L*.84,W*beam)*rackScale*(store?store.scale:main?(frame==='scout'?.86:1):paired?.61:auxiliary===1?.63:.53);
     const tool=main&&profile==='manipulator';
     const breadth=scale*(tool?.68:shoulders&&ch.id==='warlord'?.56:shoulders?.69:paired?.551:rack?.824:giant?.831:.725);
     const splitBattery=!main&&paired&&ch.id==='citadel';
@@ -147,9 +150,16 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
     const gap=mouth+(breadth/scale)*(rack?.249:.201);
     const primaryLength=ch.id==='crab'?.52:ch.id==='strider'&&rack?.39:ch.id==='siegeplat'&&long?.51:
       (gunLengths[ch.id]??1)*(rack?.477*rackScale:long?.968:compact?.528:shoulders?.661:type==='tracer'?.643:.761);
-    const length=train?W*(mod.id==='mortar'?.74:rack?.53:.69):tool?breadth:store?L*store.length:main?L*primaryLength:scale*(rack?.822:long?1.31:1.111);
+    const length=corner?scale*(rack?.87:long?1.72:1.33):train?W*(mod.id==='mortar'?.74:rack?.53:.69):tool?breadth:store?L*store.length:main?L*primaryLength:scale*(rack?.822:long?1.31:1.111);
     t.r=scale*.3;
-    if(train){
+    if(corner){
+      // Separate corner towers have no common turntable. Preserve each gun's
+      // own pitch and recoil when the opposite station traverses.
+      const [x,y,z]=corner;
+      yaw.position.set(x*L,y*H-.09*scale,z*W);
+      bake('bearing'+index,station(profile,gap*2,false,far,0,mod.id,mod.category,axis,giant,0,false,ch.id),yaw,scale,scale,scale);
+      pitch.position.set(.082*scale,axis*scale,0);
+    }else if(train){
       // A car keeps its own azimuth, even if another socket has the same gun.
       yaw.position.set(offsets[sockets[index]].x,.256*H-.09*scale,0);
       bake('bearing'+index,station(profile,gap*2,false,far,0,mod.id,mod.category,axis,giant,0,false,ch.id),yaw,scale,scale,scale);
@@ -163,7 +173,7 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
         turrets[t.host].yaw.add(yaw);
       }else{
         if(main){
-          const bed=ch.id==='crab'&&paired?[.5,.14]:turretBeds[ch.id];
+          const bed=ch.id==='crab'?[.5,.14]:turretBeds[ch.id];
           const deckX=ch.id==='carrier'?-.29:ch.id==='carriage'?.18:undefined;
           yaw.position.y=(bed?.[1]??(tool&&ch.id==='mantis'?-.119:.257))*H-(profile==='torso'?.103:tool?.058:.09)*scale;
           yaw.position.x=(bed?.[0]??deckX??(artillery?-.062:long?-.035:rack?-.061:0))*L;

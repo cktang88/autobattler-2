@@ -1,3 +1,4 @@
+import { redoubt, monarchSeats } from './redoubt.ts'
 import {train} from './train.ts'
 import type { Tooling } from './platforms.ts'
 import type { Frame, Point, Surface } from './hulls.ts'
@@ -98,13 +99,13 @@ export function armor(h: Tooling, id: string, far: boolean) {
     }
     const deck=y+tiers*step
     const cab=l-(tiers-1)*.026
-    if(id!=='citadel'){
+    {
       block('steel',x,deck,0,cab,.027,.172,1,.25)
       block('glass',x,deck+.024,0,cab*.9,.024,.14)
       block('armor',x,deck+.048,0,cab*1.17,.012,.184,1,.29)
     }
     for(const s of sides){
-      if(id!=='citadel')mast(x-cab*.32,deck+.058,.057,s)
+      mast(x-cab*.32,deck+.058,.057,s)
       if(!far)for(let i=0;i<tiers;i++){
         const edge=r-i*.055
         for(const m of [-1,1])block('light',x+cab*.37*m,y+step*(i+1)-.014,edge*.947,.023,.008,.004,s)
@@ -169,19 +170,30 @@ export function armor(h: Tooling, id: string, far: boolean) {
       if(!far)block('brass',-.418,.344,.085*i,.116,.005,.009)
     }
   } else if(id==='colossus'){
-    glacis([[-.476,.029,.179,.307],[-.212,.023,.219,.378],[.26,.009,.186,.388],[.433,.013,.131,.303],[.555,-.024,.052,.072]])
-    loft('armor',[[.22,.145,.205,.135],[.444,.072,.153,.111],[.578,-.026,.051,.068]])
-    bridge(-.263,.166,.219,.365,3,.082)
+    glacis([[-.476,.029,.179,.307],[-.212,.023,.219,.378],[.26,.009,.186,.388],[.433,.013,.131,.303],[.599,-.024,.052,.072]])
+    loft('armor',[[-.11,.188,.329,.221],[.074,.141,.358,.177],[.319,.087,.271,.145],[.616,-.026,.051,.082]])
+    bridge(-.242,.199,.19,.256,3,.094)
     for(const s of sides){
-      loft('armor',[[-.498,.069,.14,.081,.411],[-.367,.047,.213,.128,.422],[.289,.04,.197,.123,.417],[.456,.034,.083,.078,.416]],s)
-      guards(s,-.456,.37,.544,.164,7)
-      lamp(.456,.062,.424,s)
-      grille(-.275,.212,.419,.167,.119,s)
-      loft('armor',[[-.412,.132,.203,.074,.35],[-.31,.139,.371,.064,.226],[-.241,.181,.379,.045,.224],[-.084,.164,.21,.074,.358]],s)
-      mast(-.163,.213,.424,s)
-      insignia(-.279,.111,.563,s,.88)
-      loft('team',[[.286,.184,.201,.034,.421],[.434,.085,.106,.025,.417]],s)
+      loft('armor',[[-.498,.069,.17,.081,.411],[-.367,.047,.294,.128,.422],[.21,.04,.266,.123,.383],[.456,.034,.083,.078,.368]],s)
+      loft('steel',[[-.044,.052,.186,.102,.266],[.084,.078,.209,.124,.215],[.246,.122,.23,.142,.201],[.469,.01,.113,.1,.173]],s)
+      guards(s,-.456,.324,.523,.188,7)
+      for(let j=0;j<7;j++){
+        const x=j*.114-.426
+        loft('armor',[[x-.023,.024,.16,.042,.506],[x,.009,.208,.058,.5],[x+.063,.009,.209,.058,.5],[x+.087,.034,.165,.04,.495]],s)
+        if(!far)block('steel',x+.031,.186,.519,.057,.029,.047,s,.12)
+      }
+      lamp(.418,.092,.321,s)
+      grille(-.37,.295,.29,.083,.069,s)
+      mast(-.208,.319,.191,s)
+      loft('team',[[.284,.17,.198,.026,.353],[.431,.079,.11,.024,.35]],s)
+      if(!far)for(let j=0;j<3;j++)block('steel',.105+j*.061,.342-j*.021,.114,.046,.009,.012,s)
     }
+    for(const [x,y,z] of monarchSeats){
+      const r=x>0?.124:.081
+      disc('steel',x,y-.116,z,r,.096,n)
+      disc('armor',x,y-.02,z,r*.97,.02,n)
+    }
+    return
   } else if(id==='centipede'){
     train(h,far)
     return
@@ -315,31 +327,7 @@ export function armor(h: Tooling, id: string, far: boolean) {
       guards(s,-.496,-.311,.476,.128,2)
     }
   } else if(id==='citadel'){
-    bridge(0,.028,.451,.436,4,.086)
-    loft('armor',[[.28,.024,.238,.134],[.417,-.012,.159,.138],[.508,-.034,.096,.101]])
-    block('recess',.508,-.02,0,.009,.111,.133)
-    if(!far)for(let i=-3;i<=3;i++)block('steel',.515,.001,.017*i,.007,.083,.012)
-    for(const s of sides){
-      guards(s,-.242,.242,.48,.124,4)
-      for(const x of [-.346,.346]){
-        // Sloping corner redoubts and protected observation cupolas.
-        const stages=[[.012,.155],[.123,.141],[.29,.089],[.309,.091],[.322,.078],[.357,.067]]
-        for(let i=1;i<stages.length;i++){
-          const [b,r]=stages[i-1], [t,q]=stages[i]
-          const row=(y:number,R:number):Point[]=>Array.from({length:8},(_,j)=>{
-            const a=(j+.5)*Math.PI/4
-            return [x+R*Math.sin(a),y,.432+R*Math.cos(a)]
-          })
-          shell(i===4?'glass':'armor',[row(b,r),row(t,q)],s)
-        }
-        disc('steel',x,.356,.432,.052,.016,12,s)
-        disc('armor',x,.372,.432,.041,.019,12,s)
-        if(x<0)mast(x,.391,.432,s)
-        else lamp(.485,.079,.423,s)
-        block('team',x,.064,.565,.083,.048,.013,s)
-      }
-      grille(.39,.108,.19,.089,.086,s)
-    }
+    return redoubt(h,far)
   }
   const [x,y]=turretBeds[id]
   disc('steel',x,y-.127,0,.181,.089,n)
