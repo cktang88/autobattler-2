@@ -30,15 +30,15 @@ export function aviationGear(id:string,far:boolean,beam:number){
       const ring=(mat:Surface,section:number[][],angle=0,length=2*Math.PI)=>{
         part(root,new T.LatheGeometry(section.map(([u,v])=>new T.Vector2(u*r,v*r)),Math.ceil(length*(far?4:9)),angle,length),mat,x,h,z)
       }
-      ring('armor',[[1,-.28],[1.18,-.26],[1.27,-.01],[1.15,.27],[1,.27],[1,-.28]])
+      ring('armor',[[1,-.28],[1.09,-.26],[1.126,-.01],[1.104,.27],[1,.27],[1,-.28]])
       ring('recess',[[.992,.24],[.992,-.21]])
       ring('trim',[[1.04,.28],[1,.28],[1,.25]])
-      ring('team',[[1.28,-.01],[1.16,.28],[1.05,.28]],Math.PI/2-Math.sign(z)*.6-.19,.38)
+      ring('team',[[1.13,-.01],[1.11,.28],[1.05,.28]],Math.PI/2-Math.sign(z)*.6-.19,.38)
       for(let i=0;i<4;i++){
         const a=i*Math.PI/2
         part(root,cube,'steel',x+.5*r*Math.cos(a),h-.15*r,z+.5*r*Math.sin(a),r,.01,.018).rotation.y=-a
       }
-      if(!far)for(let i=0;i<12;i++)ring('steel',[[1.28,-.01],[1.156,.269],[1.055,.277]],i*Math.PI/6,.036)
+      if(!far)for(let i=0;i<12;i++)ring('steel',[[1.13,-.01],[1.11,.269],[1.055,.277]],i*Math.PI/6,.036)
     }else{
       part(root,barrel,'steel',x,(h+.155)/2,z,.025,h-.155,.025)
       part(root,barrel,'trim',x,h-.035,z,.031,.011,.031)
@@ -50,32 +50,36 @@ export function aviationGear(id:string,far:boolean,beam:number){
     part(spindle,barrel,'steel',0,0,0,bearing,.035,bearing)
     part(spindle,barrel,'trim',0,.02,0,bearing*.69,.01,bearing*.69)
     part(spindle,barrel,'armor',0,.028,0,bearing*.56,.011,bearing*.56)
+    // The root cuff carries a tapered, swept blade. The profile lies in
+    // the rotor plane, then pitches around the spar to expose its chord.
+    const chord=r*(duct?.234:.078)
+    const profile=new T.Shape()
+    profile.moveTo(.17*r,-chord*.23)
+    profile.lineTo(.32*r,-chord*.55)
+    profile.lineTo(.81*r,-chord*.44)
+    profile.lineTo(.975*r,-chord*.09)
+    profile.lineTo(.975*r,chord*.48)
+    profile.lineTo(.32*r,chord*.36)
+    profile.lineTo(.17*r,chord*.23)
+    profile.closePath()
+    const blade=new T.ExtrudeGeometry(profile,{depth:.004,bevelEnabled:false}).rotateX(Math.PI/2+.2)
     for(let k=0;k<blades;k++){
       const p=new T.Group()
       p.rotation.y=k*2*Math.PI/blades
       spindle.add(p)
-      const chord=r*(duct?.156:.068)
-      part(p,cube,'steel',.19*r,0,0,.22*r,.012,chord*.48)
-      part(p,cube,'recess',.601*r,0,0,.712*r,.007,chord).rotation.x=.13
-      part(p,cube,duct?'steel':'team',.958*r,0,0,.061*r,.007,chord).rotation.x=.13
+      part(p,cube,'steel',.16*r,0,0,.21*r,.012,chord*.46)
+      part(p,blade,'steel',0,0,0)
+      if(!duct)part(p,cube,'team',.96*r,-.003,.16*chord,.024*r,.006,chord*.6).rotation.x=.2
       if(!far)part(p,barrel,'trim',.224*r,.008,0,.009,.007,.009)
     }
   }
-  if(id==='drone') for(const s of [-1,1])lift(.01,s*.289,.132,.171,4,true)
-  else if(id==='bomberhull')for(const s of [-1,1])for(const x of [-.183,.097])lift(x,s*.267,.182,.133,8,true)
+  if(id==='drone') for(const s of [-1,1])lift(.012,s*.31,.15,.172,5,true)
+  else if(id==='bomberhull')for(const s of [-1,1])for(const x of [-.221,.192])lift(x,s*.314,.162,.161,7,true)
   else if(id==='gunship'){
-    lift(.025,0,.359,.652,4)
-    lift(.025,0,.449,.652,4)
-    const x=-.437/beam
-    part(root,new T.TorusGeometry(.099,.015,far?5:10,far?20:40),'armor',x,.22,0)
-    part(root,barrel,'steel',x,.22,0,.028,.054,.028).rotation.x=Math.PI/2
-    for(let j=0;j<3;j++)part(root,cube,'steel',x,.22,0,.191,.015,.015).rotation.z=j*Math.PI/3
-  }else if(id==='heavyheli')for(const s of [-1,1])lift(.069,s*.271,.269,.209,4)
-  else{
-    // Underbody service spine and retracting arrestor plate.
-    part(root,cube,'steel',-.081/beam,.068,0,.156/beam,.032,.054)
-    part(root,cube,'recess',-.111/beam,.05,0,.076/beam,.009,.031)
-  }
+    // Coaxial mast replaces the exposed tail fan.
+    lift(.025,0,.313,.622,3)
+    lift(.025,0,.38,.622,3)
+  }else if(id==='heavyheli')for(const s of [-1,1])lift(.069,s*.334,.295,.277,4)
   return root
 }
 
@@ -93,12 +97,12 @@ export function airframe(id:string,far:boolean,weapons:number,{loft,shell,disc,b
     }
     for(let i=1;i<rows.length;i++){
       const path=[rows[i-1],rows[i]],mark=stripe&&i===rows.length-2
-      if(far)panel(mark?'team':finish,path,0,1)
+      if(far)panel(finish,path,0,1)
       else{
         panel('steel',path,0,.16)
         panel('recess',path,.16,.174)
-        panel(mark?'team':finish,path,.174,.83)
-        panel(mark?'team':'steel',path,.83,1)
+        panel(finish,path,.174,.89)
+        panel(mark?'team':'steel',path,.89,1)
       }
     }
   }
@@ -141,36 +145,61 @@ export function airframe(id:string,far:boolean,weapons:number,{loft,shell,disc,b
     }
   }
   const pair=(f:(s:number)=>void)=>{f(-1);f(1)}
+  function cassette(x:number,y:number,z:number,r:number,s:number){
+    loft('steel',[[x-.17,y-r*.63,y+r*.63,.64*r,z],[x-.102,y-r,y+r,r,z],[x,y-r,y+r,r,z]],s,.32)
+    disc('recess',x-.001,y,z,r*.92,.004,16,s,true)
+    if(!far)for(let i=0;i<7;i++){
+      const a=i*Math.PI/3,u=y+(i?r*.59*Math.cos(a):0),v=z+(i?r*.59*Math.sin(a):0)
+      disc('steel',x,u,v,r*.246,.01,10,s,true)
+      disc('recess',x+.008,u,v,r*.17,.004,10,s,true)
+    }
+  }
   switch(id){
     case 'drone':
-      loft('armor',[[-.338,.104,.153,.046],[-.22,.057,.2,.101],[.06,.034,.226,.124],[.213,.082,.222,.096],[.309,.108,.181,.069]])
-      loft('steel',[[-.273,.157,.199,.019],[-.083,.187,.249,.043],[.199,.194,.239,.054],[.251,.203,.212,.037]])
-      grille(.043,.247,0,.116,.046,1)
-      disc('steel',.246,.133,0,.057,.107,18,1,true)
-      disc('recess',.352,.133,0,.051,.008,18,1,true)
-      disc('glass',.357,.133,0,.033,.012,18,1,true)
-      disc('trim',.368,.133,0,.021,.004,18,1,true)
-      disc('glass',.371,.133,0,.017,.005,18,1,true)
-      disc('light',.376,.141,-.003,.005,.002,10,1,true)
+      loft('armor',[[-.341,.118,.148,.033],[-.239,.079,.191,.072],[-.102,.042,.23,.106],[.071,.024,.256,.121],[.178,.042,.232,.098],[.256,.098,.189,.074],[.283,.138,.164,.054]],1,.43)
+      loft('steel',[[-.315,.133,.158,.033],[-.185,.164,.22,.049],[.01,.223,.265,.061],[.168,.209,.246,.054],[.283,.161,.173,.053]])
+      grille(-.104,.24,0,.069,.048,1)
+      disc('steel',.229,.094,0,.065,.078,22,1,true)
+      disc('recess',.307,.094,0,.053,.009,24,1,true)
+      disc('glass',.315,.1,0,.033,.012,22,1,true)
+      disc('trim',.327,.1,0,.021,.004,18,1,true)
+      disc('glass',.33,.1,0,.017,.005,18,1,true)
+      disc('light',.335,.109,-.003,.005,.002,10,1,true)
       pair(s=>{
-        loft('armor',[[.137,.071,.125,.027,.063],[.294,.035,.143,.046,.093],[.369,.038,.113,.034,.084],[.486,.029,.048,.006,.046]],s)
-        loft('steel',[[-.46,.125,.132,.004,.077],[-.246,.077,.171,.026,.064],[-.149,.091,.198,.033,.074]],s)
-        block('light',.329,.108,.069,.009,.01,.009,s)
+        for(const d of [-1,1]){
+          // Two independent load paths around the fan opening.
+          foil([[.063,d*.115-.064,d*.115+.064,.145,.058],[.12,d*.119-.034,d*.119+.034,.153,.042],[.203,d*.139-.027,d*.139+.027,.177,.033]],s,false,'steel')
+          loft('steel',[[d*.13-.036,.036,.13,.021,.079],[d*.13,-.043,.052,.016,.133],[d*.13+.028,-.095,-.038,.013,.171]],s)
+          disc('trim',d*.13,.021,.128,.013,.018,12,s)
+        }
+        loft('steel',[[-.223,-.078,-.067,.007,.17],[-.152,-.102,-.083,.013,.17],[.174,-.102,-.083,.013,.17],[.232,-.073,-.062,.005,.17]],s)
+        foil([[.029,-.326,-.173,.146,.028],[.074,-.382,-.266,.156,.019],[.164,-.446,-.365,.257,.01]],s)
+        vane(.079,-.367,.15,.126,.126,.085,.085,s)
+        block('light',.191,.187,.089,.017,.008,.006,s)
       })
       break
     case 'gunship':
-      loft('armor',[[-.398,.161,.216,.03],[-.194,.063,.243,.085],[-.04,.004,.278,.137],[.206,.029,.222,.091],[.413,.024,.137,.056],[.496,.039,.091,.024]])
-      loft('steel',[[.031,.19,.269,.072],[.159,.16,.249,.079],[.259,.119,.163,.069]])
-      canopy(.089,.181,0,.198,.099,.072)
-      canopy(.267,.187,0,.12,.093,.057)
-      disc('steel',.026,.239,0,.067,.071,18)
-      vane(0,-.385,.17,.111,.284,.119,0,1)
-      disc('glass',.434,.033,0,.029,.038,14,1,true)
+      loft('armor',[[-.183,.094,.212,.066],[-.074,.027,.278,.117],[.078,-.004,.243,.133],[.248,.016,.204,.106],[.392,.039,.14,.077],[.489,.062,.097,.023]],1,.39)
+      loft('steel',[[-.11,.22,.272,.062],[.026,.232,.31,.083],[.159,.17,.255,.079],[.29,.112,.182,.069]])
+      canopy(.069,.184,.027,.234,.102,.071)
+      canopy(.24,.209,-.014,.139,.089,.067)
+      disc('steel',.025,.262,0,.069,.063,24)
+      disc('armor',.025,.32,0,.052,.021,20)
+      disc('glass',.432,.036,0,.031,.042,16,1,true)
       pair(s=>{
-        foil([[.051,-.119,.149,.143,.048],[.284,-.136,.066,.129,.03],[.386,-.146,.016,.11,.02],[.451,-.144,-.019,.089,.018]],s)
-        loft('steel',[[-.217,.15,.228,.048,.092],[-.126,.134,.28,.087,.133],[.007,.147,.27,.074,.147]],s)
-        block('recess',.007,.163,.145,.008,.067,.084,s,.31)
-        if(!far)grille(-.073,.277,.131,.091,.066,s)
+        foil([[.064,-.119,.161,.166,.055],[.191,-.116,.131,.171,.034],[.308,-.107,.051,.148,.023],[.391,-.098,.019,.104,.015]],s)
+        loft('steel',[[-.49,.156,.179,.014,.193],[-.34,.139,.183,.019,.179],[-.161,.094,.216,.046,.158],[-.087,.093,.201,.056,.142]],s)
+        loft('armor',[[-.209,.13,.205,.031,.154],[-.119,.113,.267,.06,.151],[-.019,.119,.275,.066,.144],[.081,.141,.217,.043,.121]],s)
+        vane(.189,-.488,.155,.111,.128,.018,-.073,s)
+        vane(.187,-.483,.177,.092,-.072,.011,.042,s)
+        jet(-.239,.163,.151,.032,s)
+        if(!far){
+          grille(-.071,.271,.143,.076,.056,s)
+          block('recess',.079,.151,.123,.008,.051,.061,s,.33)
+          loft('steel',[[-.08,-.022,.08,.018,.079],[-.029,-.103,-.039,.012,.148],[.012,-.105,-.089,.014,.153]],s)
+          loft('steel',[[.21,-.098,-.081,.014,.108],[.27,-.072,.066,.016,.073]],s)
+        }
+        cassette(.089,.093,.283,.052,s)
       })
       break
     case 'deltawing':
