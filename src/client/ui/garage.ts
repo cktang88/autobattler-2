@@ -16,7 +16,7 @@ import { DECK_SIZE } from '../../shared/match.ts';
 import { frameDrive, frameGuns, frameSlotError, frameErrors, weaponGauge, refitFrame } from '../../shared/frames.ts';
 import { weaponCount, weaponFitError } from '../../shared/stats.ts';
 import { meleeSlots } from '../../shared/mountgeo.ts';
-import { CATEGORIES, CHASSIS, CHASSIS_BY_ID, DOMAINS, chassisDomain, MOBILITY_BY_ID, MODULES, MODULE_BY_ID, ROLES, fitsMount, MOUNT_RANK, MOUNT_LETTER, MOUNT_NAME, moduleRoles, weaponCap, requiresMatchingWeapons, allowsWeaponPairs } from '../../shared/parts.ts';
+import { CATEGORIES, CHASSIS, CHASSIS_BY_ID, DOMAINS, chassisDomain, MOBILITY_BY_ID, MODULES, MODULE_BY_ID, ROLES, fitsMount, MOUNT_RANK, MOUNT_LETTER, MOUNT_NAME, moduleTier, moduleRoles, weaponCap, requiresMatchingWeapons, allowsWeaponPairs } from '../../shared/parts.ts';
 import * as kit from './kit.ts';
 import { AIR_ROLE_INFO, MAX_LOAD, standoffOrbit, PARTS_WEIGHT, POWER_K, PRICE_DIV, TEAM_VALUE, accuracyRating, airRole, computeStats, defaultOrders, fmtUnitPrice, loadSpeedFactor, loadTurnFactor, weaponDps } from '../../shared/stats.ts';
 import type { ChassisDef, Design, Domain, ModuleDef, MountClass, UnitStats } from '../../shared/types.ts';
@@ -41,7 +41,20 @@ type Geom = Omit<PreviewGeom, 'mounts'> & { mounts: { x: number; y: number; r: n
 
 const RANK: Record<MountClass, number> = MOUNT_RANK;
 const ML = MOUNT_LETTER;
-const sizeTip = (c: MountClass) => `Size ${ML[c]} (${MOUNT_NAME[c].toLowerCase()}). Sockets run S, M, L (giant-class) and XL (titan-class) and take parts of their size or smaller.`;
+const sizeTip = (c: MountClass) => `Equipment size ${ML[c]} (${MOUNT_NAME[c].toLowerCase()}). Fits armor and utilities of this size or smaller.`;
+const partCode = (m: ModuleDef) => m.kind === 'weapon' ? 'W'+moduleTier(m) : ML[m.mount];
+function partChip(m: ModuleDef, mini = false) {
+  const tip = m.kind === 'weapon' ? weaponGauge(m)+' weapon · frame-specific fit' : sizeTip(m.mount);
+  return h('span.g-chip', { class: `c${m.mount}${mini ? ' mini' : ''}${m.kind === 'weapon' ? ' gun' : ''}`, title: tip }, partCode(m));
+}
+function stationCode(c: ChassisDef, i: number, cur?: ModuleDef) {
+  return !frameGuns(c.id,i).length ? ML[c.mounts[i]] : cur ? partCode(cur) : 'W';
+}
+function stationChip(c: ChassisDef, i: number, cur?: ModuleDef) {
+  const guns = frameGuns(c.id,i);
+  const title = guns.length ? guns.map(id => MODULE_BY_ID.get(id)!.name).join(' · ') : sizeTip(c.mounts[i]);
+  return h('span.g-chip', { class: `c${c.mounts[i]}${guns.length ? ' gun' : ''}`, title }, stationCode(c, i, cur));
+}
 const NAME_MAX = 24;
 /** Weight bar spans 0..BAR_MAX load. */
 const BAR_MAX = 1.8;
@@ -745,8 +758,8 @@ export const garageScreen: ScreenFn<{ name: 'garage' }> = (app) => {
     const cap = stationCap(c);
     if (cap === 1) return 'One weapon';
     if (requiresMatchingWeapons(c)) return 'Single or matched pair';
-    if (allowsWeaponPairs(c)) return 'Up to three weapons of any type. Four require two matched pairs or four identical weapons.';
-    return `Up to ${cap} weapons of any type`;
+    if (allowsWeaponPairs(c)) return 'Four weapons require two matched pairs or four identical weapons.';
+    return `Up to ${cap} weapons in dedicated stations`;
   }
 
   function weaponSummary(c: ChassisDef): string {
@@ -957,7 +970,7 @@ export const garageScreen: ScreenFn<{ name: 'garage' }> = (app) => {
     try { if (!drag.origin.hasPointerCapture(drag.pid)) drag.origin.setPointerCapture(drag.pid); } catch { /* ignore */ }
     const mod = MODULE_BY_ID.get(drag.src.mod)!;
     drag.ghost = h('div.g-ghost', { style: { '--cat': moduleCategoryColor(mod.id) } },
-      partIcon('module', mod.id, 52, true), h('span', null, mod.name), h('span.g-chip', { class: `c${mod.mount}` }, ML[mod.mount]));
+      partIcon('module', mod.id, 52, true), h('span', null, mod.name), partChip(mod));
     document.body.append(drag.ghost);
     el.classList.add('dragging');
     if (drag.src.from !== null) el.classList.add('drag-out');
@@ -1490,12 +1503,12 @@ export const garageScreen: ScreenFn<{ name: 'garage' }> = (app) => {
       },
       h('button.g-lslot-main', {
         type: 'button', 'data-fk': `slot-${i}`, 'aria-pressed': String(activeSlot === i),
-        title: cur ? `${cur.name} — drag to another socket to swap, or off the robot to remove` : `Empty size ${ML[cls]} socket — drag a part here or click to choose`,
+        title: cur ? `${cur.name} — drag to another socket to swap, or off the robot to remove` : `Empty ${bayName(c,i)} — click to choose a compatible part`,
         // the 2nd click of a double-click must not toggle the socket straight back off
         onclick: (e: MouseEvent) => { if (!suppressClick && e.detail < 2) focusSlot(i); },
       },
       h('span.g-sockno', null, String(i + 1)),
-      h('span.g-chip', { class: `c${cls}`, title: sizeTip(cls) }, ML[cls]),
+      stationChip(c, i, cur),
       cur ? partIcon('module', cur.id, 30, true) : h('span.g-lslot-empty', null, icon('plus')),
       h('span.g-lslot-name', null, h('small.g-bay-role', null, bayName(c, i)), cur ? cur.name : utilOnly ? 'Fit system' : 'Fit weapon'),
       isEdge(i) ? h('span.g-lslot-edge', { title: 'Edge mount: fits melee weapons' }, '\u2694 edge') : null,
@@ -1516,13 +1529,13 @@ export const garageScreen: ScreenFn<{ name: 'garage' }> = (app) => {
         type: 'button', 'data-sock': String(i), tabindex: '-1',
         class: [cur ? 'full' : 'empty', !cur && utilityOnly(i) ? 'utilonly' : '', `c${cls}`, activeSlot === i ? 'active' : '', isEdge(i) ? 'edge' : ''].join(' '),
         style: cur ? { '--cat': moduleCategoryColor(cur.id) } : null,
-        title: `${bayName(c, i)} ${i + 1} · ${ML[cls]} · ${cur?.name ?? 'Empty'}` + (isEdge(i) ? ' · Melee compatible' : ''),
-        'aria-label': `${bayName(c, i)} ${i + 1}, ${cur?.name ?? 'Empty'}, size ${ML[cls]}`,
+        title: `${bayName(c, i)} ${i + 1} · ${stationCode(c,i,cur)} · ${cur?.name ?? 'Empty'}` + (isEdge(i) ? ' · Melee compatible' : ''),
+        'aria-label': `${bayName(c, i)} ${i + 1}, ${cur?.name ?? 'Empty'}, station ${stationCode(c,i,cur)}`,
         // the 2nd click of a double-click must not toggle the socket straight back off
         onclick: (e: MouseEvent) => { if (!suppressClick && e.detail < 2) focusSlot(i); },
       },
       h('span.g-sock-ring'),
-      h('span.g-sock-tag', null, h('b', null, String(i + 1)), ML[cls]),
+      h('span.g-sock-tag', null, h('b', null, String(i + 1)), stationCode(c,i,cur)),
       cur ? null : h('span.g-sock-plus', null, '+'),
       isEdge(i) ? h('span.g-sock-edge', { 'aria-hidden': 'true' }, '\u2694') : null,
       );
@@ -1557,7 +1570,7 @@ export const garageScreen: ScreenFn<{ name: 'garage' }> = (app) => {
     const ms = geom.mounts;
     ms.forEach((m, i) => {
       const n = kids[i] as HTMLElement;
-      let r = Math.max(15, Math.min(48, m.r * 1.1));
+      let r = Math.max(15, Math.min(stage3d ? 24 : 48, m.r * 1.1));
       // crowded hulls (small stage, many sockets): never let a ring cover its neighbour's centre. A socket the hull
       // hides from this angle (drawn dimmer) never shrinks a visible one: a deck module that merely lines up behind
       // the main gun used to squeeze the gun's ring to the minimum
@@ -1632,9 +1645,9 @@ export const garageScreen: ScreenFn<{ name: 'garage' }> = (app) => {
     let title: (Node | string)[], extra: HTMLElement[] = [], body: HTMLElement[];
     if (picker.kind === 'hull') { title = ['Choose a frame']; body = renderHullTab(true); }
     else {
-      const p = picker, cls = chassis().mounts[p.slot];
+      const p = picker;
       const cur = draft.mounts[p.slot] ? MODULE_BY_ID.get(draft.mounts[p.slot]!) : undefined;
-      title = [bayName(chassis(), p.slot), ' ', String(p.slot + 1), ' ', h('span.g-chip', { class: `c${cls}`, title: sizeTip(cls) }, ML[cls])];
+      title = [bayName(chassis(), p.slot), ' ', String(p.slot + 1), ' ', stationChip(chassis(), p.slot, cur)];
       extra = [
         h('div.g-picker-cur', null,
           cur ? partIcon('module', cur.id, 30, true) : null,
@@ -1690,7 +1703,7 @@ export const garageScreen: ScreenFn<{ name: 'garage' }> = (app) => {
       type: 'button', class: [o.cls, o.trait ? 'trait' : ''].join(' ').trim() || null, 'data-fk': o.fk, title: o.title ?? null, style: o.cat ? { '--cat': o.cat } : null,
       onclick: () => { if (!suppressClick) o.onclick(); }, ondblclick: o.ondblclick ?? null, onkeydown: o.onkeydown ?? null,
     },
-    h('span.g-ptile-well', null, partIcon(o.kind, o.id, 50, o.kind === 'module'), o.chip ? h('span.g-chip.mini', { class: `c${o.chip}`, title: sizeTip(o.chip) }, ML[o.chip]) : null),
+    h('span.g-ptile-well', null, partIcon(o.kind, o.id, 50, o.kind === 'module'), o.chip ? partChip(MODULE_BY_ID.get(o.id)!, true) : null),
     h('span.g-ptile-name', null, o.name),
     o.trait ? h('span.g-ptile-trait', null, o.trait) : null,
     h('span.g-ptile-sub', null, o.sub),
@@ -1858,7 +1871,6 @@ export const garageScreen: ScreenFn<{ name: 'garage' }> = (app) => {
       },
       onClear: () => { modQuery = ''; update(); el.querySelector<HTMLInputElement>(`[data-fk="${pk}msearch-${which}"]`)?.focus(); },
     });
-    const slotCls = activeSlot !== null ? c.mounts[activeSlot] : null;
     return [
       which === 'systems' || available.length > 6 || q || air ? h('div.g-baytools', null, search.el, which === 'weapons' ? kit.toggle({
         label: 'Hits air', on: airOnly, fk: `${pk}aironly`, className: 'g-aironly', title: 'Show only weapons that can shoot at aircraft, from every group',
@@ -1870,7 +1882,7 @@ export const garageScreen: ScreenFn<{ name: 'garage' }> = (app) => {
         onChange: (v) => { groupSel[which] = v; sfx('click'); update(); listTop(); },
       }),
       activeSlot !== null && pickSlot === null ? h('div.g-slotnote', null,
-        h('span', null, bayName(c, activeSlot), ' ', h('b', null, String(activeSlot + 1)), ' ', h('span.g-chip', { class: `c${slotCls}` }, ML[slotCls!]), ' · double-click a part to mount it'),
+        h('span', null, bayName(c, activeSlot), ' ', h('b', null, String(activeSlot + 1)), ' ', stationChip(c, activeSlot), ' · double-click a part to mount it'),
         h('button.g-rclear', { type: 'button', onclick: () => { activeSlot = null; sfx('click'); update(); } }, icon('x'), 'Done')) : null,
       ...(sections.length ? sections : [h('p.g-nomatch', null, `No ${which} match.`)]),
     ].filter(Boolean) as HTMLElement[];
@@ -1967,7 +1979,7 @@ export const garageScreen: ScreenFn<{ name: 'garage' }> = (app) => {
       h('div.g-kstats', null,
         kstat(sq > 1 ? 'Hull each' : 'Hull', String(c.hp), 'hp'),
         kstat('Armor', String(c.armor)),
-        kstat('Sockets', h('span.g-chips', null, ...c.mounts.map((m) => h('span.g-chip', { class: `c${m}`, title: sizeTip(m) }, ML[m])))),
+        kstat('Sockets', h('span.g-chips', null, ...c.mounts.map((_,i) => stationChip(c,i)))),
         kstat('Weapons', weaponSummary(c), '', 'txt')),
       h('p.g-secnote', null, `${drive.name} · ${weaponRule(c)}`),
       h('p.g-insp-desc', null, c.desc),
@@ -2019,7 +2031,7 @@ export const garageScreen: ScreenFn<{ name: 'garage' }> = (app) => {
     const lock = reqReason(m);
     const next = target !== null && draft.mounts[target] !== m.id ? (() => { const mounts = [...draft.mounts]; mounts[target] = m.id; return { ...draft, mounts }; })() : null;
     return [
-      inspHead('module', m.id, m.name, [h('span.g-plate.cat', null, catName), h('span.g-chip', { class: `c${m.mount}`, title: sizeTip(m.mount) }, ML[m.mount]), m.requires ? h('span.g-plate.warn', null, m.requires === 'air' ? 'Air only' : 'Ground only') : null,
+      inspHead('module', m.id, m.name, [h('span.g-plate.cat', null, catName), partChip(m), m.requires ? h('span.g-plate.warn', null, m.requires === 'air' ? 'Air only' : 'Ground only') : null,
         ...(m.kind === 'weapon' ? [apBadge(m), damageKindBadges(m, true)] : [])], moduleCategoryColor(m.id)),
       h('div.g-kstats', null, ...keys.slice(0, 4)),
       h('p.g-insp-desc', null, m.desc),
@@ -2174,7 +2186,7 @@ export const garageScreen: ScreenFn<{ name: 'garage' }> = (app) => {
       h('div.g-insp-sec', null,
         h('span.g-sec-l', null, 'Hardpoints'),
         h('div.g-hp-table', null, ...weapons.map(({ cls, i, m }) => h('div.g-hp-row', { style: m ? { '--cat': moduleCategoryColor(m.id) } : null },
-          h('span.g-sockno', null, String(i + 1)), h('span.g-chip', { class: `c${cls}`, title: sizeTip(cls) }, ML[cls]),
+          h('span.g-sockno', null, String(i + 1)), stationChip(chassis(), i, m ?? undefined),
           h('span.g-hp-n', null, m?.name ?? '—'),
           h('span.g-hp-s', null, m?.kind === 'weapon' ? `${fmt(weaponDps(m), 0)} dps · ${fmtMeters(m.range ?? 0)}` : m ? (moduleEffects(m)[0] ?? m.family) : 'empty')))),
       ),

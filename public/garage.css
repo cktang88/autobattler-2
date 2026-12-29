@@ -1141,3 +1141,12 @@
   .garage .g-readout .g-gauge .g-delta { position: static; align-self: flex-start; order: 1; }
   .garage .g-readout .g-gauge-s { white-space: normal; font-size: .78rem; }
 }
+
+/* Keep the drop target clickable while the selected part stays visible. */
+.garage .g-chip.gun { min-width: 22px; font-size: .82rem; }
+.garage:not(.dragging) .g-stage.is3d .g-sock.full .g-sock-ring {
+  background: transparent !important;
+  border-width: 1px !important;
+  box-shadow: 0 0 0 1px #07101ab3;
+}
+.garage .g-stage.is3d .g-sock.full.active::after { display: none; }
