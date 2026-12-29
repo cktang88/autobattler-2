@@ -339,6 +339,10 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
             t.spinV=t.idleSpin=6;
             continue;
           }
+          if(obj.name==='action'){
+            t.action=node;
+            t.travel=[0,-.09*breadth,0];
+          }
           if(obj.name==='spin'){
             t.spin=node;
             if(tool)t.spinV=t.idleSpin=6;
@@ -346,7 +350,7 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
           dst.add(node);section(obj,node);
         }
       }
-      bake(index+(dst===pitch?'receiver':dst===recoil?'slide':'rotary'),src,dst,length,breadth,breadth);
+      bake(index+(dst===pitch?'receiver':dst===recoil?'slide':dst===t.action?'action':'rotary'),src,dst,length,breadth,breadth);
     }
     section(gun,pitch);
     // Turn the complete Mantis drive, including the axle, onto its edge.
