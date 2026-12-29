@@ -247,7 +247,25 @@ export function station(system:string, width:number, paired:boolean, far:boolean
       // the bustle and rake outwards, exposing a narrow side service bay.
       skin([[-.526,.223,.308,.309,.406],[-.364,.196,.38,.442,.591],[-.253,.203,.352,.492,.647]],s,'steel');
       skin([[-.471,.311,.373,.324,.48],[-.364,.336,.411,.391,.582],[-.254,.328,.398,.431,.613]],s,'armor');
+      // The trailing face is the side seen by the player for most of
+      // an advance. Two separate return housings wrap around the rear
+      // plate with a gap between them for the gun's service umbilical.
+      skin([[-.708,.18,.276,.042,.221],[-.648,.137,.332,.029,.278],
+        [-.476,.171,.406,.045,.349]],s,'steel');
+      skin([[-.701,.26,.30,.034,.221],[-.608,.301,.37,.028,.267],
+        [-.506,.348,.42,.041,.304],[-.455,.364,.414,.061,.27]],s,'armor');
+      box('recess',-.708,.225,s*.131,.014,.081,.157);
       if(far)continue;
+      for(let j=0;j<4;j++)
+        box('steel',-.715,.195+j*.019,s*.131,.016,.009,.146).rotation.z=-.36;
+      shaft('steel',-.66,.266,s*.274,.036,.065,'z',16);
+      shaft('trim',-.66,.266,s*.304,.021,.012,'z',8);
+      for(const z of [.07,.196]){
+        box('steel',-.599,.372,s*z,.089,.021,.019).rotation.z=.54;
+        shaft('trim',-.553,.406,s*z,.009,.01,'y',6);
+      }
+      strut('steel',[-.68,.31,s*.231],[-.523,.426,s*.298],.013);
+      strut('steel',[-.523,.426,s*.298],[-.47,.391,s*.315],.013);
       skin([[-.247,.295,.373,.423,.611],[-.126,.314,.398,.398,.622],[-.087,.31,.377,.427,.608]],s,'steel');
       skin([[-.239,.341,.39,.434,.591],[-.128,.328,.407,.415,.615],[-.094,.309,.39,.428,.602]],s,'armor');
       for(const d of [-1,1]){

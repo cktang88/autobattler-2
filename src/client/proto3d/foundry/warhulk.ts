@@ -111,6 +111,20 @@ export function warhulk({loft,shell,disc,block,grille}:Tooling,far:boolean){
       [-.32,.092,.215,.164,.335],[-.227,.087,.229,.158,.313],[-.12,.142,.223,.079,.317]],s)
     loft('steel',[[-.519,.146,.312,.052,.284],[-.433,.178,.334,.116,.325],
       [-.356,.173,.261,.135,.324],[-.211,.193,.207,.109,.359]],s)
+    // Rear-facing radiator returns sit below the sloping inlets.
+    // A raised shroud and a split grille keep the tail readable in chase view.
+    loft('steel',[[-.551,.127,.28,.068,.314],[-.504,.119,.327,.094,.312],
+      [-.448,.144,.331,.113,.326]],s,.13)
+    block('recess',-.552,.164,.312,.011,.094,.123,s,.13)
+    for(const y of [.173,.205,.237])
+      block('steel',-.559,y,.312,.018,.012,.12,s,.18)
+    if(!far){
+      block('steel',-.563,.156,.312,.011,.11,.009,s)
+      for(const z of [.251,.373]){
+        block('armor',-.555,.145,z,.024,.126,.015,s,.23)
+        for(const y of [.16,.255])disc('trim',-.57,y,z,.005,.006,6,s,true)
+      }
+    }
     // All the louvers follow the same double cant. Coordinates along the
     // face run from the tall inboard corner to the low outboard corner.
     function cassette(tag:Surface,u:number,v:number,left:number,right:number,base:number,lip:number){
