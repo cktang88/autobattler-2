@@ -65,7 +65,7 @@ export function runningGear(drive: string, seed: number, far: boolean, variant =
       plate.setAttribute('position',new T.Float32BufferAttribute(p,3))
       plate.setIndex((axis===0?side:-side)>0?ix:ix.reverse())
       const flat=plate.toNonIndexed();flat.computeVertexNormals()
-      const panel=part(parent,flat,tag,m.position.x,m.position.y,m.position.z,w,v.length(),d)
+      const panel=part(parent,flat,tag,m.position.x,m.position.y,m.position.z,w,m.scale.y,d)
       panel.quaternion.copy(m.quaternion)
     }
     for(const side of [-1,1])for(const axis of [0,2]){
@@ -337,10 +337,28 @@ export function runningGear(drive: string, seed: number, far: boolean, variant =
         link(p,upper(.09,w*.14,s*w*.51),upper(.61,w*.14,s*w*.51),w*.35,w*.055,'steel')
         link(p,upper(.16,w*.16,s*w*.54),upper(.45,w*.16,s*w*.54),w*.12,w*.03,'trim')
       }
-      const toe=part(p,cube,'steel',foot[0]+w*.23,foot[1]-w*.244,foot[2],w*(light?2.09:1.92),w*.42,w*(heavy?1.75:1.44));
-      toe.rotation.z=-.052
-      part(p,cube,'rubber',foot[0]+w*.27,foot[1]-w*.5,foot[2],w*(light?2.36:2.14),w*.18,w*(heavy?1.78:1.49))
-      part(p,cube,'armor',foot[0]-w*.51,foot[1]-w*.12,foot[2],w*.48,w*.54,w*.9).rotation.z=.21
+      // A narrow rocker carries the ankle between the heel and two spread toes.
+      const [ax,ay,az]=foot;
+      part(p,cube,'steel',ax,ay-w*.22,az,w*1.14,w*.42,w*.92);
+      part(p,cube,'rubber',ax-w*.48,ay-w*.5,az,w*.82,w*.18,w*1.07);
+      gaiter(p,[ax-w*.86,ay-w*.35,az],[ax,ay-w*.11,az],w*.53,w*1.14,'armor');
+      for(const side of [-1,1]){
+        const spread=side*(heavy?.49:.39);
+        const digit=new T.Group();
+        digit.position.set(ax+w*.32,ay,az+w*spread*.69);
+        digit.rotation.y=-side*(heavy?.21:.17);
+        p.add(digit);
+        const reach=reverse?1.42:light?1.19:1.08;
+        const width=heavy?.76:.61;
+        part(digit,cube,'rubber',w*reach*.5,-w*.5,0,w*reach,w*.18,w*width);
+        gaiter(digit,[-w*.14,-w*.11,0],[w*reach,-w*.37,0],w*.55,w*width*1.12,'armor');
+        if(!far){
+          pin(digit,w*.14,-w*.19,side*w*width*.46,w*.19,w*.12,'steel');
+          pin(digit,w*.14,-w*.19,side*w*width*.53,w*.09,w*.05,'trim');
+          part(digit,cube,'steel',w*reach*.93,-w*.39,0,w*.25,w*.19,w*width*.84).rotation.z=-.24;
+          for(const f of [.5,.68])part(digit,cube,'recess',w*reach*f,w*(.16-.26*f),0,w*.052,w*.042,w*width*.56).rotation.z=-.21;
+        }
+      }
       for(const [j,v] of [hip,knee,foot].entries()){
         pin(p,v[0],v[1],v[2],w*.53,w*1.12,'recess');
         if(!far||j===1) pin(p,v[0],v[1],v[2]+s*w*.56,w*.395,w*.16,j===1?'trim':'steel');
@@ -363,7 +381,6 @@ export function runningGear(drive: string, seed: number, far: boolean, variant =
       for(const z of [-w*.36,w*.36]){
         link(p,between(.12,-w*.3,z),between(.92,-w*.56,z),w*.09,w*.09,'trim',true);
         link(p,between(.46,-w*.42,z),between(.96,-w*.56,z),w*.15,w*.15,'steel',true);
-        part(p,cube,'armor',foot[0]+w*.81,foot[1]-w*.169,foot[2]+z,w*(light?1.2:1.07),w*.36,w*(heavy?.72:.622)).rotation.z=-.22;
       }
       continue;
     }

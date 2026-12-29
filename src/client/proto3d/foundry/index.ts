@@ -69,7 +69,7 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
   const gear=runningGear(drive,seed,far,ch.id);
   const suspension=drive==='legs'?Math.min(W,L):Math.min(L,W*1.2);
   base.scale.set(L,suspension,W*(drive==='spider'?.76:1));
-  const clearance=flying?0:-new T.Box3().setFromObject(gear).min.y*suspension;
+  const clearance=flying?0:-new T.Box3().setFromObject(gear,true).min.y*suspension;
   body.position.y=base.position.y=clearance;
   root.add(body,base);
 
