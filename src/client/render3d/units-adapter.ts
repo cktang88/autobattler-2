@@ -1,5 +1,6 @@
 import { plumeNoise } from './plumeNoise.ts';
 import { CHAR_VERTEX, CHAR_EMBER, CHAR_FRAG_DECL, CHAR_COLOR, CHAR_VERT_DECL } from './wreckMetal.ts';
+import { fieldAlloy } from './fieldAlloy.ts';
 import { MechanismBatch } from './mechanism-batch.ts';
 import { distantPaint } from '../proto3d/foundry/metal.ts';
 import { rollingVertex } from '../proto3d/foundry/rolling.ts';
@@ -714,7 +715,8 @@ class Pool {
   }
 
   private liveMaterial(src: THREE.Mesh): THREE.Material {
-    return this.far && src.geometry.attributes.alloy ? distantPaint : src.material as THREE.Material;
+    if (!this.far || !src.geometry.attributes.alloy) return src.material as THREE.Material;
+    return this.minTier === Infinity ? fieldAlloy : distantPaint;
   }
 
   /** switch between the full and the far-view geometry (only once the template's low build exists) */
@@ -748,6 +750,7 @@ class Pool {
     const on = nearGround || ((this.look === 'normal' || this.look === 'wreck') && tier >= minTier);
     this.meshes.forEach((im, j) => {
       if (!im) return;
+      if (this.far && this.look === 'normal') im.material = this.liveMaterial(this.tpl.meshes[j]);
       im.castShadow = on && this.tpl.castOk[j];
       im.visible = this.shown && (!this.tpl.isBlob[j] || !on || (!this.tpl.unit.flying && (!this.far || this.tpl.unit.S>=3)));
     });
@@ -764,8 +767,8 @@ class Pool {
     // status/heat stream once, independent of wheel and gun count.
     this.tint = new THREE.InstancedBufferAttribute(new Float32Array(3 * cap), 3).setUsage(THREE.DynamicDrawUsage);
     this.tpl.meshes.forEach((src, j) => {
-      if (this.look !== 'normal' && this.tpl.isBlob[j]) { this.meshes.push(null as unknown as THREE.InstancedMesh); return; }
-      const mat = this.look === 'normal' ? this.liveMaterial(src) : this.look === 'wreck' ? wreckMat(src.material as THREE.Material) : lookMats[this.look];
+      if (this.look !== 'normal' && this.look !== 'wreck' && this.tpl.isBlob[j]) { this.meshes.push(null as unknown as THREE.InstancedMesh); return; }
+      const mat = this.look === 'normal' || this.tpl.isBlob[j] ? this.liveMaterial(src) : this.look === 'wreck' ? wreckMat(src.material as THREE.Material) : lookMats[this.look];
       const im = new THREE.InstancedMesh(this.far ? this.distantGeometry()![j] : src.geometry, mat, cap);
       if(this.look==='normal' && src.geometry.attributes.machine && this.detailOverride!==true){
         this.mechanisms ??= new MechanismBatch();
@@ -789,7 +792,8 @@ class Pool {
       // All motion is in the instance attributes. Skip local matrix recomposition.
       im.matrixAutoUpdate = false;
       im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-      im.instanceColor = this.tint;
+      // Wreck tint stores packed breach coordinates, not a decal color.
+      if (!this.tpl.isBlob[j]) im.instanceColor = this.tint;
       im.frustumCulled = false;
       im.castShadow = false; // applyShadow() below
       im.receiveShadow = !this.tpl.isBlob[j];
@@ -856,7 +860,16 @@ class Pool {
         const im = meshes[j];
         if (!im) continue;
         // Jump jets leave the ground. Don't lift a flat shadow into the air.
-        if (this.tpl.isBlob[j] && !r.flying && r.root.position.y > 0.05) _m2.makeScale(0, 0, 0);
+        if (this.tpl.isBlob[j] && this.look === 'wreck') {
+          // Ignore the wreck's pitch, roll and burial depth. A fallen
+          // chassis still occludes the ground under its surviving mass.
+          r.meshMatrix(j, _m2);
+          const e = _m2.elements, yaw = Math.atan2(-e[2], e[0]);
+          const L = Math.hypot(e[0],e[1],e[2]), W = Math.hypot(e[8],e[9],e[10]);
+          _m2.makeRotationY(yaw);
+          e[0] *= L; e[2] *= L; e[8] *= W; e[10] *= W;
+          _m2.setPosition(r.root.position.x,.012,r.root.position.z);
+        } else if (this.tpl.isBlob[j] && !r.flying && r.root.position.y > 0.05) _m2.makeScale(0, 0, 0);
         else r.meshMatrix(j, _m2);
         _m2.toArray(im.instanceMatrix.array as unknown as number[], i * 16);
       }
