@@ -2,6 +2,7 @@
 // weapons supported at each bearing. All remaining sockets are equipment
 // bays. Null reserves a bay between two bearings (e.g. the bomber spine).
 import { CHASSIS_BY_ID, MOBILITY_BY_ID, MODULE_BY_ID, moduleTier, MOUNT_RANK } from './parts.ts';
+import { hullRole } from './hullRoles.ts';
 import { slotError, validateDesign, weaponFitError } from './stats.ts';
 import type { ChassisDef, Design, ModuleDef } from './types.ts';
 
@@ -63,6 +64,12 @@ export function frameSlotError(c:ChassisDef,i:number,mod:ModuleDef):string|null 
     if (!guns.length) return 'Equipment bay for armor and utility modules';
     if (!guns.includes(mod.id)) return mod.name+' is incompatible with this weapon station';
   } else if (guns.length) return 'Weapon station only';
+  const innate = hullRole(c.id).system;
+  if (innate && ((mod.detect && (innate.detect ?? 0) >= mod.detect) ||
+      (mod.shieldAura && innate.shieldAura && innate.shieldAura.amount >= mod.shieldAura.amount &&
+        innate.shieldAura.radius >= mod.shieldAura.radius))) {
+    return c.name + ' already provides equal or stronger coverage';
+  }
   return slotError(c,frameDrive(c.id),i,mod);
 }
 

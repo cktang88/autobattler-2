@@ -3,7 +3,7 @@ import type { ModuleDef } from './types.ts';
 // Permanent equipment follows the normal rules for stacking, cost and damage.
 // It never occupies a mount, contributes weight twice or enters the parts shop.
 type Equipment = Pick<ModuleDef, 'tune'|'spreadMult'|'regen'|'reactive'|'energyResist'|'deflect'|
-  'shield'|'shieldAura'|'jammer'|'detect'|'fireRateAura'|'smoke'|'paint'|'overcharge'|
+  'shield'|'shieldAura'|'jammer'|'detect'|'fireRateAura'|'paint'|'overcharge'|
   'killRush'|'berserk'|'pack'|'reloadBonus'>;
 interface Handling {
   /** Fraction of forward speed. Only applies to drives that actually reverse. */
@@ -30,8 +30,8 @@ const roles = new Map<string,HullRole>([
   ['drone',role('Spotter','Hits mark targets for +6% allied damage for 2 s. Sacrifice 8% hull.',{tune:{hp:-.08},paint:{bonus:.06,duration:2}})],
   ['raider',role('Wolf pack','Gain 4% damage per identical ally within 20 m, up to 16%.',{pack:{per:.04,cap:.16,radius:4}},{kite:[.48,.76]})],
   ['mantis',role('Pursuit','Kills grant +30% speed and +20% fire rate for 3 s. Melee only.',{killRush:{speed:.30,fireRate:.20,duration:3}})],
-  ['carriage',role('Mobile reserve','Reverse at 92% speed. Fast relocation comes with almost no armor.',{tune:{turn:.18}},{reverse:.92,kite:[.76,.91]})],
-  ['hunter',role('Ambusher','After 3 s ready, the next volley hits 32% harder. Full speed in reverse.',{overcharge:{idle:3,mult:.32}},{reverse:1,kite:[.8,.94]})],
+  ['carriage',role('Mobile reserve','Reverse at 92% speed and turn 18% faster. Almost no armor.',{tune:{turn:.18}},{reverse:.92,kite:[.76,.91]})],
+  ['hunter',role('Ambusher','Open at +32% damage. Recharge after 3 s ready. Full reverse.',{overcharge:{idle:3,mult:.32}},{reverse:1,kite:[.8,.94]})],
 
   // Line units. The engagement bands only apply when kiting is enabled.
   ['warden',role('Convoy guard','Regain 1.5% hull per second after 2 s safe. Repair gear costs 14% of hull HP.',{regen:.015,tune:{hp:-.14}})],
@@ -58,20 +58,20 @@ const roles = new Map<string,HullRole>([
   ['deltawing',role('Fast turnaround','Turn 16% faster and cut bay reload time by 35% on returning home.',{tune:{turn:.16},reloadBonus:.35})],
   ['bomberhull',role('Low bomber','Carry 320 shield and tighten drop spread by 35%. Slow return to base.',{shield:320,spreadMult:.65})],
   ['heavyheli',role('Fire base','Grant nearby allies +12% fire rate within 25 m. Fly 12% slower.',{fireRateAura:{radius:5,bonus:.12},tune:{speed:-.12}})],
-  ['stratobomber',role('Penetrator','After 4 s ready, deliver a 28% stronger volley. Cruise 10% faster.',{overcharge:{idle:4,mult:.28},tune:{speed:.10}})],
+  ['stratobomber',role('Penetrator','Open at +28% damage. Recharge after 4 s ready. Cruise 10% faster.',{overcharge:{idle:4,mult:.28},tune:{speed:.10}})],
   ['strategic',role('Formation leader','Jam missiles and targeting within 25 m. Protect the formation on its approach.',{jammer:5})],
   ['superfortress',role('Flying battery','Absorb the first four explosive hits at 75% reduction. Turrets turn 30% faster.',{reactive:4,tune:{traverse:.30}})],
 
   // Heavy formations. A capital hull carries its systems even with only a secondary gun.
   ['goliath',role('Assault spearhead','Advance 20% faster. Each kill grants +18% speed and +20% fire rate for 4 s.',{tune:{speed:.20},killRush:{speed:.18,fireRate:.2,duration:4}},{reverse:.4,kite:[.42,.69]})],
-  ['leviathan',role('Siege train','After 4 s ready, salvos hit 25% harder. Traverse is 20% slower.',{overcharge:{idle:4,mult:.25},tune:{traverse:-.2}},{kite:[.78,.93]})],
+  ['leviathan',role('Siege train','Open at +25% damage. Recharge after 4 s ready. Traverse is 20% slower.',{overcharge:{idle:4,mult:.25},tune:{traverse:-.2}},{kite:[.78,.93]})],
   ['carrier',role('Fleet escort','Shield allies within 30 m for up to 220 each. The carrier needs its own cover.',{shieldAura:{radius:6,amount:220}})],
   ['broodmother',role('Command walker','Grant allies +15% fire rate within 30 m while strafing with the line.',{fireRateAura:{radius:6,bonus:.15}},{kite:[.59,.80]})],
   ['dreadnought',role('Air cruiser','Resist 30% energy damage. Fire 12% faster but fly 15% slower.',{energyResist:.30,tune:{fireRate:.12,speed:-.15}})],
   ['titan',role('Field workshop','Repair nearby allies. Resist 18% energy damage while anchoring the line.',{energyResist:.18},{kite:[.50,.74]})],
   ['citadel',role('Fortress battery','Gain 20% range. Reverse at only 30% speed, so deploy behind a screen.',undefined,{reverse:.30,kite:[.76,.91]})],
   ['arachne',role('Mobile command','Move 20% faster and reveal cloaked contacts within 60 m. Light titan armor.',{detect:12},{kite:[.67,.86]})],
-  ['lance',role('Capital sniper','Fire a 40% stronger volley after 5 s ready. Full reverse, no spare main gun.',{overcharge:{idle:5,mult:.40}},{reverse:1,kite:[.8,.95]})],
+  ['lance',role('Capital sniper','Open at +40% damage. Recharge after 5 s ready. Full reverse.',{overcharge:{idle:5,mult:.40}},{reverse:1,kite:[.8,.95]})],
   ['monolith',role('Bulwark','Recover 1% hull per second after 2 s safe. Move 18% slower and hold close.',{regen:.01,tune:{speed:-.18}},{reverse:.35,kite:[.28,.52]})],
 ]);
 

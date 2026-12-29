@@ -12,7 +12,7 @@ import { blockDims, fmtMeters, fmtSpeed } from '../../shared/grid.ts';
 import { hullK } from '../../shared/mountgeo.ts';
 import { MODULE_BY_ID } from '../../shared/parts.ts';
 import { hullRole } from '../../shared/hullRoles.ts';
-import { START_DELAYS, STANCES, TARGET_PRIORITIES, type Design, type ModuleDef, type Side, type Size, type Stance, type TargetPriority, type UnitBehavior, type UnitStats } from '../../shared/types.ts';
+import { REPAIR_AURA_RANGE, START_DELAYS, STANCES, TARGET_PRIORITIES, type Design, type ModuleDef, type Side, type Size, type Stance, type TargetPriority, type UnitBehavior, type UnitStats } from '../../shared/types.ts';
 
 // modals live in a light module so the menu can open them without loading the battle UI
 export { confirmModal, openModal, type ModalHandle } from './modal.ts';
@@ -211,9 +211,20 @@ export function ringsOf(d: Design, st: UnitStats): RingSpec[] {
     if (!(range > 0)) return;
     const key = ringKey(range, min, kind);
     const g = groups.get(key);
-    if (g) { if (!g.names.includes(name)) g.names.push(name); if (!g.mounts.includes(mi)) g.mounts.push(mi); return; }
-    groups.set(key, { key, kind, range, minRange: min, color: RING_COLOR[kind], label: '', names: [name], mounts: [mi], melee });
+    if (g) { if (!g.names.includes(name)) g.names.push(name); if (mi >= 0 && !g.mounts.includes(mi)) g.mounts.push(mi); return; }
+    groups.set(key, { key, kind, range, minRange: min, color: RING_COLOR[kind], label: '', names: [name], mounts: mi < 0 ? [] : [mi], melee });
   };
+  // Hull auras have no socket. Like fitted domes they originate at the
+  // footprint and use the edge-to-edge reach displayed by the simulator.
+  const native = hullRole(d.chassis).system;
+  const radius = native && auraRadius(native);
+  const upgraded = native && radius && d.mounts.some(id => {
+    const m = id && MODULE_BY_ID.get(id);
+    return m && (auraRadius(m) ?? 0) >= radius && ((native.detect && m.detect) ||
+      (native.shieldAura && m.shieldAura) || (native.fireRateAura && m.fireRateAura) || (native.jammer && m.jammer));
+  });
+  if (native && radius && !upgraded) add('support', radius + hullRadius(st), 0, native.name, true);
+  if (st.traits.includes('repairAura')) add('support', REPAIR_AURA_RANGE + hullRadius(st), 0, 'Repair', true);
   for (const id of d.mounts) {
     mi++;
     const m = id ? MODULE_BY_ID.get(id) : undefined;

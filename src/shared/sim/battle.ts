@@ -2089,7 +2089,8 @@ export class Battle {
     const dist0 = Math.hypot(ax - px, ay - py);
     let raw = (def.damage ?? 0) * I.dmgMult;
     if (I.berserkDmg > 0 && u.hp < u.maxHp * I.berserkBelow) raw *= 1 + I.berserkDmg; // berserker core
-    if (w.ocShot === this.tick || (salvoK > 0 && w.ocShot >= this.tick - 2 * TICK_RATE && w.ocShot === w.lastFire)) raw *= 1 + I.ocMult; // the charged volley
+    const charged = w.ocShot === this.tick || (salvoK > 0 && w.ocShot >= this.tick - 2 * TICK_RATE && w.ocShot === w.lastFire);
+    if (charged) raw *= 1 + I.ocMult;
     if (cloakedShot) raw *= 1 - I.cloakDmg; // the cloak field bleeds the guns' power
     if (I.packPer > 0) raw *= 1 + this.packBonus(I); // pack link: stronger among its own kind
     if (def.falloff != null && def.falloff !== 1 && w.range > 0) raw *= 1 + (def.falloff - 1) * Math.min(1, dist0 / w.range);
@@ -2234,7 +2235,11 @@ export class Battle {
         ignore: -1, arcH: kind === 'arc' && !bomb ? 1 + total * (def.visual === 'mortar' ? 0.38 : 0.2) : 0, dead: false,
         pierce, hits: [], fx, fxMult: lm, cls, mount: mi,
         aimT: est > 0 && t ? t.id : -1, est,
-        ff: air ? null : def.fireField ?? null, cl: kind === 'arc' ? def.cluster ?? null : null, prox: air ? def.proximity ?? 0 : 0,
+        ff: air ? null : def.fireField ?? null, prox: air ? def.proximity ?? 0 : 0,
+        // A cluster carries its opening charge into the bomblets. The
+        // level multiplier is applied once when the canister splits.
+        cl: kind !== 'arc' || !def.cluster ? null : charged
+          ? {...def.cluster, damage: def.cluster.damage * (1 + I.ocMult)} : def.cluster,
         age: 0, tof: 0, v0: speed, vmax: speed, boost: 0, bow: 0, loft: 0, lofted: false,
       };
       if (kind === 'rocket') {
@@ -2394,7 +2399,12 @@ export class Battle {
     if (T.paintedT > this.tick && side === T.paintedSide) raw *= 1 + T.paintedB;
     if (this.dmgSrc >= 0 && this.units[this.dmgSrc].side !== t.side) {
       const P = this.ints[this.dmgSrc];
-      if (P.paintB > 0) { T.paintedT = this.tick + Math.round(P.paintDur * TICK_RATE); T.paintedSide = P.u.side; T.paintedB = P.paintB; }
+      // Frequent light spotter hits cannot downgrade an active fire mission.
+      if (P.paintB > 0 && (T.paintedT <= this.tick || P.paintB >= T.paintedB)) {
+        T.paintedT = this.tick + Math.round(P.paintDur * TICK_RATE);
+        T.paintedSide = P.u.side;
+        T.paintedB = P.paintB;
+      }
     }
     // an up shield stops the shot before it touches the hull: no status effects; paralysis drains the shield instead
     const shielded = t.shield > 0 || t.auraShield > 0;
