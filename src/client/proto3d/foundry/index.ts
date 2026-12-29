@@ -16,21 +16,24 @@ import { cast } from './metal.ts';
 // Frame, roof height, maximum broadside bearing diameter in beams.
 // The gun group determines the cross-section and machinery inside that envelope.
 const frames:Record<string,[string,number,number]>={
-  scout:['scout',.85,.62], drone:['aircraft',.83,.51], raider:['walker',.92,.72],
-  warden:['assault',.96,.686], striker:['siege',.87,.74], longarm:['siege',.91,.73],
+  scout:['scout',.85,.62], drone:['aircraft',.83,.51], raider:['walker',.92,.49],
+  warden:['assault',.96,.686], striker:['siege',.87,.58], longarm:['siege',.91,.73],
   aegis:['assault',1.05,.68], gunship:['aircraft',.98,.64], bastion:['heavy',.9,.73],
-  colossus:['heavy',1.06,.668], mantis:['walker',.86,.72], strider:['walker',1.07,.82],
-  arachnid:['hover',.79,.74], crab:['assault',.87,.8], saucer:['hover',.69,.71],
-  deltawing:['aircraft',.68,.48], warlord:['walker',1.15,.94], scorpion:['siege',.8,.85],
-  centipede:['carrier',.91,.78], carriage:['scout',.78,.58], hunter:['walker',.95,.71],
+  colossus:['heavy',1.06,.668], mantis:['walker',.86,.72], strider:['walker',1.07,.797],
+  arachnid:['hover',.79,.49], crab:['assault',1.09,.595], saucer:['hover',.69,.71],
+  deltawing:['aircraft',.68,.48], warlord:['walker',1.15,.85], scorpion:['siege',.8,.85],
+  centipede:['carrier',.91,.78], carriage:['scout',.78,.58], hunter:['walker',.95,.491],
   riot:['assault',.94,.66], interceptor:['aircraft',.74,.52], siegeplat:['siege',1.07,.734],
   juggernaut:['heavy',1.11,.661], bomberhull:['bomber',1,.55], strikejet:['aircraft',.81,.5],
   stratobomber:['bomber',.76,.6], strategic:['bomber',.86,.54], superfortress:['bomber',.93,.57],
   heavyheli:['bomber',1.02,.66], goliath:['heavy',1,.704], leviathan:['fortress',1.02,.696],
   carrier:['carrier',.81,.565], broodmother:['carrier',.97,.74], dreadnought:['fortress',.82,.84],
-  titan:['walker',1.18,.85], citadel:['fortress',1.12,.64], arachne:['hover',.9,.83],
+  titan:['walker',1.18,.657], citadel:['fortress',1.12,.64], arachne:['hover',.9,.584],
   lance:['siege',.76,.86], monolith:['fortress',1.16,.75]
 };
+
+// Length of the primary installation, relative to its family envelope.
+const gunLengths:Record<string, number>={striker:.67, raider:.81, warlord:.875, arachnid:.83, crab:.82};
 
 function shot(m:ModuleDef):Turret['shot'] {
   switch(m.projectile){
@@ -136,7 +139,9 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
     const axis=ch.id==='centipede'&&mod.id==='mortar'?.401:profile==='torso'?.259:profile==='recon'?.254:rack?.314:artillery?.335:giant?.312:.276;
     const mouth=paired?spacing/scale:0;
     const gap=mouth+(breadth/scale)*(rack?.249:.201);
-    const length=tool?breadth:store?L*store.length:main?L*(rack?.477*rackScale:long?.968:compact?.528:shoulders?.661:type==='tracer'?.643:.761):scale*(rack?.822:long?1.31:1.111);
+    const primaryLength=ch.id==='centipede'&&mod.id==='mortar'?.315:ch.id==='siegeplat'&&long?.836:
+      (gunLengths[ch.id]??1)*(rack?.477*rackScale:long?.968:compact?.528:shoulders?.661:type==='tracer'?.643:.761);
+    const length=tool?breadth:store?L*store.length:main?L*primaryLength:scale*(rack?.822:long?1.31:1.111);
     t.r=scale*.3;
     if(store){
       yaw.position.set(store.x*L,store.y*H,store.z*W);
@@ -149,7 +154,7 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
         if(main){
           const bed=turretBeds[ch.id];
           const deckX=ch.id==='carrier'?-.29:ch.id==='carriage'?.18:undefined;
-          yaw.position.y=(bed?.[1]??.257)*H-(profile==='torso'?.103:tool?.058:.09)*scale;
+          yaw.position.y=(bed?.[1]??(tool&&ch.id==='mantis'?-.119:.257))*H-(profile==='torso'?.103:tool?.058:.09)*scale;
           yaw.position.x=(bed?.[0]??deckX??(artillery?-.062:long?-.035:rack?-.061:0))*L;
         }
         else {
