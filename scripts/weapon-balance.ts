@@ -54,11 +54,11 @@ export const GROUPS: Group[] = [
   { size: 'M', name: 'anti-air', ids: ['flak', 'heavyflak', 'quad20'], air: true },
   { size: 'M', name: 'bombs (air carrier)', ids: ['bombs', 'heavybomb', 'clusterbombs', 'stunbomb', 'stuncluster', 'empbomb'] },
   // ---- L (giant mounts) ----
-  { size: 'L', name: 'riot (short-range)', ids: ['avenger', 'inferno', 'stormtower', 'grinder'] },
+  { size: 'L', name: 'riot (short-range)', ids: ['avenger', 'inferno', 'stormtower'] },
   { size: 'L', name: 'long-range / siege', ids: ['siege240', 'siegeplasma', 'missilebattery', 'clusterhow'] },
   { size: 'L', name: 'anti-air', ids: ['skyfortress'], air: true },
   // ---- XL (titan mounts) ----
-  { size: 'XL', name: 'riot (short-range)', ids: ['annihilator', 'stormcore', 'titanfist'] },
+  { size: 'XL', name: 'riot (short-range)', ids: ['annihilator', 'stormcore'] },
   { size: 'XL', name: 'long-range', ids: ['doomsday', 'tactnuke', 'massdriver'] },
 ];
 
@@ -67,8 +67,8 @@ export function carrier(size: Size, w: string): Design {
   const id = `w-${w}`;
   const bomb = MODULE_BY_ID.get(w)?.requires === 'air';
   const D = (chassis: string, mobility: string, mounts: (string | null)[]): Design => ({ id, name: id.slice(0, 24), chassis, mobility, mounts });
-  // Melee weapons only fit mounts near the hull edge (meleeSlots): use the edge-mount hulls (needle frame / bunker crawler;
-  // no giant hull has an edge mount, so L melee (grinder) cannot be tested on a giant carrier and is skipped by the harness).
+  // Use the actual nose or wrist assembly for contact weapons.
+  if (w === 'chainsaw' || w === 'plasmablade') return D('arachnid', 'spider', [w,w]);
   const melee = MODULE_BY_ID.get(w)?.projectile === 'melee';
   if (size === 'S') return melee ? D('mantis', 'legs', [w, w]) : D('raider', 'halftrack', [w, w]);
   if (size === 'M') return bomb ? D('gunship', 'rotor', [w, null]) : melee ? D('crab', 'treads', [w, 'plateM', 'plateL']) : D('warden', 'treads', [w, 'plateL']);

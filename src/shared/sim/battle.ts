@@ -8,7 +8,8 @@ import { clearBearing, laneOpen, stationLanes, type FireLanes } from './fireCont
 import { CHASSIS, CHASSIS_BY_ID, MOBILITY_BY_ID, MODULE_BY_ID } from '../parts.ts';
 import { approxTurretD, bodyScale, fireOffsets, hullK } from '../mountgeo.ts';
 import { hullRole } from '../hullRoles.ts';
-import { combatModules, SPLASH_EDGE, dodgeChance, tunedWeapon, airRole, computeStats, standoffOrbit, damageKinds, stackedBonuses, defaultOrders, isValidDesign, levelMult, turretTurnRate, weaponDps } from '../stats.ts';
+import { assaultRig, MELEE_SPRINT } from '../assault.ts';
+import { isMeleeOnly, combatModules, SPLASH_EDGE, dodgeChance, tunedWeapon, airRole, computeStats, standoffOrbit, damageKinds, stackedBonuses, defaultOrders, isValidDesign, levelMult, turretTurnRate, weaponDps } from '../stats.ts';
 import { DEPLOY_D, FIELD_H, FIELD_W, MAX_FIELD_H, MAX_FIELD_W, METERS_PER_CELL, forwardY, normSpacing, placementUnitCenters } from '../grid.ts';
 import { makeRng, type Rng } from '../rng.ts';
 import { CLOAK_REVEAL, REPAIR_AURA_RANGE, START_DELAYS, STANCES, TARGET_PRIORITIES } from '../types.ts';
@@ -163,9 +164,6 @@ const ESCORT_NEAR = 3; // cells: escorts try to stay this close to the escorted 
 const ESCORT_LEASH = 7; // cells: how far from the escorted unit an escort will chase a threat
 const ESCORT_ORBIT = 2.5; // cells: radius escorting jets circle their charge at (wider if they can't turn that tight)
 const ESCORT_THREAT = 12; // cells: threats this close to the escorted unit are engaged
-/** units armed only with melee weapons sprint this much faster while closing on an enemy (crossing the killing zone
- *  of guns that reach 20+ m is what made brawlers useless) */
-export const MELEE_SPRINT = 1.35;
 const CHARGE_GUN_FRAC = 0.4; // guns on a charge keep closing until within this fraction of their range
 /** ticks between bomb releases of one aircraft: its bays drop a stick, one bomb after another, not all at once */
 const BOMB_STAGGER = Math.round(0.22 * TICK_RATE);
@@ -963,7 +961,7 @@ export class Battle {
       baseSpeed: stats.speed, baseFireRate: fireRate, paintedT: -1, paintedSide: -1, paintedB: 0,
       dodge: dodge > 0 ? dodgeChance(dodge, stats.size, stats.speed) : 0, dodgeB: dodge > 0 ? dodgeChance(dodge, stats.size, stats.speed) * dodgeBullets : 0,
       deflect, packPer, packCap, packR, blastStun, blastSlow,
-      meleeOnly: hasWeapon && wpns.every((w) => !w || w.heal > 0 || w.melee), avoidSide: 0, avoidT: 0, stuckT: 0, trigA: NaN, cosA: 1, sinA: 0,
+      meleeOnly: isMeleeOnly(design), avoidSide: 0, avoidT: 0, stuckT: 0, trigA: NaN, cosA: 1, sinA: 0,
       prio: cfg.prio, hold: cfg.hold, kite: cfg.kite && !stats.isStatic, kiteBand: hullRole(design.chassis).kite, kiteMi: kiteMountOf(wpns, cfg.kiteMount), focus: cfg.focus, stance: cfg.stance,
       delayTicks: Math.round(cfg.delay * TICK_RATE), retreatOn: cfg.retreat && !stats.isStatic, retreating: false, flankDone: false,
       idleT: 0, bombGate: 0, shred: 0, shredT: 0, postX: c.x, postY: c.y, orbiting: false, escortBlock: -1, paceX: 0, paceY: 0, escUnit: -1, escThreat: -1, isSupport, airRole: airRole(design), valueVal: stats.unitCost * lm, swarmKey: stats.size * 1e5 + stats.unitCost,
@@ -1688,10 +1686,12 @@ export class Battle {
   }
 
   private masked(u:SimUnit,w:Wpn,t:SimUnit|null,x:number,y:number) {
-    // The breacher's wrist slews to follow small contact offsets. A
-    // strike across the rear deck would be shorter than its own hull.
-    if (w.melee && u.design.chassis==='crab')
-      return Math.abs(angDiff(u.angle,Math.atan2(y-u.y,x-u.x)))>.35;
+    // Rams and wrists have finite travel. Turn into a flank contact
+    // instead of making a strike through the hull or over the rear deck.
+    if (w.melee) {
+      const rig = assaultRig(u.design.chassis);
+      return !!rig && Math.abs(angDiff(u.angle, Math.atan2(y-u.y,x-u.x))) > rig.arc;
+    }
     if (!w.lanes) return false;
     const dx=x-u.x, dy=y-u.y;
     const bearing=Math.atan2(dy,dx);
@@ -3266,7 +3266,7 @@ export class Battle {
       mx = Math.cos(want) * sp; my = Math.sin(want) * sp;
     } else {
       // short move behind us: back up (nose kept where it is pointing); long move: turn round and drive
-      const back = !long && !(I.meleeOnly && u.design.chassis==='crab' && sprint>1) && Math.abs(angDiff(u.angle, want)) > REVERSE_ANGLE;
+      const back = !long && !(I.meleeOnly && sprint > 1) && Math.abs(angDiff(u.angle, want)) > REVERSE_ANGLE;
       const head = back ? want + (want > 0 ? -Math.PI : Math.PI) : want;
       u.angle = turnToward(u.angle, head, I.turn * DT);
       const diff = Math.abs(angDiff(u.angle, head));

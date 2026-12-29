@@ -363,22 +363,26 @@ test('overkill prevention does not let one point-defense laser swat a whole miss
   }
 });
 
-test('a fire-on-move walker with a gun and a melee weapon closes to contact and swings (not parked at 70% gun range)', () => {
-  // the fire-on-move "hold at 70% of range" stop ignored that a melee weapon needs contact: legs / titan-legs hulls
-  // with a gun plus a buzzsaw or titan fist parked out of reach and never swung (treads closed in fine)
-  const walker = D('sawwalker', 'titan', 'titanlegs', ['autocannon', 'buzzsaw', null, null, null]);
-  const wall = D('sawwall', 'bastion', 'anchor', ['flak', 'plateM', 'plateM']); // air-only gun: can't shoot back
-  assert.deepEqual(validateDesign(walker, true), []);
-  assert.deepEqual(validateDesign(wall, true), []);
-  const { b } = duel([walker, wall], { designId: 'sawwalker', kite: false }, { designId: 'sawwall' }, 20);
-  let swings = 0;
-  // The mixed gun and melee build uses a titan walker, which needs time to reach the wall.
-  for (let i = 0; i < 80 * TICK_RATE && !b.done; i++) {
+// No production frame mixes guns and contact tools. Exercise both movement
+// branches with a synthetic battery via the simulator's trusted fixture API.
+function mixedContact(mobility: string, gun: string, charge: boolean) {
+  const d = D('mixed', 'titan', mobility, [gun, 'buzzsaw', null, null, null]);
+  assert.ok(validateDesign(d,true).length, 'a heavy mixed fit leaked into public loadouts');
+  const wall = D('wall','bastion','anchor',['flak','plateM','plateM']);
+  const b = new Battle({seed:1,sides:[{designs:[],units:[]},{designs:[],units:[]}]});
+  b.spawnBlock(0,1,d,1,[{x:48,y:52}]);
+  b.spawnBlock(1,2,wall,1,[{x:48,y:32}]);
+  const state = (b as unknown as {ints:{stance:string;kite:boolean}[]}).ints[0];
+  state.stance = charge ? 'charge' : 'advance';
+  state.kite = false;
+  for (let i=0; i<80*TICK_RATE && !b.done; i++) {
     b.step();
-    for (const ev of b.events) if (ev.t === 'fire' && b.units[ev.unit].side === 0 && ev.mount === 1) swings++;
+    if (b.events.some(e => e.t === 'hit' && e.moduleId === 'buzzsaw')) return;
   }
-  assert.ok(swings > 0, 'the buzzsaw never swung');
-});
+  assert.fail('the walker parked at gun range and never swung');
+}
+
+test('a fire-on-move walker keeps closing after the gun comes in range', () => mixedContact('titanlegs','autocannon',false));
 
 test('a fire-on-move titan whose guns sit behind its centre keeps closing until one reaches (no park with nothing in range)', () => {
   // the 70% stop is measured from the hull centre, ranges from the mounts: this layout puts the laser 2.5 cells aft,
@@ -493,13 +497,4 @@ test('a slow titan deployed behind a long row of its own emplacements works its 
   assert.ok(k < 35 * TICK_RATE, `the titan took ${k / TICK_RATE}s to get past its own emplacements`);
 });
 
-test('a charging unit with a gun and a melee weapon closes to contact and swings (not parked at 40% gun range)', () => {
-  const brute = D('brute', 'titan', 'spider', ['mortar', 'buzzsaw', null, null, null]), wall = D('wall', 'bastion', 'anchor', ['plateH', 'plateH', 'repairM']); // one gun + one melee weapon: the 2-weapon cap
-  const b = new Battle({ seed: 1, sides: [{ designs: [brute], units: [pl('brute', { y: 2, stance: 'charge' })] }, { designs: [wall], units: [pl('wall', { y: 2 })] }] });
-  let swings = 0;
-  for (let t = 0; t < 60 * TICK_RATE && !b.done; t++) {
-    b.step();
-    for (const ev of b.events) if (ev.t === 'hit' && ev.moduleId === 'buzzsaw') swings++;
-  }
-  assert.ok(swings > 0, 'the charging brute never got its buzzsaws on the target');
-});
+test('a charge keeps closing after the gun comes in range', () => mixedContact('spider','mortar',true));

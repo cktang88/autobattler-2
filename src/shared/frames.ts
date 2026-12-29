@@ -2,12 +2,13 @@
 // weapons supported at each bearing. All remaining sockets are equipment
 // bays. Null reserves a bay between two bearings (e.g. the bomber spine).
 import { CHASSIS_BY_ID, MOBILITY_BY_ID, MODULE_BY_ID, moduleTier, MOUNT_RANK } from './parts.ts';
+import { assaultRig } from './assault.ts';
 import { hullRole } from './hullRoles.ts';
 import { slotError, validateDesign, weaponFitError } from './stats.ts';
 import type { ChassisDef, Design, ModuleDef } from './types.ts';
 
 const layouts: Record<string, [string, ...(string|null)[]]> = {
-  scout: ['wheels', 'mg hmg twinmg flamer laser shotgun'],
+  scout: ['wheels', 'mg hmg twinmg flamer laser'],
   drone: ['rotor', 'twinmg laser rocketL grenade'],
   raider: ['legs', 'laser atgm ac20 stungun shotgun', 'laser atgm ac20 stungun shotgun'],
   warden: ['treads', 'hmg ac40 cannon tesla cannon75'],
@@ -17,13 +18,13 @@ const layouts: Record<string, [string, ...(string|null)[]]> = {
   gunship: ['rotor', 'tesla ac40 rockets cannon75', 'tesla ac40 rockets cannon75'],
   bastion: ['treads', 'autocannon cannon75 twin120 plasma', 'autocannon cannon75 twin120 plasma'],
   colossus: ['treads', 'railgun voidlance arclance twin120'],
-  mantis: ['legs', 'buzzsaw shockprod ram', 'buzzsaw shockprod ram'],
+  mantis: ['legs', null, null],
   strider: ['legs', 'sam laser guidedrocket atgm', 'laser guidedrocket atgm'],
   arachnid: ['spider', 'flechette heatray twinlaser leech', 'flechette heatray twinlaser leech'],
-  crab: ['treads', 'napalm incendiary sonic claw drill'],
+  crab: ['treads', 'napalm incendiary sonic'],
   saucer: ['hover', 'tesla flak prism gravity', 'tesla flak prism gravity'],
   deltawing: ['jet', 'clusterbombs stuncluster bombs empbomb'],
-  warlord: ['titanlegs', null, 'cannon hammer plasmablade chainsaw', 'cannon hammer plasmablade chainsaw'],
+  warlord: ['titanlegs', null, 'cannon autocannon twin30 plasma', 'cannon autocannon twin30 plasma'],
   scorpion: ['spider', 'railgun gauss lightrail entropy'],
   centipede: ['treads', 'mortar mlrs barrage', 'mortar mlrs barrage'],
   carriage: ['halftrack', 'cannon75 rockets ac40 sniper'],
@@ -43,15 +44,23 @@ const layouts: Record<string, [string, ...(string|null)[]]> = {
   carrier: ['gravlift', 'avenger skyfortress missilebattery', 'cannon sam flak'],
   broodmother: ['spider', 'siege240 missilebattery clusterhow', 'cannon heavyflak swarm'],
   dreadnought: ['gravlift', 'siegeplasma avenger skyfortress', 'cannon heavyflak', 'cannon heavyflak'],
-  titan: ['megatracks', 'annihilator massdriver titanfist', 'siegeplasma avenger grinder', 'cannon heavyflak'],
+  titan: ['megatracks', 'annihilator massdriver stormcore', 'siegeplasma avenger missilebattery', 'cannon heavyflak'],
   citadel: ['megatracks', 'doomsday annihilator massdriver', 'massdriver annihilator doomsday', 'cannon heavyflak', 'cannon heavyflak'],
   arachne: ['spider', 'annihilator stormcore tactnuke', 'avenger stormtower', 'avenger stormtower'],
   lance: ['titanlegs', 'massdriver annihilator doomsday', 'cannon heavyflak'],
   monolith: ['titanlegs', 'avenger stormtower siegeplasma', 'cannon heavyflak'],
 };
 
-const frames = new Map(Object.entries(layouts).map(([id,[drive,...stations]]) =>
-  [id, {drive, guns:stations.map(s => s?.split(' ') ?? [])}]));
+// An assault rig occupies the same space as the gun it replaces.
+const frames = new Map(Object.entries(layouts).map(([id,[drive,...stations]]) => {
+  const rig = assaultRig(id);
+  const guns = stations.map((s, i) => {
+    const weapons = s?.split(' ') ?? [];
+    if (rig && i < rig.stations) weapons.push(...rig.tools);
+    return weapons;
+  });
+  return [id,{drive, guns}] as const;
+}));
 export const frameDrive = (chassisId:string):string => frames.get(chassisId)?.drive ?? '';
 export const frameGuns = (chassisId:string,index:number):readonly string[] => frames.get(chassisId)?.guns[index] ?? [];
 const grades = ['','Light','Standard','Heavy','Siege','Capital'];

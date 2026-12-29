@@ -5,7 +5,7 @@ import { CLOAK_REVEAL } from '../../shared/types.ts';
 import { h } from '../app.ts';
 import { METERS_PER_CELL, fmtMeters } from '../../shared/grid.ts';
 import { AP_TIERS, MAX_ENERGY_RESIST, SPLASH_EDGE, accuracyRating, burstOf, stackWeight, apTier, damageKinds, firingStyle, turretTurnRate, weaponDps, type ApTier, type DamageKind } from '../../shared/stats.ts';
-import { MELEE_SPRINT } from '../../shared/sim/battle.ts';
+import { MELEE_SPRINT } from '../../shared/assault.ts';
 import { MOUNT_LETTER, ROLES } from '../../shared/parts.ts';
 import type { ModuleDef, MoveKind, Role, TuneKey } from '../../shared/types.ts';
 import { drawPartIcon, moduleCategoryColor, CATEGORY_COLOR, type PartKind } from '../render/icons.ts';
@@ -140,9 +140,9 @@ export function showDamageRules(host: HTMLElement): void {
     h('ol.g-dr-steps', null,
       li('shield', 'sh', '1. Shields first.', `Shield modules and dome shields soak each hit at full strength. Armour and armour penetration don't matter against a shield. Shields recharge ${Math.round(SHIELD_REGEN * 100)}%/s after ${SHIELD_DELAY} s without damage, and while up they block burning, slow, disarm and knockback.`),
       li('armor', 'ar', '2. Then armour.', 'Whatever gets past the shield hits the hull. Armour takes a flat amount off every hit: armour 10 means -10 per hit (a hit never drops below 15% of its damage). Many small hits lose far more to armour than a few big ones, so machine guns struggle against tanks.'),
-      li('apnone', 'ap-none', 'Armour penetration: 0 / ½ / full.', 'Each weapon either uses no penetration (full armour applies), half (ignores half the armour) or full (ignores all of it). Cannons, anti-tank missiles, rails and every melee weapon have full penetration.'),
+      li('apnone', 'ap-none', 'Armour penetration: 0 / ½ / full.', 'Each weapon either uses no penetration (full armour applies), half (ignores half the armour) or full (ignores all of it). Cannons, anti-tank missiles and rails have full penetration. Chainsaws and plasma blades bypass half of the armour.'),
       li('explosive', 'dk-explosive', 'Damage types.', 'Explosive (shells, rockets, missiles, bombs) is cut by reactive armour and can be shot down by point defense. Energy (lasers, beams, lightning, rails, flame, plasma) is reduced by mirror coating. Kinetic (bullets, blades) has no special counter.'),
-      li('weapon', 'ml', 'Melee.', `Melee weapons ignore armour completely. Units armed only with melee weapons sprint ${Math.round((MELEE_SPRINT - 1) * 100)}% faster toward enemies to get through enemy fire.`),
+      li('weapon', 'ml', 'Melee.', `A melee-only loadout adds speed and extra armour. Armour and utility bays stay available. These units sprint ${Math.round((MELEE_SPRINT - 1) * 100)}% faster toward enemies to get through enemy fire.`),
     ),
     h('div.g-modal-btns', null, h('button.g-btn.primary', { type: 'button', onclick: close }, 'Got it')),
   );
@@ -484,7 +484,7 @@ export function moduleRules(mod: ModuleDef): string[] {
     const tier = apTier(mod);
     r.push(`Armour penetration: ${tier === 'none' ? 'none (every hit loses the target\'s full armour value)' : tier === 'half' ? 'half (ignores half the target\'s armour)' : 'full (ignores the target\'s armour completely)'}. Shields are hit first and ignore penetration.`);
     r.push(damageKinds(mod).map((k) => DMG_KIND[k].desc).join(' '));
-    if (mod.projectile === 'melee') r.push(`Melee: needs to reach its target. A unit armed only with melee weapons sprints ${Math.round((MELEE_SPRINT - 1) * 100)}% faster toward enemies.`);
+    if (mod.projectile === 'melee') r.push(`Strikes at contact. A melee-only loadout adds speed and armour, then sprints ${Math.round((MELEE_SPRINT - 1) * 100)}% faster toward enemies.`);
     if (mod.splash) r.push(`Area damage: hurts every enemy within ${m(mod.splash)} of the impact, ${Math.round((mod.splashEdge ?? SPLASH_EDGE) * 100)}% of the full hit at the rim.`);
     if (mod.proximity) r.push(`Proximity fuse: the shell bursts as soon as it passes within ${m(mod.proximity)} of an enemy aircraft, so jinking or evasive flyers can't slip the airburst.`);
     if (mod.magazine && mod.reload && !mod.resupply) r.push(`Clip: empties its ${mod.magazine}-round magazine in a burst, then reloads for ${n1(mod.reload)} s. A partly spent clip reloads by itself after 1 s with nothing to shoot, so each fight opens with a full burst.`);

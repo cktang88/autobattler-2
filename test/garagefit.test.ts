@@ -25,15 +25,13 @@ test('reseat only ever produces legal sockets', () => {
 });
 
 test('reseat gives the edge socket to the melee part, ahead of armour of the same size', () => {
-  const c = CHASSIS.find((x) => x.id === 'colossus')!;
+  const c = CHASSIS.find((x) => x.id === 'crab')!;
   const edge = meleeSlots(c);
-  assert.ok(edge.some(Boolean) && !edge.every(Boolean), 'colossus has edge and non-edge M sockets');
-  const saw = MODULES.find((m) => m.category === 'melee' && m.mount === 'M')!.id;
-  const mobility = firstLegalMobility(c.id);
-  const out = reseat(['plateM', 'plateM', 'plateM', saw], c, mobility);
-  assert.ok(out.includes(saw), 'melee part kept');
-  assert.equal(out.filter(Boolean).length, 3, 'all three M sockets filled (one plate goes back to stores)');
-  assert.ok(edge[out.indexOf(saw)], 'melee part sits on an edge socket');
+  assert.deepEqual(edge, [true, false, false]);
+  const out = reseat(['plateM', 'plateM', 'plateL', 'drill'], c, 'treads');
+  assert.deepEqual(out, ['drill', 'plateM', 'plateL']);
+  const slow = CHASSIS_BY_ID.get('colossus')!;
+  assert.ok(!reseat(out, slow, 'treads').includes('drill'));
 });
 
 test('refitting a mixed battery keeps utilities and applies the new hull pairing rule', () => {

@@ -15,7 +15,8 @@ import { randomDesignName } from '../../shared/names.ts';
 import { DECK_SIZE } from '../../shared/match.ts';
 import { frameDrive, frameGuns, frameSlotError, frameErrors, weaponGauge, refitFrame } from '../../shared/frames.ts';
 import { hullRole } from '../../shared/hullRoles.ts';
-import { weaponCount, weaponFitError } from '../../shared/stats.ts';
+import { MELEE_SPRINT } from '../../shared/assault.ts';
+import { meleeDrive, weaponCount, weaponFitError } from '../../shared/stats.ts';
 import { meleeSlots } from '../../shared/mountgeo.ts';
 import { CATEGORIES, CHASSIS, CHASSIS_BY_ID, DOMAINS, chassisDomain, MOBILITY_BY_ID, MODULES, MODULE_BY_ID, ROLES, fitsMount, MOUNT_RANK, MOUNT_LETTER, MOUNT_NAME, moduleTier, moduleRoles, weaponCap, requiresMatchingWeapons, allowsWeaponPairs } from '../../shared/parts.ts';
 import * as kit from './kit.ts';
@@ -1424,11 +1425,12 @@ export const garageScreen: ScreenFn<{ name: 'garage'; designId?: string }> = (ap
     // every number here is one unit's; a squad design adds "each" and the block total (labelled) underneath
     const sq = s.squad > 1;
     const each = (u: string) => (sq ? (u ? `${u} each` : 'each') : u);
+    const assault = meleeDrive(draft);
     const block = (v: number, u = '') => (sq ? `×${s.squad} = ${fmt(Math.round(v * s.squad))}${u} per block` : null);
     const sqTip = sq ? ` Shown per unit: one purchase deploys a block of ${s.squad}.` : '';
     readoutEl.replaceChildren(
       gauge('Health', String(s.hp), delta(ss ? s.hp - ss.hp : null), {
-        unit: each(''), sub: sub(block(s.hp), s.armor ? `${s.armor} armor` : 'no armor', s.shield ? `${s.shield} shield` : null),
+        unit: each(''), sub: sub(block(s.hp), assault ? `${s.armor} armor (+${assault.armor} melee)` : s.armor ? `${s.armor} armor` : 'no armor', s.shield ? `${s.shield} shield` : null),
         tip: `Hull hit points. Armor subtracts from every hit; shields soak damage and recharge.${sqTip}`,
       }),
       gauge('Firepower', String(s.dps), delta(ss ? s.dps - ss.dps : null), {
@@ -1436,7 +1438,10 @@ export const garageScreen: ScreenFn<{ name: 'garage'; designId?: string }> = (ap
         tip: `Damage per second of all weapons combined; reach is the longest weapon range.${sqTip}`,
       }),
       gauge('Speed', s.isStatic ? '—' : String(Math.round(s.speed * METERS_PER_CELL)), delta(ss ? (s.speed - ss.speed) * METERS_PER_CELL : null), {
-        unit: s.isStatic ? '' : 'm/s', sub: s.isStatic ? 'static emplacement' : `turns ${deg(s.turn)}°/s`,
+        unit: s.isStatic ? '' : 'm/s', sub: s.isStatic ? 'static emplacement' : assault
+          ? `+${Math.round(100*(assault.speed-1))}% melee · ${Math.round(s.speed*MELEE_SPRINT*METERS_PER_CELL)} m/s sprint`
+          : `turns ${deg(s.turn)}°/s`,
+        tip: assault ? `Melee only. The drive adds speed and ${assault.armor} armor. Units sprint another ${Math.round(100*(MELEE_SPRINT-1))}% while closing on an enemy. Turns ${deg(s.turn)}°/s.` : undefined,
       }),
       ...(s.heal ? [gauge('Repair', String(s.heal), delta(ss ? s.heal - ss.heal : null), { unit: each('hp/s'), sub: sub(block(s.heal, ' hp/s'), 'to nearby allies') })] : []),
     );

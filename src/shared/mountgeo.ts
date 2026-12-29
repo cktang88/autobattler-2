@@ -6,6 +6,7 @@
 // so it projects each discharge from the animated barrel into the simulation path.
 
 import { CHASSIS_BY_ID, MOBILITY_BY_ID, MODULE_BY_ID, MODULES } from './parts.ts';
+import { assaultRig } from './assault.ts';
 import { outboardStations } from './outriggers.ts';
 import { weaponD } from './weaponsize.ts';
 import type { ChassisDef, Design, ModuleDef, MountClass } from './types.ts';
@@ -136,31 +137,11 @@ export function hardpointsOf(chassis: ChassisDef): Pt[] {
   return FOOT_MOUNTS[chassis.shape] ?? MOUNT_PTS[chassis.id] ?? chassis.mounts.map((_, i, a) => [0.05 - 0.25 * Math.floor(i / 2), a.length === 1 ? 0 : (i % 2 ? 0.2 : -0.2)] as Pt);
 }
 
-/** A hardpoint is "edge" (melee-capable) when it sits on the front rim (x >= MELEE_EDGE) or a side rim
- *  (|y| >= MELEE_EDGE, not behind MELEE_SIDE_MIN), i.e. within ~24% of the half-extent of the hull boundary.
- *  Rear and centre-deck points never qualify: a blade there can't reach anything. */
-export const MELEE_EDGE = 0.38;
-export const MELEE_SIDE_MIN = -0.2;
-
-const meleeCache = new Map<string, boolean[]>();
-/** meleeSlots(chassis)[i] = true when mount slot i (design.mounts order) is near the hull edge and can fit a melee
- *  weapon. Anatomy-riding mounts (arms, claws, forelimbs) count when they are not on the rear/tail. Ground hulls
- *  only: flyers return all false. */
+// Forward tooling has its own mounting geometry. The Scout, for
+// example, trades its roof weapon for a ram bolted to both front rails.
 export function meleeSlots(chassis: ChassisDef): boolean[] {
-  let out = meleeCache.get(chassis.id);
-  if (out) return out;
-  const pts = hardpointsOf(chassis);
-  const Y = chassis.footprint?.[0] ?? chassis.size, X = chassis.footprint?.[1] ?? chassis.size;
-  const rest = FOOT_MOUNTS[chassis.shape] && PART_SHAPES.has(chassis.shape) && chassis.shape !== 'centipede' ? PART_REST[chassis.id] : undefined;
-  out = chassis.mounts.map((_, i) => {
-    if ((chassis.domain ?? 'ground') !== 'ground') return false;
-    const r = rest?.[i];
-    if (r) return r[0] / X > MELEE_SIDE_MIN;
-    const p = pts[i] ?? [0, 0];
-    return p[0] >= MELEE_EDGE || (Math.abs(p[1]) >= MELEE_EDGE && p[0] > MELEE_SIDE_MIN);
-  });
-  meleeCache.set(chassis.id, out);
-  return out;
+  const n = assaultRig(chassis.id)?.stations ?? 0;
+  return chassis.mounts.map((_, i) => i < n);
 }
 
 /** perm[i] = hardpoint index module i occupies. Sockets are fixed by the chassis: the part the player puts in socket i

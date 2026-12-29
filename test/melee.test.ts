@@ -2,7 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { CHASSIS, MODULES } from '../src/shared/parts.ts';
 import { meleeSlots } from '../src/shared/mountgeo.ts';
-import { slotError, validateDesign } from '../src/shared/stats.ts';
+import { Battle } from '../src/shared/sim/battle.ts';
+import { assaultRig } from '../src/shared/assault.ts';
+import { frameDrive, frameGuns, frameErrors, refitFrame } from '../src/shared/frames.ts';
+import { computeStats, isMeleeOnly, meleeDrive, slotError, validateDesign } from '../src/shared/stats.ts';
 import { STARTER_DESIGNS } from '../src/shared/starters.ts';
 import type { Design } from '../src/shared/types.ts';
 
@@ -15,15 +18,54 @@ test('melee weapons are rejected on jets and helis', () => {
   assert.ok(heli.some((e) => /ground units/.test(e)), heli.join('|'));
 });
 
-test('melee is rejected in a centre slot and accepted in an edge slot', () => {
-  // titan walker: slots 0/1 are forearms, 2-4 are shoulder blades / backpack
-  assert.deepEqual(meleeSlots(CHASSIS.find((c) => c.id === 'titan')!), [true, true, false, false, false]);
-  const bad = validateDesign(D('titan', 'megatracks', ['cannon', 'cannon', 'drill', null, null]));
-  assert.ok(bad.some((e) => /can't fit in mount 3: melee weapons need a mount near the edge/.test(e)), bad.join('|'));
-  assert.deepEqual(validateDesign(D('titan', 'megatracks', ['titanfist', 'drill', 'autocannon', null, null])), []);
-  assert.deepEqual(validateDesign(D('mantis', 'legs', ['buzzsaw', 'buzzsaw'])), []);
-  const centre = validateDesign(D('warden', 'treads', ['chainsaw', null]));
-  assert.ok(centre.some((e) => /edge of the chassis/.test(e)));
+test('only the four pursuit drives have forward tool stations, even in raw design validation', () => {
+  assert.deepEqual(CHASSIS.filter(c => meleeSlots(c).some(Boolean)).map(c => c.id), ['scout','mantis','arachnid','crab']);
+  for (const c of CHASSIS) {
+    const drive = frameDrive(c.id);
+    for (const m of MODULES.filter(m => m.projectile === 'melee')) {
+      c.mounts.forEach((_, i) => {
+        const d = D(c.id, drive, c.mounts.map((_, j) => i === j ? m.id : null));
+        const legal = frameGuns(c.id,i).includes(m.id);
+        assert.equal(!validateDesign(d).length, legal, c.id + '/' + i + '/' + m.id);
+        assert.equal(!frameErrors(d).length, legal);
+        if (legal) {
+          assert.equal(meleeDrive(d)?.drive, drive);
+          assert.ok(computeStats(d).speed >= 2.5, c.id + ' cannot close with ' + m.id);
+        }
+      });
+    }
+  }
+  const titan = D('titan','megatracks',['titanfist','drill','autocannon',null,null]);
+  assert.ok(validateDesign(titan, true).length);
+  assert.deepEqual(frameErrors(refitFrame(titan)), []);
+  assert.ok(!isMeleeOnly(refitFrame(titan)));
+  assert.ok(validateDesign(D('mantis','hover',['buzzsaw',null])).length);
+  assert.ok(validateDesign(D('crab','treads',['claw','drill',null])).length);
+});
+
+test('a pure melee fit gets one drive and one armour bonus, including with support or armour fitted', () => {
+  for (const [id, tool] of [['scout','ram'],['mantis','buzzsaw'],['crab','claw'],['arachnid','chainsaw']]) {
+    const c = CHASSIS.find(c => c.id === id)!;
+    const rig = assaultRig(id)!;
+    const bare = D(id,frameDrive(id),c.mounts.map(() => null));
+    const one = {...bare, mounts: bare.mounts.map((_,i) => !i ? tool : null)};
+    const pair = {...one, mounts: c.mounts.map((_, i) => i < rig.stations ? tool : null)};
+    const dry = computeStats(bare);
+    assert.equal(isMeleeOnly(bare), false);
+    for (const fit of [one,pair]) {
+      const stats = computeStats(fit);
+      assert.equal(meleeDrive(fit),rig);
+      assert.equal(stats.armor,dry.armor + rig.armor);
+      assert.ok(stats.speed > dry.speed);
+    }
+  }
+  const crawler = D('crab','treads',['drill','plateM','repair']);
+  const withGun = D('crab','treads',['napalm','plateM','repair']);
+  assert.deepEqual(frameErrors(crawler),[]);
+  assert.equal(computeStats(crawler).armor,computeStats(withGun).armor + 2);
+  assert.equal(meleeDrive(withGun),undefined);
+  assert.equal(meleeDrive(D('crab','treads',[null,'plateM','repair'])),undefined);
+  assert.equal(meleeDrive(D('arachnid','spider',['plasmablade','twinlaser'])),undefined);
 });
 
 test('every melee-role chassis has a melee slot, and flyers have none', () => {
@@ -50,4 +92,30 @@ test('slotError agrees with validateDesign for every module on every ground chas
 
 test('starter designs validate', () => {
   for (const d of STARTER_DESIGNS) assert.deepEqual(validateDesign(d), [], d.id);
+});
+
+test('every live assault tool turns into a rear or flank contact before it can strike', () => {
+  for (const c of CHASSIS) {
+    const rig = assaultRig(c.id);
+    if (!rig) continue;
+    for (const tool of rig.tools) for (const angle of [Math.PI/2, 3.1, -2]) {
+      const b = new Battle({seed:7,sides:[{designs:[],units:[]},{designs:[],units:[]}]});
+      const d = D(c.id, rig.drive, c.mounts.map((_,i) => i < rig.stations ? tool : null));
+      b.spawnBlock(0, 1, d, 1, [{x:48,y:39}]);
+      const u = b.units[0], a = u.angle + angle;
+      const r = c.id === 'scout' ? 1.2 : c.id === 'crab' ? 1.94 : 1.58;
+      b.spawnBlock(1, 2, D('warden','treads',[null,'sensor']), 1, [{x:48+Math.cos(a)*r, y:39+Math.sin(a)*r}], 40);
+      let hit = false;
+      while (!hit && !b.done && b.tick < 160) {
+        b.step();
+        const t = b.units[1];
+        for (const e of b.events) if (e.t === 'fire' && e.unit === 0) {
+          const bearing = Math.atan2(t.y-u.y, t.x-u.x) - u.angle;
+          assert.ok(b.tick > 1 && Math.cos(bearing) > Math.cos(rig.arc), c.id + '/' + tool + ' reached through its hull');
+          hit = true;
+        }
+      }
+      assert.ok(hit, c.id + '/' + tool + ' never closed');
+    }
+  }
 });

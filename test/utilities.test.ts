@@ -187,7 +187,7 @@ test('EMP Pop stuns the enemies around the wreck; Pack Link pays off in a big sq
 
 test('Short-Barrel Kit: guns hit harder, melee gains nothing (and pays nothing for it)', () => {
   const saw = MODULE_BY_ID.get('buzzsaw')!, ac = MODULE_BY_ID.get('autocannon')!;
-  const t = computeStats(D('sb', 'mantis', 'hover', ['buzzsaw', 'shortbarrel'])).tune;
+  const t = computeStats(D('sb', 'mantis', 'legs', ['buzzsaw', 'shortbarrel'])).tune;
   assert.equal(tunedWeapon(saw, t).damage, saw.damage);
   assert.ok(Math.abs(tunedWeapon(ac, t).damage! - ac.damage! * 1.25) < 1e-6);
   // stacks (diminishing) with the Ammo Rack's all-weapon damage on guns; melee keeps only the rack's share
@@ -197,7 +197,10 @@ test('Short-Barrel Kit: guns hit harder, melee gains nothing (and pays nothing f
   assert.ok(Math.abs(tunedWeapon(ac, withRack).damage! / ac.damage! - (1 + signedStack([0.25, 0.15]))) < 1e-6);
   assert.ok(Math.abs(tunedWeapon(saw, withRack).damage! / saw.damage! - 1.15) < 1e-6);
   // priced like the bare saw unit: no free damage, and no range-trade discount on a loadout the range cut can't touch
-  assert.equal(computeStats(D('s0', 'mantis', 'hover', ['buzzsaw', null])).cost, computeStats(D('s1', 'mantis', 'hover', ['buzzsaw', 'shortbarrel'])).cost);
+  for (const [hull, drive, tool] of [['mantis','hover','buzzsaw'],['mantis','legs','buzzsaw'],['crab','treads','claw']]) {
+    const kit = (part: string | null) => D('s', hull, drive, hull === 'crab' ? [tool, part, null] : [tool, part]);
+    assert.equal(computeStats(kit(null)).cost, computeStats(kit('shortbarrel')).cost);
+  }
 });
 
 test('Deflector Grid stops small hits, not flame jets or burning', () => {

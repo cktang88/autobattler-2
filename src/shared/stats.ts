@@ -2,7 +2,8 @@
 
 import { CHASSIS_BY_ID, MOBILITY_BY_ID, MODULE_BY_ID, fitsMount, moduleTier, pairingError, allowsWeaponPairs, requiresMatchingWeapons, weaponCap } from './parts.ts';
 import { hullRole } from './hullRoles.ts';
-import { hullK, meleeSlots } from './mountgeo.ts';
+import { assaultRig } from './assault.ts';
+import { hullK } from './mountgeo.ts';
 import { REPAIR_AURA_RANGE } from './types.ts';
 import type { ChassisDef, Design, ModuleDef, TuneKey, UnitStats } from './types.ts';
 
@@ -11,6 +12,23 @@ export const MAX_LOAD = 1.5;
 export const MAX_LEVEL = 3;
 /** Per level above 1: +hp and +damage multiplier. */
 export const LEVEL_BONUS = 0.3;
+
+// Empty decks and utility-only support vehicles do not receive attack gear.
+export function isMeleeOnly(d: Pick<Design,'mounts'>): boolean {
+  let armed = false;
+  for (const id of d.mounts) {
+    const mod = id && MODULE_BY_ID.get(id);
+    if (!mod || mod.kind !== 'weapon') continue;
+    if (mod.projectile !== 'melee') return false;
+    armed = true;
+  }
+  return armed;
+}
+
+export function meleeDrive(d: Pick<Design,'chassis'|'mobility'|'mounts'>) {
+  const rig = assaultRig(d.chassis);
+  return rig && rig.drive === d.mobility && isMeleeOnly(d) ? rig : undefined;
+}
 
 /** Speed multiplier from load: light designs get up to +25%, overloaded ones crawl. */
 export function loadSpeedFactor(load: number): number {
@@ -407,14 +425,14 @@ export const MODULE_CAL: Record<string, number> = {
   //      size-check.ts N=16): annihilator 0.868 -> 1.3 (Kronos ~56%), avenger 0.3 -> 0.5 (~69%; the lever is weak there).
   leech: 2.905, prism: 3.272, voidlance: 3.725, entropy: 2.41,
   aamissile: 1.086, ac20: 1.9, ac40: 3.2, aegisT: 1.1, annihilator: 1.3, arclance: 1.62, atgm: 12.3,
-  autocannon: 3.4, autoloader: 2.89, avenger: 0.5, barrage: 6.5, bombs: 9.177, bulwarkshield: 1.689, buzzsaw: 0.171,
-  cannon: 4, cannon75: 7.6, chainsaw: 1.136, claw: 0.918, clusterbombs: 17.296, heavybomb: 6.502, cruise: 10.931, disarm: 0.84,
-  dome: 1, domeG: 1, doomsday: 3.879, drill: 0.721, empcannon: 1.545, flak: 0.284, flamer: 0.6, gauss: 3.5,
-  gravity: 6.197, grinder: 0.398, guidedrocket: 5.3, gyro: 0.11, hammer: 0.643, hardened: 0.335, heatray: 1.468,
+  autocannon: 3.4, autoloader: 2.89, avenger: 0.5, barrage: 6.5, bombs: 9.177, bulwarkshield: 1.689, buzzsaw: 0.217,
+  cannon: 4, cannon75: 7.6, chainsaw: 1.52, claw: 0.918, clusterbombs: 17.296, heavybomb: 6.502, cruise: 10.931, disarm: 0.84,
+  dome: 1, domeG: 1, doomsday: 3.879, drill: 0.84, empcannon: 1.545, flak: 0.284, flamer: 0.6, gauss: 3.5,
+  gravity: 6.197, grinder: 0.398, guidedrocket: 5.3, gyro: 0.11, hammer: 0.915, hardened: 0.335, heatray: 1.468,
   heavyflak: 1.094, hmg: 2.65, howitzer: 3.0, incendiary: 0.843, inferno: 0.609, jammer: 0.25, laser: 7.0,
   lightrail: 9, massdriver: 0.396, mg: 1.8, minigun: 0.69, mirror: 1.18, missilebattery: 1.979, mlrs: 6.561,
   mortar: 4.078, nanite: 0.417, napalm: 0.48, overclock: 0.775, phantom: 0.476, plasma: 3.815, plasmablade: 1.719,
-  plasmaorb: 2.49, pointdef: 4.171, quad20: 0.693, railgun: 9.5, ram: 0.32, reactive: 1.574, repair: 9.5,
+  plasmaorb: 2.49, pointdef: 4.171, quad20: 0.693, railgun: 9.5, ram: 0.37, reactive: 1.574, repair: 9.5,
   repairM: 4, rocketL: 2.387, rockets: 3.3, sam: 8.339, selfdestruct: 2.695, sensor: 1, shield: 2.269,
   shieldH: 2.222, shieldL: 3.093, shockprod: 0.348, shotgun: 0.7, siege240: 1.887, siegeplasma: 0.523, skyfortress: 0.614,
   slowbeam: 6.666, smoke: 3.573, sniper: 7, sonic: 0.594, stealth: 1.91, stormcore: 0.539, stormtower: 1.218,
@@ -674,7 +692,8 @@ function statsFor(d: Design, forceSquad?: number, analytic = false, legacyHull =
   const size = c.size;
   const mods = legacyHull ? designModules(d) : combatModules(d);
   let hp = c.hp + m.hp * size;
-  let armor = c.armor + m.armor;
+  const assault = legacyHull ? undefined : meleeDrive(d);
+  let armor = c.armor + m.armor + (assault?.armor ?? 0);
   let weight = c.weight + m.weight * size;
   let partsCost = c.cost + m.cost * size;
   let shield = 0;
@@ -695,7 +714,8 @@ function statsFor(d: Design, forceSquad?: number, analytic = false, legacyHull =
     hp += mod.hp ?? 0;
     armor += mod.armor ?? 0;
     weight += mod.weight;
-    partsCost += mod.cost;
+    // A short barrel cannot change a contact tool's damage or reach.
+    if (!mod.tune?.gunDamage || !isMeleeOnly(d)) partsCost += mod.cost;
     shield += mod.shield ?? 0;
     heal += mod.heal ?? 0;
     dps += sustainedDps(tunedWeapon(mod, tune), fireRate, 1 - stack.reload);
@@ -715,11 +735,11 @@ function statsFor(d: Design, forceSquad?: number, analytic = false, legacyHull =
   const sizeSpeed = (jet ? [1, 1, 0.95, 0.8, 0.68] : [1, 0.95, 0.85, 0.75, 0.65])[size - 1];
   const loadF = jet && load > 1 ? Math.max(0.5, 1 - (load - 1) * 0.6) : loadSpeedFactor(load);
   // swift frames: +20% move speed
-  const speed = m.kind === 'static' ? 0 : m.speed * loadF * sizeSpeed * (1 + speedBonus) * (c.traits.includes('swift') ? 1.2 : 1);
+  const speed = m.kind === 'static' ? 0 : m.speed * loadF * sizeSpeed * (1 + speedBonus) * (c.traits.includes('swift') ? 1.2 : 1) * (assault?.speed ?? 1);
   // body turn rate: mobility base x hull agility x size inertia, slowed when overloaded (heavier armament = slower)
   const sizeTurn = [1, 0.95, 0.85, 0.75, 0.65][size - 1];
   // (jets keep their old curve, only an overload slows the turn: their bombing / strafing runs are tuned to it)
-  const turn = m.turn * c.agility * sizeTurn * (jet ? (load > 1 ? Math.max(0.5, 1 - (load - 1)) : 1) : loadTurnFactor(load)) * Math.max(0.3, 1 + (tune.turn ?? 0));
+  const turn = m.turn * c.agility * (assault?.turn ?? 1) * sizeTurn * (jet ? (load > 1 ? Math.max(0.5, 1 - (load - 1)) : 1) : loadTurnFactor(load)) * Math.max(0.3, 1 + (tune.turn ?? 0));
   const flying = m.kind === 'air';
   // backing-up speed factor: omni walkers and flyers have no reverse; ground drives back up at MobilityDef.reverse
   const reverse = flying || traits.includes('omni') ? 1 : (!legacyHull ? hullRole(c.id).reverse : undefined) ?? m.reverse ?? 1;
@@ -812,7 +832,7 @@ function statsFor(d: Design, forceSquad?: number, analytic = false, legacyHull =
   const power = Math.sqrt(offense * ehp) * mobilityF;
   const brawlK = traits.includes('hover') ? 1 + HOVER_BRAWL.k * (shortW / weaponW) : 1;
   const classK = (SIZE_K[size - 1] ?? 1) * ((jet ? GIANT_JET_CAL[size] : undefined) ?? MOBILITY_CAL[d.mobility] ?? 1) * (SMALL_AIR_CAL[d.mobility]?.[size - 1] ?? 1) * brawlK * (traits.includes('rangeBoost') ? LONG_REACH.k : 1);
-  const rawBase = Math.max(10, (PARTS_WEIGHT * partsCost + POWER_K * power) * classK);
+  const rawBase = Math.max(10, (PARTS_WEIGHT * partsCost + POWER_K * power) * classK * (assault?.price ?? 1));
   // team value (see TEAM_FIT): features from the analytic numbers, then the monotone floor over every sub-design
   const u0 = rawBase / PRICE_DIV;
   const features: Record<TeamFeature, number> = {
@@ -866,7 +886,7 @@ const VISUAL_TRAVERSE: Partial<Record<string, number>> = {
   gatling: 1.1, shotgun: 1.2, sniper: 0.6, rail: 0.7, gauss: 0.7, cannon: 0.8, artillery: 0.5, mortar: 0.8, flak: 1.3,
   missileRack: 1.4, cruise: 0.6, rocketPod: 1.1, laser: 1.2, heatray: 1.0, plasma: 0.9, flamer: 1.2, tesla: 1.5, emp: 1.1,
   slowbeam: 1.1, sonic: 1.1, gravity: 0.9, repair: 1.4,
-  saw: 1.4, chainsaw: 1.4, hammer: 1.1, claw: 1.4, blade: 1.5, drill: 1.2, prod: 1.5, ram: 1.0,
+  saw: 1.4, chainsaw: 1.4, hammer: 1.1, claw: 1.4, blade: 1.5, drill: 0.84, prod: 1.5, ram: 0.37,
 };
 /** Turret traverse speed (rad/s) of a module: explicit turretTurn, else mount-class base x weapon-type factor. */
 export function turretTurnRate(mod: ModuleDef): number {
@@ -905,7 +925,9 @@ export function slotError(c: ChassisDef, mobilityId: string | null | undefined, 
   const flies = mobilityId ? MOBILITY_BY_ID.get(mobilityId)?.kind === 'air' : (c.domain ?? 'ground') !== 'ground';
   if (mod.category === 'melee') {
     if (flies || (c.domain ?? 'ground') !== 'ground') return `${mod.name} can't go on aircraft: melee weapons can only go on ground units`;
-    if (!meleeSlots(c)[i]) return `${mod.name} can't fit in mount ${i + 1}: melee weapons need a mount near the edge of the chassis`;
+    const rig = assaultRig(c.id);
+    if (!rig || (mobilityId && mobilityId !== rig.drive)) return 'Melee weapons require a fast assault frame and its integrated drive';
+    if (i >= rig.stations || !rig.tools.includes(mod.id)) return `${mod.name} cannot attach to this station`;
   }
   if (mod.requires === 'air' && !flies) return `${mod.name} can only be mounted on flying designs`;
   if (mod.requires === 'ground' && flies) return `${mod.name} can't be mounted on flying designs`;
