@@ -41,8 +41,8 @@ import { gunDeck } from './gunCarriage.ts'
 import { station, roofPivot, axleLead } from './station.ts';
 import { cast } from './metal.ts';
 
-// Paint pairs for the near model. Tactical casts retain the high-contrast
-// fleet colours so light and heavy formations read at the same distance.
+// Keep the same ceramic stock across levels of detail. Small exposed
+// roof plates carry an extra faction tint on the tactical mesh.
 const enamel:Record<string,readonly [number,number]>={
   monolith:[0x64717b,0x74665c],
   lance:[0x657781,0x736b60],
@@ -149,7 +149,8 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
   root.add(body,base);
 
   function bake(key:string,source:T.Group,parent:T.Group,x=1,y=1,z=1){
-    const mesh=cast(source,team,far,key,far && ch.id!=='titan' ? undefined : enamel[ch.id]?.[team]);
+    const coat=enamel[ch.id]?.[team] ?? (far && ch.id!=='longarm' ? team?0x837262:0x6a7f89 : undefined);
+    const mesh=cast(source,team,far,key,coat);
     if(!mesh)return;
     mesh.name=key;
     mesh.scale.set(x,y,z);

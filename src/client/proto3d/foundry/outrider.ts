@@ -216,7 +216,7 @@ export function outrider(design:Design,team:0|1,far:boolean,mods:ModuleDef[],sho
   root.add(body,base)
   let tris=0
   function bake(key:string,source:T.Group,parent:T.Group){
-    const mesh=cast(source,team,far,key,far?undefined:team?0x817569:0x697983)!
+    const mesh=cast(source,team,far,key,team?0x817569:0x697983)!
     mesh.name=key
     parent.add(mesh)
     tris+=mesh.geometry.index!.count/3

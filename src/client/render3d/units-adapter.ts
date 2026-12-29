@@ -3,7 +3,7 @@ import { plumeNoise } from './plumeNoise.ts';
 import { CHAR_VERTEX, CHAR_EMBER, CHAR_FRAG_DECL, CHAR_COLOR, CHAR_VERT_DECL } from './wreckMetal.ts';
 import { fieldAlloy } from './fieldAlloy.ts';
 import { MechanismBatch } from './mechanism-batch.ts';
-import { distantPaint } from '../proto3d/foundry/metal.ts';
+import { distantPaint, paintFormation } from '../proto3d/foundry/metal.ts';
 import { rollingVertex } from '../proto3d/foundry/rolling.ts';
 import { buildFoundryUnit, foundryScale } from '../proto3d/foundry/index.ts';
 import { foundryEnabled } from '../foundry-mode.ts';
@@ -820,8 +820,20 @@ class Pool {
   private distantGeometry() {
     const t=this.tpl;
     if (!this.formation || !t.lo) return t.lo;
-    if (this.miniature) return t.miniature ??= t.lo.map(g => formationSection(g,t.unit.S,true));
-    return t.formation ??= t.lo.map(g => formationSection(g, t.unit.S));
+    const ready = this.miniature ? t.miniature : t.formation;
+    if (ready) return ready;
+    const reduced=t.lo.map((g,i)=>{
+      const section=formationSection(g,t.unit.S,this.miniature);
+      // A failed simplification returns the shared, normal-distance mesh.
+      // Never write to it when building a coarser batch.
+      if(section!==g && t.design.chassis!=='longarm' &&
+          !/bearing|receiver|slide|rotary|action|payload/.test(t.meshes[i].name))
+        paintFormation(section,t.team,this.miniature);
+      return section;
+    });
+    if (this.miniature) t.miniature=reduced;
+    else t.formation=reduced;
+    return reduced;
   }
 
   private liveMaterial(src: THREE.Mesh): THREE.Material {

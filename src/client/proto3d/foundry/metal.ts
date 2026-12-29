@@ -176,6 +176,26 @@ const finishes:Record<string,[number,number]>={
   steel:[.372,.745], rubber:[.87,.03], glass:[.16,.57], heat:[.38,3], light:[.19,4], ion:[.2,3.8]
 };
 
+const colors=[new T.Color(0x3ab7f6),new T.Color(0xec793c)];
+
+// At squad scale the inlaid paint strips no longer cover a whole
+// pixel. Reinforce the surviving roof plates on this reduced mesh only.
+// Keep steel, glass, rubber and the horizontal faces of the guns dark.
+export function paintFormation(g:T.BufferGeometry, team:number, tiny:boolean) {
+  const {alloy,normal,uv}=g.attributes;
+  if (!alloy || !normal || !uv) return;
+  const deck=colors[team], armor=finishes.armor;
+  for(let i=0;i<alloy.count;i++){
+    if(Math.abs(uv.getY(i)-armor[1])>.0001)continue;
+    const k=(tiny?.46:.31)*T.MathUtils.smoothstep(normal.getY(i),.2,.86);
+    if(!k)continue;
+    alloy.setXYZ(i,
+      T.MathUtils.lerp(alloy.getX(i),deck.r,k),
+      T.MathUtils.lerp(alloy.getY(i),deck.g,k),
+      T.MathUtils.lerp(alloy.getZ(i),deck.b,k));
+  }
+}
+
 // Collapse each rigid section separately. Coating parameters travel with
 // the vertex so even a multi-metal breech takes one instanced draw.
 export function cast(source:T.Group,team:number,far:boolean,key='',armorColor?:number) {
@@ -190,8 +210,12 @@ export function cast(source:T.Group,team:number,far:boolean,key='',armorColor?:n
   // mechanical frame, optics and vertical armour in their native finish.
   // Keep the gun and its moving sled legible against a team-painted deck.
   // Instanced battlefield batches retain these colours without a new draw.
-  const overlay=/bearing|receiver|slide|rotary|action|payload/.test(key) ? .08 : .62;
-  const deck=new T.Color(team?0xec793c:0x3ab7f6);
+  // A thin wash on the roof lets the underlying enamel and dark
+  // mechanical recesses carry through as the camera pulls back.
+  // The original artillery walker supplies its own palette.
+  const movingGun=/bearing|receiver|slide|rotary|action|payload/.test(key);
+  const overlay=armorColor===undefined ? (movingGun?.08:.62) : (movingGun?.042:.285);
+  const deck=colors[team];
   const plates:[number,number][]=[];
   const v=new T.Vector3(), normal=new T.Matrix3(), color=new T.Color();
   source.updateMatrixWorld(true);
