@@ -2,6 +2,8 @@ import type {ModuleDef} from '../../../shared/types.ts'
 import * as T from 'three'
 import type {Point, Surface, Frame} from './hulls.ts'
 
+import {deltaWing} from './deltaWing.ts'
+import {stratoJet} from './stratoJet.ts'
 import {fighterSeat} from './aircraftSkin.ts'
 import {strikeJet} from './strikeJet.ts'
 import {interceptor} from './interceptor.ts'
@@ -165,7 +167,7 @@ export function airframe(id:string,far:boolean,racks:readonly FlightStation[],to
           panel(finish,path,.174,.525)
           panel('recess',path,.525,.769,.011)
           panel(finish,path,.769,.89)
-          shell(id==='deltawing'?'trim':'steel',path.map(rib=>{
+          shell('steel',path.map(rib=>{
             const [x,h,z]=skin(rib,.647)
             return Array.from({length:10},(_,j):Point=>[x+.013*Math.cos(j*Math.PI/5),h+.002+.014*Math.sin(j*Math.PI/5),z])
           }),side)
@@ -357,81 +359,7 @@ export function airframe(id:string,far:boolean,racks:readonly FlightStation[],to
       coaxial(tools,far,racks.some(r=>!r.top&&!r.z))
       break
     case 'deltawing':
-      loft('armor',[[-.303,.087,.169,.11],[-.227,.062,.211,.148],[-.038,.043,.247,.156],[.129,.056,.208,.114],[.329,.093,.173,.085],[.401,.101,.152,.052],[.442,.116,.134,.019]],1,.34)
-      loft('steel',[[-.329,.13,.178,.042],[-.187,.194,.241,.071],[.012,.222,.258,.058],[.364,.126,.167,.032],[.446,.122,.132,.014]])
-      // High, tapered electronic warfare radome on a conforming gasket.
-      loft('steel',[[-.203,.216,.247,.02],[-.052,.216,.283,.058],[.139,.198,.268,.062],[.327,.147,.186,.018]],1,.28)
-      loft('armor',[[-.145,.228,.256,.011],[.024,.239,.311,.044],[.149,.221,.294,.051],[.242,.186,.245,.032],[.307,.168,.19,.014]],1,.37)
-      pair(s=>{
-        // Conformal camera apertures below a separate chine rail.
-        loft('armor',[[.012,.19,.249,.017,.074],[.108,.199,.237,.041,.072],[.211,.145,.212,.026,.059],[.364,.119,.165,.008,.037]],s,.17)
-        loft('glass',[[.121,.187,.226,.015,.09],[.195,.159,.213,.016,.07],[.232,.161,.19,.008,.067]],s,.27)
-        // Broad tailless lifting body with an unbroken outer chine,
-        // swept tips and a scallop either side of the exhaust apron.
-        // Drag rudders split the outboard trailing edge for yaw control.
-        foil([[.038,-.312,.438,.127,.095],[.133,-.347,.37,.126,.109],
-          [.251,-.26,.224,.121,.085],[.336,-.288,.124,.124,.067],
-          [.463,-.398,-.067,.137,.043],[.548,-.453,-.24,.167,.021],
-          [.586,-.458,-.369,.211,.012]],s)
-        for(const d of [-1,1]){
-          foil([[.331,-.308,-.25,.117,.016],[.416,-.427,-.299,.13+d*.029,.014],
-            [.536,-.496,-.408,.16+d*.043,.008]],s,false,d<0?'steel':'armor')
-        }
-        loft('steel',[[-.424,.141,.164,.017,.525],[-.347,.122,.197,.026,.514],
-          [-.264,.162,.187,.012,.516]],s)
-        loft('armor',[[-.394,.166,.189,.012,.523],[-.336,.161,.21,.017,.516],
-          [-.256,.173,.192,.008,.517]],s)
-        // Buried twin engines, flat jet outlets and broad dorsal ducts.
-        loft('steel',[[-.33,.113,.188,.045,.136],[-.167,.124,.237,.079,.14],
-          [.031,.113,.263,.086,.162],[.109,.181,.274,.067,.177]],s,.16)
-        loft('armor',[[-.315,.154,.194,.031,.147],[-.213,.143,.237,.061,.157],
-          [-.032,.155,.269,.077,.178],[.114,.225,.284,.061,.178]],s,.22)
-        // Aerodynamic fences keep the slower boundary layer air out of
-        // both dorsal intakes. Their roots blend back into the chines.
-        loft('steel',[[.065,.206,.254,.009,.113],[.158,.175,.246,.012,.116],
-          [.271,.14,.196,.008,.093],[.357,.123,.156,.004,.068]],s)
-        loft('armor',[[.023,.176,.225,.016,.243],[.101,.18,.251,.015,.244],
-          [.209,.149,.192,.008,.214],[.286,.137,.166,.008,.177]],s)
-        loft('recess',[[.139,.193,.216,.057,.178],[.177,.193,.216,.044,.177],
-          [.248,.146,.19,.019,.153]],s)
-        if(!far){
-          disc('steel',-.394,.166,.519,.016,.122,14,s,true)
-          block('light',-.408,.207,.581,.018,.005,.006,s)
-          hatch(s,-.11,.258,.18,.094,.058)
-          grille(-.226,.23,.143,.081,.051,s)
-          // Recessed lower engine access doors and aft heat shields
-          // break at the exhaust seam. Keep clear of the ejector rail.
-          loft('steel',[[-.304,.071,.139,.027,.138],[-.225,.049,.118,.053,.143],
-            [-.064,.039,.102,.056,.147],[.101,.055,.098,.043,.143],[.213,.08,.125,.022,.111]],s,.18)
-          loft('armor',[[-.184,.046,.065,.035,.149],[-.066,.034,.06,.045,.148],
-            [.083,.05,.081,.035,.145],[.169,.069,.101,.023,.119]],s,.18)
-          for(const x of [-.108,.022]){
-            const y=x<0?.036:.04
-            block('recess',x,y,.162,.027,.009,.018,s,.11)
-            block('trim',x,y-.002,.162,.017,.006,.006,s)
-          }
-          // Lower flaperon drive fairings aligned with the broken spar.
-          for(const [x,y,z] of [[-.211,.086,.32],[-.302,.113,.449]]){
-            loft('steel',[[x-.094,y+.019,y+.045,.004,z],[x-.036,y-.007,y+.034,.016,z],
-              [x+.05,y-.005,y+.029,.012,z],[x+.104,y+.009,y+.027,.004,z]],s,.22)
-            disc('trim',x-.087,y+.016,z,.006,.037,12,s,true)
-          }
-          // Outboard hinge blisters and conformal surveillance windows.
-          for(const [x,y,z] of [[-.23,.136,.334],[-.329,.156,.455]]){
-            loft('steel',[[x-.081,y-.014,y+.016,.007,z],[x,y-.021,y+.031,.015,z],
-              [x+.063,y,y+.025,.008,z]],s)
-            disc('trim',x-.084,y+.009,z,.007,.056,10,s,true)
-          }
-          loft('glass',[[.277,.137,.161,.008,.196],[.333,.134,.148,.008,.15],
-            [.389,.126,.138,.006,.103]],s)
-        }
-        loft('steel',[[-.328,.076,.179,.055,.057],[-.248,.057,.198,.061,.057]],s,.13)
-        block('recess',-.331,.084,.057,.006,.087,.095,s,.14)
-        block('heat',-.334,.115,.057,.004,.014,.091,s)
-        if(!far)for(let j=0;j<5;j++)block('steel',-.336,.083,.015+.021*j,.02,.082,.005,s)
-        intake(.116,.24,.178,.063,.042,s)
-        loft('recess',[[.173,.169,.202,.016,.1],[.279,.136,.163,.008,.068]],s)
-      })
+      deltaWing(tools,far)
       break
     case 'interceptor':
       interceptor(tools,far,racks)
@@ -484,45 +412,7 @@ export function airframe(id:string,far:boolean,racks:readonly FlightStation[],to
       })
       break
     case 'stratobomber':
-      loft('steel',[[-.144,.099,.171,.024],[-.018,.038,.202,.054],[.106,.031,.208,.055],[.226,.079,.192,.046],[.293,.127,.144,.008]])
-      canopy(.136,.124,0,.181,.047,.034)
-      pair(s=>{
-        // Integral tip outriggers turn down under the drooped wing.
-        // A steerable optical window occupies each forward fairing.
-        loft('steel',[[.077,.129,.198,.014,.289],[.159,.07,.163,.033,.281],[.241,.062,.14,.031,.262],[.29,.09,.124,.013,.249]],s)
-        foil([[.192,.061,.218,.123,.051],[.248,.052,.222,.126,.041],[.281,.092,.18,.121,.024]],s,false)
-        disc('glass',.275,.102,.249,.016,.022,12,s,true)
-        if(!far){
-          cheek(s,.116,.314,.119,.295,.1,.041)
-          hatch(s,-.021,.219,.137,.073,.043)
-        }
-        foil([[.011,-.125,.279,.135,.086],[.084,-.081,.229,.139,.074],[.183,-.101,.193,.151,.069],[.291,-.131,.132,.146,.056],[.376,-.179,.054,.123,.045],[.465,-.243,-.064,.081,.031],[.518,-.295,-.177,.02,.024],[.546,-.352,-.292,-.048,.012],[.555,-.392,-.389,-.156,.005]],s,false)
-        // An outboard drag rudder follows the drooping wing and extends
-        // behind the shallow crescent. Keep the air gap at the elbow.
-        foil([[.301,-.115,-.061,.149,.024],[.355,-.238,-.139,.122,.021],[.416,-.315,-.259,.083,.012],[.452,-.336,-.302,.067,.008]],s,false,'steel')
-        loft('armor',[[-.296,.071,.099,.009,.414],[-.218,.079,.138,.025,.367],[-.129,.129,.164,.017,.33]],s,.16)
-        if(!far){
-          disc('steel',-.226,.113,.368,.012,.065,12,s,true)
-          loft('steel',[[-.09,.178,.199,.012,.267],[.064,.178,.209,.027,.246],[.14,.166,.194,.011,.23]],s)
-          hatch(s,.051,.207,.247,.068,.024)
-        }
-        // Spear-point inlet with a high spine and two sloping cheeks.
-        loft('steel',[[-.136,.091,.167,.014,.194],[-.027,.044,.213,.048,.194],[.181,.04,.214,.05,.194],[.219,.057,.198,.044,.194]],s,.41)
-        loft('armor',[[-.081,.164,.209,.023,.194],[.111,.172,.252,.042,.194],[.205,.139,.214,.041,.194],[.316,.114,.137,.006,.194]],s,.42)
-        intake(.224,.122,.194,.039,.059,s)
-        // Separate the inlet splitter from the lifting skin. Leave
-        // the central intake vanes clear from the front.
-        loft('armor',[[-.084,.067,.119,.011,.237],[.023,.039,.134,.019,.244],
-          [.165,.037,.143,.018,.248],[.236,.073,.124,.007,.236]],s,.18)
-        loft('steel',[[.071,.048,.072,.016,.243],[.179,.034,.059,.017,.251],[.224,.055,.067,.012,.238]],s)
-        hatch(s,.146,.239,.194,.047,.038)
-        jet(-.155,.126,.194,.031,s)
-        if(!far){
-          grille(.067,.244,.191,.071,.038,s)
-          for(let k=0;k<4;k++)block('steel',.015+k*.045,.042,.078,.042,.047,.053,s,.22)
-          block('light',-.221,.063,.491,.019,.008,.009,s)
-        }
-      })
+      stratoJet(tools,far)
       break
     case 'strategic':
       loft('armor',[[-.554,.119,.128,.003],[-.324,.071,.174,.048],[-.191,.046,.202,.073],[.046,.018,.224,.114],[.27,.079,.196,.073],[.441,.118,.129,.007]],1,.41)
@@ -746,6 +636,14 @@ export function airframe(id:string,far:boolean,racks:readonly FlightStation[],to
     const {x,y,z,rootY,top,fixed}=station
     const sign=top?1:-1
     const seat=y-sign*(fixed?.012:.044)
+    if(id==='deltawing'&&!fixed){
+      fighterSeat(tools,far,x,z,rootY,seat,top,.19,.058)
+      continue
+    }
+    if(id==='stratobomber'&&!fixed){
+      fighterSeat(tools,far,x,z,rootY,seat,top,.184,.051)
+      continue
+    }
     if(id==='strikejet'&&!fixed){
       fighterSeat(tools,far,x,z,rootY,seat,top,top?.146:.234,top?.058:.052)
       continue
@@ -870,7 +768,7 @@ const stations:Record<string,Rig>={
     upper:{single:[.113,0,.207,.355],pairs:[[-.028,.217,.23,.351]]}},
   stratobomber:{length:.211,scale:.273,
     lower:{single:[.104,0,.082,-.048],pairs:[[.034,.118,.124,-.025],[-.055,.284,.129,-.011]]},
-    upper:{single:[.006,0,.17,.309],pairs:[[-.013,.139,.166,.31],[-.064,.309,.145,.276]]}},
+    upper:{single:[.006,0,.17,.341],pairs:[[-.013,.139,.166,.31],[-.064,.309,.145,.276]]}},
   strategic:{length:.233,scale:.264,
     lower:{single:[.153,0,.084,-.052],pairs:[[.021,.124,.114,-.049],[-.073,.251,.11,-.025],[-.095,.36,.126,-.009]]},
     upper:{single:[.035,0,.201,.334],pairs:[[-.051,.106,.21,.337],[-.08,.245,.14,.279],[-.091,.349,.127,.247]]}},

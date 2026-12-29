@@ -29,13 +29,19 @@ export function aircraftSkin(t:AirframeTools,far:boolean){
         ]),s)
       }
       if(far){
-        skin('armor',0,1,3)
+        // Keep a real strip of identification paint along the swept
+        // leading edge rather than tinting the whole tactical wing.
+        if(main&&k>1){
+          skin('armor',0,flash[0],2)
+          skin('team',flash[0],flash[1],1)
+          skin('steel',flash[1],1,1)
+        }else skin('armor',0,1,3)
         continue
       }
       const split=main?.219:.264
       skin('steel',0,split-.014,2)
       skin('recess',split-.014,split,1,-.002)
-      if(main&&k>1&&k<ribs.length){
+      if(main&&k>1){
         skin('armor',split,flash[0],3)
         skin('team',flash[0],flash[1],1)
         skin('armor',flash[1],.894,1)
