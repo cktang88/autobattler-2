@@ -31,18 +31,23 @@ export function finish(m:T.MeshStandardMaterial) {
       #include <roughnessmap_fragment>
       roughnessFactor=coating.x;
       float px=max(length(dFdx(millP)),length(dFdy(millP)));
-      float closeView=finishDetail*(1.-smoothstep(.0015,.011,px));
+      float closeView=finishDetail*(1.-smoothstep(.002,.019,px));
       float border=min(rim.x,min(rim.y,rim.z));
       float roll=(1.-smoothstep(.0002,.004,border))*closeView;
       if(closeView>.001) {
         float oil=grain(millP*9.);
-        float dust=grain(millP*vec3(285.,148.,340.));
+        float dust=grain(millP*vec3(184.,113.,206.));
+        float stain=grain(millP*vec3(53.,14.,61.)+oil);
+        float grime=smoothstep(.39,.79,stain+.23*(dust-.5))*(1.-smoothstep(.013,.065,border));
+        grime*=closeView*step(.27,coating.x)*step(coating.y,.86);
+        diffuseColor.rgb*=mix(vec3(1.),vec3(.74,.69,.63),grime);
+        roughnessFactor+=.12*grime;
         float brush=(grain(millP*vec3(58.,460.,310.))-.5)*(1.-smoothstep(.0006,.004,px));
-        roughnessFactor=clamp(roughnessFactor+closeView*(.19*(oil-.5)+.13*(dust-.5)+.21*brush),.22,.94);
+        roughnessFactor=clamp(roughnessFactor+closeView*(.25*(oil-.5)+.095*(dust-.5)+.14*brush+.12*(stain-.5)),.22,.94);
         float chip=smoothstep(.43,.68,dust+.35*(oil-.5))*roll;
         diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.4,.386,.36),chip*.38);
         roughnessFactor=mix(roughnessFactor,.28,roll*.7);
-        diffuseColor.rgb*=1.+closeView*(.22*(oil-.5)+.10*(dust-.5)+.09*brush);
+        diffuseColor.rgb*=1.+closeView*(.25*(oil-.5)+.09*(dust-.5)+.09*brush);
       }
     `).replace('#include <metalnessmap_fragment>',`
       #include <metalnessmap_fragment>

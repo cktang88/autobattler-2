@@ -44,6 +44,25 @@ export function buildHull(kind:string, seed:number, far:boolean, system:string='
     }
   }
   function loft(tag:Surface, frames:Frame[], side=1, bevel=.24) {
+    // Roll the leading and trailing edges of substantial castings into
+    // their end faces. Keep decals, small fittings and distant hulls flat.
+    if(!far && bevel && (tag==='armor'||tag==='steel')){
+      const rolled:Frame[]=[]
+      for(let i=0;i<frames.length;i++){
+        const f=frames[i], [x,y,t,r,z=0]=f
+        if(i!==0&&i!==frames.length-1){rolled.push(f);continue}
+        const next=frames[i===0?1:i-1]
+        const run=next[0]-x
+        const d=Math.min(.0055,(t-y)*.081,r*.14,Math.abs(run)*.19)
+        if(d<.0017){rolled.push(f);continue}
+        const k=d/Math.abs(run)
+        const cap:Frame=[x,y+d,t-d,r-d,z]
+        const shoulder:Frame=[x+run*k,y+(next[1]-y)*k,t+(next[2]-t)*k,r+(next[3]-r)*k,z+((next[4]??0)-z)*k]
+        if(i===0) rolled.push(cap,shoulder)
+        else rolled.push(shoulder,cap)
+      }
+      frames=rolled
+    }
     shell(tag,frames.map(( [x,y,t,r,z=0] ):Point[]=>{
       const l=z-r, h=z+r
       if (!bevel) return [[x,y,l],[x,t,l],[x,t,h],[x,y,h]]
