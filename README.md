@@ -6,6 +6,20 @@ Build a fighting force from interchangeable chassis, weapons and modules in this
 
 [See the same battle up close](docs/screenshots/bastion-close.jpg)
 
+## Foundry vehicle experiment
+
+Choose **3D** under **Settings → Battlefield art**, turn on **Foundry vehicles (3D)** and open the designer or start a match. To compare two tabs without changing your saved preference, open the game with `?foundry=1` in one tab and `?foundry=0` in the other.
+
+![Foundry vehicles exchanging fire on Sea Bastion](docs/screenshots/foundry.gif)
+
+[Wide view of the 194-unit match](docs/screenshots/foundry-overview.jpg) · [Close battle frame](docs/screenshots/foundry-battle.jpg)
+
+Foundry builds the vehicle around its largest weapon. Try a Bastion with paired railguns, then a Mantis with paired saws. The Bastion shares a traverse bearing between two independent recoil assemblies. The Mantis carries its cutters ahead of its shoulders on a rotating crossbeam. Slot order still controls firing events. The experiment leaves combat stats and saved designs unchanged.
+
+![Studio renders of Juggernaut, Striker, Mantis, Gunship, Bastion and Titan](docs/screenshots/foundry-models.jpg)
+
+The [Foundry builders](src/client/proto3d/foundry) cover 41 chassis and 83 weapons. Profiles share structural families, and most passive upgrades have no separate exterior model. Run `node --test test/foundry.test.ts` to check geometry, moving parts and weapon bindings.
+
 ## Screenshots
 
 | Unit designer | Weapon ranges in the designer |
