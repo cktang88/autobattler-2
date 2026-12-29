@@ -79,7 +79,7 @@ export function armor(h: Tooling, id: string, far: boolean, floor=-.321, weapons
     disc('steel',x,y+.046,z,.003,.092,6,s)
   }
   function glacis(frames:Frame[]){
-    loft('armor',frames,1,.31)
+    loft('armor',frames,1,.128)
     for(const s of sides){
       const line=frames.map(([x,b,t,r]):Frame=>[x,t-.009,t+.003,r*.05,r*.65])
       loft('steel',line,s,0)
@@ -114,6 +114,80 @@ export function armor(h: Tooling, id: string, far: boolean, floor=-.321, weapons
         for(const m of [-1,1])block('light',x+cab*.37*m,y+step*(i+1)-.014,edge*.947,.023,.008,.004,s)
       }
     }
+  }
+  // Replaceable strike faces follow the local bow rake and transverse
+  // slope. A continuous steel backing bridges the butt joints, with a
+  // recessed isolation layer and an exposed folded edge at each end.
+  type Section=[x:number,inner:number,outer:number,inHeight:number,outHeight:number]
+  function laminate(...run:Section[]){
+    for(const s of sides){
+      const layer=(f:Section,b:number,t:number,inset:number,edge=0):Point[]=>{
+        const [x,l,r,y,z]=f
+        const point=(d:number,h:number):Point=>[x,y+(z-y)*(d-l)/(r-l)+h,d]
+        const a=l+inset,c=r-inset
+        return edge ? [point(a,b),point(a,t-edge),point(a+edge,t),point(c-edge,t),point(c,t-edge),point(c,b)]
+                    : [point(a,b),point(a,t),point(c,t),point(c,b)]
+      }
+      shell('steel',run.map(f=>layer(f,-.036,.005,0)),s)
+      if(!far)shell('recess',run.map(f=>layer(f,.004,.011,.004)),s)
+      for(let i=1;i<run.length;i++){
+        const a=run[i-1],b=run[i]
+        const section=(t:number)=>a.map((v,j)=>v+(b[j]-v)*t) as Section
+        const gap=.003/(b[0]-a[0])
+        const rows=far?[layer(section(gap),.003,.028,.008,.005),layer(section(1-gap),.003,.028,.008,.005)]:
+          [layer(section(gap),.009,.024,.019,.004),layer(section(.116),.009,.031,.008,.005),
+           layer(section(.87),.009,.031,.008,.005),layer(section(1-gap),.009,.024,.016,.004)]
+        shell('armor',rows,s)
+        if(far)continue
+        // Countersunk dogs on the trailing edge allow a single section
+        // to be lifted without unbolting the next layer.
+        for(const q of [.23,.77]){
+          const lug=(t:number):Section=>{
+            const [x,l,r,y,z]=section(t),c=l+(r-l)*q,h=y+(z-y)*q
+            return [x,c-.009,c+.009,h,h]
+          }
+          shell('steel',[layer(lug(.14),.024,.034,0),layer(lug(.29),.024,.034,0)],s)
+          const [x,l,,y]=lug(.215)
+          disc('trim',x,y+.033,l+.009,.0038,.003,6,s)
+        }
+      }
+    }
+  }
+  switch(id){
+    case 'warden':
+      // Two leaves either side of the nose weld, a shorter folded
+      // shoulder above each idler. Leave the running lights exposed.
+      laminate([.164,.012,.171,.184,.14],[.242,.012,.18,.16,.112],[.357,.009,.129,.108,.073],[.463,.006,.084,.043,.014])
+      laminate([.154,.317,.451,.184,.17],[.257,.305,.455,.155,.134],[.332,.241,.402,.12,.074])
+      break
+    case 'bastion':
+      // The track horns narrow independently beyond their access hatches.
+      laminate([.353,.267,.477,.111,.111],[.424,.279,.465,.098,.098],[.495,.308,.436,.049,.049],[.547,.334,.41,.021,.021])
+      break
+    case 'colossus':
+      laminate([.378,.141,.306,.218,.21],[.449,.132,.273,.14,.129],[.515,.089,.232,.065,.047])
+      laminate([.347,.329,.517,.215,.193],[.418,.31,.493,.15,.129],[.472,.289,.473,.103,.075])
+      break
+    case 'riot':
+      laminate([.149,.011,.236,.184,.177],[.269,.009,.254,.138,.132],[.388,.008,.252,.081,.078])
+      break
+    case 'juggernaut':
+      laminate([.124,.349,.426,.222,.223],[.246,.339,.414,.201,.201],[.362,.341,.404,.148,.148],[.443,.343,.391,.106,.106])
+      laminate([.13,.46,.53,.212,.203],[.252,.453,.518,.191,.182],[.407,.433,.49,.126,.111])
+      break
+    case 'goliath':
+      // Paired ridges straddle the trough. Keep the central inspection
+      // plugs free by turning the cap outboard of them.
+      laminate([.35,.148,.322,.168,.146],[.424,.135,.32,.121,.12])
+      laminate([.431,.243,.342,.139,.113],[.527,.25,.304,.076,.053],[.588,.226,.278,.032,.014])
+      break
+    case 'leviathan':
+      laminate([.414,.023,.174,.213,.207],[.526,.014,.13,.209,.204],[.622,.011,.094,.204,.196])
+      laminate([.34,.344,.49,.326,.303],[.405,.325,.483,.215,.207],[.502,.287,.409,.171,.147])
+      break
+    case 'citadel':
+      laminate([.433,.302,.466,.185,.191],[.488,.312,.49,.101,.102],[.537,.347,.473,.024,.016])
+      break
   }
   if(id==='warden'){
     warden(h,far)
@@ -234,7 +308,18 @@ export function armor(h: Tooling, id: string, far: boolean, floor=-.321, weapons
       // Independent moldboards, concave inner surface and replaceable teeth.
       const skin=(z:number,x:number):Point[]=>[
         [x+.106,shoe,z],[x+.021,shoe*.43,z],[x,.081,z],[x+.024,.081,z],[x+.051,shoe*.43,z],[x+.139,shoe,z]]
-      shell('armor',[skin(.023,.409).reverse(),skin(.461,.513).reverse()],s)
+      shell('steel',[skin(.023,.409).reverse(),skin(.461,.513).reverse()],s)
+      // Each plough wing sheds a damaged face independently of the
+      // load-bearing moldboard. The lower lip stops above the teeth.
+      for(const [a,b] of [[.029,.217],[.224,.453]]){
+        const leaf=(z:number):Point[]=>{
+          const x=.409+(z-.023)*.237
+          return [[x+.017,.067,z],[x+.043,.067,z],[x+.073,shoe*.43,z],
+            [x+.128,shoe+.029,z],[x+.102,shoe+.029,z],[x+.048,shoe*.43,z]].reverse() as Point[]
+        }
+        shell('armor',[leaf(a),leaf(b)],s)
+        if(!far)for(const z of [a+.022,b-.022])disc('steel',.448+(z-.023)*.237,.035,z,.009,.012,8,s,true)
+      }
       for(let j=0;j<6;j++){
         const z=j*.071+.064, x=.409+z*.237
         loft('steel',[[x+.098,shoe,shoe+.033,.031,z],[x+.157,shoe-.013,shoe+.001,.029,z]],s)
