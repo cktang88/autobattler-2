@@ -15,6 +15,9 @@ export class Booster {
   private readonly bore = new Vector3();
   private readonly mouth = new Vector3();
   private readonly drift = new Vector3();
+  private readonly releaseDistance: number;
+  private readonly offsetX: number;
+  private readonly offsetZ: number;
   private readonly tube: number;
   private readonly mount: number;
   private released = false;
@@ -23,11 +26,16 @@ export class Booster {
   lit = false;
 
   constructor(rig: Rig | undefined, mount: number, tube: number, origin: Vector3, launch: Vector3,
-              length: number, diameter: number) {
+              length: number, diameter: number, simX = origin.x, simZ = origin.z) {
     const store = rig?.turrets?.[mount]?.store;
     this.length = store ? store.length * rig!.root.scale.x : length;
     this.diameter = store ? store.diameter * rig!.root.scale.x : diameter;
     this.exposed = store?.exposed ?? false;
+    // A fast aircraft can close on the case before boost builds up. Carry
+    // its forward movement for a fuselage length, past the wing and nose.
+    this.releaseDistance = Math.max(1.5 * this.length, rig?.jet ? rig.L : 0);
+    this.offsetX = origin.x - simX;
+    this.offsetZ = origin.z - simZ;
     this.mouth.copy(origin);
     this.bore.copy(launch);
     this.direction.copy(launch);
@@ -49,14 +57,18 @@ export class Booster {
         this.drift.subVectors(muzzle, this.mouth);
         if (rig?.muzzleDir(this.mount, axis, this.tube)) this.bore.copy(axis);
       }
-      this.released = relative >= 1.5 || progress >= .33;
+      this.released = distance >= this.releaseDistance || progress >= .27;
     }
     const steer = Math.max(MathUtils.smoothstep(relative, 1, 6), MathUtils.smoothstep(progress,.16,1));
-    const k = 1 - steer * progress;
+    // Match the actual hit position even when the first snapshot was away
+    // from the tube. Delay convergence until the booster has built speed.
+    const converge = MathUtils.smoothstep(progress,.27,1);
     const { nose, mouth, bore, drift } = this;
     nose.set(mouth.x + dx * steer, MathUtils.lerp(mouth.y, y, steer), mouth.z + dz * steer)
       .addScaledVector(bore, distance * (1-steer))
-      .addScaledVector(drift, k);
+      .addScaledVector(drift, 1 - converge);
+    nose.x -= this.offsetX * converge;
+    nose.z -= this.offsetZ * converge;
     this.visible = this.exposed ? 1 : Math.min(1, relative);
     // Limit even the translucent outer plume to the distance from the
     // moving tube. The air gap keeps the bloom off the launcher lip.
