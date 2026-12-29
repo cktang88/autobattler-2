@@ -25,7 +25,10 @@ import { TEAM_PAL } from '../render/palette.ts';
 import { flyHeight } from '../render/tilt.ts';
 import type { BattleView } from '../render/view.ts';
 import { rockGeometry, buildTerrain, createRenderer, setSurfaceDetail, setupPost, setupStage, type Post, type Stage } from './units-adapter.ts';
+import { cripple, updateWreck, type WreckDamage } from './wreckPose.ts';
+import { WreckHardware } from './wreckHardware.ts';
 import { UnitLayer, setShimmerTime, teamHullRgb, templateKey, type Look, type Rig } from './units-adapter.ts';
+import { prepareWeapon } from '../proto3d/weapons3d.ts';
 import { BeamProfile } from './beamChannels.ts';
 import { Fx3D, RAMPS, SHELL_PAT, type MuzzleKind, type Ramp, type ShellLook, type TrailKind, type WispKind } from './fx3d.ts';
 import { Overlay, ShieldPool, rgb } from './ui3d.ts';
@@ -70,6 +73,7 @@ interface UView {
   /** last 4 shield-bubble hits (x, y, z, time) and the ring index, for the dome ripples */
   shHits?: number[]; shN?: number;
   hits: number;
+  strikeAngle?: number;
   /** rig transforms are current (posed last frame); culled / hidden rigs keep stale muzzle positions */
   posed: boolean;
   /** damage smoke emitters (hull-local points + look), built on first damage */
@@ -88,10 +92,9 @@ interface Faller {
   heli: boolean; S: number; lv: WreckLevel; kind: DeathKind; t: number; g: number; fire: number; paint?: [number, number, number];
 }
 /** rig null: the unit was blown to smithereens, only scorch, scattered scrap and smoke remain. smoke / fire: seconds of
- *  smoke and flames left; heat 0..1: ember glow of a melted (energy) or freshly blasted hull, cooling; char: how burnt
- *  the hull looks 0..1; seed: varies the soot pattern (units-adapter wreck look) */
+ *  smoke and flames left. Damage stores the final shot location and any moving debris. */
 interface Wreck {
-  rig: Rig | null; x: number; z: number; smoke: number; S: number; fire: number; heat: number; char: number; seed: number; hx: number; hz: number; deck: number;
+  rig: Rig | null; x: number; z: number; smoke: number; S: number; fire: number; damage?: WreckDamage; seed: number; hx: number; hz: number; deck: number;
   /** wreck level, initial smoke seconds, hull heading (smoke comes out of holes / hatches / the engine deck) */
   lv: WreckLevel; smoke0: number; ang: number;
   /** battle time (s) it was left at, for wreckLife; y0: its resting height once it starts sinking */
@@ -273,8 +276,8 @@ function styleOf(id: string): WStyle {
 /** Recoil per family: barrel kick (x the base), run-out rate (1/s), hull rock impulse (rad/s at s = 1) and whether
  *  the muzzle blast kicks up dust off the ground (heavy guns). */
 const RECOIL: Partial<Record<Fam, [number, number, number, boolean]>> = {
-  mg: [0.6, 14, 0, false], twinmg: [0.6, 14, 0, false], hmg: [0.8, 12, 0, false], gatling: [0.5, 14, 0, false],
-  shotgun: [1, 10, 0, false], flechette: [1, 10, 0, false], ac: [1, 11, 0.05, false], flak: [1.2, 8, 0.15, false],
+  mg: [0.6, 14, 0, false], twinmg: [0.6, 14, 0, false], hmg: [0.8, 12, .015, false], gatling: [0.5, 14, .02, false],
+  shotgun: [1, 10, .10, false], flechette: [1, 10, .065, false], ac: [1, 11, 0.05, false], flak: [1.2, 8, 0.15, false],
   apc: [2.1, 4, 0.55, true], he: [2.3, 3.6, 0.7, true], gauss: [1.4, 4, 0.45, false], sniper: [1.3, 6, 0.05, false],
   rail: [1.6, 3.5, 0.6, false], howitzer: [2.8, 2.4, 0.9, true], cluster: [2.6, 2.6, 0.85, true],
   mortar: [1.6, 5, 0.35, true], firebomb: [1.6, 5, 0.35, true], grenade: [1.2, 8, 0.1, false],
@@ -492,6 +495,7 @@ export class FieldView3D implements BattleView {
   private deployUsed: Rig[] = [];
   private bu = new Map<number, UView>();
   private wrecks: Wreck[] = [];
+  private wreckHardware = new WreckHardware();
   // battle state
   private battle: Battle | null = null;
   private director?: BattleDirector;
@@ -602,7 +606,7 @@ export class FieldView3D implements BattleView {
     this.deployment = new Deployment(viewerSide);
     this.scene.add(this.deployment.group, this.selectionMarks);
     this.fxRoot.add(this.ruts.mesh, this.fx.group, this.shields.group);
-    this.scene.add(this.layer.group, this.fxRoot);
+    this.scene.add(this.layer.group, this.fxRoot, this.wreckHardware.group);
 
     this.setMapNow(this.map);
     this.resize();
@@ -1022,6 +1026,7 @@ export class FieldView3D implements BattleView {
     this.bu.clear();
     for (const w of this.wrecks) if (w.rig) this.layer.release(w.rig);
     this.wrecks = [];
+    this.wreckHardware.reset();
     for (const f of this.fallers) this.layer.release(f.rig);
     this.fallers = [];
     this.lastBarrel.clear(); this.shotN.clear();
@@ -1334,6 +1339,8 @@ export class FieldView3D implements BattleView {
         }
         rig.elevate(i, pitch, dt, 13);
       }
+      const drive = rig.turrets[i];
+      if (drive) prepareWeapon(drive, m.cooldown, m.target >= 0 && u.stun <= 0 && u.disarm <= 0, !!m.reloading, dt);
       rig.aim(i, normAng(bearing - ang), dt);
     }
 
@@ -1382,7 +1389,7 @@ export class FieldView3D implements BattleView {
       const m = u.mounts[i]?.moduleId ? rig.muzzleWorld(i, _v3) : null;
       if (m) this.fx.jam(m.x, m.y, m.z); else this.fx.jam(x, h + rig.height * 0.8, y);
     }
-    this.heat(u, rig);
+    this.heat(u, rig, dt);
     if (hpF < 0.75) this.damageSmoke(u, v, x, h, y, ang, hpF, dt);
 
     this.drawShield(u, v, x, h, y);
@@ -1448,19 +1455,26 @@ export class FieldView3D implements BattleView {
     }
   }
 
-  /** rotary guns that have been firing glow at the muzzle, brighter the further they have spun up */
-  private heat(u: SimUnit, rig: Rig): void {
-    if (!this.spin.size) return;
+  /** Thin residual gas follows the last fired bore, including off-axis
+   *  recoil, then separates from the moving vehicle in the crosswind. */
+  private heat(u: SimUnit, rig: Rig, dt: number): void {
     const now = this.curTick * DT;
     for (let i = 0; i < u.mounts.length; i++) {
-      const sp = this.spin.get(u.id * 16 + i);
-      if (!sp || sp.k < 0.15) continue;
-      const since = now - sp.t;
-      if (since > 1.2) continue;
-      const m = rig.muzzleWorld(i, _v3);
+      const key = u.id * 16 + i, sp = this.spin.get(key);
+      const gun = rig.turrets[i], heat = gun?.heat ?? 0;
+      const vent = !rig.inFormation && heat > .14 && (gun?.shot === 'shell' || gun?.shot === 'tracer')
+        && Math.random() < dt * this.fx.lod * (5 + 14 * heat);
+      const glow = sp && sp.k >= .15 ? sp.k * (1 - (now - sp.t) / 1.2) : 0;
+      if (!vent && glow <= 0) continue;
+      const barrel = this.lastBarrel.get(key) ?? 0;
+      const m = rig.muzzleWorld(i, _v3, barrel);
       if (!m) continue;
       const st = styleOf(u.mounts[i].moduleId ?? '');
-      this.fx.heatGlow(m.x, m.y, m.z, st.s, sp.k * (1 - since / 1.2));
+      if (glow > 0) this.fx.heatGlow(m.x, m.y, m.z, st.s, glow);
+      if (vent) {
+        const dir = rig.muzzleDir(i, _v3b, barrel);
+        if (dir) this.fx.ventBore(m.x, m.y, m.z, dir, heat, st.rw);
+      }
     }
   }
 
@@ -2055,6 +2069,7 @@ export class FieldView3D implements BattleView {
   }
 
   private syncWrecks(dt: number): void {
+    this.wreckHardware.reset();
     if (this.wreckLife_ !== Infinity && this.wrecks.length) {
       // endless battles (tug of war): a wreck sinks into the ground over its last seconds, then goes
       const now = this.rt * DT;
@@ -2073,35 +2088,37 @@ export class FieldView3D implements BattleView {
       });
     }
     for (const w of this.wrecks) {
-      if (w.heat > 0) w.heat = Math.max(0, w.heat - dt * 0.16);
+      const d = w.damage;
+      if (w.rig && d) updateWreck(w.rig, d, dt);
       if (w.fire > 0) w.fire -= dt;
       if (w.smoke > 0) w.smoke -= dt;
       if (this.offscreen(w.x, w.z, (w.rig?.radius ?? w.S) + 3)) continue;
       if (w.rig) {
-        // the wreck look reads the instance colour as data: char amount, ember heat, soot-pattern seed
-        w.rig.tr = w.char; w.rig.tg = w.heat; w.rig.tb = (w.lv + w.seed * 0.98) / 4;
+        if (d && w.y0 === undefined && this.cam.k * w.rig.W >= 24) this.wreckHardware.add(d);
         this.layer.submit(w.rig, 'wreck', this.farRank(w.rig, w.x, w.deck, w.z));
       }
+      const x = d?.x ?? w.x, z = d?.z ?? w.z;
       if (w.smoke > 0) {
         // thin columns out of two or three holes / hatches (seeded per wreck): black and oily while fresh, thinning to
         // a grey wisp as it burns out
-        const k = w.smoke / Math.max(1, w.smoke0), n = w.lv === 0 ? 2 : 3;
+        const k = w.smoke / Math.max(1, w.smoke0), n = k < .32 || d?.kind === 'kinetic' ? 1 : w.lv === 0 ? 2 : 3;
         const ca = Math.cos(w.ang), sa = Math.sin(w.ang);
         for (let i = 0; i < n; i++) {
           const r1 = (w.seed * 7.31 + i * 0.618) % 1, r2 = (w.seed * 3.17 + i * 0.382) % 1;
           if (Math.random() > dt * (0.9 + 0.35 * w.S) * (0.4 + 0.6 * k) * (i === 0 ? 1.4 : 0.8) * this.fx.lod) continue;
           const lx = (r1 - 0.5) * w.hx * 1.3, lz = (r2 - 0.5) * w.hz * 1.3;
-          this.fx.wisp(w.x + lx * ca - lz * sa, w.deck + 0.05, w.z + lx * sa + lz * ca, k > 0.55 ? 'black' : k > 0.25 ? 'oil' : 'steam', (0.4 + 0.6 * k) * (0.6 + 0.2 * Math.min(4, w.S)));
+          this.fx.wisp(i ? w.x + lx * ca - lz * sa : x, w.deck + 0.05, i ? w.z + lx * sa + lz * ca : z, k > 0.55 && d?.kind !== 'energy' ? 'black' : k > 0.25 ? 'oil' : 'steam', (0.4 + 0.6 * k) * (0.6 + 0.2 * Math.min(4, w.S)));
         }
       }
       // Let nearby burning wrecks cast light on passing vehicles through
       // the existing two-slot pool. Fireballs retain priority over embers.
       if (w.fire > 0 && this.cam.k >= 14 && this.flashScale > 0) {
         const flicker = .84 + .1 * Math.sin(this.time*13+w.seed*39) + .06 * Math.sin(this.time*27+w.x);
-        this.fx.fireLight(w.x, w.deck, w.z, w.S, flicker * Math.min(1,w.fire) * this.flashScale);
+        this.fx.fireLight(x, w.deck, z, w.S, flicker * Math.min(1,w.fire) * this.flashScale);
       }
-      if (w.fire > 0 && Math.random() < dt * (3 + w.hx * w.hz * 6) * this.fx.lod) this.fx.burning(w.x, w.deck, w.z, w.hx, w.hz);
+      if (w.fire > 0 && Math.random() < dt * (3 + w.hx * w.hz * 6) * this.fx.lod) this.fx.burning(x, w.deck, z, Math.min(w.hx, d?.radius ?? w.hx), Math.min(w.hz, d?.radius ?? w.hz));
     }
+    this.wreckHardware.end();
   }
 
   /* ----------------------------------------------------------------------------------------- falling aircraft */
@@ -2439,7 +2456,7 @@ export class FieldView3D implements BattleView {
         // launchers: the warheads / missile / bombs leave the rack and are back once the weapon has reloaded
         if (st.def) v.rig.spent(e.mount, Math.max(st.def.cooldown ?? 1, st.def.reload ?? 0) * 0.9);
         const su = byId.get(e.unit);
-        if (rc[2] > 0 && su && !su.flying && v.posed) v.rig.rock(normAng(e.angle - su.angle), rc[2] * st.s * 1.5 / Math.sqrt(Math.max(1, v.rig.S)));
+        if (rc[2] > 0 && su && !su.flying && v.posed) v.rig.rock(normAng(e.angle - su.angle), rc[2] * st.s, e.mount);
         if (!st.muzzle) break; // beams / bolts / flame / melee draw their own flare
         // Apply recoil now but sample the barrel after this frame's
         // traverse, elevation and suspension have reached the rig.
@@ -2575,6 +2592,7 @@ export class FieldView3D implements BattleView {
             e = { ...e, x: e.x + c.x - su.x, y: e.y + c.y - su.y };
           }
         }
+        if (v && su && !su.alive && (tdx || tdz)) v.strikeAngle = Math.atan2(tdz, tdx);
         if (!tdx && !tdz) { const a = Math.random() * Math.PI * 2; tdx = Math.cos(a); tdz = Math.sin(a); }
         if (v) {
           v.dmgT = this.time;
@@ -2748,52 +2766,26 @@ export class FieldView3D implements BattleView {
     }
   }
 
-  /** The hull stays as a wreck for the rest of the battle, as broken as the killing blow (sim WreckLevel): 0 a whole,
-   *  perforated hull; 1 burnt, sagging, its main turret blown off; 2 crumpled and sunk with every turret thrown clear;
-   *  3 nothing left but a scorch mark and the scrap scattered by the death blast. catchUp: found dead after a seek (no fresh smoke / fire). */
+  /** The final shot determines which side collapses and where the wreck burns.
+   *  A seek restores the settled, cooled pose without replaying the blast. */
   private toWreck(id: number, rig: Rig, x: number, y: number, angle: number, lv: WreckLevel, kind: DeathKind, catchUp = false, nose = 0): void {
+    const incoming = this.bu.get(id)?.strikeAngle;
     this.bu.delete(id);
-    const S = rig.S, rnd = (k: number) => (Math.random() - 0.5) * k;
+    const S = rig.S;
     const hx = rig.L * 0.5, hz = rig.W * 0.5;
     const fire = catchUp ? 0 : kind === 'fire' ? 5 + S * 2 : kind === 'explosive' && lv >= 1 ? 2 + S * lv : kind === 'energy' && lv >= 1 ? 1.5 + S : 0;
     // (a whole hull smokes too: a thin column out of its holes for a good while)
-    const smoke = catchUp ? 0 : (14 + S * 5) * (lv === 3 ? 0.5 : 1);
+    const smoke = catchUp ? 0 : (14 + S * 5) * (lv === 3 || kind === 'kinetic' ? 0.5 : kind === 'fire' ? 1.4 : 1);
     if (lv === 3) {
       this.layer.release(rig);
       this.fx.scorchMark(x, y, 0.3 + rig.radius * 0.75);
-      this.wrecks.push({ rig: null, x, z: y, smoke, S, fire: 0, heat: 0, char: 1, seed: 0, hx, hz, deck: 0.1, lv, smoke0: smoke, ang: angle, born: this.rt * DT });
+      this.wrecks.push({ rig: null, x, z: y, smoke, S, fire: 0, seed: 0, hx, hz, deck: 0.1, lv, smoke0: smoke, ang: angle, born: this.rt * DT });
       return;
     }
-    rig.look = 'wreck';
-    rig.root.rotation.order = 'XYZ';
-    // even a whole hull settles dead: sunk a little, slumped onto one side (a track / leg gave way), nose or tail down
-    rig.root.position.set(x, -0.05 - (lv === 2 ? rig.height * 0.22 : lv === 1 ? 0.07 : 0.02) - (kind === 'energy' && lv ? rig.height * 0.08 : 0), y);
-    rig.root.rotation.set(0, -angle, 0);
-    const tilt = lv === 0 ? 0.1 : lv === 1 ? 0.2 : 0.42;
-    const side = Math.random() < 0.5 ? -1 : 1;
-    rig.root.rotation.x = side * tilt * (0.6 + 0.4 * Math.random()); rig.root.rotation.z = rnd(tilt) + nose;
-    // crumpled: flattened and splayed
-    if (lv === 2) rig.root.scale.set(rig.root.scale.x * 1.06, rig.root.scale.y * 0.62, rig.root.scale.z * 1.1);
-    const L = rig.tpl.unit.L, W = rig.tpl.unit.W;
-    rig.all.forEach((tu, i) => {
-      // level 1 loses its biggest (first) turret, level 2 all of them; they land a little way off, tipped over
-      if (!tu.fixed && (lv === 2 || (lv === 1 && i === 0))) {
-        const a = Math.random() * 6.283, d = (lv === 2 ? 0.75 : 0.6) + Math.random() * 0.5;
-        rig.dropTurret(i, Math.cos(a) * L * d, Math.sin(a) * W * d * 1.4, 0.5 + Math.random() * 1.1, Math.random() * 6.283);
-      } else if (!tu.fixed) {
-        // knocked askew on its ring, barrel drooping onto the deck
-        tu.yaw.rotation.y += (Math.random() < 0.5 ? -1 : 1) * (0.5 + Math.random() * 0.9);
-        tu.pitch.rotation.z = -(0.12 + Math.random() * 0.16); tu.pitch.updateMatrix();
-      }
-      tu.yaw.updateMatrix(); tu.recoil.position.x = 0; tu.recoil.updateMatrix();
-    });
-    rig.update(0);
-    rig.frozen = true;
-    // a bullet-riddled hull stays steel grey (but soot-streaked and holed, unmistakably dead), burnt and blasted ones go black
-    const char = lv === 0 ? (kind === 'kinetic' || kind === 'crush' ? 0.6 : kind === 'fire' ? 0.88 : 0.72) : lv === 1 ? 0.88 : 0.97;
-    // still glowing: melted (energy), blown up or burnt out hulls show ember cracks that cool over a few seconds
-    const heat = catchUp ? 0 : kind === 'energy' ? (lv ? 1 : 0.75) : kind === 'explosive' ? (lv ? 0.55 + 0.15 * lv : 0.4) : kind === 'fire' ? 0.6 : 0.3;
-    this.wrecks.push({ rig, x, z: y, smoke, S, fire, heat, char, seed: Math.random(), hx, hz, deck: Math.max(0.15, rig.height * (lv === 2 ? 0.35 : 0.55)), lv, smoke0: smoke, ang: angle, born: this.rt * DT });
+    const damage = cripple(rig, id, x, y, angle, lv, kind, incoming, nose, catchUp);
+    const deck = Math.max(.1, rig.height * (rig.tpl.walks ? .57 : .51) + rig.root.position.y);
+    this.fx.scorchMark(damage.x, damage.z, Math.max(.18, damage.radius * 1.9));
+    this.wrecks.push({ rig, x, z: y, smoke, S, fire, damage, seed: damage.seed, hx, hz, deck, lv, smoke0: smoke, ang: angle, born: this.rt * DT });
   }
 
   destroy(): void {
@@ -2829,6 +2821,7 @@ export class FieldView3D implements BattleView {
       if (this.scene.environment) free(this.scene.environment);
     } catch { /* best effort */ }
     this.layer.dispose();
+    this.wreckHardware.dispose();
     this.ruts.dispose();
     this.fx.dispose();
     this.shields.dispose();
