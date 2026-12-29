@@ -1,3 +1,4 @@
+import { peregrine } from './peregrine.ts'
 import { spiderCarriage, spiderChassis } from './weaver.ts'
 import { heavyMantle } from './heavywalker.ts'
 import { strikerGear } from './striker.ts'
@@ -164,6 +165,19 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
       (gunLengths[ch.id]??1)*(rack?.477*rackScale:long?.968:compact?.528:shoulders?.661:type==='tracer'?.643:.761);
     const length=corner?scale*(rack?.87:long?1.72:ch.id==='colossus'?1.64:1.33):train?W*(mod.id==='mortar'?.74:rack?.53:.69):tool?breadth:store?L*store.length:main?L*primaryLength:scale*(rack?.822:long?1.31:1.111);
     t.r=scale*.3;
+    if(ch.id==='saucer'&&mod.id==='tesla'&&arms.length===1){
+      const {deck,yoke,projector,trunnion,reach}=peregrine(far)
+      yaw.position.y=.252*H
+      pitch.position.copy(trunnion).multiplyScalar(W)
+      bake('bearing'+index,deck,yaw,W,W,W)
+      bake(index+'receiver',yoke,pitch,W,W,W)
+      bake(index+'slide',projector,recoil,W,W,W)
+      const tip=new T.Object3D()
+      tip.position.x=reach*W
+      recoil.add(tip);t.muzzles.push(tip)
+      t.tris=tris-start
+      continue
+    }
     if(ch.id==='broodmother' && main && mod.id==='stormtower' && arms.length===1){
       // The induction crown is flush with the hangar roof. The arc starts
       // from its live centre, independent of the animation's pitch target.
