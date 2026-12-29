@@ -1,3 +1,5 @@
+import { mech } from './mech.ts'
+import { armor, turretBeds } from './armor.ts'
 import { buildWalkerHull } from './fieldwalk.ts'
 import { airframe } from './aviation.ts'
 import { platform } from './platforms.ts'
@@ -101,9 +103,12 @@ export function buildHull(kind:string, seed:number, far:boolean, system:string='
   const launcher=/rocket|missile|sam|pod|bomb|rack|mlrs|swarm/.test(system)
   const electric=/plasma|ion|beam|rail|laser|gauss|tesla|energy/.test(system)
   const tools={loft,shell,disc,block,grille,jet}
+  const tracked=!flight&&variant in turretBeds
+  const articulated=!flight&&mech(tools,variant,far)
   if(flight) airframe(variant,far,weapons,tools)
-  else if(walker) buildWalkerHull(variant,drive==='spider',system,far,tools)
-  else platform(variant,drive,far,tools)
+  else if(tracked) armor(tools,variant,far)
+  else if(!articulated&&walker) buildWalkerHull(variant,drive==='spider',system,far,tools)
+  else if(!articulated) platform(variant,drive,far,tools)
   if(!flight&&!system) {
     // Unarmed support variants replace the entire bearing with a mission bay.
     const relay=/sensor|uplink|jammer|target|stealth|link/.test(services)
@@ -128,7 +133,7 @@ export function buildHull(kind:string, seed:number, far:boolean, system:string='
       block('armor',.012,.307,0,.226,.059,.109,1,.31)
       for(const s of [-1,1])block('steel',s*.066,.353,0,.016,.024,.112)
     }
-  } else if(!flight&&!walker) {
+  } else if(!flight&&!walker&&!tracked&&!articulated) {
     // The bearing sits inside either a recoil box, insulated power saddle or launcher yoke.
     const support=launcher?.183:electric?.224:.202
     loft('armor',[[-support,.123,.204,.154],[-.14,.118,.268,.184],[.124,.112,.268,.183],[support,.111,walker?.2:.186,.136]],1,.37)
