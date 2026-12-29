@@ -2,7 +2,13 @@ import type {ModuleDef} from '../../../shared/types.ts'
 import * as T from 'three'
 import type {Point, Surface, Frame} from './hulls.ts'
 
-interface Tooling {
+import {wingCradle} from './rotaryTools.ts'
+import {coaxial} from './coaxial.ts'
+import {tiltrotor} from './tiltrotor.ts'
+import {ductedScout,rotorDrive} from './rotorHeads.ts'
+import {scoutDrone} from './scoutDrone.ts'
+
+export interface AirframeTools {
   loft:(tag:Surface,frames:Frame[],side?:number,bevel?:number)=>void
   shell:(tag:Surface,rows:Point[][],side?:number)=>void
   disc:(tag:Surface,x:number,y:number,z:number,r:number,h:number,n?:number,side?:number,axial?:boolean)=>void
@@ -14,6 +20,8 @@ interface Tooling {
 // Lift units are in beam coordinates. Keep the hubs and shrouds circular
 // even on aircraft whose longitudinal scale differs from their span.
 export function aviationGear(id:string,far:boolean,beam:number){
+  if(id==='drone')return ductedScout(far,beam)
+  if(id==='gunship'||id==='heavyheli')return rotorDrive(far,beam,id==='gunship')
   const root=new T.Group()
   const barrel=new T.CylinderGeometry(1,1,1,far?10:24)
   const cube=new T.BoxGeometry()
@@ -25,88 +33,48 @@ export function aviationGear(id:string,far:boolean,beam:number){
   // Mirror the blade pitch as well as the rotation of each opposing disk.
   // The pose sampler signs the angular rate by rotor insertion order.
   let rotorIndex=0
-  function lift(at:number,z:number,h:number,r:number,blades:number,duct=false){
+  function lift(at:number,z:number,h:number,r:number,blades:number){
     const x=at/beam,hand=rotorIndex++%2?-1:1
-    // Park the blades between the guns' forward axes so a stationary
-    // tiltrotor reads as two distinct sets of tubes from directly above.
-    const phase=id==='heavyheli'?hand*Math.PI/4:0
-    const bearing=duct?r*.19:.037
+    const bearing=r*.19
     const spindle=new T.Group()
     spindle.name='rotor';spindle.position.set(x,h,z);root.add(spindle)
-    if(duct){
-      const ring=(mat:Surface,section:number[][],angle=0,length=2*Math.PI)=>{
-        part(root,new T.LatheGeometry(section.map(([u,v])=>new T.Vector2(u*r,v*r)),Math.ceil(length*(far?4:9)),angle,length),mat,x,h,z)
-      }
-      ring('steel',[[1,-.231],[1.048,-.228],[1.092,-.161],[1.086,.128],[1.039,.19],[1,.19],[1,-.231]])
-      ring('armor',[[1.091,-.121],[1.127,-.087],[1.127,.074],[1.106,.133]])
-      ring('steel',[[1.093,.091],[1.111,.184],[1.069,.212],[1,.212]])
-      ring('recess',[[.992,.21],[.992,-.21]])
-      if(id==='drone'){
-        // Rolled inlet lips catch skylight even with the fan seen end-on.
-        ring('armor',[[1.135,.079],[1.169,.16],[1.147,.209],[1.084,.234],[1.016,.222],[1,.192]])
-      }else ring('trim',[[1.042,.217],[1,.217],[1,.195]])
-      ring('team',[[1.129,-.086],[1.129,.075],[1.11,.135]],Math.PI/2-Math.sign(z)*.6-.19,.38)
-      for(let i=0;i<4;i++){
-        const a=i*Math.PI/2
-        part(root,cube,'steel',x+.5*r*Math.cos(a),h-.15*r,z+.5*r*Math.sin(a),r,.01,.018).rotation.y=-a
-      }
-      // A stationary motor barrel joins the stator vanes to the live hub.
-      part(root,barrel,'steel',x,h-.135*r,z,.158*r,.237*r,.158*r)
-      if(!far)for(let i=0;i<8;i++){
-        const a=i*Math.PI/4
-        ring('recess',[[1.131,-.091],[1.132,.079],[1.112,.183]],a,.041)
-        ring('armor',[[1.137,-.115],[1.143,.08],[1.116,.205],[1.069,.223]],a+.042,.097)
-        part(root,barrel,'trim',x+r*1.087*Math.sin(a+.093),h+.219*r,z+r*1.087*Math.cos(a+.093),.003,.004,.003)
-      }
-      if(!far&&id==='drone'){
-        // Keep the stator fasteners exposed above the thicker rolled
-        // lip. The outboard clamp also carries the navigation light.
-        const out=z<0?Math.PI:0
-        for(const d of [-1,1])ring('steel',[[1.106,.012],[1.19,.121],[1.167,.219],[1.057,.245],[1.023,.214]],out+d*.67-.059,.118)
-        ring('armor',[[1.11,-.133],[1.228,-.098],[1.224,.186],[1.138,.242],[1.085,.232]],out-.17,.34)
-        ring('recess',[[1.229,-.062],[1.232,.131],[1.207,.206]],out-.107,.214)
-        ring('light',[[1.236,.011],[1.238,.06]],out-.05,.1)
-      }
-      // Bolted saddles sit on the load-bearing rim. Leave the inlet
-      // fully open and mirror the forward and aft fairings.
-      for(const d of [-1,1]){
-        const a=d*Math.PI/2
-        ring('armor',[[1.064,-.194],[1.18,-.153],[1.224,.173],[1.18,.254],[1.09,.263],[1.05,.207]],a-.18,.36)
-        if(!far){
-          ring('steel',[[1.209,-.128],[1.236,.169],[1.19,.275],[1.095,.277],[1.06,.215]],a-.069,.138)
-          part(root,barrel,'trim',x+d*r*1.14,h+.272*r,z,r*.035,.005,r*.035)
-        }
-      }
-    }else{
-      // The coaxial upper shaft passes inside the lower bearing, with one
-      // swashplate per rotor. Nothing fixed reaches into either swept disk.
-      const base=id==='gunship'?(hand<0?.394:.31):.214
-      part(root,barrel,'steel',x,(h+base)/2,z,.019,h-base,.019)
-      part(root,barrel,'trim',x,h-.035,z,.033,.009,.033)
-      part(root,barrel,'recess',x,h-.047,z,.03,.01,.03)
+    const ring=(mat:Surface,section:number[][],angle=0,length=2*Math.PI)=>{
+      part(root,new T.LatheGeometry(section.map(([u,v])=>new T.Vector2(u*r,v*r)),Math.ceil(length*(far?4:9)),angle,length),mat,x,h,z)
+    }
+    ring('steel',[[1,-.231],[1.048,-.228],[1.092,-.161],[1.086,.128],[1.039,.19],[1,.19],[1,-.231]])
+    ring('armor',[[1.091,-.121],[1.127,-.087],[1.127,.074],[1.106,.133]])
+    ring('steel',[[1.093,.091],[1.111,.184],[1.069,.212],[1,.212]])
+    ring('recess',[[.992,.21],[.992,-.21]])
+    ring('trim',[[1.042,.217],[1,.217],[1,.195]])
+    ring('team',[[1.129,-.086],[1.129,.075],[1.11,.135]],Math.PI/2-Math.sign(z)*.6-.19,.38)
+    for(let i=0;i<4;i++){
+      const a=i*Math.PI/2
+      part(root,cube,'steel',x+.5*r*Math.cos(a),h-.15*r,z+.5*r*Math.sin(a),r,.01,.018).rotation.y=-a
+    }
+    // A stationary motor barrel joins the stator vanes to the live hub.
+    part(root,barrel,'steel',x,h-.135*r,z,.158*r,.237*r,.158*r)
+    if(!far)for(let i=0;i<8;i++){
+      const a=i*Math.PI/4
+      ring('recess',[[1.131,-.091],[1.132,.079],[1.112,.183]],a,.041)
+      ring('armor',[[1.137,-.115],[1.143,.08],[1.116,.205],[1.069,.223]],a+.042,.097)
+      part(root,barrel,'trim',x+r*1.087*Math.sin(a+.093),h+.219*r,z+r*1.087*Math.cos(a+.093),.003,.004,.003)
+    }
+    // Bolted saddles sit on the load-bearing rim. Leave the inlet
+    // fully open and mirror the forward and aft fairings.
+    for(const d of [-1,1]){
+      const a=d*Math.PI/2
+      ring('armor',[[1.064,-.194],[1.18,-.153],[1.224,.173],[1.18,.254],[1.09,.263],[1.05,.207]],a-.18,.36)
       if(!far){
-        // Three stationary servo jacks push the nonrotating race. Leave
-        // a radial gap between the jack cylinders and the pitch links.
-        part(root,barrel,'steel',x,h-.056,z,.036,.009,.036)
-        part(root,barrel,'armor',x,h-.063,z,.026,.008,.026)
-        for(let j=0;j<3;j++){
-          const a=j*Math.PI*2/3
-          const u=x+.029*Math.cos(a),v=z+.029*Math.sin(a)
-          part(root,barrel,'steel',u,h-.067,v,.006,.023,.006)
-          part(root,barrel,'trim',u,h-.055,v,.003,.016,.003)
-        }
-      }
-      if(!far)for(let k=0;k<blades;k++){
-        const a=phase+k*2*Math.PI/blades
-        part(spindle,barrel,'steel',.033*Math.cos(a),-.018,-.033*Math.sin(a),.003,.038,.003)
+        ring('steel',[[1.209,-.128],[1.236,.169],[1.19,.275],[1.095,.277],[1.06,.215]],a-.069,.138)
+        part(root,barrel,'trim',x+d*r*1.14,h+.272*r,z,r*.035,.005,r*.035)
       }
     }
     part(spindle,barrel,'steel',0,0,0,bearing,.035,bearing)
     part(spindle,barrel,'trim',0,.02,0,bearing*.69,.01,bearing*.69)
-    if(id!=='gunship'||hand<0)part(spindle,barrel,'armor',0,.028,0,bearing*.56,.011,bearing*.56)
+    part(spindle,barrel,'armor',0,.028,0,bearing*.56,.011,bearing*.56)
     // The root cuff carries a tapered, swept blade. The profile lies in
     // the rotor plane, then pitches around the spar to expose its chord.
-    const chord=r*(duct?.234:.078)
+    const chord=r*.234
     const profile=new T.Shape()
     profile.moveTo(.17*r,-chord*.23)
     profile.lineTo(.32*r,-chord*.55)
@@ -119,34 +87,17 @@ export function aviationGear(id:string,far:boolean,beam:number){
     const blade=new T.ExtrudeGeometry(profile,{depth:.004,bevelEnabled:false}).rotateX(Math.PI/2+hand*.2)
     for(let k=0;k<blades;k++){
       const p=new T.Group()
-      p.rotation.y=phase+k*2*Math.PI/blades
+      p.rotation.y=k*2*Math.PI/blades
       spindle.add(p)
       part(p,cube,'steel',.16*r,0,0,.21*r,.012,chord*.46)
       part(p,blade,'steel',0,0,0)
-      if(id==='gunship'){
-        part(p,cube,'armor',.499*r,-.001,-.295*chord,.6*r,.006,chord*.28).rotation.x=hand*.2
-        part(p,cube,'team',.938*r,-.003,.16*chord,.076*r,.006,chord*.61).rotation.x=hand*.2
-      }else if(!duct)part(p,cube,'team',.96*r,-.003,.16*chord,.024*r,.006,chord*.6).rotation.x=hand*.2
-      if(!far){
-        part(p,barrel,'trim',.224*r,.008,0,.009,.007,.009)
-        if(!duct){
-          part(p,cube,'armor',.186*r,.001,0,.094*r,.017,chord*.727)
-          part(p,barrel,'steel',.14*r,.003,0,.012,.019,.012)
-          part(p,barrel,'trim',.14*r,.014,0,.007,.004,.007)
-        }
-      }
+      if(!far)part(p,barrel,'trim',.224*r,.008,0,.009,.007,.009)
     }
   }
-  if(id==='drone') for(const s of [-1,1])lift(.012,s*.31,.15,.172,5,true)
-  else if(id==='bomberhull'){
+  if(id==='bomberhull'){
     // Opposite corners share a torque direction, as on a quadrotor.
-    for(const s of [-1,1])for(const x of (s<0?[-.221,.192]:[.192,-.221]))lift(x,s*.314,.162,.161,7,true)
+    for(const s of [-1,1])for(const x of (s<0?[-.221,.192]:[.192,-.221]))lift(x,s*.314,.162,.161,7)
   }
-  else if(id==='gunship'){
-    // Coaxial mast replaces the exposed tail fan.
-    lift(.025,0,.386,.622,3)
-    lift(.025,0,.471,.622,3)
-  }else if(id==='heavyheli')for(const s of [-1,1])lift(.069,s*.334,.334,.277,4)
   else{
     // Fixed ventral arrestor rail below the central bay.
     part(root,cube,'steel',-.031/beam,.058,0,.127/beam,.036,.031)
@@ -156,7 +107,8 @@ export function aviationGear(id:string,far:boolean,beam:number){
 }
 
 type Rib=[span:number,aft:number,fore:number,height:number,depth:number]
-export function airframe(id:string,far:boolean,racks:readonly FlightStation[],{loft,shell,disc,block,grille,jet}:Tooling){
+export function airframe(id:string,far:boolean,racks:readonly FlightStation[],tools:AirframeTools){
+  const {loft,shell,disc,block,grille,jet}=tools
   // A wing is built from airfoil sections, with distinct spars, ailerons
   // and leading edges. A stripe follows the foil through sweep and dihedral.
   function foil(rows:Rib[],side:number,stripe=true,finish:Surface='armor',channel=false){
@@ -303,10 +255,9 @@ export function airframe(id:string,far:boolean,racks:readonly FlightStation[],{l
       for(const k of [.403,.707]){
         const bow=(f:number):Frame=>{
           const [a,b,t,d]=pane(f)
-          return id==='gunship'?[a,b-.004,t+.006,d+.005,z]:[a,b,t+.003,d+.002,z]
+          return [a,b,t+.003,d+.002,z]
         }
-        if(id==='gunship')loft('armor',[bow(k-.027),bow(k+.027)],s,.38)
-        else loft('steel',[bow(k-.017),bow(k+.017)],s,.38)
+        loft('steel',[bow(k-.017),bow(k+.017)],s,.38)
       }
       for(const d of [-1,1]){
         loft('armor',[[x+.031*l,y-h*.44,y,.007,z+d*w*.39],[x+.43*l,y-h*.44,y+.009,.008,z+d*w],[x+.756*l,y-h*.39,y+.007,.007,z+d*w*.91],[x+.952*l,y-h*.34,y,.005,z+d*w*.52]],s)
@@ -416,172 +367,10 @@ export function airframe(id:string,far:boolean,racks:readonly FlightStation[],{l
   }
   switch(id){
     case 'drone':
-      loft('armor',[[-.341,.118,.148,.033],[-.239,.079,.191,.072],[-.102,.042,.23,.106],[.071,.024,.256,.121],[.178,.042,.232,.098],[.256,.098,.189,.074],[.283,.138,.164,.054]],1,.43)
-      loft('steel',[[-.315,.133,.158,.033],[-.185,.164,.22,.049],[.01,.223,.265,.061],[.168,.209,.246,.054],[.283,.161,.173,.053]])
-      grille(-.104,.24,0,.069,.048,1)
-      hatch(1,.023,.265,0,.092,.072)
-      // Retractable data vane between the rudders.
-      loft('steel',[[-.25,.184,.286,.006],[-.231,.181,.292,.008],[-.191,.19,.21,.012]])
-      loft('armor',[[-.266,.168,.212,.012],[-.228,.181,.282,.018],[-.182,.158,.224,.019]])
-      loft('steel',[[-.296,.277,.298,.01],[-.253,.269,.314,.023],[-.211,.276,.311,.018],[-.19,.288,.299,.007]])
-      if(!far)block('glass',-.19,.288,0,.008,.011,.017,1,.17)
-      disc('steel',.229,.094,0,.065,.078,22,1,true)
-      disc('recess',.307,.094,0,.053,.009,24,1,true)
-      disc('glass',.315,.1,0,.033,.012,22,1,true)
-      disc('trim',.327,.1,0,.021,.004,18,1,true)
-      disc('glass',.33,.1,0,.017,.005,18,1,true)
-      disc('light',.335,.109,-.003,.005,.002,10,1,true)
-      pair(s=>{
-        // Long rangefinder baselines flank the central gimbal. Rigid
-        // cheek rails return the optical benches to the front fan spar.
-        loft('steel',[[.022,.135,.231,.026,.091],[.126,.116,.235,.046,.097],
-          [.234,.069,.203,.058,.129],[.332,.062,.153,.042,.144],[.392,.079,.133,.026,.14]],s,.28)
-        loft('armor',[[.052,.179,.239,.028,.101],[.146,.147,.248,.046,.109],
-          [.229,.108,.221,.057,.136],[.321,.115,.18,.048,.146],[.388,.122,.146,.027,.139]],s,.19)
-        disc('recess',.372,.103,.141,.027,.026,far?8:16,s,true)
-        disc('glass',.398,.103,.141,.02,.008,far?8:16,s,true)
-        if(!far){
-          cheek(s,.157,.157,.136,.189,.158,.048)
-          grille(.118,.247,.106,.052,.042,s)
-          disc('trim',.404,.103,.141,.012,.004,14,s,true)
-          disc('glass',.407,.103,.141,.01,.004,14,s,true)
-          loft('steel',[[.204,.185,.217,.009,.119],[.272,.169,.211,.018,.133],
-            [.369,.14,.162,.012,.143]],s)
-          block('glass',.369,.151,.143,.008,.011,.018,s)
-          // Thermal isolation channel below the brow.
-          loft('recess',[[.211,.138,.152,.006,.183],[.277,.122,.134,.007,.191],
-            [.328,.114,.127,.006,.185]],s)
-        }
-        for(const d of [-1,1]){
-          // Two independent load paths around the fan opening.
-          foil([[.063,d*.115-.064,d*.115+.064,.145,.058],[.12,d*.119-.034,d*.119+.034,.153,.042],[.175,d*.139-.021,d*.139+.025,.185,.029]],s,false,'steel')
-          loft('steel',[[d*.13-.036,.036,.13,.021,.079],[d*.13,-.043,.052,.016,.133],[d*.13+.028,-.095,-.038,.013,.171]],s)
-          disc('trim',d*.13,.021,.128,.013,.018,12,s)
-          if(!far){
-            // Fold links terminate in broad clamps so the thin sprung
-            // runners have a visible hinge and pickup point.
-            const toe=d*.13+.026
-            loft('armor',[[toe-.034,-.039,.019,.012,.139],
-              [toe,-.087,-.034,.017,.161],[toe+.023,-.092,-.073,.016,.17]],s)
-            // Nested oleo sleeves in their retracted flight pose.
-            // Leave room to deploy below the projecting chin gun.
-            disc('steel',toe,-.013,.154,.016,.101,12,s)
-            disc('armor',toe,-.018,.154,.018,.019,12,s)
-            disc('trim',toe,-.067,.154,.011,.049,12,s)
-            disc('steel',toe,-.085,.154,.008,.018,10,s)
-            block('steel',toe,-.104,.17,.048,.027,.036,s,.16)
-            disc('trim',toe-.025,-.084,.17,.009,.052,10,s,true)
-            disc('steel',toe+.027,-.084,.17,.005,.004,8,s,true)
-          }
-        }
-        loft('steel',[[-.223,-.078,-.067,.007,.17],[-.152,-.102,-.083,.013,.17],[.174,-.102,-.083,.013,.17],[.232,-.073,-.062,.005,.17]],s)
-        foil([[.029,-.339,-.145,.141,.037],[.096,-.385,-.213,.153,.029],
-          [.222,-.461,-.354,.244,.015],[.262,-.469,-.416,.289,.009]],s)
-        loft('steel',[[-.461,.239,.259,.006,.221],[-.369,.166,.218,.015,.15],
-          [-.236,.137,.198,.024,.073],[-.116,.135,.177,.018,.057]],s)
-        if(!far){
-          disc('steel',-.457,.246,.224,.014,.073,12,s,true)
-          disc('light',-.462,.246,.224,.008,.006,10,s,true)
-        }
-        block('light',.191,.187,.089,.017,.008,.006,s)
-      })
+      scoutDrone(tools,far)
       break
     case 'gunship':
-      loft('armor',[[-.183,.094,.212,.066],[-.074,.027,.278,.117],[.078,-.004,.243,.133],[.248,.016,.204,.106],[.392,.039,.14,.077],[.489,.062,.097,.023]],1,.39)
-      loft('steel',[[-.11,.22,.272,.062],[.026,.232,.31,.083],[.159,.17,.255,.079],[.29,.112,.182,.069]])
-      // Staggered crew stations share a continuous armored tub. The
-      // raised transverse bulkhead supports the pilot's windscreen and
-      // steps down into the narrower gunner station ahead of it.
-      loft('armor',[[.056,.171,.252,.081,.018],[.128,.166,.248,.091,.019],
-        [.211,.152,.237,.089,.018],[.239,.14,.242,.077,.011],
-        [.278,.119,.179,.081,-.009],[.354,.091,.147,.08,-.012],
-        [.434,.08,.124,.047,-.006]],1,.19)
-      canopy(.069,.184,.027,.234,.102,.071)
-      canopy(.24,.209,-.014,.139,.089,.067)
-      pair(s=>{
-        // Follow the centerline offset of each seat through the step.
-        loft('steel',[[.061,.225,.249,.011,.069+s*.02],[.154,.225,.255,.014,.083+s*.021],
-          [.219,.208,.238,.013,.086+s*.015],[.254,.174,.224,.012,.08+s*.002],
-          [.293,.133,.176,.012,.084-s*.011],[.366,.117,.152,.011,.079-s*.011],
-          [.431,.101,.129,.007,.047-s*.006]],s,.16)
-        if(!far){
-          loft('armor',[[.078,.216,.243,.011,.082+s*.019],[.167,.201,.246,.014,.09+s*.019],
-            [.223,.194,.229,.013,.092+s*.015],[.267,.15,.2,.01,.092-s*.002],
-            [.308,.123,.162,.01,.092-s*.01],[.391,.107,.136,.009,.067-s*.009]],s,.18)
-          loft('trim',[[.219,.228,.236,.004,.092+s*.014],[.255,.21,.219,.004,.086+s*.002],
-            [.284,.177,.185,.004,.089-s*.009]],s)
-        }
-      })
-      disc('steel',.025,.262,0,.069,.063,24)
-      disc('armor',.025,.32,0,.052,.021,20)
-      // Duct the exhaust down the centerline between two splayed booms.
-      loft('steel',[[-.271,.088,.197,.062],[-.214,.059,.231,.079],
-        [-.118,.041,.248,.089],[-.042,.06,.201,.093]],1,.42)
-      loft('armor',[[-.235,.155,.221,.037],[-.137,.192,.268,.086],[-.043,.194,.267,.093]],1,.31)
-      jet(-.292,.141,0,.057,1)
-      if(!far)grille(-.171,.258,0,.064,.081,1)
-      disc('steel',.397,.036,0,.039,.071,far?8:18,1,true)
-      disc('recess',.468,.036,0,.034,.011,far?8:18,1,true)
-      disc('glass',.479,.036,0,.024,.007,far?8:18,1,true)
-      pair(s=>{
-        // Separate compressor cowls flank the coaxial shaft. The
-        // outer lips and the stub wing carry the pod's recoil into the spine.
-        loft('steel',[[-.185,.139,.222,.018,.189],[-.081,.122,.252,.059,.183],[.025,.134,.247,.051,.186],[.081,.152,.218,.032,.168]],s)
-        loft('armor',[[-.169,.193,.237,.019,.181],[-.074,.212,.274,.051,.192],[.036,.187,.252,.041,.185],[.087,.199,.223,.023,.167]],s)
-        intake(.078,.183,.172,.034,.029,s)
-        cheek(s,-.129,.227,.14,.233,.151,.065)
-        // Fences and a small outboard passive receiver on the stub tip.
-        vane(.358,-.089,.119,.104,.078,.027,.034,s)
-        if(!far){
-          disc('steel',-.138,.214,.187,.017,.067,12,s,true)
-          hatch(s,-.067,.27,.195,.065,.039)
-        }
-        foil([[.064,-.119,.161,.166,.055],[.191,-.116,.131,.171,.034],[.308,-.107,.051,.148,.023],[.391,-.098,.019,.104,.015]],s)
-        // The H-tail connects both booms and leaves the jet wash clear.
-        foil([[0,-.524,-.427,.198,.023],[.169,-.501,-.385,.197,.022],
-          [.26,-.496,-.424,.192,.014]],s,false)
-        loft('steel',[[-.526,.177,.201,.012,.226],[-.437,.151,.219,.03,.222],
-          [-.312,.116,.181,.032,.2],[-.161,.094,.216,.046,.158],[-.087,.093,.201,.056,.142]],s)
-        loft('armor',[[-.474,.191,.216,.02,.22],[-.408,.167,.228,.037,.223],
-          [-.292,.139,.196,.031,.195],[-.149,.161,.233,.042,.156]],s)
-        loft('armor',[[-.209,.13,.205,.031,.154],[-.119,.113,.267,.06,.151],[-.019,.119,.275,.066,.144],[.081,.141,.217,.043,.121]],s)
-        vane(.224,-.511,.185,.15,.143,.047,.069,s)
-        vane(.219,-.48,.174,.101,-.089,.024,.035,s)
-        if(!far){
-          disc('steel',-.531,.186,.224,.022,.092,14,s,true)
-          disc('glass',-.537,.186,.224,.014,.009,12,s,true)
-          loft('steel',[[-.382,.171,.188,.007,.25],[-.292,.144,.165,.01,.225],[-.177,.135,.159,.013,.191]],s)
-          hatch(s,-.414,.224,.219,.052,.036)
-        }
-        if(!far){
-          grille(-.071,.271,.143,.076,.056,s)
-          block('recess',.079,.151,.123,.008,.051,.061,s,.33)
-          loft('steel',[[-.08,-.022,.08,.018,.079],[-.029,-.103,-.039,.012,.148],[.012,-.105,-.089,.014,.153]],s)
-          loft('steel',[[.21,-.098,-.081,.014,.108],[.27,-.072,.066,.016,.073]],s)
-          loft('steel',[[-.089,-.105,-.092,.006,.159],[-.023,-.114,-.092,.013,.148],[.228,-.106,-.084,.012,.107],[.294,-.089,-.079,.005,.093]],s)
-          loft('trim',[[-.029,-.087,-.051,.009,.145],[.057,.012,.049,.011,.103]],s)
-          loft('armor',[[.079,.057,.199,.033,.108],[.256,.061,.156,.023,.086],[.387,.074,.122,.007,.066]],s)
-          grille(.166,.181,.106,.067,.027,s)
-          // Stand-off side armor, an integrated warning receiver and a
-          // recessed laser window below the stepped tandem cockpit.
-          cheek(s,.12,.134,.128,.115,.064,.085)
-          loft('steel',[[.236,.048,.132,.016,.106],[.322,.057,.118,.028,.092],[.402,.065,.099,.011,.07]],s)
-          loft('armor',[[.248,.088,.146,.012,.108],[.321,.074,.131,.023,.098],[.387,.081,.104,.009,.077]],s)
-          loft('trim',[[.182,.151,.162,.004,.127],[.272,.133,.142,.004,.109],[.348,.112,.123,.003,.093]],s)
-          disc('steel',.337,.081,.086,.017,.056,14,s,true)
-          disc('glass',.393,.081,.086,.012,.006,12,s,true)
-          disc('trim',.268,.142,.107,.005,.006,6,s)
-          block('recess',.315,.085,.123,.04,.021,.006,s,.18)
-          block('glass',.318,.09,.127,.028,.011,.003,s)
-          loft('steel',[[.371,.029,.082,.009,.055],[.433,.011,.084,.015,.034],[.478,.046,.081,.009,.023]],s)
-          loft('armor',[[.391,.071,.103,.013,.059],[.47,.064,.095,.007,.024]],s)
-        }
-        // Each visible pod is the actual weapon on its ejector rack.
-        // Keep the outer wing clear rather than duplicating the rockets.
-        loft('armor',[[-.116,.107,.145,.022,.258],[-.023,.086,.161,.038,.257],[.075,.088,.146,.031,.257],[.115,.099,.125,.012,.255]],s)
-        block('glass',.108,.109,.255,.014,.013,.027,s)
-        block('light',.116,.114,.255,.004,.005,.013,s)
-      })
+      coaxial(tools,far,racks.some(r=>!r.top&&!r.z))
       break
     case 'deltawing':
       loft('armor',[[-.303,.087,.169,.11],[-.227,.062,.211,.148],[-.038,.043,.247,.156],[.129,.056,.208,.114],[.329,.093,.173,.085],[.401,.101,.152,.052],[.442,.116,.134,.019]],1,.34)
@@ -1090,96 +879,34 @@ export function airframe(id:string,far:boolean,racks:readonly FlightStation[],{l
       })
       break
     case 'heavyheli':
-      loft('armor',[[-.368,.059,.123,.034],[-.246,.001,.163,.086],[-.034,-.033,.222,.116],[.174,-.028,.208,.121],[.337,.003,.146,.088],[.453,.027,.092,.042]],1,.38)
-      loft('steel',[[-.275,.132,.187,.04],[-.096,.174,.255,.061],[.027,.188,.275,.071],[.178,.149,.216,.079],[.298,.099,.154,.057]])
-      canopy(.012,.186,0,.228,.074,.06)
-      canopy(.159,.169,0,.173,.071,.067)
-      // Twin keel doors close around the ventral equipment pallet.
-      // The plated sill ends just aft of the lower chin bearing.
-      if(!far)pair(s=>{
-        loft('steel',[[-.222,-.007,.04,.011,.021],[-.137,-.033,.02,.031,.037],
-          [.126,-.045,.022,.043,.046],[.281,-.016,.038,.021,.033]],s,.14)
-        loft('armor',[[-.16,-.035,-.018,.018,.031],[-.063,-.045,-.02,.032,.041],
-          [.129,-.049,-.026,.035,.045],[.234,-.03,-.012,.021,.035]],s,.18)
-        for(const x of [-.113,.08,.174]){
-          const y=x<0?-.039:x>.12?-.044:-.051
-          block('recess',x,y,.049,.021,.008,.017,s,.12)
-          block('trim',x,y-.002,.049,.013,.006,.005,s)
-        }
-        loft('steel',[[-.193,.025,.067,.004,.087],[-.084,-.012,.046,.008,.14],
-          [.072,-.003,.032,.009,.156],[.137,.013,.041,.005,.155]],s)
-      })
-      // Chin sensor and armored eyebrow under a staggered tandem cockpit.
-      loft('armor',[[.26,.091,.154,.062],[.351,.084,.147,.072],[.44,.063,.093,.041]])
-      disc('steel',.398,.052,0,.047,.054,16,1,true)
-      disc('glass',.451,.052,0,.037,.012,16,1,true)
-      disc('trim',.46,.052,0,.018,.007,14,1,true)
-      disc('light',.467,.057,0,.009,.002,12,1,true)
-      grille(-.134,.244,0,.088,.046,1)
-      pair(s=>{
-        // Split stabilizers on the tail booms clear the rear cargo hatch.
-        // The swept cheek pods carry the outer cameras offset from the
-        // central rangefinder. The upper coaming returns into the sill.
-        loft('steel',[[.129,.025,.146,.018,.122],[.212,.016,.133,.036,.126],[.319,.011,.116,.035,.097],[.413,.042,.086,.014,.064]],s)
-        loft('armor',[[.166,.077,.145,.021,.125],[.247,.062,.143,.039,.118],[.322,.067,.127,.031,.097],[.381,.058,.104,.016,.078]],s)
-        if(!far){
-          loft('trim',[[.239,.135,.141,.004,.141],[.313,.12,.129,.005,.117],[.37,.096,.106,.003,.092]],s)
-          loft('steel',[[.223,.017,.074,.011,.147],[.279,.027,.087,.013,.141],[.345,.044,.075,.008,.111]],s)
-          cheek(s,.195,.156,.113,.137,.043,.073)
-          disc('steel',.338,.069,.099,.021,.05,16,s,true)
-          disc('glass',.388,.069,.099,.015,.007,12,s,true)
-          disc('light',.395,.072,.099,.006,.002,8,s,true)
-          block('steel',.362,.128,.027,.03,.009,.019,s,.14)
-          // Bracketed blade fold joint on the outboard wing.
-          loft('steel',[[.022,.06,.165,.009,.412],[.083,.073,.175,.015,.401],[.142,.099,.164,.009,.391]],s)
-          block('trim',.077,.172,.404,.021,.005,.011,s)
-        }
-        foil([[.084,-.409,-.288,.119,.019],[.167,-.455,-.341,.138,.027],[.278,-.429,-.328,.15,.023],[.363,-.484,-.397,.158,.013]],s,false)
-        loft('steel',[[-.453,.136,.171,.013,.236],[-.374,.112,.189,.026,.229],[-.316,.124,.166,.011,.227]],s)
-        if(!far){
-          hatch(s,-.383,.19,.228,.047,.031)
-          cheek(s,-.111,.114,.154,.13,.057,.077)
-          intake(.127,.107,.136,.021,.034,s)
-        }
-        foil([[.069,-.119,.193,.166,.061],[.209,-.026,.159,.202,.048],[.349,-.048,.101,.173,.046],[.434,-.034,.069,.12,.024],[.503,-.043,.038,.022,.018]],s)
-        loft('steel',[[-.483,.126,.166,.021,.281],[-.208,.087,.159,.031,.319],[-.019,.041,.209,.048,.331],[.115,.066,.215,.043,.332]],s)
-        loft('armor',[[-.238,.089,.161,.037,.319],[-.144,.058,.213,.042,.331],[.035,.017,.247,.061,.334],[.106,.007,.229,.058,.334],[.169,.049,.182,.046,.334]],s)
-        cheek(s,-.191,.366,.152,.389,.123,.074)
-        loft('armor',[[.038,.029,.154,.014,.381],[.115,.02,.182,.023,.385],[.182,.054,.159,.009,.373]],s,.14)
-        if(!far){
-          // Lower intake cheek and fasteners outside the blade plane.
-          loft('steel',[[.056,.039,.071,.01,.393],[.113,.034,.074,.015,.395],[.172,.055,.082,.009,.378]],s,.14)
-          for(const x of [.093,.128])disc('trim',x,.172,.386,.005,.008,8,s)
-        }
-        intake(.172,.115,.334,.04,.066,s)
-        loft('armor',[[-.466,.139,.155,.018,.282],[-.367,.119,.174,.032,.296],[-.207,.098,.174,.039,.318],[-.119,.084,.183,.041,.331]],s)
-        if(!far)loft('trim',[[-.416,.151,.157,.003,.307],[-.261,.149,.155,.005,.346]],s)
-        disc('steel',.069,.213,.334,.051,.041,22,s)
-        disc('armor',.069,.248,.334,.039,.018,18,s)
-        vane(.281,-.461,.135,.124,.106,.034,.068,s)
-        vane(.281,-.461,.143,.11,-.112,.022,-.059,s)
-        loft('steel',[[-.112,.079,.124,.014,.209],[.011,.052,.192,.032,.213],[.116,.047,.191,.031,.209],[.147,.063,.105,.014,.209]],s)
-        if(!far)grille(.037,.236,.216,.063,.036,s)
-        loft('armor',[[-.171,.019,.129,.034,.097],[.008,-.012,.16,.051,.115],[.176,.014,.127,.04,.118],[.264,.041,.113,.026,.09]],s)
-        if(!far){
-          grille(-.096,.223,.332,.068,.043,s)
-          grille(.027,.156,.126,.078,.046,s)
-          block('light',.401,.081,.057,.019,.01,.017,s)
-        }
-      })
+      tiltrotor(tools,far,racks)
       break
   }
   for(const station of racks){
     const {x,y,z,rootY,top,fixed}=station
     const sign=top?1:-1
     const seat=y-sign*(fixed?.012:.044)
+    if((id==='gunship'||id==='heavyheli')&&!top&&!fixed&&z!==0){
+      wingCradle(tools,far,x,z,rootY,seat)
+      continue
+    }
     if(id==='heavyheli' && top && z!==0){
       // The fixed inner shaft passes up the hollow rotor spindle. The
       // thrust collar and locking bolts sit above the entire swept disk.
       disc('steel',x,rootY,z,.014,seat-rootY,far?10:16)
+      // The fixed tube broadens only above the spinning cuff and its
+      // pitch links. The braced sleeve carries the AA head in bending.
+      disc('steel',x,.392,z,.021,seat-.402,far?8:16)
       disc('armor',x,seat-.026,z,.026,.023,far?10:20)
       disc('steel',x,seat-.009,z,.037,.018,far?10:20)
       if(!far){
+        disc('armor',x,.394,z,.026,.009,18)
+        disc('trim',x,.403,z,.023,.005,18)
+        for(const side of [-1,1]){
+          loft('armor',[[x-.025,seat-.021,seat-.012,.006,z+.022*side],
+            [x,.406,seat-.014,.008,z+.02*side],
+            [x+.023,seat-.021,seat-.012,.005,z+.022*side]],1,.17)
+        }
         disc('trim',x,seat-.018,z,.028,.005,18)
         disc('recess',x,seat+.009,z,.032,.006,18)
         for(let i=0;i<6;i++){
@@ -1253,10 +980,10 @@ interface Deck {single:Seat; pairs:Seat[]}
 interface Rig {length:number; scale:number; lower:Deck; upper:Deck}
 const stations:Record<string,Rig>={
   drone:{length:.31,scale:.52,
-    lower:{single:[.157,0,.078,-.152],pairs:[]},
+    lower:{single:[.157,0,.078,-.202],pairs:[]},
     upper:{single:[.12,0,.215,.339],pairs:[]}},
   gunship:{length:.278,scale:.435,
-    lower:{single:[.349,0,.085,-.086],pairs:[[.006,.262,.153,-.138]]},
+    lower:{single:[.349,0,.085,-.104],pairs:[[.006,.262,.153,-.128]]},
     // Dorsal tail stations sit aft of the swept coaxial rotor disk.
     upper:{single:[-.464,0,.194,.381],pairs:[[-.454,.219,.179,.374]]}},
   deltawing:{length:.275,scale:.378,
@@ -1284,9 +1011,9 @@ const stations:Record<string,Rig>={
     upper:{single:[.115,0,.303,.467],pairs:[[.218,.173,.211,.455],[.031,.363,.201,.357]]}},
   heavyheli:{length:.266,scale:.407,
     // The simulator numbers the tiltrotor's starboard launcher first.
-    lower:{single:[.327,0,.052,-.095],pairs:[[.05,-.211,.127,-.106]]},
+    lower:{single:[.327,0,.052,-.115],pairs:[[.05,-.211,.127,-.136]]},
     // Single centreline dorsal station, or a mount atop each rotor hub.
-    upper:{single:[-.093,0,.203,.433],pairs:[[.069,-.334,.213,.463]]}},
+    upper:{single:[-.093,0,.203,.512],pairs:[[.069,-.334,.213,.505]]}},
 }
 export interface FlightStation {
   x:number; y:number; z:number; length:number; scale:number
