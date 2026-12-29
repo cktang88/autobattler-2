@@ -417,6 +417,29 @@ test('Strider yaws the two caged launchers with its torso and reloads on separat
   }
 });
 
+test('every Strider bore clears the shoulder pins and head when training forward and aft',()=>{
+  for(const load of ['atgm','laser','sam','guidedrocket','atgm,atgm','laser,laser','guidedrocket,guidedrocket']){
+    for(const far of [true,false]){
+      const u=build('strider','legs:'+load,far);
+      const surfaces=[u.root.getObjectByName('hull')!,u.root.getObjectByName('bearing0')!];
+      u.root.updateMatrixWorld(true);
+      for(const x of [3,-15]){
+        const target=new T.Vector3(x,.42,0);
+        for(const t of u.turrets){
+          layGun(t,t.yaw.parent!.matrixWorld,target,0);
+          t.yaw.updateMatrixWorld(true);
+          for(const m of t.muzzles){
+            const axis=new T.Vector3(1,0,0).transformDirection(m.matrixWorld);
+            const start=m.getWorldPosition(new T.Vector3()).addScaledVector(axis,-m.position.x);
+            const hit=new T.Raycaster(start,axis).intersectObjects(surfaces,true)[0];
+            assert.ok(!hit,load+' at '+x+' intersects '+hit?.object.name);
+          }
+        }
+      }
+    }
+  }
+});
+
 test('Warlord keeps a planted foot through forward and lateral strides',()=>{
   for(const far of [false,true]){
     const u=build('warlord',designs.warlord,far)

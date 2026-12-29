@@ -445,7 +445,7 @@ export function station(system:string, width:number, paired:boolean, far:boolean
       for(const d of [-1,1]){
         const side=z+d*cheek;
         strut('steel',[-.145,.08,z+d*.055],[.082,axis,side],.027);
-        strut('armor',[.092,.091,z+d*.091],[.082,axis,side],.031);
+        strut('armor',[.016,.113,z+d*.091],[.082,axis,side],.031);
         shaft('steel',.082,axis,side,.051,.069);
         if(!far){
           shaft('recess',.082,axis,side+d*.037,.042,.012);
