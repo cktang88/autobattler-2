@@ -925,8 +925,11 @@ function survivalPerf(view: MatchState, side: Side): RoundPerf {
   return { block, mine: avg(mine), threat: avg(theirs) };
 }
 
-/** Estimate includes the longer avoidance sweep and formation clearance. Keep this deterministic across clients. */
-const MS_PER_UNIT_TICK = 0.00235;
+/** The planner charges the initial formation for the full simulation.
+ * Role auras, formation clearance and firing-lane checks put opening
+ * battles around 3–5 μs per initial unit per tick. Use the upper end
+ * for headroom and keep the search independent of machine speed. */
+const MS_PER_UNIT_TICK = 0.0045;
 function unitCount(pl: Placement[], deck: Design[]): number {
   const byId = new Map(deck.map((d) => [d.id, d] as const));
   return pl.reduce((k, u) => { const d = byId.get(u.designId); return k + (d && isValidDesign(d) ? profile(d).stats.squad : 1); }, 0);
@@ -1448,15 +1451,17 @@ export function aiDeploy(m: MatchState, side: Side, difficulty: AiDifficulty): D
   let spent = perfSim ? lastMs : 0;
   let ticksEst = Math.max(600, (last?.result.ticks ?? 1200) * 1.2);
   const oppUnits = unitCount(predicted, opp.deck);
+  const altUnits = predicted2 ? unitCount(predicted2, opp.deck) : 0;
   // two guesses per candidate while at least 5 candidates still fit the budget that way
-  const est0 = (unitCount(applyToBoard(view.players[side].board, cands[0]), view.players[side].deck) + oppUnits) * ticksEst * MS_PER_UNIT_TICK;
-  const second = !!predicted2 && spent + est0 * 2 * Math.min(5, cands.length) <= HARD_MS_BUDGET;
+  const firstUnits = unitCount(applyToBoard(view.players[side].board, cands[0]), view.players[side].deck);
+  const estPair = (2 * firstUnits + oppUnits + altUnits) * ticksEst * MS_PER_UNIT_TICK;
+  const second = !!predicted2 && spent + estPair * Math.min(5, cands.length) <= HARD_MS_BUDGET;
   let best = cands[0], bestScore = -Infinity;
   for (let i = 0; i < cands.length; i++) {
     const myBoard = applyToBoard(view.players[side].board, cands[i]);
     const units = unitCount(myBoard, view.players[side].deck);
-    const est = (units + oppUnits) * ticksEst * MS_PER_UNIT_TICK;
-    if (i >= 2 && spent + est * (second ? 2 : 1) > HARD_MS_BUDGET) break;
+    const expectedUnits = units + oppUnits + (second ? units + altUnits : 0);
+    if (i >= 2 && spent + expectedUnits * ticksEst * MS_PER_UNIT_TICK > HARD_MS_BUDGET) break;
     let score: number;
     try {
       const ev = evaluate(view, side, myBoard, predicted, mixSeed(baseSeed, 5000 + i));
@@ -1465,7 +1470,7 @@ export function aiDeploy(m: MatchState, side: Side, difficulty: AiDifficulty): D
       score = ev.score;
       if (second) {
         const ev2 = evaluate(view, side, myBoard, predicted2!, mixSeed(baseSeed, 6000 + i));
-        spent += (units + oppUnits) * ev2.ticks * MS_PER_UNIT_TICK;
+        spent += (units + altUnits) * ev2.ticks * MS_PER_UNIT_TICK;
         score = (score + ev2.score) / 2;
       }
     } catch { score = -1e9; }
