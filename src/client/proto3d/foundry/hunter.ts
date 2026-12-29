@@ -138,13 +138,19 @@ export function hunter({sides,far}:Die){
 
 export function hunterLeg({thigh:a,shin:b,foot:c,length:l,far,pad}:Leg){
   // Wide knee angle and two separated, long toes stabilise the rifle.
-  // The thin knee shield leaves the lower accumulator accessible.
+  // Split skirts expose the travel stop and leave both rams accessible.
   a.casting('steel',[-l+56,-31,29,0,49],[-173,-78,77,5,71],[-63,-53,52,3,66])
   a.casting('armor',[-l+87,-17,48,6,57],[-l+159,-53,87,10,89],[-118,-39,75,7,81],[-73,-17,47,7,61])
   a.casting('armor',[-108,-28,67,4,69],[-65,-45,61,1,71],[-11,-16,33,2,39])
   a.casting('team',[-l+159,74,89,33,27],[-154,78,86,36,27])
   b.casting('steel',[-88,41,66,0,56],[-41,21,99,0,72],[34,15,92,0,61],[53,11,59,0,48])
-  b.casting('armor',[-68,55,86,1,53],[-25,78,115,0,65],[31,48,111,0,68],[63,28,57,0,43])
+  // The two leaves point down the shin. A recessed rail between them
+  // lets the accumulator pass through the knee without a broad cover.
+  b.casting('steel',[-101,38,66,0,28],[-41,57,107,0,61],[27,45,106,0,67],[58,27,65,0,31])
+  for(const side of [-1,1]){
+    b.casting('armor',[-104,59,82,side*39,9],[-61,53,116,side*41,19],
+      [11,35,119,side*47,28],[47,37,86,side*43,25],[66,28,54,side*38,13])
+  }
   b.ram('steel',[-29,-44,67],[-42,-l+135,82],25)
   b.ram('trim',[-42,-l+135,82],[-47,-l+73,88],12)
   b.ram('steel',[-47,-l+73,88],[-12,-l+41,39],19)
@@ -160,8 +166,31 @@ export function hunterLeg({thigh:a,shin:b,foot:c,length:l,far,pad}:Leg){
   a.casting('armor',[-l+133,-17,33,91,7],[-151,-42,26,94,14],[-116,-15,15,87,9])
   a.ram('steel',[12,-149,96],[12,-149,112],13)
   a.ram('trim',[12,-149,112],[12,-149,115],7,7,6)
-  b.casting('steel',[-55,88,106,0,39],[-17,98,119,1,47],[28,91,114,0,51])
-  for(const z of [-34,34])b.ram('trim',[97,-17,z],[122,-17,z],6,6,6)
+  a.casting('steel',[-l+97,27,61,-8,27],[-l+169,71,96,-14,46],[-119,63,83,-14,38],[-98,49,69,-11,18])
+  a.casting('recess',[-l+113,56,70,-7,13],[-l+169,89,99,-12,26],[-133,82,92,-12,21])
+  // Canted vanes keep ricochets out of the thigh return duct.
+  for(let i=0;i<4;i++){
+    const y=-194+i*14,x=i===0 ? 91 : 103-i*2
+    a.plate('steel',[x,y,-9],14,7,46).rotation.z=-.45
+  }
+  for(const z of [-1,1]){
+    a.ram('steel',[51,-204,z*64],[40,-240,z*43],10,8)
+    b.ram('steel',[47,-3,z*63],[49,-3,z*81],24,20)
+    b.ram('trim',[49,-3,z*80],[50,-3,z*84],13,11)
+    b.ram('steel',[50,-3,z*82],[51,-3,z*86],9,8,6)
+    b.casting('steel',[-83,73,92,z*54,3],[-38,92,117,z*63,6],[6,97,108,z*73,4])
+    b.casting('steel',[-l+93,48,68,z*43,14],[-l+134,52,76,z*43,17],[-l+165,49,59,z*43,9])
+    b.ram('recess',[40,-l+135,z*44],[40,-l+127,z*44],27,26)
+    c.casting('steel',[-38,95,164,z*71,11],[-16,63,128,z*54,14])
+    c.casting('trim',[-27,85,96,z*57,15],[-15,81,92,z*54,13])
+  }
+  b.casting('recess',[-73,79,88,0,16],[-39,98,109,0,20],[32,88,109,0,17])
+  b.ram('steel',[79,33,0],[107,33,0],19,17)
+  b.ram('trim',[104,33,0],[111,33,0],13,11)
+  b.ram('recess',[111,33,0],[113,33,0],8,7,8)
+  b.ram('steel',[92,-65,0],[111,-29,0],14,13)
+  b.ram('trim',[111,-31,0],[112,14,0],8)
+  b.casting('armor',[-l+58,34,61,0,36],[-l+99,45,82,0,67],[-l+121,61,78,0,54])
   for(let j=0;j<6;j++){
     const x=-33-j*1.4,y=-109-13*j,z=73+j*1.4
     b.ram('recess',[x,y,z],[x-.7,y-7,z+.7],27)

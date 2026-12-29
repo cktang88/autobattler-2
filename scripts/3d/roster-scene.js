@@ -110,8 +110,10 @@ window.film = ({key, team, seed, frames, sub=1, angle, quality, poseOnly}) => {
   view.director.shot = () => null; // use a tracked lens with normal HUD suppression
   // These inspection lenses can zoom past the normal limit for a 1-cell scout.
   cam.maxK = 1800;
-  // Allow extra movement for the Outrider's advancing pair of front feet.
-  const fill = design.chassis==='arachnid' && !top ? .67 : .775;
+  // Leave enough lead for both stages of the Outrider's hydraulic throw.
+  const runner = design.chassis==='arachnid';
+  const cutter = runner && ['plasmablade','chainsaw'].includes(design.mounts[primary]);
+  const fill = cutter ? .545 : runner && !top ? .67 : .775;
   const rotation = {top:0, close:design.chassis==='mantis' ? -.33 : .58, rear:-.61, side:0};
   const yaw = tactical ? Math.PI*team : facing + Math.PI + rotation[angle];
   cam.yaw = cam.tyaw = yaw;

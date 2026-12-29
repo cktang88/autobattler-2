@@ -2135,6 +2135,43 @@ export function buildGun(kind:string, seed:number, far:boolean, chassis='', flan
           plate('armor',.517,.646,y,z+sign*.061,.053,.018,.72);
           box('recess',.536,.626,y,z+sign*.071,.017,.003);
         }
+      }else if(chassis==='raider'&&id==='ac20'){
+        // A short armored water jacket reinforces the exposed length of
+        // the Raider's cannon. The recuperator stays in the clevis while
+        // the jacket slides inside its guides. Keep the 20 mm bore clear.
+        parent=gun;
+        plate('steel',.036,.369,.01,0,.31,.339,.71,-.35);
+        for(const sign of sides){
+          plate('armor',.064,.368,.018,sign*.129,.279,.071,.687,-.41);
+          tube('steel',.052,.423,-.113,sign*.086,.049,.037,far?7:12);
+          if(!far){
+            tube('recess',.374,.424,-.113,sign*.086,.047,.038,10);
+            tube('trim',.393,.406,-.113,sign*.086,.046,.045,10);
+            plate('steel',.097,.301,.139,sign*.078,.063,.107,.568,-.34);
+            plate('recess',.139,.292,.052,sign*.164,.083,.017,.538,-.341);
+            for(let j=0;j<4;j++){
+              const x=.161+.032*j;
+              box('steel',x-.005,x+.005,.046,sign*.171,.077,.012).rotation.z=-.44;
+            }
+          }
+        }
+        parent=recoil;
+        tube('steel',.184,.536,0,0,.103,.086);
+        tube('steel',.521,.779,0,0,.088,.061);
+        tube('armor',.772,.813,0,0,.067,.058);
+        tube('steel',.809,.857,0,0,.054,.035);
+        if(!far){
+          sleeve(.369,.52,0,0,.106,true);
+          sleeve(.558,.745,0,0,.081,false);
+          tube('recess',.512,.576,0,0,.112,.092);
+          tube('trim',.519,.537,0,0,.113,.106);
+          for(const sign of sides){
+            tube('trim',.198,.558,-.113,sign*.086,.02,.019,10);
+            plate('steel',.529,.589,-.076,sign*.067,.151,.076,.721,-.318);
+          }
+          // The channel ends before the hollow crown.
+          for(const sign of sides)cover('steel',.867,.979,0,0,.049,sign*1.525,2.57,.828);
+        }
       }else if(small||scatter){
         const jackets:Record<string,number>={mg:.414,twinmg:.454,hmg:.55,ac20:.486,
           twin30:.553,quad20:.537,ac40:.638,shotgun:.733,flechette:.641,autocannon:.572};
