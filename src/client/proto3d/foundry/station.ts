@@ -1,3 +1,4 @@
+import {sentryMount} from './aegis.ts'
 import {carriageMount} from './gunCarriage.ts'
 import {titanBattery} from './titanBattery.ts'
 import { leviathanMount } from './leviathanMount.ts'
@@ -35,6 +36,7 @@ export function axleLead(id:string) {
 export function station(system:string, width:number, paired:boolean, far:boolean, auxiliary=0,
     kind='',category='',axis=.287,giant=false,armSpan=0,pairedRoof=false,chassis='') {
   if(chassis==='titan' && system!=='yoke' && system!=='torso' && giant)return titanBattery(far,kind,axis);
+  if(chassis==='aegis' && system!=='yoke')return sentryMount(far,axis,width*.5);
   if(chassis==='carriage' && system!=='yoke')return carriageMount(far,axis,width*.5,category==='rocket');
   if(chassis==='leviathan' && system!=='yoke')return leviathanMount(far,paired,axis,kind==='missilebattery');
   if(chassis==='siegeplat' && system!=='yoke' && !paired)return siegeMount(far,width*.5,axis);
@@ -317,17 +319,6 @@ export function station(system:string, width:number, paired:boolean, far:boolean
       strut('trim',[-.218,.317,-out+.048],[.131,.37,-out+.039],.009);
     }
     return g;
-  }
-  if(chassis==='aegis' && system!=='yoke'){
-    // Sweep the ballistic glass with the trunnions, clear of the radiator.
-    for(const s of sides){
-      const z=gap+.106
-      skin([[-.219,.109,.31,z-.023,z+.018],[-.116,.087,.359,z-.018,z+.019],[.118,.094,.262,z-.037,z+.007],[.212,.107,.147,z-.094,z-.041]],s,'armor')
-      skin([[-.173,.161,.307,z+.014,z+.023],[-.118,.155,.337,z+.014,z+.024],[.094,.15,.252,z+.008,z+.013],[.138,.147,.203,z-.01,z-.004]],s,'glass')
-      strut('steel',[-.123,.346,s*z],[.139,.233,s*z],.011)
-      strut('trim',[-.19,.143,s*z],[-.125,.341,s*z],.009)
-      shaft('steel',0,.132,s*(z-.069),.04,.156,'z')
-    }
   }
   if(chassis==='goliath' && kind==='avenger' && !paired){
     // Faceted wedge on a wide race. Both cheek magazines and the

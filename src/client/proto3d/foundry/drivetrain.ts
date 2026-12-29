@@ -119,7 +119,7 @@ export function runningGear(drive: string, seed: number, far: boolean, variant =
   }
   const wheeled=drive==='wheels';
   const ground=!['rotor','jet','hover','legs','spider'].includes(drive);
-  if(ground&&variant!=='carriage'&&variant!=='centipede'){
+  if(ground&&variant!=='aegis'&&variant!=='carriage'&&variant!=='centipede'){
     motion=sprung
     // Load-bearing tub with sloping lower sides, a kick-up at either end and a
     // continuous sill behind each wheel well. The deck sits inside the hull.
@@ -843,13 +843,13 @@ export function runningGear(drive: string, seed: number, far: boolean, variant =
       }
       continue;
     }
-    if(variant==='carriage'&&(wheeled||drive==='halftrack')){
+    if((variant==='carriage'||variant==='aegis')&&(wheeled||drive==='halftrack')){
       // The rear tandem carries the magazine. A half-track retains only
       // the steering axle and puts a powered track in place of the tandem.
-      for(const axle of wheelStops.carriage){
+      for(const axle of wheelStops[variant]){
         const x=axle*ratio
         if(!wheeled&&x<0)continue
-        const size=wheeled?1.18:1.36
+        const size=wheeled?1.18:variant==='aegis'?1.434:1.36
         const y=wheeled?-.064:(far?-.186:-.178)+.104*size
         const hub=new T.Group()
         hub.position.set(x,y,s*.392)

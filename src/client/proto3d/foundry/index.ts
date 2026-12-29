@@ -2,6 +2,7 @@ import { lanceBed, lanceCradle, lanceJaw } from './lance.ts'
 import { walkingPress } from './walkingPress.ts'
 import { warlordYoke, warlordPin } from './warlord.ts'
 import { outboardStations } from '../../../shared/outriggers.ts';
+import {aegisDeck,radarBlade,aegisDepression} from './aegis.ts';
 import { support, raisedRace } from './sponsons.ts';
 import { warhulkArm } from './warhulkArm.ts';
 import { contactPhase, spiderStride } from './giantGait.ts'
@@ -44,7 +45,7 @@ const enamel:Record<string,readonly [number,number]>={
   lance:[0x657781,0x736b60],
   warlord:[0x5b6b78,0x72695c],
   broodmother:[0x627381,0x76716a],
-  scout:[0x5b6b72,0x746957], carriage:[0x68757b,0x847668],
+  scout:[0x5b6b72,0x746957], carriage:[0x68757b,0x847668], aegis:[0x727d80,0x817661],
   interceptor:[0x637583,0x787366], strikejet:[0x606f70,0x72695b],
   gunship:[0x5f727a,0x726c60], heavyheli:[0x697c81,0x797464],
   goliath:[0x5c6e7a,0x796c60], leviathan:[0x6f7d86,0x807970], titan:[0x596b78,0x6b645d],
@@ -55,7 +56,7 @@ const enamel:Record<string,readonly [number,number]>={
 const frames:Record<string,[string,number,number]>={
   scout:['scout',.85,.416], drone:['aircraft',.83,.51], raider:['walker',.92,0.38],
   warden:['assault',.96,0.56], striker:['siege',.87,.502], longarm:['siege',.91,0.64],
-  aegis:['assault',1.05,.553], gunship:['aircraft',.98,.64], bastion:['heavy',.9,0.556],
+  aegis:['assault',1.02,.61], gunship:['aircraft',.98,.64], bastion:['heavy',.9,0.556],
   colossus:['heavy',1.06,trackedBeds.colossus.beam], mantis:['walker',.86,.72], strider:['walker',1.07,0.68],
   arachnid:['hover',.79,.39], crab:['assault',.83,trackedBeds.crab.beam], saucer:['hover',.69,.447],
   deltawing:['aircraft',.68,.48], warlord:['walker',1.15,.85], scorpion:['siege',.8,.85],
@@ -71,7 +72,7 @@ const frames:Record<string,[string,number,number]>={
 
 // Length of the primary installation, relative to its family envelope.
 const gunLengths:Record<string, number>={
-  scout:.81, carriage:.82, saucer:.77, carrier:.42, broodmother:.49, dreadnought:.346, lance:.583, monolith:.62,
+  scout:.81, carriage:.82, aegis:.562, saucer:.77, carrier:.42, broodmother:.49, dreadnought:.346, lance:.583, monolith:.62,
   warden:.98, longarm:1.04, bastion:.757, colossus:.746, riot:.795, juggernaut:.826, goliath:.781, leviathan:.513, citadel:.395,
   striker:.579, raider:.68, warlord:.875, arachnid:.75, crab:.82};
 
@@ -215,6 +216,12 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
     }
     bake('hull',hull,body,L,H,hullWidth)
   }
+  const array=ch.id==='aegis'?new T.Group():undefined
+  if(array){
+    array.position.set(aegisDeck.mast*L,aegisDeck.collar*H,0)
+    body.add(array)
+    bake('aegisArray',radarBlade(far),array,W,W,W)
+  }
   const fans=!far && liftFans(ch.id,body,L,H,W,bake)
 
   const turrets:Turret[]=Array(mods.length);
@@ -265,7 +272,7 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
     const breadth=scale*(aircraftPod?(mod.id==='aamissile'?1.09:.867):wingPod?.756:lowScope?.645:siegePair?.42:warlord?(mod.id==='cannon'?.433:.496):tool?.68:shoulders?.69:paired?.551:rack?.824:giant?.831:.725);
     const splitBattery=!main&&paired&&ch.id==='citadel';
     const spacing=sharedBattery&&main?W*.137:strider?W*.352:siegePair?W*.151:shoulders?scale*.408:splitBattery?scale*.448:breadth*(rack?.292:.267);
-    const axis=ch.id==='carriage'?.298:ch.id==='centipede'&&mod.id==='mortar'?.401:profile==='torso'?.259:profile==='recon'?.254:rack?.314:artillery?.335:giant?.312:.276;
+    const axis=ch.id==='aegis'?.32:ch.id==='carriage'?.298:ch.id==='centipede'&&mod.id==='mortar'?.401:profile==='torso'?.259:profile==='recon'?.254:rack?.314:artillery?.335:giant?.312:.276;
     const mouth=paired||strider?spacing/scale:0;
     const gap=mouth+(breadth/scale)*(rack?.249:.201);
     const primaryLength=wingPod?.19:lowScope?.708:ch.id==='warden'&&mod.id==='twin120'?.693:ch.id==='goliath'&&mod.id==='avenger'?.769:siegePair?.664:warlord?(mod.id==='cannon'?.658:mod.id==='twin30'?.557:.613):ch.id==='titan'&&mod.id==='massdriver'?.609:ch.id==='titan'&&mod.id==='annihilator'?.589:ch.id==='crab'?(rack?.386:.474):ch.id==='strider'&&rack?.327:ch.id==='siegeplat'&&long?.51:
@@ -428,7 +435,7 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
         turrets[t.host].yaw.add(yaw);
       }else{
         if(main){
-          const bed=ship?bowRing:ch.id==='colossus'?monarchRing:ch.id==='titan'?(drive==='megatracks'?[.202,.335]:[.221,.308]):ch.id==='arachne'?arachneRing:ch.id==='monolith'?monolithRing:strider?[-.057,.264]:lowScope?[0,.213]:light&&tool?[0,.126]:ch.id==='carriage'?[gunDeck.x,gunDeck.y]:ch.id==='broodmother'?[0,.37]:ch.id==='crab'?[trackedBeds.crab.ring,.241]:turretBeds[ch.id];
+          const bed=ship?bowRing:ch.id==='colossus'?monarchRing:ch.id==='titan'?(drive==='megatracks'?[.202,.335]:[.221,.308]):ch.id==='arachne'?arachneRing:ch.id==='monolith'?monolithRing:strider?[-.057,.264]:lowScope?[0,.213]:light&&tool?[0,.126]:ch.id==='aegis'?[aegisDeck.x,aegisDeck.y]:ch.id==='carriage'?[gunDeck.x,gunDeck.y]:ch.id==='broodmother'?[0,.37]:ch.id==='crab'?[trackedBeds.crab.ring,.241]:turretBeds[ch.id];
           if(offsetBreacher)yaw.position.z=trackedBeds.crab.gunSide*W;
           const deckX=ch.id==='carrier'?-.29:undefined;
           yaw.position.y=(bed?.[1]??(tool&&ch.id==='mantis'?-.119:.257))*H-(profile==='torso'?.103:tool?.058:.09)*scale;
@@ -455,6 +462,14 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
         }
         const bearing=station(main?profile:'yoke',main?gap*2:splitBattery?1.06:paired?.51:.30,paired,far,raised,mod.id,mod.category,axis,giant,mouth,auxiliary===2&&arms.at(-1)?.id===arms.at(-2)?.id,ch.id);
         if(main&&matriarch)yaw.position.set(0,raceHeight*k-.09*scale,0)
+        if(main && ch.id==='scout')t.depression=()=>.26;
+        if(main && ch.id==='aegis'){
+          // Elevate over the turning antenna when covering the tail.
+          t.depression=aegisDepression;
+          const stroke=H*.361;
+          raisedRace(bearing,stroke/scale+.052,.219,far);
+          t.lift={rest:yaw.position.y,stroke,start:-.24,end:-.69};
+        }
         if(main && ch.id==='titan' && drive==='megatracks'){
           // Clear the folded recovery booms on a broadside. The race
           // nests in the annular well and moves as one with the sights.
@@ -605,6 +620,7 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
     animate(time,dt,speed,dir=0,brace=0){
       if(walk)walk(time,dt,speed,dir)
       for(const step of presses)step(time,speed,dir,cycle/suspension)
+      if(array)array.rotation.y=time*1.2
       if(fans)fans(time)
       gait?.pose(time,speed,dir,brace)
       moving.forEach((joint,i)=>{

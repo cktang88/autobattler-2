@@ -1,4 +1,5 @@
 import { lanceTub } from './lance.ts'
+import {aegisCell} from './aegis.ts'
 import {gunCarriage} from './gunCarriage.ts'
 import {scoutCell} from './scout.ts'
 import {peregrineDuct, carrierDeck, carrierDucts} from './impeller.ts'
@@ -79,118 +80,7 @@ export function expedition(h:Tooling,id:string,far:boolean,forwardCoil=false) {
   switch(id){
     case 'scout':scoutCell(h,far);break
     case 'carriage':gunCarriage(h,far);break
-    case 'aegis': {
-      // Low, rounded armoured bonnet ahead of a separate gun tub and powerpack.
-      loft('steel',[[-.497,.002,.168,.335],[-.206,-.044,.196,.38],[.152,-.069,.178,.346],[.431,-.04,.086,.253],[.5,.005,.066,.075]])
-      loft('armor',[[-.49,.08,.228,.294],[-.32,.067,.238,.397],[.112,.034,.22,.377],
-        [.256,.022,.191,.341],[.369,.015,.162,.282],[.462,.01,.124,.144],[.52,.021,.069,.05]],1,.19)
-      // Independent recuperator banks on a common low transaxle. The
-      // exposed return pipes run down the open centre of the power pack.
-      loft('steel',[[-.496,.124,.269,.256],[-.441,.089,.312,.332],[-.326,.155,.29,.311]])
-      for(const s of sides){
-        loft('steel',[[-.558,.172,.32,.066,.155],[-.475,.139,.368,.148,.216],[-.331,.196,.346,.118,.198]],s)
-        loft('armor',[[-.561,.289,.338,.061,.153],[-.497,.31,.409,.128,.203],
-          [-.372,.316,.404,.142,.234],[-.319,.23,.325,.097,.23]],s)
-        grille(-.433,.407,.211,.099,.176,s)
-        disc('steel',-.578,.245,.149,.051,.101,far?8:16,s,true)
-        disc('recess',-.581,.245,.149,.038,.006,far?8:14,s,true)
-        disc('steel',-.489,.301,.033,.028,.148,far?6:14,s,true)
-        // Match the circular turret race on this long, narrow hull.
-        // The paired knuckles must also read round from overhead.
-        function knuckle(tag:Surface,x:number,y:number,z:number,r:number,h:number,count=far?9:20){
-          const section=(t:number):Point[]=>Array.from({length:count},(_,i)=>{
-            const a=i*Math.PI*2/count
-            return [x+Math.sin(a)*r*1.48/3,t,z+Math.cos(a)*r]
-          })
-          shell(tag,[section(y),section(y+h)],s)
-        }
-        // The repair frame carries a pair of folding recovery booms. A
-        // C-shaped jaw at each end leaves a gap in front of the transaxle.
-        loft('steel',[[.091,.092,.192,.036,.346],[.219,.064,.207,.098,.388],
-          [.367,.027,.161,.069,.404],[.498,.014,.127,.049,.388]],s)
-        loft('armor',[[.126,.135,.206,.042,.402],[.202,.118,.244,.079,.439],
-          [.282,.087,.214,.078,.452],[.359,.076,.176,.046,.469]],s)
-        loft('armor',[[.367,.068,.17,.045,.468],[.446,.046,.165,.046,.437],
-          [.507,.029,.139,.039,.385]],s)
-        knuckle('steel',.223,.163,.428,.087,.095)
-        knuckle('recess',.223,.257,.428,.071,.006)
-        knuckle('armor',.223,.262,.428,.058,.014)
-        loft('steel',[[.414,.039,.121,.036,.389],[.498,.02,.164,.061,.37],
-          [.544,.002,.139,.072,.324],[.591,-.011,.112,.037,.227]],s)
-        loft('armor',[[.519,.026,.141,.047,.322],[.567,.015,.13,.068,.287],
-          [.614,-.004,.094,.046,.215],[.638,-.008,.051,.022,.152]],s)
-        knuckle('steel',.509,.017,.371,.071,.148)
-        knuckle('armor',.509,.164,.371,.056,.012)
-        // Backing tooth turns toward the inner jaw, never crossing it.
-        loft('steel',[[.488,.012,.084,.021,.394],[.554,.008,.079,.039,.416],
-          [.619,.011,.074,.027,.356],[.644,.02,.049,.016,.294]],s)
-        if(!far){
-          for(const [x,y,z] of [[.509,.176,.371],[.223,.276,.428]]){
-            knuckle('steel',x,y,z,.027,.005,12)
-            knuckle('trim',x,y+.004,z,.017,.007,6)
-            for(let j=0;j<5;j++){
-              const a=j*Math.PI*.4
-              knuckle('steel',x+.021*Math.sin(a),y,z+.042*Math.cos(a),.005,.004,6)
-            }
-          }
-          // Access panels, lifting lugs and seals on the service deck.
-          loft('steel',[[-.319,.202,.261,.129,.144],[-.223,.218,.254,.118,.144],
-            [-.158,.198,.245,.086,.125]],s)
-          loft('armor',[[-.309,.243,.268,.111,.144],[-.221,.221,.262,.108,.144],
-            [-.171,.231,.25,.068,.124]],s)
-          knuckle('recess',-.261,.258,.138,.063,.009)
-          knuckle('steel',-.261,.266,.138,.053,.004)
-          block('trim',-.261,.269,.138,.009,.008,.057,s,.2)
-          for(const z of [.066,.195]){
-            block('steel',-.295,.262,z,.018,.014,.044,s,.2)
-            knuckle('trim',-.295,.274,z,.009,.006,6)
-          }
-          for(const [z,r] of [[.361,.02],[.409,.014]]){
-            disc('steel',.243,.171,z,r,.122,12,s,true)
-            disc('trim',.36,.171,z,r*.61,.071,10,s,true)
-            disc('steel',.415,.171,z,r*.95,.014,12,s,true)
-          }
-          block('steel',.425,.1,.381,.027,.083,.088,s,.15)
-          for(const x of [.59,.61,.63]){
-            block('steel',x,.018,.242-(x-.59)*1.28,.012,.042,.076,s,.28)
-          }
-          for(const x of [-.474,-.4,-.356])disc('trim',x,.301,.033,.031,.009,10,s,true)
-        }
-      }
-      // Turntable machined round after the unequal length and beam scales.
-      for(const [tag,r,y,dy] of [['recess',.318,.207,.027],['steel',.293,.234,.019],['trim',.277,.253,.007],['armor',.261,.26,.009]] as const){
-        const ring=(t:number):Point[]=>Array.from({length:n},(_,i)=>{
-          const a=i*Math.PI*2/n
-          return [Math.sin(a)*r*1.48/3,t,Math.cos(a)*r]
-        })
-        shell(tag,[ring(y),ring(y+dy)])
-      }
-      loft('steel',[[.243,.188,.205,.187],[.38,.166,.186,.187]])
-      loft('armor',[[.25,.201,.212,.17],[.373,.182,.194,.17]])
-      for(const s of sides){
-        loft('armor',[[.121,.133,.205,.047,.351],[.259,.089,.208,.056,.355],[.418,.048,.155,.038,.28],[.501,.028,.083,.016,.105]],s)
-        loft('team',[[-.461,.175,.19,.009,.43],[-.209,.186,.201,.009,.498]],s)
-        if(!far)for(const x of [-.472,-.39])block('steel',x,.407,.216,.009,.011,.188,s)
-        // Keep the sponson lip below the traversing shields.
-        loft('steel',[[-.277,.169,.254,.051,.342],[.105,.193,.237,.065,.343],[.203,.178,.212,.042,.214]],s)
-        grille(-.106,.247,.348,.162,.061,s)
-        block('armor',-.401,.13,.393,.171,.221,.084,s,.18)
-        block('steel',-.191,.108,.425,.232,.118,.168,s,.16)
-        optic(.394,.143,.202,s)
-        mast(-.31,.328,.229,s)
-        if(far)continue
-        for(let j=0;j<3;j++){
-          const x=-.267+j*.077
-          block('armor',x,.136,.481,.072,.098,.063,s,.16)
-          block('trim',x,.16,.514,.011,.038,.009,s)
-        }
-        // Rear radiator louvres, hood latches and wheel arch lips.
-        for(let j=0;j<7;j++)block('recess',-.478+j*.021,.188,.435,.013,.13,.007,s)
-        for(const x of [.267,.353])block('steel',x,.203-(x-.267)*.15,.17,.021,.011,.049,s,.21)
-        loft('armor',[[.163,.082,.113,.079,.409],[.207,.121,.147,.091,.415],[.317,.124,.151,.091,.415],[.368,.074,.104,.081,.409]],s)
-      }
-      break
-    }
+    case 'aegis':aegisCell(h,far);break
     case 'saucer': {
       // The shallow H-frame leaves a through slot in front of the
       // turntable. Both bows are load paths into the lift trunnions.

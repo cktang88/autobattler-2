@@ -127,13 +127,13 @@ export function scoutCell(h:Tooling, far:boolean) {
     for(const p of [[-.163,.15,.223],[-.017,.119,.222],[.072,.121,.207],[.118,.066,.199]] as Point[])
       fixing(p,out,.004,s)
     // Lifting eyes and insulated antenna foot on a ceramic spacer. The two
-    // aerials cant away from the weapon sweep instead of piercing the breech.
+    // aerials run aft, beneath the depressed tube at full traverse.
     rod('steel',[-.443,.12,.096],[-.458,.162,.103],.006,s)
     rod('steel',[-.458,.162,.103],[-.405,.164,.112],.006,s)
     disc('steel',-.264,.164,.137,.019,.029,12,s)
     disc('trim',-.264,.191,.137,.011,.009,12,s)
-    rod('rubber',[-.264,.199,.137],[-.277,.243,.144],.008,s,10,.005)
-    rod('steel',[-.277,.242,.144],[-.324,s>0?.377:.329,.164],.0028,s,7,.0015)
+    rod('rubber',[-.264,.199,.137],[-.292,.222,.144],.008,s,10,.005)
+    rod('steel',[-.292,.221,.144],[s>0?-.482:-.439,.207,.168],.0028,s,7,.0015)
     disc('recess',-.477,.087,.088,.028,.05,16,s,true)
     disc('steel',-.486,.087,.088,.023,.014,16,s,true)
     disc('heat',-.488,.087,.088,.014,.003,12,s,true)

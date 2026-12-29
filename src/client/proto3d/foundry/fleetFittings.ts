@@ -58,27 +58,6 @@ export function fleetFittings(h:Tooling,id:string,far:boolean){
       for(const t of [-1,0,1])block('steel',x-.01,y+t*r*.39,z,.005,.003,r*1.23,side)
     }
     switch(id){
-      case 'aegis':
-        // Wraparound split sight. The glass continues around the ends
-        // of the bonnet to give each half an unobstructed flank view.
-        loft('steel',[[.307,.18,.216,.097,.094],[.381,.156,.203,.119,.119],[.434,.122,.17,.065,.064]],side)
-        loft('glass',[[.368,.17,.192,.106,.115],[.411,.151,.189,.081,.088],[.453,.138,.161,.036,.039]],side)
-        loft('armor',[[.313,.203,.216,.089,.097],[.38,.19,.213,.102,.108],[.448,.156,.174,.042,.043]],side)
-        if(!far){
-          block('light',.443,.15,.053,.019,.007,.031,side)
-          conduit(6,[265,193,83],[293,216,117],[355,204,165])
-        }
-        // Swept outrigger housings, with a break over the transverse
-        // pivot. Expose the bellows between the transmission halves.
-        cover([-497,159,225,361,43],[-416,118,286,421,67],[-278,143,254,424,69],[-165,137,223,402,46],[-121,126,194,368,27])
-        cover([102,108,213,323,41],[218,133,254,383,58],[311,84,218,397,39],[408,56,148,323,21])
-        conduit(12,[-297,225,403],[-183,228,446],[-98,208,401],[46,178,393],[157,198,379])
-        for(const z of [.403,.447])port(-.443,.216,z,.021)
-        if(!far){
-          grille(-.381,.283,.427,.07,.067,side)
-          for(let i=0;i<4;i++)block('steel',-.1+i*.041,.135,.39,.026,.063,.039,side,.17)
-        }
-        break
       case 'warden':
         if(!far){
           // Raised hinge and folded return on each swept skirt.

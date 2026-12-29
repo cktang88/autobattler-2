@@ -151,7 +151,13 @@ export function buildHull(kind:string, seed:number, far:boolean, system:string='
   else if(!articulated) platform(variant,drive,far,tools)
   if(variant==='longarm'||variant==='siegeplat')artilleryDeck(tools,variant,far)
   if(!flight&&!railCarrier)fleetFittings(tools,variant,far)
-  if(!flight&&!system) {
+  if(!system&&variant==='aegis'){
+    // Unarmed repair tender. Keep the circular hatch flush with the
+    // collar in front of the scanner, clear of its turning arc.
+    disc('steel',.033,.365,0,.137,.016,24)
+    block('armor',.033,.378,0,.176,.019,.17,1,.2)
+    for(const s of [-1,1])block('steel',.033,.395,.077,.131,.008,.017,s)
+  }else if(!flight&&!system) {
     // Unarmed support variants replace the entire bearing with a mission bay.
     const relay=/sensor|uplink|jammer|target|stealth|link/.test(services)
     const field=/shield|dome|aegis|deflector/i.test(services)

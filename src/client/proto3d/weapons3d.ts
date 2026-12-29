@@ -30,6 +30,10 @@ export interface Turret {
   yaw: THREE.Group;
   /** Telescoping slew drive. Heights are relative to the body origin. */
   lift?: { rest: number; stroke: number; start: number; end: number };
+  /** Maximum downward angle in radians at the current traverse cosine.
+   * The drive hits this stop before the tube can enter its own roof. */
+  depression?: (cosine:number)=>number;
+  atStop?: boolean;
   /** pitch group (barrels hang off this) */
   pitch: THREE.Group;
   /** barrel assembly that kicks back on firing */
@@ -247,6 +251,10 @@ export function aimTurret(t: Turret, lx: number, lz: number, dt: number, rate = 
   let diff = want - t.yaw.rotation.y;
   diff = Math.atan2(Math.sin(diff), Math.cos(diff));
   t.yaw.rotation.y += diff * Math.min(1, dt * rate);
+  if (t.depression) {
+    t.atStop=false;
+    t.pitch.rotation.z=Math.max(t.pitch.rotation.z,-t.depression(Math.cos(t.yaw.rotation.y)));
+  }
   // A cam tied to actual bearing clears the rear deck, even if the
   // target reverses midway through a turn. Both guns ride the same race.
   if (t.lift) {

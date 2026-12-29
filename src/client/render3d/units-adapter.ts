@@ -476,6 +476,7 @@ export class Rig {
       this.way += Math.atan2(Math.sin(d), Math.cos(d)) * k;
     }
     if (!tpl.animates) return;
+    if (tpl.design.chassis==='aegis') { this.animate(t,dt,this.mv); return; }
     if (this.flying || (tpl.design.chassis==='saucer' && tpl.design.mobility==='hover')) { this.animate(t, dt, 1); return; }
     const clock = (tpl.walks ? this.wodo : this.sodo) * tpl.phaseK, way = tpl.walks ? this.way : 0;
     if (this.mv > 0) { this.settle = 2; this.animate(clock, dt, this.mv, way); }
@@ -587,6 +588,7 @@ export class Rig {
       if (n.manual) o.matrix.copy(n.src.matrix); else o.updateMatrix();
     });
     for (const tu of this.all) {
+      if (tu.depression) tu.atStop=false;
       tu.spinV = tu.idleSpin;
       tu.cycle = tu.secondCycle = undefined;
       if (tu.heat !== undefined) tu.heat = tu.charge = tu.feed = tu.feedLeft = tu.feedTime = 0;
@@ -724,6 +726,10 @@ export class Rig {
     if (!tu || tu.fixed) return;
     this.dirty = true;
     tu.pitch.rotation.z += (ang - tu.pitch.rotation.z) * Math.min(1, dt * rate);
+    if (tu.depression) {
+      tu.atStop=false;
+      tu.pitch.rotation.z=Math.max(tu.pitch.rotation.z,-tu.depression(Math.cos(tu.yaw.rotation.y)));
+    }
   }
   muzzleWorld(mount: number, out: THREE.Vector3, b = 0): THREE.Vector3 | null {
     const ms = this.turrets[mount]?.muzzles;

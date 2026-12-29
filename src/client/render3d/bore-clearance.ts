@@ -87,6 +87,7 @@ const toward=new T.Vector3();
 export function obstruction(parts:Solids, pose:Pose | undefined, index:number, gun:Turret,
     tube:number, point:T.Vector3, ballistic=false) {
   const loc=gun.muzzles[tube%gun.muzzles.length];
+  if (gun.atStop) return 'below depression stop';
   if (!loc) return 'no aperture';
   tip.setFromMatrixPosition(loc.matrixWorld);
   toward.subVectors(point,tip);
