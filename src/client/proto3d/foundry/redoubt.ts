@@ -104,9 +104,9 @@ export function redoubt({loft,disc,block,grille,shell}:Tooling,far:boolean){
   }
 }
 
-// Two independent casemates flank the command block, two smaller roof guns
-// defend the stern. Keep these origins shared with the armor geometry.
+// Two independent casemates flank the command block. Smaller roof guns
+// defend the bow and stern. Keep these origins shared with the armor geometry.
 export const monarchSeats=[
-  [.112,.298,-.331],[.112,.298,.331],
-  [-.294,.302,-.377],[-.294,.302,.377],
+  [0,.329,-.369],[0,.329,.369],
+  [.32,.283,0],[-.333,.283,0],
 ] as const

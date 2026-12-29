@@ -148,28 +148,39 @@ export function armor(h: Tooling, id: string, far: boolean, floor=-.321) {
   } else if(id==='bastion'){
     bastion(h,far)
   } else if(id==='colossus'){
-    glacis([[-.476,.029,.179,.307],[-.212,.023,.219,.378],[.26,.009,.186,.388],[.433,.013,.131,.303],[.599,-.024,.052,.072]])
-    loft('armor',[[-.11,.188,.329,.221],[.074,.141,.358,.177],[.319,.087,.271,.145],[.616,-.026,.051,.082]])
-    bridge(-.242,.199,.19,.256,3,.094)
+    // Four casemates cross the command island. The amidships guns stand
+    // over the tracks, the smaller fore and aft seats above the keel.
+    glacis([[-.509,.012,.113,.229],[-.411,-.017,.221,.357],[.385,-.008,.212,.363],[.512,-.087,.054,.253]])
+    bridge(-.018,.216,.188,.197,3,.113)
+    disc('steel',-.062,.611,0,.023,.201,12)
+    for(const [y,w] of [[.683,.279],[.73,.192],[.781,.113]])block('steel',-.062,y,0,.014,.014,w)
     for(const s of sides){
-      loft('armor',[[-.498,.069,.17,.081,.411],[-.367,.047,.294,.128,.422],[.21,.04,.266,.123,.383],[.456,.034,.083,.078,.368]],s)
-      loft('steel',[[-.044,.052,.186,.102,.266],[.084,.078,.209,.124,.215],[.246,.122,.23,.142,.201],[.469,.01,.113,.1,.173]],s)
-      guards(s,-.456,.324,.523,.188,7)
-      for(let j=0;j<7;j++){
-        const x=j*.114-.426
-        loft('armor',[[x-.023,.024,.16,.042,.506],[x,.009,.208,.058,.5],[x+.063,.009,.209,.058,.5],[x+.087,.034,.165,.04,.495]],s)
-        if(!far)block('steel',x+.031,.186,.519,.057,.029,.047,s,.12)
+      loft('armor',[[-.508,.047,.139,.106,.419],[-.371,.047,.249,.131,.422],[.302,.04,.249,.136,.411],[.484,.034,.089,.088,.398]],s)
+      guards(s,-.445,.349,.541,.179,7)
+      // Narrow catwalks and doubled guard rails at either end of the sponsons.
+      for(const d of [-1,1]){
+        const x=.298*d
+        grille(x,.252,.402,.183,.096,s)
+        block('armor',x,.194,.285,.251,.057,.172,s,.21)
+        for(const y of [.281,.313])block('steel',x,y,.283,.238,.009,.009,s)
+        if(!far)for(const k of [-2,-1,0,1,2]){
+          block('steel',x+k*.057,.249,.283,.006,.071,.007,s)
+          block('steel',x+k*.057,.253,.402,.009,.01,.118,s)
+        }
       }
-      lamp(.418,.092,.321,s)
-      grille(-.37,.295,.29,.083,.069,s)
-      mast(-.208,.319,.191,s)
-      loft('team',[[.284,.17,.198,.026,.353],[.431,.079,.11,.024,.35]],s)
-      if(!far)for(let j=0;j<3;j++)block('steel',.105+j*.061,.342-j*.021,.114,.046,.009,.012,s)
+      lamp(.465,.101,.381,s)
+      mast(-.116,.435,.137,s)
+      loft('team',[[.14,.213,.249,.021,.423],[.304,.23,.253,.021,.423],[.452,.107,.124,.021,.413]],s)
+      if(!far)for(const x of [-.139,.101]){
+        disc('steel',x,.416,.123,.039,.035,n,s)
+        disc('armor',x,.449,.123,.032,.035,n,s)
+      }
     }
     for(const [x,y,z] of monarchSeats){
-      const r=x>0?.124:.081
-      disc('steel',x,y-.116,z,r,.096,n)
-      disc('armor',x,y-.02,z,r*.97,.02,n)
+      const r=z===0?.118:.157
+      disc('steel',x,y-.151,z,r,.123,10)
+      disc('armor',x,y-.057,z,r*1.08,.041,10)
+      disc('steel',x,y-.016,z,r*.92,.016,n)
     }
     return
   } else if(id==='centipede'){
@@ -181,28 +192,32 @@ export function armor(h: Tooling, id: string, far: boolean, floor=-.321) {
     for(const s of sides){
       loft('armor',[[-.451,.033,.133,.056,.366],[-.367,.025,.205,.106,.355],[-.188,.04,.211,.098,.355]],s)
       loft('armor',[[.134,.029,.193,.109,.359],[.233,.013,.182,.105,.354],[.412,.011,.083,.067,.352]],s)
-      for(const y of [.085,.193])tube('steel',-.219,y,.443,.053,.379,s)
-      loft('armor',[[.129,.015,.221,.108,.331],[.251,.008,.204,.097,.338],[.376,.008,.106,.102,.313],[.431,.006,.065,.089,.289]],s)
-      loft('steel',[[.144,.174,.214,.143,.203],[.281,.107,.152,.137,.186],[.411,.043,.079,.137,.159]],s)
-      loft('armor',[[.149,.184,.224,.114,.203],[.281,.115,.162,.117,.186],[.403,.048,.092,.109,.16]],s)
-      block('steel',-.022,.242,.414,.389,.017,.109,s,.22)
-      if(!far)for(let i=0;i<3;i++)block('steel',-.163+i*.123,.19,.363,.057,.073,.072,s,.29)
-      block('steel',-.021,.228,.41,.377,.016,.149,s)
-      lamp(.407,.058,.355,s)
-      insignia(-.298,.134,.457,s)
-      block('team',-.303,.205,.354,.087,.006,.081,s)
-      // Concave folding blade with a hardened wear shoe below its leading edge.
+      // Enclosed pressure vessels sit between armored end diaphragms.
+      tube('steel',-.333,.154,.397,.089,.38,s)
+      for(const x of [-.353,.033])block('armor',x,.016,.397,.052,.249,.203,s,.28)
+      for(const x of [-.272,-.135,-.023])disc(x===-.135?'team':'armor',x,.154,.397,.095,.019,n,s,true)
+      grille(.171,.196,.369,.097,.107,s)
+      insignia(-.298,.134,.499,s)
+      const shoe=floor+.024
+      // Independent moldboards, concave inner surface and replaceable teeth.
       const skin=(z:number,x:number):Point[]=>[
-        [x+.02,-.098,z],[x-.012,-.011,z],[x+.007,.082,z],[x+.023,.082,z],[x+.003,-.011,z],[x+.038,-.098,z]]
-      shell('armor',[skin(0,.488).reverse(),skin(.405,.408).reverse()],s)
+        [x+.106,shoe,z],[x+.021,shoe*.43,z],[x,.081,z],[x+.024,.081,z],[x+.051,shoe*.43,z],[x+.139,shoe,z]]
+      shell('armor',[skin(.023,.409).reverse(),skin(.461,.513).reverse()],s)
       for(let j=0;j<6;j++){
-        const z=j*.067+.034, x=.488-z*.198
-        loft('steel',[[x+.014,-.099,-.084,.031,z],[x+.052,-.105,-.096,.031,z]],s)
+        const z=j*.071+.064, x=.409+z*.237
+        loft('steel',[[x+.098,shoe,shoe+.033,.031,z],[x+.157,shoe-.013,shoe+.001,.029,z]],s)
       }
-      tube('steel',.36,-.008,.152,.025,.104,s)
-      if(!far)for(const z of [.067,.333]){
-        const x=.488-z*.198
-        loft('steel',[[x+.002,-.024,-.005,.011,z],[x+.019,-.067,.077,.011,z],[x+.029,.059,.077,.011,z]],s)
+      tube('steel',.316,-.048,.219,.029,.144,s)
+      loft('steel',[[.294,-.139,.076,.062,.439],[.447,-.211,.126,.037,.463],[.531,-.24,.107,.023,.476]],s)
+      loft('armor',[[.313,-.102,.112,.052,.436],[.423,.035,.234,.043,.482],[.504,.128,.289,.037,.488],[.546,.144,.247,.035,.481]],s)
+      loft('steel',[[.483,.166,.271,.031,.478],[.552,.194,.317,.029,.474],[.639,.129,.232,.021,.447],[.697,-.04,-.013,.006,.402]],s)
+      for(const [x,y] of [[.363,.044],[.499,.214]]){
+        const ring=(z:number,r:number):Point[]=>Array.from({length:n},(_,i)=>{
+          const a=i*2*Math.PI/n
+          return [x+r*Math.cos(a),y+r*2.33*Math.sin(a),z]
+        })
+        shell('steel',[ring(.43,.047),ring(.522,.047)],s)
+        shell('trim',[ring(.522,.028),ring(.535,.028)],s)
       }
     }
   } else if(id==='siegeplat'){
