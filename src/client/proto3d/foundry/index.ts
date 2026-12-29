@@ -112,12 +112,15 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
   base.scale.set(plane||light?W:L,plane?W:suspension,W*(drive==='spider'?(ch.id==='crab'?.71:.76):1));
   let tris=0;
   const gait=light?walkingDrive(ch.id,gear,base,bake,far):undefined
-  const clearance=matriarch?0:flying?0:gait?gait.height*suspension:-new T.Box3().setFromObject(gear,true).min.y*suspension;
+  const clearance=matriarch||flying?0:gait?gait.height*suspension:-new T.Box3().setFromObject(gear,true).min.y*suspension;
   body.position.y=base.position.y=clearance;
   root.add(body,base);
 
   function bake(key:string,source:T.Group,parent:T.Group,x=1,y=1,z=1){
-    const mesh=cast(source,team,far,key);
+    // Graphite ceramic on the command walker. Preserve brighter team
+    // enamel and the shared distant palette at tactical scale.
+    const graphite = matriarch && !far ? (team ? 0x76716a : 0x627381) : undefined
+    const mesh=cast(source,team,far,key,graphite);
     if(!mesh)return;
     mesh.name=key;
     mesh.scale.set(x,y,z);

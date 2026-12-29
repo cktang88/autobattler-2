@@ -170,7 +170,7 @@ const finishes:Record<string,[number,number]>={
 
 // Collapse each rigid section separately. Coating parameters travel with
 // the vertex so even a multi-metal breech takes one instanced draw.
-export function cast(source:T.Group,team:number,far:boolean,key='') {
+export function cast(source:T.Group,team:number,far:boolean,key='',armorColor?:number) {
   const p:number[]=[], n:number[]=[], c:number[]=[], uv:number[]=[], idx:number[]=[];
   const edges:number[]=[];
   let drive:number[]|undefined;
@@ -208,7 +208,7 @@ export function cast(source:T.Group,team:number,far:boolean,key='') {
       if(act||kind)parts.push({start:base,end:base+position.count,act:act??[kind,0,0,0]});
     }
     const tint=tag==='team'?(far?(team?0xff843e:0x43b6f5):(team?0xe57129:0x218ac8))
-      :tag==='armor'?(team?surfaces.armor:0x7e97a9)
+      :tag==='armor'?(armorColor ?? (team?surfaces.armor:0x7e97a9))
       :tag==='light'?(team?0xff9b51:0x75deff):surfaces[tag]??surfaces.steel;
     color.set(tint);
     normal.getNormalMatrix(o.matrixWorld);
