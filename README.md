@@ -8,6 +8,16 @@ Build a fighting force from purpose-built vehicles, weapons and equipment in thi
 
 [Original concept](docs/screenshots/jack-concept.png) · [Battlefield close-up](docs/screenshots/jack-field.jpg) · [Directly overhead](docs/screenshots/jack-top.jpg)
 
+## Matriarch
+
+[![Matriarch walking and firing its 240 mm siege cannon in battle](docs/screenshots/matriarch.gif)](docs/screenshots/matriarch.mp4)
+
+[Real-time clip](docs/screenshots/matriarch.mp4) · [Title screen](docs/screenshots/command-menu.jpg) · [Unit Designer](docs/screenshots/matriarch-workbench.jpg) · [All 41 frame roles and same-gun comparisons](docs/hull-roles.md)
+
+Select **Matriarch** on the title screen to inspect the command walker, or **Watch battle** to see it in a live skirmish. Its independently traversing cannon recoils between two fixed armored cheeks. Keep allies within 30 m for a 15% fire rate bonus.
+
+The loop above shows 20 consecutive simulation ticks at half speed. The title painting is concept art. The clip uses the playable model, battle renderer and cinematic camera on Sea Bastion. In a match, use the camera button during combat to follow the action. Pan or zoom to take control again.
+
 ## Foundry vehicles
 
 [Watch all 12 Giants and Titans firing](docs/concepts/capital/giants.mp4) · [Compare Monolith before and after the leg rebuild](docs/concepts/capital/monolith.mp4) · [Inspect the ankle close-up](docs/concepts/capital/README.md)
