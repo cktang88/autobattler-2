@@ -87,30 +87,33 @@ export function trainHardware(hull:T.Group, length:number, height:number, width:
         pipe('rubber',.013,[.385,.112,.221*s],[.476,.14,.235*s],[.546,.076,.242*s],[.637,.097,.228*s])
         for(let k=0;k<4;k++)cast('recess',-.31+.026*k,.259,.166*s,.014,.006,.118)
       }
-      if(!armed[i]){
-        // Magazine elevators tilt about the shared through-pin. Each sealed
-        // case is clamped into a sprung steel half-shell, with a locked cap.
-        const z=s*.094
-        cast('steel',0,.296,z,.213,.122,.154)
-        pin('trim',0,.334,s*.194,.055,.046,'z')
-        pin('steel',0,.334,s*.224,.037,.022,'z')
-        const bed=parent, rack=new T.Group()
-        rack.position.set(0,.334,z);rack.rotation.z=-.575;bed.add(rack);parent=rack
-        pin('recess',0,.119,0,.081,.399)
-        pin('steel',0,.178,0,.084,.252)
-        for(const y of [.069,.271])pin('armor',0,y,0,.092,.047)
-        pin('trim',0,.311,0,.085,.015)
-        pin('armor',0,.331,0,.078,.028)
-        pin('steel',0,.348,0,.057,.009)
-        cast('trim',0,.357,0,.084,.015,.018)
-        if(!far){
-          rod('trim',.009,[-.02,.09,s*.084],[-.02,.26,s*.084])
-          cast('team',.084,.144,0,.015,.088,.029)
-        }
-        parent=bed
-        rod('steel',.026,[-.213,.259,z],[.013,.401,z])
-        rod('trim',.016,[.013,.401,z],[.078,.449,z])
+    }
+    if(!armed[i]){
+      // Folded resupply crane on a full-width pivot, hoist sling and pallet
+      // of vertical cartridges. An armed car replaces all of it with its gun.
+      pin('steel',-.24,.249,0,.122,.112)
+      pin('armor',-.24,.316,0,.114,.045)
+      cast('armor',-.24,.416,0,.166,.184,.209)
+      pin('steel',-.245,.513,0,.089,.264,'z')
+      for(const s of [-1,1]){
+        const z=.084*s
+        rod('armor',.042,[-.244,.532,z],[.196,.702,z])
+        rod('steel',.024,[-.233,.479,z],[.178,.658,z])
+        rod('trim',.012,[-.246,.35,z],[.046,.621,z])
+        pin('trim',-.245,.513,s*.135,.045,.019,'z')
+        rod('steel',.008,[.195,.69,z],[.135,.583,z])
+        for(const k of [-1,1])rod('steel',.005,[.135,.576,z],[.135+k*.136,.465,z])
       }
+      pin('steel',.196,.68,0,.048,.244,'z')
+      pin('trim',.135,.577,0,.021,.208,'z')
+      cast('steel',.135,.281,0,.328,.042,.269)
+      for(const s of [-1,1])for(let j=0;j<4;j++){
+        const x=.027+j*.072,z=s*.061
+        pin('brass',x,.381,z,.031,.174)
+        pin('steel',x,.463,z,.029,.034)
+        if(!far)pin('trim',x,.478,z,.017,.021)
+      }
+      for(const z of [-.111,.111])cast('armor',.135,.343,z,.328,.041,.022)
     }
     if(!far)for(let k=0;k<12;k++){
       const a=k*Math.PI/6
