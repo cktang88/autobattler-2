@@ -75,10 +75,14 @@ const fragment = /* glsl */ `
   varying vec2 vUV;
   varying vec4 vColor, vPower, vPhase;
   varying float vPart, vSigma, vHalo;
-  float gauss(float x) { return exp(-x*x); }
+  // Keep the tail finite on half-float render targets. Below this
+  // threshold the contribution is already far below one display step.
+  float gauss(float x) { return max(0.,exp(-min(18.,x*x))-.000001); }
   void main() {
     vec3 dye = vColor.rgb;
-    float age = vPhase.x, phase = vPhase.y, family = vPhase.z;
+    // A perspective-interpolated profile ID can drift by an ulp. Round
+    // before branching so adjacent fragments use the same envelope.
+    float age = vPhase.x, phase = vPhase.y, family = floor(vPhase.z+.5);
     float thermal = float(family == 2.);
     vec3 white = mix(vec3(1.,.98,.94),vec3(1.,.78,.48),thermal);
     vec3 light;
@@ -124,6 +128,7 @@ const fragment = /* glsl */ `
       // cutters retain a thin, steady optical path and local hot knots.
       if (family==0. || family==5. || family==4.) {
         float t = age / (family==4. ? .108 : .078);
+        if (t-x>.72) discard;
         float tip = gauss((x-t)*13.);
         float wake = smoothstep(-.015,.064,t-x)*(1.-smoothstep(.17,.66,t-x));
         float pilot = .12*(1.-smoothstep(.01,.11,age));
@@ -159,7 +164,8 @@ const fragment = /* glsl */ `
     // Four rays share one projector. The emitter would otherwise clip
     // to white and the overlapping paths would mask smaller targets.
     if (family == 5.) light *= vPart < 0. ? .30 : vPart > 0. ? .84 : .68;
-    gl_FragColor = vec4(light,1.);
+    if (max(light.r,max(light.g,light.b))<.0005) discard;
+    gl_FragColor = vec4(max(light,vec3(0.)),1.);
   }
 `;
 

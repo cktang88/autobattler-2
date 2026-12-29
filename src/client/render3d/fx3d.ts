@@ -43,6 +43,7 @@ export const RAMPS = {
   /** gameplay smoke screen: stays a readable light grey */
   screen: [0.34, 0.33, 0.31, 0.3, 0.34, 0.33, 0.32, 0.2, 0.34, 0.34, 0.33, 0],
   /** rocket / missile exhaust: a thin light-grey streak that fades fast */
+  vapor: [.68,.71,.73,.29,.58,.60,.61,.105,.45,.45,.44,0],
   exhaustSmoke: [0.72, 0.77, 0.82, 0.66, 0.58, 0.6, 0.62, 0.37, 0.45, 0.45, 0.44, 0],
   /** flipbook fireball tint: the atlas carries the temperature, this sets the hue and brightness */
   fireball: [3.85, 1.57, 0.32, 1, 2.9, 0.83, 0.105, 1, 1.4, 0.29, 0.02, 0],
@@ -1828,9 +1829,9 @@ export class Fx3D {
       case 'contrail': {
         // Narrow bands of condensation left behind a fast kinetic dart.
         const roll=Math.sin(8.3*x+6.7*z);
-        const width=Math.max(.08,spacing*.72)*(1+.23*roll);
+        const width=Math.max(.105,spacing*1.87)*(1+.16*roll);
         this.alpha.emit(x,y,z, this.windX*.63+.04*roll,.035+.05*roll,this.windZ*.63,
-          R(.42,.82),width,.24+.07*roll,roll,.86,.02,pf,RAMPS.exhaustSmoke);
+          R(.42,.82),width,width*1.46+.05*roll,roll,.86,.02,pf,RAMPS.vapor);
         break;
       }
       case 'rocket': case 'incend': case 'missile': case 'bigMissile': {

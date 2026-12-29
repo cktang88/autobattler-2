@@ -1864,8 +1864,9 @@ export class FieldView3D implements BattleView {
         // caps the samples, spread them across the full travelled segment.
         const motor = kind === 'rocket' || kind === 'incend' || kind === 'missile' || kind === 'bigMissile';
         const pitch = sp / Math.max(motor ? 0.8 : 0.35, lod);
-        const n = Math.min(10, Math.floor(d / pitch));
-        const step = n === 10 ? d / n : pitch;
+        const limit = kind==='contrail' ? 24 : 10;
+        const n = Math.min(limit, Math.floor(d / pitch));
+        const step = n === limit ? d / n : pitch;
         for (let i = 1; i <= n; i++) {
           const f = (i * step) / d;
           this.fx.trail(rec.ex + ex * f, rec.ey + ey * f, rec.ez + ez * f, kind, size, undefined, step);
@@ -1888,8 +1889,8 @@ export class FieldView3D implements BattleView {
             const tail=Math.min(1.58,.25+flown*.37);
             roundT(tail,w*2.35,1.1,.47,.12);
             roundT(tail*.72,w*.76,4.1,2.65,.88);
-            roundT(.21,w*1.45,8.1,7.2,5.6);
-            trailAlong(Math.min(.13,flown*.5),'contrail',sz,.165);
+            roundT(.19,w*1.12,5.2,4.6,3.1);
+            trailAlong(Math.min(.13,flown*.5),'contrail',sz,.105);
             break;
           }
           if (FLASH.has(st.fam)) {
@@ -2571,11 +2572,15 @@ export class FieldView3D implements BattleView {
         const unit = e.unit, mount = e.mount;
         const tube = unit !== undefined && mount !== undefined ? this.lastBarrel.get(unit * 16 + mount) ?? 0 : 0;
         const shooter = unit===undefined ? undefined : this.bu.get(unit);
+        let branch:THREE.Vector3|undefined;
         if (shooter && mount!==undefined) {
           const lines=shooter.fireLines??=[];
           // One prism sends secondary rays away from its optical axis.
           // Its first, primary strike determines the physical bearing.
-          if (!st.def?.split || lines[mount]?.target===undefined) {
+          if (st.def?.split && lines[mount]?.target!==undefined) {
+            branch=lines[mount]?.point;
+            w*=.73;
+          } else {
             const victim=end.target===undefined ? undefined : byId.get(end.target);
             const c=victim ? this.drawnAt(victim) : undefined;
             lines[mount]={point:new THREE.Vector3(end.x,by,end.y),tube,arc:false,
@@ -2597,7 +2602,13 @@ export class FieldView3D implements BattleView {
         // during recoil. A pooled rig must never drag a beam to a new unit.
         const lens = m ?? new THREE.Vector3();
         const emitter = unit !== undefined && mount !== undefined
-          ? () => this.posedRig(unit)?.muzzleWorld(mount, lens, tube) ?? null : undefined;
+          ? () => {
+            const tip=this.posedRig(unit)?.muzzleWorld(mount,lens,tube);
+            if (!tip || !branch) return tip??null;
+            // One beam leaves the optic. The secondary paths share a
+            // focus in front of it, at most a quarter of the primary ray.
+            return tip.lerp(branch, Math.min(.25,1.12/Math.max(.001,tip.distanceTo(branch))));
+          } : undefined;
         const target = end.target;
         const victim = target !== undefined ? byId.get(target) : undefined;
         let contact: (() => THREE.Vector3 | null) | undefined;
