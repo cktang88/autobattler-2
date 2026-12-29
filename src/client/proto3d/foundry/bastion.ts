@@ -6,17 +6,20 @@ import type { Point, Surface } from './hulls.ts'
 export function bastion(h:Tooling, far:boolean) {
   const {loft,block,disc,shell,grille}=h
   const n=far?8:18
-  loft('steel',[[-.498,.015,.153,.259],[-.27,-.026,.192,.346],[.092,-.025,.182,.345],[.143,-.012,.147,.244]])
-  loft('armor',[[-.324,.139,.202,.263],[.044,.122,.206,.288],[.127,.072,.172,.273],[.177,.014,.122,.195]])
-  // Central recovery winch, armored front face, and the open web of the
-  // transfer girder. These carry recoil loads into both track housings.
-  block('recess',.173,.011,0,.022,.102,.353,1,.12)
-  disc('steel',.188,.031,0,.035,.018,n,1,true)
-  disc('recess',.203,.031,0,.025,.004,n,1,true)
-  block('steel',.103,.161,0,.039,.023,.506,1,.25)
-  block('steel',.168,.098,0,.037,.027,.434,1,.22)
-  function beam(x:number,y:number,z:number,xx:number,yy:number,zz:number,s:number) {
-    loft('steel',[[x,y-.007,y+.007,.009,z],[xx,yy-.007,yy+.007,.009,zz]],s)
+  loft('steel',[[-.498,.015,.153,.259],[-.27,-.026,.192,.346],[.092,-.025,.174,.345],[.124,-.012,.123,.244]])
+  loft('armor',[[-.324,.139,.202,.263],[.044,.122,.206,.288],[.1,.072,.172,.273],[.124,.014,.122,.195]])
+  // Open Warren truss under the gun cradle. Two independent channels tie
+  // the front rails together without closing the opening through the deck.
+  for(const y of [.012,.158]){
+    block('steel',.196,y,0,.035,.022,.547,1,.19)
+    block('armor',.216,y+.002,0,.008,.018,.533)
+    block('steel',.141,y,0,.017,.018,.513)
+  }
+  block('recess',.125,.004,0,.009,.134,.391,1,.14)
+  if(!far)for(const y of [.031,.058,.085,.112])block('steel',.13,y,0,.012,.011,.381)
+  function diagonal(y:number,z:number,yy:number,zz:number,s:number) {
+    const section=(v:number,w:number):Point[]=>[[.184,v,w-.009],[.208,v,w-.009],[.208,v,w+.009],[.184,v,w+.009]]
+    shell('steel',[section(y,z),section(yy,zz)],s)
   }
   for(const s of [-1,1]){
     function pin(x:number,y:number,z:number,r:number,w:number,tag:Surface) {
@@ -26,16 +29,25 @@ export function bastion(h:Tooling, far:boolean) {
       })
       shell(tag,[row(z),row(z+w)],s)
     }
-    for(const z of [.015,.102,.19]){
-      beam(.096,.179,z,.168,.121,z,s)
-      if(!far && z<.19)beam(.098,.178,z+.086,.168,.121,z,s)
+    for(const z of [0,.116]){
+      diagonal(.031,z,.158,z+.058,s)
+      diagonal(.031,z+.116,.158,z+.058,s)
+      if(!far){
+        for(const y of [.022,.169]){
+          block('steel',.164,y,z+.058,.081,.009,.012,s)
+          disc('steel',.218,y,z+.058,.009,.008,6,s,true)
+        }
+        block('armor',.211,.145,z+.058,.01,.032,.034,s,.25)
+        disc('trim',.221,.159,z+.058,.005,.008,6,s,true)
+      }
     }
-    block('steel',.183,.018,.163,.054,.063,.118,s,.19)
-    block('glass',.209,.028,.163,.008,.035,.104,s)
-    if(!far)for(const d of [-1,0,1])block('light',.214,.037,.163+d*.031,.004,.014,.019,s)
+    block('steel',.208,.046,.237,.047,.107,.036,s,.23)
+    block('steel',.207,.151,.195,.05,.031,.077,s,.22)
+    block('glass',.232,.155,.195,.006,.022,.071,s)
+    if(!far)for(const d of [-1,0,1])block('light',.236,.159,.195+d*.023,.004,.012,.012,s)
 
     // Continuous armored girder over two independently sprung track runs.
-    loft('recess',[[-.501,.029,.106,.086,.417],[-.366,.01,.184,.118,.411],[-.106,.026,.157,.102,.395],[.132,.01,.151,.106,.372],[.434,.019,.111,.101,.372],[.533,.003,.048,.081,.372]],s)
+    loft('recess',[[-.501,.029,.106,.086,.417],[-.366,.01,.184,.118,.411],[-.106,.026,.157,.102,.395],[.132,.01,.151,.106,.372],[.434,.008,.065,.103,.372],[.533,-.042,.012,.064,.372]],s)
     loft('armor',[[-.493,.054,.174,.103,.414],[-.4,.034,.204,.118,.418],[-.169,.018,.196,.122,.414],[-.109,.043,.166,.103,.393]],s)
     loft('steel',[[-.137,.032,.133,.09,.374],[-.068,.019,.196,.114,.372],[.122,.013,.189,.119,.372],[.212,.043,.12,.091,.372]],s)
     // Sloped applique plates follow the shoulder. The forward access bay
@@ -67,15 +79,58 @@ export function bastion(h:Tooling, far:boolean) {
         for(const x of [a+.019,b-.019])pin(x,top-.028,z+.019,.006,.004,'trim')
       }
     }
-    // The forebody falls into the track contour, with separate replaceable
-    // crown panels, bolt-on slope shoes, and a flush recessed tow shackle.
-    for(const [a,b,top,end] of [[.202,.273,.146,.14],[.277,.361,.139,.125],[.365,.46,.124,.108],[.464,.512,.106,.073],[.514,.546,.071,.012]]){
-      loft('armor',[[a,.014,top,.109,.372],[b,b>.53?-.014:.011,end,.105,.372]],s,.21)
+    // The wedge is a folded glacis with a narrow spine and two broad
+    // chamfers. Lower return plates turn under the idler below the waterline.
+    function wedge(x:number,y:number,r:number,bottom:number):Point[]{
+      const z=.372, d=(y-bottom)
+      return [[x,bottom,z-r*.84],[x,bottom+d*.18,z-r],[x,y-d*.35,z-r*.99],
+              [x,y-d*.07,z-r*.42],[x,y,z-r*.16],[x,y,z+r*.16],
+              [x,y-d*.07,z+r*.42],[x,y-d*.35,z+r*.99],[x,bottom+d*.18,z+r],[x,bottom,z+r*.84]]
+    }
+    shell('steel',[wedge(.219,.105,.133,-.059),wedge(.375,.091,.123,-.052),wedge(.498,.022,.106,-.101),wedge(.594,-.08,.008,-.093)],s)
+    // Separate heel, knee and end shoe sections with a steel reveal.
+    for(const [a,b,top,end,r,q,low,base] of [
+      [.179,.276,.163,.158,.127,.142,.012,-.02],
+      [.28,.379,.158,.134,.142,.133,-.02,-.031],
+      [.383,.482,.131,.036,.132,.079,-.034,-.061],
+      [.485,.593,.033,-.076,.078,.009,-.061,-.093]
+    ]){
+      shell('armor',[wedge(a,top,r,low),wedge(b,end,q,base)],s)
       if(far)continue
-      loft('steel',[[a+.004,top-.01,top+.003,.046,.372],[b-.004,end-.009,end+.005,.046,.372]],s,.13)
-      if(b<.5){
-        block('steel',a+.018,top,.372,.028,.006,.056,s,.19)
-        for(const z of [.304,.44])disc('steel',a+.012,top-.004,z,.005,.006,6,s)
+      const seat=(x:number)=>top+(x-a)*(end-top)/(b-a)
+      for(const d of [-1,1]){
+        const stripe=(x:number,t:number):Point[]=>{
+          const y=seat(x)-(seat(x)-low)*.057,z=.372+d*t*.39
+          return [[x,y-.004,z-.002],[x,y+.002,z-.002],[x,y+.002,z+.002],[x,y-.004,z+.002]]
+        }
+        shell('steel',[stripe(a,r),stripe(b,q)],s)
+        if(a<.48)for(const x of [a+.012,b-.012]){
+          const k=(x-a)/(b-a),z=.372+d*.28*(r+(q-r)*k)
+          disc('steel',x,seat(x)-.009,z,.005,.007,6,s)
+        }
+      }
+    }
+    // The access doors sit over the suspension rams. Each latch bridges
+    // the perimeter rebate. Team color wraps down the outer armor cheek.
+    loft('recess',[[.161,.156,.173,.041,.372],[.191,.137,.169,.078,.372],[.32,.12,.161,.078,.372],[.35,.131,.152,.053,.372]],s)
+    loft('armor',[[.166,.159,.174,.039,.372],[.194,.148,.18,.074,.372],[.32,.14,.173,.074,.372],[.346,.143,.154,.05,.372]],s)
+    loft('team',[[.238,.158,.182,.074,.372],[.25,.158,.181,.074,.372]],s,.13)
+    block('team',.244,.011,.521,.012,.067,.008,s)
+    if(!far){
+      for(const z of [.319,.425]){
+        block('steel',.298,.173,z,.036,.01,.015,s,.22)
+        pin(.312,.184,z-.011,.009,.022,'steel')
+      }
+      block('recess',.341,.141,.372,.019,.018,.086,s)
+      for(let i=-2;i<=2;i++)block('steel',.348,.145,.372+i*.015,.012,.014,.004,s)
+      // Bifurcated towing eyes rolled over a circular mandrel.
+      for(const z of [.312,.432]){
+        block('steel',.402,.085,z,.044,.013,.026,s,.2)
+        const section=(a:number):Point[]=>Array.from({length:8},(_,i)=>{
+          const t=i*Math.PI/4,rad=.027+.006*Math.cos(t)
+          return [.402+.602*rad*Math.cos(a),.092+rad*1.11*Math.sin(a),z+.006*Math.sin(t)]
+        })
+        shell('steel',Array.from({length:15},(_,i)=>section(i*Math.PI/14)),s)
       }
     }
     grille(.04,.207,.342,.071,.088,s)
@@ -83,38 +138,69 @@ export function bastion(h:Tooling, far:boolean) {
     block('glass',-.002,.215,.359,.004,.018,.062,s)
     // Rear power buses sit alongside the traverse race. Cable runs descend
     // into the race rather than emerging through the moving trunnions.
-    grille(-.336,.205,.431,.133,.114,s)
-    block('steel',-.204,.193,.406,.099,.02,.151,s,.17)
-    block('armor',-.204,.213,.406,.089,.039,.136,s,.18)
-    block('team',-.317,.149,.546,.081,.042,.013,s)
+    grille(-.341,.205,.47,.131,.066,s)
+    block('steel',-.193,.193,.406,.099,.02,.151,s,.17)
+    block('armor',-.193,.213,.406,.089,.039,.136,s,.18)
     if(!far){
-      for(let j=0;j<3;j++){
-        const x=-.347+j*.03
-        block('team',x,.044,.57,.019,.083,.006,s)
-      }
-      disc('steel',-.451,.189,.423,.026,.026,n,s)
-      disc('trim',-.451,.215,.423,.008,.044,10,s)
-      disc('steel',-.451,.257,.423,.003,.129,8,s)
-      for(const z of [.193,.26]){
-        disc('steel',-.378,.234,z,.032,.179,n,s,true)
-        for(const x of [-.297,-.275,-.224])disc('trim',x,.234,z,.034,.007,12,s,true)
+      disc('steel',-.451,.189,.469,.026,.026,n,s)
+      disc('trim',-.451,.215,.469,.008,.044,10,s)
+      disc('steel',-.451,.257,.469,.003,.129,8,s)
+      for(const z of [.172,.283]){
+        disc('steel',-.332,.229,z,.032,.153,n,s,true)
+        for(const x of [-.274,-.252,-.199])disc('trim',x,.229,z,.034,.007,12,s,true)
       }
     }
-  }
-  // Five flanged slide-in capacitor cassettes housed in a common tray.
-  block('steel',-.394,.149,0,.21,.118,.617,1,.18)
-  for(let i=-2;i<=2;i++){
-    const z=.116*i,y=.385-.015*Math.abs(i)
-    loft('armor',[[-.498,.234,y-.044,.043,z],[-.459,.234,y,.056,z],[-.353,.251,y,.056,z],[-.318,.253,y-.032,.046,z]],1,.23)
-    block('recess',-.501,.258,z,.006,.065,.071)
-    if(far)continue
-    for(const x of [-.444,-.373]){
-      block('steel',x,.261,z,.016,y-.253,.116,1,.18)
-      for(const side of [-1,1])disc('trim',x,y+.007,z+side*.033,.005,.005,6)
+
+    // A transverse induction drum sits in a two-piece cradle. The winding
+    // staves and hoops share a circular cross-section in world coordinates
+    // despite the nonuniform hull scale. End bells face the outer walkways.
+    const cx=-.391,cy=.316
+    const point=(a:number,r:number,z:number):Point=>[cx+.602*r*Math.cos(a),cy+1.111*r*Math.sin(a),z]
+    function barrel(tag:Surface,r:number,z:number,end:number,q=r){
+      const count=far?14:36
+      const row=(v:number,w:number)=>Array.from({length:count},(_,i)=>point(-2*Math.PI*i/count,v,w))
+      shell(tag,[row(r,z),row(q,end)],s)
     }
-    block('steel',-.406,y-.003,z,.036,.008,.068,1,.16)
-    block('brass',-.406,y+.005,z,.018,.003,.031)
-    disc('steel',-.327,.279,z,.026,.026,n,1,true)
-    disc('brass',-.303,.279,z,.017,.006,n,1,true)
+    for(const z of [.073,.363]){
+      loft('armor',[[-.503,.161,.23,.024,z],[-.432,.177,.334,.024,z],[-.353,.161,.332,.024,z],[-.277,.139,.213,.023,z]],s)
+      block('steel',-.391,.198,z,.224,.019,.056,s,.24)
+    }
+    barrel('steel',.079,0,.46)
+    barrel('recess',.145,.056,.385)
+    barrel('armor',.118,.042,.073,.153)
+    barrel('armor',.151,.37,.394,.133)
+    barrel('recess',.119,.393,.4)
+    barrel('steel',.11,.4,.414,.093)
+    barrel('armor',.072,.414,.437,.066)
+    barrel('steel',.047,.437,.464)
+    barrel('brass',.036,.464,.468)
+    barrel('recess',.025,.468,.471)
+    for(const z of [.071,.166,.264,.359]){
+      barrel('steel',.155,z-.011,z+.011)
+      if(!far)barrel('trim',.157,z-.003,z+.003)
+    }
+    if(!far){
+      // Ribbed outer conductors are interrupted by the four steel hoops.
+      for(let i=0;i<24;i++){
+        const a=i*Math.PI/12
+        const rib=(z:number)=>[point(a,.144,z),point(a,.15,z),point(a+.239,.15,z),point(a+.239,.144,z)]
+        shell('armor',[rib(.074),rib(.36)],s)
+      }
+      for(const z of [.118,.315])barrel('brass',.151,z-.004,z+.004)
+      for(let i=0;i<12;i++){
+        const a=i*Math.PI/6
+        const [x,y]=point(a,.105,0)
+        pin(x,y,.4,.007,.014,'trim')
+        if(i>=7)continue
+        const stay=(z:number)=>[point(a,.148,z),point(a,.163,z),point(a+.05,.163,z),point(a+.05,.148,z)]
+        shell('steel',[stay(.062),stay(.384)],s)
+      }
+      // Rear crash bar and service fittings protect the end cap.
+      block('steel',-.493,.179,.244,.028,.074,.406,s,.22)
+      for(const z of [.084,.357]){
+        block('armor',-.496,.236,z,.038,.049,.049,s,.21)
+        disc('trim',-.495,.285,z,.01,.007,8,s)
+      }
+    }
   }
 }
