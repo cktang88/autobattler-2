@@ -273,7 +273,44 @@ export function expedition(h:Tooling,id:string,far:boolean,forwardCoil=false) {
         disc('armor',-.143,.242,.31,.034,.012,n,s)
         const {x,z,y,r}=peregrineDuct
         fan(x,z,y,r,s)
+        // Prow lift ducts follow the fall of the deck. The visible
+        // throat sits above the armor all the way to the forward lip.
+        const intake=(q:number)=>.202-.023*q-.036*q*q
+        const throat=(t:number,drop:number,half:number):[number,number,number,number,number]=>{
+          const h=intake(t)-drop
+          return [.123+.26*t,h-.027,h,half,.211]
+        }
+        loft('steel',[throat(0,.001,.022),throat(.09,0,.043),throat(.82,0,.043),throat(1,.004,.019)],s,.12)
+        loft('recess',[throat(.04,-.005,.022),throat(.095,-.005,.036),throat(.805,-.005,.036),throat(.952,-.005,.018)],s,.06)
+        // A deflector below the chine separates the downward exhaust
+        // from the outboard skirt. Keep a narrow shadow under its lip.
+        loft('steel',[[.118,-.056,.025,.022,.265],[.175,-.074,.004,.069,.281],
+          [.299,-.062,.002,.073,.273],[.386,-.034,.019,.032,.246]],s,.17)
         if(far)continue
+        for(const d of [-1,1]){
+          loft('armor',[.011,.128,.817,.971].map(t=>{
+            const h=intake(t)
+            return [.123+.26*t,h-.021,h+.016,.007,.211+d*(t<.1||t>.9?.021:.039)]
+          }),s,.16)
+          loft('trim',[.132,.41,.8].map(t=>{
+            const h=intake(t)
+            return [.123+.26*t,h+.008,h+.017,.002,.211+d*.036]
+          }),s)
+        }
+        // Staggered vanes and their transverse control linkage stand
+        // proud of the inlet floor, exposing the gap under each vane.
+        for(let j=0;j<8;j++){
+          const t=.125+j*.099,u=.123+.26*t,h=intake(t)
+          loft('steel',[[u-.008,h+.001,h+.011,.034,.211],[u+.008,h+.01,h+.023,.035,.211]],s,.09)
+          loft('armor',[[u+.003,h+.015,h+.021,.033,.211],[u+.01,h+.017,h+.024,.033,.211]],s,.07)
+        }
+        loft('steel',[[.165,-.064,.014,.014,.337],[.229,-.063,.009,.018,.353],
+          [.312,-.045,.014,.015,.34],[.367,-.026,.022,.012,.289]],s)
+        loft('recess',[[.166,-.046,-.016,.007,.351],[.231,-.043,-.015,.007,.37],[.315,-.026,.002,.007,.351]],s,.06)
+        for(let j=0;j<5;j++){
+          const k=j*.026
+          block('steel',.186+k,-.049+.11*k,.375-Math.abs(.045-k)*.25,.008,.037,.01,s,.13)
+        }
         // Two-piece cheek rail. The armor wraps over the chine but stops
         // at the prow, exposing a sliver of the steel deflector below it.
         loft('steel',[[.088,.137,.18,.009,.337],[.194,.136,.186,.034,.354],
@@ -322,17 +359,12 @@ export function expedition(h:Tooling,id:string,far:boolean,forwardCoil=false) {
         loft('steel',[[-.141,.064,.151,.009,.371],[-.057,.037,.157,.016,.393],[.023,.022,.148,.014,.365],[.106,.043,.136,.011,.361]],s)
         loft('armor',[[-.098,.071,.139,.009,.389],[-.052,.063,.151,.012,.402],[.028,.055,.126,.011,.377]],s)
         for(let i=0;i<4;i++)block('steel',-.071+.019*i,.08,.415-.005*i,.009,.041,.015,s)
-        // Access bays, transverse locks and the sloped cooling slot.
+        // Access bays aft of the intake and their transverse locks.
         block('recess',.016,.189,.262,.169,.011,.116,s,.12)
         block('armor',.016,.2,.262,.152,.008,.103,s,.16)
         for(const u of [-.038,.068]){
           block('steel',u,.206,.298,.017,.007,.022,s)
           disc('trim',u,.207,.231,.005,.004,6,s)
-        }
-        loft('recess',[[.147,.147,.19,.027,.213],[.27,.135,.173,.026,.214],[.344,.111,.151,.026,.213]],s,.1)
-        for(let j=0;j<11;j++){
-          const q=j*.016
-          block('steel',.155+q,.177-.177*q,.214,.008,.012,.048,s,.15)
         }
         loft('steel',[[.326,.139,.152,.042,.275],[.407,.106,.132,.029,.254],[.469,.08,.108,.022,.223]],s)
         loft('armor',[[.329,.15,.159,.033,.276],[.402,.121,.138,.025,.253],[.459,.09,.113,.017,.224]],s)

@@ -449,13 +449,21 @@ export function airframe(id:string,far:boolean,weapons:number,{loft,shell,disc,b
       loft('steel',[[-.358,.132,.16,.031],[-.103,.184,.262,.053],[.157,.159,.225,.044],[.374,.134,.161,.025]])
       canopy(.121,.241,0,.195,.072,.056)
       pair(s=>{
-        // An outboard canard elbow creates a break in the silhouette
-        // ahead of the cropped delta. The chord pivots on a faired pin.
-        foil([[.069,.161,.299,.165,.026],[.158,.163,.264,.191,.021],[.261,.136,.19,.213,.012],[.327,.113,.131,.218,.008]],s,false)
-        loft('steel',[[.011,.146,.198,.013,.113],[.177,.123,.207,.024,.092],[.232,.161,.189,.01,.091]],s)
-        disc('armor',.179,.198,.094,.022,.014,far?8:18,s)
+        // The cranked foreplanes sweep forward outside their pivot.
+        // Droop the outer ribs and leave open air between the trailing
+        // edge and the compressor inlet, even in the tactical silhouette.
+        foil([[.062,.178,.28,.178,.026],[.139,.163,.248,.203,.025],
+          [.241,.206,.295,.216,.018],[.326,.271,.334,.203,.012],
+          [.363,.31,.337,.168,.008]],s,false)
+        loft('steel',[[.044,.147,.202,.016,.108],[.189,.14,.213,.031,.094],
+          [.266,.152,.192,.013,.077]],s)
+        disc('steel',.204,.185,.111,.032,.035,far?8:18,s)
+        disc('armor',.204,.218,.111,.024,.009,far?8:18,s)
         if(!far){
-          disc('trim',.179,.212,.094,.011,.004,10,s)
+          disc('trim',.204,.226,.111,.011,.004,10,s)
+          loft('steel',[[.14,.181,.21,.009,.14],[.191,.195,.226,.011,.14],[.259,.197,.211,.005,.14]],s)
+          loft('armor',[[.248,.185,.203,.007,.316],[.306,.185,.216,.013,.327],[.348,.188,.203,.006,.332]],s)
+          disc('glass',.342,.196,.332,.006,.011,10,s,true)
           hatch(s,-.057,.244,.148,.066,.047)
           // Dorsal strakes protect the hot section between both fins.
           loft('steel',[[-.346,.151,.203,.006,.061],[-.268,.161,.26,.012,.064],[-.095,.22,.264,.006,.067]],s)
