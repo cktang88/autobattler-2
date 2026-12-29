@@ -166,7 +166,25 @@ export function station(system:string, width:number, paired:boolean, far:boolean
     shaft('armor',x,axis,side*(z+.028),r*.806,.023);
     shaft('steel',x,axis,side*(z+.043),r*.49,.022,'z',8);
     if(far)return;
+    // Two lips split at the drain. Leave room under the cover for the
+    // encoder cable, which runs from its gland back into the servo case.
+    const outer=side*(z+.029);
+    for(const turn of [0,Math.PI]){
+      const lip=new T.LatheGeometry([
+        new T.Vector2(.83*r,-.009),new T.Vector2(r,-.009),
+        new T.Vector2(r,.004),new T.Vector2(.941*r,.016),
+        new T.Vector2(.836*r,.016),new T.Vector2(.83*r,-.009),
+      ],16,turn+.124,Math.PI-.248).rotateX(side*Math.PI/2);
+      piece(lip,'steel',x,axis,outer);
+    }
     shaft('trim',x,axis,side*(z+.057),r*.275,.011,'z',6);
+    shaft('recess',x,axis,side*(z+.063),r*.16,.004,'z',6);
+    shaft('steel',x-r*.932,axis-r*.657,outer,r*.224,.024,'z',10);
+    shaft('trim',x-r*.932,axis-r*.657,side*(z+.044),r*.127,.018,'z',6);
+    hose([[x-r*.932,axis-r*.657,side*(z+.044)],
+      [x-r*.974,axis-r*.438,side*(z+.056)],
+      [x-r*.781,axis-r*.208,side*(z+.059)],
+      [x-r*.446,axis-r*.117,side*(z+.041)]],r*.067);
     for(let j=0;j<8;j++){
       const a=Math.PI*j/4;
       shaft('trim',x+Math.cos(a)*r*.654,axis+Math.sin(a)*r*.654,side*(z+.043),r*.068,.012,'z',6);

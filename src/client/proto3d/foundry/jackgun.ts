@@ -92,6 +92,21 @@ export function jackGun(far:boolean,rail=false):T.Group {
       band(slide,'trim',3.145,1.934,.072,0,s*.726,far?8:14)
       casting(slide,'steel',3.912,4.209,.012,s*.539,.208,.48,.069)
       if(far)continue
+      // A pair of return headers connects the side feed to flexible
+      // loops over the stationary breech; clamps land on solid shoulders.
+      casting(housing,'armor',-2.49,1.298,.561,s*.661,.296,.475,.073)
+      casting(housing,'recess',-2.269,.956,.706,s*.651,.041,.251,.016)
+      for(const x of [-1.996,-.851,.661]){
+        casting(housing,'steel',x-.081,x+.081,.738,s*.688,.164,.409,.066)
+        pin(housing,'trim',x,.76,s*.902,.037,.041,6)
+      }
+      for(const offset of [-.073,.073]){
+        const feed=new T.CatmullRomCurve3([
+          new T.Vector3(-2.31,.627,s*(.659+offset)),new T.Vector3(-1.949,.784,s*(.659+offset)),
+          new T.Vector3(.653,.764,s*(.659+offset)),new T.Vector3(1.147,.684,s*(.751+offset)),
+          new T.Vector3(1.593,.561,s*(.91+offset)),new T.Vector3(2.011,.061,s*.807)])
+        add(housing,offset>0?'trim':'steel',new T.TubeGeometry(feed,19,.039,8,false));
+      }
       // Clip-on side shields leave the accelerator slot unobstructed.
       // Their end returns overlap the old cross ties, which carry the
       // assembly when the rail pair retracts through the mantlet.
@@ -212,6 +227,15 @@ export function jackGun(far:boolean,rail=false):T.Group {
         box(slide,'recess',(a+b)*.5,.083,s*(r+.09),b-a-.266,.077,.014)
         for(const x of [a+.11,b-.11])pin(slide,'trim',x,.074,s*(r+.096),.031,.027,6)
       }
+    }
+    // Rolled shield halves around the unsupported forward section.
+    for(const side of [-1,1]){
+      const curve=[[8.137,.298],[8.179,.321],[8.228,.327],[9.27,.31],[9.423,.292],
+        [9.423,.277],[8.212,.294],[8.137,.298]].map(([x,r])=>new T.Vector2(r,x))
+      const shield=new T.LatheGeometry(curve,18,side*Math.PI/2-1.433,2.866).rotateZ(-Math.PI/2)
+      add(slide,'steel',shield)
+      casting(slide,'armor',8.212,9.332,.097,side*.301,.194,.084,.034)
+      for(const x of [8.346,9.183])pin(slide,'trim',x,.098,side*.347,.027,.025,6)
     }
     casting(slide,'steel',10.56,10.997,.289,0,.19,.195,.039)
     band(slide,'recess',10.548,.043,.066,.315,0,12)
