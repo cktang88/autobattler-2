@@ -58,6 +58,6 @@ window.capture = (zoom, warm = false) => {
   if (warm) return;
   const ms = performance.now() - start;
   const { calls, triangles } = view.stats;
-  const stats = { tick: battle.tick, alive: battle.units.filter(u => u.alive).length, zoom: view.cam.k, ms, calls, triangles };
+  const stats = { tick: battle.tick, alive: battle.units.filter(u => u.alive).length, zoom: formation ? zoom : view.cam.k, ms, calls, triangles };
   return { stats, data: canvas.toDataURL('image/jpeg', .95) };
 };
