@@ -553,7 +553,33 @@ function capital(h:Tooling,id:string,far:boolean,
     case 'carrier':
       loft('steel',[[-.566,.007,.123,.289],[-.473,-.101,.19,.386],[-.216,-.109,.141,.261],[-.051,-.047,.125,.269]])
       loft('armor',[[-.56,.056,.122,.207],[-.448,.087,.231,.264],[-.236,.079,.23,.196],[-.077,.049,.149,.131]])
-      bearing(-.29,.127)
+      // Flush command island. The segmented search array surrounds the
+      // AA mounting pad. Keep the hard point planar at .267 hull height.
+      disc('recess',-.29,.131,0,.127,.107,n)
+      disc('steel',-.29,.234,0,.121,.011,n)
+      disc('recess',-.29,.244,0,.111,.006,n)
+      disc('armor',-.29,.248,0,.056,.019,n)
+      if(!far){
+        for(let j=0;j<6;j++){
+          const start=j*Math.PI/3
+          const sector=(tag:Surface,gap:number,profile:number[][])=>{
+            shell(tag,Array.from({length:7},(_,k)=>{
+              const a=start+gap+k*(Math.PI/3-2*gap)/6
+              return profile.map(([r,y]):Point=>[-.29+r*Math.cos(a),y,r*Math.sin(a)])
+            }))
+          }
+          // Sloping glazed faces return to a raised outer armor lip.
+          // Narrow service trenches separate the individual cassettes.
+          sector('armor',.021,[[.104,.239],[.123,.239],[.123,.251],[.117,.262],[.104,.262]])
+          sector('glass',.042,[[.071,.246],[.105,.246],[.105,.257],[.071,.263]])
+          sector('steel',.019,[[.055,.245],[.069,.245],[.069,.263],[.055,.266]])
+          sector('trim',.157,[[.107,.259],[.111,.259],[.111,.265],[.107,.265]])
+          for(const arc of [.096,.951]){
+            const a=start+arc
+            disc('steel',-.29+.115*Math.cos(a),.261,.115*Math.sin(a),.0035,.004,6)
+          }
+        }
+      }
       for(const s of [-1,1]){
         // Flared launch lanes. Each fascia and its guide lights follow
         // the same centreline, swept out from the aft command island.
