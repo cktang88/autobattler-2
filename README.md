@@ -16,7 +16,7 @@ Build a fighting force from purpose-built vehicles, weapons and equipment in thi
 
 Select **Matriarch** on the title screen to inspect the command walker, or **Watch battle** to see it in a live skirmish. Its independently traversing cannon recoils between two fixed armored cheeks. Keep allies within 30 m for a 15% fire rate bonus.
 
-The loop above shows 20 consecutive simulation ticks at half speed. The title painting is concept art. The clip uses the playable model, battle renderer and cinematic camera on Sea Bastion. In a match, use the camera button during combat to follow the action. Pan or zoom to take control again.
+The loop shows one second of battle at half speed. The [60 fps recording](docs/screenshots/matriarch.mp4) captures three frames per simulation tick, including the shell clearing the muzzle brake. The title painting is concept art. The clip uses the playable model, battle renderer and cinematic camera on Sea Bastion. In a match, use the camera button during combat to follow the action. Pan or zoom to take control again.
 
 ## Foundry vehicles
 
