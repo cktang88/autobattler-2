@@ -14,7 +14,10 @@ export type Point = [number, number, number]
 // Each station is a transverse frame, ordered stern to bow.
 export type Frame = [x:number, bottom:number, top:number, radius:number, center?:number]
 
-export function buildHull(kind:string, seed:number, far:boolean, system:string='', variant:string='', services='', weapons=0, drive='', floor?:number, racks:readonly FlightStation[]=[], fit:{offsetBreacher?:boolean,sideFeed?:boolean}={}): THREE.Group {
+// Manufacture an independent rigid section (a hull, travelling yoke or
+// wrist) with the same plates and vent pivots. Finish once after the last
+// cut to assemble one mesh per surface before instancing.
+export function makeShell(far:boolean) {
   const group = new THREE.Group()
   const hinges:{first:number,end:number,x:number,y:number}[]=[]
   const buckets = new Map<Surface, number[]>()
@@ -114,11 +117,28 @@ export function buildHull(kind:string, seed:number, far:boolean, system:string='
       }
     }
   }
+  function finish() {
+    for (const [tag, positions] of buckets) {
+      const geometry = new THREE.BufferGeometry()
+      geometry.setAttribute('position',new THREE.Float32BufferAttribute(positions,3))
+      geometry.computeVertexNormals()
+      const mesh = new THREE.Mesh(geometry)
+      if(tag==='steel'&&hinges.length)mesh.userData.hinges=hinges
+      mesh.name = tag
+      group.add(mesh)
+    }
+    return group
+  }
+  return {tools:{loft,shell,disc,block,grille,jet},finish}
+}
+
+export function buildHull(kind:string, seed:number, far:boolean, system:string='', variant:string='', services='', weapons=0, drive='', floor?:number, racks:readonly FlightStation[]=[], fit:{offsetBreacher?:boolean,sideFeed?:boolean}={}): THREE.Group {
+  const {tools,finish}=makeShell(far)
+  const {loft,disc,block,grille}=tools
   const flight=kind==='aircraft'||kind==='bomber'
   const walker=drive==='legs'||drive==='spider'||kind==='walker'
   const launcher=/rocket|missile|sam|pod|bomb|rack|mlrs|swarm/.test(system)
   const electric=/plasma|ion|beam|rail|laser|gauss|tesla|energy/.test(system)
-  const tools={loft,shell,disc,block,grille,jet}
   const tracked=!flight&&variant in turretBeds
   const articulated=!flight&&(mech(tools,variant,far,{offsetBreacher:fit.offsetBreacher,weapons,system})||expedition(tools,variant,far,system==='tesla'))
   const railCarrier=variant==='colossus'&&weapons===1
@@ -174,14 +194,5 @@ export function buildHull(kind:string, seed:number, far:boolean, system:string='
       }
     }
   }
-  for (const [tag, positions] of buckets) {
-    const geometry = new THREE.BufferGeometry()
-    geometry.setAttribute('position',new THREE.Float32BufferAttribute(positions,3))
-    geometry.computeVertexNormals()
-    const mesh = new THREE.Mesh(geometry)
-    if(tag==='steel'&&hinges.length)mesh.userData.hinges=hinges
-    mesh.name = tag
-    group.add(mesh)
-  }
-  return group
+  return finish()
 }
