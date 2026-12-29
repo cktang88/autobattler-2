@@ -1025,11 +1025,16 @@ void main() {
   float radius = .095 + .46 * (1. - exp(-local * 5.)) + turbulence * .12;
   float wall = gaussian(abs(offset) - radius, .045 + .14 * t + .5 * pixel);
   float sheath = gaussian(offset, .14 + .23 * t + .55 * pixel);
-  float coolant = (sheath * .82 + wall * (.12 + .53 * small) * detail)
+  float coolant = (sheath * .82 + wall * (.06 + .31 * small) * detail)
       * exp(-local * 5.) * (.77 + .40 * large);
   float haze = gaussian(offset, .36) * smoothstep(.10, .42, t) * (.035 + .12 * large);
   vec3 white = vec3(.87, .96, 1.) * vIon.b;
-  vec3 color = white * core + vIon * (aureole + coolant) + mix(white, vIon, .45) * haze;
+  // The shock dissipates around the aperture. A wide, uneven fade
+  // keeps the cooling gas from ending at the flat plane of the muzzle.
+  float fringe = eddy(x*2.14 + v*3.4 + seed + t*1.2);
+  float roll = smoothstep(-.12, min(len*.32,.66+abs(v)*1.35), x + .31*(fringe-.5));
+  float gas = (coolant + haze) * roll * (.69+.54*fringe);
+  vec3 color = white * core + vIon * aureole + mix(white, vIon, .63) * gas;
   gl_FragColor = vec4(color * mask * envelope * sqrt(coverage), 1.);
 }`;
 
