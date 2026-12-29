@@ -63,7 +63,25 @@ export function redoubt({loft,disc,block,grille,shell}:Tooling,far:boolean){
         }
       }
       shell('armor',[section(.162,.241,.305,.084),section(.26,.242,.304,.073),section(.405,.24,.281,.078)],s)
-      shell('team',[section(.208,.294,.307,.011),section(.26,.297,.307,.011),section(.417,.268,.284,.011)],s)
+      // Flexible line in a steel channel on either side of the stripe.
+      // Sink the base into the bridge to avoid coplanar seams.
+      shell('team',[section(.208,.292,.31,.011),section(.26,.292,.31,.011),section(.417,.265,.289,.011)],s)
+      if(!far)for(const k of [-1,1]){
+        const v=k*.053
+        shell('recess',[section(.215,.285,.317,.031,v),section(.268,.284,.316,.033,v),section(.373,.267,.298,.028,v)],s)
+        for(let j=0;j<5;j++){
+          const u=.233+j*.021,t=.321-Math.max(0,u-.26)*.18
+          shell('steel',[section(u,t-.015,t,.024,v),section(u+.009,t-.012,t+.004,.024,v)],s)
+        }
+        const pipe=(u:number,t:number,r:number):Point[]=>Array.from({length:10},(_,i)=>{
+          const a=i*.2*Math.PI
+          const d=k*.099+Math.sin(a)*r
+          return [end*(.657*u-.754*d),t+Math.cos(a)*r,.754*u+.657*d]
+        })
+        const duct=(u:number,t:number,r:number)=>end>0?pipe(u,t,r):pipe(u,t,r).reverse()
+        shell('steel',[duct(.154,.209,.014),duct(.201,.301,.014),duct(.321,.305,.014),duct(.405,.248,.014)],s)
+        for(const u of [.205,.294])shell('trim',[duct(u,.302,.018),duct(u+.009,.302,.018)],s)
+      }
       // Widen each bridge near the gantry and reveal a second channel
       // carrying the hydraulic lines above the arch.
       for(const d of [-1,1]){
@@ -113,6 +131,14 @@ export function redoubt({loft,disc,block,grille,shell}:Tooling,far:boolean){
     disc('steel',x,.242,z,.134,.022,n,s)
     disc('recess',x,.261,z,.124,.013,n,s)
     if(!far){
+      // Ribbed travel stops below the turret race and separate upper
+      // boot clamp. Short of the yaw plane, clear of the windows.
+      shell('steel',[section(.353,.101),section(.361,.099)],s)
+      for(let j=0;j<10;j++){
+        const a=j*Math.PI/5
+        const skirt=(y:number,r:number):Point[]=>[[r-.016,-.056],[r+.004,-.067],[r+.008,.053],[r-.016,.068]].map(([k,b])=>[x+k*Math.sin(a+b),y,z+k*Math.cos(a+b)] as Point)
+        shell('armor',[skirt(.326,.106),skirt(.361,.102),skirt(h-.028,.091)],s)
+      }
       for(let i=0;i<10;i++){
         const theta=(i+.5)*Math.PI/5
         const dx=Math.sin(theta),dz=Math.cos(theta)

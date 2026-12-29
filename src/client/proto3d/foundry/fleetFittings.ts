@@ -280,6 +280,29 @@ export function fleetFittings(h:Tooling,id:string,far:boolean){
         }
         break
       case 'leviathan':
+        // The raised engine-room intake sits abaft the main bearing,
+        // inside the side gun envelope. Offset radar on the bridge wing.
+        cover([-167,213,269,131,61],[-135,218,304,152,83],[-76,224,298,148,76],[-18,213,253,139,54])
+        grille(-.111,.302,.152,.061,.106,side)
+        if(!far){
+          loft('steel',[[-.396,.33,.378,.017,.203],[-.263,.33,.361,.018,.213],[-.175,.231,.298,.016,.197]],side)
+          for(const [x,y,z] of [[-.214,.346,.204],[-.236,.454,.151],[-.251,.562,.103]]){
+            loft('steel',[[x-.08,y-.011,y+.008,.011,z],[x+.043,y-.01,y+.008,.017,z]],side)
+            for(const u of [-.077,-.014,.039])block('trim',x+u,y,z,.004,.037,.004,side)
+            disc('steel',x-.08,y+.035,z,.004,.12,8,side,true)
+          }
+          if(side===1){
+            disc('steel',-.362,.423,.13,.021,.182,10,side)
+            disc('armor',-.362,.599,.13,.032,.027,14,side)
+            disc('trim',-.362,.622,.13,.005,.089,8,side)
+          }
+          // Dropped service chases carry sensor lines down the bridge.
+          for(const [x,y,z] of [[-.167,.289,.11],[-.185,.395,.087],[-.209,.506,.062]]){
+            block('steel',x,y,z,.029,.033,.073,side,.23)
+            block('glass',x+.015,y+.009,z,.006,.018,.057,side)
+            block('light',x+.019,y+.014,z,.004,.005,.027,side)
+          }
+        }
         // Split breakwater. The snub lower jaws leave the leading edge
         // of the upper bow exposed between two separate impact shoes.
         cover([184,141,223,473,24],[276,88,303,496,49],[388,29,212,478,58],[521,-7,147,436,49],[616,-24,39,401,21])
@@ -294,6 +317,23 @@ export function fleetFittings(h:Tooling,id:string,far:boolean){
         }
         break
       case 'citadel':
+        if(!far){
+          // Field-replaceable bogie pads, stepped bullnose and hydraulic couplers.
+          for(const sign of [-1,1]){
+            const x=.338*sign
+            for(const u of [-.083,.083]){
+              block('steel',x+u,.032,.564,.068,.091,.036,side,.18)
+              block('armor',x+u,.049,.582,.054,.065,.027,side,.28)
+              disc('steel',x+u-.031,.123,.582,.009,.062,12,side,true)
+            }
+            const s=.485*sign
+            disc('steel',s-.049,.102,.389,.034,.096,14,side,true)
+            if(sign>0){
+              disc('glass',s+.046,.102,.389,.025,.007,14,side,true)
+              disc('light',s+.052,.102,.389,.014,.004,10,side,true)
+            }
+          }
+        }
         // Corner batteries ride over their own armored power units.
         // A narrow neck steps in below each barbette to clear traverse.
         cover([-601,21,108,463,33],[-553,12,184,479,68],[-486,43,226,478,81],[-404,91,216,508,56],[-311,43,157,525,28])
