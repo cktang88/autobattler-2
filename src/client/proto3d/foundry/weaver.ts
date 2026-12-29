@@ -277,6 +277,20 @@ export function spiderChassis(id:string,far:boolean){
     if(heavy)collector(h,s)
     else {
       blade(h,s)
+      // Forward gimballed scopes sit at the ends of short swept braces
+      // either side of the needle. Keep a slot under the long combiner
+      // and a clear firing lane down the axis of the carriage.
+      h.shell('steel',[[.142,.123,s*.169,.043,.032],[.271,.11,s*.222,.042,.042],[.362,.106,s*.227,.035,.038],[.488,.077,s*.146,.016,.024]])
+      h.shell('armor',[[.136,.142,s*.183,.028,.019],[.235,.153,s*.239,.033,.04],[.316,.133,s*.251,.041,.038],[.424,.129,s*.214,.023,.024]])
+      h.bar('steel',vec(.302,.099,s*.224),vec(.463,.095,s*.21),.046,.032)
+      h.bar('glass',vec(.463,.095,s*.21),vec(.474,.094,s*.209),.028,.024)
+      if(!far){
+        h.bar('light',vec(.474,.094,s*.209),vec(.479,.094,s*.208),.012,.011)
+        h.journal(vec(.242,.139,s*.223),up,.031,.048)
+        h.bar('trim',vec(.304,.116,s*.167),vec(.405,.097,s*.201),.007)
+        h.bar('steel',vec(.245,.125,s*.166),vec(.352,.108,s*.18),.014)
+        h.shell('trim',[[.219,.168,s*.269,.004,.005],[.317,.161,s*.281,.006,.008],[.413,.138,s*.236,.004,.005]])
+      }
       // Sloping brow meets the long, ventral needle.
       h.shell('armor',[[.096,.175,s*.116,.041,.077],[.281,.193,s*.109,.055,.066],[.499,.093,s*.068,.027,.049],[.643,.019,s*.024,.008,.014]])
       h.shell('team',[[.173,.197,s*.112,.037,.071],[.206,.198,s*.11,.043,.071]])

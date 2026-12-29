@@ -149,6 +149,23 @@ function crawler(h:Shop,id:string,far:boolean,plate:(tag:Surface,s:number,...sec
           plate('armor',s,[x,115,252,47,z-35],[x+58,128,311,79,z-39],[x+149,119,287,71,z-35],[x+174,96,211,36,z-24])
           if(!far)h.grille((x+65)*.001,.31,(z-41)*.001,.063,.084,s)
         }
+        // Fan-shaped exhaust cheeks over the first two walk drives,
+        // with a stepped return around the intake and a separate cover
+        // ending short of the front joint. The waist below stays open.
+        plate('steel',s,[-397,187,269,26,241],[-278,204,319,68,291],[-94,224,306,54,317],[51,221,273,31,258])
+        plate('armor',s,[-378,247,299,19,249],[-283,273,352,49,321],[-164,287,348,44,361],[-121,258,328,38,362])
+        plate('armor',s,[-114,257,325,38,360],[-42,258,312,57,333],[49,239,313,47,291],[124,207,282,21,234])
+        plate('armor',s,[-363,247,311,22,154],[-246,281,389,59,198],[-104,304,416,46,204],[69,301,380,26,164])
+        plate('recess',s,[-336,294,327,19,217],[-228,314,364,56,264],[-128,319,356,48,290],[-66,277,333,39,281])
+        if(!far){
+          for(let j=0;j<7;j++){
+            const x=-302+28*j,z=242+8*j,y=361-Math.abs(j-3)*7
+            plate('steel',s,[x,310,y,42,z],[x+12,320,y+8,43,z+3])
+          }
+          h.disc('steel',-.159,.312,.354,.033,.038,16,s)
+          h.disc('trim',-.159,.35,.354,.021,.009,16,s)
+          h.disc('recess',-.159,.359,.354,.012,.003,6,s)
+        }
         // Raised aft transmission horns vent beside the round hatch.
         plate('steel',s,[-519,114,185,29,112],[-413,128,267,57,175],[-299,182,292,44,219])
         plate('armor',s,[-527,139,203,21,119],[-433,197,285,44,169],[-337,205,312,51,214],[-257,193,297,39,233])

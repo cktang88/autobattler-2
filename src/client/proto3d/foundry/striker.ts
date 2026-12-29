@@ -34,6 +34,22 @@ export function strikerHull(h: Tooling,far:boolean) {
   for(const s of [-1,1]){
     barrel(.379,.066,.025,.015,.021,s)
     barrel(.292,.082,.087,.029,.068,s)
+    // Swept wheel-arch armour over the forward shoulder. Leave a long
+    // slot for the extension link. The outer lip steps down ahead of the
+    // plate and returns to the fork above the retracting ankle.
+    loft('steel',[[.021,.054,.154,.012,.269],[.145,.083,.193,.024,.314],[.269,.129,.241,.045,.347],[.375,.102,.189,.029,.354],[.439,.041,.093,.013,.308]],s)
+    loft('armor',[[.033,.135,.195,.013,.259],[.172,.163,.231,.024,.325],[.253,.219,.283,.049,.356],[.301,.215,.276,.042,.369]],s)
+    loft('armor',[[.311,.21,.268,.041,.369],[.346,.187,.247,.052,.381],[.414,.118,.172,.031,.349],[.465,.056,.112,.017,.285]],s)
+    loft('steel',[[.217,.131,.175,.056,.281],[.263,.147,.203,.049,.296],[.315,.133,.187,.028,.307]],s)
+    disc('steel',.275,.198,.354,.036,.083,n,s)
+    if(!far){
+      disc('trim',.275,.281,.354,.026,.008,n,s)
+      disc('recess',.275,.289,.354,.016,.005,8,s)
+      loft('steel',[[.279,.19,.218,.008,.395],[.368,.158,.184,.019,.426],[.432,.08,.103,.009,.347]],s)
+      for(const x of [.351,.37,.389])block('steel',x,.184-(x-.351)*1.19,.407-(x-.351)*.31,.013,.033,.022,s,.19)
+      disc('steel',.062,.154,.298,.012,.155,10,s,true)
+      disc('trim',.182,.154,.298,.013,.065,10,s,true)
+    }
     // Segmented cooling pack. Open sides reveal the heat exchanger fins.
     loft('recess',[[-.542,.052,.188,.071,.082],[-.485,.025,.219,.096,.091],[-.352,.014,.195,.094,.112]],s)
     for(let i=0;i<5;i++){
