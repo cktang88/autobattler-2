@@ -155,13 +155,15 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
     const battery=ch.id==='citadel'?(i<2?.196:.157):(i<2?.314:.189);
     const scale=ch.id==='titan'&&!main?W*.164:corner?W*battery:train?W*.59:Math.min(L*.84,W*beam)*rackScale*(store?store.scale:main?(frame==='scout'?.86:1):paired?.61:auxiliary===1?.63:.53);
     const tool=main&&profile==='manipulator';
-    const breadth=scale*(tool?.68:shoulders&&ch.id==='warlord'?.56:shoulders?.69:paired?.551:rack?.824:giant?.831:.725);
+    const siegePair=ch.id==='bastion'&&paired&&main&&mod.id==='railgun';
+    const shoulderCannon=shoulders&&ch.id==='warlord'&&mod.id==='cannon';
+    const breadth=scale*(siegePair?.42:shoulderCannon?.428:tool?.68:shoulders&&ch.id==='warlord'?.56:shoulders?.69:paired?.551:rack?.824:giant?.831:.725);
     const splitBattery=!main&&paired&&ch.id==='citadel';
-    const spacing=shoulders?scale*(ch.id==='warlord'?.41:ch.id==='strider'?.494:.408):splitBattery?scale*.448:breadth*(rack?.292:.267);
-    const axis=ch.id==='carriage'?.48:ch.id==='centipede'&&mod.id==='mortar'?.401:profile==='torso'?.259:profile==='recon'?.254:rack?.314:artillery?.335:giant?.312:.276;
+    const spacing=siegePair?W*.151:shoulderCannon?W*.212:shoulders?scale*(ch.id==='warlord'?.41:ch.id==='strider'?.494:.408):splitBattery?scale*.448:breadth*(rack?.292:.267);
+    const axis=shoulderCannon?.221:ch.id==='carriage'?.48:ch.id==='centipede'&&mod.id==='mortar'?.401:profile==='torso'?.259:profile==='recon'?.254:rack?.314:artillery?.335:giant?.312:.276;
     const mouth=paired?spacing/scale:0;
     const gap=mouth+(breadth/scale)*(rack?.249:.201);
-    const primaryLength=ch.id==='titan'&&mod.id==='annihilator'?.887:ch.id==='crab'?.393:ch.id==='strider'&&rack?.327:ch.id==='siegeplat'&&long?.51:
+    const primaryLength=ch.id==='goliath'&&mod.id==='avenger'?.769:siegePair?.664:shoulderCannon?.669:ch.id==='titan'&&mod.id==='annihilator'?.887:ch.id==='crab'?.393:ch.id==='strider'&&rack?.327:ch.id==='siegeplat'&&long?.51:
       (gunLengths[ch.id]??1)*(rack?.477*rackScale:long?.968:compact?.528:shoulders?.661:type==='tracer'?.643:.761);
     const length=corner?scale*(rack?.87:long?1.72:ch.id==='colossus'?1.64:1.33):train?W*(mod.id==='mortar'?.74:rack?.53:.69):tool?breadth:store?L*store.length:main?L*primaryLength:scale*(rack?.822:long?1.31:1.111);
     t.r=scale*.3;

@@ -100,6 +100,105 @@ export function buildGun(kind:string, seed:number, far:boolean, chassis=''): THR
   const twin = /dual|double|twin|clusterhow|doomsday/.test(id);
   const ballistic=!(pod||blade||rotor||arc||flame);
   const rear=.18+.025*variant;
+  // The siege slide and the shoulder cannon use a pair of longitudinal
+  // load paths. Leave daylight between them at the muzzle. The recuperator
+  // stays on the pitch cradle while the guide shoes run on the slide.
+  if ((chassis==='bastion' && id==='railgun') || (chassis==='warlord' && id==='cannon')) {
+    const siege=chassis==='bastion';
+    plate('steel',-.29,.164,0,0,.281,.272,.92,-.12);
+    plate('armor',-.276,-.114,.009,0,.331,.323,.97,.14);
+    plate('steel',-.338,-.274,0,0,.224,.246,1.18,.08);
+    plate('recess',-.348,-.335,0,0,.182,.213);
+    plate('armor',-.109,.115,.016,0,.306,.284,.87,-.21);
+    plate('steel',-.201,.003,.167,0,.054,.126,.78,-.17);
+    for(const s of sides){
+      const z=s*.148;
+      tube('steel',-.16,.346,-.087,z,.044,.033);
+      tube('trim',.345,.47,-.087,z,.02);
+      plate('armor',-.149,.05,.029,z,.168,.055,.86,-.26);
+      plate('steel',.086,.311,.061,z*.68,.109,.067,.75,-.21);
+      if(!far){
+        for(let j=0;j<5;j++){
+          const x=-.257+j*.024;
+          box('recess',x,x+.013,.175,s*.086,.008,.08);
+        }
+        for(const x of [-.12,.017])
+          tube('trim',x-.006,x+.006,.025,z*1.18,.014,.014,6).rotation.y=Math.PI/2;
+        tube('steel',-.233,.094,-.144,s*.091,.019);
+      }
+    }
+    parent=recoil;
+    if(!siege){
+      tube('steel',.1,.957,0,0,.074,.047);
+      muzzle(.882,1,0,0,.064,.043);
+    }
+    for(const s of sides){
+      // Slim upper and lower jackets. Separate end blocks form a rectangular
+      // blast aperture on the walker and two isolated conductors on Bastion.
+      const y=s*.083;
+      plate('steel',.109,.958,y,0,.077,.178,.75,.07*s);
+      plate('armor',.202,.619,s*.118,0,.052,.193,.79,-.19*s);
+      plate('steel',.626,.903,s*.112,0,.037,.141,.73,.08*s);
+      plate('armor',.911,.995,y,0,.079,.189,.91,-.06*s);
+      plate('steel',.175,.489,-.085,s*.121,.064,.075,.76,.12);
+      const z=s*.098;
+      plate('recess',.198,.882,0,z*.8,.092,.024,.59);
+      tube('trim',.286,.905,.039,z,.009);
+      if(siege) tube('heat',.303,.934,-.018,z,.007);
+      else plate('armor',.5,.89,.006,z,.095,.041,.69,-.23);
+      if(far)continue;
+      for(const x of [.253,.443,.625,.85]){
+        plate('steel',x,x+.017,.002,z,.177,.031,.98,-.04);
+        for(const v of sides)tube('trim',x+.006,x+.012,v*.061,z*1.17,.008,.008,6).rotation.y=Math.PI/2;
+      }
+      for(let j=0;j<7;j++){
+        const x=.27+.046*j;
+        box('recess',x,x+.024,s*(.144-.0009*j),0,.007,.092);
+      }
+      for(const x of [.915,.973])plate('trim',x,x+.008,y,z,.056,.009);
+    }
+    markMuzzle(1,0,0);
+    return gun;
+  }
+  if(chassis==='goliath' && id==='avenger'){
+    // The perforated guide rails stay fixed to the trunnion. Only the
+    // cluster inside the recuperator turns, including all seven exits.
+    plate('steel',-.215,.227,0,0,.299,.357,.78,-.15);
+    plate('armor',-.182,.107,.048,0,.242,.398,.83,-.22);
+    tube('recess',.138,.273,0,0,.155,.147);
+    tube('steel',.197,.242,0,0,.163,.156);
+    for(const side of sides){
+      const y=side*.139;
+      plate('steel',.211,.547,y,0,.043,.123,.71,side*.29);
+      plate('armor',.112,.29,y,0,.074,.185,.61,side*.13);
+      tube('trim',.245,.534,y,side*.058,.009);
+      if(!far)for(let j=0;j<13;j++){
+        const x=.292+j*.018;
+        box('recess',x,x+.011,y,side*.045,.034,.039);
+      }
+    }
+    const spindle=new THREE.Group();
+    spindle.name='spin';
+    recoil.add(spindle);
+    parent=spindle;
+    tube('steel',.214,.975,0,0,.035);
+    for(const x of [.269,.546,.941]){
+      tube('steel',x,x+.024,0,0,.125);
+      if(!far)tube('trim',x,x+.004,0,0,.127);
+    }
+    for(let j=0;j<7;j++){
+      const a=j*Math.PI*2/7,y=.086*Math.sin(a),z=.086*Math.cos(a);
+      tube('steel',.226,.979,y,z,.029,.025,far?6:14);
+      if(!far){
+        tube('recess',.287,.513,y,z,.032,.031);
+        tube('steel',.571,.599,y,z,.032,.028);
+        tube('trim',.964,.973,y,z,.032);
+      }
+      muzzle(.973,1,y,z,.034,.023);
+      markMuzzle(1,y,z);
+    }
+    return gun;
+  }
   // Isolated cradle, rear locking cap and replaceable cheek plates.
   plate('rubber',-.304,.235,-.145,0,.07,.28,1,0,.16);
   plate('steel',-.322,.265,0,0,.317,.332,.96);

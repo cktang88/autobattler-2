@@ -5,7 +5,7 @@ import * as T from 'three';
 export function roofPivot(chassis:string,slot:number,paired:boolean):[number,number,number] {
   if(slot>=2)return [-.378,.428,0];
   const side=paired?0:slot===0?1:-1;
-  if(chassis==='goliath')return [-.164,.314,side*.454];
+  if(chassis==='goliath')return [-.152,.441,paired?side*.26:0];
   if(chassis==='leviathan')return [-.204,.358,side*.549];
   return [-.231,.367,side*.342];
 }
@@ -165,6 +165,46 @@ export function station(system:string, width:number, paired:boolean, far:boolean
       }
     }
     return g
+  }
+  if(chassis==='goliath' && kind==='avenger' && !paired){
+    // Faceted wedge on a wide race. Both cheek magazines and the
+    // articulated feed turn with the gun so the belt cannot wind up.
+    ring(.104,.405,.071,'steel');
+    ring(.146,.378,.038,'recess');
+    for(const s of sides){
+      skin([[-.664,.154,.296,0,.249],[-.474,.113,.397,0,.486],[-.184,.107,.428,0,.589],
+        [.062,.099,.404,.106,.594],[.378,.13,.341,.153,.41],[.563,.191,.266,.139,.237]],s,'armor');
+      skin([[-.58,.109,.262,.216,.352],[-.398,.091,.352,.322,.549],[-.063,.112,.367,.421,.619],
+        [.234,.152,.281,.381,.51],[.319,.181,.24,.316,.421]],s,'steel');
+      skin([[-.535,.186,.303,.303,.391],[-.356,.134,.389,.38,.582],[-.051,.154,.377,.47,.628],
+        [.141,.193,.328,.451,.573]],s,'armor');
+      skin([[-.22,.148,.39,.485,.618],[-.175,.151,.388,.488,.627]],s,'team');
+      skin([[-.419,.342,.417,.076,.332],[-.171,.36,.459,.117,.349],[.062,.345,.42,.151,.304],
+        [.315,.276,.366,.15,.25],[.41,.227,.321,.14,.203]],s,'steel');
+      skin([[-.241,.394,.464,.166,.315],[.033,.374,.437,.161,.311],[.261,.319,.395,.171,.253]],s,'armor');
+      if(far)continue;
+      shaft('steel',-.309,.436,s*.214,.091,.027,'y');
+      shaft('armor',-.309,.454,s*.214,.078,.014,'y');
+      for(let i=0;i<7;i++)box('recess',-.567+i*.023,.398+i*.003,s*.204,.013,.009,.204);
+      strut('steel',[-.461,.355,s*.34],[-.461,.485,s*.34],.021);
+      strut('trim',[-.461,.485,s*.34],[-.461,.77,s*.34],.005);
+      for(const x of [-.35,.015])box('steel',x,.277,s*.558,.082,.042,.066);
+    }
+    optic(.271,.345,-.324,.048);
+    optic(.271,.345,-.411,.027);
+    // Linked ammunition chute curves forward out of the right cheek.
+    const path=new T.CatmullRomCurve3([
+      new T.Vector3(.073,.271,.526),new T.Vector3(.237,.263,.514),
+      new T.Vector3(.386,.231,.421),new T.Vector3(.391,.237,.257),
+      new T.Vector3(.246,.282,.134)
+    ]);
+    piece(new T.TubeGeometry(path,far?7:25,.048,far?5:12,false),'steel');
+    if(!far)for(let i=0;i<24;i++){
+      const t=i/24,p=path.getPointAt(t),d=path.getTangentAt(t);
+      const link=box(i%4===0?'steel':'brass',p.x,p.y+.012,p.z,.024,.078,.109);
+      link.rotation.y=-Math.atan2(d.z,d.x);
+    }
+    return g;
   }
   if(chassis==='scout' && kind==='mg'){
     // Lightweight remote head. The sight turns with the pintle, above the
