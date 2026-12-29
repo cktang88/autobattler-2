@@ -46,7 +46,7 @@ export const walkers:Record<string,Spider>={
 
 type Biped=[width:number,height:number,stance:number,step:number,kneeX:number,kneeY:number,spread:number,toeOut:number]
 export const bipeds:Record<string,Biped>={
-  raider:[.117,.428,.155,.106,.131,.39,.108,.14],
+  raider:[.113,.536,.163,.163,.169,.365,.119,.14],
   mantis:[.114,.564,.215,.088,-.133,.425,.119,.215],
   hunter:[.068,.424,.111,.188,-.153,.379,.113,.072],
   strider:[.171,.439,.235,.102,.161,.49,.164,.109],
