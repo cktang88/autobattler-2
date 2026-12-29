@@ -1,3 +1,4 @@
+import { carriage, wheelStops } from './chassis.ts'
 // Local axes are nose, elevation and starboard. All dimensions in hull lengths.
 import * as T from 'three';
 
@@ -21,6 +22,57 @@ export function runningGear(drive: string, seed: number, far: boolean, variant =
     const v=new T.Vector3(b[0]-a[0],b[1]-a[1],b[2]-a[2]);
     const m=part(p,rod?cyl:cube,tag,a[0]+v.x/2,a[1]+v.y/2,a[2]+v.z/2,w,v.length(),h);
     m.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),v.normalize());
+  }
+  // Tapered shin and thigh shells are aligned to the actual paired joints.
+  function gaiter(parent:T.Group,a:number[],b:number[],w:number,d:number,tag:string){
+    const v=new T.Vector3(b[0]-a[0],b[1]-a[1],b[2]-a[2])
+    const cross=[[-.38,-.43],[-.49,-.27],[-.49,.29],[-.31,.49],[.34,.49],[.5,.23],[.5,-.26],[.36,-.43]]
+    const vertices:number[]=[],indices:number[]=[]
+    for(const [i,[y,k,offset]] of [[-.5,.7,0],[-.32,1.07,.025],[.24,.94,0],[.5,.54,-.075]].entries()){
+      for(const [x,z] of cross)vertices.push(x*k+offset,y,z*k)
+      if(i)for(let j=0;j<8;j++){
+        const u=i*8+j,t=i*8+(j+1)%8
+        indices.push(u-8,t-8,t,u-8,t,u)
+      }
+    }
+    for(let i=1;i<7;i++)indices.push(0,i+1,i,24,24+i,25+i)
+    const geo=new T.BufferGeometry()
+    geo.setAttribute('position',new T.Float32BufferAttribute(vertices,3))
+    geo.setIndex(indices)
+    const g=geo.toNonIndexed();g.computeVertexNormals()
+    const m=part(parent,g,tag,(a[0]+b[0])*.5,(a[1]+b[1])*.5,(a[2]+b[2])*.5,w,v.length(),d)
+    m.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),v.normalize())
+    if(far)return
+    // Form short recessed channels in the tapered flats. Their depth follows
+    // the shin taper so that the lip remains proud at both ends of the casting.
+    const inset=(axis:number,side:number,tag:string,depth:number,lo:number,hi:number,width:number)=>{
+      const p:number[]=[],ix:number[]=[]
+      const wall=axis===0?(side>0?.5:.49):(side>0?.49:.43)
+      for(const [j,[u,k]] of [[lo,.54],[lo+.052,1],[hi-.064,.74],[hi,.4]].entries()){
+        const t=(u+.32)/.56,r=1.07-.13*t
+        for(const [w,z] of [[-1,-.051],[1,-.051],[1,depth],[-1,depth]]){
+          const f=(wall*r+z)*side
+          const x=.025*(1-t)+(axis===0?f:w*width*k)
+          p.push(x,u,axis===0?w*width*k:f)
+        }
+        if(j)for(let k=0;k<4;k++){
+          const a=j*4+k,b=j*4+(k+1)%4
+          ix.push(a-4,b-4,b,a-4,b,a)
+        }
+      }
+      ix.push(0,2,1,0,3,2,12,13,14,12,14,15)
+      const plate=new T.BufferGeometry()
+      plate.setAttribute('position',new T.Float32BufferAttribute(p,3))
+      plate.setIndex((axis===0?side:-side)>0?ix:ix.reverse())
+      const flat=plate.toNonIndexed();flat.computeVertexNormals()
+      const panel=part(parent,flat,tag,m.position.x,m.position.y,m.position.z,w,v.length(),d)
+      panel.quaternion.copy(m.quaternion)
+    }
+    for(const side of [-1,1])for(const axis of [0,2]){
+      inset(axis,side,'recess',.019,-.249,.216,.188)
+      inset(axis,side,'steel',.029,-.207,.177,.134)
+      inset(axis,side,'trim',.036,-.174,.074,.047)
+    }
   }
   const wheeled=drive==='wheels';
   const ground=!['rotor','jet','hover','legs','spider'].includes(drive);
@@ -47,20 +99,14 @@ export function runningGear(drive: string, seed: number, far: boolean, variant =
     tub.setIndex(indices);
     const facets=tub.toNonIndexed();
     facets.computeVertexNormals();
-    part(root,facets,'steel',0,0,0,1,1,1);
-    part(root,cube,'recess',0,-.087,0,.688,.019,.38);
+    const open=carriage(variant,drive).length>1||wheeled||drive==='halftrack'
+    const l=open?.66:variant==='riot'?.81:.92, w=open?.592:.837
+    part(root,facets,'steel',0,0,0,l,1,w)
+    part(root,cube,'recess',0,-.087,0,.688*l,.019,.38*w)
     for(const sign of [-1,1]){
-      part(root,cube,'recess',0,-.004,sign*.294,.814,.108,.072);
-      part(root,cube,'steel',0,.033,sign*.323,.858,.043,.08);
-      const guard=part(root,cube,'armor',sign*.415,-.046,0,.101,.024,.411);
-      guard.rotation.z=sign*.525;
-      if(!far){
-        part(root,cube,'rubber',sign*.461,.003,0,.015,.039,.378);
-        for(const side of [-1,1]){
-          part(root,cube,'steel',sign*.462,.003,side*.173,.026,.046,.066);
-          part(root,cube,'trim',sign*.476,.003,side*.173,.005,.012,.042);
-        }
-      }
+      part(root,cube,'recess',0,-.004,sign*.264*w,.814*l,.108,.072)
+      part(root,cube,'steel',0,.033,sign*.296*w,.858*l,.043,.08)
+      part(root,cube,'armor',sign*.415*l,-.046,0,.101*l,.024,.411*w).rotation.z=sign*.525
     }
   }
   // A hollow rounded shoulder leaves a recessed wheel centre and a visible bead.
@@ -69,7 +115,7 @@ export function runningGear(drive: string, seed: number, far: boolean, variant =
       [.098,.036],[.095,.051],[.081,.062],[.063,.062],[.063,-.062]];
     return new T.LatheGeometry(profile.map(([r,h])=>new T.Vector2(r,h)),24).rotateX(Math.PI/2);
   }
-  const tire=wheeled&&!far?tireProfile():null;
+  const tire=(wheeled||drive==="halftrack")&&!far?tireProfile():null;
   function roadWheel(x:number,y:number,s:number){
     const z=s*.419;
     // Lower wishbone, upper link and a telescopic shock behind the knuckle.
@@ -141,6 +187,27 @@ export function runningGear(drive: string, seed: number, far: boolean, variant =
       part(rotor,cyl,'steel',0,0,0,.044,.033,.044)
       part(rotor,cyl,'team',0,.022,0,.026,.018,.026)
       const span=variant==='heavyheli'?1.31:variant==='gunship'?1.23:1.16
+      if(variant==='gunship'||variant==='bomberhull'){
+        // The duct remains fixed. Only the inner blade carrier follows the rotor rig.
+        const radius=.269*span+.018
+        const section=[[radius,-.028],[radius+.021,-.025],[radius+.032,.009],
+          [radius+.027,.023],[radius+.011,.029],[radius,.021],[radius,-.028]]
+        const duct=new T.LatheGeometry(section.map(([r,h])=>new T.Vector2(r,h)),far?16:44)
+        part(root,duct,'armor',x,.303,z,1,1,1)
+        if(!far) {
+          for(let i=0;i<5;i++){
+            const a=i*Math.PI*2/5
+            const ux=Math.cos(a),uz=Math.sin(a)
+            link(root,[x+.054*ux,.195,z+.054*uz],[x+(radius+.011)*ux,.284,z+(radius+.011)*uz],.018,.014,'steel')
+          }
+          for(const dir of [-1,1]){
+            const edge=new T.LatheGeometry([[radius+.01,.024],[radius+.03,.025],[radius+.035,.008],[radius+.031,-.017],[radius+.017,-.024]].map(([r,h])=>new T.Vector2(r,h)),6,dir*1.57-.21,.42)
+            part(root,edge,'team',x,.303,z,1,1,1)
+          }
+        }else{
+          for(const dir of [-1,1])link(root,[x,.194,z],[x+radius*dir,.284,z],.027,.027,'steel')
+        }
+      }
       const count=3+Math.abs(seed%2)
       for(let i=0;i<count;i++) {
         const blade=new T.Group()
@@ -162,11 +229,12 @@ export function runningGear(drive: string, seed: number, far: boolean, variant =
       const jet=drive==='jet'
       for(const x of jet?[-.27]:[-.251,.251]) {
         const engine=new T.Group()
-        const z=s*(jet?.307:.353)
-        engine.position.set(x,jet?.06:.014,z)
+        const z=s*(jet?.307:variant==="saucer"?.246:.353)
+        engine.position.set(x,jet?.06:-.018,z)
         engine.rotation.z=jet?Math.PI/2:Math.PI
         root.add(engine)
         if(jet) link(root,[x,.116,s*.154],[x,.083,z],.176,.111,'steel')
+        else link(root,[x*.49,.063,s*.096],[x,.026,z],.102,.066,'steel')
         for(const [y,r,h,tag] of [[-.014,.091,.197,'armor'],[.061,.096,.025,'team'],[.094,.092,.03,'steel'],[.117,.084,.018,'recess'],[.13,.073,.014,'heat'],[.138,.049,.008,'recess']] as const)
           part(engine,cyl,tag,0,y,0,r,h,r)
         if(far)continue
@@ -190,7 +258,7 @@ export function runningGear(drive: string, seed: number, far: boolean, variant =
     if(drive==='spider'){
       const count=variant==='centipede'?5:heavy||variant==='arachnid'?4:3;
       const w=heavy?.107:light?.079:.094;
-      const reach=variant==='crab'?.51:heavy?.478:.437;
+      const reach=variant==='crab'?.549:variant==='scorpion'?.508:heavy?.479:.414;
       // A fixed socket links the inboard frame to each swivelling hip.
       part(root,cube,'recess',0,.023,s*.287,.794,.099,.167);
       for(const x of [-.289,.289])part(root,cube,'steel',x,.026,s*.113,.124,.092,.27);
@@ -202,7 +270,7 @@ export function runningGear(drive: string, seed: number, far: boolean, variant =
         p.rotation.y=s*t*(count===5?.95:variant==='crab'?1.06:1.36);
         root.add(p);
         const hip=[0,.033,0];
-        const knee=[t*.084,(light?.153:.185)+.025*Math.abs(t),s*reach*.575];
+        const knee=[t*.084,(variant==='arachne'?.269:variant==='crab'?.095:variant==='broodmother'?.225:.168)+.05*Math.abs(t),s*reach*(variant==='crab'?.755:variant==='arachnid'?.469:.59)];
         const foot=[t*.049,heavy?-.247:-.223,s*reach];
         const inset=(a:number[],b:number[],f:number,dx=0,dy=0,dz=0)=>
           a.map((v,j)=>v+(b[j]-v)*f+(j===0?dx:j===1?dy:s*dz));
@@ -211,10 +279,10 @@ export function runningGear(drive: string, seed: number, far: boolean, variant =
         part(p,cyl,'steel',0,.035,0,w*.83,w*1.46,w*.83);
         part(p,cyl,'armor',0,.035+w*.65,0,w*.72,w*.27,w*.72);
         link(p,hip,knee,w*.88,w*.8,'recess');
-        link(p,upper(.13,.014),upper(.79,.014),w*1.28,w*.85,'armor');
+        gaiter(p,upper(.09,.023),upper(.94,.023),w*(heavy?1.96:1.53),w*1.109,'armor');
         link(p,upper(.27,.016),upper(.41,.016),w*1.3,w*.88,'team');
         link(p,knee,foot,w*.73,w*.67,'steel');
-        link(p,lower(.06,w*.09),lower(.52,w*.09),w*1.02,w*.86,'armor');
+        gaiter(p,lower(.016,w*.109),lower(.69,w*.109),w*(heavy?1.69:1.26),w*1.244,'armor');
         link(p,lower(.46,w*.19),lower(.81,w*.19),w*.77,w*.42,'armor');
         // Horizontal hinge shafts are perpendicular to the plane of each leg.
         for(const [j,v] of [knee,foot].entries()){
@@ -235,7 +303,7 @@ export function runningGear(drive: string, seed: number, far: boolean, variant =
           part(p,cube,'armor',x+w*.423*sign,y-w*.201,z+s*w*.62,w*.709,w*.35,w*1.16).rotation.x=s*.24;
         }
         part(p,cyl,'steel',0,.035+w*.812,0,w*.43,w*.078,w*.43);
-        link(p,lower(.25,w*.105),lower(.31,w*.105),w*1.04,w*.885,'team');
+        link(p,lower(.21,w*.105),lower(.29,w*.105),w*(heavy?1.736:1.316),w*1.27,'team');
       }
       continue;
     }
@@ -256,13 +324,13 @@ export function runningGear(drive: string, seed: number, far: boolean, variant =
       part(p,cube,'armor',0,.018,s*w*.38,w*1.44,w*1.09,w*.84).rotation.z=-.18;
       if(heavy){
         part(p,cube,'steel',knee[0]+w*.457,knee[1],knee[2],w*.56,w*1.19,w*1.18).rotation.z=.19;
-        part(p,cube,'armor',knee[0]+w*.67,knee[1]+w*.107,knee[2],w*.34,w*.83,w*1.26).rotation.z=.19;
+        gaiter(p,[knee[0]+w*.61,knee[1]+w*.604,knee[2]],[knee[0]+w*.726,knee[1]-w*.456,knee[2]],w*.47,w*1.36,'armor')
         if(titan)part(p,cube,'team',knee[0]+w*.853,knee[1]+w*.084,knee[2],w*.045,w*.183,w*1.27).rotation.z=.19;
       }
       link(p,hip,knee,w*.74,w*.76,'steel');
       link(p,knee,foot,w*.78,w*.72,'recess');
       const upper=(f:number,front:number,z=0)=>hip.map((a,k)=>a+(knee[k]-a)*f+(k===0?front:k===2?z:0))
-      link(p,upper(.06,w*.11),upper(.77,w*.11),w*.91,w*.99,'armor')
+      gaiter(p,upper(.02,w*.11),upper(.84,w*.11),w*1.021,w*1.161,'armor')
       link(p,upper(.36,w*.12),upper(.49,w*.12),w*.935,w*1.01,'team')
       if(!far) {
         link(p,upper(.22,-w*.35),upper(.82,-w*.43),w*.24,w*.69,'recess')
@@ -288,7 +356,7 @@ export function runningGear(drive: string, seed: number, far: boolean, variant =
       }
       const between=(f:number,front:number,z=0)=>foot.map((a,k)=>a+(knee[k]-a)*f+(k===0?front:k===2?z:0));
       link(p,between(.27,w*.37),between(.91,w*.46),w*.45,w*.94,'armor');
-      link(p,between(.56,w*.18),between(.94,w*.23),w*.82,w*1.03,'armor')
+      gaiter(p,between(.94,w*.25),between(.19,w*.21),w*.963,w*1.124,'armor')
       if(far)continue;
       link(p,between(.17,w*.3),between(.33,w*.45),w*.3,w*.77,'steel');
       link(p,between(.67,w*.61),between(.83,w*.64),w*.13,w*.83,'team');
@@ -299,55 +367,63 @@ export function runningGear(drive: string, seed: number, far: boolean, variant =
       }
       continue;
     }
-    const n=(wheeled?3:5)+Math.abs(seed%2);
-    if(wheeled){
-      for(let i=0;i<n;i++)roadWheel((i/(n-1)-.5)*.743,-.077,s);
-      continue;
+    if(wheeled||drive==='halftrack'){
+      const stops=wheelStops[variant]??(drive==='halftrack'?wheelStops.aegis:wheelStops.scout)
+      for(const x of stops) roadWheel(x,-.077,s)
+      if(wheeled)continue
     }
-    const r=.061,z=s*.416,y=-.093;
-    for(let i=0;i<n;i++){
-      const x=(i/(n-1)-.5)*.634;
-      pin(root,x,y,s*.322,.026,.142,'steel');
-      link(root,[x-.042,.014,s*.311],[x,y,s*.364],.043,.053,'steel');
-      pin(root,x,y,z,r,.134,'rubber');
-      pin(root,x,y,z+s*.067,r*.74,.014,'steel');
-      if(far)continue;
-      pin(root,x,y,z+s*.078,r*.57,.012,'recess');
-      pin(root,x,y,z+s*.087,r*.32,.017,'trim');
-      for(let j=0;j<6;j++){
-        const a=j*Math.PI/3;
-        part(root,cube,'armor',x+.029*Math.cos(a),y+.029*Math.sin(a),z+s*.085,.017,.008,.006).rotation.z=a;
+    for(const [aft,bow,span,width] of carriage(variant,drive)){
+      const len=bow-aft,mid=(aft+bow)/2,z=s*span
+      const inset=Math.min(.069,len*.167),r=Math.min(.06,len*.143)
+      const n=Math.max(1,Math.round((len-2*inset-.065)/.143))
+      // Half shafts and dampers spring each truck separately off the keel.
+      part(root,cube,'recess',mid,-.017,z,len-.08,.109,width*1.32)
+      part(root,cube,'steel',mid,.038,z,len-.044,.027,width*1.71)
+      pin(root,mid,.003,s*(span+.126)*.5,.053,span-.089,'steel')
+      for(const dir of [-1,1]){
+        const x=mid+dir*len*.237
+        link(root,[mid,-.021,s*.168],[x,.021,z],.046,.056,'armor')
+        if(!far)link(root,[mid,.036,s*.172],[x,.052,z],.012,.012,'trim',true)
+      }
+      for(let i=0;i<n;i++){
+        const x=mid+((i+.5)/n-.5)*(len-inset*2-.019), y=-.153+r
+        pin(root,x,y,z,r,width*1.36,'rubber')
+        pin(root,x,y,z+s*width*.698,r*.8,.015,'armor')
+        if(far)continue
+        link(root,[x-.029,.008,z-s*width*.68],[x,y,z-s*width*.61],.034,.041,'steel')
+        pin(root,x,y,z+s*(width*.698+.013),r*.61,.012,'recess')
+        pin(root,x,y,z+s*(width*.698+.022),r*.315,.014,'trim')
+        for(let j=0;j<6;j++){
+          const a=j*Math.PI/3
+          part(root,cube,'steel',x+.48*r*Math.cos(a),y+.48*r*Math.sin(a),z+s*(width*.698+.02),.017,.007,.009).rotation.z=a
+        }
+      }
+      for(const end of [-1,1]){
+        const x=mid+(len*.5-inset)*end,h=-.038,rad=inset*.8
+        pin(root,x,h,z,rad,width*1.44,'steel')
+        if(far)continue
+        pin(root,x,h,z+s*width*.725,rad*.79,.014,'recess')
+        pin(root,x,h,z+s*(width*.725+.013),rad*.37,.019,'trim')
+        for(let i=0;i<9;i++){
+          const a=i*Math.PI*2/9,u=Math.cos(a),v=Math.sin(a)
+          part(root,cube,'steel',x+u*rad,h+v*rad,z,.015,.017,width*1.49).rotation.z=a
+          part(root,cube,'armor',x+u*rad*.55,h+v*rad*.55,z+s*(width*.725+.009),rad*.59,.009,.009).rotation.z=a
+        }
+      }
+      const edge=[[aft,-.036],[aft+inset,-.143],[aft+inset*1.47,-.164],[bow-inset*1.47,-.164],[bow-inset,-.143],[bow,-.036],[bow-.024,.024],[aft+.024,.024]]
+      for(let i=0;i<edge.length;i++){
+        const [x0,y0]=edge[i], [x1,y1]=edge[(i+1)%edge.length]
+        const dx=x1-x0,dy=y1-y0,d=Math.hypot(dx,dy),a=Math.atan2(dy,dx)
+        part(root,cube,'rubber',x0+dx/2,y0+dy/2,z,d+.005,.022,width*1.77).rotation.z=a
+        if(far)continue
+        const steps=Math.max(1,Math.round(d/.047))
+        for(let j=0;j<steps;j++){
+          const f=(j+.5)/steps
+          part(root,cube,'steel',x0+f*dx,y0+f*dy,z,d/steps*.78,.029,width*1.89).rotation.z=a
+          part(root,cube,'trim',x0+f*dx,y0+f*dy,z+s*width*.953,.011,.011,.005).rotation.z=a
+        }
       }
     }
-    for(const end of [-1,1]) {
-      const x=.426*end,h=-.037
-      pin(root,x,h,z,.055,.14,'steel')
-      pin(root,x,h,z+s*.07,.044,.014,'recess')
-      pin(root,x,h,z+s*.082,.019,.019,'trim')
-      if(!far)for(let i=0;i<10;i++) {
-        const a=i*Math.PI*.2,u=Math.cos(a),v=Math.sin(a)
-        part(root,cube,'steel',x+u*.055,h+v*.055,z,.016,.019,.144).rotation.z=a
-        part(root,cube,'armor',x+u*.03,h+v*.03,z+s*.078,.03,.01,.009).rotation.z=a
-      }
-    }
-    // Continuous belts with raised idlers, pitched shoes and linked hinge pins.
-    const outline=[[-.49,-.03],[-.418,-.148],[-.369,-.164],[.373,-.164],[.424,-.145],[.493,-.031],[.465,.027],[-.461,.027]];
-    for(let i=0;i<outline.length;i++){
-      const [x0,y0]=outline[i], [x1,y1]=outline[(i+1)%outline.length];
-      const dx=x1-x0,dy=y1-y0, len=Math.hypot(dx,dy),a=Math.atan2(dy,dx);
-      part(root,cube,'rubber',x0+dx/2,y0+dy/2,z,len+.006,.022,.16).rotation.z=a;
-      if(far)continue;
-      const steps=Math.ceil(len/.044);
-      for(let j=0;j<steps;j++){
-        const f=(j+.5)/steps;
-        part(root,cube,'steel',x0+f*dx,y0+f*dy,z,len/steps*.78,.029,.173).rotation.z=a;
-        part(root,cube,'trim',x0+f*dx,y0+f*dy,z+s*.087,.012,.011,.005).rotation.z=a;
-      }
-    }
-    part(root,cube,'recess',0,-.03,z,.83,.083,.117)
-    part(root,cube,'steel',0,.045,z,.81,.022,.169)
-    for(const end of [-1,1])
-      part(root,cube,'armor',end*.438,.047,z,.085,.024,.175).rotation.z=-end*.19
   }
   return root;
 }

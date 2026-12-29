@@ -1,11 +1,12 @@
+import { platform } from './platforms.ts'
 import * as THREE from 'three'
 
-type Surface = 'armor' | 'steel' | 'recess' | 'trim' | 'team' | 'glass' | 'light' | 'heat' | 'rubber'
-type Point = [number, number, number]
+export type Surface = 'armor' | 'steel' | 'recess' | 'trim' | 'team' | 'glass' | 'light' | 'heat' | 'rubber'
+export type Point = [number, number, number]
 // Each station is a transverse frame, ordered stern to bow.
-type Frame = [x:number, bottom:number, top:number, radius:number, center?:number]
+export type Frame = [x:number, bottom:number, top:number, radius:number, center?:number]
 
-export function buildHull(kind:string, seed:number, far:boolean, system:string='', variant:string='', services='', weapons=0): THREE.Group {
+export function buildHull(kind:string, seed:number, far:boolean, system:string='', variant:string='', services='', weapons=0, drive=''): THREE.Group {
   const group = new THREE.Group()
   const buckets = new Map<Surface, number[]>()
   let state = seed | 0
@@ -15,8 +16,7 @@ export function buildHull(kind:string, seed:number, far:boolean, system:string='
     v ^= v + Math.imul(v ^ v >>> 7, 61 | v)
     return ((v ^ v >>> 14) >>> 0) / 4294967296
   }
-  const style = Math.floor(rand()*4)
-  const breadth = rand(), rake = rand(), trim = rand()
+  const breadth = rand()
   function buffer(tag:Surface) {
     let b = buckets.get(tag)
     if (!b) buckets.set(tag, b = [])
@@ -104,33 +104,20 @@ export function buildHull(kind:string, seed:number, far:boolean, system:string='
   }
   const flight=kind==='aircraft'||kind==='bomber'
   const large=['heavy','siege','fortress','carrier','bomber'].includes(kind)
-  const tracked=kind==='heavy'||kind==='assault'
-  const walker=kind==='walker', scout=kind==='scout'
+  const walker=kind==='walker'
   const launcher=/rocket|missile|sam|pod|bomb|rack|mlrs|swarm/.test(system)
   const electric=/plasma|ion|beam|rail|laser|gauss|tesla|energy/.test(system)
-  const half=(walker?.228:flight||scout?.161:large?.269:.214)+breadth*.045
-  const nose=walker?.26:flight?.49:.428+.058*rake
-  const back=walker?-.228:kind==='carrier'?-.48:-.436
-  const tip=half*(flight?.21+.18*trim:tracked?.89:style===0?.91:style===1?.39:.56+.24*trim)
-  const lip=tracked?.074+.034*trim:kind==='carrier'?.184:kind==='siege'?.105:kind==='hover'?.071:.107+.042*trim
-  const shoulder=.18+rake*.046
-  const aft=large?.228:.181
-  const W=half
-  const bodies:Record<string,Frame[]> = {
-    walker:[[-.22,.072,.201,.128],[-.159,.012,.263,.19],[.043,0,.263,W],[.172,.039,.219,.209],[.21,.097,.181,.115]],
-    fortress:[[back,.028,.219,.27],[-.26,.014,.242,W],[.194,.016,.243,W],[.312,.027,.181,.287],[.486,.057,.148,.252]],
-    heavy:[[back,.046,.214,W],[-.237,.019,.211,.341],[.131,.011,.235,.337],[nose,.035,lip,.289]],
-    assault:[[back,.058,.159,.212],[-.201,.018,.225,.263],[.114,.019,.224,.305],[nose,.045,lip,.228]],
-    carrier:[[back,.026,.25,.298],[.147,.034,.25,.286],[.326,.042,.247,.239],[nose,.081,lip,.206]],
-    siege:[[back,.019,.211,.263],[-.218,.034,.231,.279],[.188,.053,.223,W],[.288,.055,.153,.206],[nose,.072,lip,tip]],
-    scout:[[back,.057,.104,.11],[-.211,.029,.199,.162],[.124,.019,.237,W],[.315,.04,.209,.103],[nose,.071,lip,.052]],
-    hover:[[back,.073,.143,.125],[-.166,.04,.23,.272],[.053,.038,.234,.237],[.327,.03,.123,.18],[nose,.037,lip,.139]],
-    aircraft:[[back,.073,.154,.081],[-.138,.047,.245,W],[.098,.029,.228,.128],[.327,.058,.188,.082],[nose,.097,.126,.019]],
-    bomber:[[back,.069,.169,.18],[-.21,.026,.221,W],[.184,.024,.219,.197],[.356,.058,.199,.152],[nose,.092,.139,.097]],
+  const W=(walker?.228:large?.269:.161)+breadth*.045
+  const back=-.436,nose=.49
+  const body:Frame[]=walker?[[-.22,.072,.201,.128],[-.159,.012,.263,.19],[.043,0,.263,W],[.172,.039,.219,.209],[.21,.097,.181,.115]]:
+    large?[[back,.069,.169,.18],[-.21,.026,.221,W],[.184,.024,.219,.197],[.356,.058,.199,.152],[nose,.092,.139,.097]]:
+    [[back,.073,.154,.081],[-.138,.047,.245,W],[.098,.029,.228,.128],[.327,.058,.188,.082],[nose,.097,.126,.019]]
+  if(!walker&&!flight){
+    platform(variant,drive,far,{loft,shell,disc,block,grille,jet})
+  }else{
+    loft('steel',[[walker?-.22:back,.055,.114,W*.59],[-.183,0,.136,W*.93],[.14,0,.108,W*.92],[walker?.207:nose-.022,.043,walker?.137:.108,walker?.095:large?.091:.019]])
+    loft('armor',body,1,walker?.37:.25)
   }
-  const body=bodies[kind]||bodies.assault
-  loft('steel',[[back,.055,.114,half*.59],[-.183,0,.136,half*.93],[.14,0,.108,half*.92],[walker?.207:nose-.022,.043,walker?.137:lip-.004,tip*.93]])
-  loft('armor',body,1,walker?.37:.25)
   if(flight) {
     // A continuous spar runs under the wing skin out to each pair of stores.
     for(let pair=0;pair<Math.floor(weapons/2);pair++)for(const side of [-1,1]){
@@ -198,76 +185,11 @@ export function buildHull(kind:string, seed:number, far:boolean, system:string='
       }
     }
   }
-  if(!walker&&!flight&&!scout) {
-    const deck=kind==='carrier'?.256:tracked&&kind==='assault'?.209:.246
-    loft('armor',[[back+.018,.119,deck-.028,.162],[-.38,.119,deck,.176],[-.201,.13,deck,.165]])
-    for(const s of [-1,1]) {
-      if(!far) grille(-.297,deck,.083,.144,.123,s)
-      if(kind!=='carrier') jet(back-.021,.131,half*.49,.038,s)
-    }
-  }
-  if (scout||kind==='carrier') {
-    const z=kind==='carrier'?.091:scout?.042:0
-    const w=kind==='carrier'?.111:.071
-    const end=kind==='carrier'?.383:.374+.051*trim
-    const h=kind==='carrier'?.247:.206
-    loft('steel',[[.154,.145,.228,w,z],[.23,.14,.265,w*1.06,z],[end,.126,h,w*.64,z]])
-    loft('glass',[[.175,.211,.238,w*.78,z],[.241,.191,.275,w*.94,z],[end-.012,.143,h+.014,w*.53,z]],1,.39)
-    if (!far) {
-      loft('armor',[[.17,.22,.244,w,z],[.229,.21,.275,w*.97,z],[.26,.241,.274,w*.78,z]])
-      loft('trim',[[.235,.251,.277,.004,z],[end-.009,h-.018,h+.016,.004,z]],1,0)
-    }
-  } else if(tracked||kind==='fortress'||kind==='siege') {
-    // Offset driver's periscope and flush escape hatch.
-    const z=style%2?.126:-.126
-    loft('armor',[[.163,.138,.226,.078,z],[.219,.134,.236,.073,z],[.293,.11,.174,.061,z]])
-    block('recess',.229,.212,z,.043,.026,.102,1,.28)
-    block('glass',.252,.216,z,.004,.014,.084)
-    block('steel',.229,.237,z,.06,.006,.116)
-    if(!far) for(let j=0;j<3;j++) block('trim',.252,.214,z+(j-1)*.041,.006,.018,.004)
-  }
-  if (!walker&&!tracked) {
-    const [x,b,t,r]=body[body.length-1]
-    for(const s of [-1,1]) {
-      block('steel',x,(b+t)/2-.011,r*.58,.011,.022,r*.39,s,.31)
-      block('light',x+.006,(b+t)/2-.004,r*.58,.003,.008,r*.26,s)
-    }
-  }
-  // A segmented shoulder has a continuous load-bearing spar below the tiles.
-  function shoulderPod(a:number,b:number,z:number,w:number,y:number,t:number,s:number,count:number) {
-    const l=b-a
-    if(far) count=Math.min(2,count)
-    loft('recess',[[a,y+.03,t-.036,w*.8,z],[a+l*.14,y,t-.022,w*.94,z],[b-l*.13,y,t-.022,w*.94,z],[b-.008,y+.027,t-.05,w*.46,z]],s)
-    for (let j=0;j<count;j++) {
-      const p=a+l*j/count+.003, q=a+l*(j+1)/count-.003
-      const first=j===0, last=j===count-1
-      const top=t-(last?.009:0), end=last?w*(.48+trim*.25):w*.94
-      const cut=Math.min(.024,(q-p)*.17)
-      loft((style===3&&j===1)||(!large&&first&&count>1)?'team':'armor',[
-        [p,y+.023,top-(first?.037:.01),w*(first?.72:.94),z],
-        [p+cut,y+.012,top,w,z],
-        [q-(last?cut*2:cut),y+.012,top,w,z],
-        [q,y+.027,top-(last?.043:.01),end,z]],s)
-      if (first&&large&&a<-.28) loft('team',[[p-.001,top-.051,top-.036,w*.26,z+w*.26],
-        [p+cut,top-.01,top+.003,w*.26,z+w*.26],[p+cut+.061,top-.011,top+.003,w*.24,z+w*.26]],s,0)
-      if (first&&!far) grille(p+cut+(q-p)*.23,top,z,(q-p)*.37,w*.87,s)
-      if (last) block('light',q+.002,y+.041,z,.006,.011,end*.86,s)
-      if (far) continue
-      const u=(p+q)/2
-      block('steel',u,y+.047,z+w-.002,(q-p)*.51,.027,.009,s)
-      for (const k of [-1,1]) {
-        block('trim',u+k*(q-p)*.19,y+.052,z+w+.003,.01,.016,.006,s)
-        disc('steel',q-cut*(last?2.3:1.3),top-.002,z+k*w*.43,.005,.005,6,s)
-      }
-      if (!first&&j%2===1) {
-        block('steel',u-.008,top-.003,z,(q-p)*.46,.008,w*.93,s,.23)
-        disc('trim',u-.008,top+.004,z,.013,.004,8,s)
-      }
-      if (last) loft('team',[[q-cut*2,top-.008,top+.002,w*.23,z],[q,top-.052,top-.041,w*.15,z]],s,0)
-    }
-  }
   for (const s of [-1,1]) {
     if (flight) {
+      const [x,b,t,r]=body[body.length-1]
+      block('steel',x,(b+t)/2-.011,r*.58,.011,.022,r*.39,s,.31)
+      block('light',x+.006,(b+t)/2-.004,r*.58,.003,.008,r*.26,s)
       // Spanwise sections describe the trailing and leading edges independently.
       // Additional stations introduce a cranked leading edge or a notched flap.
       type Rib = [span:number, trailing:number, leading:number, y:number, thickness:number]
@@ -364,152 +286,81 @@ export function buildHull(kind:string, seed:number, far:boolean, system:string='
       }
       continue
     }
-    // Transverse frame tying the shoulder stations to the central cell.
-    if (!walker&&!tracked) {
-      loft('steel',[[-.392,.095,.148,.114,.245],[-.21,.049,.179,.142,.245],[.196,.049,.179,.142,.245],[.349,.103,.143,.091,.245]],s)
-    }
-    switch (kind) {
-      case 'walker': {
-        // Compact pelvic block, breastplate, and overhanging pauldrons.
-        block('steel',0,0,.171,.217,.13,.197,s,.29)
-        loft('armor',[[-.191,.1,.208,.053,.289],[-.087,.073,.276,.108,.302],[.046,.049,.266,.115,.321],[.164,.083,.181,.085,.337]],s,.32)
-        loft('team',[[.047,.212,.269,.045,.321],[.163,.122,.185,.037,.337]],s)
-        loft('steel',[[.021,.041,.126,.063,.33],[.123,.004,.142,.091,.358],[.187,.016,.082,.047,.352]],s)
-        loft('armor',[[.051,.089,.238,.111,.203],[.163,.05,.237,.091,.191],[.232,.066,.179,.075,.147],[.278,.096,.124,.036,.118]],s,.34)
-        if (!far) {
-          for(let i=0;i<4;i++) block('recess',-.077+i*.027,.14,.407+i*.005,.012,.072,.018,s)
-          block('trim',.164,.113,.321,.007,.021,.079,s)
+    if(walker) {
+      // Paired clavicle bearings carry the shoulder shields independently of the turret.
+      const titan=variant==='titan',massive=titan||variant==='warlord'
+      const blade=variant==='mantis',scoped=variant==='hunter',wing=variant==='raider'
+      const z=titan?.437:massive?.391:blade?.369:.318
+      const r=titan?.15:massive?.134:wing?.092:.105
+      block('steel',0,0,.171,.217,.13,.197,s,.29)
+      loft('steel',[[-.146,.088,.133,.053,.213],[-.116,.017,.213,z/2,.082+z/2],[.057,.053,.227,z/2,.079+z/2],[.175,.052,.139,.099,.217]],s,.31)
+      const aft=wing?-.354:massive?-.283:-.189
+      const front=blade?.099:massive?.251:.17
+      loft('armor',[[aft,.109,.209,r*.45,z-.015],[-.104,.047,.261,r*.94,z],[.041,.027,.249,r,z+.007],[front,.062,.161,r*.627,z-.022]],s,.31)
+      loft('team',[[.043,.199,.25,r*.391,z],[front,.107,.164,r*.336,z-.022]],s,.34)
+      if(massive) {
+        // Counterweight cassettes and separate side rams on the assault walkers.
+        loft('armor',[[-.309,.015,.123,.061,.262],[-.209,.016,.248,.097,.273],[-.096,.056,.251,.083,.283],[.139,.078,.184,.046,.239]],s)
+        grille(-.153,.25,.274,.105,.093,s)
+        for(const sign of [-1,1]){
+          const a=z+sign*r*.61
+          disc('steel',-.13,.064,a,.034,.215,far?6:12,s,true)
+          disc('trim',.084,.064,a,.022,.105,far?6:12,s,true)
         }
-        if(s===1){
-          loft('steel',[[.143,.12,.232,.099],[.226,.119,.262,.102],[.289,.133,.204,.07]])
-          loft('glass',[[.211,.164,.249,.104],[.302,.158,.22,.073]],1,.32)
-          loft('armor',[[.16,.2,.245,.09],[.226,.218,.278,.111],[.308,.209,.234,.081]])
-          block('light',.303,.184,0,.006,.011,.114)
-          block('steel',.283,.137,0,.056,.029,.089,1,.28)
+        loft('armor',[[.093,-.04,.043,.074,z],[.158,-.087,.101,r*.95,z],[.226,-.114,.086,r*.88,z],[.283,-.119,.028,r*.534,z-.029]],s,.33)
+        block('recess',.271,-.095,z-.022,.032,.061,.107,s,.23)
+        if(titan) {
+          disc('steel',-.043,.223,z,.117,.045,far?10:24,s)
+          disc('recess',-.043,.267,z,.095,.009,far?10:24,s)
+          disc('armor',-.043,.274,z,.071,.011,far?10:24,s)
+          disc('team',-.043,.284,z,.047,.004,far?10:24,s)
+          if(!far)for(let i=0;i<12;i++){
+            const a=i*Math.PI/6
+            disc('trim',-.043+.083*Math.sin(a),.275,z+.083*Math.cos(a),.005,.006,6,s)
+          }
+        }else {
+          for(let i=0;i<3;i++){
+            const x=-.205+i*.082
+            loft('armor',[[x,.171,.244,.091,z],[x+.03,.188,.269,.123,z],[x+.078,.201,.251,.107,z]],s)
+          }
         }
-        break
+      }else if(blade){
+        // A rearward scabbard leaves the entire forward arc clear for melee.
+        loft('steel',[[-.216,-.018,.091,.051,.414],[-.043,.03,.153,.094,.419],[.108,.043,.129,.046,.398]],s)
+        loft('armor',[[-.357,.023,.077,.016,.457],[-.218,.023,.163,.078,.459],[-.095,.017,.184,.089,.442],[.089,.056,.106,.028,.423]],s)
+        loft('trim',[[-.353,.023,.079,.011,.457],[-.217,.126,.166,.02,.461],[-.095,.151,.187,.026,.442]],s)
+        if(!far)grille(-.149,.176,.432,.071,.047,s)
+      }else if(wing) {
+        jet(-.392,.151,z-.011,.056,s)
+        loft('armor',[[-.318,.12,.215,.027,.419],[-.191,.129,.241,.076,.367],[.081,.08,.172,.053,.322]],s)
+        if(!far)grille(-.115,.253,.316,.1,.065,s)
+      }else if(scoped&&s===1) {
+        loft('armor',[[-.199,.062,.142,.063,.369],[-.11,.052,.227,.102,.398],[.144,.06,.227,.078,.423],[.211,.095,.188,.054,.412]],s)
+        disc('recess',.202,.138,.409,.047,.037,16,s,true)
+        disc('glass',.238,.138,.409,.037,.007,16,s,true)
+        disc('light',.244,.138,.409,.016,.003,12,s,true)
+      }else {
+        loft('armor',[[-.195,.002,.143,.047,.31],[-.076,-.091,.209,.066,.403],[.125,-.122,.159,.071,.437],[.222,-.068,.093,.041,.391]],s)
+        if(!far)grille(-.043,.256,z,.089,.069,s)
       }
-      case 'assault':
-      case 'heavy': {
-        const H=kind==='heavy', roof=H?.206:.159, knee=H?.245:.087+.131*trim
-        if(variant==='riot'||variant==='juggernaut'||variant==='colossus'){
-          const reach=variant==='riot'?.548:.502
-          loft('steel',[[.21,.047,.131,.066,.424],[.362,-.027,.164,.104,.392],[reach,-.059,.093,.087,.334]],s)
-          loft('armor',[[.282,.07,.155,.086,.406],[.41,-.045,.159,.126,.379],[reach,-.067,.118,.103,.331],[reach+.031,-.048,.051,.075,.303]],s)
-          loft('team',[[.408,.125,.164,.036,.374],[reach,.083,.122,.037,.334],[reach+.032,.03,.055,.036,.303]],s)
-          block('recess',reach+.019,-.016,.309,.022,.047,.114,s,.24)
-          block('light',reach+.031,.001,.308,.008,.012,.084,s)
+      loft('armor',[[.051,.089,.238,.111,.203],[.163,.05,.237,.091,.191],[.232,.066,.179,.075,.147],[.278,.096,.124,.036,.118]],s,.34)
+      if(!far) {
+        block('recess',.205,.129,.187,.033,.024,.068,s,.26)
+        for(let j=0;j<3;j++) block('trim',.215,.132,.164+j*.021,.014,.018,.006,s)
+        for(let j=0;j<3;j++) {
+          const x=-.106+j*.04
+          block('steel',x,.094,z+r*.977,.027,.051,.021,s,.25)
         }
-        // A load-bearing crossmember spans the idlers below the glacis.
-        if(s===1) {
-          loft('steel',[[.083,-.036,.112,.294],[.294,-.063,.115,.309],[nose-.019,-.034,lip-.012,.278],[nose+.004,.012,lip-.011,.245]],1,.29)
-          loft('armor',[[.322,-.046,.105,.284],[nose-.022,-.019,lip+.007,.277],[nose+.006,.018,lip-.005,.239]],1,.35)
-          loft('steel',[[.193,.167,.222,.034],[.286,.116,.179,.048],[nose-.013,lip-.015,lip+.013,.059]],1,.28)
-        }
-        const start=H?.131:.114
-        const top=(x:number)=>(H?.235:.224)+(x-start)/(nose-start)*(lip-(H?.235:.224))
-        // Split applique plates follow the actual slope, preserving the driver's view.
-        const edge=nose-.026
-        const mid=.305+(edge-.305)*.46
-        const ranges=far?[[.295,edge]]:[[.291,mid-.003],[mid+.003,edge]]
-        for(const [a,b] of ranges) {
-          const plate=(x:number,h:number):Frame=>[x,top(x)-.017,top(x)+h,.107,.157+(nose-x)*.109]
-          loft('armor',[plate(a,.011),plate(a+.009,.025),plate(b-.011,.024),plate(b,.008)],s,.31)
-          if(!far) {
-            const x=a+.015
-            disc('steel',x,top(x)+.02,.102,.006,.009,6,s)
-            disc('steel',x,top(x)+.02,.243,.006,.009,6,s)
-          }
-        }
-        block('steel',nose+.002,.041,.181,.018,.043,.082,s,.28)
-        block('light',nose+.012,.045,.181,.003,.009,.053,s)
-        if(!far) {
-          for(const sign of [-1,1]) block('steel',nose-.012,.002,.092+sign*.014,.043,.028,.011,s,.22)
-          block('trim',nose+.009,.009,.092,.009,.012,.041,s)
-          loft('armor',[[.193,.124,.177,.031,.241],[.239,.126,top(.239)+.024,.034,.25],[.307,.109,top(.307)+.017,.027,.256]],s)
-        }
-        loft('steel',[[-.485,-.021,.067,.116,.361],[-.39,-.03,roof-.055,.122,.361],[.31,-.03,.082,.122,.361],[.485,-.017,.056,.112,.373]],s,.146)
-        // Return belt shield with sloped nose and outer vertical skirts.
-        loft('armor',[[-.481,-.016,roof-.071,.122,.37],[-.362,-.025,roof,.135,.354],[knee,-.025,roof,.135,.354],[.431,-.024,.093,.116,.373],[.489,-.011,.053,.099,.394]],s,.22)
-        const span=.794/(H?4:3)
-        for(let i=0;!far&&i<(H?4:3);i++) {
-          const a=-.395+i*span, b=a+span-.005
-          const h=(x:number)=>roof*.68-Math.max(0,x-knee)*.253
-          loft('armor',[[a,-.01,h(a)-.012,.026,.472],[a+.021,-.03,h(a),.026,.472],[b-.022,-.03,h(b),.026,.472],[b,-.011,h(b)-.014,.026,.472]],s,.16)
-          if(!far) {
-            block('steel',a+.061,h(a)-.024,.499,.063,.013,.002,s)
-            for(const x of [a+.033,b-.038]) block('trim',x,.004,.499,.009,.009,.002,s)
-          }
-        }
-        grille(-.289,roof,.35,.128,.148,s)
-        loft('team',[[-.482,roof-.086,roof-.069,.033,.414],[-.36,roof-.01,roof+.002,.035,.415],[-.205,roof-.01,roof+.002,.035,.415]],s,0)
-        loft('team',[[knee,roof-.009,roof+.002,.026,.35],[.431,.077,.095,.024,.373],[.488,.04,.055,.023,.394]],s,0)
-        block('steel',.488,.002,.394,.016,.035,.125,s,.29)
-        block('light',.497,.013,.394,.004,.013,.079,s)
-        if(!far) {
-          for(let i=0;i<(H?4:2);i++){
-            const x=-.189+i*.095
-            loft('armor',[[x,roof-.009,roof+.005,.061,.392],[x+.022,roof-.014,roof+.021,.084,.377],[x+.089,roof-.011,roof+.009,.079,.38]],s)
-            disc('steel',x+.028,roof+.017,.423,.006,.005,6,s)
-          }
-        }
-        break
       }
-      case 'hover':
-        for (const end of [-1,1]) {
-          const x=end*(.251+.031*trim), z=.353, r=.143
-          disc('rubber',x,.009,z,r,.058,far?8:24,s)
-          disc('armor',x,.064,z,r,.069,far?8:24,s)
-          disc('steel',x,.132,z,.119,.017,far?8:24,s)
-          disc('recess',x,.148,z,.1,.008,far?8:24,s)
-          disc('light',x,.155,z,.053,.004,far?8:24,s)
-          disc('steel',x,.158,z,.043,.009,far?8:24,s)
-          if (!far) for(let i=0;i<12;i++) {
-            const a=i*Math.PI/6, u=Math.cos(a), v=Math.sin(a)
-            const row=(rad:number):Point[]=>[[-.015,0],[.015,.005],[.015,.01],[-.015,.005]].map(([p,h])=>[x+rad*u-p*v,.155+h,z+rad*v+p*u])
-            shell('trim',[row(.101),row(.052)],s)
-          }
-        }
-        shoulderPod(-.318,.35,.255,.076,.135,.231,s,2)
-        break
-      case 'scout': {
-        // Each axle has its own folded fender. The inboard sill bridges the suspension.
-        const wheels=3+Math.abs(seed%2)
-        loft('steel',[[-.482,.031,.082,.092,.312],[-.389,.009,.145,.14,.285],[.28,.011,.144,.131,.296],[.478,.027,.081,.094,.316]],s)
-        loft('armor',[[-.477,.065,.126,.088,.291],[-.293,.077,.198,.129,.276],[.101,.069,.209,.119,.267],[.318,.051,.163,.097,.289],[.481,.059,.086,.076,.303]],s)
-        for(let i=0;i<wheels;i++) {
-          const x=(i/(wheels-1)-.5)*.77
-          const h=i===0?.173:i===wheels-1?.137:.153
-          const l=.113
-          loft('armor',[[x-l,.011,.067,.079,.406],[x-.074,.032,h-.021,.101,.396],[x-.031,.052,h,.114,.385],[x+.054,.045,h-.013,.107,.392],[x+l,.017,.073,.083,.409]],s,.34)
-          if(!far) {
-            loft('steel',[[x-l,.01,.037,.011,.48],[x-.072,.057,.089,.011,.488],[x-.029,.076,.107,.011,.489],[x+.049,.069,.096,.011,.489],[x+l,.015,.048,.011,.483]],s)
-            if(i===0) grille(x+.002,h-.007,.39,.049,.105,s)
-            if(i===wheels-1) {
-              loft('team',[[x-.031,h-.018,h+.002,.026,.381],[x+.054,h-.028,h-.011,.026,.392],[x+l,.05,.075,.025,.411]],s,0)
-              block('light',x+l,.034,.404,.003,.011,.094,s)
-            }
-          }
-        }
-        break
+      if(s===1){
+        const jaw=massive?.097:.071
+        loft('steel',[[.143,.12,.232,.099],[.226,.119,.262,.102],[.289,.133,.204,jaw]])
+        loft('glass',[[.211,.164,.249,.104],[.302,.158,.22,jaw]],1,.32)
+        loft('armor',[[.16,.2,.245,.09],[.226,.218,.278,.111],[.308,.209,.234,jaw+.012]])
+        block('light',.303,.184,0,.006,.011,jaw*1.65)
+        block('steel',.283,.137,0,.056,.029,jaw*1.155,1,.28)
+        if(massive) block('armor',.308,.171,0,.011,.044,.013)
       }
-      case 'siege':
-        shoulderPod(-.47,-.062,.35,.139,.052,.264,s,2)
-        shoulderPod(.036,.494,.367,.121,.042,.198+.045*trim,s,style===0?1:2)
-        block('recess',-.014,.061,.372,.132,.091,.148,s,.25)
-        break
-      case 'fortress':
-        shoulderPod(-.485,.49,.366,.124,.019,.26,s,4+style%2)
-        shoulderPod(-.374,.266,.24,.065,.157,.268,s,3)
-        break
-      case 'carrier':
-        shoulderPod(-.491,.151,.366,.124,.03,.257,s,2+style%2)
-        shoulderPod(.154,.434,.332,.121,.066,.212,s,1)
-        block('steel',-.488,.067,.119,.019,.14,.221,s,.1)
-        if (!far) for(let i=0;i<5;i++) block('trim',-.498,.08+i*.024,.117,.004,.006,.192,s)
-        break
-      default:
-        shoulderPod(-.419,.366+.127*trim,.318,.105+.037*breadth,.06,.223,s,2+style%3)
     }
   }
   for (const [tag, positions] of buckets) {
