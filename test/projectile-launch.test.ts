@@ -280,3 +280,55 @@ test('the first track collision flashes on the victim’s leading edge', () => {
   }
   assert.fail('formation never made contact');
 });
+
+test('Leviathan shells fit their own moving liners while the base clears a firing saddle', async () => {
+  const { buildFoundryUnit, foundryScale } = await import('../src/client/proto3d/foundry/index.ts');
+  const { Mesh } = await import('three');
+  for (const far of [false, true]) {
+    const d = { id:'battery',name:'Battery',chassis:'leviathan',mobility:'megatracks',
+      mounts:['siege240','clusterhow',null,null] };
+    const model = buildFoundryUnit(d,0,far,()=>new Mesh());
+    for (const [i,moduleId] of ['siege240','clusterhow'].entries()) {
+      const { view,fire,rounds }=scene();
+      const rig=view.bu.get(1).rig;
+      rig.turrets=model.turrets;
+      rig.root.scale=new Vector3().setScalar(foundryScale(4));
+      const axis=new Vector3(.8,.6,0);
+      const lip=new Vector3(4,6,8);
+      rig.muzzleWorld=(_:number,v:Vector3)=>v.copy(lip);
+      rig.muzzleDir=(_:number,v:Vector3)=>v.copy(axis);
+      const bodies:number[][]=[];
+      view.fx.proj.shell=(shape:string,...args:number[])=>{
+        assert.equal(shape,'ogive');
+        bodies.push(args);
+      };
+      view.fx.proj.streak=()=>assert.fail('no streamer through the gun');
+      const p = { ...projectile(i===1?'arc':'shell',moduleId), mount:i };
+      const tube = model.turrets[i].boreDiameter;
+      assert.ok(tube && tube > 0);
+      const bore=tube*rig.root.scale.x;
+      fire(p);
+      lip.z += .012;
+      p.progress += .001;
+      view.time+=1/120;
+      fire(p);
+      assert.equal(bodies.length,2);
+      assert.equal(rounds.length,0);
+      const body=bodies[1];
+      const center=new Vector3().fromArray(body), heading=new Vector3().fromArray(body,3);
+      assert.ok(center.sub(lip).cross(axis).length()<1e-6);
+      assert.ok(heading.dot(axis)>.99999);
+      assert.ok(body[7] < bore*.87 && body[7] > bore*.7);
+      assert.ok(Math.abs(body[6]/body[7]-4.2)<1e-6);
+      p.progress=.45;
+      view.time+=.1;
+      fire(p);
+      assert.ok(rounds.length);
+      assert.equal(view.fx.proj.side,undefined);
+      p.progress=1; p.x=p.tx!; p.y=p.ty!;
+      view.time+=.5;
+      const end=fire(p);
+      assert.ok(Math.abs(end.px-10)<1e-6 && Math.abs(end.py-8)<1e-6);
+    }
+  }
+});

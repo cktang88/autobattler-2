@@ -507,6 +507,7 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
     const gun=buildGun(mod.id,seed,far,ch.id,paired&&!sister?-1:1,length/breadth);
     // The assembled length and diameter are independent. Read both
     // from the installed store so the in-flight model fits its tube.
+    if(gun.userData.boreDiameter)t.boreDiameter=gun.userData.boreDiameter*breadth;
     const casing=gun.userData.store;
     if(casing)t.store={length:casing.length*length,diameter:casing.diameter*breadth,exposed:casing.exposed};
     // The slipper midpoint sits under both fixed ejector heads. Keep

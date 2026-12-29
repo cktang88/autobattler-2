@@ -117,6 +117,11 @@ interface ProjRec {
   /** Simulator altitude at first sight and the bore axis for guided launch. */
   altitude: number;
   motor?: Booster;
+  /** Visible body in cells, taken from the gun at launch. A given
+   * module can sit in very different scaled saddles. */
+  diameter: number;
+  length: number;
+  fitted: boolean;
   /** A finite shell still riding its tube. Discard as soon as the base clears. */
   bore?: { mount:number; tube:number };
   airborneArc: boolean;
@@ -228,6 +233,13 @@ interface WStyle {
   def: ModuleDef | undefined;
   muzzle: MuzzleKind | null;
 }
+// Allow the driving band to clear the flats of the coarsest (hex)
+// liner. The unit is scaled once by its battlefield root, after assembly.
+function roundDiameter(rig: Rig | undefined, mount: number) {
+  const bore = rig?.turrets?.[mount]?.boreDiameter;
+  return bore && rig ? bore * rig.root.scale.x * .84 : 0;
+}
+
 function famOf(def: ModuleDef | undefined): Fam {
   if (!def) return 'other';
   if (def.pointDefense) return 'pd';
@@ -1319,13 +1331,14 @@ export class FieldView3D implements BattleView {
     for(const emit of this.afterPose) emit();
     this.afterPose.length=0;
     for (const {event:e, barrel, spin} of this.muzzleQueue) {
-      if (this.posedRig(e.unit)?.blocked(e.mount)) continue;
-      const m = this.posedRig(e.unit)?.muzzleWorld(e.mount, _v3, barrel);
+      const rig = this.posedRig(e.unit);
+      if (rig?.blocked(e.mount)) continue;
+      const m = rig?.muzzleWorld(e.mount, _v3, barrel);
       const st = styleOf(e.moduleId);
       if (!st.muzzle) continue;
       const ca = Math.cos(e.angle), sa = Math.sin(e.angle);
       const x = m?.x ?? e.x, y = m?.y ?? GUN_H, z = m?.z ?? e.y;
-      this.fx.muzzleFx(x, y, z, ca, sa, st.s * st.flash, st.muzzle, spin, this.posedRig(e.unit)?.muzzleDir(e.mount, _v3b, barrel) ?? undefined, st.def?.id === 'siege240' ? st.rw * 7 : 0);
+      this.fx.muzzleFx(x, y, z, ca, sa, st.s * st.flash, st.muzzle, spin, rig?.muzzleDir(e.mount, _v3b, barrel) ?? undefined, st.def?.id === 'siege240' ? (roundDiameter(rig,e.mount) || st.rw) * 7 : 0);
       // Blast washes across the ground even from an elevated barbette.
       // Attenuate with height so airborne cannons cannot kick up a full wake.
       const reach = st.s * st.plume;
@@ -1877,7 +1890,15 @@ export class FieldView3D implements BattleView {
             bz = { mx:sx, my:y0, mz:sz0, cx:sx+bore.x*s, cy:y0+bore.y*s, cz:sz0+bore.z*s, tx:p.tx, ty:.15, tz:p.ty };
           }
         }
+        const fitted = (p.kind === 'shell' || p.kind === 'arc' || p.kind === 'bullet') && !bomblet && st.fam !== 'bomb'
+          ? roundDiameter(rig,p.mount!) : 0;
+        const diameter = fitted || st.rw;
+        const bar = (st.def?.pellets ?? 1) > 1;
+        const length = !fitted ? st.shellLength : p.kind !== 'arc' ? st.shellLength * fitted / st.rw
+          : fitted * (st.fam === 'cluster' ? 4.2 : st.fam === 'mortar' ? 2.7 : st.fam === 'firebomb' ? 2.6 :
+            st.fam === 'grenade' ? 1.3 : st.def?.mount === 'XL' ? 4.4 : bar ? 3.6 : 5);
         rec = {
+          diameter, length, fitted: !!fitted,
           y0, lastH: y0, px: sx, py: sz0, bright: p.id % 3 === 0, hEnd, air, st, k, bomblet, bh,
           dx:bore?.x ?? ca, dy:bore?.y ?? 0, dz:bore?.z ?? sa, ex:sx, ey:y0, ez:sz0, born: this.time, seed: (p.id * 0.618) % 1 * 6.283,
           altitude:pos.z, airborneArc, tracer: every > 0 && shots % every === 0, sx, sz:sz0, team: this.teamOf(p.side),
@@ -1891,7 +1912,7 @@ export class FieldView3D implements BattleView {
           const len=Math.hypot(x,y,z);
           if (len>1e-4) { rec.dx=x/len; rec.dy=y/len; rec.dz=z/len; }
         }
-        if (p.kind === 'shell' && tip && st.fam !== 'gauss') {
+        if (tip && ((p.kind === 'shell' && st.fam !== 'gauss') || (fitted && p.kind === 'arc'))) {
           rec.bore = { mount:p.mount!, tube:bi };
         }
         seen.set(p.id, rec);
@@ -1939,6 +1960,13 @@ export class FieldView3D implements BattleView {
           X = pos.x; Z = pos.y;
         }
       }
+      if (rec.bz) {
+        // ballistic shell: on its barrel-aligned parabola, timed by the sim's progress
+        const b = rec.bz, q1 = 1 - q;
+        X = q1 * q1 * b.mx + 2 * q * q1 * b.cx + q * q * b.tx;
+        H = q1 * q1 * b.my + 2 * q * q1 * b.cy + q * q * b.ty;
+        Z = q1 * q1 * b.mz + 2 * q * q1 * b.cz + q * q * b.tz;
+      }
       // While the casing intersects the moving lip, constrain its axis
       // to the live bore. Keep its longitudinal inertia through recoil, and
       // carry the last offset into the remaining segment to the aim point.
@@ -1950,23 +1978,25 @@ export class FieldView3D implements BattleView {
         const axis = tip && rig?.muzzleDir(mount, _v3b, tube);
         if (tip && axis && q < 1) {
           const along = (X-tip.x)*axis.x + (H-tip.y)*axis.y + (Z-tip.z)*axis.z;
-          if (along < (st.shellLength + st.rw) * .5) {
+          if (along < (rec.length + rec.diameter) * .5) {
             const d = Math.max(0,along);
             const x = tip.x + d * axis.x, h = tip.y + d * axis.y, z = tip.z + d * axis.z;
-            rec.sx += (x-X)/(1-q); rec.y0 += (h-H)/(1-q); rec.sz += (z-Z)/(1-q);
+            // Translate the parabola's first two control points by the
+            // same vector. Their weights sum to 1-q², the tangent is
+            // unchanged and the final point remains on the original target.
+            const b = rec.bz, w = b ? 1-q*q : 1-q;
+            const ax=(x-X)/w, ay=(h-H)/w, az=(z-Z)/w;
+            if (b) {
+              b.mx+=ax; b.my+=ay; b.mz+=az;
+              b.cx+=ax; b.cy+=ay; b.cz+=az;
+            }
+            rec.sx+=ax; rec.y0+=ay; rec.sz+=az;
             X=x; H=h; Z=z;
             rec.dx=axis.x; rec.dy=axis.y; rec.dz=axis.z;
             inTube=true;
           }
         }
         if (!inTube) rec.bore=undefined;
-      }
-      if (rec.bz) {
-        // ballistic shell: on its barrel-aligned parabola, timed by the sim's progress
-        const b = rec.bz, q1 = 1 - q;
-        X = q1 * q1 * b.mx + 2 * q * q1 * b.cx + q * q * b.tx;
-        H = q1 * q1 * b.my + 2 * q * q1 * b.cy + q * q * b.ty;
-        Z = q1 * q1 * b.mz + 2 * q * q1 * b.cz + q * q * b.tz;
       }
       // rockets and swarm missiles don't fly on rails: a little corkscrew wobble round the true path (none at the ends)
       if (p.kind === 'rocket' || (p.kind === 'missile' && st.def?.id === 'swarm')) {
@@ -2001,7 +2031,7 @@ export class FieldView3D implements BattleView {
       const bx = (b: number) => X - dx * b, by = (b: number) => H - dy * b, bz = (b: number) => Z - dz * b;
       // streaks never reach back behind the barrel the round left
       const flown = Math.hypot(X - rec.sx, H - rec.y0, Z - rec.sz);
-      proj.side = p.kind === 'bullet' || p.kind === 'shell' ? rec.team : undefined;
+      proj.side = p.kind === 'bullet' ? rec.team : undefined;
       const tracer = (len: number, w: number, r: number, g: number, b: number) => { len = Math.min(len, flown); proj.streak(bx(len), by(len), bz(len), X, H, Z, w, r, g, b); };
       /** a calibre-sized round: a short soft streak `len` long behind the head, half-width w, colour as given */
       const roundT = (len: number, w: number, r: number, g: number, b: number) => { len = Math.min(len, flown); proj.round(bx(len), by(len), bz(len), X, H, Z, w, r, g, b); };
@@ -2029,7 +2059,7 @@ export class FieldView3D implements BattleView {
           // Rounds are sized by the calibre of the gun that fires them (width ~ the barrel's bore) and carry only a short
           // tail. Fast guns load a tracer every Nth round (by fire rate): same size as the ball rounds between them,
           // just brighter. Machine guns / rotaries fire FLASH rounds (see FLASH).
-          const T = rec.tracer, w = st.rw * 0.6 * st.trace, tn = st.tint;
+          const T = rec.tracer, w = Math.min(rec.diameter,st.rw) * 0.6 * st.trace, tn = st.tint;
           const red = rec.team === 1 ? 0.85 : 1;
           const gk = st.fam === 'gatling' ? 0.6 + 0.4 * rec.k : 1;
           const lum = (T ? 3.6 : 1.18) * gk;
@@ -2075,29 +2105,29 @@ export class FieldView3D implements BattleView {
         }
         case 'shell': {
           // shells: a body the size of the bore (rw) and a short base-tracer streak behind it
-          const rw = st.rw;
+          const rw = rec.diameter;
           if (st.fam === 'gauss') { // magnetic slug: a bright blue streak, glowing head and an ionised sparkle trail
             roundT(rw * 14, rw * 0.6, 0.6, 0.85, 1.6);
             this.fx.glow(X, H, Z, 0.2 + sz * 0.15, dt * 2.2, RAMPS.gauss);
             trailAlong(0.4, 'gauss', 0.8 + sz, 0.3);
           } else if (st.fam === 'flak') { // small dark shell with a fuse spark
-            proj.body(X, H, Z, dx, dy, dz, st.shellLength, rw, 0.25, 0.25, 0.22);
+            proj.body(X, H, Z, dx, dy, dz, rec.length, rw, 0.25, 0.25, 0.22);
             roundT(rw * 2.5, rw * 0.45, 1.6, 0.95, 0.4);
           } else if (st.fam === 'he') { // olive HE shell, short orange tracer, a smoke wisp
-            proj.body(X, H, Z, dx, dy, dz, st.shellLength, rw, 0.55, 0.55, 0.35);
+            proj.body(X, H, Z, dx, dy, dz, rec.length, rw, 0.55, 0.55, 0.35);
             roundT(rw * 4, rw * 0.45, 1.7, 0.85, 0.3);
             trailAlong(0, 'shell', 0.4 + sz * 0.6, 0.35);
           } else if (st.def?.id === 'siege240') { // 240 mm siege shell with a hot tracer
-            proj.shell('ogive', X, H, Z, dx, dy, dz, st.shellLength, rw, 0, LOOK.siege);
+            proj.shell('ogive', X, H, Z, dx, dy, dz, rec.length, rw, 0, LOOK.siege);
             // The tracer burns at the base. Keep it and the hot wake
             // outside the barrel even when seen obliquely through the brake.
-            const base = st.shellLength * .5, tail = Math.min(flown, base + rw * 2.8);
+            const base = rec.length * .5, tail = Math.min(flown, base + rw * 2.8);
             if (!inTube && tail > base) {
               proj.round(bx(tail),by(tail),bz(tail),bx(base),by(base),bz(base),rw*.26,1.23,.38,.06);
               trailAlong(base, 'shell', 0.5 + sz * 0.5, 0.35);
             }
           } else { // AP shot: slim bright penetrator with a hot red tank tracer
-            proj.body(X, H, Z, dx, dy, dz, st.shellLength, rw * 0.8, 0.9, 0.8, 0.55);
+            proj.body(X, H, Z, dx, dy, dz, rec.length, rw * 0.8, 0.9, 0.8, 0.55);
             roundT(rw * 5, rw * 0.45, 1.8, 0.6, 0.25);
           }
           break;
@@ -2106,14 +2136,16 @@ export class FieldView3D implements BattleView {
           switch (st.fam) {
             case 'grenade': { // small olive grenade tumbling end over end with a fuse spark
               const a = age * 14 + rec.seed, c = Math.cos(a);
-              proj.body(X, H, Z, dx * c, Math.sin(a), dz * c, 0.13, 0.1, 0.35, 0.42, 0.25);
+              const d = rec.fitted ? rec.diameter : .1, turn = inTube ? 1 : c;
+              proj.body(X, H, Z, dx * turn, inTube ? dy : Math.sin(a), dz * turn, d*1.3, d, 0.35, 0.42, 0.25);
               trailAlong(0, 'spark', 0.8, 0.25);
               break;
             }
             case 'firebomb': { // incendiary bomb already alight: a flickering orange-red casing, a flame tongue off the tail, embers
-              const d = Math.max(0.13, st.rw * 2), len = d * 2.6;
+              const d = rec.fitted ? rec.diameter : Math.max(0.13, st.rw * 2), len = d * 2.6;
               proj.shell('bomb', X, H, Z, dx, dy, dz, len, d, age * 6 + rec.seed, LOOK.fire);
-              const fl = 0.7 + 0.6 * Math.random(), t0 = len * 0.4, t1 = t0 + 0.3 * fl;
+              if (inTube || flown < len*.5) break;
+              const fl = 0.7 + 0.6 * Math.random(), t0 = len * 0.5, t1 = Math.min(flown,t0 + d*2.5*fl);
               proj.exhaust(bx(t1), by(t1), bz(t1), bx(t0), by(t0), bz(t0), d * 0.3 * fl, 1.2, 0.32, 0.05);
               this.fx.glow(bx(len * 0.6), by(len * 0.6), bz(len * 0.6), 0.32, dt * 2.2, RAMPS.ember);
               trailAlong(len * 0.8, 'firebomb', 0.85, 0.2);
@@ -2136,11 +2168,12 @@ export class FieldView3D implements BattleView {
                 proj.body(X, H, Z, dx * c, Math.sin(a), dz * c, 0.1, 0.08, 0.3, 0.3, 0.28);
                 trailAlong(0, 'spark', 0.9, 0.25);
               } else { // grey yellow-banded cargo canister with a faint tracer and a smoke streamer: it splits open on the way down
-                const d = st.rw * 1.35, len = d * 4.2;
+                const d = rec.fitted ? rec.diameter : st.rw * 1.35, len = d * 4.2;
                 const split = clamp((kp - 0.72) / 0.28, 0, 1);
                 if (split <= 0) {
                   proj.shell('ogive', X, H, Z, dx, dy, dz, len, d, 0, LOOK.cluster);
-                  proj.streak(bx(len * 0.5 + 0.5 + sz * 0.4), by(len * 0.5 + 0.5 + sz * 0.4), bz(len * 0.5 + 0.5 + sz * 0.4), bx(len * 0.45), by(len * 0.45), bz(len * 0.45), 0.05 + sz * 0.04, 0.9, 0.45, 0.12);
+                  const base = len*.5, tail = Math.min(flown,base + d*2.6);
+                  if (!inTube && tail>base) proj.round(bx(tail),by(tail),bz(tail),bx(base),by(base),bz(base),d*.24,.98,.36,.08);
                 } else {
                   // the casing halves peel apart sideways, the bomblets spill out and fan between them (the sim scatters
                   // the real bomblets where the cargo shell lands)
@@ -2156,13 +2189,14 @@ export class FieldView3D implements BattleView {
                   }
                   this.fx.glow(X, H, Z, 0.3 + 0.4 * (1 - split), dt * 2.2, RAMPS.flash);
                 }
-                trailAlong(0.2, 'heavyShell', 0.8 + sz, 0.3);
+                if (!inTube) trailAlong(len*.5, 'heavyShell', 0.65 + sz*.6, 0.3);
               }
               break;
             case 'mortar': { // stubby finned bomb lobbed high, turning on its fins; the shock mortar's waist band pulses electric blue
               const shock = !!st.def?.stun;
-              const d = Math.max(0.09, st.rw * 1.45), len = d * 2.7;
+              const d = rec.fitted ? rec.diameter : Math.max(0.09, st.rw * 1.45), len = d * 2.7;
               proj.shell('bomb', X, H, Z, dx, dy, dz, len, d, age * 8 + rec.seed, shock ? LOOK.shock : LOOK.mortar);
+              if (inTube) break;
               if (shock) {
                 this.fx.glow(X, H, Z, 0.2 + 0.1 * sz, dt * 2.2, ORB_HALO.emp);
                 if (Math.random() < fdt * 3) this.fx.arcs(X, H, Z, d * 1.2, d * 1.2);
@@ -2172,9 +2206,11 @@ export class FieldView3D implements BattleView {
             }
             default: { // howitzer / barrage / doomsday: a big painted shell, a glowing base-bleed tracer and a lazy grey streamer
               const doom = st.def?.mount === 'XL', bar = (st.def?.pellets ?? 1) > 1;
-              const d = st.rw * (doom ? .78 : bar ? 1.04 : 1.13), len = d * (doom ? 4.4 : bar ? 3.6 : 5);
+              const d = rec.fitted ? rec.diameter : st.rw * (doom ? .78 : bar ? 1.04 : 1.13), len = d * (doom ? 4.4 : bar ? 3.6 : 5);
               proj.shell('ogive', X, H, Z, dx, dy, dz, len, d, 0, doom ? LOOK.doom : bar ? LOOK.barrage : LOOK.longTom);
-              const t0 = len * 0.45, t1 = t0 + (bar ? 0.35 : 0.7 + sz * 0.5);
+              if (inTube) break;
+              const t0 = len * .5, t1 = Math.min(flown,t0 + d * (bar ? 2.3 : 3));
+              if (t1 <= t0) break;
               proj.round(bx(t1), by(t1), bz(t1), bx(t0), by(t0), bz(t0), d * (bar ? 0.4 : 0.45), 1.7, bar ? 0.75 : 0.6, 0.14);
               if (doom) this.fx.glow(bx(len * 0.55), by(len * 0.55), bz(len * 0.55), d * 2.4, dt * 2.2, RAMPS.ember); // its incendiary fill burning at the base
               trailAlong(len * 0.5, 'heavyShell', (bar ? 0.6 : 0.8) + sz, 0.2);

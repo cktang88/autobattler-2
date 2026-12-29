@@ -164,6 +164,7 @@ export function buildGun(kind:string, seed:number, far:boolean, chassis='', flan
   }
   // Hollow muzzle with a rifling shadow set back from the bright crown.
   function muzzle(a:number,b:number,y:number,z:number,r:number,bore:number){
+    gun.userData.boreDiameter = bore * 2;
     if(far) {
       tube('steel',a,b-.001,y,z,r,r,6);
       tube('recess',b-.002,b,y,z,bore,bore,6);

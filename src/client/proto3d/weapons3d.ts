@@ -54,6 +54,8 @@ export interface Turret {
   /** visible ammunition (warheads in a launcher's cells, a missile on its erector, bombs on a rack): the renderer
    *  hides it when the weapon fires and shows it again once reloaded */
   ammo?: THREE.Object3D;
+  /** Inside diameter of the muzzle in model units, before battlefield scaling. */
+  boreDiameter?: number;
   /** Physical round before the unit scale is applied. Open rails expose the whole casing. */
   store?: { length: number; diameter: number; exposed: boolean };
   /** spin rate (rad/s) of `spin` right now: kicked up by each shot, winding down to idleSpin between bursts */
