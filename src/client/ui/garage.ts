@@ -231,7 +231,7 @@ type Inspect = { kind: 'chassis' | 'module'; id: string };
 /** Where a drag started: the parts bay, or a mounted socket. */
 type DragSrc = { mod: string; from: number | null };
 
-export const garageScreen: ScreenFn<{ name: 'garage' }> = (app) => {
+export const garageScreen: ScreenFn<{ name: 'garage'; designId?: string }> = (app, route) => {
   // ---------------- state ----------------
   let designs = allDesigns();
   let deck = activeDeck().map((d) => d.id);
@@ -240,7 +240,7 @@ export const garageScreen: ScreenFn<{ name: 'garage' }> = (app) => {
   /** the roster as listed (sorted, starters hidden if asked); `keep` stays listed even when it would be hidden */
   const roster = (keep: string | null = selectedId) => sortRoster(designs, rosterSort, deck, statsOf)
     .filter((d) => !hideStarters || !isStandard(d) || d.id === keep);
-  const first = sortRoster(designs, rosterSort, deck, statsOf).find((d) => !hideStarters || !isStandard(d)) ?? designs[0];
+  const first = designs.find(d => d.id === route?.designId) ?? sortRoster(designs, rosterSort, deck, statsOf).find((d) => !hideStarters || !isStandard(d)) ?? designs[0];
   /** roster folders (client-side only) and how the roster is grouped */
   const folders = loadFolders();
   let groupBy: RosterGroupBy = loadGroupBy();

@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 491 76" fill="#f2f1ea" fill-rule="evenodd">
+  <!-- Stencil bridges keep the counters of R, O, A and D intact. -->
+  <path d="M0 0h17v76H0z"/>
+  <path d="M26 0h16v76H26zM46 0h24l10 10v29L70 49l13 27H65L52 48h-6V34h17V15H46z"/>
+  <path d="M111 0h5v15h-11v46h11v15H98L88 66V10L98 0zM120 0h18l10 10v56l-10 10h-18V61h11V15h-11z"/>
+  <path d="M157 0h17l24 44V0h16v76h-17l-24-44v44h-16z"/>
+  <path d="M233 0h37l10 10v17h-17V15h-23v46h23V49h17v17l-10 10h-37l-10-10V10z"/>
+  <path d="M289 0h17v61h30l-4 15h-43z"/>
+  <path d="M359 0h11l-6 27-9 49h-17zM374 0h9l21 76h-18l-3-13h-21l3-14h15l-8-36z"/>
+  <path d="M410 0h17v76h-17zM431 0h37l13 13v50l-13 13h-37V61h28l5-5V20l-5-5h-28z" transform="translate(-57.4) scale(1.14 1)"/>
+</svg>

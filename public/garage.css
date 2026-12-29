@@ -1191,20 +1191,20 @@
 .garage .g-btn.g-organize { box-shadow: none; color: var(--cyan); font-size: .87rem; }
 .garage .g-organize[aria-expanded=true] { background: var(--line); }
 .garage .g-btn.g-lbtn { font-size: .85rem; padding: 0 6px; min-height: 33px; gap: 4px; }
-.garage .g-row { min-height: 48px; border-radius: 4px; background: transparent; box-shadow: inset 0 -1px var(--line); }
+.garage .g-row { min-height: 48px; border-radius: 1px; background: transparent; box-shadow: inset 0 -1px var(--line); }
 .garage .g-row.sel { background: #183342; box-shadow: inset 3px 0 var(--cyan); }
 .garage .g-row-copy { display: grid; gap: 2px; flex: 1; min-width: 0; }
 .garage .g-row-copy small { font-size: 12px; color: var(--dim2); white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
 .garage .g-row-nm { font-size: 1.01rem; letter-spacing: .035em; }
 .garage .g-row.sel .g-row-nm, .garage .g-row.sel small { color: var(--cyan); }
 .garage .g-row-tags .g-tag { font-size: .77rem; letter-spacing: .02em; }
-.garage .g-rdeck, .garage .g-rdeck.in { border-radius: 4px; background: transparent !important; box-shadow: none; }
+.garage .g-rdeck, .garage .g-rdeck.in { border-radius: 1px; background: transparent !important; box-shadow: none; }
 .garage .g-bench { padding: 12px 15px; gap: 9px; }
-.garage .g-name { background: var(--plate); border-radius: 5px; box-shadow: inset 0 0 0 1px var(--line); letter-spacing: .045em; }
+.garage .g-name { background: var(--plate); border-radius: 1px; box-shadow: inset 0 0 0 1px var(--line); letter-spacing: .045em; }
 .garage .g-name:focus { box-shadow: inset 0 0 0 1px var(--cyan); }
 .garage .g-classes { grid-template-columns: repeat(3,minmax(0,1fr)); gap: 4px; }
 .garage .g-classes-k { display: none; }
-.garage .g-classes .g-class { --dc: var(--cyan); justify-content: center; border-radius: 5px; padding: 2px 8px; height: 38px; box-shadow: inset 0 0 0 1px var(--line); background: var(--plate); }
+.garage .g-classes .g-class { --dc: var(--cyan); justify-content: center; border-radius: 1px; padding: 2px 8px; height: 38px; box-shadow: inset 0 0 0 1px var(--line); background: var(--plate); }
 .garage .g-class-well { width: 32px; height: 32px; }
 .garage .g-classes .g-class.on { background: #153442; box-shadow: inset 0 0 0 1px #387891; }
 .garage .g-class:hover .g-class-txt b { color: var(--cyan); }
@@ -1214,21 +1214,21 @@
 .garage .g-framebadge small { margin-left: auto; font-size: .9rem; }
 .garage .g-framebadge:hover small { color: var(--cyan); }
 .garage .g-framebadge .g-ico { transform: rotate(-90deg); }
-.garage .g-stage { border-radius: 7px; border: 1px solid var(--plate4); box-shadow: none; min-height: 260px; }
+.garage .g-stage { border-radius: 1px; border: 1px solid var(--plate4); box-shadow: none; min-height: 260px; }
 .garage .g-stage::before, .garage .g-stage::after { display: none; }
 .garage .g-stage-hud { top: 10px; left: 10px; right: 10px; }
-.garage .g-prev-cost { right: 14px; bottom: 12px; background: #07111cd9; border-radius: 5px; padding: 6px 10px; }
+.garage .g-prev-cost { right: 14px; bottom: 12px; background: #07111cd9; border-radius: 1px; padding: 6px 10px; }
 .garage .g-prev-cost-v { color: var(--amber); }
 .garage .g-stage .g-prev-cost-l { color: var(--txt); letter-spacing: .07em; font-size: .8rem; }
 .garage .g-stage-hint { display: none; }
-.garage .g-plate { box-shadow: none; border-radius: 3px; color: var(--dim); letter-spacing: .04em; }
+.garage .g-plate { box-shadow: none; border-radius: 1px; color: var(--dim); letter-spacing: .04em; }
 .garage .g-stage .g-plate { background: #07111ce0; }
-.garage .g-readout, .garage .g-load { border-radius: 5px; border: 1px solid var(--line); box-shadow: none; }
+.garage .g-readout, .garage .g-load { border-radius: 1px; border: 1px solid var(--line); box-shadow: none; }
 .garage .g-gauge + .g-gauge::before { width: 1px; background: var(--line); }
 .garage .g-gauge-s { white-space: normal; font-size: .79rem; line-height: 1.4; }
-.garage .g-bar { height: 7px; border-radius: 4px; box-shadow: none; }
+.garage .g-bar { height: 7px; border-radius: 1px; box-shadow: none; }
 .garage .g-load.green .g-bar-fill { background: var(--cyan); }
-.garage .g-loadout .g-lslot { min-height: 48px; height: auto; border-radius: 5px; background: var(--plate2); box-shadow: inset 0 0 0 1px var(--line); }
+.garage .g-loadout .g-lslot { min-height: 48px; height: auto; border-radius: 1px; background: var(--plate2); box-shadow: inset 0 0 0 1px var(--line); }
 .garage .g-loadout .g-lslot.empty { background: var(--bg0); border: 1px dashed var(--plate4); box-shadow: none; }
 .garage .g-loadout .g-lslot:hover, .garage .g-loadout .g-lslot.active { box-shadow: inset 0 0 0 1px var(--cyan); }
 .garage .g-loadout .g-lslot-name { font-size: .95rem; }
@@ -1240,34 +1240,34 @@
 .garage .g-tabs { gap: 0; padding: 0; background: transparent; box-shadow: none; border-bottom: 1px solid var(--line); }
 .garage .g-tab { background: transparent !important; clip-path: none; letter-spacing: .06em !important; }
 .garage .g-tab.on { background: #132b3a !important; color: var(--cyan) !important; box-shadow: inset 0 -2px var(--cyan); }
-.garage .g-tab small { border-radius: 3px; right: 6px; background: var(--line); color: var(--dim); }
+.garage .g-tab small { border-radius: 1px; right: 6px; background: var(--line); color: var(--dim); }
 .garage .g-tab.on small { color: var(--cyan); }
 .garage .g-baybody { padding: 12px; }
 .garage .g-baybody .g-ptiles { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 7px; }
 .garage .g-baybody .g-ptile, .garage .g-picker-body .g-ptile {
-  border-radius: 5px; background: var(--plate2) !important; box-shadow: inset 0 0 0 1px #284052;
+  border-radius: 1px; background: linear-gradient(120deg,#192938,#111c27) !important; box-shadow: inset 0 -1px #384856;
 }
 .garage .g-baybody .g-ptile, .garage .g-baybody.t-weapons .g-ptile {
   display: grid !important; grid-template-columns: 46px minmax(0,1fr); justify-items: start; text-align: left !important;
   min-height: 82px; align-content: center; gap: 3px 9px !important; padding: 10px 8px !important;
 }
-.garage .g-baybody .g-ptile .g-ptile-well { grid-area: 1 / 1 / 6 / 2; width: 46px; height: 46px; background: #0b1723; border-radius: 4px; box-shadow: none; }
+.garage .g-baybody .g-ptile .g-ptile-well { grid-area: 1 / 1 / 6 / 2; width: 46px; height: 46px; background: #0b1723; border-radius: 1px; box-shadow: none; }
 .garage .g-ptile-well > :first-child { max-width: 100%; max-height: 100%; }
 .garage .g-baybody .g-ptile .g-ptile-name { font-size: 1rem; line-height: 1.08; letter-spacing: .015em; overflow-wrap: anywhere; }
 .garage .g-baybody .g-ptile-sub { font-size: .77rem; letter-spacing: 0; line-height: 1.3; margin: 0; }
 .garage .g-baybody .g-ptile-role { font-size: .8rem; letter-spacing: .035em; }
 .garage .g-baybody .g-ptile-trait { display: none; }
-.garage .g-ptile.sel, .garage .g-ptile.mounted { background: #14313e !important; box-shadow: inset 0 0 0 1px #4591a6; }
+.garage .g-ptile.sel, .garage .g-ptile.mounted { background: #14313e !important; box-shadow: inset 3px 0 var(--cyan); }
 .garage .g-ptile.sel::after { top: 3px; left: 8px; font-size: .69rem; }
 .garage .g-ptile .g-tile-n { top: 3px; left: 4px; right: auto; font-size: .75rem; }
 .garage .g-ptile.pin, .garage .g-baybody .g-ptile:hover { background: #1b394a !important; box-shadow: inset 0 0 0 1px var(--cyan) !important; }
 .garage .g-slotnote { background: transparent; padding: 2px 0; box-shadow: none; color: var(--dim); font-size: .84rem; }
 .garage .g-inspector { border-top: 1px solid #345066; background: #101c28; box-shadow: none; padding: 13px 14px; gap: 9px; }
 .garage .g-inspector::before { display: none; }
-.garage .g-insp-well { width: 58px; height: 58px; background: #09141f; border-radius: 4px; box-shadow: none; }
+.garage .g-insp-well { width: 58px; height: 58px; background: #09141f; border-radius: 1px; box-shadow: none; }
 .garage .g-insp-t h3 { color: var(--txt); font-size: 1.44rem; letter-spacing: .03em; }
 .garage .g-hull-brief, .garage .g-insp-desc, .garage .g-secnote { font-size: .875rem; line-height: 1.45; color: var(--dim); }
-.garage .g-kstats { background: var(--line); gap: 1px; border-radius: 5px; overflow: hidden; padding: 1px; flex-shrink: 0; }
+.garage .g-kstats { background: var(--line); gap: 1px; border-radius: 1px; overflow: hidden; padding: 1px; flex-shrink: 0; }
 .garage .g-kstat { background: #122332; padding: 7px 9px; }
 .garage .g-kstat-v { font-size: 1.36rem; }
 .garage .g-kstat-l, .garage .g-spec-k, .garage .g-gauge-l { font-size: .84rem; letter-spacing: .085em; }

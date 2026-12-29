@@ -6,7 +6,7 @@ import type { TugLaunch } from './ui/tug.ts';
 
 export type Route =
   | { name: 'menu' }
-  | { name: 'garage' }
+  | { name: 'garage'; designId?: string }
   /** from: 'lobby' / 'menu' = just the loadout (deck) editor: Done returns there instead of starting an AI match */
   | { name: 'vsai'; from?: 'lobby' | 'menu' }
   | { name: 'lobby' }

@@ -1,50 +1,105 @@
-/* Main navigation and opponent selection */
-.menu, .mode-page {
-  background: #09111c url('assets/matriarch.webp') 66% center / cover no-repeat;
-  isolation: isolate;
-}
-.menu-bg,.menu-veil { position: absolute; inset:0; width:100%; height:100%; z-index:-1; pointer-events:none }
+/* The title and selector occupy the dark area of the painting.
+   Keep the cannon, sight and loaded front leg in view at 16:9. */
+.menu,.mode-page { isolation:isolate; background:#09111a url('assets/matriarch.webp') 70% center / cover no-repeat }
+.menu-bg,.menu-veil { position:absolute; inset:0; width:100%; height:100%; z-index:-1; pointer-events:none }
 .menu-bg { opacity:0; transition:opacity .4s }
-.menu-veil { background:linear-gradient(90deg,#060e18b0, #06112040 33%, transparent 58%),linear-gradient(0deg,#03080fb5,transparent 19%) }
+.menu-veil { background:linear-gradient(90deg,#020609aa, #040a1261 29%,transparent 53%),linear-gradient(0deg,#03070ce6,transparent 23%) }
 .menu.demo-on .menu-bg { opacity:1 }
-.demo-on .menu-veil { background:linear-gradient(90deg,#050d17de,transparent 55%) }
-.menu-nav {
-  display:flex; align-items:center; gap:clamp(6px,1.8vw,36px); background:#090f18df; flex:none;
-  padding:calc(12px + var(--safe-t)) 3.3vw 12px; border-bottom:1px solid #ccedff33;
+.demo-on .menu-veil { background:linear-gradient(0deg,#03070cf5,transparent 13%) }
+.demo-on .menu-body { visibility:hidden }
+.menu-body { flex:1; overflow:auto; display:flex; padding:calc(5vh + var(--safe-t)) 6.5vw 1vh; position:relative }
+.menu-content { margin:auto 0; width:clamp(320px,31vw,615px) }
+.menu h1 { display:flex; flex-direction:column; gap:.33em; margin:0 0 clamp(30px,7.5vh,120px); filter:drop-shadow(1px 3px 9px #0007); font-size:clamp(18px,1.75vw,34px) }
+.menu h1 img { width:100%; height:auto }
+.menu h1 span { display:flex; align-items:center; gap:.92em; color:#efede3; font:650 1em/1.4 var(--font-body); letter-spacing:.49em }
+.menu h1 span::before,.menu h1 span::after { content:''; height:.41em; background:#ffa734; flex:1; clip-path:polygon(5px 0,100% 0,calc(100% - 5px) 100%,0 100%) }
+.menu h1 span::after { margin-left:-.49em }
+.commands { display:flex; flex-direction:column; align-items:flex-start }
+.menu button.command, .menu button.nav-tool, .menu button.demo-toggle, .menu button.featured {
+  border:none; border-radius:0; background:none; color:#d2d7d9; text-shadow:0 2px 6px #000b; position:relative;
 }
-.menu-nav img { width:42px; margin-right:1.2vw }
-.menu .menu-acct { position:static; min-width:0; max-width:26vw }
-.menu-nav .acct-chip { padding:0; background:none; border:none; gap:14px }
-.menu-nav .acct-who { text-align:right }
-.menu-nav .acct-who small { font-size:11px }
-.menu-nav .acct-link.primary { background:transparent; color:var(--text); border:1px solid #78909f }
-.menu-nav .acct-link.primary:hover { background:#243345 }
-.menu-symbol { flex:none; display:inline-flex; width:20px; height:20px }
+.menu button.command {
+  font:600 clamp(23px,min(2.16vw,4.2vh),41px)/1.12 var(--display); letter-spacing:.043em; min-height:1.56em; padding:0 1em 0 0;
+  text-align:left; justify-content:flex-start; transition:padding .16s,color .14s;
+}
+.menu button.command:nth-last-child(2){ margin-top:.74em }
+.menu button.command::before {
+  content:''; position:absolute; width:.42em; height:.68em; left:0; opacity:0; background:currentColor;
+  clip-path:polygon(0 0,100% 50%,0 100%,0 75%,50% 50%,0 25%);
+}
+.menu button.command.current { color:#ffbc54; padding-left:.84em; text-shadow:0 0 16px #ff9e2b33 }
+.menu button.command.current::before { opacity:1 }
+.menu button.command:focus-visible { outline:none; text-decoration:underline; text-underline-offset:.19em; text-decoration-thickness:1px }
+.command-hint { color:#d6dde1; font-size:clamp(13px,1vw,17px); line-height:1.55; min-height:3.1em; margin-top:1.55em; text-shadow:0 1px 5px #000 }
+.menu-symbol { flex:none; display:inline-flex; width:19px; height:19px }
 .menu-symbol svg { width:100%; height:100% }
-.menu button.nav-tool,.menu button.demo-toggle {
-  background:none; border:0; padding:5px 6px; color:var(--text); white-space:nowrap; font-size:17px;
-  letter-spacing:.045em; gap:10px;
+.menu button.featured {
+  position:absolute; right:4vw; bottom:2.6vh; text-align:right; gap:18px; padding:5px;
+  font:600 22px/1.2 var(--display); letter-spacing:.13em; color:#fff;
 }
-.nav-tool .menu-symbol { color:#b7cada }
-.menu button.nav-tool:hover,.menu button.demo-toggle:hover { color:var(--warn); background:#172331 }
-.menu-body { flex:1; overflow:auto; display:flex; align-items:flex-start; flex-direction:column; padding:4vh 6.2vw calc(6vh + var(--safe-b)) }
-.menu .menu-content { width:min(420px,100%); display:flex; flex-direction:column; margin:auto 0; gap:12px; padding:0 }
-.menu h1 { font:800 clamp(78px,min(9.1vw,14vh),120px)/.89 var(--display); width:max-content; letter-spacing:-.018em; margin:0 0 clamp(12px,4vh,60px); text-shadow:0 4px 18px #01040966 }
-.menu h1 span { display:flex; align-items:center; justify-content:space-between; color:var(--warn); font:700 .313em/1.3 var(--display); letter-spacing:.36em; margin:.2em 0 0 .07em }
-.menu h1 span::before,.menu h1 span::after { content:''; height:3px; background:currentColor; flex:1 }
-.menu h1 span::before { margin-right:.45em }
-.menu h1 span::after { margin-left:.09em }
-.menu button.mode-card { grid-template-columns:auto 1fr auto; gap:3px 17px; padding:16px 21px; min-height:86px; background:linear-gradient(104deg,#122132f7,#112131cf); border-color:#a7c9df52; box-shadow:0 5px 16px #0003; border-radius:4px }
-.menu .mode-card>.menu-symbol { grid-row:1/3; width:28px; height:28px; color:#bbd7ec }
-.menu .mode-card .mc-title { font-size:24px; letter-spacing:.03em }
-.menu .mode-card .mc-desc { grid-column:2; color:#c6d4e1; font-size:13px; font-weight:450; line-height:1.4 }
-.menu .mode-card .mc-go { grid-column:3; display:flex; color:inherit; transition:transform .15s }
-.menu .mode-card.primary, .menu .resume { color:#15191d; background:linear-gradient(108deg,#ffcb7b,#ffb451); border-color:#ffce8b }
-.menu .mode-card.primary>* { color:inherit }
-.menu .mode-card.primary .mc-desc { font-weight:550; color:#34270f }
-.menu .mode-card.primary:hover:not(:disabled),.menu .resume:hover:not(:disabled) { background:#ffd18b; border-color:#ffdfa9 }
-.menu button.demo-toggle { position:absolute; right:3.3vw; bottom:calc(4vh + var(--safe-b)); padding:8px 16px; background:#0b111bc9; border:1px solid #ffffff4a }
-.demo-toggle .menu-symbol { width:16px; color:var(--warn) }
+.featured small { display:block; color:#ced0ce; margin-top:.25em; font:500 11px/1.3 var(--font-body); letter-spacing:.07em }
+.featured .menu-symbol,.menu button.featured:hover { color:var(--warn) }
+.menu-footer {
+  display:flex; align-items:center; margin:0 4vw; gap:2vw; border-top:1px solid #fff3;
+  padding:12px 0 calc(12px + var(--safe-b));
+}
+.menu button.nav-tool,.menu button.demo-toggle { padding:0 4px; font-size:16px; letter-spacing:.08em; gap:10px; white-space:nowrap }
+.menu button.nav-tool:hover,.menu button.demo-toggle:hover { color:var(--warn) }
+.menu .menu-acct { position:static; min-width:0; max-width:28vw }
+.menu-footer .acct-chip { background:none; border:none; padding:0; gap:22px }
+.menu-footer .acct-who { text-align:right }
+.menu-footer .acct-who small { font-size:11px }
+.menu-footer .acct-chip .acct-link { background:none; border:0; padding:0; color:var(--warn); font-size:16px; min-height:40px }
+.menu-footer .acct-chip .acct-link:hover { color:white }
+@media(max-width:960px) {
+  .menu-body { padding-left:5vw }
+  .menu-content { width:clamp(280px,36vw,345px) }
+  .menu h1 { font-size:16px }
+  .menu-footer .acct-chip .acct-who { display:none }
+}
+@media(max-width:660px) {
+  .menu { background-size:auto 62%; background-position:84% 0 }
+  .menu-veil { background:linear-gradient(0deg,#070c11 38%,transparent 65%),radial-gradient(ellipse at 0 5%,#070c11e3,transparent 62%) }
+  .menu-body { padding:calc(5vh + var(--safe-t)) 7vw 0 }
+  .menu-content { display:flex; flex-direction:column; margin:0; width:100% }
+  .menu h1 { width:min(66vw,300px); margin-bottom:auto; padding-bottom:32vh; font-size:min(3.6vw,16px) }
+  .menu button.command { font-size:clamp(21px,3.2vh,29px); min-height:max(40px,1.66em) }
+  .menu button.command.resume { font-size:19px }
+  .menu button.featured { font-size:17px; top:43vh; bottom:auto; gap:5px }
+  .menu .featured small { font-size:10px }
+  .menu .featured .menu-symbol { width:16px }
+  .command-hint { margin:12px 0; font-size:13px }
+  .menu .menu-footer { gap:6px; margin-inline:4vw; padding-top:4px; padding-bottom:calc(5px + var(--safe-b)) }
+  .menu-footer .nav-label { display:none }
+  .menu button.nav-tool { min-width:38px }
+  .menu-footer .acct-chip .acct-link,.menu button.demo-toggle { font-size:14px }
+  .menu button.demo-toggle { gap:5px }
+}
+@media(max-height:720px) and (max-width:660px) {
+  .menu h1 { padding-bottom:22vh }
+  .menu button.featured { top:39vh }
+}
+@media(max-height:530px) and (min-width:661px){
+  .menu button.featured { font-size:15px }
+  .featured .menu-symbol { background:#09111bc4; padding:2px }
+  .menu-body { padding-block:15px 0 }
+  .menu-content { width:238px }
+  .menu h1 { font-size:13px; margin:0 0 14px }
+  .menu button.command { font-size:18px }
+  .command-hint { margin-top:6px; font-size:12px }
+  .menu-footer { padding-block:0 }
+}
+@media(prefers-reduced-motion:reduce) {
+  .menu button.command, .menu-bg { transition:none }
+}
+.mode-page .topbar { padding-inline:5vw; border:none; background:linear-gradient(#050910aa,transparent) }
+.mode-page .topbar button { border:none; background:none }
+.mode-page .topbar h2 { margin-left:18px; color:var(--warn) }
+.mode-page button.mode-card { background:linear-gradient(90deg,#131f29dd,transparent); padding-left:14px; border:none; border-left:2px solid #6c8294; border-radius:0 }
+.mode-page button.mode-card .mc-desc { color:#d4e1e9; font-size:14px }
+.mode-page button.mode-card .mc-go { color:inherit }
+.mode-page button.mode-card:is(.primary,:hover,:focus-visible) { border-left-color:var(--warn); color:var(--warn); background:linear-gradient(90deg,#66481dec,transparent) }
+.mode-page button.mode-card:hover { padding-left:22px }
 .mode-page .screen-scroll { background:linear-gradient(90deg,#09121bea 20%,#09121b77); display:flex; flex-direction:column }
 .mode-page .mode-page-body { margin:auto 5vw; width:min(90vw,500px); gap:18px }
 .mode-page-body p.muted { font-size:16px; line-height:1.55; color:#d1dfeb }
@@ -55,38 +110,3 @@
 .howto li { padding:6px; font-size:14px; line-height:1.52; color:#c5d5e3 }
 .howto li::marker { color:var(--warn); font-weight:700 }
 .howto li b { color:white; display:block; margin-bottom:2px }
-@media(max-width:960px){
- .menu-nav { gap:12px; padding-inline:16px }
- .menu-nav img { width:32px; margin:0 }
- .menu-nav button:is([title="Settings"],[title="How to play"]) .nav-label { display:none }
- .menu-nav .acct-chip .acct-who { display:none }
- .menu-body { padding-left:4vw }
- .menu .menu-content { width:min(372px,100%) }
- .menu button.mode-card { padding:12px 14px; min-height:74px; column-gap:12px }
- .menu .mode-card .mc-desc { font-size:12px }
-}
-@media(max-width:660px) {
- .menu { background-size:auto 64%; background-position:82% 0 }
- .menu-veil { background:linear-gradient(0deg,#080e17 36%,transparent 66%),radial-gradient(ellipse at 0 12%,#051122ee, transparent 57%) }
- .menu-nav { gap:2px; padding:calc(6px + var(--safe-t)) 10px 6px }
- .menu-nav img,.menu-nav .nav-tool .menu-symbol { display:none }
- .menu-nav button:is([title="Settings"],[title="How to play"]) .menu-symbol { display:flex }
- .menu-nav button.nav-tool { font-size:15px; min-width:34px; padding:4px }
- .menu-nav .acct-chip button { font-size:14px; padding:6px 8px; white-space:nowrap }
- .menu-body { padding:0 16px calc(15px + var(--safe-b)) }
- .menu .menu-content { flex:1; align-self:center; width:min(440px,100%); margin:0; gap:8px }
- .menu h1 { margin: max(16px,3vh) 0 auto; padding-bottom:18px; font-size:min(15vw,76px) }
- .menu .mode-cards { gap:8px }
- .menu button.demo-toggle { position:static; margin:9px auto 0; font-size:14px; padding:5px 14px; min-height:36px }
- .menu .mode-card .mc-title { font-size:21px }
- .menu.demo-on .menu-content { visibility:hidden }
- .demo-on .menu-veil { background:none }
- .menu .resume { font-size:18px; min-height:42px; padding:7px }
-}
-@media(max-height:530px) and (min-width:661px) {
- .menu-nav { padding-block:4px }
- .menu-body { padding-block:14px }
- .menu h1 { font-size:55px; margin:0 }
- .menu button.mode-card { min-height:55px; padding-block:5px }
- .menu .mode-card .mc-title { font-size:19px }
-}

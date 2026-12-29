@@ -104,7 +104,7 @@
 }
 
 /* ---------- account: menu chip, sign-in panel, account dialog (src/client/ui/account.ts) ---------- */
-.menu-acct { position: absolute; top: calc(10px + var(--safe-t, 0px)); right: 12px; z-index: 2; max-width: calc(100% - 24px); }
+
 .acct-chip {
   display: flex; align-items: center; gap: 10px; padding: 6px 6px 6px 12px; border-radius: var(--radius, 6px);
   background: rgba(15, 21, 28, 0.82); border: 1px solid var(--line, #2c3a4a); backdrop-filter: blur(3px); min-width: 0;
@@ -137,28 +137,19 @@
 .acct-pwform { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line, #2c3a4a); }
 .lobby button.lobby-link.lobby-callsign { text-decoration: none; color: var(--accent, #2ed3c0); }
 
-/* the menu's Loadout / Unit Designer pair */
-.menu-buttons .menu-pair button { width: auto; white-space: nowrap; }
-@media (max-width: 480px) { .menu-buttons .menu-pair button { padding-left: 8px; padding-right: 8px; font-size: 1.15rem; } }
-@media (max-width: 340px) { .menu-buttons .menu-pair { flex-direction: column; } .menu-buttons .menu-pair button { width: 100%; } }
-@media (max-width: 760px) {
-  .menu-acct { top: calc(8px + var(--safe-t, 0px)); right: 8px; }
-  .menu .menu-content { padding-top: 64px; }
-}
-
 /* Classic deployment and multiplayer share the selection and action hierarchy. */
 :is(.dbscreen,.lobby) {
   --accent: #65d3ec; --gold: #ffbf62; --text: #eff6fc; --muted: #a4b7c9; --line: #2b4054;
-  background: #0b121b; color: var(--text);
+  background: linear-gradient(105deg,#080e16ed,#0c141ce8),url(assets/matriarch.webp) center / cover; color: var(--text);
 }
 :is(.dbscreen,.lobby) .topbar { background:#101b27; padding: calc(12px + var(--safe-t)) 20px 12px; }
-:is(.dbscreen,.lobby) .panel { background:#14202d; border:1px solid var(--line); box-shadow:none; border-radius:9px; padding:16px; }
+:is(.dbscreen,.lobby) .panel { background:linear-gradient(160deg,#15202bf5,#0c141dee); border:0; border-top:1px solid #8298aa80; box-shadow:none; border-radius:1px; padding:16px; }
 :is(.dbscreen,.lobby) .panel::before, :is(.dbscreen,.lobby) .panel::after { display:none; }
 :is(.dbscreen,.lobby) :is(.panel-title,h2,h3) { font:700 23px/1.1 var(--display,var(--font-head)); color:#ecf6ff; letter-spacing:.025em; margin:0; }
 :is(.dbscreen,.lobby) :is(.panel-title,h3) { margin-bottom:12px; }
 :is(.dbscreen,.lobby) button {
-  letter-spacing:0; text-transform:none; font:600 14px/1.2 var(--font-body); clip-path:none; background:#233748;
-  border:1px solid #385066; color:#e7f4ff; border-radius:6px; min-height:39px; box-shadow:none;
+  letter-spacing:0; text-transform:uppercase; font:600 16px/1.12 var(--display); clip-path:none; background:#233748;
+  border:1px solid #385066; color:#e7f4ff; border-radius:1px; min-height:39px; box-shadow:none;
 }
 :is(.dbscreen,.lobby) button:hover:not(:disabled) { background:#2a465b; border-color:#65d3ec; }
 :is(.dbscreen,.lobby) button.primary { background:#ffbf62; color:#201807; border-color:#ffbf62; }
@@ -171,31 +162,31 @@
 .dbscreen .db-heading .panel-title,.dbscreen .db-deck-h .panel-title { margin:0; }
 .dbscreen .db-count { color:#65d3ec; margin-left:5px; }
 .dbscreen .db-left { display:grid; grid-template-columns:minmax(0,1fr) auto; grid-template-rows:auto auto 1fr; gap:0 10px; min-width:0; }
-.dbscreen .db-search { min-width:0; width:100%; height:40px; margin-bottom:12px; font-size:14px; background:#0c1621; border:1px solid #3c5368; border-radius:6px; padding:0 12px; color:#eff6fc; }
+.dbscreen .db-search { min-width:0; width:100%; height:40px; margin-bottom:12px; font-size:14px; background:#0c1621; border:1px solid #3c5368; border-radius:1px; padding:0 12px; color:#eff6fc; }
 .dbscreen .db-search::placeholder { color:#9aafc1; }
 .dbscreen .db-tools { margin:0 0 12px; flex-wrap:nowrap; }
 .dbscreen .k-select { min-width:0; padding:0 10px; height:40px; }
 .dbscreen .k-select-pre { color:#b2c7db; font-size:12px; letter-spacing:.04em; }
 .dbscreen .db-heading,.dbscreen .db-coll { grid-column:1/-1; }
 .dbscreen .db-coll { grid-template-columns:repeat(auto-fill,minmax(min(165px,100%),1fr)); grid-auto-flow:row; gap:10px; padding:3px; }
-.dbscreen .db-card,.dbscreen .db-slot { min-width:0; background:#0e1925; border:1px solid #304456; border-radius:7px; }
+.dbscreen .db-card,.dbscreen .db-slot { min-width:0; background:radial-gradient(ellipse at 50% 16%,#243344,#101922 75%); border:1px solid transparent; border-bottom-color:#40515d; border-radius:1px; }
 .dbscreen .db-card { cursor:pointer; gap:4px; padding:10px; }
 .dbscreen .db-coll .db-card[class] { grid-column:auto; grid-row:auto; }
-.dbscreen .db-card:is(:hover,.in,.pending) { opacity:1; border-color:#65d3ec; background:#192f40; }
+.dbscreen .db-card:is(:hover,.in,.pending) { opacity:1; border-color:transparent; border-bottom-color:#65d3ec; box-shadow:inset 3px 0 #65d3ec; background:radial-gradient(ellipse at 50% 16%,#294c61,#112432 75%); }
 .dbscreen .db-card.pending { border-color:#ffbf62; }
-.dbscreen .db-action { position:absolute; top:6px; right:6px; display:grid; place-items:center; min-width:24px; height:24px; padding:0 5px; color:#b8cee0; background:#233748; border-radius:4px; font-size:16px; font-weight:600; }
+.dbscreen .db-action { position:absolute; top:6px; right:6px; display:grid; place-items:center; min-width:24px; height:24px; padding:0 5px; color:#b8cee0; background:#233748; border-radius:1px; font-size:16px; font-weight:600; }
 .dbscreen .db-card.in .db-action { color:#082030; background:#65d3ec; }
 .dbscreen .db-card.pending .db-action { background:#ffbf62; color:#201807; }
 .dbscreen .db-coll .db-card[class] .db-prev { height:96px; min-height:0; flex:none; }
 .dbscreen .db-coll .db-card[class] .db-prevwrap { display:block; flex:none; }
 .dbscreen .db-prevwrap { background:radial-gradient(ellipse at 50% 65%,#2c4256,transparent 70%); }
-.dbscreen .db-name { font:600 16px/1.3 var(--font-body); letter-spacing:0; }
+.dbscreen .db-name { font:600 19px/1.1 var(--display); text-transform:uppercase; letter-spacing:.05em; }
 .dbscreen .db-role,.dbscreen .db-meta,.dbscreen .db-hint,.dbscreen .db-deck-h small { font-size:13px; color:#afc4d5; }
 .dbscreen .db-meta { align-items:center; justify-content:space-between; margin-top:auto; gap:3px; }
 .dbscreen .db-cost { font:700 15px/1.2 var(--font-body); color:#ffbf62; }
 .dbscreen .db-cost small { font-size:10px; }
 .dbscreen .db-chips { margin:3px 0; }
-.dbscreen .db-chips .db-chip[class] { background:#233748; color:#cedeea; font:600 11px/1.3 var(--font-body); padding:2px 4px; letter-spacing:0; }
+.dbscreen .db-chips .db-chip[class] { background:transparent; color:#cedeea; font:600 12px/1.3 var(--display); padding:2px 3px; letter-spacing:0; }
 .dbscreen .db-chips .db-chip.air, .dbscreen .db-chips .db-chip.fly { color:#65d3ec; }
 .dbscreen .db-hint { display:flex; align-items:center; justify-content:space-between; gap:8px; margin:7px 0 12px; }
 .dbscreen .db-hint b { color:#ffbf62; }
@@ -209,7 +200,7 @@
 .dbscreen .db-caprow { font-size:14px; }
 .dbscreen .db-diff-help { flex:0 1 300px; font-size:13px; color:#b7cbdc; }
 .dbscreen .db-diffhost { justify-content:flex-end; }
-.dbscreen .db-diff { display:flex; background:#0b121b; gap:3px; padding:3px; border-radius:7px; }
+.dbscreen .db-diff { display:flex; background:#0b121b; gap:3px; padding:3px; border-radius:1px; }
 .dbscreen .db-diff .k-seg-b { background:transparent; min-height:34px; color:#b5cbda; border:none; padding:0 14px; }
 .dbscreen .db-diff .k-seg-b.on { background:#65d3ec; color:#071923; }
 .dbscreen .db-tabs { display:none; }
@@ -258,7 +249,7 @@
 .lobby .lobby-deck .panel-title { flex-basis:100%; }
 .lobby .lobby-deck .spacer { display:none; }
 .lobby button.lobby-link { color:#85d7ed; font-size:14px; padding:3px 6px 3px 0; text-decoration:none; }
-.lobby .lobby-chip { border-radius:5px; font-size:13px; padding:6px 9px; max-width:100%; white-space:normal; overflow-wrap:anywhere; }
+.lobby .lobby-chip { border-radius:1px; font-size:13px; padding:6px 9px; max-width:100%; white-space:normal; overflow-wrap:anywhere; }
 .lobby .lobby-chip small { font:600 12px var(--font-body); }
 .lobby .lobby-small { margin:12px 0 0; font-size:14px; line-height:1.5; }
 .lobby .lobby-buttons { grid-template-columns:repeat(2,minmax(0,1fr)); margin:16px 0; }

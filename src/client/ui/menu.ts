@@ -71,11 +71,6 @@ export function howToPlay(): HTMLElement {
 }
 
 const marks = {
-  classic: 'M12 2 21 6v6c0 5-6 9-9 10-3-1-9-5-9-10V6z M7 13l5-5 5 5 M12 8v9',
-  tug: 'M2 8h17l-5-5m8 13H5l5 5M5 5 2 8l3 3m14 2 3 3-3 3',
-  playground: 'M12 2 22 7.5v10L12 23 2 17.5v-10z M2 7.5 12 13l10-5.5 M12 13v10',
-  build: 'M21 4a6 6 0 0 1-7 8l-9 9-3-3 9-9a6 6 0 0 1 8-7l-4 4 2 2z',
-  deck: 'M2 7 12 2l10 5-10 5z M2 12l10 5 10-5M2 17l10 5 10-5',
   help: 'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0 M9 9a3 3 0 1 1 4 2.8q-1 .5-1 2M12 17h.01',
   settings: 'M3 6h4m4 0h10M3 18h10m4 0h4M3 12h12m4 0h2 M7 4h4v4H7zM15 10h4v4h-4zM13 16h4v4h-4z',
   live: 'M5 3v18l15-9z',
@@ -88,16 +83,16 @@ function icon(id:keyof typeof marks) {
 }
 
 /** A big action that opens a game mode (or a mode's vs AI / vs players page): title, one line on what it is, chevron. */
-export function modeCard(title: string, desc: string, onclick: () => void, primary = false, mark?:keyof typeof marks): HTMLButtonElement {
+export function modeCard(title: string, desc: string, onclick: () => void, primary = false): HTMLButtonElement {
   return h('button.mode-card', { class: primary ? 'primary' : null, onclick },
-    mark ? icon(mark) : null, h('span.mc-title', null, title), h('span.mc-desc', null, desc), h('span.mc-go', { 'aria-hidden': 'true' }, icon('arrow')));
+    h('span.mc-title', null, title), h('span.mc-desc', null, desc), h('span.mc-go', { 'aria-hidden': 'true' }, icon('arrow')));
 }
 
 /** Classic (round-based) mode: pick the opponent. */
 export function classicScreen(app: App): Screen {
   const go = (fn: () => void) => () => { sfx('click'); fn(); };
   const resumable = LocalDriver.resumable();
-  const el = h('div.screen.lobby.mode-page', null,
+  const el = h('div.screen.mode-page', null,
     h('div.topbar', null,
       h('button.icon', { onclick: go(() => app.go({ name: 'menu' })), title: 'Back' }, '‹ Back'),
       h('h2', null, 'Classic'),
@@ -107,7 +102,7 @@ export function classicScreen(app: App): Screen {
       h('div.mode-head', null, 'Choose your opponent'),
       h('div.mode-cards', null,
         resumable ? h('button.mode-card.primary', { onclick: go(() => { const d = LocalDriver.resume(); if (d) app.go({ name: 'match', driver: d }); }) },
-          h('span.mc-title', null, 'Resume vs AI'), h('span.mc-desc', null, `Your game in progress · round ${resumable.match.round}`), h('span.mc-go', null, '›')) : null,
+          h('span.mc-title', null, 'Resume vs AI'), h('span.mc-desc', null, `Your game in progress · round ${resumable.match.round}`), h('span.mc-go', null, icon('arrow'))) : null,
         modeCard('vs AI', 'Play against the computer, at your own pace.', go(() => app.go({ name: 'vsai' })), !resumable),
         modeCard('Multiplayer', 'Take turns online. Return to deploy whenever you like.', go(() => app.go({ name: 'lobby' }))),
       ),
@@ -117,7 +112,19 @@ export function classicScreen(app: App): Screen {
       ),
     )),
   );
-  return { el };
+  const choices = Array.from(el.querySelectorAll<HTMLButtonElement>('.mode-card'))
+  const key = (event:KeyboardEvent) => {
+    if(document.querySelector('.modal-back'))return
+    if(event.key==='Escape')app.go({name:'menu'})
+    if(event.key==='ArrowUp'||event.key==='ArrowDown'){
+      event.preventDefault()
+      const index = choices.indexOf(document.activeElement as HTMLButtonElement)
+      choices[index<0 ? 0 : (index+(event.key==='ArrowDown'?1:-1)+choices.length)%choices.length].focus()
+    }
+    if(event.key==='Enter'&&document.activeElement===document.body)choices[0].click()
+  }
+  window.addEventListener('keydown',key)
+  return { el, destroy:()=>window.removeEventListener('keydown',key) };
 }
 
 export function menuScreen(app: App): Screen {
@@ -132,7 +139,7 @@ export function menuScreen(app: App): Screen {
   };
   const resumable = LocalDriver.resumable();
   const resumeBtn = resumable
-    ? h('button.big.resume', {
+    ? h('button.command.resume', {
         onclick: go(() => {
           const d = LocalDriver.resume();
           if (d) app.go({ name: 'match', driver: d });
@@ -148,31 +155,55 @@ export function menuScreen(app: App): Screen {
   const tools = (mark:keyof typeof marks,label:string,action:()=>void) =>
     h('button.nav-tool',{onclick:go(action),title:label,'aria-label':label},icon(mark),h('span.nav-label',null,label));
   const demo = h('button.demo-toggle', { onclick:go(()=>void toggleDemo()),'aria-pressed':'false' },icon('live'),'Watch battle');
+  const command = (name:string, desc:string, action:()=>void) => h('button.command',{
+    onclick:go(action), title:desc,
+  },name)
+  const list = h('nav.commands',{'aria-label':'Main'},
+    resumeBtn,
+    command('Classic','Face the AI or another player in rounds.',()=>app.go({name:'classic'})),
+    command('Tug of War','Break the enemy fortress in real time.',()=>app.go({name:'tug'})),
+    command('Playground','Build both armies and test them in battle.',()=>app.go({name:'playground'})),
+    command('Unit Designer','Build and customize your own machines.',()=>app.go({name:'garage'})),
+    command('Loadout','Choose up to nine designs for Classic.',()=>app.go({name:'vsai',from:'menu'})),
+  )
+  const items=Array.from(list.querySelectorAll('button'))
+  const hint=h('div.command-hint')
+  function select(item:HTMLButtonElement) {
+    for(const b of items)b.classList.toggle('current',item===b)
+    hint.textContent=item.title || 'Continue your saved game against the AI.'
+  }
+  for(const item of items) {
+    item.addEventListener('pointerenter',()=>select(item))
+    item.addEventListener('focus',()=>select(item))
+  }
+  select(items[0])
   const el = h('div.screen.menu', null,
     canvas,
     h('div.menu-veil'),
-    h('nav.menu-nav', {'aria-label':'Main'},
-      h('img', { src:'icon.svg', alt:'' }),
-      tools('build','Unit Designer',()=>app.go({ name:'garage' })),
-      tools('deck','Loadout',()=>app.go({ name:'vsai',from:'menu' })),
-      h('span.spacer'),
-      tools('help','How to play',()=>openModal('How to play Classic',howToPlay())),
-      tools('settings','Settings',()=>app.go({ name:'settings' })),
-      acctHost,
-    ),
-    h('div.menu-body', null,
+    h('div.menu-body',null,
       h('div.menu-content',null,
-        h('h1',null,'Ironclad',h('span',null,'Assembly')),
-        resumeBtn,
-        h('div.mode-cards',null,
-          modeCard('Classic','Plan each round and fight the AI or a player.',go(()=>app.go({name:'classic'})),!resumeBtn,'classic'),
-          modeCard('Tug of War','Deploy in real time and break their defenses.',go(()=>app.go({name:'tug'})),false,'tug'),
-          modeCard('Playground','Build both armies and test them in battle.',go(()=>app.go({name:'playground'})),false,'playground'),
-        ),
+        h('h1',null,h('img',{src:'assets/ironclad.svg',alt:'Ironclad'}),h('span',null,'Assembly')),
+        list, hint,
       ),
-      demo,
+      h('button.featured',{onclick:go(()=>app.go({name:'garage',designId:'starter-matriarch'})), title:'Inspect Matriarch in Unit Designer'},
+        h('span',null,'Matriarch',h('small',null,'240 mm siege cannon')),icon('arrow')),
     ),
-  );
+    h('div.menu-footer',null,
+      tools('help','How to play',()=>openModal('How to play Classic',howToPlay())),
+      tools('settings','Settings',()=>app.go({name:'settings'})),demo,h('span.spacer'),acctHost,
+    ),
+  )
+  const onKey=(e:KeyboardEvent)=>{
+    if(e.defaultPrevented || e.altKey || e.metaKey || e.ctrlKey || document.querySelector('.modal-back'))return
+    if(view){ if(e.key==='Escape')demo.click(); return }
+    const cursor=items.findIndex(b=>b.classList.contains('current'))
+    if(e.key==='ArrowUp'||e.key==='ArrowDown'){
+      e.preventDefault()
+      items[(cursor+(e.key==='ArrowUp'?-1:1)+items.length)%items.length].focus()
+    }
+    if(e.key==='Enter' && document.activeElement===document.body)items[cursor]?.click()
+  }
+  window.addEventListener('keydown',onKey)
 
   // ---- background animation ----
   let raf = 0;
@@ -241,6 +272,7 @@ export function menuScreen(app: App): Screen {
       view.destroy();
       view = null;
       el.classList.remove('demo-on');
+      list.inert = false;
       demo.setAttribute('aria-pressed','false');
       demo.replaceChildren(icon('live'),'Watch battle');
       return;
@@ -261,6 +293,7 @@ export function menuScreen(app: App): Screen {
       last = performance.now();
       raf = requestAnimationFrame(frame);
       el.classList.add('demo-on');
+      list.inert = true;
       demo.setAttribute('aria-pressed','true');
       demo.textContent = 'Close battle';
     } catch (error) {
@@ -278,6 +311,7 @@ export function menuScreen(app: App): Screen {
     el,
     destroy() {
       offSession();
+      window.removeEventListener('keydown',onKey);
       gone = true;
       cancelAnimationFrame(raf);
       ro.disconnect();
