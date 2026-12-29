@@ -169,28 +169,21 @@ export function mech(h:Shop,id:string,far:boolean) {
           lens(139,244,65,8,s)
           for(const x of [.135,.206,.24])h.disc('steel',x,.124,.171-.265*x,.008,.006,6,s,true)
         }
-        // Heat exchangers. Stand off each blade from the jacket so the
-        // open air passages read from both the rear and the plan view.
-        plate('steel',s,[-423,148,212,46,208],[-362,117,246,94,207],[-204,101,228,86,207],[-161,116,181,61,208])
-        plate('recess',s,[-409,219,345,56,208],[-366,193,373,63,208],[-235,185,377,64,208],[-215,229,351,54,208])
+        // Tapered heat cores converge beside the spine. Keep the back
+        // corners clear so the knee guards show outside the coolers.
+        plate('steel',s,[-389,159,233,29,112],[-321,129,265,53,143],[-213,101,248,81,201],[-161,116,181,61,208])
+        plate('recess',s,[-378,208,287,28,119],[-313,202,332,48,148],[-213,189,369,59,201],[-191,208,326,41,209])
         for(const d of [-1,1]){
-          const z=208+68*d
-          plate('steel',s,[-429,228,369,6,z],[-416,184,401,8,z],[-238,169,407,8,z],[-202,226,384,6,z])
-          plate('armor',s,[-417,215,298,8,z+8*d],[-375,191,331,10,z+8*d],[-294,201,331,10,z+8*d],[-261,224,311,8,z+8*d])
-          if(!far)for(const x of [-.388,-.304,-.228])h.disc('trim',x,.395,z*.001,.006,.015,6,s)
+          plate('armor',s,[-391,221,288,6,111+32*d],[-318,181,348,9,146+52*d],[-213,173,389,11,201+64*d],[-184,211,334,6,209+48*d])
+          plate('steel',s,[-381,271,292,7,119+26*d],[-316,327,348,8,148+46*d],[-211,369,389,8,201+58*d])
         }
-        const count=far?6:15
+        const count=far?6:13
         for(let i=0;i<count;i++){
-          const x=-405+182*i/(count-1),t=407+7*i/(count-1)
-          plate('steel',s,[x-4,326,t-4,59,208],[x+1,338,t,65,208],[x+4,337,t-3,58,208])
+          const t=i/(count-1),x=-369+154*t,y=301+78*t,z=122+78*t,r=29+28*t
+          plate('steel',s,[x-5,y-31,y-7,r,z],[x+1,y-24,y,r+2,z],[x+4,y-23,y-3,r,z])
         }
-        for(const d of [-1,1]){
-          const z=208+58*d
-          h.block('steel',-.308,.397,z*.001,.206,.008,.009,s,.1)
-          h.block('steel',-.214,.239,z*.001,.017,.157,.013,s,.17)
-        }
-        for(const x of [-.411,-.212])h.block('steel',x,.356,.208,.012,.016,.137,s,.1)
-        if(!far)for(let i=-3;i<=3;i++)h.block('steel',-.211,.226,.208+i*.014,.01,.133,.005,s)
+        h.block('steel',-.202,.245,.205,.021,.108,.109,s,.19)
+        if(!far)for(let i=-3;i<=3;i++)h.block('trim',-.191,.257,.205+i*.014,.005,.083,.004,s)
       }
       break
     }

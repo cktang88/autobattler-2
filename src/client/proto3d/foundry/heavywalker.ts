@@ -66,10 +66,10 @@ export function heavyMantle(hull:T.Group,id:string,far:boolean){
       // to a knife, leaving daylight under each shield.
       for(let i=0;i<3;i++){
         const x=206-i*148,y=17-i*22
-        const sweep=169-i*64
+        const sweep=274-i*23
         casting('steel',[y-57,x-223-sweep,x-178-sweep,554,12],[y+89,x-171-sweep*.57,x+38-sweep*.57,485,43],[y+230,x-105,x+92,364,61])
         casting('armor',[y-89,x-235-sweep,x-209-sweep,571,4],[y+58,x-183-sweep*.71,x+34-sweep*.71,526,31],[y+169,x-127-sweep*.39,x+96-sweep*.39,463,36],[y+261,x-94,x+136,372,55],[y+296,x-74,x+102,331,39])
-        if(i===1)casting('team',[y+21,x-209,x-180,552,6],[y+167,x-77,x-46,498,5],[y+260,x+18,x+49,427,5],[y+296,x+5,x+34,374,5])
+        if(i===1)casting('team',[y+21,x-294,x-265,552,6],[y+167,x-122,x-91,498,5],[y+260,x+18,x+49,427,5],[y+296,x+5,x+34,374,5])
         if(!far){
           ram('trim',[x-133-sweep*.74,y+49,538],[x-73-sweep*.39,y+163,491],5)
           ram('steel',[x-74-sweep*.39,y+164,489],[x-36,y+238,432],7)
@@ -130,7 +130,7 @@ export function heavyLegs(titan:boolean,far:boolean){
     limb.rotation.y=-s*(titan?.052:.009)
     base.add(limb)
     const {casting,ram,plate,pipe}=mill(limb,far,s)
-    const step=s*(titan?49:73)
+    const step=s*(titan?94:73)
     const kx=titan?137+step*.3:-298+step*.37, ky=titan?-291:-214, kz=titan?138:242
     const ax=titan?-52+step:-58+step, ay=titan?-678:-542, az=titan?201:273
     const sole=ay-(titan?113:109)
@@ -244,7 +244,7 @@ export function heavyLegs(titan:boolean,far:boolean){
     casting('steel',[sole+21,ax-heel-8,ax+72,az,99],[sole+49,ax-heel,ax+91,az,107],[ay+6,ax-73,ax+81,az,88])
     casting('armor',[sole+36,ax-heel,ax-57,az,93],[sole+61,ax-heel+8,ax-45,az,99],[ay+29,ax-75,ax-36,az,65])
     for(const d of [-1,1]){
-      const z=az+d*(titan?64:61),tip=ax+(titan?211:182)
+      const z=az+d*(titan?64:61),tip=ax+(titan?249:182)
       if(!titan){
         // Narrow outboard claws hinge from the ankle frame.
         const end=z+d*19
@@ -255,12 +255,14 @@ export function heavyLegs(titan:boolean,far:boolean){
         ram('trim',[ax+53,ay-31,z+37],[ax+53,ay-31,z+42],12)
         continue
       }
-      casting('rubber',[sole,ax+24,tip,z,51],[sole+24,ax+17,tip+4,z,57])
-      casting('armor',[sole+23,ax+22,tip+4,z,57],[sole+47,ax+13,tip,z,56],[ay-14,ax+18,tip-51,z,51],[ay+10,ax+34,tip-71,z,34])
+      const end=z+18*d
+      casting('rubber',[sole,ax+24,tip,end,38],[sole+24,ax+17,tip+4,end,41])
+      casting('steel',[sole+22,ax+22,tip+4,end,42],[sole+48,ax+13,tip,end,43],[ay-14,ax+18,tip-51,z,51],[ay+10,ax+34,tip-71,z,34])
+      casting('armor',[sole+38,tip-87,tip+7,end,41],[sole+59,tip-118,tip-5,end,43],[sole+86,tip-126,tip-31,z+11*d,37],[ay-2,ax+69,tip-72,z,27])
       ram('steel',[ax+63,ay-41,z-58],[ax+63,ay-41,z+58],24)
       if(!far){
-        plate('steel',[tip-23,sole+68,z],9,47,73).rotation.z=-.84
-        for(let j=0;j<3;j++)plate('recess',[tip-9-j*22,sole+28,z],6,11,86)
+        plate('steel',[tip-23,sole+68,end],9,47,73).rotation.z=-.84
+        for(let j=0;j<3;j++)plate('recess',[tip-9-j*22,sole+28,end],6,11,86)
       }
     }
   }
