@@ -11,6 +11,7 @@ import { BlastExposure, particleStep } from './combatTiming.ts';
 import { BattleResidue } from './battleResidue.ts';
 import { plumeNoise } from './plumeNoise.ts';
 import { FlashLights } from './flashLights.ts';
+import { BeamChannels, type BeamOptions } from './beamChannels.ts';
 import { uploadPrefix } from './upload.ts';
 
 const R = (a: number, b: number) => a + Math.random() * (b - a);
@@ -1091,14 +1092,9 @@ class RailBeams {
 }
 
 interface BoltFx {
-  kind: 'beam' | 'bolt';
   ax: number; ay: number; az: number; bx: number; by: number; bz: number;
   r: number; g: number; b: number; w: number;
-  life: number; max: number; seed: number; roll: number; pts: number[]; wob: number;
-  /** beams: core width (1 normal, larger = a fatter white-hot core) */
-  core?: number;
-  /** Follow a live emitter while a sustained beam remains connected. */
-  emitter?: () => THREE.Vector3 | null;
+  life: number; max: number; seed: number; roll: number; pts: number[];
 }
 
 function mulberry(a: number) { return () => { a = (a + 0x6d2b79f5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
@@ -1572,6 +1568,7 @@ export class Fx3D {
   private scars = new BattleResidue(true, this.noise, fxView.uSun.value, 384);
   private wake = new BattleResidue(false, this.noise, fxView.uSun.value, 640);
   scorchLife = Infinity;
+  private channels = new BeamChannels(fxView.uPxK);
   private beams = new Ribbons(4000, 10);
   private readonly beamSpill = [0, 0, 0, 1, 0, 0, 0, .53, 0, 0, 0, 0];
   private rails = new RailBeams();
@@ -1602,7 +1599,8 @@ export class Fx3D {
 
   constructor() {
     this.group.name = 'fx';
-    this.beams.mesh.name = 'beam-ribbons';
+    this.beams.mesh.name = 'arc-ribbons';
+    this.group.add(this.channels.mesh);
     this.group.add(...this.lights.lights);
     // Keep the damage marker exact. Only the physical shockfront breaks up
     // into patchy condensation and dust as it rolls along the ground.
@@ -1691,6 +1689,7 @@ export class Fx3D {
 
   clear(): void {
     this.lights.clear(); this.rails.update(Infinity);
+    this.channels.clear();
     this.beams.begin(); this.beams.end(); this.proj.begin(); this.proj.end();
     this.add.clear(); this.fire.clear(); this.alpha.clear(); this.rings.clear(); this.aoe.clear(); this.pools.clear(); this.debris.clear(); this.scrap.clear();
     this.scars.clear(); this.wake.clear();
@@ -1863,28 +1862,36 @@ export class Fx3D {
 
   /* ------------------------------------------------------------------------------------------ beams / bolts */
 
-  beam(ax: number, ay: number, az: number, bx: number, by: number, bz: number, color: THREE.Color, w: number, life = 0.12, wob = 0, core = 1.8, emitter?: () => THREE.Vector3 | null): void {
+  beam(ax: number, ay: number, az: number, bx: number, by: number, bz: number, color: THREE.Color, w: number,
+       life = 0.12, scatter = 0, core = 1.8, emitter?: () => THREE.Vector3 | null, options: BeamOptions = {}): void {
+    const dx = ax-bx, dz = az-bz, range = Math.hypot(dx,ay-by,dz);
+    if (!(range > .001 && w > 0 && life > 0)) return;
+    this.channels.ignite(ax,ay,az,bx,by,bz,color,w,life,core,emitter,options);
     const spill = this.beamSpill;
     spill[0] = spill[4] = color.r;
     spill[1] = spill[5] = color.g;
     spill[2] = spill[6] = color.b;
-    // A moving lens carries its own radiance below. Keep the lingering
-    // scatter small so a paired emission doesn't obscure both barrels.
-    this.spill(ax, ay, az, (emitter ? 0.32 : 0.88) + 11 * w, life, spill, this.hdr * (emitter ? 0.28 : 0.74));
-    this.spill(bx, by, bz, 1.4 + 16 * w, life * 1.42, spill, this.hdr * 1.24);
-    this.lights.pulse(this.eye, bx, by + 0.18, bz, 1.4 + 7 * w, life, color, this.hdr);
-    this.bolts.push({ kind: 'beam', ax, ay, az, bx, by, bz, r: color.r, g: color.g, b: color.b, w, life, max: life, seed: 0, roll: -1, pts: [], wob, core, emitter });
-    if (this.bolts.length > 600) this.bolts.shift();
-    // muzzle + impact flares
-    if (!emitter) this.add.emit(ax, ay, az, 0, 0, 0, life * 0.8, w * 5, w * 3, 0, 0, 0, 0, [color.r * 2.5, color.g * 2.5, color.b * 2.5, 1, color.r, color.g, color.b, 0.6, 0, 0, 0, 0], this.hdr);
-    this.add.emit(bx, by, bz, 0, 0, 0, life * 1.2, w * 7, w * 3, 0, 0, 0, 0, [color.r * 3, color.g * 3, color.b * 3, 1, color.r * 1.2, color.g * 1.2, color.b * 1.2, 0.6, 0, 0, 0, 0], this.hdr);
-    if (Math.random() < 0.5) this.add.emit(bx, by, bz, R(-2, 2), R(0.5, 3), R(-2, 2), R(0.15, 0.3), 0.07, 0.02, 0, 1.5, -10, 3, RAMPS.spark, this.hdr);
+    // Reflection on nearby metal and ground outlives the pump flash.
+    // The brilliant centre stays attached to the moving contact in the shader.
+    const size = Math.min(2.3,.64 + w*6);
+    this.spill(ax,ay,az,size,.085,spill,this.hdr*.23);
+    this.spill(bx,by,bz,size*1.56,.17,spill,this.hdr*(.27+scatter*.18));
+    this.lights.pulse(this.eye,ax,ay+.06,az,size,.105,color,.56*this.hdr);
+    this.lights.pulse(this.eye,bx,by+.12,bz,size*1.45,.19,color,.83*this.hdr);
+    if (!options.tail) return;
+    // Tiny incandescent fragments scatter back towards the incoming ray.
+    const n = this.lodN(options.interval ? 2 : 5);
+    for (let i=0;i<n;i++) {
+      const lateral = R(-3.4,3.4), normal = R(.45,3.8);
+      this.add.emit(bx,by,bz,(dx*normal-dz*lateral)/range,R(.5,4.5),(dz*normal+dx*lateral)/range,
+        R(.09,.34),R(.027,.057),.009,0,1.25,-13,3,RAMPS.spark,this.hdr*.88);
+    }
   }
 
   lightning(ax: number, ay: number, az: number, bx: number, by: number, bz: number, color: THREE.Color, w = 0.07, life = 0.2): void {
     // a zero-length arc has no direction: jag() would fill the instance buffer with NaN
     if (!(Math.hypot(bx - ax, by - ay, bz - az) > 1e-4)) return;
-    this.bolts.push({ kind: 'bolt', ax, ay, az, bx, by, bz, r: color.r, g: color.g, b: color.b, w, life, max: life, seed: (Math.random() * 1e9) | 0, roll: -1, pts: [], wob: 0 });
+    this.bolts.push({ ax, ay, az, bx, by, bz, r: color.r, g: color.g, b: color.b, w, life, max: life, seed: (Math.random() * 1e9) | 0, roll: -1, pts: [] });
     if (this.bolts.length > 600) this.bolts.shift();
     this.add.emit(bx, by, bz, 0, 0, 0, life, 0.6, 1.0, 0, 0, 0, 0, RAMPS.bolt, this.hdr);
   }
@@ -2846,6 +2853,7 @@ export class Fx3D {
     this.debris.update(dt);
     this.scrap.update(dt);
     this.rails.update(dt);
+    this.channels.update(dt, this.hdr);
     // bolts: rebuilt each frame; lightning re-rolls its jag every 45 ms
     this.beams.begin(this.time);
     for (let i = this.bolts.length - 1; i >= 0; i--) {
@@ -2853,30 +2861,14 @@ export class Fx3D {
       f.life -= dt;
       if (f.life <= 0) { this.bolts.splice(i, 1); continue; }
       const k = f.life / f.max, a = k < 0.5 ? k * 2 : 1;
-      if (f.kind === 'beam') {
-        const tip = f.emitter?.();
-        if (tip) { f.ax = tip.x; f.ay = tip.y; f.az = tip.z; }
-        const w = f.w * (1 + (f.wob ? Math.sin(this.time * 55 + i) * f.wob : 0)) * (0.6 + 0.4 * a);
+      const roll = Math.floor((f.max - f.life) / 0.045);
+      if (roll !== f.roll) { f.roll = roll; jag(f, mulberry(f.seed + roll * 7919), f.pts); }
+      const p = f.pts;
+      for (let j = 0; j + 5 < p.length; j += 6) {
+        const main = j < 16 * 6 && j / 6 < clamp(Math.round(Math.hypot(f.bx - f.ax, f.by - f.ay, f.bz - f.az) / 0.45), 4, 16);
+        const w = main ? f.w : f.w * 0.6;
         const k = a * this.hdr;
-        const { ax: sx, ay: sy, az: sz, bx: ex, by: ey, bz: ez } = f;
-        // Attached emitters need a hot core at the moving lens, not
-        // a world-space flash particle stranded at the pre-recoil pose.
-        if (tip) {
-          const t = Math.min(1, w * 2 / Math.max(.001, Math.hypot(ex - sx, ey - sy, ez - sz)));
-          this.beams.seg(sx, sy, sz, sx + (ex - sx) * t, sy + (ey - sy) * t, sz + (ez - sz) * t,
-            w * 4, f.r * k * 2, f.g * k * 2, f.b * k * 2, 0, 2.5);
-        }
-        this.beams.seg(sx, sy, sz, ex, ey, ez, w * 2.4, (0.04 + f.r * 1.2) * k, (0.04 + f.g * 1.2) * k, (0.04 + f.b * 1.2) * k, 0, f.core ?? 1.8);
-      } else {
-        const roll = Math.floor((f.max - f.life) / 0.045);
-        if (roll !== f.roll) { f.roll = roll; jag(f, mulberry(f.seed + roll * 7919), f.pts); }
-        const p = f.pts;
-        for (let j = 0; j + 5 < p.length; j += 6) {
-          const main = j < 16 * 6 && j / 6 < clamp(Math.round(Math.hypot(f.bx - f.ax, f.by - f.ay, f.bz - f.az) / 0.45), 4, 16);
-          const w = main ? f.w : f.w * 0.6;
-          const k = a * this.hdr;
-          this.beams.seg(p[j], p[j + 1], p[j + 2], p[j + 3], p[j + 4], p[j + 5], w * 2.6, (0.2 + f.r * 1.6) * k, (0.2 + f.g * 1.6) * k, (0.2 + f.b * 1.6) * k, 0, 1.4);
-        }
+        this.beams.seg(p[j], p[j + 1], p[j + 2], p[j + 3], p[j + 4], p[j + 5], w * 2.6, (0.2 + f.r * 1.6) * k, (0.2 + f.g * 1.6) * k, (0.2 + f.b * 1.6) * k, 0, 1.4);
       }
     }
     this.beams.end();
@@ -2885,6 +2877,7 @@ export class Fx3D {
   dispose(): void {
     this.disposed = true;
     this.rails.dispose();
+    this.channels.dispose();
     this.add.dispose(); this.fire.dispose(); this.alpha.dispose(); this.groundFire.dispose();
     this.wake.dispose(); this.scars.dispose();
     this.atlas.dispose(); this.noise.dispose();

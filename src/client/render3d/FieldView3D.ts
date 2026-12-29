@@ -26,6 +26,7 @@ import { flyHeight } from '../render/tilt.ts';
 import type { BattleView } from '../render/view.ts';
 import { rockGeometry, buildTerrain, createRenderer, setSurfaceDetail, setupPost, setupStage, type Post, type Stage } from './units-adapter.ts';
 import { UnitLayer, setShimmerTime, teamHullRgb, templateKey, type Look, type Rig } from './units-adapter.ts';
+import { BeamProfile } from './beamChannels.ts';
 import { Fx3D, RAMPS, SHELL_PAT, type MuzzleKind, type Ramp, type ShellLook, type TrailKind, type WispKind } from './fx3d.ts';
 import { Overlay, ShieldPool, rgb } from './ui3d.ts';
 import { UnitOutline } from './outline3d.ts';
@@ -165,15 +166,15 @@ const airShot = (p: SimProjectile) => (p.kind === 'bullet' || p.kind === 'shell'
 function beamStyle(moduleId: string): { color: string; w: number; life: number; wob: number } {
   const def = MODULE_BY_ID.get(moduleId), v = def?.visual;
   if (def?.disarm) return { color: '#ffb02a', w: 0.07, life: 0.26, wob: 0.15 }; // amber jamming beam
-  if (def?.ramp) return { color: '#ff4a3a', w: 0.05, life: 0.15, wob: 0 }; // focusing twin laser: thin, fattens on target
+  if (def?.ramp) return { color: '#327bff', w: 0.052, life: 0.15, wob: 0 };
   if (def?.lifesteal) return { color: '#ff2a5a', w: 0.09, life: 0.18, wob: 0.2 }; // leech: crimson
   if (def?.split) return { color: '#b8f4ff', w: 0.065, life: 0.18, wob: 0 }; // prism: thin cyan-white
-  if (def?.pctHp) return { color: '#7a2aff', w: 0.22, life: 0.36, wob: 0.1 }; // void lance: fat violet
+  if (def?.pctHp) return { color: '#9624ff', w: 0.104, life: 0.36, wob: 0.1 }; // void lance: fat violet
   if (def?.shred) return { color: '#c8e83a', w: 0.08, life: 0.16, wob: 0.3 }; // entropy: corrosive yellow-green
   if (v === 'gravity') return { color: '#9a5cff', w: 0.11, life: 0.18, wob: 0.45 };
   switch (v) {
     case 'laser': return { color: '#ff4a3a', w: 0.047, life: 0.2, wob: 0 };
-    case 'heatray': return { color: '#ff8a2a', w: 0.14, life: 0.16, wob: 0.25 };
+    case 'heatray': return { color: '#ff8a2a', w: 0.096, life: 0.16, wob: 0.25 };
     case 'plasma': return { color: '#e070ff', w: 0.16, life: 0.18, wob: 0.2 };
     case 'tesla': case 'emp': return { color: '#9fc8ff', w: 0.06, life: 0.22, wob: 0 };
     case 'slowbeam': case 'sonic': return { color: '#5ec8ff', w: 0.1, life: 0.16, wob: 0.35 };
@@ -525,10 +526,10 @@ export class FieldView3D implements BattleView {
   private altHeld = false;
   private hitBudget = 0;
   private muzzleQueue: { event: Extract<BattleEvent, { t: 'fire' }>; barrel: number; spin: number }[] = [];
-  /** where the beam / arc that just struck a unit came from, and the last blast (this event batch): hits the sim reports
-   *  at a unit's centre (beams, arcs, splash) are moved out to the side facing them */
   // A piercing shot reports one hit per hull before reporting the full path.
   private railOrigin?: Extract<BattleEvent, { t:'fire' }>;
+  /** where the beam / arc that just struck a unit came from, and the last blast (this event batch): hits the sim reports
+   *  at a unit's centre (beams, arcs, splash) are moved out to the side facing them */
   private shotFrom = new Map<number, { x: number; y: number }>();
   private lastBlast: { x: number; y: number; r: number } | null = null;
   /** rotary guns (ModuleDef.spinUp): spin estimate per unit * 16 + mount, rebuilt from the fire cadence */
@@ -2389,7 +2390,7 @@ export class FieldView3D implements BattleView {
 
   /** A shot from (x1, y1) that the sim ends on a unit's centre (x2, y2): where it is drawn to end (that unit's shield
    *  bubble or hull side facing the shooter). Remembers the origin for the 'hit' that follows. */
-  private shotEnd(x1: number, y1: number, x2: number, y2: number, byId: Map<number, SimUnit>): { x: number; y: number } {
+  private shotEnd(x1: number, y1: number, x2: number, y2: number, byId: Map<number, SimUnit>): { x: number; y: number; target?: number } {
     let best = 0.3 * 0.3, t: SimUnit | null = null;
     for (const u of byId.values()) { const d = (u.x - x2) ** 2 + (u.y - y2) ** 2; if (d < best) { best = d; t = u; } }
     const v = t && this.bu.get(t.id);
@@ -2399,8 +2400,8 @@ export class FieldView3D implements BattleView {
     const c = this.drawnAt(t);
     const d = Math.hypot(x1 - c.x, y1 - c.y);
     const r = t.shield > 0 || t.auraShield > 0 ? Math.max(v.rig.L, v.rig.W) * 0.58 + 0.18 : Math.min(v.rig.L, v.rig.W) * 0.42;
-    if (d <= r) return c;
-    return { x: c.x + ((x1 - c.x) / d) * r, y: c.y + ((y1 - c.y) / d) * r };
+    if (d <= r) return { ...c, target: t.id };
+    return { x: c.x + ((x1 - c.x) / d) * r, y: c.y + ((y1 - c.y) / d) * r, target: t.id };
   }
 
   /** where a live unit is drawn this frame (the same interpolation poseUnit uses) */
@@ -2456,15 +2457,14 @@ export class FieldView3D implements BattleView {
         const sx = m ? m.x : e.x1, sz = m ? m.z : e.y1;
         // stop on the target's hull side / shield bubble, not inside the model (its impact flare would be hidden)
         const end = this.shotEnd(sx, sz, e.x2, e.y2, byId);
-        const by = this.aimHeightAt(e.x2, e.y2, byId, e.side);
+        const by = end.target === undefined ? this.aimHeightAt(e.x2, e.y2, byId, e.side) : this.unitHeight(end.target, byId);
         const col = _col.set(bs.color).clone();
         let w = bs.w * (0.7 + st.s * 0.8), life = bs.life;
         if (st.fam === 'focus') {
-          // focusing: the beam fattens and burns from red to white-hot as it holds one target
-          col.lerp(_c2.setRGB(1, 0.9, 0.75), rk * 0.8);
-          w *= 1 + 1.4 * rk;
+          // Sustained focus walks the cobalt sheath up to cyan-white.
+          col.lerp(_c2.setRGB(.44,.89,1), rk*.73);
+          w *= 1 + .83*rk;
           life += 0.05 * rk;
-          if (rk > 0.4) fx.glow(sx, ay, sz, 0.2 + rk * 0.5, 0.14, RAMPS.molten);
         }
         const s = st.s;
         if (st.fam === 'rail') {
@@ -2477,27 +2477,44 @@ export class FieldView3D implements BattleView {
         // during recoil. A pooled rig must never drag a beam to a new unit.
         const unit = e.unit, mount = e.mount;
         const tube = unit !== undefined && mount !== undefined ? this.lastBarrel.get(unit * 16 + mount) ?? 0 : 0;
-        const emitter = m && unit !== undefined && mount !== undefined
-          ? () => this.posedRig(unit)?.muzzleWorld(mount, m, tube) ?? null : undefined;
-        // Hitscan pulses light the full channel immediately. A tracer tail
-        // would leave the muzzle behind after a single simulation tick.
-        fx.beam(sx, ay, sz, end.x, by, end.y, col, w, life, bs.wob, 1.8, emitter);
-        if (st.fam === 'laser') {
-          fx.glow(end.x, by, end.y, 0.7 + s * 0.8, 0.22, RAMPS.flash);
-          fx.burnHit(end.x, by, end.y, s * 1.6, 2.4);
-          fx.warheadHit(end.x, by, end.y, end.x - sx, end.y - sz, 0.25, 'plasma');
-          break;
+        const lens = m ?? new THREE.Vector3();
+        const emitter = unit !== undefined && mount !== undefined
+          ? () => this.posedRig(unit)?.muzzleWorld(mount, lens, tube) ?? null : undefined;
+        const target = end.target;
+        const victim = target !== undefined ? byId.get(target) : undefined;
+        let contact: (() => THREE.Vector3 | null) | undefined;
+        if (victim && target !== undefined) {
+          const center = this.drawnAt(victim);
+          const offsetX = end.x-center.x, offsetZ = end.y-center.y;
+          const offsetY = victim.flying ? this.bu.get(target)!.rig.midY : by;
+          const point = new THREE.Vector3();
+          contact = () => {
+            const pos = this.posedRig(target)?.root.position;
+            return pos ? point.set(pos.x+offsetX,pos.y+offsetY,pos.z+offsetZ) : null;
+          };
         }
+        const profile = st.fam === 'focus' ? BeamProfile.Focus : st.fam === 'heatray' ? BeamProfile.Thermal
+          : st.fam === 'leech' || st.fam === 'gravity' ? BeamProfile.Drain : st.fam === 'void' ? BeamProfile.Void
+          : st.fam === 'prism' ? BeamProfile.Prism : st.fam === 'laser' ? BeamProfile.Pulse : BeamProfile.Field;
+        const interval = st.def?.cooldown;
+        const sustained = interval && interval <= .26 && unit !== undefined && mount !== undefined && target !== undefined;
+        fx.beam(sx,ay,sz,end.x,by,end.y,col,w,life,bs.wob,1.8,emitter,{
+          target,contact,profile,
+          key:sustained ? unit * 16 + mount : undefined,
+          interval:sustained ? interval : undefined,
+          tail:st.fam === 'pd' || st.fam === 'heal' ? 0 : st.fam === 'void' ? .29 : .205,
+        });
         switch (st.fam) {
-          case 'focus': fx.burnHit(end.x, by, end.y, s, 0.6 + 1.9 * rk); break;
-          case 'heatray': fx.burnHit(end.x, by, end.y, s, 1.4); break;
+          case 'laser': fx.burnHit(end.x, by, end.y, s*.68, 1.04); break;
+          case 'focus': fx.burnHit(end.x, by, end.y, s*.56, .36 + .9*rk); break;
+          case 'heatray': fx.burnHit(end.x, by, end.y, s*.63, 1.1); break;
           case 'slow': fx.beamMotes(sx, ay, sz, end.x, by, end.y, RAMPS.frost, 3); fx.frostHit(end.x, by, end.y, s); break;
           case 'disarm': fx.beamMotes(sx, ay, sz, end.x, by, end.y, RAMPS.jam, 4); fx.jamHit(end.x, by, end.y, s); break;
           case 'gravity': fx.beamMotes(end.x, by, end.y, sx, ay, sz, RAMPS.gravity, 5); break;
           // leech: life motes flow back along the beam into the shooter
           case 'leech': fx.burnHit(end.x, by, end.y, s, 0.6); fx.beamMotes(end.x, by, end.y, sx, ay, sz, RAMPS.heal, 4); break;
           case 'prism': fx.burnHit(end.x, by, end.y, s * 0.6, 0.5); break;
-          case 'void': fx.beamMotes(sx, ay, sz, end.x, by, end.y, RAMPS.gravity, 6); fx.glow(end.x, by, end.y, 0.6 + s * 0.4, 0.3, RAMPS.gravity); break;
+          case 'void': fx.beamMotes(sx, ay, sz, end.x, by, end.y, RAMPS.gravity, 5); break;
           case 'entropy': fx.beamMotes(sx, ay, sz, end.x, by, end.y, RAMPS.jam, 3); fx.burnHit(end.x, by, end.y, s, 0.5); break;
           case 'plasma': fx.railTrail(sx, ay, sz, end.x, by, end.y, RAMPS.plasma, s * 0.6); break;
           default: break;
