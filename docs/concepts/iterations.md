@@ -1,6 +1,8 @@
 # Reading the fleet from above
 
-The first six frames below have a second concept and playable geometry. The rest are sketches in words for the next design pass. The two alternatives in each row explore which part of a machine should define its outline. A gun swap should preserve that identifying feature.
+Each row pairs an AI-generated design study with the playable vehicle on Sea Bastion. Open a sheet at full size to compare the oblique and overhead views. The captures use one loadout per chassis with the camera centered and zoomed to fit. Apparent sizes between rows do not represent battlefield scale.
+
+[Heavy weapons](#heavy-weapons) · [Line units](#line-units) · [Remaining 35 chassis](#fleet-comparisons) · [Design alternatives](#design-alternatives)
 
 ## Heavy weapons
 
@@ -13,7 +15,7 @@ The first six frames below have a second concept and playable geometry. The rest
 | Frame | First direction | Direction built |
 |---|---|---|
 | Bastion | Boxed capacitor bank across the stern | Two transverse drums counterbalance the twin rails. An open truss spans the forked bow. |
-| Warlord | Guns balanced on a transverse bar over a squat torso | Separate shoulder cradles, an armored beak and vented coolers all turn together above the waist. |
+| Warlord | Guns balanced on a transverse bar over a squat torso | The shoulder cradles, armored beak and tapered coolers turn together. The knees project outward and the shins return under the bearing to stagger the feet. |
 | Warhulk | Narrow center turret over a spearhead | A wide magazine turret feeds a seven-barrel rotary through a curved chute. A split prow funnels the eye toward the bore. |
 
 ## Line units
@@ -36,7 +38,81 @@ Three reviewers compared both angles during development. Hunter’s needle nose 
 
 The images show one loadout per chassis. Bastion carries two railguns, Warlord two cannons and Warhulk an Avenger and a cannon. Strider carries two guided missile launchers, Hunter a sniper gun and Warden a twin 120 mm gun. Each Strider launcher represents one weapon with eight visible cells.
 
-## Further silhouette experiments
+## Fleet comparisons
+
+The two columns use the same top-to-bottom order. The notes summarize what reviewers saw from each camera angle and which shapes changed after the first captures.
+
+### Patrol and support
+
+Scout, Aegis, Peregrine, Backstop, Gun Carriage
+
+| Design study | In game |
+|---|---|
+| [![Patrol and support study](patrol-study.png)](patrol-study.png) | [![Patrol and support field captures](field-patrol.jpg)](field-patrol.jpg) |
+
+Scout’s exposed wishbones frame the cabin. Aegis’s shields now traverse with the guns. Peregrine’s two fan arms are still hard to see against dark terrain. Backstop’s aft counterweight extends past a wider rear stance. Gun Carriage’s split trails are clear overhead and its sight sits above the breech.
+
+### Capital vehicles
+
+Sky Carrier, Matriarch, Dreadnought Airship, Lance, Monolith
+
+| Design study | In game |
+|---|---|
+| [![Capital vehicles study](capital-study.png)](capital-study.png) | [![Capital vehicles field captures](field-capital.jpg)](field-capital.jpg) |
+
+Sky Carrier’s flared decks expose all four fans, which sit higher than in the study. Matriarch’s narrow ramps lead into a recessed bay. Dreadnought’s twin tails separate from the engine pods in plan. Lance’s sloped rams meet above the rail. Monolith’s pointed prow breaks the symmetry of the four cooling towers.
+
+### Siege vehicles
+
+Longarm, Monarch, Landtrain, Riot, Siege Platform
+
+| Design study | In game |
+|---|---|
+| [![Siege vehicles study](siege-study.png)](siege-study.png) | [![Siege vehicles field captures](siege-playable.jpg)](siege-playable.jpg) |
+
+Longarm’s spades frame the open breech. Monarch now fills unused stations with a watch post and cooling fans. The Landtrain’s cranes distinguish the rear cars up close. Riot’s split blade and cylindrical tanks are legible from both angles. Siege Platform’s four supports are clearest from above, where the two barrels also separate.
+
+### Fortresses
+
+Monolith Hull, Leviathan, Citadel, Titan Walker, Bunker Crawler
+
+| Design study | In game |
+|---|---|
+| [![Fortresses study](fortress-study.png)](fortress-study.png) | [![Fortresses field captures](fortress-playable.jpg)](fortress-playable.jpg) |
+
+Monolith Hull’s belted gun sits higher than in the study. Leviathan’s prow and missile cells define the broadside. Citadel’s four corners leave an X in plan. Titan’s swept shoulders are clearer obliquely than from directly above. Bunker Crawler’s open claws frame two central guns.
+
+### Light walkers and spiders
+
+Raider, Needle, Striker, Outrider, Weaver
+
+| Design study | In game |
+|---|---|
+| [![Light walkers and spiders study](walkers-study.png)](walkers-study.png) | [![Light walkers and spiders field captures](walkers-playable.jpg)](walkers-playable.jpg) |
+
+Raider’s longer stride clears the tail vanes. Needle’s elbow guards reveal the cutter hubs, though the discs can still resemble wheels head-on. Striker’s twin forks show more clearly than its missile banks. Outrider’s vanes partly hide the rear feet overhead. Weaver’s split ring leaves the centerline clear.
+
+### Light aircraft
+
+Drone Core, Gunship, Delta Wing, Interceptor, Strike Jet
+
+| Design study | In game |
+|---|---|
+| [![Light aircraft study](flight-study.png)](flight-study.png) | [![Light aircraft field captures](field-air1.jpg)](field-air1.jpg) |
+
+Drone Core’s two rotors dominate the overhead view. Gunship’s skids separate the cockpit from the ground. Delta Wing’s missile channels now show their payload. Interceptor’s narrow nose sits ahead of twin nacelles. Strike Jet’s broad chin and outer pods give it the heavier silhouette.
+
+### Heavy aircraft
+
+Heavy Bomber, Strato Bomber, Strategic Bomber, Superfortress, Heavy Helicopter
+
+| Design study | In game |
+|---|---|
+| [![Heavy aircraft study](lift-study.png)](lift-study.png) | [![Heavy aircraft field captures](field-air2.jpg)](field-air2.jpg) |
+
+Heavy Bomber’s four ducts frame its bay. Strato Bomber’s crescent contrasts with Strategic Bomber’s straight leading edge and serrated stern. Superfortress’s bridge rises between four nacelles whose fronts still look plain close up. Heavy Helicopter’s cockpit pods look rounder than the study.
+
+## Design alternatives
 
 Compare both directions as solid black outlines at tactical zoom. Then check the [Thunderhead](../screenshots/jack-field.jpg) at close range for the separation of its moving parts. Every deployed support should reach the ground, every turret should have room to turn and every large plate should reveal what it protects.
 

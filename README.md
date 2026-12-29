@@ -16,7 +16,9 @@ Foundry is the default 3D vehicle set. Use `?foundry=1` or `?foundry=0` to compa
 
 ## Chassis gallery
 
-[Six new vehicle studies and their in-game counterparts](docs/concepts/iterations.md) · [Bastion, Warlord and Warhulk](docs/concepts/heavy-playable.jpg) · [Strider, Hunter and Warden](docs/concepts/line-playable.jpg)
+[All 41 revised studies and their in-game counterparts](docs/concepts/iterations.md) · [Bastion, Warlord and Warhulk](docs/concepts/heavy-playable.jpg) · [Strider, Hunter and Warden](docs/concepts/line-playable.jpg)
+
+[Browse the 35 new comparisons by role](docs/concepts/iterations.md#fleet-comparisons) · [New walker study](docs/concepts/walkers-study.png) · [Playable walkers](docs/concepts/walkers-playable.jpg)
 
 [Compare all 41 chassis with their original concepts](docs/concepts/README.md). [See the first-round visual rankings](docs/concepts/ranking.md) for the differences reviewers found at close range and from directly above.
 
