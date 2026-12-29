@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   AI_POOL, DECK_TAGS, POOL_CAP, ROLE_MAX, ROLE_MIN, TAG_MIN, defaultPool, designTags, drawDeck, evolvePool, poolKey, roleOf,
-  sanitizePool, scoreMatch, slotKey, type AiPool, type DesignPerf,
+  sanitizeEntry, sanitizePool, scoreMatch, slotKey, type AiPool, type DesignPerf,
   MAX_UNPROVEN_MUTANTS, MUTANT_PRIOR, mutateDesign, mutateWeak, MAX_CANDIDATES, addCandidate, foldMatch, PROMOTE_GOOD, KICK_BAD,
   type PoolEntry,
 } from '../src/shared/aipool.ts';
@@ -10,6 +10,7 @@ import { aiDeck, aiDeploy, generateDesign, type Role } from '../src/shared/ai.ts
 import { ROLES } from '../src/shared/aiprofile.ts';
 import { DECK_SIZE, applyDeploy, newMatch, newPlayer, resolveRound, validateDeck } from '../src/shared/match.ts';
 import { isValidDesign } from '../src/shared/stats.ts';
+import { frameErrors } from '../src/shared/frames.ts';
 import { STARTER_DESIGNS } from '../src/shared/starters.ts';
 import { makeRng } from '../src/shared/rng.ts';
 import type { Design, MatchState } from '../src/shared/types.ts';
@@ -48,11 +49,37 @@ const perf = (m: MatchState, rows: [0 | 1, string, number][]): DesignPerf[] =>
 test('curated pool: valid, distinct, cost-model designs covering every role floor and deck tag', () => {
   assert.ok(AI_POOL.length >= 18 && AI_POOL.length <= 30, `size ${AI_POOL.length}`);
   assert.deepEqual(validateDeck(AI_POOL.slice(0, DECK_SIZE)), []);
-  for (const d of AI_POOL) assert.ok(isValidDesign(d), d.id);
+  for (const d of AI_POOL) assert.deepEqual(frameErrors(d), [], d.id);
   floorsHold(defaultPool());
   for (const t of DECK_TAGS) assert.ok(AI_POOL.some((d) => designTags(d).has(t)), t);
   // defensive variety
   for (const t of ['shield', 'armor', 'stealth', 'interceptor', 'giant'] as const) assert.ok(AI_POOL.some((d) => designTags(d).has(t)), t);
+});
+
+test('procedural designs and learned candidates use the same stations as the garage', () => {
+  const rng = makeRng(918);
+  for (const role of ROLES) {
+    const designs = Array.from({length: 12}, (_, i) => generateDesign(rng, role, 'frame-' + i));
+    assert.ok(designs.some(Boolean), role);
+    for (const d of designs) if (d) assert.deepEqual(frameErrors(d), [], role);
+  }
+  const giant = generateDesign(rng, 'frontline', 'giant', true);
+  assert.ok(giant);
+  assert.deepEqual(frameErrors(giant), []);
+
+  // A formerly legal platform can be migrated when loading a saved pool.
+  // New candidate reports must already have the right drive and stations.
+  const old = { ...starter('bulwark'), mobility: 'wheels', mounts: ['plateL', 'hmg'] };
+  assert.ok(isValidDesign(old));
+  assert.ok(frameErrors(old).length);
+  const entry = { design: old, score: 1.23, games: 12 };
+  const migrated = sanitizeEntry(entry);
+  assert.deepEqual(migrated?.design, starter('bulwark'));
+  assert.equal(migrated?.games, 12);
+  assert.equal(migrated?.score, 1.23);
+  const pool = defaultPool();
+  assert.equal(addCandidate(pool, entry), entry);
+  assert.equal(pool.candidates.length, 0);
 });
 
 test('hard drafts a valid, covering deck against a known opponent deck', () => {
@@ -120,11 +147,11 @@ test('one good report puts a player design on trial in the candidate tier', () =
 });
 
 test('dedupe across both tiers: a pooled design (any mount order) or a near-duplicate never goes on trial', () => {
-  const pooled = AI_POOL.find((d) => d.id === 'pool-railstrider')!; // striker/spider [lightrail, lightrail, targeting]
-  const reordered: Design = { id: 'mine2', name: 'Reordered', chassis: pooled.chassis, mobility: pooled.mobility, mounts: ['lightrail', 'targeting', 'lightrail'] };
-  const near: Design = { id: 'near', name: 'Near', chassis: 'striker', mobility: 'spider', mounts: ['lightrail', 'lightrail', 'optics'] };
+  const pooled = AI_POOL.find((d) => d.id === 'pool-shade')!; // two interchangeable equipment bays
+  const reordered: Design = { id: 'mine2', name: 'Reordered', chassis: pooled.chassis, mobility: pooled.mobility, mounts: ['lightrail', 'optics', 'stealth'] };
+  const near: Design = { id: 'near', name: 'Near', chassis: pooled.chassis, mobility: pooled.mobility, mounts: ['lightrail', 'targeting', 'stealth'] };
   for (const d of [{ ...pooled, id: 'mine', name: 'Mine' }, reordered, near]) {
-    if (!isValidDesign(d)) continue;
+    assert.deepEqual(frameErrors(d), [], d.id);
     const m = oneRound([d]);
     const next = evolvePool(defaultPool(), { ...m, status: 'done', winner: 0 }, 1, perf(m, [[0, d.id, 2]]));
     assert.equal(next.entries.length, AI_POOL.length, d.id);
@@ -214,7 +241,7 @@ test('the candidate tier is capped: the weakest, then oldest, drop out', () => {
   for (let i = 0; i < 400 && pool.candidates.length < MAX_CANDIDATES + 5; i++) {
     const g = generateDesign(rng, roles[i % roles.length], `c${i}`);
     if (!g || [...pool.entries, ...pool.candidates].some((e) => slotKey(e.design) === slotKey(g))) continue;
-    const out = addCandidate(pool, { design: g, score: i === 0 ? 0.1 : 1, games: 0, addedAt: i });
+    const out = addCandidate(pool, { design: g, score: pool.candidates.length === 0 ? 0.1 : 1, games: 0, addedAt: i });
     if (out) { dropped ??= out; }
     assert.ok(pool.candidates.length <= MAX_CANDIDATES);
   }
@@ -297,7 +324,7 @@ test('mutateDesign: small legal tweaks that keep the role and coverage tags', ()
     const k = mutateDesign(d, rng, 'mut');
     if (!k) continue;
     made++;
-    assert.ok(isValidDesign(k), `${d.id} -> ${JSON.stringify(k)}`);
+    assert.deepEqual(frameErrors(k), [], `${d.id} -> ${JSON.stringify(k)}`);
     assert.equal(roleOf(k), roleOf(d), d.id);
     for (const t of DECK_TAGS) if (designTags(d).has(t)) assert.ok(designTags(k).has(t), `${d.id} keeps ${t}`);
     assert.notEqual(poolKey(k), poolKey(d));

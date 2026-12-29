@@ -26,8 +26,9 @@
 //  - The result is always checked with validateDeploy; on failure it degrades (drop upgrades, then units) down to an
 //    empty action, which is always legal while the side may deploy.
 
-import { CHASSIS, MOBILITY, MODULES, pairingError } from './parts.ts';
-import { weaponFitError, isValidDesign, levelMult, MAX_LEVEL, slotError, validateDesign, type DefaultOrders } from './stats.ts';
+import { CHASSIS, MOBILITY_BY_ID, MODULES, MODULE_BY_ID } from './parts.ts';
+import { frameDrive, frameErrors, frameGuns, frameSlotError } from './frames.ts';
+import { weaponFitError, isValidDesign, levelMult, MAX_LEVEL, validateDesign, type DefaultOrders } from './stats.ts';
 import { DEPLOY_D, DEPLOY_W, MAX_SPACING, blockDims, blockInZone, hasSpacing, normSpacing, rectsOverlap } from './grid.ts';
 import { makeRng, mixSeed, type Rng } from './rng.ts';
 import { Battle, runBattle } from './sim/battle.ts';
@@ -128,36 +129,37 @@ function weightedPick<T>(rng: Rng, items: { item: T; w: number }[]): T | null {
   return items[items.length - 1].item;
 }
 
+const equipment = MODULES.filter(m => m.kind !== 'weapon');
+
 /** Try to generate a valid design aiming at `role`. Returns null if nothing suitable was found. */
 export function generateDesign(rng: Rng, role: Role, id: string, giant = false): Design | null {
+  const chassisPool = CHASSIS.filter(c => {
+    const flying = MOBILITY_BY_ID.get(frameDrive(c.id))?.kind === 'air';
+    if (giant) return c.size >= 4 && !flying;
+    if (c.size >= 4) return false; // giants/titans are added deliberately by aiDeck
+    if (role === 'flyer') return flying;
+    if (flying) return role === 'antiAir';
+    if (role === 'swarm') return c.size === 1;
+    if (role === 'frontline') return c.size >= 2;
+    if (role === 'support') return c.mounts.some((_, i) => !frameGuns(c.id, i).length);
+    return true;
+  });
+  if (!chassisPool.length) return null;
   for (let attempt = 0; attempt < (giant ? 200 : 60); attempt++) {
-    const chassisPool = CHASSIS.filter((c) => {
-      if (giant) return c.size >= 4 && !c.traits.includes('airOnly');
-      if (c.size >= 4) return false; // giants/titans are added deliberately by aiDeck
-      if (role === 'swarm') return c.size === 1;
-      if (role === 'frontline') return c.size >= 2;
-      if (role === 'support') return c.traits.includes('repairAura') || c.size >= 2;
-      return true;
-    });
-    if (!chassisPool.length) return null;
     const c = pick(rng, chassisPool);
-    const mobPool = MOBILITY.filter((mb) => {
-      if (pairingError(c.id, mb.id)) return false;
-      if (role === 'flyer') return mb.kind === 'air';
-      if (mb.kind === 'air') return role === 'antiArmor' ? false : rng() < 0.15;
-      return true;
-    });
-    if (!mobPool.length) continue;
-    const mob = pick(rng, mobPool);
+    const mob = MOBILITY_BY_ID.get(frameDrive(c.id))!;
     const mounts: (string | null)[] = [];
     const d: Design = { id, name: '', chassis: c.id, mobility: mob.id, mounts };
+    const primary = c.mounts.findIndex((_, i) => frameGuns(c.id, i).length);
     c.mounts.forEach((slot, i) => {
-      const cands = MODULES.filter((m) => !m.retired && !slotError(c, mob.id, i, m) && !weaponFitError(d, i, m))
+      const guns = frameGuns(c.id, i);
+      const choices = guns.length ? guns.map(id => MODULE_BY_ID.get(id)!) : equipment;
+      const cands = choices.filter((m) => !m.retired && !frameSlotError(c, i, m) && !weaponFitError(d, i, m))
         .map((m) => {
           // A slow heavy needs a main gun that can contribute on the approach.
           const short = c.size >= 3 && mob.kind !== 'air' && m.kind === 'weapon' &&
             m.targetsGround !== false && !m.heal && (m.range ?? 0) < 10;
-          return { item: m.id, w: moduleWeight(m, role, i === 0) * (m.mount === slot ? 1.6 : 0.6) * (short ? 0.4 : 1) };
+          return { item: m.id, w: moduleWeight(m, role, i === primary) * (m.mount === slot ? 1.6 : 0.6) * (short ? 0.4 : 1) };
         });
       mounts.push(weightedPick(rng, cands));
     });
@@ -169,13 +171,13 @@ export function generateDesign(rng: Rng, role: Role, id: string, giant = false):
 }
 
 function acceptableGiant(d: Design): boolean {
-  if (validateDesign(d).length) return false;
+  if (frameErrors(d).length) return false;
   const p = profile(d);
   return p.stats.load <= 1.1 && p.groundDps > 0 && p.heal <= 0;
 }
 
 function acceptable(d: Design, role: Role): boolean {
-  if (validateDesign(d).length) return false;
+  if (frameErrors(d).length) return false;
   const p = profile(d);
   if (p.stats.load > 1.1) return false;
   if (p.groundDps + p.aaDps + p.heal <= 0) return false;
@@ -245,7 +247,7 @@ function draftDeck(pool: AiPool, seed: number, first: Design[], opp: Design[]): 
 /** The original deck builder: starters + procedurally generated designs, picked to cover every role. */
 function legacyDeck(seed: number, difficulty: AiDifficulty): Design[] {
   const rng = makeRng(mixSeed(seed >>> 0, 0xdec4));
-  const starters = shuffled(rng, STARTER_DESIGNS.filter((d) => validateDesign(d).length === 0));
+  const starters = shuffled(rng, STARTER_DESIGNS.filter((d) => frameErrors(d).length === 0));
   const deck: Design[] = [];
   const used = new Set<string>();
   const add = (d: Design) => {

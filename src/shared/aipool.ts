@@ -13,8 +13,9 @@
 // Cost-efficiency of the curated designs: scripts/aipool-check.ts (equal-supply mixed armies, ~50% = priced right).
 
 import { classify, profile, ROLES, type Role } from './aiprofile.ts';
-import { allowsWeaponPairs, requiresMatchingWeapons, CHASSIS, MOBILITY, MODULES, MODULE_BY_ID, pairingError } from './parts.ts';
-import { dropExtraWeapons, isValidDesign, MAX_LEVEL, replaceRetiredModules, slotError } from './stats.ts';
+import { allowsWeaponPairs, requiresMatchingWeapons, CHASSIS, MOBILITY_BY_ID, MODULES, MODULE_BY_ID } from './parts.ts';
+import { dropExtraWeapons, isValidDesign, MAX_LEVEL, replaceRetiredModules } from './stats.ts';
+import { frameDrive, frameErrors, frameGuns, frameSlotError, refitFrame } from './frames.ts';
 import { DECK_SIZE, battleInputFor, placementValue } from './match.ts';
 import { makeRng, mixSeed, type Rng } from './rng.ts';
 import { Battle } from './sim/battle.ts';
@@ -22,46 +23,46 @@ import { deployRole } from './smartdeploy.ts';
 import type { Design, MatchState, ModuleDef, RoundRecord, Side } from './types.ts';
 import type { BattleSummary } from './sim/types.ts';
 
-const D = (id: string, name: string, chassis: string, mobility: string, mounts: (string | null)[]): Design => ({ id, name, chassis, mobility, mounts });
+const D = (id: string, name: string, chassis: string, mounts: (string | null)[]): Design => ({ id, name, chassis, mobility: frameDrive(chassis), mounts });
 
 /** The curated default pool. Each line: role (classify) / what it is for; mixed-army win rate from aipool-check. */
 export const AI_POOL: Design[] = [
   // ---- cheap swarms ----
-  D('pool-lasertick', 'Lasertick', 'scout', 'legs', ['laser']), //                      swarm: 8 laser walkers, hit air too
-  D('pool-hailrunner', 'Hailrunner', 'scout', 'wheels', ['hmg']), //                    swarm: 16 fast 12.7mm buggies (AP, AA)
-  D('pool-chatterbug', 'Chatterbug', 'scout', 'wheels', ['twinmg']), //                 cheap ground AA swarm: suppressor MGs pin
+  D('pool-lasertick', 'Lasertick', 'scout', ['laser']), //                      swarm: laser buggies, hit air too
+  D('pool-hailrunner', 'Hailrunner', 'scout', ['hmg']), //                    swarm: 16 fast 12.7mm buggies (AP, AA)
+  D('pool-chatterbug', 'Chatterbug', 'scout', ['twinmg']), //                 cheap ground AA swarm: suppressor MGs pin
   // ---- frontline (armoured / shielded / smoke) ----
-  D('pool-arcwarden', 'Arc Warden', 'warden', 'treads', ['tesla', 'plateL']), //        armoured tesla brawler, chains through clumps
-  D('pool-shieldwarden', 'Shieldwarden', 'warden', 'treads', ['shield', 'hmg']), //      shielded line holder, 12.7mm
-  D('pool-pyrewall', 'Pyrewall', 'juggernaut', 'treads', ['napalm', 'hardened']), //    heavy armour wall with napalm, stun-proof
-  D('pool-bastion', 'Aegis Bastion', 'bastion', 'treads', ['shieldH', 'cannon75', 'plateH']), // heavy barrier + plate, 75mm
-  D('pool-smokecrab', 'Smokecrab', 'crab', 'treads', ['napalm', 'plateH', 'smoke']), // plated flamer, smoke vs long guns
+  D('pool-arcwarden', 'Arc Warden', 'warden', ['tesla', 'plateL']), //        armoured tesla brawler, chains through clumps
+  D('pool-shieldwarden', 'Shieldwarden', 'warden', ['hmg', 'shieldL']), //      shielded line holder, 12.7mm
+  D('pool-pyrewall', 'Pyrewall', 'juggernaut', ['napalm', 'hardened']), //    heavy armour wall with napalm, stun-proof
+  D('pool-bastion', 'Aegis Bastion', 'bastion', ['cannon75', null, 'shieldH']), // heavy barrier, 75mm
+  D('pool-smokecrab', 'Smokecrab', 'crab', ['napalm', 'plateH', 'smoke']), // plated flamer, smoke vs long guns
   // ---- anti-armour ----
-  D('pool-gunsled', 'Gunsled', 'carriage', 'halftrack', ['cannon75']), //               cheap 75mm gun carriages (8)
-  D('pool-ghosthunter', 'Ghost Hunter', 'hunter', 'hover', ['stealth', 'atgm']), //     cloaked ATGM raider
-  D('pool-gausslance', 'Gauss Lance', 'longarm', 'spider', ['gauss']), //               long-range anti-armour, hits air
+  D('pool-gunsled', 'Gunsled', 'carriage', ['cannon75']), //               cheap 75mm gun carriages (8)
+  D('pool-ghosthunter', 'Ghost Hunter', 'hunter', ['atgm', 'smoke']), //     ATGM raider with smoke cover
+  D('pool-gausslance', 'Gauss Lance', 'longarm', ['gauss']), //               long-range anti-armour, hits air
   // ---- anti-air ----
-  D('pool-flakdisc', 'Flak Disc', 'saucer', 'hover', ['flak', 'flak', 'shieldL']), // ground AA: twin flak
-  D('pool-skyspear', 'Skyspear', 'strider', 'legs', ['sam', 'sensor', 'targeting']), // ground AA: SAM walker
-  D('pool-interceptor', 'Talon', 'interceptor', 'jet', ['aamissile', 'aamissile']), //  interceptor flyers (air superiority)
+  D('pool-flakdisc', 'Flak Disc', 'saucer', ['flak', 'flak', 'shieldL']), // ground AA: twin flak
+  D('pool-skyspear', 'Skyspear', 'strider', ['sam', null, 'sensor']), // ground AA: SAM walker
+  D('pool-interceptor', 'Talon', 'interceptor', ['aamissile', 'aamissile']), //  interceptor flyers (air superiority)
   // ---- artillery / long range ----
-  D('pool-cruisewalker', 'Cruise Walker', 'longarm', 'spider', ['cruise']), //          cruise-missile carrier, ~170 m reach
-  D('pool-rocketcart', 'Rocket Cart', 'carriage', 'halftrack', ['rockets']), //         rocket artillery carts (8)
-  D('pool-railstrider', 'Railstrider', 'striker', 'spider', ['lightrail', 'lightrail', 'targeting']), // twin rails, long range
-  D('pool-shade', 'Wraith', 'striker', 'halftrack', ['lightrail', 'stealth', 'optics']), // cloaked sniper
-  D('pool-siegebattery', 'Siege Battery', 'siegeplat', 'spider', ['barrage', 'targeting']), // guided barrage artillery
+  D('pool-cruisewalker', 'Cruise Walker', 'longarm', ['cruise']), //          cruise-missile carrier, ~170 m reach
+  D('pool-rocketcart', 'Rocket Cart', 'carriage', ['rockets']), //         rocket artillery carts (8)
+  D('pool-railstrider', 'Railstrider', 'striker', ['lightrail', 'lightrail', 'targeting']), // twin rails, long range
+  D('pool-shade', 'Wraith', 'scorpion', ['lightrail', 'stealth', 'optics']), // cloaked sniper
+  D('pool-siegebattery', 'Siege Battery', 'siegeplat', ['barrage', 'targeting']), // guided barrage artillery
   // ---- flyers ----
-  D('pool-laserdrone', 'Laser Drone', 'drone', 'rotor', ['laser']), //                  laser drones (4)
-  D('pool-clusterdart', 'Cluster Dart', 'deltawing', 'jet', ['clusterbombs', 'evasion', 'shieldL']), // cluster-bomb jets
-  D('pool-painter', 'Spotter', 'raider', 'halftrack', ['laser', 'painter']), //         laser spotter: marks targets for the army
-  D('pool-berserker', 'Ravager', 'mantis', 'legs', ['buzzsaw', 'berserker']), //       melee berserker: hits hardest when hurt
-  D('pool-longgun', 'Long Gun', 'warden', 'spider', ['cannon', 'longbarrel']), //      long-barrel tank killer
-  D('pool-stundart', 'Stun Dart', 'deltawing', 'jet', ['stuncluster', 'evasion', 'shieldL']), // stun-cluster jets: lock down swarms ahead of the push
-  D('pool-stormcopter', 'Stormcopter', 'gunship', 'rotor', ['tesla', 'tesla']), //    twin tesla gunship
+  D('pool-laserdrone', 'Laser Drone', 'drone', ['laser']), //                  laser drones (4)
+  D('pool-clusterdart', 'Cluster Dart', 'deltawing', ['clusterbombs', 'evasion', 'shieldL']), // cluster-bomb jets
+  D('pool-painter', 'Spotter', 'strider', ['laser', null, 'painter']), //         laser spotter: marks targets for the army
+  D('pool-berserker', 'Ravager', 'mantis', ['buzzsaw', 'buzzsaw']), //       twin melee cutters
+  D('pool-longgun', 'Long Gun', 'warden', ['cannon', 'longbarrel']), //      long-barrel tank killer
+  D('pool-stundart', 'Stun Dart', 'deltawing', ['stuncluster', 'evasion', 'shieldL']), // stun-cluster jets: lock down swarms ahead of the push
+  D('pool-stormcopter', 'Stormcopter', 'gunship', ['tesla', 'tesla']), //    twin tesla gunship
   // ---- support / stealth / giant ----
-  D('pool-domecar', 'Dome Car', 'striker', 'halftrack', ['dome', 'uplink', 'hmg']), //  shield dome + fire-rate uplink
-  D('pool-jamstrider', 'Jamstrider', 'strider', 'legs', ['jammer', 'laser', 'laser']), // ECM laser walker
-  D('pool-infernohulk', 'Inferno Hulk', 'goliath', 'megatracks', ['inferno', 'tesla', 'plateH', 'plateH']), // giant flame / tesla wall
+  D('pool-domecar', 'Dome Crawler', 'scorpion', ['entropy', 'dome', 'uplink']), //  shield dome + fire-rate uplink
+  D('pool-jamstrider', 'Miststrider', 'strider', ['laser', 'laser', 'smoke']), // twin laser walker with smoke
+  D('pool-infernohulk', 'Inferno Hulk', 'goliath', ['inferno', 'tesla', 'plateH', 'plateH']), // giant flame / tesla wall
 ];
 
 /** Starting effectiveness of the curated designs: 0.5 + 0.6 x their mixed-army win rate in scripts/aipool-check.ts
@@ -201,21 +202,26 @@ export function validEntryDesign(d: unknown): d is Design {
   const x = d as Design;
   if (typeof x.id !== 'string' || typeof x.name !== 'string' || typeof x.chassis !== 'string' || typeof x.mobility !== 'string' || !Array.isArray(x.mounts)) return false;
   if (!x.mounts.every((m) => m === null || typeof m === 'string')) return false;
-  try { return isValidDesign(x); } catch { return false; }
+  try { return !frameErrors(x).length; } catch { return false; }
 }
 
 function cleanEntry(e: unknown, keys: Set<string>, slots: Set<string>): PoolEntry | null {
   if (!e || typeof e !== 'object') return null;
-  const x0 = e as Partial<PoolEntry>;
-  // stored before the weapon cap (rules 7): the weakest extra weapons leave instead of the whole entry being dropped
-  let design: unknown = x0.design;
-  if (design && typeof design === 'object' && Array.isArray((design as Design).mounts)) {
-    const capped = { ...(design as Design), mounts: [...(design as Design).mounts] };
-    if (replaceRetiredModules(capped).length + dropExtraWeapons(capped).length) design = capped;
+  const x = e as Partial<PoolEntry>;
+  if (!x.design || !Array.isArray(x.design.mounts)) return null;
+  let design = x.design;
+  if (!validEntryDesign(x.design)) {
+    // Older saves may predate the weapon cap, retirements or fixed drives.
+    // Migrate only an otherwise valid design, so corrupt data cannot earn
+    // a high-scoring default loadout through the refit fallback.
+    const capped = { ...design, mounts: [...design.mounts] };
+    replaceRetiredModules(capped);
+    dropExtraWeapons(capped);
+    if (!isValidDesign(capped)) return null;
+    design = AI_POOL.find(d => d.id === capped.id) ?? refitFrame(capped);
+    if (!validEntryDesign(design)) return null;
   }
-  const x: Partial<PoolEntry> = { ...x0, design: design as Design };
-  if (!validEntryDesign(x.design)) return null;
-  const d = cleanDesign(x.design);
+  const d = cleanDesign(design);
   if (keys.has(poolKey(d)) || slots.has(slotKey(d))) return null;
   keys.add(poolKey(d)); slots.add(slotKey(d));
   const pe: PoolEntry = {
@@ -465,7 +471,6 @@ export function playerCandidates(entries: PoolEntry[], m: MatchState, aiSide: Si
     const src = pDeck.get(s.designId)!;
     if (!validEntryDesign(src)) continue;
     const d = adoptDesign(src);
-    if (!isValidDesign(d)) continue;
     const role = roleOf(d);
     const rivals = ai.filter((a) => roleOf(a.d) === role);
     const rivalEff = rivals.length
@@ -481,6 +486,7 @@ export function playerCandidates(entries: PoolEntry[], m: MatchState, aiSide: Si
  *  Returns what happened. */
 export function insertEntry(entries: PoolEntry[], fresh: PoolEntry, eff = fresh.score, removed?: PoolEntry[]): 'merged' | 'slot' | 'added' | 'replaced' | 'rejected' {
   const d = fresh.design;
+  if (!validEntryDesign(d)) return 'rejected';
   const same = findByKey(entries, d);
   if (same) { blendScore(same, eff); return 'merged'; }
   const near = findBySlot(entries, d);
@@ -529,22 +535,21 @@ const isWeapon = (m: ModuleDef) => m.kind === 'weapon';
 const sameFamily = (a: ModuleDef, b: ModuleDef) => a.mount === b.mount && !!a.targetsAir === !!b.targetsAir && (a.targetsGround !== false) === (b.targetsGround !== false) && (a.projectile === 'melee') === (b.projectile === 'melee');
 
 /** One random, small, legal tweak of `d` keeping its role and coverage tags: a same-family weapon swap, a utility /
- *  armour swap, a different legal drive, or (rarely) a same-size chassis. Null if nothing legal was found. */
+ *  armour swap, a change in weapon count, or a same-size chassis. Null if nothing legal was found. */
 export function mutateDesign(d: Design, rng: Rng, id: string): Design | null {
   const role = roleOf(d);
   const tags = [...designTags(d)].filter((t) => DECK_TAGS.includes(t));
-  const chassis = CHASSIS.find((c) => c.id === d.chassis);
-  if (!chassis) return null;
-  const flies = MOBILITY.find((x) => x.id === d.mobility)?.kind === 'air';
+  const c = CHASSIS.find((x) => x.id === d.chassis);
+  if (!c) return null;
+  const flies = MOBILITY_BY_ID.get(frameDrive(c.id))?.kind === 'air';
   for (let attempt = 0; attempt < 40; attempt++) {
     const r = rng();
-    const out: Design = { id, name: d.name, chassis: d.chassis, mobility: d.mobility, mounts: [...d.mounts] };
-    const c = CHASSIS.find((x) => x.id === out.chassis)!;
+    let out: Design = { id, name: d.name, chassis: d.chassis, mobility: frameDrive(d.chassis), mounts: [...d.mounts] };
     if (r < 0.45) {
       const slots = out.mounts.map((m, i) => ({ m: MODULE_BY_ID.get(m ?? ''), i })).filter((x) => x.m && isWeapon(x.m));
       if (!slots.length) continue;
       const s = slots[Math.floor(rng() * slots.length)];
-      const opts = MODULES.filter((m) => isWeapon(m) && !m.retired && m.id !== s.m!.id && sameFamily(m, s.m!) && !slotError(c, out.mobility, s.i, m));
+      const opts = MODULES.filter((m) => isWeapon(m) && !m.retired && m.id !== s.m!.id && sameFamily(m, s.m!) && !frameSlotError(c, s.i, m));
       if (!opts.length) continue;
       const replacement = opts[Math.floor(rng() * opts.length)].id;
       out.mounts[s.i] = replacement;
@@ -553,29 +558,32 @@ export function mutateDesign(d: Design, rng: Rng, id: string): Design | null {
         if (mate) out.mounts[mate.i] = replacement;
       }
     } else if (r < 0.7) {
-      const slots = out.mounts.map((m, i) => ({ m: m ? MODULE_BY_ID.get(m) : undefined, i })).filter((x) => !x.m || !isWeapon(x.m));
+      const slots = out.mounts.map((m, i) => ({ m: m ? MODULE_BY_ID.get(m) : undefined, i })).filter((x) => !frameGuns(c.id, x.i).length);
       if (!slots.length) continue;
       const s = slots[Math.floor(rng() * slots.length)];
-      const opts = MODULES.filter((m) => !isWeapon(m) && !m.retired && m.id !== s.m?.id && !slotError(c, out.mobility, s.i, m));
+      const opts = MODULES.filter((m) => !isWeapon(m) && !m.retired && m.id !== s.m?.id && !frameSlotError(c, s.i, m));
       if (!opts.length) continue;
       out.mounts[s.i] = opts[Math.floor(rng() * opts.length)].id;
-    } else if (r < 0.9) {
-      const opts = MOBILITY.filter((mb) => mb.id !== out.mobility && (mb.kind === 'air') === flies && !pairingError(out.chassis, mb.id));
-      if (!opts.length) continue;
-      out.mobility = opts[Math.floor(rng() * opts.length)].id;
+    } else if (r < 0.85) {
+      // Try a second copy on a compatible empty station, or shed a
+      // secondary weapon to trade firepower for a lower block price.
+      const bays = c.mounts.map((_, i) => i).filter(i => frameGuns(c.id, i).length);
+      const armed = bays.filter(i => out.mounts[i]);
+      if (!armed.length || bays.length < 2) continue;
+      const weapon = out.mounts[armed[Math.floor(rng() * armed.length)]]!;
+      const empty = bays.find(i => !out.mounts[i] && frameGuns(c.id, i).includes(weapon));
+      if (empty !== undefined) out.mounts[empty] = weapon;
+      else if (armed.length > 1) out.mounts[armed.at(-1)!] = null;
+      else continue;
     } else {
-      const opts = CHASSIS.filter((x) => x.id !== c.id && x.size === c.size && x.mounts.length >= 1 && !pairingError(x.id, out.mobility));
+      const opts = CHASSIS.filter(x => x.id !== c.id && x.size === c.size &&
+        (MOBILITY_BY_ID.get(frameDrive(x.id))?.kind === 'air') === flies);
       if (!opts.length) continue;
-      const nc = opts[Math.floor(rng() * opts.length)];
-      out.chassis = nc.id;
-      out.mounts = nc.mounts.map((_, i) => {
-        const m = MODULE_BY_ID.get(d.mounts[i] ?? '');
-        return m && !slotError(nc, out.mobility, i, m) ? m.id : null;
-      });
+      out = refitFrame(out, opts[Math.floor(rng() * opts.length)].id);
     }
     if (poolKey(out) === poolKey(d)) continue;
     try {
-      if (!isValidDesign(out) || profile(out).stats.load > 1.1) continue;
+      if (frameErrors(out).length || profile(out).stats.load > 1.1) continue;
       if (roleOf(out) !== role || !tags.every((t) => designTags(out).has(t))) continue;
       if (profile(out).groundDps + profile(out).aaDps + profile(out).heal <= 0) continue;
     } catch { continue; }
@@ -625,6 +633,7 @@ export function mutateWeak(pool: AiPool, m: MatchState, aiSide: Side, scores: De
 
 /** Put a design on trial (in place). At MAX_CANDIDATES the weakest, then oldest, candidate drops out (returned). */
 export function addCandidate(pool: AiPool, e: PoolEntry): PoolEntry | null {
+  if (!validEntryDesign(e.design)) return e;
   pool.candidates.push(e);
   if (pool.candidates.length <= MAX_CANDIDATES) return null;
   const out = [...pool.candidates].sort((a, b) => a.score - b.score || (a.addedAt ?? 0) - (b.addedAt ?? 0) || (poolKey(a.design) < poolKey(b.design) ? -1 : 1))[0];
@@ -794,7 +803,7 @@ export function pvpCandidates(scores: DesignPerf[], decks: [Design[], Design[]],
     const src = byId[p.side].get(p.designId)!;
     if (!validEntryDesign(src)) continue;
     const d = adoptDesign(src);
-    if (!isValidDesign(d) || keys.has(poolKey(d))) continue;
+    if (keys.has(poolKey(d))) continue;
     keys.add(poolKey(d));
     out.push({ design: d, eff: p.eff, creator: names[p.side], side: p.side });
   }
@@ -806,6 +815,7 @@ export function pvpCandidates(scores: DesignPerf[], decks: [Design[], Design[]],
 export function foldPvp(pool: AiPool, cands: PvpCandidate[], o: { now?: number; alpha?: number; game: string; mayAddCandidate?: () => boolean }): PoolEvent[] {
   const E: PoolEvent[] = [];
   for (const c of cands) {
+    if (!validEntryDesign(c.design)) continue;
     const known = findByKey(allEntries(pool), c.design) ?? findBySlot(allEntries(pool), c.design);
     if (known) { blendScore(known, c.eff, o.alpha ?? SCORE_ALPHA); continue; }
     if (o.mayAddCandidate && !o.mayAddCandidate()) continue;
