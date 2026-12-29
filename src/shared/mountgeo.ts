@@ -110,7 +110,7 @@ export const trainSeats = [.195, 0, -.195, -.39];
  *  are render-only); regenerate from `layoutOf` if the rig moves a weapon point (test/mountgeo.test.ts fails). */
 export const PART_REST: Record<string, (Pt | null)[]> = {
   mantis: [[0.498, -0.29500000000000004], [0.498, 0.29500000000000004]],
-  strider: [null, [0.26, -0.68], [0.26, 0.68]],
+  strider: [null, [0.2, -0.544], [0.2, 0.544]],
   crab: [[0.9668, -1.1516], [0.9668, 1.1516], null],
   warlord: [null, [0.10500000000000001, -1.3399999999999999], [0.10500000000000001, 1.3399999999999999], null],
   scorpion: [[-1.54, -0.798], [1.83, -0.99], [1.83, 0.99]],

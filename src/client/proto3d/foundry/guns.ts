@@ -215,6 +215,45 @@ export function buildGun(kind:string, seed:number, far:boolean, chassis=''): THR
     }
     return gun;
   }
+  if(chassis==='strider' && id==='atgm'){
+    // An angled launch hood over an exposed eight-cell magazine. The
+    // forward lip shadows the rounds, the slotted rear lets exhaust escape.
+    const rounds=new THREE.Group();
+    rounds.name='payload';
+    recoil.add(rounds);
+    plate('steel',-.547,.63,-.074,0,.132,.358,.83,.19);
+    plate('armor',-.716,.419,.017,0,.206,.383,1.08,.48);
+    plate('recess',-.731,-.703,.018,0,.152,.326);
+    plate('recess',.398,.815,.002,0,.223,.428,.959,.03);
+    plate('armor',-.849,.096,.133,0,.056,.451,1.14,-1.02);
+    plate('armor',.111,1,.137,0,.055,.507,.946,.39);
+    plate('steel',.462,.871,-.118,0,.028,.398,.99);
+    for(const s of sides){
+      plate('steel',-.547,.759,.017,s*.211,.22,.054,.91,.63);
+      plate('armor',-.884,.197,.06,s*.226,.177,.067,1.17,.85);
+      plate('armor',.21,.881,.026,s*.229,.204,.049,.88,.78);
+      if(!far){
+        plate('trim',-.361,.711,.159,s*.173,.008,.018);
+        plate('steel',-.698,-.038,-.052,s*.167,.051,.061,.744);
+        for(let i=0;i<6;i++){
+          const x=-.48+i*.068;
+          box('recess',x,x+.042,.038,s*.258,.083,.009).rotation.z=.27;
+        }
+      }
+    }
+    for(let i=0;i<8;i++){
+      const y=i<4?.051:-.051,z=(i%4-1.5)*.098;
+      parent=gun;
+      muzzle(.774,.84,y,z,.047,.039);
+      if(!far)tube('steel',-.762,-.717,y,z,.039,.041);
+      parent=rounds;
+      tube('steel',.799,.855,y,z,.032,.024);
+      tube('armor',.855,.87,y,z,.024,.013);
+    }
+    parent=recoil;
+    markMuzzle(.88,0,0);
+    return gun;
+  }
   // Isolated cradle, rear locking cap and replaceable cheek plates.
   plate('rubber',-.304,.235,-.145,0,.07,.28,1,0,.16);
   plate('steel',-.322,.265,0,0,.317,.332,.96);
@@ -260,17 +299,16 @@ export function buildGun(kind:string, seed:number, far:boolean, chassis=''): THR
     const rounds=new THREE.Group();
     rounds.name='payload';
     recoil.add(rounds);
-    // A Strider carries its ATGM behind a shuttered eight-cell face.
     // One firing event still uses one locator and clears one payload node.
-    const cassette=chassis==='strider'&&id==='atgm';
-    const count=cassette?8:bomb?(/cluster/.test(id)?2:1):cells[id]??4;
+
+    const count=bomb?(/cluster/.test(id)?2:1):cells[id]??4;
     const rows=count>12?4:count===12?3:count>=4?2:1;
     const cols=count/rows;
     const step=Math.min(.414/cols,.412/rows,.29);
     const r=step*.452;
     const guided=/miss|atgm|guided|sam|cruise|tactnuke|swarm/.test(id);
     const color=/incend|nuke/.test(id)?'heat':/emp|stun/.test(id)?'light':'team';
-    const end=cassette?.924:count===1?.623:guided?.748:.846;
+    const end=count===1?.623:guided?.748:.846;
     const cy=rows===1?0:.062;
     const h=rows*step+.045,w=cols*step+.044;
     if(bomb||count===1){
@@ -310,7 +348,7 @@ export function buildGun(kind:string, seed:number, far:boolean, chassis=''): THR
       const tip=guided?.839:.92;
       parent=gun;
       if(!bomb&&count!==1){
-        if(!cassette||(!j&&!k))markMuzzle(end+.044,cassette?cy:y,cassette?0:z);
+        markMuzzle(end+.044,y,z);
         if(far&&count>8)tube('steel',end-.005,end+.044,y,z,r,r,5);
         else muzzle(end-.048,end+.044,y,z,r,r*.795);
         if(!far)tube('trim',end+.016,end+.025,y,z,r*1.025);
@@ -319,11 +357,6 @@ export function buildGun(kind:string, seed:number, far:boolean, chassis=''): THR
       if(bomb||count===1)markMuzzle(1,y,z);
       parent=rounds;
       const start=(bomb||count===1)?.166:end+.004;
-      if(cassette){
-        tube('steel',start,.975,y,z,radius,radius,far?6:16);
-        tube('team',.975,.987,y,z,radius,radius*.76,far?6:16);
-        continue;
-      }
       tube('armor',start,tip,y,z,radius,radius,far?6:16);
       if(!far||count<12)tube(color,tip-.047,tip-.02,y,z,radius*1.025,radius*1.025,far?5:12);
       tube('steel',tip,1,y,z,radius,radius*(guided?.19:.08),far?6:16);

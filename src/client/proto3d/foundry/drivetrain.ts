@@ -453,6 +453,44 @@ export function runningGear(drive: string, seed: number, far: boolean, variant =
       const foot=sprung?[ankle[0]+(mantis?.054:-.123),-height*.748,s*spread*.86]:ankle
       pin(root,0,.024,s*stance*.54,w*.69,stance*1.12,'steel')
       gaiter(root,[-.102,.059,s*.084],[.036,-.027,s*stance],w*1.35,w*1.072,'armor')
+      if(hunter){
+        // Hunter balances on a pair of open parallel linkages. The visible
+        // nickel rods slide inside the dark cylinders under each thigh.
+        knee[0]=kneeX+step*.59
+        ankle[0]=step
+        for(const [j,node] of [hip,knee,ankle].entries()){
+          const [x,y,z]=node,r=j===0?.047:.032
+          pin(p,x,y,z,r,.078,'steel')
+          pin(p,x,y,z+s*.042,r*.86,.011,'brass')
+          if(!far){
+            pin(p,x,y,z+s*.048,r*.69,.009,'recess')
+            pin(p,x,y,z+s*.053,r*.38,.006,'trim')
+          }
+        }
+        for(const [a,b] of [[hip,knee],[knee,ankle]]){
+          const t=(f:number,d:number,z:number)=>[
+            a[0]+(b[0]-a[0])*f+d,a[1]+(b[1]-a[1])*f,
+            a[2]+(b[2]-a[2])*f+s*z]
+          link(p,t(.01,-.008,0),t(.98,-.008,0),.028,.04,'steel')
+          gaiter(p,t(.057,-.011,0),t(.48,-.011,0),.042,.054,'armor')
+          for(const z of [-.028,.028]){
+            link(p,t(.109,.012,z),t(.94,.014,z),.009,.009,'trim',true)
+            link(p,t(.084,.012,z),t(.557,.013,z),.016,.016,'steel',true)
+            if(!far)link(p,t(.523,.013,z),t(.58,.013,z),.018,.018,'brass',true)
+          }
+        }
+        const [x,y,z]=ankle
+        for(const d of [-1,1]){
+          const toe=z+d*.036
+          shield(p,'armor',[[y-.061,x+.008,x+.155,toe,.007],
+            [y-.047,x-.009,x+.112,toe,.017],[y-.016,x-.013,x+.044,toe,.022],
+            [y+.002,x-.008,x+.015,toe,.017]])
+          pin(p,x+.036,y-.031,toe,.014,.046,'steel')
+        }
+        shield(p,'steel',[[y-.061,x-.084,x-.037,z,.029],
+          [y-.037,x-.07,x+.011,z,.036],[y-.01,x-.026,x+.019,z,.026]])
+        continue
+      }
       const pelvic=s*(stance+w*.305)
       if(titan) {
         // A triangular truss braces the deep hip disc and aft power pack.
@@ -476,12 +514,6 @@ export function runningGear(drive: string, seed: number, far: boolean, variant =
         gaiter(root,[-.185,.163,s*.195],[-.22,-.137,s*.237],.162,.143,'steel')
         gaiter(root,[-.179,.106,s*.266],[-.097,-.139,s*.318],.187,.091,'armor')
         pin(root,-.112,-.048,s*.327,.061,.037,'team')
-      }else if(hunter) {
-        // The stabilizer pack balances an extended rearward knee.
-        gaiter(root,[-.157,.137,s*.177],[-.293,.059,s*.243],.132,.147,'armor')
-        pin(root,-.221,.079,s*.271,.046,.102,'steel')
-        pin(root,-.221,.079,s*.33,.024,.027,'trim')
-        gaiter(p,[-.038,.017,0],[-.12,-.068,s*.078],.097,.093,'team')
       }else if(mantis) {
         pin(root,-.064,.021,pelvic,.092,.127,'steel')
         pin(root,-.064,.021,pelvic+s*.066,.069,.023,'armor')
@@ -523,9 +555,9 @@ export function runningGear(drive: string, seed: number, far: boolean, variant =
         pin(p,ankle[0],ankle[1],ankle[2],w*.366,w*.941,'recess')
         pin(p,ankle[0],ankle[1],ankle[2]+s*w*.467,w*.227,w*.101,'trim')
       }
-      if(hunter||mantis){
+      if(mantis){
         const x=knee[0],y=knee[1],z=knee[2]
-        gaiter(p,[x+.02,y+.043,z],[x-(hunter?.113:.064),y-.067,z],w*.81,w*1.088,'armor')
+        gaiter(p,[x+.02,y+.043,z],[x-.064,y-.067,z],w*.81,w*1.088,'armor')
         pin(p,x,y,z+s*w*.593,w*.419,w*.287,'steel')
         pin(p,x,y,z+s*w*.744,w*.191,w*.051,'team')
       }
@@ -563,7 +595,7 @@ export function runningGear(drive: string, seed: number, far: boolean, variant =
         digit.position.set(ax+w*.32,ay,az+w*spread*.69);
         digit.rotation.y=-side*(mantis?.437:raider?.259:titan?.085:heavy?.21:.17);
         p.add(digit);
-        const reach=mantis?1.197:hunter?1.404:raider?1.574:guard?.965:1.08;
+        const reach=mantis?1.197:raider?1.574:guard?.965:1.08;
         const width=titan?.928:heavy?.814:guard?.751:mantis?.454:.571;
         shield(digit,'steel',[[-w*.59,-w*.36,w*reach*1.127,0,w*width*.447],[-w*.464,-w*.341,w*reach*1.038,0,w*width*.543],
           [-w*.187,-w*.267,w*reach*.682,0,w*width*.527],[-w*.069,-w*.173,w*reach*.313,0,w*width*.387]])
@@ -609,9 +641,6 @@ export function runningGear(drive: string, seed: number, far: boolean, variant =
         const width=titan?1.439:1.236
         gaiter(p,between(.821,w*.439),between(.082,w*.426),w*.621,w*width,'armor')
         link(p,between(.521,w*.747),between(.647,w*.747),w*.076,w*width*.779,'team')
-      }else if(hunter){
-        link(p,between(.108,-w*.362),between(.89,-w*.671),w*.135,w*.135,'trim',true)
-        link(p,between(.226,-w*.408),between(.524,-w*.515),w*.173,w*.173,'steel',true)
       }
       if(far)continue;
       link(p,between(.17,w*.3),between(.33,w*.45),w*.3,w*.77,'steel');

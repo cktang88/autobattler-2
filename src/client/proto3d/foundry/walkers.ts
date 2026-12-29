@@ -48,7 +48,7 @@ type Biped=[width:number,height:number,stance:number,step:number,kneeX:number,kn
 export const bipeds:Record<string,Biped>={
   raider:[.117,.428,.155,.106,.131,.39,.108,.14],
   mantis:[.114,.564,.215,.088,-.133,.425,.119,.215],
-  hunter:[.128,.446,.154,.148,-.18,.412,.136,.133],
+  hunter:[.068,.424,.111,.188,-.153,.379,.113,.072],
   strider:[.171,.439,.235,.102,.161,.49,.164,.109],
   warlord:[.171,.609,.223,.058,.135,.426,.168,.135],
   titan:[.223,.672,.282,.043,.071,.483,.109,.057],

@@ -7,7 +7,7 @@ type Section=[number,number,number,number,number]
 type P=[number,number,number]
 const V=(p:P)=>new T.Vector3(...p).multiplyScalar(.001)
 
-function mill(target:T.Group,far:boolean,side:number){
+export function mill(target:T.Group,far:boolean,side:number){
   function add(tag:Surface,g:T.BufferGeometry,p:P=[0,0,0]){
     const m=new T.Mesh(g);m.name=tag;m.position.copy(V(p));target.add(m);return m
   }

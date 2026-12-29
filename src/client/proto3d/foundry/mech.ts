@@ -1,3 +1,4 @@
+import { striderHull } from './strider.ts'
 import { strikerHull } from './striker.ts'
 import type {Frame,Surface,Point} from './hulls.ts'
 
@@ -7,8 +8,9 @@ import type {Tooling as Shop} from './platforms.ts'
 // Read stations from aft to fore. The cheek centre can travel independently
 // of its half width, so a paired housing can split, bow out and close again.
 export function mech(h:Shop,id:string,far:boolean) {
+  if(id==='strider'){striderHull(h,far);return true}
   if(id==='striker'){strikerHull(h,far);return true}
-  if (!['raider','mantis','strider','hunter','warlord','arachnid','crab','titan','arachne'].includes(id)) return false
+  if (!['raider','mantis','hunter','warlord','arachnid','crab','titan','arachne'].includes(id)) return false
   function plate(tag:Surface,s:number,...sections:Frame[]){
     h.loft(tag,sections.map(([x,b,t,r,c=0])=>[x/1000,b/1000,t/1000,r/1000,c/1000]),s,.29)
   }
@@ -31,7 +33,7 @@ export function mech(h:Shop,id:string,far:boolean) {
   }
   // Central traverse seat, deeper than the deck to expose its lower rim
   // through the slots between the fairings.
-  if(id!=='mantis'&&id!=='crab'){
+  if(id!=='mantis'&&id!=='crab'&&id!=='hunter'&&id!=='warlord'){
     h.disc('recess',0,.087,0,.143,.16,far?12:32)
     h.disc('steel',0,.225,0,.152,.03,far?12:32)
     h.disc('trim',0,.249,0,.147,.01,far?12:32)
@@ -87,42 +89,43 @@ export function mech(h:Shop,id:string,far:boolean) {
         }
       }
       break
-    case 'strider':
-      plate('steel',1,[-298,14,119,116],[-135,-32,217,185],[139,-67,176,208],[363,-75,102,63],[408,-80,38,15])
-      plate('armor',1,[-77,149,231,108],[162,88,244,163],[334,109,197,118],[413,87,128,25])
-      visor(393,43,139)
-      for(const s of [-1,1]){
-        plate('armor',s,[-241,41,131,93,244],[-155,38,172,114,256],[44,26,213,129,251],[218,-12,201,109,214],[354,-66,133,62,107],[450,-86,22,9,12])
-        plate('team',s,[-65,47,199,84,271],[-7,35,211,79,271])
-        plate('steel',s,[6,171,211,56,236],[106,145,229,71,207],[238,125,184,42,169])
-        h.grille(-.171,.171,.248,.081,.097,s)
-      }
-      plate('recess',1,[233,65,159,144],[321,33,158,135],[417,-66,58,68],[493,-109,22,16])
-      for(const s of [-1,1]){
-        plate('armor',s,[28,12,171,69,236],[201,-41,191,93,207],[327,-82,144,58,141],[436,-131,42,22,65],[499,-145,-54,5,15])
-        plate('trim',s,[319,9,137,7,91],[451,-113,44,8,44],[499,-142,-61,4,14])
-        plate('armor',s,[42,171,246,68,132],[204,168,261,99,101],[352,139,204,81,69],[463,59,113,29,35])
-        lens(388,82,61,15,s)
-        if(!far)h.grille(.204,.261,.099,.055,.051,s)
-      }
-      visor(416,53,154)
-      break
     case 'hunter':
-      plate('steel',1,[-341,71,151,64],[-100,19,216,125],[180,10,163,83],[445,51,89,32])
-      plate('armor',1,[-176,60,201,136],[129,62,208,138],[371,67,139,62],[527,60,88,21],[618,44,48,3])
-      plate('trim',1,[334,118,152,13],[526,74,93,8],[618,44,49,2])
+      // A low rangefinder body between the open forks of the stabilizer.
+      // The upper spine terminates at the bearing, the keel runs underneath.
+      plate('steel',1,[-284,59,108,62],[-168,7,127,97],[35,-16,132,129],[239,24,99,91],[403,22,54,42])
+      plate('armor',1,[-224,88,132,48],[-97,84,153,81],[91,79,161,89],[203,59,137,73],[332,53,83,51])
+      h.disc('steel',0,.126,0,.083,.031,far?12:32)
+      h.disc('recess',0,.157,0,.079,.008,far?12:32)
+      h.disc('trim',0,.165,0,.075,.006,far?12:32)
+      h.grille(-.17,.14,0,.117,.096,1)
+      // Piercing prow and binocular array under the brow.
+      plate('steel',1,[221,24,111,74],[315,14,84,81],[376,7,53,61],[624,-57,-41,9],[697,-79,-76,2])
+      plate('armor',1,[322,44,88,76],[412,23,66,56],[675,-68,-59,5],[703,-79,-76,1])
+      plate('trim',1,[386,64,75,4],[675,-63,-58,2],[703,-79,-75,1])
       for(const s of [-1,1]){
-        plate('armor',s,[-240,63,141,46,119],[-112,17,182,74,173],[98,24,187,58,171],[173,63,112,32,143])
-        plate('team',s,[-111,22,184,54,197],[-45,23,189,52,194])
-        plate('steel',s,[-635,34,69,28,168],[-246,78,132,28,88],[-131,78,118,29,72])
-        plate('armor',s,[-644,198,273,28,172],[-475,177,249,34,132],[-194,125,174,35,74])
-        plate('steel',s,[-576,159,261,14,149],[-532,51,118,12,143],[-421,77,95,9,119])
+        plate('armor',s,[-297,109,146,21,126],[-161,53,163,39,149],[8,9,168,63,118],[147,26,144,49,109],[277,33,113,27,89],[343,51,88,9,81])
+        plate('steel',s,[-296,62,86,19,139],[-154,19,76,36,146],[31,-12,53,41,126],[238,6,55,22,94],[357,13,37,9,65])
+        plate('team',s,[59,6,48,12,168],[89,13,148,15,163],[113,119,156,13,152])
+        plate('team',s,[85,132,157,52,104],[111,131,152,48,104])
+        plate('recess',s,[193,43,126,21,93],[278,27,98,32,85],[336,32,84,22,74])
+        plate('armor',s,[138,104,144,32,114],[279,92,116,39,84],[367,65,79,15,66])
+        for(const z of [68,106])lens(284,67,z,17,s)
+        // The two leaves enclose a pitch actuator at their root but never
+        // close at their tips. The opening remains legible from the side.
+        plate('steel',s,[-442,68,143,29,237],[-324,42,152,34,182],[-227,61,83,19,129])
+        plate('armor',s,[-659,223,226,2,356],[-524,158,196,26,289],[-398,103,176,46,237],[-301,81,146,37,179])
+        plate('armor',s,[-641,83,86,2,343],[-452,44,87,23,264],[-349,39,107,39,201],[-278,51,72,19,169])
+        plate('steel',s,[-35,21,135,19,142],[95,8,128,13,143],[202,21,81,9,116])
+        if(!far){
+          h.disc('steel',-.353,.107,.172,.015,.219,12,s,true)
+          h.disc('trim',-.284,.094,.119,.009,.151,12,s,true)
+          h.disc('steel',-.324,.084,.141,.014,.087,12,s,true)
+          plate('trim',s,[-428,110,119,6,233],[-299,131,141,7,153],[-237,111,119,6,117])
+          plate('steel',s,[-375,104,138,12,211],[-268,91,116,11,124])
+          for(const x of [-.207,-.118])h.block('steel',x,.14,.067,.014,.012,.024,s,.22)
+          for(const x of [.031,.145,.202])h.disc('trim',x,.13-(x-.145)*.16,.142,.005,.009,8,s)
+        }
       }
-      plate('armor',1,[63,61,151,45,185],[201,55,175,81,223],[267,69,159,74,223])
-      for(const z of [191,253])lens(273,114,z,29,1)
-      h.disc('trim',.066,.108,-.211,.012,.224,12)
-      h.block('steel',.066,.305,-.211,.047,.063,.078,1,.29)
-      lens(91,334,211,20,-1)
       break
     case 'warlord': {
       // The neck shrinks behind the beak, leaving a narrow view of the

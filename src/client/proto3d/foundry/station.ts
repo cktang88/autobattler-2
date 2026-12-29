@@ -68,7 +68,8 @@ export function station(system:string, width:number, paired:boolean, far:boolean
     }
     return g;
   }
-  const base=giant?.322:remote?.161:torso?.248:paired?.274:.237;
+  const direct=(chassis==='strider'&&paired&&kind==='atgm')||(chassis==='warlord'&&paired&&kind==='cannon');
+  const base=direct?.072:chassis==='hunter'?.113:giant?.322:remote?.161:torso?.248:paired?.274:.237;
   ring(.013,base*1.135,.081,'steel');
   ring(.034,base*1.053,.059,'recess');
   ring(.053,base*.98,.032,'steel');
@@ -282,12 +283,59 @@ export function station(system:string, width:number, paired:boolean, far:boolean
     }
     return g
   }
+  if(chassis==='strider' && paired && kind==='atgm'){
+    // Swept launch racks pivot on the wing roots, clear of the head.
+    for(const s of sides){
+      const z=s*armSpan;
+      shaft('steel',.082,axis,z,.039,.269);
+      skin([[-.19,.106,.168,armSpan-.099,armSpan+.097],
+        [.048,.085,.221,armSpan-.137,armSpan+.094],[.201,.077,.142,armSpan-.147,armSpan+.064]],s,'steel');
+      for(const d of [-1,1])strut('steel',[-.145,.08,z+d*.055],[.081,.23,z+d*.071],.021);
+      hose([[-.143,.123,z],[-.179,.197,z],[-.127,.237,z*.78],[.012,.221,z*.76]],.017);
+    }
+    return g;
+  }
+  if(chassis==='hunter' && kind==='sniper'){
+    for(const s of sides){
+      skin([[-.24,.068,.134,.041,.124],[-.051,.073,.235,.077,.166],
+        [.096,.071,.243,.083,.151],[.213,.089,.119,.072,.124]],s,'steel');
+      drive(s,.144,.047);
+      strut('trim',[-.183,.105,s*.114],[.079,axis,s*.114],.012);
+    }
+    return g;
+  }
+  if(chassis==='warden' && kind==='twin120'){
+    // Low arrow-shaped mantlet wraps both recoil cylinders.
+    for(const s of sides){
+      skin([[-.55,.153,.287,0,.272],[-.383,.097,.398,0,.358],[-.024,.066,.416,.092,.581],
+        [.262,.116,.303,.129,.418],[.506,.182,.222,.133,.219]],s,'armor');
+      skin([[-.482,.134,.203,.22,.288],[-.136,.087,.342,.288,.559],[.087,.123,.296,.359,.534],
+        [.281,.137,.219,.249,.361]],s,'steel');
+      skin([[-.337,.328,.404,.031,.246],[-.108,.349,.447,.078,.314],[.172,.289,.371,.129,.284],
+        [.428,.202,.26,.128,.181]],s,'armor');
+      shaft('steel',-.372,.247,.255*s,.066,.464,'x');
+      shaft('trim',-.566,.247,.255*s,.067,.027,'x');
+      shaft('recess',-.368,.38,s*.211,.076,.018,'y');
+      if(!far)for(let j=0;j<5;j++)box('steel',-.419+j*.023,.394,s*.211,.013,.018,.127);
+      strut('steel',[-.272,.343,s*.341],[-.245,.477,s*.346],.009);
+      strut('trim',[-.245,.477,s*.346],[-.206,.724,s*.351],.003);
+    }
+    ring(.415,.149,.049,'steel');
+    box('armor',-.026,.484,0,.186,.091,.202);
+    optic(.052,.485,-.046,.037);optic(.052,.485,.046,.037);
+    return g;
+  }
   if(chassis==='warlord' && paired && kind==='cannon'){
     // The two guns share waist traverse. Each saddle bolts directly into
     // its own shoulder, leaving the triangular armored snout unobstructed.
-    ring(.139,.104,.083,'steel');
-    ring(.183,.089,.017,'armor');
-    ring(.194,.065,.012,'recess');
+    for(const s of sides){
+      skin([[-.301,.069,.153,0,.041],[-.137,.053,.209,0,.113],[.119,.037,.213,0,.131],
+        [.343,.008,.161,0,.089],[.493,-.051,.067,0,.024]],s,'armor');
+      skin([[-.099,.183,.228,0,.067],[.089,.181,.244,0,.083],[.294,.131,.188,0,.047],
+        [.417,.058,.11,0,.011]],s,'steel');
+      if(!far)for(let i=0;i<7;i++)box('steel',-.249+i*.021,.177+i*.005,s*.046,.012,.021,.076);
+    }
+    optic(.346,.076,0,.029);
     for(const s of sides){
       const z=s*armSpan;
       shaft('steel',0,.108,z,.115,.042,'y');
@@ -305,10 +353,6 @@ export function station(system:string, width:number, paired:boolean, far:boolean
         }
       }
       hose([[-.239,.165,z],[-.185,.226,z*.88],[-.169,.155,z*.67],[-.036,.13,z*.62]],.014);
-      if(!far && s>0)for(let i=0;i<8;i++){
-        const a=i*Math.PI/4;
-        shaft('trim',.076*Math.cos(a),.199,.076*Math.sin(a),.005,.008,'y',6);
-      }
     }
     return g;
   }
