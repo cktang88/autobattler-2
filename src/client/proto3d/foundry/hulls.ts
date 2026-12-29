@@ -1,3 +1,4 @@
+import { airframe } from './aviation.ts'
 import { platform } from './platforms.ts'
 import * as THREE from 'three'
 
@@ -112,35 +113,15 @@ export function buildHull(kind:string, seed:number, far:boolean, system:string='
   const body:Frame[]=walker?[[-.22,.072,.201,.128],[-.159,.012,.263,.19],[.043,0,.263,W],[.172,.039,.219,.209],[.21,.097,.181,.115]]:
     large?[[back,.069,.169,.18],[-.21,.026,.221,W],[.184,.024,.219,.197],[.356,.058,.199,.152],[nose,.092,.139,.097]]:
     [[back,.073,.154,.081],[-.138,.047,.245,W],[.098,.029,.228,.128],[.327,.058,.188,.082],[nose,.097,.126,.019]]
-  if(!walker&&!flight){
+  if(flight){
+    airframe(variant,far,weapons,{loft,shell,disc,block,grille,jet})
+  }else if(!walker){
     platform(variant,drive,far,{loft,shell,disc,block,grille,jet})
   }else{
     loft('steel',[[walker?-.22:back,.055,.114,W*.59],[-.183,0,.136,W*.93],[.14,0,.108,W*.92],[walker?.207:nose-.022,.043,walker?.137:.108,walker?.095:large?.091:.019]])
     loft('armor',body,1,walker?.37:.25)
   }
-  if(flight) {
-    // A continuous spar runs under the wing skin out to each pair of stores.
-    for(let pair=0;pair<Math.floor(weapons/2);pair++)for(const side of [-1,1]){
-      const z=.205+.118*pair
-      loft('steel',[[-.095,.104,.143,.029,z],[-.024,.021,.147,.032,z],[.102,.02,.125,.035,z],[.184,.068,.102,.021,z]],side)
-      loft('armor',[[-.052,.044,.092,.038,z],[.072,.025,.108,.041,z],[.213,.054,.082,.018,z]],side)
-    }
-    // Dorsal fairing blends the electronics bay into the canopy sill.
-    const w=kind==='bomber'?.119:.079
-    const peak=kind==='bomber'?.268:.28
-    loft('armor',[[-.415,.117,.166,.034],[-.241,.152,.232,w*.77],[-.082,.182,.265,w*1.07],[.114,.177,peak,w*1.19],[.25,.14,.225,w],[.381,.132,.182,w*.64]],1,.39)
-    loft('steel',[[.023,.208,.254,w*.83],[.124,.202,.274,w*1.23],[.256,.165,.232,w*1.02],[.419,.132,.166,w*.57]],1,.32)
-    loft('glass',[[.055,.236,.268,w*.89],[.136,.219,peak+.017,w*1.11],[.244,.187,peak-.006,w*.96],[.37,.159,.196,w*.62],[.413,.146,.17,w*.48]],1,.42)
-    if(!far) {
-      loft('armor',[[-.132,.225,.258,w*.8],[.049,.232,peak+.009,w*1.07],[.103,.238,peak+.015,w*1.04]],1,.41)
-      loft('steel',[[.214,.197,peak+.003,w*1.053],[.226,.192,peak+.001,w*1.03]],1,.42)
-      loft('trim',[[.22,peak-.015,peak+.004,.003],[.244,peak-.022,peak-.004,.003],[.37,.181,.198,.003],[.413,.159,.172,.002]],1,0)
-      for(const side of [-1,1]){
-        loft('team',[[-.328,.155,.201,.011,.037],[-.163,.189,.245,.016,w*.62],[.033,.208,.26,.011,w*.99]],side)
-        loft('armor',[[.079,.156,.229,.025,w],[.227,.139,.209,.029,w*.92],[.419,.121,.158,.012,w*.52]],side)
-      }
-    }
-  } else if(!system) {
+  if(!flight&&!system) {
     // Unarmed support variants replace the entire bearing with a mission bay.
     const relay=/sensor|uplink|jammer|target|stealth|link/.test(services)
     const field=/shield|dome|aegis|deflector/i.test(services)
@@ -164,7 +145,7 @@ export function buildHull(kind:string, seed:number, far:boolean, system:string='
       block('armor',.012,.307,0,.226,.059,.109,1,.31)
       for(const s of [-1,1])block('steel',s*.066,.353,0,.016,.024,.112)
     }
-  } else {
+  } else if(!flight) {
     // The bearing sits inside either a recoil box, insulated power saddle or launcher yoke.
     const support=launcher?.183:electric?.224:.202
     loft('armor',[[-support,.123,.204,.154],[-.14,.118,.268,.184],[.124,.112,.268,.183],[support,.111,walker?.2:.186,.136]],1,.37)
@@ -186,106 +167,6 @@ export function buildHull(kind:string, seed:number, far:boolean, system:string='
     }
   }
   for (const s of [-1,1]) {
-    if (flight) {
-      const [x,b,t,r]=body[body.length-1]
-      block('steel',x,(b+t)/2-.011,r*.58,.011,.022,r*.39,s,.31)
-      block('light',x+.006,(b+t)/2-.004,r*.58,.003,.008,r*.26,s)
-      // Spanwise sections describe the trailing and leading edges independently.
-      // Additional stations introduce a cranked leading edge or a notched flap.
-      type Rib = [span:number, trailing:number, leading:number, y:number, thickness:number]
-      const plans:Record<string,Rib[]> = {
-        drone:[[.075,-.17,.15,.118,.043],[.451,-.173,-.013,.142,.026]],
-        gunship:[[.078,-.253,.16,.122,.065],[.272,-.167,.164,.117,.046],[.487,-.153,.013,.155,.022]],
-        bomberhull:[[.089,-.304,.252,.129,.067],[.326,-.193,.14,.119,.046],[.493,-.177,.087,.144,.028]],
-        heavyheli:[[.095,-.185,.202,.151,.062],[.33,-.137,.146,.135,.05],[.484,-.16,.035,.142,.037]],
-        deltawing:[[.063,-.402,.402,.113,.073],[.288,-.396,.01,.13,.046],[.499,-.378,-.301,.157,.015]],
-        interceptor:[[.093,-.151,.287,.116,.057],[.251,-.171,.073,.133,.038],[.499,-.37,-.229,.183,.012]],
-        strikejet:[[.067,-.344,.129,.112,.058],[.271,-.268,.102,.124,.047],[.499,-.097,.031,.169,.019]],
-        stratobomber:[[.06,-.368,.393,.089,.114],[.239,-.253,.193,.089,.103],[.329,-.353,.084,.109,.062],[.498,-.443,-.225,.134,.019]],
-        strategic:[[.096,-.159,.286,.146,.081],[.27,-.189,.143,.162,.051],[.498,-.344,-.11,.197,.021]],
-        superfortress:[[.108,-.199,.266,.146,.067],[.354,-.168,.216,.166,.045],[.499,-.156,.118,.181,.026]],
-      }
-      function airfoil(ribs:Rib[], painted=true) {
-        function station([z,a,b,y,d]:Rib,u:number,v:number):Point[] {
-          const x=(f:number)=>a+(b-a)*f
-          return [[x(u),y,z],[x(v),y+d*.23,z],[x(v),y+d*.66,z],[x(u),y+d,z]]
-        }
-        const last=ribs[ribs.length-1], prev=ribs[ribs.length-2]
-        const split=last.map((x,i)=>x+(prev[i]-x)*.17) as Rib
-        const main=painted?[...ribs.slice(0,-1),split]:ribs
-        shell('armor',main.map(r=>station(r,.172,1)),s)
-        shell('steel',main.map(r=>station(r,0,.17)),s)
-        if(painted) shell('team',[station(split,0,1),station(last,0,1)],s)
-        if(!far) {
-          shell('trim',main.map(([z,a,b,y,d])=>station([z,a,b,y+.001,d],.934,1)),s)
-          if(painted) block('light',(last[1]+last[2])/2,last[3]+last[4]*.37,last[0],.027,.007,.002,s)
-        }
-      }
-      function rudder(z:number,a:number,b:number,y:number,rise:number,cant:number,rakeBack:number) {
-        const chord=b-a
-        function slice(f:number):Point[] {
-          const l=a-rakeBack*f, r=l+chord*(1-.64*f)
-          const w=.018-.011*f, depth=z+f*cant, h=y+rise*f
-          return [[l,h,depth-w],[l,h,depth+w],[r,h,depth+w*.48],[r,h,depth-w*.48]]
-        }
-        shell('armor',[slice(0),slice(.82)],s)
-        shell('team',[slice(.82),slice(1)],s)
-      }
-      airfoil(plans[variant]??plans[large?'strategic':'interceptor'])
-      const rotary=['drone','gunship','heavyheli','bomberhull'].includes(variant)
-      if(rotary) {
-        const twin=variant==='gunship'||variant==='bomberhull'
-        const z=twin?(large?.276:.21):.10
-        if(twin) {
-          // Twin tail booms carry the stabilizer clear of the rear cargo ramp.
-          loft('armor',[[-.47,.132,.196,.025,z],[-.22,.071,.19,.053,z],[.037,.047,.21,.066,z],[.167,.081,.151,.048,z]],s)
-          rudder(z,-.433,-.243,.158,.148,large?-.037:.042,.046)
-          if(large) airfoil([[0,-.491,-.385,.173,.035],[.341,-.48,-.393,.169,.019]],false)
-          else airfoil([[z-.01,-.469,-.286,.152,.027],[.384,-.489,-.418,.191,.012]])
-        } else if(variant==='heavyheli') {
-          if(s===1)rudder(0,-.437,-.183,.135,.234,0,.051)
-          airfoil([[0,-.479,-.313,.281,.031],[.244,-.49,-.39,.265,.02]])
-          loft('armor',[[-.299,.105,.145,.044,.202],[-.183,.052,.242,.086,.208],[.158,.051,.24,.083,.207],[.288,.093,.167,.049,.178]],s)
-        } else {
-          rudder(.052,-.433,-.24,.142,.133,.125,.049)
-        }
-        if(!far&&variant!=='drone') {
-          const top=variant==='heavyheli'?.241:.204
-          grille(.02,top,z+(twin?0:.106),.106,.071,s)
-        }
-        if(variant==='drone') block('steel',-.085,.079,.264,.102,.057,.065,s,.22)
-      } else {
-        const flyingWing=variant==='stratobomber'
-        const z=flyingWing?.165:variant==='superfortress'?.278:large?.217:.167
-        const w=large?.081:.063
-        const b=variant==='interceptor'?.191:variant==='strikejet'?.064:large?.177:.109
-        const h=flyingWing?.209:.235
-        loft('steel',[[-.439,.072,.181,w*.82,z],[-.29,.032,h,w,z],[.011,.047,.196,w,z],[b,.097,.166,w*.63,z]],s)
-        loft('armor',[[-.406,.142,.199,w*.73,z],[-.261,.137,h+.017,w,z],[-.107,.137,h+.017,w,z],[b-.012,.127,.171,w*.65,z]],s)
-        jet(-.489,.134,z,w*.86,s)
-        block('recess',b+.001,.109,z,.004,.044,w*.9,s,.26)
-        grille(-.173,h+.017,z,.103,w,s)
-        if(variant==='deltawing') {
-          if(s===1)rudder(0,-.428,-.131,.143,.195,0,.046)
-        } else if(variant==='strikejet') {
-          airfoil([[.082,.164,.346,.152,.047],[.325,.091,.167,.207,.015]])
-          rudder(z,-.391,-.198,.197,.126,.129,.065)
-        } else if(variant==='interceptor') {
-          airfoil([[.129,-.442,-.257,.153,.034],[.33,-.49,-.413,.169,.011]])
-          rudder(z,-.416,-.179,.194,.185,.102,.073)
-        } else if(variant==='superfortress') {
-          rudder(z,-.417,-.188,.188,.177,.013,.038)
-          airfoil([[0,-.486,-.318,.169,.043],[.398,-.475,-.356,.157,.022]])
-          loft('armor',[[-.31,.091,.185,.038,.405],[-.125,.052,.202,.063,.405],[.163,.08,.189,.052,.405]],s)
-          jet(-.353,.136,.405,.046,s)
-          block('recess',.164,.104,.405,.005,.065,.068,s,.26)
-        } else if(!flyingWing) {
-          if(s===1) rudder(0,-.416,-.126,.152,.227,0,.062)
-          airfoil([[0,-.464,-.286,.313,.029],[.263,-.497,-.428,.345,.012]])
-        }
-      }
-      continue
-    }
     if(walker) {
       // Paired clavicle bearings carry the shoulder shields independently of the turret.
       const titan=variant==='titan',massive=titan||variant==='warlord'

@@ -1,3 +1,4 @@
+import { aviationGear } from './aviation.ts';
 import * as T from 'three';
 import { CHASSIS_BY_ID, MODULE_BY_ID, MOBILITY_BY_ID } from '../../../shared/parts.ts';
 import { artBox, mountOffsets } from '../../../shared/mountgeo.ts';
@@ -66,9 +67,9 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
   const auxiliary=Math.max(0,arms.length-(twin?2:1));
   const root=new T.Group(), body=new T.Group(), base=new T.Group();
   const H=Math.min(L,W)*rise;
-  const gear=runningGear(drive,seed,far,ch.id);
+  const gear=plane?aviationGear(ch.id,far,W/L):runningGear(drive,seed,far,ch.id);
   const suspension=drive==='legs'?Math.min(W,L):Math.min(L,W*1.2);
-  base.scale.set(L,suspension,W*(drive==='spider'?.76:1));
+  base.scale.set(plane?W:L,suspension,W*(drive==='spider'?.76:1));
   const clearance=flying?0:-new T.Box3().setFromObject(gear,true).min.y*suspension;
   body.position.y=base.position.y=clearance;
   root.add(body,base);
