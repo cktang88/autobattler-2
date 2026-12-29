@@ -20,18 +20,19 @@ function deckNoise() {
 }
 
 export function serviceDeck() {
-  const radius = { value: 2 }, yaw = { value: 0 };
+  const radius = { value: 2 }, yaw = { value: 0 }, range = { value: 0 };
   const noise = deckNoise();
   const material = new THREE.MeshStandardMaterial();
   material.onBeforeCompile = shader => {
     shader.uniforms.deckRadius = radius;
     shader.uniforms.deckYaw = yaw;
+    shader.uniforms.deckRange = range;
     shader.uniforms.deckNoise = { value: noise };
     shader.vertexShader = 'varying vec2 deckXZ;\n' + shader.vertexShader.replace('#include <begin_vertex>',
       '#include <begin_vertex>\ndeckXZ = position.xz;');
     shader.fragmentShader = /* glsl */ `
       varying vec2 deckXZ;
-      uniform float deckRadius, deckYaw;
+      uniform float deckRadius, deckYaw, deckRange;
       uniform sampler2D deckNoise;
       float deckBand(float d, float w, float aa) {
         return 1. - smoothstep(w - aa, w + aa, abs(d));
@@ -99,7 +100,7 @@ export function serviceDeck() {
         diffuseColor.rgb = mix(base, vec3(.012,.016,.021), .8*smoothstep(2.15,3.43,r));
       `)
       .replace('#include <roughnessmap_fragment>', /* glsl */ `
-        float roughnessFactor = clamp(.71-.31*damp-.16*pool-.09*turn+.12*(fleck.g-.5),.2,.84);
+        float roughnessFactor = mix(clamp(.71-.31*damp-.16*pool-.09*turn+.12*(fleck.g-.5),.2,.84), .86, deckRange);
       `)
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = turn * (.31+.23*race) * (1.-.72*pool);')
       .replace('#include <normal_fragment_maps>', /* glsl */ `
@@ -125,10 +126,10 @@ export function serviceDeck() {
         float window = 1.-smoothstep(.148,.164,sector);
         float lamp = deckBand(r-.945,.009,px) * window * clamp(.014/px,0.,1.);
         float spread = exp(-abs(r-.945+wobble*.45)*19.) * (1.-smoothstep(.13,.25,sector));
-        totalEmissiveRadiance += light * broken + amber * (.23*spread*broken + 1.44*lamp);
+        totalEmissiveRadiance += (light * broken + amber * (.23*spread*broken + 1.44*lamp)) * (1.-deckRange);
       `);
   };
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(500, 500).rotateX(-Math.PI / 2), material);
   mesh.receiveShadow = true;
-  return { mesh, radius, yaw };
+  return { mesh, radius, yaw, range };
 }
