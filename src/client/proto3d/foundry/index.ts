@@ -134,7 +134,7 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
   // Keep the mantle inside the walking envelope. Its inner drive shaft
   // overlaps the shoulder bearing even on the narrow waist variant.
   const mantle=new T.Group()
-  heavyMantle(mantle,ch.id,far)
+  heavyMantle(mantle,ch.id,far,drive==='megatracks')
   if(ch.id==='warlord')mantle.scale.z=.716
   hull.add(mantle)
   bake('hull',hull,body,L,H,ch.id==='titan'?W*.86:W)

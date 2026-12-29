@@ -181,6 +181,24 @@ export function warhulk(hull:Tooling,far:boolean){
     loft('armor',[[-.505,.153,.233,.027,.467],[-.456,.153,.344,.018,.472],
       [-.36,.143,.282,.031,.476],[-.224,.169,.208,.018,.462]],s)
     if(!far){
+      // Keep the intake in tension between two cross-members and
+      // service the fan motor through a triangular cheek inspection bay.
+      for(const t of [.29,.71])cassette('steel',t,t+.022,.044,.955,.016,.026)
+      loft('steel',[[-.491,.218,.267,.016,.48],[-.439,.213,.321,.016,.484],
+        [-.352,.205,.255,.015,.48],[-.302,.2,.214,.013,.477]],s,0)
+      loft('armor',[[-.477,.226,.253,.008,.494],[-.439,.225,.313,.009,.499],
+        [-.369,.219,.254,.008,.494],[-.331,.215,.226,.006,.49]],s,0)
+      for(let j=0;j<4;j++){
+        const x=-.446+j*.015
+        block('steel',x,.239,.505,.008,.055-j*.01,.009,s)
+      }
+      // A retained cap covers the back of the bell-mouth over the
+      // exhaust. Lift ears project from its rolled edge.
+      block('steel',-.526,.298,.311,.024,.024,.155,s)
+      for(const z of [.252,.37]){
+        block('steel',-.526,.277,z,.023,.046,.012,s)
+        disc('trim',-.54,.298,z,.004,.009,6,s,true)
+      }
       for(let j=0;j<19;j++){
         const z=.088+j*.045
         cassette('steel',.067,.935,z,z+.012,.006,.02)

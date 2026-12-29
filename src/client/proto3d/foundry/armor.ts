@@ -96,6 +96,13 @@ export function armor(h: Tooling, id: string, far: boolean, floor=-.321, weapons
       loft('armor',[[x-roof,b,t-.025,w*.82],[x-roof*.71,b,t-.012,w],[x+roof*.65,b,t-.012,w],[x+roof,b,b+.017,w*.87]],1,.36)
       block('glass',x,b+step-.018,0,1.59*roof,.018,w*1.89)
       block('armor',x,t-.004,0,1.72*roof,.011,w*1.94,1,.27)
+      if(!far){
+        // Stepped intake louvers interrupt the blank transom on each
+        // successive floor. The lower grill follows the deck's setback.
+        block('recess',x-roof,b+step*.29,0,.014,step*.35,w*1.08)
+        for(const j of [.33,.45,.57])block('steel',x-roof-.009,b+step*j,0,.011,.006,w*.99)
+        for(const s of sides)block('steel',x-roof-.004,b+step*.24,w*.55,.013,step*.45,.009,s)
+      }
       if(!far)for(const s of sides){
         // Recessed instrument panels step down the sloped bridge cheeks.
         const face=(t:number,z:number,h:number):Point[]=>{
@@ -301,6 +308,9 @@ export function armor(h: Tooling, id: string, far: boolean, floor=-.321, weapons
       if(!far)for(const x of [-.139,.101]){
         disc('steel',x,.416,.123,.039,.035,n,s)
         disc('armor',x,.449,.123,.032,.035,n,s)
+        disc('recess',x,.483,.123,.023,.004,12,s)
+        disc('steel',x,.487,.123,.017,.005,12,s)
+        block('trim',x,.491,.123,.02,.004,.005,s)
       }
     }
     for(const [i,[x,y,z]] of monarchSeats.entries()){
@@ -325,6 +335,12 @@ export function armor(h: Tooling, id: string, far: boolean, floor=-.321, weapons
           for(const s of sides){
             fan(-.355,.293,.089,.072,s)
             tube('steel',-.499,.235,.109,.029,.066,s)
+            if(!far){
+              disc('recess',-.503,.235,.109,.022,.005,16,s,true)
+              disc('steel',-.506,.235,.109,.012,.005,8,s,true)
+              loft('steel',[[-.527,.088,.154,.012,.072],[-.485,.129,.24,.014,.069],
+                [-.443,.228,.284,.014,.069]],s,0)
+            }
             grille(-.229,.262,.108,.038,.081,s)
           }
         }
