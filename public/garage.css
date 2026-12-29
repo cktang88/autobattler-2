@@ -1156,3 +1156,8 @@
 .garage:not(.dragging):not(.picking) .g-sock.edge.full:not(:hover)::before,
 .garage:not(.dragging):not(.picking) .g-sock.edge.full:not(:hover) .g-sock-edge { display: none; }
 .garage:not(.dragging):not(.picking) .g-sock.edge.full:not(:hover) .g-sock-ring { outline: none; border-style: solid; }
+/* Clear the parked vehicle for inspection. Mouse entry, keyboard focus,
+   part selection and touch controls all keep the fitting targets available. */
+@media (hover: hover) and (pointer: fine) {
+  .garage:not(.dragging):not(.picking) .g-stage.is3d:not(:hover):not(:focus-within) .g-sock.full:not(.active) { opacity: 0; }
+}

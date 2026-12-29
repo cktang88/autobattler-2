@@ -3,7 +3,7 @@ import { plateAtlas, stampFaces } from './plates.ts';
 import { finishDetail, surfaceUniforms } from '../surface3d.ts';
 
 const surfaces: Record<string,number> = {
-  armor:0x777e83, steel:0x414c55, recess:0x1c242b, trim:0xa9b2b8,
+  armor:0x9a9893, steel:0x414c55, recess:0x1c242b, trim:0xa9b2b8,
   glass:0x183942, light:0xf2f4ce, heat:0xe26322, rubber:0x232323,
   ink:0xffedce, ion:0x89bcff, brass:0xc39045
 };
@@ -119,7 +119,7 @@ export function finish(m:T.MeshStandardMaterial) {
       metalnessFactor=min(.92,coating.y);
       // Preserve sky fill at tactical distance, particularly on the underside
       // of recoiling guns. Scale with surface reflectance to keep slots dark.
-      totalEmissiveRadiance+=albedo*(.111+.16*(1.-closeView));
+      totalEmissiveRadiance+=albedo*(.126+.21*(1.-closeView));
       if(coating.y>1.) totalEmissiveRadiance+=diffuseColor.rgb*(coating.y-1.);
       #ifdef MECHANISM
       totalEmissiveRadiance+=incandescence;
@@ -128,6 +128,11 @@ export function finish(m:T.MeshStandardMaterial) {
       #include <lights_fragment_end>
       // Compress the sun reflection on broad coated stock before bloom.
       // Bare edges keep a brighter glint. Emissive sights are unaffected.
+      // Broad grazing reflection from the sky. Restrict it to exposed
+      // stock so the shadow inside a vent or a muzzle stays properly dark.
+      float skyEdge=1.-clamp(dot(normal,geometryViewDir),0.,1.);
+      float exposureMask=smoothstep(.036,.24,max(albedo.r,max(albedo.g,albedo.b)));
+      reflectedLight.indirectSpecular+=vec3(.077,.101,.125)*skyEdge*skyEdge*exposureMask;
       vec3 sun=reflectedLight.directSpecular;
       float peak=max(sun.r,max(sun.g,sun.b));
       float shoulder=mix(.68,1.6,max(roll,smoothstep(.54,.79,coating.y)));
@@ -175,7 +180,7 @@ export function cast(source:T.Group,team:number,far:boolean,key='') {
   // Narrow IFF strips disappear on a 12-pixel vehicle. Carry their
   // colour onto the upper surfaces of the tactical mesh, keeping the
   // mechanical frame, optics and vertical armour in their native finish.
-  const deck=new T.Color(team?0xba6c48:0x4589bc);
+  const deck=new T.Color(team?0xec793c:0x3ab7f6);
   const plates:[number,number][]=[];
   const v=new T.Vector3(), normal=new T.Matrix3(), color=new T.Color();
   source.updateMatrixWorld(true);
@@ -199,8 +204,8 @@ export function cast(source:T.Group,team:number,far:boolean,key='') {
         barrel&&(tag==='steel'||tag==='trim')?1:0;
       if(act||kind)parts.push({start:base,end:base+position.count,act:act??[kind,0,0,0]});
     }
-    const tint=tag==='team'?(far?(team?0xff843e:0x43b6f5):(team?0xc4612f:0x216689))
-      :tag==='armor'?(team?surfaces.armor:0x647582)
+    const tint=tag==='team'?(far?(team?0xff843e:0x43b6f5):(team?0xe57129:0x218ac8))
+      :tag==='armor'?(team?surfaces.armor:0x7e97a9)
       :tag==='light'?(team?0xff9b51:0x75deff):surfaces[tag]??surfaces.steel;
     color.set(tint);
     normal.getNormalMatrix(o.matrixWorld);

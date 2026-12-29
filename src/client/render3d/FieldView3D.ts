@@ -911,8 +911,8 @@ export class FieldView3D implements BattleView {
     if (fog) {
       const D = this.cssH / (2 * k * Math.tan((FOV * Math.PI) / 360));
       const close = this.battle && this.tiltOn ? clamp((k / c.minK - 2) / 6, 0, 1) : 0;
-      fog.near = D * lerp(.83, .91, close);
-      fog.far = lerp(D * 2.72, D + 27 + D * .36, close);
+      fog.near = D * lerp(.83, 1.05, close);
+      fog.far = lerp(D * 2.72, D + 36 + D * .36, close);
     }
     const hw = this.cssW / (2 * k), hh = this.cssH / (2 * k * this.ayNow);
     this.shake.setView(t.x, t.y, Math.hypot(hw, hh), k / c.minK);

@@ -90,7 +90,7 @@ export function serviceDeck() {
         float seam = deckBand(panel,.0024,px)*smoothstep(.34,.35,r);
         seam = max(seam, deckBand(r-.345,.0035,px));
         float polish = sin(214.*r + .8*grit.g) * .04 * clamp(.011/px,0.,1.);
-        vec3 steel = mix(vec3(.028,.034,.042), vec3(.12,.129,.132), race);
+        vec3 steel = mix(vec3(.036,.043,.05), vec3(.12,.129,.132), race);
         steel *= (.91 + polish + .07*grit.b + .11*stain.a) * (1.-.48*seam);
         steel *= 1.-.34*oil-.2*damp;
         float lip = max(deckBand(r-.978,.0042,px), deckBand(r-1.022,.003,px));

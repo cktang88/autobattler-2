@@ -340,6 +340,13 @@ export function applyRelief(m: THREE.MeshStandardMaterial, biome: Biome): void {
         }
         surface=mix(surface,strataColors[2]*(.6+tone*.75),wet*.62);
         surface*=mix(vec3(1.16,1.10,1.0),vec3(.51,.61,.74),sunBreak);
+        // Preserve the bright snowfield and the shadow under each vehicle.
+        // Compress mid-tone pavement under the tactical camera, where
+        // fracture detail can otherwise read as individual scout hulls.
+        float tactical=smoothstep(16.,58.,cameraPosition.y);
+        float groundLuma=dot(surface,vec3(.2126,.7152,.0722));
+        float shade=(1.-smoothstep(.14,.31,groundLuma))*(.11+.19*tactical);
+        surface=mix(surface,vec3(groundLuma),.17*tactical)*(1.-shade);
         diffuseColor.rgb=max(surface*exposure,vec3(.002));
         vec2 slope = (bed.rb + grit.rb * rot * 0.82) * scanScale * (1.0 - distanceFade * 0.4);
         ${skinFragment}`)

@@ -30,7 +30,7 @@ export const fieldAlloy = new ShaderMaterial({
       vec3 base = alloy * instanceColor;
       float metal = min(.92,uv.y);
       float sky = .5 + .5 * dot(n,vec3(viewMatrix[1]));
-      radiance = alloy*.271 + base*(max(0.,uv.y-1.) + .16 + sky*.36);
+      radiance = alloy*.336 + base*(max(0.,uv.y-1.) + .16 + sky*.36);
       vec3 diffuse = base * (.3183*(1.-metal));
       vec3 spec = mix(vec3(.04),base,metal);
       #if NUM_DIR_LIGHTS > 0
