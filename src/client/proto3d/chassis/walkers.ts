@@ -424,7 +424,9 @@ function outrider(c: ChassisCtx): ChassisOut {
     });
     if (!twin) collar(t,kit,0,base,0,heroR,.35*u,24);
     sight(t,kit,[.765*u,.371*u,0],.219*u);
-    return [[.19*heroR,base+.46*heroR,spread],[0,base,-spread]];
+    // On the four-legged drive the first arm is the port side, as on the live outrigger.
+    const first=spider?-spread:spread;
+    return [[.19*heroR,base+.46*heroR,first],[0,base,-first]];
   };
   return torsoOut(c, at, build, P + 1.1 * u, {
     hips,
