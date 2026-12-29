@@ -10,15 +10,24 @@ Build a fighting force from interchangeable chassis, weapons and modules in this
 
 ## Foundry vehicles
 
-Choose **3D** under **Settings → Battlefield art** and select the **Thunderhead** starter. Its howitzer sits between two armored shoulders above four articulated legs. The upper assembly turns independently of the feet. The orange stripe marks the red team and changes to blue on the opposing side. The Backstop Crawler also uses this rig with spider mobility and a single railgun.
+Choose **3D** under **Settings → Battlefield art** and select the **Thunderhead** starter. Its howitzer sits between two armored shoulders above four articulated legs. The upper assembly turns independently of the feet. The orange stripe marks the red team and changes to blue on the opposing side. The Backstop Crawler pairs the same walking mechanism with a rail accelerator and two banks of charge cassettes.
 
 Foundry is the default 3D vehicle set. Use `?foundry=1` or `?foundry=0` to compare vehicle sets without changing your saved preference.
 
 ## Chassis gallery
 
-These studio sheets show one loadout for each of the 41 chassis from two angles.
+[Compare all 41 chassis with their original concepts](docs/concepts/README.md). Each battlefield sheet shows one loadout per chassis at close range and from directly above.
 
-[Tracked armor](docs/screenshots/frames-heavy.jpg) · [Walkers](docs/screenshots/frames-walk.jpg) · [Road and lift vehicles](docs/screenshots/frames-road.jpg) · [Aircraft](docs/screenshots/frames-air.jpg)
+| Chassis group | Design | In battle |
+|---|---|---|
+| Patrol and support | [Concepts](docs/concepts/patrol.jpg) | [Close and overhead](docs/concepts/field-patrol.jpg) |
+| Capital vehicles | [Concepts](docs/concepts/capital.jpg) | [Close and overhead](docs/concepts/field-capital.jpg) |
+| Line armor | [Concepts](docs/concepts/armor1.jpg) | [Close and overhead](docs/concepts/field-armor1.jpg) |
+| Siege armor | [Concepts](docs/concepts/armor2.jpg) | [Close and overhead](docs/concepts/field-armor2.jpg) |
+| Bipeds | [Concepts](docs/concepts/legs1.jpg) | [Close and overhead](docs/concepts/field-legs1.jpg) |
+| Heavy walkers and crawlers | [Concepts](docs/concepts/legs2.jpg) | [Close and overhead](docs/concepts/field-legs2.jpg) |
+| Tactical aircraft | [Concepts](docs/concepts/air1.jpg) | [Close and overhead](docs/concepts/field-air1.jpg) |
+| Bombers and heavy lift | [Concepts](docs/concepts/air2.jpg) | [Close and overhead](docs/concepts/field-air2.jpg) |
 
 ![Tactical view of a 194-unit battle on Sea Bastion](docs/screenshots/foundry-overview.jpg)
 
