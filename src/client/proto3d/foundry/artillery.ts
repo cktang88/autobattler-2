@@ -48,6 +48,48 @@ export function artilleryDeck(h:Tooling,id:string,far:boolean){
         block('steel',x+.009,top-.051,width*.51,.006,.009,width*.61,s)
       }
     }
+    if(id==='siegeplat'){
+      // An exposed ram and overlapping shields along each idler fork.
+      // Keep the central traverse channel unobstructed at low elevation.
+      loft('steel',[[.276,.092,.171,.043,.419],[.408,.028,.14,.081,.389],[.527,.006,.089,.069,.361],[.57,.014,.048,.041,.339]],s)
+      loft('armor',[[.301,.159,.193,.026,.402],[.41,.106,.166,.065,.41],[.505,.078,.119,.063,.386],[.582,.029,.065,.029,.347]],s,.16)
+      loft('armor',[[.328,.076,.12,.023,.447],[.411,.052,.096,.038,.447],[.526,.018,.068,.028,.42]],s)
+      disc('steel',.416,.091,.329,.027,.125,far?8:16,s,true)
+      if(!far){
+        disc('trim',.534,.091,.329,.017,.031,12,s,true)
+        disc('steel',.558,.091,.329,.022,.013,12,s,true)
+        disc('glass',.571,.091,.329,.017,.004,12,s,true)
+        for(const x of [.457,.504]){
+          disc('steel',x,.091,.329,.031,.013,12,s,true)
+          disc('steel',x,.114,.383,.01,.016,8,s)
+        }
+        line('trim',.005,[.33,.192,.412],[.432,.159,.422],[.505,.117,.401],[.566,.076,.36])
+        block('steel',.564,.05,.35,.018,.027,.041,s,.14)
+      }
+      // Paired aft replenishment trunks. The power couplers face rearward.
+      loft('steel',[[-.559,.064,.192,.046,.177],[-.487,.037,.245,.089,.218],[-.39,.021,.179,.088,.24]],s)
+      loft('armor',[[-.562,.111,.223,.05,.171],[-.514,.133,.269,.071,.202],[-.427,.174,.289,.09,.198]],s)
+      if(!far){
+        disc('steel',-.583,.151,.178,.037,.048,16,s,true)
+        disc('recess',-.589,.151,.178,.028,.013,12,s,true)
+        disc('trim',-.59,.151,.178,.013,.009,8,s,true)
+        grille(-.477,.279,.205,.046,.088,s)
+      }
+    }else if(id==='longarm'){
+      // Outside the return springs the armoured inspection fairing tapers
+      // inwards toward the idler, exposing the two-ended tensioning strut.
+      loft('steel',[[.104,.029,.114,.027,.449],[.233,.024,.133,.05,.43],[.413,.033,.093,.049,.391],[.497,.009,.061,.026,.358]],s)
+      loft('armor',[[.121,.094,.151,.043,.442],[.178,.069,.172,.068,.445],[.319,.083,.132,.051,.424],[.427,.062,.099,.044,.389]],s)
+      loft('armor',[[.349,.035,.089,.033,.427],[.442,.017,.074,.051,.407],[.504,.006,.068,.043,.383],[.55,.012,.038,.014,.337]],s,.13)
+      disc('steel',.338,.082,.403,.018,.155,far?7:12,s,true)
+      if(!far){
+        for(const z of [.404,.428])line('steel',.008,[.209,.149,z],[.299,.135,z],[.418,.103,z-.033])
+        for(const x of [.224,.27,.323])block('steel',x,.191-.18*x,.441,.013,.016,.056,s,.15)
+        disc('trim',.485,.082,.403,.013,.023,10,s,true)
+        disc('steel',.503,.054,.393,.021,.041,12,s)
+        disc('trim',.503,.093,.393,.01,.007,6,s)
+      }
+    }
     if(id==='carriage'){
       // Two removable nose skins step down from the recessed camera strip.
       loft('recess',[[.367,.113,.14,.071,.078],[.472,.087,.1,.051,.057]],s,.07)

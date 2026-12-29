@@ -240,13 +240,39 @@ export function armor(h: Tooling, id: string, far: boolean, floor=-.321, weapons
     disc('steel',-.062,.611,0,.023,.201,12)
     for(const [y,w] of [[.683,.279],[.73,.192],[.781,.113]])block('steel',-.062,y,0,.014,.014,w)
     for(const s of sides){
-      loft('armor',[[-.508,.047,.139,.106,.419],[-.371,.047,.249,.131,.422],[.302,.04,.249,.136,.411],[.484,.034,.089,.088,.398]],s)
-      guards(s,-.445,.349,.541,.179,7)
+      // Bow and stern track units step back around the projecting turret
+      // outriggers. Both the race and the roller cage remain visible.
+      loft('steel',[[-.485,.013,.126,.091,.411],[-.398,.024,.204,.127,.404],
+        [.343,.017,.194,.116,.409],[.482,.014,.073,.084,.401]],s)
+      loft('armor',[[-.568,.054,.121,.034,.309],[-.492,.037,.198,.095,.366],
+        [-.371,.047,.249,.134,.417],[-.228,.031,.251,.116,.388],[-.156,.036,.196,.068,.377]],s)
+      loft('armor',[[.131,.029,.167,.061,.393],[.249,.045,.252,.129,.399],
+        [.33,.043,.226,.131,.411],[.487,.034,.079,.067,.382]],s)
+      guards(s,-.407,-.207,.519,.18,2)
+      guards(s,.202,.368,.528,.177,2)
+      for(const [y,r,hgt,tag] of [[.062,.192,.103,'steel'],[.164,.202,.029,'armor'],
+        [.194,.19,.062,'recess'],[.249,.196,.023,'steel']] as const)
+        disc(tag,0,y,.369,r,hgt,far?12:32,s)
+      for(const d of [-1,1]){
+        const edge=(t:number):Frame=>[d*t,.065+.111*t,.241-t*.18,.022,.567-t*.32]
+        loft('armor',[edge(.009),edge(.106),edge(.164)].sort((u,v)=>u[0]-v[0]),s)
+        if(!far)for(let i=0;i<6;i++){
+          const a=.076+i*.216
+          disc('steel',d*.179*Math.sin(a),.193,.369+.179*Math.cos(a),.011,.057,8,s)
+        }
+      }
+      if(!far){
+        for(const z of [.301,.375]){
+          disc('steel',-.563,.12,z,.031,.11,14,s,true)
+          disc('recess',-.571,.12,z,.023,.012,12,s,true)
+        }
+        fan(-.447,.222,.352,.052,s)
+      }
       // Narrow catwalks and doubled guard rails at either end of the sponsons.
       for(const d of [-1,1]){
         const x=.298*d
         grille(x,.252,.402,.183,.096,s)
-        block('armor',x,.194,.285,.251,.057,.172,s,.21)
+        loft('armor',[[x-.125,.154,.249,.052,.283],[x-.054,.16,.251,.082,.29],[x+.064,.157,.251,.077,.282],[x+.123,.162,.248,.052,.283]],s,.14)
         for(const y of [.281,.313])block('steel',x,y,.283,.238,.009,.009,s)
         if(!far)for(const k of [-2,-1,0,1,2]){
           block('steel',x+k*.057,.249,.283,.006,.071,.007,s)
@@ -301,6 +327,22 @@ export function armor(h: Tooling, id: string, far: boolean, floor=-.321, weapons
     for(const s of sides){
       loft('armor',[[-.451,.033,.133,.056,.366],[-.367,.025,.205,.106,.355],[-.188,.04,.211,.098,.355]],s)
       loft('armor',[[.134,.029,.193,.109,.359],[.233,.013,.182,.105,.354],[.412,.011,.083,.067,.352]],s)
+      // Rear cooling scoops wrap the exposed ends of the pressure vessels.
+      loft('steel',[[-.546,.088,.173,.029,.204],[-.472,.031,.199,.12,.267],[-.368,.04,.204,.086,.318]],s)
+      loft('armor',[[-.559,.101,.182,.033,.215],[-.478,.111,.239,.102,.289],[-.371,.143,.228,.103,.324]],s)
+      loft('armor',[[-.466,.057,.118,.026,.463],[-.384,.044,.206,.061,.464],[-.316,.054,.214,.023,.482]],s)
+      grille(-.431,.234,.31,.071,.081,s)
+      if(!far){
+        for(const z of [.202,.252]){
+          disc('steel',-.564,.132,z,.027,.09,12,s,true)
+          disc('recess',-.567,.132,z,.02,.007,12,s,true)
+        }
+        for(const x of [-.277,-.028]){
+          block('steel',x,.176,.481,.025,.069,.043,s,.17)
+          disc('steel',x,.241,.481,.016,.014,9,s)
+          disc('trim',x,.255,.481,.009,.009,6,s)
+        }
+      }
       // Enclosed pressure vessels sit between armored end diaphragms.
       tube('steel',-.333,.154,.397,.089,.38,s)
       for(const x of [-.353,.033])block('armor',x,.016,.397,.052,.249,.203,s,.28)
@@ -459,15 +501,42 @@ export function armor(h: Tooling, id: string, far: boolean, floor=-.321, weapons
     for(const s of sides){
       // Two independently armored levels of axial stores between the side galleries.
       loft('armor',[[-.54,.033,.173,.071,.326],[-.437,.012,.29,.109,.355],[-.314,.031,.212,.097,.366],[.236,.009,.199,.113,.39],[.433,.016,.171,.089,.387],[.55,-.051,.081,.04,.289]],s)
-      block('recess',-.04,.098,.423,.602,.233,.093,s,.14)
-      for(const y of [.13,.244,.358]){
-        loft('armor',[[-.391,y-.03,y,.044,.381],[-.324,y-.04,y+.006,.099,.42],[.256,y-.04,y+.006,.099,.42],[.291,y-.038,y,.049,.381]],s)
+      // An open waist between two armored magazines leaves the feed
+      // conduits visible. The upper fairings follow the gallery stairs,
+      // tapering back into the hull where the clip hoists pass below.
+      loft('steel',[[-.395,.087,.314,.039,.37],[-.282,.069,.34,.081,.415],
+        [-.165,.082,.306,.039,.398],[.091,.073,.278,.024,.408],[.251,.061,.342,.082,.407]],s)
+      for(const [a,b,z] of [[-.41,-.092,.443],[.061,.304,.439]]){
+        const c=(a+b)*.5
+        loft('recess',[[a,.091,.298,.043,.381],[c,.059,.34,.101,z],[b,.118,.265,.047,.409]],s)
+        for(const y of [.142,.254,.358]){
+          loft('armor',[[a,y-.039,y-.016,.042,.39],[a+.064,y-.047,y+.004,.09,z],
+            [c,y-.04,y+.012,.122,z],[b-.048,y-.039,y,.086,z-.011],[b,y-.051,y-.023,.043,.41]],s,.17)
+        }
+        // A pair of integral vertical armored doors protect the feed
+        // motors. Their narrow joint falls on the projecting knuckle.
+        for(const d of [-1,1]){
+          const body=(t:number):Frame=>[c+d*t,.106,.332,.014,z+.119-t*.31]
+          loft('steel',[body(.004),body(.072)].sort((u,v)=>u[0]-v[0]),s)
+          if(!far)for(const y of [.181,.296]){
+            block('armor',c+d*.033,y-.018,z+.118,.046,.043,.013,s,.19)
+            disc('steel',c+d*.038,y+.02,z+.119,.007,.008,8,s)
+          }
+        }
+        grille(c,.371,z,.078,.101,s)
+        if(!far)for(const d of [-1,1]){
+          const x=c+d*.051
+          disc('steel',x,.356,z+.044,.011,.018,10,s)
+          disc('trim',x,.374,z+.044,.005,.004,6,s)
+          block('steel',x,.358,z,.012,.011,.102,s,.2)
+        }
       }
-      for(const y of [.17,.284])for(let j=0;j<7;j++){
-        const x=-.318+j*.081
-        disc('steel',x,y,.471,.046,.078,n,s,true)
-        for(const d of [.011,.062])disc('brass',x+d,y,.471,.048,.006,n,s,true)
-        if(!far)disc('armor',x+.027,y,.471,.047,.023,n,s,true)
+      for(const y of [.169,.257]){
+        disc('steel',-.197,y,.453,.029,.37,far?7:14,s,true)
+        if(!far)for(const x of [-.151,-.098,.016,.081]){
+          disc('steel',x,y,.453,.037,.022,12,s,true)
+          disc('brass',x+.013,y,.453,.038,.004,12,s,true)
+        }
       }
       loft('armor',[[.24,.012,.358,.081,.416],[.324,.008,.347,.107,.414],[.405,-.029,.217,.094,.405],[.526,-.048,.168,.063,.339],[.6,.066,.192,.022,.125]],s)
       loft('team',[[.248,.218,.24,.006,.498],[.323,.213,.236,.006,.521],[.396,.101,.122,.005,.503]],s)
@@ -478,7 +547,6 @@ export function armor(h: Tooling, id: string, far: boolean, floor=-.321, weapons
       mast(-.328,.459,.159,s)
       guards(s,-.512,-.335,.47,.139,2)
       if(!far){
-        for(let i=0;i<4;i++)grille(-.281+.143*i,.366,.427,.091,.092,s)
         for(let i=0;i<6;i++){
           const x=.442+i*.037,z=.21-i*.028
           block('steel',x,.196,z,.006,.046,.009,s)
