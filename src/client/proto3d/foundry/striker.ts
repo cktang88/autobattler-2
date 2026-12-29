@@ -53,7 +53,13 @@ export function strikerHull(h: Tooling,far:boolean) {
     loft('armor',[[.33,.036,.119,.037,.187],[.356,.011,.151,.055,.196],[.424,-.033,.102,.043,.186],[.472,-.018,.029,.024,.175]],s)
     // Split bevels meet on a ground cutting edge. Darker spines remain
     // visible from overhead even when the tip catches the sun.
-    const knife:Frame[]=[[.424,-.013,.063,.035,.184],[.476,-.038,.035,.032,.171],[.539,-.092,-.044,.017,.139],[.627,-.189,-.185,.002,.093]]
+    const knife:Frame[]=[[.424,-.013,.063,.035,.184],[.476,-.029,.045,.042,.204],[.581,-.077,-.021,.027,.233],[.767,-.184,-.179,.003,.269]]
+    // Splayed knives grow from swept dorsal shields which leave a
+    // longitudinal fire corridor along the centre line.
+    loft('steel',[[.102,.051,.161,.042,.219],[.242,.066,.197,.052,.231],[.426,.018,.112,.029,.207],[.539,-.035,.018,.012,.218]],s)
+    loft('armor',[[-.359,.183,.202,.015,.284],[-.164,.096,.261,.052,.269],[.044,.091,.233,.071,.259],[.26,.133,.221,.043,.222],[.379,.082,.153,.023,.202]],s)
+    loft('team',[[-.15,.104,.267,.055,.269],[-.107,.106,.26,.061,.266]],s)
+    loft('armor',[[.166,.128,.159,.017,.267],[.286,.104,.199,.032,.269],[.412,.026,.137,.051,.238],[.537,-.048,.037,.03,.216],[.627,-.099,-.069,.009,.237]],s)
     loft('steel',knife,s,.33)
     loft('trim',knife.map(([x,b,t,w,z]):Frame=>[x,b-.001,b+(t-b)*.46,w*.93,z]),s,.27)
     loft('trim',knife.map(([x,b,t,w,z]):Frame=>[x,t-.005,t+.002,w*.35,z]),s,.19)
@@ -127,7 +133,7 @@ export function strikerGear(far:boolean) {
     pivot.position.set(x,0,z*rigid.scale.z)
     p.scale.copy(rigid.scale)
     root.add(pivot);pivot.add(p)
-    const hip:Point=[0,.016,0],knee:Point=[.065*f,.025,.088*s],ankle:Point=[.151*f,-.132,.164*s]
+    const hip:Point=[0,.016,0],knee:Point=[.112*f,.066,.102*s],ankle:Point=[.207*f,-.132,.173*s]
     const along=(a:Point,b:Point,q:number,dx=0,h=0,dz=0):Point=>V(a).lerp(V(b),q).add(new T.Vector3(dx*f,h,dz*s)).toArray()
     // Double-supported transverse hinge and nested actuator.
     for(const point of [hip,knee,ankle]){

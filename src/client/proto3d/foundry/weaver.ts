@@ -63,22 +63,22 @@ class Workshop {
   }
 }
 
-// All six Weaver legs have a thigh, a reverse rocker and a load strut.
+// All four Weaver legs have a thigh, a reverse rocker and a load strut.
 // The lighter Outrider runs a shorter four-point suspension.
 export function spiderCarriage(id:string,far:boolean){
   const heavy=id==='arachne', base=new Workshop(far)
-  const mounts=heavy?[-1,0,1]:[-1,1]
+  const mounts=[-1,1]
   for(const s of [-1,1])for(const station of mounts){
     const hip=vec(station*(heavy?.187:.158),0,s*(heavy?.193:.152))
-    const fore=station*(heavy?.538:.546)
+    const fore=station*(heavy?.646:.623)
     const radial=vec(fore,0,Math.sqrt(1-fore*fore)*s)
     const axis=radial.clone().cross(up)
     const at=(u:number,h:number)=>offset(vec(0,h,0),radial,u)
     const a=at(.006,0)
     const b=heavy?at(.175,-.089):at(.132,-.055)
-    const c=heavy?at(.392,.029):at(.289,-.039)
-    const d=heavy?at(.597,-.305):at(.478,-.214)
-    const foot=heavy?-.395:-.278
+    const c=heavy?at(.406,.126):at(.292,.024)
+    const d=heavy?at(.657,-.365):at(.551,-.226)
+    const foot=heavy?-.445:-.293
     const leg=new Workshop(far)
     leg.root.name='limb'
     leg.root.position.copy(hip)
@@ -93,6 +93,11 @@ export function spiderCarriage(id:string,far:boolean){
     const lower=d.clone().sub(c).normalize(),run=c.distanceTo(d)
     leg.shell('steel',[[0,0,0,.032,.035],[length,0,0,.044,.044]],b,upper,axis)
     leg.shell('armor',[[.003,.034,0,.018,.049],[length*.48,.048,0,.026,.052],[length,.055,0,.017,.037]],b,upper,axis)
+    // Forked knee guards flare out above the trunnions.
+    for(const side of [-1,1]){
+      leg.shell('armor',[[-.134,.026,.042*side,.012,.011],[-.025,.048,.071*side,.047,.018],[.032,.036,.072*side,.037,.016],[.074,-.016,.052*side,.009,.009]],c,radial,axis)
+      leg.bar('trim',offset(c,axis,.076*side),offset(c,axis,.09*side),.014)
+    }
     leg.bar('recess',c,d,.037,.018)
     for(const flank of [-1,1]){
       // Twin telescoping rods run inboard of the greave.
@@ -131,8 +136,8 @@ export function spiderCarriage(id:string,far:boolean){
 // leave the breech open for service. Its ribs are real curved sections.
 function collector(h:Workshop,s:number){
   const at=(t:number,r:number,b:number)=>{
-    const a=t*1.77-.26, d=r*Math.cos(a)
-    return vec(-.255-d*.708+b*.707,.148+d*.707+b*.708,.306*s*Math.sin(a)*r/.29)
+    const a=t*1.31+.182, d=r*Math.cos(a)
+    return vec(-.232-d*.708+b*.707,.158+d*.707+b*.708,.375*s*Math.sin(a)*r/.29)
   }
   function segment(m:Surface,a:number,b:number,ri:number,ro:number,depth:number,w:number){
     const mid=(a+b)/2,center=(ri+ro)/2
@@ -175,7 +180,7 @@ function collector(h:Workshop,s:number){
 function blade(h:Workshop,s:number){
   const path=(t:number)=>{
     const bow=Math.sin(Math.PI*t)
-    return {x:-.086-.563*t,y:.144+.092*t+.036*bow,z:s*(.142+.043*t+.054*bow),r:.076*(1-t)+.018*t+.038*bow}
+    return {x:-.086-.563*t,y:.144+.295*t+.063*bow,z:s*(.142+.283*t+.051*bow),r:.068*(1-t)+.013*t+.033*bow}
   }
   const ribs=(mat:Surface,k:number,y:number,d:number,r:number)=>{
     const sections:Rib[]=[]
@@ -217,7 +222,14 @@ export function spiderChassis(id:string,far:boolean){
     h.bar('glass',vec(x+.008,.078,s*.04),vec(x+.017,.078,s*.04),.024)
     h.bar('light',vec(x+.017,.078,s*.04),vec(x+.02,.078,s*.04),.012)
     if(heavy)collector(h,s)
-    else blade(h,s)
+    else {
+      blade(h,s)
+      // Sloping brow meets the long, ventral needle.
+      h.shell('armor',[[.096,.175,s*.116,.041,.077],[.281,.193,s*.109,.055,.066],[.499,.093,s*.068,.027,.049],[.643,.019,s*.024,.008,.014]])
+      h.shell('team',[[.173,.197,s*.112,.037,.071],[.206,.198,s*.11,.043,.071]])
+      h.bar('steel',vec(.279,.071,s*.044),vec(.635,.014,s*.011),.029,.014)
+      h.bar('trim',vec(.63,.014,s*.011),vec(.73,-.003,s*.007),.013,.006)
+    }
     if(!far){
       for(const z of [.11,.135]){
         h.bar('trim',vec(.06,.183,s*z),vec(.245,.154,s*z),.009)
