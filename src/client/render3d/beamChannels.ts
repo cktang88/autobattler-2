@@ -5,6 +5,7 @@ import { uploadPrefix } from './upload.ts';
 
 export const BeamProfile = { Pulse: 0, Focus: 1, Thermal: 2, Drain: 3, Void: 4, Prism: 5, Field: 6 } as const;
 export interface BeamOptions {
+  blocked?: () => boolean;
   profile?: number;
   /** Only repeating emitters have a key. Split rays remain independent. */
   key?: number;
@@ -249,7 +250,7 @@ export class BeamChannels {
       f.age += step;
       const {tail=0,interval,contact,profile=0} = f.options;
       const left = f.life-f.since;
-      if (left <= -tail) { this.unlink(f); continue; }
+      if (left <= -tail || f.options.blocked?.()) { this.unlink(f); continue; }
       this.active[n] = f;
       const tip = left > 0 && f.emitter?.();
       const end = contact?.();

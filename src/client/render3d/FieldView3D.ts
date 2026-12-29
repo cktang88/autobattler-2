@@ -547,6 +547,7 @@ export class FieldView3D implements BattleView {
   private altHeld = false;
   private hitBudget = 0;
   private afterPose: (()=>void)[] = [];
+  private withheld?: Set<number>;
   private muzzleQueue: { event: Extract<BattleEvent, { t: 'fire' }>; barrel: number; spin: number }[] = [];
   // A piercing shot reports one hit per hull before reporting the full path.
   private railOrigin?: Extract<BattleEvent, { t:'fire' }>;
@@ -1257,6 +1258,7 @@ export class FieldView3D implements BattleView {
     for(const emit of this.afterPose) emit();
     this.afterPose.length=0;
     for (const {event:e, barrel, spin} of this.muzzleQueue) {
+      if (this.posedRig(e.unit)?.blocked(e.mount)) continue;
       const m = this.posedRig(e.unit)?.muzzleWorld(e.mount, _v3, barrel);
       const st = styleOf(e.moduleId);
       if (!st.muzzle) continue;
@@ -1742,6 +1744,7 @@ export class FieldView3D implements BattleView {
     const lod = this.fx.lod;
     for (const p of list) {
       alive.add(p.id);
+      if (this.withheld?.has(p.id)) continue;
       let rec = seen.get(p.id);
       const pos = this.projPos(p);
       if (!rec) {
@@ -1769,6 +1772,14 @@ export class FieldView3D implements BattleView {
           : p.aimUnit !== undefined ? this.unitHeight(p.aimUnit, byId)
           : air ? this.aimHeightAlong(pos.x, pos.y, pos.angle, byId, p.side, p.z + 0.12, true)
           : p.z > 0.05 ? 0.42 : this.aimHeightAlong(pos.x, pos.y, pos.angle, byId, p.side, 0.42, false);
+        // Keep a veto for the lifetime of this round. Recreating it next
+        // frame at a new bearing would teleport it through the armor.
+        if (rig && (rig.blocked?.(p.mount!) ||
+            (p.tx!==undefined && p.ty!==undefined &&
+             rig.clearShot?.(p.mount!,_v3b.set(p.tx,hEnd,p.ty),bi,p.kind==='arc'&&!rig.flying)===false))) {
+          (this.withheld??=new Set()).add(p.id);
+          continue;
+        }
         // rotary guns: how far the barrels had spun up when this round left them
         const k = st.fam === 'gatling' && p.src !== undefined && p.mount !== undefined ? this.spin.get(p.src * 16 + p.mount)?.k ?? 1 : 1;
         const bomblet = !!p.bomblet;
@@ -1806,7 +1817,7 @@ export class FieldView3D implements BattleView {
           const heavy = st.fam === 'bigMissile';
           const kind = p.kind === 'rocket' ? 0 : heavy ? 2 : 1;
           rec.motor = new Booster(rig, p.mount!, bi, _v3.set(sx,y0,sz0), bore ?? _v3b.set(ca,0,sa),
-            (heavy ? .6 : .37) + .28 * st.s, (heavy ? .085 : .045) + .033 * st.s);
+            (heavy ? .6 : .37) + .28 * st.s, (heavy ? .085 : .045) + .033 * st.s, pos.x, pos.y);
           if (!this.offscreen(sx, sz0, 3)) this.fx.launch(sx, y0, sz0, rec.dx, rec.dz, st.s, kind, rec.dy);
         }
       }
@@ -2124,6 +2135,7 @@ export class FieldView3D implements BattleView {
     }
     proj.end();
     for (const id of seen.keys()) if (!alive.has(id)) seen.delete(id);
+    if (this.withheld) for (const id of this.withheld) if (!alive.has(id)) this.withheld.delete(id);
     if (this.clusterPts.length && this.time - this.clusterPts[0].t > 0.6) this.clusterPts = this.clusterPts.filter((c) => this.time - c.t <= 0.6);
   }
 
@@ -2580,7 +2592,9 @@ export class FieldView3D implements BattleView {
         }
         // recoil: the barrel slams back and runs out (slowly on heavy guns), heavy guns rock the whole hull
         const rc = RECOIL[st.fam] ?? [1, 9, 0, false];
-        v.rig.kick(e.mount, rc[0] * (0.8 + 0.4 * Math.min(1.2, st.s)) * Math.sqrt(st.impulse), rc[1], barrel);
+        // Rail-ejected stores slide out of a rigid sleeve.
+        if (st.def?.projectile!=='rocket' && st.def?.projectile!=='missile')
+          v.rig.kick(e.mount, rc[0] * (0.8 + 0.4 * Math.min(1.2, st.s)) * Math.sqrt(st.impulse), rc[1], barrel);
         // launchers: the warheads / missile / bombs leave the rack and are back once the weapon has reloaded
         if (st.def) v.rig.spent(e.mount, Math.max(st.def.cooldown ?? 1, st.def.reload ?? 0) * 0.9);
         const su = byId.get(e.unit);
@@ -2635,6 +2649,7 @@ export class FieldView3D implements BattleView {
           // railguns get their own big signature (core + sheath + muzzle blast + ion corkscrew + impact + kick)
           const def = MODULE_BY_ID.get(e.moduleId);
           this.afterPose.push(()=>{
+            if (mount!==undefined && this.posedRig(unit)?.blocked(mount)) return;
             const muzzle=mount===undefined ? null : this.posedRig(unit)?.muzzleWorld(mount,_v3,tube);
             fx.railShot(muzzle?.x??sx,muzzle?.y??ay,muzzle?.z??sz,end.x,by,end.y,
               (.3+(def?.beamWidth??.1)*2.2)*st.trace,def?.mount==='XL');
@@ -2671,28 +2686,34 @@ export class FieldView3D implements BattleView {
         const interval = st.def?.cooldown;
         const sustained = (profile===BeamProfile.Focus || profile===BeamProfile.Thermal || profile===BeamProfile.Drain)
           && interval && interval <= .26 && unit !== undefined && mount !== undefined && target !== undefined;
-        fx.beam(sx,ay,sz,end.x,by,end.y,col,w,life,bs.wob,1.8,emitter,{
-          target,contact,profile,
-          key:sustained ? unit * 16 + mount : undefined,
-          interval:sustained ? interval : undefined,
-          tail:st.fam === 'pd' || st.fam === 'heal' ? 0 : st.fam === 'void' ? .29 : .205,
+        const blocked = () => mount!==undefined && !!this.posedRig(unit)?.blocked(mount);
+        this.afterPose.push(()=>{
+          if (blocked()) return;
+          const aperture=emitter?.();
+          const x=aperture?.x??sx, y=aperture?.y??ay, z=aperture?.z??sz;
+          fx.beam(x,y,z,end.x,by,end.y,col,w,life,bs.wob,1.8,emitter,{
+            target,contact,profile,blocked,
+            key:sustained ? unit * 16 + mount : undefined,
+            interval:sustained ? interval : undefined,
+            tail:st.fam === 'pd' || st.fam === 'heal' ? 0 : st.fam === 'void' ? .29 : .205,
+          });
+          const strike = Math.max(st.s * st.blast, contactPower(st.s, st.blast));
+          switch (st.fam) {
+            case 'laser': fx.burnHit(end.x, by, end.y, strike*.68, 1.04); break;
+            case 'focus': fx.burnHit(end.x, by, end.y, strike*.56, .36 + .9*rk); break;
+            case 'heatray': fx.burnHit(end.x, by, end.y, strike*.63, 1.1); break;
+            case 'slow': fx.beamMotes(x, y, z, end.x, by, end.y, RAMPS.frost, 3); fx.frostHit(end.x, by, end.y, strike); break;
+            case 'disarm': fx.beamMotes(x, y, z, end.x, by, end.y, RAMPS.jam, 4); fx.jamHit(end.x, by, end.y, strike); break;
+            case 'gravity': fx.beamMotes(end.x, by, end.y, x, y, z, RAMPS.gravity, 5); break;
+            // leech: life motes flow back along the beam into the shooter
+            case 'leech': fx.burnHit(end.x, by, end.y, strike, 0.6); fx.beamMotes(end.x, by, end.y, x, y, z, RAMPS.heal, 4); break;
+            case 'prism': fx.burnHit(end.x, by, end.y, strike * 0.6, 0.5); break;
+            case 'void': fx.beamMotes(x, y, z, end.x, by, end.y, RAMPS.gravity, 5); break;
+            case 'entropy': fx.beamMotes(x, y, z, end.x, by, end.y, RAMPS.jam, 3); fx.burnHit(end.x, by, end.y, strike, 0.5); break;
+            case 'plasma': fx.railTrail(x, y, z, end.x, by, end.y, RAMPS.plasma, s * 0.6); break;
+            default: break;
+          }
         });
-        const strike = Math.max(st.s * st.blast, contactPower(st.s, st.blast));
-        switch (st.fam) {
-          case 'laser': fx.burnHit(end.x, by, end.y, strike*.68, 1.04); break;
-          case 'focus': fx.burnHit(end.x, by, end.y, strike*.56, .36 + .9*rk); break;
-          case 'heatray': fx.burnHit(end.x, by, end.y, strike*.63, 1.1); break;
-          case 'slow': fx.beamMotes(sx, ay, sz, end.x, by, end.y, RAMPS.frost, 3); fx.frostHit(end.x, by, end.y, strike); break;
-          case 'disarm': fx.beamMotes(sx, ay, sz, end.x, by, end.y, RAMPS.jam, 4); fx.jamHit(end.x, by, end.y, strike); break;
-          case 'gravity': fx.beamMotes(end.x, by, end.y, sx, ay, sz, RAMPS.gravity, 5); break;
-          // leech: life motes flow back along the beam into the shooter
-          case 'leech': fx.burnHit(end.x, by, end.y, strike, 0.6); fx.beamMotes(end.x, by, end.y, sx, ay, sz, RAMPS.heal, 4); break;
-          case 'prism': fx.burnHit(end.x, by, end.y, strike * 0.6, 0.5); break;
-          case 'void': fx.beamMotes(sx, ay, sz, end.x, by, end.y, RAMPS.gravity, 5); break;
-          case 'entropy': fx.beamMotes(sx, ay, sz, end.x, by, end.y, RAMPS.jam, 3); fx.burnHit(end.x, by, end.y, strike, 0.5); break;
-          case 'plasma': fx.railTrail(sx, ay, sz, end.x, by, end.y, RAMPS.plasma, s * 0.6); break;
-          default: break;
-        }
         break;
       }
       case 'chain': {
@@ -2713,6 +2734,7 @@ export class FieldView3D implements BattleView {
           const {unit,mount}=e;
           const tube=unit!==undefined && mount!==undefined ? this.lastBarrel.get(unit*16+mount)??0 : 0;
           this.afterPose.push(()=>{
+            if (mount!==undefined && this.posedRig(unit)?.blocked(mount)) return;
             const tip=i===1 && mount!==undefined ? this.posedRig(unit)?.muzzleWorld(mount,_v3,tube) : null;
             const x=tip?.x??sx,y=tip?.y??sy,z=tip?.z??sz;
             fx.lightning(x,y,z,end.x,h1,end.y,col,w,life);

@@ -1,0 +1,117 @@
+// Query only at discharge or while an active beam tracks. The same local-space
+// triangle groups are reused by every instance, including articulated meshes.
+import * as T from 'three';
+import type { Unit3D } from '../proto3d/units3d.ts';
+import type { Turret } from '../proto3d/weapons3d.ts';
+
+const groupSize = 96;
+const groups = new WeakMap<T.BufferGeometry,T.Box3[]>();
+const inverse = new T.Matrix4(), ray = new T.Ray(), end = new T.Vector3();
+const corner = new T.Vector3(), a = new T.Vector3(), b = new T.Vector3(), c = new T.Vector3();
+
+function intersects(geo:T.BufferGeometry, world:T.Matrix4, from:T.Vector3, to:T.Vector3) {
+  if (!geo.boundingBox) geo.computeBoundingBox();
+  if (!geo.boundingBox || geo.boundingBox.isEmpty()) return false;
+  inverse.copy(world).invert();
+  ray.origin.copy(from).applyMatrix4(inverse);
+  end.copy(to).applyMatrix4(inverse);
+  ray.direction.subVectors(end,ray.origin);
+  const distance2 = ray.direction.lengthSq();
+  if (distance2 < 1e-12) return false;
+  ray.direction.normalize();
+  if (!ray.intersectsBox(geo.boundingBox)) return false;
+  const pos = geo.getAttribute('position'), indices = geo.index?.array;
+  const count = indices?.length ?? pos.count;
+  let boxes = groups.get(geo);
+  if (!boxes) {
+    boxes = [];
+    for (let i=0;i<count;i+=groupSize) {
+      const box = new T.Box3();
+      for (let j=i;j<Math.min(count,i+groupSize);j++)
+        box.expandByPoint(corner.fromBufferAttribute(pos,indices ? indices[j] : j));
+      boxes.push(box);
+    }
+    groups.set(geo,boxes);
+  }
+  for (let i=0;i<boxes.length;i++) {
+    if (!ray.intersectsBox(boxes[i])) continue;
+    const stop = Math.min(count,(i+1)*groupSize);
+    for (let j=i*groupSize;j+2<stop;j+=3) {
+      a.fromBufferAttribute(pos,indices ? indices[j] : j);
+      b.fromBufferAttribute(pos,indices ? indices[j+1] : j+1);
+      c.fromBufferAttribute(pos,indices ? indices[j+2] : j+2);
+      if (ray.intersectTriangle(a,b,c,false,corner) && corner.distanceToSquared(ray.origin)<distance2) return true;
+    }
+  }
+  return false;
+}
+
+export interface Solids {
+  meshes:T.Mesh[];
+  owner:number[];
+}
+
+/** Nearest bearing ancestor wins. A pod on another turret is a separate
+ * obstacle, and torso armor carried by a yaw group is still the hull. */
+export function solidsFor(unit:Unit3D, meshes:T.Mesh[]):Solids {
+  const bearings = new Map<T.Object3D,number>(unit.turrets.map((t,i)=>[t.yaw,i]));
+  const owner = meshes.map(m=>{
+    if (m.name==='hull') return -1;
+    for (let p=m.parent;p;p=p.parent) {
+      const index=bearings.get(p);
+      if (index!==undefined) return index;
+    }
+    return -1;
+  });
+  return {meshes,owner};
+}
+
+export interface Pose {
+  meshMatrix(index:number, out:T.Matrix4):void;
+}
+const world = new T.Matrix4();
+export function obstacle(parts:Solids, pose:Pose | undefined, gun:number, from:T.Vector3, to:T.Vector3, saddle?:string) {
+  for (let j=0;j<parts.meshes.length;j++) {
+    const m=parts.meshes[j];
+    if (parts.owner[j]===gun || m.name===saddle || (m.material as T.Material).transparent || !m.geometry.attributes.position) continue;
+    if (pose) pose.meshMatrix(j,world);
+    if (intersects(m.geometry,pose ? world : m.matrixWorld,from,to)) return m;
+  }
+  return null;
+}
+
+const tip=new T.Vector3(), axis=new T.Vector3(), start=new T.Vector3(), stop=new T.Vector3();
+const toward=new T.Vector3();
+/** Test the occupied bore back to the trunnion plane, then the outgoing
+ * path. A target behind the crown cannot be hit by reversing a projectile. */
+export function obstruction(parts:Solids, pose:Pose | undefined, index:number, gun:Turret,
+    tube:number, point:T.Vector3, ballistic=false) {
+  const loc=gun.muzzles[tube%gun.muzzles.length];
+  if (!loc) return 'no aperture';
+  tip.setFromMatrixPosition(loc.matrixWorld);
+  toward.subVectors(point,tip);
+  if (gun.fixed) {
+    start.copy(tip);
+    stop.copy(tip); stop.y-=Math.max(1,tip.y);
+  } else if (loc.parent===gun.yaw || !gun.pitch.parent && gun.shot==='beam' && !loc.position.x) {
+    // Omnidirectional discharge crowns have no tube or pitch joint.
+    start.copy(tip); stop.copy(point);
+  } else {
+    axis.setFromMatrixColumn(loc.matrixWorld,0).normalize();
+    start.setFromMatrixPosition(gun.pitch.matrixWorld).sub(tip);
+    const back=Math.min(0,start.dot(axis));
+    start.copy(tip).addScaledVector(axis,back);
+    if (ballistic) {
+      if (toward.x*axis.x+toward.z*axis.z <= 0) return 'inside elevation arc';
+      stop.copy(tip).addScaledVector(axis,toward.length());
+    } else {
+      if (toward.dot(axis) <= .005) return 'behind muzzle';
+      stop.copy(point);
+    }
+  }
+  // Sister tubes share the first gun's saddle, but never its barrel.
+  // Ignore that saddle only inside its own trunnion, never downrange.
+  const saddle=gun.host!==undefined && gun.pitch.position.lengthSq()===0 ? 'bearing'+gun.host : undefined;
+  const hit=obstacle(parts,pose,index,start,tip,saddle) ?? obstacle(parts,pose,index,tip,stop);
+  return hit ? hit.name || 'armor' : null;
+}

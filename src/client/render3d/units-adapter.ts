@@ -20,6 +20,7 @@ import { foundryEnabled } from '../foundry-mode.ts';
 
 import * as THREE from 'three';
 import { uploadPrefix } from './upload.ts';
+import { obstruction, solidsFor, type Solids } from './bore-clearance.ts';
 import { MODULE_BY_ID } from '../../shared/parts.ts';
 import { analyticStats } from '../../shared/stats.ts';
 import { bodyScale, mountOffsets } from '../../shared/mountgeo.ts';
@@ -125,6 +126,7 @@ interface TNode {
 }
 
 interface Template {
+  solids: Solids;
   key: string;
   unit: Unit3D;
   bodyNode: number;
@@ -286,14 +288,24 @@ export class Rig {
   readonly turrets: (Turret | null)[];
   readonly all: Turret[];
   private objs: (THREE.Object3D | null)[];
-  private lays = new Map<THREE.Group,{gun:Turret; point:THREE.Vector3; tube:number; arc:boolean}>();
+  private blockedMask = 0;
+  blocked(mount:number) { return !!(this.blockedMask & (1<<mount)); }
+
+  /** Check the selected tube against the final world transforms. An adjacent
+   * turret can be tracking a different target from the one in the bake. */
+  clearShot(i:number, point:THREE.Vector3, tube:number, arc:boolean) {
+    const gun=this.turrets[i];
+    if (!gun?.muzzles.length) return true;
+    return !obstruction(this.tpl.solids,this,this.tpl.mountTurret[i],gun,tube,point,arc);
+  }
+  private lays = new Map<THREE.Group,{mount:number; gun:Turret; point:THREE.Vector3; tube:number; arc:boolean}>();
   /** A discharge must leave the tube on the current pose. Queue the solve
    * until the transform walk reaches this bearing, parent before child. */
   lay(i:number, point:THREE.Vector3, tube=0, arc=false) {
     const gun=this.turrets[i];
     if (!gun || gun.fixed || gun.coupled || !gun.muzzles.length) return;
     this.dirty=true;
-    this.lays.set(gun.yaw,{gun, point, tube, arc});
+    this.lays.set(gun.yaw,{mount:i,gun, point, tube, arc});
   }
   look: Look = 'normal';
   readonly L: number; readonly W: number; readonly S: number;
@@ -557,6 +569,7 @@ export class Rig {
    *  and the pool hands them out in the opposite order each time, so same-design units swapped those stale poses
    *  frame to frame: their turrets and legs flickered between two poses while standing still. */
   restPose(): void {
+    this.blockedMask=0; this.lays.clear();
     const tpl = this.tpl;
     if (tpl.animates) tpl.unit.animate(0, 0, 0);
     tpl.nodes.forEach((n, i) => {
@@ -662,6 +675,10 @@ export class Rig {
       if (p === 0) o.matrixWorld.multiplyMatrices(rm, o.matrix);
       else if (tpl.nodes[p].dyn) o.matrixWorld.multiplyMatrices(this.objs[p]!.matrixWorld, o.matrix);
       else { _m.multiplyMatrices(rm, tpl.nodes[p].rel); o.matrixWorld.multiplyMatrices(_m, o.matrix); }
+    }
+    this.blockedMask=0;
+    for (const {mount,point,tube,arc} of this.lays.values()) {
+      if (!this.clearShot(mount,point,tube,arc)) this.blockedMask |= 1<<mount;
     }
     this.lays.clear();
   }
@@ -1039,6 +1056,7 @@ function buildTemplate(design: Design, team: 0 | 1): Template {
   });
   if (hb.isEmpty()) hb.copy(box);
   const tpl: Template = {
+    solids: solidsFor(unit,meshes),
     suspension: suspensionFor(design, unit),
     key: sig(design, team), unit, bodyNode, nodes, dynOrder, animated: [...animated], meshes, meshNode, isBlob, castOk, shadowTier, mountTurret,
     height: Math.max(0.4, box.max.y), midY: Math.max(0.2, (box.min.y + box.max.y) / 2),
