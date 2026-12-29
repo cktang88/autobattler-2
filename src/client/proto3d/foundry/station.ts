@@ -146,7 +146,17 @@ export function station(system:string, width:number, paired:boolean, far:boolean
     shaft('steel',x,y,z,r,.097,'x');
     shaft('recess',x+.052,y,z,r*.83,.021,'x');
     shaft('glass',x+.065,y,z,r*.69,.01,'x');
-    if(!far)shaft('light',x+.071,y+r*.17,z-r*.24,r*.17,.004,'x',8);
+    if(!far){
+      // The hood and its lip shade the lens while the whole sensor
+      // traverses with its mount. Leave the pupil unobstructed.
+      shaft('light',x+.071,y+r*.17,z-r*.24,r*.17,.004,'x',8);
+      shaft('steel',x-.031,y,z,r*1.112,.018,'x',12);
+      box('armor',x+.02,y+r*1.019,z,.136,r*.211,r*1.71);
+      for(const sign of [-1,1]){
+        box('steel',x-.011,y+r*.69,z+sign*r*.744,.082,r*.635,r*.16);
+        shaft('trim',x-.026,y+r*.77,z+sign*r*.832,r*.099,r*.118,'z',6);
+      }
+    }
   }
   function drive(side:number,z:number,r:number){
     const x=.082;
@@ -204,6 +214,14 @@ export function station(system:string, width:number, paired:boolean, far:boolean
         hose([[.082,axis,z+side*.057],[.187,axis-.096,z+side*.071],[.162,.177,z],[.104,.122,z]],.012)
         for(const x of [-.201,-.098,.019,.125])shaft('trim',x,.129,z+side*.035,.009,.018,'z',6)
         strut('trim',[-.21,.147,z+side*.039],[.052,axis-.026,z+side*.037],.009)
+        // Damped elevation link with clevis pins at both ends.
+        const p=z+side*.078
+        strut('steel',[-.192,.165,p],[-.123,.21,p],.026)
+        strut('trim',[-.123,.21,p],[.067,axis-.028,p],.011)
+        shaft('steel',-.192,.165,p,.032,.083)
+        shaft('trim',-.192,.165,p+side*.043,.016,.014,'z',6)
+        shaft('steel',.067,axis-.028,p,.025,.074)
+        hose([[-.133,.136,z],[-.2,.114,p],[-.217,.153,p],[-.169,.199,p]],.009)
       }
     }
     return g

@@ -72,12 +72,32 @@ export function jackGun(far:boolean,rail=false):T.Group {
 
   if(rail){
     casting(housing,'steel',-2.59,2.86,0,0,1.31,1.83,.19)
-    casting(slide,'recess',2.82,12.2,0,0,.41,.39,.055)
+    // A fork leaves daylight down the rail accelerator. Sliding ties
+    // close above and below the bore, never across the projectile path.
+    casting(housing,'steel',2.45,2.96,0,0,1.017,1.251,.184)
+    casting(housing,'recess',2.92,3.019,0,0,.843,.922,.13)
     for(const s of [-1,1]){
-      casting(slide,'steel',2.68,11.91,0,.262*s,.59,.162,.066)
+      casting(slide,'steel',1.84,12.2,0,.262*s,.59,.162,.066)
+      casting(slide,'trim',2.72,12.16,0,.174*s,.305,.034,.014)
+      casting(slide,'steel',2.733,9.526,.007,.351*s,.388,.071,.031)
       casting(slide,'trim',3.06,11.6,.3,s*.237,.033,.051,.012)
-      for(const x of [3,5.6,8.23,11.57])casting(slide,'steel',x,x+.269,0,0,.69,.77,.081)
-      if(!far)for(let i=0;i<6;i++)box(housing,'recess',1.52+i*.18,.653,s*.43,.091,.033,.428)
+      for(const x of [3.18,5.6,8.23,11.57]){
+        casting(slide,'steel',x,x+.269,.327*s,0,.096,.838,.038)
+        casting(slide,'steel',x,x+.269,0,.39*s,.635,.109,.048)
+        if(!far)for(const y of [-.226,.226])pin(slide,'trim',x+.134,y,s*.446,.034,.017,6)
+      }
+      // Front dampers, hydraulic seal and return rod.
+      band(housing,'steel',2.53,.964,.141,0,s*.726,far?8:14)
+      band(housing,'recess',3.019,.128,.12,0,s*.726,far?8:14)
+      band(slide,'trim',3.145,1.934,.072,0,s*.726,far?8:14)
+      casting(slide,'steel',3.912,4.209,.012,s*.539,.208,.48,.069)
+      if(far)continue
+      casting(housing,'recess',1.382,2.641,.637,s*.481,.112,.487,.042)
+      for(let i=0;i<6;i++)box(housing,'steel',1.493+i*.19,.697,s*.481,.081,.066,.429).rotation.z=-.25
+      for(const x of [4.02,6.71,9.29]){
+        band(slide,'steel',x,1.021,.042,.259,s*.396,10)
+        for(const dx of [-.391,.396])box(slide,'steel',x+dx,.217,s*.376,.12,.146,.118)
+      }
     }
     return housing
   }
@@ -251,6 +271,16 @@ export function jackGun(far:boolean,rail=false):T.Group {
       box(housing,'steel',x,.463,s*.998,.085,.129,.092);
       pin(housing,'trim',x,.464,s*1.05,.022,.016,6);
     }
+    // Cable conduit clipped to the outside of the stationary bearing,
+    // leaving the polished return rod free to move.
+    for(const x of [-.811,.632]){
+      casting(housing,'steel',x-.116,x+.115,.28,s*.871,.334,.214,.033)
+      pin(housing,'trim',x,.347,s*.984,.053,.051,6)
+    }
+    const loom=new T.CatmullRomCurve3([new T.Vector3(-1.507,.497,s*.904),
+      new T.Vector3(-.874,.652,s*.937),new T.Vector3(.651,.611,s*.895),new T.Vector3(1.048,.464,s*.891)]);
+    add(housing,'rubber',new T.TubeGeometry(loom,13,.042,7,false));
+    for(const x of [-.831,.625])box(housing,'steel',x,.536,s*.924,.096,.337,.127);
     // Feed line tucked below each cylinder, secured at both ends.
     const line=new T.CatmullRomCurve3([new T.Vector3(-1.24,.191,s*.838),new T.Vector3(-.889,.049,s*.849),
       new T.Vector3(.735,.052,s*.814),new T.Vector3(1.098,.211,s*.78)]);
