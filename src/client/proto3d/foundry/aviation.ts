@@ -1267,7 +1267,9 @@ const stations:Record<string,Rig>={
     upper:{single:[-.094,0,.199,.455],pairs:[[-.096,.259,.154,.447]]}},
   strikejet:{length:.295,scale:.394,
     lower:{single:[.199,0,.088,-.072],pairs:[[.035,.27,.11,-.091]]},
-    upper:{single:[-.04,0,.208,.467],pairs:[[.025,.338,.191,.457]]}},
+    // Bolt the intercept pods to the two nacelle crowns. No tall
+    // outriggers across the pilot's sight lines or the intake faces.
+    upper:{single:[-.04,0,.208,.467],pairs:[[-.192,.19,.366,.49]]}},
   bomberhull:{length:.288,scale:.345,
     lower:{single:[.279,0,.021,-.131],pairs:[[-.056,.119,.033,-.135]]},
     upper:{single:[.113,0,.207,.355],pairs:[[-.028,.217,.23,.351]]}},

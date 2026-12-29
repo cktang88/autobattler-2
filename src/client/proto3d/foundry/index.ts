@@ -202,7 +202,10 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
     const shoulderCannon=shoulders&&ch.id==='warlord'&&mod.id==='cannon';
     const wingPod=ch.id==='strider'&&mod.id==='atgm'&&main;
     const lowScope=ch.id==='hunter'&&mod.id==='sniper'&&main;
-    const breadth=scale*(wingPod?.756:lowScope?.645:siegePair?.42:shoulderCannon?.396:tool?.68:shoulders&&ch.id==='warlord'?.56:shoulders?.69:paired?.551:rack?.824:giant?.831:.725);
+    // Wing seats already reserve space on both sides of the fuselage.
+    // Applying the twin-turret reduction again made the tubes too thin.
+    const aircraftPod=store&&type==='rocket'
+    const breadth=scale*(aircraftPod?(mod.id==='aamissile'?1.09:.867):wingPod?.756:lowScope?.645:siegePair?.42:shoulderCannon?.396:tool?.68:shoulders&&ch.id==='warlord'?.56:shoulders?.69:paired?.551:rack?.824:giant?.831:.725);
     const splitBattery=!main&&paired&&ch.id==='citadel';
     const spacing=light&&paired&&ch.id==='raider'?W*.342:wingPod&&paired?W*.328:siegePair?W*.151:shoulderCannon?W*.212:shoulders?scale*(ch.id==='warlord'?.41:ch.id==='strider'?.494:.408):splitBattery?scale*.448:breadth*(rack?.292:.267);
     const axis=shoulderCannon?.221:ch.id==='carriage'?.39:ch.id==='centipede'&&mod.id==='mortar'?.401:profile==='torso'?.259:profile==='recon'?.254:rack?.314:artillery?.335:giant?.312:.276;

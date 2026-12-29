@@ -570,6 +570,70 @@ export function buildGun(kind:string, seed:number, far:boolean, chassis='', flan
     }
     return gun;
   }
+  if(id==='aamissile'){
+    // Two cold-launch canisters. Their heel sits just behind the
+    // trunnion so pitching up cannot drive a long breech into the wing.
+    // The loaded seekers disappear with the round. Split cowlings,
+    // liners and the actuator spine stay on the aircraft.
+    const rounds=new THREE.Group()
+    rounds.name='payload'
+    recoil.add(rounds)
+    const exit=.676, radius=.072, pitch=.128, bore=.088
+    rounds.userData.ram=.19
+    gun.userData.store={length:exit-.107,diameter:2*radius,exposed:false}
+    plate('steel',-.114,.217,0,0,.23,.496,.91,-.12)
+    plate('armor',-.086,.154,.019,0,.218,.531,.924,-.216)
+    plate('recess',-.128,-.099,0,0,.193,.437,.91)
+    plate('steel',-.077,.572,.041,0,.106,.077,.58,-.3)
+    plate('armor',-.055,.368,.123,0,.082,.201,.74,-.425)
+    plate('team',.178,.361,.151,0,.037,.113,.82,-.31)
+    if(!far){
+      plate('steel',.351,.498,.113,0,.049,.073,.84,-.6)
+      plate('glass',.495,.501,.113,0,.034,.052,.91,-.6)
+      for(let i=0;i<4;i++)box('recess',-.032+i*.034,-.017+i*.034,.165,0,.005,.118)
+    }
+    for(const side of sides){
+      const z=pitch*side
+      parent=gun
+      // Recessed quick-disconnect and gas generator behind each sleeve.
+      tube('steel',-.146,-.106,0,z,.081,.10)
+      tube('recess',-.148,-.145,0,z,.062)
+      tube('armor',-.151,-.147,0,z,.045)
+      tube('steel',.072,.462,0,z,.106)
+      if(!far){
+        cover('armor',.12,.458,0,z,.117,.32*side,2.71,.97)
+        cover('armor',.104,.412,0,z,.114,Math.PI-.334*side,2.53,.99)
+        tube('trim',.19,.427,.008,side*.24,.007)
+        plate('steel',.159,.272,.007,side*.244,.05,.023,.818,-.34)
+        for(const x of [.109,.362]){
+          tube('steel',x,x+.032,0,z,.121)
+          box('trim',x+.006,x+.026,.118,z,.013,.045)
+        }
+        for(const x of [-.044,.076]){
+          tube('steel',x-.023,x+.023,.012,.266*side,.045,.045,16).rotation.y=Math.PI/2
+          tube('trim',x-.007,x+.007,.012,.291*side,.019,.019,10).rotation.y=Math.PI/2
+        }
+        plate('armor',.388,.527,-.031,.23*side,.074,.041,.41,-.54)
+      }
+      // A real annulus instead of a solid capped cylinder across the
+      // forward seeker. The liner continues into the shadowed sleeve.
+      const lip=[[.421,.103],[.443,.116],[.476,.116],[.49,.109],
+        [.598,.106],[.614,.113],[.647,.113],[exit,.1],[exit,bore+.004],
+        [exit-.012,bore],[.427,bore],[.421,.103]]
+      const lod=[[.42,.11],[exit,.103],[exit,bore],[.42,bore],[.42,.11]]
+      const ring=new THREE.LatheGeometry((far?lod:lip).map(([x,r])=>new THREE.Vector2(r,x)),far?9:24)
+      mesh('steel',ring.rotateZ(-Math.PI/2),0,0,z)
+      tube('recess',.46,.464,0,z,bore)
+      markMuzzle(exit,0,z)
+      parent=rounds
+      tube('steel',.441,.544,0,z,radius)
+      tube('armor',.544,.614,0,z,radius,.052)
+      tube('glass',.614,.649,0,z,.052,.025)
+      tube('glass',.649,.653,0,z,.025,.013)
+      if(!far)tube('brass',.531,.544,0,z,radius*1.019)
+    }
+    return gun
+  }
   // Exposed stores hang under a slipper with separate fore and aft
   // stations. Everything below the shoes leaves with the payload.
   if(bomb||cells[id]===1){
@@ -857,9 +921,6 @@ export function buildGun(kind:string, seed:number, far:boolean, chassis='', flan
             loom('trim',.013,[-.196,roof+.039,z],[-.119,roof+.103,z],[.17,roof+.085,z],[.236,roof+.03,z]);
             for(const x of [-.106,.128])plate('steel',x,x+.03,roof+.078,z,.083,.051);
           }
-        }else if(id==='aamissile'){
-          plate('steel',-.139,.56,cy+.026,side*.248,.122,.104,.352,-.461);
-          tube('trim',-.025,.496,cy+.047,side*.271,.013,.008,8);
         }
       }
       // Leave the launch tubes and longitudinal ties exposed between
