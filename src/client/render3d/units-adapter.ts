@@ -653,6 +653,19 @@ export class Rig {
         if (!this.flying) body.position.y += (rk[3] - angle * .18) * this.tpl.midY;
       }
     }
+    // A common saddle must carry both tubes through traverse even when
+    // the paired gun has no shot. An idle tube holding a world bearing
+    // sweeps straight through its partner as the shoulder turns.
+    if (this.lays.size) for (const sister of this.all) {
+      if (sister.host===undefined || sister.pitch.position.lengthSq()!==0 || sister.coupled) continue;
+      const main=this.all[sister.host];
+      const a=this.lays.get(main.yaw), b=this.lays.get(sister.yaw);
+      if (!a && b) this.lays.set(main.yaw,{...b,mount:-1,tube:0,gun:main});
+      if (a && !b) {
+        sister.yaw.rotation.y=0;
+        sister.pitch.rotation.z=main.pitch.rotation.z;
+      }
+    }
     this.root.updateMatrix();
     const rm = this.root.matrix;
     const tpl = this.tpl;
@@ -678,7 +691,7 @@ export class Rig {
     }
     this.blockedMask=0;
     for (const {mount,point,tube,arc} of this.lays.values()) {
-      if (!this.clearShot(mount,point,tube,arc)) this.blockedMask |= 1<<mount;
+      if (mount>=0 && !this.clearShot(mount,point,tube,arc)) this.blockedMask |= 1<<mount;
     }
     this.lays.clear();
   }
