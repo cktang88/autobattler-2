@@ -488,16 +488,30 @@ export function buildGun(kind:string, seed:number, far:boolean, chassis='', flan
       recoil.add(parent);
       for(const sign of sides){
         const y=sign*.069;
-        const disk=tube('steel',.724,.768,y,0,.213,.213,24);
-        disk.rotation.z=Math.PI/2;
-        tube('recess',.714,.778,y,0,.174,.174,24).rotation.z=Math.PI/2;
-        tube('armor',.708,.784,y,0,.13,.13,24).rotation.z=Math.PI/2;
-        tube('trim',.703,.789,y,0,.056).rotation.z=Math.PI/2;
-        for(let j=0;j<22;j++){
-          const angle=j*Math.PI/11;
-          const tooth=box('trim',.715,.777,0,0,.034,.054);
-          tooth.position.set(.745775+.216*Math.cos(angle),y,.216*Math.sin(angle));
-          tooth.rotation.y=-angle+.34;
+        // A relieved web, swept arms and interrupted carbide inserts make
+        // the spin legible. The two rims share the axle, offset half a tooth.
+        const rim = new THREE.LatheGeometry([.152,.207,.207,.152,.152].map(
+          (r,i)=>new THREE.Vector2(r,i===2||i===3?.017:-.017)),far?16:32);
+        mesh('steel',rim,.746,y,0);
+        tube('armor',.708,.784,y,0,.081).rotation.z=Math.PI/2;
+        tube('trim',.703,.789,y,0,.049).rotation.z=Math.PI/2;
+        const teeth=12;
+        for(let j=0;j<teeth;j++){
+          const a=(j+sign*.25)*Math.PI*2/teeth;
+          const c=Math.cos(a),s=Math.sin(a);
+          if(j%2===0){
+            const arm=box('armor',-.064,.064,y,0,.035,.033);
+            arm.position.set(.746+.113*c,y,.113*s);
+            arm.rotation.y=-a+.32;
+          }
+          const tooth=box('trim',-.033,.033,y,0,.039,.042);
+          tooth.position.set(.746+.214*c,y,.214*s);
+          tooth.rotation.y=-a+.61;
+          if(!far){
+            const bolt=tube('recess',.724,.768,y,.178*s,.01,.01,6);
+            bolt.position.x+=.178*c;
+            bolt.rotation.z=Math.PI/2;
+          }
         }
       }
     }else if(id==='shockprod'){
@@ -738,7 +752,7 @@ export function buildGun(kind:string, seed:number, far:boolean, chassis='', flan
     const barrels=quad?4:triple?3:twin?2:1;
     const mortar=/mortar|grenade|firebomb/.test(id);
     const scatter=/shotgun|flechette/.test(id);
-    const sizes:Record<string,number>={mg:.022,hmg:.03,twinmg:.022,sniper:.02,ac20:.026,
+    const sizes:Record<string,number>={mg:.022,hmg:.03,twinmg:.022,sniper:.039,ac20:.026,
       autocannon:.033,twin30:.029,ac40:.036,cannon75:.038,cannon:.047,twin120:.041,
       siege240:.066,howitzer:.058,flak:.037,shotgun:.046,flechette:.06};
     const r=sizes[id]??(mortar?.083:quad?.025:triple?.034:twin?.042:small?.027:heavy?.054:.047);
@@ -751,17 +765,17 @@ export function buildGun(kind:string, seed:number, far:boolean, chassis='', flan
     }
     if(small&&!/snip/.test(id)){
       // Offset ammunition box, feed chute and exposed links.
-      plate('rubber',-.283,.016,-.03,-.165,.235,.125,1,.1);
-      plate('armor',-.268,.004,-.033,-.181,.211,.124);
-      plate('steel',-.287,.021,.076,-.179,.044,.148);
-      plate('team',-.238,-.2,-.038,-.183,.206,.127);
-      box('recess',-.232,-.052,.124,-.15,.068,.099);
+      plate('rubber',-.283,.016,-.03,flank*.165,.235,.125,1,.1);
+      plate('armor',-.268,.004,-.033,flank*.181,.211,.124);
+      plate('steel',-.287,.021,.076,flank*.179,.044,.148);
+      plate('team',-.238,-.2,-.038,flank*.183,.206,.127);
+      box('recess',-.232,-.052,.124,flank*.15,.068,.099);
       if(!far)for(let j=0;j<7;j++){
         const x=-.227+j*.025;
-        box('steel',x,x+.012,-.038,-.244,.143,.009);
-        const link=tube('trim',x-.051,x+.051,.163,-.143,.011,.011,8);
+        box('steel',x,x+.012,-.038,flank*.244,.143,.009);
+        const link=tube('trim',x-.051,x+.051,.163,flank*.143,.011,.011,8);
         link.rotation.y=Math.PI/2;
-        box('steel',x-.01,x+.01,.168,-.154,.019,.026);
+        box('steel',x-.01,x+.01,.168,flank*.154,.019,.026);
       }
     }
     if(id==='sniper'){
@@ -819,8 +833,20 @@ export function buildGun(kind:string, seed:number, far:boolean, chassis='', flan
       tube('steel',shroud-.056,brake+.012,y,z,r*1.17,r*.85);
       tube('rubber',shroud-.033,base,y,z,r*1.55,r*1.36);
       tube('trim',base,base+.017,y,z,r*1.27);
-      if(small||scatter){
-        const length=id==='sniper'?.351:scatter?.74:.495+.022*variant;
+      if(id==='sniper'){
+        // Free-floating tapered thermal jacket extends past the Hunter's
+        // long nose. Keep the barrel readable against dark ground on turns.
+        tube('steel',.409,.696,y,z,.064,.057);
+        tube('armor',.519,.669,y,z,.071,.058);
+        tube('trim',.666,.68,y,z,.059,.054);
+        tube('armor',.681,brake,y,z,.053,.042);
+        tube('trim',brake-.01,brake+.018,y,z,.05,.046);
+        if(!far)for(const sign of sides){
+          plate('armor',.517,.646,y,z+sign*.061,.053,.018,.72);
+          box('recess',.536,.626,y,z+sign*.071,.017,.003);
+        }
+      }else if(small||scatter){
+        const length=scatter?.74:.495+.022*variant;
         tube('steel',base+.015,length,y,z,r*1.42,r*1.33);
         tube('trim',length,length+.018,y,z,r*1.335);
         if(!far)for(let j=0;j<7;j++){
