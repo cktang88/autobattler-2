@@ -242,18 +242,6 @@ export function fleetFittings(h:Tooling,id:string,far:boolean){
           for(const z of [405,451])conduit(5,[509,136,z+12],[523,169,z+9],[552,142,z-8],[555,106,z-10])
         }
         break
-      case 'lance':
-        // Recoil return lines climb from the outer rail at the sight
-        // housings and duck into the chilled rear pressure accumulators.
-        cover([187,82,125,391,12],[223,77,188,402,36],[269,59,172,389,33],[343,39,113,338,29],[396,26,73,301,14])
-        cover([-582,44,128,395,29],[-511,84,258,419,58],[-402,112,288,462,57],[-298,131,195,446,37],[-217,68,136,398,17])
-        if(!far){
-          for(const z of [0,23])conduit(7,[212,159,374+z],[239,194,376+z],[269,182,359+z],[343,124,313+z],[381,74,290+z])
-          port(-.587,.089,.396,.028)
-          pin(-.41,.287,.459,.028)
-          for(const y of [123,159])conduit(8,[-456,y,486],[-393,y,529],[-335,y,517],[-277,y-31,431])
-        }
-        break
       case 'monolith':
         if(!far)for(const x of [-196,181]){
           // Condenser draw-off into the hydraulic feed at either end.

@@ -8,6 +8,7 @@ import { buildFoundryUnit, foundryScale } from '../src/client/proto3d/foundry/in
 // planted half-cycle, including on a diagonal. Check the lower link moves
 // independently and still meets its knee pin as the ankle rises.
 for(const [chassis,...mounts] of [
+  ['lance','massdriver','cannon'],
   ['warlord',null,'cannon','cannon',null],
 ] as const) test(chassis+' keeps its ankle level and its knee engaged through a stride',()=>{
   for(const far of [false,true]) {

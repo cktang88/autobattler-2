@@ -1,3 +1,4 @@
+import { lanceLegs } from './lanceLegs.ts'
 import { warlordLegs } from './warlordLegs.ts'
 import {rallyGear} from './rally.ts'
 import { shoeAt, trackRadius, type Drive } from './rolling.ts'
@@ -9,6 +10,7 @@ import * as T from 'three';
 
 export function runningGear(drive: string, seed: number, far: boolean, variant = '', longitudinalScale=1): T.Group {
   if(variant==='scout' && drive==='wheels')return rallyGear(far,longitudinalScale)
+  if(drive==='legs'&&variant==='lance')return lanceLegs(far)
   if(drive==='legs'&&variant==='warlord')return warlordLegs(far)
   if(drive==='legs'&&variant==='titan')return heavyLegs(far)
   const root = new T.Group();

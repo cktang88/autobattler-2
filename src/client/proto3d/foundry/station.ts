@@ -12,7 +12,7 @@ import * as T from 'three';
 export function roofPivot(chassis:string,slot:number,paired:boolean):[number,number,number] {
   if(slot>=2)return [-.378,.428,0];
   const side=paired?0:slot===0?1:-1;
-  if(chassis==='lance'||chassis==='monolith')return [-.151,.556,side*.424];
+  if(chassis==='monolith')return [-.151,.556,side*.424];
   if(chassis==='goliath')return [trackedBeds.goliath.roof,.441,paired?side*.26:0];
   if(chassis==='leviathan')return [-.062,.564,side*.549];
   return [-.231,.367,side*.342];
@@ -23,7 +23,6 @@ export function roofPivot(chassis:string,slot:number,paired:boolean):[number,num
 export function axleLead(id:string) {
   switch(id){
     case 'monolith':return .358;
-    case 'lance':return .451;
     case 'arachne':return .369;
     case 'titan':return .215;
     case 'leviathan':return .284;

@@ -14,7 +14,7 @@ const cheeks:Record<string,Pair> = {
   broodmother:[[.399,.216,.18],[.557,.08,.206],true],
   titan:      [[.319,.109,.141],[.497,.012,.149],true],
   citadel:    [[.483,.088,.485],[.559,.192,.538]],
-  lance:      [[.336,.094,.251],[.438,.159,.246]],
+  lance:      [[.213,.012,.217],[.315,-.129,.233],true],
   arachne:    [[.335,.074,.12],[.446,-.013,.182],true],
   monolith:   [[.47,.109,.23],[.606,.159,.213]],
 };
@@ -38,6 +38,7 @@ export function outboardStations(id:string, arms:ModuleDef[], drive:string) {
     if (air) return id==='carrier'||i>0||m.mount!=='L'||m.id==='inferno';
     if(id==='titan'&&drive==='megatracks')return m.mount!=='XL'||m.projectile==='melee';
     if(id==='goliath'&&arms[0].id==='inferno'&&i>0)return true;
+    if(id==='lance'&&arms.length===1)return false;
     if(!m.targetsGround||m.projectile==='arc'||m.projectile==='melee')return false;
     if(m.mount==='S'||m.mount==='M')return true;
     return m.mount==='L' && (m.id==='inferno'||(i>=(twin?2:1)&&['titan','arachne'].includes(id)));
@@ -48,7 +49,7 @@ export function outboardStations(id:string, arms:ModuleDef[], drive:string) {
     const aa=!!m.targetsAir&&!m.targetsGround;
     const ordinal=aa?high++:low++;
     const sign=ordinal%2===0?1:-1;
-    const size=m.mount==='XL'?.28:m.mount==='L'?.231:m.mount==='M'?.155:.116;
+    const size=id==='lance'?.186:m.mount==='XL'?.28:m.mount==='L'?.231:m.mount==='M'?.155:.116;
     let [root,seat,down=false]:Pair=cheeks[id]??[[0,0,0],[0,0,0]];
     if(air){
       const carrier=id==='carrier';
@@ -83,10 +84,12 @@ export function outboardStations(id:string, arms:ModuleDef[], drive:string) {
       root=[0,.209,0];seat=[-.034,.257,0];down=false;
     } else if(id==='titan'&&drive==='legs'){
       seat=[.423,-.104,.145];down=true;
+    } else if(id==='lance'&&drive!=='legs'){
+      // The alternate tracked carrier has a higher track return than
+      // the walking frame. Its gun must sit above the front idler.
+      seat=[.45,.16,.2];down=false;
     } else if(id==='monolith'&&drive==='legs'){
       seat=[.563,-.058,.19];down=true;
-    } else if(id==='lance'&&drive==='legs'){
-      seat=[.384,-.067,.225];down=true;
     }
     // The third small station uses the center chin, between the two
     // cheeks. Citadel's paired corner guns normally occupy the first two.

@@ -1,3 +1,4 @@
+import { lanceTub } from './lance.ts'
 import {gunCarriage} from './gunCarriage.ts'
 import {scoutCell} from './scout.ts'
 import {peregrineDuct, carrierDeck, carrierDucts} from './impeller.ts'
@@ -8,7 +9,6 @@ import type {Point,Surface} from './hulls.ts'
 // this datum so a nose-down shot clears the forward deck at both LODs.
 export const bowRing = [.36,.345] as const
 export const monolithRing = [.45,.401] as const
-export const lanceRing = [.343,.453] as const
 
 // Flight decks, field carriages and siege machinery. Local +X is the bow.
 export function expedition(h:Tooling,id:string,far:boolean,forwardCoil=false) {
@@ -892,125 +892,7 @@ function capital(h:Tooling,id:string,far:boolean,
         block('light',.283,.257,.139,.052,.007,.003,side)
       }
       break
-    case 'lance': {
-      // Two box girders carry the gun carriage. The upper corners of the
-      // counterweight take the reaction through paired telescopic struts.
-      loft('steel',[[-.532,-.019,.153,.452],[-.353,-.021,.142,.474],[-.106,-.039,.117,.285],[.134,.006,.103,.195]])
-      block('recess',-.149,.106,0,.552,.036,.342,1,.16)
-      block('steel',-.471,.139,0,.127,.189,.603,1,.24)
-      grille(-.475,.33,0,.084,.354,1)
-      for(const s of [-1,1]){
-        // Short armored sponsons end at the slew axis. The outer
-        // reaction shoes protect the exposed return lines without
-        // entering the cone swept by a depressed accelerator.
-        loft('steel',[[-.508,.011,.188,.096,.379],[-.39,.012,.233,.158,.371],[-.15,-.024,.132,.116,.288],[.232,-.031,.12,.094,.27],[.336,.004,.094,.072,.251],[.408,.019,.062,.047,.246]],s)
-        loft('armor',[[-.295,.092,.192,.102,.316],[-.094,.081,.187,.102,.278],[.205,.067,.16,.089,.27],[.325,.042,.139,.074,.257],[.416,.024,.083,.042,.246]],s)
-        loft('team',[[.086,.137,.196,.08,.273],[.119,.13,.194,.079,.272]],s)
-        optic(.388,.059,.25,s)
-        grille(.212,.164,.269,.062,.083,s)
-        loft('steel',[[-.146,.026,.159,.032,.361],[-.068,.037,.18,.068,.39],[.046,.038,.127,.046,.379],[.155,.043,.107,.026,.343]],s)
-        loft('armor',[[-.127,.123,.181,.026,.367],[-.057,.098,.218,.049,.392],[.024,.079,.186,.052,.399],[.103,.055,.119,.013,.383]],s)
-        loft('armor',[[.176,.056,.129,.031,.349],[.225,.048,.157,.046,.364],[.282,.041,.145,.029,.341],[.361,.02,.099,.019,.305],[.396,.027,.06,.008,.281]],s)
-        loft('steel',[[.15,.037,.098,.015,.352],[.206,.015,.121,.046,.359],[.294,.012,.098,.036,.322]],s)
-        for(const y of [.059,.101]){
-          disc('steel',.024,y,.379,.019,.079,far?6:12,s,true)
-          disc('trim',.093,y,.379,.011,.119,far?6:12,s,true)
-          disc('steel',.171,y,.379,.018,.058,far?6:12,s,true)
-          if(!far)for(const x of [.094,.176])disc('brass',x,y,.379,.02,.008,10,s,true)
-        }
-        // The inclined recoil bed is carried on two box beams tied into
-        // the existing hydraulic rams. A hollow fore arch leaves room
-        // below for the defensive turret to swing past the forward leg.
-        loft('steel',[[-.073,.116,.223,.049,.147],[.03,.108,.242,.064,.149],
-          [.181,.047,.326,.088,.161],[.274,.084,.401,.099,.103],[.375,.208,.357,.054,.059]],s)
-        loft('armor',[[.064,.141,.234,.035,.186],[.167,.103,.302,.067,.192],
-          [.266,.149,.388,.068,.153],[.337,.181,.361,.059,.122],[.383,.247,.32,.018,.079]],s)
-        loft('steel',[[-.02,.157,.243,.074,.09],[.101,.209,.302,.062,.088],
-          [.247,.296,.397,.057,.066],[.35,.312,.409,.069,.069]],s)
-        if(!far){
-          grille(-.019,.206,.391,.055,.042,s)
-          loft('recess',[[.204,.12,.151,.014,.362],[.246,.139,.157,.016,.355],[.308,.11,.142,.009,.332]],s)
-          loft('recess',[[.126,.182,.216,.018,.236],[.157,.162,.257,.018,.248],
-            [.214,.216,.294,.016,.23],[.263,.264,.29,.015,.208]],s,0)
-          for(let i=0;i<6;i++){
-            const x=.15+i*.017
-            block('steel',x,.174+i*.016,.263-i*.005,.008,.063,.013,s)
-          }
-          loft('trim',[[.009,.239,.248,.006,.125],[.141,.319,.328,.006,.11],
-            [.273,.393,.402,.006,.071]],s)
-          for(const x of [.039,.148,.319])
-            block('steel',x,.127,.27,.023,x>.25?.019:.064,.126,s,.12)
-        }
-        // Tall sloping buttress and boxed knee over each aft track.
-        loft('armor',[[-.537,.122,.262,.079,.44],[-.484,.146,.399,.106,.39],[-.401,.159,.552,.111,.297],[-.344,.167,.559,.083,.259],[-.271,.164,.293,.039,.243]],s,.14)
-        loft('steel',[[-.492,.185,.291,.062,.454],[-.398,.186,.382,.084,.423],[-.277,.143,.232,.096,.36],[-.159,.111,.18,.057,.319]],s)
-        loft('armor',[[-.424,.232,.342,.045,.483],[-.375,.189,.366,.068,.445],[-.278,.157,.263,.063,.397],[-.156,.135,.193,.041,.337]],s)
-        loft('trim',[[-.48,.391,.402,.084,.388],[-.401,.546,.557,.085,.297],[-.348,.551,.563,.068,.258]],s)
-        // Open gantry from the aft track boxes to the hydraulic head.
-        loft('steel',[[-.473,.321,.429,.042,.351],[-.389,.659,.771,.053,.114],[-.34,.663,.746,.041,.089]],s)
-        loft('armor',[[-.473,.365,.421,.046,.37],[-.396,.673,.785,.049,.129],[-.345,.689,.786,.051,.103]],s)
-        loft('trim',[[-.382,.668,.712,.016,.092],[-.15,.327,.365,.015,.109],[-.106,.198,.229,.016,.113]],s)
-        loft('steel',[[-.384,.661,.728,.03,.095],[-.241,.456,.498,.027,.099]],s)
-        block('steel',-.365,.711,.056,.089,.072,.137,s,.18)
-        if(!far)for(let j=0;j<3;j++)block('trim',-.383+j*.017,.783,.091,.006,.007,.04,s)
-        // Longitudinal carriage rails and return buffers.
-        block('steel',-.139,.126,.146,.513,.068,.075,s,.17)
-        block('trim',-.15,.194,.146,.463,.009,.051,s)
-        block('armor',-.028,.185,.148,.171,.058,.055,s,.2)
-        disc('steel',-.294,.223,.097,.029,.168,n,s,true)
-        disc('trim',-.321,.223,.097,.017,.081,n,s,true)
-        const ram=(tag:Surface,start:number,end:number,r:number)=>{
-          const section=(t:number):Point[]=>Array.from({length:far?8:18},(_,j)=>{
-            const a=j*Math.PI*2/(far?8:18)
-            return [-.336+t*.305,.454-t*.23+r*Math.cos(a),.258-t*.059+r*Math.sin(a)]
-          })
-          shell(tag,[section(start),section(end)],s)
-        }
-        ram('steel',0,.543,.048)
-        ram('trim',.527,.978,.024)
-        ram('armor',.452,.557,.052)
-        ram('steel',.893,1,.039)
-        block('steel',-.033,.18,.195,.074,.074,.071,s,.23)
-        if(far)continue
-        for(const t of [.076,.131,.426,.559,.852])ram(t===.559?'brass':'steel',t,t+.022,t>.8?.031:.051)
-        // Outer inspection panels, vented access hatch and hold-down clamps.
-        loft('recess',[[-.444,.267,.324,.007,.493],[-.39,.249,.436,.008,.411],[-.336,.234,.416,.009,.347]],s)
-        loft('armor',[[-.439,.277,.321,.009,.493],[-.391,.262,.415,.009,.417],[-.344,.246,.4,.01,.36]],s)
-        grille(-.123,.19,.293,.093,.09,s)
-        for(const x of [.01,.139,.287]){
-          const y=x>.25?.149:.18-x*.057
-          block('steel',x,y,.271,.077,.009,.103,s,.23)
-          block('armor',x,y+.009,.271,.069,.008,.095,s,.21)
-          for(const dz of [-.031,.031])disc('trim',x+.02,y+.017,.271+dz,.005,.003,8,s)
-        }
-        for(let j=0;j<6;j++){
-          const x=.049+j*.037
-          block('steel',x,.042,.359,.014,.055,.013,s,.17)
-          block('trim',x,.084,.366,.011,.009,.006,s)
-        }
-        for(const x of [-.466,-.407,-.348]){
-          block('steel',x,.083,.503,.046,.093,.062,s,.22)
-          block('armor',x,.166,.505,.047,.023,.065,s,.16)
-        }
-      }
-      // Keep the race circular in world space on the long 6×10 hull.
-      const [x,y]=lanceRing
-      function race(tag:Surface,b:number,t:number,r:number){
-        shell(tag,[b,t].map(d=>Array.from({length:n},(_,i):Point=>{
-          const a=2*Math.PI*i/n
-          return [x+.6*r*Math.sin(a),y+d,r*Math.cos(a)]
-        })))
-      }
-      race('steel',-.129,-.051,.097)
-      race('armor',-.089,-.032,.104)
-      race('recess',-.034,-.009,.092)
-      race('steel',-.012,0,.086)
-      if(!far)for(let i=0;i<16;i++){
-        const a=Math.PI*i/8
-        disc('trim',x+.059*Math.sin(a),y-.035,.098*Math.cos(a),.005,.009,6)
-      }
-      break
-    }
+    case 'lance':lanceTub(h,far);break
     case 'monolith':
       // Hexagonal armored raft over two split track runs. The nose drops
       // below the deck in two stages to protect the forward driving station.
