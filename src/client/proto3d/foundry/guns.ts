@@ -5,7 +5,7 @@ const colors = {armor:0x536060, steel:0x353c44, recess:0x0b1014, trim:0xadb4ae,
   team:0xb95625, glass:0x175e6e, light:0x89faff, heat:0xff7422, rubber:0x1c2022};
 
 /** Turret attachment in metres. The recoil node translates along the bore (+X). */
-export function buildGun(kind:string, seed:number, far:boolean): THREE.Group {
+export function buildGun(kind:string, seed:number, far:boolean, chassis=''): THREE.Group {
   const gun = new THREE.Group(), recoil = new THREE.Group();
   gun.name = kind;
   recoil.name = 'recoil';
@@ -145,14 +145,17 @@ export function buildGun(kind:string, seed:number, far:boolean): THREE.Group {
     const rounds=new THREE.Group();
     rounds.name='payload';
     recoil.add(rounds);
-    const count=bomb?(/cluster/.test(id)?2:1):cells[id]??4;
+    // A Strider carries its ATGM behind a shuttered eight-cell face.
+    // One firing event still uses one locator and clears one payload node.
+    const cassette=chassis==='strider'&&id==='atgm';
+    const count=cassette?8:bomb?(/cluster/.test(id)?2:1):cells[id]??4;
     const rows=count>12?4:count===12?3:count>=4?2:1;
     const cols=count/rows;
     const step=Math.min(.414/cols,.412/rows,.29);
     const r=step*.452;
     const guided=/miss|atgm|guided|sam|cruise|tactnuke|swarm/.test(id);
     const color=/incend|nuke/.test(id)?'heat':/emp|stun/.test(id)?'light':'team';
-    const end=count===1?.623:guided?.748:.846;
+    const end=cassette?.924:count===1?.623:guided?.748:.846;
     const cy=rows===1?0:.062;
     const h=rows*step+.045,w=cols*step+.044;
     if(bomb||count===1){
@@ -192,7 +195,7 @@ export function buildGun(kind:string, seed:number, far:boolean): THREE.Group {
       const tip=guided?.839:.92;
       parent=gun;
       if(!bomb&&count!==1){
-        markMuzzle(end+.044,y,z);
+        if(!cassette||(!j&&!k))markMuzzle(end+.044,cassette?cy:y,cassette?0:z);
         if(far&&count>8)tube('steel',end-.005,end+.044,y,z,r,r,5);
         else muzzle(end-.048,end+.044,y,z,r,r*.795);
         if(!far)tube('trim',end+.016,end+.025,y,z,r*1.025);
@@ -201,6 +204,11 @@ export function buildGun(kind:string, seed:number, far:boolean): THREE.Group {
       if(bomb||count===1)markMuzzle(1,y,z);
       parent=rounds;
       const start=(bomb||count===1)?.166:end+.004;
+      if(cassette){
+        tube('steel',start,.975,y,z,radius,radius,far?6:16);
+        tube('team',.975,.987,y,z,radius,radius*.76,far?6:16);
+        continue;
+      }
       tube('armor',start,tip,y,z,radius,radius,far?6:16);
       if(!far||count<12)tube(color,tip-.047,tip-.02,y,z,radius*1.025,radius*1.025,far?5:12);
       tube('steel',tip,1,y,z,radius,radius*(guided?.19:.08),far?6:16);

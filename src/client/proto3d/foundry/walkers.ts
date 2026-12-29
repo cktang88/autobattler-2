@@ -16,11 +16,11 @@ export const walkers:Record<string,Spider>={
     [-.235,.293,-.868,.112,.256,.511,.093],
     [ .216,.278, .916,.149,.245,.481,.104],
   ]},
-  // Nearly horizontal leading arms brace the two front claws.
-  crab:{clearance:.149,stations:[
-    [-.302,.367,-.42,.083,.254,.395,.119],
-    [ .012,.389,-.08,.103,.341,.481,.117],
-    [ .267,.389, .268,.068,.393,.552,.151],
+  // Short, widely separated anchor legs brace the heavy jaw assembly.
+  crab:{clearance:.225,stations:[
+    [-.313,.337,-.576,.091,.191,.337,.105],
+    [ .002,.365,-.06,.126,.224,.359,.101],
+    [ .254,.371,.64,.108,.259,.377,.115],
   ]},
   // Wide recoil stance behind the breech, compact outriggers under the muzzle.
   scorpion:{clearance:.193,stations:[
@@ -47,10 +47,10 @@ export const walkers:Record<string,Spider>={
 
 type Biped=[width:number,height:number,stance:number,step:number,kneeX:number,kneeY:number,spread:number,toeOut:number]
 export const bipeds:Record<string,Biped>={
-  raider:[.126,.499,.175,.128,.159,.36,.119,.153],
-  mantis:[.111,.376,.237,.054,-.172,.49,.122,.239],
-  hunter:[.139,.593,.152,.139,-.148,.412,.191,.127],
-  strider:[.162,.466,.254,.064,.135,.49,.124,.087],
-  warlord:[.196,.532,.253,.095,.187,.424,.199,.14],
+  raider:[.117,.428,.155,.106,.131,.39,.108,.14],
+  mantis:[.114,.564,.215,.088,-.133,.425,.119,.215],
+  hunter:[.128,.446,.154,.148,-.18,.412,.136,.133],
+  strider:[.171,.439,.235,.102,.161,.49,.164,.109],
+  warlord:[.171,.609,.223,.058,.135,.426,.168,.135],
   titan:[.223,.672,.282,.043,.071,.483,.109,.057],
 }
