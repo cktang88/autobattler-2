@@ -1,3 +1,4 @@
+import { stabilize } from './spades.ts'
 import { warden } from './warden.ts'
 import {warhulk} from './warhulk.ts'
 import { bastion } from './bastion.ts'
@@ -16,7 +17,7 @@ export const turretBeds:Record<string,[number,number]>={
 
 // Decks and track fairings use hull coordinates (+x forward). Each design has
 // its own section lines. Keep the common slew bearing clear above 0.25.
-export function armor(h: Tooling, id: string, far: boolean) {
+export function armor(h: Tooling, id: string, far: boolean, floor=-.321) {
   const {loft, block, disc, grille, shell} = h
   const sides = [-1,1]
   const n = far ? 10 : 24
@@ -118,25 +119,32 @@ export function armor(h: Tooling, id: string, far: boolean) {
   if(id==='warden'){
     warden(h,far)
   } else if(id==='longarm'){
-    loft('steel',[[-.494,.007,.152,.262],[-.374,.008,.198,.344],[.048,.01,.172,.244],[.22,.033,.135,.19]])
+    loft('steel',[[-.494,.007,.152,.262],[-.374,.008,.198,.344],[-.112,.01,.172,.224],[.037,.033,.104,.19]])
+    block('steel',.455,-.073,0,.058,.101,.671,1,.24)
+    block('armor',.455,.019,0,.069,.025,.62,1,.16)
     for(const s of sides){
-      loft('armor',[[-.501,.039,.129,.084,.369],[-.435,.024,.195,.129,.371],[-.296,.04,.195,.132,.371],[-.24,.054,.165,.074,.317]],s)
-      loft('armor',[[-.094,.034,.172,.09,.362],[.097,.037,.176,.125,.338],[.305,.047,.134,.101,.337],[.469,.038,.072,.076,.323]],s)
-      guards(s,-.087,.112,.461,.154,2)
-      guards(s,.125,.358,.438,.107,2)
+      stabilize(h,s,-1,true,far,floor)
+      loft('armor',[[-.478,.039,.129,.089,.369],[-.369,.024,.21,.138,.371],[-.264,.04,.204,.132,.371],[-.159,.054,.165,.089,.347]],s)
+      loft('armor',[[-.204,.034,.142,.113,.36],[.019,.037,.163,.14,.358],[.305,.047,.134,.119,.337],[.485,.038,.072,.097,.323]],s)
+      guards(s,-.278,.064,.489,.154,3)
+      guards(s,.065,.358,.458,.121,3)
       lamp(.46,.063,.326,s)
-      loft('armor',[[-.17,.136,.198,.076,.351],[-.053,.121,.189,.106,.351],[.095,.115,.182,.096,.349]],s)
-      grille(-.04,.19,.359,.094,.095,s)
-      // Cased propellant tubes stowed along the magazine wall.
-      for(let i=0;i<3;i++) tube('brass',-.304,.071+i*.065,.468,.029,.205,s)
-      block('steel',-.203,.229,.421,.232,.013,.179,s)
-      block('steel',-.204,.237,.476,.191,.009,.009,s)
+      // Exposed recoil slide and paired damper pistons along the open trench.
+      tube('steel',-.329,.193,.253,.046,.247,s)
+      tube('trim',-.089,.193,.253,.027,.22,s)
+      tube('steel',.109,.193,.253,.044,.049,s)
+      block('armor',.132,.047,.253,.061,.152,.106,s,.32)
+      loft('steel',[[-.068,.014,.086,.023,.214],[.46,-.026,.046,.023,.214]],s)
+      grille(-.04,.162,.372,.102,.113,s)
       insignia(.064,.103,.481,s,.85)
-      mast(-.406,.195,.362,s)
-      grille(-.388,.195,.267,.096,.077,s)
-      loft('team',[[.096,.159,.18,.021,.338],[.305,.12,.138,.021,.337]],s)
+      mast(-.366,.217,.362,s)
+      grille(.319,.133,.344,.083,.083,s)
+      loft('team',[[.096,.137,.162,.014,.38],[.263,.118,.148,.014,.369]],s)
+      if(!far)for(const x of [.036,.219,.399]){
+        block('armor',x,.016,.222,.032,.061,.071,s,.23)
+        disc('trim',x,.076,.23,.008,.006,6,s)
+      }
     }
-    lamp(.217,.092,0,1)
   } else if(id==='bastion'){
     bastion(h,far)
   } else if(id==='colossus'){
@@ -210,26 +218,12 @@ export function armor(h: Tooling, id: string, far: boolean) {
       tube('trim',-.332,.109,.143,.016,.644,s)
       block('recess',0,.049,.459,.627,.084,.012,s)
       insignia(.131,.132,.473,s)
-      // Two stout jack barrels each side with unpainted shafts, bolted
-      // saddle and broad octagonal feet. Tops stay clear of the paired bore.
-      for(const x of [-.364,.364]){
-        block('steel',x,.107,.418,.114,.091,.147,s,.24)
-        disc('steel',x,-.069,.483,.068,.349,n,s)
-        for(const side of [-1,1]){
-          disc('trim',x+side*.034,-.067,.545,.019,.33,n,s)
-          disc('steel',x+side*.034,.081,.545,.022,.196,n,s)
-        }
-        disc('armor',x,-.096,.485,.111,.051,8,s)
-        disc('steel',x,-.112,.485,.121,.021,8,s)
-        disc('steel',x,.208,.483,.092,.022,8,s)
-        disc('armor',x,.23,.483,.095,.101,8,s)
-        disc('steel',x,.331,.483,.069,.012,8,s)
-        grille(x,.343,.483,.065,.069,s)
-        if(x>0)lamp(x+.089,.26,.483,s)
-        else mast(x,.346,.513,s)
-      }
-      loft('armor',[[.317,-.088,.124,.029,.183],[.435,-.08,.126,.026,.191],[.511,-.105,-.052,.033,.195]],s)
-      block('steel',.49,-.118,.195,.084,.023,.093,s,.25)
+      for(const end of [-1,1])stabilize(h,s,end,false,far,floor)
+      tube('steel',.23,.106,.217,.053,.142,s)
+      tube('trim',.087,.106,.217,.025,.158,s)
+      block('armor',.368,.035,.214,.041,.134,.107,s,.24)
+      lamp(.441,.067,.34,s)
+      grille(-.402,.287,.276,.049,.068,s)
       if(!far){
         for(const x of [-.268,-.122,.026,.174,.31]){
           const y=.254-.15*(x+.25)

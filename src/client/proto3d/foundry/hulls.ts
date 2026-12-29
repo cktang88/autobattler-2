@@ -11,7 +11,7 @@ export type Point = [number, number, number]
 // Each station is a transverse frame, ordered stern to bow.
 export type Frame = [x:number, bottom:number, top:number, radius:number, center?:number]
 
-export function buildHull(kind:string, seed:number, far:boolean, system:string='', variant:string='', services='', weapons=0, drive=''): THREE.Group {
+export function buildHull(kind:string, seed:number, far:boolean, system:string='', variant:string='', services='', weapons=0, drive='', floor?:number): THREE.Group {
   const group = new THREE.Group()
   const buckets = new Map<Surface, number[]>()
   function buffer(tag:Surface) {
@@ -107,7 +107,7 @@ export function buildHull(kind:string, seed:number, far:boolean, system:string='
   const tracked=!flight&&variant in turretBeds
   const articulated=!flight&&(mech(tools,variant,far)||expedition(tools,variant,far))
   if(flight) airframe(variant,far,weapons,tools)
-  else if(tracked) armor(tools,variant,far)
+  else if(tracked) armor(tools,variant,far,floor)
   else if(!articulated&&walker) buildWalkerHull(variant,drive==='spider',system,far,tools)
   else if(!articulated) platform(variant,drive,far,tools)
   if(!flight&&!system) {
