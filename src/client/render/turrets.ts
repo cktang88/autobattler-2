@@ -461,12 +461,11 @@ function drawSpecial(g: Ctx, m: ModuleDef, pal: TeamPal, r: number, o: number, g
       return true;
     }
     case 'howitzer': {
-      // recoil spades trailing behind
+      // Short, parallel recoil buffers stay on the moving gun cradle.
       for (const s of [-1, 1]) {
-        g.strokeStyle = OUTLINE; lw(g, r * 0.22);
-        g.beginPath(); g.moveTo(-r * 0.4, s * r * 0.4); g.lineTo(-r * 1.55, s * r * 0.85); g.stroke();
-        g.strokeStyle = METAL.dark; lw(g, r * 0.14); g.stroke();
-        shape(g, METAL.base, o * 0.6, () => roundRect(g, -r * 1.75, s * r * 0.85 - r * 0.18, r * 0.25, r * 0.36, r * 0.05));
+        const y = s * r * 0.58;
+        barrel(g, -r * 1.45, -r * 0.9, y, r * 0.22, o * 0.6);
+        barrel(g, -r * 1.32, -r * 1.15, y, r * 0.3, o * 0.5, METAL.dark);
       }
       drawFamily(g, m, pal, r, m.caliber ?? 0.9, 1, o, glow);
       return true;

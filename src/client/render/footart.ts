@@ -222,7 +222,7 @@ class K {
 
 const SPECS: Record<string, Spec> = {
   // ---- longarm: lance gun-carriage. A spinal coil-gun channel runs the whole hull to a muzzle-brake prow; the heavy
-  //      turret sits far aft, the reactor bulb behind it, folding jack legs off both flanks.
+  //      turret sits far aft, the reactor bulb behind it, split drive bogies on both flanks.
   long: {
     hw: 0.36, scale: [1.05],
     hull: () => sharpU([0.5, 0, 0.49, -0.12, 0.44, -0.17, 0.36, -0.14, 0.18, -0.17, 0.08, -0.25, 0.02, -0.38, -0.08, -0.44, -0.28, -0.44, -0.36, -0.36, -0.4, -0.26, -0.46, -0.3, -0.5, -0.2, -0.49, 0]),
@@ -393,7 +393,7 @@ const SPECS: Record<string, Spec> = {
     hull: () => sharpU([0.5, 0, 0.47, -0.1, 0.42, -0.26, 0.38, -0.44, 0.3, -0.49, 0.2, -0.49, 0.15, -0.38, 0.05, -0.36, -0.08, -0.38, -0.12, -0.47, -0.3, -0.49, -0.36, -0.4, -0.44, -0.36, -0.5, -0.3, -0.5, 0]),
   },
   // ---- siege platform: spinal artillery flatbed - tandem heavy guns on a long open deck, four
-  //      outrigger jacks, power plant astern
+  //      track pods, power plant astern
   siegeplat: {
     hw: 0.36,
     hull: () => sharpU([0.5, 0, 0.48, -0.12, 0.4, -0.2, 0.31, -0.22, 0.29, -0.33, 0.09, -0.33, 0.05, -0.25, -0.05, -0.25, -0.09, -0.34, -0.36, -0.34, -0.44, -0.28, -0.5, -0.16, -0.5, 0]),
@@ -473,24 +473,11 @@ export function footHullPath(shape: string): Path2D | null {
 
 /* ------------------------------------------------------------------------------------------- underlay */
 
-/** Under the hull paint (part of the hull sprite): jacks, outriggers, wing roots, boom tails, necks. */
+/** Under the hull paint (part of the hull sprite): wing roots, boom tails, necks. */
 export function footUnderlay(g: Ctx, L: UnitLayout, pal: TeamPal, o: number): boolean {
   if (!SPECS[L.shape]) return false;
   const k = new K(g, L, pal, o), S = L.S;
-  const jack = (u0: number, v0: number, u1: number, v1: number, w: number) => {
-    beam(g, k.x(u0), k.y(v0), w, k.x(u1), k.y(v1), w * 0.8, shade(pal.dark, 0.08), pal.deep, o);
-    const pr = w * 1.6;
-    dot(g, k.x(u1), k.y(v1), pr, METAL.dark); g.lineWidth = o; g.strokeStyle = OUTLINE; g.stroke();
-    g.strokeStyle = 'rgba(232,184,28,0.8)'; g.lineWidth = o * 0.8; g.beginPath(); g.arc(k.x(u1), k.y(v1), pr * 0.68, 0, P2); g.stroke();
-    dot(g, k.x(u1), k.y(v1), pr * 0.28, METAL.light);
-  };
   switch (L.shape) {
-    case 'long':
-      for (const s of [-1, 1]) { jack(0.24, s * 0.14, 0.3, s * 0.44, 0.045 * S); jack(-0.3, s * 0.3, -0.4, s * 0.46, 0.045 * S); }
-      break;
-    case 'siegeplat':
-      for (const sx of [-1, 1]) for (const s of [-1, 1]) jack(sx * 0.3, s * 0.26, sx * 0.4, s * 0.48, 0.05 * S);
-      break;
     case 'centipede':
       // coupling spine under the cars
       beam(g, k.x(-0.48), 0, 0.06 * S, k.x(0.34), 0, 0.06 * S, METAL.base, METAL.deep, o);
@@ -1123,6 +1110,11 @@ const DETAILS: Record<string, (k: K) => void> = {
     // gun cradles (raised rings) + loader rails
     for (const u of [0.2, -0.16]) k.dark(k.Oct(u, 0, 0.42 * S * 0.6), u - 0.1, -0.2, u + 0.1, 0.2, 1.3);
     for (const s of [-1, 1]) {
+      if (k.L.mob.id === 'treads') for (const end of [-1, 1]) {
+        const x = end * 0.25, y = s * 0.34;
+        k.plate(k.R(x, y, 0.36, 0.135, 0.032), x - 0.18, y - 0.067, x + 0.18, y + 0.067, 0.07, 1.1);
+        k.grille(x, y + s * 0.01, 0.2 * k.X, 0.057 * S, 6, 0.7);
+      }
       k.haz(0.0, s * 0.29, k.x(0.66), 0.03 * S);
       for (let i = 0; i < 4; i++) k.metal(k.Ra(0.02 + i * 0.03 - 0.06, s * 0.2, 0.08, 0.1, 0.015), 0, s * 0.18, 0.1, s * 0.22, 0.8);
     }
@@ -1480,6 +1472,10 @@ export function footMobility(g: Ctx, L: UnitLayout, pal: TeamPal, phase: number,
   void rest;
   const id = L.mob.id, S = L.S;
   // fendered wheels on articulated swing arms: offset hubs, team-armour fairings over the tyres
+  if (id === 'wheels' && L.shape === 'carriage') {
+    armWheels(g, L, pal, phase, o, [-0.339, -0.061, 0.319]);
+    return true;
+  }
   if (id === 'wheels' && (L.shape === 'hunter' || L.shape === 'long' || L.shape === 'wedge' || L.shape === 'box')) {
     armWheels(g, L, pal, phase, o, L.shape === 'long' ? [0.3, -0.02, -0.33] : L.shape === 'box' ? [0.3, -0.31] : L.shape === 'hunter' ? [0.29, -0.31] : [0.26, -0.3]);
     return true;
@@ -1499,6 +1495,20 @@ export function footMobility(g: Ctx, L: UnitLayout, pal: TeamPal, phase: number,
       g.fillStyle = 'rgba(8,10,12,0.55)'; g.beginPath(); g.arc(r.x, r.y, r.r * 0.98, 0, P2); g.fill();
       g.strokeStyle = METAL.dark; g.lineWidth = 0.02 * S; g.beginPath(); g.moveTo(r.x - r.r, r.y); g.lineTo(r.x + r.r, r.y); g.moveTo(r.x, r.y - r.r); g.lineTo(r.x, r.y + r.r); g.stroke();
       cjoint(g, r.x, r.y, 0.035 * S, o, METAL.base);
+    }
+    return true;
+  }
+  // The gun deck rides on two powered bogies per side. Longarm narrows
+  // the forward pair around the recoil channel.
+  if (id === 'treads' && (L.shape === 'long' || L.shape === 'siegeplat')) {
+    const long = L.shape === 'long';
+    for (const s of [-1, 1]) for (const end of [-1, 1]) {
+      const front = end > 0;
+      const y = s * (long && front ? 0.335 : 0.392) * Y;
+      const x = end * 0.26 * X;
+      beam(g, x, s * 0.114 * Y, 0.076 * S, x, y, 0.053 * S, METAL.base, METAL.dark, o);
+      bigTread(g, (front ? 0.055 : -0.475) * X, (front ? 0.455 : -0.055) * X,
+        y, (long && front ? 0.148 : 0.184) * Y, phase, S, o);
     }
     return true;
   }
@@ -1546,8 +1556,9 @@ export function footMobility(g: Ctx, L: UnitLayout, pal: TeamPal, phase: number,
  *  under an angular team-armour fender; the arms bob out of step so the gear reads as sprung. */
 function armWheels(g: Ctx, L: UnitLayout, pal: TeamPal, phase: number, o: number, us: number[]): void {
   const X = L.X, Y = L.Y, m = Math.min(X, Y);
-  const wl = 0.34 * m, wr = 0.14 * m;
-  const vy = 0.5 * Y - wr * 0.62;
+  const carriage = L.shape === 'carriage';
+  const wl = (carriage ? 0.251 : 0.34) * m, wr = (carriage ? 0.113 : 0.14) * m;
+  const vy = carriage ? 0.35 * Y : 0.5 * Y - wr * 0.62;
   us.forEach((u, i) => {
     for (const s of [-1, 1]) {
       const bob = Math.sin(phase * P2 + i * 1.9 + s * 0.8) * 0.012 * m;

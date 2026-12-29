@@ -350,19 +350,6 @@ export function drawProfile(g: Ctx, P: BuildProfile, hull: Path2D, S: number, hw
   if (S >= 2 || P.role === 'chaff') insignia(g, P.role, rx + 0.17 * S, 0, 0.05 * S, P.serial, pal);
 }
 
-/** Artillery outrigger stabilisers (drawn under the hull). */
-export function drawOutriggers(g: Ctx, S: number, hw: number, o: number, X = S): void {
-  for (const sx of [-1, 1]) for (const sy of [-1, 1]) {
-    const ax = sx * 0.22 * X, ay = sy * hw * 0.8 * S, fx = sx * 0.34 * X, fy = sy * (hw + 0.17) * S;
-    g.lineCap = 'round';
-    g.strokeStyle = OUTLINE; g.lineWidth = 0.07 * S; g.beginPath(); g.moveTo(ax, ay); g.lineTo(fx, fy); g.stroke();
-    g.strokeStyle = METAL.base; g.lineWidth = 0.045 * S; g.stroke();
-    g.fillStyle = METAL.dark; g.beginPath(); g.arc(fx, fy, 0.055 * S, 0, Math.PI * 2); g.fill();
-    g.lineWidth = o; g.strokeStyle = OUTLINE; g.stroke();
-    g.strokeStyle = 'rgba(232,184,28,0.8)'; g.lineWidth = o * 0.8; g.beginPath(); g.arc(fx, fy, 0.036 * S, 0, Math.PI * 2); g.stroke();
-  }
-}
-
 /** Shield shimmer shell: soft hex-patterned energy envelope around the hull silhouette (cached per sprite set). */
 export function shieldShell(hull: Path2D, S: number, ext: number, px: number, strength: number, col: string): HTMLCanvasElement {
   const size = Math.ceil(2 * ext * px);

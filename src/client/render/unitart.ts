@@ -11,7 +11,7 @@ import type { ChassisDef, Design, MobilityDef, ModuleDef, MountClass } from '../
 import { MAT, METAL, OUTLINE, TEAM_PAL, clamp, ctx2d, makeCanvas, mirrorPoly, poly, rgba, roundRect, shade, softDot, strHash, type Ctx, type Team, type TeamPal } from './palette.ts';
 import { TURRET_EXT, drawTurret, drawTurretDynamic, muzzleLen } from './turrets.ts';
 import { CREATURE_SHAPES, creatureDetails, creatureHullPath, creatureUnderlay, drawCreatureFx, drawSpiderLegs, mountOnPart, partMounts, partXfs, partsOf, type AnimIn, type Xf } from './creatures.ts';
-import { armourTier, buildProfile, drawOutriggers, drawProfile, shieldShell, type BuildProfile } from './profile.ts';
+import { armourTier, buildProfile, drawProfile, shieldShell, type BuildProfile } from './profile.ts';
 import { setDetailPx } from './titandetail.ts';
 import { FOOT, footDetails, footHullPath, footMobility, footUnderlay } from './footart.ts';
 import { drawSuperstructure, drawTurretSeats, type SuperIn } from './superstructure.ts';
@@ -747,22 +747,11 @@ export function wheelGeo(L: UnitLayout): { xs: number[]; y: number; wl: number; 
   return { xs, y, wl: Math.min(0.22 * L.S, (span / (n - 1)) * 0.88), ww };
 }
 
-/** Long outrigger feet on the longarm platform and wing pylons are part of the hull layer. */
+/** Shoulder joints and wing pylons are part of the hull layer. */
 export function hullUnderlay(g: Ctx, L: UnitLayout, pal: TeamPal, o: number): void {
   if (footUnderlay(g, L, pal, o)) return;
   const S = L.S;
   if (CREATURE_SHAPES.has(L.shape)) { creatureUnderlay(g, L, pal, o); return; }
-  if (L.shape === 'long') {
-    g.strokeStyle = METAL.dark;
-    g.lineWidth = 0.06 * S;
-    g.beginPath();
-    for (const s of [-1, 1]) { g.moveTo(0.22 * S, s * 0.12 * S); g.lineTo(0.3 * S, s * 0.36 * S); g.moveTo(-0.26 * S, s * 0.12 * S); g.lineTo(-0.34 * S, s * 0.36 * S); }
-    g.stroke();
-    for (const s of [-1, 1]) for (const x of [0.3, -0.34]) {
-      g.beginPath(); g.arc(x * S, s * 0.37 * S, 0.05 * S, 0, Math.PI * 2);
-      g.fillStyle = METAL.base; g.fill(); g.lineWidth = o * 0.7; g.strokeStyle = OUTLINE; g.stroke();
-    }
-  }
   if (L.shape === 'titan') {
     // shoulder joints
     for (const s of [-1, 1]) {
@@ -1125,7 +1114,6 @@ export function unitSprites(design: Design, team: Team, px: number): UnitSprites
   const prof = profileOf(design, L);
   const creature = CREATURE_SHAPES.has(L.shape);
   const legged = L.mob.id === 'legs' || L.mob.id === 'spider' || L.mob.id === 'jumpjets' || L.mob.id === 'titanlegs';
-  if (prof.role === 'artillery' && (L.mob.id === 'treads' || L.mob.id === 'wheels' || L.mob.id === 'halftrack') && !creature && L.shape !== 'long' && L.shape !== 'siegeplat' && L.shape !== 'carriage') drawOutriggers(hull.g, L.S, Math.min(L.hw, 0.36), o, L.X);
   hullUnderlay(hull.g, L, pal, o);
   if (bake) drawPartsStatic(hull.g, L, pal, o, 'under');
   // armour class shapes the hull itself: light builds are slimmer, heavy ones wider with skirts over the running gear

@@ -313,7 +313,7 @@ export function creatureHullPath(shape: string, S: number): Path2D | null {
     case 'scorpion': return sharp([0.4, 0, 0.38, -0.08, 0.32, -0.16, 0.24, -0.2, 0.22, -0.26, 0.15, -0.23, 0.09, -0.28, 0.02, -0.235, -0.05, -0.285, -0.12, -0.235, -0.19, -0.28, -0.25, -0.21, -0.31, -0.17, -0.37, -0.1, -0.36, 0], S);
     case 'centipede': return sharp([0.5, 0, 0.49, -0.05, 0.45, -0.11, 0.38, -0.13, 0.32, -0.11, 0.29, 0], S);
     case 'broodmother': return sharp([0.47, 0, 0.46, -0.07, 0.4, -0.14, 0.29, -0.17, 0.19, -0.15, 0.13, -0.09, 0.08, -0.12, 0.0, -0.25, -0.12, -0.34, -0.33, -0.36, -0.44, -0.28, -0.5, -0.14, -0.5, 0], S);
-    case 'carriage': return profilePath([0.25, 0, 0.245, 0.1, 0.21, 0.22, 0.15, 0.265, 0.09, 0.22, 0.07, 0.12, -0.08, 0.1, -0.15, 0.05, -0.16, 0], S);
+    case 'carriage': return sharp([0.443, 0, 0.421, -0.097, 0.247, -0.184, 0.183, -0.253, 0.083, -0.243, 0.027, -0.191, -0.143, -0.19, -0.218, -0.238, -0.353, -0.231, -0.44, -0.144, -0.451, 0], S);
     case 'hunter': return sharp([0.5, 0, 0.3, -0.065, 0.12, -0.11, 0.04, -0.27, -0.06, -0.31, -0.11, -0.15, -0.3, -0.14, -0.38, -0.25, -0.47, -0.25, -0.44, -0.08, -0.47, 0], S);
     // riot plough: toothed sloped front, cut-in flanks, rear engine block
     case 'riot': return sharp([0.45, 0, 0.42, -0.088, 0.36, -0.12, 0.36, -0.188, 0.3, -0.22, 0.3, -0.288, 0.24, -0.32, 0.24, -0.388, 0.18, -0.42, 0.06, -0.43, 0.02, -0.3, -0.12, -0.3, -0.15, -0.345, -0.3, -0.345, -0.34, -0.3, -0.44, -0.21, -0.46, -0.08, -0.43, 0], S);
@@ -340,33 +340,6 @@ export function creatureUnderlay(g: Ctx, L: UnitLayout, pal: TeamPal, o: number)
       // periscope sensor booms + armoured skirt plates around the rim
       for (const s of [-1, 1]) {
         beam(g, 0.2 * S, s * 0.08 * S, 0.026 * S, 0.33 * S, s * 0.11 * S, 0.022 * S, METAL.light, METAL.dark, o);
-      }
-      break;
-    case 'carriage':
-      // split trail arms with spades, axle beam
-      for (const s of [-1, 1]) {
-        limbSeg(g, -0.06 * S, s * 0.07 * S, 0.035 * S, -0.43 * S, s * 0.2 * S, 0.03 * S, shade(pal.dark, 0.1), pal.deep, o);
-        const sp = new Path2D();
-        poly(sp, [-0.4, s * 0.13, -0.47, s * 0.15, -0.5, s * 0.27, -0.44, s * 0.27], S);
-        fillOut(g, sp, METAL.dark, o * 0.8);
-      }
-      g.lineCap = 'round';
-      g.strokeStyle = OUTLINE; g.lineWidth = 0.07 * S;
-      g.beginPath(); g.moveTo(0.02 * S, -0.3 * S); g.lineTo(0.02 * S, 0.3 * S); g.stroke();
-      g.strokeStyle = METAL.base; g.lineWidth = 0.04 * S; g.stroke();
-      break;
-    case 'siegeplat':
-      // deployed stabiliser outriggers with jack pads
-      for (const sx of [-1, 1]) for (const sy of [-1, 1]) {
-        const ax = sx * 0.26 * S, ay = sy * 0.24 * S, fx = sx * 0.43 * S, fy = sy * 0.45 * S;
-        limbSeg(g, ax, ay, 0.045 * S, fx, fy, 0.035 * S, shade(pal.dark, 0.05), pal.deep, o);
-        g.strokeStyle = METAL.light; g.lineWidth = 0.014 * S; g.lineCap = 'round';
-        g.beginPath(); g.moveTo(ax + sx * 0.03 * S, ay); g.lineTo((ax + fx) / 2 + sx * 0.02 * S, (ay + fy) / 2); g.stroke();
-        const pad = new Path2D();
-        pad.arc(fx, fy, 0.065 * S, 0, P2);
-        g.fillStyle = METAL.dark; g.fill(pad); g.lineWidth = o; g.strokeStyle = OUTLINE; g.stroke(pad);
-        g.strokeStyle = 'rgba(240,190,40,0.8)'; g.lineWidth = o * 0.8; g.beginPath(); g.arc(fx, fy, 0.045 * S, 0, P2); g.stroke();
-        dot(g, fx, fy, 0.018 * S, METAL.light);
       }
       break;
     case 'bomber':
@@ -567,10 +540,15 @@ export function creatureDetails(g: Ctx, L: UnitLayout, pal: TeamPal, o: number, 
       break;
     }
     case 'carriage': {
-      // gun shield (curved plate) + cradle + trail hinge
-      g.save(); g.clip(hull);
-      g.fillStyle = 'rgba(0,0,0,0.25)'; g.fillRect(-0.2 * S, -0.3 * S, 0.27 * S, 0.6 * S);
-      g.restore();
+      // A vented rear power pack balances the turret over the axles.
+      const deck = sharp([-0.135, 0, -0.171, -0.124, -0.244, -0.195, -0.355, -0.191, -0.421, -0.118, -0.421, 0], S);
+      raised(g, deck, grad(g, S, pal.body, pal.dark), o, S, 1, 0.01, 0.5);
+      vent(g, -0.321, 0, 0.122, 0.223, S, o);
+      for (const s of [-1, 1]) {
+        stripe(g, [-0.35, s * 0.154, -0.227, s * 0.154], S, pal.accent, o);
+        seam(g, [0.212, s * 0.135, 0.37, s * 0.083], S, t);
+        lens(g, 0.389 * S, s * 0.075 * S, 0.016 * S, E);
+      }
       const sh = new Path2D();
       sh.moveTo(0.25 * S, 0); sh.quadraticCurveTo(0.25 * S, 0.26 * S, 0.12 * S, 0.25 * S); sh.lineTo(0.1 * S, 0.2 * S); sh.quadraticCurveTo(0.17 * S, 0.1 * S, 0.17 * S, 0);
       sh.quadraticCurveTo(0.17 * S, -0.1 * S, 0.1 * S, -0.2 * S); sh.lineTo(0.12 * S, -0.25 * S); sh.quadraticCurveTo(0.25 * S, -0.26 * S, 0.25 * S, 0); sh.closePath();
