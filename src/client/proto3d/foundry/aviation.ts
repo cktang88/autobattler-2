@@ -80,6 +80,11 @@ export function aviationGear(id:string,far:boolean,beam:number){
     lift(.025,0,.313,.622,3)
     lift(.025,0,.38,.622,3)
   }else if(id==='heavyheli')for(const s of [-1,1])lift(.069,s*.334,.295,.277,4)
+  else{
+    // Fixed ventral arrestor rail below the central bay.
+    part(root,cube,'steel',-.031/beam,.058,0,.127/beam,.036,.031)
+    part(root,cube,'recess',-.073/beam,.039,0,.057/beam,.008,.018)
+  }
   return root
 }
 
