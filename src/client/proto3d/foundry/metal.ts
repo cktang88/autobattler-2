@@ -28,7 +28,7 @@ export function finish(m:T.MeshStandardMaterial) {
         // Packed part selector and hinge centre or actuator travel.
         vec4 act=vec4(machine.x,machine.yzw/8192.);
         if(act.x==1.){
-          float hot=heat*heat*smoothstep(.48,1.,position.x);
+          float hot=heat*heat*smoothstep(.31,.85,heat)*smoothstep(.48,1.,position.x);
           incandescence=vec3(1.55,.26*hot,.037*hot)*hot;
         }else if(act.x==2.){
           incandescence=alloy*(4.1*charge*charge+heat);

@@ -2098,6 +2098,7 @@ export class FieldView3D implements BattleView {
         this.layer.submit(w.rig, 'wreck', this.farRank(w.rig, w.x, w.deck, w.z));
       }
       const x = d?.x ?? w.x, z = d?.z ?? w.z;
+      const resolution = clamp((this.cam.k * w.S - 15) / 28, 0, 1);
       if (w.smoke > 0) {
         // thin columns out of two or three holes / hatches (seeded per wreck): black and oily while fresh, thinning to
         // a grey wisp as it burns out
@@ -2105,7 +2106,8 @@ export class FieldView3D implements BattleView {
         const ca = Math.cos(w.ang), sa = Math.sin(w.ang);
         for (let i = 0; i < n; i++) {
           const r1 = (w.seed * 7.31 + i * 0.618) % 1, r2 = (w.seed * 3.17 + i * 0.382) % 1;
-          if (Math.random() > dt * (0.9 + 0.35 * w.S) * (0.4 + 0.6 * k) * (i === 0 ? 1.4 : 0.8) * this.fx.lod) continue;
+          const source = i === 0 ? 1.4 + resolution * 4.5 : .8;
+          if (Math.random() > dt * (0.9 + 0.35 * w.S) * (0.4 + 0.6 * k) * source * this.fx.lod) continue;
           const lx = (r1 - 0.5) * w.hx * 1.3, lz = (r2 - 0.5) * w.hz * 1.3;
           this.fx.wisp(i ? w.x + lx * ca - lz * sa : x, w.deck + 0.05, i ? w.z + lx * sa + lz * ca : z, k > 0.55 && d?.kind !== 'energy' ? 'black' : k > 0.25 ? 'oil' : 'steam', (0.4 + 0.6 * k) * (0.6 + 0.2 * Math.min(4, w.S)));
         }
@@ -2116,7 +2118,17 @@ export class FieldView3D implements BattleView {
         const flicker = .84 + .1 * Math.sin(this.time*13+w.seed*39) + .06 * Math.sin(this.time*27+w.x);
         this.fx.fireLight(x, w.deck, z, w.S, flicker * Math.min(1,w.fire) * this.flashScale);
       }
-      if (w.fire > 0 && Math.random() < dt * (3 + w.hx * w.hz * 6) * this.fx.lod) this.fx.burning(x, w.deck, z, Math.min(w.hx, d?.radius ?? w.hx), Math.min(w.hz, d?.radius ?? w.hz));
+      if (w.fire > 0) {
+        const rate = Math.min(24, 3 + w.hx * w.hz * 6 + resolution * 14);
+        const radius = d?.radius ?? Math.min(w.hx, w.hz);
+        const fuel = Math.min(1, w.fire * .92) * (d?.kind === 'energy' ? .73 : 1);
+        const size = Math.min(.86, radius + resolution * .21) * (.53 + .47 * fuel);
+        // Preserve a continuous base through low frame rates. Bound
+        // catch-up work on a hitch and taper the source as fuel runs out.
+        for (let count = Math.min(2, dt * rate * this.fx.lod * fuel); count > 0; count--) {
+          if (Math.random() < count) this.fx.burning(x, w.deck, z, Math.min(w.hx, size), Math.min(w.hz, size));
+        }
+      }
     }
     this.wreckHardware.end();
   }
