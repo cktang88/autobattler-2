@@ -12,6 +12,8 @@ export class BattleDirector {
   private aim = 0;
   private takes = 0;
   private flank = false;
+  // Keep enough diagonal depth to see past a broadside into the next rank.
+  private readonly flankAngle = .94;
 
   shot(b: Battle, viewer: Side, dt: number) {
     this.age += Math.min(.1, dt);
@@ -61,7 +63,7 @@ export class BattleDirector {
         for (const {unit} of candidates.slice(0,12)) {
           if (unit.flying || unit.id === this.subject) continue;
           const aim = bearing(unit);
-          if (obstruction(unit,aim-1.18,true) <= .65 || obstruction(unit,aim+1.18,true) <= .65) {
+          if (obstruction(unit,aim-this.flankAngle,true) <= .65 || obstruction(unit,aim+this.flankAngle,true) <= .65) {
             lead = unit;
             this.flank = true;
             break;
@@ -70,17 +72,17 @@ export class BattleDirector {
       }
       this.subject = lead.id;
       this.aim = bearing(lead);
-      const angle = this.orbit * (this.flank ? 1.18 : .42);
+      const angle = this.orbit * (this.flank ? this.flankAngle : .42);
       if (obstruction(lead,this.aim+angle,this.flank) > obstruction(lead,this.aim-angle,this.flank) + .5)
         this.orbit *= -1;
     }
-    const yaw = this.aim + this.orbit * (this.flank ? 1.32 - this.age*.039 : .54 - this.age * .046);
+    const yaw = this.aim + this.orbit * (this.flank ? this.flankAngle + .14 - this.age*.039 : .54 - this.age * .046);
     const reach = this.flank ? .48 + .24*lead.stats.size : Math.min(4, 1.25 + lead.stats.size*.6);
     const sign = viewer === 0 ? 1 : -1;
     return {
       x: lead.x + sign * reach*Math.sin(this.aim),
       y: lead.y - sign * reach*Math.cos(this.aim),
-      zoom: (lead.flying ? 4 : this.flank ? 32 - 3*lead.stats.size : 12 - lead.stats.size) * (1 + .02*this.age),
+      zoom: (lead.flying ? 4 : this.flank ? 23 - 2*lead.stats.size : 12 - lead.stats.size) * (1 + .02*this.age),
       yaw,
     };
   }

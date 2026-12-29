@@ -48,7 +48,7 @@ test('a clear second take tracks the flank and leaves lead room for the gun', ()
   const wide = camera.shot(b,0,.1)!;
   for (let i=0; i<72; i++) camera.shot(b,0,.1);
   const flank = camera.shot(b,0,.1)!;
-  assert.ok(flank.zoom > wide.zoom*2);
+  assert.ok(flank.zoom > wide.zoom*1.7 && flank.zoom < wide.zoom*2);
   assert.ok(flank.x > 64 && flank.x < 66);
   assert.ok(Math.abs(flank.yaw + Math.PI/2) > 1);
 });
