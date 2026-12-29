@@ -2,23 +2,21 @@
 
 Build a fighting force from interchangeable chassis, weapons and modules in this browser autobattler inspired by **Mechabellum** and *Echoes of the Architect*. Test a design against the AI or play asynchronously with another player. Each of you deploys on your own schedule, and the server runs the battle when both sides are ready.
 
-![Rocket salvos and tracer fire at Sea Bastion](docs/screenshots/bastion-volley.gif)
+![Crossfire on Frost Steppe during a 277-unit battle](docs/screenshots/foundry.gif)
 
-[See the same battle up close](docs/screenshots/bastion-close.jpg)
+[Sea Bastion overview](docs/screenshots/foundry-overview.jpg) · [Frost Steppe volleys](docs/screenshots/foundry-battle.jpg) · [Close to the action](docs/screenshots/foundry-close.jpg)
 
-## Foundry vehicle experiment
+[Compare two 194-unit battles on Sea Bastion](docs/screenshots/foundry-comparison.jpg) with the same armies and camera. The top frame shows the earlier build. The bottom shows the new terrain, lighting and staggered deployment. Manual placements still use the positions you choose.
 
-Choose **3D** under **Settings → Battlefield art**, turn on **Foundry vehicles (3D)** and open the designer or start a match. To compare two tabs without changing your saved preference, open the game with `?foundry=1` in one tab and `?foundry=0` in the other.
+## Foundry vehicles
 
-![Foundry vehicles exchanging fire on Sea Bastion](docs/screenshots/foundry.gif)
+Choose **3D** under **Settings → Battlefield art**. Foundry is the default vehicle set for 3D and respects your saved preference. Use `?foundry=1` and `?foundry=0` to compare the two sets without changing that preference.
 
-[Wide view of the 194-unit match](docs/screenshots/foundry-overview.jpg) · [Close battle frame](docs/screenshots/foundry-battle.jpg)
-
-Foundry builds the vehicle around its largest weapon. Try a Bastion with paired railguns, then a Mantis with paired saws. The Bastion shares a traverse bearing between two independent recoil assemblies. The Mantis carries its cutters ahead of its shoulders on a rotating crossbeam. Slot order still controls firing events. The experiment leaves combat stats and saved designs unchanged.
+Foundry builds the vehicle around its largest weapon. Try a Bastion with paired railguns, then a Mantis with paired saws. The Bastion shares a traverse bearing between two independent recoil assemblies. The Mantis carries its cutters ahead of its shoulders on a rotating crossbeam. Slot order still controls firing events. Missile racks empty on firing and refill on reload. At tactical zoom, the renderer simplifies smaller vehicles while keeping large silhouettes detailed.
 
 ![Studio renders of Juggernaut, Striker, Mantis, Gunship, Bastion and Titan](docs/screenshots/foundry-models.jpg)
 
-The [Foundry builders](src/client/proto3d/foundry) cover 41 chassis and 83 weapons. Profiles share structural families, and most passive upgrades have no separate exterior model. Run `node --test test/foundry.test.ts` to check geometry, moving parts and weapon bindings.
+The [Foundry builders](src/client/proto3d/foundry) cover 41 chassis and 83 weapons. Profiles share structural families, and most passive upgrades have no separate exterior model. Run `node --test test/foundry.test.ts test/ammo3d.test.ts` to check geometry, moving parts and weapon bindings.
 
 ## Screenshots
 
@@ -28,7 +26,7 @@ The [Foundry builders](src/client/proto3d/foundry) cover 41 chassis and 83 weapo
 | **Deck builder (vs AI)** | **Deploying, with ranges shown** |
 | ![Deck builder: drag designs into a 9-card deck and see what it covers](docs/screenshots/deck-builder.jpg) | ![3D deployment with weapon ranges on the field](docs/screenshots/3d-deploy.jpg) |
 
-## 3D units
+## Original 3D vehicles
 
 The designer and battlefield use the same procedural Three.js models. Pick a chassis to set the weapon layout. Tracked vehicles can traverse their guns while the hull keeps moving, and walkers turn their upper bodies to aim. The gallery shows six builds at different scales.
 
