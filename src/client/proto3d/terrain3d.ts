@@ -1,3 +1,4 @@
+import { ejecta } from './ejecta.ts';
 // Battlefield terrain: fbm-based albedo + height (dirt, sand, gravel, scrub, tire tracks, craters, scorch), a shader
 // micro-detail layer for close zoom, instanced rocks / stones / scrub, concrete barriers, and a faint gameplay grid.
 // buildTerrain(w, h) is independent of any scene: add the returned group wherever it is needed (centred on the origin).
@@ -204,6 +205,13 @@ const scans: Record<Biome, [number, number, number]> = {
   basin: [0.424, 0.425, 0.455], plains: [0.500, 0.341, 0.503],
   steppe: [0.502, 0.560, 0.498], bastion: [0.571, 0.410, 0.572],
 };
+const strataCache = new Map<Biome, THREE.Uniform<THREE.Texture>>();
+const theatre = {
+  bastion: [0x45505c,0x71838b,0x324851],
+  plains: [0x483727,0x899448,0x223e33],
+  basin: [0x673a2c,0xb98756,0x50332e],
+  steppe: [0x354257,0xb6ced5,0x456878]
+};
 const reliefCache = new Map<Biome, THREE.Uniform<THREE.Texture>>();
 
 /** Both the GLB pavement and the procedurally graded earth have local Y up.
@@ -229,8 +237,28 @@ export function applyRelief(m: THREE.MeshStandardMaterial, biome: Biome): void {
     detail = scan;
   }
   const scan = detail;
+  let layer = strataCache.get(biome);
+  if(!layer){
+    const neutral=new THREE.DataTexture(new Uint8Array([0,125,0,255]),1,1);
+    neutral.needsUpdate=true;
+    const uniform=new THREE.Uniform<THREE.Texture>(neutral);
+    new THREE.TextureLoader().load('assets/maps/relief/'+biome+'-strata.webp', texture=>{
+      texture.wrapS=texture.wrapT=THREE.MirroredRepeatWrapping;
+      texture.anisotropy=4;
+      uniform.value=texture;
+      neutral.dispose();
+    });
+    strataCache.set(biome,uniform);
+    layer=uniform;
+  }
+  const strata=layer;
+  const drift={value:0};
+  m.onBeforeRender=()=>{drift.value=(performance.now()*.000018)%2;};
   m.onBeforeCompile = (sh) => {
     sh.uniforms.detailMap = scan;
+    sh.uniforms.fieldMask=strata;
+    sh.uniforms.cloudDrift=drift;
+    sh.uniforms.strataColors={value:theatre[biome].map(c=>new THREE.Color(c))};
     sh.uniforms.scanMean = { value: new THREE.Vector3(...scans[biome]) };
     sh.uniforms.scanScale = { value: biome === 'bastion' ? 0.73 : 1 };
     const varyings = 'varying vec2 vGP; varying vec3 vEast;';
@@ -242,6 +270,9 @@ export function applyRelief(m: THREE.MeshStandardMaterial, biome: Biome): void {
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
         ${varyings}
+        uniform sampler2D fieldMask;
+        uniform vec3 strataColors[3];
+        uniform float cloudDrift;
         uniform sampler2D detailMap; uniform vec3 scanMean; uniform float scanScale;`)
       .replace('#include <map_fragment>', `#include <map_fragment>
         // Two incommensurate scales break up repetition across the arena.
@@ -265,13 +296,49 @@ export function applyRelief(m: THREE.MeshStandardMaterial, biome: Biome): void {
         float distanceFade = smoothstep(0.025, 0.16, length(fwidth(vGP)));
         float tone = (bed.g + grit.g * 0.68) * scanScale * (1.0 - distanceFade * 0.52);
         diffuseColor.rgb *= clamp(1.0 + tone * 1.18, 0.48, 1.6);
+        // Crust, exposed rock and water collect on different scales. Sample
+        // the moving occluder from a coarse mip to keep its penumbra soft.
+        vec2 fieldUV=vGP/96.0+.5;
+        vec3 strata=texture2D(fieldMask,fieldUV).rgb;
+        vec3 cover=textureLod(fieldMask,fieldUV*.85+vec2(cloudDrift,.42),6.).rgb;
+        float sunBreak=smoothstep(.22,.71,cover.r*.64+cover.b*.5);
+        float exposure=clamp(strata.g*2.0,.23,1.78);
+        float rubble=smoothstep(.29,.82,strata.r+tone*.32);
+        float wet=smoothstep(.48,.88,strata.b+tone*.24);
+        vec3 deposit=mix(strataColors[1],strataColors[0],rubble);
+        vec3 surface=diffuseColor.rgb;
+        float isDeck=step(scanScale,.8);
+        if(isDeck>.5) {
+          // Break up the gunnery range markings with wet shale, eroded
+          // road shoulders and sunken paired conduits behind each seawall.
+          vec2 p=abs(vGP);
+          float apron=smoothstep(28.,38.,p.x);
+          float damage=max(rubble,1.-smoothstep(.22,.68,strata.g));
+          surface*=mix(vec3(.41,.56,.68),vec3(.38,.48,.56),apron);
+          surface=mix(surface,deposit*(.54+tone),.71*damage);
+          float rail=abs(p.y-40.+max(p.x-26.,0.)*.46);
+          float lip=abs(rail-.57);
+          float aa=clamp(fwidth(rail),.008,.18);
+          float recess=1.-smoothstep(.48,.48+aa,rail);
+          float edge=1.-smoothstep(.04,.04+aa,lip);
+          surface=mix(surface,vec3(.018,.026,.036)*(1.+tone),recess*.87);
+          surface+=vec3(.13,.13,.112)*edge;
+          float slots=1.-smoothstep(.39,.39+aa,abs(mod(vGP.x+2.,4.)-2.));
+          float glass=1.-smoothstep(.046,.046+aa,abs(rail-.27));
+          totalEmissiveRadiance+=vec3(3.,.68,.14)*slots*glass;
+        } else {
+          surface=mix(surface,deposit*(.7+tone),.25+.58*rubble);
+        }
+        surface=mix(surface,strataColors[2]*(.6+tone*.75),wet*.62);
+        surface*=mix(vec3(1.16,1.10,1.0),vec3(.51,.61,.74),sunBreak);
+        diffuseColor.rgb=max(surface*exposure,vec3(.002));
         vec2 slope = (bed.rb + grit.rb * rot * 0.82) * scanScale * (1.0 - distanceFade * 0.4);`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
-        roughnessFactor = clamp(roughnessFactor - 0.14 + tone * 0.62, 0.43, 1.0);`)
+        roughnessFactor = clamp(roughnessFactor - 0.12 + tone * 0.52 - wet*.48, 0.24, 1.0);`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
         normal = normalize(normal + (vEast * slope.x + cross(normal, vEast) * slope.y) * 1.28);`);
   };
-  m.customProgramCacheKey = () => 'groundRelief2';
+  m.customProgramCacheKey = () => 'groundStrata3';
 }
 
 export function rockGeometry(seed: number, flat: number): THREE.BufferGeometry {
@@ -405,6 +472,7 @@ export function buildTerrain(w: number, h: number, opts: TerrainOpts = {}): Terr
   const ground = new THREE.Mesh(gradedField(w, h, pad, seed, opts.grid === false), material);
   ground.receiveShadow = true;
   group.add(ground);
+  if(opts.grid===false)group.add(ejecta(opts.biome??'basin',w,h));
   if (works) group.add(landmarks(works === 'bastion' ? 'basin' : works, w, h));
   if (works) group.add(scree(w, h, seed, works));
   if (opts.props === false) return { group, ground };
