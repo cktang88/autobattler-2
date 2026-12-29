@@ -354,6 +354,29 @@ export function buildGun(kind:string, seed:number, far:boolean, chassis=''): THR
       }
       return gun;
     }
+    if(chassis==='titan'&&id==='annihilator'){
+      // The two emitters share one tapered focusing jacket. Keep both
+      // muzzle locators on the slide so the firing sequence still alternates.
+      tube('steel',.101,.366,0,0,.148,.124)
+      parent=recoil
+      tube('recess',.283,.962,0,0,.123,.085,24)
+      for(const [a,b,r] of [[.315,.368,.149],[.438,.651,.115],[.651,.682,.12],[.69,.895,.1],[.893,.95,.106]]){
+        tube('steel',a,b,0,0,r,r*.94,far?10:24)
+        tube('trim',a,a+.009,0,0,r*1.015)
+      }
+      for(const side of [-1,1]){
+        plate('armor',.24,.47,.031,side*.114,.175,.077,.69,-.19)
+        box('trim',.372,.827,.06,side*.093,.022,.019)
+        if(!far)for(let i=0;i<5;i++)box('recess',.278+i*.028,.29+i*.028,.059,side*.154,.059,.01)
+      }
+      tube('steel',.93,.994,0,0,.104,.095,20)
+      for(const z of [-.042,.042]){
+        muzzle(.985,1,0,z,.041,.032)
+        tube('light',.993,.996,0,z,.026)
+        markMuzzle(1,0,z)
+      }
+      return gun
+    }
     if(/plasma|annihilator|voidlance/.test(id)){
       // A visible reaction chamber runs through the cage. Magnetic vanes
       // converge on a separate ceramic throat, with two throats on the titan.

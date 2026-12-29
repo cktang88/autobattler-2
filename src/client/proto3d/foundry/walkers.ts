@@ -19,7 +19,8 @@ export const walkers:Record<string,Spider>={
   // Short, widely separated anchor legs brace the heavy jaw assembly.
   crab:{clearance:.225,stations:[
     [-.313,.337,-.576,.091,.191,.337,.105],
-    [ .002,.365,-.06,.126,.224,.359,.101],
+    [-.114,.372,-.193,.117,.218,.36,.083],
+    [ .084,.372,.133,.111,.228,.368,.085],
     [ .254,.371,.64,.108,.259,.377,.115],
   ]},
   // Wide recoil stance behind the breech, compact outriggers under the muzzle.

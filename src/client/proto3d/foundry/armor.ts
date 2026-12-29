@@ -220,14 +220,14 @@ export function armor(h: Tooling, id: string, far: boolean) {
       // Concave folding blade with a hardened wear shoe below its leading edge.
       const skin=(z:number,x:number):Point[]=>[
         [x+.02,-.098,z],[x-.012,-.011,z],[x+.007,.082,z],[x+.023,.082,z],[x+.003,-.011,z],[x+.038,-.098,z]]
-      shell('armor',[skin(0,.547).reverse(),skin(.405,.447).reverse()],s)
+      shell('armor',[skin(0,.488).reverse(),skin(.405,.408).reverse()],s)
       for(let j=0;j<6;j++){
-        const z=j*.067+.034, x=.547-z*.247
+        const z=j*.067+.034, x=.488-z*.198
         loft('steel',[[x+.014,-.099,-.084,.031,z],[x+.052,-.105,-.096,.031,z]],s)
       }
-      tube('steel',.36,-.008,.152,.025,.127,s)
+      tube('steel',.36,-.008,.152,.025,.104,s)
       if(!far)for(const z of [.067,.333]){
-        const x=.547-z*.247
+        const x=.488-z*.198
         loft('steel',[[x+.002,-.024,-.005,.011,z],[x+.019,-.067,.077,.011,z],[x+.029,.059,.077,.011,z]],s)
       }
     }

@@ -1,8 +1,20 @@
+import {CHASSIS_BY_ID} from '../../../shared/parts.ts'
+import type {Point,Surface} from './hulls.ts'
 import {trainSeats} from '../../../shared/mountgeo.ts'
 import type {Tooling} from './platforms.ts'
 
 export function train(h:Tooling,far:boolean) {
-  const {loft,block,disc,grille}=h
+  const {loft,block,grille}=h
+  const [width,length]=CHASSIS_BY_ID.get('centipede')!.art!
+  // In hull coordinates a circular hatch or turret ring has unequal radii.
+  function disc(tag:Surface,x:number,y:number,z:number,r:number,depth:number,count:number,side=1,axial=false) {
+    if(axial)return h.disc(tag,x,y,z,r,depth*width/length,count,side,true)
+    const ring=(height:number):Point[]=>Array.from({length:count},(_,i)=>{
+      const a=i*2*Math.PI/count
+      return [x+r*width/length*Math.sin(a),height,z+r*Math.cos(a)]
+    })
+    h.shell(tag,[ring(y),ring(y+depth)],side)
+  }
   const n=far?10:24
   // Raised six-wheel tractor, split armored windscreen and sloped bull nose.
   loft('steel',[[.29,-.062,.208,.314],[.4,-.07,.227,.363],[.493,.003,.113,.287]])

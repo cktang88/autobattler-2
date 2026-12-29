@@ -29,14 +29,14 @@ const frames:Record<string,[string,number,number]>={
   stratobomber:['bomber',.76,.6], strategic:['bomber',.86,.54], superfortress:['bomber',.93,.57],
   heavyheli:['bomber',1.02,.66], goliath:['heavy',1,0.495], leviathan:['fortress',1.02,0.556],
   carrier:['carrier',.9,.254], broodmother:['carrier',.97,.327], dreadnought:['fortress',.82,.467],
-  titan:['walker',1.18,.657], citadel:['fortress',1.12,0.32], arachne:['hover',.9,.584],
+  titan:['walker',1.18,.494], citadel:['fortress',1.12,0.32], arachne:['hover',.9,.584],
   lance:['siege',.76,.54], monolith:['fortress',1.16,.411]
 };
 
 // Length of the primary installation, relative to its family envelope.
 const gunLengths:Record<string, number>={
   scout:.81, carriage:.82, saucer:.77, carrier:.42, broodmother:.49, dreadnought:.585, lance:.845, monolith:.62,
-  warden:.85, longarm:.81, bastion:.757, colossus:.63, riot:.795, juggernaut:.734, goliath:.781, leviathan:.58, citadel:.395,
+  warden:.98, longarm:1.04, bastion:.757, colossus:.63, riot:.795, juggernaut:1.07, goliath:.781, leviathan:.58, citadel:.395,
   striker:.67, raider:.68, warlord:.875, arachnid:.83, crab:.82};
 
 function shot(m:ModuleDef):Turret['shot'] {
@@ -159,17 +159,17 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
     const rackScale=!rack?1:ch.id==='carrier'?.83:!main&&ch.id==='leviathan'?.78:1;
     const store=plane?flightStation(ch.id,i,arms.length):undefined;
     const battery=ch.id==='citadel'?(i<2?.196:.157):(i<2?.314:.189);
-    const scale=corner?W*battery:train?W*.59:Math.min(L*.84,W*beam)*rackScale*(store?store.scale:main?(frame==='scout'?.86:1):paired?.61:auxiliary===1?.63:.53);
+    const scale=ch.id==='titan'&&!main?W*.164:corner?W*battery:train?W*.59:Math.min(L*.84,W*beam)*rackScale*(store?store.scale:main?(frame==='scout'?.86:1):paired?.61:auxiliary===1?.63:.53);
     const tool=main&&profile==='manipulator';
     const breadth=scale*(tool?.68:shoulders&&ch.id==='warlord'?.56:shoulders?.69:paired?.551:rack?.824:giant?.831:.725);
     const splitBattery=!main&&paired&&ch.id==='citadel';
-    const spacing=shoulders?scale*(ch.id==='warlord'?.366:ch.id==='strider'?.494:.408):splitBattery?scale*.448:breadth*(rack?.292:.267);
+    const spacing=shoulders?scale*(ch.id==='warlord'?.41:ch.id==='strider'?.494:.408):splitBattery?scale*.448:breadth*(rack?.292:.267);
     const axis=ch.id==='centipede'&&mod.id==='mortar'?.401:profile==='torso'?.259:profile==='recon'?.254:rack?.314:artillery?.335:giant?.312:.276;
     const mouth=paired?spacing/scale:0;
     const gap=mouth+(breadth/scale)*(rack?.249:.201);
-    const primaryLength=ch.id==='crab'?.52:ch.id==='strider'&&rack?.39:ch.id==='siegeplat'&&long?.51:
+    const primaryLength=ch.id==='titan'&&mod.id==='annihilator'?.887:ch.id==='crab'?.393:ch.id==='strider'&&rack?.327:ch.id==='siegeplat'&&long?.51:
       (gunLengths[ch.id]??1)*(rack?.477*rackScale:long?.968:compact?.528:shoulders?.661:type==='tracer'?.643:.761);
-    const length=corner?scale*(rack?.87:long?1.72:1.33):train?W*(mod.id==='mortar'?.74:rack?.53:.69):tool?breadth:store?L*store.length:main?L*primaryLength:scale*(rack?.822:long?1.31:1.111);
+    const length=corner?scale*(rack?.87:long?1.72:ch.id==='colossus'?1.64:1.33):train?W*(mod.id==='mortar'?.74:rack?.53:.69):tool?breadth:store?L*store.length:main?L*primaryLength:scale*(rack?.822:long?1.31:1.111);
     t.r=scale*.3;
     if(ch.id==='broodmother' && main && mod.id==='stormtower' && arms.length===1){
       // The induction crown is flush with the hangar roof. The arc starts
