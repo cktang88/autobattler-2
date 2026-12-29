@@ -107,7 +107,7 @@ export function buildHull(kind:string, seed:number, far:boolean, system:string='
   const tracked=!flight&&variant in turretBeds
   const articulated=!flight&&(mech(tools,variant,far)||expedition(tools,variant,far))
   if(flight) airframe(variant,far,weapons,tools)
-  else if(tracked) armor(tools,variant,far,floor)
+  else if(tracked) armor(tools,variant,far,floor,weapons)
   else if(!articulated&&walker) buildWalkerHull(variant,drive==='spider',system,far,tools)
   else if(!articulated) platform(variant,drive,far,tools)
   if(!flight&&!system) {

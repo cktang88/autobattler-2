@@ -17,7 +17,7 @@ export const turretBeds:Record<string,[number,number]>={
 
 // Decks and track fairings use hull coordinates (+x forward). Each design has
 // its own section lines. Keep the common slew bearing clear above 0.25.
-export function armor(h: Tooling, id: string, far: boolean, floor=-.321) {
+export function armor(h: Tooling, id: string, far: boolean, floor=-.321, weapons=0) {
   const {loft, block, disc, grille, shell} = h
   const sides = [-1,1]
   const n = far ? 10 : 24
@@ -176,7 +176,31 @@ export function armor(h: Tooling, id: string, far: boolean, floor=-.321) {
         disc('armor',x,.449,.123,.032,.035,n,s)
       }
     }
-    for(const [x,y,z] of monarchSeats){
+    for(const [i,[x,y,z]] of monarchSeats.entries()){
+      if(i>=weapons && z===0){
+        if(x>0){
+          // Bow watch station with a recessed rangefinder slit. The bearing
+          // and its surrounding cap come off as one when this gun is fitted.
+          loft('steel',[[.147,.143,.318,.192],[.277,.129,.284,.157],[.453,.056,.152,.092],[.542,.003,.041,.07]])
+          loft('armor',[[.161,.248,.342,.175],[.238,.217,.335,.151],[.332,.166,.281,.129],[.49,.048,.127,.077],[.572,-.014,.026,.032]])
+          block('glass',.27,.278,0,.133,.039,.223,1,.31)
+          block('armor',.265,.316,0,.157,.024,.25,1,.3)
+          for(const s of sides){
+            loft('steel',[[.239,.245,.333,.012,.139],[.34,.181,.277,.012,.117],[.483,.072,.137,.009,.057]],s)
+            block('light',.338,.289,.071,.007,.012,.054,s)
+            if(!far)for(const z of [.027,.108])block('steel',.339,.279,z,.007,.04,.006,s)
+          }
+        }else{
+          // Stern coolant module closes the otherwise unused mounting well.
+          loft('armor',[[-.526,.066,.181,.121],[-.438,.062,.292,.18],[-.268,.129,.292,.191],[-.197,.133,.241,.153]])
+          for(const s of sides){
+            fan(-.355,.293,.089,.072,s)
+            tube('steel',-.499,.235,.109,.029,.066,s)
+            grille(-.229,.262,.108,.038,.081,s)
+          }
+        }
+        continue
+      }
       const r=z===0?.118:.157
       disc('steel',x,y-.151,z,r,.123,10)
       disc('armor',x,y-.057,z,r*1.08,.041,10)
@@ -208,7 +232,7 @@ export function armor(h: Tooling, id: string, far: boolean, floor=-.321) {
         loft('steel',[[x+.098,shoe,shoe+.033,.031,z],[x+.157,shoe-.013,shoe+.001,.029,z]],s)
       }
       tube('steel',.316,-.048,.219,.029,.144,s)
-      loft('steel',[[.294,-.139,.076,.062,.439],[.447,-.211,.126,.037,.463],[.531,-.24,.107,.023,.476]],s)
+      loft('steel',[[.294,-.139,.076,.062,.439],[.447,shoe*.81,.126,.037,.463],[.531,shoe,.107,.023,.476]],s)
       loft('armor',[[.313,-.102,.112,.052,.436],[.423,.035,.234,.043,.482],[.504,.128,.289,.037,.488],[.546,.144,.247,.035,.481]],s)
       loft('steel',[[.483,.166,.271,.031,.478],[.552,.194,.317,.029,.474],[.639,.129,.232,.021,.447],[.697,-.04,-.013,.006,.402]],s)
       for(const [x,y] of [[.363,.044],[.499,.214]]){

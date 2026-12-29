@@ -5,10 +5,10 @@ import type { Point } from './hulls.ts'
 // X is the fore/aft direction. Mirror a local truss out toward each corner.
 export function stabilize(h:Tooling,s:number,end:number,long:boolean,far:boolean,floor:number){
   const {disc,block,shell}=h
-  const x=long?.419:.31, dx=long?.283:.222
-  const z=long?.351:.382, dz=long?.204:.279
+  const x=long?.406:.314, dx=long?.224:.219
+  const z=long?.341:.333, dz=long?.169:.16
   function section(u:number,y:number,r:number,w:number,d=0):Point[] {
-    const row=(v:number,b:number):Point=>[end*(x+dx*u-(v+d)*dz*2.5),y+b,z+dz*u+(v+d)*dx*2.5]
+    const row=(v:number,b:number):Point=>[end*(x+dx*u-(v+d)*dz*1.94),y+b,z+dz*u+(v+d)*dx*1.94]
     const points=[row(-w,-r),row(-w,r),row(w,r),row(w,-r)]
     return end>0?points:points.reverse()
   }
