@@ -1338,7 +1338,9 @@ export class FieldView3D implements BattleView {
       if (!st.muzzle) continue;
       const ca = Math.cos(e.angle), sa = Math.sin(e.angle);
       const x = m?.x ?? e.x, y = m?.y ?? GUN_H, z = m?.z ?? e.y;
-      this.fx.muzzleFx(x, y, z, ca, sa, st.s * st.flash, st.muzzle, spin, rig?.muzzleDir(e.mount, _v3b, barrel) ?? undefined, st.def?.id === 'siege240' ? (roundDiameter(rig,e.mount) || st.rw) * 7 : 0);
+      const bore = roundDiameter(rig,e.mount);
+      this.fx.muzzleFx(x, y, z, ca, sa, st.s * st.flash, st.muzzle, spin,
+        rig?.muzzleDir(e.mount, _v3b, barrel) ?? undefined, st.def?.id === 'siege240' ? (bore || st.rw) * 7 : 0, bore);
       // Blast washes across the ground even from an elevated barbette.
       // Attenuate with height so airborne cannons cannot kick up a full wake.
       const reach = st.s * st.plume;
@@ -1626,7 +1628,7 @@ export class FieldView3D implements BattleView {
       if (glow > 0) this.fx.heatGlow(m.x, m.y, m.z, st.s, glow);
       if (vent) {
         const dir = rig.muzzleDir(i, _v3b, barrel);
-        if (dir) this.fx.ventBore(m.x, m.y, m.z, dir, heat, st.rw);
+        if (dir) this.fx.ventBore(m.x, m.y, m.z, dir, heat, roundDiameter(rig,i) || st.rw);
       }
     }
   }
@@ -2248,7 +2250,7 @@ export class FieldView3D implements BattleView {
             motor.lit = true;
           }
           trailAlong(back, missile ? big ? 'bigMissile' : 'missile' : inc ? 'incend' : 'rocket',
-            (.44 + warheadOf(st.def) * .68) * (1 + .18 * boost), big ? .13 : .093);
+            Math.min(.44 + warheadOf(st.def) * .68, D * (big ? 13 : 15)) * (1 + .18 * boost), big ? .13 : .079);
           break;
         }
         case 'flame': // two puffs a frame: a dense, rolling jet

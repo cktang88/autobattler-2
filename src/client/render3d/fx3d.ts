@@ -49,6 +49,9 @@ export const RAMPS = {
   screen: [0.34, 0.33, 0.31, 0.3, 0.34, 0.33, 0.32, 0.2, 0.34, 0.34, 0.33, 0],
   /** rocket / missile exhaust: a thin light-grey streak that fades fast */
   vapor: [.68,.71,.73,.29,.58,.60,.61,.105,.45,.45,.44,0],
+  // The motor stream is hot and nearly transparent at the nozzle.
+  // Most of its opacity develops downstream as it mixes with cold air.
+  motorVapor: [0.56, 0.55, 0.49, 0.078, 0.47, 0.49, 0.51, 0.24, 0.43, 0.45, 0.5, 0],
   exhaustSmoke: [0.72, 0.77, 0.82, 0.66, 0.58, 0.6, 0.62, 0.37, 0.45, 0.45, 0.44, 0],
   /** flipbook fireball tint: the atlas carries the temperature, this sets the hue and brightness */
   fireball: [3.85, 1.57, 0.32, 1, 2.9, 0.83, 0.105, 1, 1.4, 0.29, 0.02, 0],
@@ -1863,11 +1866,13 @@ export class Fx3D {
         // crosswind together so contrails unravel continuously behind each round.
         const phase = x * 2.24 + y * 3.46 + z * 1.81 - this.time * 3.9;
         const swirl = Math.sin(phase), cross = Math.cos(phase);
-        const radius = Math.max((guided ? 1.65 : 2.3) * spacing, size * (heavy ? 0.51 : guided ? 0.19 : 0.38));
+        // A dropped frame widens sampling intervals. Do not let one
+        // missed sample inflate a rocket plume to the width of its wing.
+        const radius = Math.min(size*.35,Math.max(1.74*spacing, size * (heavy ? .26 : guided ? .087 : .172)));
         const life = (heavy ? 1.75 : guided ? 0.81 : 1.04) * (1 + swirl * 0.19);
         this.alpha.emit(x, y, z, this.windX * 0.62 + cross * radius * 0.52, 0.07 + swirl * radius * 0.3,
-          this.windZ * 0.62 - swirl * radius * 0.49, life, radius * 0.82, radius * (1.55 + 0.2 * cross),
-          cross * 0.66, 0.58, 0.086, pf, hot ? RAMPS.smoke : RAMPS.exhaustSmoke);
+          this.windZ * 0.62 - swirl * radius * 0.49, life, radius * .89, radius * (1.97 + 0.41 * cross),
+          cross * 0.66, 0.58, 0.086, pf, hot ? RAMPS.smoke : RAMPS.motorVapor);
         // Unburnt gas cools in the slipstream. The nozzle carries the only
         // luminous core, so old samples don't bloom through a passing wing.
         if (!guided && !heavy && (hot || Math.random() < 0.57)) {
@@ -2048,13 +2053,14 @@ export class Fx3D {
 
   /** Muzzle signature per weapon family at a barrel tip (dx, dz = firing direction on the ground, s = weapon size
    *  ~0.25 (light gun) .. 1.3 (titan gun)). k: spin-up fraction for rotary guns. */
-  muzzleFx(x: number, y: number, z: number, dx: number, dz: number, s: number, kind: MuzzleKind, k = 1, direction?: THREE.Vector3, flashLead = 0): void {
+  muzzleFx(x: number, y: number, z: number, dx: number, dz: number, s: number, kind: MuzzleKind, k = 1, direction?: THREE.Vector3, flashLead = 0, diameter = 0): void {
     // Booster ignition happens at the departing motor, never in the pod.
     if (kind === 'rocket' || kind === 'missile') return;
     const cool = kind === 'gauss' || kind === 'sniper';
     // Closely paired autocannons light the same patch of armour. A hot,
     // short pulse keeps the flash local to each tube during a burst.
-    const gain = this.hdr * k * (kind === 'ac' ? .52 : 1);
+    const scatter=kind==='blast' || kind==='darts';
+    const gain = this.hdr * k * (scatter ? .215 : kind === 'gun' ? .46 : kind === 'ac' ? .52 : 1);
     this.spill(x, y, z, 0.85 + s * 2.4, 0.14 + s * 0.08, cool ? RAMPS.ionSpill : RAMPS.blastSpill, gain * 0.48);
     // Match the posed barrel, including the pitch of artillery and banked
     // aircraft. Culled shooters fall back to the simulation's horizontal ray.
@@ -2062,6 +2068,7 @@ export class Fx3D {
     const nx = direction?.x ?? dx / l, ny = direction?.y ?? 0, nz = direction?.z ?? dz / l;
     // A large bore vents enough powder for the luminous centre to sit
     // out in the jet. A point light inside the brake clips its entire face.
+    if (scatter) flashLead = (diameter || .04) * 2.8;
     this.lights.pulse(this.eye, x + nx*flashLead, y + ny*flashLead, z + nz*flashLead,
       1.1 + s * 3.8, (0.085 + s * 0.055) / (1 + flashLead * .5), cool ? 0x80dfff : 0xffaf61, gain / (1 + flashLead));
     const flat = Math.hypot(nx, nz);
@@ -2078,15 +2085,27 @@ export class Fx3D {
         }
         break;
       }
-      case 'blast': case 'darts': { // shotgun / flechette: a wide fan of flame and a smoke cone
-        const col = kind === 'darts' ? RAMPS.needle : RAMPS.flash;
-        this.add.emit(x, y, z, 0, 0, 0, 0.08, s * 1.5, s * 0.8, 0, 0, 0, 0, col, h);
-        for (let i = -2; i <= 2; i++) {
-          const a = i * 0.22, cx = nx * Math.cos(a) - nz * Math.sin(a), cz = nz * Math.cos(a) + nx * Math.sin(a);
-          this.add.emit(x + cx * s * 0.4, y + ny * s * 0.4, z + cz * s * 0.4, cx * 6, ny * 6, cz * 6, 0.06, s * 0.55, s * 0.2, 0, 3, 0, 3, col, h);
+      case 'blast': case 'darts': {
+        // One short, expanding gas fan per barrel. A flechette pair
+        // should retain two dark crowns through the discharge.
+        const darts=kind==='darts', d=diameter || .028+s*.023;
+        const reach=Math.min(.47, d*(darts?7.2:8.3))*(.91+.21*s);
+        const color=darts ? RAMPS.needle : RAMPS.ignition;
+        this.tongue(x,y,z,nx,ny,nz,reach,4.9,.039,color,h*.62);
+        for (const side of [-1,1]){
+          const a=side*(darts?.216:.308), c=Math.cos(a), t=Math.sin(a);
+          this.tongue(x,y,z,nx*c+px*t,ny*c,nz*c+pz*t,
+            reach*R(.5,.82),4.1,.032,color,h*.53);
         }
-        const n = this.lodN(3);
-        for (let i = 0; i < n; i++) this.puff(x + nx * 0.15, y, z + nz * 0.15, nx * R(1.5, 3) + px * R(-1, 1), R(0.1, 0.5), nz * R(1.5, 3) + pz * R(-1, 1), R(0.5, 0.9), s * 0.35, s * 1.3, R(-1, 1), 3, 0, 1 + (i & 1), RAMPS.smokeLight);
+        const length=2.2*d;
+        this.add.emit(x+nx*length,y+ny*length,z+nz*length,nx*1.7,ny*1.7,nz*1.7,
+          .044,d*3.28,d*.84,0,0,0,10,color,h*.47);
+        const count=this.lodN(3);
+        for(let i=0;i<count;i++){
+          const cross=R(-.52,.52), speed=R(.9,2.6);
+          this.puff(x+nx*length,y+ny*length,z+nz*length,nx*speed+px*cross,
+            ny*speed+R(.12,.41),nz*speed+pz*cross,R(.27,.58),d*1.4,d*6,R(-1,1),2,.34,1+(i&1),RAMPS.smokeLight);
+        }
         break;
       }
       case 'cannon': case 'ordnance': case 'he': {
@@ -2169,6 +2188,12 @@ export class Fx3D {
       }
       case 'ac': {
         this.gunFlash(x, y, z, nx, nz, 0.097 + s * 0.62, 2, true, h * .63, 1.05, .044, RAMPS.ignition, ny);
+        break;
+      }
+      case 'gun': {
+        if (!diameter) { this.muzzle(x, y, z, dx, dz, s, direction); break; }
+        const width=Math.min(.068+s*.46, .04+diameter*4.5);
+        this.gunFlash(x,y,z,nx,nz,width,3,false,h*.64,1.17,.039,RAMPS.ignition,ny);
         break;
       }
       default: this.muzzle(x, y, z, dx, dz, s, direction); break;
