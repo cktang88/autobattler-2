@@ -141,3 +141,40 @@ test('simultaneous shots leave the correct independent bore on a moving rig',()=
   }
   layer.dispose();
 });
+
+test('mixed Leviathan guns keep their own elevations when only one fires',()=>{
+  setFoundryEnabled(true);
+  const layer=new UnitLayer();
+  try {
+    for (const mounts of [
+      ['clusterhow','missilebattery'], ['missilebattery','siege240'],
+      ['siege240','clusterhow'], // arc and direct fire both use the shell visual
+    ]) {
+      const r=layer.acquire({id:mounts.join('-'),name:'train',chassis:'leviathan',mobility:'megatracks',mounts},0);
+      r.update(0);
+      const guns=r.turrets.map(g=>g!);
+      assert.equal(guns.filter(g=>g.host!==undefined).length,1);
+      const points=guns.map(g=>new THREE.Vector3(18,g.host===undefined?.7:5,g.host===undefined?-3:2));
+      for (const i of [0,1]) {
+        const idle=guns[1-i];
+        guns[i].pitch.rotation.z=.75;
+        idle.pitch.rotation.z=.11;
+        r.lay(i,points[i],0,mounts[i]==='clusterhow');
+        r.update(0);
+        assert.equal(idle.pitch.rotation.z,.11,mounts[i]+' changed the other elevation');
+      }
+      // Opposing requests on the same tick still have separate bores.
+      for (const i of [1,0]) r.lay(i,points[i]);
+      r.update(0);
+      for (const i of [0,1]) {
+        const tip=r.muzzleWorld(i,new THREE.Vector3())!;
+        const bore=r.muzzleDir(i,new THREE.Vector3())!;
+        assert.ok(bore.angleTo(points[i].clone().sub(tip))<.001,mounts[i]+' missed its own target');
+        assert.equal(r.blocked(i),false,mounts[i]+' intersects the other installation');
+      }
+      layer.release(r);
+    }
+  } finally {
+    layer.dispose();
+  }
+});

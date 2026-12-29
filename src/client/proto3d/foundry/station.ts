@@ -1,3 +1,4 @@
+import { leviathanMount } from './leviathanMount.ts'
 import { siegeMount } from './siege-mount.ts';
 import { assaultMount } from './assault-mount.ts';
 import { monarchMount } from './monarch-mount.ts';
@@ -32,6 +33,7 @@ export function axleLead(id:string) {
 // counterbalances the barrel and encloses the feed drive or capacitor bank.
 export function station(system:string, width:number, paired:boolean, far:boolean, auxiliary=0,
     kind='',category='',axis=.287,giant=false,armSpan=0,pairedRoof=false,chassis='') {
+  if(chassis==='leviathan' && system!=='yoke')return leviathanMount(far,paired,axis,kind==='missilebattery');
   if(chassis==='siegeplat' && system!=='yoke' && !paired)return siegeMount(far,width*.5,axis);
   if(chassis==='juggernaut' && system!=='yoke' && !paired)return assaultMount(far,width,axis,kind);
   if(chassis==='colossus' && system!=='yoke' && !paired)return monarchMount(far,width,axis,kind);

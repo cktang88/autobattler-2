@@ -104,7 +104,10 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
   if(drive==='spider'&&arms.length===1&&primary&&((ch.id==='scorpion'&&primary.id==='railgun')||(ch.id==='longarm'&&primary.id==='howitzer')))
     return artilleryWalker(design,team,far,L,W,S,mods,primary,shot(primary),shadow);
   const system=primary?.id??'';
-  const twin=!!primary&&arms[1]?.id===system;
+  // Leviathan's two L stations flank one turntable. The independent
+  // second trunnion can carry a different system with the same envelope.
+  const sharedBattery=ch.id==='leviathan' && primary?.mount==='L' && arms[1]?.mount==='L'
+  const twin=sharedBattery||!!primary&&arms[1]?.id===system;
   const auxiliary=Math.max(0,arms.length-(twin?2:1));
   const outriggers=outboardStations(ch.id,arms,drive)
   const raised=auxiliary-outriggers.slice(twin?2:1).filter(Boolean).length
@@ -242,7 +245,7 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
     const aircraftPod=store&&type==='rocket'
     const breadth=scale*(aircraftPod?(mod.id==='aamissile'?1.09:.867):wingPod?.756:lowScope?.645:siegePair?.42:shoulderCannon?.396:tool?.68:shoulders&&ch.id==='warlord'?.56:shoulders?.69:paired?.551:rack?.824:giant?.831:.725);
     const splitBattery=!main&&paired&&ch.id==='citadel';
-    const spacing=strider?W*.352:siegePair?W*.151:shoulderCannon?W*.212:shoulders?scale*(ch.id==='warlord'?.41:.408):splitBattery?scale*.448:breadth*(rack?.292:.267);
+    const spacing=sharedBattery&&main?W*.137:strider?W*.352:siegePair?W*.151:shoulderCannon?W*.212:shoulders?scale*(ch.id==='warlord'?.41:.408):splitBattery?scale*.448:breadth*(rack?.292:.267);
     const axis=shoulderCannon?.221:ch.id==='carriage'?.39:ch.id==='centipede'&&mod.id==='mortar'?.401:profile==='torso'?.259:profile==='recon'?.254:rack?.314:artillery?.335:giant?.312:.276;
     const mouth=paired||strider?spacing/scale:0;
     const gap=mouth+(breadth/scale)*(rack?.249:.201);
@@ -404,7 +407,12 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
           yaw.position.y+=(.09+raisedRace(bearing,.118,.285,far))*scale;
         }
         if(main && ch.id==='leviathan'){
-          yaw.position.y+=(.09+raisedRace(bearing,.203,.304,far))*scale;
+          // Depress over the two magazine shoulders while withdrawing.
+          // The sleeve nests inside the transfer well when firing forward.
+          const stroke=H*.246;
+          raisedRace(bearing,.203+stroke/scale,.304,far);
+          yaw.position.y+=.293*scale;
+          t.lift={rest:yaw.position.y,stroke,start:-.42,end:-.81};
         }
         if(main && (ch.id==='bastion'||ch.id==='goliath'||offsetBreacher)){
           // Begin the Crab's lift before crossing the inboard filter pack.

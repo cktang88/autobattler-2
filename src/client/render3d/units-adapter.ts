@@ -660,10 +660,15 @@ export class Rig {
       if (sister.host===undefined || sister.pitch.position.lengthSq()!==0 || sister.coupled) continue;
       const main=this.all[sister.host];
       const a=this.lays.get(main.yaw), b=this.lays.get(sister.yaw);
-      if (!a && b) this.lays.set(main.yaw,{...b,mount:-1,tube:0,gun:main});
+      // A mixed saddle shares traverse only. Let its idle weapon keep
+      // tracking in elevation, even on the exact tick its partner fires.
+      // An arc order lays the common yaw without changing the host pitch.
+      const ids=this.tpl.design.mounts;
+      const mixed=ids[this.turrets.indexOf(main)]!==ids[this.turrets.indexOf(sister)];
+      if (!a && b) this.lays.set(main.yaw,{...b,mount:-1,tube:0,gun:main,arc:mixed||b.arc});
       if (a && !b) {
         sister.yaw.rotation.y=0;
-        sister.pitch.rotation.z=main.pitch.rotation.z;
+        if (!mixed) sister.pitch.rotation.z=main.pitch.rotation.z;
       }
     }
     this.root.updateMatrix();

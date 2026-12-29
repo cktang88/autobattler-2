@@ -17,7 +17,9 @@ export const trucks:Record<string,Bogie[]>={
   // Each of Warhulk’s six independent runs needs a load roller between
   // the end sprockets. The shorter old trucks were riding on empty belt.
   goliath:[[-.566,-.218,.437,.119,.193],[-.178,.17,.462,.122,.191],[.21,.558,.38,.108,.168]],
-  leviathan:[[-.557,-.103,.363,.111,.191],[.076,.477,.377,.118,.211]],
+  // The outboard rear pair carries the two side magazines. Keep the
+  // forward pair inside the taper of the turntable duckbill.
+  leviathan:[[-.557,-.119,.423,.111,.191],[.079,.477,.346,.118,.211]],
   // Extend inboard to leave a ground-bearing road wheel between the
   // two end sprockets. Both drives stay under the existing arch.
   citadel:[[-.518,-.101,.451,.144,.257],[.087,.504,.451,.144,.257]],

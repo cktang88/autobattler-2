@@ -1,3 +1,4 @@
+import {leviathan} from './leviathan.ts'
 import { trackedBeds } from '../../../shared/mountgeo.ts'
 import { aerial, director, hatch, raceDoors, transom } from './deckworks.ts'
 import { juggernaut } from './juggernaut.ts'
@@ -184,10 +185,6 @@ export function armor(h: Tooling, id: string, far: boolean, floor=-.321, weapons
       break
     case 'riot':
       laminate([.149,.011,.236,.184,.177],[.269,.009,.254,.138,.132],[.388,.008,.252,.081,.078])
-      break
-    case 'leviathan':
-      laminate([.414,.023,.174,.213,.207],[.526,.014,.13,.209,.204],[.622,.011,.094,.204,.196])
-      laminate([.34,.344,.49,.326,.303],[.405,.325,.483,.215,.207],[.502,.287,.409,.171,.147])
       break
     case 'citadel':
       laminate([.433,.302,.466,.185,.191],[.488,.312,.49,.101,.102],[.537,.347,.473,.024,.016])
@@ -510,100 +507,7 @@ export function armor(h: Tooling, id: string, far: boolean, floor=-.321, weapons
     warhulk(h,far)
     if(sideFeed)return warhulkFeed(h,far)
   } else if(id==='leviathan'){
-    // Reverse-raked bow with the firing deck thrust well beyond the idler.
-    glacis([[-.526,.028,.212,.276],[-.39,.009,.258,.352],[.185,.011,.246,.41],[.333,.021,.208,.326],[.584,.046,.14,.049]])
-    loft('steel',[[.289,-.053,.157,.298],[.445,-.072,.113,.193],[.54,-.098,.051,.112],[.617,-.107,-.061,.032]])
-    loft('armor',[[.289,.011,.227,.342],[.441,.005,.208,.29],[.573,.026,.205,.144],[.746,.174,.201,.011]],1,.34)
-    bridge(-.29,.239,.136,.233,3,.108)
-    disc('steel',-.299,.625,0,.044,.057,n)
-    disc('armor',-.299,.679,0,.037,.024,n)
-    aerial(h,-.299,.694,.88,far)
-    if(!far){
-      transom(h,-.523,.139)
-      hatch(h,.448,.24,0)
-    }
-    for(const s of sides){
-      // Two independently armored levels of axial stores between the side galleries.
-      loft('armor',[[-.54,.033,.173,.071,.326],[-.437,.012,.29,.109,.355],[-.314,.031,.212,.097,.366],[.236,.009,.199,.113,.39],[.433,.016,.171,.089,.387],[.55,-.051,.081,.04,.289]],s)
-      // An open waist between two armored magazines leaves the feed
-      // conduits visible. The upper fairings follow the gallery stairs,
-      // tapering back into the hull where the clip hoists pass below.
-      loft('steel',[[-.395,.087,.314,.039,.37],[-.282,.069,.34,.081,.415],
-        [-.165,.082,.306,.039,.398],[.091,.073,.278,.024,.408],[.251,.061,.342,.082,.407]],s)
-      for(const [a,b,z] of [[-.41,-.092,.443],[.061,.304,.439]]){
-        const c=(a+b)*.5
-        loft('recess',[[a,.091,.298,.043,.381],[c,.059,.34,.101,z],[b,.118,.265,.047,.409]],s)
-        for(const y of [.142,.254,.358]){
-          loft('armor',[[a,y-.039,y-.016,.042,.39],[a+.064,y-.047,y+.004,.09,z],
-            [c,y-.04,y+.012,.122,z],[b-.048,y-.039,y,.086,z-.011],[b,y-.051,y-.023,.043,.41]],s,.17)
-        }
-        // A pair of integral vertical armored doors protect the feed
-        // motors. Their narrow joint falls on the projecting knuckle.
-        for(const d of [-1,1]){
-          const body=(t:number):Frame=>[c+d*t,.106,.332,.014,z+.119-t*.31]
-          loft('steel',[body(.004),body(.072)].sort((u,v)=>u[0]-v[0]),s)
-          if(!far)for(const y of [.181,.296]){
-            block('armor',c+d*.033,y-.018,z+.118,.046,.043,.013,s,.19)
-            disc('steel',c+d*.038,y+.02,z+.119,.007,.008,8,s)
-          }
-        }
-        grille(c,.371,z,.078,.101,s)
-        if(!far)for(const d of [-1,1]){
-          const x=c+d*.051
-          disc('steel',x,.356,z+.044,.011,.018,10,s)
-          disc('trim',x,.374,z+.044,.005,.004,6,s)
-          block('steel',x,.358,z,.012,.011,.102,s,.2)
-        }
-      }
-      for(const y of [.169,.257]){
-        disc('steel',-.197,y,.453,.029,.37,far?7:14,s,true)
-        if(!far)for(const x of [-.151,-.098,.016,.081]){
-          disc('steel',x,y,.453,.037,.022,12,s,true)
-          disc('brass',x+.013,y,.453,.038,.004,12,s,true)
-        }
-      }
-      loft('armor',[[.24,.012,.358,.081,.416],[.324,.008,.347,.107,.414],[.405,-.029,.217,.094,.405],[.526,-.048,.168,.063,.339],[.6,.066,.192,.022,.125]],s)
-      loft('team',[[.248,.218,.24,.006,.498],[.323,.213,.236,.006,.521],[.396,.101,.122,.005,.503]],s)
-      loft('steel',[[.357,.202,.226,.009,.227],[.47,.197,.222,.009,.19],[.665,.193,.212,.006,.049]],s)
-      for(const x of [-.47,-.389])fan(x,.259,.127,.064,s)
-      grille(.298,.351,.41,.066,.1,s)
-      lamp(.542,.099,.28,s)
-      if(!far){
-        // The prow side is a stepped rangefinder housing. A folded
-        // eyebrow shades the windows and a conduit returns to the bridge.
-        loft('steel',[[.287,.095,.208,.016,.516],[.334,.074,.191,.021,.52],
-          [.397,.041,.15,.019,.508],[.43,.039,.113,.021,.484]],s,.15)
-        for(let j=0;j<4;j++){
-          const x=.315+j*.023,y=.155-j*.014,z=.541-j*.0044
-          block('recess',x,y-.037,z,.021,.058,.009,s,.12)
-          block('glass',x,y-.026,z+.005,.015,.039,.005,s)
-          block('trim',x,y+.016,z+.005,.02,.005,.013,s)
-        }
-        // The hydraulic feed doors slide in rails under the shoulder.
-        // Flush handles span the middle of each door, clear of its seals.
-        for(const [x,z] of [[-.251,.566],[.1825,.562]]){
-          for(const y of [.127,.331]){
-            disc('steel',x-.081,y,z-.007,.009,.162,10,s,true)
-            for(const d of [-1,1])block('trim',x+d*.067,y-.009,z-.006,.008,.019,.023,s,.24)
-          }
-          for(const d of [-1,1]){
-            const at=x+d*.022
-            block('recess',at,.221,z-.002,.028,.06,.008,s,.16)
-            for(const y of [.229,.266])block('steel',at,y,z+.003,.009,.007,.021,s)
-            disc('trim',at,.232,z+.012,.004,.038,8,s)
-          }
-        }
-      }
-      mast(-.328,.459,.159,s)
-      guards(s,-.512,-.335,.47,.139,2)
-      if(!far){
-        for(let i=0;i<6;i++){
-          const x=.442+i*.037,z=.21-i*.028
-          block('steel',x,.196,z,.006,.046,.009,s)
-        }
-        loft('trim',[[.44,.239,.244,.003,.21],[.628,.239,.244,.003,.069]],s,0)
-      }
-    }
+    leviathan(h,far)
   } else if(id==='citadel'){
     return redoubt(h,far,weapons)
   }

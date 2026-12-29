@@ -888,9 +888,11 @@ export function runningGear(drive: string, seed: number, far: boolean, variant =
             seat+s*offset*rad,r*rad,w*rad,r*rad).rotation.x=s*Math.PI/2
         }
         plug(cyl,'recess',0,0,0,.922,.085)
-        plug(flange,bearing?'steel':'armor',0,0,0,1,1)
-        plug(bell,powered?'steel':'armor',0,0,0,powered?1.18:.82,powered?.98:.74)
-        plug(cap,'steel',0,0,powered?.243:.182,powered?.31:.211,.063)
+        // On the siege train only the removable hubcap is painted.
+        const forged=variant==='leviathan'
+        plug(flange,bearing||forged?'steel':'armor',0,0,0,1,1)
+        plug(bell,powered||forged?'steel':'armor',0,0,0,powered?1.18:.82,powered?.98:.74)
+        plug(cap,forged?'armor':'steel',0,0,powered?.243:.182,powered?.31:.211,.063)
         plug(nut,'recess',0,0,powered?.277:.218,powered?.145:.116,.039)
         // Roller covers are deliberately quieter than the inspection
         // sockets around the final drive. Keep a dark annulus on all three.

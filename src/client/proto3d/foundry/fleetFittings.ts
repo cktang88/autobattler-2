@@ -232,43 +232,6 @@ export function fleetFittings(h:Tooling,id:string,far:boolean){
           port(-.367,.193,.474,.02)
         }
         break
-      case 'leviathan':
-        // The raised engine-room intake sits abaft the main bearing,
-        // inside the side gun envelope. Offset radar on the bridge wing.
-        cover([-167,213,269,131,61],[-135,218,304,152,83],[-76,224,298,148,76],[-18,213,253,139,54])
-        grille(-.111,.302,.152,.061,.106,side)
-        if(!far){
-          loft('steel',[[-.396,.33,.378,.017,.203],[-.263,.33,.361,.018,.213],[-.175,.231,.298,.016,.197]],side)
-          for(const [x,y,z] of [[-.214,.346,.204],[-.236,.454,.151],[-.251,.562,.103]]){
-            loft('steel',[[x-.08,y-.011,y+.008,.011,z],[x+.043,y-.01,y+.008,.017,z]],side)
-            for(const u of [-.077,-.014,.039])block('trim',x+u,y,z,.004,.037,.004,side)
-            disc('steel',x-.08,y+.035,z,.004,.12,8,side,true)
-          }
-          if(side===1){
-            disc('steel',-.362,.423,.13,.021,.182,10,side)
-            disc('armor',-.362,.599,.13,.032,.027,14,side)
-            disc('trim',-.362,.622,.13,.005,.089,8,side)
-          }
-          // Dropped service chases carry sensor lines down the bridge.
-          for(const [x,y,z] of [[-.167,.289,.11],[-.185,.395,.087],[-.209,.506,.062]]){
-            block('steel',x,y,z,.029,.033,.073,side,.23)
-            block('glass',x+.015,y+.009,z,.006,.018,.057,side)
-            block('light',x+.019,y+.014,z,.004,.005,.027,side)
-          }
-        }
-        // Split breakwater. The snub lower jaws leave the leading edge
-        // of the upper bow exposed between two separate impact shoes.
-        cover([184,141,223,473,24],[276,88,303,496,49],[388,29,212,478,58],[521,-7,147,436,49],[616,-24,39,401,21])
-        cover([-584,41,141,396,24],[-487,54,228,423,57],[-391,78,275,455,66],[-301,123,217,482,39])
-        if(!far){
-          port(-.582,.089,.396,.031)
-          conduit(9,[256,232,503],[303,243,541],[398,172,541],[484,109,469])
-          pin(-.397,.272,.448,.028)
-          loft('steel',[[.491,.019,.119,.017,.48],[.57,-.009,.083,.023,.45],[.619,-.022,.038,.012,.422]],side)
-          disc('steel',.549,.031,.419,.022,.07,16,side,true)
-          disc('glass',.616,.031,.419,.016,.006,16,side,true)
-        }
-        break
       case 'citadel':
         if(!far){
           // Field-replaceable bogie pads, stepped bullnose and hydraulic couplers.
