@@ -3,6 +3,7 @@ import { fitToolStroke } from './toolReach.ts';
 import { Booster } from './booster.ts';
 import { ordnanceScale } from './ordnance.ts';
 import { BattleQueue } from './battleQueue.ts'
+import { ToolContacts } from './toolContact.ts';
 // FieldView3D: three.js battlefield renderer implementing BattleView (see render/view.ts).
 // Perspective camera (narrow FOV) looking down at ~60 degrees from the viewer's side of the board, so nearer units read
 // bigger and you look out across the field at the enemy. Camera/CameraControls (render/camera.ts) keep the pan/zoom
@@ -576,6 +577,7 @@ export class FieldView3D implements BattleView {
   private altHeld = false;
   private hitBudget = 0;
   private afterPose: (()=>void)[] = [];
+  private contacts = new ToolContacts();
   private withheld?: Set<number>;
   private muzzleQueue: { event: Extract<BattleEvent, { t: 'fire' }>; barrel: number; spin: number }[] = [];
   // A piercing shot reports one hit per hull before reporting the full path.
@@ -1131,6 +1133,7 @@ export class FieldView3D implements BattleView {
     this.fallers = [];
     this.shotBarrels.clear(); this.lastBarrel.clear(); this.shotN.clear();
     this.afterPose.length=this.muzzleQueue.length=0;
+    this.contacts.clear();
     this.ruts.clear();
     this.selectionMarks.visible = true;
     this.fx.clear();
@@ -1233,6 +1236,7 @@ export class FieldView3D implements BattleView {
     if (newTick) {
       const n = battle.tick - this.lastTick;
       jump = this.lastTick >= 0 && n > 40;
+      if (jump) this.contacts.clear();
       // ticks per second as observed by this view (speed x frame pacing), measured over >= 0.2 s windows; the time since
       // the previous snapshot includes this frame; long gaps (pause, background tab) say nothing about the rate
       const span = this.sinceTick + dt;
@@ -1329,6 +1333,7 @@ export class FieldView3D implements BattleView {
       const v = this.bu.get(u.id)!;
       this.poseUnit(u, v, dt, byId);
     }
+    this.contacts.flush(dt);
     for(const emit of this.afterPose) emit();
     this.afterPose.length=0;
     for (const {event:e, barrel, spin} of this.muzzleQueue) {
@@ -2989,7 +2994,7 @@ export class FieldView3D implements BattleView {
             // Get the contact after this frame's lunge. A saw bites at its
             // rim, even if the target's simulation centre is metres away.
             // Collateral hits stay on their own victims.
-            this.afterPose.push(() => {
+            const emit = () => {
               const tip = paired && this.posedRig(tool.unit)?.muzzleWorld(tool.mount,_v3);
               const px = tip ? tip.x : x, py = tip ? tip.y : yh, pz = tip ? tip.z : z;
               const angle = paired ? tool.angle : Math.atan2(tdz,tdx);
@@ -3002,7 +3007,10 @@ export class FieldView3D implements BattleView {
                 fx.grind(px,py,pz,s,tangent);
                 if (vis === 'claw') fx.jamHit(px,py,pz,s*.6);
               }
-            });
+            };
+            const wrist = paired && this.bu.get(tool.unit)?.rig.turrets?.[tool.mount];
+            if (wrist && wrist.thrust) this.contacts.push(wrist,emit);
+            else this.afterPose.push(emit);
             break;
           }
           default: fx.impact(e.x, yh, e.y, 0.1 + s * 0.35, true, tdx, tdz); break;

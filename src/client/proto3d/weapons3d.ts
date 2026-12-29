@@ -334,9 +334,13 @@ export function recoilKick(t: Turret, k = 1, rate = 9, barrel = 0): void {
 // elapsed time so a dropped frame cannot leave a slide stranded or overshoot.
 function advanceSlide(s: ShotCycle | undefined, slide: THREE.Group, dt: number): number {
   if (!s || s.age >= s.duration) return 0;
+  const before = s.age, stop = Math.min(0.042, s.duration * 0.17);
   s.age = Math.min(s.duration, s.age + dt);
-  const u = s.age / s.duration;
-  const hit = ease(s.age / Math.min(0.042, s.duration * 0.17));
+  // A low display rate can step over the brief dwell. Show the fully
+  // extended tool for that sample without slowing the recovery clock.
+  const peak = s.stroke < 0 && before < stop && s.age >= stop && s.age < s.duration;
+  const u = (peak ? stop : s.age) / s.duration;
+  const hit = ease(s.age / stop);
   const recovery = ease((u - 0.21) / 0.79);
   slide.position.x = (s.from * (1 - hit) - s.stroke * hit) * (1 - recovery);
   // Feed and ejection mechanisms lag the barrel and lock before it returns.
