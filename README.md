@@ -18,6 +18,14 @@ Choose **3D** under **Settings → Battlefield art** and select the **Thunderhea
 
 Foundry is the default 3D vehicle set. Use `?foundry=1` or `?foundry=0` to compare vehicle sets without changing your saved preference.
 
+## Inside the hangar
+
+![Thunderhead on the service table with mechanics, a tow tractor and a rolling crane](docs/screenshots/designer.jpg)
+
+[5 m scout](docs/screenshots/hangar-scout.jpg) · [Hornet on the hydraulic lift](docs/screenshots/hangar-hornet.jpg) · [50 × 45 m Kronos footprint](docs/screenshots/hangar-kronos.jpg)
+
+The three technicians are 1.8 m tall in every bay. Compare them with the wheels, the breech or the edge of the track. The camera fits the whole vehicle and each grid cell represents five metres. Drag to turn or tilt, scroll to inspect the mechanism, and choose **Cycle** to watch it fire. **Ranges** clears the bay and plots reach from the installed weapons.
+
 ## At track height
 
 [![A shielded column advancing past a wreck on Sea Bastion](docs/concepts/ground/engagement.jpg)](docs/concepts/ground/README.md)
@@ -93,9 +101,9 @@ From top to bottom, Raider carries paired laser forearms, Hunter has an offset r
 | Tactical aircraft | [Concepts](docs/concepts/air1.jpg) | [Close and overhead](docs/concepts/field-air1.jpg) |
 | Bombers and heavy lift | [Concepts](docs/concepts/air2.jpg) | [Close and overhead](docs/concepts/field-air2.jpg) |
 
-![Tactical view of a 194-unit battle on Sea Bastion](docs/screenshots/foundry-overview.jpg)
+![Tactical view of a 546-unit battle on Sea Bastion](docs/screenshots/foundry-overview.jpg)
 
-[Close-up from the same battle](docs/screenshots/foundry-close.jpg) · [Earlier battle footage on Frost Steppe](docs/screenshots/foundry.gif)
+[Front lines](docs/screenshots/bastion-ranks.jpg) · [Ground view of the same battle](docs/screenshots/foundry-close.jpg) · [Earlier battle footage on Frost Steppe](docs/screenshots/foundry.gif)
 
 The [Foundry builders](src/client/proto3d/foundry) cover 41 chassis and 83 weapons. Profiles share structural families, and most passive upgrades have no separate exterior model. Run `node --test test/foundry.test.ts test/ammo3d.test.ts` to check geometry, moving parts and weapon bindings.
 
@@ -103,7 +111,7 @@ The [Foundry builders](src/client/proto3d/foundry) cover 41 chassis and 83 weapo
 
 | Unit designer | Weapon ranges in the designer |
 |---|---|
-| ![Unit designer: drag weapons and modules onto the sockets on the 3D model, on a true-scale 5 m grid](docs/screenshots/designer.jpg) | ![Range view: every weapon's reach drawn from its own mount](docs/screenshots/designer-ranges.jpg) |
+| ![Fit the Thunderhead in the maintenance hangar](docs/screenshots/designer.jpg) | ![Range view: every weapon's reach drawn from its own mount](docs/screenshots/designer-ranges.jpg) |
 | **Deck builder (vs AI)** | **Deploying, with ranges shown** |
 | ![Deck builder: drag designs into a 9-card deck and see what it covers](docs/screenshots/deck-builder.jpg) | ![3D deployment with weapon ranges on the field](docs/screenshots/3d-deploy.jpg) |
 

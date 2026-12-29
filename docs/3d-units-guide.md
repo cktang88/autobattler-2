@@ -6,6 +6,14 @@
 
 Watch the gun rotate between the swept shoulders. The breech has space to slide, the parallel cylinders have visible anchors, and each leg narrows from a protected joint to a separate pad. The rack, barrel jacket and painted side panel remain distinct under changing light. Follow that logic through a different design for each role. Use [the playable rig](../src/client/proto3d/foundry/jack.ts) to understand how the parts move.
 
+### Hangar and battlefield contrast
+
+Check the [scout](screenshots/hangar-scout.jpg), [drone](screenshots/hangar-hornet.jpg) and [Kronos](screenshots/hangar-kronos.jpg) against the same 1.8 m crew. Match the scale from the door, tow tractor and work stairs in the [mech-game hangar](https://github.com/cktang88/mech-game/blob/db6b4f23efec281f845543da53ad22bd2d469541/docs/readme/hangar.gif). Use the crew and equipment as fixed references as the bay grows. Park aircraft 1.2 m above the pad measured from the bottom of the solid assembly. The flight shadow extends below the aircraft and must stay out of the lift calculation.
+
+Run `node --test test/hangar.test.ts test/stage3d.test.ts` to check scale, camera and mesh budgets. Capture the actual designer with `scripts/3d/garage-shots.cjs`. Inspect the underside, edges and feet on a dry central pad. Keep light streaks on the outer concrete. Check socket picking, an idle turn, weapon cycling and the range diagram.
+
+Run `FRAMES=1 node scripts/3d/battle.cjs bastion` and compare the [formation](screenshots/foundry-overview.jpg), [front lines](screenshots/bastion-ranks.jpg) and [low view](screenshots/foundry-close.jpg). Resolve opposing teams from roof panels at a few pixels across. Check the distant firing line through haze and smoke. Keep bright effects separate from paint highlights.
+
 ### Concept brief for images and modeling
 
 Include the following requirements in every concept prompt and design handoff. Fill in the actual role, weapon, drive, operating envelope and scale.
