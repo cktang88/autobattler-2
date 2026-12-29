@@ -18,7 +18,7 @@ const ctx2d: unknown = new Proxy({}, {
 const THREE = await import('three');
 const { UnitLayer } = await import('../src/client/render3d/units-adapter.ts');
 import type { Design } from '../src/shared/types.ts';
-import type { Mesh, Vector3 } from 'three';
+import type { BufferGeometry, Mesh, Vector3 } from 'three';
 
 const D = (id: string, chassis: string, mobility: string, mounts: (string | null)[]): Design => ({ id, name: id, chassis, mobility, mounts });
 
@@ -288,4 +288,41 @@ test('Lance roof station counter-rotates on its moving host and Goliath fires ov
   assert.ok(main && flank);
   const bore = (g: typeof main) => g.yaw.position.y + g.pitch.position.y * g.yaw.scale.y;
   assert.ok(bore(main) - bore(flank) > .7);
+});
+
+test('Foundry reloads, muzzle positions and far geometry survive instancing', async () => {
+  const mode=await import('../src/client/foundry-mode.ts');
+  const previous=mode.foundryEnabled();
+  mode.setFoundryEnabled(true);
+  const layer=new UnitLayer();
+  try {
+    const design=D('volley','striker','spider',['mlrs','mlrs',null]);
+    const rig=layer.acquire(design,0);
+    const ammo=rig.turrets[0]!.ammo!;
+    assert.ok(ammo);
+    const index=rig.tpl.meshes.indexOf(ammo.children[0] as Mesh);
+    const size=()=>{
+      rig.update(0);
+      const matrix=new THREE.Matrix4();
+      rig.meshMatrix(index,matrix);
+      return new THREE.Vector3().setFromMatrixScale(matrix).length();
+    };
+    const full=size();
+    const first=rig.muzzleWorld(0,new THREE.Vector3())!.clone();
+    rig.spent(0,1);
+    assert.ok(size()<full*.01);
+    assert.ok(first.distanceTo(rig.muzzleWorld(0,new THREE.Vector3())!)<.0001);
+    rig.update(1.1);
+    assert.ok(size()>full*.99);
+    layer.submit(rig,'normal',true);
+    layer.flush();
+    assert.ok(rig.tpl.lo);
+    const tris=(g:BufferGeometry)=>g.index?.count??g.attributes.position.count;
+    const low=rig.tpl.lo.reduce((n,g)=>n+tris(g),0);
+    const high=rig.tpl.meshes.reduce((n,m)=>n+tris(m.geometry),0);
+    assert.ok(low<high*.5);
+  } finally {
+    layer.dispose();
+    mode.setFoundryEnabled(previous);
+  }
 });

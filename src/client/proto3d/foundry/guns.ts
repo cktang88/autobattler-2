@@ -142,6 +142,9 @@ export function buildGun(kind:string, seed:number, far:boolean): THREE.Group {
     child.scale.x=sx;
   }
   if(pod){
+    const rounds=new THREE.Group();
+    rounds.name='payload';
+    recoil.add(rounds);
     const count=bomb?(/cluster/.test(id)?2:1):cells[id]??4;
     const rows=count>12?4:count===12?3:count>=4?2:1;
     const cols=count/rows;
@@ -196,6 +199,7 @@ export function buildGun(kind:string, seed:number, far:boolean): THREE.Group {
       }
       parent=recoil;
       if(bomb||count===1)markMuzzle(1,y,z);
+      parent=rounds;
       const start=(bomb||count===1)?.166:end+.004;
       tube('armor',start,tip,y,z,radius,radius,far?6:16);
       if(!far||count<12)tube(color,tip-.047,tip-.02,y,z,radius*1.025,radius*1.025,far?5:12);

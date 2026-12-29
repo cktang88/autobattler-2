@@ -1957,9 +1957,13 @@ export class FieldView3D implements BattleView {
 
   // Perspective can put an entire battlefield behind a single close hull.
   // Use the same screen-space detail cut for fallen and moving vehicles.
-  private farRank(rig: Rig, x: number, h: number, z: number): true | undefined {
+  private farRank(rig: Rig, x: number, h: number, z: number): boolean | undefined {
     const depth = -this.v3.set(x, h, z).applyMatrix4(this.camera.matrixWorldInverse).z;
     const projected = this.cssH / (2 * Math.tan(FOV * Math.PI / 360) * Math.max(.1, depth));
+    // A titan can occupy 130 pixels even when a scout is a dozen pixels
+    // wide. Preserve its mechanical detail at tactical zoom.
+    if(rig.S>=4 && this.level<2 && rig.tpl.unit.root.name==='foundry')
+      return projected*Math.max(rig.L,rig.W)<88;
     return projected < (rig.S <= 2 ? 43 : 32) ? true : undefined;
   }
 

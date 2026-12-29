@@ -613,7 +613,7 @@ class Pool {
     this.meshes.forEach((im, j) => {
       if (!im) return;
       im.castShadow = on && this.tpl.castOk[j];
-      im.visible = this.shown && (!this.tpl.isBlob[j] || !on || (!this.far && !this.tpl.unit.flying));
+      im.visible = this.shown && (!this.tpl.isBlob[j] || !on || (!this.tpl.unit.flying && (!this.far || this.tpl.unit.S>=3)));
     });
   }
 

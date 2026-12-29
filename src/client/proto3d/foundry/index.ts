@@ -170,6 +170,12 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
         }else if(obj instanceof T.Group){
           src.remove(obj);
           const node=obj.name==='recoil'?recoil:new T.Group();
+          if(obj.name==='payload'){
+            dst.add(node);
+            t.ammo=node;
+            bake(index+'payload',obj,node,length,breadth,breadth);
+            continue;
+          }
           if(obj.name==='cutter'){
             // The common rotary drive turns around X. Turn the bearing up
             // and express both discs in that bearing's local coordinates.
