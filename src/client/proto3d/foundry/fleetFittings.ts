@@ -136,6 +136,102 @@ export function fleetFittings(h:Tooling,id:string,far:boolean){
           for(const x of [-.08,.044])block('steel',x,.142,.455,.023,.079,.076,side,.21)
         }
         break
+      case 'bastion':
+        // Cooling air trunks wrap around the outer face of the power drums.
+        cover([-574,91,175,443,38],[-471,107,217,489,46],[-365,125,227,509,39],[-224,98,195,492,22])
+        port(-.555,.132,.445,.027)
+        if(!far){
+          // Outer laminated skirts share a trunnion at their step.
+          for(const [x,z] of [[-.329,.59],[.251,.546]]){
+            loft('steel',[[x-.086,.001,.062,.011,z-.036],[x,.012,.107,.023,z-.01],
+              [x+.084,.026,.074,.012,z-.031]],side)
+            loft('armor',[[x-.072,.03,.07,.01,z-.021],[x,.049,.112,.015,z+.002],
+              [x+.051,.043,.089,.011,z-.009]],side)
+            for(const d of [-1,1])block('steel',x+d*.023,.057,z+.009,.016,.026,.014,side,.18)
+          }
+          conduit(7,[125,81,159],[168,135,156],[219,135,157],[262,74,181])
+        }
+        break
+      case 'colossus':
+        // Cut the forward apron into separate idler caps around a
+        // recessed viewing bay. Narrow aft cowls over the transmission.
+        cover([288,109,214,476,38],[385,77,202,457,74],[464,27,141,392,67],[549,2,91,353,49],[594,2,51,329,17])
+        cover([-593,61,108,352,26],[-503,88,215,408,51],[-418,105,244,466,48],[-284,138,233,483,32])
+        if(!far){
+          for(const z of [.348,.377]){
+            conduit(8,[361,134,z],[421,161,z],[508,105,z],[541,54,z])
+            port(-.558,.12,z,.018)
+          }
+          pin(.395,.196,.464,.026)
+          grille(.416,.177,.44,.045,.057,side)
+        }
+        break
+      case 'centipede':
+        // The two axles on each module are separated by a broad cooling
+        // duct. The end sleeves stop short of the articulation envelope.
+        for(const seat of trainSeats){
+          const x=seat*1000
+          cover([x-72,66,132,403,37],[x-32,88,217,456,59],[x+6,136,246,435,67],[x+44,79,184,436,51],[x+68,55,117,388,21])
+          if(far)continue
+          block('steel',seat,.119,.501,.045,.049,.031,side,.17)
+          grille(seat,.242,.432,.029,.067,side)
+          for(const u of [-.022,.021]){
+            block('steel',seat+u,.188,.473,.004,.036,.036,side)
+            block('trim',seat+u,.217,.473,.006,.006,.021,side)
+          }
+        }
+        // Hooded roof optics over a wraparound forward sight.
+        cover([311,323,382,178,55],[339,358,416,204,78],[394,364,429,207,81],[431,313,381,203,69])
+        block('glass',.43,.335,.203,.009,.036,.087,side,.17)
+        break
+      case 'riot':
+        // Paired longitudinal coolant lines bridge the pressure vessels
+        // under an open guard. A scallop gives access to the regulator.
+        cover([-407,114,176,431,33],[-341,152,277,453,51],[-239,211,286,437,47],[-179,209,251,432,31])
+        cover([8,148,271,437,43],[87,109,253,426,57],[172,74,183,406,26])
+        if(!far){
+          for(const z of [.41,.452]){
+            conduit(11,[-312,253,z],[-231,283,z],[-134,276,z],[-4,268,z],[78,227,z])
+            disc('steel',-.105,.277,z,.015,.028,10,side,true)
+          }
+          pin(-.302,.285,.451,.028)
+          block('steel',-.132,.249,.427,.021,.035,.093,side,.13)
+          port(-.367,.193,.474,.02)
+        }
+        break
+      case 'juggernaut':
+        // Forward armored scoops cap the segmented battering plate on
+        // each side. Their lower race exposes a pair of shock pistons.
+        cover([34,117,208,453,49],[183,91,231,481,57],[287,46,197,481,49],
+          [417,-5,109,436,44],[503,-36,43,389,24])
+        conduit(13,[161,181,487],[253,204,493],[328,171,479],[448,63,431])
+        if(!far){
+          for(const z of [.417,.463]){
+            disc('steel',.271,.086,z,.022,.091,14,side,true)
+            disc('trim',.36,.086,z,.014,.065,12,side,true)
+          }
+          pin(.224,.217,.485,.024)
+          // A perforated heat deflector floats clear of the brass links.
+          loft('steel',[[-.214,.332,.367,.021,.239],[-.127,.279,.323,.039,.263],[-.039,.274,.303,.017,.272]],side)
+          for(let j=0;j<4;j++)block('recess',-.119+j*.014,.315-j*.003,.264,.008,.008,.048,side)
+        }
+        break
+      case 'goliath':
+        // Separate armored covers for the visible lateral drive shafts
+        // between the front support horns and the starved waist.
+        cover([-216,33,143,474,38],[-145,107,228,486,44],[-69,148,237,481,42],[46,112,213,493,36],[122,47,139,463,21])
+        cover([176,33,141,446,31],[244,81,212,466,49],[367,32,154,434,41],[471,-17,69,401,29],[536,-36,14,346,12])
+        if(!far){
+          conduit(11,[-235,162,463],[-106,224,493],[-21,208,504],[75,179,483])
+          for(const x of [-.142,-.036])pin(x,.231,.471,.02)
+          grille(.264,.202,.464,.059,.044,side)
+          // Matched folding footrests on both sides of the cooling banks.
+          for(const x of [-.457,-.396,-.335]){
+            block('steel',x,.088,.528,.023,.055,.057,side,.18)
+            block('trim',x,.142,.543,.029,.006,.031,side)
+          }
+        }
+        break
     }
   }
 }
