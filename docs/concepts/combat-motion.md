@@ -67,3 +67,22 @@ CHROMIUM=/usr/bin/chromium MESA=1 FORMATION=1 FRAMES=12 \
 EGL_PLATFORM=surfaceless LIBGL_ALWAYS_SOFTWARE=1 LP_NUM_THREADS=2 \
 OUT=/tmp/formation node scripts/3d/battle.cjs
 ```
+
+### Matched run
+
+Each run starts at tick 265 on Sea Bastion with 566 units deployed. Chromium renders 12 consecutive simulation ticks per view at 640 × 360 after two warm-up frames. Median time includes a synchronous one-pixel readback and excludes simulation, JPEG encoding and file I/O. These results measure serialized rendering on Mesa software GL. Hardware frame rates and performance on higher settings remain unmeasured.
+
+| Zoom | Original median | Current median | Speedup | Original triangles | Current triangles |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Overhead 1.18× | 801 ms | 376 ms | 2.13× | 1,022,521 | 569,712 |
+| Tactical 3.5× | 549 ms | 373 ms | 1.47× | 608,705 | 459,956 |
+| Close 10× | 804 ms | 755 ms | 1.07× | 611,894 | 393,454 |
+
+[Per-frame results](combat-timings.csv) · Baseline commit `09f381d`.
+
+The final run reached 2× overhead. The close view still took 755 ms per frame at the median despite a 36% drop in triangles. An earlier run with the same close-range detail settings measured 446 ms. Performance varied enough that hardware testing is needed before making a live FPS claim. The overhead geometry change applies only below 1.8× zoom on the lowest quality setting and only to vehicles whose projected span falls below 14 pixels.
+
+- [x] Compare all three views at matched simulation ticks and preserve the raw timings.
+- [x] Build the client and standalone viewer and check TypeScript.
+- [x] Check gun support across chassis and mobility combinations. Rerun the affected animation suite after correcting the shared tint stream.
+- [ ] Sustain twice the original frame rate in overhead and close gameplay on a hardware GPU.
