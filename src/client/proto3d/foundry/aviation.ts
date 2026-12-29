@@ -529,11 +529,13 @@ const stations:Record<string,Rack>={
   stratobomber:[-.051,.083,.054,.211,.273],
   strategic:[-.119,.125,.017,.233,.264],
   superfortress:[-.112,.194,-.049,.223,.304],
-  heavyheli:[.027,.215,.024,.266,.453]
+  // The tiltrotor's paired fireOffsets start on the positive side. Keep
+  // each missile on its own rail when blending into the simulation path.
+  heavyheli:[.027,-.215,.024,.266,.453]
 }
 export function flightStation(id:string,i:number,count:number){
   const [aft,lateral,height,length,scale]=stations[id]
   const center=count%2&&i===count-1
-  const z=center?0:(i%2?1:-1)*(lateral+.125*Math.floor(i/2))
+  const z=center?0:(i%2?1:-1)*(lateral+Math.sign(lateral)*.125*Math.floor(i/2))
   return {x:aft-(i>=2&&!center?.046:0),y:center?Math.min(.004,height):height,z,length,scale}
 }

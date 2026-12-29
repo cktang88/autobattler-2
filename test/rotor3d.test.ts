@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import * as T from 'three';
 import { buildFoundryUnit } from '../src/client/proto3d/foundry/index.ts';
 import { CHASSIS_BY_ID } from '../src/shared/parts.ts';
+import { fireOffsets } from '../src/shared/mountgeo.ts';
+import { flightStation } from '../src/client/proto3d/foundry/aviation.ts';
 
 test('aircraft keep canopies and pylon vertices outside the swept rotor disks',()=>{
   for(const chassis of ['drone','gunship','bomberhull','heavyheli'])for(const far of [false,true]){
@@ -37,6 +39,18 @@ test('aircraft keep canopies and pylon vertices outside the swept rotor disks',(
         const d=Math.hypot(p.x,p.z);
         assert.ok(d>radius||d<radius*.3,chassis+' blade intersects hull vertex '+i);
       }
+    }
+  }
+});
+
+test('paired flight racks release on the same side as their simulated projectiles',()=>{
+  for(const [chassis,mobility,weapon] of [
+    ['heavyheli','rotor','atgm'],['gunship','rotor','rockets'],
+    ['strikejet','jet','guidedrocket'],['deltawing','jet','aamissile'],
+  ]){
+    const offsets=fireOffsets({id:'pair',name:'Pair',chassis,mobility,mounts:[weapon,weapon]});
+    for(let i=0;i<2;i++){
+      assert.equal(Math.sign(flightStation(chassis,i,2).z),Math.sign(offsets[i].y),chassis);
     }
   }
 });
