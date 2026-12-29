@@ -81,3 +81,18 @@ test('pulsed lens flashes before the contact and its shaft dies before the hot m
   assert.ok(power.getW(0)>0);
   fx.dispose();
 });
+
+test('a slewing gun cuts off a live beam including its afterglow', () => {
+  const fx=new BeamChannels({value:.002});
+  let masked=false;
+  fx.ignite(0,1,0,7,1,0,new Color(),.08,.24,1.8,undefined,
+    {blocked:()=>masked,tail:.25,key:7});
+  fx.update(.01,1);
+  assert.equal(fx.mesh.geometry.instanceCount,1);
+  masked=true;
+  fx.update(.01,1);
+  assert.equal(fx.mesh.geometry.instanceCount,0);
+  masked=false;
+  fx.update(.01,1);
+  assert.equal(fx.mesh.geometry.instanceCount,0);
+});

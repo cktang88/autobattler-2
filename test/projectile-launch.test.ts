@@ -115,3 +115,17 @@ test('a close piercing round first seen beyond the aim point still starts at the
   fire(dart);
   assert.deepEqual([r.px,r.lastH,r.py], [dart.x,1.5,dart.y]);
 });
+
+test('a blocked launch never appears mid-flight when the gun turns clear', () => {
+  const {view,fire,rounds} = scene();
+  const rig=view.bu.get(1).rig;
+  const p=projectile('bullet','hmg');
+  rig.blocked=()=>true;
+  assert.equal(fire(p),undefined);
+  rig.blocked=()=>false;
+  assert.equal(fire(p),undefined);
+  assert.equal(rounds.length,0);
+  const second=projectile('bullet','hmg',11);
+  assert.ok(fire(second));
+  assert.ok(!view.withheld.size);
+});

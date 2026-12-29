@@ -1797,9 +1797,12 @@ export class Fx3D {
     // The hot core collapses first. A longer, transparent jet breaks into cooler lobes at the ports.
     const len = q * R(1.55, 1.94) * plume;
     this.tongue(x, y, z, nx, ny, nz, len, 4.4 * Math.sqrt(plume), life, ramp, h);
-    this.add.emit(x, y, z, 0, 0, 0, life * 1.08, q * 1.42, q * 0.28, 0, 0, 0, 10, RAMPS.ignition, h);
+    // Keep the flash outside the crown. A large radial sprite centered
+    // on the tube erases the brake, especially on overlapping bursts.
+    this.add.emit(x + nx*q*.19, y + ny*q*.19, z + nz*q*.19,
+      nx*q*1.6, ny*q*1.6, nz*q*1.6, life*.91, q*.76, q*.19, 0, 0, 0, 10, RAMPS.ignition, h*.86);
     this.add.emit(x + nx * len * 0.16, y + ny * len * 0.16, z + nz * len * 0.16, 0, 0, 0,
-      life * 1.78, q * 2.05, q * 0.77, 0, 0, 0, 9, RAMPS.exhaust, h * 0.38);
+      life * 1.52, q * 1.36, q * 0.52, 0, 0, 0, 9, RAMPS.exhaust, h * 0.25);
     const roll = brake ? 0 : Math.random() * Math.PI * 2;
     const count = brake ? 2 : Math.max(2, this.lodN(prongs));
     for (let i = 0; i < count; i++) {

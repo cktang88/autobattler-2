@@ -1069,6 +1069,7 @@ export class FieldView3D implements BattleView {
     this.fx.clear();
     this.shake.clear();
     this.projRec.clear();
+    this.withheld?.clear();
     this.spin.clear(); this.ramp.clear(); this.clusterPts.length = 0;
     this.prevU.clear(); this.curU.clear(); this.prevP.clear(); this.curP.clear();
     this.pending = new BattleQueue();
