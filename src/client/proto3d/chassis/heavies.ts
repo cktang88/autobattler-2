@@ -26,7 +26,7 @@ function goliath(c: ChassisCtx): ChassisOut {
   const y0 = stance.y0;
   const ya = legged ? y0 + 0.3 * k : c.mob.id === 'megatracks' ? stance.yt : Math.max(stance.yt, y0 + 0.4 * k); // datum at the pod pivots
   const wi = Math.min(stance.wi, 1.1 * kz);
-  const hero = c.mounts.find(m => m.i === 0);
+  const hero = c.mounts.find(m => m.i === 0 && m.x < L*.5);
   const hx = hero?.x ?? 0.72 * kx, R = hero?.r ?? 1.5 * k;
   // Everything above the crawler pivots is fabricated from folded plate.
   // Sections in this builder are relative to the bearing plane, in cells.
@@ -36,7 +36,7 @@ function goliath(c: ChassisCtx): ChassisOut {
   const stepped = c.mounts.some(m => m !== hero && m.mod.kind === 'weapon');
   const chestTop = ya + 1.23 * k, seatY = chestTop + (stepped ? .91 : .065) * k;
   const shY = ya + 1.62 * k;
-  const flank = c.mounts.find(m => Math.abs(m.z) > .9 * kz);
+  const flank = c.mounts.find(m => m.x < L*.5 && Math.abs(m.z) > .9 * kz);
   const shX = flank?.x ?? -.768 * kx, shZ = flank ? Math.abs(flank.z) : 1.48 * kz;
   const humpX = -1.632 * kx, humpY = ya + 1.03 * k;
   const point = (x: number, y: number, z: number): V3 => [x * kx, ya + y * k, z * kz];
@@ -227,6 +227,16 @@ function goliath(c: ChassisCtx): ChassisOut {
   return {
     deckAt: deck, top: shY + 0.1 * k, custom: true, dressed: true, hips,
     seat: (m: MountSpec) => {
+      if (m.x > L*.5) {
+        // Recessed bow gun, braced back to the inner track box. Leave
+        // the shoulder stations and their optical fittings in place.
+        const y = ya + .57*k;
+        const end:V3 = [m.x,y-.19*k,m.z];
+        beam(b,kit.armor2,[1.17*kx,ya+.58*k,m.z*.72],end,.38*k,.33*k);
+        beam(b,kit.mech,[1.53*kx,ya+.13*k,m.z],end,.18*k,.13*k);
+        collar(b,kit,m.x,y,m.z,m.r,y-.28*k,20);
+        return { y, socket:true };
+      }
       if (m === hero) {
         if (stepped) {
           b.lathe(kit.armor2, [[0,0],[R*.93,0],[R*.91,.19*k],[R*.74,.61*k],[R*.74,.71*k],[0,.71*k]],

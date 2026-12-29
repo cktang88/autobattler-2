@@ -10,7 +10,7 @@ import * as THREE from 'three';
 import { fitBattery } from './chassis/battery.ts';
 import { giantMount } from './chassis/giant-mounts.ts';
 import { CHASSIS_BY_ID, MODULE_BY_ID, MOBILITY_BY_ID } from '../../shared/parts.ts';
-import { artBox, drawnSeats, PART_SHAPES, independentArms, mountOffsets, podSeat, unitWeaponScale } from '../../shared/mountgeo.ts';
+import { artBox, drawnSeats, trackedOffsets, PART_SHAPES, independentArms, mountOffsets, podSeat, unitWeaponScale } from '../../shared/mountgeo.ts';
 import type { Design } from '../../shared/types.ts';
 import { makeKit, rng } from './materials.ts';
 import { AUTO_DRESS, autoDress } from './chassis/hs-kit.ts';
@@ -155,9 +155,12 @@ export function buildUnit(design: Design, team: 0 | 1): Unit3D {
   });
   const hero = seats.hero;
   if (airScale) tur.forEach((tu) => { if (tu) { tu.yaw.scale.setScalar(1.1); tu.r *= 1.1; } });
-  const podOf = seats.pod;
+  // The comparison rig must keep the same outboard firing stations as
+  // Foundry. These guns sit on fixed outriggers, never on the turret.
+  const cheeks = ch.id === 'goliath' ? trackedOffsets(design) : undefined;
+  const podOf = seats.pod.map((slot,i)=>cheeks?.[i]?.y ? -1 : slot);
   const torsoHull = seats.torso;
-  const pos = offs.map((o, i) => seats.pos[i] ?? (o ? { x: o.x, y: o.y } : o));
+  const pos = offs.map((o, i) => cheeks?.[i]?.y ? cheeks[i] : seats.pos[i] ?? (o ? { x: o.x, y: o.y } : o));
   // utilities, armour and shields on a torso hull ride the torso too (they turn with it): the chassis places them
   // on the torso (torso() returns `up`), they never stand on the static lower body under the torso's sweep
   const riders = torsoHull && hero >= 0 && tur[hero] && !tur[hero]!.fixed

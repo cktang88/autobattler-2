@@ -428,7 +428,7 @@ export const trackedBeds = {
   goliath: { ring:-.034, beam:.438, rotary:.513, roof:-.152 },
 };
 
-function trackedOffsets(d: Design) {
+export function trackedOffsets(d: Design) {
   const id=d.chassis;
   if (!Object.hasOwn(trackedBeds,id) || d.mobility!==(id==='goliath'?'megatracks':'treads')) return;
   const bed=trackedBeds[id as keyof typeof trackedBeds];
