@@ -554,18 +554,20 @@ export function buildGun(kind:string, seed:number, far:boolean, chassis='', flan
         plate('steel',.747,.815,0,z,.29,.03);
       }
     }
+    // The cassette has eight offset cells. A centerline locator would
+    // eject through a solid divider between the four inner rounds.
+    gun.userData.store={length:1.46,diameter:.064,exposed:false};
     for(let i=0;i<8;i++){
       const y=i<4?.051:-.051,z=(i%4-1.5)*.098;
       parent=gun;
       muzzle(.774,.84,y,z,.047,.039);
+      markMuzzle(.87,y,z);
       if(!far)tube('steel',-.783,-.717,y,z,.042,.046);
       if(!far)tube('recess',-.788,-.781,y,z,.034);
       parent=rounds;
       tube('steel',.799,.855,y,z,.032,.024);
       tube('armor',.855,.87,y,z,.024,.013);
     }
-    parent=recoil;
-    markMuzzle(.88,0,0);
     return gun;
   }
   // Exposed stores hang under a slipper with separate fore and aft
@@ -603,6 +605,7 @@ export function buildGun(kind:string, seed:number, far:boolean, chassis='', flan
     const mountY=r+.091
     // The ejector foot mates to the top of the shoe, above the casing.
     if(bomb)gun.userData.shoeHeight=mountY+.018
+    else gun.userData.store={length:1-tail+.163,diameter:r*2,exposed:true}
     if(id==='atgm'){
       plate('recess',.217,.612,mountY,0,.045,.151,.9)
       plate('armor',.241,.416,mountY+.021,0,.058,.144,.8,-.39)
@@ -781,7 +784,6 @@ export function buildGun(kind:string, seed:number, far:boolean, chassis='', flan
     rounds.name='payload';
     rounds.userData.ram=.255;
     recoil.add(rounds);
-    // One firing event still uses one locator and clears one payload node.
 
     const count=cells[id]??4;
     const rows=count>12?4:count===12?3:count>=4?2:1;
@@ -790,6 +792,9 @@ export function buildGun(kind:string, seed:number, far:boolean, chassis='', flan
     const r=step*.452;
     const guided=/miss|atgm|guided|sam|cruise|tactnuke|swarm/.test(id);
     const end=guided?.748:.846;
+    // Dimensions are in the same model axes as the cell and its liner.
+    // The missile fits the bore even on narrow paired installations.
+    gun.userData.store={length:end+.13,diameter:r*2*.706,exposed:false};
     const cy=rows===1?0:.062;
     const h=rows*step+.045,w=cols*step+.044;
     const openRoof=!far&&(id==='mlrs'||id==='swarm'||id==='rocketl');

@@ -397,8 +397,13 @@ test('Strider yaws the two caged launchers with its torso and reloads on separat
     const u=build('strider',designs.strider,far);
     const [a,b]=u.turrets;
     assert.ok(a.ammo && b.ammo && a.ammo!==b.ammo);
-    assert.equal(a.muzzles.length,1);
-    assert.equal(b.muzzles.length,1);
+    for(const pod of [a,b]){
+      assert.equal(pod.muzzles.length,8);
+      assert.equal(new Set(pod.muzzles.map(m=>[m.position.y,m.position.z].join(','))).size,8);
+      for(const tip of pod.muzzles) {
+        assert.ok(Math.abs(tip.position.y)>0 && Math.abs(tip.position.z)>0);
+      }
+    }
     assert.equal(u.root.getObjectByName('hull')!.parent,a.yaw);
     const point=(gun:typeof a)=>gun.muzzles[0].getWorldPosition(new T.Vector3());
     const distance=point(a).distanceTo(point(b));
