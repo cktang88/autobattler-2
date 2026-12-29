@@ -84,6 +84,28 @@ export function expedition(h:Tooling,id:string,far:boolean,forwardCoil=false) {
         loft('armor',[[.077,.147,.236,.014,.152],[.105,.148,.236,.016,.145],[.261,.13,.157,.013,.106]],s)
         loft('team',[[-.166,.099,.111,.008,.201],[.069,.139,.153,.008,.195]],s)
         loft('steel',[[-.444,.058,.092,.017,.086],[-.241,.117,.145,.021,.171],[-.178,.093,.131,.024,.165]],s)
+        // A long optical baseline gives the light scout a hammerhead
+        // plan. Swept supports keep the steering corners open. The paired
+        // sensor pods extend beyond the wishbones, below the weapon arc.
+        loft('steel',[[.302,.062,.138,.063,.117],[.409,.048,.132,.116,.189],
+          [.501,.047,.112,.111,.284],[.533,.058,.092,.042,.339]],s)
+        loft('armor',[[.297,.111,.14,.029,.134],[.371,.098,.165,.057,.191],
+          [.446,.093,.148,.058,.289],[.493,.084,.141,.041,.374]],s)
+        loft('steel',[[.435,.072,.102,.061,.333],[.495,.039,.135,.064,.381],
+          [.569,.046,.122,.047,.389]],s)
+        loft('armor',[[.423,.098,.137,.021,.341],[.482,.103,.166,.066,.373],
+          [.551,.083,.143,.061,.386],[.593,.094,.119,.045,.391]],s)
+        disc('steel',.548,.084,.392,.038,.037,far?8:16,s,true)
+        disc('glass',.585,.084,.392,.03,.007,far?7:16,s,true)
+        if(!far){
+          disc('trim',.58,.084,.392,.04,.006,16,s,true)
+          disc('light',.592,.084,.392,.009,.003,9,s,true)
+          for(const x of [.464,.487,.51]){
+            block('recess',x,.158-(x-.464)*.21,.368,.011,.006,.059,s,.24)
+          }
+          disc('steel',.473,.142,.316,.017,.021,12,s)
+          disc('trim',.473,.163,.316,.011,.004,6,s)
+        }
         // A swept, self-contained battery sill sits between the wishbones.
         // Leave air at each end so wheel lock is visible from above.
         loft('steel',[[-.191,.032,.11,.022,.176],[-.13,.003,.155,.076,.217],
@@ -121,6 +143,33 @@ export function expedition(h:Tooling,id:string,far:boolean,forwardCoil=false) {
         loft('armor',[[-.471,.046,.094,.045,.333],[-.387,.105,.147,.085,.344],[-.278,.1,.142,.091,.348],[-.132,.089,.126,.074,.335],[-.016,.086,.125,.088,.34],[.062,.029,.084,.051,.302]],s)
         loft('team',[[-.319,.132,.148,.081,.345],[-.275,.126,.144,.086,.346]],s)
         loft('armor',[[.19,.043,.082,.038,.269],[.27,.091,.132,.081,.326],[.364,.087,.126,.091,.347],[.443,.041,.086,.058,.301]],s)
+        // Rotary feed magazines sit above the tandem axles. Their
+        // forward ends turn inboard under the turret race. A crescent
+        // of the drum stays visible above each half-shell.
+        const z=.343
+        disc('steel',-.506,.137,z,.113,.383,far?10:24,s,true)
+        disc('armor',-.479,.137,z,.117,.131,far?10:24,s,true)
+        disc('armor',-.18,.137,z,.117,.04,far?10:24,s,true)
+        disc('recess',-.51,.137,z,.091,.011,far?8:20,s,true)
+        disc('steel',-.517,.137,z,.064,.009,far?8:18,s,true)
+        loft('steel',[[-.161,.051,.21,.076,.336],[-.106,.069,.192,.084,.289],
+          [-.05,.085,.153,.071,.186]],s)
+        loft('armor',[[-.174,.07,.161,.039,.437],[-.117,.089,.193,.062,.388],
+          [-.028,.08,.136,.047,.294]],s)
+        if(!far){
+          disc('trim',-.524,.137,z,.031,.012,10,s,true)
+          for(let i=0;i<7;i++){
+            const q=.17+i*.41
+            const y=.137+.105*Math.sin(q),offset=z+.105*Math.cos(q)
+            disc('armor',-.344,y,offset,.017,.158,10,s,true)
+            disc('steel',-.339,y,offset,.018,.016,8,s,true)
+          }
+          for(const x of [-.472,-.356,-.202]){
+            disc('steel',x,.137,z,.124,.018,20,s,true)
+            block('steel',x+.009,.231,z,.021,.033,.056,s,.17)
+            disc('trim',x+.009,.263,z,.006,.004,6,s)
+          }
+        }
         // Rear ammunition drawers run out along their exposed inner rails.
         loft('steel',[[-.555,.079,.144,.051,.214],[-.465,.07,.194,.087,.249],
           [-.327,.045,.178,.057,.263]],s)
@@ -159,16 +208,39 @@ export function expedition(h:Tooling,id:string,far:boolean,forwardCoil=false) {
         disc('steel',-.578,.245,.149,.051,.101,far?8:16,s,true)
         disc('recess',-.581,.245,.149,.038,.006,far?8:14,s,true)
         disc('steel',-.489,.301,.033,.028,.148,far?6:14,s,true)
-        // Folded recovery arms follow the bonnet, ending in two socket jaws.
-        loft('steel',[[.163,.123,.212,.052,.314],[.307,.107,.197,.068,.324],[.505,.038,.113,.031,.214]],s)
-        loft('armor',[[.249,.154,.23,.047,.336],[.326,.139,.215,.061,.344],[.433,.094,.152,.049,.292],[.529,.054,.102,.027,.229]],s)
-        disc('steel',.298,.192,.33,.038,.046,far?8:16,s)
+        // The repair frame carries a pair of folding recovery booms. A
+        // C-shaped jaw at each end leaves a gap in front of the transaxle.
+        // The jaws travel inside the line of the rear track guards.
+        loft('steel',[[.091,.092,.192,.036,.346],[.219,.064,.207,.098,.388],
+          [.367,.027,.161,.069,.404],[.498,.014,.127,.049,.388]],s)
+        loft('armor',[[.126,.135,.206,.042,.402],[.202,.118,.244,.079,.439],
+          [.282,.087,.214,.078,.452],[.359,.076,.176,.046,.469]],s)
+        loft('armor',[[.367,.068,.17,.045,.468],[.446,.046,.165,.046,.437],
+          [.507,.029,.139,.039,.385]],s)
+        disc('steel',.223,.163,.428,.066,.087,far?9:22,s)
+        disc('recess',.223,.25,.428,.049,.006,far?8:20,s)
+        disc('armor',.223,.255,.428,.038,.014,far?8:18,s)
+        loft('steel',[[.414,.039,.121,.036,.389],[.498,.02,.164,.061,.37],
+          [.544,.002,.139,.072,.324],[.591,-.011,.112,.037,.227]],s)
+        loft('armor',[[.519,.026,.141,.047,.322],[.567,.015,.13,.068,.287],
+          [.614,-.004,.094,.046,.215],[.638,-.008,.051,.022,.152]],s)
+        disc('steel',.509,.017,.371,.056,.148,far?8:18,s)
+        disc('trim',.509,.165,.371,.027,.012,far?7:12,s)
+        // Backing tooth turns toward the inner jaw, never crossing it.
+        loft('steel',[[.488,.012,.084,.021,.394],[.554,.008,.079,.039,.416],
+          [.619,.011,.074,.027,.356],[.644,.02,.049,.016,.294]],s)
         if(!far){
+          disc('steel',.223,.269,.428,.019,.009,8,s)
+          for(const [z,r] of [[.361,.02],[.409,.014]]){
+            disc('steel',.243,.171,z,r,.122,12,s,true)
+            disc('trim',.36,.171,z,r*.61,.071,10,s,true)
+            disc('steel',.415,.171,z,r*.95,.014,12,s,true)
+          }
+          block('steel',.425,.1,.381,.027,.083,.088,s,.15)
+          for(const x of [.59,.61,.63]){
+            block('steel',x,.018,.242-(x-.59)*1.28,.012,.042,.076,s,.28)
+          }
           for(const x of [-.474,-.4,-.356])disc('trim',x,.301,.033,.031,.009,10,s,true)
-          disc('armor',.298,.237,.33,.03,.01,12,s)
-          disc('trim',.298,.245,.33,.011,.006,6,s)
-          for(const z of [.221,.248])disc('steel',.489,.079,z,.012,.055,10,s,true)
-          disc('trim',.53,.064,.235,.014,.032,8,s)
         }
       }
       // Turntable machined round after the unequal length and beam scales.
