@@ -40782,6 +40782,10 @@ function finish(m) {
     ` + shader.fragmentShader.replace("#include <color_fragment>", "diffuseColor.rgb *= albedo;\n#include <color_fragment>").replace("#include <roughnessmap_fragment>", `
       #include <roughnessmap_fragment>
       roughnessFactor=coating.x;
+      #ifdef FIELD_COAT
+        const float roll=0.;
+        const float closeView=0.;
+      #else
       float px=max(length(dFdx(millP)),length(dFdy(millP)));
       float closeView=finishDetail*(1.-smoothstep(.002,.019,px));
       float border=min(rim.x,min(rim.y,rim.z));
@@ -40812,6 +40816,7 @@ function finish(m) {
         roughnessFactor=clamp(roughnessFactor+closeView*.083*brush+.06*seam,.14,.94);
         roughnessFactor=mix(roughnessFactor,.235,roll*.49*exposed);
       }
+      #endif
     `).replace("#include <metalnessmap_fragment>", `
       #include <metalnessmap_fragment>
       metalnessFactor=min(.92,coating.y);
@@ -40829,6 +40834,7 @@ function finish(m) {
       reflectedLight.directSpecular=sun/(1.+max(0.,peak-.18)/shoulder);
     `).replace("#include <normal_fragment_maps>", `
       #include <normal_fragment_maps>
+      #ifndef FIELD_COAT
       vec3 tangentX=cross(dFdy(vViewPosition),normal);
       vec3 tangentY=cross(normal,dFdx(vViewPosition));
       float area=dot(dFdx(vViewPosition),tangentX);
@@ -40836,11 +40842,15 @@ function finish(m) {
       vec3 bump=dFdx(stampHeight)*tangentX+dFdy(stampHeight)*tangentY;
       normal=normalize(normal-sign(area)*(roll*.38*slope/max(length(slope),1.e-10)
         -bump/max(abs(area),1.e-8)));
+      #endif
     `);
   };
 }
 var paint = new MeshStandardMaterial({});
 finish(paint);
+var distantPaint = new MeshStandardMaterial();
+distantPaint.defines = { ...distantPaint.defines, FIELD_COAT: 1 };
+finish(distantPaint);
 var finishes = {
   armor: [0.462, 0.425],
   team: [0.435, 0.32],

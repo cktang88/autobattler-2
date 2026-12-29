@@ -345,8 +345,8 @@ test('Foundry reloads, muzzle positions and far geometry survive instancing', as
       const batch=layer.group.children.find(o=>o instanceof THREE.InstancedMesh && o.geometry===geometry);
       assert.ok(batch instanceof THREE.InstancedMesh);
       assert.equal(batch.count,1);
-      const material = batch.material as THREE.Material;
-      assert.equal(!!material.defines?.FIELD_COAT, geometry !== rig.tpl.meshes[j].geometry);
+      assert.ok(batch.material instanceof THREE.Material);
+      assert.equal(!!batch.material.defines?.FIELD_COAT, geometry !== rig.tpl.meshes[j].geometry);
       assert.equal(geometry.attributes.stamping.normalized,true);
     }
     // Cull offscreen pivots only if all moving parts have left the view.
