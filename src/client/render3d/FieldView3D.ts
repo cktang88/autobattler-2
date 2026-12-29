@@ -171,7 +171,7 @@ function beamStyle(moduleId: string): { color: string; w: number; life: number; 
   if (def?.shred) return { color: '#c8e83a', w: 0.08, life: 0.16, wob: 0.3 }; // entropy: corrosive yellow-green
   if (v === 'gravity') return { color: '#9a5cff', w: 0.11, life: 0.18, wob: 0.45 };
   switch (v) {
-    case 'laser': return { color: '#ff4a3a', w: 0.11, life: 0.3, wob: 0 };
+    case 'laser': return { color: '#ff4a3a', w: 0.047, life: 0.2, wob: 0 };
     case 'heatray': return { color: '#ff8a2a', w: 0.14, life: 0.16, wob: 0.25 };
     case 'plasma': return { color: '#e070ff', w: 0.16, life: 0.18, wob: 0.2 };
     case 'tesla': case 'emp': return { color: '#9fc8ff', w: 0.06, life: 0.22, wob: 0 };
@@ -2424,16 +2424,15 @@ export class FieldView3D implements BattleView {
         const tube = unit !== undefined && mount !== undefined ? this.lastBarrel.get(unit * 16 + mount) ?? 0 : 0;
         const emitter = m && unit !== undefined && mount !== undefined
           ? () => this.posedRig(unit)?.muzzleWorld(mount, m, tube) ?? null : undefined;
+        // Hitscan pulses light the full channel immediately. A tracer tail
+        // would leave the muzzle behind after a single simulation tick.
+        fx.beam(sx, ay, sz, end.x, by, end.y, col, w, life, bs.wob, 1.8, emitter);
         if (st.fam === 'laser') {
-          // Keep the lens visible between simultaneous shoulder pulses.
-          // The bright flash belongs at impact, the source follows the rig.
-          fx.beam(sx, ay, sz, end.x, by, end.y, col, w * .78, life, 0, .05, 2.7, emitter);
           fx.glow(end.x, by, end.y, 0.7 + s * 0.8, 0.22, RAMPS.flash);
           fx.burnHit(end.x, by, end.y, s * 1.6, 2.4);
           fx.warheadHit(end.x, by, end.y, end.x - sx, end.y - sz, 0.25, 'plasma');
           break;
         }
-        fx.beam(sx, ay, sz, end.x, by, end.y, col, w, life, bs.wob, 0, 1.8, emitter);
         switch (st.fam) {
           case 'focus': fx.burnHit(end.x, by, end.y, s, 0.6 + 1.9 * rk); break;
           case 'heatray': fx.burnHit(end.x, by, end.y, s, 1.4); break;
