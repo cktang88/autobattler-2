@@ -1,3 +1,4 @@
+import {artilleryDeck} from './artillery.ts'
 import { expedition } from './expeditions.ts'
 import { mech } from './mech.ts'
 import { armor, turretBeds } from './armor.ts'
@@ -110,6 +111,7 @@ export function buildHull(kind:string, seed:number, far:boolean, system:string='
   else if(tracked) armor(tools,variant,far,floor,weapons)
   else if(!articulated&&walker) buildWalkerHull(variant,drive==='spider',system,far,tools)
   else if(!articulated) platform(variant,drive,far,tools)
+  if(variant==='carriage'||variant==='longarm'||variant==='siegeplat')artilleryDeck(tools,variant,far)
   if(!flight&&!system) {
     // Unarmed support variants replace the entire bearing with a mission bay.
     const relay=/sensor|uplink|jammer|target|stealth|link/.test(services)

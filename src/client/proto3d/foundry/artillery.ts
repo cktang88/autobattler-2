@@ -1,0 +1,95 @@
+import type {Tooling} from './platforms.ts'
+import type {Point,Surface} from './hulls.ts'
+
+// Chassis fittings below the turret race. Keep the feed path on the inside
+// and serviceable components on the outside of each track return.
+export function artilleryDeck(h:Tooling,id:string,far:boolean){
+  const {block,disc,loft,grille,shell}=h
+  for(const s of [-1,1]){
+    function line(tag:Surface,r:number,...path:Point[]){
+      // Cross sections of the two parallel hydraulic lines follow the deck
+      // slope. They enter the end fittings rather than stopping at a bend.
+      shell(tag,path.map(([x,y,z])=>Array.from({length:8},(_,j):Point=>{
+        const a=Math.PI*j/4
+        return [x,y+Math.cos(a)*r,z+Math.sin(a)*r]
+      })),s)
+    }
+    function lid(x:number,y:number,z:number,l:number,w:number){
+      block('recess',x,y-.017,z,l,.02,w,s,.28)
+      block('armor',x,y+.003,z,l-.011,.01,w-.01,s,.29)
+      if(far)return
+      for(const d of [-1,1]){
+        disc('steel',x+d*l*.28,y+.011,z+w*.4,.008,.005,8,s)
+        disc('trim',x+d*l*.28,y+.016,z+w*.4,.004,.002,6,s)
+        disc('steel',x+d*l*.29-.012,y+.01,z-w*.43,.008,.026,8,s,true)
+        block('steel',x+d*.019,y+.012,z,.009,.013,.012,s)
+      }
+      block('steel',x,y+.022,z,.048,.006,.012,s,.24)
+    }
+    if(id==='carriage'){
+      // Split ammunition lockers, one behind each spring tower. The short
+      // armored trunk feeds the underside of the turntable.
+      loft('steel',[[-.384,.116,.183,.033,.202],[-.32,.106,.202,.063,.215],[-.19,.081,.197,.069,.222],[-.112,.079,.149,.045,.184]],s)
+      lid(-.257,.2,.221,.136,.102)
+      loft('armor',[[.121,.038,.132,.022,.204],[.231,.069,.169,.068,.217],[.34,.057,.136,.039,.205]],s)
+      block('recess',.247,.136,.255,.067,.026,.029,s,.22)
+      block('glass',.253,.145,.27,.045,.012,.004,s)
+      if(far)continue
+      // Fender stays under the outboard corners, brake hoses and clamps.
+      for(const x of [-.361,-.081,.314]){
+        loft('steel',[[x-.048,.054,.071,.029,.223],[x,.077,.103,.064,.315],[x+.021,.075,.098,.03,.374]],s)
+        disc('steel',x,.031,.292,.017,.065,10,s)
+        disc('trim',x,.085,.292,.012,.02,8,s)
+      }
+      line('steel',.009,[-.211,.133,.289],[-.139,.148,.282],[-.026,.149,.269],[.042,.146,.246],[.119,.089,.208])
+      for(const x of [-.146,-.053]){
+        block('trim',x,.129,.275,.011,.031,.031,s,.28)
+      }
+      // Guard the exposed headlight without covering the lens.
+      loft('steel',[[.374,.094,.138,.022,.206],[.417,.102,.133,.029,.193],[.449,.101,.12,.014,.178]],s)
+      for(let j=0;j<5;j++)block('steel',-.467,.082+j*.012,.096,.018,.005,.108,s)
+    }else if(id==='longarm'){
+      // Walkway relieved around the cooler, a removable ram cover and a
+      // lengthwise inspection channel in the nose of each forward truck.
+      lid(-.206,.192,.392,.115,.126)
+      loft('steel',[[.011,.113,.162,.022,.309],[.163,.093,.189,.037,.306],[.317,.093,.137,.029,.293],[.434,.06,.102,.018,.283]],s)
+      loft('armor',[[.074,.133,.181,.027,.302],[.143,.139,.209,.041,.301],[.215,.122,.182,.033,.301],[.279,.102,.151,.017,.296]],s)
+      if(far)continue
+      for(const z of [.419,.441]){
+        line('steel',.008,[-.134,.126,z],[-.087,.177,z],[.023,.175,z],[.116,.162,z],[.258,.144,z-.019],[.32,.097,z-.028])
+        disc('trim',-.081,.176,z,.01,.016,8,s,true)
+      }
+      for(const x of [-.059,.028,.183])block('armor',x,.142-x*.107,.429,.014,.04,.048,s,.24)
+      for(const x of [-.263,-.18,-.104,.095]){
+        disc('steel',x,.193,.253,x>0?.033:.049,.013,14,s,true)
+        disc('trim',x+.003,.193,.253,x>0?.034:.05,.003,14,s,true)
+      }
+      // Slotted wear strip along the inside face of the recoil trench.
+      for(let i=0;i<6;i++){
+        const x=.158+i*.046
+        block('steel',x,.039,.22,.039,.019,.038,s,.18)
+        block('recess',x,.055,.22,.024,.005,.009,s)
+      }
+    }else if(id==='siegeplat'){
+      // Tie the rotary bed down to both load rails above the moving tracks.
+      block('steel',-.061,-.008,.104,.263,.106,.264,s,.24)
+      loft('steel',[[-.311,.101,.261,.041,.27],[-.214,.092,.285,.059,.293],[-.103,.097,.231,.042,.309]],s)
+      lid(-.209,.273,.312,.096,.093)
+      loft('armor',[[.218,.092,.195,.04,.318],[.306,.08,.21,.066,.328],[.431,.049,.106,.056,.33]],s)
+      grille(.293,.21,.327,.058,.078,s)
+      // Twin recuperator reservoirs and protected fluid unions.
+      for(const z of [.328,.393]){
+        disc('steel',-.139,.24,z,.031,.292,far?8:18,s,true)
+        disc('armor',-.136,.24,z,.033,.049,far?8:16,s,true)
+        disc('steel',.152,.24,z,.024,.012,12,s,true)
+        if(far)continue
+        for(const x of [-.071,.024,.122])disc('trim',x,.24,z,.033,.009,12,s,true)
+        line('steel',.009,[.156,.24,z],[.182,.238,z],[.21,.203,z-.01],[.243,.178,z-.037])
+      }
+      for(const x of [-.063,.106]){
+        block('steel',x,.166,.362,.021,.054,.149,s,.19)
+        if(!far)for(const z of [.301,.421])disc('trim',x,.218,z,.006,.009,8,s)
+      }
+    }
+  }
+}
