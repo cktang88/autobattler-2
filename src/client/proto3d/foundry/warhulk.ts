@@ -1,10 +1,12 @@
+import { hatch, transom } from './deckworks.ts'
 import type {Tooling} from './platforms.ts'
 import type {Point,Surface} from './hulls.ts'
 import {trucks} from './chassis.ts'
 
 // Warhulk. An open trough under the gun separates the two windbreaks on
 // the prow. Each cheek folds over one of the forward track assemblies.
-export function warhulk({loft,shell,disc,block,grille}:Tooling,far:boolean){
+export function warhulk(hull:Tooling,far:boolean){
+  const {loft,shell,disc,block,grille}=hull
   loft('steel',[[-.514,.034,.141,.193],[-.402,-.034,.171,.374],[.153,-.044,.165,.431],[.33,-.068,.071,.278],[.422,-.083,.013,.216]])
   loft('armor',[[-.501,.097,.188,.175],[-.346,.114,.214,.323],[.114,.105,.216,.392],[.266,.023,.125,.291]])
   // Recessed recoil channel and blast louvers. The sloping floor terminates
@@ -17,8 +19,10 @@ export function warhulk({loft,shell,disc,block,grille}:Tooling,far:boolean){
       loft('steel',[[x,y-.014,y+.007,.078],[x+.008,y-.012,y,.078]],1,0)
     }
     block('steel',-.455,.172,0,.089,.05,.149,1,.23)
-    disc('recess',-.459,.216,0,.039,.01,24)
-    disc('steel',-.459,.225,0,.031,.007,24)
+    hatch(hull,-.459,.222,0)
+    transom(hull,-.511,.099)
+    // Rear recovery winch below a pair of raised cable guides.
+    block('steel',-.537,.149,0,.071,.023,.23,1,.16)
   }
   for(const s of [-1,1]){
     // Rolling shoulder plates descend in two tiers. The track packs each
@@ -93,6 +97,23 @@ export function warhulk({loft,shell,disc,block,grille}:Tooling,far:boolean){
     loft('armor',[[-.23,.131,.219,.053,.395],[-.179,.136,.231,.111,.372],[.043,.143,.226,.106,.368],[.14,.159,.202,.061,.347]],s)
     loft('steel',[[.152,.13,.206,.014,.083],[.285,.116,.187,.018,.081],[.459,.037,.097,.009,.109],[.613,-.039,-.017,.004,.176]],s)
     if(!far){
+      // Split optical heads are set into the armoured return of each tine.
+      // Their lips follow the rake, with the aperture below the overhang.
+      loft('steel',[[.366,.106,.163,.044,.152],[.408,.111,.173,.049,.16],
+        [.468,.088,.117,.038,.177]],s)
+      loft('armor',[[.384,.141,.169,.042,.157],[.419,.145,.175,.051,.161],
+        [.476,.111,.127,.037,.177]],s)
+      block('recess',.467,.094,.177,.014,.019,.069,s)
+      block('glass',.475,.098,.177,.006,.013,.061,s)
+      for(const z of [.162,.19])block('light',.479,.102,z,.004,.005,.021,s)
+      // A two-part serrated sacrificial blade follows the lower return.
+      loft('steel',[[.469,-.071,-.038,.033,.312],[.554,-.086,-.041,.033,.296],
+        [.632,-.087,-.063,.019,.25]],s)
+      for(let j=0;j<3;j++){
+        const x=.51+j*.035,z=.334-j*.014
+        loft('armor',[[x-.014,-.075,-.046,.013,z],[x,-.08,-.021-j*.013,.019,z],
+          [x+.015,-.079,-.033-j*.013,.012,z-.007]],s,0)
+      }
       // Ports, inspection panels, tie-down eyes and recessed optical slit.
       loft('steel',[[.166,.21,.239,.061,.278],[.227,.21,.244,.059,.282],[.265,.184,.217,.043,.291]],s)
       block('glass',.255,.202,.289,.012,.017,.058,s)
@@ -119,6 +140,16 @@ export function warhulk({loft,shell,disc,block,grille}:Tooling,far:boolean){
     for(const y of [.173,.205,.237])
       block('steel',-.559,y,.312,.018,.012,.12,s,.18)
     if(!far){
+      // Tail cheeks carry vertical recovery shackles and guarded stop lamps.
+      block('steel',-.533,.112,.157,.059,.074,.045,s,.24)
+      block('recess',-.563,.124,.157,.009,.049,.029,s)
+      block('heat',-.568,.145,.157,.004,.018,.018,s)
+      for(const d of [-1,1])block('steel',-.562,.075,.157+d*.018,.047,.058,.009,s)
+      block('trim',-.578,.083,.157,.013,.013,.052,s)
+      for(const z of [.061,.092]){
+        disc('steel',-.566,.17,z,.012,.084,10,s,true)
+        disc('trim',-.569,.17,z,.009,.006,8,s,true)
+      }
       block('steel',-.563,.156,.312,.011,.11,.009,s)
       for(const z of [.251,.373]){
         block('armor',-.555,.145,z,.024,.126,.015,s,.23)

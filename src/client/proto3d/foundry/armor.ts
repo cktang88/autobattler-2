@@ -1,3 +1,4 @@
+import { aerial, director, hatch, raceDoors, transom } from './deckworks.ts'
 import { warden } from './warden.ts'
 import {warhulk} from './warhulk.ts'
 import { bastion } from './bastion.ts'
@@ -96,6 +97,14 @@ export function armor(h: Tooling, id: string, far: boolean, floor=-.321, weapons
       block('glass',x,b+step-.018,0,1.59*roof,.018,w*1.89)
       block('armor',x,t-.004,0,1.72*roof,.011,w*1.94,1,.27)
       if(!far)for(const s of sides){
+        // Recessed instrument panels step down the sloped bridge cheeks.
+        const face=(t:number,z:number,h:number):Point[]=>{
+          const u=x+roof*t,v=b+.019+(step-.032)*(1-t)/.35
+          return [[u,v-.015,z-.037],[u,v+h,z-.037],[u,v+h,z+.037],[u,v-.015,z+.037]]
+        }
+        shell('steel',[face(.67,.045,.005),face(.88,.045,.005)],s)
+        shell('armor',[face(.69,.045,.009),face(.79,.045,.009)],s)
+        shell('glass',[face(.805,.045,.008),face(.863,.045,.008)],s)
         for(let j=1;j<6;j++)block('steel',x+.797*roof,t-.017,j*w*.152,.013,.017,.006,s)
         for(let j=-2;j<=2;j++)block('steel',x+j*roof*.269,t-.017,w*.942,.008,.017,.012,s)
       }
@@ -246,8 +255,7 @@ export function armor(h: Tooling, id: string, far: boolean, floor=-.321, weapons
     // over the tracks, the smaller fore and aft seats above the keel.
     glacis([[-.509,.012,.113,.229],[-.411,-.017,.221,.357],[.385,-.008,.212,.363],[.512,-.087,.054,.253]])
     bridge(-.018,.216,.188,.197,3,.113)
-    disc('steel',-.062,.611,0,.023,.201,12)
-    for(const [y,w] of [[.683,.279],[.73,.192],[.781,.113]])block('steel',-.062,y,0,.014,.014,w)
+    aerial(h,-.062,.617,1,far)
     for(const s of sides){
       // Bow and stern track units step back around the projecting turret
       // outriggers. Both the race and the roller cage remain visible.
@@ -262,9 +270,8 @@ export function armor(h: Tooling, id: string, far: boolean, floor=-.321, weapons
       for(const [y,r,hgt,tag] of [[.062,.192,.103,'steel'],[.164,.202,.029,'armor'],
         [.194,.19,.062,'recess'],[.249,.196,.023,'steel']] as const)
         disc(tag,0,y,.369,r,hgt,far?12:32,s)
+      raceDoors(h,s,far)
       for(const d of [-1,1]){
-        const edge=(t:number):Frame=>[d*t,.065+.111*t,.241-t*.18,.022,.567-t*.32]
-        loft('armor',[edge(.009),edge(.106),edge(.164)].sort((u,v)=>u[0]-v[0]),s)
         if(!far)for(let i=0;i<6;i++){
           const a=.076+i*.216
           disc('steel',d*.179*Math.sin(a),.193,.369+.179*Math.cos(a),.011,.057,8,s)
@@ -305,6 +312,7 @@ export function armor(h: Tooling, id: string, far: boolean, floor=-.321, weapons
           loft('armor',[[.161,.248,.342,.175],[.238,.217,.335,.151],[.332,.166,.281,.129],[.49,.048,.127,.077],[.572,-.014,.026,.032]])
           block('glass',.27,.278,0,.133,.039,.223,1,.31)
           block('armor',.265,.316,0,.157,.024,.25,1,.3)
+          if(!far)hatch(h,.263,.34,0)
           for(const s of sides){
             loft('steel',[[.239,.245,.333,.012,.139],[.34,.181,.277,.012,.117],[.483,.072,.137,.009,.057]],s)
             block('light',.338,.289,.071,.007,.012,.054,s)
@@ -313,6 +321,7 @@ export function armor(h: Tooling, id: string, far: boolean, floor=-.321, weapons
         }else{
           // Stern coolant module closes the otherwise unused mounting well.
           loft('armor',[[-.526,.066,.181,.121],[-.438,.062,.292,.18],[-.268,.129,.292,.191],[-.197,.133,.241,.153]])
+          if(!far)transom(h,-.522,.12)
           for(const s of sides){
             fan(-.355,.293,.089,.072,s)
             tube('steel',-.499,.235,.109,.029,.066,s)
@@ -321,6 +330,7 @@ export function armor(h: Tooling, id: string, far: boolean, floor=-.321, weapons
         }
         continue
       }
+      if(i>=weapons)director(h,Math.abs(z),Math.sign(z),far)
       const r=z===0?.118:.157
       disc('steel',x,y-.151,z,r,.123,10)
       disc('armor',x,y-.057,z,r*1.08,.041,10)
@@ -558,9 +568,11 @@ export function armor(h: Tooling, id: string, far: boolean, floor=-.321, weapons
     bridge(-.29,.239,.136,.233,3,.108)
     disc('steel',-.299,.625,0,.044,.057,n)
     disc('armor',-.299,.679,0,.037,.024,n)
-    disc('steel',-.299,.696,0,.009,.171,8)
-    block('steel',-.299,.764,0,.026,.013,.196)
-    block('steel',-.299,.819,0,.016,.011,.111)
+    aerial(h,-.299,.694,.88,far)
+    if(!far){
+      transom(h,-.523,.139)
+      hatch(h,.448,.24,0)
+    }
     for(const s of sides){
       // Two independently armored levels of axial stores between the side galleries.
       loft('armor',[[-.54,.033,.173,.071,.326],[-.437,.012,.29,.109,.355],[-.314,.031,.212,.097,.366],[.236,.009,.199,.113,.39],[.433,.016,.171,.089,.387],[.55,-.051,.081,.04,.289]],s)
@@ -618,7 +630,7 @@ export function armor(h: Tooling, id: string, far: boolean, floor=-.321, weapons
       }
     }
   } else if(id==='citadel'){
-    return redoubt(h,far)
+    return redoubt(h,far,weapons)
   }
   const [x,y]=turretBeds[id]
   disc('steel',x,y-.127,0,.181,.089,n)

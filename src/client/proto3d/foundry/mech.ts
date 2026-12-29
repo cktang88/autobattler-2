@@ -233,6 +233,11 @@ function crawler(h:Shop,id:string,far:boolean,plate:(tag:Surface,s:number,...sec
       plate('armor',1,[-108,156,222,101],[163,37,231,142],[274,17,198,113],[407,74,159,48])
       plate('recess',1,[218,33,152,104],[384,22,109,74],[447,5,79,33])
       visor(432,49,105)
+      // Split the forward deck into a raised pilot cell and two armoured
+      // actuator channels. Set back the optics under a projecting brow.
+      plate('steel',1,[138,159,226,81],[254,137,212,94],[366,111,169,68],[407,104,143,41])
+      plate('glass',1,[312,151,188,71],[368,139,163,57])
+      plate('armor',1,[143,212,237,74],[234,181,239,86],[321,182,218,71],[384,159,175,63])
       for(const s of [-1,1]){
         stack(-361,156,374,s)
         plate('steel',s,[-367,104,208,51,131],[-226,51,233,83,156],[69,24,209,119,177],[242,67,175,56,179])
@@ -240,6 +245,26 @@ function crawler(h:Shop,id:string,far:boolean,plate:(tag:Surface,s:number,...sec
         plate('armor',s,[79,31,177,62,139],[241,-14,184,58,141],[354,-29,143,39,107],[484,-63,11,18,67])
         plate('steel',s,[214,133,176,37,137],[355,104,154,25,106],[453,29,73,7,56])
         lens(397,54,79,18,s)
+        plate('steel',s,[164,121,211,41,139],[251,117,223,44,143],[355,87,181,38,126],[437,32,92,19,101])
+        plate('armor',s,[153,174,219,42,139],[236,182,238,45,142],[292,152,211,39,141])
+        plate('armor',s,[298,149,209,39,141],[353,127,185,39,132],[409,87,138,28,124])
+        if(!far){
+          h.block('light',.369,.15,.03,.005,.006,.037,s)
+          h.block('steel',.367,.136,.052,.013,.036,.008,s)
+          h.grille(.233,.238,.141,.059,.052,s)
+          // Ram rods re-enter the plated shroud behind the jaw. Small
+          // collars separate the exposed metal from the hydraulic barrel.
+          h.disc('recess',.252,.096,.164,.029,.104,12,s,true)
+          h.disc('trim',.353,.096,.164,.013,.045,10,s,true)
+          for(const x of [.286,.341,.388])h.disc('steel',x,.096,.164,.03,.013,10,s,true)
+          plate('armor',s,[373,64,127,27,155],[403,36,111,33,148],[462,-13,33,12,107])
+          // Boxed aft stack, with the ducting visible between the leaves.
+          plate('armor',s,[-425,145,319,15,198],[-401,127,373,23,211],[-342,139,356,24,213],[-277,147,215,23,222])
+          for(const x of [-.401,-.359]){
+            h.block('steel',x,.22,.232,.012,.124,.009,s)
+            h.block('trim',x,.238,.239,.008,.073,.004,s)
+          }
+        }
         h.grille(-.148,.253,.201,.108,.089,s)
       }
       break

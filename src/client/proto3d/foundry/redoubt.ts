@@ -1,3 +1,4 @@
+import { aerial, hatch } from './deckworks.ts'
 import type { Tooling } from './platforms.ts'
 import type { Point } from './hulls.ts'
 
@@ -8,7 +9,8 @@ export const citadelSeats = [
   [-.336,.534,-.386], [-.336,.534,.386],
 ] as const
 
-export function redoubt({loft,disc,block,grille,shell}:Tooling,far:boolean){
+export function redoubt(hull:Tooling,far:boolean,weapons:number){
+  const {loft,disc,block,grille,shell}=hull
   const n=far?12:24
   // Each setback has a gallery, recessed gunmetal lip, slim row of observation
   // ports and a cast cap. Breaches on the centreline carry the vehicle gate.
@@ -37,8 +39,24 @@ export function redoubt({loft,disc,block,grille,shell}:Tooling,far:boolean){
   gallery(-.047,.507,.071,.062,.105)
   disc('steel',-.051,.616,0,.043,.026,n)
   disc('armor',-.051,.642,0,.031,.018,n)
-  disc('trim',-.051,.66,0,.005,.124,8)
-  block('steel',-.051,.698,0,.016,.013,.089)
+  aerial(hull,-.051,.657,.76,far)
+  if(!far){
+    // Survey gantries either side of the command deck. The suspended
+    // walkway sits just below the window strip, clear of the shutters.
+    for(const s of [-1,1]){
+      loft('steel',[[-.161,.446,.462,.024,.117],[-.1,.448,.465,.036,.131],
+        [.064,.448,.465,.036,.131],[.092,.446,.462,.017,.125]],s)
+      for(let j=0;j<6;j++){
+        const x=-.111+j*.033
+        block('steel',x,.462,.164,.004,.041,.005,s)
+        if(j%2===0)loft('steel',[[x-.022,.393,.411,.01,.132],[x,.444,.462,.014,.151]],s,0)
+      }
+      for(const y of [.48,.5])block('trim',-.028,y,.164,.171,.003,.004,s)
+      block('steel',-.108,.519,.083,.026,.016,.023,s)
+      disc('steel',-.108,.532,.083,.006,.08,8,s)
+      disc('trim',-.108,.612,.083,.002,.069,6,s)
+    }
+  }
   for(const s of [-1,1]){
     for(const end of [-1,1]){
       // A low armoured coolant header follows the diagonal bridge and
@@ -113,7 +131,7 @@ export function redoubt({loft,disc,block,grille,shell}:Tooling,far:boolean){
     block('glass',.174,.129,.043,.043,.072,.083,s,.17)
     block('light',.197,.18,.043,.008,.009,.061,s)
   }
-  for(const [x,h,w] of citadelSeats){
+  for(const [index,[x,h,w]] of citadelSeats.entries()){
     const z=Math.abs(w),s=Math.sign(w)
     const section=(y:number,r:number):Point[]=>Array.from({length:10},(_,i)=>{
       const a=(i+.5)*Math.PI/5
@@ -136,6 +154,20 @@ export function redoubt({loft,disc,block,grille,shell}:Tooling,far:boolean){
     }
     disc('steel',x,h-.022,z,.089,.013,n,s)
     disc('armor',x,h-.009,z,.082,.011,n,s)
+    if(index>=weapons){
+      // Replace the open battery with a short protected lookout. Keep
+      // the perimeter glazing below the neighbouring gun's traverse.
+      disc('steel',x,h,z,.075,.037,far?8:16,s)
+      disc('glass',x,h+.036,z,.071,.019,far?8:16,s)
+      disc('armor',x,h+.055,z,.078,.011,far?8:16,s)
+      if(!far){
+        hatch(hull,x,h+.066,z,s)
+        for(let j=0;j<8;j++){
+          const a=j*Math.PI/4
+          block('steel',x+.07*Math.sin(a),h+.035,z+.07*Math.cos(a),.007,.023,.007,s)
+        }
+      }
+    }
     // Recessed bearing gap below the turret. Short ribbed buttresses
     // step into the drive housings without entering the swept volume.
     disc('steel',x,.242,z,.134,.022,n,s)
