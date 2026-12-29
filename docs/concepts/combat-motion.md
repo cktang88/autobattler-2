@@ -1,5 +1,7 @@
 # Combat motion checklist
 
+For new work, apply the [Thunderhead standard](../3d-units-guide.md#thunderhead-standard) and compare the moving rig with the [README artillery GIF](../screenshots/jack.gif).
+
 [Watch a 438-unit battle](salvo.mp4) · [Watch the running gear and recoil drill](drive.mp4) · [Compare wrecks as they cool](wreck-cooling.jpg)
 
 ## Firing and impacts

@@ -1,78 +1,39 @@
-# 3D units: art direction, architecture and lessons learned
+# 3D units
 
-How the procedural 3D units (hulls, legs, weapons) are built, what makes them look good, and the rules we learned
-the hard way. Read this before touching `src/client/proto3d/`. The goal: units that look as cool, deadly and
-imposing as Mechabellum / War Robots / BattleTech, readable from the RTS camera.
+## Thunderhead standard
 
-References live in `docs/inspo/` (user-picked; `mechabellum_mountain.jpg` is the bar for a titan: every colour change
-is a separate part with real depth, legs and shoulders built from stacked pieces, weapons racked in deliberate rows; also wanted, not yet saved as files: a StarCraft-style heavy walker in gunmetal +
-red plates, where every part is obvious and no texture runs across several parts and blurs their seams; and the
-Ashes of the Singularity style as an alternative look for some factions / hulls: smooth sculpted dark-gunmetal hulls
-with white trim sweeps and orange glow channels cut deep into the shell, or long carrier hulls with grey decks, team
-colour as bold trim lines that follow the panel edges, recessed blue thruster rings) and `docs/inspo/research/` (War Robots Ares, Behemoth, Fafnir,
-Raijin, Ravana; BattleTech Timber Wolf). Mechabellum unit renders and top-down silhouettes were the first target.
-**Look at real reference images, never design from memory.**
+**Every vehicle, weapon and moving assembly must surpass the [README artillery walker](screenshots/jack.gif) in mechanical credibility and readable detail.** Play the loop before sketching and again beside the finished render. The standard applies to the smallest scout and to the least visible joint on a Titan. Preserve a distinct silhouette from the battle camera.
 
----
+Watch the gun rotate between the swept shoulders. The breech has space to slide, the parallel cylinders have visible anchors, and each leg narrows from a protected joint to a separate pad. The rack, barrel jacket and painted side panel remain distinct under changing light. Follow that logic through a different design for each role. Use [the playable rig](../src/client/proto3d/foundry/jack.ts) to understand how the parts move.
 
-## 1. Art direction: the rules
+### Concept brief for images and modeling
 
-### The weapon IS the body
-- Every unit is built around **one huge weapon system** (the "hero": its biggest weapon). On a tank, the hero's
-  housing is the whole upper body (Mechabellum's Sabertooth). On a mech, the weapons are its arms and shoulders.
-- **Extra weapons ride the main system** (side pods, mirrored shoulder pairs, top pods). Never scattered as
-  separate turrets on a deck: that looks like duct tape and makes everything block everything else's traverse.
-- **Never a generic flat platform with turrets on top.** No turret discs on a slab: a disc on a box reads as
-  "someone put a cylinder on a tank".
-- The hull is the **carrier** of the weapon: where it sits (centre, far back with a counterweight, on a spine, on a
-  shoulder yoke), and what holds it up. Weapon locations are designed in, not N generic slots.
+Include the following requirements in every concept prompt and design handoff. Fill in the actual role, weapon, drive, operating envelope and scale.
 
-### Silhouette
-- **Vertical and integrated**, not flat: stacked, layered masses climbing up into the weapon (raised torso, gun
-  tower, shoulder masses over the running gear).
-- **Top-heavy and wide**, like War Robots: compact torso, broad shoulders, weapons sticking out wider than the body
-  at head height, thick legs in a wide stance. Lean forward, hunch; a narrow visor slit or a V of glowing eyes reads
-  as menace. Swept-back armour blades and fins.
-- **Every hull distinct from every other**, zoomed out and from the top-down camera: Sabertooth = four corner
-  track pods; Fortress = two long forward pods; Vulcan = two big shoulder masses; Scorpion = long spine + splayed
-  legs. Diverse sizes, shapes, module types and arrangements.
-- Proportions matter more than detail: a mech whose legs outweigh its torso looks timid.
+> Design a working military vehicle for 2100 around its main system. Exceed the README Thunderhead's detail, plausible construction and clarity. Show the same machine from overhead, low front three-quarter and rear, plus the hardest joint under load. Trace the recoil path from the bore through bearings into the chassis and ground. Show how armor clears moving parts, how a crew could service the drive and how the gun can reach a close target. Use directional light on painted steel, brushed moving surfaces and darker seals. Keep team paint continuous across a deliberate panel. Leave room between parts where travel requires it. Give flying vehicles a clear underside view with load-bearing pylons.
 
-### Surface and parts
-- Hulls are **assemblies of distinct chunky parts** with deep dark gaps between blocks, not one moulded block.
-  Paint roles alternate: `kit.armor` (team colour), `kit.armor2` (near-black team), `kit.shell` (light bone),
-  `kit.mech` (near-black mechanics), `kit.joint` (metal), emissives `kit.glow` / `kit.lamp` / `kit.plasma` /
-  `kit.hot`.
-- **Colour comes from parts, never from the texture.** Team colour / near-black / bone change where one PART meets
-  another (a plate, a drum, a housing), each with real depth behind it. The surface skins (surface3d.ts) only add
-  seams, bump, wear and grime: no skin paints team-accent panels or lights from its mask, no bare-metal pass bleaches
-  the team plates, and texture panels never take their own shade. When they did, units looked like "a Mondrian painting
-  draped over a poly frame" (blue / white / black rectangles ignoring the geometry). If a surface looks flat, add a part.
-- **Layered armour**: 2-3 stacked bevelled plates with offset edges; exposed mechanics (rams, drums, pistons) in
-  the gaps; glowing cores seen through cut-outs.
-- **A few big details, not many tiny ones.** Rows of tiny boxes read as "teeth" or "keyboard keys". Dots are cheap.
-- **Glow must be chunky** enough to bloom (`kit.plasma` / `kit.glow` strips with real width, glowing cores).
-  Thin emissive lines read as "white strings". `kit.rail` (blue, emissive 2.4) saturates to flat white: prefer
-  `kit.plasma` for big glowing shapes.
-- **Not low-poly**: rounded parts use real segment counts (weapon `Bld.segMax` is 16 on S>=2 units, 10 on S1).
+### Acceptance review
 
-### Weapons (year 2500, not modern / 1990s)
-- New hardware on new physics: angular armoured housings, faceted glowing cores, layered receivers with vents and
-  cut-outs. Families live in `weapons/w2500.ts` (rotary, blades, arc / arcCannon, lens, cradle, flame, carbine,
-  artillery, emitter, railDriver).
-- **Barrels are hollow** (a hollow muzzle with an inner wall and a dark core), and **length follows calibre**: thin
-  guns are short (`barrel()` caps length at ~18 bores; `railDriver` caps by bore too).
-- **Housing scales with the chassis** (`C.arm`, `mechHousing` levels): a small unit carrying a big gun is mostly
-  exposed gun on a slim mount; a big body wraps it in full armour.
-- The black turret ring/collar must **never overhang its base** (no "rubber gasket"): seats and collars are
-  narrower than the turret (`collar()`, `ringSeat()`).
-- Things the user hated, never again: nerf / foam guns, MLRS like an overhead projector, Tesla like Christmas decor,
-  a railgun like a sandwiched block of ice, a laser with a round dish like a **suction cup**, coil teeth like a
-  mouth. Prefer open forks, armoured petals, crystals, angular shrouds.
+1. **Match scale.** Compare similar body lengths in pixels, then fill the frame with the weakest component. Check both teams under game lighting. A studio render can hide glare, clipping and poorly seated feet.
+2. **Trace the load.** Follow a walker from hip to pin, actuator, ankle, heel and contact pad during lift, touchdown and weight transfer. Check hubs, track return, suspension and tread contact on ground vehicles. Inspect wing roots, gear and ventral mounts on aircraft. Reject repeated capped blocks, decorative black slots, unsupported rods, solid luminous toes and identical enlarged copies of smaller rigs. A visible vent needs a rim, depth and a plausible duct behind it.
+3. **Follow the shot.** Watch tracking, charge, discharge, recoil and recovery at normal speed and frame by frame. Inspect a nearby ground target head-on and to each side, then elevated targets. Move a blocked gun to a supported cheek, chin or wing station. Give dedicated anti-air guns an unobstructed upward arc. Verify both barrels of a pair, the line through the bore, blast clearance and the direction of ejection.
+4. **Read at distance.** Inspect oblique, overhead and moving formation views. Preserve the main masses and open gaps through LOD changes. Check frame time with the same seed, zoom and hardware. Use merged surfaces for static hardware and retain real hinges on moving assemblies.
+5. **Review the result.** Save the comparison and identify exactly where the new build exceeds Thunderhead and where it falls short. Have a second reviewer look for the weakest crop when available. Rebuild weak parts and repeat the same shots. Keep unresolved issues visible in the report.
 
----
+For current Foundry work start at [the assembly code](../src/client/proto3d/foundry/index.ts). Run the [art skill's capture commands](../.claude/skills/unit-3d-art/SKILL.md). The older concept galleries and feedback history document previous iterations. This standard takes precedence for new work.
 
-## 2. Architecture
+## 1. Art direction
+
+- Build the hull around the primary weapon, its mount and clear swept volume. Match secondary stations to their target roles. Give each a structural connection, independent aim where needed and room for recoil.
+- Shape the silhouette through the job the machine does. A low crawler needs a different weight distribution from a long-range biped. Check the negative spaces from directly overhead.
+- Define a hierarchy of main armor, thinner overlapping service panels, fasteners and exposed mechanisms. A flat decorative stripe or dirt texture cannot repair an unconvincing profile. Use worn edges sparingly where materials touch.
+- Keep optical glass, running lights and heated metal localized. Preserve detail in highlights under both studio and battle lighting. Compare a cold barrel, its charge cycle and the cooling muzzle.
+- Show bore depth, recoil guides and the difference between a moving receiver and its stationary shield. Scale the weapon to the role. Extra room on a large hull can house feed systems, traverse motors and protected cassettes.
+
+## 2. Legacy renderer architecture
+
+The following registry, leg, simplifier and budget notes describe the alternate vehicle set selected by `?foundry=0`.
+
 
 ```
 src/client/proto3d/
@@ -245,7 +206,7 @@ Sim side, spider legs ('omni') sidestep across the line of fire while holding at
 
 ---
 
-## 3. Triangle budgets and mesh simplification
+## 3. Legacy triangle budgets and mesh simplification
 
 - Budget per unit incl. weapons and gear: **S1 <= 15k, S2..S5 <= 30k** (registry.ts). Spend it on shape (bevels,
   layered plates, smooth curves), not greebles.
@@ -285,7 +246,7 @@ flush on a plate, two blocks sharing a face, a collar flush on a deck). The dept
 
 ---
 
-## 5. Workflow
+## 5. Additional legacy workflow
 
 1. Look at the references (docs/inspo, research). Write down the concept per hull in one line: what carries the
    weapon, the silhouette from the side and from the top.
@@ -293,8 +254,7 @@ flush on a plate, two blocks sharing a face, a collar flush on a deck). The dept
    changes). Serve: `cd public && python3 -m http.server 8766`.
 3. Render several views in one browser session with `scripts/3d/shots.cjs` (see its header). Always look at:
    a close 3/4 front at low tilt (10-25 deg), the back, the top-down (tilt ~80), and **game zoom** (d ~ 14-22,
-   tilt ~57). Make a contact sheet (PIL) and actually look at it. Iterate until it is genuinely cool, then compare
-   with the reference images side by side.
+   tilt ~57). Make a contact sheet (PIL) and actually look at it. Compare against Thunderhead and repeat the acceptance review above.
 4. Check the garage too: `scripts/3d/garage-shots.cjs` (socket rings on the weapons).
 5. Checks: `npx tsc --noEmit`; `node --test test/turretseat3d.test.ts test/mountgeo.test.ts` (floating turrets,
    mount geometry); `npm test` before pushing. The sim test "120v120 stays fast" is timing-based and fails on a
@@ -350,8 +310,9 @@ no texture-painted colour panels ("Mondrian blanket"): colour and depth come fro
   from the muzzle (control point on the barrel line, halfway out) to the sim's aim point (`SimProjectile.tx/ty`),
   timed by the sim's progress: a parabola that starts exactly along the barrel and lands where and when the sim does.
 
-- Effect size per class follows the drawn gun ratios (`FieldView3D` `CLASS_S` S 0.3, M 0.6, L 1.2, XL 2.1): a titan
-  gun's flash, round and blast are as big as the gun. Rounds are as wide as the drawn barrel (`drawnBore`).
+- `render3d/ordnance.ts` scales flash, plume, tracer and recoil by mount, caliber, damage per discharge and cadence.
+  `impactScale.ts` separates plate strikes and burst size from the simulation damage radius. Compare the same
+  Warden firing a machine gun and a 120 mm cannon with `node scripts/3d/battle.cjs --giants rifle tank`.
 - Visible ammunition is built into `C.am` (warhead tips in launcher cells, the missile on a cruise / nuke erector,
   bombs on a rack): it becomes `Turret.ammo`, and the game hides it when the weapon fires (`Rig.spent`) until the
   weapon has reloaded (its cooldown / reload). Any new launcher family must put its rounds in `C.am`, not `rc`.

@@ -1,27 +1,19 @@
 ---
 name: unit-3d-art
-description: Design, model or fix the procedural 3D units (hulls, mech torsos, legs, weapons) in src/client/proto3d — art direction rules, mech torso mode, triangle budgets, mesh simplification, z-fighting fixes, render harness and checks. Use for any change to how a unit or weapon looks in 3D, or for flicker / socket / polycount issues.
+description: Design, prompt, implement or review procedural 3D vehicles, weapons, mobility, materials and combat effects. Covers Foundry and legacy meshes, aiming, sockets, performance and visual acceptance against the README artillery walker.
 ---
 
 # Unit 3D art
 
-1. Read `docs/3d-units-guide.md` fully (art rules, architecture, budgets, simplification, z-fighting, workflow,
-   the user's feedback history). Then read the header of `src/client/proto3d/chassis/registry.ts`.
-2. Look at the reference images in `docs/inspo/` and `docs/inspo/research/` before designing. Never design from
-   memory of a game: find and look at real pictures.
-3. Design in one line per unit first: what carries the main weapon, side and top-down silhouette, how it differs
-   from the other hulls. Mechs: use `ChassisOut.torso` (see `raider` in chassis/mechframes.ts).
-4. Build and look:
-   - `npm run build:proto3d`, serve `public/` (`python3 -m http.server 8766`, run in background)
-   - `LAB='<chassis>:<mobility>:0:<w1|w2>' VIEWS='a@0,0,4.5,10,50,0.8;top@0,0,8,80,0,0;game@0,0,14,57,40,0' OUT=<dir> NODE_PATH=$(npm root -g) node scripts/3d/shots.cjs`
-   - make a contact sheet and actually look at it; iterate until it is cool, deadly and imposing, not "basic".
-5. Check before committing:
-   - `npx tsc --noEmit`
-   - `node --test test/turretseat3d.test.ts test/mountgeo.test.ts`, then `npm test`
-   - `node scripts/3d/zfight-scan.ts` (flicker), `node scripts/3d/tri-budget.ts` (S1 <= 15k, S2..S5 <= 30k),
-     `node scripts/3d/fit-audit.ts` (weapons fit their hull, no housings overlapping)
-   - sim firing points = drawn guns: `RAND=1 node scripts/3d/mount-drift.ts`; if you moved a torso hull's
-     hardpoints, regenerate `TORSO_SEATS` (shared/mountgeo.ts) with `node scripts/3d/torso-seats.ts`
-   - garage sockets if you touched turrets / pods / torso: `scripts/3d/garage-shots.cjs`
-6. Commit the rebuilt `public/proto3d.js(.map)` with the source change. Add anything new you learned to
-   `docs/3d-units-guide.md`.
+1. Play [the README Thunderhead GIF](../../../docs/screenshots/jack.gif) through a full loop. Apply the [Thunderhead standard](../../../docs/3d-units-guide.md#thunderhead-standard) to every prompt, implementation and review. Read the guide for the relevant rig. Foundry is the default. Begin at `src/client/proto3d/foundry/index.ts` and compare `jack.ts`. The older registry and torso builders serve the alternate renderer.
+2. Inspect physical references for how the mechanism works. Define one primary role, the load path, moving clearances and the overhead signature. Give each model a design that can exceed the reference on its own terms. Use the guide's concept brief when generating images.
+3. Render the production model with Playwright and Chromium from the repository root. Inspect the actual files, including the least flattering crop.
+
+   ```sh
+   OUT=/tmp/views node scripts/3d/review.cjs monolith
+   OUT=/tmp/combat node scripts/3d/battle.cjs --giants monolith foot
+   ```
+
+   Substitute the changed chassis. Omit the names after `--giants` for all Giant and Titan rigs. Use a suitable battle for smaller subjects. Inspect near and tactical views, both teams, motion, firing and recovery. Compare directly against Thunderhead, record the weakest area and iterate. Share the comparison with a reviewer when available.
+4. Run `npm run typecheck`, `node --test test/foundry.test.ts test/flight-stations.test.ts test/walker-clearance.test.ts test/fire-control.test.ts` and relevant motion, effect and simulation tests. Check triangle counts, frame times, clipping and flicker on near and distant models. For legacy rigs see the additional registry checks in the guide.
+5. Run `npm run build:proto3d` and commit the rebuilt `public/proto3d.js` and source map with the finished work. Record what was rendered, how it compares and what remains unverified.

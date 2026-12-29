@@ -19,11 +19,17 @@ const rigs = {
   leviathan: [17, .95, 'megatracks', 'siege240', 'siege240'],
   goliath: [19, .95, 'megatracks', 'avenger', 'cannon'],
   titan: [9, 2.1, 'megatracks', 'annihilator', 'siegeplasma', 'cannon'],
-  legs: [7, 5, 'titanlegs', 'massdriver', 'avenger'],
+  legs: [6.35, 5.45, 'titanlegs', 'massdriver', 'avenger'],
   arachne: [8.4, 2.7, 'spider', 'annihilator', 'avenger'],
   broodmother: [14, 1.5, 'spider', 'siege240', 'cannon'],
-  lance: [10, 2.8, 'titanlegs', 'massdriver', 'cannon'],
-  monolith: [9, 2.3, 'titanlegs', 'avenger', 'cannon'],
+  lance: [9.45, 2.97, 'titanlegs', 'massdriver', 'cannon'],
+  monolith: [7.4, 3.59, 'titanlegs', 'avenger', 'cannon'],
+};
+// Optional detail studies, excluded from the full roster by default.
+const studies = {
+  foot: ['monolith', 18, 1.12, 'titanlegs', 'avenger', 'cannon'],
+  rifle: ['warden', 34, .52, 'treads', 'mg'],
+  tank: ['warden', 34, .52, 'treads', 'cannon'],
 };
 const canvas = document.querySelector('canvas');
 const view = new FieldView3D(canvas, 0);
@@ -47,15 +53,15 @@ window.prepare = (map, seed, selected) => {
   for (const ch of CHASSIS) {
     if (ch.size >= 4 && !rigs[ch.id]) throw Error('Missing Giant or Titan preset for ' + ch.id);
   }
-  for (const id of selected) if (!Object.hasOwn(rigs, id)) throw Error('Unknown vehicle ' + id);
+  for (const id of selected) if (!Object.hasOwn(rigs, id) && !Object.hasOwn(studies, id)) throw Error('Unknown vehicle ' + id);
   return selected.length ? selected : Object.keys(rigs);
 };
 
 const army = (d, n) => ({ designs: [d], units: smartDeploy([{ d, n }]) });
 const foe = STARTER_DESIGNS.find(d => d.name === 'Bulwark');
 window.film = async (id, seed) => {
-  const [zoom, height, mobility, ...mounts] = rigs[id];
-  const chassis = id === 'legs' ? 'titan' : id;
+  const [chassis, zoom, height, mobility, ...mounts] =
+    studies[id] ?? [id === 'legs' ? 'titan' : id, ...rigs[id]];
   while (mounts.length < CHASSIS_BY_ID.get(chassis).mounts.length) mounts.push(null);
   const design = { id, name: id, chassis, mobility, mounts };
   const errors = validateDesign(design);

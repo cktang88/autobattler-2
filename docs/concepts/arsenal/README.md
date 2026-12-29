@@ -1,5 +1,7 @@
 # Foundry weapon gallery
 
+For new work, apply the [Thunderhead standard](../../3d-units-guide.md#thunderhead-standard) and compare the moving rig with the [README artillery GIF](../../screenshots/jack.gif).
+
 Each row shows two weapons. Each weapon appears at an angle and directly overhead. Open a sheet at full resolution to see the smaller parts.
 
 | Sheet | Contents |
