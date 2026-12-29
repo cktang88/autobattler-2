@@ -212,3 +212,22 @@ test('Monarch and Citadel batteries traverse on independent outboard bearings',(
     }
   }
 });
+
+test('Landtrain keeps sparse firing cars independent of empty cars at both distances',()=>{
+  for(const far of [false,true]){
+    const u=build('centipede','halftrack:,mortar,,mortar',far);
+    const [front,rear]=u.turrets;
+    assert.equal(front.yaw.position.x,0);
+    assert.ok(Math.abs(rear.yaw.position.x+.39*u.L)<1e-6);
+    assert.equal(rear.yaw.parent,u.body);
+    const point=()=>rear.muzzles[0].getWorldPosition(new T.Vector3());
+    const initial=point();
+    front.yaw.rotation.y=1.21;
+    assert.ok(initial.distanceTo(point())<1e-6);
+    rear.yaw.rotation.y=1.21;
+    assert.ok(initial.distanceTo(point())>.1);
+    assert.ok(u.root.getObjectByName('magazine0'));
+    assert.ok(u.root.getObjectByName('magazine2'));
+    assert.equal(u.root.getObjectByName('magazine1'),undefined);
+  }
+});

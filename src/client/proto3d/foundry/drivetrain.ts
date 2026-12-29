@@ -3,7 +3,7 @@ import { carriage, wheelStops } from './chassis.ts'
 // Local axes are nose, elevation and starboard. All dimensions in hull lengths.
 import * as T from 'three';
 
-export function runningGear(drive: string, seed: number, far: boolean, variant = ''): T.Group {
+export function runningGear(drive: string, seed: number, far: boolean, variant = '', longitudinalScale=1): T.Group {
   const root = new T.Group();
   const cube = new T.BoxGeometry();
   const cyl = new T.CylinderGeometry(1, 1, 1, far ? 8 : 20);
@@ -129,50 +129,56 @@ export function runningGear(drive: string, seed: number, far: boolean, variant =
     return new T.LatheGeometry(profile.map(([r,h])=>new T.Vector2(r,h)),24).rotateX(Math.PI/2);
   }
   const tire=(wheeled||drive==="halftrack")&&!far?tireProfile():null;
+  // Build wheels and bogies in suspension units, then map their local X
+  // back to the hull. The train is much longer than a single suspension.
+  const ratio=variant==='centipede'?longitudinalScale:1
+  const suspension=new T.Group()
+  suspension.scale.x=1/ratio
+  root.add(suspension)
   function roadWheel(x:number,y:number,s:number){
     const z=s*.419;
     // Lower wishbone, upper link and a telescopic shock behind the knuckle.
-    pin(root,x,y,s*.312,.029,.155,'steel');
+    pin(suspension,x,y,s*.312,.029,.155,'steel');
     for(const dir of [-1,1]){
-      link(root,[x+dir*.065,-.054,s*.244],[x,y-.015,s*.357],.029,.024,'steel');
-      if(!far)link(root,[x+dir*.05,.017,s*.298],[x,y+.029,s*.357],.019,.022,'armor');
+      link(suspension,[x+dir*.065,-.054,s*.244],[x,y-.015,s*.357],.029,.024,'steel');
+      if(!far)link(suspension,[x+dir*.05,.017,s*.298],[x,y+.029,s*.357],.019,.022,'armor');
     }
     const dir=x>0?-1:1;
-    link(root,[x+dir*.077,.041,s*.33],[x,y,s*.364],.016,.016,'trim',true);
+    link(suspension,[x+dir*.077,.041,s*.33],[x,y,s*.364],.016,.016,'trim',true);
     if(!far){
-      link(root,[x+dir*.077,.04,s*.33],[x+dir*.029,-.033,s*.35],.022,.022,'recess',true);
-      pin(root,x+dir*.077,.032,s*.342,.026,.045,'steel');
-      part(root,cube,'recess',x,y,s*.352,.056,.084,.033);
+      link(suspension,[x+dir*.077,.04,s*.33],[x+dir*.029,-.033,s*.35],.022,.022,'recess',true);
+      pin(suspension,x+dir*.077,.032,s*.342,.026,.045,'steel');
+      part(suspension,cube,'recess',x,y,s*.352,.056,.084,.033);
     }
     // Formed steel mudguard follows the tyre with clearance at full droop.
-    part(root,cube,'steel',x,.049,z,.135,.018,.142);
+    part(suspension,cube,'steel',x,.049,z,.135,.018,.142);
     for(const side of [-1,1]){
-      const guard=part(root,cube,'armor',x+side*.088,.032,z,.06,.015,variant==='centipede'?.112:.141);
+      const guard=part(suspension,cube,'armor',x+side*.088,.032,z,.06,.015,variant==='centipede'?.112:.141);
       guard.rotation.z=-side*.69;
     }
     if(!tire){
-      pin(root,x,y,z,.104,.121,'rubber');
-      pin(root,x,y,z+s*.06,.064,.013,'steel');
-      pin(root,x,y,z+s*.071,.032,.017,'armor');
+      pin(suspension,x,y,z,.104,.121,'rubber');
+      pin(suspension,x,y,z+s*.06,.064,.013,'steel');
+      pin(suspension,x,y,z+s*.071,.032,.017,'armor');
       return;
     }
-    part(root,tire,'rubber',x,y,z,1,1,1);
+    part(suspension,tire,'rubber',x,y,z,1,1,1);
     for(let j=0;j<22;j++)for(const flank of [-1,1]){
       const angle=(j+flank*.14)*Math.PI/11;
-      const tread=part(root,cube,'rubber',x+.099*Math.cos(angle),y+.099*Math.sin(angle),
+      const tread=part(suspension,cube,'rubber',x+.099*Math.cos(angle),y+.099*Math.sin(angle),
         z+flank*.029,.011,.019,.058);
       tread.rotation.set(flank*.31,0,angle,'ZXY');
     }
-    pin(root,x,y,z,.065,.118,'steel');
-    pin(root,x,y,z+s*.06,.058,.008,'recess');
+    pin(suspension,x,y,z,.065,.118,'steel');
+    pin(suspension,x,y,z+s*.06,.058,.008,'recess');
     for(let j=0;j<8;j++){
       const a=j*Math.PI/4,u=Math.cos(a),v=Math.sin(a);
-      part(root,cube,'steel',x+u*.043,y+v*.043,z+s*.064,.033,.014,.009).rotation.z=a;
-      part(root,cube,'trim',x+u*.024,y+v*.024,z+s*.077,.007,.007,.008).rotation.z=a;
+      part(suspension,cube,'steel',x+u*.043,y+v*.043,z+s*.064,.033,.014,.009).rotation.z=a;
+      part(suspension,cube,'trim',x+u*.024,y+v*.024,z+s*.077,.007,.007,.008).rotation.z=a;
     }
-    pin(root,x,y,z+s*.067,.032,.015,'armor');
-    pin(root,x,y,z+s*.076,.018,.013,'steel');
-    pin(root,x,y,z+s*.083,.011,.005,'trim');
+    pin(suspension,x,y,z+s*.067,.032,.015,'armor');
+    pin(suspension,x,y,z+s*.076,.018,.013,'steel');
+    pin(suspension,x,y,z+s*.083,.011,.005,'trim');
   }
   for (const side of [-1,1]) {
     const s=side;
@@ -587,58 +593,59 @@ export function runningGear(drive: string, seed: number, far: boolean, variant =
     }
     if(wheeled||drive==='halftrack'){
       const stops=wheelStops[variant]??(drive==='halftrack'?wheelStops.aegis:wheelStops.scout)
-      for(const x of stops) roadWheel(x,-.077,s)
+      for(const x of stops) roadWheel(x*ratio,-.077,s)
       if(wheeled)continue
     }
-    for(const [aft,bow,span,width] of carriage(variant,drive)){
+    for(const [start,endX,span,width] of carriage(variant,drive)){
+      const aft=start*ratio,bow=endX*ratio
       const len=bow-aft,mid=(aft+bow)/2,z=s*span
       const inset=Math.min(.069,len*.167),r=variant==='centipede'?.052:Math.min(.06,len*.143)
       const n=variant==='centipede'?4:Math.max(1,Math.round((len-2*inset-.065)/.143))
       // Half shafts and dampers spring each truck separately off the keel.
-      part(root,cube,'recess',mid,-.017,z,len-.08,.109,width*1.32)
-      part(root,cube,'steel',mid,.038,z,len-.044,.027,width*1.71)
-      pin(root,mid,.003,s*(span+.126)*.5,.053,span-.089,'steel')
+      part(suspension,cube,'recess',mid,-.017,z,len-.08,.109,width*1.32)
+      part(suspension,cube,'steel',mid,.038,z,len-.044,.027,width*1.71)
+      pin(suspension,mid,.003,s*(span+.126)*.5,.053,span-.089,'steel')
       for(const dir of [-1,1]){
         const x=mid+dir*len*.237
-        link(root,[mid,-.021,s*.168],[x,.021,z],.046,.056,'armor')
-        if(!far)link(root,[mid,.036,s*.172],[x,.052,z],.012,.012,'trim',true)
+        link(suspension,[mid,-.021,s*.168],[x,.021,z],.046,.056,'armor')
+        if(!far)link(suspension,[mid,.036,s*.172],[x,.052,z],.012,.012,'trim',true)
       }
       for(let i=0;i<n;i++){
         const x=mid+((i+.5)/n-.5)*(len-inset*2-.019), y=-.153+r
-        pin(root,x,y,z,r,width*1.36,'rubber')
-        pin(root,x,y,z+s*width*.698,r*.8,.015,'armor')
+        pin(suspension,x,y,z,r,width*1.36,'rubber')
+        pin(suspension,x,y,z+s*width*.698,r*.8,.015,'armor')
         if(far)continue
-        link(root,[x-.029,.008,z-s*width*.68],[x,y,z-s*width*.61],.034,.041,'steel')
-        pin(root,x,y,z+s*(width*.698+.013),r*.61,.012,'recess')
-        pin(root,x,y,z+s*(width*.698+.022),r*.315,.014,'trim')
+        link(suspension,[x-.029,.008,z-s*width*.68],[x,y,z-s*width*.61],.034,.041,'steel')
+        pin(suspension,x,y,z+s*(width*.698+.013),r*.61,.012,'recess')
+        pin(suspension,x,y,z+s*(width*.698+.022),r*.315,.014,'trim')
         for(let j=0;j<6;j++){
           const a=j*Math.PI/3
-          part(root,cube,'steel',x+.48*r*Math.cos(a),y+.48*r*Math.sin(a),z+s*(width*.698+.02),.017,.007,.009).rotation.z=a
+          part(suspension,cube,'steel',x+.48*r*Math.cos(a),y+.48*r*Math.sin(a),z+s*(width*.698+.02),.017,.007,.009).rotation.z=a
         }
       }
       for(const end of [-1,1]){
         const x=mid+(len*.5-inset)*end,h=-.038,rad=inset*.8
-        pin(root,x,h,z,rad,width*1.44,'steel')
+        pin(suspension,x,h,z,rad,width*1.44,'steel')
         if(far)continue
-        pin(root,x,h,z+s*width*.725,rad*.79,.014,'recess')
-        pin(root,x,h,z+s*(width*.725+.013),rad*.37,.019,'trim')
+        pin(suspension,x,h,z+s*width*.725,rad*.79,.014,'recess')
+        pin(suspension,x,h,z+s*(width*.725+.013),rad*.37,.019,'trim')
         for(let i=0;i<9;i++){
           const a=i*Math.PI*2/9,u=Math.cos(a),v=Math.sin(a)
-          part(root,cube,'steel',x+u*rad,h+v*rad,z,.015,.017,width*1.49).rotation.z=a
-          part(root,cube,'armor',x+u*rad*.55,h+v*rad*.55,z+s*(width*.725+.009),rad*.59,.009,.009).rotation.z=a
+          part(suspension,cube,'steel',x+u*rad,h+v*rad,z,.015,.017,width*1.49).rotation.z=a
+          part(suspension,cube,'armor',x+u*rad*.55,h+v*rad*.55,z+s*(width*.725+.009),rad*.59,.009,.009).rotation.z=a
         }
       }
       const edge=[[aft,-.036],[aft+inset,-.143],[aft+inset*1.47,-.164],[bow-inset*1.47,-.164],[bow-inset,-.143],[bow,-.036],[bow-.024,.024],[aft+.024,.024]]
       for(let i=0;i<edge.length;i++){
         const [x0,y0]=edge[i], [x1,y1]=edge[(i+1)%edge.length]
         const dx=x1-x0,dy=y1-y0,d=Math.hypot(dx,dy),a=Math.atan2(dy,dx)
-        part(root,cube,'rubber',x0+dx/2,y0+dy/2,z,d+.005,.022,width*1.77).rotation.z=a
+        part(suspension,cube,'rubber',x0+dx/2,y0+dy/2,z,d+.005,.022,width*1.77).rotation.z=a
         if(far)continue
         const steps=Math.max(1,Math.round(d/.047))
         for(let j=0;j<steps;j++){
           const f=(j+.5)/steps
-          part(root,cube,'steel',x0+f*dx,y0+f*dy,z,d/steps*.78,.029,width*1.89).rotation.z=a
-          part(root,cube,'trim',x0+f*dx,y0+f*dy,z+s*width*.953,.011,.011,.005).rotation.z=a
+          part(suspension,cube,'steel',x0+f*dx,y0+f*dy,z,d/steps*.78,.029,width*1.89).rotation.z=a
+          part(suspension,cube,'trim',x0+f*dx,y0+f*dy,z+s*width*.953,.011,.011,.005).rotation.z=a
         }
       }
     }

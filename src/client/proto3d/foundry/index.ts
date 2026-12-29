@@ -80,8 +80,8 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
   const auxiliary=Math.max(0,arms.length-(twin?2:1));
   const root=new T.Group(), body=new T.Group(), base=new T.Group();
   const H=Math.min(L,W)*rise;
-  const gear=plane?aviationGear(ch.id,far,W/L):runningGear(drive,seed,far,ch.id);
   const suspension=drive==='legs'?Math.min(W,L):Math.min(L,W*1.2);
+  const gear=plane?aviationGear(ch.id,far,W/L):runningGear(drive,seed,far,ch.id,L/suspension);
   base.scale.set(plane?W:L,suspension,W*(drive==='spider'?.76:1));
   const clearance=flying?0:-new T.Box3().setFromObject(gear,true).min.y*suspension;
   body.position.y=base.position.y=clearance;
@@ -113,6 +113,25 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
   const services=mods.filter(m=>m.kind!=='weapon').map(m=>m.id).join(' ');
   bake('hull',buildHull(frame,seed,far,machinery,ch.id,services,arms.length,drive),body,L,H,W);
 
+  if(ch.id==='centipede'){
+    // Unarmed cars carry enclosed ammunition lifts, never dummy weapons.
+    for(const [slot,x] of offsets.entries()){
+      const id=design.mounts[slot]
+      if(id&&MODULE_BY_ID.get(id)?.kind==='weapon')continue
+      const lift=new T.Group()
+      for(const sign of [-1,1]){
+        for(const [tag,r,length,y] of [['steel',.078,.41,.21],['armor',.089,.28,.17],['trim',.08,.017,.374]] as const){
+          const canister=new T.Mesh(new T.CylinderGeometry(r,r,length,far?8:16))
+          canister.name=tag;canister.rotation.z=-.61
+          canister.position.set(.56*y,y+.224,sign*.106)
+          lift.add(canister)
+        }
+      }
+      const deck=new T.Group()
+      deck.position.x=x.x;body.add(deck)
+      bake('magazine'+slot,lift,deck,W,H,W)
+    }
+  }
   const turrets:Turret[]=Array(mods.length);
   let number=0,leader=-1;
   for(const index of order){
