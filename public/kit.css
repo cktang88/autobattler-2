@@ -3,16 +3,16 @@
 
 :root {
   --k-ink: #050709;
-  --k-plate: #161b20;
-  --k-plate2: #1e252b;
-  --k-plate3: #29313a;
-  --k-plate4: #343e48;
+  --k-plate: var(--panel);
+  --k-plate2: var(--panel2);
+  --k-plate3: var(--panel3);
+  --k-plate4: var(--line2);
   --k-edge: rgba(255, 255, 255, 0.08);
-  --k-txt: #f1ece0;
-  --k-dim: #b4b9bd;
-  --k-dim2: #868e95;
-  --k-amber: #ffb21e;
-  --k-amber2: #ffcb5c;
+  --k-txt: var(--text);
+  --k-dim: #bfd1df;
+  --k-dim2: var(--muted);
+  --k-amber: var(--warn);
+  --k-amber2: #ffd495;
   --k-amber-ink: #241500;
   --k-head: 'Barlow Condensed', 'Barlow', system-ui, sans-serif;
 }
@@ -80,11 +80,11 @@ button.k-toggle:focus-visible { outline: 2px solid var(--k-amber); outline-offse
 
 /* ---------- slider ---------- */
 .k-slider { display: flex; align-items: center; gap: 12px; min-height: 34px; cursor: pointer; touch-action: none; outline: none; }
-.k-slider-track { position: relative; flex: 1; height: 12px; background: #07090b; box-shadow: inset 0 0 0 1px var(--k-ink), 0 0 0 1px var(--k-plate3); }
-.k-slider-fill { position: absolute; left: 2px; top: 2px; bottom: 2px; max-width: calc(100% - 4px); background: repeating-linear-gradient(90deg, var(--k-amber) 0 6px, #c88300 6px 8px); }
+.k-slider-track { position: relative; flex: 1; height: 8px; background: #07090b; box-shadow: inset 0 0 0 1px var(--k-ink), 0 0 0 1px var(--k-plate3); }
+.k-slider-fill { position: absolute; left: 2px; top: 2px; bottom: 2px; max-width: calc(100% - 4px); background: var(--accent); }
 .k-slider-thumb {
-  position: absolute; top: 50%; width: 14px; height: 24px; margin: -12px 0 0 -7px;
-  background: linear-gradient(180deg, #f1ece0, #b8b2a4); box-shadow: 0 0 0 2px var(--k-ink), 0 3px 6px rgba(0, 0, 0, 0.5);
+  position: absolute; top: 50%; width: 14px; height: 18px; border-radius: 3px; margin: -9px 0 0 -7px;
+  background: linear-gradient(180deg, var(--text), #b8b2a4); box-shadow: 0 0 0 2px var(--k-ink), 0 3px 6px rgba(0, 0, 0, 0.5);
 }
 .k-slider:focus-visible .k-slider-thumb, .k-slider.drag .k-slider-thumb { box-shadow: 0 0 0 2px var(--k-ink), 0 0 0 4px var(--k-amber); }
 .k-slider-out { min-width: 34px; text-align: right; font-family: var(--k-head); font-weight: 700; font-size: 1.05rem; color: var(--k-txt); font-variant-numeric: tabular-nums; }

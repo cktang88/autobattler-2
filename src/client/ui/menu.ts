@@ -62,19 +62,35 @@ function boardUnits(input: BattleInput): BoardUnit[] {
 export function howToPlay(): HTMLElement {
   return h('div.howto', null,
     h('ol', null,
-      h('li', null, h('b', null, 'Design'), ' units in the ', h('b', null, 'Unit Designer'), '. Choose a frame with integrated running gear, fit compatible weapons and fill equipment bays. Pick up to 9 designs as your deck in ', h('b', null, 'Loadout'), '.'),
-      h('li', null, h('b', null, 'Deploy'), ': each round you get supply. Buy units from your deck (a light design comes as a squad of 4, 8 or 16 per purchase: the cheaper the unit, the bigger the squad) and place them on your half of the field — or upgrade units you already own.'),
-      h('li', null, h('b', null, 'Fight'), ': the battle plays out automatically. Units you placed persist and redeploy every round.'),
-      h('li', null, 'The round loser takes damage based on the enemy units still standing. Reduce your opponent to 0 HP to win.'),
+      h('li', null, h('b', null, 'Build your army'), 'Start with the preset units or fit a frame in Unit Designer. Pick up to nine designs in Loadout.'),
+      h('li', null, h('b', null, 'Deploy in secret'), 'Spend supply to place squads or upgrade units. Put armor in front, keep artillery back and cover both with air defense.'),
+      h('li', null, h('b', null, 'Watch the battle'), 'Units fight automatically. Enemy survivors damage your base if you lose. Your army returns next round.'),
+      h('li', null, h('b', null, 'Adapt and win'), 'Counter the enemy formation with your next purchases. Take their base to zero HP to win Classic.'),
     ),
-    h('p.muted', { style: { marginTop: '10px' } }, 'Tip: mix ranges and counters — anti-air for flyers, armor pierce for heavies, splash for swarms.'),
   );
 }
 
+const marks = {
+  classic: 'M12 2 21 6v6c0 5-6 9-9 10-3-1-9-5-9-10V6z M7 13l5-5 5 5 M12 8v9',
+  tug: 'M2 8h17l-5-5m8 13H5l5 5M5 5 2 8l3 3m14 2 3 3-3 3',
+  playground: 'M12 2 22 7.5v10L12 23 2 17.5v-10z M2 7.5 12 13l10-5.5 M12 13v10',
+  build: 'M21 4a6 6 0 0 1-7 8l-9 9-3-3 9-9a6 6 0 0 1 8-7l-4 4 2 2z',
+  deck: 'M2 7 12 2l10 5-10 5z M2 12l10 5 10-5M2 17l10 5 10-5',
+  help: 'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0 M9 9a3 3 0 1 1 4 2.8q-1 .5-1 2M12 17h.01',
+  settings: 'M3 6h4m4 0h10M3 18h10m4 0h4M3 12h12m4 0h2 M7 4h4v4H7zM15 10h4v4h-4zM13 16h4v4h-4z',
+  live: 'M5 3v18l15-9z',
+  arrow: 'M4 12h16m-7-7 7 7-7 7',
+};
+function icon(id:keyof typeof marks) {
+  const node=h('span.menu-symbol',{'aria-hidden':'true'});
+  node.innerHTML=`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"><path d="${marks[id]}"/></svg>`;
+  return node;
+}
+
 /** A big action that opens a game mode (or a mode's vs AI / vs players page): title, one line on what it is, chevron. */
-export function modeCard(title: string, desc: string, onclick: () => void, primary = false): HTMLButtonElement {
+export function modeCard(title: string, desc: string, onclick: () => void, primary = false, mark?:keyof typeof marks): HTMLButtonElement {
   return h('button.mode-card', { class: primary ? 'primary' : null, onclick },
-    h('span.mc-title', null, title), h('span.mc-desc', null, desc), h('span.mc-go', { 'aria-hidden': 'true' }, '›'));
+    mark ? icon(mark) : null, h('span.mc-title', null, title), h('span.mc-desc', null, desc), h('span.mc-go', { 'aria-hidden': 'true' }, icon('arrow')));
 }
 
 /** Classic (round-based) mode: pick the opponent. */
@@ -87,13 +103,13 @@ export function classicScreen(app: App): Screen {
       h('h2', null, 'Classic'),
     ),
     h('div.screen-scroll.grow', null, h('div.page.mode-page-body', null,
-      h('p.muted', null, 'Each round you get supply, buy units from your Loadout and place them in secret. Then the battle plays out on its own; the loser takes damage. Bring the enemy to 0 HP to win.'),
+      h('p.muted', null, 'Deploy in secret each round. Your units fight automatically. Destroy the enemy base to win.'),
       h('div.mode-head', null, 'Choose your opponent'),
       h('div.mode-cards', null,
         resumable ? h('button.mode-card.primary', { onclick: go(() => { const d = LocalDriver.resume(); if (d) app.go({ name: 'match', driver: d }); }) },
           h('span.mc-title', null, 'Resume vs AI'), h('span.mc-desc', null, `Your game in progress · round ${resumable.match.round}`), h('span.mc-go', null, '›')) : null,
         modeCard('vs AI', 'Play against the computer, at your own pace.', go(() => app.go({ name: 'vsai' })), !resumable),
-        modeCard('Multiplayer', 'Online against other players, turn by turn: each of you deploys whenever you like.', go(() => app.go({ name: 'lobby' }))),
+        modeCard('Multiplayer', 'Take turns online. Return to deploy whenever you like.', go(() => app.go({ name: 'lobby' }))),
       ),
       h('div.menu-links', null,
         h('button.link', { onclick: go(() => app.go({ name: 'vsai', from: 'menu' })) }, 'Edit Loadout'),
@@ -129,33 +145,32 @@ export function menuScreen(app: App): Screen {
   renderAcct();
   const offSession = onSessionChange(renderAcct);
 
+  const tools = (mark:keyof typeof marks,label:string,action:()=>void) =>
+    h('button.nav-tool',{onclick:go(action),title:label,'aria-label':label},icon(mark),h('span.nav-label',null,label));
+  const demo = h('button.demo-toggle', { onclick:go(()=>void toggleDemo()),'aria-pressed':'false' },icon('live'),'Watch battle');
   const el = h('div.screen.menu', null,
     canvas,
     h('div.menu-veil'),
-    acctHost,
-    h('div.menu-content', null,
-      h('div.logo', null,
-        h('img', { src: 'icon.svg', alt: '' }),
-        h('h1', null, 'Ironclad', h('br'), 'Assembly'),
-        h('div.sub', null, 'Design · Deploy · Destroy'),
-      ),
-      // one decision first: the game mode. vs AI / vs players is chosen inside each mode.
-      h('div.menu-buttons', null,
+    h('nav.menu-nav', {'aria-label':'Main'},
+      h('img', { src:'icon.svg', alt:'' }),
+      tools('build','Unit Designer',()=>app.go({ name:'garage' })),
+      tools('deck','Loadout',()=>app.go({ name:'vsai',from:'menu' })),
+      h('span.spacer'),
+      tools('help','How to play',()=>openModal('How to play Classic',howToPlay())),
+      tools('settings','Settings',()=>app.go({ name:'settings' })),
+      acctHost,
+    ),
+    h('div.menu-body', null,
+      h('div.menu-content',null,
+        h('h1',null,'Ironclad',h('span',null,'Assembly')),
         resumeBtn,
-        h('div.mode-head', null, 'Choose a game mode'),
-        h('div.mode-cards', null,
-          modeCard('Classic', 'Rounds: deploy in secret, then watch the battle. vs AI or online.', go(() => app.go({ name: 'classic' })), true),
-          modeCard('Tug of War', 'Real time: gold flows in, drop units, push down the enemy castle. vs AI or online.', go(() => app.go({ name: 'tug' }))),
-          modeCard('Playground', 'Sandbox: place any designs on both sides for free and watch them fight.', go(() => app.go({ name: 'playground' }))),
-        ),
-        h('div.menu-links', null,
-          h('button.link', { onclick: go(() => app.go({ name: 'garage' })), title: 'Build and edit unit designs' }, 'Unit Designer'),
-          h('button.link', { onclick: go(() => app.go({ name: 'vsai', from: 'menu' })), title: 'Choose the 9 designs you take into Classic battles' }, 'Loadout'),
-          h('button.link', { onclick: go(() => app.go({ name: 'settings' })) }, 'Settings'),
-          h('button.link', { onclick: go(() => openModal('How to play', howToPlay())) }, 'How to play'),
+        h('div.mode-cards',null,
+          modeCard('Classic','Plan each round and fight the AI or a player.',go(()=>app.go({name:'classic'})),!resumeBtn,'classic'),
+          modeCard('Tug of War','Deploy in real time and break their defenses.',go(()=>app.go({name:'tug'})),false,'tug'),
+          modeCard('Playground','Build both armies and test them in battle.',go(()=>app.go({name:'playground'})),false,'playground'),
         ),
       ),
-      h('div.menu-foot', null, 'Build your army from parts. Outthink, outgun, outlast.'),
+      demo,
     ),
   );
 
@@ -218,44 +233,52 @@ export function menuScreen(app: App): Screen {
   const ro = new ResizeObserver(() => view?.resize());
   ro.observe(canvas);
   let gone = false;
-  const whenIdle = () => new Promise<void>((r) => ('requestIdleCallback' in window ? requestIdleCallback(() => r(), { timeout: 1500 }) : setTimeout(r, 200)));
-  // the build blocks the page for a moment (terrain bake, shader compiles), so wait for a lull in the player's input:
-  // a click right after the page loads must not get stuck behind it
-  let lastInput = performance.now();
-  const onInput = () => { lastInput = performance.now(); };
-  window.addEventListener('pointerdown', onInput, true);
-  window.addEventListener('keydown', onInput, true);
-  const QUIET_MS = 1500;
-  const startBackground = async () => {
-    await whenIdle();
-    const { makeView, preload3d, webglAvailable } = await import('../render/viewfactory.ts');
-    if (gone || !webglAvailable()) return;
-    await preload3d();
-    for (let wait; !gone && (wait = lastInput + QUIET_MS - performance.now()) > 0;) await new Promise((r) => setTimeout(r, wait));
-    await whenIdle();
-    if (gone) return;
-    try { view = makeView(canvas, 0, { interactive: false }); } catch (e) { console.warn(e); return; }
-    // keep the background skirmish silent
-    view.muted = true;
-    try { view.setTilt(loadSettings().tilt !== false); } catch { /* */ }
-    // a different battlefield each visit
-    view.setMap(MAPS[Math.floor(Math.random() * MAPS.length)]);
-    raf = requestAnimationFrame(() => {
+  // The full 3D renderer is only needed when the player chooses a live battle.
+  // Keep the menu instantly interactive, including on low-power devices.
+  async function toggleDemo() {
+    if (view) {
+      cancelAnimationFrame(raf);
+      view.destroy();
+      view = null;
+      el.classList.remove('demo-on');
+      demo.setAttribute('aria-pressed','false');
+      demo.replaceChildren(icon('live'),'Watch battle');
+      return;
+    }
+    demo.disabled = true;
+    demo.textContent = 'Loading battle…';
+    try {
+      const { makeView, preload3d, webglAvailable } = await import('../render/viewfactory.ts');
+      if (!webglAvailable()) throw new Error('WebGL unavailable');
+      await preload3d();
       if (gone) return;
-      view?.resize();
+      view = makeView(canvas, 0, { interactive: false });
+      view.muted = true;
+      view.setTilt(loadSettings().tilt !== false);
+      view.setMap(MAPS[Math.floor(Math.random() * MAPS.length)]);
+      view.resize();
       newScene();
+      last = performance.now();
       raf = requestAnimationFrame(frame);
-    });
-  };
-  void startBackground().catch((e) => console.warn('menu background', e));
+      el.classList.add('demo-on');
+      demo.setAttribute('aria-pressed','true');
+      demo.textContent = 'Close battle';
+    } catch (error) {
+      console.warn(error);
+      view?.destroy();
+      view = null;
+      if (!gone) app.toast('Battle preview needs WebGL 2. Check hardware acceleration.','error');
+      demo.replaceChildren(icon('live'),'Watch battle');
+    } finally {
+      demo.disabled = false;
+    }
+  }
 
   return {
     el,
     destroy() {
       offSession();
       gone = true;
-      window.removeEventListener('pointerdown', onInput, true);
-      window.removeEventListener('keydown', onInput, true);
       cancelAnimationFrame(raf);
       ro.disconnect();
       view?.destroy();

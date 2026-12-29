@@ -151,7 +151,7 @@ export function settingsScreen(app: App): Screen {
         h('div.panel.credits', null,
           h('div.panel-title', null, 'Credits'),
           h('p.muted', null, 'Music (CC0, OpenGameArt): vitalezzz \u2014 Inevitable, Claimed by the Void, Brute Force, Hunter-class Lifeform; yd \u2014 Factory ambiance; Ruskerdax \u2014 Menacing Otherworld; Cethiel \u2014 Laments of the War; SRG774 \u2014 Dark Sci-Fi Audio Pack.'),
-          h('p.muted', null, 'Fonts: Barlow by Jeremy Tribby (SIL OFL). Effect textures: Zero-K (public domain). Unit surface textures: ambientCG (CC0). Weapon ideas inspired by Zero-K.'),
+          h('p.muted', null, 'Barlow by Jeremy Tribby and Inter by Rasmus Andersson (SIL OFL). Effect textures: Zero-K (public domain). Unit surface textures: ambientCG (CC0). Weapon ideas inspired by Zero-K.'),
         ),
       ),
     ),

@@ -4,7 +4,7 @@
 import { h, type App, type Route, type Screen } from '../app.ts';
 import { createMinimap, type MiniDot } from './minimap.ts';
 import { playMusic, sfx } from '../audio.ts';
-import { activeDeck } from '../collection.ts';
+import { activeDeck, isStandard, stripStandard } from '../collection.ts';
 import type { MatchDriver } from '../driver.ts';
 import { LocalDriver, lastWatched, setLastWatched } from '../localdriver.ts';
 import { drawPartIcon, type PartKind, type BoardOverlay, type BoardUnit } from '../render/field.ts';
@@ -294,7 +294,7 @@ export function matchScreen(app: App, route: Extract<Route, { name: 'match' }>):
     if (lvl && phase === 'deploy' && !capWarned) { capWarned = true; app.toast(lvl === 'full' ? 'Army cap reached — no more units fit on the field.' : `Approaching the army cap (${Math.max(0, left)} left).`, lvl === 'full' ? 'error' : 'info'); }
     if (!lvl) capWarned = false;
   }
-  const supplyLbl = h('div.lbl', null, 'Supply', h('br'), 'remaining');
+  const supplyLbl = h('div.lbl', null, 'Supply');
   const cardsEl = h('div.cards');
   // shop filter: what the card can do (sorted cheapest first; 1-9 follow the visible order)
   let cardFilter: CardFilter = 'all';
@@ -311,11 +311,11 @@ export function matchScreen(app: App, route: Extract<Route, { name: 'match' }>):
   let visibleCards: number[] = [];
   const filterEl = h('div.card-filter-wrap');
   function renderFilter() {
-    filterEl.replaceChildren(kit.segmented<CardFilter>({
+    filterEl.replaceChildren(h('strong', null, 'Roster'), kit.select<CardFilter>({
       value: cardFilter, label: 'Filter cards', className: 'card-filter',
       options: CARD_FILTERS.map((x) => {
         const n = deck().filter((d) => { const i = infoOf(d); return !!i && x.test(i); }).length;
-        return { value: x.value, label: x.value === 'all' ? x.label : `${x.label} ${n}`, title: x.title, disabled: x.value !== 'all' && n === 0 };
+        return { value: x.value, label: x.value === 'all' ? `All units (${deck().length})` : `${x.label} (${n})`, hint: x.title, disabled: x.value !== 'all' && n === 0 };
       }),
       onChange: (v) => {
         cardFilter = v; try { localStorage.setItem('match.cardFilter', v); } catch { /* ignore */ }
@@ -328,7 +328,7 @@ export function matchScreen(app: App, route: Extract<Route, { name: 'match' }>):
   const deployBtn = h('button.big.primary.deploy-btn', { onclick: () => submit() }, 'Deploy & Fight');
   const shopSpacingEl = h('div.shop-spacing.hidden');
   const sideEl = h('div.side', null,
-    h('div.side-top', null, h('div.supply', null, supplyVal, supplyLbl, h('div.spacer'), h('span.kbd-hint.muted', { style: { fontSize: '0.92rem' } }, h('kbd', null, '1-9'), ' select')), capEl),
+    h('div.side-top', null, h('div.supply', null, supplyLbl, supplyVal), capEl),
     filterEl,
     cardsEl,
     shopSpacingEl,
@@ -365,7 +365,7 @@ export function matchScreen(app: App, route: Extract<Route, { name: 'match' }>):
   // online PvP only (null vs the AI): chat with the opponent, bottom left above the range / speed bars
   const chat = mountChat(driver, fieldwrap, [rangeBar, speedbar]);
 
-  const el = h('div.screen.match', null, topbar, h('div.mbody', null, fieldwrap, sideEl));
+  const el = h('div.screen.match.battle-hud', null, topbar, h('div.mbody', null, fieldwrap, sideEl));
   // a button clicked with the mouse must not keep keyboard focus: Space / Enter would then re-press it (deselecting
   // the shop card, re-picking a speed) instead of deploying / pausing. Keyboard (Tab) focus keeps working as before.
   el.addEventListener('mousedown', (e) => {
@@ -378,6 +378,7 @@ export function matchScreen(app: App, route: Extract<Route, { name: 'match' }>):
 
   // ---------- card shop ----------
   let cardEls: HTMLButtonElement[] = [];
+  const displayName = (d: Design) => isStandard(d) ? stripStandard(d.name) : d.name;
   function buildCards() {
     cardEls = deck().map((d, i) => {
       const st = statsOf(d);
@@ -387,11 +388,12 @@ export function matchScreen(app: App, route: Extract<Route, { name: 'match' }>):
         h('span.key', null, String(i + 1)),
         h('span.count'),
         st && st.squad > 1 ? h('span.card-squad', { title: `One purchase deploys a squad of ${st.squad} units` }, `×${st.squad}`) : null,
-        h('div.name', null, d.name),
+        h('div.name', null, displayName(d)),
         (() => { const inf = infoOf(d); return inf ? h('div.card-roles', null,
+          st ? h('span.weight', null, sizeLabel(st.size), st.flying ? ' · Air' : '') : null,
           inf.gnd > 0 ? h('span.db-chip.gnd', { title: 'Hits ground units' }, 'GND') : null,
           inf.air > 0 ? h('span.db-chip.air', { title: 'Hits aircraft' }, 'AIR') : null) : null; })(),
-        h('div.meta', null, h('span.cost', { title: st && st.squad > 1 ? `Block price: ${st.squad} units (≈${fmtUnitPrice(st.unitCost)} each)` : 'Supply price' }, st ? String(st.cost) : '?'), st && st.squad > 1 ? h('span.squad-badge', { title: `Squad of ${st.squad}` }, `×${st.squad}`) : null, h('span', null, st ? `${sizeLabel(st.size)}${st.flying ? ' · Air' : ''}` : 'invalid')),
+        h('span.cost', { title: st && st.squad > 1 ? `Block price: ${st.squad} units (≈${fmtUnitPrice(st.unitCost)} each)` : 'Supply price' }, st ? String(st.cost) : '?'),
       );
       attachDeckTip(b, d);
       return b;
@@ -524,6 +526,7 @@ export function matchScreen(app: App, route: Extract<Route, { name: 'match' }>):
       (b.querySelector('.key') as HTMLElement).textContent = k >= 0 && k < 9 ? String(k + 1) : '';
       const n = place.filter((p) => p.designId === d.id).length;
       b.classList.toggle('sel', i === selCard);
+      b.setAttribute('aria-pressed', String(i === selCard));
       b.classList.toggle('poor', cost > rem);
       const capped = deploying ? capBlock(d) : null;
       b.classList.toggle('capped', !!capped);
@@ -548,6 +551,18 @@ export function matchScreen(app: App, route: Extract<Route, { name: 'match' }>):
   }
 
   // ---------- top bar ----------
+  const clock = h('span.battle-clock', { 'aria-label': 'Battle time' });
+  const survivors = [h('span.survivors'), h('span.survivors')];
+  let lastSecond = -1;
+  function updateBattleHud(b: Battle) {
+    const sec = Math.floor(b.tick / TICK_RATE);
+    if (sec === lastSecond) return;
+    lastSecond = sec;
+    clock.textContent = ` ${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
+    const alive = [0, 0];
+    for (const unit of b.units) if (unit.alive) alive[unit.side]++;
+    survivors.forEach((node, i) => { node.textContent = `${alive[i]} alive`; });
+  }
   const hpAt = (s: Side, throughRound: number) => hpAfterRound(m, s, throughRound);
   function renderTop() {
     const shownRound = replay && (phase === 'battle' || phase === 'result') ? replay.round : m.round;
@@ -559,17 +574,19 @@ export function matchScreen(app: App, route: Extract<Route, { name: 'match' }>):
     // maps rotate every round; the battle replay is fought on the map of the round it belongs to
     const map = mapForRound(shownRound);
     view.setMap?.(map);
-    roundEl.replaceChildren(document.createTextNode(`Round ${shownRound}`), h('small', { title: map.blurb }, `${tag} · ${map.name}`));
+    lastSecond = -1;
+    roundEl.replaceChildren(h('span', null, `Round ${shownRound}`), h('small', { title: map.blurb }, tag,
+      phase === 'battle' ? clock : h('span.map-title', null, ' · ', map.name)));
     const showReady = driver.mode === 'pvp' && (phase === 'deploy' || phase === 'waiting');
     hpMe.replaceChildren(
-      h('div.who', null, h('span', null, me().name || 'You'), h('span', null, String(myHp))),
+      h('div.who', null, h('span', null, me().name || 'You'), phase === 'battle' ? survivors[side] : null, h('span', null, String(myHp))),
       h('div.bar', null, h('i', { style: { width: `${(100 * myHp) / max}%` } })),
     );
     hpFoe.replaceChildren(
       h('div.who', null,
         h('span', null, foe().name || driver.opponentName() || 'Opponent',
           showReady ? h('span.ready-dot', { class: foe().ready ? 'on' : null, title: foe().ready ? 'Opponent is ready' : 'Opponent is deploying' }) : null),
-        h('span', null, String(foeHp))),
+        phase === 'battle' ? survivors[opp] : null, h('span', null, String(foeHp))),
       h('div.bar', null, h('i', { style: { width: `${(100 * foeHp) / max}%` } })),
     );
   }
@@ -767,13 +784,18 @@ export function matchScreen(app: App, route: Extract<Route, { name: 'match' }>):
 
   function renderHint() {
     let t = '';
-    if (phase === 'deploy' && escortPick) t = 'Click a friendly block to escort · Esc to cancel';
+    const touch = window.matchMedia('(hover: none)').matches;
+    if (phase === 'deploy' && escortPick) t = 'Select a friendly block to escort';
     else if (phase === 'deploy') {
       const d = deck()[selCard];
-      if (d) t = hover && !hover.valid && hover.reason ? hover.reason : `Place ${d.name}${squadOf(d) > 1 ? ' squad' : ''} in your zone${hasSpacing(shapeOf(d)) ? ' · [ ] spacing · R rotate' : ''} · Esc to cancel`;
-      else if (multi.length >= 2) t = `${multi.length} blocks selected · Shift+click to add/remove · Esc to clear`;
-      else t = place.length || myBoard().length ? (boxMode ? 'Drag a box over your blocks to select them together · turn off Box select to pan' : window.matchMedia('(hover: none)').matches ? 'Tap a block to adjust it · Box select picks several to set their orders together' : `Click a block to adjust it · drag a box over several, or double-click to pick every one of a kind · right-drag (or Ctrl / Option + drag) to ${view.canRotate ? 'turn the view · WASD / middle-drag to pan' : 'pan'}`) : 'Pick a unit card, then tap your zone to deploy';
-    } else if (phase === 'battle') t = 'Battle in progress';
+      if (d) t = hover && !hover.valid && hover.reason ? hover.reason
+        : `Place ${displayName(d)}${touch ? '' : (hasSpacing(shapeOf(d)) ? ' · R to rotate · Esc to cancel' : ' · Esc to cancel')}`;
+      else if (multi.length >= 2) t = `${multi.length} blocks selected`;
+      else if (boxMode) t = 'Drag across blocks to group them';
+      else if (!sel) t = place.length || myBoard().length
+        ? touch ? 'Tap a block to adjust it' : 'Click a block to adjust it · Drag to select several'
+        : 'Choose a unit, then place it in your zone';
+    }
     hintEl.textContent = t;
     hintEl.classList.toggle('hidden', !t);
     const cd = phase === 'deploy' && !escortPick ? deck()[selCard] : undefined;
@@ -787,7 +809,7 @@ export function matchScreen(app: App, route: Extract<Route, { name: 'match' }>):
     if (phase !== 'battle') paused = false;
     pauseBtn.classList.toggle('active', paused);
     fieldwrap.classList.toggle('paused', paused);
-    pauseBtn.textContent = paused ? '▶' : '❚❚';
+    pauseBtn.textContent = paused ? '▶︎' : '❚❚';
     pauseBtn.setAttribute('aria-label', paused ? 'Resume' : 'Pause');
     speedbar.classList.toggle('hidden', phase !== 'battle');
     zoomBar.querySelector('.director')?.classList.toggle('hidden', phase !== 'battle');
@@ -1480,6 +1502,11 @@ export function matchScreen(app: App, route: Extract<Route, { name: 'match' }>):
   function setPhase(p: Phase) {
     const prev = phase;
     phase = p;
+    // Reframe only after the canvas has gained/lost the roster's width (height on phones).
+    if (sideEl.classList.contains('hidden') !== (p !== 'deploy')) {
+      sideEl.classList.toggle('hidden', p !== 'deploy');
+      try { view.resize(); } catch { /* */ }
+    }
     // a shop-card / block tooltip belongs to the phase it was opened in (disabled cards never get pointerleave);
     // a unit pinned mid-battle may stay up through the result
     if (p !== prev && (!liveTip || p === 'deploy' || p === 'waiting')) hideTip();
@@ -1702,6 +1729,7 @@ export function matchScreen(app: App, route: Extract<Route, { name: 'match' }>):
             acc -= 1;
             view.pushEvents?.(battle.events);
           }
+          updateBattleHud(battle);
           if (acc > 4) acc = 4; // don't bank a backlog to burn through later
           if (battle.done) {
             endTimer += dt;
@@ -1731,7 +1759,13 @@ export function matchScreen(app: App, route: Extract<Route, { name: 'match' }>):
   const ro = new ResizeObserver(() => { try { view.resize(); } catch { /* */ } });
   ro.observe(fieldwrap);
   let paintTimer = 0;
-  const onResize = () => { clearTimeout(paintTimer); paintTimer = window.setTimeout(paintCards, 150); };
+  const onResize = () => {
+    clearTimeout(paintTimer);
+    paintTimer = window.setTimeout(() => {
+      paintCards();
+      if (phase === 'deploy' && selCard >= 0) renderInfo();
+    }, 150);
+  };
   window.addEventListener('resize', onResize);
 
   const unsub = driver.subscribe((nm) => onState(nm));
