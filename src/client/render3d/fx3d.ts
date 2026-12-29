@@ -1526,6 +1526,7 @@ export class Fx3D {
 
   constructor() {
     this.group.name = 'fx';
+    this.beams.mesh.name = 'beam-ribbons';
     this.group.add(...this.lights.lights);
     // Keep the damage marker exact. Only the physical shockfront breaks up
     // into patchy condensation and dust as it rolls along the ground.

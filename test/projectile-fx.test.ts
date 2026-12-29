@@ -25,3 +25,35 @@ test('tracers and exhaust share a bounded batch and clear between volleys', () =
   layer.end();
   assert.equal(geo.instanceCount, 0);
 });
+
+test('pulse laser spans the full distance from its recoiling lens through decay', async () => {
+  const { Fx3D } = await import('../src/client/render3d/fx3d.ts');
+  const { Color, Vector3 } = await import('three');
+  // The CPU ribbon batch needs no GPU. Stub the fallback sprite atlas.
+  const ctx = new Proxy({}, { get: () => () => ({ addColorStop() {} }) });
+  const globals = globalThis as { document?: unknown };
+  const saved = globals.document;
+  globals.document ??= { createElement: () => ({ getContext: () => ctx }) };
+  const fx = new Fx3D();
+  try {
+    const tip = new Vector3(1, 2, 3);
+    fx.beam(1, 2, 3, 40, 1, 3, new Color(1, .4, .3), .047, .2, 0, 1.8, () => tip);
+    const mesh = fx.group.getObjectByName('beam-ribbons') as Mesh<InstancedBufferGeometry>;
+    const geo = mesh.geometry;
+    for (const dt of [.016, .033, .05, .05]) {
+      tip.x -= .05;
+      fx.update(dt);
+      const body = geo.instanceCount - 1;
+      assert.ok(body >= 0);
+      assert.ok(Math.abs(geo.getAttribute('iA').getX(body) - tip.x) < 1e-5);
+      assert.equal(geo.getAttribute('iB').getX(body), 40);
+      assert.equal(geo.getAttribute('iB').getW(body), 0);
+    }
+    fx.update(.06);
+    assert.equal(geo.instanceCount, 0);
+  } finally {
+    fx.dispose();
+    if (saved === undefined) delete globals.document;
+    else globals.document = saved;
+  }
+});
