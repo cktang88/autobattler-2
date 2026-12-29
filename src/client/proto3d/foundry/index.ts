@@ -467,7 +467,12 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
       bake(index+(dst===pitch?'receiver':dst===recoil?'slide':dst===t.action?'action':'rotary'),src,dst,length,breadth,breadth);
     }
     section(gun,pitch);
-    if(tool && ch.id==='crab')t.thrust=.26*breadth;
+    if(tool && ch.id==='crab'){
+      // Attack the opponent's deck, below the wrist bearing. The rod
+      // keeps its overlap with the gland throughout the downward stroke.
+      pitch.rotation.z=-.51;
+      t.thrust=.38*breadth;
+    }
     // Turn the complete Mantis drive, including the axle, onto its edge.
     if(ch.id==='mantis'&&tool&&t.spin)recoil.rotation.x=Math.PI/2;
     if(ch.id==='mantis'&&tool&&/^(buzzsaw|grinder)$/.test(mod.id)){

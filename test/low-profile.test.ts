@@ -56,10 +56,34 @@ test('crawler tools clear the nose at rest, thrust on contact and return into th
     const reach=()=>t.muzzles[0].getWorldPosition(new T.Vector3()).x;
     const rest=reach();
     assert.ok(rest>nose+.1,tool+' at rest');
+    const height=()=>t.muzzles[0].getWorldPosition(new T.Vector3()).y;
+    const ready=height();
     recoilKick(t);
     recoilRelax(t,.04);
     assert.ok(reach()>rest+.12,tool+' at impact');
+    assert.ok(height()<ready-.08,tool+' did not reach down toward the deck');
     recoilRelax(t,1);
     assert.ok(Math.abs(reach()-rest)<1e-6,tool+' at recovery');
+  }
+});
+
+test('a breacher pivots toward a rear contact before applying tool damage',async()=>{
+  const { Battle }=await import('../src/shared/sim/battle.ts');
+  for(const tool of ['claw','drill']){
+    const b=new Battle({seed:5,sides:[{designs:[],units:[]},{designs:[],units:[]}]});
+    b.spawnBlock(0,1,design('crab',tool),1,[{x:48,y:46}]);
+    const u=b.units[0], rear=u.angle+Math.PI;
+    b.spawnBlock(1,2,design('warden','cannon'),1,[{x:48+1.93*Math.cos(rear),y:46+1.93*Math.sin(rear)}],30);
+    const t=b.units[1];
+    let struck=false;
+    for(let tick=0; tick<220 && !b.done; tick++){
+      b.step();
+      if(!b.events.some(e=>e.t==='fire' && e.unit===0))continue;
+      const angle=Math.atan2(t.y-u.y,t.x-u.x)-u.angle;
+      assert.ok(Math.cos(angle)>.9,tool+' struck over the rear deck');
+      struck=true;
+      break;
+    }
+    assert.ok(struck,tool+' never reached its target');
   }
 });

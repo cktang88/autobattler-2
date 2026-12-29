@@ -21,11 +21,13 @@ const kits = {
   citadel: ['annihilator','annihilator','cannon','cannon'],
 };
 
-export function drill(id, seed, rear = true, after = 0) {
+export function drill(selection, seed, rear = true, after = 0) {
+  const [id,...kit] = selection.split(':');
   const c = CHASSIS.find(c => c.id === id);
   if (!c) throw Error('Unknown chassis ' + id);
-  const mounts = kits[id] ?? c.mounts.map((_, i) => frameGuns(id, i)[0] ?? null);
+  const mounts = kit.length ? kit.map(w=>w||null) : kits[id] ?? c.mounts.map((_, i) => frameGuns(id, i)[0] ?? null);
   const design = refitFrame({ id, name: id, chassis: id, mounts });
+  if (kit.length && mounts.some((w,i)=>w && design.mounts[i]!==w)) throw Error('Unsupported fit '+selection);
   const errors = frameErrors(design);
   if (errors.length) throw Error(id + ' ' + errors.join(', '));
   const s = computeStats(design);
@@ -54,7 +56,7 @@ export function drill(id, seed, rear = true, after = 0) {
   const trigger = shot(scout)[0];
   const a = scout.units[0], t = scout.units[1];
   const bearing = Math.atan2(t.y-a.y,t.x-a.x) - a.angle;
-  return { fight, shot, tick:scout.tick, id, rear, side, distance,
+  return { fight, shot, tick:scout.tick, id:selection, rear, side, distance,
     weapon:trigger?.moduleId, targetRange: Math.hypot(t.x-a.x,t.y-a.y),
     bearingDegrees: Math.round(Math.acos(Math.cos(bearing))*180/Math.PI) };
 }

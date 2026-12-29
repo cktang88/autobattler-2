@@ -1027,7 +1027,7 @@ export function buildGun(kind:string, seed:number, far:boolean, chassis='', flan
       tube('steel',-.264,.193,0,0,.123,.113);
       tube('recess',.084,.126,0,0,.129);
       parent=recoil;
-      tube('trim',-.163,.362,0,0,.08);
+      tube('trim',-.31,.362,0,0,.08);
       tube('steel',.26,.324,0,0,.116);
     }
     parent=recoil;

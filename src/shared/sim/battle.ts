@@ -1683,6 +1683,10 @@ export class Battle {
   }
 
   private masked(u:SimUnit,w:Wpn,t:SimUnit|null,x:number,y:number) {
+    // The breacher's wrist slews to follow small contact offsets. A
+    // strike across the rear deck would be shorter than its own hull.
+    if (w.melee && u.design.chassis==='crab')
+      return Math.abs(angDiff(u.angle,Math.atan2(y-u.y,x-u.x)))>.35;
     if (!w.lanes) return false;
     const dx=x-u.x, dy=y-u.y;
     const bearing=Math.atan2(dy,dx);
@@ -2861,11 +2865,16 @@ export class Battle {
     }
     if(best<0)return false;
     const w=I.wpns[best]!;
-    if(!w.masked || !w.lanes) return false;
+    if(!w.masked) return false;
     const t=this.units[u.mounts[best].target];
     if(!t.alive)return false;
     const dx=t.x-u.x,dy=t.y-u.y;
     const direction=Math.atan2(dy,dx), distance=Math.hypot(dx,dy);
+    if(w.melee){
+      u.angle=turnToward(u.angle,direction,spinRate(I)*DT);
+      return true;
+    }
+    if(!w.lanes)return false;
     const aim=w.blockedBearing??direction;
     const lane=clearBearing(w.lanes,t.flying||t.stats.size>=4, aim-u.angle,w.blockedRange??distance);
     if(lane!==undefined || I.stance==='holdPos' || Math.abs(angDiff(u.angle,direction))>.48) {
@@ -3221,7 +3230,7 @@ export class Battle {
       mx = Math.cos(want) * sp; my = Math.sin(want) * sp;
     } else {
       // short move behind us: back up (nose kept where it is pointing); long move: turn round and drive
-      const back = !long && Math.abs(angDiff(u.angle, want)) > REVERSE_ANGLE;
+      const back = !long && !(I.meleeOnly && u.design.chassis==='crab' && sprint>1) && Math.abs(angDiff(u.angle, want)) > REVERSE_ANGLE;
       const head = back ? want + (want > 0 ? -Math.PI : Math.PI) : want;
       u.angle = turnToward(u.angle, head, I.turn * DT);
       const diff = Math.abs(angDiff(u.angle, head));
