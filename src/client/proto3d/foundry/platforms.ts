@@ -1,3 +1,5 @@
+import { lift } from './lift.ts'
+import { assault } from './assault.ts'
 import { roadBody } from './road.ts'
 import { carriage, wheelStops } from './chassis.ts'
 import type {Surface,Point,Frame} from './hulls.ts'
@@ -175,7 +177,7 @@ export function platform(id:string,drive:string,far:boolean,tools:Tooling) {
           impeller(deck,t,z,r*.641,s,id==='monolith')
         else grille(deck,t,z,Math.min(.158,L*.29),r*.92,s)
       }
-      if(trucks.length>1&&!far)socket(pivot,.152,inner+f*.694,Math.min(.07,f*.5),s)
+      if(trucks.length>1&&!far&&id!=='bastion')socket(pivot,.152,inner+f*.694,Math.min(.07,f*.5),s)
       const c=broad?.32:.208
       loft('team',[[rear+L*.492,t-.018,t+.002,w*c,z],[rear+L*.721,t*.91-.017,t*.91+.002,w*c,z+.006],[front-.025,fall+.013,fall+.031,w*c*.82,z],[end,fall-.014,fall+.002,w*c*.57,z-.017]],s,0)
       lamps(end-.001,(fall+.032)*.5,z-.017,r*.623,s)
@@ -225,7 +227,8 @@ export function platform(id:string,drive:string,far:boolean,tools:Tooling) {
       }
     }
     if(hover){
-      if(id==='saucer'||id==='monolith'){
+      if(['saucer','carrier','dreadnought'].includes(id))lift(id,s,far,tools)
+      else if(id==='monolith'){
         // Annular lift apron interrupted by radial cooling channels.
         for(let j=0;j<6;j++){
           const a=j*Math.PI/6+.015,b=a+Math.PI/6-.03
@@ -244,21 +247,9 @@ export function platform(id:string,drive:string,far:boolean,tools:Tooling) {
         if(!far)hose('team',[[-.371,.17,.441],[-.223,.168,.456],[.108,.113,.424],[.274,.131,.502]],.014,s)
       }
     }
+    assault(id,s,far,tools)
     // Plough hardpoints, recoil braces and tail equipment follow each mission.
     switch(id){
-      case 'riot':
-      case 'colossus': {
-        const reach=id==='riot'?.59:.549
-        loft('steel',[[.233,.023,.115,.053,.229],[reach-.034,-.074,.118,.066,.262]],s)
-        const section=(z:number,x:number):Point[]=>[[x-.037,-.109,z],[x,-.118,z],[x-.043,-.016,z],[x,.17,z],[x-.046,.157,z],[x-.089,-.017,z]]
-        shell('armor',[section(0,reach),section(.251,reach-.041),section(.521,reach-.099)],s)
-        for(let j=0;j<6;j++){
-          const z=(j+.5)*.085,x=reach-z*.187
-          loft(j===3?'team':'steel',[[x-.059,-.111,.038,.038,z],[x-.013,-.122,-.048,.037,z],[x+.012,-.127,-.106,.031,z]],s)
-          if(!far)block('trim',x-.038,.069,z,.018,.018,.016,s)
-        }
-        break
-      }
       case 'leviathan':
       case 'bastion':
       case 'lance': {
@@ -274,20 +265,6 @@ export function platform(id:string,drive:string,far:boolean,tools:Tooling) {
         if(id==='leviathan') {
           cast('armor',[[-.54,.079,.126,.054,.123],[-.398,.074,.241,.112,.143],[-.178,.078,.179,.037,.221]],s)
           if(!far)grille(-.369,.232,.149,.073,.063,s)
-        }
-        break
-      }
-      case 'goliath':
-      case 'juggernaut':
-      case 'warden': {
-        const w=id==='warden'?.07:.108
-        for(let k=0;k<3;k++){
-          const x=.127+k*.078,y=.23-k*.041
-          loft(k===2&&id==='juggernaut'?'team':'armor',[[x,y-.092,y-.015,w*.85,.177],[x+.033,y-.106,y+.008,w,.17],[x+.117,y-.11,y-.048,w*.9,.148]],s,.35)
-        }
-        if(id==='goliath') {
-          loft('armor',[[-.453,.038,.174,.062,.184],[-.338,.052,.254,.097,.23],[-.094,.093,.167,.067,.267]],s)
-          if(!far)grille(-.34,.248,.231,.067,.092,s)
         }
         break
       }
@@ -323,7 +300,6 @@ export function platform(id:string,drive:string,far:boolean,tools:Tooling) {
         if(id==='scorpion')jet(-.573,.106,.165,.061,s)
         break
       case 'broodmother':
-      case 'carrier':
         for(let j=0;j<3;j++){
           const x=-.482+.099*j
           loft('armor',[[x,.079,.203,.094,.121],[x+.024,.078,.252,.112,.122],[x+.093,.084,.241,.103,.116]],s)
