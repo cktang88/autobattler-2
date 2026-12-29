@@ -1,7 +1,8 @@
+import { roadBody } from './road.ts'
 import { carriage, wheelStops } from './chassis.ts'
 import type {Surface,Point,Frame} from './hulls.ts'
 
-interface Tooling {
+export interface Tooling {
   loft:(tag:Surface,frames:Frame[],side?:number,bevel?:number)=>void
   shell:(tag:Surface,rows:Point[][],side?:number)=>void
   disc:(tag:Surface,x:number,y:number,z:number,r:number,h:number,n?:number,side?:number,axial?:boolean)=>void
@@ -186,7 +187,8 @@ export function platform(id:string,drive:string,far:boolean,tools:Tooling) {
         }
       }
     }
-    if(wheels||half){
+    const customRoad=(wheels||half)&&roadBody(id,s,far,tools)
+    if(!customRoad&&(wheels||half)){
       const stops=wheelStops[id]??(half?wheelStops.aegis:wheelStops.scout)
       for(const [i,x] of stops.entries()){
         const z=.414,y=(id==='scout'?.119:.155)+(i===0?.045:0)
@@ -321,8 +323,6 @@ export function platform(id:string,drive:string,far:boolean,tools:Tooling) {
         if(id==='scorpion')jet(-.573,.106,.165,.061,s)
         break
       case 'broodmother':
-      case 'centipede':
-      case 'carriage':
       case 'carrier':
         for(let j=0;j<3;j++){
           const x=-.482+.099*j
@@ -338,6 +338,7 @@ export function platform(id:string,drive:string,far:boolean,tools:Tooling) {
         }
         break
     }
+    if(customRoad)continue
     if(wheels||half||id==='carrier'||id==='dreadnought'){
       const w=wheels?.072:.094
       cast('steel',[[.143,.093,.226,w,.061],[.223,.097,.261,w*1.26,.073],[bow-.034,.059,h+.018,w*.51,.047]],s)
