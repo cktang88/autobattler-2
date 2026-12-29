@@ -2,7 +2,7 @@
 
 import { h, type Screen, type ScreenFn } from '../app.ts';
 import { sfx } from '../audio.ts';
-import { activeDeck } from '../collection.ts';
+import { activeDeck, isStandard, stripStandard } from '../collection.ts';
 import {
   createMatch, createPrivateMatch, currentSession, forfeitMatch, getMe, joinMatch, listMatches, logout,
   NetError, onSessionChange, openMatch, quickMatch, signedIn, type MatchSummary,
@@ -164,8 +164,8 @@ export const lobbyScreen: ScreenFn<{ name: 'lobby' }> = (app) => {
     if (!s || !signedIn()) {
       document.title = baseTitle;
       body.replaceChildren(signInPanel(app, {
-        className: 'lobby-login',
-        lead: 'Multiplayer needs an account so opponents know who you are and your matches follow you to any device. Async matches are played over hours or days: submit your deployment whenever you like, and the battle resolves once your opponent has submitted theirs.',
+        className: 'lobby-login', autofocus: false,
+        lead: 'Deploy when you’re ready. Each round resolves once both players submit their orders.',
         onDone: () => { render(); void refresh(); },
       }));
       return;
@@ -183,10 +183,8 @@ export const lobbyScreen: ScreenFn<{ name: 'lobby' }> = (app) => {
     const hadFocus = !!prevInput && document.activeElement === prevInput;
     const caret = hadFocus ? [prevInput!.selectionStart, prevInput!.selectionEnd] as const : null;
     body.replaceChildren(
-      deckPanel(),
-      actionsPanel(),
-      minePanel(),
-      openPanel(),
+      h('div.lobby-column', null, actionsPanel(), deckPanel()),
+      h('div.lobby-column', null, minePanel(), openPanel()),
     );
     if (hadFocus && codeInput) {
       const ci: HTMLInputElement = codeInput;
@@ -201,18 +199,18 @@ export const lobbyScreen: ScreenFn<{ name: 'lobby' }> = (app) => {
     const chip = (d: Design) => {
       let cost = '';
       try { cost = String(computeStats(d).cost); } catch { /* invalid design */ }
-      return h('span.lobby-chip', { title: `${d.chassis} / ${d.mobility}` }, d.name, cost ? h('small', null, cost) : null);
+      return h('span.lobby-chip', { title: `${d.chassis} / ${d.mobility}` }, isStandard(d) ? stripStandard(d.name) : d.name, cost ? h('small', null, cost) : null);
     };
     return h('div.panel.lobby-deck', null,
       h('div.lobby-head', null,
-        h('div.panel-title', null, `Deck · ${deck.length}/${DECK_SIZE} designs`),
+        h('div.panel-title', null, `Loadout · ${deck.length}/${DECK_SIZE}`),
         h('div.spacer'),
         h('button.lobby-link', { onclick: () => { sfx('click'); app.go({ name: 'vsai', from: 'lobby' }); } }, 'Change loadout'),
         h('button.lobby-link', { onclick: () => { sfx('click'); app.go({ name: 'garage' }); } }, 'Unit Designer ›'),
       ),
       h('div.lobby-chips', null, ...deck.map(chip)),
       errs.length ? h('p.lobby-warn', null, `⚠ ${errs[0]}`) : null,
-      h('p.muted.lobby-small', null, 'Each match uses the deck you had when you created or joined it — change it here before starting the next one.'),
+      h('p.muted.lobby-small', null, 'Changes apply to new matches only. Costs are in supply.'),
     );
   }
 
@@ -228,23 +226,24 @@ export const lobbyScreen: ScreenFn<{ name: 'lobby' }> = (app) => {
       )
       : null;
     return h('div.panel.lobby-actions', null,
-      h('div.panel-title', null, 'Find a battle'),
+      h('div.panel-title', null, 'Find a match'),
+      h('p.muted.lobby-small', null, 'Quick Match joins a public game or creates one if no opponent is waiting.'),
       fresh,
       h('div.lobby-buttons', null,
         h('button.primary.lobby-quick', { onclick: doQuick }, 'Quick Match'),
-        h('button', { onclick: () => doCreate(false) }, 'Create Public'),
-        h('button', { onclick: () => doCreate(true) }, 'Create Private'),
+        h('button', { onclick: () => doCreate(false) }, 'Host public'),
+        h('button', { onclick: () => doCreate(true) }, 'Host private'),
       ),
       h('form.lobby-row', { onsubmit: (e: Event) => { e.preventDefault(); void doJoin(code.value); } },
         codeField,
-        h('button', { type: 'submit' }, 'Join by Code'),
+        h('button', { type: 'submit' }, 'Join match'),
       ),
     );
   }
 
   function minePanel(): HTMLElement {
     const list = lastData?.mine ?? [];
-    const active = list.filter((m) => m.status !== 'done');
+    const active = list.filter((m) => m.status !== 'done').sort((a, b) => Number(!!b.yourTurn) - Number(!!a.yourTurn));
     const done = list.filter((m) => m.status === 'done');
     return h('div.panel.lobby-mine', null,
       h('div.lobby-head', null,
@@ -270,8 +269,8 @@ export const lobbyScreen: ScreenFn<{ name: 'lobby' }> = (app) => {
       const res = s.winner === -1 ? 'Draw' : s.winner === me ? 'Victory' : 'Defeat';
       const why = s.forfeitBy != null ? (s.forfeitBy === me ? ' (forfeit)' : ' (opp. forfeit)') : '';
       badge = h(`span.lobby-badge.${res.toLowerCase()}`, null, res + why);
-    } else if (s.yourTurn) badge = h('span.lobby-badge.turn', null, s.opponentReady ? 'Your turn · opp. ready' : 'Your turn');
-    else badge = h('span.lobby-badge.wait', null, 'Opponent deploying');
+    } else if (s.yourTurn) badge = h('span.lobby-badge.turn', null, s.opponentReady ? 'Your turn · rival ready' : 'Your turn');
+    else badge = h('span.lobby-badge.wait', null, 'Opponent’s turn');
 
     const info = h('div.lobby-info', null,
       h('div.lobby-name', null, s.status === 'waiting' ? (s.private ? 'Private match' : 'Public match') : `vs ${oppName(s)}`),
@@ -296,8 +295,8 @@ export const lobbyScreen: ScreenFn<{ name: 'lobby' }> = (app) => {
       }, s.status === 'done' ? 'Review' : s.yourTurn ? 'Deploy' : 'View'));
       if (s.status === 'deploy') {
         buttons.push(h('button.icon.lobby-forfeit', {
-          title: 'Forfeit', onclick: (e: Event) => { e.stopPropagation(); void doForfeit(s); },
-        }, '⚑'));
+          title: 'Forfeit match', 'aria-label': 'Forfeit match', onclick: (e: Event) => { e.stopPropagation(); void doForfeit(s); },
+        }, 'Forfeit'));
       }
     }
     const cls = s.yourTurn ? 'div.lobby-match.is-turn' : s.status === 'done' ? 'div.lobby-match.is-done' : 'div.lobby-match';
@@ -318,7 +317,7 @@ export const lobbyScreen: ScreenFn<{ name: 'lobby' }> = (app) => {
           h('div.lobby-left', null,
             h('div.lobby-info', null,
               h('div.lobby-name', null, s.names[0]),
-              h('div.lobby-meta', null, `Waiting ${ago(s.createdAt ?? s.updatedAt)}`),
+              h('div.lobby-meta', null, `Created ${ago(s.createdAt ?? s.updatedAt)}`),
             ),
           ),
           h('div.lobby-btns', null, h('button.primary', { onclick: () => doJoin(s.id) }, 'Join')),

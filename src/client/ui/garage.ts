@@ -182,7 +182,7 @@ function designRole(d: Design, s: UnitStats | null): { key: string; label: strin
 const LS_TAB = 'garage.tab';
 const loadTab = (): Tab => {
   try { const t = localStorage.getItem(LS_TAB); if (t && TABS.some((x) => x.id === t)) return t as Tab; } catch { /* storage unavailable */ }
-  return 'weapons';
+  return 'hull';
 };
 const saveTab = (t: Tab) => { try { localStorage.setItem(LS_TAB, t); } catch { /* ignore */ } };
 
@@ -292,6 +292,36 @@ export const garageScreen: ScreenFn<{ name: 'garage' }> = (app) => {
   const syncWarn = h('span.g-syncwarn', { role: 'status' });
   const listEl = h('div.g-items', { role: 'list' });
   const toolsEl = h('div.g-list-tools');
+  const rosterBtn = h('button.g-btn.small.g-roster-toggle', {
+    type: 'button', 'aria-expanded': 'false', 'aria-controls': 'hangar-roster',
+    onclick: () => showRoster(!el.classList.contains('roster-open')),
+  }, svgIcon(GROUP_SVG), 'Roster');
+  function showRoster(open: boolean) {
+    el.classList.toggle('roster-open', open);
+    rosterBtn.setAttribute('aria-expanded', String(open));
+    if (open) {
+      el.querySelector<HTMLElement>('.g-body')!.scrollTop = 0;
+      listEl.querySelector('.g-row.sel')?.scrollIntoView({ block: 'nearest' });
+    }
+  }
+  const organizeBtn = h('button.g-btn.small.g-organize', {
+    type: 'button', 'aria-expanded': 'false', 'aria-controls': 'hangar-tools',
+    onclick: () => {
+      toolsEl.hidden = !toolsEl.hidden;
+      organizeBtn.setAttribute('aria-expanded', String(!toolsEl.hidden));
+    },
+  }, svgIcon('<path d="M3 6h4m4 0h10M3 12h10m4 0h4M3 18h6m4 0h8"/><circle cx="9" cy="6" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="11" cy="18" r="2"/>'), 'Organize');
+  toolsEl.id = 'hangar-tools';
+  toolsEl.hidden = true;
+  const frameBadge = h('button.g-framebadge', { type: 'button', 'data-fk': 'mk-hull',
+    onclick: () => {
+      if (pickerUi()) { openPicker({ kind: 'hull' }); return; }
+      sizeSel = 0; frameQuery = '';
+      if (tab === 'hull') update();
+      else setTab('hull', true);
+      bayBody.querySelector('.g-ptile.sel')?.scrollIntoView({ block: 'nearest' });
+    },
+  });
   const stageStatus = h('div.g-stage-status', { role: 'status' }, 'Loading 3D preview…');
   const socketsEl = h('div.g-sockets');
   const ringLbls = h('div.g-ringlbls', { 'aria-hidden': 'true' });
@@ -411,15 +441,15 @@ export const garageScreen: ScreenFn<{ name: 'garage' }> = (app) => {
   const el = h('div.garage', null,
     h('header.g-top', null,
       h('button.g-btn.g-back', { type: 'button', onclick: () => leave() }, icon('back'), 'Menu'),
-      h('h1.g-title', null, h('span.g-title-k', null, 'Unit Designer'), h('span.g-title-s', null, 'Hangar · design bureau')),
-      h('span.g-hazard', { 'aria-hidden': 'true' }),
+      h('h1.g-title', null, h('span.g-title-k', null, 'Unit Designer')),
+      h('span.spacer'), rosterBtn,
       syncWarn,
       deckChip,
     ),
     h('div.g-body', null,
-      h('aside.g-list', { 'aria-label': 'Your designs' },
+      h('aside.g-list', { id: 'hangar-roster', 'aria-label': 'Your designs' },
         h('div.g-plate-h', null,
-          h('h2', null, 'Roster'),
+          h('h2', null, 'Designs'), organizeBtn,
           h('div.g-list-btns', null,
             h('button.g-btn.small.g-lbtn', { type: 'button', title: 'New design: start a blank design of the current unit class', onclick: () => newDesign() }, icon('plus'), 'New'),
             h('button.g-btn.small.g-lbtn', { type: 'button', title: 'Duplicate: copy the selected design into a new one you can edit (the original stays as it is)', onclick: () => duplicate() }, icon('copy'), 'Duplicate'),
@@ -432,8 +462,9 @@ export const garageScreen: ScreenFn<{ name: 'garage' }> = (app) => {
       h('section.g-bench', { 'aria-label': '3D hangar and loadout' },
         h('div.g-namebar', null, nameInput, rerollBtn, revertBtn, saveBtn),
         classEl,
-        mkitEl,
+        frameBadge,
         stage,
+        mkitEl,
         loadoutEl,
         errorsEl,
         readoutEl,
@@ -463,6 +494,7 @@ export const garageScreen: ScreenFn<{ name: 'garage' }> = (app) => {
   }
 
   function load(d: Design | null, dom: Domain = 'ground') {
+    showRoster(false);
     selectedId = d?.id ?? null;
     saved = d ? clone(d) : null;
     draft = d ? refitFrame(clone(d)) : blankDesign(designs.map((x) => x.name), dom);
@@ -470,7 +502,7 @@ export const garageScreen: ScreenFn<{ name: 'garage' }> = (app) => {
     pendingFolder = null;
     activeSlot = null;
     // a part picked for the previous design would grey out every socket of this one that it doesn't fit
-    delete pinned.weapons; delete pinned.systems;
+    delete pinned.weapons; delete pinned.systems; delete pinned.hull;
     prunePins();
     stage3d?.cam.recentre();
     nameInput.value = draft.name;
@@ -480,7 +512,7 @@ export const garageScreen: ScreenFn<{ name: 'garage' }> = (app) => {
   }
 
   async function select(id: string) {
-    if (id === selectedId) return;
+    if (id === selectedId) { showRoster(false); return; }
     if (!(await guard())) return;
     sfx('click');
     load(designs.find((d) => d.id === id) ?? null);
@@ -1043,12 +1075,12 @@ export const garageScreen: ScreenFn<{ name: 'garage' }> = (app) => {
 
   function renderClasses() {
     const cur = designDomain(draft);
-    classEl.replaceChildren(h('span.g-classes-k', null, h('b', null, '1'), 'Unit class'), ...DOMAINS.map((dm) => h('button.g-class', {
+    classEl.replaceChildren(h('span.g-classes-k', null, 'Class'), ...DOMAINS.map((dm) => h('button.g-class', {
       type: 'button', role: 'radio', 'aria-checked': String(dm.id === cur), class: dm.id === cur ? `on d-${dm.id}` : `d-${dm.id}`,
       'data-fk': `class-${dm.id}`, title: dm.desc, onclick: () => pickDomain(dm.id),
     },
-    h('span.g-class-well', null, partIcon('chassis', DOMAIN_ICON[dm.id], 44, true)),
-    h('span.g-class-txt', null, h('b', null, DOMAIN_SHORT[dm.id]), h('small', null, dm.desc)))));
+    h('span.g-class-well', null, partIcon('chassis', DOMAIN_ICON[dm.id], 32, true)),
+    h('span.g-class-txt', null, h('b', null, dm.id === 'heli' ? 'VTOL' : dm.id === 'jet' ? 'Jets' : 'Ground')))));
   }
 
   // ---------------- roster: compact rows in folders / groups ----------------
@@ -1217,7 +1249,7 @@ export const garageScreen: ScreenFn<{ name: 'garage' }> = (app) => {
     const main: HTMLButtonElement = h('button.g-row-main', {
       type: 'button', 'data-fk': `item-${d.id}`, 'aria-current': opts.selected ? 'true' : null, draggable: canDrag ? 'true' : null,
       title: `${name}\n${DOMAIN_SHORT[dom]} · ${s ? designSizeLabel(s) : '?'} · ${costTip}${canDrag ? '\nDrag onto a folder to file it' : ''}`,
-      onclick: () => (opts.isDraft ? undefined : select(d.id)),
+      onclick: () => (opts.isDraft ? showRoster(false) : select(d.id)),
       ondragstart: (e: DragEvent) => {
         dragDesign = d.id;
         e.dataTransfer?.setData('text/plain', name);
@@ -1227,7 +1259,9 @@ export const garageScreen: ScreenFn<{ name: 'garage' }> = (app) => {
       },
       ondragend: () => endRosterDrag(),
     },
-    h('span.g-row-nm', null, name),
+    h('span.g-row-copy', null,
+      h('span.g-row-nm', null, isStandard(d) ? stripStandard(name) : name),
+      h('small', null, hullRole(d.chassis).name)),
     opts.unsaved ? h('i.g-dot', { title: 'Unsaved changes' }) : null,
     h('span.g-row-tags', null,
       // only aircraft get a class tag (everything else is ground) and only squads a count tag: no footprint sizes
@@ -1364,6 +1398,9 @@ export const garageScreen: ScreenFn<{ name: 'garage' }> = (app) => {
     errorsEl.replaceChildren(...errs.map((e) => h('li', null, e)));
 
     const c = chassis();
+    const role = hullRole(c.id);
+    frameBadge.replaceChildren(h('b', null, c.name), h('span', null, role.name), h('small', null, 'Change frame'), icon('chevron'));
+    frameBadge.title = role.description;
     stageTags.replaceChildren(...[
       h('span.g-plate.big', { title: `${c.name}: ${footDims(c)} footprint` }, h('b', null, sizeLabel(c.size, c.footprint?.[0], c.footprint?.[1])), ` ${footDims(c)}`),
       s && s.squad > 1 ? h('span.g-plate.squad', { title: `One purchase deploys a block of ${s.squad} units with adjustable spacing` }, `Squad ×${s.squad}`) : null,
@@ -1575,16 +1612,8 @@ export const garageScreen: ScreenFn<{ name: 'garage' }> = (app) => {
   }
 
   function renderMkit() {
-    const c = chassis(), mob = MOBILITY_BY_ID.get(draft.mobility);
-    const role = hullRole(c.id);
-    const btn = (label: string, value: string, fk: string, onclick: () => void) =>
-      h('button.g-mkit-btn', { type: 'button', 'data-fk': fk, onclick }, h('span.g-mkit-k', null, label), h('span.g-mkit-v', null, value), h('span.g-mkit-go', { 'aria-hidden': 'true' }, '›'));
-    mkitEl.replaceChildren(
-      btn('Frame', c.name, 'mk-hull', () => openPicker({ kind: 'hull' })),
-      h('div.g-mkit-btn.g-fixed-drive', null, h('span.g-mkit-k', null, 'Integrated drive'), h('span.g-mkit-v', null, mob?.name ?? draft.mobility)),
-      h('p.g-hull-brief', null, h('strong', null, role.name), ' ', role.description),
-      h('p.g-mkit-hint', null, 'Tap a socket on the unit (or in the list below it) to fit a part'),
-    );
+    const role = hullRole(draft.chassis);
+    mkitEl.replaceChildren(h('p.g-hull-brief', null, role.description));
   }
 
   function renderPicker() {
@@ -1732,7 +1761,7 @@ export const garageScreen: ScreenFn<{ name: 'garage' }> = (app) => {
       }, `Remove #${remove + 1}`));
     }
     if (slots.length >= stationCap(c)) {
-      return note(allowsWeaponPairs(c) ? 'Remove a weapon to change the pairs.' : 'Selecting another weapon replaces the installed one.');
+      return note(allowsWeaponPairs(c) ? 'Remove a weapon to change the pairs.' : pickerUi() ? 'Tap a weapon to fit it.' : 'Double-click to replace the fitted weapon.');
     }
     if (slots.length === 1 || (slots.length === 3 && allowsWeaponPairs(c))) {
       for (const i of slots) {
@@ -1775,12 +1804,17 @@ export const garageScreen: ScreenFn<{ name: 'garage' }> = (app) => {
     // Frame-specific weapon lists are short enough to show together. Group systems until searched.
     const cats = q || air || which === 'weapons' ? groups.flatMap((g) => g.cats) : groups.find((g) => g.id === gid)!.cats;
     const pin = pinned[which];
+    const fm = fireMods(draft), st = statsOf(draft);
     const tile = (m: ModuleDef) => {
       const fitsActive = pickSlot === null && activeSlot !== null && !slotBlock(m, activeSlot);
       const dest = pickSlot ?? autoSlot(m);
       const replaces = dest !== null && draft.mounts[dest] && draft.mounts[dest] !== m.id ? MODULE_BY_ID.get(draft.mounts[dest]!) : undefined;
+      const gun = m.kind === 'weapon' ? fittedWeapon(m, fm) : null;
+      const sub = gun
+        ? `${fmt(weaponDps(gun), 0)} DPS · ${fmtMeters((gun.range ?? 0) * (gun.projectile === 'melee' ? 1 : st?.rangeMult ?? 1))}`
+        : `${fmt(m.weight)} wt`;
       const t = partTile({
-        kind: 'module', id: m.id, name: m.name, sub: `${m.kind === 'weapon' ? weaponGauge(m) + ' · ' : ''}${fmt(m.weight)} wt`, chip: m.mount, cat: moduleCategoryColor(m.id), count: counts.get(m.id),
+        kind: 'module', id: m.id, name: m.name, sub, chip: m.mount, cat: moduleCategoryColor(m.id), count: counts.get(m.id),
         cls: [pin?.id === m.id ? 'pin' : '', fitsActive ? 'fitsel' : '', counts.has(m.id) ? 'mounted' : ''].join(' '),
         fk: `${pk}mod-${m.id}`, title: replaces ? `Replaces ${replaces.name} in socket ${dest! + 1}` : m.category === 'melee' ? 'Melee: fits edge mounts only' : undefined,
         onclick: () => { if (pickSlot !== null) { mountFromPicker(m); return; } pinned[which] = { kind: 'module', id: m.id }; hoverInspect = null; sfx('click'); update(); },
@@ -1789,7 +1823,7 @@ export const garageScreen: ScreenFn<{ name: 'garage' }> = (app) => {
       });
       // Desktop shows penetration and damage type in the inspector. Touch needs both on the tile.
       if (m.kind === 'weapon' && pickSlot !== null) t.querySelector('.g-ptile-sub')?.append(' ', apBadge(m), ' ', damageKindBadges(m));
-      if (replaces && (selected === null || pickSlot !== null)) t.append(h('span.g-ptile-cap', null, `Replaces #${dest! + 1}`));
+      if (replaces && (m.kind !== 'weapon' || stationCap(c) > 1) && (selected === null || pickSlot !== null)) t.append(h('span.g-ptile-cap', null, `Replaces #${dest! + 1}`));
       if (pickSlot === null) armDrag(t, () => ({ mod: m.id, from: null }));
       return t;
     };
@@ -2305,6 +2339,7 @@ export const garageScreen: ScreenFn<{ name: 'garage' }> = (app) => {
     }
     if (e.key === 'Escape') {
       if (picker) { closePicker(); return; }
+      if (el.classList.contains('roster-open')) { showRoster(false); rosterBtn.focus(); return; }
       if (drag?.started) { cancelDrag(); return; }
       if (activeSlot !== null) { activeSlot = null; update(); }
       return;

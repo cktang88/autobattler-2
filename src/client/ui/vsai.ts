@@ -3,7 +3,7 @@
 
 import { h, type App, type Screen } from '../app.ts';
 import { playMusic, sfx } from '../audio.ts';
-import { activeDeck, allDesigns, setDeck } from '../collection.ts';
+import { activeDeck, allDesigns, setDeck, isStandard, stripStandard } from '../collection.ts';
 import { LocalDriver } from '../localdriver.ts';
 import { currentSession } from '../net.ts';
 import type { AiDifficulty } from '../../shared/ai.ts';
@@ -12,8 +12,11 @@ import type { Design } from '../../shared/types.ts';
 import { paintPreview, sizeLabel } from './match-ui.ts';
 import * as kit from './kit.ts';
 import { CAPS, designInfo, type Cap, type DesignInfo } from './deckstats.ts';
-import { CAP_ICON, capBadges, renderDeckAnalysis } from './deckpanel.ts';
+import { CAP_ICON, renderDeckAnalysis } from './deckpanel.ts';
 import { fmtUnitPrice } from '../../shared/stats.ts';
+
+import { hullRole } from '../../shared/hullRoles.ts';
+import { CHASSIS_BY_ID, MODULE_BY_ID } from '../../shared/parts.ts';
 
 const KEY_DIFF = 'ab2.aiDifficulty';
 const KEY_SORT = 'ab2.deckSort';
@@ -72,6 +75,20 @@ export function vsaiScreen(app: App, route: { name: 'vsai'; from?: 'lobby' | 'me
   let deck = activeDeck().map((d) => d.id).filter((id) => infoById.has(id));
   let capFilter: Cap | '*' = '*';
 
+  const title = (d: Design) => isStandard(d) ? stripStandard(d.name) : d.name;
+  const search = h('input.db-search', { type: 'search', placeholder: 'Search units, roles or weapons', 'aria-label': 'Search units, roles or weapons',
+    oninput: () => { render(); collHost.scrollTop = 0; } });
+  const tally = h('span.db-count');
+  const hint = h('div.db-hint', { role: 'status' });
+  const libraryTab = h('button', { onclick: () => { if (pending) { pending = undefined; render(); } showDeck(false); } }, 'Collection');
+  const deckTab = h('button.db-tab-deck', { onclick: () => showDeck(true) });
+  function showDeck(open: boolean) {
+    el.classList.toggle('db-show-deck', open);
+    libraryTab.setAttribute('aria-pressed', String(!open));
+    deckTab.setAttribute('aria-pressed', String(open));
+    requestAnimationFrame(onResize);
+  }
+  let pending: string | undefined;
   const diffHost = h('div.db-diffhost');
   const collHost = h('div.db-coll');
   const deckHost = h('div.db-deck');
@@ -91,10 +108,18 @@ export function vsaiScreen(app: App, route: { name: 'vsai'; from?: 'lobby' | 'me
       return;
     }
     if (deck.length >= DECK_SIZE) {
-      if (at === undefined || at >= deck.length) { sfx('error'); app.toast(`Deck is full (${DECK_SIZE}). Drop onto a slot to replace it, or remove one first.`, 'error'); return; }
+      if (at === undefined || at >= deck.length) {
+        pending = id;
+        render();
+        showDeck(true);
+        deckHost.querySelector<HTMLElement>('.db-card')?.focus({ preventScroll: true });
+        deckHost.scrollIntoView({ block: 'start' });
+        return;
+      }
       deck[at] = id; // replace the slot it was dropped on
     } else deck.splice(at === undefined ? deck.length : Math.min(at, deck.length), 0, id);
     sfx('place');
+    pending = undefined;
     save();
     render();
   }
@@ -103,6 +128,7 @@ export function vsaiScreen(app: App, route: { name: 'vsai'; from?: 'lobby' | 'me
     if (deck.length <= 1) { sfx('error'); app.toast('Your deck needs at least one design', 'error'); return; }
     deck = deck.filter((x) => x !== id);
     sfx('click');
+    pending = undefined;
     save();
     render();
   }
@@ -149,28 +175,39 @@ export function vsaiScreen(app: App, route: { name: 'vsai'; from?: 'lobby' | 'me
   };
 
   function card(i: DesignInfo, where: 'coll' | 'deck', slot = -1): HTMLElement {
+    const swap = where === 'deck' && pending;
+    const activate = () => {
+      if (swap) { add(swap, slot); showDeck(false); }
+      else if (where === 'coll' && pending === i.d.id) { pending = undefined; render(); }
+      else if (where === 'coll' && !inDeck) add(i.d.id);
+      else remove(i.d.id);
+    };
     const c = h('canvas.db-prev', { 'aria-hidden': 'true' });
     previews.push({ c, d: i.d });
     const inDeck = deck.includes(i.d.id);
     const st = i.st;
     const el = h('div.db-card', {
-      class: [where === 'coll' && inDeck ? 'in' : '', st.flying ? 'air' : '', `sz${st.size}`].join(' '),
+      class: [where === 'coll' && inDeck ? 'in' : '', pending === i.d.id ? 'pending' : '', st.flying ? 'air' : '', `sz${st.size}`].join(' '),
       role: 'button', tabindex: '0', 'data-fk': `${where}-${i.d.id}`,
-      title: where === 'coll' ? (inDeck ? 'In your deck · click or drag back to remove' : 'Click or drag into your deck') : 'Drag out (or click ✕) to remove · drop another design here to replace',
-      onclick: () => (where === 'deck' ? undefined : inDeck ? remove(i.d.id) : add(i.d.id)),
-      onkeydown: (e: KeyboardEvent) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); if (where === 'coll') (inDeck ? remove(i.d.id) : add(i.d.id)); } if ((e.key === 'Delete' || e.key === 'Backspace') && where === 'deck') remove(i.d.id); },
+      title: swap ? 'Replace ' + title(i.d) : [i.d.name, hullRole(i.d.chassis).description,
+        ...CAPS.filter(c => i.caps.has(c.id)).map(c => c.label)].join(' · '),
+      'aria-label': (swap ? 'Replace ' : inDeck ? 'Remove ' : deck.length === DECK_SIZE ? 'Swap in ' : 'Add ') + i.d.name,
+      onclick: activate,
+      onkeydown: (e: KeyboardEvent) => {
+        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); activate(); }
+        if ((e.key === 'Delete' || e.key === 'Backspace') && where === 'deck') remove(i.d.id);
+      },
     },
     h('div.db-prevwrap', null, c,
       st.squad > 1 ? h('span.db-squad', { title: `Squad: one purchase deploys ${st.squad} units` }, `×${st.squad}`) : null),
-    h('div.db-name', { title: i.d.name }, i.d.name),
-    roleChips(i),
+    h('div.db-name', { title: i.d.name }, title(i.d)),
+    where === 'coll' ? h('span.db-role', null, hullRole(i.d.chassis).name) : null,
+    where === 'coll' ? roleChips(i) : null,
     h('div.db-meta', null,
-      h('b.db-cost', { title: st.squad > 1 ? `Block price: buys the whole squad of ${st.squad} units (≈${fmtUnitPrice(st.unitCost)} each)` : 'Supply price' }, String(i.cost)),
-      st.squad > 1 ? null : h('span', { title: 'Footprint in cells (width × length)' }, `${st.fw}×${st.fh}`),
+      h('b.db-cost', { title: st.squad > 1 ? `Block price: buys the whole squad of ${st.squad} units (≈${fmtUnitPrice(st.unitCost)} each)` : 'Supply price' }, String(i.cost), h('small', null, ' SP')),
+      st.squad > 1 || where === 'deck' ? null : h('span', { title: 'Footprint in cells (width × length)' }, `${st.fw}×${st.fh}`),
       h('span', { title: 'Longest reach' }, `${Math.round(i.rangeM)} m`)),
-    capBadges(i),
-    where === 'coll' && inDeck ? h('span.db-tick', { 'aria-hidden': 'true' }, '✓') : null,
-    where === 'deck' ? h('button.db-x', { type: 'button', title: 'Remove from deck', 'aria-label': `Remove ${i.d.name}`, onclick: (e: Event) => { e.stopPropagation(); remove(i.d.id); } }, '✕') : null,
+    h('span.db-action', { 'aria-hidden': 'true' }, swap ? 'Swap' : where === 'deck' || pending === i.d.id ? '×' : inDeck ? '✓' : '+'),
     );
     draggable(el, i.d.id, where === 'deck');
     if (where === 'deck') dropZone(el, (id) => add(id, slot));
@@ -182,11 +219,15 @@ export function vsaiScreen(app: App, route: { name: 'vsai'; from?: 'lobby' | 'me
       value: diff, label: 'Difficulty', className: 'db-diff',
       options: DIFFS.map((d) => ({ value: d.id, label: d.name, title: d.desc })),
       onChange: (v) => { diff = v; try { localStorage.setItem(KEY_DIFF, diff); } catch { /* */ } sfx('click'); renderDiff(); },
-    }));
+    }), h('span.db-diff-help', null, DIFFS.find(d => d.id === diff)!.desc));
   }
 
   function renderColl() {
-    const infos = [...infoById.values()].filter((i) => capFilter === '*' || i.caps.has(capFilter)).sort(sorter[sort]);
+    const query = search.value.trim().toLowerCase();
+    const infos = [...infoById.values()].filter(({ d, caps }) => (capFilter === '*' || caps.has(capFilter))
+      && (!query || [d.name, d.chassis, CHASSIS_BY_ID.get(d.chassis)?.name, hullRole(d.chassis).name,
+        ...d.mounts.map(id => id && MODULE_BY_ID.get(id)?.name)].join(' ').toLowerCase().includes(query))).sort(sorter[sort]);
+    tally.textContent = String(infos.length);
     toolsHost.replaceChildren(
       kit.select({ value: sort, label: 'Sort designs', prefix: 'Sort', options: SORTS, onChange: (v) => { sort = v; try { localStorage.setItem(KEY_SORT, v); } catch { /* */ } render(); } }),
       kit.select({
@@ -194,8 +235,6 @@ export function vsaiScreen(app: App, route: { name: 'vsai'; from?: 'lobby' | 'me
         options: [{ value: '*', label: 'All designs' }, ...CAPS.map((c) => ({ value: c.id, label: c.label, hint: c.tip, icon: CAP_ICON[c.id] }))],
         onChange: (v) => { capFilter = v as Cap | '*'; render(); },
       }),
-      h('span.spacer'),
-      h('button.small', { onclick: () => { sfx('click'); app.go({ name: 'garage' }); }, title: 'Build and edit unit designs' }, 'Unit Designer'),
     );
     collHost.replaceChildren(...(infos.length ? infos.map((i) => card(i, 'coll')) : [h('p.muted', null, 'No designs match.')]));
   }
@@ -205,12 +244,18 @@ export function vsaiScreen(app: App, route: { name: 'vsai'; from?: 'lobby' | 'me
     const ordered = deck.map((id) => infoById.get(id)!).filter(Boolean).sort((a, b) => a.cost - b.cost);
     const slots: HTMLElement[] = ordered.map((i, k) => card(i, 'deck', deck.indexOf(i.d.id) >= 0 ? deck.indexOf(i.d.id) : k));
     for (let k = ordered.length; k < DECK_SIZE; k++) {
-      const empty = h('div.db-slot', null, h('span', null, 'Empty slot'), h('small', null, 'drag a design here'));
+      const empty = h('button.db-slot', { onclick: () => { showDeck(false); search.focus(); } },
+        h('span', null, '+ Add unit'));
       dropZone(empty, (id) => add(id));
       slots.push(empty);
     }
+    deckTab.textContent = `Deck   ${deck.length}/${DECK_SIZE}`;
+    hint.replaceChildren(...(pending ? [
+      h('span', null, 'Choose a card to replace with ', h('b', null, title(infoById.get(pending)!.d))),
+      h('button.small', {onclick: () => { pending = undefined; render(); showDeck(false); }}, 'Cancel')
+    ] : [deck.length === DECK_SIZE ? 'Deck full. Select a new unit to swap it in.' : 'Select a unit to add it. Select again to remove it.']));
     deckHost.replaceChildren(
-      h('div.db-deck-h', null, h('div.panel-title', null, `Deck · ${deck.length}/${DECK_SIZE}`), h('small.muted', null, 'sorted by cost')),
+      h('div.db-deck-h', null, h('div.panel-title', null, `Deck · ${deck.length}/${DECK_SIZE}`), h('small.muted', null, 'Lowest cost first')), hint,
       h('div.db-slots', null, ...slots));
     startBtn.disabled = !deck.length;
   }
@@ -238,7 +283,7 @@ export function vsaiScreen(app: App, route: { name: 'vsai'; from?: 'lobby' | 'me
   const resumable = LocalDriver.resumable();
   function start() {
     const ds = activeDeck();
-    if (!ds.length) { app.toast('Your deck is empty — drag some designs into it.', 'error'); return; }
+    if (!ds.length) { app.toast('Select at least one unit before starting.', 'error'); return; }
     sfx('click');
     try {
       const d = LocalDriver.create(diff, ds, playerName());
@@ -265,9 +310,12 @@ export function vsaiScreen(app: App, route: { name: 'vsai'; from?: 'lobby' | 'me
       }, `Resume round ${resumable.match.round}`) : null,
       editOnly ? null : startBtn,
     ),
+    h('div.db-tabs', null, libraryTab, deckTab),
     h('div.db-body', null,
       h('section.panel.db-left', null,
-        h('div.panel-title', null, `Your designs · ${infoById.size}`),
+        h('div.db-heading', null, h('div.panel-title', null, 'Collection ', tally),
+          h('button.small', { onclick: () => { sfx('click'); app.go({ name: 'garage' }); } }, 'Unit Designer')),
+        search,
         toolsHost,
         collHost),
       h('section.db-right', null,
@@ -280,6 +328,8 @@ export function vsaiScreen(app: App, route: { name: 'vsai'; from?: 'lobby' | 'me
   );
 
   const onResize = () => { for (const p of previews) paintPreview(p.c, p.d, 0); };
+  libraryTab.setAttribute('aria-pressed', 'true');
+  deckTab.setAttribute('aria-pressed', 'false');
   window.addEventListener('resize', onResize);
   return { el, destroy: () => window.removeEventListener('resize', onResize) };
 }
