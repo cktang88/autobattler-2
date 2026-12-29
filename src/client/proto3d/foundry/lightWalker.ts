@@ -1,6 +1,7 @@
 import * as T from 'three'
 import type {Tooling} from './platforms.ts'
 import {mill} from './heavywalker.ts'
+import { shoulderSystems } from './walkerSystems.ts'
 
 export const lightWalker=(id:string)=>['raider','hunter','mantis','strider'].includes(id)
 
@@ -12,6 +13,7 @@ export function lightChest(h:Tooling,id:string,far:boolean){
   const sniper=id==='hunter',breach=id==='mantis',rack=id==='strider'
   const n=far?9:22
   const roof=sniper?.174:breach?.248:rack?.255:.28
+  shoulderSystems(h,id,far)
   // Side plates use a cut profile in the XY plane. A black backing,
   // separate slab and short edge roll leave a readable seam at a distance.
   function cheek(side:number,out:number,shape:[number,number][]) {
