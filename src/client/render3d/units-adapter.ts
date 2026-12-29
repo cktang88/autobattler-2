@@ -1,3 +1,4 @@
+import { distantPaint } from '../proto3d/foundry/metal.ts';
 import { rollingVertex } from '../proto3d/foundry/rolling.ts';
 import { buildFoundryUnit, foundryScale } from '../proto3d/foundry/index.ts';
 import { foundryEnabled } from '../foundry-mode.ts';
@@ -690,6 +691,10 @@ class Pool {
     return t.formation ??= t.lo.map(g => formationSection(g, t.unit.S));
   }
 
+  private liveMaterial(src: THREE.Mesh): THREE.Material {
+    return this.far && src.geometry.attributes.alloy ? distantPaint : src.material as THREE.Material;
+  }
+
   /** switch between the full and the far-view geometry (only once the template's low build exists) */
   setFar(on: boolean): void {
     const lo = on ? this.distantGeometry() : undefined;
@@ -701,9 +706,10 @@ class Pool {
       if(!im)return;
       const src=this.tpl.meshes[j];
       im.geometry=want?lo![j]:src.geometry;
-      if(this.rolling?.index===j){
-        if(!want)im.geometry=this.rolling.geometry;
-        im.material=want?src.material:rollingMaterial(src.material as THREE.Material);
+      if (this.look === 'normal') im.material = this.liveMaterial(src);
+      if (!want && this.rolling?.index === j) {
+        im.geometry = this.rolling.geometry;
+        im.material = rollingMaterial(src.material as THREE.Material);
       }
     });
   }
@@ -735,7 +741,7 @@ class Pool {
     this.tint = new THREE.InstancedBufferAttribute(new Float32Array(3 * cap), 3).setUsage(THREE.DynamicDrawUsage);
     this.tpl.meshes.forEach((src, j) => {
       if (this.look !== 'normal' && this.tpl.isBlob[j]) { this.meshes.push(null as unknown as THREE.InstancedMesh); return; }
-      const mat = this.look === 'normal' ? (src.material as THREE.Material) : this.look === 'wreck' ? wreckMat(src.material as THREE.Material) : lookMats[this.look];
+      const mat = this.look === 'normal' ? this.liveMaterial(src) : this.look === 'wreck' ? wreckMat(src.material as THREE.Material) : lookMats[this.look];
       const im = new THREE.InstancedMesh(this.far ? this.distantGeometry()![j] : src.geometry, mat, cap);
       if(this.look==='normal' && src.geometry.attributes.drive && this.detailOverride!==true){
         // A pool owns its instance stream, even when several pools draw the
