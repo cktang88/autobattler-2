@@ -3,10 +3,10 @@ import type { Frame, Point, Surface } from './hulls.ts'
 
 // Centre of the final drive ring in hull space.
 export const turretBeds:Record<string,[number,number]>={
-  warden:[-.089,.257], longarm:[-.175,.257], bastion:[-.115,.257],
+  warden:[-.051,.215], longarm:[-.175,.257], bastion:[-.115,.257],
   colossus:[.155,.257], centipede:[-.087,.257], riot:[-.091,.257],
   siegeplat:[0,.257], juggernaut:[-.121,.257], goliath:[-.034,.257],
-  leviathan:[.16,.257], citadel:[0,.41],
+  leviathan:[.204,.257], citadel:[0,.41],
 }
 
 // Decks and track fairings use hull coordinates (+x forward). Each design has
@@ -95,7 +95,20 @@ export function armor(h: Tooling, id: string, far: boolean) {
         for(let j=-2;j<=2;j++)block('steel',x+j*roof*.269,t-.017,w*.942,.008,.017,.012,s)
       }
     }
-    mast(x,y+tiers*step,0,1)
+    const deck=y+tiers*step
+    const cab=l-(tiers-1)*.026
+    if(id!=='citadel'){
+      block('steel',x,deck,0,cab,.027,.172,1,.25)
+      block('glass',x,deck+.024,0,cab*.9,.024,.14)
+      block('armor',x,deck+.048,0,cab*1.17,.012,.184,1,.29)
+    }
+    for(const s of sides){
+      if(id!=='citadel')mast(x-cab*.32,deck+.058,.057,s)
+      if(!far)for(let i=0;i<tiers;i++){
+        const edge=r-i*.055
+        for(const m of [-1,1])block('light',x+cab*.37*m,y+step*(i+1)-.014,edge*.947,.023,.008,.004,s)
+      }
+    }
   }
   if(id==='warden'){
     // Three planes meet at the toe. The dark centre insert continues up
@@ -120,6 +133,8 @@ export function armor(h: Tooling, id: string, far: boolean) {
       guards(s,-.087,.112,.461,.154,2)
       guards(s,.125,.358,.438,.107,2)
       lamp(.46,.063,.326,s)
+      loft('armor',[[-.17,.136,.198,.076,.351],[-.053,.121,.189,.106,.351],[.095,.115,.182,.096,.349]],s)
+      grille(-.04,.19,.359,.094,.095,s)
       // Cased propellant tubes stowed along the magazine wall.
       for(let i=0;i<3;i++) tube('brass',-.304,.071+i*.065,.468,.029,.205,s)
       block('steel',-.203,.229,.421,.232,.013,.179,s)
@@ -134,12 +149,13 @@ export function armor(h: Tooling, id: string, far: boolean) {
     loft('steel',[[-.49,.019,.164,.28],[-.295,-.017,.213,.36],[.088,-.006,.159,.344],[.164,.004,.103,.262]])
     for(const s of sides){
       loft('armor',[[-.489,.054,.157,.095,.417],[-.38,.039,.216,.123,.416],[-.172,.01,.208,.122,.415],[-.098,.052,.151,.08,.375]],s)
-      loft('armor',[[-.088,.015,.131,.088,.373],[.081,.02,.19,.139,.366],[.203,.049,.122,.112,.369],[.462,.063,.105,.101,.365],[.553,.032,.064,.06,.368]],s)
+      loft('armor',[[-.088,.015,.131,.088,.373],[.081,.02,.19,.139,.366],[.203,.049,.122,.112,.369],[.462,.063,.105,.101,.365],[.553,.032,.084,.092,.368],[.636,.019,.061,.068,.368]],s)
       block('steel',.324,.109,.363,.173,.009,.071,s)
       guards(s,-.432,-.181,.534,.178,2)
       guards(s,.004,.179,.498,.135,2)
       insignia(-.242,.122,.554,s)
       lamp(.152,.081,.242,s)
+      lamp(.631,.037,.368,s)
       tube('steel',-.183,.099,.392,.032,.217,s)
       grille(.061,.19,.367,.072,.094,s)
       mast(-.382,.217,.432,s)
@@ -154,12 +170,13 @@ export function armor(h: Tooling, id: string, far: boolean) {
   } else if(id==='colossus'){
     glacis([[-.476,.029,.179,.307],[-.212,.023,.219,.378],[.26,.009,.186,.388],[.433,.013,.131,.303],[.555,-.024,.052,.072]])
     loft('armor',[[.22,.145,.205,.135],[.444,.072,.153,.111],[.578,-.026,.051,.068]])
-    bridge(-.273,.17,.19,.323,3,.074)
+    bridge(-.263,.166,.219,.365,3,.082)
     for(const s of sides){
       loft('armor',[[-.498,.069,.14,.081,.411],[-.367,.047,.213,.128,.422],[.289,.04,.197,.123,.417],[.456,.034,.083,.078,.416]],s)
       guards(s,-.456,.37,.544,.164,7)
       lamp(.456,.062,.424,s)
       grille(-.275,.212,.419,.167,.119,s)
+      loft('armor',[[-.412,.132,.203,.074,.35],[-.31,.139,.371,.064,.226],[-.241,.181,.379,.045,.224],[-.084,.164,.21,.074,.358]],s)
       mast(-.163,.213,.424,s)
       insignia(-.279,.111,.563,s,.88)
       loft('team',[[.286,.184,.201,.034,.421],[.434,.085,.106,.025,.417]],s)
@@ -169,10 +186,15 @@ export function armor(h: Tooling, id: string, far: boolean) {
     loft('armor',[[.2,.006,.187,.244],[.261,-.014,.213,.315],[.381,.01,.19,.273],[.508,.025,.087,.177]])
     block('glass',.333,.175,0,.142,.048,.522,1,.25)
     block('armor',.323,.221,0,.173,.017,.56,1,.26)
+    disc('steel',.294,.23,0,.064,.02,n)
+    disc('armor',.294,.249,0,.052,.011,n)
+    block('steel',.391,.152,0,.051,.053,.341,1,.31)
+    block('glass',.416,.163,0,.008,.029,.296)
     mast(.248,.236,.202,1)
     for(const s of sides){
       loft('armor',[[.197,.069,.17,.083,.391],[.338,.062,.17,.113,.38],[.47,.022,.086,.083,.296]],s)
       lamp(.461,.061,.304,s)
+      grille(.328,.236,.167,.107,.079,s)
       insignia(.271,.122,.492,s,.89)
     }
     fan(-.374,.195,0,.106,1)
@@ -181,6 +203,8 @@ export function armor(h: Tooling, id: string, far: boolean) {
       block('armor',x,.153,0,.29,.042,.809,1,.23)
       for(const s of sides){
         guards(s,x-.125,x+.126,.455,.143,3)
+        block('steel',x,.191,.254,.21,.016,.11,s,.21)
+        grille(x,.208,.254,.167,.085,s)
         tube('steel',x+.125,.074,.211,.058,.112,s)
         disc('brass',x+.171,.074,.211,.063,.011,n,s,true)
         if(!far){
@@ -209,6 +233,10 @@ export function armor(h: Tooling, id: string, far: boolean) {
         loft('steel',[[x+.014,-.099,-.084,.031,z],[x+.052,-.105,-.096,.031,z]],s)
       }
       tube('steel',.36,-.008,.152,.025,.127,s)
+      if(!far)for(const z of [.067,.333]){
+        const x=.547-z*.247
+        loft('steel',[[x+.002,-.024,-.005,.011,z],[x+.019,-.067,.077,.011,z],[x+.029,.059,.077,.011,z]],s)
+      }
     }
   } else if(id==='siegeplat'){
     block('recess',0,.014,0,.84,.067,.672,1,.29)
@@ -219,6 +247,13 @@ export function armor(h: Tooling, id: string, far: boolean) {
       tube('trim',-.33,.135,.179,.018,.613,s)
       block('recess',0,.079,.453,.673,.071,.015,s)
       insignia(.156,.114,.464,s)
+      loft('steel',[[-.316,.151,.224,.04,.32],[-.184,.109,.22,.035,.228],[-.14,.087,.144,.029,.208]],s)
+      for(const x of [-.144,.021,.177]){
+        const y=.202-.13*x
+        block('armor',x,y-.035,.36,.14,.068,.123,s,.24)
+        block('steel',x,y+.029,.36,.113,.012,.102,s,.12)
+        if(!far)block('trim',x,y+.04,.36,.059,.006,.008,s)
+      }
       for(const x of [-.344,.344]){
         block('steel',x,.089,.439,.118,.074,.149,s,.24)
         disc('steel',x,-.069,.5,.067,.251,n,s)
@@ -266,6 +301,8 @@ export function armor(h: Tooling, id: string, far: boolean) {
       guards(s,.034,.403,.55,.125,3)
       loft('armor',[[.045,.142,.218,.091,.351],[.189,.137,.203,.104,.328],[.477,.069,.094,.043,.148]],s)
       lamp(.447,.086,.157,s)
+      loft('steel',[[.209,.153,.198,.045,.064],[.368,.111,.15,.035,.055]],s)
+      block('glass',.319,.15,.064,.024,.021,.067,s)
       block('armor',-.068,.129,.413,.295,.088,.218,s,.27)
       insignia(-.079,.175,.525,s)
       block('team',-.077,.216,.425,.095,.006,.118,s)
@@ -277,7 +314,7 @@ export function armor(h: Tooling, id: string, far: boolean) {
     }
   } else if(id==='leviathan'){
     glacis([[-.526,.035,.153,.274],[-.369,.022,.19,.342],[.33,.009,.179,.391],[.574,.017,.089,.095]])
-    bridge(-.153,.162,.133,.281,3,.091)
+    bridge(-.183,.16,.137,.287,3,.114)
     for(const s of sides){
       loft('armor',[[-.539,.041,.124,.082,.373],[-.392,.024,.167,.112,.371],[.268,.03,.159,.099,.409],[.437,.025,.112,.121,.469],[.564,.033,.084,.054,.481]],s)
       for(const x of [-.19,.109]){
@@ -287,7 +324,12 @@ export function armor(h: Tooling, id: string, far: boolean) {
           disc('steel',u,.196,.456,.022,.008,10,s)
           disc('brass',u,.204,.456,.014,.006,10,s)
         }
-        block('armor',x,.061,.513,.245,.099,.021,s,.17)
+        block('steel',x,.046,.516,.245,.151,.012,s,.21)
+        for(let i=0;i<5;i++){
+          const u=x-.092+i*.046
+          block('armor',u,.066,.528,.041,.096,.018,s,.28)
+          block('brass',u,.102,.539,.026,.033,.007,s,.28)
+        }
       }
       tube('steel',-.565,.222,.179,.129,.26,s)
       disc('recess',-.576,.222,.179,.108,.019,n,s,true)
