@@ -147,6 +147,21 @@ export function artilleryDeck(h:Tooling,id:string,far:boolean){
     }else if(id==='siegeplat'){
       // Tie the rotary bed down to both load rails above the moving tracks.
       block('steel',-.061,-.008,.104,.263,.106,.264,s,.24)
+      // Radial webs spread the load from the race into the bed rails.
+      // Keep a low drainage trench beside the sliding buffer cylinders.
+      for(const x of [-.187,.065]){
+        loft('armor',[[x-.037,.025,.056,.067,.16],[x-.026,.021,.105,.094,.15],
+          [x+.024,.028,.123,.076,.143],[x+.044,.023,.067,.057,.162]],s)
+        if(!far)for(const z of [.169,.201])disc('trim',x,.111,z,.007,.008,8,s)
+      }
+      loft('steel',[[.081,.007,.074,.051,.152],[.144,.004,.053,.059,.17],
+        [.342,.001,.036,.061,.172],[.411,.004,.043,.047,.148]],s)
+      block('recess',.241,.019,.06,.29,.011,.088,s)
+      if(!far){
+        for(const x of [.147,.205,.263,.321,.379])
+          block('steel',x,.021,.06,.014,.011,.079,s,.19)
+        line('steel',.009,[.039,.091,.163],[.116,.071,.112],[.282,.047,.105],[.384,.043,.132])
+      }
       loft('steel',[[-.311,.101,.261,.041,.27],[-.214,.092,.285,.059,.293],[-.103,.097,.231,.042,.309]],s)
       lid(-.209,.273,.312,.096,.093)
       loft('armor',[[.218,.092,.195,.04,.318],[.306,.08,.21,.066,.328],[.431,.049,.106,.056,.33]],s)

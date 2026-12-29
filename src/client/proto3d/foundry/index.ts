@@ -151,7 +151,8 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
   const services=mods.filter(m=>m.kind!=='weapon').map(m=>m.id).join(' ');
   const racks=plane?flightStations(ch.id,arms):[]
   const offsetBreacher=ch.id==='crab' && drive==='treads' && arms.length===1 && profile!=='manipulator';
-  const hull=arachnid?spiderChassis(ch.id,far):buildHull(frame,seed,far,machinery,ch.id,services,arms.length,drive,-clearance/H,racks,offsetBreacher)
+  const sideFeed=ch.id==='goliath' && arms.length>0 && arms.every((_,i)=>outriggers[i]?.down);
+  const hull=arachnid?spiderChassis(ch.id,far):buildHull(frame,seed,far,machinery,ch.id,services,arms.length,drive,-clearance/H,racks,{offsetBreacher,sideFeed})
   if(ch.id==='centipede'){
     const armed=design.mounts.map(id=>!!id&&MODULE_BY_ID.get(id)?.kind==='weapon')
     trainHardware(hull,L,H,W,armed,far)

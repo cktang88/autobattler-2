@@ -87,3 +87,21 @@ test('a breacher pivots toward a rear contact before applying tool damage',async
     assert.ok(struck,tool+' never reached its target');
   }
 });
+
+test('shared projectors use each hull’s own bearing and the breaching wrist stays centered',()=>{
+  for(const far of [true,false]){
+    for(const gun of ['napalm','incendiary']){
+      const crawler=buildFoundryUnit(design('crab',gun),0,far,()=>new T.Mesh());
+      const tank=buildFoundryUnit(design('juggernaut',gun),0,far,()=>new T.Mesh());
+      const a=crawler.turrets[0].yaw, b=tank.turrets[0].yaw;
+      assert.ok(a.position.z<-.1*crawler.W && a.position.x>0);
+      assert.ok(Math.abs(b.position.z)<1e-6 && b.position.x<0);
+      const width=(yaw:T.Group)=>new T.Box3().setFromObject(yaw,true).getSize(new T.Vector3()).z;
+      assert.ok(width(b)/tank.W>width(a)/crawler.W,'assault shield must span the wider bed');
+    }
+    for(const tool of ['drill','claw']){
+      const unit=buildFoundryUnit(design('crab',tool),0,far,()=>new T.Mesh());
+      assert.equal(unit.turrets[0].yaw.position.z,0);
+    }
+  }
+});

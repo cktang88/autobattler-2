@@ -2,7 +2,7 @@ import { trackedBeds } from '../../../shared/mountgeo.ts'
 import { aerial, director, hatch, raceDoors, transom } from './deckworks.ts'
 import { juggernaut } from './juggernaut.ts'
 import { warden } from './warden.ts'
-import {warhulk} from './warhulk.ts'
+import {warhulk,warhulkFeed} from './warhulk.ts'
 import { bastion } from './bastion.ts'
 import { redoubt, monarchSeats } from './redoubt.ts'
 import {train} from './train.ts'
@@ -19,7 +19,7 @@ export const turretBeds:Record<string,[number,number]>={
 
 // Decks and track fairings use hull coordinates (+x forward). Each design has
 // its own section lines. Keep the common slew bearing clear above 0.25.
-export function armor(h: Tooling, id: string, far: boolean, floor=-.321, weapons=0) {
+export function armor(h: Tooling, id: string, far: boolean, floor=-.321, weapons=0, sideFeed=false) {
   const {loft, block, disc, grille, shell} = h
   const sides = [-1,1]
   const n = far ? 10 : 24
@@ -514,6 +514,7 @@ export function armor(h: Tooling, id: string, far: boolean, floor=-.321, weapons
     juggernaut(h,far)
   } else if(id==='goliath'){
     warhulk(h,far)
+    if(sideFeed)return warhulkFeed(h,far)
   } else if(id==='leviathan'){
     // Reverse-raked bow with the firing deck thrust well beyond the idler.
     glacis([[-.526,.028,.212,.276],[-.39,.009,.258,.352],[.185,.011,.246,.41],[.333,.021,.208,.326],[.584,.046,.14,.049]])

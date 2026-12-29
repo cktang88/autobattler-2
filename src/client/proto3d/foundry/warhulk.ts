@@ -214,3 +214,39 @@ export function warhulk(hull:Tooling,far:boolean){
     }
   }
 }
+
+// Both guns can sit below the bow instead of on a central turntable. Fill
+// the protected volume with an accumulator pack and its heat exchangers.
+// The supply tubes split around the central duct and follow the two tines.
+export function warhulkFeed({loft,disc,grille,block}:Tooling,far:boolean){
+  loft('steel',[[-.37,.142,.207,.094],[-.274,.163,.284,.192],
+    [.093,.157,.266,.198],[.276,.102,.188,.105]])
+  loft('armor',[[-.326,.186,.25,.078],[-.235,.194,.331,.097],
+    [.066,.21,.317,.072],[.247,.137,.223,.045]])
+  for(const s of [-1,1]){
+    disc('recess',-.28,.282,.142,.074,.382,far?10:24,s,true)
+    disc('steel',-.293,.282,.142,.063,.429,far?10:24,s,true)
+    for(const x of [-.241,-.094,.044]){
+      disc('armor',x,.282,.142,.073,.04,far?10:20,s,true)
+      if(!far)disc('trim',x+.012,.282,.142,.075,.007,16,s,true)
+    }
+    disc('recess',-.299,.282,.142,.046,.013,far?10:20,s,true)
+    disc('trim',-.305,.282,.142,.027,.009,12,s,true)
+    loft('armor',[[-.275,.202,.274,.025,.213],[-.163,.187,.32,.057,.239],
+      [.09,.19,.304,.059,.237],[.179,.15,.282,.037,.197],[.264,.139,.21,.023,.164]],s)
+    loft('team',[[.034,.294,.317,.048,.236],[.069,.29,.312,.049,.232]],s)
+    for(const z of [.12,.159]){
+      disc('recess',.118,.269,z,.021,.045,12,s,true)
+      loft('steel',[[.15,.249,.288,.015,z],[.204,.213,.25,.016,z+.022],
+        [.298,.168,.197,.015,z+.093],[.345,.116,.151,.015,z+.127]],s)
+    }
+    if(!far){
+      for(const x of [-.252,-.048,.066]){
+        block('steel',x,.316,.081,.031,.016,.026,s,.28)
+        disc('trim',x,.329,.081,.006,.009,6,s)
+      }
+    }
+  }
+  grille(-.153,.33,0,.122,.113,1)
+  grille(-.013,.325,0,.099,.106,1)
+}

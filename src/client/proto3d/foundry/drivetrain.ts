@@ -884,19 +884,23 @@ export function runningGear(drive: string, seed: number, far: boolean, variant =
       const usable=Math.max(0,half-Math.sqrt((r+.078)**2-(.08-r)**2))
       const n=r<.025?0:1+Math.floor(2*usable/(2*r+.005))
       // Half shafts and dampers spring each truck separately off the keel.
-      part(suspension,cube,'recess',mid,-.017,z,len-.08,.109,width*1.32)
-      part(suspension,cube,'steel',mid,.038,z,len-.044,.027,width*1.71)
+      // On the open Monarch the chain runs above the bogie frame. A
+      // full-width mudguard would hide the moving shoes in the cutaways.
+      const openRun=variant==='colossus'
+      const spine=openRun?Math.max(.05,half*2-.073):len-.08
+      part(suspension,cube,'recess',mid,openRun?-.049:-.017,z,spine,openRun?.064:.109,width*1.32)
+      part(suspension,cube,'steel',mid,openRun?-.01:.038,z,openRun?spine:len-.044,.027,width*1.71)
       motion=[.17,span,0,1]
-      pin(suspension,mid,.003,s*(span+.126)*.5,.053,span-.089,'steel')
+      pin(suspension,mid,openRun?-.052:.003,s*(span+.126)*.5,.053,span-.089,'steel')
       for(const dir of [-1,1]){
         const x=mid+dir*len*.237
-        link(suspension,[mid,-.021,s*.168],[x,.021,z],.046,.056,'armor')
-        if(!far)link(suspension,[mid,.036,s*.172],[x,.052,z],.012,.012,'trim',true)
+        link(suspension,[mid,-.021,s*.168],[x,openRun?-.03:.021,z],.046,.056,'armor')
+        if(!far)link(suspension,[mid,.036,s*.172],[x,openRun?-.013:.052,z],.012,.012,'trim',true)
       }
       motion=undefined
       for(let i=0;i<n;i++){
         const x=mid+(n>1?2*i/(n-1)-1:0)*usable, y=-.15+r
-        if(!far)link(suspension,[x-.029,.008,z-s*width*.68],[x,y,z-s*width*.61],.034,.041,'steel')
+        if(!far)link(suspension,[x-.029,openRun?-.02:.008,z-s*width*.68],[x,y,z-s*width*.61],.034,.041,'steel')
         motion=[x,y,r,z]
         pin(suspension,x,y,z,r,width*1.36,'rubber')
         pin(suspension,x,y,z+s*width*.698,r*.8,.015,'armor')
