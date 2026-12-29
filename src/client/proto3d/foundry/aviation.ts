@@ -21,8 +21,11 @@ export function aviationGear(id:string,far:boolean,beam:number){
     o.name=mat;o.position.set(x,y,z);o.scale.set(w,h,d);parent.add(o)
     return o
   }
+  // Mirror the blade pitch as well as the rotation of each opposing disk.
+  // The pose sampler signs the angular rate by rotor insertion order.
+  let rotorIndex=0
   function lift(at:number,z:number,h:number,r:number,blades:number,duct=false){
-    const x=at/beam
+    const x=at/beam,hand=rotorIndex++%2?-1:1
     const bearing=duct?r*.19:.037
     const spindle=new T.Group()
     spindle.name='rotor';spindle.position.set(x,h,z);root.add(spindle)
@@ -30,26 +33,39 @@ export function aviationGear(id:string,far:boolean,beam:number){
       const ring=(mat:Surface,section:number[][],angle=0,length=2*Math.PI)=>{
         part(root,new T.LatheGeometry(section.map(([u,v])=>new T.Vector2(u*r,v*r)),Math.ceil(length*(far?4:9)),angle,length),mat,x,h,z)
       }
-      ring('armor',[[1,-.28],[1.09,-.26],[1.126,-.01],[1.104,.27],[1,.27],[1,-.28]])
-      ring('recess',[[.992,.24],[.992,-.21]])
-      ring('trim',[[1.04,.28],[1,.28],[1,.25]])
-      ring('team',[[1.13,-.01],[1.11,.28],[1.05,.28]],Math.PI/2-Math.sign(z)*.6-.19,.38)
+      ring('steel',[[1,-.231],[1.048,-.228],[1.092,-.161],[1.086,.128],[1.039,.19],[1,.19],[1,-.231]])
+      ring('armor',[[1.091,-.121],[1.127,-.087],[1.127,.074],[1.106,.133]])
+      ring('steel',[[1.093,.091],[1.111,.184],[1.069,.212],[1,.212]])
+      ring('recess',[[.992,.21],[.992,-.21]])
+      ring('trim',[[1.042,.217],[1,.217],[1,.195]])
+      ring('team',[[1.129,-.086],[1.129,.075],[1.11,.135]],Math.PI/2-Math.sign(z)*.6-.19,.38)
       for(let i=0;i<4;i++){
         const a=i*Math.PI/2
         part(root,cube,'steel',x+.5*r*Math.cos(a),h-.15*r,z+.5*r*Math.sin(a),r,.01,.018).rotation.y=-a
       }
-      if(!far)for(let i=0;i<12;i++)ring('steel',[[1.13,-.01],[1.11,.269],[1.055,.277]],i*Math.PI/6,.036)
+      // A stationary motor barrel joins the stator vanes to the live hub.
+      part(root,barrel,'steel',x,h-.135*r,z,.158*r,.237*r,.158*r)
+      if(!far)for(let i=0;i<8;i++){
+        const a=i*Math.PI/4
+        ring('recess',[[1.131,-.091],[1.132,.079],[1.112,.183]],a,.041)
+        ring('armor',[[1.137,-.115],[1.143,.08],[1.116,.205],[1.069,.223]],a+.042,.097)
+        part(root,barrel,'trim',x+r*1.087*Math.sin(a+.093),h+.219*r,z+r*1.087*Math.cos(a+.093),.003,.004,.003)
+      }
     }else{
-      part(root,barrel,'steel',x,(h+.155)/2,z,.025,h-.155,.025)
-      part(root,barrel,'trim',x,h-.035,z,.031,.011,.031)
-      if(!far)for(let k=0;k<6;k++){
-        const a=k*Math.PI/3
-        part(root,barrel,'steel',x+.032*Math.cos(a),h-.055,z+.032*Math.sin(a),.003,.087,.003)
+      // The coaxial upper shaft passes inside the lower bearing, with one
+      // swashplate per rotor. Nothing fixed reaches into either swept disk.
+      const base=id==='gunship'?(hand<0?.394:.31):.214
+      part(root,barrel,'steel',x,(h+base)/2,z,.019,h-base,.019)
+      part(root,barrel,'trim',x,h-.035,z,.033,.009,.033)
+      part(root,barrel,'recess',x,h-.047,z,.03,.01,.03)
+      if(!far)for(let k=0;k<blades;k++){
+        const a=k*2*Math.PI/blades
+        part(spindle,barrel,'steel',.033*Math.cos(a),-.018,-.033*Math.sin(a),.003,.038,.003)
       }
     }
     part(spindle,barrel,'steel',0,0,0,bearing,.035,bearing)
     part(spindle,barrel,'trim',0,.02,0,bearing*.69,.01,bearing*.69)
-    part(spindle,barrel,'armor',0,.028,0,bearing*.56,.011,bearing*.56)
+    if(id!=='gunship'||hand<0)part(spindle,barrel,'armor',0,.028,0,bearing*.56,.011,bearing*.56)
     // The root cuff carries a tapered, swept blade. The profile lies in
     // the rotor plane, then pitches around the spar to expose its chord.
     const chord=r*(duct?.234:.078)
@@ -62,24 +78,34 @@ export function aviationGear(id:string,far:boolean,beam:number){
     profile.lineTo(.32*r,chord*.36)
     profile.lineTo(.17*r,chord*.23)
     profile.closePath()
-    const blade=new T.ExtrudeGeometry(profile,{depth:.004,bevelEnabled:false}).rotateX(Math.PI/2+.2)
+    const blade=new T.ExtrudeGeometry(profile,{depth:.004,bevelEnabled:false}).rotateX(Math.PI/2+hand*.2)
     for(let k=0;k<blades;k++){
       const p=new T.Group()
       p.rotation.y=k*2*Math.PI/blades
       spindle.add(p)
       part(p,cube,'steel',.16*r,0,0,.21*r,.012,chord*.46)
       part(p,blade,'steel',0,0,0)
-      if(!duct)part(p,cube,'team',.96*r,-.003,.16*chord,.024*r,.006,chord*.6).rotation.x=.2
-      if(!far)part(p,barrel,'trim',.224*r,.008,0,.009,.007,.009)
+      if(!duct)part(p,cube,'team',.96*r,-.003,.16*chord,.024*r,.006,chord*.6).rotation.x=hand*.2
+      if(!far){
+        part(p,barrel,'trim',.224*r,.008,0,.009,.007,.009)
+        if(!duct){
+          part(p,cube,'armor',.186*r,.001,0,.094*r,.017,chord*.727)
+          part(p,barrel,'steel',.14*r,.003,0,.012,.019,.012)
+          part(p,barrel,'trim',.14*r,.014,0,.007,.004,.007)
+        }
+      }
     }
   }
   if(id==='drone') for(const s of [-1,1])lift(.012,s*.31,.15,.172,5,true)
-  else if(id==='bomberhull')for(const s of [-1,1])for(const x of [-.221,.192])lift(x,s*.314,.162,.161,7,true)
+  else if(id==='bomberhull'){
+    // Opposite corners share a torque direction, as on a quadrotor.
+    for(const s of [-1,1])for(const x of (s<0?[-.221,.192]:[.192,-.221]))lift(x,s*.314,.162,.161,7,true)
+  }
   else if(id==='gunship'){
     // Coaxial mast replaces the exposed tail fan.
-    lift(.025,0,.313,.622,3)
-    lift(.025,0,.38,.622,3)
-  }else if(id==='heavyheli')for(const s of [-1,1])lift(.069,s*.334,.295,.277,4)
+    lift(.025,0,.386,.622,3)
+    lift(.025,0,.471,.622,3)
+  }else if(id==='heavyheli')for(const s of [-1,1])lift(.069,s*.334,.334,.277,4)
   else{
     // Fixed ventral arrestor rail below the central bay.
     part(root,cube,'steel',-.031/beam,.058,0,.127/beam,.036,.031)
@@ -198,7 +224,7 @@ export function airframe(id:string,far:boolean,weapons:number,{loft,shell,disc,b
       pair(s=>{
         for(const d of [-1,1]){
           // Two independent load paths around the fan opening.
-          foil([[.063,d*.115-.064,d*.115+.064,.145,.058],[.12,d*.119-.034,d*.119+.034,.153,.042],[.203,d*.139-.027,d*.139+.027,.177,.033]],s,false,'steel')
+          foil([[.063,d*.115-.064,d*.115+.064,.145,.058],[.12,d*.119-.034,d*.119+.034,.153,.042],[.175,d*.139-.021,d*.139+.025,.185,.029]],s,false,'steel')
           loft('steel',[[d*.13-.036,.036,.13,.021,.079],[d*.13,-.043,.052,.016,.133],[d*.13+.028,-.095,-.038,.013,.171]],s)
           disc('trim',d*.13,.021,.128,.013,.018,12,s)
         }
@@ -302,10 +328,10 @@ export function airframe(id:string,far:boolean,weapons:number,{loft,shell,disc,b
       pair(s=>{
         for(const x of [-.221,.192])for(const d of [-1,1]){
           const a=x+.089*d
-          foil([[.057,a-.057,a+.052,.176,.072],[.142,a-.031,a+.027,.192,.053],[.194,a-.024,a+.02,.194,.038]],s,false,'steel')
+          foil([[.057,a-.057,a+.052,.176,.072],[.142,a-.031,a+.027,.192,.053],[.178,a-.023,a+.02,.202,.032]],s,false,'steel')
           if(!far)disc('trim',a,.23,.143,.012,.015,12,s)
         }
-        loft('steel',[[-.109,.168,.217,.017,.275],[-.025,.159,.222,.046,.279],[.08,.164,.216,.024,.278]],s)
+        loft('steel',[[-.103,.184,.207,.017,.275],[-.025,.165,.219,.046,.279],[.072,.181,.208,.024,.278]],s)
         loft('armor',[[-.326,.017,.168,.023,.084],[-.182,-.038,.194,.042,.105],[.132,-.033,.165,.041,.106],[.347,.012,.169,.052,.081],[.443,.04,.096,.024,.052]],s)
         vane(.063,-.355,.184,.133,.133,.024,.057,s)
         loft('armor',[[-.309,.121,.23,.023,.069],[-.162,.18,.245,.036,.078],[.077,.173,.282,.044,.091],[.16,.185,.259,.034,.086]],s)
