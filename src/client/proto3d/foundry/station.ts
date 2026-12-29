@@ -82,7 +82,7 @@ export function station(system:string, width:number, paired:boolean, far:boolean
     }
     return g;
   }
-  const direct=(chassis==='strider'&&paired&&kind==='atgm')||(chassis==='warlord'&&paired&&kind==='cannon');
+  const direct=chassis==='strider'||(chassis==='warlord'&&paired&&kind==='cannon');
   const base=direct?.072:chassis==='hunter'?.113:giant?.322:remote?.161:torso?.248:paired?.274:.237;
   ring(.013,base*1.135,.081,'steel');
   ring(.034,base*1.053,.059,'recess');
@@ -434,15 +434,25 @@ export function station(system:string, width:number, paired:boolean, far:boolean
     }
     return g
   }
-  if(chassis==='strider' && paired && kind==='atgm'){
-    // Caged launch racks pivot on the shoulder shafts, clear of the head.
-    for(const s of sides){
+  if(chassis==='strider'){
+    // Stub axles bear against the two *outside* faces of each case.
+    // A single cross-pin would enter the through path of the inner tubes.
+    const cheek=gap-armSpan+.012;
+    for(const s of paired?sides:[-1]){
       const z=s*armSpan;
-      shaft('steel',.082,axis,z,.039,.269);
-      skin([[-.19,.106,.168,armSpan-.099,armSpan+.097],
-        [.048,.085,.221,armSpan-.137,armSpan+.094],[.201,.077,.142,armSpan-.147,armSpan+.064]],s,'steel');
-      for(const d of [-1,1])strut('steel',[-.145,.08,z+d*.055],[.081,.23,z+d*.071],.021);
-      hose([[-.143,.123,z],[-.179,.197,z],[-.127,.237,z*.78],[.012,.221,z*.76]],.017);
+      skin([[-.19,.106,.153,armSpan-.099,armSpan+.097],
+        [.048,.085,.141,armSpan-.137,armSpan+.094],[.201,.077,.122,armSpan-.147,armSpan+.064]],s,'steel');
+      for(const d of [-1,1]){
+        const side=z+d*cheek;
+        strut('steel',[-.145,.08,z+d*.055],[.082,axis,side],.027);
+        strut('armor',[.092,.091,z+d*.091],[.082,axis,side],.031);
+        shaft('steel',.082,axis,side,.051,.069);
+        if(!far){
+          shaft('recess',.082,axis,side+d*.037,.042,.012);
+          shaft('trim',.082,axis,side+d*.047,.023,.009);
+        }
+      }
+      hose([[-.143,.123,z],[-.179,.197,z],[-.127,.207,z*.696],[.012,.169,z*.676]],.017);
     }
     return g;
   }
