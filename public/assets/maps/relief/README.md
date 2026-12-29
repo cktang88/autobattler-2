@@ -20,3 +20,20 @@ magick \( normal.jpg -channel R -separate +channel -level 25%,75% \) \
        \( normal.jpg -channel G -separate +channel -level 25%,75% \) \
        -channel RGB -combine -quality 86 -define webp:method=5 biome.webp
 ```
+
+## Ground-level material
+
+The four `*-detail.webp` files are independent scans for close views. The
+shader reads tangent X in red, brightness in green, tangent Y in blue and
+height in alpha. These are linear data channels. Alpha must survive decoding.
+The shader removes the per-channel mean of each packed image.
+
+| Map | Poly Haven source ([CC0](https://polyhaven.com/license)) | Artist |
+| --- | --- | --- |
+| Sea Bastion | [Cracked Concrete 02](https://polyhaven.com/a/cracked_concrete_02) | Charlotte Baglioni |
+| Dust Basin | [Red Mud Stones](https://polyhaven.com/a/red_mud_stones) | Rob Tuytel |
+| Verdant Plains | [Stony Dirt Path](https://polyhaven.com/a/stony_dirt_path) | eye-candy.xyz |
+| Frost Steppe | [Snow 03](https://polyhaven.com/a/snow_03) | Rob Tuytel |
+
+Run `bash scripts/pack-ground.sh` with ImageMagick 7 and curl to regenerate
+these from the 1K JPEGs. An optional directory caches the source files.
