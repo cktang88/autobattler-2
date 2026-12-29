@@ -1,0 +1,112 @@
+import * as T from 'three';
+import type { ModuleDef } from '../../../shared/types.ts';
+
+// Locations on the actual load-bearing skin, measured in hull coordinates.
+// Each row specifies a root and the end of the canted support, on one side.
+// The opposite side is mirrored. On tall walkers, suspend the yoke from
+// the underside of the nose so the sightline passes below the armor.
+type Point = [number,number,number];
+type Pair = [root:Point, seat:Point, inverted?:boolean];
+const cheeks:Record<string,Pair> = {
+  goliath:    [[.297,.154,.362],[.433,.172,.382]],
+  leviathan:  [[.36,.186,.423],[.48,.207,.404]],
+  broodmother:[[.399,.216,.18],[.491,.141,.206],true],
+  titan:      [[.319,.109,.141],[.467,.071,.257]],
+  citadel:    [[.483,.088,.44],[.559,.192,.445]],
+  lance:      [[.445,.105,.258],[.61,.154,.243]],
+  arachne:    [[.357,.094,.123],[.458,.004,.143],true],
+  monolith:   [[.47,.109,.23],[.606,.159,.213]],
+};
+
+export interface Outrigger {
+  root:Point;
+  seat:Point;
+  down:boolean;
+  scale:number;
+}
+
+export function outboardStations(id:string, arms:ModuleDef[], drive:string) {
+  const seats:(Outrigger|undefined)[]=[];
+  const air=id==='carrier'||id==='dreadnought';
+  if(!air&&!cheeks[id])return seats;
+  const twin=arms.length>=2&&arms[0].id===arms[1].id;
+  // Keep indirect weapons above the parapet. Direct fire from small
+  // weapons on these hulls needs its own independent depression axis.
+  const lateral=arms.map((m,i)=>{
+    if (air) return id==='carrier'||i>0||m.mount!=='L'||m.id==='inferno';
+    if(!m.targetsGround||m.projectile==='arc'||m.projectile==='melee')return false;
+    if(m.mount==='S'||m.mount==='M')return true;
+    return m.mount==='L' && (m.id==='inferno'||(i>=(twin?2:1)&&['titan','arachne'].includes(id)));
+  });
+  let low=0,high=0;
+  for(const [i,m] of arms.entries()){
+    if(!lateral[i])continue;
+    const aa=!!m.targetsAir&&!m.targetsGround;
+    const ordinal=aa?high++:low++;
+    const sign=ordinal%2===0?1:-1;
+    const size=m.mount==='L'?.231:m.mount==='M'?.155:.116;
+    let [root,seat,down=false]:Pair=cheeks[id]??[[0,0,0],[0,0,0]];
+    if(air){
+      const carrier=id==='carrier';
+      if(aa) {
+        // High search radar and gun race on the dorsal spine.
+        const x=(carrier?-.29:-.31)+ordinal*.176;
+        root=[x,.174,0];seat=[x,carrier?.267:.283,0];
+      } else {
+        down=true;
+        const paired=lateral.filter((v,k)=>v&&arms[k].targetsGround).length>=2;
+        const z=paired&&ordinal<2?.109:0;
+        const x=carrier?.011:.231;
+        root=[x-.092,-.046,z*.66];
+        seat=[ordinal===2?-.128:x,carrier?-.137:-.162,z];
+      }
+    } else if(id==='titan'&&drive==='legs'){
+      seat=[.423,-.047,.179];down=true;
+    } else if(id==='monolith'&&drive==='legs'){
+      seat=[.563,-.058,.19];down=true;
+    } else if(id==='lance'&&drive==='legs'){
+      seat=[.527,-.067,.225];down=true;
+    }
+    // The third small station uses the center chin, between the two
+    // cheeks. Citadel's paired corner guns normally occupy the first two.
+    if(!air&&ordinal>=2){
+      root=[root[0],root[1],root[2]*.72];
+      seat=[seat[0]-.042,seat[1]+.087,seat[2]*.57];
+    }
+    const mirror=([x,y,z]:Point):Point=>[x,y,z*sign];
+    seats[i]={root:mirror(root),seat:mirror(seat),down,scale:size};
+  }
+  return seats;
+}
+
+// Bake the immobile support into the hull batch. Orient struts in physical
+// space before compensating for the nonuniform longitudinal hull scale.
+export function support(hull:T.Group, point:Outrigger, dims:T.Vector3, hullWidth:number, far:boolean){
+  const group=new T.Group();
+  group.scale.set(1/dims.x,1/dims.y,1/hullWidth);
+  hull.add(group);
+  const origin=new T.Vector3(...point.root).multiply(dims);
+  const end=new T.Vector3(...point.seat).multiply(dims);
+  const size=point.scale*dims.z;
+  const up=point.down?-1:1;
+  const normal=new T.Vector3(0,1,0);
+  function strut(tag:string,a:T.Vector3,b:T.Vector3,r:number,t:number,n=12){
+    const dir=b.clone().sub(a);
+    const part=new T.Mesh(new T.CylinderGeometry(t*size,r*size,dir.length(),far?7:n));
+    part.position.lerpVectors(a,b,.5);
+    part.name=tag;
+    part.quaternion.setFromUnitVectors(normal,dir.normalize());
+    group.add(part);
+  }
+  function at(h:number,z=0){return end.clone().add(new T.Vector3(0,h*size*up,z*size));}
+  strut('steel',origin,at(-.106),.308,.21,8);
+  strut('armor',at(-.19),at(-.045),.217,.31,16);
+  strut('recess',at(-.046),at(.008),.295,.273,22);
+  if(far)return;
+  strut('trim',at(-.068),at(-.047),.301,.302,22);
+  for(const d of [-1,1]){
+    const a=origin.clone();a.z+=d*.193*size;
+    strut('armor',a,at(-.097,d*.186),.091,.067,8);
+    strut('steel',at(-.078,d*.259),at(-.018,d*.259),.035,.035,8);
+  }
+}

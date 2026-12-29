@@ -229,6 +229,10 @@ function crawler(h:Shop,id:string,far:boolean,plate:(tag:Surface,s:number,...sec
       }
       break
     case 'titan':
+      // Tie the forward gun race into the actuator channels behind the visor.
+      plate('steel',1,[-53,166,218,98],[121,154,276,143],[243,156,285,133],[347,153,217,57])
+      h.disc('armor',.221,.234,0,.141,.052,far?12:32)
+      h.disc('steel',.221,.286,0,.123,.022,far?12:32)
       plate('steel',1,[-377,59,169,91],[-199,-66,219,158],[94,-53,209,152],[326,14,141,79])
       plate('armor',1,[-108,156,222,101],[163,37,231,142],[274,17,198,113],[407,74,159,48])
       plate('recess',1,[218,33,152,104],[384,22,109,74],[447,5,79,33])

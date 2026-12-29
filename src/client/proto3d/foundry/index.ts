@@ -1,17 +1,18 @@
+import { outboardStations, support } from './sponsons.ts';
 import { contactPhase, spiderStride } from './giantGait.ts'
 import { inductionShield } from './induction.ts'
 import { liftFans } from './impeller.ts'
 import { lightWalker, walkingDrive } from './lightWalker.ts'
 import { peregrine } from './peregrine.ts'
-import { spiderCarriage, spiderChassis } from './weaver.ts'
+import { spiderCarriage, spiderChassis, arachneRing } from './weaver.ts'
 import { heavyMantle } from './heavywalker.ts'
 import { strikerGear } from './striker.ts'
 import { trainDeck, trainHardware } from './trainHardware.ts';
 import { citadelSeats, monarchSeats } from './redoubt.ts';
 import { turretBeds } from './armor.ts';
-import { bowRing } from './expeditions.ts';
+import { bowRing, monolithRing } from './expeditions.ts';
 import { artilleryWalker } from './jack.ts';
-import { aviationGear, flightStation } from './aviation.ts';
+import { aviationGear, flightStations, flightBearing } from './aviation.ts';
 import * as T from 'three';
 import { CHASSIS_BY_ID, MODULE_BY_ID, MOBILITY_BY_ID } from '../../../shared/parts.ts';
 import { artBox, bodyScale, mountOffsets } from '../../../shared/mountgeo.ts';
@@ -91,6 +92,8 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
   const system=primary?.id??'';
   const twin=!!primary&&arms[1]?.id===system;
   const auxiliary=Math.max(0,arms.length-(twin?2:1));
+  const outriggers=outboardStations(ch.id,arms,drive)
+  const raised=auxiliary-outriggers.slice(twin?2:1).filter(Boolean).length
   const root=new T.Group(), body=new T.Group(), base=new T.Group();
   const H=Math.min(L,W)*rise;
   const suspension=drive==='legs'?Math.min(W,L):Math.min(L,W*1.2);
@@ -143,7 +146,8 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
   const machinery=ch.id==='saucer'&&system==='tesla'&&arms.length===1?'tesla':feed==='rocket'?'missile':feed==='orb'||feed==='beam'?'rail':system;
   const profile=primary?.projectile==='melee'?'manipulator':frame==='scout'?'recon':drive==='legs'?'torso':machinery;
   const services=mods.filter(m=>m.kind!=='weapon').map(m=>m.id).join(' ');
-  const hull=arachnid?spiderChassis(ch.id,far):buildHull(frame,seed,far,machinery,ch.id,services,arms.length,drive,-clearance/H)
+  const racks=plane?flightStations(ch.id,arms):[]
+  const hull=arachnid?spiderChassis(ch.id,far):buildHull(frame,seed,far,machinery,ch.id,services,arms.length,drive,-clearance/H,racks)
   if(ch.id==='centipede'){
     const armed=design.mounts.map(id=>!!id&&MODULE_BY_ID.get(id)?.kind==='weapon')
     trainHardware(hull,L,H,W,armed,far)
@@ -154,7 +158,9 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
   heavyMantle(mantle,ch.id,far,drive==='megatracks')
   if(ch.id==='warlord')mantle.scale.z=.716
   hull.add(mantle)
-  bake('hull',hull,body,L,H,ch.id==='titan'?W*.86:W)
+  const hullWidth=ch.id==='titan'?W*.86:W
+  for(const pt of outriggers)if(pt)support(hull,pt,new T.Vector3(L,H,W),hullWidth,far)
+  bake('hull',hull,body,L,H,hullWidth)
   const fans=!far && liftFans(ch.id,body,L,H,W,bake)
 
   const turrets:Turret[]=Array(mods.length);
@@ -173,6 +179,7 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
     const start=tris,i=number++;
     if(i===0)leader=index;
     const train=ch.id==='centipede';
+    const outrigger=outriggers[i];
     const corner=ch.id==='citadel'?citadelSeats[i]:ch.id==='colossus'?monarchSeats[i]:undefined;
     const ship=ch.id==='dreadnought';
     const main=train||!!corner||i===0||i===1&&twin;
@@ -186,10 +193,10 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
     const artillery=mod.category==='artillery';
     const compact=/stungun|tesla|storm|sonic|gravity|mortar|flamer|shotgun/.test(mod.id);
     const rackScale=!rack?1:ch.id==='carrier'?.83:!main&&ch.id==='leviathan'?.78:1;
-    const store=plane?flightStation(ch.id,i,arms.length):undefined;
+    const store=racks[i];
     const battery=ch.id==='citadel'?(i<2?.196:.157):(i<2?.314:.189);
     const rotaryKeep=ch.id==='goliath' && primary?.id==='avenger' && !twin;
-    const scale=rotaryKeep && main ? W*.513 : ch.id==='titan'&&!main?W*.164:corner?W*battery:train?W*.59:Math.min(L*.84,W*beam)*rackScale*(store?store.scale:main?(frame==='scout'?.86:1):paired?.61:auxiliary===1?.63:.53);
+    const scale=outrigger?outrigger.scale*W:rotaryKeep && main ? W*.513 : ch.id==='titan'&&!main?W*.164:corner?W*battery:train?W*.59:Math.min(L*.84,W*beam)*rackScale*(store?store.scale:main?(frame==='scout'?.86:1):paired?.61:auxiliary===1?.63:.53);
     const tool=main&&profile==='manipulator';
     const siegePair=ch.id==='bastion'&&paired&&main&&mod.id==='railgun';
     const shoulderCannon=shoulders&&ch.id==='warlord'&&mod.id==='cannon';
@@ -201,9 +208,9 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
     const axis=shoulderCannon?.221:ch.id==='carriage'?.39:ch.id==='centipede'&&mod.id==='mortar'?.401:profile==='torso'?.259:profile==='recon'?.254:rack?.314:artillery?.335:giant?.312:.276;
     const mouth=paired?spacing/scale:0;
     const gap=mouth+(breadth/scale)*(rack?.249:.201);
-    const primaryLength=wingPod?.19:lowScope?.708:ch.id==='warden'&&mod.id==='twin120'?.693:ch.id==='goliath'&&mod.id==='avenger'?.769:siegePair?.664:shoulderCannon?.603:ch.id==='titan'&&mod.id==='annihilator'?.887:ch.id==='crab'?.393:ch.id==='strider'&&rack?.327:ch.id==='siegeplat'&&long?.51:
+    const primaryLength=wingPod?.19:lowScope?.708:ch.id==='warden'&&mod.id==='twin120'?.693:ch.id==='goliath'&&mod.id==='avenger'?.769:siegePair?.664:shoulderCannon?.603:ch.id==='titan'&&mod.id==='annihilator'?.66:ch.id==='crab'?.393:ch.id==='strider'&&rack?.327:ch.id==='siegeplat'&&long?.51:
       (gunLengths[ch.id]??1)*(rack?.477*rackScale:long?.968:compact?.528:shoulders?.661:type==='tracer'?.643:.761);
-    const length=corner?scale*(rack?.87:long?1.72:ch.id==='colossus'?1.64:1.33):train?W*(mod.id==='mortar'?.74:rack?.53:.69):tool?breadth:store?L*store.length:main?L*primaryLength:scale*(rack?.822:long?1.31:1.111);
+    const length=outrigger?scale*(long?1.61:rack?.93:compact?.87:1.22):corner?scale*(rack?.87:long?1.72:ch.id==='colossus'?1.64:1.33):train?W*(mod.id==='mortar'?.74:rack?.53:.69):tool?breadth:store?L*store.length:main?L*primaryLength:scale*(rack?.822:long?1.31:1.111);
     t.r=scale*.3;
     if(ch.id==='saucer'&&mod.id==='tesla'&&arms.length===1){
       const {deck,yoke,projector,trunnion,reach}=peregrine(far)
@@ -255,15 +262,15 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
       t.tris=tris-start
       continue
     }
-    if(ship&&!main){
-      // Secondary guns traverse independently below the keel. A roof pod
-      // would fire through the primary when aiming down at the same tank.
-      const slot=i-(twin?2:1);
-      yaw.position.set(.231*L,-.135*H,auxiliary===1?0:(slot===0?-.092:.092)*W);
-      const mount=station('yoke',.30,false,far,0,mod.id,mod.category,.198,giant);
-      mount.rotation.x=Math.PI;
-      bake('bearing'+index,mount,yaw,scale,scale,scale);
-      pitch.position.set(.082*scale,-.198*scale,0);
+    if(outrigger){
+      const [x,y,z]=outrigger.seat;
+      yaw.position.set(x*L,y*H,z*W);
+      if(!fixed){
+        const mount=station('yoke',.30,false,far,0,mod.id,mod.category,.198,giant);
+        if(outrigger.down)mount.rotation.x=Math.PI;
+        bake('bearing'+index,mount,yaw,scale,scale,scale);
+        pitch.position.set(.082*scale,(outrigger.down?-.198:.198)*scale,0);
+      }
     }else if(corner){
       // Separate corner towers have no common turntable. Preserve each gun's
       // own pitch and recoil when the opposite station traverses.
@@ -279,13 +286,14 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
       pitch.position.set(0,axis*scale,0);
     }else if(store){
       yaw.position.set(store.x*L,store.y*H,store.z*W);
+      if(!store.fixed)bake('bearing'+index,flightBearing(store,H,breadth,far),yaw);
     }else{
       if(sister){
         t.host=main?leader:weapons[i-1];
         turrets[t.host].yaw.add(yaw);
       }else{
         if(main){
-          const bed=ship?bowRing:wingPod?[-.057,.264]:lowScope?[0,.213]:light&&paired&&ch.id==='raider'?[0,.127]:light&&tool?[0,.126]:ch.id==='carriage'?[0,.178]:ch.id==='broodmother'?[0,.37]:ch.id==='crab'?[.5,.14]:turretBeds[ch.id];
+          const bed=ship?bowRing:ch.id==='titan'?[.221,.308]:ch.id==='arachne'?arachneRing:ch.id==='monolith'?monolithRing:wingPod?[-.057,.264]:lowScope?[0,.213]:light&&paired&&ch.id==='raider'?[0,.127]:light&&tool?[0,.126]:ch.id==='carriage'?[0,.178]:ch.id==='broodmother'?[0,.37]:ch.id==='crab'?[.5,.14]:turretBeds[ch.id];
           const deckX=ch.id==='carrier'?-.29:ch.id==='warlord'?0:undefined;
           yaw.position.y=(bed?.[1]??(tool&&ch.id==='mantis'?-.119:.257))*H-(profile==='torso'?.103:tool?.058:.09)*scale;
           yaw.position.x=(bed?.[0]??deckX??(artillery?-.062:long?-.035:rack?-.061:0))*L;
@@ -295,7 +303,7 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
           const host=turrets[leader];
           t.host=leader;t.roofRing=true;
           host.yaw.add(yaw);
-          const slot=i-(twin?2:1);
+          const slot=i-(twin?2:1)-outriggers.slice(twin?2:1,i).filter(Boolean).length;
           const [x,y,z]=roofPivot(ch.id,slot,paired);
           const cradle=host.r/.3;
           yaw.position.set(x*cradle,y*cradle,z*cradle);
@@ -307,7 +315,7 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
           torso.position.copy(yaw.position).negate();
           yaw.add(torso);
         }
-        const bearing=station(main?profile:'yoke',main?gap*2:splitBattery?1.06:paired?.51:.30,paired,far,ship?0:auxiliary,mod.id,mod.category,axis,giant,mouth,auxiliary===2&&arms.at(-1)?.id===arms.at(-2)?.id,ch.id);
+        const bearing=station(main?profile:'yoke',main?gap*2:splitBattery?1.06:paired?.51:.30,paired,far,raised,mod.id,mod.category,axis,giant,mouth,auxiliary===2&&arms.at(-1)?.id===arms.at(-2)?.id,ch.id);
         if(main && (ch.id==='bastion'||ch.id==='goliath')){
           const siege=ch.id==='bastion';
           const stroke=H*(siege?.257:.161);
@@ -321,7 +329,7 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
         bake('bearing'+index,bearing,yaw,scale,scale,scale);
       }
       if(tool)pitch.position.set((ch.id==='mantis'&&paired?1.104:.414)*scale,.146*scale,paired?(sister?.405:-.405)*scale:0);
-      else pitch.position.set((ship?.153:.082)*scale,(main?axis:.198)*scale,paired?(sister?spacing:-spacing):0);
+      else pitch.position.set((ship?.153:ch.id==='monolith'||ch.id==='arachne'?.177:.082)*scale,(main?axis:.198)*scale,paired?(sister?spacing:-spacing):0);
       if(sister){
         // The common saddle turns with the lead weapon. Traverse the
         // second gun about its own trunnion, without orbiting the saddle.

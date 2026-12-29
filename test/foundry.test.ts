@@ -131,7 +131,7 @@ test('unequal weapon order preserves the main bearing and simulator event indice
 test('paired main and roof guns traverse at their own trunnions and recoil separately',()=>{
   for(const [id,load] of [
     ['bastion',designs.bastion],['raider',designs.raider],['warlord',designs.warlord],
-    ['leviathan','megatracks:siege240,,cannon,cannon'],
+    ['leviathan','megatracks:siege240,,heavyflak,heavyflak'],
   ])for(const far of [false,true]){
     const u=build(id,load,far);
     const [a,b]=u.turrets.slice(-2);
@@ -302,7 +302,17 @@ test('Monarch and Citadel batteries traverse on independent outboard bearings',(
       const [left,right]=u.turrets;
       assert.ok(left.yaw.position.z<-.25*u.W && right.yaw.position.z>.25*u.W);
       assert.equal(left.yaw.position.x,right.yaw.position.x);
-      if(chassis==='citadel')assert.ok(u.turrets.slice(2).every(t=>t.yaw.position.x<0));
+      if(chassis==='citadel'){
+        // Direct-fire cannons sit forward and below the twin main batteries.
+        const [a,b]=u.turrets.slice(2);
+        assert.ok(a.yaw.position.z*b.yaw.position.z<0);
+        for(const t of [a,b]){
+          assert.ok(t.yaw.position.x>left.yaw.position.x);
+          assert.ok(t.pitch.getWorldPosition(new T.Vector3()).y<left.pitch.getWorldPosition(new T.Vector3()).y);
+        }
+        const flak=build(chassis,'megatracks:annihilator,annihilator,heavyflak,heavyflak',far);
+        assert.ok(flak.turrets.slice(2).every(t=>t.yaw.position.x<0));
+      }
       for(const turret of u.turrets)assert.equal(turret.yaw.parent,u.body);
       left.yaw.rotation.y=.53;
       const after=tips();
