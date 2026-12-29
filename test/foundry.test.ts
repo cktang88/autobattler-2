@@ -121,7 +121,7 @@ test('flight animation spins the rotors but leaves fixed propulsion in the airfr
   for(const [id,count] of Object.entries(counts)){
     const u=build(id,designs[id]);
     u.root.updateMatrixWorld(true);
-    const fixed=u.root.getObjectByName('gear')!;
+    const fixed=u.root.getObjectByName(id==='carrier'?'hull':'gear')!;
     const before=fixed.matrixWorld.clone();
     u.animate(.83,.016,1);
     u.root.updateMatrixWorld(true);
