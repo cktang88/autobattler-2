@@ -46,6 +46,12 @@ const contactMaterials = new Map<string, THREE.MeshBasicMaterial>();
  * texture so distant scouts keep their footing even without sun shadows. */
 export function contactShadow(L: number, W: number, wheels?: Parameters<typeof wheelAxles>[0], footprint?: {id:string,base:THREE.Group}): THREE.Mesh {
   const key = footprint?.id ?? (wheels ? [wheels.shape, wheels.S, L, W].join('/') : 'body');
+  // Outriggers extend past the hull and need a transparent border around
+  // each contact, even at the outer corner of the spider stance.
+  const spider = key === 'arachne/spider' || key === 'broodmother/spider';
+  const walker = spider || /^(titan|lance|monolith)\/titanlegs$/.test(key);
+  const extent = spider ? 1.86 : walker ? 1.5 : 1.2;
+  const density = 1.2 / extent;
   let mat = contactMaterials.get(key);
   if (!mat) {
     const c = document.createElement('canvas'); c.width = c.height = 128;
@@ -57,7 +63,7 @@ export function contactShadow(L: number, W: number, wheels?: Parameters<typeof w
       gr.addColorStop(1, 'rgba(0,0,0,0)');
       g.fillStyle = gr; g.fillRect(0, 0, 128, 128);
     };
-    spot(64, 64, 64, wheels ? .72 : .5, wheels ? .4 : .22);
+    spot(64, 64, 64 * density, wheels ? .72 : .5, wheels ? .4 : .22);
     if (footprint) {
       // Project the bottom slice of the actual shoes, tyres or individual
       // bogies. Stamp each small patch once, independent of mesh density.
@@ -69,12 +75,18 @@ export function contactShadow(L: number, W: number, wheels?: Parameters<typeof w
         for(let i=0;i<points.count;i++){
           v.fromBufferAttribute(points,i).applyMatrix4(o.matrixWorld);
           if(v.y>.043*Math.min(L,W))continue;
-          const x=Math.round(16+v.x*32/(1.2*L)),y=Math.round(16+v.z*32/(1.2*W));
+          const x=Math.round(16+v.x*32/(extent*L)),y=Math.round(16+v.z*32/(extent*W));
           if(x>=0&&x<=32&&y>=0&&y<=32)grid.add(x+y*33);
         }
       });
-      for(const index of grid)spot(4*(index%33),4*Math.floor(index/33),10,.39,.17);
-      spot(64,64,59,.46,.27);
+      for(const index of grid) {
+        const x=4*(index%33),y=4*Math.floor(index/33);
+        // Moving feet leave the resting patch during recovery. Keep that
+        // broad occlusion soft and let the live sun shadow define the toes.
+        if(walker)spot(x,y,Math.min(10,x,y,128-x,128-y),.16,.064);
+        else spot(x,y,10,.39,.17);
+      }
+      spot(64,64,59*density,.46,.27);
     }
     if (wheels) {
       for (const a of wheelAxles(wheels)) for (const z of a.zs) {
@@ -85,7 +97,7 @@ export function contactShadow(L: number, W: number, wheels?: Parameters<typeof w
     contactMaterials.set(key, mat);
   }
   const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), mat);
-  m.scale.set(L * 1.2, 1, W * 1.2);
+  m.scale.set(L * extent, 1, W * extent);
   m.position.y = 0.012;
   m.renderOrder = 0;
   return m;
