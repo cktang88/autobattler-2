@@ -58,11 +58,26 @@ test('a repeating lens maintains one path and leaves only a cooling spot on reta
 test('concentrated fire shares a halo budget without dimming other targets', () => {
   const fx = new BeamChannels({value:.002});
   for(const target of [0,0,0,0,1])
-    fx.ignite(1,0,0,7,1,0,new Color(),.05,.15,1.8,undefined,{target});
+    fx.ignite(1,0,0,7,1,0,new Color(),.05,.15,1.8,undefined,{target,profile:BeamProfile.Thermal});
   fx.update(.02,1);
   const g = fx.mesh.geometry, b = g.getAttribute('iB'), p=g.getAttribute('iPower');
   assert.equal(b.getW(0),.5);
   assert.equal(b.getW(4),1);
   assert.equal(p.getX(0),p.getX(4));
+  fx.dispose();
+});
+
+test('pulsed lens flashes before the contact and its shaft dies before the hot mark', () => {
+  const fx=new BeamChannels({value:.002});
+  fx.ignite(0,1,0,7,1,0,new Color(),.036,.148,1.8,undefined,{profile:BeamProfile.Pulse,tail:.16});
+  const power=fx.mesh.geometry.getAttribute('iPower');
+  fx.update(.016,1);
+  const first=power.getW(0);
+  assert.ok(first<power.getZ(0));
+  fx.update(.062,1);
+  assert.ok(power.getW(0)>first*3);
+  fx.update(.10,1);
+  assert.equal(power.getX(0),0);
+  assert.ok(power.getW(0)>0);
   fx.dispose();
 });

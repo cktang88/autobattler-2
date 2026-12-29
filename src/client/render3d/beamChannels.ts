@@ -99,12 +99,12 @@ const fragment = /* glsl */ `
       // Keep a narrow focus at the aperture even on large emitters.
       float focus = family == 1. ? .75 : family == 4. ? .54 : 1.;
       float pencil = gauss(y / ((.66 + .34*min(1.,power)) * mix(1.,focus,coverage)));
-      float sheath = gauss(y*.41);
-      float veil = gauss(y*.148) * (1.-smoothstep(6.,12.9,abs(y)));
+      float sheath = gauss(y*.53);
+      float veil = gauss(y*.19) * (1.-smoothstep(6.,12.9,abs(y)));
       float attenuation = mix(.52,1.,coverage);
       vec3 hot = mix(white,dye,.14 + .31*(1.-coverage));
       light = hot * pencil * power * (family == 4. ? 1.37 : 2.1);
-      light += vHalo * dye * (power*sheath*.84 + veil*vPower.y*.205*scatter);
+      light += vHalo * dye * (power*sheath*.52 + veil*vPower.y*.115*scatter);
       // A diffraction pair on prism paths. Separate the lobes only when
       // the projected beam is wide enough to resolve them.
       if (family == 5.) light += mix(vec3(.18,.5,1.),vec3(.64,.3,1.),step(0.,y))
@@ -119,6 +119,19 @@ const fragment = /* glsl */ `
         float exhaust = gauss((y-eddy*1.72)*.51);
         light += vec3(1.,.31,.037)*exhaust*scatter*.34*aa*vPower.y;
       }
+      // Pulsed projectors dump charge into a short travelling packet.
+      // The tail leaves the aperture before the contact cools. Continuous
+      // cutters retain a thin, steady optical path and local hot knots.
+      if (family==0. || family==5. || family==4.) {
+        float t = age / (family==4. ? .108 : .078);
+        float tip = gauss((x-t)*13.);
+        float wake = smoothstep(-.015,.064,t-x)*(1.-smoothstep(.17,.66,t-x));
+        float pilot = .12*(1.-smoothstep(.01,.11,age));
+        light *= pilot + wake*.71 + tip*1.24;
+        light += hot*tip*gauss(y*.48)*power*1.63;
+      } else {
+        light *= mix(1.,.70,coverage);
+      }
       light *= attenuation*neck;
     } else {
       bool hit = vPart > 0.;
@@ -130,7 +143,7 @@ const fragment = /* glsl */ `
       vec3 tint = mix(dye, vec3(1.,.18,.025),cool);
       float edge = 1.-smoothstep(.67,1.,r);
       float point = gauss(r*10.);
-      float halo = gauss(r*3.1) + .19*gauss(r*1.65);
+      float halo = gauss(r*4.25) + .13*gauss(r*1.87);
       float iris = gauss(uv.y*38.) * gauss(uv.x*2.7);
       vec3 metal = mix(white,vec3(1.,.33,.07),cool);
       light = tint * halo * .73 * vHalo + metal * point * 2.9 * sqrt(vHalo);
@@ -244,7 +257,9 @@ export class BeamChannels {
       const mist = fade(left/(sustain*.78)) * rise;
       const cool = tail ? fade(-left/tail) : 0;
       const source = (.72+.85*peak) * fade(left/(sustain*1.18));
-      const hit = (.91+.68*Math.exp(-Math.abs(f.age-.042)*27))*(tail ? 1-cool : envelope);
+      const arrival=profile===BeamProfile.Void ? .108 : profile===BeamProfile.Pulse || profile===BeamProfile.Prism ? .078 : 0;
+      const strike=arrival ? .15+.85*fade((f.age-arrival+.035)/.042) : 1;
+      const hit = strike*(.91+.68*Math.exp(-Math.abs(f.age-(arrival||.042))*27))*(tail ? 1-cool : envelope);
       a.setXYZW(n,f.a.x,f.a.y,f.a.z,f.width);
       b.setXYZW(n,f.b.x,f.b.y,f.b.z,1);
       const target=f.options.target;

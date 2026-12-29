@@ -1551,7 +1551,7 @@ function paintChip(paint: readonly [number, number, number] | undefined, dirt: r
 /* ----------------------------------------------------------------------------------------------------- Fx3D */
 
 /** muzzle flash families (Fx3D.muzzleFx) */
-export type TrailKind = 'rocket' | 'incend' | 'missile' | 'bigMissile' | 'shell' | 'heavyShell' | 'firebomb' | 'gauss' | 'spark' | 'orb' | 'flame' | 'bullet';
+export type TrailKind = 'contrail' | 'rocket' | 'incend' | 'missile' | 'bigMissile' | 'shell' | 'heavyShell' | 'firebomb' | 'gauss' | 'spark' | 'orb' | 'flame' | 'bullet';
 export type WispKind = 'steam' | 'oil' | 'black' | 'elec' | 'dust';
 export type MuzzleKind = 'gun' | 'gatling' | 'blast' | 'darts' | 'cannon' | 'he' | 'gauss' | 'sniper' | 'rocket' | 'missile' | 'mortar' | 'flak' | 'ac';
 
@@ -1825,6 +1825,14 @@ export class Fx3D {
   trail(x: number, y: number, z: number, kind: TrailKind, size = 1, ramp?: Ramp, spacing = 0): void {
     const pf = 1 + (Math.random() < 0.5 ? 1 : 0);
     switch (kind) {
+      case 'contrail': {
+        // Narrow bands of condensation left behind a fast kinetic dart.
+        const roll=Math.sin(8.3*x+6.7*z);
+        const width=Math.max(.08,spacing*.72)*(1+.23*roll);
+        this.alpha.emit(x,y,z, this.windX*.63+.04*roll,.035+.05*roll,this.windZ*.63,
+          R(.42,.82),width,.24+.07*roll,roll,.86,.02,pf,RAMPS.exhaustSmoke);
+        break;
+      }
       case 'rocket': case 'incend': case 'missile': case 'bigMissile': {
         const guided = kind === 'missile', heavy = kind === 'bigMissile', hot = kind === 'incend';
         // Distance-sampled points share a rolling wake. Vary density, expansion and
@@ -2449,24 +2457,6 @@ export class Fx3D {
       if ((i & 1) === 0) {
         this.add.emit(x, y, z, vx * 1.7, R(-.18,.44), vz * 1.7, R(.14, .34), .048 + .046 * s, .013, 0, 1, 0, 0, ramp, this.hdr * .66);
       }
-    }
-  }
-
-  /** Sniper round: a blue-white beam snapped along the whole path that fades over a third of a second, a star flare at
-   *  the muzzle and at the hit, and a thin smoke wake that hangs on the line and drifts off. enemy: a warmer white. */
-  sniperShot(ax: number, ay: number, az: number, bx: number, by: number, bz: number, enemy = false): void {
-    const h = this.hdr;
-    _col.setRGB(enemy ? 1 : 0.25, enemy ? 0.7 : 0.55, enemy ? 0.45 : 1);
-    this.beam(ax, ay, az, bx, by, bz, _col, 0.045, 0.32, 0, 1.2);
-    const flare = enemy ? RAMPS.flash : RAMPS.railFlash;
-    this.add.emit(ax, ay, az, 0, 0, 0, 0.12, 1.4, 0.5, 0, 0, 0, 4, flare, h);
-    this.add.emit(bx, by, bz, 0, 0, 0, 0.16, 1.1, 0.4, 0, 0, 0, 4, flare, h);
-    for (let i = 0; i < 6; i++) this.add.emit(bx, by, bz, R(-3, 3), R(0.5, 4), R(-3, 3), R(0.15, 0.35), 0.06, 0.02, 0, 1.5, -10, 3, enemy ? RAMPS.spark : RAMPS.gauss, h);
-    const len = Math.hypot(bx - ax, by - ay, bz - az), n = this.lodN(Math.min(110, Math.round(len / 0.12)));
-    for (let i = 0; i < n; i++) {
-      const t = (i + Math.random()) / n;
-      this.alpha.emit(ax + (bx - ax) * t, ay + (by - ay) * t, az + (bz - az) * t, R(-0.05, 0.05) + this.windX, R(0.05, 0.2), R(-0.05, 0.05) + this.windZ,
-        R(0.8, 1.3), 0.12, R(0.28, 0.42), R(-1, 1), 0.8, 0, 1 + (i & 1), RAMPS.exhaustSmoke);
     }
   }
 

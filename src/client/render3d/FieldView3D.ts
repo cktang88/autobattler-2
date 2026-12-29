@@ -116,8 +116,6 @@ interface ProjRec {
   bz?: { mx: number; my: number; mz: number; cx: number; cy: number; cz: number; tx: number; ty: number; tz: number; k0: number };
   /** bright tracer round (every Nth round of a fast gun) and where the round started (streaks never reach behind it) */
   tracer: boolean; sx: number; sz: number; team: 0 | 1;
-  /** one-shot path effect (sniper beam + smoke wake) already laid */
-  laid?: boolean;
   /** sim position and progress when first seen (to estimate where a round ends: flash rounds race ahead of the sim) */
   fx0: number; fz0: number; k0: number;
   /** the round's module, side and sim kind (to match it to the 'explode' / 'hit' that ends it) */
@@ -174,13 +172,13 @@ function beamStyle(moduleId: string): { color: string; w: number; life: number; 
   if (def?.disarm) return { color: '#ffb02a', w: 0.07, life: 0.26, wob: 0.15 }; // amber jamming beam
   if (def?.ramp) return { color: '#327bff', w: 0.052, life: 0.15, wob: 0 };
   if (def?.lifesteal) return { color: '#ff2a5a', w: 0.09, life: 0.18, wob: 0.2 }; // leech: crimson
-  if (def?.split) return { color: '#75d3ff', w: 0.053, life: 0.18, wob: 0 }; // prism: thin cyan-white
-  if (def?.pctHp) return { color: '#9624ff', w: 0.104, life: 0.36, wob: 0.1 }; // void lance: fat violet
+  if (def?.split) return { color: '#75d3ff', w: 0.036, life: 0.144, wob: 0 }; // prism: thin cyan-white
+  if (def?.pctHp) return { color: '#9624ff', w: 0.076, life: 0.225, wob: 0.1 }; // void lance: fat violet
   if (def?.shred) return { color: '#c8e83a', w: 0.08, life: 0.16, wob: 0.3 }; // entropy: corrosive yellow-green
   if (v === 'gravity') return { color: '#9a5cff', w: 0.11, life: 0.18, wob: 0.45 };
   switch (v) {
-    case 'laser': return { color: '#ff4a3a', w: 0.047, life: 0.2, wob: 0 };
-    case 'heatray': return { color: '#ff8a2a', w: 0.096, life: 0.16, wob: 0.25 };
+    case 'laser': return { color: '#ff6738', w: 0.036, life: 0.148, wob: 0 };
+    case 'heatray': return { color: '#ff8a2a', w: 0.064, life: 0.16, wob: 0.25 };
     case 'plasma': return { color: '#e070ff', w: 0.16, life: 0.18, wob: 0.2 };
     case 'tesla': case 'emp': return { color: '#9fc8ff', w: 0.06, life: 0.22, wob: 0 };
     case 'slowbeam': case 'sonic': return { color: '#5ec8ff', w: 0.1, life: 0.16, wob: 0.35 };
@@ -345,7 +343,7 @@ const LOOK = {
 
 /** families whose rounds are drawn as near-instant flashes: a thin bright line that sweeps a chunk of the path to the
  *  target in a frame or three and is gone (real bullets are far too fast to watch fly; the hit lands on the sim's time) */
-const FLASH = new Set<Fam>(['mg', 'hmg', 'gatling', 'twinmg', 'sniper']);
+const FLASH = new Set<Fam>(['mg', 'hmg', 'gatling', 'twinmg']);
 /** seconds a flash round's head takes from the muzzle to the target */
 const FLASH_T = 0.05, TRACER_T = 0.09;
 
@@ -1799,6 +1797,13 @@ export class FieldView3D implements BattleView {
         offset = 1 - u * u * (3 - 2 * u);
       }
       let X = pos.x + rec.ox * offset, Z = pos.y + rec.oz * offset;
+      if (p.kind==='bullet' && kp<1 && p.tx!==undefined && p.ty!==undefined) {
+        // Project from the mesh, not the abstract mount. Keep the same
+        // hit tick and pellet spread even with an offset shoulder mount.
+        const q=clamp((kp-rec.k0)/Math.max(.001,1-rec.k0),0,1);
+        X=lerp(rec.sx,p.tx,q); Z=lerp(rec.sz,p.ty,q);
+        H=lerp(rec.y0,rec.hEnd,q);
+      }
       if (rec.bz) {
         // ballistic shell: on its barrel-aligned parabola, timed by the sim's progress
         const b = rec.bz, q = clamp((kp - b.k0) / (1 - b.k0), 0, 1), q1 = 1 - q;
@@ -1871,22 +1876,31 @@ export class FieldView3D implements BattleView {
         case 'bullet': {
           // Rounds are sized by the calibre of the gun that fires them (width ~ the barrel's bore) and carry only a short
           // tail. Fast guns load a tracer every Nth round (by fire rate): same size as the ball rounds between them,
-          // just brighter. Machine guns / rotaries / the sniper fire FLASH rounds (see FLASH).
+          // just brighter. Machine guns / rotaries fire FLASH rounds (see FLASH).
           const T = rec.tracer, w = st.rw * 0.6, tn = st.tint;
           const red = rec.team === 1 ? 0.85 : 1;
           const gk = st.fam === 'gatling' ? 0.6 + 0.4 * rec.k : 1;
           const lum = (T ? 3.6 : 1.18) * gk;
           const r = tn[0] * lum, g = tn[1] * lum * red, bl = tn[2] * lum * red;
+          if (st.fam==='sniper') {
+            // The dart travels with the actual projectile. An impact may
+            // happen before the nominal range or be intercepted entirely.
+            const tail=Math.min(1.58,.25+flown*.37);
+            roundT(tail,w*2.35,1.1,.47,.12);
+            roundT(tail*.72,w*.76,4.1,2.65,.88);
+            roundT(.21,w*1.45,8.1,7.2,5.6);
+            trailAlong(Math.min(.13,flown*.5),'contrail',sz,.165);
+            break;
+          }
           if (FLASH.has(st.fam)) {
             // where the round ends: from the sim's progress since first seen (straight line, constant speed)
             const ca = Math.cos(pos.angle), sa = Math.sin(pos.angle);
             const dk = kp - rec.k0;
             const travelled = Math.hypot(pos.x - rec.fx0, pos.y - rec.fz0);
             const left = dk > 0.02 ? (1 - kp) * (travelled / dk) : (st.def?.range ?? 8) * (1 - kp);
-            const ex = pos.x + ca * left, ez = pos.y + sa * left;
+            const ex = p.tx ?? pos.x + ca * left, ez = p.ty ?? pos.y + sa * left;
             const sx = rec.sx, sy = rec.y0, sz0 = rec.sz;
             const L = Math.max(0.1, Math.hypot(ex - sx, ez - sz0));
-            if (st.fam === 'sniper' && !rec.laid) { rec.laid = true; this.fx.sniperShot(sx, sy, sz0, ex, rec.hEnd, ez, rec.team === 1); }
             const chunk = (T ? clamp(0.62 * L, 1.2, 5.8) : clamp(0.5 * L, 1.0, 4.5)) / L; // fraction of the path the flash spans
             const th = Math.max(0.24, age / (T ? TRACER_T : FLASH_T)), tt = th - chunk;
             if (tt < 1) {
@@ -2601,7 +2615,8 @@ export class FieldView3D implements BattleView {
           : st.fam === 'leech' || st.fam === 'gravity' ? BeamProfile.Drain : st.fam === 'void' ? BeamProfile.Void
           : st.fam === 'prism' ? BeamProfile.Prism : st.fam === 'laser' ? BeamProfile.Pulse : BeamProfile.Field;
         const interval = st.def?.cooldown;
-        const sustained = interval && interval <= .26 && unit !== undefined && mount !== undefined && target !== undefined;
+        const sustained = (profile===BeamProfile.Focus || profile===BeamProfile.Thermal || profile===BeamProfile.Drain)
+          && interval && interval <= .26 && unit !== undefined && mount !== undefined && target !== undefined;
         fx.beam(sx,ay,sz,end.x,by,end.y,col,w,life,bs.wob,1.8,emitter,{
           target,contact,profile,
           key:sustained ? unit * 16 + mount : undefined,
