@@ -1,9 +1,9 @@
 import * as T from 'three'
 import type { Tooling } from './platforms.ts'
-import type { Frame, Point, Surface } from './hulls.ts'
+import type { Point, Surface } from './hulls.ts'
 
-// The forearm and the needle have different section curves. The opening
-// between the two outriggers stays clear all the way back to the optics.
+// Keep a clear view down the slots between the short front crash rails
+// and the sensor tower. The suspension sweeps outside both rails.
 export function strikerHull(h: Tooling,far:boolean) {
   const {loft,disc,block,grille,shell}=h
   const n=far?10:24
@@ -87,18 +87,15 @@ export function strikerHull(h: Tooling,far:boolean) {
     loft('armor',[[.182,.079,.19,.066,.166],[.236,.051,.189,.061,.174],[.349,.041,.164,.049,.192],[.398,.026,.112,.036,.195]],s)
     loft('steel',[[.261,-.006,.071,.026,.198],[.321,-.017,.102,.043,.199],[.417,-.045,.049,.032,.187]],s)
     loft('armor',[[.33,.036,.119,.037,.187],[.356,.011,.151,.055,.196],[.424,-.033,.102,.043,.186],[.472,-.018,.029,.024,.175]],s)
-    // Split bevels meet above the leading feet. Darker spines remain
-    // visible from overhead even when the tip catches the sun.
-    const knife:Frame[]=[[.424,-.013,.063,.035,.184],[.476,-.029,.045,.042,.204],[.561,-.059,-.011,.029,.232],[.677,-.073,-.062,.007,.259]]
-    // Splayed knives grow from swept dorsal shields which leave a
-    // longitudinal fire corridor along the centre line.
-    loft('steel',[[.102,.051,.161,.042,.219],[.242,.066,.197,.052,.231],[.426,.018,.112,.029,.207],[.539,-.035,.018,.012,.218]],s)
+    // Boxed crash rails terminate just ahead of the optics. The steel
+    // bumper rolls up around a replaceable pad and transverse tow pin.
+    loft('steel',[[.102,.051,.161,.042,.219],[.242,.066,.197,.052,.231],[.426,.018,.112,.029,.207],[.478,-.013,.064,.028,.213]],s)
     loft('armor',[[-.359,.183,.202,.015,.284],[-.164,.096,.261,.052,.269],[.044,.091,.233,.071,.259],[.26,.133,.221,.043,.222],[.379,.082,.153,.023,.202]],s)
     loft('team',[[-.15,.104,.267,.055,.269],[-.107,.106,.26,.061,.266]],s)
-    loft('armor',[[.166,.128,.159,.017,.267],[.286,.104,.199,.032,.269],[.412,.026,.137,.051,.238],[.537,-.048,.037,.03,.216],[.603,-.059,-.028,.012,.245]],s)
-    loft('steel',knife,s,.33)
-    loft('trim',knife.map(([x,b,t,w,z]):Frame=>[x,b-.001,b+(t-b)*.46,w*.93,z]),s,.27)
-    loft('trim',knife.map(([x,b,t,w,z]):Frame=>[x,t-.005,t+.002,w*.35,z]),s,.19)
+    loft('armor',[[.166,.128,.159,.017,.267],[.286,.104,.199,.032,.269],[.399,.046,.155,.053,.239],[.461,.008,.097,.046,.219]],s)
+    loft('steel',[[.42,-.024,.073,.048,.199],[.466,-.036,.095,.064,.207],[.497,-.018,.055,.048,.211]],s)
+    loft('rubber',[[.484,-.02,.064,.049,.211],[.503,-.015,.051,.042,.211]],s)
+    disc('steel',.461,.053,.211,.034,.057,n,s)
     if(far)continue
     // Exposed fork cylinder and the load bridge under the outer skin.
     loft('steel',[[-.176,.071,.148,.023,.311],[-.057,.038,.188,.044,.31],[.052,.043,.178,.037,.287]],s)
@@ -107,7 +104,9 @@ export function strikerHull(h: Tooling,far:boolean) {
     disc('trim',.146,.146,.313,.012,.122,10,s,true)
     disc('steel',.247,.146,.313,.019,.061,12,s,true)
     block('steel',.275,.124,.308,.046,.047,.049,s,.18)
-    loft('steel',[[.292,.139,.197,.013,.27],[.419,.081,.132,.014,.265],[.533,.01,.047,.01,.234]],s)
+    loft('steel',[[.292,.139,.197,.013,.27],[.413,.076,.132,.018,.267],[.463,.029,.072,.016,.249]],s)
+    disc('trim',.461,.11,.211,.023,.008,10,s)
+    disc('recess',.461,.118,.211,.015,.003,8,s)
     // Access plates, recessed maintenance handles, latch pins and a pair
     // of roof-mounted radio whips behind the sweep of the launcher.
     for(const x of [-.34,.046,.117,.252]){
@@ -177,7 +176,11 @@ export function strikerGear(far:boolean) {
     pivot.position.set(x,0,z*rigid.scale.z)
     p.scale.copy(rigid.scale)
     root.add(pivot);pivot.add(p)
-    const hip:Point=[0,.016,0],knee:Point=[.112*f,.066,.102*s],ankle:Point=[.207*f,-.132,.173*s]
+    // Front knees sit outboard of the fixed shoulder shields. Their
+    // wider stroke projects a distinct pair of elbows at tactical zoom.
+    const hip:Point=[0,.016,0]
+    const knee:Point=f>0?[.076,.097,.186*s]:[-.112,.066,.119*s]
+    const ankle:Point=[.207*f,-.132,(f>0?.199:.179)*s]
     const along=(a:Point,b:Point,q:number,dx=0,h=0,dz=0):Point=>V(a).lerp(V(b),q).add(new T.Vector3(dx*f,h,dz*s)).toArray()
     // Double-supported transverse hinge and nested actuator.
     for(const point of [hip,knee,ankle]){
@@ -194,6 +197,15 @@ export function strikerGear(far:boolean) {
     }
     housing(p,hip,knee,'steel',.036,.025)
     housing(p,along(hip,knee,.1,0,.017),along(hip,knee,.89,0,.024),'armor',.031,.016)
+    if(f>0){
+      housing(p,along(hip,knee,.31,0,.022),along(hip,knee,.99,0,.021),'armor',.049,.024)
+      rod(p,'steel',along(knee,knee,0,0,.006),along(knee,knee,0,0,.048),.039)
+      rod(p,'recess',along(knee,knee,0,0,.048),along(knee,knee,0,0,.052),.029)
+      if(!far){
+        rod(p,'trim',along(knee,knee,0,0,.052),along(knee,knee,0,0,.058),.016)
+        housing(p,along(knee,ankle,.05,0,0,.028),along(knee,ankle,.48,0,0,.028),'armor',.022,.037)
+      }
+    }
     rod(p,'steel',knee,ankle,.017)
     housing(p,along(knee,ankle,.07,0,.003),along(knee,ankle,.63,0,.006),'armor',.036,.031)
     housing(p,along(knee,ankle,.16,0,.017,.016),along(knee,ankle,.58,0,.013,.017),'steel',.017,.013)
@@ -209,12 +221,14 @@ export function strikerGear(far:boolean) {
         rod(p,'trim',along(a,b,.52),b,.007)
       }
     }
-    // Central pad plus articulated front and rear teeth sit on one plane.
-    part(p,plate,'rubber',[ankle[0],-.161,ankle[2]]).scale.set(.088,.014,.066)
+    // Four broad load shoes remain coplanar with the rubber foot.
+    // Each toe forks away from the ankle to expose the center groove.
+    part(p,plate,'rubber',[ankle[0],-.161,ankle[2]]).scale.set(.112,.014,.088)
     for(const end of [-1,1])for(const side of [-1,1]){
-      const a:Point=[ankle[0]+end*.024,-.155,ankle[2]+side*.017]
-      const b:Point=[ankle[0]+end*.049,-.155,ankle[2]+side*.017]
-      housing(p,a,b,'armor',.015,.013)
+      const a:Point=[ankle[0]+end*.008,-.141,ankle[2]+side*.022]
+      const b:Point=[ankle[0]+end*.078,-.154,ankle[2]+side*.035]
+      housing(p,a,b,'armor',.025,.017)
+      if(!far)rod(p,'steel',along(a,b,.36,0,.014),along(a,b,.8,0,.012),.007)
     }
   }
   return root
