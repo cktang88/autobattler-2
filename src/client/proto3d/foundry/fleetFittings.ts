@@ -75,6 +75,15 @@ export function fleetFittings(h:Tooling,id:string,far:boolean){
         }
         break
       case 'aegis':
+        // Wraparound split sight. The glass continues around the ends
+        // of the bonnet to give each half an unobstructed flank view.
+        loft('steel',[[.307,.18,.216,.097,.094],[.381,.156,.203,.119,.119],[.434,.122,.17,.065,.064]],side)
+        loft('glass',[[.368,.17,.192,.106,.115],[.411,.151,.189,.081,.088],[.453,.138,.161,.036,.039]],side)
+        loft('armor',[[.313,.203,.216,.089,.097],[.38,.19,.213,.102,.108],[.448,.156,.174,.042,.043]],side)
+        if(!far){
+          block('light',.443,.15,.053,.019,.007,.031,side)
+          conduit(6,[265,193,83],[293,216,117],[355,204,165])
+        }
         // Swept outrigger housings, with a break over the transverse
         // pivot. Expose the bellows between the transmission halves.
         cover([-497,159,225,361,43],[-416,118,286,421,67],[-278,143,254,424,69],[-165,137,223,402,46],[-121,126,194,368,27])
@@ -88,6 +97,15 @@ export function fleetFittings(h:Tooling,id:string,far:boolean){
         }
         break
       case 'carriage':
+        // Clamshell around a front recovery winch. Leave the centre
+        // slot clear below the fairlead and either lamp exposed.
+        cover([270,129,165,116,26],[353,111,182,113,34],[427,81,161,101,33],[492,45,104,81,18])
+        if(!far){
+          block('steel',.438,.083,.04,.045,.03,.081,side,.16)
+          block('recess',.465,.088,.035,.01,.018,.068,side)
+          for(const x of [.371,.401,.431])block('steel',x,.132-(x-.376)*.36,.037,.012,.026,.077,side)
+          pin(.365,.179,.115,.015)
+        }
         // Floating front wheel guards tie back to two tensioners. The
         // central gap is deliberately open at steering lock.
         cover([209,67,112,327,29],[256,81,145,368,61],[337,79,157,381,69],[407,54,124,365,56],[496,39,73,286,25])
@@ -100,6 +118,14 @@ export function fleetFittings(h:Tooling,id:string,far:boolean){
         }
         break
       case 'warden':
+        if(!far){
+          // Raised hinge and folded return on each swept skirt.
+          for(const [x,z,y] of [[-.298,.49,.182],[-.174,.505,.198],[-.051,.512,.193],[.073,.502,.182],[.19,.48,.148]]){
+            block('steel',x+.047,y-.087,z+.009,.067,.023,.031,side,.24)
+            disc('trim',x+.014,y-.075,z+.024,.008,.068,10,side,true)
+            loft('steel',[[x-.007,y-.162,y-.144,.007,z+.023],[x+.048,y-.094,y-.071,.007,z+.017]],side)
+          }
+        }
         // Open scallop between a V-shaped spring shield and the glacis.
         cover([119,95,184,389,59],[262,78,184,414,65],[347,30,144,387,43],[414,8,82,339,31],[491,-18,29,288,13])
         loft('steel',[[.214,.008,.103,.078,.328],[.391,-.012,.062,.05,.308],[.493,-.024,.017,.015,.286]],side)
@@ -137,6 +163,15 @@ export function fleetFittings(h:Tooling,id:string,far:boolean){
         }
         break
       case 'bastion':
+        // Outboard bolt-on impact rails sweep back into the bogies.
+        // The rail swings wide at its pivot and ducks under each toe.
+        cover([72,29,106,449,31],[201,56,181,523,48],[321,27,178,541,53],[438,-9,121,522,44],[538,-27,74,478,32],[626,-88,3,412,17])
+        if(!far){
+          pin(.302,.175,.523,.029)
+          conduit(9,[319,113,555],[419,91,569],[528,29,516],[567,-21,453])
+          loft('steel',[[.476,-.026,.074,.018,.457],[.543,-.067,.046,.031,.459],[.602,-.122,-.026,.022,.427]],side)
+          block('team',.47,.059,.53,.027,.02,.033,side,.18)
+        }
         // Cooling air trunks wrap around the outer face of the power drums.
         cover([-574,91,175,443,38],[-471,107,217,489,46],[-365,125,227,509,39],[-224,98,195,492,22])
         port(-.555,.132,.445,.027)
@@ -153,6 +188,18 @@ export function fleetFittings(h:Tooling,id:string,far:boolean){
         }
         break
       case 'colossus':
+        if(!far){
+          // Command island roof air intakes and panoramic stereo sight.
+          grille(.006,.616,.056,.064,.052,side)
+          loft('steel',[[.022,.601,.643,.023,.026],[.051,.592,.648,.028,.03],[.092,.566,.611,.021,.042]],side)
+          block('glass',.075,.602,.037,.026,.018,.038,side,.16)
+          disc('steel',-.062,.642,.031,.011,.049,10,side)
+          for(const [x,z] of [[-.357,.519],[-.257,.519],[.244,.528],[.327,.528]]){
+            block('steel',x,.077,z+.019,.042,.062,.021,side,.23)
+            block('recess',x,.094,z+.03,.026,.024,.005,side)
+            disc('trim',x-.026,.138,z+.024,.008,.052,8,side,true)
+          }
+        }
         // Cut the forward apron into separate idler caps around a
         // recessed viewing bay. Narrow aft cowls over the transmission.
         cover([288,109,214,476,38],[385,77,202,457,74],[464,27,141,392,67],[549,2,91,353,49],[594,2,51,329,17])
@@ -273,6 +320,17 @@ export function fleetFittings(h:Tooling,id:string,far:boolean){
         }
         break
       case 'monolith':
+        if(!far)for(const x of [-196,181]){
+          // Condenser draw-off into the hydraulic feed at either end.
+          for(const dz of [-17,17]){
+            const sign=Math.sign(x)
+            const pipe:Point[]=[[x,381,250+dz],[x+sign*44,347,323+dz],
+              [x+sign*113,322,358+dz],[x+sign*157,254,336+dz]]
+            conduit(11,...(sign<0?pipe.reverse():pipe))
+          }
+          pin(x/1000,.279,.463,.029)
+          block('steel',x/1000,.216,.461,.057,.052,.065,side,.2)
+        }
         // Twin hydrostatic drive blisters with an open bridge for the
         // flexible lines feeding both halves of the split track.
         cover([-339,21,92,399,22],[-257,21,181,463,48],[-172,73,256,479,61],[-106,83,246,484,56],[-39,46,129,463,31])
