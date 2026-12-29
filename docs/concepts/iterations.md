@@ -4,6 +4,14 @@ Each row pairs an AI-generated design study with the playable vehicle on Sea Bas
 
 [Heavy weapons](#heavy-weapons) · [Line units](#line-units) · [Remaining 35 chassis](#fleet-comparisons) · [Design alternatives](#design-alternatives)
 
+## Light mech rebuild
+
+[![New light walker study](light-mechs.png)](light-mechs.png)
+
+The study pairs Raider with Hunter on the first row and Strider with Needle on the second. The field sheet below shows the four in reading order. Each has a rotating upper body, a separate hip drive, two knee joints and level foot pads. Open the [motion review](motion.md) to see how they step and attack.
+
+[![Raider, Hunter, Strider and Needle on Sea Bastion](light-mechs-playable.jpg)](light-mechs-playable.jpg)
+
 ## Heavy weapons
 
 [![Second heavy study showing Bastion, Warlord and Warhulk](heavy-study.png)](heavy-study.png)
@@ -28,13 +36,13 @@ Each row pairs an AI-generated design study with the playable vehicle on Sea Bas
 
 | Frame | First direction | Direction built |
 |---|---|---|
-| Strider | Two rectangular rocket packs on a high beam | A pair of swept launch hoods frame a low, triangular sensor nose. |
-| Hunter | Sniper rifle on a tall pedestal | The receiver nests against the spine. Twin tail blades and a needle nose extend the sight line. |
+| Strider | Two rectangular rocket packs on a high beam | Guard rails and transverse bands enclose two independent launch cassettes above a hooded sensor. |
+| Hunter | Sniper rifle on a tall pedestal | The rifle runs alongside an offset rangefinder, with a separate ammunition box on the opposite shoulder. |
 | Warden | Tracks terminate alongside the guns | A low twin-gun turret looks over a long chisel bow. Swept skirts break up the shorter tracks. |
 
 ## Render review
 
-Three reviewers compared both angles during development. Hunter’s needle nose and forked tail came closest to the study. From directly overhead, Warlord’s shoulders and coolers still hide most of the legs. Strider’s launch hoods still sit higher above the wing roots, and Warden’s rear track guards make it broader than the study.
+The light mech study supersedes the earlier Strider and Hunter silhouettes above. Reviewers found that the swept covers on Strider hid its missile cells from above, so the new version exposes the front lips and separates the cassette covers. Hunter’s rifle and sight remain distinct at both angles. Warlord’s shoulders and coolers still hide most of its legs from directly overhead.
 
 The images show one loadout per chassis. Bastion carries two railguns, Warlord two cannons and Warhulk an Avenger and a cannon. Strider carries two guided missile launchers, Hunter a sniper gun and Warden a twin 120 mm gun. Each Strider launcher represents one weapon with eight visible cells.
 
@@ -90,7 +98,7 @@ Raider, Needle, Striker, Outrider, Weaver
 |---|---|
 | [![Light walkers and spiders study](walkers-study.png)](walkers-study.png) | [![Light walkers and spiders field captures](walkers-playable.jpg)](walkers-playable.jpg) |
 
-Raider’s longer stride clears the tail vanes. Needle’s elbow guards reveal the cutter hubs, though the discs can still resemble wheels head-on. Striker’s twin forks show more clearly than its missile banks. Outrider’s vanes partly hide the rear feet overhead. Weaver’s split ring leaves the centerline clear.
+Raider now carries its lasers below overlapping shoulder plates. Needle’s return guards expose the leading teeth, though the cutters still look narrow when viewed edge-on. Striker’s twin forks show more clearly than its missile banks. Outrider’s vanes partly hide the rear feet overhead. Weaver’s split ring leaves the centerline clear.
 
 ### Light aircraft
 
