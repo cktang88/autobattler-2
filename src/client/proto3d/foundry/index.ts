@@ -369,8 +369,13 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
           const stroke=H*travel;
           t.lift={rest:yaw.position.y,stroke,start,end};
           // Nested piston sleeve retracts into the well below the deck.
-          const sleeve=new T.Mesh(new T.CylinderGeometry(.21,.223,stroke/scale+.05,far?12:32));
-          sleeve.position.y=.048-stroke/(2*scale);
+          const shrouded=offsetBreacher || ch.id==='goliath';
+          if(shrouded){
+            raisedRace(bearing,stroke/scale,offsetBreacher?.244:.26,far);
+          }
+          const neck=shrouded ? .042 : stroke/scale;
+          const sleeve=new T.Mesh(new T.CylinderGeometry(.21,.223,neck+.05,far?12:32));
+          sleeve.position.y=.048-neck/2;
           sleeve.name='steel';
           bearing.add(sleeve);
         }
