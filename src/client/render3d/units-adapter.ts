@@ -286,6 +286,7 @@ export class Rig {
   /** Signed forward displacement and accumulated hull turn for independently driven sides. */
   driveDistance = 0;
   driveTurn = 0;
+  steer = 0;
   way = 0;
   /** tint multiplier (hit flash etc.) */
   tr = 1; tg = 1; tb = 1;
@@ -400,6 +401,14 @@ export class Rig {
     this.odo += dist;
     this.driveDistance += THREE.MathUtils.clamp(fwd, -dist, dist);
     this.driveTurn += turn;
+    if(tpl.design.mobility==='wheels'||tpl.design.mobility==='halftrack'){
+      // At the front axle a positive hull turn adds rightward motion.
+      // A reversing vehicle needs the opposite lock for the same turn.
+      const maxLock=tpl.design.chassis==='centipede'?.18:.37;
+      const lock=Math.atan2((lat+turn*this.L*.31)*(fwd<0?-1:1),Math.max(.005,Math.abs(fwd)));
+      this.steer+=(THREE.MathUtils.clamp(lock,-maxLock,maxLock)-this.steer)*Math.min(1,dt*10);
+      if(Math.abs(this.steer)<.0001)this.steer=0;
+    }
     this.wodo += sign * dist;
     this.sodo += Math.abs(fwd) > 1e-6 ? Math.sign(fwd) * dist : 0;
     if (!tpl.walks && Math.abs(fwd) + Math.abs(lat) > 1e-4) {
@@ -683,7 +692,7 @@ class Pool {
         const geometry=new THREE.BufferGeometry();
         geometry.setIndex(src.geometry.index);
         for(const [name,a] of Object.entries(src.geometry.attributes))geometry.setAttribute(name,a);
-        const travel=new THREE.InstancedBufferAttribute(new Float32Array(cap*2),2).setUsage(THREE.DynamicDrawUsage);
+        const travel=new THREE.InstancedBufferAttribute(new Float32Array(cap*3),3).setUsage(THREE.DynamicDrawUsage);
         geometry.setAttribute('odometer',travel);
         this.rolling={index:j,geometry,travel};
         if(!this.far){im.geometry=geometry;im.material=rollingMaterial(mat);}
@@ -725,7 +734,7 @@ class Pool {
     const travel=!this.far&&this.rolling?.travel;
     for (let i = 0; i < n; i++) {
       const r = this.rigs[i], k = i * 3;
-      if(travel)travel.setXY(i,r.driveDistance,r.driveTurn);
+      if(travel)travel.setXYZ(i,r.driveDistance,r.driveTurn,r.steer);
       const red = Math.fround(r.tr), green = Math.fround(r.tg), blue = Math.fround(r.tb);
       if (c[k] !== red || c[k + 1] !== green || c[k + 2] !== blue) {
         c[k] = red; c[k + 1] = green; c[k + 2] = blue;
@@ -904,7 +913,7 @@ export class UnitLayer {
     const t = this.template(design, team);
     const r = this.free.get(t.key)?.pop() ?? new Rig(t);
     if (r.dirty) r.restPose();
-    r.look = 'normal'; r.frozen = false; r.mv = 0; r.odo = 0; r.sodo = 0; r.driveDistance = r.driveTurn = 0; r.way = 0; r.wodo = 0; r.wsign = 1; r.walkHold = 0; r.tr = r.tg = r.tb = 1;
+    r.look = 'normal'; r.frozen = false; r.mv = 0; r.odo = 0; r.sodo = 0; r.driveDistance = r.driveTurn = r.steer = 0; r.way = 0; r.wodo = 0; r.wsign = 1; r.walkHold = 0; r.tr = r.tg = r.tb = 1;
     r.root.position.set(0, 0, 0); r.root.rotation.set(0, 0, 0); r.root.scale.setScalar(visualScale(t.unit)); // wrecks squash it
     return r;
   }

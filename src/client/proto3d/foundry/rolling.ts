@@ -17,7 +17,7 @@ export function shoeAt(d:number,half:number) {
 // coordinates fixed to the original shoe so deposited wear follows its travel.
 const path=/* glsl */`
 attribute vec4 drive;
-attribute vec2 odometer;
+attribute vec3 odometer;
 vec3 shoePose(float d, float h) {
   const float r=${trackRadius};
   float side=2.*h+3.14159265*r;
@@ -29,7 +29,7 @@ vec3 shoePose(float d, float h) {
 }
 `
 const roll=/* glsl */`
-  vec2 spun=position.xy;
+  vec3 spun=position;
   if(drive.z!=0.) {
     vec3 scaleXYZ=vec3(length(instanceMatrix[0].xyz),length(instanceMatrix[1].xyz),length(instanceMatrix[2].xyz));
     float aspect=scaleXYZ.x/scaleXYZ.y;
@@ -46,14 +46,23 @@ const roll=/* glsl */`
     float c=cos(delta),s=sin(delta);
     mat2 rot=mat2(c,s,-s,c);
     spun.x*=aspect;
-    spun=toHub+rot*(spun-hub);
+    spun.xy=toHub+rot*(spun.xy-hub);
     spun.x/=aspect;
     objectNormal.x/=aspect;
     objectNormal.xy=rot*objectNormal.xy;
     objectNormal.x*=aspect;
+    // Pneumatic tires are larger than the sprockets. The forward
+    // steering knuckles yaw around the hub, not the hull origin.
+    if(drive.z>.1 && drive.x>0. && odometer.z!=0.){
+      float angle=odometer.z;
+      mat2 steer=mat2(cos(angle),sin(angle),-sin(angle),cos(angle));
+      vec2 axis=vec2(drive.x/aspect,drive.w);
+      spun.xz=axis+(steer*((spun.xz-axis)*scaleXYZ.xz))/scaleXYZ.xz;
+      objectNormal.xz=(steer*(objectNormal.xz/scaleXYZ.xz))*scaleXYZ.xz;
+    }
   }
 `
 export function rollingVertex(shader:string){
   return path+shader.replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n'+roll)
-    .replace('#include <begin_vertex>','#include <begin_vertex>\ntransformed.xy=spun;')
+    .replace('#include <begin_vertex>','#include <begin_vertex>\ntransformed=spun;')
 }
