@@ -1,6 +1,56 @@
 # Chassis likeness review
 
-Three reviewers scored the [initial 82 battlefield views](https://github.com/cktang88/autobattler-2/tree/3a7bbe8/docs/concepts) against their concept sheets. The scores are subjective. Zero means indistinguishable, 100 means a different vehicle. The mean sets the starting order for revisions. The notes record what the most critical reviewer saw before the rebuild.
+Three reviewers compared close and overhead Sea Bastion captures with the concept sheets. They scored the same 41 sample loadouts before and after the revisions. Lower is closer. A score of 0 means the reviewer could see no difference. A score of 100 means the design reads as another vehicle. These are subjective ratings, and the reviewers knew which build they were looking at.
+
+The current order runs from largest to smallest remaining gap. Each chassis links to its group of battlefield captures. The last column records the most critical reviewer’s observation.
+
+[Concepts and game models](README.md) · [Original battlefield captures](https://github.com/cktang88/autobattler-2/tree/3a7bbe8/docs/concepts) · [Original ranking](#original-ranking)
+
+| Rank | Chassis | Before | Now | Proportions | Weapon integration | Plan view | Remaining difference |
+|---:|---|---:|---:|---:|---:|---:|---|
+| 1 | [Lance Dreadnought](field-capital.jpg) | 39.7 | 39.7 | 40 | 40 | 39 | Rear hydraulic triangle is undersized and the beam housing hides the recoil bed |
+| 2 | [Gun Carriage](field-patrol.jpg) | 38.7 | 38.7 | 37 | 45 | 34 | Solid enclosed pedestal replaces the open yoke and wheels are too small |
+| 3 | [Dreadnought Airship](field-capital.jpg) | 38.7 | 38.7 | 39 | 42 | 35 | Large plasma housing dominates the flush deck above a shallow straight bow |
+| 4 | [Bastion Hull](field-armor1.jpg) | 68.0 | 38.0 | 35 | 39 | 40 | Long outriggers and rear magazine read, while the paired rails still dominate the opening. |
+| 5 | [Warlord Mech](field-legs1.jpg) | 66.3 | 37.3 | 40 | 35 | 37 | Correct mantles and widely spaced feet, but leg joints look narrow beneath the deep slab torso |
+| 6 | [Warhulk Frame](field-armor2.jpg) | 68.7 | 37.3 | 38 | 46 | 28 | Longer prow and twin cooling banks align but the rotary sits high above a short track base |
+| 7 | [Strider Mech](field-legs1.jpg) | 73.7 | 36.0 | 34 | 42 | 32 | Cell packs now frame the tapered face but remain longer than the shoulder plates below them |
+| 8 | [Hunter Frame](field-legs1.jpg) | 57.3 | 36.0 | 32 | 39 | 37 | Needle nose and split tail now align but a tall bearing separates the gun from the spine |
+| 9 | [Warden Hull](field-armor1.jpg) | 45.0 | 35.3 | 34 | 36 | 36 | The pointed prow reads more clearly but the broad track shoulders run too far forward. |
+| 10 | [Needle Frame](field-legs1.jpg) | 61.3 | 34.3 | 36 | 33 | 34 | Lifted jaw clears the saws but shorter cutter arms do not extend past the fangs |
+| 11 | [Gunship](field-air1.jpg) | 34.0 | 34.0 | 38 | 34 | 30 | Separated cockpits, thin fuselage and minimal engine housings beneath mast |
+| 12 | [Raider Frame](field-legs1.jpg) | 68.3 | 33.3 | 39 | 32 | 29 | Narrowed guns leave the brow visible, but the belly sits close to the feet and the rear deck is short |
+| 13 | [Longarm Platform](field-armor1.jpg) | 42.3 | 33.3 | 31 | 37 | 32 | Gun and rear ammo now sit on a longer deck but the open front slot remains shallow |
+| 14 | [Bunker Crawler](field-legs2.jpg) | 78.0 | 33.0 | 31 | 30 | 38 | Deep cheek armor now brackets the guns, while the side legs nearly disappear beneath it. |
+| 15 | [Peregrine Battery](field-patrol.jpg) | 42.0 | 32.0 | 35 | 30 | 31 | Crescent wings and fan pair match overhead, but the coil sits above the nose and the fans lack their raised arms |
+| 16 | [Riot Frame](field-armor2.jpg) | 52.0 | 31.7 | 29 | 35 | 31 | Side tanks and dozer blade now match but the small turret sits on a high exposed ring |
+| 17 | [Leviathan Hull](field-armor2.jpg) | 81.3 | 31.7 | 31 | 38 | 26 | Command island and aft tanks restore the silhouette but the gun should sit lower on the foredeck |
+| 18 | [Monolith](field-capital.jpg) | 44.7 | 31.7 | 32 | 34 | 29 | Four cooling towers read clearly but exposed track decks protrude past the skirt and the ramp nose is too short |
+| 19 | [Backstop Crawler](field-patrol.jpg) | 31.3 | 31.3 | 36 | 26 | 32 | Shorter upper deck and heavier feet compress the open stance |
+| 20 | [Monolith Hull](field-armor2.jpg) | 42.3 | 31.3 | 32 | 34 | 28 | Ribbed glacis reads correctly but the rotary still lacks its belt feed |
+| 21 | [Weaver Titan](field-legs2.jpg) | 48.7 | 31.3 | 34 | 33 | 27 | Thin articulated shins restore clearance, though the flared radiator covers the rear legs and the muzzle is blunt |
+| 22 | [Monarch Frame](field-armor1.jpg) | 75.3 | 31.0 | 28 | 33 | 32 | Independent side guns now flank the raised bridge but sit high above the forward slopes |
+| 23 | [Strike Jet](field-air1.jpg) | 39.7 | 29.7 | 26 | 31 | 32 | Larger engines and underwing stores read clearly, but the nose is still stubby. |
+| 24 | [Drone Core](field-air1.jpg) | 29.0 | 29.0 | 29 | 30 | 28 | Central optic is dwarfed by the thicker fan casings and long pointed jaws |
+| 25 | [Siege Platform](field-armor2.jpg) | 77.3 | 29.0 | 25 | 32 | 30 | Jacks frame the open pit but the tall side walls hide the recoil slides |
+| 26 | [Delta Wing](field-air1.jpg) | 28.7 | 28.7 | 26 | 24 | 36 | Plan is elongated with a deep rear cut where the study has a near-continuous trailing edge. |
+| 27 | [Superfortress](field-air2.jpg) | 42.0 | 28.7 | 23 | 33 | 30 | Four heavier nacelles now frame the prow but the flight deck is too shallow |
+| 28 | [Sky Carrier](field-capital.jpg) | 59.0 | 28.7 | 31 | 31 | 24 | Longer decks now frame the central void but the lift fans still jut outside the runway edges |
+| 29 | [Outrider Frame](field-legs2.jpg) | 41.3 | 28.0 | 32 | 29 | 23 | Raised ribbed collectors match the paired tail, but the turret hides short mandibles and the body is too broad |
+| 30 | [Heavy Bomber](field-air2.jpg) | 40.3 | 28.0 | 25 | 32 | 27 | Larger fans and deeper keel match but leave the broad central cargo bays too narrow |
+| 31 | [Titan Walker](field-legs2.jpg) | 63.0 | 28.0 | 34 | 24 | 26 | Shoulder guns sit inboard of the mantles, the cannon bore is oversized and the knees lack outward rake |
+| 32 | [Strato Bomber](field-air2.jpg) | 27.7 | 27.7 | 24 | 28 | 31 | Thin crescent span is close but forward nacelles are lost against the bomb racks. |
+| 33 | [Matriarch](field-capital.jpg) | 69.7 | 27.0 | 27 | 29 | 25 | Hangar and pressure vessels match but the short ramp and narrow stance make the entrance look small |
+| 34 | [Citadel Fortress](field-armor2.jpg) | 84.0 | 27.0 | 26 | 30 | 25 | The keep and four gun towers now read clearly but the front wall lacks a projecting central gate |
+| 35 | [Heavy Helicopter](field-air2.jpg) | 44.7 | 26.7 | 24 | 34 | 22 | Twin armored cockpits and turboshafts are closer but the rotor discs are too small |
+| 36 | [Strategic Bomber](field-air2.jpg) | 46.3 | 25.7 | 23 | 29 | 25 | Stealth nose and serrations match but the external bomb breaks the clean keel |
+| 37 | [Interceptor](field-air1.jpg) | 53.0 | 24.3 | 22 | 28 | 23 | Swept wing roots now match the engines but exposed gun rods project from the foreplanes |
+| 38 | [Striker Frame](field-legs2.jpg) | 47.7 | 23.7 | 22 | 26 | 23 | Claws and slim leg stance now match but the cell racks extend too far forward |
+| 39 | [Scout Frame](field-patrol.jpg) | 44.3 | 22.7 | 22 | 25 | 21 | Wishbones and sensor mast read clearly but the gun is short and the wheels sit tight against the nose |
+| 40 | [Landtrain Hull](field-armor1.jpg) | 96.3 | 22.3 | 23 | 25 | 19 | Articulated train and raised tube mounts align but the two rear cars carry closed canisters |
+| 41 | [Aegis Frame](field-patrol.jpg) | 40.3 | 22.0 | 23 | 24 | 19 | Long prow and rear radiator match but the twin guns overhang the nose and sit low between the shields |
+
+## Original ranking
 
 | Rank | Chassis | Proportions | Weapon integration | Plan view | Mean gap | Initial finding |
 |---:|---|---:|---:|---:|---:|---|
