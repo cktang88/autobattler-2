@@ -72,9 +72,12 @@ export function hangarCrew(): THREE.Group {
 
   for (const pose of ['marshal', 'inspector', 'mechanic']) {
     const directing = pose === 'marshal', reading = pose === 'inspector', walking = pose === 'mechanic';
-    const body = new THREE.Group();
-    body.name = pose;
-    crew.add(body);
+    // Static batching works in each figure’s local coordinates. Keep the
+    // height correction on an internal node so it survives that conversion.
+    const figure = new THREE.Group(), body = new THREE.Group();
+    figure.name = pose;
+    figure.add(body);
+    crew.add(figure);
     const jacket = walking ? panels : vest;
     // Reinforced coveralls, flotation-style collar and short utility vest.
     section(body, suit, [[.82,.15,.10], [.89,.18,.129], [1.01,.162,.119], [1.12,.147,.11]]);
