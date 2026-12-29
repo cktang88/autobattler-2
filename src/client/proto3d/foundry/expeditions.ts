@@ -161,7 +161,7 @@ function capital(h:Tooling,id:string,far:boolean,
       block('steel',.332,-.134,0,.234,.047,.294,1,.18)
       block('recess',.405,.091,0,.087,.031,.244)
       block('light',.45,.103,0,.006,.009,.191)
-      for(const s of sides){
+      for(const s of [-1,1]){
         loft('steel',[[-.322,.01,.141,.115,.291],[-.255,-.056,.165,.157,.304],[.222,-.061,.161,.157,.303],[.308,.016,.15,.109,.282]],s)
         for(const x of [-.174,0,.174]){
           const ring=(z:number,r:number):Point[]=>Array.from({length:n},(_,i)=>{
