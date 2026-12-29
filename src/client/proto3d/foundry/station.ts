@@ -131,6 +131,25 @@ export function station(system:string, width:number, paired:boolean, far:boolean
     }
   }
   const sides=[-1,1];
+  if(chassis==='scout' && kind==='mg'){
+    // Lightweight remote head. The sight turns with the pintle, above the
+    // recoiling receiver so the camera keeps a clear forward sight line.
+    ring(.157,.084,.124,'armor');
+    ring(.206,.088,.023,'steel');
+    shaft('steel',-.117,.363,0,.044,.387,'y');
+    for(const side of sides){
+      skin([[-.175,.204,.296,0,.062],[-.074,.148,.307,0,.096],[.065,.172,.294,.064,.108],[.136,.216,.286,.068,.092]],side,'armor');
+      drive(side,.118,.057);
+      skin([[-.24,.5,.627,0,.128],[-.183,.477,.663,0,.169],[-.041,.484,.655,0,.173],[.011,.503,.623,0,.152]],side,'armor');
+      optic(.006,.569,side*.08,side===1?.067:.047);
+      if(!far){
+        strut('trim',[-.123,.491,side*.076],[-.049,.292,side*.076],.013);
+        hose([[-.17,.513,side*.069],[-.212,.372,side*.078],[-.129,.228,side*.084]],.011);
+        shaft('steel',-.126,.558,side*.173,.044,.023,'z');
+      }
+    }
+    return g;
+  }
   const back=artillery?-.52:energy?-.475:remote?-.261:launcher?-.242:-.401;
   const edge=gap+(launcher?.09:remote?.095:energy?.156:artillery?.135:giant?.207:.165);
   // Low common slew bed. Keep a well through the centre for the moving breech.

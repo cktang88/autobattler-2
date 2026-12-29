@@ -139,24 +139,50 @@ export function runningGear(drive: string, seed: number, far: boolean, variant =
   root.add(suspension)
   function roadWheel(x:number,y:number,s:number){
     const z=s*.419;
-    // Lower wishbone, upper link and a telescopic shock behind the knuckle.
-    pin(suspension,x,y,s*.312,.029,.155,'steel');
-    for(const dir of [-1,1]){
-      link(suspension,[x+dir*.065,-.054,s*.244],[x,y-.015,s*.357],.029,.024,'steel');
-      if(!far)link(suspension,[x+dir*.05,.017,s*.298],[x,y+.029,s*.357],.019,.022,'armor');
-    }
-    const dir=x>0?-1:1;
-    link(suspension,[x+dir*.077,.041,s*.33],[x,y,s*.364],.016,.016,'trim',true);
-    if(!far){
-      link(suspension,[x+dir*.077,.04,s*.33],[x+dir*.029,-.033,s*.35],.022,.022,'recess',true);
-      pin(suspension,x+dir*.077,.032,s*.342,.026,.045,'steel');
-      part(suspension,cube,'recess',x,y,s*.352,.056,.084,.033);
-    }
-    // Formed steel mudguard follows the tyre with clearance at full droop.
-    part(suspension,cube,'steel',x,.049,z,.135,.018,.142);
-    for(const side of [-1,1]){
-      const guard=part(suspension,cube,'armor',x+side*.088,.032,z,.06,.015,variant==='centipede'?.112:.141);
-      guard.rotation.z=-side*.69;
+    if(variant==='scout'){
+      // The steering upright is exposed on the scout. Tie both A-arms
+      // into the narrow tub instead of terminating at a wheel arch.
+      const dir=x>0?-1:1;
+      pin(suspension,x,y,s*.351,.035,.082,'steel');
+      for(const side of [-1,1]){
+        const root=x+dir*.067+side*.095;
+        link(suspension,[root,-.048,s*.128],[x,y-.017,s*.35],.022,.021,'steel');
+        link(suspension,[root,.035,s*.142],[x,y+.03,s*.35],.014,.018,'armor');
+        if(!far)pin(suspension,root,.035,s*.157,.016,.04,'trim');
+      }
+      const top:[number,number,number]=[x+dir*.079,.122,s*.154];
+      const foot:[number,number,number]=[x,y,s*.333];
+      pin(suspension,top[0],top[1],top[2],.033,.048,'steel');
+      link(suspension,top,foot,.012,.012,'trim',true);
+      if(!far){
+        link(suspension,top,[x+dir*.038,.019,s*.247],.024,.024,'steel',true);
+        for(let i=0;i<6;i++){
+          const t=.09+i*.065;
+          const ring=(u:number):[number,number,number]=>[top[0]-dir*.079*u,top[1]-.199*u,s*(.154+.179*u)];
+          link(suspension,ring(t),ring(t+.03),.028,.028,'armor',true);
+        }
+        link(suspension,[x+dir*.101,-.031,s*.14],[x+dir*.038,y,s*.34],.008,.008,'trim',true);
+      }
+    }else{
+      // Lower wishbone, upper link and a telescopic shock behind the knuckle.
+      pin(suspension,x,y,s*.312,.029,.155,'steel');
+      for(const dir of [-1,1]){
+        link(suspension,[x+dir*.065,-.054,s*.244],[x,y-.015,s*.357],.029,.024,'steel');
+        if(!far)link(suspension,[x+dir*.05,.017,s*.298],[x,y+.029,s*.357],.019,.022,'armor');
+      }
+      const dir=x>0?-1:1;
+      link(suspension,[x+dir*.077,.041,s*.33],[x,y,s*.364],.016,.016,'trim',true);
+      if(!far){
+        link(suspension,[x+dir*.077,.04,s*.33],[x+dir*.029,-.033,s*.35],.022,.022,'recess',true);
+        pin(suspension,x+dir*.077,.032,s*.342,.026,.045,'steel');
+        part(suspension,cube,'recess',x,y,s*.352,.056,.084,.033);
+      }
+      // Formed steel mudguard follows the tyre with clearance at full droop.
+      part(suspension,cube,'steel',x,.049,z,.135,.018,.142);
+      for(const side of [-1,1]){
+        const guard=part(suspension,cube,'armor',x+side*.088,.032,z,.06,.015,variant==='centipede'?.112:.141);
+        guard.rotation.z=-side*.69;
+      }
     }
     if(!tire){
       pin(suspension,x,y,z,.104,.121,'rubber');
