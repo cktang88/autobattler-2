@@ -413,33 +413,150 @@ export function heavyLegs(titan:boolean,far:boolean){
       casting('team',[my-6,mx+95,mx+102,mz,38],[my+9,mx+87,mx+96,mz-3,43])
       pipe([[-81,-7,61],[-134,-112,183],[kx+67,ky-3,kz+98],[mx+27,my,mz+79],[ax+47,ay+31,az+72]],9)
     }
-    // The heel and splayed toes each have an independent rubber contact pad.
-    const heel=titan?156:117
-    casting('rubber',[sole,ax-heel,ax+56,az,96],[sole+21,ax-heel-7,ax+65,az,99])
-    casting('steel',[sole+21,ax-heel-8,ax+72,az,99],[sole+49,ax-heel,ax+91,az,107],[ay+6,ax-73,ax+81,az,88])
-    casting('armor',[sole+36,ax-heel,ax-57,az,93],[sole+61,ax-heel+8,ax-45,az,99],[ay+29,ax-75,ax-36,az,65])
-    for(const d of [-1,1]){
-      const z=az+d*(titan?64:61),tip=ax+(titan?249:182)
-      if(!titan){
-        // Narrow outboard claws hinge from the ankle frame.
-        const end=z+d*19
-        casting('rubber',[sole,ax+51,tip,end,33],[sole+18,ax+39,tip+6,end,38])
-        casting('steel',[sole+16,ax+27,tip+4,end,36],[sole+38,ax+23,tip-3,end,36],[ay-19,ax+8,tip-58,z,41])
-        casting('armor',[sole+27,tip-44,tip+4,end,32],[sole+53,tip-57,tip-7,end,34],[ay-16,ax+27,tip-61,z,32],[ay-1,ax+39,tip-84,z,25])
-        ram('steel',[ax+53,ay-31,z-39],[ax+53,ay-31,z+39],26)
-        ram('trim',[ax+53,ay-31,z+37],[ax+53,ay-31,z+42],12)
-        continue
-      }
-      const end=z+18*d
-      casting('rubber',[sole,ax+24,tip,end,38],[sole+24,ax+17,tip+4,end,41])
-      casting('steel',[sole+22,ax+22,tip+4,end,42],[sole+48,ax+13,tip,end,43],[ay-14,ax+18,tip-51,z,51],[ay+10,ax+34,tip-71,z,34])
-      casting('armor',[sole+38,tip-87,tip+7,end,41],[sole+59,tip-118,tip-5,end,43],[sole+86,tip-126,tip-31,z+11*d,37],[ay-2,ax+69,tip-72,z,27])
-      ram('steel',[ax+63,ay-41,z-58],[ax+63,ay-41,z+58],24)
-      if(!far){
-        plate('steel',[tip-23,sole+68,end],9,47,73).rotation.z=-.84
-        for(let j=0;j<3;j++)plate('recess',[tip-9-j*22,sole+28,end],6,11,86)
-      }
-    }
+    rockerFoot(limb,s,far,titan?'titan':'warlord',[ax*.001,ay*.001,s*az*.001],(ay-sole)*.001/.59)
   }
   return base
+}
+
+// A low walking beam between two toe carriers and a trailing heel. The
+// ankle is the origin. Steel stops and tread inserts sit below the cast
+// carriers so the painted leading edges never touch the road.
+export function rockerFoot(parent:T.Group,side:number,far:boolean,model:string,
+    ankle:number[],width:number){
+  const body=new T.Group()
+  body.position.fromArray(ankle)
+  body.scale.setScalar(width)
+  parent.add(body)
+  const {casting,ram,pipe}=mill(body,far,side)
+  const compact=model==='warlord',wide=model==='monolith',long=model==='lance'
+  const heel=compact?728:long?1050:wide?1180:900
+  const gauge=compact?286:wide?342:long?295:312
+  const beam=wide?228:long?195:compact?176:191
+  // Each station describes the profile of a forged rail normal to its
+  // length. Unequal bevels turn the leading edge up into a skid.
+  type Rib=[x:number,floor:number,top:number,centre:number,radius:number]
+  function rail(tag:Surface,...rows:Rib[]){
+    const points:number[]=[],indices:number[]=[]
+    for(const [x,a,b,z,r] of rows){
+      const bevel=Math.min((b-a)*.32,r*.49)
+      const ring=[[a,z-r+bevel],[a+bevel,z-r],[b-bevel,z-r],[b,z-r+bevel],
+        [b,z+r-bevel],[b-bevel,z+r],[a+bevel,z+r],[a,z+r-bevel]]
+      if(side<0)ring.reverse()
+      const start=points.length/3
+      for(const [y,c] of ring)points.push(x*.001,y*.001,side*c*.001)
+      if(start)for(let i=0;i<8;i++){
+        const a=start+i,b=start+(i+1)%8
+        indices.push(a-8,b-8,b,a-8,b,a)
+      }
+    }
+    const end=points.length/3-8
+    for(let i=1;i<7;i++)indices.push(0,i+1,i,end,end+i,end+i+1)
+    const g=new T.BufferGeometry()
+    g.setAttribute('position',new T.Float32BufferAttribute(points,3))
+    g.setIndex(indices)
+    const skin=g.toNonIndexed()
+    skin.computeVertexNormals()
+    const mesh=new T.Mesh(skin)
+    mesh.name=tag
+    body.add(mesh)
+  }
+  // Rocker shaft and the relieved web behind it.
+  ram('recess',[0,0,-476],[0,0,476],312,312,far?10:24)
+  casting('steel',[-389,-417,384,0,358],[-303,-517,473,0,414],[-119,-386,354,0,428],[81,-211,189,0,331])
+  const rear=beam*1.86
+  rail('steel',[-heel-20,-434,-326,0,rear*.77],[-heel+84,-486,-241,0,rear],
+    [-426,-481,-169,0,rear*.938],[-131,-372,-29,0,340])
+  rail('armor',[-heel+25,-339,-272,0,rear*.804],[-heel+127,-327,-163,0,rear*.93],
+    [-465,-287,-122,0,rear*.75],[-254,-184,-74,0,229])
+  rail('rubber',[-heel,-525,-459,0,rear*.828],[-heel+64,-590,-442,0,rear*.91],
+    [-514,-590,-447,0,rear*.86],[-408,-514,-435,0,rear*.746])
+  ram('steel',[-239,-187,-gauge-beam],[-239,-187,gauge+beam],123)
+  ram('steel',[371,-184,-gauge-beam],[371,-184,gauge+beam],149)
+  for(const d of [-1,1]){
+    const z=d*gauge, end=z+d*(wide?83:109)
+    const tip=(compact?1225:long?1552:wide?1338:1350)-(d>0?(long?189:123):0)
+    const edge=z+d*beam
+    // The shorter outboard shoe clears the inside of the neighbouring
+    // lane. The long medial skid bears the initial load when landing.
+    rail('steel',[165,-354,-169,z,beam*.65],[353,-441,-53,z,beam],
+      [651,-473,-119,z+d*39,beam*.99],[tip-155,-479,-243,end,beam*.91],
+      [tip,-409,-368,end,beam*.68])
+    const crest=tip-317
+    rail('armor',[394,-207,-121,z,beam*.74],[518,-218,-34,z+d*18,beam*.923],
+      [crest,-345,-132,end-d*26,beam*.927])
+    // Matte anti-scuff insert behind the bumper, clear of the cover hinge.
+    rail('recess',[crest+5,-342,-135,end-d*26,beam*.924],[tip-201,-341,-185,end,beam*.842],
+      [tip-138,-332,-237,end,beam*.723],[tip-90,-331,-312,end,beam*.594])
+    const mid=(tip+353)/2
+    rail('rubber',[248,-501,-428,z,beam*.72],[332,-590,-417,z,beam*.921],
+      [mid-21,-590,-452,z+d*53,beam*.966],[mid,-527,-429,z+d*57,beam*.904])
+    rail('rubber',[mid+11,-526,-447,z+d*63,beam*.896],[mid+42,-590,-436,z+d*65,beam*.973],
+      [tip-135,-590,-448,end,beam*.95],[tip-12,-476,-401,end,beam*.691])
+    // A dark replaceable bumper wraps around the end of the load rail.
+    rail('rubber',[tip-151,-511,-332,end,beam*.96],[tip-81,-493,-298,end,beam*.875],
+      [tip-38,-477,-308,end,beam*.853],[tip-11,-462,-333,end,beam*.777],
+      [tip+13,-432,-392,end,beam*.713])
+    // Forks fit around the journal; neither toe shares a top plate.
+    casting('armor',[-328,-316,462,z,beam*.748],[-211,-307,488,z,beam*.903],
+      [2,-224,314,z,beam*.872],[176,-132,161,z,beam*.739])
+    ram('armor',[0,0,z],[0,0,edge+d*29],292,246,far?9:20)
+    ram('steel',[0,0,edge+d*22],[0,0,edge+d*66],201,191,far?9:20)
+    if(far)continue
+    ram('recess',[0,0,edge+d*61],[0,0,edge+d*77],153,148,16)
+    ram('steel',[0,0,edge+d*70],[0,0,edge+d*91],98,91,10)
+    ram('trim',[0,0,edge+d*90],[0,0,edge+d*98],43,39,6)
+    for(const [x,y] of [[-239,-187],[371,-184]]){
+      ram('recess',[x,y,edge-d*12],[x,y,edge+d*16],98)
+      ram('steel',[x,y,edge+d*15],[x,y,edge+d*38],74,63,10)
+      ram('trim',[x,y,edge+d*35],[x,y,edge+d*42],27,25,6)
+    }
+    // A short check ram bridles each toe separately. Its rod enters
+    // the sleeve behind a bronze wiper, just above a cast reinforcing rib.
+    const q=z+d*16
+    ram('steel',[126,84,q],[475,16,q],67,57)
+    ram('brass',[443,23,q],[486,14,q],61)
+    ram('trim',[473,17,q],[609,-5,q],32)
+    ram('steel',[609,-5,q-109],[609,-5,q+109],59)
+    for(const sign of [-1,1]){
+      const c=q+sign*93
+      rail('steel',[487,-139,-59,c,27],[562,-107,35,c,28],
+        [622,-118,48,c,31],[712,-178,-63,c,24])
+      ram('recess',[609,-5,c+sign*22],[609,-5,c+sign*38],36)
+      ram('trim',[609,-5,c+sign*37],[609,-5,c+sign*44],21,19,6)
+    }
+    // The inspection cover follows the falling crown. A raised lip carries
+    // the countersunk heads out of the path of the check ram.
+    const hTop=(x:number)=>-34-(x-518)*98/(crest-518)
+    const a=648,b=crest+22,c=end-d*37
+    rail('recess',[a,hTop(a)-32,hTop(a)+17,c,beam*.607],
+      [b,hTop(b)-34,hTop(b)+17,c,beam*.607])
+    rail('steel',[a+19,hTop(a+19)-11,hTop(a+19)+28,c,beam*.527],
+      [b-19,hTop(b-19)-11,hTop(b-19)+28,c,beam*.527])
+    for(const sign of [-1,1]){
+      const edge=c+sign*beam*.481
+      rail('armor',[a+28,hTop(a+28)+9,hTop(a+28)+34,edge,19],
+        [b-28,hTop(b-28)+9,hTop(b-28)+34,edge,19])
+      for(const x of [a+54,b-54]){
+        const z=c+sign*beam*.303,y=hTop(x)+27
+        ram('recess',[x,y-16,z],[x,y+11,z],24,22,10)
+        ram('steel',[x,y+9,z],[x,y+17,z],14,14,6)
+      }
+      ram('steel',[tip-224,-214,end+sign*beam*.373],[tip-207,-174,end+sign*beam*.373],21,19,10)
+      ram('recess',[tip-209,-178,end+sign*beam*.373],[tip-204,-169,end+sign*beam*.373],13,13,6)
+    }
+    rail('steel',[532,-188,-77,z+d*141,34],[693,-217,-126,z+d*175,45],[tip-164,-324,-255,end+d*(beam*.68),29])
+    for(const x of [tip-198,tip-332]){
+      ram('recess',[x,-308,end+d*beam*.71],[x,-308,end+d*beam*.957],26,24,8)
+      ram('steel',[x,-308,end+d*beam*.941],[x,-308,end+d*beam*.985],16,14,6)
+    }
+    const h=-heel+177
+    ram('steel',[h,-222,d*rear*.48],[h,-222,d*rear*.987],91,85)
+    ram('recess',[h,-222,d*rear*.97],[h,-222,d*rear*1.02],62)
+    ram('trim',[h,-222,d*rear],[h,-222,d*rear*1.03],31,29,8)
+    pipe([[h,-217,d*rear*.83],[h+98,-142,d*rear*.96],[-357,-112,d*412],[-212,-85,d*406]],17)
+    if(d>0)for(let i=0;i<8;i++){
+      const a=i*Math.PI/4,x=174*Math.cos(a),y=174*Math.sin(a)
+      ram('steel',[x,y,edge+59],[x,y,edge+83],14,13,6)
+    }
+  }
 }

@@ -4,6 +4,7 @@ import * as T from 'three';
 import { CHASSIS, MODULES } from '../src/shared/parts.ts';
 import { buildFoundryUnit, foundryScale } from '../src/client/proto3d/foundry/index.ts';
 import { buildGun } from '../src/client/proto3d/foundry/guns.ts';
+import { runningGear } from '../src/client/proto3d/foundry/drivetrain.ts';
 import { aimPod, aimTurret, recoilKick, recoilRelax } from '../src/client/proto3d/weapons3d.ts';
 import { layGun } from '../src/client/render3d/fireControl.ts';
 
@@ -521,3 +522,34 @@ test('giants plant feet through diagonal strides and recover continuously',()=>{
     }
   }
 })
+
+test('heavy walker rocker sits on isolated heel and staggered rubber forefoot pads at both detail levels',()=>{
+  for(const model of ['lance','monolith','titan','warlord']){
+    let closeFloor=0;
+    for(const far of [false,true]){
+      const gear=runningGear('legs',0,far,model);
+      gear.updateMatrixWorld(true);
+      const legs=gear.getObjectsByProperty('name','limb');
+      assert.equal(legs.length,2,model);
+      for(const leg of legs){
+        const bottom=new T.Box3().setFromObject(leg,true).min.y;
+        if(far)assert.ok(Math.abs(bottom-closeFloor)<1e-6,model+' changed ride height');
+        else closeFloor=bottom;
+        const pads:T.Box3[]=[];
+        leg.traverse(part=>{
+          if(!(part instanceof T.Mesh))return;
+          const bounds=new T.Box3().setFromObject(part,true);
+          if(bounds.min.y>bottom+.00001)return;
+          assert.equal(part.name,'rubber',model+' rests on bare metal');
+          pads.push(bounds);
+        });
+        pads.sort((a,b)=>a.max.x-b.max.x);
+        assert.ok(pads.length>=3,model);
+        assert.ok(pads[0].max.x+.02<Math.min(...pads.slice(1).map(p=>p.min.x)),model+' needs heel clearance');
+        const [a,b]=pads.slice(-2);
+        assert.ok(a.max.z<b.min.z||b.max.z<a.min.z,model+' toe carriers overlap');
+        assert.ok(b.max.x-a.max.x>.01,model+' leading edges must be staggered');
+      }
+    }
+  }
+});
