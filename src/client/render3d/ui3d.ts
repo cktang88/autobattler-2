@@ -16,6 +16,10 @@ export class Overlay {
   private right = new THREE.Vector3();
   private upv = new THREE.Vector3();
   private inv = 1;
+  // Automatic meters occupy a small screen-space mask each frame. Reuse
+  // the storage at steady zoom so a full volley creates no label garbage.
+  private meters = new Uint8Array(0);
+  private metersUsed = false;
   readonly mesh: THREE.Mesh;
 
   private cap: number;
@@ -45,6 +49,24 @@ export class Overlay {
     this.upv.set(e[4], e[5], e[6]);
     this.inv = 1 / k;
     this.n = 0;
+    if (this.metersUsed) this.meters.fill(0);
+    this.metersUsed = false;
+  }
+  /** Reserve a projected rectangle for an automatic meter. Stable unit
+   * order keeps the same winner when two ranks overlap. The explicit Alt
+   * overlay bypasses this entirely, including viewport clipping. */
+  reserveMeter(w: number, h: number, left: number, bottom: number, right: number, top: number): boolean {
+    if (left < 0 || bottom < 0 || right > w || top > h) return false;
+    const stride = Math.ceil(w / 6), size = stride * Math.ceil(h / 4);
+    if (size > this.meters.length) this.meters = new Uint8Array(size);
+    const x0 = Math.floor(left / 6), x1 = Math.ceil(right / 6);
+    const y0 = Math.floor(bottom / 4), y1 = Math.ceil(top / 4);
+    for (let y = y0; y < y1; y++) {
+      for (let x = x0; x < x1; x++) if (this.meters[y * stride + x]) return false;
+    }
+    for (let y = y0; y < y1; y++) this.meters.fill(1, y * stride + x0, y * stride + x1);
+    this.metersUsed = true;
+    return true;
   }
   private v(i: number, ax: number, ay: number, az: number, ox: number, oy: number): void {
     const o = (this.n * 4 + i) * 3, s = this.inv;

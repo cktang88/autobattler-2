@@ -115,7 +115,7 @@ export function buildHull(kind:string, seed:number, far:boolean, system:string='
   const electric=/plasma|ion|beam|rail|laser|gauss|tesla|energy/.test(system)
   const tools={loft,shell,disc,block,grille,jet}
   const tracked=!flight&&variant in turretBeds
-  const articulated=!flight&&(mech(tools,variant,far)||expedition(tools,variant,far))
+  const articulated=!flight&&(mech(tools,variant,far)||expedition(tools,variant,far,system==='tesla'))
   if(flight) airframe(variant,far,weapons,tools)
   else if(tracked) armor(tools,variant,far,floor,weapons)
   else if(!articulated&&walker) buildWalkerHull(variant,drive==='spider',system,far,tools)

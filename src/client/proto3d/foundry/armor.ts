@@ -160,13 +160,6 @@ export function armor(h: Tooling, id: string, far: boolean, floor=-.321, weapons
       laminate([.164,.012,.171,.184,.14],[.242,.012,.18,.16,.112],[.357,.009,.129,.108,.073],[.463,.006,.084,.043,.014])
       laminate([.154,.317,.451,.184,.17],[.257,.305,.455,.155,.134],[.332,.241,.402,.12,.074])
       break
-    case 'bastion':
-      // The track horns narrow independently beyond their access hatches.
-      // Seat the backing just under the ridge, above the sloping cheeks.
-      // Keep the rear lip forward of the raised inspection door at x=.346.
-      laminate([.357,.281,.463,.148,.148],[.428,.29,.454,.12,.12],
-        [.497,.313,.431,.074,.074],[.548,.336,.408,.03,.03])
-      break
     case 'colossus':
       laminate([.378,.141,.306,.218,.21],[.449,.132,.273,.14,.129],[.515,.089,.232,.065,.047])
       laminate([.347,.329,.517,.215,.193],[.418,.31,.493,.15,.129],[.472,.289,.473,.103,.075])

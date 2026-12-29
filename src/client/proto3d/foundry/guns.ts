@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 
-type Surface = 'armor'|'steel'|'recess'|'trim'|'team'|'glass'|'light'|'heat'|'rubber';
-const colors = {armor:0x536060, steel:0x353c44, recess:0x0b1014, trim:0xadb4ae,
+type Surface = 'ion'|'brass'|'armor'|'steel'|'recess'|'trim'|'team'|'glass'|'light'|'heat'|'rubber';
+const colors = {ion:0x96c8ff, brass:0xc39045, armor:0x536060, steel:0x353c44, recess:0x0b1014, trim:0xadb4ae,
   team:0xb95625, glass:0x175e6e, light:0x89faff, heat:0xff7422, rubber:0x1c2022};
 
 /** Turret attachment in metres. The recoil node translates along the bore (+X). */
@@ -21,7 +21,7 @@ export function buildGun(kind:string, seed:number, far:boolean, chassis='', flan
   const mesh = (tag:Surface, geometry:THREE.BufferGeometry, x:number,y:number,z:number) => {
     const mat = mats[tag] ??= new THREE.MeshStandardMaterial({color:colors[tag],
       roughness:tag==='rubber'?.89:.43,metalness:tag==='steel'?.85:.52,
-      emissive:tag==='light'||tag==='heat'?colors[tag]:0});
+      emissive:tag==='light'||tag==='heat'||tag==='ion'?colors[tag]:0});
     const m = new THREE.Mesh(geometry,mat);
     m.position.set(x,y,z);
     m.name = tag;
@@ -243,12 +243,97 @@ export function buildGun(kind:string, seed:number, far:boolean, chassis='', flan
       new THREE.Vector3(x-.129,.067,.209*flank)]);
     mesh('rubber',new THREE.TubeGeometry(lead,9,.011,6,false),0,0,0);
   }
-  // The siege slide and the shoulder cannon use a pair of longitudinal
-  // load paths. Leave daylight between them at the muzzle. The recuperator
-  // stays on the pitch cradle while the guide shoes run on the slide.
-  if ((chassis==='bastion' && id==='railgun') || (chassis==='warlord' && id==='cannon')) {
-    const siege=chassis==='bastion';
-    if(!siege)breech(-.348);
+  if(chassis==='bastion'&&id==='railgun'){
+    // Each ion tube steps down from an arched mantlet to a narrow emitter.
+    // The upper fairing is split down its centre line. Shutters cover the
+    // outboard banks but leave their return ducts and copper vanes visible.
+    plate('steel',-.212,.181,.024,0,.522,.612,.89,-.114,.224);
+    plate('recess',-.156,.145,.092,0,.59,.711,.94,-.12,.248);
+    plate('armor',-.127,.121,.116,0,.586,.746,.949,-.119,.289);
+    plate('steel',.104,.169,.083,0,.538,.586,.933,-.107,.241);
+    plate('trim',.156,.172,.081,0,.477,.534,.96,-.137,.241);
+    plate('recess',.163,.184,.071,0,.456,.517,.926,-.14,.218);
+    for(const s of sides){
+      // The inner saddle continues below the conductors to the waist.
+      plate('steel',-.17,.127,-.098,s*.254,.248,.174,.738,-.19);
+      plate('steel',-.08,.196,-.069,s*.244,.176,.105,.815,-.366);
+      if(far)continue;
+      cover('armor',-.117,-.061,.032,0,.406,s*.635,.94,.985);
+      cover('steel',-.056,.073,.032,0,.397,s*.635,.94,.953);
+      plate('steel',-.129,.082,.409,s*.111,.037,.19,.964,-.367);
+      plate('armor',-.113,.084,.431,s*.112,.03,.166,.94,-.087);
+      tube('steel',-.063,.046,.45,s*.129,.011,.01,8);
+      for(const x of [-.073,.032]){
+        plate('steel',x,x+.021,.449,s*.129,.027,.057);
+        tube('trim',x+.004,x+.017,.465,s*.13,.01,.01,6).rotation.z=Math.PI/2;
+      }
+      const z=s*.361;
+      plate('recess',-.123,.104,.081,z,.267,.049,.96,-.156);
+      for(let i=0;i<8;i++){
+        const x=-.112+i*.024;
+        box('brass',x,x+.012,.062,z*1.075,.204,.017).rotation.z=-.112;
+      }
+      for(const x of [-.151,.056]){
+        plate('armor',x,x+.052,.075,z*1.048,.303,.064,.914,-.155);
+        tube('trim',x+.014,x+.031,.048,z*1.144,.019,.019,8).rotation.y=Math.PI/2;
+      }
+      loom('rubber',.019,[-.191,-.032,s*.251],[-.17,-.117,s*.353],
+        [.064,-.143,s*.363],[.163,-.104,s*.258]);
+    }
+    parent=recoil;
+    // Independent floating slide, interrupted shield panels, and a
+    // tapered flat-sided rail. The exposed waist separates the masses.
+    plate('recess',.074,.545,.01,0,.287,.316,.74,-.064);
+    plate('steel',.493,.978,0,0,.25,.229,.865,-.036,.168);
+    for(const s of sides){
+      const z=s*.14;
+      plate('armor',.179,.346,.003,z,.243,.112,.902,-.279);
+      plate('armor',.354,.473,.007,z*.946,.222,.111,.741,-.196);
+      plate('steel',.497,.704,.003,z*.773,.209,.082,.921,-.028);
+      plate('armor',.709,.926,.007,z*.706,.18,.076,.795,-.178);
+      plate('recess',.752,.974,-.022,s*.129,.11,.027,.956,-.037);
+      box('ion',.775,.985,-.024,s*.145,.029,.008);
+      if(far)continue;
+      // Machined steps below the upper guide and exposed dog-leg lines.
+      plate('steel',.169,.404,.109,s*.151,.049,.052,.836,-.294);
+      tube('trim',.213,.437,-.105,s*.154,.013,.014,10);
+      plate('steel',.331,.37,-.093,s*.156,.068,.066,.81,-.061);
+      tube('steel',.419,.512,-.081,s*.125,.025,.019,10);
+      plate('steel',.417,.503,.041,s*.128,.124,.089,.629,-.23);
+      tube('brass',.38,.574,.067,s*.097,.014,.014,10);
+      plate('armor',.541,.648,.117,s*.054,.044,.104,.925,-.146);
+      plate('armor',.654,.808,.112,s*.051,.043,.102,.854,-.114);
+      plate('armor',.813,.904,.106,s*.046,.039,.095,.876,-.132);
+      tube('trim',.556,.834,-.118,s*.069,.009,.008,8);
+      for(const x of [.303,.421,.517,.692,.89])
+        tube('steel',x,x+.018,.026,s*(x<.47?.186:.143),.012,.012,6).rotation.y=Math.PI/2;
+    }
+    plate('steel',.165,.535,.165,0,.117,.134,.725,-.235);
+    plate('armor',.182,.346,.211,0,.057,.142,.877,-.146);
+    plate('armor',.358,.501,.184,0,.059,.116,.748,-.137);
+    plate('steel',.514,.706,.141,0,.052,.104,.572,-.127);
+    if(!far){
+      plate('recess',.202,.302,.238,0,.012,.068,.91);
+      for(let i=0;i<5;i++)box('steel',.212+i*.018,.221+i*.018,.247,0,.013,.057);
+      box('trim',.532,.649,.164,0,.007,.033);
+    }
+    // Rectangular ion aperture surrounded by a rolled lip and two
+    // separate cheeks. No solid barrel plug at the tip.
+    plate('steel',.913,.978,0,0,.286,.241,.985,0,.19);
+    plate('trim',.967,.98,0,0,.264,.211,.985,0,.196);
+    plate('recess',.978,.986,0,0,.246,.183,.973,0,.185);
+    for(const s of sides){
+      plate('steel',.957,.997,.003,s*.084,.209,.049,.855,.016);
+      plate('armor',.922,.991,s*.132,0,.024,.171,.869,-.061);
+    }
+    plate('glass',.983,.988,0,0,.201,.083);
+    plate('ion',.987,.991,0,0,.167,.039);
+    markMuzzle(1,0,0);
+    return gun;
+  }
+  // Warlord's upper and lower jackets ride a common shoulder slide.
+  if (chassis==='warlord' && id==='cannon') {
+    breech(-.348);
     sight(.008,.204,flank*.107);
     plate('steel',-.29,.164,0,0,.281,.272,.92,-.12);
     plate('armor',-.276,-.114,.009,0,.331,.323,.97,.14);
@@ -284,13 +369,10 @@ export function buildGun(kind:string, seed:number, far:boolean, chassis='', flan
       }
     }
     parent=recoil;
-    if(!siege){
-      tube('steel',.1,.957,0,0,.074,.047);
-      muzzle(.882,1,0,0,.064,.043);
-    }
+    tube('steel',.1,.957,0,0,.074,.047);
+    muzzle(.882,1,0,0,.064,.043);
     for(const s of sides){
-      // Slim upper and lower jackets. Separate end blocks form a rectangular
-      // blast aperture on the walker and two isolated conductors on Bastion.
+      // Separate end blocks form the rectangular blast aperture.
       const y=s*.083;
       plate('steel',.109,.958,y,0,.077,.178,.75,.07*s);
       plate('armor',.202,.619,s*.118,0,.052,.193,.79,-.19*s);
@@ -309,8 +391,7 @@ export function buildGun(kind:string, seed:number, far:boolean, chassis='', flan
       const z=s*.098;
       plate('recess',.198,.882,0,z*.8,.092,.024,.59);
       tube('trim',.286,.905,.039,z,.009);
-      if(siege) tube('heat',.303,.934,-.018,z,.007);
-      else plate('armor',.5,.89,.006,z,.095,.041,.69,-.23);
+      plate('armor',.5,.89,.006,z,.095,.041,.69,-.23);
       if(far)continue;
       // Return conduit under a removable two-piece armoured rail.
       loom('steel',.013,[.155,.032,z*1.447],[.212,.073,z*1.215],

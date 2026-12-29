@@ -1504,32 +1504,54 @@ export class FieldView3D implements BattleView {
     const S = rig.S;
     v.hpShown = v.hpShown > u.hp ? Math.max(u.hp, v.hpShown - (u.maxHp * 0.6 + (v.hpShown - u.hp) * 3) * dt) : u.hp;
     if (this.director && !this.alwaysShowHealth && !this.altHeld) return;
-    const hy = this.halfY(rig, ang);
-    if (u.level > 1) this.drawPips(x, y, rig, ang, u.level, 0.9, h);
+    const detailed = this.alwaysShowHealth || this.altHeld;
+    const span = (rig.L + rig.W) * 0.5 * k;
+    if (u.level > 1 && (detailed || span >= 18)) this.drawPips(x, y, rig, ang, u.level, 0.9, h);
     const slowed = u.slow > 0.02, disarmed = u.disarm > 0;
-    const vis = Math.max(this.barAlpha(v, S), u.para > 0 || slowed || disarmed ? 1 : 0);
+    const status = u.para > 0 || slowed || disarmed;
+    const vis = Math.max(this.barAlpha(v, S), status ? 1 : 0);
     if (vis <= 0.01) return;
     const top = h + rig.height + 0.05;
-    // Size automatic damage meters to leave a clear firing lane between
-    // ranks. Explicit health requests retain the segmented heavy gauge.
-    const detailed = this.alwaysShowHealth || this.altHeld;
     const boss = S >= 4 && detailed;
     const team = this.teamOf(u.side);
-    const span = (rig.L + rig.W) * 0.5 * k;
-    const w = !detailed ? clamp(span * 0.58, S >= 4 ? 27 : 12, S >= 4 ? 56 : 40)
-      : boss ? Math.max(40, span) : Math.max(14, span * 0.78);
-    const bh = !detailed ? (S >= 4 ? 4 : 3) : boss ? (S >= 5 ? 9 : 7) : S >= 2 ? 4 : 3;
-    const x0 = -w / 2;
-    const y0 = hy * k * this.ayNow * (boss ? 1.1 : 1.04) + 4;
-    // Overlay offsets are camera-plane distances scaled by 1/k. Suppress
-    // partial bars at the frame edge while retaining explicit health requests.
-    if (!this.alwaysShowHealth && !this.altHeld) {
+    const f = clamp(u.hp / u.maxHp, 0, 1), fs = clamp(v.hpShown / u.maxHp, 0, 1);
+    const hy = this.halfY(rig, ang);
+    const y0 = hy * k * this.ayNow * (boss ? 1.1 : 1.04) + (detailed ? 4 : 2);
+    let w = boss ? Math.max(40, span) : Math.max(14, span * 0.78);
+    let bh = boss ? (S >= 5 ? 9 : 7) : S >= 2 ? 4 : 3;
+    if (!detailed) {
+      // Project on the actual camera plane. Near a large hull, meters at
+      // the far end of the field still need the compact treatment.
       const p = this.v3.set(x, top, y).applyMatrix4(this.camera.matrixWorldInverse);
-      const projection = this.camera.projectionMatrix.elements;
-      const halfWidth = -p.z / projection[0], halfHeight = -p.z / projection[5];
-      if (Math.abs(p.x) + (w / 2 + (slowed || disarmed ? 21 : 3)) / k > halfWidth ||
-          Math.abs(p.y + y0 / k) + (bh + 5) / k > halfHeight) return;
+      if (p.z >= 0) return;
+      const px = -this.cssH * this.camera.projectionMatrix.elements[5] / (2 * p.z);
+      const ratio = px / k, size = span * ratio;
+      const compact = size < 22;
+      if (compact && !status && f > 0.92 && (u.maxShield <= 0 || u.shield >= u.maxShield)) return;
+      const cx = this.cssW * .5 + p.x * px, cy = this.cssH * .5 + p.y * px + y0 * ratio;
+      const width = clamp(size * .52, 6, S >= 4 ? 40 : 30);
+      const height = clamp(size * .073, 1.35, S >= 4 ? 3 : 2.5);
+      const half = width * .5 + 1.5;
+      const glyph = compact ? 0 : ((slowed ? 10 : 0) + (disarmed ? 10 : 0)) * ratio;
+      if (!ui.reserveMeter(this.cssW, this.cssH, cx - half - glyph, cy - (compact ? 1 : status ? 10 * ratio : 2),
+          cx + half + (!compact && u.stun > 0 ? 11 * ratio : 0), cy + height + (compact ? 3 : status ? 7 * ratio : 4))) return;
+      w = width / ratio;
+      bh = height / ratio;
+      if (compact) {
+        // A thin secondary stripe replaces the glyph stack when the hull
+        // itself is smaller than two glyphs. Keep the health channel clear.
+        const pad = .65 / ratio;
+        ui.rect(x, top, y, -w / 2 - pad, y0 - pad, w + pad * 2, bh + pad * 2, BLACK, .79 * vis);
+        ui.rect(x, top, y, -w / 2, y0, w * f, bh, f < .3 ? (team === 0 ? YELLOW : RED) : BAR_COL[team], .93 * vis);
+        if (status || u.shield > 0) {
+          const value = u.para > 0 ? clamp(u.para / u.maxHp, 0, 1) : status ? 1 : clamp(u.shield / u.maxShield, 0, 1);
+          ui.rect(x, top, y, -w / 2, y0 + bh + pad, w * value, 1 / ratio,
+            u.para > 0 ? PARA_COL : disarmed ? JAM_COL : slowed ? ICE_HI : SHIELD_COL, vis);
+        }
+        return;
+      }
     }
+    const x0 = -w / 2;
     // status glyphs left of the bar: a snowflake while slowed, a crossed-out gun (amber X) while disarmed
     let gx = x0 - 7;
     const gy = y0 + bh / 2;
@@ -1549,7 +1571,6 @@ export class FieldView3D implements BattleView {
         ui.quad(x, top, y, [gx - c - px, gy - sn - py, gx - c + px, gy - sn + py, gx + c + px, gy + sn + py, gx + c - px, gy + sn - py], ICE_HI, 1);
       }
     }
-    const f = clamp(u.hp / u.maxHp, 0, 1), fs = clamp(v.hpShown / u.maxHp, 0, 1);
     const pad = detailed ? (boss ? 3 : 1.5) : 1;
     ui.rect(x, top, y, x0 - pad, y0 - pad, w + pad * 2, bh + pad * 2, boss ? BAR_COL[team] : BLACK, boss ? 0.95 * vis : 0.88 * vis);
     if (boss) ui.rect(x, top, y, x0 - pad + 1.2, y0 - pad + 1.2, w + pad * 2 - 2.4, bh + pad * 2 - 2.4, BLACK, 0.92 * vis);

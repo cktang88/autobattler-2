@@ -122,7 +122,7 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
   bake('gear',gear,base);
   if(!flying)root.add(shadow(L,W,drive==='hover'?undefined:base));
   const feed=primary?shot(primary):'none';
-  const machinery=feed==='rocket'?'missile':feed==='orb'||feed==='beam'?'rail':system;
+  const machinery=ch.id==='saucer'&&system==='tesla'&&arms.length===1?'tesla':feed==='rocket'?'missile':feed==='orb'||feed==='beam'?'rail':system;
   const profile=primary?.projectile==='melee'?'manipulator':frame==='scout'?'recon':drive==='legs'?'torso':machinery;
   const services=mods.filter(m=>m.kind!=='weapon').map(m=>m.id).join(' ');
   const hull=arachnid?spiderChassis(ch.id,far):buildHull(frame,seed,far,machinery,ch.id,services,arms.length,drive,-clearance/H)
@@ -185,13 +185,21 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
     t.r=scale*.3;
     if(ch.id==='saucer'&&mod.id==='tesla'&&arms.length===1){
       const {deck,yoke,projector,trunnion,reach}=peregrine(far)
-      yaw.position.y=.252*H
-      pitch.position.copy(trunnion).multiplyScalar(W)
-      bake('bearing'+index,deck,yaw,W,W,W)
-      bake(index+'receiver',yoke,pitch,W,W,W)
-      bake(index+'slide',projector,recoil,W,W,W)
+      const coil=W*.679
+      yaw.position.set(.178*L,.284*H,0)
+      // Ease the gun above the observation cell as it turns aft.
+      const stroke=.356*H
+      t.lift={rest:yaw.position.y,stroke,start:.44,end:-.27}
+      const shaft=new T.Mesh(new T.CylinderGeometry(.09,.092,stroke/coil+.036,far?10:24))
+      shaft.name='steel'
+      shaft.position.y=-stroke/(2*coil)
+      deck.add(shaft)
+      pitch.position.copy(trunnion).multiplyScalar(coil)
+      bake('bearing'+index,deck,yaw,coil,coil,coil)
+      bake(index+'receiver',yoke,pitch,coil,coil,coil)
+      bake(index+'slide',projector,recoil,coil,coil,coil)
       const tip=new T.Object3D()
-      tip.position.x=reach*W
+      tip.position.x=reach*coil
       recoil.add(tip);t.muzzles.push(tip)
       t.tris=tris-start
       continue

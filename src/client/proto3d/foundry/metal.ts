@@ -5,7 +5,7 @@ export const finishDetail={value:1};
 const surfaces: Record<string,number> = {
   armor:0x777e83, steel:0x414c55, recess:0x1c242b, trim:0xa9b2b8,
   glass:0x183942, light:0xf2f4ce, heat:0xe26322, rubber:0x232323,
-  ink:0xffedce, brass:0xc39045
+  ink:0xffedce, ion:0x89bcff, brass:0xc39045
 };
 
 // Brushed substrate under a deposited coating. Sample in part coordinates
@@ -97,7 +97,7 @@ const paint = new T.MeshStandardMaterial({});
 finish(paint);
 const finishes:Record<string,[number,number]>={
   armor:[.462,.425], team:[.435,.32], brass:[.34,.72], ink:[.65,.09], recess:[.65,.52], trim:[.35,.79],
-  steel:[.372,.745], rubber:[.87,.03], glass:[.16,.57], heat:[.38,3], light:[.19,4]
+  steel:[.372,.745], rubber:[.87,.03], glass:[.16,.57], heat:[.38,3], light:[.19,4], ion:[.2,3.8]
 };
 
 // Collapse each rigid section separately. Coating parameters travel with
