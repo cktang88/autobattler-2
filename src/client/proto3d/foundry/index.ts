@@ -1,4 +1,4 @@
-import { outboardStations, support } from './sponsons.ts';
+import { outboardStations, support, raisedRace } from './sponsons.ts';
 import { contactPhase, spiderStride } from './giantGait.ts'
 import { inductionShield } from './induction.ts'
 import { liftFans } from './impeller.ts'
@@ -267,17 +267,22 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
       yaw.position.set(x*L,y*H,z*W);
       if(!fixed){
         const mount=station('yoke',.30,false,far,0,mod.id,mod.category,.198,giant);
+        if(ch.id==='citadel')yaw.position.y+=scale*raisedRace(mount,.125,.17,far);
         if(outrigger.down)mount.rotation.x=Math.PI;
         bake('bearing'+index,mount,yaw,scale,scale,scale);
-        pitch.position.set(.082*scale,(outrigger.down?-.198:.198)*scale,0);
+        pitch.position.set((ch.id==='citadel'?.177:.082)*scale,(outrigger.down?-.198:.198)*scale,0);
       }
     }else if(corner){
       // Separate corner towers have no common turntable. Preserve each gun's
       // own pitch and recoil when the opposite station traverses.
       const [x,y,z]=corner;
-      yaw.position.set(x*L,y*H-.09*scale,z*W);
-      bake('bearing'+index,station(profile,gap*2,false,far,0,mod.id,mod.category,axis,giant,0,false,ch.id),yaw,scale,scale,scale);
-      pitch.position.set(.082*scale,axis*scale,0);
+      const race=station(profile,gap*2,false,far,0,mod.id,mod.category,axis,giant,0,false,ch.id);
+      // Raise the gate batteries enough to see over the bow. The aft
+      // towers already have raised decks for their indirect and AA guns.
+      const seat=ch.id==='citadel'&&i<2?raisedRace(race,.207,.326,far):-.09;
+      yaw.position.set(x*L,y*H+seat*scale,z*W);
+      bake('bearing'+index,race,yaw,scale,scale,scale);
+      pitch.position.set((ch.id==='citadel'?.177:.082)*scale,axis*scale,0);
     }else if(train){
       // A car keeps its own azimuth, even if another socket has the same gun.
       const car=sockets[index], seat=offsets[car];
@@ -316,6 +321,11 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
           yaw.add(torso);
         }
         const bearing=station(main?profile:'yoke',main?gap*2:splitBattery?1.06:paired?.51:.30,paired,far,raised,mod.id,mod.category,axis,giant,mouth,auxiliary===2&&arms.at(-1)?.id===arms.at(-2)?.id,ch.id);
+        if(main && ch.id==='titan' && drive==='legs'){
+          // The standing hull shoots down over the folded mantle. The
+          // tracked hull keeps its recessed turntable.
+          yaw.position.y+=(.103+raisedRace(bearing,.037,.265,far))*scale;
+        }
         if(main && (ch.id==='bastion'||ch.id==='goliath')){
           const siege=ch.id==='bastion';
           const stroke=H*(siege?.257:.161);
