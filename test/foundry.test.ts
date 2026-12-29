@@ -111,7 +111,8 @@ test('twins traverse together but recoil separately',()=>{
 });
 
 test('flight animation spins the rotors but leaves fixed propulsion in the airframe',()=>{
-  for(const id of ['interceptor','saucer','heavyheli']){
+  const counts={interceptor:0,saucer:0,heavyheli:2,drone:2,gunship:2,bomberhull:4};
+  for(const [id,count] of Object.entries(counts)){
     const u=build(id,designs[id]);
     u.root.updateMatrixWorld(true);
     const fixed=u.root.getObjectByName('gear')!;
@@ -120,7 +121,10 @@ test('flight animation spins the rotors but leaves fixed propulsion in the airfr
     u.root.updateMatrixWorld(true);
     assert.ok(before.equals(fixed.matrixWorld));
     const pivots=u.root.children.flatMap(c=>c.children.filter(o=>o instanceof T.Group));
-    assert.equal(pivots.filter(o=>o.name==='rotor').length,id==='heavyheli'?2:0);
+    const rotors=pivots.filter(o=>o.name==='rotor');
+    assert.equal(rotors.length,count,id);
+    for(const rotor of rotors)assert.notEqual(rotor.rotation.y,0,id);
+    if(count)assert.equal(rotors[0].rotation.y,-rotors[1].rotation.y,id);
     assert.ok(pivots.every(o=>o.name==='rotor'||u.turrets.some(t=>t.yaw===o)));
   }
 });
