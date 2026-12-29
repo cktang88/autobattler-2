@@ -175,6 +175,31 @@ export function station(system:string, width:number, paired:boolean, far:boolean
       }
     }
   }
+  if(torso&&['hunter','raider','strider','warlord','titan','mantis'].includes(chassis)){
+    // The cockpit and radiator banks stay with the redesigned body. Only
+    // the crosshead, feed hoses and trunnions ride the slew ring.
+    const light=chassis==='hunter'||chassis==='raider'
+    const reach=paired?armSpan:gap
+    const r=light?.058:giant?.103:.081
+    for(const s of sides){
+      shaft('steel',.082,axis,s*reach*.5,r*.79,reach+.051)
+      skin([[-.181,.123,.186,.016,.118],[-.073,.116,.229,.017,reach*.87],[.109,.119,.216,.016,reach*.96],[.161,.139,.172,.016,.116]],s,'armor')
+      const z=paired?reach-r:reach+.027
+      skin([[-.183,.143,.198,z-r*.76,z+r*.22],[-.067,.119,axis+.021,z-r,z+r*.84],[.057,.127,axis+r,z-r,z+r],[.118,.184,axis+r*.67,z-r,z+r*.78]],s,'steel')
+      drive(s,z,r)
+      if(!far){
+        hose([[-.132,.159,s*.093],[-.185,.18,s*z*.85],[-.131,.206,s*(z+r)],[.044,axis-.042,s*(z+r)]],.012)
+        strut('trim',[-.108,.168,s*z],[.071,axis-.018,s*z],r*.17)
+      }
+    }
+    if(paired){
+      const top=light?.289:.327
+      for(const s of sides)
+        skin([[-.181,.145,.213,0,.061],[-.11,.147,top,0,.098],[.036,.152,top,0,.102],[.151,.177,top-.056,0,.061]],s,'armor')
+      optic(.097,top-.069,0,.031)
+    }
+    return g
+  }
   if(torso){
     // Separate shoulder motors carry the weapons. The pilot capsule, sensor
     // brow and armour collar occupy the space between the arm pivots.
