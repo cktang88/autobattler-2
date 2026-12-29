@@ -1,4 +1,4 @@
-import { trainSeats } from '../../../shared/mountgeo.ts'
+import { carriageAxles, trainSeats } from '../../../shared/mountgeo.ts'
 // Normalized chassis hard points, shared by the structural shell and suspension.
 // The first two values locate the ends of each independently driven bogie.
 export type Bogie=[rear:number,front:number,span:number,radius:number,roof:number]
@@ -20,7 +20,7 @@ export const trucks:Record<string,Bogie[]>={
 }
 
 export const wheelStops:Record<string,number[]>={
-  scout:[-.316,.309],carriage:[-.339,-.061,.319],
+  scout:[-.316,.309],carriage:carriageAxles,
   centipede:[.324,.388,.452],aegis:[.269],
 }
 

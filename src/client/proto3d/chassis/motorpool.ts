@@ -1,3 +1,4 @@
+import { carriageAxles } from '../../../shared/mountgeo.ts';
 // Hull-local subassemblies. Model one side in station coordinates then mirror
 // about the keel. The y datum follows the suspension, or the moving torso.
 import { geoDetail, type V3 } from '../geo.ts';
@@ -49,7 +50,6 @@ export function scoutCage(c:ChassisCtx,y:number) {
   });
 }
 
-export const carriageAxles=[-.339,-.061,.319] as const;
 
 // Twin longitudinal sill spars take the saddle load into the three drive
 // axles. The hub motors, spring packs and fenders follow the wheel option.

@@ -9,7 +9,7 @@ import { Bld, geoDetail, type P2 } from '../geo.ts';
 import type { Kit } from '../materials.ts';
 import { registerMobility, type MobilityCtx, type Stance, type StanceIn } from '../chassis/registry.ts';
 import { cbox } from '../chassis/light.ts';
-import { carriageAxles } from '../chassis/motorpool.ts';
+import { carriageAxles } from '../../../shared/mountgeo.ts';
 import { block } from '../chassis/shapes.ts';
 import { fineFor, trackSystem } from '../chassis/hs-kit.ts';
 import { place, XBld } from '../chassis/tanks-kit.ts';

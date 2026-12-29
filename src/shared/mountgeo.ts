@@ -104,6 +104,8 @@ export const FOOT_MOUNTS: Record<string, Pt[]> = {
 };
 
 export const trainSeats = [.195, 0, -.195, -.39];
+// Wheel centers in fractions of hull length, shared by all three renderers.
+export const carriageAxles = [-.339, -.061, .319];
 
 /** Rest-pose positions (hull-local cells) of mounts riding animated parts on footprint frames, per chassis id and
  *  mount index (null = not part-riding). SNAPSHOT of the art rig (footart footParts / creatures buildParts, which

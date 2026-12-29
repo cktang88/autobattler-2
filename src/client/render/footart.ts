@@ -1,4 +1,4 @@
-import { trainSeats } from '../../shared/mountgeo.ts';
+import { carriageAxles, trainSeats } from '../../shared/mountgeo.ts';
 // Footprint art: chassis whose footprint is not square (ChassisDef.footprint = [w, h]: w across, h = length along
 // the facing). Each frame is designed for its own proportions - long lances, land-trains, battleships, wide wedges,
 // flying wings, real aircraft - in one house shape grammar: bulbous pods and orb bodies, faceted wedge cabs, fendered
@@ -1473,7 +1473,7 @@ export function footMobility(g: Ctx, L: UnitLayout, pal: TeamPal, phase: number,
   const id = L.mob.id, S = L.S;
   // fendered wheels on articulated swing arms: offset hubs, team-armour fairings over the tyres
   if (id === 'wheels' && L.shape === 'carriage') {
-    armWheels(g, L, pal, phase, o, [-0.339, -0.061, 0.319]);
+    armWheels(g, L, pal, phase, o, carriageAxles);
     return true;
   }
   if (id === 'wheels' && (L.shape === 'hunter' || L.shape === 'long' || L.shape === 'wedge' || L.shape === 'box')) {
