@@ -1150,7 +1150,7 @@ export function buildGun(kind:string, seed:number, far:boolean, chassis='', flan
           const x=.32+j*.043;
           plate('trim',x,x+.029,-.144+j*.008,0,.036,.032,.49,-.63);
         }
-        const cant=new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1,0,0),flank*.815);
+        const cant=new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1,0,0),-flank*.73);
         for(const part of recoil.children.slice(start)){
           part.position.applyQuaternion(cant);
           part.quaternion.premultiply(cant);
@@ -1778,6 +1778,50 @@ export function buildGun(kind:string, seed:number, far:boolean, chassis='', flan
           for(const x of [.157,.303])plate('steel',x,x+.025,.086,out*1.17,.048,.037,.74,-.11);
           if(side===flank)sight(.315,.126,out);
         }
+      }
+    }
+    if(id==='flak'||id==='heavyflak'){
+      // Paired tracker heads look over the gun shields. Keep the
+      // slender crossbar behind the forward travel of the breech.
+      const wide=id==='heavyflak'
+      const z=wide?.219:.176
+      plate('steel',-.198,.047,.148,0,.079,z*2,.87,-.21)
+      for(const side of sides){
+        const end=wide?.186:.113
+        plate('steel',-.213,end,.118,z*side,.139,.091,.74,-.36)
+        plate('armor',-.19,-.008,.158,z*side,.12,.109,.94,-.19)
+        tube('steel',-.041,end+.021,.153,z*side,.044,.053)
+        tube('glass',end+.019,end+.027,.153,z*side,.042,.037)
+        if(!far)tube('trim',end-.013,end+.005,.153,z*side,.056)
+      }
+    }else if(id==='grenade'){
+      // An offset drum clears the tube as it elevates.
+      const z=.176*flank
+      tube('steel',-.164,-.058,.031,z,.149,.149,far?10:24).rotation.y=Math.PI/2
+      tube('armor',-.146,-.076,.031,z*1.29,.121,.121,far?10:24).rotation.y=Math.PI/2
+      tube('steel',-.129,-.093,.031,z*1.49,.067).rotation.y=Math.PI/2
+      if(!far)for(let i=0;i<7;i++){
+        const a=Math.PI*i/6
+        const x=-.111+.12*Math.cos(a)
+        tube('steel',x-.038,x+.038,.031+.12*Math.sin(a),z*1.25,.013,.013,8).rotation.y=Math.PI/2
+      }
+    }else if(id==='siege240'){
+      // Split recuperator jackets and a sliding piston on each side
+      // follow the bore through elevation and the full recoil stroke.
+      for(const side of sides){
+        const z=.151*side
+        plate('steel',-.083,.373,.043,z,.153,.124,.79,-.33)
+        tube('steel',-.03,.417,.075,z,.081,.063)
+        tube('armor',.027,.316,.075,z,.088,.074)
+        tube('recess',.39,.424,.075,z,.069)
+        parent=recoil
+        tube('trim',.295,.608,.075,z,.029)
+        plate('steel',.562,.623,.042,z*.68,.119,.152,.86,-.37)
+        if(!far){
+          tube('steel',.53,.606,.075,z,.042)
+          plate('armor',.544,.614,.092,z*.69,.052,.134,.87,-.18)
+        }
+        parent=gun
       }
     }
     if(id==='sniper'||id==='flak'||id==='ac40'){
