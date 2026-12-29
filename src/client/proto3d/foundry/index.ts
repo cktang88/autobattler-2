@@ -339,6 +339,8 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
             blades.rotation.z=-Math.PI/2;
             blades.add(obj);
             bake(index+'rotary',blades,node,breadth,breadth,breadth);
+            // Expand the cutting plane only. The hub stays on its axle.
+            if(ch.id==='mantis')node.scale.set(1,1.4,1.4);
             t.spin=node;
             t.spinV=t.idleSpin=6;
             continue;

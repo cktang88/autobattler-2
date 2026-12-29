@@ -290,6 +290,13 @@ export function buildGun(kind:string, seed:number, far:boolean, chassis='', flan
     plate('recess',-.74,.794,0,0,.236,.424,1,0,.12);
     for(const sign of sides){
       const z=sign*.219;
+      if(!far&&sign===flank){
+        // Removable side access cover between the two bands.
+        plate('steel',-.496,.415,0,sign*.239,.169,.018,.83,-.47);
+        plate('armor',-.402,.388,0,sign*.249,.137,.011,.81,-.46);
+        box('recess',-.186,.231,0,sign*.256,.043,.006);
+        for(const x of [-.394,.298])tube('steel',x,x+.055,-.073,sign*.254,.015);
+      }
       plate('armor',-.704,.683,0,z,.262,.041,.93,-.36);
       plate('steel',-.79,.811,sign*.122,0,.032,.407);
       for(const x of [-.603,.437]){
@@ -479,20 +486,30 @@ export function buildGun(kind:string, seed:number, far:boolean, chassis='', flan
         }
         parent=recoil;
         plate('steel',.217,.405,0,-.021,.336,.264,.82);
-        plate('armor',.297,.609,0,-.164,.304,.188,.92,-.39);
-        plate('armor',.531,.834,0,-.279,.274,.103,.88,-.15);
-        plate('steel',.801,.977,0,-.238,.227,.079,.51,.17);
-        for(const sign of sides){
-          plate('team',.407,.467,sign*.142,-.159,.026,.178,.96);
-          if(!far){
-            plate('steel',.523,.746,sign*.139,-.218,.034,.096,.84);
-            box('trim',.618,.772,sign*.148,-.237,.016,.017);
+        // A segmented kickback shield covers just the returning teeth.
+        // The twin discs straddle the narrow centre web, leaving the
+        // leading half of each rim visible even directly overhead.
+        plate('steel',.32,.762,0,0,.084,.145,.87);
+        plate('armor',.287,.411,0,-.145,.304,.245,.86,-.41);
+        const count=far?4:8;
+        for(let i=0;i<count;i++){
+          const a=(.489+(i+.5)*.369/count)*Math.PI;
+          const x=.746+.382*Math.cos(a),z=-.382*Math.sin(a);
+          const half=.232/count;
+          box(i===count-2?'team':'armor',x-half,x+half,0,z,.256,.042).rotation.y=a-Math.PI/2;
+          if(!far)for(const sign of sides){
+            box('steel',x-half,x+half,.132*sign,z,.022,.086).rotation.y=a-Math.PI/2;
           }
         }
+        for(const sign of sides){
+          plate('steel',.31,.62,.149*sign,-.139,.033,.092,.64,-.46);
+          tube('trim',.374,.627,.15*sign,-.153,.016);
+        }
+      }else{
+        plate('steel',.246,.737,0,0,.167,.205,.66);
+        plate('armor',.215,.566,0,0,.212,.285,.7);
+        plate('team',.421,.478,0,0,.205,.249,.9);
       }
-      plate('steel',.246,.737,0,0,.167,.205,.66);
-      plate('armor',.215,.566,0,0,.212,.285,.7);
-      plate('team',.421,.478,0,0,.205,.249,.9);
       const axle=tube('steel',.62,.87,0,0,.079);
       axle.rotation.z=Math.PI/2;
       parent=new THREE.Group();
