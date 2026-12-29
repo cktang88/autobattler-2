@@ -483,7 +483,7 @@ export function roleBar(fk: string, onChange: () => void, extra?: { sizes?: bool
     const names = [...roleFilter].map((r) => ROLE_BY_ID.get(r)?.name ?? r);
     bar.append(h('div.g-ractive', { role: 'status' },
       h('span', null, 'Filtering: ', h('b', null, [...names, ...(extra?.sizes ? [...sizeFilter].sort().map((s) => SIZE_CLASSES[s - 1]) : [])].join(', ')),
-        h('em', null, ' (shared by chassis, mobility and modules; selected part stays visible)')),
+        h('em', null, ' (applies to frames and equipment. The selected part stays visible)')),
       h('button.g-rclear', { type: 'button', 'data-fk': `${fk}-clear`, onclick: () => { roleFilter.clear(); saveSet(LS_ROLES, roleFilter); if (extra?.sizes) { sizeFilter.clear(); saveSet(LS_SIZES, sizeFilter); } onChange(); } }, icon('x'), 'Clear filters'),
     ));
   }

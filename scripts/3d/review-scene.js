@@ -2,59 +2,9 @@
 // sorting the parts catalogue cannot silently change a reference loadout.
 import * as T from 'three';
 import { CHASSIS, MODULES } from '../../src/shared/parts.ts';
-import { validateDesign } from '../../src/shared/stats.ts';
+import { frameErrors, frameGuns, refitFrame } from '../../src/shared/frames.ts';
 import { buildUnit, createRenderer, setupStage, loadSurfaceTextures, setSurfaceDetail, withDetail } from '../../src/client/proto3d/index.ts';
-import { makeKit } from '../../src/client/proto3d/materials.ts';
-import { buildTurret } from '../../src/client/proto3d/weapons3d.ts';
-import { surfaceDetailReady } from '../../src/client/proto3d/surface3d.ts';
-
-import { applySkin, turretSkin } from '../../src/client/proto3d/skins.ts';
-import { weaponFinish } from '../../src/client/proto3d/finish3d.ts';
-
-const designs = {
-  scout: 'wheels:mg',
-  drone: 'rotor:twinmg',
-  raider: 'legs:laser,laser',
-  warden: 'treads:twin120',
-  striker: 'spider:mlrs,mlrs',
-  longarm: 'treads:howitzer',
-  aegis: 'halftrack:twin30',
-  gunship: 'rotor:rockets,rockets',
-  bastion: 'treads:railgun,railgun',
-  colossus: 'treads:cannon,cannon',
-  mantis: 'legs:buzzsaw,buzzsaw',
-  strider: 'legs:atgm,atgm',
-  arachnid: 'spider:plasma',
-  crab: 'spider:cannon,cannon',
-  saucer: 'hover:tesla',
-  deltawing: 'jet:aamissile',
-  warlord: 'titanlegs:cannon,cannon',
-  scorpion: 'spider:railgun',
-  centipede: 'halftrack:mortar,mortar',
-  carriage: 'wheels:mg',
-  hunter: 'legs:sniper',
-  riot: 'treads:flamer,flamer',
-  interceptor: 'jet:laser,laser',
-  siegeplat: 'treads:howitzer,howitzer',
-  juggernaut: 'treads:minigun',
-  bomberhull: 'rotor:bombs,bombs',
-  strikejet: 'jet:guidedrocket,guidedrocket',
-  stratobomber: 'jet:heavybomb',
-  strategic: 'jet:bombs,heavybomb',
-  superfortress: 'jet:bombs,bombs,bombs,bombs',
-  heavyheli: 'rotor:atgm,atgm',
-  goliath: 'megatracks:avenger,cannon',
-  leviathan: 'megatracks:siege240,missilebattery',
-  carrier: 'gravlift:missilebattery',
-  broodmother: 'spider:stormtower',
-  dreadnought: 'gravlift:siegeplasma',
-  titan: 'titanlegs:annihilator,siegeplasma,cannon',
-  citadel: 'megatracks:annihilator,annihilator,cannon,cannon',
-  arachne: 'spider:massdriver',
-  lance: 'megatracks:massdriver',
-  monolith: 'megatracks:stormtower',
-};
-const guns = MODULES.filter(m => m.kind === 'weapon');
+const guns = MODULES.filter(m => m.kind === 'weapon' && !m.retired);
 window.ids = [...CHASSIS, ...guns].map(m => m.id);
 const canvas = document.querySelector('canvas');
 const renderer = createRenderer(canvas);
@@ -73,24 +23,24 @@ scene.add(ground);
 function model(id) {
   const i = window.ids.indexOf(id), team = i % 2;
   const gun = guns[i - CHASSIS.length];
-  if (gun) {
-    // Preview the same metal rows and shader region as the fitted weapon.
-    const kit = makeKit(team, weaponFinish(gun, 'gunmetal'));
-    const root = buildTurret(gun, 4, kit, gun.visual === 'charge', undefined, 2).yaw;
-    applySkin(root, root, [{ obj: root, mount: 0 }], kit.uber, {
-      hull: 'dullmetal', secondary: null, turret: [turretSkin(gun, 'dullmetal', false)],
-      density: 0.72, giant: false, size: 4,
-    }, id);
-    return { root };
-  }
-  if (!designs[id]) throw Error('Missing review design for ' + id);
-  const [mobility, weapons] = designs[id].split(':');
-  const mounts = CHASSIS[i].mounts.map((_, j) => weapons.split(',')[j] ?? null);
-  const d = { id: 'review', name: CHASSIS[i].name, chassis: id, mobility, mounts };
-  const errors = validateDesign(d);
+  // Review only playable designs. Fitting a single weapon to its real
+  // carrier preserves scale, bearing, material and specialized mechanisms.
+  const c = gun ? CHASSIS.find(c => c.mounts.some((_,k) => frameGuns(c.id,k).includes(id))) : CHASSIS[i];
+  if (!c) throw Error('Missing production carrier for ' + id);
+  const slot = gun ? c.mounts.findIndex((_,k) => frameGuns(c.id,k).includes(id)) : -1;
+  const d = refitFrame({ id: 'review', name: c.id, chassis: c.id, mounts:c.mounts.map((_,k) => k === slot ? id : null) });
+  const errors = frameErrors(d);
   if (errors.length) throw Error(id + ' ' + errors.join('/'));
   const unit = buildUnit(d, team);
   unit.animate(0.1, 0.016, 0);
+  if (gun) {
+    const root = unit.turrets[0].yaw;
+    // A turning torso can be parented to the yaw ring.
+    root.getObjectByName('hull')?.removeFromParent();
+    root.removeFromParent();
+    root.position.set(0,0,0);
+    return { root };
+  }
   return unit;
 }
 

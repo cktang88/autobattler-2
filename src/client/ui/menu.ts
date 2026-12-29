@@ -62,7 +62,7 @@ function boardUnits(input: BattleInput): BoardUnit[] {
 export function howToPlay(): HTMLElement {
   return h('div.howto', null,
     h('ol', null,
-      h('li', null, h('b', null, 'Design'), ' units in the ', h('b', null, 'Unit Designer'), ': pick a chassis, a mobility system and weapon modules. Pick up to 9 designs as your deck in ', h('b', null, 'Loadout'), '.'),
+      h('li', null, h('b', null, 'Design'), ' units in the ', h('b', null, 'Unit Designer'), '. Choose a frame with integrated running gear, fit compatible weapons and fill equipment bays. Pick up to 9 designs as your deck in ', h('b', null, 'Loadout'), '.'),
       h('li', null, h('b', null, 'Deploy'), ': each round you get supply. Buy units from your deck (a light design comes as a squad of 4, 8 or 16 per purchase: the cheaper the unit, the bigger the squad) and place them on your half of the field — or upgrade units you already own.'),
       h('li', null, h('b', null, 'Fight'), ': the battle plays out automatically. Units you placed persist and redeploy every round.'),
       h('li', null, 'The round loser takes damage based on the enemy units still standing. Reduce your opponent to 0 HP to win.'),
