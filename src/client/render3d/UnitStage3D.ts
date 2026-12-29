@@ -325,7 +325,11 @@ export class UnitStage3D {
   setRings(rings: StageRing[] | null): void {
     const key = rings ? `${this.sig}|` + rings.map((o) => `${o.r},${o.min},${o.color},${o.label},${o.mounts.join(':')},${o.melee}`).join(';') : '';
     if (key === this.ringKey) return;
-    if (!!this.ringKey !== !!key) this.shadowDirty = true;
+    if (this.cam.ranges !== !!key) {
+      this.shadowDirty = true;
+      this.cam.ranges = !!key;
+      this.cam.tilt = this.cam.ttilt = 0;
+    }
     this.ringKey = key;
     this.dirty = true;
     for (const c of [...this.rings.children]) {

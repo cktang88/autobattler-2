@@ -110,3 +110,15 @@ test('mount points: hull-local offsets map like the battlefield rig (root.rotati
   const nose = mountWorld(1, 0, 0, [0, 0, 0], -Math.PI / 2, 1), right = mountWorld(0, 1, 0, [0, 0, 0], -Math.PI / 2, 1);
   assert.ok(Math.abs(nose[2] + 1) < 1e-9 && Math.abs(right[0] - 1) < 1e-9);
 });
+
+test('the range diagram opens above the vehicle and still supports manual orbit', () => {
+  const camera = new OrbitCam();
+  camera.ranges = true;
+  assert.ok(camera.pitch() > 60 * DEG);
+  camera.orbit(90, -100);
+  assert.ok(camera.pitch() < 60 * DEG);
+  camera.ranges = false;
+  camera.reset();
+  camera.settle();
+  assert.equal(camera.pitch(), stagePitch(1));
+});

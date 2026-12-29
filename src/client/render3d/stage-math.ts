@@ -43,6 +43,9 @@ export function stagePitch(zoom: number): number {
 export type V3 = [number, number, number];
 
 export class OrbitCam {
+  /** The firing diagram needs a plan view even when a parked vehicle is shown at eye level. */
+  ranges = false;
+  private basePitch() { return this.ranges ? 66 * Math.PI / 180 : stagePitch(this.zoom); }
   yaw = DEFAULT_YAW;
   tyaw = DEFAULT_YAW;
   zoom = 1;
@@ -60,13 +63,13 @@ export class OrbitCam {
 
   get k(): number { return this.fitK * this.zoom; }
   /** pitch now (radians), limited to keep the horizon out of the stage */
-  pitch(): number { return clamp(stagePitch(this.zoom) + this.tilt, STAGE_LOW, STAGE_HIGH); }
+  pitch(): number { return clamp(this.basePitch() + this.tilt, STAGE_LOW, STAGE_HIGH); }
 
   /** drag orbit: horizontal turns (battle orbit speed), vertical tilts within the inspection range; immediate, like the
    *  battle camera's direct manipulation */
   orbit(dx: number, dy: number): void {
     this.yaw = this.tyaw = angleDiff(this.yaw + dx * ORBIT_RAD_PER_PX, 0);
-    const base = stagePitch(this.zoom);
+    const base = this.basePitch();
     this.tilt = this.ttilt = clamp(this.tilt + dy * ORBIT_RAD_PER_PX, STAGE_LOW - base, STAGE_HIGH - base);
   }
   /** eased turn by da (keys / buttons) */
@@ -110,7 +113,7 @@ export class OrbitCam {
     this.px = lin(this.px, this.tpx, 1e-3);
     this.pz = lin(this.pz, this.tpz, 1e-3);
     // the tilt range moves with the zoom pitch: keep the result inside the inspection range
-    const base = stagePitch(this.zoom);
+    const base = this.basePitch();
     this.tilt = clamp(this.tilt, STAGE_LOW - base, STAGE_HIGH - base);
     this.ttilt = clamp(this.ttilt, STAGE_LOW - base, STAGE_HIGH - base);
     return moving;
