@@ -448,6 +448,12 @@ export function trackedOffsets(d: Design) {
   return out;
 }
 
+// The Outrider's split traverse and cutter arms use distinct crossheads.
+// A centreline installation uses the same pitch bearing as the paired one.
+export function outriderSeat(tool:boolean,side:number) {
+  return tool ? {x:.324, y:side*.215} : {x:.158, y:side*.402};
+}
+
 /**
  * Where each mount fires from at rest (hull-local cells, +x forward, +y right; same frame and scaling as mountOffsets):
  * the 3D model's seat for it (drawnSeats; a pod sits on its hero turret's flank). Torso hulls carry their weapons where
@@ -468,6 +474,10 @@ export function fireOffsets(d: Design): { x: number; y: number }[] {
       if (d.chassis === 'saucer' && !st.pod.includes(0)) return { x: 0, y: 0 };
       if (d.chassis === 'mantis' || d.chassis === 'arachnid') {
         const mate = st.pod.indexOf(0);
+        if (d.chassis === 'arachnid' && d.mobility === 'spider') {
+          const tool = MODULE_BY_ID.get(d.mounts[i]!)?.projectile === 'melee';
+          return outriderSeat(tool, mate < 0 ? 0 : i === st.hero ? -1 : 1);
+        }
         const radius = st.r[st.hero];
         const breacher = d.chassis === 'mantis';
         const dz = mate < 0 ? 0 : breacher ? Math.max(.405, radius*1.04) : Math.max(radius,st.r[mate])*1.11;

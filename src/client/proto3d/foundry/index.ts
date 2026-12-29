@@ -17,6 +17,7 @@ import { bowRing, lanceRing, monolithRing } from './expeditions.ts';
 import { mountMatriarchLegs } from './matriarchLegs.ts'
 import { matriarchTub, matriarchTurret, raceHeight } from './matriarch.ts'
 import { artilleryWalker } from './jack.ts';
+import { outrider } from './outrider.ts';
 import { aviationGear, flightStations, flightBearing } from './aviation.ts';
 import * as T from 'three';
 import { CHASSIS_BY_ID, MODULE_BY_ID, MOBILITY_BY_ID } from '../../../shared/parts.ts';
@@ -105,6 +106,7 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
   const weapons=order.filter(i=>mods[i].kind==='weapon');
   const arms=weapons.map(i=>mods[i]);
   const primary=arms[0];
+  if(ch.id==='arachnid'&&drive==='spider')return outrider(design,team,far,mods,shot,shadow);
   if(drive==='spider'&&arms.length===1&&primary&&((ch.id==='scorpion'&&primary.id==='railgun')||(ch.id==='longarm'&&primary.id==='howitzer')))
     return artilleryWalker(design,team,far,L,W,S,mods,primary,shot(primary),shadow);
   const system=primary?.id??'';

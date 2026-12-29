@@ -39,6 +39,10 @@ export interface Turret {
   travel?: [number, number, number];
   /** Outward travel of a powered cutter ram on contact. */
   thrust?: number;
+  /** Resting depression on a two-stage breaching tool. */
+  cutterDip?: number;
+  /** A covered return lets the visible cutting run repeat by one tooth. */
+  chain?: { radius: number; teeth: number };
   cycle?: ShotCycle;
   secondCycle?: ShotCycle;
   /** Local to the live turret, never its shared geometry. */
@@ -272,6 +276,7 @@ interface ShotCycle {
   duration: number;
   stroke: number;
   from: number;
+  contactPitch?: number;
 }
 
 function ease(t: number): number {
@@ -312,6 +317,7 @@ export function recoilKick(t: Turret, k = 1, rate = 9, barrel = 0): void {
   state.duration = Math.max(0.085, Math.min(0.88, 1.92 / rate, t.rate * 0.96));
   state.stroke = t.thrust ? -t.thrust : Math.min(t.r * 0.62, t.r * 0.225 * k);
   state.from = slide.position.x;
+  state.contactPitch = undefined;
   t.spinV = 30;
   if (t.heat !== undefined && t.shot !== 'none') {
     const hot = t.shot === 'beam' || t.shot === 'orb';
@@ -339,7 +345,12 @@ function advanceSlide(s: ShotCycle | undefined, slide: THREE.Group, dt: number):
 
 export function recoilRelax(t: Turret, dt: number): void {
   let opening = advanceSlide(t.cycle, t.recoil, dt);
-  if (t.second) opening = Math.max(opening, advanceSlide(t.secondCycle, t.second, dt));
+  if (t.second && t.cutterDip !== undefined && t.cycle) {
+    // Equal draw on the two nested pistons keeps both stages captured.
+    const dx = t.recoil.position.x;
+    t.second.position.x = dx * .5;
+    t.pitch.rotation.z = THREE.MathUtils.lerp(t.cutterDip, t.cycle.contactPitch ?? t.cutterDip, ease(-dx / t.cycle.stroke));
+  } else if (t.second) opening = Math.max(opening, advanceSlide(t.secondCycle, t.second, dt));
   if (t.heat) {
     t.heat *= Math.exp(-dt * (t.rate < .24 ? 1.28 : .81));
     if (t.heat < .002) t.heat = 0;
@@ -361,6 +372,10 @@ export function recoilRelax(t: Turret, dt: number): void {
     if (!coasting) t.spinV = t.idleSpin + (t.spinV - t.idleSpin) * Math.exp(-dt * 2.5);
     if (Math.abs(t.spinV - t.idleSpin) < 0.05) t.spinV = t.idleSpin;
     t.spin.rotation.x = (t.spin.rotation.x + dt * t.spinV) % (Math.PI * 2);
+    if (t.chain && t.action) {
+      const pitch = 2 * Math.PI / t.chain.teeth;
+      t.action.position.x = -(t.spin.rotation.x % pitch) * t.chain.radius;
+    }
   }
 }
 

@@ -1,4 +1,5 @@
 import { rocketPitch } from './fireControl.ts';
+import { fitToolStroke } from './toolReach.ts';
 import { Booster } from './booster.ts';
 import { ordnanceScale } from './ordnance.ts';
 import { BattleQueue } from './battleQueue.ts'
@@ -2760,6 +2761,10 @@ export class FieldView3D implements BattleView {
         // launchers: the warheads / missile / bombs leave the rack and are back once the weapon has reloaded
         if (st.def) v.rig.spent(e.mount, Math.max(st.def.cooldown ?? 1, st.def.reload ?? 0) * 0.9);
         const su = byId.get(e.unit);
+        if (st.fam === 'melee' && su && e.target !== undefined) {
+          const victim = byId.get(e.target), other = this.posedRig(e.target);
+          if (victim && other) fitToolStroke(v.rig, e.mount, this.drawnAt(su), other, this.drawnAt(victim));
+        }
         if (rc[2] > 0 && su && !su.flying && v.posed) v.rig.rock(normAng(e.angle - su.angle), rc[2] * st.s * st.impulse, e.mount);
         if (!st.muzzle) break; // beams / bolts / flame / melee draw their own flare
         // Apply recoil now but sample the barrel after this frame's

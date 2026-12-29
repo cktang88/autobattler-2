@@ -9,7 +9,7 @@ export type Die = ReturnType<typeof bipedShell>
 // Work in thousandths of a hip span for all three axes. The foundry scales
 // each axis of the chest separately, which would ovalise lens barrels, pins
 // and machined sockets if they were drawn in the normalised hull space.
-export function bipedShell(h:Tooling,far:boolean,length:number,rise:number) {
+export function millShell(h:Tooling,far:boolean,length=1,rise=1) {
   const X=.001/length, Y=.001/rise, Z=.001
   const point=(x:number,y:number,z:number):Point=>[x*X,y*Y,z*Z]
   const sides=(s=1)=>{
@@ -72,6 +72,11 @@ export function bipedShell(h:Tooling,far:boolean,length:number,rise:number) {
     }
     return {stock,panel,rod,lathe,optic,vent}
   }
+  return {sides,far}
+}
+
+export function bipedShell(h:Tooling,far:boolean,length:number,rise:number) {
+  const {sides}=millShell(h,far,length,rise)
   // The upper crossed-roller race turns with the torso. Its lower skirt
   // nests over the stationary gear case through the whole traverse.
   const {rod}=sides()
