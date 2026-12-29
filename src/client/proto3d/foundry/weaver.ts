@@ -1,0 +1,235 @@
+import * as T from 'three'
+import type { Surface } from './hulls.ts'
+
+// Normalized coordinates. X is the bore axis. The independent hip groups
+// pivot at y=0, so every sole must share a common vertical datum.
+type V=T.Vector3
+const vec=(x:number,y:number,z:number)=>new T.Vector3(x,y,z)
+const up=vec(0,1,0)
+const between=(a:V,b:V,t:number)=>a.clone().lerp(b,t)
+const offset=(a:V,d:V,k:number)=>a.clone().addScaledVector(d,k)
+type Rib=[x:number, y:number, z:number, halfHeight:number, halfWidth:number]
+
+class Workshop {
+  root=new T.Group()
+  far:boolean
+  constructor(far:boolean){this.far=far}
+  part(mat:Surface,g:T.BufferGeometry,p?:V) {
+    const m=new T.Mesh(g)
+    m.name=mat
+    if(p)m.position.copy(p)
+    this.root.add(m)
+    return m
+  }
+  bar(mat:Surface,a:V,b:V,r:number,end=r){
+    const m=this.part(mat,new T.CylinderGeometry(end,r,a.distanceTo(b),this.far?8:16),between(a,b,.5))
+    m.quaternion.setFromUnitVectors(up,b.clone().sub(a).normalize())
+  }
+  journal(center:V,axis:V,r:number,w:number){
+    this.bar('recess',offset(center,axis,-w),offset(center,axis,w),r)
+    for(const s of [-1,1]){
+      const at=(k:number)=>offset(center,axis,s*(w+k*r))
+      this.bar('steel',at(-.3),at(.09),r*.93,r*.86)
+      this.bar('armor',at(.09),at(.17),r*.68)
+      if(!this.far){
+        this.bar('recess',at(.17),at(.2),r*.44)
+        this.bar('trim',at(.2),at(.25),r*.316)
+      }
+    }
+  }
+  // Chamfered cross sections swept along a spine, including inclined
+  // pistons and folded knees. Derive the third axis to preserve winding.
+  shell(mat:Surface,rows:Rib[],origin=vec(0,0,0),along=vec(1,0,0),lateral=vec(0,0,1)){
+    const normal=lateral.clone().cross(along).normalize()
+    const positions:number[]=[],idx:number[]=[]
+    for(const [x,y,z,h,w] of rows){
+      const p=origin.clone().addScaledVector(along,x).addScaledVector(normal,y).addScaledVector(lateral,z)
+      const k=positions.length/3,d=Math.min(h*.45,w*.42)
+      for(const [a,b] of [[-h,-w+d],[-h+d,-w],[h-d,-w],[h,-w+d],[h,w-d],[h-d,w],[-h+d,w],[-h,w-d]])
+        positions.push(...p.clone().addScaledVector(normal,a).addScaledVector(lateral,b).toArray())
+      if(k)for(let j=0;j<8;j++){
+        const i=k+j,l=k+(j+1)%8
+        idx.push(i-8,l-8,i,i,l-8,l)
+      }
+    }
+    const k=positions.length/3-8
+    for(let j=1;j<7;j++)idx.push(0,j+1,j,k,k+j,k+j+1)
+    const g=new T.BufferGeometry()
+    g.setAttribute('position',new T.Float32BufferAttribute(positions,3))
+    g.setIndex(idx)
+    const flat=g.toNonIndexed()
+    flat.computeVertexNormals()
+    this.part(mat,flat)
+  }
+}
+
+// All six Weaver legs have a thigh, a reverse rocker and a load strut.
+// The lighter Outrider runs a shorter four-point suspension.
+export function spiderCarriage(id:string,far:boolean){
+  const heavy=id==='arachne', base=new Workshop(far)
+  const mounts=heavy?[-1,0,1]:[-1,1]
+  for(const s of [-1,1])for(const station of mounts){
+    const hip=vec(station*(heavy?.187:.158),0,s*(heavy?.154:.129))
+    const fore=station*(heavy?.591:.693)
+    const radial=vec(fore,0,Math.sqrt(1-fore*fore)*s)
+    const axis=radial.clone().cross(up)
+    const at=(u:number,h:number)=>offset(vec(0,h,0),radial,u)
+    const a=at(.006,0)
+    const b=heavy?at(.146,-.089):at(.099,-.055)
+    const c=heavy?at(.302,.029):at(.204,-.039)
+    const d=heavy?at(.423,-.305):at(.359,-.214)
+    const foot=heavy?-.395:-.278
+    const leg=new Workshop(far)
+    leg.root.name='limb'
+    leg.root.position.copy(hip)
+    base.root.add(leg.root)
+    base.journal(hip,axis,.062,.063)
+    base.bar('steel',vec(hip.x,.052,0),offset(hip,up,.024),.059)
+    leg.bar('steel',a,b,.048,.032)
+    leg.journal(b,axis,.043,.053)
+    leg.journal(c,axis,.057,.054)
+    leg.journal(d,axis,.034,.039)
+    const upper=c.clone().sub(b).normalize(),length=b.distanceTo(c)
+    const lower=d.clone().sub(c).normalize(),run=c.distanceTo(d)
+    leg.shell('steel',[[0,0,0,.032,.035],[length,0,0,.044,.044]],b,upper,axis)
+    leg.shell('armor',[[.003,.034,0,.018,.049],[length*.48,.048,0,.026,.052],[length,.055,0,.017,.037]],b,upper,axis)
+    leg.bar('recess',c,d,.037,.018)
+    for(const flank of [-1,1]){
+      // Twin telescoping rods run inboard of the greave.
+      const rodA=offset(between(c,d,.044),axis,.029*flank)
+      const rodB=offset(d,axis,.029*flank)
+      leg.bar('trim',rodA,rodB,.011)
+      leg.bar('steel',rodA,between(rodA,rodB,.663),.019)
+      leg.bar('recess',between(rodA,rodB,.633),between(rodA,rodB,.689),.021)
+      if(!far){
+        const p=offset(b,axis,.038*flank),q=offset(c,axis,.038*flank)
+        leg.bar('trim',p,q,.009)
+        leg.bar('steel',p,between(p,q,.57),.015)
+        leg.bar('brass',between(p,q,.541),between(p,q,.59),.016)
+      }
+    }
+    leg.shell('armor',[[.009,.041,0,.017,.041],[run*.21,.042,0,.028,.058],[run*.52,.041,0,.026,.049],[run*.716,.034,0,.012,.029]],c,lower,axis)
+    if(!far){
+      leg.shell('steel',[[run*.22,.071,0,.005,.032],[run*.54,.066,0,.005,.031]],c,lower,axis)
+      leg.shell('armor',[[run*.24,.076,0,.004,.026],[run*.51,.072,0,.004,.026]],c,lower,axis)
+      const rear=offset(c,radial,-.041),toe=offset(d,radial,-.023)
+      leg.bar('steel',rear,between(rear,toe,.59),.012)
+      leg.bar('trim',between(rear,toe,.59),toe,.007)
+    }
+    const heel=vec(d.x,foot,d.z)
+    leg.shell('steel',[[-.049,.014,0,.014,.042],[.019,.025,0,.025,.059],[.069,.016,0,.016,.048]],heel,radial,axis)
+    leg.shell('armor',[[-.024,.042,0,.014,.032],[0,d.y-foot-.01,0,.028,.029],[.058,.032,0,.017,.024],[.095,.016,0,.016,.017]],heel,radial,axis)
+    if(!far)for(const z of [-.043,.043]){
+      leg.shell('armor',[[.009,.028,z,.018,.015],[.049,.023,z,.023,.018],[.083,.013,z,.013,.012]],heel,radial,axis)
+    }
+  }
+  return base.root
+}
+
+// Two banks of replaceable copper evaporators brace the mass driver.
+// The ring is inclined in three dimensions and split at the crown to
+// leave the breech open for service. Its ribs are real curved sections.
+function collector(h:Workshop,s:number){
+  const at=(t:number,r:number,b:number)=>{
+    const a=t*1.77-.26, d=r*Math.cos(a)
+    return vec(-.255-d*.708+b*.707,.148+d*.707+b*.708,.306*s*Math.sin(a)*r/.29)
+  }
+  function segment(m:Surface,a:number,b:number,ri:number,ro:number,depth:number,w:number){
+    const mid=(a+b)/2,center=(ri+ro)/2
+    const p=at(mid,center,depth)
+    const along=at(b,center,depth).sub(at(a,center,depth)).normalize()
+    const cross=vec(.707,.708,0)
+    const out=cross.clone().cross(along).normalize()
+    const rows:Rib[]=[]
+    const steps=h.far?1:b-a>.12?5:2
+    for(let j=0;j<=steps;j++){
+      const t=a+(b-a)*j/steps
+      const q=at(t,center,depth).sub(p)
+      rows.push([q.dot(along),q.dot(out),0,(ro-ri)/2,w])
+    }
+    h.shell(m,rows,p,along,cross)
+  }
+  for(let j=0;j<6;j++){
+    const a=j/6,b=(j+1)/6
+    segment('recess',a,b,.206,.335,-.017,.04)
+    segment('armor',a+.005,b-.005,.286,.346,-.006,.052)
+    segment('steel',a,b,.189,.211,.015,.034)
+    segment('brass',a,b,.211,.283,.021,.008)
+    segment('steel',a,a+.012,.199,.316,.03,.023)
+    if(!h.far){
+      segment('steel',a+.014,b-.014,.301,.333,.048,.007)
+      for(let i=1;i<8;i++){
+        const v=a+i/48
+        h.bar('brass',at(v,.213,.04),at(v,.287,.041),.006)
+        h.bar('recess',at(v+.01,.214,.036),at(v+.01,.287,.037),.004)
+      }
+      for(const t of [a+.03,b-.03])h.bar('trim',at(t,.319,.052),at(t,.319,.061),.007)
+    }
+  }
+  h.shell('steel',[[-.437,.227,s*.159,.038,.033],[-.317,.109,s*.206,.062,.06],[-.211,.082,s*.275,.061,.064],[-.152,.083,s*.227,.042,.041]])
+  h.bar('trim',vec(-.174,.134,s*.149),at(.331,.224,-.025),.017)
+}
+
+// Each curved fin is a sandwich of two independently shaped spar caps,
+// a recessed matrix, and fan-folded thermal vanes.
+function blade(h:Workshop,s:number){
+  const path=(t:number)=>{
+    const bow=Math.sin(Math.PI*t)
+    return {x:-.086-.563*t,y:.144+.092*t+.036*bow,z:s*(.142+.043*t+.054*bow),r:.076*(1-t)+.018*t+.038*bow}
+  }
+  const ribs=(mat:Surface,k:number,y:number,d:number,r:number)=>{
+    const sections:Rib[]=[]
+    for(let i=0;i<=8;i++){
+      const p=path(i/8)
+      sections.unshift([p.x,p.y+y,p.z+s*k*p.r,d,r*p.r])
+    }
+    h.shell(mat,sections)
+  }
+  ribs('recess',0,0,.041,1)
+  ribs('steel',0,-.041,.013,.94)
+  ribs('armor',-.936,.038,.021,.145)
+  ribs('armor',.92,.034,.023,.162)
+  ribs('brass',0,.037,.007,.79)
+  if(!h.far)for(let i=5;i<36;i++){
+    const p=path(i/36)
+    h.bar('steel',vec(p.x,.046+p.y,p.z-.79*p.r),vec(p.x,.046+p.y,p.z+.79*p.r),.0038)
+  }
+  h.shell('armor',[[-.186,.207,s*.202,.043,.091],[-.103,.177,s*.156,.049,.096],[-.066,.144,s*.121,.037,.072]])
+}
+
+export function spiderChassis(id:string,far:boolean){
+  const heavy=id==='arachne',h=new Workshop(far)
+  const x=heavy?.45:.377
+  h.shell('steel',[[-.379,.096,0,.061,.089],[-.22,.08,0,.103,.134],[.169,.083,0,.102,.138],[x,.085,0,.037,.077]])
+  h.shell('armor',[[-.312,.127,0,.053,.099],[-.157,.149,0,.084,.159],[.165,.144,0,.084,.137],[x-.064,.103,0,.039,.106],[x,.077,0,.027,.084]])
+  h.bar('steel',vec(0,.135,0),vec(0,.242,0),.169,.141)
+  h.bar('recess',vec(0,.238,0),vec(0,.253,0),.148)
+  h.bar('trim',vec(0,.253,0),vec(0,.267,0),.137)
+  for(const s of [-1,1]){
+    const q=vec(0,0,s)
+    h.shell('armor',[[-.264,.103,s*.136,.045,.058],[-.11,.118,s*.144,.083,.061],[.148,.118,s*.138,.078,.067],[.291,.097,s*.132,.039,.046]])
+    h.shell('team',[[-.121,.117,s*.145,.083,.063],[-.066,.119,s*.144,.084,.065]])
+    h.shell('steel',[[-.178,.064,s*.129,.035,.067],[.116,.058,s*.149,.036,.058],[.242,.036,s*.121,.018,.038]])
+    h.journal(vec(.212,.126,s*.142),q,.045,.039)
+    h.shell('armor',[[.139,.137,s*.141,.049,.05],[.277,.173,s*.155,.059,.046],[.407,.164,s*.128,.043,.036],[heavy?.686:.537,heavy?.236:.096,s*.069,.004,.005]])
+    h.shell('trim',[[.31,.14,s*.155,.009,.043],[.407,.124,s*.128,.007,.027],[heavy?.661:.525,heavy?.22:.091,s*.071,.003,.004]])
+    h.bar('recess',vec(x-.04,.078,s*.04),vec(x+.008,.078,s*.04),.032)
+    h.bar('glass',vec(x+.008,.078,s*.04),vec(x+.017,.078,s*.04),.024)
+    h.bar('light',vec(x+.017,.078,s*.04),vec(x+.02,.078,s*.04),.012)
+    if(heavy)collector(h,s)
+    else blade(h,s)
+    if(!far){
+      for(const z of [.11,.135]){
+        h.bar('trim',vec(.06,.183,s*z),vec(.245,.154,s*z),.009)
+        h.bar('steel',vec(.184,.161,s*z),vec(.356,.148,s*z),.017)
+      }
+      for(let j=0;j<7;j++){
+        const a=.027+j*.017
+        h.shell('steel',[[a,.114,s*.205,.036,.006],[a+.008,.114,s*.205,.029,.006]])
+      }
+      h.bar('steel',vec(-.131,.178,s*.161),vec(-.131,.289,s*.161),.004)
+      h.bar('trim',vec(-.131,.289,s*.161),vec(-.131,.346,s*.161),.0017)
+    }
+  }
+  return h.root
+}
