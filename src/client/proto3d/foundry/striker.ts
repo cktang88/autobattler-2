@@ -1,0 +1,171 @@
+import * as T from 'three'
+import type { Tooling } from './platforms.ts'
+import type { Frame, Point, Surface } from './hulls.ts'
+
+// The forearm and the needle have different section curves. The opening
+// between the two outriggers stays clear all the way back to the optics.
+export function strikerHull(h: Tooling,far:boolean) {
+  const {loft,disc,block,grille,shell}=h
+  const n=far?10:24
+  const barrel=(x:number,y:number,z:number,r:number,l:number,s:number)=>{
+    disc('steel',x,y,z,r,l,n,s,true)
+    disc('trim',x+l*.84,y,z,r*1.06,l*.09,n,s,true)
+    disc('recess',x+l,y,z,r*.82,.004,n,s,true)
+    disc('glass',x+l+.004,y,z,r*.67,.004,n,s,true)
+    disc('heat',x+l+.008,y,z,r*.44,.002,n,s,true)
+  }
+  // Longitudinal keel, twin radiator walls and central rangefinder.
+  loft('steel',[[-.49,.046,.159,.118],[-.354,-.005,.174,.192],[-.19,-.033,.203,.157],[.138,-.052,.188,.161],[.26,-.002,.177,.119],[.367,.046,.129,.073]])
+  loft('armor',[[-.471,.119,.212,.079],[-.344,.129,.214,.148],[-.195,.13,.219,.124],[.154,.134,.212,.121],[.283,.147,.198,.107],[.379,.128,.17,.064]])
+  loft('recess',[[.211,.021,.135,.099],[.35,.031,.132,.092],[.39,.047,.112,.059]])
+  block('steel',.367,.035,0,.051,.091,.101,1,.3)
+  barrel(.376,.102,0,.023,.029,1)
+  block('armor',.345,.132,0,.111,.029,.13,1,.33)
+  block('recess',.323,.16,0,.038,.019,.071,1,.24)
+  block('glass',.344,.163,0,.008,.013,.052)
+  // Machined annular turntable under the two box launchers.
+  for(const [y,r,t,tag] of [[.183,.147,.036,'steel'],[.219,.138,.017,'recess'],[.236,.128,.022,'armor']] as const){
+    const row=(height:number):Point[]=>Array.from({length:n},(_,j)=>{
+      const a=j*2*Math.PI/n
+      return [-.061+.598*r*Math.sin(a),height,r*Math.cos(a)]
+    })
+    shell(tag,[row(y),row(y+t)])
+  }
+  for(const s of [-1,1]){
+    barrel(.379,.066,.025,.015,.021,s)
+    barrel(.292,.082,.087,.029,.068,s)
+    // Segmented cooling pack. Open sides reveal the heat exchanger fins.
+    loft('recess',[[-.542,.052,.188,.071,.082],[-.485,.025,.219,.096,.091],[-.352,.014,.195,.094,.112]],s)
+    for(let i=0;i<5;i++){
+      const y=.056+i*.035
+      loft('steel',[[-.565+i*.004,y,y+.011,.083,.086],[-.47,y+.004,y+.019,.096,.099],[-.397,y+.014,y+.027,.063,.127]],s,.12)
+    }
+    loft('armor',[[-.53,.196,.216,.064,.074],[-.471,.173,.249,.107,.105],[-.387,.127,.239,.089,.124],[-.29,.123,.212,.057,.128]],s)
+    grille(-.441,.245,.088,.066,.087,s)
+    loft('armor',[[-.439,.088,.168,.029,.164],[-.34,.045,.205,.06,.169],[-.222,.03,.183,.077,.174],[-.169,.058,.166,.062,.164]],s)
+    // Cheeks are split into die-cast lower carriers and a removable flush
+    // roof. The broad side surface carries one recessed recognition band.
+    loft('steel',[[-.24,.004,.137,.046,.162],[-.159,-.006,.186,.069,.176],[.19,.004,.167,.075,.174],[.281,.039,.152,.062,.158]],s)
+    loft('armor',[[-.195,.051,.203,.044,.167],[-.151,.049,.211,.074,.169],[.082,.031,.205,.077,.167],[.177,.019,.197,.071,.174],[.235,.052,.174,.047,.175]],s)
+    loft('team',[[-.177,.114,.209,.047,.185],[-.156,.051,.215,.067,.18],[-.113,.045,.216,.068,.18],[-.102,.195,.215,.062,.181]],s,.1)
+    loft('armor',[[.182,.079,.19,.066,.166],[.236,.051,.189,.061,.174],[.349,.041,.164,.049,.192],[.398,.026,.112,.036,.195]],s)
+    loft('steel',[[.261,-.006,.071,.026,.198],[.321,-.017,.102,.043,.199],[.417,-.045,.049,.032,.187]],s)
+    loft('armor',[[.33,.036,.119,.037,.187],[.356,.011,.151,.055,.196],[.424,-.033,.102,.043,.186],[.472,-.018,.029,.024,.175]],s)
+    // Split bevels meet on a ground cutting edge. Darker spines remain
+    // visible from overhead even when the tip catches the sun.
+    const knife:Frame[]=[[.424,-.013,.063,.035,.184],[.476,-.038,.035,.032,.171],[.539,-.092,-.044,.017,.139],[.627,-.189,-.185,.002,.093]]
+    loft('steel',knife,s,.33)
+    loft('trim',knife.map(([x,b,t,w,z]):Frame=>[x,b-.001,b+(t-b)*.46,w*.93,z]),s,.27)
+    loft('trim',knife.map(([x,b,t,w,z]):Frame=>[x,t-.005,t+.002,w*.35,z]),s,.19)
+    if(far)continue
+    // Access plates, recessed maintenance handles, latch pins and a pair
+    // of roof-mounted radio whips behind the sweep of the launcher.
+    for(const x of [-.34,.046,.117,.252]){
+      const y=x<0?.201:x>.21?.187:x>.09?.201:.206
+      block('steel',x,y,.162,.048,.006,.064,s,.21)
+      block('armor',x,y+.006,.162,.045,.005,.057,s,.27)
+      block('recess',x,y+.011,.168,.014,.002,.026,s)
+      for(const k of [-1,1])disc('trim',x+.017*k,y+.01,.142,.0035,.003,6,s)
+    }
+    disc('steel',-.381,.222,.118,.011,.05,8,s)
+    disc('trim',-.381,.272,.118,.003,s>0?.067:.129,6,s)
+    for(let j=0;j<4;j++)block('steel',-.284+j*.026,.064,.227,.017,.046,.008,s,.31)
+    for(const x of [.373,.394])block('brass',x,.079,.242,.009,.014,.006,s)
+    loft('recess',[[.277,.158,.183,.024,.19],[.332,.141,.168,.024,.194]],s)
+    block('light',.317,.162,.197,.018,.006,.018,s)
+    for(const x of [.121,.148])loft('trim',[[x-.02,.069,.075,.002,.245],[x+.006,.109,.116,.002,.245]],s,0)
+  }
+}
+
+// Work in units of hull length, then compensate for the suspension scale
+// once at each pivot. Bearings and piston rods thus stay circular.
+export function strikerGear(far:boolean) {
+  const root=new T.Group()
+  const rigid=new T.Group()
+  rigid.scale.set(1,3.35/2.4,3.35/1.52)
+  root.add(rigid)
+  const n=far?8:16
+  const V=(a:Point)=>new T.Vector3(...a)
+  const pipe=new T.CylinderGeometry(1,1,1,n)
+  const plate=new T.BoxGeometry()
+  function part(parent:T.Group,g:T.BufferGeometry,tag:Surface,p:Point){
+    const m=new T.Mesh(g)
+    m.name=tag;m.position.set(...p);parent.add(m)
+    return m
+  }
+  function rod(p:T.Group,tag:Surface,a:Point,b:Point,r:number){
+    const d=V(b).sub(V(a))
+    const m=part(p,pipe,tag,V(a).lerp(V(b),.5).toArray())
+    m.scale.set(r,d.length(),r)
+    m.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),d.normalize())
+  }
+  function housing(p:T.Group,a:Point,b:Point,tag:Surface,w:number,d:number){
+    const v:number[]=[],ix:number[]=[]
+    const axis=V(b).sub(V(a)).normalize(),u=new T.Vector3(0,1,0).cross(axis).normalize(),t=axis.clone().cross(u)
+    const profile=[[1,.59],[.65,1],[-.65,1],[-1,.59],[-1,-.59],[-.65,-1],[.65,-1],[1,-.59]]
+    for(const [q,k] of [[0,.72],[.15,1],[.61,.93],[.88,.73],[1,.54]]){
+      const start=v.length/3
+      for(const [x,y] of profile)v.push(...V(a).lerp(V(b),q).addScaledVector(u,x*w*k).addScaledVector(t,y*d*k).toArray())
+      if(start)for(let j=0;j<8;j++){
+        const i=start+j,r=start+(j+1)%8
+        ix.push(i-8,r-8,r,i-8,r,i)
+      }
+    }
+    for(let j=1;j<7;j++)ix.push(0,j+1,j,32,32+j,33+j)
+    const g=new T.BufferGeometry()
+    g.setAttribute('position',new T.Float32BufferAttribute(v,3));g.setIndex(ix)
+    const f=g.toNonIndexed();f.computeVertexNormals()
+    part(p,f,tag,[0,0,0])
+  }
+  for(const s of [-1,1]) for(const f of [-1,1]){
+    const x=f>0?.217:-.286
+    const z=s*.112
+    rod(rigid,'steel',[x,.013,0],[x,.013,z],.043)
+    rod(rigid,'armor',[x,.006,z],[x,.049,z],.047)
+    const pivot=new T.Group(),p=new T.Group()
+    pivot.name='limb'
+    pivot.position.set(x,0,z*rigid.scale.z)
+    p.scale.copy(rigid.scale)
+    root.add(pivot);pivot.add(p)
+    const hip:Point=[0,.016,0],knee:Point=[.065*f,.025,.088*s],ankle:Point=[.151*f,-.132,.164*s]
+    const along=(a:Point,b:Point,q:number,dx=0,h=0,dz=0):Point=>V(a).lerp(V(b),q).add(new T.Vector3(dx*f,h,dz*s)).toArray()
+    // Double-supported transverse hinge and nested actuator.
+    for(const point of [hip,knee,ankle]){
+      const [a,b,c]=point
+      const r=point===ankle?.022:.032
+      rod(p,'steel',[a-.042*f,b,c+.021*s],[a+.042*f,b,c-.021*s],r)
+      if(far)continue
+      for(const sign of [-1,1]){
+        const pin=(d:number):Point=>[a+d*sign*f,b,c-.5*d*s*sign]
+        rod(p,'recess',pin(.04),pin(.044),r*.88)
+        rod(p,'trim',pin(.044),pin(.047),r*.64)
+        rod(p,'steel',pin(.047),pin(.049),r*.45)
+      }
+    }
+    housing(p,hip,knee,'steel',.036,.025)
+    housing(p,along(hip,knee,.1,0,.017),along(hip,knee,.89,0,.024),'armor',.031,.016)
+    rod(p,'steel',knee,ankle,.017)
+    housing(p,along(knee,ankle,.07,0,.003),along(knee,ankle,.63,0,.006),'armor',.036,.031)
+    housing(p,along(knee,ankle,.16,0,.017,.016),along(knee,ankle,.58,0,.013,.017),'steel',.017,.013)
+    for(const sign of [-1,1]){
+      const piston=(q:number)=>along(knee,ankle,q,.023*sign,0,-.014*sign)
+      rod(p,'steel',piston(.07),piston(.56),.013)
+      rod(p,'trim',piston(.56),piston(.95),.008)
+      if(!far){
+        rod(p,'recess',piston(.533),piston(.59),.015)
+        rod(p,'steel',piston(.8),piston(.94),.012)
+        const a=along(hip,knee,.01,.017*sign,-.01),b=along(knee,ankle,.45,.017*sign,-.006,-.018)
+        rod(p,'steel',a,along(a,b,.52),.012)
+        rod(p,'trim',along(a,b,.52),b,.007)
+      }
+    }
+    // Central pad plus articulated front and rear teeth sit on one plane.
+    part(p,plate,'rubber',[ankle[0],-.161,ankle[2]]).scale.set(.088,.014,.066)
+    for(const end of [-1,1])for(const side of [-1,1]){
+      const a:Point=[ankle[0]+end*.024,-.155,ankle[2]+side*.017]
+      const b:Point=[ankle[0]+end*.049,-.155,ankle[2]+side*.017]
+      housing(p,a,b,'armor',.015,.013)
+    }
+  }
+  return root
+}

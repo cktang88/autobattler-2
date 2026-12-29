@@ -1,3 +1,4 @@
+import { strikerHull } from './striker.ts'
 import type {Frame,Surface,Point} from './hulls.ts'
 
 import type {Tooling as Shop} from './platforms.ts'
@@ -6,7 +7,8 @@ import type {Tooling as Shop} from './platforms.ts'
 // Read stations from aft to fore. The cheek centre can travel independently
 // of its half width, so a paired housing can split, bow out and close again.
 export function mech(h:Shop,id:string,far:boolean) {
-  if (!['raider','mantis','strider','hunter','warlord','striker','arachnid','crab','titan','arachne'].includes(id)) return false
+  if(id==='striker'){strikerHull(h,far);return true}
+  if (!['raider','mantis','strider','hunter','warlord','arachnid','crab','titan','arachne'].includes(id)) return false
   function plate(tag:Surface,s:number,...sections:Frame[]){
     h.loft(tag,sections.map(([x,b,t,r,c=0])=>[x/1000,b/1000,t/1000,r/1000,c/1000]),s,.29)
   }
@@ -158,18 +160,6 @@ function crawler(h:Shop,id:string,far:boolean,plate:(tag:Surface,s:number,...sec
   visor:(x:number,y:number,w:number)=>void,lens:(x:number,y:number,z:number,r:number,s:number)=>void,
   stack:(x:number,z:number,y:number,s:number)=>void){
   switch(id){
-    case 'striker':
-      plate('steel',1,[-491,77,172,107],[-278,23,213,164],[263,33,209,144],[416,67,168,73])
-      plate('armor',1,[-481,143,211,76],[-378,106,225,123],[-143,121,223,137],[208,131,223,112],[381,143,182,61])
-      h.grille(-.401,.224,0,.131,.127,1)
-      for(const s of [-1,1]){
-        plate('armor',s,[-408,54,181,46,131],[-278,39,215,69,157],[-92,24,214,69,161],[173,52,217,78,169],[372,57,193,57,184],[457,48,135,35,164])
-        plate('team',s,[-126,32,219,43,189],[-61,36,217,49,184])
-        plate('steel',s,[249,103,194,26,182],[352,121,206,44,193],[411,107,164,36,178])
-        plate('trim',s,[411,57,128,29,169],[486,24,102,26,151],[648,-87,-81,3,96])
-        lens(427,117,34,27,s)
-      }
-      break
     case 'arachnid':
       plate('steel',1,[-311,38,161,128],[-67,9,177,143],[264,23,186,117],[388,89,157,49])
       plate('armor',1,[-211,103,189,123],[-38,105,228,163],[192,45,224,148],[369,88,173,88])
