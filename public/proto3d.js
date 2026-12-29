@@ -45920,16 +45920,26 @@ function lightChest(h, id, far) {
     for (const [y2, z, r] of [[0.388, -0.298, 0.082], [0.429, -0.186, 0.034], [0.347, -0.186, 0.034]]) {
       disc("steel", 0.076, y2, z, r, 0.039, n, 1, true);
       disc("trim", 0.114, y2, z, r * 0.87, 6e-3, n, 1, true);
-      disc("glass", 0.119, y2, z, r * 0.78, 6e-3, n, 1, true);
-      disc("heat", 0.125, y2, z, r * 0.25, 4e-3, 9, 1, true);
+      disc("recess", 0.119, y2, z, r * 0.82, 8e-3, n, 1, true);
+      if (far || r < 0.05) {
+        disc("glass", 0.126, y2, z, r * 0.71, 5e-3, n, 1, true);
+        if (r < 0.05) disc("heat", 0.131, y2, z, r * 0.17, 2e-3, 9, 1, true);
+      } else {
+        h.shell("glass", [[0.126, 0.06], [0.131, 0.055], [0.136, 0.043], [0.139, 0.026], [0.14, 9e-3]].map(
+          ([x2, radius]) => Array.from({ length: n }, (_, i) => {
+            const a = i * Math.PI * 2 / n;
+            return [x2, y2 + Math.cos(a) * radius, z + Math.sin(a) * radius];
+          })
+        ));
+        disc("recess", 0.139, y2, z, 0.016, 2e-3, 16, 1, true);
+        for (const side of [-1, 1]) block3("steel", 0.122, y2 - 6e-3, z + side * 0.064, 0.012, 0.012, 8e-3);
+      }
     }
     cheek2(-1, 407, [[-145, 341], [-98, 302], [21, 302], [41, 452], [-84, 471], [-145, 439]]);
     clasp(-1, -0.067, 0.356, 0.409);
     loft2("recess", [[-0.142, 0.475, 0.503, 0.103, -0.26], [0.093, 0.454, 0.488, 0.107, -0.267]]);
     loft2("armor", [[-0.146, 0.485, 0.511, 0.094, -0.26], [-0.114, 0.501, 0.526, 0.115, -0.26], [0.023, 0.495, 0.519, 0.121, -0.26], [0.112, 0.469, 0.489, 0.099, -0.267]], 1, 0.14);
     if (!far) {
-      disc("recess", 0.122, 0.388, -0.298, 0.043, 5e-3, n, 1, true);
-      disc("heat", 0.127, 0.388, -0.298, 0.019, 4e-3, n, 1, true);
       grille2(-0.063, 0.523, -0.26, 0.067, 0.118, 1);
     }
     block3("armor", -0.081, 0.214, 0.247, 0.173, 0.082, 0.137, 1, 0.32);
@@ -47671,7 +47681,12 @@ function armor(h, id, far, floor = -0.321, weapons = 0) {
       laminate([0.154, 0.317, 0.451, 0.184, 0.17], [0.257, 0.305, 0.455, 0.155, 0.134], [0.332, 0.241, 0.402, 0.12, 0.074]);
       break;
     case "bastion":
-      laminate([0.353, 0.267, 0.477, 0.111, 0.111], [0.424, 0.279, 0.465, 0.098, 0.098], [0.495, 0.308, 0.436, 0.049, 0.049], [0.547, 0.334, 0.41, 0.021, 0.021]);
+      laminate(
+        [0.357, 0.281, 0.463, 0.148, 0.148],
+        [0.428, 0.29, 0.454, 0.12, 0.12],
+        [0.497, 0.313, 0.431, 0.074, 0.074],
+        [0.548, 0.336, 0.408, 0.03, 0.03]
+      );
       break;
     case "colossus":
       laminate([0.378, 0.141, 0.306, 0.218, 0.21], [0.449, 0.132, 0.273, 0.14, 0.129], [0.515, 0.089, 0.232, 0.065, 0.047]);
@@ -47685,8 +47700,8 @@ function armor(h, id, far, floor = -0.321, weapons = 0) {
       laminate([0.13, 0.46, 0.53, 0.212, 0.203], [0.252, 0.453, 0.518, 0.191, 0.182], [0.407, 0.433, 0.49, 0.126, 0.111]);
       break;
     case "goliath":
-      laminate([0.35, 0.148, 0.322, 0.168, 0.146], [0.424, 0.135, 0.32, 0.121, 0.12]);
-      laminate([0.431, 0.243, 0.342, 0.139, 0.113], [0.527, 0.25, 0.304, 0.076, 0.053], [0.588, 0.226, 0.278, 0.032, 0.014]);
+      laminate([0.35, 0.148, 0.322, 0.191, 0.166], [0.424, 0.135, 0.32, 0.155, 0.134]);
+      laminate([0.431, 0.252, 0.342, 0.141, 0.122], [0.527, 0.256, 0.307, 0.078, 0.06], [0.588, 0.228, 0.276, 0.029, 0.019]);
       break;
     case "leviathan":
       laminate([0.414, 0.023, 0.174, 0.213, 0.207], [0.526, 0.014, 0.13, 0.209, 0.204], [0.622, 0.011, 0.094, 0.204, 0.196]);
@@ -50239,7 +50254,37 @@ function artilleryDeck(h, id, far) {
       block3("steel", x, y + 0.022, z, 0.048, 6e-3, 0.012, s, 0.24);
     };
     var line = line2, lid = lid2;
+    if (id === "longarm" || id === "siegeplat") {
+      const twin = id === "siegeplat";
+      const x = twin ? 0.469 : 0.488, top = twin ? 0.113 : 0.044, z = twin ? 0.174 : 0.215;
+      block3("steel", x - 0.028, top - 0.082, z, 0.095, 0.091, 0.079, s, 0.14);
+      block3("recess", x + 0.014, top - 0.066, z, 0.014, 0.054, 0.061, s);
+      for (const y of [top - 0.078, top - 0.012])
+        block3("armor", x + 0.018, y, z, 0.061, 0.016, 0.077, s, 0.18);
+      disc("steel", x + 0.035, top - 0.074, z, 0.011, 0.082, far ? 8 : 16, s);
+      disc("trim", x + 0.035, top + 5e-3, z, 0.014, 7e-3, 8, s);
+      const width = z - 0.05;
+      block3("steel", x - 0.033, top - 0.026, z * 0.5 - 0.02, 0.073, 0.033, width + 9e-3, s, 0.11);
+      loft2("armor", [
+        [x - 0.068, top - 6e-3, top + 0.011, width * 0.46, width * 0.51],
+        [x - 0.019, top + 4e-3, top + 0.021, width * 0.49, width * 0.51],
+        [x + 0.011, top - 0.03, top + 2e-3, width * 0.415, width * 0.51]
+      ], s, 0.13);
+      if (!far) {
+        for (const p of [0.18, 0.82]) disc("steel", x - 0.029, top + 0.016, p * width, 6e-3, 6e-3, 6, s);
+        block3("recess", x + 6e-3, top - 0.057, width * 0.51, 9e-3, 0.026, width * 0.74, s, 0.2);
+        block3("steel", x + 9e-3, top - 0.051, width * 0.51, 6e-3, 9e-3, width * 0.61, s);
+      }
+    }
     if (id === "carriage") {
+      loft2("recess", [[0.367, 0.113, 0.14, 0.071, 0.078], [0.472, 0.087, 0.1, 0.051, 0.057]], s, 0.07);
+      loft2("armor", [[0.371, 0.128, 0.146, 0.067, 0.078], [0.423, 0.108, 0.132, 0.063, 0.073], [0.476, 0.094, 0.105, 0.046, 0.057]], s, 0.14);
+      if (!far) {
+        block3("steel", 0.382, 0.141, 0.107, 0.017, 9e-3, 0.032, s, 0.2);
+        disc("steel", 0.456, 0.107, 0.031, 7e-3, 8e-3, 6, s);
+        block3("recess", 0.361, 0.131, 0.06, 7e-3, 0.013, 0.086, s);
+        block3("glass", 0.365, 0.134, 0.06, 3e-3, 7e-3, 0.068, s);
+      }
       loft2("steel", [[-0.384, 0.116, 0.183, 0.033, 0.202], [-0.32, 0.106, 0.202, 0.063, 0.215], [-0.19, 0.081, 0.197, 0.069, 0.222], [-0.112, 0.079, 0.149, 0.045, 0.184]], s);
       lid2(-0.257, 0.2, 0.221, 0.136, 0.102);
       loft2("armor", [[0.121, 0.038, 0.132, 0.022, 0.204], [0.231, 0.069, 0.169, 0.068, 0.217], [0.34, 0.057, 0.136, 0.039, 0.205]], s);
@@ -54021,13 +54066,13 @@ function buildFoundryUnit(design, team, far, shadow) {
     const shoulderCannon = shoulders && ch.id === "warlord" && mod.id === "cannon";
     const wingPod = ch.id === "strider" && mod.id === "atgm" && main;
     const lowScope = ch.id === "hunter" && mod.id === "sniper" && main;
-    const breadth = scale * (wingPod ? 0.64 : lowScope ? 0.645 : siegePair ? 0.42 : shoulderCannon ? 0.396 : tool ? 0.68 : shoulders && ch.id === "warlord" ? 0.56 : shoulders ? 0.69 : paired ? 0.551 : rack ? 0.824 : giant ? 0.831 : 0.725);
+    const breadth = scale * (wingPod ? 0.756 : lowScope ? 0.645 : siegePair ? 0.42 : shoulderCannon ? 0.396 : tool ? 0.68 : shoulders && ch.id === "warlord" ? 0.56 : shoulders ? 0.69 : paired ? 0.551 : rack ? 0.824 : giant ? 0.831 : 0.725);
     const splitBattery = !main && paired && ch.id === "citadel";
-    const spacing = light && paired && ch.id === "raider" ? W * 0.342 : wingPod && paired ? W * 0.316 : siegePair ? W * 0.151 : shoulderCannon ? W * 0.212 : shoulders ? scale * (ch.id === "warlord" ? 0.41 : ch.id === "strider" ? 0.494 : 0.408) : splitBattery ? scale * 0.448 : breadth * (rack ? 0.292 : 0.267);
+    const spacing = light && paired && ch.id === "raider" ? W * 0.342 : wingPod && paired ? W * 0.328 : siegePair ? W * 0.151 : shoulderCannon ? W * 0.212 : shoulders ? scale * (ch.id === "warlord" ? 0.41 : ch.id === "strider" ? 0.494 : 0.408) : splitBattery ? scale * 0.448 : breadth * (rack ? 0.292 : 0.267);
     const axis = shoulderCannon ? 0.221 : ch.id === "carriage" ? 0.39 : ch.id === "centipede" && mod.id === "mortar" ? 0.401 : profile === "torso" ? 0.259 : profile === "recon" ? 0.254 : rack ? 0.314 : artillery2 ? 0.335 : giant ? 0.312 : 0.276;
     const mouth = paired ? spacing / scale : 0;
     const gap = mouth + breadth / scale * (rack ? 0.249 : 0.201);
-    const primaryLength = wingPod ? 0.175 : lowScope ? 0.708 : ch.id === "warden" && mod.id === "twin120" ? 0.693 : ch.id === "goliath" && mod.id === "avenger" ? 0.769 : siegePair ? 0.664 : shoulderCannon ? 0.603 : ch.id === "titan" && mod.id === "annihilator" ? 0.887 : ch.id === "crab" ? 0.393 : ch.id === "strider" && rack ? 0.327 : ch.id === "siegeplat" && long ? 0.51 : (gunLengths[ch.id] ?? 1) * (rack ? 0.477 * rackScale : long ? 0.968 : compact ? 0.528 : shoulders ? 0.661 : type === "tracer" ? 0.643 : 0.761);
+    const primaryLength = wingPod ? 0.19 : lowScope ? 0.708 : ch.id === "warden" && mod.id === "twin120" ? 0.693 : ch.id === "goliath" && mod.id === "avenger" ? 0.769 : siegePair ? 0.664 : shoulderCannon ? 0.603 : ch.id === "titan" && mod.id === "annihilator" ? 0.887 : ch.id === "crab" ? 0.393 : ch.id === "strider" && rack ? 0.327 : ch.id === "siegeplat" && long ? 0.51 : (gunLengths[ch.id] ?? 1) * (rack ? 0.477 * rackScale : long ? 0.968 : compact ? 0.528 : shoulders ? 0.661 : type === "tracer" ? 0.643 : 0.761);
     const length = corner ? scale * (rack ? 0.87 : long ? 1.72 : ch.id === "colossus" ? 1.64 : 1.33) : train2 ? W * (mod.id === "mortar" ? 0.74 : rack ? 0.53 : 0.69) : tool ? breadth : store ? L * store.length : main ? L * primaryLength : scale * (rack ? 0.822 : long ? 1.31 : 1.111);
     t.r = scale * 0.3;
     if (ch.id === "saucer" && mod.id === "tesla" && arms.length === 1) {
