@@ -288,7 +288,7 @@ test('Warlord turns its armored torso and both cannons without moving the feet',
   feet.forEach((f,i)=>assert.ok(f.matrixWorld.equals(before[i])));
 });
 
-test('Strider yaws the two swept launchers with its torso and reloads on separate rails',()=>{
+test('Strider yaws the two caged launchers with its torso and reloads on separate rails',()=>{
   for(const far of [false,true]){
     const u=build('strider',designs.strider,far);
     const [a,b]=u.turrets;
@@ -345,6 +345,27 @@ test('mobile artillery rests on running gear alone, with the gun buggy supported
       }
       assert.equal(contacts.size,6)
       assert.equal(u.turrets[0].yaw.position.x,0)
+    }
+  }
+})
+
+test('light bipeds plant a level sole and maintain link lengths during strafes and reversals',()=>{
+  for(const id of ['raider','hunter','strider','mantis'])for(const far of [false,true]){
+    const u=build(id,designs[id],far)
+    const [hips,knees,feet]=['limb','knee','boot'].map(n=>u.root.getObjectsByProperty('name',n))
+    assert.equal(feet.length,2)
+    const length=hips[0].position.distanceTo(knees[0].position)
+    for(const dir of [0,Math.PI/4,Math.PI/2,Math.PI,-Math.PI/2])for(let i=0;i<16;i++){
+      u.animate(i/16,.016,1,dir)
+      u.root.updateMatrixWorld(true)
+      const ground=feet.map((f,j)=>{
+        assert.ok(Math.abs(hips[j].position.distanceTo(knees[j].position)-length)<1e-5,id)
+        assert.ok(Math.abs(knees[j].position.distanceTo(f.position)-length)<1e-5,id)
+        assert.equal(f.rotation.x,0)
+        assert.equal(f.rotation.z,0)
+        return new T.Box3().setFromObject(f,true).min.y
+      })
+      assert.ok(Math.abs(Math.min(...ground))<.0001,id+' '+ground)
     }
   }
 })

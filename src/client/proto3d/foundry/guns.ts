@@ -281,56 +281,40 @@ export function buildGun(kind:string, seed:number, far:boolean, chassis='', flan
     return gun;
   }
   if(chassis==='strider' && id==='atgm'){
-    // An angled launch hood over an exposed eight-cell magazine. The
-    // forward lip shadows the rounds, the slotted rear lets exhaust escape.
+    // Twin sealed cassettes on an open crash cage. Each cassette slides
+    // out aft, leaving the sight line and the rear exhausts unobstructed.
     const rounds=new THREE.Group();
     rounds.name='payload';
     recoil.add(rounds);
-    plate('steel',-.547,.63,-.074,0,.132,.358,.83,.19);
-    // Each launcher has an outboard trailing blade and an inboard
-    // relief for the shoulder joint. Leave the face perpendicular to aim.
-    plate('steel',-.477,.419,.017,0,.202,.284,1.39,.48);
-    plate('recess',.398,.815,.002,0,.223,.428,.959,.03);
-    plate('steel',.462,.871,-.118,0,.028,.398,.99);
-    function hood(tag:Surface,rows:number[][]){
-      const v:number[]=[],indices:number[]=[];
-      for(const [x,lo,hi,z,w] of rows){
-        const start=v.length/3;
-        for(const [y,d] of [[hi,w*.64],[hi-.034,w],[lo,w*.92],[lo,-w],[hi-.021,-w],[hi,-w*.75]])
-          v.push(x,y,(z+d)*flank);
-        if(start)for(let j=0;j<6;j++){
-          const a=start+j,b=start+(j+1)%6;
-          indices.push(a-6,b-6,a,b-6,b,a);
-        }
+    plate('steel',-.58,.54,-.115,0,.095,.323,.89,.23);
+    plate('recess',-.74,.794,0,0,.236,.424,1,0,.12);
+    for(const sign of sides){
+      const z=sign*.219;
+      plate('armor',-.704,.683,0,z,.262,.041,.93,-.36);
+      plate('steel',-.79,.811,sign*.122,0,.032,.407);
+      for(const x of [-.603,.437]){
+        plate('steel',x,x+.089,0,z,.314,.066);
+        plate('armor',x,x+.089,.143,0,.043,.456);
+        if(!far)tube('trim',x+.088,x+.096,.132,z,.009,.009,6);
       }
-      const last=v.length/3-6;
-      for(let i=1;i<5;i++)indices.push(0,i+1,i,last,last+i,last+i+1);
-      const geo=new THREE.BufferGeometry();
-      geo.setAttribute('position',new THREE.Float32BufferAttribute(v,3));
-      geo.setIndex(flank<0?indices.reverse():indices);
-      const flat=geo.toNonIndexed(); flat.computeVertexNormals();
-      mesh(tag,flat,0,0,0);
-    }
-    hood('armor',[[-1.14,.143,.182,.288,.025],[-.624,.068,.166,.14,.18],[-.18,.086,.187,.053,.246],[.112,.101,.192,.025,.236]]);
-    hood('armor',[[.122,.108,.192,.023,.236],[.582,.11,.177,0,.261],[1.04,.119,.163,-.018,.227]]);
-    hood('steel',[[-.841,-.003,.107,.18,.035],[-.378,-.082,.136,.196,.113],[.456,-.071,.157,.208,.058],[.918,.063,.148,.201,.027]]);
-    hood('armor',[[-.653,-.009,.071,.271,.044],[-.247,-.087,.147,.274,.049],[.188,-.069,.148,.251,.041],[.802,-.091,.131,.215,.025]]);
-    if(!far){
-      for(const side of sides){
-        tube('steel',-.594,-.31,.017,side*.059,.052);
-        tube('recess',-.608,-.592,.017,side*.059,.041);
-        tube('trim',-.307,.366,-.104,side*.11,.011);
+      for(const d of sides){
+        tube('steel',-.768,.822,.144*d,z,.018,.018,far?6:12);
+        if(!far)tube('trim',.806,.827,.144*d,z,.019);
       }
-      for(let j=0;j<5;j++){
-        const x=-.144+j*.047;
-        box('recess',x,x+.025,.19,.073*flank,.009,.127);
+      plate('armor',-.498,.419,.142,sign*.11,.046,.165,.92);
+      if(!far){
+        box('recess',-.374,.293,.165,sign*.11,.005,.098);
+        box('steel',-.338,.263,.17,sign*.11,.009,.073);
+        box('team',.552,.691,.14,sign*.134,.012,.066);
+        plate('steel',.747,.815,0,z,.29,.03);
       }
     }
     for(let i=0;i<8;i++){
       const y=i<4?.051:-.051,z=(i%4-1.5)*.098;
       parent=gun;
       muzzle(.774,.84,y,z,.047,.039);
-      if(!far)tube('steel',-.762,-.717,y,z,.039,.041);
+      if(!far)tube('steel',-.783,-.717,y,z,.042,.046);
+      if(!far)tube('recess',-.788,-.781,y,z,.034);
       parent=rounds;
       tube('steel',.799,.855,y,z,.032,.024);
       tube('armor',.855,.87,y,z,.024,.013);
@@ -630,6 +614,20 @@ export function buildGun(kind:string, seed:number, far:boolean, chassis='', flan
     }
     if(/laser|prism|leech|heatray|entropy|slowbeam/.test(id)){
       // Discrete beam directors, each with its own objective and split sunshade.
+      if(chassis==='raider'){
+        // A forearm shell wraps the optical bench with a recessed coolant rail.
+        plate('steel',.21,.804,0,0,.286,.272,.76,-.29);
+        for(const sign of sides){
+          plate('armor',.283,.858,.132*sign,0,.121,.308,.58,sign*-.48);
+          plate('armor',.177,.398,0,.149*sign,.283,.062,.81,-.19);
+          if(!far){
+            box('recess',.399,.759,0,.131*sign,.118,.016);
+            tube('trim',.364,.771,-.03,.142*sign,.012);
+            tube('steel',.356,.796,.038,.14*sign,.024);
+            plate('team',.751,.8,0,.118*sign,.176,.032);
+          }
+        }
+      }
       const count=id==='prism'?3:/twin|leech/.test(id)?2:1;
       const lens=/heatray|entropy/.test(id)?'heat':'light';
       plate('steel',.177,.452,0,0,.268,.337,.786,-.32);
@@ -864,6 +862,23 @@ export function buildGun(kind:string, seed:number, far:boolean, chassis='', flan
       if(id==='sniper'){
         // Free-floating tapered thermal jacket extends past the Hunter's
         // long nose. Keep the barrel readable against dark ground on turns.
+        if(chassis==='hunter'){
+          plate('steel',.292,.487,y,z,.194,.209,.81,-.45);
+          for(const sign of sides){
+            plate('armor',.266,.472,y,z+sign*.1,.234,.051,.71,-.37);
+            if(!far)for(let j=0;j<5;j++){
+              const x=.309+j*.026;
+              box('recess',x,x+.014,y,z+sign*(.126-j*.001),.122,.008).rotation.z=-.26;
+            }
+          }
+          tube('steel',brake-.051,brake+.023,y,z,.053,.082);
+          tube('trim',brake-.047,brake-.037,y,z,.059);
+          plate('steel',brake,.969,y,z,.148,.145,.9,-.19);
+          if(!far)for(const sign of sides)for(let j=0;j<2;j++){
+            const x=brake+.012+j*(.951-brake)*.5;
+            box('recess',x,x+.017,y,z+sign*.071,.085,.009);
+          }
+        }
         tube('steel',.409,.696,y,z,.064,.057);
         tube('armor',.519,.669,y,z,.071,.058);
         tube('trim',.666,.68,y,z,.059,.054);

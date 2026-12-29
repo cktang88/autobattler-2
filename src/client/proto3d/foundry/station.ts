@@ -344,7 +344,7 @@ export function station(system:string, width:number, paired:boolean, far:boolean
     return g
   }
   if(chassis==='strider' && paired && kind==='atgm'){
-    // Swept launch racks pivot on the wing roots, clear of the head.
+    // Caged launch racks pivot on the shoulder shafts, clear of the head.
     for(const s of sides){
       const z=s*armSpan;
       shaft('steel',.082,axis,z,.039,.269);
