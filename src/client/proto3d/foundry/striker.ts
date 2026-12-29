@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {mill} from './heavywalker.ts'
 import type { Tooling } from './platforms.ts'
 import type { Point, Surface } from './hulls.ts'
 
@@ -136,7 +137,6 @@ export function strikerGear(far:boolean) {
   const n=far?8:16
   const V=(a:Point)=>new T.Vector3(...a)
   const pipe=new T.CylinderGeometry(1,1,1,n)
-  const plate=new T.BoxGeometry()
   function part(parent:T.Group,g:T.BufferGeometry,tag:Surface,p:Point){
     const m=new T.Mesh(g)
     m.name=tag;m.position.set(...p);parent.add(m)
@@ -178,21 +178,33 @@ export function strikerGear(far:boolean) {
     root.add(pivot);pivot.add(p)
     // Front knees sit outboard of the fixed shoulder shields. Their
     // wider stroke projects a distinct pair of elbows at tactical zoom.
-    const hip:Point=[0,.016,0]
-    const knee:Point=f>0?[.076,.097,.186*s]:[-.112,.066,.119*s]
+    const hip:Point=[0,0,0]
+    const knee:Point=f>0?[.076,.112,.186*s]:[-.112,.139,.16*s]
     const ankle:Point=[.207*f,-.132,(f>0?.199:.179)*s]
+    // Supply the same frame to the two-link solver as to bake().
+    // The Striker gearbox compensates for the long hull at each pivot.
+    pivot.userData.knee=V(knee).multiply(rigid.scale)
+    pivot.userData.ankle=V(ankle).multiply(rigid.scale)
+    const shin=new T.Group(),shoe=new T.Group()
+    for(const part of [shin,shoe]){
+      const joint=new T.Group()
+      joint.name=part===shin?'shin':'shoe'
+      part.scale.copy(rigid.scale)
+      joint.add(part)
+      pivot.add(joint)
+    }
     const along=(a:Point,b:Point,q:number,dx=0,h=0,dz=0):Point=>V(a).lerp(V(b),q).add(new T.Vector3(dx*f,h,dz*s)).toArray()
     // Double-supported transverse hinge and nested actuator.
     for(const point of [hip,knee,ankle]){
-      const [a,b,c]=point
+      const [a,b,c]=point,link=point===ankle?shoe:p
       const r=point===ankle?.022:.032
-      rod(p,'steel',[a-.042*f,b,c+.021*s],[a+.042*f,b,c-.021*s],r)
+      rod(link,'steel',[a-.042*f,b,c+.021*s],[a+.042*f,b,c-.021*s],r)
       if(far)continue
       for(const sign of [-1,1]){
         const pin=(d:number):Point=>[a+d*sign*f,b,c-.5*d*s*sign]
-        rod(p,'recess',pin(.04),pin(.044),r*.88)
-        rod(p,'trim',pin(.044),pin(.047),r*.64)
-        rod(p,'steel',pin(.047),pin(.049),r*.45)
+        rod(link,'recess',pin(.04),pin(.044),r*.88)
+        rod(link,'trim',pin(.044),pin(.047),r*.64)
+        rod(link,'steel',pin(.047),pin(.049),r*.45)
       }
     }
     housing(p,hip,knee,'steel',.036,.025)
@@ -203,32 +215,50 @@ export function strikerGear(far:boolean) {
       rod(p,'recess',along(knee,knee,0,0,.048),along(knee,knee,0,0,.052),.029)
       if(!far){
         rod(p,'trim',along(knee,knee,0,0,.052),along(knee,knee,0,0,.058),.016)
-        housing(p,along(knee,ankle,.05,0,0,.028),along(knee,ankle,.48,0,0,.028),'armor',.022,.037)
+        housing(shin,along(knee,ankle,.05,0,0,.028),along(knee,ankle,.48,0,0,.028),'armor',.022,.037)
       }
     }
-    rod(p,'steel',knee,ankle,.017)
-    housing(p,along(knee,ankle,.07,0,.003),along(knee,ankle,.63,0,.006),'armor',.036,.031)
-    housing(p,along(knee,ankle,.16,0,.017,.016),along(knee,ankle,.58,0,.013,.017),'steel',.017,.013)
+    rod(shin,'steel',knee,ankle,.017)
+    housing(shin,along(knee,ankle,.07,0,.003),along(knee,ankle,.63,0,.006),'armor',.036,.031)
+    housing(shin,along(knee,ankle,.16,0,.017,.016),along(knee,ankle,.58,0,.013,.017),'steel',.017,.013)
     for(const sign of [-1,1]){
       const piston=(q:number)=>along(knee,ankle,q,.023*sign,0,-.014*sign)
-      rod(p,'steel',piston(.07),piston(.56),.013)
-      rod(p,'trim',piston(.56),piston(.95),.008)
+      rod(shin,'steel',piston(.07),piston(.56),.013)
+      rod(shin,'trim',piston(.56),piston(.95),.008)
       if(!far){
-        rod(p,'recess',piston(.533),piston(.59),.015)
-        rod(p,'steel',piston(.8),piston(.94),.012)
-        const a=along(hip,knee,.01,.017*sign,-.01),b=along(knee,ankle,.45,.017*sign,-.006,-.018)
+        rod(shin,'recess',piston(.533),piston(.59),.015)
+        rod(shin,'steel',piston(.8),piston(.94),.012)
+        const a=along(hip,knee,.01,.017*sign,-.01),b=along(hip,knee,.98,.017*sign,-.026,-.008)
         rod(p,'steel',a,along(a,b,.52),.012)
         rod(p,'trim',along(a,b,.52),b,.007)
       }
     }
-    // Four broad load shoes remain coplanar with the rubber foot.
-    // Each toe forks away from the ankle to expose the center groove.
-    part(p,plate,'rubber',[ankle[0],-.161,ankle[2]]).scale.set(.112,.014,.088)
-    for(const end of [-1,1])for(const side of [-1,1]){
-      const a:Point=[ankle[0]+end*.008,-.141,ankle[2]+side*.022]
-      const b:Point=[ankle[0]+end*.078,-.154,ankle[2]+side*.035]
-      housing(p,a,b,'armor',.025,.017)
-      if(!far)rod(p,'steel',along(a,b,.36,0,.014),along(a,b,.8,0,.012),.007)
+    // Tapered shin guard over the piston crosshead. Carry the two feed
+    // lines on the lower link so the knee stays closed while turning.
+    housing(shin,along(knee,ankle,.43,.023,.01),along(knee,ankle,.89,.024,.009),'armor',.028,.014)
+    if(!far){
+      rod(shin,'trim',along(knee,ankle,.56,.028,.011),along(knee,ankle,.76,.027,.009),.005)
+      housing(shin,along(knee,ankle,.4,.015,.005),along(knee,ankle,.48,.015,.005),'steel',.036,.022)
+    }
+    // Wide leading skid, short rear shoe. Mount the detachable cleats
+    // to a common heel through a diagonal transverse wrist.
+    const pad=new T.Group()
+    shoe.add(pad)
+    pad.position.set(...ankle)
+    pad.rotation.y=f<0?Math.PI:0
+    const foot=mill(pad,far,s*f)
+    const reach=f>0?89:74
+    foot.casting('rubber',[-36,-51,24,0,35],[-28,-52,32,0,39])
+    foot.casting('steel',[-29,-52,23,0,37],[-19,-41,39,0,43],[-5,-19,23,0,31])
+    for(const sign of [-1,1]){
+      const z=sign*24
+      foot.casting('rubber',[-36,19,reach,z,17],[-28,12,reach-1,z,19])
+      foot.casting('steel',[-29,13,reach,z,19],[-23,16,reach,z,21],[-11,7,reach-22,z,19],[1,8,31,z,14])
+      foot.casting('armor',[-22,27,reach-5,z,19],[-13,21,reach-14,z,19],[1,12,38,z,14],[6,11,23,z,11])
+      if(!far){
+        foot.ram('trim',[41,-8,z],[41,-3,z],4,3,6)
+        foot.casting('steel',[-23,-42,-17,z,12],[-12,-34,-5,z,14],[7,-21,9,z,8])
+      }
     }
   }
   return root
