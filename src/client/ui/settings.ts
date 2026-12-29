@@ -156,5 +156,9 @@ export function settingsScreen(app: App): Screen {
       ),
     ),
   );
-  return { el };
+  const onKey = (e:KeyboardEvent) => {
+    if (e.key === 'Escape' && !e.defaultPrevented && !document.querySelector('.modal-back,.k-pop')) app.go({ name: 'menu' });
+  };
+  window.addEventListener('keydown',onKey);
+  return { el, destroy:()=>window.removeEventListener('keydown',onKey) };
 }

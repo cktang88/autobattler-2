@@ -55,10 +55,11 @@ export function playerName(): string {
   try { const s = currentSession(); return (s && !s.auto && s.name) || 'Commander'; } catch { return 'Commander'; }
 }
 
-export function vsaiScreen(app: App, route: { name: 'vsai'; from?: 'lobby' | 'menu' } = { name: 'vsai' }): Screen {
-  /** loadout editor only (menu "Loadout" / lobby "Change loadout"): Done goes back, no difficulty / Start */
+export function vsaiScreen(app: App, route: { name: 'vsai'; from?: 'lobby' | 'menu' | 'classic' } = { name: 'vsai' }): Screen {
+  /** The loadout editor returns to whichever screen opened it. */
   const editOnly = route.from != null;
-  const backTo = route.from === 'lobby' ? 'lobby' as const : route.from === 'menu' ? 'menu' as const : 'classic' as const;
+  const backTo = route.from ?? 'classic';
+  const leave = () => { sfx('click'); app.go({ name: backTo }); };
   playMusic('menu');
   let diff: AiDifficulty = 'normal';
   let sort: Sort = 'cost';
@@ -299,11 +300,11 @@ export function vsaiScreen(app: App, route: { name: 'vsai'; from?: 'lobby' | 'me
 
   const el = h('div.screen.dbscreen', null,
     h('div.topbar', null,
-      h('button.icon', { onclick: () => { sfx('click'); app.go({ name: backTo }); }, title: 'Back' }, '‹ Back'),
+      h('button.icon', { onclick: leave, title: 'Back' }, '‹ Back'),
       h('h2', null, route.from === 'lobby' ? 'Multiplayer loadout' : editOnly ? 'Loadout' : 'Play vs AI'),
       h('span.spacer'),
       editOnly ? null : diffHost,
-      editOnly ? h('button.big.primary', { onclick: () => { sfx('click'); app.go({ name: backTo }); }, disabled: !deck.length }, 'Done ›') : null,
+      editOnly ? h('button.big.primary', { onclick: leave, disabled: !deck.length }, 'Done ›') : null,
       !editOnly && resumable ? h('button.warn', {
         onclick: () => { sfx('click'); const d = LocalDriver.resume(); if (d) app.go({ name: 'match', driver: d }); },
         title: `Round ${resumable.match.round} vs ${resumable.match.players[1].name} · HP ${resumable.match.players[0].hp} – ${resumable.match.players[1].hp}`,
@@ -330,6 +331,24 @@ export function vsaiScreen(app: App, route: { name: 'vsai'; from?: 'lobby' | 'me
   const onResize = () => { for (const p of previews) paintPreview(p.c, p.d, 0); };
   libraryTab.setAttribute('aria-pressed', 'true');
   deckTab.setAttribute('aria-pressed', 'false');
+  const onEscape = (e: KeyboardEvent) => {
+    if (e.key !== 'Escape' || e.defaultPrevented || e.repeat || e.isComposing || document.querySelector('.modal-back, [role="dialog"], [role="listbox"]')) return;
+    if (document.activeElement === search) {
+      if (!search.value) search.blur();
+      return; // the browser clears search fields on Escape
+    }
+    if (pending) {
+      const id = pending;
+      libraryTab.click();
+      collHost.querySelector<HTMLElement>(`[data-fk="coll-${CSS.escape(id)}"]`)?.focus();
+      return;
+    }
+    leave();
+  };
   window.addEventListener('resize', onResize);
-  return { el, destroy: () => window.removeEventListener('resize', onResize) };
+  window.addEventListener('keydown', onEscape);
+  return { el, destroy() {
+    window.removeEventListener('resize', onResize);
+    window.removeEventListener('keydown', onEscape);
+  } };
 }

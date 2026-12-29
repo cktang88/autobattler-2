@@ -280,3 +280,21 @@
   .lobby .lobby-user .lobby-link { font-size:12px; min-height:22px; padding:0; max-width:24vw; }
   .lobby .lobby-login { margin:0; padding:16px; }
 }
+
+/* Short windows scroll the collection controls away with the cards. Keep
+   the tabs and match controls reachable without pinning a second toolbar. */
+@media(max-height:520px) {
+  .dbscreen .topbar { padding-block:calc(5px + var(--safe-t)) 5px; }
+  .dbscreen .db-tabs { padding-top:5px; }
+  .dbscreen .db-body { padding-block:5px; }
+  .dbscreen .db-left { padding:8px; overflow:auto; grid-template-rows:none; grid-auto-rows:max-content; }
+  .dbscreen .db-coll { overflow:visible; }
+  .dbscreen .db-card { padding:6px; gap:3px; }
+  .dbscreen .db-coll .db-card[class] .db-prev { height:clamp(42px,100dvh - 278px,66px); }
+  .dbscreen .db-tools,.dbscreen .db-heading,.dbscreen .db-search { margin-bottom:5px; }
+}
+@media(min-width:651px) and (max-width:850px) and (max-height:520px) {
+  .dbscreen .db-left { grid-template-columns:minmax(0,1fr) minmax(270px,41%) auto; }
+  .dbscreen .db-heading { grid-column:3; grid-row:1; }
+  .dbscreen .db-heading .panel-title { display:none; }
+}

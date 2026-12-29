@@ -2365,6 +2365,13 @@ export const garageScreen: ScreenFn<{ name: 'garage'; designId?: string }> = (ap
   nameInput.value = draft.name;
   renderTools();
   update();
+  if (route?.designId) {
+    revealSelected();
+    requestAnimationFrame(() => {
+      if (!el.isConnected) return;
+      listEl.querySelector('.g-row.sel')?.scrollIntoView({ block: 'nearest' });
+    });
+  }
   void start3d();
 
   return {

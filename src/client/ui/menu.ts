@@ -23,24 +23,25 @@ function demoInput(seed: number): BattleInput | null {
   const designs = STARTER_DESIGNS.filter((d) => { try { computeStats(d); return true; } catch { return false; } });
   if (!designs.length) return null;
   const rng = makeRng(seed);
-  const mk = (): Placement[] => {
+  const mk = (featured=false): Placement[] => {
     const out: Placement[] = [];
     let budget = 3500;
     for (let tries = 0; tries < 80 && budget > 0; tries++) {
-      const d = designs[Math.floor(rng() * designs.length)];
+      const opening=featured && tries===0;
+      const d = (opening && designs.find(d=>d.id==='starter-matriarch')) || designs[Math.floor(rng() * designs.length)];
       const st = computeStats(d);
       if (st.cost > budget) continue;
       const spacing = hasSpacing(st) ? Math.floor(rng() * (MAX_SPACING + 1)) : 0;
       const dim = blockDims(st, spacing);
-      const x = Math.floor(rng() * (DEPLOY_W - dim.w + 1));
-      const y = Math.floor(rng() * (DEPLOY_D - dim.h + 1));
+      const x = opening ? Math.floor((DEPLOY_W-dim.w)/2) : Math.floor(rng() * (DEPLOY_W - dim.w + 1));
+      const y = opening ? 0 : Math.floor(rng() * (DEPLOY_D - dim.h + 1));
       if (out.some((p) => blocksOverlap({ x, y, spacing }, st, p, shapeOf(designs, p.designId)))) continue;
       out.push({ uid: out.length + 1, designId: d.id, x, y, level: 1 + Math.floor(rng() * 2), round: 1, ...(spacing ? { spacing } : {}) });
       budget -= st.cost;
     }
     return out;
   };
-  return { seed, sides: [{ designs, units: mk() }, { designs, units: mk() }] };
+  return { seed, sides: [{ designs, units: mk(true) }, { designs, units: mk() }] };
 }
 
 function shapeOf(designs: Design[], id: string): BlockShape {
@@ -107,7 +108,7 @@ export function classicScreen(app: App): Screen {
         modeCard('Multiplayer', 'Take turns online. Return to deploy whenever you like.', go(() => app.go({ name: 'lobby' }))),
       ),
       h('div.menu-links', null,
-        h('button.link', { onclick: go(() => app.go({ name: 'vsai', from: 'menu' })) }, 'Edit Loadout'),
+        h('button.link', { onclick: go(() => app.go({ name: 'vsai', from: 'classic' })) }, 'Edit Loadout'),
         h('button.link', { onclick: go(() => openModal('How to play', howToPlay())) }, 'How to play'),
       ),
     )),
@@ -201,7 +202,10 @@ export function menuScreen(app: App): Screen {
       e.preventDefault()
       items[(cursor+(e.key==='ArrowUp'?-1:1)+items.length)%items.length].focus()
     }
-    if(e.key==='Enter' && document.activeElement===document.body)items[cursor]?.click()
+    if(e.key==='Enter' && (document.activeElement===document.body || list.contains(document.activeElement))) {
+      e.preventDefault()
+      if(!e.repeat)items[cursor]?.click()
+    }
   }
   window.addEventListener('keydown',onKey)
 
@@ -223,6 +227,7 @@ export function menuScreen(app: App): Screen {
     if (!input || !battleWorks) return;
     try {
       battle = new Battle(input);
+      view?.setDirector?.(true,true);
       battle.step();
       if (battle.done) { battleWorks = false; battle = null; } // sim not available yet → idle board only
     } catch (e) {

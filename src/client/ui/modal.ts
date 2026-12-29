@@ -6,17 +6,35 @@ import { sfx } from '../audio.ts';
 export interface ModalHandle { close(): void; el: HTMLElement }
 
 export function openModal(title: string, body: Node, actions: HTMLElement[] = []): ModalHandle {
-  const close = () => { back.remove(); document.removeEventListener('keydown', onKey, true); };
-  const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); close(); } };
+  const trigger = document.activeElement;
+  const root = document.getElementById('app');
+  const top = () => Array.from(document.querySelectorAll<HTMLElement>('body > .modal-back')).at(-1);
+  const close = () => {
+    if (!back.isConnected) return;
+    const active = top() === back;
+    back.remove();
+    document.removeEventListener('keydown', onKey, true);
+    const previous = top();
+    if (previous) previous.inert = false;
+    else if (root) root.inert = false;
+    if (active && trigger instanceof HTMLElement && trigger.isConnected) trigger.focus({preventScroll:true});
+  };
+  const onKey = (e: KeyboardEvent) => {
+    if (e.key === 'Escape' && top() === back) { e.stopImmediatePropagation(); close(); }
+  };
   const closeBtn = h('button', { onclick: () => { sfx('click'); close(); } }, actions.length ? 'Cancel' : 'Close');
-  const panel = h('div.panel.modal', { role: 'dialog' },
+  const panel = h('div.panel.modal', { role: 'dialog', 'aria-modal':'true', 'aria-label':title },
     h('h2', null, title),
     body,
     h('div.modal-actions', null, ...actions, closeBtn),
   );
   const back = h('div.modal-back', { onclick: (e: Event) => { if (e.target === back) close(); } }, panel);
   document.addEventListener('keydown', onKey, true);
+  const previous = top();
+  if (previous) previous.inert = true;
+  else if (root) root.inert = true;
   document.body.append(back);
+  (panel.querySelector<HTMLElement>('input:not([type=hidden]):not([disabled])') ?? closeBtn).focus({preventScroll:true});
   return { close, el: panel };
 }
 

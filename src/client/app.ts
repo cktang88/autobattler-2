@@ -7,8 +7,8 @@ import type { TugLaunch } from './ui/tug.ts';
 export type Route =
   | { name: 'menu' }
   | { name: 'garage'; designId?: string }
-  /** from: 'lobby' / 'menu' = just the loadout (deck) editor: Done returns there instead of starting an AI match */
-  | { name: 'vsai'; from?: 'lobby' | 'menu' }
+  /** from: 'lobby' / 'menu' / 'classic' = just the loadout (deck) editor: Done returns there instead of starting an AI match */
+  | { name: 'vsai'; from?: 'lobby' | 'menu' | 'classic' }
   | { name: 'lobby' }
   | { name: 'match'; driver: MatchDriver }
   /** sandbox: place any designs on both sides for free and watch them fight */

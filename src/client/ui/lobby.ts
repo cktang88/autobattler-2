@@ -20,9 +20,10 @@ export const lobbyScreen: ScreenFn<{ name: 'lobby' }> = (app) => {
   const body = h('div.page');
   const userBox = h('div.lobby-user');
   const refreshBtn = h('button.icon', { title: 'Refresh', onclick: () => { sfx('click'); void refresh(true); } }, '⟳');
+  const leave = () => { sfx('click'); app.go({ name: 'classic' }); };
   const el = h('div.screen.lobby', null,
     h('div.topbar', null,
-      h('button.icon', { onclick: () => { sfx('click'); app.go({ name: 'classic' }); }, title: 'Back' }, '‹ Back'),
+      h('button.icon', { onclick: leave, title: 'Back' }, '‹ Back'),
       h('h2', null, 'Multiplayer'),
       h('div.spacer'),
       userBox,
@@ -335,6 +336,13 @@ export const lobbyScreen: ScreenFn<{ name: 'lobby' }> = (app) => {
     if (document.activeElement instanceof HTMLInputElement) return; // don't wipe a half-typed join code
     render();
   };
+  const onEscape = (e: KeyboardEvent) => {
+    if (e.key !== 'Escape' || e.defaultPrevented || e.repeat || e.isComposing || busy || document.querySelector('.modal-back, [role="dialog"]')) return;
+    // Protect credentials and join codes even after the user tabs out.
+    if (document.activeElement?.closest('form, input, textarea') || Array.from(el.querySelectorAll('input')).some(input => input.value)) return;
+    leave();
+  };
+  window.addEventListener('keydown', onEscape);
   window.addEventListener('storage', onStorage);
   timer = setInterval(() => {
     if (document.visibilityState === 'visible' && !busy) void refresh();
@@ -357,6 +365,7 @@ export const lobbyScreen: ScreenFn<{ name: 'lobby' }> = (app) => {
       if (timer) clearInterval(timer);
       document.removeEventListener('visibilitychange', onVisibility);
       window.removeEventListener('storage', onStorage);
+      window.removeEventListener('keydown', onEscape);
       offSession();
       document.title = baseTitle;
     },
