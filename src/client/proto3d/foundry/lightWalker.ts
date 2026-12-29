@@ -1,0 +1,169 @@
+import * as T from 'three'
+import type {Tooling} from './platforms.ts'
+import {mill} from './heavywalker.ts'
+
+export const lightWalker=(id:string)=>['raider','hunter','mantis','strider'].includes(id)
+
+// All four machines use a rotating chest above a fixed pelvic drive. The
+// hull is normalized to the chassis, while the limbs use the hip span as
+// their common metric so long weapon envelopes don't stretch the boots.
+export function lightChest(h:Tooling,id:string,far:boolean){
+  const {loft,disc,grille,block}=h
+  const sniper=id==='hunter',breach=id==='mantis',rack=id==='strider'
+  const n=far?9:22
+  const roof=sniper?.174:breach?.248:rack?.255:.28
+  disc('steel',0,-.046,0,.139,.105,n)
+  disc('trim',0,.059,0,.142,.011,n)
+  loft('steel',[[-.247,.094,roof-.032,.118],[-.16,.042,roof,.193],[.048,.01,roof,.216],[.184,.067,roof-.03,.126]])
+  // Stacked battery pack, removable bus covers and a pair of exposed
+  // return ducts under the back plate.
+  const rear=sniper?-.301:rack?-.218:-.279
+  loft('armor',[[rear,.109,roof+.018,.097],[rear+.039,.074,roof+.065,.156],[-.127,.086,roof+.062,.164],[-.084,.139,roof,.121]])
+  grille(rear+.079,roof+.064,0,.069,.182,1)
+  for(const s of [-1,1]){
+    loft('steel',[[rear-.012,.122,roof,.026,.115],[-.113,.06,roof+.027,.042,.14],[-.05,.025,roof-.04,.034,.163]],s)
+    disc('steel',rear-.028,.14,.114,.044,.104,n,s,true)
+    disc('recess',rear-.031,.14,.114,.032,.007,n,s,true)
+    if(!far)for(let i=0;i<4;i++)block('steel',rear+.039*i+.026,roof+.023,.144,.02,.052,.032,s,.23)
+    const span=breach?.357:rack?.316:sniper?.241:.334
+    // The two shoulder bearings overlap the spine. Lower cheek plates
+    // taper toward the waist, preserving a distinct neck at tactical zoom.
+    loft('steel',[[-.161,.107,roof,.034,span],[-.081,.056,roof+.014,span*.53,span*.68],[.081,.055,roof,span*.56,span*.64],[.158,.082,roof-.038,.046,.158]],s)
+    loft('armor',[[-.173,.147,roof+.014,.049,.186],[-.037,.078,roof+.057,.082,.206],[.106,.029,roof+.008,.072,.179],[.217,.003,.13,.034,.091]],s)
+    loft('team',[[.037,.127,roof+.022,.009,.272],[.087,.083,roof-.005,.007,.251]],s)
+    if(!far){
+      disc('steel',.145,.112,.192,.031,.038,12,s,true)
+      disc('trim',.181,.112,.192,.013,.008,6,s,true)
+      for(let j=0;j<4;j++)block('recess',-.14+j*.026,.132,.252,.014,.072,.014,s)
+    }
+    if(sniper){
+      // The gun traverses in the slot between the observation head and
+      // the outboard ammunition cassette.
+      loft('armor',[[-.191,.102,.211,.061,.263],[-.132,.074,.248,.097,.273],[.056,.052,.228,.092,.29],[.165,.097,.176,.043,.255]],s)
+      grille(-.072,.244,.278,.093,.101,s)
+      continue
+    }
+    if(rack){
+      block('steel',-.036,.141,.312,.174,.097,.156,s,.23)
+      disc('armor',-.057,.229,.316,.081,.036,n,s)
+      if(!far)for(let i=0;i<3;i++)disc('steel',-.156,.133,.25+i*.046,.021,.184,12,s,true)
+    }else{
+      // Overlapping pauldron above the rifle or the hydraulic saw elbow.
+      const z=breach?.328:.336
+      loft('armor',[[-.216,.214,.307,.035,z-.061],[-.137,.182,.396,.094,z-.016],[-.024,.177,.378,.116,z],[.082,.199,.319,.085,z+.006],[.13,.189,.239,.034,z+.049]],s)
+      loft('steel',[[-.175,.158,.229,.035,z+.062],[-.089,.116,.277,.041,z+.089],[.05,.093,.243,.031,z+.098]],s)
+      loft('team',[[-.116,.318,.396,.038,z+.019],[-.083,.313,.393,.041,z+.026]],s)
+      if(!far){
+        grille(-.101,.391,z-.004,.055,.067,s)
+        for(const x of [-.117,-.041])disc('steel',x,.371,z+.052,.01,.02,8,s)
+      }
+    }
+  }
+  if(sniper){
+    // One large ranging objective and two smaller channels on a separate
+    // vibration-isolated pan head to port, with the feed box to starboard.
+    disc('steel',-.033,.189,-.259,.104,.116,n)
+    loft('armor',[[-.188,.342,.447,.073,-.243],[-.128,.268,.504,.134,-.252],[.038,.269,.499,.137,-.261],[.104,.305,.468,.113,-.267]])
+    for(const [y,z,r] of [[.388,-.298,.082],[.429,-.186,.034],[.347,-.186,.034]]){
+      disc('steel',.076,y,z,r,.039,n,1,true)
+      disc('trim',.114,y,z,r*.87,.006,n,1,true)
+      disc('glass',.119,y,z,r*.78,.006,n,1,true)
+      disc('heat',.125,y,z,r*.25,.004,9,1,true)
+    }
+    block('steel',-.021,.49,-.26,.123,.028,.173,1,.22)
+    block('armor',-.081,.214,.247,.173,.082,.137,1,.32)
+    return
+  }
+  const x=breach?.257:rack?.174:.211,y=breach?.214:rack?.301:.283
+  loft('recess',[[-.041,.138,y+.059,.077],[x-.092,.112,y+.084,.119],[x,.132,y+.014,.077]])
+  loft('armor',[[.001,y-.004,y+.09,.074],[x-.112,y+.014,y+.144,.11],[x-.04,y-.012,y+.094,.121],[x+.022,y-.026,y+.023,.066]])
+  block('steel',x-.012,y-.116,0,.067,.085,.113,1,.24)
+  if(breach||rack){
+    const r=breach?.057:.039
+    disc('steel',x-.006,y-.065,0,r,.044,n,1,true)
+    disc('glass',x+.036,y-.065,0,r*.784,.008,n,1,true)
+    disc('heat',x+.044,y-.065,0,r*.362,.004,12,1,true)
+  }else{
+    block('glass',x,y-.053,0,.023,.034,.152,1,.18)
+    block('heat',x+.012,y-.046,0,.004,.009,.098)
+  }
+}
+
+type Bake=(key:string,src:T.Group,parent:T.Group)=>void
+export function walkingDrive(id:string,gear:T.Group,base:T.Group,bake:Bake,far:boolean){
+  const breach=id==='mantis',sniper=id==='hunter',rack=id==='strider'
+  const hip=rack?.236:breach?.207:sniper?.256:.202
+  const reach=sniper?.571:breach?.5:rack?.551:.527
+  const length=reach*.56
+  const legs:{s:number,upper:T.Group,lower:T.Group,boot:T.Group}[]=[]
+  for(const s of [-1,1]){
+    const pelvis=mill(gear,far,s)
+    pelvis.ram('steel',[0,0,0],[0,0,hip*1000],67)
+    pelvis.ram('recess',[0,0,96],[0,0,hip*1000-43],84)
+    pelvis.casting('armor',[-86,-57,62,42,41],[-23,-101,113,66,67],[42,-83,106,59,63],[56,-49,64,39,41])
+    const upper=new T.Group(),lower=new T.Group(),boot=new T.Group()
+    upper.name='limb';lower.name='knee';boot.name='boot'
+    base.add(upper,lower,boot)
+    upper.position.z=s*hip
+    legs.push({s,upper,lower,boot})
+    const thigh=new T.Group(),shin=new T.Group(),foot=new T.Group()
+    const a=mill(thigh,far,s),b=mill(shin,far,s),c=mill(foot,far,s)
+    const l=length*1000
+    for(const [part,r] of [[a,73],[b,83],[c,51]] as const){
+      part.ram('recess',[0,0,-74],[0,0,83],r)
+      part.ram('steel',[0,0,78],[0,0,93],r*.86)
+      part.ram('armor',[0,0,92],[0,0,97],r*.65,r*.65,10)
+      if(!far)part.ram('trim',[0,0,97],[0,0,102],r*.27,r*.27,6)
+    }
+    a.ram('steel',[0,0,0],[0,-l,0],61,54)
+    a.casting('armor',[-l+39,-76,49,7,67],[-l+96,-78,96,9,96],[-68,-85,108,3,89],[-18,-58,71,0,62])
+    a.casting('steel',[-l+68,-52,52,91,14],[-96,-71,69,84,22],[-52,-42,39,75,14])
+    a.pipe([[-32,-18,45],[-106,-87,49],[-101,-l+88,31],[-36,-l+7,41]],11)
+    const lip=breach?142:rack?124:sniper?111:127
+    b.casting('steel',[-98,11,83,0,68],[-37,26,lip,4,91],[44,16,lip-12,7,88],[85,-3,63,5,61])
+    b.casting('armor',[-99,43,71,0,44],[-51,41,lip+9,0,93],[19,49,lip+13,0,102],[66,42,lip-11,0,82],[92,37,76,0,57])
+    b.casting('team',[-51,lip-8,lip+9,54,22],[-28,lip-3,lip+15,54,21])
+    b.ram('steel',[0,0,0],[0,-l,0],41,36)
+    for(const d of [-1,1]){
+      b.ram('steel',[19,-39,52*d],[4,-l+38,47*d],24,19)
+      b.ram('trim',[45,-54,51*d],[33,-l+5,48*d],14)
+      b.ram('steel',[41,-l*.63,49*d],[33,-l+16,48*d],21)
+      if(!far){
+        b.ram('brass',[41,-l*.63,49*d],[40,-l*.66,49*d],22)
+        b.ram('trim',[78,62,54*d],[94,62,54*d],6,6,6)
+      }
+    }
+    b.casting('armor',[-l+15,-59,21,0,61],[-l+59,-69,0,0,73],[-l+136,-51,-12,0,52])
+    // Heels and the separate wear pads on the split toe meet at -0.1.
+    c.casting('rubber',[-100,-109,71,0,91],[-81,-115,84,0,96])
+    c.casting('steel',[-83,-113,92,0,96],[-39,-102,113,0,99],[16,-61,81,0,73])
+    c.casting('armor',[-68,-86,-31,0,97],[-31,-96,-39,0,91],[18,-65,-17,0,64])
+    for(const d of [-1,1]){
+      const z=d*51
+      c.casting('rubber',[-100,60,158,z,42],[-79,52,164,z,45])
+      c.casting('armor',[-82,52,167,z,45],[-53,49,153,z,49],[-21,23,117,z,41],[9,27,74,z,31])
+      if(!far)c.plate('steel',[152,-64,z],16,27,47).rotation.z=.39
+    }
+    bake('thigh'+s,thigh,upper);bake('shin'+s,shin,lower);bake('shoe'+s,foot,boot)
+  }
+  const axis=new T.Vector3(0,-1,0),delta=new T.Vector3(),forward=new T.Vector3()
+  function pose(time:number,speed:number,dir:number){
+    // Intersect two equal-length links in the sagittal plane. The ankle
+    // follows a flat stance and a raised return, with a level foot at both.
+    for(const {s,upper,lower,boot} of legs){
+      const phase=2*Math.PI*time+(s<0?Math.PI:0)
+      const step=.153*speed*Math.sin(phase)
+      boot.position.set(.012+s*.045+step*Math.cos(dir),-reach+.094*speed*Math.max(0,Math.cos(phase))**2,s*(hip+.074)+step*Math.sin(dir))
+      boot.rotation.y=-s*.13
+      delta.subVectors(boot.position,upper.position)
+      const half=delta.length()*.5
+      delta.normalize()
+      forward.set(1,0,0).addScaledVector(delta,-delta.x).normalize()
+      lower.position.copy(upper.position).addScaledVector(delta,half).addScaledVector(forward,Math.sqrt(Math.max(0,length*length-half*half)))
+      upper.quaternion.setFromUnitVectors(axis,delta.subVectors(lower.position,upper.position).normalize())
+      lower.quaternion.setFromUnitVectors(axis,delta.subVectors(boot.position,lower.position).normalize())
+    }
+  }
+  pose(0,0,0)
+  return {height:reach+.1,pose}
+}

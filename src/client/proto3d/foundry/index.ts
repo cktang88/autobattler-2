@@ -1,5 +1,5 @@
 import { liftFans } from './impeller.ts'
-import { striderLegs } from './strider.ts'
+import { lightWalker, walkingDrive } from './lightWalker.ts'
 import { peregrine } from './peregrine.ts'
 import { spiderCarriage, spiderChassis } from './weaver.ts'
 import { heavyMantle } from './heavywalker.ts'
@@ -92,14 +92,16 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
   const H=Math.min(L,W)*rise;
   const suspension=drive==='legs'?Math.min(W,L):Math.min(L,W*1.2);
   const arachnid=ch.id==='arachne'||ch.id==='arachnid'
-  const gear=ch.id==='strider'&&drive==='legs'?striderLegs(far):arachnid&&drive==='spider'?spiderCarriage(ch.id,far):
+  const light=lightWalker(ch.id) && drive==='legs'
+  const gear=light?new T.Group():arachnid&&drive==='spider'?spiderCarriage(ch.id,far):
     ch.id==='striker'&&drive==='spider'?strikerGear(far):plane?aviationGear(ch.id,far,W/L):runningGear(drive,seed,far,ch.id,L/suspension);
-  base.scale.set(plane?W:L,plane?W:suspension,W*(drive==='spider'?.76:1));
-  const clearance=flying?0:-new T.Box3().setFromObject(gear,true).min.y*suspension;
+  base.scale.set(plane||light?W:L,plane?W:suspension,W*(drive==='spider'?.76:1));
+  let tris=0;
+  const gait=light?walkingDrive(ch.id,gear,base,bake,far):undefined
+  const clearance=flying?0:gait?gait.height*suspension:-new T.Box3().setFromObject(gear,true).min.y*suspension;
   body.position.y=base.position.y=clearance;
   root.add(body,base);
 
-  let tris=0;
   function bake(key:string,source:T.Group,parent:T.Group,x=1,y=1,z=1){
     const mesh=cast(source,team,far);
     if(!mesh)return;
@@ -173,7 +175,7 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
     const lowScope=ch.id==='hunter'&&mod.id==='sniper'&&main;
     const breadth=scale*(wingPod?.64:lowScope?.645:siegePair?.42:shoulderCannon?.396:tool?.68:shoulders&&ch.id==='warlord'?.56:shoulders?.69:paired?.551:rack?.824:giant?.831:.725);
     const splitBattery=!main&&paired&&ch.id==='citadel';
-    const spacing=wingPod&&paired?W*.316:siegePair?W*.151:shoulderCannon?W*.212:shoulders?scale*(ch.id==='warlord'?.41:ch.id==='strider'?.494:.408):splitBattery?scale*.448:breadth*(rack?.292:.267);
+    const spacing=light&&paired&&ch.id==='raider'?W*.342:wingPod&&paired?W*.316:siegePair?W*.151:shoulderCannon?W*.212:shoulders?scale*(ch.id==='warlord'?.41:ch.id==='strider'?.494:.408):splitBattery?scale*.448:breadth*(rack?.292:.267);
     const axis=shoulderCannon?.221:ch.id==='carriage'?.39:ch.id==='centipede'&&mod.id==='mortar'?.401:profile==='torso'?.259:profile==='recon'?.254:rack?.314:artillery?.335:giant?.312:.276;
     const mouth=paired?spacing/scale:0;
     const gap=mouth+(breadth/scale)*(rack?.249:.201);
@@ -243,7 +245,7 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
         turrets[t.host].yaw.add(yaw);
       }else{
         if(main){
-          const bed=wingPod?[-.057,.144]:lowScope?[0,.171]:ch.id==='carriage'?[0,.178]:ch.id==='broodmother'?[0,.37]:ch.id==='crab'?[.5,.14]:turretBeds[ch.id];
+          const bed=wingPod?[-.057,.264]:lowScope?[0,.213]:light&&paired&&ch.id==='raider'?[0,.127]:light&&tool?[0,.126]:ch.id==='carriage'?[0,.178]:ch.id==='broodmother'?[0,.37]:ch.id==='crab'?[.5,.14]:turretBeds[ch.id];
           const deckX=ch.id==='carrier'?-.29:ch.id==='warlord'?0:undefined;
           yaw.position.y=(bed?.[1]??(tool&&ch.id==='mantis'?-.119:.257))*H-(profile==='torso'?.103:tool?.058:.09)*scale;
           yaw.position.x=(bed?.[0]??deckX??(artillery?-.062:long?-.035:rack?-.061:0))*L;
@@ -258,7 +260,7 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
           const cradle=host.r/.3;
           yaw.position.set(x*cradle,y*cradle,z*cradle);
         }
-        if(main && (ch.id==='warlord'||wingPod)){
+        if(main && (ch.id==='warlord'||wingPod||light)){
           // Carry the armored shoulders, their magazines and the rear
           // exchangers on the waist bearing. Feet and hip shafts stay put.
           const torso=body.getObjectByName('hull')!;
@@ -379,6 +381,7 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
   return {root,body,design,team,turrets,L,W,S,flying,radius:Math.max(L,W)*.65,tris,
     animate(time,dt,speed,dir=0){
       if(fans)fans(time)
+      gait?.pose(time,speed,dir)
       moving.forEach((joint,i)=>{
         if(joint.name==='rotor'){joint.rotation.y=time*(i%2?-30:30);return;}
         const stride=time*6.28+Math.PI*(i+(joint.position.z>0&&moving.length%4===0?1:0));

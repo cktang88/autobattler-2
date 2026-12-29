@@ -1,4 +1,4 @@
-import { striderHull } from './strider.ts'
+import { lightChest, lightWalker } from './lightWalker.ts'
 import { strikerHull } from './striker.ts'
 import type {Frame,Surface,Point} from './hulls.ts'
 
@@ -8,9 +8,9 @@ import type {Tooling as Shop} from './platforms.ts'
 // Read stations from aft to fore. The cheek centre can travel independently
 // of its half width, so a paired housing can split, bow out and close again.
 export function mech(h:Shop,id:string,far:boolean) {
-  if(id==='strider'){striderHull(h,far);return true}
+  if(lightWalker(id)){lightChest(h,id,far);return true}
   if(id==='striker'){strikerHull(h,far);return true}
-  if (!['raider','mantis','hunter','warlord','arachnid','crab','titan','arachne'].includes(id)) return false
+  if (!['warlord','arachnid','crab','titan','arachne'].includes(id)) return false
   function plate(tag:Surface,s:number,...sections:Frame[]){
     h.loft(tag,sections.map(([x,b,t,r,c=0])=>[x/1000,b/1000,t/1000,r/1000,c/1000]),s,.29)
   }
@@ -33,105 +33,12 @@ export function mech(h:Shop,id:string,far:boolean) {
   }
   // Central traverse seat, deeper than the deck to expose its lower rim
   // through the slots between the fairings.
-  if(id!=='mantis'&&id!=='crab'&&id!=='hunter'&&id!=='warlord'){
+  if(id!=='crab'&&id!=='warlord'){
     h.disc('recess',0,.087,0,.143,.16,far?12:32)
     h.disc('steel',0,.225,0,.152,.03,far?12:32)
     h.disc('trim',0,.249,0,.147,.01,far?12:32)
   }
   switch(id){
-    case 'raider':
-      // A dart fuselage with an undercut chin and independent V-tail foils.
-      plate('steel',1,[-358,119,184,62],[-168,54,229,99],[25,-6,212,148],[232,4,161,103],[456,-87,-21,45])
-      plate('armor',1,[-267,137,211,77],[-46,17,243,137],[164,11,223,155],[332,21,166,103],[544,-91,-41,23])
-      plate('glass',1,[179,136,227,79],[327,99,182,73],[489,-46,19,39])
-      for(const s of [-1,1]){
-        plate('armor',s,[-361,151,256,37,136],[-164,61,291,71,147],[18,36,241,78,172],[192,21,227,61,143],[311,36,182,34,104],[521,-64,-11,9,31])
-        plate('recess',s,[34,-11,82,34,173],[219,-28,83,40,119],[442,-96,-3,14,57])
-        plate('steel',s,[137,-56,6,22,132],[297,-86,-32,29,96],[494,-144,-126,9,44])
-        plate('team',s,[49,41,242,72,169],[92,39,239,68,162])
-        plate('steel',s,[-506,216,292,17,251],[-338,112,204,42,184],[-154,129,201,34,162])
-        plate('armor',s,[-548,373,593,13,268],[-462,223,583,24,229],[-342,154,391,38,189],[-221,153,263,48,169])
-        plate('steel',s,[-528,458,502,16,259],[-453,397,444,26,231],[-353,224,282,42,198])
-        h.disc('steel',-.368,.166,.143,.045,.178,far?8:18,s,true)
-        h.disc('recess',-.379,.166,.143,.036,.013,far?8:18,s,true)
-        lens(292,67,103,15,s)
-        if(!far){
-          // Expose the thrust-vector linkage through the V-tail vanes.
-          for(let i=0;i<5;i++){
-            const x=-506+i*21,y=472-i*28,z=249-i*8
-            plate('recess',s,[x,y-39,y+24,22,z],[x+13,y-6,y+74,21,z-6])
-          }
-          plate('steel',s,[-174,59,105,21,151],[-87,-9,137,44,183],[37,-48,81,36,185],[139,-39,-7,19,172])
-          h.grille(-.062,.272,.139,.063,.045,s)
-          plate('trim',s,[312,162,181,5,81],[438,42,66,4,51],[514,-33,-16,3,29])
-          for(let j=0;j<5;j++)h.block('steel',-.193+.024*j,.224,.211,.011,.043,.023,s,.18)
-        }
-      }
-      break
-    case 'mantis':
-      // Narrow suspended spine. The raised forward optic nests above
-      // the transverse drive with a clear sightline between both saws.
-      plate('steel',1,[-429,106,163,57],[-216,4,223,104],[0,-43,163,97],[213,118,227,49])
-      h.disc('recess',0,-.116,0,.12,.154,far?12:24)
-      plate('armor',1,[-369,146,216,77],[-181,177,259,108],[1,112,182,68],[158,136,191,34])
-      h.grille(-.163,.257,0,.085,.079,1)
-      plate('recess',1,[27,119,167,41],[164,201,309,69],[332,153,287,72],[458,97,173,32])
-      plate('armor',1,[62,219,262,35],[164,239,375,79],[259,223,367,104],[414,162,272,72],[552,44,96,12])
-      visor(446,111,68)
-      for(const s of [-1,1]){
-        plate('steel',s,[-422,41,124,28,172],[-226,-31,168,78,151],[-53,-67,159,68,125],[74,47,131,34,112])
-        plate('armor',s,[-487,16,47,13,267],[-345,27,176,52,222],[-178,51,243,87,179],[-74,79,219,65,147],[7,101,153,24,128])
-        plate('team',s,[-235,78,222,76,198],[-189,86,243,81,184])
-        plate('steel',s,[11,61,133,24,86],[88,107,167,28,101],[183,184,253,26,86],[296,161,261,24,63])
-        plate('armor',s,[147,218,312,16,78],[254,193,319,32,103],[363,153,262,26,88],[534,51,111,8,24])
-        plate('team',s,[213,274,291,6,127],[337,206,225,5,122],[486,111,119,4,51])
-        plate('trim',s,[276,161,211,17,91],[381,67,176,21,87],[452,-51,69,8,69],[473,-109,-81,3,62])
-        lens(392,165,65,15,s)
-        if(!far){
-          h.disc('trim',-.32,.089,.161,.013,.231,12,s,true)
-          h.disc('steel',.091,.156,.107,.019,.117,12,s,true)
-          for(let i=0;i<5;i++)h.block('recess',-.359+i*.022,.061,.256,.009,.067,.018,s)
-        }
-      }
-      break
-    case 'hunter':
-      // A low rangefinder body between the open forks of the stabilizer.
-      // The upper spine terminates at the bearing, the keel runs underneath.
-      plate('steel',1,[-284,59,108,62],[-168,7,127,97],[35,-16,132,129],[239,24,99,91],[403,22,54,42])
-      plate('armor',1,[-224,88,132,48],[-97,84,153,81],[91,79,161,89],[203,59,137,73],[332,53,83,51])
-      h.disc('steel',0,.126,0,.083,.031,far?12:32)
-      h.disc('recess',0,.157,0,.079,.008,far?12:32)
-      h.disc('trim',0,.165,0,.075,.006,far?12:32)
-      h.grille(-.17,.14,0,.117,.096,1)
-      // Piercing prow and binocular array under the brow.
-      plate('steel',1,[221,24,111,74],[315,14,84,81],[376,7,53,61],[624,-57,-41,9],[697,-79,-76,2])
-      plate('armor',1,[322,44,88,76],[412,23,66,56],[675,-68,-59,5],[703,-79,-76,1])
-      plate('trim',1,[386,64,75,4],[675,-63,-58,2],[703,-79,-75,1])
-      for(const s of [-1,1]){
-        plate('armor',s,[-297,109,146,21,126],[-161,53,163,39,149],[8,9,168,63,118],[147,26,144,49,109],[277,33,113,27,89],[343,51,88,9,81])
-        plate('steel',s,[-296,62,86,19,139],[-154,19,76,36,146],[31,-12,53,41,126],[238,6,55,22,94],[357,13,37,9,65])
-        plate('team',s,[59,6,48,12,168],[89,13,148,15,163],[113,119,156,13,152])
-        plate('team',s,[85,132,157,52,104],[111,131,152,48,104])
-        plate('recess',s,[193,43,126,21,93],[278,27,98,32,85],[336,32,84,22,74])
-        plate('armor',s,[138,104,144,32,114],[279,92,116,39,84],[367,65,79,15,66])
-        for(const z of [68,106])lens(284,67,z,17,s)
-        // The two leaves enclose a pitch actuator at their root but never
-        // close at their tips. The opening remains legible from the side.
-        plate('steel',s,[-442,68,143,29,237],[-324,42,152,34,182],[-227,61,83,19,129])
-        plate('armor',s,[-659,223,226,2,356],[-524,158,196,26,289],[-398,103,176,46,237],[-301,81,146,37,179])
-        plate('armor',s,[-641,83,86,2,343],[-452,44,87,23,264],[-349,39,107,39,201],[-278,51,72,19,169])
-        plate('steel',s,[-35,21,135,19,142],[95,8,128,13,143],[202,21,81,9,116])
-        if(!far){
-          h.disc('steel',-.353,.107,.172,.015,.219,12,s,true)
-          h.disc('trim',-.284,.094,.119,.009,.151,12,s,true)
-          h.disc('steel',-.324,.084,.141,.014,.087,12,s,true)
-          plate('trim',s,[-428,110,119,6,233],[-299,131,141,7,153],[-237,111,119,6,117])
-          plate('steel',s,[-375,104,138,12,211],[-268,91,116,11,124])
-          for(const x of [-.207,-.118])h.block('steel',x,.14,.067,.014,.012,.024,s,.22)
-          for(const x of [.031,.145,.202])h.disc('trim',x,.13-(x-.145)*.16,.142,.005,.009,8,s)
-        }
-      }
-      break
     case 'warlord': {
       // The neck shrinks behind the beak, leaving a narrow view of the
       // bearing and hydraulic feeders between the two weapon beds.
