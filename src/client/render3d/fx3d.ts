@@ -2079,7 +2079,10 @@ export class Fx3D {
     // Booster ignition happens at the departing motor, never in the pod.
     if (kind === 'rocket' || kind === 'missile') return;
     const cool = kind === 'gauss' || kind === 'sniper';
-    this.spill(x, y, z, 0.85 + s * 2.4, 0.14 + s * 0.08, cool ? RAMPS.ionSpill : RAMPS.blastSpill, this.hdr * k * 0.48);
+    // Closely paired autocannons light the same patch of armour. A hot,
+    // short pulse keeps the flash local to each tube during a burst.
+    const gain = this.hdr * k * (kind === 'ac' ? .52 : 1);
+    this.spill(x, y, z, 0.85 + s * 2.4, 0.14 + s * 0.08, cool ? RAMPS.ionSpill : RAMPS.blastSpill, gain * 0.48);
     // Match the posed barrel, including the pitch of artillery and banked
     // aircraft. Culled shooters fall back to the simulation's horizontal ray.
     const l = Math.hypot(dx, dz) || 1, h = this.hdr;
@@ -2087,7 +2090,7 @@ export class Fx3D {
     // A large bore vents enough powder for the luminous centre to sit
     // out in the jet. A point light inside the brake clips its entire face.
     this.lights.pulse(this.eye, x + nx*flashLead, y + ny*flashLead, z + nz*flashLead,
-      1.1 + s * 3.8, (0.085 + s * 0.055) / (1 + flashLead * .5), cool ? 0x80dfff : 0xffaf61, this.hdr * k / (1 + flashLead));
+      1.1 + s * 3.8, (0.085 + s * 0.055) / (1 + flashLead * .5), cool ? 0x80dfff : 0xffaf61, gain / (1 + flashLead));
     const flat = Math.hypot(nx, nz);
     const px = flat > 1e-5 ? -nz / flat : 0, pz = flat > 1e-5 ? nx / flat : 1;
     switch (kind) {
@@ -2191,8 +2194,8 @@ export class Fx3D {
         this.puff(x + nx * 0.2, y, z + nz * 0.2, nx * 1.2, 0.5, nz * 1.2, R(0.7, 1.2), s * 0.4, s * 1.3, R(-1, 1), 2, 0, 1, RAMPS.smoke);
         break;
       }
-      case 'ac': { // autocannon: a chunky tongue + muzzle-brake side jets, no smoke
-        this.gunFlash(x, y, z, nx, nz, 0.14 + s * 0.8, 2, true, h, 1.1, 0.055, RAMPS.ignition, ny);
+      case 'ac': {
+        this.gunFlash(x, y, z, nx, nz, 0.097 + s * 0.62, 2, true, h * .63, 1.05, .044, RAMPS.ignition, ny);
         break;
       }
       default: this.muzzle(x, y, z, dx, dz, s, direction); break;
