@@ -11,8 +11,6 @@
 //   spareWheel  spare tyre on a bracket (rear plate / deck)
 //   sensorMast  telescopic mast with an optics head (recon / fire control)
 //   dish        comms / radar dish on a short pivot
-//   outrigger   hydraulic jack: box arm, piston, ground pad (siege platforms, artillery)
-//   spade       recoil spade / dozer-style plate with ribs
 //   slatCage    slat (cage) armour: frame + horizontal bars, stands off a flank
 //   bullBar     tubular brush guard across a nose
 //   periscopes  row of vision blocks on a hatch rim / cab roof
@@ -20,10 +18,10 @@
 //   trussRun    lattice girder (two chords + diagonals) between two points
 
 import * as THREE from 'three';
-import { aim, bevBox, strutGeo, type MatLike, type P2, type V3 } from '../geo.ts';
+import { bevBox, strutGeo, type MatLike, type P2, type V3 } from '../geo.ts';
 import type { Bld } from '../geo.ts';
 import type { Kit } from '../materials.ts';
-import { armorPlate, frame, hexSec, piston, rectP, sub, type Frame, type PlateOpts } from './hs-kit.ts';
+import { armorPlate, frame, hexSec, rectP, sub, type Frame, type PlateOpts } from './hs-kit.ts';
 import type { ChassisCtx, MountSpec } from './registry.ts';
 import { collar } from './shapes.ts';
 
@@ -139,29 +137,6 @@ export function dish(b: Bld, kit: Kit, p: V3, r: number, yaw = 0, tilt = 0.6, po
   const g = new THREE.LatheGeometry([new THREE.Vector2(0.001, -r * 0.25), new THREE.Vector2(r * 0.55, -r * 0.13), new THREE.Vector2(r, 0.0), new THREE.Vector2(r * 0.94, r * 0.04), new THREE.Vector2(r * 0.5, -r * 0.08), new THREE.Vector2(0.001, -r * 0.16)], 10);
   b.g(g, kit.shell, M);
   b.g(new THREE.CylinderGeometry(r * 0.05, r * 0.05, r * 0.55, 5).translate(0, r * 0.27, 0), kit.joint, M);
-}
-
-// ---- artillery / siege -------------------------------------------------------------------------------------------------
-/** Hydraulic outrigger: box arm from a (hull) to the jack head, a piston from the hull above a to the arm middle, a jack
- *  leg down to a ground pad at foot (pad flat on y = foot[1]). */
-export function outrigger(b: Bld, kit: Kit, a: V3, foot: V3, r: number, fine = true, padMat?: MatLike): void {
-  const head: V3 = [foot[0], Math.max(foot[1] + r * 3, a[1] - r * 0.5), foot[2]];
-  const d = vsub(head, a), len = vlen(d);
-  b.g(bevBox(r * 1.6, r * 1.3, len, r * 0.2).translate(0, 0, len / 2), kit.armor2, aim(a, d, [0, 1, 0]));
-  piston(b, kit, [a[0], a[1] + r * 1.6, a[2]], vlerp([a[0], a[1] + r * 0.6, a[2]], [head[0], head[1] + r * 0.6, head[2]], 0.6), r * 0.42, 0.5, fine);
-  // jack: cylinder down to the pad, pad = dark octagon disc with a hazard band ring
-  b.g(strutGeo(head, [foot[0], foot[1] + r * 0.5, foot[2]], r * 0.55, r * 0.5, 6), kit.joint);
-  b.g(new THREE.CylinderGeometry(r * 0.75, r * 0.75, r * 1.2, 6), kit.mech, new THREE.Matrix4().makeTranslation(head[0], head[1], head[2]));
-  b.g(new THREE.CylinderGeometry(r * 1.5, r * 1.8, r * 0.45, 8), padMat ?? kit.mech, new THREE.Matrix4().makeTranslation(foot[0], foot[1] + r * 0.22, foot[2]));
-}
-/** Recoil spade: a flat blade (local x across, y down the blade) with two ribs, hung from F (blade faces F's +z). */
-export function spade(b: Bld, kit: Kit, F: Frame, w: number, h: number, th: number, mat?: MatLike): void {
-  const poly: P2[] = [[-w / 2, 0], [w / 2, 0], [w / 2, h * 0.65], [w * 0.2, h], [-w * 0.2, h], [-w / 2, h * 0.65]];
-  // blade lies in local (x, y) plane: slab is extruded along its local y, so rotate it upright
-  const shape = new THREE.Shape(poly.map(([x, y]) => new THREE.Vector2(x, -y)));
-  const g = new THREE.ExtrudeGeometry(shape, { depth: th, bevelEnabled: false, curveSegments: 1 }).translate(0, 0, -th / 2);
-  b.g(g, mat ?? kit.armor2, F);
-  for (const s of [-0.28, 0.28]) b.g(new THREE.BoxGeometry(th * 1.4, h * 0.8, th * 2.6), kit.mech, sub(F, s * w, -h * 0.42, -th * 1.6));
 }
 
 // ---- protection / crew ----------------------------------------------------------------------------------------------------

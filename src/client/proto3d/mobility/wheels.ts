@@ -1,6 +1,6 @@
 // Wheeled running gear, hard-surface style: faceted off-road tyres on dark dished steel rims (no bright caps), one
 // spinning group per axle (both wheels share the axis, so ~1 animated node per axle), a static axle beam.
-// Axle layouts follow the hull: carriage = one big gun axle, long hulls (L >= 2.5) and the hunter = three axles,
+// Axle layouts follow the hull: long hulls (L >= 2.5) and the hunter = three axles,
 // otherwise two.
 // Half-track: front wheel axle + compact rear track bogies with a few big cleats and road wheels, low-poly for squads.
 
@@ -9,6 +9,7 @@ import { Bld, geoDetail, type P2 } from '../geo.ts';
 import type { Kit } from '../materials.ts';
 import { registerMobility, type MobilityCtx, type Stance, type StanceIn } from '../chassis/registry.ts';
 import { cbox } from '../chassis/light.ts';
+import { carriageAxles } from '../chassis/motorpool.ts';
 import { block } from '../chassis/shapes.ts';
 import { fineFor, trackSystem } from '../chassis/hs-kit.ts';
 import { place, XBld } from '../chassis/tanks-kit.ts';
@@ -17,9 +18,9 @@ const BASE = { tracked: false, legs: null, thick: 0, hipY: 0 } as const;
 
 export function wheelDims(s: { shape: string; S: number; W: number }) {
   // Wide, low-pressure tyres give the scout a short patrol-car stance;
-  // the field gun needs the higher axle for its recoil spades.
+  // the gun carrier needs room for the rear tandem under the cassettes.
   if (s.shape === 'wedge') return { wr: 0.16, w: 0.128 };
-  const wr = s.shape === 'carriage' ? 0.19 + 0.06 * s.S : 0.08 + 0.05 * s.S;
+  const wr = s.shape === 'carriage' ? .12 * s.W : 0.08 + 0.05 * s.S;
   const w = wr * (s.shape === 'carriage' ? 0.55 : 0.68);
   return { wr, w };
 }
@@ -61,7 +62,7 @@ export function wheelAxles(c: StanceIn): Axle[] {
   const zo = c.W / 2 - w / 2;
   // Scout front tread sits just inboard of the steering guards.
   if (c.shape === 'wedge') return [{ x: c.L * 0.31, zs: [-zo * 0.88, zo * 0.88], wr, w }, { x: -c.L * 0.31, zs: [-zo, zo], wr, w }];
-  if (c.shape === 'carriage') return [{ x: 0, zs: [-zo - w * 0.2, zo + w * 0.2], wr, w }];
+  if (c.shape === 'carriage') return carriageAxles.map(f=>({x:f*c.L,zs:[-zo,zo],wr,w}));
   if (c.L >= 2.5 || c.shape === 'hunter') return [0.34, 0, -0.34].map((f) => ({ x: f * c.L, zs: [-zo, zo], wr, w }));
   return [0.31, -0.31].map((f) => ({ x: f * c.L, zs: [-zo, zo], wr, w }));
 }

@@ -57,24 +57,11 @@ function lance(c: ChassisCtx): ChassisOut {
       piston(b,kit,[0.73*k,y1+0.7*k,s*0.64*k],[3.81*k,y1+0.29*k,s*1.16*k],0.18*k,0.62,fine);
     });
     hy = dy + 0.3 * k;
-    // Keep stowed spades below the rotating counterweight, on the rear
-    // corners of the tracked carriage. Aircraft and walkers have no spades.
-    if (!stance.legs && c.mob.kind !== 'air') both((s) => {
-      const anchor: V3 = [-3.08*kx, dy-.37*k, s*1.33*kz];
-      const pad: V3 = [-6.078*kx,y1-.18*k,s*3.141*kz];
-      beam(b,kit.armor2,anchor,pad,.42*k,.56*k);
-      piston(b,kit,[-2.76*kx,dy-.19*k,s*1.62*kz],[-6.102*kx,y1+.04*k,s*3.174*kz],.132*k,.59,fine);
-      // Sweep the shoes aft, staying inside six cells across even deployed.
-      mantle(b,kit.armor,[[-6.04,-.137,3.117,.266,.258],[-5.159,.068,2.676,.424,.441],
-        [-4.153,.228,2.254,.386,.382],[-3.378,.389,1.737,.24,.272]],k,y1,s);
-      mantle(b,kit.shell,[[-6.518,-.231,3.141,.228,.454],[-6.221,-.167,3.114,.334,.542],
-        [-5.782,-.198,3.078,.286,.461],[-5.354,-.186,2.828,.185,.258]],k,y1,s);
-      mantle(b,kit.armor2,[[-6.761,-.263,3.408,.247,.294],[-6.327,-.183,3.157,.447,.552],
-        [-5.172,.026,2.713,.377,.54],[-4.485,.144,2.416,.212,.224]],k,y1,s);
-      mantle(b,kit.armor,[[-6.121,.198,3.28,.132,.361],[-5.641,.244,3.095,.189,.417],
-        [-4.672,.306,2.574,.181,.315],[-4.132,.339,2.182,.121,.167]],k,y1,s);
-      b.cylb(kit.joint,.204*k,.664*k,.062*k,[-6.061*kx,y1-.116*k,s*3.048*kz],s>0?'z':'-z',16);
-      block(b,kit.mech,pad[0],pad[1]-.17*k,pad[2],.71*k,.65*k,.29*k,{top:[.7,.75],ch:.07*k});
+    // Rear compensators terminate above the bogies under the slewing keel.
+    if (stance.tracked) both(s=>{
+      mantle(b,kit.armor2,[[-4.697,.096,1.911,.189,.312],[-4.081,.223,1.962,.327,.522],
+        [-3.236,.31,1.913,.354,.496],[-2.313,.41,1.634,.211,.29]],k,y1,s);
+      piston(b,kit,[-2.453*kx,dy-.203*k,s*1.817*kz],[-4.338*kx,y1+.231*k,s*2.235*kz],.119*k,.593,fine);
     });
     // flown (grav lifters / jets): outrigger lift nacelles off the carriage deck's diagonals
     if (c.mob.kind === 'air') lift = titanLift(b, kit, c.mob.id, { cx: hx, rx: L * 0.33, rz: W * 0.37, y: y1 + 0.3 * k, yA: (y1 + dy) / 2, r: 0.95 * k, front: 0.6 });

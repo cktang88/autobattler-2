@@ -49,19 +49,32 @@ export function scoutCage(c:ChassisCtx,y:number) {
   });
 }
 
-// Shell cassettes carried between the wheel and the trail. The forked
-// front outriggers brace the axle without closing off the loading aisle.
-export function carriageStays(c:ChassisCtx,y:number,k:number) {
+export const carriageAxles=[-.339,-.061,.319] as const;
+
+// Twin longitudinal sill spars take the saddle load into the three drive
+// axles. The hub motors, spring packs and fenders follow the wheel option.
+export function carriageDrive(c:ChassisCtx,y:number,k:number) {
   const {b,kit}=c;
   both(s=>{
     const {skin,p,rail,axle,ram,vent}=flank(c,y,k,s);
-    rail([0,0,.49],[.84,-.116,.86],.112,.127);
-    ram([.02,.075,.31],[.76,-.057,.782],.042);
-    skin(kit.armor,[[.114,.017,.134,.092,.554],[.322,-.034,.138,.102,.635],
-      [.707,-.143,.05,.074,.785],[.846,-.124,-.056,.061,.842]]);
-    axle([.844,-.112,.73],.092,.22);
-    skin(kit.armor2,[[.757,-.206,-.15,.092,.855],[.838,-.209,-.115,.142,.855],
-      [1.032,-.209,-.174,.123,.866]]);
+    rail([-.78,.011,.353],[.792,.014,.353],.142,.182);
+    skin(kit.armor2,[[.109,.009,.139,.119,.352],[.527,-.052,.197,.163,.388],
+      [.771,-.067,.129,.149,.369],[.898,.007,.066,.06,.278]]);
+    skin(kit.armor,[[.328,.121,.182,.127,.313],[.487,.13,.219,.156,.339],
+      [.729,.103,.166,.15,.314],[.812,.069,.105,.069,.303]]);
+    b.box(kit.lamp,.024*k,.024*k,.087*k,...p(.814,.081,.302));
+    if(c.mob.id==='wheels')for(const fraction of carriageAxles){
+      const x=fraction*c.L/k, r=y/k;
+      axle([x,0,.469],.114,.336);
+      for(const q of [-1,1]){
+        rail([x+q*.175,.067,.401],[x,0,.734],.052,.061);
+        ram([x+q*.124,.155,.455],[x,.014,.722],.029);
+      }
+      skin(kit.armor,[[x-r*1.094,r*.68,r*.73,.071,.887],
+        [x-r*.789,r*1.124,r*1.265,.114,.866],[x+r*.773,r*1.124,r*1.265,.114,.866],
+        [x+r*1.094,r*.68,r*.724,.076,.871]]);
+      rail([x,.086,.584],[x,r*1.166,.826],.067,.054);
+    }
     skin(kit.armor,[[-.84,-.074,.151,.092,.528],[-.71,-.123,.238,.157,.504],
       [-.406,-.084,.238,.159,.449],[-.244,.012,.124,.101,.383]]);
     vent([-.545,.235,.476],.224,.186);

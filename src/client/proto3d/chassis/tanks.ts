@@ -8,7 +8,7 @@ import { weldedPlate, applique, radiator, sight } from './vehicle-fittings.ts';
 //                            team prows, team rear pods), low glacis wedge and dark engine block between them.
 //   (bastion 'fortress' lives in chassis/carriers.ts)
 //   longarm    'long'       long-gun carrier: the gun on a raised shoulder yoke far back, twin engine-nacelle
-//                            counterweight with shielded radiator ducts and recoil spades at the tail, a split armored
+//                            counterweight with shielded radiator ducts and twin return cylinders, a split armored
 //                            prow out to a castor pair.
 //   colossus   'titan'      multi-turret heavy tank: long central hull, two armoured side casemates over the outer tracks,
 //                            nose barbette, rear MG cupola, handrails and a ladder.
@@ -28,14 +28,13 @@ import {
   antenna, armorPlate, cagedLamp, crewHatch, cupola, eraGrid, exhaustBox, fineFor, frame, handrail, hexSec, hose, jerryCans, ladder,
   piston, recessPanel, rectP, smokeLaunchers, spareTrack, stowBox, sub, towHooks, trapP,
 } from './hs-kit.ts';
-import { facePlate, facetHull, frustumPlates, outrigger, periscopes, ringSeat, sensorMast, spade, trussRun } from './hs-kit-vehicles.ts';
+import { facePlate, facetHull, frustumPlates, periscopes, ringSeat, sensorMast, trussRun } from './hs-kit-vehicles.ts';
 import { Bld, mtx } from '../geo.ts';
 
 const sc = (p: P2[], kx: number, kz: number): P2[] => p.map(([x, z]) => [x * kx, z * kz]);
 const biggest = (ms: MountSpec[]) => ms.reduce<MountSpec | undefined>((a, m) => (!a || m.r > a.r ? m : a), undefined);
 /** plain (unbevelled) box for small repeated parts: 12 triangles */
 const pbox = (b: ChassisCtx['b'], mat: MatLike, w: number, h: number, d: number, x: number, y: number, z: number, rot?: V3) => b.g(new THREE.BoxGeometry(w, h, d), mat, mtx([x, y, z], rot));
-const grounded = (c: ChassisCtx) => !c.stance.legs && c.mob.kind !== 'air';
 
 // ---------------------------------------------------------------------------------------------------------------------
 function warden(c: ChassisCtx): ChassisOut {
@@ -274,7 +273,7 @@ function longarm(c: ChassisCtx): ChassisOut {
   both((s) => {
     block(b, kit.armor, cwC - 0.02 * kx, yt - 0.14 * k, s * nz, cwL, nw, cwT - yt + 0.14 * k, { top: [0.84, 0.78], shift: [-0.04 * kx, s * Z(0.01)], ch: 0.07 * k, bev: 0.025 * k, bot: 0.03 * k });
     block(b, kit.shell, cwC - 0.06 * kx, cwT - 0.005, s * nz, cwL * 0.5, nw * 0.6, 0.04 * k, { top: [0.82, 0.8], ch: 0.03 * k, bev: 0.012 * k });
-    // Recess the radiator behind a sloped side intake, clear of the spades.
+    // Recess the radiator behind a sloped side intake.
     weldedPlate(b,kit.armor2,[cwC,yt,0],[cwL,k,s*kz],[
       [-.65,.068,.237,.06,.486],[-.433,.032,.349,.092,.503],
       [.162,.057,.358,.09,.49],[.483,.11,.302,.047,.463],
@@ -285,22 +284,16 @@ function longarm(c: ChassisCtx): ChassisOut {
   });
   antenna(b, kit, cwX0 - 0.1 * kx, cwT, -nz, 0.7 * k, 0.008 * k, [-0.15, 0, 0]);
   longarmCab(c,yt,k);
-  // ---- recoil spades at the tail on hydraulic arms (dug in when grounded, raised otherwise)
-  const g = grounded(c);
-  both((s) => {
-    // Diagonal drag arms hinge outside the final drive. Keep the gap
-    // under the breech open for spent cases and the rear ammunition lift.
-    const a: V3 = [X(-1.249), yt + .084 * k, s * Z(.421)];
-    const e: V3 = [X(-1.985), g ? .24 * k : y0 + .265 * k, s * Z(.572)];
-    const h = e[1] - a[1];
-    beam(b, kit.mech, a, e, .182 * k, .139 * k);
-    weldedPlate(b,kit.armor,[0,a[1],0],[kx,1,s*kz],[
-      [-1.933,.89*h-.061*k,.89*h+.087*k,.089,.562],[-1.733,.64*h-.094*k,.64*h+.143*k,.107,.517],
-      [-1.448,.26*h-.087*k,.26*h+.156*k,.103,.464],[-1.256,-.047*k,.107*k,.054,.436],
-    ]);
-    piston(b,kit,[X(-1.36),yt+.251*k,s*Z(.399)], [X(-1.914),e[1]+.069*k,s*Z(.454)],.063*k,.54,fine);
-    b.cylb(kit.joint,.093*k,.316*k,.01*k,[e[0],e[1],e[2]-.158*k],'z',14);
-    spade(b, kit, new THREE.Matrix4().makeRotationY(-Math.PI / 2 + s*.24).multiply(new THREE.Matrix4().makeRotationX(g ? -.4 : .6)).setPosition(e[0] - .065*k, e[1], e[2]), .397*k, g ? .258*k : .177*k, .048*k, kit.shell);
+  // Hydraulic accumulators sit lengthwise in the outer sills below the
+  // cooling ducts, with a pair of collars tying each into the final drive.
+  both(s=>{
+    const rear:V3=[X(-1.477),yt+.097*k,s*Z(.479)];
+    const front:V3=[X(-.579),yt+.105*k,s*Z(.468)];
+    piston(b,kit,rear,front,.064*k,.635,fine);
+    for(const x of [-1.412,-.636]){
+      beam(b,kit.armor2,[X(x),yt+.044*k,s*Z(.287)],[X(x),yt+.097*k,s*Z(.474)],.12*k,.113*k);
+      b.cylb(kit.joint,.087*k,.079*k,.009*k,[X(x)-.039*k,yt+.101*k,s*Z(.474)],'x',14);
+    }
   });
   const deck = (x: number, z: number) => {
     const az = Math.abs(z);

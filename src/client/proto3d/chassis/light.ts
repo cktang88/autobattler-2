@@ -1,4 +1,4 @@
-import { scoutCage, carriageStays } from './motorpool.ts';
+import { scoutCage, carriageDrive } from './motorpool.ts';
 // Light / medium non-tank ground hulls, hard-surface style (chassis/hs-kit.ts + hs-kit-vehicles.ts): a dark structural
 // belly inside the running gear, a faceted armour hull on top (flat deck, sharp shoulders, sloped glacis), separate
 // thick plates on shadow gaps, functional parts in named slots and 2-3 one-sided features per hull. Size-1 hulls are
@@ -6,7 +6,7 @@ import { scoutCage, carriageStays } from './motorpool.ts';
 //   scout    (wedge)    recon car: V-bottom tub, raised weapon deck, four independent wheel guards, forward sensor brow
 //   raider   (box)      armoured gun truck: raised fighting casemate carrying the twin guns, open cargo bed behind with
 //                       a roll bar, spare wheel, jerry cans and tarp, bull bar on the nose, exhaust stack (right)
-//   carriage (carriage) self-propelled field gun: cradle on the axle, faceted gun shield (sight box left), equilibrator
+//   carriage (carriage) self-propelled field gun: cradle between the axles, faceted gun shield (sight box left), equilibrator
 //                       pistons, a short spine back to an armoured counterweight bustle with the ammo box on its left
 //   hunter   (hunter)   long low 6-wheel tank hunter: shallow glacis with a folded trim vane, smoke banks, driver's
 //                       hatch + periscopes (left), remote weapon station on the engine deck, exhaust (right), bins
@@ -28,7 +28,7 @@ import {
   stowBox, sub, towHooks,
 } from './hs-kit.ts';
 import {
-  bullBar, dish, facePlate, grille, facetHull, periscopes, ringSeat, spade, spareWheel, type FSt,
+  bullBar, dish, facePlate, grille, facetHull, periscopes, ringSeat, spareWheel, type FSt,
 } from './hs-kit-vehicles.ts';
 
 /** cheap unbevelled box (12 tris) for small parts: lamps, strips, accents, brackets */
@@ -204,13 +204,8 @@ function raider(c: ChassisCtx): ChassisOut {
 }
 
 // ---- carriage: self-propelled field gun ------------------------------------------------------------------------------------------
-// Built round its one medium gun (1.5 cells, the same size on every hull): a split-trail field carriage that drives
-// itself. Static: the gun axle (a box beam between the wheels with hub drive motors and armoured mudguards), the bottom
-// carriage saddle + slewing ring on it, two box-section trails splaying back to recoil spades at the rear corners and a
-// glowing power pack slung between them. Twisting with the gun (mech torso mode): the top carriage (dark saddle,
-// cradle trough), two tall trunnion cheeks holding the gun's trunnion pins, equilibrator rams, and a faceted gun shield
-// (centre apron under the barrel, two swept wings flanking the gun, sight box on the left). Top-down: a broad shield
-// across the front, the trails as an arrowhead behind it.
+// A low drive tunnel joins the tandem to the steering axle beneath the slew ring.
+// The gun shield, trunnions and equilibrators rotate together above it.
 function carriage(c: ChassisCtx): ChassisOut {
   const { b, kit, L, W, S, stance } = c;
   const y0 = stance.y0;
@@ -221,46 +216,18 @@ function carriage(c: ChassisCtx): ChassisOut {
   // gun axle height: the wheel centre on wheels, otherwise just above the running gear
   const ay = wheels ? stance.y0 / 0.75 : y0 + 0.08 * k;
   const P = Math.max(stance.yt, ay + 0.1 * k) + 0.12 * k; // slewing ring top = the twist pivot
-  carriageStays(c,ay,k);
-  // ---- axle: dark box beam between the wheels, drive motor drums at the hubs, armoured mudguards
-  block(b, kit.mech, 0, ay - 0.08 * k, 0, 0.24 * k, (wheels ? 1.72 : 1.3) * k, 0.16 * k, { ch: 0.05 * k, bev: 0.015 * k });
-  if (wheels) both((s) => {
-    const wr = ay;
-    b.cylb(kit.joint, 0.1 * k, 0.16 * k, 0.012 * k, [0, ay, s * 0.86 * k - (s > 0 ? 0.16 * k : 0)], 'z', 10);
-    // mudguard: a flat team plate over the tyre, sloped lips front and back, bone cap
-    const z0 = 0.84 * k, z1 = 1.0 * k, gy = ay + wr + 0.05 * k;
-    block(b, kit.armor, 0, gy, s * (z0 + z1) / 2, wr * 1.5, z1 - z0, 0.035 * k, { top: [0.9, 0.9], ch: 0.02 * k, bev: 0.01 * k });
-    for (const d of [-1, 1]) b.g(new THREE.BoxGeometry(wr * 0.7, 0.03 * k, z1 - z0), kit.armor2, mtx([d * wr * 0.98, gy - wr * 0.2, s * (z0 + z1) / 2], [0, 0, d * -0.75]));
-    // strut from the axle beam up to the mudguard
-    beam(b, kit.mech, [0, ay + 0.06 * k, s * 0.7 * k], [0, gy, s * 0.88 * k], 0.06 * k, 0.05 * k);
-  });
-  // ---- bottom carriage: armoured saddle on the axle, slewing ring
+  carriageDrive(c,ay,k);
+  weldedPlate(b,kit.mech,[0,ay,0],[k,k,k],[
+    [-.882,-.052,.115,.244],[-.592,-.122,.157,.402],[-.137,-.124,.145,.367],
+    [.474,-.101,.154,.355],[.793,-.079,.099,.288],[.934,-.008,.043,.134]]);
   const sb = legs ? stance.hipY - stance.thick * 0.6 : ay - 0.02 * k;
   block(b, kit.armor2, 0, sb, 0, 0.62 * k, 0.66 * k, P - 0.04 * k - sb, { top: [0.8, 0.82], ch: 0.1 * k, bev: 0.02 * k, bot: 0.015 * k });
   b.cylb(kit.joint, 0.34 * k, 0.06 * k, 0.012 * k, [0, P - 0.055 * k, 0], 'y', 16);
-  // ---- split trails: box beams from hinge drums on the saddle back to recoil spades at the rear corners
-  const tr: V3 = [-0.86 * k, Math.max(0.1 * k, y0 * 0.7), 0];
-  both((s) => {
-    const h0: V3 = [-0.22 * k, ay, s * 0.2 * k], e: V3 = [tr[0], tr[1], s * 0.72 * k];
-    b.cylb(kit.joint, 0.075 * k, 0.2 * k, 0.012 * k, [h0[0], ay - 0.1 * k, h0[2]], 'y', 10);
-    beam(b, kit.armor2, h0, e, 0.15 * k, 0.13 * k);
-    // armour cap along the trail top, bright lift handle near the end
-    beam(b, kit.armor, [h0[0] - 0.06 * k, h0[1] + 0.075 * k, h0[2] + s * 0.02 * k], [e[0] + 0.12 * k, e[1] + 0.07 * k, e[2] - s * 0.04 * k], 0.1 * k, 0.03 * k);
-    pbox(b, kit.joint, 0.26 * k, 0.018 * k, 0.012 * k, (h0[0] + e[0]) / 2, (h0[1] + e[1]) / 2 + 0.01 * k, (h0[2] + e[2]) / 2 + s * 0.068 * k, [0, Math.atan2(e[2] - h0[2], e[0] - h0[0]) * -1 + Math.PI, 0]);
-    // Telescoping trail lock and its locking pin on the outside of the trail.
-    const pin: V3 = [e[0] + 0.155 * k, e[1] + 0.076 * k, e[2] - s * 0.081 * k];
-    piston(b, kit, [h0[0] - 0.046 * k, h0[1] + 0.081 * k, h0[2] + s * 0.095 * k], pin, 0.03 * k, 0.56, false);
-    b.cylb(kit.joint, 0.057 * k, 0.084 * k, 0.01 * k, [pin[0], pin[1] - 0.035 * k, pin[2]], 'y', 10);
-    // recoil spade: a wide blade digging in behind the trail end, braced by ribs
-    spade(b, kit, new THREE.Matrix4().makeRotationY(Math.PI / 2).multiply(new THREE.Matrix4().makeRotationX(-0.35)).setPosition(e[0] - 0.04 * k, e[1] + 0.06 * k, e[2]), 0.32 * k, 0.22 * k, 0.03 * k, kit.armor2);
-    b.cylb(kit.joint, 0.04 * k, 0.24 * k, 0.006 * k, [e[0] - 0.02 * k, e[1] + 0.04 * k, e[2] - 0.12 * k], 'z', 8);
-  });
-  // Auxiliary drive between the trails
+  // Central power pack under the aft loading rack.
   const pp = -0.5 * k;
   block(b, kit.mech, pp, Math.max(0.05 * k, ay - 0.1 * k), 0, 0.36 * k, 0.3 * k, 0.2 * k, { top: [0.9, 0.85], ch: 0.05 * k, bev: 0.012 * k });
   grille(b, kit, frame([pp, Math.max(.05*k, ay-.1*k)+.2*k, 0],UP),.23*k,.23*k,.021*k,5);
   b.cyl(kit.hot, 0.025 * k, 0.025 * k, 0.01 * k, [pp - 0.185 * k, ay, 0.06 * k], '-x', 8);
-  arches(c, []);
 
   // ---- top carriage, cheeks and shield (twist with the gun); hero trunnion at hp
   const hp: V3 = [0.12 * k, 0.4 * k, 0];

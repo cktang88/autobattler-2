@@ -20,7 +20,6 @@ export function siegeplat(c: ChassisCtx): ChassisOut {
   const p = (x:number, h:number, z:number): V3 => [x,y+h,z];
   const up: V3 = [0,1,0];
   const origin = p(0,0,0);
-  const deployed = c.mob.id === 'anchor';
 
   // Both generator covers and rear guards pivot around the same
   // bulkhead. The wheels themselves remain parallel to the spine.
@@ -71,16 +70,12 @@ export function siegeplat(c: ChassisCtx): ChassisOut {
         }
       }
 
-      // Swing-out spades spread the load at the rear. The lead pair folds against the track guards.
-      const hinge = p(x-end*.473,.226,s*.869);
-      const knuckle = deployed ? p(x+end*.152,.217,s*(end<0?1.034:1.139)) : p(x+end*.319,.274,s*(end<0?.978:.981));
-      const foot: V3 = deployed ? [x+end*.452,.065,s*(end<0?.886:1.139)] : p(x+end*.681,.178,s*(end<0?.884:1.003));
-      jointDrum(b,kit,hinge,.131,.31,'z');
-      beam(b,kit.mech,hinge,knuckle,.13,.163);
-      piston(b,kit,[hinge[0],hinge[1]+.119,hinge[2]],knuckle,.059,.64,fine);
-      piston(b,kit,knuckle,foot,.082,.57,fine);
-      block(b,kit.steel,foot[0],foot[1]-.049,foot[2],.294,.267,.088,{ch:.061,bev:.016,top:[.78,.77]});
-      jointDrum(b,kit,knuckle,.086,.151,'z');
+      // Parallel torsion dampers join the inner and outer bogie pivots.
+      const inner=p(x-end*.461,.227,s*.952),outer=p(x+end*.463,.171,s*.974);
+      jointDrum(b,kit,inner,.119,.162,'z');
+      jointDrum(b,kit,outer,.094,.135,'z');
+      piston(b,kit,inner,outer,.069,.62,fine);
+      if(fine)hose(b,kit,p(inner[0],.259,s*.941),p(outer[0],.203,s*.961),.019,.104,6);
     }
 
     // Split recoil bed. Core web, sloped cover and a separate upper
