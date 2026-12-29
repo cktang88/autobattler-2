@@ -1704,7 +1704,25 @@ export function buildGun(kind:string, seed:number, far:boolean, chassis='', flan
         }
         tube('trim',.855,.88,0,z,radius);
         muzzle(.896,1,0,z,radius,radius*.732);
-        tube('light',.941,.953,0,z,radius*.72,radius*.57);
+        if(split&&chassis==='arachne'){
+          // Recess the beam source behind a dark, stepped lens. The
+          // emissive pin leaves the glass and return flange discernible
+          // even with bloom enabled, including in the charged state.
+          tube('glass',.941,.947,0,z,.057,.052,far?8:24);
+          tube('recess',.945,.954,0,z,.037,.031,far?8:22);
+          tube('ion',.953,.959,0,z,.019,.014,far?8:20);
+          if(!far) {
+            for(const s of sides){
+              cover('trim',.966,.993,0,z,.087,s>0?0:Math.PI,1.13,.986);
+              cover('steel',.882,.947,0,z,.087,s>0?0:Math.PI,1.56,1.053);
+              tube('steel',.878,.996,.075*s,z,.013,.009,9);
+            }
+            const out=Math.sign(z);
+            plate('armor',.662,.849,0,z+out*.083,.071,.044,.718,-.527);
+            loom('steel',.008,[.61,.016,z+out*.055],[.69,.032,z+out*.117],
+              [.767,.037,z+out*.112],[.839,.039,z+out*.077],[.892,.042,z+out*.064]);
+          }
+        }else tube('light',.941,.953,0,z,radius*.72,radius*.57);
         markMuzzle(1,0,z);
       }
       return gun;

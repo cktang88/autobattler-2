@@ -15,7 +15,7 @@ const cheeks:Record<string,Pair> = {
   titan:      [[.319,.109,.141],[.497,.012,.149],true],
   citadel:    [[.483,.088,.485],[.559,.192,.538]],
   lance:      [[.213,.012,.217],[.315,-.129,.233],true],
-  arachne:    [[.335,.074,.12],[.446,-.013,.182],true],
+  arachne:    [[.312,.027,.178],[.498,-.156,.152],true],
   monolith:   [[.47,.109,.23],[.606,.159,.213]],
 };
 
@@ -36,12 +36,13 @@ export function outboardStations(id:string, arms:ModuleDef[], drive:string) {
   // weapons on these hulls needs its own independent depression axis.
   const lateral=arms.map((m,i)=>{
     if (air) return id==='carrier'||i>0||m.mount!=='L'||m.id==='inferno';
+    if(id==='arachne')return m.mount==='L';
     if(id==='titan'&&drive==='megatracks')return m.mount!=='XL'||m.projectile==='melee';
     if(id==='goliath'&&arms[0].id==='inferno'&&i>0)return true;
     if((id==='lance'||id==='monolith')&&arms.length===1)return false;
     if(!m.targetsGround||m.projectile==='arc'||m.projectile==='melee')return false;
     if(m.mount==='S'||m.mount==='M')return true;
-    return m.mount==='L' && (m.id==='inferno'||(i>=(twin?2:1)&&['titan','arachne'].includes(id)));
+    return m.mount==='L' && (m.id==='inferno'||(i>=(twin?2:1)&&id==='titan'));
   });
   let low=0,high=0;
   for(const [i,m] of arms.entries()){

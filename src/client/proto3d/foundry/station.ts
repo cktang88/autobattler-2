@@ -22,7 +22,6 @@ export function roofPivot(chassis:string,slot:number,paired:boolean):[number,num
 // prow. The azimuth race stays directly over its structural bulkhead.
 export function axleLead(id:string) {
   switch(id){
-    case 'arachne':return .369;
     case 'titan':return .215;
     case 'leviathan':return .284;
     default:return .082;

@@ -44,3 +44,41 @@ for(const [chassis,...mounts] of [
     }
   }
 })
+
+test('Weaver hip and ankle bearings meet on all four asymmetric struts through full travel',async()=>{
+  const {weaverLegs}=await import('../src/client/proto3d/foundry/weaverLegs.ts')
+  for(const far of [false,true]){
+    const unit=buildFoundryUnit({id:'weaver',name:'Weaver',chassis:'arachne',mobility:'spider',
+      mounts:['annihilator','avenger','avenger',null]},0,far,()=>new T.Mesh())
+    const links=weaverLegs(far).getObjectsByProperty('name','limb')
+    const thigh=unit.root.getObjectsByProperty('name','limb')
+    const shin=unit.root.getObjectsByProperty('name','shin')
+    const pad=unit.root.getObjectsByProperty('name','shoe')
+    assert.equal(thigh.length,4)
+    const at=(joint:T.Object3D,p:T.Vector3)=>p.clone().applyMatrix4(joint.matrixWorld)
+    for(const angle of [0,.963,-.72,1.57,2.41,Math.PI])for(let i=0;i<=32;i++){
+      unit.animate(i/(32*1.3),1/60,1,angle)
+      unit.root.updateMatrixWorld(true)
+      for(const [j,link] of links.entries()){
+        const {knee,ankle}=link.userData
+        assert.ok(at(thigh[j],knee).distanceTo(at(shin[j],knee))<.00001,'detached Weaver knee '+j)
+        assert.ok(at(shin[j],ankle).distanceTo(at(pad[j],ankle))<.00001,'detached Weaver ankle '+j)
+      }
+    }
+  }
+})
+
+test('Weaver heavy sponsons remain independent with or without the dorsal battery',()=>{
+  for(const primary of [null,'stormcore'])for(const far of [false,true]){
+    const unit=buildFoundryUnit({id:'weaver',name:'Weaver',chassis:'arachne',mobility:'spider',
+      mounts:[primary,'avenger','avenger',null]},0,far,()=>new T.Mesh())
+    const [left,right]=unit.turrets.slice(-2)
+    assert.notEqual(left.yaw,right.yaw)
+    assert.equal(left.yaw.parent,unit.body)
+    assert.equal(right.yaw.parent,unit.body)
+    assert.equal(left.yaw.position.z,-right.yaw.position.z)
+    assert.ok(left.yaw.position.z!==0&&left.yaw.position.y<0&&right.yaw.position.y<0)
+    assert.equal(left.muzzles.length,7)
+    assert.equal(right.muzzles.length,7)
+  }
+})
