@@ -1,7 +1,6 @@
 import { warlordCell } from './warlord.ts'
 import { breacher } from './breacher.ts'
 import { lightChest, lightWalker } from './lightWalker.ts'
-import { strikerHull } from './striker.ts'
 import type {Frame,Surface,Point} from './hulls.ts'
 
 import type {Tooling as Shop} from './platforms.ts'
@@ -12,7 +11,6 @@ import type {Tooling as Shop} from './platforms.ts'
 export function mech(h:Shop,id:string,far:boolean,{offsetBreacher=false,weapons,system}:{offsetBreacher?:boolean,weapons:number,system:string}) {
   if(id==='crab'){breacher(h,far,offsetBreacher);return true}
   if(lightWalker(id)){lightChest(h,id,far,weapons,system);return true}
-  if(id==='striker'){strikerHull(h,far);return true}
   if(id==='warlord'){warlordCell(h,far);return true}
   if (!['arachnid','titan','arachne'].includes(id)) return false
   function plate(tag:Surface,s:number,...sections:Frame[]){

@@ -12,7 +12,8 @@ import { lightWalker, walkingDrive, raiderCradle } from './lightWalker.ts'
 import { peregrine } from './peregrine.ts'
 import { spiderCarriage, spiderChassis, arachneRing } from './weaver.ts'
 import { heavyMantle } from './heavywalker.ts'
-import { strikerGear } from './striker.ts'
+import { striker } from './striker.ts'
+import { fieldBattery } from './fieldBattery.ts'
 import { trainDeck, trainHardware } from './trainHardware.ts';
 import { monarchRing } from './monarch.ts';
 import { citadelSeats, monarchSeats } from './redoubt.ts';
@@ -113,6 +114,8 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
   const weapons=order.filter(i=>mods[i].kind==='weapon');
   const arms=weapons.map(i=>mods[i]);
   const primary=arms[0];
+  if(ch.id==='striker' && drive==='spider')
+    return fieldBattery(design,team,far,L,W,S,seed,mods,sockets,shot,shadow,striker(far,arms.length>1),foundryScale(S));
   if(ch.id==='arachnid'&&drive==='spider')return outrider(design,team,far,mods,shot,shadow);
   if(drive==='spider'&&arms.length===1&&primary&&((ch.id==='scorpion'&&primary.id==='railgun')||(ch.id==='longarm'&&primary.id==='howitzer')))
     return artilleryWalker(design,team,far,L,W,S,mods,primary,shot(primary),shadow);
@@ -133,7 +136,7 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
   const k=Math.min(W/11.7,L/9.7)
   const siegeWalker=matriarch && system==='siege240'
   const gear=light||matriarch?new T.Group():arachnid&&drive==='spider'?spiderCarriage(ch.id,far):
-    ch.id==='striker'&&drive==='spider'?strikerGear(far):plane?aviationGear(ch.id,far,W/L):runningGear(drive,seed,far,ch.id,L/suspension);
+    plane?aviationGear(ch.id,far,W/L):runningGear(drive,seed,far,ch.id,L/suspension);
   base.scale.set(plane||light?W:L,plane?W:suspension,W*(drive==='spider'?(ch.id==='crab'?.71:.76):1));
   let tris=0;
   const gait=light?walkingDrive(ch.id,gear,base,bake,far):undefined
