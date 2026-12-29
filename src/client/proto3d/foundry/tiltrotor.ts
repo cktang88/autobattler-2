@@ -251,18 +251,20 @@ export function tiltrotor(tools:AirframeTools,far:boolean,racks:readonly FlightS
       jacket('steel',engine.slice(2,5),1.406,1.812,s,.01,.54)
       // Fixed inlet guide row behind two sacrificial bird-strike bars.
       // The curved blades feed the shaft core inside the turbine casing.
-      for(let i=0;i<11;i++){
-        const a=i*2*Math.PI/11
+      for(let i=0;i<9;i++){
+        const a=i*2*Math.PI/9
         function vane(r:number,angle:number):Point[]{
-          const y=.138+Math.cos(angle)*r,z=.334+Math.sin(angle)*r
-          const u=.003*Math.cos(angle),v=.003*Math.sin(angle)
-          return [[.194,y+v,z-u],[.205,y+2*v,z-2*u],[.209,y,z],[.198,y-v,z+u]]
+          const point=(x:number,d:number):Point=>[x,.138+Math.cos(angle+d)*r,.334+Math.sin(angle+d)*r*1.12]
+          return [point(.194,.336),point(.199,.451),point(.209,.33),
+            point(.213,.21),point(.21,.093),point(.196,0)]
         }
-        shell('steel',[vane(.013,a),vane(.047,a+.46)],s)
+        shell('armor',[vane(.016,a),vane(.031,a+.16),vane(.046,a+.404)],s)
+        shaft('trim',vane(.023,a+.081)[1],vane(.045,a+.399)[1],.0019,s,6)
       }
-      disc('recess',.195,.138,.334,.019,.014,18,s,true)
-      disc('trim',.205,.138,.334,.013,.009,18,s,true)
-      disc('steel',.211,.138,.334,.009,.006,14,s,true)
+      disc('recess',.195,.138,.334,.022,.016,18,s,true)
+      disc('armor',.21,.138,.334,.019,.005,18,s,true)
+      disc('steel',.214,.138,.334,.014,.007,18,s,true)
+      disc('trim',.22,.138,.334,.007,.004,12,s,true)
       for(const d of [-1,1]){
         shaft('steel',[.207,.091,.334+d*.028],[.218,.124,.334+d*.022],.003,s)
         shaft('steel',[.218,.124,.334+d*.022],[.218,.181,.334+d*.022],.003,s)
@@ -276,11 +278,15 @@ export function tiltrotor(tools:AirframeTools,far:boolean,racks:readonly FlightS
       const door:Frame[]=[[-.149,.083,.229,.058,.334],[-.101,.065,.23,.067,.334],
         [-.044,.058,.234,.072,.334]]
       jacket('recess',door,.835,1.848,s,.011,.54)
-      jacket('armor',door,.901,1.75,s,.014,.54)
-      for(let i=0;i<4;i++){
-        const x=-.125+i*.017
-        shaft('steel',[x,.145,.409+i*.003],[x+.009,.195,.406+i*.003],.004,s,6)
+      jacket('armor',door,.857,1.104,s,.015,.54)
+      jacket('armor',door,1.652,1.822,s,.014,.54)
+      for(let i=0;i<5;i++){
+        const x=-.144+i*.018,z=.405+i*.003
+        shell('armor',[[[x,.148,z],[x+.012,.148,z+.01],[x+.014,.148,z+.008],[x+.002,.148,z-.003]],
+          [[x+.011,.205,z-.005],[x+.023,.205,z+.006],[x+.025,.205,z+.004],[x+.013,.205,z-.008]]],s)
       }
+      shaft('steel',[-.137,.203,.406],[-.046,.202,.42],.005,s)
+      shaft('trim',[-.147,.145,.408],[-.053,.145,.421],.003,s)
       jacket('team',engine.slice(2,5),.46,.59,s,.011,.54)
       shaft('steel',[.082,.234,.379],[.133,.207,.391],.005,s,8)
       shaft('trim',[.104,.222,.384],[.132,.209,.391],.006,s,8)
