@@ -19,8 +19,10 @@
 import { Battle } from '../src/shared/sim/battle.ts';
 import { TICK_RATE } from '../src/shared/sim/types.ts';
 import { DEPLOY_D, FIELD_H, FIELD_W, METERS_PER_CELL, blockDims } from '../src/shared/grid.ts';
-import { MODULES, MODULE_BY_ID } from '../src/shared/parts.ts';
-import { computeStats, validateDesign } from '../src/shared/stats.ts';
+import { CHASSIS_BY_ID, MODULES, MODULE_BY_ID } from '../src/shared/parts.ts';
+import { frameDrive, frameErrors } from '../src/shared/frames.ts';
+import { MELEE_SPRINT } from '../src/shared/assault.ts';
+import { computeStats, isMeleeOnly } from '../src/shared/stats.ts';
 import type { Design, ModuleDef, Placement, Stance } from '../src/shared/types.ts';
 
 // DUEL_PATCH='{"howitzer":{"range":30,"projectileSpeed":12}, ...}' tries module numbers without editing parts.ts
@@ -32,45 +34,41 @@ if (process.env.DUEL_PATCH) {
   }
 }
 
-const D = (id: string, chassis: string, mobility: string, mounts: (string | null)[]): Design => ({ id, name: id, chassis, mobility, mounts });
+// Keep report aliases stable. Use the same frames and equipment as the garage.
+function D(id:string, chassis:string, ...guns:string[]):Design {
+  return {id,name:id,chassis,mobility:frameDrive(chassis),
+    mounts:CHASSIS_BY_ID.get(chassis)!.mounts.map((_,i)=>guns[i]??null)};
+}
 
-// ---- archetypes (starters where one exists) ----
 const DESIGNS: Design[] = [
-  // artillery
-  D('howitzer', 'longarm', 'spider', ['howitzer']), // starter Thunderhead
-  D('mortar2', 'striker', 'spider', ['mortar', 'mortar', null]), // starter Firestorm
-  D('mlrs', 'longarm', 'spider', ['mlrs']),
-  D('barrage', 'longarm', 'spider', ['barrage']),
-  D('cruise', 'longarm', 'spider', ['cruise']),
-  D('mortarcart', 'carriage', 'wheels', ['mortar']), // cheap mortar squad (16)
-  // precision
-  D('snipers', 'scout', 'halftrack', ['sniper']), // squad
-  D('railgun', 'longarm', 'spider', ['railgun']),
-  D('lightrail', 'hunter', 'halftrack', ['lightrail', null]),
-  // missiles
-  D('atgm', 'raider', 'legs', ['atgm', 'atgm']), // starter Tank Hunter (squad)
-  D('swarm', 'warden', 'halftrack', ['swarm', null]),
-  D('spire', 'warden', 'anchor', ['guidedrocket', 'hmg']), // starter Missile Spire
-  // direct fire / assault
-  D('tankbuster', 'longarm', 'spider', ['cannon']), // starter
-  D('bulwark', 'warden', 'treads', ['autocannon', 'plateL']), // starter
-  D('ironclad', 'bastion', 'treads', ['cannon', 'plateM', 'autocannon']), // starter
-  D('assaulthalf', 'warden', 'halftrack', ['cannon75', 'hmg']), // faster medium assault
-  // fast raiders / light squads
-  D('buzzsaw', 'scout', 'wheels', ['mg']), // starter cheap swarm (16)
-  D('hoverraid', 'scout', 'hover', ['hmg']), // fastest ground raider squad
-  D('wheelraid', 'raider', 'wheels', ['hmg', 'hmg']),
-  // melee / short range
-  D('ripper', 'mantis', 'legs', ['buzzsaw', 'shockprod']), // starter Gnasher (squad)
-  D('mantis', 'mantis', 'jumpjets', ['buzzsaw', 'buzzsaw']),
-  D('torch', 'scout', 'halftrack', ['flamer']), // starter Torchbug (squad)
-  D('brawler', 'striker', 'halftrack', ['minigun', 'twin30', 'shotgun']), // starter Voltrider
-  // AA
-  D('skyguard', 'warden', 'halftrack', ['ac40', 'ac20']), // starter
+  D('howitzer', 'longarm', 'howitzer'),
+  D('mortar2', 'striker', 'mortar', 'mortar'),
+  D('mlrs', 'siegeplat', 'mlrs'),
+  D('barrage', 'siegeplat', 'barrage'),
+  D('cruise', 'longarm', 'cruise'),
+  D('mortarcart', 'striker', 'mortar'),
+  D('snipers', 'carriage', 'sniper'),
+  D('railgun', 'colossus', 'railgun'),
+  D('lightrail', 'hunter', 'lightrail'),
+  D('atgm', 'raider', 'atgm', 'atgm'),
+  D('swarm', 'heavyheli', 'swarm'),
+  D('spire', 'strider', 'guidedrocket'),
+  D('tankbuster', 'longarm', 'cannon'),
+  D('bulwark', 'warden', 'cannon', 'plateL'),
+  D('ironclad', 'bastion', 'autocannon', 'autocannon', 'plateM'),
+  D('assaulthalf', 'carriage', 'cannon75'),
+  D('buzzsaw', 'scout', 'mg'),
+  D('hoverraid', 'scout', 'hmg'),
+  D('wheelraid', 'scout', 'ram'),
+  D('ripper', 'mantis', 'buzzsaw'),
+  D('mantis', 'mantis', 'buzzsaw', 'buzzsaw'),
+  D('torch', 'scout', 'flamer'),
+  D('brawler', 'striker', 'minigun', 'minigun'),
+  D('skyguard', 'aegis', 'twin30'),
 ];
 const BY_ID = new Map(DESIGNS.map((d) => [d.id, d]));
 for (const d of DESIGNS) {
-  const e = validateDesign(d);
+  const e = frameErrors(d);
   if (e.length) throw new Error(`design ${d.id}: ${e.join('; ')}`);
 }
 const ST = new Map(DESIGNS.map((d) => [d.id, computeStats(d)]));
@@ -88,19 +86,20 @@ const padR = (s: string | number, n: number) => String(s).padEnd(n);
 // ---------------------------------------------------------------------------------------------
 function weapons() {
   const rushers = ['buzzsaw', 'hoverraid', 'ripper', 'bulwark', 'ironclad'];
+  const speed = (id:string) => ST.get(id)!.speed * (isMeleeOnly(BY_ID.get(id)!) ? MELEE_SPRINT : 1);
   console.log(`\n=== Weapon ranges (field gap ${GAP} cells = ${GAP * METERS_PER_CELL} m; longarm +20%, anchor +15% range) ===`);
-  console.log('rusher speeds (cells/s) / own range: ' + rushers.map((r) => `${r} ${ST.get(r)!.speed}/${ST.get(r)!.range}`).join(', '));
+  console.log('pursuit speeds (cells/s) / own range: ' + rushers.map((r) => `${r} ${f(speed(r),2)}/${ST.get(r)!.range}`).join(', '));
   console.log('approach = s a rusher needs to close from this weapon\'s max range to its own range; shots = approach / cooldown');
   console.log(padR('module', 15) + padR('cat', 11) + pad('rng', 5) + pad('m', 5) + pad('min', 4) + pad('pSpd', 5) + pad('fly', 5) + pad('cd', 6) + '  ' + rushers.map((r) => pad(r.slice(0, 9), 10) + pad('sh', 4)).join(''));
   for (const m of MODULES) {
-    if (m.kind !== 'weapon' || !m.range || m.requires === 'air') continue;
+    if (m.retired || m.kind !== 'weapon' || !m.range || m.requires === 'air') continue;
     if (FILTER && !m.id.includes(FILTER) && m.category !== FILTER) continue;
     const r = m.range;
     const fly = m.projectileSpeed ? r / m.projectileSpeed : 0;
     const cyc = m.cooldown + (m.burst ? (m.burst - 1) * 0.1 : 0);
     const cols = rushers.map((id) => {
       const s = ST.get(id)!;
-      const t = Math.max(0, r - s.range) / s.speed;
+      const t = Math.max(0, r - s.range) / speed(id);
       return pad(f(t), 10) + pad(f(t / cyc + (t > 0 ? 1 : 0), 0), 4);
     });
     console.log(padR(m.id, 15) + padR(m.category, 11) + pad(f(r), 5) + pad(Math.round(r * METERS_PER_CELL), 5) + pad(m.minRange ?? '', 4) + pad(m.projectileSpeed ?? (m.projectile === 'melee' ? 'mel' : 'inst'), 5) + pad(fly ? f(fly) : '', 5) + pad(f(m.cooldown, 2), 6) + '  ' + cols.join(''));

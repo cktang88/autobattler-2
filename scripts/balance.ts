@@ -10,6 +10,7 @@
 //           Usage: node scripts/balance.ts army [seeds=3] [filter]   (filter: substring of design id or category)
 //           Runs in 4 parallel shards.
 
+import { assaultRig } from '../src/shared/assault.ts';
 import { aiDeck, aiDeploy, type AiDifficulty } from '../src/shared/ai.ts';
 import { applyDeploy, newMatch, newPlayer, resolveRound, validateDeploy } from '../src/shared/match.ts';
 import { CATEGORIES, CHASSIS, CHASSIS_BY_ID, MOBILITY, MODULES, MOUNT_RANK, pairingError, weaponCap } from '../src/shared/parts.ts';
@@ -207,36 +208,30 @@ function moduleDesigns(): TestDesign[] {
       const melee = mod.projectile === 'melee';
       const f = (x: string | null) => (mod.targetsGround === false ? null : x); // anti-air-only designs stay anti-air-only
       // mount classes: S (light), M (medium), L (giant), XL (titan)
-      if (melee && mod.mount !== 'XL') {
-        // melee only fits mounts near the hull edge (stats.ts meleeSlots): brawler hulls that have them
-        if (mod.mount === 'S') {
-          add(`t-${m}-a`, m, false, '', 'mantis', 'legs', [m, m]);
-          add(`t-${m}-b`, m, false, '', 'mantis', 'hover', [m, null]);
-          add(`t-${m}-c`, m, false, '', 'strider', 'jumpjets', ['plateM', m, m]);
-        } else if (mod.mount === 'M') {
-          add(`t-${m}-a`, m, false, '', 'crab', 'treads', [m, m, 'plateL']);
-          add(`t-${m}-b`, m, false, '', 'crab', 'hover', [m, null, null]);
-          add(`t-${m}-c`, m, false, '', 'scorpion', 'treads', ['plateM', m, m]);
-        } else {
-          add(`t-${m}-a`, m, false, '', 'titan', 'megatracks', ['plateT', m, 'plateM', 'plateM', 'plateM']);
-          add(`t-${m}-b`, m, false, '', 'titan', 'titanlegs', [null, m, null, null, null]);
+      if (melee) {
+        // Price every real single and paired drive with its fitted tools.
+        for (const ch of CHASSIS) {
+          const rig = assaultRig(ch.id);
+          if (!rig?.tools.includes(m)) continue;
+          for (let n=1; n<=rig.stations; n++)
+            add(`t-${m}-${ch.id}-${n}`, m, false, '', ch.id, rig.drive, ch.mounts.map((_,i)=>i<n?m:null));
         }
       } else if (mod.mount === 'S') {
-        add(`t-${m}-a`, m, false, '', 'raider', melee ? 'hover' : 'halftrack', [m, null]);
-        add(`t-${m}-b`, m, false, '', 'raider', melee ? 'jumpjets' : 'legs', [m, m]);
-        add(`t-${m}-c`, m, false, '', melee ? 'scout' : 'drone', melee ? 'hover' : 'rotor', [m]);
+        add(`t-${m}-a`, m, false, '', 'raider', 'halftrack', [m, null]);
+        add(`t-${m}-b`, m, false, '', 'raider', 'legs', [m, m]);
+        add(`t-${m}-c`, m, false, '', 'drone', 'rotor', [m]);
       } else if (mod.mount === 'M') {
-        add(`t-${m}-a`, m, false, '', 'warden', melee ? 'treads' : 'halftrack', [m, melee ? 'plateL' : null]);
-        add(`t-${m}-b`, m, false, '', 'striker', melee ? 'jumpjets' : 'halftrack', [m, m, null]);
-        add(`t-${m}-c`, m, false, '', melee ? 'striker' : 'gunship', melee ? 'treads' : 'rotor', melee ? [m, 'plateM', 'plateL'] : [m, null]);
+        add(`t-${m}-a`, m, false, '', 'warden', 'halftrack', [m, null]);
+        add(`t-${m}-b`, m, false, '', 'striker', 'halftrack', [m, m, null]);
+        add(`t-${m}-c`, m, false, '', 'gunship', 'rotor', [m, null]);
       } else if (mod.mount === 'L') {
-        add(`t-${m}-a`, m, false, '', 'goliath', 'megatracks', melee ? [m, 'plateH', 'plateH', 'plateM'] : [m, f('cannon'), f('cannon'), 'plateM']); // 3 weapons: the giant cap
-        add(`t-${m}-b`, m, false, '', 'leviathan', 'megatracks', melee ? [m, m, 'plateM', 'plateM'] : [m, m, f('autocannon'), 'plateM']);
+        add(`t-${m}-a`, m, false, '', 'goliath', 'megatracks', [m, f('cannon'), f('cannon'), 'plateM']); // 3 weapons: the giant cap
+        add(`t-${m}-b`, m, false, '', 'leviathan', 'megatracks', [m, m, f('autocannon'), 'plateM']);
         add(`t-${m}-c`, m, false, '', 'goliath', 'spider', [m, null, null, null]);
         add(`t-${m}-d`, m, false, '', 'carrier', 'gravlift', [m, null, null, null]);
       } else {
-        add(`t-${m}-a`, m, false, '', 'titan', 'megatracks', melee ? [m, 'plateG', 'plateH', 'plateH', 'plateM'] : [m, f('cannon'), f('cannon'), f('cannon'), 'plateM']); // 4 weapons: the titan cap
-        add(`t-${m}-b`, m, false, '', 'citadel', 'megatracks', melee ? [m, m, 'plateG', 'plateM', 'plateM', 'plateL'] : [m, m, f('cannon'), f('autocannon'), 'plateM', 'plateL']);
+        add(`t-${m}-a`, m, false, '', 'titan', 'megatracks', [m, f('cannon'), f('cannon'), f('cannon'), 'plateM']); // 4 weapons: the titan cap
+        add(`t-${m}-b`, m, false, '', 'citadel', 'megatracks', [m, m, f('cannon'), f('autocannon'), 'plateM', 'plateL']);
         add(`t-${m}-c`, m, false, '', 'titan', 'titanlegs', [m, null, null, null, null]);
       }
     } else {

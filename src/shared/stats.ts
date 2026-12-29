@@ -425,14 +425,14 @@ export const MODULE_CAL: Record<string, number> = {
   //      size-check.ts N=16): annihilator 0.868 -> 1.3 (Kronos ~56%), avenger 0.3 -> 0.5 (~69%; the lever is weak there).
   leech: 2.905, prism: 3.272, voidlance: 3.725, entropy: 2.41,
   aamissile: 1.086, ac20: 1.9, ac40: 3.2, aegisT: 1.1, annihilator: 1.3, arclance: 1.62, atgm: 12.3,
-  autocannon: 3.4, autoloader: 2.89, avenger: 0.5, barrage: 6.5, bombs: 9.177, bulwarkshield: 1.689, buzzsaw: 0.217,
-  cannon: 4, cannon75: 7.6, chainsaw: 1.52, claw: 0.918, clusterbombs: 17.296, heavybomb: 6.502, cruise: 10.931, disarm: 0.84,
-  dome: 1, domeG: 1, doomsday: 3.879, drill: 0.84, empcannon: 1.545, flak: 0.284, flamer: 0.6, gauss: 3.5,
-  gravity: 6.197, grinder: 0.398, guidedrocket: 5.3, gyro: 0.11, hammer: 0.915, hardened: 0.335, heatray: 1.468,
+  autocannon: 3.4, autoloader: 2.89, avenger: 0.5, barrage: 6.5, bombs: 9.177, bulwarkshield: 1.689, buzzsaw: 0.837,
+  cannon: 4, cannon75: 7.6, chainsaw: 2.15, claw: 0.918, clusterbombs: 17.296, heavybomb: 6.502, cruise: 10.931, disarm: 0.84,
+  dome: 1, domeG: 1, doomsday: 3.879, drill: 1.02, empcannon: 1.545, flak: 0.284, flamer: 0.6, gauss: 3.5,
+  gravity: 6.197, grinder: 0.398, guidedrocket: 5.3, gyro: 0.11, hammer: 0.96, hardened: 0.335, heatray: 1.468,
   heavyflak: 1.094, hmg: 2.65, howitzer: 3.0, incendiary: 0.843, inferno: 0.609, jammer: 0.25, laser: 7.0,
   lightrail: 9, massdriver: 0.396, mg: 1.8, minigun: 0.69, mirror: 1.18, missilebattery: 1.979, mlrs: 6.561,
   mortar: 4.078, nanite: 0.417, napalm: 0.48, overclock: 0.775, phantom: 0.476, plasma: 3.815, plasmablade: 1.719,
-  plasmaorb: 2.49, pointdef: 4.171, quad20: 0.693, railgun: 9.5, ram: 0.37, reactive: 1.574, repair: 9.5,
+  plasmaorb: 2.49, pointdef: 4.171, quad20: 0.693, railgun: 9.5, ram: 0.767, reactive: 1.574, repair: 9.5,
   repairM: 4, rocketL: 2.387, rockets: 3.3, sam: 8.339, selfdestruct: 2.695, sensor: 1, shield: 2.269,
   shieldH: 2.222, shieldL: 3.093, shockprod: 0.348, shotgun: 0.7, siege240: 1.887, siegeplasma: 0.523, skyfortress: 0.614,
   slowbeam: 6.666, smoke: 3.573, sniper: 7, sonic: 0.594, stealth: 1.91, stormcore: 0.539, stormtower: 1.218,
@@ -886,7 +886,7 @@ const VISUAL_TRAVERSE: Partial<Record<string, number>> = {
   gatling: 1.1, shotgun: 1.2, sniper: 0.6, rail: 0.7, gauss: 0.7, cannon: 0.8, artillery: 0.5, mortar: 0.8, flak: 1.3,
   missileRack: 1.4, cruise: 0.6, rocketPod: 1.1, laser: 1.2, heatray: 1.0, plasma: 0.9, flamer: 1.2, tesla: 1.5, emp: 1.1,
   slowbeam: 1.1, sonic: 1.1, gravity: 0.9, repair: 1.4,
-  saw: 1.4, chainsaw: 1.4, hammer: 1.1, claw: 1.4, blade: 1.5, drill: 0.84, prod: 1.5, ram: 0.37,
+  saw: 1.4, chainsaw: 1.4, hammer: 1.1, claw: 1.4, blade: 1.5, drill: 1.2, prod: 1.5, ram: 1.0,
 };
 /** Turret traverse speed (rad/s) of a module: explicit turretTurn, else mount-class base x weapon-type factor. */
 export function turretTurnRate(mod: ModuleDef): number {

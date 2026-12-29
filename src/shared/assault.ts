@@ -15,10 +15,10 @@ export interface AssaultRig {
 }
 
 const rigs = new Map<string, AssaultRig>([
-  ['scout',    {drive:'wheels', price:2.66,  stations:1, tools:['ram'], speed:1.10, armor:2, turn:1, arc:.28}],
+  ['scout',    {drive:'wheels', price:2.24,  stations:1, tools:['ram'], speed:1.10, armor:2, turn:1, arc:.28}],
   ['mantis',   {drive:'legs', price:1,    stations:2, tools:['buzzsaw','shockprod','ram'], speed:1.75, armor:4, turn:1, arc:.62}],
-  ['arachnid', {drive:'spider', price:1.21,  stations:2, tools:['chainsaw','plasmablade'], speed:1.80, armor:3, turn:1.2, arc:.74}],
-  ['crab',     {drive:'treads', price:1.48,  stations:1, tools:['claw','drill','hammer'], speed:1.55, armor:2, turn:1.9, arc:.35}],
+  ['arachnid', {drive:'spider', price:1.50,  stations:2, tools:['chainsaw','plasmablade'], speed:1.80, armor:3, turn:1.2, arc:.74}],
+  ['crab',     {drive:'treads', price:1.57,  stations:1, tools:['claw','drill','hammer'], speed:1.55, armor:2, turn:1.9, arc:.35}],
 ]);
 
 export const assaultRig = (chassis: string) => rigs.get(chassis);
