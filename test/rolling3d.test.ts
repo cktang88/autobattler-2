@@ -42,7 +42,7 @@ test('live running gear has independent travel, turn and reverse while tactical 
     layer.submit(a,'normal');layer.submit(b,'normal');layer.flush();
     const batch=layer.group.children.find(o=>o instanceof THREE.InstancedMesh&&o.geometry.attributes.drive);
     assert.ok(batch instanceof THREE.InstancedMesh);
-    const {drive,odometer}=batch.geometry.attributes;
+    const {drive,odometer,springPose}=batch.geometry.attributes;
     assert.equal(batch.count,2);
     assert.equal(drive.count,batch.geometry.attributes.position.count);
     assert.deepEqual([odometer.getX(0),odometer.getY(0),odometer.getX(1),odometer.getY(1)],[.5,.125,-.25,-.25]);
@@ -50,13 +50,61 @@ test('live running gear has independent travel, turn and reverse while tactical 
     assert.equal(odometer.getZ(1)>0,mobility!=='treads');
     assert.equal(drive.array.some((v:number,i:number)=>i%4===2&&v<0),mobility!=='wheels');
     assert.ok(drive.array.some((v:number,i:number)=>i%4===2&&v>0));
+    assert.ok(drive.array.some((v:number,i:number)=>i%4===2&&v===0&&drive.array[i-1]>0&&drive.array[i+1]===1),
+      'each close gear mesh carries links with a sprung and an unsprung end');
+    assert.ok(odometer.getW(0)>0,'pivot height is expressed in wheel coordinates');
+    assert.ok(springPose.getX(0)<0 && springPose.getX(1)>0,'acceleration and reverse compress opposite ends');
     layer.release(a);
     const reuse=layer.acquire(design,0);
     layer.setFar(true);layer.submit(reuse,'normal');layer.flush();
     assert.equal(batch.geometry.attributes.odometer,undefined);
+    assert.equal(batch.geometry.attributes.springPose,undefined);
     layer.setFar(false);layer.submit(reuse,'normal');layer.flush();
     assert.equal(batch.geometry.attributes.odometer,odometer);
     assert.deepEqual(Array.from(odometer.array.slice(0,3)),[0,0,0]);
+    assert.deepEqual(Array.from(springPose.array.slice(0,4)),[0,0,0,0]);
     layer.dispose();
   }
+});
+
+test('recoil loads the firing side and transfers more weight down when the barrel is elevated', () => {
+  setFoundryEnabled(true);
+  const layer = new UnitLayer();
+  const ironclad = { id: 'pair', name: 'pair', chassis: 'bastion', mobility: 'treads',
+    mounts: ['autocannon', 'plateM', 'autocannon'] };
+  const shot = (mount: number, pitch: number, design = ironclad) => {
+    const r = layer.acquire(design, 0);
+    r.root.rotation.y = .92;
+    r.root.position.set(5, 0, -3);
+    r.elevate(mount, pitch, 1);
+    r.update(0);
+    const rest = r.root.matrix.clone();
+    r.rock(0, .85, mount);
+    r.update(.08);
+    assert.deepEqual(r.root.matrix, rest);
+    layer.submit(r, 'normal');
+    return r;
+  };
+  const left = shot(0, 0), right = shot(2, 0);
+  const highLeft = shot(0, .8), highRight = shot(2, .8);
+  layer.flush();
+  const gear = layer.group.children.find(o => o instanceof THREE.InstancedMesh && o.geometry.attributes.drive);
+  assert.ok(gear instanceof THREE.InstancedMesh);
+  const { springPose } = gear.geometry.attributes;
+  assert.ok(springPose.getZ(0) * springPose.getZ(1) < 0, 'opposite mounts impart opposite twist');
+  assert.ok(springPose.getY(2) * springPose.getY(3) < 0, 'elevated shots compress the firing side');
+  assert.ok(springPose.getW(2) < springPose.getW(0), 'larger vertical impulse');
+  const heavyPitch = springPose.getX(0);
+  for (const rig of [left, right, highLeft, highRight]) {
+    rig.update(4);
+    layer.submit(rig, 'normal');
+  }
+  layer.flush();
+  assert.deepEqual(Array.from(springPose.array.slice(0,16)), Array(16).fill(0));
+  shot(0, 0, { ...ironclad, id: 'medium', chassis: 'warden', mounts: ['autocannon'] });
+  layer.flush();
+  const lighter = layer.group.children.find(o => o.visible && o instanceof THREE.InstancedMesh && o.geometry.attributes.drive);
+  assert.ok(lighter instanceof THREE.InstancedMesh);
+  assert.ok(lighter.geometry.attributes.springPose.getX(0) < heavyPitch, 'lighter hull rocks further for the same gun');
+  layer.dispose();
 });
