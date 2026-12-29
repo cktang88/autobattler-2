@@ -134,8 +134,10 @@ export function ductedScout(far:boolean,beam:number){
 export function rotorDrive(far:boolean,beam:number,coax:boolean){
   const base=new T.Group()
   const count=coax?3:4
-  const x=(coax?.025:.069)/beam,r=coax?.622:.277
-  const chord=coax?.049:.033
+  // Fill the span available to the tiltrotor. Opposed tips never
+  // intermesh, even at full blade extension above the centreline.
+  const x=(coax?.025:.069)/beam,r=coax?.622:.321
+  const chord=coax?.049:.047
   const R=coax?1:.82
   // Build each hub in the plane of its blade roots. Section rings leave
   // the centre bore open for the upper coaxial shaft or the AA pedestal.
@@ -188,10 +190,10 @@ export function rotorDrive(far:boolean,beam:number,coax:boolean){
     // carries washout outboard to the swept, downturned noise-control tip.
     const begin:Blade=[r*.102,chord*.51,.2,0,0]
     const step:Blade=[r*.215,chord,.183,-.001,.001]
-    const sweep:Blade=[r*.884,chord*.94,.084,.001,.004]
+    const sweep:Blade=[r*.884,chord*(coax?.94:.809),.084,.001,.004]
     const end:Blade=[r*.984,chord*.64,.067,chord*.49,-.003]
     const blade=airfoil(far?[begin,step,sweep,end]:
-      [begin,[r*.173,chord*.84,.198,0,0],step,[r*.43,chord*1.026,.14,-.002,.002],
+      [begin,[r*.173,chord*.84,.198,0,0],step,[r*.43,chord*(coax?1.026:1.124),.14,-.002,.002],
         [r*.737,chord,.099,0,.004],sweep],hand,far)
     const knuckle:Blade=[r*.938,chord*.85,.082,chord*.193,.002]
     const tip=!far&&airfoil([sweep,knuckle],hand,false)

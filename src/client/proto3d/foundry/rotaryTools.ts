@@ -88,7 +88,7 @@ export function rotaryTools(tools:AirframeTools,far:boolean){
 // through independently. Leave the space below the race free on traverse.
 export function wingCradle(tools:AirframeTools,far:boolean,x:number,z:number,root:number,seat:number){
   const {shell,disc}=tools
-  const {shaft}=rotaryTools(tools,far)
+  const {shaft,pod}=rotaryTools(tools,far)
   const y=(u:number)=>seat+u*(root-seat)
   const strut=(u:number,centre:number,chord:number,half:number):Point[]=>{
     const n=far?6:14
@@ -97,21 +97,35 @@ export function wingCradle(tools:AirframeTools,far:boolean,x:number,z:number,roo
       return [x+centre+chord*Math.sin(a),y(u),z+half*Math.cos(a)]
     })
   }
-  shell('steel',[strut(0,0,.03,.024),strut(.21,-.007,.03,.021),
-    strut(.51,-.022,.04,.023),strut(.84,-.028,.068,.033),strut(1,0,.089,.034)])
-  disc('steel',x,seat-.009,z,.038,.023,far?8:20)
+  // A swept fork between two spar lugs. The large opening between the
+  // webs makes the two load paths visible through the side of the pylon.
+  shell('steel',[strut(0,0,.048,.037),strut(.18,0,.049,.031),
+    strut(.31,-.003,.046,.027)])
+  shell('steel',[strut(.19,-.016,.03,.03),strut(.52,-.04,.024,.029),
+    strut(.81,-.056,.03,.036),strut(1,-.048,.046,.036)])
+  shell('armor',[strut(.18,.019,.022,.025),strut(.72,.05,.023,.027),
+    strut(1,.048,.042,.032)])
+  shell('armor',[strut(.76,-.003,.077,.031),strut(.9,-.003,.1,.038),
+    strut(1,-.002,.097,.033)])
+  disc('steel',x,seat-.009,z,.053,.023,far?8:20)
   if(far)return
-  shell('armor',[strut(.31,-.011,.032,.023),strut(.56,-.026,.046,.027),
-    strut(.79,-.031,.064,.035),strut(.91,-.017,.077,.036)])
-  disc('recess',x,seat-.012,z,.033,.006,18)
-  disc('trim',x,seat+.012,z,.035,.005,18)
-  disc('armor',x,seat+.016,z,.031,.014,18)
+  // The two race halves meet below a chamfered retaining cap.
+  disc('recess',x,seat-.012,z,.046,.006,18)
+  disc('trim',x,seat+.011,z,.048,.004,18)
+  disc('armor',x,seat+.016,z,.043,.012,18)
   for(const s of [-1,1]){
-    const side=z+.018*s
-    shaft('steel',[x+.021,y(.14),side],[x+.065,y(.76),side],.008,1,8)
-    shaft('trim',[x+.019,y(.1),side],[x+.042,y(.436),side],.004,1,8)
-    shaft('steel',[x-.027,y(.17),side],[x-.077,y(.704),side],.006,1,8)
-    shaft('steel',[x-.031,y(.52),z+.021*s],[x-.031,y(.52),z+.03*s],.01,1,10)
-    shaft('trim',[x-.031,y(.52),z+.03*s],[x-.031,y(.52),z+.033*s],.006,1,8)
+    const side=z+.03*s
+    const cheek:Frame[]=[[x-.084,y(.77),y(.928),.006,side],[x-.045,y(.447),y(.92),.011,side],
+      [x-.025,y(.269),y(.75),.009,side],[x-.008,y(.238),y(.439),.006,side]]
+    pod('armor',cheek,1,.5,8)
+    // Service pin and grease cap on the aft lug. A smaller tension
+    // link on the front spar braces the face against side thrust.
+    shaft('steel',[x-.052,y(.697),z+.031*s],[x-.052,y(.697),z+.043*s],.016,1,14)
+    shaft('recess',[x-.052,y(.697),z+.042*s],[x-.052,y(.697),z+.046*s],.011,1,12)
+    shaft('trim',[x-.052,y(.697),z+.045*s],[x-.052,y(.697),z+.048*s],.006,1,6)
+    shaft('steel',[x+.023,y(.192),side],[x+.055,y(.843),side],.007,1,9)
+    shaft('armor',[x+.04,y(.552),side],[x+.057,y(.886),side],.01,1,9)
+    shaft('trim',[x+.02,y(.178),side],[x+.036,y(.48),side],.005,1,8)
+    shaft('steel',[x+.035,y(.34),z+.018*s],[x+.035,y(.34),z+.039*s],.009,1,10)
   }
 }

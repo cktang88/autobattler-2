@@ -1,3 +1,4 @@
+import {flightCassette} from './flightCassette.ts';
 import * as THREE from 'three';
 
 type Surface = 'ion'|'brass'|'armor'|'steel'|'recess'|'trim'|'team'|'glass'|'light'|'heat'|'rubber';
@@ -831,39 +832,42 @@ export function buildGun(kind:string, seed:number, far:boolean, chassis='', flan
     }
     return gun
   }
+  const wingCassette=(chassis==='heavyheli'||chassis==='gunship')&&(id==='rockets'||id==='swarm');
   // Isolated cradle, rear locking cap and replaceable cheek plates.
-  plate('rubber',-.304,.235,-.145,0,.07,.28,1,0,.16);
-  plate('steel',-.322,.265,0,0,.317,.332,.96);
-  plate('recess',-.35,-.313,0,0,.251,.284);
-  plate('armor',-.317,-.159,.01,0,.322,.361,1,.12);
-  plate('armor',-.149,rear,.013,0,.32,.354,heavy?1:.89,-.12);
-  plate('team',-.145,-.106,.013,0,.324,.358,1,-.12);
-  if(!pod) {
-    plate('steel',-.245,.127,.178,0,.044,.154,.85,-.32);
-    plate('armor',-.195,-.005,.203,0,.049,.121,.84,-.45);
-    box('glass',-.005,.009,.201,0,.027,.074);
-  }
-  for(const s of sides){
-    const z=s*.177;
-    plate('steel',-.099,.18,-.011,z,.158,.041,.81,-.32);
-    box('recess',-.062,.119,.004,s*.197,.059,.009);
-    box(arc?'light':'trim',-.054,.005,.004,s*.202,.014,.004);
-    if(far)continue;
-    for(let j=0;j<6;j++){
-      const x=-.295+j*.021;
-      box('recess',x,x+.011,.022,s*.181,.118,.006).rotation.z=-.23;
+  if(!wingCassette){
+    plate('rubber',-.304,.235,-.145,0,.07,.28,1,0,.16);
+    plate('steel',-.322,.265,0,0,.317,.332,.96);
+    plate('recess',-.35,-.313,0,0,.251,.284);
+    plate('armor',-.317,-.159,.01,0,.322,.361,1,.12);
+    plate('armor',-.149,rear,.013,0,.32,.354,heavy?1:.89,-.12);
+    plate('team',-.145,-.106,.013,0,.324,.358,1,-.12);
+    if(!pod) {
+      plate('steel',-.245,.127,.178,0,.044,.154,.85,-.32);
+      plate('armor',-.195,-.005,.203,0,.049,.121,.84,-.45);
+      box('glass',-.005,.009,.201,0,.027,.074);
     }
-    for(const x of [-.071,.128])for(const y of [-.055,.058]){
-      const bolt=tube('trim',x-.004,x+.004,y,s*.197,.011,.011,6);
-      bolt.rotation.y=Math.PI/2;
+    for(const s of sides){
+      const z=s*.177;
+      plate('steel',-.099,.18,-.011,z,.158,.041,.81,-.32);
+      box('recess',-.062,.119,.004,s*.197,.059,.009);
+      box(arc?'light':'trim',-.054,.005,.004,s*.202,.014,.004);
+      if(far)continue;
+      for(let j=0;j<6;j++){
+        const x=-.295+j*.021;
+        box('recess',x,x+.011,.022,s*.181,.118,.006).rotation.z=-.23;
+      }
+      for(const x of [-.071,.128])for(const y of [-.055,.058]){
+        const bolt=tube('trim',x-.004,x+.004,y,s*.197,.011,.011,6);
+        bolt.rotation.y=Math.PI/2;
+      }
+      for(let j=0;j<4;j++) {
+        const x=.022+j*.022;
+        box('rubber',x,x+.012,.193,s*.042,.018,.065);
+      }
+      tube('steel',-.349,-.318,.076,s*.092,.025,.025,8);
+      tube('trim',-.35,-.345,.076,s*.092,.014,.014,6);
+      box('trim',-.273,.132,-.15,s*.139,.017,.012);
     }
-    for(let j=0;j<4;j++) {
-      const x=.022+j*.022;
-      box('rubber',x,x+.012,.193,s*.042,.018,.065);
-    }
-    tube('steel',-.349,-.318,.076,s*.092,.025,.025,8);
-    tube('trim',-.35,-.345,.076,s*.092,.014,.014,6);
-    box('trim',-.273,.132,-.15,s*.139,.017,.012);
   }
   // Keep the breech inside the trunnion and expose most of the tube.
   if(ballistic||rotor)for(const child of gun.children){
@@ -893,7 +897,9 @@ export function buildGun(kind:string, seed:number, far:boolean, chassis='', flan
     const h=rows*step+.045,w=cols*step+.044;
     const openRoof=!far&&(id==='mlrs'||id==='swarm'||id==='rocketl');
     const lip=id==='mlrs'?.231:id==='swarm'?.287:.173;
-    {
+    if(wingCassette){
+      flightCassette({mesh,plate,tube,loom},chassis==='heavyheli',far,cy,cols,step,r,end);
+    }else{
       // A thick breech profile identifies battery racks even with all
       // cells empty. The rear exhaust grid stays on the launcher.
       const hood=count>8?.351:guided?.205:count>2?.133:.062;
@@ -983,36 +989,6 @@ export function buildGun(kind:string, seed:number, far:boolean, chassis='', flan
         }
         plate('rubber',.057,end-.215,cy,z,h*.52,.022);
         plate('armor',.084,end-.237,cy,z*1.026,h*.41,.022);
-        const tilt=chassis==='heavyheli', coax=chassis==='gunship';
-        const wingCassette=(tilt||coax)&&(id==='rockets'||id==='swarm');
-        if(wingCassette){
-          // The sealed tiltrotor pod has a short inspection cover and a
-          // reinforced aft flange. A lighter gunship uses a long access
-          // door under two replaceable retaining straps.
-          const face=z*1.026+sign*.011, a=coax?.137:.206, b=coax?.398:.394;
-          if(tilt){
-            plate('armor',-.304,-.185,cy,sign*(w/2+.004),h*.73,.059,.81,-.212);
-            if(!far)plate('steel',-.293,-.237,cy,sign*(w/2+.031),h*.557,.016,.86,-.19);
-          }else{
-            for(const x of [.121,.591]){
-              plate('steel',x-.017,x+.017,cy,sign*(w/2+.029),h*1.039,.054,1,-.048);
-              plate('steel',x-.017,x+.017,cy+h*.499,sign*w*.246,.026,w*.546);
-              if(!far)box('trim',x-.011,x+.011,cy+h*.24,sign*(w/2+.058),.043,.009);
-            }
-          }
-          plate('recess',a,b,cy,face,h*.383,.012,.911,-.164);
-          plate(tilt?'armor':'steel',a+.009,b-.009,cy,face+sign*.009,h*.324,.014,.927,-.164);
-          if(!far){
-            const latch=tilt?b-.051:a+.059, window=tilt?a+.059:b-.085;
-            // A hooded status window, transverse hinge and captive latch.
-            box('recess',window-.042,window+.042,cy+h*.043,face+sign*.017,h*.145,.007);
-            box('glass',window-.032,window+.032,cy+h*.043,face+sign*.022,h*.086,.006);
-            tube('steel',a+.029,b-.037,cy-h*.128,face+sign*.019,.009,.009,8);
-            tube('recess',latch-.008,latch+.008,cy,face+sign*.021,h*.077,h*.077,12).rotation.y=Math.PI/2;
-            tube('trim',latch-.011,latch+.011,cy,face+sign*.024,h*.048,h*.048,8).rotation.y=Math.PI/2;
-            box('steel',latch-.013,latch+.013,cy,face+sign*.035,.006,.004).rotation.z=-.61;
-          }
-        }
         if(openRoof){
           plate('steel',-.154,lip-.031,roof+.011,sign*w*.112,.039,w*.203,.863,-.142);
           plate('armor',-.131,lip-.069,roof+.032,sign*w*.112,.022,w*.177,.806,-.18);
@@ -1033,7 +1009,6 @@ export function buildGun(kind:string, seed:number, far:boolean, chassis='', flan
             tube('trim',x+.013,x+.026,top+.055,edge*.121,.008,.008,6).rotation.z=Math.PI/2;
           }
           for(let j=0;j<9;j++){
-            if(wingCassette&&j<6&&(coax||j>=2))continue;
             const x=.117+j*(end-.392)/9;
             box('steel',x,x+.018,cy,z*1.026+sign*.012,h*.33,.009).rotation.z=-.27;
           }
@@ -1048,16 +1023,25 @@ export function buildGun(kind:string, seed:number, far:boolean, chassis='', flan
       const y=cy+(j-(rows-1)/2)*step,z=(k-(cols-1)/2)*step;
       const nose=end+.036,tip=end+.016;
       parent=gun;
-      if(openRoof&&j===rows-1){
+      if(!wingCassette&&openRoof&&j===rows-1){
         tube('steel',lip-.041,end-.033,y,z,r,r,16);
         tube('trim',lip+.037,end-.274,y,z,r*1.035,r*.974,16);
         for(const x of [lip+.014,end-.269])tube('recess',x,x+.028,y,z,r*1.078,r*1.061,16);
-      }else if(!far)tube('steel',end-.204,end-.033,y,z,r,r,10);
+      }else if(!wingCassette&&!far)tube('steel',end-.204,end-.033,y,z,r,r,10);
       launchCell(end+.044,y,z,r,radius);
       parent=rounds;
       tube('armor',end-.004,tip,y,z,radius,radius,far?6:16);
       tube(id==='incendiary'?'brass':'steel',tip,nose,y,z,radius,radius*(guided?.19:.08),far?6:16);
       if(!far)tube(guided?'glass':'trim',nose-.009,nose,y,z,radius*(guided?.35:.43),radius*.13,12);
+    }
+    if(wingCassette){
+      // Place the pitch pins near the breech. Moving the cassette AND
+      // release references together lets its closed tail swing clear
+      // of the yaw ring when attacking a target directly underneath.
+      const lead=chassis==='gunship'?.228:.185;
+      gun.traverse(part=>{
+        if(part instanceof THREE.Mesh||part.name==='muzzle')part.position.x+=lead;
+      });
     }
   }else if(blade){
     // A replaceable output socket transmits torque through two external

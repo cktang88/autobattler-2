@@ -204,6 +204,36 @@ export function tiltrotor(tools:AirframeTools,far:boolean,racks:readonly FlightS
       [.218,.092,.184,.052,.334],[.19,.091,.185,.054,.334]]
     pod('armor',lip,s,.57,far?8:20)
     pod('recess',[[.186,.092,.185,.054,.334],[.194,.091,.185,.054,.334]],s,.57,far?8:14)
+    // The aft core exhaust turns down for supplemental lift. Split the
+    // nozzle into an insulated bell, pivot cheeks and a row of hot vanes.
+    // Its stream passes outboard of the stores on a forward attack run.
+    const bell:Frame[]=[[-.193,.069,.139,.028,.334],[-.161,.039,.161,.052,.334],
+      [-.087,.032,.126,.066,.334],[-.035,.056,.113,.051,.334]]
+    pod('steel',bell,s,.57,far?6:16)
+    jacket('armor',bell.slice(0,3),1.341,2.47,s,.005,.57)
+    const vent=(y:number,dx:number,dz:number,x=-.118):Point[]=>{
+      const n=far?8:20
+      return Array.from({length:n},(_,i)=>{
+        const a=-i*Math.PI*2/n
+        return [x+dx*Math.sin(a),y,.334+dz*Math.cos(a)]
+      })
+    }
+    shell('steel',[vent(.069,.075,.064),vent(.026,.071,.056,-.121),
+      vent(.011,.059,.045,-.127),vent(.012,.05,.039,-.127)],s)
+    shell('recess',[vent(.01,.05,.039,-.127),vent(.005,.048,.037,-.127)],s)
+    if(!far){
+      shaft('steel',[-.114,.07,.385],[-.114,.07,.404],.027,s,16)
+      shaft('trim',[-.114,.07,.402],[-.114,.07,.408],.019,s,14)
+      shaft('recess',[-.114,.07,.405],[-.114,.07,.41],.012,s,12)
+      shaft('steel',[-.112,.07,.406],[-.052,.083,.409],.006,s)
+      shaft('trim',[-.053,.084,.409],[.003,.115,.415],.004,s)
+      shell('heat',[vent(.006,.039,.027,-.127),vent(.004,.038,.027,-.127)],s)
+      for(let i=-2;i<=2;i++){
+        const x=-.127+i*.016
+        loft('steel',[[x-.008,.001,.009,.031-Math.abs(i)*.006,.334],
+          [x+.003,-.004,.002,.032-Math.abs(i)*.006,.334]],s,0)
+      }
+    }
     disc('steel',.069,.202,.334,.061,.042,far?10:24,s)
     disc('armor',.069,.237,.334,.047,.019,far?10:22,s)
     if(!racks.some(r=>r.top&&r.z)){

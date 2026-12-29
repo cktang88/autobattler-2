@@ -37,6 +37,7 @@ import { cast } from './metal.ts';
 const enamel:Record<string,readonly [number,number]>={
   broodmother:[0x627381,0x76716a],
   scout:[0x5b6b72,0x746957],
+  gunship:[0x5f727a,0x726c60], heavyheli:[0x697c81,0x797464],
   goliath:[0x5c6e7a,0x796c60], leviathan:[0x6f7d86,0x807970], titan:[0x596b78,0x6b645d],
 }
 
@@ -625,7 +626,13 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
       if(fans)fans(time)
       gait?.pose(time,speed,dir)
       moving.forEach((joint,i)=>{
-        if(joint.name==='rotor'){joint.rotation.y=time*(i%2?-30:30);return;}
+        if(joint.name==='rotor'){
+          // Four blades at 30 rad/s nearly repeat the same silhouette
+          // every 20 Hz simulation tick. Slow the high-inertia rotors.
+          const rate=ch.id==='heavyheli'?20:ch.id==='gunship'?24:30
+          joint.rotation.y=time*(i%2?-rate:rate)
+          return
+        }
         const offset=i+(joint.position.z>0&&moving.length%4===0?1:0)
         let lift:number
         if(strides.length||giant){

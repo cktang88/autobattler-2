@@ -983,7 +983,7 @@ const stations:Record<string,Rig>={
     lower:{single:[.157,0,.078,-.202],pairs:[]},
     upper:{single:[.12,0,.215,.339],pairs:[]}},
   gunship:{length:.278,scale:.435,
-    lower:{single:[.349,0,.085,-.104],pairs:[[.006,.262,.153,-.128]]},
+    lower:{single:[.349,0,.085,-.104],pairs:[[.006,.262,.153,-.111]]},
     // Dorsal tail stations sit aft of the swept coaxial rotor disk.
     upper:{single:[-.464,0,.194,.381],pairs:[[-.454,.219,.179,.374]]}},
   deltawing:{length:.275,scale:.378,
@@ -1011,7 +1011,7 @@ const stations:Record<string,Rig>={
     upper:{single:[.115,0,.303,.467],pairs:[[.218,.173,.211,.455],[.031,.363,.201,.357]]}},
   heavyheli:{length:.266,scale:.407,
     // The simulator numbers the tiltrotor's starboard launcher first.
-    lower:{single:[.327,0,.052,-.115],pairs:[[.05,-.211,.127,-.136]]},
+    lower:{single:[.327,0,.052,-.115],pairs:[[.05,-.211,.162,-.097]]},
     // Single centreline dorsal station, or a mount atop each rotor hub.
     upper:{single:[-.093,0,.203,.512],pairs:[[.069,-.334,.213,.505]]}},
 }
@@ -1045,7 +1045,15 @@ export function flightStations(id:string,arms:readonly ModuleDef[]){
     const ordered=pairs.concat(singletons)
     ordered.forEach((slot,i)=>{
       const mod=arms[slot]
-      result[slot]=flightStation(id,i,ordered.length,top,mod.projectile==='arc'&&!!mod.resupply)
+      const rack=flightStation(id,i,ordered.length,top,mod.projectile==='arc'&&!!mod.resupply)
+      // The two-row launcher has its own downward fork. Leave room for
+      // the rear of the cassette at full depression without suspending
+      // it a second time from a full-length cannon pylon.
+      if(!top&&(mod.id==='rockets'||mod.id==='swarm')){
+        if(id==='gunship')rack.y=rack.z?-.075:-.064
+        if(id==='heavyheli')rack.y=rack.z?-.06:-.068
+      }
+      result[slot]=rack
     })
   }
   return result
@@ -1073,35 +1081,48 @@ export function flightBearing(station:FlightStation,height:number,breadth:number
     // A full shaft through this pivot would obstruct the bottom row.
     // Two stub axles carry the pod in a cast fork under the thrust race.
     const b=breadth, deck=height*.024
-    pin('steel',new T.BoxGeometry(.264*b,.058*b,.702*b),deck)
+    pin('steel',new T.BoxGeometry(.36*b,.048*b,.694*b),deck)
     const web=new T.Shape()
-    web.moveTo(-.139*b,deck+.023*b)
-    web.lineTo(.139*b,deck+.023*b)
-    web.lineTo(.139*b,deck-.069*b)
-    web.lineTo(.099*b,-drop-.036*b)
-    web.lineTo(.049*b,-drop-.087*b)
-    web.lineTo(-.069*b,-drop-.087*b)
-    web.lineTo(-.125*b,-drop-.025*b)
+    web.moveTo(-.276*b,deck-.016*b)
+    web.lineTo(-.15*b,deck+.05*b)
+    web.lineTo(.141*b,deck+.041*b)
+    web.lineTo(.219*b,deck-.031*b)
+    web.lineTo(.135*b,-drop-.033*b)
+    web.lineTo(.053*b,-drop-.116*b)
+    web.lineTo(-.063*b,-drop-.116*b)
+    web.lineTo(-.139*b,-drop-.066*b)
+    web.lineTo(-.255*b,-drop*.433)
     web.closePath()
     const fork=new T.ExtrudeGeometry(web,{depth:.062*b,bevelEnabled:!far,bevelSegments:1,
       bevelSize:.009*b,bevelThickness:.009*b}).translate(0,0,-.031*b)
     for(const side of [-1,1]){
       const z=side*b
-      pin('armor',fork,0,.337*z)
+      pin('armor',fork,0,.343*z)
       const axle=(tag:string,rad:number,width:number,offset:number)=>{
         pin(tag,new T.CylinderGeometry(rad*b,rad*b,width*b,n),-drop,offset*z).rotation.x=Math.PI/2
       }
-      axle('steel',.092,.144,.309)
-      axle('recess',.078,.023,.381)
-      axle('trim',.044,.028,.389)
+      axle('steel',.122,.168,.303)
+      axle('recess',.109,.024,.389)
+      axle('trim',.073,.03,.397)
       if(!far){
-        axle('steel',.031,.017,.404)
-        pin('steel',new T.BoxGeometry(.166*b,drop*.52,.017*b),-.29*drop,.381*z)
-        for(const x of [-.052,.052]){
-          const lock=pin('trim',new T.CylinderGeometry(.014*b,.014*b,.036*b,6),-.29*drop,.38*z)
+        axle('steel',.057,.017,.411)
+        axle('trim',.025,.012,.422)
+        // Two embossed ribs flare out to the yaw race. The aft cheek
+        // braces the retaining pin and shelters the electrical harness.
+        for(const x of [-.146,.121]){
+          const rib=pin('steel',new T.BoxGeometry(.053*b,drop*.84,.027*b),-.29*drop,.385*z)
+          rib.rotation.z=x<0?.36:-.27
+          rib.position.x=x*b
+          const lock=pin('trim',new T.CylinderGeometry(.017*b,.017*b,.036*b,6),-.12*drop,.394*z)
           lock.rotation.x=Math.PI/2
-          lock.position.x=x*b
+          lock.position.x=x*1.13*b
         }
+        const fairing=pin('steel',new T.CylinderGeometry(.081*b,.064*b,.037*b,n),-.29*drop,.383*z)
+        fairing.rotation.x=Math.PI/2
+        fairing.position.x=-.062*b
+        const cap=pin('armor',new T.CylinderGeometry(.058*b,.041*b,.017*b,n),-.29*drop,.403*z)
+        cap.rotation.x=Math.PI/2
+        cap.position.x=-.062*b
       }
     }
     return group

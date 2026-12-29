@@ -4,7 +4,7 @@ import * as T from 'three'
 import { CHASSIS_BY_ID, MODULE_BY_ID } from '../src/shared/parts.ts'
 import { flightStation, flightStations } from '../src/client/proto3d/foundry/aviation.ts'
 import { buildHull } from '../src/client/proto3d/foundry/hulls.ts'
-import { buildFoundryUnit } from '../src/client/proto3d/foundry/index.ts'
+import { buildFoundryUnit, foundryScale } from '../src/client/proto3d/foundry/index.ts'
 import { obstacle, solidsFor } from '../src/client/render3d/bore-clearance.ts'
 
 const frames=['drone','gunship','heavyheli','bomberhull','strikejet','interceptor','deltawing','stratobomber','strategic','superfortress']
@@ -122,6 +122,34 @@ test('both rows of a suspended rocket cassette clear the wing and their own fork
   }
 })
 
+test('rocket breeches remain below the yaw race throughout a straight-down attack',()=>{
+  for(const [chassis,weapon] of [['heavyheli','swarm'],['heavyheli','rockets'],['gunship','rockets']]){
+    for(const far of [false,true])for(const paired of [false,true]){
+      const mounts=[weapon,paired?weapon:null]
+      const u=buildFoundryUnit({id:chassis,name:chassis,chassis,mobility:'rotor',mounts},0,far,()=>new T.Mesh())
+      u.root.updateMatrixWorld(true)
+      for(const t of u.turrets){
+        const p=new T.Vector3()
+        const inverse=t.pitch.matrixWorld.clone().invert()
+        let crown=-Infinity
+        t.pitch.traverse(m=>{
+          if(!(m instanceof T.Mesh))return
+          const local=inverse.clone().multiply(m.matrixWorld)
+          const vertices=m.geometry.attributes.position
+          for(let i=0;i<vertices.count;i++){
+            p.fromBufferAttribute(vertices,i).applyMatrix4(local)
+            // max(y cos(a) - x sin(a)), a in [0, pi/2]. Aft upper
+            // corners reach their highest point between the stops.
+            const rise=p.x<0&&p.y>0?Math.hypot(p.x,p.y):Math.max(-p.x,p.y)
+            crown=Math.max(crown,rise+t.pitch.position.y)
+          }
+        })
+        assert.ok(crown<0,chassis+' '+weapon+' clips the race by '+crown)
+      }
+    }
+  }
+})
+
 test('fixed stores separate from the belly at the centre of the moving payload',()=>{
   for(const [id,mobility,weapon] of [
     ['deltawing','jet','clusterbombs'],['bomberhull','gravlift','heavybomb'],
@@ -155,12 +183,18 @@ test('paired tiltrotor flak mounts sit on the mast axes with no obstruction in e
     assert.equal(rotors.length,2)
     for(const rotor of rotors){
       const at=rotor.getWorldPosition(new T.Vector3())
+      const blade=(rotor.children[0] as T.Mesh).geometry.attributes.position
+      let radius=0
+      for(let i=0;i<blade.count;i++)radius=Math.max(radius,u.W*Math.hypot(blade.getX(i),blade.getZ(i)))
+      assert.ok(radius<Math.abs(at.z),'rotor discs overlap')
+      assert.ok((radius+Math.abs(at.z))*foundryScale(u.S)<CHASSIS_BY_ID.get('heavyheli')!.footprint![0]/2,
+        'rotor intrudes into the next deployment lane')
       const pivot=u.turrets.map(t=>t.yaw.getWorldPosition(new T.Vector3())).find(p=>p.z*at.z>0)!
       assert.ok(Math.hypot(pivot.x-at.x,pivot.z-at.z)<1e-6)
       assert.ok(pivot.y-at.y>.09*u.W)
       for(let k=0;k<48;k++){
         const a=k*Math.PI/24
-        const ray=new T.Raycaster(at,new T.Vector3(Math.cos(a),0,Math.sin(a)),.04*u.W,.277*u.W)
+        const ray=new T.Raycaster(at,new T.Vector3(Math.cos(a),0,Math.sin(a)),.04*u.W,radius)
         assert.equal(ray.intersectObject(hull,true).length,0)
       }
     }
