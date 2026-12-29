@@ -2135,18 +2135,18 @@ export class Fx3D {
   /** one rocket / missile leaving its tube (kind 0 rocket, 1 missile, 2 heavy missile): an ignition flash, a hot
    *  backblast jet out of the rear of the tube, a smoke cloud billowing behind the launcher and dust kicked off the
    *  ground beneath it */
-  launch(x: number, y: number, z: number, dx: number, dz: number, s: number, kind: 0 | 1 | 2): void {
-    const l = Math.hypot(dx, dz) || 1, nx = dx / l, nz = dz / l, h = this.hdr;
+  launch(x: number, y: number, z: number, dx: number, dz: number, s: number, kind: 0 | 1 | 2, dy = 0): void {
+    const l = Math.hypot(dx, dy, dz) || 1, nx = dx / l, ny = dy / l, nz = dz / l, h = this.hdr;
     const q = s * (kind === 2 ? 1.42 : 1), reach = 0.14 + q * 0.54;
-    const ax = x - nx * reach, az = z - nz * reach;
+    const ax = x - nx * reach, ay = y - ny * reach, az = z - nz * reach;
     // The hot point travels with the round. The backblast stays at the launch tube.
-    this.add.emit(x, y, z, nx * 3, 0.44, nz * 3, 0.096, q * 0.84, q * 0.31, 0, 3, 0, 0,
+    this.add.emit(x, y, z, nx * 3, ny * 3, nz * 3, 0.096, q * 0.84, q * 0.31, 0, 3, 0, 0,
       kind ? RAMPS.jet : RAMPS.fire, h);
-    this.tongue(ax, y, az, -nx, -0.08, -nz, q * R(1.23, 1.66), 3.4, 0.116, RAMPS.exhaust, h);
+    this.tongue(ax, ay, az, -nx, -ny, -nz, q * R(1.23, 1.66), 3.4, 0.116, RAMPS.exhaust, h);
     const n = this.lodN(kind === 2 ? 5 : 3);
     for (let i = 0; i < n; i++) {
       const side = (i - (n - 1) * 0.5) * 0.93, speed = R(2.4, 4.3);
-      this.alpha.emit(ax, y, az, -nx * speed - nz * side + this.windX, R(0.23, 0.76),
+      this.alpha.emit(ax, ay, az, -nx * speed - nz * side + this.windX, -ny * speed + R(0.23, 0.76),
         -nz * speed + nx * side + this.windZ, R(0.61, 1.14), q * 0.28, q * R(1.13, 1.88),
         side, 3.2, 0.22, 1 + (i & 1), kind ? RAMPS.exhaustSmoke : RAMPS.smokeLight);
     }

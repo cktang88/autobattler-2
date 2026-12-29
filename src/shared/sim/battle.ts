@@ -2033,7 +2033,8 @@ export class Battle {
     const aim = Math.atan2(ay - py, ax - px);
     let mx = px + Math.cos(aim) * w.muz;
     let my = py + Math.sin(aim) * w.muz;
-    if (salvoK === 0) this.events.push({ t: 'fire', unit: u.id, mount: mi, moduleId: def.id, x: mx, y: my, angle: aim, aimX: ax, aimY: ay, target:t?.id });
+    const fire: Extract<BattleEvent, { t: 'fire' }> | undefined = salvoK === 0 ? { t: 'fire', unit: u.id, mount: mi, moduleId: def.id, x: mx, y: my, angle: aim, aimX: ax, aimY: ay, target:t?.id } : undefined;
+    if (fire) this.events.push(fire);
     if (salvoN > 1) {
       // each tube of the pod launches from its own spot across the launcher face
       const lat = ((salvoK + 0.5) / salvoN - 0.5) * Math.min(0.6, 0.08 * salvoN);
@@ -2128,6 +2129,8 @@ export class Battle {
       const exp = this.expectedHit(t, raw, ap, airBonus) * 0.9 * pellets - est * pellets;
       if (exp > 0) w.split.push(t.id, exp);
     }
+    const shot = this.nextProjId;
+    if (fire) fire.shot = shot;
     for (let k = 0; k < pellets; k++) {
       let tx = ax, ty = ay;
       if (salvoN > 1 && kind !== 'missile') {
@@ -2166,6 +2169,11 @@ export class Battle {
       }
       // bombs: dropped from the flyer's own position, falling from its altitude in ~0.5s
       const bomb = w.bomb;
+      // Lay a single bore onto the actual dispersed trajectory. A shotgun
+      // or a salvo instead keeps the center of its pattern on the target.
+      if (fire && pellets === 1 && salvoN === 1 && !bomb && kind !== 'flame') {
+        fire.aimX = tx; fire.aimY = ty;
+      }
       const ox = bomb ? u.x : mx, oy = bomb ? u.y : my;
       const total = Math.max(0.3, Math.hypot(tx - ox, ty - oy));
       let ang = Math.atan2(ty - oy, tx - ox);
@@ -2173,7 +2181,7 @@ export class Battle {
       if (salvoN > 1 && kind === 'missile') ang += ((salvoK + 0.5) / salvoN - 0.5) * 1.2 + (this.rng() - 0.5) * 0.35;
       const pierce = !!def.pierce;
       const p: Proj = {
-        id: this.nextProjId++, side: u.side, moduleId: def.id, kind: kind as Proj['kind'], x: ox, y: oy, z: bomb || (u.flying && kind === 'arc') ? BOMB_ALT : 0, z0: bomb || (u.flying && kind === 'arc') ? BOMB_ALT : 0, src: u.id, angle: ang, progress: 0,
+        id: this.nextProjId++, shot, aimUnit: t?.id, side: u.side, moduleId: def.id, kind: kind as Proj['kind'], x: ox, y: oy, z: bomb || (u.flying && kind === 'arc') ? BOMB_ALT : 0, z0: bomb || (u.flying && kind === 'arc') ? BOMB_ALT : 0, src: u.id, angle: ang, progress: 0,
         vx: Math.cos(ang) * speed, vy: Math.sin(ang) * speed, speed: bomb ? total / BOMB_FALL : speed, dmg: raw, ap, splash: def.splash ?? 0, airBonus, air,
         target: kind === 'missile' && t ? t.id : -1, tx, ty, sx: ox, sy: oy, total, traveled: 0,
         maxDist: kind === 'flame' ? total : kind === 'missile' ? w.range * 1.8 : pierce ? w.range + 1 : total + 2,
@@ -2622,7 +2630,7 @@ export class Battle {
       const tx = clamp(p.tx + Math.cos(th) * r, 0, FIELD_W), ty = clamp(p.ty + Math.sin(th) * r, 0, FIELD_H);
       const total = Math.max(0.3, Math.hypot(tx - p.tx, ty - p.ty));
       this.projs.push({
-        id: this.nextProjId++, side: p.side, moduleId: p.moduleId, kind: 'arc', x: p.tx, y: p.ty, z: 0, z0: 0, src: p.src, angle: th, progress: 0,
+        id: this.nextProjId++, bomblet: true, side: p.side, moduleId: p.moduleId, kind: 'arc', x: p.tx, y: p.ty, z: 0, z0: 0, src: p.src, angle: th, progress: 0,
         vx: 0, vy: 0, speed: 3 + total * 1.2 + this.rng() * 1.5, dmg: cl.damage * p.fxMult, ap: p.ap, splash: cl.splash, airBonus: 1, air: false,
         target: -1, tx, ty, sx: p.tx, sy: p.ty, total, traveled: 0, maxDist: total + 2,
         ignore: -1, arcH: 0.4 + total * 0.3, dead: false, pierce: false, hits: [], fx: null, fxMult: p.fxMult, cls: p.cls, mount: p.mount,

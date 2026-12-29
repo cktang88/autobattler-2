@@ -1,0 +1,90 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { Vector3 } from 'three';
+import type { SimProjectile } from '../src/shared/sim/types.ts';
+import { FieldView3D } from '../src/client/render3d/FieldView3D.ts';
+
+// Run the production projectile pass with a small recording FX sink. A shot
+// may first be seen several ticks downrange, after bank, traverse and recoil.
+function scene(flying = false) {
+  const rounds: number[][] = [], launches: number[][] = [];
+  const noop = () => {};
+  const proj = { begin: noop, end: noop, body: noop, shell: noop, streak: noop, exhaust: noop,
+    round: (...args: number[]) => rounds.push(args) };
+  const fx = { proj, glow: noop, trail: noop, shadow: noop, lod: 0, launch: (...args: number[]) => launches.push(args) };
+  const rig = {
+    flying, radius: 1,
+    muzzleWorld: (_: number, out: Vector3, tube: number) => out.set(4, 6, 8 + tube),
+    muzzleDir: (_: number, out: Vector3) => out.set(.8, -.6, 0),
+    nextBarrel: () => 2,
+    kick: noop, spent: noop,
+  };
+  const view = Object.assign(Object.create(FieldView3D.prototype), {
+    fx, time: 1, _lastFrameDt: 1/60, bu: new Map([[1, { posed: true, rig }]]),
+    curP: new Map(), prevP: new Map(), projRec: new Map(), lastBarrel: new Map([[16, 3]]),
+    shotBarrels: new Map([[10, 0], [11, 1]]), shotN: new Map(), clusterPts: [],
+    unitHeight: () => 1.5, teamOf: () => 0, offscreen: () => false, muzzleQueue: [],
+  });
+  const fire = (...ps: SimProjectile[]) => {
+    view.syncProjectiles(ps, new Map());
+    return view.projRec.get(ps[0].id);
+  };
+  return { rounds, launches, fire, view };
+}
+
+const projectile = (kind: SimProjectile['kind'], moduleId: string, id = 10): SimProjectile => ({
+  id, kind, moduleId, side: 0, src: 1, mount: 0, shot: id, aimUnit: 2,
+  x: 9, y: 6, z: 0, progress: .25, angle: 0, tx: 10, ty: 8,
+});
+
+test('concurrent fast rounds start their actual tracer at each selected muzzle and aim down to body height', () => {
+  const { rounds, fire } = scene();
+  const first = projectile('bullet', 'hmg'), second = projectile('bullet', 'hmg', 11);
+  const r = fire(first, second);
+  assert.deepEqual(rounds[0].slice(0,3), [4,6,8]);
+  assert.deepEqual(rounds[2].slice(0,3), [4,6,9]);
+  assert.ok(Math.abs(r.dy + .6) < 1e-7);
+  assert.ok(Math.abs((rounds[0][4] - 6) / (rounds[0][3] - 4) + .75) < 1e-7);
+  first.progress = .625;
+  fire(first);
+  assert.deepEqual([r.px,r.lastH,r.py], [7,3.75,8]);
+});
+
+test('a rocket salvo shares the first flash tube then advances the rack, including launch pitch', () => {
+  const { launches, fire } = scene();
+  const a = projectile('rocket','rockets'), b = projectile('rocket','rockets',12);
+  a.z = .7;
+  const r = fire(a,b);
+  assert.deepEqual(launches.map(l => l.slice(0,3)), [[4,6,8],[4,6,10]]);
+  assert.equal(launches[0].at(-1), -.6);
+  assert.deepEqual([r.px,r.lastH,r.py], [4,6,8]);
+  a.x += .02; a.progress += .001;
+  fire(a);
+  assert.ok(r.px > 4 && r.px < 4.03 && r.lastH < 6 && r.lastH > 5.97);
+});
+
+test('airborne bombs leave at the casing center and cluster fragments stay at their split', () => {
+  const { view, fire } = scene(true);
+  const a = projectile('arc','bombs');
+  a.z = 1.125;
+  const r = fire(a);
+  assert.deepEqual([r.px,r.lastH,r.py], [4,6,8]);
+  a.progress = .625; a.z = .5625;
+  fire(a);
+  assert.ok(Math.abs(r.lastH - 3.06) < 1e-6);
+  view.clusterPts.push({ x:9, y:6, t:1, h:2 });
+  const fragment = { ...projectile('arc','clusterhow',13), sx:9, sy:6, bomblet:true, z:.4 };
+  const c = fire(fragment);
+  assert.deepEqual([c.px,c.lastH,c.py], [9,2.02,6]);
+});
+
+test('a ventral grenade aimed downward does not acquire a ground mortar loft', () => {
+  const { view, fire } = scene(true);
+  view.handleEvent({t:'fire', unit:1, mount:0, moduleId:'grenade', x:4, y:8, angle:0, aimX:10, aimY:8, target:2, shot:10}, new Map());
+  assert.equal(view.bu.get(1).fireLines[0].arc, false);
+  const p = projectile('arc','grenade');
+  const r = fire(p);
+  p.progress = .5; p.z = 4;
+  fire(p);
+  assert.ok(r.lastH < 6 && r.dy < 0);
+});

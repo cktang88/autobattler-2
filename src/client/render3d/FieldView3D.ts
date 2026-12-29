@@ -109,10 +109,12 @@ interface ProjRec {
   y0: number; lastH: number; px: number; py: number; bright: boolean; hEnd: number; air: boolean; st: WStyle; k: number; bomblet: boolean;
   /** bomblets: height their cargo shell split at (a hull's roof, else 0): they fall from there to their landing point */
   bh: number;
-  /** smoothed 3D flight direction, the last trail emission point, launch time, wobble phase */
+  /** 3D flight direction, the last trail emission point, launch time, wobble phase */
   dx: number; dy: number; dz: number; ex: number; ey: number; ez: number; born: number; seed: number;
-  /** offset from the sim's launch point to the barrel / tube tip it left (eased out over the first few frames) */
-  ox: number; oz: number;
+  /** Simulator altitude at first sight and the bore axis for guided launch. */
+  altitude: number;
+  bore?: THREE.Vector3;
+  airborneArc: boolean;
   /** arcing shell's ballistic path (quadratic Bezier: muzzle, control point on the barrel line, aim point) and the sim
    *  progress it started at */
   bz?: { mx: number; my: number; mz: number; cx: number; cy: number; cz: number; tx: number; ty: number; tz: number; k0: number };
@@ -380,7 +382,7 @@ function terrainFor(map: MapTheme): BuiltTerrain {
   if (t) { terrainCache.delete(key); terrainCache.set(key, t); return t; }
   // no baked cell grid: the board reads as a place during battle; the placement grid is an overlay shown while deploying
   const b = buildTerrain(FIELD_H, FIELD_W, { seed: map.seed * 13 + 5, ppc: 14, biome: map.id, grid: false, zoneFrac: 0, props: false });
-  // restyle per map: multiply the sandy base by the 2D theme's mid ramp colour (relative to the base's own tone)
+  // restyle per map: multiply the sandy base by the theme's mid ramp colour (relative to the base's own tone)
   const c1 = new THREE.Color().setRGB(map.ramp[1][0] / 255, map.ramp[1][1] / 255, map.ramp[1][2] / 255, THREE.SRGBColorSpace);
   const ref = new THREE.Color().setRGB(120 / 255, 108 / 255, 84 / 255, THREE.SRGBColorSpace);
   const tint = new THREE.Color(clamp(c1.r / ref.r, 0.35, 2), clamp(c1.g / ref.g, 0.35, 2), clamp(c1.b / ref.b, 0.35, 2));
@@ -521,7 +523,7 @@ export class FieldView3D implements BattleView {
   }
   private lastTick = -1;
   private sinceTick = 0;
-  /** render clock (in ticks), same scheme as the 2D view: advances at the observed tick rate, eased toward one tick
+  /** render clock (in ticks), advances at the observed tick rate, eased toward one tick
    *  behind the estimated sim time and clamped to the snapshot pair it interpolates (prevTick..curTick), so units move
    *  by the same amount every frame at any speed and uneven ticks per frame don't judder */
   private rt = 0;
@@ -559,6 +561,9 @@ export class FieldView3D implements BattleView {
   /** aircraft going down in flames */
   private fallers: Faller[] = [];
   /** per unit * 16 + mount: the barrel the last shot left (rounds / beams start at that tip) and rounds fired (tracer count) */
+  // Fires from several simulation ticks can arrive in the same render frame.
+  // Keep the tube chosen for each discharge until its projectiles have been posed.
+  private shotBarrels = new Map<number, number>();
   private lastBarrel = new Map<number, number>();
   private shotN = new Map<number, number>();
   /** damage-smoke emission scale this frame (crowded battles thin it out) */
@@ -625,7 +630,7 @@ export class FieldView3D implements BattleView {
     this.setMapNow(this.map);
     this.resize();
 
-    // Alt shows every health bar (same as the 2D view)
+    // Alt shows every health bar
     if (typeof window !== 'undefined') {
       this.onKey = (e) => { if (e.key === 'Alt') { this.altHeld = e.type === 'keydown' && this.controls.enabled; if (e.type === 'keydown') e.preventDefault(); } };
       this.onBlur = () => { this.altHeld = false; };
@@ -653,7 +658,7 @@ export class FieldView3D implements BattleView {
     if (map.id !== this.map.id) this.setMapNow(map);
   }
 
-  /** Terrain from proto3d, restyled per map: seed + a colour tint from the 2D theme ramp, map void as the background. */
+  /** Terrain from proto3d, restyled per map: seed + a colour tint from the theme ramp, map void as the background. */
   private setMapNow(map: MapTheme): void {
     this.map = map;
     if (this.terrain) this.scene.remove(this.terrain.group);
@@ -1054,7 +1059,7 @@ export class FieldView3D implements BattleView {
     this.wreckHardware.reset();
     for (const f of this.fallers) this.layer.release(f.rig);
     this.fallers = [];
-    this.lastBarrel.clear(); this.shotN.clear();
+    this.shotBarrels.clear(); this.lastBarrel.clear(); this.shotN.clear();
     this.afterPose.length=this.muzzleQueue.length=0;
     this.ruts.clear();
     this.selectionMarks.visible = true;
@@ -1151,7 +1156,7 @@ export class FieldView3D implements BattleView {
     this.time += dt;
     if (battle !== this.battle || battle.tick < this.lastTick) this.reset(battle);
     let newTicks: BattleEvent[] | null = null;
-    // a big jump (SKIP to the end) is shown as-is: units that died unseen leave their hulks like the 2D view
+    // a big jump (SKIP to the end) is shown as-is: units that died unseen leave their hulks
     let jump = false;
     const newTick = battle.tick !== this.lastTick;
     if (newTick) {
@@ -1269,6 +1274,7 @@ export class FieldView3D implements BattleView {
     this.syncWrecks(dt);
     this.syncFallers(dt);
     this.syncProjectiles(battle.projectiles, byId);
+    this.shotBarrels.clear();
     this.shields.end();
     this.ui.end();
     this.fx.eye.copy(this.camera.position);
@@ -1359,8 +1365,8 @@ export class FieldView3D implements BattleView {
           def.projectile !== 'melee' && !def.resupply) {
         const id = m.target >= 0 ? m.target : this.battle?.preaimTarget(u.id, i) ?? -1;
         const target = id >= 0 ? byId.get(id) : undefined;
-        if (def.projectile === 'arc') {
-          if (!u.flying && target?.alive) {
+        if (def.projectile === 'arc' && !u.flying) {
+          if (target?.alive) {
             // The shell's world parabola is sampled from the actual
             // launch pitch. Reach that pitch before recoil begins.
             const d = Math.max(1, Math.hypot(target.x - x, target.y - y));
@@ -1737,65 +1743,57 @@ export class FieldView3D implements BattleView {
       let rec = seen.get(p.id);
       const pos = this.projPos(p);
       if (!rec) {
-        // launch point: the barrel tip that fired it (guns: the barrel the 'fire' event took; pods and racks: the next
-        // tube in turn, so a salvo ripples across the launcher face). The sim launches from the mount's muzzle reach,
-        // the view starts the round at the real tip and eases it onto the sim's path over the first frames.
-        let y0 = GUN_H, ox = 0, oz = 0;
-        const st0 = styleOf(p.moduleId);
-        const key = p.src !== undefined && p.mount !== undefined ? p.src * 16 + p.mount : -1;
-        if (key >= 0) {
-          const rig = this.posedRig(p.src);
-          const tube = p.kind === 'rocket' || p.kind === 'missile';
-          const bi = rig ? (tube ? rig.nextBarrel(p.mount!) : this.lastBarrel.get(key) ?? 0) : 0;
-          if (rig && rig.muzzleWorld(p.mount!, _v3, bi)) {
-            y0 = _v3.y;
-            const dx = _v3.x - pos.x, dz = _v3.z - pos.y;
-            // the round leaves the real tube (a pod / arm gun / rack can sit far from the sim's launch point on a big
-            // unit): accept any muzzle within the shooter's own reach, only a stale far-off rig falls back to the sim
-            const reach = rig.radius + 3;
-            if (dx * dx + dz * dz < reach * reach) { ox = dx; oz = dz; }
-          }
-        }
+        const st = styleOf(p.moduleId);
+        const key = !p.bomblet && p.src !== undefined && p.mount !== undefined ? p.src * 16 + p.mount : -1;
+        const rig = key < 0 ? undefined : this.posedRig(p.src);
+        const booster = p.kind === 'rocket' || p.kind === 'missile';
+        // A salvo has a single trigger event. Additional missiles walk the rack,
+        // while every pellet of a shotgun discharge leaves the same muzzle.
+        const bi = (p.shot !== undefined ? this.shotBarrels.get(p.shot) : undefined)
+          ?? (booster && rig ? rig.nextBarrel(p.mount!) : this.lastBarrel.get(key) ?? 0);
+        const tip = rig?.muzzleWorld(p.mount!, _v3, bi);
+        // A fast round may already be several cells downrange on its first
+        // snapshot. Only pose validity determines whether to trust this tip.
+        const sx = tip?.x ?? pos.x, sz0 = tip?.z ?? pos.y;
+        let y0 = tip?.y ?? GUN_H;
+        const bore = tip && (booster || p.kind === 'arc') ? rig?.muzzleDir(p.mount!, new THREE.Vector3(), bi) ?? undefined : undefined;
         const shots = key >= 0 ? (this.shotN.get(key) ?? 0) + 1 : p.id;
         if (key >= 0) this.shotN.set(key, shots);
-        const every = st0.fam === 'shotgun' || st0.fam === 'flechette' ? 0 : tracerEvery(st0.def);
+        const every = st.fam === 'shotgun' || st.fam === 'flechette' ? 0 : tracerEvery(st.def);
         // straight rounds end at the body height of the first enemy along their path (aircraft fly well above the ground);
         // rounds fired at aircraft (the sim flies them at z = 1) climb to the first aircraft along their path
-        const air = airShot(p);
+        const air = (p.aimUnit !== undefined ? byId?.get(p.aimUnit)?.flying : undefined) ?? airShot(p);
         const hEnd = !byId ? 0.42
+          : p.aimUnit !== undefined ? this.unitHeight(p.aimUnit, byId)
           : air ? this.aimHeightAlong(pos.x, pos.y, pos.angle, byId, p.side, p.z + 0.12, true)
           : p.z > 0.05 ? 0.42 : this.aimHeightAlong(pos.x, pos.y, pos.angle, byId, p.side, 0.42, false);
-        const st = styleOf(p.moduleId);
         // rotary guns: how far the barrels had spun up when this round left them
         const k = st.fam === 'gatling' && p.src !== undefined && p.mount !== undefined ? this.spin.get(p.src * 16 + p.mount)?.k ?? 1 : 1;
-        const cp = st.fam === 'cluster' ? this.clusterPts.find((c) => Math.abs(c.x - p.x) < 0.7 && Math.abs(c.y - p.y) < 0.7) : undefined;
-        const bomblet = !!cp, bh = cp?.h ?? 0;
-        if (bomblet || st.fam === 'bomb') y0 = pos.z + 0.12 + bh;
+        const bomblet = !!p.bomblet;
+        const cp = bomblet ? this.clusterPts.find(c => Math.abs(c.x - p.sx!) < .7 && Math.abs(c.y - p.sy!) < .7) : undefined;
+        const bh = cp?.h ?? 0;
+        if (bomblet || (!tip && st.fam === 'bomb')) y0 = pos.z + .12 + bh;
         const ca = Math.cos(pos.angle), sa = Math.sin(pos.angle);
-        // arcing shells fly a ballistic curve that leaves the muzzle along the barrel and comes down on the sim's aim
-        // point when the sim's round lands: a quadratic Bezier (a parabola) whose control point lies on the barrel
-        // line, halfway out over the ground (constant ground speed, so the timing follows the sim's progress)
+        const airborneArc = !!(rig?.flying ?? (p.src !== undefined && byId?.get(p.src)?.flying)) && !bomblet && p.kind === 'arc' && st.fam !== 'bomb';
+        // Ballistic ground artillery follows the tangent of its elevated gun.
+        // An underslung air-to-ground launcher fires down, clear of the wing.
         let bz: ProjRec['bz'];
-        if (p.kind === 'arc' && !bomblet && st.fam !== 'bomb' && !air && p.tx !== undefined && p.ty !== undefined && key >= 0 && (ox || oz)) {
-          const rig = this.posedRig(p.src!);
-          if (rig && rig.muzzleDir(p.mount!, _v3b, this.lastBarrel.get(key) ?? 0)) {
-            const mx = pos.x + ox, mz = pos.y + oz, gx = p.tx - mx, gz = p.ty - mz, D = Math.hypot(gx, gz);
-            const bh = Math.hypot(_v3b.x, _v3b.z);
-            if (D > 0.5 && bh > 0.05 && _v3b.y > 0) {
-              const s = (D / 2) / bh;
-              bz = { mx, my: y0, mz, cx: mx + _v3b.x * s, cy: y0 + _v3b.y * s, cz: mz + _v3b.z * s, tx: p.tx, ty: 0.15, tz: p.ty, k0: clamp(pos.progress, 0, 0.9) };
-            }
+        if (bore && p.kind === 'arc' && !airborneArc && st.fam !== 'bomb' && p.tx !== undefined && p.ty !== undefined) {
+          const distance = Math.hypot(p.tx - sx, p.ty - sz0), horizontal = Math.hypot(bore.x, bore.z);
+          if (distance > .5 && horizontal > .05 && bore.y > 0) {
+            const s = distance / (2 * horizontal);
+            bz = { mx:sx, my:y0, mz:sz0, cx:sx+bore.x*s, cy:y0+bore.y*s, cz:sz0+bore.z*s, tx:p.tx, ty:.15, tz:p.ty, k0:clamp(pos.progress,0,.999) };
           }
         }
         rec = {
-          y0, lastH: y0, px: pos.x + ox, py: pos.y + oz, bright: p.id % 3 === 0, hEnd, air, st, k, bomblet, bh,
-          dx: ca, dy: p.kind === 'arc' && !bomblet && st.fam !== 'bomb' ? 0.8 : 0, dz: sa, ex: pos.x + ox, ey: y0, ez: pos.y + oz, born: this.time, seed: (p.id * 0.618) % 1 * 6.283,
-          ox, oz, tracer: every > 0 && shots % every === 0, sx: pos.x + ox, sz: pos.y + oz, team: this.teamOf(p.side),
+          y0, lastH: y0, px: sx, py: sz0, bright: p.id % 3 === 0, hEnd, air, st, k, bomblet, bh,
+          dx:bore?.x ?? ca, dy:bore?.y ?? 0, dz:bore?.z ?? sa, ex:sx, ey:y0, ez:sz0, born: this.time, seed: (p.id * 0.618) % 1 * 6.283,
+          altitude:pos.z, bore, airborneArc, tracer: every > 0 && shots % every === 0, sx, sz:sz0, team: this.teamOf(p.side),
           fx0: pos.x, fz0: pos.y, k0: clamp(pos.progress, 0, 1), mod: p.moduleId, side: p.side, kind: p.kind, bz,
         };
         // Initialize the tail along the actual firing line. A horizontal
         // fallback here used to drive the wake back through elevated hulls.
-        if (bz || ((p.kind==='shell' || p.kind==='orb' || p.kind==='bullet') &&
+        if (bz || ((airborneArc || p.kind==='flame' || p.kind==='shell' || p.kind==='orb' || p.kind==='bullet') &&
             p.tx!==undefined && p.ty!==undefined)) {
           const x=(bz?.cx ?? p.tx!) - rec.sx, y=(bz?.cy ?? hEnd) - y0, z=(bz?.cz ?? p.ty!) - rec.sz;
           const len=Math.hypot(x,y,z);
@@ -1804,42 +1802,43 @@ export class FieldView3D implements BattleView {
         seen.set(p.id, rec);
         // every rocket / missile leaves its own tube: a launch flash, a backblast jet and a smoke cloud behind the pod
         if ((p.kind === 'rocket' || p.kind === 'missile') && !this.offscreen(pos.x, pos.y, 3)) {
-          this.fx.launch(pos.x + ox, y0, pos.y + oz, ca, sa, st.s, p.kind === 'missile' ? (st.fam === 'bigMissile' ? 2 : 1) : 0);
+          this.fx.launch(sx, y0, sz0, rec.dx, rec.dz, st.s, p.kind === 'missile' ? (st.fam === 'bigMissile' ? 2 : 1) : 0, rec.dy);
         }
       }
       if (rec.hit) continue; // burst on a hull (drawn by the event that ends it in the sim)
       if (this.offscreen(pos.x, pos.y, 4)) { rec.px = rec.ex = pos.x; rec.py = rec.ez = pos.y; continue; }
       // homing missiles turn onto their target after launch: keep re-reading its body height along the heading (they
       // dive into the hull at that height, not at its feet: a titan stands several cells tall)
-      if (p.kind === 'missile' && byId) rec.hEnd = this.aimHeightAlong(pos.x, pos.y, pos.angle, byId, p.side, rec.hEnd, rec.air);
+      if (p.kind === 'missile' && byId) rec.hEnd = p.aimUnit !== undefined && byId.get(p.aimUnit)?.alive
+        ? this.unitHeight(p.aimUnit, byId) : this.aimHeightAlong(pos.x, pos.y, pos.angle, byId, p.side, rec.hEnd, rec.air);
       const st = rec.st, sz = st.s;
       const kp = clamp(pos.progress, 0, 1);
       const age = this.time - rec.born;
-      // height (from the interpolated snapshot: the sim's own z / progress are a tick ahead of x, y). Lofted rounds
-      // (shells, rockets, missiles) ride their sim altitude on top of the line from the barrel down to the ground
-      // (missiles: down to their target's body height)
       const lofts = !rec.air && (p.kind === 'arc' || p.kind === 'rocket' || p.kind === 'missile');
-      let H: number;
-      if (rec.bomblet || st.fam === 'bomb') H = pos.z + 0.12 + rec.bh * (1 - kp);
-      else if (lofts) H = lerp(rec.y0, p.kind === 'missile' ? rec.hEnd : 0.15, kp) + pos.z;
-      else H = lerp(rec.y0, rec.hEnd, kp);
-      // A slow booster can still be beside its launch rack at 150 ms. Blend
-      // tube offsets by flight progress so wide pods never jerk sideways at
-      // ignition. Smoothstep preserves the launch tangent and the guided path.
-      const ease = age < 0.15 ? 1 - age / 0.15 : 0;
-      let offset = ease * ease;
-      if (p.kind === 'rocket' || p.kind === 'missile' || p.kind === 'orb') {
-        const u = clamp((kp - rec.k0) / Math.max(0.001, (1 - rec.k0) * 0.5), 0, 1);
-        offset = 1 - u * u * (3 - 2 * u);
-      }
-      let X = pos.x + rec.ox * offset, Z = pos.y + rec.oz * offset;
-      if ((p.kind==='bullet' || p.kind==='shell' || p.kind==='orb') &&
-          kp<1 && p.tx!==undefined && p.ty!==undefined) {
-        // Project from the mesh, not the abstract mount. Keep the same
-        // hit tick and pellet spread even with an offset shoulder mount.
-        const q=clamp((kp-rec.k0)/Math.max(.001,1-rec.k0),0,1);
-        X=lerp(rec.sx,p.tx,q); Z=lerp(rec.sz,p.ty,q);
-        H=lerp(rec.y0,rec.hEnd,q);
+      const q = clamp((kp - rec.k0) / Math.max(.001, 1 - rec.k0), 0, 1);
+      let X = pos.x, Z = pos.y, H = lerp(rec.y0, rec.hEnd, q);
+      if (rec.bomblet) {
+        H = pos.z + .12 + rec.bh * (1 - kp);
+      } else if (p.kind === 'rocket' || p.kind === 'missile') {
+        // Hold the launch axis while clearing the canister, then smoothly
+        // acquire the simulated steering, spread and boost altitude.
+        const d = Math.hypot(pos.x - rec.fx0, pos.y - rec.fz0);
+        const u = Math.min(1, Math.max(q * 2, d / (1.6 + sz)));
+        const mix = u * u * (3 - 2 * u);
+        const loft = lofts ? pos.z - rec.altitude * (1 - q) : 0;
+        X = lerp(rec.sx + (rec.bore?.x ?? rec.dx) * d, pos.x, mix);
+        Z = lerp(rec.sz + (rec.bore?.z ?? rec.dz) * d, pos.y, mix);
+        H = lerp(rec.y0 + (rec.bore?.y ?? 0) * d, H + loft, mix);
+      } else if (p.tx !== undefined && p.ty !== undefined) {
+        // Rebase flight at the mesh, including the first snapshot's progress.
+        // A piercing shot continues past the aim point without snapping back.
+        X = lerp(rec.sx, p.tx, q);
+        Z = lerp(rec.sz, p.ty, q);
+        if (p.kind === 'arc' && !rec.airborneArc) {
+          H = lerp(rec.y0, .12, q) + pos.z - rec.altitude * (1 - q);
+        } else if (kp >= 1) {
+          X = pos.x; Z = pos.y;
+        }
       }
       if (rec.bz) {
         // ballistic shell: on its barrel-aligned parabola, timed by the sim's progress
@@ -1850,7 +1849,7 @@ export class FieldView3D implements BattleView {
       }
       // rockets and swarm missiles don't fly on rails: a little corkscrew wobble round the true path (none at the ends)
       if (p.kind === 'rocket' || (p.kind === 'missile' && st.def?.id === 'swarm')) {
-        const env = Math.sin(Math.PI * kp), ca = Math.cos(pos.angle), sa = Math.sin(pos.angle);
+        const env = Math.sin(Math.PI * q) ** 2, ca = Math.cos(pos.angle), sa = Math.sin(pos.angle);
         const w = (p.kind === 'rocket' ? 0.07 : 0.05) * env;
         const ph = age * 19 + rec.seed;
         X += -sa * Math.sin(ph) * w; Z += ca * Math.sin(ph) * w;
@@ -1864,30 +1863,19 @@ export class FieldView3D implements BattleView {
         const hit = this.boxHit(rec, X, H, Z, byId, rec.fx0 + (pos.x - rec.fx0) * f, rec.fz0 + (pos.y - rec.fz0) * f);
         if (hit) { rec.hit = hit; continue; }
       }
-      // orientation: along the round's actual 3D velocity (smoothed), so lofted rounds pitch up, over and down. The
-      // heading is the sim's; climb and sideways drift come from the motion since the last frame, measured only while it
-      // moves forward (a new tick's snapshot can step the interpolation back a hair)
-      {
-        const ca = Math.cos(pos.angle), sa = Math.sin(pos.angle);
-        const mx = X - rec.px, my = H - rec.lastH, mz = Z - rec.py;
-        const fwd = mx * ca + mz * sa;
-        let tx = ca, ty = 0, tz = sa;
-        if (fwd > 1e-4 && fwd < 3) {
-          const lat = clamp((-mx * sa + mz * ca) / fwd, -0.6, 0.6), slope = clamp(my / fwd, -4, 4);
-          tx = ca - sa * lat; ty = slope; tz = sa + ca * lat;
-        } else ty = rec.dy / Math.max(0.2, Math.hypot(rec.dx, rec.dz));
-        const tl = Math.hypot(tx, ty, tz);
-        const s = Math.min(1, 0.5 * fdt * 60 + 0.1);
-        rec.dx += (tx / tl - rec.dx) * s; rec.dy += (ty / tl - rec.dy) * s; rec.dz += (tz / tl - rec.dz) * s;
-        const l = Math.hypot(rec.dx, rec.dy, rec.dz) || 1;
-        rec.dx /= l; rec.dy /= l; rec.dz /= l;
+      // A stationary first sample retains the actual firing axis. A moving
+      // round points along its rendered 3D path, including steep depression.
+      const mx = X - rec.px, my = H - rec.lastH, mz = Z - rec.py;
+      const travel = Math.hypot(mx, my, mz);
+      if (travel > 1e-5) {
+        rec.dx = mx / travel; rec.dy = my / travel; rec.dz = mz / travel;
       }
       const dx = rec.dx, dy = rec.dy, dz = rec.dz;
       const emit = Math.random() < Math.min(1, fdt * 60);
       /** point `b` cells behind the head along the flight direction */
       const bx = (b: number) => X - dx * b, by = (b: number) => H - dy * b, bz = (b: number) => Z - dz * b;
       // streaks never reach back behind the barrel the round left
-      const flown = Math.hypot(X - rec.sx, Z - rec.sz) + 0.05;
+      const flown = Math.hypot(X - rec.sx, H - rec.y0, Z - rec.sz);
       proj.side = p.kind === 'bullet' || p.kind === 'shell' ? rec.team : undefined;
       const tracer = (len: number, w: number, r: number, g: number, b: number) => { len = Math.min(len, flown); proj.streak(bx(len), by(len), bz(len), X, H, Z, w, r, g, b); };
       /** a calibre-sized round: a short soft streak `len` long behind the head, half-width w, colour as given */
@@ -1939,7 +1927,7 @@ export class FieldView3D implements BattleView {
             const left = dk > 0.02 ? (1 - kp) * (travelled / dk) : (st.def?.range ?? 8) * (1 - kp);
             const ex = p.tx ?? pos.x + ca * left, ez = p.ty ?? pos.y + sa * left;
             const sx = rec.sx, sy = rec.y0, sz0 = rec.sz;
-            const L = Math.max(0.1, Math.hypot(ex - sx, ez - sz0));
+            const L = Math.max(0.1, Math.hypot(ex - sx, rec.hEnd - sy, ez - sz0));
             const chunk = (T ? clamp(.24 * L, .53, 2.1) : clamp(.14 * L, .31, 1.14)) / L; // fraction of the path the flash spans
             const th = Math.max(Math.min(.12, chunk), age / (T ? TRACER_T : FLASH_T)), tt = th - chunk;
             if (tt < 1) {
@@ -2095,7 +2083,7 @@ export class FieldView3D implements BattleView {
         }
         case 'flame': // two puffs a frame: a dense, rolling jet
           if (emit) this.fx.flameJet(X, H, Z, kp, 0.7 + sz, st.def?.id === 'napalm' || st.def?.id === 'inferno');
-          if (emit && Math.random() < 0.6 * lod) this.fx.flameJet(X - dx * 0.2, H, Z - dz * 0.2, clamp(pos.progress - 0.05, 0, 1), 0.7 + sz, false);
+          if (emit && Math.random() < 0.6 * lod) this.fx.flameJet(bx(Math.min(flown,.2)), by(Math.min(flown,.2)), bz(Math.min(flown,.2)), clamp(pos.progress - 0.05, 0, 1), 0.7 + sz, false);
           break;
         case 'orb': {
           if (st.fam === 'sonic') { // pressure wave: a pale shimmering ball that leaves ripples
@@ -2562,21 +2550,28 @@ export class FieldView3D implements BattleView {
         // multi-barrel guns take turns (the round and the flash leave the barrel that fired); pods and racks pick
         // their tube per round as the rounds appear
         const key = e.unit * 16 + e.mount;
-        const launcher = st.fam === 'rocket' || st.fam === 'incend' || st.fam === 'missile' || st.fam === 'bigMissile';
-        this.lastBarrel.set(key, launcher ? 0 : v.rig.nextBarrel(e.mount));
+        const barrel = v.rig.nextBarrel(e.mount);
+        this.lastBarrel.set(key, barrel);
+        if (e.shot !== undefined) this.shotBarrels.set(e.shot, barrel);
         if (this.offscreen(e.x, e.y, 3)) break;
+        if (st.fam === 'bomb') {
+          // Gravity stores separate from a fixed shoe. No gun impulse, hot
+          // barrel or firing flash at the pylon.
+          v.rig.spent(e.mount, (st.def?.reload ?? 1) * .9);
+          break;
+        }
         // The simulation uses abstract mount points. Keep its lead solution
         // and reproject it through the actual articulated barrel.
         if(e.aimX!==undefined && e.aimY!==undefined && st.def?.projectile!=='melee') {
           const h=e.target===undefined ? GUN_H : this.unitHeight(e.target,byId);
           (v.fireLines??=[])[e.mount]={
             point:new THREE.Vector3(e.aimX,h,e.aimY),
-            until:this.time+.049,tube:this.lastBarrel.get(key)??0,arc:st.def?.projectile==='arc',
+            until:this.time+.049,tube:barrel,arc:st.def?.projectile==='arc' && !v.rig.flying,
           };
         }
         // recoil: the barrel slams back and runs out (slowly on heavy guns), heavy guns rock the whole hull
         const rc = RECOIL[st.fam] ?? [1, 9, 0, false];
-        v.rig.kick(e.mount, rc[0] * (0.8 + 0.4 * Math.min(1.2, st.s)) * Math.sqrt(st.impulse), rc[1], this.lastBarrel.get(key));
+        v.rig.kick(e.mount, rc[0] * (0.8 + 0.4 * Math.min(1.2, st.s)) * Math.sqrt(st.impulse), rc[1], barrel);
         // launchers: the warheads / missile / bombs leave the rack and are back once the weapon has reloaded
         if (st.def) v.rig.spent(e.mount, Math.max(st.def.cooldown ?? 1, st.def.reload ?? 0) * 0.9);
         const su = byId.get(e.unit);
@@ -2584,7 +2579,7 @@ export class FieldView3D implements BattleView {
         if (!st.muzzle) break; // beams / bolts / flame / melee draw their own flare
         // Apply recoil now but sample the barrel after this frame's
         // traverse, elevation and suspension have reached the rig.
-        this.muzzleQueue.push({event:e, barrel:this.lastBarrel.get(key) ?? 0, spin:k});
+        this.muzzleQueue.push({event:e, barrel, spin:k});
         break;
       }
       case 'beam': {
