@@ -13,6 +13,19 @@ export function mill(target:T.Group,far:boolean,side:number){
   }
   function casting(tag:Surface,...rows:Section[]){
     const p:number[]=[],ix:number[]=[]
+    // Cut a narrow bevel on exposed plate ends. Follow the slope of
+    // each wall so the rim cannot overhang a tapered ankle or wrist.
+    if(tag==='armor'&&!far){
+      const rim=(a:Section,b:Section):Section[]=>{
+        const [h,left,right,z,r]=a
+        const d=Math.min(5.5,(right-left)*.08,r*.15,Math.abs(b[0]-h)*.18)
+        if(d<1.3)return [a]
+        const t=d/Math.abs(b[0]-h)
+        return [[h,left+d,right-d,z,r-d],a.map((v,i)=>v+(b[i]-v)*t) as Section]
+      }
+      const end=rows.length-1
+      rows=[...rim(rows[0],rows[1]),...rows.slice(1,end),...rim(rows[end],rows[end-1]).reverse()]
+    }
     for(const [h,a,b,z,r] of rows){
       const i=p.length/3,d=Math.min((b-a)*.21,r*.41,35)
       const ring=[[a+d,z-r],[b-d,z-r],[b,z-r+d],[b,z+r-d],[b-d,z+r],[a+d,z+r],[a,z+r-d],[a,z-r+d]]
@@ -54,6 +67,19 @@ export function heavyMantle(hull:T.Group,id:string,far:boolean){
   for(const side of [-1,1]){
     const {casting,ram,plate,pipe}=mill(hull,far,side)
     if(titan){
+      // The three wing leaves index onto a common torsion tube.
+      // Raised yokes stop the ridge short of the forward ranging head.
+      ram('steel',[-268,251,267],[211,307,299],29,21)
+      for(let i=0;i<3;i++){
+        const x=-154+i*148,y=260+i*17,z=278+i*9
+        casting('steel',[y-44,x-58,x+43,z+8,34],[y+34,x-53,x+37,z+5,44],[y+59,x-39,x+28,z,31])
+        casting('armor',[y+18,x-52,x+49,z+41,54],[y+56,x-44,x+21,z+13,43],[y+73,x-24,x+13,z,18])
+        if(!far){
+          ram('steel',[x,y+20,z+33],[x,y+20,z+108],24,18)
+          ram('trim',[x,y+20,z+107],[x,y+20,z+114],11,10,8)
+          pipe([[x-30,y+14,z-39],[x-52,y+32,z-53],[x-92,y+12,z-56],[x-98,y-49,z-12]],7)
+        }
+      }
       // Bearing and exposed recoil compensator under a high folded mantle.
       ram('steel',[0,126,116],[0,126,421],95,73)
       ram('recess',[0,126,278],[0,126,329],98)
@@ -123,6 +149,26 @@ export function heavyMantle(hull:T.Group,id:string,far:boolean){
         if(!far)for(const dx of [-32,27]){
           ram('steel',[x+dx,113+y,424+z],[x+dx,125+y,448+z],6,5,6)
           ram('steel',[x+dx-16,187+y,359+z],[x+dx-16,198+y,381+z],5,5,6)
+        }
+      }
+      // Paired flywheel packs bridge the counterweight and the outer
+      // bearing. A removable fairing leaves the axle caps in the clear.
+      casting('steel',[105,-349,-105,333,36],[194,-305,-79,304,69],[247,-277,-147,281,55])
+      casting('armor',[175,-372,-196,317,23],[232,-321,-141,299,61],[273,-266,-169,266,58],[296,-233,-181,248,36])
+      ram('steel',[-207,239,266],[-207,296,266],52,48,far?10:24)
+      ram('recess',[-207,296,266],[-207,303,266],41)
+      ram('armor',[-207,303,266],[-207,309,266],28,25)
+      ram('steel',[-213,209,268],[-69,218,264],28,17)
+      if(!far){
+        ram('trim',[-207,309,266],[-207,314,266],11,10,8)
+        for(let j=0;j<6;j++){
+          const a=j*Math.PI/3,x=-207+35*Math.sin(a),z=266+35*Math.cos(a)
+          ram('steel',[x,301,z],[x,308,z],5,5,6)
+        }
+        for(const z of [217,238]){
+          ram('steel',[-202,236,z],[-111,259,z],12,12)
+          ram('trim',[-113,258,z],[-23,240,z],7)
+          ram('steel',[-32,244,z],[-3,228,z],12)
         }
       }
       // Counterbalance pack, with its rails staggered behind the
