@@ -18,11 +18,21 @@ In the designer, select the **Thunderhead** starter. Its howitzer sits between t
 
 Foundry is the default 3D vehicle set. Use `?foundry=1` or `?foundry=0` to compare vehicle sets without changing your saved preference.
 
-### Lower tracked vehicles
+### Five tracked vehicles and their gun mounts
+
+The top row shows the previous mounts. The bottom row shows the current Crab, Juggernaut, Colossus, Siege Platform and Goliath from left to right.
+
+[![Five tracked frames before and after the gun mount redesign, seen from above](docs/screenshots/tracked-mounts.jpg)](docs/screenshots/tracked-mounts.jpg)
+
+### Close views from the original hulls to the current builds
 
 [![Before, revised, and overhead views of Crab, Juggernaut, Colossus, Siege Platform and Goliath](docs/screenshots/low-profile.jpg)](docs/screenshots/low-profile.jpg)
 
-The Bunker Crawler (Crab) now fits a **2 × 3** deployment space. Its claw and drill ride on an extending wrist. The Monolith Hull (Juggernaut) fits **3 × 3** and carries a short projector between split track guards. The Monarch, Siege Platform and Warhulk retain their deployment sizes. Each vehicle is framed individually in the comparison.
+The first two **revised** vehicles carry the same Napalm Projector. The Bunker Crawler (Crab, **2 × 3**) carries it off-center alongside a filter pack. The mount rises as the gun swings over the rear fan. A claw or drill instead uses a centerline wrist. The Monolith Hull (Juggernaut, **3 × 3**) wraps a swept shield around the projector and leaves the throat open between its track guards.
+
+The Monarch (Colossus) carries its long gun on a twin-ram recoil sled. The Siege Platform exposes the toothed sector that moves with the barrel. The cameras frame each vehicle individually. The original Crab carries a claw and the revised Warhulk adds a second gun.
+
+[Compare three Warhulk (Goliath) loadouts up close and overhead](docs/screenshots/warhulk.jpg). From top to bottom, the rotary cannon has a curved ammunition feed, the flak battery carries a radar, and the Inferno Projector and Tesla Coil sit on opposite sides of the bow. That last configuration uses the center deck for cooling and pressure storage.
 
 [Watch the firing sequences from the front and rear](docs/screenshots/fire-review/)
 

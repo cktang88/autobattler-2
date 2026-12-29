@@ -333,6 +333,13 @@ FRONT=1 OUT=/tmp/front node scripts/3d/arc-review.cjs
 
 Check the [tracked vehicle comparison](screenshots/low-profile.jpg) against the actual deployment grid. The close camera fits each vehicle separately. Measure frontal area at a fixed world scale and check the simulation footprint separately. For the breacher, follow the wrist from rest to impact and back. A target approaching from behind must draw the nose around before either tool deals damage. For the Juggernaut, look for daylight between the plasma muzzle and the opposing hull on the first discharge.
 
+Fit the same gun to different frames and compare their overhead silhouettes at about 100 pixels in grayscale. The mount position, shield, feed and deck cutouts should identify the chassis. Repeat with the camera close enough to see the joints. Watch the Crab’s gun lift past the filter and rear fan at low elevation. Check the underside of the receiver against the deck as well as the projectile path. Follow the Siege Platform’s toothed sector through elevation and the Monarch’s sled through recoil. On the [Warhulk](screenshots/warhulk.jpg), verify the forward guns have a supply path and the two side guns leave no empty turret ring.
+
+```sh
+OUT=/tmp/mounts node scripts/3d/review.cjs crab:napalm juggernaut:napalm colossus siegeplat goliath:avenger,cannon goliath:skyfortress,heavyflak goliath:inferno,tesla
+OUT=/tmp/fan node scripts/3d/arc-review.cjs crab:sonic crab:incendiary crab:napalm
+```
+
 Set `POSE_ONLY=1` for a faster check of the submitted transforms without writing the images. A missing trigger, obstructed line, veto or withheld projectile fails the run. Check `review.json` for the affected mount. Inspect the [Strike Jet release](screenshots/strike-jet-release.gif) frame by frame. Require an unlit case first, clear daylight between nozzle and tube when the motor lights, and no recapture by the wing as it banks.
 
 Run the short camera check with Playwright and Chromium installed. Omit `QUICK=1` to inspect approach, traverse, recoil and recovery through the longer sequence.
