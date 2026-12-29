@@ -2,6 +2,10 @@ import {peregrineDuct, carrierDeck, carrierDucts} from './impeller.ts'
 import type {Tooling} from './platforms.ts'
 import type {Point,Surface} from './hulls.ts'
 
+// Bow ring relative to hull length and height. The weapon rig shares
+// this datum so a nose-down shot clears the forward deck at both LODs.
+export const bowRing = [.36,.345] as const
+
 // Flight decks, field carriages and siege machinery. Local +X is the bow.
 export function expedition(h:Tooling,id:string,far:boolean,forwardCoil=false) {
   const {loft,disc,grille,block,shell}=h
@@ -652,8 +656,11 @@ function capital(h:Tooling,id:string,far:boolean,
             for(let i=0;i<3;i++)block('steel',-.183,.047+.021*i,.439+d*.018,.011,.006,.034,s)
           }
           for(const [x,z] of [[.241,.251],[.293,.263],[.354,.281],[.407,.301],[.465,.325]]){
-            block('brass',x,.138,z-.022,.017,.013,.004,s)
-            block('light',x,.118,z-.03,.013,.005,.004,s)
+            // Guide hardware keys into the tapered inboard rail, including
+            // where the shuttle narrows past the last pair of lift fans.
+            block('steel',x,.127,z-.019,.023,.017,.017,s)
+            block('brass',x,.14,z-.022,.017,.009,.004,s)
+            block('light',x,.137,z-.028,.012,.005,.003,s)
           }
           grille(-.026,.187,.432,.078,.057,s)
           grille(.423,.193,.473,.058,.056,s)
@@ -980,7 +987,20 @@ function capital(h:Tooling,id:string,far:boolean,
         block('steel',-.232,.192,.389,.094,.019,.072,s,.2)
         grille(-.232,.211,.389,.072,.058,s)
       }
-      bearing(0,.119)
+      // Carry the gun ahead of the bridge on a tapered deckhouse. A round
+      // slewing race seats in the roof, independent of the keel mounts.
+      loft('steel',[[-.113,.178,.224,.092],[.096,.144,.248,.148],[.322,.082,.29,.126],[.436,.078,.232,.052],[.483,.094,.132,.029]])
+      loft('armor',[[-.096,.203,.234,.079],[.096,.217,.263,.114],[.281,.185,.317,.125],[.398,.171,.314,.096],[.462,.142,.174,.047]])
+      const [bx,by]=bowRing
+      disc('recess',bx,by-.078,0,.142,.043,n)
+      disc('steel',bx,by-.035,0,.134,.019,n)
+      disc('trim',bx,by-.016,0,.131,.016,n)
+      if(!far)for(const side of [-1,1]){
+        grille(.054,.257,.058,.101,.053,side)
+        loft('armor',[[.155,.19,.244,.014,.119],[.237,.174,.276,.018,.126],[.334,.14,.252,.011,.114]],side)
+        block('steel',.28,.256,.132,.073,.031,.012,side)
+        block('light',.283,.257,.139,.052,.007,.003,side)
+      }
       break
     case 'lance': {
       // Two box girders carry the gun carriage. The upper corners of the
