@@ -5,6 +5,7 @@ import { CHASSIS_BY_ID, MODULE_BY_ID } from '../src/shared/parts.ts'
 import { flightStation, flightStations } from '../src/client/proto3d/foundry/aviation.ts'
 import { buildHull } from '../src/client/proto3d/foundry/hulls.ts'
 import { buildFoundryUnit } from '../src/client/proto3d/foundry/index.ts'
+import { obstacle, solidsFor } from '../src/client/render3d/bore-clearance.ts'
 
 const frames=['drone','gunship','heavyheli','bomberhull','strikejet','interceptor','deltawing','stratobomber','strategic','superfortress']
 
@@ -82,6 +83,39 @@ test('aircraft fire clear of their actual skids, pylons, engine decks and rotor 
           const ray=new T.Raycaster(start,direction,0,1.25*u.L)
           const hit=ray.intersectObjects([hull,gear],true)[0]
           assert.ok(!hit,id+' '+weapon+' at '+k+' / '+pitch+' hit '+hit?.object.name)
+        }
+      }
+    }
+  }
+})
+
+test('both rows of a suspended rocket cassette clear the wing and their own fork',()=>{
+  for(const [id,weapon] of [['gunship','rockets'],['heavyheli','rockets'],['heavyheli','swarm']]){
+    for(const far of [true,false]){
+      const mounts=CHASSIS_BY_ID.get(id)!.mounts.map((_,i)=>i<2?weapon:null)
+      const u=buildFoundryUnit({id,name:id,chassis:id,mobility:'rotor',mounts},0,far,()=>new T.Mesh())
+      u.root.updateMatrixWorld(true)
+      for(const [i,t] of u.turrets.entries()){
+        const fork=t.yaw.getObjectByName('bearing'+i)!
+        const meshes:T.Mesh[]=[]
+        for(const part of [fork,u.body.getObjectByName('hull')!,u.root.getObjectByName('gear')!.parent!]){
+          part.traverse(m=>{if(m instanceof T.Mesh)meshes.push(m)})
+        }
+        const parts=solidsFor(u,meshes)
+        const {length,diameter}=t.store!
+        for(const pitch of [0,-.07,-.28,-.62])for(let k=0;k<16;k++){
+          t.yaw.rotation.y=k*Math.PI/8
+          t.pitch.rotation.z=pitch
+          t.yaw.updateMatrixWorld(true)
+          const dir=new T.Vector3(1,0,0).transformDirection(t.pitch.matrixWorld)
+          // The normal firing check skips a gun's own geometry. Include
+          // the fork here, and clear the folded skin as well as its axis.
+          for(const tip of t.muzzles)for(const [dy,dz] of [[0,0],[1,0],[-1,0],[0,1],[0,-1]]){
+            const origin=tip.localToWorld(new T.Vector3(0,dy*diameter/2,dz*diameter/2))
+            const stop=origin.clone().addScaledVector(dir,u.L)
+            const hit=obstacle(parts,undefined,-2,origin.addScaledVector(dir,-length),stop)
+            assert.ok(!hit,id+' '+weapon+' through '+hit?.name+' at '+k+' / '+pitch)
+          }
         }
       }
     }

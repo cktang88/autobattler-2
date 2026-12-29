@@ -982,6 +982,36 @@ export function buildGun(kind:string, seed:number, far:boolean, chassis='', flan
         }
         plate('rubber',.057,end-.215,cy,z,h*.52,.022);
         plate('armor',.084,end-.237,cy,z*1.026,h*.41,.022);
+        const tilt=chassis==='heavyheli', coax=chassis==='gunship';
+        const wingCassette=(tilt||coax)&&(id==='rockets'||id==='swarm');
+        if(wingCassette){
+          // The sealed tiltrotor pod has a short inspection cover and a
+          // reinforced aft flange. A lighter gunship uses a long access
+          // door under two replaceable retaining straps.
+          const face=z*1.026+sign*.011, a=coax?.137:.206, b=coax?.398:.394;
+          if(tilt){
+            plate('armor',-.304,-.185,cy,sign*(w/2+.004),h*.73,.059,.81,-.212);
+            if(!far)plate('steel',-.293,-.237,cy,sign*(w/2+.031),h*.557,.016,.86,-.19);
+          }else{
+            for(const x of [.121,.591]){
+              plate('steel',x-.017,x+.017,cy,sign*(w/2+.029),h*1.039,.054,1,-.048);
+              plate('steel',x-.017,x+.017,cy+h*.499,sign*w*.246,.026,w*.546);
+              if(!far)box('trim',x-.011,x+.011,cy+h*.24,sign*(w/2+.058),.043,.009);
+            }
+          }
+          plate('recess',a,b,cy,face,h*.383,.012,.911,-.164);
+          plate(tilt?'armor':'steel',a+.009,b-.009,cy,face+sign*.009,h*.324,.014,.927,-.164);
+          if(!far){
+            const latch=tilt?b-.051:a+.059, window=tilt?a+.059:b-.085;
+            // A hooded status window, transverse hinge and captive latch.
+            box('recess',window-.042,window+.042,cy+h*.043,face+sign*.017,h*.145,.007);
+            box('glass',window-.032,window+.032,cy+h*.043,face+sign*.022,h*.086,.006);
+            tube('steel',a+.029,b-.037,cy-h*.128,face+sign*.019,.009,.009,8);
+            tube('recess',latch-.008,latch+.008,cy,face+sign*.021,h*.077,h*.077,12).rotation.y=Math.PI/2;
+            tube('trim',latch-.011,latch+.011,cy,face+sign*.024,h*.048,h*.048,8).rotation.y=Math.PI/2;
+            box('steel',latch-.013,latch+.013,cy,face+sign*.035,.006,.004).rotation.z=-.61;
+          }
+        }
         if(openRoof){
           plate('steel',-.154,lip-.031,roof+.011,sign*w*.112,.039,w*.203,.863,-.142);
           plate('armor',-.131,lip-.069,roof+.032,sign*w*.112,.022,w*.177,.806,-.18);
@@ -1002,6 +1032,7 @@ export function buildGun(kind:string, seed:number, far:boolean, chassis='', flan
             tube('trim',x+.013,x+.026,top+.055,edge*.121,.008,.008,6).rotation.z=Math.PI/2;
           }
           for(let j=0;j<9;j++){
+            if(wingCassette&&j<6&&(coax||j>=2))continue;
             const x=.117+j*(end-.392)/9;
             box('steel',x,x+.018,cy,z*1.026+sign*.012,h*.33,.009).rotation.z=-.27;
           }

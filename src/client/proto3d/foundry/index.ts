@@ -363,7 +363,13 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
       pitch.position.set(0,axis*scale,0);
     }else if(store){
       yaw.position.set(store.x*L,store.y*H,store.z*W);
-      if(!store.fixed)bake('bearing'+index,flightBearing(store,H,breadth,far),yaw);
+      if(!store.fixed){
+        // The two-row cassettes need room for the top cells under the
+        // wing. Leave the yaw bearing at the spar, drop only the pins.
+        const drop=store.top?0:breadth*(mod.id==='rockets'?.391:mod.id==='swarm'?.287:0);
+        pitch.position.y=-drop;
+        bake('bearing'+index,flightBearing(store,H,breadth,far,drop),yaw);
+      }
     }else{
       if(sister){
         t.host=main?leader:weapons[i-1];

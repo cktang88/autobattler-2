@@ -1053,7 +1053,7 @@ export function flightStations(id:string,arms:readonly ModuleDef[]){
 
 // This fork turns with the train joint. Aiming and recoil share the cross
 // pin's exact centre, so a full yaw cycle cannot swing a pod off its shoe.
-export function flightBearing(station:FlightStation,height:number,breadth:number,far:boolean){
+export function flightBearing(station:FlightStation,height:number,breadth:number,far:boolean,drop=0){
   const group=new T.Group()
   const sign=station.top?-1:1
   const pin=(tag:string,geo:T.BufferGeometry,y:number,z=0)=>{
@@ -1069,6 +1069,43 @@ export function flightBearing(station:FlightStation,height:number,breadth:number
     pin('trim',new T.CylinderGeometry(r*.79,r*.79,.004*height,n),height*.019)
   }
   pin('steel',new T.CylinderGeometry(r,r,.018*height,n),y)
+  if(drop>0){
+    // A full shaft through this pivot would obstruct the bottom row.
+    // Two stub axles carry the pod in a cast fork under the thrust race.
+    const b=breadth, deck=height*.024
+    pin('steel',new T.BoxGeometry(.264*b,.058*b,.702*b),deck)
+    const web=new T.Shape()
+    web.moveTo(-.139*b,deck+.023*b)
+    web.lineTo(.139*b,deck+.023*b)
+    web.lineTo(.139*b,deck-.069*b)
+    web.lineTo(.099*b,-drop-.036*b)
+    web.lineTo(.049*b,-drop-.087*b)
+    web.lineTo(-.069*b,-drop-.087*b)
+    web.lineTo(-.125*b,-drop-.025*b)
+    web.closePath()
+    const fork=new T.ExtrudeGeometry(web,{depth:.062*b,bevelEnabled:!far,bevelSegments:1,
+      bevelSize:.009*b,bevelThickness:.009*b}).translate(0,0,-.031*b)
+    for(const side of [-1,1]){
+      const z=side*b
+      pin('armor',fork,0,.337*z)
+      const axle=(tag:string,rad:number,width:number,offset:number)=>{
+        pin(tag,new T.CylinderGeometry(rad*b,rad*b,width*b,n),-drop,offset*z).rotation.x=Math.PI/2
+      }
+      axle('steel',.092,.144,.309)
+      axle('recess',.078,.023,.381)
+      axle('trim',.044,.028,.389)
+      if(!far){
+        axle('steel',.031,.017,.404)
+        pin('steel',new T.BoxGeometry(.166*b,drop*.52,.017*b),-.29*drop,.381*z)
+        for(const x of [-.052,.052]){
+          const lock=pin('trim',new T.CylinderGeometry(.014*b,.014*b,.036*b,6),-.29*drop,.38*z)
+          lock.rotation.x=Math.PI/2
+          lock.position.x=x*b
+        }
+      }
+    }
+    return group
+  }
   pin('steel',new T.CylinderGeometry(r*.28,r*.28,r*1.8,n),0).rotation.x=Math.PI/2
   for(const d of [-1,1]){
     const z=d*r*.89

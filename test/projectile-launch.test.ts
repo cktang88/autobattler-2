@@ -65,6 +65,56 @@ test('a rocket salvo shares the first flash tube then advances the rack, includi
   assert.ok(r.px > 4 && r.px < 4.03 && r.lastH < 6 && r.lastH > 5.97);
 });
 
+test('the motor case, unfolding vanes and powered plume share the same moving nozzle', () => {
+  for (const exposed of [false,true]) {
+    const {view,fire,launches}=scene(true);
+    const rig=view.bu.get(1).rig;
+    const L=.6, D=.06, lip=new Vector3(4,6,8), axis=new Vector3(.8,-.6,0);
+    rig.root.scale=new Vector3(1,1,1);
+    rig.turrets=[{store:{length:L,diameter:D,exposed}}];
+    const p=exposed ? projectile('missile','guidedrocket') : projectile('rocket','rockets');
+    const origin=p.x;
+    const bodies:number[][]=[], plumes:number[][]=[];
+    view.fx.proj.shell=(shape:string,...args:number[])=>{
+      assert.equal(shape,'rocket');
+      bodies.push(args);
+    };
+    view.fx.proj.exhaust=(...args:number[])=>plumes.push(args);
+    fire(p);
+    assert.equal(launches.length,1);
+    assert.equal(plumes.length,0);
+    assert.equal(bodies.length,Number(exposed));
+    for(const d of [.18,.57,L+D,L+3*D,L+8*D]){
+      p.x=origin+d;
+      p.progress=.25+d*.05;
+      view.time+=1/60;
+      const {motor,px,lastH,py}=fire(p);
+      const b=bodies.at(-1)!;
+      const center=new Vector3().fromArray(b);
+      const direction=new Vector3().fromArray(b,3);
+      assert.equal(b[6],L);
+      assert.equal(b[7],D);
+      assert.equal(b[11],motor.visible);
+      assert.equal(b[12],motor.deployment);
+      // The submitted head includes any post-ignition guidance wobble.
+      assert.ok(center.clone().addScaledVector(direction,L/2).distanceTo(new Vector3(px,lastH,py))<1e-7);
+      if(d<=L+D){
+        assert.equal(plumes.length,0);
+        assert.ok(direction.dot(axis)>.9999999);
+        if (d<L) assert.equal(motor.deployment,0);
+        else assert.ok(motor.deployment>0 && motor.deployment<1);
+      }else{
+        assert.equal(motor.deployment,1);
+        const jet=plumes.at(-1)!;
+        const tail=new Vector3().fromArray(jet), nozzle=new Vector3().fromArray(jet,3);
+        assert.ok(nozzle.distanceTo(center.addScaledVector(direction,-L/2))<1e-7);
+        assert.ok(tail.clone().sub(lip).dot(axis)>D);
+        assert.ok(nozzle.sub(tail).normalize().dot(direction)>.9999999);
+      }
+    }
+  }
+});
+
 test('airborne bombs leave at the casing center and cluster fragments stay at their split', () => {
   const { view, fire } = scene(true);
   const a = projectile('arc','bombs');
