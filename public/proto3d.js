@@ -34613,7 +34613,7 @@ var CHASSIS = [
   { id: "riot", name: "Riot Frame", desc: "Sloped front armor and twin medium mounts. Built to wade into swarms.", size: 2, hp: 650, armor: 9, weight: 15, cost: 230, footprint: [3, 3], art: [2.4, 3], mounts: ["M", "M"], agility: 0.9, roles: ["riot", "tank"], traits: [], shape: "riot" },
   { id: "interceptor", name: "Interceptor", desc: "Light fighter airframe. Must fly.", size: 1, hp: 120, armor: 1, weight: 1.2, cost: 15, footprint: [1, 2], domain: "jet", mounts: ["S", "S"], agility: 1.3, roles: ["antiair", "flyer", "raider"], traits: ["airOnly"], shape: "interceptor" },
   { id: "siegeplat", name: "Siege Platform", desc: "Tracked artillery with one long-range weapon and a protected equipment bay.", size: 3, hp: 800, armor: 3, weight: 22, cost: 265, footprint: [3, 4], art: [2.68, 3.6], mounts: ["M", "M"], agility: 0.7, roles: ["artillery", "siege"], traits: [], shape: "siegeplat" },
-  { id: "juggernaut", name: "Monolith Hull", desc: "Tracked assault hull built to shield the line while its short-range projector closes in.", size: 3, hp: 2100, armor: 18, weight: 40, cost: 250, footprint: [3, 3], art: [2.6, 3.18], mounts: ["M", "S"], agility: 0.75, roles: ["tank"], traits: [], shape: "juggernaut" },
+  { id: "juggernaut", name: "Monolith Hull", desc: "Tracked assault hull built to shield the line while its short-range projector closes in.", size: 3, hp: 2100, armor: 18, weight: 40, cost: 250, footprint: [3, 3], art: [2.6, 3], mounts: ["M", "S"], agility: 0.75, roles: ["tank"], traits: [], shape: "juggernaut" },
   { id: "bomberhull", name: "Heavy Bomber", desc: "Vertical-lift bomber with paired weapons and an equipment bay.", size: 3, hp: 2200, armor: 7, weight: 24, cost: 200, footprint: [3, 4], domain: "heli", mounts: ["M", "M", "M"], agility: 0.7, roles: ["bomber", "flyer"], traits: ["airOnly"], shape: "bomber" },
   // ---- Aircraft ----
   { id: "strikejet", name: "Strike Jet", desc: "Strike aircraft with matched wing weapons and one avionics bay.", size: 2, hp: 330, armor: 2, weight: 7, cost: 80, footprint: [2, 3], mounts: ["M", "S", "S"], agility: 1.2, domain: "jet", roles: ["flyer", "raider", "antiair"], traits: [], shape: "strikejet" },
@@ -36820,7 +36820,13 @@ var carriageAxles = [-0.339, -0.061, 0.319];
 var PART_REST = {
   mantis: [[0.498, -0.29500000000000004], [0.498, 0.29500000000000004]],
   strider: [null, [0.2, -0.544], [0.2, 0.544]],
-  crab: [[0.9668, -1.1516], [0.9668, 1.1516], null],
+  // The legacy crawler's crossbeam scales to fit the narrower footprint.
+  // Production fire control uses the offset gun or central wrist below.
+  crab: [-1, 1].map((side) => {
+    const [w, l] = CHASSIS_BY_ID.get("crab").art;
+    const k = Math.min(l / 2, w / 3);
+    return [(0.86 - 0.16) * k, side * 1.02 * k];
+  }).concat(null),
   warlord: [null, [0.10500000000000001, -1.3399999999999999], [0.10500000000000001, 1.3399999999999999], null],
   scorpion: [[-1.54, -0.798], [1.83, -0.99], [1.83, 0.99]],
   centipede: trainSeats.map((x, i) => {

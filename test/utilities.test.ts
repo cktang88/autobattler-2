@@ -139,11 +139,11 @@ test('Overclocked Core cooks its own hull while firing, never below a quarter', 
 
 test('retired modules (Autoloader, Gyro) swap for their replacement in saved designs and are no longer buildable', () => {
   for (const id of ['autoloader', 'gyro']) assert.ok(MODULE_BY_ID.get(id)!.retired, id);
-  const old = { id: 'old', name: 'Old', chassis: 'striker', mobility: 'halftrack', mounts: ['autocannon', 'autocannon', 'autoloader'] };
+  const old = { id: 'old', name: 'Old', chassis: 'striker', mobility: 'spider', mounts: ['minigun', 'minigun', 'autoloader'] };
   assert.match(validateDesign(old as Design).join(), /no longer available/);
   const r = repairDesign(old)!;
-  assert.deepEqual(r.mounts, ['autocannon', 'autocannon', 'overcharge']);
-  assert.deepEqual(repairDesign({ ...old, mounts: ['autocannon', 'autocannon', 'gyro'] })!.mounts, ['autocannon', 'autocannon', 'optics']);
+  assert.deepEqual(r.mounts, ['minigun', 'minigun', 'overcharge']);
+  assert.deepEqual(repairDesign({ ...old, mounts: ['minigun', 'minigun', 'gyro'] })!.mounts, ['minigun', 'minigun', 'optics']);
 });
 
 test('small-hull utilities: evasion scales down with hull size, the deflector beats small hits only', async () => {

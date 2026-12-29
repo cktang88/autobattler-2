@@ -425,7 +425,7 @@ test('blocks that escort each other (A -> B, B -> A) fight normally instead of h
 
 test('server input checks accept every legal design: the 10-mount superfortress, a full board of upgrades', async () => {
   const { sanitizeDeck, sanitizeGarage, sanitizeAction } = await import('../src/server/validate.ts');
-  const sf = D('sf', 'superfortress', 'jet', ['bombs', 'bombs', 'bombs', 'bombs', 'plateM', null, 'pointdef', 'shieldL', null, null]); // 4 identical bays on a Superfortress
+  const sf = D('sf', 'superfortress', 'jet', ['ac40', 'bombs', 'ac40', 'bombs', 'plateM', null, 'pointdef', 'shieldL', null, null]); // paired guns and paired bays on a Superfortress
   assert.deepEqual(validateDesign(sf, true), []);
   // the server used to cap mount lists at 8: a deck with one was a 400, and a garage with one failed to sync at all
   assert.equal(sanitizeDeck([sf])[0].mounts.length, 10);

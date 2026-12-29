@@ -128,7 +128,7 @@ test('timing: with no ground line to wait for, aircraft go at once', () => {
 });
 
 test('large mixed deployment keeps the titan, spreads armour and avoids cross-field escorts', () => {
-  const specs = [...STARTER_DESIGNS.slice(0, 11).map(d => ({ d, n: 5 })),
+  const specs = [...STARTER_DESIGNS.slice(0, 11).map(d => ({ d: d.id === 'starter-torchbug' ? S('ripper') : d, n: 5 })),
     ...STARTER_DESIGNS.slice(-3).map(d => ({ d, n: 1 }))];
   const place = smartDeploy(specs);
   assert.equal(place.length, 58);

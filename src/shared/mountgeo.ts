@@ -112,7 +112,13 @@ export const carriageAxles = [-.339, -.061, .319];
 export const PART_REST: Record<string, (Pt | null)[]> = {
   mantis: [[0.498, -0.29500000000000004], [0.498, 0.29500000000000004]],
   strider: [null, [0.2, -0.544], [0.2, 0.544]],
-  crab: [[0.9668, -1.1516], [0.9668, 1.1516], null],
+  // The legacy crawler's crossbeam scales to fit the narrower footprint.
+  // Production fire control uses the offset gun or central wrist below.
+  crab: [-1,1].map<Pt|null>(side => {
+    const [w,l] = CHASSIS_BY_ID.get('crab')!.art!;
+    const k = Math.min(l / 2, w / 3);
+    return [(.86 - .16) * k, side * 1.02 * k];
+  }).concat(null),
   warlord: [null, [0.10500000000000001, -1.3399999999999999], [0.10500000000000001, 1.3399999999999999], null],
   scorpion: [[-1.54, -0.798], [1.83, -0.99], [1.83, 0.99]],
   centipede: trainSeats.map((x,i) => {

@@ -104,7 +104,8 @@ test('a Siege train charges the whole cluster without modifying the stock weapon
   b.spawnBlock(0,1,fit('leviathan','clusterhow'),1,[{x:48,y:56}]);
   b.spawnBlock(1,2,fit('goliath','sensor',3),3,[{x:48,y:36}],30);
   while(!b.projectiles.length && b.tick<120 && !b.done) b.step();
-  assert.equal(b.projectiles[0]?.dmg,125);
-  assert.equal(b.projectiles[0]?.cl?.damage,75);
+  const shell=b.projectiles[0] as typeof b.projectiles[number] & { dmg:number,cl?:{damage:number} };
+  assert.equal(shell?.dmg,125);
+  assert.equal(shell?.cl?.damage,75);
   assert.equal(MODULE_BY_ID.get('clusterhow')!.cluster!.damage,60);
 });
