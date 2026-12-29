@@ -419,22 +419,30 @@ export function runningGear(drive: string, seed: number, far: boolean, variant =
         }else{
           link(p,upper(.276,w*.19),upper(.417,w*.19),w*1.313,w*1.127,'team')
         }
-        link(p,knee,foot,w*.73,w*.67,'steel')
+        const shin=swarm?new T.Group():p,shoe=swarm?new T.Group():p
+        if(swarm){
+          shin.name='shin'
+          shoe.name='shoe'
+          p.userData.knee=new T.Vector3(...knee)
+          p.userData.ankle=new T.Vector3(...foot)
+          p.add(shin,shoe)
+        }
+        link(shin,knee,foot,w*.73,w*.67,'steel')
         const radius=w*(massive?.823:.719)
         const panel=(f:number,heel:number,lip:number,width:number):Cut=>{
           const [,y,z]=lower(f)
           return [y,s*z+w*heel,s*z+w*lip,0,radius*width]
         }
-        shield(p,'armor',[panel(.883,.086,.523,.37),panel(.798,.083,.59,.441),
+        shield(shin,'armor',[panel(.883,.086,.523,.37),panel(.798,.083,.59,.441),
           panel(.433,-.087,.751,.781),panel(.346,-.103,.789,.849)],s)
-        shield(p,'armor',[panel(.369,.042,.794,.817),panel(.255,-.147,.885,1.036),
+        shield(shin,'armor',[panel(.369,.042,.794,.817),panel(.255,-.147,.885,1.036),
           panel(.06,-.296,.821,.964),panel(-.101,-.501,.461,.741),panel(-.119,-.382,.37,.563)],s)
-        shield(p,'armor',[panel(.057,-.105,.664,.81),panel(-.069,-.372,.553,.862),
+        shield(shin,'armor',[panel(.057,-.105,.664,.81),panel(-.069,-.372,.553,.862),
           panel(-.137,-.577,.269,.723),panel(-.164,-.465,.013,.432)],s)
         for(const sign of [-1,1]){
           const dx=w*.483*sign
-          link(p,lower(.16,-w*.112,dx),lower(.894,-w*.091,dx),w*.116,w*.116,'trim',true)
-          link(p,lower(.533,-w*.107,dx),lower(.929,-w*.111,dx),w*.161,w*.161,'steel',true)
+          link(shin,lower(.16,-w*.112,dx),lower(.894,-w*.091,dx),w*.116,w*.116,'trim',true)
+          link(shin,lower(.533,-w*.107,dx),lower(.929,-w*.111,dx),w*.161,w*.161,'steel',true)
           if(!far){
             link(p,upper(.126,w*.433,dx),upper(.819,w*.417,dx),.011,.011,'trim',true)
             link(p,upper(.148,w*.427,dx),upper(.483,w*.418,dx),.016,.016,'steel',true)
@@ -443,11 +451,11 @@ export function runningGear(drive: string, seed: number, far: boolean, variant =
         if(swarm&&!far){
           // Split shin shield around the exposed hydraulic return.
           // Both cradles travel with the leg, below the knee pivot.
-          shield(p,'recess',[panel(.712,.414,.688,.249),panel(.315,.471,.897,.366),panel(.128,.49,.913,.444)],s)
-          link(p,lower(.236,w*.91),lower(.629,w*.766),w*.109,w*.125,'trim',true)
-          link(p,lower(.142,w*.929),lower(.341,w*.874),w*.203,w*.203,'steel',true)
+          shield(shin,'recess',[panel(.712,.414,.688,.249),panel(.315,.471,.897,.366),panel(.128,.49,.913,.444)],s)
+          link(shin,lower(.236,w*.91),lower(.629,w*.766),w*.109,w*.125,'trim',true)
+          link(shin,lower(.142,w*.929),lower(.341,w*.874),w*.203,w*.203,'steel',true)
           for(const [u,d] of [[.34,.857],[.608,.767]]){
-            link(p,lower(u,w*d,-w*.295),lower(u,w*d,w*.295),w*.112,w*.128,'steel')
+            link(shin,lower(u,w*d,-w*.295),lower(u,w*d,w*.295),w*.112,w*.128,'steel')
           }
           link(p,upper(.377,w*.995),upper(.728,w*1.043),w*.381,w*.093,'steel')
         }
@@ -463,20 +471,20 @@ export function runningGear(drive: string, seed: number, far: boolean, variant =
         }
         for(const [j,v] of [knee,foot].entries()){
           const radius=w*(j===0?.652:.409)
-          part(p,cyl,'recess',v[0],v[1],v[2],radius,w*1.27,radius).rotation.z=Math.PI/2
+          part(j?shoe:shin,cyl,'recess',v[0],v[1],v[2],radius,w*1.27,radius).rotation.z=Math.PI/2
           if(!far)for(const face of [-1,1]){
-            part(p,cyl,'steel',v[0]+face*w*.628,v[1],v[2],radius*.8,w*.15,radius*.8).rotation.z=Math.PI/2
-            part(p,cyl,'trim',v[0]+face*w*.715,v[1],v[2],radius*.41,w*.05,radius*.41).rotation.z=Math.PI/2
+            part(j?shoe:shin,cyl,'steel',v[0]+face*w*.628,v[1],v[2],radius*.8,w*.15,radius*.8).rotation.z=Math.PI/2
+            part(j?shoe:shin,cyl,'trim',v[0]+face*w*.715,v[1],v[2],radius*.41,w*.05,radius*.41).rotation.z=Math.PI/2
           }
         }
         const [,y,z]=foot
         const pad=battering?1.92:swarm?1.562:tower?1.219:1.431
         const floor=y-w*.45
-        shield(p,'rubber',[[floor,reach-w*.77,reach+w*.59,0,w*.554],[y-w*.228,reach-w*.659,reach+w*.518,0,w*.607]],s)
-        shield(p,'steel',[[floor+.004,reach-w*.926,reach+w*.426,0,w*.643],[y-w*.119,reach-w*.602,reach+w*.471,0,w*.663],[y+w*.204,reach-w*.29,reach+w*.264,0,w*.586]],s)
+        shield(shoe,'rubber',[[floor,reach-w*.77,reach+w*.59,0,w*.554],[y-w*.228,reach-w*.659,reach+w*.518,0,w*.607]],s)
+        shield(shoe,'steel',[[floor+.004,reach-w*.926,reach+w*.426,0,w*.643],[y-w*.119,reach-w*.602,reach+w*.471,0,w*.663],[y+w*.204,reach-w*.29,reach+w*.264,0,w*.586]],s)
         for(const sign of [-1,1]){
           const v=w*pad*.268*sign, t=w*pad*.217
-          shield(p,'steel',[[floor,reach-w*.21,reach+w*1.412,v,t],[floor+w*.136,reach-w*.237,reach+w*1.255,v,t*1.07],
+          shield(shoe,'steel',[[floor,reach-w*.21,reach+w*1.412,v,t],[floor+w*.136,reach-w*.237,reach+w*1.255,v,t*1.07],
             [y+w*.093,reach-w*.312,reach+w*.557,v,t],[y+w*.156,reach-w*.153,reach+w*.238,v,t*.754]],s)
         }
         if(battering||tower||siege&&i===0){
@@ -485,8 +493,8 @@ export function runningGear(drive: string, seed: number, far: boolean, variant =
         }
         if(far)continue
         for(const sign of [-1,1]){
-          link(p,lower(.2,-w*.427,w*.34*sign),lower(.938,-w*.183,w*.34*sign),w*.083,w*.083,'trim',true)
-          link(p,lower(.117,-w*.467,w*.34*sign),lower(.493,-w*.322,w*.34*sign),w*.139,w*.139,'recess',true)
+          link(shin,lower(.2,-w*.427,w*.34*sign),lower(.938,-w*.183,w*.34*sign),w*.083,w*.083,'trim',true)
+          link(shin,lower(.117,-w*.467,w*.34*sign),lower(.493,-w*.322,w*.34*sign),w*.139,w*.139,'recess',true)
           link(p,upper(.11,0,sign*w*.59),upper(.819,.011,sign*w*.593),.014,.016,'steel')
         }
         part(p,cyl,'steel',0,.046+w*.892,0,w*.332,w*.113,w*.332)

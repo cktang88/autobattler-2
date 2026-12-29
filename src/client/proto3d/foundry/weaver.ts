@@ -88,7 +88,15 @@ export function spiderCarriage(id:string,far:boolean){
     leg.bar('steel',a,b,.048,.032)
     leg.journal(b,axis,.043,.053)
     leg.journal(c,axis,.057,.054)
-    leg.journal(d,axis,.034,.039)
+    const shin=heavy?new Workshop(far):leg,shoe=heavy?new Workshop(far):leg
+    if(heavy){
+      shin.root.name='shin'
+      shoe.root.name='shoe'
+      leg.root.userData.knee=c
+      leg.root.userData.ankle=d
+      leg.root.add(shin.root,shoe.root)
+    }
+    shoe.journal(d,axis,.034,.039)
     const upper=c.clone().sub(b).normalize(),length=b.distanceTo(c)
     const lower=d.clone().sub(c).normalize(),run=c.distanceTo(d)
     leg.shell('steel',[[0,0,0,.032,.035],[length,0,0,.044,.044]],b,upper,axis)
@@ -104,7 +112,7 @@ export function spiderCarriage(id:string,far:boolean){
         leg.bar('steel',between(p,q,.61),between(p,q,.66),.018)
       }
       if(heavy){
-        leg.shell('armor',[[.03,.017,.048*side,.021,.026],[run*.32,.034,.065*side,.032,.027],[run*.68,.012,.052*side,.015,.015]],c,lower,axis)
+        shin.shell('armor',[[.03,.017,.048*side,.021,.026],[run*.32,.034,.065*side,.032,.027],[run*.68,.012,.052*side,.015,.015]],c,lower,axis)
       }
     }
     // Forked knee guards flare out above the trunnions.
@@ -112,60 +120,60 @@ export function spiderCarriage(id:string,far:boolean){
       leg.shell('armor',[[-.134,.026,.042*side,.012,.011],[-.025,.048,.071*side,.047,.018],[.032,.036,.072*side,.037,.016],[.074,-.016,.052*side,.009,.009]],c,radial,axis)
       leg.bar('trim',offset(c,axis,.076*side),offset(c,axis,.09*side),.014)
     }
-    leg.bar('recess',c,d,.037,.018)
+    shin.bar('recess',c,d,.037,.018)
     for(const flank of [-1,1]){
       // Twin telescoping rods run inboard of the greave.
       const rodA=offset(between(c,d,.044),axis,.029*flank)
       const rodB=offset(d,axis,.029*flank)
-      leg.bar('trim',rodA,rodB,.011)
-      leg.bar('steel',rodA,between(rodA,rodB,.663),.019)
-      leg.bar('recess',between(rodA,rodB,.633),between(rodA,rodB,.689),.021)
+      shin.bar('trim',rodA,rodB,.011)
+      shin.bar('steel',rodA,between(rodA,rodB,.663),.019)
+      shin.bar('recess',between(rodA,rodB,.633),between(rodA,rodB,.689),.021)
       if(!far){
         const p=offset(b,axis,.038*flank),q=offset(c,axis,.038*flank)
-        leg.bar('trim',p,q,.009)
-        leg.bar('steel',p,between(p,q,.57),.015)
-        leg.bar('brass',between(p,q,.541),between(p,q,.59),.016)
+        shin.bar('trim',p,q,.009)
+        shin.bar('steel',p,between(p,q,.57),.015)
+        shin.bar('brass',between(p,q,.541),between(p,q,.59),.016)
       }
     }
-    leg.shell('armor',[[.009,.041,0,.017,.041],[run*.21,.042,0,.028,.058],[run*.52,.041,0,.026,.049],[run*.716,.034,0,.012,.029]],c,lower,axis)
+    shin.shell('armor',[[.009,.041,0,.017,.041],[run*.21,.042,0,.028,.058],[run*.52,.041,0,.026,.049],[run*.716,.034,0,.012,.029]],c,lower,axis)
     if(!far){
-      leg.shell('steel',[[run*.22,.071,0,.005,.032],[run*.54,.066,0,.005,.031]],c,lower,axis)
+      shin.shell('steel',[[run*.22,.071,0,.005,.032],[run*.54,.066,0,.005,.031]],c,lower,axis)
       if(heavy){
         // Expose the cooler behind the long shin face. The slats follow
         // the angle of the recess as it narrows towards the foot.
-        leg.shell('recess',[[run*.24,.076,0,.004,.026],[run*.51,.072,0,.004,.026]],c,lower,axis)
+        shin.shell('recess',[[run*.24,.076,0,.004,.026],[run*.51,.072,0,.004,.026]],c,lower,axis)
         for(let j=0;j<9;j++){
           const x=run*(.247+j*.03),y=.08-j*.00044
-          leg.shell('steel',[[x,y,0,.003,.024],[x+.008,y+.006,0,.003,.024]],c,lower,axis)
+          shin.shell('steel',[[x,y,0,.003,.024],[x+.008,y+.006,0,.003,.024]],c,lower,axis)
         }
-        leg.shell('team',[[run*.156,.068,0,.004,.047],[run*.198,.071,0,.004,.052]],c,lower,axis)
+        shin.shell('team',[[run*.156,.068,0,.004,.047],[run*.198,.071,0,.004,.052]],c,lower,axis)
         const normal=axis.clone().cross(lower)
         for(const side of [-1,1]){
           const p=offset(offset(c,axis,.047*side),normal,.018)
           const shaft=(k:number)=>offset(p,lower,k*run)
-          leg.bar('steel',shaft(.53),shaft(.724),.016,.014)
-          leg.bar('trim',shaft(.724),shaft(.926),.008)
-          leg.bar('recess',shaft(.703),shaft(.748),.017)
-          leg.bar('steel',shaft(.924),offset(d,axis,.033*side),.012)
+          shin.bar('steel',shaft(.53),shaft(.724),.016,.014)
+          shin.bar('trim',shaft(.724),shaft(.926),.008)
+          shin.bar('recess',shaft(.703),shaft(.748),.017)
+          shin.bar('steel',shaft(.924),offset(d,axis,.033*side),.012)
           for(const k of [.201,.551]){
             const start=offset(offset(c,axis,.034*side),lower,k*run)
-            leg.bar('steel',offset(start,normal,.052),offset(start,normal,.074),.008)
+            shin.bar('steel',offset(start,normal,.052),offset(start,normal,.074),.008)
           }
         }
-      }else leg.shell('armor',[[run*.24,.076,0,.004,.026],[run*.51,.072,0,.004,.026]],c,lower,axis)
+      }else shin.shell('armor',[[run*.24,.076,0,.004,.026],[run*.51,.072,0,.004,.026]],c,lower,axis)
       const rear=offset(c,radial,-.041),toe=offset(d,radial,-.023)
-      leg.bar('steel',rear,between(rear,toe,.59),.012)
-      leg.bar('trim',between(rear,toe,.59),toe,.007)
+      shin.bar('steel',rear,between(rear,toe,.59),.012)
+      shin.bar('trim',between(rear,toe,.59),toe,.007)
     }
     const heel=vec(d.x,foot,d.z)
-    leg.shell('steel',[[-.049,.014,0,.014,.042],[.019,.025,0,.025,.059],[.069,.016,0,.016,.048]],heel,radial,axis)
-    leg.shell('armor',[[-.024,.042,0,.014,.032],[0,d.y-foot-.01,0,.028,.029],[.058,.032,0,.017,.024],[.095,.016,0,.016,.017]],heel,radial,axis)
+    shoe.shell('steel',[[-.049,.014,0,.014,.042],[.019,.025,0,.025,.059],[.069,.016,0,.016,.048]],heel,radial,axis)
+    shoe.shell('armor',[[-.024,.042,0,.014,.032],[0,d.y-foot-.01,0,.028,.029],[.058,.032,0,.017,.024],[.095,.016,0,.016,.017]],heel,radial,axis)
     for(const s of [-1,1]){
-      leg.shell('rubber',[[-.061,.008,.032*s,.008,.019],[-.032,.014,.052*s,.014,.023],[.052,.013,.062*s,.013,.022],[.089,.007,.055*s,.007,.015]],heel,radial,axis)
-      leg.bar('steel',offset(d,axis,.023*s),offset(offset(heel,up,.024),axis,.058*s),.021,.017)
+      shoe.shell('rubber',[[-.061,.008,.032*s,.008,.019],[-.032,.014,.052*s,.014,.023],[.052,.013,.062*s,.013,.022],[.089,.007,.055*s,.007,.015]],heel,radial,axis)
+      shoe.bar('steel',offset(d,axis,.023*s),offset(offset(heel,up,.024),axis,.058*s),.021,.017)
     }
     if(!far)for(const z of [-.053,.053]){
-      leg.shell('armor',[[.009,.028,z,.018,.015],[.049,.023,z,.023,.018],[.083,.013,z,.013,.012]],heel,radial,axis)
+      shoe.shell('armor',[[.009,.028,z,.018,.015],[.049,.023,z,.023,.018],[.083,.013,z,.013,.012]],heel,radial,axis)
     }
   }
   return base.root

@@ -1,3 +1,4 @@
+import { contactPhase, spiderStride } from './giantGait.ts'
 import { inductionShield } from './induction.ts'
 import { liftFans } from './impeller.ts'
 import { lightWalker, walkingDrive } from './lightWalker.ts'
@@ -113,12 +114,27 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
     tris+=mesh.geometry.index!.count/3;
   }
   const moving:T.Group[]=[];
+  const strides:ReturnType<typeof spiderStride>[]=[]
   for(const obj of [...gear.children]){
     if(!(obj instanceof T.Group)||!['limb','rotor'].includes(obj.name))continue;
     gear.remove(obj);
     const pivot=new T.Group();
     pivot.position.copy(obj.position);pivot.rotation.copy(obj.rotation);pivot.name=obj.name;
     obj.position.setScalar(0);obj.rotation.set(0,0,0);
+    if(obj.userData.ankle){
+      const extract=(key:string)=>{
+        const part=obj.getObjectByName(key) as T.Group
+        obj.remove(part)
+        const joint=new T.Group()
+        joint.name=key
+        base.add(joint)
+        bake(key+moving.length,part,joint)
+        return joint
+      }
+      const step=spiderStride(pivot,extract('shin'),extract('shoe'),obj.userData.knee,obj.userData.ankle)
+      step(0,0,0)
+      strides.push(step)
+    }
     bake('joint'+moving.length,obj,pivot);base.add(pivot);moving.push(pivot);
   }
   bake('gear',gear,base);
@@ -405,18 +421,23 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
     }
     t.tris=tris-start;
   }
-  // The Warlord's toes extend well beyond the hip centre. Cache just the
-  // sole outline so the planted heel or toe follows the ground as it rolls.
-  const soles=ch.id==='warlord'&&drive==='legs'?moving.map(joint=>{
+  // Match the distance clock from units-adapter.phaseFor. Shorter spider
+  // cycles keep the outstretched end legs within reach while strafing.
+  const giant=drive==='legs'&&['titan','lance','monolith'].includes(ch.id)
+  const pace=(ch.id==='broodmother'?1.8:1.3)
+  const cycle=3.2*(giant?.2+.2*S:(.14+.17*S)/pace)/foundryScale(S)
+  // A rolling toe can land before the flat sole. Include raised lugs
+  // on the giants, and skip all upper-leg vertices in the frame loop.
+  const soles=(giant||ch.id==='warlord'&&drive==='legs')?moving.map(joint=>{
     const mesh=joint.children[0] as T.Mesh
     const pos=mesh.geometry.attributes.position
     mesh.geometry.computeBoundingBox()
     const floor=mesh.geometry.boundingBox!.min.y
     const points=new Map<string,T.Vector3>()
     for(let i=0;i<pos.count;i++){
-      if(pos.getY(i)>floor+.00001)continue
+      if(pos.getY(i)>floor+(giant?.076:.00001))continue
       const v=new T.Vector3().fromBufferAttribute(pos,i)
-      points.set(v.x+','+v.z,v)
+      points.set(v.x+','+v.z+','+v.y,v)
     }
     return [...points.values()]
   }):undefined
@@ -428,10 +449,23 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
       gait?.pose(time,speed,dir)
       moving.forEach((joint,i)=>{
         if(joint.name==='rotor'){joint.rotation.y=time*(i%2?-30:30);return;}
-        const stride=time*6.28+Math.PI*(i+(joint.position.z>0&&moving.length%4===0?1:0));
-        const swing=Math.sin(stride)*speed;
-        joint.rotation.z=(soles?.21:.29)*swing*Math.cos(dir);
-        joint.rotation.x=(soles?-.114:-.19)*swing*Math.sin(dir);
+        const offset=i+(joint.position.z>0&&moving.length%4===0?1:0)
+        let lift:number
+        if(strides.length||giant){
+          const phase=time*(giant?1:pace)+.5*offset
+          const distance=contactPhase(phase)*speed*cycle
+          const x=distance*Math.cos(dir)/L,z=distance*Math.sin(dir)/base.scale.z
+          lift=.059*speed*Math.max(0,-Math.sin(phase*Math.PI*2))**2
+          if(strides.length){strides[i](x,lift,z);return}
+          joint.rotation.z=Math.atan2(x,clearance/suspension)
+          joint.rotation.x=-Math.atan2(z,clearance/suspension)
+        }else{
+          const stride=time*6.28+Math.PI*offset
+          const swing=Math.sin(stride)*speed
+          joint.rotation.z=(soles?.21:.29)*swing*Math.cos(dir)
+          joint.rotation.x=(soles?-.114:-.19)*swing*Math.sin(dir)
+          lift=.045*speed*Math.max(0,Math.cos(stride))
+        }
         let y=restHeights[i]
         if(soles && speed>0){
           joint.updateMatrix()
@@ -440,7 +474,7 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
           for(const v of soles[i])bottom=Math.min(bottom,m[1]*v.x+m[5]*v.y+m[9]*v.z)
           y=-clearance/suspension-bottom
         }
-        joint.position.y=y+.045*speed*Math.max(0,Math.cos(stride));
+        joint.position.y=y+lift;
       });
     }};
 }

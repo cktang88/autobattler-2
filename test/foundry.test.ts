@@ -484,3 +484,30 @@ test('forward fire clears the cab and adjacent batteries at both detail levels',
     }
   }
 });
+
+test('giants plant feet through diagonal strides and recover continuously',()=>{
+  for(const id of ['arachne','broodmother','lance','monolith','titan'])for(const far of [false,true]){
+    const spider=id==='arachne'||id==='broodmother'
+    const u=build(id,spider?designs[id]:'titanlegs:'+designs[id].split(':')[1],far)
+    const feet=u.root.getObjectsByProperty('name',spider?'shoe':'limb')
+    const pace=spider?(id==='broodmother'?1.8:1.3):1
+    assert.equal(feet.length,spider?id==='broodmother'?6:4:2)
+    for(const dir of [0,.84,Math.PI/2]){
+      let prev:T.Vector3[]=[]
+      for(let i=0;i<=32;i++){
+        u.animate(i/(32*pace),.016,1,dir)
+        u.root.updateMatrixWorld(true)
+        const heights=feet.map(f=>new T.Box3().setFromObject(f,true).min.y)
+        assert.ok(Math.abs(Math.min(...heights))<.0001,id+' '+heights.join(','))
+        const points=feet.map(f=>f.getWorldPosition(new T.Vector3()))
+        if(i)points.forEach((p,j)=>assert.ok(p.distanceTo(prev[j])<.32,id+' step '+i))
+        if(spider&&i>0&&i<=16){
+          const cycle=3.2*(.14+.17*u.S)/pace/foundryScale(u.S)
+          const delta=points[0].clone().sub(prev[0])
+          assert.ok(delta.distanceTo(new T.Vector3(-Math.cos(dir),0,-Math.sin(dir)).multiplyScalar(cycle/32))<.0001,id+' planted pad slipped')
+        }
+        prev=points
+      }
+    }
+  }
+})
