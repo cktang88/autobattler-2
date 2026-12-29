@@ -2,7 +2,7 @@ import { outboardStations, support, raisedRace } from './sponsons.ts';
 import { contactPhase, spiderStride } from './giantGait.ts'
 import { inductionShield } from './induction.ts'
 import { liftFans } from './impeller.ts'
-import { lightWalker, walkingDrive } from './lightWalker.ts'
+import { lightWalker, walkingDrive, raiderCradle } from './lightWalker.ts'
 import { peregrine } from './peregrine.ts'
 import { spiderCarriage, spiderChassis, arachneRing } from './weaver.ts'
 import { heavyMantle } from './heavywalker.ts'
@@ -210,7 +210,7 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
     const aircraftPod=store&&type==='rocket'
     const breadth=scale*(aircraftPod?(mod.id==='aamissile'?1.09:.867):wingPod?.756:lowScope?.645:siegePair?.42:shoulderCannon?.396:tool?.68:shoulders&&ch.id==='warlord'?.56:shoulders?.69:paired?.551:rack?.824:giant?.831:.725);
     const splitBattery=!main&&paired&&ch.id==='citadel';
-    const spacing=light&&paired&&ch.id==='raider'?W*.342:strider?W*.352:siegePair?W*.151:shoulderCannon?W*.212:shoulders?scale*(ch.id==='warlord'?.41:.408):splitBattery?scale*.448:breadth*(rack?.292:.267);
+    const spacing=strider?W*.352:siegePair?W*.151:shoulderCannon?W*.212:shoulders?scale*(ch.id==='warlord'?.41:.408):splitBattery?scale*.448:breadth*(rack?.292:.267);
     const axis=shoulderCannon?.221:ch.id==='carriage'?.39:ch.id==='centipede'&&mod.id==='mortar'?.401:profile==='torso'?.259:profile==='recon'?.254:rack?.314:artillery?.335:giant?.312:.276;
     const mouth=paired||strider?spacing/scale:0;
     const gap=mouth+(breadth/scale)*(rack?.249:.201);
@@ -279,6 +279,20 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
         bake('bearing'+index,mount,yaw,scale,scale,scale);
         pitch.position.set((ch.id==='citadel'?.177:.082)*scale,(outrigger.down?-.198:.198)*scale,0);
       }
+    }else if(light && ch.id==='raider'){
+      if(sister){
+        // Distinct traverse on the second clevis, relative to the waist.
+        t.host=leader;
+        t.roofRing=true;
+        turrets[leader].yaw.add(yaw);
+        yaw.position.copy(turrets[leader].pitch.position);
+        yaw.position.z*=-1;
+      }else{
+        const {group,pin}=raiderCradle(L,W,H,paired,far);
+        yaw.add(body.getObjectByName('hull')!);
+        pitch.position.copy(pin);
+        bake('bearing'+index,group,yaw);
+      }
     }else if(corner){
       // Separate corner towers have no common turntable. Preserve each gun's
       // own pitch and recoil when the opposite station traverses.
@@ -305,7 +319,7 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
         turrets[t.host].yaw.add(yaw);
       }else{
         if(main){
-          const bed=ship?bowRing:ch.id==='titan'?[.221,.308]:ch.id==='arachne'?arachneRing:ch.id==='monolith'?monolithRing:ch.id==='lance'?lanceRing:strider?[-.057,.264]:lowScope?[0,.213]:light&&paired&&ch.id==='raider'?[0,.127]:light&&tool?[0,.126]:ch.id==='carriage'?[0,.178]:ch.id==='broodmother'?[0,.37]:ch.id==='crab'?[.5,.14]:turretBeds[ch.id];
+          const bed=ship?bowRing:ch.id==='titan'?[.221,.308]:ch.id==='arachne'?arachneRing:ch.id==='monolith'?monolithRing:ch.id==='lance'?lanceRing:strider?[-.057,.264]:lowScope?[0,.213]:light&&tool?[0,.126]:ch.id==='carriage'?[0,.178]:ch.id==='broodmother'?[0,.37]:ch.id==='crab'?[.5,.14]:turretBeds[ch.id];
           const deckX=ch.id==='carrier'?-.29:ch.id==='warlord'?0:undefined;
           yaw.position.y=(bed?.[1]??(tool&&ch.id==='mantis'?-.119:.257))*H-(profile==='torso'?.103:tool?.058:.09)*scale;
           yaw.position.x=(bed?.[0]??deckX??(artillery?-.062:long?-.035:rack?-.061:0))*L;

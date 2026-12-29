@@ -10,7 +10,7 @@ type Pair = [root:Point, seat:Point, inverted?:boolean];
 const cheeks:Record<string,Pair> = {
   goliath:    [[.297,.154,.362],[.613,.084,.388],true],
   leviathan:  [[.36,.186,.423],[.48,.207,.404]],
-  broodmother:[[.399,.216,.18],[.491,.141,.206],true],
+  broodmother:[[.399,.216,.18],[.557,.08,.206],true],
   titan:      [[.319,.109,.141],[.497,.012,.149],true],
   citadel:    [[.483,.088,.485],[.559,.192,.538]],
   lance:      [[.336,.094,.251],[.438,.159,.246]],

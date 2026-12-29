@@ -401,3 +401,34 @@ export function walkingDrive(id:string,gear:T.Group,base:T.Group,bake:Bake,far:b
   pose(0,0,0)
   return {height:reach+.1,pose}
 }
+
+// Raider rifles hang below the forward lip of each pauldron. A single
+// rifle uses the same port clevis as a pair, leaving the visor unobstructed.
+// Parts are in physical units so the clevis follows a change of hull aspect.
+export function raiderCradle(length:number,width:number,height:number,paired:boolean,far:boolean){
+  const group=new T.Group()
+  const pin=new T.Vector3(.158*length,.113*height,-.357*width)
+  const up=new T.Vector3(0,1,0)
+  for(const side of paired?[-1,1]:[-1]){
+    const p=(x:number,y:number,z:number)=>new T.Vector3(pin.x+x*width,pin.y+y*width,side*(-pin.z+z*width))
+    function tie(name:string,a:T.Vector3,b:T.Vector3,start:number,end=start,count=16){
+      const part=new T.Mesh(new T.CylinderGeometry(end*width,start*width,a.distanceTo(b),far?8:count))
+      part.name=name
+      part.position.lerpVectors(a,b,.5)
+      part.quaternion.setFromUnitVectors(up,b.clone().sub(a).normalize())
+      group.add(part)
+    }
+    for(const flank of [-1,1]){
+      const z=flank*.069
+      tie('armor',p(-.121,.095,z*.78),p(0,0,z),.047,.033,8)
+      tie('steel',p(-.083,.108,z),p(-.016,.033,z),.018)
+      tie('recess',p(0,0,z),p(0,0,z*1.31),.039)
+      tie('steel',p(0,0,z*1.29),p(0,0,z*1.38),.031)
+      if(!far){
+        tie('trim',p(0,0,z*1.38),p(0,0,z*1.42),.015,.015,6)
+        tie('steel',p(-.118,.046,z),p(-.013,.003,z),.01)
+      }
+    }
+  }
+  return {group,pin}
+}
