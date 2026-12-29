@@ -1,3 +1,7 @@
+import { spiderCarriage, spiderChassis } from './weaver.ts'
+import { heavyMantle } from './heavywalker.ts'
+import { strikerGear } from './striker.ts'
+import { trainHardware } from './trainHardware.ts';
 import { citadelSeats, monarchSeats } from './redoubt.ts';
 import { turretBeds } from './armor.ts';
 import { artilleryWalker } from './jack.ts';
@@ -18,10 +22,10 @@ import { cast } from './metal.ts';
 // The gun group determines the cross-section and machinery inside that envelope.
 const frames:Record<string,[string,number,number]>={
   scout:['scout',.85,.416], drone:['aircraft',.83,.51], raider:['walker',.92,0.38],
-  warden:['assault',.96,0.56], striker:['siege',.87,.58], longarm:['siege',.91,0.64],
+  warden:['assault',.96,0.56], striker:['siege',.87,.502], longarm:['siege',.91,0.64],
   aegis:['assault',1.05,.553], gunship:['aircraft',.98,.64], bastion:['heavy',.9,0.556],
   colossus:['heavy',1.06,0.45], mantis:['walker',.86,.72], strider:['walker',1.07,0.68],
-  arachnid:['hover',.79,.49], crab:['assault',1.09,0.4], saucer:['hover',.69,.447],
+  arachnid:['hover',.79,.39], crab:['assault',1.09,0.4], saucer:['hover',.69,.447],
   deltawing:['aircraft',.68,.48], warlord:['walker',1.15,.85], scorpion:['siege',.8,.85],
   centipede:['carrier',.91,.78], carriage:['scout',.78,.46], hunter:['walker',.95,.491],
   riot:['assault',.94,0.515], interceptor:['aircraft',.74,.52], siegeplat:['siege',1.07,0.66],
@@ -29,7 +33,7 @@ const frames:Record<string,[string,number,number]>={
   stratobomber:['bomber',.76,.6], strategic:['bomber',.86,.54], superfortress:['bomber',.93,.57],
   heavyheli:['bomber',1.02,.66], goliath:['heavy',1,0.495], leviathan:['fortress',1.02,0.556],
   carrier:['carrier',.9,.254], broodmother:['carrier',.97,.327], dreadnought:['fortress',.82,.467],
-  titan:['walker',1.18,.494], citadel:['fortress',1.12,0.32], arachne:['hover',.9,.584],
+  titan:['walker',1.18,.494], citadel:['fortress',1.12,0.32], arachne:['hover',.9,.434],
   lance:['siege',.76,.54], monolith:['fortress',1.16,.411]
 };
 
@@ -37,7 +41,7 @@ const frames:Record<string,[string,number,number]>={
 const gunLengths:Record<string, number>={
   scout:.81, carriage:.82, saucer:.77, carrier:.42, broodmother:.49, dreadnought:.585, lance:.845, monolith:.62,
   warden:.98, longarm:1.04, bastion:.757, colossus:.63, riot:.795, juggernaut:1.07, goliath:.781, leviathan:.58, citadel:.395,
-  striker:.67, raider:.68, warlord:.875, arachnid:.83, crab:.82};
+  striker:.694, raider:.68, warlord:.875, arachnid:.75, crab:.82};
 
 function shot(m:ModuleDef):Turret['shot'] {
   switch(m.projectile){
@@ -81,7 +85,9 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
   const root=new T.Group(), body=new T.Group(), base=new T.Group();
   const H=Math.min(L,W)*rise;
   const suspension=drive==='legs'?Math.min(W,L):Math.min(L,W*1.2);
-  const gear=plane?aviationGear(ch.id,far,W/L):runningGear(drive,seed,far,ch.id,L/suspension);
+  const arachnid=ch.id==='arachne'||ch.id==='arachnid'
+  const gear=arachnid&&drive==='spider'?spiderCarriage(ch.id,far):
+    ch.id==='striker'&&drive==='spider'?strikerGear(far):plane?aviationGear(ch.id,far,W/L):runningGear(drive,seed,far,ch.id,L/suspension);
   base.scale.set(plane?W:L,suspension,W*(drive==='spider'?.76:1));
   const clearance=flying?0:-new T.Box3().setFromObject(gear,true).min.y*suspension;
   body.position.y=base.position.y=clearance;
@@ -111,27 +117,14 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
   const machinery=feed==='rocket'?'missile':feed==='orb'||feed==='beam'?'rail':system;
   const profile=primary?.projectile==='melee'?'manipulator':frame==='scout'?'recon':drive==='legs'?'torso':machinery;
   const services=mods.filter(m=>m.kind!=='weapon').map(m=>m.id).join(' ');
-  bake('hull',buildHull(frame,seed,far,machinery,ch.id,services,arms.length,drive),body,L,H,W);
-
+  const hull=arachnid?spiderChassis(ch.id,far):buildHull(frame,seed,far,machinery,ch.id,services,arms.length,drive)
   if(ch.id==='centipede'){
-    // Unarmed cars carry enclosed ammunition lifts, never dummy weapons.
-    for(const [slot,x] of offsets.entries()){
-      const id=design.mounts[slot]
-      if(id&&MODULE_BY_ID.get(id)?.kind==='weapon')continue
-      const lift=new T.Group()
-      for(const sign of [-1,1]){
-        for(const [tag,r,length,y] of [['steel',.078,.41,.21],['armor',.089,.28,.17],['trim',.08,.017,.374]] as const){
-          const canister=new T.Mesh(new T.CylinderGeometry(r,r,length,far?8:16))
-          canister.name=tag;canister.rotation.z=-.61
-          canister.position.set(.56*y,y+.224,sign*.106)
-          lift.add(canister)
-        }
-      }
-      const deck=new T.Group()
-      deck.position.x=x.x;body.add(deck)
-      bake('magazine'+slot,lift,deck,W,H,W)
-    }
+    const armed=design.mounts.map(id=>!!id&&MODULE_BY_ID.get(id)?.kind==='weapon')
+    trainHardware(hull,L,H,W,armed,far)
   }
+  heavyMantle(hull,ch.id,far)
+  bake('hull',hull,body,L,H,W)
+
   const turrets:Turret[]=Array(mods.length);
   let number=0,leader=-1;
   for(const index of order){

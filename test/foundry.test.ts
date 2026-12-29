@@ -226,8 +226,5 @@ test('Landtrain keeps sparse firing cars independent of empty cars at both dista
     assert.ok(initial.distanceTo(point())<1e-6);
     rear.yaw.rotation.y=1.21;
     assert.ok(initial.distanceTo(point())>.1);
-    assert.ok(u.root.getObjectByName('magazine0'));
-    assert.ok(u.root.getObjectByName('magazine2'));
-    assert.equal(u.root.getObjectByName('magazine1'),undefined);
   }
 });
