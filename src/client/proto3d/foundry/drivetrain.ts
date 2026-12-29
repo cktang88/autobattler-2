@@ -240,7 +240,14 @@ export function runningGear(drive: string, seed: number, far: boolean, variant =
     }
     if (drive==='jet'||drive==='hover') {
       const jet=drive==='jet'
-      if(!jet&&['carrier','dreadnought','saucer'].includes(variant))continue
+      if(!jet&&variant==='saucer'){
+        // Ventral thrusters support the forward vanes and define hover clearance.
+        part(root,cyl,'steel',.042,-.079,s*.095,.078,.09,.078)
+        part(root,cyl,'recess',.042,-.128,s*.095,.065,.014,.065)
+        part(root,cyl,'heat',.042,-.139,s*.095,.047,.009,.047)
+        continue
+      }
+      if(!jet&&['carrier','dreadnought'].includes(variant))continue
       for(const x of jet?[-.27]:[-.251,.251]) {
         const engine=new T.Group()
         const z=s*(jet?.307:variant==="saucer"?.246:.353)
@@ -452,31 +459,14 @@ export function runningGear(drive: string, seed: number, far: boolean, variant =
         part(root,cyl,'steel',-.197,-.068,s*.224,.058,.068,.058)
         part(root,cyl,'heat',-.197,-.102,s*.224,.039,.007,.039)
       }
-      // A rear deck counterbalances the weapons without projecting into their sweep.
-      if(raider) {
-        // Canted lift units with a separate intake and nozzle.
-        const a=[-.211,.106,s*.237],b=[-.362,.174,s*.279]
-        link(root,a,b,.082,.082,'steel',true)
-        link(root,b,[-.428,.19,s*.312],.071,.071,'armor',true)
-        link(root,[-.417,.187,s*.306],[-.448,.196,s*.321],.058,.058,'recess',true)
-        link(root,[-.439,.193,s*.317],[-.452,.197,s*.323],.032,.032,'heat',true)
-        link(root,[-.326,.158,s*.27],[-.354,.17,s*.278],.088,.088,'team',true)
-      }else if(hunter){
-        if(s===-1) {
-          gaiter(root,[-.127,.146,s*.19],[-.398,.173,s*.319],.106,.131,'steel')
-          part(root,cyl,'recess',-.343,.223,s*.291,.073,.087,.073)
-          part(root,cyl,'team',-.343,.268,s*.291,.059,.017,.059)
-          part(root,cyl,'steel',-.343,.284,s*.291,.041,.018,.041)
-          if(!far)for(const dx of [-.031,.031])
-            part(root,cyl,'trim',-.342+dx,.333,s*.297,.006,.119,.006)
-        }
-      }else if(guard){
+      // The Raider intakes and Hunter rangefinder are part of the deck.
+      if(guard){
         gaiter(root,[-.129,.102,s*.149],[-.37,.18,s*.157],.142,.163,'armor')
         for(let i=0;i<3;i++){
           const x=-.307+i*.036
           part(root,cube,'steel',x,.225-i*.007,s*.154,.018,.046,.119).rotation.z=-.28
         }
-      }else if(heavy) {
+      }else if(heavy&&variant!=='warlord'&&variant!=='titan') {
         if(titan) {
           gaiter(root,[-.218,.124,s*.19],[-.381,.194,s*.177],.144,.188,'armor')
           for(const sign of [-1,1]){
