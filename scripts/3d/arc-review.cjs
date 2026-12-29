@@ -52,7 +52,12 @@ async function run() {
       console.log(id,study.bearingDegrees+'°',study.targetRange.toFixed(2),
         study.rejected.length ? 'retried '+study.rejected.length : '',
         ...fired.map(f => [f.weapon,f.blocked && 'veto',f.obstruction].filter(Boolean).join('/')));
-      if (!study.weapon || fired.some(e => e.obstruction && !e.blocked)) process.exitCode=1;
+      const held=new Set(frames.flatMap(f=>f.withheld));
+      if (held.size) console.log(id,'withheld',...held);
+      // A veto may prevent a bad render but still means sim and rig
+      // disagree. Do not let a successful retry conceal that failure.
+      if (!study.weapon || !fired.length || study.rejected.length || held.size ||
+          fired.some(e=>e.obstruction || e.blocked)) process.exitCode=1;
     }
   } finally { await browser.close(); }
 }

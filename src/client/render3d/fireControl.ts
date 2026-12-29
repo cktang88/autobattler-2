@@ -36,3 +36,10 @@ export function layGun(t:Pick<Turret,'yaw'|'pitch'|'muzzles'|'fixed'|'coupled'|'
   if(length<1e-5) return;
   t.pitch.rotation.z=T.MathUtils.clamp(Math.atan2(up,forward)-asin(offset.y/length),-1.49,1.49);
 }
+
+/** Slope at release of the rocket loft in battle.ts. Use the mean height
+ * across the whole ripple so the launcher doesn't rock between tubes. */
+export function rocketPitch(distance:number) {
+  const range=Math.max(1,distance);
+  return Math.atan(4*(.15+.045*range)/range);
+}

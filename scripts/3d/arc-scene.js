@@ -40,11 +40,13 @@ function review({id, seed, rear, poseOnly}, after) {
   // a compact aircraft or a full-height walker.
   const zoom = ({ interceptor:70, strikejet:38, centipede:14, scout:68, warlord:14, drone:77, raider:60 })[id] ?? Math.min(60, 84 / size);
   const angle = ({arachne:.12, monolith:.43, lance:.44, raider:-.03, centipede:-.03, carrier:.53, strider:.24})[id] ?? -.46;
-  for (let tick = 1; tick <= center+3 && !b.done; tick++) {
+  const burst = MODULE_BY_ID.get(study.weapon)?.burst ?? 1;
+  const follow = Math.max(3,(burst-1)*(burst>=8 ? 1 : 2)+1);
+  for (let tick = 1; tick <= center+follow && !b.done; tick++) {
     const offset = tick-center;
     b.step();
     if (offset < -18) continue;
-    const save = [-1,0,1,3].includes(offset) || shot(b).length > 0;
+    const save = [-1,0,1,3].includes(offset) || shot(b).length > 0 || (burst>1 && offset>=0);
     view.render = save && !poseOnly ? render : () => view.layer.flush();
     const rig = view.bu.get(0)?.rig;
     if (rig) lift = rig.root.position.y + rig.midY;
@@ -71,7 +73,8 @@ function review({id, seed, rear, poseOnly}, after) {
       result.obstruction = obstruction(solids,finalRig,finalRig.tpl.mountTurret[e.mount],gun,tube,point,!!line?.arc);
       return result;
     });
-    frames.push({tick, offset, fired, triangles:view.stats.triangles,
+    const withheld = b.projectiles.filter(p=>p.src===0 && view.withheld?.has(p.id)).map(p=>p.id);
+    frames.push({tick, offset, fired, withheld, triangles:view.stats.triangles,
       image:poseOnly ? undefined : canvas.toDataURL('image/jpeg',.95)});
   }
   return {study,frames};

@@ -7,7 +7,7 @@ import { CHASSIS, MODULE_BY_ID } from '../../src/shared/parts.ts';
 import { frameDrive, frameGuns, frameErrors } from '../../src/shared/frames.ts';
 import { flyHeight } from '../../src/client/render/tilt.ts';
 import { solidsFor, obstruction } from '../../src/client/render3d/bore-clearance.ts';
-import { layGun } from '../../src/client/render3d/fireControl.ts';
+import { layGun, rocketPitch } from '../../src/client/render3d/fireControl.ts';
 import type { Design } from '../../src/shared/types.ts';
 
 const all:Design[]=[];
@@ -64,13 +64,13 @@ for(const d of all) {
         at.set(r*Math.cos(yaw),height,r*Math.sin(yaw));
         for(const {t,m} of order){
           if(m.projectile==='melee'||t.fixed)continue;
-          const arc=m.projectile==='arc'&&!rig.flying;
-          if(arc)t.pitch.rotation.z=Math.atan(4*(1/r+(m.visual==='mortar'?.38:.2)));
+          const arc=(m.projectile==='arc'||m.projectile==='rocket')&&!rig.flying;
+          if(arc)t.pitch.rotation.z=m.projectile==='rocket'?rocketPitch(r):Math.atan(4*(1/r+(m.visual==='mortar'?.38:.2)));
           layGun(t,t.yaw.parent!.matrixWorld,at,0,arc);
           t.yaw.updateMatrixWorld(true);
         }
         for (const {t,i,m} of order){
-          const arc=m.projectile==='arc'&&!rig.flying;
+          const arc=(m.projectile==='arc'||m.projectile==='rocket')&&!rig.flying;
           if (d.chassis==='centipede' && order.length===2 && m.projectile==='rocket' &&
               crossesCar(t.yaw,rig.turrets[1-i].yaw,rig.W*rig.root.scale.x*.43)) continue;
           const hit=m.projectile==='melee'?null:obstruction(parts,undefined,i,t,0,at,arc);

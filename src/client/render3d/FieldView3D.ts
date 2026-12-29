@@ -1,3 +1,4 @@
+import { rocketPitch } from './fireControl.ts';
 import { Booster } from './booster.ts';
 import { ordnanceScale } from './ordnance.ts';
 import { BattleQueue } from './battleQueue.ts'
@@ -70,7 +71,7 @@ interface PSnap { x: number; y: number; z: number; angle: number; progress: numb
 /** per-unit presentation state */
 interface UView {
   rig: Rig;
-  fireLines?: ({point:THREE.Vector3; until:number; tube:number; arc:boolean; target?:number; dx?:number; dz?:number}|undefined)[];
+  fireLines?: ({point:THREE.Vector3; until:number; lastTubeTick?:number; tube:number; arc:boolean; target?:number; dx?:number; dz?:number}|undefined)[];
   lx: number; ly: number; seen: boolean;
   /** heading drawn last frame (gear animation: walkers step round while turning on the spot) */
   la?: number;
@@ -1370,7 +1371,10 @@ export class FieldView3D implements BattleView {
           def.projectile !== 'melee' && !def.resupply) {
         const id = m.target >= 0 ? m.target : this.battle?.preaimTarget(u.id, i) ?? -1;
         const target = id >= 0 ? byId.get(id) : undefined;
-        if (def.projectile === 'arc' && !u.flying) {
+        if (def.projectile==='rocket' && !u.flying) {
+          if (target?.alive) rig.elevate(i,rocketPitch(Math.hypot(target.x-x,target.y-y)),dt,9);
+          else rig.elevate(i,0,dt,5);
+        } else if (def.projectile === 'arc' && !u.flying) {
           if (target?.alive) {
             // The shell's world parabola is sampled from the actual
             // launch pitch. Reach that pitch before recoil begins.
@@ -1403,13 +1407,16 @@ export class FieldView3D implements BattleView {
       }
       if (drive) prepareWeapon(drive, m.cooldown, m.target >= 0 && u.stun <= 0 && u.disarm <= 0, !!m.reloading, dt);
       const line=v.fireLines?.[i];
-      if (line && line.until>=this.time) {
+      if (line && (line.lastTubeTick===undefined ? line.until>=this.time : this.curTick<=line.lastTubeTick)) {
         // Keep the active optic on the same interpolated contact as the
         // ribbon, even if the simulation begins acquiring its next target.
         const target=line.target===undefined ? undefined : byId.get(line.target);
         if (target?.alive) {
           const at=this.drawnAt(target);
           line.point.set(at.x+line.dx!,this.unitHeight(target.id,byId),at.y+line.dz!);
+        }
+        if (drive && line.arc && def?.projectile==='rocket') {
+          drive.pitch.rotation.z=rocketPitch(Math.hypot(line.point.x-x,line.point.z-y));
         }
         rig.lay(i,line.point,line.tube,line.arc);
       } else {
@@ -1777,7 +1784,7 @@ export class FieldView3D implements BattleView {
         // frame at a new bearing would teleport it through the armor.
         if (rig && (rig.blocked?.(p.mount!) ||
             (p.tx!==undefined && p.ty!==undefined &&
-             rig.clearShot?.(p.mount!,_v3b.set(p.tx,hEnd,p.ty),bi,p.kind==='arc'&&!rig.flying)===false))) {
+             rig.clearShot?.(p.mount!,_v3b.set(p.tx,hEnd,p.ty),bi,(p.kind==='arc'||p.kind==='rocket')&&!rig.flying)===false))) {
           (this.withheld??=new Set()).add(p.id);
           continue;
         }
@@ -2586,9 +2593,15 @@ export class FieldView3D implements BattleView {
         // and reproject it through the actual articulated barrel.
         if(e.aimX!==undefined && e.aimY!==undefined && st.def?.projectile!=='melee') {
           const h=e.target===undefined ? GUN_H : this.unitHeight(e.target,byId);
+          // The rack stays laid on the center of the pattern until the
+          // last tube has cleared, including ticks with no trigger event.
+          const rockets=st.def?.projectile==='rocket' && !v.rig.flying;
+          const count=rockets ? st.def?.burst??1 : 1;
+          const lastTubeTick=count>1 ? this.curTick+(count-1)*(count>=8?1:2) : undefined;
           (v.fireLines??=[])[e.mount]={
             point:new THREE.Vector3(e.aimX,h,e.aimY),
-            until:this.time+.049,tube:barrel,arc:st.def?.projectile==='arc' && !v.rig.flying,
+            until:this.time+.049, lastTubeTick, tube:barrel,
+            arc:rockets || (st.def?.projectile==='arc' && !v.rig.flying),
           };
         }
         // recoil: the barrel slams back and runs out (slowly on heavy guns), heavy guns rock the whole hull

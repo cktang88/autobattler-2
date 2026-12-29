@@ -129,3 +129,14 @@ test('a blocked launch never appears mid-flight when the gun turns clear', () =>
   assert.ok(fire(second));
   assert.ok(!view.withheld.size);
 });
+
+test('a land battery holds its elevated rack through the entire ripple on simulation time',()=>{
+  for (const airborne of [true,false]) {
+    const {view}=scene(airborne);
+    view.curTick=112;
+    view.handleEvent({t:'fire',unit:1,mount:0,moduleId:'mlrs',x:4,y:8,angle:0,aimX:15,aimY:8,target:2,shot:10},new Map());
+    const line=view.bu.get(1).fireLines[0];
+    assert.equal(line.arc,!airborne);
+    assert.equal(line.lastTubeTick,airborne?undefined:123);
+  }
+});
