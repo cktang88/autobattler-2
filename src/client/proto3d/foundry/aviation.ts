@@ -43,6 +43,19 @@ export function aviationGear(id:string,far:boolean,beam:number){
         mesh(root,cube,'steel',x+r*.51*Math.cos(a),y-.037,z+r*.51*Math.sin(a),r,.015,.023).rotation.y=-a
       }
     }
+    if(!far){
+      // Fluted transmission casings and the fixed pitch-change ring.
+      for(let i=0;i<12;i++){
+        const t=i*Math.PI/6
+        mesh(root,cube,'steel',x+w*.986*Math.cos(t),base+.013,z+w*.986*Math.sin(t),.008,.05,.014).rotation.y=-t
+      }
+      for(const h of [-.016,.016])mesh(root,cyl,'recess',x,y-.051+h,z,w*.76,.009,w*.76)
+      if(duct)for(let j=0;j<6;j++){
+        const a=Math.PI*j/3
+        const ring=new T.LatheGeometry([new T.Vector2(r+.009,.032),new T.Vector2(r+.022,.032),new T.Vector2(r+.029,.016),new T.Vector2(r+.025,-.012)].reverse(),6,a,.236)
+        mesh(root,ring,j%3?'steel':'team',x,y,z,1,1,1)
+      }
+    }
     const rotor=new T.Group()
     rotor.name='rotor'
     rotor.position.set(x,y,z)
@@ -55,13 +68,36 @@ export function aviationGear(id:string,far:boolean,beam:number){
       p.rotation.y=i*Math.PI*2/count+(id==='gunship'&&y>.4?Math.PI/count:0)
       rotor.add(p)
       mesh(p,cube,'trim',r*.148,0,0,r*.204,.016,w*.47)
-      const chord=duct?r*.191:r*.081
-      mesh(p,cube,'recess',r*.54,0,0,r*.694,.009,chord).rotation.x=.185
-      mesh(p,cube,'team',r*.914,0,chord*.11,r*.091,.01,chord*.94).rotation.y=-.23
+      // Twisted blades have a swept, thinning tip and a heavier root cuff.
+      const chord=duct?r*.25:r*(id==='drone'?.127:.086)
+      function blade(tag:Surface,stations:number[][]){
+        const coords:number[]=[],idx:number[]=[]
+        for(const [k,[t,sweep,scale]] of stations.entries()){
+          for(const [z,h] of [[-.51,0],[-.21,.109],[.31,.077],[.5,0],[.21,-.062],[-.28,-.052]]){
+            coords.push(t*r,chord*(h+z*(duct?.47:.245)*(1.2-t)),chord*(sweep+z*scale))
+          }
+          if(k)for(let j=0;j<6;j++){
+            const a=k*6+j,b=k*6+(j+1)%6
+            idx.push(a-6,b-6,a,b-6,b,a)
+          }
+        }
+        const end=coords.length/3-6
+        for(let j=1;j<5;j++)idx.push(0,j+1,j,end,end+j,end+j+1)
+        const geo=new T.BufferGeometry()
+        geo.setAttribute('position',new T.Float32BufferAttribute(coords,3))
+        geo.setIndex(idx)
+        const flat=geo.toNonIndexed()
+        flat.computeVertexNormals()
+        mesh(p,flat,tag,0,0,0,1,1,1)
+      }
+      const breakPoint=[.869,.113,.98],tip=[.945,.232,.873]
+      blade('recess',[[.174,0,.53],[.302,-.057,1.14],[.735,.041,1.047],breakPoint])
+      blade('team',[breakPoint,tip])
+      blade('steel',[tip,[.986,.427,.634]])
       if(!far){
-        mesh(p,cube,'trim',r*.966,0,chord*.28,r*.039,.011,chord*.86).rotation.y=-.23
-        mesh(p,cyl,'steel',r*.156,.008,0,w*.185,.012,w*.185)
-        mesh(p,cube,'steel',r*.537,.004,-chord*.436,r*.663,.004,chord*.14)
+        mesh(p,cyl,'steel',r*.156,.006,0,w*.164,.015,w*.164)
+        mesh(p,cyl,'trim',r*.156,.014,0,w*.077,.005,w*.077)
+        mesh(p,cube,'steel',r*.219,0,0,r*.096,.017,chord*.737)
       }
     }
   }
@@ -116,7 +152,20 @@ export function airframe(id:string,far:boolean,weapons:number,{loft,shell,disc,b
   const heavy=id==='heavyheli',fort=id==='superfortress',strategic=id==='strategic'
   const bomber=fort||strategic||id==='bomberhull'
   const shellFrames=bodies[id]??bodies.interceptor
-  loft('armor',shellFrames,1,.352)
+  // Chined pressure shell. The upper crown flows into the cockpit and
+  // narrows toward the keel, with a separate lower skin and maintenance sill.
+  const section=[[-.42,0],[-.836,.13],[-1,.369],[-.975,.61],[-.826,.815],[-.528,.954],
+    [-.222,1],[.222,1],[.528,.954],[.826,.815],[.975,.61],[1,.369],[.836,.13],[.42,0]]
+  shell('armor',shellFrames.map(([x,b,t,r])=>section.map(([u,v]):Point=>[x,b+(t-b)*v,r*u])))
+  for(const side of [-1,1]){
+    const flange=shellFrames.map(([x,b,t,r]):Frame=>[x,b+(t-b)*.282,b+(t-b)*.477,r*.061,r*.963])
+    loft('steel',flange,side,.31)
+    if(!far)for(const [x,b,t,r] of shellFrames.slice(1,-1)){
+      const y=b+(t-b)*.697
+      block('recess',x,y,r*.93,.032,.012,.009,side)
+      block('trim',x+.004,y+.002,r*.936,.014,.006,.007,side)
+    }
+  }
   loft('steel',shellFrames.map(([x,b,t,r])=>[x,b-.008,b+(t-b)*.39,r*.947]),1,.33)
   if(weapons%2)block('steel',.104,-.027,0,.279,.108,.079,1,.23)
   if(weapons===1&&id==='drone'){
@@ -138,10 +187,24 @@ export function airframe(id:string,far:boolean,weapons:number,{loft,shell,disc,b
     disc('steel',.298,.089,0,.082,.051,16,1,true)
     disc('glass',.345,.089,0,.063,.022,18,1,true)
     disc('light',.367,.089,0,.027,.009,16,1,true)
-    grille(-.086,.209,0,.158,.104,1)
+    loft('steel',[[-.241,.146,.184,.061],[-.136,.151,.218,.104],[.102,.187,.237,.106],[.187,.177,.207,.076]])
+    grille(-.076,.225,0,.132,.097,1)
+    disc('recess',.051,.222,0,.043,.018,14)
+    disc('armor',.051,.238,0,.035,.017,14)
+    disc('steel',.361,.089,0,.06,.011,18,1,true)
+    disc('glass',.37,.089,0,.049,.012,16,1,true)
+    disc('light',.382,.1,.013,.012,.003,12,1,true)
   }else{
     const [a,b,w,h,f]=cabin[id]??cabin.interceptor
     const mid=a+(b-a)*(heavy||fort?.605:.421)
+    for(const side of [-1,1]){
+      loft('armor',[[a-.111,h-.091,h-.048,w*.15,w*.585],[a,h-.095,h-.016,w*.211,w*.862],
+        [mid,h-.105,h-.039,w*.175,w*.993],[b,f-.021,f+.009,w*.13,w*.609]],side,.415)
+      if(!far){
+        loft('steel',[[a,h-.071,h-.068,.006,w],[mid,h-.071,h-.059,.009,w*1.045],[b,f-.005,f+.01,.006,w*.603]],side,0)
+        loft('steel',[[mid,h-.023,h-.012,.005,w*.919],[b,f+.005,f+.021,.004,w*.596]],side,0)
+      }
+    }
     loft('steel',[[a-.124,h-.113,h-.041,w*.66],[a,h-.076,h+.002,w],[mid,h-.093,h-.023,w*1.07],[b,f-.02,f+.013,w*.571]],1,.346)
     loft('glass',[[a,h-.049,h+.006,w*.922],[mid,h-.068,h+.009,w],[b,f-.014,f+.025,w*.634]],1,.426)
     if(!far){
@@ -152,74 +215,126 @@ export function airframe(id:string,far:boolean,weapons:number,{loft,shell,disc,b
   }
   for(const s of [-1,1]){
     function wing(ribs:Rib[],tips=true){
-      const last=ribs[ribs.length-1],prev=ribs[ribs.length-2]
-      const split=last.map((v,i)=>v+(prev[i]-v)*.152) as Rib
-      const stations=tips?[...ribs.slice(0,-1),split]:ribs
-      function panel(tag:Surface,rows:Rib[],u:number,v:number){
+      const last=ribs[ribs.length-1]
+      function panel(tag:Surface,rows:Rib[],u:number,v:number,offset=0){
         shell(tag,rows.map(([z,a,b,y,d]):Point[]=>{
-          const sample=(q:number):Point=>[a+(b-a)*q,y+d*(.18+q*.174),z]
-          const crest=(q:number):Point=>[a+(b-a)*q,y+d*(.946-.586*Math.pow(2*q-1,2)),z]
+          const sample=(q:number):Point=>[a+(b-a)*q,y+d*(.17+q*.132),z]
+          const crest=(q:number):Point=>[a+(b-a)*q,y+d*(.952-.578*Math.pow(2*q-1,2))+offset,z]
           return [sample(u),sample(v),crest(v),crest((u+v)*.5),crest(u)]
         }),s)
       }
-      panel('steel',stations,0,.185)
-      panel('armor',stations,.185,.926)
-      panel('trim',stations,.926,1)
-      if(tips){
-        panel('team',[split,last],0,1)
-        block('light',last[1]+.034,last[3]+.006,last[0],.024,.009,.005,s)
-      }
-      if(!far)for(let j=1;j<ribs.length;j++){
-        const [z,a,b,y,d]=ribs[j]
-        const [zp,ap,bp,yp,dp]=ribs[j-1]
-        for(const f of [.29,.72]){
-          const x=a+(ap-a)*f,z0=z+(zp-z)*f,h=y+(yp-y)*f+(d+(dp-d)*f)*.546
-          block('steel',x+(b+(bp-b)*f-x)*.116,h-.014,z0,.055,.017,.013,s,.23)
+      for(let j=1;j<ribs.length;j++){
+        const start=ribs[j-1],end=ribs[j]
+        const at=(t:number)=>start.map((v,k)=>v+t*(end[k]-v)) as Rib
+        const tip=tips&&j===ribs.length-1
+        const row=[start,tip?at(.833):end]
+        if(far){
+          panel('steel',row,0,.19)
+          panel('armor',row,.19,1)
+        }else{
+          // Individually hinged flap bays, removable spar caps and leading slats.
+          panel('recess',row,.001,.202,-.002)
+          for(const [u,v] of [[.022,.473],[.505,tip?.812:.98]]){
+            panel('steel',[at(u),at(v)],0,.171,.001)
+            const [z,a,b,y,d]=at((u+v)*.5)
+            loft('steel',[[a-.008,y+.004,y+.013,.005,z],[a+.08*(b-a),y+.004,y+d*.656,.009,z],[a+.281*(b-a),y+.005,y+d*.876,.004,z]],s,.24)
+          }
+          panel('armor',row,.202,.866)
+          panel('steel',row,.866,.884)
+          panel('armor',row,.884,1)
+          const chord=end[2]-end[1]
+          if(tip){
+            panel('team',[at(.549),at(.696)],.206,.848,.001)
+            panel('steel',[at(.523),at(.535)],.206,.848,.001)
+          }else if(chord>.28){
+            panel('steel',[at(.915),at(.955)],.207,.79,.001)
+          }
         }
+        if(tip)panel('team',[at(.833),end],0,1)
+      }
+      if(tips){
+        const [z,a,b,y,d]=last
+        const m=a+(b-a)*.53
+        loft('steel',[[a-.018,y+.002,y+.009,.006,z],[m,y-.009,y+d+.006,.014,z],[b+.017,y+.005,y+.014,.006,z]],s,.32)
+        disc('light',b+.014,y+.009,z,.005,.009,8,s,true)
       }
     }
     function fin(z:number,a:number,b:number,y:number,h:number,cant:number,rake:number){
-      const slice=(u:number):Point[]=>{
-        const x=a-u*rake,f=x+(b-a)*(1-.631*u),v=y+h*u,r=.015-.009*u,p=z+cant*u
-        return [[x,v,p-r],[x,v,p+r],[f,v,p+r*.43],[f,v,p-r*.43]]
+      function slice(u:number,start:number,end:number):Point[]{
+        const x=a-u*rake,d=(b-a)*(1-.631*u),v=y+h*u,r=.015-.009*u,p=z+cant*u
+        const l=x+start*d,f=x+end*d
+        return [[l,v,p-r],[l,v,p+r],[f,v,p+r*.57],[f,v,p-r*.57]]
       }
-      shell('armor',[slice(0),slice(.83)],s)
-      shell('team',[slice(.83),slice(1)],s)
-    }
-    if(wings[id]){
-      wing(wings[id])
-      if(!far){
-        // The diagonal recognition band sits flush with the changing wing camber.
-        const ribs=wings[id],outer=ribs.length-1
-        const first=ribs[outer-1],last=ribs[outer]
-        function stripe(f:number):Point[]{
-          const [z,a,b,y,h]=first.map((v,i)=>v+(last[i]-v)*f)
-          const peak=y+h*.94+.001
-          return [[a+(b-a)*.193,y+h*.727,z],[a+(b-a)*.55,peak,z],[a+(b-a)*.903,y+h*.576,z],[a+(b-a)*.55,peak+.002,z],[a+(b-a)*.193,y+h*.727+.002,z]]
-        }
-        shell('team',[stripe(.548),stripe(.637)],s)
+      for(const [lo,hi] of [[0,.427],[.427,.834]]){
+        shell('steel',[slice(lo,0,.209),slice(hi,0,.209)],s)
+        shell('armor',[slice(lo,.209,.994),slice(hi,.209,.994)],s)
       }
+      shell('team',[slice(.834,0,1),slice(1,0,1)],s)
     }
+    if(wings[id])wing(wings[id])
     for(let j=0;j<Math.floor(weapons/2);j++){
       const z=.205+.118*j
       loft('steel',[[-.095,.083,.139,.021,z],[-.024,.008,.14,.032,z],[.108,.008,.107,.031,z],[.166,.062,.091,.014,z]],s)
     }
     function engine(z:number,a:number,b:number,y:number,r:number,pod=false){
-      const n=far?8:16
-      const intake=pod?'armor':'steel'
-      loft('steel',[[a+.019,y-r*.72,y+r*.72,r*.732,z],[a+.091,y-r,y+r,r,z],[b-.02,y-r*.931,y+r*.946,r*.963,z]],s,.414)
-      loft('armor',[[a+.051,y,y+r*.79,r*.72,z],[a+.109,y-.014,y+r*1.107,r,z],[b-.03,y,y+r,r*.84,z]],s,.42)
-      jet(a,y,z,r*.74,s)
-      disc(intake,b-.04,y,z,r,.04,n,s,true)
-      disc('recess',b,y,z,r*.813,.006,n,s,true)
-      disc('steel',b+.006,y,z,r*.31,.009,n,s,true)
-      if(!far){
-        for(let j=0;j<8;j++){
-          const a=j*Math.PI/4
-          disc('steel',b+.004,y+Math.cos(a)*r*.569,z+Math.sin(a)*r*.569,r*.074,.003,5,s,true)
+      const n=far?8:pod?12:20
+      // A hollow, rolled intake lip around the recessed compressor face.
+      function sleeve(tag:Surface,profile:number[][]){
+        shell(tag,profile.map(([x,k])=>Array.from({length:n},(_,i):Point=>{
+          const ang=i*2*Math.PI/n
+          return [x,y+r*k*Math.cos(ang),z+r*k*Math.sin(ang)]
+        })),s)
+      }
+      const len=b-a
+      sleeve('steel',[[a+.018,.713],[a+len*.249,.965],[a+len*.689,1],[b-r*.73,.97]])
+      loft('armor',[[a+.047,y-.016,y+r*.841,r*.744,z],[a+len*.391,y-r*.389,y+r*1.13,r*.984,z],[b-r*.719,y-.004,y+r*1.044,r*.925,z]],s,.426)
+      jet(a,y,z,r*.709,s)
+      if(far){
+        disc('steel',b-.061,y,z,r,.059,n,s,true)
+        disc('recess',b-.003,y,z,r*.785,.004,n,s,true)
+        return
+      }
+      // Open annular segments, so the fan face remains visible down the throat.
+      function cowl(tag:Surface,shape:number[][]){
+        for(let j=0;j<n;j++){
+          shell(tag,[j,j+1].map(k=>shape.map(([x,q]):Point=>[b+x*r,y+r*q*Math.cos(k*2*Math.PI/n),z+r*q*Math.sin(k*2*Math.PI/n)])),s)
         }
-        disc('team',b-.049,y,z,r*1.021,.014,n,s,true)
-        if(!pod)grille(a+.134,y+r*1.077,z,.069,r,s)
+      }
+      cowl('armor',[[-.82,.782],[-.039,.782],[.027,.861],[-.041,.984],[-.824,1.015]])
+      cowl('steel',[[-.308,.77],[-.093,.77],[.032,.846],[.033,.886],[-.15,.886]])
+      cowl('team',[[-.769,.975],[-.49,.975],[-.49,1.04],[-.769,1.04]])
+      disc('recess',b-r*.625,y,z,r*.808,r*.095,n,s,true)
+      for(let j=0;j<(pod?7:13);j++){
+        const angle=j*Math.PI*2/(pod?7:13)
+        const vane=(radius:number,sweep:number):Point[]=>[
+          [-.4,0],[-.284,.136],[-.243,.186],[-.335,.028]
+        ].map(([x,da]):Point=>[b+x*r,y+r*radius*Math.cos(angle+da+sweep),z+r*radius*Math.sin(angle+da+sweep)])
+        shell('steel',[vane(.224,0),vane(.77,.327)],s)
+      }
+      disc('steel',b-r*.554,y,z,r*.274,r*.402,n,s,true)
+      disc('trim',b-r*.154,y,z,r*.134,r*.055,n,s,true)
+      if(!pod){
+        grille(a+len*.402,y+r*1.123,z,len*.211,r,s)
+        loft('steel',[[a+.057,y-.008,y+r*.23,r*.081,z+r*.782],[a+len*.37,y-.016,y+r*.385,r*.121,z+r*.946],[b-.071,y,y+r*.23,r*.081,z+r*.946]],s)
+      }
+    }
+    // Paired electro-optical apertures share an armoured brow. The upper
+    // housing overhangs the lenses to keep the polished faces in shade.
+    function sight(x:number,y:number,z:number,r:number){
+      loft('steel',[[x-r*3.8,y-r*.87,y+r*.59,r*.86,z*.804],[x-r,y-r*1.09,y+r*1.23,r*1.29,z],[x,y-r*.88,y+r*1.09,r*1.095,z]],s,.37)
+      disc('recess',x-.002,y,z,r,.006,far?8:14,s,true)
+      disc('glass',x+.004,y,z,r*.767,.004,far?8:14,s,true)
+      if(!far){
+        disc('trim',x+.008,y+.18*r,z-.12*r,r*.218,.002,8,s,true)
+        loft('armor',[[x-r*2,y+r*.811,y+r*1.15,r*1.144,z],[x+r*.226,y+r*.774,y+r*1.009,r*.892,z]],s)
+      }
+    }
+    function fairing(a:number,b:number,y:number,z:number,r:number){
+      loft('steel',[[a,y-.32*r,y+.355*r,.39*r,z],[a+(b-a)*.264,y-r*.713,y+.904*r,.841*r,z],[b-r*.718,y-r*.655,y+.711*r,.873*r,z],[b,y-.303*r,y+.24*r,.402*r,z]],s,.438)
+      loft('armor',[[a+.042,y,y+.655*r,r*.71,z],[a+(b-a)*.416,y-r*.12,y+1.037*r,r*.847,z],[b-r*.524,y-.001,y+.491*r,.651*r,z]],s,.36)
+      if(!far){
+        grille(a+(b-a)*.42,y+r*1.033,z,(b-a)*.236,r*.723,s)
+        disc('steel',b-.01,y,z,r*.398,.016,10,s,true)
       }
     }
     switch(id){
@@ -234,6 +349,9 @@ export function airframe(id:string,far:boolean,weapons:number,{loft,shell,disc,b
         loft('steel',[[-.157,.061,.144,.034,.115],[.103,.031,.192,.042,.124],[.247,.073,.168,.027,.111]],s)
         loft('team',[[-.19,.15,.182,.017,.076],[.087,.187,.218,.024,.093],[.217,.16,.203,.018,.079]],s)
         fin(.049,-.328,-.16,.133,.089,.064,.018)
+        sight(.309,.113,.085,.027)
+        loft('armor',[[-.161,.053,.115,.039,.131],[-.026,.02,.167,.065,.141],[.168,.059,.16,.043,.121],[.221,.094,.139,.032,.106]],s)
+        if(!far)for(let j=0;j<6;j++)block('recess',-.061+j*.025,.058,.197-j*.003,.011,.059,.009,s)
         break
       case 'gunship':
         engine(.129,-.321,.092,.164,.074)
@@ -241,7 +359,13 @@ export function airframe(id:string,far:boolean,weapons:number,{loft,shell,disc,b
         wing([[0,-.519,-.362,.165,.036],[.223,-.517,-.444,.172,.016]])
         loft('team',[[-.389,.151,.182,.012,.046],[-.171,.158,.194,.017,.108]],s)
         loft('steel',[[.152,.013,.102,.041,.126],[.329,.044,.121,.038,.103],[.386,.077,.096,.02,.071]],s)
-        disc('glass',.381,.086,.071,.016,.012,10,s,true)
+        sight(.389,.084,.071,.023)
+        // Vented cheek fairings follow the tandem cockpit sill.
+        loft('armor',[[.062,.067,.174,.031,.131],[.17,.063,.161,.048,.127],[.291,.065,.124,.031,.104],[.366,.08,.111,.026,.083]],s)
+        if(!far){
+          for(let j=0;j<5;j++)block('recess',.111+.021*j,.088,.169,.009,.038,.009,s)
+          fairing(-.187,.047,.119,.325,.041)
+        }
         break
       case 'heavyheli':
         loft('steel',[[-.423,.166,.272,.077,.029],[-.339,.198,.348,.067,.034],[-.272,.205,.347,.055,.036],[-.181,.215,.253,.063,.057]],s)
@@ -249,26 +373,44 @@ export function airframe(id:string,far:boolean,weapons:number,{loft,shell,disc,b
         engine(.209,-.388,-.038,.181,.082)
         loft('armor',[[-.36,.031,.137,.042,.197],[-.23,.013,.14,.073,.203],[.203,.012,.126,.064,.206],[.341,.048,.104,.041,.163]],s)
         loft('team',[[-.338,.244,.318,.018,.096],[-.231,.238,.292,.024,.112],[-.057,.224,.265,.019,.135]],s)
-        if(!far)for(let j=0;j<5;j++)block('glass',-.129+j*.072,.168,.194,.046,.048,.013,s,.31)
+        sight(.454,.073,.106,.031)
+        loft('steel',[[-.278,.089,.162,.041,.202],[-.113,.069,.155,.045,.234],[.205,.071,.157,.039,.224],[.353,.061,.109,.043,.167]],s)
+        if(!far){
+          for(let j=0;j<5;j++)block('glass',-.129+j*.072,.168,.194,.046,.048,.013,s,.31)
+          for(const x of [-.158,.067,.192]){
+            block('steel',x,.009,.216,.013,.163,.026,s)
+            block('trim',x,.079,.246,.032,.011,.018,s)
+          }
+          grille(.015,.261,.071,.157,.056,s)
+        }
         break
       case 'bomberhull':
         loft('armor',[[-.476,.131,.199,.036,.253],[-.176,.065,.201,.062,.253],[.095,.071,.173,.055,.24]],s)
         fin(.253,-.464,-.252,.156,.144,-.034,.038)
         wing([[0,-.485,-.358,.167,.032],[.285,-.491,-.407,.193,.016]],false)
         if(!far)grille(-.123,.245,.083,.216,.062,s)
+        sight(.416,.091,.078,.037)
+        fairing(-.389,.164,.171,.15,.064)
+        loft('steel',[[-.299,.03,.088,.038,.161],[-.198,.003,.098,.042,.188],[.209,.008,.112,.033,.19],[.333,.03,.103,.027,.135]],s)
         break
       case 'deltawing':
         engine(.138,-.458,.122,.126,.078)
+        fairing(-.394,-.066,.142,.264,.043)
+        loft('steel',[[.181,.113,.163,.017,.112],[.326,.103,.149,.021,.084],[.494,.097,.12,.008,.019]],s)
         if(s===1)fin(0,-.39,-.104,.125,.224,0,.057)
         loft('team',[[-.318,.145,.168,.021,.252],[-.201,.146,.162,.011,.219]],s)
         break
       case 'interceptor':
         engine(.098,-.491,.174,.127,.071)
+        fairing(-.297,.037,.191,.059,.031)
+        loft('armor',[[.109,.114,.179,.031,.088],[.204,.079,.152,.035,.112],[.388,.096,.131,.018,.046]],s)
         fin(.117,-.431,-.159,.176,.188,.128,.061)
         wing([[.092,-.476,-.287,.148,.037],[.322,-.498,-.439,.151,.012]])
         break
       case 'strikejet':
         engine(.151,-.481,.09,.124,.088)
+        fairing(-.414,-.161,.145,.245,.04)
+        sight(.384,.088,.052,.019)
         wing([[.078,.155,.357,.142,.042],[.331,.067,.153,.19,.018]])
         fin(.156,-.434,-.223,.178,.122,.158,.059)
         break
@@ -279,16 +421,25 @@ export function airframe(id:string,far:boolean,weapons:number,{loft,shell,disc,b
         block('steel',-.283,.109,.166,.061,.035,.088,s,.22)
         block('heat',-.315,.115,.166,.006,.012,.059,s)
         if(!far)grille(-.113,.205,.148,.079,.047,s)
+        loft('steel',[[-.263,.106,.149,.031,.212],[-.156,.134,.161,.049,.229],[.009,.116,.144,.047,.246],[.104,.106,.138,.016,.218]],s)
+        loft('team',[[-.19,.143,.167,.014,.227],[.035,.123,.149,.012,.244]],s)
+        fairing(-.276,-.014,.129,.068,.041)
+        sight(.349,.105,.069,.023)
         break
       case 'strategic':
       case 'superfortress':
         for(const z of fort?[.154,.232,.31,.388,.466]:[.164,.242,.349,.427]){
           const x=fort?.149-z*.093:.271-z*.964
-          const y=(fort?.159:.137)+.112*z
-          loft('steel',[[x-.134,y-.047,y+.009,.011,z],[x-.069,y-.081,y+.032,.02,z],[x+.018,y-.062,y+.027,.013,z]],s)
+          const y=(fort?.204:.177)+.112*z
+          // Recess the pylon head in the local wing rather than letting
+          // the engine mount project through the upper skin at the tip.
+          const spar=(fort?.164:.146)+z*.087
+          loft('steel',[[x-.134,y-.071,spar-.004,.011,z],[x-.069,y-.081,spar+.012,.018,z],[x+.018,y-.07,spar+.003,.009,z]],s)
           engine(z,x-.184,x+.076,y-.085,.037,true)
         }
+        sight(fort?.491:.459,fort?.104:.122,fort?.059:.044,fort?.029:.021)
         if(fort){
+          fairing(-.291,.219,.199,.081,.039)
           wing([[0,-.484,-.284,.16,.048],[.297,-.472,-.366,.177,.021]])
           fin(.219,-.448,-.285,.175,.191,.026,.051)
           for(const x of [-.229,.152]){
@@ -296,6 +447,7 @@ export function airframe(id:string,far:boolean,weapons:number,{loft,shell,disc,b
             disc('glass',x+.054,.151,.095,.017,.017,12,s,true)
           }
         }else{
+          fairing(-.236,.184,.208,.046,.033)
           if(s===1)fin(0,-.436,-.167,.127,.252,0,.072)
           wing([[0,-.48,-.349,.318,.032],[.23,-.508,-.449,.346,.014]])
         }
