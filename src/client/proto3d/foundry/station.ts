@@ -84,6 +84,23 @@ export function station(system:string, width:number, paired:boolean, far:boolean
       piece(new T.BoxGeometry(.015,.044,.087),'glass',.198,.255,s*.046);
       piece(new T.BoxGeometry(.013,.012,.077),'light',.206,.261,s*.046);
       const edge=paired?.404:.176;
+      if(chassis==='mantis'&&paired){
+        // Exposed twin telescopic jacks terminate in a transverse wrist.
+        const z=s*edge
+        for(const offset of [-.042,.042]){
+          strut('steel',[.279,.116,z+offset],[.687,.099,z+offset],.032)
+          strut('trim',[.678,.098,z+offset],[1.102,.143,z+offset],.019)
+          strut('recess',[.648,.1,z+offset],[.713,.1,z+offset],.037)
+        }
+        strut('steel',[.33,.185,z],[.545,.215,z],.028)
+        strut('trim',[.545,.215,z],[.982,.182,z],.014)
+        shaft('steel',.565,.118,z,.063,.176)
+        shaft('recess',.565,.118,z,.041,.186)
+        shaft('trim',.565,.118,z,.028,.192)
+        skin([[.89,.067,.197,edge-.054,edge+.054],[1.049,.052,.249,edge-.091,edge+.091],[1.149,.088,.219,edge-.072,edge+.072]],s,'armor')
+        shaft('steel',1.104,.146,z,.066,.19)
+        shaft('trim',1.104,.146,z,.041,.209)
+      }
       skin([[-.161,.167,.318,edge-.183,edge+.019],[.01,.115,.338,edge-.164,edge+.084],[.187,.069,.231,edge-.144,edge+.064]],s,'armor');
       skin([[.072,.097,.201,edge-.11,edge+.054],[.259,.041,.18,edge-.098,edge+.047],[.42,.066,.189,edge-.097,edge+.038]],s,'steel');
       piece(new T.CylinderGeometry(.094,.094,.07,far?10:32),'recess',.106,.163,s*(edge+.045)).rotation.x=Math.PI/2;

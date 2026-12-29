@@ -268,7 +268,7 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
         }
         bake('bearing'+index,bearing,yaw,scale,scale,scale);
       }
-      if(tool)pitch.position.set(.414*scale,.146*scale,paired?(sister?.405:-.405)*scale:0);
+      if(tool)pitch.position.set((ch.id==='mantis'&&paired?1.104:.414)*scale,.146*scale,paired?(sister?.405:-.405)*scale:0);
       else pitch.position.set(.082*scale,(main?axis:.198)*scale,paired?(sister?spacing:-spacing):0);
     }
     // Park the mortar on its arc. Live aim takes over this same pitch joint.
