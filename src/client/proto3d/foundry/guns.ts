@@ -100,11 +100,48 @@ export function buildGun(kind:string, seed:number, far:boolean, chassis='', flan
   const twin = /dual|double|twin|clusterhow|doomsday/.test(id);
   const ballistic=!(pod||blade||rotor||arc||flame);
   const rear=.18+.025*variant;
+  // Split the breech into the stationary receiver guides and the block
+  // that drops after firing. The action stays on the pitch cradle.
+  function breech(x:number){
+    if(far)return;
+    plate('recess',x-.022,x+.008,0,0,.208,.222,1,0,.13);
+    for(const side of sides){
+      plate('steel',x-.048,x+.024,-.022,side*.117,.249,.039,1,0,.14);
+      box('trim',x-.052,x-.046,-.021,side*.111,.184,.011);
+    }
+    const action=new THREE.Group();
+    action.name='action';
+    gun.add(action);
+    parent=action;
+    plate('steel',x-.055,x-.021,.009,0,.188,.179,1,0,.14);
+    tube('recess',x-.06,x-.052,.009,0,.069,.069,12);
+    tube('trim',x-.065,x-.058,.009,0,.053,.052,12);
+    tube('steel',x-.074,x-.062,.009,0,.041,.043,8);
+    for(const side of sides){
+      box('steel',x-.064,x-.047,-.061,side*.064,.042,.023);
+      tube('trim',x-.07,x-.063,.079,side*.068,.008,.008,6);
+    }
+    parent=gun;
+  }
+  // A protected direct-view objective on the non-recoiling side of the
+  // sight rail. Keep the paired guns' optics on opposite shoulders.
+  function sight(x:number,y:number,z:number){
+    if(far)return;
+    plate('steel',x-.157,x-.038,y-.031,z,.079,.083,.89,-.24);
+    tube('steel',x-.149,x-.009,y,z,.036,.041,12);
+    tube('recess',x-.012,x+.009,y,z,.043,.044,12);
+    tube('glass',x+.009,x+.013,y,z,.033,.032,12);
+    tube('trim',x-.081,x-.068,y,z,.042,.042,12);
+    plate('armor',x-.122,x+.034,y+.04,z,.026,.099,.759,.17);
+    box('steel',x-.11,x-.097,y+.005,z+.038,.06,.014);
+  }
   // The siege slide and the shoulder cannon use a pair of longitudinal
   // load paths. Leave daylight between them at the muzzle. The recuperator
   // stays on the pitch cradle while the guide shoes run on the slide.
   if ((chassis==='bastion' && id==='railgun') || (chassis==='warlord' && id==='cannon')) {
     const siege=chassis==='bastion';
+    if(!siege)breech(-.348);
+    sight(.008,.204,flank*.107);
     plate('steel',-.29,.164,0,0,.281,.272,.92,-.12);
     plate('armor',-.276,-.114,.009,0,.331,.323,.97,.14);
     plate('steel',-.338,-.274,0,0,.224,.246,1.18,.08);
@@ -121,7 +158,11 @@ export function buildGun(kind:string, seed:number, far:boolean, chassis='', flan
     for(const s of sides){
       const z=s*.148;
       tube('steel',-.16,.346,-.087,z,.044,.033);
-      tube('trim',.345,.47,-.087,z,.02);
+      tube('rubber',.316,.35,-.087,z,.037);
+      parent=recoil;
+      tube('trim',.221,.47,-.087,z,.02);
+      tube('steel',.437,.473,-.087,z,.031);
+      parent=gun;
       plate('armor',-.149,.05,.029,z,.168,.055,.86,-.26);
       plate('steel',.086,.311,.061,z*.68,.109,.067,.75,-.21);
       if(!far){
@@ -645,6 +686,10 @@ export function buildGun(kind:string, seed:number, far:boolean, chassis='', flan
     const shroud=mortar?.352:scatter?.271:small?.146:.113;
     plate('steel',-.061,shroud,0,0,.293,.33,barrels>1?.92:.69,-.12);
     plate('armor',-.103,shroud-.042,.009,0,.313,.353,barrels>1?.97:.76,-.18);
+    if(!small && !scatter){
+      breech(-.35);
+      sight(-.024,.19,flank*.117);
+    }
     if(small&&!/snip/.test(id)){
       // Offset ammunition box, feed chute and exposed links.
       plate('rubber',-.283,.016,-.03,-.165,.235,.125,1,.1);
@@ -675,10 +720,20 @@ export function buildGun(kind:string, seed:number, far:boolean, chassis='', flan
       for(const sign of sides){
         const y=barrels===1?.034:.113,z=sign*.111;
         tube('steel',.042,.251,y,z,.037,.031);
-        tube('trim',.245,.345,y,z,.018);
-        tube('rubber',.224,.247,y,z,.035);
+        tube('rubber',.204,.228,y,z,.036);
+        tube('steel',.224,.246,y,z,.041);
+        // The yoke travels on the barrel with the polished inner rod.
+        // It must overlap the fixed pressure cylinder at full run-out.
+        parent=recoil;
+        tube('trim',.158,.345,y,z,.018);
+        tube('steel',.312,.354,y,z,.029);
+        if(!far){
+          tube('rubber',.255,.262,y,z,.024,.024,10);
+          tube('trim',.343,.36,y,z,.017,.017,8);
+        }
         box('steel',.328,.356,y,z*.5,.045,.118);
         if(y>.08)box('steel',.324,.36,.061,0,.127,.047);
+        parent=gun;
       }
     }
     parent=recoil;
@@ -702,7 +757,7 @@ export function buildGun(kind:string, seed:number, far:boolean, chassis='', flan
         }
         plate('steel',.146,.217,y,z,r*3.72,r*3.36,.898,-.191);
       }
-      tube('steel',shroud-.056,brake+.032,y,z,r*1.17,r*.85);
+      tube('steel',shroud-.056,brake+.012,y,z,r*1.17,r*.85);
       tube('rubber',shroud-.033,base,y,z,r*1.55,r*1.36);
       tube('trim',base,base+.017,y,z,r*1.27);
       if(small||scatter){
@@ -733,12 +788,16 @@ export function buildGun(kind:string, seed:number, far:boolean, chassis='', flan
         tube('rubber',brake-.018,brake,y,z,r);
       }
       if(/how|siege240|doomsday|barrage/.test(id)){
-        // Suspended muzzle brake plates, separated by open gas ports.
-        tube('steel',brake-.009,.953,y,z,r*.914);
-        for(const sign of sides)box('steel',brake,.973,y+sign*r*1.119,z,r*.32,r*1.7);
+        // A slotted two-baffle brake. The cheek windows stay open
+        // through the housing so light can pass across the bore.
+        tube('steel',brake-.011,brake+.021,y,z,r*1.19,r*1.38);
+        for(const sign of sides){
+          plate('steel',brake+.004,.977,y+sign*r*1.138,z,r*.34,r*2.06,.935);
+          if(!far)box('trim',brake+.013,.96,y+sign*r*1.315,z,r*.061,r*.58);
+        }
         for(const x of [brake,.889,.946]){
           plate('steel',x,x+.015,y,z,r*2.79,r*3.25,1,-.081);
-          if(!far)tube('recess',x+.016,x+.028,y,z,r*.958);
+          if(!far)tube('recess',x+.015,x+.018,y,z,r*.928,r*.918,12);
         }
       }else if(!mortar&&!small){
         const extent=r*1.33;
