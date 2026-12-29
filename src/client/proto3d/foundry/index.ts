@@ -25,6 +25,7 @@ import type { Design, ModuleDef } from '../../../shared/types.ts';
 import type { Unit3D } from '../units3d.ts';
 import type { Turret } from '../weapons3d.ts';
 import { buildGun } from './guns.ts';
+import { impactCar } from './impactCar.ts';
 import { buildHull } from './hulls.ts';
 import { runningGear } from './drivetrain.ts';
 import { siegeMount } from './siege-mount.ts';
@@ -255,6 +256,20 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
     const chinLength=ch.id==='titan'&&drive==='megatracks'?(mod.projectile==='melee'?.876:mod.id==='cannon'?.914:.693):long?1.61:rack?.93:compact?.87:1.22;
     const length=outrigger?scale*chinLength:corner?scale*(rack?.87:long?1.72:ch.id==='colossus'?1.64:1.33):train?W*(mod.id==='mortar'?.74:rack?.53:.69):tool?breadth:store?L*store.length:main?L*primaryLength:scale*(rack?.822:long?1.31:1.111);
     t.r=scale*.3;
+    if(ch.id==='scout' && tool && mod.id==='ram'){
+      // Nose cassette, pointing with the car. It never yaws over the cab.
+      const kit=impactCar(far)
+      t.fixed=true
+      t.thrust=kit.stroke*L
+      bake(index+'chassis',kit.chassis,body,L,L,W)
+      bake(index+'slide',kit.ram,recoil,L,L,W)
+      const tip=new T.Object3D()
+      tip.position.set(kit.length*L,.025*L,0)
+      recoil.add(tip)
+      t.muzzles.push(tip)
+      t.tris=tris-start
+      continue
+    }
     if(siegeWalker && main){
       const {deck,receiver,barrel}=matriarchTurret(far,arms.length>1&&!outriggers[1])
       yaw.position.y=raceHeight*k
@@ -571,7 +586,7 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
       // The piston runs down towards the victim's deck. Its gland is
       // fixed at the pitch axis, the cutter and guard share the stroke.
       pitch.rotation.z=-.31;
-      t.thrust=.87*breadth;
+      t.thrust=.68*breadth;
     }
     t.tris=tris-start;
   }

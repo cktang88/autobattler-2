@@ -2305,6 +2305,31 @@ export class Fx3D {
     for (let i = 0; i < n; i++) this.add.emit(x, y, z, R(-2, 2), R(0.5, 2.5), R(-2, 2), R(0.2, 0.4), 0.07, 0.02, 0, 1.5, -10, 3, RAMPS.plasma, h);
   }
 
+  /** A punch digs into metal and throws swarf across the chisel.
+   * The low pulse of displaced dust travels both ways along the plate. */
+  strike(x:number, y:number, z:number, angle:number, size:number, hammer:boolean):void {
+    const scale = (hammer ? 1.15 : .76) * Math.min(1.36, .64 + size * .55);
+    const h = this.hdr / (1 + this.heat.at(x,z) * .08);
+    const nx = Math.cos(angle), nz = Math.sin(angle);
+    const chips = this.lodN(5 + 5 * scale);
+    for (let i=0; i<chips; i++) {
+      const along = (i&1 ? -1 : 1) * R(1.5,6.5) * scale;
+      const back = R(.18,2.5) * scale;
+      const vx = -nx*back - nz*along, vz = -nz*back + nx*along;
+      const up = R(.6,4.1)*scale;
+      this.add.emit(x,y,z,vx,up,vz,R(.08,.23),.043*scale,.007,0,2.4,-17,3,i%3 ? RAMPS.spark : RAMPS.molten,h);
+      if (this.lod > .57 && i < 2) this.debris.add(x,y,z,vx*.65,up,vz*.65,.029*scale,.17,.32);
+    }
+    this.add.emit(x,y,z,0,0,0,.038,.29*scale,.05,0,0,0,10,RAMPS.ignition,h*.72);
+    const n=this.lodN(2+4*scale);
+    for(let i=0; i<n; i++){
+      const along = R(1.2,4)*scale*(i&1 ? -1:1);
+      const back = R(0,.7);
+      this.puff(x,.045,z,-nx*back-nz*along,R(.12,.62),-nz*back+nx*along,
+        R(.33,.74),.11*scale,R(.32,.82)*scale,R(-1,1),2.6,0,1+(i&1),this.dust);
+    }
+  }
+
   /** melee grinding: a fountain of sparks */
   grind(x: number, y: number, z: number, s: number, direction?:number): void {
     const h = this.hdr, n = this.lodN(4 + Math.round(s * 4));

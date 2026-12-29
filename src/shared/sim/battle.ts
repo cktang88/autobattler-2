@@ -1737,6 +1737,12 @@ export class Battle {
         if (curD < 0) { m.target = -1; w.retarget = 0; }
       }
       w.retarget -= DT;
+      // At flank speed the normal scan interval can cover an entire
+      // vehicle. A wrist in reach of its pursuit target trips immediately.
+      if (w.melee && m.target < 0 && w.retarget > 0 && I.goal >= 0) {
+        const g = units[I.goal];
+        if (g.alive && g.side !== u.side && this.inRange(u,w,g,1) >= 0) w.retarget = 0;
+      }
       let refreshed = false;
       if (w.retarget <= 0) {
         w.retarget = RETARGET_EVERY;
@@ -3242,7 +3248,23 @@ export class Battle {
     const want = Math.atan2(dy, dx) + this.avoid(I, dx / d, dy / d, goalId);
     const sprint = I.meleeOnly && goalId >= 0 && this.units[goalId].side !== u.side ? MELEE_SPRINT : 1;
     const vmax = Math.min(pace, I.speed * sprint * (1 - u.slow));
-    const left = d - stopDist * 0.5;
+    let left = d - stopDist * 0.5;
+    if (sprint > 1) {
+      // Brake on the tool, not the centre of the enemy. The old constant
+      // full advance overcame separation by one complete stride each tick.
+      // Keep turning in place for a glancing contact or a fleeing target.
+      const other = this.ints[goalId];
+      if (d < I.bound + other.bound + 1 && !other.u.flying) {
+        const gap = this.gap(I, other);
+        const stop = Math.min(.32, I.minWeaponRange * .68);
+        left = Math.min(left, Math.max(0, gap - stop));
+        if (left < .005) {
+          const contact = Math.atan2(other.u.y - u.y, other.u.x - u.x);
+          u.angle = turnToward(u.angle, contact, I.turn * DT);
+          return;
+        }
+      }
+    }
     if (u.flying) {
       u.angle = turnToward(u.angle, want, I.turn * DT);
       const diff = Math.abs(angDiff(u.angle, want));
@@ -3772,7 +3794,10 @@ export class Battle {
             // ends. Restore a little more of its ordered interval per tick
             // before the next pair pushes the same file inward again.
             const spaced = A.hold && B.hold && A.block === B.block && A.sepMin > 2;
-            const overlap = (rr - d) * (spaced ? .65 : .5);
+            // Two closing assault drives can each use their last stride
+            // on the same tick. Keep their working ends outside the hulls.
+            const impact = a.side !== b.side && (A.meleeOnly || B.meleeOnly);
+            const overlap = (rr - d) * (impact ? .94 : spaced ? .65 : .5);
             const tm = A.mass + B.mass;
             const ka = B.mass / tm, kb = A.mass / tm;
             a.x -= dx * overlap * ka; a.y -= dy * overlap * ka;

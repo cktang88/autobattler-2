@@ -41,6 +41,10 @@ export function rallyGear(far:boolean, ratio:number) {
   }
 
   const bead=far?null:new T.TorusGeometry(.071,.003,6,32)
+  const sidewall=far?null:new T.LatheGeometry([
+    [.078,-.002],[.079,.0029],[.081,.0033],[.083,-.001],
+    [.102,-.002],[.104,.0007],[.106,.0005],[.108,-.005],
+  ].map(([r,w])=>new T.Vector2(r,w)),32).rotateX(Math.PI/2)
   const rubber=far?null:new T.LatheGeometry([
     [.067,-.065],[.082,-.07],[.098,-.068],[.114,-.061],[.123,-.047],
     [.125,-.035],[.125,.035],[.123,.047],[.114,.061],[.098,.068],
@@ -103,17 +107,26 @@ export function rallyGear(far:boolean, ratio:number) {
           return at(.19+.46*t).addScaledVector(u,.0225*Math.sin(a)).addScaledVector(v,.0225*Math.cos(a))
         }
       }
-      part(new T.TubeGeometry(new Spring(),66,.0039,5,false),'trim',new V())
+      part(new T.TubeGeometry(new Spring(),66,.0039,5,false),'steel',new V())
     }
 
     drive=[x,y,radius,s*z]
     const hubAt=(k:number)=>p(0,0,z+k)
-    if(!rubber||!bead){
+    if(!rubber||!bead||!sidewall){
       ring('rubber',hubAt(0),radius,.132)
       ring('steel',hubAt(.067),.069,.015,barrel)
       continue
     }
     part(rubber,'rubber',hubAt(0))
+    // A rolled bead guard and two groups of moulded witness bars on
+    // the outer flank only. The sidewalls share the wheel rotation.
+    part(sidewall,'rubber',hubAt(.0688)).rotation.x=s<0?Math.PI:0
+    for (let i=0;i<8;i++) {
+      const a=i*.126+(i>3?Math.PI-.504:0)
+      const bar=part(block,'rubber',p(.094*Math.cos(a),.094*Math.sin(a),z+.069))
+      bar.scale.set(.013,.004,.003)
+      bar.rotation.z=a-.21
+    }
     // Broken chevron tread with alternating centre and shoulder lugs.
     for(let i=0;i<30;i++)for(const flank of [-1,1]){
       const a=(i+flank*.125)*Math.PI/15
@@ -121,7 +134,7 @@ export function rallyGear(far:boolean, ratio:number) {
       tread.scale.set(.011,.017,.052)
       tread.rotation.set(flank*.39,0,a,'ZXY')
       const side=part(block,'rubber',p(.117*Math.cos(a),.117*Math.sin(a),z+flank*.054))
-      side.scale.set(i%2?.015:.023,.014,.02)
+      side.scale.set(i%2?.019:.026,.017,.025)
       side.rotation.set(flank*.26,flank*.65,a,'ZXY')
     }
     ring('steel',hubAt(0),.069,.123)

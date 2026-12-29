@@ -264,9 +264,9 @@ test('two cutters striking the same target throw filings from their independentl
 test('the first track collision flashes on the victim’s leading edge', () => {
   const battle = new Battle({seed: 5, sides: [{designs: [], units: []}, {designs: [], units: []}]});
   battle.spawnBlock(0, 1, {id:'saw',name:'Saw',chassis:'mantis',mobility:'legs',mounts:['buzzsaw',null]}, 1,
-    [{x:FIELD_W/2, y:FIELD_H/2+10}]);
+    [{x:FIELD_W/2, y:FIELD_H/2+.6}], 90);
   battle.spawnBlock(1, 2, {id:'wall',name:'Wall',chassis:'warden',mobility:'treads',mounts:[null,'sensor']}, 3,
-    [{x:FIELD_W/2+2, y:FIELD_H/2-10}], 90);
+    [{x:FIELD_W/2+.1, y:FIELD_H/2-.6}]);
   while (!battle.done && battle.tick < 400) {
     battle.step();
     for (const e of battle.events) if (e.t === 'hit' && e.moduleId === 'crush') {

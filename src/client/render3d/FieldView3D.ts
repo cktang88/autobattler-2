@@ -2918,7 +2918,7 @@ export class FieldView3D implements BattleView {
         const st = styleOf(e.moduleId), s = contactPower(st.s, st.blast);
         if (e.shieldHit) { fx.shieldHit(e.x, yh, e.y, st.blast); break; }
         // knockback weapons shove the hull: dust kicked up under it
-        if (st.def?.impulse && st.def.impulse > 0 && su && !su.flying && v && Math.random() < 0.7) fx.dustPuff(e.x, e.y, 0.3 + v.rig.S * 0.12);
+        if (st.fam !== 'melee' && st.def?.impulse && st.def.impulse > 0 && su && !su.flying && v && Math.random() < 0.7) fx.dustPuff(e.x, e.y, 0.3 + v.rig.S * 0.12);
         if (SELF_IMPACT.has(st.fam)) break;
         // explosive rounds without a blast radius (AT missiles) burst on the plate they hit; AP shells punch in with a
         // penetrator flash. (Rounds with a splash radius get theirs in 'explode', placed on the hull they struck.)
@@ -2952,8 +2952,9 @@ export class FieldView3D implements BattleView {
               if (vis === 'prod') fx.empHit(px,py,pz,s);
               else if (vis === 'blade') fx.plasmaHit(px,py,pz,s);
               else if (vis === 'hammer' || vis === 'ram') {
-                fx.impact(px,py,pz,.5+s*.5,false);
-                fx.shockwave(px,pz,.3+s*.4);
+                const angle = paired ? tool.angle : Math.atan2(tdz,tdx);
+                if (paired) fx.strike(px, py, pz, angle, s, vis === 'hammer');
+                else fx.dustPuff(px, pz, .26+s*.17);
               } else {
                 const tangent = paired ? tool.angle + (tool.mount % 2 ? 1 : -1)*Math.PI/2 : undefined;
                 fx.grind(px,py,pz,s,tangent);
