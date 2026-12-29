@@ -1,3 +1,4 @@
+import { liftFans } from './impeller.ts'
 import { striderLegs } from './strider.ts'
 import { peregrine } from './peregrine.ts'
 import { spiderCarriage, spiderChassis } from './weaver.ts'
@@ -134,6 +135,7 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
   if(ch.id==='warlord')mantle.scale.z=.716
   hull.add(mantle)
   bake('hull',hull,body,L,H,ch.id==='titan'?W*.86:W)
+  const fans=!far && liftFans(ch.id,body,L,H,W,bake)
 
   const turrets:Turret[]=Array(mods.length);
   let number=0,leader=-1;
@@ -376,6 +378,7 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
   root.name='foundry';
   return {root,body,design,team,turrets,L,W,S,flying,radius:Math.max(L,W)*.65,tris,
     animate(time,dt,speed,dir=0){
+      if(fans)fans(time)
       moving.forEach((joint,i)=>{
         if(joint.name==='rotor'){joint.rotation.y=time*(i%2?-30:30);return;}
         const stride=time*6.28+Math.PI*(i+(joint.position.z>0&&moving.length%4===0?1:0));
