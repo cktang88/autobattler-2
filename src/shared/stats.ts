@@ -1,6 +1,7 @@
 // Design -> UnitStats, plus design validation.
 
 import { CHASSIS_BY_ID, MOBILITY_BY_ID, MODULE_BY_ID, fitsMount, moduleTier, pairingError, allowsWeaponPairs, requiresMatchingWeapons, weaponCap } from './parts.ts';
+import { hullRole } from './hullRoles.ts';
 import { hullK, meleeSlots } from './mountgeo.ts';
 import { REPAIR_AURA_RANGE } from './types.ts';
 import type { ChassisDef, Design, ModuleDef, TuneKey, UnitStats } from './types.ts';
@@ -100,20 +101,35 @@ export function designModules(d: Design): ModuleDef[] {
   return out;
 }
 
+// Same module pipeline for the hangar, the price model and battle. The
+// designer's actual socket array and the weapon indices stay untouched.
+export function combatModules(d: Design): ModuleDef[] {
+  const mods = designModules(d);
+  const system = hullRole(d.chassis).system;
+  if (system) mods.push(system);
+  return mods;
+}
+
+/** Sustained output of an already tuned gun. Reload clocks scale with fire
+ * rate, the trip home to replenish a bomb bay does not. */
+export function sustainedDps(w: ModuleDef, fireRate: number, reloadMult: number): number {
+  if (w.kind !== 'weapon' || !w.damage || !w.cooldown) return 0;
+  const damage = w.damage + (w.cluster ? w.cluster.count * w.cluster.damage : 0);
+  return damage * (w.burst ?? 1) * (w.pellets ?? 1) / cycleTime(w, fireRate, reloadMult);
+}
+
 /** Sustained dps of one weapon vs 0 armor (no splash/chain multipliers). */
 export function weaponDps(w: ModuleDef): number {
-  if (w.kind !== 'weapon' || !w.damage || !w.cooldown) return 0;
-  const cl = w.cluster ? w.cluster.count * w.cluster.damage : 0; // bomblets released by each shell
-  return ((w.damage + cl) * (w.burst ?? 1) * (w.pellets ?? 1)) / cycleTime(w);
+  return sustainedDps(w, 1, 1);
 }
 
 /** Estimated seconds a bomber spends flying home and back to rearm a resupply (bomb bay) magazine. */
 export const RESUPPLY_TRIP = 8;
 /** Average seconds per shot including magazine reloads (and, for bomb bays, the flight home to rearm). */
-export function cycleTime(w: ModuleDef): number {
-  const cd = w.cooldown ?? 1;
+export function cycleTime(w: ModuleDef, fireRate = 1, reloadMult = 1): number {
+  const cd = (w.cooldown ?? 1) / fireRate;
   if (!w.magazine || !w.reload) return cd;
-  return (cd * (w.magazine - 1) + w.reload + (w.resupply ? RESUPPLY_TRIP : 0)) / w.magazine;
+  return (cd * (w.magazine - 1) + w.reload * reloadMult / fireRate + (w.resupply ? RESUPPLY_TRIP : 0)) / w.magazine;
 }
 
 /** Alpha of a weapon: damage of one full magazine (clip weapons) or one volley (everything else), vs 0 armor, and the
@@ -648,12 +664,15 @@ export function analyticStats(d: Design): UnitStats {
   return s;
 }
 
-function statsFor(d: Design, forceSquad?: number, analytic = false): UnitStats & { _teamBase: number; _rawBase: number } {
+// Match migration compares the old squad tier without mutating the live catalogue or price cache.
+export const preRoleSquad = (d: Design) => statsFor(d, undefined, true, true).squad;
+
+function statsFor(d: Design, forceSquad?: number, analytic = false, legacyHull = false): UnitStats & { _teamBase: number; _rawBase: number } {
   const c = CHASSIS_BY_ID.get(d.chassis);
   const m = MOBILITY_BY_ID.get(d.mobility);
   if (!c || !m) throw new Error(`bad design parts: ${d.chassis}/${d.mobility}`);
   const size = c.size;
-  const mods = designModules(d);
+  const mods = legacyHull ? designModules(d) : combatModules(d);
   let hp = c.hp + m.hp * size;
   let armor = c.armor + m.armor;
   let weight = c.weight + m.weight * size;
@@ -679,7 +698,7 @@ function statsFor(d: Design, forceSquad?: number, analytic = false): UnitStats &
     partsCost += mod.cost;
     shield += mod.shield ?? 0;
     heal += mod.heal ?? 0;
-    dps += weaponDps(tunedWeapon(mod, tune));
+    dps += sustainedDps(tunedWeapon(mod, tune), fireRate, 1 - stack.reload);
     if (mod.cloak && !traits.includes(mod.cloak)) traits.push(mod.cloak);
     if (mod.hardened && !traits.includes('hardened')) traits.push('hardened');
   }
@@ -703,7 +722,7 @@ function statsFor(d: Design, forceSquad?: number, analytic = false): UnitStats &
   const turn = m.turn * c.agility * sizeTurn * (jet ? (load > 1 ? Math.max(0.5, 1 - (load - 1)) : 1) : loadTurnFactor(load)) * Math.max(0.3, 1 + (tune.turn ?? 0));
   const flying = m.kind === 'air';
   // backing-up speed factor: omni walkers and flyers have no reverse; ground drives back up at MobilityDef.reverse
-  const reverse = flying || traits.includes('omni') ? 1 : m.reverse ?? 1;
+  const reverse = flying || traits.includes('omni') ? 1 : (!legacyHull ? hullRole(c.id).reverse : undefined) ?? m.reverse ?? 1;
   const isStatic = m.kind === 'static';
 
   // ---- cost model ----
@@ -1116,7 +1135,7 @@ const defaultOrdersCache = new Map<string, DefaultOrders>();
 /** Battle orders a design gets when its placement (and Design.behavior) leave them unset. Shared by the sim, client
  *  and AI so all agree; an explicit true/false on a placement always wins.
  *  - kite: every mobile ground unit with a ranged weapon (any hull size, any range): it backs off when an enemy
- *    gets inside 70% of its reach. Not melee carriers (backing off would keep their blades out of reach), not
+ *    gets inside its preferred distance (70% of reach by default). Not melee carriers (backing off would keep their blades out of reach), not
  *    flyers (their own flight paths) and not static emplacements.
  *  - focus: any design with a ranged weapon of effective range >= DEFAULT_FOCUS_RANGE. */
 export function defaultOrders(d: Design | undefined): DefaultOrders {

@@ -8,7 +8,7 @@ import type { Design, Placement } from '../src/shared/types.ts';
 
 const D = (id: string, chassis: string, mobility: string, mounts: (string | null)[]): Design => ({ id, name: id, chassis, mobility, mounts });
 const designs = [
-  D('leech', 'warden', 'treads', ['leech', null]),
+  D('leech', 'arachnid', 'spider', ['leech', null]),
   D('prism', 'warden', 'treads', ['prism', null]),
   D('void', 'warden', 'treads', ['voidlance', null]),
   D('entropy', 'warden', 'treads', ['entropy', null]),

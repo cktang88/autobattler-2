@@ -30,7 +30,7 @@ test('squad tiers: cheap light units 16 to a block, pricier ones 8 or 4; medium 
   for (const size of [3, 4, 5]) assert.equal(squadFor(size, () => 1), 1);
   // the starters
   const sq = Object.fromEntries(STARTER_DESIGNS.map((d) => [d.name, computeStats(d).squad]));
-  assert.deepEqual([sq['Buzzsaw'], sq['Torchbug'], sq['Gnasher'], sq['Tank Hunter'], sq['Lancer'], sq['Hornet']], [8, 8, 8, 4, 4, 16]); // rules 7: light squads repriced up (SIZE_K 0.85 -> 0.97); the Hornet is a 16 again (SMALL_AIR_CAL.rotor[0] 0.7075: an 8-squad won ~30%)
+  assert.deepEqual([sq['Buzzsaw'], sq['Torchbug'], sq['Gnasher'], sq['Tank Hunter'], sq['Lancer'], sq['Hornet']], [8, 16, 8, 4, 4, 16]); // rules 7: light squads repriced up (SIZE_K 0.85 -> 0.97); the Hornet is a 16 again (SMALL_AIR_CAL.rotor[0] 0.7075: an 8-squad won ~30%)
   assert.deepEqual([sq['Missile Spire'], sq['Strafer'], sq['Tankbuster'], sq['Bulwark'], sq['Skyguard']], [1, 1, 1, 1, 1]); // (Spire: spider legs since the anchor was retired; Tankbuster a single unit since rules 7b's dearer cannon / Longarm)
   assert.equal(computeStats(EIGHT).squad, 8, 'test design EIGHT');
   for (const d of STARTER_DESIGNS) if (computeStats(d).size > 2) assert.equal(computeStats(d).squad, 1, d.name);
@@ -280,7 +280,7 @@ test('rules 7 migration (weapon pass): designs whose squad the weapon numbers ch
   const { STARTER_DESIGNS } = await import('../src/shared/starters.ts');
   const { MODULE_BY_ID } = await import('../src/shared/parts.ts');
   const { RULES_VERSION, migrateMatch, newMatch, newPlayer, weaponsReshaped } = await import('../src/shared/match.ts');
-  assert.equal(RULES_VERSION, 7);
+  assert.ok(RULES_VERSION >= 7);
   const gen = await generated();
   const snap = () => JSON.stringify([...MODULE_BY_ID.values()].map((m) => Object.fromEntries(Object.entries(m).sort())));
   const before = snap();
@@ -300,7 +300,7 @@ test('rules 7 migration (weapon pass): designs whose squad the weapon numbers ch
   ];
   const supply0 = m.players[0].supply;
   assert.equal(migrateMatch(m), true);
-  assert.equal(m.rules, 7);
+  assert.equal(m.rules, RULES_VERSION);
   await checkBoard(m, { 1: [30, 2] });
   assert.ok(m.players[0].board.some((u) => u.uid === 2) || m.players[0].supply > supply0, 'the reshaped block is kept (moved if needed) or sold back');
   assert.equal(migrateMatch(m), false, 'idempotent');

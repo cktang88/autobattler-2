@@ -56,7 +56,7 @@ for (const reversed of [false, true]) {
       previous = guard.odometer;
       speed = next;
     }
-    assert.ok(speed > 0.7 && speed < 1, 'back at marching pace');
+    assert.ok(Math.abs(speed - anchor.stats.speed) < 0.02, 'back at marching pace');
   });
 }
 
@@ -68,9 +68,11 @@ test('a short-range guard settles at its leash instead of reversing every tick',
   foe.x = guard.x = anchor.x;
   foe.y = anchor.y - 11.8;
   guard.y = anchor.y - 5;
+  const { x, y } = anchor;
   const distances = [];
   for (let i = 0; i < 120; i++) {
     b.step();
+    assert.ok(Math.hypot(anchor.x - x, anchor.y - y) < 0.02, 'rear guards clear the parked leader');
     if (i > 80) distances.push(Math.hypot(guard.x - anchor.x, guard.y - anchor.y));
   }
   assert.ok(Math.min(...distances) > 6, 'the guard advanced');

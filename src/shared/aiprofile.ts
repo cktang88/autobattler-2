@@ -2,7 +2,7 @@
 // AI deck builder / deploy planner (ai.ts) and the AI design pool (aipool.ts).
 
 import { MODULE_BY_ID } from './parts.ts';
-import { computeStats, defaultOrders, designModules, hitFactor, type DefaultOrders } from './stats.ts';
+import { computeStats, defaultOrders, combatModules, stackedBonuses, tunedWeapon, sustainedDps, hitFactor, type DefaultOrders } from './stats.ts';
 import type { Design, ModuleDef, UnitStats } from './types.ts';
 
 export type Role = 'swarm' | 'frontline' | 'antiArmor' | 'antiAir' | 'artillery' | 'flyer' | 'support' | 'skirmisher';
@@ -10,7 +10,7 @@ export const ROLES: readonly Role[] = ['swarm', 'frontline', 'antiArmor', 'antiA
 
 /** One weapon of a design, as the matchup maths sees it. */
 export interface WeaponInfo {
-  /** sustained dps (damage x burst x pellets / cooldown, before armour) */
+  /** sustained dps including tuning and reloads, before armour */
   dps: number;
   /** damage of one hit (one pellet) */
   hit: number;
@@ -85,20 +85,21 @@ export function profile(d: Design): Profile {
   const hit = profileCache.get(key);
   if (hit) return hit;
   const s = computeStats(d);
-  const mods = designModules(d);
+  const mods = combatModules(d);
+  const stack = stackedBonuses(mods);
   let aaDps = 0, groundDps = 0, apSum = 0, splashDps = 0, minRange = 0, splashRadius = 0, melee = false;
   const weapons: WeaponInfo[] = [];
-  let cloak: Profile['cloak'] = null, detect = false, smoke = false, jammer = false, reactive = 0, energyResist = 0, dome = false;
-  for (const m of mods) {
+  let cloak: Profile['cloak'] = null, detect = false, smoke = false, jammer = false, reactive = 0, dome = false;
+  for (const part of mods) {
+    const m = tunedWeapon(part, s.tune);
     if (m.cloak) cloak = cloak === 'phantom' ? cloak : m.cloak as Profile['cloak'];
     if (m.detect) detect = true;
     if (m.smoke) smoke = true;
     if (m.jammer) jammer = true;
     if (m.reactive) reactive += m.reactive;
-    if (m.energyResist) energyResist = Math.min(0.75, energyResist + m.energyResist);
     if (m.shieldAura) dome = true;
     if (m.kind !== 'weapon') continue;
-    const dps = weaponDps(m);
+    const dps = sustainedDps(m, Math.max(.3, 1 + stack.fireRate), 1 - stack.reload);
     if (m.targetsAir) aaDps += dps * (m.airBonus ?? 1);
     if (m.targetsGround !== false) {
       groundDps += dps;
@@ -112,7 +113,7 @@ export function profile(d: Design): Profile {
     weapons.push({
       dps, hit: m.damage ?? 0, ap: m.ap ?? 0, air: !!m.targetsAir, ground: m.targetsGround !== false,
       splash: Math.max(m.splash ?? 0, (m.chain ?? 0) > 0 ? 0.8 : 0, m.pierce ? 0.6 : 0, m.category === 'flame' ? 0.6 : 0),
-      range: (m.range ?? 1) * s.rangeMult, minRange: m.minRange ?? 0,
+      range: (m.range ?? 1) * (p === 'melee' ? 1 : s.rangeMult), minRange: m.minRange ?? 0,
       acc: Math.min(1, hitFactor(m)), missile: p === 'missile', melee: p === 'melee',
       explosive: p === 'shell' || p === 'rocket' || p === 'missile' || p === 'arc' || p === 'orb',
       energy: p === 'beam' || p === 'lightning' || p === 'rail' || p === 'flame' || (p === 'orb' && m.category === 'energy'),
@@ -123,7 +124,7 @@ export function profile(d: Design): Profile {
     stats: s, cost: s.cost, unitCost: s.unitCost, splashRadius, melee, size: s.size, aaDps, groundDps, ap: groundDps > 0 ? apSum / groundDps : 0,
     splashDps, minRange, range: s.range, toughPerCost: ehp / Math.max(1, s.unitCost), ehp,
     flying: s.flying, heal: s.heal, role: 'skirmisher', defaults: defaultOrders(d),
-    weapons, cloak, detect, smoke, jammer, reactive, energyResist, dome,
+    weapons, cloak, detect, smoke, jammer, reactive, energyResist: stack.energyResist, dome,
   };
   // Heavy flame projectors fight from the first rank. Their penetration
   // and reach would otherwise put them in the tank hunter or artillery row.

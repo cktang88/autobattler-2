@@ -95,3 +95,33 @@ test('AA stops mid-burst when the drone falls instead of shooting at its ground 
   assert.ok(shots>0);
   assert.equal(b.units[1].alive,false);
 });
+
+for (const [chassis, gun, target] of [
+  ['strikejet', 'aamissile', 'dreadnought'],
+  ['stratobomber', 'cruise', 'goliath'],
+]) test(chassis + ' finds a forward launch lane against a stationary ' + target, () => {
+  const fit = (id: string, part: string, slot: number): Design => ({
+    chassis: id, id, name: id, mobility: frameDrive(id),
+    mounts: CHASSIS.find(c => c.id === id)!.mounts.map((_, i) => i === slot ? part : null),
+  });
+  const jet = fit(chassis, gun, 0), contact = fit(target, 'sensor', 3);
+  assert.deepEqual(frameErrors(jet), []);
+  assert.deepEqual(frameErrors(contact), []);
+  const b = new Battle({ seed: 5, sides: [{ designs: [], units: [] }, { designs: [], units: [] }] });
+  b.spawnBlock(0, 1, jet, 1, [{ x: 48, y: 56 }]);
+  b.spawnBlock(1, 2, contact, 3, [{ x: 48, y: 36 }], 20);
+  const [shooter, victim] = b.units;
+  let fired = false;
+  while (!b.done && b.tick < 300 && victim.hp === victim.maxHp) {
+    // Fire control runs before movement. Check the heading at release.
+    const forward = (victim.x - shooter.x) * Math.cos(shooter.angle)
+      + (victim.y - shooter.y) * Math.sin(shooter.angle);
+    b.step();
+    if (b.events.some(e => e.t === 'fire' && e.unit === shooter.id)) {
+      assert.ok(forward >= 0, 'launched behind the wing');
+      fired = true;
+    }
+  }
+  assert.ok(fired, 'launcher remained masked throughout the approach');
+  assert.ok(victim.hp < victim.maxHp);
+});

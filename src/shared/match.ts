@@ -14,7 +14,7 @@
 // No Math.random / Date: callers pass `now` for timestamps.
 
 import { frameErrors } from './frames.ts';
-import { AIR_LASER_CAL, ARMOR_PRICE, GIANT_JET_CAL, LONG_REACH, HOVER_BRAWL, SIZE_K, SMALL_AIR_CAL, analyticStats, clearPriceCache, computeStats, dropExtraWeapons, replaceRetiredModules, levelMult, MAX_LEVEL, MOBILITY_CAL, MODULE_CAL, roundPrice, statsWithSquad, validateDesign } from './stats.ts';
+import { AIR_LASER_CAL, ARMOR_PRICE, GIANT_JET_CAL, LONG_REACH, HOVER_BRAWL, SIZE_K, SMALL_AIR_CAL, analyticStats, preRoleSquad, clearPriceCache, computeStats, dropExtraWeapons, replaceRetiredModules, levelMult, MAX_LEVEL, MOBILITY_CAL, MODULE_CAL, roundPrice, statsWithSquad, validateDesign } from './stats.ts';
 import type { BlockShape } from './grid.ts';
 import { DEPLOY_D, DEPLOY_W, MAX_SPACING, blockInZone, blocksOverlap, hasSpacing, normSpacing, squadLayout } from './grid.ts';
 import { mixSeed } from './rng.ts';
@@ -47,8 +47,9 @@ export const MAX_PLAYER_NAME = 24;
  *     factors were refitted: the analytic price moved, so some designs' squads (block shapes) changed.
  *  7: the weapon pass: weapon numbers and their price calibrations (MODULE_CAL) changed, and the price model learned
  *     shell flight time, splash falloff, minimum-range share and turret traverse; some designs' squads changed. Hulls
- *     carry at most 2 weapons (giants 3, titans 4): decks over the cap drop their weakest extra weapons. */
-export const RULES_VERSION = 7;
+ *     carry at most 2 weapons (giants 3, titans 4): decks over the cap drop their weakest extra weapons.
+ *  8: permanent hull systems affect prices and therefore some squad sizes. */
+export const RULES_VERSION = 8;
 /** First rules version on the / 5 price scale. */
 const RESCALED_RULES = 2;
 /** Units per light block before rules 3. */
@@ -165,6 +166,13 @@ export function migrateMatch(m: MatchState): boolean {
       // their shape may have changed); then every block whose squad the weapon pass moved
       const capped = capDeckWeapons(p);
       relegalizeBoard(p, new Set([...capped, ...weaponsReshaped(p)]));
+    }
+    if (from < 8) {
+      const changed = new Set<string>();
+      for (const d of p.deck) {
+        if (preRoleSquad(d) !== analyticStats(d).squad) changed.add(d.id);
+      }
+      if (changed.size) relegalizeBoard(p, changed);
     }
   }
   m.rules = RULES_VERSION;

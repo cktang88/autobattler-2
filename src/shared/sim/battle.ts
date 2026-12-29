@@ -7,7 +7,8 @@
 import { clearBearing, laneOpen, stationLanes, type FireLanes } from './fireControl.ts';
 import { CHASSIS, CHASSIS_BY_ID, MOBILITY_BY_ID, MODULE_BY_ID } from '../parts.ts';
 import { approxTurretD, bodyScale, fireOffsets, hullK } from '../mountgeo.ts';
-import { SPLASH_EDGE, dodgeChance, tunedWeapon, airRole, computeStats, standoffOrbit, damageKinds, stackedBonuses, defaultOrders, isValidDesign, levelMult, turretTurnRate, weaponDps } from '../stats.ts';
+import { hullRole } from '../hullRoles.ts';
+import { combatModules, SPLASH_EDGE, dodgeChance, tunedWeapon, airRole, computeStats, standoffOrbit, damageKinds, stackedBonuses, defaultOrders, isValidDesign, levelMult, turretTurnRate, weaponDps } from '../stats.ts';
 import { DEPLOY_D, FIELD_H, FIELD_W, MAX_FIELD_H, MAX_FIELD_W, METERS_PER_CELL, forwardY, normSpacing, placementUnitCenters } from '../grid.ts';
 import { makeRng, type Rng } from '../rng.ts';
 import { CLOAK_REVEAL, REPAIR_AURA_RANGE, START_DELAYS, STANCES, TARGET_PRIORITIES } from '../types.ts';
@@ -447,6 +448,7 @@ interface Internal {
   prio: TargetPriority;
   hold: boolean;
   kite: boolean;
+  kiteBand?: readonly [number, number];
   /** mount index of the weapon the kiting distances are measured from (-1: none) */
   kiteMi: number;
   focus: boolean;
@@ -901,9 +903,8 @@ export class Battle {
     let reactive = 0, energyResist = 0, hardened = traits.includes('hardened'), blastDmg = 0, blastR = 0, blastModule = '', blastFriendly = false;
     let dodge = 0, dodgeBullets = 0, deflect = 0, packPer = 0, packCap = 0, packR = 0, blastStun = 0, blastSlow = 0;
     let berserkBelow = 0, berserkDmg = 0, paintB = 0, paintDur = 0, ocMult = 0, ocIdle = 0, rushSpeed = 0, rushRate = 0, rushDur = 0, overheat = 0, cloakDmg = 0;
-    for (const mid of design.mounts) {
-      const d = mid ? MODULE_BY_ID.get(mid) : undefined;
-      if (!d) continue;
+    const modules = combatModules(design);
+    for (const d of modules) {
       if (d.cloak && cloak !== 'phantom') cloak = d.cloak;
       if (d.detect) detect = Math.max(detect, d.detect);
       if (d.shieldAura) { domeR = Math.max(domeR, d.shieldAura.radius); domeAmt = Math.max(domeAmt, d.shieldAura.amount); }
@@ -930,8 +931,8 @@ export class Battle {
       cloakDmg = Math.max(cloakDmg, d.cloakDamage ?? 0);
     }
     // percentage modules stack with diminishing returns (stats.ts stackedBonuses; same numbers as the price)
-    const stack = stackedBonuses(design.mounts.map((mid) => (mid ? MODULE_BY_ID.get(mid) : undefined)).filter((d): d is ModuleDef => !!d));
-    regen = stack.regen; fireRate = 1 + stack.fireRate; reloadBonus = stack.reload; energyResist = stack.energyResist;
+    const stack = stackedBonuses(modules);
+    regen = stack.regen; fireRate = Math.max(.3, 1 + stack.fireRate); reloadBonus = stack.reload; energyResist = stack.energyResist;
     const maxHp = stats.hp * lm;
     const u: SimUnit = {
       id, side, uid, design, stats, level, x: c.x, y: c.y, angle: heading, hp: maxHp, maxHp,
@@ -963,7 +964,7 @@ export class Battle {
       dodge: dodge > 0 ? dodgeChance(dodge, stats.size, stats.speed) : 0, dodgeB: dodge > 0 ? dodgeChance(dodge, stats.size, stats.speed) * dodgeBullets : 0,
       deflect, packPer, packCap, packR, blastStun, blastSlow,
       meleeOnly: hasWeapon && wpns.every((w) => !w || w.heal > 0 || w.melee), avoidSide: 0, avoidT: 0, stuckT: 0, trigA: NaN, cosA: 1, sinA: 0,
-      prio: cfg.prio, hold: cfg.hold, kite: cfg.kite && !stats.isStatic, kiteMi: kiteMountOf(wpns, cfg.kiteMount), focus: cfg.focus, stance: cfg.stance,
+      prio: cfg.prio, hold: cfg.hold, kite: cfg.kite && !stats.isStatic, kiteBand: hullRole(design.chassis).kite, kiteMi: kiteMountOf(wpns, cfg.kiteMount), focus: cfg.focus, stance: cfg.stance,
       delayTicks: Math.round(cfg.delay * TICK_RATE), retreatOn: cfg.retreat && !stats.isStatic, retreating: false, flankDone: false,
       idleT: 0, bombGate: 0, shred: 0, shredT: 0, postX: c.x, postY: c.y, orbiting: false, escortBlock: -1, paceX: 0, paceY: 0, escUnit: -1, escThreat: -1, isSupport, airRole: airRole(design), valueVal: stats.unitCost * lm, swarmKey: stats.size * 1e5 + stats.unitCost,
       block: cfg.block, offx: cfg.offx, offy: cfg.offy, sepMin: cfg.sepMin,
@@ -3020,8 +3021,8 @@ export class Battle {
         const ally = this.ints[goal.id];
         this.follow(I, ally, 0, -fwd * Math.max(1.6 + ally.radius, this.followRoom(I, ally)), 0.6);
         return;
-      } else if (kiteR < 0.7) {
-        // kiting: an enemy got inside 70% of our range, back away (every unit fires on the move: no pause to shoot)
+      } else if (kiteR < (I.kiteBand?.[0] ?? .70)) {
+        // kiting: an enemy crossed the inner edge of the engagement band, back away (every unit fires on the move: no pause to shoot)
         gx = clamp(u.x - (dx / Math.max(d, 1e-6)) * 3, I.radius, FIELD_W - I.radius);
         gy = clamp(u.y - (dy / Math.max(d, 1e-6)) * 3, I.radius, FIELD_H - I.radius);
         stopDist = 0;
@@ -3037,9 +3038,20 @@ export class Battle {
             // push each other across the boundary at the same intercept.
             const files = this.blockUnits[I.block];
             const file = files.indexOf(u.id) - (files.length - 1) * 0.5;
-            const spacing = Math.min(2.1 / files.length, (2 * I.radius + 0.5) / ESCORT_LEASH);
-            const angle = Math.atan2(ey, ex) + file * spacing * clamp(reach - ESCORT_LEASH, 0, 1);
             const radius = ESCORT_LEASH - 0.4;
+            // Allow the full length of a turning hull and the same-squad gap.
+            const spacing = Math.min(2.1 / files.length, (2 * I.bound + 0.42) / radius);
+            let angle = Math.atan2(ey, ex) + file * spacing * clamp(reach - ESCORT_LEASH, 0, 1);
+            // A rear guard's direct path to its intercept can run through
+            // the leader. Limit the chord to a tangent of the clearance
+            // circle so the guard walks around instead of shoving it.
+            const room = Math.min(this.followRoom(I, lead), radius - 0.2);
+            if (room > 0) {
+              const dx = u.x - lead.px, dy = u.y - lead.py;
+              const from = Math.atan2(dy, dx);
+              const sweep = Math.acos(room / Math.max(room, Math.hypot(dx, dy))) + Math.acos(room / radius);
+              angle = from + clamp(angDiff(from, angle), -sweep, sweep);
+            }
             this.follow(I, lead, Math.cos(angle) * radius, Math.sin(angle) * radius, 0.12);
             return;
           }
@@ -3105,13 +3117,16 @@ export class Battle {
         // to contact, and every gun that can hit it must have it in reach (a charger with a long gun and a buzzsaw used
         // to park at 40% of the gun's range and never swing; one with a long and a short gun left the short one idle)
         if (charge) wantMove = I.meleeOnly || relevantMelee || !engaged || goalEdge(u.x, u.y) > CHARGE_GUN_FRAC * engageR;
-        else if (kiteR <= 0.9) {
+        else if (kiteR <= (I.kiteBand?.[1] ?? .90)) {
           // kiting: parked at our range edge. If the kite gun still has nothing to shoot (the hull came to rest
           // turned away, e.g. after backing off, leaving the mount out of reach) swing the hull back to face the goal.
           if (u.mounts[kiteMi].target < 0 && u.stun <= 0) u.angle = turnToward(u.angle, Math.atan2(dy, dx), spinRate(I) * DT);
           else this.faceTarget(I);
           return;
         }
+        // A close screen must still advance after its first long shot. The
+        // band applies only when the selected gun can engage this target.
+        else if (kiteMi >= 0 && I.kiteBand) wantMove = true;
         else if (engaged && !I.meleeOnly) wantMove = false; // every gun that can hit the goal is in range: hold, don't bum-rush
         else wantMove = true; // close in (every unit fires while moving); brawlers charge all the way into contact
         if (!wantMove) {
@@ -3444,6 +3459,12 @@ export class Battle {
       // standoff jet: circle the ground goal inside its guns' reach (artillery, long guns) instead of strafing passes
       // that spend only moments between their minimum and maximum range
       want = this.orbitHeading(I, goal.x, goal.y, I.standoff);
+      // The orbit can keep a stationary target just aft of the wing forever.
+      // Turn inward to open the launch lane, then return to the orbit.
+      if (I.wpns.some((w, i) => w?.masked && u.mounts[i].target === goal.id && u.mounts[i].cooldown <= 0 &&
+          (w.def.projectile === 'missile' || w.def.projectile === 'rocket'))) {
+        want = Math.atan2(goal.y - u.y, goal.x - u.x);
+      }
       I.strafeT = 0;
     } else if (I.strafeT > 0) {
       I.strafeT -= DT;
@@ -3452,7 +3473,12 @@ export class Battle {
       const dx = goal.x - u.x, dy = goal.y - u.y;
       const d = Math.sqrt(dx * dx + dy * dy);
       want = Math.atan2(dy, dx);
-      if (d < 1.2 || (d < 2.5 && Math.abs(angDiff(u.angle, want)) > 1.2)) {
+      if (goal.flying && d < I.radius + this.ints[goal.id].radius &&
+          I.wpns.some((w, i) => w?.masked && u.mounts[i].target === goal.id)) {
+        // Large airframes can keep a head-on attacker outside its usual
+        // overshoot distance. Bank clear instead of pushing the target.
+        want = u.angle + I.loopDir;
+      } else if (d < 1.2 || (d < 2.5 && Math.abs(angDiff(u.angle, want)) > 1.2)) {
         I.strafeT = 1.1; // overshoot, then loop back
         I.loopDir = -I.loopDir; // alternate the loop each pass: runs trace a figure eight over the target
         want = u.angle;
@@ -3720,7 +3746,11 @@ export class Battle {
               const ang = ((i * 7 + j * 13) % 16) * (TAU / 16);
               dx = Math.cos(ang); dy = Math.sin(ang); d = 1;
             } else { dx /= d; dy /= d; }
-            const overlap = (rr - d) * 0.5;
+            // A screening line can be closing on advancing armor from both
+            // ends. Restore a little more of its ordered interval per tick
+            // before the next pair pushes the same file inward again.
+            const spaced = A.hold && B.hold && A.block === B.block && A.sepMin > 2;
+            const overlap = (rr - d) * (spaced ? .65 : .5);
             const tm = A.mass + B.mass;
             const ka = B.mass / tm, kb = A.mass / tm;
             a.x -= dx * overlap * ka; a.y -= dy * overlap * ka;

@@ -7,7 +7,7 @@
 
 import { Battle } from './sim/battle.ts';
 import { blockDims, DEPLOY_D, DEPLOY_W, rectsOverlap } from './grid.ts';
-import { computeStats, designModules, hitFactor, weaponDps } from './stats.ts';
+import { computeStats, combatModules, hitFactor, stackedBonuses, sustainedDps, tunedWeapon, tuneOf } from './stats.ts';
 import type { Design, Placement, UnitStats } from './types.ts';
 
 export interface TargetType { key: string; label: string; armor: number; shield: number; air: boolean; squad: boolean; tip: string }
@@ -24,13 +24,15 @@ export const TARGETS: TargetType[] = [
 /** Damage per second one unit of the design deals to a target type (the sim's per-hit rule, times expected accuracy). */
 export function dpsVs(d: Design, t: TargetType): number {
   let v = 0;
-  for (const m of designModules(d)) {
+  const mods = combatModules(d), stack = stackedBonuses(mods), tune = tuneOf(mods);
+  for (const part of mods) {
+    const m = tunedWeapon(part, tune);
     if (m.kind !== 'weapon' || !m.damage) continue;
     if (t.air ? !m.targetsAir : !m.targetsGround) continue;
     const raw = m.damage * (t.air ? m.airBonus ?? 1 : 1);
     // shields soak each hit at full strength; armour takes a flat amount off every hull hit (never below 15%)
     const eff = t.shield ? raw * (m.shieldMult ?? 1) : Math.max(raw * 0.15, raw - t.armor * (1 - (m.ap ?? 0)));
-    let w = weaponDps(m) * (eff / m.damage) * Math.min(1, hitFactor(m));
+    let w = sustainedDps(m, Math.max(.3, 1 + stack.fireRate), 1 - stack.reload) * (eff / m.damage) * Math.min(1, hitFactor(m));
     if (t.squad && m.splash) w *= 1 + 0.8 * m.splash; // a blast catches several units of a packed squad
     if (t.squad && m.chain) w *= 1 + 0.5 * m.chain;
     v += w;
