@@ -153,17 +153,18 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
     const rackScale=!rack?1:ch.id==='carrier'?.83:!main&&ch.id==='leviathan'?.78:1;
     const store=plane?flightStation(ch.id,i,arms.length):undefined;
     const battery=ch.id==='citadel'?(i<2?.196:.157):(i<2?.314:.189);
-    const scale=ch.id==='titan'&&!main?W*.164:corner?W*battery:train?W*.59:Math.min(L*.84,W*beam)*rackScale*(store?store.scale:main?(frame==='scout'?.86:1):paired?.61:auxiliary===1?.63:.53);
+    const rotaryKeep=ch.id==='goliath' && primary?.id==='avenger' && !twin;
+    const scale=rotaryKeep && main ? W*.513 : ch.id==='titan'&&!main?W*.164:corner?W*battery:train?W*.59:Math.min(L*.84,W*beam)*rackScale*(store?store.scale:main?(frame==='scout'?.86:1):paired?.61:auxiliary===1?.63:.53);
     const tool=main&&profile==='manipulator';
     const siegePair=ch.id==='bastion'&&paired&&main&&mod.id==='railgun';
     const shoulderCannon=shoulders&&ch.id==='warlord'&&mod.id==='cannon';
-    const breadth=scale*(siegePair?.42:shoulderCannon?.428:tool?.68:shoulders&&ch.id==='warlord'?.56:shoulders?.69:paired?.551:rack?.824:giant?.831:.725);
+    const breadth=scale*(siegePair?.42:shoulderCannon?.396:tool?.68:shoulders&&ch.id==='warlord'?.56:shoulders?.69:paired?.551:rack?.824:giant?.831:.725);
     const splitBattery=!main&&paired&&ch.id==='citadel';
     const spacing=siegePair?W*.151:shoulderCannon?W*.212:shoulders?scale*(ch.id==='warlord'?.41:ch.id==='strider'?.494:.408):splitBattery?scale*.448:breadth*(rack?.292:.267);
     const axis=shoulderCannon?.221:ch.id==='carriage'?.48:ch.id==='centipede'&&mod.id==='mortar'?.401:profile==='torso'?.259:profile==='recon'?.254:rack?.314:artillery?.335:giant?.312:.276;
     const mouth=paired?spacing/scale:0;
     const gap=mouth+(breadth/scale)*(rack?.249:.201);
-    const primaryLength=ch.id==='goliath'&&mod.id==='avenger'?.769:siegePair?.664:shoulderCannon?.669:ch.id==='titan'&&mod.id==='annihilator'?.887:ch.id==='crab'?.393:ch.id==='strider'&&rack?.327:ch.id==='siegeplat'&&long?.51:
+    const primaryLength=ch.id==='goliath'&&mod.id==='avenger'?.769:siegePair?.664:shoulderCannon?.603:ch.id==='titan'&&mod.id==='annihilator'?.887:ch.id==='crab'?.393:ch.id==='strider'&&rack?.327:ch.id==='siegeplat'&&long?.51:
       (gunLengths[ch.id]??1)*(rack?.477*rackScale:long?.968:compact?.528:shoulders?.661:type==='tracer'?.643:.761);
     const length=corner?scale*(rack?.87:long?1.72:ch.id==='colossus'?1.64:1.33):train?W*(mod.id==='mortar'?.74:rack?.53:.69):tool?breadth:store?L*store.length:main?L*primaryLength:scale*(rack?.822:long?1.31:1.111);
     t.r=scale*.3;
@@ -230,7 +231,7 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
       }else{
         if(main){
           const bed=ch.id==='carriage'?[.18,.156]:ch.id==='broodmother'?[0,.37]:ch.id==='crab'?[.5,.14]:turretBeds[ch.id];
-          const deckX=ch.id==='carrier'?-.29:undefined;
+          const deckX=ch.id==='carrier'?-.29:ch.id==='warlord'?0:undefined;
           yaw.position.y=(bed?.[1]??(tool&&ch.id==='mantis'?-.119:.257))*H-(profile==='torso'?.103:tool?.058:.09)*scale;
           yaw.position.x=(bed?.[0]??deckX??(artillery?-.062:long?-.035:rack?-.061:0))*L;
         }
@@ -244,7 +245,25 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
           const cradle=host.r/.3;
           yaw.position.set(x*cradle,y*cradle,z*cradle);
         }
-        bake('bearing'+index,station(main?profile:'yoke',main?gap*2:splitBattery?1.06:paired?.51:.30,paired,far,auxiliary,mod.id,mod.category,axis,giant,mouth,auxiliary===2&&arms.at(-1)?.id===arms.at(-2)?.id,ch.id),yaw,scale,scale,scale);
+        if(main && ch.id==='warlord'){
+          // Carry the armored shoulders, their magazines and the rear
+          // exchangers on the waist bearing. Feet and hip shafts stay put.
+          const torso=body.getObjectByName('hull')!;
+          torso.position.copy(yaw.position).negate();
+          yaw.add(torso);
+        }
+        const bearing=station(main?profile:'yoke',main?gap*2:splitBattery?1.06:paired?.51:.30,paired,far,auxiliary,mod.id,mod.category,axis,giant,mouth,auxiliary===2&&arms.at(-1)?.id===arms.at(-2)?.id,ch.id);
+        if(main && (ch.id==='bastion'||ch.id==='goliath')){
+          const siege=ch.id==='bastion';
+          const stroke=H*(siege?.257:.161);
+          t.lift={rest:yaw.position.y,stroke,start:siege?.28:.14,end:siege?-.32:-.41};
+          // Nested piston sleeve retracts into the well below the deck.
+          const sleeve=new T.Mesh(new T.CylinderGeometry(.21,.223,stroke/scale+.05,far?12:32));
+          sleeve.position.y=.048-stroke/(2*scale);
+          sleeve.name='steel';
+          bearing.add(sleeve);
+        }
+        bake('bearing'+index,bearing,yaw,scale,scale,scale);
       }
       if(tool)pitch.position.set(.414*scale,.146*scale,paired?(sister?.405:-.405)*scale:0);
       else pitch.position.set(.082*scale,(main?axis:.198)*scale,paired?(sister?spacing:-spacing):0);
@@ -323,6 +342,7 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
     if(ch.id==='mantis'&&tool&&t.spin)recoil.rotation.x=Math.PI/2;
     t.tris=tris-start;
   }
+  const restHeights=moving.map(joint=>joint.position.y);
   root.name='foundry';
   return {root,body,design,team,turrets,L,W,S,flying,radius:Math.max(L,W)*.65,tris,
     animate(time,dt,speed,dir=0){
@@ -332,7 +352,7 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
         const swing=Math.sin(stride)*speed;
         joint.rotation.z=.29*swing*Math.cos(dir);
         joint.rotation.x=-.19*swing*Math.sin(dir);
-        joint.position.y=.045*speed*Math.max(0,Math.cos(stride));
+        joint.position.y=restHeights[i]+.045*speed*Math.max(0,Math.cos(stride));
       });
     }};
 }

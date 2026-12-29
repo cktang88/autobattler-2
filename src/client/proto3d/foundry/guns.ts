@@ -109,6 +109,13 @@ export function buildGun(kind:string, seed:number, far:boolean, chassis=''): THR
     plate('armor',-.276,-.114,.009,0,.331,.323,.97,.14);
     plate('steel',-.338,-.274,0,0,.224,.246,1.18,.08);
     plate('recess',-.348,-.335,0,0,.182,.213);
+    for(const x of [-.293,-.096,.086]){
+      plate('steel',x,x+.024,0,0,.342,.336,.985);
+      if(!far)for(const s of sides){
+        plate('trim',x+.003,x+.019,.173,s*.095,.009,.041);
+        tube('steel',x+.005,x+.017,.046,s*.177,.016,.016,6).rotation.y=Math.PI/2;
+      }
+    }
     plate('armor',-.109,.115,.016,0,.306,.284,.87,-.21);
     plate('steel',-.201,.003,.167,0,.054,.126,.78,-.17);
     for(const s of sides){
@@ -139,7 +146,16 @@ export function buildGun(kind:string, seed:number, far:boolean, chassis=''): THR
       plate('steel',.109,.958,y,0,.077,.178,.75,.07*s);
       plate('armor',.202,.619,s*.118,0,.052,.193,.79,-.19*s);
       plate('steel',.626,.903,s*.112,0,.037,.141,.73,.08*s);
-      plate('armor',.911,.995,y,0,.079,.189,.91,-.06*s);
+      plate('armor',.871,.995,y*1.24,0,.086,.223,.91,-.06*s);
+      // Pierced brake. Three narrow webs join the cap to the barrel,
+      // leaving two real side ports and an open front for the projectile.
+      for(const x of [.869,.915,.972])
+        plate('steel',x,x+(x===.972?.028:.016),0,s*.094,.19,.046,.95);
+      if(!far){
+        plate('trim',.988,1,s*.111,0,.064,.22,.98);
+        for(const x of [.877,.924,.982])
+          tube('trim',x-.004,x+.004,.019,s*.118,.012,.012,6).rotation.y=Math.PI/2;
+      }
       plate('steel',.175,.489,-.085,s*.121,.064,.075,.76,.12);
       const z=s*.098;
       plate('recess',.198,.882,0,z*.8,.092,.024,.59);

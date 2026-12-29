@@ -282,6 +282,36 @@ export function station(system:string, width:number, paired:boolean, far:boolean
     }
     return g
   }
+  if(chassis==='warlord' && paired && kind==='cannon'){
+    // The two guns share waist traverse. Each saddle bolts directly into
+    // its own shoulder, leaving the triangular armored snout unobstructed.
+    ring(.139,.104,.083,'steel');
+    ring(.183,.089,.017,'armor');
+    ring(.194,.065,.012,'recess');
+    for(const s of sides){
+      const z=s*armSpan;
+      shaft('steel',0,.108,z,.115,.042,'y');
+      shaft('recess',0,.134,z,.108,.022,'y');
+      shaft('steel',.082,axis,z,.048,.192);
+      for(const d of [-1,1]){
+        const c=armSpan+d*.084;
+        skin([[-.144,.117,.192,c-.026,c+.023],[-.077,.103,.251,c-.027,c+.026],
+          [.102,.127,.285,c-.024,c+.029],[.166,.177,.236,c-.019,c+.018]],s,'armor');
+        if(!far){
+          shaft('steel',.082,axis,s*(c+.028*d),.049,.019);
+          shaft('trim',.082,axis,s*(c+.039*d),.021,.009,'z',8);
+          strut('steel',[-.154,.136,s*c],[-.056,.186,s*c],.019);
+          strut('trim',[-.066,.181,s*c],[.061,.22,s*c],.011);
+        }
+      }
+      hose([[-.239,.165,z],[-.185,.226,z*.88],[-.169,.155,z*.67],[-.036,.13,z*.62]],.014);
+      if(!far && s>0)for(let i=0;i<8;i++){
+        const a=i*Math.PI/4;
+        shaft('trim',.076*Math.cos(a),.199,.076*Math.sin(a),.005,.008,'y',6);
+      }
+    }
+    return g;
+  }
   if(torso&&['hunter','raider','strider','warlord','titan','mantis'].includes(chassis)){
     // The cockpit and radiator banks stay with the redesigned body. Only
     // the crosshead, feed hoses and trunnions ride the slew ring.

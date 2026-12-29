@@ -28,6 +28,8 @@ import { arc, artillery, carbine, cradle, emitter, flame, lens, railDriver, rota
 export interface Turret {
   /** yaw group: rotate .rotation.y for traverse */
   yaw: THREE.Group;
+  /** Telescoping slew drive. Heights are relative to the body origin. */
+  lift?: { rest: number; stroke: number; start: number; end: number };
   /** pitch group (barrels hang off this) */
   pitch: THREE.Group;
   /** barrel assembly that kicks back on firing */
@@ -228,6 +230,12 @@ export function aimTurret(t: Turret, lx: number, lz: number, dt: number, rate = 
   let diff = want - t.yaw.rotation.y;
   diff = Math.atan2(Math.sin(diff), Math.cos(diff));
   t.yaw.rotation.y += diff * Math.min(1, dt * rate);
+  // A cam tied to actual bearing clears the rear deck, even if the
+  // target reverses midway through a turn. Both guns ride the same race.
+  if (t.lift) {
+    const { rest, stroke, start, end } = t.lift;
+    t.yaw.position.y = rest + stroke * ease((start - Math.cos(t.yaw.rotation.y)) / (start - end));
+  }
   return Math.abs(diff);
 }
 /** Aim a pod riding a host turret: the pod's yaw is relative to the host, so it takes the wanted unit-local angle

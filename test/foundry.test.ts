@@ -4,7 +4,7 @@ import * as T from 'three';
 import { CHASSIS, MODULES } from '../src/shared/parts.ts';
 import { buildFoundryUnit, foundryScale } from '../src/client/proto3d/foundry/index.ts';
 import { buildGun } from '../src/client/proto3d/foundry/guns.ts';
-import { recoilKick, recoilRelax } from '../src/client/proto3d/weapons3d.ts';
+import { aimTurret, recoilKick, recoilRelax } from '../src/client/proto3d/weapons3d.ts';
 
 const designs:Record<string,string>={
   scout: 'wheels:mg',
@@ -250,4 +250,39 @@ test('Peregrine and Gun Carriage keep the muzzle on the traversing slide at both
     assert.ok(Math.abs(displacement.length()-.04)<1e-5,id);
     assert.ok(displacement.y<0 && displacement.z>0,id);
   }
+});
+
+test('Bastion and Warhulk lift the slew race over rear equipment and return to the deck',()=>{
+  for(const id of ['bastion','goliath'])for(const far of [false,true]){
+    const u=build(id,designs[id],far);
+    const [gun]=u.turrets;
+    const {x,y,z}=gun.yaw.position;
+    const aim=(angle:number)=>aimTurret(gun,x+Math.cos(angle),z+Math.sin(angle),1);
+    const root=u.root.getObjectByName('hull')!;
+    const deck=new T.Box3().setFromObject(root,true);
+    for(const sign of [1,-1]){
+      aim(sign*Math.PI);
+      const tip=gun.muzzles[0].getWorldPosition(new T.Vector3());
+      assert.ok(tip.y>deck.max.y,id+' rear clearance '+tip.y+' vs '+deck.max.y);
+      aim(0);
+      assert.equal(gun.yaw.position.y,y);
+    }
+  }
+});
+
+test('Warlord turns its armored torso and both cannons without moving the feet',()=>{
+  const u=build('warlord',designs.warlord);
+  const [gun,other]=u.turrets;
+  const hull=u.root.getObjectByName('hull')!;
+  const feet=u.root.getObjectsByProperty('name','limb');
+  assert.equal(feet.length,2);
+  u.root.updateMatrixWorld(true);
+  const before=feet.map(f=>f.matrixWorld.clone());
+  const rest=hull.matrixWorld.clone();
+  aimTurret(gun,0,1,1);
+  u.animate(1,.016,0);
+  u.root.updateMatrixWorld(true);
+  assert.ok(!hull.matrixWorld.equals(rest));
+  assert.equal(other.yaw.parent,gun.yaw);
+  feet.forEach((f,i)=>assert.ok(f.matrixWorld.equals(before[i])));
 });
