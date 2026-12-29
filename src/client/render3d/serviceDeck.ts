@@ -1,58 +1,132 @@
-// Garage turntable. Radial joints, inset guides and painted index marks are
-// shaded on one receiving plane so there is no depth fighting at range zoom.
+// One shadow-receiving surface. Wet reflections are local to the bay lights,
+// so orbiting never requires a mirrored scene, depth buffer or second camera.
 import * as THREE from 'three';
 
+function deckNoise() {
+  // Independent channels for relief, oil stains, tire streaks and aggregate.
+  // Hardware mip filtering also removes shimmer when zoomed out to ranges.
+  const data = new Uint8Array(128 * 128 * 4);
+  let seed = 59418;
+  for (let i = 0; i < data.length; i++) {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    data[i] = seed >>> 24;
+  }
+  const noise = new THREE.DataTexture(data, 128, 128);
+  noise.wrapS = noise.wrapT = THREE.RepeatWrapping;
+  noise.magFilter = THREE.LinearFilter;
+  noise.minFilter = THREE.LinearMipmapLinearFilter;
+  noise.generateMipmaps = noise.needsUpdate = true;
+  return noise;
+}
+
 export function serviceDeck() {
-  const radius = { value: 2 };
-  const material = new THREE.MeshStandardMaterial({ roughness: 0.66, metalness: 0.24 });
+  const radius = { value: 2 }, yaw = { value: 0 };
+  const noise = deckNoise();
+  const material = new THREE.MeshStandardMaterial();
   material.onBeforeCompile = shader => {
     shader.uniforms.deckRadius = radius;
+    shader.uniforms.deckYaw = yaw;
+    shader.uniforms.deckNoise = { value: noise };
     shader.vertexShader = 'varying vec2 deckXZ;\n' + shader.vertexShader.replace('#include <begin_vertex>',
       '#include <begin_vertex>\ndeckXZ = position.xz;');
-    shader.fragmentShader = 'varying vec2 deckXZ; uniform float deckRadius;\n' + shader.fragmentShader
+    shader.fragmentShader = /* glsl */ `
+      varying vec2 deckXZ;
+      uniform float deckRadius, deckYaw;
+      uniform sampler2D deckNoise;
+      float deckBand(float d, float w, float aa) {
+        return 1. - smoothstep(w - aa, w + aa, abs(d));
+      }
+    ` + shader.fragmentShader
       .replace('#include <map_fragment>', /* glsl */ `
-        vec2 p = deckXZ / deckRadius;
+        float cy = cos(deckYaw), sy = sin(deckYaw);
+        mat2 bay = mat2(cy, sy, -sy, cy);
+        vec2 m = bay * deckXZ * 5.;
+        float R = 5. * deckRadius;
+        vec2 p = m / R;
         float r = length(p);
-        float a = atan(p.y, p.x + 0.000001) / 6.2831853;
-        float px = max(0.0001, length(fwidth(p)) * 0.54);
-        float turn = 1.0 - smoothstep(1.0 - px, 1.0 + px, r);
-        float ring = min(abs(r - 0.85), abs(r - 0.966));
-        float radial = abs(fract(a * 16.0 + 0.5) - 0.5) * r * 0.39;
-        float cuts = min(ring, max(radial, 0.54 - r));
-        float seam = 1.0 - smoothstep(0.0, 0.0035 + px, cuts);
-        float inner = 1.0 - smoothstep(0.0, 0.005 + px, abs(r - 0.54));
-        float tick = (1.0 - smoothstep(0.0, 0.011 + px, abs(r - 0.925))) *
-                     (1.0 - smoothstep(0.06, 0.14, abs(fract(a * 128.0) - 0.5)));
-        float guide = (1.0 - smoothstep(0.002, 0.006 + px, abs(r - 0.87))) *
-                      smoothstep(0.08, 0.11, abs(fract(a * 8.0) - 0.5));
-        float scuff = sin(130.0 * r + sin(14.0 * p.y)) * 0.018;
-        vec3 steel = mix(vec3(0.025, 0.036, 0.048), vec3(0.115, 0.142, 0.16), turn);
-        steel *= 1.0 - 0.72 * seam - 0.34 * inner + scuff;
-        // Fixed two-metre slab seams and service lanes around the lift.
-        vec2 m=deckXZ*5.;
-        vec2 edge=abs(fract(m*.5+.5)-.5)*2.;
-        float aa=max(.0001,length(fwidth(m))*.58);
-        float seamM=1.-smoothstep(.003,.013+aa,min(edge.x,edge.y));
-        seamM*=mix(1.,.24,smoothstep(.021,.107,aa));
-        float grain=fract(52.982*fract(dot(floor(m*76.),vec2(.06711,.005837))));
-        float lane=max(abs(m.x),abs(m.y))-deckRadius*5.;
-        vec3 floorPaint=vec3(.068,.081,.092)*(1.-.55*seamM);
-        floorPaint=mix(floorPaint,vec3(.53,.29,.065),.79*(1.-smoothstep(.034,.052+aa,abs(lane-1.48))));
-        float drain=1.-smoothstep(.09,.112+aa,abs(lane-1.93));
-        floorPaint*=1.-drain*(.85-.41*smoothstep(.09,.15,fract((m.x+m.y)*7.)));
-        steel=mix(steel, floorPaint,1.-turn);
-        steel*=.93+.14*grain*clamp(.023/aa,0.,1.);
-        steel*=1.-.48*smoothstep(1.,1.78,r);
-        diffuseColor.rgb = mix(steel, vec3(0.44, 0.49, 0.50), tick * 0.58);
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.68, 0.33, 0.065), guide);
+        float a = atan(p.y, p.x + .000001) / 6.2831853;
+        float aa = max(.0001, length(fwidth(m)) * .52);
+        float px = aa / R;
+        float turn = 1. - smoothstep(1.-px, 1.+px, r);
+
+        // A few metres per broad stain, down to centimetre-scale aggregate.
+        vec4 broad = texture2D(deckNoise, m / 264.);
+        vec4 stain = texture2D(deckNoise, m / 56. + .231);
+        vec4 grit = texture2D(deckNoise, m / 9.7 - .316);
+        vec4 fleck = texture2D(deckNoise, m / 1.74);
+        vec4 streak = texture2D(deckNoise, m * vec2(.27, .009));
+        vec4 ripple = texture2D(deckNoise, m * vec2(.021, .179));
+        vec2 slab = vec2(5.4, 6.5);
+        vec2 joint = abs(fract(m / slab + .5) - .5) * slab;
+        float gab = deckBand(min(joint.x, joint.y), .013, aa) * clamp(.026/aa, 0., 1.);
+        float oil = smoothstep(.51,.73, dot(vec3(broad.b,stain.b,grit.g), vec3(.45,.39,.16)));
+        float wetness = dot(vec4(broad.r,stain.g,grit.b,ripple.a), vec4(.49,.31,.14,.06));
+        float pool = smoothstep(.55, .608, wetness + .06*gab);
+        float damp = smoothstep(.26, .6, wetness);
+        float wear = smoothstep(.27,.61, dot(vec3(stain.a,grit.a,fleck.b),vec3(.42,.36,.22)));
+
+        // Twin black wheel bands down the approach and a turning arc.
+        float lane = abs(abs(p.x + .035*p.y*p.y) - .36);
+        float tracks = deckBand(lane, .059, .025+px) * (1.-smoothstep(-.55,.06,p.y));
+        float arc = abs(length(p - vec2(1.45,.06)) - 1.51);
+        tracks = max(tracks, deckBand(arc, .049, .027+px) * smoothstep(.28,.94,p.y));
+        tracks *= (.24 + .76*streak.r) * (.65+.35*stain.a);
+        vec3 slabColor = vec3(.047,.054,.063) * (.56+.33*broad.g+.33*stain.r+.22*grit.r);
+        slabColor *= (1.-.59*gab) * (1.-.4*oil) * (1.-.44*damp);
+
+        // Annular bearing gap, burnished lip and concentric steel races.
+        float race = deckBand(r-.939,.05,px);
+        float gap = max(deckBand(r-1.,.013,px), deckBand(r-.883,.008,px));
+        float panel = abs(fract(a*16. + .5)-.5) * r * .393;
+        float seam = deckBand(panel,.0024,px)*smoothstep(.34,.35,r);
+        seam = max(seam, deckBand(r-.345,.0035,px));
+        float polish = sin(214.*r + .8*grit.g) * .04 * clamp(.011/px,0.,1.);
+        vec3 steel = mix(vec3(.071,.082,.094), vec3(.12,.129,.132), race);
+        steel *= (.82 + polish + .16*grit.b + .2*stain.a) * (1.-.48*seam);
+        steel *= 1.-.34*oil-.2*damp;
+        float lip = max(deckBand(r-.978,.0042,px), deckBand(r-1.022,.003,px));
+        vec3 base = mix(slabColor,steel,turn) + lip * vec3(.084,.093,.1);
+        // Short worn warning sectors on the stationary side of the bearing.
+        float sector = abs(fract(a*8.+.5)-.5);
+        float hatch = smoothstep(.4,.56,fract(a*88. + r*10.));
+        float warning = deckBand(r-1.067,.039,px) * (1.-smoothstep(.18,.21,sector));
+        warning *= wear * clamp(.021/px,0.,1.);
+        base = mix(base, mix(vec3(.015),vec3(.43,.205,.031),hatch), warning*.82);
+        base *= (1.-.64*tracks) * (1.-.87*gap) * (.81+.38*fleck.a);
+        base *= 1.-.65*smoothstep(1.26,2.22,r);
+        diffuseColor.rgb = base;
+      `)
+      .replace('#include <roughnessmap_fragment>', /* glsl */ `
+        float roughnessFactor = clamp(.71-.31*damp-.16*pool-.09*turn+.12*(fleck.g-.5),.2,.84);
+      `)
+      .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = turn * (.31+.23*race) * (1.-.72*pool);')
+      .replace('#include <normal_fragment_maps>', /* glsl */ `
+        vec2 bump = (grit.rg-.5)*.092 + (fleck.rb-.5)*.125 + (stain.gr-.5)*.041;
+        bump = vec2(dot(bay[0],bump),dot(bay[1],bump)) * (1.-.82*pool);
+        normal = normalize(normal + mat3(viewMatrix)*vec3(bump.x, 0., bump.y));
       `)
       .replace('#include <emissivemap_fragment>', /* glsl */ `
-        float strip = (1.0 - smoothstep(0.003, 0.009 + px, abs(r - 0.987))) *
-                      (1.0 - smoothstep(0.14, 0.15, abs(fract(a * 8.0) - 0.5)));
-        totalEmissiveRadiance += vec3(0.21, 0.46, 0.72) * strip;
+        // Broken reflections stretch toward the viewer. Their broad shape
+        // follows the hangar, while the wet film changes at physical scale.
+        float wobble = (.045*grit.g+.079*ripple.r+.018*fleck.r-.071)*(1.-.6*pool);
+        float x = abs(p.x+wobble);
+        float broken = (.085+.31*damp+.67*pool) * (.38+.9*ripple.b+.27*fleck.r);
+        broken *= (1.-.91*gap)*(1.-.57*tracks)*(1.-.65*seam*turn);
+        float door = (1.-smoothstep(.22,.76,x)) * smoothstep(.16,1.18,-p.y);
+        door *= (1.-smoothstep(1.78,2.96,-p.y)) * (.52+.48*streak.b);
+        float stripe = exp(-abs(x-.37)*21.) * smoothstep(.35,1.22,-p.y);
+        float side = exp(-abs(x-1.26)*6.4) * (1.-smoothstep(.13,1.91,abs(p.y)));
+        side *= .47 + .94*stain.g;
+        vec3 amber = vec3(1.,.385,.086);
+        vec3 light = vec3(.33,.395,.47) * door + amber * (.32*stripe+.23*side);
+        // Recessed lamp lenses and spill across the wet rim.
+        float window = 1.-smoothstep(.148,.164,sector);
+        float lamp = deckBand(r-.945,.009,px) * window * clamp(.014/px,0.,1.);
+        float spread = exp(-abs(r-.945+wobble*.45)*19.) * (1.-smoothstep(.13,.25,sector));
+        totalEmissiveRadiance += light * broken + amber * (.23*spread*broken + 1.44*lamp);
       `);
   };
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(500, 500).rotateX(-Math.PI / 2), material);
   mesh.receiveShadow = true;
-  return { mesh, radius };
+  return { mesh, radius, yaw };
 }
