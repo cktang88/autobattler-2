@@ -175,6 +175,19 @@ export function station(system:string, width:number, paired:boolean, far:boolean
       }
     }
   }
+  if(chassis==='crab'){
+    // A low transverse fork carries the paired jaw barrels. Their rear
+    // faces nest inside the sprung brow when both are pointing forward.
+    for(const s of sides){
+      const z=gap+.049
+      shaft('steel',.082,axis,s*z*.5,.068,z+.044)
+      skin([[-.291,.157,.252,.01,z*.78],[-.148,.112,.266,.002,z],[.122,.086,.152,0,z],[.277,.121,.141,0,z*.72]],s,'steel')
+      skin([[-.241,.106,.307,gap-.046,z+.011],[-.093,.11,.39,gap-.012,z+.085],[.166,.092,.367,gap-.002,z+.071],[.251,.155,.266,gap+.017,z+.041]],s,'armor')
+      drive(s,z+.053,.064)
+      if(!far)strut('trim',[-.123,.179,s*(z+.052)],[.087,.144,s*(z+.052)],.016)
+    }
+    return g
+  }
   if(torso&&['hunter','raider','strider','warlord','titan','mantis'].includes(chassis)){
     // The cockpit and radiator banks stay with the redesigned body. Only
     // the crosshead, feed hoses and trunnions ride the slew ring.
