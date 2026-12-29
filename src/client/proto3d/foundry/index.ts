@@ -359,6 +359,12 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
     section(gun,pitch);
     // Turn the complete Mantis drive, including the axle, onto its edge.
     if(ch.id==='mantis'&&tool&&t.spin)recoil.rotation.x=Math.PI/2;
+    if(ch.id==='mantis'&&tool&&/^(buzzsaw|grinder)$/.test(mod.id)){
+      // The piston runs down towards the victim's deck. Its gland is
+      // fixed at the pitch axis, the cutter and guard share the stroke.
+      pitch.rotation.z=-.31;
+      t.thrust=.87*breadth;
+    }
     t.tris=tris-start;
   }
   // The Warlord's toes extend well beyond the hip centre. Cache just the

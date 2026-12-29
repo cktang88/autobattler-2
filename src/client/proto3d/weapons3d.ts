@@ -37,6 +37,8 @@ export interface Turret {
   second?: THREE.Group;
   action?: THREE.Group;
   travel?: [number, number, number];
+  /** Outward travel of a powered cutter ram on contact. */
+  thrust?: number;
   cycle?: ShotCycle;
   secondCycle?: ShotCycle;
   muzzles: THREE.Object3D[];
@@ -274,7 +276,7 @@ export function recoilKick(t: Turret, k = 1, rate = 9, barrel = 0): void {
   const state = t[key] ??= { age: 0, duration: 0, stroke: 0, from: 0 };
   state.age = 0;
   state.duration = Math.max(0.085, Math.min(0.88, 1.92 / rate, t.rate * 0.96));
-  state.stroke = Math.min(t.r * 0.62, t.r * 0.225 * k);
+  state.stroke = t.thrust ? -t.thrust : Math.min(t.r * 0.62, t.r * 0.225 * k);
   state.from = slide.position.x;
   t.spinV = 30;
 }

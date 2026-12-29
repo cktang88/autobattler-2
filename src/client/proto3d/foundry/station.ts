@@ -100,15 +100,16 @@ export function station(system:string, width:number, paired:boolean, far:boolean
         shaft('trim',.554,-.073,z,.028,.192)
         skin([[.89,.042,.168,edge-.054,edge+.054],[1.049,.052,.249,edge-.091,edge+.091],[1.149,.088,.219,edge-.072,edge+.072]],s,'armor')
         if(kind==='buzzsaw'||kind==='grinder'){
-          // The transverse cutter centre is .746 tool lengths past the wrist.
-          // Shield the return arc only, exposing the leading teeth.
-          skin([[1.024,.174,.232,edge-.041,edge+.041],[1.29,.244,.317,edge-.063,edge+.063],
-            [1.468,.287,.391,edge-.09,edge+.09],[1.607,.322,.399,edge-.094,edge+.094],
-            [1.735,.274,.332,edge-.079,edge+.079],[1.842,.193,.207,edge-.054,edge+.054]],s,'armor')
+          // Flared elbow shell behind the telescopic ram. The wrist guard
+          // rides with the cutter itself, clearing the elbow on retraction.
+          skin([[.237,.077,.141,edge-.071,edge+.055],[.476,-.123,.145,edge-.103,edge+.162],
+            [.573,-.158,.121,edge-.118,edge+.185],[.724,-.05,.103,edge-.076,edge+.147],
+            [.826,.035,.086,edge-.027,edge+.066]],s,'armor')
+          shaft('steel',.554,-.039,z+s*.174,.088,.068)
+          shaft('trim',.554,-.039,z+s*.211,.049,.01)
           if(!far){
-            skin([[1.315,.298,.319,edge+.058,edge+.067],[1.474,.36,.384,edge+.079,edge+.094],
-              [1.603,.373,.389,edge+.084,edge+.098]],s,'team')
-            strut('steel',[1.09,.19,z],[1.402,.298,z],.023)
+            shaft('rubber',.554,-.039,z+s*.218,.036,.008)
+            hose([[.21,.147,z+s*.053],[.394,.184,z+s*.137],[.62,.132,z+s*.126],[.794,.057,z+s*.039]],.015)
           }
         }
         shaft('steel',1.104,.146,z,.066,.19)

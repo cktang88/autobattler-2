@@ -478,6 +478,34 @@ export function buildGun(kind:string, seed:number, far:boolean, chassis='', flan
       plate('armor',.829,.989,0,0,.355,.437,.89);
       for(let j=-2;j<=2;j++)box('trim',.95,1,0,.071*j,.253,.041);
     }else if(/buzzsaw|grinder/.test(id)){
+      if(chassis==='mantis'){
+        // Rotor frame is rolled 90 degrees: local -Z is up. Outboard
+        // rams span the full contact stroke even at maximum extension.
+        parent=gun;
+        plate('steel',-.404,.253,0,0,.242,.306,.84,-.28);
+        plate('armor',-.286,.163,.061,0,.255,.372,.83,-.19);
+        for(const sign of sides){
+          tube('steel',-.61,.231,.007,sign*.113,.074,.062);
+          tube('trim',.178,.212,.007,sign*.113,.069);
+          tube('rubber',.214,.24,.007,sign*.113,.058);
+          parent=recoil;
+          tube('trim',-.812,.341,sign*.113,-.007,.038);
+          tube('steel',.195,.339,sign*.113,-.007,.057,.069);
+          parent=gun;
+        }
+        parent=recoil;
+        plate('steel',.217,.405,0,-.021,.336,.264,.82);
+        plate('armor',.297,.609,0,-.164,.304,.188,.92,-.39);
+        plate('armor',.531,.834,0,-.279,.274,.103,.88,-.15);
+        plate('steel',.801,.977,0,-.238,.227,.079,.51,.17);
+        for(const sign of sides){
+          plate('team',.407,.467,sign*.142,-.159,.026,.178,.96);
+          if(!far){
+            plate('steel',.523,.746,sign*.139,-.218,.034,.096,.84);
+            box('trim',.618,.772,sign*.148,-.237,.016,.017);
+          }
+        }
+      }
       plate('steel',.246,.737,0,0,.167,.205,.66);
       plate('armor',.215,.566,0,0,.212,.285,.7);
       plate('team',.421,.478,0,0,.205,.249,.9);
