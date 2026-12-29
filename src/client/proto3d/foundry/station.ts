@@ -1,3 +1,6 @@
+import { siegeMount } from './siege-mount.ts';
+import { assaultMount } from './assault-mount.ts';
+import { monarchMount } from './monarch-mount.ts';
 import { trackedBeds } from '../../../shared/mountgeo.ts'
 import { fieldMount } from './fieldmount.ts';
 import * as T from 'three';
@@ -29,6 +32,9 @@ export function axleLead(id:string) {
 // counterbalances the barrel and encloses the feed drive or capacitor bank.
 export function station(system:string, width:number, paired:boolean, far:boolean, auxiliary=0,
     kind='',category='',axis=.287,giant=false,armSpan=0,pairedRoof=false,chassis='') {
+  if(chassis==='siegeplat' && system!=='yoke' && !paired)return siegeMount(far,width*.5,axis);
+  if(chassis==='juggernaut' && system!=='yoke' && !paired)return assaultMount(far,width,axis,kind);
+  if(chassis==='colossus' && system!=='yoke' && !paired)return monarchMount(far,width,axis,kind);
   const g=new T.Group();
   const torso=system==='torso', launcher=category==='missile'||category==='rocket'||category==='bomb';
   const artillery=category==='artillery'||/siege240|doomsday/.test(kind);
@@ -231,6 +237,39 @@ export function station(system:string, width:number, paired:boolean, far:boolean
     }
   }
   const sides=[-1,1];
+  if(chassis==='crab' && !paired){
+    // A remote weapon head with a fork on the gun side, a sight box
+    // beside the breech, and a protected hose loop returning to the swivel.
+    for(const s of sides){
+      const z=gap+.062;
+      skin([[-.235,.108,.174,0,.123],[-.104,.089,.215,0,z+.034],
+        [.131,.083,.158,0,z+.015],[.211,.116,.143,.031,z-.041]],s,'steel');
+      skin([[-.172,.111,.193,gap-.063,z],[-.019,.106,.322,gap-.011,z+.017],
+        [.088,.123,.362,gap,z+.038],[.175,.186,.293,gap+.002,z+.018]],s,'armor');
+      drive(s,z+.016,.068);
+    }
+    const out=gap+.13;
+    skin([[-.342,.161,.246,gap-.086,out-.06],[-.254,.114,.313,gap-.069,out+.057],
+      [.046,.161,.359,gap+.014,out+.094],[.218,.204,.327,gap+.072,out+.067]],-1,'steel');
+    skin([[-.299,.222,.295,gap-.024,out-.028],[-.224,.216,.351,gap+.017,out+.044],
+      [.072,.271,.39,gap+.067,out+.077],[.186,.291,.355,gap+.075,out+.061]],-1,'armor');
+    optic(.225,.275,-out-.008,.059);
+    optic(.214,.269,-out+.081,.027);
+    skin([[-.336,.147,.218,gap-.051,out-.031],[-.206,.118,.276,gap-.082,out+.038],
+      [-.076,.137,.273,gap-.034,out+.022]],1,'steel');
+    shaft('recess',-.259,.206,out-.025,.077,.21,'x');
+    shaft('armor',-.285,.206,out-.025,.082,.103,'x');
+    shaft('team',-.229,.206,out-.025,.083,.023,'x');
+    hose([[-.191,.213,out+.028],[-.121,.269,out+.061],[-.037,.284,out+.041],[.054,.263,out-.021]],.022);
+    if(!far){
+      shaft('trim',-.371,.206,out-.025,.043,.022,'x',8);
+      for(const x of [-.143,-.064,.013]){
+        box('steel',x,.323+x*.16,-out-.049,.012,.049,.025).rotation.z=-.34;
+      }
+      strut('trim',[-.218,.317,-out+.048],[.131,.37,-out+.039],.009);
+    }
+    return g;
+  }
   if(chassis==='aegis' && system!=='yoke'){
     // Sweep the ballistic glass with the trunnions, clear of the radiator.
     for(const s of sides){
@@ -330,12 +369,14 @@ export function station(system:string, width:number, paired:boolean, far:boolean
         shaft('steel',-.249,.398,s*(.498+.047*d),.017,.059,'z',12);
         shaft('trim',-.249,.398,s*(.501+.047*d),.01,.07,'z',8);
       }
-      // Flush pulls follow the sloped deck instead of sitting on posts.
-      box('recess',-.35,.408,s*.459,.079,.013,.114).rotation.y=-s*.286;
-      box('steel',-.35,.417,s*.459,.019,.011,.095).rotation.y=-s*.286;
-      for(const z of [.412,.521]){
-        shaft('steel',-.334,.408,s*z,.013,.013,'y',10);
-        shaft('trim',-.334,.417,s*z,.007,.005,'y',6);
+      // Port access hatch. The other shoulder carries the feed roller.
+      if(s<0){
+        box('recess',-.35,.408,s*.459,.079,.013,.114).rotation.y=-s*.286;
+        box('steel',-.35,.417,s*.459,.019,.011,.095).rotation.y=-s*.286;
+        for(const z of [.412,.521]){
+          shaft('steel',-.334,.408,s*z,.013,.013,'y',10);
+          shaft('trim',-.334,.417,s*z,.007,.005,'y',6);
+        }
       }
       // Bent handrail around each service opening and a paired latch
       // tied directly to the crown. Keep the roof bearing lane clear.
@@ -350,26 +391,44 @@ export function station(system:string, width:number, paired:boolean, far:boolean
     }
     optic(.271,.345,-.324,.048);
     optic(.271,.345,-.411,.027);
-    // Linked ammunition chute curves forward out of the right cheek.
+    // A removable magazine to starboard, with a visible feed curving
+    // around the shield. The whole loop slews beneath the dorsal AA gun.
+    skin([[-.802,.193,.291,.234,.403],[-.693,.167,.386,.231,.517],
+      [-.449,.173,.426,.308,.62],[-.222,.157,.367,.41,.64]],1,'steel');
+    skin([[-.816,.218,.312,.268,.389],[-.715,.237,.392,.252,.527],
+      [-.486,.248,.448,.336,.638],[-.398,.24,.419,.388,.634]],1,'armor');
+    skin([[-.693,.386,.404,.276,.517],[-.63,.394,.42,.301,.548]],1,'team');
+    shaft('steel',-.396,.382,.512,.092,.234,'z');
+    shaft('recess',-.396,.382,.637,.074,.022,'z');
+    shaft('trim',-.396,.382,.653,.048,.017,'z',10);
+    // Keep the field outline open at the feed throat, with an external
+    // rail stopping the links from rubbing against a raised trunnion.
+    skin([[-.388,.284,.342,.581,.649],[-.196,.221,.336,.603,.707],
+      [.117,.21,.319,.577,.694],[.308,.189,.299,.431,.577]],1,'steel');
+    skin([[-.314,.253,.388,.649,.681],[-.167,.236,.425,.66,.727],
+      [.076,.224,.394,.64,.709],[.302,.232,.325,.508,.598]],1,'armor');
     const path=new T.CatmullRomCurve3([
-      new T.Vector3(.073,.271,.526),new T.Vector3(.237,.263,.514),
-      new T.Vector3(.386,.231,.421),new T.Vector3(.391,.237,.257),
+      new T.Vector3(-.449,.413,.509),new T.Vector3(-.29,.446,.531),
+      new T.Vector3(-.048,.43,.542),new T.Vector3(.164,.39,.508),
+      new T.Vector3(.348,.342,.425),new T.Vector3(.4,.293,.277),
       new T.Vector3(.246,.282,.134)
     ]);
-    piece(new T.TubeGeometry(path,far?7:25,.048,far?5:12,false),'steel');
-    if(!far)for(let i=0;i<24;i++){
-      const t=i/24,p=path.getPointAt(t),d=path.getTangentAt(t);
+    piece(new T.TubeGeometry(path,far?12:34,.065,far?6:12,false),'recess');
+    const links=far?10:32;
+    for(let i=0;i<links;i++){
+      const t=i/links,p=path.getPointAt(t),d=path.getTangentAt(t);
       // Interlocked steel skins, with only the roller pin and the
       // latch on every fourth link visible outside the flexible chute.
       const yaw=-Math.atan2(d.z,d.x);
-      const cover=box('steel',p.x,p.y+.012,p.z,.026,.079,.108);
+      const cover=box('steel',p.x,p.y+.012,p.z,far?.101:.034,.106,.137);
       cover.rotation.y=yaw;
-      const lip=box('armor',p.x,p.y+.047,p.z,.022,.016,.119);
+      if(far)continue;
+      const lip=box('trim',p.x,p.y+.066,p.z,.012,.012,.116);
       lip.rotation.y=yaw;
       const nx=Math.sin(yaw),nz=Math.cos(yaw);
-      shaft('trim',p.x+nx*.054,p.y+.014,p.z+nz*.054,.008,.012,'z',8)
+      shaft('trim',p.x+nx*.072,p.y+.014,p.z+nz*.072,.008,.012,'z',8)
         .rotation.set(Math.PI/2,yaw,0,'YXZ');
-      if(i%4===0)box('brass',p.x+nx*.055,p.y-.009,p.z+nz*.055,.013,.018,.012).rotation.y=yaw;
+      if(i%4===0)box('brass',p.x+nx*.067,p.y+.057,p.z+nz*.067,.013,.018,.012).rotation.y=yaw;
     }
     return g;
   }
@@ -436,18 +495,25 @@ export function station(system:string, width:number, paired:boolean, far:boolean
       }
     }
   }
-  if(chassis==='crab'){
-    // A low transverse fork carries the paired jaw barrels. Their rear
-    // faces nest inside the sprung brow when both are pointing forward.
+  if(chassis==='goliath' && kind==='skyfortress' && !paired){
     for(const s of sides){
-      const z=gap+.049
-      shaft('steel',.082,axis,s*z*.5,.068,z+.044)
-      skin([[-.291,.157,.252,.01,z*.78],[-.148,.112,.266,.002,z],[.122,.086,.152,0,z],[.277,.121,.141,0,z*.72]],s,'steel')
-      skin([[-.241,.106,.307,gap-.046,z+.011],[-.093,.11,.39,gap-.012,z+.085],[.166,.092,.367,gap-.002,z+.071],[.251,.155,.266,gap+.017,z+.041]],s,'armor')
-      drive(s,z+.053,.064)
-      if(!far)strut('trim',[-.123,.179,s*(z+.052)],[.087,.144,s*(z+.052)],.016)
+      skin([[-.593,.171,.236,.11,.26],[-.358,.127,.337,.128,.493],
+        [-.136,.094,.371,gap,.516],[.16,.122,.345,gap,.389],[.243,.172,.248,gap,.312]],s,'steel');
+      skin([[-.57,.214,.329,.238,.324],[-.389,.203,.428,.268,.585],
+        [-.17,.192,.406,.291,.547],[.031,.176,.276,.327,.388]],s,'armor');
+      // Recessed phased arrays look across both flanks, outside the
+      // launch path. Their backplanes tie into the power bus at the rear.
+      skin([[-.471,.341,.375,.29,.421],[-.383,.405,.443,.321,.556],
+        [-.188,.39,.426,.343,.517],[-.134,.358,.39,.352,.447]],s,'glass');
+      drive(s,gap+.171,.084);
+      if(far)continue;
+      for(const x of [-.36,-.268]){
+        strut('steel',[x,.439,.328*s],[x,.434,.542*s],.009);
+        shaft('trim',x,.373,.54*s,.016,.025,'z',8);
+      }
+      hose([[-.513,.322,s*.314],[-.457,.407,s*.251],[-.306,.397,s*.227],[-.217,.304,s*.176]],.017);
     }
-    return g
+    return g;
   }
   if(chassis==='strider'){
     // Stub axles bear against the two *outside* faces of each case.

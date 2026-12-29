@@ -1718,7 +1718,17 @@ export function buildGun(kind:string, seed:number, far:boolean, chassis='', flan
     tube('armor',.71,.911,0,0,.073,.143);
     muzzle(.89,1,0,0,.141,.12);
     markMuzzle(1,0,0);
-    tube('heat',.934,.944,0,0,.109);
+    // Recessed injector head. Only the pilot burns at idle, leaving
+    // the main orifice dark all the way out to the cut edge of the lip.
+    if(!far){
+      tube('recess',.938,.946,0,0,.117);
+      tube('steel',.945,.955,0,0,.054,.041,16);
+      tube('recess',.954,.957,0,0,.026,.026,14);
+      for(let j=0;j<8;j++){
+        const a=j*Math.PI/4;
+        tube('brass',.946,.952,.079*Math.sin(a),.079*Math.cos(a),.009,.007,8);
+      }
+    }
     plate('steel',.764,.833,-.104,0,.096,.067,.81);
     tube('steel',.72,.988,-.138,0,.025);
     tube('heat',.986,1,-.138,0,.018);

@@ -8,10 +8,11 @@ import type {Tooling as Shop} from './platforms.ts'
 // One unit on the drawings is 1/1000 of the local art envelope.
 // Read stations from aft to fore. The cheek centre can travel independently
 // of its half width, so a paired housing can split, bow out and close again.
-export function mech(h:Shop,id:string,far:boolean) {
+export function mech(h:Shop,id:string,far:boolean,offsetBreacher=false) {
+  if(id==='crab'){breacher(h,far,offsetBreacher);return true}
   if(lightWalker(id)){lightChest(h,id,far);return true}
   if(id==='striker'){strikerHull(h,far);return true}
-  if (!['warlord','arachnid','crab','titan','arachne'].includes(id)) return false
+  if (!['warlord','arachnid','titan','arachne'].includes(id)) return false
   function plate(tag:Surface,s:number,...sections:Frame[]){
     h.loft(tag,sections.map(([x,b,t,r,c=0])=>[x/1000,b/1000,t/1000,r/1000,c/1000]),s,.29)
   }
@@ -34,7 +35,7 @@ export function mech(h:Shop,id:string,far:boolean) {
   }
   // Central traverse seat, deeper than the deck to expose its lower rim
   // through the slots between the fairings.
-  if(id!=='crab'&&id!=='warlord'){
+  if(id!=='warlord'){
     h.disc('recess',0,.087,0,.143,.16,far?12:32)
     h.disc('steel',0,.225,0,.152,.03,far?12:32)
     h.disc('trim',0,.249,0,.147,.01,far?12:32)
@@ -121,9 +122,6 @@ function crawler(h:Shop,id:string,far:boolean,plate:(tag:Surface,s:number,...sec
           h.block('recess',x/1000,(top-15)/1000,(256-j*j*.21)/1000,.004,.019,(165-j*j*.77)/1000,s)
         }
       }
-      break
-    case 'crab':
-      breacher(h,far)
       break
     case 'titan':
       // Tie the forward gun race into the actuator channels behind the visor.

@@ -24,6 +24,7 @@ import type { Turret } from '../weapons3d.ts';
 import { buildGun } from './guns.ts';
 import { buildHull } from './hulls.ts';
 import { runningGear } from './drivetrain.ts';
+import { siegeMount } from './siege-mount.ts';
 import { station, roofPivot, axleLead } from './station.ts';
 import { cast } from './metal.ts';
 
@@ -149,7 +150,8 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
   const profile=primary?.projectile==='melee'?'manipulator':frame==='scout'?'recon':drive==='legs'?'torso':machinery;
   const services=mods.filter(m=>m.kind!=='weapon').map(m=>m.id).join(' ');
   const racks=plane?flightStations(ch.id,arms):[]
-  const hull=arachnid?spiderChassis(ch.id,far):buildHull(frame,seed,far,machinery,ch.id,services,arms.length,drive,-clearance/H,racks)
+  const offsetBreacher=ch.id==='crab' && drive==='treads' && arms.length===1 && profile!=='manipulator';
+  const hull=arachnid?spiderChassis(ch.id,far):buildHull(frame,seed,far,machinery,ch.id,services,arms.length,drive,-clearance/H,racks,offsetBreacher)
   if(ch.id==='centipede'){
     const armed=design.mounts.map(id=>!!id&&MODULE_BY_ID.get(id)?.kind==='weapon')
     trainHardware(hull,L,H,W,armed,far)
@@ -322,6 +324,7 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
       }else{
         if(main){
           const bed=ship?bowRing:ch.id==='colossus'?monarchRing:ch.id==='titan'?[.221,.308]:ch.id==='arachne'?arachneRing:ch.id==='monolith'?monolithRing:ch.id==='lance'?lanceRing:strider?[-.057,.264]:lowScope?[0,.213]:light&&tool?[0,.126]:ch.id==='carriage'?[0,.178]:ch.id==='broodmother'?[0,.37]:ch.id==='crab'?[trackedBeds.crab.ring,.241]:turretBeds[ch.id];
+          if(offsetBreacher)yaw.position.z=trackedBeds.crab.gunSide*W;
           const deckX=ch.id==='carrier'?-.29:ch.id==='warlord'?0:undefined;
           yaw.position.y=(bed?.[1]??(tool&&ch.id==='mantis'?-.119:.257))*H-(profile==='torso'?.103:tool?.058:.09)*scale;
           yaw.position.x=(bed?.[0]??deckX??(artillery?-.062:long?-.035:rack?-.061:0))*L;
@@ -465,6 +468,19 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
         }
       }
       bake(index+(dst===pitch?'receiver':dst===recoil?'slide':dst===t.action?'action':'rotary'),src,dst,length,breadth,breadth);
+    }
+    if(ch.id==='siegeplat' && !paired && main){
+      // Bake the rack into the elevating receiver without another draw call.
+      const rack=siegeMount(far,gap,axis,true);
+      rack.scale.set(scale/length,scale/breadth,scale/breadth);
+      rack.updateMatrixWorld(true);
+      for(const part of [...rack.children]){
+        const mesh=part as T.Mesh;
+        mesh.geometry.applyMatrix4(mesh.matrixWorld);
+        mesh.position.setScalar(0);
+        mesh.quaternion.identity();
+        gun.add(mesh);
+      }
     }
     section(gun,pitch);
     if(tool && ch.id==='crab'){

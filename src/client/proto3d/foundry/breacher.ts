@@ -5,7 +5,7 @@ import { trackedBeds } from '../../../shared/mountgeo.ts'
 // Uncrewed breacher. Two long sponsons protect the tracks and transfer
 // loads from the cutting shoes into the final drives. Inside them the
 // turret can depress through a low, open throat.
-export function breacher(h:Tooling, far:boolean) {
+export function breacher(h:Tooling, far:boolean, offset:boolean) {
   const {loft,disc,grille,block,shell}=h
   const x0=trackedBeds.crab.ring
   const sides=[-1,1]
@@ -25,9 +25,31 @@ export function breacher(h:Tooling, far:boolean) {
     [-.168,-.059,.124,.227],[.159,-.057,.158,.277],[.361,-.024,.099,.194],[.45,.032,.067,.099]],1,.34)
   loft('armor',[[-.211,.087,.162,.138],[-.046,.09,.201,.211],[.149,.094,.221,.238],
     [.278,.079,.18,.19],[.432,.044,.084,.097]],1,.33)
-  drum('recess',x0,.16,0,.173,.058,1)
-  drum('armor',x0,.211,0,.16,.016,1)
-  drum('steel',x0,.227,0,.135,.012,1)
+  // A gun sits above the left final drive. The power conditioner and its
+  // removable filters occupy the opposite cheek. Rams need the centreline.
+  const race=offset?trackedBeds.crab.gunSide:0
+  if(offset){
+    loft('steel',[[-.048,.125,.175,.091,race],[.054,.112,.214,.188,race],
+      [.184,.139,.218,.165,race],[.286,.084,.158,.067,race]])
+    loft('recess',[[-.164,.162,.196,.092,.168],[-.076,.143,.214,.147,.192],
+      [.213,.132,.212,.109,.172],[.354,.083,.143,.046,.243]])
+    loft('armor',[[-.147,.182,.22,.063,.162],[-.062,.171,.251,.113,.174],
+      [.174,.178,.251,.095,.183],[.239,.152,.212,.079,.197],[.354,.097,.154,.034,.246]])
+    grille(.061,.252,.186,.158,.109,1)
+    loft('team',[[.158,.237,.256,.079,.183],[.174,.238,.256,.078,.183],
+      [.219,.219,.231,.071,.194]])
+    if(!far){
+      for(const x of [-.065,.138])for(const z of [.124,.248])
+        disc('steel',x,.249,z,.009,.007,8)
+      for(const z of [.129,.202]){
+        disc('steel',-.096,.217,z,.019,.021,14)
+        disc('trim',-.096,.237,z,.014,.007,10)
+      }
+    }
+  }
+  drum('recess',x0,.16,race,.173,.058,1)
+  drum('armor',x0,.211,race,.16,.016,1)
+  drum('steel',x0,.227,race,.135,.012,1)
 
   // The power pack slides out aft between the exhaust shrouds. One
   // recessed fan and two banks of shutters share a protected plenum.

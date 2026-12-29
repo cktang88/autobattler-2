@@ -421,7 +421,7 @@ const fireCache = new Map<string, { x: number; y: number }[]>();
 // Shared by the hull, weapon rig, and the simulation at neutral traverse.
 // Ring coordinates are fractions of hull length, bearing diameters of width.
 export const trackedBeds = {
-  crab: { ring:.135, beam:.49, toolLead:.717 },
+  crab: { ring:.135, beam:.49, toolLead:.717, gunSide:-.146 },
   juggernaut: { ring:-.058, beam:.51 },
   colossus: { ring:-.09, beam:.45 },
   siegeplat: { ring:-.061, beam:.617 },
@@ -438,7 +438,7 @@ export function trackedOffsets(d: Design) {
     const mod=key && MODULE_BY_ID.get(key);
     if(mod && mod.kind==='weapon'){ slots.push(i); weapons.push(mod); }
   }
-  // Production rigs have one centreline weapon, or a large main and
+  // Production rigs have one main weapon, or a large main and
   // optional medium auxiliary on the Goliath. Preserve other layouts.
   if(!weapons.length || slots.at(-1)! > (id==='goliath'?1:0))return;
   const [w,l]=artBox(CHASSIS_BY_ID.get(id)!);
@@ -454,7 +454,8 @@ export function trackedOffsets(d: Design) {
       out[slot]={x:l*bed.ring+trackedBeds.goliath.roof*primary+.082*w*bed.beam*.63,y:0};
     }else{
       const lead=id==='crab' && weapons[i].projectile==='melee'?trackedBeds.crab.toolLead:.082;
-      out[slot]={x:l*bed.ring+primary*lead,y:0};
+      const side=id==='crab' && weapons[i].projectile!=='melee'?trackedBeds.crab.gunSide:0;
+      out[slot]={x:l*bed.ring+primary*lead,y:w*side};
     }
   }
   return out;
