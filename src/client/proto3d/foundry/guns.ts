@@ -31,6 +31,16 @@ export function buildGun(kind:string, seed:number, far:boolean, chassis='', flan
   const box = (t:Surface,a:number,b:number,y:number,z:number,h:number,w:number) =>
     mesh(t,new THREE.BoxGeometry(b-a,h,w),(a+b)*.5,y,z);
   const sides = [-1,1];
+  // Linkage coordinates are in the baked weapon frame. Slaves share the
+  // same travel so pins, covers and lamps stay attached during a stroke.
+  function feed(part:THREE.Mesh,x:number) {
+    part.userData.machine=[4,x,0,0];
+    return part;
+  }
+  function focus(part:THREE.Mesh,x:number,y:number,z:number) {
+    part.userData.machine=[5,x,y,z];
+    return part;
+  }
   // Faceted loft with independent end rake and a narrow machined edge break.
   function plate(t:Surface,a:number,b:number,y:number,z:number,h:number,w:number,
                  taper=1,rake=0,cut=.21) {
@@ -193,6 +203,14 @@ export function buildGun(kind:string, seed:number, far:boolean, chassis='', flan
     for(const side of sides){
       plate('steel',x-.048,x+.024,-.022,side*.117,.249,.039,1,0,.14);
       box('trim',x-.052,x-.046,-.021,side*.111,.184,.011);
+    }
+    // The side dogs slide along the two guides after the block drops.
+    for(const side of sides){
+      const z=side*.142;
+      box('recess',x-.052,x+.107,.038,z,.064,.014);
+      box('trim',x-.043,x+.101,.038,z+side*.008,.019,.007);
+      feed(plate('steel',x-.049,x+.011,.038,z+side*.018,.071,.022,.84,-.23),.087);
+      feed(box('trim',x-.043,x-.031,.038,z+side*.031,.036,.006),.087);
     }
     const action=new THREE.Group();
     action.name='action';
@@ -495,6 +513,7 @@ export function buildGun(kind:string, seed:number, far:boolean, chassis='', flan
     // out aft, leaving the sight line and the rear exhausts unobstructed.
     const rounds=new THREE.Group();
     rounds.name='payload';
+    rounds.userData.ram=.255;
     recoil.add(rounds);
     plate('steel',-.58,.54,-.115,0,.095,.323,.89,.23);
     plate('recess',-.74,.794,0,0,.236,.424,1,0,.12);
@@ -756,6 +775,7 @@ export function buildGun(kind:string, seed:number, far:boolean, chassis='', flan
   if(pod){
     const rounds=new THREE.Group();
     rounds.name='payload';
+    rounds.userData.ram=.255;
     recoil.add(rounds);
     // One firing event still uses one locator and clears one payload node.
 
@@ -1367,8 +1387,9 @@ export function buildGun(kind:string, seed:number, far:boolean, chassis='', flan
         tube('recess',.36,.926,y,z,r*.88,r*.66);
         tube('steel',.381,.564,y,z,r*1.18,r);
         for(const sign of sides){
-          plate('armor',.427,.793,y+r*.772*sign,z,r*.71,r*1.24,.58,sign*-.28);
-          box(lens,.504,.727,y+sign*r*.98,z,.016,r*.21);
+          const travel=sign*r*.24;
+          focus(plate('armor',.427,.793,y+r*.772*sign,z,r*.71,r*1.24,.58,sign*-.28),-.042,travel,0);
+          focus(box(lens,.504,.727,y+sign*r*1.079,z,.016,r*.21),-.042,travel,0);
         }
         // Split baffles protect the objectives. Leave the central gap
         // open for the focus rack and route its line around the heatsink.
@@ -1501,7 +1522,8 @@ export function buildGun(kind:string, seed:number, far:boolean, chassis='', flan
         const a=Math.PI*2*(j+.5)/fins,y=Math.sin(a),z=Math.cos(a);
         const r=heavy?.161:.139;
         plate('steel',.292,.794,y*r,z*r,.099,.072,.626,.15).rotation.x=-a;
-        plate(j%3===1?'team':'armor',.365,.59,y*r*1.19,z*r*1.19,.097,.061,.677,-.47).rotation.x=-a;
+        const cowl=plate(j%3===1?'team':'armor',.365,.59,y*r*1.19,z*r*1.19,.097,.061,.677,-.47);
+        focus(cowl,.055,y*.019,z*.019).rotation.x=-a;
         if(!far)box('trim',.318,.591,y*r*.74,z*r*.74,.037,.043).rotation.x=-a;
       }
       if(!far)for(const side of sides){
@@ -1720,8 +1742,8 @@ export function buildGun(kind:string, seed:number, far:boolean, chassis='', flan
         plate('recess',-.249,-.021,top+.026,z,.033,.121);
         if(!far)for(let i=0;i<6;i++){
           const x=-.222+.034*i;
-          tube('steel',x-.064,x+.064,top+.051,z,.018,.015,9).rotation.y=Math.PI/2;
-          box('trim',x-.009,x+.01,top+.065,z,.011,.039);
+          feed(tube('steel',x-.064,x+.064,top+.051,z,.018,.015,9),.026).rotation.y=Math.PI/2;
+          feed(box('trim',x-.009,x+.01,top+.065,z,.011,.039),.026);
         }
       }
       if(quad)plate('steel',-.191,.247,.159,0,.114,.129,.418,-.287);
@@ -1741,8 +1763,8 @@ export function buildGun(kind:string, seed:number, far:boolean, chassis='', flan
         plate('recess',-.227,-.014,y+.108,z,.042,.128);
         for(let j=0;j<6;j++){
           const x=-.209+j*.034;
-          tube('trim',x-.083,x+.083,y+.138,z,.016,.013,8).rotation.y=Math.PI/2;
-          box('steel',x-.011,x+.013,y+.149,z,.015,.042);
+          feed(tube('trim',x-.083,x+.083,y+.138,z,.016,.013,8),.024).rotation.y=Math.PI/2;
+          feed(box('steel',x-.011,x+.013,y+.149,z,.015,.042),.024);
         }
         if(heavy)for(const side of sides){
           tube('steel',-.259,.197,.21,side*.117,.025,.015,12);
@@ -1760,8 +1782,8 @@ export function buildGun(kind:string, seed:number, far:boolean, chassis='', flan
         const x=-.227+j*.025;
         box('steel',x,x+.012,-.038,flank*.244,.143,.009);
         const link=tube('trim',x-.051,x+.051,.163,flank*.143,.011,.011,8);
-        link.rotation.y=Math.PI/2;
-        box('steel',x-.01,x+.01,.168,flank*.154,.019,.026);
+        feed(link,.022).rotation.y=Math.PI/2;
+        feed(box('steel',x-.01,x+.01,.168,flank*.154,.019,.026),.022);
       }
     }
     if(id==='sniper'){

@@ -104,7 +104,7 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
   root.add(body,base);
 
   function bake(key:string,source:T.Group,parent:T.Group,x=1,y=1,z=1){
-    const mesh=cast(source,team,far);
+    const mesh=cast(source,team,far,key);
     if(!mesh)return;
     mesh.name=key;
     mesh.scale.set(x,y,z);
@@ -145,7 +145,7 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
   for(const index of order){
     const mod=mods[index];
     const yaw=new T.Group(),pitch=new T.Group(),recoil=new T.Group();
-    const t:Turret={yaw,pitch,recoil,muzzles:[],fixed:plane,shot:shot(mod),rate:mod.cooldown??1,
+    const t:Turret={yaw,pitch,recoil,heat:0,charge:0,feed:0,muzzles:[],fixed:plane,shot:shot(mod),rate:mod.cooldown??1,
       r:0,tris:0,spinV:0,idleSpin:0};
     yaw.add(pitch);pitch.add(recoil);body.add(yaw);
     turrets[index]=t;
@@ -336,6 +336,7 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
           if(obj.name==='payload'){
             dst.add(node);
             t.ammo=node;
+            if(obj.userData.ram) node.userData.ram=length*obj.userData.ram;
             bake(index+'payload',obj,node,length,breadth,breadth);
             continue;
           }

@@ -18,7 +18,7 @@ const ctx2d: unknown = new Proxy({}, {
 const THREE = await import('three');
 const { UnitLayer } = await import('../src/client/render3d/units-adapter.ts');
 import type { Design } from '../src/shared/types.ts';
-import type { BufferGeometry, Mesh, Vector3 } from 'three';
+import type { BufferGeometry, Mesh, Vector3, InstancedBufferAttribute } from 'three';
 
 const D = (id: string, chassis: string, mobility: string, mounts: (string | null)[]): Design => ({ id, name: id, chassis, mobility, mounts });
 
@@ -142,7 +142,7 @@ test('fit view gives the busiest batch first access to LOD, and restores the clo
   const im = b.tpl.pool[0]!.meshes[i];
   assert.equal(im.geometry, b.tpl.lo[i]);
   layer.submit(b, 'normal'); layer.setFar(false); layer.flush();
-  assert.equal(im.geometry, b.tpl.meshes[i].geometry);
+  assert.equal(im.geometry.attributes.position, b.tpl.meshes[i].geometry.attributes.position);
   layer.dispose();
 });
 
@@ -308,11 +308,24 @@ test('Foundry reloads, muzzle positions and far geometry survive instancing', as
       return new THREE.Vector3().setFromMatrixScale(matrix).length();
     };
     const full=size();
+    const position=()=>{
+      const matrix=new THREE.Matrix4();
+      rig.meshMatrix(index,matrix);
+      return new THREE.Vector3().setFromMatrixPosition(matrix);
+    };
+    const home=position();
     const first=rig.muzzleWorld(0,new THREE.Vector3())!.clone();
     rig.spent(0,1);
     assert.ok(size()<full*.01);
     assert.ok(first.distanceTo(rig.muzzleWorld(0,new THREE.Vector3())!)<.0001);
-    rig.update(1.1);
+    rig.update(.87);
+    assert.ok(size()>full*.99);
+    const entering=position();
+    assert.ok(entering.distanceTo(home)>.001,'replacement rounds come up the tube');
+    rig.update(.08);
+    assert.ok(position().distanceTo(home)<entering.distanceTo(home));
+    rig.update(.15);
+    assert.ok(position().distanceTo(home)<1e-6);
     assert.ok(size()>full*.99);
     layer.submit(rig,'normal',true);
     layer.flush();
@@ -342,7 +355,7 @@ test('Foundry reloads, muzzle positions and far geometry survive instancing', as
     assert.equal(rig.tpl.lo.reduce((n,g)=>n+tris(g),0),low);
     const j=rig.tpl.meshes.findIndex(m=>m.name==='hull');
     for (const geometry of [rig.tpl.meshes[j].geometry, hull, rig.tpl.formation[j]]) {
-      const batch=layer.group.children.find(o=>o instanceof THREE.InstancedMesh && o.geometry===geometry);
+      const batch=layer.group.children.find(o=>o instanceof THREE.InstancedMesh && o.geometry.attributes.position===geometry.attributes.position);
       assert.ok(batch instanceof THREE.InstancedMesh);
       assert.equal(batch.count,1);
       assert.ok(batch.material instanceof THREE.Material);
@@ -372,4 +385,65 @@ test('Foundry reloads, muzzle positions and far geometry survive instancing', as
     layer.dispose();
     mode.setFoundryEnabled(previous);
   }
+});
+
+test('Foundry actuators share geometry but charge, vent, heat and reload per gun and vehicle', async t => {
+  const mode = await import('../src/client/foundry-mode.ts');
+  const previous = mode.foundryEnabled();
+  mode.setFoundryEnabled(true);
+  t.after(() => mode.setFoundryEnabled(previous));
+  const { prepareWeapon } = await import('../src/client/proto3d/weapons3d.ts');
+  const layer = new UnitLayer();
+  const design = D('beam', 'warden', 'treads', ['twinlaser', null]);
+  const a = layer.acquire(design, 0), b = layer.acquire(design, 0);
+  const gun = a.turrets[0]!;
+  function draw() {
+    layer.submit(a, 'normal');
+    layer.submit(b, 'normal');
+    layer.flush();
+  }
+  const part = (kind: number) => {
+    const j = a.tpl.meshes.findIndex(mesh => {
+      const machine = mesh.geometry.attributes.machine;
+      if (machine) for (let i = 0; i < machine.count; i++) if (machine.getX(i) === kind) return true;
+      return false;
+    });
+    assert.ok(j >= 0, 'missing mechanism ' + kind);
+    return a.tpl.pool[0]!.meshes[j];
+  };
+  a.update(0); b.update(0); draw();
+  const vents = part(3), barrel = part(1), lens = part(2), shutter = part(5);
+  const state = barrel.geometry.attributes.cycleState as InstancedBufferAttribute;
+  assert.equal(state, shutter.geometry.attributes.cycleState);
+  assert.equal(state, lens.geometry.attributes.cycleState);
+  assert.equal(state.getY(0), 0);
+  const version = state.version;
+  draw();
+  assert.equal(state.version, version, 'stationary batches skip updates');
+  prepareWeapon(gun, .02, true, false, .18);
+  a.update(.18); draw();
+  assert.ok(state.getY(0) > .85 && state.getY(1) === 0, 'only targeting gun opens');
+  a.kick(0); a.update(.05); draw();
+  assert.ok(state.getX(0) > .1 && state.getX(1) === 0);
+  assert.ok(vents.geometry.attributes.cycleState.getX(0) > .1);
+  prepareWeapon(gun, 0, false, false, 1);
+  a.update(1); draw();
+  assert.equal(state.getY(0), 0, 'shutters closed after losing lock');
+  layer.setFar(true); draw();
+  assert.equal(barrel.geometry.attributes.cycleState, undefined);
+  layer.setFar(false); draw();
+  assert.equal(barrel.geometry.attributes.cycleState, state);
+  a.restPose(); draw();
+  assert.equal(state.getX(0), 0, 'pooled rig loses residual heat');
+  const cannon = layer.acquire(D('shell', 'warden', 'treads', ['twin120', null]), 0);
+  const heavy = cannon.turrets[0]!;
+  cannon.kick(0);
+  cannon.update(.05);
+  assert.equal(heavy.feed, 0, 'safety interlock during slide recoil');
+  cannon.update(.32);
+  assert.ok((heavy.feed ?? 0) > .99 && heavy.action!.position.y < 0);
+  cannon.update(.6);
+  assert.equal(heavy.feed, 0);
+  assert.equal(heavy.action!.position.y, 0);
+  layer.dispose();
 });

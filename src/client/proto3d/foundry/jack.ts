@@ -18,7 +18,7 @@ export function artilleryWalker(design:Design,team:0|1,far:boolean,L:number,W:nu
   // moving transforms including the recoil stroke remain in field units.
   function bake(key:string,src:T.Group,dst:T.Group){
     src.scale.setScalar(1/12)
-    const m=cast(src,team,far)!
+    const m=cast(src,team,far,key)!
     m.name=key;m.scale.setScalar(12*k);dst.add(m)
     tris+=m.geometry.index!.count/3
   }
@@ -38,7 +38,7 @@ export function artilleryWalker(design:Design,team:0|1,far:boolean,L:number,W:nu
   const turrets:Turret[]=mods.map((mod,i)=>{
     const yaw=new T.Group(),pitch=new T.Group(),recoil=new T.Group()
     body.add(yaw);yaw.add(pitch);pitch.add(recoil)
-    const t:Turret={yaw,pitch,recoil,muzzles:[],fixed:false,shot:'none',rate:mod.cooldown??1,r:0,tris:0,spinV:0,idleSpin:0}
+    const t:Turret={yaw,pitch,recoil,heat:0,charge:0,feed:0,muzzles:[],fixed:false,shot:'none',rate:mod.cooldown??1,r:0,tris:0,spinV:0,idleSpin:0}
     if(mod!==primary)return t
     const start=tris
     bake('bearing'+i,deck,yaw)

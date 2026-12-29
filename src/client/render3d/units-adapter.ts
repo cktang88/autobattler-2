@@ -1,3 +1,4 @@
+import { MechanismBatch } from './mechanism-batch.ts';
 import { distantPaint } from '../proto3d/foundry/metal.ts';
 import { rollingVertex } from '../proto3d/foundry/rolling.ts';
 import { buildFoundryUnit, foundryScale } from '../proto3d/foundry/index.ts';
@@ -601,6 +602,7 @@ export class Rig {
     for (const tu of this.all) {
       tu.spinV = tu.idleSpin;
       tu.cycle = tu.secondCycle = undefined;
+      if (tu.heat !== undefined) tu.heat = tu.charge = tu.feed = tu.feedLeft = tu.feedTime = 0;
     }
     this.speed = this.lean = this.bank = this.heave = 0;
     this.idle = true;
@@ -630,10 +632,17 @@ export class Rig {
   update(dt: number): void {
     if (this.frozen) return;
     for (const [k, t] of this.ammoT) {
-      if (t - dt > 0) { this.ammoT.set(k, t - dt); continue; }
-      const o = this.objs[k]!, n = this.tpl.nodes[k];
-      o.scale.copy(n.src.scale); o.updateMatrix();
-      this.ammoT.delete(k);
+      const left = Math.max(0, t - dt);
+      const o = this.objs[k]!, src = this.tpl.nodes[k].src;
+      if (left) this.ammoT.set(k, left);
+      else this.ammoT.delete(k);
+      // Tube-launched rounds emerge from the cassette. External stores
+      // stay hidden until their rack has actually replenished them.
+      const ram = src.userData.ram;
+      if (left > .24 || (left && !ram)) continue;
+      const u = left / .24;
+      o.position.x = src.position.x - (ram ?? 0) * u * u * (3 - 2 * u);
+      o.scale.copy(src.scale); o.updateMatrix();
     }
     for (const tu of this.all) recoilRelax(tu, dt);
     // Analytic damped oscillator on the sprung mass. The walk cycle, track
@@ -736,6 +745,7 @@ function rollingMaterial(src:THREE.Material){
 }
 
 class Pool {
+  private mechanisms?: MechanismBatch;
   meshes: THREE.InstancedMesh[] = [];
   cap = 0;
   rigs: Rig[] = [];
@@ -774,6 +784,7 @@ class Pool {
       const src=this.tpl.meshes[j];
       im.geometry=want?lo![j]:src.geometry;
       if (this.look === 'normal') im.material = this.liveMaterial(src);
+      if (!want) this.mechanisms?.bind(j, im);
       if (!want && this.rolling?.index === j) {
         im.geometry = this.rolling.geometry;
         im.material = rollingMaterial(src.material as THREE.Material);
@@ -800,6 +811,7 @@ class Pool {
   private build(cap: number): void {
     for (const m of this.meshes) if (m) { this.group.remove(m); m.dispose(); }
     this.meshes = [];
+    this.mechanisms?.clear();
     this.rolling?.geometry.dispose();
     this.rolling=undefined;
     this.cap = cap;
@@ -810,6 +822,11 @@ class Pool {
       if (this.look !== 'normal' && this.tpl.isBlob[j]) { this.meshes.push(null as unknown as THREE.InstancedMesh); return; }
       const mat = this.look === 'normal' ? this.liveMaterial(src) : this.look === 'wreck' ? wreckMat(src.material as THREE.Material) : lookMats[this.look];
       const im = new THREE.InstancedMesh(this.far ? this.distantGeometry()![j] : src.geometry, mat, cap);
+      if(this.look==='normal' && src.geometry.attributes.machine && this.detailOverride!==true){
+        this.mechanisms ??= new MechanismBatch();
+        this.mechanisms.add(j, src, cap);
+        if (!this.far) this.mechanisms.bind(j, im);
+      }
       if(this.look==='normal' && src.geometry.attributes.drive && this.detailOverride!==true){
         // A pool owns its instance stream, even when several pools draw the
         // same template. The immutable vertex data stays shared.
@@ -903,12 +920,13 @@ class Pool {
       uploadPrefix(rolling.travel,n);
       uploadPrefix(rolling.spring,n);
     }
+    if (!this.far) this.mechanisms?.upload(this.rigs, n);
     if (tintChanged) uploadPrefix(this.tint, n);
     for (const im of meshes) if (im) { im.count = n; uploadPrefix(im.instanceMatrix, n); }
     this.rigs.length = 0;
   }
 
-  dispose(): void { this.rolling?.geometry.dispose(); for (const m of this.meshes) if (m) { this.group.remove(m); m.dispose(); } this.meshes = []; }
+  dispose(): void { this.mechanisms?.clear(); this.rolling?.geometry.dispose(); for (const m of this.meshes) if (m) { this.group.remove(m); m.dispose(); } this.meshes = []; }
 }
 
 const sig = (d: Design, team: number) => `${+foundryEnabled()}|${team}|${d.id}|${d.chassis}|${d.mobility}|${d.mounts.join(',')}`;

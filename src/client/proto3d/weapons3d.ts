@@ -41,6 +41,13 @@ export interface Turret {
   thrust?: number;
   cycle?: ShotCycle;
   secondCycle?: ShotCycle;
+  /** Local to the live turret, never its shared geometry. */
+  heat?: number;
+  charge?: number;
+  feed?: number;
+  /** Time remaining in the ammunition transfer stroke. */
+  feedLeft?: number;
+  feedTime?: number;
   muzzles: THREE.Object3D[];
   /** spinning barrel cluster (gatling), saw disc or drill: rotated about its local X */
   spin?: THREE.Object3D;
@@ -268,6 +275,29 @@ function ease(t: number): number {
   return x * x * (3 - 2 * x);
 }
 
+/** The simulation owns the instant of discharge. Run up while the mount
+ * has a target, retard on disarm and spin down without stopping abruptly. */
+export function prepareWeapon(t: Turret, cooldown: number, tracking: boolean, reloading: boolean, dt: number): void {
+  if (t.heat === undefined) return;
+  const active = tracking && !reloading;
+  const energy = t.shot === 'beam' || t.shot === 'orb';
+  const lead = energy ? .64 : .38;
+  const demand = active ? ease(1 - cooldown / lead) : 0;
+  const level = t.charge ?? 0;
+  if (level || demand) {
+    const charge = level + (demand - level) * (1 - Math.exp(-dt * (demand > level ? 16 : 8)));
+    t.charge = charge < .001 ? 0 : charge;
+  }
+  if (t.spin && !t.idleSpin && demand) {
+    t.spinV = Math.max(t.spinV, demand * 15);
+  }
+  // Long magazine changes also drive the breech. The final 15 percent
+  // close and lock the block even during an idle tactical reload.
+  if (reloading && cooldown > 0 && !t.feedLeft) {
+    t.feedTime = t.feedLeft = cooldown;
+  }
+}
+
 /** Start at the current slide position, including when firing again during run-out. */
 export function recoilKick(t: Turret, k = 1, rate = 9, barrel = 0): void {
   const second = t.second && barrel % 2 === 1;
@@ -279,6 +309,15 @@ export function recoilKick(t: Turret, k = 1, rate = 9, barrel = 0): void {
   state.stroke = t.thrust ? -t.thrust : Math.min(t.r * 0.62, t.r * 0.225 * k);
   state.from = slide.position.x;
   t.spinV = 30;
+  if (t.heat !== undefined && t.shot !== 'none') {
+    const hot = t.shot === 'beam' || t.shot === 'orb';
+    const impulse = t.shot === 'rocket' ? .22 : t.rate < .13 ? .155 : hot ? .44 : .57;
+    t.heat = Math.min(1, t.heat + impulse);
+    if (t.rate > .35) t.charge = 0;
+    if (t.shot !== 'rocket') {
+      t.feedTime = t.feedLeft = Math.min(1.92, Math.max(.095, t.rate * .68));
+    }
+  }
 }
 
 // Fast recoil into the buffer, brief dwell, then a controlled return. Use
@@ -297,6 +336,18 @@ function advanceSlide(s: ShotCycle | undefined, slide: THREE.Group, dt: number):
 export function recoilRelax(t: Turret, dt: number): void {
   let opening = advanceSlide(t.cycle, t.recoil, dt);
   if (t.second) opening = Math.max(opening, advanceSlide(t.secondCycle, t.second, dt));
+  if (t.heat) {
+    t.heat *= Math.exp(-dt * (t.rate < .24 ? 1.28 : .81));
+    if (t.heat < .002) t.heat = 0;
+  }
+  if (t.feedLeft && t.feedTime) {
+    t.feedLeft = Math.max(0, t.feedLeft - dt);
+    const phase = 1 - t.feedLeft / t.feedTime;
+    // Magazine indexing begins once the slide has picked up the latch.
+    // Lock the breech after the transfer shoe is back in battery.
+    t.feed = ease((phase - .14) / .34) * (1 - ease((phase - .56) / .32));
+    opening = Math.max(opening, ease((phase - .1) / .14) * (1 - ease((phase - .85) / .15)));
+  }
   if (t.action && t.travel) {
     if (opening) t.action.position.fromArray(t.travel).multiplyScalar(opening);
     else t.action.position.set(0, 0, 0);

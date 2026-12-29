@@ -127,7 +127,12 @@ export function jackGun(far:boolean,rail=false):T.Group {
       casting(slide,'recess',12.165,12.193,.004,s*.288,.519,.169,.057)
       box(slide,'ion',12.196,.007,s*.262,.008,.354,.038)
       casting(housing,'recess',1.382,2.641,.637,s*.481,.112,.487,.042)
-      for(let i=0;i<6;i++)box(housing,'steel',1.493+i*.19,.697,s*.481,.081,.066,.429).rotation.z=-.25
+      for(let i=0;i<6;i++){
+        const x=1.493+i*.19
+        const blade=box(housing,'steel',x,.697,s*.481,.157,.051,.429)
+        blade.rotation.z=-.25
+        blade.userData.machine=[3,(x+.077)/12,.679/12,-.83]
+      }
       for(const x of [4.02,6.71,9.29]){
         band(slide,'steel',x,1.021,.042,.259,s*.396,10)
         for(const dx of [-.391,.396])box(slide,'steel',x+dx,.217,s*.376,.12,.146,.118)

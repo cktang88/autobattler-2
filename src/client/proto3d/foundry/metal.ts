@@ -15,7 +15,41 @@ export function finish(m:T.MeshStandardMaterial) {
     shader.uniforms.finishDetail=finishDetail;
     shader.uniforms.plateAtlas={value:plateAtlas()};
     shader.vertexShader='attribute vec2 stamping; varying vec2 plateUV; attribute vec3 bevel; varying vec3 rim; attribute vec3 alloy; varying vec3 albedo; varying vec3 millP; varying vec2 coating;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n plateUV=stamping; rim=bevel; albedo=alloy; millP = position; coating=uv;');
+    if(m.defines?.MECHANISM){
+      shader.vertexShader=`
+        attribute vec4 machine;
+        attribute vec3 cycleState;
+        varying vec3 incandescence;
+      `+shader.vertexShader.replace('#include <beginnormal_vertex>',`
+        #include <beginnormal_vertex>
+        vec3 movingPoint=position;
+        float heat=cycleState.x, charge=cycleState.y;
+        incandescence=vec3(0.);
+        // Packed part selector and hinge centre or actuator travel.
+        vec4 act=vec4(machine.x,machine.yzw/8192.);
+        if(act.x==1.){
+          float hot=heat*heat*smoothstep(.48,1.,position.x);
+          incandescence=vec3(1.55,.26*hot,.037*hot)*hot;
+        }else if(act.x==2.){
+          incandescence=alloy*(4.1*charge*charge+heat);
+        }else if(act.x==3.){
+          float angle=act.w*min(1.,heat+.63*charge);
+          float c=cos(angle),s=sin(angle);
+          mat2 hinge=mat2(c,s,-s,c);
+          objectNormal.xy=hinge*objectNormal.xy;
+          movingPoint.xy=act.yz+hinge*(position.xy-act.yz);
+        }else if(act.x==4.){
+          movingPoint+=act.yzw*cycleState.z;
+        }else if(act.x==5.){
+          movingPoint+=act.yzw*charge;
+          if(uv.y>1.) incandescence=alloy*4.1*charge*charge;
+        }
+      `).replace('#include <begin_vertex>','vec3 transformed=movingPoint;');
+    }
     shader.fragmentShader=`
+      #ifdef MECHANISM
+      varying vec3 incandescence;
+      #endif
       varying vec2 plateUV;
       uniform sampler2D plateAtlas;
       uniform float finishDetail;
@@ -77,6 +111,9 @@ export function finish(m:T.MeshStandardMaterial) {
       // of recoiling guns. Scale with surface reflectance to keep slots dark.
       totalEmissiveRadiance+=albedo*(.111+.16*(1.-closeView));
       if(coating.y>1.) totalEmissiveRadiance+=diffuseColor.rgb*(coating.y-1.);
+      #ifdef MECHANISM
+      totalEmissiveRadiance+=incandescence;
+      #endif
     `).replace('#include <lights_fragment_end>',`
       #include <lights_fragment_end>
       // Compress the sun reflection on broad coated stock before bloom.
@@ -102,6 +139,9 @@ export function finish(m:T.MeshStandardMaterial) {
 
 const paint = new T.MeshStandardMaterial({});
 finish(paint);
+export const mechanismPaint = new T.MeshStandardMaterial();
+mechanismPaint.defines = { ...mechanismPaint.defines, MECHANISM: 1 };
+finish(mechanismPaint);
 
 // Distant sections have no stamped faces or edge bevels. Exclude their
 // derivative and atlas work, retaining the same light response and IFF paint.
@@ -115,10 +155,13 @@ const finishes:Record<string,[number,number]>={
 
 // Collapse each rigid section separately. Coating parameters travel with
 // the vertex so even a multi-metal breech takes one instanced draw.
-export function cast(source:T.Group,team:number,far:boolean) {
+export function cast(source:T.Group,team:number,far:boolean,key='') {
   const p:number[]=[], n:number[]=[], c:number[]=[], uv:number[]=[], idx:number[]=[];
   const edges:number[]=[];
   let drive:number[]|undefined;
+  const barrel=!far&&/slide|rotary/.test(key);
+  const weapon=barrel||(!far&&/receiver|action/.test(key));
+  const parts:{start:number,end:number,act:number[]}[]=[];
   // Narrow IFF strips disappear on a 12-pixel vehicle. Carry their
   // colour onto the upper surfaces of the tactical mesh, keeping the
   // mechanical frame, optics and vertical armour in their native finish.
@@ -138,6 +181,14 @@ export function cast(source:T.Group,team:number,far:boolean) {
     }
     const [rough,metal]=finishes[o.name]??finishes.steel;
     const tag=o.name;
+    if(!far) {
+      if(o.userData.hinges)for(const h of o.userData.hinges)
+        parts.push({start:base+h.first,end:base+h.end,act:[3,h.x,h.y,.91]});
+      const act=o.userData.machine;
+      const kind=weapon&&(tag==='ion'||tag==='heat'||tag==='light')?2:
+        barrel&&(tag==='steel'||tag==='trim')?1:0;
+      if(act||kind)parts.push({start:base,end:base+position.count,act:act??[kind,0,0,0]});
+    }
     const tint=tag==='team'?(far?(team?0xff843e:0x43b6f5):(team?0xc4612f:0x216689))
       :tag==='armor'?(team?surfaces.armor:0x647582)
       :tag==='light'?(team?0xff9b51:0x75deff):surfaces[tag]??surfaces.steel;
@@ -168,6 +219,16 @@ export function cast(source:T.Group,team:number,far:boolean) {
   if(!far)bakeOcclusion(p,n,idx,c);
   const geo=new T.BufferGeometry();
   geo.setIndex(idx);
+  if(parts.length){
+    // Signed fixed-point keeps hinge placement precise without spending
+    // sixteen bytes per vertex. Selector is an unscaled integer.
+    const machine=new Int16Array(p.length/3*4);
+    for(const {start,end,act} of parts){
+      const values=[act[0],...act.slice(1).map(v=>Math.round(v*8192))];
+      for(let i=start;i<end;i++)machine.set(values,i*4);
+    }
+    geo.setAttribute('machine',new T.BufferAttribute(machine,4));
+  }
   if(drive)geo.setAttribute('drive',new T.Float32BufferAttribute(drive,4))
   const stamps=new Uint16Array(2*p.length/3);
   for(const [base,end] of plates)stampFaces(p,base,end,stamps);

@@ -15,6 +15,7 @@ export type Frame = [x:number, bottom:number, top:number, radius:number, center?
 
 export function buildHull(kind:string, seed:number, far:boolean, system:string='', variant:string='', services='', weapons=0, drive='', floor?:number): THREE.Group {
   const group = new THREE.Group()
+  const hinges:{first:number,end:number,x:number,y:number}[]=[]
   const buckets = new Map<Surface, number[]>()
   function buffer(tag:Surface) {
     let b = buckets.get(tag)
@@ -87,7 +88,9 @@ export function buildHull(kind:string, seed:number, far:boolean, system:string='
     const count=Math.ceil(length/.016)
     for (let i=0;i<count;i++) {
       const l=x+length*((i+.5)/count-.5)
-      loft('steel',[[l-.004,y+.002,y+.006,width*.46,z],[l+.004,y+.002,y+.011,width*.46,z]],side,0)
+      const d=.43*length/count, first=buffer('steel').length/3
+      loft('steel',[[l-d,y+.002,y+.005,width*.46,z],[l+d,y+.002,y+.009,width*.46,z]],side,0)
+      hinges.push({first,end:buffer('steel').length/3,x:l-d,y:y+.003})
     }
     for (const s of [-1,1]) {
       block('steel',x,y,z+s*width*.49,length,.011,.007,side)
@@ -173,6 +176,7 @@ export function buildHull(kind:string, seed:number, far:boolean, system:string='
     geometry.setAttribute('position',new THREE.Float32BufferAttribute(positions,3))
     geometry.computeVertexNormals()
     const mesh = new THREE.Mesh(geometry)
+    if(tag==='steel'&&hinges.length)mesh.userData.hinges=hinges
     mesh.name = tag
     group.add(mesh)
   }
