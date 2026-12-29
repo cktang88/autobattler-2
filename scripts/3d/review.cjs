@@ -1,5 +1,6 @@
 // Render production meshes in close and tactical views, without a running server.
 // NODE_PATH=$(npm root -g) OUT=/tmp/review node scripts/3d/review.cjs [strider mg crab:drill ...]
+// MESA=1 uses the Linux software GL driver, as in roster.cjs.
 // Add SILHOUETTES=1 to export solid profiles alongside the lit views.
 // Requires Playwright Chromium or CHROMIUM=/path/to/chromium.
 const { chromium } = require('playwright');
@@ -14,9 +15,12 @@ async function main() {
     entryPoints: [path.join(__dirname, 'review-scene.js')],
     bundle: true, format: 'esm', write: false,
   }).outputFiles[0].text;
+  const mesa = process.env.MESA === "1";
   const browser = await chromium.launch({
     executablePath: process.env.CHROMIUM,
-    args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
+    env: mesa ? {...process.env, EGL_PLATFORM:'surfaceless', LIBGL_ALWAYS_SOFTWARE:'1'} : process.env,
+    args: mesa ? ['--use-gl=angle','--use-angle=gl-egl','--ignore-gpu-blocklist']
+      : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
   });
   try {
     const page = await browser.newPage();
