@@ -14,7 +14,19 @@ Choose **3D** under **Settings → Battlefield art** and select the **Thunderhea
 
 Foundry is the default 3D vehicle set. Use `?foundry=1` or `?foundry=0` to compare vehicle sets without changing your saved preference.
 
+## Chassis in motion
+
+[Watch the 41-chassis drill (MP4)](docs/concepts/motion.mp4) · [Jump to a chassis by timestamp](docs/concepts/motion.md)
+
+Each pair shows the same simulation step from close range and overhead. The footage samples movement, turning and the first attack with one loadout per chassis. The camera follows a staged engagement, and the intervals between samples vary.
+
+[![Raider, Hunter, Strider and Needle in the 3D battlefield, close and overhead](docs/concepts/light-mechs-playable.jpg)](docs/concepts/light-mechs-playable.jpg)
+
+From top to bottom, Raider carries paired laser forearms, Hunter has an offset rangefinder beside its rifle, Strider carries two eight-cell launchers and Needle drives its cutters forward on telescoping arms. [Compare the light mech concept sheet](docs/concepts/light-mechs.png).
+
 ## Chassis gallery
+
+[Compare five vehicles before and after the armor pass](docs/concepts/armor-comparison.jpg). Look at the joints between Raider’s shoulder plates, the layered bow on Warden and the separate wear plates across Riot’s plough.
 
 [All 41 revised studies and their in-game counterparts](docs/concepts/iterations.md) · [Bastion, Warlord and Warhulk](docs/concepts/heavy-playable.jpg) · [Strider, Hunter and Warden](docs/concepts/line-playable.jpg)
 
