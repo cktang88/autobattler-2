@@ -316,6 +316,18 @@ export function buildGun(kind:string, seed:number, far:boolean, chassis='', flan
       plate('recess',.202,.302,.238,0,.012,.068,.91);
       for(let i=0;i<5;i++)box('steel',.212+i*.018,.221+i*.018,.247,0,.013,.057);
       box('trim',.532,.649,.164,0,.007,.033);
+      // Bastion's terminal bus follows the step in the shield. The
+      // ceramic eye under the nose is visible between the tie-downs.
+      for(const side of sides){
+        loom('steel',.012,[.619,.126,side*.084],[.667,.154,side*.079],
+          [.812,.144,side*.069],[.911,.122,side*.065]);
+        for(const x of [.694,.835]){
+          plate('steel',x,x+.024,.14,side*.071,.047,.071,.772,-.221);
+          tube('trim',x+.005,x+.021,.164,side*.071,.011,.01,8).rotation.z=Math.PI/2;
+        }
+        plate('steel',.823,.914,.061,side*.141,.081,.034,.869,-.373);
+        tube('ion',.892,.925,.076,side*.148,.016,.012,10);
+      }
     }
     // Rectangular ion aperture surrounded by a rolled lip and two
     // separate cheeks. No solid barrel plug at the tip.
@@ -411,6 +423,15 @@ export function buildGun(kind:string, seed:number, far:boolean, chassis='', flan
         box('recess',x,x+.024,s*(.144-.0009*j),0,.007,.092);
       }
       for(const x of [.915,.973])plate('trim',x,x+.008,y,z,.056,.009);
+      // Deep relief down the top of the brake and the two forward
+      // temperature pickups on the sliding jacket.
+      plate('steel',.882,.971,s*.147,0,.019,.159,.941,-.079*s);
+      box('recess',.897,.956,s*.157,0,.007,.119);
+      for(const v of sides){
+        tube('trim',.722,.859,s*.127,v*.054,.009,.008,8);
+        for(const x of [.698,.841])plate('steel',x,x+.03,s*.123,v*.051,.048,.035,.861);
+        tube('steel',.663,.712,s*.13,v*.052,.017,.016,10);
+      }
     }
     markMuzzle(1,0,0);
     return gun;
@@ -435,6 +456,14 @@ export function buildGun(kind:string, seed:number, far:boolean, chassis='', flan
         for(let j=0;j<5;j++){
           const x=.249+j*.021;
           box('recess',x,x+.011,side*(.19-j*.0026),0,.011,.089);
+        }
+        // Protected motor cable routed outside the rotary cage.
+        cover('steel',.029,.197,0,0,.211,side*1.111,1.037,.878);
+        loom('rubber',.014,[-.089,.136,side*.14],[.013,.162,side*.154],
+          [.178,.142,side*.151],[.277,.093,side*.134]);
+        for(const x of [.039,.147]){
+          plate('steel',x,x+.039,.134,side*.147,.081,.053,.816,-.418);
+          tube('trim',x+.009,x+.027,.135,side*.176,.013,.011,6).rotation.y=Math.PI/2;
         }
         tube('steel',.253,.476,-.071,side*.143,.024,.018);
         tube('trim',.472,.497,-.071,side*.143,.015,.014,8);
@@ -846,6 +875,15 @@ export function buildGun(kind:string, seed:number, far:boolean, chassis='', flan
         for(const sign of sides){
           plate('steel',.31,.62,.149*sign,-.139,.033,.092,.64,-.46);
           tube('trim',.374,.627,.15*sign,-.153,.016);
+          if(!far){
+            // Capture the saw guard against the root of the sliding yoke.
+            plate('steel',.296,.492,.166*sign,-.189,.044,.117,.736,-.361);
+            loom('steel',.012,[.342,.168*sign,-.174],[.382,.172*sign,-.219],
+              [.525,.131*sign,-.322],[.626,.131*sign,-.357]);
+            for(const x of [.323,.412]){
+              tube('trim',x-.014,x+.014,.19*sign,-.187,.022,.021,8).rotation.z=Math.PI/2;
+            }
+          }
         }
       }else{
         plate('steel',.246,.737,0,0,.167,.205,.66);
@@ -1178,6 +1216,15 @@ export function buildGun(kind:string, seed:number, far:boolean, chassis='', flan
         cover('armor',.354,.554,0,0,.156,s*1.244,1.862,.903);
         cover('steel',.568,.667,0,0,.14,s*1.244,1.362,.914);
         cover('armor',.798,.929,0,0,.123,s*1.37,1.754,.964);
+        // Scalloped focusing head with clamped leads, one per aperture.
+        cover('steel',.914,.979,0,0,.122,s*1.221,1.347,.889);
+        plate('steel',.763,.922,.083,s*.082,.042,.046,.794,-.456);
+        loom('trim',.008,[.714,.051,s*.103],[.779,.087,s*.098],
+          [.882,.091,s*.087],[.918,.065,s*.071]);
+        for(const x of [.797,.866]){
+          plate('steel',x,x+.022,.09,s*.087,.051,.042,.912,-.16);
+          tube('trim',x+.003,x+.018,.116,s*.087,.008,.008,6).rotation.z=Math.PI/2;
+        }
         plate('steel',.413,.593,.063,s*.125,.039,.051,.78,-.62);
         plate('armor',.596,.753,.043,s*.116,.089,.038,.672,-.42);
         loom('trim',.009,[.374,-.042,s*.133],[.405,-.068,s*.132],[.642,-.068,s*.119],
