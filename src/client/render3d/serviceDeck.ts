@@ -94,7 +94,9 @@ export function serviceDeck() {
         base = mix(base, mix(vec3(.015),vec3(.43,.205,.031),hatch), warning*.82);
         base *= (1.-.64*tracks) * (1.-.87*gap) * (.81+.38*fleck.a);
         base *= 1.-.65*smoothstep(1.26,2.22,r);
-        diffuseColor.rgb = base;
+        // The range display still shares this plane after the walls hide.
+        // Let the material settle into a quieter background beyond the bay.
+        diffuseColor.rgb = mix(base, vec3(.012,.016,.021), .8*smoothstep(2.15,3.43,r));
       `)
       .replace('#include <roughnessmap_fragment>', /* glsl */ `
         float roughnessFactor = clamp(.71-.31*damp-.16*pool-.09*turn+.12*(fleck.g-.5),.2,.84);
@@ -114,7 +116,7 @@ export function serviceDeck() {
         broken *= (1.-.91*gap)*(1.-.57*tracks)*(1.-.65*seam*turn);
         float door = (1.-smoothstep(.22,.76,x)) * smoothstep(.16,1.18,-p.y);
         door *= (1.-smoothstep(1.78,2.96,-p.y)) * (.52+.48*streak.b);
-        float stripe = exp(-abs(x-.37)*21.) * smoothstep(.35,1.22,-p.y);
+        float stripe = exp(-abs(x-.37)*21.) * smoothstep(.35,1.22,-p.y) * (1.-smoothstep(1.73,2.79,-p.y));
         float side = exp(-abs(x-1.26)*6.4) * (1.-smoothstep(.13,1.91,abs(p.y)));
         side *= .47 + .94*stain.g;
         vec3 amber = vec3(1.,.385,.086);
