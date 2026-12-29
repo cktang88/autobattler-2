@@ -62,7 +62,10 @@ export function serviceDeck() {
         float gab = deckBand(min(joint.x, joint.y), .013, aa) * clamp(.026/aa, 0., 1.);
         float oil = smoothstep(.51,.73, dot(vec3(broad.b,stain.b,grit.g), vec3(.45,.39,.16)));
         float wetness = dot(vec4(broad.r,stain.g,grit.b,ripple.a), vec4(.49,.31,.14,.06));
-        float pool = smoothstep(.55, .608, wetness + .06*gab);
+        // Feather pool boundaries as the floor recedes. Thin specular edges
+        // otherwise break into white speckles in the largest service bays.
+        float poolBlur = min(.074, .58 * fwidth(wetness));
+        float pool = smoothstep(.54-poolBlur, .62+poolBlur, wetness + .06*gab);
         float damp = smoothstep(.26, .6, wetness);
         float wear = smoothstep(.27,.61, dot(vec3(stain.a,grit.a,fleck.b),vec3(.42,.36,.22)));
 
@@ -100,7 +103,7 @@ export function serviceDeck() {
         diffuseColor.rgb = mix(base, vec3(.012,.016,.021), .8*smoothstep(2.15,3.43,r));
       `)
       .replace('#include <roughnessmap_fragment>', /* glsl */ `
-        float roughnessFactor = mix(clamp(.71-.31*damp-.16*pool-.09*turn+.12*(fleck.g-.5),.2,.84), .86, deckRange);
+        float roughnessFactor = mix(clamp(.71-.265*damp-.112*pool-.076*turn+.10*(fleck.g-.5),.286,.84), .86, deckRange);
       `)
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = turn * (.31+.23*race) * (1.-.72*pool);')
       .replace('#include <normal_fragment_maps>', /* glsl */ `
@@ -113,7 +116,7 @@ export function serviceDeck() {
         // follows the hangar, while the wet film changes at physical scale.
         float wobble = (.045*grit.g+.079*ripple.r+.018*fleck.r-.071)*(1.-.6*pool);
         float x = abs(p.x+wobble);
-        float broken = (.085+.31*damp+.67*pool) * (.38+.9*ripple.b+.27*fleck.r);
+        float broken = (.085+.34*damp+.60*pool) * (.38+.9*ripple.b+.27*fleck.r);
         broken *= (1.-.91*gap)*(1.-.57*tracks)*(1.-.65*seam*turn);
         float door = (1.-smoothstep(.22,.76,x)) * smoothstep(.16,1.18,-p.y);
         door *= (1.-smoothstep(1.78,2.96,-p.y)) * (.52+.48*streak.b);
