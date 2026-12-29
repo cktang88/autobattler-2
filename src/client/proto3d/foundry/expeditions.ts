@@ -261,36 +261,61 @@ function capital(h:Tooling,id:string,far:boolean,
       bearing(-.035,.157)
       break
     case 'monolith':
-      loft('steel',[[-.498,.007,.146,.225],[-.233,-.047,.178,.51],[.213,-.047,.176,.51],[.492,-.011,.127,.192]])
-      loft('armor',[[-.48,.071,.194,.207],[-.211,.076,.222,.444],[.166,.076,.222,.461],[.494,.016,.142,.152],[.554,.013,.073,.105]])
-      for(const s of [-1,1]){
-        for(const x of [-.212,.191]){
-          // Hyperboloid heat exchangers with open throats and service hoops.
-          const z=.257
+      // Hexagonal armored raft over two split track runs. The nose drops
+      // below the deck in two stages to protect the forward driving station.
+      loft('steel',[[-.51,.003,.129,.171],[-.276,-.038,.168,.499],[.246,-.038,.168,.499],[.529,-.009,.088,.15]])
+      loft('armor',[[-.49,.072,.198,.164],[-.25,.089,.221,.469],[.238,.089,.221,.469],[.492,.036,.164,.148]])
+      loft('armor',[[.306,.061,.224,.127],[.441,.03,.216,.133],[.563,-.027,.107,.094],[.579,-.024,.064,.078]])
+      loft('steel',[[.371,.188,.227,.103],[.453,.173,.218,.092],[.487,.161,.183,.086]])
+      for(const s of sides){
+        optic(.546,.056,.043,s)
+        optic(.453,.188,.043,s)
+        // Air intakes, removable diagonal cheeks and two cross-deck manifolds.
+        for(const d of [-1,1]){
+          const x=d*.383
+          loft('armor',[[x-.117,.07,.16,.061,.318+d*.124],[x-.078,.039,.199,.071,.318+d*.083],[x+.082,.039,.199,.071,.318-d*.087],[x+.114,.068,.154,.061,.318-d*.121]],s)
+          block('recess',d*.324,.202,.073,.146,.024,.138,s,.18)
+          for(const z of [.04,.106])grille(d*.324,.227,z,.113,.047,s)
+          block('steel',d*.19,.21,.028,.102,.037,.036,s,.25)
+          if(!far)for(const k of [-1,0,1]){
+            block('steel',x+k*.055,.193,.318-d*k*.059,.036,.017,.068,s,.25)
+            disc('trim',x+k*.055,.21,.318-d*k*.059,.007,.006,6,s)
+          }
+        }
+        for(const x of [-.196,.181]){
+          const z=.195
           const ring=(y:number,r:number):Point[]=>Array.from({length:n},(_,i)=>{
             const a=i*Math.PI*2/n
             return [x+r*Math.sin(a),y,z+r*Math.cos(a)]
           })
-          disc('steel',x,.186,z,.151,.052,n,s)
-          shell('armor',[ring(.235,.14),ring(.29,.114),ring(.366,.088),ring(.436,.081),ring(.505,.087)],s)
-          shell('team',[ring(.31,.11),ring(.328,.104)],s)
-          disc('steel',x,.499,z,.094,.016,n,s)
-          disc('recess',x,.515,z,.081,.002,n,s)
-          disc('steel',x,.517,z,.021,.011,n,s)
-          if(!far)for(let i=-4;i<=4;i++){
-            const d=i*.016
-            block('trim',x,.518,z+d,2*Math.sqrt(.08**2-d**2),.004,.003,s)
+          disc('steel',x,.205,z,.148,.034,8,s)
+          disc('recess',x,.239,z,.128,.013,n,s)
+          // Curved condenser wall with a narrow waist and rolled throat.
+          shell('armor',[ring(.247,.119),ring(.278,.103),ring(.309,.091),ring(.343,.081),ring(.375,.075),ring(.412,.073),ring(.443,.075),ring(.473,.079)],s)
+          shell('team',[ring(.308,.093),ring(.318,.09)],s)
+          disc('steel',x,.47,z,.082,.01,n,s)
+          disc('recess',x,.48,z,.074,.003,n,s)
+          if(!far){
+            for(let i=0;i<12;i++){
+              const a=i*Math.PI/6
+              disc('armor',x+.128*Math.cos(a),.239,z+.128*Math.sin(a),.009,.024,8,s)
+            }
+            for(const [y,r] of [[.262,.114],[.345,.083],[.438,.077]])disc('steel',x,y,z,r,.003,n,s)
+            for(let i=-5;i<=5;i++){
+              const d=i*.012
+              block('steel',x,.484,z+d,2*Math.sqrt(.07**2-d**2),.002,.002,s)
+            }
           }
-          if(!far)for(const [y,r] of [[.266,.131],[.39,.089],[.474,.087]])disc('steel',x,y,z,r,.005,n,s)
         }
-        grille(-.016,.222,.353,.082,.136,s)
-        block('team',0,.067,.49,.113,.062,.032,s,.2)
-        optic(.493,.093,.086,s)
-        for(const x of [-.11,.103]){
-          block('recess',x,.096,.475,.141,.076,.021,s)
-          if(!far)for(let k=0;k<6;k++)block('steel',x,.1+k*.013,.488,.137,.005,.019,s)
+        loft('armor',[[-.293,.016,.127,.036,.438],[-.208,.003,.207,.049,.463],[.201,.003,.207,.049,.463],[.288,.016,.127,.036,.438]],s)
+        grille(-.011,.22,.373,.212,.094,s)
+        block('recess',0,.047,.51,.262,.109,.01,s)
+        if(!far)for(let k=0;k<8;k++)block('steel',0,.047+k*.014,.518,.255,.005,.015,s)
+        for(const x of [-.168,.168]){
+          block('steel',x,.035,.497,.059,.129,.037,s,.23)
+          block('team',x,.086,.516,.047,.037,.007,s)
+          mast(x,.423,.205,s)
         }
-        grille(-.342,.209,.102,.092,.134,s)
       }
       bearing()
       break
