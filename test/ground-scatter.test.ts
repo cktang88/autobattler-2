@@ -1,0 +1,76 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import * as T from 'three';
+import { GroundScatter } from '../src/client/render3d/groundScatter.ts';
+
+function view(side=0) {
+  const camera=new T.PerspectiveCamera(32,16/9,.25,500);
+  camera.position.set(48,3.2,side===1?36:56);
+  camera.lookAt(48,0,46);
+  camera.updateMatrixWorld();
+  return camera;
+}
+
+test('ground chips stay local, rooted and within two bounded draws in each biome', () => {
+  const s=new GroundScatter();
+  const camera=view();
+  const [chips,contact]=s.group.children;
+  assert.ok(chips instanceof T.InstancedMesh && contact instanceof T.InstancedMesh);
+  assert.equal(chips.instanceMatrix,contact.instanceMatrix);
+  assert.equal(s.group.children.length,2);
+  const materials=new Set();
+  const m=new T.Matrix4();
+  const p=new T.Vector3();
+  for(const biome of ['bastion','basin','steppe','plains'] as const){
+    s.update(biome,96,92,camera,128,1,0);
+    assert.ok(s.group.visible && chips.count>0 && chips.count<=1100);
+    assert.equal(chips.count,contact.count);
+    materials.add(chips.material.roughness);
+    let inFrame=0;
+    for(let i=0;i<chips.count;i++){
+      chips.getMatrixAt(i,m);
+      assert.ok(m.determinant()>0);
+      p.setFromMatrixPosition(m);
+      assert.equal(p.y,0);
+      assert.ok(p.x>0 && p.x<96 && p.z>0 && p.z<92);
+      assert.ok(p.distanceTo(camera.position)<36);
+      p.project(camera);
+      if(Math.abs(p.x)<1 && Math.abs(p.y)<1) inFrame++;
+      p.setFromMatrixScale(m);
+      assert.ok(p.x<.064 && p.y<.066 && p.z<.064);
+    }
+    assert.ok(inFrame>100);
+    s.update(biome,96,92,camera,128,3,0);
+    assert.ok(chips.count<=430);
+  }
+  assert.equal(materials.size,4);
+  s.dispose();
+  assert.equal(s.group.children.length,0);
+});
+
+test('shake reuses the instance stream, red and blue views see the same fragments', () => {
+  const s=new GroundScatter(), camera=view();
+  const mesh=s.group.children[0];
+  assert.ok(mesh instanceof T.InstancedMesh);
+  s.update('bastion',96,92,camera,8,0,0);
+  assert.equal(s.group.visible,false);
+  s.update('bastion',96,92,camera,120,0,0);
+  const before=mesh.instanceMatrix.array.slice(0,mesh.count*16);
+  const version=mesh.instanceMatrix.version;
+  camera.position.x+=.03;
+  camera.updateMatrixWorld();
+  s.update('bastion',96,92,camera,120,0,0);
+  assert.equal(mesh.instanceMatrix.version,version);
+  s.update('bastion',96,92,view(1),120,0,1);
+  assert.equal(mesh.count,before.length/16);
+  for(let i=0;i<mesh.count*16;i+=16){
+    const after=mesh.instanceMatrix.array;
+    assert.ok(Math.abs(before[i+12]+after[i+12]-96)<1e-5);
+    assert.ok(Math.abs(before[i+14]+after[i+14]-92)<1e-5);
+  }
+  s.update('bastion',96,92,view(),120,0,0);
+  assert.deepEqual(mesh.instanceMatrix.array.slice(0,mesh.count*16),before);
+  s.update('bastion',96,92,view(),25,0,0);
+  assert.equal(s.group.visible,false);
+  s.dispose();
+});
