@@ -162,7 +162,10 @@ export function armor(h: Tooling, id: string, far: boolean, floor=-.321, weapons
       break
     case 'bastion':
       // The track horns narrow independently beyond their access hatches.
-      laminate([.353,.267,.477,.111,.111],[.424,.279,.465,.098,.098],[.495,.308,.436,.049,.049],[.547,.334,.41,.021,.021])
+      // Seat the backing just under the ridge, above the sloping cheeks.
+      // Keep the rear lip forward of the raised inspection door at x=.346.
+      laminate([.357,.281,.463,.148,.148],[.428,.29,.454,.12,.12],
+        [.497,.313,.431,.074,.074],[.548,.336,.408,.03,.03])
       break
     case 'colossus':
       laminate([.378,.141,.306,.218,.21],[.449,.132,.273,.14,.129],[.515,.089,.232,.065,.047])
@@ -176,10 +179,10 @@ export function armor(h: Tooling, id: string, far: boolean, floor=-.321, weapons
       laminate([.13,.46,.53,.212,.203],[.252,.453,.518,.191,.182],[.407,.433,.49,.126,.111])
       break
     case 'goliath':
-      // Paired ridges straddle the trough. Keep the central inspection
-      // plugs free by turning the cap outboard of them.
-      laminate([.35,.148,.322,.168,.146],[.424,.135,.32,.121,.12])
-      laminate([.431,.243,.342,.139,.113],[.527,.25,.304,.076,.053],[.588,.226,.278,.032,.014])
+      // Carry the inner leaf over the crest at z=.20. The second leaf
+      // turns onto the outboard slope, leaving the plug at z=.227 free.
+      laminate([.35,.148,.322,.191,.166],[.424,.135,.32,.155,.134])
+      laminate([.431,.252,.342,.141,.122],[.527,.256,.307,.078,.06],[.588,.228,.276,.029,.019])
       break
     case 'leviathan':
       laminate([.414,.023,.174,.213,.207],[.526,.014,.13,.209,.204],[.622,.011,.094,.204,.196])
