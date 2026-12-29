@@ -131,6 +131,41 @@ export function station(system:string, width:number, paired:boolean, far:boolean
     }
   }
   const sides=[-1,1];
+  if(chassis==='carriage'){
+    // Two independent open A-frames leave the breech free to sweep down
+    // between the arms. A diagonal hydraulic balancer ties into each foot.
+    for(const side of sides){
+      const z=side*(gap+.03)
+      skin([[-.247,.106,.146,0,gap+.032],[-.169,.085,.182,0,gap+.064],
+        [.132,.089,.173,0,gap+.063],[.188,.103,.137,0,gap+.043]],side,'steel')
+      skin([[-.224,.144,.184,gap,gap+.05],[-.129,.141,.246,gap-.012,gap+.068],
+        [.068,axis-.069,axis+.047,gap-.009,gap+.063],[.127,axis-.029,axis+.026,gap,gap+.053]],side,'armor')
+      skin([[.054,axis-.089,axis+.026,gap,gap+.047],[.11,.157,axis+.04,gap,gap+.067],
+        [.166,.127,.201,gap-.008,gap+.062],[.18,.119,.159,gap,gap+.041]],side,'steel')
+      drive(side,gap+.071,.077)
+      shaft('steel',-.164,.174,z,.046,.113)
+      shaft('trim',-.164,.174,z+side*.06,.027,.018,'z',8)
+      strut('trim',[-.11,.154,z],[.099,axis-.032,z],.018)
+      strut('steel',[-.11,.154,z],[.006,.154+(axis-.186)*.555,z],.036)
+      if(side===1){
+        strut('steel',[-.174,.168,z],[-.137,axis+.052,z],.022)
+        box('armor',-.124,axis+.078,z,.173,.112,.142)
+        optic(-.048,axis+.078,z,.044)
+        hose([[-.16,axis+.032,z],[-.227,axis-.046,z],[-.207,.223,z],[-.135,.151,z]],.011)
+      }else{
+        skin([[-.229,.164,.295,gap+.014,gap+.084],[-.177,.153,.332,gap+.007,gap+.104],
+          [-.066,.161,.322,gap+.009,gap+.111],[-.027,.195,.274,gap+.025,gap+.092]],side,'armor')
+        box('steel',-.145,.333,z+side*.029,.144,.014,.111)
+        hose([[-.16,.339,z],[-.141,axis-.012,z],[-.058,axis+.011,z],[.052,axis,z]],.022)
+      }
+      if(!far){
+        hose([[.082,axis,z+side*.057],[.187,axis-.096,z+side*.071],[.162,.177,z],[.104,.122,z]],.012)
+        for(const x of [-.201,-.098,.019,.125])shaft('trim',x,.129,z+side*.035,.009,.018,'z',6)
+        strut('trim',[-.21,.147,z+side*.039],[.052,axis-.026,z+side*.037],.009)
+      }
+    }
+    return g
+  }
   if(chassis==='scout' && kind==='mg'){
     // Lightweight remote head. The sight turns with the pintle, above the
     // recoiling receiver so the camera keeps a clear forward sight line.

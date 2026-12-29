@@ -184,29 +184,32 @@ export function runningGear(drive: string, seed: number, far: boolean, variant =
         guard.rotation.z=-side*.69;
       }
     }
+    wheelHub(suspension,x,y,z,s)
+  }
+  function wheelHub(hub:T.Group,x:number,y:number,z:number,s:number){
     if(!tire){
-      pin(suspension,x,y,z,.104,.121,'rubber');
-      pin(suspension,x,y,z+s*.06,.064,.013,'steel');
-      pin(suspension,x,y,z+s*.071,.032,.017,'armor');
+      pin(hub,x,y,z,.104,.121,'rubber');
+      pin(hub,x,y,z+s*.06,.064,.013,'steel');
+      pin(hub,x,y,z+s*.071,.032,.017,'armor');
       return;
     }
-    part(suspension,tire,'rubber',x,y,z,1,1,1);
+    part(hub,tire,'rubber',x,y,z,1,1,1);
     for(let j=0;j<22;j++)for(const flank of [-1,1]){
       const angle=(j+flank*.14)*Math.PI/11;
-      const tread=part(suspension,cube,'rubber',x+.099*Math.cos(angle),y+.099*Math.sin(angle),
+      const tread=part(hub,cube,'rubber',x+.099*Math.cos(angle),y+.099*Math.sin(angle),
         z+flank*.029,.011,.019,.058);
       tread.rotation.set(flank*.31,0,angle,'ZXY');
     }
-    pin(suspension,x,y,z,.065,.118,'steel');
-    pin(suspension,x,y,z+s*.06,.058,.008,'recess');
+    pin(hub,x,y,z,.065,.118,'steel');
+    pin(hub,x,y,z+s*.06,.058,.008,'recess');
     for(let j=0;j<8;j++){
       const a=j*Math.PI/4,u=Math.cos(a),v=Math.sin(a);
-      part(suspension,cube,'steel',x+u*.043,y+v*.043,z+s*.064,.033,.014,.009).rotation.z=a;
-      part(suspension,cube,'trim',x+u*.024,y+v*.024,z+s*.077,.007,.007,.008).rotation.z=a;
+      part(hub,cube,'steel',x+u*.043,y+v*.043,z+s*.064,.033,.014,.009).rotation.z=a;
+      part(hub,cube,'trim',x+u*.024,y+v*.024,z+s*.077,.007,.007,.008).rotation.z=a;
     }
-    pin(suspension,x,y,z+s*.067,.032,.015,'armor');
-    pin(suspension,x,y,z+s*.076,.018,.013,'steel');
-    pin(suspension,x,y,z+s*.083,.011,.005,'trim');
+    pin(hub,x,y,z+s*.067,.032,.015,'armor');
+    pin(hub,x,y,z+s*.076,.018,.013,'steel');
+    pin(hub,x,y,z+s*.083,.011,.005,'trim');
   }
   for (const side of [-1,1]) {
     const s=side;
@@ -618,6 +621,27 @@ export function runningGear(drive: string, seed: number, far: boolean, variant =
         link(p,between(.46,-w*.42,z),between(.96,-w*.56,z),w*.15,w*.15,'steel',true);
       }
       continue;
+    }
+    if(variant==='carriage'&&wheeled){
+      // Deep section run-flat tires on a short, fixed artillery axle.
+      const x=.18,y=-.051,z=.392*s
+      const hub=new T.Group()
+      hub.position.set(x,y,z)
+      hub.scale.set(1.39/longitudinalScale,1.39,1.24)
+      suspension.add(hub)
+      wheelHub(hub,0,0,0,s)
+      pin(suspension,x,y,s*.166,.043,.349,'steel')
+      pin(suspension,x,y,s*.286,.063,.052,'recess')
+      pin(suspension,x,y,s*.273,.067,.018,'armor')
+      for(const d of [-1,1]){
+        link(suspension,[x,y,s*.259],[x+d*.114,.032,s*.153],.044,.038,'steel')
+        if(far)continue
+        pin(suspension,x+d*.114,.032,s*.166,.023,.073,'trim')
+        link(suspension,[x+d*.081,.093,s*.189],[x,y,s*.293],.013,.013,'trim',true)
+        link(suspension,[x+d*.081,.093,s*.189],[x+d*.036,.013,s*.247],.022,.022,'steel',true)
+        link(suspension,[x+d*.043,.02,s*.29],[x+d*.104,.115,s*.368],.019,.021,'steel')
+      }
+      continue
     }
     if(wheeled||drive==='halftrack'){
       const stops=wheelStops[variant]??(drive==='halftrack'?wheelStops.aegis:wheelStops.scout)
