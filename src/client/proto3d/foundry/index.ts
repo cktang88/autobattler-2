@@ -16,24 +16,26 @@ import { cast } from './metal.ts';
 // Frame, roof height, maximum broadside bearing diameter in beams.
 // The gun group determines the cross-section and machinery inside that envelope.
 const frames:Record<string,[string,number,number]>={
-  scout:['scout',.85,.62], drone:['aircraft',.83,.51], raider:['walker',.92,.49],
+  scout:['scout',.85,.416], drone:['aircraft',.83,.51], raider:['walker',.92,.49],
   warden:['assault',.96,.686], striker:['siege',.87,.58], longarm:['siege',.91,.73],
-  aegis:['assault',1.05,.68], gunship:['aircraft',.98,.64], bastion:['heavy',.9,.73],
+  aegis:['assault',1.05,.553], gunship:['aircraft',.98,.64], bastion:['heavy',.9,.73],
   colossus:['heavy',1.06,.668], mantis:['walker',.86,.72], strider:['walker',1.07,.797],
-  arachnid:['hover',.79,.49], crab:['assault',1.09,.595], saucer:['hover',.69,.71],
+  arachnid:['hover',.79,.49], crab:['assault',1.09,.595], saucer:['hover',.69,.447],
   deltawing:['aircraft',.68,.48], warlord:['walker',1.15,.85], scorpion:['siege',.8,.85],
-  centipede:['carrier',.91,.78], carriage:['scout',.78,.58], hunter:['walker',.95,.491],
+  centipede:['carrier',.91,.78], carriage:['scout',.78,.46], hunter:['walker',.95,.491],
   riot:['assault',.94,.66], interceptor:['aircraft',.74,.52], siegeplat:['siege',1.07,.734],
   juggernaut:['heavy',1.11,.661], bomberhull:['bomber',1,.55], strikejet:['aircraft',.81,.5],
   stratobomber:['bomber',.76,.6], strategic:['bomber',.86,.54], superfortress:['bomber',.93,.57],
   heavyheli:['bomber',1.02,.66], goliath:['heavy',1,.704], leviathan:['fortress',1.02,.696],
-  carrier:['carrier',.81,.565], broodmother:['carrier',.97,.74], dreadnought:['fortress',.82,.84],
+  carrier:['carrier',.81,.319], broodmother:['carrier',.97,.462], dreadnought:['fortress',.82,.467],
   titan:['walker',1.18,.657], citadel:['fortress',1.12,.64], arachne:['hover',.9,.584],
-  lance:['siege',.76,.86], monolith:['fortress',1.16,.75]
+  lance:['siege',.76,.54], monolith:['fortress',1.16,.411]
 };
 
 // Length of the primary installation, relative to its family envelope.
-const gunLengths:Record<string, number>={striker:.67, raider:.81, warlord:.875, arachnid:.83, crab:.82};
+const gunLengths:Record<string, number>={
+  scout:.81, carriage:.82, saucer:.77, carrier:.665, broodmother:.63, dreadnought:.585, lance:.845, monolith:.62,
+  striker:.67, raider:.81, warlord:.875, arachnid:.83, crab:.82};
 
 function shot(m:ModuleDef):Turret['shot'] {
   switch(m.projectile){
