@@ -4,7 +4,7 @@ import { PARA_PER_STUN } from '../../shared/sim/battle.ts';
 import { h } from '../app.ts';
 import * as kit from './kit.ts';
 import { sfx } from '../audio.ts';
-import { drawPartIcon, drawUnitPreview } from '../render/field.ts';
+import { drawPartIcon, drawUnitPreview } from '../render/icons.ts';
 import { apTier, computeStats, damageKinds, levelMult, standoffOrbit, type DefaultOrders } from '../../shared/stats.ts';
 import { firingText } from './garage-parts.ts';
 import { fireMods, mountDps, unitDps } from './deckstats.ts';
@@ -17,13 +17,13 @@ import { START_DELAYS, STANCES, TARGET_PRIORITIES, type Design, type ModuleDef, 
 export { confirmModal, openModal, type ModalHandle } from './modal.ts';
 
 /** Size the canvas backing store to its CSS box * devicePixelRatio, then draw a design preview. */
-export function paintPreview(canvas: HTMLCanvasElement, design: Design, side: Side = 0, time = 0): void {
+export function paintPreview(canvas: HTMLCanvasElement, design: Design, side: Side = 0): void {
   const r = canvas.getBoundingClientRect();
   if (r.width < 2 || r.height < 2) return;
   const dpr = Math.min(2, window.devicePixelRatio || 1);
   const w = Math.round(r.width * dpr), hh = Math.round(r.height * dpr);
   if (canvas.width !== w || canvas.height !== hh) { canvas.width = w; canvas.height = hh; }
-  try { drawUnitPreview(canvas, design, { side, time, angle: -Math.PI / 2, still: true }); } catch (e) { console.warn('preview', e); }
+  drawUnitPreview(canvas, design, { side });
 }
 
 /** Paint previews once the canvases are laid out (call after inserting into DOM). */
@@ -354,7 +354,7 @@ export function statCard(o: StatCardOpts): HTMLElement {
     icon.className = 'sc-icon';
     icon.width = icon.height = 64; // square fallback if it paints before layout (default 300x150 would squash it)
     icon.setAttribute('aria-hidden', 'true');
-    requestAnimationFrame(() => { try { drawPartIcon(icon, 'module', m.id, { backdrop: true }); } catch { /* */ } });
+    drawPartIcon(icon, 'module', m.id, { backdrop: true });
     const tags: string[] = [];
     let head: HTMLElement[] = [];
     if (m.kind === 'weapon' && m.damage) {

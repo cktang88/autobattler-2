@@ -8,14 +8,10 @@ import { AP_TIERS, MAX_ENERGY_RESIST, SPLASH_EDGE, accuracyRating, burstOf, stac
 import { MELEE_SPRINT } from '../../shared/sim/battle.ts';
 import { MOUNT_LETTER, ROLES } from '../../shared/parts.ts';
 import type { ModuleDef, MoveKind, Role, TuneKey } from '../../shared/types.ts';
-import { drawPartIcon, moduleCategoryColor, type PartKind } from '../render/field.ts';
-import { CATEGORY_COLOR } from '../render/turrets.ts';
+import { drawPartIcon, moduleCategoryColor, CATEGORY_COLOR, type PartKind } from '../render/icons.ts';
 
 export { moduleCategoryColor, CATEGORY_COLOR };
 
-const iconCache = new Map<string, HTMLCanvasElement>();
-
-/** Part icon canvas of a fixed CSS size. Drawn once, after layout (icons are static); repeats reuse a cached bitmap. */
 export function partIcon(kind: PartKind, id: string, size: number, backdrop = false): HTMLCanvasElement {
   const c = document.createElement('canvas');
   c.className = 'g-particon';
@@ -25,22 +21,7 @@ export function partIcon(kind: PartKind, id: string, size: number, backdrop = fa
   const dpr = window.devicePixelRatio || 1;
   c.width = c.height = Math.round(size * dpr);
   c.setAttribute('aria-hidden', 'true');
-  const key = `${kind}:${id}:${size}:${dpr}:${backdrop}`;
-  const cached = iconCache.get(key);
-  const paint = () => {
-    if (cached) {
-      c.width = cached.width; c.height = cached.height;
-      c.getContext('2d')?.drawImage(cached, 0, 0);
-      return;
-    }
-    try { drawPartIcon(c, kind, id, { backdrop }); } catch { return; }
-    if (c.width !== c.height) return; // never cache a distorted paint
-    const snap = document.createElement('canvas');
-    snap.width = c.width; snap.height = c.height;
-    snap.getContext('2d')?.drawImage(c, 0, 0);
-    iconCache.set(key, snap);
-  };
-  requestAnimationFrame(paint);
+  drawPartIcon(c, kind, id, { backdrop });
   return c;
 }
 

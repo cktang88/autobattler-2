@@ -3,7 +3,7 @@
 // filters by tier and role, sorts by score or date; a click opens the loadout and stats; the event log is below.
 // Data: GET /api/aipool/log (server/aipool.ts poolLog: no reporter data).
 
-import { drawUnitPreview } from './render/field.ts';
+import { drawUnitPreview } from './render/icons.ts';
 import { MODULE_BY_ID, CHASSIS_BY_ID, MOBILITY } from '../shared/parts.ts';
 import { computeStats } from '../shared/stats.ts';
 import type { Design } from '../shared/types.ts';
@@ -33,11 +33,8 @@ const origin = (r: Row) => (r.origin === 'adopted' ? `adopted · ${r.creator ?? 
 
 function preview(r: Row, px: number): HTMLCanvasElement {
   const c = el('canvas');
-  requestAnimationFrame(() => {
-    const dpr = Math.min(2, window.devicePixelRatio || 1);
-    c.width = px * dpr; c.height = px * dpr;
-    try { drawUnitPreview(c, design(r), { side: 0, angle: -Math.PI / 2, still: true }); } catch { /* no preview */ }
-  });
+  c.width = c.height = Math.round(px * Math.min(2, window.devicePixelRatio || 1));
+  drawUnitPreview(c, design(r));
   return c;
 }
 
