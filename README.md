@@ -16,7 +16,11 @@ Foundry is the default 3D vehicle set. Use `?foundry=1` or `?foundry=0` to compa
 
 ## Sea Bastion battle and model review
 
-[566-unit battle recordings and measurements](docs/concepts/formation-review.md) · [Wall-clock capture](docs/concepts/live-drill.mp4) · [Consecutive simulation steps](docs/concepts/step-drill.mp4)
+[566-unit battle review](docs/concepts/formation-review.md) · [Latest wall-clock recording](docs/concepts/fleet-live.mp4) · [Earlier consecutive simulation steps](docs/concepts/step-drill.mp4)
+
+[![Blue and copper formations exchanging fire on Sea Bastion](docs/concepts/fleet-overview.jpg)](docs/concepts/formation-review.md)
+
+The latest recording preserves the stalls on the software renderer. See the [timings and paired overhead views](docs/concepts/formation-review.md) for the capture setup.
 
 [![Bastion and Peregrine in close and overhead battlefield views](docs/concepts/fork-playable.jpg)](docs/concepts/fork-playable.jpg)
 
