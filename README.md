@@ -18,6 +18,14 @@ In the designer, select the **Thunderhead** starter. Its howitzer sits between t
 
 Foundry is the default 3D vehicle set. Use `?foundry=1` or `?foundry=0` to compare vehicle sets without changing your saved preference.
 
+### Lower tracked vehicles
+
+[![Before, revised, and overhead views of Crab, Juggernaut, Colossus, Siege Platform and Goliath](docs/screenshots/low-profile.jpg)](docs/screenshots/low-profile.jpg)
+
+The Bunker Crawler (Crab) now fits a **2 × 3** deployment space. Its claw and drill ride on an extending wrist. The Monolith Hull (Juggernaut) fits **3 × 3** and carries a short projector between split track guards. The Monarch, Siege Platform and Warhulk retain their deployment sizes. Each vehicle is framed individually in the comparison.
+
+[Watch the firing sequences from the front and rear](docs/screenshots/fire-review/)
+
 ### Weapon mounts in combat
 
 [![Six gameplay frames showing weapons firing from ground vehicles, rotorcraft and jets](docs/screenshots/firing-stations.jpg)](docs/3d-units-guide.md#7-firing-effects-match-the-guns)

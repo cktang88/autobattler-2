@@ -6,6 +6,20 @@ Watch the bore and the first stretch of the trajectory. At contact range the two
 
 [Reproduce the forward and rear checks](../../3d-units-guide.md#7-firing-effects-match-the-guns)
 
+### Tracked vehicles facing the contact
+
+The first two rows show the Juggernaut and Crab engaging at close range. The Warhulk fires its rotary gun from the centerline. The Monarch and Siege Platform fire from farther back to give their long weapons room to work.
+
+![Forward attacks by five tracked vehicles](front.jpg)
+
+### Crawler tool contact
+
+The target starts behind the Bunker Crawler. The crawler turns, closes the distance and brings its wrist down onto the other vehicle’s deck. The upper row shows the claw and the lower row shows the drill. The facing check covers a 20° arc on either side of the nose, and the reach beyond the collision boundary is 0.39 cells.
+
+![Bunker Crawler claw and drill making contact](breacher.jpg)
+
+### Rear contacts across the roster
+
 ![Firing sequence for scout, drone, raider, warden, striker, longarm](review0.jpg)
 
 ![Firing sequence for aegis, gunship, bastion, colossus, mantis, strider](review6.jpg)

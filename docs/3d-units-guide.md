@@ -325,8 +325,13 @@ After changing a mount, silhouette, weapon or allowed fit, regenerate the scan a
 node scripts/3d/fire-lanes.ts > /tmp/lanes.ts && cp /tmp/lanes.ts src/shared/sim/lanes.generated.ts
 node --test test/bore-clearance.test.ts test/booster.test.ts test/beam-channels.test.ts
 OUT=/tmp/rear node scripts/3d/arc-review.cjs
+OUT=/tmp/tools node scripts/3d/arc-review.cjs crab:claw crab:drill
+INSPECT=1 OUT=/tmp/rigs node scripts/3d/review.cjs crab:claw crab:drill juggernaut:plasmaorb
+node --test test/low-profile.test.ts
 FRONT=1 OUT=/tmp/front node scripts/3d/arc-review.cjs
 ```
+
+Check the [tracked vehicle comparison](screenshots/low-profile.jpg) against the actual deployment grid. The close camera fits each vehicle separately. Measure frontal area at a fixed world scale and check the simulation footprint separately. For the breacher, follow the wrist from rest to impact and back. A target approaching from behind must draw the nose around before either tool deals damage. For the Juggernaut, look for daylight between the plasma muzzle and the opposing hull on the first discharge.
 
 Set `POSE_ONLY=1` for a faster check of the submitted transforms without writing the images. A missing trigger, obstructed line, veto or withheld projectile fails the run. Check `review.json` for the affected mount. Inspect the [Strike Jet release](screenshots/strike-jet-release.gif) frame by frame. Require an unlit case first, clear daylight between nozzle and tube when the motor lights, and no recapture by the wing as it banks.
 
