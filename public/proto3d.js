@@ -57315,8 +57315,8 @@ function runningGear(drive, seed, far, variant = "", longitudinalScale = 1) {
               width * 0.61
             ).rotation.z = angle;
           const cx = mid + x + u * pitch * 0.31, cy = y + v * pitch * 0.31;
-          part(suspension, boss, "armor", cx, cy, z + s * width * 0.94, 9e-3, 0.014, 9e-3).rotation.x = Math.PI / 2;
-          part(suspension, boss, "trim", cx, cy, z + s * (width * 0.94 + 8e-3), 48e-4, 4e-3, 48e-4).rotation.x = Math.PI / 2;
+          part(suspension, boss, "armor", cx, cy, z + s * (width * 0.953 - 6e-3), 9e-3, 0.011, 9e-3).rotation.x = Math.PI / 2;
+          part(suspension, boss, "trim", cx, cy, z + s * width * 0.953, 48e-4, 4e-3, 48e-4).rotation.x = Math.PI / 2;
         } else part(suspension, cube, "trim", mid + x, y, z + s * width * 0.953, 0.011, 0.011, 5e-3).rotation.z = angle;
         motion = void 0;
       }
