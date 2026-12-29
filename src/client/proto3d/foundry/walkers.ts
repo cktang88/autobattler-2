@@ -29,12 +29,10 @@ export const walkers:Record<string,Spider>={
     [ .264,.328, .85,.132,.212,.353,.086],
   ]},
   // Ten load-bearing legs in closely spaced parallel pairs.
-  broodmother:{clearance:.199,stations:[
-    [-.396,.365,-.729,.132,.263,.417,.114],
-    [-.212,.403,-.33,.165,.286,.495,.109],
-    [-.013,.405, .017,.217,.293,.534,.129],
-    [ .183,.396, .353,.164,.286,.495,.109],
-    [ .36, .365, .716,.132,.263,.417,.114],
+  broodmother:{clearance:.219,stations:[
+    [-.281,.399,-.65,.097,.164,.329,.077],
+    [ .012,.449,.039,.125,.211,.377,.085],
+    [ .284,.397,.675,.094,.165,.321,.079],
   ]},
   // The mid-hip pair straddles the main gun bearing, clear of the radiators.
   arachne:{clearance:.306,stations:[

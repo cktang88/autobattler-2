@@ -283,13 +283,8 @@ export function runningGear(drive: string, seed: number, far: boolean, variant =
       part(root,cube,'recess',(first+last)*.5,.022,s*.231,last-first+.081,.11,.129)
       for(const x of [first,last])part(root,cube,'steel',x,.031,s*.126,.127,.111,.271)
       if(swarm){
-        // Nested cargo blisters run the length of the abdominal cradle.
-        for(let k=0;k<3;k++){
-          const x=-.372+k*.134
-          gaiter(root,[x,.066,s*.297],[x+.029,.167,s*.482],.145,.158,k===0?'team':'armor')
-          part(root,cyl,'steel',x+.026,.229,s*.444,.043,.029,.043)
-          part(root,cyl,'recess',x+.026,.244,s*.444,.027,.006,.027)
-        }
+        // Rails below the three lateral pressure vessels carry the hips.
+        link(root,[first,.045,s*.426],[last,.045,s*.426],.081,.077,'steel')
       } else if(siege){
         // A pair of compressed dampers on either side of the rear power unit.
         gaiter(root,[-.167,.076,s*.241],[-.372,.206,s*.343],.122,.121,'armor')

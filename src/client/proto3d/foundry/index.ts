@@ -28,14 +28,14 @@ const frames:Record<string,[string,number,number]>={
   juggernaut:['heavy',1.11,0.538], bomberhull:['bomber',1,.55], strikejet:['aircraft',.81,.5],
   stratobomber:['bomber',.76,.6], strategic:['bomber',.86,.54], superfortress:['bomber',.93,.57],
   heavyheli:['bomber',1.02,.66], goliath:['heavy',1,0.495], leviathan:['fortress',1.02,0.556],
-  carrier:['carrier',.81,.319], broodmother:['carrier',.97,.462], dreadnought:['fortress',.82,.467],
+  carrier:['carrier',.9,.254], broodmother:['carrier',.97,.327], dreadnought:['fortress',.82,.467],
   titan:['walker',1.18,.657], citadel:['fortress',1.12,0.32], arachne:['hover',.9,.584],
   lance:['siege',.76,.54], monolith:['fortress',1.16,.411]
 };
 
 // Length of the primary installation, relative to its family envelope.
 const gunLengths:Record<string, number>={
-  scout:.81, carriage:.82, saucer:.77, carrier:.665, broodmother:.63, dreadnought:.585, lance:.845, monolith:.62,
+  scout:.81, carriage:.82, saucer:.77, carrier:.42, broodmother:.49, dreadnought:.585, lance:.845, monolith:.62,
   warden:.85, longarm:.81, bastion:.757, colossus:.63, riot:.795, juggernaut:.734, goliath:.781, leviathan:.58, citadel:.395,
   striker:.67, raider:.68, warlord:.875, arachnid:.83, crab:.82};
 
@@ -152,6 +152,34 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
       (gunLengths[ch.id]??1)*(rack?.477*rackScale:long?.968:compact?.528:shoulders?.661:type==='tracer'?.643:.761);
     const length=corner?scale*(rack?.87:long?1.72:1.33):train?W*(mod.id==='mortar'?.74:rack?.53:.69):tool?breadth:store?L*store.length:main?L*primaryLength:scale*(rack?.822:long?1.31:1.111);
     t.r=scale*.3;
+    if(ch.id==='broodmother' && main && mod.id==='stormtower' && arms.length===1){
+      // The induction crown is flush with the hangar roof. The arc starts
+      // from its live centre, independent of the animation's pitch target.
+      const crown=new T.Group()
+      function ring(name:string,y:number,r:number,h:number,top:number){
+        const part=new T.Mesh(new T.CylinderGeometry(top,r,h,far?12:32))
+        part.name=name;part.position.y=y;crown.add(part)
+      }
+      ring('steel',.031,.376,.062,.379)
+      ring('armor',.091,.369,.066,.305)
+      ring('trim',.131,.273,.015,.271)
+      ring('recess',.145,.242,.016,.239)
+      ring('glass',.184,.219,.067,.123)
+      ring('light',.228,.103,.034,.058)
+      for(let j=0;j<12;j++){
+        const a=j*Math.PI/6
+        const contact=new T.Mesh(new T.BoxGeometry(.036,.061,.103))
+        contact.name=j%3?'steel':'brass'
+        contact.rotation.y=a
+        contact.position.set(.285*Math.sin(a),.142,.285*Math.cos(a))
+        crown.add(contact)
+      }
+      yaw.position.y=.369*H
+      bake('bearing'+index,crown,yaw,scale,scale,scale)
+      const tip=new T.Object3D();tip.position.y=.245*scale;yaw.add(tip);t.muzzles.push(tip)
+      t.tris=tris-start
+      continue
+    }
     if(corner){
       // Separate corner towers have no common turntable. Preserve each gun's
       // own pitch and recoil when the opposite station traverses.
@@ -173,7 +201,7 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
         turrets[t.host].yaw.add(yaw);
       }else{
         if(main){
-          const bed=ch.id==='crab'?[.5,.14]:turretBeds[ch.id];
+          const bed=ch.id==='broodmother'?[0,.37]:ch.id==='crab'?[.5,.14]:turretBeds[ch.id];
           const deckX=ch.id==='carrier'?-.29:ch.id==='carriage'?.18:undefined;
           yaw.position.y=(bed?.[1]??(tool&&ch.id==='mantis'?-.119:.257))*H-(profile==='torso'?.103:tool?.058:.09)*scale;
           yaw.position.x=(bed?.[0]??deckX??(artillery?-.062:long?-.035:rack?-.061:0))*L;
