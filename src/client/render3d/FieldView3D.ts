@@ -1670,9 +1670,16 @@ export class FieldView3D implements BattleView {
       if (rec.bomblet || st.fam === 'bomb') H = pos.z + 0.12 + rec.bh * (1 - kp);
       else if (lofts) H = lerp(rec.y0, p.kind === 'missile' ? rec.hEnd : 0.15, kp) + pos.z;
       else H = lerp(rec.y0, rec.hEnd, kp);
-      // eased from the barrel tip onto the sim's path over the first ~0.15 s
+      // A slow booster can still be beside its launch rack at 150 ms. Blend
+      // tube offsets by flight progress so wide pods never jerk sideways at
+      // ignition. Smoothstep preserves the launch tangent and the guided path.
       const ease = age < 0.15 ? 1 - age / 0.15 : 0;
-      let X = pos.x + rec.ox * ease * ease, Z = pos.y + rec.oz * ease * ease;
+      let offset = ease * ease;
+      if (p.kind === 'rocket' || p.kind === 'missile') {
+        const u = clamp((kp - rec.k0) / Math.max(0.001, (1 - rec.k0) * 0.5), 0, 1);
+        offset = 1 - u * u * (3 - 2 * u);
+      }
+      let X = pos.x + rec.ox * offset, Z = pos.y + rec.oz * offset;
       if (rec.bz) {
         // ballistic shell: on its barrel-aligned parabola, timed by the sim's progress
         const b = rec.bz, q = clamp((kp - b.k0) / (1 - b.k0), 0, 1), q1 = 1 - q;
