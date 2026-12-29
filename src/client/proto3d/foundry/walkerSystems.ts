@@ -86,7 +86,16 @@ export function shoulderSystems(h:Tooling,id:string,far:boolean){
       cover(s,'armor',[-532,464,524,17,17],[-443,438,501,45,57],[-318,378,461,68,56],[-222,369,426,63,39])
       cover(s,'armor',[-216,362,423,62,37],[-167,371,416,71,53],[-147,368,417,62,48])
       loft('armor',[[-.481,.355,.394,.019,.529],[-.332,.252,.349,.032,.489],[-.16,.211,.316,.019,.446]],s)
+      // The extractor follows the crown of the cooling fin. Blades
+      // bridge the open throat with a small overhang toward the tail.
+      loft('recess',[[-.443,.46,.501,.029,.501],[-.318,.408,.44,.045,.461],[-.263,.396,.425,.043,.441]],s,.12)
       if(!far){
+        for(let i=0;i<6;i++){
+          const x=-.439+.029*i,z=.5-.0094*i
+          const y=x<-.318?.502-(x+.443)*.488:.441-(x+.318)*.27
+          const w=.03+Math.min(4,i)*.0037
+          loft('steel',[[x,y-.003,y+.012,w,z],[x+.013,y-.019,y+.001,w,z-.004]],s,.11)
+        }
         for(let i=0;i<5;i++){
           const x=-.441+i*.031,y=.414-i*.014,z=.491-i*.009
           loft('steel',[[x,y-.079,y+.01,.051,z],[x+.011,y-.088,y+.004,.049,z]],s,.07)
@@ -158,14 +167,27 @@ export function launcherSensor(h:Tooling,far:boolean){
   // Canted phased-array panels over a narrow pedestal. Keep the wing
   // tips behind the rear faces of the launch boxes.
   loft('steel',[[-.416,.466,.549,.158],[-.352,.445,.588,.299],[-.287,.468,.609,.211],[-.248,.501,.586,.089]])
+  // Central feed spine and elevation pivot remain proud of the
+  // radiator backplane, even at the reduced tactical detail level.
+  loft('steel',[[-.431,.491,.552,.024],[-.366,.523,.614,.061],[-.296,.568,.639,.046],[-.233,.567,.617,.023]])
+  loft('armor',[[-.413,.538,.574,.021],[-.356,.579,.631,.034],[-.301,.609,.649,.027],[-.26,.603,.638,.016]])
+  disc('recess',-.325,.632,0,.023,.019,n)
+  disc('trim',-.325,.651,0,.015,.005,n)
   for(const s of [-1,1]){
     loft('armor',[[-.447,.459,.528,.034,.269],[-.404,.453,.586,.075,.244],[-.311,.514,.61,.112,.126],[-.24,.566,.612,.037,.046]],s)
     loft('glass',[[-.382,.467,.558,.027,.295],[-.328,.48,.569,.032,.246],[-.26,.488,.584,.021,.088],[-.24,.501,.573,.034,.047]],s)
+    // Three dark transmit tiles on each canted face. The outer
+    // edge drops down the front so the array reads in profile too.
+    for(let i=0;i<3;i++){
+      const x=-.412+i*.051,z=.262-i*.069,y=.595+i*.012
+      loft('recess',[[x,y-.064,y,.035,z],[x+.044,y-.043,y+.011,.048,z-.058]],s,.085)
+      loft('glass',[[x+.004,y-.024,y+.003,.032,z-.012],[x+.041,y-.016,y+.012,.037,z-.06]],s,.085)
+    }
     if(!far){
       disc('steel',-.381,.439,.245,.025,.062,n,s)
       disc('light',-.381,.436,.245,.013,.004,10,s)
       block('steel',-.339,.407,.043,.074,.066,.027,s,.12)
-      for(let i=0;i<4;i++)block('steel',-.287-.025*i,.581-i*.007,.073+.045*i,.024,.036,.017,s,.21)
+      for(let i=0;i<3;i++)disc('steel',-.401+.048*i,.568+.011*i,.287-.063*i,.008,.026,8,s)
     }
   }
 }
