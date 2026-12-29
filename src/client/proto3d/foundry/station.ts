@@ -5,9 +5,23 @@ import * as T from 'three';
 export function roofPivot(chassis:string,slot:number,paired:boolean):[number,number,number] {
   if(slot>=2)return [-.378,.428,0];
   const side=paired?0:slot===0?1:-1;
+  if(chassis==='lance'||chassis==='monolith')return [-.151,.556,side*.424];
   if(chassis==='goliath')return [-.152,.441,paired?side*.26:0];
-  if(chassis==='leviathan')return [-.204,.358,side*.549];
+  if(chassis==='leviathan')return [-.062,.564,side*.549];
   return [-.231,.367,side*.342];
+}
+
+// Forward-set pins on the big forks keep a depressed tube clear of the
+// prow. The azimuth race stays directly over its structural bulkhead.
+export function axleLead(id:string) {
+  switch(id){
+    case 'monolith':return .358;
+    case 'lance':return .451;
+    case 'arachne':return .369;
+    case 'titan':return .215;
+    case 'leviathan':return .284;
+    default:return .082;
+  }
 }
 
 // The breech rides between the two trunnion housings. The rear overhang
@@ -160,7 +174,18 @@ export function station(system:string, width:number, paired:boolean, far:boolean
     }
   }
   function drive(side:number,z:number,r:number){
-    const x=.082;
+    const x=axleLead(chassis);
+    if(x>.082){
+      skin([[.006,.124,axis+.043,gap-.017,z-.018],
+        [x-.061,axis-.117,axis+.081,gap-.019,z+.002],
+        [x+.029,axis-.087,axis+.079,gap-.014,z+.003],
+        [x+.083,axis-.028,axis+.031,gap+.008,z-.007]],side,'armor');
+      shaft('steel',x,axis,side*(z+gap-.126)*.5,r*.63,z-gap+.126);
+      if(!far){
+        strut('steel',[-.063,.127,side*z],[x-.112,axis-.05,side*z],.029);
+        strut('trim',[x-.112,axis-.05,side*z],[x,axis,side*z],.017);
+      }
+    }
     shaft('steel',x,axis,side*(z-.066),r*.82,.192);
     shaft('recess',x,axis,side*z,r,.053);
     shaft('armor',x,axis,side*(z+.028),r*.806,.023);
