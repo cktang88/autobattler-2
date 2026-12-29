@@ -721,12 +721,33 @@ function capital(h:Tooling,id:string,far:boolean,
           loft('steel',[[.207,.257,.34,.018,.148],[.302,.24,.318,.019,.146],[.413,.182,.267,.017,.137]],s)
           for(const x of [.234,.266,.298])block('armor',x,.296,.133,.015,.041-(x-.234)*.18,.055,s,.16)
         }
-        // Twin recessed loading ramps with exposed hinge cheeks.
-        loft('steel',[[.322,-.112,-.084,.048,.079],[.438,-.109,-.077,.048,.079],[.702,-.218,-.201,.048,.079]],s)
-        loft('recess',[[.442,-.079,-.073,.039,.079],[.701,-.202,-.196,.039,.079]],s)
-        for(const z of [.032,.126]){
-          loft('trim',[[.439,-.089,-.07,.004,z],[.701,-.204,-.193,.004,z]],s)
-          if(!far)for(let i=0;i<6;i++)block('brass',.45+i*.044,-.079-i*.02,z,.013,.009,.007,s)
+        // Stow the ramps across the hangar for travel. The two leaves
+        // register against the doorposts above the lower hinge beam.
+        block('recess',.421,-.103,.072,.043,.258,.144,s)
+        loft('armor',[[.429,-.106,.151,.068,.072],[.466,-.089,.127,.065,.072],[.489,-.036,.056,.058,.072]],s)
+        block('steel',.442,-.121,.073,.053,.047,.153,s,.23)
+        if(!far){
+          block('recess',.49,-.025,.072,.005,.072,.095,s)
+          for(let j=0;j<5;j++)block('steel',.493,-.021+j*.014,.072,.011,.006,.089,s)
+          for(const z of [.024,.118]){
+            block('steel',.46,-.107,z,.035,.064,.028,s,.18)
+            block('trim',.467,.083,z,.023,.015,.012,s)
+            block('brass',.48,-.09,z,.008,.012,.018,s)
+          }
+          // Armored access doors shield the lower hydraulic bay.
+          for(let j=0;j<4;j++){
+            const x=-.176+j*.113
+            block('recess',x,-.042,.462,.111,.118,.016,s)
+            block('armor',x,-.033,.474,.103,.099,.022,s,.16)
+            for(const u of [-.027,.027])block('steel',x+u,.046,.486,.019,.029,.009,s)
+            block('trim',x,-.019,.486,.04,.006,.005,s)
+          }
+          // Protective hoops and a handrail along the exposed cylinders.
+          for(const x of [-.102,.081]){
+            disc('steel',x,.185,.412,.023,.037,12,s)
+            block('steel',x,.217,.414,.015,.044,.018,s)
+          }
+          disc('trim',-.114,.257,.414,.007,.211,8,s,true)
         }
         loft('armor',[[.221,.079,.254,.064,.176],[.349,.022,.223,.073,.176],[.454,-.071,.202,.028,.182]],s)
         for(const x of [.296,.357,.418]){
