@@ -79,27 +79,6 @@ export function fleetFittings(h:Tooling,id:string,far:boolean){
           for(let i=0;i<4;i++)block('steel',-.1+i*.041,.135,.39,.026,.063,.039,side,.17)
         }
         break
-      case 'carriage':
-        // Clamshell around a front recovery winch. Leave the centre
-        // slot clear below the fairlead and either lamp exposed.
-        cover([270,129,165,116,26],[353,111,182,113,34],[427,81,161,101,33],[492,45,104,81,18])
-        if(!far){
-          block('steel',.438,.083,.04,.045,.03,.081,side,.16)
-          block('recess',.465,.088,.035,.01,.018,.068,side)
-          for(const x of [.371,.401,.431])block('steel',x,.132-(x-.376)*.36,.037,.012,.026,.077,side)
-          pin(.365,.179,.115,.015)
-        }
-        // Floating front wheel guards tie back to two tensioners. The
-        // central gap is deliberately open at steering lock.
-        cover([209,67,112,327,29],[256,81,145,368,61],[337,79,157,381,69],[407,54,124,365,56],[496,39,73,286,25])
-        cover([-487,66,105,335,33],[-387,83,152,385,62],[-264,98,163,401,52],[-95,93,146,378,57],[21,64,112,343,31])
-        conduit(8,[190,89,256],[284,143,287],[376,124,302])
-        pin(.295,.151,.397,.018)
-        if(!far)for(const z of [.365,.395]){
-          block('steel',-.21,.151,z,.173,.01,.016,side,.24)
-          for(const x of [-.285,-.132])disc('trim',x,.159,z,.005,.004,6,side)
-        }
-        break
       case 'warden':
         if(!far){
           // Raised hinge and folded return on each swept skirt.

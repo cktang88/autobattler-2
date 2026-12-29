@@ -6,6 +6,7 @@ export const trucks:Record<string,Bogie[]>={
   warden:[[-.477,.317,.382,.104,.164]],
   riot:[[-.423,.391,.353,.119,.155]],
   aegis:[[-.509,.032,.421,.109,.229]],
+  carriage:[[-.488,.076,.388,.106,.217]],
   longarm:[[-.48,-.017,.383,.104,.175],[.067,.448,.325,.082,.119]],
   bastion:[[-.494,-.146,.416,.118,.247],[-.037,.552,.372,.122,.164]],
   colossus:[[-.492,.446,.425,.124,.199]],
@@ -38,7 +39,7 @@ export const wheelStops:Record<string,number[]>={
 const standardTrack:Bogie[]=[[-.477,.453,.386,.104,.164]]
 
 export function carriage(id:string,drive:string):Bogie[] {
-  if(drive==='halftrack')return (id==='centipede'||id==='aegis')?trucks[id]:trucks.aegis
+  if(drive==='halftrack')return (id==='centipede'||id==='aegis'||id==='carriage')?trucks[id]:trucks.aegis
   if(id==='centipede')return [...trucks.centipede,[.303,.482,.345,.103,.153]]
   if(id==='aegis')return standardTrack
   return trucks[id]??standardTrack

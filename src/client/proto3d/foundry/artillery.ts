@@ -91,38 +91,7 @@ export function artilleryDeck(h:Tooling,id:string,far:boolean){
         disc('trim',.503,.093,.393,.01,.007,6,s)
       }
     }
-    if(id==='carriage'){
-      // Two removable nose skins step down from the recessed camera strip.
-      loft('recess',[[.367,.113,.14,.071,.078],[.472,.087,.1,.051,.057]],s,.07)
-      loft('armor',[[.371,.128,.146,.067,.078],[.423,.108,.132,.063,.073],[.476,.094,.105,.046,.057]],s,.14)
-      if(!far){
-        block('steel',.382,.141,.107,.017,.009,.032,s,.2)
-        disc('steel',.456,.107,.031,.007,.008,6,s)
-        block('recess',.361,.131,.06,.007,.013,.086,s)
-        block('glass',.365,.134,.06,.003,.007,.068,s)
-      }
-      // Split ammunition lockers, one behind each spring tower. The short
-      // armored trunk feeds the underside of the turntable.
-      loft('steel',[[-.384,.116,.183,.033,.202],[-.32,.106,.202,.063,.215],[-.19,.081,.197,.069,.222],[-.112,.079,.149,.045,.184]],s)
-      lid(-.257,.2,.221,.136,.102)
-      loft('armor',[[.121,.038,.132,.022,.204],[.231,.069,.169,.068,.217],[.34,.057,.136,.039,.205]],s)
-      block('recess',.247,.136,.255,.067,.026,.029,s,.22)
-      block('glass',.253,.145,.27,.045,.012,.004,s)
-      if(far)continue
-      // Fender stays under the outboard corners, brake hoses and clamps.
-      for(const x of [-.361,-.081,.314]){
-        loft('steel',[[x-.048,.054,.071,.029,.223],[x,.077,.103,.064,.315],[x+.021,.075,.098,.03,.374]],s)
-        disc('steel',x,.031,.292,.017,.065,10,s)
-        disc('trim',x,.085,.292,.012,.02,8,s)
-      }
-      line('steel',.009,[-.211,.133,.289],[-.139,.148,.282],[-.026,.149,.269],[.042,.146,.246],[.119,.089,.208])
-      for(const x of [-.146,-.053]){
-        block('trim',x,.129,.275,.011,.031,.031,s,.28)
-      }
-      // Guard the exposed headlight without covering the lens.
-      loft('steel',[[.374,.094,.138,.022,.206],[.417,.102,.133,.029,.193],[.449,.101,.12,.014,.178]],s)
-      for(let j=0;j<5;j++)block('steel',-.467,.082+j*.012,.096,.018,.005,.108,s)
-    }else if(id==='longarm'){
+    if(id==='longarm'){
       // Walkway relieved around the cooler, a removable ram cover and a
       // lengthwise inspection channel in the nose of each forward truck.
       lid(-.206,.192,.392,.115,.126)

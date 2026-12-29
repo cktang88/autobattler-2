@@ -29,7 +29,7 @@ const designs:Record<string,string>={
   warlord: 'titanlegs:cannon,cannon',
   scorpion: 'spider:railgun',
   centipede: 'halftrack:mortar,mortar',
-  carriage: 'wheels:mg',
+  carriage: 'halftrack:cannon75',
   hunter: 'legs:sniper',
   riot: 'treads:flamer,flamer',
   interceptor: 'jet:laser,laser',
@@ -456,7 +456,7 @@ test('Warlord keeps a planted foot through forward and lateral strides',()=>{
   }
 })
 
-test('mobile artillery rests on running gear alone, with the gun buggy supported by three axles',()=>{
+test('mobile artillery rests on running gear alone, with the Carriage supported on its wheels and both track returns',()=>{
   for(const far of [false,true]){
     for(const id of ['longarm','siegeplat','carriage']){
       const u=build(id,designs[id],far)
@@ -477,7 +477,7 @@ test('mobile artillery rests on running gear alone, with the gun buggy supported
         contacts.add(axle+Math.sign(point.z))
       }
       assert.equal(contacts.size,6)
-      assert.equal(u.turrets[0].yaw.position.x,0)
+      assert.equal(u.turrets[0].yaw.position.x,-.146*u.L)
     }
   }
 })

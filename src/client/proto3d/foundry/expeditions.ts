@@ -1,3 +1,4 @@
+import {gunCarriage} from './gunCarriage.ts'
 import {scoutCell} from './scout.ts'
 import {peregrineDuct, carrierDeck, carrierDucts} from './impeller.ts'
 import type {Tooling} from './platforms.ts'
@@ -77,84 +78,7 @@ export function expedition(h:Tooling,id:string,far:boolean,forwardCoil=false) {
   }
   switch(id){
     case 'scout':scoutCell(h,far);break
-    case 'carriage':
-      // A self-propelled gun buggy. The bearing sits between the axles,
-      // ahead of the power pack and behind the sloping sensor glacis.
-      loft('steel',[[-.465,.006,.116,.158],[-.326,-.088,.12,.225],[.238,-.079,.111,.226],[.469,.016,.081,.122]])
-      loft('armor',[[-.476,.066,.151,.166],[-.377,.07,.205,.218],[-.208,.066,.17,.215],[-.141,.049,.138,.185],[.133,.035,.134,.213],[.311,.044,.154,.203],[.484,.052,.092,.107]])
-      grille(-.324,.198,0,.121,.238,1)
-      loft('glass',[[.289,.117,.152,.103],[.35,.104,.135,.127],[.373,.091,.131,.091]])
-      loft('armor',[[.257,.132,.164,.108],[.31,.152,.17,.142],[.36,.134,.15,.133]])
-      disc('recess',0,.121,0,.18,.027,n)
-      disc('steel',0,.148,0,.164,.023,n)
-      disc('trim',0,.171,0,.146,.007,n)
-      for(const s of sides){
-        // An uninterrupted sill carries the rear tandem, with a cutout
-        // ahead of it to clear the front wheel at full steering lock.
-        loft('steel',[[-.459,.021,.101,.065,.217],[-.268,.009,.144,.091,.225],[.025,.001,.125,.092,.222],[.209,.037,.101,.034,.212]],s)
-        loft('armor',[[-.471,.046,.094,.045,.333],[-.387,.105,.147,.085,.344],[-.278,.1,.142,.091,.348],[-.132,.089,.126,.074,.335],[-.016,.086,.125,.088,.34],[.062,.029,.084,.051,.302]],s)
-        loft('team',[[-.319,.132,.148,.081,.345],[-.275,.126,.144,.086,.346]],s)
-        loft('armor',[[.19,.043,.082,.038,.269],[.27,.091,.132,.081,.326],[.364,.087,.126,.091,.347],[.443,.041,.086,.058,.301]],s)
-        // Rotary feed magazines sit above the tandem axles. Their
-        // forward ends turn inboard under the turret race. A crescent
-        // of the drum stays visible above each half-shell.
-        const z=.343
-        disc('steel',-.506,.137,z,.113,.383,far?10:24,s,true)
-        disc('armor',-.479,.137,z,.117,.131,far?10:24,s,true)
-        disc('armor',-.18,.137,z,.117,.04,far?10:24,s,true)
-        disc('recess',-.51,.137,z,.091,.011,far?8:20,s,true)
-        disc('steel',-.517,.137,z,.064,.009,far?8:18,s,true)
-        loft('steel',[[-.161,.051,.21,.076,.336],[-.106,.069,.192,.084,.289],
-          [-.05,.085,.153,.071,.186]],s)
-        loft('armor',[[-.174,.07,.161,.039,.437],[-.117,.089,.193,.062,.388],
-          [-.028,.08,.136,.047,.294]],s)
-        // A removable feed cover wraps the inside of the drum, with
-        // its narrow end tucked under the turret ring.
-        loft('steel',[[-.465,.152,.231,.037,.266],[-.397,.172,.265,.076,.283],
-          [-.236,.168,.264,.071,.282],[-.074,.147,.211,.044,.209]],s)
-        loft('armor',[[-.449,.202,.246,.023,.295],[-.397,.189,.281,.062,.293],
-          [-.237,.18,.277,.064,.289],[-.154,.148,.237,.051,.244]],s)
-        if(!far){
-          grille(-.307,.278,.294,.094,.079,s)
-          for(const x of [-.388,-.229]){
-            block('steel',x,.265,.281,.013,.021,.089,s,.18)
-            disc('trim',x,.285,.261,.005,.003,6,s)
-          }
-          disc('trim',-.524,.137,z,.031,.012,10,s,true)
-          for(let i=0;i<7;i++){
-            const q=.17+i*.41
-            const y=.137+.105*Math.sin(q),offset=z+.105*Math.cos(q)
-            disc('armor',-.344,y,offset,.017,.158,10,s,true)
-            disc('steel',-.339,y,offset,.018,.016,8,s,true)
-          }
-          for(const x of [-.472,-.356,-.202]){
-            disc('steel',x,.137,z,.124,.018,20,s,true)
-            block('steel',x+.009,.231,z,.021,.033,.056,s,.17)
-            disc('trim',x+.009,.263,z,.006,.004,6,s)
-          }
-        }
-        // Rear ammunition drawers run out along their exposed inner rails.
-        loft('steel',[[-.555,.079,.144,.051,.214],[-.465,.07,.194,.087,.249],
-          [-.327,.045,.178,.057,.263]],s)
-        loft('armor',[[-.56,.094,.167,.046,.21],[-.473,.143,.216,.078,.245],[-.389,.126,.209,.064,.242]],s)
-        if(!far){
-          disc('steel',-.564,.123,.211,.024,.019,10,s,true)
-          disc('trim',-.569,.123,.211,.011,.013,6,s,true)
-          block('steel',-.474,.211,.241,.072,.009,.059,s,.17)
-          block('recess',-.474,.219,.241,.044,.004,.031,s)
-          for(const z of [.317,.376])disc('steel',-.217,.129,z,.009,.187,8,s,true)
-        }
-        optic(.415,.076,.169,s)
-        disc('steel',-.461,.118,.164,.032,.09,far?8:16,s,true)
-        if(far)continue
-        grille(-.367,.147,.34,.082,.083,s)
-        for(const x of [-.177,-.078,.021]){
-          block('armor',x,.078,.239,.088,.057,.081,s,.22)
-          block('trim',x,.135,.239,.036,.007,.012,s)
-        }
-        for(const x of [-.418,-.247])disc('steel',x,.143,.32,.011,.007,8,s)
-      }
-      break
+    case 'carriage':gunCarriage(h,far);break
     case 'aegis': {
       // Low, rounded armoured bonnet ahead of a separate gun tub and powerpack.
       loft('steel',[[-.497,.002,.168,.335],[-.206,-.044,.196,.38],[.152,-.069,.178,.346],[.431,-.04,.086,.253],[.5,.005,.066,.075]])

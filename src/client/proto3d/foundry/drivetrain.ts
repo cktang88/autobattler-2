@@ -209,6 +209,7 @@ export function runningGear(drive: string, seed: number, far: boolean, variant =
     wheelHub(suspension,x,y,z,s)
     motion=undefined
   }
+  const armoredAxle = (variant==='carriage' || variant==='aegis') && drive==='halftrack'
   function wheelHub(hub:T.Group,x:number,y:number,z:number,s:number){
     if(!tire){
       pin(hub,x,y,z,.104,.121,'rubber');
@@ -223,6 +224,23 @@ export function runningGear(drive: string, seed: number, far: boolean, variant =
         z+flank*.029,.011,.019,.058);
       tread.rotation.set(flank*.31,0,angle,'ZXY');
     }
+    if(armoredAxle){
+      const rim=new T.TorusGeometry(.076,.0024,4,28)
+      part(hub,rim,'rubber',x,y,z+s*.062,1,1,1)
+      for(let i=0;i<22;i++){
+        const a=i*Math.PI/11
+        const lug=part(hub,cube,'rubber',x+.092*Math.cos(a),y+.092*Math.sin(a),z+s*.054,.018,.016,.015)
+        lug.rotation.set(.29,s*.43,a,'ZXY')
+        if(i%2) continue
+        part(hub,cube,'steel',x+.048*Math.cos(a),y+.048*Math.sin(a),z+s*.066,.021,.011,.008).rotation.z=a+.17
+      }
+      pin(hub,x,y,z+s*.074,.045,.006,'steel')
+      pin(hub,x,y,z+s*.079,.033,.006,'recess')
+      for(let i=0;i<10;i++){
+        const a=i*.2*Math.PI
+        pin(hub,x+.039*Math.cos(a),y+.039*Math.sin(a),z+s*.08,.003,.008,'trim')
+      }
+    }
     pin(hub,x,y,z,.065,.118,'steel');
     pin(hub,x,y,z+s*.06,.058,.008,'recess');
     for(let j=0;j<8;j++){
@@ -233,7 +251,7 @@ export function runningGear(drive: string, seed: number, far: boolean, variant =
     pin(hub,x,y,z+s*.067,.032,.015,'armor');
     // Bead lock counterbore and reduction hub with a service cap.
     pin(hub,x,y,z+s*.076,.018,.013,'steel');
-    part(hub,new T.TorusGeometry(.062,.0028,4,24),'armor',x,y,z+s*.063,1,1,1)
+    part(hub,new T.TorusGeometry(.062,.0028,4,24),armoredAxle?'steel':'armor',x,y,z+s*.063,1,1,1)
     for(let j=0;j<8;j++){
       const a=(j+.5)*Math.PI/4
       part(hub,cube,j===0?'brass':'steel',x+Math.cos(a)*.061,y+Math.sin(a)*.061,z+s*.066,.006,.005,j===0?.013:.005).rotation.z=a
@@ -827,12 +845,13 @@ export function runningGear(drive: string, seed: number, far: boolean, variant =
       for(const axle of wheelStops.carriage){
         const x=axle*ratio
         if(!wheeled&&x<0)continue
-        const y=wheeled?-.064:-.056
+        const size=wheeled?1.18:1.36
+        const y=wheeled?-.064:(far?-.186:-.178)+.104*size
         const hub=new T.Group()
         hub.position.set(x,y,s*.392)
-        hub.scale.set(1.18,1.18,1.16)
+        hub.scale.set(size,size,1.16)
         suspension.add(hub)
-        motion=[x,y,.104*1.18,s*.392]
+        motion=[x,y,.104*size,s*.392]
         wheelHub(hub,0,0,0,s)
         motion=[.18,.30,0,1]
         pin(suspension,x,y,s*.166,.036,.349,'steel')
@@ -860,7 +879,7 @@ export function runningGear(drive: string, seed: number, far: boolean, variant =
       // sprockets even on the short split bogies. Space further wheels on
       // pitch, leaving the rubber tire clear of the neighboring roller.
       const half=len*.5-trackRadius
-      const r=Math.min(.06, (half*half+.08**2-.078**2)/.316)
+      const r=Math.min(armoredAxle?.046:.06, (half*half+.08**2-.078**2)/.316)
       const usable=Math.max(0,half-Math.sqrt((r+.078)**2-(.08-r)**2))
       const n=r<.025?0:1+Math.floor(2*usable/(2*r+.005))
       // Half shafts and dampers spring each truck separately off the keel.
@@ -889,7 +908,7 @@ export function runningGear(drive: string, seed: number, far: boolean, variant =
         }
         plug(cyl,'recess',0,0,0,.922,.085)
         // On the siege train only the removable hubcap is painted.
-        const forged=variant==='leviathan'
+        const forged=variant==='leviathan'||variant==='goliath'||armoredAxle
         plug(flange,bearing||forged?'steel':'armor',0,0,0,1,1)
         plug(bell,powered||forged?'steel':'armor',0,0,0,powered?1.18:.82,powered?.98:.74)
         plug(cap,forged?'armor':'steel',0,0,powered?.243:.182,powered?.31:.211,.063)
