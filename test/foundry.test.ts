@@ -88,11 +88,33 @@ test('all production frames have grounded, finite Foundry assemblies at both det
   }
 });
 
-test('every weapon carries its full set of muzzle locators at distance',()=>{
+test('weapon assemblies are finite, distinct at close range and retain muzzle locators at distance',()=>{
+  const profiles=new Map<string,string>();
   for(const mod of MODULES.filter(m=>m.kind==='weapon')){
     for(const far of [true,false]){
       const gun=buildGun(mod.id,31,far);
       assert.equal(gun.getObjectsByProperty('name','muzzle').length,mod.barrels??1,mod.id);
+      // Compare the placement and extent of physical parts, ignoring
+      // material and object names. A palette swap cannot hide a reused rig.
+      const profile:string[]=[];
+      gun.updateMatrixWorld(true);
+      gun.traverse(o=>{
+        if(!(o instanceof T.Mesh))return;
+        const g=o.geometry as T.BufferGeometry;
+        for(const key of ['position','normal']){
+          assert.ok(g.attributes[key].array.every(Number.isFinite),mod.id+' '+key);
+        }
+        if(far)return;
+        g.computeBoundingBox();
+        const b=g.boundingBox!.clone().applyMatrix4(o.matrixWorld);
+        profile.push([...b.min.toArray(),...b.max.toArray()].map(x=>x.toFixed(4)).join(','));
+      });
+      if(!far){
+        const key=profile.sort().join('|');
+        assert.ok(profile.length,mod.id);
+        assert.ok(!profiles.has(key),mod.id+' repeats '+profiles.get(key));
+        profiles.set(key,mod.id);
+      }
     }
   }
 });

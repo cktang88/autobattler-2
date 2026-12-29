@@ -65,6 +65,14 @@ export function lightChest(h:Tooling,id:string,far:boolean){
       loft('armor',[[-.191,.102,.211,.061,.263],[-.132,.074,.248,.097,.273],[.056,.052,.228,.092,.29],[.165,.097,.176,.043,.255]],s)
       cheek(s,393,[[-141,117],[-111,87],[22,76],[72,111],[55,191],[-94,212],[-141,186]])
       clasp(s,-.063,.132,.395)
+      // A raked brace carries the offset sight and the feed cassette.
+      loft('steel',[[-.196,.122,.207,.021,.354],[-.104,.077,.252,.031,.393],[.009,.063,.194,.027,.401],[.151,.097,.128,.011,.288]],s)
+      loft('armor',[[-.147,.134,.213,.023,.41],[-.084,.112,.24,.027,.412],[.034,.092,.153,.017,.412]],s)
+      if(!far){
+        disc('steel',-.097,.202,.387,.037,.056,n,s)
+        disc('trim',-.097,.258,.387,.027,.006,n,s)
+        disc('steel',-.107,.109,.427,.013,.138,10,s,true)
+      }
       grille(-.072,.244,.278,.093,.101,s)
       continue
     }
@@ -286,6 +294,39 @@ export function walkingDrive(id:string,gear:T.Group,base:T.Group,bake:Bake,far:b
         c.ram('steel',[81,26,d*54],[89,34,d*54],6,6,6)
         c.casting('steel',[-92,heel+9,heel+53,d*98+9,12],[-63,heel+6,heel+59,d*97+9,16],[-39,heel+15,heel+51,d*95+9,11])
       }
+    }
+    // Match the lower leg to the mass carried above it. Keep the
+    // load shoes on the foot node so they stay level at heel strike.
+    if(breach){
+      c.casting('steel',[-91,38,128,116,14],[-68,-48,132,116,23],[-26,11,94,104,21])
+      c.casting('armor',[-67,22,139,124,15],[-42,8,124,121,23],[31,24,61,86,14])
+      b.casting('steel',[-164,52,95,57,17],[-61,41,129,87,25],[7,46,146,88,25])
+      b.casting('armor',[-169,66,87,64,12],[-88,57,117,91,26],[-13,59,144,97,25],[63,61,113,82,17])
+      if(!far)for(const y of [-74,-43,-12])b.ram('steel',[94,y,97],[94,y,124],9,7,8)
+    }else if(rack){
+      // Wide rocker and aft recoil buffer, with the heel projecting
+      // past the sole. The piston ends on its own knee segment.
+      c.casting('steel',[-97,-173,-71,14,87],[-68,-168,-82,13,101],[-33,-114,-47,11,69])
+      c.casting('armor',[-72,-171,-114,17,91],[-36,-144,-92,12,86],[7,-104,-52,6,72])
+      b.ram('steel',[-54,-28,63],[-118,-l+82,84],26,21)
+      b.ram('trim',[-116,-l+89,84],[-122,-l+54,84],14)
+      b.ram('steel',[-122,-l+54,84],[-61,-l+51,48],21,17)
+      if(!far)b.pipe([[-73,-37,49],[-109,-75,68],[-139,-161,83],[-124,-l+79,87]],8)
+    }else if(sniper){
+      // Long two-pronged boot with a sprung pad under each knuckle.
+      for(const z of [-71,88]){
+        c.casting('rubber',[-100,113,203,z,29],[-79,91,211,z,31])
+        c.casting('steel',[-81,107,207,z,31],[-53,97,169,z,29],[-34,79,124,z,23])
+        c.ram('steel',[85,-24,z],[155,-52,z],15,9)
+      }
+      b.ram('steel',[3,-38,97],[6,-l+91,91],21,19)
+      b.ram('trim',[6,-l+92,91],[2,-l+49,84],11)
+      b.ram('steel',[2,-l+49,84],[-4,-l+48,45],17)
+    }else{
+      // Tapered carbon spring housing and twin heel links on Raider.
+      b.casting('steel',[-l+53,-69,-28,68,21],[-129,-78,-21,71,23],[-45,-114,-44,79,19])
+      b.casting('armor',[-l+91,-61,-34,82,19],[-125,-93,-38,88,22],[-54,-137,-66,93,21],[-26,-157,-118,94,11])
+      for(const z of [-68,74])c.ram('steel',[-119,-41,z],[-32,19,z],13,18)
     }
     bake('thigh'+s,thigh,upper);bake('shin'+s,shin,lower);bake('shoe'+s,foot,boot)
   }
