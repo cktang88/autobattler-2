@@ -1,3 +1,5 @@
+import { plumeNoise } from './plumeNoise.ts';
+import { CHAR_VERTEX, CHAR_EMBER, CHAR_FRAG_DECL, CHAR_COLOR, CHAR_VERT_DECL } from './wreckMetal.ts';
 import { MechanismBatch } from './mechanism-batch.ts';
 import { distantPaint } from '../proto3d/foundry/metal.ts';
 import { rollingVertex } from '../proto3d/foundry/rolling.ts';
@@ -71,68 +73,10 @@ function shimmerMat(): THREE.Material {
   return m;
 }
 
-// ---- charred wrecks: each unit material gets a wreck twin running the same program (team paint, plate detail, decals)
-// with a char pass on top: desaturated, darkened, soot-black on upper surfaces and in noisy burnt patches, lamps out,
-// and glowing ember cracks while the hull is hot. For the wreck look the per-instance colour is NOT a tint but data:
-//   r = char amount 0..1, g = heat 0..1 (ember glow), b = (wreck level + seed) / 4 (level 0..3 in the integer part
-//   of 4b, a per-wreck seed in its fraction). On top of the char: blown-open holes (pitch-black interior, a scorched
-//   lip that glows while hot) and fissures in the plates, more of both the more broken the wreck, so even a whole
-//   (level 0) hull reads as dead at a glance.
-const CHAR_VERT_DECL = '\nvarying vec3 vChP; varying vec3 vChN;';
-const CHAR_FRAG_DECL = /* glsl */ `
-varying vec3 vChP; varying vec3 vChN;
-float chH(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
-float chN(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
-  return mix(mix(mix(chH(i), chH(i + vec3(1, 0, 0)), f.x), mix(chH(i + vec3(0, 1, 0)), chH(i + vec3(1, 1, 0)), f.x), f.y),
-             mix(mix(chH(i + vec3(0, 0, 1)), chH(i + vec3(1, 0, 1)), f.x), mix(chH(i + vec3(0, 1, 1)), chH(i + vec3(1, 1, 1)), f.x), f.y), f.z); }`;
-const CHAR_COLOR = /* glsl */ `
-  #if defined( USE_COLOR_ALPHA ) || defined( USE_COLOR ) || defined( USE_INSTANCING_COLOR )
-    vec3 chK = vColor.rgb;
-  #else
-    vec3 chK = vec3(0.8, 0.0, 0.0);
-  #endif
-  float chLv = floor(chK.b * 4.0 + 1e-3);
-  // The wreck is stationary. Evaluate continuous scorch marks across adjoining
-  // pieces in world units, even on a detached gun with its own scale and pivot.
-  vec3 chP = vChP * 2.6 + chK.b * 43.0;
-  float chStep = max(length(dFdx(vChP)), length(dFdy(vChP)));
-  float chNear = 1.0 - smoothstep(0.012, 0.063, chStep);
-  float chBurn = chN(chP * vec3(0.9, 0.52, 0.9));
-  float chPit = chN(chP * 2.1);
-  float chFlake = 0.5, chSplit = 0.0;
-  if (chNear > 0.0) {
-    chFlake = mix(0.5, chN(chP * 8.3), chNear);
-    chSplit = 1.0 - abs(chN(chP * vec3(1.8, 3.7, 2.1) + chFlake * 0.2) * 2.0 - 1.0);
-  }
-  // Jagged perforations concentrate in burned regions. Soften narrow creases
-  // and melt beads before they become flickering subpixel highlights.
-  float chHn = chPit * 0.56 + chBurn * 0.44 + (chFlake - 0.5) * 0.27;
-  float chThr = 0.727 - 0.021 * chLv;
-  float chEdge = chHn - chThr;
-  float chAA = clamp(fwidth(chHn) * 0.38, 0.012, 0.1);
-  float chHole = smoothstep(-chAA, chAA, chEdge);
-  float chRim = (1.0 - smoothstep(0.004, 0.035 + chAA, abs(chEdge))) * (0.23 + 0.77 * chNear);
-  float chFis = smoothstep(0.949, 0.993, chSplit) * smoothstep(-0.19, -0.03, chEdge) * chNear;
-  float chVoid = max(chHole, chFis);
-  float chTop = smoothstep(-0.3, 0.9, normalize(vChN).y);
-  float chSoot = clamp(chK.r * (0.55 + 0.28 * chTop + 0.55 * chBurn)
-                    + 0.28 * (chFlake - 0.5), 0.0, 1.0);
-  float chL = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114));
-  vec3 chC = mix(vec3(chL), diffuseColor.rgb, 0.43 - 0.32 * chK.r);
-  chC = mix(chC, vec3(0.017, 0.016, 0.015) * (0.63 + chFlake), chSoot);
-  // Temper colours outside the lip, exposed steel on the torn edge, then
-  // the cavity. Bare steel retains a specular highlight after it cools.
-  float chOx = smoothstep(-0.17, -0.04, chEdge) * chNear;
-  float chSteel = chRim * (1.0 - chVoid) * smoothstep(0.18, 0.65, chFlake);
-  chC = mix(chC, mix(vec3(0.045, 0.054, 0.068), vec3(0.122, 0.051, 0.022), chOx), chOx * 0.8);
-  chC = mix(chC, vec3(0.34, 0.29, 0.23), chSteel);
-  diffuseColor.rgb = mix(chC, vec3(0.002), chVoid);`;
-const CHAR_EMBER = /* glsl */ `
-  float chFuel = smoothstep(0.42, 0.81, chBurn * 0.7 + chFlake * 0.3);
-  float chVent = chRim * 0.46 + chFis * 0.67 + chHole * 0.06;
-  float chHeat = chK.g * chK.g * chVent * (0.13 + chFuel);
-  totalEmissiveRadiance = vec3(3.3, 0.19 + 0.75 * chHeat, 0.09 * chHeat) * chHeat;
-  #include <lights_fragment_begin>`;
+// The entire wreck shares one damage field irrespective of the individual
+// sections' materials. Filtering the breakup pattern in a mipmapped texture
+// keeps spent hulks inexpensive and stable at tactical zoom.
+const charNoise = plumeNoise();
 const charCache = new WeakMap<THREE.Material, THREE.Material>();
 function charred(src: THREE.Material): THREE.Material | null {
   const hit = charCache.get(src);
@@ -143,9 +87,10 @@ function charred(src: THREE.Material): THREE.Material | null {
   const base = src.onBeforeCompile, key = src.customProgramCacheKey();
   m.onBeforeCompile = (sh, r) => {
     base.call(src, sh, r);
+    sh.uniforms.chNoise = { value:charNoise };
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>' + CHAR_VERT_DECL)
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvec4 chPoint = vec4(transformed, 1.0);\n#ifdef USE_INSTANCING\nchPoint = instanceMatrix * chPoint;\n#endif\nvChP = (modelMatrix * chPoint).xyz;')
+      .replace('#include <begin_vertex>', CHAR_VERTEX)
       .replace('#include <defaultnormal_vertex>', '#include <defaultnormal_vertex>\nvChN = inverseTransformDirection(transformedNormal, viewMatrix);');
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', '#include <common>' + CHAR_FRAG_DECL)
@@ -155,7 +100,7 @@ function charred(src: THREE.Material): THREE.Material | null {
       .replace('#include <lights_fragment_begin>', CHAR_EMBER)
       .replace('#include <opaque_fragment>', 'outgoingLight = mix(outgoingLight, totalEmissiveRadiance, chVoid * 0.95);\n#include <opaque_fragment>');
   };
-  m.customProgramCacheKey = () => key + '|char4';
+  m.customProgramCacheKey = () => key + '|breach1';
   charCache.set(src, m);
   return m;
 }

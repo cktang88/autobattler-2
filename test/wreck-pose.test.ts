@@ -1,0 +1,88 @@
+import type { Mesh, InstancedMesh } from 'three';
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+
+const ctx2d: unknown = new Proxy({}, {
+  get(_t, k) {
+    if (k === 'getImageData') return (_x: number, _y: number, w: number, h: number) => ({ data: new Uint8ClampedArray(w * h * 4) });
+    if (k === 'createLinearGradient' || k === 'createRadialGradient' || k === 'createPattern') return () => ({ addColorStop() {} });
+    if (k === 'measureText') return () => ({ width: 10 });
+    return () => {};
+  },
+  set() { return true; },
+});
+(globalThis as { document?: unknown }).document ??= { createElement: () => ({ width: 0, height: 0, style: {}, getContext: () => ctx2d }) };
+
+const THREE = await import('three');
+const { UnitLayer } = await import('../src/client/render3d/units-adapter.ts');
+import type { Design } from '../src/shared/types.ts';
+import { setFoundryEnabled } from '../src/client/foundry-mode.ts';
+import { cripple, updateWreck } from '../src/client/render3d/wreckPose.ts';
+import { WreckHardware } from '../src/client/render3d/wreckHardware.ts';
+
+setFoundryEnabled(true);
+const layer = new UnitLayer();
+const tank: Design = { id: 'tank', name: 'tank', chassis: 'warden', mobility: 'treads', mounts: ['twin120', null] };
+
+test('the final shot chooses which side fails and which face receives the scar', () => {
+  const a = layer.acquire(tank, 0), b = layer.acquire(tank, 0);
+  const left = cripple(a, 4, 12.5, 105.5, Math.PI/2, 1, 'kinetic', Math.PI, 0, false);
+  const right = cripple(b, 4, 12.5, 105.5, Math.PI/2, 1, 'energy', 0, 0, false);
+  assert.equal(left.side, -right.side);
+  assert.ok(left.x > 12.5 && right.x < 12.5);
+  assert.ok(left.tread && !right.tread);
+  assert.equal(left.lifts.length + right.lifts.length, 0);
+  const heat = updateWreck(b, right, 0);
+  assert.equal(heat, 1);
+  assert.equal(Math.floor(Math.fround(b.tr)/65536), 5); // energy, level 1
+  assert.ok(Math.abs((Math.fround(b.tr)%65536)/256-64 - right.x) < .002);
+  assert.ok(Math.abs((Math.fround(b.tg)%65536)/256-64 - right.z) < .002);
+  assert.equal(Math.fround(b.tb)%256, 255);
+  assert.ok(updateWreck(b, right, 1) < heat);
+  assert.equal(updateWreck(b, right, 25), 0);
+  assert.equal(Math.fround(b.tb)%256, 0);
+  layer.release(a); layer.release(b);
+});
+
+test('the whole exploded mount arcs, settles on its metalwork, and resets on reuse', () => {
+  const a = layer.acquire(tank, 0), b = layer.acquire(tank, 0);
+  a.update(0);
+  const rest = a.all[0].yaw.matrixWorld.clone();
+  const blast = cripple(a, 8, 0, 0, .7, 1, 'explosive', 1, 0, false);
+  const cold = cripple(b, 8, 0, 0, .7, 1, 'explosive', 1, 0, true);
+  assert.equal(blast.lifts.length, 1);
+  assert.equal(cold.lifts.length, 0);
+  assert.ok(blast.opening && cold.opening?.equals(blast.opening));
+  const node = blast.lifts[0].node;
+  updateWreck(a, blast, 0);
+  const y0 = node.matrixWorld.elements[13];
+  updateWreck(a, blast, .32);
+  assert.ok(node.matrixWorld.elements[13] > y0);
+  updateWreck(a, blast, 1);
+  assert.equal(blast.lifts.length, 0);
+  const src = a.tpl.unit.turrets[0].yaw;
+  let min = Infinity;
+  src.traverse(o => {
+    const i = a.tpl.meshes.indexOf(o as Mesh);
+    if (i < 0) return;
+    const pos = a.tpl.meshes[i].geometry.attributes.position;
+    const m = new THREE.Matrix4(), p = new THREE.Vector3();
+    a.meshMatrix(i,m);
+    for (let j=0;j<pos.count;j++) min = Math.min(min, p.fromBufferAttribute(pos,j).applyMatrix4(m).y);
+  });
+  assert.ok(min < .015 && min > -.15, 'lowest debris at ground level ' + min);
+  assert.deepEqual(node.matrixWorld.elements, b.all[0].yaw.matrixWorld.elements);
+
+  const hardware = new WreckHardware();
+  for(let i=0;i<100;i++) hardware.add(blast);
+  hardware.end();
+  for(const m of hardware.group.children) assert.equal((m as InstancedMesh).count, 80);
+  hardware.reset(); hardware.end();
+  for(const m of hardware.group.children) assert.ok(!m.visible);
+  hardware.dispose();
+  layer.release(a);
+  const fresh = layer.acquire(tank,0); fresh.update(0);
+  assert.equal(fresh, a);
+  assert.deepEqual(fresh.all[0].yaw.matrixWorld.elements,rest.elements);
+  layer.release(fresh); layer.release(b);
+});
