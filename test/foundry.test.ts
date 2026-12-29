@@ -152,6 +152,14 @@ test('paired saws clear the chest and spin around their own hubs',()=>{
   recoilRelax(b,.1);
   assert.ok(b.spin!.rotation.x>0);
   assert.ok(hub.distanceTo(b.spin!.getWorldPosition(new T.Vector3()))<1e-6);
+  const idle=a.spin!.getWorldPosition(new T.Vector3());
+  recoilKick(b);
+  recoilRelax(b,.05);
+  const cut=b.spin!.getWorldPosition(new T.Vector3());
+  assert.ok(cut.x>hub.x+b.r && cut.y<hub.y-b.r*.4);
+  assert.ok(idle.distanceTo(a.spin!.getWorldPosition(new T.Vector3()))<1e-6);
+  recoilRelax(b,.3);
+  assert.ok(hub.distanceTo(b.spin!.getWorldPosition(new T.Vector3()))<1e-6);
 });
 
 test('artillery walker slews above stationary hips and recoils on the elevated bore',()=>{
