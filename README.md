@@ -1,6 +1,6 @@
 # Ironclad Assembly
 
-Build a fighting force from interchangeable chassis, weapons and modules in this browser autobattler inspired by **Mechabellum** and *Echoes of the Architect*. Test a design against the AI or play asynchronously with another player. Each of you deploys on your own schedule, and the server runs the battle when both sides are ready.
+Build a fighting force from purpose-built vehicles, weapons and equipment in this browser autobattler inspired by **Mechabellum** and *Echoes of the Architect*. Test a design against the AI or play asynchronously with another player. Each of you deploys on your own schedule, and the server runs the battle when both sides are ready.
 
 ![Thunderhead artillery walker traversing and firing](docs/screenshots/jack.gif)
 
@@ -9,6 +9,8 @@ Build a fighting force from interchangeable chassis, weapons and modules in this
 [Original concept](docs/screenshots/jack-concept.png) · [Battlefield close-up](docs/screenshots/jack-field.jpg) · [Directly overhead](docs/screenshots/jack-top.jpg)
 
 ## Foundry vehicles
+
+[Visual standard and review checklist](docs/3d-units-guide.md#thunderhead-standard) · [Frame and weapon compatibility](src/shared/frames.ts)
 
 Choose **3D** under **Settings → Battlefield art** and select the **Thunderhead** starter. Its howitzer sits between two armored shoulders above four articulated legs. The upper assembly turns independently of the feet. The orange stripe marks the red team and changes to blue on the opposing side. The Backstop Crawler pairs the same walking mechanism with a rail accelerator and two banks of charge cassettes.
 
@@ -149,20 +151,10 @@ saves its data on shutdown, so nothing is lost. Health check: `GET /api/health`.
 
 ## How it plays
 
-1. **Garage** — build designs from parts on a blueprint bench drawn on the true 5 m grid: drag weapons and modules
-   straight onto the sockets on the robot (drag between sockets to swap, off the robot to remove), and browse parts in
-   Hull / Drive / Weapons / Systems / Orders / Intel tabs with a spec-sheet inspector:
-   - **10 chassis** (sizes 1×1, 2×2, 3×3; 1–4 mount slots of class L/M/H): Scout, Drone Core, Raider,
-     Warden, Striker, Longarm, Aegis, Gunship, Bastion, Colossus.
-   - **10 mobility systems**: wheels, half-track, tank treads, biped legs, spider legs, jump legs,
-     hover skirt, rotor (heli), jet thrusters, anchor (static emplacement). Not every mobility fits every
-     chassis (size limits; the Gunship must fly).
-   - **82 modules**: 54 weapons in 12 categories (machine guns, autocannons, cannons, sniper & rail,
-     rockets, missiles, artillery, energy, flame, stun & disruption, flak, melee) with sub-variants such as
-     30mm vs Twin 30mm; plus 25 utilities (shields, shield dome, point defense, smoke, reactive armor,
-     stealth & phantom cloaks, ECM, sensors, engines, gyro, autoloader, overclock, self-destruct…) and armor.
-     A slot accepts its own class or smaller, and you can fill slots with utilities only.
-     Ranged weapons start at 40 m before chassis and module modifiers. The three flame projectors reach
+1. **Garage** — Pick one of 41 frames. Each comes with its own running gear, weapon positions and equipment bays. Search by frame, drive or weapon to see the carriers for a particular gun.
+   - **Weapons** — Each station accepts a short list of compatible weapons. The five grades are Light, Standard, Heavy, Siege and Capital. Most twin mounts take a matching pair. A Warden can carry a 120 mm cannon, while a Thunderhead uses a dedicated four-legged howitzer carriage.
+   - **Equipment** — Armor and utilities fit separate bays. Adding a sensor or changing a plate leaves the gun positions alone. Frame changes retain compatible equipment and fit a default weapon when the old armament cannot transfer.
+   - **Range** — Ranged weapons start at 40 m before chassis and module modifiers. The three flame projectors reach
      40 m, 42.5 m and 45 m from light to heavy. Melee weapons and bomb bays keep their close-range limits.
    - **Weight vs capacity** sets speed (up to +25% when light, crawling when overloaded, illegal past 150%).
    - Weapons differ in firing pattern (sustained, clip + reload, salvo, single shot) and accuracy:

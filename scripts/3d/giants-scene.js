@@ -4,6 +4,7 @@ import { smartDeploy } from '../../src/shared/smartdeploy.ts';
 import { Battle } from '../../src/shared/sim/battle.ts';
 import { DT } from '../../src/shared/sim/types.ts';
 import { STARTER_DESIGNS } from '../../src/shared/starters.ts';
+import { frameErrors } from '../../src/shared/frames.ts';
 import { validateDesign } from '../../src/shared/stats.ts';
 import { CHASSIS, CHASSIS_BY_ID } from '../../src/shared/parts.ts';
 import { FieldView3D } from '../../src/client/render3d/FieldView3D.ts';
@@ -11,7 +12,7 @@ import { MAPS } from '../../src/client/render/ground.ts';
 
 // Zoom, camera lift, mobility, primary and optional additional systems.
 const rigs = {
-  strategic: [22, 4.28, 'jet', 'cannon', 'bombs'],
+  strategic: [22, 4.28, 'jet', 'cannon', null, 'bombs'],
   superfortress: [16, 4.8, 'jet', 'ac40', 'heavybomb'],
   carrier: [14, 2.6, 'gravlift', 'avenger', 'cannon'],
   dreadnought: [12, 2.9, 'gravlift', 'siegeplasma', 'cannon'],
@@ -19,7 +20,6 @@ const rigs = {
   leviathan: [17, .95, 'megatracks', 'siege240', 'siege240'],
   goliath: [19, .95, 'megatracks', 'avenger', 'cannon'],
   titan: [9, 2.1, 'megatracks', 'annihilator', 'siegeplasma', 'cannon'],
-  legs: [6.35, 5.45, 'titanlegs', 'massdriver', 'avenger'],
   arachne: [8.4, 2.7, 'spider', 'annihilator', 'avenger'],
   broodmother: [14, 1.5, 'spider', 'siege240', 'cannon'],
   lance: [9.45, 2.97, 'titanlegs', 'massdriver', 'cannon'],
@@ -27,8 +27,10 @@ const rigs = {
 };
 // Optional detail studies, excluded from the full roster by default.
 const studies = {
+  // Keep the pre-production biped for geometry regression tests only.
+  legs: ['titan', 6.35, 5.45, 'titanlegs', 'massdriver', 'avenger'],
   foot: ['monolith', 18, 1.12, 'titanlegs', 'avenger', 'cannon'],
-  rifle: ['warden', 34, .52, 'treads', 'mg'],
+  rifle: ['warden', 34, .52, 'treads', 'hmg'],
   tank: ['warden', 34, .52, 'treads', 'cannon'],
 };
 const canvas = document.querySelector('canvas');
@@ -61,10 +63,10 @@ const army = (d, n) => ({ designs: [d], units: smartDeploy([{ d, n }]) });
 const foe = STARTER_DESIGNS.find(d => d.name === 'Bulwark');
 window.film = async (id, seed) => {
   const [chassis, zoom, height, mobility, ...mounts] =
-    studies[id] ?? [id === 'legs' ? 'titan' : id, ...rigs[id]];
+    studies[id] ?? [id, ...rigs[id]];
   while (mounts.length < CHASSIS_BY_ID.get(chassis).mounts.length) mounts.push(null);
   const design = { id, name: id, chassis, mobility, mounts };
-  const errors = validateDesign(design);
+  const errors = id === 'legs' ? validateDesign(design) : frameErrors(design);
   if (errors.length) throw Error(id + ' ' + errors.join(', '));
   const fight = () => new Battle({ seed, sides: [army(design, 1), army(foe, 9)] });
   const fired = b => b.events.filter(e => e.t === 'fire' && e.unit === b.units[0].id).map(e => e.moduleId);

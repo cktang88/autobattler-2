@@ -24,6 +24,8 @@ For current Foundry work start at [the assembly code](../src/client/proto3d/foun
 
 ## 1. Art direction
 
+Start with the [production frame manifest](../src/shared/frames.ts). The chassis includes its own drive. A gun needs a named station on that frame, even if a different socket has enough capacity. Use `frameErrors` for the finished design and `frameSlotError` for individual fittings. Keep equipment bays separate. Exercise every supported caliber on the new seat, then run `node --test test/frames.test.ts`. The generic simulation validator alone also permits experimental rigs.
+
 - Build the hull around the primary weapon, its mount and clear swept volume. Match secondary stations to their target roles. Give each a structural connection, independent aim where needed and room for recoil.
 - Shape the silhouette through the job the machine does. A low crawler needs a different weight distribution from a long-range biped. Check the negative spaces from directly overhead.
 - Define a hierarchy of main armor, thinner overlapping service panels, fasteners and exposed mechanisms. A flat decorative stripe or dirt texture cannot repair an unconvincing profile. Use worn edges sparingly where materials touch.
