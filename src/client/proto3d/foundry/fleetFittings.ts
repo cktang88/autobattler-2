@@ -93,7 +93,6 @@ export function fleetFittings(h:Tooling,id:string,far:boolean){
         if(!far){
           grille(-.381,.283,.427,.07,.067,side)
           for(let i=0;i<4;i++)block('steel',-.1+i*.041,.135,.39,.026,.063,.039,side,.17)
-          pin(.223,.253,.383,.032)
         }
         break
       case 'carriage':

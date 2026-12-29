@@ -156,7 +156,18 @@ export function expedition(h:Tooling,id:string,far:boolean,forwardCoil=false) {
           [-.05,.085,.153,.071,.186]],s)
         loft('armor',[[-.174,.07,.161,.039,.437],[-.117,.089,.193,.062,.388],
           [-.028,.08,.136,.047,.294]],s)
+        // A removable feed cover wraps the inside of the drum, with
+        // its narrow end tucked under the turret ring.
+        loft('steel',[[-.465,.152,.231,.037,.266],[-.397,.172,.265,.076,.283],
+          [-.236,.168,.264,.071,.282],[-.074,.147,.211,.044,.209]],s)
+        loft('armor',[[-.449,.202,.246,.023,.295],[-.397,.189,.281,.062,.293],
+          [-.237,.18,.277,.064,.289],[-.154,.148,.237,.051,.244]],s)
         if(!far){
+          grille(-.307,.278,.294,.094,.079,s)
+          for(const x of [-.388,-.229]){
+            block('steel',x,.265,.281,.013,.021,.089,s,.18)
+            disc('trim',x,.285,.261,.005,.003,6,s)
+          }
           disc('trim',-.524,.137,z,.031,.012,10,s,true)
           for(let i=0;i<7;i++){
             const q=.17+i*.41
@@ -208,29 +219,56 @@ export function expedition(h:Tooling,id:string,far:boolean,forwardCoil=false) {
         disc('steel',-.578,.245,.149,.051,.101,far?8:16,s,true)
         disc('recess',-.581,.245,.149,.038,.006,far?8:14,s,true)
         disc('steel',-.489,.301,.033,.028,.148,far?6:14,s,true)
+        // Match the circular turret race on this long, narrow hull.
+        // The paired knuckles must also read round from overhead.
+        function knuckle(tag:Surface,x:number,y:number,z:number,r:number,h:number,count=far?9:20){
+          const section=(t:number):Point[]=>Array.from({length:count},(_,i)=>{
+            const a=i*Math.PI*2/count
+            return [x+Math.sin(a)*r*1.48/3,t,z+Math.cos(a)*r]
+          })
+          shell(tag,[section(y),section(y+h)],s)
+        }
         // The repair frame carries a pair of folding recovery booms. A
         // C-shaped jaw at each end leaves a gap in front of the transaxle.
-        // The jaws travel inside the line of the rear track guards.
         loft('steel',[[.091,.092,.192,.036,.346],[.219,.064,.207,.098,.388],
           [.367,.027,.161,.069,.404],[.498,.014,.127,.049,.388]],s)
         loft('armor',[[.126,.135,.206,.042,.402],[.202,.118,.244,.079,.439],
           [.282,.087,.214,.078,.452],[.359,.076,.176,.046,.469]],s)
         loft('armor',[[.367,.068,.17,.045,.468],[.446,.046,.165,.046,.437],
           [.507,.029,.139,.039,.385]],s)
-        disc('steel',.223,.163,.428,.066,.087,far?9:22,s)
-        disc('recess',.223,.25,.428,.049,.006,far?8:20,s)
-        disc('armor',.223,.255,.428,.038,.014,far?8:18,s)
+        knuckle('steel',.223,.163,.428,.087,.095)
+        knuckle('recess',.223,.257,.428,.071,.006)
+        knuckle('armor',.223,.262,.428,.058,.014)
         loft('steel',[[.414,.039,.121,.036,.389],[.498,.02,.164,.061,.37],
           [.544,.002,.139,.072,.324],[.591,-.011,.112,.037,.227]],s)
         loft('armor',[[.519,.026,.141,.047,.322],[.567,.015,.13,.068,.287],
           [.614,-.004,.094,.046,.215],[.638,-.008,.051,.022,.152]],s)
-        disc('steel',.509,.017,.371,.056,.148,far?8:18,s)
-        disc('trim',.509,.165,.371,.027,.012,far?7:12,s)
+        knuckle('steel',.509,.017,.371,.071,.148)
+        knuckle('armor',.509,.164,.371,.056,.012)
         // Backing tooth turns toward the inner jaw, never crossing it.
         loft('steel',[[.488,.012,.084,.021,.394],[.554,.008,.079,.039,.416],
           [.619,.011,.074,.027,.356],[.644,.02,.049,.016,.294]],s)
         if(!far){
-          disc('steel',.223,.269,.428,.019,.009,8,s)
+          for(const [x,y,z] of [[.509,.176,.371],[.223,.276,.428]]){
+            knuckle('steel',x,y,z,.027,.005,12)
+            knuckle('trim',x,y+.004,z,.017,.007,6)
+            for(let j=0;j<5;j++){
+              const a=j*Math.PI*.4
+              knuckle('steel',x+.021*Math.sin(a),y,z+.042*Math.cos(a),.005,.004,6)
+            }
+          }
+          // Access panels, lifting lugs and seals on the service deck.
+          loft('steel',[[-.319,.202,.261,.129,.144],[-.223,.218,.254,.118,.144],
+            [-.158,.198,.245,.086,.125]],s)
+          loft('armor',[[-.309,.243,.268,.111,.144],[-.221,.221,.262,.108,.144],
+            [-.171,.231,.25,.068,.124]],s)
+          knuckle('recess',-.261,.258,.138,.063,.009)
+          knuckle('steel',-.261,.266,.138,.053,.004)
+          block('trim',-.261,.269,.138,.009,.008,.057,s,.2)
+          for(const z of [.066,.195]){
+            block('steel',-.295,.262,z,.018,.014,.044,s,.2)
+            knuckle('trim',-.295,.274,z,.009,.006,6)
+          }
           for(const [z,r] of [[.361,.02],[.409,.014]]){
             disc('steel',.243,.171,z,r,.122,12,s,true)
             disc('trim',.36,.171,z,r*.61,.071,10,s,true)
