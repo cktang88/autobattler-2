@@ -16,6 +16,7 @@ import { foundryEnabled } from '../foundry-mode.ts';
 import * as THREE from 'three';
 import { uploadPrefix } from './upload.ts';
 import { MODULE_BY_ID } from '../../shared/parts.ts';
+import { analyticStats } from '../../shared/stats.ts';
 import { bodyScale, mountOffsets } from '../../shared/mountgeo.ts';
 import type { Design } from '../../shared/types.ts';
 import { flyHeight } from '../render/tilt.ts';
@@ -206,6 +207,7 @@ interface Template {
   walks: boolean;
   /** how far (cells of body travel) one unit of animate()-time is, per mobility, so feet/wheels don't skate */
   phaseK: number;
+  suspension: ReturnType<typeof suspensionFor>;
   animates: boolean;
   /** instanced pools by look (index into LOOKS) */
   pool: (Pool | undefined)[];
@@ -305,6 +307,28 @@ const _view = new THREE.Frustum(), _bound = new THREE.Sphere();
 const _tmpV = new THREE.Vector3();
 const _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _s = new THREE.Vector3(), _eu = new THREE.Euler();
 
+// Derive these once per loadout. A larger vehicle uses stiffer springs but
+// stores considerably more energy in its sprung mass. The result is a slower
+// recovery under load and a softer response on tyres than on a short bogie.
+function suspensionFor(d: Design, unit: Unit3D) {
+  const mass = analyticStats(d).weight;
+  const wheels = d.mobility === 'wheels', half = d.mobility === 'halftrack';
+  const rolling = wheels || half || d.mobility === 'treads' || d.mobility === 'megatracks';
+  const walks = WALKERS.has(d.mobility);
+  const rate = THREE.MathUtils.clamp((24 / mass) ** .15, .74, 1.24);
+  return {
+    rolling,
+    response: THREE.MathUtils.clamp((24 / mass) ** .4, .46, 1.74),
+    damping: unit.flying ? 7 : (walks ? 7.2 : wheels ? 5.1 : 6.1) * rate,
+    frequency: unit.flying ? 5 : (walks ? 12.8 : wheels ? 9.4 : half ? 10 : 11) * rate,
+    compliance: wheels ? 1.38 : half ? 1.18 : 1,
+    guns: d.mounts.map(id => {
+      const m = id && MODULE_BY_ID.get(id);
+      return m ? THREE.MathUtils.clamp((m.weight / 5) ** .22, .64, 1.47) : 1;
+    }),
+  };
+}
+
 /** One placed unit. Cheap to create (a few dozen Object3D) and recycle. */
 export class Rig {
   readonly tpl: Template;
@@ -348,7 +372,10 @@ export class Rig {
   /** per design mount: which barrel / tube fires next (multi-barrel guns and launchers take turns) */
   private barrel: number[] = [];
   /** hull rock from heavy guns: tilt vector (the top's displacement, radians, hull-local x fwd / z right) + velocity */
-  private rk = [0, 0, 0, 0];
+  // Pitch, roll, torsion and vertical compression, then their velocities.
+  private rk = [0, 0, 0, 0, 0, 0, 0, 0];
+  private heave = 0;
+  private idle = true;
   private speed = 0;
   private lean = 0;
   private bank = 0;
@@ -414,10 +441,19 @@ export class Rig {
       const lateral = signed * turn / dt;
       const follow = this.flying ? (this.jet ? 0.048 : 0.021) : tpl.walks ? 0.009 : -0.006;
       const cap = this.flying ? (this.jet ? 0.61 : 0.21) : tpl.walks ? 0.063 : 0.048;
-      this.bank = THREE.MathUtils.clamp(lateral * follow, -cap, cap);
+      const suspension = tpl.suspension;
+      this.bank = THREE.MathUtils.clamp(lateral * follow * suspension.compliance, -cap, cap);
       this.lean = this.flying ? (this.jet ? 0 : signed * 0.012) : tpl.walks ? signed * 0.012 : 0;
       if (!tpl.walks && !this.flying && Math.abs(dv) > 0.01) {
-        this.rk[2] -= THREE.MathUtils.clamp(dv * 0.16, -0.58, 0.58);
+        this.rk[4] -= THREE.MathUtils.clamp(dv * .16 * suspension.compliance, -.58, .58);
+        this.idle = false;
+      }
+      if (suspension.rolling) {
+        // Short, irregular compression from the running gear, driven by
+        // distance so the axle stops exciting the hull when parked.
+        const scale = Math.min(1, Math.abs(signed) * .86) * suspension.compliance;
+        const path = (this.driveDistance + fwd) / this.L + this.root.position.z * .031;
+        this.heave = scale ? scale * (.005 * Math.sin(8 * path) + .003 * Math.sin(19 * path)) : 0;
       }
       if (signed || dv) this.dirty = true;
     }
@@ -483,19 +519,48 @@ export class Rig {
     this.dirty = true;
     recoilKick(tu, k, rate, barrel);
   }
-  /** rock the hull away from a heavy shot: localAngle = firing direction in the hull frame, amt = impulse (rad/s) */
-  rock(localAngle: number, amt: number): void {
+  /** Transfer recoil through the firing trunnion. The horizontal force
+   * pitches high mounts, an off-axis shot twists the cradle and an elevated
+   * gun drives the near springs down through its vertical reaction. */
+  rock(localAngle: number, amt: number, mount?: number): void {
     if (this.flying || !this.objs[this.tpl.bodyNode] || amt <= 0) return;
     this.dirty = true;
-    this.rk[2] -= Math.cos(localAngle) * amt; this.rk[3] -= Math.sin(localAngle) * amt;
-    const speed = Math.hypot(this.rk[2], this.rk[3]);
-    // Simultaneous salvoes load the same suspension. Limit angular velocity
-    // to avoid exposing the underside or tearing shoulders off the hips.
-    if (speed > 1.45) {
-      this.rk[2] *= 1.45 / speed;
-      this.rk[3] *= 1.45 / speed;
+    this.idle = false;
+    const { suspension, unit } = this.tpl, rk = this.rk;
+    const ca = Math.cos(localAngle), sa = Math.sin(localAngle);
+    const gun = mount === undefined ? null : this.turrets[mount];
+    let x = 0, z = 0, height = 1, pitch = 0;
+    if (gun && mount !== undefined) {
+      // Both matrices are from the last displayed pose. Use local coordinates
+      // to preserve the moment arm as a turret traverses around its host.
+      _tmpV.setFromMatrixPosition(gun.pitch.matrixWorld).applyMatrix4(_m.copy(this.root.matrix).invert());
+      x = _tmpV.x / unit.L;
+      z = _tmpV.z / unit.W;
+      height = THREE.MathUtils.clamp(_tmpV.y / this.tpl.midY, .62, 1.5);
+      pitch = gun.pitch.rotation.z;
+      amt *= suspension.guns[mount];
+    }
+    const force = amt * suspension.response;
+    const down = force * Math.sin(pitch), back = force * Math.cos(pitch);
+    rk[4] += x * down * 1.45 - ca * back * height;
+    rk[5] += z * down * 1.45 - sa * back * height;
+    rk[6] = THREE.MathUtils.clamp(rk[6] + (x * sa - z * ca) * back * 1.45, -.7, .7);
+    rk[7] = THREE.MathUtils.clamp(rk[7] - down * .26 - Math.abs(back) * .055, -.42, .18);
+    const speed = Math.hypot(rk[4], rk[5]);
+    const limit = suspension.frequency * .126;
+    if (speed > limit) {
+      rk[4] *= limit / speed;
+      rk[5] *= limit / speed;
     }
   }
+  /** The trunnion slides and spring seats use the same pose as the hull.
+   * Packed only for close-up batches, never for static tactical geometry. */
+  writeSuspension(attr: THREE.InstancedBufferAttribute, i: number, height: number): void {
+    const rk = this.rk;
+    const body = this.objs[this.tpl.bodyNode];
+    attr.setXYZW(i,rk[0],rk[1],rk[2],body ? (body.position.y-this.tpl.unit.body.position.y) / height : 0);
+  }
+
   /** the weapon on mount i fired its visible ammunition (warheads, a missile on its erector, bombs): it is gone
    *  from the launcher until `sec` seconds later, when the reload puts it back */
   spent(i: number, sec: number): void {
@@ -537,7 +602,8 @@ export class Rig {
       tu.spinV = tu.idleSpin;
       tu.cycle = tu.secondCycle = undefined;
     }
-    this.speed = this.lean = this.bank = 0;
+    this.speed = this.lean = this.bank = this.heave = 0;
+    this.idle = true;
     this.barrel.length = 0; this.rk.fill(0); this.ammoT.clear();
     this.settle = 2;
     this.dirty = false;
@@ -573,32 +639,30 @@ export class Rig {
     // Analytic damped oscillator on the sprung mass. The walk cycle, track
     // contact points, unit root and the sim transform never inherit the kick.
     const rk = this.rk;
-    if (this.lean || this.bank || rk[0] || rk[1] || rk[2] || rk[3]) {
+    if (this.lean || this.bank || this.heave || !this.idle) {
       const body = this.objs[this.tpl.bodyNode]!;
-      const damping = this.flying ? 7 : this.tpl.walks ? 7.2 : 6.1;
-      const freq = this.flying ? 5 : this.tpl.walks ? 12.8 : 11;
+      const { damping, frequency: freq } = this.tpl.suspension;
       const decay = Math.exp(-damping * dt);
       const c = decay * Math.cos(freq * dt), s = decay * Math.sin(freq * dt) / freq;
-      for (let i = 0; i < 2; i++) {
-        const target = i === 0 ? this.lean : this.bank;
-        const x = rk[i] - target, v = rk[i + 2];
+      this.idle = true;
+      for (let i = 0; i < 4; i++) {
+        const target = i === 0 ? this.lean : i === 1 ? this.bank : i === 3 ? this.heave : 0;
+        const x = rk[i] - target, v = rk[i + 4];
         rk[i] = target + x * c + (v + damping * x) * s;
-        rk[i + 2] = v * c - (damping * v + (freq * freq + damping * damping) * x) * s;
+        rk[i + 4] = v * c - (damping * v + (freq * freq + damping * damping) * x) * s;
+        if (Math.abs(rk[i]) < 1e-5 && Math.abs(rk[i + 4]) < 1e-4 && !target) rk[i] = rk[i + 4] = 0;
+        else this.idle = false;
       }
-      const angle = Math.hypot(rk[0], rk[1]);
-      if (angle < 1e-4 && Math.abs(rk[2]) + Math.abs(rk[3]) < 1e-3) rk.fill(0);
-      // Read the immutable rest transform, never another rig's animation clock.
       const rest = this.tpl.nodes[this.tpl.bodyNode];
       body.quaternion.copy(rest.src.quaternion);
       body.position.setFromMatrixPosition(rest.rel);
-      if (angle > 1e-6 && (rk[0] || rk[1])) {
-        body.quaternion.multiply(_q.setFromAxisAngle(_tmpV.set(rk[1] / angle, 0, -rk[0] / angle), angle));
-        // Rotate about the suspension rather than the ground. Allow a small
-        // rearward slide on the buffers and compress both sides on impact.
-        const pivot = this.tpl.midY * (this.flying ? 1 : this.tpl.walks ? 0.7 : 0.32);
+      if (!this.idle) {
+        const angle = Math.hypot(rk[0], rk[1], rk[2]);
+        if (angle > 1e-6) body.quaternion.multiply(_q.setFromAxisAngle(_tmpV.set(rk[1]/angle, rk[2]/angle, -rk[0]/angle), angle));
+        const pivot = this.tpl.midY * (this.flying ? 1 : this.tpl.walks ? .7 : .32);
         body.position.x -= rk[0] * pivot;
         body.position.z -= rk[1] * pivot;
-        if (!this.flying) body.position.y -= angle * this.tpl.midY * 0.23;
+        if (!this.flying) body.position.y += (rk[3] - angle * .18) * this.tpl.midY;
       }
     }
     this.root.updateMatrix();
@@ -676,7 +740,10 @@ class Pool {
   cap = 0;
   rigs: Rig[] = [];
   private tint!: THREE.InstancedBufferAttribute;
-  private rolling?:{index:number,geometry:THREE.BufferGeometry,travel:THREE.InstancedBufferAttribute};
+  private rolling?: {
+    index:number; geometry:THREE.BufferGeometry;
+    travel:THREE.InstancedBufferAttribute; spring:THREE.InstancedBufferAttribute; height:number;
+  };
   shown = false;
   readonly tpl: Template; readonly look: Look; readonly group: THREE.Group;
   /** drawing the template's far-view geometry */
@@ -749,9 +816,12 @@ class Pool {
         const geometry=new THREE.BufferGeometry();
         geometry.setIndex(src.geometry.index);
         for(const [name,a] of Object.entries(src.geometry.attributes))geometry.setAttribute(name,a);
-        const travel=new THREE.InstancedBufferAttribute(new Float32Array(cap*3),3).setUsage(THREE.DynamicDrawUsage);
+        const travel=new THREE.InstancedBufferAttribute(new Float32Array(cap*4),4).setUsage(THREE.DynamicDrawUsage);
+        const spring=new THREE.InstancedBufferAttribute(new Float32Array(cap*4),4).setUsage(THREE.DynamicDrawUsage);
+        const height = new THREE.Vector3().setFromMatrixScale(this.tpl.nodes[this.tpl.meshNode[j]].rel).y;
         geometry.setAttribute('odometer',travel);
-        this.rolling={index:j,geometry,travel};
+        geometry.setAttribute('springPose',spring);
+        this.rolling={index:j,geometry,travel,spring,height};
         if(!this.far){im.geometry=geometry;im.material=rollingMaterial(mat);}
       }
       // All motion is in the instance attributes. Skip local matrix recomposition.
@@ -808,10 +878,13 @@ class Pool {
     const meshes = this.meshes;
     const c = this.tint.array as Float32Array;
     let tintChanged = false;
-    const travel=!this.far&&this.rolling?.travel;
+    const rolling=!this.far&&this.rolling;
     for (let i = 0; i < n; i++) {
       const r = this.rigs[i], k = i * 3;
-      if(travel)travel.setXYZ(i,r.driveDistance,r.driveTurn,r.steer);
+      if(rolling){
+        rolling.travel.setXYZW(i,r.driveDistance,r.driveTurn,r.steer,this.tpl.midY*.32/rolling.height);
+        r.writeSuspension(rolling.spring,i,rolling.height);
+      }
       const red = Math.fround(r.tr), green = Math.fround(r.tg), blue = Math.fround(r.tb);
       if (c[k] !== red || c[k + 1] !== green || c[k + 2] !== blue) {
         c[k] = red; c[k + 1] = green; c[k + 2] = blue;
@@ -826,7 +899,10 @@ class Pool {
         _m2.toArray(im.instanceMatrix.array as unknown as number[], i * 16);
       }
     }
-    if(travel)uploadPrefix(travel,n);
+    if (rolling) {
+      uploadPrefix(rolling.travel,n);
+      uploadPrefix(rolling.spring,n);
+    }
     if (tintChanged) uploadPrefix(this.tint, n);
     for (const im of meshes) if (im) { im.count = n; uploadPrefix(im.instanceMatrix, n); }
     this.rigs.length = 0;
@@ -889,7 +965,7 @@ function buildTemplate(design: Design, team: 0 | 1): Template {
 
   // Keep the hull separate from the undercarriage on armed ground rigs.
   const bodyNode = index.get(sprung)!;
-  if (unit.flying || unit.turrets.length) nodes[bodyNode].live = nodes[bodyNode].dyn = true;
+  if (unit.flying || unit.turrets.length || meshes.some(m => m.geometry.attributes.drive)) nodes[bodyNode].live = nodes[bodyNode].dyn = true;
   // turret rig nodes are live
   const turretNodes = new Map<number, number>();
   unit.turrets.forEach((tu, ti) => {
@@ -953,6 +1029,7 @@ function buildTemplate(design: Design, team: 0 | 1): Template {
   });
   if (hb.isEmpty()) hb.copy(box);
   const tpl: Template = {
+    suspension: suspensionFor(design, unit),
     key: sig(design, team), unit, bodyNode, nodes, dynOrder, animated: [...animated], meshes, meshNode, isBlob, castOk, shadowTier, mountTurret,
     height: Math.max(0.4, box.max.y), midY: Math.max(0.2, (box.min.y + box.max.y) / 2),
     hull: [hb.min.x, hb.max.x, hb.min.y, hb.max.y, hb.min.z, hb.max.z], turretNodes, phaseK: phaseFor(design.mobility, unit.S), walks: WALKERS.has(design.mobility), animates: animated.size > 0, pool: [], design, team,

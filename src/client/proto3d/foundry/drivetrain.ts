@@ -11,6 +11,9 @@ export function runningGear(drive: string, seed: number, far: boolean, variant =
   const cube = new T.BoxGeometry();
   const cyl = new T.CylinderGeometry(1, 1, 1, far ? 8 : 20);
   let motion:Drive|undefined
+  // Radius zero tags the sprung frame. A nonzero span blends each arm
+  // from full load at its inboard pivot to the fixed outboard knuckle.
+  const sprung: Drive = [0,0,0,1]
   function part(parent: T.Group, g: T.BufferGeometry, tag: string, x: number, y: number, z: number, a: number, b: number, c: number) {
     const m = new T.Mesh(g);
     m.name = tag;
@@ -95,6 +98,7 @@ export function runningGear(drive: string, seed: number, far: boolean, variant =
   const wheeled=drive==='wheels';
   const ground=!['rotor','jet','hover','legs','spider'].includes(drive);
   if(ground&&variant!=='carriage'&&variant!=='centipede'){
+    motion=sprung
     // Load-bearing tub with sloping lower sides, a kick-up at either end and a
     // continuous sill behind each wheel well. The deck sits inside the hull.
     const sections=[
@@ -127,6 +131,7 @@ export function runningGear(drive: string, seed: number, far: boolean, variant =
       part(root,cube,'armor',sign*.415*l,-.046,0,.101*l,.024,.411*w).rotation.z=sign*.525
     }
   }
+  motion=undefined
   // A hollow rounded shoulder leaves a recessed wheel centre and a visible bead.
   function tireProfile(){
     const profile=[[.063,-.062],[.081,-.062],[.095,-.051],[.098,-.036],
@@ -147,6 +152,7 @@ export function runningGear(drive: string, seed: number, far: boolean, variant =
       // into the narrow tub instead of terminating at a wheel arch.
       const dir=x>0?-1:1;
       pin(suspension,x,y,s*.351,.035,.082,'steel');
+      motion=[.16,.344,0,1]
       for(const side of [-1,1]){
         const root=x+dir*.067+side*.095;
         link(suspension,[root,-.048,s*.128],[x,y-.017,s*.35],.022,.021,'steel');
@@ -168,18 +174,21 @@ export function runningGear(drive: string, seed: number, far: boolean, variant =
       }
     }else{
       // Lower wishbone, upper link and a telescopic shock behind the knuckle.
+      motion=[.24,.354,0,1]
       pin(suspension,x,y,s*.312,.029,.155,'steel');
       for(const dir of [-1,1]){
         link(suspension,[x+dir*.065,-.054,s*.244],[x,y-.015,s*.357],.029,.024,'steel');
         if(!far)link(suspension,[x+dir*.05,.017,s*.298],[x,y+.029,s*.357],.019,.022,'armor');
       }
       const dir=x>0?-1:1;
+      motion=[.33,.364,0,1]
       link(suspension,[x+dir*.077,.041,s*.33],[x,y,s*.364],.016,.016,'trim',true);
       if(!far){
         link(suspension,[x+dir*.077,.04,s*.33],[x+dir*.029,-.033,s*.35],.022,.022,'recess',true);
         pin(suspension,x+dir*.077,.032,s*.342,.026,.045,'steel');
         part(suspension,cube,'recess',x,y,s*.352,.056,.084,.033);
       }
+      motion=undefined
       // Formed steel mudguard follows the tyre with clearance at full droop.
       part(suspension,cube,'steel',x,.049,z,.135,.018,.142);
       for(const side of [-1,1]){
@@ -209,7 +218,7 @@ export function runningGear(drive: string, seed: number, far: boolean, variant =
     pin(hub,x,y,z+s*.06,.058,.008,'recess');
     for(let j=0;j<8;j++){
       const a=j*Math.PI/4,u=Math.cos(a),v=Math.sin(a);
-      part(hub,cube,'steel',x+u*.043,y+v*.043,z+s*.064,.033,.014,.009).rotation.z=a;
+      part(hub,cube,j===0?'trim':'steel',x+u*.043,y+v*.043,z+s*.064,.033,.014,.009).rotation.z=a;
       part(hub,cube,'trim',x+u*.024,y+v*.024,z+s*.077,.007,.007,.008).rotation.z=a;
     }
     pin(hub,x,y,z+s*.067,.032,.015,'armor');
@@ -218,7 +227,7 @@ export function runningGear(drive: string, seed: number, far: boolean, variant =
     part(hub,new T.TorusGeometry(.062,.0028,4,24),'armor',x,y,z+s*.063,1,1,1)
     for(let j=0;j<8;j++){
       const a=(j+.5)*Math.PI/4
-      part(hub,cube,'steel',x+Math.cos(a)*.061,y+Math.sin(a)*.061,z+s*.066,.006,.005,.005).rotation.z=a
+      part(hub,cube,j===0?'brass':'steel',x+Math.cos(a)*.061,y+Math.sin(a)*.061,z+s*.066,.006,.005,j===0?.013:.005).rotation.z=a
     }
     pin(hub,x,y,z+s*.083,.011,.005,'trim');
   }
@@ -691,16 +700,17 @@ export function runningGear(drive: string, seed: number, far: boolean, variant =
     if(variant==='carriage'&&(wheeled||drive==='halftrack')){
       // The rear tandem carries the magazine. A half-track retains only
       // the steering axle and puts a powered track in place of the tandem.
-      for(const x of wheelStops.carriage){
+      for(const axle of wheelStops.carriage){
+        const x=axle*ratio
         if(!wheeled&&x<0)continue
         const y=wheeled?-.064:-.056
         const hub=new T.Group()
-        hub.position.set(x*ratio,y,s*.392)
+        hub.position.set(x,y,s*.392)
         hub.scale.set(1.18,1.18,1.16)
         suspension.add(hub)
-        motion=[x*ratio,y,.104*1.18,s*.392]
+        motion=[x,y,.104*1.18,s*.392]
         wheelHub(hub,0,0,0,s)
-        motion=undefined
+        motion=[.18,.30,0,1]
         pin(suspension,x,y,s*.166,.036,.349,'steel')
         pin(suspension,x,y,s*.29,.056,.059,'recess')
         pin(suspension,x,y,s*.274,.062,.018,'armor')
@@ -712,6 +722,7 @@ export function runningGear(drive: string, seed: number, far: boolean, variant =
           link(suspension,[x+d*.07,.073,s*.216],[x+d*.034,.009,s*.263],.019,.019,'steel',true)
         }
       }
+      motion=undefined
       if(wheeled)continue
     }else if(wheeled||drive==='halftrack'){
       const stops=wheelStops[variant]??(drive==='halftrack'?wheelStops.aegis:wheelStops.scout)
@@ -731,12 +742,14 @@ export function runningGear(drive: string, seed: number, far: boolean, variant =
       // Half shafts and dampers spring each truck separately off the keel.
       part(suspension,cube,'recess',mid,-.017,z,len-.08,.109,width*1.32)
       part(suspension,cube,'steel',mid,.038,z,len-.044,.027,width*1.71)
+      motion=[.17,span,0,1]
       pin(suspension,mid,.003,s*(span+.126)*.5,.053,span-.089,'steel')
       for(const dir of [-1,1]){
         const x=mid+dir*len*.237
         link(suspension,[mid,-.021,s*.168],[x,.021,z],.046,.056,'armor')
         if(!far)link(suspension,[mid,.036,s*.172],[x,.052,z],.012,.012,'trim',true)
       }
+      motion=undefined
       for(let i=0;i<n;i++){
         const x=mid+(n>1?2*i/(n-1)-1:0)*usable, y=-.15+r
         if(!far)link(suspension,[x-.029,.008,z-s*width*.68],[x,y,z-s*width*.61],.034,.041,'steel')
@@ -764,7 +777,7 @@ export function runningGear(drive: string, seed: number, far: boolean, variant =
         for(let i=0;i<9;i++){
           const a=i*Math.PI*2/9,u=Math.cos(a),v=Math.sin(a)
           part(suspension,cube,'steel',x+u*rad,h+v*rad,z,.015,.017,width*1.49).rotation.z=a
-          part(suspension,cube,'armor',x+u*rad*.55,h+v*rad*.55,z+s*(width*.725+.009),rad*.59,.009,.009).rotation.z=a
+          part(suspension,cube,i===0?'trim':'armor',x+u*rad*.55,h+v*rad*.55,z+s*(width*.725+.009),rad*.59,.009,.009).rotation.z=a
         }
         motion=undefined
       }
@@ -778,7 +791,7 @@ export function runningGear(drive: string, seed: number, far: boolean, variant =
         part(suspension,cube,'rubber',mid+x,y,z,pitch*1.09,.019,width*1.77).rotation.z=angle
         if(far)continue
         motion=[mid,half,-d,z]
-        part(suspension,cube,'steel',mid+x,y,z,pitch*.79,.029,width*1.89).rotation.z=angle
+        part(suspension,cube,i===0?'armor':'steel',mid+x,y,z,pitch*.79,.029,width*1.89).rotation.z=angle
         part(suspension,cube,'trim',mid+x,y,z+s*width*.953,.011,.011,.005).rotation.z=angle
         motion=undefined
       }
