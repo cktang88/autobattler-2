@@ -23,6 +23,7 @@ import { OUTLINE_LAYER } from './outline3d.ts';
 
 export { rockGeometry, buildTerrain, createRenderer, setupPost, setupStage, setSurfaceDetail, type Post, type Stage } from '../proto3d/index.ts';
 export { surfaceDetailReady } from '../proto3d/surface3d.ts';
+import { MeshoptSimplifier } from 'meshoptimizer';
 import { battleGeometry } from '../proto3d/geo.ts';
 import { TEAM_PAINT } from '../proto3d/materials.ts';
 
@@ -219,6 +220,21 @@ function visualScale(u:Unit3D) {
   return u.S>=5?.96:u.S===4?.89:u.S===3?.83:bodyScale(u.S);
 }
 
+// This mesh belongs exclusively to the distant template. Simplify indices
+// in place so the retained vertices still address their original alloy,
+// normal and paint attributes. Never simplify across moving part boundaries.
+function reduceDistantSection(g: THREE.BufferGeometry) {
+  const index = g.index;
+  if (!index || index.count < 240 || !g.attributes.alloy) return g;
+  const [reduced] = MeshoptSimplifier.simplify(
+    Uint32Array.from(index.array), g.attributes.position.array as Float32Array, 3,
+    3 * Math.floor(index.count * .14), .009, ['Permissive', 'Prune'],
+  );
+  if (reduced.length && reduced.length < index.count)
+    g.setIndex(new THREE.BufferAttribute(index.array instanceof Uint16Array ? new Uint16Array(reduced) : reduced, 1));
+  return g;
+}
+
 function buildLo(t: Template): void {
   // the tug of war castle stays at full detail: there are only two on the field and they are the thing to defend
   if (t.design.id.startsWith('tug-castle')) { t.lo = null; return; }
@@ -228,7 +244,7 @@ function buildLo(t: Template): void {
       // disappear entirely at distance, so mesh order is not stable.
       const lo = buildFoundryUnit(t.design, t.team, true, (l,w) => contactShadow(l,w));
       const sections = new Map<string, THREE.BufferGeometry>();
-      lo.root.traverse(o => { if (o instanceof THREE.Mesh && o.name) sections.set(o.name, o.geometry); });
+      lo.root.traverse(o => { if (o instanceof THREE.Mesh && o.name) sections.set(o.name, reduceDistantSection(o.geometry)); });
       t.lo = t.meshes.map(m => sections.get(m.name) ?? m.geometry);
       return;
     }
