@@ -92,6 +92,18 @@ export function heavyMantle(hull:T.Group,id:string,far:boolean,tracked=false){
       // lower leaves up as a unit, retaining their order and hinge centres.
       const hem=(h:number)=>tracked && h<120?55+(h+120)*65/240:h
       if(tracked){
+        // A pair of recovery beams tie the belly pan back into the track
+        // boxes. The sockets sit inboard of the turning sprockets.
+        casting('steel',[-46,-454,-351,141,119],[9,-472,-346,157,153],[63,-432,-332,149,136])
+        casting('armor',[18,-473,-389,154,148],[47,-465,-372,151,148],[73,-418,-352,147,116])
+        if(!far){
+          plate('recess',[-471,-1,99],15,46,158)
+          for(const y of [-15,-3,9])plate('steel',[-479,y,99],9,6,149).rotation.z=.32
+          for(const z of [196,239])plate('steel',[-476,-8,z],38,62,13)
+          ram('trim',[-487,-8,187],[-487,-8,248],10,10,10)
+          plate('glass',[-466,36,216],16,22,93)
+          plate('heat',[-475,36,216],5,9,68)
+        }
         // Three separate hinged track covers meet the compensator clevis.
         // The knuckle captures the chrome shaft beneath the forward cheek.
         casting('steel',[38,-457,435,448,99],[54,-451,418,448,103],[65,-401,386,448,91])
