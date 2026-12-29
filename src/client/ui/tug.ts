@@ -251,9 +251,16 @@ export const tugSetupScreen: ScreenFn<{ name: 'tug' }> = (app) => {
   };
   renderPlay();
 
+  const back = () => { sfx('click'); cancelWait(); app.go({ name: 'menu' }); };
+  const onKey = (e: KeyboardEvent) => {
+    if (e.key !== 'Escape' || e.defaultPrevented || e.repeat || document.querySelector('.modal-back,.k-pop')) return;
+    e.preventDefault();
+    back();
+  };
+  window.addEventListener('keydown', onKey);
   const el = h('div.screen.lobby.tug-setup', null,
     h('div.topbar', null,
-      h('button.icon', { onclick: () => { sfx('click'); cancelWait(); app.go({ name: 'menu' }); }, title: 'Back' }, '‹ Back'),
+      h('button.icon', { onclick: back, title: 'Back (Esc)' }, '‹ Back'),
       h('h2', null, 'Tug of War'),
       h('div.spacer'),
     ),
@@ -282,6 +289,7 @@ export const tugSetupScreen: ScreenFn<{ name: 'tug' }> = (app) => {
     el,
     destroy() {
       destroyed = true;
+      window.removeEventListener('keydown', onKey);
       clearInterval(timer);
       if (waitingRoom) cancelWait();
     },

@@ -1000,7 +1000,11 @@ export class Battle {
         if (u.shield < u.maxShield) u.shield = Math.min(u.maxShield, u.shield + u.maxShield * SHIELD_REGEN * DT);
         if (u.auraShield < u.maxAuraShield) u.auraShield = Math.min(u.maxAuraShield, u.auraShield + u.maxAuraShield * SHIELD_REGEN * DT);
       }
-      if (I.regen > 0 && I.sinceDamage > REGEN_DELAY && u.hp < u.maxHp) u.hp = Math.min(u.maxHp, u.hp + u.maxHp * I.regen * DT);
+      // Tug castles borrow a Monolith chassis. Its passive repair would
+      // erase chip damage and outheal overtime, including after a gun swap.
+      if (I.regen > 0 && I.sinceDamage > REGEN_DELAY && u.hp < u.maxHp && this.cores[u.side] !== u.id) {
+        u.hp = Math.min(u.maxHp, u.hp + u.maxHp * I.regen * DT);
+      }
       if (I.leapCd > 0) I.leapCd -= DT;
       if (I.crushCd > 0) I.crushCd -= DT;
       if (u.para > 0) {

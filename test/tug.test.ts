@@ -207,6 +207,7 @@ test('castles start with a plain gun and can buy any other', () => {
   assert.equal(g.castleHp(0), 12345);
   for (let i = 0; i < 20 * 5; i++) g.step();
   assert.equal(g.done, false, 'the old castle leaving does not end the game');
+  assert.equal(g.castleHp(0), 12345, 'a rearmed castle cannot regenerate like a mobile Monolith');
   c.hp = 1; c.alive = false;
   g.step();
   assert.equal(g.winner, 1);
