@@ -1,3 +1,4 @@
+import { turretBeds } from './armor.ts';
 import { artilleryWalker } from './jack.ts';
 import { aviationGear } from './aviation.ts';
 import * as T from 'three';
@@ -147,8 +148,10 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
         turrets[t.host].yaw.add(yaw);
       }else{
         if(main){
-          yaw.position.y=.257*H-(profile==='torso'?.103:tool?.058:.09)*scale;
-          yaw.position.x=(artillery?-.062:long?-.035:rack?-.061:0)*L;
+          const bed=drive==='legs'||drive==='spider'?undefined:turretBeds[ch.id];
+          const deckX=ch.id==='carrier'?-.29:ch.id==='carriage'?.18:undefined;
+          yaw.position.y=(bed?.[1]??.257)*H-(profile==='torso'?.103:tool?.058:.09)*scale;
+          yaw.position.x=(bed?.[0]??deckX??(artillery?-.062:long?-.035:rack?-.061:0))*L;
         }
         else {
           // Independent anti-air yokes sit in a common transverse fairing.
