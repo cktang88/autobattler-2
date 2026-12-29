@@ -8,7 +8,7 @@ import { artilleryWalker } from './jack.ts';
 import { aviationGear, flightStation } from './aviation.ts';
 import * as T from 'three';
 import { CHASSIS_BY_ID, MODULE_BY_ID, MOBILITY_BY_ID } from '../../../shared/parts.ts';
-import { artBox, mountOffsets } from '../../../shared/mountgeo.ts';
+import { artBox, bodyScale, mountOffsets } from '../../../shared/mountgeo.ts';
 import type { Design, ModuleDef } from '../../../shared/types.ts';
 import type { Unit3D } from '../units3d.ts';
 import type { Turret } from '../weapons3d.ts';
@@ -31,7 +31,7 @@ const frames:Record<string,[string,number,number]>={
   riot:['assault',.94,0.515], interceptor:['aircraft',.74,.52], siegeplat:['siege',1.07,0.66],
   juggernaut:['heavy',1.11,0.538], bomberhull:['bomber',1,.55], strikejet:['aircraft',.81,.5],
   stratobomber:['bomber',.76,.6], strategic:['bomber',.86,.54], superfortress:['bomber',.93,.57],
-  heavyheli:['bomber',1.02,.66], goliath:['heavy',1,0.495], leviathan:['fortress',1.02,0.556],
+  heavyheli:['bomber',1.02,.66], goliath:['heavy',1,.438], leviathan:['fortress',1.02,0.556],
   carrier:['carrier',.9,.254], broodmother:['carrier',.97,.327], dreadnought:['fortress',.82,.467],
   titan:['walker',1.18,.494], citadel:['fortress',1.12,0.32], arachne:['hover',.9,.434],
   lance:['siege',.76,.54], monolith:['fortress',1.16,.411]
@@ -41,7 +41,7 @@ const frames:Record<string,[string,number,number]>={
 const gunLengths:Record<string, number>={
   scout:.81, carriage:.82, saucer:.77, carrier:.42, broodmother:.49, dreadnought:.585, lance:.845, monolith:.62,
   warden:.98, longarm:1.04, bastion:.757, colossus:.63, riot:.795, juggernaut:1.07, goliath:.781, leviathan:.58, citadel:.395,
-  striker:.694, raider:.68, warlord:.875, arachnid:.75, crab:.82};
+  striker:.579, raider:.68, warlord:.875, arachnid:.75, crab:.82};
 
 function shot(m:ModuleDef):Turret['shot'] {
   switch(m.projectile){
@@ -123,7 +123,7 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
     trainHardware(hull,L,H,W,armed,far)
   }
   heavyMantle(hull,ch.id,far)
-  bake('hull',hull,body,L,H,W)
+  bake('hull',hull,body,L,H,ch.id==='titan'?W*.86:W)
 
   const turrets:Turret[]=Array(mods.length);
   let number=0,leader=-1;
@@ -319,4 +319,9 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
         joint.position.y=.045*speed*Math.max(0,Math.cos(stride));
       });
     }};
+}
+
+// Scale the complete assembly around its ground origin on the battlefield.
+export function foundryScale(size: number) {
+  return size >= 5 ? .96 : size === 4 ? .89 : size === 3 ? .83 : bodyScale(size);
 }

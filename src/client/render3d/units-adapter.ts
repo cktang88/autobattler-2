@@ -1,4 +1,4 @@
-import { buildFoundryUnit } from '../proto3d/foundry/index.ts';
+import { buildFoundryUnit, foundryScale } from '../proto3d/foundry/index.ts';
 import { foundryEnabled } from '../foundry-mode.ts';
 // The ONLY module that touches src/client/proto3d/*. Turns the prototype's per-design builder into cheap, instanced units:
 //
@@ -217,7 +217,7 @@ interface Template {
 // clearance for neighbouring rigs, especially for rotating turrets.
 function visualScale(u:Unit3D) {
   if (u.root.name !== 'foundry') return bodyScale(u.S);
-  return u.S>=5?.96:u.S===4?.89:u.S===3?.83:bodyScale(u.S);
+  return foundryScale(u.S);
 }
 
 // This mesh belongs exclusively to the distant template. Simplify indices
