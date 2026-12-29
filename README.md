@@ -14,6 +14,14 @@ Choose **3D** under **Settings → Battlefield art** and select the **Thunderhea
 
 Foundry is the default 3D vehicle set. Use `?foundry=1` or `?foundry=0` to compare vehicle sets without changing your saved preference.
 
+## Weapons in motion
+
+[![Two formations trading fire at Sea Bastion](docs/concepts/salvo.jpg)](docs/concepts/salvo.mp4)
+
+[Watch the engagement at three zoom levels](docs/concepts/salvo.mp4) · [Compare firing cycles](docs/concepts/firing-cycle.jpg) · [Compare damage at 350 ms, 1 s and 40 s](docs/concepts/wreck-cooling.jpg) · [Motion checklist and performance measurements](docs/concepts/combat-motion.md)
+
+The engagement starts with 438 units and uses custom loadouts to put split beams, thermal cutters and railguns in the same battle. The clip shows 66 consecutive simulation ticks at 20 ticks per second. It was rendered offline.
+
 ## Sea Bastion battle and model review
 
 [Compare all 19 light chassis](docs/concepts/small-review.md) · [Walkers](docs/concepts/small-walk.jpg) · [Ground vehicles](docs/concepts/small-drive.jpg) · [Aircraft](docs/concepts/small-air.jpg)
