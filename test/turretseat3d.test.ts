@@ -12,6 +12,7 @@
 //   FLOAT_ONLY=bastion,hunter FLOAT_V=1 node test/turretseat3d.test.ts   -> subset, print every turret
 
 import { test } from 'node:test';
+import * as THREE from 'three';
 import assert from 'node:assert/strict';
 import { CHASSIS, MOBILITY, pairingError } from '../src/shared/parts.ts';
 import { STARTER_DESIGNS } from '../src/shared/starters.ts';
@@ -48,10 +49,17 @@ test('the support check catches a lifted or side-shifted turret (negative contro
   const d = { id: 'float-ctl', name: 'ctl', chassis: 'warden', mobility: 'treads', mounts: ['autocannon', 'mg'] } as Design;
   assert.equal(checkDesign(d).length, 0);
   assert.equal(checkDesign(d, (u) => { u.turrets[0].yaw.position.y += 0.35; }).length, 1, 'lifted turret');
-  assert.equal(checkDesign(d, (u) => { u.turrets[0].yaw.position.z += u.W * 0.9; }).length, 1, 'turret beside the hull');
+  assert.equal(checkDesign(d, (u) => {
+    // The nominal width excludes overhanging armor. Clear the actual edge
+    // with the entire sampling ring, including the inboard support probe.
+    const t = u.turrets[0];
+    const edge = new THREE.Box3().setFromObject(u.root, true).max.z;
+    const target = t.yaw.getWorldPosition(new THREE.Vector3());
+    target.z = edge + t.r;
+    t.yaw.position.copy(t.yaw.parent!.worldToLocal(target));
+  }).length, 1, 'turret beside the hull');
 });
 
-const THREE = await import('three');
 const { buildUnit } = await import('../src/client/proto3d/units3d.ts');
 const { fireOffsets, drawnSeats } = await import('../src/shared/mountgeo.ts');
 
