@@ -2,7 +2,7 @@
 //
 // Approach
 //  - Designs are profiled from the part catalog (aiprofile.ts): roles (swarm, frontline, anti-armour, anti-air,
-//    artillery, flyer, support, skirmisher), weapons, armour / shields / cloaks.
+//    artillery, flyer, support, skirmisher, melee), weapons, armour / shields / cloaks.
 //  - aiDeck: 'easy' mixes starters with procedurally generated designs (legacyDeck). 'normal' / 'hard' draw 9 distinct
 //    designs from the AI design pool (aipool.ts: ~25 curated, cost-efficient designs that grows with designs learned
 //    from players), seeded per match, always covering ground anti-air, flyers, long range, frontline, anti-armour and
@@ -27,15 +27,16 @@
 //    empty action, which is always legal while the side may deploy.
 
 import { CHASSIS, MOBILITY_BY_ID, MODULES, MODULE_BY_ID } from './parts.ts';
+import { MELEE_SPRINT } from './assault.ts';
 import { frameDrive, frameErrors, frameGuns, frameSlotError } from './frames.ts';
-import { weaponFitError, isValidDesign, levelMult, MAX_LEVEL, validateDesign, type DefaultOrders } from './stats.ts';
+import { weaponFitError, isValidDesign, levelMult, MAX_LEVEL, type DefaultOrders } from './stats.ts';
 import { DEPLOY_D, DEPLOY_W, MAX_SPACING, blockDims, blockInZone, hasSpacing, normSpacing, rectsOverlap } from './grid.ts';
 import { makeRng, mixSeed, type Rng } from './rng.ts';
 import { Battle, runBattle } from './sim/battle.ts';
 import { STARTER_DESIGNS } from './starters.ts';
 import { DECK_SIZE, MAX_BLOCKS, MAX_SIM_UNITS, battleInputFor, newMatch, newPlayer, designCost, placementValue, sellValue, redactFor, roundDamage, supplyForRound, totalSupplyThrough, upgradeCost, validateDeploy } from './match.ts';
 import { designKey, isHealer, profile, weaponDps, type Profile, type Role } from './aiprofile.ts';
-import { defaultPool, drawDeck, type AiPool } from './aipool.ts';
+import { defaultPool, drawDeck, validEntryDesign, type AiPool } from './aipool.ts';
 import { ESCORT_LANE, deployRole, formationDelays, smartDeployBlocks, type DeployOpts, type DeployRole } from './smartdeploy.ts';
 import type { DeployAction, Design, MatchState, ModuleDef, Placement, Side, Stance, TargetPriority, UnitConfig } from './types.ts';
 
@@ -88,7 +89,9 @@ function moduleWeight(m: ModuleDef, role: Role, firstSlot: boolean): number {
   const dps = weaponDps(m);
   const cat = m.category;
   const armorW = m.kind === 'armor' && !firstSlot;
+  if (m.projectile === 'melee') return role === 'melee' ? 1 : 0;
   switch (role) {
+    case 'melee': return armorW || m.smoke || m.shield ? 1 : 0;
     case 'antiAir':
       if (cat === 'antiair') return 4;
       return isW && m.targetsAir ? 1 + (m.airBonus ?? 1) * (hitsGround ? 1 : 2) : armorW ? 0.5 : 0;
@@ -139,6 +142,7 @@ export function generateDesign(rng: Rng, role: Role, id: string, giant = false):
     if (c.size >= 4) return false; // giants/titans are added deliberately by aiDeck
     if (role === 'flyer') return flying;
     if (flying) return role === 'antiAir';
+    if (role === 'melee') return c.mounts.some((_, i) => frameGuns(c.id, i).some(id => MODULE_BY_ID.get(id)?.projectile === 'melee'));
     if (role === 'swarm') return c.size === 1;
     if (role === 'frontline') return c.size >= 2;
     if (role === 'support') return c.mounts.some((_, i) => !frameGuns(c.id, i).length);
@@ -207,7 +211,7 @@ export function aiDeck(seed: number, difficulty: AiDifficulty, pool?: AiPool, op
   if (difficulty !== 'easy') {
     const P = pool ?? defaultPool();
     const deck = drawDeck(P, mixSeed(seed >>> 0, 0x40a1), DECK_SIZE, 1.5, approachWeight, AI_KNOBS.riotMix);
-    const opp = (oppDeck ?? []).filter((d) => { try { return isValidDesign(d); } catch { return false; } });
+    const opp = (oppDeck ?? []).filter(validEntryDesign);
     if (difficulty === 'hard' && opp.length && deck.length >= 6) return draftDeck(P, seed, deck, opp);
     if (deck.length >= 6) return deck;
   }
@@ -259,7 +263,10 @@ function legacyDeck(seed: number, difficulty: AiDifficulty): Design[] {
   // Generated share: easy uses more random designs; harder AIs lean on curated starters.
   const genChance = difficulty === 'easy' ? 0.6 : difficulty === 'normal' ? 0.3 : 0.25;
   let gen = 0;
-  for (const role of DECK_ROLES) {
+  // Trade the second flyer for an assault wing in some matches. A dedicated
+  // melee card shouldn't displace the deck's ranged answer to armour.
+  for (const [i, base] of DECK_ROLES.entries()) {
+    const role = i === DECK_ROLES.length - 1 && rng() < 0.5 ? 'melee' : base;
     const fromStarter = starters.find((d) => !used.has(designKey(d)) && profile(d).role === role);
     if (fromStarter && rng() >= genChance) { add(fromStarter); continue; }
     const g = generateDesign(rng, role, `gen${gen++}`);
@@ -478,7 +485,7 @@ function applyBehavior(pl: Placement | UnitConfig, b: Behavior, defs: DefaultOrd
 function pickEscort(blocks: { uid: number; p: Profile; level: number }[], selfUid: number): number | undefined {
   let best: number | undefined, bestV = -1;
   for (const b of blocks) {
-    if (b.uid === selfUid || b.p.flying || b.p.heal > 0 || b.p.groundDps <= 0) continue;
+    if (b.uid === selfUid || b.p.flying || b.p.melee || b.p.heal > 0 || b.p.groundDps <= 0) continue;
     const v = b.p.cost * (1 + 0.5 * (b.level - 1)) * (b.p.role === 'frontline' ? 1.5 : 1);
     if (v > bestV) { bestV = v; best = b.uid; }
   }
@@ -541,7 +548,7 @@ interface PlanOpts {
 
 function plan(m: MatchState, side: Side, oppBoard: Placement[], oppDeck: Design[], o: PlanOpts): DeployAction {
   const me = m.players[side];
-  const deck = me.deck.filter((d) => validateDesign(d).length === 0);
+  const deck = me.deck.filter(validEntryDesign);
   const action: DeployAction = { round: m.round, place: [], upgrade: [] };
   if (!deck.length) return action;
   const byId = new Map(me.deck.map((d) => [d.id, d] as const));
@@ -648,7 +655,7 @@ function plan(m: MatchState, side: Side, oppBoard: Placement[], oppDeck: Design[
     occ.push({ x: spot.x, y: spot.y, ...foot });
     const pl: Placement = { uid: nextUid++, designId: choice.id, x: spot.x, y: spot.y, level: 1, round: m.round };
     if (hasSpacing(p.stats)) pl.spacing = sp;
-    if (!easy) applyBehavior(pl, withKiteMount(chooseBehavior(p, sp, splashShare, o.rng, ctx), choice), p.defaults);
+    if (!easy || p.melee) applyBehavior(pl, withKiteMount(chooseBehavior(p, sp, splashShare, o.rng, ctx), choice), p.defaults);
     action.place.push(pl);
     simUnits += p.stats.squad;
     roles.set(p.role, (roles.get(p.role) ?? 0) + 1);
@@ -813,7 +820,13 @@ function killRate(a: Profile, la: number, b: Profile, lb: number, detect: boolea
     if (b.jammer) dps *= w.missile ? 0.5 : 0.85;
     if (b.reactive > 0 && w.explosive) dps *= 0.8;
     if (b.energyResist > 0 && w.energy) dps *= 1 - b.energyResist;
-    if (w.melee && !b.flying) dps *= a.stats.speed >= 2.5 ? 0.8 : 0.6; // brawlers have to get there
+    if (w.melee && !b.melee) {
+      // Contact DPS is misleading against a retreating gun. Estimate time
+      // under fire using reverse speed and exclude artillery's blind spot.
+      const chase = b.defaults.kite ? b.stats.speed * b.stats.reverse : 0;
+      const exposed = Math.max(0, b.range - Math.max(b.minRange, w.range)) / Math.max(0.25, a.stats.speed * MELEE_SPRINT - chase);
+      dps *= 1 / (1 + exposed * 0.5);
+    }
     if (w.minRange > 0 && (b.stats.speed >= 3 || b.melee)) dps *= 0.75;
     const hit = Math.max(1, w.hit * la);
     hitWeight += dps * hit;
@@ -822,7 +835,7 @@ function killRate(a: Profile, la: number, b: Profile, lb: number, detect: boolea
   }
   if (arm <= 0) return 0;
   // reach: a target that out-ranges and out-paces (kites) a ground unit is rarely caught
-  if (!a.flying && !b.flying && b.range > a.range + 2) {
+  if (!a.flying && !a.melee && !b.flying && b.range > a.range + 2) {
     if (b.defaults.kite && b.stats.speed >= a.stats.speed * 0.85) { raw *= 0.45; arm *= 0.45; }
   }
   // overkill: a big single hit on a small unit wastes the rest
@@ -1018,7 +1031,7 @@ function aimX(p: Profile, it: Intel, flank: number): number {
 function smartPlan(view: MatchState, side: Side, oppBoard: Placement[], oppDeck: Design[], o: SmartOpts): DeployAction {
   const me = view.players[side];
   const action: DeployAction = { round: view.round, place: [], upgrade: [] };
-  const deck = me.deck.filter((d) => isValidDesign(d));
+  const deck = me.deck.filter(validEntryDesign);
   if (!deck.length) return action;
   const byId = new Map(me.deck.map((d) => [d.id, d] as const));
   const perf = o.perf ?? noPerf();
@@ -1048,12 +1061,15 @@ function smartPlan(view: MatchState, side: Side, oppBoard: Placement[], oppDeck:
   let simUnits = board.reduce((n, u) => n + (byId.get(u.designId) ? profile(byId.get(u.designId)!).stats.squad : 1), 0);
   let blocks = board.length;
   // our army so far, by value
-  const army = { total: 0, front: 0, long: 0, air: 0, aa: 0, support: 0, riot: 0 };
+  const army = { total: 0, front: 0, long: 0, air: 0, aa: 0, support: 0, riot: 0, melee: 0 };
+  const holdsLine = (p: Profile) => !p.flying && !p.melee &&
+    (p.role === 'frontline' || (p.size >= 2 && p.toughPerCost >= 14 && p.range <= 9) || p.size >= 4);
   const perDesign = new Map<string, number>();
   const roleN = new Map<Role, number>();
   const count = (p: Profile, d: Design, value: number) => {
     army.total += value;
-    if (!p.flying && (p.role === 'frontline' || p.melee || (p.size >= 2 && p.toughPerCost >= 14 && p.range <= 9) || p.size >= 4)) army.front += value;
+    if (holdsLine(p)) army.front += value;
+    if (p.melee) army.melee += value;
     if (!p.flying && p.range >= 12) army.long += value;
     if (p.flying) army.air += value;
     if (p.aaDps > p.groundDps * 0.6) army.aa += value;
@@ -1070,8 +1086,14 @@ function smartPlan(view: MatchState, side: Side, oppBoard: Placement[], oppDeck:
     let s = Math.pow(merit.get(d.id) ?? 0.02, PLAN_TUNING.meritPow);
     const T = army.total + 1;
     const frontShare = army.front / T;
-    const isFront = !p.flying && (p.role === 'frontline' || p.melee || (p.size >= 2 && p.toughPerCost >= 14 && p.range <= 9) || p.size >= 4);
-    if (isFront && frontShare < 0.25 && it.air < 0.6) s *= PLAN_TUNING.frontBoost + (0.25 - frontShare);
+    if (holdsLine(p) && frontShare < 0.25 && it.air < 0.6) s *= PLAN_TUNING.frontBoost + (0.25 - frontShare);
+    // A flank needs covering fire. Favour it against armour and exposed
+    // batteries, then taper repeat buys as it fills its share of the force.
+    if (p.melee) {
+      const share = (0.18 + 0.12 * it.heavy + 0.15 * it.longRange) * (1 - it.air);
+      const filled = army.melee / Math.max(1, (T + budget) * share);
+      s *= Math.min(1, 1.5 * (1 - it.air)) / (1 + filled * filled);
+    }
     if (!p.flying && p.range >= 12 && frontShare < 0.15 && blocks + action.place.length > 0) s *= 0.75;
     if ((isHealer(p) || p.dome) && (blocks < 5 || army.support >= 1 + blocks / 8)) s *= 0.3;
     if (p.groundDps < 0.5 * p.aaDps && it.air < 0.05) s *= 0.5;
@@ -1432,6 +1454,8 @@ export function aiDeploy(m: MatchState, side: Side, difficulty: AiDifficulty): D
     { upgradeBias: 0.1, flank: 0, jitter: 0.15, spread: 0, favor: 'swarm' },
     { upgradeBias: 0.1, flank: 0, jitter: 0.3, spread: 0, skipGiantSave: true },
   ];
+  // Let the battle trial decide whether a charge can break this formation.
+  if (view.players[side].deck.some(d => profile(d).melee)) variants.push({ upgradeBias: 0.1, flank: 0, jitter: 0.15, spread: 1, favor: 'melee' });
   const order = [0, 1, 2, ...shuffled(rng, variants.map((_, i) => i).slice(3))];
   const cands: DeployAction[] = [];
   const seen = new Set<string>();
@@ -1440,7 +1464,13 @@ export function aiDeploy(m: MatchState, side: Side, difficulty: AiDifficulty): D
     const usePred = HARD_KNOBS.predictMerit === 2 || (HARD_KNOBS.predictMerit === 1 && cands.length % 2 === 1);
     const v = variants[i];
     const c = sanitize(m, side, smartPlan(view, side, usePred ? predicted : opp.board, opp.deck, { ...v, sell: HARD_KNOBS.sell, jitter: v.jitter * HARD_KNOBS.jitter, rng: makeRng(mixSeed(baseSeed, 1000 + i)), hard: true, perf }));
-    const key = JSON.stringify([c.place.map((p) => [p.designId, p.x, p.y, p.spacing]), c.upgrade]);
+    // Reordering the purchases can produce exactly the same formation.
+    // On an empty field we also have no observed flank to counter, so a
+    // rigid lateral shift alone doesn't warrant another full simulation.
+    const origin = !opp.board.length && !view.players[side].board.length && c.place.length
+      ? Math.min(...c.place.map(p => p.x)) : 0;
+    const formation = c.place.map(p => [p.designId, p.x - origin, p.y, p.spacing]).sort();
+    const key = JSON.stringify([formation, c.upgrade, c.sell]);
     if (seen.has(key)) continue;
     seen.add(key);
     cands.push(c);

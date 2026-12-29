@@ -2,11 +2,11 @@
 // AI deck builder / deploy planner (ai.ts) and the AI design pool (aipool.ts).
 
 import { MODULE_BY_ID } from './parts.ts';
-import { computeStats, defaultOrders, combatModules, stackedBonuses, tunedWeapon, sustainedDps, hitFactor, type DefaultOrders } from './stats.ts';
+import { computeStats, defaultOrders, combatModules, stackedBonuses, tunedWeapon, sustainedDps, hitFactor, isMeleeOnly, type DefaultOrders } from './stats.ts';
 import type { Design, ModuleDef, UnitStats } from './types.ts';
 
-export type Role = 'swarm' | 'frontline' | 'antiArmor' | 'antiAir' | 'artillery' | 'flyer' | 'support' | 'skirmisher';
-export const ROLES: readonly Role[] = ['swarm', 'frontline', 'antiArmor', 'antiAir', 'artillery', 'flyer', 'support', 'skirmisher'];
+export const ROLES = ['swarm', 'frontline', 'antiArmor', 'antiAir', 'artillery', 'flyer', 'support', 'skirmisher', 'melee'] as const;
+export type Role = typeof ROLES[number];
 
 /** One weapon of a design, as the matchup maths sees it. */
 export interface WeaponInfo {
@@ -87,7 +87,7 @@ export function profile(d: Design): Profile {
   const s = computeStats(d);
   const mods = combatModules(d);
   const stack = stackedBonuses(mods);
-  let aaDps = 0, groundDps = 0, apSum = 0, splashDps = 0, minRange = 0, splashRadius = 0, melee = false;
+  let aaDps = 0, groundDps = 0, apSum = 0, splashDps = 0, minRange = 0, splashRadius = 0;
   const weapons: WeaponInfo[] = [];
   let cloak: Profile['cloak'] = null, detect = false, smoke = false, jammer = false, reactive = 0, dome = false;
   for (const part of mods) {
@@ -107,7 +107,6 @@ export function profile(d: Design): Profile {
     }
     if ((m.splash ?? 0) >= 0.8 || (m.chain ?? 0) > 0 || m.pierce) splashDps += dps * (1 + (m.splash ?? 0) + (m.chain ?? 0) * 0.5);
     if ((m.splash ?? 0) >= 0.8 || m.category === 'flame' || m.category === 'artillery' || m.category === 'bomb') splashRadius = Math.max(splashRadius, m.splash ?? 1);
-    if (m.projectile === 'melee') melee = true;
     if (m.minRange) minRange = Math.max(minRange, m.minRange);
     const p = m.projectile;
     weapons.push({
@@ -121,7 +120,8 @@ export function profile(d: Design): Profile {
   }
   const ehp = (s.hp + s.shield) * (1 + s.armor / 12) * (s.traits.includes('evasive') ? 1.3 : 1);
   const p: Profile = {
-    stats: s, cost: s.cost, unitCost: s.unitCost, splashRadius, melee, size: s.size, aaDps, groundDps, ap: groundDps > 0 ? apSum / groundDps : 0,
+    stats: s, cost: s.cost, unitCost: s.unitCost, splashRadius, melee: isMeleeOnly(d),
+    size: s.size, aaDps, groundDps, ap: groundDps > 0 ? apSum / groundDps : 0,
     splashDps, minRange, range: s.range, toughPerCost: ehp / Math.max(1, s.unitCost), ehp,
     flying: s.flying, heal: s.heal, role: 'skirmisher', defaults: defaultOrders(d),
     weapons, cloak, detect, smoke, jammer, reactive, energyResist: stack.energyResist, dome,
@@ -134,8 +134,9 @@ export function profile(d: Design): Profile {
   return p;
 }
 
-export function classify(p: Pick<Profile, 'flying' | 'heal' | 'range' | 'minRange' | 'groundDps' | 'aaDps' | 'ap' | 'unitCost' | 'size' | 'toughPerCost'>): Role {
+export function classify(p: Pick<Profile, 'flying' | 'melee' | 'heal' | 'range' | 'minRange' | 'groundDps' | 'aaDps' | 'ap' | 'unitCost' | 'size' | 'toughPerCost'>): Role {
   if (p.flying) return 'flyer';
+  if (p.melee) return 'melee';
   if (p.heal > 0) return 'support';
   if (p.range >= 9 && (p.minRange > 0 || p.groundDps === 0 || p.aaDps < p.groundDps * 0.5)) return 'artillery';
   if (p.aaDps > 0 && (p.groundDps === 0 || p.aaDps >= p.groundDps * 1.4)) return 'antiAir';
@@ -145,7 +146,8 @@ export function classify(p: Pick<Profile, 'flying' | 'heal' | 'range' | 'minRang
   return 'skirmisher';
 }
 
-export const isHealer = (p: Profile) => p.heal > 0 || p.stats.traits.includes('repairAura');
+// A breacher carrying field repairs still has to close with its target.
+export const isHealer = (p: Profile) => !p.melee && (p.heal > 0 || p.stats.traits.includes('repairAura'));
 
 /** Module lookup that tolerates unknown ids. */
 export const moduleOf = (id: string | null | undefined): ModuleDef | undefined => (id ? MODULE_BY_ID.get(id) : undefined);

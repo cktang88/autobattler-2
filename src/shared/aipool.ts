@@ -4,7 +4,7 @@
 //
 //  - Every entry keeps a running effectiveness score (decayed average of its per-match performance; 1 = average).
 //  - Roles: ai.ts / aiprofile.ts classify (swarm, frontline, antiArmor, antiAir, artillery, flyer, support,
-//    skirmisher). Coverage tags (designTags) add the variants the deck draw guarantees or the quotas protect:
+//    skirmisher, melee). Coverage tags (designTags) add the variants the deck draw guarantees or the quotas protect:
 //    ground anti-air, interceptors, long range, shielded, armoured, stealth, giant.
 //  - Dedupe: designs are keyed on chassis + mobility + SORTED mounts (name / id ignored); near-duplicates (same hull,
 //    drive and weapons, differing only in utilities / armour) share one "slot": never two of them in the pool.
@@ -39,7 +39,6 @@ export const AI_POOL: Design[] = [
   D('pool-smokecrab', 'Smokecrab', 'crab', ['napalm', 'plateH', 'smoke']), // plated flamer, smoke vs long guns
   // ---- anti-armour ----
   D('pool-gunsled', 'Gunsled', 'carriage', ['cannon75']), //               cheap 75mm gun carriages (8)
-  D('pool-ghosthunter', 'Ghost Hunter', 'hunter', ['atgm', 'smoke']), //     ATGM raider with smoke cover
   D('pool-gausslance', 'Gauss Lance', 'longarm', ['gauss']), //               long-range anti-armour, hits air
   // ---- anti-air ----
   D('pool-flakdisc', 'Flak Disc', 'saucer', ['flak', 'flak', 'shieldL']), // ground AA: twin flak
@@ -55,22 +54,25 @@ export const AI_POOL: Design[] = [
   D('pool-laserdrone', 'Laser Drone', 'drone', ['laser']), //                  laser drones (4)
   D('pool-clusterdart', 'Cluster Dart', 'deltawing', ['clusterbombs', 'evasion', 'shieldL']), // cluster-bomb jets
   D('pool-painter', 'Spotter', 'strider', ['laser', null, 'painter']), //         laser spotter: marks targets for the army
-  D('pool-berserker', 'Ravager', 'mantis', ['buzzsaw', 'buzzsaw']), //       twin melee cutters
-  D('pool-longgun', 'Long Gun', 'warden', ['cannon', 'longbarrel']), //      long-barrel tank killer
   D('pool-stundart', 'Stun Dart', 'deltawing', ['stuncluster', 'evasion', 'shieldL']), // stun-cluster jets: lock down swarms ahead of the push
   D('pool-stormcopter', 'Stormcopter', 'gunship', ['tesla', 'tesla']), //    twin tesla gunship
   // ---- support / stealth / giant ----
   D('pool-domecar', 'Dome Crawler', 'scorpion', ['entropy', 'dome', 'uplink']), //  shield dome + fire-rate uplink
   D('pool-jamstrider', 'Miststrider', 'strider', ['laser', 'laser', 'smoke']), // twin laser walker with smoke
   D('pool-infernohulk', 'Inferno Hulk', 'goliath', ['inferno', 'tesla', 'plateH', 'plateH']), // giant flame / tesla wall
+  // ---- optional assault wing ----
+  D('pool-berserker', 'Ravager', 'mantis', ['buzzsaw', 'buzzsaw']), // sustained contact damage
+  D('pool-lancer', 'Pike', 'scout', ['ram']), // chase and disrupt a mobile back line
+  D('pool-borer', 'Sapper', 'crab', ['drill', null, 'smoke']), // strip armour for covering fire
+  D('pool-reaper', 'Reaper', 'arachnid', ['plasmablade', 'plasmablade']), // sweep packed screens
 ];
 
 /** Starting effectiveness of the curated designs: 0.5 + 0.6 x their mixed-army win rate in scripts/aipool-check.ts
  *  (5 seeds; 50% = priced right). The match-by-match scores take over from there. */
 export const POOL_PRIOR: Record<string, number> = {
   'pool-lasertick': 1.1, 'pool-hailrunner': 1.1, 'pool-chatterbug': 1.1, 'pool-pyrewall': 1.1, 'pool-flakdisc': 1.1, 'pool-laserdrone': 1.1,
-  'pool-skyspear': 1.09, 'pool-jamstrider': 1.09, 'pool-arcwarden': 1.07, 'pool-clusterdart': 1.07, 'pool-stundart': 1, 'pool-painter': 1, 'pool-berserker': 1, 'pool-longgun': 1, 'pool-infernohulk': 1.07,
-  'pool-interceptor': 1.03, 'pool-stormcopter': 1.03, 'pool-ghosthunter': 0.97, 'pool-domecar': 0.97, 'pool-shieldwarden': 0.96,
+  'pool-skyspear': 1.09, 'pool-jamstrider': 1.09, 'pool-arcwarden': 1.07, 'pool-clusterdart': 1.07, 'pool-stundart': 1, 'pool-painter': 1, 'pool-berserker': 1, 'pool-infernohulk': 1.07,
+  'pool-interceptor': 1.03, 'pool-stormcopter': 1.03, 'pool-domecar': 0.97, 'pool-shieldwarden': 0.96,
   'pool-smokecrab': 0.96, 'pool-gunsled': 0.95, 'pool-cruisewalker': 0.95, 'pool-rocketcart': 0.95, 'pool-railstrider': 0.94,
   'pool-gausslance': 0.94, 'pool-shade': 0.94, 'pool-bastion': 0.92, 'pool-siegebattery': 0.83,
 };
@@ -98,7 +100,9 @@ export function designTags(d: Design): Set<Tag> {
   if (hit) return hit;
   const p = profile(d);
   const t = new Set<Tag>();
-  const ground = !p.flying;
+  // A contact weapon can penetrate armour but can't shoot a retreating tank.
+  // Keep the deck's ranged screen, armour and AP coverage independent of the rush.
+  const ground = !p.flying && !p.melee;
   if (ground && p.stats.squad >= 8 && p.groundDps > 0) t.add('swarm');
   if (ground && p.groundDps > 0 && p.range <= 9 && (p.role === 'frontline' || (p.size >= 2 && p.toughPerCost >= 14) || p.size >= 4)) t.add('frontline');
   if (ground && p.groundDps > 0 && (p.role === 'antiArmor' || p.ap >= 0.6)) t.add('antiArmor');
@@ -108,7 +112,7 @@ export function designTags(d: Design): Set<Tag> {
   if (ground && p.groundDps > 0 && p.range >= 12) t.add('longRange');
   if (p.heal > 0 || p.dome || p.stats.traits.includes('repairAura')) t.add('support');
   if (p.stats.shield >= 100 || p.dome) t.add('shield');
-  if (ground && p.stats.armor >= 10) t.add('armor');
+  if (!p.flying && p.stats.armor >= 10) t.add('armor');
   if (p.cloak || p.jammer || p.smoke) t.add('stealth');
   if (p.size >= 4) t.add('giant');
   tagCache.set(k, t);
@@ -120,8 +124,8 @@ export const DECK_TAGS: readonly Tag[] = ['aaGround', 'flyer', 'longRange', 'fro
 /** Pool floors per tag: removing an entry may never take a tag below this. */
 export const TAG_MIN: Partial<Record<Tag, number>> = { aaGround: 2, flyer: 2, longRange: 2, frontline: 3, antiArmor: 2, swarm: 2, interceptor: 1, shield: 1, armor: 1, stealth: 1, support: 1 };
 /** Per-role floors and ceilings (classify roles) so no role empties or floods the pool. */
-export const ROLE_MIN: Record<Role, number> = { swarm: 1, frontline: 2, antiArmor: 1, antiAir: 1, artillery: 2, flyer: 2, support: 0, skirmisher: 0 };
-export const ROLE_MAX: Record<Role, number> = { swarm: 7, frontline: 10, antiArmor: 7, antiAir: 7, artillery: 9, flyer: 9, support: 4, skirmisher: 8 };
+export const ROLE_MIN: Record<Role, number> = { swarm: 1, frontline: 2, antiArmor: 1, antiAir: 1, artillery: 2, flyer: 2, support: 0, skirmisher: 0, melee: 3 };
+export const ROLE_MAX: Record<Role, number> = { swarm: 7, frontline: 10, antiArmor: 7, antiAir: 7, artillery: 9, flyer: 9, support: 4, skirmisher: 8, melee: 7 };
 /** The pool grows with adopted designs up to this many entries; then the weakest make room. */
 export const POOL_CAP = 50;
 /** Never prune below this many entries. */
@@ -265,6 +269,15 @@ export function sanitizePool(raw: unknown): AiPool {
   const matches = typeof r.matches === 'number' && Number.isInteger(r.matches) && r.matches >= 0 ? r.matches : 0;
   const pool: AiPool = { v: POOL_VERSION, entries: entries.slice(0, POOL_CAP), candidates: candidates.slice(0, MAX_CANDIDATES), matches };
   if (!DECK_TAGS.every((t) => pool.entries.some((e) => designTags(e.design).has(t))) || pool.entries.length < DECK_SIZE) return defaultPool();
+  // A learned pool from before the assault role often contains only the saw.
+  // Preserve its scores and candidates, filling unused slots up to the new floor.
+  let assault = pool.entries.filter(e => roleOf(e.design) === 'melee').length;
+  for (const d of AI_POOL) {
+    if (assault >= ROLE_MIN.melee || pool.entries.length === POOL_CAP) break;
+    if (roleOf(d) !== 'melee' || slots.has(slotKey(d))) continue;
+    pool.entries.push({ design: cleanDesign(d), score: POOL_PRIOR[d.id] ?? 1, games: 0 });
+    assault++;
+  }
   return pool;
 }
 
@@ -287,7 +300,8 @@ export function drawDeck(pool: AiPool, seed: number, size = DECK_SIZE, sharp = 2
   const keys = new Set<string>(), slots = new Set<string>();
   const roleN = new Map<Role, number>();
   const has = (t: Tag) => deck.some((e) => designTags(e.design).has(t));
-  const ok = (e: PoolEntry) => !keys.has(poolKey(e.design)) && !slots.has(slotKey(e.design)) && !(designTags(e.design).has('giant') && has('giant'));
+  const ok = (e: PoolEntry) => !keys.has(poolKey(e.design)) && !slots.has(slotKey(e.design)) &&
+    !(designTags(e.design).has('giant') && has('giant')) && !(roleN.has('melee') && roleOf(e.design) === 'melee');
   const weight = (e: PoolEntry) => Math.pow(Math.max(0.05, e.score), sharp) / (1 + 0.6 * (roleN.get(roleOf(e.design)) ?? 0)) * (e.games === 0 ? 1 : 1 + Math.min(0.2, 0.02 * e.games)) * (bias ? bias(e.design) : 1);
   const take = (e: PoolEntry) => {
     deck.push(e); keys.add(poolKey(e.design)); slots.add(slotKey(e.design));

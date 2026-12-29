@@ -11,9 +11,9 @@
 import { fork } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 import { resolve } from 'node:path';
-import * as OLD from './ai-baseline.ts';
-import { newMatch, newPlayer } from '../src/shared/match.ts';
-import { computeStats, validateDesign } from '../src/shared/stats.ts';
+import { frameErrors } from '../src/shared/frames.ts';
+import { smartDeploy } from '../src/shared/smartdeploy.ts';
+import { computeStats } from '../src/shared/stats.ts';
 import { STARTER_DESIGNS } from '../src/shared/starters.ts';
 import { runBattle } from '../src/shared/sim/battle.ts';
 import { AI_POOL } from '../src/shared/aipool.ts';
@@ -25,8 +25,8 @@ type Cand = Design & { role?: string };
 const SUPPLY = 1200, SHARE = 0.6, MIXES = 4, WORKERS = 4, UNIT_CAP = 220;
 const MIX_POOL = STARTER_DESIGNS.filter((d) => computeStats(d).size <= 3);
 const AIR_POOL: Design[] = [...STARTER_DESIGNS.filter((d) => computeStats(d).flying && computeStats(d).size <= 3),
-  { id: 'x-gunship', name: 'Gunship', chassis: 'gunship', mobility: 'rotor', mounts: ['autocannon', 'rockets'] },
-  { id: 'x-jetwing', name: 'Jetwing', chassis: 'deltawing', mobility: 'jet', mounts: ['swarm', 'laser', 'mg'] },
+  { id: 'x-gunship', name: 'Gunship', chassis: 'gunship', mobility: 'rotor', mounts: ['rockets', 'rockets'] },
+  { id: 'x-jetwing', name: 'Jetwing', chassis: 'deltawing', mobility: 'jet', mounts: ['clusterbombs', 'evasion', 'shieldL'] },
   STARTER_DESIGNS.find((d) => d.id === 'starter-bulwark')!, STARTER_DESIGNS.find((d) => d.id === 'starter-hunter')!];
 const cost = (d: Design) => computeStats(d).cost;
 
@@ -40,17 +40,10 @@ function mix(pool: Design[], S: number, k: number): { specs: Spec[]; spend: numb
   }
   return { specs: [...n].map(([d, c]) => ({ d, n: c })), spend };
 }
-function army(specs: Spec[], side: 0 | 1, seed: number): { place: Placement[]; designs: Design[] } {
+function army(specs: Spec[]): { place: Placement[]; designs: Design[] } {
   const designs = specs.map((s, i) => ({ ...s.d, id: `x${i}` }));
-  const m = newMatch('a', 'ai', seed, newPlayer('a', designs.slice(0, 1), true), newPlayer('b', designs.slice(0, 1), true));
-  const me = m.players[side];
-  const place: Placement[] = [];
-  specs.forEach((s, i) => {
-    const deck = designs.map((d, j) => (j === i ? d : { ...d, name: '' }));
-    me.deck = deck; m.players[1 - side as 0 | 1].deck = deck;
-    me.supply = s.n * cost(s.d);
-    for (const p of OLD.aiDeploy(m, side, 'normal').place) { place.push(p); me.board.push(p); me.nextUid = Math.max(me.nextUid, p.uid + 1); }
-  });
+  const place = smartDeploy(specs.map(({n}, i) => ({ d: designs[i], n })));
+  if (place.length !== specs.reduce((sum, s) => sum + s.n, 0)) throw new Error('Incomplete benchmark formation');
   return { place, designs };
 }
 /** anti-air designs (all their weapons, or most of their dps, are for aircraft) are tested against an air-heavy mix */
@@ -71,9 +64,9 @@ export function score(d: Design, seeds: number): number {
     const mk = s * MIXES + k;
     const top = mix(pool, S - n * st.cost, mk);
     const opp = mix(pool, n * st.cost + top.spend, mk);
+    const A = army([{ d, n }, ...top.specs]), B = army(opp.specs);
     for (const side of [0, 1] as const) {
       const other = (1 - side) as 0 | 1;
-      const A = army([{ d, n }, ...top.specs], side, s + 1), B = army(opp.specs, other, s + 101);
       const units: [Placement[], Placement[]] = [[], []], designs: [Design[], Design[]] = [[], []];
       units[side] = A.place; designs[side] = A.designs; units[other] = B.place; designs[other] = B.designs;
       const r = runBattle({ seed: 1000 + mk * 31 + side, sides: [{ designs: designs[0], units: units[0] }, { designs: designs[1], units: units[1] }] });
@@ -88,9 +81,9 @@ async function main() {
   const seeds = Number(process.argv[2] ?? 3);
   const file = process.argv[3];
   const cands: Cand[] = file ? (await import(pathToFileURL(resolve(file)).href)).CANDIDATES : AI_POOL;
-  const bad = cands.filter((d) => validateDesign(d).length);
-  for (const d of bad) console.log(`INVALID ${d.id}: ${validateDesign(d).join('; ')}`);
-  const ok = cands.filter((d) => !validateDesign(d).length);
+  const bad = cands.filter((d) => frameErrors(d).length);
+  for (const d of bad) console.log(`INVALID ${d.id}: ${frameErrors(d).join('; ')}`);
+  const ok = cands.filter((d) => !frameErrors(d).length);
   const res = new Map<string, number>();
   await Promise.all(Array.from({ length: WORKERS }, (_, w) => new Promise<void>((done, fail) => {
     const child = fork(process.argv[1], ['--child', String(seeds), file ?? ''], { stdio: ['ignore', 'inherit', 'inherit', 'ipc'] });

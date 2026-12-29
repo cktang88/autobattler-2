@@ -16,7 +16,8 @@
 //                     the ground lines engage instead of meeting fresh anti-air first
 import { blockDims, blockInZone, blocksOverlap, DEPLOY_D, DEPLOY_W, hasSpacing, MAX_SPACING, type BlockShape } from './grid.ts';
 import { MODULE_BY_ID } from './parts.ts';
-import { computeStats, weaponDps } from './stats.ts';
+import { computeStats, isMeleeOnly, weaponDps } from './stats.ts';
+import { MELEE_SPRINT } from './assault.ts';
 import type { Design, ModuleDef, Placement, UnitStats } from './types.ts';
 import { START_DELAYS } from './types.ts';
 
@@ -36,7 +37,7 @@ export function deployRole(d: Design): DeployRole {
   const s = computeStats(d);
   const ws = d.mounts.map((id) => (id ? MODULE_BY_ID.get(id) : undefined)).filter((m): m is ModuleDef => !!m && m.kind === 'weapon');
   if (s.flying) return 'air';
-  if (ws.length && ws.every((w) => w.projectile === 'melee')) return 'melee';
+  if (isMeleeOnly(d)) return 'melee';
   const longest = Math.max(0, ...ws.map((w) => (w.range ?? 0) * (w.projectile === 'melee' ? 1 : s.rangeMult)));
   // artillery: most of the firepower reaches 14+ (a long gun on a brawler, e.g. a railgun beside a cannon, doesn't send
   // the brawler to the back row), or an arcing gun with a minimum range
@@ -99,31 +100,40 @@ export function formationClock(armour: UnitStats[], others: UnitStats[], armorY:
   const va = 0.8 * (front.length ? Math.min(...front.map((x) => x.speed)) : 1.4);
   const ranges = front.map((x) => x.range).sort((a, b) => a - b);
   const clash = clashPoint(armorY, va, Math.min(14, ranges.length ? ranges[Math.floor(ranges.length / 2)] : 8), foe?.speed !== undefined ? { ...foe, speed: 0.8 * foe.speed } : foe);
-  const arrive = (v: number, y: number, lag: number) => nearestDelay(clash.t + lag - Math.max(0, y - clash.enemyY) / Math.max(0.3, v));
+  const arrive = (v: number, y: number, lag: number, dx = 0) => nearestDelay(clash.t + lag - Math.hypot(dx, Math.max(0, y - clash.enemyY)) / Math.max(0.3, v));
+  // A wing's diagonal run can take several seconds longer than the central
+  // approach. Use the actual placement and the pursuit speed of a charge.
+  const meleeDelay = (s: UnitStats, p: Placement) => {
+    const dx = p.x + blockDims(s, p.spacing, p.rot).w / 2 - DEPLOY_W / 2;
+    return arrive(s.speed * MELEE_SPRINT, p.y, MELEE_LAG, dx);
+  };
   /** aircraft: arrive AIR_LAG s after the clash; with no ground line to wait for (an all-air army, or only artillery
    *  behind it) they go at once — holding back would only hand the enemy free time */
   const airDelay = (v: number, y: number) => (front.length ? arrive(v, y, AIR_LAG) : 0);
-  return { clash, arrive, airDelay };
+  return { clash, arrive, airDelay, meleeDelay };
 }
 
 /** aircraft reach the enemy front this long after the lines meet (not into fresh anti-air); melee a moment after the
  *  armour engages */
 export const AIR_LAG = 6, MELEE_LAG = 1;
+/** Only delay a charge to synchronize with a ground line that can engage first. */
+const leadsCharge = (role: DeployRole) => role === 'armor' || role === 'chaff' || role === 'riot' || role === 'ranged';
 
 /** Re-time the formation's start delays for a whole board (the armour line may have grown or slowed since a block
  *  was placed): uid -> delay for every aircraft and melee block. */
 export function formationDelays(board: { d: Design; p: Placement }[], foe?: DeployOpts['foe']): Map<number, number> {
   const out = new Map<number, number>();
   const roles = board.map((b) => deployRole(b.d)), st = board.map((b) => computeStats(b.d));
+  const hasLine = roles.some(leadsCharge);
   const arm = board.filter((_, i) => roles[i] === 'armor');
   // the armour row; without armour, the row smartDeployBlocks would give it (2 behind the chaff screen, else the front)
   const ch = board.filter((_, i) => roles[i] === 'chaff');
   const armorY = arm.length ? Math.min(...arm.map((b) => b.p.y))
     : ch.length ? Math.max(...ch.map((b) => b.p.y + blockDims(computeStats(b.d), b.p.spacing, b.p.rot).h)) + 2 : 0;
-  const { arrive, airDelay } = formationClock(st.filter((_, i) => roles[i] === 'armor'), st.filter((_, i) => roles[i] !== 'air' && roles[i] !== 'artillery' && roles[i] !== 'support'), armorY, foe);
+  const { meleeDelay, airDelay } = formationClock(st.filter((_, i) => roles[i] === 'armor'), st.filter((_, i) => roles[i] !== 'air' && roles[i] !== 'artillery' && roles[i] !== 'support'), armorY, foe);
   board.forEach((b, i) => {
     if (roles[i] === 'air') out.set(b.p.uid, airDelay(st[i].speed, b.p.y));
-    else if (roles[i] === 'melee') out.set(b.p.uid, arrive(st[i].speed, armorY, MELEE_LAG));
+    else if (roles[i] === 'melee') out.set(b.p.uid, hasLine ? meleeDelay(st[i], b.p) : 0);
   });
   return out;
 }
@@ -249,7 +259,7 @@ export function smartDeployBlocks(input: DeployBlock[], o: DeployOpts = {}): Pla
   const armorDepth = exDepth(anchors);
   const hasArmor = anchors.length > 0;
   // timing: when / where our armour line meets the enemy front (clashPoint; a mirror enemy unless o.foe says otherwise)
-  const { clash, arrive, airDelay } = formationClock(occ.filter((q) => q.role === 'armor').map((q) => q.shape),
+  const { clash, meleeDelay, airDelay } = formationClock(occ.filter((q) => q.role === 'armor').map((q) => q.shape),
     [...occ, ...blocks].filter((q) => q.role !== 'air' && q.role !== 'artillery' && q.role !== 'support').map((q) => q.shape), armorY, o.foe);
   // Keep a screen in its own lane. Existing escorts count against the load
   // too, so incremental buys won't all attach to the same tank. Independent
@@ -286,11 +296,15 @@ export function smartDeployBlocks(input: DeployBlock[], o: DeployOpts = {}): Pla
       : put(b, centre + side * 4 * k, hasArmor ? behindArmor : armorY, {}, 1);
     if (p) assignEscorts([p]);
   });
-  // melee on the flanks, held a moment so the armour engages first
+  // Flank the fighting line, even for a small force occupying only a few
+  // central lanes. Starting at the map edges would strand it without cover.
   const melee0 = ex('melee').length;
+  const hasLine = occ.some(q => leadsCharge(q.role)) || ranged.length > 0;
   melee.forEach((b, j) => {
     const i = j + melee0, side = i % 2 === 0 ? -1 : 1, k = Math.floor(i / 2);
-    put(b, side < 0 ? 2 + 6 * k : DEPLOY_W - 2 - dimsOf(b, 1).w - 6 * k, armorY, { delay: arrive(b.shape.speed, armorY, MELEE_LAG) }, 1);
+    const edge = centre + side * ((hasLine ? Math.max(armorW, frontage) / 2 + 2 : 0) + k * 6);
+    const p = put(b, side < 0 ? edge - dimsOf(b, 1).w : edge, armorY, { stance: 'charge', hold: false }, 1);
+    if (p) p.delay = hasLine ? meleeDelay(b.shape, p) : 0;
   });
   // artillery: as far back as it can stay while still reaching the enemy front when the lines meet (a mover walks up
   // until its guns reach and parks there, so it only needs to get there in time; an emplacement must already reach,

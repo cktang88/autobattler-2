@@ -19,7 +19,8 @@ import { AI_KNOBS, aiDeck, aiDeploy, type AiDifficulty } from '../src/shared/ai.
 import * as OLD from './ai-baseline.ts';
 import { DECK_SIZE, applyDeploy, designCost, newMatch, newPlayer, redactFor, resolveRound, upgradeCost, validateDeploy } from '../src/shared/match.ts';
 import { DEPLOY_D, DEPLOY_W, blockDims, blockInZone, normSpacing, hasSpacing, rectsOverlap } from '../src/shared/grid.ts';
-import { computeStats, MAX_LEVEL, validateDesign } from '../src/shared/stats.ts';
+import { computeStats, MAX_LEVEL } from '../src/shared/stats.ts';
+import { frameErrors, refitFrame } from '../src/shared/frames.ts';
 import { STARTER_DESIGNS } from '../src/shared/starters.ts';
 import type { DeployAction, Design, MatchState, Placement, Side } from '../src/shared/types.ts';
 
@@ -30,19 +31,32 @@ const D = (id: string, name: string, chassis: string, mobility: string, mounts: 
 
 const THEMES: Record<string, Design[]> = {
   air: [S('hornet'), S('strafer'), S('thunderbird'), S('skyguard'), S('bulwark'),
-    D('p-gunship', 'Gunship', 'gunship', 'rotor', ['autocannon', 'rockets']),
-    D('p-dart', 'Dart', 'interceptor', 'jet', ['laser', 'mg']),
-    D('p-airraider', 'Air Raider', 'gunship', 'rotor', ['lightrail', 'hmg']),
-    D('p-jetwing', 'Jetwing', 'deltawing', 'jet', ['swarm', 'laser', null])],
+    D('p-gunship', 'Gunship', 'gunship', 'rotor', ['rockets', 'rockets']),
+    D('p-dart', 'Dart', 'interceptor', 'jet', ['laser', 'laser']),
+    D('p-airraider', 'Air Raider', 'gunship', 'rotor', ['ac40', 'ac40']),
+    D('p-jetwing', 'Jetwing', 'deltawing', 'jet', ['clusterbombs', 'evasion', 'shieldL'])],
   swarm: [S('buzzsaw'), S('torchbug'), S('ripper'), S('hornet'), S('bulwark'),
-    D('p-pepper', 'Pepper', 'scout', 'wheels', ['ac20']),
-    D('p-skimmer', 'Skimmer', 'scout', 'hover', ['flamer']),
-    D('p-lasbug', 'Lasbug', 'scout', 'legs', ['laser']),
-    D('p-gnat', 'Gnat', 'drone', 'rotor', ['hmg'])],
+    D('p-pepper', 'Pepper', 'scout', 'wheels', ['twinmg']),
+    D('p-pike', 'Pike', 'scout', 'wheels', ['ram']),
+    D('p-lasbug', 'Lasbug', 'scout', 'wheels', ['laser']),
+    D('p-gnat', 'Gnat', 'drone', 'rotor', ['rocketL'])],
   turtle: [S('thunderhead'), S('firestorm'), S('spire'), S('aegiswall'), S('bulwark'), S('skyguard'), S('medic'), S('ironclad'),
-    D('p-mlrs', 'Rainmaker', 'longarm', 'spider', ['mlrs'])],
+    D('p-mlrs', 'Rainmaker', 'siegeplat', 'treads', ['mlrs', 'targeting'])],
 };
-{ const bad = Object.entries(THEMES).flatMap(([k, deck]) => deck.filter((d) => validateDesign(d).length).map((d) => `${k} ${d.id}: ${validateDesign(d)}`)); if (bad.length) throw new Error(bad.join("\n")); }
+function legalDeck(deck: Design[]): Design[] {
+  for (const d of deck) {
+    const errors = frameErrors(d);
+    if (errors.length) throw new Error(`${d.id}: ${errors.join(', ')}`);
+  }
+  return deck;
+}
+Object.values(THEMES).forEach(legalDeck);
+
+// Preserve the frozen planner while moving its generated designs onto the
+// same production stations and drives available to the other competitors.
+function baselineDeck(seed: number, level: AiDifficulty) {
+  return legalDeck(OLD.aiDeck(seed, level).map(d => frameErrors(d).length ? refitFrame(d) : d));
+}
 
 /** Greedy scripted player: most expensive affordable design first; long range at the back, short range at the front. */
 function greedyDeploy(m: MatchState, side: Side): DeployAction {
@@ -97,8 +111,8 @@ export const PLAYERS: Record<string, Player> = {
   'new-easy': { deck: (s) => aiDeck(s, 'easy'), deploy: (m, side) => aiDeploy(m, side, 'easy') },
   'new-normal': { deck: (s) => aiDeck(s, 'normal'), deploy: (m, side) => aiDeploy(m, side, 'normal') },
   'new-hard': { deck: (s, opp) => aiDeck(s, 'hard', undefined, opp), deploy: (m, side) => aiDeploy(m, side, 'hard') },
-  'old-normal': { deck: (s) => OLD.aiDeck(s, 'normal'), deploy: (m, side) => OLD.aiDeploy(m, side, 'normal') },
-  'old-hard': { deck: (s) => OLD.aiDeck(s, 'hard'), deploy: (m, side) => OLD.aiDeploy(m, side, 'hard') },
+  'old-normal': { deck: (s) => baselineDeck(s, 'normal'), deploy: (m, side) => OLD.aiDeploy(m, side, 'normal') },
+  'old-hard': { deck: (s) => baselineDeck(s, 'hard'), deploy: (m, side) => OLD.aiDeploy(m, side, 'hard') },
   greedy: { deck: () => STARTER_DESIGNS.slice(0, DECK_SIZE), deploy: greedyDeploy },
   ...Object.fromEntries(Object.entries(THEMES).map(([k, deck]) => [k, { deck: () => deck, deploy: (m: MatchState, side: Side) => OLD.aiDeploy(m, side, 'normal') } satisfies Player])),
 };
