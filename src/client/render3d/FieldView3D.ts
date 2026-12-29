@@ -38,6 +38,7 @@ import { SunShadow } from './shadow3d.ts';
 import { uploadPrefix } from './upload.ts';
 import { Deployment, selectionBatch } from './deployment.ts';
 import { BattleDirector } from './director.ts';
+import { GroundScatter } from './groundScatter.ts';
 import { Ruts, type Axle } from './ruts.ts';
 import { CameraShake, setActiveShake } from './shake3d.ts';
 import { ELEV, FOV, SUN, pitchAt } from './view3d.ts';
@@ -490,6 +491,7 @@ export class FieldView3D implements BattleView {
   private fx = new Fx3D();
   private shields = new ShieldPool();
   private ui = new Overlay();
+  private scatter = new GroundScatter();
   private ruts = new Ruts();
   private selectionMarks = selectionBatch(FIELD_W * FIELD_H);
   private fxRoot = new THREE.Group();
@@ -608,7 +610,7 @@ export class FieldView3D implements BattleView {
     this.deployment = new Deployment(viewerSide);
     this.scene.add(this.deployment.group, this.selectionMarks);
     this.fxRoot.add(this.ruts.mesh, this.fx.group, this.shields.group);
-    this.scene.add(this.layer.group, this.fxRoot, this.wreckHardware.group);
+    this.scene.add(this.layer.group, this.fxRoot, this.wreckHardware.group, this.scatter.group);
 
     this.setMapNow(this.map);
     this.resize();
@@ -899,8 +901,8 @@ export class FieldView3D implements BattleView {
     if (fog) {
       const D = this.cssH / (2 * k * Math.tan((FOV * Math.PI) / 360));
       const close = this.battle && this.tiltOn ? clamp((k / c.minK - 2) / 6, 0, 1) : 0;
-      fog.near = D * .83;
-      fog.far = lerp(D * 2.72, D + 93, close);
+      fog.near = D * lerp(.83, .91, close);
+      fog.far = lerp(D * 2.72, D + 27 + D * .36, close);
     }
     const hw = this.cssW / (2 * k), hh = this.cssH / (2 * k * this.ayNow);
     this.shake.setView(t.x, t.y, Math.hypot(hw, hh), k / c.minK);
@@ -980,6 +982,7 @@ export class FieldView3D implements BattleView {
     this.layer.setFar(this.lodFar);
     const q = this.updateQuality(units, units + this.wrecks.length);
     this.syncCamera();
+    this.scatter.update(this.map.id, FIELD_W, FIELD_H, this.camera, this.cam.k, this.level, this.viewerSide);
     // Off-camera casters can still shade visible ground.
     this.layer.flush(q.shadow ? undefined : this.camera);
     // compile the wreck / cloak twins of each design as it first shows up, off the frame (the parallel-compile
@@ -2858,6 +2861,7 @@ export class FieldView3D implements BattleView {
     } catch { /* best effort */ }
     this.layer.dispose();
     this.wreckHardware.dispose();
+    this.scatter.dispose();
     this.ruts.dispose();
     this.groundCache.dispose();
     this.fx.dispose();

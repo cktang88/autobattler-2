@@ -1,3 +1,4 @@
+import { groundSkin, skinDeclarations, skinFragment } from './groundSkin.ts';
 import { ejecta } from './ejecta.ts';
 // Battlefield terrain: fbm-based albedo + height (dirt, sand, gravel, scrub, tire tracks, craters, scorch), a shader
 // micro-detail layer for close zoom, instanced rocks / stones / scrub, concrete barriers, and a faint gameplay grid.
@@ -256,10 +257,12 @@ export function applyRelief(m: THREE.MeshStandardMaterial, biome: Biome): void {
     strataCache.set(biome,uniform);
     layer=uniform;
   }
+  const skin = groundSkin(biome, () => { reliefRevision++; });
   const strata=layer;
   const drift={value:0};
   m.onBeforeRender=()=>{drift.value=(performance.now()*.000018)%2;};
   m.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, skin);
     sh.uniforms.detailMap = scan;
     sh.uniforms.fieldMask=strata;
     sh.uniforms.cloudDrift=drift;
@@ -271,10 +274,11 @@ export function applyRelief(m: THREE.MeshStandardMaterial, biome: Biome): void {
       .replace('#include <common>', '#include <common>\n' + varyings)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
         vGP = position.xz * vec2(1.0, -1.0);
-        vEast = modelViewMatrix[0].xyz;`);
+        vEast = normalize(modelViewMatrix[0].xyz);`);
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
         ${varyings}
+        ${skinDeclarations}
         uniform sampler2D fieldMask;
         uniform vec3 strataColors[3];
         uniform float cloudDrift;
@@ -337,13 +341,18 @@ export function applyRelief(m: THREE.MeshStandardMaterial, biome: Biome): void {
         surface=mix(surface,strataColors[2]*(.6+tone*.75),wet*.62);
         surface*=mix(vec3(1.16,1.10,1.0),vec3(.51,.61,.74),sunBreak);
         diffuseColor.rgb=max(surface*exposure,vec3(.002));
-        vec2 slope = (bed.rb + grit.rb * rot * 0.82) * scanScale * (1.0 - distanceFade * 0.4);`)
+        vec2 slope = (bed.rb + grit.rb * rot * 0.82) * scanScale * (1.0 - distanceFade * 0.4);
+        ${skinFragment}`)
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+        #ifdef USE_EMISSIVEMAP
+          totalEmissiveRadiance *= 1.-.87*nearGround;
+        #endif`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
-        roughnessFactor = clamp(roughnessFactor - 0.12 + tone * 0.52 - wet*.48, 0.24, 1.0);`)
+        roughnessFactor = clamp(roughnessFactor - 0.12 + tone * 0.52 - wet*.48 - glossPatch, 0.24, 1.0);`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
         normal = normalize(normal + (vEast * slope.x + cross(normal, vEast) * slope.y) * 1.28);`);
   };
-  m.customProgramCacheKey = () => 'groundStrata3';
+  m.customProgramCacheKey = () => 'groundStrata4';
 }
 
 export function rockGeometry(seed: number, flat: number): THREE.BufferGeometry {

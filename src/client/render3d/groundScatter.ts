@@ -148,7 +148,7 @@ export class GroundScatter {
     this.contact.renderOrder=-1;
     this.chips.material.onBeforeCompile=shader=>{
       shader.uniforms.scatter=this.scatter;
-      shader.vertexShader=scaleGLSL+shader.vertexShader.replace('#include <begin_vertex>',
+      shader.vertexShader=scaleGLSL+'\n'+shader.vertexShader.replace('#include <begin_vertex>',
         '#include <begin_vertex>\n transformed *= chipScale();');
     };
     this.chips.material.customProgramCacheKey=()=>'fractured-ground-1';
