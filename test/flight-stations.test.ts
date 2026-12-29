@@ -3,11 +3,27 @@ import assert from 'node:assert/strict'
 import * as T from 'three'
 import { CHASSIS_BY_ID, MODULE_BY_ID } from '../src/shared/parts.ts'
 import { flightStation, flightStations } from '../src/client/proto3d/foundry/aviation.ts'
-import { buildHull } from '../src/client/proto3d/foundry/hulls.ts'
+import { buildHull, makeShell } from '../src/client/proto3d/foundry/hulls.ts'
+import { rotaryTools } from '../src/client/proto3d/foundry/rotaryTools.ts'
 import { buildFoundryUnit, foundryScale } from '../src/client/proto3d/foundry/index.ts'
 import { obstacle, solidsFor } from '../src/client/render3d/bore-clearance.ts'
 
 const frames=['drone','gunship','heavyheli','bomberhull','strikejet','interceptor','deltawing','stratobomber','strategic','superfortress']
+
+test('a rolled nacelle lip leaves the inlet and spinner visible through both ends',()=>{
+  for(const far of [true,false]){
+    const {tools,finish}=makeShell(far)
+    rotaryTools(tools,far).jacket('trim',[[0,-.11,.11,.11],[.074,-.1,.1,.1]],
+      -2.84,2.83,1,.002,.9)
+    const shroud=finish()
+    for(const side of [-1,1])for(let i=0;i<12;i++){
+      const a=i*Math.PI/6
+      const start=new T.Vector3(.2*side,.062*Math.sin(a),.062*Math.cos(a))
+      const ray=new T.Raycaster(start,new T.Vector3(-side,0,0),0,.4)
+      assert.equal(ray.intersectObject(shroud,true).length,0,'wrapped inlet has a false end cap')
+    }
+  }
+})
 
 test('each flight station reaches a structural surface and clears the airframe while training',()=>{
   for(const id of frames)for(const far of [false,true]){

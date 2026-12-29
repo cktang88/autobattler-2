@@ -15,10 +15,14 @@ export function rotaryTools(tools:AirframeTools,far:boolean){
     shell(tag,rows.map(row=>Array.from({length:n},(_,i)=>skin(row,2*Math.PI*i/n,0,power))),s)
   }
   function jacket(tag:Surface,rows:Frame[],lo:number,hi:number,s=1,offset=.003,power=.74){
-    const steps=far?1:Math.max(1,Math.ceil((hi-lo)*4))
-    shell(tag,rows.map(row=>{
-      const path=Array.from({length:steps+1},(_,i)=>lo+(hi-lo)*i/steps)
-      return [...path.map(a=>skin(row,a,offset,power)),...path.reverse().map(a=>skin(row,a,-.004,power))]
+    // Sweep longitudinal strips around the circumference. Capping a
+    // concave cross-section with a fan fills the intake with spurious
+    // triangles at the ends of a wrapped lip.
+    const steps=Math.max(1,Math.ceil((hi-lo)*(far?.92:4)))
+    const aft=rows.slice().reverse()
+    shell(tag,Array.from({length:steps+1},(_,i)=>{
+      const a=lo+(hi-lo)*i/steps
+      return [...aft.map(row=>skin(row,a,offset,power)),...rows.map(row=>skin(row,a,-.004,power))]
     }),s)
   }
   // Coaxial cylinders on any link between two clevis pins. The radial

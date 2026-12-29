@@ -37,6 +37,7 @@ import { cast } from './metal.ts';
 const enamel:Record<string,readonly [number,number]>={
   broodmother:[0x627381,0x76716a],
   scout:[0x5b6b72,0x746957],
+  interceptor:[0x637583,0x787366], strikejet:[0x606f70,0x72695b],
   gunship:[0x5f727a,0x726c60], heavyheli:[0x697c81,0x797464],
   goliath:[0x5c6e7a,0x796c60], leviathan:[0x6f7d86,0x807970], titan:[0x596b78,0x6b645d],
 }
@@ -51,7 +52,7 @@ const frames:Record<string,[string,number,number]>={
   arachnid:['hover',.79,.39], crab:['assault',.83,trackedBeds.crab.beam], saucer:['hover',.69,.447],
   deltawing:['aircraft',.68,.48], warlord:['walker',1.15,.85], scorpion:['siege',.8,.85],
   centipede:['carrier',.91,.78], carriage:['scout',.78,.46], hunter:['walker',.95,.491],
-  riot:['assault',.94,0.515], interceptor:['aircraft',.74,.52], siegeplat:['siege',.92,trackedBeds.siegeplat.beam],
+  riot:['assault',.94,0.515], interceptor:['aircraft',.814,.52], siegeplat:['siege',.92,trackedBeds.siegeplat.beam],
   juggernaut:['heavy',.86,trackedBeds.juggernaut.beam], bomberhull:['bomber',1,.55], strikejet:['aircraft',.81,.5],
   stratobomber:['bomber',.76,.6], strategic:['bomber',.86,.54], superfortress:['bomber',.93,.57],
   heavyheli:['bomber',1.02,.66], goliath:['heavy',.89,trackedBeds.goliath.beam], leviathan:['fortress',1.02,0.556],
