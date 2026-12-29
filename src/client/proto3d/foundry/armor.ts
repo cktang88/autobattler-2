@@ -415,13 +415,34 @@ export function armor(h: Tooling, id: string, far: boolean, floor=-.321, weapons
       loft('steel',[[.294,-.139,.076,.062,.439],[.447,shoe*.81,.126,.037,.463],[.531,shoe,.107,.023,.476]],s)
       loft('armor',[[.313,-.102,.112,.052,.436],[.423,.035,.234,.043,.482],[.504,.128,.289,.037,.488],[.546,.144,.247,.035,.481]],s)
       loft('steel',[[.483,.166,.271,.031,.478],[.552,.194,.317,.029,.474],[.639,.129,.232,.021,.447],[.697,-.04,-.013,.006,.402]],s)
+      // Overhead grapples fold against the face of the plow. The two
+      // wrists share a shaft pattern, with a keeper on the outside.
+      // Correct for the 3 m hull length and 2.256 m vertical envelope.
+      const aspect=3/2.256
       for(const [x,y] of [[.363,.044],[.499,.214]]){
-        const ring=(z:number,r:number):Point[]=>Array.from({length:n},(_,i)=>{
-          const a=i*2*Math.PI/n
-          return [x+r*Math.cos(a),y+r*2.33*Math.sin(a),z]
+        const ring=(z:number,r:number,u=x,v=y,count=n):Point[]=>Array.from({length:count},(_,i)=>{
+          const a=i*2*Math.PI/count
+          return [u+r*Math.cos(a),v+r*aspect*Math.sin(a),z]
         })
-        shell('steel',[ring(.43,.047),ring(.522,.047)],s)
-        shell('trim',[ring(.522,.028),ring(.535,.028)],s)
+        shell('steel',[ring(.421,.052),ring(.509,.052),ring(.519,.044)],s)
+        shell('armor',[ring(.518,.041),ring(.531,.041),ring(.534,.037)],s)
+        if(far)continue
+        shell('recess',[ring(.533,.025),ring(.536,.025)],s)
+        shell('trim',[ring(.534,.016,x,y,6),ring(.542,.016,x,y,6)],s)
+        for(let j=0;j<6;j++){
+          const a=j*Math.PI/3,u=x+.032*Math.cos(a),v=y+.032*aspect*Math.sin(a)
+          shell('steel',[ring(.531,.004,u,v,6),ring(.537,.004,u,v,6)],s)
+        }
+      }
+      if(!far){
+        // Replaceable hardened edge and exposed connecting rod.
+        loft('trim',[[.549,.19,.208,.018,.472],[.635,.116,.157,.026,.449],
+          [.691,-.031,.002,.009,.404]],s)
+        loft('steel',[[.371,.042,.096,.016,.49],[.399,.059,.124,.023,.516],
+          [.454,.139,.186,.022,.52]],s)
+        loft('trim',[[.445,.145,.179,.011,.52],[.488,.194,.225,.012,.519]],s)
+        loft('armor',[[.542,.221,.291,.021,.49],[.565,.209,.299,.03,.486],
+          [.606,.198,.259,.025,.473]],s)
       }
     }
   } else if(id==='siegeplat'){
