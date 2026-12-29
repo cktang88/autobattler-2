@@ -24,12 +24,14 @@ export function armor(h: Tooling, id: string, far: boolean) {
   // A continuous steel rim behind removable side shields. Hinge pins on the
   // outboard faces follow the panel spacing and disappear at tactical zoom.
   function guards(s:number,a:number,b:number,z:number,y:number,count:number) {
-    block('recess',(a+b)/2,y-.09,z-.011,b-a,.09,.026,s,.19)
+    const depth=id==='colossus'||id==='goliath'?.183:id==='warden'?.153:.116
+    block('recess',(a+b)/2,y-depth+.021,z-.011,b-a,depth-.021,.026,s,.19)
     for(let i=0;i<count;i++){
       const u=a+(b-a)*i/count+.003, v=a+(b-a)*(i+1)/count-.003
-      const low=y-(i===0||i===count-1?.087:.108)
+      const low=y-depth+(i===0||i===count-1?.021:0)
       loft('armor',[[u,low+.022,y-.012,.014,z],[u+.014,low,y,.019,z],[v-.018,low,y,.019,z],[v,low+.012,y-.006,.013,z]],s)
       if(far)continue
+      if(depth>.14)loft('steel',[[u+.016,low+.033,low+.051,.004,z+.018],[v-.018,low+.033,low+.051,.004,z+.018]],s,.23)
       for(const x of [u+.026,v-.026]){
         block('steel',x,y-.01,z,.017,.017,.034,s,.3)
         disc('trim',x,y+.006,z,.004,.003,6,s)
@@ -119,9 +121,9 @@ export function armor(h: Tooling, id: string, far: boolean) {
       guards(s,.125,.358,.438,.107,2)
       lamp(.46,.063,.326,s)
       // Cased propellant tubes stowed along the magazine wall.
-      for(let i=0;i<3;i++) tube('brass',-.304,.037+i*.068,.431,.029,.205,s)
-      block('steel',-.203,.204,.413,.232,.013,.16,s)
-      block('steel',-.204,.212,.476,.191,.009,.009,s)
+      for(let i=0;i<3;i++) tube('brass',-.304,.071+i*.065,.468,.029,.205,s)
+      block('steel',-.203,.229,.421,.232,.013,.179,s)
+      block('steel',-.204,.237,.476,.191,.009,.009,s)
       insignia(.064,.103,.481,s,.85)
       mast(-.406,.195,.362,s)
       grille(-.388,.195,.267,.096,.077,s)
@@ -173,6 +175,7 @@ export function armor(h: Tooling, id: string, far: boolean) {
       lamp(.461,.061,.304,s)
       insignia(.271,.122,.492,s,.89)
     }
+    fan(-.374,.195,0,.106,1)
     for(const x of [-.377,-.027]){
       block('steel',x,.016,0,.291,.157,.683,1,.27)
       block('armor',x,.153,0,.29,.042,.809,1,.23)
@@ -192,20 +195,20 @@ export function armor(h: Tooling, id: string, far: boolean) {
     for(const s of sides){
       loft('armor',[[-.451,.033,.133,.056,.366],[-.367,.025,.205,.106,.355],[-.188,.04,.211,.098,.355]],s)
       loft('armor',[[.134,.029,.193,.109,.359],[.233,.013,.182,.105,.354],[.412,.011,.083,.067,.352]],s)
-      for(const y of [.068,.159])tube('armor',-.211,y,.393,.041,.369,s)
-      block('steel',-.021,.203,.387,.377,.016,.123,s)
+      for(const y of [.093,.184])tube('armor',-.211,y,.435,.043,.369,s)
+      block('steel',-.021,.228,.41,.377,.016,.149,s)
       lamp(.407,.058,.355,s)
       insignia(-.298,.134,.457,s)
       block('team',-.303,.205,.354,.087,.006,.081,s)
       // Concave folding blade with a hardened wear shoe below its leading edge.
       const skin=(z:number,x:number):Point[]=>[
         [x+.02,-.098,z],[x-.012,-.011,z],[x+.007,.082,z],[x+.023,.082,z],[x+.003,-.011,z],[x+.038,-.098,z]]
-      shell('armor',[skin(0,.547),skin(.405,.447)],s)
+      shell('armor',[skin(0,.547).reverse(),skin(.405,.447).reverse()],s)
       for(let j=0;j<6;j++){
         const z=j*.067+.034, x=.547-z*.247
         loft('steel',[[x+.014,-.099,-.084,.031,z],[x+.052,-.105,-.096,.031,z]],s)
       }
-      tube('steel',.36,-.008,.152,.025,.159,s)
+      tube('steel',.36,-.008,.152,.025,.127,s)
     }
   } else if(id==='siegeplat'){
     block('recess',0,.014,0,.84,.067,.672,1,.29)
@@ -301,6 +304,7 @@ export function armor(h: Tooling, id: string, far: boolean) {
     bridge(0,.028,.451,.436,4,.086)
     loft('armor',[[.28,.024,.238,.134],[.417,-.012,.159,.138],[.508,-.034,.096,.101]])
     block('recess',.508,-.02,0,.009,.111,.133)
+    if(!far)for(let i=-3;i<=3;i++)block('steel',.515,.001,.017*i,.007,.083,.012)
     for(const s of sides){
       guards(s,-.242,.242,.48,.124,4)
       for(const x of [-.346,.346]){
