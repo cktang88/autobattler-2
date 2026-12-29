@@ -27,6 +27,9 @@ export function aviationGear(id:string,far:boolean,beam:number){
   let rotorIndex=0
   function lift(at:number,z:number,h:number,r:number,blades:number,duct=false){
     const x=at/beam,hand=rotorIndex++%2?-1:1
+    // Park the blades between the guns' forward axes so a stationary
+    // tiltrotor reads as two distinct sets of tubes from directly above.
+    const phase=id==='heavyheli'?hand*Math.PI/4:0
     const bearing=duct?r*.19:.037
     const spindle=new T.Group()
     spindle.name='rotor';spindle.position.set(x,h,z);root.add(spindle)
@@ -94,7 +97,7 @@ export function aviationGear(id:string,far:boolean,beam:number){
         }
       }
       if(!far)for(let k=0;k<blades;k++){
-        const a=k*2*Math.PI/blades
+        const a=phase+k*2*Math.PI/blades
         part(spindle,barrel,'steel',.033*Math.cos(a),-.018,-.033*Math.sin(a),.003,.038,.003)
       }
     }
@@ -116,7 +119,7 @@ export function aviationGear(id:string,far:boolean,beam:number){
     const blade=new T.ExtrudeGeometry(profile,{depth:.004,bevelEnabled:false}).rotateX(Math.PI/2+hand*.2)
     for(let k=0;k<blades;k++){
       const p=new T.Group()
-      p.rotation.y=k*2*Math.PI/blades
+      p.rotation.y=phase+k*2*Math.PI/blades
       spindle.add(p)
       part(p,cube,'steel',.16*r,0,0,.21*r,.012,chord*.46)
       part(p,blade,'steel',0,0,0)
@@ -460,6 +463,12 @@ export function airframe(id:string,far:boolean,racks:readonly FlightStation[],{l
             const toe=d*.13+.026
             loft('armor',[[toe-.034,-.039,.019,.012,.139],
               [toe,-.087,-.034,.017,.161],[toe+.023,-.092,-.073,.016,.17]],s)
+            // Nested oleo sleeves in their retracted flight pose.
+            // Leave room to deploy below the projecting chin gun.
+            disc('steel',toe,-.013,.154,.016,.101,12,s)
+            disc('armor',toe,-.018,.154,.018,.019,12,s)
+            disc('trim',toe,-.067,.154,.011,.049,12,s)
+            disc('steel',toe,-.085,.154,.008,.018,10,s)
             block('steel',toe,-.104,.17,.048,.027,.036,s,.16)
             disc('trim',toe-.025,-.084,.17,.009,.052,10,s,true)
             disc('steel',toe+.027,-.084,.17,.005,.004,8,s,true)
@@ -617,6 +626,23 @@ export function airframe(id:string,far:boolean,racks:readonly FlightStation[],{l
           block('light',-.408,.207,.581,.018,.005,.006,s)
           hatch(s,-.11,.258,.18,.094,.058)
           grille(-.226,.23,.143,.081,.051,s)
+          // Recessed lower engine access doors and aft heat shields
+          // break at the exhaust seam. Keep clear of the ejector rail.
+          loft('steel',[[-.304,.071,.139,.027,.138],[-.225,.049,.118,.053,.143],
+            [-.064,.039,.102,.056,.147],[.101,.055,.098,.043,.143],[.213,.08,.125,.022,.111]],s,.18)
+          loft('armor',[[-.184,.046,.065,.035,.149],[-.066,.034,.06,.045,.148],
+            [.083,.05,.081,.035,.145],[.169,.069,.101,.023,.119]],s,.18)
+          for(const x of [-.108,.022]){
+            const y=x<0?.036:.04
+            block('recess',x,y,.162,.027,.009,.018,s,.11)
+            block('trim',x,y-.002,.162,.017,.006,.006,s)
+          }
+          // Lower flaperon drive fairings aligned with the broken spar.
+          for(const [x,y,z] of [[-.211,.086,.32],[-.302,.113,.449]]){
+            loft('steel',[[x-.094,y+.019,y+.045,.004,z],[x-.036,y-.007,y+.034,.016,z],
+              [x+.05,y-.005,y+.029,.012,z],[x+.104,y+.009,y+.027,.004,z]],s,.22)
+            disc('trim',x-.087,y+.016,z,.006,.037,12,s,true)
+          }
           // Outboard hinge blisters and conformal surveillance windows.
           for(const [x,y,z] of [[-.23,.136,.334],[-.329,.156,.455]]){
             loft('steel',[[x-.081,y-.014,y+.016,.007,z],[x,y-.021,y+.031,.015,z],
