@@ -7,11 +7,14 @@ import {cast} from './metal.ts'
 import {buildGun} from './guns.ts'
 import {fitGun} from './fitGun.ts'
 import {fieldLegs,type WalkingGear} from './fieldLegs.ts'
+import {runningGear} from './drivetrain.ts'
+import type {CastPart} from './outriderMill.ts'
 
 export interface Battery {
   hull:T.Group
-  gear:WalkingGear
-  deck:T.Group
+  gear:WalkingGear|'treads'
+  equipment?:(body:T.Group,bake:CastPart)=>Unit3D['animate']
+  deck:T.Group|((offset:number)=>T.Group)
   ring:number
   axis:number
   rise:number
@@ -48,7 +51,17 @@ export function fieldBattery(d:Design,team:0|1,far:boolean,L:number,W:number,S:n
     parent.add(mesh)
     tris+=mesh.geometry.index!.count/3
   }
-  const animate=fieldLegs(base,far,kit.gear,bake,scale)
+  let animate:Unit3D['animate']
+  if(kit.gear==='treads'){
+    // Same sprung datum as the moving links in rolling.ts. Keep the
+    // track draw outside body rotation so the lower run stays planted.
+    const suspension=Math.min(L,W*1.2)
+    const gear=runningGear('treads',seed,far,d.chassis,L/suspension)
+    base.scale.set(L,suspension,W)
+    base.position.y=body.position.y=-new T.Box3().setFromObject(gear,true).min.y*suspension
+    bake('gear',gear,base)
+    animate=kit.equipment?.(body,bake)??(()=>{})
+  }else animate=fieldLegs(base,far,kit.gear,bake,scale)
   bake('hull',kit.hull,body)
   root.add(shadow(L,W,base))
   const turrets:Turret[]=[],seats=fireOffsets(d)
@@ -65,7 +78,8 @@ export function fieldBattery(d:Design,team:0|1,far:boolean,L:number,W:number,S:n
       yaw.position.set(pin.x,kit.ring,0)
       pitch.position.set(0,kit.axis,pin.y)
       t.lift={rest:kit.ring,stroke:kit.rise,start:.916,end:.369}
-      bake('bearing'+i,kit.deck,yaw)
+      const deck=typeof kit.deck==='function'?kit.deck(Math.abs(pin.y)):kit.deck
+      bake('bearing'+i,deck,yaw)
     }else{
       t.host=leader
       turrets[leader].yaw.add(yaw)
