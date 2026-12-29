@@ -118,12 +118,12 @@ export function settingsScreen(app: App): Screen {
             const host = h('span');
             const draw = () => host.replaceChildren(kit.toggle({
               label: 'Foundry vehicles (3D)', on: foundryEnabled(),
-              title: 'Try the experimental vehicle models',
+              title: 'Use weapon-specific vehicle frames and articulated mounts',
               onChange: (v) => { setFoundryEnabled(v); sfx('click'); draw(); },
             }));
             draw();
             return host;
-          })(), h('span.muted', null, 'Experimental models built around the main weapon. Applies to newly opened views.')),
+          })(), h('span.muted', null, 'Build vehicles around the main weapon. Reopen the designer or match to switch models.')),
           h('div.setting.check', null, (() => {
             const host = h('span');
             const draw = () => host.replaceChildren(kit.toggle({

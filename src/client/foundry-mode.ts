@@ -1,7 +1,7 @@
 // A URL override is useful for comparing two tabs without changing the saved setting.
 function initialMode() {
   try {
-    return (new URLSearchParams(location.search).get('foundry') ?? localStorage.getItem('foundry')) === '1';
+    return (new URLSearchParams(location.search).get('foundry') ?? localStorage.getItem('foundry') ?? '1') === '1';
   } catch { return false; }
 }
 let enabled = initialMode();

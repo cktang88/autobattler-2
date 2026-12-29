@@ -1,9 +1,10 @@
 import * as T from 'three';
+import { plateAtlas, stampFaces } from './plates.ts';
 
 export const finishDetail={value:1};
 const surfaces: Record<string,number> = {
-  armor:0x60635b, steel:0x424950, recess:0x1c1d20, trim:0x94958e,
-  team:0x276aa7, glass:0x284457, light:0xf2f4ce, heat:0xe26322, rubber:0x222324
+  armor:0x9dacab, steel:0x424950, recess:0x1c1d20, trim:0x94958e,
+  team:0x187bc0, glass:0x195465, light:0xf2f4ce, heat:0xe26322, rubber:0x222324
 };
 
 // Brushed substrate under a deposited coating. Sample in part coordinates
@@ -11,8 +12,11 @@ const surfaces: Record<string,number> = {
 export function finish(m:T.MeshStandardMaterial) {
   m.onBeforeCompile=(shader)=>{
     shader.uniforms.finishDetail=finishDetail;
-    shader.vertexShader='attribute vec3 bevel; varying vec3 rim; attribute vec3 alloy; varying vec3 albedo; varying vec3 millP; varying vec2 coating;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n rim=bevel; albedo=alloy; millP = position; coating=uv;');
+    shader.uniforms.plateAtlas={value:plateAtlas()};
+    shader.vertexShader='attribute vec2 stamping; varying vec2 plateUV; attribute vec3 bevel; varying vec3 rim; attribute vec3 alloy; varying vec3 albedo; varying vec3 millP; varying vec2 coating;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n plateUV=stamping; rim=bevel; albedo=alloy; millP = position; coating=uv;');
     shader.fragmentShader=`
+      varying vec2 plateUV;
+      uniform sampler2D plateAtlas;
       uniform float finishDetail;
       varying vec3 rim; varying vec3 albedo; varying vec3 millP; varying vec2 coating;
       float chipHash(vec3 a) {
@@ -34,6 +38,18 @@ export function finish(m:T.MeshStandardMaterial) {
       float closeView=finishDetail*(1.-smoothstep(.002,.019,px));
       float border=min(rim.x,min(rim.y,rim.z));
       float roll=(1.-smoothstep(.0002,.004,border))*closeView;
+      // The atlas is sampled with explicit gradients before adjusting
+      // normals, so neighbouring plates can't bleed at a triangle edge.
+      float stampHeight=0.;
+      vec2 ddx=dFdx(plateUV),ddy=dFdy(plateUV);
+      if(closeView>.001 && plateUV.x>0.) {
+        vec3 card=textureGrad(plateAtlas,plateUV,ddx,ddy).rgb;
+        float strength=closeView*(1.-smoothstep(.013,.056,max(length(ddx),length(ddy))));
+        stampHeight=(card.r-.502)*strength*.0024;
+        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.82,.803,.717),strength*card.b*.91);
+        diffuseColor.rgb*=mix(1.,card.g,strength);
+        roughnessFactor+=.12*(1.-card.g)*strength;
+      }
       if(closeView>.001) {
         float oil=grain(millP*9.);
         float dust=grain(millP*vec3(184.,113.,206.));
@@ -59,7 +75,9 @@ export function finish(m:T.MeshStandardMaterial) {
       vec3 tangentY=cross(normal,dFdx(vViewPosition));
       float area=dot(dFdx(vViewPosition),tangentX);
       vec3 slope=dFdx(border)*tangentX+dFdy(border)*tangentY;
-      normal=normalize(normal-sign(area)*roll*.26*slope/max(length(slope),1.e-10));
+      vec3 bump=dFdx(stampHeight)*tangentX+dFdy(stampHeight)*tangentY;
+      normal=normalize(normal-sign(area)*(roll*.26*slope/max(length(slope),1.e-10)
+        -bump/max(abs(area),1.e-8)));
     `);
   };
 }
@@ -76,6 +94,7 @@ const finishes:Record<string,[number,number]>={
 export function cast(source:T.Group,team:number,far:boolean) {
   const p:number[]=[], n:number[]=[], c:number[]=[], uv:number[]=[], idx:number[]=[];
   const edges:number[]=[];
+  const plates:[number,number][]=[];
   const v=new T.Vector3(), normal=new T.Matrix3(), color=new T.Color();
   source.updateMatrixWorld(true);
   source.traverse(o=>{
@@ -83,7 +102,11 @@ export function cast(source:T.Group,team:number,far:boolean) {
     const {position,normal:norm}=o.geometry.attributes;
     const base=p.length/3;
     const [rough,metal]=finishes[o.name]??finishes.steel;
-    color.set(o.name==='team'&&team?0xb04229:surfaces[o.name]??surfaces.steel);
+    const tag=o.name;
+    const tint=tag==='team'?(team?0xc34128:0x167cc6)
+      :tag==='armor'?(team?0xa7927e:0x879ba3)
+      :tag==='light'?(team?0xff9b51:0x75deff):surfaces[tag]??surfaces.steel;
+    color.set(tint);
     normal.getNormalMatrix(o.matrixWorld);
     for(let i=0;i<position.count;i++){
       v.fromBufferAttribute(position,i).applyMatrix4(o.matrixWorld);
@@ -95,7 +118,10 @@ export function cast(source:T.Group,team:number,far:boolean) {
       uv.push(rough,metal);
     }
     const index=o.geometry.index;
-    if(!far&&!index) plateEdges(p,base,edges);
+    if(!far&&!index) {
+      plateEdges(p,base,edges);
+      if(tag==='armor'||tag==='team'||tag==='steel')plates.push([base,p.length]);
+    }
     else for(let i=0;i<position.count*3;i++)edges.push(1);
     for(let i=0;i<(index?.count??position.count);i++)idx.push(base+(index?index.getX(i):i));
   });
@@ -103,6 +129,9 @@ export function cast(source:T.Group,team:number,far:boolean) {
   if(!far)bakeOcclusion(p,n,idx,c);
   const geo=new T.BufferGeometry();
   geo.setIndex(idx);
+  const stamps=new Uint16Array(2*p.length/3);
+  for(const [base,end] of plates)stampFaces(p,base,end,stamps,base);
+  geo.setAttribute('stamping',new T.BufferAttribute(stamps,2,true));
   for(const [key,data] of Object.entries({position:p,normal:n,alloy:c,bevel:edges,uv}))
     geo.setAttribute(key,new T.Float32BufferAttribute(data,key==='uv'?2:3));
   const m=new T.Mesh(geo,paint);
