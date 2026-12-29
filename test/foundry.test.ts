@@ -174,3 +174,22 @@ test('artillery walker slews above stationary hips and recoils on the elevated b
     }
   }
 });
+
+test('Mantis cutter axles are transverse and the Monolith discharges above its cooling towers',()=>{
+  for(const far of [false,true]){
+    const mantis=build('mantis',designs.mantis,far);
+    mantis.root.updateMatrixWorld(true);
+    for(const t of mantis.turrets){
+      const axis=new T.Vector3(1,0,0).transformDirection(t.spin!.matrixWorld);
+      assert.ok(Math.abs(axis.z)>.99);
+    }
+    const fortress=build('monolith',designs.monolith,far);
+    const emitter=fortress.turrets[0];
+    const tip=()=>emitter.muzzles[0].getWorldPosition(new T.Vector3());
+    const start=tip();
+    fortress.root.updateMatrixWorld(true);
+    assert.ok(start.y>new T.Box3().setFromObject(fortress.root.getObjectByName('hull')!).max.y);
+    emitter.pitch.rotation.z=.3;
+    assert.ok(tip().distanceTo(start)<1e-6);
+  }
+});

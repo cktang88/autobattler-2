@@ -243,6 +243,8 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
       bake(index+(dst===pitch?'receiver':dst===recoil?'slide':'rotary'),src,dst,length,breadth,breadth);
     }
     section(gun,pitch);
+    // Turn the complete Mantis drive, including the axle, onto its edge.
+    if(ch.id==='mantis'&&tool&&t.spin)recoil.rotation.x=Math.PI/2;
     t.tris=tris-start;
   }
   root.name='foundry';
