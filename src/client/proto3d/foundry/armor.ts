@@ -383,7 +383,7 @@ export function armor(h: Tooling, id: string, far: boolean, floor=-.321, weapons
         shell('armor',[leaf(a),leaf(b)],s)
         const rib=(z:number):Point[]=>{
           const x=edge(z)
-          return [[x-.02,.045,z],[x+.031,.047,z],[x+.048,.112,z],[x-.022,.125,z]].reverse() as Point[]
+          return [[x-.02,.045,z],[x+.031,.047,z],[x+.048,.112,z],[x-.022,.125,z]]
         }
         shell('armor',[rib(a),rib(b)],s)
         if(!far){

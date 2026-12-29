@@ -35,6 +35,29 @@ export function warden({loft,disc,block,shell,grille}:Tooling,far:boolean){
     }
   }
   for(const s of [-1,1]){
+    // Spaced wedge skirts flare above the idler, then draw inward at
+    // the final drive. A visible rail bridges the gap on each side.
+    loft('steel',[[-.284,.05,.137,.016,.492],[-.161,.041,.166,.033,.514],
+      [.07,.061,.143,.058,.528],[.241,.024,.116,.044,.502],[.369,.002,.067,.024,.404]],s)
+    loft('armor',[[-.222,.079,.111,.015,.522],[-.113,.041,.172,.028,.539],
+      [.021,.018,.182,.044,.554],[.105,-.004,.169,.046,.558]],s)
+    loft('armor',[[.113,-.009,.165,.046,.557],[.205,-.029,.153,.049,.544],
+      [.309,-.022,.107,.038,.482],[.42,-.018,.039,.019,.387]],s)
+    loft('steel',[[.072,.067,.161,.016,.526],[.204,.041,.147,.031,.459],[.317,.007,.081,.021,.416]],s)
+    if(!far){
+      for(const x of [.044,.147]){
+        disc('steel',x,.153,.551,.021,.03,16,s)
+        disc('recess',x,.182,.551,.016,.004,12,s)
+        disc('trim',x,.186,.551,.009,.005,6,s)
+      }
+      loft('team',[[.218,.148,.154,.038,.538],[.254,.132,.139,.032,.517]],s)
+      disc('steel',-.162,.105,.564,.012,.164,10,s,true)
+      disc('trim',-.163,.105,.564,.007,.012,8,s,true)
+      for(let j=0;j<4;j++){
+        const x=-.108+j*.027
+        block('steel',x,.168+j*.003,.543,.012,.009,.038,s,.23)
+      }
+    }
     // Wrapped track shoulder, descending to the leading link.
     loft('recess',[[-.489,.008,.122,.079,.382],[-.341,.007,.155,.108,.382],[.173,.018,.164,.117,.38],[.311,.014,.095,.108,.374]],s)
     loft('armor',[[-.487,.021,.132,.069,.355],[-.354,.023,.176,.113,.374],[-.257,.014,.191,.129,.361]],s)
@@ -71,13 +94,30 @@ export function warden({loft,disc,block,shell,grille}:Tooling,far:boolean){
       [-.42,.128,.217,.071,.358],[-.304,.13,.203,.081,.376]],s)
     loft('armor',[[-.39,.06,.125,.074,.434],[-.24,.072,.176,.082,.469],
       [-.166,.048,.136,.036,.477]],s)
-    disc('steel',-.616,.129,.277,.038,.134,far?8:16,s,true)
-    disc('recess',-.618,.129,.277,.027,.008,far?8:16,s,true)
     if(!far){
-      for(const x of [-.61,-.56])disc('steel',x,.129,.277,.042,.012,14,s,true)
       for(const x of [-.507,-.479,-.451])block('steel',x,.201+(x+.501)*.18,.339,.014,.009,.087,s,.22)
       disc('steel',-.316,.173,.462,.028,.012,14,s)
       disc('trim',-.316,.185,.462,.012,.007,6,s)
+    }
+    // Exhaust diverters draw inward past the final drives. A recessed
+    // rounded mouth under each hood leaves a break in the rear profile.
+    loft('steel',[[-.657,.096,.148,.024,.244],[-.55,.046,.183,.076,.288],
+      [-.42,.069,.206,.074,.345]],s)
+    loft('armor',[[-.671,.104,.151,.031,.239],[-.615,.107,.191,.062,.269],
+      [-.523,.117,.218,.087,.313],[-.441,.134,.223,.057,.354]],s)
+    for(const z of [.222,.264]){
+      disc('steel',-.683,.115,z,.028,.091,far?7:16,s,true)
+      disc('recess',-.685,.115,z,.023,.007,far?7:16,s,true)
+      if(!far){
+        disc('trim',-.675,.115,z,.03,.006,16,s,true)
+        for(const i of [-1,0,1])block('steel',-.685,.113+i*.012,z,.004,.005,.038,s)
+      }
+    }
+    if(!far){
+      for(let j=0;j<4;j++){
+        const x=-.582+j*.024
+        block('steel',x,.197+j*.006,.29+j*.013,.011,.014,.083,s,.2)
+      }
     }
     // Separate trailing radiators. Coolant elbows enter below the narrow
     // transverse frame, leaving the core removable from directly above.
