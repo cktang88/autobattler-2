@@ -33,14 +33,14 @@ const frames:Record<string,[string,number,number]>={
   juggernaut:['heavy',1.11,0.538], bomberhull:['bomber',1,.55], strikejet:['aircraft',.81,.5],
   stratobomber:['bomber',.76,.6], strategic:['bomber',.86,.54], superfortress:['bomber',.93,.57],
   heavyheli:['bomber',1.02,.66], goliath:['heavy',1,.438], leviathan:['fortress',1.02,0.556],
-  carrier:['carrier',.9,.254], broodmother:['carrier',.97,.327], dreadnought:['fortress',.82,.467],
+  carrier:['carrier',.9,.254], broodmother:['carrier',.97,.327], dreadnought:['fortress',.82,.337],
   titan:['walker',1.18,.494], citadel:['fortress',1.12,0.32], arachne:['hover',.9,.434],
-  lance:['siege',.76,.54], monolith:['fortress',1.16,.411]
+  lance:['siege',.76,.403], monolith:['fortress',1.16,.411]
 };
 
 // Length of the primary installation, relative to its family envelope.
 const gunLengths:Record<string, number>={
-  scout:.81, carriage:.82, saucer:.77, carrier:.42, broodmother:.49, dreadnought:.585, lance:.845, monolith:.62,
+  scout:.81, carriage:.82, saucer:.77, carrier:.42, broodmother:.49, dreadnought:.346, lance:.583, monolith:.62,
   warden:.98, longarm:1.04, bastion:.757, colossus:.63, riot:.795, juggernaut:1.07, goliath:.781, leviathan:.58, citadel:.395,
   striker:.579, raider:.68, warlord:.875, arachnid:.75, crab:.82};
 
@@ -158,7 +158,7 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
     const breadth=scale*(tool?.68:shoulders&&ch.id==='warlord'?.56:shoulders?.69:paired?.551:rack?.824:giant?.831:.725);
     const splitBattery=!main&&paired&&ch.id==='citadel';
     const spacing=shoulders?scale*(ch.id==='warlord'?.41:ch.id==='strider'?.494:.408):splitBattery?scale*.448:breadth*(rack?.292:.267);
-    const axis=ch.id==='centipede'&&mod.id==='mortar'?.401:profile==='torso'?.259:profile==='recon'?.254:rack?.314:artillery?.335:giant?.312:.276;
+    const axis=ch.id==='carriage'?.48:ch.id==='centipede'&&mod.id==='mortar'?.401:profile==='torso'?.259:profile==='recon'?.254:rack?.314:artillery?.335:giant?.312:.276;
     const mouth=paired?spacing/scale:0;
     const gap=mouth+(breadth/scale)*(rack?.249:.201);
     const primaryLength=ch.id==='titan'&&mod.id==='annihilator'?.887:ch.id==='crab'?.393:ch.id==='strider'&&rack?.327:ch.id==='siegeplat'&&long?.51:
@@ -227,8 +227,8 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
         turrets[t.host].yaw.add(yaw);
       }else{
         if(main){
-          const bed=ch.id==='broodmother'?[0,.37]:ch.id==='crab'?[.5,.14]:turretBeds[ch.id];
-          const deckX=ch.id==='carrier'?-.29:ch.id==='carriage'?.18:undefined;
+          const bed=ch.id==='carriage'?[.18,.156]:ch.id==='broodmother'?[0,.37]:ch.id==='crab'?[.5,.14]:turretBeds[ch.id];
+          const deckX=ch.id==='carrier'?-.29:undefined;
           yaw.position.y=(bed?.[1]??(tool&&ch.id==='mantis'?-.119:.257))*H-(profile==='torso'?.103:tool?.058:.09)*scale;
           yaw.position.x=(bed?.[0]??deckX??(artillery?-.062:long?-.035:rack?-.061:0))*L;
         }

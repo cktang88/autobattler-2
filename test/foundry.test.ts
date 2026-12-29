@@ -233,3 +233,21 @@ test('Landtrain keeps sparse firing cars independent of empty cars at both dista
     assert.ok(initial.distanceTo(point())>.1);
   }
 });
+
+test('Peregrine and Gun Carriage keep the muzzle on the traversing slide at both distances',()=>{
+  for (const id of ['saucer','carriage']) for (const far of [false,true]) {
+    const u=build(id,designs[id],far);
+    const [gun]=u.turrets;
+    const [tip]=gun.muzzles;
+    const pos=()=>tip.getWorldPosition(new T.Vector3());
+    const start=pos();
+    gun.yaw.rotation.y=Math.PI/2;
+    gun.pitch.rotation.z=.18;
+    const aimed=pos();
+    assert.ok(aimed.y>start.y && aimed.z<start.z,id);
+    gun.recoil.position.x=-.04;
+    const displacement=pos().sub(aimed);
+    assert.ok(Math.abs(displacement.length()-.04)<1e-5,id);
+    assert.ok(displacement.y<0 && displacement.z>0,id);
+  }
+});
