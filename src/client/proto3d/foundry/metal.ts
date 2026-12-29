@@ -180,6 +180,9 @@ export function cast(source:T.Group,team:number,far:boolean,key='') {
   // Narrow IFF strips disappear on a 12-pixel vehicle. Carry their
   // colour onto the upper surfaces of the tactical mesh, keeping the
   // mechanical frame, optics and vertical armour in their native finish.
+  // Keep the gun and its moving sled legible against a team-painted deck.
+  // Instanced battlefield batches retain these colours without a new draw.
+  const overlay=/bearing|receiver|slide|rotary|action|payload/.test(key) ? .08 : .62;
   const deck=new T.Color(team?0xec793c:0x3ab7f6);
   const plates:[number,number][]=[];
   const v=new T.Vector3(), normal=new T.Matrix3(), color=new T.Color();
@@ -216,7 +219,7 @@ export function cast(source:T.Group,team:number,far:boolean,key='') {
       n.push(v.x,v.y,v.z);
       const shade=.904+.096*v.y;
       if(far&&tag==='armor'&&v.y>.1){
-        const k=Math.min(.87,(v.y-.1)*1.1);
+        const k=Math.min(1,(v.y-.1)*1.24)*overlay;
         c.push((color.r+(deck.r-color.r)*k)*shade,
           (color.g+(deck.g-color.g)*k)*shade,(color.b+(deck.b-color.b)*k)*shade);
       }else c.push(color.r*shade,color.g*shade,color.b*shade);
