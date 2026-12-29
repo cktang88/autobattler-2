@@ -108,3 +108,36 @@ test('recoil loads the firing side and transfers more weight down when the barre
   assert.ok(lighter.geometry.attributes.springPose.getX(0) < heavyPitch, 'lighter hull rocks further for the same gun');
   layer.dispose();
 });
+
+test('simultaneous shots leave the correct independent bore on a moving rig',()=>{
+  setFoundryEnabled(true);
+  const layer=new UnitLayer();
+  for (const [chassis,mobility,mounts] of [
+    ['bastion','treads',['railgun','railgun']],
+    ['gunship','rotor',['cannon','cannon']],
+    ['leviathan','megatracks',['siege240','', 'cannon','cannon']],
+  ] as const) {
+    const r=layer.acquire({id:chassis,name:chassis,chassis,mobility,mounts:[...mounts]},0);
+    r.root.position.set(13,1,17);
+    r.root.rotation.y=-1.7;
+    r.update(0);
+    const targets=mounts.map((_,i)=>new THREE.Vector3(i%2?7:22,i%2?3:.2,i>1?25:10));
+    // Request child shots first, before the parent's turn changes its frame.
+    for(let i=mounts.length-1;i>=0;i--){
+      if(!mounts[i])continue;
+      r.kick(i);
+      r.lay(i,targets[i]);
+    }
+    r.rock(.4,.55,0);
+    r.update(.036);
+    for(let i=0;i<mounts.length;i++){
+      if(!mounts[i])continue;
+      const tip=r.muzzleWorld(i,new THREE.Vector3())!;
+      const bore=r.muzzleDir(i,new THREE.Vector3())!;
+      const angle=bore.angleTo(targets[i].clone().sub(tip));
+      assert.ok(angle<.001,chassis+' barrel '+i+' off by '+angle+' rad');
+    }
+    layer.release(r);
+  }
+  layer.dispose();
+});

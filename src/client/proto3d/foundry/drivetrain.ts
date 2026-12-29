@@ -828,8 +828,8 @@ export function runningGear(drive: string, seed: number, far: boolean, variant =
             part(suspension,cube,'rubber',mid+x+v*.009,y-u*.009,z+side*width*.45,
               pitch*.67,.009,width*.61).rotation.z=angle
           const cx=mid+x+u*pitch*.31, cy=y+v*pitch*.31
-          part(suspension,boss,'armor',cx,cy,z+s*width*.94,.009,.014,.009).rotation.x=Math.PI/2
-          part(suspension,boss,'trim',cx,cy,z+s*(width*.94+.008),.0048,.004,.0048).rotation.x=Math.PI/2
+          part(suspension,boss,'armor',cx,cy,z+s*(width*.953-.006),.009,.011,.009).rotation.x=Math.PI/2
+          part(suspension,boss,'trim',cx,cy,z+s*width*.953,.0048,.004,.0048).rotation.x=Math.PI/2
         }else part(suspension,cube,'trim',mid+x,y,z+s*width*.953,.011,.011,.005).rotation.z=angle
         motion=undefined
       }
