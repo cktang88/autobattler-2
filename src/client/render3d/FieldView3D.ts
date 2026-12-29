@@ -2418,22 +2418,21 @@ export class FieldView3D implements BattleView {
           fx.railShot(sx, ay, sz, end.x, by, end.y, 0.3 + (def?.beamWidth ?? 0.1) * 2.2, def?.mount === 'XL'); // width follows the slug's hit width: rail rifle ~0.4, railgun ~0.55, mass driver ~1.3
           break;
         }
-        if (st.fam === 'laser') {
-          // pulse laser: one heavy, precise pulse (75 per shot every 1.6 s) -- a thick white-hot bolt that shoots out of
-          // the lens, flashes at both ends and leaves a glowing burn and spatter on the hull
-          fx.beam(sx, ay, sz, end.x, by, end.y, col, w, life, 0, 0.05, 3.2);
-          fx.glow(sx, ay, sz, 0.55 + s * 0.6, 0.16, RAMPS.flash);
-          fx.glow(end.x, by, end.y, 0.7 + s * 0.8, 0.22, RAMPS.flash);
-          fx.burnHit(end.x, by, end.y, s * 1.6, 2.4);
-          fx.warheadHit(end.x, by, end.y, end.x - sx, end.y - sz, 0.25, 'plasma');
-          break;
-        }
         // Events arrive before poseUnit. Resolve again after posing and
         // during recoil. A pooled rig must never drag a beam to a new unit.
         const unit = e.unit, mount = e.mount;
         const tube = unit !== undefined && mount !== undefined ? this.lastBarrel.get(unit * 16 + mount) ?? 0 : 0;
         const emitter = m && unit !== undefined && mount !== undefined
           ? () => this.posedRig(unit)?.muzzleWorld(mount, m, tube) ?? null : undefined;
+        if (st.fam === 'laser') {
+          // Keep the lens visible between simultaneous shoulder pulses.
+          // The bright flash belongs at impact, the source follows the rig.
+          fx.beam(sx, ay, sz, end.x, by, end.y, col, w * .78, life, 0, .05, 2.7, emitter);
+          fx.glow(end.x, by, end.y, 0.7 + s * 0.8, 0.22, RAMPS.flash);
+          fx.burnHit(end.x, by, end.y, s * 1.6, 2.4);
+          fx.warheadHit(end.x, by, end.y, end.x - sx, end.y - sz, 0.25, 'plasma');
+          break;
+        }
         fx.beam(sx, ay, sz, end.x, by, end.y, col, w, life, bs.wob, 0, 1.8, emitter);
         switch (st.fam) {
           case 'focus': fx.burnHit(end.x, by, end.y, s, 0.6 + 1.9 * rk); break;
