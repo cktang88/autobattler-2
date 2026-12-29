@@ -744,7 +744,7 @@ export const garageScreen: ScreenFn<{ name: 'garage' }> = (app) => {
   function weaponRule(c: ChassisDef): string {
     const cap = stationCap(c);
     if (cap === 1) return 'One weapon';
-    if (requiresMatchingWeapons(c)) return 'One weapon or two identical weapons';
+    if (requiresMatchingWeapons(c)) return 'Single or matched pair';
     if (allowsWeaponPairs(c)) return 'Up to three weapons of any type. Four require two matched pairs or four identical weapons.';
     return `Up to ${cap} weapons of any type`;
   }
@@ -1777,7 +1777,7 @@ export const garageScreen: ScreenFn<{ name: 'garage' }> = (app) => {
           onclick: () => { picker = null; equip(dest, mod.id); },
         }, icon('plus'), `Pair ${mod.name}`));
       }
-      if (requiresMatchingWeapons(c) && selected !== slots[0]) return note(`Only a second ${mountedWeapon(slots[0])!.name} can pair with this weapon. Replace #${slots[0] + 1} to change type.`);
+      if (stationCap(c) > 1 && requiresMatchingWeapons(c) && selected !== slots[0]) return note(`Only a second ${mountedWeapon(slots[0])!.name} can pair with this weapon. Replace #${slots[0] + 1} to change type.`);
     }
     return note(rule);
   }
@@ -1819,9 +1819,9 @@ export const garageScreen: ScreenFn<{ name: 'garage' }> = (app) => {
         ondblclick: pickSlot !== null ? undefined : () => quickEquip(m.id),
         onkeydown: pickSlot !== null ? undefined : (e) => { if (e.key === 'Enter' && (e.shiftKey || pinned[which]?.id === m.id)) { e.preventDefault(); quickEquip(m.id); } },
       });
-      // penetration + damage type at a glance on weapon tiles
-      if (m.kind === 'weapon') t.querySelector('.g-ptile-sub')?.append(' ', apBadge(m), ' ', damageKindBadges(m));
-      if (replaces) t.append(h('span.g-ptile-cap', null, `Replaces #${dest! + 1}`));
+      // Desktop shows penetration and damage type in the inspector. Touch needs both on the tile.
+      if (m.kind === 'weapon' && pickSlot !== null) t.querySelector('.g-ptile-sub')?.append(' ', apBadge(m), ' ', damageKindBadges(m));
+      if (replaces && (selected === null || pickSlot !== null)) t.append(h('span.g-ptile-cap', null, `Replaces #${dest! + 1}`));
       if (pickSlot === null) armDrag(t, () => ({ mod: m.id, from: null }));
       return t;
     };
@@ -1860,16 +1860,15 @@ export const garageScreen: ScreenFn<{ name: 'garage' }> = (app) => {
     });
     const slotCls = activeSlot !== null ? c.mounts[activeSlot] : null;
     return [
-      h('div.g-baytools', null, search.el, which === 'weapons' ? kit.toggle({
+      which === 'systems' || available.length > 6 || q || air ? h('div.g-baytools', null, search.el, which === 'weapons' ? kit.toggle({
         label: 'Hits air', on: airOnly, fk: `${pk}aironly`, className: 'g-aironly', title: 'Show only weapons that can shoot at aircraft, from every group',
         onChange: (v) => { airOnly = v; sfx('click'); update(); listTop(); },
-      }) : null),
-      which === 'weapons' ? h('p.g-secnote', null, `${guns.length} of ${available.length} compatible · ${selected !== null ? bayName(c, selected) : c.name}`) : q ? h('p.g-secnote', null, 'Searching all systems') : kit.segmented({
+      }) : null) : null,
+      which === 'weapons' ? weaponOptions(pickSlot, pk) : q ? h('p.g-secnote', null, 'Searching all systems') : kit.segmented({
         value: gid, label: `${which} group`, fk: `${pk}grp-${which}`, className: 'g-subtabs full',
         options: groups.map((g) => ({ value: g.id, label: h('span', null, g.label, mountedIn(g) ? h('i.g-gdot', { title: 'Something from this group is mounted' }) : null), title: g.tip })),
         onChange: (v) => { groupSel[which] = v; sfx('click'); update(); listTop(); },
       }),
-      which === 'weapons' ? weaponOptions(pickSlot, pk) : null,
       activeSlot !== null && pickSlot === null ? h('div.g-slotnote', null,
         h('span', null, bayName(c, activeSlot), ' ', h('b', null, String(activeSlot + 1)), ' ', h('span.g-chip', { class: `c${slotCls}` }, ML[slotCls!]), ' · double-click a part to mount it'),
         h('button.g-rclear', { type: 'button', onclick: () => { activeSlot = null; sfx('click'); update(); } }, icon('x'), 'Done')) : null,

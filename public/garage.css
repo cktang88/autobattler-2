@@ -1126,3 +1126,9 @@
 @container (max-width: 850px) {
   .garage .g-stage .g-stage-hint { display: none; }
 }
+/* Two rows of compatible guns fit above the inspector at desktop height. */
+.garage .g-baybody.t-weapons .g-ptile { min-height: 104px; gap: 2px !important; }
+.garage .g-baybody.t-weapons .g-ptile-name { font-size: .89rem; }
+.garage .g-baybody.t-weapons .g-ptile-sub { font-size: .8rem; }
+.garage .g-baybody.t-weapons .g-ptile-well { width: 42px; height: 42px; }
+.garage .g-baybody.t-weapons .g-ptile-well > :first-child { max-width: 100%; max-height: 100%; }
