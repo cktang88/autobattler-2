@@ -22,6 +22,27 @@ export function expedition(h:Tooling,id:string,far:boolean) {
     course('recess',.013,.017,.83)
     course('steel',.017,.036,.23)
     course('armor',.035,.044,.18)
+    // Replace the exposed outer drum with removable arc segments.
+    // Leave a gap between neighbours, and keep all returns outside
+    // the .805 blade-tip circle even on the stretched carrier decks.
+    for(let j=0;j<6;j++){
+      const start=j*Math.PI/3
+      const guard=(tag:Surface,margin:number,skin:number,low:number,high:number)=>{
+        const steps=far?2:6
+        shell(tag,Array.from({length:steps+1},(_,i)=>{
+          const theta=start+margin+(Math.PI/3-2*margin)*i/steps
+          return [[.969,low],[.969,high],[skin-.023,high],[skin,high-.007],[skin,low+.008],[skin-.025,low]]
+            .map(([k,h]):Point=>[x+r*k*Math.sin(theta),y+h,z+rz*k*Math.cos(theta)])
+        }),s)
+      }
+      guard('armor',.021,1.085,-.061,.028)
+      if(far)continue
+      guard('steel',.15,1.104,-.045,-.016)
+      for(const a of [start+.103,start+.945]){
+        block('trim',x+r*1.023*Math.sin(a),y+.027,z+rz*1.023*Math.cos(a),.006,.004,.006,s)
+      }
+    }
+
   }
   function optic(x:number,y:number,z:number,s:number){
     block('steel',x,y,z,.057,.039,.086,s,.28)
@@ -196,6 +217,31 @@ function capital(h:Tooling,id:string,far:boolean,
         strip('recess',.132,.138,0,.69)
         strip('trim',.137,.14,0,.014)
         for(const {x,z,y,r} of carrierDucts)fan(x,z,y,r,s)
+        // Sloped blast screens enclose the outboard service passage.
+        // Follow the actual deck taper, preserving the centre strip.
+        for(let j=1;j<stations.length;j++){
+          const x=stations[j-1],l=stations[j]-x
+          const edge=(k:number)=>deck(x+k*l)+.85*(widths[j-1]+k*(widths[j]-widths[j-1]))
+          loft('steel',[[x,-.043,.077,.012,edge(0)],[x+l,-.034,.072,.012,edge(1)]],s)
+          const count=Math.ceil(l/.17)
+          for(let m=0;m<count;m++){
+            const panel=(q:number,lo:number,hi:number,w:number):[number,number,number,number,number]=>{
+              const k=(m+q)/count
+              return [x+k*l,lo,hi,w,edge(k)+.009]
+            }
+            loft('armor',[panel(.02,-.011,.062,.012),panel(.14,-.039,.078,.023),
+              panel(.83,-.037,.076,.023),panel(.976,.008,.051,.013)],s,.14)
+            if(!far){
+              loft('recess',[panel(.23,.011,.04,.024),panel(.68,.01,.039,.024)],s,0)
+              loft('steel',[panel(.31,.021,.034,.026),panel(.6,.021,.034,.026)],s,0)
+            }
+          }
+        }
+        loft('steel',[[.425,-.059,.048,.067,deck(.425)],[.528,-.074,.051,.069,deck(.528)],[.567,-.023,.058,.046,deck(.567)]],s,.16)
+        if(!far){
+          block('recess',.568,.004,deck(.567),.008,.034,.072,s)
+          for(const d of [-1,1])block('light',.573,.018,deck(.567)+d*.028,.004,.009,.012,s)
+        }
         for(let j=0;j<10;j++){
           const x=-.138+j*.069,z=deck(x),w=.18-(x+.138)*.112
           loft('steel',[[x,-.052,.112,.017,z-w],[x+.024,-.042,.104,.019,z-w+.006]],s)
@@ -274,6 +320,14 @@ function capital(h:Tooling,id:string,far:boolean,
         loft('armor',[[-.329,.015,.135,.026,.148],[-.121,.008,.209,.039,.186],[.104,.022,.213,.039,.181],[.302,.039,.16,.023,.115],[.49,.072,.118,.009,.042],[.564,.08,.099,.003,.006]],s)
         loft('trim',[[.128,.193,.214,.007,.109],[.302,.155,.172,.005,.073],[.51,.106,.122,.003,.021]],s)
         loft('team',[[.215,.054,.187,.033,.145],[.236,.057,.182,.033,.138]],s)
+        // Waterline belt and separate angled keel plates taper under
+        // the ram. Leave the illuminated bridge recess above the belt.
+        loft('steel',[[-.16,-.066,.02,.018,.199],[.084,-.089,.028,.022,.207],
+          [.281,-.058,.034,.016,.142],[.448,-.026,.045,.009,.068]],s,.12)
+        loft('armor',[[-.148,-.021,.012,.015,.216],[-.105,-.072,.029,.023,.219],
+          [.066,-.089,.031,.022,.219],[.097,-.048,.019,.016,.219]],s,.14)
+        loft('armor',[[.104,-.068,.025,.023,.216],[.262,-.076,.048,.021,.159],
+          [.419,-.012,.066,.011,.084],[.492,.047,.067,.008,.042]],s,.13)
         // Swept spars bridge daylight between the outboard fans and fuselage.
         loft('steel',[[-.336,.002,.104,.032,.334],[-.25,-.007,.128,.123,.274],[-.162,.003,.12,.107,.257],[-.106,.027,.118,.035,.195]],s)
         loft('armor',[[-.318,.078,.134,.026,.357],[-.237,.096,.166,.106,.269],[-.186,.103,.17,.106,.249],[-.129,.083,.163,.026,.183]],s)
@@ -304,6 +358,19 @@ function capital(h:Tooling,id:string,far:boolean,
         if(far)continue
         for(const [x,r] of [[-.314,.111],[-.282,.114],[-.18,.115],[-.083,.106],[-.39,.096]])
           shell('steel',[ring(x,r),ring(x-.007,r)],s)
+        // Armored clamshell covering only the outboard compressor
+        // quadrant. The inboard spar and exhaust stay exposed.
+        for(const [x1,x2] of [[-.304,-.24],[-.235,-.158]]){
+          const tile=(x:number,k:number):Point[]=>{
+            const point=(a:number,r:number):Point=>[x,.052+r*Math.sin(a)/.82,.389+r*Math.cos(a)]
+            return [point(-k,.108),point(-k,.119),point(-k*.45,.126),
+              point(k*.49,.126),point(k,.119),point(k,.108),
+              point(k*.49,.106),point(-k*.45,.106)]
+          }
+          shell('armor',[tile(x2,.45),tile(x2-.012,.71),tile(x1+.012,.71),tile(x1,.45)],s)
+          block('steel',(x1+x2)*.5,.035,.514,.033,.034,.009,s,.12)
+          block('trim',(x1+x2)*.5,.049,.521,.021,.005,.004,s)
+        }
         for(let i=0;i<16;i++){
           const vane=(a:number,r:number,x:number):Point=>[x,.052+r*Math.sin(a+i*Math.PI/8)/.82,.389+r*Math.cos(a+i*Math.PI/8)]
           shell('steel',[[vane(0,.024,-.013),vane(.21,.024,-.004),vane(.22,.024,-.002),vane(0,.024,-.009)],
