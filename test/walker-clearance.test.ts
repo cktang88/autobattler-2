@@ -8,7 +8,9 @@ import { layGun } from '../src/client/render3d/fireControl.ts';
 for (const [chassis, mobility, primary, auxiliary] of [
   ['arachne', 'spider', 'annihilator', 'avenger'],
   ['monolith', 'titanlegs', 'avenger', 'cannon'],
-]) test(chassis + ' main and auxiliary guns clear their chassis and one another on approach', () => {
+  ['lance', 'titanlegs', 'massdriver', 'cannon'],
+  ['lance', 'megatracks', 'massdriver', 'cannon'],
+]) test(chassis + ' ' + mobility + ' main and auxiliary guns clear their chassis and one another on approach', () => {
   const mounts = CHASSIS.find(c => c.id === chassis)!.mounts.map((_, i) => [primary, auxiliary][i] ?? null);
   for (const far of [false, true]) {
     const rig = buildFoundryUnit({ id: chassis, name: chassis, chassis, mobility, mounts }, 0, far, () => new T.Mesh());

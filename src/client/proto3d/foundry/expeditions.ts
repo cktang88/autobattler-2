@@ -6,6 +6,7 @@ import type {Point,Surface} from './hulls.ts'
 // this datum so a nose-down shot clears the forward deck at both LODs.
 export const bowRing = [.36,.345] as const
 export const monolithRing = [.45,.401] as const
+export const lanceRing = [.343,.453] as const
 
 // Flight decks, field carriages and siege machinery. Local +X is the bow.
 export function expedition(h:Tooling,id:string,far:boolean,forwardCoil=false) {
@@ -1037,33 +1038,46 @@ function capital(h:Tooling,id:string,far:boolean,
       block('steel',-.471,.139,0,.127,.189,.603,1,.24)
       grille(-.475,.33,0,.084,.354,1)
       for(const s of [-1,1]){
-        // Forks have a separate inner running surface and removable top plates.
-        loft('steel',[[-.508,.011,.188,.096,.379],[-.39,.012,.233,.158,.371],[-.15,-.024,.132,.116,.288],[.419,-.031,.12,.094,.27],[.594,.004,.094,.072,.251],[.695,.019,.062,.047,.246]],s)
-        loft('armor',[[-.295,.092,.192,.102,.316],[-.094,.081,.187,.102,.278],[.399,.067,.16,.089,.27],[.568,.042,.139,.074,.257],[.703,.024,.083,.042,.246]],s)
-        loft('team',[[.21,.129,.176,.08,.273],[.246,.122,.174,.079,.272]],s)
-        block('steel',.292,.077,.18,.441,.045,.028,s,.2)
-        block('trim',.281,.12,.177,.393,.008,.015,s)
-        optic(.671,.059,.25,s)
-        grille(.354,.164,.269,.095,.083,s)
-        // The fork narrows between a two-piece outboard reaction
-        // shoe and a swept end cap. Paired dampers run in the open gap.
-        loft('steel',[[-.146,.026,.159,.032,.361],[-.068,.037,.18,.068,.39],[.118,.038,.127,.046,.379],[.256,.043,.107,.026,.343]],s)
-        loft('armor',[[-.127,.123,.181,.026,.367],[-.057,.098,.218,.049,.392],[.059,.079,.186,.052,.399],[.168,.055,.119,.013,.383]],s)
-        loft('armor',[[.312,.056,.129,.031,.349],[.394,.048,.157,.046,.364],[.485,.041,.145,.029,.341],[.609,.02,.099,.019,.305],[.671,.027,.06,.008,.281]],s)
-        loft('steel',[[.243,.037,.098,.015,.352],[.342,.015,.121,.046,.359],[.492,.012,.098,.036,.322]],s)
+        // Short armored sponsons end at the slew axis. The outer
+        // reaction shoes protect the exposed return lines without
+        // entering the cone swept by a depressed accelerator.
+        loft('steel',[[-.508,.011,.188,.096,.379],[-.39,.012,.233,.158,.371],[-.15,-.024,.132,.116,.288],[.232,-.031,.12,.094,.27],[.336,.004,.094,.072,.251],[.408,.019,.062,.047,.246]],s)
+        loft('armor',[[-.295,.092,.192,.102,.316],[-.094,.081,.187,.102,.278],[.205,.067,.16,.089,.27],[.325,.042,.139,.074,.257],[.416,.024,.083,.042,.246]],s)
+        loft('team',[[.086,.137,.196,.08,.273],[.119,.13,.194,.079,.272]],s)
+        optic(.388,.059,.25,s)
+        grille(.212,.164,.269,.062,.083,s)
+        loft('steel',[[-.146,.026,.159,.032,.361],[-.068,.037,.18,.068,.39],[.046,.038,.127,.046,.379],[.155,.043,.107,.026,.343]],s)
+        loft('armor',[[-.127,.123,.181,.026,.367],[-.057,.098,.218,.049,.392],[.024,.079,.186,.052,.399],[.103,.055,.119,.013,.383]],s)
+        loft('armor',[[.176,.056,.129,.031,.349],[.225,.048,.157,.046,.364],[.282,.041,.145,.029,.341],[.361,.02,.099,.019,.305],[.396,.027,.06,.008,.281]],s)
+        loft('steel',[[.15,.037,.098,.015,.352],[.206,.015,.121,.046,.359],[.294,.012,.098,.036,.322]],s)
         for(const y of [.059,.101]){
-          disc('steel',.044,y,.379,.019,.152,far?6:12,s,true)
-          disc('trim',.184,y,.379,.011,.178,far?6:12,s,true)
-          disc('steel',.302,y,.379,.018,.058,far?6:12,s,true)
-          if(!far)for(const x of [.176,.308])disc('brass',x,y,.379,.02,.008,10,s,true)
+          disc('steel',.024,y,.379,.019,.079,far?6:12,s,true)
+          disc('trim',.093,y,.379,.011,.119,far?6:12,s,true)
+          disc('steel',.171,y,.379,.018,.058,far?6:12,s,true)
+          if(!far)for(const x of [.094,.176])disc('brass',x,y,.379,.02,.008,10,s,true)
         }
+        // The inclined recoil bed is carried on two box beams tied into
+        // the existing hydraulic rams. A hollow fore arch leaves room
+        // below for the defensive turret to swing past the forward leg.
+        loft('steel',[[-.073,.116,.223,.049,.147],[.03,.108,.242,.064,.149],
+          [.181,.047,.326,.088,.161],[.274,.084,.401,.099,.103],[.375,.208,.357,.054,.059]],s)
+        loft('armor',[[.064,.141,.234,.035,.186],[.167,.103,.302,.067,.192],
+          [.266,.149,.388,.068,.153],[.337,.181,.361,.059,.122],[.383,.247,.32,.018,.079]],s)
+        loft('steel',[[-.02,.157,.243,.074,.09],[.101,.209,.302,.062,.088],
+          [.247,.296,.397,.057,.066],[.35,.312,.409,.069,.069]],s)
         if(!far){
-          grille(.004,.203,.391,.069,.044,s)
-          loft('recess',[[.353,.12,.151,.014,.362],[.419,.139,.157,.016,.355],[.509,.11,.142,.009,.332]],s)
-          for(const x of [.076,.284,.562]){
-            const z=x>.5?.258:.27
-            block('steel',x,.123,z,.023,x>.5?.023:.064,.126,s,.12)
+          grille(-.019,.206,.391,.055,.042,s)
+          loft('recess',[[.204,.12,.151,.014,.362],[.246,.139,.157,.016,.355],[.308,.11,.142,.009,.332]],s)
+          loft('recess',[[.126,.182,.216,.018,.236],[.157,.162,.257,.018,.248],
+            [.214,.216,.294,.016,.23],[.263,.264,.29,.015,.208]],s,0)
+          for(let i=0;i<6;i++){
+            const x=.15+i*.017
+            block('steel',x,.174+i*.016,.263-i*.005,.008,.063,.013,s)
           }
+          loft('trim',[[.009,.239,.248,.006,.125],[.141,.319,.328,.006,.11],
+            [.273,.393,.402,.006,.071]],s)
+          for(const x of [.039,.148,.319])
+            block('steel',x,.127,.27,.023,x>.25?.019:.064,.126,s,.12)
         }
         // Tall sloping buttress and boxed knee over each aft track.
         loft('armor',[[-.537,.122,.262,.079,.44],[-.484,.146,.399,.106,.39],[-.401,.159,.552,.111,.297],[-.344,.167,.559,.083,.259],[-.271,.164,.293,.039,.243]],s,.14)
@@ -1101,14 +1115,14 @@ function capital(h:Tooling,id:string,far:boolean,
         loft('recess',[[-.444,.267,.324,.007,.493],[-.39,.249,.436,.008,.411],[-.336,.234,.416,.009,.347]],s)
         loft('armor',[[-.439,.277,.321,.009,.493],[-.391,.262,.415,.009,.417],[-.344,.246,.4,.01,.36]],s)
         grille(-.123,.19,.293,.093,.09,s)
-        for(const x of [.02,.122,.46]){
-          const y=x>.4?.149:.18-x*.057
+        for(const x of [.01,.139,.287]){
+          const y=x>.25?.149:.18-x*.057
           block('steel',x,y,.271,.077,.009,.103,s,.23)
           block('armor',x,y+.009,.271,.069,.008,.095,s,.21)
           for(const dz of [-.031,.031])disc('trim',x+.02,y+.017,.271+dz,.005,.003,8,s)
         }
         for(let j=0;j<6;j++){
-          const x=.084+j*.063
+          const x=.049+j*.037
           block('steel',x,.042,.359,.014,.055,.013,s,.17)
           block('trim',x,.084,.366,.011,.009,.006,s)
         }
@@ -1117,7 +1131,22 @@ function capital(h:Tooling,id:string,far:boolean,
           block('armor',x,.166,.505,.047,.023,.065,s,.16)
         }
       }
-      bearing(-.035,.157)
+      // Keep the race circular in world space on the long 6×10 hull.
+      const [x,y]=lanceRing
+      function race(tag:Surface,b:number,t:number,r:number){
+        shell(tag,[b,t].map(d=>Array.from({length:n},(_,i):Point=>{
+          const a=2*Math.PI*i/n
+          return [x+.6*r*Math.sin(a),y+d,r*Math.cos(a)]
+        })))
+      }
+      race('steel',-.129,-.051,.097)
+      race('armor',-.089,-.032,.104)
+      race('recess',-.034,-.009,.092)
+      race('steel',-.012,0,.086)
+      if(!far)for(let i=0;i<16;i++){
+        const a=Math.PI*i/8
+        disc('trim',x+.059*Math.sin(a),y-.035,.098*Math.cos(a),.005,.009,6)
+      }
       break
     }
     case 'monolith':

@@ -13,7 +13,7 @@ const cheeks:Record<string,Pair> = {
   broodmother:[[.399,.216,.18],[.491,.141,.206],true],
   titan:      [[.319,.109,.141],[.467,.071,.257]],
   citadel:    [[.483,.088,.44],[.559,.192,.445]],
-  lance:      [[.445,.105,.258],[.61,.154,.243]],
+  lance:      [[.336,.094,.251],[.438,.159,.246]],
   arachne:    [[.357,.094,.123],[.458,.004,.143],true],
   monolith:   [[.47,.109,.23],[.606,.159,.213]],
 };
@@ -65,7 +65,7 @@ export function outboardStations(id:string, arms:ModuleDef[], drive:string) {
     } else if(id==='monolith'&&drive==='legs'){
       seat=[.563,-.058,.19];down=true;
     } else if(id==='lance'&&drive==='legs'){
-      seat=[.527,-.067,.225];down=true;
+      seat=[.384,-.067,.225];down=true;
     }
     // The third small station uses the center chin, between the two
     // cheeks. Citadel's paired corner guns normally occupy the first two.
