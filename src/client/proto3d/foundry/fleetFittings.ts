@@ -232,6 +232,76 @@ export function fleetFittings(h:Tooling,id:string,far:boolean){
           }
         }
         break
+      case 'leviathan':
+        // Split breakwater. The snub lower jaws leave the leading edge
+        // of the upper bow exposed between two separate impact shoes.
+        cover([184,141,223,473,24],[276,88,303,496,49],[388,29,212,478,58],[521,-7,147,436,49],[616,-24,39,401,21])
+        cover([-584,41,141,396,24],[-487,54,228,423,57],[-391,78,275,455,66],[-301,123,217,482,39])
+        if(!far){
+          port(-.582,.089,.396,.031)
+          conduit(9,[256,232,503],[303,243,541],[398,172,541],[484,109,469])
+          pin(-.397,.272,.448,.028)
+          loft('steel',[[.491,.019,.119,.017,.48],[.57,-.009,.083,.023,.45],[.619,-.022,.038,.012,.422]],side)
+          disc('steel',.549,.031,.419,.022,.07,16,side,true)
+          disc('glass',.616,.031,.419,.016,.006,16,side,true)
+        }
+        break
+      case 'citadel':
+        // Corner batteries ride over their own armored power units.
+        // A narrow neck steps in below each barbette to clear traverse.
+        cover([-601,21,108,463,33],[-553,12,184,479,68],[-486,43,226,478,81],[-404,91,216,508,56],[-311,43,157,525,28])
+        cover([293,18,149,527,21],[387,38,219,514,51],[468,18,204,482,79],[537,13,148,444,62],[601,15,79,397,24])
+        if(!far){
+          for(const z of [.443,.481])port(-.604,.068,z,.021)
+          grille(-.456,.221,.516,.064,.052,side)
+          conduit(8,[-521,149,518],[-484,161,568],[-406,157,574],[-351,117,529])
+          for(const x of [.404,.449])pin(x,.215,.515,.018)
+          // Short tiedowns over the prow's removable lower hatch.
+          for(const z of [405,451])conduit(5,[509,136,z+12],[523,169,z+9],[552,142,z-8],[555,106,z-10])
+        }
+        break
+      case 'lance':
+        // Recoil return lines climb from the outer rail at the sight
+        // housings and duck into the chilled rear pressure accumulators.
+        cover([317,82,125,391,12],[382,77,188,402,36],[459,59,172,389,33],[581,39,113,338,29],[664,26,73,301,14])
+        cover([-582,44,128,395,29],[-511,84,258,419,58],[-402,112,288,462,57],[-298,131,195,446,37],[-217,68,136,398,17])
+        if(!far){
+          for(const z of [0,23])conduit(7,[364,159,374+z],[405,194,376+z],[459,182,359+z],[581,124,313+z],[638,74,290+z])
+          port(-.587,.089,.396,.028)
+          pin(-.41,.287,.459,.028)
+          for(const y of [.123,.159])conduit(8,[-456,y,486],[-393,y,529],[-335,y,517],[-277,y-.031,431])
+        }
+        break
+      case 'monolith':
+        // Twin hydrostatic drive blisters with an open bridge for the
+        // flexible lines feeding both halves of the split track.
+        cover([-339,21,92,399,22],[-257,21,181,463,48],[-172,73,256,479,61],[-106,83,246,484,56],[-39,46,129,463,31])
+        cover([46,63,122,464,28],[113,88,242,491,48],[196,94,253,477,62],[289,32,193,431,47],[385,15,109,359,21])
+        if(!far){
+          for(const z of [477,509])conduit(11,[-123,191,z],[-56,195,z+12],[48,195,z+12],[129,191,z])
+          grille(-.139,.253,.477,.068,.052,side)
+          pin(.177,.251,.474,.031)
+          for(const x of [-.179,.169]){
+            block('steel',x,.047,.525,.101,.077,.033,side,.25)
+            for(const d of [-1,0,1])block('recess',x,.077+d*.016,.541,.068,.008,.005,side)
+          }
+        }
+        break
+      case 'broodmother':
+        // Detached from the hangar opening, the swept optical booms
+        // protect the side of each loading ramp during recovery.
+        cover([189,42,135,403,27],[257,39,237,399,52],[343,45,206,396,48],[423,14,118,367,37],[537,-23,61,321,22])
+        cover([-531,27,108,333,21],[-441,68,191,367,43],[-362,91,235,402,46],[-285,117,193,411,29])
+        if(!far){
+          conduit(9,[268,168,423],[339,158,453],[422,94,413],[505,48,339])
+          disc('steel',.479,.019,.32,.027,.068,16,side,true)
+          disc('glass',.546,.019,.32,.02,.008,16,side,true)
+          disc('light',.554,.023,.318,.008,.002,12,side,true)
+          pin(.279,.232,.397,.022)
+          port(-.539,.072,.335,.024)
+          for(const x of [-102,81])conduit(6,[x-66,228,329],[x-37,284,329],[x+37,284,329],[x+66,228,329])
+        }
+        break
     }
   }
 }
