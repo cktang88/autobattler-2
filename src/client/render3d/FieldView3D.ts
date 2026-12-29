@@ -1793,6 +1793,14 @@ export class FieldView3D implements BattleView {
           ox, oz, tracer: every > 0 && shots % every === 0, sx: pos.x + ox, sz: pos.y + oz, team: this.teamOf(p.side),
           fx0: pos.x, fz0: pos.y, k0: clamp(pos.progress, 0, 1), mod: p.moduleId, side: p.side, kind: p.kind, bz,
         };
+        // Initialize the tail along the actual firing line. A horizontal
+        // fallback here used to drive the wake back through elevated hulls.
+        if (bz || ((p.kind==='shell' || p.kind==='orb' || p.kind==='bullet') &&
+            p.tx!==undefined && p.ty!==undefined)) {
+          const x=(bz?.cx ?? p.tx!) - rec.sx, y=(bz?.cy ?? hEnd) - y0, z=(bz?.cz ?? p.ty!) - rec.sz;
+          const len=Math.hypot(x,y,z);
+          if (len>1e-4) { rec.dx=x/len; rec.dy=y/len; rec.dz=z/len; }
+        }
         seen.set(p.id, rec);
         // every rocket / missile leaves its own tube: a launch flash, a backblast jet and a smoke cloud behind the pod
         if ((p.kind === 'rocket' || p.kind === 'missile') && !this.offscreen(pos.x, pos.y, 3)) {
@@ -1825,7 +1833,8 @@ export class FieldView3D implements BattleView {
         offset = 1 - u * u * (3 - 2 * u);
       }
       let X = pos.x + rec.ox * offset, Z = pos.y + rec.oz * offset;
-      if (p.kind==='bullet' && kp<1 && p.tx!==undefined && p.ty!==undefined) {
+      if ((p.kind==='bullet' || p.kind==='shell' || p.kind==='orb') &&
+          kp<1 && p.tx!==undefined && p.ty!==undefined) {
         // Project from the mesh, not the abstract mount. Keep the same
         // hit tick and pellet spread even with an offset shoulder mount.
         const q=clamp((kp-rec.k0)/Math.max(.001,1-rec.k0),0,1);
@@ -1885,6 +1894,7 @@ export class FieldView3D implements BattleView {
       const roundT = (len: number, w: number, r: number, g: number, b: number) => { len = Math.min(len, flown); proj.round(bx(len), by(len), bz(len), X, H, Z, w, r, g, b); };
       /** trail puffs laid every `sp` cells along the path since the last frame, from `back` cells behind the head */
       const trailAlong = (back: number, kind: TrailKind, size: number, sp: number) => {
+        if (back > flown) return;
         const tx = bx(back), ty = by(back), tz = bz(back);
         const ex = tx - rec.ex, ey = ty - rec.ey, ez = tz - rec.ez, d = Math.hypot(ex, ey, ez);
         if (d > 6) { rec.ex = tx; rec.ey = ty; rec.ez = tz; return; }
@@ -1930,15 +1940,15 @@ export class FieldView3D implements BattleView {
             const ex = p.tx ?? pos.x + ca * left, ez = p.ty ?? pos.y + sa * left;
             const sx = rec.sx, sy = rec.y0, sz0 = rec.sz;
             const L = Math.max(0.1, Math.hypot(ex - sx, ez - sz0));
-            const chunk = (T ? clamp(0.62 * L, 1.2, 5.8) : clamp(0.5 * L, 1.0, 4.5)) / L; // fraction of the path the flash spans
-            const th = Math.max(0.24, age / (T ? TRACER_T : FLASH_T)), tt = th - chunk;
+            const chunk = (T ? clamp(.24 * L, .53, 2.1) : clamp(.14 * L, .31, 1.14)) / L; // fraction of the path the flash spans
+            const th = Math.max(Math.min(.12, chunk), age / (T ? TRACER_T : FLASH_T)), tt = th - chunk;
             if (tt < 1) {
               const a0 = Math.max(0, tt), a1 = Math.min(1, th);
               const fade = 1 - 0.5 * clamp(tt, 0, 1);
               const ax = lerp(sx, ex, a0), ay = lerp(sy, rec.hEnd, a0), az = lerp(sz0, ez, a0), hx = lerp(sx, ex, a1), hy = lerp(sy, rec.hEnd, a1), hz = lerp(sz0, ez, a1);
               // a wide warm glow under a hot core: the tracer reads as a glowing bolt, not a hairline
-              proj.round(ax, ay, az, hx, hy, hz, w * (T ? 4.1 : 3.2), r * fade * 0.38, g * fade * 0.3, bl * fade * 0.25);
-              proj.round(ax, ay, az, hx, hy, hz, w * 1.2, r * fade, g * fade, bl * fade);
+              proj.round(ax, ay, az, hx, hy, hz, w * (T ? 2.3 : 1.8), r * fade * 0.24, g * fade * 0.18, bl * fade * 0.16);
+              proj.round(ax, ay, az, hx, hy, hz, w * .71, r * fade, g * fade, bl * fade);
             }
             break;
           }
@@ -2097,14 +2107,15 @@ export class FieldView3D implements BattleView {
           // EMP pale blue (crackling), the plasma cannon magenta, the siege projector a big cyan mass
           const emp = st.fam === 'empOrb', siege = !emp && st.def?.mount !== 'M' && st.def?.mount !== 'S';
           const ramp: Ramp = emp ? ORB_HALO.emp : siege ? ORB_HALO.siege : ORB_HALO.plasma;
-          const orr = (emp ? 0.07 : 0.08) + sz * (siege ? 0.14 : 0.08);
+          const orr = (.059 + sz * (siege ? .089 : .064)) * st.trace;
+          const clear = clamp((flown - .05) / (orr * 2.6), 0, 1);
           const oc = emp ? ORB_COL.emp : siege ? ORB_COL.siege : ORB_COL.plasma;
-          proj.orb(X, H, Z, orr * (1 + 0.08 * Math.sin(age * 31 + rec.seed)), oc[0], oc[1], oc[2]);
-          const sh = 0.75 + 0.25 * Math.sin(age * 43 + rec.seed), tl = orr * (siege ? 6 : 5);
-          proj.round(bx(tl), by(tl), bz(tl), bx(orr * 0.5), by(orr * 0.5), bz(orr * 0.5), orr * 0.7 * sh, oc[0] * 0.45, oc[1] * 0.45, oc[2] * 0.45);
+          proj.orb(X, H, Z, orr * (.54 + .46 * clear + .05 * Math.sin(age * 31 + rec.seed)), oc[0] * .34, oc[1] * .52, oc[2] * .63);
+          const sh = 0.75 + 0.25 * Math.sin(age * 43 + rec.seed), tl = Math.min(flown * .9, orr * (siege ? 4.5 : 3.8));
+          if (tl > orr * .5) proj.round(bx(tl), by(tl), bz(tl), bx(orr * 0.5), by(orr * 0.5), bz(orr * 0.5), orr * .46 * sh * clear, oc[0] * 0.45, oc[1] * 0.45, oc[2] * 0.45);
           // the halo: kept a little wider than the ball, so the coloured energy ball itself stays readable
-          this.fx.glow(X, H, Z, orr * (siege ? 3.6 : 2.6) + 0.1, dt * 2.2, ramp);
-          if (emit) this.fx.trail(bx(orr * 2), by(orr * 2), bz(orr * 2), 'orb', 0.35 + sz * 0.4, ramp);
+          this.fx.glow(X, H, Z, orr * (1.4 + clear * .95), dt * 2.2, ramp);
+          if (emit && clear >= 1) this.fx.trail(bx(orr * 2), by(orr * 2), bz(orr * 2), 'orb', 0.35 + sz * 0.4, ramp);
           if (st.fam === 'empOrb' && Math.random() < fdt * 10) this.fx.arcs(X, H, Z, 0.25 + sz * 0.3, 0.25 + sz * 0.3);
           break;
         }

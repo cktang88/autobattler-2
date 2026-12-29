@@ -2052,7 +2052,7 @@ export class Fx3D {
       }
       case 'cannon': case 'he': {
         const heavy = kind === 'he', q = s * (heavy ? 1.27 : 1.05);
-        this.gunFlash(x, y, z, nx, nz, q, 2, true, h * 0.72, heavy ? 1.04 : 1.31, 0.088, RAMPS.ignition, ny);
+        this.gunFlash(x, y, z, nx, nz, q, 2, true, h * 0.72, Math.min(heavy ? .8 : 1.04, 1.12 / q), .076, RAMPS.ignition, ny);
         if (y < 2.6) this.pools.add(x + nx * q, z + nz * q, 0.05, q * 1.8, q * 3.6, 0.17, 0.42 * h, 0.18 * h, 0.06 * h);
         // Break the pressure wake into separate lateral sheets that settle
         // into the same moving air as the wreck plume and vehicle wash.
