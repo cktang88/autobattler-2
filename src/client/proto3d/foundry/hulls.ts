@@ -178,7 +178,7 @@ export function buildHull(kind:string, seed:number, far:boolean, system:string='
       const aft=wing?-.354:massive?-.283:-.189
       const front=blade?.099:massive?.251:.17
       loft('armor',[[aft,.109,.209,r*.45,z-.015],[-.104,.047,.261,r*.94,z],[.041,.027,.249,r,z+.007],[front,.062,.161,r*.627,z-.022]],s,.31)
-      loft('team',[[.043,.199,.25,r*.391,z],[front,.107,.164,r*.336,z-.022]],s,.34)
+      loft('team',[[.041,.228,.254,r*.314,z+.007],[front,.142,.166,r*.271,z-.022]],s,0)
       if(massive) {
         // Counterweight cassettes and separate side rams on the assault walkers.
         loft('armor',[[-.309,.015,.123,.061,.262],[-.209,.016,.248,.097,.273],[-.096,.056,.251,.083,.283],[.139,.078,.184,.046,.239]],s)

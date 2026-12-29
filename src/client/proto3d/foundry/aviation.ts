@@ -119,6 +119,13 @@ export function airframe(id:string,far:boolean,weapons:number,{loft,shell,disc,b
   loft('armor',shellFrames,1,.352)
   loft('steel',shellFrames.map(([x,b,t,r])=>[x,b-.008,b+(t-b)*.39,r*.947]),1,.33)
   if(weapons%2)block('steel',.104,-.027,0,.279,.108,.079,1,.23)
+  if(weapons===1&&id==='drone'){
+    loft('recess',[[.086,-.071,.044,.054],[.218,-.078,.063,.082],[.357,-.056,.023,.049]])
+    loft('armor',[[.126,-.068,.036,.067],[.222,-.069,.042,.084],[.313,-.049,.029,.061]])
+  }
+  if(weapons===1&&id==='deltawing'){
+    loft('recess',[[.036,-.062,.037,.062],[.217,-.078,.038,.074],[.398,-.027,.066,.041]])
+  }
   // The canopy sits on a tapered coaming. Glazing is divided into true facets.
   const cabin:Record<string,[number,number,number,number,number]>={
     gunship:[.068,.394,.099,.301,.107],heavyheli:[.254,.471,.17,.281,.123],

@@ -123,15 +123,15 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
     const artillery=mod.category==='artillery';
     const compact=/stungun|tesla|storm|sonic|gravity|mortar|flamer|shotgun/.test(mod.id);
     const rackScale=!rack?1:ch.id==='carrier'?.83:!main&&ch.id==='leviathan'?.78:1;
-    const scale=Math.min(L*.84,W*beam)*rackScale*(plane?.58:main?(frame==='scout'?.86:1):paired?.61:auxiliary===1?.63:.53);
+    const scale=Math.min(L*.84,W*beam)*rackScale*(plane?(ch.id==='drone'&&!rack?.745:.58):main?(frame==='scout'?.86:1):paired?.61:auxiliary===1?.63:.53);
     const tool=main&&profile==='manipulator';
-    const breadth=scale*(tool?.68:shoulders?.69:paired?.551:rack?.824:giant?.831:.725);
+    const breadth=scale*(tool?.68:shoulders&&ch.id==='warlord'?.795:shoulders?.69:paired?.551:rack?.824:giant?.831:.725);
     const splitBattery=!main&&paired&&ch.id==='citadel';
     const spacing=shoulders?scale*.408:splitBattery?scale*.448:breadth*(rack?.292:.267);
     const axis=ch.id==='centipede'&&mod.id==='mortar'?.401:profile==='torso'?.259:profile==='recon'?.254:rack?.314:artillery?.335:giant?.312:.276;
     const mouth=paired?spacing/scale:0;
     const gap=mouth+(breadth/scale)*(rack?.249:.201);
-    const length=tool?breadth:plane?L*(rack?.36:.42):main?L*(rack?.477*rackScale:long?.968:compact?.528:shoulders?.661:type==='tracer'?.643:.761):scale*(rack?.822:long?1.31:1.111);
+    const length=tool?breadth:plane?L*(ch.id==='drone'&&!rack?.328:rack?.36:.42):main?L*(rack?.477*rackScale:long?.968:compact?.528:shoulders?.661:type==='tracer'?.643:.761):scale*(rack?.822:long?1.31:1.111);
     t.r=scale*.3;
     if(plane){
       // Opposed wing racks, single ordnance on the keel.
