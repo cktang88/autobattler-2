@@ -88,3 +88,30 @@ test('a ventral grenade aimed downward does not acquire a ground mortar loft', (
   fire(p);
   assert.ok(r.lastH < 6 && r.dy < 0);
 });
+
+test('dispenser pellets fall from the same release shoe without cannon flash or recoil', () => {
+  for (const moduleId of ['clusterbombs','stuncluster']) {
+    const { view, fire } = scene(true);
+    const rig = view.bu.get(1).rig;
+    rig.kick = () => assert.fail('a gravity store cannot kick like a cannon');
+    rig.nextBarrel = () => 1;
+    view.handleEvent({t:'fire', unit:1, mount:0, moduleId, x:4, y:8, angle:0, aimX:10, aimY:8, target:2, shot:10}, new Map());
+    assert.equal(view.muzzleQueue.length, 0);
+    const pellets = Array.from({length:12}, (_, i) => ({
+      ...projectile('arc',moduleId,10+i), shot:10, z:1.125, ty:7+i/6,
+    }));
+    fire(...pellets);
+    assert.equal(view.projRec.size, pellets.length);
+    for (const r of view.projRec.values()) assert.deepEqual([r.px,r.lastH,r.py], [4,6,9]);
+  }
+});
+
+test('a close piercing round first seen beyond the aim point still starts at the bore', () => {
+  const { view, fire } = scene();
+  const dart = { ...projectile('bullet','flechette'), progress:1, x:10.1 };
+  const r = fire(dart);
+  assert.deepEqual([r.px,r.lastH,r.py], [4,6,8]);
+  view.time += 1/60;
+  fire(dart);
+  assert.deepEqual([r.px,r.lastH,r.py], [dart.x,1.5,dart.y]);
+});

@@ -1256,7 +1256,12 @@ test('salvo: rocket and missile batteries ripple-fire the burst, rockets scatter
     let fires = 0;
     while (!b.done && b.tick < 20 * 40 && seen.size < n) {
       b.step();
-      fires += b.events.filter((e) => e.t === 'fire' && e.moduleId === mod).length;
+      for (const e of b.events) if (e.t === 'fire' && e.moduleId === mod) {
+        fires++;
+        const first = b.projectiles.find(p => p.id === e.shot);
+        assert.ok(first && first.shot === e.shot && first.src === e.unit && first.mount === e.mount);
+        assert.equal(first.aimUnit, e.target);
+      }
       for (const p of simProjs(b)) if (p.moduleId === mod && p.src === 0 && !seen.has(p.id)) seen.set(p.id, { ...p, tick: b.tick });
     }
     const rounds = [...seen.values()];
@@ -1497,6 +1502,7 @@ test('cluster shell: the landing releases bomblets that burst across the area', 
     bomblets = projs().filter((p) => p.cl === null);
   }
   assert.equal(bomblets.length, 10, 'ten bomblets released on landing');
+  assert.equal(b.projectiles.filter(p => p.bomblet && p.moduleId === 'clusterhow').length, 10);
   let minD = Infinity;
   for (let i = 0; i < bomblets.length; i++) for (let j = i + 1; j < bomblets.length; j++) minD = Math.min(minD, Math.hypot(bomblets[i].tx - bomblets[j].tx, bomblets[i].ty - bomblets[j].ty));
   assert.ok(minD > 0.05, 'bomblets scatter to separate points');

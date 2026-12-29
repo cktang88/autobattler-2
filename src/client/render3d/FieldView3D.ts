@@ -117,7 +117,7 @@ interface ProjRec {
   airborneArc: boolean;
   /** arcing shell's ballistic path (quadratic Bezier: muzzle, control point on the barrel line, aim point) and the sim
    *  progress it started at */
-  bz?: { mx: number; my: number; mz: number; cx: number; cy: number; cz: number; tx: number; ty: number; tz: number; k0: number };
+  bz?: { mx: number; my: number; mz: number; cx: number; cy: number; cz: number; tx: number; ty: number; tz: number };
   /** bright tracer round (every Nth round of a fast gun) and where the round started (streaks never reach behind it) */
   tracer: boolean; sx: number; sz: number; team: 0 | 1;
   /** sim position and progress when first seen (to estimate where a round ends: flash rounds race ahead of the sim) */
@@ -1782,7 +1782,7 @@ export class FieldView3D implements BattleView {
           const distance = Math.hypot(p.tx - sx, p.ty - sz0), horizontal = Math.hypot(bore.x, bore.z);
           if (distance > .5 && horizontal > .05 && bore.y > 0) {
             const s = distance / (2 * horizontal);
-            bz = { mx:sx, my:y0, mz:sz0, cx:sx+bore.x*s, cy:y0+bore.y*s, cz:sz0+bore.z*s, tx:p.tx, ty:.15, tz:p.ty, k0:clamp(pos.progress,0,.999) };
+            bz = { mx:sx, my:y0, mz:sz0, cx:sx+bore.x*s, cy:y0+bore.y*s, cz:sz0+bore.z*s, tx:p.tx, ty:.15, tz:p.ty };
           }
         }
         rec = {
@@ -1815,7 +1815,9 @@ export class FieldView3D implements BattleView {
       const kp = clamp(pos.progress, 0, 1);
       const age = this.time - rec.born;
       const lofts = !rec.air && (p.kind === 'arc' || p.kind === 'rocket' || p.kind === 'missile');
-      const q = clamp((kp - rec.k0) / Math.max(.001, 1 - rec.k0), 0, 1);
+      // A point-blank piercing round can already be past its target in
+      // the first snapshot. Show the firing pose once before continuing.
+      const q = rec.k0 === 1 ? Number(age > 0) : clamp((kp - rec.k0) / (1 - rec.k0), 0, 1);
       let X = pos.x, Z = pos.y, H = lerp(rec.y0, rec.hEnd, q);
       if (rec.bomblet) {
         H = pos.z + .12 + rec.bh * (1 - kp);
@@ -1836,13 +1838,13 @@ export class FieldView3D implements BattleView {
         Z = lerp(rec.sz, p.ty, q);
         if (p.kind === 'arc' && !rec.airborneArc) {
           H = lerp(rec.y0, .12, q) + pos.z - rec.altitude * (1 - q);
-        } else if (kp >= 1) {
+        } else if (q >= 1) {
           X = pos.x; Z = pos.y;
         }
       }
       if (rec.bz) {
         // ballistic shell: on its barrel-aligned parabola, timed by the sim's progress
-        const b = rec.bz, q = clamp((kp - b.k0) / (1 - b.k0), 0, 1), q1 = 1 - q;
+        const b = rec.bz, q1 = 1 - q;
         X = q1 * q1 * b.mx + 2 * q * q1 * b.cx + q * q * b.tx;
         H = q1 * q1 * b.my + 2 * q * q1 * b.cy + q * q * b.ty;
         Z = q1 * q1 * b.mz + 2 * q * q1 * b.cz + q * q * b.tz;
