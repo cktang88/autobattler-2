@@ -83,6 +83,9 @@ export const RAMPS = {
   steam: [0.7, 0.71, 0.72, 0.45, 0.64, 0.65, 0.66, 0.3, 0.6, 0.61, 0.62, 0],
   /** oily engine smoke: brown-black, a little denser */
   oilSmoke: [0.09, 0.08, 0.07, 0.5, 0.13, 0.12, 0.1, 0.38, 0.2, 0.19, 0.17, 0],
+  // Incandescent oil condenses into a dense soot column, then dilutes.
+  sootColumn: [.52, .113, .019, .52, .034, .031, .029, .79, .133, .128, .119, 0],
+  blowback: [.54, .50, .45, .47, .41, .42, .44, .30, .34, .36, .39, 0],
   /** thick black smoke of a critically damaged / burning hull */
   blackSmoke: [0.05, 0.045, 0.04, 0.42, 0.08, 0.075, 0.07, 0.32, 0.15, 0.14, 0.13, 0],
   /** electrical smoke off high-tech hulls: blue-grey */
@@ -226,7 +229,7 @@ class Particles {
         varying vec2 vUv; varying vec4 vCol; varying float vT; varying float vTile; varying vec2 vRot; varying vec3 vSunV;
         varying float vSoft; varying float vGain; varying vec3 vSpill;
         void main() {
-          float tile = floor(iTex + 1e-3);
+          float tile = floor(iTex);
           vT = clamp(iTex - tile, 0.0, 1.0);
           vec3 right = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]);
           vec3 up = vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]);
@@ -368,6 +371,8 @@ class Particles {
             float fuel = 0.91 - q.y * 0.77 - flank * (1.14 + q.y * 0.28)
                        + billow * 1.02 + wisps * 0.86 - vT * 0.33;
             fuel -= 0.74 * (1.0 - smoothstep(0.0, 0.27, q.y + 0.2 * wisps));
+            float filament = 1.0 - smoothstep(.02, .24, abs(fuel - .36));
+            fuel += filament * (texture2D(uNoise, flow * vec2(6.1, 2.7) + wisps).r - .5) * .47;
             float flame = smoothstep(0.04, 0.62, fuel);
             float core = smoothstep(0.54, 0.92, fuel);
             vec2 border = smoothstep(vec2(0.0), vec2(0.16, 0.26), 0.5 - abs(vUv - 0.5));
@@ -462,7 +467,12 @@ class Particles {
             #elif KIND == 2
               // Thin lobes transmit sunlight. The dense centre self-shadows
               // and scatters short-lived flashes from nearby detonations.
-              float trans = exp(-2.5 * density);
+              // Compress the bright side of the lobe where the smoke
+              // itself blocks the sun. Backlit, porous edges stay bright.
+              float trans = exp(-density * (2.4 + 1.1 * (1.0 - lit)));
+              float soot = 1.0 - smoothstep(.11, .26, rgb.g);
+              a *= 1.0 + soot * .46 * (1.0 - density);
+              rgb *= 1.0 - soot * .47 * (1.0 - trans) * (1.0 - lit);
               float rim = (1.0 - smoothstep(0.0, 0.46, abs(ndl))) * trans;
               rgb *= (0.19 + 0.86 * lit + 0.41 * trans + 0.35 * rim) * vec3(1.08, 1.0, 0.91);
               rgb += min(vSpill * (0.04 + 0.14 * tx.b), vec3(0.89)) * (0.42 + 0.58 * trans);
@@ -1918,8 +1928,14 @@ export class Fx3D {
     this.fire.emit(px + vx * 0.2, py + s * 0.8, pz + vz * 0.2, vx * 1.5, vy * 1.8, vz * 1.5, R(0.15, 0.25), s * 0.35, s * 0.08, 0, 1.6, 1.5, pf, RAMPS.flame, this.hdr);
     if (Math.random() < 0.45) this.add.emit(px, py + 0.05, pz, 0, R(0.6, 1.2), 0, R(0.12, 0.22), s * 0.6, s * 0.2, 0, 1, 0, 0, RAMPS.flash, this.hdr * 0.7);
     this.spill(px, py + s * 0.43, pz, s * 3.7, 0.45, RAMPS.blastSpill, this.hdr * 0.41);
-    // Oil smoke drifts above each flame.
-    if (Math.random() < 0.45) this.alpha.emit(px, py + 0.3 + s, pz, R(-0.08, 0.08) + this.windX * 0.7, R(1.0, 1.6), R(-0.08, 0.08) + this.windZ * 0.7, R(1.2, 2.1), s * 0.41, s * 1.6, R(-1, 1), 0.6, 0.15, pf, RAMPS.blackSmoke);
+    // Neighbouring plumes share the same crosswind and roll, so billows
+    // overlap into a column. Give the cap time to drift out of the flame.
+    if (Math.random() < .65) {
+      const roll = Math.sin(this.time * 5 + x + z) * .21;
+      this.alpha.emit(px, py + .42 * s, pz, this.windX * .86 + roll, R(.92, 1.4) + .46 * s,
+        this.windZ * .86 - roll, R(1.7, 2.45) + .49 * s, s * .47, .55 + s * 2.55,
+        R(-.67, .67), .26, .11, pf, RAMPS.sootColumn);
+    }
     if (Math.random() < 0.12) this.add.emit(px, py + 0.2, pz, R(-0.6, 0.6), R(1.2, 2.8), R(-0.6, 0.6), R(0.5, 1), 0.04, 0.02, 0, 0.6, 0.6, 3, RAMPS.ember, this.hdr);
   }
 
@@ -2498,11 +2514,19 @@ export class Fx3D {
     const pf = 1 + (Math.random() < 0.5 ? 1 : 0);
     const black = kind === 'black';
     const ramp = kind === 'steam' ? RAMPS.steam : kind === 'oil' ? RAMPS.oilSmoke : black ? RAMPS.blackSmoke : kind === 'elec' ? RAMPS.elecSmoke : this.dust;
-    const s0 = 0.04 + 0.05 * k, s1 = black ? 0.18 + 0.3 * k : 0.14 + 0.25 * k;
-    const life = kind === 'steam' ? R(0.5, 0.9) : R(0.9, 1.5) * (0.75 + 0.45 * k);
+    const s0 = 0.04 + 0.05 * k, s1 = black ? 0.34 + 0.7 * k : 0.14 + 0.25 * k;
+    const life = kind === 'steam' ? R(0.5, 0.9) : R(0.9, 1.5) * (0.75 + 0.45 * k) * (black ? 1.47 : 1);
     const up = kind === 'steam' ? R(1.0, 1.7) : black ? R(0.8, 1.4) : R(0.55, 1.0);
     this.alpha.emit(x, y, z, vx + R(-0.07, 0.07) + this.windX * 0.7, up, vz + R(-0.07, 0.07) + this.windZ * 0.7, life, s0, s1, R(-0.8, 0.8), 0.8, 0.12, pf, ramp);
     if (kind === 'elec' && Math.random() < 0.3) this.add.emit(x, y, z, R(-1.5, 1.5), R(0.5, 2.2), R(-1.5, 1.5), R(0.12, 0.25), 0.05, 0.015, 0, 1.5, -9, 3, RAMPS.emp, this.hdr);
+  }
+
+  ventBore(x: number, y: number, z: number, dir: THREE.Vector3, heat: number, bore: number): void {
+    const jet = .24 + .56 * heat, drift = Math.sin(this.time * 9 + x + z) * .11;
+    const throat = .035 + bore * 1.5;
+    this.alpha.emit(x, y, z, dir.x * jet + this.windX * .3 + drift, .25 + dir.y * jet,
+      dir.z * jet + this.windZ * .3 - drift, .49 + heat * .58, throat, throat * 3 + .13 * heat,
+      R(-1.5, 1.5), 2.6, 1.58, Math.random() < .5 ? 1 : 2, RAMPS.blowback);
   }
 
   /** a short fizz of sparks out of a damaged joint (heavy / critical damage) */
