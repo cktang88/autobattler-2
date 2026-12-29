@@ -4,7 +4,7 @@ import * as T from 'three';
 import { CHASSIS, MODULES } from '../src/shared/parts.ts';
 import { buildFoundryUnit, foundryScale } from '../src/client/proto3d/foundry/index.ts';
 import { buildGun } from '../src/client/proto3d/foundry/guns.ts';
-import { aimTurret, recoilKick, recoilRelax } from '../src/client/proto3d/weapons3d.ts';
+import { aimPod, aimTurret, recoilKick, recoilRelax } from '../src/client/proto3d/weapons3d.ts';
 
 const designs:Record<string,string>={
   scout: 'wheels:mg',
@@ -127,15 +127,54 @@ test('unequal weapon order preserves the main bearing and simulator event indice
   assert.deepEqual(a.turrets[0].muzzles[0].getWorldPosition(new T.Vector3()),b.turrets[1].muzzles[0].getWorldPosition(new T.Vector3()));
 });
 
-test('twins traverse together but recoil separately',()=>{
-  const [a,b]=build('bastion',designs.bastion).turrets;
-  assert.equal(b.yaw.parent,a.yaw);
-  a.yaw.rotation.y=1.22;
-  const muzzle=()=>b.muzzles[0].getWorldPosition(new T.Vector3());
-  const before=muzzle();
-  recoilKick(b);recoilRelax(b,.025);
-  assert.equal(a.recoil.position.x,0);
-  assert.ok(before.distanceTo(muzzle())>.001);
+test('paired main and roof guns traverse at their own trunnions and recoil separately',()=>{
+  for(const [id,load] of [
+    ['bastion',designs.bastion],['raider',designs.raider],['warlord',designs.warlord],
+    ['leviathan','megatracks:siege240,,cannon,cannon'],
+  ])for(const far of [false,true]){
+    const u=build(id,load,far);
+    const [a,b]=u.turrets.slice(-2);
+    const pivot=()=>b.pitch.getWorldPosition(new T.Vector3());
+    const muzzle=()=>b.muzzles[0].getWorldPosition(new T.Vector3());
+    assert.equal(b.yaw.parent,a.yaw,id);
+    assert.equal(u.turrets[b.host!],a,id);
+    const rest=a.yaw.worldToLocal(pivot());
+    assert.ok(rest.z>0 && rest.distanceTo(a.pitch.position.clone().setZ(-a.pitch.position.z))<1e-6,id);
+    const parentAngle=.71;
+    if(a.host!==undefined)u.turrets[a.host].yaw.rotation.y=parentAngle;
+    a.yaw.rotation.y=1.22;
+    const hostYaw=a.yaw.rotation.y+(a.host===undefined?0:parentAngle);
+    const before=pivot(),lead=a.muzzles[0].getWorldPosition(new T.Vector3());
+    const angle=1.06;
+    aimPod(b,hostYaw,angle,1);
+    const dir=new T.Vector3(1,0,0).applyQuaternion(b.muzzles[0].getWorldQuaternion(new T.Quaternion()));
+    assert.ok(dir.dot(new T.Vector3(Math.cos(angle),0,Math.sin(angle)))>.9999,id);
+    assert.ok(before.distanceTo(pivot())<1e-6,id);
+    const start=muzzle();
+    recoilKick(b);recoilRelax(b,.025);
+    assert.ok(start.distanceTo(muzzle())>.001,id);
+    assert.ok(lead.distanceTo(a.muzzles[0].getWorldPosition(new T.Vector3()))<1e-6,id);
+  }
+});
+
+test('aircraft train guns and launchers independently while bomb bays remain fixed',()=>{
+  for(const [id,load] of [
+    ['interceptor',designs.interceptor],['gunship','rotor:cannon,cannon'],
+    ['gunship',designs.gunship],['bomberhull','rotor:howitzer,bombs'],
+  ])for(const far of [false,true]){
+    const [gun,other]=build(id,load,far).turrets;
+    const mount=gun.pitch.getWorldPosition(new T.Vector3());
+    const neighbor=other.muzzles[0].getWorldPosition(new T.Vector3());
+    const x=gun.yaw.position.x,z=gun.yaw.position.z;
+    aimTurret(gun,x-1,z+1,1);
+    assert.ok(Math.abs(gun.yaw.rotation.y+3*Math.PI/4)<1e-6,id);
+    assert.ok(mount.distanceTo(gun.pitch.getWorldPosition(new T.Vector3()))<1e-6,id);
+    assert.ok(neighbor.distanceTo(other.muzzles[0].getWorldPosition(new T.Vector3()))<1e-6,id);
+    if(id==='bomberhull'){
+      aimTurret(other,-10,10,1);
+      assert.equal(other.yaw.rotation.y,0);
+    }
+  }
 });
 
 test('flight animation spins the rotors but leaves fixed propulsion in the airframe',()=>{

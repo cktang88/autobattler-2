@@ -145,7 +145,10 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
   for(const index of order){
     const mod=mods[index];
     const yaw=new T.Group(),pitch=new T.Group(),recoil=new T.Group();
-    const t:Turret={yaw,pitch,recoil,heat:0,charge:0,feed:0,muzzles:[],fixed:plane,shot:shot(mod),rate:mod.cooldown??1,
+    // Only a bomb bay follows aircraft heading. Even a wing station can
+    // carry a gun that tracks a target while its aircraft circles.
+    const fixed=flying && mod.projectile==='arc' && !!mod.resupply;
+    const t:Turret={yaw,pitch,recoil,heat:0,charge:0,feed:0,muzzles:[],fixed,shot:shot(mod),rate:mod.cooldown??1,
       r:0,tris:0,spinV:0,idleSpin:0};
     yaw.add(pitch);pitch.add(recoil);body.add(yaw);
     turrets[index]=t;
@@ -251,7 +254,6 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
       yaw.position.set(store.x*L,store.y*H,store.z*W);
     }else{
       if(sister){
-        t.coupled=true;
         t.host=main?leader:weapons[i-1];
         turrets[t.host].yaw.add(yaw);
       }else{
@@ -293,6 +295,16 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
       }
       if(tool)pitch.position.set((ch.id==='mantis'&&paired?1.104:.414)*scale,.146*scale,paired?(sister?.405:-.405)*scale:0);
       else pitch.position.set(.082*scale,(main?axis:.198)*scale,paired?(sister?spacing:-spacing):0);
+      if(sister){
+        // The common saddle turns with the lead weapon. Traverse the
+        // second gun about its own trunnion, without orbiting the saddle.
+        if(mod.projectile==='melee'||fixed)t.coupled=true;
+        else{
+          t.roofRing=true;
+          yaw.position.copy(pitch.position);
+          pitch.position.set(0,0,0);
+        }
+      }
     }
     // Park the mortar on its arc. Live aim takes over this same pitch joint.
     if(!plane&&mod.id==='mortar')pitch.rotation.z=train?1.03:.56;
