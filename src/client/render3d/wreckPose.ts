@@ -21,7 +21,6 @@ export interface WreckDamage {
   life: number;
   heat: number;
   seed: number;
-  direction: number;
   side: number;
   data: ReturnType<typeof breachData>;
   lifts: Lift[];
@@ -37,11 +36,17 @@ function variation(id:number,x:number,z:number) {
 }
 
 const temp = new T.Matrix4(), vec = new T.Vector3();
+const heights = new Uint32Array(256);
 function seatGun(rig:Rig, i:number, lift:Lift) {
   const yaw = lift.node;
   const tpl = rig.tpl;
   const root = tpl.nodes.findIndex(n=>n.src===tpl.unit.turrets[i].yaw);
-  let minY = Infinity;
+  // Ignore thin whip antennas and sights when finding support. Seat the
+  // bottom 1.5% of sampled metal in the ground. Bins avoid sorting or
+  // allocating a list of thousands of vertices for each casualty.
+  const step = Math.max(.002,rig.height/96);
+  heights.fill(0);
+  let total = 0;
   // Estimate the dropped assembly's support height once at death. Using the
   // transformed bounding box of a long sloped barrel can suspend it in air.
   for(let j=0;j<tpl.meshes.length;j++){
@@ -52,10 +57,15 @@ function seatGun(rig:Rig, i:number, lift:Lift) {
     rig.meshMatrix(j,temp);
     const m=temp.elements, stride=Math.max(1,Math.floor(pos.count/640));
     for(let k=0;k<pos.count;k+=stride){
-      minY=Math.min(minY,m[1]*pos.getX(k)+m[5]*pos.getY(k)+m[9]*pos.getZ(k)+m[13]);
+      const y=m[1]*pos.getX(k)+m[5]*pos.getY(k)+m[9]*pos.getZ(k)+m[13];
+      heights[Math.max(0,Math.min(255,128+Math.floor(y/step)))]++;
+      total++;
     }
   }
-  if (!Number.isFinite(minY)) return;
+  if (!total) return;
+  let need = total*.015, bin = 0;
+  while(bin<255 && heights[bin]<need) need-=heights[bin++];
+  const minY = (bin-127.5)*step;
   // Convert one vertical world unit to the parent frame of the released ring.
   temp.copy(yaw.matrixWorld).invert().premultiply(yaw.matrix);
   lift.up.setFromMatrixColumn(temp,1);
@@ -80,7 +90,7 @@ export function cripple(rig:Rig, id:number, x:number,z:number,heading:number,lev
   const hitX=x+dx*Math.cos(heading)-dz*Math.sin(heading);
   const hitZ=z+dz*Math.cos(heading)+dx*Math.sin(heading);
   const damage: WreckDamage = {
-    age:cold?60:0, seed, kind, direction, radius, side, x:hitX, z:hitZ,
+    age:cold?60:0, seed, kind, radius, side, x:hitX, z:hitZ,
     data:breachData(hitX,hitZ,radius,direction,level,kind,seed),
     heat:melt?1:explosive?.92:burn?.83:kind==='crush'?.08:.53,
     life:(melt?5.7:explosive?7.3:burn?11:2.2)*(1+rig.S*.095),
@@ -88,7 +98,7 @@ export function cripple(rig:Rig, id:number, x:number,z:number,heading:number,lev
   };
   rig.look='wreck'; rig.dirty=true; rig.frozen=false;
   const walker=rig.tpl.walks;
-  // Slump into the failed corner. Heavy walkers buckle at the knees while
+  // Slump into the failed corner. Heavy walkers sink to knee height while
   // ground vehicles retain their full deck height and armour proportions.
   const tilt=(walker?.24:.066)+level*(walker?.12:.057);
   const roll=side*tilt*(.58+.38*Math.abs(across));
@@ -113,13 +123,18 @@ export function cripple(rig:Rig, id:number, x:number,z:number,heading:number,lev
     if (eject && !torso && (i===main || level===2)) {
       if(i===main){
         const p=vec.setFromMatrixPosition(t.yaw.matrixWorld);
-        const r=Math.min(size*.31,Math.max(size*.13,t.r*rig.root.scale.x*.82));
+        const r=Math.min(size*.31,Math.max(size*.14,t.r*rig.root.scale.x*1.08));
+        p.y+=r*.2;
         damage.opening=new T.Matrix4().compose(p,rig.root.quaternion,new T.Vector3(r,r,r));
       }
       const from=t.yaw.position.clone(),start=t.yaw.quaternion.clone();
       const a=local+(i===main?0:Math.PI)+seed*1.6-.8;
-      const length=(.8+seed*.27)*Math.max(rig.tpl.unit.W,rig.tpl.unit.L);
-      rig.dropTurret(i,Math.cos(a)*length,Math.sin(a)*length,side*(1.04+seed*.58),-a+side*.68);
+      const length=(.8+seed*.27)*Math.min(rig.tpl.unit.W*1.8,Math.max(rig.tpl.unit.W,rig.tpl.unit.L));
+      // Roll around the gun axis so the assembly lands on its roof,
+      // barrel alongside, instead of balancing on an upright edge.
+      rig.dropTurret(i,Math.cos(a)*length,Math.sin(a)*length,0,-a+side*.68);
+      t.yaw.rotateX(side*(2.53+seed*.48));
+      t.yaw.updateMatrix();
       const lift={node:t.yaw,from,start,to:t.yaw.position.clone(),end:t.yaw.quaternion.clone(),up:new T.Vector3()};
       rig.update(0);
       seatGun(rig,i,lift);
@@ -133,9 +148,12 @@ export function cripple(rig:Rig, id:number, x:number,z:number,heading:number,lev
     t.yaw.updateMatrix();
   }
   if ((kind==='kinetic'||explosive||kind==='crush') && /tracks|treads|halftrack/.test(rig.tpl.design.mobility)) {
-    const origin = new T.Vector3(-rig.L*.23,0,side*rig.W*.45).applyAxisAngle(vec.set(0,1,0),-heading);
+    const run = Math.min(rig.L,size*1.75);
+    // Rotate the broken run to either flank. Mirroring a negative scale
+    // on an InstancedMesh would reverse winding for all its link normals.
+    const origin = new T.Vector3(-run*.23*side,0,side*rig.W*.45).applyAxisAngle(vec.set(0,1,0),-heading);
     origin.x+=x; origin.z+=z;
-    damage.tread=new T.Matrix4().compose(origin,new T.Quaternion().setFromAxisAngle(vec,-heading),new T.Vector3(rig.L,size,rig.W*side));
+    damage.tread=new T.Matrix4().compose(origin,new T.Quaternion().setFromAxisAngle(vec,side>0?-heading:Math.PI-heading),new T.Vector3(run,size,rig.W));
   }
   rig.update(0);
   rig.frozen=true;
@@ -145,12 +163,18 @@ export function cripple(rig:Rig, id:number, x:number,z:number,heading:number,lev
 
 /** Detached mounts travel on one short arc, then settle permanently. */
 export function updateWreck(rig:Rig,w:WreckDamage,dt:number) {
+  // A settled hulk never costs another transform or instance-color write.
+  if (w.age>=w.life && !w.lifts.length && rig.tb===w.data.material) return 0;
   w.age+=dt;
-  const t=Math.min(1,w.age/(.52+.07*rig.S));
   if (w.lifts.length) {
+    const t=Math.min(1,w.age/(.52+.07*rig.S));
+    // One small secondary impact after the high launch arc.
+    const u=t<.82 ? t/.82 : Math.min(1,(t-.82)/.18);
+    const elevation=4*u*(1-u)*(t<.82 ? .53+rig.S*.23 : .016+rig.S*.009);
+    const across=t<.82 ? u*.97 : .97+.03*u;
     for(const l of w.lifts) {
-      l.node.position.lerpVectors(l.from,l.to,t).addScaledVector(l.up,4*t*(1-t)*(.46+rig.S*.19));
-      l.node.quaternion.slerpQuaternions(l.start,l.end,t);
+      l.node.position.lerpVectors(l.from,l.to,across).addScaledVector(l.up,elevation);
+      l.node.quaternion.slerpQuaternions(l.start,l.end,Math.min(t/.82,1));
       l.node.updateMatrix();
     }
     rig.frozen=false;rig.update(0);rig.frozen=true;

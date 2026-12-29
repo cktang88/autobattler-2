@@ -16,7 +16,7 @@ export function breachData(x:number, z:number, radius:number, direction:number, 
   };
 }
 
-export const CHAR_VERT_DECL = '\nvarying vec3 vChP, vChN; varying vec4 vChData;';
+export const CHAR_VERT_DECL = '\nvarying vec3 vChP, vChN; flat varying vec4 vChData;';
 export const CHAR_VERTEX = /* glsl */ `
   #include <begin_vertex>
   #if defined(USE_INSTANCING_COLOR) && defined(USE_INSTANCING)
@@ -53,7 +53,7 @@ export const CHAR_VERTEX = /* glsl */ `
 
 export const CHAR_FRAG_DECL = /* glsl */ `
   varying vec3 vChP, vChN;
-  varying vec4 vChData;
+  flat varying vec4 vChData;
   uniform sampler2D chNoise;
 `;
 export const CHAR_COLOR = /* glsl */ `
@@ -75,7 +75,7 @@ export const CHAR_COLOR = /* glsl */ `
   float chEdge = chScar - (chKind == 2. ? .87 : .64);
   float chVoid = 1.-smoothstep(-chAA,chAA,chEdge);
   float chRim = 1.-smoothstep(.0,.16+chAA,abs(chEdge));
-  if (chKind == 3.) { chVoid = 0.; chRim *= .21; }
+  if (chKind == 3.) { chVoid = 0.; chRim = 0.; }
   if (chKind == 4.) chVoid *= .42;
   float chTop = smoothstep(-.3,.92,vChN.y);
   float chBurn = 1.-smoothstep(.49,2.5,chScar);
@@ -84,19 +84,24 @@ export const CHAR_COLOR = /* glsl */ `
   float chL = dot(diffuseColor.rgb,vec3(.299,.587,.114));
   // Preserve unburned plate boundaries. Oxidised blue steel becomes a
   // brown heat tint, bright bare metal then an unlit recessed interior.
-  vec3 chC = mix(vec3(chL),diffuseColor.rgb,.36) * .73;
-  chC = mix(chC,vec3(.014,.015,.017)*(.48+chGrain),chSoot);
+  vec3 chC = mix(vec3(chL),diffuseColor.rgb,.36) * .86;
+  chC = mix(chC,vec3(.024,.022,.021)*(.52+chGrain),chSoot);
   float chOx = chBurn*smoothstep(.55,.96,chScar);
   float chSteel = chRim*(1.-chVoid)*smoothstep(.2,.64,chPit);
   chC = mix(chC,mix(vec3(.037,.047,.063),vec3(.14,.057,.024),chPit),chOx*.88);
   chC = mix(chC,vec3(.31,.295,.26),chSteel);
-  diffuseColor.rgb = mix(chC,vec3(.0015),chVoid);
+  // Distinguish internal scorched ribs and spalled edges from the hole's
+  // deepest shadow. A solid black decal hides the shape of a broken deck.
+  vec3 chInner = mix(vec3(.008,.006,.004), chC*.33, .17+.36*chPit+.19*chTop);
+  diffuseColor.rgb = mix(chC,chInner,chVoid);
 `;
 export const CHAR_EMBER = /* glsl */ `
   float chK = chHeat*chHeat;
   float chVent = chRim * (chKind == 1. ? 2.8 : 1.6) + chVoid*.12;
-  if (chKind == 3.) chVent += chTop*chBurn*smoothstep(.48,.79,chGrain)*1.8;
-  float chGlow = chK*chVent*(.4+chPit);
-  totalEmissiveRadiance = vec3(3.8,.18+chK*.82,.13*chK)*chGlow;
+  if (chKind == 3.) chVent = chTop*chBurn*smoothstep(.53,.73,chGrain)*(.3+chPit);
+  // Concentrate the remaining heat at the rupture, just a few red
+  // islands on the darkening lip by the end of the cooling period.
+  float chGlow = chK*chVent*(.21+chPit)*smoothstep(-.03,.42,chPit+chHeat*.35);
+  totalEmissiveRadiance = vec3(3.5,.12+chK*.72,.09*chK)*chGlow + diffuseColor.rgb*.097;
   #include <lights_fragment_begin>
 `;

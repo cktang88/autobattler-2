@@ -61,16 +61,18 @@ test('the whole exploded mount arcs, settles on its metalwork, and resets on reu
   updateWreck(a, blast, 1);
   assert.equal(blast.lifts.length, 0);
   const src = a.tpl.unit.turrets[0].yaw;
-  let min = Infinity;
+  const metal: number[] = [];
   src.traverse(o => {
     const i = a.tpl.meshes.indexOf(o as Mesh);
     if (i < 0) return;
     const pos = a.tpl.meshes[i].geometry.attributes.position;
     const m = new THREE.Matrix4(), p = new THREE.Vector3();
     a.meshMatrix(i,m);
-    for (let j=0;j<pos.count;j++) min = Math.min(min, p.fromBufferAttribute(pos,j).applyMatrix4(m).y);
+    for (let j=0;j<pos.count;j++) metal.push(p.fromBufferAttribute(pos,j).applyMatrix4(m).y);
   });
-  assert.ok(min < .015 && min > -.15, 'lowest debris at ground level ' + min);
+  metal.sort((a,b)=>a-b);
+  const base = metal[Math.floor(metal.length*.015)];
+  assert.ok(base < .018 && base > -.072, 'armor, excluding antennas, rests at ground level ' + base);
   assert.deepEqual(node.matrixWorld.elements, b.all[0].yaw.matrixWorld.elements);
 
   const hardware = new WreckHardware();
@@ -85,4 +87,17 @@ test('the whole exploded mount arcs, settles on its metalwork, and resets on reu
   assert.equal(fresh, a);
   assert.deepEqual(fresh.all[0].yaw.matrixWorld.elements,rest.elements);
   layer.release(fresh); layer.release(b);
+});
+
+test('the Warlord keeps its torso and coupled shoulder weapons on the collapsed hips', () => {
+  const d: Design = { id: 'colossus', name: 'Warlord', chassis: 'warlord', mobility: 'titanlegs', mounts: ['cannon','cannon'] };
+  const walker = layer.acquire(d, 1);
+  walker.update(0);
+  const damage = cripple(walker, 96, 48, 47, .3, 2, 'explosive', -.93, 0, false);
+  assert.equal(damage.opening, undefined);
+  assert.equal(damage.lifts.length, 0);
+  assert.equal(damage.tread, undefined);
+  assert.ok(walker.root.position.y < -.25 * walker.height);
+  assert.ok(Math.abs(walker.all[0].yaw.rotation.x) > .4);
+  layer.release(walker);
 });
