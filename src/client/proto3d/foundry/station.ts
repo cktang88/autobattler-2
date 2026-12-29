@@ -162,6 +162,17 @@ export function station(system:string, width:number, paired:boolean, far:boolean
     }
   }
   const sides=[-1,1];
+  if(chassis==='aegis' && system!=='yoke'){
+    // Sweep the ballistic glass with the trunnions, clear of the radiator.
+    for(const s of sides){
+      const z=gap+.106
+      skin([[-.219,.109,.31,z-.023,z+.018],[-.116,.087,.359,z-.018,z+.019],[.118,.094,.262,z-.037,z+.007],[.212,.107,.147,z-.094,z-.041]],s,'armor')
+      skin([[-.173,.161,.307,z+.014,z+.023],[-.118,.155,.337,z+.014,z+.024],[.094,.15,.252,z+.008,z+.013],[.138,.147,.203,z-.01,z-.004]],s,'glass')
+      strut('steel',[-.123,.346,s*z],[.139,.233,s*z],.011)
+      strut('trim',[-.19,.143,s*z],[-.125,.341,s*z],.009)
+      shaft('steel',0,.132,s*(z-.069),.04,.156,'z')
+    }
+  }
   if(chassis==='carriage'){
     // Two independent open A-frames leave the breech free to sweep down
     // between the arms. A diagonal hydraulic balancer ties into each foot.
@@ -179,10 +190,10 @@ export function station(system:string, width:number, paired:boolean, far:boolean
       strut('trim',[-.11,.154,z],[.099,axis-.032,z],.018)
       strut('steel',[-.11,.154,z],[.006,.154+(axis-.186)*.555,z],.036)
       if(side===1){
-        strut('steel',[-.174,.168,z],[-.137,axis+.052,z],.022)
-        box('armor',-.124,axis+.078,z,.173,.112,.142)
-        optic(-.048,axis+.078,z,.044)
-        hose([[-.16,axis+.032,z],[-.227,axis-.046,z],[-.207,.223,z],[-.135,.151,z]],.011)
+        strut('steel',[-.174,.168,z],[-.137,axis+.134,z],.022)
+        box('armor',-.124,axis+.158,z,.173,.112,.142)
+        optic(-.048,axis+.158,z,.044)
+        hose([[-.16,axis+.12,z],[-.227,axis-.046,z],[-.207,.223,z],[-.135,.151,z]],.011)
       }else{
         skin([[-.229,.164,.295,gap+.014,gap+.084],[-.177,.153,.332,gap+.007,gap+.104],
           [-.066,.161,.322,gap+.009,gap+.111],[-.027,.195,.274,gap+.025,gap+.092]],side,'armor')
