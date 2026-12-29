@@ -16,26 +16,27 @@ import { cast } from './metal.ts';
 // Frame, roof height, maximum broadside bearing diameter in beams.
 // The gun group determines the cross-section and machinery inside that envelope.
 const frames:Record<string,[string,number,number]>={
-  scout:['scout',.85,.416], drone:['aircraft',.83,.51], raider:['walker',.92,.49],
-  warden:['assault',.96,.686], striker:['siege',.87,.58], longarm:['siege',.91,.73],
-  aegis:['assault',1.05,.553], gunship:['aircraft',.98,.64], bastion:['heavy',.9,.73],
-  colossus:['heavy',1.06,.668], mantis:['walker',.86,.72], strider:['walker',1.07,.797],
-  arachnid:['hover',.79,.49], crab:['assault',1.09,.595], saucer:['hover',.69,.447],
+  scout:['scout',.85,.416], drone:['aircraft',.83,.51], raider:['walker',.92,0.38],
+  warden:['assault',.96,0.56], striker:['siege',.87,.58], longarm:['siege',.91,0.64],
+  aegis:['assault',1.05,.553], gunship:['aircraft',.98,.64], bastion:['heavy',.9,0.556],
+  colossus:['heavy',1.06,0.45], mantis:['walker',.86,.72], strider:['walker',1.07,0.68],
+  arachnid:['hover',.79,.49], crab:['assault',1.09,0.4], saucer:['hover',.69,.447],
   deltawing:['aircraft',.68,.48], warlord:['walker',1.15,.85], scorpion:['siege',.8,.85],
   centipede:['carrier',.91,.78], carriage:['scout',.78,.46], hunter:['walker',.95,.491],
-  riot:['assault',.94,.66], interceptor:['aircraft',.74,.52], siegeplat:['siege',1.07,.734],
-  juggernaut:['heavy',1.11,.661], bomberhull:['bomber',1,.55], strikejet:['aircraft',.81,.5],
+  riot:['assault',.94,0.515], interceptor:['aircraft',.74,.52], siegeplat:['siege',1.07,0.66],
+  juggernaut:['heavy',1.11,0.538], bomberhull:['bomber',1,.55], strikejet:['aircraft',.81,.5],
   stratobomber:['bomber',.76,.6], strategic:['bomber',.86,.54], superfortress:['bomber',.93,.57],
-  heavyheli:['bomber',1.02,.66], goliath:['heavy',1,.704], leviathan:['fortress',1.02,.696],
+  heavyheli:['bomber',1.02,.66], goliath:['heavy',1,0.495], leviathan:['fortress',1.02,0.556],
   carrier:['carrier',.81,.319], broodmother:['carrier',.97,.462], dreadnought:['fortress',.82,.467],
-  titan:['walker',1.18,.657], citadel:['fortress',1.12,.64], arachne:['hover',.9,.584],
+  titan:['walker',1.18,.657], citadel:['fortress',1.12,0.32], arachne:['hover',.9,.584],
   lance:['siege',.76,.54], monolith:['fortress',1.16,.411]
 };
 
 // Length of the primary installation, relative to its family envelope.
 const gunLengths:Record<string, number>={
   scout:.81, carriage:.82, saucer:.77, carrier:.665, broodmother:.63, dreadnought:.585, lance:.845, monolith:.62,
-  striker:.67, raider:.81, warlord:.875, arachnid:.83, crab:.82};
+  warden:.85, longarm:.81, bastion:.757, colossus:.63, riot:.795, juggernaut:.734, goliath:.781, leviathan:.58, citadel:.395,
+  striker:.67, raider:.68, warlord:.875, arachnid:.83, crab:.82};
 
 function shot(m:ModuleDef):Turret['shot'] {
   switch(m.projectile){
@@ -57,8 +58,10 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
   const plane=frame==='aircraft'||frame==='bomber';
   const seed=Array.from(ch.id).reduce((x,c)=>(Math.imul(x,31)+c.charCodeAt(0))>>>0,5);
   const offsets=mountOffsets(design);
+  const sockets:number[]=[];
   const mods=design.mounts.flatMap((id,i)=>{
     const mod=id&&offsets[i]&&MODULE_BY_ID.get(id);
+    if(mod)sockets.push(i);
     return mod?[mod]:[];
   });
   // Design around the largest weapon even when the editor lists a smaller
@@ -121,31 +124,37 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
     if(mod.kind!=='weapon')continue;
     const start=tris,i=number++;
     if(i===0)leader=index;
-    const main=i===0||i===1&&twin;
-    const paired=main?twin:auxiliary===2&&arms.at(-1)?.id===arms.at(-2)?.id;
+    const train=ch.id==='centipede';
+    const main=train||i===0||i===1&&twin;
+    const paired=train?false:main?twin:auxiliary===2&&arms.at(-1)?.id===arms.at(-2)?.id;
     const sister=paired&&(main?i===1:i===arms.length-1);
     const type=t.shot;
     const rack=type==='rocket'||mod.requires==='air';
     const long=/massdriver|railgun|sniper|howitzer|siege240|doomsday/.test(mod.id);
     const giant=mod.mount==='XL'||mod.mount==='L';
-    const shoulders=main&&profile==='torso'&&paired;
+    const shoulders=main&&profile==='torso'&&paired&&ch.id!=='raider';
     const artillery=mod.category==='artillery';
     const compact=/stungun|tesla|storm|sonic|gravity|mortar|flamer|shotgun/.test(mod.id);
     const rackScale=!rack?1:ch.id==='carrier'?.83:!main&&ch.id==='leviathan'?.78:1;
     const store=plane?flightStation(ch.id,i,arms.length):undefined;
-    const scale=Math.min(L*.84,W*beam)*rackScale*(store?store.scale:main?(frame==='scout'?.86:1):paired?.61:auxiliary===1?.63:.53);
+    const scale=train?W*.59:Math.min(L*.84,W*beam)*rackScale*(store?store.scale:main?(frame==='scout'?.86:1):paired?.61:auxiliary===1?.63:.53);
     const tool=main&&profile==='manipulator';
-    const breadth=scale*(tool?.68:shoulders&&ch.id==='warlord'?.795:shoulders?.69:paired?.551:rack?.824:giant?.831:.725);
+    const breadth=scale*(tool?.68:shoulders&&ch.id==='warlord'?.56:shoulders?.69:paired?.551:rack?.824:giant?.831:.725);
     const splitBattery=!main&&paired&&ch.id==='citadel';
-    const spacing=shoulders?scale*.408:splitBattery?scale*.448:breadth*(rack?.292:.267);
+    const spacing=shoulders?scale*(ch.id==='warlord'?.366:ch.id==='strider'?.494:.408):splitBattery?scale*.448:breadth*(rack?.292:.267);
     const axis=ch.id==='centipede'&&mod.id==='mortar'?.401:profile==='torso'?.259:profile==='recon'?.254:rack?.314:artillery?.335:giant?.312:.276;
     const mouth=paired?spacing/scale:0;
     const gap=mouth+(breadth/scale)*(rack?.249:.201);
-    const primaryLength=ch.id==='centipede'&&mod.id==='mortar'?.315:ch.id==='siegeplat'&&long?.836:
+    const primaryLength=ch.id==='crab'?.52:ch.id==='strider'&&rack?.39:ch.id==='siegeplat'&&long?.51:
       (gunLengths[ch.id]??1)*(rack?.477*rackScale:long?.968:compact?.528:shoulders?.661:type==='tracer'?.643:.761);
-    const length=tool?breadth:store?L*store.length:main?L*primaryLength:scale*(rack?.822:long?1.31:1.111);
+    const length=train?W*(mod.id==='mortar'?.74:rack?.53:.69):tool?breadth:store?L*store.length:main?L*primaryLength:scale*(rack?.822:long?1.31:1.111);
     t.r=scale*.3;
-    if(store){
+    if(train){
+      // A car keeps its own azimuth, even if another socket has the same gun.
+      yaw.position.set(offsets[sockets[index]].x,.256*H-.09*scale,0);
+      bake('bearing'+index,station(profile,gap*2,false,far,0,mod.id,mod.category,axis,giant,0,false,ch.id),yaw,scale,scale,scale);
+      pitch.position.set(0,axis*scale,0);
+    }else if(store){
       yaw.position.set(store.x*L,store.y*H,store.z*W);
     }else{
       if(sister){
@@ -154,7 +163,7 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
         turrets[t.host].yaw.add(yaw);
       }else{
         if(main){
-          const bed=turretBeds[ch.id];
+          const bed=ch.id==='crab'&&paired?[.5,.14]:turretBeds[ch.id];
           const deckX=ch.id==='carrier'?-.29:ch.id==='carriage'?.18:undefined;
           yaw.position.y=(bed?.[1]??(tool&&ch.id==='mantis'?-.119:.257))*H-(profile==='torso'?.103:tool?.058:.09)*scale;
           yaw.position.x=(bed?.[0]??deckX??(artillery?-.062:long?-.035:rack?-.061:0))*L;
@@ -175,7 +184,8 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
       else pitch.position.set(.082*scale,(main?axis:.198)*scale,paired?(sister?spacing:-spacing):0);
     }
     // Park the mortar on its arc. Live aim takes over this same pitch joint.
-    if(!plane&&mod.id==='mortar')pitch.rotation.z=.56;
+    if(!plane&&mod.id==='mortar')pitch.rotation.z=train?1.03:.56;
+    if(ch.id==='siegeplat'&&mod.id==='howitzer')pitch.rotation.z=.46;
     if(main && !paired && ch.id==='monolith' && mod.id==='stormtower'){
       // A vertical discharge column conducts through its crown. Its locator
       // remains on the turntable even as the targeting system changes pitch.
@@ -200,7 +210,7 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
       t.tris=tris-start
       continue
     }
-    const gun=buildGun(mod.id,seed,far);
+    const gun=buildGun(mod.id,seed,far,ch.id);
     // Keep transforms in world units for the recoil spring. Bake only the
     // rigid meshes, leaving all muzzle locators attached to the right joint.
     function section(src:T.Group,dst:T.Group){
