@@ -1,5 +1,6 @@
 // Requires Playwright. Example: CHROMIUM=/usr/bin/chromium OUT=/tmp/war node scripts/3d/battle.cjs bastion
 // Set FRAMES for the number of ticks per angle, SEED and TICK for the engagement.
+// FORMATION=1 runs the fixed 566-unit low-quality benchmark at 640 × 360.
 // To use software Mesa on Linux, set MESA=1 EGL_PLATFORM=surfaceless LIBGL_ALWAYS_SOFTWARE=1.
 const { chromium } = require('playwright');
 const { buildSync } = require('esbuild');
@@ -9,8 +10,9 @@ const path = require('node:path');
 async function main() {
   const out = process.env.OUT || 'battle-review';
   const map = process.argv[2] || 'bastion';
-  const frames = Number(process.env.FRAMES || 4);
-  const seed = Number(process.env.SEED || 5), tick = Number(process.env.TICK || 350);
+  const formation = process.env.FORMATION === '1';
+  const frames = Number(process.env.FRAMES || (formation ? 5 : 4));
+  const seed = Number(process.env.SEED || 5), tick = Number(process.env.TICK || (formation ? 265 : 350));
   if (![frames, seed, tick].every(Number.isSafeInteger) || frames < 1 || tick < 0) throw Error('Invalid frame count, seed or tick');
   const src = buildSync({
     entryPoints: [path.join(__dirname, 'battle-scene.js')], bundle: true, format: 'esm', write: false,
@@ -20,7 +22,7 @@ async function main() {
     args: process.env.MESA ? ['--use-gl=angle', '--use-angle=gl-egl', '--ignore-gpu-blocklist'] : [],
   });
   try {
-    const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+    const page = await browser.newPage({ viewport: formation ? { width: 640, height: 360 } : { width: 1280, height: 720 } });
     const errors = [];
     page.on('pageerror', e => errors.push(e.message));
     page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
@@ -30,24 +32,26 @@ async function main() {
       if (file.startsWith('/assets/')) return route.fulfill({ path: path.join(__dirname, '../../public', file) });
       return route.abort();
     });
-    await page.goto('http://battle.test/');
+    await page.goto(formation ? 'http://battle.test/?foundry=1' : 'http://battle.test/');
     await page.addScriptTag({ content: src, type: 'module' });
     await page.waitForFunction(() => !!window.prepare, null, { timeout: 180000 });
-    const units = await page.evaluate(args => window.prepare(...args), [map, seed, tick]);
+    const units = await page.evaluate(args => window.prepare(...args), [map, seed, tick, formation]);
     await page.waitForFunction(() => window.ready(), null, { timeout: 180000 });
     await page.waitForLoadState('networkidle');
     fs.mkdirSync(out, { recursive: true });
     const results = [];
-    for (const zoom of [1, 2.15, 11, 'director']) {
+    const views = formation ? [1.18, 3.5, 10] : [1, 2.15, 11, 'director'];
+    for (const zoom of views) {
+      if (formation) await page.evaluate(z => { window.capture(z, true); window.capture(z, true); }, zoom);
       for (let i = 0; i < frames; i++) {
-        const { stats, data } = await page.evaluate(z => window.capture(z), i ? null : zoom);
+        const { stats, data } = await page.evaluate(z => window.capture(z), i && !formation ? null : zoom);
         if (errors.length) throw Error(errors.join('\n'));
         fs.writeFileSync(path.join(out, String(results.length).padStart(4, '0') + '.jpg'), Buffer.from(data.split(',')[1], 'base64'));
         results.push(stats);
         console.log(stats);
       }
     }
-    fs.writeFileSync(path.join(out, 'stats.json'), JSON.stringify({ map, seed, units, results }, null, 2));
+    fs.writeFileSync(path.join(out, 'stats.json'), JSON.stringify({ map, seed, units, formation, results }, null, 2));
   } finally { await browser.close(); }
 }
 main().catch(e => { console.error(e); process.exitCode = 1; });
