@@ -1,4 +1,4 @@
-// Pure maths for the garage's 3D unit stage (UnitStage3D): which preview to use, the orbit camera, and projecting mount
+// Pure maths for the garage's 3D unit stage (UnitStage3D): the orbit camera, and projecting mount
 // points to the screen for the socket overlay. No three.js / DOM, so it is unit-testable (test/stage3d.test.ts).
 //
 // The orbit camera follows the battlefield camera's conventions (render/camera.ts, FieldView3D.placeCamera):
@@ -10,19 +10,11 @@
 
 import { FOV } from './view3d.ts';
 
-export type StageMode = '2d' | '3d';
-
-/** The designer shows the unit in 3D when the battlefield does (Settings.renderer) and WebGL works; otherwise the classic
- *  2D blueprint. A 3D stage that failed to start (or lost its context) also falls back to 2D. */
-export function stageMode(renderer: string | undefined, webgl: boolean, failed = false): StageMode {
-  return renderer === '3d' && webgl && !failed ? '3d' : '2d';
-}
-
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 /** a - b wrapped into -PI..PI */
 const angleDiff = (a: number, b: number) => { let d = (a - b) % (2 * Math.PI); if (d > Math.PI) d -= 2 * Math.PI; else if (d < -Math.PI) d += 2 * Math.PI; return d; };
 
-/** zoom range relative to the fit view (same as the 2D blueprint) */
+/** zoom range relative to the fit view */
 export const ZOOM_MIN = 0.5;
 export const ZOOM_MAX = 5;
 /** battle camera: right-drag orbit speed (render/camera.ts ORBIT_RAD_PER_PX) and easing rate (Camera.smooth) */
@@ -131,7 +123,7 @@ export class OrbitCam {
   }
 }
 
-/** px per cell that fits a unit `ext` cells across into the smaller viewport edge (the 2D blueprint's fit) */
+/** px per cell that fits a unit `ext` cells across into the smaller viewport edge */
 export const fitK = (w: number, h: number, ext: number) => Math.max(1, Math.min(w, h)) / Math.max(0.5, ext);
 
 /** Project a world point through a column-major view-projection matrix (three.js Matrix4.elements) to CSS px.

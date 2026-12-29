@@ -1,6 +1,6 @@
 // Garage (hangar): design units from production frames and station loadouts, manage the collection and deck.
 //
-// Layout: roster | blueprint bench (unit on a true-scale 5 m grid, mount sockets on the hull) | parts bay (tabs + inspector).
+// Layout: roster | 3D hangar (mount sockets on the hull) | parts bay (tabs + inspector).
 // Modules are dragged from the bay onto the sockets drawn on the robot (or the loadout strip under it); dragging a mounted
 // module onto another socket swaps them, dragging it off the robot removes it.
 
@@ -9,7 +9,6 @@ import type { ScreenFn } from '../app.ts';
 import { sfx } from '../audio.ts';
 import { kiteOptions, ordersControl, ordersOf, orderFields, ringsOf } from './match-ui.ts';
 import { activeDeck, allDesigns, deleteDesign, isStandard, newDesignId, saveDesign, setDeck, stripStandard } from '../collection.ts';
-import { drawUnitPreview, type PreviewGeom } from '../render/field.ts';
 import { METERS_PER_CELL, fmtMeters } from '../../shared/grid.ts';
 import { randomDesignName } from '../../shared/names.ts';
 import { DECK_SIZE } from '../../shared/match.ts';
@@ -32,12 +31,7 @@ import { refitFrameForClass, keptModules, reqReason as reqReasonFor } from './ga
 import { loadSettings } from '../storage.ts';
 import { MAX_SYNCED_DESIGNS, syncProblem } from '../sync.ts';
 import { webglAvailable } from '../render/viewfactory.ts';
-import { stageMode } from '../render3d/stage-math.ts';
-import type { HighlightTone, StageRing, UnitStage3D } from '../render3d/UnitStage3D.ts';
-
-/** bench geometry: the 2D blueprint's (render/field.ts PreviewGeom) or the 3D stage's, whose sockets also say whether
- *  the hull hides them from the current camera angle */
-type Geom = Omit<PreviewGeom, 'mounts'> & { mounts: { x: number; y: number; r: number; occ?: boolean }[] };
+import type { HighlightTone, StageGeom, StageRing, UnitStage3D } from '../render3d/UnitStage3D.ts';
 
 const RANK: Record<MountClass, number> = MOUNT_RANK;
 const ML = MOUNT_LETTER;
@@ -58,7 +52,7 @@ function stationChip(c: ChassisDef, i: number, cur?: ModuleDef) {
 const NAME_MAX = 24;
 /** Weight bar spans 0..BAR_MAX load. */
 const BAR_MAX = 1.8;
-/** The bench never zooms in tighter than this many cells, so a 5 m scout looks small next to a 25 m titan. */
+/** Minimum span of the range diagram in battlefield cells. */
 const MIN_VIEW_CELLS = 3.4;
 
 type Tab = 'hull' | 'weapons' | 'systems' | 'orders' | 'intel';
@@ -280,23 +274,10 @@ export const garageScreen: ScreenFn<{ name: 'garage' }> = (app) => {
   type Picker = { kind: 'hull' } | { kind: 'slot'; slot: number; which: 'weapons' | 'systems' };
   let picker: Picker | null = null;
   const pickerUi = () => window.matchMedia('(max-width: 760px), (hover: none)').matches;
-  let viewExt = MIN_VIEW_CELLS;
-  /** blueprint zoom (1 = fit) and pan offset of the view centre (cells); wheel / buttons / drag empty space */
-  let zoom = 1, zoomT = 1;
-  /** zoom the hull sprites are baked at: follows zoomT only once a zoom gesture and its ease have settled, so wheeling
-   *  in on a titan re-bakes its sprites once instead of every frame (see drawUnitPreview's detailZoom) */
-  let detailZoom = 1, lastZoomAt = 0;
-  /** last user input touching the bench (zoom, pan, edits): the preview runs at full rate around it, throttled when idle */
-  let lastPoke = 0;
-  const poke = () => { lastPoke = performance.now(); };
-  const pan = { x: 0, y: 0 };
-  const ZOOM_MIN = 0.5, ZOOM_MAX = 5;
-  /** target zoom of whichever view is showing */
-  const curZoom = () => stage3d ? stage3d.zoom : zoomT;
   let destroyed = false;
-  let geom: Geom | null = null;
-  /** 3D designer stage (render3d/UnitStage3D, lazily loaded); null = the 2D blueprint */
   let stage3d: UnitStage3D | null = null;
+  let geom: StageGeom | null = null;
+  const curZoom = () => stage3d?.zoom ?? 1;
   /** socket under the pointer (on the hull or in the loadout strip): its turret lights up in 3D */
   let hoverSock: number | null = null;
 
@@ -309,9 +290,7 @@ export const garageScreen: ScreenFn<{ name: 'garage' }> = (app) => {
   const syncWarn = h('span.g-syncwarn', { role: 'status' });
   const listEl = h('div.g-items', { role: 'list' });
   const toolsEl = h('div.g-list-tools');
-  const gridCv = h('canvas.g-grid', { 'aria-hidden': 'true' });
-  const preview = h('canvas.g-preview', { 'aria-label': 'Unit blueprint', role: 'img' });
-  const preview3d = h('canvas.g-preview3d', { 'aria-label': 'Unit model: drag to turn, wheel to zoom', role: 'img' });
+  const stageStatus = h('div.g-stage-status', { role: 'status' }, 'Loading 3D preview…');
   const socketsEl = h('div.g-sockets');
   const ringLbls = h('div.g-ringlbls', { 'aria-hidden': 'true' });
   const stageTags = h('div.g-prev-tags');
@@ -350,33 +329,26 @@ export const garageScreen: ScreenFn<{ name: 'garage' }> = (app) => {
   const classEl = h('div.g-classes', { role: 'radiogroup', 'aria-label': 'Unit class' });
   const zoomLbl = h('span.g-zoomlbl', { 'aria-live': 'polite' }, '1×');
   const zbtn = (label: string, title: string, fn: () => void) => h('button.g-zoombtn', { type: 'button', title, 'aria-label': title, onclick: fn }, label);
-  const zoomCtl = h('div.g-zoom', { role: 'group', 'aria-label': 'Blueprint zoom' },
+  const zoomCtl = h('div.g-zoom', { role: 'group', 'aria-label': 'Model zoom' },
     zbtn('−', 'Zoom out (-)', () => setZoom(curZoom() / 1.4)),
     zbtn('Fit', 'Fit the unit (0 / double-click)', () => resetView()),
     zbtn('+', 'Zoom in (+)', () => setZoom(curZoom() * 1.4)),
     zoomLbl);
   const stage = h('div.g-stage', null,
-    gridCv, preview, preview3d, ringLbls, socketsEl,
+    stageStatus, ringLbls, socketsEl,
     h('div.g-stage-hud', null, stageTags, h('span.spacer'), zoomCtl, cycleBtn, rangeBtn),
     stageCost,
     stageHint,
   );
 
   stage.addEventListener('wheel', (e) => {
+    if (!stage3d) return;
     e.preventDefault();
-    if (stage3d) {
-      // the battle camera's wheel step (render/camera.ts CameraControls.wheel)
-      const dy = e.deltaMode === 1 ? e.deltaY * 33 : e.deltaMode === 2 ? e.deltaY * 400 : e.deltaY;
-      stage3d.zoomBy(Math.max(0.6, Math.min(1.7, Math.exp(-dy * (e.ctrlKey ? 0.011 : 0.0016)))));
-      zoomLbl.textContent = `${Math.round(stage3d.zoom * 10) / 10}×`;
-      return;
-    }
-    const r = stage.getBoundingClientRect();
-    setZoom(zoomT * Math.exp(-e.deltaY * 0.0015), { x: e.clientX - r.left, y: e.clientY - r.top });
+    const dy = e.deltaMode === 1 ? e.deltaY * 33 : e.deltaMode === 2 ? e.deltaY * 400 : e.deltaY;
+    stage3d.zoomBy(Math.max(0.6, Math.min(1.7, Math.exp(-dy * (e.ctrlKey ? 0.011 : 0.0016)))));
+    zoomLbl.textContent = `${Math.round(stage3d.zoom * 10) / 10}×`;
   }, { passive: false });
-  // drag empty blueprint to pan (sockets and buttons keep their own handling). 3D: left drag orbits (turn + tilt), right /
-  // middle / shift drag pans, two fingers pinch-zoom and twist-turn.
-  let panDrag: { x: number; y: number; px: number; py: number; id: number } | null = null;
+  // Left drag orbits, right / middle / Shift drag pans, two fingers pinch-zoom and twist-turn.
   const ptrs = new Map<number, { x: number; y: number; pan: boolean }>();
   let pinch: { d: number; a: number } | null = null;
   const pinchOf = () => {
@@ -384,20 +356,12 @@ export const garageScreen: ScreenFn<{ name: 'garage' }> = (app) => {
     return { d: Math.max(8, Math.hypot(a.x - b.x, a.y - b.y)), a: Math.atan2(b.y - a.y, b.x - a.x) };
   };
   stage.addEventListener('pointerdown', (e) => {
-    if ((e.target as HTMLElement).closest('button, .g-sock')) return;
-    if (stage3d) {
-      if (e.button > 2) return;
-      stage3d.touched();
-      ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY, pan: e.button !== 0 || e.shiftKey });
-      try { stage.setPointerCapture(e.pointerId); } catch { /* ignore */ }
-      stage.classList.add('panning');
-      pinch = ptrs.size === 2 ? pinchOf() : null;
-      return;
-    }
-    if (e.button !== 0) return;
-    panDrag = { x: e.clientX, y: e.clientY, px: pan.x, py: pan.y, id: e.pointerId };
-    stage.setPointerCapture(e.pointerId);
+    if (!stage3d || e.button > 2 || (e.target as HTMLElement).closest('button, .g-sock')) return;
+    stage3d.touched();
+    ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY, pan: e.button !== 0 || e.shiftKey });
+    try { stage.setPointerCapture(e.pointerId); } catch { /* ignore */ }
     stage.classList.add('panning');
+    pinch = ptrs.size === 2 ? pinchOf() : null;
   });
   stage.addEventListener('pointermove', (e) => {
     const p = ptrs.get(e.pointerId);
@@ -415,18 +379,13 @@ export const garageScreen: ScreenFn<{ name: 'garage' }> = (app) => {
         zoomLbl.textContent = `${Math.round(stage3d.zoom * 10) / 10}×`;
       } else if (p.pan) stage3d.pan(dx, dy);
       else stage3d.orbit(dx, dy);
-      return;
     }
-    if (!panDrag || e.pointerId !== panDrag.id || !geom) return;
-    pan.x = panDrag.px - (e.clientX - panDrag.x) / geom.px;
-    pan.y = panDrag.py - (e.clientY - panDrag.y) / geom.px;
-    poke();
   });
   const endPan = (e: PointerEvent) => {
     ptrs.delete(e.pointerId);
     pinch = null;
     if (ptrs.size) return;
-    panDrag = null; stage.classList.remove('panning');
+    stage.classList.remove('panning');
   };
   stage.addEventListener('pointerup', endPan);
   stage.addEventListener('pointercancel', endPan);
@@ -467,7 +426,7 @@ export const garageScreen: ScreenFn<{ name: 'garage' }> = (app) => {
         ),
         listEl,
       ),
-      h('section.g-bench', { 'aria-label': 'Blueprint' },
+      h('section.g-bench', { 'aria-label': '3D hangar and loadout' },
         h('div.g-namebar', null, nameInput, rerollBtn, revertBtn, saveBtn),
         classEl,
         mkitEl,
@@ -510,7 +469,6 @@ export const garageScreen: ScreenFn<{ name: 'garage' }> = (app) => {
     // a part picked for the previous design would grey out every socket of this one that it doesn't fit
     delete pinned.weapons; delete pinned.systems;
     prunePins();
-    pan.x = pan.y = 0; // new design: recentre (zoom level is kept)
     stage3d?.cam.recentre();
     nameInput.value = draft.name;
     update();
@@ -850,31 +808,20 @@ export const garageScreen: ScreenFn<{ name: 'garage' }> = (app) => {
     if (focus) (el.querySelector(`[data-fk="tab-${t}"]`) as HTMLElement | null)?.focus();
   }
 
-  function setZoom(z: number, about?: { x: number; y: number }) {
-    if (stage3d) {
-      stage3d.touched();
-      stage3d.cam.setZoom(z);
-      zoomLbl.textContent = `${Math.round(stage3d.zoom * 10) / 10}×`;
-      return;
-    }
-    const nz = Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, z));
-    // keep the point under the cursor fixed while zooming
-    if (about && geom) {
-      const wx = (about.x - geom.cx) / geom.px, wy = (about.y - geom.cy) / geom.px;
-      const f = 1 - zoomT / nz;
-      pan.x += wx * f; pan.y += wy * f;
-    }
-    zoomT = nz;
-    lastZoomAt = performance.now();
-    poke();
-    if (zoomT <= 1.001) { pan.x = 0; pan.y = 0; }
-    zoomLbl.textContent = `${Math.round(zoomT * 10) / 10}×`;
+  function setZoom(z: number) {
+    if (!stage3d) return;
+    stage3d.touched();
+    stage3d.cam.setZoom(z);
+    zoomLbl.textContent = `${Math.round(stage3d.zoom * 10) / 10}×`;
   }
+
   function resetView() {
-    if (stage3d) { stage3d.reset(); zoomLbl.textContent = '1×'; return; }
-    zoomT = 1; pan.x = pan.y = 0; zoomLbl.textContent = '1×'; lastZoomAt = performance.now(); poke(); }
+    stage3d?.reset();
+    zoomLbl.textContent = '1×';
+  }
 
   function toggleRanges() {
+    if (!stage3d) return;
     rangesOn = !rangesOn;
     sfx('click');
     update();
@@ -1066,7 +1013,6 @@ export const garageScreen: ScreenFn<{ name: 'garage' }> = (app) => {
 
   // ---------------- rendering ----------------
   function update() {
-    poke();
     cycleBtn.disabled = !draft.mounts.some(id => MODULE_BY_ID.get(id ?? '')?.kind === 'weapon');
     const fk = (document.activeElement as HTMLElement | null)?.dataset?.fk;
     if (activeSlot !== null && (activeSlot >= chassis().mounts.length ||
@@ -1543,11 +1489,12 @@ export const garageScreen: ScreenFn<{ name: 'garage' }> = (app) => {
       return b;
     }));
     lastSockKey = '';
-    // new socket nodes start unplaced: position them now rather than on the next preview frame (which can be
-    // a while off when the bench is throttled or scrolled out of view), so they never flash or sit at the corner
-    if (draft !== drawnDesign() || !geom) {
-      const g = previewGeomNow();
-      if (g) geom = g;
+    // An edit can replace the whole rig. Reproject before the new buttons are painted.
+    if (stage3d) {
+      try {
+        stage3d.setDesign(draft);
+        geom = stage3d.geom();
+      } catch (error) { previewFailed(error); }
     }
     placeSockets();
   }
@@ -1570,7 +1517,7 @@ export const garageScreen: ScreenFn<{ name: 'garage' }> = (app) => {
     const ms = geom.mounts;
     ms.forEach((m, i) => {
       const n = kids[i] as HTMLElement;
-      let r = Math.max(15, Math.min(stage3d ? 24 : 48, m.r * 1.1));
+      let r = Math.max(15, Math.min(24, m.r * 1.1));
       // crowded hulls (small stage, many sockets): never let a ring cover its neighbour's centre. A socket the hull
       // hides from this angle (drawn dimmer) never shrinks a visible one: a deck module that merely lines up behind
       // the main gun used to squeeze the gun's ring to the minimum
@@ -2203,261 +2150,30 @@ export const garageScreen: ScreenFn<{ name: 'garage' }> = (app) => {
     ];
   }
 
-  // ---------------- blueprint grid ----------------
-  /** Reach rings for the range overlay (cells): weapons (with the design's range bonus), repair beams and auras. */
-  /** Reach rings for the range overlay (cells) — the same rings the battlefield draws (ringsOf), so the sim's rules
-   *  apply: range bonus scales guns and repair beams, not melee reach or dead zones. */
-  function rangeRings(): { r: number; min: number; color: string; label: string; mounts: number[]; melee: boolean }[] {
+  // ---------------- 3D hangar ----------------
+  /** Use the same range bonuses, dead zones and melee reach as the battlefield. */
+  function rangeRings(): StageRing[] {
     const st = statsOf(draft);
     if (!st) return [];
     return ringsOf(draft, st).map((o) => ({ r: o.range, min: o.minRange, color: o.color, label: o.label, mounts: o.mounts, melee: !!o.melee })).sort((a, b) => b.r - a.r);
   }
-  const rangeExtent = () => Math.max(MIN_VIEW_CELLS, ...rangeRings().map((o) => o.r * 2.18 + 1));
-
-  let gridKey = '';
-  function drawGrid(g: PreviewGeom) {
-    const r = gridCv.getBoundingClientRect();
-    if (r.width < 2 || r.height < 2) return;
-    const dpr = Math.min(2, window.devicePixelRatio || 1);
-    const rings = rangesOn ? rangeRings() : [];
-    const key = `${r.width}x${r.height}@${dpr}|${g.half.toFixed(1)}|${g.px.toFixed(2)}|${g.cx.toFixed(1)}|${g.cy.toFixed(1)}|${g.S}|${g.fw}x${g.fl}|${rings.map((o) => o.r + o.label + o.mounts.join(":")).join(",")}|${g.mounts.map((q) => `${q.x.toFixed(0)},${q.y.toFixed(0)}`).join(";")}`;
-    if (key === gridKey) return;
-    gridKey = key;
-    // resizing the backing store reallocates it: only when the stage size changes, not on every zoom/pan frame
-    const bw = Math.round(r.width * dpr), bh = Math.round(r.height * dpr);
-    if (gridCv.width !== bw) gridCv.width = bw;
-    if (gridCv.height !== bh) gridCv.height = bh;
-    const x = gridCv.getContext('2d');
-    if (!x) return;
-    x.setTransform(1, 0, 0, 1, 0, 0);
-    x.clearRect(0, 0, bw, bh);
-    // the context keeps its state across redraws now: restore the defaults the drawing below relies on
-    x.globalAlpha = 1; x.lineWidth = 1; x.setLineDash([]); x.textAlign = 'left'; x.textBaseline = 'alphabetic';
-    x.setTransform(dpr, 0, 0, dpr, 0, 0);
-    const W = r.width, H = r.height, P = g.px, FW = g.fw, FL = g.fl;
-    // footprint is centred on the hull's ground point
-    const fx0 = g.cx - (FW / 2) * P, fy0 = g.cy - (FL / 2) * P;
-    x.clearRect(0, 0, W, H);
-    // 1 m minor lines, 5 m (one cell) major lines, aligned to the footprint
-    const sub = P / METERS_PER_CELL;
-    if (sub >= 5) {
-      x.strokeStyle = 'rgba(120, 190, 230, 0.07)';
-      x.lineWidth = 1;
-      x.beginPath();
-      for (let k = Math.floor(-fx0 / sub); fx0 + k * sub < W; k++) { const X = Math.round(fx0 + k * sub) + 0.5; x.moveTo(X, 0); x.lineTo(X, H); }
-      for (let k = Math.floor(-fy0 / sub); fy0 + k * sub < H; k++) { const Y = Math.round(fy0 + k * sub) + 0.5; x.moveTo(0, Y); x.lineTo(W, Y); }
-      x.stroke();
-    }
-    x.strokeStyle = 'rgba(120, 200, 240, 0.2)';
-    x.beginPath();
-    for (let k = Math.floor(-fx0 / P); fx0 + k * P < W; k++) { const X = Math.round(fx0 + k * P) + 0.5; x.moveTo(X, 0); x.lineTo(X, H); }
-    for (let k = Math.floor(-fy0 / P); fy0 + k * P < H; k++) { const Y = Math.round(fy0 + k * P) + 0.5; x.moveTo(0, Y); x.lineTo(W, Y); }
-    x.stroke();
-    // cell-corner crosses
-    x.strokeStyle = 'rgba(160, 220, 255, 0.35)';
-    x.beginPath();
-    for (let i = Math.floor(-fx0 / P); fx0 + i * P < W; i++) for (let j = Math.floor(-fy0 / P); fy0 + j * P < H; j++) {
-      const X = Math.round(fx0 + i * P) + 0.5, Y = Math.round(fy0 + j * P) + 0.5;
-      x.moveTo(X - 3, Y); x.lineTo(X + 4, Y); x.moveTo(X, Y - 3); x.lineTo(X, Y + 4);
-    }
-    x.stroke();
-    // footprint
-    const fw = FW * P, fl = FL * P;
-    x.fillStyle = 'rgba(255, 176, 0, 0.06)';
-    x.fillRect(fx0, fy0, fw, fl);
-    x.setLineDash([6, 5]);
-    x.strokeStyle = 'rgba(255, 176, 0, 0.55)';
-    x.lineWidth = 1.5;
-    x.strokeRect(Math.round(fx0) + 0.5, Math.round(fy0) + 0.5, Math.round(fw), Math.round(fl));
-    x.setLineDash([]);
-    // dimension lines (top + left)
-    const label = (n: number) => `${n * METERS_PER_CELL} m`;
-    x.font = '600 14px "Barlow Condensed", system-ui, sans-serif';
-    x.fillStyle = 'rgba(255, 196, 64, 0.95)';
-    x.strokeStyle = 'rgba(255, 196, 64, 0.7)';
-    x.lineWidth = 1;
-    // keep the dimension lines clear of the sprite (giants overhang their footprint)
-    const dy = Math.max(14, fy0 - Math.max(16, g.half - (FL / 2) * P + 12));
-    dimLine(x, fx0, dy, fx0 + fw, dy, label(FW), false);
-    const dx = Math.max(14, fx0 - Math.max(16, g.half - (FW / 2) * P + 12));
-    dimLine(x, dx, fy0, dx, fy0 + fl, label(FL), true);
-    // FRONT: the hull faces up the bench; a chevron + label at the end of the top dimension line
-    {
-      const ax = fx0 + fw + 22, ay = dy;
-      x.fillStyle = 'rgba(255, 176, 0, 0.85)';
-      x.beginPath(); x.moveTo(ax, ay - 9); x.lineTo(ax + 8, ay + 3); x.lineTo(ax + 3, ay + 3); x.lineTo(ax + 3, ay + 9); x.lineTo(ax - 3, ay + 9); x.lineTo(ax - 3, ay + 3); x.lineTo(ax - 8, ay + 3); x.closePath(); x.fill();
-      x.textBaseline = 'middle';
-      x.fillText('FRONT', ax + 12, ay);
-      x.textBaseline = 'alphabetic';
-    }
-    // range rings
-    rings.forEach((o, i) => {
-      const R = o.r * P;
-      // measured from each weapon's own mount (melee: from the hull centre); several mounts -> rounded outline of all
-      const pts = o.melee ? [] : o.mounts.map((m) => g.mounts[m]).filter(Boolean);
-      const mx0 = pts.length ? Math.min(...pts.map((q) => q.x)) : g.cx, mx1 = pts.length ? Math.max(...pts.map((q) => q.x)) : g.cx;
-      const my0 = pts.length ? Math.min(...pts.map((q) => q.y)) : g.cy, my1 = pts.length ? Math.max(...pts.map((q) => q.y)) : g.cy;
-      const ring = (rad: number) => { x.roundRect(mx0 - rad, my0 - rad, mx1 - mx0 + 2 * rad, my1 - my0 + 2 * rad, rad); };
-      const ccx = (mx0 + mx1) / 2, ccy = (my0 + my1) / 2;
-      x.save();
-      x.globalAlpha = 0.12;
-      x.fillStyle = o.color;
-      x.beginPath(); ring(R);
-      if (o.min) ring(o.min * P);
-      x.fill('evenodd');
-      x.globalAlpha = 0.95;
-      x.strokeStyle = o.color;
-      x.lineWidth = 2;
-      x.beginPath(); ring(R); x.stroke();
-      if (o.min) { x.setLineDash([5, 5]); x.beginPath(); ring(o.min * P); x.stroke(); x.setLineDash([]); }
-      // a dot on each mount the ring is measured from
-      x.fillStyle = o.color;
-      for (const q of pts) { x.beginPath(); x.arc(q.x, q.y, 3, 0, Math.PI * 2); x.fill(); }
-      // label on the ring, staggered so stacked rings don't collide
-      const a = -Math.PI / 2 + (i % 2 ? 0.42 : -0.42) * Math.ceil(i / 2);
-      const lx = ccx + Math.cos(a) * (R + (mx1 - mx0) / 2), ly = ccy + Math.sin(a) * (R + (my1 - my0) / 2);
-      const txt = o.label;
-      x.font = '700 14px "Barlow Condensed", system-ui, sans-serif';
-      const tw = Math.min(260, x.measureText(txt).width) + 12;
-      const bx = Math.max(6, Math.min(W - tw - 6, lx - tw / 2)), by = Math.max(6, Math.min(H - 28, ly - 11));
-      x.fillStyle = 'rgba(5, 7, 9, 0.9)';
-      x.fillRect(bx, by, tw, 22);
-      x.fillStyle = o.color;
-      x.fillRect(bx, by, 4, 22);
-      x.fillStyle = '#f1ece0';
-      x.textBaseline = 'middle';
-      x.fillText(txt, bx + 9, by + 11.5, tw - 12);
-      x.restore();
-    });
-    if (rangesOn && !rings.length) {
-      x.font = '700 16px "Barlow Condensed", system-ui, sans-serif';
-      x.fillStyle = 'rgba(241, 236, 224, 0.8)';
-      x.textAlign = 'center';
-      x.fillText('No ranged parts mounted', W / 2, 60);
-      x.textAlign = 'left';
-    }
-    // scale bar (bottom-left): one cell
-    const bx = 18, by = H - 20;
-    x.fillStyle = 'rgba(8, 14, 20, 0.75)';
-    x.fillRect(bx - 8, by - 20, P + 60, 30);
-    x.strokeStyle = '#e8e2d0';
-    x.lineWidth = 2;
-    x.beginPath();
-    x.moveTo(bx, by - 6); x.lineTo(bx, by); x.lineTo(bx + P, by); x.lineTo(bx + P, by - 6);
-    x.stroke();
-    x.fillStyle = '#e8e2d0';
-    x.font = '700 13px "Barlow Condensed", system-ui, sans-serif';
-    x.textBaseline = 'alphabetic';
-    x.fillText(`${METERS_PER_CELL} m`, bx + P + 8, by + 1);
-    x.font = '600 13px "Barlow Condensed", system-ui, sans-serif';
-    x.fillStyle = 'rgba(232, 226, 208, 0.6)';
-    x.fillText('1 CELL', bx, by - 9);
-  }
-
-  function dimLine(x: CanvasRenderingContext2D, x0: number, y0: number, x1: number, y1: number, label: string, vertical: boolean) {
-    x.beginPath();
-    x.moveTo(x0, y0); x.lineTo(x1, y1);
-    const t = 5;
-    if (vertical) { x.moveTo(x0 - t, y0); x.lineTo(x0 + t, y0); x.moveTo(x1 - t, y1); x.lineTo(x1 + t, y1); }
-    else { x.moveTo(x0, y0 - t); x.lineTo(x0, y0 + t); x.moveTo(x1, y1 - t); x.lineTo(x1, y1 + t); }
-    x.stroke();
-    const mx = (x0 + x1) / 2, my = (y0 + y1) / 2;
-    const tw = x.measureText(label).width + 8;
-    x.save();
-    x.translate(mx, my);
-    if (vertical) x.rotate(-Math.PI / 2);
-    x.fillStyle = '#0a141c';
-    x.fillRect(-tw / 2, -8, tw, 16);
-    x.fillStyle = 'rgba(255, 196, 64, 0.95)';
-    x.textAlign = 'center';
-    x.textBaseline = 'middle';
-    x.fillText(label, 0, 1);
-    x.restore();
-    x.textAlign = 'left';
-  }
-
-  // ---------------- animation ----------------
-  function fit(c: HTMLCanvasElement): boolean {
-    const r = c.getBoundingClientRect();
-    if (r.width < 2 || r.height < 2 || r.bottom < 0 || r.top > innerHeight) return false;
-    return true; // drawUnitPreview sizes the backing store itself (one formula, no per-frame reallocation)
-  }
-  /** The bench geometry for the current draft/zoom/pan without drawing (null while the stage has no size). */
-  function previewGeomNow(): Geom | null {
-    if (stage3d) { stage3d.setDesign(draft); return stage3d.geom(); }
-    if (preview.clientWidth < 2 || preview.clientHeight < 2) return null;
-    try {
-      return drawUnitPreview(preview, draft, { side: 0, angle: -Math.PI / 2, minExtent: viewExt, still: true, zoom, pan, measureOnly: true });
-    } catch { return null; }
-  }
-  const drawnDesign = () => drawn?.d ?? null;
-  let frame = 0;
   let raf = 0;
-  /** the preview canvas's last real render: its geometry, design and size (a gesture CSS-scales it from there) */
-  let drawn: { g: PreviewGeom; d: Design; w: number; h: number } | null = null;
-  let lastPreview = 0, lastNow = 0, drewLast = false;
-  /** frame time (ms) of frames that follow a full preview render: the real cost incl. raster, which JS timing misses */
-  let drawCost = 16;
-  const tick = (now: number) => {
-    if (destroyed) return;
-    const t = now / 1000;
-    const dt = lastNow ? Math.min(250, now - lastNow) : 16;
-    lastNow = now;
-    if (drewLast) drawCost = drawCost * 0.7 + dt * 0.3;
-    drewLast = false;
+  function tick(now: number) {
+    if (!stage3d || destroyed) return;
     try {
-      if (stage3d) tick3d(now);
-      else if (fit(preview)) {
-        const want = rangesOn ? rangeExtent() : MIN_VIEW_CELLS;
-        const extMoving = Math.abs(want - viewExt) > 1e-6;
-        viewExt += (want - viewExt) * (Math.abs(want - viewExt) < 0.01 ? 1 : 0.18);
-        const zooming = zoom !== zoomT;
-        zoom += (zoomT - zoom) * (Math.abs(zoomT - zoom) < 0.002 ? 1 : 0.22);
-        if (zoom === zoomT && now - lastZoomAt > 160) detailZoom = zoomT;
-        const gesture = zooming || extMoving || !!panDrag || now - lastZoomAt < 160;
-        // a big hull zoomed in costs ~10 full-canvas blits per render: where that can't keep up (CPU-rastered canvas,
-        // hi-dpi), pan/zoom gestures CSS-scale the last render and only re-render every few frames' worth of time, and an
-        // idle bench redraws at <= 10 fps (only rotors / glows animate); a fast machine redraws every frame
-        const slow = drawCost > 24;
-        const same = !!drawn && drawn.d === draft && drawn.w === preview.clientWidth && drawn.h === preview.clientHeight;
-        const opts = { side: 0 as const, time: t, angle: -Math.PI / 2, minExtent: viewExt, still: true, zoom, pan, detailZoom };
-        if (slow && gesture && same && now - lastPreview < Math.max(250, drawCost * 4)) {
-          const g2 = drawUnitPreview(preview, draft, { ...opts, measureOnly: true });
-          if (g2 && drawn) {
-            const k = g2.px / drawn.g.px;
-            preview.style.transform = `translate(${(g2.cx - k * drawn.g.cx).toFixed(2)}px, ${(g2.cy - k * drawn.g.cy).toFixed(2)}px) scale(${k.toFixed(4)})`;
-            geom = g2;
-            drawGrid(g2); placeSockets();
-          }
-        } else if (!same || (!slow && (gesture || now - lastPoke < 500)) || (slow && !gesture && preview.style.transform !== '')
-          || now - lastPreview >= (slow ? Math.max(100, drawCost * 4) : 30)) {
-          geom = drawUnitPreview(preview, draft, opts);
-          preview.style.transform = '';
-          lastPreview = now;
-          drewLast = true;
-          drawn = geom ? { g: geom, d: draft, w: preview.clientWidth, h: preview.clientHeight } : null;
-          if (geom) { drawGrid(geom); placeSockets(); }
-        }
-      }
-      frame++;
-    } catch (err) {
-      // a renderer hiccup must never kill the garage
-      if (frame < 3) console.warn('preview render failed', err);
-    }
-    raf = requestAnimationFrame(tick);
-  };
+      drawStage(stage3d, now);
+      raf = requestAnimationFrame(tick);
+    } catch (error) { previewFailed(error); }
+  }
 
   /** range rings of the draft (recomputed only when the design changes) */
   let ringsOf3d: { d: Design; rings: StageRing[] } | null = null;
-  function tick3d(now: number) {
-    const s3 = stage3d!;
-    s3.setDesign(draft);
+  function drawStage(s3: UnitStage3D, now: number) {
     let rings: StageRing[] | null = null;
     if (rangesOn) {
       if (ringsOf3d?.d !== draft) ringsOf3d = { d: draft, rings: rangeRings() };
       rings = ringsOf3d.rings;
     }
-    // the model stands at battle scale (bodyScale): a slightly tighter minimum keeps a light unit as big as the 2D art
     s3.minExtent = rings ? Math.max(MIN_VIEW_CELLS, ...rings.map((o) => o.r * 2.18 + 1)) : 1.55;
     s3.setRings(rings);
     s3.hold = stageHover || !!drag?.started;
@@ -2497,34 +2213,46 @@ export const garageScreen: ScreenFn<{ name: 'garage' }> = (app) => {
     });
   }
 
-  /** Switch to the 3D stage when the renderer setting asks for it and WebGL works (else, or on failure, stay 2D). */
-  function start3d() {
-    const st = loadSettings();
-    if (stageMode(st.renderer, webglAvailable()) !== '3d') return;
-    import('../render3d/UnitStage3D.ts').then((m) => {
-      if (destroyed || stage3d) return;
-      try {
-        const s3 = new m.UnitStage3D(preview3d, { shadows: st.shadows !== false, textures: st.unitTextures !== false });
-        stage3d = s3;
-        s3.onLost = () => fallback2d('WebGL context lost');
-        stage.classList.add('is3d');
-        s3.setDesign(draft);
-        geom = s3.geom();
-        lastSockKey = '';
-        zoomLbl.textContent = '1×';
-        placeSockets();
-      } catch (e) { fallback2d(e); }
-    }).catch((e) => fallback2d(e));
+  async function start3d() {
+    if (!webglAvailable()) {
+      stageStatus.replaceChildren(h('strong', null, 'WebGL 2 required'),
+        'Enable hardware acceleration or use a browser with WebGL 2. You can still edit the loadout below.');
+      return;
+    }
+    stageStatus.textContent = 'Loading 3D preview…';
+    try {
+      const { UnitStage3D } = await import('../render3d/UnitStage3D.ts');
+      if (destroyed) return;
+      // A lost WebGL context belongs to the old canvas. Give retries a fresh one.
+      const canvas = h('canvas.g-preview3d', { 'aria-label': 'Unit model. Drag to turn, wheel to zoom.', role: 'img' });
+      stage.prepend(canvas);
+      const st = loadSettings();
+      stage3d = new UnitStage3D(canvas, { shadows: st.shadows !== false, textures: st.unitTextures !== false });
+      stage3d.onLost = () => previewFailed('WebGL context lost');
+      stage3d.setDesign(draft);
+      stage.classList.add('is3d');
+      zoomLbl.textContent = '1×';
+      raf = requestAnimationFrame(tick);
+    } catch (error) { previewFailed(error); }
   }
-  function fallback2d(why: unknown) {
-    console.warn('3D unit stage unavailable, using the 2D blueprint', why);
+
+  function previewFailed(error: unknown) {
+    if (destroyed) return;
+    console.warn('3D unit preview unavailable', error);
+    cancelAnimationFrame(raf);
     const s3 = stage3d;
     stage3d = null;
-    try { s3?.dispose(); } catch { /* ignore */ }
-    stage.classList.remove('is3d');
+    try { s3?.dispose(); } catch { /* context may already be lost */ }
+    stage.querySelector('canvas')?.remove();
+    stage.classList.remove('is3d', 'panning');
+    ptrs.clear();
+    pinch = null;
+    geom = null;
+    placeSockets();
     ringLbls.replaceChildren(); ringLblKey = '';
-    geom = null; drawn = null; lastSockKey = '';
-    zoomLbl.textContent = `${Math.round(zoomT * 10) / 10}×`;
+    stageStatus.replaceChildren(h('strong', null, '3D preview unavailable'),
+      'Check WebGL 2 and your connection. You can still edit the loadout below.',
+      h('button.g-btn.small', { type: 'button', onclick: start3d }, 'Retry preview'));
   }
 
   const typing = () => {
@@ -2566,8 +2294,7 @@ export const garageScreen: ScreenFn<{ name: 'garage' }> = (app) => {
   nameInput.value = draft.name;
   renderTools();
   update();
-  raf = requestAnimationFrame(tick);
-  start3d();
+  void start3d();
 
   return {
     el,

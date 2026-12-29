@@ -1,19 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { DEFAULT_YAW, OrbitCam, ZOOM_MAX, ZOOM_MIN, fitK, mountWorld, project, radiusPx, stageMode, stagePitch, type V3 } from '../src/client/render3d/stage-math.ts';
+import { DEFAULT_YAW, OrbitCam, ZOOM_MAX, ZOOM_MIN, fitK, mountWorld, project, radiusPx, stagePitch, type V3 } from '../src/client/render3d/stage-math.ts';
 import { STAGE_HIGH, STAGE_LOW } from '../src/client/render3d/stage-math.ts';
 import { FOV } from '../src/client/render3d/view3d.ts';
 
 const DEG = Math.PI / 180;
-
-test('stage mode: 3D only when the renderer setting asks for it and WebGL works', () => {
-  assert.equal(stageMode('3d', true), '3d');
-  assert.equal(stageMode('2d', true), '2d');
-  assert.equal(stageMode('3d', false), '2d');
-  assert.equal(stageMode(undefined, true), '2d');
-  assert.equal(stageMode('3d', true, true), '2d', 'a stage that failed to start falls back to 2D');
-});
 
 test('orbit camera: pitch stays in the inspection range (12..72 deg) whatever the zoom and tilt', () => {
   const c = new OrbitCam();
