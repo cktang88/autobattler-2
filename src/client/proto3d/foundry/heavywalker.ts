@@ -117,12 +117,13 @@ export function heavyLegs(titan:boolean,far:boolean){
     const limb=new T.Group()
     limb.name='limb'
     limb.position.z=s*stance*.001
+    if(!titan)limb.position.y=-.133
     limb.rotation.y=-s*(titan?.052:.032)
     base.add(limb)
     const {casting,ram,plate,pipe}=mill(limb,far,s)
     const step=s*(titan?49:16)
-    const kx=titan?137+step*.3:-297+step*.37, ky=titan?-291:-152, kz=titan?74:107
-    const ax=titan?-52+step:-451+step, ay=titan?-678:-436, az=titan?119:204
+    const kx=titan?137+step*.3:-173+step*.37, ky=titan?-291:-214, kz=titan?74:107
+    const ax=titan?-52+step:-347+step, ay=titan?-678:-505, az=titan?119:204
     const sole=ay-(titan?113:109)
     const hip:P=[0,0,0],knee:P=[kx,ky,kz],ankle:P=[ax,ay,az]
     function at(a:P,b:P,t:number,dx=0,dz=0):P{
@@ -154,12 +155,27 @@ export function heavyLegs(titan:boolean,far:boolean){
         ram('trim',[u,v,z+w*1.145],[u,v,z+w*1.199],r*.068,r*.068,6)
       }
     }
-    upper.ram('steel',[0,0,0],[0,0,stance],68)
-    upper.ram('recess',[0,0,86],[0,0,stance-84],91)
-    upper.casting('steel',[titan?-91:-55,-82,59,66,66],[-42,-168,127,83,85],[43,-178,169,79,78],[82,-118,97,58,58])
-    upper.casting('armor',[-31,-102,106,57,52],[21,-176,172,88,84],[51,-128,185,97,61])
-    upper.pipe([[-87,44,10],[-171,2,91],[-134,-25,151],[-15,2,183]],13)
-    axle(hip,titan?103:104,titan?104:86)
+    if(titan){
+      upper.ram('steel',[0,0,0],[0,0,stance],68)
+      upper.ram('recess',[0,0,86],[0,0,stance-84],91)
+      upper.casting('steel',[-91,-82,59,66,66],[-42,-168,127,83,85],[43,-178,169,79,78],[82,-118,97,58,58])
+      upper.casting('armor',[-31,-102,106,57,52],[21,-176,172,88,84],[51,-128,185,97,61])
+      upper.pipe([[-87,44,10],[-171,2,91],[-134,-25,151],[-15,2,183]],13)
+    }else{
+      // The drop box carries the hip spindles below the armoured keel.
+      upper.casting('steel',[-225,-27,39,18,18],[-155,-69,85,33,33],[-87,-103,73,52,52],[-21,-78,52,51,51])
+      upper.casting('armor',[-214,24,62,16,16],[-132,46,101,27,27],[-93,49,89,31,31])
+      upper.ram('recess',[0,-91,0],[0,61,0],76)
+      upper.ram('steel',[0,-77,0],[0,-51,0],87)
+      upper.ram('trim',[0,-42,0],[0,-33,0],77)
+      upper.ram('steel',[0,-133,24],[0,-133,181],42)
+      upper.ram('trim',[0,-133,66],[0,-133,124],36)
+      upper.ram('steel',[0,-133,59],[0,-133,79],49)
+      upper.ram('trim',[54,-151,43],[86,-176,199],11)
+      upper.ram('steel',[65,-160,102],[86,-176,199],18)
+      upper.pipe([[-72,-61,21],[-109,-97,59],[-84,-161,127],[-6,-164,166]],8)
+    }
+    axle(hip,titan?103:79,titan?104:73)
     axle(knee,titan?89:72,titan?104:78)
     axle(ankle,titan?69:61,titan?95:83)
     ram('steel',hip,knee,titan?73:51)
@@ -189,10 +205,15 @@ export function heavyLegs(titan:boolean,far:boolean){
       // Armoured upper thigh slopes aft. Two links leave a through-slot
       // for the shin jack and a clear gap between the heel and the hock.
       casting('steel',[ky-29,kx-16,kx+67,107,52],[ky+41,kx-42,kx+155,85,66],[-28,-238,64,44,83],[44,-167,82,17,69])
-      casting('armor',[ky+28,kx-11,kx+114,104,57],[-66,-292,-27,72,88],[13,-218,87,38,96],[64,-169,86,14,83],[89,-143,41,11,52])
+      casting('armor',[ky+28,kx-11,kx+114,104,57],[-83,-241,-27,72,76],[13,-155,87,38,85],[64,-106,86,14,72],[77,-71,41,11,46])
       casting('armor',[-139,-178,-68,139,36],[-74,-221,22,126,46],[7,-182,83,103,42],[46,-139,51,84,29])
-      casting('armor',[-183,-69,36,93,21],[-98,-93,86,83,54],[-29,-138,136,64,67],[27,-117,116,58,52],[61,-76,61,43,41])
+      casting('armor',[-165,-46,44,112,24],[-112,-71,97,104,51],[-46,-105,131,85,62],[23,-86,109,62,46],[49,-63,81,49,38])
       casting('steel',[-118,61,77,86,35],[-46,103,144,65,53],[8,86,133,61,48])
+      casting('armor',[-42,-158,89,48,74],[39,-103,74,35,72],[67,-64,35,31,51])
+      if(!far){
+        for(let i=0;i<4;i++)plate('steel',[-51+i*16,64,74],8,9,43).rotation.z=-.23
+        for(const x of [-63,18])ram('trim',[x,-57,128],[x,-57,151],6,6,6)
+      }
       actuator([kx+71,ky+51,kz],[ax+72,ay+25,az],24)
       for(const dir of [-1,1]){
         const z=dir*64
@@ -210,6 +231,16 @@ export function heavyLegs(titan:boolean,far:boolean){
     casting('armor',[sole+36,ax-heel,ax-57,az,93],[sole+61,ax-heel+8,ax-45,az,99],[ay+29,ax-75,ax-36,az,65])
     for(const d of [-1,1]){
       const z=az+d*(titan?64:61),tip=ax+(titan?211:182)
+      if(!titan){
+        // Narrow outboard claws hinge from the ankle frame.
+        const end=z+d*19
+        casting('rubber',[sole,ax+51,tip,end,33],[sole+18,ax+39,tip+6,end,38])
+        casting('steel',[sole+16,ax+27,tip+4,end,36],[sole+38,ax+23,tip-3,end,36],[ay-19,ax+8,tip-58,z,41])
+        casting('armor',[sole+27,tip-44,tip+4,end,32],[sole+53,tip-57,tip-7,end,34],[ay-16,ax+27,tip-61,z,32],[ay-1,ax+39,tip-84,z,25])
+        ram('steel',[ax+53,ay-31,z-39],[ax+53,ay-31,z+39],26)
+        ram('trim',[ax+53,ay-31,z+37],[ax+53,ay-31,z+42],12)
+        continue
+      }
       casting('rubber',[sole,ax+24,tip,z,51],[sole+24,ax+17,tip+4,z,57])
       casting('armor',[sole+23,ax+22,tip+4,z,57],[sole+47,ax+13,tip,z,56],[ay-14,ax+18,tip-51,z,51],[ay+10,ax+34,tip-71,z,34])
       ram('steel',[ax+63,ay-41,z-58],[ax+63,ay-41,z+58],24)
