@@ -2985,10 +2985,9 @@ export class FieldView3D implements BattleView {
             this.afterPose.push(() => {
               const tip = paired && this.posedRig(tool.unit)?.muzzleWorld(tool.mount,_v3);
               const px = tip ? tip.x : x, py = tip ? tip.y : yh, pz = tip ? tip.z : z;
-              if (vis === 'prod') fx.empHit(px,py,pz,s);
-              else if (vis === 'blade') fx.plasmaHit(px,py,pz,s);
+              const angle = paired ? tool.angle : Math.atan2(tdz,tdx);
+              if (vis === 'prod' || vis === 'blade') fx.hotContact(px,py,pz,angle,s,vis === 'prod');
               else if (vis === 'hammer' || vis === 'ram') {
-                const angle = paired ? tool.angle : Math.atan2(tdz,tdx);
                 if (paired) fx.strike(px, py, pz, angle, s, vis === 'hammer');
                 else fx.dustPuff(px, pz, .26+s*.17);
               } else {

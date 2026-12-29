@@ -1064,6 +1064,18 @@ export function buildGun(kind:string, seed:number, far:boolean, chassis='', flan
         }
       }
     }
+    if(chassis==='mantis'&&(id==='ram'||id==='shockprod')){
+      // Glands are attached to the wrist. Runners are part of the
+      // moving crosshead and remain inside the glands at full stroke.
+      for(const d of sides){
+        tube('steel',-.412,.213,0,d*.103,.071,.059,12)
+        tube('recess',.173,.266,0,d*.103,.078,.073,12)
+        parent=recoil
+        tube('trim',-.491,.47,0,d*.103,.039,.039,12)
+        if(!far)tube('steel',.311,.379,0,d*.103,.059,.07,12)
+        parent=gun
+      }
+    }
     if(chassis==='crab'){
       tube('steel',-.264,.193,0,0,.123,.113);
       tube('recess',.084,.126,0,0,.129);
@@ -1194,15 +1206,28 @@ export function buildGun(kind:string, seed:number, far:boolean, chassis='', flan
         }
       }
     }else if(id==='shockprod'){
+      // Ceramic insulator stacks in open load forks. The two copper
+      // shoes are the only bare contacts, protected by an upper bridge.
+      plate('steel',.296,.548,0,0,.197,.401,.841,-.18)
+      plate('armor',.278,.641,.074,0,.133,.337,.724,-.33)
       for(const sign of sides){
-        tube('armor',.232,.576,0,sign*.105,.079,.059);
-        tube('trim',.55,.915,0,sign*.105,.045,.029);
-        plate('steel',.253,.561,0,sign*.134,.123,.114,.72,-.15);
-        if(!far)for(let j=0;j<5;j++){
-          const x=.588+j*.052;
-          tube('glass',x,x+.025,0,sign*.105,.059-j*.004,.045-j*.004,10);
+        const z=sign*.105
+        tube('steel',.264,.633,0,z,.073,.077)
+        tube('brass',.56,.871,0,z,.044,.028)
+        plate('recess',.357,.588,0,sign*.168,.144,.071,.62,-.12)
+        tube('steel',.856,.931,0,z,.046,.058)
+        tube('brass',.923,.983,0,z,.058,.037)
+        tube('trim',.971,1,0,z,.036,.021)
+        if(!far){
+          tube('light',.899,.911,0,z,.056)
+          for(let j=0;j<4;j++){
+            const x=.62+j*.053
+            tube('trim',x,x+.037,0,z,.052-j*.003,.044-j*.004,12)
+            tube('recess',x+.019,x+.029,0,z,.055-j*.003,.055-j*.003,12)
+          }
+          loom('brass',.012,[.338,.092,sign*.161],[.48,.12,sign*.166],[.63,.062,sign*.111],[.662,.022,z])
+          plate('steel',.552,.809,.067,z,.055,.098,.42,-.19)
         }
-        tube('light',.898,1,0,sign*.105,.049,.007);
       }
     }else if(/drill/.test(id)){
       parent=new THREE.Group();

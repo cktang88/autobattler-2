@@ -470,7 +470,7 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
         }
         bake('bearing'+index,bearing,yaw,scale,scale,scale);
       }
-      if(tool)pitch.position.set((ch.id==='mantis'&&paired?1.104:ch.id==='crab'?trackedBeds.crab.toolLead:.414)*scale,.146*scale,paired?(sister?.405:-.405)*scale:0);
+      if(tool)pitch.position.set((ch.id==='mantis'?1.104:ch.id==='crab'?trackedBeds.crab.toolLead:.414)*scale,.146*scale,paired?(sister?.405:-.405)*scale:0);
       else pitch.position.set((ship?.153:main?axleLead(ch.id):.082)*scale,(main?axis:.198)*scale,paired||strider?(sister?spacing:-spacing):0);
       if(sister){
         // The common saddle turns with the lead weapon. Traverse the
@@ -590,11 +590,11 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
     }
     // Turn the complete Mantis drive, including the axle, onto its edge.
     if(ch.id==='mantis'&&tool&&t.spin)recoil.rotation.x=Math.PI/2;
-    if(ch.id==='mantis'&&tool&&/^(buzzsaw|grinder)$/.test(mod.id)){
-      // The piston runs down towards the victim's deck. Its gland is
-      // fixed at the pitch axis, the cutter and guard share the stroke.
-      pitch.rotation.z=-.31;
-      t.thrust=.68*breadth;
+    if(ch.id==='mantis'&&tool){
+      // The spike has the shortest throw. The electrodes work just
+      // above the plate, the saw teeth bite down onto it.
+      pitch.rotation.z=mod.id==='shockprod'?-.245:-.31;
+      t.thrust=(mod.id==='ram'?.472:mod.id==='shockprod'?.585:.68)*breadth;
     }
     t.tris=tris-start;
   }

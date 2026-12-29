@@ -1934,12 +1934,12 @@ export class Fx3D {
     }
   }
 
-  lightning(ax: number, ay: number, az: number, bx: number, by: number, bz: number, color: THREE.Color, w = 0.07, life = 0.2): void {
+  lightning(ax: number, ay: number, az: number, bx: number, by: number, bz: number, color: THREE.Color, w = 0.07, life = 0.2, flare = 1): void {
     // a zero-length arc has no direction: jag() would fill the instance buffer with NaN
     if (!(Math.hypot(bx - ax, by - ay, bz - az) > 1e-4)) return;
     this.bolts.push({ ax, ay, az, bx, by, bz, r: color.r, g: color.g, b: color.b, w, life, max: life, seed: (Math.random() * 1e9) | 0, roll: -1, pts: [] });
     if (this.bolts.length > 600) this.bolts.shift();
-    this.add.emit(bx, by, bz, 0, 0, 0, life, 0.6, 1.0, 0, 0, 0, 0, RAMPS.bolt, this.hdr);
+    this.add.emit(bx, by, bz, 0, 0, 0, life, 0.6*flare, flare, 0, 0, 0, 0, RAMPS.bolt, this.hdr*flare);
   }
 
   /** short crackle of arcs crawling over a stunned hull */
@@ -2303,6 +2303,29 @@ export class Fx3D {
     this.fire.emit(x, y, z, this.windX, 0.82, this.windZ, 0.38, 0.26 + 0.32 * s, 0.38 + s * 0.7, 1.2, 1.8, 0, 2, RAMPS.plasma, h);
     const n = this.lodN(3);
     for (let i = 0; i < n; i++) this.add.emit(x, y, z, R(-2, 2), R(0.5, 2.5), R(-2, 2), R(0.2, 0.4), 0.07, 0.02, 0, 1.5, -10, 3, RAMPS.plasma, h);
+  }
+
+  /** Short discharge from the two electrode shoes, or a hot line
+   * of cut metal. Confine the light to the working edge of the tool. */
+  hotContact(x:number,y:number,z:number,angle:number,size:number,electric:boolean):void {
+    const scale = Math.min(1.3, .69+size*.44);
+    const dx=Math.cos(angle), dz=Math.sin(angle);
+    const heat=this.hdr / (1+.09*this.heat.at(x,z));
+    if(electric && this.bolts.length<370){
+      const hue=_col.set('#82b4ff');
+      for(const side of [-1,1]){
+        const along=side*R(.065,.175)*scale,reach=R(.05,.127);
+        this.lightning(x-dz*side*.036,y,z+dx*side*.036,
+          x+dx*reach-dz*along,y+R(-.084,.102),z+dz*reach+dx*along,hue,.009*scale,.071,.085);
+      }
+    }
+    this.add.emit(x,y,z,0,0,0,.063,.164*scale,.035,0,0,0,0,electric?RAMPS.emp:RAMPS.plasma,heat*.65);
+    const n=this.lodN(electric ? 3 : 8);
+    for(let i=0;i<n;i++){
+      const tangent=(i%2?1:-1)*R(.5,3.1), back=R(.21,1.8);
+      this.add.emit(x,y,z,-dx*back-dz*tangent,R(-.25,2.4),-dz*back+dx*tangent,
+        R(.065,electric?.144:.291),.033*scale,.005,0,1.8,-13,3,electric?RAMPS.bolt:RAMPS.molten,heat*.91);
+    }
   }
 
   /** A punch digs into metal and throws swarf across the chisel.

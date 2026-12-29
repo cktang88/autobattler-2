@@ -139,6 +139,33 @@ export function station(system:string, width:number, paired:boolean, far:boolean
           hose([[.164,.207,s*.218],[.336,.248,s*.161],[.47,.225,s*.134],[.654,.175,s*.082]],.012);
         }
       }
+      if(chassis==='mantis'&&!paired){
+        // The single working head has two load paths either side of a
+        // boxed central knuckle. The twin shanks converge at the same
+        // reach as the separate wrists of a two-head machine.
+        skin([[.268,.061,.179,.102,.22],[.467,-.045,.183,.13,.246],
+          [.669,-.082,.137,.138,.256],[.948,.023,.157,.114,.19],
+          [1.118,.105,.185,.083,.136]],s,'steel')
+        skin([[.321,.122,.198,.16,.235],[.456,.051,.243,.148,.247],
+          [.62,-.041,.226,.146,.272],[.717,-.027,.185,.157,.224],
+          [.853,.084,.141,.135,.181]],s,'armor')
+        shaft('recess',.617,.057,s*.239,.116,.064)
+        shaft('steel',.617,.057,s*.274,.085,.029)
+        shaft('trim',.617,.057,s*.29,.05,.009)
+        strut('steel',[.544,-.026,s*.093],[.923,.084,s*.074],.05)
+        strut('trim',[.87,.069,s*.077],[1.104,.146,s*.057],.029)
+        shaft('armor',1.104,.146,s*.125,.094,.081)
+        shaft('steel',1.104,.146,s*.169,.071,.025)
+        if(!far){
+          shaft('recess',.617,.057,s*.296,.034,.014)
+          shaft('trim',1.104,.146,s*.185,.033,.01)
+          strut('recess',[.736,.159,s*.199],[.949,.172,s*.141],.035)
+          strut('trim',[.896,.168,s*.153],[1.079,.18,s*.131],.019)
+          hose([[.188,.172,s*.196],[.401,.239,s*.211],[.649,.216,s*.201],[.798,.142,s*.15],[.941,.184,s*.124]],.015)
+          for(const a of [0,2.094,4.188])
+            shaft('trim',.617+.07*Math.cos(a),.057+.07*Math.sin(a),s*.29,.009,.012)
+        }
+      }
       if(chassis==='mantis'&&paired){
         // Dropped elbows and paired return cylinders under the saw wrists.
         const z=s*edge
@@ -154,7 +181,7 @@ export function station(system:string, width:number, paired:boolean, far:boolean
         shaft('recess',.554,-.073,z,.055,.186)
         shaft('trim',.554,-.073,z,.028,.192)
         skin([[.89,.042,.168,edge-.054,edge+.054],[1.049,.052,.249,edge-.091,edge+.091],[1.149,.088,.219,edge-.072,edge+.072]],s,'armor')
-        if(kind==='buzzsaw'||kind==='grinder'){
+        {
           // Flared elbow shell behind the telescopic ram. The wrist guard
           // rides with the cutter itself, clearing the elbow on retraction.
           skin([[.237,.077,.141,edge-.071,edge+.055],[.476,-.123,.145,edge-.103,edge+.162],

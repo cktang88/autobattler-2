@@ -53,3 +53,25 @@ test('an assault brakes before running into a stationary enemy and engages in it
     }
   }
 });
+
+test('each Mantis wrist extends down and forward for a strike, single or paired', () => {
+  for (const id of assaultRig('mantis')!.tools) {
+    for (const far of [true,false]) for (const paired of [true,false]) {
+      const d={id,name:id,chassis:'mantis',mobility:'legs',mounts:[id,paired?id:null]};
+      const {turrets}=buildFoundryUnit(d,0,far,()=>new T.Mesh());
+      for (let i=0;i<(paired?2:1);i++) {
+        const wrist=turrets[i];
+        const tip=()=>wrist.muzzles[0].getWorldPosition(new T.Vector3()).multiplyScalar(bodyScale(1));
+        const start=tip();
+        assert.ok(start.x>.8 && start.x<.94,id);
+        assert.ok(paired ? Math.abs(start.z)>.17 : Math.abs(start.z)<1e-6,id);
+        recoilKick(wrist);
+        recoilRelax(wrist,.04);
+        const end=tip();
+        assert.ok(end.x>start.x+.1 && end.x<1.13 && end.y<start.y-.025,id);
+        recoilRelax(wrist,1);
+        assert.ok(tip().distanceTo(start)<1e-6,id);
+      }
+    }
+  }
+});
