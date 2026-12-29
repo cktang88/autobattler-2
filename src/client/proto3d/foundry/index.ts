@@ -30,6 +30,14 @@ import { siegeMount } from './siege-mount.ts';
 import { station, roofPivot, axleLead } from './station.ts';
 import { cast } from './metal.ts';
 
+// Paint pairs for the near model. Tactical casts retain the high-contrast
+// fleet colours so light and heavy formations read at the same distance.
+const enamel:Record<string,readonly [number,number]>={
+  broodmother:[0x627381,0x76716a],
+  scout:[0x5b6b72,0x746957],
+  goliath:[0x5c6e7a,0x796c60], leviathan:[0x6f7d86,0x807970], titan:[0x596b78,0x6b645d],
+}
+
 // Frame, roof height, maximum broadside bearing diameter in beams.
 // The gun group determines the cross-section and machinery inside that envelope.
 const frames:Record<string,[string,number,number]>={
@@ -117,10 +125,7 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
   root.add(body,base);
 
   function bake(key:string,source:T.Group,parent:T.Group,x=1,y=1,z=1){
-    // Graphite ceramic on the command walker. Preserve brighter team
-    // enamel and the shared distant palette at tactical scale.
-    const graphite = matriarch && !far ? (team ? 0x76716a : 0x627381) : undefined
-    const mesh=cast(source,team,far,key,graphite);
+    const mesh=cast(source,team,far,key,far ? undefined : enamel[ch.id]?.[team]);
     if(!mesh)return;
     mesh.name=key;
     mesh.scale.set(x,y,z);
