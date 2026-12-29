@@ -7,10 +7,11 @@ import { sfx } from '../audio.ts';
 import { drawPartIcon, drawUnitPreview } from '../render/icons.ts';
 import { apTier, computeStats, damageKinds, levelMult, standoffOrbit, type DefaultOrders } from '../../shared/stats.ts';
 import { firingText } from './garage-parts.ts';
-import { fireMods, mountDps, unitDps } from './deckstats.ts';
+import { fireMods, fittedWeapon, mountDps, unitDps } from './deckstats.ts';
 import { blockDims, fmtMeters, fmtSpeed } from '../../shared/grid.ts';
 import { hullK } from '../../shared/mountgeo.ts';
 import { MODULE_BY_ID } from '../../shared/parts.ts';
+import { hullRole } from '../../shared/hullRoles.ts';
 import { START_DELAYS, STANCES, TARGET_PRIORITIES, type Design, type ModuleDef, type Side, type Size, type Stance, type TargetPriority, type UnitBehavior, type UnitStats } from '../../shared/types.ts';
 
 // modals live in a light module so the menu can open them without loading the battle UI
@@ -313,6 +314,7 @@ function roleBadges(st: UnitStats, dp: { ground: number; air: number; weapons: n
 
 export function statCard(o: StatCardOpts): HTMLElement {
   const { design: d, st } = o;
+  const role = hullRole(d.chassis);
   const lv = o.level ?? 1, mult = levelMult(lv), squad = st.squad ?? 1;
   const dp = dpsSplit(d, st, lv);
   const tile = (icon: string, label: string, value: string, extra?: string | null, cls = '') =>
@@ -347,8 +349,9 @@ export function statCard(o: StatCardOpts): HTMLElement {
   const fm = fireMods(d);
   const perUnit = squad > 1 ? ' dps/unit' : ' dps';
   for (const id of d.mounts) {
-    const m = id ? MODULE_BY_ID.get(id) : undefined;
-    if (!m || m.kind === 'armor') continue;
+    const base = id ? MODULE_BY_ID.get(id) : undefined;
+    if (!base || base.kind === 'armor') continue;
+    const m = fittedWeapon(base, fm);
     const key = moduleRingKey(m, st);
     const icon = document.createElement('canvas');
     icon.className = 'sc-icon';
@@ -361,7 +364,7 @@ export function statCard(o: StatCardOpts): HTMLElement {
       const melee = m.projectile === 'melee';
       const range = (m.range ?? 0) * (melee ? 1 : st.rangeMult);
       const g = !!m.targetsGround, a = !!m.targetsAir;
-      const dps = mountDps(m, fm, lv); // incl. fire-rate / reload utilities, like the sim
+      const dps = mountDps(base, fm, lv);
       tags.push(firingText(m));
       if (m.splash) tags.push(`AoE ${fmtMeters(m.splash)} radius`);
       if (m.pierce) tags.push('Pierce');
@@ -406,6 +409,7 @@ export function statCard(o: StatCardOpts): HTMLElement {
   }
   return h('div.sc', null,
     h('div.sc-badges', null, ...flags),
+    role.description ? h('div.sc-note', null, h('b', null, role.name), ' · ', role.description) : null,
     squad > 1 ? h('div.sc-note', null, h('b', null, 'Per-unit stats'), ` · squad of ${squad} · ${big(hp * squad)} HP total`) : null,
     tiles,
     h('div.sc-dpsrow', null, dpsBox('ground', dp.ground), dpsBox('air', dp.air)),

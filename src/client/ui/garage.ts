@@ -5,6 +5,7 @@
 // module onto another socket swaps them, dragging it off the robot removes it.
 
 import { h } from '../app.ts';
+import { fireMods, fittedWeapon } from './deckstats.ts';
 import type { ScreenFn } from '../app.ts';
 import { sfx } from '../audio.ts';
 import { kiteOptions, ordersControl, ordersOf, orderFields, ringsOf } from './match-ui.ts';
@@ -13,6 +14,7 @@ import { METERS_PER_CELL, fmtMeters } from '../../shared/grid.ts';
 import { randomDesignName } from '../../shared/names.ts';
 import { DECK_SIZE } from '../../shared/match.ts';
 import { frameDrive, frameGuns, frameSlotError, frameErrors, weaponGauge, refitFrame } from '../../shared/frames.ts';
+import { hullRole } from '../../shared/hullRoles.ts';
 import { weaponCount, weaponFitError } from '../../shared/stats.ts';
 import { meleeSlots } from '../../shared/mountgeo.ts';
 import { CATEGORIES, CHASSIS, CHASSIS_BY_ID, DOMAINS, chassisDomain, MOBILITY_BY_ID, MODULES, MODULE_BY_ID, ROLES, fitsMount, MOUNT_RANK, MOUNT_LETTER, MOUNT_NAME, moduleTier, moduleRoles, weaponCap, requiresMatchingWeapons, allowsWeaponPairs } from '../../shared/parts.ts';
@@ -1574,11 +1576,13 @@ export const garageScreen: ScreenFn<{ name: 'garage' }> = (app) => {
 
   function renderMkit() {
     const c = chassis(), mob = MOBILITY_BY_ID.get(draft.mobility);
+    const role = hullRole(c.id);
     const btn = (label: string, value: string, fk: string, onclick: () => void) =>
       h('button.g-mkit-btn', { type: 'button', 'data-fk': fk, onclick }, h('span.g-mkit-k', null, label), h('span.g-mkit-v', null, value), h('span.g-mkit-go', { 'aria-hidden': 'true' }, '›'));
     mkitEl.replaceChildren(
       btn('Frame', c.name, 'mk-hull', () => openPicker({ kind: 'hull' })),
       h('div.g-mkit-btn.g-fixed-drive', null, h('span.g-mkit-k', null, 'Integrated drive'), h('span.g-mkit-v', null, mob?.name ?? draft.mobility)),
+      h('p.g-hull-brief', null, h('strong', null, role.name), ' ', role.description),
       h('p.g-mkit-hint', null, 'Tap a socket on the unit (or in the list below it) to fit a part'),
     );
   }
@@ -1643,6 +1647,7 @@ export const garageScreen: ScreenFn<{ name: 'garage' }> = (app) => {
 
   function partTile(o: {
     kind: 'chassis' | 'module'; id: string; name: string; sub: string; chip?: MountClass; cat?: string;
+    frame?: ReturnType<typeof hullRole>;
     /** a special trait line (frames with a bonus: +20% range, repair aura...), shown in gold with the name */
     trait?: string;
     cls: string; fk: string; title?: string; count?: number; onclick: () => void; ondblclick?: () => void; onkeydown?: (e: KeyboardEvent) => void;
@@ -1653,8 +1658,10 @@ export const garageScreen: ScreenFn<{ name: 'garage' }> = (app) => {
     },
     h('span.g-ptile-well', null, partIcon(o.kind, o.id, 50, o.kind === 'module'), o.chip ? partChip(MODULE_BY_ID.get(o.id)!, true) : null),
     h('span.g-ptile-name', null, o.name),
+    o.frame ? h('span.g-ptile-role', null, o.frame.name) : null,
     o.trait ? h('span.g-ptile-trait', null, o.trait) : null,
     h('span.g-ptile-sub', null, o.sub),
+    o.frame ? h('span.g-ptile-brief', null, o.frame.description) : null,
     o.count ? h('span.g-tile-n', { title: `Mounted ${o.count}×` }, `×${o.count}`) : null,
     );
     hoverable(t, { kind: o.kind, id: o.id });
@@ -1675,7 +1682,7 @@ export const garageScreen: ScreenFn<{ name: 'garage' }> = (app) => {
     const q = frameQuery.trim().toLowerCase();
     const fk = `${pick ? 'pk-' : ''}frame-search`;
     const search = kit.textField({
-      value: frameQuery, placeholder: 'Find frame, drive or weapon', label: 'Find frame, drive or compatible weapon', fk, className: 'g-search',
+      value: frameQuery, placeholder: 'Find frame, role, drive or weapon', label: 'Find frame, role, drive or compatible weapon', fk, className: 'g-search',
       icon: svgIcon('<circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/>'),
       onInput: v => {
         frameQuery = v;
@@ -1688,12 +1695,12 @@ export const garageScreen: ScreenFn<{ name: 'garage' }> = (app) => {
       onClear: () => { frameQuery = ''; update(); el.querySelector<HTMLInputElement>(`[data-fk="${fk}"]`)?.focus(); },
     });
     const shown = pool.filter(c => !sizeSel || c.size === sizeSel)
-      .filter(c => !q || [c.name, driveOf(c).name, ...gunSlots(c).flatMap(i => frameGuns(c.id, i).map(id => MODULE_BY_ID.get(id)!.name))]
+      .filter(c => !q || [c.name, hullRole(c.id).name, driveOf(c).name, ...gunSlots(c).flatMap(i => frameGuns(c.id, i).map(id => MODULE_BY_ID.get(id)!.name))]
         .some(name => name.toLowerCase().includes(q)))
       .sort((a, b) => a.size - b.size || a.weight - b.weight);
     const tiles = shown.map((c) => partTile({
       kind: 'chassis', id: c.id, name: c.name, sub: `${footDims(c)} · ${driveOf(c).name} · ${weaponSummary(c)}`,
-      trait: traitLine(c.traits),
+      frame: hullRole(c.id), trait: traitLine(c.traits),
       cls: [c.id === draft.chassis ? 'sel' : '', pinned.hull?.id === c.id ? 'pin' : ''].join(' '), fk: `${pick ? 'pk-' : ''}ch-${c.id}`,
       onclick: () => { if (pick) picker = null; pickChassis(c.id); },
     }));
@@ -1705,7 +1712,7 @@ export const garageScreen: ScreenFn<{ name: 'garage' }> = (app) => {
           options: [{ value: 0, label: 'All' }, ...sizes.map((z) => ({ value: z as number, label: footprintLabel(z), title: `${SIZE_CLASSES[z - 1]} hulls, ${footprintLabel(z)} across` }))],
           onChange: (v) => { sizeSel = v; sfx('click'); update(); },
         })),
-      h('div.g-ptiles', { role: 'group', 'aria-label': 'Chassis' }, ...tiles),
+      h('div.g-ptiles.g-frames', { role: 'group', 'aria-label': 'Chassis' }, ...tiles),
       !shown.length ? h('p.g-nomatch', null, 'No matching frame in this class and size.') : null,
     ].filter(Boolean) as HTMLElement[];
   }
@@ -1892,11 +1899,20 @@ export const garageScreen: ScreenFn<{ name: 'garage' }> = (app) => {
     cell(sq ? 'Cost/buy' : 'Cost', a.cost, b.cost, { invert: true });
     cell(sq ? 'DPS each' : 'DPS', a.dps, b.dps);
     cell(sq ? 'HP each' : 'HP', a.hp, b.hp);
+    const swapFrame = next.chassis !== draft.chassis;
+    if (swapFrame) {
+      cell('Armor', a.armor, b.armor);
+      cell('Shield', a.shield, b.shield);
+    }
     cell('Range', a.range * METERS_PER_CELL, b.range * METERS_PER_CELL, { unit: 'm' });
-    cell('Speed', a.speed * METERS_PER_CELL, b.speed * METERS_PER_CELL);
+    cell('Speed', a.speed * METERS_PER_CELL, b.speed * METERS_PER_CELL, { digits: 1, unit: 'm/s' });
+    if (swapFrame) {
+      cell('Turn', deg(a.turn), deg(b.turn), { unit: '°/s' });
+      if (!a.flying && !b.flying) cell('Reverse', a.reverse * 100, b.reverse * 100, { unit: '%' });
+    }
     cell('Load', a.load * 100, b.load * 100, { invert: true, unit: '%' });
     if (!cells.length) return null;
-    return h('div.g-insp-sec', null, h('span.g-sec-l', null, title), h('div.g-cmp', null, ...cells.slice(0, sq ? 6 : 5)));
+    return h('div.g-insp-sec', null, h('span.g-sec-l', null, title), h('div.g-cmp', null, ...(swapFrame ? cells : cells.slice(0, sq ? 6 : 5))));
   }
 
   function inspHead(kind: 'chassis' | 'module', id: string, name: string, sub: (Node | string | null)[], color?: string) {
@@ -1917,37 +1933,50 @@ export const garageScreen: ScreenFn<{ name: 'garage' }> = (app) => {
 
   function inspectChassis(c: ChassisDef): HTMLElement[] {
     const cur = c.id === draft.chassis;
+    const role = hullRole(c.id);
     const next = cur ? null : refitFrame(draft, c.id);
     const drive = driveOf(c);
     // the squad count comes from the design's per-unit price (stats.ts squadFor): what this hull would be with the
     // current loadout, not a fixed number per hull size
-    const sq = statsOf(next ?? draft)?.squad ?? 1;
+    const fitted = statsOf(next ?? draft);
+    const sq = fitted?.squad ?? 1;
     return [
       ((hd) => { if (traitLine(c.traits)) hd.classList.add('trait'); return hd; })(inspHead('chassis', c.id, c.name, [h('span.g-plate', null, footDims(c, true)), sq > 1 ? h('span.g-plate.squad', { title: `With this loadout one purchase deploys a block of ${sq} of these (cheaper units come in bigger squads: light ×16, ×8 or ×4, medium ×4 or ×2)` }, `Squad ×${sq}`) : null, roleTags(c.roles, 2)])),
+      h('p.g-hull-brief', null, h('strong', null, role.name), ' ', role.description),
       h('div.g-kstats', null,
-        kstat(sq > 1 ? 'Hull each' : 'Hull', String(c.hp), 'hp'),
-        kstat('Armor', String(c.armor)),
+        kstat(sq > 1 ? 'HP each' : 'Unit HP', String(fitted?.hp ?? c.hp)),
+        kstat('Armor', String(fitted?.armor ?? c.armor)),
         kstat('Sockets', h('span.g-chips', null, ...c.mounts.map((_,i) => stationChip(c,i)))),
         kstat('Weapons', weaponSummary(c), '', 'txt')),
       h('p.g-secnote', null, `${drive.name} · ${weaponRule(c)}`),
-      h('p.g-insp-desc', null, c.desc),
       next ? compare(next, 'If you switch') : null,
       h('div.g-insp-act', null, cur
         ? h('span.g-current', null, icon('check'), 'Current hull')
         : h('button.g-btn.primary', { type: 'button', onclick: () => pickChassis(c.id) }, 'Use this hull')),
       ...details([
+        row('Bare hull', `${c.hp} hp`),
+        row('Base armor', String(c.armor)),
         row('Weight', String(c.weight)),
         row('Agility', `×${c.agility.toFixed(2)}`),
         complexityRow(c.cost),
         row('Integrated drive', drive.name),
         row('Payload', `${drive.capacity[c.size - 1]} wt`),
+        fitted && !fitted.flying ? row('Reverse', `${Math.round(fitted.reverse * 100)}% speed`) : null,
+        role.kite ? row('Kite band', `${role.kite.map(n => Math.round(n * 100)).join('–')}% reach`) : null,
         ...gunSlots(c).map(i => row(bayName(c, i), frameGuns(c.id, i).map(id => MODULE_BY_ID.get(id)?.name).join(', '))),
       ], [c.traits.length ? h('div.g-fxs', null, ...c.traits.map((t) => h('span.g-fx', null, TRAIT_LABEL[t] ?? t))) : null]),
     ].filter(Boolean) as HTMLElement[];
   }
 
-  function inspectModule(m: ModuleDef): HTMLElement[] {
+  function inspectModule(base: ModuleDef): HTMLElement[] {
     const c = chassis();
+    const st = statsOf(draft);
+    const mounted = base.kind === 'weapon' ? fittedWeapon(base, fireMods(draft)) : base;
+    const m = st && mounted.kind === 'weapon' ? {
+      ...mounted,
+      range: (mounted.range ?? 0) * (mounted.projectile === 'melee' ? 1 : st.rangeMult),
+      spread: (mounted.spread ?? 0) * st.spreadMult,
+    } : mounted;
     const catName = CATEGORIES.find((k) => k.id === m.category)?.name ?? m.category;
     const keys: HTMLElement[] = [];
     const specs: (HTMLElement | null)[] = [];
@@ -1959,7 +1988,7 @@ export const garageScreen: ScreenFn<{ name: 'garage' }> = (app) => {
           h('span', { class: m.targetsGround ? 'on' : 'off', title: m.targetsGround ? 'Hits ground units' : "Can't hit ground units" }, icon('ground'), 'Gnd'),
           h('span', { class: m.targetsAir ? 'on' : 'off', title: m.targetsAir ? 'Hits aircraft' : "Can't hit aircraft" }, icon('air'), 'Air'))),
       );
-      const per = `${m.damage ?? 0}${m.pellets && m.pellets > 1 ? ` ×${m.pellets}` : ''}${m.burst && m.burst > 1 ? ` ×${m.burst} burst` : ''}`;
+      const per = `${fmt(m.damage ?? 0)}${m.pellets && m.pellets > 1 ? ` ×${m.pellets}` : ''}${m.burst && m.burst > 1 ? ` ×${m.burst} burst` : ''}`;
       specs.push(row('Damage', per), row('Firing', firingText(m)), row('Accuracy', accMeter(m)));
       if (m.splash) specs.push(row('AoE radius', fmtMeters(m.splash)));
       specs.push(row('Penetration', apBadge(m)), row('Damage type', damageKindBadges(m, true)));
@@ -1975,8 +2004,8 @@ export const garageScreen: ScreenFn<{ name: 'garage' }> = (app) => {
     if (trav !== null) specs.push(row('Turret turn', `${trav}°/s`, trav < SLOW_TURRET_DEG ? h('span.g-warnlbl', null, ' slow') : null));
     specs.push(complexityRow(m.cost));
     const fx = moduleEffects(m);
-    const target = autoSlot(m);
-    const lock = reqReason(m);
+    const target = autoSlot(base);
+    const lock = reqReason(base);
     const next = target !== null && draft.mounts[target] !== m.id ? (() => { const mounts = [...draft.mounts]; mounts[target] = m.id; return { ...draft, mounts }; })() : null;
     return [
       inspHead('module', m.id, m.name, [h('span.g-plate.cat', null, catName), partChip(m), m.requires ? h('span.g-plate.warn', null, m.requires === 'air' ? 'Air only' : 'Ground only') : null,
@@ -1989,7 +2018,7 @@ export const garageScreen: ScreenFn<{ name: 'garage' }> = (app) => {
       m.kind === 'weapon' || m.shield || m.armor || m.reactive || m.energyResist
         ? h('button.g-more.g-dr-link', { type: 'button', onclick: () => { sfx('click'); showDamageRules(el); } }, icon('help'), 'How damage works: shields, armour, penetration')
         : null,
-      lock ?? noFitReason(m) ? h('p.g-warnlbl', null, lock ?? noFitReason(m)) : null,
+      lock ?? noFitReason(base) ? h('p.g-warnlbl', null, lock ?? noFitReason(base)) : null,
       next ? h('div.g-insp-act', null, h('button.g-btn.primary', { type: 'button', onclick: () => quickEquip(m.id) },
         `Fit to ${bayName(c, target!)} #${target! + 1}`)) : null,
       next ? compare(next, `If mounted in socket ${target! + 1}`) : null,
@@ -2108,7 +2137,11 @@ export const garageScreen: ScreenFn<{ name: 'garage' }> = (app) => {
     const rounding = s.cost - (parts + pow + sup);
     const d = (k: 'offense' | 'ehp' | 'power') => (ss ? delta(s[k] - ss[k]) : null);
     const c = chassis();
-    const weapons = c.mounts.map((cls, i) => ({ cls, i, m: draft.mounts[i] ? MODULE_BY_ID.get(draft.mounts[i]!) : undefined }));
+    const fm = fireMods(draft);
+    const weapons = c.mounts.map((cls, i) => {
+      const mod = draft.mounts[i] ? MODULE_BY_ID.get(draft.mounts[i]!) : undefined;
+      return { cls, i, m: mod && fittedWeapon(mod, fm) };
+    });
     const sv = (v: number) => (Math.abs(v) < 10 ? (Math.round(v * 10) / 10).toString() : String(Math.round(v)));
     return [
       h('div.g-insp-sec', null,
@@ -2136,7 +2169,7 @@ export const garageScreen: ScreenFn<{ name: 'garage' }> = (app) => {
         h('div.g-hp-table', null, ...weapons.map(({ cls, i, m }) => h('div.g-hp-row', { style: m ? { '--cat': moduleCategoryColor(m.id) } : null },
           h('span.g-sockno', null, String(i + 1)), stationChip(chassis(), i, m ?? undefined),
           h('span.g-hp-n', null, m?.name ?? '—'),
-          h('span.g-hp-s', null, m?.kind === 'weapon' ? `${fmt(weaponDps(m), 0)} dps · ${fmtMeters(m.range ?? 0)}` : m ? (moduleEffects(m)[0] ?? m.family) : 'empty')))),
+          h('span.g-hp-s', null, m?.kind === 'weapon' ? `${fmt(weaponDps(m), 0)} dps · ${fmtMeters((m.range ?? 0) * (m.projectile === 'melee' ? 1 : s.rangeMult))}` : m ? (moduleEffects(m)[0] ?? m.family) : 'empty')))),
       ),
       h('div.g-insp-sec', null,
         h('span.g-sec-l', null, 'Profile'),

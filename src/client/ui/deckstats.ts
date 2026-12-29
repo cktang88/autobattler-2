@@ -4,32 +4,29 @@ import { METERS_PER_CELL } from '../../shared/grid.ts';
 import { START_SUPPLY } from '../../shared/match.ts';
 import { TIER_NAMES, TUG } from '../../shared/tug.ts';
 import { MODULE_BY_ID } from '../../shared/parts.ts';
-import { computeStats, levelMult } from '../../shared/stats.ts';
+import { combatModules, computeStats, levelMult, stackedBonuses, sustainedDps, tunedWeapon, tuneOf } from '../../shared/stats.ts';
 import type { Design, ModuleDef, UnitStats } from '../../shared/types.ts';
 
 // ---- firepower as the sim computes it (per unit) ----
 // Every number here is for ONE unit. A light / medium design is bought as a block of `st.squad` units (by unit price, stats.ts squadFor): multiply by
 // st.squad for the squad total. The UI convention: plain numbers are per unit; squad totals are always labelled.
 
-export interface FireMods { fireRate: number; reloadMult: number }
-/** Weapon fire-rate and clip-reload multipliers from a design's utilities (same sums as the sim's addUnit). */
+export interface FireMods { fireRate: number; reloadMult: number; tune?: ReturnType<typeof tuneOf> }
+/** Apply the frame and fitted systems together, including stacking penalties. */
 export function fireMods(d: Design): FireMods {
-  let fireRate = 1, reloadBonus = 0;
-  for (const id of d.mounts) {
-    const m = id ? MODULE_BY_ID.get(id) : undefined;
-    if (!m) continue;
-    fireRate += m.fireRateBonus ?? 0;
-    reloadBonus += m.reloadBonus ?? 0;
-  }
-  return { fireRate, reloadMult: Math.max(0.2, 1 - reloadBonus) };
+  const mods = combatModules(d), stack = stackedBonuses(mods);
+  return { fireRate: Math.max(0.3, 1 + stack.fireRate), reloadMult: Math.max(0.2, 1 - stack.reload), tune: tuneOf(mods) };
+}
+/** A display copy. The sim advances weapon timers faster, not the trip home to rearm. */
+export function fittedWeapon(m: ModuleDef, fm: FireMods): ModuleDef {
+  const w = tunedWeapon(m, fm.tune);
+  if (w.kind !== 'weapon' || (fm.fireRate === 1 && fm.reloadMult === 1)) return w;
+  return { ...w, cooldown: w.cooldown && w.cooldown / fm.fireRate, reload: w.reload && w.reload * fm.reloadMult / fm.fireRate };
 }
 /** Sustained dps of one weapon on one unit vs 0 armor: cooldowns (and clip reloads) tick at fireRate, reloads take
  *  reload x reloadMult, damage x levelMult(level). 0 for non-weapons. */
 export function mountDps(m: ModuleDef, fm: FireMods, level = 1): number {
-  if (m.kind !== 'weapon' || !m.damage || !m.cooldown) return 0;
-  const cd = m.cooldown;
-  const cyc = m.magazine && m.reload ? (cd * (m.magazine - 1) + m.reload * fm.reloadMult) / m.magazine : cd;
-  return ((m.damage * (m.burst ?? 1) * (m.pellets ?? 1)) / cyc) * fm.fireRate * levelMult(level);
+  return sustainedDps(tunedWeapon(m, fm.tune), fm.fireRate, fm.reloadMult) * levelMult(level);
 }
 /** Per-unit sustained dps vs ground and vs air (air includes airBonus); weapons = number of damaging weapons. */
 export function unitDps(d: Design, level = 1): { ground: number; air: number; weapons: number } {
@@ -54,7 +51,7 @@ export const CAPS: { id: Cap; label: string; tip: string }[] = [
   { id: 'swarm', label: 'Anti-swarm', tip: 'Splash, flame, chains or spread that shred light squads' },
   { id: 'long', label: 'Long range', tip: 'Reaches 80 m or more: artillery, snipers, missiles' },
   { id: 'front', label: 'Frontline', tip: 'Each unit is tough enough to hold the line (lots of hp, armor or shields); a squad of flimsy units does not count' },
-  { id: 'support', label: 'Support', tip: 'Repairs or shields allies' },
+  { id: 'support', label: 'Support', tip: 'Repairs, shields, jamming or fire support for allies' },
   { id: 'detect', label: 'Detection', tip: 'Sensors that reveal cloaked units' },
   { id: 'stealth', label: 'Stealth', tip: 'Cloaked: hidden from enemies without sensors until it fires' },
   { id: 'air', label: 'Aircraft', tip: 'Flying units: only anti-air can hit them' },
@@ -80,15 +77,14 @@ export function designInfo(d: Design): DesignInfo | null {
   const caps = new Set<Cap>();
   const dp = unitDps(d);
   const gnd = dp.ground * st.squad, air = dp.air * st.squad;
-  for (const id of d.mounts) {
-    const m = id ? MODULE_BY_ID.get(id) : undefined;
-    if (!m) continue;
+  for (const mod of combatModules(d)) {
+    const m = tunedWeapon(mod, st.tune);
     if (m.kind === 'weapon') {
       if (m.targetsAir) caps.add('aa');
       if ((m.ap ?? 0) >= 0.3 || (m.damage ?? 0) >= 60) caps.add('armor');
       if ((m.splash ?? 0) > 0 || m.chain || m.burn || (m.pellets ?? 1) > 2 || m.category === 'flame') caps.add('swarm');
     }
-    if (m.heal || m.shieldAura) caps.add('support');
+    if (m.heal || m.shieldAura || m.jammer || m.fireRateAura || m.paint) caps.add('support');
     if (m.detect) caps.add('detect');
     if (m.cloak) caps.add('stealth');
   }
@@ -97,7 +93,7 @@ export function designInfo(d: Design): DesignInfo | null {
   if (rangeM >= 80) caps.add('long');
   // per-unit toughness: a squad of paper-thin scouts adds up to lots of hp but holds no line (splash shreds it)
   if (st.ehp >= 1500 || st.armor >= 12) caps.add('front');
-  if (st.heal > 0) caps.add('support');
+  if (st.heal > 0 || st.traits.includes('repairAura')) caps.add('support');
   if (st.flying) caps.add('air');
   if (speedMs >= 15) caps.add('fast');
   return { d, st, cost: st.cost, gnd, air, rangeM, speedMs, caps };
