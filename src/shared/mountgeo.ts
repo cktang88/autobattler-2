@@ -1,12 +1,9 @@
 // Mount geometry shared by the sim (server + client) and the unit art. Pure data + math: no DOM / canvas.
 //
 // Hardpoint positions are fractions of the footprint (X = length along the facing, Y = width across; square
-// chassis X = Y = S) in the hull-local frame: +x = forward (nose), +y = right. The render's
-// `layoutOf(design).mounts[i].x/.y` (src/client/render/unitart.ts) is built from exactly these tables (socket i always
-// sits on hardpoint i), so `mountOffsets(design)` matches it by construction. The one exception is mounts that ride animated
-// anatomy on footprint frames (arms, claws, tails, train cars): the art places those from its part rig, which is
-// render-only, so their rest-pose positions are snapshotted in PART_REST below (test/mountgeo.test.ts asserts
-// parity with layoutOf for every chassis + starter design, so a rig change that moves a weapon fails loudly).
+// chassis X = Y = S) in the hull-local frame: +x = forward (nose), +y = right.
+// These rest poses are gameplay anchors. Only the client has a current weapon pose,
+// so it projects each discharge from the animated barrel into the simulation path.
 
 import { CHASSIS_BY_ID, MOBILITY_BY_ID, MODULE_BY_ID, MODULES } from './parts.ts';
 import { weaponD } from './weaponsize.ts';
@@ -54,7 +51,7 @@ export const MOUNT_PTS: Record<string, [number, number][]> = {
   bomberhull: [[0.24, 0], [-0.1, -0.3], [-0.1, 0.3]],
 };
 
-/** Footprint-frame hardpoints per chassis SHAPE, fractions of (X, Y) (footart.ts frames; take precedence over
+/** Footprint-frame hardpoints per chassis SHAPE, fractions of (X, Y) (take precedence over
  *  MOUNT_PTS). Part-riding ones are overwritten from the part's weapon point (PART_REST). */
 export const FOOT_MOUNTS: Record<string, Pt[]> = {
   long: [[-0.17, 0]],
@@ -106,12 +103,11 @@ export const FOOT_MOUNTS: Record<string, Pt[]> = {
 // Alternate the two firing lanes while keeping the bogies on the spine.
 export const trainLane = (car:number) => car%2 ? .19 : -.19;
 export const trainSeats = [.195, 0, -.195, -.39];
-// Wheel centers in fractions of hull length, shared by all three renderers.
+// Wheel centers in fractions of hull length, for the carriage frame.
 export const carriageAxles = [-.339, -.061, .319];
 
 /** Rest-pose positions (hull-local cells) of mounts riding animated parts on footprint frames, per chassis id and
- *  mount index (null = not part-riding). SNAPSHOT of the art rig (footart footParts / creatures buildParts, which
- *  are render-only); regenerate from `layoutOf` if the rig moves a weapon point (test/mountgeo.test.ts fails). */
+ *  mount index (null = not part-riding). Check these against the actual frame when moving a station. */
 export const PART_REST: Record<string, (Pt | null)[]> = {
   mantis: [[0.498, -0.29500000000000004], [0.498, 0.29500000000000004]],
   strider: [null, [0.2, -0.544], [0.2, 0.544]],
@@ -175,7 +171,7 @@ export function meleeFront(mod: ModuleDef | null, x: number, X: number): number 
 /** How much of its footprint a hull's body fills on the battlefield, by size class. Footprints (deploy grid, squad
  *  slots) stay whole cells; the body inside them is drawn and simulated at this scale, so light squads have room
  *  between troopers and big hulls are small next to their weapon ranges. Sim hit shapes, mount origins and the battle
- *  art (2D + 3D) all scale by it; the designer shows the art at full size. */
+ *  models all scale by it; the designer shows the art at full size. */
 export const bodyScale = (size: number) => (size <= 1 ? 0.7 : 0.78);
 /** Hull half-extent per footprint cell in the sim (radius = hullK * sqrt(fw * fh); boxes hullK * fw x hullK * fh). */
 export const hullK = (size: number) => 0.45 * bodyScale(size);

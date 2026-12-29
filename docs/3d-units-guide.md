@@ -120,7 +120,7 @@ src/client/render3d/     game renderer: units-adapter.ts (instanced rigs from a 
   placement both sides use: hero pick (biggest `weaponD`), hero into the primary seat, pods, clash relocation, with
   `DRAW_D` and `TORSO_HULLS` kept in shared code so the server's sim sees the same data. `fireOffsets(design)` turns
   it into firing points (a pod sits on its hero's flank, `podSeat`); the battle sim (`battle.ts`) and the range tools
-  (`fieldtools.ts`) use it, the 2D art keeps `mountOffsets`. Torso hulls place guns in their own builders, so their
+  (`fieldtools.ts`) use it. The view launches from the posed 3D muzzle. Torso hulls place guns in their own builders, so their
   firing points come from `TORSO_SEATS`, measured from the 3D build by `scripts/3d/torso-seats.ts` (keyed by role or
   by slot, whichever the builder places by). **After changing a torso builder's hardpoints, re-run that script and
   paste its table** (`node scripts/3d/torso-seats.ts`, ~5 min; `ONLY=titan` for one hull). Check with
@@ -175,8 +175,7 @@ src/client/render3d/     game renderer: units-adapter.ts (instanced rigs from a 
     outrigger grav nacelles / stern thruster cans off the hull; the citadel puts grav emitters under its bastions and
     towers. Smaller flyers and air-domain hulls keep the aircraft hardpoint scale.
 - **Mount points are shared with the sim** (mountgeo.ts). You may move a chassis's mounts when the anatomy needs it
-  (keep them inside the footprint, keep count and classes, run the mountgeo / turretseat tests). The old 2D
-  footprint art (`render/footart.ts`) still draws from them.
+  (keep them inside the footprint, keep count and classes, run the mountgeo / turretseat tests).
 - The game (`render3d/units-adapter.ts`) builds one template per (design, team) and instances it; nodes under a
   turret's groups are dynamic. Anything you hang under a turret group moves with it.
 - The garage socket rings (`UnitStage3D.buildMounts`) use the weapon's OWN parts only (not pods riding it, not a
@@ -282,8 +281,8 @@ flush on a plate, two blocks sharing a face, a collar flush on a deck). The dept
   the hero's hardpoint at station + its trunnion height (~0.38 r for guns, ~0.62 r for launchers / melee).
 - Many same-class guns on a narrow hull: stagger them (centipede: alternate sides 0.6 cells off the centreline, cars
   0.71 apart) and step their heights toward the rear (superfiring) instead of shrinking or overlapping them. Mounts
-  riding animated parts come from the 2D rig (footart footParts) via PART_REST: change the rig, regenerate PART_REST
-  from layoutOf, run test/mountgeo.test.ts.
+  riding animated parts use PART_REST for simulation. Measure changed rest poses against the model, then run
+  test/mountgeo.test.ts and test/fire-control.test.ts.
 - Titan footprints: the sim's gather margin (battle.ts MAX_RADIUS) is the biggest hull's bound, and a non-square
   footprint's bound is its full diagonal (a square one is just its side): enlarge a titan to a SQUARE footprint
   (citadel 10x10, like the arachne) so the margin does not grow. A hull's hardpoints and drawn L/W follow its art box

@@ -99,14 +99,12 @@ test('settings from older builds or corrupt storage fall back per field', () => 
   assert.equal(s.battleSpeed, 1);
   assert.equal(s.shake, defaultSettings.shake);
   assert.equal(s.tilt, true);
-  assert.equal(s.renderer, defaultSettings.renderer);
-  // a renderer the player picked is kept; one stored by an older default is not
+  assert.ok(!('renderer' in s));
   mem.set('ab2.settings', JSON.stringify({ renderer: '2d', rendererChosen: true, shadows: false, battleSpeed: 0.5 }));
-  assert.equal(loadSettings().renderer, '2d');
+  assert.ok(!('rendererChosen' in loadSettings()));
+  assert.ok(!('renderer' in loadSettings()));
   assert.equal(loadSettings().shadows, false);
   assert.equal(loadSettings().battleSpeed, 0.5);
-  mem.set('ab2.settings', JSON.stringify({ renderer: '2d' }));
-  assert.equal(loadSettings().renderer, '3d');
 });
 
 test('a legal design on every hull passes the server garage / deck checks (sync must not reject the whole garage)', async () => {

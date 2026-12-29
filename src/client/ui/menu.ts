@@ -228,8 +228,9 @@ export function menuScreen(app: App): Screen {
   const QUIET_MS = 1500;
   const startBackground = async () => {
     await whenIdle();
-    const { makeView, preload3d } = await import('../render/viewfactory.ts');
-    if (loadSettings().renderer === '3d') await preload3d();
+    const { makeView, preload3d, webglAvailable } = await import('../render/viewfactory.ts');
+    if (gone || !webglAvailable()) return;
+    await preload3d();
     for (let wait; !gone && (wait = lastInput + QUIET_MS - performance.now()) > 0;) await new Promise((r) => setTimeout(r, wait));
     await whenIdle();
     if (gone) return;

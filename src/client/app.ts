@@ -1,5 +1,6 @@
 // Tiny screen router. Screens are plain DOM; each returns an element plus optional cleanup.
 
+import { WebGLUnavailable } from './render/viewfactory.ts';
 import type { MatchDriver } from './driver.ts';
 import type { TugLaunch } from './ui/tug.ts';
 
@@ -52,7 +53,7 @@ export class App {
 
   /** Warm up lazy screens in the background (after the first screen is up) so later clicks open instantly. */
   prefetch(): void {
-    for (const [name, load] of this.loaders) if (!this.screens.has(name)) load().catch((e) => console.warn(`prefetch ${name}`, e));
+    for (const [name, load] of this.loaders) if (!this.screens.has(name)) load().catch((e) => { if (!(e instanceof WebGLUnavailable)) console.warn(`prefetch ${name}`, e); });
   }
 
   go(route: Route): void {
@@ -65,10 +66,11 @@ export class App {
     load().then(
       (f) => { if (ticket === this.nav) this.show(f, route); },
       (e) => {
-        console.error(e);
+        if (!(e instanceof WebGLUnavailable)) console.error(e);
         if (ticket !== this.nav) return;
         document.body.classList.remove('app-loading');
-        this.toast('Could not load that screen. Check your connection and try again.', 'error');
+        if (route.name === 'match') route.driver.stop();
+        this.toast(e instanceof WebGLUnavailable ? e.message : 'Could not load that screen. Check your connection and try again.', 'error');
       },
     );
   }
@@ -77,7 +79,15 @@ export class App {
     document.body.classList.remove('app-loading');
     this.current?.destroy?.();
     this.root.replaceChildren();
-    this.current = fn(this, route);
+    try { this.current = fn(this, route); }
+    catch (error) {
+      if (!(error instanceof WebGLUnavailable) || route.name === 'menu') throw error;
+      if (route.name === 'match') route.driver.stop();
+      this.current = null;
+      this.go({ name: 'menu' });
+      this.toast(error.message, 'error');
+      return;
+    }
     this.root.append(this.current.el);
   }
 

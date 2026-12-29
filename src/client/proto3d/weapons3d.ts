@@ -2,7 +2,7 @@
 // Turret frame: +X = muzzle direction, +Y = up, origin on the deck at the turret ring centre.
 // Static parts are merged into one mesh per material per rig group (yaw / pitch / recoil / spin).
 //
-// SIZING (strict, shared with the 2D art via src/client/render/weaponsize.ts):
+// SIZING (see src/client/render/weaponsize.ts):
 //   housing diameter D = weaponD(mod) x unit scale: a band per size tier (S < M < M-heavy < L < XL) placed by calibre
 //   and weight, so a 75 mm gun is always bigger than a 40 mm one and no M weapon outgrows an L one.
 //   barrel radius from the real calibre (boreOf(mm)), barrel length from the family x D; bigger calibre = fatter, longer.
@@ -93,7 +93,7 @@ export const drawnBore = (mod: ModuleDef, cls: MountClass = mod.mount): number =
 
 export const unitScale = unitWeaponScale;
 
-/** `cls` overrides the size class (a utility shrunk to a smaller hardpoint, same rule as the 2D art's weaponsize). */
+/** `cls` overrides the size class (a utility shrunk to a smaller hardpoint). */
 /** `drawD` (cells) fixes the housing diameter: ground units pass their size class's drawn size (units3d DRAW_D), so a
  *  class's housing is the same on every hull; bores (calibre) and barrel lengths (class position) still vary per
  *  weapon on top of it, scaled by the same drawing scale. Without it, hull scale and the mount fit factor apply (aircraft and arms). */

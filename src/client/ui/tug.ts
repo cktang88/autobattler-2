@@ -375,8 +375,7 @@ export const tugMatchScreen: ScreenFn<{ name: 'tugmatch'; launch: TugLaunch }> =
     ),
   );
 
-  let view: BattleView;
-  try { view = makeView(canvas, me); } catch (e) { console.error(e); app.toast('Could not start the battlefield renderer', 'error'); throw e; }
+  const view: BattleView = makeView(canvas, me);
   applyViewSettings(view, loadSettings());
   view.controls.doubleClickZoom = false;
   // an endless battle has no end of round to clear the field: wrecks fade / sink away after a while

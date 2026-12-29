@@ -1,6 +1,6 @@
 // Unit contact outline + inner edge light for the 3D view.
 //
-//  * Outline: the same separation edge the 2D sprites get (render/unitart.ts buildHalo), a thin dark line just OUTSIDE
+//  * Outline: a thin dark line just OUTSIDE
 //    every unit silhouette, so units stay readable on ground of a similar tone and tiny units / aircraft don't
 //    dissolve into the terrain. Unit-over-unit edges get no line (both sides covered).
 //  * Edge light: a subtle sun catch on creases. The mask pass also stores view-space normals and view depth; inside a

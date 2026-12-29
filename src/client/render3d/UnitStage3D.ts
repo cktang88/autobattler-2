@@ -30,7 +30,7 @@ import { OrbitCam, fitK, project, radiusPx, type V3 } from './stage-math.ts';
 
 /** a socket on screen: centre + ring radius (CSS px), hidden behind the hull from this angle */
 export interface StageMount { x: number; y: number; r: number; occ: boolean }
-/** same shape as render/field.ts PreviewGeom (the garage's socket placement reads either) */
+/** Socket projections in viewport pixels for the designer. */
 export interface StageGeom {
   px: number; cx: number; cy: number; mounts: StageMount[]; S: number; fw: number; fl: number; half: number;
 }
@@ -66,7 +66,7 @@ export class UnitStage3D {
   private hangar = new Hangar();
   /** pause the idle auto-turn (pointer over the stage, a part being dragged) */
   hold = false;
-  /** set when the WebGL context is lost: the garage falls back to the 2D blueprint */
+  /** set when the WebGL context is lost: the garage offers a retry */
   onLost: (() => void) | null = null;
   lost = false;
   private auto = true;
@@ -475,7 +475,7 @@ export class UnitStage3D {
     const dt = this.lastNow ? Math.min(0.1, (now - this.lastNow) / 1000) : 0.016;
     this.lastNow = now;
     this.time += dt;
-    // fit: the 2D blueprint's scale (small units stay small next to the grid), eased when the hull or ranges change
+    // fit: physical scale (small units stay small next to the grid), eased when the hull or ranges change
     this.cam.tfitK = fitK(this.cssW, this.cssH, Math.max(this.minExtent, this.unitExt));
     if (!this.out) this.cam.fitK = this.cam.tfitK;
     this.cam.panMax = Math.max(1.5, Math.max(this.minExtent, this.unitExt) / 2);

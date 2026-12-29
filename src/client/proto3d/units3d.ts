@@ -135,7 +135,7 @@ export function buildUnit(design: Design, team: 0 | 1): Unit3D {
   const skin = pickSkin(design, ch, mob, mods);
   const fin = pickFinish(design, ch, mob, mods, skin);
   const kit = makeKit(team, fin.hull);
-  // a utility in a smaller hardpoint than its class is drawn at the slot's size (as the 2D art does)
+  // a utility in a smaller hardpoint than its class is drawn at the slot's size
   const slotCls = (mod: NonNullable<(typeof mods)[number]>, i: number) => { const sl = ch.mounts[i]; return sl && mod.kind !== 'weapon' && CLASS_RANK[mod.mount] > CLASS_RANK[sl] ? sl : undefined; };
   const seats = drawnSeats(design);
   const arms = !airScale && independentArms(ch.id);

@@ -8,7 +8,7 @@ import { STARTER_DESIGNS } from '../../shared/starters.ts';
 import { DECK_SIZE } from '../../shared/match.ts';
 import { confirmModal } from './match-ui.ts';
 import * as kit from './kit.ts';
-import { preload3d, webglAvailable } from '../render/viewfactory.ts';
+import { webglAvailable } from '../render/viewfactory.ts';
 import { BATTLE_SPEEDS, speedLabel } from '../storage.ts';
 
 export function settingsScreen(app: App): Screen {
@@ -33,13 +33,6 @@ export function settingsScreen(app: App): Screen {
     onChange: (v) => { sfx('click'); s.battleSpeed = v; saveSettings(s); renderSpeed(); },
   }));
   renderSpeed();
-
-  const rendererHost = h('div');
-  const renderRenderer = () => rendererHost.replaceChildren(kit.segmented({
-    value: s.renderer, label: 'Battlefield art', options: [{ value: '2d' as const, label: '2D' }, { value: '3d' as const, label: '3D' }],
-    onChange: (v) => { sfx('click'); s.renderer = v; s.rendererChosen = true; saveSettings(s); if (v === '3d') void preload3d(); renderRenderer(); },
-  }));
-  renderRenderer();
 
   const reset = async () => {
     sfx('click');
@@ -109,11 +102,7 @@ export function settingsScreen(app: App): Screen {
         ),
         h('div.panel', null,
           h('div.panel-title', null, 'Graphics'),
-          h('div.row', { style: { justifyContent: 'space-between', flexWrap: 'wrap' } },
-            h('span', null, 'Battlefield art'),
-            rendererHost,
-          ),
-          h('p.muted', null, webglAvailable() ? '2D is the classic hand-drawn look; 3D renders the units as 3D models (experimental). Applies to the next match or menu visit.' : '3D needs WebGL, which is unavailable here.'),
+          h('p.muted', null, webglAvailable() ? '3D battlefield · WebGL 2' : 'WebGL 2 unavailable. Enable hardware acceleration and reload.'),
           h('div.setting.check', null, (() => {
             const host = h('span');
             const draw = () => host.replaceChildren(kit.toggle({

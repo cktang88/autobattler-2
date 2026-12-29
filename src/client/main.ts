@@ -18,8 +18,7 @@ setSyncProblemHandler((msg) => { if (msg) app.toast(msg, 'error'); });
 // pull the server copy of the garage before a screen that reads it opens (bounded: offline play must not wait).
 // The menu doesn't read the garage, so it shows at once.
 const synced = Promise.race([startGarageSync(), new Promise((r) => setTimeout(r, 2500))]).catch(() => {});
-/** screens with a battlefield wait for the 3D renderer when it's selected, so they don't fall back to 2D */
-const with3d = () => (loadSettings().renderer === '3d' ? import('./render/viewfactory.ts').then((m) => m.preload3d()) : undefined);
+const with3d = () => import('./render/viewfactory.ts').then((m) => m.preload3d());
 
 app.register('menu', menuScreen);
 app.register('classic', classicScreen);

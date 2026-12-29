@@ -14,7 +14,7 @@ Build a fighting force from purpose-built vehicles, weapons and equipment in thi
 
 [Visual standard and review checklist](docs/3d-units-guide.md#thunderhead-standard) · [Frame and weapon compatibility](src/shared/frames.ts)
 
-Choose **3D** under **Settings → Battlefield art** and select the **Thunderhead** starter. Its howitzer sits between two armored shoulders above four articulated legs. The upper assembly turns independently of the feet. The orange stripe marks the red team and changes to blue on the opposing side. The Backstop Crawler pairs the same walking mechanism with a rail accelerator and two banks of charge cassettes.
+In the designer, select the **Thunderhead** starter. Its howitzer sits between two armored shoulders above four articulated legs. The upper assembly turns independently of the feet. The orange stripe marks the red team and changes to blue on the opposing side. The Backstop Crawler pairs the same walking mechanism with a rail accelerator and two banks of charge cassettes.
 
 Foundry is the default 3D vehicle set. Use `?foundry=1` or `?foundry=0` to compare vehicle sets without changing your saved preference.
 
@@ -123,15 +123,10 @@ The designer and battlefield use the same procedural Three.js models. Pick a cha
 
 [How chassis, mounts and weapons are built](docs/3d-units-guide.md)
 
-## 2D and 3D battlefield
+## 3D battlefield
 
-The battlefield is 3D by default (three.js, needs WebGL). Settings → **Battlefield art** switches to the classic
-hand-drawn 2D view. The designer and the rest of the UI are the same in both.
-
-| 2D | 3D |
-|---|---|
-| ![2D battlefield](docs/screenshots/battle.jpg) | ![3D units: built procedurally from the same part designs, with shadows and lighting](docs/screenshots/3d-units.jpg) |
-| ![2D deployment with ranges](docs/screenshots/deploy.jpg) | ![3D deployment: blocks placed in your zone](docs/screenshots/3d-deploy.jpg) |
+Battles and the unit designer require WebGL 2. Enable hardware acceleration in your browser.
+The camera tilt, shadow and texture settings are independent of the tactical HUD.
 
 ## Run
 
@@ -141,8 +136,7 @@ npm start          # builds the client and serves it + the API on http://localho
 ```
 
 `PORT`, `DATA_DIR` (default `./data`) and `TRUST_PROXY` configure the server. `npm test` runs the test
-suite, `npm run typecheck` checks types. `public/artlab.html` (after `npm run build`) shows every part
-and a demo battle.
+suite, `npm run typecheck` checks types.
 
 ## Deploy (Fly.io)
 

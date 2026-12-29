@@ -43,22 +43,17 @@ export interface Settings {
   tilt: boolean;
   /** battle replay camera follows the fight (frames every living unit, zooms in as it thins out) until moved */
   autoCam: boolean;
-  /** battlefield renderer: classic 2D canvas art or the three.js 3D view */
-  renderer: '2d' | '3d';
   /** 3D view: detailed unit surface textures (plate seams, wear, grime); off = plain paint (faster on weak GPUs) */
   unitTextures?: boolean;
   /** 3D view: sun shadow maps from units, wrecks and props; off = soft contact blobs only (faster) */
   shadows?: boolean;
-  /** the player picked the renderer in Settings; until then the default (3D) applies, even over older saves that
-   *  stored the then-default '2d' */
-  rendererChosen?: boolean;
   /** open the detailed round stats popup after every battle (it can always be opened from the result banner) */
   roundStats?: boolean;
 }
 /** replay speeds offered in battle and settings (slow-mo included) */
 export const BATTLE_SPEEDS = [0.25, 0.5, 1, 2, 4];
 export const speedLabel = (v: number) => (v === 0.25 ? '¼×' : v === 0.5 ? '½×' : `${v}×`);
-export const defaultSettings: Settings = { master: 0.8, music: 0.5, sfx: 0.8, battleSpeed: 1, shake: 1, flashes: 1, alwaysHealth: false, tilt: true, autoCam: true, renderer: '3d' };
+export const defaultSettings: Settings = { master: 0.8, music: 0.5, sfx: 0.8, battleSpeed: 1, shake: 1, flashes: 1, alwaysHealth: false, tilt: true, autoCam: true };
 
 /** Apply the visual accessibility settings to a FieldView-like object. */
 export function applyViewSettings(view: { shakeScale?: number; flashScale?: number; alwaysShowHealth?: boolean; setTilt?: (on: boolean) => void; setUnitTextures?: (on: boolean) => void; setShadows?: (on: boolean) => void }, s: Settings = loadSettings()): void {
@@ -70,7 +65,7 @@ export function applyViewSettings(view: { shakeScale?: number; flashScale?: numb
   view.setShadows?.(s.shadows !== false);
 }
 /** Saved settings from any earlier build (or hand-edited storage): every field is type-checked and falls back to its
- *  default, so a stale or corrupt value (a string volume, an unknown renderer, a non-object) can't reach the UI. */
+ *  default, so a stale or corrupt value (a string volume, an invalid speed, a non-object) can't reach the UI. */
 export const loadSettings = (): Settings => {
   const raw = read<unknown>(KEY_SETTINGS, {});
   const o = (raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {}) as Record<string, unknown>;
@@ -81,10 +76,9 @@ export const loadSettings = (): Settings => {
   };
   unit('master'); unit('music'); unit('sfx'); unit('shake'); unit('flashes');
   if (typeof o.battleSpeed === 'number' && BATTLE_SPEEDS.includes(o.battleSpeed)) s.battleSpeed = o.battleSpeed;
-  for (const k of ['alwaysHealth', 'tilt', 'autoCam', 'unitTextures', 'shadows', 'rendererChosen', 'roundStats'] as const) {
+  for (const k of ['alwaysHealth', 'tilt', 'autoCam', 'unitTextures', 'shadows', 'roundStats'] as const) {
     if (typeof o[k] === 'boolean') s[k] = o[k] as boolean;
   }
-  if (s.rendererChosen && (o.renderer === '2d' || o.renderer === '3d')) s.renderer = o.renderer;
   return s;
 };
 export const saveSettings = (s: Settings) => write(KEY_SETTINGS, s);

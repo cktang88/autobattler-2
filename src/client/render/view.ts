@@ -1,5 +1,4 @@
 // BattleView: the minimal surface that match.ts / menu.ts use of a battlefield renderer.
-// FieldView (2D canvas, render/field.ts) and FieldView3D (three.js, render3d/FieldView3D.ts) both satisfy it.
 
 import type { Battle } from '../../shared/sim/battle.ts';
 import type { BattleEvent } from '../../shared/sim/types.ts';
@@ -40,8 +39,7 @@ export interface BattleView {
   /** world cells <-> canvas CSS px (ground plane) */
   worldToScreen(x: number, y: number): { x: number; y: number };
   screenToWorld(px: number, py: number): { x: number; y: number };
-  /** local ground scale at a world point: CSS px per cell across (k) and the vertical foreshortening (ay); constant
-   *  for the flat 2D view, varies with depth under the 3D perspective camera */
+  /** local ground scale at a world point: CSS px per cell across (k) and the vertical foreshortening (ay), varying with camera depth */
   scaleAt(x: number, y: number): { k: number; ay: number };
   /** auto camera: ease toward framing a world-space box (cells) */
   frameWorldBox(x0: number, y0: number, x1: number, y1: number): void;
