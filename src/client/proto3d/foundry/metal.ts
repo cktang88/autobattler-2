@@ -72,6 +72,14 @@ export function finish(m:T.MeshStandardMaterial) {
       // of recoiling guns. Scale with surface reflectance to keep slots dark.
       totalEmissiveRadiance+=albedo*(.111+.16*(1.-closeView));
       if(coating.y>1.) totalEmissiveRadiance+=diffuseColor.rgb*(coating.y-1.);
+    `).replace('#include <lights_fragment_end>',`
+      #include <lights_fragment_end>
+      // Compress the sun reflection on broad coated stock before bloom.
+      // Bare edges keep a brighter glint. Emissive sights are unaffected.
+      vec3 sun=reflectedLight.directSpecular;
+      float peak=max(sun.r,max(sun.g,sun.b));
+      float shoulder=mix(.68,1.6,max(roll,smoothstep(.54,.79,coating.y)));
+      reflectedLight.directSpecular=sun/(1.+max(0.,peak-.18)/shoulder);
     `).replace('#include <normal_fragment_maps>',`
       #include <normal_fragment_maps>
       vec3 tangentX=cross(dFdy(vViewPosition),normal);
@@ -88,8 +96,8 @@ export function finish(m:T.MeshStandardMaterial) {
 const paint = new T.MeshStandardMaterial({});
 finish(paint);
 const finishes:Record<string,[number,number]>={
-  armor:[.396,.485], team:[.435,.32], brass:[.34,.72], ink:[.65,.09], recess:[.65,.52], trim:[.35,.79],
-  steel:[.328,.765], rubber:[.87,.03], glass:[.16,.57], heat:[.38,3], light:[.19,4]
+  armor:[.462,.425], team:[.435,.32], brass:[.34,.72], ink:[.65,.09], recess:[.65,.52], trim:[.35,.79],
+  steel:[.372,.745], rubber:[.87,.03], glass:[.16,.57], heat:[.38,3], light:[.19,4]
 };
 
 // Collapse each rigid section separately. Coating parameters travel with
