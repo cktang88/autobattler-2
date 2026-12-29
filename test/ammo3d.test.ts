@@ -475,6 +475,17 @@ test('small air formations keep wings, rotors and separate aiming pivots', async
         assert.ok(tiny.boundingBox!.clone().expandByScalar(margin).containsBox(g.boundingBox!),name);
       }
       assert.ok(after<before,name);
+      layer.submit(rig,'normal','miniature');
+      layer.flush();
+      const tiny=rig.tpl.miniature;
+      assert.ok(tiny && tiny.length === lo.length);
+      for (const [i,g] of tiny.entries()) {
+        if (g===lo[i]) continue;
+        const full=lo[i].boundingBox!;
+        const size=full.getSize(new THREE.Vector3());
+        const margin=.08*Math.max(size.x,size.y,size.z);
+        assert.ok(g.boundingBox!.clone().expandByScalar(margin).containsBox(full),name);
+      }
     }
   } finally {layer.dispose(); mode.setFoundryEnabled(previous);}
 });

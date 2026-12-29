@@ -162,6 +162,7 @@ interface Template {
   lo?: THREE.BufferGeometry[] | null;
   /** Second reduction used only when an entire vehicle fits in a few dozen pixels. */
   formation?: THREE.BufferGeometry[];
+  miniature?: THREE.BufferGeometry[];
   design: Design;
   team: 0 | 1;
 }
@@ -176,20 +177,20 @@ function visualScale(u:Unit3D) {
 // This mesh belongs exclusively to the distant template. Simplify indices
 // in place so the retained vertices still address their original alloy,
 // normal and paint attributes. Never simplify across moving part boundaries.
-function reduceDistantSection(g: THREE.BufferGeometry, size: number, formation = false) {
+function reduceDistantSection(g: THREE.BufferGeometry, size: number, formation = false, miniature = false) {
   const index = g.index;
-  if (!index || index.count < 240 || !g.attributes.alloy) return g;
+  if (!index || index.count < (miniature ? 105 : 240) || !g.attributes.alloy) return g;
   // At formation scale, a scout can cover just 8–20 pixels. Spend
   // triangles on its outline instead of subpixel hoses and latch details.
   // Limit the relative error more tightly on wide capital decks.
   const small = size <= 2;
   // Formation draws start from the already reduced mesh. Leave small
   // sights, muzzles and cutters intact and preserve their moving nodes.
-  const fraction = formation ? .17 : small ? .096 : .213;
-  const error = formation ? .046 : small ? .025 : .014;
+  const fraction = miniature ? .08 : formation ? .17 : small ? .096 : .213;
+  const error = miniature ? .073 : formation ? .046 : small ? .025 : .014;
   const [reduced] = MeshoptSimplifier.simplify(
     Uint32Array.from(index.array), g.attributes.position.array as Float32Array, 3,
-    3 * Math.max(formation ? 16 : 24, Math.floor(index.count / 3 * fraction)), error, ['Permissive', 'Prune'],
+    3 * Math.max(miniature ? 8 : formation ? 16 : 24, Math.floor(index.count / 3 * fraction)), error, ['Permissive', 'Prune'],
   );
   if (!reduced.length || reduced.length >= index.count) return g;
   // The other distance bands still own the source geometry.
@@ -215,15 +216,16 @@ function reduceDistantSection(g: THREE.BufferGeometry, size: number, formation =
 
 // Pruning a small disconnected fitting can take a whole outrigger with it.
 // Reject the extra reduction if either end retreats by over 8% of the span.
-function formationSection(g: THREE.BufferGeometry, size: number) {
-  const tiny = reduceDistantSection(g, size, true);
+function formationSection(g: THREE.BufferGeometry, size: number, miniature = false) {
+  const tiny = reduceDistantSection(g, size, true, miniature);
   if (tiny === g) return g;
   if (!g.boundingBox) g.computeBoundingBox();
   tiny.computeBoundingBox();
   const a = g.boundingBox!, b = tiny.boundingBox!;
   const tolerance = .08 * Math.max(a.max.x - a.min.x, a.max.y - a.min.y, a.max.z - a.min.z);
   for (const axis of ['x','y','z'] as const) {
-    if (b.min[axis] - a.min[axis] > tolerance || a.max[axis] - b.max[axis] > tolerance) return g;
+    if (b.min[axis] - a.min[axis] > tolerance || a.max[axis] - b.max[axis] > tolerance)
+      return miniature ? formationSection(g,size) : g;
   }
   return tiny;
 }
@@ -706,11 +708,13 @@ class Pool {
   private far = false;
   detailOverride?: boolean;
   formation = false;
+  miniature = false;
   constructor(tpl: Template, look: Look, group: THREE.Group) { this.tpl = tpl; this.look = look; this.group = group; }
 
   private distantGeometry() {
     const t=this.tpl;
     if (!this.formation || !t.lo) return t.lo;
+    if (this.miniature) return t.miniature ??= t.lo.map(g => formationSection(g,t.unit.S,true));
     return t.formation ??= t.lo.map(g => formationSection(g, t.unit.S));
   }
 
@@ -1061,14 +1065,16 @@ export class UnitLayer {
 
   /** Keep far ranks in their own instance batch at shallow camera angles.
    *  Unspecified detail inherits setFar() at flush time, even after submission. */
-  submit(r: Rig, look: Look, far?: boolean | 'formation'): void {
-    const formation = far === 'formation';
-    const li = LOOKS.indexOf(look) + (formation ? 3 : far === undefined ? 0 : far ? 1 : 2) * LOOKS.length;
+  submit(r: Rig, look: Look, far?: boolean | 'formation' | 'miniature'): void {
+    const miniature = far === 'miniature';
+    const formation = miniature || far === 'formation';
+    const li = LOOKS.indexOf(look) + (miniature ? 4 : formation ? 3 : far === undefined ? 0 : far ? 1 : 2) * LOOKS.length;
     let p = r.tpl.pool[li];
     if (!p) {
       p = new Pool(r.tpl, look, this.group);
       p.minTier = this.shadowMin;
       p.formation = formation;
+      p.miniature = miniature;
       p.detailOverride = formation ? true : far;
       r.tpl.pool[li] = p;
       this.pools.set(r.tpl.key + '|' + li, p);
@@ -1124,6 +1130,7 @@ export class UnitLayer {
     for (const p of this.pools.values()) p.dispose();
     this.pools.clear();
     for (const t of this.templates.values()) {
+      t.miniature?.forEach((g,j)=>{ if (g !== t.lo?.[j]) g.dispose(); });
       t.formation?.forEach((g,j)=>{ if (g !== t.lo?.[j]) g.dispose(); });
       t.lo?.forEach((g,j)=>{ if (g !== t.meshes[j].geometry) g.dispose(); });
     }

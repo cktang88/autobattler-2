@@ -2058,7 +2058,7 @@ export class FieldView3D implements BattleView {
 
   // Perspective can put an entire battlefield behind a single close hull.
   // Use the same screen-space detail cut for fallen and moving vehicles.
-  private farRank(rig: Rig, x: number, h: number, z: number): boolean | 'formation' | undefined {
+  private farRank(rig: Rig, x: number, h: number, z: number): boolean | 'formation' | 'miniature' | undefined {
     const depth = -this.v3.set(x, h, z).applyMatrix4(this.camera.matrixWorldInverse).z;
     const projected = this.cssH / (2 * Math.tan(FOV * Math.PI / 360) * Math.max(.1, depth));
     // Airframes keep their full rotor and wing spans until even those
@@ -2068,6 +2068,9 @@ export class FieldView3D implements BattleView {
       // Hysteresis prevents walking or camera shake from toggling the mesh.
       const cutoff = rig.flying ? 17 : this.level >= 2 ? (rig.S >= 3 ? 30 : 36) : 24;
       rig.inFormation = span < cutoff * (rig.inFormation ? 1.1 : 1);
+      // At 14 pixels, the extra error bound stays around one pixel.
+      // Keep moving parts in their own section even at this distance.
+      if (rig.inFormation && this.level === 3 && this.cam.k < 1.8 * this.cam.minK && span < 14) return 'miniature';
       if (rig.inFormation) return 'formation';
     }
     // A titan can occupy 130 pixels even when a scout is a dozen pixels
