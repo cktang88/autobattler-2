@@ -60,6 +60,7 @@ const enamel:Record<string,readonly [number,number]>={
   strategic:[0x576873,0x706759],
   bomberhull:[0x697980,0x777463],
   superfortress:[0x667984,0x766e61],
+  saucer:[0x71878a,0x817663],
   gunship:[0x5f727a,0x726c60], heavyheli:[0x697c81,0x797464],
   goliath:[0x5c6e7a,0x796c60], leviathan:[0x6f7d86,0x807970], titan:[0x596b78,0x6b645d],
 }

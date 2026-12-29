@@ -1,75 +1,94 @@
-import * as T from 'three'
-import type {Surface} from './hulls.ts'
+import { Vector3 } from 'three'
+import { makeShell,type Frame } from './hulls.ts'
+import { rotaryTools } from './rotaryTools.ts'
 
-// The sight, counterweight and fork traverse together. Only the coil pitches
-// on the transverse trunnions. All coordinates are fractions of the hull beam.
+// The sight, counterweight and fork traverse together. Only the coil
+// pitches on the transverse trunnions. The ceramic high-voltage sleeves
+// travel with the projector. The return rails stay on the pitch cradle.
 export function peregrine(far:boolean) {
-  const deck=new T.Group(),yoke=new T.Group(),projector=new T.Group()
-  const trunnion=new T.Vector3(.153,.062,0)
+  const trunnion=new Vector3(.153,.062,0)
   const reach=.383
-  const n=far?10:24
-  function part(group:T.Group,tag:Surface,g:T.BufferGeometry,x=0,y=0,z=0){
-    const m=new T.Mesh(g)
-    m.position.set(x,y,z);m.name=tag;group.add(m)
-    return m
+  const d=makeShell(far), y=makeShell(far), p=makeShell(far)
+  const {pod,jacket,shaft,lens}=rotaryTools(d.tools,far)
+  const {disc,grille}=d.tools
+  const n=far?10:22
+  disc('recess',0,-.013,0,.13,.031,n)
+  disc('steel',0,.012,0,.117,.027,n)
+  const breech:Frame[]=[[-.224,.013,.054,.049],[-.156,.001,.107,.083],
+    [-.063,.009,.138,.11],[.017,.016,.149,.113],[.064,.003,.129,.098],[.087,.017,.084,.067]]
+  pod('steel',breech,1,.67,far?8:18)
+  jacket('armor',breech.slice(0,4),-.876,.876,1,.005,.67)
+  jacket('armor',breech.slice(2),1.987,4.288,1,.004,.67)
+  const sight:Frame[]=[[-.082,.102,.141,.039],[-.021,.116,.167,.059],
+    [.052,.108,.174,.058],[.093,.104,.151,.042],[.111,.114,.137,.028]]
+  pod('steel',sight,1,.52,far?6:12)
+  jacket('armor',sight.slice(0,4),-1.017,1.017,1,.005,.52)
+  if(!far){
+    lens(.108,.128,.01,.018)
+    lens(.104,.124,-.021,.009)
+    grille(-.129,.123,0,.071,.089,1)
+    disc('steel',-.036,.156,0,.027,.013,14)
+    disc('trim',-.036,.166,0,.014,.006,12)
   }
-  function tube(group:T.Group,tag:Surface,a:number,b:number,r:number,y=0,z=0,tip=r){
-    return part(group,tag,new T.CylinderGeometry(tip,r,b-a,n).rotateZ(-Math.PI/2),(a+b)*.5,y,z)
-  }
-  type Rib=[number,number,number,number,number?]
-  function shroud(group:T.Group,tag:Surface,...ribs:Rib[]){
-    const p:number[]=[],idx:number[]=[]
-    for(const [x,y,t,w,c=0] of ribs){
-      const b=p.length/3,d=Math.min(w*.35,(t-y)*.27)
-      for(const [h,l] of [[y,-w+d],[y+d,-w],[t-d,-w],[t,-w+d],[t,w-d],[t-d,w],[y+d,w],[y,w-d]])
-        p.push(x,h,c+l)
-      if(b)for(let i=0;i<8;i++){
-        const a=b+i,q=b+(i+1)%8
-        idx.push(a-8,q-8,a,a,q-8,q)
+  for(const s of [-1,1]){
+    const shoulder:Frame[]=[[-.196,.021,.072,.017,.059],[-.151,.013,.10,.028,.092],
+      [-.081,.006,.114,.039,.102],[-.004,.007,.124,.026,.119],
+      [.074,.009,.122,.034,.114],[.137,.015,.099,.025,.104],
+      [.176,.032,.084,.021,.099],[.189,.048,.063,.01,.095]]
+    pod('steel',shoulder,s,.67,far?6:14)
+    jacket('armor',shoulder.slice(3,7),-.719,1.282,s,.006,.67)
+    jacket('armor',shoulder.slice(1,4),-.422,1.462,s,.005,.67)
+    jacket('team',shoulder.slice(2,4),-.404,.231,s,.007,.67)
+    const pin=(z:number):[number,number,number]=>[trunnion.x,trunnion.y,z]
+    shaft('steel',pin(.056),pin(.127),.033,s,n)
+    if(!far){
+      shaft('trim',pin(.126),pin(.134),.026,s,16)
+      shaft('recess',pin(.133),pin(.14),.02,s,16)
+      shaft('armor',pin(.138),pin(.145),.012,s,8)
+      shaft('steel',[-.141,.079,.11],[-.071,.097,.134],.009,s)
+      shaft('trim',[-.088,.094,.13],[-.017,.093,.133],.005,s)
+      shaft('steel',[-.018,.07,.138],[.067,.074,.142],.009,s)
+      shaft('steel',[.067,.074,.142],[.132,.055,.123],.009,s)
+      shaft('trim',[.066,.09,.14],[.119,.075,.128],.004,s)
+      for(let j=0;j<4;j++){
+        const x=-.16+.018*j
+        shaft('steel',[x,.029,.128+j*.005],[x+.013,.085,.119+j*.006],.005,s,6)
       }
     }
-    const e=p.length/3-8
-    for(let i=1;i<7;i++)idx.push(0,i+1,i,e,e+i,e+i+1)
-    const g=new T.BufferGeometry()
-    g.setAttribute('position',new T.Float32BufferAttribute(p,3));g.setIndex(idx)
-    const flat=g.toNonIndexed();flat.computeVertexNormals()
-    part(group,tag,flat)
+    const arm:Frame[]=[[-.063,-.014,.019,.01,.056],[-.014,-.042,.045,.023,.057],
+      [.034,-.049,.049,.018,.059],[.077,-.041,.043,.016,.057],
+      [.12,-.022,.033,.013,.053],[.254,-.024,.025,.011,.053],
+      [.319,-.018,.017,.009,.048],[.355,-.01,.01,.006,.038]]
+    const rail=rotaryTools(y.tools,far)
+    rail.pod('steel',arm,s,.67,far?6:12)
+    rail.jacket('armor',arm.slice(1,5),-.967,1.49,s,.004,.67)
+    rail.shaft('steel',[.063,-.026,.061],[.283,-.023,.057],.007,s,far?5:8)
+    if(far)continue
+    rail.shaft('trim',[.059,.022,.068],[.284,.019,.056],.005,s,8)
+    rail.shaft('steel',[.231,.018,.059],[.336,.01,.046],.009,s,8)
+    rail.shaft('trim',[.11,.021,.066],[.219,.019,.06],.005,s,8)
+    for(const x of [.123,.229,.296]){
+      rail.shaft('steel',[x,-.023,.058],[x+.005,.02,.061],.006,s,7)
+      rail.shaft('trim',[x,.002,.056],[x,.002,.068],.005,s,7)
+    }
   }
-  part(deck,'steel',new T.CylinderGeometry(.119,.126,.024,n),0,.006)
-  shroud(deck,'recess',[-.218,.012,.053,.051],[-.082,.002,.079,.127],[.084,.01,.069,.118],[.171,.022,.059,.083])
-  shroud(deck,'armor',[-.228,.029,.064,.054],[-.096,.016,.115,.109],[.028,.031,.148,.096],[.122,.067,.117,.064])
-  shroud(deck,'glass',[.047,.083,.142,.068],[.109,.082,.127,.062],[.152,.082,.101,.049])
-  shroud(deck,'armor',[-.064,.129,.146,.068],[.025,.135,.161,.078],[.081,.13,.142,.065])
-  for(const s of [-1,1]){
-    shroud(deck,'steel',[-.176,.016,.076,.019,s*.081],[-.078,.009,.102,.029,s*.098],
-      [.084,.009,.092,.024,s*.094],[.176,.026,.087,.014,s*.078])
-    shroud(deck,'armor',[-.089,.043,.111,.029,s*.101],[.006,.042,.122,.027,s*.106],
-      [.119,.018,.094,.025,s*.088],[.19,.041,.067,.009,s*.074])
-    tube(deck,'steel',.125,.153,.016,.095,s*.024)
-    tube(deck,'glass',.153,.158,.013,.095,s*.024)
-    tube(deck,'light',.158,.16,.005,.095,s*.024)
-    part(deck,'steel',new T.CylinderGeometry(.026,.026,.044,n).rotateX(Math.PI/2),.153,.062,s*.077)
-    part(deck,'trim',new T.CylinderGeometry(.013,.013,.007,n).rotateX(Math.PI/2),.153,.062,s*.1)
-    if(!far)for(let i=0;i<6;i++)
-      part(deck,'recess',new T.BoxGeometry(.009,.003,.066),-.145+.012*i,.102+.0039*i,s*.038).rotation.z=.28
-    shroud(yoke,'steel',[-.056,-.031,.033,.021,s*.045],[.058,-.047,.044,.016,s*.054],
-      [.241,-.041,.037,.012,s*.052],[.351,-.024,.029,.009,s*.041])
-    shroud(yoke,'armor',[-.036,-.019,.041,.018,s*.05],[.027,-.02,.053,.019,s*.054],[.091,-.011,.031,.014,s*.053])
-    tube(yoke,'trim',.061,.329,.005,.022,s*.06)
-    tube(yoke,'steel',.231,.36,.009,.022,s*.054)
-  }
-  tube(projector,'recess',-.055,.348,.033)
-  tube(projector,'steel',-.034,.082,.042)
-  // Exposed copper turns and insulating sleeves between the guide rails.
-  const turns=far?6:15
+  const tube=(tag:Parameters<typeof disc>[0],x:number,end:number,r:number,subdiv=n)=>
+    p.tools.disc(tag,x,0,0,r,end-x,subdiv,1,true)
+  tube('recess',-.055,.367,.033)
+  tube('steel',-.043,.079,.042)
+  const turns=far?4:12
   for(let i=0;i<turns;i++){
-    const x=.084+i*.201/turns
-    tube(projector,'brass',x,x+.151/turns,.038)
+    const x=.084+i*.203/turns
+    tube('brass',x,x+.15/turns,.038,far?8:16)
   }
-  for(const x of [.076,.287,.328])tube(projector,'steel',x,x+.017,.043)
-  tube(projector,'trim',.304,.328,.034)
-  tube(projector,'steel',.345,.377,.038,0,0,.031)
-  tube(projector,'recess',.377,.38,.024)
-  tube(projector,'heat',.38,reach,.01)
-  return {deck,yoke,projector,trunnion,reach}
+  for(const x of [.068,.276,.326])tube('steel',x,x+.022,.044)
+  tube('trim',.297,.327,.036)
+  tube('steel',.345,.377,.034)
+  if(!far){
+    for(const x of [.063,.095,.173,.269,.31,.359])tube('steel',x,x+.008,.041,16)
+    tube('trim',.37,.378,.033,20)
+  }
+  tube('recess',.377,.38,.024)
+  tube('heat',.38,reach,.01)
+  return {deck:d.finish(),yoke:y.finish(),projector:p.finish(),trunnion,reach}
 }

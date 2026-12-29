@@ -1,10 +1,64 @@
 import * as T from 'three'
+import type {Tooling} from './platforms.ts'
+import type {Point,Surface} from './hulls.ts'
 
 // Shared duct seats, in normalized hull coordinates. Flight decks flare
 // outboard towards the bow. Keep each rotor on that deck's centreline.
-export const peregrineDuct = {x:-.385,z:.441,y:.427,r:.176}
+export const peregrineDuct = {x:-.283,z:.382,y:.105,r:.171}
 export const carrierDeck = (x:number)=>.303+.176*x
 export const carrierDucts = [-.239,.136].map(x=>({x,z:carrierDeck(x)+.052,y:.199,r:.074}))
+
+// A real through duct, including the turning vanes and the spider that
+// carries the motor. The surrounding deck must leave the throat clear.
+// The rotating assembly uses length units for both horizontal axes.
+export function liftDuct(t:Tooling,seat:typeof peregrineDuct,span:number,s:number,far:boolean){
+  const {shell}=t
+  const {x,y,z,r}=seat
+  const pt=(a:number,k:number,h:number):Point=>[x+r*k*Math.cos(a),y+h,z+r*k*span*Math.sin(a)]
+  const n=far?12:36,tau=Math.PI*2
+  function annulus(tag:Surface,path:number[][],start=0,end=tau,steps=n){
+    shell(tag,Array.from({length:steps+1},(_,i)=>
+      path.map(([k,h])=>pt(start+(end-start)*i/steps,k,h))),s)
+  }
+  function hub(tag:Surface,sections:number[][]){
+    shell(tag,sections.map(([k,h])=>Array.from({length:far?8:20},(_,i)=>
+      pt(-i*tau/(far?8:20),k,h))),s)
+  }
+  if(far){
+    // A parked impeller in tactical view reads as one dark recess.
+    hub('armor',[[.948,-.107],[1.112,.023],[1.047,.057]])
+    hub('recess',[[.89,.056],[.879,.06]])
+    hub('steel',[[.239,.058],[.169,.077]])
+    return
+  }
+  // Rolled inlet, blackened acoustic liner and tapering exhaust.
+  // The throat is wider than the blade tip circle at every azimuth.
+  annulus('steel',[[.817,-.066],[.845,-.113],[.937,-.111],[1.078,-.075],
+    [1.073,.019],[1.009,.041],[.864,.042],[.833,.027]])
+  annulus('recess',[[.816,-.077],[.83,-.082],[.864,.039],[.83,.044],[.819,.023]])
+  annulus('trim',[[.826,.026],[.882,.029],[.934,.054],[.901,.062],[.853,.052],[.833,.041]])
+  annulus('armor',[[.927,-.078],[1.07,-.069],[1.088,.038],[1.024,.055],[.915,.054]])
+  annulus('recess',[[.814,-.084],[.842,-.113],[.856,-.11],[.832,-.079]])
+  for(let j=0;j<6;j++){
+    const a=j*tau/6
+    annulus('armor',[[1.013,-.075],[1.094,-.064],[1.128,-.039],[1.11,.039],
+      [1.046,.058],[.976,.061],[.958,.054],[1.009,.027]],a+.018,a+1.029,7)
+    annulus('steel',[[1.072,-.066],[1.129,-.047],[1.134,-.034],[1.127,-.017],
+      [1.114,-.014]],a+.174,a+.87,5)
+    annulus('steel',[[.949,.045],[1.106,.029],[1.09,.051],[1.031,.063],[.953,.061]],
+      a+.974,a+1.115,2)
+    // Load paths go under the rotor disk, including the leading edge.
+    const spoke=(k:number,b:number):Point[]=>[pt(b,k,-.062),pt(b-.041,k,-.027),
+      pt(b+.082,k,-.014),pt(b+.136,k,-.045)]
+    shell('steel',[spoke(.186,a),spoke(.578,a+.122),spoke(.879,a+.243)],s)
+  }
+  // The fixed central cap covers the blade roots and contains the
+  // pitch servo. Its rim stops short of the active vane surfaces.
+  hub('steel',[[.136,-.104],[.199,-.077],[.226,-.025],[.228,.043],[.2,.056]])
+  hub('armor',[[.212,.038],[.214,.053],[.145,.068],[.104,.071]])
+  hub('trim',[[.092,.071],[.092,.075]])
+  hub('steel',[[.056,.074],[.046,.077]])
+}
 
 // The lip and nose cone stay bolted to the flight deck. The opposing
 // impellers have mirrored pitch so their outflows point the same way.

@@ -1,9 +1,11 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from 'three'
-import { buildFoundryUnit } from '../src/client/proto3d/foundry/index.ts'
+import { buildFoundryUnit, foundryScale } from '../src/client/proto3d/foundry/index.ts'
 import { aimTurret } from '../src/client/proto3d/weapons3d.ts'
 import { peregrineDuct } from '../src/client/proto3d/foundry/impeller.ts'
+import { layGun } from '../src/client/render3d/fireControl.ts'
+import { obstruction, solidsFor } from '../src/client/render3d/bore-clearance.ts'
 
 test('Peregrine clears the observation dome and both lift disks through a depressed traverse', () => {
   const design = { id:'coil', name:'Peregrine', chassis:'saucer', mobility:'hover', mounts:['tesla',null,null] }
@@ -38,5 +40,30 @@ test('Peregrine clears the observation dome and both lift disks through a depres
     }
     assert.ok(overDome)
     assert.equal(t.yaw.position.y,parked)
+  }
+})
+
+test('Peregrine trains past both aft ducts and the prow with one or both projectors',()=>{
+  for(const far of [false,true])for(const [type,count,air] of [
+    ['prism',1,false],['prism',2,false],['tesla',1,false],['gravity',2,false],['flak',2,true]
+  ] as const){
+    const design={id:'turn',name:'Peregrine',chassis:'saucer',mobility:'hover',
+      mounts:[type,count===2?type:null,null]}
+    const u=buildFoundryUnit(design,0,far,()=>new T.Mesh())
+    u.root.scale.setScalar(foundryScale(u.S))
+    u.root.updateMatrixWorld(true)
+    const meshes:T.Mesh[]=[]
+    u.root.traverse(o=>{if(o instanceof T.Mesh)meshes.push(o)})
+    const parts=solidsFor(u,meshes)
+    for(const range of [2,10])for(let i=0;i<24;i++){
+      const a=i*Math.PI/12
+      const p=new T.Vector3(range*Math.cos(a),air?2.8:.37,range*Math.sin(a))
+      for(const t of u.turrets){
+        layGun(t,t.yaw.parent!.matrixWorld,p,0)
+        u.root.updateMatrixWorld(true)
+      }
+      for(const [j,g] of u.turrets.entries())
+        assert.equal(obstruction(parts,undefined,j,g,0,p),null,type+' '+range+' '+i+' station '+j)
+    }
   }
 })
