@@ -12,6 +12,22 @@ export function lightChest(h:Tooling,id:string,far:boolean){
   const sniper=id==='hunter',breach=id==='mantis',rack=id==='strider'
   const n=far?9:22
   const roof=sniper?.174:breach?.248:rack?.255:.28
+  // Side plates use a cut profile in the XY plane. A black backing,
+  // separate slab and short edge roll leave a readable seam at a distance.
+  function cheek(side:number,out:number,shape:[number,number][]) {
+    const x=shape.reduce((t,p)=>t+p[0],0)/shape.length
+    const y=shape.reduce((t,p)=>t+p[1],0)/shape.length
+    const layer=(z:number,k:number)=>shape.map(([a,b]):[number,number,number]=>
+      [(x+(a-x)*k)*.001,(y+(b-y)*k)*.001,z*.001])
+    h.shell('recess',[layer(out-47,1.06),layer(out-15,1.06)],side)
+    h.shell('armor',[layer(out-17,1),layer(out-4,1),layer(out,.95)],side)
+  }
+  function clasp(s:number,x:number,y:number,z:number){
+    if(far)return
+    block('recess',x,y,z,.044,.031,.009,s,.09)
+    block('steel',x,y+.004,z+.007,.03,.019,.01,s,.12)
+    disc('trim',x-.023,y+.014,z+.012,.006,.046,8,s,true)
+  }
   disc('steel',0,-.046,0,.139,.105,n)
   disc('trim',0,.059,0,.142,.011,n)
   loft('steel',[[-.247,.094,roof-.032,.118],[-.16,.042,roof,.193],[.048,.01,roof,.216],[.184,.067,roof-.03,.126]])
@@ -29,8 +45,13 @@ export function lightChest(h:Tooling,id:string,far:boolean){
     // The two shoulder bearings overlap the spine. Lower cheek plates
     // taper toward the waist, preserving a distinct neck at tactical zoom.
     loft('steel',[[-.161,.107,roof,.034,span],[-.081,.056,roof+.014,span*.53,span*.68],[.081,.055,roof,span*.56,span*.64],[.158,.082,roof-.038,.046,.158]],s)
-    loft('armor',[[-.173,.147,roof+.014,.049,.186],[-.037,.078,roof+.057,.082,.206],[.106,.029,roof+.008,.072,.179],[.217,.003,.13,.034,.091]],s)
-    loft('team',[[.037,.127,roof+.022,.009,.272],[.087,.083,roof-.005,.007,.251]],s)
+    loft('recess',[[-.173,.147,roof+.014,.049,.186],[-.037,.078,roof+.033,.082,.206],[.106,.029,roof-.018,.072,.179],[.217,.003,.13,.034,.091]],s)
+    // Shoulder root and breastplate wrap the recessed frame. Their lower
+    // lips are clear of the side bearings even with the chest turned.
+    loft('armor',[[-.164,.155,roof+.027,.055,.182],[-.065,.13,roof+.067,.071,.199],[.022,.097,roof+.045,.068,.193]],s,.1)
+    loft('armor',[[.03,.089,roof+.04,.071,.194],[.097,.061,roof+.008,.072,.183],[.151,.031,roof-.027,.059,.153],[.221,.008,.132,.037,.097]],s,.107)
+    loft('steel',[[.074,.039,.067,.054,.189],[.143,.014,.046,.052,.157],[.214,.002,.025,.037,.1]],s,.09)
+    loft('team',[[.047,roof+.021,roof+.036,.046,.189],[.067,roof+.013,roof+.026,.047,.185]],s)
     if(!far){
       disc('steel',.145,.112,.192,.031,.038,12,s,true)
       disc('trim',.181,.112,.192,.013,.008,6,s,true)
@@ -40,22 +61,43 @@ export function lightChest(h:Tooling,id:string,far:boolean){
       // The gun traverses in the slot between the observation head and
       // the outboard ammunition cassette.
       loft('armor',[[-.191,.102,.211,.061,.263],[-.132,.074,.248,.097,.273],[.056,.052,.228,.092,.29],[.165,.097,.176,.043,.255]],s)
+      cheek(s,393,[[-141,117],[-111,87],[22,76],[72,111],[55,191],[-94,212],[-141,186]])
+      clasp(s,-.063,.132,.395)
       grille(-.072,.244,.278,.093,.101,s)
       continue
     }
     if(rack){
       block('steel',-.036,.141,.312,.174,.097,.156,s,.23)
       disc('armor',-.057,.229,.316,.081,.036,n,s)
+      cheek(s,397,[[-129,109],[-54,89],[65,119],[74,152],[27,184],[-126,178]])
+      clasp(s,-.082,.122,.399)
+      if(!far)for(const x of [-.139,.029]){
+        block('steel',x,.16,.309,.024,.068,.143,s,.09)
+        block('trim',x,.223,.309,.019,.009,.137,s,.12)
+      }
       if(!far)for(let i=0;i<3;i++)disc('steel',-.156,.133,.25+i*.046,.021,.184,12,s,true)
     }else{
       // Overlapping pauldron above the rifle or the hydraulic saw elbow.
       const z=breach?.328:.336
-      loft('armor',[[-.216,.214,.307,.035,z-.061],[-.137,.182,.396,.094,z-.016],[-.024,.177,.378,.116,z],[.082,.199,.319,.085,z+.006],[.13,.189,.239,.034,z+.049]],s)
-      loft('steel',[[-.175,.158,.229,.035,z+.062],[-.089,.116,.277,.041,z+.089],[.05,.093,.243,.031,z+.098]],s)
-      loft('team',[[-.116,.318,.396,.038,z+.019],[-.083,.313,.393,.041,z+.026]],s)
+      // Separate inboard crown, leading shingle and a drop panel over
+      // the gun drive. The Mantis carries a short, braced saw mount.
+      const dz=breach?-.008:0
+      loft('recess',[[-.209,.218,.309,.052,z-.037],[-.154,.199,.37,.086,z],[-.017,.17,.361,.101,z],[.085,.172,.296,.083,z+.008],[.124,.192,.244,.053,z+.032]],s,.11)
+      loft('armor',[[-.208,.289,.327,.056,z-.029],[-.155,.329,.399,.094,z],[-.031,.319,.395,.102,z]],s,.08)
+      loft('armor',[[-.023,.325,.39,.101,z],[.014,.319,.383,.102,z],[.103,.244,.319,.079,z+.013],[.145,.201,.247,.058,z+.032]],s,.082)
+      loft('steel',[[-.177,.156,.23,.048,z+.062],[-.097,.112,.263,.049,z+.079],[.06,.102,.253,.043,z+.088]],s,.13)
+      cheek(s,449+dz*1000,[[-183,237],[-135,216],[-49,231],[-43,365],[-147,369],[-183,317]])
+      cheek(s,454+dz*1000,[[-36,232],[48,201],[122,205],[114,271],[19,359],[-35,361]])
+      clasp(s,.032,.261,.455+dz)
+      loft('team',[[-.126,.385,.401,.058,z+.011],[-.097,.385,.4,.059,z+.01]],s)
       if(!far){
-        grille(-.101,.391,z-.004,.055,.067,s)
-        for(const x of [-.117,-.041])disc('steel',x,.371,z+.052,.01,.02,8,s)
+        grille(-.068,.397,z-.011,.048,.084,s)
+        block('recess',-.109,.264,.449+dz,.064,.074,.009,s,.12)
+        for(const y of [.274,.297,.32])block('steel',-.109,y,.457+dz,.059,.009,.014,s,.13)
+        // Lifting eye with daylight under the bridge.
+        for(const x of [-.15,-.067])block('steel',x,.389,z-.072,.016,.035,.014,s,.14)
+        block('steel',-.108,.419,z-.072,.099,.012,.014,s,.16)
+        if(breach)disc('steel',.068,.163,z+.09,.049,.037,n,s,true)
       }
     }
   }
@@ -70,22 +112,46 @@ export function lightChest(h:Tooling,id:string,far:boolean){
       disc('glass',.119,y,z,r*.78,.006,n,1,true)
       disc('heat',.125,y,z,r*.25,.004,9,1,true)
     }
-    block('steel',-.021,.49,-.26,.123,.028,.173,1,.22)
+    // Offset rangefinder with a replaceable hood and recessed iris.
+    cheek(-1,407,[[-145,341],[-98,302],[21,302],[41,452],[-84,471],[-145,439]])
+    clasp(-1,-.067,.356,.409)
+    loft('recess',[[-.142,.475,.503,.103,-.26],[.093,.454,.488,.107,-.267]])
+    loft('armor',[[-.146,.485,.511,.094,-.26],[-.114,.501,.526,.115,-.26],[.023,.495,.519,.121,-.26],[.112,.469,.489,.099,-.267]],1,.14)
+    if(!far){
+      disc('recess',.122,.388,-.298,.043,.005,n,1,true)
+      disc('heat',.127,.388,-.298,.019,.004,n,1,true)
+      grille(-.063,.523,-.26,.067,.118,1)
+    }
     block('armor',-.081,.214,.247,.173,.082,.137,1,.32)
     return
   }
-  const x=breach?.257:rack?.174:.211,y=breach?.214:rack?.301:.283
-  loft('recess',[[-.041,.138,y+.059,.077],[x-.092,.112,y+.084,.119],[x,.132,y+.014,.077]])
-  loft('armor',[[.001,y-.004,y+.09,.074],[x-.112,y+.014,y+.144,.11],[x-.04,y-.012,y+.094,.121],[x+.022,y-.026,y+.023,.066]])
-  block('steel',x-.012,y-.116,0,.067,.085,.113,1,.24)
+  const x=breach?.259:rack?.174:.211,y=breach?.333:rack?.306:.283
+  const w=breach?.132:rack?.09:.108
+  // A thin, folded sensor hood over a dark visor box. Leave the central
+  // lifting strip proud of both roof leaves and the optical cavity open.
+  loft('recess',[[-.041,.138,y+.065,w*.8],[x-.119,.112,y+.101,w],[x-.014,y-.118,y+.019,w*.78],[x+.016,y-.094,y-.009,w*.66]])
+  for(const s of [-1,1]){
+    loft('armor',[[-.015,y+.052,y+.102,w*.36,w*.443],[x-.118,y+.081,y+.14,w*.46,w*.524],[x-.064,y+.062,y+.113,w*.46,w*.523],[x+.03,y-.008,y+.029,w*.347,w*.407]],s,.105)
+    loft('steel',[[x-.12,y+.003,y+.088,.017,w*.88],[x-.052,y-.074,y+.064,.019,w*.9],[x+.013,y-.091,y+.005,.013,w*.684]],s,.09)
+    if(!far){
+      disc('steel',x-.089,y+.108,w*.673,.009,.023,8,s)
+      disc('trim',x-.089,y+.131,w*.673,.004,.002,6,s)
+    }
+  }
+  loft('steel',[[.001,y+.063,y+.11,.012],[x-.119,y+.094,y+.143,.013],[x-.066,y+.083,y+.116,.013],[x+.029,y+.009,y+.032,.009]],1,.1)
+  block('steel',x-.012,y-.128,0,.079,.041,.132,1,.12)
   if(breach||rack){
-    const r=breach?.057:.039
-    disc('steel',x-.006,y-.065,0,r,.044,n,1,true)
-    disc('glass',x+.036,y-.065,0,r*.784,.008,n,1,true)
-    disc('heat',x+.044,y-.065,0,r*.362,.004,12,1,true)
+    const r=breach?.056:.039
+    disc('steel',x-.006,y-.058,0,r,.044,n,1,true)
+    disc('trim',x+.038,y-.058,0,r*.865,.005,n,1,true)
+    disc('glass',x+.043,y-.058,0,r*.766,.008,n,1,true)
+    disc('heat',x+.051,y-.058,0,r*.352,.004,12,1,true)
   }else{
-    block('glass',x,y-.053,0,.023,.034,.152,1,.18)
-    block('heat',x+.012,y-.046,0,.004,.009,.098)
+    block('glass',x+.01,y-.067,0,.014,.053,.148,1,.13)
+    for(const s of [-1,1]){
+      block('heat',x+.019,y-.045,.037,.005,.011,.057,s,.19)
+      block('steel',x+.014,y-.088,.048,.024,.016,.059,s,.14)
+    }
   }
 }
 
