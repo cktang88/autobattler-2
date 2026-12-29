@@ -432,24 +432,43 @@ export function station(system:string, width:number, paired:boolean, far:boolean
     }
     return g;
   }
-  if(chassis==='scout' && kind==='mg'){
-    // Lightweight remote head. The sight turns with the pintle, above the
-    // recoiling receiver so the camera keeps a clear forward sight line.
-    ring(.157,.084,.124,'armor');
-    ring(.206,.088,.023,'steel');
-    shaft('steel',-.117,.363,0,.044,.387,'y');
-    for(const side of sides){
-      skin([[-.175,.204,.296,0,.062],[-.074,.148,.307,0,.096],[.065,.172,.294,.064,.108],[.136,.216,.286,.068,.092]],side,'armor');
-      drive(side,.118,.057);
-      skin([[-.24,.5,.627,0,.128],[-.183,.477,.663,0,.169],[-.041,.484,.655,0,.173],[.011,.503,.623,0,.152]],side,'armor');
-      optic(.006,.569,side*.08,side===1?.067:.047);
+  if(chassis==='scout'){
+    // A small unmanned saddle. Thermal and daylight lenses sit *beside*
+    // the recoiling receiver, with the feed box balancing them to port.
+    ring(.109,.196,.047,'recess')
+    ring(.142,.186,.032,'steel')
+    ring(.157,.171,.021,'armor')
+    const cheek=gap+.077
+    for(const s of sides){
+      skin([[-.186,.156,.23,gap*.49,cheek-.028],
+        [-.123,.126,.26,gap*.64,cheek+.022],[.041,.138,.312,gap-.004,cheek+.019],
+        [.114,.174,.301,gap-.004,cheek+.011],[.158,.22,.263,gap+.012,cheek-.001]],s,'steel')
+      drive(s,cheek+.017,.065)
       if(!far){
-        strut('trim',[-.123,.491,side*.076],[-.049,.292,side*.076],.013);
-        hose([[-.17,.513,side*.069],[-.212,.372,side*.078],[-.129,.228,side*.084]],.011);
-        shaft('steel',-.126,.558,side*.173,.044,.023,'z');
+        strut('steel',[-.138,.149,s*(cheek-.004)],[.046,.237,s*(cheek+.025)],.022)
+        strut('trim',[-.029,.205,s*(cheek+.014)],[.071,.252,s*(cheek+.034)],.011)
       }
     }
-    return g;
+    const z=gap+.104
+    skin([[-.223,.252,.341,gap+.011,z+.069],[-.172,.224,.412,gap+.009,z+.074],
+      [-.066,.236,.426,gap+.007,z+.075],[.019,.292,.419,gap+.01,z+.058]],1,'armor')
+    optic(.006,.354,z-.049,.045)
+    optic(.003,.351,z+.027,.028)
+    skin([[-.209,.157,.285,gap+.019,z+.083],[-.15,.143,.334,gap+.009,z+.101],
+      [-.059,.145,.321,gap+.009,z+.099],[.011,.189,.294,gap+.013,z+.072]],-1,'armor')
+    if(!far){
+      box('steel',-.114,.321,-z,.134,.014,.191)
+      box('team',-.102,.247,-z-.098,.059,.092,.009)
+      for(const s of sides){
+        hose([[-.097,.202,s*cheek],[-.209,.159,s*z],[-.243,.245,s*z],[-.164,.293,s*z]],.009)
+        shaft('steel',-.154,.25,s*(z+.049),.042,.057)
+      }
+      box('steel',-.088,.313,z+.066,.112,.074,.016)
+      for(let i=0;i<5;i++)box('recess',-.126+i*.018,.313,z+.075,.008,.061,.004)
+      shaft('steel',-.189,.341,z+.064,.032,.025)
+      shaft('trim',-.189,.341,z+.078,.014,.006,'z',6)
+    }
+    return g
   }
   const back=artillery?-.52:energy?-.475:remote?-.261:launcher?-.242:-.401;
   const edge=gap+(launcher?.09:remote?.095:energy?.156:artillery?.135:giant?.207:.165);

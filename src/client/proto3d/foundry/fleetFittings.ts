@@ -58,22 +58,6 @@ export function fleetFittings(h:Tooling,id:string,far:boolean){
       for(const t of [-1,0,1])block('steel',x-.01,y+t*r*.39,z,.005,.003,r*1.23,side)
     }
     switch(id){
-      case 'scout':
-        // Tapered crash rails transfer loads from the nose around the
-        // windscreen. Harnesses fold back over the exposed suspension.
-        cover([170,76,128,116,18],[254,64,145,149,41],[384,63,125,138,43],[492,35,93,92,29],[545,36,66,75,16])
-        cover([-494,71,104,96,17],[-371,69,158,145,43],[-268,75,161,178,31],[-198,65,133,177,21])
-        conduit(9,[-401,111,144],[-305,163,203],[-236,145,202],[-144,111,224])
-        conduit(7,[81,137,185],[201,123,178],[295,116,169])
-        pin(.295,.139,.145,.019)
-        port(-.457,.11,.114,.024)
-        if(!far){
-          grille(.351,.132,.137,.045,.038,side)
-          block('steel',.491,.064,.095,.038,.029,.061,side,.22)
-          block('glass',.511,.067,.095,.006,.019,.05,side)
-          block('light',.515,.071,.096,.003,.006,.028,side)
-        }
-        break
       case 'aegis':
         // Wraparound split sight. The glass continues around the ends
         // of the bonnet to give each half an unobstructed flank view.

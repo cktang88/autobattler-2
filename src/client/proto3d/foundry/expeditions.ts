@@ -1,3 +1,4 @@
+import {scoutCell} from './scout.ts'
 import {peregrineDuct, carrierDeck, carrierDucts} from './impeller.ts'
 import type {Tooling} from './platforms.ts'
 import type {Point,Surface} from './hulls.ts'
@@ -75,70 +76,7 @@ export function expedition(h:Tooling,id:string,far:boolean,forwardCoil=false) {
     disc('armor',x,.241,0,r*.9,.026,n)
   }
   switch(id){
-    case 'scout':
-      // A narrow crew cell leaves all four rockers exposed. The upper
-      // longerons continue into the window pillars and the radiator saddle.
-      loft('steel',[[-.461,.012,.109,.09],[-.31,-.022,.157,.137],[.119,-.041,.157,.151],[.461,.001,.083,.061]])
-      loft('armor',[[-.42,.084,.135,.084],[-.23,.03,.196,.142],[-.147,.026,.236,.177],[.089,.014,.234,.173],[.261,.034,.153,.112],[.499,.047,.097,.046]])
-      loft('glass',[[.057,.158,.235,.142],[.107,.15,.234,.131],[.251,.139,.155,.101]])
-      loft('steel',[[.087,.226,.242,.009],[.26,.144,.16,.006]])
-      loft('armor',[[-.223,.18,.226,.121],[-.145,.196,.248,.137],[.106,.22,.244,.142]])
-      grille(-.334,.158,0,.125,.161,1)
-      for(const s of sides){
-        loft('armor',[[-.293,.074,.133,.014,.121],[-.117,.017,.176,.041,.167],[.079,.018,.158,.023,.176],[.31,.063,.129,.012,.101]],s)
-        loft('glass',[[-.156,.159,.211,.016,.161],[-.066,.17,.227,.018,.164],[.084,.154,.224,.019,.158],[.211,.146,.171,.016,.128]],s)
-        loft('armor',[[.077,.147,.236,.014,.152],[.105,.148,.236,.016,.145],[.261,.13,.157,.013,.106]],s)
-        loft('team',[[-.166,.099,.111,.008,.201],[.069,.139,.153,.008,.195]],s)
-        loft('steel',[[-.444,.058,.092,.017,.086],[-.241,.117,.145,.021,.171],[-.178,.093,.131,.024,.165]],s)
-        // Triangular camera shoulders pivot on the upper spring mounts.
-        // Each housing sits over its axle with an open steering pocket
-        // beneath it. The two return struts land on the crash rails.
-        loft('armor',[[.193,.106,.158,.029,.151],[.234,.108,.177,.053,.192],
-          [.298,.083,.167,.072,.266],[.344,.075,.146,.068,.263],
-          [.395,.063,.133,.038,.243]],s)
-        loft('steel',[[.287,.047,.127,.052,.279],[.373,.052,.112,.054,.239],
-          [.46,.032,.092,.037,.119]],s)
-        // A stepped central skid leads the wheel line. Its two raised
-        // shoulders frame a black recessed cooling channel on the bonnet.
-        loft('steel',[[.244,.074,.147,.064,.063],[.385,.031,.131,.085,.081],
-          [.494,.008,.091,.062,.062],[.559,.021,.071,.035,.034]],s)
-        loft('armor',[[.257,.131,.164,.041,.086],[.327,.119,.156,.049,.083],
-          [.459,.079,.131,.042,.065],[.556,.057,.091,.029,.039]],s)
-        if(!far){
-          disc('steel',.228,.147,.17,.029,.036,16,s)
-          disc('recess',.228,.181,.17,.021,.005,14,s)
-          disc('trim',.228,.185,.17,.011,.006,6,s)
-          disc('steel',.355,.097,.261,.04,.046,16,s,true)
-          disc('glass',.399,.097,.261,.03,.007,16,s,true)
-          disc('trim',.395,.097,.261,.042,.005,16,s,true)
-          disc('light',.405,.097,.261,.009,.003,9,s,true)
-          for(const x of [.294,.319,.344]){
-            block('recess',x,.161-(x-.294)*.42,.274,.011,.008,.063,s,.24)
-          }
-          disc('steel',.362,.086,.198,.014,.064,10,s,true)
-          loft('team',[[.331,.148,.158,.039,.083],[.361,.145,.153,.037,.079]],s)
-          for(const x of [.282,.309,.336,.363]){
-            block('steel',x,.141-(x-.282)*.13,.015,.012,.009,.029,s,.19)
-          }
-        }
-        // A swept, self-contained battery sill sits between the wishbones.
-        // Leave air at each end so wheel lock is visible from above.
-        loft('steel',[[-.191,.032,.11,.022,.176],[-.13,.003,.155,.076,.217],
-          [.053,.018,.128,.058,.217],[.174,.063,.095,.019,.158]],s)
-        loft('armor',[[-.18,.089,.133,.029,.184],[-.123,.11,.178,.056,.243],
-          [.037,.059,.144,.052,.228],[.151,.078,.117,.018,.18]],s,.15)
-        loft('steel',[[.226,.083,.143,.018,.102],[.334,.044,.137,.059,.117],[.454,.036,.069,.024,.088]],s)
-        if(!far){
-          for(const x of [-.131,.012])disc('steel',x,.121,.245,.009,.028,8,s)
-          for(let j=0;j<4;j++)block('recess',-.103+j*.021,.169-j*.005,.241,.009,.008,.049,s)
-          disc('steel',-.443,.137,.091,.025,.127,14,s,true)
-          disc('recess',-.449,.137,.091,.018,.007,12,s,true)
-        }
-        mast(-.22,.112,.188,s)
-        if(!far)for(let j=0;j<5;j++)block('recess',-.112+j*.022,.046,.204,.013,.037,.007,s)
-      }
-      bearing(0,.091)
-      break
+    case 'scout':scoutCell(h,far);break
     case 'carriage':
       // A self-propelled gun buggy. The bearing sits between the axles,
       // ahead of the power pack and behind the sloping sensor glacis.

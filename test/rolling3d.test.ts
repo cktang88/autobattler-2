@@ -32,7 +32,7 @@ test('shoe centers follow one continuous, equal-speed circuit',()=>{
 
 test('live running gear has independent travel, turn and reverse while tactical geometry remains static',()=>{
   setFoundryEnabled(true);
-  for(const [chassis,mobility] of [['carriage','wheels'],['aegis','halftrack'],['longarm','treads']]){
+  for(const [chassis,mobility] of [['scout','wheels'],['carriage','wheels'],['aegis','halftrack'],['longarm','treads']]){
     const layer=new UnitLayer();
     const design={id:chassis,name:chassis,chassis,mobility,mounts:['mg']};
     const a=layer.acquire(design,0), b=layer.acquire(design,0);
