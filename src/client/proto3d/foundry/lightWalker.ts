@@ -183,9 +183,12 @@ export function lightChest(h:Tooling,id:string,far:boolean){
 type Bake=(key:string,src:T.Group,parent:T.Group)=>void
 export function walkingDrive(id:string,gear:T.Group,base:T.Group,bake:Bake,far:boolean){
   const breach=id==='mantis',sniper=id==='hunter',rack=id==='strider'
-  const hip=rack?.236:breach?.253:sniper?.256:.192
+  const hip=rack?.253:breach?.253:sniper?.291:.201
   const reach=sniper?.571:breach?.472:rack?.551:.557
-  const length=reach*.56
+  // The low breacher still needs full diagonal stride with an offset
+  // hip. Leave some knee flex at maximum extension.
+  const length=reach*(breach?.577:.56)
+  const splay=sniper?.69:breach?.31:rack?.13:0
   const legs:{s:number,upper:T.Group,lower:T.Group,boot:T.Group}[]=[]
   for(const s of [-1,1]){
     const pelvis=mill(gear,far,s)
@@ -346,7 +349,11 @@ export function walkingDrive(id:string,gear:T.Group,base:T.Group,bake:Bake,far:b
       delta.subVectors(boot.position,upper.position)
       const half=delta.length()*.5
       delta.normalize()
-      forward.set(1,0,0).addScaledVector(delta,-delta.x).normalize()
+      // The marksman's knees spread to brace the rifle while the
+      // runner's legs track straight. Project the preferred knee axis
+      // onto the plane normal to this stride before bending each link.
+      forward.set(1,0,s*splay)
+      forward.addScaledVector(delta,-delta.dot(forward)).normalize()
       lower.position.copy(upper.position).addScaledVector(delta,half).addScaledVector(forward,Math.sqrt(Math.max(0,length*length-half*half)))
       upper.quaternion.setFromUnitVectors(axis,delta.subVectors(lower.position,upper.position).normalize())
       lower.quaternion.setFromUnitVectors(axis,delta.subVectors(boot.position,lower.position).normalize())
