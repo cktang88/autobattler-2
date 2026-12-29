@@ -235,8 +235,22 @@ function reduceDistantSection(g: THREE.BufferGeometry, size: number) {
     Uint32Array.from(index.array), g.attributes.position.array as Float32Array, 3,
     3 * Math.max(24, Math.floor(index.count * (small ? .032 : .071))), small ? .025 : .014, ['Permissive', 'Prune'],
   );
-  if (reduced.length && reduced.length < index.count)
-    g.setIndex(new THREE.BufferAttribute(index.array instanceof Uint16Array ? new Uint16Array(reduced) : reduced, 1));
+  if (!reduced.length || reduced.length >= index.count) return g;
+  // The simplifier leaves holes in each stream. Pack the surviving
+  // vertices in first-use order before Three uploads the distant rig.
+  // compactMesh rewrites reduced, so all streams must share this remap.
+  const [remap,count] = MeshoptSimplifier.compactMesh(reduced);
+  for (const [key,attr] of Object.entries(g.attributes)) {
+    const {array,itemSize,normalized}=attr;
+    const packed=array.slice(0,count*itemSize);
+    for (let i=0;i<remap.length;i++) {
+      const target=remap[i];
+      if (target===0xffffffff) continue;
+      for (let j=0;j<itemSize;j++) packed[target*itemSize+j]=array[i*itemSize+j];
+    }
+    g.setAttribute(key,new THREE.BufferAttribute(packed,itemSize,normalized));
+  }
+  g.setIndex(new THREE.BufferAttribute(count<=65535 ? new Uint16Array(reduced) : reduced, 1));
   return g;
 }
 

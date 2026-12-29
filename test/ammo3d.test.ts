@@ -321,6 +321,12 @@ test('Foundry reloads, muzzle positions and far geometry survive instancing', as
     const low=rig.tpl.lo.reduce((n,g)=>n+tris(g),0);
     const high=rig.tpl.meshes.reduce((n,m)=>n+tris(m.geometry),0);
     assert.ok(low<high*.5);
+    const hull=rig.tpl.lo[rig.tpl.meshes.findIndex(m=>m.name==='hull')];
+    const vertices=hull.attributes.position.count;
+    assert.equal(new Set(hull.index!.array).size,vertices);
+    assert.ok(hull.index!.array.every(i=>i<vertices));
+    assert.equal(hull.attributes.stamping.normalized,true);
+    for(const attr of Object.values(hull.attributes))assert.equal(attr.count,vertices);
   } finally {
     layer.dispose();
     mode.setFoundryEnabled(previous);
