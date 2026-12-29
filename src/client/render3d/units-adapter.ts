@@ -224,12 +224,16 @@ function visualScale(u:Unit3D) {
 // This mesh belongs exclusively to the distant template. Simplify indices
 // in place so the retained vertices still address their original alloy,
 // normal and paint attributes. Never simplify across moving part boundaries.
-function reduceDistantSection(g: THREE.BufferGeometry) {
+function reduceDistantSection(g: THREE.BufferGeometry, size: number) {
   const index = g.index;
   if (!index || index.count < 240 || !g.attributes.alloy) return g;
+  // At formation scale, a scout can cover just 8–20 pixels. Spend
+  // triangles on its outline instead of subpixel hoses and latch details.
+  // Limit the relative error more tightly on wide capital decks.
+  const small = size <= 2;
   const [reduced] = MeshoptSimplifier.simplify(
     Uint32Array.from(index.array), g.attributes.position.array as Float32Array, 3,
-    3 * Math.floor(index.count * .14), .009, ['Permissive', 'Prune'],
+    3 * Math.max(24, Math.floor(index.count * (small ? .032 : .071))), small ? .025 : .014, ['Permissive', 'Prune'],
   );
   if (reduced.length && reduced.length < index.count)
     g.setIndex(new THREE.BufferAttribute(index.array instanceof Uint16Array ? new Uint16Array(reduced) : reduced, 1));
@@ -245,7 +249,7 @@ function buildLo(t: Template): void {
       // disappear entirely at distance, so mesh order is not stable.
       const lo = buildFoundryUnit(t.design, t.team, true, (l,w) => contactShadow(l,w));
       const sections = new Map<string, THREE.BufferGeometry>();
-      lo.root.traverse(o => { if (o instanceof THREE.Mesh && o.name) sections.set(o.name, reduceDistantSection(o.geometry)); });
+      lo.root.traverse(o => { if (o instanceof THREE.Mesh && o.name) sections.set(o.name, reduceDistantSection(o.geometry, t.unit.S)); });
       t.lo = t.meshes.map(m => sections.get(m.name) ?? m.geometry);
       return;
     }

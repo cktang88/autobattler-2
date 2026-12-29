@@ -16,6 +16,14 @@ export function expedition(h:Tooling,id:string,far:boolean,forwardCoil=false) {
       })
       shell(tag,[section(bottom),section(top)],s)
     }
+    if(far){
+      // The impeller is parked in tactical view. One continuous lip
+      // retains the full outer diameter without drawing six cap seams.
+      course('armor',-.09,.028,1.085)
+      course('recess',.028,.031,.84)
+      course('steel',.031,.044,.207)
+      return
+    }
     course('steel',-.09,-.005,1)
     course('armor',-.048,.006,1.02)
     course('trim',.006,.013,.87)
@@ -351,7 +359,7 @@ function capital(h:Tooling,id:string,far:boolean,
         for(const {x,z,y,r} of carrierDucts)fan(x,z,y,r,s)
         // Sloped blast screens enclose the outboard service passage.
         // Follow the actual deck taper, preserving the centre strip.
-        for(let j=1;j<stations.length;j++){
+        if(!far)for(let j=1;j<stations.length;j++){
           const x=stations[j-1],l=stations[j]-x
           const edge=(k:number)=>deck(x+k*l)+.85*(widths[j-1]+k*(widths[j]-widths[j-1]))
           loft('steel',[[x,-.043,.077,.012,edge(0)],[x+l,-.034,.072,.012,edge(1)]],s)
@@ -706,6 +714,11 @@ function capital(h:Tooling,id:string,far:boolean,
             const a=i*Math.PI*2/n
             return [x+r*Math.sin(a),y,z+r*Math.cos(a)]
           })
+          if(far){
+            shell('armor',[ring(.208,.139),ring(.267,.11),ring(.393,.073),ring(.477,.082)],s)
+            disc('recess',x,.477,z,.072,.006,n,s)
+            continue
+          }
           disc('steel',x,.205,z,.148,.034,8,s)
           disc('recess',x,.239,z,.128,.013,n,s)
           // Curved condenser wall with a narrow waist and rolled throat.
