@@ -1,3 +1,4 @@
+import { monolithTub } from './monolith.ts'
 import { lanceTub } from './lance.ts'
 import {aegisCell} from './aegis.ts'
 import {gunCarriage} from './gunCarriage.ts'
@@ -9,7 +10,6 @@ import type {Point,Surface} from './hulls.ts'
 // Bow ring relative to hull length and height. The weapon rig shares
 // this datum so a nose-down shot clears the forward deck at both LODs.
 export const bowRing = [.36,.345] as const
-export const monolithRing = [.45,.401] as const
 
 // Flight decks, field carriages and siege machinery. Local +X is the bow.
 export function expedition(h:Tooling,id:string,far:boolean,forwardCoil=false) {
@@ -783,112 +783,7 @@ function capital(h:Tooling,id:string,far:boolean,
       }
       break
     case 'lance':lanceTub(h,far);break
-    case 'monolith':
-      // Hexagonal armored raft over two split track runs. The nose drops
-      // below the deck in two stages to protect the forward driving station.
-      loft('steel',[[-.547,.003,.129,.127],[-.391,-.011,.142,.246],[-.263,-.038,.168,.433],[-.059,-.036,.168,.472],[.204,-.038,.168,.447],[.315,-.02,.136,.31],[.529,-.009,.088,.15]])
-      loft('armor',[[-.498,.072,.198,.125],[-.29,.089,.221,.363],[-.082,.089,.221,.424],[.238,.089,.221,.373],[.492,.036,.164,.148]])
-      loft('armor',[[.306,.061,.224,.127],[.441,.03,.216,.133],[.63,-.027,.107,.074],[.72,-.024,.064,.041]])
-      loft('steel',[[.371,.188,.227,.103],[.453,.173,.218,.092],[.487,.161,.183,.086]])
-      for(const s of [-1,1]){
-        // Paired prow vanes deflect debris away from the tower bases.
-        // Exhaust trunks flare aft to clear the rear track returns.
-        loft('steel',[[.213,.044,.187,.052,.37],[.336,.039,.211,.074,.328],[.515,.014,.141,.072,.214],[.677,-.018,.081,.023,.152]],s)
-        loft('armor',[[.262,.127,.244,.05,.388],[.364,.158,.269,.063,.326],[.492,.083,.195,.063,.241],[.583,.038,.162,.037,.189],[.692,.014,.086,.016,.147]],s,.135)
-        loft('steel',[[-.624,.047,.162,.043,.209],[-.509,.022,.221,.08,.254],[-.361,.066,.226,.083,.319],[-.258,.094,.19,.048,.382]],s)
-        loft('armor',[[-.578,.109,.19,.051,.22],[-.495,.167,.256,.065,.254],[-.392,.157,.27,.061,.328],[-.322,.137,.223,.048,.343]],s)
-        block('steel',-.614,.059,.211,.048,.106,.105,s,.21)
-        block('recess',-.641,.074,.211,.009,.076,.085,s)
-        if(!far){
-          for(let i=0;i<4;i++)block('steel',-.648,.077+.019*i,.211,.018,.006,.085,s)
-          grille(-.48,.258,.26,.073,.076,s)
-          loft('steel',[[.39,.172,.257,.021,.333],[.478,.142,.204,.026,.271],[.591,.053,.151,.014,.208]],s)
-          optic(.618,.068,.161,s)
-          disc('steel',.635,.057,.145,.028,.056,14,s,true)
-          disc('glass',.69,.057,.145,.02,.007,14,s,true)
-        }
-        // Recess the four towers behind a continuous hexagonal parapet.
-        for(const d of [-1,1]){
-          const x=d*.348
-          loft('steel',[[x-.145,.136,.208,.037,.322+d*.159],[x,.171,.268,.051,.322],[x+.145,.131,.211,.037,.322-d*.159]],s)
-          loft('armor',[[x-.142,.162,.235,.034,.322+d*.159],[x,.201,.282,.043,.322],[x+.142,.166,.23,.034,.322-d*.159]],s)
-          disc('steel',d<0?-.403:.072,.259,0,.033,.331,n,s,true)
-          if(!far)for(const k of [.136,.169,.341])disc('trim',d*k,.259,0,.039,.013,n,s,true)
-        }
-        loft('armor',[[-.221,.154,.223,.028,.468],[-.159,.192,.273,.035,.477],[.16,.193,.273,.035,.477],[.225,.16,.224,.027,.46]],s)
-        loft('team',[[-.155,.213,.225,.007,.508],[.155,.213,.225,.007,.508]],s)
-        optic(.65,.052,.032,s)
-        optic(.453,.188,.043,s)
-        // Air intakes, removable diagonal cheeks and two cross-deck manifolds.
-        for(const d of [-1,1]){
-          const x=d*.383
-          loft('armor',[[x-.117,.07,.16,.061,.318+d*.124],[x-.078,.039,.199,.071,.318+d*.083],[x+.082,.039,.199,.071,.318-d*.087],[x+.114,.068,.154,.061,.318-d*.121]],s)
-          block('recess',d*.324,.202,.073,.146,.024,.138,s,.18)
-          for(const z of [.04,.106])grille(d*.324,.227,z,.113,.047,s)
-          block('steel',d*.19,.21,.028,.102,.037,.036,s,.25)
-          if(!far)for(const k of [-1,0,1]){
-            block('steel',x+k*.055,.193,.318-d*k*.059,.036,.017,.068,s,.25)
-            disc('trim',x+k*.055,.21,.318-d*k*.059,.007,.006,6,s)
-          }
-        }
-        for(const x of [-.196,.181]){
-          const z=.195
-          const ring=(y:number,r:number):Point[]=>Array.from({length:n},(_,i)=>{
-            const a=i*Math.PI*2/n
-            return [x+r*Math.sin(a),y,z+r*Math.cos(a)]
-          })
-          if(far){
-            shell('armor',[ring(.208,.139),ring(.267,.11),ring(.393,.073),ring(.477,.082)],s)
-            disc('recess',x,.477,z,.072,.006,n,s)
-            continue
-          }
-          disc('steel',x,.205,z,.148,.034,8,s)
-          disc('recess',x,.239,z,.128,.013,n,s)
-          // Curved condenser wall with a narrow waist and rolled throat.
-          shell('armor',[ring(.247,.119),ring(.278,.103),ring(.309,.091),ring(.343,.081),ring(.375,.075),ring(.412,.073),ring(.443,.075),ring(.473,.079)],s)
-          shell('team',[ring(.308,.093),ring(.318,.09)],s)
-          disc('steel',x,.47,z,.082,.01,n,s)
-          disc('recess',x,.48,z,.074,.003,n,s)
-          if(!far){
-            for(let i=0;i<12;i++){
-              const a=i*Math.PI/6
-              disc('armor',x+.128*Math.cos(a),.239,z+.128*Math.sin(a),.009,.024,8,s)
-            }
-            for(const [y,r] of [[.262,.114],[.345,.083],[.438,.077]])disc('steel',x,y,z,r,.003,n,s)
-            for(let i=-5;i<=5;i++){
-              const d=i*.012
-              block('steel',x,.484,z+d,2*Math.sqrt(.07**2-d**2),.002,.002,s)
-            }
-          }
-        }
-        loft('armor',[[-.293,.016,.127,.036,.438],[-.208,.003,.207,.049,.463],[.201,.003,.207,.049,.463],[.288,.016,.127,.036,.438]],s)
-        grille(-.011,.22,.373,.212,.094,s)
-        block('recess',0,.047,.51,.262,.109,.01,s)
-        if(!far)for(let k=0;k<8;k++)block('steel',0,.047+k*.014,.518,.255,.005,.015,s)
-        for(const x of [-.168,.168]){
-          block('steel',x,.035,.497,.059,.129,.037,s,.23)
-          block('team',x,.086,.516,.047,.037,.007,s)
-          mast(x,.423,.205,s)
-        }
-      }
-      // A forward casemate carries the gun clear of the four cooling
-      // stacks. Its side rails land on the prow above the drive housings.
-      const [mx,my]=monolithRing
-      loft('steel',[[.28,.182,.268,.091],[.349,.188,.351,.118],[.465,.164,.367,.106],[.555,.128,.214,.07],[.62,.102,.131,.039]])
-      loft('armor',[[.32,.235,.293,.082],[.391,.249,.365,.116],[.468,.206,.36,.114],[.57,.142,.182,.059]])
-      disc('recess',mx,my-.081,0,.107,.045,n)
-      disc('steel',mx,my-.036,0,.091,.022,n)
-      disc('trim',mx,my-.014,0,.088,.014,n)
-      for(const s of [-1,1]){
-        loft('steel',[[.251,.21,.261,.016,.085],[.337,.197,.332,.024,.118],[.478,.206,.315,.022,.113],[.57,.126,.182,.013,.068]],s)
-        loft('armor',[[.293,.231,.292,.009,.116],[.375,.217,.338,.022,.133],[.488,.176,.287,.017,.119],[.55,.137,.192,.012,.088]],s)
-        if(!far){
-          block('recess',.402,.271,.154,.059,.033,.007,s)
-          block('light',.402,.282,.159,.04,.007,.004,s)
-          for(const x of [.365,.451])disc('trim',x,.313,.124,.008,.019,8,s)
-        }
-      }
-      break
+    case 'monolith':monolithTub(h,far);break
     default:return false
   }
   return true

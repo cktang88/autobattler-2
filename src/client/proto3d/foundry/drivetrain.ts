@@ -1,8 +1,9 @@
+import { monolithLegs } from './monolithLegs.ts'
 import { lanceLegs } from './lanceLegs.ts'
 import { warlordLegs } from './warlordLegs.ts'
 import {rallyGear} from './rally.ts'
 import { shoeAt, trackRadius, type Drive } from './rolling.ts'
-import { heavyLegs, rockerFoot } from './heavywalker.ts'
+import { heavyLegs } from './heavywalker.ts'
 import { walkers, bipeds } from './walkers.ts'
 import { carriage, wheelStops } from './chassis.ts'
 // Local axes are nose, elevation and starboard. All dimensions in hull lengths.
@@ -10,6 +11,7 @@ import * as T from 'three';
 
 export function runningGear(drive: string, seed: number, far: boolean, variant = '', longitudinalScale=1): T.Group {
   if(variant==='scout' && drive==='wheels')return rallyGear(far,longitudinalScale)
+  if(drive==='legs'&&variant==='monolith')return monolithLegs(far)
   if(drive==='legs'&&variant==='lance')return lanceLegs(far)
   if(drive==='legs'&&variant==='warlord')return warlordLegs(far)
   if(drive==='legs'&&variant==='titan')return heavyLegs(far)
@@ -585,14 +587,6 @@ export function runningGear(drive: string, seed: number, far: boolean, variant =
         pin(root,-.033,-.061,pelvic+s*.103,.107,.028,'armor')
         pin(root,-.033,-.061,pelvic+s*.121,.067,.022,'team')
         pin(root,-.033,-.061,pelvic+s*.137,.049,.019,'steel')
-        if(!far&&(variant==='lance'||variant==='monolith')){
-          pin(root,-.033,-.061,pelvic+s*.15,.039,.014,'recess')
-          pin(root,-.033,-.061,pelvic+s*.159,.027,.013,'trim')
-          for(let j=0;j<10;j++){
-            const a=j*Math.PI/5
-            pin(root,-.033+.086*Math.cos(a),-.061+.086*Math.sin(a),pelvic+s*.119,.009,.015,'steel')
-          }
-        }
         gaiter(root,[-.273,.125,s*.218],[-.361,-.092,s*.179],.173,.143,'armor')
         if(!far)for(let j=0;j<4;j++)
           part(root,cube,'steel',-.396,.066-j*.026,s*.193,.054,.014,.114).rotation.z=-.375
@@ -676,105 +670,6 @@ export function runningGear(drive: string, seed: number, far: boolean, variant =
         link(p,upper(.22,-w*.35),upper(.82,-w*.43),w*.24,w*.69,'recess')
         link(p,upper(.09,w*.14,s*w*.51),upper(.61,w*.14,s*w*.51),w*.35,w*.055,'steel')
         link(p,upper(.16,w*.16,s*w*.54),upper(.45,w*.16,s*w*.54),w*.12,w*.03,'trim')
-      }
-      if(variant==='lance'||variant==='monolith'){
-        rockerFoot(p,s,far,variant,ankle,w)
-        const wide=variant==='monolith', beam=wide?.552:.477
-        const [x,y,z]=knee
-        // A floated shin plate runs on two forked webs. Their curvature
-        // follows the knee-to-ankle line even with staggered foot positions.
-        const station=(t:number,f:number,out=0)=>ankle.map((c,j)=>
-          c+(knee[j]-c)*t+(j===0?f*w:j===2?out*s*w:0))
-        const row=(t:number,a:number,b:number,r:number,out=0):Cut=>{
-          const [x,y,z]=station(t,0,out)
-          return [y,x+a*w,x+b*w,z,w*r]
-        }
-        shield(p,'steel',[row(.04,-.305,.18,.28),row(.24,-.334,.28,.32),
-          row(.75,-.392,.394,.334),row(.98,-.258,.324,.405)])
-        for(const d of [-1,1]){
-          shield(p,'armor',[row(.032,-.207,.141,.068,d*.361),
-            row(.224,-.259,.23,.094,d*.365),row(.398,-.206,.276,.066,d*.38),
-            row(.793,-.295,.373,.08,d*.39),row(.95,-.375,.387,.088,d*.397)])
-        }
-        shield(p,'steel',[row(.162,.074,.404,.238),row(.296,.131,.487,.39),
-          row(.754,.126,.509,beam-.034),row(.924,.079,.508,beam*.715)])
-        shield(p,'armor',[row(.21,.282,.364,.18),row(.316,.269,.531,.346),
-          row(.476,.272,.603,beam*.829),row(.762,.228,.621,beam),
-          row(.877,.147,.551,beam*.795)])
-        // Bearing keepers and knee cooling intake.
-        pin(p,x,y,z,w*.479,w*1.147,'recess')
-        pin(p,x,y,z+s*.578*w,w*.377,w*.169,'steel')
-        pin(p,x,y,z+s*.678*w,w*.293,w*.092,'armor')
-        pin(p,x,y,z+s*.729*w,w*.137,w*.081,'steel')
-        shield(p,'steel',[[y-w*.28,x+w*.56,x+w*.75,z,w*.337],
-          [y-w*.12,x+w*.67,x+w*.848,z,w*.492],[y+w*.23,x+w*.558,x+w*.725,z,w*.463],
-          [y+w*.39,x+w*.481,x+w*.64,z,w*.347]])
-        part(p,cube,'recess',x+.783*w,y+.035*w,z,.065*w,.34*w,.651*w).rotation.z=.34
-        for(const d of [-1,1]){
-          // The heel jack takes the initial impact and arrests toe-down roll.
-          const a=[ankle[0]-w*(wide?1.003:.873),ankle[1]-.22*w,ankle[2]+s*d*w*(wide?.341:.271)]
-          const b=station(.855,-.422,d*.322)
-          const at=(t:number)=>a.map((v,j)=>v+(b[j]-v)*t)
-          link(p,a,b,w*.061,w*.061,'trim',true)
-          link(p,at(.39),b,w*.103,w*.103,'steel',true)
-          link(p,at(.38),at(.436),w*.12,w*.12,'recess',true)
-          if(!far)link(p,at(.371),at(.388),w*.104,w*.104,'brass',true)
-        }
-        if(far)continue
-        // Recessed intake, carried on two angled stand-offs above the
-        // crown of the knee. The fasteners follow the slope of the cover.
-        for(let j=0;j<4;j++)part(p,cube,'steel',x+w*(.853-.03*j),y+w*(j*.083-.09),z,.093*w,.034*w,.617*w).rotation.z=-.22
-        const cover=(h:number,l:number,r:number):Cut=>[y+h*w,x+(l-.365*h)*w,x+(.884-.365*h)*w,z,r*w]
-        shield(p,'armor',[cover(.166,.716,.34),cover(.191,.632,.439),
-          cover(.244,.652,.404),cover(.272,.714,.336)])
-        shield(p,'steel',[cover(-.212,.702,.34),cover(-.184,.691,.377),cover(-.145,.696,.369)])
-        for(const sign of [-1,1]){
-          for(const h of [-.148,.183]){
-            const u=x+w*(.842-.365*h),v=y+w*h,c=z+sign*.36*w
-            link(p,[u-w*.075,v-w*.026,c],[u+w*.042,v+w*.016,c],w*.045,w*.045,'recess',true)
-            link(p,[u+w*.041,v+w*.015,c],[u+w*.052,v+w*.019,c],w*.025,w*.025,'steel',true)
-          }
-        }
-        // A cheek inspection panel sits between the axle and the intake.
-        const cheek=(h:number,a:number,b:number,c:number,r:number):Cut=>[y+h*w,x+a*w,x+b*w,z+s*c*w,r*w]
-        shield(p,'recess',[cheek(-.178,.351,.507,.642,.029),cheek(-.077,.292,.551,.647,.042),
-          cheek(.21,.308,.494,.641,.051),cheek(.264,.36,.438,.641,.042)])
-        shield(p,'armor',[cheek(-.152,.36,.482,.675,.023),cheek(-.058,.33,.519,.682,.036),
-          cheek(.17,.34,.472,.685,.038),cheek(.224,.374,.433,.682,.026)])
-        for(const h of [-.067,.136]){
-          pin(p,x+w*.407,y+w*h,z+s*w*.718,w*.039,w*.02,'recess')
-          pin(p,x+w*.407,y+w*h,z+s*w*.731,w*.021,w*.018,'trim')
-        }
-        pin(p,x,y,z+s*.765*w,w*.098,w*.023,'recess')
-        pin(p,x,y,z+s*.784*w,w*.054,w*.035,'steel')
-        for(const d of [-1,1]){
-          link(p,[x+.857*w,y-.13*w,z+d*.363*w],[x+.716*w,y+.273*w,z+d*.363*w],w*.067,w*.071,'armor')
-          link(p,station(.334,.393,d*.361),station(.693,.509,d*(beam-.026)),w*.043,w*.046,'steel')
-        }
-        for(let i=0;i<8;i++){
-          const a=i*Math.PI/4
-          pin(p,x+w*.22*Math.cos(a),y+w*.22*Math.sin(a),z+s*.727*w,w*.026,w*.042,'steel')
-        }
-        // Outboard hydraulic return and its recessed inspection gallery.
-        const outside=(t:number,v:number)=>station(t,-.058,v)
-        link(p,outside(.111,.538),outside(.838,.544),w*.062,w*.062,'trim',true)
-        link(p,outside(.139,.538),outside(.441,.54),w*.105,w*.105,'steel',true)
-        link(p,outside(.411,.54),outside(.461,.54),w*.117,w*.117,'brass',true)
-        for(const t of [.125,.84]){
-          const [x,y,z]=outside(t,.46)
-          pin(p,x,y,z,w*.128,w*.331,'steel')
-          pin(p,x,y,z+s*w*.169,w*.084,w*.041,'recess')
-          pin(p,x,y,z+s*w*.191,w*.042,w*.036,'trim')
-        }
-        if(wide){
-          shield(p,'armor',[row(.196,.122,.203,.042,.454),row(.296,.089,.306,.079,.481),
-            row(.68,.064,.378,.084,.506),row(.838,.144,.294,.09,.488)])
-          for(const t of [.35,.65]){
-            const [x,y,z]=station(t,.208,.582)
-            pin(p,x,y,z,.031*w,.023*w,'steel')
-          }
-        }
-        continue
       }
       // A narrow rocker carries the ankle between the heel and two spread toes.
       const [ax,ay,az]=ankle;

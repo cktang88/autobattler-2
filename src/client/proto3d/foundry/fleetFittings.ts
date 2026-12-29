@@ -221,32 +221,6 @@ export function fleetFittings(h:Tooling,id:string,far:boolean){
           for(const z of [405,451])conduit(5,[509,136,z+12],[523,169,z+9],[552,142,z-8],[555,106,z-10])
         }
         break
-      case 'monolith':
-        if(!far)for(const x of [-196,181]){
-          // Condenser draw-off into the hydraulic feed at either end.
-          for(const dz of [-17,17]){
-            const sign=Math.sign(x)
-            const pipe:Point[]=[[x,381,250+dz],[x+sign*44,347,323+dz],
-              [x+sign*113,322,358+dz],[x+sign*157,254,336+dz]]
-            conduit(11,...(sign<0?pipe.reverse():pipe))
-          }
-          pin(x/1000,.279,.463,.029)
-          block('steel',x/1000,.216,.461,.057,.052,.065,side,.2)
-        }
-        // Twin hydrostatic drive blisters with an open bridge for the
-        // flexible lines feeding both halves of the split track.
-        cover([-339,21,92,399,22],[-257,21,181,463,48],[-172,73,256,479,61],[-106,83,246,484,56],[-39,46,129,463,31])
-        cover([46,63,122,464,28],[113,88,242,491,48],[196,94,253,477,62],[289,32,193,431,47],[385,15,109,359,21])
-        if(!far){
-          for(const z of [477,509])conduit(11,[-123,191,z],[-56,195,z+12],[48,195,z+12],[129,191,z])
-          grille(-.139,.253,.477,.068,.052,side)
-          pin(.177,.251,.474,.031)
-          for(const x of [-.179,.169]){
-            block('steel',x,.047,.525,.101,.077,.033,side,.25)
-            for(const d of [-1,0,1])block('recess',x,.077+d*.016,.541,.068,.008,.005,side)
-          }
-        }
-        break
       case 'broodmother':
         // Detached from the hangar opening, the swept optical booms
         // protect the side of each loading ramp during recovery.
