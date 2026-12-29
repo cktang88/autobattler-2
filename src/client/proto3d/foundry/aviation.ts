@@ -256,18 +256,20 @@ export function airframe(id:string,far:boolean,weapons:number,{loft,shell,disc,b
     }
   }
   function motor(z:number,a:number,b:number,y:number,r:number,s:number){
-    const n=far?10:22
+    const n=far?10:id==='strikejet'?34:22
     const tube=(mat:Surface,path:number[][])=>shell(mat,path.map(([x,k])=>Array.from({length:n},(_,j):Point=>{
       const theta=j*2*Math.PI/n
       return [x,y+Math.cos(theta)*r*k,z+Math.sin(theta)*r*k]
     })),s)
-    tube('steel',[[a,.72],[a+r,.86],[b-r*.43,1],[b,.89],[b,.765],[b-r*.36,.732]])
+    tube('steel',far
+      ? [[a,.72],[a+r,.86],[b-r*.43,1],[b,.89],[b,.765],[b-r*.36,.732]]
+      : [[a,.72],[a+r,.86],[b-r*.43,1],[b-r*.12,.953],[b,.88],[b,.806],[b-r*.09,.761],[b-r*.36,.732]])
     tube('armor',[[a+r,.88],[a+(b-a)*.62,1.039],[b-r*.43,1.01]])
     jet(a-.035,y,z,r*.7,s)
     disc('recess',b-r*.32,y,z,r*.75,.003,n,s,true)
     disc('trim',b-r*.31,y,z,r*.235,r*.27,n,s,true)
-    if(!far)for(let i=0;i<n;i++){
-      const f=i*Math.PI*2/n
+    if(!far)for(let i=0;i<22;i++){
+      const f=i*Math.PI*2/22
       const at=(rad:number,t:number):Point=>[b-r*.28,y+r*rad*Math.cos(f+t),z+r*rad*Math.sin(f+t)]
       shell('steel',[[at(.23,0),at(.76,.32),at(.76,.45),at(.23,.13)],[at(.23,0),at(.76,.32),at(.76,.45),at(.23,.13)].map(([x,p,q]):Point=>[x+.003,p,q])],s)
     }
@@ -478,13 +480,21 @@ export function airframe(id:string,far:boolean,weapons:number,{loft,shell,disc,b
           [-.256,.173,.192,.008,.517]],s)
         // Buried twin engines, flat jet outlets and broad dorsal ducts.
         loft('steel',[[-.33,.113,.188,.045,.136],[-.167,.124,.237,.079,.14],
-          [.031,.113,.234,.089,.16],[.111,.147,.208,.05,.175]],s,.11)
+          [.031,.113,.263,.086,.162],[.109,.181,.274,.067,.177]],s,.16)
         loft('armor',[[-.315,.154,.194,.031,.147],[-.213,.143,.237,.061,.157],
-          [-.032,.155,.249,.077,.178],[.126,.183,.217,.045,.17]],s,.21)
+          [-.032,.155,.269,.077,.178],[.114,.225,.284,.061,.178]],s,.22)
+        // Aerodynamic fences keep the slower boundary layer air out of
+        // both dorsal intakes. Their roots blend back into the chines.
+        loft('steel',[[.065,.206,.254,.009,.113],[.158,.175,.246,.012,.116],
+          [.271,.14,.196,.008,.093],[.357,.123,.156,.004,.068]],s)
+        loft('armor',[[.023,.176,.225,.016,.243],[.101,.18,.251,.015,.244],
+          [.209,.149,.192,.008,.214],[.286,.137,.166,.008,.177]],s)
+        loft('recess',[[.139,.193,.216,.057,.178],[.177,.193,.216,.044,.177],
+          [.248,.146,.19,.019,.153]],s)
         if(!far){
           disc('steel',-.394,.166,.519,.016,.122,14,s,true)
           block('light',-.408,.207,.581,.018,.005,.006,s)
-          hatch(s,-.099,.246,.18,.094,.058)
+          hatch(s,-.11,.258,.18,.094,.058)
           grille(-.226,.23,.143,.081,.051,s)
           // Outboard hinge blisters and conformal surveillance windows.
           for(const [x,y,z] of [[-.23,.136,.334],[-.329,.156,.455]]){
@@ -499,7 +509,7 @@ export function airframe(id:string,far:boolean,weapons:number,{loft,shell,disc,b
         block('recess',-.331,.084,.057,.006,.087,.095,s,.14)
         block('heat',-.334,.115,.057,.004,.014,.091,s)
         if(!far)for(let j=0;j<5;j++)block('steel',-.336,.083,.015+.021*j,.02,.082,.005,s)
-        intake(.116,.185,.172,.055,.033,s)
+        intake(.116,.24,.178,.063,.042,s)
         loft('recess',[[.173,.169,.202,.016,.1],[.279,.136,.163,.008,.068]],s)
       })
       break
@@ -606,7 +616,17 @@ export function airframe(id:string,far:boolean,weapons:number,{loft,shell,disc,b
         vane(.307,-.532,.183,.144,.218,.021,.061,s)
         if(!far){
           // Stiffening band either side of the inlet clamshell.
-          disc('steel',-.167,.292,.19,.112,.015,24,s,true)
+          disc('steel',-.167,.292,.19,.113,.015,34,s,true)
+          // The outboard thrust reverser track nests in a long pressure
+          // fairing. Terminate it behind the rolled induction lip.
+          loft('steel',[[-.389,.274,.305,.012,.257],[-.294,.26,.331,.028,.279],
+            [-.196,.268,.324,.022,.292],[-.124,.284,.31,.011,.296]],s)
+          loft('armor',[[-.362,.279,.303,.01,.273],[-.294,.274,.325,.017,.298],
+            [-.199,.28,.313,.015,.305],[-.137,.286,.302,.006,.305]],s)
+          disc('trim',-.323,.294,.31,.006,.118,10,s,true)
+          for(const x of [-.276,-.216]){
+            block('steel',x,.281,.313,.013,.026,.012,s,.17)
+          }
           hatch(s,-.227,.401,.19,.076,.057)
           disc('steel',-.498,.204,.308,.029,.099,14,s,true)
           disc('glass',-.504,.204,.308,.022,.01,12,s,true)
