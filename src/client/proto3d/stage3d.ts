@@ -27,11 +27,11 @@ export interface Stage {
 }
 
 /** Procedural sky dome rendered once into a PMREM environment: warm horizon haze, cool zenith, dark ground, hot sun disc. */
-function skyEnvironment(renderer: THREE.WebGLRenderer, sunDir: THREE.Vector3, studio: boolean): THREE.Texture {
+function skyEnvironment(renderer: THREE.WebGLRenderer, sunDir: THREE.Vector3, studio: boolean, battle: boolean): THREE.Texture {
   const s = new THREE.Scene();
   const mat = new THREE.ShaderMaterial({
     side: THREE.BackSide,
-    defines: studio ? { STUDIO: 1 } : {},
+    defines: studio ? { STUDIO: 1 } : battle ? { BATTLE: 1 } : {},
     uniforms: { sunDir: { value: sunDir.clone().normalize() } },
     vertexShader: 'varying vec3 vD; void main(){ vD = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
     fragmentShader: /* glsl */ `
@@ -53,6 +53,15 @@ function skyEnvironment(renderer: THREE.WebGLRenderer, sunDir: THREE.Vector3, st
         float band = h - 0.23 - 0.06 * sin(d.z * 5.0);
         c += vec3(1.55, 2.1, 3.0) * exp(-band * band * 105.0) * cloud;
         c *= mix(0.33, 1.0, smoothstep(-0.05, 0.11, h));
+        #ifdef BATTLE
+          // Broken overcast. A bank of white cloud above the key picks
+          // out the upper rims. Leave dark gaps between reflections so
+          // round steel still reads as round on the shadowless path.
+          float opening = smoothstep(.61,.91,sd);
+          c *= mix(vec3(.61,.69,.76),vec3(1.02,.98,.95),opening);
+          c += vec3(2.8,2.52,2.18) * opening * smoothstep(.23,.48,h)
+            * smoothstep(-.65,.54,sin(13.*d.z + sin(7.*h)*1.6));
+        #endif
         #ifdef STUDIO
           // A long overhead softbox and two high side windows, baked into
           // the PMREM once. Curved armour catches them as the stage orbits.
@@ -75,12 +84,12 @@ function skyEnvironment(renderer: THREE.WebGLRenderer, sunDir: THREE.Vector3, st
 
 /** o.sun: sun position relative to the view target (direction + height; default up-left-front). A sun from the side and
  *  a little behind the subject (as seen by the camera) gives form and visible glints on painted plates. */
-export function setupStage(renderer: THREE.WebGLRenderer, scene: THREE.Scene, o: { studio?: boolean; shadowRes?: number; fog?: boolean; sun?: [number, number, number] } = {}): Stage {
+export function setupStage(renderer: THREE.WebGLRenderer, scene: THREE.Scene, o: { studio?: boolean; battle?: boolean; shadowRes?: number; fog?: boolean; sun?: [number, number, number] } = {}): Stage {
   const fogCol = new THREE.Color('#6f6a58');
   scene.background = fogCol;
   if (o.fog !== false) scene.fog = new THREE.Fog(fogCol, 110, 300);
   const sunPos = new THREE.Vector3(...(o.sun ?? [-30, 40, 20]));
-  scene.environment = skyEnvironment(renderer, sunPos, !!o.studio);
+  scene.environment = skyEnvironment(renderer, sunPos, !!o.studio, !!o.battle);
   scene.environmentIntensity = 0.52;
   // strong warm key + low sky fill (the PMREM sky environment does most of the fill and all the reflections on the
   // painted-metal unit materials) + a faint cool back light: forms get a clear lit side and shadow side
@@ -95,7 +104,7 @@ export function setupStage(renderer: THREE.WebGLRenderer, scene: THREE.Scene, o:
   scene.add(sun, sun.target);
   const hemi = new THREE.HemisphereLight('#d6e2f0', '#6e624e', 0.3);
   scene.add(hemi);
-  const back = new THREE.DirectionalLight('#a8d6ff', o.studio ? 1.85 : 1.12);
+  const back = new THREE.DirectionalLight(o.battle ? '#accde5' : '#a8d6ff', o.studio ? 1.85 : o.battle ? .92 : 1.12);
   // opposite the sun, low: a cool kicker on the shadow side
   back.position.set(-sunPos.x, 8, -sunPos.z);
   scene.add(back);
@@ -197,8 +206,11 @@ const GradeShader = {
         // Keep hot tracer cores neutral and lift detail in shaded undercarriages.
         float mid = smoothstep(0.15, 0.77, l);
         float shoulder = 1.0 - smoothstep(0.68, 0.98, l);
-        c += mix(vec3(-0.023, -0.012, 0.002), vec3(0.046, 0.032, 0.012), mid) * shoulder;
-        c += vec3(0.035, 0.026, 0.016) * (1.0 - smoothstep(0.0, 0.22, l));
+        c += mix(vec3(-.024,-.016,-.009),vec3(.031,.022,.005),mid) * shoulder;
+        c += vec3(.038,.027,.017) * (1.0 - smoothstep(.015,.205,l));
+        // Desaturate neutral metal in shade without flattening markings.
+        float chroma = max(c.r,max(c.g,c.b)) - min(c.r,min(c.g,c.b));
+        c = mix(c,vec3(dot(c,vec3(.2126,.7152,.0722))),.20*(1.-smoothstep(.1,.36,chroma)));
       #endif
       vec2 d = (vUv - 0.5) * vec2(1.0, 0.85);
       c *= 1.0 - vig * smoothstep(0.18, 0.72, length(d));

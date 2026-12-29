@@ -38,6 +38,7 @@ import { burstRadius, contactPower, plateCharge } from './impactScale.ts';
 import { Fx3D, RAMPS, SHELL_PAT, type MuzzleKind, type Ramp, type ShellLook, type TrailKind, type WispKind } from './fx3d.ts';
 import { Overlay, ShieldPool, rgb } from './ui3d.ts';
 import { UnitOutline } from './outline3d.ts';
+import { Horizon } from './horizon.ts';
 import { SunShadow } from './shadow3d.ts';
 import { uploadPrefix } from './upload.ts';
 import { Deployment, selectionBatch } from './deployment.ts';
@@ -45,7 +46,7 @@ import { BattleDirector } from './director.ts';
 import { GroundScatter } from './groundScatter.ts';
 import { Ruts, type Axle } from './ruts.ts';
 import { CameraShake, setActiveShake } from './shake3d.ts';
-import { ELEV, FOV, SUN, pitchAt } from './view3d.ts';
+import { ELEV, FOV, pitchAt } from './view3d.ts';
 
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
@@ -409,7 +410,7 @@ function terrainFor(map: MapTheme): BuiltTerrain {
   return t;
 }
 
-const DEFAULT_SUN: BakedSun = { at: SUN, color: '#fff0d8', intensity: 3.4 };
+const DEFAULT_SUN: BakedSun = { at: [34, 25, -24], color: '#fff0d8', intensity: 3.4 };
 
 /** cells behind each back line shown at the fit view on a baked map: enough to see the fronts of the bases */
 const BAKED_FIT_PAD = 13;
@@ -490,6 +491,8 @@ export class FieldView3D implements BattleView {
   private readonly v3 = new THREE.Vector3();
   private readonly ray = new THREE.Raycaster();
   private readonly ndc = new THREE.Vector2();
+  private readonly horizon = new Horizon();
+  private readonly overheadClouds: THREE.Object3D[] = [];
   private stage: Stage;
   private sun: THREE.DirectionalLight;
   private post: Post;
@@ -606,11 +609,13 @@ export class FieldView3D implements BattleView {
     // sun up-left and a little BEHIND the field as the viewer sees it: lit tops and left flanks, darker faces toward the
     // camera, glints on the painted plates, shadows falling toward the viewer's lower right
     const ss = viewerSide === 1 ? -1 : 1;
-    this.stage = setupStage(this.renderer, this.scene, { fog: true, shadowRes: 2048, sun: [-ss * SUN[0], SUN[1], ss * SUN[2]] });
+    // The sky probe, hard shadows and haze all share the same azimuth.
+    const [sx, sy, sz] = this.map.baked?.sun.at ?? DEFAULT_SUN.at;
+    this.stage = setupStage(this.renderer, this.scene, { battle: true, fog: true, shadowRes: 2048, sun: [-ss * sx, sy, ss * sz] });
     this.sun = this.stage.sun;
     this.outline.sun = this.sun;
     // one shadow map, fitted every frame to the ground in view (shadow3d.ts); the light itself stays put in the world
-    this.sunShadow = new SunShadow(this.sun, [-ss * SUN[0], SUN[1], ss * SUN[2]], [FIELD_W / 2, 0, FIELD_H / 2]);
+    this.sunShadow = new SunShadow(this.sun, [-ss * sx, sy, ss * sz], [FIELD_W / 2, 0, FIELD_H / 2]);
     // the shadow map is drawn once per frame (render() asks for it): the AO / outline passes re-render the scene and
     // must not redraw it each time
     this.renderer.shadowMap.autoUpdate = false;
@@ -628,7 +633,7 @@ export class FieldView3D implements BattleView {
 
     this.deployment = new Deployment(viewerSide);
     this.scene.add(this.deployment.group, this.selectionMarks);
-    this.fxRoot.add(this.scatter.group, this.ruts.mesh, this.fx.group, this.shields.group);
+    this.fxRoot.add(this.horizon.mesh, this.scatter.group, this.ruts.mesh, this.fx.group, this.shields.group);
     this.scene.add(this.layer.group, this.fxRoot, this.wreckHardware.group);
 
     this.setMapNow(this.map);
@@ -678,6 +683,12 @@ export class FieldView3D implements BattleView {
     const built = ready ?? (baked ? placeholderFor(map) : terrainFor(map));
     // the cached build is shared between views (textures live as long as the cache entry): each view gets a cheap clone
     const group = built.group.clone(true);
+    // The baked cloud cards are painted for the overhead camera. Their
+    // undersides would appear as flat grey discs against the storm sky.
+    this.overheadClouds.length = 0;
+    if (ready) group.traverse(o => {
+      if (o.name.startsWith('cloud')) this.overheadClouds.push(o);
+    });
     // terrain is authored with deployment zones at its local +-x ends; our zones run along field y, so turn it a quarter
     // and put team 0 (the viewer's colour) at the viewer's end.
     group.rotation.y = this.viewerSide === 0 ? Math.PI / 2 : -Math.PI / 2;
@@ -686,10 +697,13 @@ export class FieldView3D implements BattleView {
     this.terrain = { group, ground: built.ground };
     if (!ready && !baked) this.scatterRocks(map, group.children[0] as THREE.Mesh);
     this.cam.setFitPadY(ready ? BAKED_FIT_PAD : 0);
-    this.setSun(ready && map.baked ? map.baked.sun : DEFAULT_SUN);
+    const key = ready && map.baked ? map.baked.sun : DEFAULT_SUN;
+    this.setSun(key);
     // atmospheric haze: distance fog toward a light sky-tinted version of the map's void colour (also the background)
-    const haze = new THREE.Color({ basin: '#e2baa0', steppe: '#aac8e1', plains: '#abc4c2', bastion: '#7994ad' }[map.id]);
+    const haze = new THREE.Color({ basin: '#b99477', steppe: '#99adbf', plains: '#889d9e', bastion: '#82929f' }[map.id]);
     this.scene.background = haze;
+    const side = this.viewerSide === 0 ? 1 : -1;
+    this.horizon.setLight(haze, -side * key.at[0], side * key.at[2]);
     // Keep shaded armour readable in the lee of the key. Cold overcast
     // snow reflects more skylight than the exposed industrial deck.
     this.scene.environmentIntensity = map.id === 'steppe' ? .68 : map.id === 'basin' ? .54 : .49;
@@ -698,9 +712,9 @@ export class FieldView3D implements BattleView {
       this.sun.intensity = map.id === 'steppe' ? 3.15 : 4.05;
     }
     if (map.id==='bastion') {
-      this.sun.color.set('#ffdeb2');
-      this.sun.intensity=4.25;
-      this.scene.environmentIntensity=.43;
+      this.sun.color.set('#ffe1bc');
+      this.sun.intensity=4.85;
+      this.scene.environmentIntensity=.46;
     }
     if (this.scene.fog) (this.scene.fog as THREE.Fog).color.copy(haze);
     const wind = { bastion: [.78, .21], plains: [-.45, .25], basin: [.95, -.3], steppe: [-1.1, -.18] }[map.id];
@@ -920,8 +934,10 @@ export class FieldView3D implements BattleView {
     if (fog) {
       const D = this.cssH / (2 * k * Math.tan((FOV * Math.PI) / 360));
       const close = this.battle && this.tiltOn ? clamp((k / c.minK - 2) / 6, 0, 1) : 0;
-      fog.near = D * lerp(.83, 1.05, close);
-      fog.far = lerp(D * 2.72, D + 36 + D * .36, close);
+      fog.near = D * lerp(.86, 1, close);
+      fog.far = lerp(D * 2.86, D + 36 + D * .36, close);
+      this.horizon.update(this.camera, fog, close);
+      for (const card of this.overheadClouds) card.visible = !this.horizon.mesh.visible;
     }
     const hw = this.cssW / (2 * k), hh = this.cssH / (2 * k * this.ayNow);
     this.shake.setView(t.x, t.y, Math.hypot(hw, hh), k / c.minK);
