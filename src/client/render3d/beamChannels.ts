@@ -33,7 +33,7 @@ const vertex = /* glsl */ `
   uniform float uPxK;
   varying vec2 vUV;
   varying vec4 vColor, vPower, vPhase;
-  varying float vPart, vSigma;
+  varying float vPart, vSigma, vHalo;
   void main() {
     vec3 a = (modelViewMatrix * vec4(iA.xyz,1.)).xyz;
     vec3 b = (modelViewMatrix * vec4(iB.xyz,1.)).xyz;
@@ -44,6 +44,7 @@ const vertex = /* glsl */ `
     float pixel = max(.00001,-p.z * uPxK);
     float sigma = iA.w * iColor.w;
     vPart = part;
+    vHalo = iB.w;
     vColor = iColor;
     vPower = iPower;
     vPhase = iPhase;
@@ -73,7 +74,7 @@ const vertex = /* glsl */ `
 const fragment = /* glsl */ `
   varying vec2 vUV;
   varying vec4 vColor, vPower, vPhase;
-  varying float vPart, vSigma;
+  varying float vPart, vSigma, vHalo;
   float gauss(float x) { return exp(-x*x); }
   void main() {
     vec3 dye = vColor.rgb;
@@ -103,7 +104,7 @@ const fragment = /* glsl */ `
       float attenuation = mix(.52,1.,coverage);
       vec3 hot = mix(white,dye,.14 + .31*(1.-coverage));
       light = hot * pencil * power * (family == 4. ? 1.37 : 2.1);
-      light += dye * (power*sheath*.84 + veil*vPower.y*.205*scatter);
+      light += vHalo * dye * (power*sheath*.84 + veil*vPower.y*.205*scatter);
       // A diffraction pair on prism paths. Separate the lobes only when
       // the projected beam is wide enough to resolve them.
       if (family == 5.) light += mix(vec3(.18,.5,1.),vec3(.64,.3,1.),step(0.,y))
@@ -132,7 +133,7 @@ const fragment = /* glsl */ `
       float halo = gauss(r*3.1) + .19*gauss(r*1.65);
       float iris = gauss(uv.y*38.) * gauss(uv.x*2.7);
       vec3 metal = mix(white,vec3(1.,.33,.07),cool);
-      light = tint * halo * .73 + metal * point * 2.9;
+      light = tint * halo * .73 * vHalo + metal * point * 2.9 * sqrt(vHalo);
       if (hit) {
         // Brief anisotropic ejecta flash. Its direction is fixed per shot.
         vec2 axis = vec2(cos(phase),sin(phase));
@@ -156,6 +157,7 @@ export class BeamChannels {
   private active: Channel[] = [];
   private sustained = new Map<number, Channel>();
   private serial = 0;
+  private heat = new Map<number, number>();
   private geometry = new T.InstancedBufferGeometry();
   private streams = ['iA','iB','iColor','iPower','iPhase'].map(name => {
     const attr = new T.InstancedBufferAttribute(new Float32Array(CAP*4),4).setUsage(T.DynamicDrawUsage);
@@ -219,6 +221,7 @@ export class BeamChannels {
 
   update(dt:number, hdr:number) {
     let n=0;
+    this.heat.clear();
     const [a,b,color,power,phase] = this.streams;
     for (const f of this.active) {
       // Do not consume an entire shot in the first slow frame.
@@ -243,7 +246,10 @@ export class BeamChannels {
       const source = (.72+.85*peak) * fade(left/(sustain*1.18));
       const hit = (.91+.68*Math.exp(-Math.abs(f.age-.042)*27))*(tail ? 1-cool : envelope);
       a.setXYZW(n,f.a.x,f.a.y,f.a.z,f.width);
-      b.setXYZW(n,f.b.x,f.b.y,f.b.z,0);
+      b.setXYZW(n,f.b.x,f.b.y,f.b.z,1);
+      const target=f.options.target;
+      if (target!==undefined && target>=0)
+        this.heat.set(target,(this.heat.get(target)??0)+Math.min(1,hit));
       // Extra calibre feeds the sheath and lens. Keep the optical
       // filament from turning into a solid bar on titan-scale guns.
       const sigma = .295*Math.sqrt(f.core/1.8) / Math.sqrt(Math.max(1,f.width/.059));
@@ -251,6 +257,12 @@ export class BeamChannels {
       power.setXYZW(n,shaft*hdr,mist*hdr,source*hdr,hit*hdr);
       phase.setXYZW(n,f.age,f.seed,profile,cool);
       n++;
+    }
+    // Share the halo budget only among beams striking the same hull.
+    // Leave the narrow core and unrelated engagements at full brightness.
+    for (let i=0;i<n;i++) {
+      const heat=this.heat.get(this.active[i].options.target ?? -1) ?? 0;
+      if (heat>1) b.setW(i,1/Math.sqrt(heat));
     }
     this.active.length = n;
     this.geometry.instanceCount = n;
