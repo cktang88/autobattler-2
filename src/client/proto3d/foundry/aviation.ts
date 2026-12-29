@@ -1,3 +1,4 @@
+import type {ModuleDef} from '../../../shared/types.ts'
 import * as T from 'three'
 import type {Point, Surface, Frame} from './hulls.ts'
 
@@ -152,7 +153,7 @@ export function aviationGear(id:string,far:boolean,beam:number){
 }
 
 type Rib=[span:number,aft:number,fore:number,height:number,depth:number]
-export function airframe(id:string,far:boolean,weapons:number,{loft,shell,disc,block,grille,jet}:Tooling){
+export function airframe(id:string,far:boolean,racks:readonly FlightStation[],{loft,shell,disc,block,grille,jet}:Tooling){
   // A wing is built from airfoil sections, with distinct spars, ailerons
   // and leading edges. A stripe follows the foil through sweep and dihedral.
   function foil(rows:Rib[],side:number,stripe=true,finish:Surface='armor',channel=false){
@@ -1117,40 +1118,134 @@ export function airframe(id:string,far:boolean,weapons:number,{loft,shell,disc,b
       })
       break
   }
-  // Recessed hardpoint shoes descend to the paired racks or centre bay.
-  for(let i=0;i<weapons;i++){
-    const {x,y,z}=flightStation(id,i,weapons)
-    loft('steel',[[x-.048,y+.015,.093,.012,z],[x+.021,y-.009,.119,.02,z],[x+.081,y+.017,.092,.017,z]])
-    if(!far){
-      for(const u of [x-.018,x+.048]){
-        block('armor',u,y+.009,z,.026,.031,.066,1,.22)
-        for(const d of [-1,1])disc('steel',u,y+.016,z+d*.026,.006,.021,8)
+  for(const station of racks){
+    const {x,y,z,rootY,top,fixed}=station
+    const sign=top?1:-1
+    const seat=y-sign*(fixed?.012:.044)
+    // A tapered load path, buried at one end in an actual spar or
+    // nacelle. The terminal rib meets a bearing or a fixed ejector rack.
+    const rib=(dx:number,a:number,b:number,w:number):Frame=>
+      [x+dx,Math.min(a,b),Math.max(a,b),w,z]
+    const middle=(rootY+seat)*.5
+    loft('steel',[rib(-.072,rootY,middle,.011),rib(-.031,rootY,seat,.02),
+      rib(.031,rootY,seat,.02),rib(.079,rootY,middle,.009)])
+    loft('armor',[rib(-.054,rootY,middle,.016),rib(-.017,rootY,seat-sign*.004,.026),
+      rib(.024,rootY,seat-sign*.005,.025),rib(.063,rootY,middle,.013)])
+    if(fixed){
+      block('steel',x,y+.006,z,.137,.016,.047)
+      if(!far)for(const d of [-1,1]){
+        block('armor',x+d*.046,y-.003,z,.022,.029,.068,1,.15)
+        disc('trim',x+d*.046,y-.006,z,.005,.012,8)
+      }
+    }else{
+      disc('steel',x,seat-.009,z,.038,.018,far?8:16)
+      if(!far){
+        disc('recess',x,seat+sign*.009-.003,z,.032,.006,16)
+        for(const d of [-1,1]){
+          block('steel',x,Math.min(middle,seat),z+d*.023,.026,Math.abs(middle-seat),.006)
+          disc('trim',x-.016,middle,z+d*.023,.004,.032,6,1,true)
+        }
       }
     }
   }
 }
 
-// The same shoe coordinates drive the static rib and animated store.
-// Receiver origins sit behind their release points. Keep these far enough
-// aft for large ordnance to stay inside the leading edge of the nose.
-type Rack=[aft:number,lateral:number,height:number,length:number,scale:number]
-const stations:Record<string,Rack>={
-  drone:[.189,0,.013,.31,.59],
-  gunship:[-.02,.249,.042,.278,.471],
-  deltawing:[-.122,.16,.029,.275,.378],
-  interceptor:[-.068,.178,.029,.31,.405],
-  strikejet:[-.046,.26,.029,.322,.418],
-  bomberhull:[-.087,.154,-.018,.324,.37],
-  stratobomber:[-.051,.083,.054,.211,.273],
-  strategic:[-.119,.125,.017,.233,.264],
-  superfortress:[-.112,.194,-.049,.223,.304],
-  // The tiltrotor's paired fireOffsets start on the positive side. Keep
-  // each missile on its own rail when blending into the simulation path.
-  heavyheli:[.027,-.215,.024,.266,.453]
+// Seats lie on load-bearing surfaces, separately surveyed for each rig.
+// The two heights are the buried end of the pylon and its pitch axis.
+// 'single' is the forward chin (or dorsal station). Paired weapons fan
+// out symmetrically, alternating port and starboard in firing order.
+type Seat=[x:number,z:number,rootY:number,pivotY:number]
+interface Deck {single:Seat; pairs:Seat[]}
+interface Rig {length:number; scale:number; lower:Deck; upper:Deck}
+const stations:Record<string,Rig>={
+  drone:{length:.31,scale:.52,
+    lower:{single:[.157,0,.078,-.086],pairs:[]},
+    upper:{single:[.12,0,.215,.339],pairs:[]}},
+  gunship:{length:.278,scale:.435,
+    lower:{single:[.349,0,.085,-.066],pairs:[[.006,.262,.153,-.10]]},
+    // Dorsal tail stations sit aft of the swept coaxial rotor disk.
+    upper:{single:[-.464,0,.194,.381],pairs:[[-.454,.219,.179,.374]]}},
+  deltawing:{length:.275,scale:.378,
+    lower:{single:[.221,0,.11,-.036],pairs:[[-.034,.26,.129,-.022]]},
+    upper:{single:[.079,0,.249,.388],pairs:[[-.059,.303,.154,.293]]}},
+  interceptor:{length:.269,scale:.405,
+    lower:{single:[.214,0,.116,-.035],pairs:[[-.071,.219,.134,-.028]]},
+    upper:{single:[-.094,0,.199,.339],pairs:[[-.096,.259,.154,.279]]}},
+  strikejet:{length:.295,scale:.394,
+    lower:{single:[.199,0,.088,-.056],pairs:[[.035,.27,.11,-.039]]},
+    upper:{single:[-.04,0,.208,.353],pairs:[[.025,.338,.191,.314]]}},
+  bomberhull:{length:.288,scale:.345,
+    lower:{single:[.279,0,.021,-.131],pairs:[[-.056,.119,.033,-.135]]},
+    upper:{single:[.113,0,.207,.355],pairs:[[-.028,.217,.23,.351]]}},
+  stratobomber:{length:.211,scale:.273,
+    lower:{single:[.104,0,.082,-.048],pairs:[[.034,.118,.124,-.025],[-.055,.284,.129,-.011]]},
+    upper:{single:[.006,0,.17,.309],pairs:[[-.013,.139,.166,.31],[-.064,.309,.145,.276]]}},
+  strategic:{length:.233,scale:.264,
+    lower:{single:[.153,0,.084,-.052],pairs:[[.021,.124,.114,-.049],[-.073,.251,.11,-.025],[-.095,.36,.126,-.009]]},
+    upper:{single:[.035,0,.201,.334],pairs:[[-.051,.106,.21,.337],[-.08,.245,.14,.279],[-.091,.349,.127,.247]]}},
+  superfortress:{length:.223,scale:.282,
+    lower:{single:[.294,0,.084,-.119],pairs:[[.11,.173,.027,-.135],[-.067,.363,.027,-.135]]},
+    upper:{single:[.115,0,.303,.467],pairs:[[.218,.173,.211,.375],[.031,.363,.201,.357]]}},
+  heavyheli:{length:.266,scale:.407,
+    // The simulator numbers the tiltrotor's starboard launcher first.
+    lower:{single:[.327,0,.052,-.079],pairs:[[.05,-.211,.127,-.078]]},
+    // The forward wing root lies inside the clear slot between the rotors.
+    upper:{single:[-.093,0,.203,.403],pairs:[[.287,-.109,.103,.331]]}},
 }
-export function flightStation(id:string,i:number,count:number){
-  const [aft,lateral,height,length,scale]=stations[id]
-  const center=count%2&&i===count-1
-  const z=center?0:(i%2?1:-1)*(lateral+Math.sign(lateral)*.125*Math.floor(i/2))
-  return {x:aft-(i>=2&&!center?.046:0),y:center?Math.min(.004,height):height,z,length,scale}
+export interface FlightStation {
+  x:number; y:number; z:number; length:number; scale:number
+  rootY:number; top:boolean; fixed:boolean
+}
+export function flightStation(id:string,i:number,count:number,top=false,fixed=false):FlightStation{
+  const rig=stations[id],deck=top?rig.upper:rig.lower
+  const single=count%2===1 && i===count-1
+  const [x,lateral,rootY,y]=single?deck.single:deck.pairs[Math.floor(i/2)]??deck.single
+  return {x,y,z:single?0:i%2?lateral:-lateral,rootY,top,fixed,
+    length:rig.length*(top?.83:1),scale:rig.scale*(top?.85:1)}
+}
+
+// Resolve each deck independently. Pair identical stores before filling
+// unequal stations, preserving the simulator's gun indices throughout.
+export function flightStations(id:string,arms:readonly ModuleDef[]){
+  const result:FlightStation[]=[]
+  for(const top of [false,true]){
+    const slots=arms.map((_,i)=>i).filter(i=>(!!arms[i].targetsAir&&!arms[i].targetsGround)===top)
+    const pairs:number[]=[],singletons:number[]=[]
+    for(const i of slots){
+      const mate=singletons.findIndex(j=>arms[i].id===arms[j].id)
+      if(mate<0)singletons.push(i)
+      else pairs.push(singletons.splice(mate,1)[0],i)
+    }
+    // On an odd mixed load the forward centreline position goes to
+    // a gun. Bombs occupy any remaining pair of wing racks first.
+    singletons.sort((i,j)=>Number(!!arms[j].resupply)-Number(!!arms[i].resupply))
+    const ordered=pairs.concat(singletons)
+    ordered.forEach((slot,i)=>{
+      const mod=arms[slot]
+      result[slot]=flightStation(id,i,ordered.length,top,mod.projectile==='arc'&&!!mod.resupply)
+    })
+  }
+  return result
+}
+
+// This fork turns with the train joint. Aiming and recoil share the cross
+// pin's exact centre, so a full yaw cycle cannot swing a pod off its shoe.
+export function flightBearing(station:FlightStation,height:number,breadth:number,far:boolean){
+  const group=new T.Group()
+  const sign=station.top?-1:1
+  const pin=(tag:string,geo:T.BufferGeometry,y:number,z=0)=>{
+    const mesh=new T.Mesh(geo)
+    mesh.name=tag;mesh.position.set(0,y*sign,z);group.add(mesh)
+    return mesh
+  }
+  const y=height*.034,r=Math.max(.031*height,breadth*.255),n=far?8:16
+  pin('steel',new T.CylinderGeometry(r,r,.018*height,n),y)
+  pin('steel',new T.CylinderGeometry(r*.28,r*.28,r*1.8,n),0).rotation.x=Math.PI/2
+  for(const d of [-1,1]){
+    const z=d*r*.89
+    pin('armor',new T.BoxGeometry(r*1.09,y*1.15,r*.29),y*.53,z)
+    pin('steel',new T.CylinderGeometry(r*.42,r*.42,r*.45,n),0,z).rotation.x=Math.PI/2
+    if(!far)pin('trim',new T.CylinderGeometry(r*.218,r*.218,r*.12,8),0,z*1.24).rotation.x=Math.PI/2
+  }
+  return group
 }

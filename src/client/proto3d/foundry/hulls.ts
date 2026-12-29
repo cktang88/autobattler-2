@@ -4,7 +4,7 @@ import { expedition } from './expeditions.ts'
 import { mech } from './mech.ts'
 import { armor, turretBeds } from './armor.ts'
 import { buildWalkerHull } from './fieldwalk.ts'
-import { airframe } from './aviation.ts'
+import { airframe, type FlightStation } from './aviation.ts'
 import { platform } from './platforms.ts'
 import * as THREE from 'three'
 
@@ -13,7 +13,7 @@ export type Point = [number, number, number]
 // Each station is a transverse frame, ordered stern to bow.
 export type Frame = [x:number, bottom:number, top:number, radius:number, center?:number]
 
-export function buildHull(kind:string, seed:number, far:boolean, system:string='', variant:string='', services='', weapons=0, drive='', floor?:number): THREE.Group {
+export function buildHull(kind:string, seed:number, far:boolean, system:string='', variant:string='', services='', weapons=0, drive='', floor?:number, racks:readonly FlightStation[]=[]): THREE.Group {
   const group = new THREE.Group()
   const hinges:{first:number,end:number,x:number,y:number}[]=[]
   const buckets = new Map<Surface, number[]>()
@@ -120,7 +120,7 @@ export function buildHull(kind:string, seed:number, far:boolean, system:string='
   const tools={loft,shell,disc,block,grille,jet}
   const tracked=!flight&&variant in turretBeds
   const articulated=!flight&&(mech(tools,variant,far)||expedition(tools,variant,far,system==='tesla'))
-  if(flight) airframe(variant,far,weapons,tools)
+  if(flight) airframe(variant,far,racks,tools)
   else if(tracked) armor(tools,variant,far,floor,weapons)
   else if(!articulated&&walker) buildWalkerHull(variant,drive==='spider',system,far,tools)
   else if(!articulated) platform(variant,drive,far,tools)
