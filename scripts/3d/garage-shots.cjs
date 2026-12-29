@@ -1,24 +1,47 @@
-// Screenshot the real Unit Designer (garage) for some starter designs: the 3D bench with its socket rings.
-// Needs the game built and served: `npm run build && PORT=8790 DATA_DIR=/tmp/gdata node src/server/main.ts`.
-//
-//   NAMES='Ironclad,Aegis Wall,Field Medic' OUT=/tmp/shots NODE_PATH=$(npm root -g) node scripts/3d/garage-shots.cjs
+// Capture the real garage after npm run build and PORT=8790 DATA_DIR=/tmp/gdata node src/server/main.ts.
+// CHROMIUM=/usr/bin/chromium OUT=/tmp/shots node scripts/3d/garage-shots.cjs
+// Override NAMES with comma-separated starter names. STAGE=1 crops to the interactive viewport.
 const { chromium } = require('playwright');
-(async () => {
-  const b = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
-  const p = await b.newPage({ viewport: { width: 1400, height: 850 } });
-  p.setDefaultTimeout(240000);
-  p.on('pageerror', (e) => console.log('err', e.message));
-  const out = process.env.OUT || '.';
-  await p.goto(`http://localhost:${process.env.PORT || 8790}/`, { waitUntil: 'load' });
-  await p.waitForTimeout(3000);
-  await p.getByText('Unit Designer').first().click();
-  await p.waitForTimeout(8000);
-  for (const name of (process.env.NAMES || '').split(',')) {
-    await p.getByText(`${name} (Standard)`).first().click();
-    await p.waitForTimeout(9000);
-    await p.screenshot({ path: `${out}/garage_${name.replace(/\W/g, '')}.png`, clip: { x: 284, y: 184, width: 636, height: 460 } });
-    console.log('shot', name);
-  }
-  await b.close();
-  process.exit(0);
-})();
+const fs = require('node:fs');
+const path = require('node:path');
+
+async function main() {
+  const browser = await chromium.launch({
+    executablePath: process.env.CHROMIUM,
+    args: process.env.MESA ? ['--use-gl=angle', '--use-angle=gl-egl', '--ignore-gpu-blocklist']
+      : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
+  });
+  try {
+    const p = await browser.newPage({ viewport: { width: 1680, height: 990 } });
+    p.setDefaultTimeout(180000);
+    const errors = [];
+    p.on('pageerror', e => errors.push(e.message));
+    p.on('pageerror', e => console.error(e.message.slice(0,180)));
+    p.on('console', m => { if (m.type() === 'error' && /WebGL|shader/i.test(m.text())) errors.push(m.text()); });
+    const out = process.env.OUT || '.';
+    fs.mkdirSync(out, { recursive: true });
+    await p.goto(`http://localhost:${process.env.PORT || 8790}/`, { waitUntil: 'load' });
+    await p.getByRole('button', { name: 'Unit Designer', exact: true }).first().click();
+    const stage = p.locator('.g-stage.is3d');
+    console.log("Opened designer");
+    await stage.waitFor({ state: 'visible' });
+    const names = process.env.NAMES || 'Thunderhead,Hornet,Kronos,Buzzsaw,Strafer';
+    for (const part of names.split(',')) {
+      const name = part.trim();
+      await p.getByText(`${name} (Standard)`, {exact: true}).first().click();
+      console.log("Inspecting", name);
+      await p.mouse.move(112, 18);
+      // Wait for several actual frames of camera easing, even on software GL.
+      await p.evaluate(async () => {
+        for(let i=0; i<3; i++) await new Promise(requestAnimationFrame);
+      });
+      await p.waitForTimeout(3200);
+      const file = path.join(out, 'garage_' + name.replace(/\W/g, '') + '.png');
+      if(process.env.STAGE === '1') await stage.screenshot({ path: file });
+      else await p.screenshot({ path: file });
+      if(errors.length) throw Error(errors.join('\n'));
+      console.log(file);
+    }
+  } finally { await browser.close(); }
+}
+main().catch(e => { console.error(e); process.exitCode = 1; });
