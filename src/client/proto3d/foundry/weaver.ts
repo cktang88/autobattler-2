@@ -65,6 +65,49 @@ class Workshop {
   }
 }
 
+// Each tread carries the load through a fork around the ankle pin. The
+// replaceable sole and the heel land in one plane. A deeper split between
+// the lead runners leaves space for the shin to rotate on compression.
+function landingPad(h:Workshop,d:V,radial:V,axis:V,floor:number,front:boolean,heavy:boolean) {
+  const heel=vec(d.x,floor,d.z), pin=d.y-floor
+  const reach=(front?.139:.113)*(heavy?1:.83)
+  const back=front?-.074:-.097
+  const at=(u:number,y:number,z:number)=>offset(offset(offset(heel,radial,u),axis,z),up,y)
+  const cast=(tag:Surface,rows:Rib[])=>h.shell(tag,rows,heel,radial,axis)
+  // Heel block, sling under the journal, cross-pin and lateral cheek irons.
+  cast('rubber',[[back,.007,0,.007,.035],[-.042,.009,0,.009,.058],[.008,.009,0,.009,.06]])
+  cast('steel',[[back+.002,.015,0,.009,.038],[-.032,.027,0,.017,.067],[.024,.026,0,.014,.062],[.048,.021,0,.011,.031]])
+  h.journal(d,axis,.033,.058)
+  // A domed wrist seal around the central ram, flanked by the two
+  // polished bushings of the fork. Let the dark gasket show between.
+  h.bar('steel',at(0,pin,-.022),at(0,pin,.022),.035)
+  for(const side of [-1,1]){
+    const fork=side*.05
+    cast('steel',[[-.059,.021,fork,.007,.009],[-.021,pin*.62,fork,.03,.014],[.002,pin*.68,fork,.032,.014],[.038,.029,fork,.015,.013]])
+    const runner=side*(front?.047:.052)
+    cast('rubber',[[.003,.008,runner,.008,.026],[reach*.72,.007,runner,.007,.032],[reach,.006,runner,.006,.025]])
+    cast('steel',[[-.012,.028,runner,.016,.03],[.026,.033,runner,.022,.034],[reach*.72,.025,runner,.016,.032],[reach,.015,runner,.008,.025]])
+    if(h.far)continue
+    cast('armor',[[.023,.049,runner,.006,.027],[reach*.48,.046,runner,.008,.031],[reach*.73,.037,runner,.006,.03],[reach-.009,.022,runner,.005,.025]])
+    cast('trim',[[reach-.013,.021,runner,.003,.025],[reach+.002,.013,runner,.003,.022]])
+    // Locking plate and exposed cap of the transverse pin.
+    const cap=(v:number)=>at(0,pin,v*side)
+    h.bar('armor',cap(.032),cap(.053),.035)
+    h.bar('trim',cap(.032),cap(.036),.036)
+    h.bar('recess',cap(.061),cap(.064),.023)
+    h.bar('steel',cap(.064),cap(.068),.018)
+    h.bar('trim',cap(.068),cap(.071),.009)
+    h.bar('recess',at(reach*.44,.049,runner),at(reach*.44,.056,runner),.007)
+    if(heavy){
+      h.bar('trim',at(reach*.44,.055,runner),at(reach*.44,.057,runner),.004)
+      for(const a of [.42,2.52,4.62]){
+        const boss=offset(offset(d,up,.025*Math.sin(a)),radial,.025*Math.cos(a))
+        h.bar('trim',offset(boss,axis,.058*side),offset(boss,axis,.064*side),.004)
+      }
+    }
+  }
+}
+
 // All four Weaver legs have a thigh, a reverse rocker and a load strut.
 // The lighter Outrider runs a shorter four-point suspension.
 export function spiderCarriage(id:string,far:boolean){
@@ -78,8 +121,8 @@ export function spiderCarriage(id:string,far:boolean){
     const at=(u:number,h:number)=>offset(vec(0,h,0),radial,u)
     const a=at(.006,0)
     const b=heavy?at(.175,-.089):at(.132,-.055)
-    const c=heavy?at(.406,.126):at(.292,.024)
-    const d=heavy?at(.657,-.365):at(.551,-.226)
+    const c=heavy?at(.406,.126):at(.292,.185)
+    const d=heavy?at(.657,-.365):at(.514,-.226)
     const foot=heavy?-.445:-.293
     const leg=new Workshop(far)
     leg.root.name='limb'
@@ -90,15 +133,12 @@ export function spiderCarriage(id:string,far:boolean){
     leg.bar('steel',a,b,.048,.032)
     leg.journal(b,axis,.043,.053)
     leg.journal(c,axis,.057,.054)
-    const shin=heavy?new Workshop(far):leg,shoe=heavy?new Workshop(far):leg
-    if(heavy){
-      shin.root.name='shin'
-      shoe.root.name='shoe'
-      leg.root.userData.knee=c
-      leg.root.userData.ankle=d
-      leg.root.add(shin.root,shoe.root)
-    }
-    shoe.journal(d,axis,.034,.039)
+    const shin=new Workshop(far),shoe=new Workshop(far)
+    shin.root.name='shin'
+    shoe.root.name='shoe'
+    leg.root.userData.knee=c
+    leg.root.userData.ankle=d
+    leg.root.add(shin.root,shoe.root)
     const upper=c.clone().sub(b).normalize(),length=b.distanceTo(c)
     const lower=d.clone().sub(c).normalize(),run=c.distanceTo(d)
     leg.shell('steel',[[0,0,0,.032,.035],[length,0,0,.044,.044]],b,upper,axis)
@@ -132,51 +172,45 @@ export function spiderCarriage(id:string,far:boolean){
       shin.bar('recess',between(rodA,rodB,.633),between(rodA,rodB,.689),.021)
       if(!far){
         const p=offset(b,axis,.038*flank),q=offset(c,axis,.038*flank)
-        shin.bar('trim',p,q,.009)
-        shin.bar('steel',p,between(p,q,.57),.015)
-        shin.bar('brass',between(p,q,.541),between(p,q,.59),.016)
+        leg.bar('trim',p,q,.009)
+        leg.bar('steel',p,between(p,q,.57),.015)
+        leg.bar('brass',between(p,q,.541),between(p,q,.59),.016)
       }
     }
-    shin.shell('armor',[[.009,.041,0,.017,.041],[run*.21,.042,0,.028,.058],[run*.52,.041,0,.026,.049],[run*.716,.034,0,.012,.029]],c,lower,axis)
+    // The lower fork overlaps the upper guard but terminates above
+    // the foot pivot. Shorter rear fairings expose more of the ram.
+    const guard=(tag:Surface,rows:Rib[])=>shin.shell(tag,rows,c,lower,axis)
+    const front=station>0,end=front?.895:.81
+    guard('steel',[[.035,.028,0,.022,.042],[run*.28,.032,0,.031,.057],[run*.6,.031,0,.019,.045],[run*end,.022,0,.012,.027]])
+    guard('armor',[[run*.358,.048,0,.021,.056],[run*.57,.049,0,.019,.049],[run*(end-.057),.033,0,.017,.034],[run*end,.029,0,.014,.028]])
+    guard('recess',[[run*.31,.058,0,.015,.061],[run*.443,.058,0,.011,.052]])
+    guard('armor',[[-.016,.036,0,.018,.036],[run*.116,.05,0,.028,.06],[run*.283,.056,0,.029,.066],[run*.419,.055,0,.019,.056]])
     if(!far){
-      shin.shell('steel',[[run*.22,.071,0,.005,.032],[run*.54,.066,0,.005,.031]],c,lower,axis)
-      if(heavy){
-        // Expose the cooler behind the long shin face. The slats follow
-        // the angle of the recess as it narrows towards the foot.
-        shin.shell('recess',[[run*.24,.076,0,.004,.026],[run*.51,.072,0,.004,.026]],c,lower,axis)
-        for(let j=0;j<9;j++){
-          const x=run*(.247+j*.03),y=.08-j*.00044
-          shin.shell('steel',[[x,y,0,.003,.024],[x+.008,y+.006,0,.003,.024]],c,lower,axis)
-        }
-        shin.shell('team',[[run*.156,.068,0,.004,.047],[run*.198,.071,0,.004,.052]],c,lower,axis)
-        const normal=axis.clone().cross(lower)
-        for(const side of [-1,1]){
-          const p=offset(offset(c,axis,.047*side),normal,.018)
-          const shaft=(k:number)=>offset(p,lower,k*run)
-          shin.bar('steel',shaft(.53),shaft(.724),.016,.014)
-          shin.bar('trim',shaft(.724),shaft(.926),.008)
-          shin.bar('recess',shaft(.703),shaft(.748),.017)
-          shin.bar('steel',shaft(.924),offset(d,axis,.033*side),.012)
-          for(const k of [.201,.551]){
-            const start=offset(offset(c,axis,.034*side),lower,k*run)
-            shin.bar('steel',offset(start,normal,.052),offset(start,normal,.074),.008)
-          }
-        }
-      }else shin.shell('armor',[[run*.24,.076,0,.004,.026],[run*.51,.072,0,.004,.026]],c,lower,axis)
+      const normal=axis.clone().cross(lower)
+      const point=(t:number,h:number,z:number)=>offset(offset(offset(c,lower,t*run),normal,h),axis,z)
+      // An inset service door with two retaining pins and lateral
+      // hinge. The unbroken lower shell doubles as the dust deflector.
+      guard('steel',[[run*.12,.076,0,.005,.036],[run*.272,.084,0,.005,.042],[run*.371,.077,0,.004,.038]])
+      guard('armor',[[run*.14,.08,0,.004,.032],[run*.272,.088,0,.004,.038],[run*.348,.082,0,.003,.033]])
+      guard('team',[[run*.433,.068,0,.003,.047],[run*.477,.068,0,.003,.046]])
+      for(const side of [-1,1]){
+        shin.bar('steel',point(.155,.082,.023*side),point(.155,.087,.023*side),.006)
+        if(!heavy)continue
+        // Return cleat fixed to the chamfer on the lower dust cover.
+        guard('steel',[[run*.58,.05,.045*side,.011,.005],[run*.653,.042,.041*side,.009,.006],[run*.73,.036,.036*side,.006,.004]])
+        const shaft=(k:number)=>point(k,.005,.055*side)
+        shin.bar('steel',shaft(.414),shaft(.693),.016,.014)
+        shin.bar('trim',shaft(.692),shaft(.919),.008)
+        shin.bar('recess',shaft(.681),shaft(.715),.017)
+        shin.bar('steel',shaft(.912),offset(d,axis,.046*side),.012)
+        guard('steel',[[run*.315,.032,.064*side,.018,.009],[run*.392,.031,.064*side,.024,.012],[run*.473,.01,.055*side,.015,.011]])
+      }
+      shin.bar('steel',point(.34,.083,-.026),point(.34,.083,.026),.006)
       const rear=offset(c,radial,-.041),toe=offset(d,radial,-.023)
       shin.bar('steel',rear,between(rear,toe,.59),.012)
       shin.bar('trim',between(rear,toe,.59),toe,.007)
     }
-    const heel=vec(d.x,foot,d.z)
-    shoe.shell('steel',[[-.049,.014,0,.014,.042],[.019,.025,0,.025,.059],[.069,.016,0,.016,.048]],heel,radial,axis)
-    shoe.shell('armor',[[-.024,.042,0,.014,.032],[0,d.y-foot-.01,0,.028,.029],[.058,.032,0,.017,.024],[.095,.016,0,.016,.017]],heel,radial,axis)
-    for(const s of [-1,1]){
-      shoe.shell('rubber',[[-.061,.008,.032*s,.008,.019],[-.032,.014,.052*s,.014,.023],[.052,.013,.062*s,.013,.022],[.089,.007,.055*s,.007,.015]],heel,radial,axis)
-      shoe.bar('steel',offset(d,axis,.023*s),offset(offset(heel,up,.024),axis,.058*s),.021,.017)
-    }
-    if(!far)for(const z of [-.053,.053]){
-      shoe.shell('armor',[[.009,.028,z,.018,.015],[.049,.023,z,.023,.018],[.083,.013,z,.013,.012]],heel,radial,axis)
-    }
+    landingPad(shoe,d,radial,axis,foot,front,heavy)
   }
   return base.root
 }
