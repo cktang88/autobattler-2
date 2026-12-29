@@ -1,3 +1,4 @@
+import { warden } from './warden.ts'
 import {warhulk} from './warhulk.ts'
 import { bastion } from './bastion.ts'
 import { redoubt, monarchSeats } from './redoubt.ts'
@@ -115,21 +116,7 @@ export function armor(h: Tooling, id: string, far: boolean) {
     }
   }
   if(id==='warden'){
-    // Three planes meet at the toe. The dark centre insert continues up
-    // between the split shoulders, just underneath the breech.
-    glacis([[-.46,.024,.146,.237],[-.31,.01,.192,.326],[.068,.01,.205,.396],[.32,.024,.123,.299],[.589,-.032,-.017,.012]])
-    loft('steel',[[.074,.154,.21,.106],[.32,.089,.129,.071],[.58,-.037,-.013,.005]])
-    block('glass',.263,.143,0,.032,.011,.116)
-    for(const s of sides){
-      loft('armor',[[-.469,.062,.125,.091,.36],[-.369,.063,.187,.132,.358],[.133,.068,.186,.132,.356],[.324,.066,.113,.107,.368],[.45,.043,.076,.069,.377]],s)
-      guards(s,-.421,.225,.492,.153,5)
-      insignia(-.224,.105,.512,s)
-      lamp(.442,.068,.38,s)
-      grille(-.321,.187,.361,.105,.121,s)
-      mast(-.351,.19,.285,s)
-      loft('armor',[[.072,.086,.199,.099,.247],[.302,.049,.144,.072,.222],[.49,-.006,.057,.044,.08]],s)
-      loft('team',[[.123,.174,.19,.031,.358],[.318,.107,.12,.029,.369],[.441,.069,.084,.022,.381]],s)
-    }
+    warden(h,far)
   } else if(id==='longarm'){
     loft('steel',[[-.494,.007,.152,.262],[-.374,.008,.198,.344],[.048,.01,.172,.244],[.22,.033,.135,.19]])
     for(const s of sides){

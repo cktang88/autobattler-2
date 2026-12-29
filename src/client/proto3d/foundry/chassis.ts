@@ -3,7 +3,7 @@ import { trainSeats } from '../../../shared/mountgeo.ts'
 // The first two values locate the ends of each independently driven bogie.
 export type Bogie=[rear:number,front:number,span:number,radius:number,roof:number]
 export const trucks:Record<string,Bogie[]>={
-  warden:[[-.477,.453,.386,.104,.164]],
+  warden:[[-.477,.317,.382,.104,.164]],
   riot:[[-.423,.391,.353,.119,.155]],
   aegis:[[-.509,.032,.421,.109,.229]],
   longarm:[[-.48,-.017,.383,.104,.175],[.067,.448,.325,.082,.119]],
@@ -24,9 +24,11 @@ export const wheelStops:Record<string,number[]>={
   centipede:[.324,.388,.452],aegis:[.269],
 }
 
+const standardTrack:Bogie[]=[[-.477,.453,.386,.104,.164]]
+
 export function carriage(id:string,drive:string):Bogie[] {
   if(drive==='halftrack')return (id==='centipede'||id==='aegis')?trucks[id]:trucks.aegis
   if(id==='centipede')return [...trucks.centipede,[.303,.482,.345,.103,.153]]
-  if(id==='aegis')return trucks.warden
-  return trucks[id]??trucks.warden
+  if(id==='aegis')return standardTrack
+  return trucks[id]??standardTrack
 }
