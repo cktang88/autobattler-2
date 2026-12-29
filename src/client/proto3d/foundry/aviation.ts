@@ -1127,15 +1127,42 @@ export function airframe(id:string,far:boolean,racks:readonly FlightStation[],{l
     const rib=(dx:number,a:number,b:number,w:number):Frame=>
       [x+dx,Math.min(a,b),Math.max(a,b),w,z]
     const middle=(rootY+seat)*.5
+    // Box spar fillets carry the overturning load on a raised mount.
+    // Finish with an exposed inspection plate and two transverse pins.
+    if (Math.abs(seat-rootY)>.14) {
+      const shoulder=seat*.38+rootY*.62
+      loft('armor',[rib(-.104,rootY,shoulder,.014),rib(-.033,rootY,middle,.033),
+        rib(.033,rootY,middle,.033),rib(.098,rootY,shoulder,.012)],1,.18)
+      if(!far){
+        for(const side of [-1,1]){
+          const rail=z+.032*side
+          block('recess',x,Math.min(middle,shoulder),rail,.061,Math.abs(middle-shoulder),.006,1,.12)
+          for(const direction of [-1,1])
+            disc('trim',x+direction*.019,shoulder,rail,.004,.008,8)
+        }
+        const collar=middle*.38+seat*.62
+        block('steel',x,collar-.008,z,.072,.016,.057,1,.17)
+      }
+    }
     loft('steel',[rib(-.072,rootY,middle,.011),rib(-.031,rootY,seat,.02),
       rib(.031,rootY,seat,.02),rib(.079,rootY,middle,.009)])
     loft('armor',[rib(-.054,rootY,middle,.016),rib(-.017,rootY,seat-sign*.004,.026),
       rib(.024,rootY,seat-sign*.005,.025),rib(.063,rootY,middle,.013)])
     if(fixed){
+      // Two ejector heads under a common rail, with a short piston and a
+      // fixed keeper over each lug. The mobile payload starts below both.
       block('steel',x,y+.006,z,.137,.016,.047)
-      if(!far)for(const d of [-1,1]){
-        block('armor',x+d*.046,y-.003,z,.022,.029,.068,1,.15)
-        disc('trim',x+d*.046,y-.006,z,.005,.012,8)
+      for(const d of [-1,1]){
+        const at=x+d*.043
+        block('armor',at,y+.002,z,.027,.025,.064,1,.15)
+        disc('steel',at,y-.013,z,.011,.017,far?8:16)
+        if(!far){
+          disc('trim',at,y-.017,z,.009,.009,12)
+          for(const side of [-1,1]) {
+            block('recess',at,y-.006,z+side*.024,.017,.013,.008)
+            disc('trim',at,y-.009,z+side*.024,.004,.008,8)
+          }
+        }
       }
     }else{
       disc('steel',x,seat-.009,z,.038,.018,far?8:16)
@@ -1159,21 +1186,21 @@ interface Deck {single:Seat; pairs:Seat[]}
 interface Rig {length:number; scale:number; lower:Deck; upper:Deck}
 const stations:Record<string,Rig>={
   drone:{length:.31,scale:.52,
-    lower:{single:[.157,0,.078,-.086],pairs:[]},
+    lower:{single:[.157,0,.078,-.152],pairs:[]},
     upper:{single:[.12,0,.215,.339],pairs:[]}},
   gunship:{length:.278,scale:.435,
-    lower:{single:[.349,0,.085,-.066],pairs:[[.006,.262,.153,-.10]]},
+    lower:{single:[.349,0,.085,-.086],pairs:[[.006,.262,.153,-.138]]},
     // Dorsal tail stations sit aft of the swept coaxial rotor disk.
     upper:{single:[-.464,0,.194,.381],pairs:[[-.454,.219,.179,.374]]}},
   deltawing:{length:.275,scale:.378,
     lower:{single:[.221,0,.11,-.036],pairs:[[-.034,.26,.129,-.022]]},
     upper:{single:[.079,0,.249,.388],pairs:[[-.059,.303,.154,.293]]}},
   interceptor:{length:.269,scale:.405,
-    lower:{single:[.214,0,.116,-.035],pairs:[[-.071,.219,.134,-.028]]},
-    upper:{single:[-.094,0,.199,.339],pairs:[[-.096,.259,.154,.279]]}},
+    lower:{single:[.214,0,.116,-.076],pairs:[[-.071,.219,.134,-.080]]},
+    upper:{single:[-.094,0,.199,.455],pairs:[[-.096,.259,.154,.447]]}},
   strikejet:{length:.295,scale:.394,
-    lower:{single:[.199,0,.088,-.056],pairs:[[.035,.27,.11,-.039]]},
-    upper:{single:[-.04,0,.208,.353],pairs:[[.025,.338,.191,.314]]}},
+    lower:{single:[.199,0,.088,-.072],pairs:[[.035,.27,.11,-.091]]},
+    upper:{single:[-.04,0,.208,.467],pairs:[[.025,.338,.191,.457]]}},
   bomberhull:{length:.288,scale:.345,
     lower:{single:[.279,0,.021,-.131],pairs:[[-.056,.119,.033,-.135]]},
     upper:{single:[.113,0,.207,.355],pairs:[[-.028,.217,.23,.351]]}},
@@ -1184,13 +1211,13 @@ const stations:Record<string,Rig>={
     lower:{single:[.153,0,.084,-.052],pairs:[[.021,.124,.114,-.049],[-.073,.251,.11,-.025],[-.095,.36,.126,-.009]]},
     upper:{single:[.035,0,.201,.334],pairs:[[-.051,.106,.21,.337],[-.08,.245,.14,.279],[-.091,.349,.127,.247]]}},
   superfortress:{length:.223,scale:.282,
-    lower:{single:[.294,0,.084,-.119],pairs:[[.11,.173,.027,-.135],[-.067,.363,.027,-.135]]},
-    upper:{single:[.115,0,.303,.467],pairs:[[.218,.173,.211,.375],[.031,.363,.201,.357]]}},
+    lower:{single:[.294,0,.084,-.119],pairs:[[.11,.173,.027,-.179],[-.067,.363,.027,-.179]]},
+    upper:{single:[.115,0,.303,.467],pairs:[[.218,.173,.211,.455],[.031,.363,.201,.357]]}},
   heavyheli:{length:.266,scale:.407,
     // The simulator numbers the tiltrotor's starboard launcher first.
-    lower:{single:[.327,0,.052,-.079],pairs:[[.05,-.211,.127,-.078]]},
+    lower:{single:[.327,0,.052,-.095],pairs:[[.05,-.211,.127,-.106]]},
     // The forward wing root lies inside the clear slot between the rotors.
-    upper:{single:[-.093,0,.203,.403],pairs:[[.287,-.109,.103,.331]]}},
+    upper:{single:[-.093,0,.203,.433],pairs:[[.287,-.109,.103,.445]]}},
 }
 export interface FlightStation {
   x:number; y:number; z:number; length:number; scale:number
@@ -1239,11 +1266,21 @@ export function flightBearing(station:FlightStation,height:number,breadth:number
     return mesh
   }
   const y=height*.034,r=Math.max(.031*height,breadth*.255),n=far?8:16
+  // Recessed thrust race and counter-rotating bearing spacer. Gap below
+  // the pylon is fixed in hull coordinates, cheek spacing follows caliber.
+  if(!far){
+    pin('recess',new T.CylinderGeometry(r*.94,r*.94,.005*height,n),height*.023)
+    pin('trim',new T.CylinderGeometry(r*.79,r*.79,.004*height,n),height*.019)
+  }
   pin('steel',new T.CylinderGeometry(r,r,.018*height,n),y)
   pin('steel',new T.CylinderGeometry(r*.28,r*.28,r*1.8,n),0).rotation.x=Math.PI/2
   for(const d of [-1,1]){
     const z=d*r*.89
     pin('armor',new T.BoxGeometry(r*1.09,y*1.15,r*.29),y*.53,z)
+    if(!far){
+      pin('recess',new T.CylinderGeometry(r*.52,r*.52,r*.18,n),0,z*1.10).rotation.x=Math.PI/2
+      pin('steel',new T.CylinderGeometry(r*.13,r*.13,r*.09,8),0,z*1.36).rotation.x=Math.PI/2
+    }
     pin('steel',new T.CylinderGeometry(r*.42,r*.42,r*.45,n),0,z).rotation.x=Math.PI/2
     if(!far)pin('trim',new T.CylinderGeometry(r*.218,r*.218,r*.12,8),0,z*1.24).rotation.x=Math.PI/2
   }

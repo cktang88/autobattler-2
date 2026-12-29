@@ -53,3 +53,60 @@ test('a dual-role gun gets a ventral fork, the AA launcher a dorsal fork and the
   assert.equal(bomb.yaw.getObjectByName('bearing1'),undefined)
   assert.ok(bomb.fixed && !gun.fixed && !aa.fixed)
 })
+
+test('aircraft fire clear of their actual skids, pylons, engine decks and rotor sweep',()=>{
+  // The simplified bare-hull survey above omits the live moving rotors,
+  // embedded saddles, landing rails and the second gun's opposite pylon.
+  const installations: [string,string,string,number][]=[
+    ['drone','rotor','twinmg',1],['gunship','rotor','ac40',2],
+    ['heavyheli','rotor','heavyflak',2],['heavyheli','rotor','autocannon',2],
+    ['strikejet','jet','aamissile',2],['interceptor','jet','aamissile',2],
+    ['superfortress','jet','flak',2],['strategic','jet','flak',1],
+    ['stratobomber','jet','cruise',2],['bomberhull','gravlift','firebomb',2],
+  ]
+  for(const [id,mobility,weapon,count] of installations)for(const far of [true,false]){
+    const mounts=CHASSIS_BY_ID.get(id)!.mounts.map((_,i)=>i===0||count===2&&i===(id==='superfortress'?2:1)?weapon:null)
+    const u=buildFoundryUnit({id,name:id,chassis:id,mobility,mounts},0,far,()=>new T.Mesh())
+    const hull=u.body.getObjectByName('hull')!
+    const gear=u.root.getObjectByName('gear')!.parent!
+    const top=!MODULE_BY_ID.get(weapon)!.targetsGround
+    u.root.updateMatrixWorld(true)
+    for(const t of u.turrets)for(const pitch of [0,top?.14:-.14,top?.62:-.62]){
+      for(let k=0;k<16;k++){
+        t.yaw.rotation.y=k*Math.PI/8
+        t.pitch.rotation.z=pitch
+        t.yaw.updateMatrixWorld(true)
+        const direction=new T.Vector3(1,0,0).transformDirection(t.pitch.matrixWorld)
+        for(const tip of t.muzzles){
+          const start=tip.getWorldPosition(new T.Vector3()).addScaledVector(direction,-tip.position.x)
+          const ray=new T.Raycaster(start,direction,0,1.25*u.L)
+          const hit=ray.intersectObjects([hull,gear],true)[0]
+          assert.ok(!hit,id+' '+weapon+' at '+k+' / '+pitch+' hit '+hit?.object.name)
+        }
+      }
+    }
+  }
+})
+
+test('fixed stores separate from the belly at the centre of the moving payload',()=>{
+  for(const [id,mobility,weapon] of [
+    ['deltawing','jet','clusterbombs'],['bomberhull','gravlift','heavybomb'],
+    ['stratobomber','jet','empbomb'],['strategic','jet','bombs'],
+  ])for(const far of [true,false]){
+    const mounts=CHASSIS_BY_ID.get(id)!.mounts.map((_,i)=>i===0?weapon:null)
+    const u=buildFoundryUnit({id,name:id,chassis:id,mobility,mounts},0,far,()=>new T.Mesh())
+    u.root.updateMatrixWorld(true)
+    const t=u.turrets[0]
+    assert.ok(t.fixed && t.ammo && t.muzzles.length)
+    const store=new T.Box3().setFromObject(t.ammo,true)
+    const pivot=t.yaw.getWorldPosition(new T.Vector3())
+    assert.ok(store.max.y<pivot.y,id+' release rail cuts through the store')
+    for(const tip of t.muzzles){
+      const release=tip.getWorldPosition(new T.Vector3())
+      assert.ok(store.containsPoint(release))
+      assert.ok(Math.abs(release.x-store.getCenter(new T.Vector3()).x)<store.getSize(new T.Vector3()).x*.06)
+      const fall=new T.Raycaster(release,new T.Vector3(0,-1,0))
+      assert.equal(fall.intersectObject(u.body.getObjectByName('hull')!,false).length,0)
+    }
+  }
+})

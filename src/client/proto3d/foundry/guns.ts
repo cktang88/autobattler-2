@@ -601,6 +601,8 @@ export function buildGun(kind:string, seed:number, far:boolean, chassis='', flan
     // so releasing a store never removes the sway braces with it.
     const spread=cluster?.149:heavy?.104:.076
     const mountY=r+.091
+    // The ejector foot mates to the top of the shoe, above the casing.
+    if(bomb)gun.userData.shoeHeight=mountY+.018
     if(id==='atgm'){
       plate('recess',.217,.612,mountY,0,.045,.151,.9)
       plate('armor',.241,.416,mountY+.021,0,.058,.144,.8,-.39)
@@ -654,7 +656,9 @@ export function buildGun(kind:string, seed:number, far:boolean, chassis='', flan
         }
       }
       parent=recoil
-      markMuzzle(1,0,z)
+      // Dropped stores separate along their full length. Launch tubes and
+      // guided rails still use the forward exit as their muzzle origin.
+      markMuzzle(bomb?(tail-.163+1)*.5:1,0,z)
       parent=round
       tube('steel',tail-.163,tail,0,z,r*.63,r)
       tube('armor',tail,tip,0,z,r)

@@ -380,6 +380,9 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
       continue
     }
     const gun=buildGun(mod.id,seed,far,ch.id,paired&&!sister?-1:1);
+    // The slipper midpoint sits under both fixed ejector heads. Keep
+    // the casing clear of the pylon even when swapping payload sizes.
+    if(store?.fixed) pitch.position.set(-.17*length,-gun.userData.shoeHeight*breadth-.013*H,0);
     // Keep transforms in world units for the recoil spring. Bake only the
     // rigid meshes, leaving all muzzle locators attached to the right joint.
     function section(src:T.Group,dst:T.Group){
