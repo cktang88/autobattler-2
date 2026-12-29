@@ -89,7 +89,7 @@ export function runningGear(drive: string, seed: number, far: boolean, variant =
   }
   const wheeled=drive==='wheels';
   const ground=!['rotor','jet','hover','legs','spider'].includes(drive);
-  if(ground){
+  if(ground&&variant!=='carriage'){
     // Load-bearing tub with sloping lower sides, a kick-up at either end and a
     // continuous sill behind each wheel well. The deck sits inside the hull.
     const sections=[
@@ -240,6 +240,7 @@ export function runningGear(drive: string, seed: number, far: boolean, variant =
     }
     if (drive==='jet'||drive==='hover') {
       const jet=drive==='jet'
+      if(!jet&&['carrier','dreadnought','saucer'].includes(variant))continue
       for(const x of jet?[-.27]:[-.251,.251]) {
         const engine=new T.Group()
         const z=s*(jet?.307:variant==="saucer"?.246:.353)
