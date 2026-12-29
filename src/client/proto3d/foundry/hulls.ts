@@ -41,7 +41,7 @@ export function buildHull(kind:string, seed:number, far:boolean, system:string='
       }
     }
   }
-  function loft(tag:Surface, frames:Frame[], side=1, bevel=.24) {
+  function loft(tag:Surface, frames:Frame[], side=1, bevel=tag==='armor'?.145:.24) {
     // Roll the leading and trailing edges of substantial castings into
     // their end faces. Keep decals, small fittings and distant hulls flat.
     if(!far && bevel && (tag==='armor'||tag==='steel')){
@@ -64,7 +64,10 @@ export function buildHull(kind:string, seed:number, far:boolean, system:string='
     shell(tag,frames.map(( [x,y,t,r,z=0] ):Point[]=>{
       const l=z-r, h=z+r
       if (!bevel) return [[x,y,l],[x,t,l],[x,t,h],[x,y,h]]
-      const d=Math.min((t-y)*bevel,r*.52), w=Math.min(r*.62,d*1.45)
+      // Constant stock thickness on large panels avoids cutting the
+      // centre face down to a point when the section narrows.
+      const d=Math.min((t-y)*bevel,r*.52,tag==='armor'?.028:Infinity)
+      const w=Math.min(r*.62,d*1.35)
       return [[x,y,l+w],[x,y+d,l],[x,t-d,l],[x,t,l+w],[x,t,h-w],[x,t-d,h],[x,y+d,h],[x,y,h-w]]
     }),side)
   }
@@ -85,7 +88,13 @@ export function buildHull(kind:string, seed:number, far:boolean, system:string='
       const l=x+length*((i+.5)/count-.5)
       loft('steel',[[l-.004,y+.002,y+.006,width*.46,z],[l+.004,y+.002,y+.011,width*.46,z]],side,0)
     }
-    for (const s of [-1,1]) block('trim',x,y,z+s*width*.49,length,.008,.004,side)
+    for (const s of [-1,1]) {
+      block('steel',x,y,z+s*width*.49,length,.011,.007,side)
+      block('steel',x+s*length*.49,y,z,.006,.011,width,side)
+      if(length>.09&&width>.09)for(const t of [-1,1])
+        disc('trim',x+t*(length*.5-.006),y+.01,z+s*(width*.5-.004),.0036,.003,6,side)
+    }
+    if(width>.124)block('steel',x,y+.009,z,length,.005,.008,side)
   }
   function jet(x:number,y:number,z:number,r:number,side:number) {
     const n=far?8:14

@@ -3,7 +3,7 @@ import { plateAtlas, stampFaces } from './plates.ts';
 
 export const finishDetail={value:1};
 const surfaces: Record<string,number> = {
-  armor:0x696656, steel:0x504d4a, recess:0x272523, trim:0x98938c,
+  armor:0x777e83, steel:0x414c55, recess:0x1c242b, trim:0xa9b2b8,
   glass:0x183942, light:0xf2f4ce, heat:0xe26322, rubber:0x232323,
   ink:0xffedce, brass:0xc39045
 };
@@ -38,33 +38,32 @@ export function finish(m:T.MeshStandardMaterial) {
       float px=max(length(dFdx(millP)),length(dFdy(millP)));
       float closeView=finishDetail*(1.-smoothstep(.002,.019,px));
       float border=min(rim.x,min(rim.y,rim.z));
-      float roll=(1.-smoothstep(.0002,.004,border))*closeView;
+      float roll=(1.-smoothstep(.00015,.0029,border))*closeView;
       // The atlas is sampled with explicit gradients before adjusting
       // normals, so neighbouring plates can't bleed at a triangle edge.
       float stampHeight=0.;
       vec2 ddx=dFdx(plateUV),ddy=dFdy(plateUV);
       if(closeView>.001 && plateUV.x>0.) {
         vec3 card=textureGrad(plateAtlas,plateUV,ddx,ddy).rgb;
-        float strength=closeView*(1.-smoothstep(.013,.056,max(length(ddx),length(ddy))));
+        float strength=closeView*(1.-smoothstep(.026,.082,max(length(ddx),length(ddy))));
         stampHeight=(card.r-.502)*strength*.0024;
         diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.82,.803,.717),strength*card.b*.91);
         diffuseColor.rgb*=mix(1.,card.g,strength);
         roughnessFactor+=.12*(1.-card.g)*strength;
       }
       if(closeView>.001) {
-        float oil=grain(millP*9.);
-        float dust=grain(millP*vec3(184.,113.,206.));
-        float stain=grain(millP*vec3(53.,14.,61.)+oil);
-        float grime=smoothstep(.39,.79,stain+.23*(dust-.5))*(1.-smoothstep(.013,.065,border));
-        grime*=closeView*step(.27,coating.x)*step(coating.y,.86);
-        diffuseColor.rgb*=mix(vec3(1.),vec3(.74,.69,.63),grime);
-        roughnessFactor+=.12*grime;
-        float brush=(grain(millP*vec3(58.,460.,310.))-.5)*(1.-smoothstep(.0006,.004,px));
-        roughnessFactor=clamp(roughnessFactor+closeView*(.25*(oil-.5)+.095*(dust-.5)+.14*brush+.12*(stain-.5)),.22,.94);
-        float chip=smoothstep(.43,.68,dust+.35*(oil-.5))*roll;
-        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.4,.386,.36),chip*.26);
-        roughnessFactor=mix(roughnessFactor,.28,roll*.48);
-        diffuseColor.rgb*=1.+closeView*(.25*(oil-.5)+.09*(dust-.5)+.09*brush);
+        // Rolled sheet has a directional finish. Keep the centre of each
+        // facet optically flat and restrict exposed metal to the fold.
+        float brush=(grain(millP*vec3(17.,310.,294.))-.5)*(1.-smoothstep(.0007,.005,px));
+        float edge=1.-smoothstep(.002,.021,border);
+        float wear=grain(millP*vec3(137.,117.,158.));
+        float seam=edge*closeView*(.5+.5*wear);
+        float exposed=step(.29,coating.y)*step(coating.y,.85);
+        float chip=smoothstep(.38,.72,wear)*roll*exposed;
+        diffuseColor.rgb*=1.-.13*seam;
+        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.42,.46,.48),chip*.25);
+        roughnessFactor=clamp(roughnessFactor+closeView*.083*brush+.06*seam,.14,.94);
+        roughnessFactor=mix(roughnessFactor,.235,roll*.49*exposed);
       }
     `).replace('#include <metalnessmap_fragment>',`
       #include <metalnessmap_fragment>
@@ -80,7 +79,7 @@ export function finish(m:T.MeshStandardMaterial) {
       float area=dot(dFdx(vViewPosition),tangentX);
       vec3 slope=dFdx(border)*tangentX+dFdy(border)*tangentY;
       vec3 bump=dFdx(stampHeight)*tangentX+dFdy(stampHeight)*tangentY;
-      normal=normalize(normal-sign(area)*(roll*.26*slope/max(length(slope),1.e-10)
+      normal=normalize(normal-sign(area)*(roll*.38*slope/max(length(slope),1.e-10)
         -bump/max(abs(area),1.e-8)));
     `);
   };
@@ -89,8 +88,8 @@ export function finish(m:T.MeshStandardMaterial) {
 const paint = new T.MeshStandardMaterial({});
 finish(paint);
 const finishes:Record<string,[number,number]>={
-  armor:[.596,.312], team:[.54,.29], brass:[.34,.72], ink:[.65,.09], recess:[.65,.52], trim:[.35,.79],
-  steel:[.425,.69], rubber:[.87,.03], glass:[.16,.57], heat:[.38,3], light:[.19,4]
+  armor:[.396,.485], team:[.435,.32], brass:[.34,.72], ink:[.65,.09], recess:[.65,.52], trim:[.35,.79],
+  steel:[.328,.765], rubber:[.87,.03], glass:[.16,.57], heat:[.38,3], light:[.19,4]
 };
 
 // Collapse each rigid section separately. Coating parameters travel with
@@ -115,7 +114,7 @@ export function cast(source:T.Group,team:number,far:boolean) {
     const [rough,metal]=finishes[o.name]??finishes.steel;
     const tag=o.name;
     const tint=tag==='team'?(team?0xc4612f:0x216689)
-      :tag==='armor'?(team?surfaces.armor:0x595e54)
+      :tag==='armor'?(team?surfaces.armor:0x647582)
       :tag==='light'?(team?0xff9b51:0x75deff):surfaces[tag]??surfaces.steel;
     color.set(tint);
     normal.getNormalMatrix(o.matrixWorld);
@@ -124,7 +123,7 @@ export function cast(source:T.Group,team:number,far:boolean) {
       p.push(v.x,v.y,v.z);
       v.fromBufferAttribute(norm,i).applyNormalMatrix(normal);
       n.push(v.x,v.y,v.z);
-      const shade=.85+.15*v.y;
+      const shade=.904+.096*v.y;
       c.push(color.r*shade,color.g*shade,color.b*shade);
       uv.push(rough,metal);
     }
@@ -142,7 +141,7 @@ export function cast(source:T.Group,team:number,far:boolean) {
   geo.setIndex(idx);
   if(drive)geo.setAttribute('drive',new T.Float32BufferAttribute(drive,4))
   const stamps=new Uint16Array(2*p.length/3);
-  for(const [base,end] of plates)stampFaces(p,base,end,stamps,base);
+  for(const [base,end] of plates)stampFaces(p,base,end,stamps);
   geo.setAttribute('stamping',new T.BufferAttribute(stamps,2,true));
   for(const [key,data] of Object.entries({position:p,normal:n,alloy:c,bevel:edges,uv}))
     geo.setAttribute(key,new T.Float32BufferAttribute(data,key==='uv'?2:3));
@@ -167,7 +166,8 @@ function bakeOcclusion(p:number[],n:number[],idx:number[],c:number[]){
   }
   for(let i=0;i<p.length;i+=3){
     const k=key(q[i]+1.68*n[i],q[i+1]+1.68*n[i+1],q[i+2]+1.68*n[i+2]);
-    const shade=1-.19*grid[k]-.067*(grid[k-1]+grid[k+1]+grid[k-64]+grid[k+64]+grid[k-4096]+grid[k+4096]);
+    if(k<4096||k+4096>=grid.length)continue;
+    const shade=1-.16*grid[k]-.045*(grid[k-1]+grid[k+1]+grid[k-64]+grid[k+64]+grid[k-4096]+grid[k+4096]);
     for(let j=i;j<i+3;j++)c[j]*=shade;
   }
 }

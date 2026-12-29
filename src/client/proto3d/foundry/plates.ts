@@ -29,7 +29,13 @@ export function plateAtlas(){
       panel(13,12,230,104,10,skin);
     }
     for(const x of [21,235])for(const y of [22,106])socket(x,y);
-    if(i===1||i===6){
+    if(i===7){
+      // A second skin nested inside the recessed perimeter. Only the
+      // short ends carry fasteners so the highlight stays continuous.
+      panel(29,17,198,94,9,steel);panel(31,19,194,90,8,lip);
+      panel(32,21,192,86,7,skin);
+      for(const x of [20,236])for(const y of [50,78])socket(x,y);
+    }else if(i===1||i===6){
       panel(45,36,164,56,6,cut);
       for(let j=0;j<17;j++)panel(49+j*9.4,39,6,50,2,steel);
       if(i===6)panel(76,28,81,73,5,skin);
@@ -62,7 +68,7 @@ export function plateAtlas(){
 // Loft sides are submitted as two consecutive triangles. Match the shared
 // diagonal in object space so the stamp wraps a whole plate, including its
 // mirror image. Skip caps, curved parts, tiny faces and extreme tapers.
-export function stampFaces(p:number[],start:number,end:number,out:Uint16Array,serial:number){
+export function stampFaces(p:number[],start:number,end:number,out:Uint16Array){
   const a=new T.Vector3(), b=a.clone(), c=a.clone(), d=a.clone(), u=a.clone(), v=a.clone();
   function same(i:number,j:number){
     return p[i]===p[j]&&p[i+1]===p[j+1]&&p[i+2]===p[j+2];
@@ -88,8 +94,16 @@ export function stampFaces(p:number[],start:number,end:number,out:Uint16Array,se
     const du=(horizontal?b:c).sub(a),dv=(horizontal?c:b).sub(a);
     const flip=du.x<-.001||Math.abs(du.x)<.001&&du.z<0;
     const invert=dv.y<-.001||Math.abs(dv.y)<.001&&dv.z<0;
-    const hash=Math.abs(Math.floor(a.x*93+a.y*213+Math.abs(a.z)*51+serial));
-    const tile=Math.min(x,y)<.079?0:Math.max(x,y)<.16?7:[1,3,4,5,7,0,2,6][hash%8];
+    // Select hardware by plate function, never by mesh order. Mirrored
+    // cheeks should share their hardware even if other weapons are fitted.
+    const span=Math.max(x,y),width=Math.min(x,y);
+    const deck=Math.abs(du.x*dv.z-du.z*dv.x)>.8*x*y;
+    const centerX=(p[j]+p[k])*.5;
+    const tile=width<.075||span<.134?0
+      :span>width*3.15?4
+      :deck&&centerX<-.14&&width>.116?1
+      :deck&&span>.236&&width>.139?5
+      :span>.19&&width>.112?7:0;
     for(let t=i;t<i+18;t+=3){
       const s=same(t,long)||same(t,fourth),r=same(t,short)||same(t,fourth);
       out[t/3*2]=Math.round(((tile%2)+(s!==flip?.995:.005))*32767);
