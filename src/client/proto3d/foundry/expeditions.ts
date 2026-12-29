@@ -67,35 +67,33 @@ export function expedition(h:Tooling,id:string,far:boolean) {
       bearing(0,.091)
       break
     case 'carriage':
-      loft('steel',[[-.111,-.02,.067,.102],[.031,-.066,.121,.146],[.32,-.047,.107,.139],[.416,.007,.098,.101]])
-      // Two trailing box spars converge at a hollow towing eye.
-      shell('steel',Array.from({length:21},(_,i):Point[]=>{
-        const point=(r:number,y:number):Point=>[-.489+r*Math.cos(i*Math.PI/10),y,r*Math.sin(i*Math.PI/10)]
-        return [point(.054,0),point(.054,.025),point(.031,.025),point(.031,0)]
-      }))
+      // A self-propelled gun buggy. The bearing sits between the axles,
+      // ahead of the power pack and behind the sloping sensor glacis.
+      loft('steel',[[-.465,.006,.116,.158],[-.326,-.088,.12,.225],[.238,-.079,.111,.226],[.469,.016,.081,.122]])
+      loft('armor',[[-.476,.066,.151,.166],[-.377,.07,.205,.218],[-.208,.066,.17,.215],[-.141,.049,.138,.185],[.133,.035,.134,.213],[.311,.044,.154,.203],[.484,.052,.092,.107]])
+      grille(-.324,.198,0,.121,.238,1)
+      loft('glass',[[.289,.117,.152,.103],[.35,.104,.135,.127],[.373,.091,.131,.091]])
+      loft('armor',[[.257,.132,.164,.108],[.31,.152,.17,.142],[.36,.134,.15,.133]])
+      disc('recess',0,.121,0,.18,.027,n)
+      disc('steel',0,.148,0,.164,.023,n)
+      disc('trim',0,.171,0,.146,.007,n)
       for(const s of sides){
-        loft('steel',[[-.473,.001,.036,.018,.019],[-.08,-.003,.072,.019,.183],[.136,-.011,.058,.029,.218]],s)
-        // Exposed wheels, folding stabilizers and an open triangular cradle.
-        block('steel',.163,.021,.215,.11,.073,.194,s,.21)
-        loft('steel',[[.01,.085,.132,.021,.119],[.158,.121,.205,.024,.124],[.288,.338,.37,.023,.108]],s)
-        loft('armor',[[.078,.311,.361,.026,.115],[.121,.127,.188,.023,.123],[.16,.116,.175,.026,.125]],s)
-        loft('steel',[[.067,.312,.349,.024,.116],[.289,.341,.374,.022,.109]],s)
-        block('armor',-.022,.065,.213,.112,.094,.088,s,.16)
-        disc('steel',-.046,-.123,.204,.023,.198,12,s)
-        disc('armor',-.046,-.134,.204,.046,.019,12,s)
-        loft('trim',[[-.457,.031,.041,.005,.026],[-.073,.068,.082,.007,.184]],s)
-        if(!far){
-          for(const x of [-.107,.022]){
-            const z=.183+(x+.08)*.18
-            block('armor',x,.054,z,.036,.029,.069,s,.25)
-            disc('trim',x,.083,z,.011,.012,8,s)
-          }
-          disc('steel',.115,.047,.193,.021,.238,12,s,true)
+        // An uninterrupted sill carries the rear tandem, with a cutout
+        // ahead of it to clear the front wheel at full steering lock.
+        loft('steel',[[-.459,.021,.101,.065,.217],[-.268,.009,.144,.091,.225],[.025,.001,.125,.092,.222],[.209,.037,.101,.034,.212]],s)
+        loft('armor',[[-.471,.046,.094,.045,.333],[-.387,.105,.147,.085,.344],[-.278,.1,.142,.091,.348],[-.132,.089,.126,.074,.335],[-.016,.086,.125,.088,.34],[.062,.029,.084,.051,.302]],s)
+        loft('team',[[-.319,.132,.148,.081,.345],[-.275,.126,.144,.086,.346]],s)
+        loft('armor',[[.19,.043,.082,.038,.269],[.27,.091,.132,.081,.326],[.364,.087,.126,.091,.347],[.443,.041,.086,.058,.301]],s)
+        optic(.415,.076,.169,s)
+        disc('steel',-.461,.118,.164,.032,.09,far?8:16,s,true)
+        if(far)continue
+        grille(-.367,.147,.34,.082,.083,s)
+        for(const x of [-.177,-.078,.021]){
+          block('armor',x,.078,.239,.088,.057,.081,s,.22)
+          block('trim',x,.135,.239,.036,.007,.012,s)
         }
+        for(const x of [-.418,-.247])disc('steel',x,.143,.32,.011,.007,8,s)
       }
-      grille(.005,.119,0,.054,.149,1)
-      disc('steel',.18,.102,0,.136,.044,n)
-      disc('recess',.18,.146,0,.119,.01,n)
       break
     case 'aegis': {
       // Low, rounded armoured bonnet ahead of a separate gun tub and powerpack.

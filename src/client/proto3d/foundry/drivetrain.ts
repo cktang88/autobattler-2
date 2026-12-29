@@ -651,28 +651,30 @@ export function runningGear(drive: string, seed: number, far: boolean, variant =
       }
       continue;
     }
-    if(variant==='carriage'&&wheeled){
-      // Deep section run-flat tires on a short, fixed artillery axle.
-      const x=.18,y=-.051,z=.392*s
-      const hub=new T.Group()
-      hub.position.set(x,y,z)
-      hub.scale.set(1.39/longitudinalScale,1.39,1.24)
-      suspension.add(hub)
-      wheelHub(hub,0,0,0,s)
-      pin(suspension,x,y,s*.166,.043,.349,'steel')
-      pin(suspension,x,y,s*.286,.063,.052,'recess')
-      pin(suspension,x,y,s*.273,.067,.018,'armor')
-      for(const d of [-1,1]){
-        link(suspension,[x,y,s*.259],[x+d*.114,.032,s*.153],.044,.038,'steel')
-        if(far)continue
-        pin(suspension,x+d*.114,.032,s*.166,.023,.073,'trim')
-        link(suspension,[x+d*.081,.093,s*.189],[x,y,s*.293],.013,.013,'trim',true)
-        link(suspension,[x+d*.081,.093,s*.189],[x+d*.036,.013,s*.247],.022,.022,'steel',true)
-        link(suspension,[x+d*.043,.02,s*.29],[x+d*.104,.115,s*.368],.019,.021,'steel')
+    if(variant==='carriage'&&(wheeled||drive==='halftrack')){
+      // The rear tandem carries the magazine. A half-track retains only
+      // the steering axle and puts a powered track in place of the tandem.
+      for(const x of wheelStops.carriage){
+        if(!wheeled&&x<0)continue
+        const y=-.064
+        const hub=new T.Group()
+        hub.position.set(x,y,s*.392)
+        hub.scale.set(1.18/longitudinalScale,1.18,1.16)
+        suspension.add(hub)
+        wheelHub(hub,0,0,0,s)
+        pin(suspension,x,y,s*.166,.036,.349,'steel')
+        pin(suspension,x,y,s*.29,.056,.059,'recess')
+        pin(suspension,x,y,s*.274,.062,.018,'armor')
+        for(const d of [-1,1]){
+          link(suspension,[x,y,s*.279],[x+d*.096,.014,s*.184],.033,.031,'steel')
+          if(far)continue
+          pin(suspension,x+d*.096,.014,s*.187,.021,.069,'trim')
+          link(suspension,[x+d*.07,.073,s*.216],[x,y,s*.316],.012,.012,'trim',true)
+          link(suspension,[x+d*.07,.073,s*.216],[x+d*.034,.009,s*.263],.019,.019,'steel',true)
+        }
       }
-      continue
-    }
-    if(wheeled||drive==='halftrack'){
+      if(wheeled)continue
+    }else if(wheeled||drive==='halftrack'){
       const stops=wheelStops[variant]??(drive==='halftrack'?wheelStops.aegis:wheelStops.scout)
       for(const x of stops) roadWheel(x*ratio,-.077,s)
       if(wheeled)continue

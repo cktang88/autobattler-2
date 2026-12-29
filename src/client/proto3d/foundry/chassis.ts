@@ -20,7 +20,7 @@ export const trucks:Record<string,Bogie[]>={
 }
 
 export const wheelStops:Record<string,number[]>={
-  scout:[-.316,.309],carriage:[.18],
+  scout:[-.316,.309],carriage:[-.339,-.061,.319],
   centipede:[.324,.388,.452],aegis:[.269],
 }
 
