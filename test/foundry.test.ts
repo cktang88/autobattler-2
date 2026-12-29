@@ -322,3 +322,29 @@ test('Warlord keeps a planted foot through forward and lateral strides',()=>{
     }
   }
 })
+
+test('mobile artillery rests on running gear alone, with the gun buggy supported by three axles',()=>{
+  for(const far of [false,true]){
+    for(const id of ['longarm','siegeplat','carriage']){
+      const u=build(id,designs[id],far)
+      u.root.updateMatrixWorld(true)
+      const hull=u.root.getObjectByName('hull')!
+      const gear=u.root.getObjectByName('gear') as T.Mesh
+      const bounds=(part:T.Object3D)=>new T.Box3().setFromObject(part,true)
+      assert.ok(Math.abs(bounds(gear).min.y)<.001,id)
+      assert.ok(bounds(hull).min.y>u.W*.04,id+' has hull hardware dragging on the ground')
+      if(id!=='carriage')continue
+      const point=new T.Vector3()
+      const positions=gear.geometry.attributes.position
+      const contacts=new Set<string>()
+      for(let i=0;i<positions.count;i++){
+        point.fromBufferAttribute(positions,i).applyMatrix4(gear.matrixWorld)
+        if(point.y>.004*u.W)continue
+        const axle=point.x<-.19*u.L?'rear':point.x>.15*u.L?'front':'middle'
+        contacts.add(axle+Math.sign(point.z))
+      }
+      assert.equal(contacts.size,6)
+      assert.equal(u.turrets[0].yaw.position.x,0)
+    }
+  }
+})
