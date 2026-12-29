@@ -1,0 +1,56 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {Color, Vector3} from 'three';
+import {BeamChannels, BeamProfile} from '../src/client/render3d/beamChannels.ts';
+
+test('a slow first frame preserves the strike, then the contact cools independently', () => {
+  const fx = new BeamChannels({value:.002});
+  const g = fx.mesh.geometry, power = g.getAttribute('iPower'), phase = g.getAttribute('iPhase');
+  const a = new Vector3(2,3,4), b = new Vector3(9,2,1);
+  fx.ignite(1,0,0,7,1,0,new Color(),.05,.15,1.8,()=>a,
+    {contact:()=>b,tail:.20,profile:BeamProfile.Thermal});
+  fx.update(1,1);
+  assert.ok(phase.getX(0) <= .021 && power.getX(0) > 1);
+  assert.equal(phase.getZ(0),BeamProfile.Thermal);
+  const lens = power.getZ(0);
+  a.x++; b.z++;
+  fx.update(.045,1);
+  assert.ok(power.getZ(0) < lens && power.getX(0) > .9);
+  assert.equal(g.getAttribute('iA').getX(0),a.x);
+  assert.equal(g.getAttribute('iB').getZ(0),b.z);
+  fx.update(.155,1);
+  assert.equal(power.getX(0),0);
+  assert.equal(power.getZ(0),0);
+  assert.ok(power.getW(0) > 0 && phase.getW(0) > 0);
+  fx.update(.14,1);
+  assert.equal(g.instanceCount,0);
+  fx.dispose();
+});
+
+test('a repeating lens maintains one path and leaves only a cooling spot on retarget', () => {
+  const fx = new BeamChannels({value:.002});
+  const g = fx.mesh.geometry, power = g.getAttribute('iPower');
+  const shot = (target:number,key=0) => fx.ignite(1,0,0,target,1,0,new Color(),.04,.1,2,undefined,
+    {key,target,interval:.15,tail:.18,profile:BeamProfile.Focus});
+  for (let i=0;i<8;i++) {
+    shot(8);
+    fx.update(.015,1);
+    fx.update(.135,1);
+    assert.equal(g.instanceCount,1);
+    assert.ok(power.getX(0) > .99);
+  }
+  shot(9);
+  fx.update(.015,1);
+  assert.equal(g.instanceCount,2);
+  assert.equal(power.getX(0),0);
+  assert.ok(power.getW(0) > 0 && power.getX(1) > 0);
+  for(let i=1;i<650;i++) shot(8,i);
+  fx.update(.016,1);
+  assert.equal(g.instanceCount,power.count);
+  fx.clear();
+  assert.equal(g.instanceCount,0);
+  shot(8);
+  fx.update(.016,1);
+  assert.equal(g.instanceCount,1);
+  fx.dispose();
+});
