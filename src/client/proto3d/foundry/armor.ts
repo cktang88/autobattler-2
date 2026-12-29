@@ -1,4 +1,3 @@
-import { stabilize } from './spades.ts'
 import { warden } from './warden.ts'
 import {warhulk} from './warhulk.ts'
 import { bastion } from './bastion.ts'
@@ -123,7 +122,16 @@ export function armor(h: Tooling, id: string, far: boolean, floor=-.321, weapons
     block('steel',.455,-.073,0,.058,.101,.671,1,.24)
     block('armor',.455,.019,0,.069,.025,.62,1,.16)
     for(const s of sides){
-      stabilize(h,s,-1,true,far,floor)
+      // Low rear drive packs carry the recoil rail directly into the
+      // track frame. The exhausts and cooler sit over the final drives.
+      loft('steel',[[-.514,.061,.154,.06,.346],[-.428,.018,.202,.12,.369],[-.286,.054,.169,.081,.363]],s)
+      loft('armor',[[-.502,.126,.179,.069,.352],[-.451,.157,.228,.099,.366],[-.342,.177,.232,.116,.37],[-.274,.155,.202,.077,.374]],s)
+      fan(-.397,.229,.37,.055,s)
+      for(const z of [.317,.385]){
+        tube('steel',-.526,.111,z,.027,.064,s)
+        disc('recess',-.528,.111,z,.021,.006,n,s,true)
+      }
+      if(!far)for(let j=0;j<4;j++)block('steel',-.457+j*.041,.118,.477,.016,.064,.017,s,.16)
       loft('armor',[[-.478,.039,.129,.089,.369],[-.369,.024,.21,.138,.371],[-.264,.04,.204,.132,.371],[-.159,.054,.165,.089,.347]],s)
       loft('armor',[[-.204,.034,.142,.113,.36],[.019,.037,.163,.14,.358],[.305,.047,.134,.119,.337],[.485,.038,.072,.097,.323]],s)
       guards(s,-.278,.064,.489,.154,3)
@@ -245,7 +253,7 @@ export function armor(h: Tooling, id: string, far: boolean, floor=-.321, weapons
       }
     }
   } else if(id==='siegeplat'){
-    // Open recoil pit between the four independent hydraulic spades.
+    // The breech runs between two raised track beams with inboard buffers.
     block('recess',0,-.062,0,.879,.084,.686,1,.29)
     block('armor',.419,-.025,0,.101,.138,.496,1,.26)
     block('armor',-.42,-.025,0,.089,.294,.641,1,.19)
@@ -257,12 +265,23 @@ export function armor(h: Tooling, id: string, far: boolean, floor=-.321, weapons
       tube('trim',-.332,.109,.143,.016,.644,s)
       block('recess',0,.049,.459,.627,.084,.012,s)
       insignia(.131,.132,.473,s)
-      for(const end of [-1,1])stabilize(h,s,end,false,far,floor)
+      // The aft crossmember takes the recoil load. The armored sills
+      // follow the track returns, leaving a visible break between bogies.
+      loft('steel',[[-.48,.067,.217,.064,.352],[-.378,.101,.296,.112,.373],[-.237,.104,.259,.104,.37]],s)
+      loft('armor',[[-.474,.161,.24,.048,.342],[-.401,.215,.327,.095,.356],[-.269,.193,.3,.104,.372],[-.128,.142,.235,.061,.376]],s)
+      tube('steel',-.432,.204,.239,.044,.191,s)
+      tube('trim',-.243,.204,.239,.023,.142,s)
+      block('armor',-.112,.094,.239,.049,.141,.077,s,.24)
+      guards(s,-.421,-.067,.477,.165,4)
+      guards(s,.073,.393,.464,.105,3)
+      loft('armor',[[.061,.091,.192,.068,.374],[.176,.071,.221,.092,.388],[.357,.055,.174,.087,.366],[.472,.022,.102,.043,.334]],s)
+      loft('team',[[.213,.182,.214,.077,.384],[.248,.165,.205,.078,.38]],s)
+      grille(-.337,.32,.358,.091,.115,s)
+      if(!far)for(const z of [.314,.386])tube('steel',-.493,.141,z,.026,.061,s)
       tube('steel',.23,.106,.217,.053,.142,s)
       tube('trim',.087,.106,.217,.025,.158,s)
       block('armor',.368,.035,.214,.041,.134,.107,s,.24)
       lamp(.441,.067,.34,s)
-      grille(-.402,.287,.276,.049,.068,s)
       if(!far){
         for(const x of [-.268,-.122,.026,.174,.31]){
           const y=.254-.15*(x+.25)

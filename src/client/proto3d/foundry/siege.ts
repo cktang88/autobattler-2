@@ -29,27 +29,6 @@ export function siege(id:string,s:number,far:boolean,{loft,block,disc,grille,she
         block('steel',-.637,.071,.256,.047,.128,.049,s,.29)
       }
       break
-    case 'siegeplat': {
-      // An X-shaped outrigger table on four recoil shoes.
-      for(const sign of [-1,1]){
-        const x=sign*.406
-        const brace=(a:number,b:number,z0:number,z1:number)=>{
-          loft('steel',[[a,.035,.142,.054,z0],[(a+b)/2,.03,.187,.082,(z0+z1)/2],[b,.031,.134,.058,z1]],s)
-        }
-        if(sign<0)brace(x,-.096,.414,.152)
-        else brace(.096,x,.152,.414)
-        pin(x,.414,.158,.067)
-      }
-      jack(-.542,.328,.148,.297)
-      jack(-.534,.448,.142,.271)
-      pin(-.301,.448,.201,.046)
-      loft('steel',[[-.588,.028,.114,.081,.42],[-.531,.012,.177,.099,.39],[-.48,.049,.131,.086,.362]],s)
-      pin(-.533,.336,.167,.044)
-      loft('armor',[[-.603,-.079,.061,.093,.482],[-.571,-.082,.145,.107,.476],[-.472,.012,.158,.092,.449],[-.314,.06,.184,.064,.335]],s)
-      loft('steel',[[-.626,-.101,-.043,.11,.476],[-.57,-.066,.091,.108,.476]],s)
-      if(!far)for(const k of [-1,0,1])block('recess',-.591,.023,.479+k*.049,.031,.066,.021,s)
-      break
-    }
     case 'lance':
       // The two aft gearboxes form the ends of a truss under the accelerator.
       loft('steel',[[-.554,.044,.089,.075,.407],[-.343,.024,.161,.067,.256],[-.116,.061,.208,.053,.129]],s)
