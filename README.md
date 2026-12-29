@@ -20,6 +20,8 @@ Foundry is the default 3D vehicle set. Use `?foundry=1` or `?foundry=0` to compa
 
 [Browse the 35 new comparisons by role](docs/concepts/iterations.md#fleet-comparisons) · [New walker study](docs/concepts/walkers-study.png) · [Playable walkers](docs/concepts/walkers-playable.jpg)
 
+[Mobile artillery in game](docs/concepts/mobile-artillery.jpg) · Gun Carriage, Longarm and Siege Platform, shown up close and from above.
+
 [Compare all 41 chassis with their original concepts](docs/concepts/README.md). [See the first-round visual rankings](docs/concepts/ranking.md) for the differences reviewers found at close range and from directly above.
 
 [Compare the five largest original mismatches before and after the rebuild](docs/concepts/rebuilds.jpg). From top to bottom, the rows show Landtrain, Citadel, Leviathan, Bunker Crawler and Siege Platform. Each pair uses the same loadout.

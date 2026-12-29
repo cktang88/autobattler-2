@@ -50,7 +50,7 @@ Scout, Aegis, Peregrine, Backstop, Gun Carriage
 |---|---|
 | [![Patrol and support study](patrol-study.png)](patrol-study.png) | [![Patrol and support field captures](field-patrol.jpg)](field-patrol.jpg) |
 
-Scout’s exposed wishbones frame the cabin. Aegis’s shields now traverse with the guns. Peregrine’s two fan arms are still hard to see against dark terrain. Backstop’s aft counterweight extends past a wider rear stance. Gun Carriage’s split trails are clear overhead and its sight sits above the breech.
+Scout’s exposed wishbones frame the cabin. Aegis’s shields now traverse with the guns. Peregrine’s two fan arms are still hard to see against dark terrain. Backstop’s aft counterweight extends past a wider rear stance. The playable Gun Carriage replaces the study’s tow frame with six driven wheels, a rear power pack and a centered gun.
 
 ### Capital vehicles
 
@@ -70,7 +70,7 @@ Longarm, Monarch, Landtrain, Riot, Siege Platform
 |---|---|
 | [![Siege vehicles study](siege-study.png)](siege-study.png) | [![Siege vehicles field captures](siege-playable.jpg)](siege-playable.jpg) |
 
-Longarm’s spades frame the open breech. Monarch now fills unused stations with a watch post and cooling fans. The Landtrain’s cranes distinguish the rear cars up close. Riot’s split blade and cylindrical tanks are legible from both angles. Siege Platform’s four supports are clearest from above, where the two barrels also separate.
+Longarm carries its recoil slides above the tracks. Monarch now fills unused stations with a watch post and cooling fans. The Landtrain’s cranes distinguish the rear cars up close. Riot’s split blade and cylindrical tanks are legible from both angles. Siege Platform's two guns sit between raised track beams. Both artillery vehicles omit the ground braces in the original sketches so they can fire on the move.
 
 ### Fortresses
 
@@ -122,17 +122,17 @@ Compare both directions as solid black outlines at tactical zoom. Then check the
 | Aegis | Sweep the gun shields into a split windscreen | Recess both barrels between tall rear cooling ducts |
 | Peregrine | Suspend the fans above the wings on swept booms | Cut the fans through the wings and let the coil divide the bow |
 | Backstop | Extend the recoil carriage behind the rear ankles | Widen the forward stance and hang the breech low between the hips |
-| Gun Carriage | Fold the tow arms out as trail spades | Split the axle into two leaning wheels around a suspended gun |
+| Gun Carriage | Center the gun above three axles | Recess the power pack between the rear wheels |
 | Sky Carrier | Fan two runways away from the lift core | Stack launch rails over a single cavernous recovery slot |
 | Matriarch | Open the entire chin into a landing ramp | Split the prow around a suspended deployment gantry |
 | Dreadnought Airship | Put thrust vanes on a short swept tail | Extend the engine pylons into twin outrigger fins |
 | Lance | Carry a high triangular recoil brace | Suspend the rail between parallel hydraulic booms |
 | Monolith | Sink cooling towers inside an armored hexagonal rim | Group the towers in staggered pairs around a diagonal conduit |
-| Longarm | Expose the recoil trench through the bow | Pivot the gun over a rear loading ramp and paired spades |
+| Longarm | Expose the recoil trench through the bow | Carry the recoil buffers over the final drives |
 | Monarch | Step the gun decks down from a command island | Span the forward tracks with two independent overhanging casemates |
 | Landtrain | Expose articulated drawbars between short heavy cars | Alternate low magazine cars with tall firing cars |
 | Riot | Split the dozer blade into hinged jaws | Asymmetrically cut the blade for a low flame projector |
-| Siege Platform | Splay all four spades beyond the track corners | Deploy a pair of long trailing recoil shoes |
+| Siege Platform | House the return cylinders in the track beams | Run twin recoil slides to an aft crossmember |
 | Monolith Hull | Wrap the gun feed around the cab like a collar | Expose an ammunition drum between the rear wheel arches |
 | Leviathan | Build a raised stern island above descending broadside decks | Split the aft hull around a long exposed turbine trench |
 | Citadel | Stagger four corner batteries on terraces | Raise the center on truss bridges over four separate drive pods |
