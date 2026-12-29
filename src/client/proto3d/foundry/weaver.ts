@@ -173,6 +173,21 @@ function collector(h:Workshop,s:number){
   }
   h.shell('steel',[[-.437,.227,s*.159,.038,.033],[-.317,.109,s*.206,.062,.06],[-.211,.082,s*.275,.061,.064],[-.152,.083,s*.227,.042,.041]])
   h.bar('trim',vec(-.174,.134,s*.149),at(.331,.224,-.025),.017)
+  // Feed and return headers wrap the collector. The end cans and the
+  // centre yoke interrupt the radial fins and clamp the manifolds.
+  for(const t of [.028,.49,.921]){
+    segment('steel',t-.022,t+.069,.176,.371,.019,.052)
+    segment('armor',t-.012,t+.056,.194,.365,.074,.022)
+    if(!h.far){
+      h.bar('steel',at(t+.02,.257,.079),at(t+.02,.257,.111),.021)
+      h.bar('trim',at(t+.02,.257,.111),at(t+.02,.257,.119),.013)
+    }
+  }
+  if(!h.far)for(const r of [.192,.352]){
+    for(let j=0;j<18;j++)h.bar('steel',at(j/18,r,.054),at((j+1)/18,r,.054),.009)
+  }
+  h.bar('steel',vec(-.201,.112,s*.183),at(.927,.285,.024),.032,.021)
+  h.bar('trim',at(.927,.225,.021),at(.927,.298,.022),.027)
 }
 
 // Each curved fin is a sandwich of two independently shaped spar caps,
@@ -195,6 +210,26 @@ function blade(h:Workshop,s:number){
   ribs('armor',-.936,.038,.021,.145)
   ribs('armor',.92,.034,.023,.162)
   ribs('brass',0,.037,.007,.79)
+  // Removable pressure covers divide the sail into three exposed banks.
+  // Raise the root further than the tip to taper the trailing silhouette.
+  for(const [a,b] of [[.086,.253],[.429,.513],[.708,.784],[.914,.997]]){
+    const rows:Rib[]=[]
+    for(const t of [a,a+.016,b-.016,b]){
+      const p=path(t),lip=t===a||t===b
+      rows.unshift([p.x,p.y+.034,p.z,lip?.031:.047-t*.013,p.r*(lip?1.13:1.23)])
+    }
+    h.shell('armor',rows)
+    const p=path((a+b)*.5)
+    if(!h.far){
+      for(const sign of [-1,1]){
+        const k=p.z+p.r*sign*.72
+        h.bar('steel',vec(p.x,p.y+.052,k),vec(p.x,p.y+.086-.013*b,k),.009)
+      }
+    }
+  }
+  const root=path(.184)
+  h.journal(vec(root.x,root.y+.034,root.z),up,.054,.046)
+  h.bar('steel',vec(-.322,.127,s*.117),vec(-.336,.351,s*.318),.022,.012)
   if(!h.far)for(let i=5;i<36;i++){
     const p=path(i/36)
     h.bar('steel',vec(p.x,.046+p.y,p.z-.79*p.r),vec(p.x,.046+p.y,p.z+.79*p.r),.0038)

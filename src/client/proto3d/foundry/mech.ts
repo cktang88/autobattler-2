@@ -161,6 +161,25 @@ function crawler(h:Shop,id:string,far:boolean,plate:(tag:Surface,s:number,...sec
         plate('team',s,[176,57,218,64,285],[211,58,220,64,301])
         h.disc('steel',.304,.028,.337,.093,.244,far?10:24,s)
         h.disc('trim',.304,.272,.337,.056,.011,far?10:24,s)
+        // Offset crown and locking dogs atop the hinge. The heavy
+        // return link dives below the claw and ties into the same bearing.
+        h.disc('steel',.309,.235,.344,.074,.066,far?10:28,s)
+        h.disc('recess',.309,.301,.344,.058,.009,far?10:28,s)
+        h.disc('armor',.309,.31,.344,.039,.011,far?10:24,s)
+        plate('steel',s,[105,72,129,28,277],[214,42,107,29,347],[335,37,117,23,393])
+        plate('armor',s,[-318,269,351,19,123],[-217,353,428,34,153],[-153,373,459,32,174],[-29,368,450,27,171],[89,323,408,18,126])
+        if(!far){
+          for(let i=0;i<6;i++){
+            const a=i*Math.PI/3
+            h.disc('trim',.309+.048*Math.cos(a),.31,.344+.048*Math.sin(a),.005,.008,6,s)
+          }
+          for(const z of [.164,.182])h.disc('steel',-.205,.418,z,.01,.216,10,s,true)
+          for(const x of [-.182,-.043])h.block('steel',x,.414,.171,.023,.049,.046,s,.14)
+          for(let i=0;i<4;i++){
+            const x=422+i*39,z=295-i*9
+            plate('steel',s,[x,16-i*18,55-i*16,14,z],[x+15,32-i*18,84-i*16,13,z],[x+26,16-i*18,47-i*16,11,z])
+          }
+        }
         // The upper talon opens outboard, the lower one cups the inner
         // edge. Leave daylight between them in both elevation and plan.
         plate('armor',s,[276,196,264,64,341],[379,171,321,82,381],[473,181,294,59,415],[578,141,219,31,422],[693,89,101,8,372])

@@ -43,6 +43,26 @@ export function strikerHull(h: Tooling,far:boolean) {
     loft('armor',[[-.53,.196,.216,.064,.074],[-.471,.173,.249,.107,.105],[-.387,.127,.239,.089,.124],[-.29,.123,.212,.057,.128]],s)
     grille(-.441,.245,.088,.066,.087,s)
     loft('armor',[[-.439,.088,.168,.029,.164],[-.34,.045,.205,.06,.169],[-.222,.03,.183,.077,.174],[-.169,.058,.166,.062,.164]],s)
+    // Twin scroll housings taper into a split exhaust. Their narrow
+    // inboard edges leave the launcher turntable clear.
+    loft('steel',[[-.57,.115,.177,.028,.243],[-.431,.087,.241,.071,.197],[-.313,.109,.226,.077,.193],[-.193,.124,.182,.034,.193]],s)
+    loft('armor',[[-.536,.149,.209,.037,.236],[-.44,.157,.269,.061,.199],[-.405,.174,.265,.069,.192]],s)
+    loft('armor',[[-.397,.183,.263,.069,.19],[-.323,.141,.251,.078,.187],[-.218,.144,.206,.049,.191]],s)
+    disc('steel',-.345,.221,.189,.052,.035,n,s)
+    disc('recess',-.345,.256,.189,.044,.005,n,s)
+    disc('steel',-.345,.261,.189,.017,.009,n,s)
+    disc('steel',-.58,.152,.232,.043,.106,n,s,true)
+    disc('recess',-.583,.152,.232,.034,.007,n,s,true)
+    if(!far){
+      for(let i=0;i<10;i++){
+        const a=i*Math.PI/5
+        disc('steel',-.345+.03*Math.cos(a),.261,.189+.03*Math.sin(a),.007,.004,8,s)
+      }
+      for(const z of [.211,.235]){
+        disc('steel',-.303,.221,z,.011,.112,12,s,true)
+        disc('trim',-.226,.221,z,.012,.019,12,s,true)
+      }
+    }
     // Cheeks are split into die-cast lower carriers and a removable flush
     // roof. The broad side surface carries one recessed recognition band.
     loft('steel',[[-.24,.004,.137,.046,.162],[-.159,-.006,.186,.069,.176],[.19,.004,.167,.075,.174],[.281,.039,.152,.062,.158]],s)
