@@ -8,9 +8,9 @@ import type {Tooling as Shop} from './platforms.ts'
 // One unit on the drawings is 1/1000 of the local art envelope.
 // Read stations from aft to fore. The cheek centre can travel independently
 // of its half width, so a paired housing can split, bow out and close again.
-export function mech(h:Shop,id:string,far:boolean,offsetBreacher=false) {
+export function mech(h:Shop,id:string,far:boolean,{offsetBreacher=false,weapons,system}:{offsetBreacher?:boolean,weapons:number,system:string}) {
   if(id==='crab'){breacher(h,far,offsetBreacher);return true}
-  if(lightWalker(id)){lightChest(h,id,far);return true}
+  if(lightWalker(id)){lightChest(h,id,far,weapons,system);return true}
   if(id==='striker'){strikerHull(h,far);return true}
   if (!['warlord','arachnid','titan','arachne'].includes(id)) return false
   function plate(tag:Surface,s:number,...sections:Frame[]){

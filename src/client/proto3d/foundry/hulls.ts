@@ -120,7 +120,7 @@ export function buildHull(kind:string, seed:number, far:boolean, system:string='
   const electric=/plasma|ion|beam|rail|laser|gauss|tesla|energy/.test(system)
   const tools={loft,shell,disc,block,grille,jet}
   const tracked=!flight&&variant in turretBeds
-  const articulated=!flight&&(mech(tools,variant,far,fit.offsetBreacher)||expedition(tools,variant,far,system==='tesla'))
+  const articulated=!flight&&(mech(tools,variant,far,{offsetBreacher:fit.offsetBreacher,weapons,system})||expedition(tools,variant,far,system==='tesla'))
   const railCarrier=variant==='colossus'&&weapons===1
   if(railCarrier) monarch(tools,far)
   else if(flight) airframe(variant,far,racks,tools)
