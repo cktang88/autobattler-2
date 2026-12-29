@@ -22,11 +22,17 @@ Foundry is the default 3D vehicle set. Use `?foundry=1` or `?foundry=0` to compa
 
 [Compare the design study](docs/concepts/fork-study.png) · [Line and siege armor](docs/concepts/detail-line.jpg) · [Capital vehicles and walkers](docs/concepts/detail-capital.jpg)
 
+## Weapon gallery
+
+[Browse all 83 weapons in close and overhead views](docs/concepts/arsenal/README.md) · [Guided stores and railguns](docs/concepts/arsenal/02.jpg) · [Artillery and optics](docs/concepts/arsenal/03.jpg) · [Flak and melee](docs/concepts/arsenal/05.jpg)
+
+The weapon sheets show each assembly under studio lighting. The [41 chassis comparisons](docs/concepts/README.md) show how the weapons fit the vehicles in battle. Look for the raised stern turrets on Citadel and the alternating gun positions on Landtrain.
+
 ## Chassis in motion
 
 [Watch the 41-chassis drill (MP4)](docs/concepts/motion.mp4) · [Jump to a chassis by timestamp](docs/concepts/motion.md)
 
-Each pair shows the same simulation step from close range and overhead. The footage samples movement, turning and the first attack with one loadout per chassis. The camera follows a staged engagement, and the intervals between samples vary.
+This earlier animation drill predates the latest model pass. Each pair shows the same simulation step from close range and overhead. The footage samples movement, turning and the first attack with one loadout per chassis. The camera follows a staged engagement, and the intervals between samples vary.
 
 [![Raider, Hunter, Strider and Needle in the 3D battlefield, close and overhead](docs/concepts/light-mechs-playable.jpg)](docs/concepts/light-mechs-playable.jpg)
 
