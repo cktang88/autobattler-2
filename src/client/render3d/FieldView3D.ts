@@ -1,3 +1,4 @@
+import { Booster } from './booster.ts';
 import { ordnanceScale } from './ordnance.ts';
 import { BattleQueue } from './battleQueue.ts'
 // FieldView3D: three.js battlefield renderer implementing BattleView (see render/view.ts).
@@ -113,7 +114,7 @@ interface ProjRec {
   dx: number; dy: number; dz: number; ex: number; ey: number; ez: number; born: number; seed: number;
   /** Simulator altitude at first sight and the bore axis for guided launch. */
   altitude: number;
-  bore?: THREE.Vector3;
+  motor?: Booster;
   airborneArc: boolean;
   /** arcing shell's ballistic path (quadratic Bezier: muzzle, control point on the barrel line, aim point) and the sim
    *  progress it started at */
@@ -342,6 +343,7 @@ const LOOK = {
   doom: look([.069, .082, .105], [.79, .49, .21], SHELL_PAT.jacket, [3.2, .9, .15], .055),
   /** tactical nuke: white warhead, radiation-yellow band with a black trefoil, yellow fins */
   nuke: look([0.9, 0.9, 0.84], [1, 0.8, 0.04], SHELL_PAT.rad),
+  guided: look([.48,.53,.56], [.027,.159,.223], SHELL_PAT.guided),
   cruise: look([0.62, 0.64, 0.66], [0.75, 0.1, 0.06], SHELL_PAT.rings),
   /** rockets: olive with a yellow band; MLRS dark grey with red; incendiary flickering red-orange */
   rocket: look([0.3, 0.33, 0.2], [0.95, 0.72, 0.1], SHELL_PAT.rings),
@@ -1788,7 +1790,7 @@ export class FieldView3D implements BattleView {
         rec = {
           y0, lastH: y0, px: sx, py: sz0, bright: p.id % 3 === 0, hEnd, air, st, k, bomblet, bh,
           dx:bore?.x ?? ca, dy:bore?.y ?? 0, dz:bore?.z ?? sa, ex:sx, ey:y0, ez:sz0, born: this.time, seed: (p.id * 0.618) % 1 * 6.283,
-          altitude:pos.z, bore, airborneArc, tracer: every > 0 && shots % every === 0, sx, sz:sz0, team: this.teamOf(p.side),
+          altitude:pos.z, airborneArc, tracer: every > 0 && shots % every === 0, sx, sz:sz0, team: this.teamOf(p.side),
           fx0: pos.x, fz0: pos.y, k0: clamp(pos.progress, 0, 1), mod: p.moduleId, side: p.side, kind: p.kind, bz,
         };
         // Initialize the tail along the actual firing line. A horizontal
@@ -1800,9 +1802,12 @@ export class FieldView3D implements BattleView {
           if (len>1e-4) { rec.dx=x/len; rec.dy=y/len; rec.dz=z/len; }
         }
         seen.set(p.id, rec);
-        // every rocket / missile leaves its own tube: a launch flash, a backblast jet and a smoke cloud behind the pod
-        if ((p.kind === 'rocket' || p.kind === 'missile') && !this.offscreen(pos.x, pos.y, 3)) {
-          this.fx.launch(sx, y0, sz0, rec.dx, rec.dz, st.s, p.kind === 'missile' ? (st.fam === 'bigMissile' ? 2 : 1) : 0, rec.dy);
+        if (booster) {
+          const heavy = st.fam === 'bigMissile';
+          const kind = p.kind === 'rocket' ? 0 : heavy ? 2 : 1;
+          rec.motor = new Booster(rig, p.mount!, bi, _v3.set(sx,y0,sz0), bore ?? _v3b.set(ca,0,sa),
+            (heavy ? .6 : .37) + .28 * st.s, (heavy ? .085 : .045) + .033 * st.s);
+          if (!this.offscreen(sx, sz0, 3)) this.fx.launch(sx, y0, sz0, rec.dx, rec.dz, st.s, kind, rec.dy);
         }
       }
       if (rec.hit) continue; // burst on a hull (drawn by the event that ends it in the sim)
@@ -1821,16 +1826,10 @@ export class FieldView3D implements BattleView {
       let X = pos.x, Z = pos.y, H = lerp(rec.y0, rec.hEnd, q);
       if (rec.bomblet) {
         H = pos.z + .12 + rec.bh * (1 - kp);
-      } else if (p.kind === 'rocket' || p.kind === 'missile') {
-        // Hold the launch axis while clearing the canister, then smoothly
-        // acquire the simulated steering, spread and boost altitude.
-        const d = Math.hypot(pos.x - rec.fx0, pos.y - rec.fz0);
-        const u = Math.min(1, Math.max(q * 2, d / (1.6 + sz)));
-        const mix = u * u * (3 - 2 * u);
+      } else if (rec.motor) {
         const loft = lofts ? pos.z - rec.altitude * (1 - q) : 0;
-        X = lerp(rec.sx + (rec.bore?.x ?? rec.dx) * d, pos.x, mix);
-        Z = lerp(rec.sz + (rec.bore?.z ?? rec.dz) * d, pos.y, mix);
-        H = lerp(rec.y0 + (rec.bore?.y ?? 0) * d, H + loft, mix);
+        const nose = rec.motor.advance(this.posedRig(p.src), pos.x-rec.fx0, H+loft, pos.y-rec.fz0, q);
+        X = nose.x; H = nose.y; Z = nose.z;
       } else if (p.tx !== undefined && p.ty !== undefined) {
         // Rebase flight at the mesh, including the first snapshot's progress.
         // A piercing shot continues past the aim point without snapping back.
@@ -1851,7 +1850,7 @@ export class FieldView3D implements BattleView {
       }
       // rockets and swarm missiles don't fly on rails: a little corkscrew wobble round the true path (none at the ends)
       if (p.kind === 'rocket' || (p.kind === 'missile' && st.def?.id === 'swarm')) {
-        const env = Math.sin(Math.PI * q) ** 2, ca = Math.cos(pos.angle), sa = Math.sin(pos.angle);
+        const env = Math.sin(Math.PI * q) ** 2 * Math.min(1,(rec.motor?.plumeLimit ?? 0) * 2), ca = Math.cos(pos.angle), sa = Math.sin(pos.angle);
         const w = (p.kind === 'rocket' ? 0.07 : 0.05) * env;
         const ph = age * 19 + rec.seed;
         X += -sa * Math.sin(ph) * w; Z += ca * Math.sin(ph) * w;
@@ -1871,6 +1870,10 @@ export class FieldView3D implements BattleView {
       const travel = Math.hypot(mx, my, mz);
       if (travel > 1e-5) {
         rec.dx = mx / travel; rec.dy = my / travel; rec.dz = mz / travel;
+      }
+      if (rec.motor) {
+        const facing = rec.motor.orient(rec.dx,rec.dy,rec.dz);
+        rec.dx = facing.x; rec.dy = facing.y; rec.dz = facing.z;
       }
       const dx = rec.dx, dy = rec.dy, dz = rec.dz;
       const emit = Math.random() < Math.min(1, fdt * 60);
@@ -2055,32 +2058,36 @@ export class FieldView3D implements BattleView {
           }
           break;
         }
-        case 'rocket': { // stubby rocket: a flickering flame tongue and a thin, fast-fading exhaust streak (by warhead size)
-          const inc = st.fam === 'incend';
-          const len = 0.36 + 0.22 * sz;
-          proj.shell('rocket', X, H, Z, dx, dy, dz, len, 0.07 + 0.06 * sz, age * 7 + rec.seed, inc ? LOOK.incend : st.def?.id === 'mlrs' ? LOOK.mlrs : LOOK.rocket);
-          // burn: the motor roars hardest early on, the flame tongue flickers every frame
-          const fl = (1 + 0.17 * Math.sin(age * 93 + rec.seed) + 0.08 * Math.sin(age * 137)) * (1.2 - 0.35 * kp);
-          const t0 = len * 0.5, t1 = t0 + (0.22 + 0.2 * sz) * fl;
-          proj.exhaust(bx(t1), by(t1), bz(t1), bx(t0), by(t0), bz(t0), (0.03 + sz * 0.025) * fl, 1, inc ? 0.3 : 0.5, 0.1);
-          this.fx.glow(bx(t0 + 0.08), by(t0 + 0.08), bz(t0 + 0.08), (0.22 + 0.18 * sz) * fl, dt * 2.2, inc ? RAMPS.ember : RAMPS.exhaust);
-          trailAlong(t0 + 0.12, inc ? 'incend' : 'rocket', 0.5 + warheadOf(st.def) * 0.8, 0.12);
-          break;
-        }
-        case 'missile': { // slim white missile: a white-hot exhaust plume (fierce in the boost) and a thin exhaust streak (by warhead size)
-          const big = st.fam === 'bigMissile', nuke = st.def?.id === 'tactnuke';
-          const len = ((big ? 0.6 : 0.4) + 0.3 * sz) * (nuke ? 1.15 : 1);
-          const md = ((big ? 0.1 : 0.05) + 0.05 * sz) * (nuke ? 1.5 : 1);
-          if (big) { // cruise missile / tactical nuke: a finned body in its own paint (the nuke wrapped in a sickly glow)
-            proj.shell('rocket', X, H, Z, dx, dy, dz, len, md, nuke ? age * 1.5 : 0, nuke ? LOOK.nuke : LOOK.cruise);
-            if (nuke) this.fx.glow(X, H, Z, len * (1 + 0.15 * Math.sin(age * 6)), dt * 2.2, RAMPS.rad);
-          } else proj.body(X, H, Z, dx, dy, dz, len, md, 0.95, 0.95, 0.92);
-          const boost = Math.max(0, 1 - age / (big ? 0.9 : 0.6));
-          const fl = (1 + 0.13 * Math.sin(age * 83 + rec.seed)) * (1 + 0.9 * boost);
-          const t0 = len * 0.5, t1 = t0 + (big ? 0.45 : 0.25) * (0.6 + sz) * fl;
-          proj.exhaust(bx(t1), by(t1), bz(t1), bx(t0), by(t0), bz(t0), (0.025 + sz * 0.03) * fl * (big ? 1.6 : 1), 1, 0.9, 0.7);
-          this.fx.glow(bx(t0 + 0.06), by(t0 + 0.06), bz(t0 + 0.06), (big ? 0.45 : 0.24) * (0.6 + sz) * fl, dt * 2.2, RAMPS.flash);
-          trailAlong(t0 + 0.08, big ? 'bigMissile' : 'missile', (0.5 + warheadOf(st.def) * 0.8) * (1 + 0.3 * boost), big ? 0.14 : 0.1);
+        case 'rocket': case 'missile': {
+          const motor = rec.motor!;
+          if (!motor.visible) break;
+          const missile = p.kind === 'missile', big = st.fam === 'bigMissile', inc = st.fam === 'incend';
+          const nuke = st.def?.id === 'tactnuke';
+          const look = missile ? nuke ? LOOK.nuke : big ? LOOK.cruise : LOOK.guided
+            : inc ? LOOK.incend : st.def?.id === 'mlrs' ? LOOK.mlrs : LOOK.rocket;
+          const L = motor.length, D = motor.diameter, center = .5 * L;
+          proj.shell('rocket', bx(center), by(center), bz(center), dx, dy, dz, L, D,
+            missile ? rec.seed : rec.seed + age * 7, look, 1, motor.visible);
+          if (motor.plumeLimit <= 0) break;
+          const ignition = Math.min(1, motor.plumeLimit / (D * 2.8));
+          const boost = 1 - THREE.MathUtils.smoothstep(q,.08,big ? .82 : .63);
+          const flutter = 1 + .092 * Math.sin(age*83+rec.seed) + .065 * Math.sin(age*137);
+          const length = Math.min(motor.plumeLimit, (D * 3.4 + L * .26) * (1 + .69 * boost) * flutter);
+          const width = D * (.39 + .17 * boost) * flutter;
+          const t = L + length;
+          const brightness = ignition * (.78 + boost * .53);
+          proj.exhaust(bx(t), by(t), bz(t), bx(L), by(L), bz(L), width, brightness,
+            brightness * (inc ? .31 : .67), brightness * (missile ? .39 : .13));
+          const hot = L + Math.min(D * .63, length * .48);
+          this.fx.glow(bx(hot), by(hot), bz(hot), D * (1.65 + boost) * ignition, dt * 1.55, inc ? RAMPS.ember : RAMPS.exhaust);
+          // Smoke starts at the moving nozzle, never at the weapon mount.
+          const back = L + Math.min(D * 1.18, length * .65);
+          if (!motor.lit) {
+            rec.ex = bx(back); rec.ey = by(back); rec.ez = bz(back);
+            motor.lit = true;
+          }
+          trailAlong(back, missile ? big ? 'bigMissile' : 'missile' : inc ? 'incend' : 'rocket',
+            (.44 + warheadOf(st.def) * .68) * (1 + .18 * boost), big ? .13 : .093);
           break;
         }
         case 'flame': // two puffs a frame: a dense, rolling jet

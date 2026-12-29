@@ -1157,7 +1157,7 @@ function jag(f: BoltFx, rnd: () => number, out: number[]): void {
 const _shadowRamp = [0, 0, 0, 0.3, 0, 0, 0, 0.3, 0, 0, 0, 0];
 
 /** Paint scheme of a big shell (per instance): how its band colour is laid over the body. */
-export const SHELL_PAT = { plain: 0, jacket: 1, driving: 2, pulse: 3, rings: 4, rad: 5, molten: 6 } as const;
+export const SHELL_PAT = { plain: 0, jacket: 1, driving: 2, pulse: 3, rings: 4, rad: 5, molten: 6, guided: 7 } as const;
 /** A big round's look: body paint, band paint + scheme, glow colour (base tracer, and the nose with `heat` > 0). Linear rgb;
  *  band / glow may exceed 1 (they're emissive). Shared constants: no per-shell allocation. */
 export interface ShellLook {
@@ -1218,10 +1218,24 @@ function bombGeometry(): THREE.BufferGeometry {
   const p: [number, number][] = [[0, 0], [0, 0.13], [0.3, 0.13], [0.46, 0.36], [0.62, 0.5], [0.76, 0.48], [0.88, 0.4], [0.96, 0.25], [1, 0]];
   return withParts(latheX(p, 12), fins(-0.5, -0.17, 0.06, 0.52, 0.035));
 }
-/** rocket / big missile: slim tube, cone nose, nozzle and four wide tail fins */
+/** Axial silhouette of a live motor. Recess the throat, add a rear skirt
+ * and two banks of tapered, swept fins. Shared by every volley. */
 function rocketGeometry(): THREE.BufferGeometry {
-  const p: [number, number][] = [[0, 0], [0, 0.4], [0.03, 0.5], [0.74, 0.5], [0.86, 0.38], [0.95, 0.18], [1, 0]];
-  return withParts(latheX(p, 10), fins(-0.5, -0.24, 0.3, 0.95, 0.06));
+  const p: [number, number][] = [[.041,0],[.041,.17],[0,.29],[0,.35],[.028,.37],
+    [.038,.46],[.055,.5],[.65,.5],[.655,.485],[.672,.485],[.676,.5],[.788,.5],
+    [.823,.472],[.879,.38],[.929,.26],[.978,.11],[1,.02],[1,0]];
+  const foils: THREE.BufferGeometry[] = [];
+  for (const [root, chord, sweep, span] of [[-.453,.173,.117,1.30],[-.059,.153,.114,1.008]]) {
+    const shape = new THREE.Shape();
+    shape.moveTo(root,.45);
+    shape.lineTo(root+chord,.45);
+    shape.lineTo(root+chord-sweep,span);
+    shape.lineTo(root-.027,span);
+    shape.closePath();
+    const blade = new THREE.ExtrudeGeometry(shape,{depth:.052,bevelEnabled:false}).translate(0,0,-.026);
+    for (let i=0; i<4; i++) foils.push(blade.clone().rotateX((i+.5)*Math.PI/2));
+  }
+  return withParts(latheX(p, 12), foils);
 }
 
 /** shared material for the big shells: standard lit metal, painted per instance (band scheme + colour, base tracer,
@@ -1252,6 +1266,9 @@ float shX = vLoc.x, shA = atan(vLoc.z, vLoc.y);
 int shPat = int(vBand.w + 0.5);
 float shFin = step(0.5, vPart);
 float shPixel = max(0.001, fwidth(shX));
+// A negative heat value clips only the casing still inside the tube.
+// Keep a true profile through emergence instead of stretching the mesh.
+if (vGlow.w < 0.0 && shX < -vGlow.w - 0.5) discard;
 float shM = 0.0, shE = 0.0, shDark = 0.0;
 if (shPat == 1) { // turned steel, paired driving bands, threaded fuze collar
   shM = (shellBand(shX,-.325,.032,shPixel) + shellBand(shX,-.262,.012,shPixel)) * (1.0 - shFin);
@@ -1275,6 +1292,15 @@ if (shPat == 1) { // turned steel, paired driving bands, threaded fuze collar
   float fl = 0.5 + 0.5 * sin(shX * 26.0 + shA * 3.0 + uTime * 21.0 + vSeed * 2.3) * sin(shX * 11.0 - shA * 2.0 - uTime * 13.0);
   shM = fl * (1.0 - shFin * 0.5); shE = shM * 1.6 + 0.15;
 }
+if (shPat == 7) { // steel fin roots, cool guidance bay and ceramic radome
+  shM = (shellBand(shX,-.268,.016,shPixel) + shellBand(shX,-.089,.021,shPixel)) * (1.0 - shFin);
+  shDark = .76 * shellBand(shX,-.033,.014,shPixel)
+         + .57 * shellBand(shX,.157,.006,shPixel)
+         + .42 * shellBand(shX,.277,.013,shPixel)
+         + .80 * (1.0 - smoothstep(-.464,-.447,shX));
+  diffuseColor.rgb *= mix(vec3(1.0), vec3(1.65,1.42,1.07), smoothstep(.274,.299,shX));
+  diffuseColor.rgb *= 1.0 - .56*shFin;
+}
 shM = clamp(shM, 0.0, 1.0);
 diffuseColor.rgb = mix(diffuseColor.rgb, vBand.rgb, shM) * (1.0 - 0.9 * shDark);`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
@@ -1283,7 +1309,7 @@ if (shPat == 1) roughnessFactor = mix(.39, .25, shM);`)
 if (shPat == 1) metalnessFactor = mix(.65, .84, shM);`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
 float shTail = (1.0 - shFin) * (1.0 - smoothstep(-0.5, -0.43, shX));
-float shNose = vGlow.w * smoothstep(0.22, 0.5, shX) * (1.0 - shFin);
+float shNose = max(0.0,vGlow.w) * smoothstep(0.22, 0.5, shX) * (1.0 - shFin);
 totalEmissiveRadiance += vBand.rgb * shE * (1.0 - shDark) + vGlow.rgb * (shTail * 1.6 + shNose * (1.3 + 0.3 * sin(uTime * 9.0 + vSeed)));`);
   };
   m.customProgramCacheKey = () => 'shell3d';
@@ -1307,7 +1333,7 @@ class ShellSet {
     this.mesh.instanceColor!.setUsage(THREE.DynamicDrawUsage);
     this.mesh.frustumCulled = false; this.mesh.count = 0;
   }
-  add(m: THREE.Matrix4, L: ShellLook, tint: number): void {
+  add(m: THREE.Matrix4, L: ShellLook, tint: number, visible: number): void {
     if (this.n >= this.cap) return;
     const i = this.n++;
     m.toArray(this.mesh.instanceMatrix.array as unknown as number[], i * 16);
@@ -1315,7 +1341,7 @@ class ShellSet {
     c[i * 3] = L.body[0] * tint; c[i * 3 + 1] = L.body[1] * tint; c[i * 3 + 2] = L.body[2] * tint;
     const b = this.band.array as Float32Array, g = this.glow.array as Float32Array;
     b[i * 4] = L.band[0]; b[i * 4 + 1] = L.band[1]; b[i * 4 + 2] = L.band[2]; b[i * 4 + 3] = L.pat;
-    g[i * 4] = L.glow[0]; g[i * 4 + 1] = L.glow[1]; g[i * 4 + 2] = L.glow[2]; g[i * 4 + 3] = L.heat;
+    g[i * 4] = L.glow[0]; g[i * 4 + 1] = L.glow[1]; g[i * 4 + 2] = L.glow[2]; g[i * 4 + 3] = visible < 1 ? visible - 1 : L.heat;
   }
   end(): void {
     this.mesh.count = this.n;
@@ -1433,8 +1459,8 @@ export class ProjLayer {
   }
   /** a big painted round (artillery / siege shell, finned bomb, rocket) centred at c, pointing along (dx,dy,dz), spun
    *  `roll` rad about its axis; `tint` darkens / brightens the body paint (team shade) */
-  shell(shape: ShellShape, cx: number, cy: number, cz: number, dx: number, dy: number, dz: number, len: number, d: number, roll: number, look: ShellLook, tint = 1): void {
-    this.shells[shape].add(this.basis(cx, cy, cz, dx, dy, dz, len, d, roll), look, tint);
+  shell(shape: ShellShape, cx: number, cy: number, cz: number, dx: number, dy: number, dz: number, len: number, d: number, roll: number, look: ShellLook, tint = 1, visible = 1): void {
+    this.shells[shape].add(this.basis(cx, cy, cz, dx, dy, dz, len, d, roll), look, tint, visible);
   }
   /** an energy ball of radius rad: white-hot core, rim of the given linear colour (may exceed 1), shimmering surface */
   orb(cx: number, cy: number, cz: number, rad: number, r: number, g: number, b: number): void {
@@ -2018,6 +2044,8 @@ export class Fx3D {
   /** Muzzle signature per weapon family at a barrel tip (dx, dz = firing direction on the ground, s = weapon size
    *  ~0.25 (light gun) .. 1.3 (titan gun)). k: spin-up fraction for rotary guns. */
   muzzleFx(x: number, y: number, z: number, dx: number, dz: number, s: number, kind: MuzzleKind, k = 1, direction?: THREE.Vector3): void {
+    // Booster ignition happens at the departing motor, never in the pod.
+    if (kind === 'rocket' || kind === 'missile') return;
     const cool = kind === 'gauss' || kind === 'sniper';
     this.spill(x, y, z, 0.85 + s * 2.4, 0.14 + s * 0.08, cool ? RAMPS.ionSpill : RAMPS.blastSpill, this.hdr * k * 0.48);
     this.lights.pulse(this.eye, x, y, z, 1.1 + s * 3.8, 0.085 + s * 0.055, cool ? 0x80dfff : 0xffaf61, this.hdr * k);
@@ -2103,12 +2131,6 @@ export class Fx3D {
         this.puff(x + nx * 0.3, y, z + nz * 0.3, nx * 1.5, 0.2, nz * 1.5, R(0.6, 1.0), s * 0.4, s * 1.4, R(-1, 1), 2.5, 0, 1, RAMPS.smokeLight);
         break;
       }
-      case 'rocket': case 'missile': {
-        // Rack-level vent only. Each round triggers its own ignition in launch().
-        this.alpha.emit(x, y, z, this.windX - nx * 1.2, 0.47, this.windZ - nz * 1.2, 0.54,
-          s * 0.38, s * 1.27, 1.4, 2, 0.26, 1, kind === 'missile' ? RAMPS.steam : RAMPS.smokeLight);
-        break;
-      }
       case 'mortar': {
         this.tongue(x, y, z, direction ? nx : nx * 0.48, direction ? ny : 0.88, direction ? nz : nz * 0.48, s * 1.8, 3.1, 0.094, RAMPS.flash, h);
         const n = this.lodN(4);
@@ -2132,28 +2154,12 @@ export class Fx3D {
     }
   }
 
-  /** one rocket / missile leaving its tube (kind 0 rocket, 1 missile, 2 heavy missile): an ignition flash, a hot
-   *  backblast jet out of the rear of the tube, a smoke cloud billowing behind the launcher and dust kicked off the
-   *  ground beneath it */
+  /** Cold launch. A brief puff of ejector gas escapes at the mouth.
+   * Exhaust and light are attached to the nozzle after full separation. */
   launch(x: number, y: number, z: number, dx: number, dz: number, s: number, kind: 0 | 1 | 2, dy = 0): void {
-    const l = Math.hypot(dx, dy, dz) || 1, nx = dx / l, ny = dy / l, nz = dz / l, h = this.hdr;
-    const q = s * (kind === 2 ? 1.42 : 1), reach = 0.14 + q * 0.54;
-    const ax = x - nx * reach, ay = y - ny * reach, az = z - nz * reach;
-    // The hot point travels with the round. The backblast stays at the launch tube.
-    this.add.emit(x, y, z, nx * 3, ny * 3, nz * 3, 0.096, q * 0.84, q * 0.31, 0, 3, 0, 0,
-      kind ? RAMPS.jet : RAMPS.fire, h);
-    this.tongue(ax, ay, az, -nx, -ny, -nz, q * R(1.23, 1.66), 3.4, 0.116, RAMPS.exhaust, h);
-    const n = this.lodN(kind === 2 ? 5 : 3);
-    for (let i = 0; i < n; i++) {
-      const side = (i - (n - 1) * 0.5) * 0.93, speed = R(2.4, 4.3);
-      this.alpha.emit(ax, ay, az, -nx * speed - nz * side + this.windX, -ny * speed + R(0.23, 0.76),
-        -nz * speed + nx * side + this.windZ, R(0.61, 1.14), q * 0.28, q * R(1.13, 1.88),
-        side, 3.2, 0.22, 1 + (i & 1), kind ? RAMPS.exhaustSmoke : RAMPS.smokeLight);
-    }
-    if (y < 1.6) {
-      this.pools.add(ax, az, 0.05, q, q * 2.36, 0.138, h * 0.49, h * 0.21, h * 0.07);
-      this.puff(ax, 0.12, az, -nx * 2, 0.2, -nz * 2, 0.96, q * 0.51, q * 2.8, 1, 3, 0, 1, this.dust);
-    }
+    const size = (.052 + s * .076) * (kind === 2 ? 1.35 : 1);
+    this.alpha.emit(x, y, z, dx * 1.4 + this.windX, dy * 1.4 + .13, dz * 1.4 + this.windZ,
+      .21, size, size * 2.5, .46, .95, .06, 1, RAMPS.vapor);
   }
 
   /** a soft dark spot on the ground under an airborne round, for one frame (dt) */
