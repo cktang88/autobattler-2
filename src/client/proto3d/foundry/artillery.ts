@@ -37,15 +37,16 @@ export function artilleryDeck(h:Tooling,id:string,far:boolean){
         block('armor',x+.018,y,z,.061,.016,.077,s,.18)
       disc('steel',x+.035,top-.074,z,.011,.082,far?8:16,s)
       disc('trim',x+.035,top+.005,z,.014,.007,8,s)
-      const width=z-.05
-      block('steel',x-.033,top-.026,z*.5-.02,.073,.033,width+.009,s,.11)
-      loft('armor',[[x-.068,top-.006,top+.011,width*.46,width*.51],
-        [x-.019,top+.004,top+.021,width*.49,width*.51],
-        [x+.011,top-.03,top+.002,width*.415,width*.51]],s,.13)
+      // The Longarm has independent recovery eyes and an open fork.
+      const width=twin?z-.05:.076,center=twin?width*.51:z+.064
+      block('steel',x-.033,top-.026,twin?z*.5-.02:center,.073,.033,width+.009,s,.11)
+      loft('armor',[[x-.068,top-.006,top+.011,width*.46,center],
+        [x-.019,top+.004,top+.021,width*.49,center],
+        [x+.011,top-.03,top+.002,width*.415,center]],s,.13)
       if(!far){
-        for(const p of [.18,.82])disc('steel',x-.029,top+.016,p*width,.006,.006,6,s)
-        block('recess',x+.006,top-.057,width*.51,.009,.026,width*.74,s,.2)
-        block('steel',x+.009,top-.051,width*.51,.006,.009,width*.61,s)
+        for(const p of [.18,.82])disc('steel',x-.029,top+.016,center+(p-.5)*width,.006,.006,6,s)
+        block('recess',x+.006,top-.057,center,.009,.026,width*.74,s,.2)
+        block('steel',x+.009,top-.051,center,.006,.009,width*.61,s)
       }
     }
     if(id==='siegeplat'){

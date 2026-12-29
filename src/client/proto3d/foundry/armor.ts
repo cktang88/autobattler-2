@@ -189,9 +189,25 @@ export function armor(h: Tooling, id: string, far: boolean, floor=-.321, weapons
     warden(h,far)
   } else if(id==='longarm'){
     loft('steel',[[-.494,.007,.152,.262],[-.374,.008,.198,.344],[-.112,.01,.172,.224],[.037,.033,.104,.19]])
-    block('steel',.455,-.073,0,.058,.101,.671,1,.24)
-    block('armor',.455,.019,0,.069,.025,.62,1,.16)
+    // The box-section torque beam sits behind the paired front idlers,
+    // leaving an open throat under the gun when it is lowered for travel.
+    block('steel',.107,-.041,0,.083,.099,.625,1,.24)
+    block('armor',.112,.038,0,.077,.029,.61,1,.16)
     for(const s of sides){
+      // Two inner return rails converge on the torsion beam. Their
+      // shallow arch continues under the trimmed recovery eyes.
+      loft('steel',[[.058,-.036,.061,.065,.205],[.17,-.041,.063,.042,.183],
+        [.308,-.039,.085,.037,.204],[.455,-.071,.043,.047,.219]],s)
+      loft('armor',[[.081,.048,.093,.075,.204],[.144,.051,.109,.061,.178],
+        [.204,.053,.082,.036,.177]],s)
+      if(!far){
+        disc('steel',.142,.074,.185,.035,.049,16,s)
+        disc('recess',.142,.123,.185,.026,.003,14,s)
+        disc('trim',.142,.126,.185,.013,.006,8,s)
+        tube('steel',.167,.047,.158,.022,.118,s)
+        tube('trim',.281,.047,.158,.011,.152,s)
+        tube('steel',.414,.047,.158,.023,.047,s)
+      }
       // Low rear drive packs carry the recoil rail directly into the
       // track frame. The exhausts and cooler sit over the final drives.
       loft('steel',[[-.514,.061,.154,.06,.346],[-.428,.018,.202,.12,.369],[-.286,.054,.169,.081,.363]],s)
@@ -343,26 +359,59 @@ export function armor(h: Tooling, id: string, far: boolean, floor=-.321, weapons
       grille(.171,.196,.369,.097,.107,s)
       insignia(-.298,.134,.499,s)
       const shoe=floor+.024
+      // A central splitter carries the point of the V beyond the idlers.
+      // The left and right cutting edges sweep back to the cheek hinges.
+      const edge=(z:number)=>.564-.347*(z-.023)
+      loft('steel',[[.369,shoe*.72,.074,.062,.056],[.554,shoe*.8,.088,.038,.038],
+        [.615,shoe*.91,.033,.012,.013]],s)
+      loft('armor',[[.41,.062,.126,.055,.055],[.515,.072,.141,.039,.039],
+        [.607,.032,.079,.026,.027]],s)
+      loft('steel',[[.302,shoe*.68,.046,.039,.201],[.422,shoe*.65,.084,.042,.207],
+        [.51,shoe*.52,.061,.039,.219]],s)
       // Independent moldboards, concave inner surface and replaceable teeth.
       const skin=(z:number,x:number):Point[]=>[
         [x+.106,shoe,z],[x+.021,shoe*.43,z],[x,.081,z],[x+.024,.081,z],[x+.051,shoe*.43,z],[x+.139,shoe,z]]
-      shell('steel',[skin(.023,.409).reverse(),skin(.461,.513).reverse()],s)
+      shell('steel',[skin(.023,edge(.023)).reverse(),skin(.461,edge(.461)).reverse()],s)
       // Each plough wing sheds a damaged face independently of the
       // load-bearing moldboard. The lower lip stops above the teeth.
-      for(const [a,b] of [[.029,.217],[.224,.453]]){
+      for(const [a,b] of [[.027,.156],[.163,.301],[.308,.456]]){
         const leaf=(z:number):Point[]=>{
-          const x=.409+(z-.023)*.237
+          const x=edge(z)
           return [[x+.017,.067,z],[x+.043,.067,z],[x+.073,shoe*.43,z],
             [x+.128,shoe+.029,z],[x+.102,shoe+.029,z],[x+.048,shoe*.43,z]].reverse() as Point[]
         }
         shell('armor',[leaf(a),leaf(b)],s)
-        if(!far)for(const z of [a+.022,b-.022])disc('steel',.448+(z-.023)*.237,.035,z,.009,.012,8,s,true)
+        const rib=(z:number):Point[]=>{
+          const x=edge(z)
+          return [[x-.02,.045,z],[x+.031,.047,z],[x+.048,.112,z],[x-.022,.125,z]].reverse() as Point[]
+        }
+        shell('armor',[rib(a),rib(b)],s)
+        if(!far){
+          for(const z of [a+.023,b-.023]){
+            disc('steel',edge(z)+.039,.035,z,.009,.012,8,s,true)
+            disc('steel',edge(z)+.009,.111,z,.011,.012,9,s)
+            disc('trim',edge(z)+.009,.123,z,.005,.003,6,s)
+          }
+          // Overlapping backing rib at each change of cutting edge.
+          const z=b-.025
+          loft('steel',[[edge(z)-.089,-.015,.042,.023,z],
+            [edge(z)-.054,-.041,.078,.024,z],[edge(z)+.013,shoe*.61,.1,.018,z]],s)
+        }
       }
       for(let j=0;j<6;j++){
-        const z=j*.071+.064, x=.409+z*.237
+        const z=j*.071+.064, x=edge(z)
         loft('steel',[[x+.098,shoe,shoe+.033,.031,z],[x+.157,shoe-.013,shoe+.001,.029,z]],s)
       }
-      tube('steel',.316,-.048,.219,.029,.144,s)
+      tube('steel',.316,-.048,.219,.029,.14,s)
+      tube('trim',.448,-.048,.219,.018,.085,s)
+      // A triangular cheek protects the main hinge from a side impact.
+      loft('armor',[[.281,-.052,.107,.023,.414],[.372,-.074,.142,.051,.469],
+        [.419,shoe*.51,.133,.046,.517],[.474,shoe*.67,.06,.023,.56]],s)
+      if(!far){
+        block('steel',.401,.051,.481,.019,.041,.121,s,.2)
+        disc('steel',.413,.073,.535,.017,.055,10,s,true)
+        disc('trim',.469,.073,.535,.011,.012,8,s,true)
+      }
       loft('steel',[[.294,-.139,.076,.062,.439],[.447,shoe*.81,.126,.037,.463],[.531,shoe,.107,.023,.476]],s)
       loft('armor',[[.313,-.102,.112,.052,.436],[.423,.035,.234,.043,.482],[.504,.128,.289,.037,.488],[.546,.144,.247,.035,.481]],s)
       loft('steel',[[.483,.166,.271,.031,.478],[.552,.194,.317,.029,.474],[.639,.129,.232,.021,.447],[.697,-.04,-.013,.006,.402]],s)
