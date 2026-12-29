@@ -54,22 +54,30 @@ export function heavyMantle(hull:T.Group,id:string,far:boolean){
   for(const side of [-1,1]){
     const {casting,ram,plate,pipe}=mill(hull,far,side)
     if(titan){
-      // Independent overhanging cheek, collar and three stacked spaced
-      // armor shingles with a protected observation recess underneath.
-      casting('steel',[-76,42,241,382,94],[-16,-193,281,388,153],[114,-298,309,405,177],[189,-253,246,418,152])
-      for(let j=0;j<3;j++){
-        const y=19+69*j,x=374-26*j,z=401+13*j
-        casting('recess',[y-8,x-155,x-10,z,117],[y+24,x-141,x-33,z,128])
-        casting('armor',[y,x-136,x,z,118],[y+26,x-175,x+8,z,143],[y+58,x-163,x-29,z,135],[y+62,x-152,x-44,z,117])
-        if(!far)for(const s of [-1,1])ram('steel',[x-18,y+31,z+s*94],[x+3,y+31,z+s*94],8,7,8)
+      // Bearing and exposed recoil compensator under a high folded mantle.
+      ram('steel',[0,126,116],[0,126,421],95,73)
+      ram('recess',[0,126,278],[0,126,329],98)
+      ram('steel',[0,126,289],[0,126,300],101)
+      ram('steel',[-134,109,303],[212,72,401],39,28)
+      ram('trim',[161,78,388],[303,64,424],20)
+      pipe([[-108,169,201],[-226,101,323],[-99,61,399],[56,84,391]],14)
+      casting('steel',[41,-88,144,377,27],[154,-138,191,368,76],[223,-152,96,339,63])
+      // Offset overlapping folds. The outer edge drops aft and narrows
+      // to a knife, leaving daylight under each shield.
+      for(let i=0;i<3;i++){
+        const x=170-i*131,y=17-i*22
+        casting('steel',[y-57,x-223,x-178,554,12],[y+89,x-171,x+38,485,51],[y+230,x-105,x+92,364,61])
+        casting('armor',[y-89,x-235,x-209,571,4],[y+58,x-183,x+34,526,31],[y+169,x-127,x+106,463,36],[y+261,x-94,x+125,372,67],[y+296,x-74,x+45,331,39])
+        if(i===1)casting('team',[y+21,x-124,x-95,552,6],[y+167,x-36,x-5,498,5],[y+260,x+18,x+49,440,5],[y+296,x+5,x+34,374,5])
+        if(!far){
+          ram('trim',[x-163,y+49,538],[x-73,y+163,491],5)
+          ram('steel',[x-74,y+164,489],[x-36,y+238,432],7)
+          for(let k=0;k<5;k++)plate('steel',[x-54+k*17,y+286,369],10,16,57).rotation.x=side*.43
+        }
       }
-      casting('armor',[177,-266,136,503,62],[212,-223,151,522,77],[248,-175,126,515,81],[276,-138,83,489,62])
-      plate('recess',[12,266,524],139,13,78)
-      if(!far)for(let j=0;j<8;j++)plate('steel',[-49+j*17,277,526],10,15,72).rotation.z=-.32
-      ram('steel',[151,8,316],[353,-37,282],31,27)
-      ram('glass',[352,-37,282],[365,-40,281],23,21)
-      ram('heat',[364,-40,281],[368,-40,281],11)
-      pipe([[-160,116,521],[-84,89,586],[43,97,579],[134,128,533]],9)
+      ram('steel',[174,138,331],[305,138,331],36)
+      ram('glass',[305,138,331],[311,138,331],28)
+      ram('heat',[311,138,331],[316,138,331],14)
     }else{
       // Exposed gearbox under three overhanging leaves stepped outwards
       // from the gun plate. The two pierced ribs follow the outer rake.
@@ -113,7 +121,7 @@ export function heavyMantle(hull:T.Group,id:string,far:boolean){
 export function heavyLegs(titan:boolean,far:boolean){
   const base=new T.Group()
   for(const side of [-1,1]){
-    const s=side, stance=titan?239:183, upper=mill(base,far,s)
+    const s=side, stance=titan?175:183, upper=mill(base,far,s)
     const limb=new T.Group()
     limb.name='limb'
     limb.position.z=s*stance*.001
@@ -122,8 +130,8 @@ export function heavyLegs(titan:boolean,far:boolean){
     base.add(limb)
     const {casting,ram,plate,pipe}=mill(limb,far,s)
     const step=s*(titan?49:16)
-    const kx=titan?137+step*.3:-173+step*.37, ky=titan?-291:-214, kz=titan?74:107
-    const ax=titan?-52+step:-493+step, ay=titan?-678:-505, az=titan?119:257
+    const kx=titan?137+step*.3:-173+step*.37, ky=titan?-291:-214, kz=titan?138:107
+    const ax=titan?-52+step:-493+step, ay=titan?-678:-505, az=titan?201:257
     const sole=ay-(titan?113:109)
     const hip:P=[0,0,0],knee:P=[kx,ky,kz],ankle:P=[ax,ay,az]
     function at(a:P,b:P,t:number,dx=0,dz=0):P{
@@ -187,7 +195,7 @@ export function heavyLegs(titan:boolean,far:boolean){
     }
     if(titan){
       // Castellated thigh, deep forward knee and segmented descending greave.
-      casting('armor',[-222,kx-25,kx+63,kz-18,76],[-142,-31,182,49,105],[-82,-84,148,29,119],[-13,-53,90,0,92])
+      casting('armor',[-222,kx-25,kx+63,kz-18,76],[-142,-31,182,85,105],[-82,-84,148,51,119],[-13,-53,90,0,92])
       casting('steel',[-169,39,121,144,13],[-62,-41,114,144,17],[-32,-29,58,112,12])
       casting('armor',[ky-103,kx+7,kx+65,kz,75],[ky-34,kx-19,kx+111,kz,108],[ky+33,kx-22,kx+123,kz,103],[ky+101,kx-27,kx+65,kz,81])
       casting('steel',[ky-77,kx+61,kx+89,kz,39],[ky-21,kx+99,kx+128,kz,56],[ky+41,kx+99,kx+128,kz,54],[ky+68,kx+79,kx+103,kz,44])
