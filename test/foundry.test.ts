@@ -193,3 +193,22 @@ test('Mantis cutter axles are transverse and the Monolith discharges above its c
     assert.ok(tip().distanceTo(start)<1e-6);
   }
 });
+
+test('Monarch and Citadel batteries traverse on independent outboard bearings',()=>{
+  for(const chassis of ['colossus','citadel']){
+    for(const far of [true,false]){
+      const u=build(chassis,designs[chassis],far);
+      const tips=()=>u.turrets.map(t=>t.muzzles[0].getWorldPosition(new T.Vector3()));
+      const before=tips();
+      const [left,right]=u.turrets;
+      assert.ok(left.yaw.position.z<-.25*u.W && right.yaw.position.z>.25*u.W);
+      assert.equal(left.yaw.position.x,right.yaw.position.x);
+      if(chassis==='citadel')assert.ok(u.turrets.slice(2).every(t=>t.yaw.position.x<0));
+      for(const turret of u.turrets)assert.equal(turret.yaw.parent,u.body);
+      left.yaw.rotation.y=.53;
+      const after=tips();
+      assert.ok(after[0].distanceTo(before[0])>.1);
+      for(let i=1;i<after.length;i++)assert.ok(after[i].distanceTo(before[i])<1e-6);
+    }
+  }
+});
