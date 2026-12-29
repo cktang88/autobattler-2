@@ -494,6 +494,10 @@ export class FieldView3D implements BattleView {
   private readonly horizon = new Horizon();
   private readonly overheadClouds: THREE.Object3D[] = [];
   private stage: Stage;
+  private mapFill = .52;
+  private readonly coolBack = new THREE.Color('#accde5');
+  private readonly warmBack = new THREE.Color('#ffdfae');
+  private readonly backDir = new THREE.Vector3();
   private sun: THREE.DirectionalLight;
   private post: Post;
   /** dark contact edge around unit silhouettes (post pass fed by a unit coverage mask) */
@@ -617,6 +621,7 @@ export class FieldView3D implements BattleView {
     const [sx, sy, sz] = this.map.baked?.sun.at ?? DEFAULT_SUN.at;
     this.stage = setupStage(this.renderer, this.scene, { battle: true, fog: true, shadowRes: 2048, sun: [-ss * sx, sy, ss * sz] });
     this.sun = this.stage.sun;
+    this.backDir.copy(this.stage.back.position).normalize();
     this.outline.sun = this.sun;
     // one shadow map, fitted every frame to the ground in view (shadow3d.ts); the light itself stays put in the world
     this.sunShadow = new SunShadow(this.sun, [-ss * sx, sy, ss * sz], [FIELD_W / 2, 0, FIELD_H / 2]);
@@ -720,6 +725,7 @@ export class FieldView3D implements BattleView {
       this.sun.intensity=4.85;
       this.scene.environmentIntensity=.46;
     }
+    this.mapFill = this.scene.environmentIntensity;
     if (this.scene.fog) (this.scene.fog as THREE.Fog).color.copy(haze);
     const wind = { bastion: [.78, .21], plains: [-.45, .25], basin: [.95, -.3], steppe: [-1.1, -.18] }[map.id];
     this.fx.setWind(wind[0],wind[1]);
@@ -857,10 +863,13 @@ export class FieldView3D implements BattleView {
     const t = this.toVisual(c.cx, c.cy); // symmetric: visual centre -> world centre
     // Only the opt-in director may look above the horizon. Deployment
     // and manual zoom keep a valid ground ray at every screen corner.
-    const e = this.tiltOn ? lerp(pitchAt(k / c.minK, !!this.battle),.035,this.lowTake) : Math.PI / 2 - 1e-3;
     const height = this.tiltOn ? this.lensHeight : 0;
     const s = this.viewerSide === 1 ? -1 : 1;
     const D = this.cssH / (2 * k * Math.tan((FOV * Math.PI) / 360));
+    // Look slightly up at the bearing from below it. On portrait screens
+    // the lens backs out considerably, so cap the drop above the ground.
+    const lowPitch = -Math.min(.028, .44 * height / D);
+    const e = this.tiltOn ? lerp(pitchAt(k / c.minK, !!this.battle),lowPitch,this.lowTake) : Math.PI / 2 - 1e-3;
     this.camera.aspect = this.cssW / Math.max(1, this.cssH);
     this.camera.near = Math.max(0.5, D * 0.05);
     this.camera.far = D * 4 + 300;
@@ -868,7 +877,8 @@ export class FieldView3D implements BattleView {
     // which the side-1 flip turns into s * that in the world
     const sy = Math.sin(c.yaw), cy = Math.cos(c.yaw);
     this.camera.position.set(t.x - s * sy * D * Math.cos(e), height + D * Math.sin(e), t.y + s * cy * D * Math.cos(e));
-    this.camera.up.set(s * sy, 0, -s * cy);
+    // Keep the horizon upright as the director crosses zero pitch.
+    this.camera.up.set(s * sy * Math.sin(e), Math.cos(e), -s * cy * Math.sin(e));
     this.camera.lookAt(t.x, height, t.y);
     this.camera.updateProjectionMatrix();
     this.camera.updateMatrixWorld();
@@ -943,7 +953,16 @@ export class FieldView3D implements BattleView {
       const close = this.battle && this.tiltOn ? clamp((k / c.minK - 2) / 6, 0, 1) : 0;
       fog.near = D * lerp(.86, 1, close);
       fog.far = lerp(D * 2.86, D + 36 + D * .36, close);
-      this.horizon.update(this.camera, fog, close);
+      // Reuse the existing kicker for the second break in the cloud bank.
+      // Keep the ordinary tactical camera and map lighting at full fill.
+      const low = this.tiltOn && this.battle ? this.lowTake : 0;
+      this.scene.environmentIntensity = this.mapFill * (1 - .35 * low);
+      this.stage.hemi.intensity = .30 - .16 * low;
+      const back = this.stage.back;
+      back.color.lerpColors(this.coolBack, this.warmBack, low);
+      back.intensity = .92 + .88 * low;
+      this.horizon.update(this.camera, fog, close, low);
+      back.position.lerpVectors(this.backDir, this.horizon.breakLight, low);
       for (const card of this.overheadClouds) card.visible = !this.horizon.mesh.visible;
     }
     const hw = this.cssW / (2 * k), hh = this.cssH / (2 * k * this.ayNow);

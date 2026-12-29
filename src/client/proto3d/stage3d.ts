@@ -22,6 +22,7 @@ export function createRenderer(canvas: HTMLCanvasElement): THREE.WebGLRenderer {
 export interface Stage {
   sun: THREE.DirectionalLight;
   hemi: THREE.HemisphereLight;
+  back: THREE.DirectionalLight;
   /** re-centre the sun shadow frustum on a world area (keeps texel density high) */
   fitShadow(cx: number, cz: number, radius: number): void;
 }
@@ -118,7 +119,7 @@ export function setupStage(renderer: THREE.WebGLRenderer, scene: THREE.Scene, o:
     sun.target.updateMatrixWorld();
   };
   fitShadow(-3, 0, 46);
-  return { sun, hemi, fitShadow };
+  return { sun, hemi, back, fitShadow };
 }
 
 export interface Post {

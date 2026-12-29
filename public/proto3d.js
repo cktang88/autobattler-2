@@ -77964,7 +77964,7 @@ function setupStage(renderer2, scene2, o = {}) {
     sun.target.updateMatrixWorld();
   };
   fitShadow(-3, 0, 46);
-  return { sun, hemi, fitShadow };
+  return { sun, hemi, back, fitShadow };
 }
 function fitLens(bloom) {
   bloom.materialHighPassFilter.fragmentShader = /* glsl */
