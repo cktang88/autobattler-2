@@ -62,11 +62,10 @@ export function mill(target:T.Group,far:boolean,side:number){
 }
 
 export function heavyMantle(hull:T.Group,id:string,far:boolean){
-  if(id!=='warlord'&&id!=='titan')return
-  const titan=id==='titan'
+  if(id!=='titan')return
   for(const side of [-1,1]){
     const {casting,ram,plate,pipe}=mill(hull,far,side)
-    if(titan){
+    {
       // The three wing leaves index onto a common torsion tube.
       // Raised yokes stop the ridge short of the forward ranging head.
       ram('steel',[-268,251,267],[211,307,299],29,21)
@@ -159,90 +158,26 @@ export function heavyMantle(hull:T.Group,id:string,far:boolean){
       ram('steel',[174,138,331],[305,138,331],36)
       ram('glass',[305,138,331],[311,138,331],28)
       ram('heat',[311,138,331],[316,138,331],14)
-    }else{
-      // Exposed gearbox under three overhanging leaves stepped outwards
-      // from the gun plate. The two pierced ribs follow the outer rake.
-      ram('steel',[0,144,97],[0,144,313],62)
-      ram('recess',[0,144,119],[0,144,169],78)
-      ram('trim',[0,144,144],[0,144,153],80)
-      ram('steel',[26,146,253],[76,113,378],76,51)
-      ram('recess',[26,148,266],[32,143,282],77)
-      casting('steel',[59,-88,117,337,32],[104,-119,175,314,88],[186,-138,135,306,78],[219,-118,83,295,51])
-      casting('armor',[146,83,215,218,31],[171,41,237,226,56],[236,22,146,254,54],[266,-34,81,251,44])
-      casting('steel',[11,34,169,444,36],[72,-75,177,404,63],[109,-118,146,383,62])
-      casting('armor',[-16,88,184,488,11],[26,15,196,467,24],[72,-94,214,431,34],[108,-121,166,406,36],[126,-114,111,393,28])
-      // Each upper strip bends over its own crest with a short return lip.
-      for(let i=0;i<3;i++){
-        const x=158-i*98,y=7-i*6,z=3-i*7
-        casting('steel',[58+y,x-51,x+63,446+z,12],[123+y,x-65,x+51,406+z,32],[181+y,x-72,x+43,364+z,43],[197+y,x-67,x+19,342+z,44])
-        casting('armor',[69+y,x-49,x+62,455+z,9],[123+y,x-59,x+47,427+z,18],[171+y,x-63,x+44,391+z,22],[221+y,x-75,x+33,321+z,43],[236+y,x-61,x+17,305+z,33])
-        if(i===1)casting('team',[104+y,x-16,x+9,451+z,6],[129+y,x-17,x+8,444+z,5],[176+y,x-19,x+6,406+z,5],[225+y,x-26,x-1,353+z,7],[235+y,x-26,x-1,336+z,6])
-        if(!far)for(const dx of [-32,27]){
-          ram('steel',[x+dx,113+y,424+z],[x+dx,125+y,448+z],6,5,6)
-          ram('steel',[x+dx-16,187+y,359+z],[x+dx-16,198+y,381+z],5,5,6)
-        }
-      }
-      // Paired flywheel packs bridge the counterweight and the outer
-      // bearing. A removable fairing leaves the axle caps in the clear.
-      casting('steel',[105,-349,-105,333,36],[194,-305,-79,304,69],[247,-277,-147,281,55])
-      casting('armor',[175,-372,-196,317,23],[232,-321,-141,299,61],[273,-266,-169,266,58],[296,-233,-181,248,36])
-      ram('steel',[-207,239,266],[-207,296,266],52,48,far?10:24)
-      ram('recess',[-207,296,266],[-207,303,266],41)
-      ram('armor',[-207,303,266],[-207,309,266],28,25)
-      ram('steel',[-213,209,268],[-69,218,264],28,17)
-      if(!far){
-        ram('trim',[-207,309,266],[-207,314,266],11,10,8)
-        for(let j=0;j<6;j++){
-          const a=j*Math.PI/3,x=-207+35*Math.sin(a),z=266+35*Math.cos(a)
-          ram('steel',[x,301,z],[x,308,z],5,5,6)
-        }
-        for(const z of [217,238]){
-          ram('steel',[-202,236,z],[-111,259,z],12,12)
-          ram('trim',[-113,258,z],[-23,240,z],7)
-          ram('steel',[-32,244,z],[-3,228,z],12)
-        }
-      }
-      // Counterbalance pack, with its rails staggered behind the
-      // weapon bearing. Cover the feed elbow, not the barrel path.
-      casting('steel',[87,-264,-59,305,54],[172,-279,-83,324,44],[213,-218,-107,318,32])
-      casting('armor',[125,-331,-157,351,16],[183,-285,-102,361,41],[236,-224,-88,341,43],[242,-198,-117,334,32])
-      ram('steel',[-279,143,322],[-236,143,322],36,37)
-      ram('recess',[-286,143,322],[-277,143,322],29)
-      if(!far){
-        ram('steel',[-218,212,314],[-158,214,314],23)
-        for(let j=0;j<4;j++)plate('steel',[-196+j*18,244,337],10,8,51).rotation.z=-.21
-        pipe([[-181,165,358],[-169,127,408],[-74,116,397],[-52,139,355]],9)
-        ram('steel',[-239,167,107],[-239,167,191],23)
-        ram('steel',[-242,149,83],[-242,258,83],18)
-        for(const x of [-101,-44]){
-          ram('steel',[x,139,22],[x,167,175],21)
-          ram('trim',[x,149,77],[x,153,96],23,23,10)
-        }
-        pipe([[-374,228,147],[-357,234,94],[-259,246,61],[-168,223,91],[-64,176,133]],12)
-        pipe([[-148,147,251],[-188,76,257],[-69,62,294],[-26,91,288]],11)
-        pipe([[-169,126,195],[-196,51,181],[14,61,219],[52,74,232]],8)
-      }
     }
   }
 }
 
 // Four-bar legs hang from transverse final drives. Keep rigid parts local
 // to the animated hip so the return hose and piston stay registered in gait.
-export function heavyLegs(titan:boolean,far:boolean){
+export function heavyLegs(far:boolean){
   const base=new T.Group()
   for(const side of [-1,1]){
-    const s=side, stance=titan?175:183, upper=mill(base,far,s)
+    const s=side, stance=175, upper=mill(base,far,s)
     const limb=new T.Group()
     limb.name='limb'
     limb.position.z=s*stance*.001
-    if(!titan)limb.position.y=-.133
-    limb.rotation.y=-s*(titan?.052:.009)
+    limb.rotation.y=-s*.052
     base.add(limb)
     const {casting,ram,plate,pipe}=mill(limb,far,s)
-    const step=s*(titan?94:73)
-    const kx=titan?137+step*.3:-298+step*.37, ky=titan?-291:-214, kz=titan?138:242
-    const ax=titan?-52+step:-58+step, ay=titan?-678:-542, az=titan?201:273
-    const sole=ay-(titan?113:109)
+    const step=s*94
+    const kx=137+step*.3, ky=-291, kz=138
+    const ax=-52+step, ay=-678, az=201
+    const sole=ay-113
     const hip:P=[0,0,0],knee:P=[kx,ky,kz],ankle:P=[ax,ay,az]
     function at(a:P,b:P,t:number,dx=0,dz=0):P{
       return [a[0]+(b[0]-a[0])*t+dx,a[1]+(b[1]-a[1])*t,a[2]+(b[2]-a[2])*t+dz]
@@ -273,37 +208,24 @@ export function heavyLegs(titan:boolean,far:boolean){
         ram('trim',[u,v,z+w*1.145],[u,v,z+w*1.199],r*.068,r*.068,6)
       }
     }
-    if(titan){
+    {
       upper.ram('steel',[0,0,0],[0,0,stance],68)
       upper.ram('recess',[0,0,86],[0,0,stance-84],91)
       upper.casting('steel',[-91,-82,59,66,66],[-42,-168,127,83,85],[43,-178,169,79,78],[82,-118,97,58,58])
       upper.casting('armor',[-31,-102,106,57,52],[21,-176,172,88,84],[51,-128,185,97,61])
       upper.pipe([[-87,44,10],[-171,2,91],[-134,-25,151],[-15,2,183]],13)
-    }else{
-      // The drop box carries the hip spindles below the armoured keel.
-      upper.casting('steel',[-225,-27,39,18,18],[-155,-69,85,33,33],[-87,-103,73,52,52],[-21,-78,52,51,51])
-      upper.casting('armor',[-214,24,62,16,16],[-132,46,101,27,27],[-93,49,89,31,31])
-      upper.ram('recess',[0,-91,0],[0,61,0],76)
-      upper.ram('steel',[0,-77,0],[0,-51,0],87)
-      upper.ram('trim',[0,-42,0],[0,-33,0],77)
-      upper.ram('steel',[0,-133,24],[0,-133,181],42)
-      upper.ram('trim',[0,-133,66],[0,-133,124],36)
-      upper.ram('steel',[0,-133,59],[0,-133,79],49)
-      upper.ram('trim',[54,-151,43],[86,-176,199],11)
-      upper.ram('steel',[65,-160,102],[86,-176,199],18)
-      upper.pipe([[-72,-61,21],[-109,-97,59],[-84,-161,127],[-6,-164,166]],8)
     }
-    axle(hip,titan?103:79,titan?104:73)
-    axle(knee,titan?89:72,titan?104:78)
-    axle(ankle,titan?69:61,titan?95:83)
-    ram('steel',hip,knee,titan?73:51)
-    ram('recess',knee,ankle,titan?55:33)
+    axle(hip,103,104)
+    axle(knee,89,104)
+    axle(ankle,69,95)
+    ram('steel',hip,knee,73)
+    ram('recess',knee,ankle,55)
     for(const dir of [-1,1]){
-      actuator(at(hip,knee,.03,titan?-58:74,dir*65),at(hip,knee,.98,titan?-65:63,dir*58),23)
-      actuator(at(knee,ankle,.023,titan?-81:-53,dir*57),at(knee,ankle,.982,titan?-42:-43,dir*51),titan?24:18)
-      ram('steel',at(knee,ankle,.134,19,dir*52),at(knee,ankle,.945,10,dir*43),titan?28:17)
+      actuator(at(hip,knee,.03,-58,dir*65),at(hip,knee,.98,-65,dir*58),23)
+      actuator(at(knee,ankle,.023,-81,dir*57),at(knee,ankle,.982,-42,dir*51),24)
+      ram('steel',at(knee,ankle,.134,19,dir*52),at(knee,ankle,.945,10,dir*43),28)
     }
-    if(titan){
+    {
       // Castellated thigh, deep forward knee and segmented descending greave.
       casting('steel',[-229,kx-24,kx+58,kz-18,70],[-144,-29,174,85,98],[-81,-79,145,51,114],[-13,-49,87,0,87])
       casting('armor',[-218,kx-25,kx+63,kz-18,76],[-155,-27,179,86,105],[-129,-31,177,81,104])
@@ -333,35 +255,8 @@ export function heavyLegs(titan:boolean,far:boolean){
         if(!far)for(const d of [-1,1])ram('trim',[x+99,y-21,z+d*(r-27)],[x+126,y-21,z+d*(r-27)],6,6,6)
       }
       pipe([[-62,28,42],[-164,-54,72],[kx-161,ky+61,kz+92],[kx-46,ky,kz+78]],11)
-    }else{
-      // Armoured upper thigh slopes aft. Two links leave a through-slot
-      // for the shin jack and a clear gap between the heel and the hock.
-      casting('steel',[ky-29,kx-16,kx+67,kz,52],[ky+41,kx-42,kx+155,kz-48,66],[-28,-238,64,44,83],[44,-167,82,17,69])
-      casting('armor',[ky+28,kx-11,kx+114,kz-25,57],[-83,-241,-27,109,76],[13,-155,87,38,85],[64,-106,86,14,72],[77,-71,41,11,46])
-      casting('armor',[-159,-239,-134,209,49],[-74,-221,22,126,46],[7,-182,83,103,42],[46,-139,51,84,29])
-      casting('armor',[-165,-46,44,112,24],[-112,-71,97,104,51],[-46,-105,131,85,62],[23,-86,109,62,46],[49,-63,81,49,38])
-      casting('steel',[-118,61,77,86,35],[-46,103,144,65,53],[8,86,133,61,48])
-      casting('armor',[-42,-158,89,48,74],[39,-103,74,35,72],[67,-64,35,31,51])
-      if(!far){
-        for(let i=0;i<4;i++)plate('steel',[-51+i*16,64,74],8,9,43).rotation.z=-.23
-        for(const x of [-63,18])ram('trim',[x,-57,128],[x,-57,151],6,6,6)
-      }
-      actuator([kx+71,ky+51,kz],[ax+72,ay+25,az],24)
-      for(const dir of [-1,1]){
-        const z=dir*64
-        actuator(at(knee,ankle,.085,15,z),at(knee,ankle,.921,31,z),20)
-        ram('steel',at(knee,ankle,.067,-27,z),at(knee,ankle,.86,-35,z),15)
-      }
-      // A dogleg returns the ankle under the turret bearing. Build the
-      // greave on the link itself so each offset foot keeps its own rake.
-      const [mx,my,mz]=at(ankle,knee,.36)
-      casting('steel',[ay+22,ax-57,ax+65,az,62],[my,mx-48,mx+72,mz,73],[my+64,mx-73,mx+24,mz-21,49])
-      casting('armor',[ay+29,ax-35,ax+56,az,51],[my,mx-16,mx+99,mz,72],[my+43,mx-38,mx+64,mz-16,61],[my+92,mx-85,mx-4,mz-33,35])
-      casting('armor',[ky-79,kx-36,kx+89,kz+34,55],[ky-21,kx-99,kx+37,kz,81],[ky+47,kx-81,kx+34,kz-11,76],[ky+96,kx-36,kx+75,kz-28,47])
-      casting('team',[my-6,mx+95,mx+102,mz,38],[my+9,mx+87,mx+96,mz-3,43])
-      pipe([[-81,-7,61],[-134,-112,183],[kx+67,ky-3,kz+98],[mx+27,my,mz+79],[ax+47,ay+31,az+72]],9)
     }
-    rockerFoot(limb,s,far,titan?'titan':'warlord',[ax*.001,ay*.001,s*az*.001],(ay-sole)*.001/.59)
+    rockerFoot(limb,s,far,'titan',[ax*.001,ay*.001,s*az*.001],(ay-sole)*.001/.59)
   }
   return base
 }

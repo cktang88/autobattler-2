@@ -1,3 +1,4 @@
+import { warlordCell } from './warlord.ts'
 import { breacher } from './breacher.ts'
 import { lightChest, lightWalker } from './lightWalker.ts'
 import { strikerHull } from './striker.ts'
@@ -12,7 +13,8 @@ export function mech(h:Shop,id:string,far:boolean,{offsetBreacher=false,weapons,
   if(id==='crab'){breacher(h,far,offsetBreacher);return true}
   if(lightWalker(id)){lightChest(h,id,far,weapons,system);return true}
   if(id==='striker'){strikerHull(h,far);return true}
-  if (!['warlord','arachnid','titan','arachne'].includes(id)) return false
+  if(id==='warlord'){warlordCell(h,far);return true}
+  if (!['arachnid','titan','arachne'].includes(id)) return false
   function plate(tag:Surface,s:number,...sections:Frame[]){
     h.loft(tag,sections.map(([x,b,t,r,c=0])=>[x/1000,b/1000,t/1000,r/1000,c/1000]),s,.29)
   }
@@ -35,70 +37,10 @@ export function mech(h:Shop,id:string,far:boolean,{offsetBreacher=false,weapons,
   }
   // Central traverse seat, deeper than the deck to expose its lower rim
   // through the slots between the fairings.
-  if(id!=='warlord'){
-    h.disc('recess',0,.087,0,.143,.16,far?12:32)
-    h.disc('steel',0,.225,0,.152,.03,far?12:32)
-    h.disc('trim',0,.249,0,.147,.01,far?12:32)
-  }
-  switch(id){
-    case 'warlord': {
-      // The neck shrinks behind the beak, leaving a narrow view of the
-      // bearing and hydraulic feeders between the two weapon beds.
-      for(const [y,r,t,tag] of [
-        [37,99,24,'recess'],[61,115,17,'steel'],[78,106,9,'trim'],[87,117,25,'steel'],
-      ] as const)h.disc(tag,0,y*.001,0,r*.001,t*.001,far?14:36)
-      plate('steel',1,[-365,142,181,41],[-178,84,211,98],[111,92,227,112],[267,96,199,78],[376,108,142,29])
-      // Lower mandible and recessed range finder.
-      plate('armor',1,[36,78,126,58],[154,58,117,74],[286,26,95,55],[397,14,82,14])
-      plate('recess',1,[254,73,187,69],[329,49,159,51],[409,61,133,13])
-      plate('steel',1,[316,47,87,46],[398,26,62,19],[412,42,58,11])
-      lens(413,101,0,9,1)
-      plate('armor',1,[86,185,231,67],[158,168,254,83],[238,152,238,76],[323,139,197,51],[422,118,152,14])
-      plate('steel',1,[101,226,256,58],[145,247,264,63],[239,224,242,49])
-      h.block('recess',.183,.224,0,.025,.026,.089,1,.21)
-      h.block('glass',.194,.235,0,.008,.009,.066,1,.17)
-      for(const s of [-1,1]){
-        plate('steel',s,[-213,126,194,41,117],[-38,96,221,54,122],[129,91,212,53,111],[266,86,176,24,86])
-        plate('armor',s,[-76,143,231,34,109],[63,102,231,49,105],[171,112,221,31,101],[226,139,203,24,88])
-        plate('armor',s,[167,78,152,38,89],[221,85,169,32,92],[309,73,156,23,64],[382,69,124,11,32])
-        plate('armor',s,[86,171,223,28,93],[157,166,251,22,91],[254,149,226,21,75],[301,138,188,12,63])
-        plate('steel',s,[144,71,98,21,91],[254,41,109,14,77],[372,33,89,9,41])
-        // Outboard gun pedestals straddle the turntable.
-        plate('steel',s,[-221,148,211,41,214],[-144,94,235,86,201],[74,105,227,81,214],[173,118,195,42,199])
-        h.disc('recess',0,.218,.212,.084,.017,far?12:24,s)
-        h.disc('steel',0,.235,.212,.076,.009,far?12:24,s)
-        if(!far){
-          for(const x of [.28,.337,.385]){
-            const z=.138-.302*x,y=.336-.447*x
-            h.disc('steel',x,y-.008,z,.008,.012,8,s)
-            h.disc('trim',x,y+.004,z,.004,.003,6,s)
-          }
-          h.grille(-.136,.211,.038,.079,.046,s)
-          h.block('steel',.115,.235,.064,.041,.022,.021,s,.2)
-          lens(139,244,65,8,s)
-          for(const x of [.135,.206,.24])h.disc('steel',x,.124,.171-.265*x,.008,.006,6,s,true)
-        }
-        // Tapered heat cores converge beside the spine. Keep the back
-        // corners clear so the knee guards show outside the coolers.
-        plate('steel',s,[-389,159,233,29,112],[-321,129,265,53,143],[-213,101,248,81,201],[-161,116,181,61,208])
-        plate('recess',s,[-378,208,287,28,119],[-313,202,332,48,148],[-213,189,369,59,201],[-191,208,326,41,209])
-        for(const d of [-1,1]){
-          plate('armor',s,[-391,221,288,6,111+32*d],[-318,181,348,9,146+52*d],[-213,173,389,11,201+64*d],[-184,211,334,6,209+48*d])
-          plate('steel',s,[-381,271,292,7,119+26*d],[-316,327,348,8,148+46*d],[-211,369,389,8,201+58*d])
-        }
-        const count=far?6:13
-        for(let i=0;i<count;i++){
-          const t=i/(count-1),x=-369+154*t,y=301+78*t,z=122+78*t,r=29+28*t
-          plate('steel',s,[x-5,y-31,y-7,r,z],[x+1,y-24,y,r+2,z],[x+4,y-23,y-3,r,z])
-        }
-        h.block('steel',-.202,.245,.205,.021,.108,.109,s,.19)
-        if(!far)for(let i=-3;i<=3;i++)h.block('trim',-.191,.257,.205+i*.014,.005,.083,.004,s)
-      }
-      break
-    }
-    default:return crawler(h,id,far,plate,visor,lens,stack)
-  }
-  return true
+  h.disc('recess',0,.087,0,.143,.16,far?12:32)
+  h.disc('steel',0,.225,0,.152,.03,far?12:32)
+  h.disc('trim',0,.249,0,.147,.01,far?12:32)
+  return crawler(h,id,far,plate,visor,lens,stack)
 }
 
 function crawler(h:Shop,id:string,far:boolean,plate:(tag:Surface,s:number,...sections:Frame[])=>void,

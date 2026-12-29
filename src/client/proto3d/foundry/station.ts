@@ -111,7 +111,7 @@ export function station(system:string, width:number, paired:boolean, far:boolean
     }
     return g;
   }
-  const direct=chassis==='strider'||(chassis==='warlord'&&paired&&kind==='cannon');
+  const direct=chassis==='strider';
   const base=direct?.072:chassis==='hunter'?.113:giant?.322:remote?.161:torso?.248:paired?.274:.237;
   ring(.013,base*1.135,.081,'steel');
   ring(.034,base*1.053,.059,'recess');
@@ -666,38 +666,7 @@ export function station(system:string, width:number, paired:boolean, far:boolean
     optic(.052,.485,-.046,.037);optic(.052,.485,.046,.037);
     return g;
   }
-  if(chassis==='warlord' && paired && kind==='cannon'){
-    // The two guns share waist traverse. Each saddle bolts directly into
-    // its own shoulder, leaving the triangular armored snout unobstructed.
-    for(const s of sides){
-      skin([[-.301,.069,.153,0,.041],[-.137,.053,.209,0,.113],[.119,.037,.213,0,.131],
-        [.343,.008,.161,0,.089],[.493,-.051,.067,0,.024]],s,'armor');
-      skin([[-.099,.183,.228,0,.067],[.089,.181,.244,0,.083],[.294,.131,.188,0,.047],
-        [.417,.058,.11,0,.011]],s,'steel');
-      if(!far)for(let i=0;i<7;i++)box('steel',-.249+i*.021,.177+i*.005,s*.046,.012,.021,.076);
-    }
-    optic(.346,.076,0,.029);
-    for(const s of sides){
-      const z=s*armSpan;
-      shaft('steel',0,.108,z,.115,.042,'y');
-      shaft('recess',0,.134,z,.108,.022,'y');
-      shaft('steel',.082,axis,z,.048,.192);
-      for(const d of [-1,1]){
-        const c=armSpan+d*.084;
-        skin([[-.144,.117,.192,c-.026,c+.023],[-.077,.103,.251,c-.027,c+.026],
-          [.102,.127,.285,c-.024,c+.029],[.166,.177,.236,c-.019,c+.018]],s,'armor');
-        if(!far){
-          shaft('steel',.082,axis,s*(c+.028*d),.049,.019);
-          shaft('trim',.082,axis,s*(c+.039*d),.021,.009,'z',8);
-          strut('steel',[-.154,.136,s*c],[-.056,.186,s*c],.019);
-          strut('trim',[-.066,.181,s*c],[.061,.22,s*c],.011);
-        }
-      }
-      hose([[-.239,.165,z],[-.185,.226,z*.88],[-.169,.155,z*.67],[-.036,.13,z*.62]],.014);
-    }
-    return g;
-  }
-  if(torso&&['hunter','raider','strider','warlord','titan','mantis'].includes(chassis)){
+  if(torso&&['hunter','raider','strider','titan','mantis'].includes(chassis)){
     // The cockpit and radiator banks stay with the redesigned body. Only
     // the crosshead, feed hoses and trunnions ride the slew ring.
     const light=chassis==='hunter'||chassis==='raider'

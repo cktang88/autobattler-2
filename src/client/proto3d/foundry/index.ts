@@ -1,3 +1,5 @@
+import { walkingPress } from './walkingPress.ts'
+import { warlordYoke, warlordPin } from './warlord.ts'
 import { outboardStations } from '../../../shared/outriggers.ts';
 import { support, raisedRace } from './sponsons.ts';
 import { warhulkArm } from './warhulkArm.ts';
@@ -37,6 +39,7 @@ import { cast } from './metal.ts';
 // Paint pairs for the near model. Tactical casts retain the high-contrast
 // fleet colours so light and heavy formations read at the same distance.
 const enamel:Record<string,readonly [number,number]>={
+  warlord:[0x5b6b78,0x72695c],
   broodmother:[0x627381,0x76716a],
   scout:[0x5b6b72,0x746957], carriage:[0x68757b,0x847668],
   interceptor:[0x637583,0x787366], strikejet:[0x606f70,0x72695b],
@@ -148,11 +151,17 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
   }
   if(matriarch)base.scale.setScalar(1)
   const walk=matriarch && mountMatriarchLegs(base,far,k,castMetric)
+  const presses:ReturnType<typeof walkingPress>[]=[]
   const moving:T.Group[]=[];
   const strides:ReturnType<typeof spiderStride>[]=[]
   for(const obj of [...gear.children]){
     if(!(obj instanceof T.Group)||!['limb','rotor'].includes(obj.name))continue;
     gear.remove(obj);
+    if(obj.userData.press){
+      base.scale.setScalar(suspension)
+      presses.push(walkingPress(obj,base,bake))
+      continue
+    }
     const pivot=new T.Group();
     pivot.position.copy(obj.position);pivot.rotation.copy(obj.rotation);pivot.name=obj.name;
     obj.position.setScalar(0);obj.rotation.set(0,0,0);
@@ -194,7 +203,6 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
     // overlaps the shoulder bearing even on the narrow waist variant.
     const mantle=new T.Group()
     if(!workshop)heavyMantle(mantle,ch.id,far)
-    if(ch.id==='warlord')mantle.scale.z=.716
     hull.add(mantle)
     const hullWidth=ch.id==='titan'?W*.86:W
     for(const pt of outriggers)if(pt&&!workshop){
@@ -241,7 +249,7 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
     const scale=outrigger?outrigger.scale*W:rotaryKeep && main ? W*trackedBeds.goliath.rotary : ch.id==='titan'&&!main?W*.164:corner?W*battery:train?W*.59:Math.min(L*.84,W*beam)*rackScale*(store?store.scale:main?(frame==='scout'?.86:1):paired?.61:auxiliary===1?.63:.53);
     const tool=main&&profile==='manipulator';
     const siegePair=ch.id==='bastion'&&paired&&main&&mod.id==='railgun';
-    const shoulderCannon=shoulders&&ch.id==='warlord'&&mod.id==='cannon';
+    const warlord=ch.id==='warlord' && main;
     // The optical head occupies the centerline. A single Strider gun
     // uses the port pin of the same shoulder system as a pair.
     const strider=ch.id==='strider'&&main;
@@ -250,13 +258,13 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
     // Wing seats already reserve space on both sides of the fuselage.
     // Applying the twin-turret reduction again made the tubes too thin.
     const aircraftPod=store&&type==='rocket'
-    const breadth=scale*(aircraftPod?(mod.id==='aamissile'?1.09:.867):wingPod?.756:lowScope?.645:siegePair?.42:shoulderCannon?.396:tool?.68:shoulders&&ch.id==='warlord'?.56:shoulders?.69:paired?.551:rack?.824:giant?.831:.725);
+    const breadth=scale*(aircraftPod?(mod.id==='aamissile'?1.09:.867):wingPod?.756:lowScope?.645:siegePair?.42:warlord?(mod.id==='cannon'?.433:.496):tool?.68:shoulders?.69:paired?.551:rack?.824:giant?.831:.725);
     const splitBattery=!main&&paired&&ch.id==='citadel';
-    const spacing=sharedBattery&&main?W*.137:strider?W*.352:siegePair?W*.151:shoulderCannon?W*.212:shoulders?scale*(ch.id==='warlord'?.41:.408):splitBattery?scale*.448:breadth*(rack?.292:.267);
-    const axis=shoulderCannon?.221:ch.id==='carriage'?.298:ch.id==='centipede'&&mod.id==='mortar'?.401:profile==='torso'?.259:profile==='recon'?.254:rack?.314:artillery?.335:giant?.312:.276;
+    const spacing=sharedBattery&&main?W*.137:strider?W*.352:siegePair?W*.151:shoulders?scale*.408:splitBattery?scale*.448:breadth*(rack?.292:.267);
+    const axis=ch.id==='carriage'?.298:ch.id==='centipede'&&mod.id==='mortar'?.401:profile==='torso'?.259:profile==='recon'?.254:rack?.314:artillery?.335:giant?.312:.276;
     const mouth=paired||strider?spacing/scale:0;
     const gap=mouth+(breadth/scale)*(rack?.249:.201);
-    const primaryLength=wingPod?.19:lowScope?.708:ch.id==='warden'&&mod.id==='twin120'?.693:ch.id==='goliath'&&mod.id==='avenger'?.769:siegePair?.664:shoulderCannon?.603:ch.id==='titan'&&mod.id==='massdriver'?.609:ch.id==='titan'&&mod.id==='annihilator'?.589:ch.id==='crab'?(rack?.386:.474):ch.id==='strider'&&rack?.327:ch.id==='siegeplat'&&long?.51:
+    const primaryLength=wingPod?.19:lowScope?.708:ch.id==='warden'&&mod.id==='twin120'?.693:ch.id==='goliath'&&mod.id==='avenger'?.769:siegePair?.664:warlord?(mod.id==='cannon'?.658:mod.id==='twin30'?.557:.613):ch.id==='titan'&&mod.id==='massdriver'?.609:ch.id==='titan'&&mod.id==='annihilator'?.589:ch.id==='crab'?(rack?.386:.474):ch.id==='strider'&&rack?.327:ch.id==='siegeplat'&&long?.51:
       ch.id==='lance'&&drive!=='legs'&&mod.id==='massdriver'?.464:(gunLengths[ch.id]??1)*(rack?.477*rackScale:long?.968:compact?.528:shoulders?.661:type==='tracer'?.643:.761);
     const chinLength=ch.id==='titan'&&drive==='megatracks'?(mod.projectile==='melee'?.876:mod.id==='cannon'?.914:.693):long?1.61:rack?.93:compact?.87:1.22;
     const length=outrigger?scale*chinLength:corner?scale*(rack?.87:long?1.72:ch.id==='colossus'?1.64:1.33):train?W*(mod.id==='mortar'?.74:rack?.53:.69):tool?breadth:store?L*store.length:main?L*primaryLength:scale*(rack?.822:long?1.31:1.111);
@@ -353,6 +361,19 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
         bake('bearing'+index,mount,yaw,scale,scale,scale);
         pitch.position.set((ch.id==='citadel'?.177:.082)*scale,(outrigger.down?-offset:offset)*scale,0);
       }
+    }else if(warlord){
+      // Train the entire torso. The second weapon slews on the opposite
+      // pin, leaving its own pitch and recoil free to follow a new target.
+      if(sister){
+        t.host=leader;
+        t.roofRing=true;
+        turrets[leader].yaw.add(yaw);
+        yaw.position.set(W*warlordPin.lead,W*warlordPin.height,W*warlordPin.span);
+      }else{
+        yaw.add(body.getObjectByName('hull')!);
+        pitch.position.set(W*warlordPin.lead,W*warlordPin.height,-W*warlordPin.span);
+        bake('bearing'+index,warlordYoke(far,mod.id,paired),yaw,W,W,W);
+      }
     }else if(light && ch.id==='raider'){
       if(sister){
         // Distinct traverse on the second clevis, relative to the waist.
@@ -401,7 +422,7 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
         if(main){
           const bed=ship?bowRing:ch.id==='colossus'?monarchRing:ch.id==='titan'?(drive==='megatracks'?[.202,.335]:[.221,.308]):ch.id==='arachne'?arachneRing:ch.id==='monolith'?monolithRing:ch.id==='lance'?lanceRing:strider?[-.057,.264]:lowScope?[0,.213]:light&&tool?[0,.126]:ch.id==='carriage'?[gunDeck.x,gunDeck.y]:ch.id==='broodmother'?[0,.37]:ch.id==='crab'?[trackedBeds.crab.ring,.241]:turretBeds[ch.id];
           if(offsetBreacher)yaw.position.z=trackedBeds.crab.gunSide*W;
-          const deckX=ch.id==='carrier'?-.29:ch.id==='warlord'?0:undefined;
+          const deckX=ch.id==='carrier'?-.29:undefined;
           yaw.position.y=(bed?.[1]??(tool&&ch.id==='mantis'?-.119:.257))*H-(profile==='torso'?.103:tool?.058:.09)*scale;
           yaw.position.x=(bed?.[0]??deckX??(artillery?-.062:long?-.035:rack?-.061:0))*L;
         }
@@ -416,7 +437,7 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
           if(siegeWalker)yaw.position.set(-1.99*k,2.2*k-.09*scale,0)
           else yaw.position.set(x*cradle,y*cradle,z*cradle);
         }
-        if(main && (ch.id==='warlord'||light)){
+        if(main && light){
           // Carry the armored shoulders, their magazines and the rear
           // exchangers on the waist bearing. Feet and hip shafts stay put.
           const torso=body.getObjectByName('hull')!;
@@ -604,12 +625,12 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
   }
   // Match the distance clock from units-adapter.phaseFor. Shorter spider
   // cycles keep the outstretched end legs within reach while strafing.
-  const giant=drive==='legs'&&['titan','lance','monolith'].includes(ch.id)
+  const giant=drive==='legs'&&['titan','lance','monolith','warlord'].includes(ch.id)
   const pace=(ch.id==='broodmother'?1.8:1.3)
   const cycle=3.2*(giant?.2+.2*S:(.14+.17*S)/pace)/foundryScale(S)
   // A rolling toe can land before the flat sole. Include raised lugs
   // on the giants, and skip all upper-leg vertices in the frame loop.
-  const soles=(giant||ch.id==='warlord'&&drive==='legs')?moving.map(joint=>{
+  const soles=giant?moving.map(joint=>{
     const mesh=joint.children[0] as T.Mesh
     const pos=mesh.geometry.attributes.position
     mesh.geometry.computeBoundingBox()
@@ -627,6 +648,7 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
   return {root,body,design,team,turrets,L,W,S,flying,radius:Math.max(L,W)*.65,tris,
     animate(time,dt,speed,dir=0){
       if(walk)walk(time,dt,speed,dir)
+      for(const step of presses)step(time,speed,dir,cycle/suspension)
       if(fans)fans(time)
       gait?.pose(time,speed,dir)
       moving.forEach((joint,i)=>{

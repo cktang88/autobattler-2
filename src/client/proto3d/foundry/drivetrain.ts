@@ -1,3 +1,4 @@
+import { warlordLegs } from './warlordLegs.ts'
 import {rallyGear} from './rally.ts'
 import { shoeAt, trackRadius, type Drive } from './rolling.ts'
 import { heavyLegs, rockerFoot } from './heavywalker.ts'
@@ -8,7 +9,8 @@ import * as T from 'three';
 
 export function runningGear(drive: string, seed: number, far: boolean, variant = '', longitudinalScale=1): T.Group {
   if(variant==='scout' && drive==='wheels')return rallyGear(far,longitudinalScale)
-  if(drive==='legs'&&(variant==='warlord'||variant==='titan'))return heavyLegs(variant==='titan',far)
+  if(drive==='legs'&&variant==='warlord')return warlordLegs(far)
+  if(drive==='legs'&&variant==='titan')return heavyLegs(far)
   const root = new T.Group();
   const cube = new T.BoxGeometry();
   const cyl = new T.CylinderGeometry(1, 1, 1, far ? 8 : 20);
