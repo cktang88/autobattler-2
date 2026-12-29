@@ -93,7 +93,7 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
   const arachnid=ch.id==='arachne'||ch.id==='arachnid'
   const gear=ch.id==='strider'&&drive==='legs'?striderLegs(far):arachnid&&drive==='spider'?spiderCarriage(ch.id,far):
     ch.id==='striker'&&drive==='spider'?strikerGear(far):plane?aviationGear(ch.id,far,W/L):runningGear(drive,seed,far,ch.id,L/suspension);
-  base.scale.set(plane?W:L,suspension,W*(drive==='spider'?.76:1));
+  base.scale.set(plane?W:L,plane?W:suspension,W*(drive==='spider'?.76:1));
   const clearance=flying?0:-new T.Box3().setFromObject(gear,true).min.y*suspension;
   body.position.y=base.position.y=clearance;
   root.add(body,base);
