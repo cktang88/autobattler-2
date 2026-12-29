@@ -731,6 +731,47 @@ export function buildGun(kind:string, seed:number, far:boolean, chassis='', flan
           tube('recess',-.384,-.38,y,sign*w*.251,step*.252,step*.27,10);
         }
       }
+      const roof=cy+h/2;
+      if(id==='sam'){
+        // Seeker sits behind the face, above the sight line of the upper row.
+        plate('steel',-.177,.29,roof+.033,0,.089,.176,.719,-.13);
+        tube('steel',-.127,.21,roof+.088,0,.093,.076);
+        tube('armor',.198,.259,roof+.088,0,.079,.06);
+        tube('glass',.259,.282,roof+.088,0,.053,.044);
+        if(!far)sight(.217,roof+.07,flank*.126);
+      }
+      for(const side of sides){
+        if(id==='mlrs'||id==='missilebattery'){
+          const z=side*(id==='mlrs'?.159:.088);
+          const rise=id==='mlrs'?.094:.058;
+          plate('steel',-.317,end-.127,roof+.011,z,rise*1.53,.137,.694,-.18);
+          plate('armor',-.182,end-.303,roof+rise*.631,z,rise,.104,.725,-.222);
+          if(!far)for(const x of [-.16,.112,end-.417]){
+            plate('steel',x,x+.042,roof+rise*.847,z,.053,.111,.982);
+            tube('trim',x+.012,x+.03,roof+rise*1.145,z,.011,.011,8).rotation.z=Math.PI/2;
+          }
+        }else if(id==='incendiary'){
+          const z=side*.222,y=cy+.071;
+          tube('steel',-.283,.478,y,z,.076,.069,far?8:20);
+          tube('armor',-.17,.37,y,z,.079,.072);
+          tube('steel',.461,.524,y,z,.069,.034);
+          if(!far){
+            for(const x of [-.195,.326])tube('recess',x,x+.035,y,z,.082);
+            loom('brass',.015,[.484,y,z],[.553,y,z*1.059],[.561,cy-.044,z*1.069],[.492,cy-.061,z]);
+          }
+        }else if(id==='rockets'||id==='swarm'){
+          const z=side*(id==='swarm'?.137:.217);
+          plate('steel',-.264,.316,roof,z,.146,.129,.491,-.328);
+          tube('steel',-.195,.286,roof+.049,z,.044,.032,12);
+          if(!far){
+            loom('trim',.013,[-.196,roof+.039,z],[-.119,roof+.103,z],[.17,roof+.085,z],[.236,roof+.03,z]);
+            for(const x of [-.106,.128])plate('steel',x,x+.03,roof+.078,z,.083,.051);
+          }
+        }else if(id==='aamissile'){
+          plate('steel',-.139,.56,cy+.026,side*.248,.122,.104,.352,-.461);
+          tube('trim',-.025,.496,cy+.047,side*.271,.013,.008,8);
+        }
+      }
       // Leave the launch tubes and longitudinal ties exposed between
       // the magazine body and the face plate at inspection distance.
       plate('steel',-.303,end-(far?.064:.196),cy,0,h,w,1,0,.104);
@@ -1455,7 +1496,62 @@ export function buildGun(kind:string, seed:number, far:boolean, chassis='', flan
       breech(-.35);
       sight(-.024,.19,flank*.117);
     }
-    if(small&&!/snip/.test(id)){
+    if(id==='hmg'||id==='twinmg'){
+      // Offset drum on the heavy receiver. Suppressors draw from two
+      // shorter, smaller drums above the cradle.
+      const twin=id==='twinmg',radius=twin?.081:.113;
+      for(const side of twin?sides:[flank]){
+        const z=side*.178,y=twin?.071:.036;
+        tube('steel',-.299,.037,y,z,radius,radius*.937);
+        tube('armor',-.256,-.059,y,z,radius*1.036,radius*1.018);
+        tube('steel',.037,.067,y,z,radius*.904,radius*.527);
+        if(!far){
+          for(const x of [-.263,-.072])tube('recess',x,x+.023,y,z,radius*1.074);
+          tube('trim',.061,.075,y,z,radius*.379,radius*.39,10);
+          plate('steel',-.177,-.099,.124,z*.72,.119,.118,.741,-.194);
+          loom('steel',.013,[-.228,y+radius*.79,z],[-.137,y+radius*1.18,z*.86],
+            [-.059,.17,z*.61],[.019,.117,z*.53]);
+        }
+      }
+    }else if(id==='quad20'||id==='twin30'){
+      const quad=id==='quad20',top=quad?.139:.081;
+      for(const side of sides){
+        const z=side*.186;
+        plate('steel',-.312,.122,0,z,top*2.29,.102,.73,-.247);
+        plate('armor',-.26,.017,.017,z*1.098,top*2.183,.104,.911,-.218);
+        plate('recess',-.249,-.021,top+.026,z,.033,.121);
+        if(!far)for(let i=0;i<6;i++){
+          const x=-.222+.034*i;
+          tube('steel',x-.064,x+.064,top+.051,z,.018,.015,9).rotation.y=Math.PI/2;
+          box('trim',x-.009,x+.01,top+.065,z,.011,.039);
+        }
+      }
+      if(quad)plate('steel',-.191,.247,.159,0,.114,.129,.418,-.287);
+    }else if(id==='ac20'||id==='autocannon'||id==='ac40'){
+      const heavy=id==='ac40',belt=id==='autocannon';
+      const z=flank*(belt?.218:.177),y=belt?.059:-.029;
+      plate('steel',-.333,.123,y,z,.167,.14,.602,-.326);
+      plate('armor',-.243,.044,y+.026,z*1.118,.158,.116,.773,-.314);
+      if(heavy){
+        plate('steel',-.292,.191,.157,0,.172,.276,.638,-.282);
+        plate('armor',-.244,.089,.183,0,.132,.206,.871,-.424);
+      }else if(belt){
+        plate('steel',-.098,.24,.095,-flank*.131,.143,.129,.63,-.328);
+        if(!far)sight(.141,.173,-flank*.141);
+      }
+      if(!far){
+        plate('recess',-.227,-.014,y+.108,z,.042,.128);
+        for(let j=0;j<6;j++){
+          const x=-.209+j*.034;
+          tube('trim',x-.083,x+.083,y+.138,z,.016,.013,8).rotation.y=Math.PI/2;
+          box('steel',x-.011,x+.013,y+.149,z,.015,.042);
+        }
+        if(heavy)for(const side of sides){
+          tube('steel',-.259,.197,.21,side*.117,.025,.015,12);
+          tube('trim',.059,.22,.211,side*.117,.014,.011,10);
+        }
+      }
+    }else if(id==='mg'){
       // Offset ammunition box, feed chute and exposed links.
       plate('rubber',-.283,.016,-.03,flank*.165,.235,.125,1,.1);
       plate('armor',-.268,.004,-.033,flank*.181,.211,.124);
@@ -1704,6 +1800,11 @@ export function buildGun(kind:string, seed:number, far:boolean, chassis='', flan
         tube('rubber',brake-.018,brake,y,z,r);
       }
       if(/how|siege240|doomsday|barrage/.test(id)){
+        if(id==='doomsday'&&i===0)for(const side of sides){
+          plate('steel',.18,.703,.039,side*.153,.156,.069,.438,-.412);
+          plate('armor',.215,.572,.074,side*.178,.153,.075,.683,-.383);
+          if(!far)tube('trim',.268,.647,.094,side*.206,.016,.009,10);
+        }
         // A slotted two-baffle brake. The cheek windows stay open
         // through the housing so light can pass across the bore.
         tube('steel',brake-.011,brake+.021,y,z,r*1.19,r*1.38);
