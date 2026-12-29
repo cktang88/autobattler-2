@@ -1,3 +1,4 @@
+import {monarch} from './monarch.ts'
 import {fleetFittings} from './fleetFittings.ts'
 import {artilleryDeck} from './artillery.ts'
 import { expedition } from './expeditions.ts'
@@ -120,12 +121,14 @@ export function buildHull(kind:string, seed:number, far:boolean, system:string='
   const tools={loft,shell,disc,block,grille,jet}
   const tracked=!flight&&variant in turretBeds
   const articulated=!flight&&(mech(tools,variant,far)||expedition(tools,variant,far,system==='tesla'))
-  if(flight) airframe(variant,far,racks,tools)
+  const railCarrier=variant==='colossus'&&weapons===1
+  if(railCarrier) monarch(tools,far)
+  else if(flight) airframe(variant,far,racks,tools)
   else if(tracked) armor(tools,variant,far,floor,weapons)
   else if(!articulated&&walker) buildWalkerHull(variant,drive==='spider',system,far,tools)
   else if(!articulated) platform(variant,drive,far,tools)
   if(variant==='carriage'||variant==='longarm'||variant==='siegeplat')artilleryDeck(tools,variant,far)
-  if(!flight)fleetFittings(tools,variant,far)
+  if(!flight&&!railCarrier)fleetFittings(tools,variant,far)
   if(!flight&&!system) {
     // Unarmed support variants replace the entire bearing with a mission bay.
     const relay=/sensor|uplink|jammer|target|stealth|link/.test(services)
