@@ -920,11 +920,12 @@ export class FieldView3D implements BattleView {
     // frames in a visible tab must still trigger automatic recovery.
     const visible = typeof document === 'undefined' || !document.hidden;
     this.severeFrames = visible && dtMs > 145 ? this.severeFrames + 1 : 0;
-    if (visible && (dtMs < 1000 || this.severeFrames > 1))
-      this.ema += (Math.min(dtMs, 150) - this.ema) * 0.08;
+    const measured = visible && (dtMs < 1000 || this.severeFrames > 1);
+    if (measured) this.ema += (Math.min(dtMs, 150) - this.ema) * 0.08;
     if (this.quality === 'auto') {
       if (this.severeFrames >= 2 && load > 120) this.level = 3;
-      if (this.ema > 26) { this.slowT += dtMs; this.fastT = 0; } else if (this.ema < 15) { this.fastT += dtMs; this.slowT = 0; } else { this.slowT = this.fastT = 0; }
+      if (!measured) this.fastT = this.slowT = 0;
+      else if (this.ema > 26) { this.slowT += dtMs; this.fastT = 0; } else if (this.ema < 15) { this.fastT += dtMs; this.slowT = 0; } else { this.slowT = this.fastT = 0; }
       if (this.slowT > 1500 && this.level < 3) { this.level++; this.slowT = 0; this.ema = 16; }
       else if (this.fastT > 9000 && this.level > 0) { this.level--; this.fastT = 0; }
     } else this.level = this.quality;
