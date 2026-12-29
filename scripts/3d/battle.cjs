@@ -1,4 +1,5 @@
 // Requires Playwright. Example: CHROMIUM=/usr/bin/chromium OUT=/tmp/war node scripts/3d/battle.cjs bastion
+// SUBFRAMES=3 with --giants samples the game at 60 Hz, including between simulation ticks.
 // QUICK=1 with --giants records only the four frames around first discharge.
 // Set FRAMES for the number of ticks per angle, SEED and TICK for the engagement.
 // FORMATION=1 runs the fixed 566-unit low-quality benchmark at 640 × 360.
@@ -45,13 +46,15 @@ async function main() {
         const file = path.join(out, id, String(i).padStart(4, '0') + '.jpg');
         fs.writeFileSync(file, Buffer.from(data.split(',')[1], 'base64'));
       });
+      const sub = Number(process.env.SUBFRAMES || 1);
+      if (!Number.isInteger(sub) || sub < 1 || sub > 12) throw Error('Expected 1..12 subframes');
       for (const id of ids) {
         fs.mkdirSync(path.join(out, id), { recursive: true });
         const quick = process.env.QUICK === '1';
-        const stats = await page.evaluate(args => window.film(...args), [id, seed, quick]);
+        const stats = await page.evaluate(args => window.film(...args), [id, seed, quick, sub]);
         if (errors.length) throw Error(errors.join('\n'));
         fs.writeFileSync(path.join(out, id, 'stats.json'), JSON.stringify(stats, null, 2));
-        console.log(id, stats[quick ? 1 : 10]);
+        console.log(id, stats[(quick ? 1 : 10)*sub]);
       }
       return;
     }

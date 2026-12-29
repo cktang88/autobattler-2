@@ -117,6 +117,8 @@ interface ProjRec {
   /** Simulator altitude at first sight and the bore axis for guided launch. */
   altitude: number;
   motor?: Booster;
+  /** A finite shell still riding its tube. Discard as soon as the base clears. */
+  bore?: { mount:number; tube:number };
   airborneArc: boolean;
   /** arcing shell's ballistic path (quadratic Bezier: muzzle, control point on the barrel line, aim point) and the sim
    *  progress it started at */
@@ -219,6 +221,8 @@ interface WStyle {
   s: number;
   /** drawn round diameter (cells): ~0.75 x the bore of the barrel that fires it (7.62 mm ~0.015 .. 240 mm ~0.14) */
   rw: number;
+  /** Full length of the drawn shell, used by the launch constraint and base tracer. */
+  shellLength: number;
   /** linear rgb of the round's glow: by family, with a subtle per-module shift so similar guns differ a little */
   tint: [number, number, number];
   def: ModuleDef | undefined;
@@ -284,7 +288,8 @@ function styleOf(id: string): WStyle {
     for (let i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) >>> 0;
     const j = ((h % 1000) / 1000 - 0.5) * 0.12; // +-6% per module
     const base = ROUND_TINT[fam] ?? [1, 0.75, 0.4];
-    st = { fam, s, rw, flash, plume, trace, impulse, blast, tint: [base[0], clamp(base[1] * (1 + j), 0, 1), clamp(base[2] * (1 - j), 0, 1)], def, muzzle: MUZZLE[fam] ?? null };
+    const shellLength = rw * (id === 'siege240' ? 4.2 : fam === 'flak' ? 3 : fam === 'he' ? 3.2 : 3.5);
+    st = { fam, s, rw, shellLength, flash, plume, trace, impulse, blast, tint: [base[0], clamp(base[1] * (1 + j), 0, 1), clamp(base[2] * (1 - j), 0, 1)], def, muzzle: MUZZLE[fam] ?? null };
     STYLES.set(id, st);
   }
   return st;
@@ -1789,7 +1794,19 @@ export class FieldView3D implements BattleView {
   private projPos(p: SimProjectile) {
     const c = this.curP.get(p.id), pr = this.prevP.get(p.id);
     if (!c) return p;
-    if (!pr) return c;
+    if (!pr) {
+      // The display trails the simulation by a tick. A new round has no
+      // previous sample, so returning c twice leaves it suspended in world
+      // space while the gun recoils. Reconstruct only the missing fraction
+      // of this first interval. The launch is rebased to the real muzzle.
+      if (p.kind === 'shell' && c.progress < 1 && p.sx !== undefined && p.sy !== undefined &&
+          p.tx !== undefined && p.ty !== undefined) {
+        const path = Math.max(.3, Math.hypot(p.tx-p.sx,p.ty-p.sy));
+        const step = (styleOf(p.moduleId).def?.projectileSpeed ?? 15) * DT / path;
+        return {...c, progress: c.progress - step * clamp(this.curTick - this.rt, 0, 1)};
+      }
+      return c;
+    }
     const a = this.alpha;
     return { x: lerp(pr.x, c.x, a), y: lerp(pr.y, c.y, a), z: lerp(pr.z, c.z, a), angle: lerpAngle(pr.angle, c.angle, a), progress: lerp(pr.progress, c.progress, a) };
   }
@@ -1862,7 +1879,7 @@ export class FieldView3D implements BattleView {
           y0, lastH: y0, px: sx, py: sz0, bright: p.id % 3 === 0, hEnd, air, st, k, bomblet, bh,
           dx:bore?.x ?? ca, dy:bore?.y ?? 0, dz:bore?.z ?? sa, ex:sx, ey:y0, ez:sz0, born: this.time, seed: (p.id * 0.618) % 1 * 6.283,
           altitude:pos.z, airborneArc, tracer: every > 0 && shots % every === 0, sx, sz:sz0, team: this.teamOf(p.side),
-          fx0: pos.x, fz0: pos.y, k0: clamp(pos.progress, 0, 1), mod: p.moduleId, side: p.side, kind: p.kind, bz,
+          fx0: pos.x, fz0: pos.y, k0: Math.min(pos.progress, 1), mod: p.moduleId, side: p.side, kind: p.kind, bz,
         };
         // Initialize the tail along the actual firing line. A horizontal
         // fallback here used to drive the wake back through elevated hulls.
@@ -1871,6 +1888,9 @@ export class FieldView3D implements BattleView {
           const x=(bz?.cx ?? p.tx!) - rec.sx, y=(bz?.cy ?? hEnd) - y0, z=(bz?.cz ?? p.ty!) - rec.sz;
           const len=Math.hypot(x,y,z);
           if (len>1e-4) { rec.dx=x/len; rec.dy=y/len; rec.dz=z/len; }
+        }
+        if (p.kind === 'shell' && tip && st.fam !== 'gauss') {
+          rec.bore = { mount:p.mount!, tube:bi };
         }
         seen.set(p.id, rec);
         if (booster) {
@@ -1888,7 +1908,7 @@ export class FieldView3D implements BattleView {
       if (p.kind === 'missile' && byId) rec.hEnd = p.aimUnit !== undefined && byId.get(p.aimUnit)?.alive
         ? this.unitHeight(p.aimUnit, byId) : this.aimHeightAlong(pos.x, pos.y, pos.angle, byId, p.side, rec.hEnd, rec.air);
       const st = rec.st, sz = st.s;
-      const kp = clamp(pos.progress, 0, 1);
+      const kp = Math.min(pos.progress, 1);
       const age = this.time - rec.born;
       const lofts = !rec.air && (p.kind === 'arc' || p.kind === 'rocket' || p.kind === 'missile');
       // A point-blank piercing round can already be past its target in
@@ -1911,6 +1931,28 @@ export class FieldView3D implements BattleView {
         } else if (q >= 1) {
           X = pos.x; Z = pos.y;
         }
+      }
+      // While the casing intersects the moving lip, constrain its axis
+      // to the live bore. Keep its longitudinal inertia through recoil, and
+      // carry the last offset into the remaining segment to the aim point.
+      let inTube = false;
+      if (rec.bore) {
+        const {mount,tube} = rec.bore;
+        const rig = this.posedRig(p.src);
+        const tip = rig?.muzzleWorld(mount, _v3, tube);
+        const axis = tip && rig?.muzzleDir(mount, _v3b, tube);
+        if (tip && axis && q < 1) {
+          const along = (X-tip.x)*axis.x + (H-tip.y)*axis.y + (Z-tip.z)*axis.z;
+          if (along < (st.shellLength + st.rw) * .5) {
+            const d = Math.max(0,along);
+            const x = tip.x + d * axis.x, h = tip.y + d * axis.y, z = tip.z + d * axis.z;
+            rec.sx += (x-X)/(1-q); rec.y0 += (h-H)/(1-q); rec.sz += (z-Z)/(1-q);
+            X=x; H=h; Z=z;
+            rec.dx=axis.x; rec.dy=axis.y; rec.dz=axis.z;
+            inTube=true;
+          }
+        }
+        if (!inTube) rec.bore=undefined;
       }
       if (rec.bz) {
         // ballistic shell: on its barrel-aligned parabola, timed by the sim's progress
@@ -1939,7 +1981,7 @@ export class FieldView3D implements BattleView {
       // round points along its rendered 3D path, including steep depression.
       const mx = X - rec.px, my = H - rec.lastH, mz = Z - rec.py;
       const travel = Math.hypot(mx, my, mz);
-      if (travel > 1e-5) {
+      if (!inTube && travel > 1e-5) {
         rec.dx = mx / travel; rec.dy = my / travel; rec.dz = mz / travel;
       }
       if (rec.motor) {
@@ -2032,18 +2074,23 @@ export class FieldView3D implements BattleView {
             this.fx.glow(X, H, Z, 0.2 + sz * 0.15, dt * 2.2, RAMPS.gauss);
             trailAlong(0.4, 'gauss', 0.8 + sz, 0.3);
           } else if (st.fam === 'flak') { // small dark shell with a fuse spark
-            proj.body(X, H, Z, dx, dy, dz, rw * 3, rw, 0.25, 0.25, 0.22);
+            proj.body(X, H, Z, dx, dy, dz, st.shellLength, rw, 0.25, 0.25, 0.22);
             roundT(rw * 2.5, rw * 0.45, 1.6, 0.95, 0.4);
           } else if (st.fam === 'he') { // olive HE shell, short orange tracer, a smoke wisp
-            proj.body(X, H, Z, dx, dy, dz, rw * 3.2, rw, 0.55, 0.55, 0.35);
+            proj.body(X, H, Z, dx, dy, dz, st.shellLength, rw, 0.55, 0.55, 0.35);
             roundT(rw * 4, rw * 0.45, 1.7, 0.85, 0.3);
             trailAlong(0, 'shell', 0.4 + sz * 0.6, 0.35);
           } else if (st.def?.id === 'siege240') { // 240 mm siege shell with a hot tracer
-            proj.shell('ogive', X, H, Z, dx, dy, dz, rw * 4.2, rw, 0, LOOK.siege);
-            roundT(rw * 7, rw * 0.5, 1.9, 0.65, 0.2);
-            trailAlong(rw * 2, 'shell', 0.5 + sz * 0.5, 0.35);
+            proj.shell('ogive', X, H, Z, dx, dy, dz, st.shellLength, rw, 0, LOOK.siege);
+            // The tracer burns at the base. Keep it and the hot wake
+            // outside the barrel even when seen obliquely through the brake.
+            const base = st.shellLength * .5, tail = Math.min(flown, base + rw * 5);
+            if (!inTube && tail > base) {
+              proj.round(bx(tail),by(tail),bz(tail),bx(base),by(base),bz(base),rw*.35,1.9,.65,.2);
+              trailAlong(base, 'shell', 0.5 + sz * 0.5, 0.35);
+            }
           } else { // AP shot: slim bright penetrator with a hot red tank tracer
-            proj.body(X, H, Z, dx, dy, dz, rw * 3.5, rw * 0.8, 0.9, 0.8, 0.55);
+            proj.body(X, H, Z, dx, dy, dz, st.shellLength, rw * 0.8, 0.9, 0.8, 0.55);
             roundT(rw * 5, rw * 0.45, 1.8, 0.6, 0.25);
           }
           break;
@@ -2649,7 +2696,10 @@ export class FieldView3D implements BattleView {
           // last tube has cleared, including ticks with no trigger event.
           const rockets=st.def?.projectile==='rocket' && !v.rig.flying;
           const count=rockets ? st.def?.burst??1 : 1;
-          const lastTubeTick=count>1 ? this.curTick+(count-1)*(count>=8?1:2) : undefined;
+          // Keep the stabilizer on the firing solution through shell exit.
+          // A wall-clock timeout alone expires during a paused or slow replay.
+          const lastTubeTick=count>1 ? this.curTick+(count-1)*(count>=8?1:2)
+            : st.def?.projectile==='shell' ? this.curTick+2 : undefined;
           (v.fireLines??=[])[e.mount]={
             point:new THREE.Vector3(e.aimX,h,e.aimY),
             until:this.time+.049, lastTubeTick, tube:barrel,

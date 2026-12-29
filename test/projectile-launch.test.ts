@@ -140,3 +140,51 @@ test('a land battery holds its elevated rack through the entire ripple on simula
     assert.equal(line.lastTubeTick,airborne?undefined:123);
   }
 });
+
+test('a siege shell moves on the first display interval and clears the moving brake before the tracer lights', () => {
+  for (const fps of [20,30,60,120]) {
+    const {view,fire,rounds} = scene();
+    const p = {...projectile('shell','siege240'), sx:4, sy:8, x:4.9,y:8,progress:.15};
+    const rig=view.bu.get(1).rig;
+    let muzzleY=6;
+    rig.muzzleWorld=(_:number,out:Vector3)=>out.set(4,muzzleY,8);
+    const bore = new Vector3(.8,-.6,0);
+    rig.muzzleDir=(_:number,out:Vector3)=>out.copy(bore);
+    const center = new Vector3(), dir = new Vector3();
+    let length=0;
+    view.fx.proj.shell=(_:string,x:number,y:number,z:number,dx:number,dy:number,dz:number,len:number)=>{
+      center.set(x,y,z); dir.set(dx,dy,dz); length=len;
+    };
+    view.curTick=10; view.rt=9;
+    view.curP.set(p.id,{...p});
+    fire(p);
+    assert.ok(length>0);
+    assert.ok(center.distanceTo(new Vector3(4,6,8))<1e-6);
+    const step = (frames:number) => {
+      view.time=1+frames/fps;
+      const t=20*frames/fps;
+      const whole=Math.floor(t);
+      view.rt=9+t; view.curTick=10+whole; view.alpha=t-whole;
+      if (whole) view.prevP.set(p.id,{ ...p, progress:whole*.15 });
+      view.curP.set(p.id,{ ...p, progress:(whole+1)*.15 });
+      fire(p);
+    };
+    muzzleY+=.12;
+    step(1);
+    const relative=center.clone().sub(new Vector3(4,muzzleY,8));
+    if (relative.dot(bore)<length/2) {
+      assert.ok(relative.cross(bore).length()<1e-6);
+      assert.ok(dir.dot(bore)>1-1e-6);
+      assert.equal(rounds.length,0);
+    }
+    assert.ok(center.x>4, 'a second frame stuck at the firing point at '+fps+' Hz');
+    step(Math.ceil(.075*fps));
+    assert.ok(rounds.length>0);
+    const tail=center.clone().addScaledVector(dir,-length/2);
+    assert.ok(tail.distanceTo(new Vector3().fromArray(rounds.at(-1)!,3))<1e-6);
+    // A detached shot must not inherit another change in barrel direction.
+    bore.set(0,0,1); muzzleY=10;
+    step(Math.ceil(.11*fps));
+    assert.ok(dir.x>.7 && center.y<6 && center.z===8);
+  }
+});

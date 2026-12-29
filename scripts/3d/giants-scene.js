@@ -1,3 +1,4 @@
+import { measureExit } from './bore-probe.js';
 // One second of actual combat centered on the first discharge. Run via
 // scripts/3d/battle.cjs --giants [chassis ...] with Playwright installed.
 import { Vector3 } from 'three';
@@ -67,7 +68,7 @@ window.prepare = (map, seed, selected) => {
 
 const army = (d, n) => ({ designs: [d], units: smartDeploy([{ d, n }]) });
 const foe = STARTER_DESIGNS.find(d => d.name === 'Bulwark');
-window.film = async (id, seed, quick = false) => {
+window.film = async (id, seed, quick = false, sub = 1) => {
   const [chassis, zoom, height, mobility, ...mounts] =
     studies[id] ?? [id, ...rigs[id]];
   while (mounts.length < CHASSIS_BY_ID.get(chassis).mounts.length) mounts.push(null);
@@ -107,39 +108,45 @@ window.film = async (id, seed, quick = false) => {
       view.focusOn(a.x, a.y - (id === 'strategic' ? 1.05 : .4), zoom, true);
     }
     view.pushEvents(battle.events);
-    view.drawBattle(battle, DT);
-    // The director crosses horizontal as it drops below the bearing.
-    // Check the actual camera during the approach as well as the take.
-    if (showcase && (!(view.camera.matrixWorld.elements[5] > 0) || !(view.camera.position.y > 0))) {
-      throw Error(id + ' camera inverted or underground at tick ' + battle.tick);
-    }
-    if (i < -lead) continue;
-    // Verify the actual submitted first sample against the moving rig. A
-    // sim snapshot may already be several metres from the barrel at birth.
-    const launches = [];
-    for (const p of battle.projectiles) {
-      if (p.src !== a.id || p.bomblet) continue;
-      const r = view.projRec.get(p.id);
-      if (!r || r.born !== view.time) continue;
-      const rig = view.bu.get(p.src).rig;
-      const tip = new Vector3(), axis = new Vector3();
-      const head = new Vector3(r.px, r.lastH, r.py);
-      let error = Infinity, alignment = 0;
-      for (let tube = 0; tube < rig.muzzleCount(p.mount); tube++) {
-        rig.muzzleWorld(p.mount, tip, tube);
-        const distance = head.distanceTo(tip);
-        if (distance >= error) continue;
-        error = distance;
-        alignment = rig.muzzleDir(p.mount, axis, tube).dot(new Vector3(r.dx, r.dy, r.dz));
+    for (let sample = 0; sample < sub; sample++) {
+      view.drawBattle(battle, DT/sub);
+      // The director crosses horizontal as it drops below the bearing.
+      // Check the actual camera during the approach as well as the take.
+      if (showcase && (!(view.camera.matrixWorld.elements[5] > 0) || !(view.camera.position.y > 0))) {
+        throw Error(id + ' camera inverted or underground at tick ' + battle.tick);
       }
-      if (error > .001) throw Error(id + ' ' + p.moduleId + ' missed muzzle by ' + error + ' cells');
-      launches.push({ gun: p.moduleId, error, alignment });
+      if (i < -lead) continue;
+      // Verify the actual submitted first sample against the moving rig. A
+      // sim snapshot may already be several metres from the barrel at birth.
+      const launches = [];
+      for (const p of battle.projectiles) {
+        if (p.src !== a.id || p.bomblet) continue;
+        const r = view.projRec.get(p.id);
+        if (!r || r.born !== view.time) continue;
+        const rig = view.bu.get(p.src).rig;
+        const tip = new Vector3(), axis = new Vector3();
+        const head = new Vector3(r.px, r.lastH, r.py);
+        let error = Infinity, alignment = 0;
+        for (let tube = 0; tube < rig.muzzleCount(p.mount); tube++) {
+          rig.muzzleWorld(p.mount, tip, tube);
+          const distance = head.distanceTo(tip);
+          if (distance >= error) continue;
+          error = distance;
+          alignment = rig.muzzleDir(p.mount, axis, tube).dot(new Vector3(r.dx, r.dy, r.dz));
+        }
+        if (error > .001) throw Error(id + ' ' + p.moduleId + ' missed muzzle by ' + error + ' cells');
+        launches.push({ gun: p.moduleId, error, alignment });
+      }
+      const frame = { id, launches, tick: battle.tick, x: a.x, y: a.y, sample, shot: sample === 0 ? fired(battle) : [], tris: view.renderer.info.render.triangles };
+      if (showcase) frame.bore = measureExit(view, a.id);
+      await window.storeFrame(id, frames.length, canvas.toDataURL('image/jpeg', .95));
+      frames.push(frame);
     }
-    const frame = { id, launches, tick: battle.tick, x: a.x, y: a.y, shot: fired(battle), tris: view.renderer.info.render.triangles };
-    await window.storeFrame(id, frames.length, canvas.toDataURL('image/jpeg', .95));
-    frames.push(frame);
   }
-  if (!frames[lead]?.shot.includes(mounts[0]) || !moved) {
+  if (showcase && (!frames[lead*sub]?.bore || !frames.some(f => f.bore?.gap > 0))) {
+    throw Error('Missing shell emergence in Matriarch take');
+  }
+  if (!frames[lead*sub]?.shot.includes(mounts[0]) || !moved) {
     throw Error('No movement or mistimed fire for ' + id);
   }
   return frames;
