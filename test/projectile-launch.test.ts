@@ -11,9 +11,9 @@ function scene(flying = false) {
   const noop = () => {};
   const proj = { begin: noop, end: noop, body: noop, shell: noop, streak: noop, exhaust: noop,
     round: (...args: number[]) => rounds.push(args) };
-  const fx = { proj, glow: noop, trail: noop, shadow: noop, lod: 0, launch: (...args: number[]) => launches.push(args) };
+  const fx = { proj, glow: noop, arcs: noop, trail: noop, shadow: noop, lod: 0, launch: (...args: number[]) => launches.push(args) };
   const rig = {
-    flying, radius: 1,
+    flying, radius: 1, root: { position: new Vector3() },
     muzzleWorld: (_: number, out: Vector3, tube: number) => out.set(4, 6, 8 + tube),
     muzzleDir: (_: number, out: Vector3) => out.set(.8, -.6, 0),
     nextBarrel: () => 2,

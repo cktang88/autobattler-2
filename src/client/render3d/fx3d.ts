@@ -1881,15 +1881,14 @@ export class Fx3D {
         // crosswind together so contrails unravel continuously behind each round.
         const phase = x * 2.24 + y * 3.46 + z * 1.81 - this.time * 3.9;
         const swirl = Math.sin(phase), cross = Math.cos(phase);
-        const radius = Math.max(2.3 * spacing, size * (heavy ? 0.51 : guided ? 0.31 : 0.38));
-        const life = (heavy ? 1.75 : guided ? 1.19 : 1.04) * (1 + swirl * 0.19);
+        const radius = Math.max((guided ? 1.65 : 2.3) * spacing, size * (heavy ? 0.51 : guided ? 0.19 : 0.38));
+        const life = (heavy ? 1.75 : guided ? 0.81 : 1.04) * (1 + swirl * 0.19);
         this.alpha.emit(x, y, z, this.windX * 0.62 + cross * radius * 0.52, 0.07 + swirl * radius * 0.3,
           this.windZ * 0.62 - swirl * radius * 0.49, life, radius * 0.82, radius * (1.55 + 0.2 * cross),
           cross * 0.66, 0.58, 0.086, pf, hot ? RAMPS.smoke : RAMPS.exhaustSmoke);
-        if (guided || heavy) {
-          if (heavy || Math.random() < 0.42) this.add.emit(x, y, z, 0, 0, 0, heavy ? 0.22 : 0.145,
-            Math.max(spacing * 3, size * (heavy ? 0.68 : 0.49)), size * 0.13, 0, 0, 0, 9, RAMPS.ionSpill, this.hdr * 0.86);
-        } else if (hot || Math.random() < 0.57) {
+        // Unburnt gas cools in the slipstream. The nozzle carries the only
+        // luminous core, so old samples don't bloom through a passing wing.
+        if (!guided && !heavy && (hot || Math.random() < 0.57)) {
           this.fire.emit(x, y, z, cross * 0.25, 0.12, swirl * 0.25, hot ? 0.28 : 0.15,
             size * 0.29, size * 0.088, swirl * 2, 1, 0, pf, hot ? RAMPS.ember : RAMPS.exhaust, this.hdr);
         }

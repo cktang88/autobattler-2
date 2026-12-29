@@ -15,6 +15,7 @@ export class Booster {
   private readonly bore = new Vector3();
   private readonly mouth = new Vector3();
   private readonly drift = new Vector3();
+  private readonly carrier = new Vector3();
   private readonly releaseDistance: number;
   private readonly offsetX: number;
   private readonly offsetZ: number;
@@ -36,6 +37,7 @@ export class Booster {
     this.releaseDistance = Math.max(1.5 * this.length, rig?.jet ? rig.L : 0);
     this.offsetX = origin.x - simX;
     this.offsetZ = origin.z - simZ;
+    if (rig) this.carrier.copy(rig.root.position);
     this.mouth.copy(origin);
     this.bore.copy(launch);
     this.direction.copy(launch);
@@ -53,9 +55,15 @@ export class Booster {
     if (!this.released) {
       // The case rides the moving rail while captive. Inherit its displacement
       // on release, then steer it out gradually over the flight to impact.
-      if (muzzle) {
-        this.drift.subVectors(muzzle, this.mouth);
-        if (rig?.muzzleDir(this.mount, axis, this.tube)) this.bore.copy(axis);
+      if (muzzle && rig) {
+        if (relative <= 1) {
+          this.drift.subVectors(muzzle, this.mouth);
+          if (rig.muzzleDir(this.mount, axis, this.tube)) this.bore.copy(axis);
+        } else {
+          // A slewing turret cannot steer a detached missile sideways.
+          this.drift.add(rig.root.position).sub(this.carrier);
+        }
+        this.carrier.copy(rig.root.position);
       }
       this.released = distance >= this.releaseDistance || progress >= .27;
     }

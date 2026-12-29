@@ -4,10 +4,10 @@ import { Vector3 } from 'three';
 import { Booster } from '../src/client/render3d/booster.ts';
 import type { Rig } from '../src/client/render3d/units-adapter.ts';
 
-function launcher(exposed = false, jet = false) {
+function launcher(exposed = false, jet = false, slewing = false) {
   const axis = new Vector3(1,0,0), lip = new Vector3(4,3,6);
   const rig = {
-    root: { scale: { x: .8 } }, jet, L: 3.1,
+    root: { scale: { x: .8 }, position: slewing ? lip.clone() : lip }, jet, L: 3.1,
     turrets: [{ store: { length: .625, diameter: .0625, exposed } }],
     muzzleWorld: (_:number,v:Vector3,tube:number) => {
       assert.equal(tube,1);
@@ -72,4 +72,15 @@ test('a tube ahead of the first interpolated position still converges on the sim
   motor.advance(rig,3.2,3,0,.32);
   const hit = motor.advance(undefined,10,.4,0,1);
   assert.ok(hit.distanceTo(new Vector3(13.6,.4,6.4))<1e-6);
+});
+
+test('slewing the released launcher does not drag the departing missile off axis', () => {
+  const { rig, lip, axis, shot } = launcher(false,true,true);
+  shot.advance(rig,.45,3,0,.045);
+  lip.z += .2;
+  axis.set(0,0,1);
+  const nose = shot.advance(rig,.75,3,0,.075);
+  assert.equal(nose.z,6);
+  assert.equal(nose.x,4.75);
+  assert.equal(shot.orient(1,0,0).x,1);
 });
