@@ -93,6 +93,20 @@ export function spiderCarriage(id:string,far:boolean){
     const lower=d.clone().sub(c).normalize(),run=c.distanceTo(d)
     leg.shell('steel',[[0,0,0,.032,.035],[length,0,0,.044,.044]],b,upper,axis)
     leg.shell('armor',[[.003,.034,0,.018,.049],[length*.48,.048,0,.026,.052],[length,.055,0,.017,.037]],b,upper,axis)
+    // Paired pressure cans sit proud of the upper spar. Follow the
+    // live limb transform through a step, including on the rear pair.
+    for(const side of [-1,1]){
+      const p=offset(b,axis,.052*side),q=offset(c,axis,.059*side)
+      leg.bar('steel',p,between(p,q,.6),.023,.02)
+      leg.bar('trim',between(p,q,.58),q,.011)
+      if(!far){
+        leg.bar('recess',between(p,q,.53),between(p,q,.62),.024)
+        leg.bar('steel',between(p,q,.61),between(p,q,.66),.018)
+      }
+      if(heavy){
+        leg.shell('armor',[[.03,.017,.048*side,.021,.026],[run*.32,.034,.065*side,.032,.027],[run*.68,.012,.052*side,.015,.015]],c,lower,axis)
+      }
+    }
     // Forked knee guards flare out above the trunnions.
     for(const side of [-1,1]){
       leg.shell('armor',[[-.134,.026,.042*side,.012,.011],[-.025,.048,.071*side,.047,.018],[.032,.036,.072*side,.037,.016],[.074,-.016,.052*side,.009,.009]],c,radial,axis)
@@ -124,7 +138,11 @@ export function spiderCarriage(id:string,far:boolean){
     const heel=vec(d.x,foot,d.z)
     leg.shell('steel',[[-.049,.014,0,.014,.042],[.019,.025,0,.025,.059],[.069,.016,0,.016,.048]],heel,radial,axis)
     leg.shell('armor',[[-.024,.042,0,.014,.032],[0,d.y-foot-.01,0,.028,.029],[.058,.032,0,.017,.024],[.095,.016,0,.016,.017]],heel,radial,axis)
-    if(!far)for(const z of [-.043,.043]){
+    for(const s of [-1,1]){
+      leg.shell('rubber',[[-.061,.008,.032*s,.008,.019],[-.032,.014,.052*s,.014,.023],[.052,.013,.062*s,.013,.022],[.089,.007,.055*s,.007,.015]],heel,radial,axis)
+      leg.bar('steel',offset(d,axis,.023*s),offset(offset(heel,up,.024),axis,.058*s),.021,.017)
+    }
+    if(!far)for(const z of [-.053,.053]){
       leg.shell('armor',[[.009,.028,z,.018,.015],[.049,.023,z,.023,.018],[.083,.013,z,.013,.012]],heel,radial,axis)
     }
   }

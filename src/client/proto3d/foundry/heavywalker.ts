@@ -95,6 +95,16 @@ export function heavyMantle(hull:T.Group,id:string,far:boolean){
         const sweep=274-i*23
         casting('steel',[y-57,x-223-sweep,x-178-sweep,554,12],[y+89,x-171-sweep*.57,x+38-sweep*.57,485,43],[y+230,x-105,x+92,364,61])
         casting('armor',[y-89,x-235-sweep,x-209-sweep,571,4],[y+58,x-183-sweep*.71,x+34-sweep*.71,526,31],[y+169,x-127-sweep*.39,x+96-sweep*.39,463,36],[y+261,x-94,x+136,372,55],[y+296,x-74,x+102,331,39])
+        // Outer face splits at the elbow of the fold. Keep a dark
+        // rebate between the edge strip and the raised service door.
+        const u=x-sweep*.39,v=x-sweep*.71
+        casting('steel',[y-25,v-209,v-168,565,7],[y+61,v-151,v-26,553,14],[y+165,u-84,u+36,496,12],[y+237,x-56,x+87,446,11])
+        casting('armor',[y+76,v-112,v-31,553,11],[y+143,u-98,u+2,517,13],[y+162,u-72,u+19,508,11])
+        casting('armor',[y+175,u-61,u+48,497,11],[y+221,x-69,x+59,459,12],[y+236,x-38,x+77,445,9])
+        if(!far){
+          ram('steel',[u-29,y+156,481],[u-29,y+156,525],18)
+          ram('trim',[u-29,y+156,525],[u-29,y+156,531],11,10,8)
+        }
         if(i===1)casting('team',[y+21,x-294,x-265,552,6],[y+167,x-122,x-91,498,5],[y+260,x+18,x+49,427,5],[y+296,x+5,x+34,374,5])
         if(!far){
           ram('trim',[x-133-sweep*.74,y+49,538],[x-73-sweep*.39,y+163,491],5)
@@ -274,7 +284,13 @@ export function heavyLegs(titan:boolean,far:boolean){
     }
     if(titan){
       // Castellated thigh, deep forward knee and segmented descending greave.
-      casting('armor',[-222,kx-25,kx+63,kz-18,76],[-142,-31,182,85,105],[-82,-84,148,51,119],[-13,-53,90,0,92])
+      casting('steel',[-229,kx-24,kx+58,kz-18,70],[-144,-29,174,85,98],[-81,-79,145,51,114],[-13,-49,87,0,87])
+      casting('armor',[-218,kx-25,kx+63,kz-18,76],[-155,-27,179,86,105],[-129,-31,177,81,104])
+      casting('armor',[-118,-43,171,69,108],[-82,-84,148,51,119],[-13,-53,90,0,92])
+      actuator([2,-57,128],[kx-35,ky+22,kz+93],18)
+      ram('steel',[19,-64,117],[19,-64,173],31,29)
+      ram('trim',[19,-64,173],[19,-64,181],16,14,10)
+      pipe([[46,-94,139],[82,-119,205],[kx+19,ky+122,kz+89],[kx+31,ky+43,kz+59]],10)
       casting('steel',[-169,39,121,144,13],[-62,-41,114,144,17],[-32,-29,58,112,12])
       casting('armor',[ky-103,kx+7,kx+65,kz,75],[ky-34,kx-19,kx+111,kz,108],[ky+33,kx-22,kx+123,kz,103],[ky+101,kx-27,kx+65,kz,81])
       casting('steel',[ky-77,kx+61,kx+89,kz,39],[ky-21,kx+99,kx+128,kz,56],[ky+41,kx+99,kx+128,kz,54],[ky+68,kx+79,kx+103,kz,44])

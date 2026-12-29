@@ -377,6 +377,21 @@ export function runningGear(drive: string, seed: number, far: boolean, variant =
         link(p,hip,knee,w*.82,w*.87,'recess')
         const broad=swarm?1.673:battering?1.827:tower?1.397:fork?1.495:1.225
         gaiter(p,upper(.064,.022),upper(.964,.022),w*broad,w*1.16,'armor')
+        if(crab){
+          // Fork cylinders ride each moving hip. Exposed rods lead to
+          // a pinned transverse saddle at the knee.
+          const crown=rise+.022+w*.55
+          part(p,cyl,'steel',0,crown,s*kneeSpan,w*.518,w*.48,w*.518)
+          part(p,cyl,'recess',0,crown+w*.25,s*kneeSpan,w*.39,w*.061,w*.39)
+          part(p,cyl,'armor',0,crown+w*.31,s*kneeSpan,w*.25,w*.074,w*.25)
+          if(!far)for(const dir of [-1,1]){
+            const rod=(t:number)=>upper(t,w*.64+.019,w*.36*dir)
+            link(p,rod(.12),rod(.56),w*.135,w*.135,'steel',true)
+            link(p,rod(.54),rod(.88),w*.083,w*.083,'trim',true)
+            link(p,rod(.46),rod(.53),w*.153,w*.153,'recess',true)
+            link(p,rod(.88),upper(.99,w*.44,w*.3*dir),w*.13,w*.13,'steel',true)
+          }
+        }
         if(tower||swarm||battering){
           // Split over-centre shield follows the pitch of the upper link.
           gaiter(p,upper(.124,w*.51),upper(.845,w*.696),w*(swarm?1.576:1.87),w*.653,'armor')
