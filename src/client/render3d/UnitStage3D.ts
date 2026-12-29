@@ -167,7 +167,7 @@ export class UnitStage3D {
     // Park aircraft at working height. The airborne combat offset would
     // leave the entire crew out of frame when inspecting a small drone.
     const box = new THREE.Box3().setFromObject(rig.tpl.unit.root);
-    this.pos.set(0, rig.flying ? .24 - box.min.y * this.bs : 0, 0);
+    this.pos.set(0, rig.flying ? .24 - rig.hull[2] : 0, 0);
     rig.root.position.copy(this.pos);
     rig.root.rotation.set(0, -FACING, 0);
     rig.update(0);

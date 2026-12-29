@@ -1,5 +1,6 @@
 // Render the same fitted design at full and battlefield detail. Use IDs so
 // sorting the parts catalogue cannot silently change a reference loadout.
+import {surfaceDetailReady} from "../../src/client/proto3d/surface3d.ts";
 import * as T from 'three';
 import { CHASSIS, MODULES } from '../../src/shared/parts.ts';
 import { frameErrors, frameGuns, refitFrame } from '../../src/shared/frames.ts';
