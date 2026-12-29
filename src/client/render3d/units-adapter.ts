@@ -793,7 +793,7 @@ class Pool {
       im.matrixAutoUpdate = false;
       im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       // Wreck tint stores packed breach coordinates, not a decal color.
-      if (!this.tpl.isBlob[j]) im.instanceColor = this.tint;
+      if (this.look !== 'wreck' || !this.tpl.isBlob[j]) im.instanceColor = this.tint;
       im.frustumCulled = false;
       im.castShadow = false; // applyShadow() below
       im.receiveShadow = !this.tpl.isBlob[j];

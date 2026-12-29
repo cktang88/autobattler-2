@@ -447,3 +447,34 @@ test('Foundry actuators share geometry but charge, vent, heat and reload per gun
   assert.equal(heavy.action!.position.y, 0);
   layer.dispose();
 });
+
+test('small air formations keep wings, rotors and separate aiming pivots', async () => {
+  const mode=await import('../src/client/foundry-mode.ts');
+  const previous=mode.foundryEnabled();
+  mode.setFoundryEnabled(true);
+  const layer=new UnitLayer();
+  try {
+    const {STARTER_DESIGNS} = await import('../src/shared/starters.ts');
+    for(const name of ['Hornet','Strafer']) {
+      const rig=layer.acquire(STARTER_DESIGNS.find(d=>d.name===name)!,0);
+      rig.update(0);
+      layer.submit(rig,'normal','formation');
+      layer.flush();
+      const {lo,formation}=rig.tpl;
+      assert.ok(lo && formation && formation.length === lo.length);
+      let before=0, after=0;
+      for(const [i,g] of lo.entries()){
+        const tiny=formation[i];
+        before+=g.index?.count??0;
+        after+=tiny.index?.count??0;
+        if(tiny===g) continue;
+        g.computeBoundingBox();
+        tiny.computeBoundingBox();
+        const size=g.boundingBox!.getSize(new THREE.Vector3());
+        const margin=.08*Math.max(size.x,size.y,size.z);
+        assert.ok(tiny.boundingBox!.clone().expandByScalar(margin).containsBox(g.boundingBox!),name);
+      }
+      assert.ok(after<before,name);
+    }
+  } finally {layer.dispose(); mode.setFoundryEnabled(previous);}
+});
