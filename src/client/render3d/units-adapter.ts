@@ -185,8 +185,8 @@ function reduceDistantSection(g: THREE.BufferGeometry, size: number, formation =
   const small = size <= 2;
   // Formation draws start from the already reduced mesh. Leave small
   // sights, muzzles and cutters intact and preserve their moving nodes.
-  const fraction = formation ? .21 : small ? .096 : .213;
-  const error = formation ? .038 : small ? .025 : .014;
+  const fraction = formation ? .17 : small ? .096 : .213;
+  const error = formation ? .046 : small ? .025 : .014;
   const [reduced] = MeshoptSimplifier.simplify(
     Uint32Array.from(index.array), g.attributes.position.array as Float32Array, 3,
     3 * Math.max(formation ? 16 : 24, Math.floor(index.count / 3 * fraction)), error, ['Permissive', 'Prune'],

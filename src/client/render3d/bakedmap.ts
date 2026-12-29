@@ -135,6 +135,7 @@ export async function loadBakedMap(dir: string): Promise<BakedTerrain> {
   if (!ground) throw new Error(`baked map ${dir} has no field mesh`);
   const water = new THREE.Mesh(new THREE.PlaneGeometry(WATER_SIZE, WATER_SIZE).rotateX(-Math.PI / 2), waterMaterial(shore, surface));
   water.position.y = WATER_Y;
+  water.name = 'tide';
   water.receiveShadow = false;
   group.add(water);
   if (dir === 'bastion') group.add(ejecta('bastion',92,96), bastionWorks(), landmarks('bastion', 92, 96));

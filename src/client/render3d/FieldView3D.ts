@@ -20,6 +20,7 @@ import { Camera, CameraControls } from '../render/camera.ts';
 import type { BoardOverlay, BoardUnit } from '../render/field.ts';
 import { MAPS, defaultMap, type BakedSun, type MapTheme } from '../render/ground.ts';
 import { loadBakedMap } from './bakedmap.ts';
+import { TerrainCache } from './terrainCache.ts';
 import { drawnBore } from '../proto3d/weapons3d.ts';
 import { TEAM_PAL } from '../render/palette.ts';
 import { flyHeight } from '../render/tilt.ts';
@@ -171,7 +172,7 @@ function beamStyle(moduleId: string): { color: string; w: number; life: number; 
   if (def?.disarm) return { color: '#ffb02a', w: 0.07, life: 0.26, wob: 0.15 }; // amber jamming beam
   if (def?.ramp) return { color: '#327bff', w: 0.052, life: 0.15, wob: 0 };
   if (def?.lifesteal) return { color: '#ff2a5a', w: 0.09, life: 0.18, wob: 0.2 }; // leech: crimson
-  if (def?.split) return { color: '#b8f4ff', w: 0.065, life: 0.18, wob: 0 }; // prism: thin cyan-white
+  if (def?.split) return { color: '#75d3ff', w: 0.053, life: 0.18, wob: 0 }; // prism: thin cyan-white
   if (def?.pctHp) return { color: '#9624ff', w: 0.104, life: 0.36, wob: 0.1 }; // void lance: fat violet
   if (def?.shred) return { color: '#c8e83a', w: 0.08, life: 0.16, wob: 0.3 }; // entropy: corrosive yellow-green
   if (v === 'gravity') return { color: '#9a5cff', w: 0.11, life: 0.18, wob: 0.45 };
@@ -480,6 +481,7 @@ export class FieldView3D implements BattleView {
   /** dark contact edge around unit silhouettes (post pass fed by a unit coverage mask) */
   private outline = new UnitOutline();
   private map: MapTheme = defaultMap();
+  private groundCache = new TerrainCache();
   private terrain: { group: THREE.Group; ground: THREE.Mesh } | null = null;
   private rocks: THREE.Object3D[] = [];
   private deployment: Deployment;
@@ -877,11 +879,20 @@ export class FieldView3D implements BattleView {
     this.fitShadow(); // to the steady view, before any shake
     if (sh.sx || sh.sy) {
       this.camAt[0] = NaN; // shaken: the next mapping call re-places it
-      const me = this.camera.matrixWorld.elements;
-      this.camera.position.x += (me[0] * sh.sx + me[4] * sh.sy) / k;
-      this.camera.position.y += (me[1] * sh.sx + me[5] * sh.sy) / k;
-      this.camera.position.z += (me[2] * sh.sx + me[6] * sh.sy) / k;
-      this.camera.updateMatrixWorld();
+      if (this.level === 3 && this.battle) {
+        // A film-plane shift keeps terrain depth and foreground aligned
+        // through shake without invalidating a stationary ground pass.
+        const c = this.camera, p = c.projectionMatrix;
+        p.elements[8] = 2 * Math.round(sh.sx * this.dprNow) / this.canvas.width;
+        p.elements[9] = 2 * Math.round(sh.sy * this.dprNow) / this.canvas.height;
+        c.projectionMatrixInverse.copy(p).invert();
+      } else {
+        const me = this.camera.matrixWorld.elements;
+        this.camera.position.x += (me[0] * sh.sx + me[4] * sh.sy) / k;
+        this.camera.position.y += (me[1] * sh.sx + me[5] * sh.sy) / k;
+        this.camera.position.z += (me[2] * sh.sx + me[6] * sh.sy) / k;
+        this.camera.updateMatrixWorld();
+      }
     }
     // haze scales with the camera distance: the far side of the view fades a little, more as the pitch drops
     const fog = this.scene.fog as THREE.Fog | null;
@@ -982,7 +993,8 @@ export class FieldView3D implements BattleView {
     this.fx.hdr = hdr;
     this.renderer.toneMappingExposure = 1 + this.fx.flashA * 0.16 * clamp(this.flashScale, 0, 1);
     this.renderer.info.reset();
-    if (q.direct) this.renderer.render(this.scene, this.camera);
+    if (q.direct && this.terrain && this.battle) this.groundCache.draw(this.renderer, this.scene, this.camera, this.terrain.group);
+    else if (q.direct) this.renderer.render(this.scene, this.camera);
     else {
       if (this.post.gtao) this.post.gtao.enabled = q.ao;
       if (this.post.bloom) { this.post.bloom.enabled = q.bloom; this.post.bloom.strength = 0.3 + 0.25 * clamp(this.flashScale, 0, 1); }
@@ -2061,8 +2073,16 @@ export class FieldView3D implements BattleView {
     // wide. Preserve its mechanical detail at tactical zoom.
     // Avoid full receiver assemblies in the rear ranks when recovering
     // from a stall. Hero subjects still cross to the near rig on approach.
-    if(this.level>=2 && rig.tpl.unit.root.name==='foundry')
-      return projected*Math.max(rig.L,rig.W) < (this.level===3 ? 134 : 106);
+    if (this.level >= 2 && rig.tpl.unit.root.name === 'foundry') {
+      const span = projected * Math.max(rig.L,rig.W);
+      if (this.level === 2) return span < 106;
+      // A barrel or shoulder can cross the bottom edge long before its
+      // vehicle enters frame. Spend the hero budget on the visible rank.
+      const margin = .14 * span;
+      const outside = Math.abs(this.v3.x * projected) > .5 * this.cssW + margin
+        || Math.abs(this.v3.y * projected) > .5 * this.cssH + margin;
+      return span < 134 || (outside && span < 295);
+    }
     if(rig.S>=4 && this.level<2 && rig.tpl.unit.root.name==='foundry')
       return projected*Math.max(rig.L,rig.W)<88;
     return projected < (rig.S <= 2 ? 43 : 32) ? true : undefined;
@@ -2835,6 +2855,7 @@ export class FieldView3D implements BattleView {
     this.layer.dispose();
     this.wreckHardware.dispose();
     this.ruts.dispose();
+    this.groundCache.dispose();
     this.fx.dispose();
     this.shields.dispose();
     this.renderer.dispose();

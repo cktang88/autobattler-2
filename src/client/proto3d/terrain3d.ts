@@ -214,6 +214,9 @@ const theatre = {
 };
 const reliefCache = new Map<Biome, THREE.Uniform<THREE.Texture>>();
 
+// A cached shadowless field must pick up scans that completed after its first draw.
+export let reliefRevision = 0;
+
 /** Both the GLB pavement and the procedurally graded earth have local Y up.
  * Keep the full-field normal (joints, tracks) and add scanned local slopes. */
 export function applyRelief(m: THREE.MeshStandardMaterial, biome: Biome): void {
@@ -232,6 +235,7 @@ export function applyRelief(m: THREE.MeshStandardMaterial, biome: Biome): void {
       texture.anisotropy = 2;
       scan.value = texture;
       neutral.dispose();
+      reliefRevision++;
     });
     reliefCache.set(biome, scan);
     detail = scan;
@@ -247,6 +251,7 @@ export function applyRelief(m: THREE.MeshStandardMaterial, biome: Biome): void {
       texture.anisotropy=4;
       uniform.value=texture;
       neutral.dispose();
+      reliefRevision++;
     });
     strataCache.set(biome,uniform);
     layer=uniform;
