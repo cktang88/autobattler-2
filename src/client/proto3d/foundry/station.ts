@@ -5,7 +5,6 @@ import {titanBattery} from './titanBattery.ts'
 import { leviathanMount } from './leviathanMount.ts'
 import { siegeMount } from './siege-mount.ts';
 import { assaultMount } from './assault-mount.ts';
-import { monarchMount } from './monarch-mount.ts';
 import { trackedBeds } from '../../../shared/mountgeo.ts'
 import { fieldMount } from './fieldmount.ts';
 import * as T from 'three';
@@ -41,7 +40,6 @@ export function station(system:string, width:number, paired:boolean, far:boolean
   if(chassis==='leviathan' && system!=='yoke')return leviathanMount(far,paired,axis,kind==='missilebattery');
   if(chassis==='siegeplat' && system!=='yoke' && !paired)return siegeMount(far,width*.5,axis);
   if(chassis==='juggernaut' && system!=='yoke' && !paired)return assaultMount(far,width,axis,kind);
-  if(chassis==='colossus' && system!=='yoke' && !paired)return monarchMount(far,width,axis,kind);
   const g=new T.Group();
   const torso=system==='torso', launcher=category==='missile'||category==='rocket'||category==='bomb';
   const artillery=category==='artillery'||/siege240|doomsday/.test(kind);

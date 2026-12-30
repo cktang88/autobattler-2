@@ -1,5 +1,4 @@
 import {titanWorkshop,type Workshop} from './titanWorkshop.ts'
-import {monarch} from './monarch.ts'
 import {fleetFittings} from './fleetFittings.ts'
 import {artilleryDeck} from './artillery.ts'
 import { expedition } from './expeditions.ts'
@@ -142,15 +141,13 @@ export function buildHull(kind:string, seed:number, far:boolean, system:string='
   const electric=/plasma|ion|beam|rail|laser|gauss|tesla|energy/.test(system)
   const tracked=!flight&&variant in turretBeds
   const articulated=!flight&&!fit.workshop&&(mech(tools,variant,far,{offsetBreacher:fit.offsetBreacher,weapons,system})||expedition(tools,variant,far,system==='tesla'))
-  const railCarrier=variant==='colossus'&&weapons===1
   if(fit.workshop)titanWorkshop(tools,far,fit.workshop)
-  else if(railCarrier) monarch(tools,far)
   else if(flight) airframe(variant,far,racks,tools)
   else if(tracked) armor(tools,variant,far,floor,weapons,fit.sideFeed)
   else if(!articulated&&walker) buildWalkerHull(variant,drive==='spider',system,far,tools)
   else if(!articulated) platform(variant,drive,far,tools)
   if(variant==='longarm'||variant==='siegeplat')artilleryDeck(tools,variant,far)
-  if(!flight&&!railCarrier)fleetFittings(tools,variant,far)
+  if(!flight)fleetFittings(tools,variant,far)
   if(!system&&variant==='aegis'){
     // Unarmed repair tender. Keep the circular hatch flush with the
     // collar in front of the scanner, clear of its turning arc.

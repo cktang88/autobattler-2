@@ -1,68 +1,189 @@
-import * as T from 'three'
-import type {Surface} from './hulls.ts'
+import {forge} from './walkingPress.ts'
 
-// A crosshead carried by two long recuperators, open along the entire bore.
-// Coordinates are relative to the rotary bearing, as in station(). The fixed
-// side rails carry the trunnions, the gun between them owns the moving slide.
-export function monarchMount(far:boolean,width:number,axis:number,kind:string){
-  const g=new T.Group(), gap=width/2, pin=.082
-  function part(tag:Surface,geo:T.BufferGeometry,x:number,y:number,z:number){
-    const m=new T.Mesh(geo)
-    m.name=tag;m.position.set(x,y,z);g.add(m)
-    return m
-  }
-  function shaft(tag:Surface,x:number,y:number,z:number,r:number,len:number,dir:'x'|'y'|'z'){
-    const m=part(tag,new T.CylinderGeometry(r,r,len,far?10:r>.11?36:14),x,y,z)
-    if(dir==='x')m.rotation.z=Math.PI/2
-    if(dir==='z')m.rotation.x=Math.PI/2
-  }
-  shaft('steel',0,.065,0,.26,.088,'y')
-  shaft('recess',0,.113,0,.245,.022,'y')
-  shaft('trim',0,.129,0,.22,.014,'y')
-  for(const s of [-1,1]){
-    // The recoil buffers terminate in a fork at the pitch axle. The narrowing
-    // front fingers leave room for the tube to depress between the guides.
-    function plate(tag:Surface,z:number,d:number,xy:[number,number][],bevel=.009){
-      const shape=new T.Shape(xy.map(([x,y])=>new T.Vector2(x,y)))
-      const geo=new T.ExtrudeGeometry(shape,{depth:d,bevelEnabled:!far,bevelSegments:1,
-        bevelThickness:bevel,bevelSize:bevel})
-      part(tag,geo,0,0,z*s-d/2)
+type Mill=ReturnType<typeof forge>
+
+// The rear galleries are fixed to the slewing table. The short breech
+// pitches between them and a sliding anvil takes the load into the race.
+// Keep the barrel channel entirely open, fore and aft of the trunnion.
+function flank(f:Mill,far:boolean){
+  const {cast,turn,panel,sheet,bolt,pipe}=f
+  cast('steel',[-1207,133,197,51,317],[-847,26,318,179,437],
+    [-388,12,443,173,452],[-146,37,519,137,433],[51,74,563,137,415],
+    [333,77,396,127,393],[631,159,323,79,381],[883,164,234,41,319])
+  cast('recess',[-737,124,257,109,462],[-393,113,405,153,517],
+    [-113,121,514,156,478],[121,143,458,149,469],[411,109,364,93,434])
+  sheet('steel',66,[-762,282,527,374,312],[-471,283,679,486,313],
+    [-121,281,681,561,411],[138,282,643,523,413],
+    [442,297,576,391,286],[761,292,448,284,199])
+  sheet('armor',54,[-623,293,557,421,338],[-331,311,651,525,421],
+    [-121,315,627,568,484],[-71,312,621,573,462])
+  sheet('armor',66,[-43,302,621,569,471],[114,287,637,556,446],
+    [259,307,596,487,346],[437,291,541,371,271])
+  sheet('armor',45,[453,286,534,369,284],[591,311,506,336,236],
+    [799,276,396,291,193],[922,283,366,248,177])
+  cast('steel',[119,123,283,82,547],[297,126,291,111,536],
+    [518,147,266,61,494],[793,142,219,56,401],[919,181,217,31,343])
+  cast('armor',[96,118,226,56,577],[245,97,229,77,604],
+    [379,116,239,58,583],[631,145,199,33,512])
+  panel('steel',611,48,[[-574,121],[-354,69],[-177,109],[-103,274],
+    [-183,419],[-428,358],[-557,252]])
+  panel('armor',649,39,[[-452,143],[-287,107],[-163,134],[-122,278],[-339,313],[-434,261]])
+  panel('recess',684,9,[[-333,173],[-227,141],[-165,172],[-151,247],[-309,243]])
+  // The tapered web under each cheek carries recoil straight into the
+  // annulus. Between the two webs the rifle can depress over the seal.
+  cast('steel',[-1037,81,119,26,318],[-733,27,143,104,423],
+    [-317,-31,172,145,429],[29,-24,138,169,415],[315,9,142,125,373],[511,91,157,48,346])
+  cast('steel',[-974,77,134,43,393],[-766,45,97,84,468],
+    [-461,-7,91,71,483],[-176,-6,122,76,512],[103,18,133,57,537])
+  if(!far){
+    f.piston([-992,123,495],[-451,39,536],32)
+    turn('steel',[-529,51,583],[-466,84,594],29,31,16)
+    for(let j=0;j<8;j++){
+      const a=(j+.6)*Math.PI/8,c=Math.cos(a),s=Math.sin(a)
+      turn('steel',[482*c,-95,482*s],[510*c,14,510*s],36,27,12)
     }
-    plate('steel',gap+.061,.146,[[-.726,.185],[-.655,.136],[-.217,.121],[-.061,.098],
-      [.222,.126],[.579,.166],[.663,.211],[.604,.233],[.18,.235],[.04,.293],[-.61,.251]])
-    plate('armor',gap+.08,.151,[[-.203,.137],[.116,.125],[.266,.172],[.218,axis+.014],
-      [.132,axis+.085],[.024,axis+.084],[-.076,axis+.018]])
-    plate('armor',gap+.072,.106,[[.266,.163],[.582,.188],[.669,.221],[.662,.257],[.314,.286],[.266,.236]])
-    plate('recess',gap+.129,.008,[[.312,.213],[.618,.224],[.606,.243],[.328,.258]],.003)
-    shaft('steel',pin,axis,s*(gap+.076),.081,.211,'z')
-    shaft('recess',pin,axis,s*(gap+.189),.066,.02,'z')
-    shaft('trim',pin,axis,s*(gap+.205),.047,.017,'z')
-    shaft('armor',pin,axis,s*(gap+.218),.032,.014,'z')
-    // Exposed piston between the accumulator and the armoured crosshead.
-    const z=s*(gap+.086), h=axis+.001
-    shaft('trim',-.308,h,z,.04,.506,'x')
-    shaft('steel',-.527,h,z,.077,.41,'x')
-    shaft('recess',-.326,h,z,.071,.045,'x')
-    shaft('brass',-.288,h,z,.059,.032,'x')
-    shaft('steel',-.736,h,z,.057,.033,'x')
-    shaft('recess',-.755,h,z,.041,.011,'x')
-    plate('armor',gap+.152,.058,[[-.724,.186],[-.602,.164],[-.413,.181],[-.339,h+.01],
-      [-.412,h+.057],[-.672,h+.046],[-.724,h+.008]])
-    for(const x of [-.651,-.443])shaft('armor',x,h,z,.09,.062,'x')
-    if(far)continue
-    shaft('trim',.459,.175,s*(gap+.123),.012,.356,'x')
-    for(const x of [.339,.544])shaft('steel',x,.175,s*(gap+.123),.021,.025,'x')
-    for(const x of [-.677,-.626,-.568,-.511,-.465])shaft('steel',x,h,z,.08,.012,'x')
-    for(const x of [-.661,-.428])shaft('steel',x,h-.051,s*(gap+.187),.018,.024,'z')
-    // A twin shell feed uses heavy tie rods. The electrical variants
-    // expose shielded bus lines alongside the return ram.
-    for(const y of [.174,.202])shaft(kind==='twin120'?'steel':'brass',-.248,y,s*(gap+.141),.01,.361,'x')
-    for(const x of [-.342,-.214,-.116])
-      part('steel',new T.BoxGeometry(.022,.066,.034),x,.187,s*(gap+.135))
+  }
+  // A full-depth trunnion, indexed reduction gear and pressure cap.
+  turn('steel',[0,376,196],[0,376,471],121,158,28)
+  turn('recess',[0,376,379],[0,376,646],189,176,31)
+  if(!far)turn('armor',[0,376,523],[0,376,643],181,176,28)
+  turn('steel',[0,376,612],[0,376,676],166,157,32)
+  if(!far)turn('recess',[0,376,663],[0,376,684],131,125,26)
+  turn('steel',[0,376,far?665:681],[0,376,703],76,69,24)
+  if(far)return
+  turn('recess',[0,376,698],[0,376,709],49,44,16)
+  bolt(0,376,706,27,true)
+  for(let i=0;i<10;i++){
+    const a=i*Math.PI/5
+    bolt(145*Math.cos(a),376+145*Math.sin(a),674,8,true)
+  }
+  for(let i=0;i<5;i++)turn('steel',[-304+26*i,173,692],[-273+26*i,243,692],8,8,7)
+  f.piston([215,216,607],[634,187,501],34)
+  pipe(14,[99,462,574],[271,347,596],[468,286,527],[746,227,445])
+  pipe(12,[-793,164,591],[-654,174,658],[-406,205,655],[-252,297,628],[-121,318,601])
+  turn('steel',[231,207,572],[231,207,662],42,39,17)
+  bolt(231,207,661,22,true)
+  for(const x of [-379,-208])bolt(x,143,682,12,true)
+}
+
+function bustle(f:Mill,far:boolean,gun:string){
+  const {cast,turn,sheet,panel,pipe,vent,bolt}=f
+  cast('steel',[-1481,107,212,103,294],[-1337,41,308,139,377],
+    [-969,52,384,191,487],[-701,61,343,173,493],[-407,122,296,67,462])
+  cast('recess',[-1388,129,253,71,437],[-1267,91,306,153,467],
+    [-927,116,354,154,528],[-512,155,285,103,487])
+  sheet('steel',54,[-1433,153,453,244,186],[-1154,182,601,332,257],
+    [-732,227,683,416,329],[-508,243,615,451,341])
+  if(gun==='twin120'){
+    // Two separate blow-off leaves over the ready rounds, with oblique
+    // extraction rails either side of the loading throat.
+    for(const x of [-1361,-1057]){
+      sheet('armor',41,[x,233,472,313,265],[x+94,204,576,372,292],
+        [x+271,231,631,418,319])
+      turn('steel',[x,173,482],[x+203,194,601],81,73,23)
+      if(!far) {
+        turn('brass',[x-6,171,481],[x+36,176,503],77,77,18)
+        turn('recess',[x-17,169,476],[x,173,482],57,58,18)
+        pipe(11,[x+61,347,312],[x+63,371,289],[x+244,412,317],[x+243,399,367])
+      }
+    }
+    cast('armor',[-1373,122,202,31,546],[-1254,93,203,59,609],
+      [-927,112,244,53,667],[-637,184,274,19,642])
+    return
+  }
+  const coil=gun==='arclance'
+  // Swappable power cartridges are shielded from above but can be
+  // drawn straight back, without lifting the whole turret off its seat.
+  sheet('armor',64,[-1374,271,451,276,217],[-1236,222,538,347,287],
+    [-892,274,588,434,362],[-587,292,553,471,383])
+  cast('steel',[-1353,106,216,61,476],[-1078,74,224,118,578],
+    [-729,116,283,122,602],[-512,148,261,72,574])
+  if(coil){
+    turn('steel',[-1236,269,484],[-596,343,571],114,83,22)
     for(let j=0;j<6;j++){
-      const a=j*Math.PI/3
-      shaft('trim',pin+Math.sin(a)*.055,axis+Math.cos(a)*.055,s*(gap+.202),.006,.013,'z')
+      const x=-1214+j*96,y=273+j*11,z=487+j*13
+      if(!far)turn('recess',[x,y,z],[x+58,y+7,z+7],131-j*6,127-j*6,16)
+      turn('brass',[x+18,y,z+3],[x+38,y+4,z+5],134-j*6,131-j*6,16)
+    }
+    cast('armor',[-1313,173,251,48,519],[-1052,113,216,31,671],
+      [-791,153,252,33,702],[-553,189,345,21,652])
+  }else{
+    const n=far?3:gun==='railgun'?7:4
+    const pitch=461/n
+    for(let j=0;j<n;j++){
+      const x=-1173+j*pitch,y=264+j*78/n,z=477+j*76/n
+      turn('steel',[x,y,z],[x+7,y+101,z+62],pitch*.51,pitch*.48,14)
+      if(!far)turn('trim',[x+5,y+83,z+51],[x+8,y+93,z+62],pitch*.52,pitch*.54,13)
+    }
+    sheet('armor',51,[-1267,496,599,284,214],[-999,582,716,332,268],
+      [-735,618,736,361,329],[-563,556,659,368,314])
+    panel('steel',654,45,[[-1097,122],[-966,101],[-637,152],[-673,302],[-904,292],[-1111,221]])
+    panel('recess',696,26,[[-992,143],[-697,181],[-714,235],[-968,212]])
+    if(!far) {
+      for(let i=0;i<6;i++)turn('steel',[-984+43*i,161+i*4,722],[-961+43*i,211+i*4,722],12,11,7)
+      for(const x of [-1024,-803])bolt(x,251,708,12,true)
     }
   }
-  return g
+  sheet('team',12,[-949,263,589,437,361],[-868,271,589,451,373])
+  if(far)return
+  f.piston([-1352,173,462],[-1086,212,603],31)
+  pipe(14,[-1298,276,401],[-1173,349,372],[-832,423,426],[-642,421,432],[-523,371,483])
+  turn('steel',[-1414,207,337],[-1390,211,411],34,28,15)
+  vent(-1177,319,287,96,94)
+}
+
+// A panoramic sight occupies the port brow. The opposite crescent houses
+// a lower ranging head. Neither enters the swept volume of the receiver.
+function director(f:Mill,far:boolean){
+  const {cast,turn}=f
+  turn('steel',[-361,411,459],[-361,495,459],146,127,22)
+  if(!far)turn('recess',[-361,482,459],[-361,533,459],121,117,24)
+  cast('steel',[-493,496,546,73,466],[-374,508,618,103,471],[-238,512,597,86,477])
+  cast('recess',[-305,529,605,101,478],[-194,518,578,89,481])
+  cast('armor',[-477,532,569,69,466],[-347,587,633,106,471],[-212,578,604,104,483],[-169,568,589,91,481])
+  f.optic(-187,549,513,32)
+  if(!far)f.optic(-187,549,447,19,'light')
+  if(!far){
+    f.pipe(9,[-447,417,511],[-483,504,558],[-361,549,556],[-308,551,562])
+    turn('steel',[-478,429,374],[-447,533,397],19,17)
+  }
+}
+
+export function monarchMount(far:boolean,system:string){
+  const root=forge(far,1),{turn,cast}=root
+  // The lift spigot remains inside the stationary armored well at full
+  // stroke. The rotating seal and carrier plate rise as one assembly.
+  turn('steel',[0,-498,0],[0,8,0],424,439,38)
+  if(!far)turn('recess',[0,-355,0],[0,-317,0],445,445,37)
+  if(!far){
+    for(let j=0;j<12;j++){
+      const a=j*Math.PI/6,c=Math.cos(a),s=Math.sin(a)
+      turn('steel',[421*c,-411,421*s],[444*c,-132,444*s],38,34,10)
+      turn('recess',[431*c,-294,431*s],[433*c,-263,433*s],42,42,12)
+    }
+  }
+  if(!far)turn('recess',[0,-201,0],[0,-166,0],439,441,36)
+  turn('steel',[0,-163,0],[0,-117,0],463,481,41)
+  turn('recess',[0,-102,0],[0,-11,0],526,537,41)
+  turn('steel',[0,-41,0],[0,3,0],557,489,47)
+  cast('steel',[-1462,81,157,159],[-1127,33,212,331],[-519,27,224,391],
+    [-245,14,118,394],[116,-4,83,374],[312,-19,45,357],[457,-16,14,239])
+  cast('recess',[-1347,121,241,138],[-1037,101,326,264],[-675,101,391,262],[-421,121,264,144])
+  cast('armor',[-1277,138,254,156],[-1123,209,313,197],[-794,237,351,182],[-491,161,257,132])
+  root.vent(-894,348,0,234,264)
+  const deck=root.finish()
+  for(const s of [-1,1]){
+    const f=forge(far,s)
+    flank(f,far)
+    bustle(f,far,system)
+    if(s<0)director(f,far)
+    else {
+      f.cast('steel',[271,217,325,66,479],[391,241,377,81,464],
+        [516,206,309,73,451],[573,221,283,42,454])
+      f.optic(561,266,477,39)
+      if(!far)f.optic(565,249,414,19,'light')
+    }
+    deck.add(f.finish())
+  }
+  return deck
 }

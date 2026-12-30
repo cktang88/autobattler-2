@@ -122,7 +122,7 @@ export function runningGear(drive: string, seed: number, far: boolean, variant =
   }
   const wheeled=drive==='wheels';
   const ground=!['rotor','jet','hover','legs','spider'].includes(drive);
-  if(ground&&!fieldGun&&variant!=='aegis'&&variant!=='carriage'&&variant!=='centipede'&&variant!=='bastion'&&variant!=='juggernaut'){
+  if(ground&&!fieldGun&&variant!=='colossus'&&variant!=='aegis'&&variant!=='carriage'&&variant!=='centipede'&&variant!=='bastion'&&variant!=='juggernaut'){
     motion=sprung
     // Load-bearing tub with sloping lower sides, a kick-up at either end and a
     // continuous sill behind each wheel well. The deck sits inside the hull.
@@ -150,7 +150,7 @@ export function runningGear(drive: string, seed: number, far: boolean, variant =
     const l=open?.66:variant==='riot'?.81:.92, w=open?.592:.837
     part(root,facets,'steel',0,0,0,l,1,w)
     part(root,cube,'recess',0,-.087,0,.688*l,.019,.38*w)
-    if(!far && ['crab','juggernaut','colossus','goliath','leviathan','titan'].includes(variant)){
+    if(!far && ['crab','juggernaut','goliath','leviathan','titan'].includes(variant)){
       // Recessed transmission sump between two sacrificial skids. Keep
       // the drain and fasteners above the skids even under compression.
       for(const side of [-1,1]){
@@ -821,7 +821,7 @@ export function runningGear(drive: string, seed: number, far: boolean, variant =
         }
         plug(cyl,'recess',0,0,0,.922,.085)
         // On the siege train only the removable hubcap is painted.
-        const forged=fieldGun||variant==='juggernaut'||variant==='leviathan'||variant==='goliath'||variant==='titan'||variant==='citadel'||variant==='centipede'||armoredAxle
+        const forged=fieldGun||variant==='juggernaut'||variant==='leviathan'||variant==='goliath'||variant==='titan'||variant==='citadel'||variant==='centipede'||variant==='colossus'||armoredAxle
         plug(flange,bearing||forged?'steel':'armor',0,0,0,1,1)
         plug(bell,powered||forged?'steel':'armor',0,0,0,powered?1.18:.82,powered?.98:.74)
         plug(cap,forged?'armor':'steel',0,0,powered?.243:.182,powered?.31:.211,.063)
