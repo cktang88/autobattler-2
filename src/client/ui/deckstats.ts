@@ -2,6 +2,7 @@
 
 import { designRole, type DesignRole } from './design-role.ts';
 import { METERS_PER_CELL } from '../../shared/grid.ts';
+import { isChaffClear } from '../../shared/smartdeploy.ts';
 import { START_SUPPLY } from '../../shared/match.ts';
 import { TIER_NAMES, TUG } from '../../shared/tug.ts';
 import { MODULE_BY_ID } from '../../shared/parts.ts';
@@ -49,7 +50,7 @@ export type Cap = 'aa' | 'armor' | 'swarm' | 'long' | 'front' | 'support' | 'det
 export const CAPS: { id: Cap; label: string; tip: string }[] = [
   { id: 'aa', label: 'Anti-air', tip: 'Can shoot aircraft' },
   { id: 'armor', label: 'Anti-armor', tip: 'Armor-piercing or heavy single hits that crack tanks' },
-  { id: 'swarm', label: 'Anti-swarm', tip: 'Splash, flame, chains or spread that shred light squads' },
+  { id: 'swarm', label: 'Anti-swarm', tip: 'Ground splash, spreading fire, chain lightning or sustained rotary fire against light squads' },
   { id: 'long', label: 'Long range', tip: 'Reaches 80 m or more: artillery, snipers, missiles' },
   { id: 'front', label: 'Frontline', tip: 'Each unit is tough enough to hold the line (lots of hp, armor or shields); a squad of flimsy units does not count' },
   { id: 'support', label: 'Support', tip: 'Repairs, shields, jamming or fire support for allies' },
@@ -84,7 +85,7 @@ export function designInfo(d: Design): DesignInfo | null {
     if (m.kind === 'weapon') {
       if (m.targetsAir) caps.add('aa');
       if ((m.ap ?? 0) >= 0.3 || (m.damage ?? 0) >= 60) caps.add('armor');
-      if ((m.splash ?? 0) > 0 || m.chain || m.burn || (m.pellets ?? 1) > 2 || m.category === 'flame') caps.add('swarm');
+      if (isChaffClear(m)) caps.add('swarm');
     }
     if (m.heal || m.shieldAura || m.jammer || m.fireRateAura || m.paint) caps.add('support');
     if (m.detect) caps.add('detect');
@@ -148,7 +149,7 @@ export function analyzeDeck(deck: Design[], mode: 'match' | 'tug' = 'match'): De
   if (!capCount.aa) w.push({ level: 'bad', text: 'No anti-air: enemy aircraft will be untouchable.' });
   else if (capCount.aa === 1) w.push({ level: 'warn', text: 'Only one design can hit aircraft. A heavy air push could swamp it.' });
   if (!capCount.armor) w.push({ level: 'warn', text: 'No anti-armor: heavy tanks will shrug off your fire.' });
-  if (!capCount.swarm) w.push({ level: 'warn', text: 'No splash, flame or chain weapons: big light squads will be hard to clear.' });
+  if (!capCount.swarm) w.push({ level: 'warn', text: 'No anti-swarm weapons. Add a Riot unit to cover the front line.' });
   if (!capCount.front) w.push({ level: 'warn', text: 'No frontline: nothing tough to soak damage for the rest of the army.' });
   if (!capCount.long) w.push({ level: 'warn', text: 'Nothing reaches 80 m: artillery and snipers will outrange you.' });
   if (!capCount.detect) w.push({ level: 'warn', text: 'No sensors: cloaked units stay hidden until they fire.' });

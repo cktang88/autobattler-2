@@ -23,7 +23,12 @@ export const STARTER_DECK: Design[] = [
 
 export const STARTER_DESIGNS: Design[] = [
   ...STARTER_DECK,
-  // Indirect swarm control for clustered enemies behind screens.
+  // Complete Riot rack for the garage. Swap one into the nine-card deck
+  // to answer a particular kind of swarm without spending several slots.
+  { id: 'starter-dynamo', name: 'Riot Dynamo', chassis: 'riot', mobility: 'treads', mounts: ['tesla', 'tesla'] },
+  { id: 'starter-quake', name: 'Riot Quake', chassis: 'riot', mobility: 'treads', mounts: ['concussion', 'concussion'] },
+  { id: 'starter-rotary', name: 'Riot Rotary', chassis: 'riot', mobility: 'treads', mounts: ['minigun', 'minigun'] },
+  { id: 'starter-darts', name: 'Riot Darts', chassis: 'riot', mobility: 'treads', mounts: ['flechette', 'flechette'] },
   { id: 'starter-barrage', name: 'Riot Barrage', chassis: 'riot', mobility: 'treads', mounts: ['grenade', 'grenade'] },
   // ---- cheap swarm ----
   { id: 'starter-torchbug', name: 'Torchbug', chassis: 'scout', mobility: 'wheels', mounts: ['flamer'] },

@@ -50,6 +50,11 @@ export function designRole(d: Design, s: UnitStats | null): DesignRole {
   if (main.targetsAir && (main.airBonus ?? 1) >= 1.25) return job('antiair', 'Bonus damage against aircraft. Can also fire at ground units.');
   if (frame && frame.size >= 4 && main.category === 'cannon' && (main.splash ?? 0) >= 1) return job('siege');
   if (range <= 10 && isChaffClear(main)) {
+    if (main.chain) return job('riot', 'Chain lightning jumps between nearby targets and overloads shields.');
+    if (main.spinUp) return job('riot', 'Keep the barrels spinning against a steady stream of light attackers.');
+    if (main.impulse && main.splash) return job('riot', 'Push light ground units apart with expanding pressure waves.');
+    if (main.pellets && main.pierce) return job('riot', 'Fire down a packed column. The darts pass through the front rank.');
+    if (main.pellets && main.impulse) return job('riot', 'Meet a melee rush at close range. Pellet damage falls off with distance.');
     if (main.minRange) return job('riot', 'Blast groups of light units. Keep an escort inside the minimum range.');
     return job('riot', 'Screen the line against light swarms. Watch for fire and long-range skirmishers.');
   }

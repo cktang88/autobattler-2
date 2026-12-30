@@ -49,3 +49,18 @@ test('card jobs reflect actual weapons on the same frame and distinguish scouts 
   assert.equal(designInfo({ ...gun, mounts: ['quad20', null] })!.job.label, 'Anti-air');
   assert.equal(designInfo({ ...gun, mounts: ['flechette', null] })!.job.label, 'Riot');
 });
+
+test('the six ground batteries show different Riot tactics and Skywall stays dedicated AA', () => {
+  const tips = new Set<string>();
+  for (const name of ['Guard', 'Dynamo', 'Quake', 'Darts', 'Rotary', 'Barrage']) {
+    const d = starter('Riot ' + name);
+    const i = designInfo(d)!;
+    assert.ok(i.caps.has('swarm'), name);
+    assert.equal(i.job.label, 'Riot', name);
+    tips.add(i.job.tip);
+    assert.equal(d.mounts[0], d.mounts[1]);
+  }
+  assert.equal(tips.size, 6);
+  const sky = designInfo(starter('Skywall'))!;
+  assert.ok(sky.caps.has('aa') && !sky.caps.has('swarm'));
+});
