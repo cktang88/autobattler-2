@@ -1,0 +1,66 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import * as T from 'three';
+import {buildGun} from '../src/client/proto3d/foundry/guns.ts';
+
+// Shoot back into the modeled rim. A floating marker or a solid plate
+// across the channel can pass a forward-only projectile test.
+function openTo(g:T.Group, radius:number, depth:number) {
+  const ray=new T.Raycaster();
+  ray.ray.direction.set(-1,0,0);
+  ray.far=depth+.01;
+  g.updateMatrixWorld(true);
+  const markers=g.getObjectsByProperty('name','muzzle');
+  for(const m of markers) {
+    const p=m.getWorldPosition(new T.Vector3());
+    assert.equal(p.x,1);
+    for(let i=-1;i<8;i++) {
+      const a=i*Math.PI/4;
+      ray.ray.origin.copy(p);
+      ray.ray.origin.x+=.01;
+      if(i>=0) {
+        ray.ray.origin.y+=radius*Math.cos(a);
+        ray.ray.origin.z+=radius*Math.sin(a);
+      }
+      const hit=ray.intersectObject(g)[0];
+      assert.ok(!hit,g.name+' '+p.toArray()+' blocked at '+hit?.point.toArray());
+    }
+  }
+  return markers;
+}
+
+test('the two mass-driver launch axes stay open from their injection collars to the pole tips',()=>{
+  for(const far of [false,true]){
+    const g=buildGun('massdriver',4,far,'lance');
+    const tips=openTo(g,.037,.54);
+    assert.deepEqual(tips.map(m=>m.position.z),[.093,-.093]);
+    assert.ok(tips.every(m=>m.parent?.name==='recoil'));
+    if(!far) {
+      const selectors=new Set<number>();
+      g.traverse(p=>{if(p.userData.machine)selectors.add(p.userData.machine[0]);});
+      assert.deepEqual([...selectors].sort(),[4,5]);
+    }
+  }
+});
+
+test('only the Avenger barrels rotate, while the chain advances on the fixed receiver',()=>{
+  for (const id of ['goliath','monolith']) {
+    const g=buildGun('avenger',4,false,id);
+    const rotor=g.getObjectByName('spin')!;
+    let links=0;
+    g.traverse(p=>{
+      if(p.userData.machine?.[0]===4) {
+        assert.equal(p.parent,g);
+        assert.ok(Math.hypot(...p.userData.machine.slice(2))>.02);
+        links++;
+      }
+    });
+    assert.ok(links>=10);
+    for (const angle of [0,.48,2.07]) {
+      rotor.rotation.x=angle;
+      const tips=openTo(g,.019,.013);
+      assert.equal(tips.length,7);
+      assert.ok(tips.every(m=>m.parent===rotor));
+    }
+  }
+});

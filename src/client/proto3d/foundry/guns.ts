@@ -1,6 +1,7 @@
 import {flightCassette} from './flightCassette.ts';
 import {payloadBay} from './payloadBay.ts';
 import * as THREE from 'three';
+import { massDriver, rotary } from './kineticGuns.ts';
 
 type Surface = 'ion'|'brass'|'armor'|'steel'|'recess'|'trim'|'team'|'glass'|'light'|'heat'|'rubber';
 const colors = {ion:0x96c8ff, brass:0xc39045, armor:0x536060, steel:0x353c44, recess:0x0b1014, trim:0xadb4ae,
@@ -30,6 +31,9 @@ function gunGeometry(kind:string, seed:number, far:boolean, chassis:string, flan
   recoil.name = 'recoil';
   gun.add(recoil);
   let parent = gun;
+  function workshop() {
+    return {gun,recoil,plate,tube,box,cover,loom,markMuzzle,mount(g:THREE.Group){parent=g;}};
+  }
   function markMuzzle(x:number,y:number,z:number) {
     const marker=new THREE.Object3D();
     marker.name='muzzle';
@@ -544,6 +548,7 @@ function gunGeometry(kind:string, seed:number, far:boolean, chassis:string, flan
       muzzle(.973,1,y,z,.034,.023);
       markMuzzle(1,y,z);
     }
+    if(!far)rotary(workshop(),spindle,true,flank);
     return gun;
   }
   if(chassis==='strider' && id==='atgm'){
@@ -1468,6 +1473,7 @@ function gunGeometry(kind:string, seed:number, far:boolean, chassis:string, flan
       markMuzzle(1,y,z);
       if(!far)for(const x of [.456,.811])tube('trim',x,x+.024,y,z,.037,.037,10);
     }
+    if(!far && id==='avenger')rotary(workshop(),spin,false,flank);
   }else if(arc){
     // A capacitor tray sits under twin return lines. Coils and emitters
     // slide under the connection rack without flexing the rear fittings.
@@ -1844,33 +1850,22 @@ function gunGeometry(kind:string, seed:number, far:boolean, chassis:string, flan
         }
       }
     }
+    if(id==='massdriver'){
+      massDriver(workshop(),far);
+      return gun;
+    }
     const count=rail?2:3+variant%2;
     tube('steel',.17,.439,0,0,.151,.113);
     parent=recoil;
-    const emitters=id==='massdriver'?2:1;
-    for(let i=0;i<emitters;i++){
-      const theta=i*2*Math.PI/emitters,r=emitters===1?0:.093;
-      markMuzzle(1,-r*Math.sin(theta),r*Math.cos(theta));
-    }
+    markMuzzle(1,0,0);
     tube('recess',.39,.836,0,0,.081,.051);
     tube('light',.812,.864,0,0,.052,.036);
-    if(id==='massdriver'||id==='gauss'){
+    if(id==='gauss'){
       for(const sign of sides){
-        const h=id==='massdriver'?.147:.107;
+        const h=.107;
         plate('steel',.21,.864,h*sign,0,.069,.249,.59,-sign*.52);
         plate('armor',.275,.51,h*sign,0,.084,.309,.93,-sign*.514);
         plate('team',.271,.313,h*sign,0,.087,.311,.979,-sign*.514);
-        if(id==='massdriver'){
-          plate('steel',.117,.749,.049,sign*.173,.202,.106,.662,-.471);
-          plate('armor',.169,.552,.092,sign*.205,.177,.079,.863,-.277);
-          if(!far){
-            plate('steel',.312,.493,h*sign,sign*.122,.161,.074,.71,-.189);
-            tube('trim',.213,.643,.086,sign*.237,.015,.011,10);
-            for(const x of [.261,.477])plate('steel',x,x+.043,.087,sign*.232,.073,.051,.825,-.14);
-            loom('steel',.014,[.222,h*sign,sign*.11],[.308,.227*sign,sign*.122],
-              [.479,.209*sign,sign*.106],[.583,h*sign,sign*.095]);
-          }
-        }
         if(!far)for(let j=0;j<4;j++){
           const x=.526+j*.064;
           box('trim',x,x+.024,h*sign,0,.062,.214);
