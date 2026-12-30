@@ -349,6 +349,8 @@ QUICK=1 OUT=/tmp/discharge node scripts/3d/battle.cjs --giants rifle goliath fla
 node --test test/projectile-launch.test.ts test/fire-control.test.ts test/walker-clearance.test.ts test/flight-stations.test.ts
 ```
 
+Before filming, run `node scripts/3d/muzzle-audit.ts` with the affected chassis IDs. Compare the [working face and charge sequence](research/weapon-art.md#when-an-emitter-reads-as-a-lamp) with power off, at maximum current and after release. Preserve individual lenses at peak brightness and keep the exterior lip visible. A fixed colored cap or a muzzle flash covering a plugged bore fails review.
+
 The recorder compares each newly visible projectile with the posed muzzle or release shoe on that frame. A distance over 0.001 cell fails the capture. The `alignment` field in each vehicle’s `stats.json` is the dot product of the bore axis and initial direction. A single direct shot should be close to 1. Pellets can spread. Instant beams have no projectile sample, so inspect both ends of the beam in the frames.
 
 The Warden, Warhulk, Heavy Helicopter, Strike Jet, Strategic Bomber and Delta Wing all measured zero launch offset on their first discharge in the seed 5 review. The Lance crop was widened to retain the tip of the accelerator. The most crowded view is the Heavy Helicopter at ignition, where the flash briefly hides detail between the rotor masts. Check the frames on either side as well. The clearance tests cover approaching targets, outward fire, rotor sweeps and downward releases. They do not certify every rearward angle or overlapping target.
