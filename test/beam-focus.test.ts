@@ -1,17 +1,22 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { engagement } from '../scripts/3d/roster-drill.js';
+import { Battle } from '../src/shared/sim/battle.ts';
+import type { Design } from '../src/shared/types.ts';
 import { TICK_RATE } from '../src/shared/sim/types.ts';
 import { FieldView3D } from '../src/client/render3d/FieldView3D.ts';
 
 test('Annihilator reports actual lock strength through saturation and resets on the next hull', () => {
-  const { fight, tick, target } = engagement('titan', 0, 5);
-  const battle = fight();
-  const lead = battle.units[1];
-  battle.spawnBlock(1, 3, target, 3, [{ x:lead.x-5, y:lead.y-6 }], 90);
+  const battle = new Battle({seed:5,sides:[{designs:[],units:[]},{designs:[],units:[]}]});
+  const tank:Design = {id:'tank',name:'Tank',chassis:'titan',mobility:'megatracks',
+    mounts:['annihilator','siegeplasma','cannon',null,null]};
+  const target:Design = {id:'target',name:'Target',chassis:'goliath',mobility:'megatracks',
+    mounts:[null,null,null,'sensor']};
+  battle.spawnBlock(0, 1, tank, 1, [{x:48,y:60}]);
+  battle.spawnBlock(1, 2, target, 3, [{x:50,y:32}], 90);
+  battle.spawnBlock(1, 3, target, 3, [{x:45,y:26}], 90);
   let start = -1, victim, saturated = false;
   const ids = new Set();
-  while (!battle.done && battle.tick < tick + TICK_RATE * 16) {
+  while (!battle.done && battle.tick < TICK_RATE * 30) {
     battle.step();
     for (const e of battle.events) {
       if (e.t !== 'beam' || e.moduleId !== 'annihilator') continue;
