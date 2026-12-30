@@ -13,7 +13,20 @@ test('both projector outlets remain open to the full stream diameter on both det
     assert.equal(m.parent?.name,'recoil')
     assert.deepEqual(m.position.toArray(),[1,0,0])
     const controls=new Set<number>()
-    g.traverse(o=>{if(o.userData.machine)controls.add(o.userData.machine[0])})
+    const sources=new Set<number>()
+    g.traverse(o=>{
+      if(o.userData.machine)controls.add(o.userData.machine[0])
+      if(!(o instanceof T.Mesh))return
+      assert.ok(!['ion','light','heat'].includes(o.name),'always-on light on the projector')
+      if(!o.userData.excited)return
+      assert.ok(!o.userData.machine,'moving metal masks the power channel')
+      // Measure actual seated glass, including the two off-axis pilots.
+      o.geometry.computeBoundingBox()
+      const front=o.geometry.boundingBox!.max.x
+      assert.ok(front<.969,'powered surface reaches the exit')
+      if(front>.91)sources.add(Math.sign(o.position.z))
+    })
+    assert.equal(sources.size,far?0:id==='inferno'?3:1,'missing igniter')
     if(!far)assert.ok(controls.has(5))
     const r=g.userData.boreDiameter*.5
     const caster=new T.Raycaster()
