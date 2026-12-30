@@ -2631,27 +2631,35 @@ export class FieldView3D implements BattleView {
   // Perspective can put an entire battlefield behind a single close hull.
   // Use the same screen-space detail cut for fallen and moving vehicles.
   private farRank(rig: Rig, x: number, h: number, z: number): boolean | 'formation' | 'miniature' | undefined {
+    // A fixed preset applies before the first upload. Automatic quality
+    // is measured in render(), one frame after the rigs are submitted.
+    const level = typeof this.quality === 'number' ? this.quality : this.level;
     const depth = -this.v3.set(x, h, z).applyMatrix4(this.camera.matrixWorldInverse).z;
     const projected = this.cssH / (2 * Math.tan(FOV * Math.PI / 360) * Math.max(.1, depth));
     // Airframes keep their full rotor and wing spans until even those
     // occupy just a handful of pixels on the shadowless path.
-    if ((!rig.flying || this.level === 3) && rig.tpl.unit.root.name === 'foundry') {
+    if ((!rig.flying || level === 3) && rig.tpl.unit.root.name === 'foundry') {
       const span = projected * Math.max(rig.L, rig.W, rig.height);
       // Hysteresis prevents walking or camera shake from toggling the mesh.
-      const cutoff = rig.flying ? 17 : this.level >= 2 ? (rig.S >= 3 ? 30 : 36) : 24;
+      const cutoff = rig.flying ? 17 : level >= 2 ? (rig.S >= 3 ? 30 : 36) : 24;
       rig.inFormation = span < cutoff * (rig.inFormation ? 1.1 : 1);
-      // At 14 pixels, the extra error bound stays around one pixel.
-      // Keep moving parts in their own section even at this distance.
-      if (rig.inFormation && this.level === 3 && this.cam.k < 1.8 * this.cam.minK && span < 14) return 'miniature';
+      // Keep a design in one instance batch until its plan and a
+      // half-height allowance resolve together. Always promote nearer
+      // members by 14 actual pixels, even at a low camera angle.
+      if (level === 3) {
+        const nominal = this.cam.k * (Math.max(rig.L, rig.W) + .5 * rig.height);
+        rig.inMiniature = Math.max(span, nominal) < (rig.inMiniature ? 14 : 12.75);
+      } else rig.inMiniature = false;
+      if (rig.inMiniature) return 'miniature';
       if (rig.inFormation) return 'formation';
     }
     // A titan can occupy 130 pixels even when a scout is a dozen pixels
     // wide. Preserve its mechanical detail at tactical zoom.
     // Avoid full receiver assemblies in the rear ranks when recovering
     // from a stall. Hero subjects still cross to the near rig on approach.
-    if (this.level >= 2 && rig.tpl.unit.root.name === 'foundry') {
+    if (level >= 2 && rig.tpl.unit.root.name === 'foundry') {
       const span = projected * Math.max(rig.L,rig.W);
-      if (this.level === 2) return span < 106;
+      if (level === 2) return span < 106;
       // A barrel or shoulder can cross the bottom edge long before its
       // vehicle enters frame. Spend the hero budget on the visible rank.
       const margin = .14 * span;
@@ -2668,7 +2676,7 @@ export class FieldView3D implements BattleView {
       rig.inDetail = projected >= threshold * (rig.inDetail ? 1 : 1.1);
       if (!rig.inDetail) return true;
     }
-    if(rig.S>=4 && this.level<2 && rig.tpl.unit.root.name==='foundry')
+    if(rig.S>=4 && level<2 && rig.tpl.unit.root.name==='foundry')
       return projected*Math.max(rig.L,rig.W)<88;
     return projected < (rig.S <= 2 ? 43 : 32) ? true : undefined;
   }

@@ -67,3 +67,36 @@ test('small-unit camera detail follows the projected hull and does not flap near
   rig.L = 2.34;
   assert.equal(rank(104), undefined);
 });
+
+test('low quality keeps the first formation together through pinch zoom and promotes near members', async () => {
+  const { FieldView3D } = await import('../src/client/render3d/FieldView3D.ts');
+  const { FOV } = await import('../src/client/render3d/view3d.ts');
+  const view = Object.assign(Object.create(FieldView3D.prototype), {
+    camera: new THREE.PerspectiveCamera(), v3: new THREE.Vector3(), cssH: 720, level: 0,
+    quality: 3, cam: { k: 12.4, minK: 7 },
+  });
+  const rig = {
+    S: 1, L: .7, W: .65, height: .42, inFormation: false, inMiniature: false,
+    tpl: { design: {chassis: 'scout'}, unit: {root: {name: 'foundry'}} },
+  };
+  const focal = view.cssH / (2 * Math.tan(FOV * Math.PI / 360));
+  const rank = (span: number) => view.farRank(rig, 0, 0, -focal*rig.L/span);
+  assert.equal(rank(10), 'miniature');
+  view.cam.k = 12.9;
+  assert.equal(rank(13.1), 'miniature');
+  assert.equal(rank(14.1), 'formation');
+  view.cam.k = 12.4;
+  assert.equal(rank(13.1), 'formation');
+  assert.equal(rank(10), 'miniature');
+  view.cam.k = 16;
+  assert.equal(rank(10), 'formation');
+  view.cam.k = 14.8;
+  assert.equal(rank(10), 'formation');
+  view.cam.k = 13.8;
+  assert.equal(rank(10), 'miniature');
+  view.quality = 2;
+  assert.equal(rank(10), 'formation');
+  view.quality = 'auto';
+  view.level = 3;
+  assert.equal(rank(10), 'miniature');
+});

@@ -366,6 +366,7 @@ export class Rig {
   /** true for rigs that never move again (wrecks): transforms are not recomputed */
   frozen = false;
   inFormation = false;
+  inMiniature = false;
   inDetail = false;
   private settle = 2;
   /** walkers: odometer signed along the stride axis (runs back while reversing), its current sign, and how long the
@@ -1402,6 +1403,7 @@ export class UnitLayer {
     const r = this.free.get(t.key)?.pop() ?? new Rig(t);
     if (r.dirty) r.restPose();
     r.inFormation = false;
+    r.inMiniature = false;
     r.machineTime = 0;
     r.inDetail = false;
     r.cut=undefined;
