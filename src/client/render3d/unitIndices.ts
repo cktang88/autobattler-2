@@ -1,6 +1,6 @@
 import { BufferAttribute, MeshDepthMaterial, type BufferGeometry, type InstancedMesh } from 'three';
 import { MeshoptSimplifier } from 'meshoptimizer';
-import { shadowFaces } from './shadowFaces.ts';
+import { cameraFaces, shadowFaces } from './shadowFaces.ts';
 
 interface Streams {
   paint: BufferAttribute;
@@ -68,7 +68,10 @@ export function indexBatch(im: InstancedMesh, beginShadow: () => void, endShadow
     if (streams) g.index = streams[pass];
   };
   const after = () => { im.geometry.index = source; };
-  im.onBeforeRender = () => before('paint');
+  im.onBeforeRender = (_renderer, _scene, camera, _geometry, material) => {
+    before('paint');
+    if (im.geometry.index !== source) cameraFaces(im, camera, material);
+  };
   im.onAfterRender = after;
   im.onBeforeShadow = (_renderer, _scene, _camera, lightCamera, _geometry, depth) => {
     beginShadow();
