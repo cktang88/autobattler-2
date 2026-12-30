@@ -17,6 +17,7 @@ import { FlashLights } from './flashLights.ts';
 import { BeamChannels, BeamProfile, type BeamOptions } from './beamChannels.ts';
 import { uploadPrefix } from './upload.ts';
 import { deployVanes, MOTOR_PAINT, motorFinish, motorGeometry } from './motorBody.ts';
+import { gravityFinish, gravityGeometry, gravityProfile, STORE_PAINT } from './gravityBody.ts';
 
 const R = (a: number, b: number) => a + Math.random() * (b - a);
 const _rc = new THREE.Color();
@@ -1184,7 +1185,7 @@ export interface ShellLook {
   /** 0..1: how hot the nose glows (siege / doomsday shells) */
   readonly heat: number;
 }
-export type ShellShape = 'ogive' | 'bomb' | 'rocket';
+export type ShellShape = 'ogive' | 'bomb' | 'rocket' | 'gravity';
 
 /** lathe profile [axis 0..1 from tail to nose, radius (0.5 = full calibre)] turned so the round points down +x, centred */
 function latheX(profile: readonly (readonly [number, number])[], seg: number): THREE.BufferGeometry {
@@ -1229,7 +1230,7 @@ function ogiveGeometry(): THREE.BufferGeometry {
   p.push([1, 0]);
   return withParts(latheX(p, 14), []);
 }
-/** mortar bomb / aerial bomb: a teardrop with a tail boom and four fins */
+/** Mortar bomb: a teardrop with a tail boom and four fins. */
 function bombGeometry(): THREE.BufferGeometry {
   const p: [number, number][] = [[0, 0], [0, 0.13], [0.3, 0.13], [0.46, 0.36], [0.62, 0.5], [0.76, 0.48], [0.88, 0.4], [0.96, 0.25], [1, 0]];
   return withParts(latheX(p, 12), fins(-0.5, -0.17, 0.06, 0.52, 0.035));
@@ -1247,6 +1248,7 @@ attribute vec4 iBand; attribute vec4 iGlow; attribute float part;
 varying vec4 vBand; varying vec4 vGlow; varying vec3 vLoc; varying float vPart; varying float vSeed;`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
 ${deployVanes}
+${gravityProfile}
 vBand = iBand; vGlow = iGlow; vLoc = transformed; vPart = part; vSeed = float(gl_InstanceID);`);
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
@@ -1283,6 +1285,8 @@ if (shPat == 1) { // turned steel, paired driving bands, threaded fuze collar
   shM = (sBand(shX, 0.16, 0.035) + sBand(shX, 0.06, 0.025) + sBand(shX, -0.32, 0.035)) * (1.0 - shFin) + shFin;
 } else if (shPat == ${MOTOR_PAINT.rocket} || shPat == ${MOTOR_PAINT.guided}) {
 ${motorFinish}
+} else if (shPat >= ${STORE_PAINT.iron} && shPat <= ${STORE_PAINT.stunDispenser}) {
+${gravityFinish}
 } else if (shPat == 6) { // molten: the whole casing flickers with licking flame
   float fl = 0.5 + 0.5 * sin(shX * 26.0 + shA * 3.0 + uTime * 21.0 + vSeed * 2.3) * sin(shX * 11.0 - shA * 2.0 - uTime * 13.0);
   shM = fl * (1.0 - shFin * 0.5); shE = shM * 1.6 + 0.15;
@@ -1393,13 +1397,16 @@ export class ProjLayer {
     this.bodies.instanceColor!.setUsage(THREE.DynamicDrawUsage);
     this.bodies.frustumCulled = false; this.bodies.count = 0;
     const mat = shellMaterial(this.uTime);
-    this.shells = { ogive: new ShellSet(ogiveGeometry(), mat, 600), bomb: new ShellSet(bombGeometry(), mat, 600), rocket: new ShellSet(motorGeometry(), mat, 800) };
+    this.shells = {
+      ogive: new ShellSet(ogiveGeometry(), mat, 600), bomb: new ShellSet(bombGeometry(), mat, 600),
+      rocket: new ShellSet(motorGeometry(), mat, 800), gravity: new ShellSet(gravityGeometry(), mat, 600),
+    };
     this.orbs = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.5, 2), orbMaterial(this.uTime), 300);
     this.orbs.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.orbs.setColorAt(0, new THREE.Color(1, 1, 1));
     this.orbs.instanceColor!.setUsage(THREE.DynamicDrawUsage);
     this.orbs.frustumCulled = false; this.orbs.count = 0; this.orbs.renderOrder = 8;
-    this.group.add(this.bodies, this.shells.ogive.mesh, this.shells.bomb.mesh, this.shells.rocket.mesh, this.orbs, this.streaks.mesh);
+    this.group.add(this.bodies, ...Object.values(this.shells).map(set=>set.mesh), this.orbs, this.streaks.mesh);
   }
   begin(time?: number): void { this.streaks.begin(time); this.side = undefined; this.nb = 0; this.no = 0; if (time !== undefined) this.uTime.value = time; }
   /** bright streak (tracer round / energy bolt) from tail to head */
@@ -1464,7 +1471,7 @@ export class ProjLayer {
     this.streaks.end();
     this.bodies.count = this.nb;
     uploadPrefix(this.bodies.instanceMatrix, this.nb); uploadPrefix(this.bodies.instanceColor!, this.nb);
-    this.shells.ogive.end(); this.shells.bomb.end(); this.shells.rocket.end();
+    this.shells.ogive.end(); this.shells.bomb.end(); this.shells.rocket.end(); this.shells.gravity.end();
     this.orbs.count = this.no;
     uploadPrefix(this.orbs.instanceMatrix, this.no); uploadPrefix(this.orbs.instanceColor!, this.no);
   }

@@ -8,6 +8,7 @@ import { flakCurtain, flakStandoff, graze, pressureWake, spall, ventGas } from '
 import { Booster } from './booster.ts';
 import { batteryLane, breechBlast, incendiaryHit, nuclearHit, payloadWake, purgeLauncher, rocketMotor, salvoHit, splitCarrier, spreadSalvo } from './heavyPayload.ts';
 import { GravityRelease, dispenserCell } from './gravity-release.ts';
+import { gravityRoll, STORE_PAINT, vaneDeployment } from './gravityBody.ts';
 import { discharge, readElectrodes, type ArcContact } from './discharge.ts';
 import { ordnanceScale } from './ordnance.ts';
 import { BattleQueue } from './battleQueue.ts'
@@ -400,11 +401,12 @@ const LOOK = {
   rocket: look([.084,.103,.077], [.72,.48,.099], SHELL_PAT.rocket),
   mlrs: look([.073,.089,.093], [.57,.098,.048], SHELL_PAT.rocket),
   incend: look([.107,.079,.065], [.81,.238,.058], SHELL_PAT.rocket),
-  /** aerial bombs: olive iron bomb with yellow nose bands and fins; blockbuster blued steel; stun / EMP pale blue */
-  bomb: look([0.2, 0.23, 0.13], [0.95, 0.75, 0.1], SHELL_PAT.rings),
-  dispenser: look([.134, .155, .166], [.72, .54, .17], SHELL_PAT.rings),
-  bigBomb: look([.072, .089, .105], [.61, .37, .16], SHELL_PAT.jacket),
-  stunBomb: look([0.5, 0.6, 0.72], [0.45, 0.95, 2.6], SHELL_PAT.pulse),
+  /** Dropped stores carry a single ordnance band. Only electric collars emit light. */
+  bomb: look([.098,.112,.074], [.57,.36,.062], STORE_PAINT.iron),
+  bigBomb: look([.072,.089,.105], [.61,.37,.16], STORE_PAINT.heavy),
+  dispenser: look([.134,.155,.166], [.59,.397,.09], STORE_PAINT.dispenser),
+  stunBomb: look([.118,.146,.186], [.19,.48,1.1], STORE_PAINT.electric),
+  stunDispenser: look([.118,.146,.186], [.19,.48,1.1], STORE_PAINT.stunDispenser),
 } as const;
 
 /** families whose rounds are drawn as near-instant flashes: a thin bright line that sweeps a chunk of the path to the
@@ -1924,8 +1926,9 @@ export class FieldView3D implements BattleView {
         const booster = p.kind === 'rocket' || p.kind === 'missile';
         // A salvo has a single trigger event. Additional missiles walk the rack,
         // while every pellet of a shotgun discharge leaves the same muzzle.
+        const rack = st.fam === 'bomb' ? rig ?? this.bu.get(p.src!)?.rig : undefined;
         const cell = st.fam === 'bomb' ? dispenserCell(p.id-(p.shot ?? p.id), st.def?.pellets ?? 1,
-          rig?.muzzleCount?.(p.mount!) ?? st.def?.barrels ?? 1) : undefined;
+          rack?.muzzleCount?.(p.mount!) ?? st.def?.barrels ?? 1) : undefined;
         const bi = cell?.tube ?? (p.shot !== undefined ? this.shotBarrels.get(p.shot) : undefined)
           ?? (booster && rig ? rig.nextBarrel(p.mount!) : this.lastBarrel.get(key) ?? 0);
         const tip = rig?.muzzleWorld(p.mount!, _v3, bi);
@@ -2015,7 +2018,7 @@ export class FieldView3D implements BattleView {
         if (p.moduleId==='inferno' && key>=0) rec.fuelKey=key;
         seen.set(p.id, rec);
         if (cell) {
-          rec.drop = new GravityRelease(rig, p.mount!, cell, _v3.set(sx,y0,sz0), bore ?? _v3b.set(ca,0,sa),
+          rec.drop = new GravityRelease(rack, p.mount!, cell, _v3.set(sx,y0,sz0), bore ?? _v3b.set(ca,0,sa),
             (.08+.07*warheadOf(st.def)) * (cell.size > 1 ? .62 : 1));
         }
         if (booster) {
@@ -2317,9 +2320,11 @@ export class FieldView3D implements BattleView {
               const stun = !!st.def?.stun;
               const d = drop.diameter * (drop.separated ? .43 : 1);
               const len = drop.length * (drop.separated ? .122 : 1);
-              const paint = stun ? LOOK.stunBomb : drop.cluster ? LOOK.dispenser :
-                warheadOf(st.def) > 1.2 ? LOOK.bigBomb : LOOK.bomb;
-              proj.shell(drop.cluster ? 'ogive' : 'bomb', X, H, Z, dx, dy, dz, len, d, age * 3 + rec.seed, paint);
+              const paint = drop.cluster ? stun ? LOOK.stunDispenser : LOOK.dispenser :
+                stun ? LOOK.stunBomb : warheadOf(st.def) > 1.2 ? LOOK.bigBomb : LOOK.bomb;
+              proj.shell(drop.separated ? 'ogive' : 'gravity', X, H, Z, dx, dy, dz, len, d,
+                gravityRoll(q,age,rec.seed,drop.separated),paint,1,1,
+                drop.separated ? 0 : vaneDeployment(drop.origin.y-H,d));
               if (drop.opening && drop.leader) {
                 this.fx.trail(X, H, Z, 'spark', .58);
                 this.fx.trail(X, H, Z, 'contrail', .41);
