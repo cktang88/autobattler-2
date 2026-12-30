@@ -129,13 +129,13 @@ function meleeSample(rig,mount,other) {
     pitch:wrist.pitch.rotation.z,grip:wrist.bite ? wrist.action.rotation.z : undefined};
 }
 
-window.film = ({key, team, seed, frames, sub=1, angle, quality, poseOnly}) => {
+window.film = ({key, team, seed, frames, sub=1, angle, quality, poseOnly, after=0, zoom=1}) => {
   const {fight, design, target, primary, tick, angle:facing} = engagement(key,team,seed);
   let state = seed;
   Math.random = () => ((state = (Math.imul(1664525,state)+1013904223)>>>0)/4294967296);
   const b = fight(), a = b.units[0];
   const top = angle==='top', tactical = angle==='tactical';
-  const lead = Math.min(tick-1,Math.floor(frames/2));
+  const lead = Math.min(tick-1, Math.floor(frames/2) - after);
   const output = [];
   view.reset(b);
   view.quality = quality;
@@ -161,7 +161,7 @@ window.film = ({key, team, seed, frames, sub=1, angle, quality, poseOnly}) => {
     // simulation point for culling, then the actual rig for projection.
     const x = a.x, y = a.y;
     b.step();
-    if (i < -lead-20) continue;
+    if (i < Math.min(-20,-lead-20)) continue;
     if (tracking) cam.setTarget(x+tracking.offset.x,y+tracking.offset.z,tracking.k,true);
     else view.focusOn(x,y,4,true);
     // Fit one tick before saving, since poseUnit chooses a geometry level
@@ -174,7 +174,7 @@ window.film = ({key, team, seed, frames, sub=1, angle, quality, poseOnly}) => {
         tracking = tactical ? {
           offset:new Vector3(0,rig.midY,0),
           k:Math.min(19,cam.vh*.64/Math.max(rig.L,rig.W,rig.height)),
-        } : frame(rig,fill);
+        } : frame(rig,fill*zoom);
       }
       const at = rig.root.position;
       lift = at.y + tracking.offset.y;
@@ -201,6 +201,6 @@ window.film = ({key, team, seed, frames, sub=1, angle, quality, poseOnly}) => {
         triangles:poseOnly ? undefined : view.stats.triangles,image:poseOnly ? undefined : canvas.toDataURL('image/jpeg',.95)});
     }
   }
-  if (!output[lead*sub].shot.some(e=>e.mount===primary)) throw Error(key+' discharge replay mismatch');
-  return {design,target,map:view.mapTheme.id,seed,team,angle,quality,tick,lead:lead*sub,fps:sub/DT,frames:output};
+  if (lead >= 0 && !output[lead*sub].shot.some(e=>e.mount===primary)) throw Error(key+' discharge replay mismatch');
+  return {design,target,map:view.mapTheme.id,seed,team,angle,quality,zoom,tick,lead:lead*sub,fps:sub/DT,frames:output};
 };

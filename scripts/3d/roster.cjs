@@ -1,6 +1,7 @@
 // OUT=/tmp/roster node scripts/3d/roster.cjs [scout warlord broodmother ...]
 // TEAM=0 (blue), 1 (red), both. VIEWS=close,top (also side,rear,tactical). FRAMES=8, WIDTH=640,
 // SUBFRAMES=3 draws the three 60 Hz samples within each simulation frame.
+// AFTER=0 shifts the clip by N ticks from first fire, to inspect a lock or reload.
 // MAP=bastion, SEED=5, QUALITY=1. Override gun slots with e.g. scout:mg.
 // Optional POSE_ONLY=1 performs the replays without drawing. MESA=0 disables
 // automatic Mesa software rendering on Linux. Requires Playwright Chromium.
@@ -17,13 +18,13 @@ async function main() {
   const env = process.env;
   const out = env.OUT || 'roster-review';
   const frames = Number(env.FRAMES || 8), width = Number(env.WIDTH || 640);
-  const sub = Number(env.SUBFRAMES || 1);
+  const sub = Number(env.SUBFRAMES || 1), after = Number(env.AFTER || 0);
   if (!Number.isInteger(sub) || sub < 1 || sub > 12) throw Error('Expected 1..12 subframes');
   const seed = Number(env.SEED || 5), quality = Number(env.QUALITY || 1);
   const teams = env.TEAM === 'both' ? [0,1] : [Number(env.TEAM || 0)];
   const angles = (env.VIEWS || 'close,top').split(',');
   const poseOnly = env.POSE_ONLY === '1';
-  if (![frames,width,seed,quality].every(Number.isSafeInteger) || frames<1 || width<200 || quality<0 || quality>3 ||
+  if (![frames,width,seed,quality,after].every(Number.isSafeInteger) || after<0 || frames<1 || width<200 || quality<0 || quality>3 ||
       teams.some(s=>![0,1].includes(s)) || angles.some(v=>!['close','top','rear','side','tactical'].includes(v))) throw Error('Invalid capture options');
   const mesa = env.MESA === '1' || (env.MESA !== '0' && process.platform==='linux');
   const script = buildSync({
@@ -59,7 +60,18 @@ async function main() {
         const start = Date.now();
         for (const angle of angles) {
           if (env.VERBOSE) console.log('Recording',key,team,angle);
-          const shot = await page.evaluate(args=>window.film(args),{key,team,angle,seed,quality,frames,sub,poseOnly});
+          const args = {key,team,angle,seed,quality,frames,sub,poseOnly,after,zoom:1};
+          let shot = await page.evaluate(o=>window.film(o),args);
+          // Long strides and moving barrels can leave the initial frame.
+          // Retry the entire take at a single wider focal length so the
+          // camera never pumps in time with the operator or gun recoil.
+          if (angle !== 'tactical') {
+            const reach = Math.max(...shot.frames.flatMap(f=>f.extent.map(Math.abs)));
+            if (reach > .96) {
+              args.zoom = .90 / reach;
+              shot = await page.evaluate(o=>window.film(o),args);
+            }
+          }
           if (errors.length) throw Error(errors.join('\n'));
           result[angle] = shot;
           fs.mkdirSync(path.join(dir,angle),{recursive:true});
