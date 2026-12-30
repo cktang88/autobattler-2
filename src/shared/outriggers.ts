@@ -95,7 +95,9 @@ export function outboardStations(id:string, arms:ModuleDef[], drive:string) {
       }else if(m.projectile==='melee'){
         seat=[.481,.021,.136];
       }else{
-        root=[.238,.116,.186];seat=m.mount==='L'?[.644,.012,.209]:[.603,.017,.202];down=true;
+        // Stagger the short plasma sleeve behind the long cannon. That
+        // opens the cannon's diagonal across the opposite muzzle.
+        root=[.238,.116,.186];seat=m.mount==='L'?[.644,.012,.209]:[.683,.017,.202];down=true;
       }
     } else if(id==='goliath'&&m.id==='inferno'){
       // Long flame-projector barrels need clearance for an inward sweep.

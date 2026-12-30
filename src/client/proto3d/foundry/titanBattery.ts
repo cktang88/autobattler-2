@@ -9,7 +9,7 @@ import {MathUtils} from 'three'
 // follows the deck corners with a deeper slot above the winch fairlead.
 export function titanDepression(c:number){
   const step=MathUtils.smoothstep
-  const forward=.102*step(c,.2,.44)-.057*step(c,.75,.903)+.182*step(c,.955,.991)
+  const forward=.217*step(c,.265,.525)-.158*step(c,.878,.94)+.168*step(c,.957,.991)
   const aft=.13*step(-c,.19,.536)-.077*step(-c,.911,.97)
   return .81+forward-aft
 }

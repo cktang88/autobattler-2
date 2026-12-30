@@ -444,7 +444,7 @@ export const trackedBeds = {
   colossus: { ring:-.09, beam:.45 },
   siegeplat: { ring:-.118, beam:.617 },
   goliath: { ring:-.034, beam:.438, rotary:.513, roof:-.152 },
-  titan: { ring:.202, beam:.494, lead:.425, fork:.202, chin:.133, wing:.084 },
+  titan: { ring:.202, beam:.494, lead:.455, fork:.202, chin:.133, wing:.084 },
 };
 
 export function trackedOffsets(d: Design) {

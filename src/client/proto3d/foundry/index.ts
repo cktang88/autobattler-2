@@ -512,7 +512,7 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
         pitch.position.set(lead*scale,(outrigger.down?-height:height)*scale,0);
         if(outrigger.down){
           t.elevation=()=>.12;
-          t.depression=()=>.412;
+          t.depression=()=>mod.id==='cannon'?.565:.412;
         }else if(titanRace){
           t.depression=c=>.118+.912*T.MathUtils.smoothstep(c,-.34,.19);
         }else{
@@ -664,9 +664,9 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
         if(main && ch.id==='titan' && drive==='megatracks'){
           // A forward throw frees the XL sleeve above the glacis. Raise
           // only enough to clear the folded booms through a broadside.
-          const stroke=H*.131;
+          const stroke=H*.139;
           raisedRace(bearing,stroke/scale+.068,.302,far);
-          t.lift={rest:yaw.position.y,stroke,start:.975,end:.749};
+          t.lift={rest:yaw.position.y,stroke,start:.994,end:.86};
           t.depression=titanDepression;
           for(const p of outriggers)if(p&&!p.down)bearing.add(titanWing(far,p,L/W));
         }

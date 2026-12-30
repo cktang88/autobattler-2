@@ -425,23 +425,25 @@ export function titanWorkshop(h:Tooling,far:boolean,fit:Workshop) {
   // Each outer plate carries the pivot load back to its own bogie link.
   // There is no turret pedestal between the gun and the ground.
   for(const arm of fit.outriggers)if(arm?.down) {
-    const [u,v,w]=arm.seat,x=u*1000,y=v*1000,z=Math.abs(w)/.86*1000
+    // The pivot slides on a low extension. Keep the heavy idler block
+    // and the tall part of the fairing aft of the XL barrel sweep.
+    const [u,v,w]=arm.seat,pin=u*1000,x=627,y=v*1000,z=Math.abs(w)/.86*1000
     const {cast,sheet,turn,bolt,pipe}=mill(Math.sign(w)||1)
     const r=arm.scale*244,offset=w===0?0:52
     cast('steel',[x-356,47,164,91,z+offset],[x-214,32,181,89,z+offset],
-      [x-103,19,127,r+22,z+15],[x-12,y+12,y+98,r+11,z],
-      [x+44,y+14,y+56,r-8,z])
+      [x-103,19,127,r+22,z+15],[pin-22,y+12,y+78,r+11,z],
+      [pin+38,y+14,y+47,r-8,z])
     sheet('steel',31,[x-304,z-49,z+154,223,184],[x-196,z-64,z+169,198,150],
-      [x-88,z-56,z+107,153,112],[x+7,z-59,z+81,y+96,y+67],[x+54,z-36,z+49,y+57,y+41])
+      [x-88,z-56,z+107,153,112],[x+7,z-59,z+81,y+96,y+67],[pin+42,z-36,z+49,y+49,y+39])
     cast('recess',[x-138,y+36,y+94,r+41,z+20],[x-87,y+2,y+82,r+33,z+9],
-      [x+4,y-4,y+65,r+25,z],[x+54,y+3,y+45,r-1,z])
+      [pin-6,y-4,y+56,r+25,z],[pin+49,y+3,y+41,r-1,z])
     turn('steel',[x-118,112,z+52],[x-118,112,z+169],41,44,22)
     turn('armor',[x-118,112,z+157],[x-118,112,z+179],49,46,22)
     turn('recess',[x-118,112,z+176],[x-118,112,z+185],32,34,18)
     turn('steel',[x-118,112,z+182],[x-118,112,z+192],22,24,12)
-    turn('steel',[x,y+12,z],[x,y+68,z],r+6,r-2,26)
-    turn('recess',[x,y-3,z],[x,y+17,z],r+2,r+3,26)
-    turn('armor',[x,y+49,z],[x,y+63,z],r+6,r+4,26)
+    turn('steel',[pin,y+12,z],[pin,y+63,z],r+6,r-2,26)
+    turn('recess',[pin,y-3,z],[pin,y+17,z],r+2,r+3,26)
+    turn('armor',[pin,y+49,z],[pin,y+62,z],r+6,r+4,26)
     sheet('armor',23,[x-246,z-21,z+132,221,181],[x-187,z-28,z+139,207,169],
       [x-137,z-14,z+141,181,151])
     sheet('team',27,[x-135,z-14,z+142,181,152],[x-78,z-37,z+97,157,122])
@@ -459,9 +461,9 @@ export function titanWorkshop(h:Tooling,far:boolean,fit:Workshop) {
         const a=z+23+k*27
         turn('steel',[x-163,187,a+24],[x-91,157,a+8],9,9,8)
         turn('trim',[x-92,157,a+8],[x-29,118,a],5,5,8)
-        turn('steel',[x+19,y+62,z+k*22],[x+61,y+43,z+k*21],15,13,12)
-        turn('glass',[x+55,y+46,z+k*21],[x+66,y+41,z+k*21],12,10,10)
-        turn('light',[x+64,y+42,z+k*21],[x+68,y+40,z+k*21],6,5,8)
+        turn('steel',[pin+14,y+58,z+k*22],[pin+51,y+38,z+k*21],15,13,12)
+        turn('glass',[pin+45,y+41,z+k*21],[pin+56,y+36,z+k*21],12,10,10)
+        turn('light',[pin+54,y+37,z+k*21],[pin+58,y+35,z+k*21],6,5,8)
       }
     }
   }

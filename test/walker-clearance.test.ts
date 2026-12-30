@@ -68,19 +68,19 @@ for (const [chassis, mobility, ...guns] of [
 
 test('tracked Titan carries its close weapons below the glacis and flak above them', () => {
   const chassis='titan', mobility='megatracks';
-  for (const weapons of [['titanfist','grinder','heavyflak'], ['annihilator','siegeplasma','cannon']]) {
+  for (const weapons of [['massdriver','avenger','heavyflak'], ['annihilator','siegeplasma','cannon'], ['stormcore','siegeplasma','heavyflak']]) {
     const mounts=CHASSIS.find(c=>c.id===chassis)!.mounts.map((_,i)=>weapons[i]??null);
     const rig=buildFoundryUnit({id:chassis,name:chassis,chassis,mobility,mounts},0,false,()=>new T.Mesh());
-    const [first,second,third]=rig.turrets;
+    const [first]=rig.turrets;
     const height=(gun:typeof first)=>gun.pitch.getWorldPosition(new T.Vector3()).y;
-    assert.ok(height(second)<rig.W*.2);
-    if(weapons[0]==='titanfist'){
-      assert.ok(height(first)<rig.W*.2);
-      assert.ok(height(third)>rig.W*.35);
-    }else{
-      assert.ok(height(first)>rig.W*.45);
-      assert.ok(height(third)<rig.W*.2);
+    assert.ok(height(first)>rig.W*.45);
+    assert.equal(first.yaw.parent,rig.body);
+    for(const i of [1,2]){
+      const gun=rig.turrets[i];
+      const sky=weapons[i]==='avenger'||weapons[i]==='heavyflak';
+      assert.ok(sky?height(gun)>rig.W*.45:height(gun)<rig.W*.2,weapons[i]);
+      assert.equal(gun.host,sky?0:undefined,weapons[i]);
+      assert.ok(gun.yaw.parent===(sky?first.yaw:rig.body),weapons[i]);
     }
-    for(const gun of rig.turrets)assert.equal(gun.yaw.parent,rig.body);
   }
 });
