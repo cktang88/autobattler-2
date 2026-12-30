@@ -119,7 +119,25 @@ export function massDriver(t:Tools, far:boolean) {
       plate('steel',.306,.734,sign*.13,z,.08,.145,.56,-sign*.56);
       plate('armor',.285,.602,sign*.155,z,.09,.139,.71,-sign*.39);
       plate('team',.328,.357,sign*.16,z,.094,.144,.96,-sign*.39);
-      box('trim',.43,1,sign*.048,z,.014,.084);
+      if(far){
+        box('steel',.43,1,sign*.048,z,.014,.084);
+      }else{
+        // The armature bears on split contact shoes. Keep the channel
+        // free of transverse plates all the way to the tips. A fine
+        // insulating seam separates the two conductor strips on each pole.
+        box('recess',.43,.995,sign*.051,z,.016,.086);
+        for(const edge of sides){
+          const track=z+edge*.023;
+          box('carbide',.431,1,sign*.048,track,.014,.034);
+          const shoe=box('copper',.787,.997,sign*.041,track,.004,.013);
+          shoe.userData.excited=0x94b4e6;
+          plate('steel',.917,.991,sign*.067,z+edge*.052,.035,.015,.72,-sign*.33);
+        }
+        box('recess',.907,.991,sign*.077,z,.025,.051);
+        for(const x of [.92,.938,.956,.974]){
+          box('steel',x,x+.006,sign*.077,z,.027,.047);
+        }
+      }
       if(far)continue;
       plate('recess',.589,.971,y,side*.136,.041,.022,.78,-.37);
       plate('steel',.767,.956,y,side*.144,.028,.017,.78,-.34);
@@ -159,6 +177,7 @@ export function massDriver(t:Tools, far:boolean) {
         const y=.064*sign, u=z+flank*.042;
         tube('recess',.984,.998,y,u,.013,.013,10);
         tube('steel',.989,.999,y,u,.008,.008,6);
+        tube('machined',.997,1,y,u,.004,.003,8);
       }
       // Conductive links lie under the insulating cap. Small shoe
       // connectors at either end slide as one with the same jacket.
@@ -324,15 +343,16 @@ function rotorNose(t:Tools,compact:boolean) {
     // Each hard-chromed liner continues through the nose cage. The
     // exposed tip has a turned recess and a short crown bevel.
     const outer=barrel*1.11, key=barrel*1.218;
+    turn(t,'recess',y,z,[[.825,bore],[.825,0]],16);
     turn(t,'recess',y,z,[[.818,bore],[.818,bore+.002],[.996,bore+.002],
       [.996,bore],[.818,bore]],16);
-    turn(t,'steel',y,z,[[.81,bore+.001],[.81,barrel*.962],
+    turn(t,'blued',y,z,[[.81,bore+.001],[.81,barrel*.962],
       [nose-.022,barrel],[nose-.011,outer],[nose+.035,outer],[nose+.043,barrel],
       [.974,barrel],[.982,outer],[.995,outer],[1,barrel],[1,bore+.003],
       [.993,bore],[.993,bore+.001],[.81,bore+.001]],18);
     turn(t,'steel',y,z,[[nose-.004,barrel],[nose,key-.002],[nose+.023,key],
       [nose+.034,key-.002],[nose+.036,barrel],[nose-.004,barrel]],16);
-    turn(t,'trim',y,z,[[.966,barrel-.002],[.966,outer],[.973,outer],
+    turn(t,'machined',y,z,[[.966,barrel-.002],[.966,outer],[.973,outer],
       [.975,barrel-.002],[.966,barrel-.002]],16);
     // An individual locking wedge per socket and a recessed head,
     // visible on the outside as the cage rolls under grazing light.
@@ -525,12 +545,18 @@ function turn(t:Tools,tag:Surface,y:number,z:number,profile:number[][],
 /** Skyfortress uses a short flash suppressor after its time-fuze coils.
  * The siege rifle instead has a wide three-stage brake. Neither carries
  * a solid disk across the opening where the shell starts. */
-export function portBrake(t:Tools,sky:boolean,a:number,y:number,z:number,r:number) {
+export function portBrake(t:Tools,sky:boolean,a:number,y:number,z:number,r:number,far=false) {
   const {tube,box,gun,markMuzzle}=t;
   const lip=sky?.977:.968, inR=r*.758, outR=r*(sky?1.285:1.372);
   const n=sky?18:32, k=sky?.003:.006;
   gun.userData.boreDiameter=inR*2;
   markMuzzle(1,y,z);
+  if(far){
+    // Preserve the whole expansion chamber when the side ports merge.
+    turn(t,'steel',y,z,[[a,outR*.86],[a+.012,outR],[.99,outR],[1,outR*.9],[1,inR]],10);
+    turn(t,'recess',y,z,[[1,inR],[a+.014,inR],[a+.014,0]],10);
+    return;
+  }
   const collar=(x0:number,x1:number,d:number)=>{
     turn(t,'steel',y,z,[[x0,inR],[x0,d-k],[x0+k,d],[x1-k,d],[x1,d-k],
       [x1,inR],[x0,inR]],n);
@@ -574,7 +600,11 @@ export function portBrake(t:Tools,sky:boolean,a:number,y:number,z:number,r:numbe
       for(const x of [x0+.012,x1-.01])tube('steel',x-.005,x+.005,y+side*outR,z,.006,.006,6).rotation.z=Math.PI/2;
     }
   }
-  turn(t,'trim',y,z,[[1-k,inR],[1-k,r*1.066],[1,r*.997],[1,inR+k*.64],[1-k,inR]],n);
+  // A narrow honed witness edge on a heat-darkened insert. Keep
+  // the compensator face darker than the outgoing shell.
+  turn(t,'titanium',y,z,[[1-k,inR],[1-k,r*1.066],[1,r*.997],[1,inR+k*.64],[1-k,inR]],n);
+  turn(t,'machined',y,z,[[1-k*.32,r*1.025],[1,r*1.004],[1,r*.978]],n);
+  turn(t,'recess',y,z,[[1-k,inR],[lip,inR]],n);
   if(!sky)for(let i=0;i<8;i++){
     const b=i*Math.PI/4, w=y+outR*.859*Math.sin(b),v=z+outR*.859*Math.cos(b);
     tube('recess',.988,.995,w,v,.0068,.0068,10);

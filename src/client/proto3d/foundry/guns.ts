@@ -15,6 +15,7 @@ import {flightSleeve} from './flightYokes.ts';
 import {payloadBay} from './payloadBay.ts';
 import {infernoProjector,siegeProjector} from './thermalProjectors.ts';
 import * as THREE from 'three';
+import { crown, baffles } from './ordnance.ts';
 import { massDriver, rotary, heavyBallistics, portBrake } from './kineticGuns.ts';
 import { battery, strategicLauncher, twinHowitzer } from './heavyMounts.ts';
 
@@ -168,7 +169,17 @@ function gunGeometry(kind:string, seed:number, far:boolean, chassis:string, flan
   // The clamp arms end in split bosses around the bores. A thin tie hoop
   // holds the tips, leaving daylight between the arms on oblique views.
   function spider(x:number,w:number,count:number,pitch:number,r:number){
-    if(far){tube('steel',x,x+w,0,0,r);return;}
+    if(far){
+      if(x<.75)tube('steel',x,x+w,0,0,r);
+      else{
+        // The forward retainer is a hoop. A solid plate across the
+        // cluster closes all six or seven tubes on a zoom transition.
+        const path=[[x,r*.906],[x,r],[x+w,r],[x+w,r*.906],[x,r*.906]];
+        mesh('steel',new THREE.LatheGeometry(path.map(([p,q])=>new THREE.Vector2(q,p)),count*2)
+          .rotateZ(-Math.PI/2),0,0,0);
+      }
+      return;
+    }
     tube('steel',x,x+w,0,0,r*.454,r*.451,14);
     const path=[[x,r*.936],[x,r*.97],[x+.004,r],[x+w-.004,r],[x+w,r*.967],[x+w,r*.936],[x,r*.936]];
     mesh('steel',new THREE.LatheGeometry(path.map(([p,q])=>new THREE.Vector2(q,p)),count*4)
@@ -470,15 +481,15 @@ function gunGeometry(kind:string, seed:number, far:boolean, chassis:string, flan
     recoil.add(spindle);
     parent=spindle;
     tube('steel',.214,.975,0,0,.035);
-    for(const x of far?[.269,.546,.941]:[.269,.546])spider(x,.024,7,.086,.125);
+    for(const x of far?[.269,.546,.915]:[.269,.546])spider(x,.024,7,.086,.125);
     if(!far){
       rotary(workshop(),spindle,true,flank);
       return gun;
     }
     for(let j=0;j<7;j++){
       const a=j*Math.PI*2/7,y=.086*Math.sin(a),z=.086*Math.cos(a);
-      tube('steel',.226,.979,y,z,.029,.025,6);
-      muzzle(.973,1,y,z,.034,.023);
+      tube('steel',.226,.817,y,z,.029,.028,6);
+      crown(workshop(),id,far,.815,1,y,z,.031,.023);
       markMuzzle(1,y,z);
     }
     return gun;
@@ -1400,8 +1411,9 @@ function gunGeometry(kind:string, seed:number, far:boolean, chassis:string, flan
     }
     for(let i=0;i<count;i++){
       const angle=i*2*Math.PI/count, y=.103*Math.sin(angle),z=.103*Math.cos(angle);
-      tube('steel',.146,.944,y,z,.03,.03,far?6:12);
-      muzzle(.927,1,y,z,.04,.024);
+      const shoulder=far?.814:.91;
+      tube('steel',.146,shoulder,y,z,.03,.03,far?6:12);
+      crown(workshop(),id,far,shoulder-.002,1,y,z,id==='avenger'?.031:.037,.024);
       markMuzzle(1,y,z);
       if(!far)for(const x of [.456,.811])tube('trim',x,x+.024,y,z,.037,.037,10);
     }
@@ -1689,7 +1701,7 @@ function gunGeometry(kind:string, seed:number, far:boolean, chassis:string, flan
     parent=recoil;
     tube('steel',.194,.826,0,0,.097,.068);
     tube('armor',.71,.911,0,0,.073,.143);
-    muzzle(.89,1,0,0,.141,.12);
+    crown(workshop(),id,far,.89,1,0,0,.141,.12);
     markMuzzle(1,0,0);
     // Recessed injector head. Only the pilot burns at idle, leaving
     // the main orifice dark all the way out to the cut edge of the lip.
@@ -1980,11 +1992,10 @@ function gunGeometry(kind:string, seed:number, far:boolean, chassis:string, flan
           }
           tube('steel',brake-.051,brake+.023,y,z,.053,.082);
           tube('trim',brake-.047,brake-.037,y,z,.059);
-          plate('steel',brake,.969,y,z,.148,.145,.9,-.19);
-          if(!far)for(const sign of sides)for(let j=0;j<2;j++){
-            const x=brake+.012+j*(.951-brake)*.5;
-            box('recess',x,x+.017,y,z+sign*.071,.085,.009);
-          }
+          // Twin-window counterweight with the same clear path as the
+          // Hunter's long rifled insert.
+          baffles(workshop(),far,brake+.023,.966,y,z,r*1.27);
+          for(const sign of sides)plate('steel',brake+.011,.966,y+sign*.059,z,.018,.077,.86,-.19);
         }
         tube('steel',.409,.696,y,z,.064,.057);
         tube('armor',.519,.669,y,z,.071,.058);
@@ -2186,36 +2197,25 @@ function gunGeometry(kind:string, seed:number, far:boolean, chassis:string, flan
         tube('trim',brake-.028,brake-.018,y,z,r*.985);
         tube('rubber',brake-.018,brake,y,z,r);
       }
-      if(machined){
-        portBrake(workshop(),airburst,brake,y,z,r);
+      if(airburst||id==='siege240'){
+        portBrake(workshop(),airburst,brake,y,z,r,far);
         continue;
       }
-      if(/how|siege240|barrage/.test(id)){
-        // A slotted two-baffle brake. The cheek windows stay open
-        // through the housing so light can pass across the bore.
-        tube('steel',brake-.011,brake+.021,y,z,r*1.19,r*1.38);
+      if(!mortar&&!small){
+        const wide=heavy||airburst;
+        const lip=wide?.961:.953;
+        baffles(workshop(),far,brake+.011,lip,y,z,r,wide);
+        // The escape windows on either side of the brake are actually
+        // open. The top and bottom ties join only the outer walls.
         for(const sign of sides){
-          plate('steel',brake+.004,.977,y+sign*r*1.138,z,r*.34,r*2.06,.935);
-          if(!far)box('trim',brake+.013,.96,y+sign*r*1.315,z,r*.061,r*.58);
+          plate('steel',brake,lip+.006,y+sign*r*1.123,z,r*.29,r*1.42,.968,-.12);
+          if(!far&&wide)box('trim',brake+.013,lip-.004,y+sign*r*1.286,z,r*.061,r*.58);
         }
-        for(const x of [brake,.889,.946]){
-          plate('steel',x,x+.015,y,z,r*2.79,r*3.25,1,-.081);
-          if(!far)tube('recess',x+.015,x+.018,y,z,r*.928,r*.918,12);
-        }
-      }else if(!mortar&&!small){
-        const extent=r*1.33;
-        if(far)plate('steel',brake,.961,y,z,extent*1.86,extent*2,1,-.15);
-        else{
-          // Windowed muzzle housing with two side ports between three
-          // baffles. The openings remain clear at grazing camera angles.
-          for(const x of [brake,.907,.946]){
-            plate('steel',x,x+.011,y,z,extent*1.82,extent*1.98,1,-.15);
-            tube('recess',x+.009,x+.014,y,z,r*.812,r*.824,12);
-          }
-          for(const sign of sides)plate('steel',brake,.959,y+sign*extent*.771,z,extent*.311,extent*1.56,.942,-.15);
-        }
+        crown(workshop(),id,far,lip-.002,1,y,z,r*1.122,r*.758,brake+.014);
+      }else{
+        const start=id==='sniper'&&chassis==='hunter'?.964:brake;
+        crown(workshop(),id,far,start,1,y,z,r*1.122,r*.758,start===brake?undefined:brake+.024);
       }
-      muzzle(small||mortar?brake:.95,1,y,z,r*1.122,r*.758);
       if(!far&&small)flightSleeve(workshop(),chassis,id,y,z,r);
       markMuzzle(1,y,z);
     }

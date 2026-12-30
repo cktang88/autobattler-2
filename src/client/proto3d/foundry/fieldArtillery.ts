@@ -27,18 +27,19 @@ function tubes(type:Artillery,siege:boolean):Tube[]{
 function bridges(slide:Group,far:boolean,{y,z}:Tube,x0:number,x1:number,r:number){
   const web=makeShell(far)
   const n=far?2:10
-  for(const side of [0,pi]){
+  // Loft each half separately. A single cap fan across a concave
+  // horseshoe cuts straight through the shot path in both LODs.
+  for(const side of [0,pi])for(const half of [-1,1]){
     const rows=(far?[0,1]:[0,.052,.12,.27,.5,.73,.88,.948,1]).map(u=>{
       const t=Math.abs(u-.5)*2,corner=1-Math.sqrt(1-t*t)
       const x=x0+(x1-x0)*u,a=far?1.043:.911+.397*corner+.148*(u-.5)
       const at=(angle:number,k:number):Point=>[x*.001,
         (y+Math.cos(side+angle)*r*k)*.001,(z+Math.sin(side+angle)*r*k)*.001]
       const ring:Point[]=[]
-      for(let i=0;i<=n;i++)ring.push(at((2*i/n-1)*(a-.08),1))
-      if(!far)ring.push(at(a,.945),at(a,.755))
-      for(let i=n;i>=0;i--)ring.push(at((2*i/n-1)*(a-.038),.699))
-      if(!far)ring.push(at(-a,.755),at(-a,.945))
-      return ring
+      for(let i=0;i<=n/2;i++)ring.push(at(half*2*i/n*(a-.08),1))
+      if(!far)ring.push(at(half*a,.945),at(half*a,.755))
+      for(let i=n/2;i>=0;i--)ring.push(at(half*2*i/n*(a-.038),.699))
+      return half>0?ring:ring.reverse()
     })
     web.tools.shell('steel',rows)
   }

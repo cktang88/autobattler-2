@@ -249,6 +249,18 @@ function muzzleBrake(t:Bench,far:boolean,heavy:boolean,z:number) {
       [out-.005,r],[out,r*.92],[out,bore+.003],[out-.004,bore],[x,bore]);
     sleeve(t,'recess',0,z,x+.003,out-.006,bore+.002,bore+.002,bore-.0003,32);
   }
+  // Split retaining bush has its own hard wear lip. Two lock dogs
+  // carry the removable face ring, clear of the vent windows.
+  const n=heavy?36:26;
+  turned(t,'blued',0,z,n,[.974,r*.967],[.977,r*1.06],[.984,r*1.06],[.987,r*.982]);
+  turned(t,'machined',0,z,n,[.997,r*.947],[1,r*.929],[1,r*.889]);
+  turned(t,'recess',0,z,n,[.998,bore*1.061],[.994,bore],[.977,bore]);
+  for(const s of sides){
+    const y=s*(r-.011);
+    plate('steel',.931,.983,y,z,.023,r*.57,.912,-s*.211);
+    tube('recess',.99,.999,y,z,.005,.005,12);
+    tube('trim',.998,1,y,z,.003,.0028,6);
+  }
   for (const s of sides) {
     // Machined upper and lower webs. Leave the side windows open.
     const y=s*(r-.007);
