@@ -4,6 +4,7 @@ import type {Point,Surface} from './hulls.ts'
 
 // Shared duct seats, in normalized hull coordinates. The aft pair
 // carry more load than the outboard fans at the bow.
+export const assaultCooler={x:-.335,z:.411,y:.094,r:.076}
 export const peregrineDuct = {x:-.283,z:.382,y:.105,r:.171}
 export const carrierDucts = [{x:-.258,z:.356,y:.143,r:.094},{x:.244,z:.4,y:.122,r:.078}]
 
@@ -81,7 +82,7 @@ export function liftDuct(t:Tooling,seat:typeof peregrineDuct,span:number,s:numbe
 // impellers have mirrored pitch so their outflows point the same way.
 export function liftFans(id:string,body:T.Group,L:number,H:number,W:number,
   bake:(key:string,source:T.Group,parent:T.Group,x:number,y:number,z:number)=>void) {
-  const ducts=id==='carrier'?carrierDucts:id==='saucer'?[peregrineDuct]:undefined
+  const ducts=id==='carrier'?carrierDucts:id==='saucer'?[peregrineDuct]:id==='juggernaut'?[assaultCooler]:undefined
   if(!ducts)return
   const pivots:T.Group[]=[]
   for(const {x,y,z,r} of ducts)for(const sign of [-1,1]){
@@ -118,6 +119,6 @@ export function liftFans(id:string,body:T.Group,L:number,H:number,W:number,
     pivots.push(pivot)
   }
   return (time:number)=>{
-    for(let i=0;i<pivots.length;i++)pivots[i].rotation.y=time*(i%2?-1:1)*(id==='carrier'?17:27)
+    for(let i=0;i<pivots.length;i++)pivots[i].rotation.y=time*(i%2?-1:1)*(id==='juggernaut'?10.7:id==='carrier'?17:27)
   }
 }
