@@ -874,11 +874,12 @@ export class Rig {
         // eases toward that solution, never a live beam or projectile.
         if (order.slew!==undefined) {
           const turn=gun.yaw.rotation.y-yaw;
-          gun.yaw.rotation.y=yaw+Math.atan2(Math.sin(turn),Math.cos(turn))*order.slew;
+          gun.yaw.rotation.y=yaw+(gun.sweep ? turn : Math.atan2(Math.sin(turn),Math.cos(turn)))*order.slew;
           gun.pitch.rotation.y=toe+(gun.pitch.rotation.y-toe)*order.slew;
           gun.pitch.rotation.z=pitch+(gun.pitch.rotation.z-pitch)*order.slew;
-          if (gun.rocker) {
-            // Keep the aft journal seated at the intermediate angle.
+          if (gun.rocker || gun.sweep) {
+            // The stop follows the intermediate bearing, including when
+            // crossing the nose from one traverse limit to the other.
             gun.yaw.position.y=lift+(gun.yaw.position.y-lift)*order.slew;
             limitPitch(gun,gun.pitch.rotation.z);
           }

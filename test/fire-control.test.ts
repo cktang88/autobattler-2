@@ -87,3 +87,33 @@ test('a vertical mast on a hand uses its wrist offset exactly once through a tor
     assert.ok(target.x>mast.position.x);
   }
 });
+
+test('a limited race seats on its own stops, including through a hull wrap and with off-axis fire',()=>{
+  const base=new T.Group(), yaw=new T.Group(), pitch=new T.Group(), tip=new T.Group();
+  base.add(yaw); yaw.add(pitch); pitch.add(tip);
+  base.rotation.y=3.1;
+  base.position.set(17,2,8);
+  yaw.position.set(.45,.33,-.68);
+  tip.position.set(.87,0,.1);
+  const gun={fixed:false,yaw,pitch,muzzles:[tip],sweep:[-1,1.8] as const,atStop:false};
+  base.updateMatrixWorld(true);
+  for (const angle of [-3.14,-1.5,-1,-.8,0,1.8,1.89,2.9]) {
+    const line=new T.Vector3(4,0,.1).applyAxisAngle(new T.Vector3(0,1,0),-angle);
+    const target=base.localToWorld(line.add(yaw.position));
+    layGun(gun,base.matrixWorld,target,0);
+    assert.equal(gun.atStop,angle < -1 || angle > 1.8);
+    assert.ok(Math.abs(yaw.rotation.y+T.MathUtils.clamp(angle,-1,1.8))<1e-7);
+    assert.equal(yaw.position.y,.33);
+  }
+});
+
+test('a stopped gun crosses the nose between flanks while a free gun can take the short way',async()=>{
+  const {aimTurret}=await import('../src/client/proto3d/weapons3d.ts');
+  for(const limited of [true,false]){
+    const yaw=new T.Group();
+    const gun={yaw,sweep:limited?[-2.2,2.2]:undefined} as import('../src/client/proto3d/weapons3d.ts').Turret;
+    yaw.rotation.y=-2.1;
+    aimTurret(gun,Math.cos(-2.1),Math.sin(-2.1),.5,1);
+    assert.ok(Math.abs(yaw.rotation.y-(limited ? 0 : -Math.PI))<1e-6);
+  }
+});

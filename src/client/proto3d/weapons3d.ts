@@ -29,6 +29,9 @@ import { arc, artillery, carbine, cradle, emitter, flame, lens, railDriver, rota
 export interface Turret {
   /** yaw group: rotate .rotation.y for traverse */
   yaw: THREE.Group;
+  /** Hard stops on the hull race in radians, measured from the nose
+   * toward +Z. Unlike a wrist, it must go through the front to change sides. */
+  sweep?: readonly [min:number,max:number];
   /** Telescoping slew drive. Heights are relative to the body origin.
    * The cam runs on traverse cosine, or range in unscaled hull units. */
   lift?: { rest: number; stroke: number; start: number; end: number; byRange?: boolean; travelStop?: number };
@@ -276,8 +279,10 @@ export function fitOrdnance(t: Turret, mod: ModuleDef, length: number, width: nu
 export function aimTurret(t: Turret, lx: number, lz: number, dt: number, rate = 3): number {
   if (t.fixed) return 0;
   const want = -Math.atan2(lz - t.yaw.position.z, lx - t.yaw.position.x);
-  let diff = want - t.yaw.rotation.y;
-  diff = Math.atan2(Math.sin(diff), Math.cos(diff));
+  const raw = want - t.yaw.rotation.y;
+  const diff = t.sweep
+    ? THREE.MathUtils.clamp(want, -t.sweep[1], -t.sweep[0]) - t.yaw.rotation.y
+    : Math.atan2(Math.sin(raw), Math.cos(raw));
   t.yaw.rotation.y += diff * Math.min(1, dt * rate);
   if (t.shoulderArc) {
     const range = Math.hypot(lx-t.yaw.position.x,lz-t.yaw.position.z);
@@ -304,7 +309,7 @@ export function aimTurret(t: Turret, lx: number, lz: number, dt: number, rate = 
       }
     } else t.yaw.position.y = next;
   }
-  return Math.abs(diff);
+  return Math.abs(t.sweep ? raw : diff);
 }
 /** Aim a pod riding a host turret: the pod's yaw is relative to the host, so it takes the wanted unit-local angle
  *  (0 = forward, +ve toward +z) minus the host's traverse, clamped to +-0.4 rad for side brackets. Returns the remaining error (rad). */

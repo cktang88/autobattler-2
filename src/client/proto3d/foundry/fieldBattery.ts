@@ -18,7 +18,9 @@ export interface Battery {
   deck:T.Group|((offset:number)=>T.Group)
   ring:number
   axis:number
-  rise:number
+  rise?:number
+  sweep?:Turret['sweep']
+  elevation?:Turret['elevation']
   // Physical clearance cams for the jacket and the converging trunnion.
   depression?:(cosine:number)=>number
   convergence?:number
@@ -90,7 +92,8 @@ export function fieldBattery(d:Design,team:0|1,far:boolean,L:number,W:number,S:n
     if(i===leader){
       yaw.position.set(pin.x,kit.ring,0)
       pitch.position.set(0,kit.axis,pin.y)
-      t.lift=kit.approach
+      t.sweep=kit.sweep
+      if (kit.rise) t.lift=kit.approach
         ? {rest:kit.ring,stroke:kit.rise,byRange:true,...kit.approach}
         : {rest:kit.ring,stroke:kit.rise,start:.916,end:.369}
       const deck=typeof kit.deck==='function'?kit.deck(Math.abs(pin.y)):kit.deck
@@ -111,9 +114,10 @@ export function fieldBattery(d:Design,team:0|1,far:boolean,L:number,W:number,S:n
       t.rocker={rest:pitch.position.y,arm:kit.rocker}
       t.elevation=()=>1.36
     }
+    if (kit.elevation) t.elevation=kit.elevation
     const apron=kit.apron
     if (apron) t.apron={radius:typeof apron==='number'?apron/scale:yaw=>apron(yaw)/scale,level:.42/scale-body.position.y}
-    if (kit.depression || kit.apron) {
+    if (kit.depression || kit.apron || kit.elevation) {
       t.depression=kit.depression
       if (t.host!==undefined) t.table=turrets[leader].yaw
     }

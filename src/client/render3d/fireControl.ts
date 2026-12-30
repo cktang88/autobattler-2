@@ -19,7 +19,7 @@ export function eccentricBore(t:Bearing) {
  * bank and any host turntable. The bore may miss both axes of rotation.
  * Project its lateral offset out of the yaw triangle, then the tube height
  * out of the elevation triangle. Recoil only changes distance along +X. */
-export function layGun(t:Bearing & Pick<Turret,'lift'|'depression'|'apron'|'table'|'rocker'|'elevation'|'exitPitch'|'atStop'>, parent:T.Matrix4, point:T.Vector3, tube:number, arc=false, spindle?: T.Object3D, mode:'shot'|'survey'='shot') {
+export function layGun(t:Bearing & Pick<Turret,'sweep'|'lift'|'depression'|'apron'|'table'|'rocker'|'elevation'|'exitPitch'|'atStop'>, parent:T.Matrix4, point:T.Vector3, tube:number, arc=false, spindle?: T.Object3D, mode:'shot'|'survey'='shot') {
   const tip=t.muzzles[tube % t.muzzles.length];
   if (t.fixed || t.coupled || !tip) return;
   const pivot=t.pitch.position, bearing=t.yaw.position;
@@ -41,9 +41,17 @@ export function layGun(t:Bearing & Pick<Turret,'lift'|'depression'|'apron'|'tabl
   const side=tip.parent===t.yaw?offset.z:pivot.z+offset.z;
   const lead=t.shoulderArc!==undefined && t.host===undefined;
   let yaw=-Math.atan2(target.z,target.x)+(lead ? 0 : asin(side/range));
+  if (t.sweep) {
+    // Three rotates +X toward -Z. Convert the hull's physical stops to
+    // that convention after resolving the offset of the firing tube.
+    yaw=Math.atan2(Math.sin(yaw),Math.cos(yaw));
+    const reachable=T.MathUtils.clamp(yaw,-t.sweep[1],-t.sweep[0]);
+    t.atStop=Math.abs(reachable-yaw)>1e-6;
+    yaw=reachable;
+  }
   if(t.shoulderArc && !lead) {
     yaw=Math.atan2(Math.sin(yaw),Math.cos(yaw));
-    t.atStop=Math.abs(yaw)>t.shoulderArc+1e-6;
+    t.atStop ||= Math.abs(yaw)>t.shoulderArc+1e-6;
     yaw=T.MathUtils.clamp(yaw,-t.shoulderArc,t.shoulderArc);
   }
   // The limiting heading still gives a smooth track through a flyover.
@@ -66,7 +74,7 @@ export function layGun(t:Bearing & Pick<Turret,'lift'|'depression'|'apron'|'tabl
     // shoulder so the second gun doesn't have to sweep across both knees.
     const x=range-pivot.x, span=Math.hypot(x,pivot.z);
     const shoulder=Math.atan2(pivot.z,x)+asin(offset.z/Math.max(span,1e-5));
-    t.atStop=Math.abs(shoulder)>t.shoulderArc+1e-6;
+    t.atStop ||= Math.abs(shoulder)>t.shoulderArc+1e-6;
     t.pitch.rotation.y=T.MathUtils.clamp(shoulder,-t.shoulderArc,t.shoulderArc);
     forward=Math.sqrt(Math.max(0,span*span-offset.z*offset.z));
   } else forward=Math.sqrt(Math.max(0,range*range-side*side))-(t.rocker ? 0 : pivot.x);
