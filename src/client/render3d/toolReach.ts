@@ -39,7 +39,10 @@ export function fitToolStroke(attacker:Rig, mount:number, a:Point, other:Rig, b:
   // For a tall hull strike up into the belly. Between the two projecting
   // track horns a blade travels farther than the one meeting a track.
   const bottom = box.min.y*scale;
-  const height = T.MathUtils.clamp(bottom+(other.S>2 ? .435 : .14),.27,.815);
+  // Keep a narrow Mantis spike below the curled top of a blade at
+  // first contact. A saw still needs room under its larger guard.
+  const spike=attacker.tpl.design.chassis==='mantis'&&!tool.spin;
+  const height = T.MathUtils.clamp(bottom+(other.S>2 ? .435 : .14),spike ? .21 : .27,.815);
   const lateral = Math.abs(z*radius-x*tool.pitch.position.z*attacker.root.scale.x*.73);
   const center = 1-T.MathUtils.smoothstep(lateral/(box.max.z*scale),.3,.475);
   const setback = bottom < .22 && !other.tpl.walks ? center*radius*(other.S>2 ? .17 : .055) : 0;
@@ -49,7 +52,7 @@ export function fitToolStroke(attacker:Rig, mount:number, a:Point, other:Rig, b:
   const base=tool.ramLimit ? attacker.tpl.unit.body.position.y : 0;
   // The breaker and prod can fold below their running angle to meet
   // the bottom of a sloped plate. The saw guard sets a shallower stop.
-  const lowStop=attacker.tpl.design.chassis==='mantis'&&!tool.spin?-.54:tool.cutterDip;
+  const lowStop=spike?-.54:tool.cutterDip;
   setToolTravel(tool,attacker.root.scale.x,d-radius+setback+.03,height,base+saddle.yaw.position.y,lowStop);
 }
 
@@ -72,7 +75,7 @@ const from = new T.Vector3(), to = new T.Vector3(), contact = new T.Vector3();
  * estimate chooses the incline. Now stop the slide against the actual
  * first surface, including rotating tracks and raised armor. This only
  * runs on a visible, close-up contact, never on each simulation tick. */
-export function seatTool(attacker:Rig,mount:number,victim:Rig,closing=false) {
+export function seatTool(attacker:Rig,mount:number,victim:Rig,closing=false,pressing=false) {
   const t=attacker.turrets[mount], cycle=t?.cycle;
   if(!t?.thrust || !cycle || cycle.stroke>=0 || attacker.frozen || victim.frozen) return;
   const tip=attacker.muzzleWorld(mount,contact);
@@ -85,6 +88,16 @@ export function seatTool(attacker:Rig,mount:number,victim:Rig,closing=false) {
   if(!toolStop(victim.tpl.solids,victim,from,to))return;
   const bite=t.spin?.022:.008;
   const travel=T.MathUtils.clamp(dx+(to.sub(tip).dot(direction)+bite)/scale,.009,limit);
+  if (pressing) {
+    // Withdraw through the remaining dwell if the two hulls close.
+    // Preserve the release fraction. Do not stretch a returning wrist
+    // towards a receding target or chase gaps between armor plates.
+    if (travel >= dx-.002) return;
+    cycle.stroke *= travel/dx;
+    t.recoil.position.x=travel;
+    attacker.update(0);
+    return;
+  }
   if(closing ? travel >= -cycle.stroke : Math.abs(dx-travel)<.002)return;
   // Keep the release continuous from the new stop. At a slow frame rate
   // the sample immediately after contact may already be recovering.

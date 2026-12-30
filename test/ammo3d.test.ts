@@ -707,6 +707,51 @@ test('single close hull culls articulated parts independently, keeping extended 
   for (const m of layer.group.children) assert.equal(m.frustumCulled, false);
 });
 
+test('Mantis wrists yield against a closing plate through the dwell and release once', async t => {
+  const mode = await import('../src/client/foundry-mode.ts');
+  const { ToolContacts } = await import('../src/client/render3d/toolContact.ts');
+  const { fitToolStroke, seatTool } = await import('../src/client/render3d/toolReach.ts');
+  const { toolStop } = await import('../src/client/render3d/bore-clearance.ts');
+  const previous = mode.foundryEnabled();
+  mode.setFoundryEnabled(true);
+  const layer = new UnitLayer();
+  t.after(() => { layer.dispose(); mode.setFoundryEnabled(previous); });
+  const plate = layer.acquire(D('front','warden','treads',['cannon']),1);
+  plate.root.position.x = 2.29;
+  plate.root.rotation.y = Math.PI;
+  plate.update(0);
+  const d = D('rush','mantis','legs',['shockprod','shockprod']);
+  for (const hz of [20,30,60,120]) {
+    const rig = layer.acquire(d,0), dt = 1/hz;
+    const q = new ToolContacts(), hits = [0,0];
+    rig.update(0);
+    for (const i of [0,1]) {
+      rig.kick(i);
+      fitToolStroke(rig,i,{x:0,y:0},plate,{x:plate.root.position.x,y:0});
+      q.push(rig.turrets[i]!,()=>hits[i]++, (closing,pressing)=>seatTool(rig,i,plate,closing,pressing),true);
+    }
+    for (let f=1; f<=hz*.5; f++) {
+      rig.root.position.x = Math.min(.29,f*dt*2.6);
+      rig.update(dt);
+      q.flush(dt);
+      for (const i of [0,1]) {
+        const tip = rig.muzzleWorld(i,new THREE.Vector3())!;
+        const dir = rig.muzzleDir(i,new THREE.Vector3())!;
+        const from = tip.clone().addScaledVector(dir,-.55), to = tip.clone().addScaledVector(dir,.8);
+        assert.ok(toolStop(plate.tpl.solids,plate,from,to));
+        const clearance = to.sub(tip).dot(dir);
+        assert.ok(clearance > -.011, `${hz} Hz wrist ${i} crossed by ${-clearance}`);
+        if (hits[i] && f/hz < .118) assert.ok(clearance < .002, 'lost pressure during dwell');
+        const wrist = rig.turrets[i]!;
+        assert.ok(Math.abs(wrist.recoil.position.x - wrist.second!.position.x*2) < 1e-6);
+      }
+    }
+    assert.deepEqual(hits,[1,1]);
+    assert.ok(rig.turrets.every(w=>w?.recoil.position.x === 0));
+    layer.release(rig);
+  }
+});
+
 test('Mantis keeps its load-bearing sole fixed through a moving strike and braking', async t => {
   const mode = await import('../src/client/foundry-mode.ts');
   const previous = mode.foundryEnabled();

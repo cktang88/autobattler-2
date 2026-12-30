@@ -3460,11 +3460,12 @@ export class FieldView3D implements BattleView {
                 if (vis === 'claw') fx.jamHit(px,py,pz,s*.6);
               }
             };
-            const wrist = paired && this.bu.get(tool.unit)?.rig.turrets?.[tool.mount];
-            if (wrist && wrist.thrust) this.contacts.push(wrist,emit, this.cam.k < 32 ? undefined : closing=>{
+            const striker = paired ? this.bu.get(tool.unit)?.rig : undefined;
+            const wrist = paired && striker?.turrets?.[tool.mount];
+            if (wrist && wrist.thrust) this.contacts.push(wrist,emit, this.cam.k < 32 ? undefined : (closing,pressing)=>{
               const attacker=this.posedRig(tool.unit), victim=this.posedRig(victimId);
-              if(attacker && !attacker.inFormation && victim)seatTool(attacker,tool.mount,victim,closing);
-            });
+              if(attacker && !attacker.inFormation && victim)seatTool(attacker,tool.mount,victim,closing,pressing);
+            }, striker?.tpl.design.chassis === 'mantis');
             else this.afterPose.push(emit);
             break;
           }
