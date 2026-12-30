@@ -8,6 +8,8 @@ export class Horizon {
   readonly breakLight = new T.Vector3();
   private uniforms = {
     haze: { value: new T.Color() },
+    veil: { value: new T.Color() },
+    windowDir: { value: new T.Vector2() },
     sun: { value: new T.Vector2() },
     density: { value: 0 },
     altitude: { value: 0 },
@@ -27,6 +29,8 @@ export class Horizon {
         }`,
       fragmentShader: /* glsl */ `
         uniform vec3 haze;
+        uniform vec3 veil;
+        uniform vec2 windowDir;
         uniform float density;
         uniform float altitude;
         uniform vec2 sun;
@@ -37,44 +41,56 @@ export class Horizon {
           // Integer repeats around the azimuth keep the cylinder seamless.
           float y = cloudUv.y * (altitude + .54) - altitude;
           float h = 1. + y / altitude;
-          vec2 p = vec2(cloudUv.x*4., .68+y*1.85);
-          float low = texture2D(noiseMap,p).r;
-          float body = texture2D(noiseMap,3.*p + low*.15).r;
-          float edge = texture2D(noiseMap,11.*p + body*.19).r;
-          float billow = dot(vec3(low,body,edge), vec3(.53,.31,.16));
+          float u = cloudUv.x;
           vec2 dir = normalize(heading);
-          float light = smoothstep(.04, 1., dot(dir,sun));
-          // Merge the lower slopes into the very same fog used on
-          // terrain. A narrow bright band reads as a hard sea horizon.
-          vec3 clouds = haze*(.78+.36*billow+.15*light);
-          clouds += vec3(1.,.71,.47)*(.024+.061*light)*body;
-          // Above the horizon the low combat lens sees silver edges on
-          // broken storm clouds, separated by a shaft of reflected sky.
-          if (h > .15) {
-            vec2 windowDir = mat2(-.91,-.415,.415,-.91)*sun;
-            float opening = max(dot(dir,sun),dot(dir,windowDir));
-            float shaft = exp(-max(0.,1.-opening)*42.-98.*(y-.20)*(y-.20));
-            float sunlit = smoothstep(.32,.77,billow+.19*shaft-.22
-              + .41*(texture2D(noiseMap,p*8.+body*.09).r-.5));
-            float scatter = exp(-max(0.,y)*14.);
-            vec3 storm = haze * (.018+.35*billow+.29*scatter);
-            storm += vec3(1.,.91,.79) * (.27*scatter + 1.10*shaft*(.07+.93*sunlit*sunlit));
-            float u = cloudUv.x;
-            float beams = texture2D(noiseMap,vec2(6.*u+.42*y,.5)).r;
-            // Streaks converge on the opening and dissolve in the mist.
-            float rays = texture2D(noiseMap, vec2(25.*u+1.5*y,.5)).r;
-            storm += vec3(1.,.86,.64)*shaft*(.46*beams*beams+.23*rays*rays);
-            float ridge = .002+.082*texture2D(noiseMap,vec2(6.*u,.21)).r
-              + .024*texture2D(noiseMap,vec2(23.*u,.23)).r
-              + .009*texture2D(noiseMap,vec2(98.*u,.07)).r;
-            vec3 peaks = haze * (.18+.42*billow) + vec3(.08,.057,.036)*scatter;
-            storm = mix(peaks,storm,smoothstep(ridge-.001,ridge+.001,y));
-            // Haze hides the angular far edge of the baked map. Keep the
-            // warm edge light above the peaks instead of a flat fog stripe.
-            vec3 marine = haze*(.92+.15*billow) + vec3(.035,.024,.013)*shaft;
-            storm = mix(marine,storm,smoothstep(-.013,.048,y+.009*(body-.5)));
-            clouds = mix(clouds,storm,smoothstep(.15,1.,h));
-          }
+          // World-space sun and the opposite opening follow the two
+          // light directions on the armor, even when the camera crosses
+          // the firing line. Compress the cloud base toward the horizon.
+          float opening = max(dot(dir,sun),dot(dir,windowDir));
+          float d = max(0.,1.-opening);
+          float yCloud = sqrt(max(.004,y+.016));
+          float bank = texture2D(noiseMap,vec2(3.*u,.28+yCloud)).r;
+          float folds = texture2D(noiseMap,vec2(8.*u,.41+1.72*yCloud)+bank*.23).r;
+          float edge = texture2D(noiseMap,vec2(27.*u,4.*yCloud)+folds*.2).r;
+          float mist = texture2D(noiseMap,vec2(68.*u,10.*yCloud)+edge*.32).r;
+          float opacity = dot(vec4(bank,folds,edge,mist),vec4(.41,.34,.18,.07));
+          float beam = exp(-17.*d - 24.*(y-.16)*(y-.16));
+          float core = exp(-47.*d - 58.*(y-.18)*(y-.18));
+          float thin = smoothstep(.412,.647,.775-opacity+.255*beam);
+          float warmth = .082*beam+.412*core;
+          float spokes = texture2D(noiseMap,vec2(19.*u+1.31*y,.46)).r;
+          // A broken silver line at the underside of the cloud deck.
+          float lining = thin*(1.-thin)*smoothstep(.36,.72,edge);
+          vec3 reflected = vec3(1.,.79,.594);
+          float scatter = exp(-max(0.,y)*11.);
+          vec3 sky = haze * (.041+.32*opacity*opacity+.21*thin+.22*scatter);
+          sky += mix(reflected,vec3(1.,.952,.85),thin) *
+            (.085*scatter+warmth*(.17+2.97*thin*thin+2.31*lining)+.092*beam*spokes);
+          // Two jagged ridgelines dissolve into separate layers of rain.
+          // Their texture periods wrap once around the cylinder.
+          float rocks = texture2D(noiseMap,vec2(23.*u,.23)).r;
+          float crags = texture2D(noiseMap,vec2(98.*u,.07)).r;
+          float farRidge = -.008+.119*texture2D(noiseMap,vec2(4.*u,.136)).r+.038*rocks+.011*crags;
+          float nearRidge = -.023+.082*texture2D(noiseMap,vec2(6.*u,.78)).r+.029*(1.-rocks)+.012*crags;
+          vec3 cold = haze*(.201+.382*bank);
+          float shafts = beam*spokes*(.27+edge);
+          float falloff = smoothstep(.016,.114,y);
+          float facets = .63*edge+.37*mist;
+          vec3 ridge = mix(cold,haze*(.681+facets*.247),.37*(1.-falloff));
+          ridge += reflected*(.016+.048*beam+.089*shafts);
+          // Dark cloud base over the distant ridge casts the same shadow
+          // across its face. Only the backlit peaks keep a strong contour.
+          float shadow = .19+.63*smoothstep(.04,.24,sky.g);
+          ridge = min(ridge,sky*.71+cold*.18);
+          float depth = smoothstep(farRidge+.004,farRidge+.015,y+.017*(mist-.5));
+          sky = mix(sky,ridge,(1.-depth)*shadow);
+          vec3 bluff = cold*(.616+.27*facets)+reflected*(.042*shafts+.014*spokes);
+          bluff = min(bluff,sky*.74+cold*.108);
+          sky = mix(bluff,sky,smoothstep(nearRidge-.0024,nearRidge+.0024,y));
+          // The bottom of the cylinder meets the same fog as the ground.
+          // Vary the height of the mist to avoid a straight seam at sea.
+          vec3 rain = veil*(.666+.46*folds)+reflected*(.009+.071*shafts);
+          vec3 clouds = mix(rain,sky,smoothstep(-.036,.066,y+.04*(folds-.5)));
           gl_FragColor = vec4(clouds,density*smoothstep(.03,.32,h));
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
@@ -91,18 +107,24 @@ export class Horizon {
     this.uniforms.haze.value.copy(haze);
     this.uniforms.sun.value.set(x,z).normalize();
     const dir = this.uniforms.sun.value;
-    this.breakLight.set(-.91*dir.x+.415*dir.y,.32,-.415*dir.x-.91*dir.y);
+    this.breakLight.set(-.766*dir.x-.643*dir.y,.32,.643*dir.x-.766*dir.y);
+    this.uniforms.windowDir.value.set(this.breakLight.x,this.breakLight.z).normalize();
   }
   update(camera:T.PerspectiveCamera, fog:T.Fog, close:number, low:number) {
-    this.mesh.visible = close > .45;
+    const storm=T.MathUtils.smoothstep(low,.05,.66);
+    this.mesh.visible = close > .45 || storm > .015;
+    fog.color.copy(this.uniforms.haze.value).multiplyScalar(1-.48*storm);
     if (!this.mesh.visible) return;
-    // Pull the bank in for low tracking shots. It fades to transparent
-    // at ground level and leaves the nearby combatants in front of it.
-    const radius = T.MathUtils.lerp(fog.far * 1.01, fog.near + .62 * (fog.far - fog.near), low);
+    this.uniforms.veil.value.copy(fog.color);
+    // Let the far wall carry depth before it falls into the cloud bank.
+    // A wide lens at ground level needs the whole sky even if the camera
+    // is several vehicle lengths from its subject.
+    fog.far = Math.max(fog.far,117*storm);
+    const radius = fog.far * 1.01;
     this.mesh.position.set(camera.position.x,0,camera.position.z);
     const height = Math.max(1, camera.position.y);
     this.mesh.scale.set(radius, height + .54 * radius, radius);
     this.uniforms.altitude.value = height / radius;
-    this.uniforms.density.value = .96 * T.MathUtils.smoothstep(close,.45,1);
+    this.uniforms.density.value = Math.max(storm,T.MathUtils.smoothstep(close,.45,1));
   }
 }
