@@ -177,17 +177,44 @@ const finishes:Record<string,[number,number]>={
 };
 
 const colors=[new T.Color(0x3ab7f6),new T.Color(0xec793c)];
+const scoutEnamel=[new T.Color(0x38c9ff),new T.Color(0xff8c38)];
+
+// A simplified roof can inherit only edge vertices, all with side-facing
+// shading normals. Recover its slope from the surviving faces once, without
+// touching the normals used to light the metal.
+function roofSlope(g:T.BufferGeometry) {
+  const index=g.index?.array, p=g.attributes.position;
+  if(!index || !p)return;
+  const slope=new Float32Array(p.count);
+  const a=new T.Vector3(), b=new T.Vector3(), c=new T.Vector3();
+  for(let i=0;i<index.length;i+=3){
+    const u=index[i], v=index[i+1], w=index[i+2];
+    a.fromBufferAttribute(p,u);
+    b.fromBufferAttribute(p,v).sub(a);
+    c.fromBufferAttribute(p,w).sub(a);
+    b.cross(c);
+    if(b.y<=0)continue;
+    const up=b.y/b.length();
+    slope[u]=Math.max(slope[u],up);
+    slope[v]=Math.max(slope[v],up);
+    slope[w]=Math.max(slope[w],up);
+  }
+  return slope;
+}
 
 // At squad scale the inlaid paint strips no longer cover a whole
 // pixel. Reinforce the surviving roof plates on this reduced mesh only.
 // Keep steel, glass, rubber and the horizontal faces of the guns dark.
-export function paintFormation(g:T.BufferGeometry, team:number, tiny:boolean) {
+export function paintFormation(g:T.BufferGeometry, team:number, tiny:boolean, size:number) {
   const {alloy,normal,uv}=g.attributes;
   if (!alloy || !normal || !uv) return;
-  const deck=colors[team], armor=finishes.armor;
+  const deck=(size<=2?scoutEnamel:colors)[team], armor=finishes.armor;
+  const roof=size<=2 ? roofSlope(g) : undefined;
+  const wash=size===1 ? (tiny?.79:.66) : size===2 ? (tiny?.56:.42) : (tiny?.46:.31);
   for(let i=0;i<alloy.count;i++){
     if(Math.abs(uv.getY(i)-armor[1])>.0001)continue;
-    const k=(tiny?.46:.31)*T.MathUtils.smoothstep(normal.getY(i),.2,.86);
+    const up=Math.max(normal.getY(i),roof ? roof[i]*(size===1?.77:.64) : 0);
+    const k=wash*T.MathUtils.smoothstep(up,.2,.86);
     if(!k)continue;
     alloy.setXYZ(i,
       T.MathUtils.lerp(alloy.getX(i),deck.r,k),

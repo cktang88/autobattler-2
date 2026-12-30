@@ -848,7 +848,7 @@ class Pool {
       // Never write to it when building a coarser batch.
       if(section!==g && t.design.chassis!=='longarm' &&
           !/bearing|receiver|slide|rotary|action|payload/.test(t.meshes[i].name))
-        paintFormation(section,t.team,this.miniature);
+        paintFormation(section,t.team,this.miniature,t.unit.S);
       return section;
     });
     if (this.miniature) t.miniature=reduced;
