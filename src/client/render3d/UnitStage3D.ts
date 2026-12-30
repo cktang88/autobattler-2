@@ -27,6 +27,7 @@ import { serviceDeck } from './serviceDeck.ts';
 import { TEAM_PAL } from '../render/palette.ts';
 import { UnitLayer, createRenderer, setSurfaceDetail, setupPost, setupStage, surfaceDetailReady, type Post, type Rig } from './units-adapter.ts';
 import { UnitOutline } from './outline3d.ts';
+import { excludeFromAO } from './occlusion.ts';
 import { SunShadow } from './shadow3d.ts';
 import { FOV, SUN } from './view3d.ts';
 import { OrbitCam, fitK, project, radiusPx, serviceBearing, type V3 } from './stage-math.ts';
@@ -157,6 +158,7 @@ export class UnitStage3D {
     this.post = setupPost(this.renderer, this.scene, this.camera, 512, 512, { ao: true, bloom: true, grade: true, shimmer: true });
     this.outline.install(this.post.composer.passes, (p, i) => this.post.composer.insertPass(p, i));
     if (this.post.bloom) this.post.bloom.strength = 0.34;
+    excludeFromAO(this.post.gtao, this.lift.mesh, this.hangar.shade, this.hl, this.rings);
     this.scene.add(this.deck.mesh,this.hangar.root,this.lift.mesh);
     this.scene.background = new THREE.Color('#101923');
     this.scene.fog = new THREE.Fog('#576c82', 28, 158);

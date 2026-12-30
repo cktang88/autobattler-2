@@ -56,6 +56,7 @@ import { Fx3D, RAMPS, SHELL_PAT, type MuzzleKind, type Ramp, type ShellLook, typ
 import { Overlay, rgb } from './ui3d.ts';
 import { ShieldPool, shieldStrike, shieldSection } from './shields.ts';
 import { UnitOutline } from './outline3d.ts';
+import { excludeFromAO } from './occlusion.ts';
 import { Horizon } from './horizon.ts';
 import { SunShadow } from './shadow3d.ts';
 import { uploadPrefix } from './upload.ts';
@@ -703,15 +704,7 @@ export class FieldView3D implements BattleView {
     this.renderer.shadowMap.autoUpdate = false;
     this.post = setupPost(this.renderer, this.scene, this.camera, 512, 512, { ao: true, bloom: true, grade: true, battle: true });
     this.outline.install(this.post.composer.passes, (p, i) => this.post.composer.insertPass(p, i));
-    // AO must not treat billboards / beams / bubbles as geometry: hide the fx root during its normal pass
-    const g = this.post.gtao as unknown as { _overrideVisibility?: () => void; _visibilityCache?: THREE.Object3D[] } | null;
-    if (g && typeof g._overrideVisibility === 'function' && Array.isArray(g._visibilityCache)) {
-      const orig = g._overrideVisibility.bind(g);
-      g._overrideVisibility = () => {
-        orig();
-        if (this.fxRoot.visible) { this.fxRoot.visible = false; g._visibilityCache!.push(this.fxRoot); }
-      };
-    }
+    excludeFromAO(this.post.gtao, this.fxRoot);
 
     this.deployment = new Deployment(viewerSide);
     this.scene.add(this.deployment.group, this.selectionMarks);

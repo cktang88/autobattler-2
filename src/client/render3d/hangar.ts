@@ -84,7 +84,7 @@ function lift(){
 export class Hangar {
   readonly root=new T.Group();
   // Small contact shadows stay at the feet of the stationary ground crew.
-  private shade=new T.InstancedMesh(new T.PlaneGeometry(1,1).rotateX(-Math.PI/2),
+  readonly shade=new T.InstancedMesh(new T.PlaneGeometry(1,1).rotateX(-Math.PI/2),
     new T.ShaderMaterial({
       transparent:true,depthWrite:false,
       vertexShader:`varying vec2 q;
