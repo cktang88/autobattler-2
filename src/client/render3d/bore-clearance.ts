@@ -81,17 +81,34 @@ const nearest = new T.Vector3();
 /** The same local boxes serve close combat. Shorten the open segment
  * with each hit so the first solid presented by the victim always wins,
  * even when its moving fender and hull use different local scales. */
-export function toolStop(parts:Solids,pose:Pose,from:T.Vector3,to:T.Vector3) {
+function surfaceStop(parts:Solids,pose:Pose,from:T.Vector3,to:T.Vector3,hullOnly:boolean) {
   let hit=false;
   for(let i=0;i<parts.meshes.length;i++){
     const mesh=parts.meshes[i];
-    if(parts.owner[i]!==-1 || (mesh.material as T.Material).transparent || !mesh.geometry.attributes.position)continue;
+    if((hullOnly && parts.owner[i]!==-1) || (mesh.material as T.Material).transparent || !mesh.geometry.attributes.position)continue;
     pose.meshMatrix(i,world);
     if(!intersects(mesh.geometry,world,from,to,nearest))continue;
     to.copy(nearest);
     hit=true;
   }
   return hit;
+}
+
+export function toolStop(parts:Solids,pose:Pose,from:T.Vector3,to:T.Vector3) {
+  return surfaceStop(parts,pose,from,to,true);
+}
+
+const probe = new T.Vector3();
+/** Range correction along the optical axis to the first opaque triangle,
+ * including moving magazines, mantlets and weapons. A gap between the
+ * tracks or an unposed target leaves the original aim length intact. */
+export function beamSurface(parts:Solids, pose:Pose, from:T.Vector3, aim:T.Vector3, reach:number) {
+  const length=from.distanceTo(aim);
+  if(length<.01)return 0;
+  probe.subVectors(aim,from).multiplyScalar(reach/length).add(aim);
+  if(!surfaceStop(parts,pose,from,probe,false))return 0;
+  // Let the incandescent surface bead just clear its own depth sample.
+  return Math.max(.005,probe.distanceTo(from)-.014)-length;
 }
 
 export function obstacle(parts:Solids, pose:Pose | undefined, gun:number, from:T.Vector3, to:T.Vector3, saddle?:string) {

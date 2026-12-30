@@ -15,7 +15,7 @@ export interface BeamOptions {
   /** Only repeating emitters have a key. Split rays remain independent. */
   key?: number;
   target?: number;
-  contact?: () => T.Vector3 | null;
+  contact?: (from:T.Vector3) => T.Vector3 | null;
   interval?: number;
   tail?: number;
 }
@@ -258,8 +258,8 @@ export class BeamChannels {
       if (left <= -tail || f.options.blocked?.()) { this.unlink(f); continue; }
       this.active[n] = f;
       const tip = left > 0 && f.emitter?.();
-      const end = contact?.();
       if (tip) f.a.copy(tip);
+      const end = contact?.(f.a);
       if (end) f.b.copy(end);
       const sustain = interval ? .085 : f.life*.62;
       const envelope = fade(left/sustain);

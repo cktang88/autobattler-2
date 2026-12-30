@@ -1,3 +1,5 @@
+import * as T from 'three';
+import {beamSurface} from '../src/client/render3d/bore-clearance.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Battle } from '../src/shared/sim/battle.ts';
@@ -45,4 +47,28 @@ test('a queued beam follows the interpolated victim through crossing traffic', (
   byId.delete(2);
   assert.deepEqual(view.shotEnd(0,2,4,2,byId,2), {x:4,y:2});
   assert.equal(view.shotEnd(0,2,4,2,byId).target, 1);
+});
+
+test('a cutter hits the nearest piece of raised armor along the actual axis, clear of transparent glass',()=>{
+  const box = (x:number,alpha=false) => {
+    const mesh = new T.Mesh(new T.BoxGeometry(1,1,1),new T.MeshBasicMaterial({transparent:alpha}));
+    mesh.position.set(x,2,4);
+    mesh.updateMatrixWorld();
+    return mesh;
+  };
+  const meshes=[box(7),box(5),box(2,true)];
+  const parts={meshes,owner:[-1,0,-1]};
+  const pose={meshMatrix:(j:number,m:T.Matrix4)=>{m.copy(meshes[j].matrixWorld)}};
+  const source=new T.Vector3(1,2,4),aim=new T.Vector3(6,2,4);
+  const strike=()=>aim.x+beamSurface(parts,pose,source,aim,2);
+  assert.ok(Math.abs(strike()-4.486)<1e-6);
+  meshes[1].position.z=6;
+  meshes[1].updateMatrixWorld();
+  assert.ok(Math.abs(strike()-6.486)<1e-6);
+  meshes[0].position.z=8;
+  meshes[0].updateMatrixWorld();
+  assert.equal(strike(),6);
+  assert.equal(beamSurface(parts,pose,source,source,2),0);
+  assert.deepEqual(source.toArray(),[1,2,4]);
+  assert.deepEqual(aim.toArray(),[6,2,4]);
 });

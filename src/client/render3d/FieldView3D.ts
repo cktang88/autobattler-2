@@ -1,4 +1,5 @@
 import { rocketPitch } from './fireControl.ts';
+import { beamSurface } from './bore-clearance.ts';
 import { fitToolStroke, seatTool } from './toolReach.ts';
 import { Booster } from './booster.ts';
 import { GravityRelease, dispenserCell } from './gravity-release.ts';
@@ -2909,15 +2910,29 @@ export class FieldView3D implements BattleView {
           } : undefined;
         const target = end.target;
         const victim = target !== undefined ? byId.get(target) : undefined;
-        let contact: (() => THREE.Vector3 | null) | undefined;
+        let contact: ((from:THREE.Vector3) => THREE.Vector3 | null) | undefined;
         if (victim && target !== undefined) {
           const center = this.drawnAt(victim);
           const offsetX = end.x-center.x, offsetZ = end.y-center.y;
           const offsetY = aimHeight(this.bu.get(target)!.rig);
           const point = new THREE.Vector3();
-          contact = () => {
-            const pos = this.posedRig(target)?.root.position;
-            return pos ? point.set(pos.x+offsetX,pos.y+offsetY,pos.z+offsetZ) : null;
+          let depth=0, sampled=-1;
+          contact = from => {
+            const rig = this.posedRig(target);
+            if (!rig) return null;
+            const pos = rig.root.position;
+            point.set(pos.x+offsetX,pos.y+offsetY,pos.z+offsetZ);
+            // Resolve detailed armor on a simulation tick. Interpolate
+            // along the current bore on intermediate display frames.
+            // Shields and distant vehicles retain the analytic contact.
+            const span = Math.min(rig.L,rig.W);
+            if (victim.shield>0 || victim.auraShield>0 || rig.inFormation || span*this.cam.k < 72) return point;
+            if (sampled!==this.curTick) {
+              sampled=this.curTick;
+              depth=beamSurface(rig.tpl.solids,rig,from,point,span*.58);
+            }
+            const length=from.distanceTo(point);
+            return length>.01 ? point.lerp(from,Math.min(.999,-depth/length)) : point;
           };
         }
         const blocked = () => mount!==undefined && !!this.posedRig(unit)?.blocked(mount);
@@ -2925,7 +2940,9 @@ export class FieldView3D implements BattleView {
           if (blocked()) return;
           const aperture=emitter?.();
           const x=aperture?.x??sx, y=aperture?.y??ay, z=aperture?.z??sz;
-          fx.beam(x,y,z,end.x,by,end.y,col,w,life,bs.wob,1.8,emitter,{
+          const surface=contact?.(aperture ?? _v3.set(x,y,z));
+          const hx=surface?.x??end.x, hy=surface?.y??by, hz=surface?.z??end.y;
+          fx.beam(x,y,z,hx,hy,hz,col,w,life,bs.wob,1.8,emitter,{
             target,contact,profile,blocked,
             key:sustained ? unit * 16 + mount : undefined,
             interval:sustained ? interval : undefined,
@@ -2933,18 +2950,18 @@ export class FieldView3D implements BattleView {
           });
           const strike = Math.max(st.s * st.blast, contactPower(st.s, st.blast));
           switch (st.fam) {
-            case 'laser': fx.burnHit(end.x, by, end.y, strike*.68, 1.04); break;
-            case 'focus': fx.burnHit(end.x, by, end.y, strike*.56, .36 + .9*rk); break;
-            case 'heatray': fx.burnHit(end.x, by, end.y, strike*.63, 1.1); break;
-            case 'slow': fx.beamMotes(x, y, z, end.x, by, end.y, RAMPS.frost, 3); fx.frostHit(end.x, by, end.y, strike); break;
-            case 'disarm': fx.beamMotes(x, y, z, end.x, by, end.y, RAMPS.jam, 4); fx.jamHit(end.x, by, end.y, strike); break;
-            case 'gravity': fx.beamMotes(end.x, by, end.y, x, y, z, RAMPS.gravity, 5); break;
+            case 'laser': fx.burnHit(hx, hy, hz, strike*.68, 1.04); break;
+            case 'focus': fx.burnHit(hx, hy, hz, strike*.56, .36 + .9*rk); break;
+            case 'heatray': fx.burnHit(hx, hy, hz, strike*.63, 1.1); break;
+            case 'slow': fx.beamMotes(x, y, z, hx, hy, hz, RAMPS.frost, 3); fx.frostHit(hx, hy, hz, strike); break;
+            case 'disarm': fx.beamMotes(x, y, z, hx, hy, hz, RAMPS.jam, 4); fx.jamHit(hx, hy, hz, strike); break;
+            case 'gravity': fx.beamMotes(hx, hy, hz, x, y, z, RAMPS.gravity, 5); break;
             // leech: life motes flow back along the beam into the shooter
-            case 'leech': fx.burnHit(end.x, by, end.y, strike, 0.6); fx.beamMotes(end.x, by, end.y, x, y, z, RAMPS.heal, 4); break;
-            case 'prism': fx.burnHit(end.x, by, end.y, strike * 0.6, 0.5); break;
-            case 'void': fx.beamMotes(x, y, z, end.x, by, end.y, RAMPS.gravity, 5); break;
-            case 'entropy': fx.beamMotes(x, y, z, end.x, by, end.y, RAMPS.jam, 3); fx.burnHit(end.x, by, end.y, strike, 0.5); break;
-            case 'plasma': fx.railTrail(x, y, z, end.x, by, end.y, RAMPS.plasma, s * 0.6); break;
+            case 'leech': fx.burnHit(hx, hy, hz, strike, 0.6); fx.beamMotes(hx, hy, hz, x, y, z, RAMPS.heal, 4); break;
+            case 'prism': fx.burnHit(hx, hy, hz, strike * 0.6, 0.5); break;
+            case 'void': fx.beamMotes(x, y, z, hx, hy, hz, RAMPS.gravity, 5); break;
+            case 'entropy': fx.beamMotes(x, y, z, hx, hy, hz, RAMPS.jam, 3); fx.burnHit(hx, hy, hz, strike, 0.5); break;
+            case 'plasma': fx.railTrail(x, y, z, hx, hy, hz, RAMPS.plasma, s * 0.6); break;
             default: break;
           }
         });
