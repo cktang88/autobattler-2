@@ -26,6 +26,8 @@ function role(name:string, description:string, equipment?:Equipment, handling:Ha
 
 const roles = new Map<string,HullRole>([
   // Screens and pursuit. Concentrating a pack and spreading scouts are different bets.
+  ['petrel',role('Fast attack','Track 35% faster. After 2.5 s ready the opening salvo deals 18% extra damage.',{tune:{traverse:.35},overcharge:{idle:2.5,mult:.18}},{kite:[.63,.85]})],
+  ['jackal',role('Forward observer','Reveal cloaks within 35 m. Hits mark targets for +9% allied damage for 2.5 s.',{detect:7,paint:{bonus:.09,duration:2.5}},{kite:[.72,.90]})],
   ['scout',role('Pathfinder','Reveal cloaked contacts within 25 m. Wheels need space to turn.',{detect:5})],
   ['drone',role('Spotter','Hits mark targets for +6% allied damage for 2 s. Sacrifice 8% hull.',{tune:{hp:-.08},paint:{bonus:.06,duration:2}})],
   ['raider',role('Wolf pack','Gain 4% damage per identical ally within 20 m, up to 16%.',{pack:{per:.04,cap:.16,radius:4}},{kite:[.48,.76]})],

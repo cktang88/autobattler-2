@@ -26,6 +26,8 @@ import { fieldHowitzer } from './fieldHowitzer.ts'
 import { riot } from './riot.ts'
 import { striker } from './striker.ts'
 import { scorpion } from './scorpion.ts'
+import { jackal } from './jackal.ts'
+import { petrel } from './petrel.ts'
 import { fieldBattery } from './fieldBattery.ts'
 import {train} from './train.ts'
 import {trainLatch} from './trainHardware.ts'
@@ -145,6 +147,9 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
   const weapons=order.filter(i=>mods[i].kind==='weapon');
   const arms=weapons.map(i=>mods[i]);
   const primary=arms[0];
+  if(ch.id==='petrel')return petrel(design,team,far,L,W,S,seed,mods,sockets,shot,shadow,foundryScale(S));
+  if(ch.id==='jackal')
+    return fieldBattery(design,team,far,L,W,S,seed,mods,sockets,shot,shadow,jackal(far,primary?.id??''),foundryScale(S));
   if(ch.id==='titan' && drive==='legs')
     return titanWalker(design,team,far,L,W,S,seed,mods,sockets,shot,shadow,foundryScale(S));
   if(ch.id==='siegeplat' && drive==='treads' && arms.length<=1) {

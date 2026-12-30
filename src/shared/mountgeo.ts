@@ -97,6 +97,8 @@ export const FOOT_MOUNTS: Record<string, Pt[]> = {
   // the breech; monolith: the giant gun in the casemate's front slot, the medium on the rear-right corner tower
   lance: [[0.06, 0], [-0.38, 0]],
   monolith: [[0.14, 0], [-0.235, 0.21]],
+  petrel: [[0.145, 0]],
+  jackal: [[0.14, 0], [-0.32, 0]],
   pod: [[-0.04, 0]],
   box: [[0.06, -0.24], [0.06, 0.24]],
   hex: [[0.04, 0], [-0.24, 0]],

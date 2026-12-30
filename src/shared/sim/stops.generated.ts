@@ -40,6 +40,8 @@ export const airContacts:Record<string,[armor:number,shield:number]> = {
   "arachne": [2.863,5.509],
   "lance": [2.419,6.377],
   "monolith": [2.822,5.433],
+  "petrel": [0.288,0.951],
+  "jackal": [0.521,1.608],
 };
 export const slopes:number[][] = [
   [0.51,0.509,0.507,0.505,0.501,0.497,0.493,0.488,0.482,0.476,0.469,0.462,0.455,0.447,0.44,0.432,0.424,0.416,0.416,0.416,0.416,0.416,0.416,0.416,0.416,0.416,0.334,0.248,0.243,0.243,0.243,0.243,0.243,0.243,0.341,0.404],
@@ -777,4 +779,13 @@ export const stops:Record<string,MountStops> = {
   "monolith/titanlegs/siegeplasma": {"height":4.478},
   "monolith/titanlegs/siegeplasma,cannon": {"height":4.478,"pairs":[[0,1,1.31,0,false,0.127]]},
   "monolith/titanlegs/siegeplasma,heavyflak": {"height":4.478},
+  "petrel/hover/": {"height":0.173},
+  "petrel/hover/laser": {"height":0.173},
+  "petrel/hover/ac20": {"height":0.173},
+  "petrel/hover/stungun": {"height":0.173},
+  "jackal/wheels/": {"height":0.525},
+  "jackal/wheels/sniper": {"height":0.525},
+  "jackal/wheels/ac40": {"height":0.566},
+  "jackal/wheels/atgm": {"height":0.542},
+  "jackal/wheels/cannon75": {"height":0.528},
 };

@@ -8,6 +8,7 @@ import { computeStats } from '../../src/shared/stats.ts';
 import { FIELD_W, FIELD_H } from '../../src/shared/grid.ts';
 
 const kits = {
+  petrel: 'laser', jackal: 'cannon75',
   scout: 'hmg', drone: 'twinmg', raider: 'ac20,ac20', warden: 'cannon',
   striker: 'minigun,minigun', longarm: 'cannon', aegis: 'twin30,repair',
   gunship: 'ac40,ac40', bastion: 'autocannon,autocannon', colossus: 'railgun',

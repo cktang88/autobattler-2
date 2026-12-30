@@ -1,4 +1,4 @@
-// Part catalog: 41 chassis covering every role (light → titan, incl. mechs, spiders and odd frames), 13 mobility systems, 114 modules in 5 mount classes. All parts carry role tags.
+// Part catalog: 43 chassis covering every role (light → titan, incl. mechs, spiders and odd frames), 13 mobility systems, 114 modules in 5 mount classes. All parts carry role tags.
 // Balance numbers live here; stats.ts turns a Design into UnitStats.
 
 import type { ChassisDef, Domain, MobilityDef, ModuleCategory, ModuleDef, MountClass, Role } from './types.ts';
@@ -51,6 +51,9 @@ export const CHASSIS: ChassisDef[] = [
   { id: 'arachne', name: 'Weaver Titan', desc: 'The fast titan: a titan mount and twin giant mounts on many legs. Turns and strides quickly, but carries lighter armour.', size: 5, hp: 6800, armor: 16, weight: 115, cost: 340, footprint: [10, 10], art: [7.1, 7.1], mounts: ['XL', 'L', 'L', 'M'], agility: 1.05, mobility: ['spider', 'anchor'], roles: ['assault'], traits: ['swift'], shape: 'arachne' },
   { id: 'lance', name: 'Lance Dreadnought', desc: 'A titan weapon on legs and little else: one titan mount and one medium. Lighter, quicker and cheaper than other titans, but nothing to fall back on if the big gun is the wrong tool.', size: 5, hp: 5000, armor: 20, weight: 78, cost: 520, footprint: [6, 10], mounts: ['XL', 'M'], agility: 0.95, roles: ['siege', 'assault'], traits: [], shape: 'lance' },
   { id: 'monolith', name: 'Monolith', desc: 'A walking bunker: enormous hit points and armour, but only a giant and a medium mount. Holds a line no one else can.', size: 5, hp: 13000, armor: 32, weight: 150, cost: 900, footprint: [7, 7], art: [7, 7], mounts: ['L', 'M'], agility: 0.5, roles: ['tank'], traits: [], shape: 'monolith' },
+  // Dedicated wheeled and air-cushion vehicles. Their gear is part of the chassis.
+  { id: 'petrel', name: 'Petrel Skimmer', desc: 'Twin lift fans and a split bow. Sweep a flank, then slide back out while the emitter recharges.', size: 1, hp: 118, armor: 0, weight: 3.5, cost: 38, footprint: [1, 2], art: [0.98, 1.86], mounts: ['S'], agility: 1.68, mobility: ['hover'], roles: ['raider', 'skirmisher'], traits: [], shape: 'petrel' },
+  { id: 'jackal', name: 'Jackal 6×6', desc: 'Long-travel reconnaissance car with a mast sight. Designate hard targets for follow-up fire.', size: 2, hp: 460, armor: 3, weight: 12, cost: 180, footprint: [2, 3], art: [1.59, 3], mounts: ['M', 'S'], maxWeapons: 1, agility: 0.94, mobility: ['wheels'], roles: ['scout', 'skirmisher'], traits: [], shape: 'jackal' },
 ];
 
 export const MOBILITY: MobilityDef[] = [

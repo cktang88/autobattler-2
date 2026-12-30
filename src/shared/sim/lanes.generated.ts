@@ -346,6 +346,9 @@ export const profiles: string[] = [
   "ffc0ffc0ffc0ffc0ffc0ffc0ffc0ffc0ff80ffc0ffc0ffc0ffc0ffc0ffc0ffc0",
   "fffffff0ffe0ffe0ffe1fff3ffffffffffffffffffe4ffe0ffe0ffe1fffbffff",
   "fffffff0ffe0ffe0fff0fffffffffffffffffffffffefff0fff0fff1fffbffff",
+  "fffcfffcfff8fff8fff8fffcfff8fff8fff0fff8fff8fffcfff8fff8fff8fffc",
+  "fff8fff8fff8fff8fff8fff8fff8fff0ffe0fff0fff8fff8fff8fff8fff8fff8",
+  "fffcfffcfff8fff8fff8fff8fff8fff8fff0fff8fff8fff8fff8fff8fff8fffc",
 ];
 export const lanes: Record<string,number[]> = {
   "scout/mg": [0,0],
@@ -889,4 +892,11 @@ export const lanes: Record<string,number[]> = {
   "monolith/siegeplasma": [239,192],
   "monolith/siegeplasma/cannon": [239,192,192,192],
   "monolith/siegeplasma/heavyflak": [239,192,192,192],
+  "petrel/laser": [0,0],
+  "petrel/ac20": [0,0],
+  "petrel/stungun": [0,0],
+  "jackal/sniper": [346,0],
+  "jackal/ac40": [347,0],
+  "jackal/atgm": [346,0],
+  "jackal/cannon75": [348,0],
 };

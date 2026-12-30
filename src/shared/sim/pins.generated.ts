@@ -668,4 +668,11 @@ export const pins: Record<string,number[]> = {
   "monolith/titanlegs/siegeplasma": [2.43264,-2.26464],
   "monolith/titanlegs/siegeplasma,cannon": [2.43264,-2.26464,2.3986502,2.46624],
   "monolith/titanlegs/siegeplasma,heavyflak": [2.43264,-2.26464,2.6702525,2.47296],
+  "petrel/hover/laser": [0.18879,0],
+  "petrel/hover/ac20": [0.18879,0],
+  "petrel/hover/stungun": [0.18879,0],
+  "jackal/wheels/sniper": [0.3276,0],
+  "jackal/wheels/ac40": [0.3276,0],
+  "jackal/wheels/atgm": [0.3276,0],
+  "jackal/wheels/cannon75": [0.3276,0],
 };
