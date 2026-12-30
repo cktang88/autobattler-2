@@ -1,5 +1,5 @@
 // OUT=/tmp/roster node scripts/3d/roster.cjs [scout warlord broodmother ...]
-// TEAM=0 (blue), 1 (red), both. VIEWS=close,top (also side,rear,tactical). FRAMES=8, WIDTH=640,
+// TEAM=0 (blue), 1 (red), both. VIEWS=close,top (also side,rear,tactical,duel). FRAMES=8, WIDTH=640,
 // SUBFRAMES=3 draws the three 60 Hz samples within each simulation frame.
 // AFTER=0 shifts the clip by N ticks from first fire, to inspect a lock or reload.
 // MAP=bastion, SEED=5, QUALITY=1. Override gun slots with e.g. scout:mg.
@@ -25,7 +25,7 @@ async function main() {
   const angles = (env.VIEWS || 'close,top').split(',');
   const poseOnly = env.POSE_ONLY === '1';
   if (![frames,width,seed,quality,after].every(Number.isSafeInteger) || after<0 || frames<1 || width<200 || quality<0 || quality>3 ||
-      teams.some(s=>![0,1].includes(s)) || angles.some(v=>!['close','top','rear','side','tactical'].includes(v))) throw Error('Invalid capture options');
+      teams.some(s=>![0,1].includes(s)) || angles.some(v=>!['close','top','rear','side','tactical','duel'].includes(v))) throw Error('Invalid capture options');
   const mesa = env.MESA === '1' || (env.MESA !== '0' && process.platform==='linux');
   const script = buildSync({
     entryPoints:[path.join(__dirname,'roster-scene.js')], bundle:true,format:'esm',write:false,

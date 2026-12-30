@@ -50,17 +50,20 @@ function bounds(rig) {
 
 // Measure the posed vehicle, including its moving barrels, in clip space.
 // Hold framing during recoil. Refitting on every shot hides the kick.
-function frame(rig,fill) {
+function frame(rig,fill,opponent) {
   const origin = rig.root.position.clone();
   const center = origin.clone();
   center.y += rig.midY;
+  if (opponent) center.lerp(opponent.root.position,.5);
   let k = cam.vh / (Math.max(rig.L,rig.W,rig.height)*1.5);
+  if (opponent) k = Math.min(k,cam.vw / Math.max(1,origin.distanceTo(opponent.root.position)));
   for (let i=0; i<5; i++) {
     lift = center.y;
     view.camAt[0] = NaN;
     cam.setTarget(center.x,center.z,k,true);
     view.placeCamera();
     const box = bounds(rig);
+    if (opponent) box.union(bounds(opponent));
     if (box.isEmpty()) throw Error('Empty projection');
     const mid = box.getCenter(new Vector3());
     const size = box.getSize(new Vector3());
@@ -150,7 +153,7 @@ window.film = ({key, team, seed, frames, sub=1, angle, quality, poseOnly, after=
   const cutter = runner && ['plasmablade','chainsaw'].includes(design.mounts[primary]);
   const ram = design.chassis==='crab' && ['hammer','claw','drill'].includes(design.mounts[primary]);
   const fill = design.chassis==='mantis' ? .64 : ram ? design.mounts[primary]==='hammer' ? .535 : .63 : cutter ? .545 : runner && !top ? .67 : .775;
-  const rotation = {top:0, close:design.chassis==='mantis' ? -.33 : .58, rear:-.61, side:0};
+  const rotation = {top:0, duel:.165, close:design.chassis==='mantis' ? -.33 : .58, rear:-.61, side:0};
   const yaw = tactical ? Math.PI*team : facing + Math.PI + rotation[angle];
   cam.yaw = cam.tyaw = yaw;
   lift=0;
@@ -171,10 +174,14 @@ window.film = ({key, team, seed, frames, sub=1, angle, quality, poseOnly, after=
       const rig = view.bu.get(0)?.rig;
       if (!rig) throw Error(key+' is missing at '+b.tick);
       if (!tracking || i === -lead) {
+        // Fit both ends of a real discharge once. Holding this lens
+        // exposes beam jitter and any jump between a tracer and its hit.
+        const opponent = angle==='duel' ? view.bu.get(1)?.rig : undefined;
+        if (angle==='duel' && !opponent) throw Error(key+' target left before the duel');
         tracking = tactical ? {
           offset:new Vector3(0,rig.midY,0),
           k:Math.min(19,cam.vh*.64/Math.max(rig.L,rig.W,rig.height)),
-        } : frame(rig,fill*zoom);
+        } : frame(rig,(opponent ? .844 : fill)*zoom,opponent);
       }
       const at = rig.root.position;
       lift = at.y + tracking.offset.y;
