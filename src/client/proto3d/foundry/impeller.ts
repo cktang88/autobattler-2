@@ -1,6 +1,7 @@
 import * as T from 'three'
 import type {Tooling} from './platforms.ts'
 import type {Point,Surface} from './hulls.ts'
+import {manoeuvreVanes} from './dreadVanes.ts'
 
 // Shared duct seats, in normalized hull coordinates. The aft pair
 // carry more load than the outboard fans at the bow.
@@ -82,6 +83,7 @@ export function liftDuct(t:Tooling,seat:typeof peregrineDuct,span:number,s:numbe
 // impellers have mirrored pitch so their outflows point the same way.
 export function liftFans(id:string,body:T.Group,L:number,H:number,W:number,
   bake:(key:string,source:T.Group,parent:T.Group,x:number,y:number,z:number)=>void) {
+  if(id==='dreadnought')return manoeuvreVanes(body,L,H,W,bake)
   const ducts=id==='carrier'?carrierDucts:id==='saucer'?[peregrineDuct]:id==='juggernaut'?[assaultCooler]:undefined
   if(!ducts)return
   const pivots:T.Group[]=[]

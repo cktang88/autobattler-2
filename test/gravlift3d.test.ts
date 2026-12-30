@@ -36,6 +36,25 @@ test('hover impellers have an unobstructed flow path above the full blade sweep'
   }
 })
 
+test('Dreadnought thrust vanes vector independently without translating their pivots',()=>{
+  const fit=['siegeplasma','cannon','cannon']
+  const ship=build('dreadnought',fit)
+  const vanes=ship.body.getObjectsByProperty('name','vector')
+  assert.equal(vanes.length,4)
+  const hinges=vanes.map(v=>v.position.clone())
+  ship.animate(0,.05,0)
+  const idle=vanes.map(v=>v.rotation.z)
+  ship.animate(.83,.05,1)
+  vanes.forEach((v,i)=>{
+    assert.ok(v.position.equals(hinges[i]))
+    assert.ok(Math.abs(v.rotation.z-idle[i])>.04)
+    assert.ok(v.position.y<0)
+  })
+  assert.equal(new Set(vanes.map(v=>v.rotation.z)).size,4)
+  const distant=build('dreadnought',fit,true)
+  assert.equal(distant.body.getObjectsByProperty('name','vector').length,0)
+})
+
 const fits:[string,(string|null)[]][]=[
   ['carrier',['avenger','cannon']],['carrier',['skyfortress','flak']],
   ['carrier',[null,'sam']],['carrier',['missilebattery','flak']],
