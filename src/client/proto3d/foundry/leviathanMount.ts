@@ -23,7 +23,11 @@ export function leviathanMount(far:boolean,paired:boolean,axis:number,rack:boole
     if(d==='x')m.rotation.z=Math.PI/2
     if(d==='z')m.rotation.x=Math.PI/2
   }
-  drum('steel',0,.012,0,.396,.092,'y',40)
+  // The transverse saddle rides up the central sleeve on withdrawal.
+  // Four sloped bolster webs replace a broad unsupported disk.
+  drum('steel',0,-.042,0,.338,.068,'y',40)
+  drum('recess',0,-.023,0,.361,.022,'y',40)
+  drum('steel',0,.012,0,.396,.066,'y',40)
   drum('recess',0,.047,0,.414,.037,'y',40)
   drum('armor',0,.076,0,.387,.035,'y',40)
   drum('steel',0,.103,0,.315,.042,'y',36)
@@ -38,7 +42,19 @@ export function leviathanMount(far:boolean,paired:boolean,axis:number,rack:boole
     drum('recess',-.118,.178,0,.103,.024,'y',20)
     drum('armor',-.118,.197,0,.088,.034,'y',20)
     pad('steel',.144,.119,0,.357,.052,.128)
+    // Inboard journals tuck behind each receiver. The pin is aligned
+    // with both pitch axes and the bridge ends before the throat.
+    drum('steel',.284,axis,0,.074,.226,'z',26)
+    drum('steel',.284,.205,0,.061,.162,'y',18)
+    for(const s of [-1,1])drum('armor',.284,axis,s*.068,.087,.045,'z',24)
     if(!far){
+      drum('recess',.351,axis,0,.04,.031,'x',20)
+      drum('steel',.367,axis,0,.027,.02,'x',16)
+      drum('trim',.375,axis,0,.016,.01,'x',8)
+      for(const z of [-.038,.038]){
+        pad('steel',.187,.226,z,.044,.237,.031).rotation.z=-.704
+        drum('steel',.245,.231,z,.027,.128,'y',10)
+      }
       for(const z of [-.054,.054]){
         drum('steel',.081,.151,z,.023,.244,'x',14)
         drum('trim',.246,.151,z,.013,.094,'x',12)
@@ -68,6 +84,12 @@ export function leviathanMount(far:boolean,paired:boolean,axis:number,rack:boole
       fit(tag,flat)
     }
     const z=(d:number)=>s*(inner+d)
+    const web=paired?0:.164
+    cheek('steel',[-.381,.025,.089,-.291+web,-.044+web],[-.277,-.054,.108,-.328+web,.104],
+      [.103,-.068,.112,-.253+web,.191],[.331,-.021,.125,-.197+web,.147],
+      [.398,.064,.143,-.026,.103])
+    cheek('armor',[-.325,.028,.073,.035,.121],[-.196,-.021,.137,.077,.211],
+      [.082,-.033,.154,.131,.241],[.252,.036,.129,.105,.199])
     // Side sills carry their loads out to thick cheek journals. A dark
     // gap between the sills shows each rear feed path in plan.
     cheek('steel',[-.522,.012,.164,-.109,.079],[-.246,-.05,.121,-.188,.229],
@@ -79,12 +101,19 @@ export function leviathanMount(far:boolean,paired:boolean,axis:number,rack:boole
     cheek('armor',[-.021,.147,.366,.015,.26],[.117,.13,.411,.007,.225],
       [.318,.155,.406,.02,.185],[.492,.198,.302,.006,.099])
     cheek('team',[-.302,.073,.394,.016,.269],[-.214,.079,.405,.018,.277])
-    // Steel pins run far enough into the thinner cannon receiver, too.
-    drum('steel',.284,axis,z(.108),.126,.337,'z',28)
-    drum('steel',.284,axis,z(-.081),.084,.075,'z',20)
+    // Stop the pin before the outer column of the 4×4 launcher. A
+    // narrow single receiver needs the longer spindle on both sides.
+    drum('steel',.284,axis,z(.108),.126,paired?.277:.337,'z',28)
+    drum('steel',.284,axis,z(paired?-.021:-.081),.084,paired?.042:.075,'z',20)
     drum('recess',.284,axis,z(.273),.103,.028,'z',26)
     drum('armor',.284,axis,z(.292),.083,.022,'z',22)
     drum('steel',.284,axis,z(.309),.053,.02,'z',20)
+    // A forward cheek wraps the journal and leaves the recoil path
+    // between the two cheeks open even at maximum elevation.
+    cheek('steel',[.18,.024,.168,.046,.203],[.292,.031,.222,.026,.274],
+      [.448,.126,.316,.008,.222],[.539,.193,.302,.01,.081])
+    cheek('armor',[.248,.08,.17,.103,.208],[.313,.076,.216,.136,.288],
+      [.425,.113,.31,.105,.249],[.552,.205,.285,.013,.106])
     // Counter-recoil cylinder and exposed return rod above each saddle.
     drum('steel',-.273,.406,z(.11),.065,.644,'x',24)
     drum('trim',.131,.406,z(.11),.031,.281,'x',18)
@@ -94,6 +123,25 @@ export function leviathanMount(far:boolean,paired:boolean,axis:number,rack:boole
     drum('recess',-.58,.196,z(.112),.065,.067,'x',18)
     drum('trim',-.615,.196,z(.112),.048,.024,'x',14)
     if(far)continue
+    for(const x of [-.221,.162]){
+      const a=new T.Vector3(x,-.042,s*.257),b=new T.Vector3(x,.007,z(.124))
+      const l=a.distanceTo(b)
+      const brace=fit('steel',new T.CylinderGeometry(.041,.049,l,12))
+      brace.position.lerpVectors(a,b,.5)
+      brace.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),b.clone().sub(a).normalize())
+      drum('steel',x,.014,z(.132),.044,.064,'x',16)
+    }
+    // Pipes disappear into the segmented feed block on the outboard
+    // face. Their retainers explain where the return cylinder terminates.
+    drum('steel',-.404,.283,z(.215),.034,.308,'x',14)
+    drum('trim',-.526,.283,z(.218),.021,.143,'x',14)
+    for(const x of [-.487,-.353])drum('armor',x,.283,z(.221),.042,.029,'x',14)
+    cheek('steel',[-.578,.102,.21,.083,.148],[-.443,.036,.183,.144,.251],
+      [-.314,.029,.185,.162,.279],[-.262,.072,.117,.188,.265])
+    drum('recess',-.394,.12,z(.261),.047,.028,'z',16)
+    drum('steel',-.394,.12,z(.281),.032,.023,'z',16)
+    drum('trim',-.394,.12,z(.294),.019,.011,'z',8)
+    for(const x of [.348,.407])drum('steel',x,.157+(x-.348)*.49,z(.26),.019,.033,'z',8)
     drum('recess',.284,axis,z(.324),.032,.014,'z',10)
     for(let i=0;i<8;i++) {
       const a=i*Math.PI/4

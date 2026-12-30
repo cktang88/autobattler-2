@@ -10,12 +10,13 @@ import { buildFoundryUnit, foundryScale } from '../../src/client/proto3d/foundry
 import { layGun } from '../../src/client/render3d/fireControl.ts';
 import { obstacle, solidsFor } from '../../src/client/render3d/bore-clearance.ts';
 
-// A held shot still needs room for the physical tube. Downrange masking
-// is legal. Intersection from the trunnion plane to the muzzle isn't.
+// A held shot still needs room for the physical tube. Leviathan also
+// has a rolling rear magazine designed to leave every firing lane open.
 export function sweepCrawler(chassis:string,guns:string[]) {
   const mounts=CHASSIS_BY_ID.get(chassis)!.mounts.map((_,i)=>guns[i]??null);
   const radius=chassis==='titan'?8:6;
   const point=new T.Vector3(), tip=new T.Vector3(), axis=new T.Vector3(), start=new T.Vector3();
+  const checkSeat=chassis==='leviathan';
   let checks=0;
   for (const far of [false,true]) {
     const rig=buildFoundryUnit({id:chassis,name:chassis,chassis,mobility:frameDrive(chassis),mounts},0,far,()=>new T.Mesh());
@@ -25,6 +26,9 @@ export function sweepCrawler(chassis:string,guns:string[]) {
     const meshes:T.Mesh[]=[];
     rig.root.traverse(part=>{if (part instanceof T.Mesh) meshes.push(part);});
     const parts=solidsFor(rig,meshes);
+    // Both halves of a shared saddle can foul the outer cells of the
+    // launch rack. Include its steel pins, even on the master station.
+    if(checkSeat)for(const [i,m] of meshes.entries())if(m.name.startsWith('bearing'))parts.owner[i]=-1;
     const order=rig.turrets.map((gun,i)=>({gun,i,weapon:MODULE_BY_ID.get(guns[i])!}))
       .sort((a,b)=>Number(a.gun.host!==undefined)-Number(b.gun.host!==undefined));
     for (const {gun,i,weapon} of order) {
@@ -32,7 +36,7 @@ export function sweepCrawler(chassis:string,guns:string[]) {
       if (weapon.targetsGround) heights.push(.42);
       if (weapon.targetsAir) heights.push(2.3);
       assert.ok(heights.length && gun.muzzles.length,weapon.id+' has no target or aperture');
-      const skip=gun.host!==undefined&&gun.pitch.position.lengthSq()===0?'bearing'+gun.host:undefined;
+      const skip=!checkSeat&&gun.host!==undefined&&gun.pitch.position.lengthSq()===0?'bearing'+gun.host:undefined;
       for (const y of heights) for (const [tube,muzzle] of gun.muzzles.entries()) {
         for (let degrees=-180;degrees<180;degrees+=5) {
           const a=degrees*Math.PI/180;
@@ -56,6 +60,12 @@ export function sweepCrawler(chassis:string,guns:string[]) {
           const hit=obstacle(parts,undefined,i,start,tip,skip);
           if (hit) assert.fail(chassis+' '+guns.join('/')+' '+weapon.id+' tube '+tube+
             ' buried in '+hit.name+' at '+degrees+'°, y='+y+', far='+far);
+          if(checkSeat){
+            point.set(radius*Math.cos(a),y,radius*Math.sin(a));
+            const mask=obstacle(parts,undefined,i,tip,point);
+            if(mask)assert.fail(chassis+' '+guns.join('/')+' '+weapon.id+' tube '+tube+
+              ' masked by '+mask.name+' at '+degrees+'°, y='+y+', far='+far);
+          }
           checks++;
         }
       }
