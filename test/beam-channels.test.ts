@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {Color, Vector3} from 'three';
+import {Color, Vector3, type Mesh, type InstancedBufferGeometry} from 'three';
 import {BeamChannels, BeamProfile} from '../src/client/render3d/beamChannels.ts';
 
 test('a slow first frame preserves the strike, then the contact cools independently', () => {
@@ -112,7 +112,8 @@ test('the focus sheath builds on a continuous channel and resets on a fresh targ
   fx.update(1/60,1);
   assert.equal(g.instanceCount,1);
   assert.ok(drive.getX(0)>0 && drive.getX(0)<.5);
-  assert.ok(drive.getY(0)<.02 && phase.getX(0)>.21);
+  assert.equal(drive.getY(0),phase.getX(0));
+  assert.ok(drive.getY(0)>.21);
   assert.equal(phase.getY(0),seed);
   fx.update(.15,1);
   assert.ok(drive.getX(0)>.95);
@@ -149,5 +150,52 @@ test('a live cutter holds between damage ticks and through slow playback without
   assert.ok(g.getAttribute('iPower').getW(0)>0);
   fx.update(.3,1);
   assert.equal(g.instanceCount,0);
+  fx.dispose();
+});
+
+
+test('the two real collimators move together and the weld cools without a new flash',()=>{
+  const fx=new BeamChannels({value:.002});
+  const spray=fx.mesh.getObjectByName('cutter-spray') as Mesh<InstancedBufferGeometry>;
+  assert.equal(spray.visible,false);
+  const src=new Vector3(1,4,3), dest=new Vector3(14,1,2);
+  let lock:number|undefined=0;
+  const ignite=()=>fx.ignite(0,0,0,14,0,0,new Color(),.17,.24,1.8,()=>src,{
+    interval:.2,tail:.62,key:3,target:42,profile:BeamProfile.Focus,
+    heldFocus:()=>lock,contact:()=>dest,twin:t=>t.copy(src).setZ(src.z+.32),
+  });
+  const g=spray.geometry;
+  const light:number[]=[], vent:number[]=[];
+  for (let i=0;i<120;i++) {
+    lock=i/120;
+    src.y-=.01;
+    dest.x+=.032;
+    if (i%12===0) ignite();
+    fx.update(1/60,.65,(a,b,charge,energy,puff)=>{
+      if (puff) vent.push(i);
+      assert.ok(charge<=lock!);
+      assert.deepEqual(a,src);
+      assert.deepEqual(b,dest);
+      if (i>30) assert.ok(Math.abs(energy-1)<1e-5);
+      light.push(energy);
+    });
+    assert.equal(g.instanceCount,1);
+    assert.equal(g.getAttribute('iGun').getY(0),Math.fround(src.y));
+    assert.equal(g.getAttribute('iTwin').getZ(0),Math.fround(src.z+.32));
+    assert.equal(g.getAttribute('iPlate').getX(0),Math.fround(dest.x));
+    assert.ok(Math.abs(g.getAttribute('iPlate').getW(0)-(i+1)/60)<1e-6);
+    assert.equal(g.getAttribute('iTwin').getW(0),0);
+    assert.equal(g.getAttribute('iPhase').getZ(0),Math.fround(.65));
+  }
+  assert.equal(light.length,120);
+  assert.equal(vent.length,32);
+  lock=undefined;
+  fx.update(.016,1);
+  fx.update(.19,1,()=>assert.fail('illumination after release'));
+  assert.ok(g.getAttribute('iTwin').getW(0)>0);
+  assert.equal(g.getAttribute('iPhase').getY(0),0);
+  fx.clear();
+  assert.equal(g.instanceCount,0);
+  assert.equal(spray.visible,false);
   fx.dispose();
 });

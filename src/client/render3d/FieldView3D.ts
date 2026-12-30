@@ -2993,6 +2993,8 @@ export class FieldView3D implements BattleView {
             const src=this.battle?.units[unit], m=src?.mounts[mount];
             return src?.alive && m?.target===target && this.battle?.units[target]?.alive ? m.focus : undefined;
           } : undefined;
+        const twin=heldFocus && mount!==undefined && unit!==undefined
+          ? (out:THREE.Vector3)=>this.posedRig(unit)?.muzzleWorld(mount,out,1)??null : undefined;
         const blocked = () => mount!==undefined && !!this.posedRig(unit)?.blocked(mount);
         this.afterPose.push(()=>{
           if (blocked()) return;
@@ -3001,15 +3003,15 @@ export class FieldView3D implements BattleView {
           const surface=contact?.(aperture ?? _v3.set(x,y,z));
           const hx=surface?.x??end.x, hy=surface?.y??by, hz=surface?.z??end.y;
           fx.beam(x,y,z,hx,hy,hz,col,w,life,bs.wob,1.8,emitter,{
-            target,contact,profile,blocked,heldFocus,focus:rk,
+            target,contact,profile,blocked,heldFocus,twin,focus:rk,
             key:sustained ? unit * 16 + mount : undefined,
             interval:sustained ? interval : undefined,
-            tail:st.fam === 'pd' || st.fam === 'heal' ? 0 : st.fam === 'void' ? .29 : .205,
+            tail:st.fam === 'pd' || st.fam === 'heal' ? 0 : st.fam === 'focus' ? .62 : st.fam === 'void' ? .29 : .205,
           });
           const strike = Math.max(st.s * st.blast, contactPower(st.s, st.blast));
           switch (st.fam) {
             case 'laser': fx.burnHit(hx, hy, hz, strike*.68, 1.04); break;
-            case 'focus': fx.burnHit(hx, hy, hz, strike*.56, .36 + .9*rk); break;
+            case 'focus': break; // continuous molten spray is driven by the optical path
             case 'heatray': fx.burnHit(hx, hy, hz, strike*.63, 1.1); break;
             case 'slow': fx.beamMotes(x, y, z, hx, hy, hz, RAMPS.frost, 3); fx.frostHit(hx, hy, hz, strike); break;
             case 'disarm': fx.beamMotes(x, y, z, hx, hy, hz, RAMPS.jam, 4); fx.jamHit(hx, hy, hz, strike); break;

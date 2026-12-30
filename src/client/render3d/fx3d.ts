@@ -1941,6 +1941,9 @@ export class Fx3D {
     const dx = ax-bx, dz = az-bz, range = Math.hypot(dx,ay-by,dz);
     if (!(range > .001 && w > 0 && life > 0)) return;
     this.channels.ignite(ax,ay,az,bx,by,bz,color,w,life,core,emitter,options);
+    // Refreshing a lock must not restart the flash, the point lights
+    // or the ejection of hot metal. The channel services all three.
+    if (options.profile===BeamProfile.Focus) return;
     const spill = this.beamSpill;
     spill[0] = spill[4] = color.r;
     spill[1] = spill[5] = color.g;
@@ -1955,8 +1958,7 @@ export class Fx3D {
     if (!options.tail) return;
     // A cutting spot ejects a fan of incandescent droplets back along
     // the incident axis. Let the larger fragments cool in free fall.
-    const focus = options.profile===BeamProfile.Focus;
-    const hot = focus ? .33 + .67*(options.focus??0) : options.profile===BeamProfile.Thermal ? .52 : 0;
+    const hot = options.profile===BeamProfile.Thermal ? .52 : 0;
     const n = this.lodN((options.interval ? 2 : 5) + hot*9);
     const scale = .76 + .38*hot, wind = R(-1.8,1.8)*hot;
     for (let i=0;i<n;i++) {
@@ -1976,6 +1978,22 @@ export class Fx3D {
         lift,dz/range*.82+this.windZ,R(.37,.72),.092,.41+.53*hot,R(-.92,.92),1.9,.48,2,RAMPS.smokeLight);
     }
   }
+
+  // Keep the two moving light sources on the scene's fixed light budget.
+  // Arc-weld flash is cold at the optic and amber on the melting plate.
+  private readonly cutter=(a:THREE.Vector3,b:THREE.Vector3,charge:number,strength:number,vent:boolean)=>{
+    const k=this.hdr*strength, r=1.74+charge*1.7;
+    const f=1/Math.max(.01,a.distanceTo(b));
+    const dx=(a.x-b.x)*f, dy=(a.y-b.y)*f, dz=(a.z-b.z)*f;
+    this.lights.pulse(this.eye,a.x-dx*.23,a.y-dy*.23,a.z-dz*.23,r,.086,0x558aff,.79*k);
+    this.lights.pulse(this.eye,b.x+dx*.35,b.y+dy*.35+.16,b.z+dz*.35,r*1.28,.14,0xff6e22,1.03*k);
+    if (!vent) return;
+    this.spill(b.x,b.y,b.z,r*1.24,.175,RAMPS.blastSpill,k*.195);
+    if (this.lod<.42) return;
+    const strip=R(-1.14,1.14), speed=.78+charge;
+    this.alpha.emit(b.x+.12*dx,b.y+.096,b.z+.12*dz,dx*speed-dz*strip+this.windX,
+      1.53+charge+dy,dz*speed+dx*strip+this.windZ,R(.57,1.07),.194,.77+charge*.72,R(-2,2),1.85,.66,2,RAMPS.blastSmoke);
+  };
 
   lightning(ax:number, ay:number, az:number, bx:number, by:number, bz:number, color:THREE.Color,
     w=.009, life=.17, flare=.13, tracking?:ArcTracking):void {
@@ -3069,6 +3087,7 @@ export class Fx3D {
         this.alpha.emit(bx, by, bz, this.windX * 0.5, R(0.05, 0.2), this.windZ * 0.5, R(0.4, 0.75), s * 0.8, s * 1.8, R(-0.5, 0.5), 0.5, 0, 1, RAMPS.exhaustSmoke);
       }
     }
+    this.channels.update(dt, this.hdr, this.cutter);
     this.add.update(dt);
     this.fire.update(dt);
     this.alpha.update(dt);
@@ -3078,7 +3097,6 @@ export class Fx3D {
     this.debris.update(dt);
     this.scrap.update(dt);
     this.rails.update(dt);
-    this.channels.update(dt, this.hdr);
     this.beams.begin(this.time);
     for (let i=this.bolts.length-1; i>=0; --i) {
       const f=this.bolts[i];

@@ -1,6 +1,8 @@
 // The span and both optical end points share one instanced draw. A laser is
 // hitscan: the pressure front travels through an already illuminated path.
 import * as T from 'three';
+import { CutterSpray } from './cutterSpray.ts';
+import { focusShader } from './focusPlasma.ts';
 import { uploadPrefix } from './upload.ts';
 
 export const BeamProfile = { Pulse: 0, Focus: 1, Thermal: 2, Drain: 3, Void: 4, Prism: 5, Field: 6 } as const;
@@ -17,6 +19,7 @@ export interface BeamOptions {
   /** Read the live lock between damage ticks, including slow-motion and
    * paused playback. Undefined means the target has been released. */
   heldFocus?: () => number | undefined;
+  twin?: (out:T.Vector3) => T.Vector3 | null;
   /** Only repeating emitters have a key. Split rays remain independent. */
   key?: number;
   target?: number;
@@ -101,6 +104,7 @@ const fragment = /* glsl */ `
   // Keep the tail finite on half-float render targets. Below this
   // threshold the contribution is already far below one display step.
   float gauss(float x) { return max(0.,exp(-min(18.,x*x))-.000001); }
+  ${focusShader}
   void main() {
     vec3 dye = vColor.rgb;
     // A perspective-interpolated profile ID can drift by an ulp. Round
@@ -138,23 +142,7 @@ const fragment = /* glsl */ `
       light = hot * pencil * power * (family == 4. ? 1.37 : 2.1);
       light += vHalo * dye * (power*sheath*.52 + veil*vPower.y*.115*scatter);
       if (family == 1.) {
-        // Steady, razor-straight white centre. Uneven emissivity belongs
-        // only to the pale gas and material streaming away from the bore.
-        float along = x*vDrive.z;
-        float gas = along*4.4-age*14.2 + phase;
-        float shear = sin(gas*.63+sin(gas*1.67+phase)*.74);
-        float knot = sin(gas*2.7+shear*2.2)*sin(gas*.447-age*2.81);
-        float resolved = aa*smoothstep(.16,1.35,vSigma);
-        float density = 1.+resolved*(.22*shear+.13*knot);
-        float impulse = gauss((along-vDrive.w*49.)*.95)*aa;
-        float coat = gauss(y*.38) * (1.-smoothstep(5.5,9.,abs(y)));
-        float mist = gauss((y-shear*1.48)*.147)*(1.-smoothstep(7.,12.7,abs(y)));
-        float jet = gauss(along*1.9)*gauss(y*.34);
-        float wake = gauss((y-shear*(1.5+.78*knot))*.93)*resolved;
-        float excitation = vPower.y*vHalo*(.84+.31*lock+.23*impulse);
-        light = vec3(.81,.966,1.)*pencil*power*2.08;
-        light += excitation * (fringe*coat*density*.94 + vec3(.072,.143,1.)*mist*density*.218);
-        light += vec3(.038,.678,1.)*(sheath*.47+wake*.31+jet*(.66+.51*pump))*excitation;
+        light=cuttingArc(x,y,age,phase,lock,vDrive.z,power,vPower.y*vHalo,coverage,px);
       }
       // A diffraction pair on prism paths. Separate the lobes only when
       // the projected beam is wide enough to resolve them.
@@ -182,7 +170,7 @@ const fragment = /* glsl */ `
         light *= pilot + wake*.71 + tip*1.24;
         light += hot*tip*gauss(y*.48)*power*1.63;
       } else {
-        light *= mix(1.,.70,coverage);
+        if (family!=1.) light *= mix(1.,.70,coverage);
       }
       light *= attenuation*neck;
     } else {
@@ -193,6 +181,7 @@ const fragment = /* glsl */ `
       // A compact arc-weld at contact with a warmer, slower cooling bead.
       float cool = hit ? vPhase.w : 0.;
       vec3 tint = mix(dye, vec3(1.,.18,.025),cool);
+      if (hit && family==1.) tint = mix(vec3(1.,.33,.037),vec3(1.,.061,.006),cool);
       float edge = 1.-smoothstep(.67,1.,r);
       float point = gauss(r*10.);
       float halo = gauss(r*4.25) + .13*gauss(r*1.87);
@@ -215,7 +204,8 @@ const fragment = /* glsl */ `
         vec3 vapor = hit ? vec3(1.,.31,.046) : fringe;
         float heat = (hit ? .53+.47*lock : .59+.41*lock) * (1.-cool);
         light += (vapor*.92+metal*.23) * lobe * heat * (.78+.56*pump);
-        light += fringe * (halo*.65+.29*gauss(r*2.84))*heat*vHalo;
+        vec3 skirt = family==1. && hit ? tint : fringe;
+        light += skirt * (halo*.65+.29*gauss(r*2.84))*heat*vHalo;
         if (hit) {
           float fan = gauss((side-.59*forward)*31.) + .83*gauss((side+.34*forward)*47.);
           float grit = gauss((forward-.17)*5.4)*smoothstep(.04,.17,forward);
@@ -237,6 +227,8 @@ const fade = (x: number) => T.MathUtils.smoothstep(x, 0, 1);
 
 export class BeamChannels {
   private active: Channel[] = [];
+  private readonly spray:CutterSpray;
+  private readonly other=new T.Vector3();
   private sustained = new Map<number, Channel>();
   private serial = 0;
   private heat = new Map<number, number>();
@@ -268,6 +260,8 @@ export class BeamChannels {
     this.mesh.name = 'beam-ribbons';
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = 10;
+    this.spray=new CutterSpray(pixel);
+    this.mesh.add(this.spray.mesh);
   }
 
   private unlink(f: Channel) {
@@ -303,13 +297,14 @@ export class BeamChannels {
     if (key !== undefined) this.sustained.set(key,f);
   }
 
-  update(dt:number, hdr:number) {
+  update(dt:number, hdr:number, burn?:(a:T.Vector3,b:T.Vector3,charge:number,strength:number,vent:boolean)=>void) {
     let n=0;
     this.heat.clear();
     const [a,b,color,power,phase] = this.streams;
     for (const f of this.active) {
       // Do not consume an entire shot in the first slow frame.
-      const step = f.age === 0 ? Math.min(dt,.02) : dt;
+      const lastAge = f.age;
+      const step = lastAge === 0 ? Math.min(dt,.02) : dt;
       f.since += step;
       f.age += step;
       const {tail=0,interval,contact,profile=0} = f.options;
@@ -345,19 +340,28 @@ export class BeamChannels {
       const strike=arrival ? .15+.85*fade((f.age-arrival+.035)/.042) : 1;
       const hit = strike*(.91+.68*Math.exp(-Math.abs(f.age-(arrival||.042))*27))*(tail ? 1-cool : envelope);
       f.focus += (level-f.focus)*(1-Math.exp(-step*22));
+      if (profile===BeamProfile.Focus) {
+        if (shaft>0 && burn) {
+          const vent=Math.floor(f.age*16+1e-7)>Math.floor(lastAge*16+1e-7);
+          burn(f.a,f.b,f.focus,shaft,vent);
+        }
+        const twin=left>0 && f.options.twin?.(this.other);
+        this.spray.add(f.a,f.b,twin||f.a,f.focus,f.age,Math.max(0,-left),f.seed,shaft,hdr);
+      }
       const width=f.width * (profile===BeamProfile.Focus ? 1+.83*f.focus : 1);
       a.setXYZW(n,f.a.x,f.a.y,f.a.z,width);
       b.setXYZW(n,f.b.x,f.b.y,f.b.z,0);
       const target=f.options.target;
       if (target!==undefined && target>=0)
         this.heat.set(target,(this.heat.get(target)??0)+Math.min(1,hit));
-      // Extra calibre feeds the sheath and lens. Keep the optical
-      // filament from turning into a solid bar on titan-scale guns.
-      const sigma = .295*Math.sqrt(f.core/1.8) / Math.sqrt(Math.max(1,width/.059));
+      // The heavy cutter widens as the plasma sheath builds. A light
+      // laser uses a thinner filament and a diffraction halo instead.
+      const sigma = profile===BeamProfile.Focus ? .268+.069*f.focus
+        : .295*Math.sqrt(f.core/1.8) / Math.sqrt(Math.max(1,width/.059));
       color.setXYZW(n,f.color.r,f.color.g,f.color.b,sigma);
       power.setXYZW(n,shaft*hdr,mist*hdr,source*hdr,hit*hdr);
       phase.setXYZW(n,f.age,f.seed,profile,cool);
-      this.drive.setXY(n,f.focus,f.options.heldFocus ? f.age : f.since);
+      this.drive.setXY(n,f.focus,profile===BeamProfile.Focus ? f.age : f.since);
       n++;
     }
     // Share the halo budget only among beams striking the same hull.
@@ -366,6 +370,7 @@ export class BeamChannels {
       const heat=this.heat.get(this.active[i].options.target ?? -1) ?? 0;
       if (heat>1) b.setW(i,1-1/Math.sqrt(heat));
     }
+    this.spray.flush();
     this.active.length = n;
     this.geometry.instanceCount = n;
     uploadPrefix(this.drive,n);
@@ -374,12 +379,14 @@ export class BeamChannels {
 
   clear() {
     this.active.length=0;
+    this.spray.flush();
     this.sustained.clear();
     this.geometry.instanceCount=0;
     this.serial=0;
   }
   dispose() {
     this.clear();
+    this.spray.dispose();
     this.geometry.dispose();
     this.mesh.material.dispose();
   }
