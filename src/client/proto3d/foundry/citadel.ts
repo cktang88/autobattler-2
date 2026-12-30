@@ -534,6 +534,6 @@ export function citadelDepression(p:Place){
   if(!p.capital)return
   // The twin guns have clear undersides. A single capital barrel
   // clears the forward armor slope but must turn above the hips.
-  if(p.side)return (c:number)=>Math.min(1.19,.988+.24*c*c)
+  if(p.side)return ()=>1.19
   return (c:number)=>.34+.756*Math.max(c,0)**2
 }

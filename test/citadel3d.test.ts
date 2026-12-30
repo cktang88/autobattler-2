@@ -53,7 +53,7 @@ test('Citadel shoulders stop independently before the bridge and clear the lower
         assert.ok(gun.atStop && Math.abs(gun.yaw.rotation.y+side*.4*Math.PI)<1e-5,id)
         assert.equal(sister.yaw.rotation.y,other)
       }
-      for(const deg of [-72,-24,-9,0,9,24,72]){
+      for(const deg of [-72,-50,-24,-9,0,9,24,50,72]){
         gun.yaw.rotation.y=T.MathUtils.degToRad(deg)
         limitPitch(gun,id==='doomsday'?.44:-1.35)
         gun.yaw.updateMatrixWorld(true)
