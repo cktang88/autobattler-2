@@ -2,52 +2,13 @@ import * as T from 'three'
 import {billet,type Carving} from './outriderMill.ts'
 import {siegeJaw} from './siegeTraverse.ts'
 import {loadRocket} from './rocketPack.ts'
+import {siegeArtillery} from './fieldArtillery.ts'
 
 function muzzle(slide:T.Group,x:number,y=0,z=0){
   const tip=new T.Object3D()
   tip.name='muzzle'
   tip.position.set(x*.001,y*.001,z*.001)
   slide.add(tip)
-}
-
-// Forged tube, air-spaced thermal jacket, bore evacuator and an open
-// two-port brake. The counterbore is cut back from the same station as
-// the shot origin. Its inner lip stays on the recoiling barrel.
-function longTom(a:Carving){
-  const {far,lathe,stock,rod}=a
-  const n=far?9:26
-  lathe('steel',0,0,[[180,143],[754,139],[888,129],[1048,106],[1353,97],[3004,81]],n)
-  lathe('armor',0,0,[[1002,107],[1047,121],[1171,121],[1258,110],[1881,99],[1922,92]],n)
-  lathe('steel',0,0,[[1894,92],[1951,120],[2197,116],[2259,89]],n)
-  lathe('armor',0,0,[[1964,115],[1992,123],[2173,121],[2192,114]],n)
-  lathe('trim',0,0,[[2877,82],[2906,97],[2967,97]],n)
-  lathe('steel',0,0,[[2950,96],[2993,131],[3041,131],[3041,57],[3023,53]],n)
-  lathe('steel',0,0,[[3146,97],[3175,127],[3212,127],[3212,55],[3186,53]],n)
-  const end=3384
-  lathe('steel',0,0,[[3311,88],[3337,117],[end-9,117],[end,107],[end,57],[end-17,52],[3316,52]],n)
-  lathe('recess',0,0,[[3305,53],[3322,53]],n)
-  for(const d of [-1,1]){
-    const y=d*97
-    stock('steel',[[2991,y-29,y+29,48],[3317,y-24,y+24,42],[3352,y-17,y+17,39]],.23)
-  }
-  if(!far){
-    for(const [x,r] of [[1063,123],[1180,123],[1428,111],[1744,107],[1895,103],[1991,127],[2167,125],[2250,96],[2853,88]]){
-      lathe('steel',0,0,[[x-13,r-6],[x-9,r],[x+9,r],[x+13,r-6]],22)
-    }
-    lathe('trim',0,0,[[969,122],[1011,119]],24)
-    lathe('team',0,0,[[1081,123],[1149,123]],24)
-    lathe('recess',0,0,[[2922,98],[2931,98]],24)
-    // An optical reference on top of the tube stays clear of both vents.
-    stock('steel',[[2721,68,103,23],[2853,75,139,34],[2898,77,136,33]])
-    lathe('steel',115,0,[[2798,16],[2798,24],[2866,25]],14)
-    lathe('glass',115,0,[[2797,17],[2801,17]],14)
-    for(const s of [-1,1]){
-      rod('steel',[1201,53,96*s],[1874,47,83*s],9)
-      rod('steel',[2012,42,112*s],[2165,42,110*s],10)
-      rod('trim',[2926,0,92*s],[2926,0,104*s],13,12,6)
-    }
-  }
-  return end
 }
 
 function mortar(a:Carving){
@@ -72,33 +33,6 @@ function mortar(a:Carving){
     }
   }
   return end
-}
-
-// An indexed three-tube recoiling block. Short steps at the forward
-// ends keep all three blast baffles clear of their neighbours.
-function salvo(a:Carving){
-  const {far,lathe,stock}=a
-  const n=far?8:18
-  const bores:[[number,number,number],[number,number,number],[number,number,number]]=[
-    [2367,-62,-164],[2487,102,0],[2367,-62,164]
-  ]
-  for(const [end,y,z] of bores){
-    lathe('steel',y,z,[[265,99],[1022,76],[end-211,55],[end-172,68],[end-136,67]],n)
-    lathe('armor',y,z,[[885,90],[963,91],[1082,84],[1558,73],[1587,69]],n)
-    lathe('steel',y,z,[[end-145,66],[end-110,84],[end-11,81],
-      [end,76],[end,37],[end-16,31],[end-137,31]],n)
-    lathe('recess',y,z,[[end-141,32],[end-121,32]],n)
-    if(far)continue
-    for(const [p,r] of [[1124,86],[1385,83],[1544,81],[1910,67],[end-140,73]]){
-      lathe('steel',y,z,[[p-11,r-6],[p-7,r],[p+7,r],[p+11,r-6]],16)
-    }
-    for(let j=0;j<3;j++){
-      const x=end-98+j*29
-      lathe('recess',y,z,[[x,84],[x+13,84]],16)
-    }
-    stock('steel',[[1170,y+70,y+88,16,z],[1531,y+55,y+79,15,z]],.12)
-  }
-  return bores
 }
 
 function loadFrame(a:Carving,id:string){
@@ -285,11 +219,12 @@ export function siegeBreech(far:boolean,id:string){
   const receiver=billet(far)
   const {barrel,action}=loadFrame(receiver,id)
   const gun=receiver.finish()
-  const tips=id==='barrage'?salvo(barrel):[[id==='firebomb'?mortar(barrel):longTom(barrel),0,0]]
+  const end=id==='firebomb'?mortar(barrel):undefined
   const slide=barrel.finish()
   slide.name='recoil'
-  for(const [x,y,z] of tips)muzzle(slide,x,y,z)
   gun.add(slide,action)
-  gun.userData.boreDiameter=id==='barrage'?.062:id==='firebomb'?.152:.104
+  if(end===undefined)return siegeArtillery(id==='barrage'?id:'howitzer',far,gun,slide)
+  muzzle(slide,end)
+  gun.userData.boreDiameter=.152
   return gun
 }
