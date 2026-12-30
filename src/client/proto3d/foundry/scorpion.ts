@@ -2,6 +2,7 @@ import {backstopPivot} from '../../../shared/mountgeo.ts'
 import {billet,type Carving} from './outriderMill.ts'
 import type {Battery} from './fieldBattery.ts'
 import {scorpionDrive} from './scorpionDrive.ts'
+import {scorpionBanks} from './lightCarriages.ts'
 import {backstopGun} from './scorpionGun.ts'
 
 // The Backstop's X-frame carries the recoil loads out to four diagonal
@@ -272,7 +273,7 @@ function pedestal(far:boolean){
 }
 
 export function scorpion(far:boolean):Battery {
-  return {hull:chassis(far),gear:scorpionDrive,deck:pedestal(far),ring,axis,rise:.194,
+  return {hull:chassis(far),gear:scorpionDrive,deck:scorpionBanks(pedestal(far),far),ring,axis,rise:.194,
     // The lowered bridge stops above the return stroke of both front legs.
     depression:c=>.364-.049*Math.max(0,c),
     finish:[0x627273,0x796a5c],

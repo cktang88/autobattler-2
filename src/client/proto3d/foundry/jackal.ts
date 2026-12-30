@@ -2,6 +2,7 @@ import * as T from 'three'
 import type {Battery} from './fieldBattery.ts'
 import {forge} from './walkingPress.ts'
 import {jackalStation} from './jackalStation.ts'
+import {jackalGills} from './lightCarriages.ts'
 
 type Mill=ReturnType<typeof forge>
 
@@ -320,6 +321,7 @@ export function jackal(far:boolean,id:string):Battery{
     hull.add(f.finish())
   }
   const optic=scanner(far)
+  jackalGills(hull,far)
   const seat=new T.Vector3(-.914,.4,0)
   if(far){
     optic.position.copy(seat)

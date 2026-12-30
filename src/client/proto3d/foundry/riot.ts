@@ -2,6 +2,7 @@ import * as T from 'three'
 import {makeShell,type Point,type Surface} from './hulls.ts'
 import {billet,type Carving,type CastPart} from './outriderMill.ts'
 import type {Battery} from './fieldBattery.ts'
+import {riotFeed} from './lightCarriages.ts'
 
 // Close assault: a low swept nose, armored hydraulic accumulators over
 // the two belts, and a folding V share. The bore sits low enough to fire
@@ -345,7 +346,7 @@ function mantle(far:boolean,id:string,side:number,single:boolean){
 
 export function riot(far:boolean,pair:boolean):Battery {
   return {hull:tub(far),gear:'treads',equipment:(body,bake)=>splitter(body,bake,far),
-    deck:slot=>saddle(far,slot),ring,axis:axle,rise:.352,finish:[0x626e72,0x766552],
+    deck:slot=>riotFeed(saddle(far,slot),far,slot),ring,axis:axle,rise:.352,finish:[0x626e72,0x766552],
     fit(id,side){
       const length=id==='quad20'?1.612:id==='grenade'?1.197:id==='flechette'?1.529:1.314
       const breadth=id==='quad20'?.735:id==='grenade'?.763:.868

@@ -1,6 +1,7 @@
 import {MathUtils} from 'three'
 import type {Battery} from './fieldBattery.ts'
 import {strikerDrive} from './strikerDrive.ts'
+import {strikerFeed} from './lightCarriages.ts'
 import {billet,type Carving} from './outriderMill.ts'
 
 // A narrow central torsion box joins the hips. The front pair flanks the
@@ -191,7 +192,7 @@ function fork(far:boolean,id:string,side:number) {
 }
 
 export function striker(far:boolean,twin:boolean):Battery {
-  return {hull:fuselage(far),gear:strikerDrive,deck:bridge(far,twin),ring,axis,rise:.194,
+  return {hull:fuselage(far),gear:strikerDrive,deck:strikerFeed(bridge(far,twin),far,twin),ring,axis,rise:.194,
     // The foreknees pass closest to the gun during diagonal strides.
     // Keep the two long channel liners from meeting ahead of the bow.
     depression:c=>.217-.063*MathUtils.smoothstep(c,.4,.90),convergence:.41,

@@ -8,6 +8,7 @@ import {runner} from './outriderLegs.ts'
 import {billet} from './outriderMill.ts'
 import {mountCutter} from './outriderTools.ts'
 import {mountProjector} from './outriderWeapons.ts'
+import {outriderShield} from './lightCarriages.ts'
 
 // A narrow spine links two transverse motor cases. Both front hip drives
 // sit aft of the cutting plane. The rear pair brackets a split exchanger.
@@ -339,7 +340,7 @@ export function outrider(design:Design,team:0|1,far:boolean,mods:ModuleDef[],sho
       // A short cam rise clears the blade or lower optical channel
       // across a moving knee while keeping the race engaged.
       t.lift={rest:.519,stroke:tool?.164:.154,start:.978,end:.741}
-      saddle.add(carrier(far,tool,paired))
+      saddle.add(outriderShield(carrier(far,tool,paired),far,tool,paired))
     }else{
       t.host=0
       turrets[0].yaw.add(yaw)

@@ -27,6 +27,7 @@ import { fieldHowitzer } from './fieldHowitzer.ts'
 import { riot } from './riot.ts'
 import { striker } from './striker.ts'
 import { scorpion } from './scorpion.ts'
+import { lightMechanisms } from './lightMechanisms.ts'
 import { peregrineRest } from './repulsors.ts'
 import { mastiff } from './mastiff.ts'
 import { jackal } from './jackal.ts'
@@ -288,6 +289,7 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
     // anchor to the fixed part of the recovery chassis.
     const workshop=titanRace?{system,outriggers:outriggers.filter(p=>p?.down)}:undefined
     const hull=arachnid?spiderChassis(ch.id,far,arms):buildHull(frame,seed,far,machinery,ch.id,services,arms.length,drive,-clearance/H,racks,{offsetBreacher,sideFeed,workshop})
+    lightMechanisms(hull,ch.id,far,offsetBreacher)
     // Keep the mantle inside the walking envelope. Its inner drive shaft
     // overlaps the shoulder bearing even on the narrow waist variant.
     const mantle=new T.Group()
