@@ -103,11 +103,12 @@ export function warhulk(h:Tooling,far:boolean) {
       }
     }
     // Dock for the low defensive gun. A deep stringer carries the
-    // cantilever off the prow rather than hanging it from the shroud.
+    // outer fork. Leave a recess inside the leading fender for the
+    // burner's hot breech to turn, including at maximum depression.
     cast('steel',[64,13,162,109,289],[271,-11,164,126,299],
-      [411,-24,111,101,294],[551,-29,54,54,218],[604,-37,19,27,161])
+      [411,-24,111,101,294],[518,-29,54,57,287],[579,-37,19,29,270])
     cast('armor',[167,79,182,96,212],[299,59,152,116,241],
-      [421,9,117,99,243],[599,-7,71,32,164],[641,-13,26,12,131])
+      [421,9,117,83,254],[556,-7,71,33,262],[609,-13,26,13,248])
     // Longitudinal knuckle rails capture the secondary arm inboard
     // of its articulation. They also protect the idler when no gun is fitted.
     cast('steel',[178,101,163,42,408],[299,125,184,54,399],
@@ -122,10 +123,10 @@ export function warhulk(h:Tooling,far:boolean) {
     }
     // The rolled breakwater takes the direct hit. Its lower tooth hooks
     // into the return beam above the winch drum.
-    sheet('steel',27,[286,119,283,158,151],[469,144,283,81,72],[617,116,218,39,24],[646,115,158,23,11])
-    sheet('armor',19,[308,131,289,164,154],[481,149,284,95,72],[619,122,184,43,31])
-    sheet('steel',18,[279,272,407,182,153],[384,257,375,128,125],[511,246,289,88,69])
-    sheet('armor',17,[281,291,399,187,169],[371,276,363,143,131],[491,259,297,98,86])
+    sheet('steel',27,[286,119,283,158,151],[469,192,319,81,72],[585,229,297,39,24],[611,239,275,23,11])
+    sheet('armor',19,[308,131,289,164,154],[481,203,318,95,72],[589,237,282,43,31])
+    sheet('steel',18,[279,272,407,182,153],[384,257,375,128,125],[511,275,319,88,69])
+    sheet('armor',17,[281,291,399,187,169],[371,276,363,143,131],[491,283,335,98,86])
     // A shoulder saddle wraps up at the race and out over the centre
     // bogie. The lacquer band spans the whole shoulder in a single cut.
     cast('steel',[-347,57,177,71,306],[-227,52,202,89,276],[87,103,192,147,276],[288,81,146,103,261])
@@ -136,22 +137,22 @@ export function warhulk(h:Tooling,far:boolean) {
     sheet('armor',19,[-61,169,383,241,213],[78,156,412,221,198],[178,146,408,207,181])
     sheet('team',20,[181,145,409,207,181],[232,137,401,196,171])
     sheet('armor',19,[235,137,398,196,171],[306,144,343,169,152])
-    cast('recess',[226,32,110,29,139],[331,5,124,29,136],[496,7,80,17,126],[579,12,52,9,112])
+    cast('recess',[226,32,110,29,139],[331,5,124,29,136],[486,7,80,17,204],[569,12,52,9,223])
     // Fixed race armor tapers away from the moving lower turret.
     cast('steel',[-243,135,198,86,162],[-161,165,231,91,163],[65,166,227,69,166],[142,172,196,41,163])
     if(!far){
       // A double-ribbed spur turns the exposed upper plate into an edge
       // guard for the recovery crew. Its two end pins are visible from above.
-      sheet('steel',11,[315,156,193,163,161],[476,169,203,94,86],[577,151,174,60,53])
-      sheet('armor',9,[322,164,184,167,166],[474,174,192,99,93],[568,154,172,65,59])
-      turn('steel',[475,82,189],[475,82,216],12,12,10)
-      turn('trim',[475,82,216],[475,82,219],6,6,8)
+      sheet('steel',11,[315,156,193,163,161],[476,225,251,94,86],[562,242,269,60,53])
+      sheet('armor',9,[322,164,184,167,166],[474,229,243,99,93],[553,246,264,65,59])
+      turn('steel',[475,82,238],[475,82,265],12,12,10)
+      turn('trim',[475,82,265],[475,82,268],6,6,8)
       for(const x of [5,129]){
         bolt(x,x<10?235:214,182)
         bolt(x,x<10?207:185,389)
       }
       for(const x of [340,453]){
-        bolt(x,x<400?156:102,163)
+        bolt(x,x<400?156:102,x<400?163:222)
         bolt(x,x<400?148:92,268)
       }
       // Angled periscope with a recessed rangefinder. A removable upper
@@ -173,11 +174,11 @@ export function warhulk(h:Tooling,far:boolean) {
       turn('steel',[422,-19,92],[422,-19,171],43,48,16)
       turn('trim',[425,-21,151],[425,-21,178],22,21,12)
       turn('steel',[425,-21,176],[425,-21,183],14,13,8)
-      cast('steel',[557,1,68,16,203],[604,-12,54,29,194],[631,-15,32,19,166])
-      for(const z of [133,158]){
-        turn('steel',[600,28,z],[621,29,z],15,13,10)
-        turn('glass',[620,30,z],[625,30,z],11,10,10)
-        turn('light',[624,30,z],[628,30,z],6,5,8)
+      cast('steel',[540,1,68,16,281],[565,-12,54,29,274],[601,-15,32,19,253])
+      for(const z of [244,269]){
+        turn('steel',[576,28,z],[597,29,z],15,13,10)
+        turn('glass',[596,30,z],[601,30,z],11,10,10)
+        turn('light',[600,30,z],[604,30,z],6,5,8)
       }
     }
     // A pair of canted radiator cassettes. The duct narrows towards the

@@ -1,11 +1,14 @@
 import * as T from 'three'
 import type {Outrigger} from '../../../shared/outriggers.ts'
 import type {Turret} from '../weapons3d.ts'
+import {makeShell} from './hulls.ts'
+import {millShell} from './bipedShell.ts'
+import {slide} from './actuator.ts'
 
 // The rotary follows the low lane between the front armor packs. Leave
 // the high radiator deck to the hull drive. A flak gun keeps its full
 // horizon and a separate rooftop mount rotates above the working breech.
-export function warhulkGun(t:Turret,main:boolean,id:string,primary:string,H:number,bridge:boolean) {
+export function warhulkGun(t:Turret,main:boolean,id:string,primary:string,H:number,bridge:boolean,bearing:T.Group,far:boolean) {
   const rotary=primary==='avenger'
   if(!main){
     t.depression=()=>rotary?.115:.151
@@ -23,150 +26,272 @@ export function warhulkGun(t:Turret,main:boolean,id:string,primary:string,H:numb
     // that gun a clear line to a close flyer above the rotary jacket.
     t.elevation=()=>bridge?.131:.196
   }else {
+    if(id==='skyfortress'){
+      // The returning side of the magazine sweeps down behind the pin.
+      // Bolt its broad race to the truck roof with the breech well open.
+      const depth=bridge?78:158
+      t.yaw.position.y+=depth*.001*(t.r/.3)
+      bearing.add(airRace(depth,far))
+    }
     t.elevation=()=>id==='skyfortress'?(bridge?.193:.357):.39
     t.depression=()=>.036
   }
 }
 
-// A cantilever turns outward past the beam but cannot cross behind its
-// own leading drive case. A roof-mounted antiaircraft pod is unrestricted.
-export function warhulkPod(t:Turret,pt:Outrigger,id:string) {
-  if(!pt.down)return
-  const inside=(pt.seat[2]<0?51:89)*Math.PI/180,outside=142*Math.PI/180
-  t.sweep=pt.seat[2]<0 ? [-outside,inside] : [-inside,outside]
-  if(id==='tesla')t.elevation=c=>.731-.331*T.MathUtils.smoothstep(-c,.27,.71)
-  else t.elevation=()=>id==='inferno'?.417:.314
-  t.depression=()=>id==='inferno'?.334:.515
+function airRace(depth:number,far:boolean) {
+  const {tools,finish}=makeShell(far),{sides}=millShell(tools,far)
+  const {rod}=sides(),n=far?14:36
+  rod('steel',[0,-depth-15,0],[0,-depth*.64,0],402,388,n)
+  rod('recess',[0,-depth*.66,0],[0,-depth*.48,0],394,390,n)
+  rod('armor',[0,-depth*.49,0],[0,10,0],363,306,n)
+  // Leave the rear open under the ammunition return. The separate
+  // forward shoulders take thrust into the rotating lower race.
+  for(const s of [-1,1]){
+    const {stock,rod}=sides(s)
+    stock('steel',[[-184,-depth*.48,-1,73,302],[18,-depth*.45,61,97,289],
+      [214,-depth*.41,88,91,242],[356,-depth*.34,39,54,132]])
+    stock('armor',[[-89,0,66,67,361],[58,-depth*.37,106,78,328],
+      [241,-depth*.35,122,83,243],[379,-depth*.19,58,52,124]])
+    stock('team',[[159,13,119,73,276],[192,12,123,76,262]])
+    if(far)continue
+    rod('steel',[49,28,356],[49,28,411],57,53,18)
+    rod('recess',[49,28,409],[49,28,422],42,42,18)
+    rod('trim',[49,28,421],[49,28,429],23,22,10)
+    for(const a of [.35,.61,.87,1.13,1.39,1.65,1.91,2.17]){
+      const x=384*Math.cos(a),z=384*Math.sin(a)
+      rod('steel',[x,-depth*.78,z],[x,-depth*.49,z],14,13,8)
+    }
+  }
+  return finish()
 }
 
-type Rail=[x:number,low:number,high:number,inside:number,outside:number]
+// The outer drive can train past the idler, but not through the inward
+// swing of the projecting burner. Keep each weapon on its own fixed pin.
+export function warhulkPod(t:Turret,pt:Outrigger,id:string,split:boolean) {
+  if(!pt.down){
+    t.depression=()=>.042
+    return
+  }
+  const rad=Math.PI/180
+  if(id==='inferno'){
+    const arc=(split?56:72)*rad
+    t.sweep=[-arc,arc]
+    t.elevation=()=>.417
+    t.depression=()=>.334
+  }else{
+    t.sweep=[-127*rad,(split?38:69)*rad]
+    t.elevation=id==='tesla'?c=>.731-.331*T.MathUtils.smoothstep(-c,.27,.71):()=>.314
+    t.depression=()=>.515
+  }
+}
 
-// The remote station must clear the idler even at full inward lock. Its
-// long span is a box-section extension of the track guard, through-bolted
-// into the forward knuckle. A trailing tie rod braces the open underside.
+// All machining below is in thousandths of track-gauge width. Undo
+// the hull's nonuniform scaling before merging the frame and strokes.
+const length=4.56/3.26,rise=.89
 export function warhulkArm(pt:Outrigger,far:boolean){
-  const g=new T.Group()
-  const [x,y,offset]=pt.seat,z=Math.abs(offset),s=Math.sign(offset)
-  const heavy=pt.scale>.2,r=heavy?.091:.052, end=x-r*.74
-  const scale=new T.Vector3(4.56/3.26,.89,1)
-  function beam(tag:string,...rows:Rail[]){
-    const p:number[]=[],idx:number[]=[]
-    for(const [u,b,t,l,h] of rows){
-      const v=p.length/3
-      const f=Math.min(.022,.31*(t-b),.33*(h-l))
-      for(const [y,z] of [[b,l+f],[b+f,l],[t-f,l],[t,l+f],[t,h-f],[t-f,h],[b+f,h],[b,h-f]])p.push(u,y,z*s)
-      if(v)for(let j=0;j<8;j++){
-        const a=v+j,b=v+(j+1)%8
-        idx.push(a-8,b-8,b,a-8,b,a)
-      }
-    }
-    const last=p.length/3-8
-    for(let i=1;i<7;i++)idx.push(0,i+1,i,last,last+i,last+i+1)
-    const geo=new T.BufferGeometry()
-    geo.setAttribute('position',new T.Float32BufferAttribute(p,3))
-    geo.setIndex(s===1?idx:idx.reverse())
-    const flat=geo.toNonIndexed()
-    flat.computeVertexNormals()
-    const m=new T.Mesh(flat)
-    m.name=tag
-    g.add(m)
-  }
-  // Cut plates in drawing coordinates, add pins and bearings in common
-  // transverse units. Unscale before the whole hull is baked together.
-  const hardware=new T.Group()
-  hardware.scale.set(1/scale.x,1/scale.y,1)
-  g.add(hardware)
-  const point=(p:T.Vector3)=>p.multiply(scale)
-  function pin(tag:string,a:[number,number,number],b:[number,number,number],r:number,t=r,n=12){
-    const low=point(new T.Vector3(a[0],a[1],a[2]*s))
-    const high=point(new T.Vector3(b[0],b[1],b[2]*s))
-    const d=high.clone().sub(low)
-    const m=new T.Mesh(new T.CylinderGeometry(t,r,d.length(),far?8:n))
-    m.name=tag
-    m.position.lerpVectors(low,high,.5)
-    m.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),d.normalize())
-    hardware.add(m)
-  }
-  beam('steel',[.262,.129,.173,.328,.432],[.359,.122,.193,.361,.484],[.482,.096,.143,.427,.566],
-    [end,.083,.126,z-r,z+r*.87],[x+.011,y+.024,.127,z-.038,z+.029])
-  beam('armor',[.257,.151,.192,.351,.415],[.33,.134,.218,.336,.48],
-    [.451,.112,.157,.403,.545],[.512,.104,.137,.476,.575])
-  beam('armor',[.518,.094,.137,.481,.575],[end,.087,.125,z-.049,z+.037],
-    [x+.016,y+.051,y+.073,z-.027,z+.023])
-  pin('steel',[x,y+.003,z],[x,.124,z],r,r*.92,24)
-  pin('recess',[x,y-.005,z],[x,y+.021,z],r*.88,r*.88,24)
-  pin('armor',[x,.117,z],[x,.152,z],r*.98,r*.81,24)
-  if(heavy){
-    // Paired pressure lines enter the turntable through a rotary union.
-    // The tapered channel follows them back into the forward bulkhead.
-    beam('armor',[.28,.161,.207,.342,.426],[.346,.164,.258,.332,.488],
-      [.432,.14,.218,.367,.522],[.573,.119,.172,.445,.591],[x-.023,.109,.162,z-.073,z+.065])
-    beam('steel',[.385,.145,.205,.462,.524],[.481,.12,.191,.499,.568],
-      [.694,.104,.153,z-.021,z+.094],[x+.034,.096,.14,z-.009,z+.065])
-    pin('steel',[x,y+.002,z],[x,y+.064,z],.107,.101,28)
-    pin('armor',[x,y+.059,z],[x,y+.101,z],.104,.093,28)
-    pin('recess',[x,y+.102,z],[x,y+.117,z],.074,.069,22)
-    pin('steel',[x,y+.106,z],[x,y+.131,z],.051,.044,18)
-    if(!far){
-      // Front of the slewing ring. The outer webs land on the fixed
-      // flange, leaving the narrow rotating seal below unobstructed.
-      pin('steel',[x,y+.049,z],[x,y+.055,z],.11,.109,32)
-      pin('recess',[x,y+.055,z],[x,y+.063,z],.109,.108,32)
-      pin('steel',[x,y+.014,z],[x,y+.022,z],.11,.112,32)
-      for(let i=-3;i<=3;i++){
-        const angle=i*.484,dx=Math.cos(angle)/scale.x,dz=Math.sin(angle)
-        pin('steel',[x+.104*dx,y+.019,z+.104*dz],[x+.102*dx,y+.052,z+.102*dz],.01,.012,8)
-        pin('steel',[x+.092*dx,y+.081,z+.092*dz],[x+.103*dx,y+.077,z+.103*dz],.011,.01,12)
-        pin('trim',[x+.099*dx,y+.078,z+.099*dz],[x+.107*dx,y+.075,z+.107*dz],.006,.005,6)
-      }
-      pin('steel',[x+.011,.203,z],[x+.055,.181,z],.018,.011)
-      pin('steel',[x+.043,.189,z],[x+.065,.163,z],.016,.012)
-      // Guards around the exposed steel return and flexible feed.
-      for(const [a,h,b] of [[.655,.178,.569],[.743,.177,.596]]){
-        pin('steel',[a,h-.039,b-.042],[a,h+.014,b-.046],.008)
-        pin('steel',[a,h+.014,b-.046],[a,h+.024,b-.03],.008)
-        pin('steel',[a,h+.024,b-.03],[a,h+.024,b+.03],.008)
-        pin('steel',[a,h+.024,b+.03],[a,h+.014,b+.046],.008)
-        pin('steel',[a,h+.014,b+.046],[a,h-.038,b+.043],.008)
-      }
-      for(const lane of [-1,1]){
-        const q=.022*lane
-        const line:[number,number,number][]=[[.261,.204,.312+q],[.32,.256,.372+q],[.389,.258,.435+q],
-          [.511,.213,.509+q],[.605,.178,.548+q],[x-.019,.176,z+q]]
-        for(let i=1;i<line.length;i++)pin(lane===-1?'steel':'rubber',line[i-1],line[i],.019)
-        for(const [a,h,b] of [line[1],line[4],line[5]]){
-          pin('steel',[a-.009,h+.002,b-.004],[a+.01,h,b+.004],.026,.026,14)
-          pin(lane===1?'brass':'trim',[a-.003,h+.001,b],[a+.003,h,b+.001],.028,.028,12)
-        }
-      }
-      for(let i=0;i<10;i++){
-        const a=i*Math.PI/5,u=x+Math.cos(a)*.055,v=z+Math.sin(a)*.078
-        pin('trim',[u,y+.095,v],[u,y+.107,v],.006,.006,6)
-      }
-      beam('team',[.509,.132,.199,.489,.57],[.539,.136,.189,.504,.584])
-      pin('steel',[.412,.172,.514],[.49,.151,.603],.041,.036,16)
-      pin('trim',[.479,.153,.588],[.54,.141,.649],.024,.021,18)
-      pin('steel',[.532,.143,.641],[.697,.128,.688],.028,.021,16)
-    }
-  }
-  if(far)return g
-  pin('steel',[x,.15,z],[x,.158,z],r*.65,r*.61,18)
-  pin('trim',[x,.158,z],[x,.16,z],r*.28,r*.27,8)
-  pin('steel',[.376,.153,.439],[.376,.153,.518],.043,.044,18)
-  pin('recess',[.376,.153,.517],[.376,.153,.529],.033,.033,18)
-  pin('steel',[.376,.153,.528],[.376,.153,.541],.019,.018,12)
-  pin('trim',[.376,.153,.541],[.376,.153,.544],.009,.009,6)
-  pin('steel',[.394,.138,.523],[.521,.108,.594],.016)
-  pin('trim',[.518,.109,.593],[x-.02,y+.056,z+r*.89],.009)
-  pin('steel',[x-.025,y+.056,z+r*.59],[x-.025,y+.056,z+r],.018)
-  beam('steel',[.343,.191,.212,.417,.449],[.444,.164,.195,.461,.536],[.483,.149,.181,.494,.553])
-  for(let i=0;i<5;i++){
-    const u=.389+.015*i,h=.213-.0038*i,v=.474+.01*i
-    pin('steel',[u,h-.01,v-.033],[u,h-.01,v+.018],.005)
-  }
-  for(const [u,v,h] of [[.315,.411,.218],[.346,.394,.216],[.459,.508,.184],[.546,.545,.16],[end,.593,.148]]){
-    pin('steel',[u,h-.019,v],[u,h+.003,v],.008,.009,8)
-    pin('trim',[u,h+.002,v],[u,h+.007,v],.005,.005,6)
-  }
+  const [x,y,z]=pt.seat
+  const a=x*length*1000,h=y*rise*1000
+  const g=!pt.down?gunDeck(a,h,far):z===0?pressureFork(a,h,far):sponson(a,h,Math.abs(z)*1000,far)
+  g.scale.set(1/length,1/rise,1)
   return g
+}
+
+// The anti-aircraft gun seats in a low race above the tank covers.
+// Nothing inside the race moves when it fires over the pressure yoke.
+function gunDeck(x:number,h:number,far:boolean){
+  const {tools,finish}=makeShell(far),{sides}=millShell(tools,far)
+  const {stock,rod}=sides(),n=far?12:28
+  stock('steel',[[x-171,230,288,71],[x-95,263,h-13,132],[x+55,274,h-17,141],[x+134,258,302,86]])
+  rod('steel',[x,h-52,0],[x,h-18,0],143,112,n)
+  rod('armor',[x,h-28,0],[x,h-8,0],115,88,n)
+  rod('recess',[x,h-9,0],[x,h-3,0],72,64,n)
+  rod('steel',[x,h-4,0],[x,h+2,0],54,52,n)
+  if(!far)for(const s of [-1,1]){
+    const side=sides(s)
+    side.stock('armor',[[x-99,293,324,19,102],[x-52,307,349,24,117],
+      [x+67,298,343,23,115],[x+103,287,321,22,88]])
+    for(const d of [-1,1])side.rod('steel',[x+47*d,329,113],[x+47*d,349,113],8,7,8)
+  }
+  return finish()
+}
+
+// A single cheek of the leading truck is extended forward. The skid and
+// fork leave the receptor completely clear beneath the turntable. The
+// upper web stays below the rotary's swept envelope at full depression.
+function sponson(x:number,h:number,z:number,far:boolean){
+  const {tools,finish}=makeShell(far)
+  const {stock,rod,panel,lathe,optic}=millShell(tools,far).sides(-1)
+  const n=far?10:28
+  stock('steel',[[391,104,164,48,409],[514,108,159,76,443],
+    [662,91,142,79,505],[764,88,132,95,566],[x-75,84,137,98,z-47],[x-19,h+6,h+56,68,z],[x+21,h+8,h+53,38,z]])
+  stock('armor',[[451,141,169,51,402],[532,126,177,88,456],
+    [668,122,153,87,511],[727,118,151,68,538]])
+  stock('armor',[[735,106,151,81,557],[810,99,140,99,585],[x-65,89,137,87,z-39],
+    [x+25,h+12,h+53,68,z-5],[x+49,h+22,h+44,39,z-3]])
+  stock('team',[[657,132,154,83,509],[691,127,153,77,519]])
+  rod('steel',[x,h,z],[x,h+21,z],61,67,n)
+  rod('recess',[x,h+14,z],[x,h+23,z],66,67,n)
+  rod('armor',[x,h+21,z],[x,h+56,z],69,59,n)
+  rod('steel',[555,119,522],[555,119,613],46,42,n)
+  rod('recess',[555,119,612],[555,119,620],33,34,n)
+  rod('steel',[555,119,619],[555,119,628],23,21,n)
+  // Shrouded short-range optic, mounted above the yoke.
+  stock('steel',[[769,112,139,19,z-49],[815,104,136,24,z-42],[845,101,128,17,z-43]])
+  optic(843,114,z-43,13,'glass')
+  if(!far){
+    rod('steel',[x,h+52,z],[x,h+61,z],51,46,28)
+    rod('recess',[x,h+61,z],[x,h+64,z],32,32,28)
+    rod('armor',[x,h+63,z],[x,h+70,z],25,20,24)
+    rod('trim',[555,119,627],[555,119,631],13,13,10)
+    // Tie rod, gland and the terminal eye all stay on the fixed frame.
+    rod('steel',[555,118,601],[717,101,651],16,16,16)
+    rod('trim',[701,103,646],[812,93,680],10,10)
+    rod('steel',[812,93,640],[812,93,688],21,21,16)
+    rod('recess',[812,93,687],[812,93,694],15,15,16)
+    rod('trim',[812,93,693],[812,93,698],10,9,8)
+    panel('steel',611,26,[[644,116],[708,98],[756,108],[771,133],[671,140]])
+    lathe('recess',111,670,[[811,19],[835,20],[843,19]],16)
+    stock('steel',[[768,115,148,42,604],[x-78,103,141,46,z-27],[x-28,93,136,29,z-12]])
+    stock('armor',[[782,122,151,33,590],[x-63,117,143,38,z-33],[x-21,101,135,17,z-18]])
+    for(let k=0;k<2;k++){
+      const q=14*k
+      rod('steel',[809,102+q,681],[x-51,102+q,z+50],7,7)
+      rod('trim',[x-53,102+q,z+50],[x-28,105+q,z+41],5,5)
+    }
+    for(const t of [579,617,655]){
+      const z=463+(t-538)*.389
+      rod('steel',[t,144,z-56],[t,165,z-56],8,8,10)
+      rod('trim',[t,160,z-56],[t,167,z-56],5,5,6)
+    }
+    for(let i=0;i<8;i++){
+      const a=Math.PI*i/4,u=x+40*Math.cos(a),v=z+40*Math.sin(a)
+      rod('steel',[u,h+58,v],[u,h+66,v],5,5,6)
+    }
+  }
+  return finish()
+}
+
+// Opposing pressure pipes carry the burner from the two cased tanks to
+// a common rotary union. A deep central slot clears a service hoist over
+// the nose winch. The pilot and mixer slew together beneath this arch.
+function pressureFork(x:number,h:number,far:boolean){
+  const {tools,finish}=makeShell(far),{sides}=millShell(tools,far)
+  const {stock,rod}=sides(),n=far?12:36
+  // Concentric return, pressure and drain on the same fixed kingpin.
+  rod('steel',[x,h,0],[x,h+29,0],112,118,n)
+  rod('recess',[x,h+17,0],[x,h+32,0],121,120,n)
+  rod('armor',[x,h+27,0],[x,h+83,0],125,114,n)
+  rod('steel',[x,h+80,0],[x,h+96,0],93,88,n)
+  rod('recess',[x,h+94,0],[x,h+101,0],71,70,n)
+  rod('steel',[x,h+101,0],[x,h+115,0],58,48,n)
+  stock('steel',[[x-142,h+12,h+79,79],[x-71,h+6,h+86,119],
+    [x+19,h+6,h+78,114],[x+86,h+13,h+55,59]])
+  const vents=makeShell(far)
+  for(const s of [-1,1]){
+    const {stock,rod,lathe,optic,panel}=sides(s)
+    // Flank trusses meet the outer skirt of the union above the race.
+    stock('steel',[[161,164,239,51,168],[298,144,248,75,177],
+      [462,110,243,74,189],[604,169,246,71,149],
+      [x-153,h+8,h+62,62,109],[x-54,h+4,h+78,79,87],[x+42,h+28,h+66,42,71]])
+    stock('armor',[[211,208,254,56,163],[298,173,274,84,183],
+      [416,124,259,79,199],[512,158,244,69,182],[556,186,239,47,160]])
+    stock('armor',[[568,189,242,56,159],[672,194,269,75,139],
+      [x-154,h+34,h+92,65,117],[x-57,h+42,h+87,65,97],[x+12,h+41,h+73,52,102]])
+    stock('team',[[692,222,274,72,132],[729,224,280,66,121]])
+    // Concentric forged clevis on the upper face of the front knuckle.
+    rod('steel',[449,168,191],[449,168,289],55,53,n)
+    rod('recess',[449,168,287],[449,168,296],42,41,n)
+    rod('armor',[449,168,294],[449,168,305],30,26,n)
+    rod('steel',[485,169,254],[652,205,217],19,19,far?8:16)
+    rod('trim',[643,203,219],[x-118,h+32,168],12,12,far?8:16)
+    // Braided hose and rigid return sit at different depths. The steel
+    // shields break at the two pipe couplings, never across a moving pin.
+    lathe('steel',243,168,[[165,39],[279,44],[306,37]],far?9:22)
+    const pipe=(z:number,r:number)=>{
+      const points:[[number,number,number],...[number,number,number][]]=[
+        [229,253,183+z],[350,264,177+z],[486,259,156+z],
+        [619,258,120+z],[x-168,h+88,80+z],[x-78,h+91,56+z],[x-21,h+85,38+z]]
+      for(let k=1;k<points.length;k++){
+        rod(z<0?'steel':'rubber',points[k-1],points[k],r,r,far?7:14)
+        if(far||k===points.length-1)continue
+        const [u,v,w]=points[k]
+        rod('steel',[u-14,v,w+3],[u+12,v,w-3],r+5,r+5,16)
+        rod(k%2?'brass':'trim',[u-3,v,w],[u+3,v,w-1],r+6,r+6,14)
+      }
+    }
+    pipe(18,19)
+    if(far)continue
+    pipe(-20,14)
+    panel('steel',210,13,[[601,207],[644,193],[717,226],[674,235],[612,224]])
+    rod('steel',[x-123,h+28,131],[x-123,h+28,177],24,21,16)
+    rod('trim',[x-123,h+28,175],[x-123,h+28,181],13,13,8)
+    rod('trim',[449,168,305],[449,168,311],13,12,10)
+    for(const y of [-1,1])for(const z of [-1,1]){
+      rod('steel',[449+y*25,168+z*25,288],[449+y*25,168+z*25,300],5,5,6)
+    }
+    // Independent strain-relief loops are folded out of the upper guard.
+    for(const [u,v,w] of [[390,270,164],[568,265,132],[786,282,67]]){
+      rod('steel',[u,v-52,w-52],[u,v+19,w-52],7)
+      rod('steel',[u,v+19,w-52],[u,v+31,w-38],7)
+      rod('steel',[u,v+31,w-38],[u,v+31,w+38],7)
+      rod('steel',[u,v+31,w+38],[u,v+18,w+51],7)
+      rod('steel',[u,v+18,w+51],[u,v-49,w+51],7)
+    }
+    // A relief poppet next to each tank rises as the hoses pressurize.
+    const poppet=millShell(vents.tools,false).sides(s)
+    rod('steel',[313,219,227],[313,277,227],33,32,24)
+    rod('recess',[313,274,227],[313,283,227],30,32,24)
+    poppet.rod('brass',[313,246,227],[313,287,227],19,19,18)
+    poppet.rod('steel',[313,283,227],[313,302,227],32,27,22)
+    poppet.rod('trim',[313,299,227],[313,306,227],17,16,8)
+    // Sight head adjacent to the bearing, isolated from the hot barrel.
+    stock('steel',[[x-16,h+36, h+79,21,121],[x+38,h+29,h+72,31,127],[x+69,h+32,h+64,20,119]])
+    optic(x+66,h+51,119,16,'glass')
+  }
+  if(!far){
+    for(let i=0;i<16;i++){
+      const a=i*Math.PI/8,u=x+79*Math.sin(a),z=79*Math.cos(a)
+      rod('steel',[u,h+90,z],[u,h+100,z],6,6,6)
+    }
+    for(let i=-4;i<=4;i++){
+      const a=.308*i,u=x+117*Math.cos(a),z=117*Math.sin(a)
+      rod('steel',[u,h+14,z],[u-5,h+45,z],7,9,12)
+    }
+    rod('steel',[x,h+113,0],[x,h+127,0],32,30,24)
+    rod('trim',[x,h+124,0],[x,h+131,0],16,16,8)
+  }
+  const g=finish()
+  if(!far)g.add(slide(vents.finish(),'load',0,.028,0))
+  return g
+}
+
+// Above the fuel banks the flak cradle turns a triad straight up. Leave
+// the full central bay open for its ammunition cassette to swing down.
+export function warhulkDirector(axis:number,far:boolean){
+  const {tools,finish}=makeShell(far),{sides}=millShell(tools,far)
+  const center=sides(),n=far?12:28,y=axis*1000
+  center.rod('steel',[0,-8,0],[0,37,0],326,315,n)
+  center.rod('recess',[0,36,0],[0,63,0],304,304,n)
+  center.rod('steel',[0,59,0],[0,88,0],287,263,n)
+  for(const s of [-1,1]){
+    const {rod,stock,panel}=sides(s)
+    stock('steel',[[-272,42,147,44,213],[-151,41,388,72,272],
+      [18,61,y+64,63,293],[156,197,y+73,62,286],[226,299,y-14,38,257]])
+    stock('armor',[[-192,99,264,54,291],[-91,89,481,71,326],
+      [92,193,y+51,88,338],[212,332,y-111,39,308]])
+    rod('steel',[82,y,124],[82,y,412],123,124,n)
+    rod('recess',[82,y,402],[82,y,431],107,107,n)
+    rod('armor',[82,y,426],[82,y,462],85,76,n)
+    if(far)continue
+    rod('trim',[82,y,459],[82,y,472],46,42,16)
+    rod('steel',[82,y,471],[82,y,482],26,26,8)
+    panel('steel',391,16,[[-124,164],[8,218],[84,311],[-33,354],[-126,294]])
+    rod('steel',[-173,152,351],[-77,341,383],29,31,12)
+    rod('trim',[-79,333,382],[-6,y-36,388],18,18,12)
+    for(let i=0;i<6;i++){
+      const a=i*Math.PI/3,x=82+94*Math.cos(a),h=y+94*Math.sin(a)
+      rod('steel',[x,h,427],[x,h,442],9,9,6)
+    }
+  }
+  return finish()
 }

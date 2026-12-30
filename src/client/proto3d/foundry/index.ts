@@ -9,7 +9,7 @@ import { outboardStations } from '../../../shared/outriggers.ts';
 import {titanWalker} from './titanWalker.ts';
 import {aegisDeck,radarBlade,aegisDepression} from './aegis.ts';
 import { support } from './sponsons.ts';
-import { warhulkGun, warhulkPod, warhulkArm } from './warhulkArm.ts';
+import { warhulkGun, warhulkPod, warhulkArm, warhulkDirector } from './warhulkArm.ts';
 import { leviathanGun } from './leviathanMount.ts';
 import { contactPhase, spiderStride } from './giantGait.ts'
 import { inductionShield } from './induction.ts'
@@ -279,7 +279,7 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
   const racks=plane?flightStations(ch.id,arms):[]
   const offsetBreacher=ch.id==='crab' && drive==='treads' && arms.length===1 && profile!=='manipulator';
   let turbines:Turbine[]|undefined
-  const sideFeed=ch.id==='goliath' && arms.length>0 && arms.every((_,i)=>outriggers[i]?.down);
+  const sideFeed=ch.id==='goliath' && primary?.id==='inferno';
   if(fortress){
     bake('hull',citadelHull(far,fortress),body,W,W,W)
   }else if(matriarch) {
@@ -310,7 +310,7 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
     for(const pt of outriggers)if(pt&&!workshop&&!weaver){
       if(lumbar)continue
       if(ch.id==='carrier'||ch.id==='dreadnought')hull.add(shipRace(pt,far,W/L,ch.id))
-      else if(ch.id==='goliath' && pt.down)hull.add(warhulkArm(pt,far))
+      else if(ch.id==='goliath')hull.add(warhulkArm(pt,far))
       else support(hull,pt,new T.Vector3(L,H,W),hullWidth,far)
     }
     if(drive==='jet' && hull.userData.turbines){
@@ -601,8 +601,9 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
           t.depression=c=>.118+.912*T.MathUtils.smoothstep(c,-.34,.19);
         }
       }else if(ch.id==='goliath'){
-        const drop=!outrigger.down?.198:mod.id==='inferno'?.288:.389;
-        const fork=station('yoke',.30,false,far,0,mod.id,mod.category,drop,giant,0,false,ch.id);
+        const drop=!outrigger.down?.552:mod.id==='inferno'?.288:.389;
+        const fork=outrigger.down?station('yoke',.30,false,far,0,mod.id,mod.category,drop,giant,0,false,ch.id)
+          :warhulkDirector(drop,far);
         if(outrigger.down)fork.rotation.x=Math.PI;
         bake('bearing'+index,fork,yaw,scale,scale,scale);
         pitch.position.set(.082*scale,(outrigger.down?-drop:drop)*scale,0);
@@ -625,7 +626,7 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
         bake('bearing'+index,mount,yaw,scale,scale,scale);
         pitch.position.set(.082*scale,(outrigger.down?-offset:offset)*scale,0);
       }
-      if(ch.id==='goliath')warhulkPod(t,outrigger,mod.id)
+      if(ch.id==='goliath')warhulkPod(t,outrigger,mod.id,primary?.id==='inferno' && !!outriggers[1]?.down)
     }else if(weaver&&main){
       yaw.position.set(weaverPin.pivot*W,weaverPin.race*W,0)
       pitch.position.set(weaverPin.throw*W,weaverPin.height*W,0)
@@ -764,7 +765,7 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
           t.depression=titanDepression;
           for(const p of outriggers)if(p&&!p.down)bearing.add(titanWing(far,p,L/W));
         }
-        if(ch.id==='goliath')warhulkGun(t,main,mod.id,primary?.id??'',H,raised>0)
+        if(ch.id==='goliath')warhulkGun(t,main,mod.id,primary?.id??'',H,raised>0,bearing,far)
         if(main && ch.id==='leviathan')yaw.position.y=.373*H;
         if(main && ch.id==='bastion'){
           t.sweep=[-1.65,1.65];

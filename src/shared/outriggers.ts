@@ -9,7 +9,7 @@ type Pair = [root:Point, seat:Point, inverted?:boolean];
 const cheeks:Record<string,Pair> = {
   // Carry the chin yoke outside the forward track's shoulder. This keeps
   // the retreating side arc open under the armor and out of the end drive.
-  goliath:    [[.339,.162,.388],[.687,.058,.603],true],
+  goliath:    [[.339,.162,.388],[.659,.089,.654],true],
   leviathan:  [[.36,.186,.423],[.48,.207,.404]],
   broodmother:[[.399,.216,.18],[.557,.08,.206],true],
   titan:      [[.319,.109,.141],[.497,.012,.149],true],
@@ -49,10 +49,10 @@ export function outboardStations(id:string, arms:ModuleDef[], drive:string) {
     if(!lateral[i])continue;
     const aa=!!m.targetsAir&&!m.targetsGround;
     const ordinal=aa?high++:low++;
-    const sign=id==='titan'&&drive==='megatracks'?(low+high===2?-1:1):ordinal%2===0?1:-1;
+    const sign=id==='goliath'&&!aa&&m.id!=='inferno'?-1:id==='titan'&&drive==='megatracks'?(low+high===2?-1:1):ordinal%2===0?1:-1;
     const size=id==='carrier'?(m.mount==='L'?(aa?.231:.296):(aa?.176:.209)):
       id==='dreadnought'?(m.mount==='L'?.317:.194):
-      id==='goliath'&&m.id==='inferno'?.318:
+      id==='goliath'&&!aa?(m.id==='inferno'?.432:.217):
       id==='monolith'||id==='lance'?(drive==='legs'?.231:.186):m.mount==='XL'?.28:m.mount==='L'?.231:m.mount==='M'?.155:.116;
     let [root,seat,down=false]:Pair=cheeks[id]??[[0,0,0],[0,0,0]];
     if(air){
@@ -102,10 +102,15 @@ export function outboardStations(id:string, arms:ModuleDef[], drive:string) {
         root=[.238,.116,.186];seat=m.mount==='L'?[.644,.012,.209]:[.683,.017,.202];down=true;
       }
     } else if(id==='goliath'&&m.id==='inferno'){
-      // Long flame-projector barrels need clearance for an inward sweep.
-      seat=[.846,.074,.616];
+      // An inverted saddle hangs in the throat of a split pressure
+      // bridge. Centre the supply and toe axis between the front drives.
+      root=[.266,.216,0];seat=[.643,.21,0];
     } else if(id==='goliath'&&aa){
-      root=[0,.209,0];seat=[-.034,.257,0];down=false;
+      root=[-.034,.32,0];seat=[-.034,.407,0];down=false;
+    } else if(id==='goliath'&&arms[0].id==='inferno'){
+      // The mating side gun advances half a journal, putting the entire
+      // cone outside the burner head even at opposite traverse limits.
+      seat=[.696,.089,.677];
     } else if(id==='titan'&&drive==='legs'){
       seat=[.423,-.104,.145];down=true;
     } else if(id==='lance'&&drive!=='legs'){

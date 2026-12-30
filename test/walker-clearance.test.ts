@@ -53,7 +53,26 @@ for (const [chassis, mobility, ...guns] of [
         const tip = gun.muzzles[0].matrixWorld;
         const axis = new T.Vector3().setFromMatrixColumn(tip, 0).normalize();
         const muzzle = new T.Vector3().setFromMatrixPosition(tip);
-        assert.ok(target.clone().sub(muzzle).normalize().dot(axis) > .99999);
+        const label=mounts[i]+' '+range+' '+yaw+' '+far;
+        if(chassis==='goliath' && gun.atStop){
+          // The low rotary cannot depress through a track, and the
+          // opposite defensive weapon cannot cross the burner. Require
+          // the exact physical limit, even on the coarse tactical rig.
+          const az=gun.yaw.rotation.y;
+          if(guns[i]==='avenger'){
+            assert.ok(range<=8 && Math.abs(yaw)>=.45,label);
+            assert.equal(gun.pitch.rotation.z,-gun.depression!(Math.cos(az)),label);
+            assert.ok(target.y<muzzle.y && target.clone().sub(muzzle).normalize().y < axis.y-1e-5,label);
+          }else{
+            assert.equal(guns[i],'tesla',label);
+            assert.ok(yaw>0 && (range<16 || yaw===.6),label);
+            assert.equal(az,-gun.sweep![1],label);
+            const pin=gun.yaw.getWorldPosition(new T.Vector3());
+            assert.ok(Math.atan2(target.z-pin.z,target.x-pin.x)>gun.sweep![1]+1e-6,label);
+          }
+        }else{
+          assert.ok(target.clone().sub(muzzle).normalize().dot(axis) > .99999,label);
+        }
         // Trace from the trunnion plane through the actual bore. Starting
         // at the muzzle alone would miss a barrel buried in a deck plate.
         const pivot = gun.pitch.getWorldPosition(new T.Vector3());
