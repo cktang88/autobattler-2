@@ -105,3 +105,41 @@ test('Matriarch clears the retracted radio whip, high knee and crossing weapons 
     }
   }
 })
+
+test('the fixed Matriarch saddle clears the moving knee hoods at the jacket radius',()=>{
+  const point=new T.Vector3(),tip=new T.Vector3(),start=new T.Vector3()
+  const axis=new T.Vector3(),down=new T.Vector3()
+  for(const far of [true,false]){
+    const rig=buildFoundryUnit({id:'M',name:'Matriarch',chassis:'broodmother',mobility:'spider',
+      mounts:['siege240','cannon']},0,far,()=>new T.Mesh())
+    rig.root.scale.setScalar(foundryScale(rig.S))
+    const [main]=rig.turrets
+    const race=main.yaw.position.clone(),pin=main.pitch.position.clone()
+    const meshes:T.Mesh[]=[]
+    rig.root.traverse(o=>{if(o instanceof T.Mesh)meshes.push(o)})
+    const solids=solidsFor(rig,meshes)
+    const k=rig.root.scale.x*main.muzzles[0].position.x/8.02
+    for(const deg of [0,18,30,34,37,45,56,68,71,90,129,180,225,306]){
+      const a=T.MathUtils.degToRad(deg)
+      for(let i=0;i<8;i++){
+        rig.animate(.137*i,.016,1,a+i*Math.PI/4)
+        rig.root.updateMatrixWorld(true)
+        const r=i===0 ? 16 : i===1 ? 5 : 3
+        point.set(r*Math.cos(a),.42,r*Math.sin(a))
+        layGun(main,main.yaw.parent!.matrixWorld,point,0)
+        main.yaw.updateMatrixWorld(true)
+        assert.ok(main.yaw.position.equals(race)&&main.pitch.position.equals(pin),'shaft moved')
+        if(r===16 || (r===5 && deg%90===0))assert.equal(obstruction(solids,undefined,0,main,0,point),null)
+        if(r===3 && deg===45)assert.ok(main.atStop,'the low aim must be held over the knee')
+        // Trace the lower tangent of the jacket as well as the centre
+        // bore. A clear centre can still cut through an armored cap.
+        const m=main.muzzles[0].matrixWorld
+        axis.setFromMatrixColumn(m,0).normalize()
+        down.setFromMatrixColumn(m,1).normalize().multiplyScalar(-.518*k)
+        start.setFromMatrixPosition(main.pitch.matrixWorld).addScaledVector(axis,.45*k).add(down)
+        tip.setFromMatrixPosition(m).add(down)
+        assert.equal(obstacle(solids,undefined,0,start,tip)?.name,undefined,[far,deg,i].join('/'))
+      }
+    }
+  }
+})

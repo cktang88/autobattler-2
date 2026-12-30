@@ -111,9 +111,10 @@ export function matriarchLegs(far:boolean){
     const lower=link(shin,K,(reach-knee)/length,-drop/length)
     lower.journal(0,0,.467,.708)
     lower.shell('steel',[[.04,-.411,.311,.52],[.86,-.496,.23,.542],[2.37,-.327,.157,.401],[length,-.228,.097,.31]])
-    // Return over the hinge, front hood and detachable side shields.
-    lower.shell('armor',[[-.68,.051,.379,.402],[-.454,-.041,.627,.605],[.105,.31,.735,.619],[.83,.268,.711,.586],[.98,.224,.659,.506]])
-    lower.shell('armor',[[-.61,-.269,.236,.424],[-.395,-.518,.454,.569],[-.216,-.412,.337,.592]])
+    // The knee hood falls away from the cannon sweep. The lifting
+    // eyes sit in the two side pockets, below the leading edge.
+    lower.shell('armor',[[-.484,.082,.187,.348],[-.319,-.041,.434,.591],[.154,.31,.683,.619],[.83,.268,.711,.586],[.98,.224,.659,.506]])
+    lower.shell('armor',[[-.468,-.178,.138,.409],[-.335,-.437,.355,.542],[-.153,-.416,.404,.584]])
     for(const s of [-1,1]){
       lower.shell('armor',[[.29,.286,.544,.082],[.571,-.278,.558,.124],[1.091,-.315,.368,.109],[1.359,-.19,.111,.083]],s*.544)
       const v=.231*s
@@ -143,17 +144,17 @@ export function matriarchLegs(far:boolean){
     if(!far){
       lower.shell('steel',[[2.67,.612,.653,.396],[2.739,.557,.66,.403],[2.877,.522,.634,.355]])
       lower.shell('recess',[[2.729,.631,.666,.149],[2.846,.582,.646,.149]])
-      lower.shell('armor',[[-.38,.524,.661,.416],[.114,.653,.764,.486],[.887,.604,.734,.432]])
-      // Replaceable lip on the hood, and an open lifting eye on each side.
+      lower.shell('armor',[[-.274,.328,.456,.416],[.161,.596,.716,.486],[.887,.604,.734,.432]])
+      // The sacrificial lip unbolts from the outside of the joint.
       lower.shell('steel',[[.903,.607,.706,.481],[.996,.601,.665,.423]])
       for(const side of [-1,1]){
-        const v=side*.413
-        lower.rod('steel',[-.445,.519,v],[-.343,.734,v],.046)
-        lower.rod('steel',[-.343,.734,v],[-.217,.755,v],.046)
-        lower.rod('steel',[-.217,.755,v],[-.118,.632,v],.046)
+        const v=side*.569
+        lower.rod('steel',[-.244,.411,v],[-.144,.55,v],.046)
+        lower.rod('steel',[-.144,.55,v],[.021,.615,v],.046)
+        lower.rod('steel',[.021,.615,v],[.135,.532,v],.046)
       }
       for(const s of [-1,1]){
-        for(const [t,q,v] of [[.17,.762,.373],[.771,.738,.353],[2.153,.678,.343],[2.592,.65,.337],[3.017,.59,.232]]){
+        for(const [t,q,v] of [[.21,.712,.373],[.771,.738,.353],[2.153,.678,.343],[2.592,.65,.337],[3.017,.59,.232]]){
           lower.rod('steel',[t,q-.047,s*v],[t,q+.029,s*v],.026,true)
         }
       }

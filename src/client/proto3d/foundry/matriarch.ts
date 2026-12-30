@@ -55,6 +55,13 @@ function machine(far:boolean) {
 }
 
 export const raceHeight=4.15
+// The cheek journals share a single permanent axle. The two angular
+// windows look over the glacis and between the knees on either beam.
+export const siegeAxle={x:.79,y:1.69}
+export function matriarchDepression(c:number){
+  const a=Math.abs(c)
+  return .222+.275*(T.MathUtils.smoothstep(a,.776,.932)+1-T.MathUtils.smoothstep(a,.227,.482))
+}
 export function matriarchTub(far:boolean,chin:boolean) {
   const {group,shell,shaft,box,fasteners}=machine(far)
   shell('steel',1,[-3.1,2.94,3.61,-1.47,1.47],[-2.3,2.31,3.88,-2.1,2.1],
@@ -158,16 +165,16 @@ function turretPumps(deck:T.Group,far:boolean){
 // giving the recoil rails an unobstructed path even when tracking downhill.
 export function matriarchTurret(far:boolean,roof:boolean) {
   const {group:deck,shell,shaft,box,fasteners}=machine(far)
-  // Hydraulic sleeve inside the race. The collars only emerge when
-  // the gun has to clear a leg during a close broadside.
-  shaft('steel',0,-.877,0,1.826,1.81,'y')
-  for (const y of [-1.681,-1.33,-.99,-.655,-.242]){
-    shaft('recess',0,y,0,1.851,.138,'y')
-    shaft('trim',0,y+.062,0,1.875,.043,'y')
-  }
-  if(!far)for(let i=0;i<20;i++){
-    const a=i*Math.PI/10
-    box('steel',1.83*Math.sin(a),-.87,1.83*Math.cos(a),.146,1.733,.109).rotation.y=a
+  // The thrust bearing sits flush on the hull ring.
+  // Four split retainers carry the cheek loads into the annular teeth.
+  shaft('steel',0,.012,0,1.914,.098,'y')
+  shaft('recess',0,.036,0,2.021,.058,'y')
+  shaft('trim',0,.078,0,2.053,.036,'y')
+  if(!far)for(const s of [-1,1])for(const fore of [-1,1]){
+    const x=fore*1.2,z=s*1.646
+    const shoe=box('steel',x,.197,z,.571,.29,.252)
+    shoe.rotation.y=s*fore*.637
+    for(const sign of [-1,1])shaft('trim',x+sign*.138,.347,z-sign*s*fore*.101,.048,.037,'y',.048,6)
   }
   // The forward quadrant has a relieved throat. A solid circular
   // cap here cuts through the bottom of the liner at close depression.
@@ -197,8 +204,24 @@ export function matriarchTurret(far:boolean,roof:boolean) {
     shell('team',side,[-.55,.27,1.96,.88,2.41],[.45,.34,1.91,.91,2.36])
     shell('armor',side,[.47,.34,1.91,.91,2.36],[1.1,.4,1.85,.91,2.24],[2.09,.64,1.07,.95,1.83])
     shell('steel',side,[1.41,.51,1.44,.72,1.17],[1.93,.54,1.49,.78,1.2],[2.25,.74,1.12,.81,1.13])
-    shaft('recess',.79,1.29,side*.93,.51,.48,'z')
-    shaft('steel',.79,1.29,side*.737,.433,.21,'z')
+    // The open-topped trunnion saddle wraps over the pin and runs
+    // downhill into a replaceable glacis shoe. The inboard faces leave
+    // the two recoil cylinders exposed throughout their stroke.
+    const {x:pin,y:h}=siegeAxle
+    shell('steel',side,[-.24,1.49,1.921,.891,1.332],[.33,1.217,2.107,.876,1.456],
+      [.914,1.03,2.193,.861,1.524],[1.43,.883,1.978,.821,1.437],[2.244,.759,1.113,.807,1.16])
+    shell('armor',side,[.127,1.745,1.984,1.021,1.54],[.498,1.857,2.251,.987,1.641],
+      [.954,1.854,2.241,.976,1.659],[1.422,1.417,2.023,.928,1.517],[2.133,.981,1.308,.944,1.244])
+    shaft('recess',pin,h,side*.934,.531,.413,'z')
+    shaft('steel',pin,h,side*.764,.421,.191,'z')
+    if(!far){
+      shaft('trim',pin,h,side*.803,.458,.041,'z')
+      shaft('steel',pin,h,side*1.534,.398,.128,'z')
+      shaft('recess',pin,h,side*1.637,.337,.084,'z')
+      shaft('steel',pin,h,side*1.692,.242,.077,'z')
+      fasteners(pin,h,side*1.723,.278,'z',10)
+      for(const x of [.512,.927])shaft('steel',x,2.235,side*1.283,.059,.077,'y',.059,6)
+    }
     box('recess',-1.57,1.14,side*2.335,1.38,.83,.17)
     box('steel',-2.67,1.88,side*1.31,.54,.46,.71)
     shaft('recess',-2.65,2.2,side*1.34,.139,.23,'y')
