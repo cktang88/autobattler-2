@@ -395,6 +395,12 @@ export class Rig {
       cycle: undefined, secondCycle: undefined,
       muzzles: tu.muzzles.map((m) => map.get(m)!), spin: tu.spin ? map.get(tu.spin) : undefined,
     }));
+    // The instancer flattens the hierarchy. Keep the yaw markers linked
+    // so both fire control and obstruction see a vertical discharge mast
+    // even when the crown is offset from the waist in two directions.
+    for(const [i,tu] of u.turrets.entries())for(const [j,tip] of tu.muzzles.entries()){
+      if(tip.parent===tu.yaw)this.all[i].yaw.add(this.all[i].muzzles[j]);
+    }
     this.turrets = tpl.mountTurret.map((i) => (i >= 0 ? this.all[i] : null));
     if (this.flying) this.turrets.forEach((tu, i) => {
       if (tu?.fixed && tu.ammo) (this.bayPayload ??= [])[i] = map.get(tu.ammo)!;
@@ -704,7 +710,9 @@ export class Rig {
       }
       const rest = this.tpl.nodes[this.tpl.bodyNode];
       body.quaternion.copy(rest.src.quaternion);
-      body.position.setFromMatrixPosition(rest.rel);
+      // The animated pelvis may already carry a full waist-height
+      // translation. Reapply the sprung body's parent-local rest pose.
+      body.position.copy(rest.src.position);
       if (!this.idle) {
         const angle = Math.hypot(rk[0], rk[1], rk[2]);
         if (angle > 1e-6) body.quaternion.multiply(_q.setFromAxisAngle(_tmpV.set(rk[1]/angle, rk[2]/angle, -rk[0]/angle), angle));

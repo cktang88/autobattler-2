@@ -223,3 +223,23 @@ test('mixed Leviathan guns keep their own elevations when only one fires',()=>{
     layer.dispose();
   }
 });
+
+test('the instanced Monolith trains a wrist-mounted vertical crown once, without a second pitch offset',()=>{
+  setFoundryEnabled(true);
+  const layer=new UnitLayer();
+  const r=layer.acquire({id:'crown',name:'crown',chassis:'monolith',mobility:'titanlegs',mounts:['stormtower']},0);
+  const gun=r.turrets[0]!;
+  r.root.rotation.y=.65;
+  r.root.position.set(15,0,2);
+  assert.equal(gun.muzzles[0].parent,gun.yaw);
+  for(const a of [-2.95,-1.64,-.17,1.38,2.63]){
+    const target=new THREE.Vector3(18*Math.cos(a),.42,18*Math.sin(a)).add(r.root.position);
+    r.lay(0,target);
+    r.update(.05);
+    const local=target.clone().applyMatrix4(gun.yaw.matrixWorld.clone().invert());
+    assert.ok(Math.abs(local.z-gun.muzzles[0].position.z)<1e-6);
+    assert.ok(local.x>gun.muzzles[0].position.x);
+    assert.equal(r.blocked(0),false);
+  }
+  layer.dispose();
+});
