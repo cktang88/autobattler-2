@@ -198,6 +198,7 @@ saves its data on shutdown, so nothing is lost. Health check: `GET /api/health`.
    - **Equipment** — Armor and utilities fit separate bays. Adding a sensor or changing a plate leaves the gun positions alone. Frame changes retain compatible equipment and fit a default weapon when the old armament cannot transfer.
    - **Range** — Ranged weapons start at 40 m before chassis and module modifiers. The three flame projectors reach
      40 m, 42.5 m and 45 m from light to heavy. Melee weapons and bomb bays keep their close-range limits.
+   - **[Close assault](docs/close-assault.md)** — Scout, Needle, Outrider and Bunker Crawler gain speed and armor when every fitted weapon is a melee tool. A second matching tool adds another strike. Equipment bays stay available.
    - **Weight vs capacity** sets speed (up to +25% when light, crawling when overloaded, illegal past 150%).
    - Weapons differ in firing pattern (sustained, clip + reload, salvo, single shot) and accuracy:
      beams/rails never miss, missiles home, and every other projectile leads its target (aims where a target on
