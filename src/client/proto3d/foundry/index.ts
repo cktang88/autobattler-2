@@ -369,7 +369,10 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
     // Wing seats already reserve space on both sides of the fuselage.
     // Applying the twin-turret reduction again made the tubes too thin.
     const aircraftPod=store&&type==='rocket'
-    const breadth=scale*(aircraftPod?(mod.id==='aamissile'?1.09:.867):wingPod?.756:lowScope?.645:siegePair?.42:warlord?(mod.id==='cannon'?.433:.496):tool?.68:shoulders?.69:paired?.551:rack?.824:giant?.831:.725);
+    // Raider weapons share a bore spacing set by the two wrist forks,
+    // independent of whether the opposite station is occupied.
+    const raiderWidth=mod.id==='atgm'?.789:mod.id==='ac20'?.724:.685;
+    const breadth=scale*(ch.id==='raider'?raiderWidth:aircraftPod?(mod.id==='aamissile'?1.09:.867):wingPod?.756:lowScope?.645:siegePair?.42:warlord?(mod.id==='cannon'?.433:.496):tool?.68:shoulders?.69:paired?.551:rack?.824:giant?.831:.725);
     const spacing=sharedBattery&&main?W*.137:strider?W*.352:siegePair?W*.151:shoulders?scale*.408:breadth*(rack?.292:.267);
     const axis=ch.id==='warden'?.314:ch.id==='aegis'?.32:ch.id==='carriage'?.298:profile==='torso'?.259:profile==='recon'?.254:rack?.314:artillery?.335:giant?.312:.276;
     const mouth=paired||strider?spacing/scale:0;
@@ -578,8 +581,11 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
         bake('bearing'+index,warlordYoke(far,mod.id,paired),yaw,W,W,W);
       }
     }else if(light && ch.id==='raider'){
+      // Train the waist on the target and toe both wrists in. Sharing
+      // convergence keeps the point-blank lane open without letting
+      // either barrel swing through the chest on a split command.
+      if(paired)t.shoulderArc=.525;
       if(sister){
-        // Distinct traverse on the second clevis, relative to the waist.
         t.host=leader;
         t.roofRing=true;
         turrets[leader].yaw.add(yaw);

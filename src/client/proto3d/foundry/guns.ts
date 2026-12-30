@@ -2255,41 +2255,65 @@ function gunGeometry(kind:string, seed:number, far:boolean, chassis:string, flan
           box('recess',.536,.626,y,z+sign*.071,.017,.003);
         }
       }else if(chassis==='raider'&&id==='ac20'){
-        // A short armored water jacket reinforces the exposed length of
-        // the Raider's cannon. The recuperator stays in the clevis while
-        // the jacket slides inside its guides. Keep the 20 mm bore clear.
+        // A chain gun hung in a fork, with a short cast breech, two
+        // return cylinders and a split service cover over the slide.
+        // The rods travel with the front yoke, inside fixed guides.
         parent=gun;
-        plate('steel',.036,.369,.01,0,.31,.339,.71,-.35);
-        for(const sign of sides){
-          plate('armor',.064,.368,.018,sign*.129,.279,.071,.687,-.41);
-          tube('steel',.052,.423,-.113,sign*.086,.049,.037,far?7:12);
-          if(!far){
-            tube('recess',.374,.424,-.113,sign*.086,.047,.038,10);
-            tube('trim',.393,.406,-.113,sign*.086,.046,.045,10);
-            plate('steel',.097,.301,.139,sign*.078,.063,.107,.568,-.34);
-            plate('recess',.139,.292,.052,sign*.164,.083,.017,.538,-.341);
-            for(let j=0;j<4;j++){
-              const x=.161+.032*j;
-              box('steel',x-.005,x+.005,.046,sign*.171,.077,.012).rotation.z=-.44;
-            }
+        plate('steel',.034,.284,.004,0,.353,.381,.796,-.215);
+        plate('steel',.242,.424,.003,0,.247,.281,.78,-.336);
+        plate('armor',.06,.228,.138,0,.136,.399,.759,-.39);
+        plate('steel',.105,.337,.187,0,.08,.237,.583,-.511);
+        for(const s of sides){
+          plate('armor',.052,.211,.039,s*.171,.251,.107,.792,-.424);
+          plate('steel',.196,.417,-.008,s*.148,.175,.1,.655,-.351);
+          tube('steel',.041,.426,-.129,s*.132,.075,.061,far?7:14);
+          if(far)continue;
+          // The undercut below the front lip exposes the recuperator.
+          plate('armor',.206,.384,.089,s*.138,.079,.112,.693,-.496);
+          plate('recess',.241,.349,.012,s*.193,.057,.018,.67,-.386);
+          tube('trim',.214,.391,.059,s*.189,.013,.012,8);
+          tube('recess',.367,.438,-.129,s*.132,.066,.056,12);
+          for(const x of [.119,.349,.408])tube('steel',x,x+.023,-.129,s*.132,.079,.078,12);
+          tube('trim',.426,.439,-.129,s*.132,.054,.049,12);
+          plate('recess',.112,.184,.048,s*.22,.099,.016,.833,-.486);
+          for(const x of [.097,.192]){
+            tube('steel',x-.018,x+.019,.004,s*.22,.026,.021,10).rotation.y=Math.PI/2;
+            tube('trim',x-.011,x+.01,.004,s*.235,.014,.012,6).rotation.y=Math.PI/2;
           }
+          plate('steel',.095,.216,.194,s*.124,.061,.055,.639,-.491);
+          tube('trim',.112,.384,.148,s*.084,.018,.013,10);
+          plate('steel',.354,.394,.106,s*.083,.131,.072,.722,-.476);
+        }
+        if(!far){
+          plate('recess',.142,.273,.222,0,.024,.118,.607,-.49);
+          loom('steel',.016,[.076,-.089,flank*.205],[.146,-.137,flank*.237],
+            [.233,-.14,flank*.219],[.344,-.124,flank*.162]);
         }
         parent=recoil;
-        tube('steel',.184,.536,0,0,.103,.086);
-        tube('steel',.521,.779,0,0,.088,.061);
-        tube('armor',.772,.813,0,0,.067,.058);
-        tube('steel',.809,.857,0,0,.054,.035);
+        tube('steel',.218,.58,0,0,.128,.094);
+        tube('steel',.566,.776,0,0,.087,.064);
+        tube('steel',.772,.828,0,0,.078,.059);
+        tube('steel',.823,.909,0,0,.054,.033);
+        tube('steel',.498,.559,0,0,.122,.128);
+        for(const s of sides){
+          tube('trim',.268,.558,-.129,s*.132,.03,.027,far?6:10);
+          plate('steel',.512,.577,-.073,s*.094,.209,.129,.663,-.234);
+          if(far)continue;
+          tube('steel',.512,.556,-.129,s*.132,.047,.044,10);
+          cover('armor',.388,.495,0,0,.128,s*1.164,1.911,.929);
+          cover('steel',.565,.761,0,0,.092,s*1.418,2.344,.751);
+          tube('steel',.548,.738,.071,s*.037,.014,.012,8);
+          // The slotted cage stands off from the liner and ends just
+          // behind the hollow crown. The flash marker sits on its axis.
+          cover('steel',.834,.979,0,0,.064,s>0?0:Math.PI,1.662,.864);
+        }
         if(!far){
-          sleeve(.369,.52,0,0,.106,true);
-          sleeve(.558,.745,0,0,.081,false);
-          tube('recess',.512,.576,0,0,.112,.092);
-          tube('trim',.519,.537,0,0,.113,.106);
-          for(const sign of sides){
-            tube('trim',.198,.558,-.113,sign*.086,.02,.019,10);
-            plate('steel',.529,.589,-.076,sign*.067,.151,.076,.721,-.318);
-          }
-          // The channel ends before the hollow crown.
-          for(const sign of sides)cover('steel',.867,.979,0,0,.049,sign*1.525,2.57,.828);
+          tube('trim',.488,.505,0,0,.124,.124);
+          tube('brass',.553,.566,0,0,.106,.097);
+          tube('recess',.764,.785,0,0,.076,.081,14);
+          tube('trim',.784,.799,0,0,.081,.078,14);
+          tube('steel',.858,.869,0,0,.063,.061);
+          cover('steel',.952,.978,0,0,.057,0,Math.PI*2,.964);
         }
       }else if(small||scatter){
         const jackets:Record<string,number>={mg:.414,twinmg:.454,hmg:chassis==='warden'?.68:.55,ac20:.486,

@@ -38,7 +38,7 @@ export function raider({sides,far}:Die){
   optic(332,208,-56,30,'light')
   if(!far)optic(340,164,-53,12,'glass')
   for(const s of [-1,1]){
-    const {stock,rod,panel,lathe,vent}=sides(s)
+    const {stock,rod,panel,lathe,optic}=sides(s)
     stock('recess',[[-222,96,261,46,150],[-83,66,326,75,186],[94,47,298,94,169],[248,77,181,29,102]],.21)
     stock('steel',[[-161,82,223,47,157],[33,24,223,97,150],[165,39,159,74,129],[249,94,123,32,101]],.22)
     // Forward sloping armour in two scarf-jointed leaves. Inboard
@@ -57,6 +57,12 @@ export function raider({sides,far}:Die){
       rod('steel',[99,332,90],[197,300,107],11)
       rod('trim',[191,302,106],[284,270,108],6)
       rod('steel',[269,274,108],[302,263,107],10)
+      // Rolled lips over the two optical hoods protect a recessed
+      // de-icing strip. Their aft clips engage the breech of each lens.
+      stock('armor',[[86,336,355,23,78],[145,324,349,31,74],[227,300,321,24,64],[274,288,298,13,lens+9]],.14)
+      stock('steel',[[105,348,358,11,78],[169,336,346,17,73],[238,311,319,11,64]],.13)
+      rod('trim',[163,340,68],[175,336,79],4,4,8)
+      stock('steel',[[nose-54,271,280,diam*.69,lens],[nose-41,269,282,diam*.78,lens]],.14)
     }
     // Shoulder slats bridge the forward air intakes. Each top edge
     // turns down beside the angled cut in the cheek.
@@ -77,53 +83,95 @@ export function raider({sides,far}:Die){
         rod('trim',[x,y,z+3],[x,y,z+6],7,7,6)
       }
     }
-    // Deep slot over the breech allows the backs of the rifles to rise
-    // at full depression. The cheek of the cooler passes outside it.
-    stock('steel',[[-399,217,330,51,330],[-293,138,362,110,312],[-141,148,348,153,293],[-54,185,343,145,305],[31,288,341,130,324],[161,231,293,74,355]],.22)
-    stock('recess',[[-492,241,326,46,385],[-421,196,390,84,359],[-307,174,396,106,332],[-127,207,383,132,326],[72,300,365,105,351],[163,245,310,72,361]],.16)
-    stock('steel',[[-496,266,354,49,392],[-431,255,413,80,368],[-311,268,433,95,343],[-226,309,433,108,337]],.13)
-    stock('armor',[[-210,303,433,108,334],[-63,300,431,121,340],[41,288,401,121,358],[163,256,323,84,373],[203,247,266,49,371]],.13)
-    vent(-135,432,335,106,112)
-    stock('team',[[-11,309,421,123,349],[41,292,405,124,358],[51,286,400,120,360]],.14)
-    panel('team',481,10,[[-16,263],[40,248],[46,359],[8,377],[-16,382]],.025)
-    panel('steel',412,52,[[-315,254],[-290,203],[-140,200],[17,275],[107,282],[70,349],[-52,393],[-262,368]])
-    panel('steel',450,35,[[-245,253],[-219,223],[-142,219],[-48,261],[-62,393],[-205,375],[-245,342]])
-    panel('armor',447,42,[[-46,264],[33,243],[103,247],[154,292],[39,371],[-55,393]])
-    lathe('steel',231,299,[[-442,55],[-392,66],[-302,66]])
-    lathe('recess',231,299,[[-449,40],[-428,43]],far?7:16)
+    // A transverse actuator carries the open chin fork. The drive drum,
+    // upper clevis and outer locking ring share one shaft, visible in the
+    // gap between the sloping intake and the fork.
+    stock('steel',[[-304,191,261,42,234],[-221,163,312,67,245],
+      [-81,133,339,88,267],[7,149,318,76,295],[103,222,293,49,291]],.21)
+    rod('steel',[64,266,201],[64,266,435],77,82,far?9:26)
+    rod('steel',[64,266,426],[64,266,456],78,67,far?9:26)
+    if(!far){
+      rod('recess',[64,266,343],[64,266,441],84,82,26)
+      rod('recess',[64,266,454],[64,266,461],55,52,26)
+      rod('steel',[64,266,457],[64,266,467],42,37,22)
+    }
+    // Swept coolant pack. The narrow, turned exhaust and exposed return
+    // line follow the spine, leaving a notch inside each shoulder in plan.
+    if(far)rod('steel',[-462,244,273],[-212,244,273],47,56,7)
+    else{
+      lathe('steel',244,273,[[-451,48],[-417,54],[-326,57],[-238,61],[-113,56]],20)
+      lathe('recess',244,273,[[-462,37],[-446,48],[-417,53]],20)
+    }
+    stock('recess',[[-392,221,303,44,306],[-283,188,353,81,322],
+      [-161,177,368,85,350],[-48,171,344,83,364],[16,218,294,64,374]],.23)
+    stock('steel',[[-379,201,272,25,364],[-267,173,298,42,386],
+      [-157,161,301,48,407],[-59,162,266,31,421],[3,204,247,18,421]],.22)
+    // The plate breaks on the diagonal at the heat exchanger. The
+    // exposed slats and peripheral ribs stay substantial in the distant rig.
+    stock('armor',[[-419,263,288,32,307],[-372,234,334,57,321],
+      [-323,246,367,69,338],[-263,258,360,61,354]],.17)
+    stock('steel',[[-328,298,354,53,341],[-232,302,383,78,356],
+      [-143,316,396,81,356],[-72,283,359,78,371]],.16)
+    stock('recess',[[-275,346,363,46,357],[-163,362,399,58,358],[-117,357,384,52,361]],.14)
+    if(!far)for(let j=0;j<6;j++){
+      const x=-263+j*20,y=375+(x+263)*.238,z=351+(x+263)*.064
+      stock('steel',[[x,y-14,y+1,46,z],[x+11,y-6,y+10,44,z+3]],.18)
+    }
+    stock('armor',[[-268,321,368,14,415],[-171,288,409,23,432],
+      [-93,261,382,26,438],[-31,243,291,12,448]],.14)
+    stock('armor',[[-298,304,365,12,289],[-164,311,412,21,281],
+      [-97,264,391,16,286],[-39,281,355,11,298]],.13)
+    // A small overhead hood shields the rotary drive. Its nose stops
+    // behind the rising breech, leaving the gun and both forks readable.
+    stock('steel',[[-138,267,383,58,353],[-109,283,403,73,356],
+      [-51,307,414,96,356],[39,301,382,85,357],[154,286,317,51,355]],.15)
+    stock('armor',[[-114,343,411,68,349],[-63,317,431,88,352],
+      [23,326,404,84,362],[82,301,373,75,369],[143,283,331,58,363],[167,289,303,33,356]],.16)
+    stock('team',[[-53,324,431,91,352],[-23,331,423,92,356],[1,330,416,89,361]],.15)
+    panel('steel',435,15,[[-138,217],[-95,184],[-54,187],[5,218],[10,294],[-48,358],[-113,337]])
+    panel('armor',449,12,[[-131,225],[-89,194],[-62,196],[-11,223],[-23,288],[-58,319],[-125,316]])
+    // A guarded designator replaces the port inspection hatch. Its
+    // objective faces forward and stays visible above the elbow.
+    if(s<0){
+      stock('steel',[[2,380,410,38,366],[56,359,428,51,368],[127,324,398,41,368],[154,321,381,34,368]],.21)
+      stock('armor',[[19,397,424,39,361],[64,390,432,53,368],[143,375,403,45,369],[179,374,384,30,367]],.13)
+      rod('steel',[94,351,368],[158,355,368],33,31,far?7:16)
+      optic(161,355,367,21,'light')
+    }else if(!far){
+      stock('steel',[[13,389,409,49,361],[83,357,379,47,369],[131,322,340,38,368]],.11)
+      stock('armor',[[19,401,412,40,361],[88,359,375,40,369],[123,337,348,30,368]],.09)
+    }
     if(far)continue
-    stock('steel',[[78,347,382,66,369],[147,299,336,60,369],[177,288,306,49,372]],.09)
-    stock('armor',[[82,372,385,59,369],[137,334,348,55,369],[167,304,315,47,369]],.08)
-    for(const z of [327,411]){
-      rod('steel',[117,337,z],[125,359,z],8)
-      rod('trim',[125,359,z],[127,362,z],4,4,6)
+    rod('trim',[64,266,465],[64,266,471],26,23,20)
+    rod('recess',[64,266,469],[64,266,473],15,12,8)
+    for(let j=0;j<8;j++){
+      const a=j*Math.PI/4,x=64+61*Math.cos(a),y=266+61*Math.sin(a)
+      rod('trim',[x,y,452],[x,y,459],4,4,6)
     }
-    // Cooler core, airflow shutters and exposed return tubes. Guard
-    // rails are bent inboard into the outriggers at both ends.
-    stock('steel',[[-491,189,239,46,382],[-427,156,216,80,351],[-287,138,216,77,332]])
-    for(let j=0;j<5;j++){
-      const x=-428+28*j,y=412+4*j,z=366-6*j
-      stock('steel',[[x,y-1,y+11,57,z],[x+14,y-6,y+3,55,z-2]],.18)
+    // An armored return loop joins the rear cooler to the rotor housing.
+    // The clamps land on the seam of the split lower casting.
+    rod('recess',[-389,228,353],[-274,181,401],15,17)
+    rod('steel',[-288,187,396],[-245,171,412],20,19)
+    rod('trim',[-248,172,411],[-151,171,442],12,12)
+    rod('steel',[-165,171,438],[-124,183,451],17,16)
+    rod('recess',[-128,182,450],[-68,209,442],14,14)
+    panel('recess',460,5,[[-117,237],[-91,213],[-69,213],[-37,234],[-47,289],[-111,292]])
+    for(let j=0;j<4;j++){
+      const x=-105+j*15
+      panel('steel',465,6,[[x,235],[x+7,232],[x+3,279],[x-4,280]])
     }
-    panel('recess',481,8,[[-216,271],[-191,251],[-117,264],[-102,294],[-116,350],[-197,341],[-216,329]])
-    for(let i=0;i<5;i++){
-      const x=-200+17*i,y=273+2*i
-      panel('steel',487,10,[[x,y],[x+9,y],[x+18,y+60],[x+8,y+60]])
+    for(const z of [316,411]){
+      rod('steel',[-87,393,z],[-61,427,z+1],7)
+      rod('trim',[24,402,z],[28,411,z],4,4,6)
     }
-    panel('steel',485,8,[[-28,286],[6,263],[69,265],[100,293],[37,343],[-18,366]])
-    panel('team',491,9,[[-21,290],[9,270],[37,270],[40,329],[32,336],[-12,353]])
-    for(const [x,y] of [[-14,297],[65,289]]){
-      rod('recess',[x,y,498],[x,y,502],9)
-      rod('trim',[x,y,501],[x,y,504],5,5,6)
+    for(const x of [-418,-397,-344]){
+      lathe('steel',244,273,[[x-5,53],[x+2,59],[x+9,57]],16)
     }
-    rod('recess',[-442,223,419],[-253,202,445],22,19)
-    rod('trim',[-386,217,427],[-296,207,439],23,20)
-    rod('steel',[-302,208,437],[-250,213,442],25)
-    rod('steel',[-363,410,288],[-350,447,272],8)
-    rod('steel',[-352,447,272],[-258,451,257],8)
-    rod('steel',[-259,451,257],[-246,420,253],8)
-    rod('recess',[-13,266,457],[101,249,447],14,12)
-    rod('steel',[62,252,452],[98,246,448],15)
+    if(s>0){
+      rod('steel',[-237,297,281],[-243,394,269],19,16,15)
+      rod('recess',[-243,388,269],[-252,413,268],12,10)
+      rod('steel',[-252,413,268],[-312,496,259],5,2,7)
+    }
   }
 }
 
@@ -139,18 +187,32 @@ export function raiderCradle(length:number,width:number,height:number,paired:boo
     group.add(fork)
     const a=mill(fork,far,s)
     for(const flank of [-1,1]){
-      const z=flank*86
-      a.casting('steel',[-29,-15,28,z,14],[18,-54,32,z,19],[101,-137,-25,z,23],[157,-121,-53,z,27])
-      a.casting('armor',[19,-33,26,z+flank*9,12],[61,-86,-2,z+flank*11,18],[137,-110,-38,z+flank*7,21])
-      a.ram('recess',[0,0,flank*54],[0,0,flank*110],43)
-      a.ram('steel',[0,0,flank*100],[0,0,flank*116],39,34)
-      if(far)continue
-      a.ram('trim',[0,0,flank*116],[0,0,flank*119],24)
-      a.ram('steel',[0,0,flank*119],[0,0,flank*125],19,15,8)
-      a.ram('recess',[0,0,flank*124],[0,0,flank*127],9,8,6)
-      a.ram('steel',[-135,85,z],[-81,40,z],16)
-      a.ram('trim',[-85,44,z],[-30,2,z],9)
-      a.pipe([[-117,126,z],[-151,77,z],[-95,21,z],[-27,-9,z]],6)
+      // Upper yoke shaft at (64,266), lower pitch pin at (203,104).
+      // The open triangular braces leave space for the recoiling breech.
+      const z=flank*91
+      a.casting('steel',[-38,-19,25,z,18],[-4,-53,43,z,25],
+        [36,-87,34,z,23],[117,-174,-55,z,24],[163,-175,-98,z,21],[191,-155,-112,z,16])
+      a.casting('armor',[3,-47,23,z+flank*16,13],[38,-64,26,z+flank*16,15],
+        [119,-125,-58,z+flank*16,13],[150,-119,-90,z+flank*14,9])
+      // The tapered stubs reach the narrow missile rail but clear a
+      // full-diameter store or laser aperture at maximum toe-in.
+      if(far){
+        a.ram('steel',[0,0,flank*32],[0,0,flank*128],10,46,8)
+        continue
+      }
+      a.ram('steel',[-139,162,flank*62],[-139,162,flank*113],61,57,18)
+      a.ram('steel',[0,0,flank*32],[0,0,flank*65],10,44,16)
+      a.ram('recess',[0,0,flank*59],[0,0,flank*116],54,52,20)
+      a.ram('steel',[0,0,flank*107],[0,0,flank*128],51,43,20)
+      a.ram('recess',[0,0,flank*127],[0,0,flank*132],33,34,18)
+      a.ram('steel',[0,0,flank*131],[0,0,flank*137],25,19,14)
+      a.ram('trim',[0,0,flank*136],[0,0,flank*139],11,9,8)
+      a.ram('steel',[-208,138,z],[-134,57,z],21,18)
+      a.ram('recess',[-149,72,z],[-134,56,z],21,20)
+      a.ram('trim',[-136,59,z],[-72,-4,z],12)
+      a.ram('steel',[-87,9,z],[-29,-13,z],17,16)
+      a.pipe([[-185,142,z],[-226,82,z],[-178,16,z],[-114,-21,z],[-38,-21,z]],7)
+      a.ram('steel',[-29,52,z+flank*30],[-71,102,z+flank*30],8,7)
     }
   }
   return {group,pin}
