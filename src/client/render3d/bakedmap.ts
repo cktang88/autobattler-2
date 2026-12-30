@@ -2,7 +2,7 @@ import { ejecta } from '../proto3d/ejecta.ts';
 // Battlefields authored in Blender (scripts/gen-map-bastion.py): a GLB of ground, land and structures centred on the
 // origin, plus a shore-distance mask driving the animated water drawn around it here. Purely visual, like every map.
 
-import { bastionWorks } from './bastionWorks.ts';
+import { bastionWorks, weatherBastion } from './bastionWorks.ts';
 import { landmarks } from '../proto3d/landmarks.ts';
 import { applyRelief } from '../proto3d/terrain3d.ts';
 import * as THREE from 'three';
@@ -35,24 +35,26 @@ function waterMaterial(shore: THREE.Texture, surface: THREE.Texture): THREE.Mesh
         vec4 s2 = texture2D(surfaceMap, vGP * 0.051 + uTime * vec2(-0.0062, 0.0031));
         vec4 s3 = texture2D(surfaceMap, vGP * 0.0043 + 0.3 + uTime * vec2(0.0006, -0.0004));
         wWave = (s1.rg + s2.rg - 1.0) * 1.1;
-        float wNear = 1.0 - smoothstep(0.0, 0.1, wD);
+        float wNear = 1.0 - smoothstep(0.0, 0.14, wD);
         // foam only where water meets rock: its bubble lace thins out with distance from the shore and drifts in layers
         vec4 f1 = texture2D(surfaceMap, vGP * 0.037 + uTime * vec2(0.004, -0.003));
         vec4 f2 = texture2D(surfaceMap, vGP * 0.088 + uTime * vec2(-0.005, 0.004));
         float wLace = f1.b * 0.6 + f2.b * 0.55;
-        wFoam = smoothstep(1.05 - wNear * 0.62, 1.32 - wNear * 0.52, wLace + wNear * 0.1) * smoothstep(0.0, 0.25, wNear);
-        // water colour: navy offshore through green-blue to pale teal over the shallows, broken up by the slow swell
-        vec3 wDeep = vec3(0.004, 0.026, 0.056), wMid = vec3(0.01, 0.08, 0.125), wShal = vec3(0.025, 0.22, 0.25);
-        float wDepth = wD + (s3.r - 0.5) * 0.1;
-        vec3 wCol = mix(wShal, wMid, smoothstep(0.0, 0.16, wDepth));
-        wCol = mix(wCol, wDeep, smoothstep(0.12, 0.62, wD + (s3.g - 0.5) * 0.34));
-        // light gathering on the sea bed in the shallows, and the sun picking out wave faces everywhere
-        float wCaustic = pow(texture2D(surfaceMap, vGP * 0.14 + wWave * 0.03 + uTime * 0.006).b, 2.0);
-        wCol += vec3(0.02, 0.1, 0.1) * wCaustic * (1.0 - smoothstep(0.02, 0.2, wD));
+        // A swell rides in along the real shoreline. Wind tears the
+        // broken crest into narrower streaks at the feet of the rocks.
+        float wDepth = wD + (s3.r - 0.5) * 0.085;
+        float wCrest = sin(101.*wDepth+uTime*1.13+s2.g*2.34);
+        wFoam = smoothstep(.51,.883,wLace+.097*wCrest+.138*wNear) * wNear;
+        // Under cloud the shelf and deep water share the sky's slate
+        // cast. Reserve the highest values for the breaking wave tops.
+        vec3 wDeep = vec3(.006,.016,.025), wMid = vec3(.014,.034,.043), wShal = vec3(.032,.065,.068);
+        vec3 wCol = mix(wShal, wMid, smoothstep(.0,.13,wDepth));
+        wCol = mix(wCol, wDeep, smoothstep(.094,.484,wD + (s3.g-.5)*.34));
+        wCol += vec3(.009,.013,.015)*(1.+wCrest)*wNear;
         wCol *= 0.66 + 0.7 * s1.g * (0.6 + 0.8 * s2.r);
         // cloud shadow drifting over the water (swell channels only: the foam channel's cells would show as blobs)
         wCol *= 0.8 + 0.3 * smoothstep(0.35, 0.65, s3.g);
-        diffuseColor.rgb = mix(wCol, vec3(0.8, 0.85, 0.88), wFoam * 0.85);`)
+        diffuseColor.rgb = mix(wCol, vec3(.42,.51,.54), wFoam*.67);`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
         roughnessFactor = mix(roughnessFactor, 0.95, wFoam);`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
@@ -65,7 +67,7 @@ function waterMaterial(shore: THREE.Texture, surface: THREE.Texture): THREE.Mesh
           totalEmissiveRadiance += directionalLights[0].color * pow(max(dot(gN, gH), 0.0), 420.0) * 0.5 * (1.0 - wFoam);
         #endif`);
   };
-  m.customProgramCacheKey = () => 'bakedwater10';
+  m.customProgramCacheKey = () => 'bakedwater11';
   m.onBeforeRender = () => { time.value = performance.now() / 1000; };
   return m;
 }
@@ -121,6 +123,7 @@ export async function loadBakedMap(dir: string): Promise<BakedTerrain> {
     const mesh = o as THREE.Mesh;
     if (!mesh.isMesh) return;
     const cloud = mesh.name.startsWith('cloud');
+    if(dir==='bastion')weatherBastion(mesh);
     mesh.receiveShadow = !cloud;
     // the structures' shadows are baked softly into the field; live ones would lie across it as hard flat polygons
     mesh.castShadow = mesh.name === 'rocks';

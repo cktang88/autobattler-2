@@ -3,6 +3,32 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
+// The island is shared between views. Bake sea stains, oil-dark roof bays
+// and the cool shade under each overhang once on its imported vertices.
+export function weatherBastion(mesh:THREE.Mesh) {
+  const mat=mesh.material as THREE.MeshStandardMaterial;
+  const name=mesh.name;
+  if(name.startsWith('struct_glow_')){
+    mat.emissiveIntensity*=name==='struct_glow_amber'?.42:.58;
+    return;
+  }
+  const concrete=name==='struct_concrete';
+  if(!concrete&&name!=='struct_armor')return;
+  const point=mesh.geometry.getAttribute('position'),normal=mesh.geometry.getAttribute('normal');
+  const tint=new THREE.BufferAttribute(new Float32Array(point.count*3),3);
+  for(let i=0;i<point.count;i++){
+    const x=Math.abs(point.getX(i)),z=point.getZ(i),y=point.getY(i);
+    const ramp=THREE.MathUtils.smoothstep(y,-.2,2.85);
+    const overhang=THREE.MathUtils.smoothstep(normal.getY(i),-.05,.87);
+    const salt=.64+.23*ramp+.13*overhang;
+    const bay=Math.cos(x*.36+z*.18)*.039+Math.sin(y*.7+x*.21+z*.61)*.03;
+    const value=(concrete?.366:.681)*salt+bay;
+    tint.setXYZ(i,value*.773,value*.901,value);
+  }
+  mesh.geometry.setAttribute('color',tint);
+  mat.vertexColors=true;
+}
+
 export function bastionWorks(): THREE.Mesh {
   const parts: THREE.BufferGeometry[] = [];
   const steel = 0x495360, zinc = 0x828984, dark = 0x202833, glass = 0x152431;
@@ -17,9 +43,164 @@ export function bastionWorks(): THREE.Mesh {
     add(new THREE.BoxGeometry(w, h, d), tint, x, y, z);
   }
   function hub(x: number, y: number, z: number, r: number, h: number, tint: number, taper = 1) {
-    add(new THREE.CylinderGeometry(r * taper, r, h, 20), tint, x, y + h / 2, z);
+    add(new THREE.CylinderGeometry(r * taper, r, h, r>.65?16:10), tint, x, y + h / 2, z);
+  }
+  // A square-section beam between two support points, plus a round
+  // housing for the larger high-pressure mains.
+  type V=[number,number,number];
+  function tie(a:V,b:V,d:number,tint:number,round=false){
+    const p=new THREE.Vector3(...a),q=new THREE.Vector3(...b);
+    const length=p.distanceTo(q);
+    const shape=round?new THREE.CylinderGeometry(d*.5,d*.5,length,9):
+      new THREE.BoxGeometry(d,length,d);
+    shape.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(
+      new THREE.Vector3(0,1,0),q.sub(p).normalize()));
+    add(shape,tint,(a[0]+b[0])*.5,(a[1]+b[1])*.5,(a[2]+b[2])*.5);
+  }
+  const alloy=0x404952, red=0x784734, brass=0xa77b53, shadow=0x0f191f;
+  // One maintenance crane per flank. The booms operate over the tide
+  // channel and stay outside the playable deck at any camera angle.
+  function crane(side:number,end:number) {
+    const x=end*20,z=side*54;
+    hub(x,2.48,z,1.6,1.05,dark,.882);
+    hub(x,3.53,z,1.54,.28,zinc);
+    hub(x,3.81,z,1.38,.63,steel,.833);
+    beam(x-.5*end,4.69,z-.6*side,4.1,.55,3.7,dark);
+    beam(x-1.34*end,5.79,z-1.55*side,2.5,1.73,2.28,alloy);
+    beam(x+.67*end,5.65,z-1.72*side,1.67,1.5,1.81,steel);
+    beam(x+.67*end,6.18,z-1.83*side,1.71,.52,2,glass);
+    beam(x+.67*end,6.54,z-1.82*side,1.94,.19,2.16,zinc);
+    const node=(t:number,k:number):V=>[x+end*(.18+5.74*t)+k*(1-.56*t),
+      5.21+5.58*t,z+side*(.82+8.09*t)];
+    for(const k of [-1,1]){
+      tie(node(0,k),node(1,k),.225,red);
+      tie([x+k*1.32,4.96,z-side*1.03],[x,9.12,z],.24,steel);
+      tie([x,9.12,z],node(.89,k),.08,zinc);
+      for(let j=0;j<6;j++)tie(node(j/6,k),node((j+1)/6,-k),.112,steel);
+    }
+    tie([x,9.12,z],node(0,0),.36,red);
+    tie(node(1,-1),node(1,1),.48,dark);
+    const [a,h,b]=node(1,0);
+    tie([a,h,b],[a,4.7,b],.08,dark);
+    beam(a,4.36,b,.54,.78,.58,red);
+  }
+  function exchange(side:number,end:number) {
+    const x=end*26,z=side*54;
+    beam(x,2.78,z,10.24,.41,4.69,dark);
+    beam(x,3.71,z,9.86,1.6,4.4,steel);
+    beam(x,4.58,z,10.13,.19,4.49,zinc);
+    // A low heat exchanger and oil separators, fed from the service main.
+    beam(x,3.81,z-2.19*side,7.28,1.1,.38,shadow);
+    for(let j=0;j<7;j++)beam(x-3.12+j*1.04,3.78,z-side*2.41,.14,1.19,.31,steel);
+    for(const sign of [-1,1]) {
+      const a=x+sign*2.36;
+      hub(a,4.66,z,1.74,.5,steel,.9);
+      hub(a,5.14,z,1.35,.16,dark);
+      for(let i=-2;i<=2;i++)beam(a,5.33,z+i*.46,2.54-i*i*.147,.093,.14,alloy);
+    }
+    for(const j of [0,1,2]){
+      const p=end*(19-j*1.94), top=8.54-j*1.23;
+      hub(p,2.57,z,.95,1.8,steel,.81);
+      hub(p,4.37,z,.77,top-4.37,alloy,.62);
+      hub(p,top-.28,z,.55,.29,red);
+      hub(p,top,z,.41,.04,shadow);
+      tie([p,3.42,z],[p,3.42,z-side*2.05],.6,steel,true);
+      tie([p,3.42,z-side*2.05],[p,2.48,z-side*2.05],.63,zinc,true);
+    }
+  }
+  function breakwater(side:number,end:number) {
+    const x=end*24,z=side*50.92;
+    beam(x,.26,z,31.8,.49,2.7,dark);
+    beam(x,1.3,z,31.4,1.71,1.96,alloy);
+    beam(x,2.12,z,31.9,.23,2.56,steel);
+    beam(x,2.39,z+.87*side,31.94,.32,.83,dark);
+    for(let i=0;i<4;i++) {
+      const a=end*(12+i*8);
+      const h=(side*end>0)===(i%3===0)?1.57:1.23;
+      beam(a,1.23,z-side*1.05,6.67,h,.44,dark);
+      beam(a,1.29,z-side*1.28,5.67,h*.68,.16,steel);
+      beam(a,1.03,z-side*1.36,1.65,.37,.19,shadow);
+      for(const d of [-1,1]) {
+        const q=a+d*3.41;
+        tie([q,.19,side*49.42],[q,2.53,side*50.62],.66,alloy);
+        beam(q,2.41,side*50.99,.83,.44,1.45,zinc);
+      }
+      for(const sign of [-1,1]){
+        const q=a+sign*1.92;
+        beam(q,1.18,z-side*1.44,1.2,.64,.21,shadow);
+        for(const dy of [-.15,.15])beam(q,1.19+dy,z-side*1.56,1.12,.075,.079,alloy);
+      }
+    }
+    // Tie a cast gutter to the deck, then step down into the lock.
+    beam(x,2.28,side*49.71,31.6,.16,.25,dark);
+    tie([x-end*15.45,2.53,side*49.93],[x+end*15.45,2.53,side*49.93],.22,steel,true);
+    if(side*end>0)crane(side,end); else exchange(side,end);
+  }
+  function forecourt(end:number) {
+    const p=(distance:number)=>end*(46+distance);
+    // Sliding blast doors on paired guide rails under a steel lintel.
+    beam(p(2.43),3.96,0,1.92,.43,22.31,dark);
+    beam(p(2.12),4.19,0,1.3,.18,21.55,steel);
+    for(const d of [-1,1]){
+      const z=d*5.02;
+      beam(p(2.06),1.67,z,.44,3.14,9.18,alloy);
+      beam(p(1.86),1.67,z,.31,2.33,7.87,dark);
+      for(let i=0;i<3;i++)beam(p(1.73),.99+i*.68,z,.17,.42,7.43,steel);
+      beam(p(1.73),1.67,z,.2,2.53,.21,alloy);
+      const rail=d*10.56;
+      beam(p(2.35),2.34,rail,1.55,4.63,1.63,steel);
+      beam(p(1.54),2.38,rail,.29,3.36,1.03,dark);
+      tie([p(1.35),.1,rail],[p(1.35),3.98,rail],.44,zinc,true);
+      beam(p(2.12),4.81,rail,2.21,.48,2.03,alloy);
+      // Service pipes and shell-proof cooling shutters on the first tier.
+      for(const off of [6.1,6.95]){
+        tie([p(off),5.22,d*13.1],[p(off),5.22,d*31.84],.49,steel,true);
+        for(const a of [14,21,28,31])beam(p(off),5.22,d*a,.69,.69,.24,zinc);
+      }
+      beam(p(8.45),5.18,d*23.5,4.23,.65,9.68,alloy);
+      beam(p(8.45),5.54,d*23.5,3.23,.27,8.93,shadow);
+      for(let i=0;i<8;i++)beam(p(8.45),5.66,d*(19.9+i*1.03),3.27,.32,.46,steel);
+      beam(p(15.9),9.55,d*23.67,2.48,.54,16.78,dark);
+      for(const level of [10,10.68]){
+        beam(p(15.32),level,d*23.67,1.1,.52,16.87,alloy);
+        beam(p(14.76),level,d*23.67,.29,.22,16,dark);
+      }
+      beam(p(15.87),11.19,d*23.67,2.71,.49,17.16,steel);
+    }
+    const u=p(16.3);
+    beam(u,12.36,0,3.36,.63,23.6,alloy);
+    beam(u,13.58,0,2.72,1.92,23.14,glass);
+    beam(u,14.71,0,3.95,.43,24.21,steel);
+    for(let i=-3;i<=3;i++){
+      beam(p(14.9),13.55,3.36*i,.66,2.51,.44,steel);
+      beam(p(14.65),12.61,3.36*i,.31,.22,.79,brass);
+    }
+  }
+  for(const end of [-1,1])forecourt(end);
+  // Span the lock with a mobile hoist on the western gate. The eastern
+  // leaves a clear channel below two independent capstans.
+  for(const side of [-1,1]) {
+    const z=side*54.35;
+    beam(0,.29,z,5.18,.56,8.86,dark);
+    beam(0,.61,z,4.81,.24,7.34,alloy);
+    for(const sign of [-1,1]){
+      beam(sign*1.65,.78,z,.25,.13,7.61,zinc);
+      hub(sign*1.15,.73,z+side*2.7,.65,.52,steel,.87);
+      hub(sign*1.15,1.25,z+side*2.7,.64,.12,dark);
+    }
+    if(side>0) {
+      for(const d of [-1,1]){
+        beam(0,8.14,z+d*.91,8.22,.61,.38,steel);
+        beam(0,8.59,z+d*.91,8.12,.21,.44,zinc);
+      }
+      beam(.75,8.9,z,2.66,.68,2.55,dark);
+      beam(.95,9.53,z,1.74,.67,2.15,alloy);
+      tie([.75,8.69,z],[.75,5.92,z],.12,shadow);
+      beam(.75,5.72,z,.38,.54,.51,red);
+    }
   }
   for (const side of [-1, 1]) for (const end of [-1, 1]) {
+    breakwater(side,end);
     const x = end * 5.2, z = side * 54.35;
     // Stacked, recessed observation gallery under a projecting storm visor.
     beam(x, 8.96, z, 3.5, .22, 6.5, steel);
