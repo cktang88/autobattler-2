@@ -37,6 +37,7 @@ import type { ModuleDef, Side } from '../../shared/types.ts';
 import { Camera, CameraControls } from '../render/camera.ts';
 import type { BoardOverlay, BoardUnit } from '../render/field.ts';
 import { MAPS, defaultMap, type BakedSun, type MapTheme } from '../render/ground.ts';
+import { clipTerrain } from './terrainRange.ts';
 import { loadBakedMap } from './bakedmap.ts';
 import { TerrainCache } from './terrainCache.ts';
 import { drawnBore } from '../proto3d/weapons3d.ts';
@@ -774,6 +775,7 @@ export class FieldView3D implements BattleView {
     this.overheadClouds.length = 0;
     if (ready) group.traverse(o => {
       if (o.name.startsWith('cloud')) this.overheadClouds.push(o);
+      else if (o instanceof THREE.Mesh) clipTerrain(o);
     });
     // terrain is authored with deployment zones at its local +-x ends; our zones run along field y, so turn it a quarter
     // and put team 0 (the viewer's colour) at the viewer's end.

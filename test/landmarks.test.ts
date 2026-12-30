@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Color, Fog, Mesh, PerspectiveCamera, Raycaster, Vector2, Vector3 } from 'three';
+import { Box3, Color, Fog, Frustum, Matrix4, Mesh, PerspectiveCamera, Raycaster, Vector2, Vector3 } from 'three';
 import { landmarks } from '../src/client/proto3d/landmarks.ts';
 import { bastionWorks } from '../src/client/render3d/bastionWorks.ts';
+import { clipTerrain } from '../src/client/render3d/terrainRange.ts';
 import { Horizon } from '../src/client/render3d/horizon.ts';
 import { STANDARD_FIELD } from '../src/shared/grid.ts';
 
@@ -96,4 +97,35 @@ test('a low lens sees past the opposite lock even on a long shot, then overhead 
   sky.update(camera,fog,0,0);
   assert.ok(!sky.mesh.visible && fog.color.equals(haze));
   assert.equal(fog.far,392);
+});
+
+test('the rotating battle camera can trim the far lock without losing any visible triangles', () => {
+  const m = bastionWorks(), g = m.geometry, index = g.index!, p = g.getAttribute('position');
+  const camera = new PerspectiveCamera(32, 16/9, .1, 200);
+  clipTerrain(m);
+  const original = { ...g.drawRange }, box = new Box3(), vertex = new Vector3();
+  for (const angle of [Math.PI/2, -Math.PI/2]) {
+    m.rotation.y = angle;
+    m.updateMatrixWorld();
+    camera.position.set(39, 15, 8);
+    camera.lookAt(54, 3, 0);
+    camera.updateMatrixWorld();
+    const view = new Frustum().setFromProjectionMatrix(
+      new Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    // Settle lazy bounds, then check both ends against the world-space triangles.
+    for (let frame = 0; frame < 20; frame++) {
+      m.onBeforeRender(null!, null!, camera, g, null!, null!);
+      if (frame < 19) m.onAfterRender(null!, null!, camera, g, null!, null!);
+    }
+    const { start, count } = g.drawRange;
+    assert.ok(start % 3 === 0 && count % 3 === 0 && count > 0 && count < index.count);
+    for (let j = 0; j < index.count; j += 3) if (j < start || j >= start + count) {
+      box.makeEmpty();
+      for (let t = j; t < j + 3; t++)
+        box.expandByPoint(vertex.fromBufferAttribute(p, index.getX(t)).applyMatrix4(m.matrixWorld));
+      assert.ok(!view.intersectsBox(box));
+    }
+    m.onAfterRender(null!, null!, camera, g, null!, null!);
+    assert.deepEqual(g.drawRange, original);
+  }
 });
