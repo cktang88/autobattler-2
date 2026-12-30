@@ -1,6 +1,7 @@
 import {stockColors} from './weaponFinish.ts';
 import {contacts, plasmaBell, pulseHorn} from './pulseHeads.ts';
 import {director} from './directorHeads.ts';
+import {burnerHead} from './burnerHeads.ts';
 import {magnetic} from './magnetic.ts';
 import {fieldArtillery} from './fieldArtillery.ts';
 import {concussion} from './riotBattery.ts';
@@ -1654,77 +1655,9 @@ function gunGeometry(kind:string, seed:number, far:boolean, chassis:string, flan
       tube(j%2?'light':'trim',x,x+.025,0,0,.094-.005*j);
     }
   }else if(flame){
-    for(const s of sides) {
-      tube('armor',-.252,.384,0,s*.151,.083);
-      tube('team',.204,.24,0,s*.151,.085);
-      tube('steel',.384,.462,0,s*.151,.082,.038);
-      for(const x of [-.186,.261])tube('rubber',x,x+.036,0,s*.151,.088);
-      tube('steel',.366,.462,-.041,s*.113,.041,.028);
-      tube('trim',.417,.792,-.059,s*.086,.019);
-      if(!far){
-        plate('steel',.537,.557,-.042,s*.082,.079,.046);
-        tube('rubber',.709,.773,-.059,s*.086,.026,.024,10);
-      }
-    }
+    burnerHead(gun,recoil,far,id==='napalm');
     parent=recoil;
-    tube('steel',.194,.826,0,0,.097,.068);
-    tube('armor',.71,.911,0,0,.073,.143);
-    crown(workshop(),id,far,.89,1,0,0,.141,.12);
     markMuzzle(1,0,0);
-    // Recessed injector head. Only the pilot burns at idle, leaving
-    // the main orifice dark all the way out to the cut edge of the lip.
-    if(!far){
-      tube('recess',.938,.946,0,0,.117);
-      tube('steel',.945,.955,0,0,.054,.041,16);
-      tube('recess',.954,.957,0,0,.026,.026,14);
-      for(let j=0;j<8;j++){
-        const a=j*Math.PI/4;
-        tube('brass',.946,.952,.079*Math.sin(a),.079*Math.cos(a),.009,.007,8);
-      }
-    }
-    plate('steel',.764,.833,-.104,0,.096,.067,.81);
-    tube('steel',.72,.988,-.138,0,.025);
-    tube('heat',.986,1,-.138,0,.018);
-    const nozzle=id==='napalm'?.747:.625;
-    tube('recess',.286,.694,0,0,.098,.078);
-    // Flamer carries its pilot line under the barrel. The gel gun has
-    // a starboard pressure accumulator with a protected pressure line.
-    if(id==='napalm'){
-      // External refill port, heat guard and locking clamp.
-      plate('steel',.046,.299,.027,.196,.18,.101,.96,-.36)
-      plate('armor',.056,.238,.051,.222,.156,.096,.8,-.26)
-      tube('steel',.098,.176,.136,.211,.051,.048).rotation.z=Math.PI/2
-      tube('trim',.132,.142,.177,.211,.031,.031,8).rotation.z=Math.PI/2
-    }
-    if(id==='napalm'){
-      const z=.149,x=.441
-      plate('steel',.08,x,.004,z*.81,.146,.091,.67,-.38)
-      tube('steel',.127,.188,.015,z,.052,.079)
-      tube('armor',.188,x,.015,z,.079,.071)
-      tube('steel',x,x+.061,.015,z,.071,.04)
-      if(!far){
-        for(const a of [.216,x-.071])tube('steel',a,a+.018,.015,z,.081)
-        tube('trim',x+.054,x+.083,.015,z,.03,.018)
-        loom('steel',.014,[x+.076,.015,z],[x+.114,.037,z],[x+.133,.089,z*.75],[x+.144,.063,z*.43])
-      }
-    }else if(!far){
-      tube('steel',.271,.493,.113,0,.033,.024)
-      tube('trim',.481,.528,.113,0,.026,.019)
-    }
-    for(const side of sides){
-      cover('armor',.279,nozzle,0,0,.121,side*.94,1.774,.914);
-      plate('steel',.278,nozzle-.021,.073,side*.089,.072,.05,.753,-.373);
-      if(!far){
-        loom('brass',.012,[.261,.064,side*.146],[.373,.106,side*.127],
-          [.536,.107,side*.084],[.624,.073,side*.072],[.696,.036,side*.061]);
-        for(const x of [.401,.55])plate('steel',x,x+.023,.086,side*(.21-.225*x),.077,.056);
-        cover('steel',.83,.972,0,0,.149,side*1.263,1.226,1.035);
-        for(let i=0;i<4;i++){
-          const x=.846+i*.028;
-          box('recess',x,x+.014,.044,side*.145,.064,.011).rotation.x=side*.31;
-        }
-      }
-    }
   }else{
     const quad=/quad|skyfortress/.test(id);
     const triple=/heavyflak|barrage/.test(id);
