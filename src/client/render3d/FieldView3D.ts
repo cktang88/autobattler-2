@@ -1408,12 +1408,12 @@ export class FieldView3D implements BattleView {
     this.render(alive);
   }
 
-  /** true if a ground point is far enough outside the viewport that nothing of a unit there can be seen */
-  private offscreen(x: number, y: number, margin: number): boolean {
+  /** True when the full margin around a world point is outside the lens. */
+  private offscreen(x: number, y: number, margin: number, height = 0): boolean {
     // Test in view space, before dividing by depth. At low angles points
     // behind the camera otherwise wrap around and submit entire formations.
     this.placeCamera();
-    const p = this.v3.set(x, 0, y).applyMatrix4(this.camera.matrixWorldInverse);
+    const p = this.v3.set(x, height, y).applyMatrix4(this.camera.matrixWorldInverse);
     const depth = -p.z;
     if (depth + margin < this.camera.near) return true;
     const half = Math.max(0,depth) * Math.tan(FOV * Math.PI / 360);
@@ -1979,7 +1979,6 @@ export class FieldView3D implements BattleView {
         }
       }
       if (rec.hit) continue; // burst on a hull (drawn by the event that ends it in the sim)
-      if (this.offscreen(pos.x, pos.y, 4)) { rec.px = rec.ex = pos.x; rec.py = rec.ez = pos.y; continue; }
       // homing missiles turn onto their target after launch: keep re-reading its body height along the heading (they
       // dive into the hull at that height, not at its feet: a titan stands several cells tall)
       if (p.kind === 'missile' && byId) rec.hEnd = p.aimUnit !== undefined && byId.get(p.aimUnit)?.alive
@@ -2018,6 +2017,13 @@ export class FieldView3D implements BattleView {
         X = q1 * q1 * b.mx + 2 * q * q1 * b.cx + q * q * b.tx;
         H = q1 * q1 * b.my + 2 * q * q1 * b.cy + q * q * b.ty;
         Z = q1 * q1 * b.mz + 2 * q * q1 * b.cz + q * q * b.tz;
+      }
+      // A high gun can fill the lens while its ground footprint is
+      // entirely out of frame. Cull the rebased round at its true height
+      // and retain its flight path so re-entry cannot reverse the trail.
+      if (this.offscreen(X, Z, 4, H)) {
+        rec.px = rec.ex = X; rec.py = rec.ez = Z; rec.lastH = rec.ey = H;
+        continue;
       }
       // While the casing intersects the moving lip, constrain its axis
       // to the live bore. Keep its longitudinal inertia through recoil, and

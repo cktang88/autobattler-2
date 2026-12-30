@@ -53,6 +53,23 @@ test('concurrent fast rounds start their actual tracer at each selected muzzle a
   assert.deepEqual([r.px,r.lastH,r.py], [7,3.75,8]);
 });
 
+test('a high muzzle remains in frame above a culled ground contact and keeps its trajectory on re-entry', () => {
+  const { rounds, fire, view } = scene();
+  const p = projectile('bullet', 'hmg');
+  view.offscreen = (_x:number, _z:number, _pad:number, height=0) => height < 5;
+  const r = fire(p);
+  assert.deepEqual(rounds[0].slice(0,3), [4,6,8]);
+  const count = rounds.length;
+  p.progress = .625;
+  fire(p);
+  assert.equal(rounds.length, count);
+  assert.deepEqual([r.px,r.lastH,r.py,r.ex,r.ey,r.ez], [7,3.75,8,7,3.75,8]);
+  view.offscreen = () => false;
+  p.progress = .75;
+  fire(p);
+  assert.ok(Math.abs(r.dx - .8) < 1e-7 && Math.abs(r.dy + .6) < 1e-7);
+});
+
 test('a rocket salvo shares the first flash tube then advances the rack, including launch pitch', () => {
   const { launches, fire } = scene();
   const a = projectile('rocket','rockets'), b = projectile('rocket','rockets',12);
