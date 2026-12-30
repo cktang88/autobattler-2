@@ -12,6 +12,7 @@ import { BattleResidue } from './battleResidue.ts';
 import { ArcPath, arcEnergy, type ArcTracking } from './discharge.ts';
 import { rapidFlash } from './ordnance.ts';
 import { plumeNoise } from './plumeNoise.ts';
+import { ThermalJets, projectorFlash } from './thermalJets.ts';
 import { FlashLights } from './flashLights.ts';
 import { BeamChannels, BeamProfile, type BeamOptions } from './beamChannels.ts';
 import { uploadPrefix } from './upload.ts';
@@ -1580,7 +1581,7 @@ function paintChip(paint: readonly [number, number, number] | undefined, dirt: r
 /** muzzle flash families (Fx3D.muzzleFx) */
 export type TrailKind = 'contrail' | 'rocket' | 'incend' | 'missile' | 'bigMissile' | 'shell' | 'heavyShell' | 'firebomb' | 'gauss' | 'spark' | 'orb' | 'flame' | 'bullet';
 export type WispKind = 'steam' | 'oil' | 'black' | 'elec' | 'dust';
-export type MuzzleKind = 'gun' | 'gatling' | 'blast' | 'darts' | 'cannon' | 'ordnance' | 'he' | 'gauss' | 'sniper' | 'rocket' | 'missile' | 'mortar' | 'flak' | 'ac';
+export type MuzzleKind = 'inferno' | 'siegeplasma' | 'gun' | 'gatling' | 'blast' | 'darts' | 'cannon' | 'ordnance' | 'he' | 'gauss' | 'sniper' | 'rocket' | 'missile' | 'mortar' | 'flak' | 'ac';
 
 export interface GlowDef { x: number; y: number; z: number; size: number; life: number; ramp?: Ramp }
 
@@ -1598,6 +1599,7 @@ export class Fx3D {
   private lights = new FlashLights();
   private atlas = makeAtlas();
   private noise = plumeNoise();
+  readonly thermal = new ThermalJets(this.noise,fxView.uPxK);
   private add = new Particles(4000, this.atlas, 'add', this.lights, this.noise);
   private fire = new Particles(3000, this.atlas, 'fire', this.lights, this.noise);
   private alpha = new Particles(8000, this.atlas, 'alpha', this.lights, this.noise);
@@ -1644,7 +1646,7 @@ export class Fx3D {
   constructor() {
     this.group.name = 'fx';
     this.beams.mesh.name = 'arc-ribbons';
-    this.group.add(this.channels.mesh);
+    this.group.add(this.channels.mesh,this.thermal.mesh);
     this.group.add(...this.lights.lights);
     // Keep the damage marker exact. Only the physical shockfront breaks up
     // into patchy condensation and dust as it rolls along the ground.
@@ -1749,6 +1751,7 @@ export class Fx3D {
   clear(): void {
     this.lights.clear(); this.rails.update(Infinity);
     this.channels.clear();
+    this.thermal.clear();
     this.beams.begin(); this.beams.end(); this.proj.begin(); this.proj.end();
     this.add.clear(); this.fire.clear(); this.alpha.clear(); this.rings.clear(); this.aoe.clear(); this.pools.clear(); this.debris.clear(); this.scrap.clear();
     this.scars.clear(); this.wake.clear();
@@ -2133,6 +2136,8 @@ export class Fx3D {
   /** Muzzle signature per weapon family at a barrel tip (dx, dz = firing direction on the ground, s = weapon size
    *  ~0.25 (light gun) .. 1.3 (titan gun)). k: spin-up fraction for rotary guns. */
   muzzleFx(x: number, y: number, z: number, dx: number, dz: number, s: number, kind: MuzzleKind, k = 1, direction?: THREE.Vector3, flashLead = 0, diameter = 0): void {
+    if (kind==='inferno' || kind==='siegeplasma')
+      return projectorFlash(this,kind==='siegeplasma',x,y,z,dx,dz,direction,diameter);
     // Booster ignition happens at the departing motor, never in the pod.
     if (kind === 'rocket' || kind === 'missile') return;
     const cool = kind === 'gauss' || kind === 'sniper';
@@ -3087,6 +3092,7 @@ export class Fx3D {
         this.alpha.emit(bx, by, bz, this.windX * 0.5, R(0.05, 0.2), this.windZ * 0.5, R(0.4, 0.75), s * 0.8, s * 1.8, R(-0.5, 0.5), 0.5, 0, 1, RAMPS.exhaustSmoke);
       }
     }
+    this.thermal.flush(this.time,this.hdr);
     this.channels.update(dt, this.hdr, this.cutter);
     this.add.update(dt);
     this.fire.update(dt);
@@ -3143,6 +3149,7 @@ export class Fx3D {
     this.disposed = true;
     this.rails.dispose();
     this.channels.dispose();
+    this.thermal.dispose();
     this.add.dispose(); this.fire.dispose(); this.alpha.dispose(); this.groundFire.dispose();
     this.wake.dispose(); this.scars.dispose();
     this.atlas.dispose(); this.noise.dispose();

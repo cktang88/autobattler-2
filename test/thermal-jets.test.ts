@@ -1,0 +1,114 @@
+import {test} from 'node:test'
+import assert from 'node:assert/strict'
+import * as T from 'three'
+import {ThermalJets} from '../src/client/render3d/thermalJets.ts'
+
+test('the stream attaches to its live nozzle, connects adjacent packets in flight order, then breaks clear',()=>{
+  const jets=new ThermalJets(new T.Texture(),{value:.002})
+  const m=new T.Vector3(11,3,7)
+  const push=(age:number,x:number,key=32)=>jets.packet(key,age,x-11,.1,x,3,7,1,0,0,m)
+  // Interleave two ships and reverse the projectile array.
+  push(.22,14.27);push(.12,12.8,48);push(.12,12.8);push(.02,11.3)
+  m.set(0,0,0)
+  jets.flush(1,1)
+  const g=jets.mesh.geometry,from=g.getAttribute('iFrom'),to=g.getAttribute('iTo')
+  assert.equal(g.instanceCount,4)
+  assert.equal(from.getX(0),11)
+  assert.equal(from.getX(3),11)
+  for(let i=1;i<3;i++){
+    assert.equal(from.getX(i),to.getX(i-1))
+    assert.equal(from.getW(i),to.getW(i-1))
+  }
+  // The far end of the previous stream survives valve closure. A new
+  // close-range pulse must not draw a line through the missing section.
+  m.set(11,3,7)
+  push(.05,11.6);push(.42,17.2)
+  jets.flush(1.35,1)
+  assert.equal(g.instanceCount,2)
+  assert.ok(from.getX(1)>15)
+  assert.ok(from.getX(1)>to.getX(0))
+  jets.flush(1.41,1)
+  assert.equal(g.instanceCount,0)
+  assert.equal(jets.mesh.visible,false)
+  jets.dispose()
+})
+
+test('the magnetic wake has no pre-launch tail and respects the fixed instance budget',()=>{
+  const jets=new ThermalJets(new T.Texture(),{value:.001})
+  const push=(length:number)=>jets.plasma(2,6,3,.8,-.6,0,.179,length,.45)
+  const g=jets.mesh.geometry,from=g.getAttribute('iFrom')
+  push(0)
+  jets.flush(1,1)
+  assert.equal(g.instanceCount,0)
+  for(let i=0;i<1200;i++)push(.125)
+  jets.flush(1.01,.45)
+  assert.ok(g.instanceCount>0)
+  assert.equal(g.instanceCount,from.count)
+  assert.ok(Math.abs(from.getX(0)-1.9)<1e-6)
+  assert.ok(Math.abs(from.getY(0)-6.075)<1e-6)
+  assert.equal(jets.mesh.material.uniforms.uPower.value,.45)
+  jets.clear()
+  assert.equal(g.instanceCount,0)
+  jets.dispose()
+})
+
+test('low streams light the ground in the same draw and retain the same width at packet boundaries',()=>{
+  const jets=new ThermalJets(new T.Texture(),{value:.002})
+  const m=new T.Vector3(5,.7,2)
+  for(let i=0;i<4;i++){
+    const d=.6+i*1.2
+    jets.packet(0,.05+.1*i,d,.105,5+d,.7,2+(i%2)*.4,1,0,0,m)
+  }
+  jets.flush(1,1)
+  const g=jets.mesh.geometry,from=g.getAttribute('iFrom'),to=g.getAttribute('iTo')
+  assert.equal(g.instanceCount,8)
+  for(let i=0;i<4;i++){
+    assert.ok(to.getY(i)>.69)
+    assert.ok(to.getY(i+4)>0 && to.getY(i+4)<.005)
+    assert.ok(to.getW(i+4)>to.getW(i))
+    assert.equal(to.getX(i),to.getX(i+4))
+    assert.equal(to.getZ(i),to.getZ(i+4))
+    if(i){
+      assert.equal(from.getZ(i),to.getZ(i-1))
+      assert.equal(from.getW(i+4),to.getW(i+3))
+    }
+  }
+  jets.dispose()
+})
+
+test('a spent fuel packet can bridge only its own forward impact and only for one feed interval',()=>{
+  const jets=new ThermalJets(new T.Texture(),{value:.002})
+  const g=jets.mesh.geometry
+  const emit=(time:number)=>{
+    for(const mount of [16,17,18,19])jets.packet(mount,.37,5.6,.1,6,3,2,1,0,0)
+    jets.flush(time,1)
+  }
+  emit(2)
+  assert.equal(g.instanceCount,4)
+  jets.contact(16,7.2,3,2,1,0)
+  jets.contact(18,5,3,2,1,0) // jet already past
+  jets.contact(19,11,3,2,1,0) // different target
+  emit(2.07)
+  assert.equal(g.instanceCount,5)
+  assert.equal(g.getAttribute('iFrom').getX(1),6)
+  assert.ok(Math.abs(g.getAttribute('iTo').getX(1)-7.2)<1e-5)
+  emit(2.18)
+  assert.equal(g.instanceCount,4)
+  jets.dispose()
+})
+
+test('plasma discharges from the exit centre at every angle, before a tail is visible',()=>{
+  const jets=new ThermalJets(new T.Texture(),{value:.002})
+  const g=jets.mesh.geometry
+  for(const v of [new T.Vector3(0,-1,0),new T.Vector3(.8,-.6,0),new T.Vector3(-1,0,0)]){
+    const tip=new T.Vector3(4,7,8)
+    jets.head(4,7,8,v.x,v.y,v.z,.08,1)
+    jets.flush(.3,1)
+    assert.equal(g.instanceCount,1)
+    const end=new T.Vector3().fromBufferAttribute(g.getAttribute('iTo'),0)
+    const start=new T.Vector3().fromBufferAttribute(g.getAttribute('iFrom'),0)
+    assert.equal(start.distanceTo(tip),0)
+    assert.ok(end.sub(start).distanceTo(v)<1e-6)
+  }
+  jets.dispose()
+})

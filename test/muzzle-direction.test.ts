@@ -40,7 +40,7 @@ function withEffects(check: (fx: Fx3D) => void) {
 }
 
 test('muzzle flames follow posed barrels and opposing brake ports through elevation', () => withEffects(fx => {
-  const kinds: MuzzleKind[] = ['gun', 'gatling', 'cannon', 'ordnance', 'he', 'ac', 'gauss', 'mortar', 'sniper', 'flak'];
+  const kinds: MuzzleKind[] = ['gun', 'gatling', 'cannon', 'ordnance', 'he', 'ac', 'gauss', 'mortar', 'sniper', 'flak', 'inferno', 'siegeplasma'];
   const braked = new Set<MuzzleKind>(['cannon', 'ordnance', 'he', 'ac', 'sniper', 'flak']);
   const tip = new Vector3(1, 2, 3);
   const axes = [

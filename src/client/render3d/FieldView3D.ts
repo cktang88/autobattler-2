@@ -42,6 +42,7 @@ import { UnitLayer, setShimmerTime, teamHullRgb, templateKey, type Look, type Ri
 import { prepareWeapon } from '../proto3d/weapons3d.ts';
 import { BeamProfile, beamDuration } from './beamChannels.ts';
 import { burstRadius, contactPower, plateCharge } from './impactScale.ts';
+import { fuelFlight, fuelImpact, plasmaFlight, plasmaImpact } from './thermalJets.ts';
 import { Fx3D, RAMPS, SHELL_PAT, type MuzzleKind, type Ramp, type ShellLook, type TrailKind, type WispKind } from './fx3d.ts';
 import { Overlay, rgb } from './ui3d.ts';
 import { ShieldPool, shieldStrike, shieldSection } from './shields.ts';
@@ -124,6 +125,7 @@ interface ProjRec {
   dx: number; dy: number; dz: number; ex: number; ey: number; ez: number; born: number; seed: number;
   /** Simulator altitude at first sight and the bore axis for guided launch. */
   altitude: number;
+  fuelKey?: number;
   motor?: Booster;
   lane?: THREE.Vector3;
   drop?: GravityRelease;
@@ -156,7 +158,7 @@ interface ProjRec {
 interface HullBox { x: number; z: number; ca: number; sa: number; cx: number; cz: number; hx: number; hz: number; y0: number; y1: number }
 /** where a round struck a hull (world x, height y, world z), its travel direction on the ground (nx, nz) and the unit;
  *  top: it came down on the roof */
-interface Impact { x: number; y: number; z: number; nx: number; nz: number; unit: number; top: boolean }
+interface Impact { fuelKey?: number; x: number; y: number; z: number; nx: number; nz: number; unit: number; top: boolean }
 /** sim round kinds that burst on (or stop at) the first enemy hull they reach, as the sim's contact sweep has them */
 const HULL_KINDS = new Set<SimProjectile['kind']>(['shell', 'rocket', 'missile', 'arc', 'orb']);
 /** the sim's ROCKET_OVERFLY: a rocket lofted higher than this flies over ground units */
@@ -325,14 +327,16 @@ function styleOf(id: string): WStyle {
     const j = ((h % 1000) / 1000 - 0.5) * 0.12; // +-6% per module
     const base = ROUND_TINT[fam] ?? [1, 0.75, 0.4];
     const shellLength = rw * (id === 'siege240' ? 4.2 : fam === 'flak' ? 3 : fam === 'he' ? 3.2 : 3.5);
-    st = { fam, s, rw, shellLength, flash, plume, trace, impulse, blast, tint: [base[0], clamp(base[1] * (1 + j), 0, 1), clamp(base[2] * (1 - j), 0, 1)], def, muzzle: MUZZLE[fam] ?? null };
+    const muzzle = id==='inferno' || id==='siegeplasma' ? id : MUZZLE[fam] ?? null;
+    st = { fam, s, rw, shellLength, flash, plume, trace, impulse, blast, tint: [base[0], clamp(base[1] * (1 + j), 0, 1), clamp(base[2] * (1 - j), 0, 1)], def, muzzle };
     STYLES.set(id, st);
   }
   return st;
 }
 /** Recoil per family: barrel kick (x the base), run-out rate (1/s), hull rock impulse (rad/s at s = 1) and whether
  *  the muzzle blast kicks up dust off the ground (heavy guns). */
-const RECOIL: Partial<Record<Fam, [number, number, number, boolean]>> = {
+const RECOIL: Partial<Record<Fam | 'inferno' | 'siegeplasma', [number, number, number, boolean]>> = {
+  inferno: [.29, 15, .005, false], siegeplasma: [1.43, 4.3, .38, false],
   mg: [0.6, 14, 0, false], twinmg: [0.6, 14, 0, false], hmg: [0.8, 12, .015, false], gatling: [0.5, 14, .02, false],
   shotgun: [1, 10, .10, false], flechette: [1, 10, .065, false], ac: [1, 11, 0.05, false], flak: [1.2, 8, 0.15, false],
   apc: [2.1, 4, 0.55, true], he: [2.3, 3.6, 0.7, true], gauss: [1.4, 4, 0.45, false], sniper: [1.3, 6, 0.05, false],
@@ -1964,6 +1968,8 @@ export class FieldView3D implements BattleView {
             }
           }
         }
+        const projector = p.moduleId==='inferno' || p.moduleId==='siegeplasma';
+        if (projector && key>=0) fitted=roundDiameter(rig ?? this.bu.get(p.src!)?.rig,p.mount!);
         const diameter = fitted || st.rw;
         const tracer = p.moduleId==='avenger' ? shots%4===1 : every>0 && shots%every===0;
         rec = {
@@ -1981,9 +1987,10 @@ export class FieldView3D implements BattleView {
           const len=Math.hypot(x,y,z);
           if (len>1e-4) { rec.dx=x/len; rec.dy=y/len; rec.dz=z/len; }
         }
-        if (tip && ((p.kind === 'shell' && st.fam !== 'gauss') || (fitted && p.kind === 'arc'))) {
+        if (tip && ((p.kind === 'shell' && st.fam !== 'gauss') || (fitted && p.kind === 'arc') || projector)) {
           rec.bore = { mount:p.mount!, tube:bi };
         }
+        if (p.moduleId==='inferno' && key>=0) rec.fuelKey=key;
         seen.set(p.id, rec);
         if (cell) {
           rec.drop = new GravityRelease(rig, p.mount!, cell, _v3.set(sx,y0,sz0), bore ?? _v3b.set(ca,0,sa),
@@ -2385,11 +2392,21 @@ export class FieldView3D implements BattleView {
             Math.min(.44 + warheadOf(st.def) * .68, D * (big ? 13 : 15)) * (1 + .18 * boost), big ? .13 : .079);
           break;
         }
-        case 'flame': // two puffs a frame: a dense, rolling jet
-          if (emit) this.fx.flameJet(X, H, Z, kp, 0.7 + sz, st.def?.id === 'napalm' || st.def?.id === 'inferno');
+        case 'flame':
+          if (p.moduleId==='inferno') {
+            const key = rec.fuelKey ?? -p.id-1;
+            const tip = age<.138 && key>=0 ? this.posedRig(p.src)?.muzzleWorld(p.mount!,_v3,0) : undefined;
+            fuelFlight(this.fx,key,age,flown,rec.diameter,X,H,Z,dx,dy,dz,emit,tip);
+            break;
+          }
+          if (emit) this.fx.flameJet(X, H, Z, kp, 0.7 + sz, st.def?.id === 'napalm');
           if (emit && Math.random() < 0.6 * lod) this.fx.flameJet(bx(Math.min(flown,.2)), by(Math.min(flown,.2)), bz(Math.min(flown,.2)), clamp(pos.progress - 0.05, 0, 1), 0.7 + sz, false);
           break;
         case 'orb': {
+          if (p.moduleId==='siegeplasma') {
+            plasmaFlight(this.fx,X,H,Z,dx,dy,dz,flown,rec.diameter,rec.seed,age,emit);
+            break;
+          }
           if (st.fam === 'sonic') { // pressure wave: a pale shimmering ball that leaves ripples
             this.fx.glow(X, H, Z, 0.4 + sz * 0.6, dt * 2.2, RAMPS.sonic);
             if (Math.random() < fdt * 9) this.fx.sonicPulse(X, H, Z, 0.6 + sz);
@@ -2745,7 +2762,9 @@ export class FieldView3D implements BattleView {
    *  only with the round's record). The answer is kept on the record, so a round's 'explode' and 'hit' agree. */
   private impactFor(x: number, y: number, moduleId: string, byId: Map<number, SimUnit>, unit = -1): Impact | null {
     const kind = MODULE_BY_ID.get(moduleId)?.projectile as SimProjectile['kind'] | undefined;
-    if (!kind || !HULL_KINDS.has(kind)) return null;
+    // Inferno consumes a parcel on contact. Use the last drawn parcel
+    // to close the liquid stream against that specific contact surface.
+    if (!kind || (!HULL_KINDS.has(kind) && moduleId!=='inferno')) return null;
     const hv = unit >= 0 ? this.bu.get(unit) : undefined;
     const lim = 3.5 + (hv ? Math.max(hv.rig.L, hv.rig.W) * 0.5 : 0);
     let rec: ProjRec | null = null, bd = lim * lim;
@@ -2791,6 +2810,7 @@ export class FieldView3D implements BattleView {
         imp = { x: b.x + gx, y: hy, z: b.z + gz, nx: rec ? rec.dx : -gx / gl, nz: rec ? rec.dz : -gz / gl, unit: su.id, top };
       }
     }
+    if (imp && rec?.fuelKey!==undefined) imp.fuelKey=rec.fuelKey;
     if (rec) rec.imp = imp;
     return imp;
   }
@@ -2949,7 +2969,8 @@ export class FieldView3D implements BattleView {
           };
         }
         // recoil: the barrel slams back and runs out (slowly on heavy guns), heavy guns rock the whole hull
-        const rc = RECOIL[st.fam] ?? [1, 9, 0, false];
+        const family = st.muzzle==='inferno' || st.muzzle==='siegeplasma' ? st.muzzle : st.fam;
+        const rc = RECOIL[family] ?? [1, 9, 0, false];
         // Rail-ejected stores slide out of a rigid sleeve.
         if (st.def?.projectile!=='rocket' && st.def?.projectile!=='missile')
           v.rig.kick(e.mount, rc[0] * (0.8 + 0.4 * Math.min(1.2, st.s)) * Math.sqrt(st.impulse), rc[1], barrel);
@@ -3205,10 +3226,17 @@ export class FieldView3D implements BattleView {
           case 'flechette': fx.dartHit(e.x, yh, e.y, tdx, tdz, st.blast); break;
           case 'ac': fx.impact(e.x, yh, e.y, s * 0.24, true, tdx, tdz); break; // its 'explode' pops right after
           case 'flak': fx.flakHit(e.x, yh, e.y, tdx, tdz, s); break; // shrapnel from the burst beside it (drawn by 'explode')
-          case 'plasma': case 'plasmaOrb': fx.plasmaHit(e.x, yh, e.y, s); break;
+          case 'plasma': case 'plasmaOrb':
+            if (e.moduleId!=='siegeplasma') fx.plasmaHit(e.x, yh, e.y, s);
+            break;
           case 'chain': break; // afterPose resolves the strike once, on the metal
           case 'empOrb': fx.empHit(e.x, yh, e.y, s); break;
-          case 'flame': break; // the flames and the burn say it all
+          case 'flame':
+            if (e.moduleId==='inferno' && imp?.fuelKey!==undefined) {
+              fx.thermal.contact(imp.fuelKey,imp.x,imp.y,imp.z,tdx,tdz);
+              fuelImpact(fx,imp.x,imp.y,imp.z,-tdx,-tdz);
+            }
+            break;
           case 'melee': {
             const vis = st.def?.visual;
             const tool = this.toolOrigin;
@@ -3269,6 +3297,11 @@ export class FieldView3D implements BattleView {
         // blast on the plate and the fireball around it. (The cargo shell of a cluster round splits in the air.)
         let ex = e.x, ez = e.y, ey = 0;
         const imp = EXPLOSIVE.has(st.fam) && st.fam !== 'flak' && !(st.fam === 'cluster' && e.radius >= 1.1) ? this.impactFor(e.x, e.y, e.moduleId, byId) : null;
+        if (e.moduleId==='siegeplasma') {
+          fx.aoeRing(e.x,0,e.y,e.radius,true);
+          plasmaImpact(fx,imp?.x??e.x,imp?.y??0,imp?.z??e.y,r,imp?.nx,imp?.nz);
+          break;
+        }
         // Give each heavy payload a single physical strike.
         // The damage boundary stays centred on the simulation's splash.
         if (st.fam==='cluster' || e.moduleId==='missilebattery' || e.moduleId==='doomsday' || e.moduleId==='tactnuke') {

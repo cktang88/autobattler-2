@@ -1,0 +1,425 @@
+import * as T from 'three'
+import type {Fx3D, Ramp} from './fx3d.ts'
+import {uploadPrefix} from './upload.ts'
+
+// Inferno's packets are 100 ms apart. Connect adjacent samples of the
+// same stream, then let the last parcel break free as the valve closes.
+// Siege plasma uses the same batch to draw the shearing gas behind its
+// much denser, magnetically confined head.
+const capacity=768
+const vertex=/* glsl */`
+  attribute vec4 iFrom, iTo, iFlow, iEnds;
+  uniform float uPxK;
+  varying vec4 plume;
+  varying vec4 params;
+  varying vec2 ends;
+  void main(){
+    vec3 a=iFrom.xyz,b=iTo.xyz;
+    vec3 ray=b-a;
+    float len=max(.0001,length(ray));
+    vec3 axis=ray/len;
+    float t=position.x;
+    vec3 p=mix(a,b,t);
+    if(iFlow.w>1.5)p=a;
+    float radius=mix(iFrom.w,iTo.w,t);
+    vec3 view=cameraPosition-p;
+    float w=max(radius,1.68*uPxK*length(view));
+    vec3 lateral=cross(axis,view);
+    lateral=iFlow.w<-.5 ? normalize(vec3(-axis.z,0.,axis.x)) :
+      length(lateral)<.00001 ? vec3(viewMatrix[0].x,viewMatrix[1].x,viewMatrix[2].x) : normalize(lateral);
+    // Overlap only the joined ends. Never extend behind the bore.
+    float offset=(t*iEnds.y-(1.0-t)*iEnds.x)*.078;
+    p+=axis*offset*len+lateral*position.y*w;
+    if(iFlow.w>1.5)p+=normalize(cross(view,lateral))*(t*2.-1.)*w;
+    plume=vec4(t+offset,position.y,mix(iFlow.x,iFlow.y,t+offset),sqrt(radius/w));
+    params=vec4(iFlow.zw,iEnds.zw);
+    ends=iEnds.xy;
+    gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
+  }`
+const fragment=/* glsl */`
+  uniform sampler2D uNoise;
+  uniform float uTime, uPower;
+  varying vec4 plume;
+  varying vec4 params;
+  varying vec2 ends;
+  void main(){
+    float t=plume.x,y=plume.y,d=plume.z;
+    float seed=params.x;
+    vec3 rgb;
+    float alpha;
+    if(params.y<-.5){
+      // Project the *stream*, not a chain of camera-facing point flares,
+      // onto the runway. Depth hides the spill under hulls and treads.
+      float density=mix(params.z,params.w,t);
+      float along=mix(smoothstep(0.,.7,t),smoothstep(-.078,.078,t),ends.x);
+      along*=mix(1.-smoothstep(.2,1.,t),1.-smoothstep(.922,1.078,t),ends.y);
+      float flutter=texture2D(uNoise,vec2(.16*d-uTime*1.07,y*.16+seed)).r;
+      alpha=density*along*(.64+.35*flutter)*max(0.,exp(-4.8*y*y)-.009);
+      rgb=vec3(.74,.192,.018);
+    }else if(params.y<.5){
+      // Two flow speeds. A dense fast liquid core burns out inside the
+      // slower, expanding turbulent sheath. Warm the mix downstream.
+      float heat=1.-smoothstep(.26,5.6,d);
+      float jet=smoothstep(.12,1.3,d);
+      vec2 u=vec2(d*.193-uTime*1.95,y*.22+seed);
+      float curl=texture2D(uNoise,u+vec2(0.,uTime*.56)).r-.5;
+      float roll=texture2D(uNoise,u*1.85+vec2(uTime*.88,curl*.43)).r;
+      float grain=texture2D(uNoise,vec2(d*.81-uTime*8.,y*.95+roll*.55)).r;
+      float v=y+jet*(curl*.48+(roll-.5)*.23);
+      float density=1.-abs(v)*1.21+jet*(.8*curl+.39*(grain-.5)+.32*(roll-.5));
+      float flame=smoothstep(.16,.61,density);
+      float temp=clamp(.23*heat+.72*density+.28*(grain-.55),0.,1.);
+      vec3 orange=mix(vec3(.28,.014,.002),vec3(1.96,.24,.013),smoothstep(.23,.77,temp));
+      vec3 body=mix(orange,vec3(3.2,1.1,.12),smoothstep(.7,1.,temp));
+      float white=(1.-smoothstep(.02,.14+heat*.123,abs(v)))*heat;
+      rgb=mix(body,vec3(3.8,2.47,.76),white);
+      rgb=mix(vec3(.49,1.64,3.8),rgb,smoothstep(.025,.37,d));
+      alpha=(.22+.66*flame+.1*white)*smoothstep(.02,.3,density);
+      alpha*=mix(smoothstep(.0,.33,t),smoothstep(-.078,.078,t),ends.x);
+      alpha*=mix(1.-smoothstep(.64,1.,t),1.-smoothstep(.922,1.078,t),ends.y);
+      alpha*=1.-smoothstep(.71,1.,abs(y));
+    }else if(params.y<1.5){
+      // A pair of unstable helical current sheets wrap the compressed
+      // core. Texture phase travels with the round, never the camera.
+      float phase=d*8.4+uTime*17.+seed;
+      vec2 uv=vec2(d*.48+uTime*1.24+seed,y*.35);
+      float n=texture2D(uNoise,uv).r-.5;
+      float f=texture2D(uNoise,uv*3.8+n*.5).r-.5;
+      float v=y+(n*.61+.29*f)*(1.-.8*t);
+      float arc=abs(abs(v)-abs(sin(phase+f+1.71*n))*(.13+.27*t));
+      float corona=(1.-smoothstep(.0,.19,arc))*smoothstep(-.41,.28,f+.07);
+      float center=exp(-v*v*25.);
+      float rim=exp(-v*v*3.);
+      rgb=vec3(.0,.11,.57)*rim+vec3(.042,.86,1.79)*corona+vec3(.24,1.08,1.98)*center;
+      alpha=smoothstep(0.,.61,t)*(.24*rim+.57*center+.39*corona)*(.59+.41*t);
+      alpha*=1.-smoothstep(.76,1.,abs(y));
+    }else{
+      // A tight leading shock followed by an asymmetric mixing layer.
+      // Leave a narrow cool-coloured limb around the white-hot centre.
+      vec2 st=vec2(2.*t-1.,y);
+      vec2 uv=st*.26+vec2(seed+uTime*.93,uTime*.16);
+      float n=texture2D(uNoise,uv).r-.5;
+      float f=texture2D(uNoise,uv*2.86+n*.2).r-.5;
+      vec2 p=st*vec2(1.56,2.05);
+      float r=length(p)+(n*.49+f*.24)*(.57-.36*st.x);
+      float front=length(p+vec2(.25,0.))+.061*f;
+      float bow=exp(-24.*abs(front-1.32))*smoothstep(.06,.44,t-.31);
+      float density=1.-smoothstep(.4,1.27,r);
+      float pinch=1.-smoothstep(.23,.82,r);
+      float hot=exp(-r*r*5.1);
+      rgb=mix(vec3(.024,.33,1.37),vec3(.16,1.56,2.47),pinch);
+      rgb+=vec3(2.,1.8,.94)*hot+vec3(.11,.72,1.81)*bow;
+      alpha=max(density,.81*bow)*(1.-smoothstep(.69,.99,length(st)));
+    }
+    alpha*=plume.w;
+    if(alpha<.005)discard;
+    gl_FragColor=vec4(rgb*uPower,clamp(alpha,.0,1.));
+    #include <tonemapping_fragment>
+    #include <colorspace_fragment>
+    gl_FragColor.rgb*=alpha;
+    if(params.y<-.5)gl_FragColor.a=0.;
+  }`
+
+class Packet {
+  x=0; y=0; z=0; distance=0; age=0; width=0
+  sx=0; sy=0; sz=0; start=0; inlet=0
+  next?:Packet
+}
+
+class Contact {
+  x=0; y=0; z=0; dx=0; dz=0; until=0
+}
+
+const attr=()=>new T.InstancedBufferAttribute(new Float32Array(4*capacity),4).setUsage(T.DynamicDrawUsage)
+const width=(d:number,bore:number)=>Math.min(1.09,bore*.93+.107*d+.014*d*Math.sqrt(d))
+const spill=(y:number,w:number)=>.28*Math.min(.8,w)*Math.max(0,1-y*.46)
+
+export class ThermalJets {
+  private geo=new T.InstancedBufferGeometry()
+  private from=attr()
+  private to=attr()
+  private flow=attr()
+  private ends=attr()
+  private pool:Packet[]=[]
+  private count=0
+  private size=0
+  private streams=new Map<number,Packet>()
+  private contacts=new Map<number,Contact>()
+  private now=0
+  readonly mesh:T.Mesh<T.InstancedBufferGeometry,T.ShaderMaterial>
+
+  constructor(noise:T.Texture,pixel:{value:number}){
+    this.geo.setAttribute('position',new T.Float32BufferAttribute([0,-1,0,1,-1,0,1,1,0,0,1,0],3))
+    this.geo.setIndex([0,1,2,0,2,3])
+    this.geo.setAttribute('iFrom',this.from)
+    this.geo.setAttribute('iTo',this.to)
+    this.geo.setAttribute('iFlow',this.flow)
+    this.geo.setAttribute('iEnds',this.ends)
+    const material=new T.ShaderMaterial({
+      uniforms:{uNoise:{value:noise},uTime:{value:0},uPower:{value:1},uPxK:pixel},
+      vertexShader:vertex,fragmentShader:fragment,
+      transparent:true,depthWrite:false,side:T.DoubleSide,
+      blending:T.CustomBlending,blendSrc:T.OneFactor,blendDst:T.OneMinusSrcAlphaFactor,
+    })
+    material.forceSinglePass=true
+    this.mesh=new T.Mesh(this.geo,material)
+    this.mesh.frustumCulled=false
+    this.mesh.renderOrder=7
+    this.clear()
+  }
+
+  // Capture by value. The view's muzzle scratch vector is reused for
+  // every round, and swap-removal can reorder a stream from frame to frame.
+  packet(key:number,age:number,d:number,bore:number,x:number,y:number,z:number,
+      dx:number,dy:number,dz:number,muzzle?:T.Vector3|null){
+    if(this.count>=capacity)return
+    const p=this.pool[this.count]??=new Packet()
+    this.count++
+    p.x=x; p.y=y; p.z=z
+    p.distance=d; p.age=age; p.width=width(d,bore)
+    const length=Math.min(d,1.47)
+    if(muzzle && age<.138 && muzzle.distanceToSquared(temp.set(x,y,z))<5.3){
+      p.sx=muzzle.x;p.sy=muzzle.y;p.sz=muzzle.z;p.start=0
+    }else{
+      p.sx=x-length*dx;p.sy=y-length*dy;p.sz=z-length*dz;p.start=d-length
+    }
+    p.inlet=width(p.start,bore)
+    let prev:Packet|undefined,cur=this.streams.get(key)
+    while(cur && (cur.age<age || (cur.age===age && cur.distance<d))){
+      prev=cur
+      cur=cur.next
+    }
+    p.next=cur
+    if(prev)prev.next=p
+    else this.streams.set(key,p)
+  }
+
+  plasma(x:number,y:number,z:number,dx:number,dy:number,dz:number,r:number,length:number,seed:number){
+    if(this.size===capacity || length<.01)return
+    const i=this.size++
+    this.from.setXYZW(i,x-dx*length,y-dy*length,z-dz*length,r*1.32)
+    this.to.setXYZW(i,x,y,z,r*1.97)
+    this.flow.setXYZW(i,length,0,seed,1)
+    this.ends.setXYZW(i,0,0,1,0)
+  }
+
+  head(x:number,y:number,z:number,dx:number,dy:number,dz:number,r:number,seed:number){
+    if(this.size===capacity)return
+    const i=this.size++
+    this.from.setXYZW(i,x,y,z,r*1.96)
+    this.to.setXYZW(i,x+dx,y+dy,z+dz,r*1.96)
+    this.flow.setXYZW(i,0,0,seed,2)
+    this.ends.setXYZW(i,0,0,0,0)
+  }
+
+  contact(key:number,x:number,y:number,z:number,dx:number,dz:number){
+    let point=this.contacts.get(key)
+    if(!point)this.contacts.set(key,point=new Contact())
+    point.x=x;point.y=y;point.z=z;point.dx=dx;point.dz=dz
+    point.until=this.now+.163
+  }
+
+  flush(time:number,hdr:number){
+    this.now=time
+    if(this.contacts.size)for(const [key,p] of this.contacts)if(time>p.until)this.contacts.delete(key)
+    for(const [key,first] of this.streams){
+      const seed=(key*.381966)%1
+      let prev:Packet|undefined
+      let lastX=0,lastY=0,lastZ=0
+      for(let p:Packet|undefined=first;p&&this.size<capacity;p=p.next){
+        const next=p.next
+        const joined=!!(next && next.age-p.age<.164 && next.distance+.35>p.distance &&
+          (next.x-p.x)**2+(next.y-p.y)**2+(next.z-p.z)**2<5.6)
+        const x=prev?lastX:p.sx,y=prev?lastY:p.sy,z=prev?lastZ:p.sz
+        // The spray changes angle each tick. Let the common liquid core
+        // follow the mean of three packets while droplets and the point
+        // of impact still follow the individual trajectories exactly.
+        lastX=p.x;lastY=p.y;lastZ=p.z
+        if(prev && next && joined){
+          lastX+=(prev.x+next.x-2*p.x)*.244
+          lastY+=(prev.y+next.y-2*p.y)*.244
+          lastZ+=(prev.z+next.z-2*p.z)*.244
+        }
+        if((x-lastX)**2+(y-lastY)**2+(z-lastZ)**2>.00001){
+          const i=this.size++
+          const hit=next ? undefined : this.contacts.get(key)
+          const dist=hit ? Math.hypot(hit.x-lastX,hit.y-lastY,hit.z-lastZ) : 0
+          const feed=hit && dist>.05 && dist<2.74 && this.size<capacity &&
+            (hit.x-lastX)*hit.dx+(hit.z-lastZ)*hit.dz>-.23
+          this.from.setXYZW(i,x,y,z,prev?.width??p.inlet)
+          this.to.setXYZW(i,lastX,lastY,lastZ,p.width)
+          this.flow.setXYZW(i,prev?.distance??p.start,p.distance,seed,0)
+          this.ends.setXYZW(i,prev?1:0,joined||feed?1:0,1,0)
+          // The solver removes a parcel immediately at impact. Continue
+          // the stream to that plate only until the next valve pulse.
+          if(feed && hit){
+            const j=this.size++
+            this.from.setXYZW(j,lastX,lastY,lastZ,p.width)
+            this.to.setXYZW(j,hit.x,hit.y,hit.z,Math.min(p.width+.23,1.2))
+            this.flow.setXYZW(j,p.distance,p.distance+dist,seed,0)
+            this.ends.setXYZW(j,1,0,1,0)
+          }
+        }
+        prev=joined?p:undefined
+      }
+    }
+    if(this.count)this.streams.clear()
+    this.count=0
+    // Reserve capacity for the actual payloads first. Ground reflections
+    // use any space left in the same draw and never steal a live segment.
+    const submitted=this.size
+    for(let i=0;i<submitted && this.size<capacity;i++){
+      if(this.flow.getW(i)!==0)continue
+      const x=this.from.getX(i),y=this.from.getY(i),z=this.from.getZ(i)
+      const a=this.to.getX(i),b=this.to.getY(i),c=this.to.getZ(i)
+      const w=this.from.getW(i),r=this.to.getW(i)
+      if(Math.min(y,b)>2.1 || (a-x)**2+(c-z)**2<.0004)continue
+      const j=this.size++
+      this.from.setXYZW(j,x,.003,z,.27+w*1.36+y*.81)
+      this.to.setXYZW(j,a,.003,c,.27+r*1.36+b*.81)
+      this.flow.setXYZW(j,this.flow.getX(i),this.flow.getY(i),this.flow.getZ(i),-1)
+      this.ends.setXYZW(j,this.ends.getX(i),this.ends.getY(i),spill(y,w),spill(b,r))
+    }
+    this.geo.instanceCount=this.size
+    this.mesh.visible=this.size>0
+    if(!this.size)return
+    this.mesh.material.uniforms.uTime.value=time
+    this.mesh.material.uniforms.uPower.value=hdr
+    uploadPrefix(this.from,this.size)
+    uploadPrefix(this.to,this.size)
+    uploadPrefix(this.flow,this.size)
+    uploadPrefix(this.ends,this.size)
+    this.size=0
+  }
+  clear(){
+    this.size=this.count=this.geo.instanceCount=0
+    this.streams.clear()
+    this.contacts.clear()
+    this.now=0
+    this.mesh.visible=false
+  }
+  dispose(){
+    this.geo.dispose()
+    this.mesh.material.dispose()
+  }
+}
+const temp=new T.Vector3()
+
+const discharge:Ramp=[1.1,3.4,6,.86, .21,1.1,3,.62, .06,.32,.92,0]
+const vapour:Ramp=[.46,.67,.8,.35, .26,.35,.43,.25, .22,.32,.42,0]
+const pilot:Ramp=[.72,1.6,3,.87, 2,.64,.19,.75, 1,.21,.037,0]
+const fuel:Ramp=[3.9,1.13,.095,.73, 2.2,.35,.031,.74, .46,.026,.007,0]
+const flash:Ramp=[2.4,.46,.028,.52, 1.7,.24,.016,.27, 1,.03,.003,0]
+const melt:Ramp=[4.3,2.3,.68,1, 3.4,.78,.039,.92, 1.46,.08,.003,0]
+const smoke:Ramp=[.15,.096,.052,.34, .062,.055,.048,.36, .114,.11,.11,0]
+const range=(lo:number,hi:number)=>lo+Math.random()*(hi-lo)
+
+export function projectorFlash(fx:Fx3D,plasma:boolean,x:number,y:number,z:number,
+    dx:number,dz:number,axis:T.Vector3|undefined,bore:number){
+  const {lights,spill,tongue,add,alpha,lodN,windX,windZ}=fx.emitters
+  const a=axis?.x??dx,b=axis?.y??0,c=axis?.z??dz
+  const r=bore || (plasma?.149:.089)
+  const px=x+a*r,py=y+b*r,pz=z+c*r
+  const h=fx.hdr
+  if(!plasma){
+    // Pilot lights radiate at the injector lip, not the breech.
+    tongue(x,y,z,a,b,c,r*4.7,4.9,.089,pilot,h*.67)
+    lights.pulse(fx.eye,px,py,pz,.76+r*8,.14,0xff772d,.43*h)
+    spill(px,py,pz,.42+r*7,.133,flash,h*.21)
+    return
+  }
+  const size=.48+4.7*r
+  lights.pulse(fx.eye,px,py,pz,2.77*size,.176,0x70d9ff,1.26*h)
+  spill(px,py,pz,2.9*size,.195,discharge,h*.14)
+  tongue(x,y,z,a,b,c,r*5.6,4.7,.091,discharge,h*.83)
+  // Radial expansion occurs in the plane normal to the actual bore.
+  const flat=Math.hypot(a,c),nx=flat?-c/flat:1,nz=flat?a/flat:0
+  const n=lodN(12)
+  for(let i=0;i<n;i++){
+    const t=i*Math.PI*2/n,v=range(1.1,2.7),u=v*Math.cos(t),w=v*Math.sin(t)
+    const vx=nx*u-nz*b*w,vy=flat*w,vz=nz*u+nx*b*w
+    const d=range(1.2,4.7)
+    add.emit(px,py,pz,a*d+vx,b*d+vy,c*d+vz,range(.088,.25),r*.52,r*.07,0,4,-.7,3,discharge,h)
+    if(i%3===0)alpha.emit(px,py,pz,windX+vx*.51+a,vy*.47+.33+b,windZ+vz*.51+c,.49,
+      r*1.71,size*.66,w,4,.7,1,vapour)
+  }
+}
+
+export function plasmaFlight(fx:Fx3D,x:number,y:number,z:number,dx:number,dy:number,dz:number,
+    distance:number,bore:number,seed:number,age:number,emit:boolean){
+  const {hdr,thermal,emitters:{add,alpha,windX,windZ}}=fx
+  // A compact packet leaves the actual aperture. Let magnetic pressure
+  // fall only once the rear of the packet is clear of the front ring.
+  const opening=Math.min(1,distance/(.31+2.8*bore))
+  const r=(bore*.47+opening*(.132+.36*bore))*(1+.04*Math.sin(seed+age*32))
+  const tail=Math.min(distance,8.1*r)
+  thermal.plasma(x,y,z,dx,dy,dz,r,tail,seed)
+  thermal.head(x,y,z,dx,dy,dz,r*(.71+.29*opening),seed)
+  if(!emit || distance<r)return
+  const back=range(.28,.88)*tail
+  const px=x-back*dx,py=y-back*dy,pz=z-back*dz
+  if(Math.random()<fx.lod*.51){
+    add.emit(px,py,pz,dx+range(-.7,.7),dy+range(-.72,1),dz+range(-.66,.66),.2,
+      r*.23,r*.05,0,3,0,3,discharge,hdr*.79)
+  }
+  if(Math.random()<fx.lod*.21)alpha.emit(px,py,pz,windX+.3*dx,.38,windZ+.3*dz,.49,
+    r*.83,r*2.11,range(-2,2),2,.45,1,vapour)
+}
+
+export function fuelFlight(fx:Fx3D,key:number,age:number,d:number,bore:number,x:number,y:number,z:number,
+    dx:number,dy:number,dz:number,emit:boolean,muzzle?:T.Vector3|null){
+  const {thermal,emitters:{add,alpha,fire,windX,windZ}}=fx
+  thermal.packet(key,age,d,bore,x,y,z,dx,dy,dz,muzzle)
+  if(!emit || d<.22 || Math.random()>fx.lod*.57)return
+  // Break hot droplets off the stream, outrun them, then allow their
+  // heavier combustion products to rise around the ongoing jet.
+  const w=width(d,bore)
+  const vx=range(-1,1),vz=range(-1,1),vy=range(-.6,1.5)
+  const speed=range(4.1,7.5),h=fx.hdr
+  fire.emit(x,y,z,dx*speed+vx,dy*speed+vy,dz*speed+vz,.265,w*.63,w*1.36,vy*2,4,2.3,1,fuel,h*.71)
+  if(Math.random()<.34)add.emit(x,y,z,vx+dx*speed,vy+dy*speed,vz+dz*speed,.37,
+    Math.min(.12,w*.26),.013,0,1.6,-9,3,melt,h*.94)
+  if(d>1 && Math.random()<.67)alpha.emit(x,y,z,windX+dx*3,.86+vy,windZ+dz*3,.74,
+    w*.65,w*2.74,vz*1.7,3.4,.6,2,smoke)
+}
+
+export function fuelImpact(fx:Fx3D,x:number,y:number,z:number,dx:number,dz:number){
+  const {fire,add,lodN}=fx.emitters
+  // The packet disappears from the simulation on contact. Roll its
+  // liquid front back over the strike point for one feed interval.
+  fire.emit(x+.17*dx,y,z+.17*dz,dx*3.4,.8,dz*3.4,.205,.57,1.22,dx*3,3.4,2.5,2,fuel,fx.hdr*.61)
+  for(let i=0,n=lodN(3);i<n;i++){
+    const vx=dx*1.3+range(-1.2,1.2),vy=range(.7,2.6),vz=dz*1.3+range(-1.2,1.2)
+    if(i===0)fire.emit(x,y,z,vx,vy,vz,.36,.32,.62,vx,3.4,-2,1,fuel,fx.hdr*.69)
+    add.emit(x,y,z,vx*2,vy*1.44,vz*2,.41,.091,.024,0,2.1,-12,3,melt,fx.hdr)
+  }
+}
+
+export function plasmaImpact(fx:Fx3D,x:number,y:number,z:number,r:number,nx=0,nz=0){
+  const {lights,spill,fire,add,alpha,lodN,later,heat,windX,windZ}=fx.emitters
+  const h=fx.hdr/(1+.3*heat.at(x,z))
+  const k=Math.max(.5,Math.min(2.3,r))
+  const a=x-.11*nx,c=z-.11*nz,b=y+.095
+  // First the field collapses against the armour. A fan of fast blue
+  // filaments heads outwards, before the slower orange metal spray.
+  lights.pulse(fx.eye,a,b+.18,c,3.32*k,.18,0x5ebfff,1.21*h)
+  spill(a,b,c,3.29*k,.207,discharge,.18*h)
+  add.emit(a,b,c,0,.38,0,.134,.79*k,1.39*k,0,3,0,0,discharge,.81*h)
+  fire.emit(a,b,c,0,1.83,0,.22,.61*k,1.62*k,1.8,2,1.1,2,discharge,.59*h)
+  for(let i=0,n=lodN(23);i<n;i++){
+    const t=range(0,6.283),speed=range(3.2,11.6)
+    const vx=speed*(Math.cos(t)-.54*nx),vy=range(.78,7.8),vz=speed*(Math.sin(t)-.54*nz)
+    add.emit(a,b,c,vx,vy,vz,range(.14,.31),.13,.012,0,2.4,-6,3,discharge,.83*h)
+    if(i%4===0)alpha.emit(a,b,c,vx*.64+windX,vy*.53+.4,vz*.64+windZ,.92,.22*k,1.07*k,
+      Math.sin(t)*2,3,.5,1,vapour)
+  }
+  later(.138,()=>{
+    fx.explosion(a,c,.56*k,'fire',Math.max(0,y-.12),true,.64)
+    for(let i=0,n=lodN(19);i<n;i++){
+      const t=range(0,6.283),speed=range(.72,4.5)
+      const vx=speed*(Math.cos(t)-.71*nx),vy=range(1.65,5.6),vz=speed*(Math.sin(t)-.71*nz)
+      add.emit(a,b,c,vx,vy,vz,range(.37,.84),.145,.018,0,1.13,-10,3,melt,h)
+      if(i%4===0)fire.emit(a,b,c,vx,vy,vz,.55,.31,.14,vy,1.25,-11,1,fuel,.74*h)
+    }
+  })
+}
