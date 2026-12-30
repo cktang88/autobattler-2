@@ -3,7 +3,7 @@ import { lanceTub } from './lance.ts'
 import {aegisCell} from './aegis.ts'
 import {gunCarriage} from './gunCarriage.ts'
 import {scoutCell} from './scout.ts'
-import {carrierDeck, carrierDucts} from './impeller.ts'
+import {skyCarrier} from './skyCarrier.ts'
 import {peregrineCell} from './peregrineCell.ts'
 import type {Tooling} from './platforms.ts'
 import type {Point,Surface} from './hulls.ts'
@@ -14,54 +14,8 @@ export const bowRing = [.36,.345] as const
 
 // Flight decks, field carriages and siege machinery. Local +X is the bow.
 export function expedition(h:Tooling,id:string,far:boolean,forwardCoil=false) {
-  const {loft,disc,grille,block,shell}=h
+  const {loft,disc,grille,block}=h
   const sides=[-1,1], n=far?12:32
-  function fan(x:number,z:number,y:number,r:number,s:number) {
-    // Compensate for the carrier's long flight decks. Keep the ducts round.
-    const rz=id==='carrier'?r*6.55/4.4:r
-    function course(tag:Surface,bottom:number,top:number,k:number){
-      const section=(dy:number):Point[]=>Array.from({length:n},(_,i)=>{
-        const a=i*Math.PI*2/n
-        return [x+r*k*Math.sin(a),y+dy,z+rz*k*Math.cos(a)]
-      })
-      shell(tag,[section(bottom),section(top)],s)
-    }
-    if(far){
-      // The impeller is parked in tactical view. One continuous lip
-      // retains the full outer diameter without drawing six cap seams.
-      course('armor',-.09,.028,1.085)
-      course('recess',.028,.031,.84)
-      course('steel',.031,.044,.207)
-      return
-    }
-    course('steel',-.09,-.005,1)
-    course('armor',-.048,.006,1.02)
-    course('trim',.006,.013,.87)
-    course('recess',.013,.017,.83)
-    course('steel',.017,.036,.23)
-    course('armor',.035,.044,.18)
-    // Replace the exposed outer drum with removable arc segments.
-    // Leave a gap between neighbours, and keep all returns outside
-    // the .805 blade-tip circle even on the stretched carrier decks.
-    for(let j=0;j<6;j++){
-      const start=j*Math.PI/3
-      const guard=(tag:Surface,margin:number,skin:number,low:number,high:number)=>{
-        const steps=far?2:6
-        shell(tag,Array.from({length:steps+1},(_,i)=>{
-          const theta=start+margin+(Math.PI/3-2*margin)*i/steps
-          return [[.969,low],[.969,high],[skin-.023,high],[skin,high-.007],[skin,low+.008],[skin-.025,low]]
-            .map(([k,h]):Point=>[x+r*k*Math.sin(theta),y+h,z+rz*k*Math.cos(theta)])
-        }),s)
-      }
-      guard('armor',.021,1.085,-.061,.028)
-      if(far)continue
-      guard('steel',.15,1.104,-.045,-.016)
-      for(const a of [start+.103,start+.945]){
-        block('trim',x+r*1.023*Math.sin(a),y+.027,z+rz*1.023*Math.cos(a),.006,.004,.006,s)
-      }
-    }
-
-  }
   function optic(x:number,y:number,z:number,s:number){
     block('steel',x,y,z,.057,.039,.086,s,.28)
     block('glass',x+.029,y+.009,z,.009,.022,.071,s)
@@ -97,215 +51,19 @@ export function expedition(h:Tooling,id:string,far:boolean,forwardCoil=false) {
       }
       bearing()
       break
-    default:return capital(h,id,far,fan,optic,mast,bearing)
+    default:return capital(h,id,far,optic,mast,bearing)
   }
   return true
 }
 
 function capital(h:Tooling,id:string,far:boolean,
-  fan:(x:number,z:number,y:number,r:number,s:number)=>void,
   optic:(x:number,y:number,z:number,s:number)=>void,
   mast:(x:number,z:number,y:number,s:number)=>void,
   bearing:(x?:number,r?:number)=>void){
   const {loft,disc,grille,block,shell}=h
   const n=far?12:32
   switch(id){
-    case 'carrier':
-      loft('steel',[[-.566,.007,.123,.289],[-.473,-.101,.19,.386],[-.216,-.109,.141,.261],[-.051,-.047,.125,.269]])
-      loft('armor',[[-.56,.056,.122,.207],[-.448,.087,.231,.264],[-.236,.079,.23,.196],[-.077,.049,.149,.131]])
-      // Flush command island. The segmented search array surrounds the
-      // AA mounting pad. Keep the hard point planar at .267 hull height.
-      disc('recess',-.29,.131,0,.127,.107,n)
-      disc('steel',-.29,.234,0,.121,.011,n)
-      disc('recess',-.29,.244,0,.111,.006,n)
-      disc('armor',-.29,.248,0,.056,.019,n)
-      if(!far){
-        for(let j=0;j<6;j++){
-          const start=j*Math.PI/3
-          const sector=(tag:Surface,gap:number,profile:number[][])=>{
-            shell(tag,Array.from({length:7},(_,k)=>{
-              const a=start+gap+k*(Math.PI/3-2*gap)/6
-              return profile.map(([r,y]):Point=>[-.29+r*Math.cos(a),y,r*Math.sin(a)])
-            }))
-          }
-          // Sloping glazed faces return to a raised outer armor lip.
-          // Narrow service trenches separate the individual cassettes.
-          sector('armor',.021,[[.104,.239],[.123,.239],[.123,.251],[.117,.262],[.104,.262]])
-          sector('glass',.042,[[.071,.246],[.105,.246],[.105,.257],[.071,.263]])
-          sector('steel',.019,[[.055,.245],[.069,.245],[.069,.263],[.055,.266]])
-          sector('trim',.157,[[.107,.259],[.111,.259],[.111,.265],[.107,.265]])
-          for(const arc of [.096,.951]){
-            const a=start+arc
-            disc('steel',-.29+.115*Math.cos(a),.261,.115*Math.sin(a),.0035,.004,6)
-          }
-        }
-      }
-      for(const s of [-1,1]){
-        // Flared launch lanes. Each fascia and its guide lights follow
-        // the same centreline, swept out from the aft command island.
-        const deck=carrierDeck
-        const stations=[-.499,-.322,-.158,-.042,.123,.24,.406,.493,.56]
-        const widths=[.065,.174,.182,.113,.16,.126,.119,.104,.053]
-        const strip=(tag:Surface,y:number,t:number,z:number,k:number)=>
-          loft(tag,stations.map((x,i)=>[x,y,t,widths[i]*k,deck(x)+z]),s)
-        strip('steel',-.055,.093,0,.85)
-        strip('armor',.073,.132,0,1)
-        strip('recess',.132,.138,0,.69)
-        strip('trim',.137,.14,0,.014)
-        for(const {x,z,y,r} of carrierDucts)fan(x,z,y,r,s)
-        // The cantilever loads of the forward fan pair return through
-        // an open diagonal box spar to the centre of the command hull.
-        loft('steel',[[-.139,-.092,.034,.061,.059],[-.047,-.089,.057,.069,.103],
-          [.063,-.06,.067,.086,.199],[.178,-.04,.084,.037,.287]],s)
-        loft('armor',[[-.089,.04,.117,.037,.109],[-.028,.023,.109,.041,.141],
-          [.123,.033,.101,.053,.239],[.193,.052,.068,.011,.267]],s)
-        if(!far)for(const d of [-1,1]){
-          const z=d*.046
-          loft('steel',[[-.074,.027,.107,.009,.11+z],[.019,.049,.113,.009,.168+z],
-            [.132,.061,.09,.009,.251+z]],s,0)
-        }
-        // Sloped blast screens enclose the outboard service passage.
-        // Follow the actual deck taper, preserving the centre strip.
-        if(!far)for(let j=1;j<stations.length;j++){
-          const x=stations[j-1],l=stations[j]-x
-          const edge=(k:number)=>deck(x+k*l)+.85*(widths[j-1]+k*(widths[j]-widths[j-1]))
-          loft('steel',[[x,-.043,.077,.012,edge(0)],[x+l,-.034,.072,.012,edge(1)]],s)
-          const count=Math.ceil(l/.17)
-          for(let m=0;m<count;m++){
-            const panel=(q:number,lo:number,hi:number,w:number):[number,number,number,number,number]=>{
-              const k=(m+q)/count
-              return [x+k*l,lo,hi,w,edge(k)+.009]
-            }
-            loft('armor',[panel(.02,.003,.048,.012),panel(.14,-.039,.078,.023),
-              panel(.69,-.031,.076,.023),panel(.973,.021,.051,.013)],s,.14)
-            // Paired tensioning rails run inside a shadowed recess, with
-            // the forward end anchored to the removable thrust shoe.
-            loft('recess',[panel(.16,-.008,.052,.024),panel(.63,.002,.051,.024),
-              panel(.81,.024,.047,.023)],s,0)
-            for(const y of [.014,.032])
-              loft('steel',[panel(.18,y,y+.007,.028),panel(.65,y+.004,y+.011,.028)],s,0)
-            loft('trim',[panel(.21,.029,.035,.029),panel(.43,.032,.038,.029)],s,0)
-            loft('steel',[panel(.65,.009,.068,.026),panel(.73,.016,.067,.028)],s,0)
-          }
-        }
-        loft('steel',[[.425,-.059,.048,.067,deck(.425)],[.528,-.074,.051,.069,deck(.528)],[.567,-.023,.058,.046,deck(.567)]],s,.16)
-        if(!far){
-          block('recess',.568,.004,deck(.567),.008,.034,.072,s)
-          for(const d of [-1,1])block('light',.573,.018,deck(.567)+d*.028,.004,.009,.012,s)
-        }
-        // Offset catapult rails leave the rotor wells clear. The tow shoe
-        // and gas return share an inboard spine, clipped to the deck at
-        // each spar. The forward guide tapers to the recessed shuttle.
-        loft('steel',[[-.238,.092,.155,.022,.155],[-.048,.087,.161,.028,.212],[.154,.083,.155,.031,.229],[.304,.091,.153,.027,.259],[.481,.049,.136,.017,.327]],s)
-        loft('recess',[[.217,.13,.155,.018,.247],[.325,.129,.154,.018,.269],[.478,.097,.14,.012,.329]],s)
-        loft('armor',[[.234,.116,.159,.031,.402],[.382,.106,.205,.069,.459],[.468,.084,.182,.071,.47],[.528,.073,.132,.016,.437]],s)
-        loft('steel',[[.318,.062,.128,.048,.476],[.419,.032,.129,.043,.511],[.555,.049,.099,.013,.481]],s)
-        // Lateral thrust vector nacelle joins both spars midships,
-        // with a swept inlet whose roof follows the rotor clearance arc.
-        loft('steel',[[-.162,.009,.126,.036,.425],[-.114,-.014,.155,.069,.433],[.011,-.013,.134,.055,.441],[.072,.022,.117,.023,.471]],s)
-        loft('armor',[[-.144,.074,.157,.047,.436],[-.072,.109,.191,.056,.427],[.027,.112,.184,.061,.433],[.079,.057,.143,.017,.466]],s)
-        // Open the thrust-vector module outboard. The lip projects
-        // beyond both fan housings while the vanes sit back in the throat.
-        loft('steel',[[-.139,.025,.098,.023,.473],[-.11,-.014,.14,.036,.493],
-          [.014,-.014,.122,.031,.491],[.064,.028,.095,.016,.485]],s)
-        loft('armor',[[-.144,.089,.121,.014,.477],[-.098,.112,.159,.036,.497],
-          [.016,.101,.142,.032,.499],[.066,.076,.106,.016,.481]],s)
-        if(!far){
-          block('recess',-.049,.013,.522,.134,.096,.018,s)
-          for(let i=0;i<7;i++){
-            const x=-.106+i*.019
-            loft('steel',[[x,.019,.107,.014,.521],[x+.008,.021,.104,.009,.536]],s,0)
-          }
-          for(const x of [-.117,.02]){
-            block('steel',x,.004,.526,.014,.123,.039,s)
-            block('armor',x,.031,.546,.01,.065,.008,s)
-          }
-          block('steel',-.048,.005,.526,.149,.013,.038,s)
-          // A swivel boss visibly couples each of the moving vanes.
-          disc('steel',-.119,.124,.522,.013,.024,12,s)
-          disc('trim',-.119,.147,.522,.007,.004,6,s)
-          // Anti-blast shutters on the inboard face below the launch rail.
-          for(let j=4;j<=7;j++){
-            const a=stations[j-1],b=stations[j]
-            const u=deck(a)-widths[j-1]*.85,v=deck(b)-widths[j]*.85
-            loft('armor',[[a,-.036,.081,.012,u],[a*.3+b*.7,-.048,.077,.018,u*.3+v*.7],
-              [b,-.016,.063,.01,v]],s)
-            loft('steel',[[a*.9+b*.1,.001,.024,.006,u*.9+v*.1-.011],
-              [a*.3+b*.7,.006,.027,.005,u*.3+v*.7-.016]],s,0)
-          }
-        }
-        block('steel',-.159,.021,.439,.033,.096,.098,s,.19)
-        block('recess',-.177,.038,.439,.006,.065,.078,s)
-        loft('team',[[.361,.152,.207,.043,.446],[.388,.151,.207,.044,.451]],s)
-        if(!far){
-          for(const d of [-1,1]){
-            loft('trim',[[.216,.152,.159,.003,.247+d*.014],[.324,.152,.158,.003,.269+d*.014],[.469,.139,.146,.003,.326+d*.009]],s,0)
-            for(let i=0;i<3;i++)block('steel',-.183,.047+.021*i,.439+d*.018,.011,.006,.034,s)
-          }
-          for(const [x,z] of [[.241,.251],[.293,.263],[.354,.281],[.407,.301],[.465,.325]]){
-            // Guide hardware keys into the tapered inboard rail, including
-            // where the shuttle narrows past the last pair of lift fans.
-            block('steel',x,.127,z-.019,.023,.017,.017,s)
-            block('brass',x,.14,z-.022,.017,.009,.004,s)
-            block('light',x,.137,z-.028,.012,.005,.003,s)
-          }
-          grille(-.026,.187,.432,.078,.057,s)
-          grille(.423,.193,.473,.058,.056,s)
-          optic(.47,.137,.434,s)
-        }
-        loft('armor',[[-.49,.111,.229,.037,.154],[-.401,.139,.271,.051,.174],[-.296,.15,.218,.044,.182]],s)
-        if(!far){
-          // Armored glacis with a recessed two-piece bridge window.
-          // Stagger the frames along the slope of the deck.
-          loft('steel',[[-.198,.19,.223,.031,.104],[-.157,.177,.204,.042,.081],[-.075,.129,.171,.042,.065]],s)
-          loft('glass',[[-.161,.174,.204,.034,.078],[-.105,.149,.192,.044,.067],[-.081,.136,.157,.038,.065]],s)
-          loft('armor',[[-.198,.211,.228,.027,.1],[-.146,.2,.219,.047,.08],[-.098,.184,.202,.047,.067]],s)
-          block('steel',-.095,.15,.054,.009,.046,.006,s,.15)
-          block('light',-.094,.179,.084,.009,.006,.025,s)
-          loft('armor',[[-.195,.202,.22,.016,.051],[-.132,.154,.203,.022,.018],[-.07,.13,.16,.011,.008]],s)
-          // Aft heat exchangers and two catwalks frame the main race.
-          loft('steel',[[-.567,.098,.166,.043,.089],[-.5,.153,.236,.062,.091],[-.442,.216,.242,.033,.108]],s)
-          loft('armor',[[-.549,.131,.19,.037,.085],[-.498,.179,.247,.056,.089],[-.455,.21,.25,.04,.097]],s)
-          grille(-.486,.248,.094,.058,.084,s)
-          loft('steel',[[-.472,.191,.233,.01,.13],[-.365,.218,.246,.014,.124],[-.231,.214,.241,.012,.147],[-.157,.178,.204,.008,.132]],s)
-          for(let i=0;i<4;i++)block('steel',-.351+i*.049,.221,.143,.017,.019,.033,s)
-        }
-        // A pair of blast-deflector fins and an elevated operations
-        // gallery run outboard of the gun race, aft of the rotor disks.
-        loft('steel',[[-.591,.019,.092,.012,.368],[-.503,-.032,.167,.066,.332],
-          [-.422,.021,.18,.071,.303],[-.328,.067,.144,.027,.249]],s)
-        loft('armor',[[-.579,.064,.122,.013,.358],[-.49,.099,.204,.051,.334],
-          [-.41,.122,.207,.045,.304],[-.334,.098,.148,.014,.26]],s)
-        loft('steel',[[-.596,.259,.28,.005,.398],[-.56,.131,.3,.009,.377],
-          [-.494,.135,.233,.015,.349],[-.452,.163,.195,.016,.33]],s)
-        if(!far){
-          loft('armor',[[-.588,.263,.28,.004,.402],[-.555,.172,.295,.008,.383],
-            [-.49,.174,.224,.013,.36],[-.47,.174,.198,.013,.345]],s)
-          loft('glass',[[-.493,.183,.219,.019,.246],[-.432,.184,.23,.035,.252],
-            [-.382,.164,.213,.032,.248],[-.356,.158,.197,.018,.233]],s)
-          loft('armor',[[-.502,.213,.231,.013,.245],[-.437,.223,.248,.042,.251],
-            [-.38,.21,.228,.037,.248],[-.35,.187,.204,.017,.235]],s)
-          for(const [x,y,z] of [[-.456,.205,.28],[-.421,.204,.285],[-.393,.195,.282]]){
-            block('steel',x,y,z,.006,.029,.009,s)
-            block('light',x+.009,y+.009,z,.009,.005,.007,s)
-          }
-          // Recessed exhaust throat at the very end of each launch lane.
-          block('steel',-.566,.015,.218,.024,.094,.139,s,.14)
-          block('recess',-.581,.026,.218,.009,.073,.119,s,.08)
-          for(let i=0;i<3;i++)block('trim',-.586,.036+i*.023,.218,.009,.004,.112,s)
-          // Twin sheaves guide the return cable beneath the nose fence.
-          loft('steel',[[.397,.084,.161,.008,.53],[.46,.074,.172,.018,.528],[.538,.05,.113,.008,.473]],s)
-          for(const x of [.407,.444]){
-            disc('recess',x,.146,.529,.013,.027,12,s)
-            disc('trim',x,.173,.529,.008,.004,10,s)
-          }
-          loft('trim',[[.307,.147,.152,.003,.404],[.382,.198,.208,.004,.426],[.483,.158,.179,.003,.447]],s)
-        }
-        block('glass',-.386,.228,.217,.109,.026,.012,s)
-        optic(-.083,.106,.077,s)
-        mast(-.389,.158,.211,s)
-      }
-      break
+    case 'carrier':skyCarrier(h,far);break
     case 'broodmother':
       // Vault over an open hangar. Two longerons reach the loading lip,
       // leaving a full-depth cavity between the doorposts.

@@ -52,18 +52,24 @@ export function outboardStations(id:string, arms:ModuleDef[], drive:string) {
     const size=id==='monolith'?.218:id==='lance'?.186:m.mount==='XL'?.28:m.mount==='L'?.231:m.mount==='M'?.155:.116;
     let [root,seat,down=false]:Pair=cheeks[id]??[[0,0,0],[0,0,0]];
     if(air){
-      const carrier=id==='carrier';
-      if(aa) {
-        // High search radar and gun race on the dorsal spine.
-        const x=(carrier?-.29:-.31)+ordinal*.176;
-        root=[x,.174,0];seat=[x,carrier?.267:.283,0];
+      if(id==='carrier'){
+        // Paired battery on the lower fork. The air-defence station
+        // sits independently on either side of the aft shield director.
+        const paired=arms.filter(m=>m.targetsGround).length>=2;
+        const z=aa?ordinal===0?.114:.153:paired?.131:0;
+        const x=aa?ordinal===0?-.222:-.099:.027;
+        down=!aa;
+        root=aa?[x,.177,z]:[x-.065,-.063,z*.93];
+        seat=[x,aa?ordinal===0?.345:.367:ordinal===0?-.148:-.214,z];
+      }else if(aa) {
+        const x=-.31+ordinal*.176;
+        root=[x,.174,0];seat=[x,.283,0];
       } else {
         down=true;
         const paired=lateral.filter((v,k)=>v&&arms[k].targetsGround).length>=2;
         const z=paired&&ordinal<2?.109:0;
-        const x=carrier?.011:.231;
-        root=[x-.092,-.046,z*.66];
-        seat=[ordinal===2?-.128:x,carrier?-.137:-.162,z];
+        root=[.139,-.046,z*.66];
+        seat=[ordinal===2?-.128:.231,-.162,z];
       }
     } else if(id==='titan'&&drive==='megatracks'){
       // Keep the two low races ahead of the lead sprockets. The

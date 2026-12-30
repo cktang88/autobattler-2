@@ -11,6 +11,7 @@ import { inductionShield } from './induction.ts'
 import { liftFans } from './impeller.ts'
 import { lightWalker, walkingDrive, raiderCradle } from './lightWalker.ts'
 import { peregrine } from './peregrine.ts'
+import { shipRace } from './liftShips.ts'
 import { weaverPin, weaverYoke } from './weaverTitan.ts'
 import { spiderCarriage, spiderChassis } from './weaver.ts'
 import { heavyMantle } from './heavywalker.ts'
@@ -66,6 +67,7 @@ const enamel:Record<string,readonly [number,number]>={
   bomberhull:[0x697980,0x777463],
   superfortress:[0x667984,0x766e61],
   saucer:[0x71878a,0x817663],
+  carrier:[0x687c83,0x7d7468],
   gunship:[0x5f727a,0x726c60], heavyheli:[0x697c81,0x797464],
   goliath:[0x5c6e7a,0x796c60], leviathan:[0x6f7d86,0x807970], titan:[0x596b78,0x6b645d],
 }
@@ -243,7 +245,8 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
     for(const pt of outriggers)if(pt&&!workshop&&!weaver){
       if(ch.id==='monolith' && pt.down)hull.add(monolithJaw(far))
       if(ch.id==='lance' && pt.down)hull.add(lanceJaw(far))
-      if(ch.id==='goliath' && pt.down)hull.add(warhulkArm(pt,far))
+      if(ch.id==='carrier')hull.add(shipRace(pt,far,W/L))
+      else if(ch.id==='goliath' && pt.down)hull.add(warhulkArm(pt,far))
       else support(hull,pt,new T.Vector3(L,H,W),hullWidth,far)
     }
     bake('hull',hull,body,L,H,hullWidth)

@@ -5,7 +5,7 @@
 // These rest poses are gameplay anchors. Only the client has a current weapon pose,
 // so it projects each discharge from the animated barrel into the simulation path.
 
-import { CHASSIS_BY_ID, MOBILITY_BY_ID, MODULE_BY_ID, MODULES } from './parts.ts';
+import { CHASSIS_BY_ID, MOBILITY_BY_ID, MODULE_BY_ID, MODULES, MOUNT_RANK } from './parts.ts';
 import { assaultRig } from './assault.ts';
 import { outboardStations } from './outriggers.ts';
 import { weaponD } from './weaponsize.ts';
@@ -297,6 +297,22 @@ export function drawnSeats(d: Design): Seats {
     return out;
   }
   const guns = mods.flatMap((m, i) => m?.kind === 'weapon' ? [i] : []);
+  if (flying && ch.id === 'carrier') {
+    // Use the same ordering as the airframe. The two decks assign
+    // independent ordinals, even when a service module fills slot zero.
+    const [w,l] = artBox(ch);
+    const slots = guns.map(i=>({slot:i,mod:mods[i]!})).sort(({mod:a},{mod:b})=>
+      MOUNT_RANK[b.mount]-MOUNT_RANK[a.mount] || b.weight-a.weight || a.id.localeCompare(b.id));
+    const seats = outboardStations(ch.id,slots.map(({mod})=>mod),d.mobility);
+    const pos = offs.map((o,i)=>mods[i] ? { ...o } : null);
+    for(const [i,{slot}] of slots.entries()){
+      const station=seats[i]!;
+      pos[slot]={x:l*station.seat[0]+w*station.scale*.082,y:w*station.seat[2]};
+    }
+    out = { hero, pos, pod, r, flying, torso };
+    seatCache.set(key, out);
+    return out;
+  }
   const matched = guns.length === 2 && mods[guns[0]] === mods[guns[1]];
   // Reassign complete banks, never individual barrels. Keep equipment in
   // its original position where possible and swap displaced modules into

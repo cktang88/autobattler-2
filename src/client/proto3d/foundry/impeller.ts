@@ -2,11 +2,10 @@ import * as T from 'three'
 import type {Tooling} from './platforms.ts'
 import type {Point,Surface} from './hulls.ts'
 
-// Shared duct seats, in normalized hull coordinates. Flight decks flare
-// outboard towards the bow. Keep each rotor on that deck's centreline.
+// Shared duct seats, in normalized hull coordinates. The aft pair
+// carry more load than the outboard fans at the bow.
 export const peregrineDuct = {x:-.283,z:.382,y:.105,r:.171}
-export const carrierDeck = (x:number)=>.303+.176*x
-export const carrierDucts = [-.239,.136].map(x=>({x,z:carrierDeck(x)+.052,y:.199,r:.074}))
+export const carrierDucts = [{x:-.258,z:.356,y:.143,r:.094},{x:.237,z:.4,y:.137,r:.091}]
 
 // A real through duct, including the turning vanes and the spider that
 // carries the motor. The surrounding deck must leave the throat clear.
@@ -15,7 +14,7 @@ export function liftDuct(t:Tooling,seat:typeof peregrineDuct,span:number,s:numbe
   const {shell}=t
   const {x,y,z,r}=seat
   const pt=(a:number,k:number,h:number):Point=>[x+r*k*Math.cos(a),y+h,z+r*k*span*Math.sin(a)]
-  const n=far?12:36,tau=Math.PI*2
+  const n=far?12:span>1?26:36,tau=Math.PI*2
   function annulus(tag:Surface,path:number[][],start=0,end=tau,steps=n){
     shell(tag,Array.from({length:steps+1},(_,i)=>
       path.map(([k,h])=>pt(start+(end-start)*i/steps,k,h))),s)
