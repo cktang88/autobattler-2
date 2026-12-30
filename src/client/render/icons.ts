@@ -4,6 +4,7 @@
 import { MODULE_BY_ID } from '../../shared/parts.ts';
 import type { Design, Side } from '../../shared/types.ts';
 import { webglAvailable } from './viewfactory.ts';
+import { portraits, sheetURL } from './portraits.generated.ts';
 
 export const CATEGORY_COLOR: Record<string, string> = {
   machinegun: '#ffd54a', autocannon: '#ffa23a', cannon: '#ff6a3a', precision: '#5ad8ff', rocket: '#ff4a4a', missile: '#ff7ab0',
@@ -27,14 +28,29 @@ const pending = new Set<HTMLCanvasElement>();
 let watching: IntersectionObserver | undefined;
 let running = false;
 
-function copy(canvas: HTMLCanvasElement, art: HTMLCanvasElement, pad: number) {
+// The entire opening collection can arrive in one decode, without
+// compiling materials or holding up the next frame for each WebGL readback.
+let sheet: Promise<HTMLImageElement | undefined> | undefined;
+function starterArt() {
+  return sheet ??= new Promise<HTMLImageElement | undefined>((resolve) => {
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = () => resolve(undefined);
+    img.src = sheetURL;
+  });
+}
+
+function copy(canvas: HTMLCanvasElement, art: HTMLCanvasElement | HTMLImageElement, pad: number,
+    frame?: readonly [number, number, number, number]) {
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
   const w = canvas.width, h = canvas.height;
-  const size = Math.min(w,h) * (1 - 2 * pad);
+  const [x,y,sw,sh] = frame ?? [0,0,art.width,art.height];
+  const scale = Math.min(w/sw,h/sh) * (1 - 2 * pad);
+  const dw = sw*scale, dh = sh*scale;
   ctx.clearRect(0,0,w,h);
   ctx.imageSmoothingQuality = 'high';
-  ctx.drawImage(art,(w-size)/2,(h-size)/2,size,size);
+  ctx.drawImage(art,x,y,sw,sh,(w-dw)/2,(h-dh)/2,dw,dh);
 }
 
 // Pause between fresh meshes, particularly when opening a long parts list.
@@ -74,8 +90,23 @@ function schedule() {
 }
 
 function request(canvas: HTMLCanvasElement, key: string, model: Thumbnail, pad: number) {
+  const job = {key, model, pad};
+  requested.set(canvas, job);
+  const frame = portraits[key];
+  if (!frame) return live(canvas, job);
+  pending.delete(canvas);
+  watching?.unobserve(canvas);
+  starterArt().then(art => {
+    if (requested.get(canvas) !== job) return;
+    if (art) copy(canvas, art, pad, frame);
+    else live(canvas, job);
+  });
+}
+
+// The full loadout is part of the key. Refits, other liveries and
+// individual components continue to use the live rig.
+function live(canvas: HTMLCanvasElement, {key, pad}: Request) {
   const hit = cache.get(key);
-  requested.set(canvas, { key, model, pad });
   if (hit) {
     cache.delete(key);
     cache.set(key,hit);
