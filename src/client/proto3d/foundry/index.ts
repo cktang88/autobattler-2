@@ -1,4 +1,5 @@
-import { keep, monolithTurret, monolithSling, monolithFlakYoke, monolithGrip } from './monolith.ts'
+import { keep, monolithTurret, monolithSling, monolithFlakYoke } from './monolith.ts'
+import { wristGrip } from './mantleForge.ts'
 import { titanDepression, titanFork, titanWing } from './titanBattery.ts'
 import { titanCap } from './titanCap.ts'
 import { lanceBed, lanceCradle } from './lance.ts'
@@ -815,7 +816,7 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
       continue
     }
     const gun=buildGun(mod.id,seed,far,ch.id,paired&&!sister?-1:1,length/breadth);
-    if(lumbar&&outrigger?.down&&ch.id==='monolith')monolithGrip(gun,far,breadth/length);
+    if(lumbar&&outrigger?.down)wristGrip(gun,far,breadth/length);
     if(convoy&&mod.id==='mlrs')trainLatch(gun,far)
     // The slipper midpoint sits under both fixed ejector heads. Keep
     // the casing clear of the pylon even when swapping payload sizes.

@@ -1,4 +1,3 @@
-import * as T from 'three'
 import { millShell } from './bipedShell.ts'
 import { monolithBed as keep } from '../../../shared/mountgeo.ts'
 import { forge } from './walkingPress.ts'
@@ -279,30 +278,6 @@ function bracer(f:Mill,far:boolean,wrist:boolean,flak:boolean){
     f.pipe(7,[65,355,z-36],[202,351,z-63],[296,418,z-58],[x,498,z-42])
   }
   if(!far)f.bolt(92,wrist?104:31,wrist?433:461,8,true)
-}
-
-// A three-finger clamp turns *with* the wrist. Fold the plates into the
-// existing receiver mesh so the slide can recoil through the open palm.
-export function monolithGrip(gun:T.Group,far:boolean,aspect:number){
-  const f=forge(far,1)
-  f.cast('steel',[64,-228,-133,109],[191,-298,-126,218],[348,-261,-101,202],[421,-193,-118,130])
-  f.cast('armor',[116,-233,-171,111],[235,-328,-221,174],[346,-293,-193,172],[431,-202,-129,95])
-  for(const s of [-1,1]){
-    for(let i=0;i<3;i++){
-      const x=169+84*i,z=s*(214-22*i)
-      f.turn('steel',[x,-171,z*.73],[x+16,-106,z*1.19],47,43,far?7:13)
-      f.turn('armor',[x+16,-137,z*1.2],[x+31,42,z*1.19],44,39,far?7:13)
-      f.turn('steel',[x+31,42,z*1.19],[x+38,102,z*.87],37,31,far?7:11)
-      if(!far){
-        f.turn('recess',[x+17,-111,z*1.21],[x+16,-108,z*1.42],34,31,12)
-        f.turn('steel',[x+17,-111,z*1.39],[x+16,-108,z*1.48],23,21,10)
-      }
-    }
-  }
-  for(const part of [...f.finish().children]){
-    if(part instanceof T.Mesh)part.scale.x=aspect
-    gun.add(part)
-  }
 }
 
 export function monolithTurret(kind:string,flak:boolean,far:boolean,wrist=false){
