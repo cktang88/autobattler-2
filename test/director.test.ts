@@ -66,3 +66,70 @@ test('the cover walker gets a low front quarter only when its approach is clear'
   units.push({...lead,id:2,x:52,y:45,design:{chassis:'goliath'}});
   assert.equal(lens().field,0);
 })
+
+// Kronos with the Annihilator at rest, in field cells. A moving barrel
+// shouldn't change the zoom in the middle of the take.
+const kronos = [-5.11,7.85,0,7.94,-4.98,4.98] as const;
+const actor = (id:number, x:number, y:number) => ({
+  id, side:0, x, y, alive:true, stats:{size:5}, mounts:[], hitFlash:0, cloaked:false,
+});
+const cast = (units:ReturnType<typeof actor>[]) => ({units}) as unknown as Battle;
+const nextTake = (camera:BattleDirector,b:Battle) => {
+  camera.shot(b,0,.1);
+  for (let n=0; n<70; n++) camera.shot(b,0,.1);
+  return camera.shot(b,0,.1)!;
+};
+
+test('director fits a tall turret once per take and cuts across long sight lines',()=>{
+  const b=cast([actor(0,48,70), actor(1,43,40)]);
+  let reads=0;
+  const lens=new BattleDirector(false,{
+    hull:()=>{reads++;return kronos;},distance:f=>f/(2*Math.tan(FOV*Math.PI/360)),wrecks:()=>[],
+  });
+  const wide=lens.shot(b,0,.1)!;
+  assert.ok(wide.minField>kronos[3] && wide.lift>0);
+  for(let n=0;n<70;n++) assert.equal(lens.shot(b,0,.1)!.cut,false);
+  const low=lens.shot(b,0,.1)!;
+  assert.ok(low.cut && low.field>kronos[3]);
+  // Both the track and the top of a raised sight still fit when
+  // the trunnion is three cells closer to the viewer.
+  const height=low.field-6*Math.tan(FOV*Math.PI/360);
+  assert.ok(low.lift-height*.5<0 && low.lift+height*.5>kronos[3]);
+  const samples=reads;
+  for(let n=0;n<40;n++) {
+    const f=lens.shot(b,0,.1)!;
+    assert.equal(f.field,low.field);
+    assert.equal(f.lift,low.lift);
+    assert.equal(f.cut,false);
+  }
+  assert.equal(reads,samples);
+});
+
+test('portrait orbit checks beyond the desktop lens while respecting cloak and spent smoke',()=>{
+  const lead=actor(1,48,60), yaw=2.28;
+  const along=(n:number)=>({x:lead.x-n*Math.sin(yaw),z:lead.y+n*Math.cos(yaw)});
+  const distant=along(34), blocker={...actor(2,distant.x,distant.z),side:1};
+  const b=cast([actor(0,48,89),lead,blocker]);
+  const wreck={...along(10),S:4,smoke:0,smoke0:8};
+  const shot=(range:number)=>nextTake(new BattleDirector(false,{
+    hull:()=>kronos,distance:()=>range,wrecks:()=>[wreck],
+  }),b);
+  assert.ok(shot(20).yaw>2);
+  assert.ok(shot(59).yaw< -2);
+  blocker.cloaked=true;
+  assert.ok(shot(59).yaw>2);
+  wreck.smoke=7;
+  assert.ok(shot(59).yaw< -2);
+  wreck.smoke=0;
+  assert.ok(shot(59).yaw>2);
+});
+
+test('the Matriarch opening keeps the authored lens and eased entry with rig data available',()=>{
+  const hero={...actor(0,48,50),stats:{size:4},design:{chassis:'broodmother'}};
+  const b=cast([hero]);
+  const camera=new BattleDirector(true,{hull:()=>kronos,distance:()=>48,wrecks:()=>[]});
+  const shot=camera.shot(b,0,.05)!;
+  assert.equal(shot.field,4.6);
+  assert.equal(shot.lift,1.3);
+  assert.equal(shot.cut,false);
+});

@@ -554,8 +554,16 @@ export class FieldView3D implements BattleView {
   private lowTake = 0;
   private lensHeight = 0;
   onDirectorChange?: (enabled: boolean) => void;
+  private directorSpan(): number { return Math.min(this.cssH,this.cssW/1.6); }
   setDirector(on: boolean, showcase = false): void {
-    this.director = on ? new BattleDirector(showcase) : undefined;
+    this.director = on ? new BattleDirector(showcase, {
+      hull: id => this.bu.get(id)?.rig.hull,
+      distance: field => {
+        const k = clamp(this.directorSpan()/field, this.cam.minK, this.cam.maxK);
+        return this.cssH / (2*k*Math.tan(FOV*Math.PI/360));
+      },
+      wrecks: () => this.wrecks,
+    }) : undefined;
     this.lowTake = this.lensHeight = 0;
     this.camAt[0] = NaN;
     if (on) this.cam.userAt = this.directorInput = performance.now();
@@ -1309,13 +1317,15 @@ export class FieldView3D implements BattleView {
       const shot = this.director.shot(battle, this.viewerSide, dt);
       if (shot) {
         this.cam.tyaw = shot.yaw;
+        if (shot.cut) this.cam.yaw = shot.yaw;
         const low = this.tiltOn && shot.field > 0;
-        const mix = 1 - Math.exp(-dt*4);
+        const mix = shot.cut ? 1 : 1 - Math.exp(-dt*4);
         this.lowTake = lerp(this.lowTake,low ? 1 : 0,mix);
-        this.lensHeight = lerp(this.lensHeight,low ? shot.lift : 0,mix);
+        this.lensHeight = lerp(this.lensHeight,this.tiltOn ? shot.lift : 0,mix);
         // Back off on portrait screens to keep the gun and rear legs in frame.
-        const zoom = low ? Math.min(this.cssH,this.cssW/1.6)/(this.cam.minK*shot.field) : shot.zoom;
-        this.focusOn(shot.x, shot.y, zoom);
+        const span = this.directorSpan()/this.cam.minK;
+        const zoom = low ? span/shot.field : shot.minField ? Math.min(shot.zoom,span/shot.minField) : shot.zoom;
+        this.focusOn(shot.x, shot.y, zoom, shot.cut);
       }
     }
     this.cam.update(dt);
