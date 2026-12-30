@@ -10,7 +10,7 @@ export function gunCarriage(h:Tooling, far:boolean) {
   const {loft,disc,block,grille}=h
   const {fixing,rod,plate}=coachwork(h,far)
   const sides=[-1,1], up:Point=[0,1,0], out:Point=[0,0,1]
-  const n=far?9:24
+  const n=far?8:20
   // Keel and V floor. The tub pinches behind the knuckles, then
   // breaks out into a projecting bumper with two forged recovery eyes.
   loft('steel',[[-.486,-.075,.134,.297],[-.399,-.142,.166,.347],
@@ -31,20 +31,34 @@ export function gunCarriage(h:Tooling, far:boolean) {
     [-.029,.188,.274,.326],[.052,.177,.223,.203]])
   turntable('steel',.219,.25,.302)
   turntable('armor',.24,.266,.29)
-  turntable('recess',.264,.273,.274)
-  turntable('steel',.271,gunDeck.y,.251)
+  if(!far)turntable('recess',.264,.273,.274)
+  turntable('steel',far?.264:.271,gunDeck.y,.251)
+  // Removable cowl sections sit on the fixed half of the bearing. The
+  // trailing edge sweeps clear under both overhanging magazine doors.
+  if(!far)for(const s of sides)for(let i=0;i<4;i++){
+    const rail=(a:number):Point[]=>{
+      const point=(r:number,y:number):Point=>[gunDeck.x+.61*r*Math.cos(a),y,r*Math.sin(a)]
+      return [point(.275,.239),point(.312,.222),point(.328,.236),
+        point(.305,.263),point(.293,.269),point(.275,.269)]
+    }
+    const a=i*Math.PI/4,b=(i+1)*Math.PI/4
+    h.shell('armor',[rail(a+.01),rail(a+.21),rail(a+.42),rail(b-.01)],s)
+  }
 
   // Bow camera pit behind a short armoured brow. Taper the hood down
   // to the lower cooling intake between the two separate wheel hoods.
-  loft('steel',[[.031,.189,.225,.288],[.113,.158,.319,.303],
-    [.247,.169,.306,.253],[.347,.158,.187,.207]],1,.18)
+  loft('steel',[[.031,.189,.225,.288],[.113,.158,.293,.303],
+    [.247,.169,.268,.253],[.347,.158,.187,.207]],1,.18)
   loft('glass',[[.105,.212,.307,.309],[.225,.201,.287,.297],[.313,.173,.256,.22],
     [.352,.172,.204,.201]],1,.18)
-  loft('armor',[[.042,.211,.243,.317],[.091,.276,.341,.349],[.147,.297,.357,.336],
-    [.269,.264,.301,.303],[.33,.247,.262,.197]],1,.13)
+  // Drop the roof between two canted optic rails. Even the bottom row
+  // of the missile box can depress over the brow at point blank.
+  loft('armor',[[.042,.211,.243,.317],[.091,.276,.311,.331],[.147,.288,.313,.323],
+    [.269,.244,.285,.295],[.33,.247,.262,.197]],1,.19)
   loft('steel',[[.293,.174,.26,.011],[.316,.17,.267,.017],[.359,.172,.206,.014]])
-  loft('steel',[[.12,.248,.326,.305],[.141,.244,.337,.3],[.155,.232,.296,.306]])
-  loft('armor',[[.094,.324,.345,.162],[.134,.338,.365,.173],[.224,.299,.323,.163],[.284,.281,.296,.137]])
+  loft('steel',[[.12,.248,.31,.305],[.141,.244,.313,.3],[.155,.232,.296,.306]])
+  loft('recess',[[.099,.304,.317,.122],[.144,.293,.317,.139],[.247,.276,.297,.129],
+    [.288,.269,.283,.097]])
   loft('steel',[[.231,.017,.151,.243],[.315,.011,.177,.274],
     [.402,-.027,.11,.281],[.477,-.013,.056,.211],[.514,-.015,.018,.162]],1,.17)
   loft('armor',[[.279,.129,.182,.227],[.346,.051,.171,.261],
@@ -56,14 +70,41 @@ export function gunCarriage(h:Tooling, far:boolean) {
       const x=.368+i*.0131,y=.161-(x-.363)*.834
       loft('steel',[[x-.003,y-.011,y+.004,.128-i*.004],[x+.003,y-.016,y+.001,.128-i*.004]])
     }
-    for(const x of [.13,.162,.194]){
-      const y=.366-(x-.132)*.433
-      loft('steel',[[x-.004,y-.003,y+.007,.121],[x+.007,y-.007,y+.003,.121]])
-    }
+    loft('steel',[[.1,.309,.32,.018],[.148,.308,.32,.016],[.267,.285,.298,.011]])
     block('recess',.487,-.036,0,.036,.042,.265)
     block('steel',.51,-.037,0,.016,.014,.217)
   }
   for (const s of sides) {
+    // Angled upper eyelids shelter the side glazing and carry a
+    // binocular overhang above the two forward terrain cameras.
+    if(!far)loft('steel',[[.05,.213,.249,.03,.295],[.082,.259,.308,.062,.284],
+      [.138,.269,.32,.083,.267],[.277,.238,.277,.069,.236],[.336,.224,.26,.034,.185]],s)
+    loft('armor',[[.055,.24,.263,.036,.289],[.095,.286,.316,.089,.261],
+      [.154,.289,.32,.091,.238],[.266,.265,.294,.099,.221],[.341,.238,.267,.039,.181]],s,.21)
+    if(!far)loft('steel',[[.108,.308,.323,.015,.148],[.16,.305,.326,.014,.143],
+      [.239,.286,.302,.013,.134],[.282,.275,.288,.012,.117]],s,.14)
+    if(!far){
+      for(let j=0;j<5;j++){
+        const x=.134+.026*j,y=.323-.0048*j
+        plate('steel',[[x-.009,y-.007,.021],[x-.009,y-.007,.123],
+          [x+.012,y-.015,.117],[x+.012,y-.015,.021]],up,.008,s,.003)
+      }
+      loft('steel',[[.284,.208,.251,.032,.106],[.313,.19,.251,.073,.099],
+        [.34,.202,.237,.062,.09]],s,.18)
+      plate('recess',[[.339,.205,.036],[.339,.205,.143],[.339,.235,.143],[.339,.235,.036]],
+        [1,0,0],.005,s)
+      for(const d of [.057,.109]){
+        disc('steel',.341,.219,d,.015,.009,12,s,true)
+        disc('glass',.349,.219,d,.011,.004,12,s,true)
+      }
+      // A swept trunk protects the transfer case behind the steering
+      // axle. The service pan is removable from below.
+      loft('recess',[[-.386,-.145,-.109,.058,.169],[-.207,-.153,-.106,.069,.186],
+        [.089,-.139,-.089,.079,.151],[.233,-.115,-.074,.031,.127]],s)
+      loft('steel',[[-.34,-.147,-.135,.066,.166],[-.31,-.163,-.137,.074,.161],
+        [-.014,-.151,-.124,.069,.155],[.049,-.14,-.12,.045,.146]],s)
+      rod('steel',[.047,-.108,.174],[.217,-.104,.175],.021,s,9)
+    }
     // Boxed track shoulders. The segmented skirts follow the return,
     // revealing the end sprockets and the working run at the ground.
     loft('steel',[[-.495,.049,.098,.074,.398],[-.451,.044,.161,.118,.403],
@@ -82,28 +123,25 @@ export function gunCarriage(h:Tooling, far:boolean) {
       [.487,.033,.064,.064,.277]],s,.18)
     // Recessed continuous armoured window, with a heavy divider just
     // inboard of each side-facing terrain camera.
-    loft('steel',[[.155,.196,.221,.015,.303],[.241,.193,.213,.016,.295],
+    if(!far)loft('steel',[[.155,.196,.221,.015,.303],[.241,.193,.213,.016,.295],
       [.336,.173,.189,.017,.22]],s)
     loft('steel',[[.228,.211,.296,.019,.298],[.266,.195,.3,.014,.28],
       [.298,.181,.269,.018,.24]],s)
     loft('armor',[[.004,.154,.239,.056,.301],[.066,.142,.273,.065,.326],
       [.112,.159,.318,.052,.313],[.162,.198,.293,.029,.298]],s)
-    loft('armor',[[.119,.341,.349,.021,.279],[.152,.344,.36,.022,.285],
-      [.241,.297,.314,.018,.263],[.284,.273,.286,.019,.22]],s)
+    if(!far)loft('armor',[[.119,.305,.319,.021,.279],[.152,.311,.325,.022,.285],
+      [.241,.279,.305,.018,.263],[.284,.268,.286,.019,.22]],s)
     loft('team',[[.103,.263,.284,.015,.36],[.149,.216,.24,.013,.327]],s)
     if(!far){
       rod('steel',[.332,.216,.176],[.245,.243,.295],.007,s)
       rod('steel',[.377,.159,.171],[.427,.113,.175],.018,s)
       rod('armor',[.379,.168,.171],[.407,.142,.171],.021,s)
-      for(const x of [.17,.224,.259])fixing([x,.359-(x-.152)*.492,.27],up,.005,s)
-      for(const i of [0,1,2]){
-        const z=.07+i*.043
-        disc('recess',.308,.254,z,.017,.019,10,s,true)
-        disc('glass',.326,.254,z,.012,.006,10,s,true)
-      }
+      for(const x of [.165,.23])fixing([x,.325-(x-.152)*.222,.287-(x-.152)*.27],up,.005,s)
     }
-    plate('team',[[.263,.214,.385],[.356,.19,.393],[.396,.154,.382],
-      [.396,.154,.355],[.356,.191,.364],[.264,.216,.354]],up,.005,s)
+    // Carry the formation band around the fender break. Its lower face
+    // follows the stamping all the way down to the projector brow.
+    loft('team',[[.292,.201,.217,.022,.365],[.364,.178,.195,.022,.365],
+      [.435,.109,.128,.023,.349],[.46,.085,.099,.023,.315]],s,.07)
     // Lit projector recessed under a folded lip. Faceted leading
     // corners protect the light when pushing through rubble.
     loft('recess',[[.419,.053,.102,.056,.368],[.467,.041,.071,.055,.324]],s)
@@ -137,7 +175,16 @@ export function gunCarriage(h:Tooling, far:boolean) {
         rod('steel',[x,.069,.536],[x,.147,.536],.009,s)
       }
       block('recess',-.365,.215,.457,.048,.019,.017,s)
-      plate('team',[[.265,.213,.413],[.3,.206,.424],[.296,.206,.464],[.261,.215,.455]],up,.008,s)
+      plate('steel',[[.275,.217,.289],[.275,.217,.447],[.293,.211,.447],[.293,.211,.289]],
+        up,.008,s,.003)
+      for(const d of [.31,.413]){
+        rod('steel',[.287,.224,d],[.329,.207,d],.007,s,7)
+        rod('trim',[.319,.208,d],[.332,.205,d],.008,s,6)
+      }
+      loft('steel',[[.397,.066,.101,.016,.443],[.439,.034,.108,.024,.411],
+        [.472,.012,.072,.026,.349]],s)
+      plate('recess',[[.458,.02,.347],[.472,.047,.328],[.45,.088,.372],[.431,.069,.399]],
+        [1,0,1],.01,s)
     }
     // Access hatch over each transfer case and spaced side armour.
     for(let i=0;i<3;i++){
@@ -191,8 +238,6 @@ export function gunCarriage(h:Tooling, far:boolean) {
       rod(d?'steel':'recess',[.256,.218+d,.469],[.356,.186+d,.475],.007,s)
       rod(d?'steel':'recess',[.356,.186+d,.475],[.436,.117+d,.453],.007,s)
     }
-    plate('team',[[.351,.179,.484],[.374,.159,.484],
-      [.374,.151,.484],[.349,.174,.484]],out,.004,s)
     rod('steel',[.357,.073,.133],[.484,.008,.1],.011,s)
     rod('trim',[.367,.153,.145],[.489,.052,.105],.005,s)
     for(const z of [.282,.349]){

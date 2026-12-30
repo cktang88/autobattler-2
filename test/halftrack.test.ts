@@ -14,29 +14,40 @@ function assemble(chassis:string,gun:string,far:boolean) {
   u.root.updateMatrixWorld(true);
   const meshes:T.Mesh[]=[];
   u.root.traverse(m=>{if(m instanceof T.Mesh)meshes.push(m)});
-  return {u,solids:solidsFor(u,meshes)};
+  const solids=solidsFor(u,meshes);
+  const tip=new T.Vector3(), start=new T.Vector3(), axis=new T.Vector3();
+  function aim(point:T.Vector3,tube:number){
+    const t=u.turrets[0], m=t.muzzles[tube];
+    layGun(t,t.yaw.parent!.matrixWorld,point,tube);
+    u.root.updateMatrixWorld(true);
+    tip.setFromMatrixPosition(m.matrixWorld);
+    axis.setFromMatrixColumn(m.matrixWorld,0).normalize();
+    // Project the trunnion onto this particular bore. Measure the
+    // signed distance before reusing the pivot vector for the start.
+    start.setFromMatrixPosition(t.pitch.matrixWorld).sub(tip);
+    const back=start.dot(axis);
+    const label=chassis+' '+gun+' tube '+tube+' at '+point.toArray()+', far='+far;
+    assert.ok(back<0,label);
+    start.copy(tip).addScaledVector(axis,back);
+    assert.equal(obstacle(solids,undefined,0,start,tip)?.name,undefined,label);
+  }
+  return {u,solids,aim};
 }
 
 test('Aegis scans at rest, raises its race aft and refuses impossible depression without fouling the array',()=>{
-  const tip=new T.Vector3(),start=new T.Vector3(),axis=new T.Vector3(),point=new T.Vector3();
+  const point=new T.Vector3();
   for(const far of [true,false])for(const gun of frameGuns('aegis',0)){
-    const {u,solids}=assemble('aegis',gun,far);
+    const {u,solids,aim}=assemble('aegis',gun,far);
     const t=u.turrets[0], scan=u.body.getObjectByName('aegisArray')!.parent!;
     u.animate(1,.05,0);
     assert.ok(Math.abs(scan.rotation.y)>1);
-    for(const [tube,m] of t.muzzles.entries()){
+    for(const tube of t.muzzles.keys()){
       for(let j=-18;j<18;j++){
         const a=j*Math.PI/18;
         u.animate(j*.23,.05,.6);
         for(const r of [1.75,8]){
           point.set(Math.cos(a)*r,.42,Math.sin(a)*r);
-          layGun(t,t.yaw.parent!.matrixWorld,point,tube);
-          u.root.updateMatrixWorld(true);
-          tip.setFromMatrixPosition(m.matrixWorld);
-          start.setFromMatrixPosition(t.pitch.matrixWorld).sub(tip);
-          axis.setFromMatrixColumn(m.matrixWorld,0).normalize();
-          start.copy(tip).addScaledVector(axis,start.dot(axis));
-          assert.equal(obstacle(solids,undefined,0,start,tip)?.name,undefined,gun+' in own roof at '+j*10);
+          aim(point,tube);
           const blocked=obstruction(solids,undefined,0,t,tube,point);
           if(r===8)assert.equal(blocked,null,gun+' out of arc at '+j*10);
           if(j===-18){
@@ -65,10 +76,24 @@ test('steering tyre and track meet the same ground plane on both production half
   }
 });
 
+test('the lower Carriage rocket cells clear both the visor and the outer optic rails at minimum range',()=>{
+  const target=new T.Vector3();
+  for(const far of [true,false]){
+    const {u,aim}=assemble('carriage','rockets',far);
+    const t=u.turrets[0];
+    assert.equal(t.muzzles.length,4);
+    for(const tube of t.muzzles.keys())for(let degree=-48;degree<=48;degree+=3){
+      const a=degree*Math.PI/180;
+      target.set(.8*Math.cos(a),.42,.8*Math.sin(a));
+      aim(target,tube);
+    }
+  }
+});
+
 test('Warden raises its blade for travel without entering the gun envelope',()=>{
-  const point=new T.Vector3(), tip=new T.Vector3(), start=new T.Vector3(), axis=new T.Vector3();
+  const point=new T.Vector3();
   for(const far of [true,false])for(const gun of frameGuns('warden',0)){
-    const {u,solids}=assemble('warden',gun,far);
+    const {u,solids,aim}=assemble('warden',gun,far);
     const t=u.turrets[0], blade=u.body.getObjectByName('roadBlade')!;
     let floor=0;
     for(const speed of [0,.5,1,0]){
@@ -82,17 +107,11 @@ test('Warden raises its blade for travel without entering the gun envelope',()=>
         continue;
       }
       assert.ok(height-floor>speed*.06);
-      for(const [tube,m] of t.muzzles.entries())for(let j=-10;j<=10;j++){
+      for(const tube of t.muzzles.keys())for(let j=-10;j<=10;j++){
         const a=j*Math.PI/30;
         for(const r of [.8,1.3,6]){
           point.set(Math.cos(a)*r,.42,Math.sin(a)*r);
-          layGun(t,t.yaw.parent!.matrixWorld,point,tube);
-          u.root.updateMatrixWorld(true);
-          tip.setFromMatrixPosition(m.matrixWorld);
-          axis.setFromMatrixColumn(m.matrixWorld,0).normalize();
-          start.setFromMatrixPosition(t.pitch.matrixWorld).sub(tip);
-          start.copy(tip).addScaledVector(axis,start.dot(axis));
-          assert.equal(obstacle(solids,undefined,0,start,tip)?.name,undefined,gun+' in raised blade at '+j*6);
+          aim(point,tube);
           if(r===6)assert.equal(obstruction(solids,undefined,0,t,tube,point),null);
         }
       }

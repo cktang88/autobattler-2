@@ -231,21 +231,32 @@ export function runningGear(drive: string, seed: number, far: boolean, variant =
       tread.rotation.set(flank*.31,0,angle,'ZXY');
     }
     if(armoredAxle){
-      const rim=new T.TorusGeometry(.076,.0024,4,28)
-      part(hub,rim,'rubber',x,y,z+s*.062,1,1,1)
+      // The knuckle turns inside a dished reduction hub. One removable
+      // bead ring takes the clamping load, with a keyed valve at its lip.
+      const spun=(tag:string,profile:number[][])=>{
+        const g=new T.LatheGeometry(profile.map(([r,w])=>new T.Vector2(r,w)),24)
+        part(hub,g,tag,x,y,z,1,1,1).rotation.x=s*Math.PI/2
+      }
+      spun('steel',[[.064,-.059],[.063,.056],[.067,.061],[.066,.068],[.061,.069],
+        [.057,.062],[.048,.058],[.041,.061],[.036,.068],[.029,.07],[.018,.07]])
+      spun('rubber',[[.079,.061],[.077,.065],[.072,.065],[.071,.061]])
       for(let i=0;i<22;i++){
         const a=i*Math.PI/11
         const lug=part(hub,cube,'rubber',x+.092*Math.cos(a),y+.092*Math.sin(a),z+s*.054,.018,.016,.015)
         lug.rotation.set(.29,s*.43,a,'ZXY')
-        if(i%2) continue
-        part(hub,cube,'steel',x+.048*Math.cos(a),y+.048*Math.sin(a),z+s*.066,.021,.011,.008).rotation.z=a+.17
       }
-      pin(hub,x,y,z+s*.074,.045,.006,'steel')
-      pin(hub,x,y,z+s*.079,.033,.006,'recess')
-      for(let i=0;i<10;i++){
-        const a=i*.2*Math.PI
-        pin(hub,x+.039*Math.cos(a),y+.039*Math.sin(a),z+s*.08,.003,.008,'trim')
+      pin(hub,x,y,z,.024,.145,'recess')
+      pin(hub,x,y,z+s*.073,.021,.007,'armor')
+      part(hub,cap,'steel',x,y,z+s*.078,.013,.007,.013).rotation.x=Math.PI/2
+      for(let i=0;i<8;i++){
+        const a=i*Math.PI/4,u=Math.cos(a),v=Math.sin(a);
+        part(hub,nut,'steel',x+u*.032,y+v*.032,z+s*.072,.004,.011,.004).rotation.x=Math.PI/2
+        part(hub,cube,'recess',x+u*.05,y+v*.05,z+s*.061,.012,.02,.006).rotation.z=a
+        const lock=a+.39
+        part(hub,cube,'steel',x+Math.cos(lock)*.055,y+Math.sin(lock)*.055,z+s*.066,.017,.009,.008).rotation.z=lock
       }
+      part(hub,cube,'brass',x+.058,y,z+s*.065,.007,.006,.017)
+      return
     }
     pin(hub,x,y,z,.065,.118,'steel');
     pin(hub,x,y,z+s*.06,.058,.008,'recess');
@@ -865,7 +876,8 @@ export function runningGear(drive: string, seed: number, far: boolean, variant =
         part(suspension,cube,'rubber',mid+x,y,z,pitch*1.09,.019,width*1.77).rotation.z=angle
         if(far)continue
         motion=[mid,half,-d,z]
-        part(suspension,shoe,i===0&&variant!=='juggernaut'?'armor':'steel',mid+x,y,z,pitch*(heavy?1:.79),.029,width*1.89).rotation.z=angle
+        const finish=armoredAxle?'recess':i===0&&variant!=='juggernaut'?'armor':'steel'
+        part(suspension,shoe,finish,mid+x,y,z,pitch*(heavy?1:.79),.029,width*1.89).rotation.z=angle
         if(heavy){
           const u=Math.cos(angle),v=Math.sin(angle)
           // Two contact pads either side of the guide gap, and the
