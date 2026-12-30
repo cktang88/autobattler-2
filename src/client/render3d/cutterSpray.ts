@@ -32,20 +32,41 @@ void main() {
   vec3 flux;
   vUv=position.xy;
   vKind=0.;
-  if(size<.7 && id>14.) {
+  if(size<.7 && (id>14. || id<0.)) {
     // Small focus laser. Skip the large plasma cloud and most ejecta.
     gl_Position=vec4(2.,2.,2.,1.);
     vFlux=vec3(0.);
     return;
   }
-  if(id<0.) {
-    // The second real lens contributes a separate pencil until the
-    // shared focal point. Its root uses the independent muzzle locator.
-    from=iTwin.xyz;
-    float gap=distance(from,a);
-    to=a+d*min(.27*range,3.9*gap);
-    width=(.099+.119*charge)*min(1.,gap*17.);
-    flux=vec3(.22,.71,1.85)*power*2.1;
+  if(id< -1.5) {
+    // Long, very soft reflection under the hot column. Evaluate it in
+    // the ground plane with depth testing so units occlude it. Air-to-air
+    // and nearly vertical shots have no illuminated footprint.
+    float h=max(0.,mix(a.y,b.y,u));
+    float halfSpan=(1.13+min(1.66,h*.86))*(.86+.21*charge);
+    vec3 point=mix(a,b,u)+crosswind*v*halfSpan;
+    point.y=.002;
+    float relief=1./(1.+.82*h*h);
+    float grazing=smoothstep(.23,1.16,length(delta.xz));
+    float gain=(.053+.11*charge)*grazing*power*iPhase.z;
+    vFlux=vec3(.012,.33,1.)*gain*relief*(1.-smoothstep(2.41,5.,h));
+    vKind=2.;
+    gl_Position=projectionMatrix*modelViewMatrix*vec4(point,1.);
+    return;
+  } else if(id<0.) {
+    // The two pencils start parallel to the real lens axes. Interpolate
+    // the offset and its tangent so they flow into the same hot column
+    // without a bright elbow, cracks between segments, or a join flash.
+    vec3 s=iTwin.xyz-a;
+    float gap=length(s);
+    float travel=min(.38*range,5.8*gap);
+    float x=clamp((u-.13)/.87,0.,1.);
+    vec3 p=a+d*(travel*u)+s*(1.-x*x*(3.-2.*x));
+    vec3 tangent=d*travel-s*(6.*x*(1.-x)/.87);
+    from=p-u*tangent;
+    to=p+(1.-u)*tangent;
+    width=(.092+.097*charge)*min(1.,gap*17.)*(1.+.51*x);
+    flux=vec3(.22,.71,1.85)*power*1.85*(1.-smoothstep(.63,1.,u));
     vKind=1.;
   } else {
     bool spray=id<66.;
@@ -113,7 +134,10 @@ void main(){
   float core=exp(-r*r*15.);
   float haze=exp(-r*r*4.);
   vec3 light;
-  if(vKind>.5) {
+  if(vKind>1.5) {
+    float fall=smoothstep(.0,.155,t)*(1.-smoothstep(.815,1.,t));
+    light=vFlux*fall*(haze*.47+core*.39)*(1.-smoothstep(.61,1.,abs(r)));
+  } else if(vKind>.5) {
     light=vFlux*(haze*.49+core)+vec3(vFlux.b)*exp(-r*r*47.)*.62;
   } else {
     float tail=smoothstep(0.,.79,t)*(1.-smoothstep(.8,1.,t));
@@ -137,7 +161,16 @@ export class CutterSpray {
   private count=0;
   constructor(pixel:{value:number}) {
     const vertices:number[]=[], indices:number[]=[];
-    for(let j=-1;j<88;j++) {
+    for(let j=-2;j<0;j++) {
+      // Shared edges keep the curved pencil watertight from either side.
+      const steps=j===-2 ? 4 : 8;
+      for(let k=0;k<=steps;k++){
+        const i=vertices.length/3;
+        vertices.push(k/steps,-1,j,k/steps,1,j);
+        if(k>0)indices.push(i-2,i,i+1,i-2,i+1,i-1);
+      }
+    }
+    for(let j=0;j<88;j++) {
       const i=vertices.length/3;
       vertices.push(0,-1,j,1,-1,j,1,1,j,0,1,j);
       indices.push(i,i+1,i+2,i,i+2,i+3);

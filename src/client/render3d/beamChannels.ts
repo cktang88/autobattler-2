@@ -214,6 +214,7 @@ const fragment = /* glsl */ `
           light += (fan*grit*pump*1.88 + gauss(r*6.6)*1.09)*vapor*heat;
         }
       }
+      if (!hit && family==1. && vDrive.w>.7) light *= .56;
       light *= edge*power;
     }
     // Four rays share one projector. The emitter would otherwise clip

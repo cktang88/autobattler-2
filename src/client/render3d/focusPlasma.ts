@@ -26,9 +26,9 @@ vec3 cuttingArc(float x, float y, float age, float seed, float charge, float cel
   vec3 edge=mix(vec3(.142,.002,1.),vec3(.018,.006,1.),charge);
   vec3 argon=mix(vec3(.007,.18,1.),vec3(.002,.38,1.),charge);
   float intake=exp(-d*1.73), weld=exp(-toPlate*1.97);
-  float hot=1.+.24*intake+.38*weld;
+  float hot=1.-.18*intake+.38*weld;
   float growth=smoothstep(0.,.16,age);
-  float waist=1.+.36*intake+.17*weld;
+  float waist=mix(.56,1.,smoothstep(0.,1.06,d))+.17*weld;
   float r=y/waist;
   float a=abs(r);
   float f=2.89*d-slope*3.1+seed;
