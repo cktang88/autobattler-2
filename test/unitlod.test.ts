@@ -43,3 +43,27 @@ test('socket support probes use transformed faces and detect open air', async ()
   assert.ok(Math.abs(b.surfaceY(1.4, 1) - 0.5) < 1e-6);
   assert.equal(b.surfaceY(0, 0), -Infinity);
 });
+
+test('small-unit camera detail follows the projected hull and does not flap near its threshold', async () => {
+  const { FieldView3D } = await import('../src/client/render3d/FieldView3D.ts');
+  const view = Object.assign(Object.create(FieldView3D.prototype), {
+    camera: new THREE.PerspectiveCamera(), v3: new THREE.Vector3(), cssH: 720, level: 0,
+  });
+  const rig = {
+    S: 1, L: .7, W: .65, height: .42, inFormation: false, inDetail: false,
+    tpl: { design: {chassis: 'scout'}, unit: {root: {name: 'foundry'}} },
+  };
+  const { FOV } = await import('../src/client/render3d/view3d.ts');
+  const focal = view.cssH / (2 * Math.tan(FOV * Math.PI / 360));
+  const rank = (span: number) => view.farRank(rig, 0, 0, -focal*rig.L/span);
+  assert.equal(rank(17), 'formation');
+  assert.equal(rank(32), true);
+  assert.equal(rank(59), true);
+  assert.equal(rank(66), undefined);
+  assert.equal(rank(59), undefined);
+  assert.equal(rank(54), true);
+  rig.tpl.design.chassis = 'longarm';
+  rig.S = 2;
+  rig.L = 2.34;
+  assert.equal(rank(104), undefined);
+});

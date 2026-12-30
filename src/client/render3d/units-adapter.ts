@@ -334,6 +334,7 @@ export class Rig {
   /** true for rigs that never move again (wrecks): transforms are not recomputed */
   frozen = false;
   inFormation = false;
+  inDetail = false;
   private settle = 2;
   /** walkers: odometer signed along the stride axis (runs back while reversing), its current sign, and how long the
    *  walk is held through a stop-start */
@@ -1223,6 +1224,7 @@ export class UnitLayer {
     const r = this.free.get(t.key)?.pop() ?? new Rig(t);
     if (r.dirty) r.restPose();
     r.inFormation = false;
+    r.inDetail = false;
     r.look = 'normal'; r.frozen = false; r.mv = 0; r.odo = 0; r.sodo = 0; r.driveDistance = r.driveTurn = r.steer = 0; r.way = 0; r.wodo = 0; r.wsign = 1; r.walkHold = 0; r.tr = r.tg = r.tb = 1;
     r.root.position.set(0, 0, 0); r.root.rotation.set(0, 0, 0); r.root.scale.setScalar(visualScale(t.unit)); // wrecks squash it
     return r;

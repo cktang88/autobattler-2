@@ -2358,6 +2358,15 @@ export class FieldView3D implements BattleView {
         || Math.abs(this.v3.y * projected) > .5 * this.cssH + margin;
       return span < 134 || (outside && span < 295);
     }
+    // A 0.7-cell scout at 43 px/cell only covers 30 pixels. Keep its
+    // animated field mesh until individual links and feed parts resolve.
+    // Separate thresholds keep a bobbing camera from swapping every frame.
+    if (rig.S <= 2 && rig.tpl.unit.root.name === 'foundry' && rig.tpl.design.chassis !== 'longarm') {
+      const extent = Math.max(rig.L, rig.W, rig.height);
+      const threshold = Math.max(43, (rig.S === 1 ? 56 : 78) / extent);
+      rig.inDetail = projected >= threshold * (rig.inDetail ? 1 : 1.1);
+      if (!rig.inDetail) return true;
+    }
     if(rig.S>=4 && this.level<2 && rig.tpl.unit.root.name==='foundry')
       return projected*Math.max(rig.L,rig.W)<88;
     return projected < (rig.S <= 2 ? 43 : 32) ? true : undefined;
