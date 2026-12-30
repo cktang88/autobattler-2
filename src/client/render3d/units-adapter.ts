@@ -1,3 +1,4 @@
+import { indexBatch } from './unitIndices.ts';
 import type { SunShadow } from './shadow3d.ts';
 import { limitPitch } from '../proto3d/pitchStops.ts';
 import { layGun } from './fireControl.ts';
@@ -951,8 +952,7 @@ class Pool {
       im.frustumCulled = false;
       // Camera instances occupy a prefix. Only the light pass needs the
       // trailing casters. Keep one upload and one batch for both passes.
-      im.onBeforeShadow = () => { im.count = this.shadowCount; };
-      im.onAfterShadow = () => { im.count = this.cameraCount; };
+      indexBatch(im, () => { im.count = this.shadowCount; }, () => { im.count = this.cameraCount; });
       im.castShadow = false; // applyShadow() below
       im.receiveShadow = !this.tpl.isBlob[j];
       im.renderOrder = this.tpl.isBlob[j] ? 1 : 0;
