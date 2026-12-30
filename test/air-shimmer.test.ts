@@ -92,3 +92,22 @@ test('refraction skips multiview cameras and discarded MSAA attachments',()=>{
   assert.equal(copies.length,0)
   pass.dispose()
 })
+
+test('a ground pressure ripple shares one depth-aware pass with engine wash and stays inside the sampled area', () => {
+  const { pass,draw,copies,counts }=fixture()
+  pass.begin(0)
+  pass.pressure(0,0,0,1)
+  pass.pressure(0,0,1,-1)
+  assert.equal(pass.enabled,false)
+  pass.add(.5,.22,0,.28)
+  pass.pressure(0,0,1.4,1.1)
+  draw()
+  assert.deepEqual(counts,[2])
+  assert.equal(copies.length,1)
+  assert.ok(copies[0].containsPoint(new T.Vector2(400,300)))
+  assert.ok(copies[0].getSize(new T.Vector2()).x<550)
+  const gain = pass['amplitude']
+  assert.ok(gain.getX(0)>0 && gain.getX(1)<0)
+  assert.ok(Math.abs(gain.getX(1))<=4.5)
+  pass.dispose()
+})

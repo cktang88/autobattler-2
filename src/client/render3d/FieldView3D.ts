@@ -10,6 +10,7 @@ import { batteryLane, breechBlast, incendiaryHit, nuclearHit, payloadWake, purge
 import { GravityRelease, dispenserCell } from './gravity-release.ts';
 import { gravityRoll, STORE_PAINT, vaneDeployment } from './gravityBody.ts';
 import { discharge, readElectrodes, type ArcContact } from './discharge.ts';
+import { PressureFronts } from './pressureFront.ts';
 import { ordnanceScale } from './ordnance.ts';
 import { BattleQueue } from './battleQueue.ts'
 import { ToolContacts } from './toolContact.ts';
@@ -333,7 +334,8 @@ function styleOf(id: string): WStyle {
     const j = ((h % 1000) / 1000 - 0.5) * 0.12; // +-6% per module
     const base = ROUND_TINT[fam] ?? [1, 0.75, 0.4];
     const shellLength = rw * (id === 'siege240' ? 4.2 : fam === 'flak' ? 3 : fam === 'he' ? 3.2 : 3.5);
-    const muzzle = id==='inferno' || id==='siegeplasma' ? id : MUZZLE[fam] ?? null;
+    const muzzle = id==='inferno' || id==='siegeplasma' || id==='concussion' ? id :
+      id==='cannon' ? 'smoothbore' : MUZZLE[fam] ?? null;
     st = { fam, s, rw, shellLength, flash, plume, trace, impulse, blast, tint: [base[0], clamp(base[1] * (1 + j), 0, 1), clamp(base[2] * (1 - j), 0, 1)], def, muzzle };
     STYLES.set(id, st);
   }
@@ -392,6 +394,8 @@ const LOOK = {
   /** cluster cargo shell: dull grey canister, yellow bands */
   cluster: look([0.24, 0.25, 0.22], [1, 0.78, 0.08], SHELL_PAT.rings, [1.6, 0.6, 0.15]),
   /** Dark steel, copper and brass driving bands. Only the base tracer burns white-hot. */
+  pressure: look([.1,.117,.117], [.63,.57,.37], SHELL_PAT.jacket, [1.7,.61,.16]),
+  he: look([.094,.115,.071], [.56,.346,.143], SHELL_PAT.jacket, [2.1,.57,.134]),
   siege: look([.099, .119, .14], [.72, .31, .13], SHELL_PAT.jacket, [2.6, .75, .12], .025),
   doom: look([.069, .082, .105], [.79, .49, .21], SHELL_PAT.jacket, [3.2, .9, .15], .055),
   /** One identification stripe over non-emissive painted metal. */
@@ -567,6 +571,7 @@ export class FieldView3D implements BattleView {
   private scatter = new GroundScatter();
   private ruts = new Ruts();
   private lift = new RepulsorWake();
+  private pressure = new PressureFronts();
   private selectionMarks = selectionBatch(FIELD_W * FIELD_H);
   private fxRoot = new THREE.Group();
   // live instances
@@ -1178,6 +1183,7 @@ export class FieldView3D implements BattleView {
     this.ruts.clear();
     this.selectionMarks.visible = true;
     this.fx.clear();
+    this.pressure.clear();
     this.shake.clear();
     this.projRec.clear();
     this.withheld?.clear();
@@ -1279,7 +1285,7 @@ export class FieldView3D implements BattleView {
     if (newTick) {
       const n = battle.tick - this.lastTick;
       jump = this.lastTick >= 0 && n > 40;
-      if (jump) this.contacts.clear();
+      if (jump) { this.contacts.clear(); this.pressure.clear(); }
       // ticks per second as observed by this view (speed x frame pacing), measured over >= 0.2 s windows; the time since
       // the previous snapshot includes this frame; long gaps (pause, background tab) say nothing about the rate
       const span = this.sinceTick + dt;
@@ -1420,6 +1426,7 @@ export class FieldView3D implements BattleView {
     this.fx.eye.copy(this.camera.position);
     this.fx.viewFrom(this.camera, this.renderer.domElement.height, this.sun);
     this.fx.update(dt);
+    this.pressure.submit(this.post?.shimmer, this.time);
     // shake comes from shake3d (located, sized jolts); the effects' own unlocated trauma is not used
     this.fx.trauma = 0;
     this.shake.update(dt);
@@ -2273,10 +2280,18 @@ export class FieldView3D implements BattleView {
               roundT(.16,rw*.45,2.3,1.7,.9);
               trailAlong(rec.length*.5,'contrail',1,.14);
             } else roundT(rw * 2.5, rw * 0.45, 1.6, 0.95, 0.4);
-          } else if (st.fam === 'he') { // olive HE shell, short orange tracer, a smoke wisp
-            proj.body(X, H, Z, dx, dy, dz, rec.length, rw, 0.55, 0.55, 0.35);
-            roundT(rw * 4, rw * 0.45, 1.7, 0.85, 0.3);
-            trailAlong(0, 'shell', 0.4 + sz * 0.6, 0.35);
+          } else if (st.fam === 'he') {
+            // Show the driving band against the darker casing. Keep
+            // tracer combustion behind the base and outside the crown.
+            const pressure=p.moduleId==='concussion';
+            proj.shell('ogive',X,H,Z,dx,dy,dz,rec.length,rw,0,pressure ? LOOK.pressure : LOOK.he);
+            const base=rec.length*.5, tail=Math.min(flown,base+rw*(pressure ? 5.6 : 6.5));
+            if (!inTube && tail>base) {
+              const tip=base+.4*(tail-base);
+              proj.round(bx(tail),by(tail),bz(tail),bx(base),by(base),bz(base),rw*.23,1.17,.44,.086);
+              proj.round(bx(tip),by(tip),bz(tip),bx(base),by(base),bz(base),rw*.135,2.06,1.21,.42);
+              if (!pressure) trailAlong(base,'shell',.24+sz*.28,.21);
+            }
           } else if (st.def?.id === 'siege240') { // 240 mm siege shell with a hot tracer
             proj.shell('ogive', X, H, Z, dx, dy, dz, rec.length, rw, 0, LOOK.siege);
             // The tracer burns at the base. Keep it and the hot wake
@@ -3240,7 +3255,9 @@ export class FieldView3D implements BattleView {
         if (e.shieldHit) { fx.shieldHit(e.x, yh, e.y, st.blast); break; }
         // knockback weapons shove the hull: dust kicked up under it
         if (st.fam !== 'melee' && st.def?.impulse && st.def.impulse > 0 && su && !su.flying && v && Math.random() < 0.7) fx.dustPuff(e.x, e.y, 0.3 + v.rig.S * 0.12);
-        if (SELF_IMPACT.has(st.fam)) break;
+        // A pressure shell generates one coherent wave even when it
+        // hits a whole squad. The hit events carry health and shield state.
+        if (e.moduleId==='concussion' || SELF_IMPACT.has(st.fam)) break;
         // explosive rounds without a blast radius (AT missiles) burst on the plate they hit; AP shells punch in with a
         // penetrator flash. (Rounds with a splash radius get theirs in 'explode', placed on the hull they struck.)
         if (EXPLOSIVE.has(st.fam) && !(st.def?.splash && st.def.splash > 0) && su) {
@@ -3333,6 +3350,10 @@ export class FieldView3D implements BattleView {
         // blast on the plate and the fireball around it. (The cargo shell of a cluster round splits in the air.)
         let ex = e.x, ez = e.y, ey = 0;
         const imp = EXPLOSIVE.has(st.fam) && st.fam !== 'flak' && !(st.fam === 'cluster' && e.radius >= 1.1) ? this.impactFor(e.x, e.y, e.moduleId, byId) : null;
+        if (e.moduleId==='concussion') {
+          this.pressure.strike(fx,e.x,e.y,e.radius,this.time,imp);
+          break;
+        }
         if (e.moduleId==='siegeplasma') {
           fx.aoeRing(e.x,0,e.y,e.radius,true);
           plasmaImpact(fx,imp?.x??e.x,imp?.y??0,imp?.z??e.y,r,imp?.nx,imp?.nz);

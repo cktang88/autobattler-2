@@ -73,7 +73,17 @@ export class AirShimmer extends Pass {
           float front=sin(radius*21.-clock*9.2+.71*a+.54*b);
           vec2 turbulence=vec2(sin(15.*p.z+5.*p.x+2.*b-clock*6.),
                               cos(12.*p.x-8.*p.y+2.*a-clock*4.));
-          vec2 offset=(radial*(1.43*front)+.49*turbulence)*smoothstep(.0,.74,chord)*gain*texel;
+          // Negative power tags the passing compression front of a shell.
+          // The leading shock and trailing rarefaction bend in opposite
+          // directions. Leave the air inside the expanding wave still.
+          vec2 offset;
+          if(gain<0.){
+            float d=radius-.79+.025*a+.014*b;
+            float wave=exp(-145.*d*d)-.59*exp(-114.*(d+.135)*(d+.135));
+            offset=(radial*1.89+.13*turbulence)*wave*smoothstep(.0,.35,chord)*(-gain)*texel;
+          }else{
+            offset=(radial*(1.43*front)+.49*turbulence)*smoothstep(.0,.74,chord)*gain*texel;
+          }
           vec4 base=texture2D(sceneColor,uv);
           vec4 bent=texture2D(sceneColor,uv+offset);
           // A displaced sample can cross the edge of a hot emitter in
@@ -94,9 +104,18 @@ export class AirShimmer extends Pass {
 
   /** World-space outlet and physical radius, before the exhaust spreads. */
   add(x:number,y:number,z:number,radius:number,strength=1){
+    if(strength>0)this.enqueue(x,y,z,radius*1.8,strength)
+  }
+
+  /** The peak of the distortion runs at 79% of the support radius. */
+  pressure(x:number,z:number,radius:number,strength:number){
+    if(strength>0)this.enqueue(x,.72*radius,z,radius/.79,-strength)
+  }
+
+  private enqueue(x:number,y:number,z:number,radius:number,strength:number){
     const p=this.pending,j=this.count*stride
-    if(y<=.001||radius<=0||strength<=0||j>=p.length||!Number.isFinite(x+y+z+radius+strength))return
-    p[j]=x;p[j+1]=y;p[j+2]=z;p[j+3]=radius*1.8;p[j+4]=strength
+    if(y<=.001||radius<=0||j>=p.length||!Number.isFinite(x+y+z+radius+strength))return
+    p[j]=x;p[j+1]=y;p[j+2]=z;p[j+3]=radius;p[j+4]=strength
     this.count++
     this.enabled=true
   }
@@ -124,7 +143,7 @@ export class AirShimmer extends Pass {
       if(nx+dx< -1||ny+dy< -1||nx-dx>1||ny-dy>1)continue
       const index=visible<limit?visible++:smallest
       this.spray.setXYZW(index,x,y,z,r)
-      const power=Math.min(4.5,pixels*.045*p[i+4])*T.MathUtils.smoothstep(pixels,18,42)
+      const power=Math.sign(p[i+4])*Math.min(4.5,pixels*.045*Math.abs(p[i+4]))*T.MathUtils.smoothstep(pixels,18,42)
       this.amplitude.setX(index,power)
       const j=stride*index
       regions[j]=(nx+1-dx)*width*.5

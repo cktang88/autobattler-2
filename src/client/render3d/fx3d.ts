@@ -1587,7 +1587,7 @@ function paintChip(paint: readonly [number, number, number] | undefined, dirt: r
 /** muzzle flash families (Fx3D.muzzleFx) */
 export type TrailKind = 'contrail' | 'rocket' | 'incend' | 'missile' | 'bigMissile' | 'shell' | 'heavyShell' | 'firebomb' | 'gauss' | 'spark' | 'orb' | 'flame' | 'bullet';
 export type WispKind = 'steam' | 'oil' | 'black' | 'elec' | 'dust';
-export type MuzzleKind = 'inferno' | 'siegeplasma' | 'gun' | 'gatling' | 'blast' | 'darts' | 'cannon' | 'ordnance' | 'he' | 'gauss' | 'sniper' | 'rocket' | 'missile' | 'mortar' | 'flak' | 'ac';
+export type MuzzleKind = 'inferno' | 'siegeplasma' | 'gun' | 'gatling' | 'blast' | 'darts' | 'cannon' | 'smoothbore' | 'concussion' | 'ordnance' | 'he' | 'gauss' | 'sniper' | 'rocket' | 'missile' | 'mortar' | 'flak' | 'ac';
 
 export interface GlowDef { x: number; y: number; z: number; size: number; life: number; ramp?: Ramp }
 
@@ -1803,7 +1803,7 @@ export class Fx3D {
   /** A gun's muzzle flash, sized q (~ its tongue length): a small white-hot core, the main tongue straight out of the
    *  barrel (x plume), prongs out of the flash hider at a random roll every shot (so the star changes shot to shot), or
    *  with brake set two jets thrown sideways out of a muzzle brake, and a faint bloom of light. It is over in 2-3 frames. */
-  private gunFlash(x: number, y: number, z: number, nx: number, nz: number, q: number, prongs: number, brake: boolean, h: number, plume = 1, life = 0.056, ramp: Ramp = RAMPS.ignition, ny = 0, axial = q): void {
+  private gunFlash(x: number, y: number, z: number, nx: number, nz: number, q: number, prongs: number, brake: boolean, h: number, plume = 1, life = 0.056, ramp: Ramp = RAMPS.ignition, ny = 0, axial = q, inset = 0): void {
     // Resolve the sideways and upward vectors in a plane perpendicular
     // to the bore. Even an elevated howitzer vents to both sides.
     const flat = Math.hypot(nx, nz);
@@ -1818,11 +1818,11 @@ export class Fx3D {
     this.add.emit(x + nx * len * 0.16, y + ny * len * 0.16, z + nz * len * 0.16, 0, 0, 0,
       life * 1.52, q * 1.36, q * 0.52, 0, 0, 0, 9, RAMPS.exhaust, h * 0.25);
     const roll = brake ? 0 : Math.random() * Math.PI * 2;
-    const count = brake ? 2 : Math.max(2, this.lodN(prongs));
+    const count = brake ? 2 : prongs ? Math.max(2, this.lodN(prongs)) : 0;
     for (let i = 0; i < count; i++) {
       const a = roll + i * Math.PI * 2 / count, c = Math.cos(a), up = Math.sin(a);
       const f = brake ? -BRAKE_CANT : R(0.36, 0.8), inv = 1 / Math.hypot(f, 1);
-      this.tongue(x, y, z, (nx * f + px * c - pz * ny * up) * inv, (ny * f + flat * up) * inv, (nz * f + pz * c + px * ny * up) * inv,
+      this.tongue(x - nx*inset, y - ny*inset, z - nz*inset, (nx * f + px * c - pz * ny * up) * inv, (ny * f + flat * up) * inv, (nz * f + pz * c + px * ny * up) * inv,
         brake ? ventLength(q) * R(.9, 1.05) : q * R(.46, .82), R(2.6, 3.6), life * (brake ? 1.05 : .95), RAMPS.exhaust, h);
     }
     // A detached knot of still-burning gas moves forward after the sharp flash has vanished.
@@ -2192,11 +2192,13 @@ export class Fx3D {
     const cool = kind === 'gauss' || kind === 'sniper';
     // Closely paired autocannons light the same patch of armour. A hot,
     // short pulse keeps the flash local to each tube during a burst.
+    const pressure=kind==='concussion';
+    const smooth=kind==='smoothbore';
     const scatter=kind==='blast' || kind==='darts';
     const rapid = kind==='gun' || kind==='ac' || kind==='gatling';
     const jet = rapid ? rapidFlash(kind,s,diameter) : 0;
     const coupling = rapid ? jet / rapidFlash(kind,s,0) : 1;
-    const gain = this.hdr * k * (.25+.75*coupling) * (scatter ? .215 : kind === 'gun' ? .46 : kind === 'ac' ? .52 : 1);
+    const gain = this.hdr * k * (.25+.75*coupling) * (pressure ? .33 : smooth ? .72 : scatter ? .215 : kind === 'gun' ? .46 : kind === 'ac' ? .52 : 1);
     // Keep a burst's reflected light on the fork and the first armor
     // plate. A small gun should never wash out its whole vehicle.
     const pool = rapid ? Math.min(.85+s*2.4,.32+jet*5) : .85+s*2.4;
@@ -2208,6 +2210,7 @@ export class Fx3D {
     // A large bore vents enough powder for the luminous centre to sit
     // out in the jet. A point light inside the brake clips its entire face.
     if (rapid) flashLead=jet*.33;
+    if (pressure || smooth) flashLead = (diameter || .07) * 2.1;
     if (scatter) flashLead = (diameter || .04) * 2.8;
     this.lights.pulse(this.eye, x + nx*flashLead, y + ny*flashLead, z + nz*flashLead,
       rapid ? pool*1.28 : 1.1+s*3.8, (rapid ? .058+.04*coupling : .085+s*.055) / (1+flashLead*.5), cool ? 0x80dfff : 0xffaf61, gain / (1 + flashLead));
@@ -2256,15 +2259,22 @@ export class Fx3D {
         }
         break;
       }
-      case 'cannon': case 'ordnance': case 'he': {
-        const heavy = kind === 'he', q = s * (heavy ? 1.27 : 1.05);
+      case 'smoothbore': case 'concussion': case 'cannon': case 'ordnance': case 'he': {
+        const heavy = kind === 'he';
+        // On the Riot brake the front port sits about half a bore behind
+        // the crown. Only the axial flame and the shell start on the lip.
+        const inset = pressure ? .62*diameter : 0;
+        const q = pressure ? Math.min(s*.78, diameter>0 ? .105+4.75*diameter : .47) :
+          smooth && diameter>0 ? Math.min(s, .16+6.36*diameter) : s * (heavy ? 1.27 : 1.05);
+        const light = h*(pressure ? .48 : smooth ? .83 : 1);
         // Slow arcing shells spend longer beside the muzzle. Vent sideways
         // through the brake so the powder cloud doesn't overtake the round.
         const artillery = kind === 'ordnance';
         const axial = artillery ? Math.min(q, .54) : q;
         const plume = artillery ? .72 * axial / Math.max(.001, q) : Math.min(heavy ? .8 : 1.04, 1.12 / q);
-        this.gunFlash(x, y, z, nx, nz, q, 2, true, h * 0.72, plume, .076, RAMPS.ignition, ny, axial);
-        if (y < 2.6) this.pools.add(x + nx * q, z + nz * q, GROUND_SPILL_Y, q * 1.8, q * 3.6, 0.17, 0.42 * h, 0.18 * h, 0.06 * h);
+        this.gunFlash(x, y, z, nx, nz, q, smooth ? 0 : 2, !smooth, light * .72,
+          pressure ? .8 : plume, pressure ? .059 : .076, RAMPS.ignition, ny, axial, inset);
+        if (y < 2.6) this.pools.add(x + nx * q, z + nz * q, GROUND_SPILL_Y, q * 1.8, q * 3.6, 0.17, 0.42 * light, 0.18 * light, 0.06 * light);
         // Break the pressure wake into separate lateral sheets that settle
         // into the same moving air as the wreck plume and vehicle wash.
         if (y < 2.6 && q > 0.45) {
@@ -2277,13 +2287,13 @@ export class Fx3D {
         // Scaling its radius and offset by the full blast had put a second
         // explosion over the barrel when seen from the front quarter.
         const vent = ventLength(q);
-        for (let sign = -1; sign <= 1; sign += 2) {
+        if (!smooth) for (let sign = -1; sign <= 1; sign += 2) {
           const vx = px * sign - nx * BRAKE_CANT, vy = -ny * BRAKE_CANT, vz = pz * sign - nz * BRAKE_CANT;
           const port = vent * .32, flow = vent * 3.6;
-          this.fire.emit(x + vx * port, y + vy * port, z + vz * port, vx * flow, .26 + vy * flow, vz * flow, .12,
-            vent * .35, vent * .69, sign * 3, 5, 0, 1, RAMPS.exhaust, h * .52);
+          this.fire.emit(x - nx*inset + vx * port, y - ny*inset + vy * port, z - nz*inset + vz * port, vx * flow, .26 + vy * flow, vz * flow, .12,
+            vent * .35, vent * .69, sign * 3, 5, 0, 1, RAMPS.exhaust, light * .52);
           const wash = q * 3.6;
-          this.alpha.emit(x + vx * port, y + vy * port, z + vz * port, vx * wash + this.windX, .35 + vy * wash, vz * wash + this.windZ,
+          this.alpha.emit(x - nx*inset + vx * port, y - ny*inset + vy * port, z - nz*inset + vz * port, vx * wash + this.windX, .35 + vy * wash, vz * wash + this.windZ,
             R(.57, .82), vent * .39, q * 1.36, sign * 2.25, 5, .48, 2, RAMPS.powder);
         }
         // A hollow pressure front normal to the bore. Sample the rim in world space.

@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { InstancedBufferGeometry, InstancedMesh, Matrix4, Mesh, Vector3 } from 'three';
+import { PressureFronts } from '../src/client/render3d/pressureFront.ts';
 import { Fx3D, type MuzzleKind } from '../src/client/render3d/fx3d.ts';
 
 // Tile 6 stores the flame's direction in iVel and its fixed port in iPos.
@@ -40,8 +41,8 @@ function withEffects(check: (fx: Fx3D) => void) {
 }
 
 test('muzzle flames follow posed barrels and opposing brake ports through elevation', () => withEffects(fx => {
-  const kinds: MuzzleKind[] = ['gun', 'gatling', 'cannon', 'ordnance', 'he', 'ac', 'gauss', 'mortar', 'sniper', 'flak', 'inferno', 'siegeplasma'];
-  const braked = new Set<MuzzleKind>(['cannon', 'ordnance', 'he', 'ac', 'sniper', 'flak']);
+  const kinds: MuzzleKind[] = ['gun', 'gatling', 'smoothbore', 'concussion', 'cannon', 'ordnance', 'he', 'ac', 'gauss', 'mortar', 'sniper', 'flak', 'inferno', 'siegeplasma'];
+  const braked = new Set<MuzzleKind>(['concussion', 'cannon', 'ordnance', 'he', 'ac', 'sniper', 'flak']);
   const tip = new Vector3(1, 2, 3);
   const axes = [
     new Vector3(.54, .67, .4).normalize(), new Vector3(0, 1, 0), new Vector3(0, -1, 0),
@@ -56,6 +57,7 @@ test('muzzle flames follow posed barrels and opposing brake ports through elevat
     const all = jets(fx, tip, label);
     const ports = all.filter(v => v.dot(axis) < .9999);
     assert.equal(all.length - ports.length, 1, label + ' missing axial jet');
+    if (kind==='smoothbore') assert.equal(ports.length,0,'plain tube has no lateral brake ports');
     if (!braked.has(kind)) continue;
     assert.equal(ports.length, 2, label);
     assert.ok(ports.every(v => v.dot(axis) < 0), label + ' brake exhaust must point back');
@@ -94,4 +96,45 @@ test('cannon and raised blast light pools stay under the moving tire sidewall', 
     pool.getMatrixAt(i, m);
     assert.ok(m.elements[13] > 0 && m.elements[13] < .005);
   }
+}));
+
+test('a short pressure brake lights the two side ports behind the actual crown', () => withEffects(fx=>{
+  const tip = new Vector3(2,1,3);
+  const dir = new Vector3(.1,.3,-.9).normalize();
+  fx.muzzleFx(tip.x,tip.y,tip.z,1,0,.75,'concussion',1,dir,0,.08);
+  fx.update(.016);
+  const ports:number[]=[];
+  fx.group.traverse(o=>{
+    if (!(o instanceof Mesh) || !(o.geometry instanceof InstancedBufferGeometry)) return;
+    const {iTex,iPos}=o.geometry.attributes;
+    if (!iTex || !iPos) return;
+    for(let i=0;i<o.geometry.instanceCount;i++) if(Math.floor(iTex.getX(i))===6) {
+      ports.push(new Vector3().fromBufferAttribute(iPos,i).sub(tip).dot(dir));
+    }
+  });
+  ports.sort((a,b)=>a-b);
+  assert.equal(ports.length,3);
+  assert.ok(Math.abs(ports[2])<1e-5);
+  for(const delta of ports.slice(0,2)) assert.ok(Math.abs(delta+.62*.08)<1e-5);
+}));
+
+test('a single concussion front expands to the precise splash edge, decelerates and clears', () => withEffects(fx=>{
+  const fronts = new PressureFronts();
+  const radii:number[]=[];
+  const sink={pressure(x:number,z:number,r:number,strength:number) {
+    assert.ok(strength>0);
+    assert.equal(x,5); assert.equal(z,6);
+    radii.push(r);
+  }};
+  fronts.strike(fx,5,6,2,10,{x:4.9,y:.33,z:6,nx:1,nz:0});
+  for(const dt of [0,.1,.2,.3,.4,1]) fronts.submit(sink,10+dt);
+  assert.equal(radii.length,4);
+  assert.ok(radii[0]>.1 && radii[3]>1.99 && radii[3]<=2);
+  assert.ok(radii[1]-radii[0]>radii[2]-radii[1] && radii[2]-radii[1]>radii[3]-radii[2]);
+  for(let i=0;i<200;i++) fronts.strike(fx,5,6,2,11,null);
+  fronts.submit(sink,11);
+  assert.equal(radii.length,4+64);
+  fronts.clear();
+  fronts.submit(sink,11.1);
+  assert.equal(radii.length,4+64);
 }));
