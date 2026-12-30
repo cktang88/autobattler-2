@@ -43,8 +43,9 @@ export interface Turret {
    * clearance cam beneath it follows the race's hull-relative angle. */
   table?: THREE.Group;
   /** The sight must look over the outer cheek at this radius. Both
-   * dimensions are in hull space, before the game scale is applied. */
-  apron?: { radius:number; level:number };
+   * dimensions are in hull space, before the game scale is applied.
+   * A contoured glacis can change the radius with signed table yaw. */
+  apron?: { radius:number | ((yaw:number)=>number); level:number };
   atStop?: boolean;
   /** A paired arm has its own horizontal trunnion. Train the shared
    * torso on the target and converge at this pin instead of the waist. */

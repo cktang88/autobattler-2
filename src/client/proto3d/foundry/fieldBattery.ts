@@ -22,7 +22,7 @@ export interface Battery {
   // Physical clearance cams for the jacket and the converging trunnion.
   depression?:(cosine:number)=>number
   convergence?:number
-  apron?:number
+  apron?:number | ((yaw:number)=>number)
   approach?: {start:number; end:number}
   finish:[number,number]
   // The pitch frame can carry additional guides and cheek pieces. Mount
@@ -106,7 +106,8 @@ export function fieldBattery(d:Design,team:0|1,far:boolean,L:number,W:number,S:n
         yaw.position.set(0,kit.axis,pin.y)
       }
     }
-    if (kit.apron) t.apron={radius:kit.apron/scale,level:.42/scale-body.position.y}
+    const apron=kit.apron
+    if (apron) t.apron={radius:typeof apron==='number'?apron/scale:yaw=>apron(yaw)/scale,level:.42/scale-body.position.y}
     if (kit.depression || kit.apron) {
       t.depression=kit.depression
       if (t.host!==undefined) t.table=turrets[leader].yaw

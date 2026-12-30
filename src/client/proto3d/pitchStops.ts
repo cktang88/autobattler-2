@@ -17,7 +17,8 @@ export function limitPitch(t:Joint, want:number, firing=false, boreY=0) {
     const z = race.position.z + pin.z * c;
     const yaw = race.rotation.y + (t.table ? t.yaw.rotation.y : 0);
     const along = x*Math.cos(yaw) - z*Math.sin(yaw);
-    const range = Math.sqrt(Math.max(0,t.apron.radius**2 - x*x - z*z + along*along)) - along;
+    const radius=typeof t.apron.radius==='number' ? t.apron.radius : t.apron.radius(race.rotation.y);
+    const range = Math.sqrt(Math.max(0,radius**2 - x*x - z*z + along*along)) - along;
     const height = t.apron.level - race.position.y - pin.y;
     low = Math.max(low, Math.atan2(height,range)-Math.asin(boreY/Math.hypot(height,range)));
   }

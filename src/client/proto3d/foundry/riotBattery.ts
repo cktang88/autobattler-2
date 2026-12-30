@@ -1,6 +1,7 @@
 import {Group} from 'three'
 import {projectorWorks,type Projector} from './projectorWorks.ts'
 import {outlet} from './rifleWorks.ts'
+import {pressureBrake} from './riotBarrels.ts'
 
 const signs=[-1,1],pi=Math.PI
 
@@ -47,8 +48,7 @@ function yoke(rig:Projector,side:number,length:number){
   m.seal()
 }
 
-// Short recoil airburst gun. Three machined baffles joined only by
-// the crown and keel bridges. The two side vents are open to the bore.
+// Short recoil airburst gun with a ported pressure liner.
 export function concussion(far:boolean,side=1){
   const rig=projectorWorks(far),{gun,slide,terminal,section}=rig
   gun.name='concussion'
@@ -56,23 +56,11 @@ export function concussion(far:boolean,side=1){
   terminal(0,0)
   yoke(rig,side,297)
   const m=section(slide),n=far?22:39
-  m.turn('steel',0,0,far?[[54,141],[391,136],[675,109],[728,117],[738,78]]:
+  m.turn('steel',0,0,far?[[54,141],[391,136],[675,109],[696,107],[696,78]]:
     [[31,121],[109,157],[339,155],[415,136],[458,138],[494,124],[562,121],[618,111],
-      [664,103],[706,111],[731,103],[738,78],[621,78]],n)
-  m.turn('recess',0,0,[[743,78],[587,78],[587,0]],n)
-  for(const x of [709,831,953]){
-    m.turn('steel',0,0,far?[[x,78],[x,165],[x+47,154],[x+47,78],[x,78]]:
-      [[x+4,78],[x,98],[x,148],[x+6,166],[x+14,171],[x+28,171],[x+41,159],
-       [x+47,143],[x+47,84],[x+41,78],[x+4,78]],n)
-    if(!far)m.band('trim',0,0,x+11,x+17,172,1,34)
-  }
-  for(const angle of [0,pi]){
-    m.casing('steel',0,0,angle,1.61,[[722,104],[722,166],[983,166],[983,103]],0,16)
-    if(!far)m.casing('armor',0,0,angle,.79,[[697,147],[723,173],[919,179],[969,168],[965,158],[724,155]],0,8)
-  }
-  const h=section(slide,[1,0,0,0])
-  h.turn('recess',0,0,[[984,79],[993,78],[998,80],[1000,85],[1000,92],[995,92]],n)
-  h.seal()
+      [664,103],[688,109],[696,107],[696,78]],n)
+  m.turn('recess',0,0,[[696,78],[587,78],[587,0]],n)
+  pressureBrake(rig,side)
   for(const s of signs){
     const a=m.sides(s)
     m.casing('armor',0,0,s*pi*.5,2.81,[[311,142],[342,169],[415,166],[512,145],[571,123],[392,122]],s*37,18)

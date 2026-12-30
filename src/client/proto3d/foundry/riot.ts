@@ -5,6 +5,8 @@ import type {Battery} from './fieldBattery.ts'
 import {riotFeed} from './lightCarriages.ts'
 import {riotReceiver} from './riotFeeds.ts'
 import {riotStation} from './riotBattery.ts'
+import {riotTube} from './riotBarrels.ts'
+import {riotTrunnion} from './riotTrunnions.ts'
 
 // Close assault: a low swept nose, armored hydraulic accumulators over
 // the two belts, and a folding V share. The bore sits low enough to fire
@@ -19,9 +21,9 @@ function pressurePack(a:Carving,s:number){
   lathe('steel',y,z,[[-1087,72],[-1017,128],[-929,141],[-127,141],[6,126],[107,61]],n)
   lathe('recess',y,z,[[-913,142],[-314,143]],n)
   for(const x of [-909,-318])lathe('armor',y,z,[[x-41,139],[x-24,159],[x+22,159],[x+48,137]],n)
-  stock('armor',[[-1061,271,346,73,1036],[-881,312,441,162,1054],[-686,354,457,175,1039],[-433,342,418,149,1013]],.15)
-  stock('armor',[[-419,324,416,147,1016],[-169,288,402,175,1047],[36,254,383,126,1082],[146,187,315,68,1006]],.14)
-  stock('team',[[-633,382,455,164,1037],[-525,351,435,155,1022]],.14)
+  stock('armor',[[-1061,271,327,73,1036],[-881,287,374,162,1054],[-686,315,387,175,1039],[-433,302,384,149,1013]],.15)
+  stock('armor',[[-419,288,379,147,1016],[-169,283,381,175,1047],[36,254,383,126,1082],[146,187,315,68,1006]],.14)
+  stock('team',[[-633,329,390,164,1037],[-525,318,387,155,1022]],.14)
   if(a.far)return
   lathe('steel',y,z,[[-856,143],[-763,148],[-371,144]],22)
   lathe('trim',y,z,[[-837,150],[-811,151]],22)
@@ -40,13 +42,13 @@ function pressurePack(a:Carving,s:number){
   rod('recess',[-274,232,1277],[61,219,1251],18)
   rod('steel',[53,219,1252],[153,211,1156],19)
   rod('trim',[103,213,1203],[116,212,1189],22)
-  stock('recess',[[-881,412,442,86,1059],[-684,396,463,102,1048],[-648,389,457,77,1041]],.13)
+  stock('recess',[[-881,346,375,86,1059],[-684,329,394,102,1048],[-648,327,389,77,1041]],.13)
   for(let j=0;j<5;j++){
     const x=-854+j*37
-    stock('steel',[[x,424,451+j*4,78,1063],[x+18,411,463+j*4,82,1057]],.11)
+    stock('steel',[[x,357,380+j*3,78,1063],[x+18,344,392+j*3,82,1057]],.11)
   }
-  rod('steel',[-341,383,1084],[-87,371,1127],18,16)
-  rod('trim',[-114,373,1123],[63,335,1106],11)
+  rod('steel',[-341,367,1084],[-87,358,1127],18,16)
+  rod('trim',[-114,361,1123],[63,335,1106],11)
 }
 
 // The cooling trunk is fixed between the final drives. Its rain lip
@@ -112,9 +114,9 @@ function tub(far:boolean){
     lathe('recess',183,692,[[-1521,68],[-1468,72]],far?8:20)
     stock('armor',[[-1012,122,298,122,785],[-735,109,388,166,847],[-432,96,369,209,851],[-61,93,325,211,812],[113,95,263,157,749]],.15)
     stock('steel',[[-189,128,276,119,856],[264,134,318,243,879],[541,147,288,222,928],[1019,81,162,154,892],[1139,55,92,76,829]],.13)
-    stock('armor',[[-108,254,333,119,824],[153,188,367,217,856],[416,221,328,218,934],[766,137,236,167,953]],.14)
+    stock('armor',[[-108,254,333,119,824],[153,188,352,217,856],[416,213,307,218,934],[766,137,236,167,953]],.14)
     stock('armor',[[723,142,253,171,944],[846,97,221,186,919],[1124,41,151,131,877],[1249,7,59,79,774]],.15)
-    stock('team',[[381,253,344,208,933],[492,211,318,201,941]],.15)
+    stock('team',[[381,241,322,208,933],[492,203,298,201,941]],.15)
     stock('armor',[[162,142,243,144,452],[513,93,211,204,551],[932,78,137,179,638],[1164,46,108,136,609]],.14)
     stock('steel',[[479,126,218,61,336],[793,97,169,91,394],[1173,39,109,86,473]],.14)
     optic(1154,64,481,52,s>0?'glass':'light')
@@ -137,7 +139,7 @@ function tub(far:boolean){
     panel('armor',1187,46,[[304,211],[397,164],[511,179],[546,238],[460,266],[318,243]])
     rod('steel',[519,241,1152],[519,241,1269],53,48,18)
     rod('trim',[519,241,1266],[519,241,1283],27,22,8)
-    stock('steel',[[139,273,363,61,793],[379,237,351,64,841],[721,155,273,54,864]],.17)
+    stock('steel',[[139,261,354,61,793],[379,226,325,64,841],[721,155,273,54,864]],.17)
     rod('steel',[558,254,987],[948,163,953],22)
     rod('trim',[921,169,956],[1123,104,904],13)
     stock('recess',[[801,157,237,75,945],[996,103,201,81,923],[1091,94,172,49,896]],.16)
@@ -292,7 +294,7 @@ function splitter(body:T.Group,bake:CastPart,far:boolean){
 
 // The breeches occupy two open trenches. Their inner cheeks share
 // a spine, or move back to the centre on a single-weapon installation.
-function saddle(far:boolean,offset:number){
+function saddle(far:boolean,offset:number,kind:string){
   const a=billet(far)
   const {stock,rod}=a
   const p=offset*1000,side=p+234
@@ -309,7 +311,7 @@ function saddle(far:boolean,offset:number){
   }
   // A stepped slew race leaves the forward quadrant clear. The bottom
   // flutes of the rotary cannon pass below the lip at point blank.
-  rod('steel',[0,9,0],[0,34,0],519,527,far?12:32)
+  rod('steel',[0,5,0],[0,24,0],481,478,far?12:32)
   rod('steel',[-91,31,0],[-91,87,0],419,412,far?12:32)
   stock('steel',[[-938,89,141,177],[-703,77,269,351],[-386,42,235,523],[29,51,151,532],[311,19,89,304]],.16)
   stock('armor',[[-1056,123,247,137],[-891,107,348,273],[-684,131,319,273],[-511,116,189,223]],.14)
@@ -331,14 +333,14 @@ function saddle(far:boolean,offset:number){
     }
   }
   if(p){
-    const width=Math.min(p-221,286)
-    stock('steel',[[-772,109,212,width*.82],[-619,92,387,width],[-132,119,492,width*.97],[271,126,432,width*.93],[586,164,261,width*.45]],.14)
+    const width=Math.min(p-233,218)
+    stock('steel',[[-772,109,212,width*.82],[-619,92,387,width],[-132,119,492,width*.97],[188,127,422,width*.87],[429,164,266,width*.37]],.14)
     stock('armor',[[-537,303,431,width*.91],[-369,336,502,width],[-189,392,521,width*.94]],.13)
-    stock('armor',[[-175,371,528,width*.97],[141,298,542,width],[488,253,396,width*.61]],.13)
-    stock('recess',[[311,263,362,98],[537,187,348,139],[616,239,314,58]],.14)
-    a.optic(599,279,-28,54,'light')
+    stock('armor',[[-175,371,528,width*.97],[118,298,542,width],[344,256,396,width*.61]],.13)
+    stock('recess',[[248,263,365,83],[357,193,348,88],[421,239,314,54]],.14)
+    a.optic(402,279,-28,54,'light')
     if(!far){
-      a.optic(604,279,47,28,'glass')
+      a.optic(407,279,47,28,'glass')
       a.vent(-284,518,0,114,118)
       for(const s of [-1,1]){
         const {stock,rod}=a.sides(s)
@@ -347,31 +349,24 @@ function saddle(far:boolean,offset:number){
         rod('steel',[-435,476,z],[-268,527,z],15,14,8)
         rod('trim',[-413,483,z],[-398,487,z],18,17,8)
       }
-      stock('steel',[[22,422,541,112],[138,477,559,103],[327,342,468,81]],.15)
+      stock('steel',[[22,422,541,112],[113,477,559,103],[259,363,458,72]],.15)
       a.rod('steel',[122,539,0],[122,577,0],81,77,18)
       a.rod('recess',[122,574,0],[122,586,0],63,59,18)
       a.rod('armor',[122,578,0],[122,597,0],51,47,14)
     }
   }
   for(const sign of [-1,1]){
-    const {stock,rod,panel,optic,lathe,vent}=a.sides(sign)
+    const {stock,rod,lathe,vent}=a.sides(sign)
     const w=Math.max(side,387)
     stock('steel',[[-686,88,183,73,w-205],[-449,76,202,183,w-119],[-54,68,165,221,w-95],[289,39,121,144,w-101]],.19)
-    stock('steel',[[-441,129,196,66,side-72],[-191,99,443,91,side],[21,98,471,81,side+43],[248,92,338,68,side+24],[446,124,233,24,side-32]],.14)
-    stock('armor',[[-241,184,384,51,side+36],[-57,181,449,81,side+65],[104,113,427,94,side+69],[384,149,278,48,side+32]],.14)
-    stock('armor',[[387,149,285,42,side+21],[518,159,243,33,side],[562,177,198,16,side-17]],.15)
+    riotTrunnion(a,sign,p,kind)
     rod('steel',[0,359,p+126],[0,359,side+135],117,96,far?9:20)
     rod('recess',[0,359,side+127],[0,359,side+151],91,87,far?9:20)
     if(p){
       // A narrow inner journal lets the second AA battery toe in under
       // full elevation. The stepped collar stops short of the tube sweep.
       rod('steel',[0,359,0],[0,359,p-192],99,85,far?8:16)
-      rod('steel',[0,359,p-193],[0,359,p-113],49,44,far?8:16)
-    }
-    else{
-      stock('armor',[[-716,164,277,93,318],[-363,161,444,193,456],[24,173,369,201,509],[391,169,274,108,481]],.15)
-      stock('team',[[-316,322,447,197,469],[-221,309,429,191,483]],.15)
-      optic(389,242,486,76,sign>0?'glass':'light')
+      rod('steel',[0,359,p-193],[0,359,p-155],43,38,far?8:16)
     }
     const trail=Math.max(p-25,442)
     stock('steel',[[-984,152,288,119,trail-113],[-781,83,417,203,trail-43],[-571,113,303,161,trail],[-403,108,247,126,trail+37]],.17)
@@ -383,9 +378,6 @@ function saddle(far:boolean,offset:number){
     rod('trim',[0,359,side+149],[0,359,side+163],68,66,20)
     rod('steel',[0,359,side+161],[0,359,side+174],53,49,16)
     rod('recess',[0,359,side+174],[0,359,side+177],26,23,8)
-    panel('steel',side+101,23,[[-171,197],[-49,136],[162,129],[327,229],[247,294],[127,232],[-73,242]])
-    rod('steel',[-127,204,side+112],[94,183,side+149],23)
-    rod('trim',[87,184,side+149],[337,202,side+74],11)
     rod('steel',[-675,198,trail+96],[-323,152,side+62],29)
     rod('trim',[-344,154,side+61],[-171,186,side+97],17)
     stock('steel',[[-843,433,449,72,trail],[-766,413,482,88,trail+17],[-567,372,405,61,trail+64]],.15)
@@ -427,14 +419,27 @@ function mantle(far:boolean,id:string,side:number,single:boolean,length:number,b
   return riotReceiver(a,id,side,length,breadth)
 }
 
-export function riot(far:boolean,pair:boolean):Battery {
+export function riot(far:boolean,pair:boolean,kind:string):Battery {
+  const narrow=kind==='shotgun'||kind==='grenade'
+  // The nose drops between the taller track packs. Bias the opening by
+  // the main trunnion's toe-in at 1.5 cells (10° or 15.5°). Both guns
+  // ride one table so the follower must use that same signed bearing.
+  const toe=pair?(narrow?.17:.27):0
+  function apron(yaw:number){
+    const nose=Math.cos(yaw+toe)
+    return 1.93-.454*T.MathUtils.smoothstep(nose,pair?.914:.75,pair?.979:.93)
+  }
   return {hull:tub(far),gear:'treads',equipment:(body,bake)=>splitter(body,bake,far),
-    deck:slot=>riotFeed(saddle(far,slot),far,slot),ring,axis:axle,rise:.352,finish:[0x626e72,0x766552],
+    deck:slot=>riotFeed(saddle(far,slot,kind),far,slot),ring,axis:axle,rise:.352,
+    // Split the paired batteries just before the forward or trailing
+    // tube crosses the director at the centre of the rotating saddle.
+    convergence:narrow?.404:.647,
+    apron:kind==='grenade'?undefined:apron,finish:[0x626e72,0x766552],
     fit(id,side){
       const battery=riotStation(id,far,side)
       if(battery)return battery
-      const length=id==='quad20'?1.612:id==='grenade'?1.197:id==='flechette'?1.529:1.314
+      const length=id==='quad20'?1.612:id==='grenade'?1.197:id==='flechette'?1.581:1.134
       const breadth=id==='quad20'?.735:id==='grenade'?.763:.868
-      return {length,breadth,guard:mantle(far,id,side,!pair,length,breadth)}
+      return {length,breadth,weapon:riotTube(id,far,side),guard:mantle(far,id,side,!pair,length,breadth)}
     }}
 }
