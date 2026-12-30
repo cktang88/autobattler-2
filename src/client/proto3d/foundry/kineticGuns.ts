@@ -1,9 +1,10 @@
 // Stations and travel are in the gun's own normalized coordinates. All
 // subassemblies bake into an existing receiver, recoil or spindle batch.
-import type { Group, Mesh } from 'three';
+import { LatheGeometry, Vector2, type BufferGeometry, type Group, type Mesh } from 'three';
 import type { Surface } from './hulls.ts';
 
 interface Tools {
+  mesh:(tag:Surface,geometry:BufferGeometry,x:number,y:number,z:number)=>Mesh;
   plate:(tag:Surface,a:number,b:number,y:number,z:number,h:number,w:number,
     taper?:number,rake?:number,cut?:number)=>Mesh;
   box:(tag:Surface,a:number,b:number,y:number,z:number,h:number,w:number)=>Mesh;
@@ -238,4 +239,324 @@ export function rotary(t:Tools, spin:Group, compact:boolean, flank:number) {
     cover('steel',.505,.535,0,0,.155,a,.97,1.01);
     tube('steel',.528,.54,.151*Math.cos(a),.151*Math.sin(a),.01,.008,6);
   }
+}
+
+/** Turn a profile about the bore. Pairs are axial station and radius.
+ * Partial sectors leave real light paths through the compensator. */
+function turn(t:Tools,tag:Surface,y:number,z:number,profile:number[][],
+              segments=24,start=0,sweep=Math.PI*2) {
+  const lathe=new LatheGeometry(profile.map(([x,r])=>new Vector2(r,x)),segments,start,sweep);
+  return t.mesh(tag,lathe.rotateZ(-Math.PI/2),0,y,z);
+}
+
+/** Skyfortress uses a short flash suppressor after its time-fuze coils.
+ * The siege rifle instead has a wide three-stage brake. Neither carries
+ * a solid disk across the opening where the shell starts. */
+export function portBrake(t:Tools,sky:boolean,a:number,y:number,z:number,r:number) {
+  const {tube,box,gun,markMuzzle}=t;
+  const lip=sky?.977:.968, inR=r*.758, outR=r*(sky?1.285:1.372);
+  const n=sky?18:32, k=sky?.003:.006;
+  gun.userData.boreDiameter=inR*2;
+  markMuzzle(1,y,z);
+  const collar=(x0:number,x1:number,d:number)=>{
+    turn(t,'steel',y,z,[[x0,inR],[x0,d-k],[x0+k,d],[x1-k,d],[x1,d-k],
+      [x1,inR],[x0,inR]],n);
+  };
+  collar(a+.005,a+.024,outR);
+  collar(lip,1-k,outR);
+  const split=sky?.943:.914;
+  if(sky){
+    collar(split-k,split+k,outR*.961);
+    // Two insulated coil windings. The short metal keepers remain
+    // visible through the breaks in the outer weather shield.
+    const sign=Math.sign(y);
+    for(const x of [.77,.816]){
+      tube('recess',x,x+.043,y,z,r*1.487,r*1.487,16);
+      tube('brass',x+.01,x+.032,y,z,r*1.529,r*1.529,18);
+      tube('steel',x+.019,x+.024,y,z,r*1.548,r*1.548,18);
+      for(const side of sides)t.cover('steel',x-.004,x+.046,y,z,r*1.704,
+        sign>0?side*1.16:Math.PI+side*1.16,1.55,.98);
+    }
+    box('steel',.709,.837,y+sign*r*1.51,z,.011,.017);
+    tube('steel',a-.012,a+.011,y,z,r*1.49,outR,18);
+  }else{
+    for(const x of [split-.021,split+.022])collar(x-.0075,x+.0075,outR*1.046);
+    tube('steel',a-.036,a-.011,y,z,r*1.068,outR,32);
+    tube('steel',a-.011,a+.012,y,z,outR,outR,32);
+    tube('trim',a-.014,a-.007,y,z,outR*1.015,outR*1.015,32);
+  }
+  const half=sky?.861:.998;
+  for(const side of sides) {
+    const x0=a+.022,x1=lip+.002;
+    const outer=outR*.953;
+    turn(t,'steel',y,z,[[x0,inR],[x0,outer],[x1,outer],[x1,inR],[x0,inR]],
+      n/2,side*Math.PI/2-half,2*half);
+    // Square closure faces on each cut edge of the sector.
+    for(const edge of sides){
+      const c=side*Math.cos(half),s=edge*Math.sin(half),mid=(outer+inR)*.5;
+      box('steel',x0,x1,y+c*mid,z+s*mid,outer-inR,r*.071).rotation.x=side*edge*half;
+    }
+    if(!sky){
+      box('steel',x0-.004,x1+.005,y+side*outR*.947,z,.012,.05);
+      for(const x of [x0+.012,x1-.01])tube('steel',x-.005,x+.005,y+side*outR,z,.006,.006,6).rotation.z=Math.PI/2;
+    }
+  }
+  turn(t,'trim',y,z,[[1-k,inR],[1-k,r*1.066],[1,r*.997],[1,inR+k*.64],[1-k,inR]],n);
+  if(!sky)for(let i=0;i<8;i++){
+    const b=i*Math.PI/4, w=y+outR*.859*Math.sin(b),v=z+outR*.859*Math.cos(b);
+    tube('recess',.988,.995,w,v,.0068,.0068,10);
+    tube('steel',.992,.996,w,v,.0041,.0041,6);
+  }
+}
+
+export function heavyBallistics(t:Tools,sky:boolean,flank:number) {
+  if(sky)airDefence(t,flank);
+  else siegeCarriage(t,flank);
+}
+
+/** Four independent feed lanes in a shared elevating frame. Each outer
+ * cassette shows the next rounds stepping down behind a fixed shield.
+ * A separate ganged reader sits opposite the direct-view objective. */
+function airDefence(t:Tools,flank:number) {
+  const {tube,plate,box,mount,gun,recoil,loom,cover}=t;
+  mount(gun);
+  plate('steel',.039,.45,.116,0,.076,.165,.583,-.51);
+  plate('armor',.051,.296,.152,0,.083,.178,.731,-.48);
+  plate('recess',.064,.244,.189,0,.02,.135,.83,-.27);
+  for(let j=0;j<6;j++) {
+    const x=.073+.026*j;
+    box('steel',x,x+.012,.199,0,.015,.119-j*.004).rotation.z=-.33;
+  }
+  for(const side of sides) {
+    const z=side*.192;
+    plate('steel',-.079,.126,.046,z,.181,.054,.84,-.27);
+    plate('recess',.105,.352,.037,z,.164,.029,.91,-.22);
+    for(const x of [.109,.313]) {
+      plate('steel',x-.015,x+.039,.045,z,.211,.058,.847,-.33);
+      plate('armor',x-.006,x+.027,.072,side*.208,.157,.037,.914,-.31);
+      for(const y of [.02,.119])
+        tube('steel',x,x+.021,y,side*.228,.009,.008,6).rotation.y=Math.PI/2;
+    }
+    for(const y of [.129,-.028]) {
+      plate('steel',.134,.342,y,side*.201,.045,.064,.865,-.112);
+      tube('steel',.126,.319,y,side*.228,.009,.009,10);
+    }
+    for(let i=0;i<4;i++){
+      const y=.004+i*.037;
+      const drop=(m:Mesh)=>{m.userData.machine=[4,0,-.037,0];};
+      drop(tube('steel',.137,.249,y,side*.211,.016,.015,12));
+      drop(tube('brass',.162,.177,y,side*.211,.017,.017,12));
+      drop(tube('steel',.246,.27,y,side*.211,.015,.012,12));
+      drop(tube('trim',.268,.303,y,side*.211,.012,.004,12));
+      drop(box('steel',.193,.217,y,side*.224,.034,.012));
+    }
+    if(side!==flank) {
+      plate('steel',.094,.239,.164,side*.133,.069,.096,.903,-.31);
+      for(const sign of sides){
+        const zz=side*.137+sign*.019;
+        tube('recess',.191,.238,.175,zz,.019,.019,14);
+        tube('glass',.229,.24,.175,zz,.013,.013,12);
+        tube('steel',.132,.214,.201,zz,.012,.009,10);
+      }
+      plate('armor',.063,.25,.205,side*.129,.027,.1,.931,.18);
+    }
+    // The ratchet driving the strip and its spring cylinder retract
+    // behind the magazine. A smaller impulse cylinder drives the next
+    // link down. Its lock nut rides with the feed pawl.
+    plate('steel',.335,.476,.042,side*.188,.105,.059,.494,-.44);
+    plate('armor',.345,.424,.054,side*.205,.079,.04,.61,-.412);
+    tube('steel',.332,.467,.041,side*.217,.016,.013,14);
+    tube('trim',.367,.415,.041,side*.217,.017,.016,14);
+    for(const x of [.352,.422]) {
+      tube('steel',x-.011,x+.012,.041,side*.216,.021,.021,16);
+      tube('steel',x-.006,x+.006,.041,side*.237,.008,.008,6).rotation.y=Math.PI/2;
+    }
+    for(const x of [.121,.324]) {
+      const sign=x<.2?1:-1;
+      const y=.116;
+      tube('steel',x-.017,x+.017,y,side*.223,.026,.026,16).rotation.y=Math.PI/2;
+      tube('recess',x-.006,x+.006,y,side*.241,.02,.02,12).rotation.y=Math.PI/2;
+      const latch=tube('steel',x-.008,x+.008,y,side*.246,.013,.013,6);
+      latch.rotation.y=Math.PI/2;
+      latch.userData.machine=[4,0,-.013,0];
+      const pawl=plate('steel',x-.013+sign*.01,x+.012+sign*.01,y,side*.24,.052,.011,.68,-.21);
+      pawl.userData.machine=[4,0,-.013,0];
+    }
+    tube('steel',.26,.515,.101,side*.124,.039,.029,18);
+    for(const x of [.288,.391,.483])tube('steel',x,x+.018,.101,side*.124,.042,.04,16);
+    loom('rubber',.01,[.162,.153,side*.081],[.219,.193,side*.083],[.354,.184,side*.09],
+      [.434,.142,side*.117],[.442,.118,side*.123]);
+    loom('steel',.008,[.273,.121,side*.113],[.306,.148,side*.142],
+      [.407,.141,side*.161],[.438,.095,side*.176]);
+  }
+  mount(recoil);
+  // The sliding beam and forward barrel brace collect all four tube
+  // bearings. Chrome guides telescope into the stationary shoulders.
+  for(const side of sides) {
+    // Load from each tube goes into a separate half of the
+    // split clamp. Only the tie moves between the two pairs.
+    plate('steel',.684,.721,0,side*.137,.126,.019,.793,-.207);
+    box('recess',.692,.711,0,side*.145,.043,.012);
+    for(const row of sides) {
+      const y=row*.065;
+      plate('steel',.672,.736,y,side*.131,.083,.033,.861,-.169);
+      tube('steel',.685,.717,y,side*.146,.021,.022,16).rotation.y=Math.PI/2;
+      tube('recess',.694,.71,y,side*.162,.016,.016,14).rotation.y=Math.PI/2;
+      tube('steel',.692,.713,y,side*.167,.009,.009,6).rotation.y=Math.PI/2;
+      tube('steel',.641,.669,row*.106,side*.076,.016,.016,14);
+      tube('steel',.689,.717,row*.124,side*.073,.01,.01,6).rotation.z=Math.PI/2;
+      tube('steel',.75,.775,row*.085,side*.085,.03,.031,18);
+      tube('steel',.787,.832,row*.124,side*.085,.013,.011,12);
+      loom('steel',.005,[.708,row*.112,side*.111],[.734,row*.136,side*.109],
+        [.771,row*.138,side*.092],[.801,row*.129,side*.085]);
+      // Coolant enters near the rear of the tubes. The short
+      // hard line ends under the seat of the barrel brace.
+      tube('steel',.401,.595,row*.076,side*.111,.02,.015,14);
+      tube('steel',.452,.517,row*.081,side*.113,.021,.021,14);
+      tube('trim',.476,.491,row*.081,side*.113,.022,.022,12);
+      tube('steel',.54,.601,row*.076,side*.115,.019,.018,14);
+      loom('steel',.007,[.56,row*.078,side*.117],[.602,row*.087,side*.134],
+        [.657,row*.092,side*.139],[.688,row*.092,side*.128]);
+    }
+    tube('trim',.395,.704,.101,side*.124,.014,.014,12);
+    tube('steel',.622,.707,.101,side*.124,.022,.025,14);
+    plate('steel',.674,.731,0,side*.117,.202,.039,.914,-.15);
+    for(const row of sides) {
+      const z=side*.088,y=row*.075;
+      tube('steel',.658,.73,y,z,.042,.044,20);
+      tube('steel',.723,.746,y,z,.044,.03,18);
+      tube('trim',.739,.747,y,z,.036,.033,14);
+      cover('steel',.531,.677,y,z,.042,side*1.12,1.806,.901);
+      tube('steel',.644,.669,y,z,.038,.041,16);
+      tube('steel',.691,.73,row*.104,.127*side,.009,.009,6);
+      plate('steel',.658,.726,row*.106,side*.045,.025,.106,.78,-.19);
+      box('recess',.679,.709,row*.121,side*.049,.007,.066);
+    }
+  }
+}
+
+/** The twin external recoil cylinders are clamped into a tension cradle.
+ * A forked ram pushes the next charge between them, with its links and
+ * transfer dogs returning together behind the sliding breech. */
+function siegeCarriage(t:Tools,flank:number) {
+  const {tube,plate,box,mount,gun,recoil,loom,cover}=t;
+  mount(gun);
+  plate('steel',.024,.398,.106,0,.089,.136,.75,-.317);
+  plate('recess',.048,.344,.148,0,.019,.114,.926,-.24);
+  plate('steel',.304,.398,.134,0,.072,.156,.83,-.332);
+  ram(tube('steel',.035,.18,.159,0,.043,.044,22),.083);
+  ram(tube('brass',.071,.092,.159,0,.045,.045,22),.083);
+  ram(tube('trim',.175,.224,.159,0,.045,.016,18),.083);
+  ram(plate('steel',.031,.06,.168,0,.078,.119,.931,-.22),.083);
+  for(const s of sides) {
+    const z=s*.151;
+    tube('trim',.008,.329,.175,s*.062,.01,.01,12);
+    ram(plate('steel',.023,.088,.181,s*.061,.052,.039,.936,-.145),.083);
+    const pin=tube('steel',.043,.059,.207,s*.062,.009,.009,6);
+    pin.rotation.z=Math.PI/2;
+    ram(pin,.083);
+    // Segmented burst shield and hinged inspection panels. The
+    // caps and plumbing stay put when the moving head returns.
+    plate('steel',.006,.19,.157,s*.098,.067,.074,.972,.214);
+    plate('armor',.031,.157,.186,s*.101,.052,.071,.818,-.279);
+    box('recess',.056,.125,.211,s*.099,.006,.04);
+    for(const x of [.051,.117]){
+      tube('steel',x,x+.021,.203,s*.128,.009,.01,12);
+      tube('steel',x,x+.014,.215,s*.106,.008,.008,6).rotation.z=Math.PI/2;
+    }
+    tube('steel',.199,.359,.161,s*.087,.025,.023,16);
+    tube('steel',.246,.303,.161,s*.087,.027,.028,18);
+    tube('trim',.249,.258,.161,s*.087,.028,.029,18);
+    loom('steel',.008,[.347,.162,s*.087],[.369,.181,s*.096],
+      [.384,.174,s*.123],[.379,.151,s*.147]);
+    cover('steel',.026,.331,.075,z,.097,s*.652,2.136,.89);
+    cover('armor',.04,.236,.075,z,.102,s*.54,1.842,.91);
+    plate('steel',-.006,.326,.153,z,.046,.069,.791,-.34);
+    for(const x of [.022,.209,.311,.373]){
+      const r=.099-.021*x/.373;
+      tube('steel',x,x+.021,.075,z,r,r*.982,24);
+      tube('trim',x+.011,x+.017,.075,z,r*1.012,r*1.012,22);
+      plate('steel',x-.004,x+.031,.075+r*.906,z,.039,.07,.856,-.224);
+      for(const side of sides)tube('steel',x+.004,x+.019,.075+r*1.1,z+side*.017,.009,.009,6).rotation.z=Math.PI/2;
+    }
+    tube('steel',.404,.427,.075,z,.076,.065,24);
+    tube('recess',.419,.436,.075,z,.055,.055,24);
+    tube('steel',.431,.448,.075,z,.046,.044,24);
+    tube('rubber',.442,.451,.075,z,.038,.038,20);
+    for(let i=0;i<8;i++){
+      const a=i*Math.PI/4;
+      tube('steel',.421,.435,.075+Math.sin(a)*.058,z+Math.cos(a)*.058,.006,.006,6);
+    }
+    // Return line runs outside each cylinder. Both ends are retained
+    // under split saddles and terminate in hexagonal compression nuts.
+    tube('steel',.045,.341,.092,s*.243,.013,.009,14);
+    for(const x of [.067,.202,.293]){
+      plate('steel',x,x+.023,.091,s*.228,.044,.053,.914,-.233);
+      tube('steel',x+.002,x+.019,.089,s*.256,.009,.009,6).rotation.y=Math.PI/2;
+    }
+    loom('steel',.009,[.326,.092,s*.242],[.365,.092,s*.24],[.391,.121,s*.208],[.388,.132,s*.182]);
+    loom('rubber',.011,[.065,.093,s*.242],[.003,.083,s*.24],[-.033,.067,s*.208],[-.095,.062,s*.17]);
+    if(s!==flank) {
+      tube('steel',-.119,.162,.183,s*.123,.039,.037,20);
+      tube('steel',.151,.184,.183,s*.123,.04,.028,16);
+      for(const x of [-.068,.097])plate('steel',x,x+.031,.172,s*.123,.115,.091,.957,-.151);
+      loom('steel',.01,[.17,.186,s*.124],[.218,.192,s*.124],[.248,.162,s*.148],[.248,.121,s*.184]);
+    }
+  }
+  mount(recoil);
+  for(const s of sides){
+    const z=s*.151;
+    for (const x of [.523,.593]){
+      tube('steel',x,x+.021,.075,z,.048,.048,22);
+      tube('trim',x+.001,x+.007,.075,z,.049,.049,18);
+    }
+    cover('steel',.538,.603,.075,z,.055,s*1.583,1.676,.939);
+    tube('steel',.552,.574,.08,s*.203,.018,.019,16).rotation.y=Math.PI/2;
+    tube('recess',.554,.571,.08,s*.214,.014,.014,14).rotation.y=Math.PI/2;
+    tube('steel',.557,.567,.08,s*.222,.01,.01,6).rotation.y=Math.PI/2;
+    for(const x of [.532,.59]){
+      tube('steel',x,x+.023,.12,z,.025,.025,12);
+      tube('trim',x+.016,x+.021,.12,z,.0255,.0255,12);
+      tube('steel',x,x+.021,.141,z,.011,.011,6).rotation.z=Math.PI/2;
+    }
+    // The cushion line loops over the clevis rather than through it.
+    loom('steel',.009,[.545,.122,s*.163],[.555,.15,s*.182],
+      [.585,.149,s*.182],[.604,.123,s*.161]);
+    tube('steel',.598,.625,.075,z,.038,.032,18);
+    tube('steel',.619,.632,.075,z,.02,.021,6);
+    plate('steel',.591,.635,.05,s*.096,.136,.096,.693,-.26);
+    tube('steel',.601,.628,.026,s*.135,.019,.019,6).rotation.y=Math.PI/2;
+    loom('steel',.009,[.578,.114,s*.146],[.582,.137,s*.14],
+      [.61,.141,s*.092],[.627,.103,s*.063],[.622,.074,s*.062]);
+    // Rupture disc and its low-pressure connection sit proud of the
+    // forward extractor sleeve and recoil with the mirror head.
+    cover('steel',.64,.736,0,0,.085,s*1.245,1.655,.96);
+    tube('steel',.645,.751,.037,s*.076,.013,.01,14);
+    for(const x of [.667,.712]){
+      plate('steel',x,x+.023,.038,s*.068,.044,.046,.793,-.245);
+      tube('steel',x+.005,x+.018,.037,s*.093,.009,.009,6).rotation.y=Math.PI/2;
+    }
+    tube('steel',.749,.79,.055,s*.045,.013,.013,14);
+  }
+  // Forward check valve and burst cap. The short armoured line
+  // joins the collector below the mirror seat.
+  plate('steel',.648,.716,.081,0,.035,.064,.938,-.246);
+  tube('steel',.657,.684,.099,0,.022,.021,20).rotation.z=Math.PI/2;
+  tube('recess',.661,.68,.114,0,.016,.016,16).rotation.z=Math.PI/2;
+  tube('steel',.663,.679,.12,0,.012,.012,6).rotation.z=Math.PI/2;
+  for(const side of sides) {
+    loom('steel',.006,[.677,.09,.026*side],[.684,.091,.047*side],
+      [.703,.068,.068*side],[.721,.042,.076*side]);
+    for(const x of [.648,.728]){
+      cover('steel',x,x+.015,0,0,.089,side*1.198,1.88,.98);
+      tube('steel',x+.001,x+.012,.065,.061*side,.01,.01,6).rotation.y=Math.PI/2;
+    }
+  }
+  tube('steel',.723,.753,0,0,.084,.078,28);
+  tube('steel',.689,.707,0,0,.086,.086,28);
+  tube('steel',.768,.785,0,0,.078,.082,28);
+  tube('steel',.741,.797,.095,0,.027,.027,14);
+  tube('recess',.733,.742,.095,0,.021,.023,14);
+  tube('glass',.731,.737,.095,0,.018,.018,14);
+  plate('steel',.758,.805,.119,0,.019,.069,.836,.17);
 }

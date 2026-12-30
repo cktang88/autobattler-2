@@ -3,7 +3,7 @@ import {flightCassette} from './flightCassette.ts';
 import {payloadBay} from './payloadBay.ts';
 import {infernoProjector,siegeProjector} from './thermalProjectors.ts';
 import * as THREE from 'three';
-import { massDriver, rotary } from './kineticGuns.ts';
+import { massDriver, rotary, heavyBallistics, portBrake } from './kineticGuns.ts';
 
 type Surface = 'ion'|'brass'|'armor'|'steel'|'recess'|'trim'|'team'|'glass'|'light'|'heat'|'rubber';
 const colors = {ion:0x96c8ff, brass:0xc39045, armor:0x536060, steel:0x353c44, recess:0x0b1014, trim:0xadb4ae,
@@ -37,7 +37,7 @@ function gunGeometry(kind:string, seed:number, far:boolean, chassis:string, flan
   gun.add(recoil);
   let parent = gun;
   function workshop() {
-    return {gun,recoil,plate,tube,box,cover,loom,markMuzzle,mount(g:THREE.Group){parent=g;}};
+    return {gun,recoil,plate,tube,box,cover,loom,mesh,markMuzzle,mount(g:THREE.Group){parent=g;}};
   }
   function markMuzzle(x:number,y:number,z:number) {
     const marker=new THREE.Object3D();
@@ -2061,7 +2061,7 @@ function gunGeometry(kind:string, seed:number, far:boolean, chassis:string, flan
         if(!far){
           tube('trim',.019,end-.019,barrage?-.041:.075,side*.192,.012,.009,8);
           for(const x of [.064,end-.111])plate('steel',x,x+.024,barrage?-.057:.054,side*.189,.071,.047,.819,-.193);
-          if(sky)sight(.232,.15,side*.151);
+          if(sky&&side===flank)sight(.232,.15,side*.151);
           if(!barrage){
             parent=recoil;
             plate('steel',.688,.724,0,side*.116,.196,.029,.905);
@@ -2114,6 +2114,9 @@ function gunGeometry(kind:string, seed:number, far:boolean, chassis:string, flan
         parent=gun;
       }
     }
+    const airburst=id==='skyfortress';
+    const machined=!far&&(airburst||id==='siege240');
+    if(machined)heavyBallistics(workshop(),airburst,flank);
     parent=recoil;
     for(let i=0;i<barrels;i++){
       const z=triple?.091*Math.cos(i*2*Math.PI/3+Math.PI/2):barrels===1?0:i%2?.088:-.088;
@@ -2357,6 +2360,10 @@ function gunGeometry(kind:string, seed:number, far:boolean, chassis:string, flan
         }
         tube('trim',brake-.028,brake-.018,y,z,r*.985);
         tube('rubber',brake-.018,brake,y,z,r);
+      }
+      if(machined){
+        portBrake(workshop(),airburst,brake,y,z,r);
+        continue;
       }
       if(/how|siege240|doomsday|barrage/.test(id)){
         if(id==='doomsday'&&i===0)for(const side of sides){

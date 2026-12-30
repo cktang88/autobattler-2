@@ -64,3 +64,28 @@ test('only the Avenger barrels rotate, while the chain advances on the fixed rec
     }
   }
 });
+
+test('open airburst and siege brakes retain the exact firing lanes through recoil',()=>{
+  for(const [kind,chassis,n,r] of [
+    ['siege240','leviathan',1,.066],['skyfortress','goliath',4,.025],
+  ] as const) {
+    const near=buildGun(kind,1,false,chassis);
+    const far=buildGun(kind,1,true,chassis);
+    assert.equal(near.userData.boreDiameter,2*r*.758);
+    assert.equal(near.userData.boreDiameter,far.userData.boreDiameter);
+    const tips=openTo(near,r*.758*.92,.112);
+    assert.equal(tips.length,n);
+    assert.deepEqual(tips.map(m=>m.position.toArray()),
+      far.getObjectsByProperty('name','muzzle').map(m=>m.position.toArray()));
+    for(const tip of tips)assert.equal(tip.parent?.name,'recoil');
+    const slide=near.getObjectByName('recoil')!;
+    slide.position.x=-.118;
+    near.updateMatrixWorld();
+    for(const tip of tips)assert.equal(tip.getWorldPosition(new T.Vector3()).x,.882);
+    const moving:T.Object3D[]=[];
+    near.traverse(p=>{if(p.userData.machine?.[0]===4)moving.push(p);});
+    const step=kind==='skyfortress'?2:1;
+    assert.ok(moving.some(p=>Math.abs(p.userData.machine[step])>.03));
+    assert.ok(moving.every(p=>p.parent===near));
+  }
+});
