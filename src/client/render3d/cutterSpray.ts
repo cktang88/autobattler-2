@@ -18,7 +18,7 @@ float hash(float id) {
 }
 void main() {
   vec3 a=iGun.xyz, b=iPlate.xyz;
-  float charge=iGun.w;
+  float charge=iGun.w, size=iPhase.w;
   float time=iPlate.w, tail=iTwin.w, power=iPhase.y;
   vec3 delta=b-a;
   float range=length(delta);
@@ -32,6 +32,12 @@ void main() {
   vec3 flux;
   vUv=position.xy;
   vKind=0.;
+  if(size<.7 && id>14.) {
+    // Small focus laser. Skip the large plasma cloud and most ejecta.
+    gl_Position=vec4(2.,2.,2.,1.);
+    vFlux=vec3(0.);
+    return;
+  }
   if(id<0.) {
     // The second real lens contributes a separate pencil until the
     // shared focal point. Its root uses the independent muzzle locator.
@@ -57,7 +63,7 @@ void main() {
     float falloff=1.-smoothstep(.29,1.,t);
     if(spray) {
       // Eject toward the source, with a hotter, faster fan above the lip.
-      float speedK=.64+.58*charge;
+      float speedK=(.64+.58*charge)*sqrt(size);
       float cone=(2.88+6.63*speed)*speedK;
       vec3 dir=crosswind*cos(angle)+rise*sin(angle);
       vec3 vel=(-d*(1.35+6.*r)+dir*(.45+1.04*q)*cone+vec3(0.,1.51+4.9*speed,0.))*speedK;
@@ -90,6 +96,7 @@ void main() {
   vec2 line=h.xy*k.z-k.xy*h.z;
   vec2 across=vec2(-line.y,line.x)*inversesqrt(max(1.e-14,dot(line,line)));
   float pixel=max(.0001,-p.z*uPxK);
+  width*=size;
   float r=max(width,pixel*1.7);
   vFlux=flux*sqrt(clamp(width/r,0.,1.))*iPhase.z;
   p.xy+=across*v*r;
@@ -149,14 +156,14 @@ export class CutterSpray {
     this.mesh.renderOrder=10;
     this.mesh.visible=false;
   }
-  add(a:T.Vector3,b:T.Vector3,twin:T.Vector3,charge:number,time:number,tail:number,seed:number,shaft:number,hdr:number) {
+  add(a:T.Vector3,b:T.Vector3,twin:T.Vector3,charge:number,time:number,tail:number,seed:number,shaft:number,hdr:number,size:number) {
     if(this.count>=MAX)return;
     const i=this.count++;
     const [source,impact,other,phase]=this.streams;
     source.setXYZW(i,a.x,a.y,a.z,charge);
     impact.setXYZW(i,b.x,b.y,b.z,time);
     other.setXYZW(i,twin.x,twin.y,twin.z,tail);
-    phase.setXYZW(i,seed,shaft,hdr,0);
+    phase.setXYZW(i,seed,shaft,hdr,size);
   }
   flush(){
     this.geometry.instanceCount=this.count;

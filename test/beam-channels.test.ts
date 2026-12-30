@@ -199,3 +199,18 @@ test('the two real collimators move together and the weld cools without a new fl
   assert.equal(spray.visible,false);
   fx.dispose();
 });
+
+test('a small focusing optic keeps its continuous line with a smaller weld and light',()=>{
+  const fx=new BeamChannels({value:.002});
+  for (const size of [.46,1]) fx.ignite(0,1,0,9,1,0,new Color(),size*.14,.24,1.8,undefined,
+    {profile:BeamProfile.Focus,focusScale:size,focus:.74,heldFocus:()=>.74});
+  const samples:number[]=[];
+  fx.update(.02,1,(_a,_b,_q,_energy,_vent,k)=>samples.push(k));
+  assert.deepEqual(samples,[.46,1]);
+  const power=fx.mesh.geometry.getAttribute('iPower');
+  assert.equal(power.getX(0),power.getX(1));
+  assert.ok(power.getW(0)<.5*power.getW(1));
+  const spray=fx.mesh.getObjectByName('cutter-spray') as Mesh<InstancedBufferGeometry>;
+  assert.equal(spray.geometry.getAttribute('iPhase').getW(0),Math.fround(.46));
+  fx.dispose();
+});

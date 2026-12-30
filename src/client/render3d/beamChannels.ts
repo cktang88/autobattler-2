@@ -16,6 +16,8 @@ export interface BeamOptions {
   profile?: number;
   /** Level reported by a focusing gun on this target (zero to full lock). */
   focus?: number;
+  /** Physical scale of the cutting head and the molten spray. */
+  focusScale?: number;
   /** Read the live lock between damage ticks, including slow-motion and
    * paused playback. Undefined means the target has been released. */
   heldFocus?: () => number | undefined;
@@ -45,7 +47,7 @@ interface Channel {
 
 const vertex = /* glsl */ `
   attribute vec4 iA, iB, iColor, iPower, iPhase;
-  attribute vec2 iDrive;
+  attribute vec3 iDrive;
   uniform float uPxK;
   varying vec2 vUV;
   varying vec4 vColor, vPower, vPhase;
@@ -72,7 +74,7 @@ const vertex = /* glsl */ `
     vec2 d = a.xy*b.z - b.xy*a.z;
     vAxis = d * inversesqrt(max(1.e-14,dot(d,d)));
     float pump = exp(-iDrive.y * 19.);
-    vDrive = vec4(iDrive.x, pump, length(iB.xyz-iA.xyz), iDrive.y);
+    vDrive = vec4(iDrive.x, pump, length(iB.xyz-iA.xyz), iDrive.z);
     vSigma = sigma / pixel;
     if (part == 0.) {
       // Orthogonal to the projected line, including when an end crosses
@@ -141,7 +143,7 @@ const fragment = /* glsl */ `
       vec3 hot = mix(white,dye,.14 + .31*(1.-coverage));
       light = hot * pencil * power * (family == 4. ? 1.37 : 2.1);
       light += vHalo * dye * (power*sheath*.52 + veil*vPower.y*.115*scatter);
-      if (family == 1.) {
+      if (family == 1. && vDrive.w > .7) {
         light=cuttingArc(x,y,age,phase,lock,vDrive.z,power,vPower.y*vHalo,coverage,px);
       }
       // A diffraction pair on prism paths. Separate the lobes only when
@@ -233,7 +235,7 @@ export class BeamChannels {
   private serial = 0;
   private heat = new Map<number, number>();
   private geometry = new T.InstancedBufferGeometry();
-  private drive = new T.InstancedBufferAttribute(new Float32Array(CAP*2),2).setUsage(T.DynamicDrawUsage);
+  private drive = new T.InstancedBufferAttribute(new Float32Array(CAP*3),3).setUsage(T.DynamicDrawUsage);
   private streams = ['iA','iB','iColor','iPower','iPhase'].map(name => {
     const attr = new T.InstancedBufferAttribute(new Float32Array(CAP*4),4).setUsage(T.DynamicDrawUsage);
     this.geometry.setAttribute(name,attr);
@@ -297,7 +299,7 @@ export class BeamChannels {
     if (key !== undefined) this.sustained.set(key,f);
   }
 
-  update(dt:number, hdr:number, burn?:(a:T.Vector3,b:T.Vector3,charge:number,strength:number,vent:boolean)=>void) {
+  update(dt:number, hdr:number, burn?:(a:T.Vector3,b:T.Vector3,charge:number,strength:number,vent:boolean,size:number)=>void) {
     let n=0;
     this.heat.clear();
     const [a,b,color,power,phase] = this.streams;
@@ -340,13 +342,14 @@ export class BeamChannels {
       const strike=arrival ? .15+.85*fade((f.age-arrival+.035)/.042) : 1;
       const hit = strike*(.91+.68*Math.exp(-Math.abs(f.age-(arrival||.042))*27))*(tail ? 1-cool : envelope);
       f.focus += (level-f.focus)*(1-Math.exp(-step*22));
+      const size=f.options.focusScale??1;
       if (profile===BeamProfile.Focus) {
         if (shaft>0 && burn) {
           const vent=Math.floor(f.age*16+1e-7)>Math.floor(lastAge*16+1e-7);
-          burn(f.a,f.b,f.focus,shaft,vent);
+          burn(f.a,f.b,f.focus,shaft,vent,size);
         }
         const twin=left>0 && f.options.twin?.(this.other);
-        this.spray.add(f.a,f.b,twin||f.a,f.focus,f.age,Math.max(0,-left),f.seed,shaft,hdr);
+        this.spray.add(f.a,f.b,twin||f.a,f.focus,f.age,Math.max(0,-left),f.seed,shaft,hdr,size);
       }
       const width=f.width * (profile===BeamProfile.Focus ? 1+.83*f.focus : 1);
       a.setXYZW(n,f.a.x,f.a.y,f.a.z,width);
@@ -359,9 +362,9 @@ export class BeamChannels {
       const sigma = profile===BeamProfile.Focus ? .268+.069*f.focus
         : .295*Math.sqrt(f.core/1.8) / Math.sqrt(Math.max(1,width/.059));
       color.setXYZW(n,f.color.r,f.color.g,f.color.b,sigma);
-      power.setXYZW(n,shaft*hdr,mist*hdr,source*hdr,hit*hdr);
+      power.setXYZW(n,shaft*hdr,mist*hdr,source*hdr*size,hit*hdr*size);
       phase.setXYZW(n,f.age,f.seed,profile,cool);
-      this.drive.setXY(n,f.focus,profile===BeamProfile.Focus ? f.age : f.since);
+      this.drive.setXYZ(n,f.focus,profile===BeamProfile.Focus ? f.age : f.since,size);
       n++;
     }
     // Share the halo budget only among beams striking the same hull.

@@ -1981,15 +1981,15 @@ export class Fx3D {
 
   // Keep the two moving light sources on the scene's fixed light budget.
   // Arc-weld flash is cold at the optic and amber on the melting plate.
-  private readonly cutter=(a:THREE.Vector3,b:THREE.Vector3,charge:number,strength:number,vent:boolean)=>{
-    const k=this.hdr*strength, r=1.74+charge*1.7;
+  private readonly cutter=(a:THREE.Vector3,b:THREE.Vector3,charge:number,strength:number,vent:boolean,size:number)=>{
+    const k=this.hdr*strength*size, r=(1.74+charge*1.7)*size;
     const f=1/Math.max(.01,a.distanceTo(b));
     const dx=(a.x-b.x)*f, dy=(a.y-b.y)*f, dz=(a.z-b.z)*f;
     this.lights.pulse(this.eye,a.x-dx*.23,a.y-dy*.23,a.z-dz*.23,r,.086,0x558aff,.79*k);
     this.lights.pulse(this.eye,b.x+dx*.35,b.y+dy*.35+.16,b.z+dz*.35,r*1.28,.14,0xff6e22,1.03*k);
     if (!vent) return;
     this.spill(b.x,b.y,b.z,r*1.24,.175,RAMPS.blastSpill,k*.195);
-    if (this.lod<.42) return;
+    if (this.lod<.42 || size<.7) return;
     const strip=R(-1.14,1.14), speed=.78+charge;
     this.alpha.emit(b.x+.12*dx,b.y+.096,b.z+.12*dz,dx*speed-dz*strip+this.windX,
       1.53+charge+dy,dz*speed+dx*strip+this.windZ,R(.57,1.07),.194,.77+charge*.72,R(-2,2),1.85,.66,2,RAMPS.blastSmoke);

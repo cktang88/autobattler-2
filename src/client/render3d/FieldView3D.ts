@@ -3028,6 +3028,7 @@ export class FieldView3D implements BattleView {
           const hx=surface?.x??end.x, hy=surface?.y??by, hz=surface?.z??end.y;
           fx.beam(x,y,z,hx,hy,hz,col,w,life,bs.wob,1.8,emitter,{
             target,contact,profile,blocked,heldFocus,twin,focus:rk,
+            focusScale:st.fam==='focus' ? Math.min(1,Math.sqrt(st.s/2.6)) : undefined,
             key:sustained ? unit * 16 + mount : undefined,
             interval:sustained ? interval : undefined,
             tail:st.fam === 'pd' || st.fam === 'heal' ? 0 : st.fam === 'focus' ? .62 : st.fam === 'void' ? .29 : .205,
