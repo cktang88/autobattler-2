@@ -7,7 +7,7 @@ import { layGun } from './fireControl.ts';
 import { plumeNoise } from './plumeNoise.ts';
 import { CHAR_VERTEX, CHAR_EMBER, CHAR_FRAG_DECL, CHAR_COLOR, CHAR_VERT_DECL } from './wreckMetal.ts';
 import { fieldAlloy } from './fieldAlloy.ts';
-import { MechanismBatch } from './mechanism-batch.ts';
+import { MechanismBatch, mechanismTravel } from './mechanism-batch.ts';
 import { appendShoeContacts, shoeContacts, type ShoeContact } from './shoe-contact.ts';
 import { distantPaint, paintFormation } from '../proto3d/foundry/metal.ts';
 import {trainSteer} from '../proto3d/foundry/train.ts';
@@ -150,6 +150,7 @@ interface Template {
   /** template mesh may cast a sun shadow: not a contact blob, not a decal (alpha-tested, flush with a plate), not a
    *  rivet-sized part (it would only add triangles to the shadow pass) */
   castOk: boolean[];
+  travel: number[];
   /** shadow caster tier: size class, +1 flying (its shadow tells where it is), +1 tall (walkers, titans); the view
    *  casts tiers >= its current minimum (UnitLayer.setShadowTier) */
   shadowTier: number;
@@ -1112,7 +1113,8 @@ class Pool {
       this.partPose(r, j);
       _bound.copy(g.boundingBox!).applyMatrix4(_m2);
       // Suspension, steering and actuators also move in the vertex shader.
-      if (g.attributes.drive || g.attributes.machine) _bound.expandByScalar(.1 * _m2.getMaxScaleOnAxis());
+      if (g.attributes.drive || g.attributes.machine)
+        _bound.expandByScalar(Math.max(.1, this.tpl.travel[j]) * _m2.getMaxScaleOnAxis());
       if (view.intersectsBox(_bound)) return 2;
       if (!shadow && sun && this.tpl.castOk[j]) shadow = sun.casterInView(view, _bound);
     }
@@ -1166,6 +1168,19 @@ class Pool {
         const im = meshes[j];
         if (!im) continue;
         this.partPose(r, j);
+        // A single nearby giant can fill the camera with one foot. Let
+        // THREE reject hidden parts independently for the camera and sun.
+        // Never shrink multi-unit, tyre or shoe batches to their first pose.
+        if (!i && this.tpl.unit.S >= 3) {
+          const g = this.tpl.meshes[j].geometry;
+          im.frustumCulled = n === 1 && !this.far && this.tpl.castOk[j] && !g.attributes.drive;
+          if (im.frustumCulled) {
+            const bounds = im.boundingSphere ??= new THREE.Sphere();
+            bounds.copy(g.boundingSphere!);
+            bounds.radius += this.tpl.travel[j];
+            bounds.applyMatrix4(_m2);
+          }
+        }
         _m2.toArray(im.instanceMatrix.array as unknown as number[], i * 16);
       }
     }
@@ -1309,6 +1324,7 @@ function buildTemplate(design: Design, team: 0 | 1): Template {
   if (hb.isEmpty()) hb.copy(box);
   const density = meshes.find(m => m.userData.shoeDensity)?.userData.shoeDensity;
   const tpl: Template = {
+    travel: meshes.map((m, j) => unit.S >= 3 && castOk[j] ? mechanismTravel(m.geometry) : 0),
     solids: solidsFor(unit,meshes),
     soles: density ? shoeContacts(meshes, Math.min(unit.W, unit.L), density) : undefined,
     suspension: suspensionFor(design, unit),

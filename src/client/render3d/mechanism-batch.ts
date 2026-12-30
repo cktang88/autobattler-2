@@ -3,6 +3,31 @@ import { actuatorPaint, mechanismPaint } from '../proto3d/foundry/metal.ts';
 import type { Rig } from './units-adapter.ts';
 import { uploadPrefix } from './upload.ts';
 
+// Largest possible displacement in metal.ts, over all drive phases.
+// A hinge sweeps a chord bounded by both arc length and diameter.
+// The spent-rocket selector collapses the entire cell to zero area.
+export function mechanismTravel(geometry: THREE.BufferGeometry): number {
+  const { machine, position } = geometry.attributes;
+  if (!machine) return 0;
+  let maxSq = 0;
+  for (let i = 0; i < machine.count; ++i) {
+    const code = machine.getX(i);
+    if (code < 3 || code === 7) continue;
+    const axis = code >= 8 ? (code - 8) % 4 : code === 3 ? 1 : code === 6 ? 2 : 0;
+    const k = code >= 8 ? 1 / 2048 : 1 / 8192;
+    const a = machine.getY(i)*k, b = machine.getZ(i)*k, c = machine.getW(i)*k;
+    // The magazine uses y as an occupancy threshold, z/w for travel.
+    if (code === 40) maxSq = Math.max(maxSq, (b*b + c*c) / 16);
+    else if (!axis) maxSq = Math.max(maxSq, a*a + b*b + c*c);
+    else {
+      const u = (axis === 2 ? position.getY(i) : position.getX(i)) - a;
+      const v = (axis === 1 ? position.getY(i) : position.getZ(i)) - b;
+      maxSq = Math.max(maxSq, (u*u + v*v) * Math.min(4, c*c));
+    }
+  }
+  return Math.sqrt(maxSq);
+}
+
 function stroke(t:Rig['all'][number]):number {
   const first=t.cycle?.stroke, second=t.secondCycle?.stroke;
   const a=first ? Math.abs(t.recoil.position.x/first) : 0;

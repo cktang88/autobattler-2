@@ -662,3 +662,47 @@ test('two Barrage magazines can empty and reload independently without sharing s
   rig.restPose();
   assert.equal(rig.turrets[0]!.spent,0,'pooled rig retained a spent magazine');
 });
+
+test('single close hull culls articulated parts independently, keeping extended actuators and later instances', async t => {
+  const mode = await import('../src/client/foundry-mode.ts');
+  const { STARTER_DESIGNS } = await import('../src/shared/starters.ts');
+  const { deploy } = await import('./helpers/actuators.ts');
+  const previous = mode.foundryEnabled();
+  mode.setFoundryEnabled(true);
+  const layer = new UnitLayer();
+  t.after(() => { layer.dispose(); mode.setFoundryEnabled(previous); });
+  const design = STARTER_DESIGNS.find(d => d.id === 'starter-juggernaut')!;
+  const first = layer.acquire(design, 0), second = layer.acquire(design, 0);
+  first.root.position.set(12, 0, -3);
+  first.root.rotation.y = .9;
+  first.aim(0, .5, .1);
+  first.update(.1);
+  second.update(.1);
+  layer.submit(first, 'normal', false);
+  layer.flush();
+  const commands = new Set<string>(), point = new THREE.Vector3(), matrix = new THREE.Matrix4();
+  let tested = 0;
+  for (const mesh of layer.group.children) {
+    if (!(mesh instanceof THREE.InstancedMesh) || !mesh.frustumCulled) continue;
+    assert.ok(!mesh.geometry.attributes.drive);
+    const source = first.tpl.meshes.find(m => m.geometry.attributes.position === mesh.geometry.attributes.position)!;
+    assert.ok(mesh.boundingSphere);
+    mesh.getMatrixAt(0, matrix);
+    for (const stroke of [.5, 1]) {
+      const g = source.geometry.clone();
+      deploy(g, commands, stroke);
+      const p = g.attributes.position;
+      for (let i = 0; i < p.count; i++) {
+        point.fromBufferAttribute(p, i).applyMatrix4(matrix);
+        assert.ok(mesh.boundingSphere.distanceToPoint(point) < 1e-5, source.name);
+      }
+      g.dispose();
+    }
+    tested++;
+  }
+  assert.ok(tested > 3 && commands.size > 1);
+  layer.submit(first, 'normal', false);
+  layer.submit(second, 'normal', false);
+  layer.flush();
+  for (const m of layer.group.children) assert.equal(m.frustumCulled, false);
+});
