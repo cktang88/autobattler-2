@@ -978,3 +978,53 @@ test('hangar loaders move the live gun only, return it to its exact seat on inte
   assert.equal(scene.children.length,0);
   layer.dispose();
 });
+
+test('steel heats gradually per bore bank, independently of vents and neighbouring instances', async t => {
+  const mode = await import('../src/client/foundry-mode.ts');
+  const previous = mode.foundryEnabled();
+  mode.setFoundryEnabled(true);
+  const layer = new UnitLayer();
+  t.after(() => { layer.dispose(); mode.setFoundryEnabled(previous); });
+  const design = D('burst', 'scout', 'wheels', ['hmg']);
+  const a = layer.acquire(design, 0), b = layer.acquire(design, 0);
+  const gun = a.turrets[0]!;
+  function draw() {
+    layer.submit(a, 'normal');
+    layer.submit(b, 'normal');
+    layer.flush();
+  }
+  function burst(rounds: number) {
+    for (let j = 0; j < rounds; j++) {
+      a.update(gun.rate);
+      a.kick(0);
+    }
+    a.update(.01);
+    draw();
+  }
+  b.update(0);
+  burst(2);
+  const i = a.tpl.meshes.findIndex(mesh => {
+    const machine = mesh.geometry.attributes.machine;
+    if (machine) for (let j = 0; j < machine.count; j++) if (machine.getX(j) === 1) return true;
+    return false;
+  });
+  assert.ok(i >= 0);
+  const state = a.tpl.pool[0]!.meshes[i].geometry.attributes.cycleState as InstancedBufferAttribute;
+  assert.ok(state.getX(0) > .92, 'vents open immediately');
+  assert.ok(state.getW(0) > 0 && state.getW(0) < .2, 'a short burst leaves the steel dark');
+  burst(23);
+  assert.ok(state.getW(0) > .8 && state.getW(0) <= 1, 'sustained fire heats the liner');
+  assert.equal(state.getW(1), 0);
+  a.update(10);
+  draw();
+  assert.ok(state.getW(0) > 0 && state.getW(0) < .11);
+  a.restPose();
+  draw();
+  assert.equal(state.getW(0), 0);
+  const rotary = layer.acquire(D('bank', 'riot', 'treads', ['minigun','minigun']), 0);
+  for (let j = 0; j < 12; j++) rotary.kick(0, 1, 9, rotary.nextBarrel(0));
+  assert.ok(rotary.turrets[0]!.boreHeat! < .25, 'alternating barrels share the load');
+  const launcher = layer.acquire(D('pod', 'lance', 'titanlegs', ['tactnuke',null]), 0);
+  launcher.kick(0);
+  assert.equal(launcher.turrets[0]!.boreHeat ?? 0, 0, 'missile exhaust does not heat a steel bore');
+});

@@ -1892,7 +1892,9 @@ export class FieldView3D implements BattleView {
       const gun = rig.turrets[i], heat = gun?.heat ?? 0;
       const vent = !rig.inFormation && heat > .14 && (gun?.shot === 'shell' || gun?.shot === 'tracer')
         && Math.random() < dt * this.fx.lod * (5 + 14 * heat);
-      const glow = sp && sp.k >= .15 ? sp.k * (1 - (now - sp.t) / 1.2) : 0;
+      const temp=gun?.boreHeat??0;
+      const glow=sp && sp.k>=.15 && temp>.4
+        ? sp.k * (1 - (now-sp.t)/1.2) * THREE.MathUtils.smoothstep(temp,.4,1) : 0;
       if (!vent && glow <= 0) continue;
       const barrel = this.lastBarrel.get(key) ?? 0;
       const m = rig.muzzleWorld(i, _v3, barrel);

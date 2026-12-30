@@ -18,7 +18,7 @@ function fitting() {
     for (let j = 3*(i+1); j < n; j += 3*(fields.length+1)) attr.setZ(j, .000001);
     g.setAttribute(key, attr);
   }
-  g.setAttribute('cycleState', new T.InstancedBufferAttribute(new Uint8Array(6), 3, true));
+  g.setAttribute('cycleState', new T.InstancedBufferAttribute(new Uint8Array(8), 4, true));
   g.setIndex(Array.from({length:n}, (_,i) => i));
   return g;
 }

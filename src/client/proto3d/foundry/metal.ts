@@ -24,7 +24,7 @@ export function finish(m:T.MeshStandardMaterial) {
     if(m.defines?.MECHANISM){
       shader.vertexShader=`
         attribute vec4 machine;
-        attribute vec3 cycleState;
+        attribute vec4 cycleState;
         #ifdef ACTUATOR
           attribute vec4 driveState;
         #endif
@@ -38,8 +38,8 @@ export function finish(m:T.MeshStandardMaterial) {
         vec4 act=vec4(machine.x,machine.yzw/8192.);
         if(act.x==1.){
           // The fixed thermal gradient follows the nearest actual crown.
-          float hot=heat*heat*smoothstep(.36,.93,heat)*act.y;
-          incandescence=vec3(1.55,.26*hot,.037*hot)*hot;
+          float hot=cycleState.w*smoothstep(.41,.99,cycleState.w)*act.y;
+          incandescence=vec3(.82,.11*hot,.019*hot)*hot;
         }else if(act.x==2.){
           // A recessed source has two spectra. The cold lens reflects
           // the hangar and sky. Its working colour comes from the field

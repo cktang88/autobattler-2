@@ -75,6 +75,8 @@ export interface Turret {
   secondCycle?: ShotCycle;
   /** Local to the live turret, never its shared geometry. */
   heat?: number;
+  /** Slow thermal load of a ballistic tube, independent of vent pressure. */
+  boreHeat?: number;
   charge?: number;
   feed?: number;
   /** Fraction of visible magazine positions vacated on this receiver. */
@@ -387,6 +389,14 @@ export function recoilKick(t: Turret, k = 1, rate = 9, barrel = 0): void {
     const hot = t.shot === 'beam' || t.shot === 'orb';
     const impulse = t.shot === 'rocket' ? .22 : t.rate < .13 ? .155 : hot ? .44 : .57;
     t.heat = Math.min(1, t.heat + impulse);
+    // Recoil and vent pressure respond immediately. The larger mass
+    // of a steel liner takes repeated rounds to reach incandescence.
+    // Firing alternating bores distributes that energy over the bank.
+    if(t.shot==='tracer' || t.shot==='shell'){
+      const mass=Math.sqrt(Math.max(1,t.muzzles.length));
+      const input=.032+Math.min(.134,t.rate*.131);
+      t.boreHeat=Math.min(1,(t.boreHeat??0)+input/mass);
+    }
     if (t.rate > .35) t.charge = 0;
     if (t.shot !== 'rocket') {
       t.feedTime = t.feedLeft = Math.min(1.92, Math.max(.095, t.rate * .68));
@@ -435,6 +445,10 @@ export function recoilRelax(t: Turret, dt: number): void {
   if (t.heat) {
     t.heat *= Math.exp(-dt * (t.poweredContact ? 7.3 : t.rate < .24 ? 1.28 : .81));
     if (t.heat < .002) t.heat = 0;
+  }
+  if(t.boreHeat){
+    t.boreHeat*=Math.exp(-dt*.236);
+    if(t.boreHeat<.003)t.boreHeat=0;
   }
   if (t.feedLeft && t.feedTime) {
     t.feedLeft = Math.max(0, t.feedLeft - dt);

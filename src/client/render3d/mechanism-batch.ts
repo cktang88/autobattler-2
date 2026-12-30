@@ -34,7 +34,7 @@ function stroke(t:Rig['all'][number]):number {
   return second && t.second ? Math.max(a,Math.abs(t.second.position.x/second)) : a;
 }
 
-/** A gun's slide, receiver and rotor share one three-byte stream per instance.
+/** A gun's slide, receiver and rotor share one four-byte stream per instance.
  * Keep mutable attributes local to this batch, even on split near/far ranks. */
 export class MechanismBatch {
   private readonly parts: THREE.BufferGeometry[] = [];
@@ -49,7 +49,7 @@ export class MechanismBatch {
       ?? /^(?:bearing|receiver|slide|rotary|action|payload)(\d+)/.exec(src.name);
     const slot = id ? Number(id[1])+1 : 0;
     const state = this.streams[slot] ??= new THREE.InstancedBufferAttribute(
-      new Uint8Array(capacity * 3), 3, true
+      new Uint8Array(capacity * 4), 4, true
     ).setUsage(THREE.DynamicDrawUsage);
     const geometry = new THREE.BufferGeometry();
     geometry.setIndex(src.geometry.index);
@@ -110,12 +110,13 @@ export class MechanismBatch {
             driveDirty=true;
           }
         }
-        const k = 3 * i;
+        const k = 4 * i;
         const h = Math.round(255 * load);
         const c = Math.round(255 * charge);
         const f = Math.round(255 * feed);
-        if (a[k] !== h || a[k + 1] !== c || a[k + 2] !== f) {
-          a[k] = h; a[k + 1] = c; a[k + 2] = f;
+        const b = Math.round(255 * (mount?.boreHeat??0));
+        if (a[k] !== h || a[k + 1] !== c || a[k + 2] !== f || a[k + 3] !== b) {
+          a[k] = h; a[k + 1] = c; a[k + 2] = f; a[k + 3] = b;
           dirty = true;
         }
       }

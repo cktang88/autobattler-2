@@ -731,7 +731,7 @@ export class Rig {
       if (tu.rotaryRate!==undefined) tu.rotaryRate=undefined;
       tu.spinV = tu.idleSpin;
       tu.cycle = tu.secondCycle = undefined;
-      if (tu.heat !== undefined) tu.heat = tu.charge = tu.feed = tu.feedLeft = tu.feedTime = 0;
+      if (tu.heat !== undefined) tu.heat = tu.boreHeat = tu.charge = tu.feed = tu.feedLeft = tu.feedTime = 0;
     }
     this.machineTime = 0;
     this.ductPhase = undefined;

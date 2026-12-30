@@ -176,7 +176,7 @@ test('culled emitters and hit points follow each moving hull across the visible 
 test('pulse apertures preheat on approach and do not go dark at the instant of release',async()=>{
   const {prepareWeapon,recoilKick}=await import('../src/client/proto3d/weapons3d.ts');
   for(const shot of ['beam','orb','shell'] as const){
-    const t={shot,heat:0,charge:0,rate:.8,r:.16,recoil:new T.Group()} as import('../src/client/proto3d/weapons3d.ts').Turret;
+    const t={shot,heat:0,charge:0,rate:.8,r:.16,muzzles:[new T.Object3D()],recoil:new T.Group()} as import('../src/client/proto3d/weapons3d.ts').Turret;
     prepareWeapon(t,0,false,true,.18,undefined,1);
     assert.equal(t.charge,0);
     prepareWeapon(t,0,false,false,.18,undefined,.79);
@@ -202,7 +202,7 @@ test('pulse apertures preheat on approach and do not go dark at the instant of r
 test('the launch shunt closes before the first slug but opens on discharge and stays clear during feed',async()=>{
   const {prepareWeapon,recoilKick}=await import('../src/client/proto3d/weapons3d.ts');
   for(const shot of ['beam','shell'] as const){
-    const gun={shot,heat:0,charge:0,rate:5,r:.2,recoil:new T.Group()} as import('../src/client/proto3d/weapons3d.ts').Turret;
+    const gun={shot,heat:0,charge:0,rate:5,r:.2,muzzles:[new T.Object3D()],recoil:new T.Group()} as import('../src/client/proto3d/weapons3d.ts').Turret;
     prepareWeapon(gun,0,false,false,.2,undefined,1,0,true);
     assert.ok(gun.charge!>.94);
     recoilKick(gun);
