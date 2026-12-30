@@ -17,7 +17,7 @@ import { CAP_ICON, renderDeckAnalysis } from './deckpanel.ts';
 import { fmtUnitPrice } from '../../shared/stats.ts';
 
 import { hullRole } from '../../shared/hullRoles.ts';
-import { CHASSIS_BY_ID, MODULE_BY_ID } from '../../shared/parts.ts';
+import { armorySearch, riotBattery } from './armory.ts';
 
 const KEY_DIFF = 'ab2.aiDifficulty';
 const KEY_SORT = 'ab2.deckSort';
@@ -90,7 +90,7 @@ export function vsaiScreen(app: App, route: { name: 'vsai'; from?: 'lobby' | 'me
     el.classList.toggle('db-show-deck', open);
     libraryTab.setAttribute('aria-pressed', String(!open));
     deckTab.setAttribute('aria-pressed', String(open));
-    requestAnimationFrame(onResize);
+    schedulePreviews();
   }
   let pending: string | undefined;
   const diffHost = h('div.db-diffhost');
@@ -191,12 +191,14 @@ export function vsaiScreen(app: App, route: { name: 'vsai'; from?: 'lobby' | 'me
     previews.push({ c, d: i.d });
     const inDeck = deck.includes(i.d.id);
     const st = i.st;
+    const battery = riotBattery(i);
+    const description = battery ? battery.label + ' · ' + battery.tip : i.job.tip;
     const el = h('div.db-card', {
       class: [where === 'coll' && inDeck ? 'in' : '', pending === i.d.id ? 'pending' : '', st.flying ? 'air' : '', `sz${st.size}`].join(' '),
       role: 'button', tabindex: '0', 'data-fk': `${where}-${i.d.id}`,
-      title: swap ? 'Replace ' + title(i.d) : [i.d.name, i.job.tip, hullRole(i.d.chassis).description,
+      title: swap ? 'Replace ' + title(i.d) : [i.d.name, description, hullRole(i.d.chassis).description,
         ...CAPS.filter(c => i.caps.has(c.id)).map(c => c.label)].join(' · '),
-      'aria-label': (swap ? 'Replace ' : inDeck ? 'Remove ' : deck.length === DECK_SIZE ? 'Swap in ' : 'Add ') + i.d.name + ', ' + i.job.label,
+      'aria-label': (swap ? 'Replace ' : inDeck ? 'Remove ' : deck.length === DECK_SIZE ? 'Swap in ' : 'Add ') + i.d.name + ', ' + i.job.label + (battery ? ', ' + battery.label : ''),
       onclick: activate,
       onkeydown: (e: KeyboardEvent) => {
         if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); activate(); }
@@ -206,7 +208,7 @@ export function vsaiScreen(app: App, route: { name: 'vsai'; from?: 'lobby' | 'me
     h('div.db-prevwrap', null, c,
       st.squad > 1 ? h('span.db-squad', { title: `Squad: one purchase deploys ${st.squad} units` }, `×${st.squad}`) : null),
     h('div.db-name', { title: i.d.name }, title(i.d)),
-    h('span.db-role', { title: i.job.tip }, i.job.label),
+    h('span.db-role', { title: description }, battery?.label ?? i.job.label),
     where === 'coll' ? roleChips(i) : null,
     h('div.db-meta', null,
       h('b.db-cost', { title: st.squad > 1 ? `Block price: buys the whole squad of ${st.squad} units (≈${fmtUnitPrice(st.unitCost)} each)` : 'Supply price' }, String(i.cost), h('small', null, ' SP')),
@@ -228,14 +230,8 @@ export function vsaiScreen(app: App, route: { name: 'vsai'; from?: 'lobby' | 'me
   }
 
   function renderColl() {
-    const query = search.value.trim().toLowerCase();
-    const infos = [...infoById.values()].filter(({ d, caps, job }) => (capFilter === '*' || caps.has(capFilter))
-      && (!query || [d.name, d.chassis, job.label, CHASSIS_BY_ID.get(d.chassis)?.name,
-        d.mobility === 'rotor' ? 'helicopter' : d.mobility, caps.has('stealth') ? 'stealth cloak' : '',
-        ...d.mounts.flatMap(id => {
-          const m = id ? MODULE_BY_ID.get(id) : undefined;
-          return m ? [m.name, m.category, m.family] : [];
-        })].join(' ').toLowerCase().includes(query))).sort(sorter[sort]);
+    const matches = armorySearch(search.value);
+    const infos = [...infoById.values()].filter(i => (capFilter === '*' || i.caps.has(capFilter)) && matches(i)).sort(sorter[sort]);
     tally.textContent = String(infos.length);
     toolsHost.replaceChildren(
       kit.select({ value: sort, label: 'Sort designs', prefix: 'Sort', options: SORTS, onChange: (v) => { sort = v; try { localStorage.setItem(KEY_SORT, v); } catch { /* */ } render(); } }),
@@ -299,7 +295,8 @@ export function vsaiScreen(app: App, route: { name: 'vsai'; from?: 'lobby' | 'me
     renderColl();
     renderStats();
     if (fk) (collHost.querySelector<HTMLElement>(`[data-fk="${CSS.escape(fk)}"]`) ?? deckHost.querySelector<HTMLElement>(`[data-fk="${CSS.escape(fk)}"]`))?.focus({ preventScroll: true });
-    requestAnimationFrame(() => requestAnimationFrame(() => { for (const p of previews) paintPreview(p.c, p.d, 0); }));
+    // Coalesce keystrokes and viewport changes in the same frame.
+    schedulePreviews();
   }
 
   // dropping a deck card anywhere on the collection removes it
@@ -320,6 +317,14 @@ export function vsaiScreen(app: App, route: { name: 'vsai'; from?: 'lobby' | 'me
     }
   }
 
+  let paintFrame = 0;
+  function schedulePreviews() {
+    if (paintFrame) return;
+    paintFrame = requestAnimationFrame(() => {
+      paintFrame = 0;
+      for (const p of previews) paintPreview(p.c, p.d, 0);
+    });
+  }
   renderDiff();
   render();
 
@@ -353,7 +358,7 @@ export function vsaiScreen(app: App, route: { name: 'vsai'; from?: 'lobby' | 'me
     ),
   );
 
-  const onResize = () => { for (const p of previews) paintPreview(p.c, p.d, 0); };
+
   libraryTab.setAttribute('aria-pressed', 'true');
   deckTab.setAttribute('aria-pressed', 'false');
   const onEscape = (e: KeyboardEvent) => {
@@ -370,10 +375,11 @@ export function vsaiScreen(app: App, route: { name: 'vsai'; from?: 'lobby' | 'me
     }
     leave();
   };
-  window.addEventListener('resize', onResize);
+  window.addEventListener('resize', schedulePreviews);
   window.addEventListener('keydown', onEscape);
   return { el, destroy() {
-    window.removeEventListener('resize', onResize);
+    cancelAnimationFrame(paintFrame);
+    window.removeEventListener('resize', schedulePreviews);
     window.removeEventListener('keydown', onEscape);
   } };
 }
