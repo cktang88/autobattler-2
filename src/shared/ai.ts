@@ -1005,21 +1005,56 @@ function aimX(p: Profile, it: Intel, flank: number): number {
   return (mass + c * 2) / 3;
 }
 
-/** Normal / hard deployment: buy the designs with the best matchup against the opponent's army (Lanchester merit x
- *  army-composition needs), interleaved with upgrades of the blocks that performed, spending all supply; place by role;
- *  adapt every block's orders to the opponent. */
-function smartPlan(view: MatchState, side: Side, oppBoard: Placement[], oppDeck: Design[], o: SmartOpts): DeployAction {
+// Candidates for the same board can reuse their scouting report. Keep it local to
+// this decision because decks, positions and damage history can change.
+interface Matchup {
+  readonly deck: readonly Design[];
+  readonly byId: ReadonlyMap<string, Design>;
+  readonly it: Readonly<Intel>;
+  readonly merit: ReadonlyMap<string, number>;
+  readonly giantD?: Design;
+  readonly upgrades: ReadonlyMap<Design, readonly number[]>;
+  readonly blockPerf: ReadonlyMap<number, number>;
+  readonly foe: DeployOpts['foe'];
+}
+
+function assess(view: MatchState, side: Side, oppBoard: Placement[], oppDeck: Design[], perf: RoundPerf): Matchup | null {
   const me = view.players[side];
-  const action: DeployAction = { round: view.round, place: [], upgrade: [] };
   const deck = me.deck.filter(validEntryDesign);
-  if (!deck.length) return action;
+  if (!deck.length) return null;
   const byId = new Map(me.deck.map((d) => [d.id, d] as const));
-  const perf = o.perf ?? noPerf();
   const it = readIntel(oppBoard, oppDeck, perf.threat);
   const myDetect = deck.some((d) => profile(d).detect) && me.board.some((u) => { const d = byId.get(u.designId); return !!d && profile(d).detect; });
   const merit = merits(deck, it, myDetect || deck.some((d) => profile(d).detect && it.cloaked > 0.1));
   // what we saw our own designs do last round corrects the model
   for (const d of deck) if (perf.mine.has(d.id)) merit.set(d.id, merit.get(d.id)! * Math.sqrt(Math.max(0.35, Math.min(1.8, perf.mine.get(d.id)!))));
+  const giantD = deck.filter((d) => profile(d).size >= 4).sort((a, b) => profile(a).cost - profile(b).cost)[0];
+  const foe = AI_KNOBS.smartDeploy ? foeFront(oppBoard, oppDeck) : undefined;
+  // A block may be upgraded more than once within a plan. Reuse the game's
+  // actual price at each level. Track levels and budgets separately for each plan.
+  const upgrades = new Map<Design, number[]>();
+  if (view.round >= 2) for (const u of me.board) {
+    const d = byId.get(u.designId);
+    if (!d || upgrades.has(d)) continue;
+    const prices = [0];
+    for (let lv = 1; lv < MAX_LEVEL; lv++) prices.push(upgradeCost(d, lv));
+    upgrades.set(d, prices);
+  }
+  return { deck, byId, it, merit, giantD, foe, upgrades, blockPerf: perf.block };
+}
+
+/** Normal / hard deployment: buy the designs with the best matchup against the opponent's army (Lanchester merit x
+ *  army-composition needs), interleaved with upgrades of the blocks that performed, spending all supply; place by role;
+ *  adapt every block's orders to the opponent. */
+function smartPlan(view: MatchState, side: Side, oppBoard: Placement[], oppDeck: Design[], o: SmartOpts): DeployAction {
+  return planVariant(view, side, assess(view, side, oppBoard, oppDeck, o.perf ?? noPerf()), o);
+}
+
+function planVariant(view: MatchState, side: Side, report: Matchup | null, o: Omit<SmartOpts, 'perf'>): DeployAction {
+  const me = view.players[side];
+  const action: DeployAction = { round: view.round, place: [], upgrade: [] };
+  if (!report) return action;
+  const { deck, byId, it, merit, giantD, foe, upgrades, blockPerf } = report;
   let budget = me.supply;
   // sell blocks that have become dead weight against this enemy (e.g. anti-air when it has no aircraft left) when
   // there is something clearly better to buy: 75% back
@@ -1095,11 +1130,10 @@ function smartPlan(view: MatchState, side: Side, oppBoard: Placement[], oppDeck:
   };
 
   // --- save for the deck's giant when it is in reach next round ---
-  const giantD = deck.filter((d) => profile(d).size >= 4).sort((a, b) => designCost(a) - designCost(b))[0];
   const ownsGiant = !!giantD && board.some((u) => u.designId === giantD.id);
   let reserve = 0;
   if (giantD && !ownsGiant && !o.skipGiantSave && view.round >= 2 && view.round <= 11 && board.length >= 3 && (merit.get(giantD.id) ?? 0) >= 0.8) {
-    const gc = designCost(giantD);
+    const gc = profile(giantD).cost;
     if (budget < gc && budget + supplyForRound(view.round + 1) >= gc) reserve = budget;
   }
 
@@ -1114,7 +1148,8 @@ function smartPlan(view: MatchState, side: Side, oppBoard: Placement[], oppDeck:
     // best purchase
     let buy: Design | null = null, buyV = 0;
     if (!crowded) for (const d of deck) {
-      if (removed.has(d.id) || designCost(d) > spend || simUnits + profile(d).stats.squad > MAX_SIM_UNITS) continue;
+      const p = profile(d);
+      if (removed.has(d.id) || p.cost > spend || simUnits + p.stats.squad > MAX_SIM_UNITS) continue;
       const v = buyScore(d) * (giantD && d === giantD && !ownsGiant ? 1.6 : 1);
       if (v > buyV) { buyV = v; buy = d; }
     }
@@ -1123,8 +1158,8 @@ function smartPlan(view: MatchState, side: Side, oppBoard: Placement[], oppDeck:
     if (view.round >= 2) for (const u of board) {
       const d = byId.get(u.designId);
       const lv = levels.get(u.uid) ?? u.level;
-      if (!d || lv >= MAX_LEVEL || upgradeCost(d, lv) > spend) continue;
-      const pf = Math.max(0.6, Math.min(1.6, perf.block.get(u.uid) ?? 1));
+      if (!d || lv >= MAX_LEVEL || upgrades.get(d)![lv] > spend) continue;
+      const pf = Math.max(0.6, Math.min(1.6, blockPerf.get(u.uid) ?? 1));
       const v = Math.pow(merit.get(d.id) ?? 0.02, PLAN_TUNING.meritPow) * Math.sqrt(pf) * (lv === 1 ? 0.62 : 0.5) * Math.max(0.01, o.upgradeBias) * (crowded ? 3 : 1) * (isHealer(profile(d)) ? 0.6 : 1);
       if (v > upV) { upV = v; up = u; }
     }
@@ -1134,7 +1169,7 @@ function smartPlan(view: MatchState, side: Side, oppBoard: Placement[], oppDeck:
       const lv = levels.get(up.uid) ?? up.level;
       action.upgrade.push(up.uid);
       levels.set(up.uid, lv + 1);
-      budget -= upgradeCost(d, lv);
+      budget -= upgrades.get(d)![lv];
       continue;
     }
     const p = profile(buy!);
@@ -1155,7 +1190,6 @@ function smartPlan(view: MatchState, side: Side, oppBoard: Placement[], oppDeck:
     count(p, buy!, p.cost);
   }
 
-  const foe = AI_KNOBS.smartDeploy ? foeFront(oppBoard, oppDeck) : undefined;
   if (AI_KNOBS.smartDeploy && action.place.length) formUp(action, board, byId, o.flank, foe);
 
   // --- escorts, and every block's orders re-tuned against the enemy we see now ---
@@ -1180,7 +1214,7 @@ function smartPlan(view: MatchState, side: Side, oppBoard: Placement[], oppDeck:
         if (u.escort === undefined) { const e = pickEscort(all, u.uid); if (e !== undefined) cfg.escort = e; }
       } else {
         // keep what worked; re-roll the orders of blocks that underperformed (and sometimes the rest)
-        const pf = perf.block.get(u.uid) ?? 1;
+        const pf = blockPerf.get(u.uid) ?? 1;
         const want = adaptBehavior(chooseBehavior(pr, u.spacing ?? 0, it.splash, o.rng, ctx), pr, it);
         const reroll = pf < 0.7 ? o.rng() < 0.8 : o.rng() < 0.15;
         const b = reroll ? want : { ...want, stance: u.stance ?? 'advance', delay: u.delay ?? 0, kite: u.kite ?? pr.defaults.kite, retreat: !!u.retreat, hold: u.hold !== false };
@@ -1228,7 +1262,7 @@ function smartPlan(view: MatchState, side: Side, oppBoard: Placement[], oppDeck:
  *  on the board: spots and spacing from the formation (keeping the planner's spacing vs splash), orders from the
  *  planner (targets, kiting...) with the formation's on top (holds, melee / aircraft delays, escorts of the armour).
  *  A block the formation can't fit keeps the planner's spot when that is still free, else is dropped. */
-function formUp(action: DeployAction, board: Placement[], byId: Map<string, Design>, flank: number, foe?: DeployOpts['foe']): void {
+function formUp(action: DeployAction, board: Placement[], byId: ReadonlyMap<string, Design>, flank: number, foe?: DeployOpts['foe']): void {
   const existing = board.flatMap((p) => { const d = byId.get(p.designId); return d ? [{ d, p }] : []; });
   const laid = smartDeployBlocks(action.place.map((pl) => ({ d: byId.get(pl.designId)!, uid: pl.uid, spacing: pl.spacing ?? 0 })),
     { existing, round: action.round, centre: DEPLOY_W / 2 + flank, foe });
@@ -1438,11 +1472,15 @@ export function aiDeploy(m: MatchState, side: Side, difficulty: AiDifficulty): D
   const order = [0, 1, 2, ...shuffled(rng, variants.map((_, i) => i).slice(3))];
   const cands: DeployAction[] = [];
   const seen = new Set<string>();
+  const visible = HARD_KNOBS.predictMerit === 2 ? null : assess(view, side, opp.board, opp.deck, perf);
+  const forecast = HARD_KNOBS.predictMerit ? assess(view, side, predicted, opp.deck, perf) : null;
   for (const i of order) {
     if (cands.length >= HARD_MAX_CANDIDATES) break;
     const usePred = HARD_KNOBS.predictMerit === 2 || (HARD_KNOBS.predictMerit === 1 && cands.length % 2 === 1);
     const v = variants[i];
-    const c = sanitize(m, side, smartPlan(view, side, usePred ? predicted : opp.board, opp.deck, { ...v, sell: HARD_KNOBS.sell, jitter: v.jitter * HARD_KNOBS.jitter, rng: makeRng(mixSeed(baseSeed, 1000 + i)), hard: true, perf }));
+    const c = sanitize(m, side, planVariant(view, side, usePred ? forecast : visible, {
+      ...v, sell: HARD_KNOBS.sell, jitter: v.jitter * HARD_KNOBS.jitter, rng: makeRng(mixSeed(baseSeed, 1000 + i)), hard: true,
+    }));
     // Reordering the purchases can produce exactly the same formation.
     // On an empty field we also have no observed flank to counter, so a
     // rigid lateral shift alone doesn't warrant another full simulation.
