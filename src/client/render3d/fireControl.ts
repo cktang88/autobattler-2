@@ -9,10 +9,10 @@ const asin = (v:number) => Math.asin(T.MathUtils.clamp(v,-1,1));
  * bank and any host turntable. The bore may miss both axes of rotation.
  * Project its lateral offset out of the yaw triangle, then the tube height
  * out of the elevation triangle. Recoil only changes distance along +X. */
-export function layGun(t:Pick<Turret,'yaw'|'pitch'|'muzzles'|'fixed'|'coupled'|'lift'|'depression'|'atStop'>, parent:T.Matrix4, point:T.Vector3, tube:number, arc=false, spindle?: T.Object3D) {
+export function layGun(t:Pick<Turret,'yaw'|'pitch'|'muzzles'|'fixed'|'coupled'|'shoulderArc'|'host'|'lift'|'depression'|'atStop'>, parent:T.Matrix4, point:T.Vector3, tube:number, arc=false, spindle?: T.Object3D) {
   const tip=t.muzzles[tube % t.muzzles.length];
   if (t.fixed || t.coupled || !tip) return;
-  if (t.depression) t.atStop=false;
+  if (t.depression || t.shoulderArc) t.atStop=false;
   const pivot=t.pitch.position, bearing=t.yaw.position;
   target.copy(point).applyMatrix4(inverse.copy(parent).invert()).sub(bearing);
   const range=Math.hypot(target.x,target.z);
@@ -22,7 +22,13 @@ export function layGun(t:Pick<Turret,'yaw'|'pitch'|'muzzles'|'fixed'|'coupled'|'
   offset.copy(tip.position);
   if (spindle) offset.applyQuaternion(spindle.quaternion).add(spindle.position);
   const side=pivot.z+offset.z;
-  const yaw=-Math.atan2(target.z,target.x)+asin(side/range);
+  const lead=t.shoulderArc!==undefined && t.host===undefined;
+  let yaw=-Math.atan2(target.z,target.x)+(lead ? 0 : asin(side/range));
+  if(t.shoulderArc && !lead) {
+    yaw=Math.atan2(Math.sin(yaw),Math.cos(yaw));
+    t.atStop=Math.abs(yaw)>t.shoulderArc+1e-6;
+    yaw=T.MathUtils.clamp(yaw,-t.shoulderArc,t.shoulderArc);
+  }
   t.yaw.rotation.y=yaw;
   if (t.lift) {
     const {rest,stroke,start,end,byRange}=t.lift;
@@ -31,13 +37,22 @@ export function layGun(t:Pick<Turret,'yaw'|'pitch'|'muzzles'|'fixed'|'coupled'|'
     bearing.y=next;
   }
   if (arc) return;
-  const forward=Math.sqrt(Math.max(0,range*range-side*side))-pivot.x;
+  let forward:number;
+  if (t.shoulderArc && lead) {
+    // Target lies on the torso's X axis. Traverse each arm from its own
+    // shoulder so the second gun doesn't have to sweep across both knees.
+    const x=range-pivot.x, span=Math.hypot(x,pivot.z);
+    const shoulder=Math.atan2(pivot.z,x)+asin(offset.z/Math.max(span,1e-5));
+    t.atStop=Math.abs(shoulder)>t.shoulderArc+1e-6;
+    t.pitch.rotation.y=T.MathUtils.clamp(shoulder,-t.shoulderArc,t.shoulderArc);
+    forward=Math.sqrt(Math.max(0,span*span-offset.z*offset.z));
+  } else forward=Math.sqrt(Math.max(0,range*range-side*side))-pivot.x;
   const up=target.y-pivot.y;
   const length=Math.hypot(forward,up);
   if(length<1e-5) return;
   const requested=Math.atan2(up,forward)-asin(offset.y/length);
   const lower=t.depression?-t.depression(Math.cos(yaw)):-1.49;
-  if (t.depression) t.atStop=requested<lower-1e-6;
+  if (t.depression && requested<lower-1e-6) t.atStop=true;
   t.pitch.rotation.z=T.MathUtils.clamp(requested,lower,1.49);
 }
 

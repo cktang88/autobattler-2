@@ -35,6 +35,9 @@ export interface Turret {
    * The drive hits this stop before the tube can enter its own roof. */
   depression?: (cosine:number)=>number;
   atStop?: boolean;
+  /** A paired arm has its own horizontal trunnion. Train the shared
+   * torso on the target and converge at this pin instead of the waist. */
+  shoulderArc?: number;
   /** pitch group (barrels hang off this) */
   pitch: THREE.Group;
   /** barrel assembly that kicks back on firing */
@@ -255,6 +258,12 @@ export function aimTurret(t: Turret, lx: number, lz: number, dt: number, rate = 
   let diff = want - t.yaw.rotation.y;
   diff = Math.atan2(Math.sin(diff), Math.cos(diff));
   t.yaw.rotation.y += diff * Math.min(1, dt * rate);
+  if (t.shoulderArc) {
+    const range = Math.hypot(lx-t.yaw.position.x,lz-t.yaw.position.z);
+    const pin = t.pitch.position;
+    const angle = THREE.MathUtils.clamp(Math.atan2(pin.z,range-pin.x),-t.shoulderArc,t.shoulderArc);
+    t.pitch.rotation.y += (angle-t.pitch.rotation.y)*Math.min(1,dt*rate);
+  }
   if (t.depression) {
     t.atStop=false;
     t.pitch.rotation.z=Math.max(t.pitch.rotation.z,-t.depression(Math.cos(t.yaw.rotation.y)));
@@ -285,6 +294,11 @@ export function aimPod(t: Turret, hostYaw: number, localAngle: number, dt: numbe
   if (t.coupled) return 0;
   let want = -localAngle - hostYaw;
   want = Math.atan2(Math.sin(want), Math.cos(want));
+  if (t.shoulderArc) {
+    const stop = THREE.MathUtils.clamp(want, -t.shoulderArc,t.shoulderArc);
+    t.yaw.rotation.y += (stop-t.yaw.rotation.y)*Math.min(1,dt*rate);
+    return Math.abs(want-t.yaw.rotation.y);
+  }
   if (t.roofRing) {
     const delta = want - t.yaw.rotation.y;
     const arc = Math.atan2(Math.sin(delta), Math.cos(delta));

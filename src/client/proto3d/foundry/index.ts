@@ -464,8 +464,10 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
       pitch.position.set(lanceBed.lead*W,lanceBed.axis*W,0);
       bake('bearing'+index,lanceCradle(far,mod.id,raised>0),yaw,W,W,W);
     }else if(warlord){
-      // Train the entire torso. The second weapon slews on the opposite
-      // pin, leaving its own pitch and recoil free to follow a new target.
+      // Train the waist on the target and let both arms toe in. The
+      // stops leave space between the two brakes and the raised knee.
+      t.shoulderArc=mod.id==='twin30'?.53:.48;
+      t.depression=()=>.872;
       if(sister){
         t.host=leader;
         t.roofRing=true;

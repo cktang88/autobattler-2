@@ -82,3 +82,44 @@ test('Weaver heavy sponsons remain independent with or without the dorsal batter
     assert.equal(right.muzzles.length,7)
   }
 })
+
+test('Warlord converges both shoulders without crossing raised knees or the other barrel',async()=>{
+  const { layGun } = await import('../src/client/render3d/fireControl.ts')
+  const { solidsFor, obstacle, obstruction } = await import('../src/client/render3d/bore-clearance.ts')
+  for (const gun of ['cannon','autocannon','plasma','twin30']) for (const far of [true,false]) {
+    const u=buildFoundryUnit({id:'check',name:'check',chassis:'warlord',mobility:'titanlegs',
+      mounts:[null,gun,gun,null]},0,far,()=>new T.Mesh())
+    u.root.scale.setScalar(foundryScale(u.S))
+    const meshes:T.Mesh[]=[]
+    u.root.traverse(m=>{if(m instanceof T.Mesh)meshes.push(m)})
+    const solids=solidsFor(u,meshes)
+    // Also check the shoulder guards around the two captive trunnions.
+    meshes.forEach((m,i)=>{if(m.name==='bearing0') solids.owner[i]=-1})
+    const tip=new T.Vector3(), axis=new T.Vector3(), back=new T.Vector3()
+    for(const [step,dir] of [[.0625,Math.PI],[.8125,0],[.33,Math.PI/2]]) {
+      u.animate(step,.016,1,dir)
+      u.root.updateMatrixWorld(true)
+      for(let j=0;j<16;j++)for(const r of [1,2,2.5,6])for(let tube=0;tube<u.turrets[0].muzzles.length;tube++){
+        const a=j*Math.PI/8, target=new T.Vector3(r*Math.cos(a),.42,r*Math.sin(a))
+        for(const t of u.turrets){
+          layGun(t,t.yaw.parent!.matrixWorld,target,tube)
+          t.yaw.updateMatrixWorld(true)
+        }
+        for(const [i,t] of u.turrets.entries()){
+          const marker=t.muzzles[tube].matrixWorld
+          const label=[gun,i,tube,step,r,j,far].join('/')
+          tip.setFromMatrixPosition(marker)
+          axis.setFromMatrixColumn(marker,0).normalize()
+          const length=back.setFromMatrixPosition(t.pitch.matrixWorld).sub(tip).dot(axis)
+          back.copy(tip).addScaledVector(axis,length)
+          assert.equal(obstacle(solids,undefined,i,back,tip)?.name,undefined,label)
+          if(r<2.5)assert.ok(t.atStop,label)
+          else {
+            assert.equal(obstruction(solids,undefined,i,t,tube,target),null,label)
+            assert.ok(back.subVectors(target,tip).cross(axis).length()<1e-5,label)
+          }
+        }
+      }
+    }
+  }
+})
