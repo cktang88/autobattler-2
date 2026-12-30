@@ -104,12 +104,16 @@ export function station(system:string, width:number, paired:boolean, far:boolean
     return g;
   }
   const direct=chassis==='strider';
-  const base=direct?.072:chassis==='hunter'?.113:giant?.322:remote?.161:torso?.248:paired?.274:.237;
-  ring(.013,base*1.135,.081,'steel');
-  ring(.034,base*1.053,.059,'recess');
-  ring(.053,base*.98,.032,'steel');
-  ring(.078,base*.92,.022,'trim');
-  ring(.101,base*.96,.034,'recess');
+  // The Strider carries its own rotating waist. A second set of
+  // turret rings would be completely enclosed by the chest.
+  const base=chassis==='hunter'?.113:giant?.322:remote?.161:torso?.248:paired?.274:.237;
+  if(!direct){
+    ring(.013,base*1.135,.081,'steel');
+    ring(.034,base*1.053,.059,'recess');
+    ring(.053,base*.98,.032,'steel');
+    ring(.078,base*.92,.022,'trim');
+    ring(.101,base*.96,.034,'recess');
+  }
   if(system==='manipulator'){
     // Forked forearms on a turning crossbeam keep the cutting planes
     // outside the cheeks. A single tool uses a central extending ram.
@@ -563,22 +567,25 @@ export function station(system:string, width:number, paired:boolean, far:boolean
   if(chassis==='strider'){
     // Stub axles bear against the two *outside* faces of each case.
     // A single cross-pin would enter the through path of the inner tubes.
-    const cheek=gap-armSpan+.012;
+    const cheek=(gap-armSpan)*(kind==='guidedrocket'?.735:1)+.012;
     for(const s of paired?sides:[-1]){
       const z=s*armSpan;
       skin([[-.19,.106,.153,armSpan-.099,armSpan+.097],
         [.048,.085,.141,armSpan-.137,armSpan+.094],[.201,.077,.122,armSpan-.147,armSpan+.064]],s,'steel');
       for(const d of [-1,1]){
         const side=z+d*cheek;
-        strut('steel',[-.145,.08,z+d*.055],[.082,axis,side],.027);
-        strut('armor',[.016,.113,z+d*.091],[.082,axis,side],.031);
-        shaft('steel',.082,axis,side,.051,.069);
+        const q=armSpan+s*d*cheek;
+        skin([[-.121,.076,.129,q-.041,q+.037],[-.019,.099,.185,q-.031,q+.032],
+          [.055,axis-.076,axis+.019,q-.026,q+.024],[.105,axis-.016,axis+.011,q-.019,q+.018]],s,'armor');
+        strut('steel',[.028,.118,z+d*.09],[.082,axis,side],.025);
+        shaft('steel',.082,axis,side,.056,.073,'z',far?8:14);
         if(!far){
-          shaft('recess',.082,axis,side+d*.037,.042,.012);
-          shaft('trim',.082,axis,side+d*.047,.023,.009);
+          shaft('recess',.082,axis,side+d*.037,.043,.012,'z',12);
+          shaft('trim',.082,axis,side+d*.047,.021,.009,'z',8);
+          strut('trim',[-.107,.114,side+d*.036],[.051,axis-.023,side+d*.031],.011);
         }
       }
-      hose([[-.143,.123,z],[-.179,.197,z],[-.127,.207,z*.696],[.012,.169,z*.676]],.017);
+      hose([[-.143,.127,z],[-.179,.183,z],[-.103,.213,z-s*cheek],[.026,axis-.023,z-s*cheek]],.015);
     }
     return g;
   }

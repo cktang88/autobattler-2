@@ -537,26 +537,29 @@ export function buildGun(kind:string, seed:number, far:boolean, chassis='', flan
     rounds.userData.ram=.255;
     recoil.add(rounds);
     plate('steel',-.58,.54,-.115,0,.095,.323,.89,.23);
-    plate('recess',-.74,.794,0,0,.236,.424,1,0,.12);
+    plate('recess',-.74,.794,0,0,.236,.424,1,0,.241);
     for(const sign of sides){
       const z=sign*.219;
       if(!far&&sign===flank){
         // Removable side access cover between the two bands.
         plate('steel',-.496,.415,0,sign*.239,.169,.018,.83,-.47);
-        plate('armor',-.402,.388,0,sign*.249,.137,.011,.81,-.46);
+        plate('armor',-.411,.339,-.013,sign*.249,.112,.011,.75,-.91);
         box('recess',-.186,.231,0,sign*.256,.043,.006);
-        for(const x of [-.394,.298])tube('steel',x,x+.055,-.073,sign*.254,.015);
+        tube('trim',-.382,.243,-.074,sign*.256,.008,.008,8)
+        for(const x of [-.401,.298])tube('steel',x,x+.055,-.073,sign*.254,.015,.015,8);
       }
-      plate('armor',-.704,.683,0,z,.262,.041,.93,-.36);
+      plate('steel',-.704,.711,0,z,.244,.041,.79,-.57);
+      plate('armor',-.494,.311,.074,z,.112,.055,.72,-.89);
+      plate('armor',.371,.662,.018,z,.192,.043,.51,-.92);
       plate('steel',-.79,.811,sign*.122,0,.032,.407);
       for(const x of [-.603,.437]){
         plate('steel',x,x+.089,0,z,.314,.066);
-        plate('armor',x,x+.089,.143,0,.043,.456);
+        if(sign===1)plate('armor',x,x+.089,.143,0,.043,.456);
         if(!far)tube('trim',x+.088,x+.096,.132,z,.009,.009,6);
       }
       for(const d of sides){
         tube('steel',-.768,.822,.144*d,z,.018,.018,far?6:12);
-        if(!far)tube('trim',.806,.827,.144*d,z,.019);
+        if(!far)tube('trim',.806,.827,.144*d,z,.019,.019,8);
       }
       plate('armor',-.498,.419,.142,sign*.11,.046,.165,.92);
       if(!far){
@@ -568,10 +571,10 @@ export function buildGun(kind:string, seed:number, far:boolean, chassis='', flan
         tube('trim',-.322,.173,.19,sign*.087,.009,.008,8);
         for(const x of [-.429,.291]){
           plate('steel',x,x+.084,.174,sign*.109,.034,.123,.754,-.31);
-          tube('steel',x+.008,x+.069,.196,sign*.111,.019,.017,10).rotation.y=Math.PI/2;
+          tube('steel',x+.008,x+.069,.196,sign*.111,.019,.017,8).rotation.y=Math.PI/2;
           tube('trim',x+.032,x+.045,.216,sign*.111,.011,.01,8).rotation.z=Math.PI/2;
         }
-        box('team',.552,.691,.14,sign*.134,.012,.066);
+        plate('team',.541,.679,.141,sign*.134,.018,.086,.78,-.62);
         plate('steel',.747,.815,0,z,.29,.03);
       }
     }
@@ -584,8 +587,8 @@ export function buildGun(kind:string, seed:number, far:boolean, chassis='', flan
       parent=gun;
       tube('steel',.774,.824,y,z,.047);
       launchCell(.87,y,z,.047,radius);
-      if(!far)tube('steel',-.783,-.717,y,z,.042,.046);
-      if(!far)tube('recess',-.788,-.781,y,z,.034);
+      if(!far)tube('steel',-.783,-.717,y,z,.042,.046,12);
+      if(!far)tube('recess',-.788,-.781,y,z,.034,.034,10);
       parent=rounds;
       tube('steel',.823,.852,y,z,radius,.79*radius);
       tube('glass',.852,.866,y,z,.79*radius,.36*radius);
@@ -675,10 +678,13 @@ export function buildGun(kind:string, seed:number, far:boolean, chassis='', flan
     if(bomb&&/^(deltawing|bomberhull|stratobomber|strategic|superfortress)$/.test(chassis))
       payloadBay({plate,tube,mesh},far,r,tail,cluster)
     plate('steel',-.326,.662,r+.042,0,.091,cluster?.378:.226,.78,-.37)
-    plate('steel',-.297,-.202,r*.52,0,r+.096,.14,.93,-.12)
-    plate('steel',-.238,.149,r+.021,0,.052,.152,.79,-.17)
+    const guidedArm=chassis==='strider'&&id==='guidedrocket'
+    if(!guidedArm){
+      plate('steel',-.297,-.202,r*.52,0,r+.096,.14,.93,-.12)
+      plate('steel',-.238,.149,r+.021,0,.052,.152,.79,-.17)
+    }
     plate('armor',-.113,.279,r+.068,0,.112,.148,.65,-.77)
-    for(const sign of sides){
+    if(!guidedArm)for(const sign of sides){
       const z=sign*(cluster?.144:.068)
       plate('steel',-.213,.603,r+.028,z,.049,.038,.86,-.22)
       if(!far){
@@ -702,6 +708,24 @@ export function buildGun(kind:string, seed:number, far:boolean, chassis='', flan
       tube('steel',.39,.642,mountY+.016,0,.048,.042)
       tube('glass',.642,.652,mountY+.016,0,.034)
       if(!far)for(const s of sides)tube('trim',.355,.579,mountY+.014,s*.058,.009)
+    }else if(guidedArm){
+      // Split weather covers carry the rail into the elevation journals.
+      // Keep their inner flanges outside the departing round and fins.
+      for(const s of sides){
+        plate('steel',-.257,.402,.061,s*.112,.141,.076,.78,-.57)
+        plate('armor',-.218,.291,.079,s*.134,.117,.068,.69,-.68)
+        tube('steel',-.031,.031,0,s*.163,.071,.071,far?8:14).rotation.y=Math.PI/2
+        plate('armor',.249,.582,.091,s*.109,.087,.066,.57,-.41)
+        if(far)continue
+        box('team',.302,.382,.122,s*.116,.019,.051)
+        tube('trim',.068,.419,.069,s*.147,.011,.009,8)
+        for(const x of [-.173,.181])box('steel',x,x+.027,.111,s*.079,.08,.175)
+      }
+      plate('armor',.267,.531,.143,0,.074,.147,.76,-.51)
+      if(!far){
+        box('recess',.289,.486,.179,0,.008,.078)
+        for(const x of [.328,.386,.444])box('steel',x,x+.018,.184,0,.009,.084)
+      }
     }else if(guided){
       const end=long?.376:.522
       for(const s of sides){
@@ -730,7 +754,7 @@ export function buildGun(kind:string, seed:number, far:boolean, chassis='', flan
       // Each ejector bears on its own store. The lower shoe terminates
       // just inside the circular skin at 39 degrees from the vertical.
       parent=gun
-      for(const x of [.213,.506])for(const d of sides){
+      if(!guidedArm||!far)for(const x of [.213,.506])for(const d of sides){
         const u=z+d*.63*r,h=.77*r
         plate('steel',x-.041,x+.048,(r+.045+h)/2,u,r+.053-h,.036,.93,-.17)
         plate('armor',x-.035,x+.038,r+.047,u,.063,.058,.86,-.27)
@@ -900,8 +924,41 @@ export function buildGun(kind:string, seed:number, far:boolean, chassis='', flan
     const h=rows*step+.045,w=cols*step+.044;
     const openRoof=!far&&(id==='mlrs'||id==='swarm'||id==='rocketl');
     const lip=id==='mlrs'?.231:id==='swarm'?.287:.173;
+    const striderAA=chassis==='strider'&&id==='sam';
     if(wingCassette){
       flightCassette({mesh,plate,tube,loom},chassis==='heavyheli',far,cy,cols,step,r,end);
+    }else if(striderAA){
+      // Four independent pressure sleeves on a common elevation frame.
+      // The search array on the back already serves this bank, so the
+      // sight between the upper tubes only has to follow the target.
+      plate('steel',-.427,.583,cy,0,.045,.431,.88,-.58)
+      plate('steel',-.337,.194,cy,0,.437,.047,.87,-.42)
+      plate('armor',-.364,.308,cy+.192,0,.092,.144,.71,-.66)
+      tube('steel',.215,.422,cy+.219,0,.053,.039,far?7:14)
+      tube('glass',.421,.439,cy+.219,0,.036,.032,far?7:14)
+      for(const s of sides){
+        const z=s*step*.5
+        plate('steel',-.239,.164,cy,s*.193,.272,.068,.74,-.61)
+        plate('armor',-.162,.156,cy+.041,s*.216,.182,.043,.83,-.58)
+        tube('steel',-.038,.038,0,s*.226,.072,.072,far?8:14).rotation.y=Math.PI*.5
+        for(const d of sides){
+          const y=cy+d*step*.5
+          tube('steel',-.482,end,y,z,r,r,far?8:16)
+          tube('armor',-.357,.421,y,z,r*1.086,r*1.032,far?8:16)
+          if(far)continue
+          tube('recess',-.486,-.475,y,z,r*.78,r*.78,12)
+          for(const x of [-.39,.348,.628])tube('steel',x,x+.045,y,z,r*1.115,r*1.115,14)
+          tube('trim',.668,.682,y,z,r*1.02,r*1.068,14)
+          tube('steel',-.419,.575,y+d*.08,z+s*.062,.014,.009,8)
+        }
+        plate('team',.229,.328,cy+.192,z,.045,.143,.93,-.24)
+        if(far)continue
+        tube('steel',-.381,.256,cy+.164,s*.184,.019,.016,8)
+        for(const x of [-.359,.223]){
+          box('steel',x,x+.042,cy,z+s*.081,.308,.043)
+          tube('trim',x+.01,x+.031,cy+.141,z+s*.102,.018,.018,8).rotation.y=Math.PI*.5
+        }
+      }
     }else{
       // A thick breech profile identifies battery racks even with all
       // cells empty. The rear exhaust grid stays on the launcher.
@@ -1030,7 +1087,7 @@ export function buildGun(kind:string, seed:number, far:boolean, chassis='', flan
         tube('steel',lip-.041,end-.033,y,z,r,r,16);
         tube('trim',lip+.037,end-.274,y,z,r*1.035,r*.974,16);
         for(const x of [lip+.014,end-.269])tube('recess',x,x+.028,y,z,r*1.078,r*1.061,16);
-      }else if(!wingCassette&&!far)tube('steel',end-.204,end-.033,y,z,r,r,10);
+      }else if(!wingCassette&&!striderAA&&!far)tube('steel',end-.204,end-.033,y,z,r,r,10);
       launchCell(end+.044,y,z,r,radius);
       parent=rounds;
       tube('armor',end-.004,tip,y,z,radius,radius,far?6:16);

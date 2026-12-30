@@ -424,6 +424,17 @@ test('every Strider bore clears the shoulder pins and head when training forward
       const u=build('strider','legs:'+load,far);
       const surfaces=[u.root.getObjectByName('hull')!,u.root.getObjectByName('bearing0')!];
       u.root.updateMatrixWorld(true);
+      // Cast both ways through each stub axle. A narrow launcher can
+      // have a perfectly clear bore yet hang free between the cheeks.
+      for(const [i,t] of u.turrets.entries())for(const side of [-1,1]){
+        const receiver=u.root.getObjectByName(i+'receiver')!;
+        const pin=t.pitch.getWorldPosition(new T.Vector3());
+        const axis=new T.Vector3(0,0,side).transformDirection(t.pitch.matrixWorld);
+        const inner=new T.Raycaster(pin,axis).intersectObject(surfaces[1])[0];
+        const out=pin.clone().addScaledVector(axis,.38);
+        const outer=new T.Raycaster(out,axis.negate()).intersectObject(receiver)[0];
+        assert.ok(inner && outer && inner.distance+outer.distance<.38,load+' unseated axle '+i+' '+side);
+      }
       for(const x of [3,-15]){
         const target=new T.Vector3(x,.42,0);
         for(const t of u.turrets){
