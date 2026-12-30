@@ -114,7 +114,8 @@ export function rallyGear(far:boolean, ratio:number) {
     const hubAt=(k:number)=>p(0,0,z+k)
     if(!rubber||!bead||!sidewall){
       ring('rubber',hubAt(0),radius,.132)
-      ring('steel',hubAt(.067),.069,.015,barrel)
+      ring('armor',hubAt(.067),.062,.014,barrel)
+      ring('steel',hubAt(.076),.029,.01,nut)
       continue
     }
     part(rubber,'rubber',hubAt(0))
@@ -137,23 +138,34 @@ export function rallyGear(far:boolean, ratio:number) {
       side.scale.set(i%2?.019:.026,.017,.025)
       side.rotation.set(flank*.26,flank*.65,a,'ZXY')
     }
-    ring('steel',hubAt(0),.069,.123)
-    ring('recess',hubAt(.061),.065,.005)
+    // Pressed wheel shield on a recessed dish. The split retaining
+    // ring protects the inflation line, which turns with the hub.
+    ring('steel',hubAt(0),.07,.123)
+    ring('recess',hubAt(.061),.067,.005)
     ring('recess',hubAt(-.063),.055,.01)
-    part(bead,'steel',hubAt(.066))
-    ring('steel',hubAt(.064),.036,.018)
-    ring('armor',hubAt(.071),.025,.014,barrel)
-    ring('steel',hubAt(.079),.014,.003,barrel)
+    part(bead,'steel',hubAt(.068))
+    ring('armor',hubAt(.065),.059,.009)
+    ring('steel',hubAt(.07),.038,.008)
+    ring('recess',hubAt(.074),.029,.009,barrel)
+    ring('steel',hubAt(.08),.022,.006,barrel)
+    ring('trim',hubAt(.084),.011,.004,nut)
     for(let i=0;i<12;i++){
       const a=i*Math.PI/6
       const polar=(r:number,w:number)=>p(Math.cos(a)*r,Math.sin(a)*r,z+w)
-      const spoke=part(block,'steel',polar(.05,.063))
-      spoke.scale.set(.033,.009,.011)
-      spoke.rotation.z=a+.23
-      if(!(i%2))ring('trim',polar(.03,.073),.0038,.008,nut)
-      ring('trim',polar(.071,.068),.0037,.006,nut)
+      // Alternating cooling slots and reinforcing ribs stamped into
+      // the dish. The six lugs sit just inside the raised annulus.
+      if(i%2)ring('recess',polar(.048,.07),.008,.003,nut)
+      else{
+        const web=part(block,'steel',polar(.048,.07))
+        web.scale.set(.024,.009,.005)
+        web.rotation.z=a
+        ring('trim',polar(.034,.075),.0036,.006,nut)
+      }
+      ring('steel',polar(.071,.071),.0044,.007,nut)
     }
-    ring('brass',p(.054,0,z+.07),.003,.018,nut)
+    rod('steel',hubAt(.084),p(.026,.014,z+.082),.003)
+    rod('steel',p(.026,.014,z+.082),p(.055,.013,z+.071),.003)
+    ring('brass',p(.055,.013,z+.071),.004,.012,nut)
   }
   return group
 }
