@@ -1,12 +1,12 @@
 import type { Turret } from './weapons3d.ts';
 
-type Joint = Pick<Turret,'pitch'|'yaw'|'table'|'apron'|'atStop'|'elevation'|'depression'|'rocker'>;
+type Joint = Pick<Turret,'pitch'|'yaw'|'table'|'clearancePitch'|'apron'|'atStop'|'elevation'|'depression'|'rocker'>;
 
 /** The same cam controls a live fire solution and an idle traverse.
  * Keep any existing shoulder stop while solving a firing order. */
 export function limitPitch(t:Joint, want:number, firing=false, boreY=0) {
   const c = Math.cos((t.table ?? t.yaw).rotation.y);
-  let low = t.depression ? -t.depression(c) : -1.49;
+  let low = t.depression ? -t.depression(c,t.clearancePitch?.rotation.z) : -1.49;
   if (t.apron) {
     // Intersect the current horizontal bore line with the circular
     // guard. The rotating shoulder offsets the starting point. The two

@@ -76,7 +76,7 @@ for(const [chassis,...mounts] of [
               const c=Math.cos((t.table??t.yaw).rotation.y)
               const rim=t.sweep?.some(end=>Math.abs(end+yaw)<1e-6)
               const wrist=t.shoulderArc&&Math.abs(Math.abs(t.host===undefined?t.pitch.rotation.y:yaw)-t.shoulderArc)<1e-6
-              const low=t.depression&&Math.abs(t.depression(c)+pitch)<1e-6
+              const low=t.depression&&Math.abs(t.depression(c,t.clearancePitch?.rotation.z)+pitch)<1e-6
               const high=t.elevation&&Math.abs(t.elevation(c)-pitch)<1e-6
               assert.ok(rim||wrist||low||high,'missing physical stop '+label)
             }else if(!split&&r>=6){

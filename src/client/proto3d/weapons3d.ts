@@ -34,7 +34,10 @@ export interface Turret {
   sweep?: readonly [min:number,max:number];
   /** Maximum downward angle in radians at the current traverse cosine.
    * The drive hits this stop before the tube can enter its own roof. */
-  depression?: (cosine:number)=>number;
+  depression?: (cosine:number, hostPitch?:number)=>number;
+  /** The lower gun under a roof mount. Its live elevation drives the
+   * interlock through the shared forward sector. */
+  clearancePitch?: THREE.Group;
   /** A belly gun clears the fuselage at this maximum upward angle. */
   elevation?: (cosine:number)=>number;
   /** Rising breech. At positive elevations the cradle bears on a second

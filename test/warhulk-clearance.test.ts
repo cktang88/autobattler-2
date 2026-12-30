@@ -27,8 +27,8 @@ function reach(t:Turret){
 
 for(const mounts of [
   ['inferno','cannon'],['inferno','tesla'],['inferno','heavyflak'],
-  ['avenger','cannon'],['avenger','tesla'],
-  ['skyfortress','cannon'],['skyfortress','tesla']
+  ['avenger','cannon'],['avenger','tesla'],['avenger','heavyflak'],
+  ['skyfortress','cannon'],['skyfortress','tesla'],['skyfortress','heavyflak']
 ])test('Warhulk '+mounts.join('/')+' clears its partner when crossing targets at the stops',()=>{
   for(const far of [false,true]){
     const u=buildFoundryUnit({id:'g',name:'g',chassis:'goliath',mobility:'megatracks',mounts},0,far,()=>new T.Mesh())
@@ -89,5 +89,51 @@ for(const mounts of [
       }
     }
     assert.ok(a.yaw.position.equals(main) && b.yaw.position.equals(side))
+  }
+})
+
+test('Warhulk flak interlocks follow each host independently even without a fresh roof order',async ctx=>{
+  const {UnitLayer}=await import('../src/client/render3d/units-adapter.ts')
+  const {foundryEnabled,setFoundryEnabled}=await import('../src/client/foundry-mode.ts')
+  const globals=globalThis as {document?:unknown},old=globals.document,previous=foundryEnabled()
+  const canvas=new Proxy({},{get:()=>()=>({addColorStop(){}})})
+  globals.document??={createElement:()=>({getContext:()=>canvas})}
+  setFoundryEnabled(true)
+  const layer=new UnitLayer()
+  ctx.after(()=>{
+    layer.dispose()
+    setFoundryEnabled(previous)
+    if(old===undefined)delete globals.document
+    else globals.document=old
+  })
+  for(const gun of ['avenger','skyfortress']){
+    const spec={id:gun,name:gun,chassis:'goliath',mobility:'megatracks',mounts:[gun,'heavyflak',null,null]}
+    const left=layer.acquire(spec,0),right=layer.acquire(spec,0)
+    const [host,roof]=left.all,other=right.all[1]
+    assert.equal(roof.clearancePitch,host.pitch)
+    assert.equal(other.clearancePitch,right.all[0].pitch)
+    assert.notEqual(host.pitch,other.clearancePitch)
+    // A low target through the nose is clear when the lower gun is
+    // level. Only the first vehicle then engages a much higher aircraft.
+    for(const r of [left,right]){
+      r.lay(1,new T.Vector3(9,1.56,0),1)
+      r.update(1/60)
+      assert.ok(!r.blocked(1))
+    }
+    const low=roof.pitch.rotation.z
+    left.lay(0,new T.Vector3(11,5,0),0)
+    left.update(1/60)
+    const safe=roof.pitch.rotation.z
+    assert.ok(safe>low+.02,gun+' needs a clear cone above the jackets')
+    assert.equal(other.pitch.rotation.z,low)
+    left.lay(1,new T.Vector3(9,1.56,0),1)
+    left.update(1/60)
+    assert.ok(left.blocked(1),'held while it would hit the main gun')
+    left.lay(1,new T.Vector3(0,1.56,9),1)
+    left.update(1/60)
+    assert.ok(!left.blocked(1),'crossing the flank opens the downward arc')
+    assert.ok(roof.pitch.rotation.z<safe-.02)
+    layer.release(left)
+    layer.release(right)
   }
 })

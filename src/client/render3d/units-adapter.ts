@@ -127,6 +127,8 @@ interface TNode {
   live: boolean;
   /** source node keeps its own .matrix (IK legs) instead of position/quaternion/scale */
   manual: boolean;
+  /** Index of a roof gun with a pitch stop driven by the gun beneath it. */
+  guard?: number;
   /** index into template meshes, -1 = not a mesh */
   mesh: number;
   /** matrix relative to the unit root at rest (static nodes) */
@@ -428,6 +430,7 @@ export class Rig {
     this.all = u.turrets.map((tu) => ({
       ...tu,
       yaw: map.get(tu.yaw) as THREE.Group, pitch: map.get(tu.pitch) as THREE.Group, recoil: map.get(tu.recoil) as THREE.Group,
+      clearancePitch: tu.clearancePitch ? map.get(tu.clearancePitch) as THREE.Group : undefined,
       table: tu.table ? map.get(tu.table) as THREE.Group : undefined,
       second: tu.second ? map.get(tu.second) as THREE.Group : undefined,
       action: tu.action ? map.get(tu.action) as THREE.Group : undefined,
@@ -883,12 +886,16 @@ export class Rig {
           gun.yaw.rotation.y=yaw+(gun.sweep ? turn : Math.atan2(Math.sin(turn),Math.cos(turn)))*order.slew;
           gun.pitch.rotation.y=toe+(gun.pitch.rotation.y-toe)*order.slew;
           gun.pitch.rotation.z=pitch+(gun.pitch.rotation.z-pitch)*order.slew;
-          if (gun.rocker || gun.sweep) {
+          if (gun.rocker || gun.sweep || gun.clearancePitch) {
             // The stop follows the intermediate bearing, including when
             // crossing the nose from one traverse limit to the other.
             limitPitch(gun,gun.pitch.rotation.z);
           }
         }
+      } else if (n.guard!==undefined) {
+        // The host can pitch up while the roof gun has no new order.
+        const roof=this.all[n.guard];
+        limitPitch(roof,roof.pitch.rotation.z);
       }
       if (n.live && !n.manual) o.updateMatrix();
       else if (n.live) { /* matrix copied in animate() */ }
@@ -1319,6 +1326,7 @@ function buildTemplate(design: Design, team: 0 | 1): Template {
   // turret rig nodes are live
   const turretNodes = new Map<number, number>();
   unit.turrets.forEach((tu, ti) => {
+    if (tu.clearancePitch) nodes[index.get(tu.yaw)!].guard=ti;
     for (const o of [tu.yaw, tu.pitch, tu.recoil, tu.second, tu.action, tu.spin, ...tu.muzzles]) {
       if (!o) continue;
       const i = index.get(o);

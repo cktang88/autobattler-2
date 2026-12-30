@@ -11,7 +11,14 @@ import {slide} from './actuator.ts'
 export function warhulkGun(t:Turret,main:boolean,id:string,primary:string,H:number,bridge:boolean,bearing:T.Group,far:boolean) {
   const rotary=primary==='avenger'
   if(!main){
-    t.depression=()=>rotary?.115:.151
+    // The lower weapon can be engaging a bomber independently of
+    // this one. Follow its jacket only while looking over its muzzle.
+    // Turn past the cheeks, or lower that gun, to open the full arc.
+    const travel=rotary?.146:.18
+    t.depression=(c,host=0)=>{
+      const down=rotary?.054+(.131-host)*.84:.045+(.193-host)*.82
+      return travel-Math.max(0,travel-down)*T.MathUtils.smoothstep(c,.926,.969)
+    }
     return
   }
   if(rotary){

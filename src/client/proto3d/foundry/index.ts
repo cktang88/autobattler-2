@@ -417,6 +417,7 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
     const rotaryKeep=ch.id==='goliath' && primary?.id==='avenger' && !twin;
     const lanceFlak=ch.id==='lance'&&!main&&mod.id==='heavyflak';
     const scale=lanceFlak?W*lanceBed.flakSize:outrigger?outrigger.scale*W:rotaryKeep && main ? W*trackedBeds.goliath.rotary : ch.id==='titan'&&!main?W*.164:corner?W*battery:convoy?W*(mod.id==='mlrs'?.554:.59):Math.min(L*.84,W*beam)*rackScale*(store?store.scale:main?(frame==='scout'?.86:1):paired?.61:auxiliary===1?.63:.53);
+    const roofDirector=ch.id==='goliath'&&!main&&!outrigger&&mod.id==='heavyflak'?.487:0
     const tool=main&&profile==='manipulator';
     const siegePair=ch.id==='bastion'&&paired&&main&&mod.id==='railgun';
     const warlord=ch.id==='warlord' && main;
@@ -720,6 +721,7 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
           // Independent anti-air yokes sit in a common transverse fairing.
           const host=turrets[leader];
           t.host=leader;t.roofRing=true;
+          if(roofDirector)t.clearancePitch=host.pitch
           host.yaw.add(yaw);
           const slot=i-(twin?2:1)-outriggers.slice(twin?2:1,i).filter(Boolean).length;
           const [x,y,z]=roofPivot(ch.id,slot,paired,rotaryKeep||primary?.id==='skyfortress');
@@ -734,7 +736,8 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
           torso.position.copy(yaw.position).negate();
           yaw.add(torso);
         }
-        const bearing=main&&alternateWalker?longarmFork(far,mod.id,axis)
+        const bearing=roofDirector?warhulkDirector(roofDirector,far)
+          :main&&alternateWalker?longarmFork(far,mod.id,axis)
           :station(main?profile:'yoke',main?gap*2:paired?.51:.30,paired,far,raised,mod.id,mod.category,axis,giant,mouth,auxiliary===2&&arms.at(-1)?.id===arms.at(-2)?.id,ch.id);
         if(main && offsetBreacher){
           // The inboard pressure feed ends the turn before the shoe
@@ -787,7 +790,7 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
         bake('bearing'+index,bearing,yaw,scale,scale,scale);
       }
       if(tool)pitch.position.set((ch.id==='mantis'?1.104:.414)*scale,.146*scale,paired?(sister?.405:-.405)*scale:0);
-      else pitch.position.set((main?axleLead(ch.id):.082)*scale,(main?axis:.198)*scale,paired||strider?(sister?spacing:-spacing):0);
+      else pitch.position.set((main?axleLead(ch.id):.082)*scale,(main?axis:roofDirector||.198)*scale,paired||strider?(sister?spacing:-spacing):0);
       if(ch.id==='titan'&&drive==='megatracks'&&main)pitch.position.x=trackedBeds.titan.lead*scale;
       if(hoverPin){
         intakeStops(t,foundryScale(S),body.position.y);

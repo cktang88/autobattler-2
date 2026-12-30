@@ -12,7 +12,7 @@ import { fieldMount } from './fieldmount.ts';
 import * as T from 'three';
 
 // Bearing and gun must reference the same pivot even on a traversing host.
-const flakBridge=.697;
+const flakBridge=.596;
 export function roofPivot(chassis:string,slot:number,paired:boolean,elevated=false):[number,number,number] {
   if(slot>=2)return [-.378,.428,0];
   const side=paired?0:slot===0?1:-1;
@@ -364,15 +364,15 @@ export function station(system:string, width:number, paired:boolean, far:boolean
     // The two legs never cross its rising recoil path.
     const x=trackedBeds.goliath.roof;
     for(const s of sides){
-      skin([[-.382,.321,.452,.181,.329],[-.271,.354,.562,.152,.303],
-        [x,.381,.674,.127,.264],[-.042,.355,.511,.154,.231]],s,'steel');
-      skin([[-.337,.398,.493,.263,.327],[-.248,.441,.571,.231,.309],
-        [-.154,.479,.681,.181,.252],[-.058,.413,.52,.173,.224]],s,'armor');
+      skin([[-.382,.321,.452,.181,.329],[-.271,.354,.531,.155,.303],
+        [x,.354,flakBridge-.021,.131,.264],[-.042,.355,.511,.154,.231]],s,'steel');
+      skin([[-.337,.398,.493,.263,.327],[-.248,.401,.535,.231,.309],
+        [-.154,.451,flakBridge-.013,.181,.252],[-.058,.413,.52,.173,.224]],s,'armor');
       shaft('steel',-.21,.502,s*.285,.042,.083,'z',far?10:20);
       if(!far){
         shaft('trim',-.21,.502,s*.327,.024,.019,'z',12);
         strut('steel',[-.315,.449,s*.321],[-.219,.544,s*.291],.015);
-        strut('trim',[-.218,.544,s*.291],[-.126,.627,s*.226],.009);
+        strut('trim',[-.218,.544,s*.291],[-.126,.565,s*.226],.009);
       }
     }
     shaft('steel',x,flakBridge-.036,0,.158,.058,'y',far?12:24);
