@@ -1,0 +1,50 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { InstancedBufferGeometry, Mesh } from 'three';
+import { ShieldPool, shieldHeight, shieldRadius, shieldCenter, shieldSection, shieldStrike } from '../src/client/render3d/shields.ts';
+
+const tractor={L:3*.83,W:2.6*.83,height:1.34,midY:.67,flying:false};
+
+test('the low field clears the outer toes of the four tracks and flares on the actual cross section',()=>{
+  assert.ok(shieldSection(tractor,.04)>Math.hypot(1.27,1.196));
+  for(const rig of [tractor,{...tractor,flying:true,midY:1.1}]){
+    for(const h of [.19,.6,1.23]){
+      const r=shieldSection(rig,h);
+      const hits:number[]=[];
+      shieldStrike(hits,0,rig,r*.8,h,-r*.6,4.26);
+      const [x,y,z,time]=hits;
+      assert.ok(Math.abs(x*shieldRadius(rig)-r*.8)<1e-6);
+      assert.ok(Math.abs(y*shieldHeight(rig)+shieldCenter(rig)-h)<1e-6);
+      assert.ok(Math.abs(z*shieldRadius(rig)+r*.6)<1e-6);
+      assert.equal(time,4.26);
+    }
+  }
+});
+
+test('near and far shields batch, carry impact directions with them and retire all hits and unused pages',()=>{
+  const pool=new ShieldPool();
+  const hits=Array(16).fill(-99);
+  shieldStrike(hits,8,tractor,1,shieldCenter(tractor),0,8);
+  const live=()=>pool.group.children.filter(m=>m.visible) as Mesh<InstancedBufferGeometry>[];
+  function render(n:number,now:number,zoom:number){
+    pool.begin();
+    for(let i=0;i<n;i++)pool.add(i+now,0,1,tractor,zoom,.14,i,now,hits);
+    pool.end();
+    return live();
+  }
+  const crowd=render(129,8,5);
+  assert.equal(crowd.length,2);
+  assert.equal(crowd[0].geometry.instanceCount+crowd[1].geometry.instanceCount,129);
+  const first=render(3,8.1,5);
+  assert.equal(first.length,1);
+  const ripple=first[0].geometry.attributes.strike2;
+  assert.ok(Math.abs(ripple.getW(0)-.125)<1e-6);
+  assert.equal(ripple.getX(0),1);
+  const near=render(3,8.4,120);
+  assert.ok(near[0].geometry.index!.count>first[0].geometry.index!.count);
+  assert.equal(near[0].geometry.attributes.strike2.getX(0),1);
+  assert.equal(render(1,9,5)[0].geometry.attributes.strike2.getW(0),1);
+  assert.equal(render(0,10,5).length,0);
+  pool.dispose();
+  assert.equal(pool.group.children.length,0);
+});

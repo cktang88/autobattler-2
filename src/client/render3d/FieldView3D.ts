@@ -39,7 +39,8 @@ import { prepareWeapon } from '../proto3d/weapons3d.ts';
 import { BeamProfile } from './beamChannels.ts';
 import { burstRadius, contactPower, plateCharge } from './impactScale.ts';
 import { Fx3D, RAMPS, SHELL_PAT, type MuzzleKind, type Ramp, type ShellLook, type TrailKind, type WispKind } from './fx3d.ts';
-import { Overlay, ShieldPool, rgb } from './ui3d.ts';
+import { Overlay, rgb } from './ui3d.ts';
+import { ShieldPool, shieldStrike, shieldSection } from './shields.ts';
 import { UnitOutline } from './outline3d.ts';
 import { Horizon } from './horizon.ts';
 import { SunShadow } from './shadow3d.ts';
@@ -184,10 +185,14 @@ function inBox(b: HullBox, x: number, z: number, pad: number): boolean {
 /** straight round fired at an aircraft: the sim flies those at z = 1 (arcing shells and missiles have their own z) */
 const airShot = (p: SimProjectile) => (p.kind === 'bullet' || p.kind === 'shell' || p.kind === 'rocket' || p.kind === 'orb' || p.kind === 'missile') && Math.abs(p.z - 1) < 1e-6;
 
+function aimHeight(rig: Rig): number {
+  return rig.flying ? rig.midY : Math.min(rig.height * .6, Math.max(.7, rig.height * .35));
+}
+
 // Use one contact depth for both tracking and the visible beam endpoint.
 function contactRadius(target: SimUnit, rig: Rig): number {
   return target.shield > 0 || target.auraShield > 0
-    ? Math.max(rig.L, rig.W) * .58 + .18 : Math.min(rig.L, rig.W) * .42;
+    ? shieldSection(rig, aimHeight(rig)) : Math.min(rig.L, rig.W) * .42;
 }
 
 /** beams / bolts: colour + width + life by module visual */
@@ -1681,25 +1686,11 @@ export class FieldView3D implements BattleView {
 
   private drawShield(u: SimUnit, v: UView, x: number, h: number, y: number): void {
     if (u.shield <= 0) return;
-    const rig = v.rig;
-    const R = Math.max(rig.L, rig.W) * 0.58 + 0.18, Hh = Math.max(0.45, rig.height * 0.85 + 0.12);
-    const b = this.shields.next();
-    b.mesh.position.set(x, h + Hh * 0.42, y);
-    b.mesh.scale.set(R, Hh, R);
     const since = this.time - v.shT;
     const hit = since < 0.55 ? 1 - since / 0.55 : 0;
     const frac = u.maxShield > 0 ? u.shield / u.maxShield : 0.5;
-    const un = b.mat.uniforms;
-    un.uBase.value = (0.08 + 0.08 * frac) * clamp(0.6 + 0.4 * this.flashScale, 0, 1) + hit * 0.05;
-    un.uTime.value = this.time;
-    // the last 4 hits ripple at once; directions relative to the bubble's centre in its unit-sphere space
-    const hs = un.uHits.value as THREE.Vector4[], cy = h + Hh * 0.42;
-    for (let i = 0; i < 4; i++) {
-      const o = i * 4, age = v.shHits ? (this.time - v.shHits[o + 3]) / 0.8 : 1;
-      if (!v.shHits || age >= 1 || age < 0) { hs[i].w = 1; continue; }
-      _v3.set((v.shHits[o] - x) / R, (v.shHits[o + 1] - cy) / Hh, (v.shHits[o + 2] - y) / R).normalize();
-      hs[i].set(_v3.x, _v3.y, _v3.z, age);
-    }
+    const glow = (0.08 + 0.08 * frac) * clamp(0.6 + 0.4 * this.flashScale, 0, 1) + hit * 0.05;
+    this.shields.add(x,h,y,v.rig,this.cam.k,glow,u.id,this.time,v.shHits);
   }
 
   /* ----------------------------------------------------------------------------------- bars / meters / pips */
@@ -2531,7 +2522,7 @@ export class FieldView3D implements BattleView {
   private unitHeight(unit: number, byId: Map<number, SimUnit>, fallback = 0.45): number {
     const v = this.bu.get(unit), su = byId.get(unit);
     if (!v || !su) return fallback;
-    return su.flying ? flyHeight(v.rig.S, v.rig.jet) + 0.4 + v.rig.midY : Math.min(v.rig.height * 0.6, Math.max(0.7, v.rig.height * 0.35));
+    return su.flying ? flyHeight(v.rig.S, v.rig.jet) + 0.4 + v.rig.midY : aimHeight(v.rig);
   }
 
   /** A drawn unit's rough hit box for rounds (cached per frame): a rotated rectangle inside both its solid parts (80%)
@@ -2975,7 +2966,7 @@ export class FieldView3D implements BattleView {
           if (from || e.shieldHit) {
             const a = from && Math.hypot(from.x - c.x, from.y - c.y) > 0.05 ? Math.atan2(from.y - c.y, from.x - c.x)
               : d0 > 0.05 ? Math.atan2(e.y - su.y, e.x - su.x) : Math.random() * Math.PI * 2;
-            const r = e.shieldHit ? Math.max(v.rig.L, v.rig.W) * 0.58 + 0.18 : Math.min(v.rig.L, v.rig.W) * 0.42;
+            const r = e.shieldHit ? shieldSection(v.rig, yh-v.rig.root.position.y) : Math.min(v.rig.L, v.rig.W) * 0.42;
             e = { ...e, x: c.x + Math.cos(a) * r, y: c.y + Math.sin(a) * r };
             tdx = -Math.cos(a); tdz = -Math.sin(a);
           } else {
@@ -2989,10 +2980,11 @@ export class FieldView3D implements BattleView {
           v.dmgT = this.time;
           if (e.shieldHit) {
             v.shT = this.time; v.hx = e.x; v.hy = yh; v.hz = e.y;
-            // ring buffer of the last 4 bubble hits (x, y, z, time) for the dome's ripples
+            // Four impact directions in the moving field, each with its own birth time.
             const sh = (v.shHits ??= [0, 0, 0, -99, 0, 0, 0, -99, 0, 0, 0, -99, 0, 0, 0, -99]);
             const o = (v.shN = ((v.shN ?? 0) + 1) % 4) * 4;
-            sh[o] = e.x; sh[o + 1] = yh; sh[o + 2] = e.y; sh[o + 3] = this.time;
+            const center = v.rig.root.position;
+            shieldStrike(sh,o,v.rig,e.x-center.x,yh-center.y,e.y-center.z,this.time);
           }
         }
         if (this.hitBudget-- <= 0 || this.offscreen(e.x, e.y, 2)) break;
