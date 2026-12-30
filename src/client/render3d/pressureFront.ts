@@ -8,6 +8,7 @@ import { RAMPS } from './fx3d.ts';
 const N = 64;
 const life = .31;
 const dust = [.63,.54,.44,.09, .42,.4,.37,.226, .28,.27,.26,0];
+const grit = [.76,.7,.55,.16, .65,.58,.48,.43, .38,.36,.32,0];
 const tau = Math.PI * 2;
 const rand = (lo: number, hi: number) => lo + Math.random() * (hi - lo);
 
@@ -54,9 +55,18 @@ export class PressureFronts {
       // grains. Avoid stamping a necklace of identical puffs.
       const patch = .5+.23*Math.sin(5*a+phase)+.27*Math.cos(3*a-2*phase);
       const speed = velocity*(.81+.225*patch);
-      alpha.emit(x+start*u,.077,z+start*v, u*speed, rand(.16,.59), v*speed,
-        rand(.28,.41)+patch*.28,radius*(.08+.17*patch),radius*(.21+.54*patch),
-        j%2 ? 2.4 : -1.9,6.8,-.4,1+(j&1),dust);
+      if (j%3===0 && patch>.33) {
+        // A few denser sheets hug the ground and keep pace with the
+        // pressure front. Reuse the dust slots even in a rapid barrage.
+        const edge=(6.24+.31*patch)*radius;
+        alpha.emit(x+start*u,.059,z+start*v,u*edge,rand(.29,.5),v*edge,
+          rand(.27,.34)+patch*.07,radius*.087,radius*(.18+.18*patch),
+          j%2 ? 1.8 : -1.1,4.9,-1.35,1+(j&1),grit);
+      } else {
+        alpha.emit(x+start*u,.077,z+start*v, u*speed, rand(.16,.59), v*speed,
+          rand(.28,.41)+patch*.28,radius*(.08+.17*patch),radius*(.21+.54*patch),
+          j%2 ? 2.4 : -1.9,6.8,-.4,1+(j&1),dust);
+      }
       if (j%4===0) {
         debris.add(x+u*start,.09,z+v*start,u*speed*.36,rand(1.55,3.92),v*speed*.36,rand(.018,.034),.08,.63);
       } else if (j%2===1) {

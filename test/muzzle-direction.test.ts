@@ -140,6 +140,32 @@ test('a single concussion front expands to the precise splash edge, decelerates 
   assert.equal(radii.length,4+64);
 }));
 
+test('Quake grit travels with the pressure front within the original dust budget',()=>withEffects(fx=>{
+  const fronts=new PressureFronts(), alpha=fx.emitters.alpha;
+  for(const fps of [30,60]){
+    fx.clear();
+    fronts.clear();
+    const saved=Math.random;
+    Math.random=()=>.5;
+    try { fronts.strike(fx,0,0,2,0,null); } finally { Math.random=saved; }
+    fx.update(0);
+    for(let j=0;j<fps/10;j++)fx.update(1/fps);
+    let radius=0;
+    fronts.submit({pressure(_x,_z,r){radius=r;}},.1);
+    const {iPos,iCol}=alpha.mesh.geometry.attributes;
+    let bands=0;
+    assert.ok(alpha.n<=21);
+    for(let j=0;j<alpha.n;j++){
+      // Warm smoke at the detonation is separate from the cold dust.
+      if(iCol.getW(j)<.28||iCol.getZ(j)<.39)continue;
+      const reach=Math.hypot(iPos.getX(j),iPos.getZ(j));
+      assert.ok(Math.abs(reach-radius)<.2 && iPos.getY(j)<.14,fps+' fps');
+      bands++;
+    }
+    assert.ok(bands>0 && bands<=7);
+  }
+}));
+
 test('Tesla primer and strike spots stay on the live contacts, including a moving receiver',()=>withEffects(fx=>{
   const mesh=fx.group.getObjectByName('arc-ribbons');
   assert.ok(mesh instanceof Mesh && mesh.geometry instanceof InstancedBufferGeometry);

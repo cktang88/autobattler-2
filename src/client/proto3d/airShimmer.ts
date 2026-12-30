@@ -77,10 +77,17 @@ export class AirShimmer extends Pass {
           // The leading shock and trailing rarefaction bend in opposite
           // directions. Leave the air inside the expanding wave still.
           vec2 offset;
+          float grit=0.;
           if(gain<0.){
             float d=radius-.79+.025*a+.014*b;
-            float wave=exp(-145.*d*d)-.59*exp(-114.*(d+.135)*(d+.135));
-            offset=(radial*1.89+.13*turbulence)*wave*smoothstep(.0,.35,chord)*(-gain)*texel;
+            float crest=exp(-145.*d*d);
+            float wave=crest-.59*exp(-114.*(d+.135)*(d+.135));
+            float pulse=smoothstep(.0,.35,chord)*(-gain);
+            offset=(radial*2.07+.15*turbulence)*wave*pulse*texel;
+            // Brief backscatter from lifted fines at the compression
+            // crest. Keep breaks in the sheet and the wake transparent.
+            float loft=.45+.31*a+.26*b+.16*turbulence.y;
+            grit=.018*pulse*crest*crest*smoothstep(.15,.94,loft);
           }else{
             offset=(radial*(1.43*front)+.49*turbulence)*smoothstep(.0,.74,chord)*gain*texel;
           }
@@ -90,6 +97,7 @@ export class AirShimmer extends Pass {
           // front of the volume. Keep that highlight on its actual lamp.
           float glow=max(bent.r,max(bent.g,bent.b))-max(base.r,max(base.g,base.b));
           gl_FragColor=mix(bent,base,smoothstep(.29,1.1,glow));
+          gl_FragColor.rgb+=grit*max(vec3(0.),vec3(.55,.502,.437)-gl_FragColor.rgb);
         }`
     })
     this.mesh=new T.Mesh(geometry,material)
