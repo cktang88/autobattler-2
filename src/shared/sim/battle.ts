@@ -1819,6 +1819,7 @@ export class Battle {
       if (m.flash > 0) m.flash = Math.max(0, m.flash - DT * 6);
       const w = I.wpns[mi];
       if (!w) continue;
+      if (m.focus !== undefined && (u.stun > 0 || u.disarm > 0)) m.focus = undefined;
       if (u.stun > 0) continue; // paralysed: no aiming, no firing, no reloading
       if (m.cooldown > -DT && !(w.resupply && m.reloading && !this.overHome(u))) m.cooldown -= DT * (1 - u.slow) * (I.fireRate + I.rateAura) * (w.def.spinUp ? SPIN_MIN + (1 - SPIN_MIN) * w.spin : 1);
       if (m.reloading && m.cooldown <= 1e-9) { m.reloading = false; m.ammo = w.def.magazine; }
@@ -1846,8 +1847,11 @@ export class Battle {
         const g = units[I.goal];
         if (g.alive && g.side !== u.side && this.inRange(u,w,g,1) >= 0) w.retarget = 0;
       }
+      // Once the cutter ignites, the current victim owns the optical
+      // path. Neither a priority scan nor a crossing scout can steal it.
+      if (m.focus !== undefined && (m.target < 0 || m.target !== w.rampT)) m.focus = undefined;
       let refreshed = false;
-      if (w.retarget <= 0) {
+      if (w.retarget <= 0 && m.focus === undefined) {
         w.retarget = RETARGET_EVERY;
         refreshed = true;
         const cand = this.findTarget(u, w);
@@ -1922,6 +1926,10 @@ export class Battle {
       const onTarget = !busy && !w.masked && (w.bomb
         ? !!t && (Math.abs(angDiff(u.angle, want)) < BOMB_CONE || Math.hypot(t.x - u.x, t.y - u.y) < 1.5)
         : Math.abs(angDiff(m.angle, want)) < AIM_TOLERANCE);
+      if (m.focus !== undefined) {
+        if (!onTarget || !t || t.id !== w.rampT || I.leapT >= 0) m.focus = undefined;
+        else m.focus = Math.min(1, (this.tick - w.rampStart) / (RAMP_TIME * TICK_RATE));
+      }
       // rotary barrels spin up while laid on a target, and wind down without one
       const su = w.def.spinUp;
       if (su) w.spin = t && u.disarm <= 0 && Math.abs(angDiff(m.angle, want)) < AIM_TOLERANCE ? Math.min(1, w.spin + DT / su) : Math.max(0, w.spin - DT / su);
@@ -2003,13 +2011,15 @@ export class Battle {
         // bombs: a doomed target hands the stick to another one along the run; with none, drop anyway (the blast
         // still catches what's around it, and bays held back would keep a bomber circling under the guns)
         if (w.bomb && this.doomed(t.id) && this.bombRetarget(I, w, m, t)) continue;
-        if (!w.bomb && this.doomed(t.id) && this.tick >= w.okHold) {
+        // A round in flight is a prediction. An active beam stays on
+        // until actual destruction, even when that round might finish it.
+        if (m.focus === undefined && !w.bomb && this.doomed(t.id) && this.tick >= w.okHold) {
           w.okHold = this.tick + Math.round(OVERKILL_RECHECK * TICK_RATE);
           const c = this.pickTarget(I, w, 1);
           if (c !== m.target) { m.target = c; w.retarget = RETARGET_EVERY; }
           continue;
         }
-        if (!w.bomb && this.doomed(t.id)) continue;
+        if (m.focus === undefined && !w.bomb && this.doomed(t.id)) continue;
         if (w.bomb) I.bombGate = this.tick + BOMB_STAGGER;
         w.aimX = ax; w.aimY = ay;
         m.cooldown = Math.max(m.cooldown, -DT) + (w.def.cooldown ?? 1); // carry sub-tick remainder
@@ -2244,6 +2254,7 @@ export class Battle {
       if (tid !== w.rampT || this.tick - w.rampLast > RAMP_GAP * TICK_RATE) { w.rampT = tid; w.rampStart = this.tick; }
       w.rampLast = this.tick;
       focus = Math.min(1, (this.tick - w.rampStart) / (RAMP_TIME * TICK_RATE));
+      m.focus = focus;
       raw *= 1 + (def.ramp - 1) * focus;
     }
     const kind = def.projectile ?? 'bullet';

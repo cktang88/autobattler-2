@@ -43,6 +43,8 @@ export interface MountState {
   moduleId: string | null;
   /** world-space angle (radians, 0 = +x, PI/2 = +y) the mount points */
   angle: number;
+  /** Continuous cutting channel on target. Absent while the beam is off. */
+  focus?: number;
   /** seconds until it can fire again */
   cooldown: number;
   /** 0..1 visual recoil / muzzle flash, decays after firing */

@@ -78,7 +78,7 @@ interface PSnap { x: number; y: number; z: number; angle: number; progress: numb
 /** per-unit presentation state */
 interface UView {
   rig: Rig;
-  fireLines?: ({point:THREE.Vector3; until:number; lastTubeTick?:number; tube:number; arc:boolean; target?:number; dx?:number; dz?:number}|undefined)[];
+  fireLines?: ({point:THREE.Vector3; until:number; cutting?:boolean; lastTubeTick?:number; tube:number; arc:boolean; target?:number; dx?:number; dz?:number}|undefined)[];
   lx: number; ly: number; seen: boolean;
   /** heading drawn last frame (gear animation: walkers step round while turning on the spot) */
   la?: number;
@@ -1524,7 +1524,8 @@ export class FieldView3D implements BattleView {
         rig.gravityStore(i, this.battle?.bombRunStage(u.id, i) ?? 'idle', m.flash, !!m.reloading, dt);
       } else if (drive) prepareWeapon(drive, m.cooldown, m.target >= 0 && u.stun <= 0 && u.disarm <= 0, !!m.reloading, dt);
       const line=v.fireLines?.[i];
-      if (line && (line.lastTubeTick===undefined ? line.until>=this.time : this.curTick<=line.lastTubeTick)) {
+      const lit=line?.cutting && m.focus!==undefined && m.target===line.target;
+      if (line && (lit || (line.lastTubeTick===undefined ? line.until>=this.time : this.curTick<=line.lastTubeTick))) {
         // Keep the active optic on the same interpolated contact as the
         // ribbon, even if the simulation begins acquiring its next target.
         const target=line.target===undefined ? undefined : byId.get(line.target);
@@ -2825,6 +2826,12 @@ export class FieldView3D implements BattleView {
         // multi-barrel guns take turns (the round and the flash leave the barrel that fired); pods and racks pick
         // their tube per round as the rounds appear
         const key = e.unit * 16 + e.mount;
+        // A damage tick on a live cutter is neither a new discharge
+        // nor a request to switch barrels, kick, or reload a magazine.
+        if (st.fam==='focus') {
+          this.lastBarrel.set(key,0);
+          break;
+        }
         const barrel = v.rig.nextBarrel(e.mount);
         this.lastBarrel.set(key, barrel);
         if (e.shot !== undefined) this.shotBarrels.set(e.shot, barrel);
@@ -2888,8 +2895,7 @@ export class FieldView3D implements BattleView {
         if (st.fam === 'focus') {
           // Sustained focus walks the cobalt sheath up to cyan-white.
           col.lerp(_c2.setRGB(.076,.68,1), rk*.69);
-          w *= 1 + .83*rk;
-          life += 0.05 * rk;
+          // Optical width follows the continuously interpolated charge.
         }
         const s = st.s;
         const unit = e.unit, mount = e.mount;
@@ -2912,7 +2918,7 @@ export class FieldView3D implements BattleView {
           } else {
             const victim=end.target===undefined ? undefined : byId.get(end.target);
             const c=victim ? this.drawnAt(victim) : undefined;
-            lines[mount]={point:new THREE.Vector3(end.x,by,end.y),tube,arc:false,
+            lines[mount]={point:new THREE.Vector3(end.x,by,end.y),tube,arc:false,cutting:st.fam==='focus',
               until:this.time+(st.fam==='rail'?.055:beamDuration(life,sustained?interval:undefined)), target:end.target,
               dx:c ? end.x-c.x : 0, dz:c ? end.y-c.y : 0};
           }
@@ -2941,6 +2947,11 @@ export class FieldView3D implements BattleView {
           } : undefined;
         const target = end.target;
         const contact = this.armorContact(end,byId);
+        const heldFocus = st.fam==='focus' && unit!==undefined && mount!==undefined && target!==undefined
+          ? () => {
+            const src=this.battle?.units[unit], m=src?.mounts[mount];
+            return src?.alive && m?.target===target && this.battle?.units[target]?.alive ? m.focus : undefined;
+          } : undefined;
         const blocked = () => mount!==undefined && !!this.posedRig(unit)?.blocked(mount);
         this.afterPose.push(()=>{
           if (blocked()) return;
@@ -2949,7 +2960,7 @@ export class FieldView3D implements BattleView {
           const surface=contact?.(aperture ?? _v3.set(x,y,z));
           const hx=surface?.x??end.x, hy=surface?.y??by, hz=surface?.z??end.y;
           fx.beam(x,y,z,hx,hy,hz,col,w,life,bs.wob,1.8,emitter,{
-            target,contact,profile,blocked,focus:rk,
+            target,contact,profile,blocked,heldFocus,focus:rk,
             key:sustained ? unit * 16 + mount : undefined,
             interval:sustained ? interval : undefined,
             tail:st.fam === 'pd' || st.fam === 'heal' ? 0 : st.fam === 'void' ? .29 : .205,

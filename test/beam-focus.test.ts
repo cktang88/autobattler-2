@@ -72,3 +72,33 @@ test('a cutter hits the nearest piece of raised armor along the actual axis, cle
   assert.deepEqual(source.toArray(),[1,2,4]);
   assert.deepEqual(aim.toArray(),[6,2,4]);
 });
+
+test('a closer unit entering the line of fire cannot steal a live Annihilator burn',()=>{
+  const tank:Design={id:'a',name:'A',chassis:'titan',mobility:'megatracks',mounts:['annihilator',null,null,null,null]};
+  const hull:Design={id:'g',name:'G',chassis:'goliath',mobility:'megatracks',mounts:[null,null,null,'sensor']};
+  // No focus-fire order. This was enough for a routine nearest-target
+  // scan to drop the beam before reaching even half of its output.
+  const b=new Battle({seed:5,sides:[
+    {designs:[tank],units:[{uid:1,designId:tank.id,x:42,y:0,level:1,round:1,focus:false}]},
+    {designs:[],units:[]},
+  ]});
+  b.spawnBlock(1,2,hull,3,[{x:46,y:49}],90);
+  const u=b.units[0], m=u.mounts[0];
+  let first=-1;
+  while(!b.done && b.tick<450) {
+    b.step();
+    if(first<0 && m.focus!==undefined)first=b.tick;
+    if(first<0)continue;
+    if(b.tick===first+13)b.spawnBlock(1,3,hull,1,[{x:u.x-1,y:u.y-12}],90);
+    if(b.units[1].alive) {
+      assert.equal(m.target,1);
+      assert.equal(m.focus,Math.min(1,(b.tick-first)/(2.5*TICK_RATE)));
+    }
+    for(const e of b.events)if(e.t==='beam' && e.target===2) {
+      assert.ok(!b.units[1].alive);
+      assert.equal(e.focus,0);
+      return;
+    }
+  }
+  assert.fail('the cutter should acquire the second hull after destroying the first');
+});

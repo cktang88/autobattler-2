@@ -14,6 +14,9 @@ export interface BeamOptions {
   profile?: number;
   /** Level reported by a focusing gun on this target (zero to full lock). */
   focus?: number;
+  /** Read the live lock between damage ticks, including slow-motion and
+   * paused playback. Undefined means the target has been released. */
+  heldFocus?: () => number | undefined;
   /** Only repeating emitters have a key. Split rays remain independent. */
   key?: number;
   target?: number;
@@ -310,6 +313,19 @@ export class BeamChannels {
       f.since += step;
       f.age += step;
       const {tail=0,interval,contact,profile=0} = f.options;
+      let level = f.options.focus??0;
+      if (f.options.heldFocus && f.since-step < f.life) {
+        const live=f.options.heldFocus();
+        if (live!==undefined) {
+          f.since=0;
+          level=live;
+        } else {
+          // A lost channel cools once. Do not reconnect this old path to
+          // a later burn on the same hull.
+          f.options.heldFocus=undefined;
+          f.since=Math.max(f.since,f.life-.045);
+        }
+      }
       const left = f.life-f.since;
       if (left <= -tail || f.options.blocked?.()) { this.unlink(f); continue; }
       this.active[n] = f;
@@ -328,19 +344,20 @@ export class BeamChannels {
       const arrival=profile===BeamProfile.Void ? .108 : profile===BeamProfile.Pulse || profile===BeamProfile.Prism ? .078 : 0;
       const strike=arrival ? .15+.85*fade((f.age-arrival+.035)/.042) : 1;
       const hit = strike*(.91+.68*Math.exp(-Math.abs(f.age-(arrival||.042))*27))*(tail ? 1-cool : envelope);
-      a.setXYZW(n,f.a.x,f.a.y,f.a.z,f.width);
+      f.focus += (level-f.focus)*(1-Math.exp(-step*22));
+      const width=f.width * (profile===BeamProfile.Focus ? 1+.83*f.focus : 1);
+      a.setXYZW(n,f.a.x,f.a.y,f.a.z,width);
       b.setXYZW(n,f.b.x,f.b.y,f.b.z,0);
       const target=f.options.target;
       if (target!==undefined && target>=0)
         this.heat.set(target,(this.heat.get(target)??0)+Math.min(1,hit));
       // Extra calibre feeds the sheath and lens. Keep the optical
       // filament from turning into a solid bar on titan-scale guns.
-      const sigma = .295*Math.sqrt(f.core/1.8) / Math.sqrt(Math.max(1,f.width/.059));
+      const sigma = .295*Math.sqrt(f.core/1.8) / Math.sqrt(Math.max(1,width/.059));
       color.setXYZW(n,f.color.r,f.color.g,f.color.b,sigma);
       power.setXYZW(n,shaft*hdr,mist*hdr,source*hdr,hit*hdr);
       phase.setXYZW(n,f.age,f.seed,profile,cool);
-      f.focus += ((f.options.focus??0)-f.focus)*(1-Math.exp(-step*22));
-      this.drive.setXY(n,f.focus,f.since);
+      this.drive.setXY(n,f.focus,f.options.heldFocus ? f.age : f.since);
       n++;
     }
     // Share the halo budget only among beams striking the same hull.

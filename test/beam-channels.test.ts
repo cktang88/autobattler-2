@@ -123,3 +123,31 @@ test('the focus sheath builds on a continuous channel and resets on a fresh targ
   assert.equal(g.getAttribute('iPower').getX(0),0);
   fx.dispose();
 });
+
+test('a live cutter holds between damage ticks and through slow playback without re-igniting',()=>{
+  const fx=new BeamChannels({value:.002});
+  const g=fx.mesh.geometry;
+  let lock:number|undefined=0;
+  const fire=()=>fx.ignite(0,1,0,9,1,0,new Color(),.17,.24,1.8,undefined,
+    {interval:.2,tail:.22,key:7,target:3,profile:BeamProfile.Focus,focus:lock,heldFocus:()=>lock});
+  fire();
+  let last=0;
+  for(let i=0;i<150;i++){
+    lock=Math.min(1,i/100);
+    if(i%40===39)fire(); // two seconds of wall time per damage tick
+    fx.update(.05,1);
+    assert.equal(g.instanceCount,1);
+    assert.ok(g.getAttribute('iPower').getX(0)>.95);
+    const drive=g.getAttribute('iDrive');
+    assert.ok(drive.getY(0)>last);
+    last=drive.getY(0);
+  }
+  lock=undefined;
+  fx.update(.05,1);
+  fx.update(.05,1);
+  assert.equal(g.getAttribute('iPower').getX(0),0);
+  assert.ok(g.getAttribute('iPower').getW(0)>0);
+  fx.update(.3,1);
+  assert.equal(g.instanceCount,0);
+  fx.dispose();
+});
