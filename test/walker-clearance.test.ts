@@ -43,7 +43,9 @@ for (const [chassis, mobility, ...guns] of [
     const gunsByHost = [...rig.turrets].sort((a, b) => Number(a.host !== undefined) - Number(b.host !== undefined));
     const ranges = chassis === 'citadel' || chassis === 'titan'
       ? [8, 11, 16] : [6, 8, 11, 16];
-    for (const range of ranges) for (const yaw of [-.6, -.45, 0, .45, .6]) {
+    const headings=[-.6,-.45,0,.45,.6];
+    if(guns[0]==='inferno')headings.push(.3);
+    for (const range of ranges) for (const yaw of headings) {
       const target = new T.Vector3(range * Math.cos(yaw), .42, range * Math.sin(yaw));
       for (const gun of gunsByHost) {
         layGun(gun, gun.yaw.parent!.matrixWorld, target, 0);
@@ -65,7 +67,10 @@ for (const [chassis, mobility, ...guns] of [
             assert.ok(target.y<muzzle.y && target.clone().sub(muzzle).normalize().y < axis.y-1e-5,label);
           }else{
             assert.equal(guns[i],'tesla',label);
-            assert.ok(yaw>0 && (range<16 || yaw===.6),label);
+            // This side gun sits outboard of the burner. The hull angle
+            // alone understates the required inward slew at close range.
+            assert.ok(yaw>0 && (range<16 || yaw>=.45),label);
+            assert.equal(gun.sweep![1],31*(Math.PI/180),label);
             assert.equal(az,-gun.sweep![1],label);
             const pin=gun.yaw.getWorldPosition(new T.Vector3());
             assert.ok(Math.atan2(target.z-pin.z,target.x-pin.x)>gun.sweep![1]+1e-6,label);

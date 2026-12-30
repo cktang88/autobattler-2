@@ -9,7 +9,7 @@ type Pair = [root:Point, seat:Point, inverted?:boolean];
 const cheeks:Record<string,Pair> = {
   // Carry the chin yoke outside the forward track's shoulder. This keeps
   // the retreating side arc open under the armor and out of the end drive.
-  goliath:    [[.339,.162,.388],[.659,.089,.654],true],
+  goliath:    [[.339,.162,.388],[.659,.089,.615],true],
   leviathan:  [[.36,.186,.423],[.48,.207,.404]],
   broodmother:[[.399,.216,.18],[.557,.08,.206],true],
   titan:      [[.319,.109,.141],[.497,.012,.149],true],
@@ -108,9 +108,9 @@ export function outboardStations(id:string, arms:ModuleDef[], drive:string) {
     } else if(id==='goliath'&&aa){
       root=[-.034,.32,0];seat=[-.034,.407,0];down=false;
     } else if(id==='goliath'&&arms[0].id==='inferno'){
-      // The mating side gun advances half a journal, putting the entire
-      // cone outside the burner head even at opposite traverse limits.
-      seat=[.696,.089,.677];
+      // Run the inner journal further along the flanking truss. The
+      // rotary union stays in its lane even when the gun trains inward.
+      seat=[.705,.089,.627];
     } else if(id==='titan'&&drive==='legs'){
       seat=[.423,-.104,.145];down=true;
     } else if(id==='lance'&&drive!=='legs'){

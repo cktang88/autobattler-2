@@ -74,12 +74,14 @@ export function warhulkPod(t:Turret,pt:Outrigger,id:string,split:boolean) {
   }
   const rad=Math.PI/180
   if(id==='inferno'){
+    // The side cannon occupies the port shoulder. Its barrel can
+    // cross the burn lane even at a shallow pitch near the traverse stop.
     const arc=(split?56:72)*rad
     t.sweep=[-arc,arc]
     t.elevation=()=>.417
     t.depression=()=>.334
   }else{
-    t.sweep=[-127*rad,(split?38:69)*rad]
+    t.sweep=[-127*rad,(split?31:69)*rad]
     t.elevation=id==='tesla'?c=>.731-.331*T.MathUtils.smoothstep(-c,.27,.71):()=>.314
     t.depression=()=>.515
   }
@@ -123,15 +125,15 @@ function sponson(x:number,h:number,z:number,far:boolean){
   const {stock,rod,panel,lathe,optic}=millShell(tools,far).sides(-1)
   const n=far?10:28
   stock('steel',[[391,104,164,48,409],[514,108,159,76,443],
-    [662,91,142,79,505],[764,88,132,95,566],[x-75,84,137,98,z-47],[x-19,h+6,h+56,68,z],[x+21,h+8,h+53,38,z]])
+    [662,91,142,79,505],[764,88,132,95,566],[x-75,84,137,98,z-47],[x-19,h+6,h+56,58,z],[x+21,h+8,h+53,38,z]])
   stock('armor',[[451,141,169,51,402],[532,126,177,88,456],
     [668,122,153,87,511],[727,118,151,68,538]])
-  stock('armor',[[735,106,151,81,557],[810,99,140,99,585],[x-65,89,137,87,z-39],
-    [x+25,h+12,h+53,68,z-5],[x+49,h+22,h+44,39,z-3]])
+  stock('armor',[[735,106,151,81,557],[810,99,140,92,576],[x-65,89,137,87,z-39],
+    [x+25,h+12,h+53,61,z-5],[x+49,h+22,h+44,39,z-3]])
   stock('team',[[657,132,154,83,509],[691,127,153,77,519]])
-  rod('steel',[x,h,z],[x,h+21,z],61,67,n)
-  rod('recess',[x,h+14,z],[x,h+23,z],66,67,n)
-  rod('armor',[x,h+21,z],[x,h+56,z],69,59,n)
+  rod('steel',[x,h,z],[x,h+21,z],55,59,n)
+  rod('recess',[x,h+14,z],[x,h+23,z],59,60,n)
+  rod('armor',[x,h+21,z],[x,h+56,z],60,54,n)
   rod('steel',[555,119,522],[555,119,613],46,42,n)
   rod('recess',[555,119,612],[555,119,620],33,34,n)
   rod('steel',[555,119,619],[555,119,628],23,21,n)
@@ -145,17 +147,17 @@ function sponson(x:number,h:number,z:number,far:boolean){
     rod('trim',[555,119,627],[555,119,631],13,13,10)
     // Tie rod, gland and the terminal eye all stay on the fixed frame.
     rod('steel',[555,118,601],[717,101,651],16,16,16)
-    rod('trim',[701,103,646],[812,93,680],10,10)
-    rod('steel',[812,93,640],[812,93,688],21,21,16)
-    rod('recess',[812,93,687],[812,93,694],15,15,16)
-    rod('trim',[812,93,693],[812,93,698],10,9,8)
+    rod('trim',[701,103,646],[812,93,659],10,10)
+    rod('steel',[812,93,619],[812,93,667],21,21,16)
+    rod('recess',[812,93,666],[812,93,673],15,15,16)
+    rod('trim',[812,93,672],[812,93,677],10,9,8)
     panel('steel',611,26,[[644,116],[708,98],[756,108],[771,133],[671,140]])
-    lathe('recess',111,670,[[811,19],[835,20],[843,19]],16)
+    lathe('recess',111,649,[[811,19],[835,20],[843,19]],16)
     stock('steel',[[768,115,148,42,604],[x-78,103,141,46,z-27],[x-28,93,136,29,z-12]])
     stock('armor',[[782,122,151,33,590],[x-63,117,143,38,z-33],[x-21,101,135,17,z-18]])
     for(let k=0;k<2;k++){
       const q=14*k
-      rod('steel',[809,102+q,681],[x-51,102+q,z+50],7,7)
+      rod('steel',[809,102+q,661],[x-51,102+q,z+50],7,7)
       rod('trim',[x-53,102+q,z+50],[x-28,105+q,z+41],5,5)
     }
     for(const t of [579,617,655]){
