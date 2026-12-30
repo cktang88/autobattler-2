@@ -961,7 +961,10 @@ class Pool {
       im.frustumCulled = false;
       // Camera instances occupy a prefix. Only the light pass needs the
       // trailing casters. Keep one upload and one batch for both passes.
-      indexBatch(im, () => { im.count = this.shadowCount; }, () => { im.count = this.cameraCount; });
+      // The contact quad never casts. Keep its variable instance count
+      // independent of the light-pass callbacks for solid parts.
+      if (!this.tpl.isBlob[j])
+        indexBatch(im, () => { im.count = this.shadowCount; }, () => { im.count = this.cameraCount; });
       im.castShadow = false; // applyShadow() below
       im.receiveShadow = !this.tpl.isBlob[j];
       im.renderOrder = this.tpl.isBlob[j] ? 1 : 0;

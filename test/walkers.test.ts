@@ -115,6 +115,9 @@ test('shoe contacts follow each walking instance in the existing shadow draw', a
       assert.equal(layer.liveMeshes, a.tpl.meshes.length, 'unexpected extra draw');
       const feet = design.chassis === 'longarm' ? 0 : design.mobility === 'legs' ? 2 : 4;
       assert.equal(batch.count, 2 + feet * 2, design.id);
+      assert.equal(batch.castShadow, false);
+      assert.equal(batch.onAfterShadow, THREE.Object3D.prototype.onAfterShadow,
+        'the light pass must not truncate the extra contact instances');
       const mark = new THREE.Matrix4(), shoe = new THREE.Matrix4();
       const mid = new THREE.Vector3(), p = new THREE.Vector3();
       let index = 2;
