@@ -118,41 +118,73 @@ function scatter(rig:Projector){
   crown(rig,63,129,733)
 }
 
-// Darts. The split evacuated guides terminate at different stations.
-// In front view the live bore sits inside a thin dark slot. Only the
-// narrow central sabot pipe continues to the discharge plane.
+// Darts. The carbon liner runs inside an open, tapered bridge. Both
+// triangulated webs bear on the rear crosshead and the front bearing.
+// Leave light through the webs at the tactical level of detail too.
 function accelerator(rig:Projector,side:number){
-  const {far,section,slide}=rig,m=section(slide)
-  m.turn('recess',0,0,[[128,54],[399,51],[524,44],[904,40],[981,38],[981,28]],26)
+  const {far,section,slide}=rig,m=section(slide),n=far?10:26
+  m.turn('recess',0,0,[[167,65],[369,62],[418,46],[725,41],[786,39],[941,37],[945,28]],n)
+  m.turn('steel',0,0,[[304,65],[351,86],[375,84],[401,62],[419,50]],n)
+  m.turn('steel',0,0,[[685,44],[708,62],[729,63],[756,49],[772,39]],n)
+  m.turn('trim',0,0,[[834,39],[856,48],[874,48],[892,42],[947,41],[969,37]],n)
   for(const s of signs){
-    const a=m.sides(s),end=s===side?972:921
-    a.stock('steel',[[151,-54,77,48,91],[416,-74,93,52,91],[672,-69,78,39,97],
-      [end-71,-37,39,21,73],[end,-27,24,13,58]],.27)
-    a.stock('armor',[[213,55,109,36,76],[366,74,123,51,88],[634,68,89,41,91],
-      [end-92,31,58,18,69],[end-19,21,33,13,61]],.24)
-    a.stock('steel',[[483,-83,-42,46,84],[773,-73,-34,31,91],
-      [end-48,-39,-17,18,62]],.25)
-    a.rod('trim',[352,71,44],[721,47,52],9,7,far?5:12)
-    a.rod('steel',[586,26,93],[end-3,13,54],12,8,far?5:9)
+    const a=m.sides(s)
+    // The inner cheek is cut back for access to the bore guide.
+    a.stock('steel',[[181,-75,86,47,96],[321,-87,107,49,95],[377,-78,74,46,87],
+      [413,-64,32,29,98],[434,-55,-16,17,98]],.22)
+    const z=side===s?109:96
+    a.stock('armor',[[334,82,114,24,z],[383,92,145,34,z],[416,97,148,31,z],
+      [505,83,107,17,z],[657,55,79,13,88],[703,78,102,19,69],[732,83,117,27,63],
+      [756,75,105,23,67],[789,45,68,15,73],[863,29,48,11,63],[896,18,37,10,49]],.18)
+    a.stock('steel',[[307,-84,-43,31,z],[427,-74,-43,25,z],[602,-63,-38,17,100],
+      [688,-51,-25,14,85],[728,-56,-23,19,78],[782,-52,-31,14,76],[891,-33,-15,11,49]],.17)
+    // Cross-braces share a machined pin over the bore. The triangle
+    // stays hollow, including the smaller return at the nose.
+    a.stock('armor',[[365,61,98,22,z],[393,65,135,28,z],[411,34,133,25,z],
+      [452,-56,9,21,z],[475,-63,-36,17,z]],.19)
+    a.stock('steel',[[642,-47,-34,15,91],[676,-45,12,15,90],[731,76,105,24,71],[747,89,102,19,64]],.15)
+    a.stock('armor',[[725,81,107,21,68],[743,48,99,23,68],[793,-42,4,15,74],[803,-46,-28,14,73]],.2)
+    a.rod('steel',[733,44,32],[733,44,99],38,34,far?8:20)
     if(far)continue
-    a.panel('recess',128,12,[[374,-42],[612,-52],[684,-12],[672,43],[388,63]])
-    a.panel('steel',137,12,[[366,-37],[572,-39],[638,-12],[508,15],[387,18]])
-    a.rod('steel',[383,47,141],[606,30,137],12,10,12)
-    a.rod('trim',[609,31,138],[802,21,95],6,5,12)
-    for(const x of [396,581]){
-      a.rod('steel',[x,3,134],[x,3,154],15,12,13)
-      a.rod('recess',[x,3,153],[x,3,159],8,6,8)
-    }
-    m.conduit('steel',8,[[213,81,s*113],[299,115,s*122],[442,109,s*133],[512,97,s*132]])
-    a.stock('team',[[371,97,120,46,88],[409,93,117,46,89]])
+    a.rod('trim',[733,44,99],[733,44,106],24,23,16)
+    a.rod('recess',[733,44,106],[733,44,109],13,13,8)
+    a.rod('steel',[391,92,72],[391,92,z+37],44,41,18)
+    a.rod('recess',[391,92,z+37],[391,92,z+43],31,29,14)
+    a.rod('trim',[391,92,z+43],[391,92,z+48],18,16,7)
+    a.rod('trim',[495,92,z+15],[644,66,102],7,6,9)
+    a.rod('steel',[866,2,45],[866,2,85],32,27,14)
+    a.rod('trim',[866,2,83],[866,2,91],16,13,8)
+    m.conduit('steel',9,[[199,86,s*131],[286,117,s*137],[326,110,s*119],[368,93,s*z]])
   }
+  // Each pin seats in a through-bridge. The front pin is above the
+  // liner, with a semicircular shoe supporting the sleeve on each side.
+  m.stock('armor',[[692,84,93,14],[714,69,116,49],[730,64,123,69],
+    [746,62,117,68],[758,68,104,47],[770,76,88,19]],.23)
+  m.stock('steel',[[365,95,108,28],[385,94,144,86],[401,103,153,107],
+    [414,98,147,103],[439,105,126,60],[452,106,114,29]],.21)
   if(!far){
-    m.band('steel',0,0,713,733,48,2,22)
-    m.band('steel',0,0,912,931,44,2,22)
-    m.band('trim',0,0,902,912,43,2,22)
+    m.stock('trim',[[715,107,115,28],[728,120,128,41],[742,116,124,38],[752,105,112,21]],.16)
+    m.stock('recess',[[386,132,144,17],[401,150,155,22],[414,143,150,19],[426,136,140,14]],.1)
+    m.rod('trim',[401,149,0],[401,158,0],13,11,9)
+  }
+  // Slotted heat sleeve. The openings expose the liner rather than
+  // drawing stripes over a solid casing.
+  if(far)m.band('steel',0,0,494,601,58,2,10)
+  else{
+    for(const [x,b] of [[493,518],[579,605]])
+      m.band('steel',0,0,x,b,59,3,25)
+    for(const a of [0,Math.PI])
+      m.casing('steel',0,0,a,1.51,[[517,46],[517,59],[580,59],[580,45]],0,9)
+    for(let j=0;j<3;j++)
+      m.band('steel',0,0,528+j*18,537+j*18,59,2,22)
+    m.band('trim',0,0,412,424,54,2,22)
+    m.band('brass',0,0,693,704,56,2,22)
+    m.band('steel',0,0,848,881,62,3,24)
+    m.band('brass',0,0,881,895,52,2,24)
+    m.band('recess',0,0,915,924,44,2,22)
   }
   m.seal()
-  crown(rig,28,42,806)
+  crown(rig,28,50,824)
 }
 
 // Barrage. The fixed feed throat ends before the first expansion

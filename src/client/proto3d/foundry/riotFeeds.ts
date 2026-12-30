@@ -14,8 +14,9 @@ export function riotReceiver(base:Carving,id:string,side:number,length:number,br
       base.stock('armor',[[-297,156,232,118],[-202,242,358,137],[-141,284,355,121]])
       base.stock('armor',[[329,96,193,104],[415,144,236,122],[655,115,201,121],[782,103,152,78]])
     }else if(id==='flechette'){
-      for(const s of [-1,1])base.sides(s).stock('armor',[[-312,121,247,52,79],
-        [-181,149,293,53,86],[284,117,243,44,89],[804,72,121,21,73]])
+      base.stock('recess',[[-304,164,234,116],[-140,141,258,123],[373,118,203,93]])
+      for(const s of [-1,1])base.sides(s).stock('armor',[[-312,121,247,31,99],
+        [-181,149,293,38,110],[284,117,243,34,103],[675,74,119,19,76]])
     }else if(id==='quad20'){
       base.stock('steel',[[-357,148,241,132],[94,167,251,127],[758,82,130,78]])
       base.sides(side).stock('armor',[[-356,159,244,58,94],[-299,182,328,63,104],[-153,158,292,53,117]])
@@ -123,15 +124,25 @@ function scatter(a:Carving,rail:Rail){
   rail('recoil',-88,pump)
 }
 
-// Flechettes feed from a long sealed magazine. Split thermal covers
-// open outwards under load, exposing the ram as it cycles under them.
+// Four brass-rimmed cups wait above the feed throat. The ram retracts
+// to the front cup, between two heat shields that peel away on firing.
 function dartCassette(a:Carving,louver:Louver,rail:Rail){
   const {stock}=a
   stock('armor',[[-362,80,202,112],[-241,125,229,141],[105,122,225,131],[423,117,201,101],[586,88,122,78]],.1)
-  stock('recess',[[-307,190,233,108],[-89,209,252,122],[226,191,238,104],[456,124,213,64]],.11)
+  stock('recess',[[-307,190,223,108],[-89,203,214,122],[226,191,216,104],[456,124,213,64]],.11)
+  stock('steel',[[-323,203,247,93],[-296,217,278,132],[-271,211,281,128],[-257,208,253,89]])
+  for(let j=0;j<4;j++){
+    const x=-236+47*j,y=251-j*3
+    a.rod('steel',[x,212,0],[x,y-4,0],18,21,12)
+    a.rod('brass',[x,y-5,0],[x,y+7,0],21,22,14)
+    a.rod('recess',[x,y+7,0],[x,y+9,0],14,14,12)
+    a.rod('trim',[x,y+9,0],[x,y+11,0],7,7,9)
+  }
   const ram=billet(false)
-  ram.lathe('steel',236,0,[[-231,28],[-187,36],[267,36],[355,26]],12)
-  ram.lathe('trim',236,0,[[172,36],[201,39],[219,39],[228,34]],12)
+  ram.lathe('recess',237,0,[[61,27],[97,34],[287,32],[342,21]],16)
+  ram.stock('steel',[[54,211,271,46],[82,208,284,55],[127,216,274,51],[189,231,263,27]],.14)
+  ram.lathe('trim',237,0,[[187,32],[213,37],[247,37],[254,31]],16)
+  ram.stock('trim',[[65,271,278,22],[81,278,288,23],[126,271,282,18]],.12)
   rail('feed',-116,ram)
   for(const s of [-1,1]){
     const {stock,rod}=a.sides(s)
@@ -139,8 +150,10 @@ function dartCassette(a:Carving,louver:Louver,rail:Rail){
     rod('steel',[-302,224,117],[286,224,117],22,21,14)
     const cap=billet(false)
     const lid=cap.sides(s)
-    lid.stock('armor',[[-313,211,236,26,91],[-231,222,293,51,83],[121,219,271,45,91],[396,174,246,38,87],[599,127,186,29,71]],.12)
-    lid.stock('team',[[-237,240,297,51,83],[-186,248,294,51,83]])
+    stock('recess',[[-258,218,259,16,48],[-75,210,246,14,47],[-55,212,239,11,50]])
+    rod('steel',[-63,234,61],[343,223,61],10,10)
+    lid.stock('armor',[[-313,211,236,26,97],[-231,222,293,36,107],[121,219,271,34,106],[396,174,246,31,97],[599,127,186,27,72]],.12)
+    lid.stock('team',[[-237,240,297,35,106],[-186,248,294,35,105]])
     lid.stock('steel',[[-196,276,297,21,93],[-139,269,310,25,97],[189,227,275,21,98],[446,195,237,14,88]],.13)
     lid.rod('trim',[-161,302,96],[145,278,95],10,8)
     lid.panel('steel',116,23,[[-129,225],[162,219],[273,238],[31,271],[-108,282]])
