@@ -2,7 +2,7 @@ import * as T from 'three'
 import type {Fx3D, Ramp} from './fx3d.ts'
 import {uploadPrefix} from './upload.ts'
 
-// Inferno's packets are 100 ms apart. Connect adjacent samples of the
+// Fuel packets are 100 ms apart. Connect adjacent samples of the
 // same stream, then let the last parcel break free as the valve closes.
 // Siege plasma uses the same batch to draw the shearing gas behind its
 // much denser, magnetically confined head.
@@ -132,7 +132,7 @@ const fragment=/* glsl */`
 
 class Packet {
   x=0; y=0; z=0; distance=0; age=0; width=0
-  sx=0; sy=0; sz=0; start=0; inlet=0
+  sx=0; sy=0; sz=0; start=0; inlet=0; spread=1
   next?:Packet
 }
 
@@ -181,19 +181,19 @@ export class ThermalJets {
   // Capture by value. The view's muzzle scratch vector is reused for
   // every round, and swap-removal can reorder a stream from frame to frame.
   packet(key:number,age:number,d:number,bore:number,x:number,y:number,z:number,
-      dx:number,dy:number,dz:number,muzzle?:T.Vector3|null){
+      dx:number,dy:number,dz:number,muzzle?:T.Vector3|null,spread=1){
     if(this.count>=capacity)return
     const p=this.pool[this.count]??=new Packet()
     this.count++
     p.x=x; p.y=y; p.z=z
-    p.distance=d; p.age=age; p.width=width(d,bore)
+    p.distance=d; p.age=age; p.spread=spread; p.width=width(d/spread,bore)*spread
     const length=Math.min(d,1.47)
     if(muzzle && age<.138 && muzzle.distanceToSquared(temp.set(x,y,z))<5.3){
       p.sx=muzzle.x;p.sy=muzzle.y;p.sz=muzzle.z;p.start=0
     }else{
       p.sx=x-length*dx;p.sy=y-length*dy;p.sz=z-length*dz;p.start=d-length
     }
-    p.inlet=width(p.start,bore)
+    p.inlet=width(p.start/spread,bore)*spread
     let prev:Packet|undefined,cur=this.streams.get(key)
     while(cur && (cur.age<age || (cur.age===age && cur.distance<d))){
       prev=cur
@@ -258,15 +258,17 @@ export class ThermalJets {
             (hit.x-lastX)*hit.dx+(hit.z-lastZ)*hit.dz>-.23
           this.from.setXYZW(i,x,y,z,prev?.width??p.inlet)
           this.to.setXYZW(i,lastX,lastY,lastZ,p.width)
-          this.flow.setXYZW(i,prev?.distance??p.start,p.distance,seed,0)
+          // A fine jet leaves its pilot and breaks up over a shorter
+          // distance. Keep the actual parcel positions in world space.
+          this.flow.setXYZW(i,(prev?.distance??p.start)/p.spread,p.distance/p.spread,seed,0)
           this.ends.setXYZW(i,prev?1:0,joined||feed?1:0,1,0)
           // The solver removes a parcel immediately at impact. Continue
           // the stream to that plate only until the next valve pulse.
           if(feed && hit){
             const j=this.size++
             this.from.setXYZW(j,lastX,lastY,lastZ,p.width)
-            this.to.setXYZW(j,hit.x,hit.y,hit.z,Math.min(p.width+.23,1.2))
-            this.flow.setXYZW(j,p.distance,p.distance+dist,seed,0)
+            this.to.setXYZW(j,hit.x,hit.y,hit.z,Math.min(p.width+.23*p.spread,1.2*p.spread))
+            this.flow.setXYZW(j,p.distance/p.spread,(p.distance+dist)/p.spread,seed,0)
             this.ends.setXYZW(j,1,0,1,0)
           }
         }
@@ -387,13 +389,18 @@ export function plasmaFlight(fx:Fx3D,x:number,y:number,z:number,dx:number,dy:num
 }
 
 export function fuelFlight(fx:Fx3D,key:number,age:number,d:number,bore:number,x:number,y:number,z:number,
-    dx:number,dy:number,dz:number,emit:boolean,muzzle?:T.Vector3|null){
+    dx:number,dy:number,dz:number,emit:boolean,muzzle?:T.Vector3|null,light=false){
   const {thermal,emitters:{add,alpha,fire,windX,windZ}}=fx
-  thermal.packet(key,age,d,bore,x,y,z,dx,dy,dz,muzzle)
-  if(!emit || d<.22 || Math.random()>fx.lod*.57)return
+  // The reconnaissance burner feeds a narrower, denser stream. Pulse
+  // the pilot along the injector axis before the first parcel moves.
+  const spread=light?.36:1
+  if(light && muzzle && age<.001)
+    fx.emitters.tongue(muzzle.x,muzzle.y,muzzle.z,dx,dy,dz,.062+1.7*bore,5,.061,pilot,.42*fx.hdr)
+  thermal.packet(key,age,d,bore,x,y,z,dx,dy,dz,muzzle,spread)
+  if(!emit || d<.22 || Math.random()>fx.lod*(light?.26:.57))return
   // Break hot droplets off the stream, outrun them, then allow their
   // heavier combustion products to rise around the ongoing jet.
-  const w=width(d,bore)
+  const w=width(d/spread,bore)*spread
   const vx=range(-1,1),vz=range(-1,1),vy=range(-.6,1.5)
   const speed=range(4.1,7.5),h=fx.hdr
   fire.emit(x,y,z,dx*speed+vx,dy*speed+vy,dz*speed+vz,.265,w*.63,w*1.36,vy*2,4,2.3,1,fuel,h*.71)

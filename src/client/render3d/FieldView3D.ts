@@ -2000,7 +2000,8 @@ export class FieldView3D implements BattleView {
             }
           }
         }
-        const projector = p.moduleId==='inferno' || p.moduleId==='siegeplasma';
+        const burner = p.moduleId==='inferno' || p.moduleId==='flamer';
+        const projector = burner || p.moduleId==='siegeplasma';
         if (projector && key>=0) fitted=roundDiameter(rig ?? this.bu.get(p.src!)?.rig,p.mount!);
         const diameter = fitted || st.rw;
         const tracer = p.moduleId==='avenger' ? shots%4===1 : every>0 && shots%every===0;
@@ -2022,7 +2023,7 @@ export class FieldView3D implements BattleView {
         if (tip && ((p.kind === 'shell' && st.fam !== 'gauss') || (fitted && p.kind === 'arc') || projector)) {
           rec.bore = { mount:p.mount!, tube:bi };
         }
-        if (p.moduleId==='inferno' && key>=0) rec.fuelKey=key;
+        if (burner && key>=0) rec.fuelKey=key;
         seen.set(p.id, rec);
         if (cell) {
           rec.drop = new GravityRelease(rack, p.mount!, cell, _v3.set(sx,y0,sz0), bore ?? _v3b.set(ca,0,sa),
@@ -2444,10 +2445,10 @@ export class FieldView3D implements BattleView {
           break;
         }
         case 'flame':
-          if (p.moduleId==='inferno') {
+          if (p.moduleId==='inferno' || p.moduleId==='flamer') {
             const key = rec.fuelKey ?? -p.id-1;
             const tip = age<.138 && key>=0 ? this.posedRig(p.src)?.muzzleWorld(p.mount!,_v3,0) : undefined;
-            fuelFlight(this.fx,key,age,flown,rec.diameter,X,H,Z,dx,dy,dz,emit,tip);
+            fuelFlight(this.fx,key,age,flown,rec.diameter,X,H,Z,dx,dy,dz,emit,tip,p.moduleId==='flamer');
             break;
           }
           if (emit) this.fx.flameJet(X, H, Z, kp, 0.7 + sz, st.def?.id === 'napalm');
@@ -3049,6 +3050,8 @@ export class FieldView3D implements BattleView {
         const by = end.target === undefined ? this.aimHeightAt(e.x2, e.y2, byId, e.side) : this.unitHeight(end.target, byId);
         const col = _col.set(bs.color).clone();
         let w = bs.w * (0.7 + st.s * 0.8) * st.trace, life = bs.life;
+        const pulseLaser = e.moduleId==='laser';
+        if (pulseLaser) w*=.59;
         if (st.fam === 'focus') {
           // Sustained focus walks the cobalt sheath up to cyan-white.
           col.lerp(_c2.setRGB(.076,.68,1), rk*.69);
@@ -3130,7 +3133,7 @@ export class FieldView3D implements BattleView {
           const hx=surface?.x??end.x, hy=surface?.y??by, hz=surface?.z??end.y;
           fx.beam(x,y,z,hx,hy,hz,col,w,life,bs.wob,1.8,emitter,{
             target,contact,profile,blocked,heldFocus,twin,focus:rk,
-            focusScale:st.fam==='focus' ? Math.min(1,Math.sqrt(st.s/2.6)) : undefined,
+            focusScale:st.fam==='focus' ? Math.min(1,Math.sqrt(st.s/2.6)) : pulseLaser ? .42 : undefined,
             key:sustained ? unit * 16 + mount : undefined,
             interval:sustained ? interval : undefined,
             tail:st.fam === 'pd' || st.fam === 'heal' ? 0 : st.fam === 'focus' ? .62 : st.fam === 'void' ? .29 : .205,
@@ -3285,9 +3288,9 @@ export class FieldView3D implements BattleView {
           case 'chain': break; // afterPose resolves the strike once, on the metal
           case 'empOrb': fx.empHit(e.x, yh, e.y, s); break;
           case 'flame':
-            if (e.moduleId==='inferno' && imp?.fuelKey!==undefined) {
+            if (imp?.fuelKey!==undefined) {
               fx.thermal.contact(imp.fuelKey,imp.x,imp.y,imp.z,tdx,tdz);
-              fuelImpact(fx,imp.x,imp.y,imp.z,-tdx,-tdz);
+              if (e.moduleId==='inferno') fuelImpact(fx,imp.x,imp.y,imp.z,-tdx,-tdz);
             }
             break;
           case 'melee': {

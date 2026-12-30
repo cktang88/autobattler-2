@@ -1,5 +1,6 @@
 import {fieldArtillery} from './fieldArtillery.ts';
 import {concussion} from './riotBattery.ts';
+import {raiderArm} from './raiderArms.ts';
 import {smoothbore} from './smoothbore.ts';
 import {siegeStores} from './siegeStores.ts';
 import {breachModel} from './breachTools.ts';
@@ -29,6 +30,7 @@ export function buildGun(kind:string, seed:number, far:boolean, chassis='', flan
   if(kind==='siegeplasma')return siegeProjector(far);
   if(kind==='inferno')return infernoProjector(far);
   const gun=kind==='cannon'||kind==='twin120'?smoothbore(kind,far):gunGeometry(kind,seed,far,chassis,flank,aspect);
+  if(chassis==='raider' && (kind==='laser'||kind==='atgm'))raiderArm(gun,kind,far);
   // The chin forks take the recoil at the breech. Moving the receiver,
   // slide and all launch points as an assembly keeps a steep dive from
   // driving the counterweight up through the aircraft's yaw ring.
@@ -1617,20 +1619,6 @@ function gunGeometry(kind:string, seed:number, far:boolean, chassis:string, flan
             }
             if(dual)loom('steel',.014,[.093,.084,z],[.241,.141,z],
               [.488,.136,z],[.571,.092,z],[.618,.072,z*.686]);
-          }
-        }
-      }
-      if(chassis==='raider'){
-        // A forearm shell wraps the optical bench with a recessed coolant rail.
-        plate('steel',.21,.804,0,0,.286,.272,.76,-.29);
-        for(const sign of sides){
-          plate('armor',.283,.858,.132*sign,0,.121,.308,.58,sign*-.48);
-          plate('armor',.177,.398,0,.149*sign,.283,.062,.81,-.19);
-          if(!far){
-            box('recess',.399,.759,0,.131*sign,.118,.016);
-            tube('trim',.364,.771,-.03,.142*sign,.012);
-            tube('steel',.356,.796,.038,.14*sign,.024);
-            plate('team',.751,.8,0,.118*sign,.176,.032);
           }
         }
       }

@@ -1,7 +1,30 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from 'three'
-import {ThermalJets} from '../src/client/render3d/thermalJets.ts'
+import {ThermalJets,fuelFlight} from '../src/client/render3d/thermalJets.ts'
+
+test('the light injector stays on its own aperture and narrows the full connected fuel stream',()=>{
+  const jets=new ThermalJets(new T.Texture(),{value:.002})
+  const fx={thermal:jets,emitters:{}} as Parameters<typeof fuelFlight>[0]
+  for(const slot of [0,1]){
+    const m=new T.Vector3(1,4,slot)
+    for(let i=0;i<2;i++){
+      const d=.4+1.2*i
+      fuelFlight(fx,slot,.025+.095*i,d,.1,1+d,4,slot,1,0,0,false,m,slot===0)
+    }
+  }
+  jets.flush(1,1)
+  const g=jets.mesh.geometry,a=g.getAttribute('iFrom'),b=g.getAttribute('iTo')
+  assert.equal(g.instanceCount,4)
+  assert.equal(a.getX(0),1)
+  assert.equal(a.getZ(0),0)
+  assert.equal(a.getZ(2),1)
+  assert.equal(a.getW(1),b.getW(0))
+  assert.ok(Math.abs(a.getW(0)/a.getW(2)-.36)<1e-6)
+  assert.ok(b.getW(1)>2*b.getW(0) && b.getW(1)<b.getW(3))
+  assert.ok(g.getAttribute('iFlow').getY(0)>g.getAttribute('iFlow').getY(2))
+  jets.dispose()
+})
 
 test('the stream attaches to its live nozzle, connects adjacent packets in flight order, then breaks clear',()=>{
   const jets=new ThermalJets(new T.Texture(),{value:.002})

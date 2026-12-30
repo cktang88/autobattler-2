@@ -7,6 +7,33 @@ import {obstacle,obstruction,solidsFor} from '../src/client/render3d/bore-cleara
 import {frameGuns} from '../src/shared/frames.ts'
 import {MODULE_BY_ID} from '../src/shared/parts.ts'
 
+test('Raider keeps the launcher guide shoes and optical coolant covers on their own wrists',()=>{
+  for(const gun of ['atgm','laser']){
+    const unit=buildFoundryUnit({id:'r',name:'Raider',chassis:'raider',mobility:'legs',
+      mounts:[gun,gun]},0,false,()=>new T.Mesh())
+    for(const [index,t] of unit.turrets.entries()){
+      const receiver=t.pitch.getObjectByName(index+'receiver') as T.Mesh
+      const a=receiver.geometry.getAttribute('machine'),v=receiver.geometry.getAttribute('position')
+      const sides=new Set<number>()
+      for(let i=0;i<a.count;i++){
+        if(a.getX(i)!==(gun==='laser'?3:4))continue
+        sides.add(Math.sign(v.getZ(i)))
+        if(gun==='laser'){
+          assert.ok(a.getW(i)>0,'shutter opens away from the optical bench')
+          assert.ok(v.getY(i)>.09)
+        }else{
+          assert.ok(a.getY(i)<0,'guide retracts towards the trunnion')
+          const radius=t.store!.diameter/(2*receiver.scale.y)
+          assert.ok(Math.hypot(v.getY(i),v.getZ(i))>radius,'guide stroke crosses the payload')
+        }
+      }
+      assert.ok(sides.has(-1)&&sides.has(1),gun+' left a side fixed')
+      assert.equal(t.muzzles.length,1)
+      assert.equal(t.muzzles[0].parent,t.recoil)
+    }
+  }
+})
+
 for(const gun of frameGuns('raider',0))test('Raider twin '+gun+' converges and holds across the chest',()=>{
   const weapon=MODULE_BY_ID.get(gun)!
   for(const far of [false,true]){
