@@ -513,6 +513,12 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
         // inboard side of a wing station meets the keel sooner.
         if(ch.id==='drone')t.elevation=c=>.36+.067*Math.max(c,0);
         if(ch.id==='gunship')t.elevation=store.z?()=>.216:c=>.251+.159*Math.max(c,0);
+        if(store.top){
+          t.depression=()=>ch.id==='heavyheli'?.475:ch.id==='interceptor'?.22:
+            ch.id==='strikejet'?.197:ch.id==='strategic'?.287:.343;
+        }else if(ch.id==='heavyheli')t.elevation=()=>.23;
+        else if(ch.id==='strikejet'||ch.id==='interceptor')t.elevation=()=>.142;
+        else if(ch.id==='strategic'||ch.id==='superfortress')t.elevation=()=>.286;
         // The two-row cassettes need room for the top cells under the
         // wing. Leave the yaw bearing at the spar, drop only the pins.
         const drop=store.top?0:breadth*(mod.id==='rockets'?.391:mod.id==='swarm'?.287:0);

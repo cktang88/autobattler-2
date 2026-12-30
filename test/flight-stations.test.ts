@@ -227,6 +227,52 @@ test('dual-role rotorcraft guns stop at the keel when tracking a high crossing p
   }
 })
 
+test('a bomber with one gun and one gravity store keeps both on independent centreline stations',()=>{
+  for(const id of ['strategic','superfortress']){
+    const [bay,gun]=flightStations(id,['heavybomb','cannon'].map(id=>MODULE_BY_ID.get(id)!))
+    assert.equal(bay.z,0)
+    assert.equal(gun.z,0)
+    assert.ok(bay.fixed&&!gun.fixed)
+    assert.ok(bay.x+bay.length<gun.x)
+  }
+  const [left,nose,right]=flightStations('superfortress',['heavybomb','ac40','bombs'].map(id=>MODULE_BY_ID.get(id)!))
+  assert.equal(nose.z,0)
+  assert.ok(left.z===-right.z&&Math.abs(left.z)>nose.length,'bombers use the outer bays for a pair')
+})
+
+test('aircraft clear their own trunnion stubs, bomb doors and engine decks while aiming',()=>{
+  for(const [id,mounts] of [
+    ['interceptor',['aamissile','aamissile']],['interceptor',['laser','laser']],
+    ['strikejet',['guidedrocket','guidedrocket']],['strikejet',['aamissile','aamissile']],
+    ['strategic',['flak',null,'heavybomb']],['superfortress',['ac40','heavybomb',null,'bombs']],
+    ['superfortress',['flak','heavybomb','flak','bombs']],
+  ] as [string,(string|null)[]][])for(const far of [true,false]){
+    const u=buildFoundryUnit({id,name:id,chassis:id,mobility:'jet',mounts},0,far,()=>new T.Mesh())
+    u.root.updateMatrixWorld(true)
+    const meshes:T.Mesh[]=[]
+    u.root.traverse(m=>{if(m instanceof T.Mesh)meshes.push(m)})
+    const parts=solidsFor(u,meshes)
+    // Only the moving receiver is excluded. A through-shaft hidden
+    // inside that receiver is an obstruction, even in the distant mesh.
+    meshes.forEach((m,i)=>{if(m.name.startsWith('bearing'))parts.owner[i]=-1})
+    for(let k=0;k<24;k++)for(const rise of [-2,-.18,.12,2]){
+      const a=k*Math.PI/12
+      const point=new T.Vector3(Math.cos(a),rise,Math.sin(a)).multiplyScalar(2*u.L)
+      for(const t of u.turrets)if(!t.fixed){
+        layGun(t,t.yaw.parent!.matrixWorld,point,0)
+        t.yaw.updateMatrixWorld(true)
+      }
+      for(const [i,t] of u.turrets.entries())if(!t.fixed)for(const [tube,tip] of t.muzzles.entries()){
+        layGun(t,t.yaw.parent!.matrixWorld,point,tube)
+        t.yaw.updateMatrixWorld(true)
+        const start=tip.localToWorld(new T.Vector3(-tip.position.x,0,0))
+        const hit=obstacle(parts,undefined,i,start,tip.getWorldPosition(new T.Vector3()))
+        assert.ok(!hit,id+' '+mounts+' crosses '+hit?.name+' at '+[k,rise,i,tube])
+      }
+    }
+  }
+})
+
 test('wing tips and duct rings fit the assigned deployment lane at both detail levels',()=>{
   for(const id of ['deltawing','bomberhull','interceptor','strikejet','stratobomber','strategic','superfortress']){
     const ch=CHASSIS_BY_ID.get(id)!

@@ -13,7 +13,11 @@ export function buildGun(kind:string, seed:number, far:boolean, chassis='', flan
   // slide and all launch points as an assembly keeps a steep dive from
   // driving the counterweight up through the aircraft's yaw ring.
   const lead=chassis==='drone'?.219:chassis==='gunship'?.228:
-    chassis==='heavyheli'&&(kind==='rockets'||kind==='swarm')?.185:0;
+    chassis==='heavyheli'?.185:
+    kind==='aamissile'?0:
+    chassis==='interceptor'||chassis==='strikejet'?.226:
+    chassis==='stratobomber'&&kind==='cruise'?.2:
+    (chassis==='superfortress'||chassis==='strategic')&&/^(ac40|flak|cannon)$/.test(kind)?.191:0;
   if(lead)gun.traverse(part=>{
     if(part instanceof THREE.Mesh||part.name==='muzzle')part.position.x+=lead;
   });

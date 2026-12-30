@@ -201,30 +201,30 @@ const stations:Record<string,Rig>={
     lower:{single:[.221,0,.11,-.036],pairs:[[-.034,.26,.129,-.022]]},
     upper:{single:[.079,0,.249,.388],pairs:[[-.059,.303,.154,.293]]}},
   interceptor:{length:.269,scale:.405,
-    lower:{single:[.214,0,.116,-.076],pairs:[[-.071,.219,.134,-.061]]},
-    upper:{single:[-.094,0,.199,.348],pairs:[[-.096,.203,.154,.344]]}},
+    lower:{single:[.214,0,.116,-.109],pairs:[[-.071,.252,.134,-.098]]},
+    upper:{single:[-.094,0,.199,.397],pairs:[[-.096,.239,.154,.387]]}},
   strikejet:{length:.295,scale:.394,
-    lower:{single:[.199,0,.088,-.072],pairs:[[.035,.27,.11,-.079]]},
+    lower:{single:[.199,0,.088,-.105],pairs:[[.035,.279,.11,-.108]]},
     // Bolt the intercept pods to the two nacelle crowns. No tall
     // outriggers across the pilot's sight lines or the intake faces.
-    upper:{single:[-.04,0,.208,.492],pairs:[[-.192,.19,.366,.498]]}},
+    upper:{single:[-.04,0,.208,.539],pairs:[[-.192,.19,.366,.534]]}},
   bomberhull:{length:.288,scale:.345,
     lower:{single:[.279,0,.021,-.131],pairs:[[-.056,.119,.033,-.135]]},
     upper:{single:[.113,0,.207,.355],pairs:[[-.028,.217,.23,.351]]}},
   stratobomber:{length:.211,scale:.273,
-    lower:{single:[.104,0,.082,-.048],pairs:[[.034,.118,.124,-.025],[-.055,.284,.129,-.011]]},
+    lower:{single:[.104,0,.082,-.071],pairs:[[.034,.147,.124,-.059],[-.055,.284,.129,-.011]]},
     upper:{single:[.006,0,.17,.341],pairs:[[-.013,.139,.166,.31],[-.064,.309,.145,.276]]}},
   strategic:{length:.233,scale:.264,
-    lower:{single:[.153,0,.084,-.052],pairs:[[.021,.124,.114,-.049],[-.073,.251,.11,-.025],[-.095,.36,.126,-.009]]},
-    upper:{single:[.035,0,.201,.334],pairs:[[-.051,.106,.21,.337],[-.08,.245,.14,.279],[-.091,.349,.127,.247]]}},
+    lower:{single:[.271,0,.123,-.083],pairs:[[.021,.124,.114,-.049],[-.073,.251,.11,-.025],[-.095,.36,.126,-.009]]},
+    upper:{single:[.035,0,.201,.413],pairs:[[-.051,.106,.21,.337],[-.08,.245,.14,.279],[-.091,.349,.127,.247]]}},
   superfortress:{length:.223,scale:.282,
-    lower:{single:[.294,0,.084,-.119],pairs:[[.11,.173,.027,-.179],[-.067,.363,.027,-.179]]},
-    upper:{single:[.115,0,.303,.467],pairs:[[.218,.173,.211,.455],[.031,.363,.201,.357]]}},
+    lower:{single:[.327,0,.084,-.119],pairs:[[.11,.173,.027,-.179],[-.067,.363,.027,-.179]]},
+    upper:{single:[.115,0,.303,.525],pairs:[[.218,.173,.211,.497],[.031,.363,.201,.357]]}},
   heavyheli:{length:.266,scale:.407,
     // The simulator numbers the tiltrotor's starboard launcher first.
-    lower:{single:[.327,0,.052,-.115],pairs:[[.05,-.211,.162,-.097]]},
+    lower:{single:[.327,0,.052,-.137],pairs:[[.05,-.211,.162,-.126]]},
     // Single centreline dorsal station, or a mount atop each rotor hub.
-    upper:{single:[-.093,0,.203,.512],pairs:[[.069,-.334,.213,.505]]}},
+    upper:{single:[-.093,0,.203,.557],pairs:[[.069,-.334,.213,.552]]}},
 }
 export interface FlightStation {
   x:number; y:number; z:number; length:number; scale:number
@@ -254,23 +254,41 @@ export function flightStations(id:string,arms:readonly ModuleDef[]){
     // a gun. Bombs occupy any remaining pair of wing racks first.
     singletons.sort((i,j)=>Number(!!arms[j].resupply)-Number(!!arms[i].resupply))
     const ordered=pairs.concat(singletons)
-    ordered.forEach((slot,i)=>{
-      const mod=arms[slot]
-      const rack=flightStation(id,i,ordered.length,top,mod.projectile==='arc'&&!!mod.resupply)
+    // The heavy bombers own a separate central magazine aft of their
+    // chin director. Never hang a single turret and a bomb in an
+    // unmatched wing pair. When both pairs are loaded the gravity stores
+    // use the outer engines, clear of the inner guns' full traverse.
+    const separate=!top&&(id==='superfortress'||id==='strategic')
+    const gravity=(i:number)=>arms[i].projectile==='arc'&&!!arms[i].resupply
+    const bays=ordered.filter(gravity),guns=ordered.filter(i=>!gravity(i))
+    ordered.forEach(slot=>{
+      const mod=arms[slot],fixed=gravity(slot)
+      const deck=separate?fixed?bays:guns:ordered
+      const outer=id==='superfortress'&&fixed&&bays.length===2?2:0
+      const rack=flightStation(id,deck.indexOf(slot)+outer,deck.length+outer,top,fixed)
       // Fixed bays return into the keel or the thick wing root. The
       // deeper traversing gun seats would hang them in open air.
       if(rack.fixed)switch(id){
         case 'deltawing':rack.x=rack.z?-.094:.021;rack.y=rack.z?.083:.067;break
         case 'bomberhull':rack.x=rack.z?-.051:.091;rack.y=-.038;break
         case 'stratobomber':rack.x=rack.z?.021:.043;rack.y=rack.z?.066:.048;break
-        case 'strategic':rack.x=rack.z?.021:.073;rack.y=rack.z?.079:.046;break
-        case 'superfortress':rack.x=rack.z?rack.x:.118;rack.y=rack.z?-.026:.039;break
+        case 'strategic':rack.x=rack.z?.021:guns.length?-.113:.073;rack.y=rack.z?.079:.046;break
+        case 'superfortress':rack.x=rack.z?rack.x:guns.length?-.091:.118;rack.y=rack.z?-.026:.039;break
       }
       // Hold the moving breech below the yaw race through a full dive.
       // Flight deck heights are in hull units, bearing parts in metres.
-      if(!top&&!rack.fixed){
+      if(!fixed){
         if(id==='drone')rack.hang=.133
-        if(id==='gunship'&&mod.id!=='rockets')rack.hang=.116
+        else if(id==='gunship'&&mod.id!=='rockets')rack.hang=.116
+        else if(id==='heavyheli'){
+          if(top||mod.id==='autocannon')rack.hang=top?.086:.098
+        }else if(id!=='gunship'){
+          rack.hang=top?(id==='interceptor'?.116:.098):.108
+          if(id==='interceptor'&&!top)rack.length=rack.z?.169:.218
+          if(id==='strikejet'&&!top)rack.length=rack.z?.223:.25
+          if(id==='stratobomber'&&rack.z)rack.length=.181
+          if(id==='superfortress'&&rack.z&&!top)rack.length=.193
+        }
       }
       // The two-row launcher has its own downward fork. Leave room for
       // the rear of the cassette at full depression without suspending
@@ -292,7 +310,11 @@ export function flightStations(id:string,arms:readonly ModuleDef[]){
 // This fork turns with the train joint. Aiming and recoil share the cross
 // pin's exact centre, so a full yaw cycle cannot swing a pod off its shoe.
 export function flightBearing(station:FlightStation,height:number,breadth:number,far:boolean,drop=0){
-  if(station.hang)return chinFork(height*station.hang,height,breadth,far)
+  if(!drop){
+    const fork=chinFork(height*(station.hang??.044),height,breadth,far,station.top)
+    if(station.top)fork.rotation.x=Math.PI
+    return fork
+  }
   const group=new T.Group()
   const sign=station.top?-1:1
   const pin=(tag:string,geo:T.BufferGeometry,y:number,z=0)=>{
@@ -308,66 +330,52 @@ export function flightBearing(station:FlightStation,height:number,breadth:number
     pin('trim',new T.CylinderGeometry(r*.79,r*.79,.004*height,n),height*.019)
   }
   pin('steel',new T.CylinderGeometry(r,r,.018*height,n),y)
-  if(drop>0){
-    // A full shaft through this pivot would obstruct the bottom row.
-    // Two stub axles carry the pod in a cast fork under the thrust race.
-    const b=breadth, deck=height*.024
-    pin('steel',new T.BoxGeometry(.36*b,.048*b,.694*b),deck)
-    const web=new T.Shape()
-    web.moveTo(-.276*b,deck-.016*b)
-    web.lineTo(-.15*b,deck+.05*b)
-    web.lineTo(.141*b,deck+.041*b)
-    web.lineTo(.219*b,deck-.031*b)
-    web.lineTo(.135*b,-drop-.033*b)
-    web.lineTo(.053*b,-drop-.116*b)
-    web.lineTo(-.063*b,-drop-.116*b)
-    web.lineTo(-.139*b,-drop-.066*b)
-    web.lineTo(-.255*b,-drop*.433)
-    web.closePath()
-    const fork=new T.ExtrudeGeometry(web,{depth:.062*b,bevelEnabled:!far,bevelSegments:1,
-      bevelSize:.009*b,bevelThickness:.009*b}).translate(0,0,-.031*b)
-    for(const side of [-1,1]){
-      const z=side*b
-      pin('armor',fork,0,.343*z)
-      const axle=(tag:string,rad:number,width:number,offset:number)=>{
-        pin(tag,new T.CylinderGeometry(rad*b,rad*b,width*b,n),-drop,offset*z).rotation.x=Math.PI/2
-      }
-      axle('steel',.122,.168,.303)
-      axle('recess',.109,.024,.389)
-      axle('trim',.073,.03,.397)
-      if(!far){
-        axle('steel',.057,.017,.411)
-        axle('trim',.025,.012,.422)
-        // Two embossed ribs flare out to the yaw race. The aft cheek
-        // braces the retaining pin and shelters the electrical harness.
-        for(const x of [-.146,.121]){
-          const rib=pin('steel',new T.BoxGeometry(.053*b,drop*.84,.027*b),-.29*drop,.385*z)
-          rib.rotation.z=x<0?.36:-.27
-          rib.position.x=x*b
-          const lock=pin('trim',new T.CylinderGeometry(.017*b,.017*b,.036*b,6),-.12*drop,.394*z)
-          lock.rotation.x=Math.PI/2
-          lock.position.x=x*1.13*b
-        }
-        const fairing=pin('steel',new T.CylinderGeometry(.081*b,.064*b,.037*b,n),-.29*drop,.383*z)
-        fairing.rotation.x=Math.PI/2
-        fairing.position.x=-.062*b
-        const cap=pin('armor',new T.CylinderGeometry(.058*b,.041*b,.017*b,n),-.29*drop,.403*z)
-        cap.rotation.x=Math.PI/2
-        cap.position.x=-.062*b
-      }
+  // A full shaft through this pivot would obstruct the bottom row.
+  // Two stub axles carry the pod in a cast fork under the thrust race.
+  const b=breadth, deck=height*.024
+  pin('steel',new T.BoxGeometry(.36*b,.048*b,.694*b),deck)
+  const web=new T.Shape()
+  web.moveTo(-.276*b,deck-.016*b)
+  web.lineTo(-.15*b,deck+.05*b)
+  web.lineTo(.141*b,deck+.041*b)
+  web.lineTo(.219*b,deck-.031*b)
+  web.lineTo(.135*b,-drop-.033*b)
+  web.lineTo(.053*b,-drop-.116*b)
+  web.lineTo(-.063*b,-drop-.116*b)
+  web.lineTo(-.139*b,-drop-.066*b)
+  web.lineTo(-.255*b,-drop*.433)
+  web.closePath()
+  const fork=new T.ExtrudeGeometry(web,{depth:.062*b,bevelEnabled:!far,bevelSegments:1,
+    bevelSize:.009*b,bevelThickness:.009*b}).translate(0,0,-.031*b)
+  for(const side of [-1,1]){
+    const z=side*b
+    pin('armor',fork,0,.343*z)
+    const axle=(tag:string,rad:number,width:number,offset:number)=>{
+      pin(tag,new T.CylinderGeometry(rad*b,rad*b,width*b,n),-drop,offset*z).rotation.x=Math.PI/2
     }
-    return group
-  }
-  pin('steel',new T.CylinderGeometry(r*.28,r*.28,r*1.8,n),0).rotation.x=Math.PI/2
-  for(const d of [-1,1]){
-    const z=d*r*.89
-    pin('armor',new T.BoxGeometry(r*1.09,y*1.15,r*.29),y*.53,z)
+    axle('steel',.122,.168,.303)
+    axle('recess',.109,.024,.389)
+    axle('trim',.073,.03,.397)
     if(!far){
-      pin('recess',new T.CylinderGeometry(r*.52,r*.52,r*.18,n),0,z*1.10).rotation.x=Math.PI/2
-      pin('steel',new T.CylinderGeometry(r*.13,r*.13,r*.09,8),0,z*1.36).rotation.x=Math.PI/2
+      axle('steel',.057,.017,.411)
+      axle('trim',.025,.012,.422)
+      // Two embossed ribs flare out to the yaw race. The aft cheek
+      // braces the retaining pin and shelters the electrical harness.
+      for(const x of [-.146,.121]){
+        const rib=pin('steel',new T.BoxGeometry(.053*b,drop*.84,.027*b),-.29*drop,.385*z)
+        rib.rotation.z=x<0?.36:-.27
+        rib.position.x=x*b
+        const lock=pin('trim',new T.CylinderGeometry(.017*b,.017*b,.036*b,6),-.12*drop,.394*z)
+        lock.rotation.x=Math.PI/2
+        lock.position.x=x*1.13*b
+      }
+      const fairing=pin('steel',new T.CylinderGeometry(.081*b,.064*b,.037*b,n),-.29*drop,.383*z)
+      fairing.rotation.x=Math.PI/2
+      fairing.position.x=-.062*b
+      const cap=pin('armor',new T.CylinderGeometry(.058*b,.041*b,.017*b,n),-.29*drop,.403*z)
+      cap.rotation.x=Math.PI/2
+      cap.position.x=-.062*b
     }
-    pin('steel',new T.CylinderGeometry(r*.42,r*.42,r*.45,n),0,z).rotation.x=Math.PI/2
-    if(!far)pin('trim',new T.CylinderGeometry(r*.218,r*.218,r*.12,8),0,z*1.24).rotation.x=Math.PI/2
   }
   return group
 }

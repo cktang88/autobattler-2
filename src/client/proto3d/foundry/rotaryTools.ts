@@ -137,7 +137,7 @@ export function wingCradle(tools:AirframeTools,far:boolean,x:number,z:number,roo
 // A deep twin-cheek yoke retains the receiver at two independent stub
 // axles. Its hollow centre is the swept volume of the recoiling breech.
 // The plug, cheek and elevation motor turn with the azimuth drive.
-export function chinFork(seat:number,height:number,b:number,far:boolean){
+export function chinFork(seat:number,height:number,b:number,far:boolean,top=false){
   const {tools,finish}=makeShell(far)
   const {shaft,pod}=rotaryTools(tools,far)
   const {disc}=tools
@@ -154,7 +154,7 @@ export function chinFork(seat:number,height:number,b:number,far:boolean){
       [.037*b,-.089*b,y*1.112,.049*b,.326*b],[.114*b,-.016*b,y*.978,.039*b,.316*b],
       [.167*b,.56*y,.837*y,.022*b,.296*b]]
     pod('steel',web,side,.45,far?6:10)
-    shaft('steel',[0,0,.134*b],[0,0,.394*b],.129*b,side,n,.106*b)
+    shaft('steel',[0,0,(top?.228:.134)*b],[0,0,.394*b],.129*b,side,n,.106*b)
     if(far)continue
     const elbow:Frame[]=[[-.179*b,.59*y,.863*y,.012*b,.334*b],
       [-.106*b,.029*y,1.004*y,.021*b,.349*b],[-.051*b,-.062*b,1.081*y,.024*b,.354*b],
