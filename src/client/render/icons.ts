@@ -5,6 +5,7 @@ import { MODULE_BY_ID } from '../../shared/parts.ts';
 import type { Design, Side } from '../../shared/types.ts';
 import { webglAvailable } from './viewfactory.ts';
 import { portraits, sheetURL } from './portraits.generated.ts';
+import { portraits as equipment, sheetURL as equipmentURL } from './equipment.generated.ts';
 import { portraits as weapons, sheetURL as weaponsURL } from './weapons.generated.ts';
 
 export const CATEGORY_COLOR: Record<string, string> = {
@@ -97,11 +98,11 @@ function schedule() {
 function request(canvas: HTMLCanvasElement, key: string, model: Thumbnail, pad: number) {
   const job = {key, model, pad};
   requested.set(canvas, job);
-  const frame = portraits[key] ?? weapons[key];
+  const frame = portraits[key] ?? weapons[key] ?? equipment[key];
   if (!frame) return live(canvas, job);
   pending.delete(canvas);
   watching?.unobserve(canvas);
-  loadSheet(weapons[key] ? weaponsURL : sheetURL).then(art => {
+  loadSheet(weapons[key] ? weaponsURL : equipment[key] ? equipmentURL : sheetURL).then(art => {
     if (requested.get(canvas) !== job) return;
     if (art) copy(canvas, art, pad, frame);
     else live(canvas, job);

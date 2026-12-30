@@ -5,6 +5,7 @@ import { MODULES } from '../../src/shared/parts.ts';
 import { serviceFits } from './service-fits.ts';
 import { STARTER_DESIGNS } from '../../src/shared/starters.ts';
 import { cast } from '../../src/client/proto3d/foundry/metal.ts';
+import { equipment } from '../../src/client/proto3d/foundry/equipment.ts';
 import { buildGun } from '../../src/client/proto3d/foundry/guns.ts';
 import { buildFoundryUnit } from '../../src/client/proto3d/foundry/index.ts';
 import { loadSurfaceTextures, surfaceDetailReady } from '../../src/client/proto3d/surface3d.ts';
@@ -12,9 +13,10 @@ import { loadSurfaceTextures, surfaceDetailReady } from '../../src/client/proto3
 const renderer = new T.WebGLRenderer({alpha:true,antialias:true});
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = T.PCFShadowMap;
-const weapons=new URLSearchParams(location.search).get('sheet')==='weapons';
-const items=weapons ? MODULES.filter(m=>m.kind==='weapon' && !m.retired) : STARTER_DESIGNS;
-const width=weapons?320:288, height=weapons?190:216, columns=weapons?9:7;
+const sheet=new URLSearchParams(location.search).get('sheet');
+const weapons=sheet==='weapons', parts=weapons||sheet==='equipment';
+const items=parts ? MODULES.filter(m=>(m.kind==='weapon')===weapons && !m.retired) : STARTER_DESIGNS;
+const width=parts?320:288, height=parts?190:216, columns=weapons?9:7;
 renderer.setSize(width*3,height*3,false);
 const camera=new T.OrthographicCamera(-1,1,1,-1,.01,100);
 camera.position.z=40;
@@ -42,6 +44,12 @@ const preferred={
   avenger:'goliath',annihilator:'citadel',massdriver:'citadel',stormcore:'arachne',
   atgm:'hunter',siege240:'broodmother',mlrs:'centipede',cannon:'warden',
 };
+function equipmentPortrait(m){
+  const root=equipment(m.id,0);
+  root.quaternion.setFromRotationMatrix(new T.Matrix4().lookAt(new T.Vector3(3,2.7,4),new T.Vector3(),root.up)).invert();
+  return root;
+}
+
 function assembly(m){
   const choices=serviceFits.filter(d=>d.mounts.includes(m.id) && d.mounts.filter(Boolean).length===1);
   const d=choices.find(d=>d.chassis===preferred[m.id]) ?? choices[0];
@@ -93,7 +101,7 @@ function starter(d){
 }
 
 function portrait(d,i){
-  const root=weapons?assembly(d):starter(d);
+  const root=weapons?assembly(d):parts?equipmentPortrait(d):starter(d);
   root.traverse(o=>{
     if(o.isMesh && !o.material.transparent) o.castShadow=o.receiveShadow=true;
   });
@@ -122,7 +130,7 @@ function portrait(d,i){
   }
   if(l<1 || r>=width-1 || b>=height-1 || t<1 || r-l<10 || b-t<10)
     throw new Error('Invalid portrait bounds for '+d.id+' '+[l,t,r,b]);
-  const id=weapons?'0:module:'+d.id:'0:unit:'+d.chassis+':'+d.mobility+':'+d.mounts.join(',');
+  const id=parts?'0:module:'+d.id:'0:unit:'+d.chassis+':'+d.mobility+':'+d.mounts.join(',');
   frames[id]=[x+l-1,y+t-1,r-l+3,b-t+3];
   scene.remove(root);
   root.traverse(o=>{if(o.isMesh)o.geometry.dispose()});

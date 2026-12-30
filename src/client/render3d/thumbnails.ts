@@ -5,8 +5,7 @@ import type { Thumbnail } from '../render/icons.ts';
 import { buildFoundryUnit } from '../proto3d/foundry/index.ts';
 import { buildGun } from '../proto3d/foundry/guns.ts';
 import { cast, distantPaint } from '../proto3d/foundry/metal.ts';
-import { makeKit } from '../proto3d/materials.ts';
-import { buildTurret } from '../proto3d/weapons3d.ts';
+import { equipment } from '../proto3d/foundry/equipment.ts';
 
 const edge = 192;
 const scene = new T.Scene();
@@ -28,7 +27,7 @@ function modelFor(subject: Thumbnail): T.Object3D | undefined {
     if (mod.kind !== 'weapon') {
       // Systems are integrated into Foundry hulls. The dedicated equipment
       // builder supplies standalone 3D repair arms, armour panels and optics.
-      return buildTurret(mod,2,makeKit(team)).yaw;
+      return mod.retired ? undefined : equipment(mod.id,team);
     }
     return cast(buildGun(mod.id,0,true),team,true);
   }
