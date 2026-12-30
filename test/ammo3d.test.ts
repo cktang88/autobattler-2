@@ -750,3 +750,61 @@ test('Mantis keeps its load-bearing sole fixed through a moving strike and braki
     layer.release(rig);
   }
 });
+
+test('Drone shafts counterrotate without reversing between slow frames and coast into the wreck', async t => {
+  const mode = await import('../src/client/foundry-mode.ts');
+  const previous = mode.foundryEnabled();
+  mode.setFoundryEnabled(true);
+  const layer = new UnitLayer();
+  t.after(() => { layer.dispose(); mode.setFoundryEnabled(previous); });
+  const d = D('ducts','drone','rotor',['twinmg']);
+  const rig = layer.acquire(d,0);
+  const hubs = rig.tpl.meshes.flatMap((mesh,j)=>mesh.parent?.name === 'rotor' ? [j] : []);
+  assert.equal(hubs.length,2);
+  const read = () => hubs.map(j=>{
+    const m = new THREE.Matrix4();
+    rig.meshMatrix(j,m);
+    return Math.atan2(-m.elements[2],m.elements[0]);
+  });
+  let time = .37;
+  const sample = (dt:number, fall=0) => {
+    time += dt;
+    rig.driveDucts(time,dt,fall);
+    rig.locomote(0,false,time,dt);
+    rig.update(dt);
+    assert.equal(rig.machineTime,time);
+    return read();
+  };
+  const wrap = (x:number) => Math.atan2(Math.sin(x),Math.cos(x));
+  let last = sample(0), hand = 0;
+  const advance = (dt:number, fall=0) => {
+    const next = sample(dt,fall);
+    const delta = next.map((v,i)=>wrap(v-last[i]));
+    last = next;
+    assert.ok(Math.abs(delta[0]+delta[1]) < 1e-6);
+    if (!hand) hand = Math.sign(delta[0]);
+    const a = delta[0] * hand;
+    assert.ok(a >= 0 && a < Math.PI / 5);
+    return a;
+  };
+  for (const hz of [120,60,30,24,52,144,15,10,60,30]){
+    const a = advance(1/hz);
+    assert.ok(Math.abs(a - 30/Math.max(hz,60)) < 1e-6);
+  }
+  assert.equal(advance(0),0);
+  let previousStep = .51;
+  for (let i=1; i<=30; ++i) {
+    const step = advance(1/30,i/30);
+    assert.ok(step > 0 && step < previousStep);
+    previousStep = step;
+  }
+  // Reusing the same rig for a parked preview must restore its authored phase.
+  layer.release(rig);
+  assert.equal(layer.acquire(d,0),rig);
+  rig.locomote(0,false,0,0);
+  rig.update(0);
+  const rest = read();
+  rig.locomote(0,false,.05,.05);
+  rig.update(.05);
+  assert.ok(Math.abs(Math.abs(wrap(read()[0]-rest[0]))-1.5)<1e-6);
+});

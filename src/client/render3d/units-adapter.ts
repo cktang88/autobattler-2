@@ -354,6 +354,7 @@ export class Rig {
   // Local time includes the unit's phase offset. Only close batches
   // with live actuators evaluate the motors or upload a clock.
   machineTime = 0;
+  private ductPhase?: number;
   driveTurn = 0;
   steer = 0;
   way = 0;
@@ -445,6 +446,16 @@ export class Rig {
     }
   }
 
+  /** Five blades at 30 rad/s appear to run backward below 48 Hz. Keep
+   * combat fans inside half a blade spacing (π/5) per rendered frame.
+   * Never catch up a missed frame. Coast down from the last live angle
+   * during a fall, independently of the rig's other machinery. */
+  driveDucts(t: number, dt: number, fall = 0): void {
+    const step = Math.min(dt, 1 / 60); // .5 radians at the designed speed
+    this.ductPhase = this.ductPhase === undefined ? t :
+      this.ductPhase + (fall > 0 ? step * Math.exp(-1.7 * fall) : step);
+  }
+
   /** locomotion: call once per frame with the distance travelled this frame, whether the sim says it's moving, and
    *  (ground units) the travel this frame in the hull frame: fwd along the facing, lat toward local +z. Walkers
    *  stride the way they travel (a spider strafing, legs backing up); wheels roll by the signed distance (backwards
@@ -533,7 +544,7 @@ export class Rig {
     // The recon array and cooling impellers keep running while parked.
     if (tpl.design.chassis==='aegis'||tpl.design.chassis==='juggernaut'||tpl.design.chassis==='jackal') { this.animate(t,dt,this.mv); return; }
     if (tpl.design.chassis==='petrel') { this.animate(t,dt,this.mv,this.way); return; }
-    if (this.flying || tpl.design.mobility==='hover') { this.animate(t, dt, 1); return; }
+    if (this.flying || tpl.design.mobility==='hover') { this.animate(this.ductPhase ?? t, dt, 1); return; }
     const clock = (tpl.walks ? this.wodo : this.sodo) * tpl.phaseK, way = tpl.walks ? this.way : 0;
     if (this.mv > 0) {
       this.settle = 2;
@@ -706,6 +717,7 @@ export class Rig {
       if (tu.heat !== undefined) tu.heat = tu.charge = tu.feed = tu.feedLeft = tu.feedTime = 0;
     }
     this.machineTime = 0;
+    this.ductPhase = undefined;
     this.speed = this.lean = this.bank = this.heave = 0;
     this.idle = true;
     this.barrel.length = 0; this.rk.fill(0); this.ammoT.clear();

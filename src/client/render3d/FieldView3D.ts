@@ -1503,6 +1503,7 @@ export class FieldView3D implements BattleView {
     rig.root.position.set(x, h, y);
     // (heavy guns rock the hull: Rig.update tilts the quaternion, so the full rotation is reset here every frame)
     rig.root.rotation.set(0, -ang, 0);
+    if (u.design.chassis === 'drone') rig.driveDucts(this.time + u.id * .37, dt);
     // mid-leap the legs hang (no strides in the air)
     if (u.leap > 0) rig.locomote(0, false, this.time + u.id * 0.37, dt);
     else rig.locomote(dist, u.moving, this.time + u.id * 0.37, dt, mdx * ca0 + mdy * sa0, -mdx * sa0 + mdy * ca0, Math.abs(turn) < 0.5 ? turn : 0);
@@ -2808,6 +2809,7 @@ export class FieldView3D implements BattleView {
       if (this.offscreen(f.x, f.z, rig.radius + 4)) continue;
       rig.root.position.set(f.x, f.y, f.z);
       rig.root.rotation.set(f.roll, -f.yaw, f.pitch);
+      if (rig.tpl.design.chassis === 'drone') rig.driveDucts(this.time, dt, f.t);
       rig.locomote(0, false, this.time, dt);
       const fl = 0.25 * Math.max(0, Math.sin(this.time * 31 + i * 3));
       rig.tr = 0.42 + fl; rig.tg = 0.36 + fl * 0.5; rig.tb = 0.33;
