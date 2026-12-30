@@ -156,6 +156,10 @@ function assertTraverseHold(r:Rig,mount:number,sign:1|-1){
   assert.equal(gun.atStop,true);
   assert.equal(r.blocked(mount),true);
   assert.ok(Math.abs(gun.yaw.rotation.y-sign*gun.shoulderArc)<1e-6);
+  assertFreeTube(r,mount);
+}
+function assertFreeTube(r:Rig,mount:number){
+  const gun=r.turrets[mount]!;
   const tip=r.muzzleWorld(mount,new THREE.Vector3())!;
   const axis=r.muzzleDir(mount,new THREE.Vector3())!;
   const start=new THREE.Vector3().setFromMatrixPosition(gun.pitch.matrixWorld);
@@ -215,12 +219,20 @@ test('simultaneous shots leave the correct independent bore on a moving rig',()=
       r.rock(.4,.55,0);
       r.update(.036);
     };
-    if(chassis==='bastion'||(chassis==='leviathan'&&mounts[1]==='siege240')){
-      // The original widely separated targets require over 100 degrees of
-      // relative yaw. Preserve that case, then bring both into the shared arc.
+    if(chassis==='bastion'||chassis==='leviathan'){
+      // At this hull heading the first target is aft of the service arc.
+      // Turning the hull alone should recover it. A second gun still
+      // cannot swing more than a hundred degrees clear of its partner.
+      const main=r.turrets[0]!;
       fire();
-      assertTraverseHold(r,1,1);
+      assert.ok(main.atStop && r.blocked(0));
+      assert.ok(main.sweep && Math.abs(main.yaw.rotation.y+main.sweep[0])<1e-6);
+      assertFreeTube(r,0);
+      if(mounts[1])assertTraverseHold(r,1,1);
+      r.root.rotation.y=-.95;
+      fire();
       assert.equal(r.blocked(0),false);
+      if(mounts[1])assertTraverseHold(r,1,1);
       targets[1].set(23,3,11);
     }
     fire();
@@ -271,6 +283,18 @@ test('mixed Leviathan guns keep their own elevations when only one fires',()=>{
       // At a feasible split the held weapon must resume immediately. Keep
       // separate 3D targets so copying the host's pitch or yaw still fails.
       points[sibling].z=-.5;
+      if(mounts[sibling]==='siege240'){
+        // The gun can now traverse to the contact, but a five-cell
+        // high contact remains outside its +.128 rad elevation stop.
+        fireBoth();
+        const gun=guns[sibling];
+        assert.equal(r.blocked(sibling),true);
+        assert.equal(gun.atStop,true);
+        assert.ok(Math.abs(gun.yaw.rotation.y)<gun.shoulderArc!);
+        assert.equal(gun.pitch.rotation.z,gun.elevation!(Math.cos(guns[1-sibling].yaw.rotation.y)));
+        assertFreeTube(r,sibling);
+        points[sibling].y=2.6;
+      }
       fireBoth();
       for (const i of [0,1]) {
         const tip=r.muzzleWorld(i,new THREE.Vector3())!;

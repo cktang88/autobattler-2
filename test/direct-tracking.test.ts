@@ -134,3 +134,76 @@ test('offset walker mains acquire the next bore before release, including clippe
     }
   }
 });
+
+test('banking skimmers and the heavy outboard bearings hold a nearby contact through release',ctx=>{
+  const spawn=scene(ctx);
+  for(const [chassis,...ids] of [
+    ['petrel','laser'],['petrel','ac20'],['petrel','stungun'],
+    ['goliath','avenger','cannon'],['carrier','avenger','cannon'],['leviathan','siege240','siege240']
+  ]){
+    const {u,rig,targets,pose,lines}=spawn(chassis,ids,.85);
+    const p=new Vector3(u.x+8,.85,u.y+1.4);
+    targets.set(1,Object.freeze({alive:true,x:p.x,y:p.z}));
+    const pins=stationOffsets(u.design,u.stats.size);
+    for(const [n,m] of u.mounts.entries()){
+      m.target=1;
+      m.cooldown=.1;
+      m.angle=Math.atan2(p.z-u.y-pins[n].y,p.x-u.x-pins[n].x);
+    }
+    // Joining the view partway through a pursuit must start the live
+    // bearings on the contact, even at the inner edge of their traverse.
+    pose();
+    for(const [i,id] of ids.entries()){
+      const axis=rig.muzzleDir(i,new Vector3())!,tip=rig.muzzleWorld(i,new Vector3())!;
+      assert.ok(axis.angleTo(p.clone().sub(tip))<.01,chassis+' '+id+' first visible heading');
+    }
+    for(let frame=1;frame<=20;frame++){
+      p.z+=.016;
+      targets.set(1,{x:p.x,y:p.z,alive:true});
+      for(const [i,m] of u.mounts.entries())m.angle=Math.atan2(p.z-u.y-pins[i].y,p.x-u.x-pins[i].x);
+      pose();
+    }
+    const before=ids.map((_,i)=>rig.muzzleDir(i,new Vector3())!);
+    for(let i=0;i<ids.length;i++)lines[i]={point:p,tube:rig.peekBarrel(i),until:2,arc:false};
+    pose();
+    for(const [i,id] of ids.entries()){
+      const after=rig.muzzleDir(i,new Vector3())!,tip=rig.muzzleWorld(i,new Vector3())!;
+      const label=chassis+' '+id+' '+i;
+      assert.equal(rig.blocked(i),false,label);
+      assert.ok(before[i].angleTo(after)<.01,label+' jumped '+before[i].angleTo(after));
+      assert.ok(after.angleTo(p.clone().sub(tip))<1e-6,label+' missed');
+    }
+  }
+});
+
+test('the ready 240 leads the common Leviathan traverse while the howitzer is still slewing',ctx=>{
+  const spawn=scene(ctx);
+  for(const ids of [['siege240','clusterhow'],['clusterhow','siege240']]){
+    const {u,rig,targets,pose,lines}=spawn('leviathan',ids,.8);
+    const cannon=ids.indexOf('siege240'),how=1-cannon;
+    const table=rig.turrets[how]!,tube=rig.turrets[cannon]!;
+    const pin=stationOffsets(u.design,u.stats.size)[cannon];
+    const p=new Vector3(u.x+8,.8,u.y+1.4);
+    targets.set(1,{alive:true,x:p.x,y:p.z});
+    u.mounts[how].target=u.mounts[cannon].target=1;
+    u.mounts[how].angle=-.92;
+    u.mounts[cannon].angle=Math.atan2(p.z-u.y-pin.y,p.x-u.x-pin.x);
+    for(let i=0;i<20;i++)pose();
+    const yaw=table.yaw.rotation.y,arc=table.pitch.rotation.z;
+    const before=rig.muzzleDir(cannon,new Vector3())!;
+    lines[cannon]={point:p,tube:0,until:2,arc:false};
+    pose();
+    assert.ok(arc>0 && tube.pitch.rotation.z<0);
+    assert.ok(Math.abs(table.yaw.rotation.y-yaw)<.01);
+    assert.ok(before.angleTo(rig.muzzleDir(cannon,new Vector3())!)<.01);
+    assert.equal(rig.blocked(cannon),false);
+    // A firing order from the artillery must win over pre-aim in
+    // either slot order. Keep the wrist tracking its own target.
+    const salvo=new Vector3(u.x+18,.65,u.y-6);
+    lines.length=0;
+    lines[how]={point:salvo,tube:0,until:2,arc:true};
+    pose();
+    assert.equal(rig.blocked(how),false);
+    assert.ok(table.yaw.rotation.y-yaw>.32);
+  }
+});

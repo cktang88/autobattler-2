@@ -1537,15 +1537,29 @@ export class FieldView3D implements BattleView {
         this.fx.trackDust(x - ca * back - sa * side, y - sa * back + ca * side, -ca, -sa, rig.S, k);
       }
     }
+    // A Leviathan's indirect gun can carry the direct gun's trunnion.
+    // While both follow the same contact the slower artillery encoder
+    // must not drag that common yaw away from the barrel ready to fire.
+    let common=-1;
+    if (u.design.chassis==='leviathan' && u.mounts[0]?.target>=0 &&
+        u.mounts[0].target===u.mounts[1]?.target && byId.get(u.mounts[0].target)?.alive) {
+      const host=u.mounts[0].moduleId==='clusterhow'?0:1;
+      if (u.mounts[host].moduleId==='clusterhow' && u.mounts[1-host].moduleId==='siege240' &&
+          rig.turrets[1-host]?.table===rig.turrets[host]?.yaw) common=host;
+    }
     for (let i = 0; i < u.mounts.length; i++) {
       let bearing = mounts[i];
       const m = u.mounts[i]!, def = m.moduleId ? MODULE_BY_ID.get(m.moduleId) : undefined;
       const drive = rig.turrets[i];
       const direct = !drive?.lift && (def?.projectile==='bullet' || def?.projectile==='flame' ||
         def?.projectile==='missile' || def?.projectile==='beam');
-      // The main gun on these walkers is offset sideways from its own
-      // race. A yaw direction alone misses the tangent to the next tube.
-      const offset=drive && (u.design.chassis==='lance'||u.design.chassis==='monolith') && eccentricBore(drive);
+      // Pre-lay from the live pin on offset walker guns, low banking
+      // skimmers and long overhung tracks. A direction alone loses the
+      // changing tangent between each station and its moving trunnion.
+      const hull=u.design.chassis;
+      const stabilized=(drive && (hull==='lance'||hull==='monolith') && eccentricBore(drive)) ||
+        hull==='petrel' || (hull==='leviathan' && def?.id==='siege240') ||
+        ((hull==='goliath'||hull==='carrier') && (def?.id==='avenger'||def?.id==='cannon'));
       let liftRange: number | undefined, track: THREE.Vector3 | undefined;
       // The simulation slews towards a candidate before it enters range.
       // Start changing elevation then too, so a high trunnion does not
@@ -1565,7 +1579,7 @@ export class FieldView3D implements BattleView {
             const d=Math.hypot(target.x-(pivot?.x??x),target.y-(pivot?.z??y));
             rig.elevate(i,artilleryPitch(def,d,m.arcSpeed),dt,7);
           } else rig.elevate(i,.075,dt,3.5);
-        } else if (target?.alive && (shoulder || offset || drive.rocker || (rig.jet && def.projectile!=='arc'))) {
+        } else if (target?.alive && (shoulder || stabilized || drive.rocker || (rig.jet && def.projectile!=='arc'))) {
           // Recover the world point from the mount's resting station.
           // Solve from the live wing, shoulder or breech, as at discharge,
           // so an inclined rail doesn't jump at the trigger.
@@ -1683,10 +1697,14 @@ export class FieldView3D implements BattleView {
         rig.lay(i,line.point,line.tube,line.arc);
       } else {
         if (line) v.fireLines![i]=undefined;
-        if (track) rig.trackBearing(i,track,offset && !hadPose ? 1 : dt);
+        if (track) {
+          const step=stabilized && !hadPose ? 1 : dt;
+          rig.trackBearing(i,track,step);
+          if (common>=0) rig.trackBearing(common,track,step,true);
+        }
         // Start a newly visible mount at its current heading, especially
         // on replay entry. Its previous pose may still be the bind pose.
-        else rig.aim(i, normAng(bearing - ang), direct && !hadPose ? 1 : dt, liftRange);
+        else if (i!==common) rig.aim(i, normAng(bearing - ang), direct && !hadPose ? 1 : dt, liftRange);
       }
     }
 
