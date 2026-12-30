@@ -148,7 +148,9 @@ test('paired main and roof guns traverse at their own trunnions and recoil separ
     a.yaw.rotation.y=1.22;
     const hostYaw=a.yaw.rotation.y+(a.host===undefined?0:parentAngle);
     const before=pivot(),lead=a.muzzles[0].getWorldPosition(new T.Vector3());
-    const angle=1.06;
+    // Test a bearing inside the actual shoulder travel. A second order
+    // below must stop at the shoulder without displacing the trunnion.
+    const angle=b.shoulderArc ? -hostYaw+b.shoulderArc*.72 : 1.06;
     aimPod(b,hostYaw,angle,1);
     const dir=new T.Vector3(1,0,0).applyQuaternion(b.muzzles[0].getWorldQuaternion(new T.Quaternion()));
     assert.ok(dir.dot(new T.Vector3(Math.cos(angle),0,Math.sin(angle)))>.9999,id);
@@ -157,6 +159,13 @@ test('paired main and roof guns traverse at their own trunnions and recoil separ
     recoilKick(b);recoilRelax(b,.025);
     assert.ok(start.distanceTo(muzzle())>.001,id);
     assert.ok(lead.distanceTo(a.muzzles[0].getWorldPosition(new T.Vector3()))<1e-6,id);
+    if (id==='warlord') assert.ok(b.shoulderArc && b.shoulderArc<.6);
+    if (b.shoulderArc) for(const sign of [-1,1]) {
+      const residual=aimPod(b,hostYaw,-hostYaw-sign*(b.shoulderArc+.6),1);
+      assert.ok(Math.abs(residual-.6)<1e-6,id);
+      assert.ok(Math.abs(b.yaw.rotation.y-sign*b.shoulderArc)<1e-6,id);
+      assert.ok(before.distanceTo(pivot())<1e-6,id);
+    }
   }
 });
 
