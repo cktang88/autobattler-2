@@ -25,7 +25,7 @@ import { fieldBattery } from './fieldBattery.ts'
 import {train} from './train.ts'
 import {trainLatch} from './trainHardware.ts'
 import {monarch} from './monarch.ts'
-import { citadelPlan, citadelHull, citadelBearing } from './citadel.ts'
+import { citadelPlan, citadelHull, citadelBearing, citadelDepression } from './citadel.ts'
 import { monarchSeats } from './redoubt.ts';
 import { turretBeds } from './armor.ts';
 import { mountMatriarchLegs } from './matriarchLegs.ts'
@@ -309,6 +309,7 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
       yaw.position.set(p.x,p.y,p.z).multiplyScalar(W)
       pitch.position.set(p.lead,p.height,0).multiplyScalar(W)
       if(p.capital)t.lift={rest:p.y*W,stroke:.108*W,start:.49,end:-.63}
+      t.depression=citadelDepression(p)
       bake('bearing'+index,citadelBearing(far,p),yaw,W,W,W)
       const gun=buildGun(mod.id,seed,far,ch.id,p.side||1,p.length/p.breadth)
       fitGun(t,index,gun,bake,p.length*W,p.breadth*W,ch.id)

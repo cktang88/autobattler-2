@@ -14,17 +14,22 @@ export function citadelPlan(arms:readonly ModuleDef[]){
       const twin=capital===2
       const side=twin?(heavy++?1:-1):0
       const gun=m.id==='annihilator'?.374:m.id==='massdriver'?.386:.379
-      return {side,weapon:m.id,x:.211,z:.371*side,y:.381,lead:.153,height:.159,
-        breadth:twin?.223:.287,length:twin?gun:gun*1.07,capital:true,air:false}
+      // Put twin journals out over the drives. Their entire swept radius,
+      // including both apertures, stays on its own side of the keel even
+      // when both batteries train inward on opposite targets.
+      const raceScale=twin?.748:1
+      return {side,weapon:m.id,x:twin?.291:.211,z:.424*side,y:.381,lead:.153*raceScale,height:.159,
+        breadth:twin?.183:.287,length:twin?gun*raceScale:gun*1.07,capital:true,air:false,raceScale}
     }
     const aa=!m.targetsGround
     // Leave the stern firing corridor clear for a centerline main gun.
     const side=aa ? air===1 && capital!==1 ? 0 : high++?1:-1 : close===1 ? 0 : low++?1:-1
-    return {side,weapon:m.id,x:aa?-.478:.566,z:side*(aa?.176:.151),y:aa?.383:.019,
-      lead:aa?.027:.022,height:aa?.086:-.046,breadth:.132,length:aa?.174:.132,capital:false,air:aa}
+    return {side,weapon:m.id,x:aa?-.508:.566,z:side*(aa?.22:.151),y:aa?.383:.019,
+      lead:aa?.062:.022,height:aa?.105:-.046,breadth:.132,length:aa?.148:.132,capital:false,air:aa,raceScale:1}
   })
   return {capital,air,close,stations}
 }
+
 type Plan=ReturnType<typeof citadelPlan>
 type Place=Plan['stations'][number]
 type Mill=ReturnType<typeof forge>
@@ -147,12 +152,13 @@ function aftCase(f:Mill,far:boolean){
   }
 }
 
-function shore(f:Mill,far:boolean,p:Place){
+function shoulder(far:boolean,p:Place){
+  const f=forge(far,p.side||1)
   // The tall collar rests across a torsion box, not on the fender.
   // Mirror the two front magazines together, or put a single, broader
   // trunk astride the central keel for a vehicle with only one battery.
   const x=p.x*1000,z=Math.abs(p.z)*1000
-  const {cast,sheet,turn,pipe}=f
+  const {cast,turn,pipe}=f
   turn('steel',[x,146,z],[x,256,z],202,175,38)
   turn('recess',[x,234,z],[x,311,z],176,172,38)
   turn('steel',[x,294,z],[x,339,z],176,165,38)
@@ -180,7 +186,22 @@ function shore(f:Mill,far:boolean,p:Place){
       turn('steel',[x+16,297,v(214)],[x+16,297,v(223)],12,10,10)
     }
   }
-  if(!p.side) return
+  if(!far)for(let j=0;j<8;j++) {
+    const a=j*Math.PI/4
+    const u=x+155*Math.cos(a),v=z+155*Math.sin(a)
+    turn('steel',[u,266,v],[u,337,v],14,9)
+    f.bolt(u,333,v,6)
+  }
+  const collar=f.finish()
+  // Scale the ring about its own center. The cross-brace below it
+  // still has to span the full width of the drive.
+  collar.scale.set(p.raceScale,1,p.raceScale)
+  collar.position.set(p.x*(1-p.raceScale),0,p.z*(1-p.raceScale))
+  return collar
+}
+
+function shore(f:Mill,far:boolean){
+  const {cast,sheet,turn,pipe}=f
   cast('steel',[-127,116,201,52,246],[-23,66,246,97,271],
     [101,49,291,117,246],[193,72,271,144,216],[351,87,197,86,269],[476,108,176,43,287])
   sheet('armor',45,[-87,177,313,209,173],[-9,121,331,266,234],
@@ -198,12 +219,6 @@ function shore(f:Mill,far:boolean,p:Place){
   if(!far){
     f.bolt(113,241,559,8,true)
     pipe(7,[-16,239,462],[54,269,501],[184,261,521],[231,247,486],[316,231,428])
-    for(let j=0;j<8;j++) {
-      const a=j*.785398
-      const u=x+155*Math.cos(a),v=z+155*Math.sin(a)
-      turn('steel',[u,266,v],[u,337,v],14,9)
-      f.bolt(u,333,v,6)
-    }
     f.piston([-121,143,313],[7,218,361],23)
     f.piston([236,134,218],[318,226,311],21)
   }
@@ -338,14 +353,17 @@ export function citadelHull(far:boolean,plan:Plan){
   for(const port of plan.stations) {
     const f=forge(far,port.side||1),{cast,turn,sheet}=f
     const x=port.x*1000,z=Math.abs(port.z)*1000,y=port.y*1000
-    if(port.capital)shore(f,far,port)
-    else if(port.air) {
+    if(port.capital){
+      hull.add(shoulder(far,port))
+      if(!port.side)continue
+      shore(f,far)
+    }else if(port.air) {
       cast('steel',[-527,121,213,61,z],[-493,113,305,87,z],
         [-418,191,356,91,z],[-322,184,321,72,z],[-254,221,269,43,z])
       cast('armor',[-481,197,279,67,z],[-457,217,364,79,z],[-348,226,371,67,z],[-263,224,311,31,z])
       turn('steel',[x,288,z],[x,342,z],97,99,22)
-      turn('recess',[x,329,z],[x,y,z],98,86,26)
-      turn('steel',[x,350,z],[x,371,z],101,93,24)
+      turn('recess',[x,329,z],[x,y,z],98,72,26)
+      turn('steel',[x,344,z],[x,361,z],95,84,24)
       // The flak service bay supplies the ring through an armored
       // throat. Lugs around the sleeve distinguish its stationary half.
       cast('steel',[x-93,222,327,14,z+21],[x-44,195,345,29,z+84],
@@ -355,9 +373,9 @@ export function citadelHull(far:boolean,plan:Plan){
       if(!far){
         f.piston([-308,251,z+63],[-381,331,z+97],16)
         for(let j=0;j<9;j++){
-          const a=j*Math.PI*2/9,u=x+99*Math.cos(a),v=z+99*Math.sin(a)
-          turn('steel',[u,315,v],[u,367,v],11,9,8)
-          f.bolt(u,367,v,5)
+          const a=j*Math.PI*2/9,u=x+91*Math.cos(a),v=z+91*Math.sin(a)
+          turn('steel',[u,315,v],[u,349,v],11,9,8)
+          f.bolt(u,349,v,5)
         }
         f.pipe(6,[x-77,246,z+3],[x-111,291,z+24],[x-72,338,z+85],
           [x-31,347,z+110],[x+51,334,z+131],[x+137,310,z+64])
@@ -389,7 +407,10 @@ export function citadelHull(far:boolean,plan:Plan){
 export function citadelBearing(far:boolean,p:Place){
   const core=forge(far,1)
   const {cast,turn}=core
-  const x=p.lead*1000,h=Math.abs(p.height)*1000
+  // Place both physical journals on the pitch pin after the collar
+  // and inverted chin fork receive their own longitudinal scales.
+  const scaleX=p.capital?p.raceScale:p.air?1:.81
+  const x=p.lead*1000/scaleX,h=Math.abs(p.height)*1000
   if(!p.capital){
     turn('steel',[0,-3,0],[0,21,0],77,68,24)
     turn('recess',[0,17,0],[0,38,0],65,61,23)
@@ -417,7 +438,7 @@ export function citadelBearing(far:boolean,p:Place){
       }
       group.add(f.finish())
     }
-    if(!p.air){group.rotation.x=Math.PI;group.scale.set(.81,1,.72)}
+    if(!p.air){group.rotation.x=Math.PI;group.scale.set(scaleX,1,.72)}
     return group
   }
   const coil=p.weapon==='annihilator',rail=p.weapon==='massdriver'
@@ -435,6 +456,7 @@ export function citadelBearing(far:boolean,p:Place){
   cast('recess',[-226,86,161,41],[-136,139,202,61],[-42,106,161,46])
   core.vent(-147,201,0,84,72)
   const group=core.finish()
+  group.scale.set(scaleX,1,p.raceScale)
   for(const side of [-1,1]){
     const f=forge(far,side)
     const {cast,turn,sheet,pipe,vent}=f
@@ -456,7 +478,8 @@ export function citadelBearing(far:boolean,p:Place){
     cast('armor',[-108,31,97,27,141],[-43,3,82,33,155],
       [27,17,69,24,159],[83,48,87,27,138])
     f.journal(x,h,105,46,59)
-    turn('steel',[x,h,25],[x,h,93],34,38,19)
+    // Two short stub axles leave the twin bore paths open.
+    turn('steel',[x,h,43],[x,h,93],34,38,19)
     f.piston([43,46,173],[142,104,164],15)
     if(!far){
       for(let j=0;j<7;j++){
@@ -498,4 +521,20 @@ export function citadelBearing(far:boolean,p:Place){
     group.add(f.finish())
   }
   return group
+}
+
+// Depression stops in radians. Positive traverse cosine faces the bow.
+// The lower bank of flak tubes clears the sloped service bay first,
+// then the shortened rear studs as it passes the beam.
+export function citadelDepression(p:Place){
+  if(p.air)return (c:number)=>{
+    const clearBay=Math.max(0,Math.min(1,(.975-c)/.31))
+    const aft=Math.min(0,c)
+    return .75+.22*clearBay+.238*aft*aft
+  }
+  if(!p.capital)return
+  // Outboard installations can depress steeply over their own drive.
+  // A single center gun crosses both track shoulders at broadside.
+  if(p.side)return ()=>1.26
+  return (c:number)=>.741+(c<0?.16:.375)*c*c
 }
