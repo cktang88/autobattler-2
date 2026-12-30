@@ -15,7 +15,7 @@ export function annihilator(far:boolean,chassis:string) {
   const root=section(gun),m=section(slide);
   // A fork in the pressure case opens out around the two beamlines.
   root.stock('steel',[[-81,-109,122,129],[53,-144,137,158],[219,-103,112,142],[311,-49,64,107]],.31);
-  root.stock('recess',[[65,-87,81,153],[197,-96,93,163],[342,-73,78,159],[453,-58,58,125]],.26);
+  root.stock('composite',[[65,-87,81,153],[197,-96,93,163],[342,-73,78,159],[453,-58,58,125]],.26);
   root.stock('armor',[[19,82,171,80],[167,88,149,94],[324,68,111,63],[402,51,86,33]],.29);
   {
     root.stock('steel',[[86,134,173,37],[207,109,149,44],[309,83,122,28]]);
@@ -85,13 +85,13 @@ export function annihilator(far:boolean,chassis:string) {
       a.rod('trim',[x-9,y,w],[x+6,y,w],13,13,10);
       a.rod('steel',[x+6,y,w],[x+11,y,w],15,15,10);
     }
-    m.turn('recess',0,z,[[208,75],[329,75],[563,51],[728,53],[948,r-5]],32);
+    m.turn('composite',0,z,[[208,75],[329,75],[563,51],[728,53],[948,r-5]],32);
     for(let j=0;j<3;j++){
       const x=452+55*j, radius=65-j*2;
-      m.turn('brass',0,z,[[x,radius-7],[x+3,radius],[x+25,radius],[x+29,radius-7]],28);
+      m.turn('copper',0,z,[[x,radius-7],[x+3,radius],[x+25,radius],[x+29,radius-7]],28);
       m.band('steel',0,z,x+4,x+13,radius+4);
       m.band('recess',0,z,x+16,x+20,radius+1);
-      m.band('ion',0,z,x+24,x+26,radius-1);
+      m.turn('glass',0,z,[[x+23,radius-2],[x+25,radius],[x+27,radius-2]],24).userData.excited=0x14316d;
     }
     objective(rig,side,pitch,r);
   }
@@ -131,7 +131,7 @@ function objective({section,slide}:Projector,side:number,pitch:number,r:number){
   // Keep a split sightline between both hoods. The slanted edge of
   // each hood breaks into two linked segments above the fluted jacket.
   m.casing('armor',0,z,side*.523,1.324,[[604,61],[646,69],[630,79],[568,98],[522,86],[524,67]],-24);
-  m.casing('steel',0,z,side*.632,1.468,[[768,64],[824,r-4],[824,r+3],[801,r+9],[777,71]],-13);
+  m.casing('titanium',0,z,side*.632,1.468,[[768,64],[824,r-4],[824,r+3],[801,r+9],[777,71]],-13);
   a.stock('steel',[[557,-62,-36,13,pitch+57],[649,-69,-43,18,pitch+61],
     [833,-66,-35,15,pitch+61],[901,-53,-32,11,pitch+57]],.25);
   a.rod('trim',[595,-51,pitch+68],[855,-51,pitch+69],5,5,10);
@@ -144,15 +144,24 @@ function objective({section,slide}:Projector,side:number,pitch:number,r:number){
   }
   // A returned bezel is machined from one annular section. The actual
   // glass sits behind the ring. No end cap across either firing line.
-  m.turn('steel',0,z,[[914,flared],[917,r],[927,r+4],[976,r+4],[993,r+1],
+  m.turn('blued',0,z,[[914,flared],[917,r],[927,r+4],[976,r+4],[993,r+1],
     [1000,r-5],[1000,r-10],[994,r-12],[944,r-12]],48);
-  m.band('trim',0,z,926,932,r+4.8,1,40);
-  m.turn('recess',0,z,[[987,r-11],[984,r-17],[961,r-21],[942,r-21]],40);
+  m.band('machined',0,z,926,932,r+4.8,1,40);
+  m.turn('carbide',0,z,[[987,r-11],[984,r-17],[961,r-21],[942,r-21]],40);
   m.turn('trim',0,z,[[994,r-12],[992,r-14],[988,r-14]],40);
-  const lens=m.turn('glass',0,z,[[954,r-19],[958,r*.702],[963,r*.624],[967,r*.539],
-    [970,r*.433],[973,r*.29],[974.6,r*.153],[975,0]],48);
-  lens.userData.aperture=(r-19)*.001;
-  lens.userData.machine=[2,0,0,0];
+  // The objective has a dark field stop, a stepped focusing cell and
+  // three kinematic retainers. The source is just inside its rear edge.
+  const lens=m.turn('glass',0,z,[[952,r*.65],[958,r*.582],[963,r*.502],[967,r*.408],
+    [970,r*.335],[972,r*.216],[973,r*.131],[973.4,0]],48);
+  lens.userData.aperture=r*.00065;
+  lens.userData.excited=0x0c173a;
+  m.turn('machined',0,z,[[956,r*.52],[964,r*.55],[968,r*.49],[966,r*.473]],39);
+  m.turn('glass',0,z,[[959,r*.68],[964,r*.624],[962,r*.54]],36).userData.excited=0x1c4ab5;
+  m.turn('titanium',0,z,[[944,r-17],[971,r-17],[977,r-20],[972,r*.63],[961,r*.616]],44);
+  for(let j=0;j<3;j++){
+    const a=(j*2*Math.PI/3+.43)*side;
+    m.casing('machined',0,z,a,.38,[[960,r*.64],[973,r*.603],[983,r-21],[979,r-17],[962,r-16]],2,5);
+  }
   // A pair of slotted interlocks lives on the outer half of each bezel.
   // Leave most of the polished lip as uninterrupted steel.
   for(const angle of [.69,2.5]){
@@ -215,8 +224,8 @@ function fieldOptics({gun,slide,section,terminal}:Projector,pitch:number,r:numbe
     }
     a.stock('recess',[[298,-38,48,17,158],[511,-37,43,12,156]],0);
     a.rod('trim',[233,-93,165],[549,-83,141],8,7,5);
-    b.turn('recess',0,z,[[302,70],[531,61],[809,r-7],[974,r-4]],27);
-    b.turn('steel',0,z,[[906,r-2],[926,r+5],[989,r+5],[999,r-3],[999,r*.67],[968,r*.6]],26);
+    b.turn('composite',0,z,[[302,70],[531,61],[809,r-7],[974,r-4]],27);
+    b.turn('blued',0,z,[[906,r-2],[926,r+5],[989,r+5],[1000,r-3],[1000,r*.67],[968,r*.6]],26);
     b.turn('glass',0,z,[[966,r*.64],[977,0]],24);
     for(const [x,d,h] of [[529,58,76],[654,52,80],[812,39,r+2]]){
       b.turn('steel',0,z,[[x,h-21],[x+5,h],[x+d,h],[x+d+7,h-16]],23);

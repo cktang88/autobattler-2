@@ -49,6 +49,7 @@ test('a single baked slide carries the optic coating and the two travelling coll
   for(let i=0;i<position.count;i++){
     if(uv.getY(i)<0){
       assert.equal(machine.getX(i),2);
+      assert.ok(machine.getW(i)>0,'lens lost its powered coating');
       assert.ok(Math.hypot(uv.getX(i),uv.getY(i)+2)<1.001);
       assert.ok(position.getX(i)>.95);
       optics++;
