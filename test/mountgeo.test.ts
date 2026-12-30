@@ -78,7 +78,7 @@ test('independent walker sockets stay on their limbs after upgrading or emptying
 
 test('fortress banks preserve logical indices while pairing guns across the hull', () => {
   for (const [chassis, mobility, mounts, pairs] of [
-    ['citadel', 'megatracks', ['cannon', 'minigun', 'cannon', 'minigun', 'plateM', 'sensor'], [[0, 2], [1, 3]]],
+    ['citadel', 'titanlegs', ['cannon', 'minigun', 'cannon', 'minigun', 'plateM', 'sensor'], [[0, 2], [1, 3]]],
     ['superfortress', 'jet', ['bombs', 'mg', 'bombs', null, null, null, 'mg', null, null, null], [[0, 2], [1, 6]]],
   ] as const) {
     const d = { id: chassis, name: chassis, chassis, mobility, mounts: [...mounts] };

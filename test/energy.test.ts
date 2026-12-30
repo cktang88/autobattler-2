@@ -13,7 +13,7 @@ const designs = [
   D('void', 'colossus', 'treads', ['voidlance', null, null, null]),
   D('entropy', 'scorpion', 'spider', ['entropy', null, null]),
   D('swarm', 'scout', 'wheels', ['mg']),
-  D('titan', 'titan', 'megatracks', [null, null, 'heavyflak', 'plateM', null]),
+  D('titan', 'titan', 'titanlegs', [null, null, 'heavyflak', 'plateM', null]),
 ];
 const pl = (designId: string, uid: number, x = 10, extra: Partial<Placement> = {}): Placement => ({ uid, designId, x, y: 0, level: 1, round: 1, ...extra });
 // The stationary AA Titan lets each ground weapon reach firing range

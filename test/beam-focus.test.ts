@@ -9,7 +9,7 @@ import { FieldView3D } from '../src/client/render3d/FieldView3D.ts';
 
 test('Annihilator reports actual lock strength through saturation and resets on the next hull', () => {
   const battle = new Battle({seed:5,sides:[{designs:[],units:[]},{designs:[],units:[]}]});
-  const tank:Design = {id:'tank',name:'Tank',chassis:'titan',mobility:'megatracks',
+  const tank:Design = {id:'tank',name:'Tank',chassis:'titan',mobility:'titanlegs',
     mounts:['annihilator','siegeplasma','cannon',null,null]};
   const target:Design = {id:'target',name:'Target',chassis:'goliath',mobility:'megatracks',
     mounts:[null,null,null,'sensor']};
@@ -74,7 +74,7 @@ test('a cutter hits the nearest piece of raised armor along the actual axis, cle
 });
 
 test('a closer unit entering the line of fire cannot steal a live Annihilator burn',()=>{
-  const tank:Design={id:'a',name:'A',chassis:'titan',mobility:'megatracks',mounts:['annihilator',null,null,null,null]};
+  const tank:Design={id:'a',name:'A',chassis:'titan',mobility:'titanlegs',mounts:['annihilator',null,null,null,null]};
   const hull:Design={id:'g',name:'G',chassis:'goliath',mobility:'megatracks',mounts:[null,null,null,'sensor']};
   // No focus-fire order. This was enough for a routine nearest-target
   // scan to drop the beam before reaching even half of its output.

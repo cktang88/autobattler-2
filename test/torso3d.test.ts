@@ -72,10 +72,10 @@ test('heavy review loadouts stay in their lateral deployment lanes at both detai
     ['siegeplat', 'treads', 'howitzer', 'howitzer'],
     ['goliath', 'megatracks', 'avenger', 'cannon'],
     ['leviathan', 'megatracks', 'siege240', 'missilebattery'],
-    ['monolith', 'megatracks', 'stormtower'],
+    ['monolith', 'titanlegs', 'stormtower'],
     ['titan', 'titanlegs', 'annihilator', 'siegeplasma', 'cannon'],
-    ['citadel', 'megatracks', 'annihilator', 'annihilator', 'cannon', 'cannon'],
-    ['lance', 'megatracks', 'massdriver'],
+    ['citadel', 'titanlegs', 'annihilator', 'annihilator', 'cannon', 'cannon'],
+    ['lance', 'titanlegs', 'massdriver'],
     ['arachne', 'spider', 'massdriver'],
     ['warlord', 'titanlegs', 'cannon', 'cannon'],
   ];

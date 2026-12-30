@@ -9,7 +9,7 @@ const D = (id: string, chassis: string, mobility: string, mounts: (string | null
 const DESIGNS: Design[] = [
   D('buggy', 'scout', 'wheels', ['mg']),
   D('target', 'warden', 'halftrack', ['mg', null]),
-  D('railTitan', 'titan', 'megatracks', ['massdriver', null, null, null, null]),
+  D('railTitan', 'titan', 'titanlegs', ['massdriver', null, null, null, null]),
 ];
 let uid = 1;
 const P = (designId: string, x: number, y: number): Placement => ({ uid: uid++, designId, x, y, level: 1, round: 1 });

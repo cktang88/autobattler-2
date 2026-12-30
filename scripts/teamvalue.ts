@@ -116,7 +116,7 @@ const EXTREMES: Design[] = [
   D('x-bastion-wall', 'bastion', 'treads', ['plateH', 'plateH', 'smoke']), D('x-warden-wall', 'warden', 'treads', ['plateM', 'smoke']),
   D('x-crab-wall', 'crab', 'treads', ['plateH', 'plateH', 'smoke']), D('x-raider-wall', 'raider', 'halftrack', ['plateL', 'smoke']),
   D('x-goliath-wall', 'goliath', 'megatracks', ['plateG', 'plateH', 'plateH', 'hmg']),
-  D('x-titan-wall', 'titan', 'megatracks', ['plateT', 'plateG', 'plateM', 'plateM', 'twinmg']),
+  D('x-titan-wall', 'titan', 'titanlegs', ['plateT', 'plateG', 'plateM', 'plateM', 'twinmg']),
   D('x-mortarcart', 'carriage', 'halftrack', ['mortar']), D('x-railhunter', 'hunter', 'hover', ['railgun', null]),
   D('x-howitzers', 'siegeplat', 'spider', ['howitzer', 'howitzer']), D('x-railarm', 'longarm', 'wheels', ['railgun']),
   D('x-plasmahover', 'striker', 'hover', ['plasma', 'plasma', 'laser']), D('x-nuke', 'lance', 'titanlegs', ['tactnuke', 'mortar']),

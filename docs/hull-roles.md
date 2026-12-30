@@ -55,7 +55,7 @@ For **Kite** orders the band below is a percentage of the selected weapon's reac
 | Sky Carrier | Fleet escort | Shield allies within 30 m for up to 220 each. The carrier needs its own cover. |  |
 | Matriarch | Command walker | Grant allies +15% fire rate within 30 m while strafing with the line. | 59%–80% |
 | Dreadnought Airship | Air cruiser | Resist 30% energy damage. Fire 12% faster but fly 15% slower. |  |
-| Titan Battletank | Field workshop | Repair nearby allies. Resist 18% energy damage while anchoring the line. | 50%–74% |
+| Titan Walker | Field workshop | Repair nearby allies. Resist 18% energy damage while anchoring the line. | 50%–74% |
 | Citadel Fortress | Fortress battery | Gain 20% range. Reverse at only 30% speed, so deploy behind a screen. | 76%–91% |
 | Weaver Titan | Mobile command | Move 20% faster and reveal cloaked contacts within 60 m. Light titan armor. | 67%–86% |
 | Lance Dreadnought | Capital sniper | Open at +40% damage. Recharge after 5 s ready. Full reverse. | 80%–95% |

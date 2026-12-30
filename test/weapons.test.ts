@@ -129,7 +129,7 @@ test('powered artillery traverses onto a rear-quarter target without rotating th
   const how = W('howitzer'), tank = D('howtank','warden','treads',['howitzer','plateL']);
   const turret = firstShot(tank,false);
   assert.ok(Math.abs(turret - 120 / 36) < 0.4, `howitzer slewed in ${turret}s`);
-  const rail = firstShot(D('rail','lance','megatracks',['massdriver',null]),false);
+  const rail = firstShot(D('rail','lance','titanlegs',['massdriver',null]),false);
   assert.ok(Math.abs(rail - 120 / 30) < 0.4, `mass driver slewed in ${rail}s`);
   let fixed: number;
   // Preserve the fixed-arc comparison with an explicitly constrained fixture.
@@ -202,7 +202,7 @@ test('price model: slow shells, dead zones and fixed arcs cost value; a flat bla
 });
 
 test('a renderer can track the closing enemy before the first shot without acquiring it',()=>{
-  const titan = D('platform', 'titan', 'megatracks', ['annihilator', 'siegeplasma', 'cannon', null, null]);
+  const titan = D('platform', 'titan', 'titanlegs', ['annihilator', 'siegeplasma', 'cannon', null, null]);
   const foe = STARTER_DESIGNS.find(d => d.name === 'Bulwark')!;
   const side = (d:Design) => ({designs:[d], units:pack([d])});
   const battle = new Battle({seed:5, sides:[side(titan), side(foe)]});

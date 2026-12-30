@@ -129,7 +129,7 @@ for (const [chassis, gun, target] of [
 test('Titan keeps the starboard flak battery clear of the traverse locks over the opposite bow', async () => {
   const { buildFoundryUnit, foundryScale } = await import('../src/client/proto3d/foundry/index.ts');
   const { layGun } = await import('../src/client/render3d/fireControl.ts');
-  const d: Design = {id:'flak',name:'Flak',chassis:'titan',mobility:'megatracks',
+  const d: Design = {id:'flak',name:'Flak',chassis:'titan',mobility:'titanlegs',
     mounts:['annihilator','siegeplasma','heavyflak',null,null]};
   for (const far of [true, false]) {
     const rig = buildFoundryUnit(d,0,far,()=>new T.Mesh());

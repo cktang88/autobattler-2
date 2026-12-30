@@ -125,7 +125,7 @@ test('prices are raw cost / 5: supply, upgrades and unit costs share one scale',
   // the starter titan fits a few rounds of income, as at the old scale (it would be ~5x supply if prices regressed)
   assert.ok(maxCost > 300 && maxCost <= totalSupplyThrough(4), `starter titan ${maxCost}`);
   // the biggest titans are ~2000, not 10 000
-  const big = D('bigt', 'citadel', 'megatracks', ['doomsday', 'doomsday', 'cannon', 'cannon', 'plateM', 'targeting']);
+  const big = D('bigt', 'citadel', 'titanlegs', ['doomsday', 'doomsday', 'cannon', 'cannon', 'plateM', 'targeting']);
   if (validateDesign(big).length === 0) assert.ok(designCost(big) < 4000, `citadel ${designCost(big)}`);
 });
 
@@ -481,7 +481,7 @@ test('a squad of long hulls holding formation keeps its deployed spacing in the 
 });
 
 test('a slow titan deployed behind a long row of its own emplacements works its way round (no rocking in place)', () => {
-  const titan = D('titan', 'titan', 'megatracks', ['ac40', null, 'autocannon', 'autocannon', null]);
+  const titan = D('titan', 'titan', 'titanlegs', ['ac40', null, 'autocannon', 'autocannon', null]);
   const post = D('post', 'hunter', 'anchor', ['twinlaser', null]), tank = D('tank', 'warden', 'treads', ['autocannon', null]);
   const foe = D('foe', 'warden', 'treads', ['autocannon', null]);
   // a 12-cell wall of emplacements right in front of a 7-cell titan, a tank behind it: it has to slide ~8 cells sideways,

@@ -230,8 +230,8 @@ function moduleDesigns(): TestDesign[] {
         add(`t-${m}-c`, m, false, '', 'goliath', 'spider', [m, null, null, null]);
         add(`t-${m}-d`, m, false, '', 'carrier', 'gravlift', [m, null, null, null]);
       } else {
-        add(`t-${m}-a`, m, false, '', 'titan', 'megatracks', [m, f('cannon'), f('cannon'), f('cannon'), 'plateM']); // 4 weapons: the titan cap
-        add(`t-${m}-b`, m, false, '', 'citadel', 'megatracks', [m, m, f('cannon'), f('autocannon'), 'plateM', 'plateL']);
+        add(`t-${m}-a`, m, false, '', 'titan', 'titanlegs', [m, f('cannon'), f('cannon'), f('cannon'), 'plateM']); // 4 weapons: the titan cap
+        add(`t-${m}-b`, m, false, '', 'citadel', 'titanlegs', [m, m, f('cannon'), f('autocannon'), 'plateM', 'plateL']);
         add(`t-${m}-c`, m, false, '', 'titan', 'titanlegs', [m, null, null, null, null]);
       }
     } else {
@@ -240,7 +240,7 @@ function moduleDesigns(): TestDesign[] {
         mod.mount === 'S' ? [['warden', 'halftrack', ['autocannon', 'U'], 1], ['raider', 'legs', ['laser', 'U'], 1], ['striker', 'treads', ['cannon75', 'autocannon', 'U'], 2]]
         : mod.mount === 'M' ? [['striker', 'halftrack', ['autocannon', 'U', 'hmg'], 1], ['warden', 'treads', ['U', 'hmg'], 0], ['striker', 'spider', ['cannon75', 'U', 'laser'], 1]]
         : mod.mount === 'L' ? [['goliath', 'megatracks', ['U', 'cannon', 'cannon', 'autocannon'], 0], ['leviathan', 'megatracks', ['U', 'cannon', 'autocannon', 'autocannon'], 0], ['goliath', 'titanlegs', ['U', 'hmg', 'cannon', 'autocannon'], 0]]
-        : [['titan', 'megatracks', ['U', 'cannon', 'cannon', 'cannon', 'autocannon'], 0], ['citadel', 'megatracks', ['U', 'cannon', 'cannon', 'autocannon', 'autocannon', null], 0], ['titan', 'titanlegs', ['U', 'cannon', 'cannon', 'hmg', 'autocannon'], 0]];
+        : [['titan', 'titanlegs', ['U', 'cannon', 'cannon', 'cannon', 'autocannon'], 0], ['citadel', 'titanlegs', ['U', 'cannon', 'cannon', 'autocannon', 'autocannon', null], 0], ['titan', 'titanlegs', ['U', 'cannon', 'cannon', 'hmg', 'autocannon'], 0]];
       carriers.forEach(([ch, mob, mounts], i) => {
         const key = `${ch}/${mob}/${mounts.join(',')}`;
         add(`t-${m}-${i}`, m, false, key, ch, mob, mounts.map((x) => (x === 'U' ? m : x)));

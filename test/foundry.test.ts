@@ -47,10 +47,10 @@ const designs:Record<string,string>={
   broodmother: 'spider:stormtower',
   dreadnought: 'gravlift:siegeplasma',
   titan: 'titanlegs:annihilator,siegeplasma,cannon',
-  citadel: 'megatracks:annihilator,annihilator,cannon,cannon',
+  citadel: 'titanlegs:annihilator,annihilator,cannon,cannon',
   arachne: 'spider:massdriver',
-  lance: 'megatracks:massdriver',
-  monolith: 'megatracks:stormtower',
+  lance: 'titanlegs:massdriver',
+  monolith: 'titanlegs:stormtower',
 };
 
 function build(chassis:string,load:string,far=false) {
@@ -328,7 +328,7 @@ test('Monarch and Citadel batteries traverse on independent outboard bearings',(
           assert.ok(t.yaw.position.x>left.yaw.position.x);
           assert.ok(t.pitch.getWorldPosition(new T.Vector3()).y<left.pitch.getWorldPosition(new T.Vector3()).y);
         }
-        const flak=build(chassis,'megatracks:annihilator,annihilator,heavyflak,heavyflak',far);
+        const flak=build(chassis,'titanlegs:annihilator,annihilator,heavyflak,heavyflak',far);
         assert.ok(flak.turrets.slice(2).every(t=>t.yaw.position.x<0));
       }
       for(const turret of u.turrets)assert.equal(turret.yaw.parent,u.body);

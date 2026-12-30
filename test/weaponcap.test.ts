@@ -33,15 +33,15 @@ test('validation rejects more weapons than the cap with a clear message; utiliti
   assert.deepEqual(validateDesign(D('medic', 'striker', 'halftrack', ['minigun', 'minigun', 'repair'])), []);
   assert.deepEqual(validateDesign(D('g2', 'goliath', 'megatracks', ['avenger', 'cannon', null, 'plateM'])), []);
   assert.match(validateDesign(D('g3', 'goliath', 'megatracks', ['avenger', 'cannon', 'cannon', null])).join(), /Too many weapons: 3\/2/);
-  assert.deepEqual(validateDesign(D('t2', 'titan', 'megatracks', ['annihilator', 'siegeplasma', null, null, 'plateM'])), []);
-  assert.match(validateDesign(D('t5', 'titan', 'megatracks', ['annihilator', 'siegeplasma', 'cannon', 'cannon', 'autocannon'])).join(), /Too many weapons: 5\/3/);
+  assert.deepEqual(validateDesign(D('t2', 'titan', 'titanlegs', ['annihilator', 'siegeplasma', null, null, 'plateM'])), []);
+  assert.match(validateDesign(D('t5', 'titan', 'titanlegs', ['annihilator', 'siegeplasma', 'cannon', 'cannon', 'autocannon'])).join(), /Too many weapons: 5\/3/);
 });
 
 test('titans carry three different guns, fortresses can also carry two pairs', () => {
-  const titan = D('t3', 'titan', 'megatracks', ['annihilator', 'siegeplasma', 'cannon', null, 'plateM']);
+  const titan = D('t3', 'titan', 'titanlegs', ['annihilator', 'siegeplasma', 'cannon', null, 'plateM']);
   assert.deepEqual(validateDesign(titan), []);
   assert.match(weaponFitError(titan, 3, MODULE_BY_ID.get('cannon')!)!, /Too many weapons/);
-  const fort = D('fort', 'citadel', 'megatracks', ['annihilator', 'annihilator', 'cannon', null, 'plateM', 'targeting']);
+  const fort = D('fort', 'citadel', 'titanlegs', ['annihilator', 'annihilator', 'cannon', null, 'plateM', 'targeting']);
   assert.equal(weaponFitError(fort, 3, MODULE_BY_ID.get('cannon')!), null);
   assert.match(weaponFitError(fort, 3, MODULE_BY_ID.get('minigun')!)!, /matching pairs/);
   fort.mounts[3] = 'cannon';

@@ -831,7 +831,11 @@ function statsFor(d: Design, forceSquad?: number, analytic = false, legacyHull =
   const mobilityF = isStatic ? 0.85 : 1 + 0.08 * speed * (1 - REVERSE_W * (1 - reverse)) + (traits.includes('leap') ? 0.05 : 0) + (traits.includes('omni') ? OMNI_F : 0);
   const power = Math.sqrt(offense * ehp) * mobilityF;
   const brawlK = traits.includes('hover') ? 1 + HOVER_BRAWL.k * (shortW / weaponW) : 1;
-  const classK = (SIZE_K[size - 1] ?? 1) * ((jet ? GIANT_JET_CAL[size] : undefined) ?? MOBILITY_CAL[d.mobility] ?? 1) * (SMALL_AIR_CAL[d.mobility]?.[size - 1] ?? 1) * brawlK * (traits.includes('rangeBoost') ? LONG_REACH.k : 1);
+  // A workshop or a dual capital battery has the same supply class
+  // as heavy armor. The lighter single-gun walkers retain their rate.
+  const capital = m.id==='titanlegs' && (c.id==='citadel'||c.id==='titan');
+  const driveK = capital ? 1.14 : (jet ? GIANT_JET_CAL[size] : undefined) ?? MOBILITY_CAL[d.mobility] ?? 1;
+  const classK = (SIZE_K[size - 1] ?? 1) * driveK * (SMALL_AIR_CAL[d.mobility]?.[size - 1] ?? 1) * brawlK * (traits.includes('rangeBoost') ? LONG_REACH.k : 1);
   const rawBase = Math.max(10, (PARTS_WEIGHT * partsCost + POWER_K * power) * classK * (assault?.price ?? 1));
   // team value (see TEAM_FIT): features from the analytic numbers, then the monotone floor over every sub-design
   const u0 = rawBase / PRICE_DIV;

@@ -63,7 +63,7 @@ const DESIGNS: Design[] = [
   D('mirror', 'warden', 'halftrack', ['autocannon', 'mirror']),
   D('mgtank', 'warden', 'halftrack', ['mg', null]),
   D('uplinker', 'warden', 'halftrack', ['uplink', 'mg']),
-  D('titanW', 'titan', 'megatracks', [null, null, 'cannon', 'cannon', 'cannon']),
+  D('titanW', 'titan', 'titanlegs', [null, null, 'cannon', 'cannon', 'cannon']),
   D('mlrsTruck', 'warden', 'halftrack', ['mlrs', null]),
   D('swarmer', 'warden', 'halftrack', ['swarm', null]),
   D('hunter', 'raider', 'legs', ['atgm', 'atgm']),
@@ -1007,7 +1007,7 @@ test('stances + priorities: 120v120 stays fast and deterministic', () => {
 });
 
 test('titan battle: giants/titans fight, crush smaller units, stay deterministic and fast', () => {
-  const titan = D('titanw', 'titan', 'megatracks', ['stormcore', 'siege240', 'cannon', null, 'plateM']);
+  const titan = D('titanw', 'titan', 'titanlegs', ['stormcore', 'siege240', 'cannon', null, 'plateM']);
   const giant = D('giantw', 'goliath', 'titanlegs', ['siege240', 'cannon', null, 'plateM']);
   const designs = [...DESIGNS, titan, giant];
   for (const d of [titan, giant]) assert.deepEqual(validateDesign(d, true), [], d.id);

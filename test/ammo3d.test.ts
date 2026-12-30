@@ -27,7 +27,7 @@ const D = (id: string, chassis: string, mobility: string, mounts: (string | null
 
 test('a fired launcher shows no ammunition until it reloads', () => {
   const layer = new UnitLayer();
-  const rig = layer.acquire(D('nuke', 'lance', 'megatracks', ['tactnuke', null]), 0);
+  const rig = layer.acquire(D('nuke', 'lance', 'titanlegs', ['tactnuke', null]), 0);
   const i = rig.turrets.findIndex((t) => t?.ammo);
   assert.ok(i >= 0, 'the launcher has visible ammunition');
   const ammo = rig.turrets[i]!.ammo!;
@@ -106,7 +106,7 @@ test('jet doors open on approach, hold through a ripple and stay empty until the
 
 test('each muzzle sits on its own weapon, away from the unit centre', () => {
   const layer = new UnitLayer();
-  const rig = layer.acquire(D('t', 'titan', 'megatracks', ['annihilator', 'siegeplasma', null, 'mlrs', null]), 0);
+  const rig = layer.acquire(D('t', 'titan', 'titanlegs', ['annihilator', 'siegeplasma', null, 'mlrs', null]), 0);
   rig.update(0);
   const m = new THREE.Vector3(), tp = new THREE.Vector3();
   rig.turrets.forEach((t, i) => {
@@ -319,7 +319,7 @@ test('optical barrels carry each lens all the way to its sunshade at both detail
 test('ground rings and the Dreadnought deck follow a target across both broadsides with a stationary hull', () => {
   const layer = new UnitLayer();
   for (const d of [
-    D('siege','lance','megatracks',['massdriver',null]),
+    D('siege','lance','titanlegs',['massdriver',null]),
     D('crawler','goliath','megatracks',['avenger','cannon']),
     D('ship','dreadnought','gravlift',['siegeplasma']),
     D('carrier','carrier','gravlift',['missilebattery']),
@@ -338,7 +338,7 @@ test('ground rings and the Dreadnought deck follow a target across both broadsid
 
 test('Lance roof station counter-rotates on its moving host and Goliath fires over its flank gun', () => {
   const layer = new UnitLayer();
-  const rig = layer.acquire(D('cover','lance','megatracks',['massdriver','cannon']),0);
+  const rig = layer.acquire(D('cover','lance','titanlegs',['massdriver','heavyflak']),0);
   const rail = rig.turrets[0]!, roof = rig.turrets[1]!;
   for (const bearing of [-2.9, 2.9, 1.5, 0]) {
     for (let i=0; i<32; i++) {

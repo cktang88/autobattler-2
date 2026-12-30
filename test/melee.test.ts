@@ -35,7 +35,7 @@ test('only the four pursuit drives have forward tool stations, even in raw desig
       });
     }
   }
-  const titan = D('titan','megatracks',['titanfist','drill','autocannon',null,null]);
+  const titan = D('titan','titanlegs',['titanfist','drill','autocannon',null,null]);
   assert.ok(validateDesign(titan, true).length);
   assert.deepEqual(frameErrors(refitFrame(titan)), []);
   assert.ok(!isMeleeOnly(refitFrame(titan)));

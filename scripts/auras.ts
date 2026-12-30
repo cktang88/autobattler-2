@@ -37,11 +37,11 @@ const DESIGNS: Design[] = [
   D('plainW', 'warden', 'halftrack', [null, 'hmg']), // same hull, empty slot
   D('pdW', 'warden', 'halftrack', ['autocannon', 'pointdef']),
   D('acW', 'warden', 'halftrack', ['autocannon', null]), // pdW without the PD
-  D('titanPD', 'titan', 'megatracks', ['doomsday', 'cannon', 'cannon', 'cannon', 'pointdef']),
-  D('titanNo', 'titan', 'megatracks', ['doomsday', 'cannon', 'cannon', 'cannon', null]),
+  D('titanPD', 'titan', 'titanlegs', ['doomsday', 'cannon', 'cannon', 'cannon', 'pointdef']),
+  D('titanNo', 'titan', 'titanlegs', ['doomsday', 'cannon', 'cannon', 'cannon', null]),
   D('upCart', 'carriage', 'wheels', ['uplink']), // 16 cheap uplink carts
-  D('titan', 'titan', 'megatracks', ['doomsday', 'cannon', 'cannon', 'cannon', 'autocannon']),
-  D('aegisT', 'titan', 'megatracks', ['aegisT', 'cannon', 'cannon', 'cannon', 'autocannon']),
+  D('titan', 'titan', 'titanlegs', ['doomsday', 'cannon', 'cannon', 'cannon', 'autocannon']),
+  D('aegisT', 'titan', 'titanlegs', ['aegisT', 'cannon', 'cannon', 'cannon', 'autocannon']),
   D('mlrs', 'longarm', 'spider', ['mlrs']),
   D('rockets', 'raider', 'wheels', ['rocketL', 'hmg']),
   D('atgm', 'raider', 'legs', ['atgm', 'atgm']),

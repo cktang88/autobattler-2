@@ -43,7 +43,7 @@ export const STARTER_DESIGNS: Design[] = [
   // ---- giant (size 4): all-round assault walker ----
   { id: 'starter-juggernaut', name: 'Gargantua', chassis: 'goliath', mobility: 'megatracks', mounts: ['avenger', 'cannon', 'shieldH', 'plateM'] },
   // ---- titan (size 5): beam-armed war machine ----
-  { id: 'starter-warlord', name: 'Kronos', chassis: 'titan', mobility: 'megatracks', mounts: ['annihilator', 'siegeplasma', 'cannon', 'pointdef', 'plateM'] },
+  { id: 'starter-warlord', name: 'Kronos', chassis: 'titan', mobility: 'titanlegs', mounts: ['annihilator', 'siegeplasma', 'cannon', 'pointdef', 'plateM'] },
   // ---- giant bomber (size 4): strategic jet bomber, a blockbuster in the middle bay with defensive systems ----
   { id: 'starter-thunderbird', name: 'Thunderbird', chassis: 'strategic', mobility: 'jet', mounts: ['bombs', 'evasion', 'heavybomb', 'plateM', 'pointdef', 'shieldL'] },
 ];
