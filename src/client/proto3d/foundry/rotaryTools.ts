@@ -139,36 +139,58 @@ export function wingCradle(tools:AirframeTools,far:boolean,x:number,z:number,roo
 // The plug, cheek and elevation motor turn with the azimuth drive.
 export function chinFork(seat:number,height:number,b:number,far:boolean,top=false){
   const {tools,finish}=makeShell(far)
-  const {shaft,pod}=rotaryTools(tools,far)
+  const {shaft,pod,jacket}=rotaryTools(tools,far)
   const {disc}=tools
-  const r=b*.347,n=far?10:24
-  const y=seat-.018*height
+  const r=b*.42,n=far?10:24,y=seat-.018*height
+  // Size the cheek chord for both the barrel diameter and the vertical
+  // throw of the receiver. A light gun on a deep rack still needs the
+  // same diagonal bracing into the ring as a large-calibre installation.
+  const nose=.242*b+.94*seat,heel=.184*b+.568*seat
   disc('steel',0,y,0,r,.019*height,n)
   if(!far){
-    disc('recess',0,seat-.008*height,0,r*1.017,.009*height,n)
-    disc('trim',0,seat-.012*height,0,r*1.012,.004*height,n)
+    disc('recess',0,seat-.008*height,0,r*1.038,.009*height,n)
+    disc('trim',0,seat-.012*height,0,r*1.018,.004*height,n)
+    disc('steel',0,seat-.018*height,0,r*1.014,.003*height,n)
   }
   for(const side of [-1,1]){
-    const web:Frame[]=[[-.206*b,y*.66,y*.89,.026*b,.279*b],
-      [-.143*b,y*.074,y*1.057,.044*b,.304*b],[-.083*b,-.063*b,y*1.117,.042*b,.32*b],
-      [.037*b,-.089*b,y*1.112,.049*b,.326*b],[.114*b,-.016*b,y*.978,.039*b,.316*b],
-      [.167*b,.56*y,.837*y,.022*b,.296*b]]
-    pod('steel',web,side,.45,far?6:10)
-    shaft('steel',[0,0,(top?.228:.134)*b],[0,0,.394*b],.129*b,side,n,.106*b)
+    // Cast torque box flared into the lower half of the azimuth ring.
+    // Keep both ends open so that the breech can turn up between them.
+    const web:Frame[]=[[-heel,.56*y,.701*y,.029*b,.342*b],
+      [-.802*heel,.216*y,.892*y,.052*b,.358*b],[-.382*heel,-.059*b,y*1.039,.064*b,.352*b],
+      [.057*nose,-.133*b,y*1.05,.072*b,.353*b],[.456*nose,-.041*b,y*.981,.063*b,.359*b],
+      [.819*nose,.31*y,.817*y,.052*b,.351*b],[nose,.523*y,.624*y,.026*b,.337*b]]
+    pod('steel',web,side,.52,far?6:12)
+    shaft('steel',[0,0,(top?.228:.134)*b],[0,0,.444*b],.151*b,side,n,.143*b)
     if(far)continue
-    const elbow:Frame[]=[[-.179*b,.59*y,.863*y,.012*b,.334*b],
-      [-.106*b,.029*y,1.004*y,.021*b,.349*b],[-.051*b,-.062*b,1.081*y,.024*b,.354*b],
-      [.021*b,-.074*b,.884*y,.026*b,.366*b],[.115*b,.104*y,.612*y,.018*b,.347*b]]
-    pod('armor',elbow,side,.55,10)
-    shaft('steel',[0,0,.373*b],[0,0,.402*b],.111*b,side,18)
-    shaft('recess',[0,0,.401*b],[0,0,.411*b],.087*b,side,18)
-    shaft('trim',[0,0,.41*b],[0,0,.429*b],.062*b,side,14,.05*b)
-    shaft('steel',[0,0,.428*b],[0,0,.438*b],.035*b,side,8)
-    shaft('steel',[-.087*b,.17*y,.371*b],[-.124*b,.781*y,.369*b],.017*b,side)
-    shaft('trim',[-.115*b,.577*y,.369*b],[-.128*b,.798*y,.369*b],.021*b,side)
-    shaft('steel',[.096*b,.181*y,.348*b],[.142*b,.776*y,.34*b],.017*b,side)
-    shaft('steel',[.036*b,.62*y,.368*b],[.036*b,.62*y,.393*b],.039*b,side,12)
-    shaft('trim',[.036*b,.62*y,.392*b],[.036*b,.62*y,.407*b],.022*b,side,6)
+    // Two removable castings, separated at the trunnion centreline.
+    // The forward one covers the drive. Its bottom edge follows the
+    // stripping slot. The heel stays open around the locking cylinder.
+    const bonnet:Frame[]=[[-.24*heel,.14*y,.986*y,.03*b,.417*b],
+      [.081*nose,.041*y,1.011*y,.046*b,.416*b],[.389*nose,.014*y,.944*y,.056*b,.411*b],
+      [.71*nose,.29*y,.843*y,.043*b,.403*b],[.946*nose,.513*y,.687*y,.029*b,.368*b]]
+    pod('armor',bonnet,side,.54,12)
+    jacket('steel',bonnet.slice(1,4),1.172,2.093,side,.006*b,.54)
+    jacket('recess',bonnet.slice(1,4),1.373,1.938,side,.01*b,.54)
+    shaft('trim',[.218*nose,.454*y,.473*b],[.478*nose,.517*y,.472*b],.015*b,side,7)
+    shaft('steel',[.436*nose,.498*y,.471*b],[.681*nose,.551*y,.452*b],.026*b,side,10)
+    pod('armor',[[-.937*heel,.622*y,.746*y,.017*b,.383*b],
+      [-.741*heel,.597*y,.94*y,.056*b,.363*b],[-.458*heel,.508*y,1.032*y,.046*b,.386*b],
+      [-.263*heel,.424*y,.994*y,.03*b,.398*b]],side,.51,10)
+    // The lock pivots between a cast eye at the heel and a collar
+    // behind the elevation motor. A short polished rod is left exposed.
+    const link=(t:number):Point=>[-.727*heel+t*(.727*heel-.091*b),
+      .737*y+t*(.061*b-.737*y),(.431+t*.022)*b]
+    shaft('steel',link(0),link(1),.024*b,side,9)
+    shaft('trim',link(.366),link(.919),.027*b,side,9)
+    shaft('steel',link(.042),link(.54),.048*b,side,10)
+    shaft('trim',link(.47),link(.54),.05*b,side,10)
+    const [u,v]=link(0)
+    shaft('steel',[u,v,.372*b],[u,v,.464*b],.068*b,side,12)
+    shaft('trim',[u,v,.463*b],[u,v,.481*b],.036*b,side,8)
+    shaft('steel',[0,0,.405*b],[0,0,.461*b],.151*b,side,18,.141*b)
+    shaft('recess',[0,0,.46*b],[0,0,.475*b],.116*b,side,18)
+    shaft('trim',[0,0,.474*b],[0,0,.486*b],.091*b,side,14,.081*b)
+    shaft('steel',[0,0,.485*b],[0,0,.498*b],.062*b,side,8)
   }
   return finish()
 }

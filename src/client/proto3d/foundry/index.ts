@@ -31,7 +31,7 @@ import { mountMatriarchLegs } from './matriarchLegs.ts'
 import { matriarchTub, matriarchTurret, raceHeight } from './matriarch.ts'
 import { artilleryWalker } from './jack.ts';
 import { outrider } from './outrider.ts';
-import { aviationGear, flightStations, flightBearing } from './aviation.ts';
+import { aviationGear, flightStations, flightBearing, flightPitchLimit } from './aviation.ts';
 import * as T from 'three';
 import { CHASSIS_BY_ID, MODULE_BY_ID, MOBILITY_BY_ID } from '../../../shared/parts.ts';
 import { artBox, bodyScale, trackedBeds, mountOffsets } from '../../../shared/mountgeo.ts';
@@ -516,16 +516,9 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
     }else if(store){
       yaw.position.set(store.x*L,store.y*H,store.z*W);
       if(!store.fixed){
-        // Chin weapons can reach upward ahead of the cockpit. The
-        // inboard side of a wing station meets the keel sooner.
-        if(ch.id==='drone')t.elevation=c=>.36+.067*Math.max(c,0);
-        if(ch.id==='gunship')t.elevation=store.z?()=>.216:c=>.251+.159*Math.max(c,0);
-        if(store.top){
-          t.depression=()=>ch.id==='heavyheli'?.475:ch.id==='interceptor'?.22:
-            ch.id==='strikejet'?.197:ch.id==='strategic'?.287:.343;
-        }else if(ch.id==='heavyheli')t.elevation=()=>.23;
-        else if(ch.id==='strikejet'||ch.id==='interceptor')t.elevation=()=>.142;
-        else if(ch.id==='strategic'||ch.id==='superfortress')t.elevation=()=>.286;
+        const stop=flightPitchLimit(ch.id,store);
+        if(store.top)t.depression=stop;
+        else t.elevation=stop;
         // The two-row cassettes need room for the top cells under the
         // wing. Leave the yaw bearing at the spar, drop only the pins.
         const drop=store.top?0:breadth*(mod.id==='rockets'?.391:mod.id==='swarm'?.287:0);

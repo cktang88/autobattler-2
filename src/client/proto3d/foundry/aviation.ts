@@ -307,6 +307,38 @@ export function flightStations(id:string,arms:readonly ModuleDef[]){
   return result
 }
 
+// Angle towards the airframe, in radians. The high bombers meet even
+// other aircraft below them. Use the room over each clear shoulder
+// instead of applying the tightest stop on the whole azimuth circle.
+// A raised chin stops sooner when crossing the keel or facing aft.
+export function flightPitchLimit(id:string,station:FlightStation):((cosYaw:number)=>number)|undefined{
+  const wing=!!station.z
+  const ramp=T.MathUtils.smoothstep
+  if(station.top){
+    switch(id){
+      case 'superfortress':
+        return wing?c=>.477+.268*ramp(c,.548,.836)+.161*ramp(-c,.524,.815):
+          c=>.555+.16*(1-c*c)
+      case 'strategic':return c=>.434+.084*Math.abs(c)
+      case 'strikejet':
+        return wing?c=>.346+.158*(1-ramp(Math.abs(c),.588,.902)):
+          c=>.306+.236*ramp(c,.292,.784)
+      case 'interceptor':return wing?()=>.318:()=>.354
+      case 'heavyheli':return ()=>.53
+    }
+  }else{
+    switch(id){
+      case 'drone':return c=>.394+.078*Math.max(c,0)
+      case 'gunship':
+        return wing?c=>.221+.269*ramp(c,.937,1)+.152*ramp(-c,.537,.866):
+          c=>.244+.143*ramp(c,-.925,-.36)+.164*(1-ramp(Math.abs(c),.162,.83))
+      case 'heavyheli':return ()=>.239
+      case 'strikejet':case 'interceptor':return ()=>.142
+      case 'strategic':case 'superfortress':return ()=>.286
+    }
+  }
+}
+
 // This fork turns with the train joint. Aiming and recoil share the cross
 // pin's exact centre, so a full yaw cycle cannot swing a pod off its shoe.
 export function flightBearing(station:FlightStation,height:number,breadth:number,far:boolean,drop=0){

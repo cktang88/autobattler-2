@@ -744,6 +744,16 @@ function gunGeometry(kind:string, seed:number, far:boolean, chassis:string, flan
         for(const x of [.328,.386,.444])box('steel',x,x+.018,.184,0,.009,.084)
       }
     }else if(guided){
+      if(chassis==='strikejet'||chassis==='stratobomber'){
+        // The aircraft's trunnions grip the ejector rail, never the
+        // disposable motor. An open bottom lets the folded fins clear.
+        const pin=chassis==='strikejet'?-.226:-.2
+        for(const sign of sides){
+          plate('steel',pin-.067,pin+.142,.068,sign*.14,.259,.047,.917,-.23)
+          plate('armor',pin-.059,pin+.084,.057,sign*.166,.216,.031,.79,-.27)
+          tube('steel',pin-.031,pin+.031,0,sign*.173,.074,.069,12).rotation.y=Math.PI/2
+        }
+      }
       const end=long?.376:.522
       for(const s of sides){
         plate('steel',-.191,end,mountY-.012,s*spread,.062,.059,.86,-.42)
