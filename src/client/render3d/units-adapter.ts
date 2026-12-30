@@ -500,8 +500,11 @@ export class Rig {
     if(tpl.design.mobility==='wheels'||tpl.design.mobility==='halftrack'){
       // At the front axle a positive hull turn adds rightward motion.
       // A reversing vehicle needs the opposite lock for the same turn.
-      const maxLock=.37;
-      const lock=Math.atan2((lat+turn*this.L*.31)*(fwd<0?-1:1),Math.max(.005,Math.abs(fwd)));
+      const car=tpl.design.chassis;
+      const lead=car==='mastiff'?.352:car==='jackal'?.337:.31;
+      // Reserve fender clearance for the tighter inboard wheel.
+      const maxLock=car==='mastiff'?.354:.37;
+      const lock=Math.atan2((lat+turn*this.L*lead)*(fwd<0?-1:1),Math.max(.005,Math.abs(fwd)));
       this.steer+=(THREE.MathUtils.clamp(lock,-maxLock,maxLock)-this.steer)*Math.min(1,dt*10);
       if(Math.abs(this.steer)<.0001)this.steer=0;
     }

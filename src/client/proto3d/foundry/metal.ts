@@ -5,7 +5,7 @@ import { finishDetail, surfaceUniforms } from '../surface3d.ts';
 
 const surfaces: Record<string,number> = {
   armor:0x9a9893, steel:0x414c55, recess:0x1c242b, trim:0xa9b2b8,
-  glass:0x183942, light:0xf2f4ce, heat:0xe26322, rubber:0x232323,
+  glass:0x183942, light:0xf2f4ce, heat:0xe26322, rubber:0x232323, tread:0x353638, sidewall:0x2e2f30, wheel:0x5d5f5e,
   ink:0xffedce, ion:0x89bcff, brass:0xc39045
 };
 
@@ -197,7 +197,7 @@ distantPaint.defines = { ...distantPaint.defines, FIELD_COAT: 1 };
 finish(distantPaint);
 const finishes:Record<string,[number,number]>={
   armor:[.462,.425], team:[.435,.32], brass:[.34,.72], ink:[.65,.09], recess:[.65,.52], trim:[.35,.79],
-  steel:[.372,.745], rubber:[.87,.03], glass:[.16,.57], heat:[.38,3], light:[.19,4], ion:[.2,3.8]
+  steel:[.372,.745], rubber:[.87,.03], tread:[.74,.04], sidewall:[.82,.03], wheel:[.554,.47], glass:[.16,.57], heat:[.38,3], light:[.19,4], ion:[.2,3.8]
 };
 
 const colors=[new T.Color(0x3ab7f6),new T.Color(0xec793c)];

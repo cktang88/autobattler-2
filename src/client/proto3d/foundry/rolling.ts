@@ -1,6 +1,8 @@
 // Positive radius = rotating hub, negative = shoe's distance along the track.
 // All dimensions here are in suspension units. An elongated hull scales the
 // geometry along X only after baking. Undo that stretch before rotating.
+// For zero-height truck hubs the second field stores -1 minus the
+// steering lever. All other hubs keep their real y coordinate.
 export type Drive = [x:number, y:number, radius:number, lateral:number]
 export const trackRadius=.094
 export const trackY=-.07
@@ -48,7 +50,7 @@ const roll=/* glsl */`
   } else if(drive.z!=0.) {
     float aspect=scaleXYZ.x/scaleXYZ.y;
     float travel=(odometer.x-odometer.y*drive.w*scaleXYZ.z)/scaleXYZ.y;
-    vec2 hub=drive.xy, toHub=hub;
+    vec2 hub=vec2(drive.x,drive.y <= -1. ? 0. : drive.y), toHub=hub;
     float delta=-travel/drive.z;
     if(drive.z<0.){
       vec3 start=shoePose(-drive.z,drive.y);
@@ -69,8 +71,12 @@ const roll=/* glsl */`
     // steering knuckles yaw around the hub, not the hull origin.
     if(drive.z>.1 && drive.x>0. && odometer.z!=0.){
       // The inboard knuckle turns more sharply than the outer one.
+      // Multi-axle carriers turn about the midpoint of the fixed
+      // rear pair. The second steering axle is closer to that line.
       float lock=odometer.z;
-      float angle=atan(sin(lock),cos(lock)-drive.w*.72*sin(lock));
+      float lever=drive.y <= -1. ? -drive.y - 1. : 1.;
+      float knuckle=drive.y <= -1. ? .90 : .72;
+      float angle=atan(lever*sin(lock),cos(lock)-drive.w*knuckle*sin(lock));
       mat2 steer=mat2(cos(angle),sin(angle),-sin(angle),cos(angle));
       vec2 axis=vec2(drive.x/aspect,drive.w);
       spun.xz=axis+(steer*((spun.xz-axis)*scaleXYZ.xz))/scaleXYZ.xz;

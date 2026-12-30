@@ -7,12 +7,13 @@ import {cast} from './metal.ts'
 import {buildGun} from './guns.ts'
 import {fitGun} from './fitGun.ts'
 import {fieldLegs,type WalkingGear} from './fieldLegs.ts'
+import {truckGear} from './truckGear.ts'
 import {runningGear} from './drivetrain.ts'
 import type {CastPart} from './outriderMill.ts'
 
 export interface Battery {
   hull:T.Group
-  gear:WalkingGear|'treads'
+  gear:WalkingGear|'treads'|'wheels'
   equipment?:(body:T.Group,bake:CastPart)=>Unit3D['animate']
   deck:T.Group|((offset:number)=>T.Group)
   ring:number
@@ -57,7 +58,13 @@ export function fieldBattery(d:Design,team:0|1,far:boolean,L:number,W:number,S:n
     tris+=mesh.geometry.index!.count/3
   }
   let animate:Unit3D['animate']
-  if(kit.gear==='treads'){
+  if(kit.gear==='wheels'){
+    const gear=truckGear(far,d.chassis,W,L)
+    base.scale.setScalar(W)
+    base.position.y=body.position.y=gear.radius*W
+    bake('gear',gear.group,base)
+    animate=kit.equipment?.(body,bake)??(()=>{})
+  }else if(kit.gear==='treads'){
     // Same sprung datum as the moving links in rolling.ts. Keep the
     // track draw outside body rotation so the lower run stays planted.
     const suspension=Math.min(L,W*1.2)
