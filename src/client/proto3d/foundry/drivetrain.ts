@@ -2,12 +2,25 @@ import { monolithLegs } from './monolithLegs.ts'
 import { lanceLegs } from './lanceLegs.ts'
 import { warlordLegs } from './warlordLegs.ts'
 import {rallyGear} from './rally.ts'
-import { shoeAt, trackRadius, type Drive } from './rolling.ts'
+import { shoeAt, trackRadius, trackY, type Drive } from './rolling.ts'
 import { heavyLegs } from './heavywalker.ts'
 import { walkers, bipeds } from './walkers.ts'
 import { carriage, wheelStops } from './chassis.ts'
 // Local axes are nose, elevation and starboard. All dimensions in hull lengths.
 import * as T from 'three';
+
+// An endless liner behind each independent train. Building the return as
+// a pair of tangent semicircles keeps every length of track on the same
+// ground plane, including at distance when the individual shoes disappear.
+function trainLiner(half:number,far:boolean){
+  const profile=(r:number)=>new T.Path()
+    .absarc(half,0,r,-Math.PI/2,Math.PI/2,false)
+    .absarc(-half,0,r,Math.PI/2,Math.PI*1.5,false)
+  const segments=far?4:7
+  const shape=new T.Shape(profile(trackRadius+(far?.0145:.0095)).getPoints(segments))
+  shape.holes.push(profile(trackRadius-.0095))
+  return new T.ExtrudeGeometry(shape,{depth:1,curveSegments:segments,bevelEnabled:false}).translate(0,0,-.5)
+}
 
 export function runningGear(drive: string, seed: number, far: boolean, variant = '', longitudinalScale=1): T.Group {
   if(variant==='scout' && drive==='wheels')return rallyGear(far,longitudinalScale)
@@ -21,20 +34,23 @@ export function runningGear(drive: string, seed: number, far: boolean, variant =
   // Forged shoes on the capital chassis. The stepped grouser and two
   // replaceable pads share one animated link, including on the return arc.
   const fieldGun=variant==='siegeplat';
-  const heavy=!far && (fieldGun||variant==='crab'||drive==='megatracks'||variant==='colossus'||variant==='bastion'||variant==='juggernaut');
-  const shoe=heavy ? new T.ExtrudeGeometry(new T.Shape([
-    [-.46,-.19],[-.38,-.34],[-.17,-.34],[-.12,-.50],[.12,-.50],
+  const train=variant==='centipede'
+  const forgedShoe=!far && (train||fieldGun||variant==='crab'||drive==='megatracks'||variant==='colossus'||variant==='bastion'||variant==='juggernaut');
+  const shoe=forgedShoe ? new T.ExtrudeGeometry(new T.Shape([
+    [-.46,-.19],[-.38,-.34],[-.17,-.34],
+    // Crown the grouser so the leading corner clears the ground on turn-in.
+    ...train?[[-.12,-.465],[0,-.50],[.12,-.465]]:[[-.12,-.50],[.12,-.50]],
     [.19,-.34],[.4,-.34],[.46,-.15],[.41,.29],[-.37,.29],
   ].map(([x,y])=>new T.Vector2(x,y))),{depth:1,bevelEnabled:false}).translate(0,0,-.5) : cube;
-  const boss=heavy ? new T.CylinderGeometry(1,1,1,8) : cyl;
+  const boss=forgedShoe ? new T.CylinderGeometry(1,1,1,8) : cyl;
   const cap=new T.CylinderGeometry(1,1,1,far?6:10)
   const nut=new T.CylinderGeometry(1,1,1,6)
   // Lathed flanges and dished covers share a section across each truck.
   // Local radius and depth are fractions of the underlying road wheel.
   const flange=new T.LatheGeometry([[.46,-.01],[.65,.085],[.79,.134],[.89,.1],[.924,-.056]]
-    .reverse().map(([r,w])=>new T.Vector2(r,w)),heavy?24:18)
+    .reverse().map(([r,w])=>new T.Vector2(r,w)),forgedShoe&&!train?24:18)
   const bell=new T.LatheGeometry([[.05,.247],[.34,.247],[.436,.166],[.453,.033],[.53,.011],[.547,-.08]]
-    .reverse().map(([r,w])=>new T.Vector2(r,w)),heavy?18:14)
+    .reverse().map(([r,w])=>new T.Vector2(r,w)),forgedShoe&&!train?18:14)
   let motion:Drive|undefined
   // Radius zero tags the sprung frame. A nonzero span blends each arm
   // from full load at its inboard pivot to the fixed outboard knuckle.
@@ -783,22 +799,25 @@ export function runningGear(drive: string, seed: number, far: boolean, variant =
       for(const x of stops) roadWheel(x*ratio,-.077,s)
       if(wheeled)continue
     }
-    for(const [start,endX,span,width] of carriage(variant,drive)){
+    for(const [truck,[start,endX,span,width]] of carriage(variant,drive).entries()){
       const aft=start*ratio,bow=endX*ratio
       const len=bow-aft,mid=(aft+bow)/2,z=s*span
       // Resolve the largest road-wheel radius whose rim clears both end
       // sprockets even on the short split bogies. Space further wheels on
       // pitch, leaving the rubber tire clear of the neighboring roller.
       const half=len*.5-trackRadius
-      // Three load rollers fit under Bastion’s long front track.
-      const limit=armoredAxle?.046:(fieldGun||variant==='juggernaut')?.049:variant==='bastion'?.056:.06
+      // Four rollers carry each gun race, two carry the short reload
+      // wagon, and three share the turbine load on the rear truck.
+      const gunTruck=train&&truck<2
+      const limit=armoredAxle||gunTruck?.046:(fieldGun||variant==='juggernaut')?.049:
+        variant==='bastion'||train&&truck===3?.056:.06
       const r=Math.min(limit, (half*half+.08**2-.078**2)/.316)
       const usable=Math.max(0,half-Math.sqrt((r+.078)**2-(.08-r)**2))
       const n=r<.025?0:1+Math.floor(2*usable/(2*r+.005))
       // Half shafts and dampers spring each truck separately off the keel.
       // On the open Monarch the chain runs above the bogie frame. A
       // full-width mudguard would hide the moving shoes in the cutaways.
-      const openRun=fieldGun||variant==='colossus'||variant==='bastion'||variant==='juggernaut'
+      const openRun=train||fieldGun||variant==='colossus'||variant==='bastion'||variant==='juggernaut'
       const spine=openRun?Math.max(.05,half*2-.073):len-.08
       part(suspension,cube,'recess',mid,openRun?-.049:-.017,z,spine,openRun?.064:.109,width*1.32)
       part(suspension,cube,'steel',mid,openRun?-.01:.038,z,openRun?spine:len-.044,.027,width*1.71)
@@ -837,8 +856,8 @@ export function runningGear(drive: string, seed: number, far: boolean, variant =
       }
       // Two compact return rollers above the central load wheel support
       // the broad Citadel belt between the drive and idler sprockets.
-      if(!far&&variant==='citadel')for(const dir of [-1,1]){
-        const x=mid+dir*.027,y=-.011,r=.021
+      if(!far&&(variant==='citadel'||gunTruck))for(const dir of [-1,1]){
+        const x=mid+dir*(gunTruck?.114:.027),y=-.011,r=.021
         motion=[x,y,r,z]
         pin(suspension,x,y,z,r,width*1.57,'rubber')
         pin(suspension,x,y,z+s*width*.79,r*.86,.014,'steel')
@@ -869,15 +888,22 @@ export function runningGear(drive: string, seed: number, far: boolean, variant =
       }
       // A closed loop of equal pitch links runs over both sprockets.
       // The flexible inner belt stays continuous behind the steel shoes.
+      if(train){
+        part(suspension,trainLiner(half,far),'rubber',mid,trackY,z,1,1,width*(far?1.89:1.77))
+        if(far)continue
+      }
       const loop=4*half+2*Math.PI*trackRadius
       const count=Math.ceil(loop/(far?.098:.05)), pitch=loop/count
       for(let i=0;i<count;i++){
         const d=(i+.5)*pitch
         const {x,y,angle}=shoeAt(d,half)
-        part(suspension,cube,'rubber',mid+x,y,z,pitch*1.09,.019,width*1.77).rotation.z=angle
+        if(!train)part(suspension,cube,'rubber',mid+x,y,z,pitch*1.09,.019,width*1.77).rotation.z=angle
         if(far)continue
         motion=[mid,half,-d,z]
-        const finish=armoredAxle?'recess':i===0&&variant!=='juggernaut'&&variant!=='crab'?'armor':'steel'
+        // A polished guide face reads as one white strip under the train
+        // at a grazing angle. Keep the phosphate finish between the wheels
+        // and let just the individual hinge bosses catch the light.
+        const finish=armoredAxle||train?'recess':i===0&&variant!=='juggernaut'&&variant!=='crab'?'armor':'steel'
         part(suspension,shoe,finish,mid+x,y,z,pitch*(heavy?1:.79),.029,width*1.89).rotation.z=angle
         if(heavy){
           const u=Math.cos(angle),v=Math.sin(angle)

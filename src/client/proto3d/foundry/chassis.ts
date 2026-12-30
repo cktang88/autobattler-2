@@ -15,7 +15,11 @@ export const trucks:Record<string,Bogie[]>={
   // Long enough for a road wheel between the rear sprockets. The nose
   // track is wider to counteract the overhanging projector.
   juggernaut:[[-.502,-.102,.411,.096,.157],[.074,.496,.462,.105,.213]],
-  centipede:trainSeats.map(x=>[x-.084,x+.084,.346,.104,.168]),
+  // Wide four-roller trucks under the offset races, compact reload bogie,
+  // then the power car. Leave room at both ends for the adjacent idler
+  // to sweep inward through a bend. The pilot has a narrower front track.
+  centipede:trainSeats.map((x,i)=>i<2?[x-.084,x+.084,.368,.114,.168]:
+    i===2?[x-.075,x+.075,.334,.099,.162]:[x-.084,x+.08,.352,.104,.168]),
   // Each of Warhulk’s six independent runs needs a load roller between
   // the end sprockets. The shorter old trucks were riding on empty belt.
   goliath:[[-.566,-.218,.437,.119,.193],[-.178,.17,.462,.122,.191],[.21,.558,.38,.108,.168]],
@@ -41,7 +45,7 @@ const standardTrack:Bogie[]=[[-.477,.453,.386,.104,.164]]
 
 export function carriage(id:string,drive:string):Bogie[] {
   if(drive==='halftrack')return (id==='centipede'||id==='aegis'||id==='carriage')?trucks[id]:trucks.aegis
-  if(id==='centipede')return [...trucks.centipede,[.303,.482,.345,.103,.153]]
+  if(id==='centipede')return [...trucks.centipede,[.309,.483,.322,.096,.153]]
   if(id==='aegis')return standardTrack
   return trucks[id]??standardTrack
 }

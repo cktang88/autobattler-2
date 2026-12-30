@@ -23,26 +23,16 @@ function drawbar(f:Mill,i:number,p:number,far:boolean){
   }
 }
 
-// Chassis common to all five powered trucks. Armored sills taper before
-// reaching the turning envelope. A dropped center lets the kingpin shaft
-// sit at the same height as the reduction boxes on either side.
+// The powered trucks share an inboard keel and kingpin. Keep the shaft
+// inside the tracks and the outboard sills clear of the returning grousers.
 function underframe(f:Mill,far:boolean,i:number){
-  const {cast,turn,panel,bolt}=f
-  cast('steel',[-389,64,108,32,258],[-283,-7,144,84,201],
-    [-47,-79,144,129,176],[151,-65,151,112,193],
-    [288,17,146,76,222],[392,72,101,29,247])
-  cast('recess',[-398,47,89,76,314],[-298,41,126,111,341],
-    [38,43,155,116,345],[309,43,113,99,347],[394,53,81,63,323])
-  cast('steel',[-374,75,104,43,364],[-261,48,137,81,379],
-    [164,59,159,87,372],[281,57,129,85,363],[391,61,97,41,326])
-  panel('steel',433,17,[[-268,62],[169,52],[289,88],[271,116],[71,157],[-176,139],[-301,105]])
-  panel('recess',448,9,[[-222,78],[89,75],[136,121],[-145,123],[-243,102]])
-  turn('steel',[207,93,423],[207,93,462],33,31,16)
+  const {cast}=f
+  cast('steel',[-389,64,108,22,203],[-283,-7,144,62,157],
+    [-47,-79,144,81,141],[151,-65,151,73,148],
+    [288,17,146,61,158],[392,72,101,22,202])
+  cast('recess',[-398,57,89,76,283],[-298,55,126,111,314],
+    [38,56,155,116,323],[309,57,113,99,314],[394,64,81,63,283])
   if(!far){
-    turn('recess',[207,93,461],[207,93,466],21,18,13)
-    bolt(207,93,465,10,true)
-    f.piston([-211,94,463],[108,99,463],14)
-    for(const x of [-183,37])turn('steel',[x,71,454],[x,128,462],8,10,8)
     if(i>0) f.pipe(9,[257,123,172],[316,161,144],[374,137,115],[407,68,79])
     if(i<4) f.pipe(9,[-267,131,179],[-349,173,144],[-399,159,118],[-457,114,54])
   }
@@ -79,8 +69,8 @@ function pilot(f:Mill,far:boolean){
 
 function shoulder(f:Mill,far:boolean){
   const {cast,sheet,turn,pipe,panel,bolt}=f
-  cast('steel',[-391,54,122,49,209],[-272,16,241,147,242],
-    [48,41,293,168,289],[233,42,253,155,284],[389,39,208,123,294],[552,14,124,67,219])
+  cast('steel',[-391,56,122,49,209],[-272,57,241,147,242],
+    [48,57,293,168,289],[233,56,253,155,284],[411,57,208,123,294],[552,14,124,67,219])
   sheet('steel',42,[-384,133,252,152,107],[-255,93,406,289,211],
     [-81,109,454,336,226],[117,164,463,297,198],[344,147,401,202,151],[523,103,277,131,96])
   sheet('armor',36,[-376,108,237,164,135],[-283,76,366,269,211],
@@ -90,9 +80,9 @@ function shoulder(f:Mill,far:boolean){
   sheet('team',17,[116,174,478,322,228],[173,179,471,313,207])
   sheet('armor',34,[343,132,398,224,169],[433,102,346,192,147],
     [506,112,291,142,118],[571,84,262,105,74])
-  cast('steel',[147,61,111,67,319],[292,31,143,102,344],
-    [401,19,162,101,323],[521,11,127,83,231],[614,15,76,53,213])
-  cast('armor',[338,52,137,61,356],[431,26,149,86,329],
+  cast('steel',[147,61,111,67,319],[292,57,143,102,344],
+    [417,57,162,101,323],[521,18,127,83,231],[614,15,76,53,213])
+  cast('armor',[338,57,137,61,356],[431,53,149,86,329],
     [538,19,94,75,233],[624,6,61,42,203])
   cast('recess',[438,89,149,72,269],[512,62,143,61,243],[557,72,123,41,211])
   f.optic(549,101,212,25,'light')
@@ -100,7 +90,18 @@ function shoulder(f:Mill,far:boolean){
   panel('steel',462,16,[[-234,145],[-99,129],[-28,159],[-37,217],[-165,215]])
   panel('recess',477,9,[[-176,151],[-69,152],[-69,198],[-157,201]])
   panel('steel',467,13,[[9,147],[95,146],[156,174],[67,216],[6,203]])
+  // The narrow steering pack sweeps up into the pilot's split nose.
+  // A replaceable guard wraps around the forward idler, with a tensioner
+  // exposed under the edge of the sensor shoulder.
+  cast('steel',[-334,71,106,29,354],[-236,59,143,92,348],
+    [73,58,133,81,369],[267,61,161,71,359],[391,49,104,48,332])
+  panel('steel',421,27,[[81,62],[251,-25],[368,-12],[428,63],[333,131],[184,137]])
+  panel('armor',446,18,[[148,73],[263,3],[354,8],[388,58],[329,104],[215,115]])
+  turn('recess',[296,56,454],[296,56,472],34,30,16)
+  turn('steel',[296,56,471],[296,56,480],21,19,14)
   if(!far){
+    bolt(296,56,481,10,true)
+    f.piston([-228,84,461],[148,89,461],16)
     for(let j=0;j<4;j++)turn('steel',[-166+j*20,151,487],[-147+j*20,199,487],6,5,7)
     for(const x of [25,67])bolt(x,183,479,9,true)
     pipe(8,[-298,181,361],[-199,242,429],[-69,261,456],[83,249,439],[178,215,417])
@@ -116,8 +117,8 @@ function shoulder(f:Mill,far:boolean){
 function gunBay(f:Mill,i:number,z:number,far:boolean){
   const {cast,turn,vent}=f
   const h=i<3?390:688
-  cast('steel',[-351,31,119,159],[-251,-13,237,258],
-    [97,-42,253,283],[277,41,186,246],[368,54,131,124])
+  cast('steel',[-351,31,119,159],[-251,-13,237,233],
+    [97,-42,253,243],[277,41,186,231],[368,54,131,124])
   cast('armor',[-373,69,149,71,z*.38],[-256,97,218,148,z*.73],
     [83,77,251,207,z*.89],[272,83,187,135,z*.92],[377,82,143,61,z*.61])
   cast('steel',[-202,91,h-168,73,z*.77],[-98,143,h-79,153,z*.88],
@@ -125,7 +126,8 @@ function gunBay(f:Mill,i:number,z:number,far:boolean){
   turn('steel',[0,199,z],[0,h-73,z],198,171,23)
   turn('armor',[0,h-134,z],[0,h-67,z],188,161,25)
   turn('recess',[0,h-86,z],[0,h-21,z],183,177,27)
-  turn('steel',[0,h-39,z],[0,h-17,z],189,188,28)
+  turn('steel',[0,h-39,z],[0,h-22,z],189,188,28)
+  turn('recess',[0,h-24,z],[0,h-17,z],188,173,28)
   turn('recess',[0,h-21,z],[0,h,z],161,155,25)
   for(const sign of [-1,1]){
     const x=sign*147
@@ -176,26 +178,66 @@ function bayRail(f:Mill,far:boolean,active:boolean,i:number){
     [-177,273,472,234,166],[-98,312,471,236,187])
   sheet('armor',38,[37,313,476,246,189],[187,237,482,263,156],
     [252,241,449,241,161],[365,134,377,167,129])
-  panel('steel',451,19,[[-258,108],[-182,72],[-101,85],[-59,191],[-147,201],[-224,165]])
-  panel('armor',468,14,[[26,117],[157,85],[244,106],[188,173],[116,193],[55,171]])
-  if(i===1||i===3)sheet('team',15,[124,306,483,237,176],[178,256,481,267,166])
+  // The two turntables occupy opposite lanes. Run a load path down to
+  // the wider bogie on the race side, and a service rail on the other.
+  cast('steel',[-348,81,119,48,361],[-242,56,152,89,403],
+    [-45,54,173,94,411],[168,54,165,87,411],[343,74,114,58,352])
+  if(i===1)sheet('team',15,[124,306,483,237,176],[178,256,481,267,166])
   if(active){
     cast('armor',[-235,136,214,26,418],[-128,151,257,36,429],
       [-63,139,276,26,421],[53,171,239,32,408],[117,115,189,32,411])
     turn('steel',[-258,83,363],[-148,223,389],26,21)
     turn('steel',[246,103,378],[98,245,406],25,21)
-  }else{
-    turn('steel',[-229,147,398],[238,152,383],42,47,16)
+    panel('steel',488,31,[[-278,105],[-174,-31],[10,-67],[197,7],[252,114],[119,173],[-132,198]])
+    panel('armor',514,24,[[-224,106],[-145,-6],[-38,-27],[-11,119],[-82,173],[-151,158]])
+    panel('armor',515,21,[[64,88],[131,29],[185,41],[225,113],[129,154],[77,135]])
+    turn('recess',[13,30,517],[13,30,539],64,58,20)
+    turn('steel',[13,30,537],[13,30,552],45,41,20)
     if(!far){
-      for(const x of [-117,109])turn('trim',[x,119,401],[x,221,391],9,11)
-      f.pipe(8,[-321,107,358],[-121,228,423],[177,221,392],[309,147,308])
+      f.piston([13,31,535],[59,201,443],19)
+      turn('recess',[13,30,549],[13,30,556],29,25,17)
+      f.bolt(13,30,556,13,true)
+      for(const x of [-160,160])f.bolt(x,91,539,9,true)
+    }
+  }else{
+    panel('steel',478,23,[[-305,90],[-173,38],[102,16],[268,79],[228,148],[-177,172]])
+    panel('recess',500,17,[[-174,73],[86,44],[135,96],[72,140],[-182,149]])
+    panel('armor',505,29,[[93,21],[167,18],[281,78],[215,155],[118,169],[73,109]])
+    turn('steel',[-286,91,494],[-214,104,495],48,61,16)
+    f.piston([-227,108,523],[115,88,523],22)
+    if(!far){
+      f.pipe(9,[-273,94,497],[-196,167,519],[81,152,518],[196,171,436])
+      turn('recess',[183,87,532],[183,87,538],31,28,14)
+      f.bolt(183,87,539,13,true)
+    }
+  }
+}
+
+// Spaced armor hangs from the two overhead magazine straps. The lower
+// leaves guard the transfer runs without covering either end sprocket.
+function magazineDoors(f:Mill,far:boolean,i:number){
+  const {cast,sheet,panel,turn}=f
+  // An empty gun station can carry the same magazines on a wider truck.
+  const lip=i<3?54:6
+  cast('steel',[-337,68,104,41,298],[-246,56,209,74,353],
+    [177,54,217,83,353],[342,69,136,48,286])
+  sheet('steel',38,[-338,173,364,172,121],[-241,246,468+lip,257,169],
+    [184,254,462+lip,248,177],[331,175,357,181,124])
+  panel('steel',429+lip,23,[[-290,108],[-160,-46],[84,-76],[249,17],[297,121],[181,182],[-191,171]])
+  panel('armor',450+lip,24,[[-263,108],[-149,-21],[-45,-34],[11,142],[-169,162]])
+  panel('armor',451+lip,27,[[-27,-41],[92,-51],[217,16],[277,116],[175,162],[34,145]])
+  for(const x of [-184,159]){
+    const h=x<0?171:179
+    sheet('armor',22,[x-29,252,473+lip,261,h],[x+27,264,473+lip,261,h])
+    turn('steel',[x-54,h-19,466+lip],[x+52,h-19,466+lip],24,23,14)
+    if(!far){
+      turn('recess',[x-13,h-19,466+lip],[x+13,h-19,466+lip],27,27,12)
+      f.bolt(x*.61,29,478+lip,10,true)
     }
   }
   if(!far){
-    turn('recess',[-174,133,462],[-174,133,482],51,43,19)
-    turn('steel',[-174,133,478],[-174,133,491],34,33,17)
-    f.bolt(-174,133,491,13,true)
-    for(const x of [74,159])f.bolt(x,134,483,7,true)
+    panel('recess',477+lip,9,[[48,66],[138,69],[165,95],[146,113],[67,111]])
+    f.pipe(8,[-276,123,424+lip],[-181,202,438+lip],[148,209,427+lip],[263,151,419+lip])
   }
 }
 
@@ -204,7 +246,7 @@ function bayRail(f:Mill,far:boolean,active:boolean,i:number){
 // crowns in their armored trays when the adjacent train cars turn.
 function magazine(f:Mill,far:boolean){
   const {cast,turn}=f
-  cast('steel',[-383,52,152,149],[-287,13,231,312],[87,-37,196,307],
+  cast('steel',[-383,57,152,149],[-287,56,231,312],[87,56,196,307],
     [304,71,201,287],[367,83,142,121])
   cast('armor',[-316,132,181,82],[-241,153,269,103],[157,116,233,115],[312,91,209,79])
   cast('steel',[-319,186,267,49],[-262,191,336,61],[-126,198,319,66],[121,194,311,77],[307,181,242,34])
@@ -233,8 +275,8 @@ function magazine(f:Mill,far:boolean){
 // The high folded exhausts at the very back identify the tail at a glance.
 function tender(f:Mill,far:boolean){
   const {cast,turn}=f
-  cast('steel',[-512,6,93,138],[-389,-73,206,209],[-272,-77,251,302],[49,-21,231,283],
-    [297,39,249,234],[386,66,143,162])
+  cast('steel',[-512,6,93,138],[-389,43,206,209],[-272,58,251,302],[49,57,231,283],
+    [297,57,249,234],[386,66,143,162])
   cast('armor',[-451,51,138,91],[-333,163,291,197],[-128,151,277,253],
     [138,176,292,231],[293,131,237,146],[387,89,183,107])
   cast('steel',[-446,92,152,41],[-283,217,302,84],[-99,178,317,79],[227,123,257,61])
@@ -256,7 +298,7 @@ function tender(f:Mill,far:boolean){
   }
 }
 function manifold(f:Mill,far:boolean){
-  const {cast,sheet,turn}=f
+  const {cast,sheet,turn,panel}=f
   cast('steel',[-506,15,126,66,198],[-411,66,202,117,232],
     [-305,53,274,108,277],[-85,96,269,97,279],[268,87,195,88,237])
   sheet('armor',43,[-483,149,231,152,93],[-397,137,327,223,151],
@@ -265,7 +307,23 @@ function manifold(f:Mill,far:boolean){
   cast('steel',[-431,143,211,58,237],[-336,199,306,64,243],[-237,245,322,48,269],[-41,219,277,33,296])
   turn('steel',[-287,257,259],[-445,236,213],54,63,19)
   turn('recess',[-474,233,206],[-439,237,214],49,53,22)
+  // Cooling louvers taper aft alongside the turbine. Two protected
+  // coolant lines descend to the service union over the final drive.
+  cast('steel',[-458,63,123,53,299],[-361,56,201,88,354],
+    [-125,59,228,96,377],[172,58,204,101,361],[327,68,131,56,291])
+  sheet('armor',32,[-413,207,366,189,147],[-293,294,437,278,213],
+    [-91,317,476,271,172],[127,288,478,234,148],[314,174,351,184,106])
+  panel('steel',458,25,[[-296,96],[-172,-4],[107,28],[226,111],[96,181],[-172,202]])
+  panel('recess',482,12,[[-169,34],[83,66],[124,135],[-114,161],[-194,137]])
+  panel('armor',483,21,[[-324,93],[-189,-44],[-111,-37],[-141,157],[-218,186]])
+  turn('steel',[-218,62,498],[-218,62,513],39,38,16)
   if(!far){
+    f.bolt(-218,62,513,14,true)
+    for(let j=0;j<6;j++){
+      const x=-75+35*j
+      turn('steel',[x-36,49+j*5,497],[x,154-j*4,497],9,8,7)
+    }
+    for(const dy of [0,36])f.pipe(12,[-417,128+dy,342],[-309,71+dy,464],[-223,28+dy,486])
     for(let j=0;j<4;j++){
       const x=-251+34*j
       turn('steel',[x,203,341],[x+21,287,254],16,14)
@@ -289,10 +347,9 @@ export function trainCar(far:boolean,i:number,armed:boolean,hinge:number){
     const f=forge(far,s)
     underframe(f,far,i)
     if(!i)shoulder(f,far)
-    else{
-      bayRail(f,far,armed&&z*s>0,i)
-      if(!armed&&i===4)manifold(f,far)
-    }
+    else if(armed)bayRail(f,far,z*s>0,i)
+    else if(i===4)manifold(f,far)
+    else magazineDoors(f,far,i)
     shell.add(f.finish())
   }
   return shell
@@ -302,13 +359,18 @@ export function trainCar(far:boolean,i:number,armed:boolean,hinge:number){
 // comes up. The wider rocket cassette carries its bearing farther out.
 export function trainBearing(far:boolean,h:number,rack:boolean,mortar:boolean){
   const root=forge(far,1)
-  root.turn('steel',[0,-4,0],[0,37,0],163,168,28)
+  root.turn('steel',[0,-4,0],[0,31,0],163,168,28)
+  root.turn('recess',[0,28,0],[0,39,0],168,151,28)
   root.turn('recess',[0,31,0],[0,46,0],155,149,24)
-  root.cast('steel',[-182,9,42,87],[-102,7,68,141],[81,13,61,143],[169,17,49,61])
+  root.cast('recess',[-182,9,42,87],[-102,7,68,141],[81,13,61,143],[169,17,49,61])
   const group=root.finish()
   for(const s of [-1,1]){
     const f=forge(far,s),{cast,turn}=f
     const z=rack?155:mortar?111:119
+    // Removable dust shield over the slewing race. A clear center
+    // channel accepts the breech at maximum elevation.
+    f.sheet('armor',17,[36,52,111,62,73],[93,39,121,72,69],[157,27,76,56,48])
+    if(!far)f.bolt(114,65,79,8)
     cast('steel',[-187,29,111,24,z-7],[-81,17,h+37,51,z],
       [14,31,h+57,47,z],[112,28,h-13,26,z+4],[156,37,81,21,z+1])
     cast('armor',[-173,64,117,23,z+34],[-114,61,h+24,31,z+41],
