@@ -5,7 +5,7 @@ import { CutterSpray } from './cutterSpray.ts';
 import { focusShader } from './focusPlasma.ts';
 import { uploadPrefix } from './upload.ts';
 
-export const BeamProfile = { Pulse: 0, Focus: 1, Thermal: 2, Drain: 3, Void: 4, Prism: 5, Field: 6 } as const;
+export const BeamProfile = { Pulse: 0, Focus: 1, Thermal: 2, Drain: 3, Void: 4, Prism: 5, Field: 6, Plasma: 7 } as const;
 // Hold the trunnion on its contact until the shaft itself goes dark.
 export function beamDuration(life:number, interval?:number) {
   return interval ? interval + .12 : life;
@@ -18,6 +18,10 @@ export interface BeamOptions {
   focus?: number;
   /** Physical scale of the cutting head and the molten spray. */
   focusScale?: number;
+  /** Actual clear diameter at the source, independent of the shaft
+   * width, fog luminous radius and impact area on the target. */
+  aperture?: number;
+  split?: boolean;
   /** Read the live lock between damage ticks, including slow-motion and
    * paused playback. Undefined means the target has been released. */
   heldFocus?: () => number | undefined;
@@ -47,13 +51,13 @@ interface Channel {
 
 const vertex = /* glsl */ `
   attribute vec4 iA, iB, iColor, iPower, iPhase;
-  attribute vec3 iDrive;
+  attribute vec4 iDrive;
   uniform float uPxK;
   varying vec2 vUV;
   varying vec4 vColor, vPower, vPhase;
   varying float vPart, vSigma, vHalo;
   varying vec4 vDrive;
-  varying vec2 vAxis;
+  varying vec2 vAxis, vLens;
   void main() {
     vec3 a = (modelViewMatrix * vec4(iA.xyz,1.)).xyz;
     vec3 b = (modelViewMatrix * vec4(iB.xyz,1.)).xyz;
@@ -69,6 +73,7 @@ const vertex = /* glsl */ `
     vPower = iPower;
     vPhase = iPhase;
     vUV = position.xy;
+    vLens = vec2(0.);
     // Attenuate the sub-pixel details before rasterization. Keep gas
     // structures the same world size as the victim closes on the lens.
     vec2 d = a.xy*b.z - b.xy*a.z;
@@ -84,6 +89,17 @@ const vertex = /* glsl */ `
       if (iPower.y + iPower.x <= 0.) radius = 0.;
       p.xy += side * position.y * radius;
       vUV = vec2(t,position.y*radius / max(.60*pixel,sigma));
+    } else if (part < 0. && iDrive.w > 0.) {
+      // The compressed electric field stays inside the opening. Scale
+      // with real hardware, not with the much wider gas far downrange.
+      vec3 axis = (b-a)/max(.00001,length(b-a));
+      float face = dot(axis,-a/max(.00001,length(a)));
+      vLens = vec2(iDrive.w/pixel,face);
+      float radius = max(5.5*pixel,iDrive.w*(2.12+.35*pump));
+      if(iPower.z>0.) p.xy += position.xy * radius;
+      // A small forward offset frees the hot air from the bezel without
+      // drawing a camera-facing flare on top of the weapon behind it.
+      p += axis*(iDrive.w*.09);
     } else {
       // Screen-facing flares live at the lens and the contact, even if
       // the shaft is viewed end-on. Depth test them against the scene.
@@ -102,7 +118,7 @@ const fragment = /* glsl */ `
   varying vec4 vColor, vPower, vPhase;
   varying float vPart, vSigma, vHalo;
   varying vec4 vDrive;
-  varying vec2 vAxis;
+  varying vec2 vAxis, vLens;
   // Keep the tail finite on half-float render targets. Below this
   // threshold the contribution is already far below one display step.
   float gauss(float x) { return max(0.,exp(-min(18.,x*x))-.000001); }
@@ -146,6 +162,19 @@ const fragment = /* glsl */ `
       if (family == 1. && vDrive.w > .7) {
         light=cuttingArc(x,y,age,phase,lock,vDrive.z,power,vPower.y*vHalo,coverage,px);
       }
+      if (family == 7.) {
+        // A magnetically pinched plasma column. Narrow the core just
+        // outside the nozzle, then let two ion-rich layers slip apart.
+        // The wave travels through the gas without moving the aim line.
+        float pinch=smoothstep(.0,.062,x);
+        float arc=gauss(y*mix(1.,1.95-.32*pinch,coverage));
+        float gas=gauss(y*.79)*(.84+.16*eddy*aa);
+        float rim=gauss((abs(y)-1.57-.39*eddy*aa)*1.44);
+        vec3 vapor=vec3(.62,.032,1.);
+        light=vec3(1.,.91,1.)*arc*power*1.89;
+        light+=vapor*(gas*power*1.37+rim*aa*.58*power);
+        light+=vHalo*mix(vapor,dye,.24)*vPower.y*(sheath*.69+veil*.082*scatter);
+      }
       // A diffraction pair on prism paths. Separate the lobes only when
       // the projected beam is wide enough to resolve them.
       if (family == 5.) light += mix(vec3(.18,.5,1.),vec3(.64,.3,1.),step(0.,y))
@@ -175,6 +204,30 @@ const fragment = /* glsl */ `
         if (family!=1.) light *= mix(1.,.70,coverage);
       }
       light *= attenuation*neck;
+    } else if (vLens.x>0.) {
+      // Project the pupil onto the actual plane of the glass. At grazing
+      // incidence the gas is visible, but the source falls behind the lip.
+      vec2 axis = dot(vAxis,vAxis)>.5 ? vAxis : vec2(1.,0.);
+      float along = dot(vUV,axis);
+      float side = dot(vUV,vec2(-axis.y,axis.x));
+      float face = vLens.y;
+      float opening = mix(.34,1.,abs(face));
+      float r = length(vUV);
+      float pupil = length(vec2(along/opening,side));
+      float reveal = smoothstep(-.12,.38,face);
+      float vent = smoothstep(-.09,.085,along);
+      float resolved = smoothstep(.5,3.5,vLens.x);
+      float pressure = .24 + .085*pump + thermal*.077;
+      float jet = gauss((along-.14)/pressure)*gauss(side*11.)*vent*(1.-face*face);
+      // Keep the white caustic tiny. The flame around the waist and its
+      // coloured reflection into the field carry the weapon's spectrum.
+      float peak = gauss(pupil*mix(8.,11.,resolved));
+      float mantle = gauss(pupil*5.3) * (.32+.68*reveal);
+      float corona = gauss(r*3.3)*(.31+.69*vent)+.16*gauss(r*1.93);
+      vec3 rim = dye*(.24+.76*dye);
+      light = white*(peak*(.79+2.6*reveal)+.43*jet);
+      light += rim*(2.4*mantle+1.96*jet+.73*corona);
+      light *= vPower.z*(1.-smoothstep(.65,1.,r))*(.58+.42*resolved);
     } else {
       bool hit = vPart > 0.;
       vec2 uv = vUV;
@@ -219,7 +272,7 @@ const fragment = /* glsl */ `
     }
     // Four rays share one projector. The emitter would otherwise clip
     // to white and the overlapping paths would mask smaller targets.
-    if (family == 5.) light *= vPart < 0. ? .30 : vPart > 0. ? .84 : .68;
+    if (family == 5. && vLens.x==0.) light *= vPart < 0. ? .30 : vPart > 0. ? .84 : .68;
     if (max(light.r,max(light.g,light.b))<.0005) discard;
     gl_FragColor = vec4(max(light,vec3(0.)),1.);
   }
@@ -236,7 +289,7 @@ export class BeamChannels {
   private serial = 0;
   private heat = new Map<number, number>();
   private geometry = new T.InstancedBufferGeometry();
-  private drive = new T.InstancedBufferAttribute(new Float32Array(CAP*3),3).setUsage(T.DynamicDrawUsage);
+  private drive = new T.InstancedBufferAttribute(new Float32Array(CAP*4),4).setUsage(T.DynamicDrawUsage);
   private streams = ['iA','iB','iColor','iPower','iPhase'].map(name => {
     const attr = new T.InstancedBufferAttribute(new Float32Array(CAP*4),4).setUsage(T.DynamicDrawUsage);
     this.geometry.setAttribute(name,attr);
@@ -363,9 +416,11 @@ export class BeamChannels {
       const sigma = profile===BeamProfile.Focus ? .268+.069*f.focus
         : .295*Math.sqrt(f.core/1.8) / Math.sqrt(Math.max(1,width/.059));
       color.setXYZW(n,f.color.r,f.color.g,f.color.b,sigma);
-      power.setXYZW(n,shaft*hdr,mist*hdr,source*hdr*size,hit*hdr*size);
+      const aperture=f.options.aperture??0;
+      const lens=f.options.split ? 0 : source*hdr*(aperture?1:size);
+      power.setXYZW(n,shaft*hdr,mist*hdr,lens,hit*hdr*size);
       phase.setXYZW(n,f.age,f.seed,profile,cool);
-      this.drive.setXYZ(n,f.focus,profile===BeamProfile.Focus ? f.age : f.since,size);
+      this.drive.setXYZW(n,f.focus,profile===BeamProfile.Focus ? f.age : f.since,size,aperture);
       n++;
     }
     // Share the halo budget only among beams striking the same hull.

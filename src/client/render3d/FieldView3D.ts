@@ -3279,7 +3279,8 @@ export class FieldView3D implements BattleView {
         const shooter = unit===undefined ? undefined : this.bu.get(unit);
         const profile = st.fam === 'focus' ? BeamProfile.Focus : st.fam === 'heatray' ? BeamProfile.Thermal
           : st.fam === 'leech' || st.fam === 'gravity' ? BeamProfile.Drain : st.fam === 'void' ? BeamProfile.Void
-          : st.fam === 'prism' ? BeamProfile.Prism : st.fam === 'laser' ? BeamProfile.Pulse : BeamProfile.Field;
+          : st.fam === 'prism' ? BeamProfile.Prism : st.fam === 'laser' ? BeamProfile.Pulse
+          : st.fam === 'plasma' ? BeamProfile.Plasma : BeamProfile.Field;
         const interval = st.def?.cooldown;
         const sustained = (profile===BeamProfile.Focus || profile===BeamProfile.Thermal || profile===BeamProfile.Drain)
           && interval && interval <= .26 && unit !== undefined && mount !== undefined && end.target !== undefined;
@@ -3357,9 +3358,13 @@ export class FieldView3D implements BattleView {
           const x=aperture?.x??sx, y=aperture?.y??ay, z=aperture?.z??sz;
           const surface=contact?.(aperture ?? _v3.set(x,y,z));
           const hx=surface?.x??end.x, hy=surface?.y??by, hz=surface?.z??end.y;
+          // The prism's secondary rays start in space. Only illuminate
+          // the installed optic, never another bright head at the split.
+          const sourceRig=branch ? undefined : this.posedRig(unit);
+          const iris=mount===undefined ? undefined : sourceRig?.turrets?.[mount]?.boreDiameter;
           fx.beam(x,y,z,hx,hy,hz,col,w,life,bs.wob,1.8,emitter,{
             target,contact,profile,blocked,heldFocus,twin,focus:rk,
-            focusScale,
+            focusScale,split:!!branch,aperture:iris && sourceRig ? iris*sourceRig.root.scale.x : undefined,
             key:sustained ? unit * 16 + mount : undefined,
             interval:sustained ? interval : undefined,
             tail:st.fam === 'pd' || st.fam === 'heal' ? 0 : st.fam === 'focus' ? .62 : st.fam === 'void' ? .29 : .205,

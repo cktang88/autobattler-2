@@ -214,3 +214,24 @@ test('a small focusing optic keeps its continuous line with a smaller weld and l
   assert.equal(spray.geometry.getAttribute('iPhase').getW(0),Math.fround(.46));
   fx.dispose();
 });
+
+test('a physical emitter uses its aperture even on a broad beam and the split has no second muzzle',()=>{
+  const fx=new BeamChannels({value:.002});
+  const g=fx.mesh.geometry, drive=g.getAttribute('iDrive'), power=g.getAttribute('iPower');
+  const launch=(aperture:number,split=false)=>fx.ignite(0,1,0,8,1,0,new Color(0xaa32ff),
+    .19,.21,1.8,undefined,{profile:BeamProfile.Plasma,aperture,split,tail:.2});
+  launch(.033);
+  launch(.121);
+  launch(0,true);
+  fx.update(.016,1);
+  assert.equal(drive.getW(0),Math.fround(.033));
+  assert.equal(drive.getW(1),Math.fround(.121));
+  assert.equal(power.getX(0),power.getX(1));
+  assert.ok(power.getZ(0)>0 && power.getZ(1)>0);
+  assert.equal(power.getZ(2),0);
+  assert.ok(power.getW(2)>0,'a branch still leaves a point of impact');
+  fx.update(.202,1);
+  assert.equal(power.getZ(1),0);
+  assert.ok(power.getW(1)>0);
+  fx.dispose();
+});

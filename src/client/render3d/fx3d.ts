@@ -1999,9 +1999,18 @@ export class Fx3D {
     // Reflection on nearby metal and ground outlives the pump flash.
     // The brilliant centre stays attached to the moving contact in the shader.
     const size = Math.min(2.3,.64 + w*6);
-    this.spill(ax,ay,az,size,.085,spill,this.hdr*.23);
+    if(options.aperture){
+      // A broad static sprite would stay behind when the slide recoils
+      // and merge the distinct points on a pair of guns. Let the moving
+      // optical surface scatter the light and illuminate its own rim.
+      const r=options.aperture, k=.86*r/range;
+      this.lights.pulse(this.eye,ax-dx*k,ay+(by-ay)*k,az-dz*k,
+        Math.min(size,.29+r*5.9),.094,color,(.28+1.7*r)*this.hdr);
+    }else if(!options.split){
+      this.spill(ax,ay,az,size,.085,spill,this.hdr*.23);
+      this.lights.pulse(this.eye,ax,ay+.06,az,size,.105,color,.56*this.hdr);
+    }
     this.spill(bx,by,bz,size*1.56,.17,spill,this.hdr*(.27+scatter*.18));
-    this.lights.pulse(this.eye,ax,ay+.06,az,size,.105,color,.56*this.hdr);
     this.lights.pulse(this.eye,bx,by+.12,bz,size*1.45,.19,color,.83*this.hdr);
     if (!options.tail) return;
     // A cutting spot ejects a fan of incandescent droplets back along
