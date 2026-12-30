@@ -2,6 +2,9 @@
 // TEAM=0 (blue), 1 (red), both. VIEWS=close,top (also side,rear,tactical,duel). FRAMES=8, WIDTH=640,
 // SUBFRAMES=3 draws the three 60 Hz samples within each simulation frame.
 // AFTER=0 shifts the clip by N ticks from first fire, to inspect a lock or reload.
+// LOCK_CHECK=1 enforces one uninterrupted Annihilator channel, with
+// all live samples on the bore. A complete kill with its afterglow:
+// LOCK_CHECK=1 FRAMES=174 AFTER=82 VIEWS=duel node scripts/3d/roster.cjs titan:annihilator
 // MAP=bastion, SEED=5, QUALITY=1. Override gun slots with e.g. scout:mg.
 // Optional POSE_ONLY=1 performs the replays without drawing. MESA=0 disables
 // automatic Mesa software rendering on Linux. Requires Playwright Chromium.
@@ -73,6 +76,21 @@ async function main() {
             }
           }
           if (errors.length) throw Error(errors.join('\n'));
+          if (env.LOCK_CHECK==='1') {
+            let streak=0, last, seed;
+            for(const [i,f] of shot.frames.entries()) {
+              if(!f.cutter)throw Error('LOCK_CHECK requires an Annihilator primary');
+              if(f.cutter.lock===undefined || f.targetHp<=0)continue;
+              const rays=f.cutter.beams.filter(r=>r.power>0);
+              const ray=rays[0];
+              if(rays.length!==1 || ray.power<.88 || ray.error>.0001 || ray.alignment<.99999 ||
+                (last!==undefined && (last+1!==i || ray.seed!==seed)))
+                throw Error(key+' '+angle+' lost lock at tick '+f.tick+': '+JSON.stringify(f.cutter));
+              last=i; seed=ray.seed; streak++;
+            }
+            if (!streak) throw Error(key+' no live beam in clip');
+            console.log(key,angle,streak,'frames of uninterrupted lock');
+          }
           result[angle] = shot;
           fs.mkdirSync(path.join(dir,angle),{recursive:true});
           shot.frames.forEach((f,i)=>{

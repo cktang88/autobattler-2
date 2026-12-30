@@ -97,6 +97,29 @@ function launches(b,rig) {
   return list;
 }
 
+// Inspect submitted buffers and compare the active optical path with the
+// live rig, including intervening frames where there was no damage event.
+function cutterSample(unit,rig,mount) {
+  const m=unit.mounts[mount];
+  if(m?.moduleId!=='annihilator')return;
+  const g=view.fx.channels.mesh.geometry;
+  const attr=name=>g.getAttribute(name);
+  const source=new Vector3(), tip=new Vector3(), normal=new Vector3(), end=new Vector3();
+  const beams=[];
+  for(let i=0;i<g.instanceCount;i++){
+    if(view.fx.channels.active[i]?.options.key!==unit.id*16+mount)continue;
+    source.fromBufferAttribute(attr('iA'),i);
+    end.fromBufferAttribute(attr('iB'),i);
+    rig.muzzleWorld(mount,tip,0);
+    rig.muzzleDir(mount,normal,0);
+    const axis=end.clone().sub(source).normalize();
+    beams.push({origin:source.toArray(),contact:end.toArray(),alignment:axis.dot(normal),
+      error:tip.distanceTo(source),power:attr('iPower').getX(i),age:attr('iPhase').getX(i),
+      gain:attr('iDrive').getX(i),seed:attr('iPhase').getY(i)});
+  }
+  return {lock:m.focus,target:m.target,beams};
+}
+
 // Inspect actual posed triangles at the tool marker. Small tools can
 // reach the track or the moving blade before they reach the hull tub.
 // Only runs in this offline drill, never in the battle render loop.
@@ -162,11 +185,13 @@ window.film = ({key, team, seed, frames, sub=1, angle, quality, poseOnly, after=
   lift=0;
   let tracking;
   for (let i=1-tick; i<frames-lead; i++) {
-    if (b.done) throw Error(key+' battle ended before the last frame');
+    // Let the dying target and tracers finish in real time after the
+    // final simulation step. Never enqueue the final hit a second time.
+    const advancing=!b.done;
     // The draw interpolates the preceding snapshot. Track the previous
     // simulation point for culling, then the actual rig for projection.
     const x = a.x, y = a.y;
-    b.step();
+    if (advancing) b.step();
     if (i < Math.min(-20,-lead-20)) continue;
     if (tracking) cam.setTarget(x+tracking.offset.x,y+tracking.offset.z,tracking.k,true);
     else view.focusOn(x,y,4,true);
@@ -192,20 +217,21 @@ window.film = ({key, team, seed, frames, sub=1, angle, quality, poseOnly, after=
       if (poseOnly || i < -lead) { view.syncCamera(); view.layer.flush(); }
       else render(units);
     };
-    view.pushEvents(b.events);
+    if (advancing) view.pushEvents(b.events);
     for(let sample=0; sample<sub; sample++) {
       view.drawBattle(b,DT/sub);
       if (i < -lead) continue;
       const actor = view.bu.get(0);
       if (!actor?.posed) throw Error(key+' lost at '+b.tick);
       const {rig} = actor;
-      const shot = sample ? [] : b.events.filter(e=>e.t==='fire' && e.unit===0).map(e=>({
+      const shot = sample || !advancing ? [] : b.events.filter(e=>e.t==='fire' && e.unit===0).map(e=>({
         gun:e.moduleId,mount:e.mount,blocked:rig.blocked(e.mount),
       }));
       const box = bounds(rig);
       const extent = [box.min.x,box.min.y,box.max.x,box.max.y].map(v=>+v.toFixed(3));
       const withheld = b.projectiles.filter(p=>p.src===0 && view.withheld?.has(p.id)).map(p=>p.id);
       output.push({tick:b.tick,offset:i+sample/sub,x:a.x,y:a.y,shot,launches:launches(b,rig),withheld,extent,
+        cutter:cutterSample(a,rig,primary),targetHp:b.units[1].hp,
         tool:meleeSample(rig,primary,view.bu.get(1)?.rig),
         clipped:box.min.z < -1 || box.max.z > 1, pixelsPerCell:cam.k, formation:rig.inFormation,
         triangles:poseOnly ? undefined : view.stats.triangles,image:poseOnly ? undefined : canvas.toDataURL('image/jpeg',.95)});
