@@ -97,7 +97,7 @@ test('Outrider keeps two diagonal feet planted with constant links and a level s
     const lower=u.root.getObjectsByProperty('name','shin')
     const feet=u.root.getObjectsByProperty('name','shoe')
     assert.equal(feet.length,4)
-    const rest=new T.Box3().setFromObject(u.root,true)
+    const rest=new T.Box3().setFromObject(u.root,true),bounds=new T.Box3()
     assert.ok(Math.abs(rest.min.y)<1e-6 && Math.max(-rest.min.z,rest.max.z)<1)
     for(const dir of [0,1.57,2.5,Math.PI,-.76])for(let j=0;j<48;j++){
       u.animate(j/48,.016,1,dir)
@@ -107,6 +107,12 @@ test('Outrider keeps two diagonal feet planted with constant links and a level s
         assert.ok(Math.abs(lower[i].position.distanceTo(feet[i].position)-.574)<1e-6)
         assert.equal(feet[i].rotation.x,0)
         assert.equal(feet[i].rotation.z,0)
+        // The broad front shoe and split rear toes share a contact
+        // plane. The new leading shield must never become a fifth foot.
+        const contact=(feet[i].position.y-.066)*u.root.scale.y
+        assert.ok(Math.abs(bounds.setFromObject(feet[i],true).min.y-contact)<1e-6)
+        assert.ok(bounds.setFromObject(lower[i],true).min.y>0)
+        assert.ok(lower[i].position.distanceTo(lower[(i+2)%4].position)>.25)
         if(Math.abs(feet[i].position.y-.066)<1e-6)support|=1<<i
       }
       assert.ok((support&9)===9||(support&6)===6)
