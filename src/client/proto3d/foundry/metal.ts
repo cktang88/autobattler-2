@@ -34,11 +34,8 @@ export function finish(m:T.MeshStandardMaterial) {
         // Packed part selector and hinge centre or actuator travel.
         vec4 act=vec4(machine.x,machine.yzw/8192.);
         if(act.x==1.){
-          // The inner lip runs hotter than the jacket. Preserve the metal
-          // response on the outer cap, even during continuous beam fire.
-          float inner=1.-smoothstep(.025,.089,length(position.yz));
-          float hot=heat*heat*smoothstep(.36,.93,heat)*smoothstep(.76,1.,position.x);
-          hot*=.125+.62*inner;
+          // The fixed thermal gradient follows the nearest actual crown.
+          float hot=heat*heat*smoothstep(.36,.93,heat)*act.y;
           incandescence=vec3(1.55,.26*hot,.037*hot)*hot;
         }else if(act.x==2.){
           incandescence=alloy*(4.1*charge*charge+heat);
@@ -287,6 +284,23 @@ export function paintFormation(g:T.BufferGeometry, team:number, tiny:boolean, si
   }
 }
 
+// Compute once, before instancing. A bundle's axis is a cold axle, and
+// some capital tubes have a local reach more than twice the standard one.
+// Each lip heats its own liner with a short falloff onto the outer jacket.
+function crownHeat(crowns:T.Vector3[],radius:number,x:number,y:number,z:number) {
+  let value=0;
+  for(const tip of crowns){
+    if(tip.x<=0||x<.76*tip.x||x>tip.x+.001)continue;
+    const tail=T.MathUtils.smoothstep(x/tip.x,.76,1);
+    const inner=radius||.025, outer=radius?inner+Math.max(.019,inner*.78):.089;
+    const r=Math.sqrt((y-tip.y)**2+(z-tip.z)**2);
+    const lip=1-T.MathUtils.smoothstep(r,inner,outer);
+    const cap=1-T.MathUtils.smoothstep(r,outer,outer*1.82);
+    value=Math.max(value,tail*(.125*cap+.62*lip));
+  }
+  return value;
+}
+
 // Collapse each rigid section separately. Coating parameters travel with
 // the vertex so even a multi-metal breech takes one instanced draw.
 export function cast(source:T.Group,team:number,far:boolean,key='',armorColor?:number) {
@@ -367,7 +381,18 @@ export function cast(source:T.Group,team:number,far:boolean,key='',armorColor?:n
     // sixteen bytes per vertex. Selector is an unscaled integer.
     geo.userData.actuators=parts.some(p=>p.act[0]>=8);
     const machine=new Int16Array(p.length/3*4);
+    const crowns:T.Vector3[]=source.userData.crowns??[new T.Vector3(1,0,0)];
     for(const {start,end,act} of parts){
+      if(act[0]===1){
+        for(let i=start;i<end;i++){
+          const heat=crownHeat(crowns,source.userData.boreRadius,p[i*3],p[i*3+1],p[i*3+2]);
+          if(heat>0){
+            machine[4*i]=1;
+            machine[4*i+1]=Math.round(8192*heat);
+          }
+        }
+        continue;
+      }
       const values=[act[0],...act.slice(1).map(v=>Math.round(v*8192))];
       for(let i=start;i<end;i++)machine.set(values,i*4);
     }

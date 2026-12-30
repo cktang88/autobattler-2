@@ -15,8 +15,15 @@ export function fitGun(t:Turret,index:number,gun:T.Group,bake:GunCast,length:num
   // Keep transforms in world units for the recoil spring. Bake only the
   // rigid meshes, leaving all muzzle locators attached to the right joint.
   function section(src:T.Group,dst:T.Group){
+    // Capture the firing ends in the same uninstalled coordinates used
+    // by the mesh below. These sockets can live on separate moving slides
+    // or on a rotor. The assembled world-space locators leave src here.
+    const crowns:T.Vector3[]=[];
+    src.userData.crowns=crowns;
+    src.userData.boreRadius=(gun.userData.boreDiameter??0)*.5;
     for(const obj of [...src.children]){
       if(obj.name==='muzzle'){
+        crowns.push(obj.position.clone());
         obj.position.multiply(new T.Vector3(length,breadth,breadth));
         dst.add(obj);t.muzzles.push(obj);
       }else if(obj instanceof T.Group){
