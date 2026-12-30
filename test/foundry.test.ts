@@ -245,7 +245,15 @@ test('paired saws clear the chest and spin around their own hubs',()=>{
   const cut=b.spin!.getWorldPosition(new T.Vector3());
   assert.ok(cut.x>hub.x+b.r && cut.y<hub.y-b.r*.4);
   assert.ok(idle.distanceTo(a.spin!.getWorldPosition(new T.Vector3()))<1e-6);
-  recoilRelax(b,.3);
+  // The saw should stay buried through the next damage tick. Retraction
+  // only starts once the target leaves the cutter's reach.
+  recoilRelax(b,b.rate-.05);
+  assert.ok(cut.distanceTo(b.spin!.getWorldPosition(new T.Vector3()))<1e-6);
+  recoilRelax(b,.16);
+  const returning=b.spin!.getWorldPosition(new T.Vector3());
+  assert.ok(returning.x>hub.x && returning.x<cut.x);
+  recoilRelax(b,.16);
+  assert.ok(idle.distanceTo(a.spin!.getWorldPosition(new T.Vector3()))<1e-6);
   assert.ok(hub.distanceTo(b.spin!.getWorldPosition(new T.Vector3()))<1e-6);
 });
 
