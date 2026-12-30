@@ -104,6 +104,8 @@ export const FOOT_MOUNTS: Record<string, Pt[]> = {
 
 // The Backstop's four hips straddle a slewing ring just ahead of centre.
 export const backstopPivot = .06;
+// The Bastion slews between the long front skid and short rear bogie.
+export const bastionPivot = -.275;
 
 // Alternate the two firing lanes while keeping the bogies on the spine.
 export const trainLane = (car:number) => car%2 ? .19 : -.19;
@@ -385,6 +387,7 @@ export function drawnSeats(d: Design): Seats {
     }
     if (saddle) pos[hero]!.y = 0;
     if (ch.id === 'scorpion' && d.mobility === 'spider' && guns.length === 1) pos[hero] = { x: backstopPivot, y: 0 };
+    if (ch.id === 'bastion' && d.mobility === 'treads' && (guns.length === 1 || matched)) pos[hero] = { x: bastionPivot, y: 0 };
     const stand = pos.map((p, i) => (p ? i : -1)).filter((i) => i >= 0);
     const clash = (i: number, x: number, y: number) => stand.some((j) => {
       if (i === j) return false;

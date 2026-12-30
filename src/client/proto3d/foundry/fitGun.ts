@@ -45,6 +45,7 @@ export function fitGun(t:Turret,index:number,gun:T.Group,bake:GunCast,length:num
           t.spinV=t.idleSpin=6;
           continue;
         }
+        if(obj.name==='second') t.second=node;
         if(obj.name==='action'){
           t.action=node;
           t.travel=[0,-.09*breadth,0];
@@ -56,7 +57,7 @@ export function fitGun(t:Turret,index:number,gun:T.Group,bake:GunCast,length:num
         dst.add(node);section(obj,node);
       }
     }
-    bake(index+(dst===pitch?'receiver':dst===recoil?'slide':dst===t.action?'action':'rotary'),src,dst,length,breadth,breadth);
+    bake(index+(dst===pitch?'receiver':dst===recoil?'slide':dst===t.second?'slide2':dst===t.action?'action':'rotary'),src,dst,length,breadth,breadth);
   }
   section(gun,pitch);
 }

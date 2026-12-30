@@ -4,6 +4,7 @@ import * as T from 'three'
 import {buildFoundryUnit,foundryScale} from '../src/client/proto3d/foundry/index.ts'
 import {solidsFor,obstruction} from '../src/client/render3d/bore-clearance.ts'
 import {layGun} from '../src/client/render3d/fireControl.ts'
+import {recoilKick,recoilRelax} from '../src/client/proto3d/weapons3d.ts'
 import {fireOffsets} from '../src/shared/mountgeo.ts'
 import {CHASSIS_BY_ID} from '../src/shared/parts.ts'
 
@@ -18,7 +19,7 @@ function tracked(chassis:string,id:string,pair:boolean,far:boolean){
     const p=t.pitch.getWorldPosition(new T.Vector3())
     assert.ok(Math.hypot(p.x-seats[i].x,p.z-seats[i].y)<1e-6,id+' axis')
     assert.equal(t.muzzles.length,id==='quad20'?4:id==='twin120'?2:1)
-    for(const tip of t.muzzles)assert.equal(tip.parent,t.recoil)
+    for(const [tube,tip] of t.muzzles.entries())assert.equal(tip.parent,id==='twin120'&&tube?t.second:t.recoil)
     assert.ok(t.boreDiameter && t.boreDiameter>0,id+' bore')
   }
   u.root.scale.setScalar(foundryScale(u.S))
@@ -35,8 +36,9 @@ function traverse(chassis:string,id:string,pair:boolean,far:boolean,r:number){
   const meshes:T.Mesh[]=[]
   u.root.traverse(o=>{if(o instanceof T.Mesh&&o.geometry.attributes.position)meshes.push(o)})
   const parts=solidsFor(u,meshes),arc=id==='grenade'
-  for(let j=0;j<16;j++)for(const [tube] of u.turrets[0].muzzles.entries()){
-    const angle=j*Math.PI/8,p=new T.Vector3(r*Math.cos(angle),.42,r*Math.sin(angle))
+  const sectors=id==='twin120'?64:16
+  for(let j=0;j<sectors;j++)for(const [tube] of u.turrets[0].muzzles.entries()){
+    const angle=j*2*Math.PI/sectors,p=new T.Vector3(r*Math.cos(angle),.42,r*Math.sin(angle))
     u.animate(.29+.08*tube,.016,1,0)
     u.root.updateMatrixWorld(true)
     for(const t of u.turrets){
@@ -80,4 +82,45 @@ test('Riot keeps both blade rams pinned as the plow rises above the leading spro
   }
   assert.ok(stroke-slider.parent!.position.x>.03,'live actuator travel')
   assert.ok(new T.Box3().setFromObject(blade,true).min.y>toe+.07,'toe lift')
+})
+
+test('Bastion clears the front idlers and open engine intakes at 2.5 cells',()=>{
+  for(const id of ['twin120','cannon75','autocannon','plasma'])
+    for(const pair of [false,true])for(const far of [true,false])traverse('bastion',id,pair,far,2.5)
+})
+
+test('Bastion 120s have four independent open crowns and individually recoiling slides',()=>{
+  for(const far of [false,true]){
+    const u=tracked('bastion','twin120',true,far)
+    const vent=u.root.getObjectByName('intakes')!
+    const rest=new T.Box3().setFromObject(vent,true)
+    u.animate(.2,.016,1)
+    u.root.updateMatrixWorld(true)
+    const full=new T.Box3().setFromObject(vent,true)
+    assert.ok(full.max.y>rest.max.y+.06)
+    const tips=u.turrets.flatMap(t=>t.muzzles)
+    const at=(m:T.Object3D)=>m.getWorldPosition(new T.Vector3())
+    const before=tips.map(at)
+    const ray=new T.Raycaster()
+    for(const [i,t] of u.turrets.entries())for(const [tube,tip] of t.muzzles.entries()){
+      const k=i*2+tube
+      const slide=u.root.getObjectByName(i+(tube?'slide2':'slide')) as T.Mesh
+      assert.ok(Math.abs(new T.Box3().setFromObject(slide,true).max.x-at(tip).x)<1e-6)
+      for(const h of [-.7,0,.7]){
+        const radius=t.boreDiameter!*.5*u.root.scale.x
+        ray.set(at(tip).add(new T.Vector3(.2,radius*h,0)),new T.Vector3(-1,0,0))
+        const first=ray.intersectObject(slide)[0]
+        const depth=(before[k].x-first.point.x)/u.root.scale.x
+        assert.ok(depth>.025&&depth<.039,'liner depth '+depth)
+      }
+      recoilKick(t,1,9,tube)
+      recoilRelax(t,.035)
+      for(const [j,m] of tips.entries()){
+        const delta=before[j].x-at(m).x
+        assert.ok(j===k?delta>.015:Math.abs(delta)<1e-6,'only slide '+k+' may move')
+      }
+      recoilRelax(t,1)
+      assert.ok(at(tip).distanceTo(before[k])<1e-6)
+    }
+  }
 })

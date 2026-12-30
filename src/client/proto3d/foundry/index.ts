@@ -15,6 +15,7 @@ import { shipRace } from './liftShips.ts'
 import { weaverPin, weaverYoke } from './weaverTitan.ts'
 import { spiderCarriage, spiderChassis } from './weaver.ts'
 import { heavyMantle } from './heavywalker.ts'
+import { ironclad } from './ironclad.ts'
 import { riot } from './riot.ts'
 import { striker } from './striker.ts'
 import { scorpion } from './scorpion.ts'
@@ -134,6 +135,8 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
   const weapons=order.filter(i=>mods[i].kind==='weapon');
   const arms=weapons.map(i=>mods[i]);
   const primary=arms[0];
+  if(ch.id==='bastion' && drive==='treads' && (arms.length<2||arms.length===2&&primary.id===arms[1].id))
+    return fieldBattery(design,team,far,L,W,S,seed,mods,sockets,shot,shadow,ironclad(far),foundryScale(S));
   if(ch.id==='riot' && drive==='treads')
     return fieldBattery(design,team,far,L,W,S,seed,mods,sockets,shot,shadow,riot(far,arms.length>1),foundryScale(S));
   if(ch.id==='striker' && drive==='spider')

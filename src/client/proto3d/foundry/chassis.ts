@@ -8,7 +8,8 @@ export const trucks:Record<string,Bogie[]>={
   aegis:[[-.509,.032,.421,.109,.229]],
   carriage:[[-.488,.076,.388,.106,.217]],
   longarm:[[-.48,-.017,.383,.104,.175],[.067,.448,.325,.082,.119]],
-  bastion:[[-.494,-.146,.416,.118,.247],[-.037,.552,.372,.122,.164]],
+  // Keep the front idlers beneath the taper, inside the depressed firing arc.
+  bastion:[[-.494,-.146,.416,.118,.247],[-.037,.473,.372,.122,.164]],
   colossus:[[-.492,.446,.425,.124,.199]],
   siegeplat:[[-.461,-.068,.37,.105,.203],[.068,.461,.37,.105,.203]],
   // Long enough for a road wheel between the rear sprockets. The nose

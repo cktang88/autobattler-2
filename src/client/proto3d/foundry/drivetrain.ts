@@ -121,7 +121,7 @@ export function runningGear(drive: string, seed: number, far: boolean, variant =
   }
   const wheeled=drive==='wheels';
   const ground=!['rotor','jet','hover','legs','spider'].includes(drive);
-  if(ground&&variant!=='aegis'&&variant!=='carriage'&&variant!=='centipede'){
+  if(ground&&variant!=='aegis'&&variant!=='carriage'&&variant!=='centipede'&&variant!=='bastion'){
     motion=sprung
     // Load-bearing tub with sloping lower sides, a kick-up at either end and a
     // continuous sill behind each wheel well. The deck sits inside the hull.
@@ -778,13 +778,15 @@ export function runningGear(drive: string, seed: number, far: boolean, variant =
       // sprockets even on the short split bogies. Space further wheels on
       // pitch, leaving the rubber tire clear of the neighboring roller.
       const half=len*.5-trackRadius
-      const r=Math.min(armoredAxle?.046:.06, (half*half+.08**2-.078**2)/.316)
+      // Three load rollers fit under Bastion’s long front track.
+      const limit=armoredAxle?.046:variant==='bastion'?.056:.06
+      const r=Math.min(limit, (half*half+.08**2-.078**2)/.316)
       const usable=Math.max(0,half-Math.sqrt((r+.078)**2-(.08-r)**2))
       const n=r<.025?0:1+Math.floor(2*usable/(2*r+.005))
       // Half shafts and dampers spring each truck separately off the keel.
       // On the open Monarch the chain runs above the bogie frame. A
       // full-width mudguard would hide the moving shoes in the cutaways.
-      const openRun=variant==='colossus'
+      const openRun=variant==='colossus'||variant==='bastion'
       const spine=openRun?Math.max(.05,half*2-.073):len-.08
       part(suspension,cube,'recess',mid,openRun?-.049:-.017,z,spine,openRun?.064:.109,width*1.32)
       part(suspension,cube,'steel',mid,openRun?-.01:.038,z,openRun?spine:len-.044,.027,width*1.71)
