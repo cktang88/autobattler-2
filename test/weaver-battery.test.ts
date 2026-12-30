@@ -118,3 +118,39 @@ test('Weaver shoulder shoes clear the trunnion and every bore throughout the ful
     }
   }
 })
+
+test('paired Weaver rotors keep their full spinning envelope on their own side of the saddle',()=>{
+  for(const far of [false,true]){
+    const mounts=['annihilator','avenger','avenger',null]
+    const u=buildFoundryUnit({id:'w',name:'Weaver',chassis:'arachne',mobility:'spider',mounts},0,far,()=>new T.Mesh())
+    const [,lead,other]=u.turrets
+    // A high bomber passing just above the knee can make both wrists
+    // turn inward to their stops. Allow the hull to pitch under recoil.
+    const toe=lead.shoulderArc!
+    assert.equal(toe,.56)
+    assert.equal(other.shoulderArc,toe)
+    const inward=Math.sin(toe)*Math.cos(.45)
+    const radial=Math.sqrt(1-inward*inward)
+    const half=lead.pitch.position.z
+    assert.equal(other.yaw.position.z,-half)
+    u.root.updateMatrixWorld(true)
+    for(const t of [lead,other]){
+      assert.equal(t.muzzles.length,7)
+      const frame=t.pitch.matrixWorld.clone().invert()
+      const point=new T.Vector3()
+      let limit=0
+      t.spin!.traverse(m=>{
+        if(!(m instanceof T.Mesh))return
+        const local=new T.Matrix4().multiplyMatrices(frame,m.matrixWorld)
+        const pos=m.geometry.getAttribute('position')
+        // Rotors need not have the same phase. Project each vertex's
+        // complete orbit towards the centre, including the muzzle lip.
+        for(let j=0;j<pos.count;j++){
+          point.fromBufferAttribute(pos,j).applyMatrix4(local)
+          limit=Math.max(limit,point.x*inward+Math.hypot(point.y,point.z)*radial)
+        }
+      })
+      assert.ok(limit>0&&limit<half,'rotary crown crosses the paired firing channel '+limit+'/'+half)
+    }
+  }
+})

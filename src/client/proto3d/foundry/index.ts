@@ -441,9 +441,15 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
     const primaryLength=wingPod?.19:lowScope?.708:ch.id==='warden'&&mod.id==='hmg'?.446:ch.id==='goliath'&&mod.id==='avenger'?.769:siegePair?.664:warlord?(mod.id==='cannon'?.658:mod.id==='twin30'?.557:.613):ch.id==='titan'&&mod.id==='massdriver'?.609:ch.id==='titan'&&mod.id==='annihilator'?.589:ch.id==='crab'?(rack?.386:.474):ch.id==='strider'&&rack?.327:ch.id==='siegeplat'&&long?.51:
       ch.id==='lance'&&!giant?.221:(gunLengths[ch.id]??1)*(rack?.477*rackScale:long?.968:compact?.528:shoulders?.661:type==='tracer'?.643:.761);
     const chinLength=matriarch?(rack?.89:1.062):weaver?(compact?.794:.921):ch.id==='monolith'?(lumbar?1.18:1.01):ch.id==='titan'&&drive==='megatracks'?(mod.projectile==='melee'?.876:mod.id==='cannon'?.914:.693):long?1.61:rack?.93:compact?.87:1.22;
+    // Twin Avenger crowns can meet on a close high bomber as their
+    // flutes turn toward one another. Keep the journals and bore size,
+    // but use the shorter cluster on the paired installation.
+    const twinRotors=weaver&&mod.id==='avenger'&&
+      (arms[i-1]?.id==='avenger'||arms[i+1]?.id==='avenger');
     // The burner can train across the port battery. Shorten the cannon's
     // overhang, keeping its tube clear at every combination of pitches.
     const length=ch.id==='goliath'&&primary?.id==='inferno'&&mod.id==='cannon'?scale*1.11:
+      twinRotors?scale*.771:
       hoverPin&&paired&&mod.id==='prism'?L*.429:
       weaver&&mod.mount==='XL'?W*(mod.id==='annihilator'?.516:.483):
       matriarch&&!main&&!outrigger?scale*.947:outrigger?scale*chinLength:corner?scale*(rack?.87:long?1.72:ch.id==='colossus'?1.64:1.33):convoy?W*(mod.id==='mortar'?.74:rack?.53:.69):tool?breadth:store?L*store.length:main?L*primaryLength:scale*(rack?.822:long?1.31:1.111);
