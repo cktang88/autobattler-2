@@ -3,6 +3,7 @@ import { beamSurface } from './bore-clearance.ts';
 import { fitToolStroke, seatTool } from './toolReach.ts';
 import { flakCurtain, flakStandoff, graze, pressureWake, spall, ventGas } from './kinetic.ts';
 import { Booster } from './booster.ts';
+import { batteryLane, breechBlast, incendiaryHit, nuclearHit, payloadWake, purgeLauncher, rocketMotor, salvoHit, splitCarrier, spreadSalvo } from './heavyPayload.ts';
 import { GravityRelease, dispenserCell } from './gravity-release.ts';
 import { discharge, readElectrodes, type ArcContact } from './discharge.ts';
 import { ordnanceScale } from './ordnance.ts';
@@ -124,6 +125,7 @@ interface ProjRec {
   /** Simulator altitude at first sight and the bore axis for guided launch. */
   altitude: number;
   motor?: Booster;
+  lane?: THREE.Vector3;
   drop?: GravityRelease;
   /** Visible body in cells, taken from the gun at launch. A given
    * module can sit in very different scaled saddles. */
@@ -621,7 +623,7 @@ export class FieldView3D implements BattleView {
   /** rotary guns (ModuleDef.spinUp): spin estimate per unit * 16 + mount, rebuilt from the fire cadence */
   private spin = new Map<number, { k: number; t: number }>();
   /** where cluster shells just burst (their bomblets are drawn as bomblets) */
-  private clusterPts: { x: number; y: number; t: number; h: number }[] = [];
+  private clusterPts: { x: number; y: number; t: number; h: number; ex: number; ez: number }[] = [];
   /** aircraft going down in flames */
   private fallers: Faller[] = [];
   /** per unit * 16 + mount: the barrel the last shot left (rounds / beams start at that tip) and rounds fired (tracer count) */
@@ -1382,6 +1384,8 @@ export class FieldView3D implements BattleView {
       this.fx.muzzleFx(x, y, z, ca, sa, st.s * st.flash * (flak?.56:1), st.muzzle, spin, direction, lead, bore);
       if (direction && (flak || siege || e.moduleId==='avenger'))
         ventGas(this.fx,e.moduleId,x,y,z,direction,bore||st.rw,spin);
+      if (direction && (e.moduleId==='doomsday' || e.moduleId==='clusterhow'))
+        breechBlast(this.fx,e.moduleId==='doomsday',x,y,z,direction,bore||st.rw);
       // Blast washes across the ground even from an elevated barbette.
       // Attenuate with height so airborne cannons cannot kick up a full wake.
       const reach = st.s * st.plume;
@@ -1882,7 +1886,9 @@ export class FieldView3D implements BattleView {
         const tip = rig?.muzzleWorld(p.mount!, _v3, bi);
         // A fast round may already be several cells downrange on its first
         // snapshot. Only pose validity determines whether to trust this tip.
-        const sx = tip?.x ?? pos.x, sz0 = tip?.z ?? pos.y;
+        const bomblet = !!p.bomblet;
+        const cp = bomblet ? this.clusterPts.find(c => Math.abs(c.x-p.sx!)<.001 && Math.abs(c.y-p.sy!)<.001) : undefined;
+        const sx = cp?.ex ?? tip?.x ?? pos.x, sz0 = cp?.ez ?? tip?.z ?? pos.y;
         let y0 = tip?.y ?? GUN_H;
         const bore = tip && (booster || p.kind === 'arc') ? rig?.muzzleDir(p.mount!, new THREE.Vector3(), bi) ?? undefined : undefined;
         const shots = key >= 0 ? (this.shotN.get(key) ?? 0) + 1 : p.id;
@@ -1905,10 +1911,8 @@ export class FieldView3D implements BattleView {
         }
         // rotary guns: how far the barrels had spun up when this round left them
         const k = st.fam === 'gatling' && p.src !== undefined && p.mount !== undefined ? this.spin.get(p.src * 16 + p.mount)?.k ?? 1 : 1;
-        const bomblet = !!p.bomblet;
-        const cp = bomblet ? this.clusterPts.find(c => Math.abs(c.x - p.sx!) < .7 && Math.abs(c.y - p.sy!) < .7) : undefined;
         const bh = cp?.h ?? 0;
-        if (bomblet || (!tip && st.fam === 'bomb')) y0 = pos.z + .12 + bh;
+        if (bomblet || (!tip && st.fam === 'bomb')) y0 = pos.z + .12 + bh*(1-pos.progress);
         const ca = Math.cos(pos.angle), sa = Math.sin(pos.angle);
         const airborneArc = !!(rig?.flying ?? (p.src !== undefined && byId?.get(p.src)?.flying)) && !bomblet && p.kind === 'arc' && st.fam !== 'bomb';
         // Ballistic ground artillery follows the tangent of its elevated gun.
@@ -1968,9 +1972,18 @@ export class FieldView3D implements BattleView {
         if (booster) {
           const heavy = st.fam === 'bigMissile';
           const kind = p.kind === 'rocket' ? 0 : heavy ? 2 : 1;
+          const battery = p.moduleId==='missilebattery';
+          const staged = battery || p.moduleId==='tactnuke';
+          // Keep the size of a fitted missile when the shooter is out of
+          // frame. Never use an unposed rack for the launch transform.
+          const rack = !rig && staged && key>=0 ? this.bu.get(p.src!)?.rig : undefined;
+          const store = rack?.turrets?.[p.mount!]?.store;
           rec.motor = new Booster(rig, p.mount!, bi, _v3.set(sx,y0,sz0), bore ?? _v3b.set(ca,0,sa),
-            (heavy ? .6 : .37) + .28 * st.s, (heavy ? .085 : .045) + .033 * st.s, pos.x, pos.y);
+            store ? store.length*rack!.root.scale.x : (heavy ? .6 : .37) + .28 * st.s,
+            store ? store.diameter*rack!.root.scale.x : (heavy ? .085 : .045) + .033 * st.s, pos.x, pos.y);
+          if (battery) rec.lane=batteryLane(rig ? bi : shots-1,ca,sa);
           if (!this.offscreen(sx, sz0, 3)) {
+            if (staged) purgeLauncher(this.fx,rec.motor,sx,y0,sz0);
             // Ejector gas escapes the tube mouth or the heel of the shoe.
             // An exposed store's muzzle marker sits at the seeker tip.
             const back = rec.motor.exposed ? rec.motor.length * .85 : 0;
@@ -1992,6 +2005,10 @@ export class FieldView3D implements BattleView {
       const q = rec.k0 === 1 ? Number(age > 0) : clamp((kp - rec.k0) / (1 - rec.k0), 0, 1);
       let X = pos.x, Z = pos.y, H = lerp(rec.y0, rec.hEnd, q);
       if (rec.bomblet) {
+        // The carrier may have hit a roof edge several metres away from
+        // the simulation centre. Open there and retain the real impacts.
+        X=lerp(rec.sx,p.tx ?? pos.x,q);
+        Z=lerp(rec.sz,p.ty ?? pos.y,q);
         H = pos.z + .12 + rec.bh * (1 - kp);
       } else if (rec.drop) {
         const center = rec.drop.advance(this.posedRig(p.src), q, p.tx ?? pos.x, p.ty ?? pos.y);
@@ -1999,6 +2016,7 @@ export class FieldView3D implements BattleView {
       } else if (rec.motor) {
         const loft = lofts ? pos.z - rec.altitude * (1 - q) : 0;
         const nose = rec.motor.advance(this.posedRig(p.src), pos.x-rec.fx0, H+loft, pos.y-rec.fz0, q);
+        if (rec.lane) spreadSalvo(nose,rec.lane,rec.motor.plumeLimit,q);
         X = nose.x; H = nose.y; Z = nose.z;
       } else if (p.tx !== undefined && p.ty !== undefined) {
         // Rebase flight at the mesh, including the first snapshot's progress.
@@ -2254,36 +2272,33 @@ export class FieldView3D implements BattleView {
               }
               break;
             }
-            case 'cluster':
-              if (rec.bomblet) { // bomblet: a tiny dark pellet tumbling, with a spark trail
-                const a = age * 20 + rec.seed, c = Math.cos(a);
-                proj.body(X, H, Z, dx * c, Math.sin(a), dz * c, 0.1, 0.08, 0.3, 0.3, 0.28);
-                trailAlong(0, 'spark', 0.9, 0.25);
-              } else { // grey yellow-banded cargo canister with a faint tracer and a smoke streamer: it splits open on the way down
+            case 'cluster': {
+              if (rec.bomblet) {
+                // Follow each of the ten real submunitions until contact.
+                const base=Math.min(flown,.058), tail=Math.min(flown,.325);
+                proj.body(X,H,Z,dx,dy,dz,.118,.071,.26,.24,.19);
+                if (tail>base) proj.round(bx(tail),by(tail),bz(tail),bx(base),by(base),bz(base),.038,1.9,.77,.18);
+                payloadWake(this.fx,rec,X,H,Z,'fuse');
+              } else {
+                // Only the carrier travels downrange. Peel the case at
+                // separation instead of spawning a second set of pellets.
                 const d = rec.fitted ? rec.diameter : st.rw * 1.35, len = d * 4.2;
-                const split = clamp((kp - 0.72) / 0.28, 0, 1);
-                if (split <= 0) {
-                  proj.shell('ogive', X, H, Z, dx, dy, dz, len, d, 0, LOOK.cluster);
-                  const base = len*.5, tail = Math.min(flown,base + d*2.6);
-                  if (!inTube && tail>base) proj.round(bx(tail),by(tail),bz(tail),bx(base),by(base),bz(base),d*.24,.98,.36,.08);
-                } else {
-                  // the casing halves peel apart sideways, the bomblets spill out and fan between them (the sim scatters
-                  // the real bomblets where the cargo shell lands)
-                  const ca = Math.cos(pos.angle), sa = Math.sin(pos.angle), o = split * (0.15 + 0.6 * split);
-                  for (let s = -1; s <= 1; s += 2) {
-                    proj.shell('ogive', X - sa * s * o, H + 0.1 * split, Z + ca * s * o, dx - sa * s * split * 0.9, dy + 0.3 * split, dz + ca * s * split * 0.9, len, d * 0.75, s * split * 2, LOOK.cluster);
+                proj.shell('ogive',X,H,Z,dx,dy,dz,len,d,0,LOOK.cluster);
+                const base=len*.5, tail=Math.min(flown,base+d*3.1);
+                if (inTube || tail<=base) break;
+                const split=THREE.MathUtils.smoothstep(kp,.91,1);
+                if (split>0) {
+                  const px=-Math.sin(pos.angle), pz=Math.cos(pos.angle);
+                  for (let side=-1; side<=1; side+=2) {
+                    const off=side*d*(.41+split), k=side*split*.85;
+                    proj.body(X+px*off,H,Z+pz*off,dx-px*k,dy,dz-pz*k,len*.73,d*.24,.43,.39,.29);
                   }
-                  for (let i = 0; i < 6; i++) {
-                    const a = rec.seed + i * 1.047 + age * 3, r = o * (0.5 + 0.12 * (i % 3)), b = (i - 2.5) * 0.06 * split;
-                    const c = Math.cos(a), sn = Math.sin(a);
-                    const t = age * 18 + i;
-                    proj.body(X - sa * c * r - dx * b, H + sn * r * 0.7 - dy * b, Z + ca * c * r - dz * b, Math.cos(t), Math.sin(t), 0.4, 0.08, 0.06, 0.26, 0.26, 0.22);
-                  }
-                  this.fx.glow(X, H, Z, 0.3 + 0.4 * (1 - split), dt * 2.2, RAMPS.flash);
                 }
-                if (!inTube) trailAlong(len*.5, 'heavyShell', 0.65 + sz*.6, 0.3);
+                proj.round(bx(tail),by(tail),bz(tail),bx(base),by(base),bz(base),d*.31,1.48,.86,.29);
+                payloadWake(this.fx,rec,bx(base),by(base),bz(base),'cargo');
               }
               break;
+            }
             case 'mortar': { // stubby finned bomb lobbed high, turning on its fins; the shock mortar's waist band pulses electric blue
               const shock = !!st.def?.stun;
               const d = rec.fitted ? rec.diameter : Math.max(0.09, st.rw * 1.45), len = d * 2.7;
@@ -2305,8 +2320,10 @@ export class FieldView3D implements BattleView {
               const t0 = len * .5, t1 = Math.min(flown,t0 + d * (bar ? 2.3 : 3));
               if (t1 <= t0) break;
               proj.round(bx(t1), by(t1), bz(t1), bx(t0), by(t0), bz(t0), d * (bar ? 0.4 : 0.45), 1.7, bar ? 0.75 : 0.6, 0.14);
-              if (doom) this.fx.glow(bx(len * 0.55), by(len * 0.55), bz(len * 0.55), d * 2.4, dt * 2.2, RAMPS.ember); // its incendiary fill burning at the base
-              trailAlong(len * 0.5, 'heavyShell', (bar ? 0.6 : 0.8) + sz, 0.2);
+              if (doom) {
+                this.fx.glow(bx(t0),by(t0),bz(t0),d*2.8,dt*2.2,RAMPS.ember);
+                payloadWake(this.fx,rec,bx(t0),by(t0),bz(t0),'incendiary');
+              } else trailAlong(t0, 'heavyShell', (bar ? 0.6 : 0.8) + sz, 0.2);
               break;
             }
           }
@@ -2323,6 +2340,10 @@ export class FieldView3D implements BattleView {
           proj.shell('rocket', bx(center), by(center), bz(center), dx, dy, dz, L, D,
             missile ? rec.seed : rec.seed + age * 7, look, 1, motor.visible, motor.deployment);
           if (motor.plumeLimit <= 0) break;
+          if (nuke || rec.lane) {
+            rocketMotor(this.fx,rec,motor,nuke,X,H,Z,q,age,dt);
+            break;
+          }
           const ignition = Math.min(1, motor.plumeLimit / (D * 1.35));
           const boost = 1 - THREE.MathUtils.smoothstep(q,.08,big ? .82 : .63);
           const flutter = 1 + .092 * Math.sin(age*83+rec.seed) + .065 * Math.sin(age*137);
@@ -3187,7 +3208,8 @@ export class FieldView3D implements BattleView {
         // a cluster shell that comes down on a hull splits on its roof (its bomblets fall from there), not under the model
         const cargo = st.fam === 'cluster' && e.radius >= 1.1;
         const roof = cargo ? this.impactFor(e.x, e.y, e.moduleId, byId) : null;
-        if (cargo) this.clusterPts.push({ x: e.x, y: e.y, t: this.time, h: roof ? roof.y : 0 });
+        if (cargo) this.clusterPts.push({ x:e.x, y:e.y, t:this.time, h:roof ? roof.y : .58+.25*r,
+          ex:roof?.x ?? e.x, ez:roof?.z ?? e.y });
         if (this.offscreen(e.x, e.y, e.radius + 4)) { fx.trauma = Math.min(1, fx.trauma + 0.02); break; }
         // an air burst (a round fired at aircraft: a flak shell's proximity burst, an AA missile striking a flyer) goes
         // off at the aircraft's altitude on the hull it caught, and nothing of it reaches the ground: no damage ring,
@@ -3195,6 +3217,7 @@ export class FieldView3D implements BattleView {
         if (e.air || (st.def?.targetsAir && !st.def.targetsGround)) {
           const at = this.airBurstAt(e.x, e.y, e.radius, e.moduleId, byId);
           if (e.moduleId==='skyfortress') flakCurtain(fx,at.x,at.y,at.z,r);
+          else if (e.moduleId==='missilebattery') salvoHit(fx,at.x,at.y,at.z,true,true);
           else if (st.fam === 'flak') fx.flakBurst(at.x, at.y, at.z, r, (st.def?.caliber ?? 0.5) >= 0.8);
           else if (e.radius < 0.6) fx.pop(at.x, at.y, at.z, r * 0.8, RAMPS.fire, false);
           else fx.explosion(at.x, at.z, r * 0.8, st.fam === 'plasmaOrb' || st.fam === 'plasma' ? 'plasma' : st.fam === 'empOrb' || st.fam === 'chain' ? 'emp' : 'fire', at.y - 0.1 - r * 0.25, false, 0.7, undefined, true);
@@ -3205,10 +3228,22 @@ export class FieldView3D implements BattleView {
         // blast on the plate and the fireball around it. (The cargo shell of a cluster round splits in the air.)
         let ex = e.x, ez = e.y, ey = 0;
         const imp = EXPLOSIVE.has(st.fam) && st.fam !== 'flak' && !(st.fam === 'cluster' && e.radius >= 1.1) ? this.impactFor(e.x, e.y, e.moduleId, byId) : null;
+        // Give each heavy payload a single physical strike.
+        // The damage boundary stays centred on the simulation's splash.
+        if (st.fam==='cluster' || e.moduleId==='missilebattery' || e.moduleId==='doomsday' || e.moduleId==='tactnuke') {
+          fx.aoeRing(e.x,0,e.y,e.radius);
+          const at=cargo ? roof : imp;
+          const x=at?.x ?? e.x, y=at?.y ?? 0, z=at?.z ?? e.y;
+          if (cargo) splitCarrier(fx,x,y,z,r);
+          else if (e.moduleId==='tactnuke') nuclearHit(fx,x,y,z,e.radius);
+          else if (e.moduleId==='doomsday') incendiaryHit(fx,x,y,z,r);
+          else salvoHit(fx,x,y,z,e.moduleId==='missilebattery',false,at?.nx,at?.nz);
+          break;
+        }
         if (imp) {
           // The flash and chips of a light autocannon shell already come
           // from pop + impact. Reserve a second plate burst for heavy rounds.
-          const w = plateCharge(st.def?.damage ?? 50, st.blast) * (st.fam === 'cluster' ? 0.6 : 1);
+          const w = plateCharge(st.def?.damage ?? 50, st.blast);
           if (w >= .32) fx.warheadHit(imp.x, imp.y, imp.z, imp.nx, imp.nz, w, st.fam === 'plasmaOrb' ? 'plasma' : st.fam === 'empOrb' || (st.fam === 'bomb' && st.def?.stun) ? 'emp' : 'he');
           ex = imp.x; ez = imp.z;
           ey = Math.max(0, imp.y - 0.1 - (imp.top ? 0 : 0.3 * r));
@@ -3235,13 +3270,6 @@ export class FieldView3D implements BattleView {
               break;
             }
             fx.explosion(ex, ez, r, 'fire', ey); if (!ey) fx.dirtGeyser(e.x, e.y, r * 0.7); break;
-          case 'cluster':
-            if (e.radius >= 1.1) { // the cargo shell splits (in the air, or on the roof it came down on)
-              const rx = roof ? roof.x : e.x, rz = roof ? roof.z : e.y, ry = roof ? roof.y : 0;
-              fx.clusterBurst(rx, rz, r, ry); fx.explosion(rx, rz, r * 0.75, 'fire', ry, false, 0.6);
-            }
-            else { fx.explosion(ex, ez, r * 0.8, 'fire', ey, false, 0.4); if (!ey) fx.dirtGeyser(e.x, e.y, r * 0.35); } // one of the bomblet carpet
-            break;
           case 'firebomb': fx.pop(ex, ey, ez, r * 0.8, RAMPS.ember); break; // the burning patch ('fireField') follows
           case 'incend': fx.explosion(ex, ez, r, 'fire', ey); fx.fireSplash(e.x, e.y, r * 0.8); break;
           case 'flak': { const at = this.airBurstAt(e.x, e.y, e.radius, e.moduleId, byId); fx.flakBurst(at.x, at.y, at.z, r, (st.def?.caliber ?? 0.5) >= 0.8); break; }

@@ -1,0 +1,312 @@
+// The four heavy payloads share Fx3D's lights, particle budgets and battle
+// clock. The only persistent state in flight belongs to the projectile.
+import { MathUtils, Vector3 } from 'three';
+import { RAMPS, type Fx3D } from './fx3d.ts';
+import type { Booster } from './booster.ts';
+
+const TAU = Math.PI * 2;
+const random = (a: number, b: number) => a + Math.random() * (b - a);
+const steam = [.97,.92,.79,.59, .63,.66,.67,.32, .38,.42,.47,0];
+const motorSmoke = [.68,.71,.69,.21, .49,.49,.47,.29, .31,.31,.34,0];
+const boundary = [.68,.65,.55,.37, .56,.62,.67,.23, .31,.34,.4,0];
+const ash = [.52,.23,.094,.28, .096,.079,.068,.82, .212,.203,.207,0];
+const front = [.77,.57,.34,.26, .35,.31,.26,.48, .21,.2,.19,0];
+const hot = [5.1,4.2,2.5,1, 3.2,1.24,.21,.95, 1.25,.15,.02,0];
+const afterburn = [3.8,1.71,.24,1, 3.1,.58,.068,.89, .96,.04,.008,0];
+
+/** The rack has four rows of four. Walk each column clear of the previous
+ * missile and use row height to separate the returning paths. */
+export function batteryLane(tube: number, dx: number, dz: number) {
+  const col = (tube & 3) - 1.5, row = ((tube >> 2) & 3) - 1.5;
+  const wing = .74 * col - .16 * row;
+  return new Vector3(-dz * wing, .51 * row + .31 * col, dx * wing);
+}
+
+/** Keep the bore trajectory until separation. The slope goes to zero at
+ * both ends, including on short shots where there is no room to spread. */
+export function spreadSalvo(nose: Vector3, lane: Vector3, clearance: number, progress: number) {
+  const opening = MathUtils.smoothstep(clearance, .1, 3.9);
+  const lock = 1 - MathUtils.smoothstep(progress, .46, .96);
+  nose.addScaledVector(lane, opening * lock);
+}
+
+/** Gas from the two ejector shoes, or the pressure seal at a battery cell.
+ * No light, flames or glowing streaks until the departing motor is clear. */
+export function purgeLauncher(fx: Fx3D, motor: Booster, x: number, y: number, z: number) {
+  const { alpha, lodN, windX, windZ } = fx.emitters;
+  const { length, diameter: d, direction: dir, exposed } = motor;
+  const k = Math.hypot(dir.x, dir.z) || 1;
+  const sx = -dir.z/k, sz = dir.x/k;
+  const n = exposed ? lodN(5) : 1;
+  for (let side = -1; side <= 1; side += 2) for (let i = 0; i < n; i++) {
+    const station = exposed ? length * (i % 2 ? .7 : .35) : 0;
+    const outward = d * side * (exposed ? .69 : .48);
+    const cross = side * (exposed ? random(2.5,5.4) : 1.6);
+    const forward = exposed ? random(.1,1.95) : 2.22;
+    alpha.emit(x - dir.x*station + sx*outward, y - dir.y*station, z - dir.z*station + sz*outward,
+      windX + dir.x*forward + sx*cross, dir.y*forward + random(-.67,.29), windZ + dir.z*forward + sz*cross,
+      exposed ? random(.55,1.04) : .31, d*.83, d*(exposed ? 4.9 : 5.6), -side*1.8, 2.44, .46, 1+(i&1), exposed ? steam : boundary);
+  }
+}
+
+interface Wake {
+  ex: number; ey: number; ez: number;
+  dx: number; dy: number; dz: number;
+  seed: number;
+}
+
+/** Sample arc length rather than display frames. Residual travel carries
+ * into the next frame. Size covers the interval between samples even at
+ * reduced LOD. Never bridge a cut between camera positions. */
+export function payloadWake(fx: Fx3D, rec: Wake, x: number, y: number, z: number,
+                            kind: 'booster'|'salvo'|'incendiary'|'cargo'|'fuse') {
+  const dx=x-rec.ex, dy=y-rec.ey, dz=z-rec.ez;
+  const d = Math.hypot(dx,dy,dz);
+  if (d > 3) { rec.ex=x; rec.ey=y; rec.ez=z; return; }
+  const strategic = kind==='booster', battery = kind==='salvo', fuse = kind==='fuse';
+  const jet = strategic || battery;
+  const pitch = (strategic ? .164 : battery ? .132 : fuse ? .09 : .187) / Math.max(.72,fx.lod);
+  const n = Math.min(10, Math.floor(d/pitch));
+  if (!n) return;
+  const step = n===10 ? d/n : pitch;
+  const { alpha, windX, windZ } = fx.emitters;
+  for (let i=0; i<n; i++) {
+    const f = (i+1)*step/d;
+    const a=rec.ex+dx*f, b=rec.ey+dy*f, c=rec.ez+dz*f;
+    const phase = rec.seed + 2.3*a + 1.87*b + 2.11*c;
+    const swirl=Math.sin(phase), bend=Math.cos(phase);
+    const width = Math.max(strategic ? .49 : .16, step*(jet ? 2.66 : 2.27));
+    const life = (strategic ? 2.04 : battery ? .54 : fuse ? .192 : .68) * (1+.18*bend);
+    const drag = (strategic ? .16 : .066) * swirl;
+    alpha.emit(a,b,c,windX*.7+drag, .07+.082*bend, windZ*.7-drag,life,width*.93,
+      width*(strategic ? 2.65 : battery ? 1.47 : 1.36),swirl,.55,.12,1+(i&1),
+      strategic ? motorSmoke : jet ? RAMPS.motorVapor : kind==='incendiary' ? RAMPS.powder : RAMPS.vapor);
+  }
+  const k=n*step/d;
+  rec.ex+=dx*k; rec.ey+=dy*k; rec.ez+=dz*k;
+}
+
+/** The nozzle, shock cells and cooling wake move with the missile. Clamp
+ * every visible part to the distance behind the rocket cleared by Booster. */
+export function rocketMotor(fx: Fx3D, rec: Wake, motor: Booster, strategic: boolean, x: number, y: number, z: number,
+                            progress: number, age: number, dt: number) {
+  const { length: l, diameter: d, plumeLimit: gap } = motor;
+  if (gap<=0) return;
+  const { dx,dy,dz }=rec;
+  const a=x-dx*l, b=y-dy*l, c=z-dz*l;
+  const ignite = Math.min(1,gap/(d*1.36));
+  const boost = 1 - MathUtils.smoothstep(progress,.17,strategic?.84:.54);
+  const pulse = 1 + .076*Math.sin(age*117+rec.seed) + .03*Math.cos(age*67);
+  const len = Math.min(gap,(strategic ? 5.71 : 4.6)*d*(1+.77*boost)*pulse);
+  const gain = ignite*(.75+boost*.37)*fx.hdr;
+  const width = d*(.34+.15*boost)*pulse;
+  const proj = fx.proj;
+  proj.exhaust(a-dx*len,b-dy*len,c-dz*len,a,b,c,width,gain,gain*(strategic?.51:.69),gain*(strategic?.11:.38));
+  const core = Math.min(len*.77,d*(strategic?2.56:1.87));
+  proj.round(a-dx*core,b-dy*core,c-dz*core,a,b,c,width*.64,ignite*1.47,ignite*1.2,ignite*.98);
+  const peak = Math.min(len*.38,d*.72);
+  fx.glow(a-dx*peak,b-dy*peak,c-dz*peak,Math.min(gap,d*(strategic ? 2.53 : 1.8))*ignite,dt*1.86,RAMPS.exhaust);
+  const back = Math.min(len*.71,1.75*d);
+  const tx=a-dx*back, ty=b-dy*back, tz=c-dz*back;
+  if (!motor.lit) {
+    motor.lit=true;
+    rec.ex=tx; rec.ey=ty; rec.ez=tz;
+    if (strategic) fx.emitters.lights.pulse(fx.eye,a,b,c,4.9,.38,0xffb067,.8*gain);
+  }
+  payloadWake(fx,rec,tx,ty,tz,strategic?'booster':'salvo');
+}
+
+/** The first incandescent jet is rooted at the muzzle. Powder leaves
+ * via the two ports, expands sideways and rolls into the slipstream. */
+export function breechBlast(fx: Fx3D, large: boolean, x: number, y: number, z: number, dir: Vector3, bore: number) {
+  const { alpha, add, tongue, windX, windZ, lodN, lights } = fx.emitters;
+  const k = Math.hypot(dir.x,dir.z) || 1;
+  const sx=-dir.z/k, sz=dir.x/k;
+  const size = Math.min(large ? 1.28 : .72, bore*6);
+  const h = fx.hdr;
+  lights.pulse(fx.eye,x,y,z,large?5.8:3.1,large?.21:.14,0xffc27a,h*(large?1.04:.67));
+  const n = lodN(large?8:4);
+  for (let side=-1; side<=1; side+=2) {
+    const vx=sx*side-dir.x*.12, vy=-dir.y*.12, vz=sz*side-dir.z*.12;
+    tongue(x,y,z,vx,vy,vz,size*(large?1.19:1.05),3.35,.076,large?afterburn:hot,h*.73);
+    for(let i=0;i<n;i++){
+      const phase = (i+Math.random())*TAU/n;
+      const spread = .24*Math.sin(phase);
+      const v = random(6.9,11.7)*size;
+      const ax = (vx+dir.x*spread)*v, ay = (vy+.26*Math.cos(phase))*v, az = (vz+dir.z*spread)*v;
+      alpha.emit(x,y,z,ax+windX,ay+.5,az+windZ,random(.49,.96),size*.29,
+        size*(1.36+spread),2.8*side,4.1,.92,1+(i&1),i%3 ? RAMPS.powder : boundary);
+      if (!(i&1)) add.emit(x,y,z,ax*1.63,ay*1.63,az*1.63,random(.13,.37),size*.095,.009,0,2.9,-6,3,RAMPS.spark,h);
+    }
+  }
+}
+
+/** The two high-rate salvos have a single contact transient per warhead.
+ * The 16-cell rack scatters metal over a wider angle. The smaller cluster
+ * bomblets fire down and leave compact, nearly vertical dirt fans. */
+export function salvoHit(fx: Fx3D, x: number, y: number, z: number, missile: boolean, air: boolean, nx=0, nz=0) {
+  const { alpha, fire, add, heat, lights, spill, lodN, debris, windX, windZ }=fx.emitters;
+  const h = fx.hdr/(1+.36*heat.at(x,z));
+  heat.add(x,z,missile?.66:.53);
+  const s = missile ? 1.12 : .82;
+  const cy = y+.065;
+  lights.pulse(fx.eye,x,cy+.18,z,2.77*s,.18,missile ? 0xffb97c : 0xff871e,.84*h);
+  add.emit(x,cy,z,0,0,0,.084,s*1.8,s*.49,0,0,0,10,hot,h);
+  if (!air) {
+    spill(x,cy,z,2.88*s,.32,RAMPS.blastSpill,h*.55);
+    if (y<.36) fx.scorchMark(x,z,s*.51);
+  }
+  const phase=random(0,TAU);
+  const count=lodN(missile ? 3 : 2);
+  for (let i=0;i<count;i++) {
+    const a=phase+TAU*i/count, u=Math.cos(a), v=Math.sin(a);
+    const sp=missile ? random(2.9,6.1) : random(1.4,2.85);
+    const vx=u*sp+2.8*nx, vy=air ? random(-3,5) : missile ? random(1,4.8) : random(3.5,6.6), vz=v*sp+2.8*nz;
+    const spin=(i%2 ? 1 : -1);
+    fire.emit(x,cy,z,vx,vy,vz,random(.29,.61),.31*s,1.28*s,spin*1.76,3.76,.69,1+(i&1),RAMPS.fireball,h);
+    alpha.emit(x,cy,z,vx*.56+windX,.6+.51*vy,vz*.56+windZ,random(.7,1.52),.19*s,1.62*s,spin*.72,2.1,.94,1+(i&1),RAMPS.blastSmoke);
+    if (i===0 || !missile) debris.add(x,cy,z,vx*1.56,vy*1.28,vz*1.56,random(.038,.09),.16,.88);
+    if (!missile && y<.35) alpha.emit(x,cy,z,vx,vy*1.36,vz,.41,.11,.69,0,1.54,-10,7,front);
+    for (let j=0;j<3;j++) {
+      const speed=random(1.5,3.3);
+      add.emit(x,cy,z,vx*speed+random(-1,1),vy*speed,vz*speed+random(-1,1),
+        random(.15,.49),s*.073,.016,0,1.63,-16,3,j===1?RAMPS.cinder:RAMPS.spark,h);
+    }
+  }
+  fx.trauma=Math.min(1,fx.trauma+(missile?.055:.037));
+}
+
+/** A ring of separated casing fragments marks the real separation event.
+ * The bright fuse streaks belong to the real falling submunitions. */
+export function splitCarrier(fx: Fx3D, x: number, y: number, z: number, r: number) {
+  const { lights, alpha, debris, lodN }=fx.emitters;
+  const cy=y>0 ? y+.15 : .7+.25*r;
+  fx.clusterBurst(x,z,r,y);
+  lights.pulse(fx.eye,x,cy,z,3,.143,0xffd195,.8*fx.hdr);
+  const phase=random(0,TAU), n=lodN(10);
+  for (let i=0;i<n;i++) {
+    const a=phase+(i+Math.random()*.33)*TAU/n;
+    const u=Math.cos(a), v=Math.sin(a);
+    if (!(i&1)) debris.add(x,cy,z,u*5,random(.5,2.4),v*5,.082,.34,.47);
+    alpha.emit(x,cy,z,u*7,random(-.3,.8),v*7,.45,.25,1.18,.71,4.2,0,1+(i&1),steam);
+  }
+}
+
+/** A rolling, low skirt outruns the hot centre. A second sheet of dust
+ * curls back towards the rising column instead of inflating in place. */
+function surge(fx: Fx3D, x: number, z: number, radius: number, nuclear: boolean) {
+  const { alpha, lodN, windX, windZ }=fx.emitters;
+  fx.shockwave(x,z,radius*.86);
+  const phase=random(0,TAU), n=12+lodN(nuclear?29:17);
+  for (let i=0;i<n;i++){
+    const a=phase+(i+Math.random()*.41)*TAU/n;
+    const u=Math.cos(a), v=Math.sin(a);
+    const speed=radius*random(3.1,4.56);
+    const vx=u*speed+windX, vz=v*speed+windZ;
+    const d=radius*random(.13,.28);
+    const size=random(.34,.61)*radius;
+    alpha.emit(x+u*d,.157,z+v*d,vx,random(.4,1.3),vz,random(.96,1.69),
+      size*.23,size*1.56,random(-1.2,1.2),2.94,.1,1+(i&1),i%3===0 ? front : RAMPS.powder);
+    if (nuclear) alpha.emit(x+u*d,.25,z+v*d,vx*1.39,random(3,8),vz*1.39,
+      random(.36,.68),.26,size*1.2,1.12,2.36,-2,2,boundary);
+    if (i%3===1) alpha.emit(x+u*radius*.56,.13,z+v*radius*.56,-u*1.74,.71,-v*1.74,
+      1.39,.17,size,1.38,.77,.85,1,RAMPS.powder);
+  }
+}
+
+/** A 406 mm strike throws burning fuel and spall low and wide. The
+ * simulation's persistent fire field takes over as the lances cool. */
+export function incendiaryHit(fx: Fx3D, x: number, y: number, z: number, r: number) {
+  const { alpha, add, fire, heat, lights, later, spill, lodN, windX, windZ }=fx.emitters;
+  const h = fx.hdr/(1+.29*heat.at(x,z));
+  fx.explosion(x,z,r*.345,'fire',y,true,.75);
+  fx.scorchMark(x,z,r*.81);
+  surge(fx,x,z,r*.87,false);
+  if (y<.2) fx.dirtGeyser(x,z,1.6);
+  spill(x,y+.51,z,1.54*r,.54,afterburn,.42*h);
+  lights.pulse(fx.eye,x,y+.87,z,9,.34,0xff9823,h);
+  const n = lodN(9), phase=random(0,TAU);
+  for (let i=0; i<n; i++) {
+    const a=phase+(i+Math.random()*.52)*TAU/n, u=Math.cos(a), v=Math.sin(a);
+    const speed=r*random(1.91,3.12);
+    const vx=u*speed, vy=random(2.31,6.61), vz=v*speed;
+    const scale=random(.43,.78)*r;
+    const spin=i%2 ? 1 : -1;
+    fire.emit(x,y+.22,z,vx,vy,vz,random(.56,1.14),.29*scale,scale,spin*1.77,2.85,.47,
+      1+(i&1),afterburn,.83*h);
+    alpha.emit(x,y+.31,z,vx*.59+windX,vy*.83,vz*.59+windZ,random(1.44,2.48),
+      scale*.2,scale*1.45,spin*.76,2.25,1.18,1+(i&1),ash);
+    for (let j=0; j<4; j++){
+      const k=random(.7,1.35);
+      add.emit(x,y+.16,z,vx*k,vy*k+random(-1.3,1.3),vz*k,random(.28,.87),.126,.025,0,1.41,-11,3,RAMPS.cinder,h);
+    }
+  }
+  later(.19,()=>{
+    lights.pulse(fx.eye,x,y+1.15,z,8,.68,0xff530c,.57*h);
+    for (let i=0; i<n; i++) {
+      const a=phase+i*TAU/n, d=r*random(.24,.59);
+      const ax=x+Math.cos(a)*d, az=z+Math.sin(a)*d;
+      fire.emit(ax,.14,az,windX,random(1.42,3.69),windZ,random(.59,1.09),
+        .53,random(1.27,2.3),.63,1.78,-.32,8,RAMPS.flame,.79*h);
+    }
+  });
+}
+
+/** A single short optical pulse driven by the flash setting, then a hot
+ * bubble rolling up into a torus. The buoyant stem feeds it from below.
+ * Sizes and velocities are in scene units. The blast never moves the
+ * gameplay marker, even if it strikes the side of tall armour. */
+export function nuclearHit(fx: Fx3D, x: number, y: number, z: number, radius: number) {
+  const { add, alpha, fire, heat, lights, later, spill, lodN, windX, windZ }=fx.emitters;
+  const h = fx.hdr/(1+.27*heat.at(x,z));
+  const cy=y+.39;
+  heat.add(x,z,1.6);
+  fx.trauma = Math.min(1,fx.trauma+.52);
+  fx.flashA = Math.min(1,fx.flashA+.27);
+  fx.scorchMark(x,z,radius);
+  surge(fx,x,z,radius,true);
+  lights.pulse(fx.eye,x,cy+.91,z,14,.59,0xffdda5,1.33*h);
+  add.emit(x,cy,z,0,0,0,.13,radius*1.58,radius*.48,0,0,0,10,hot,h);
+  add.emit(x,cy,z,0,2,0,.37,radius*2.36,radius*.8,0,0,0,0,hot,.6*h);
+  spill(x,cy+.39,z,1.48*radius,.37,hot,.61*h);
+  // Hot material below a roof strike is drawn up into the column before
+  // the outer cap rolls over. Keep the foot narrow and fixed to the hit.
+  later(.1,()=>{
+    fire.emit(x,.34,z,windX,.68,windZ,.88,1.88,3.44,.55,.67,.57,8,afterburn,.73*h);
+    alpha.emit(x,.38,z,windX,2.52,windZ,1.97,1.74,3.77,.85,.73,.85,2,ash);
+  });
+  fire.emit(x,cy,z,windX,4.73,windZ,.91,radius*.69,radius*1.32,.5,.95,.5,1,hot,h);
+  const n=lodN(13), phase=random(0,TAU);
+  for(let i=0;i<n;i++) {
+    const a=phase+(i+.32*Math.random())*TAU/n, u=Math.cos(a), v=Math.sin(a);
+    const speed=random(4.58,5.94), climb=random(8.75,11.51);
+    const vx=u*speed+windX, vz=v*speed+windZ;
+    const spin=1.64*Math.sin(a);
+    const b=random(.73,1.11)*radius;
+    // The luminous cap and the slower-cooling smoke share a trajectory.
+    fire.emit(x,cy,z,vx,climb,vz,random(.86,1.56),b*.22,b*.94,spin,1.54,.24,
+      1+(i&1),i%3 ? RAMPS.fireball : afterburn,h*.78);
+    alpha.emit(x,cy,z,vx,climb,vz,random(2.68,4.12),b*.23,b*1.26,spin*.52,1.54,.52,
+      1+(i&1),ash);
+    for(let j=0;j<3;j++) {
+      const k=random(1.5,3.8);
+      add.emit(x,cy,z,u*k*speed,random(1.5,12),v*k*speed,random(.4,.94),.16,.047,0,1.36,-12,3,RAMPS.spark,h);
+    }
+  }
+  // Tint the underside after the white flash has collapsed. Staggering
+  // the draw-up keeps the outline narrow at its base even in silhouette.
+  for (let j=0;j<4;j++) later(.09+j*.34,()=>{
+    const k=.96-.28*j;
+    lights.pulse(fx.eye,x,cy+2.7,z,10,.51,0xff791d,k*h);
+    spill(x,cy+1.83,z,radius*1.42,.48,afterburn,.32*k*h);
+    const count=lodN(5);
+    for (let i=0;i<count;i++){
+      const a=phase+i*TAU/count+j, r=random(.18,.78);
+      const ax=x+Math.cos(a)*r, az=z+Math.sin(a)*r;
+      const vy=random(5.35,8.42)-1.14*j;
+      const height=.26+(3-j)*cy*.45;
+      fire.emit(ax,height,az,windX,vy,windZ,.84,1.12,2.61,-1.76,1.39,.68,1+(i&1),afterburn,k*h);
+      alpha.emit(ax,height,az,windX,vy,windZ,2.68,1.5,3.31,-.85,1.39,.92,1+(i&1),ash);
+    }
+  });
+}

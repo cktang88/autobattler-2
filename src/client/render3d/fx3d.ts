@@ -88,9 +88,9 @@ export const RAMPS = {
   ember: [4.2, 2.2, 0.4, 1, 3.2, 1.0, 0.08, 0.95, 0.7, 0.15, 0, 0],
   molten: [3.2, 2.0, 0.8, 1, 2.4, 0.9, 0.15, 0.9, 0.8, 0.15, 0.02, 0],
   gravity: [1.4, 0.6, 2.6, 1, 0.7, 0.25, 1.8, 0.8, 0.15, 0.02, 0.5, 0],
-  /** fallout: sickly radioactive green glow and haze */
-  rad: [1.2, 3.2, 0.6, 1, 0.5, 2.0, 0.3, 0.7, 0.1, 0.6, 0.1, 0],
-  radHaze: [0.35, 0.6, 0.22, 0.4, 0.3, 0.5, 0.2, 0.25, 0.25, 0.4, 0.18, 0],
+  /** Fine fallout glows at the lip of the danger zone. Heavy ash stays low. */
+  rad: [1.7, 2.45, .66, .93, .64, 1.74, .42, .74, .26, .68, .24, 0],
+  radHaze: [.31, .32, .19, .12, .22, .27, .17, .21, .2, .21, .17, 0],
   needle: [2.6, 3.0, 3.4, 1, 1.4, 1.8, 2.4, 0.8, 0.3, 0.4, 0.6, 0],
   /** barrel heat (spin-up guns): dull red to orange */
   heat: [1.6, 0.42, 0.08, 0.9, 1.4, 0.32, 0.05, 0.7, 0.8, 0.12, 0.02, 0],
@@ -3045,11 +3045,11 @@ export class Fx3D {
       f.acc += dt * (6 + f.r * f.r * 2.5) * this.lod * fade;
       while (f.acc >= 1) {
         f.acc--;
-        const a = Math.random() * 6.283, d = Math.sqrt(Math.random()) * f.r;
+        const a = Math.random() * 6.283, d = (Math.random()<.44 ? R(.92,1) : Math.sqrt(Math.random())) * f.r;
         const px = f.x + Math.cos(a) * d, pz = f.z + Math.sin(a) * d;
-        // glowing motes drifting up, a low green haze, the odd bright crackle
-        this.add.emit(px, 0.1, pz, R(-0.1, 0.1), R(0.3, 0.9), R(-0.1, 0.1), R(1.2, 2.4), R(0.05, 0.1), 0.02, 0, 0.2, 0.3, 3, RAMPS.rad, this.hdr);
-        if (Math.random() < 0.25) this.alpha.emit(px, 0.3, pz, R(-0.15, 0.15), R(0.05, 0.25), R(-0.15, 0.15), R(2, 3.5), R(0.6, 1.1), R(1.4, 2.2), R(-0.3, 0.3), 0.3, 0, 1 + (Math.random() < 0.5 ? 1 : 0), RAMPS.radHaze);
+        this.add.emit(px,.13,pz,this.windX*.48,R(.28,.95),this.windZ*.48,R(.78,1.95),R(.067,.119),.017,0,.21,.34,3,RAMPS.rad,this.hdr);
+        if (Math.random()<.22) this.alpha.emit(px,.23,pz,this.windX,.18,this.windZ,
+          R(1.52,2.71),.63,R(2.4,3.3),R(-.3,.3),.35,0,1+(Math.random()<.5?1:0),RAMPS.radHaze);
       }
     }
     for (let i = this.smokes.length - 1; i >= 0; i--) {
