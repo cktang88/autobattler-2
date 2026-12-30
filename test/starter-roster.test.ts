@@ -118,3 +118,21 @@ test('flechette calibration keeps the mobile Outrider price while reducing the R
     }
   }
 });
+
+test('each Riot kit defeats a machine gun swarm on equal supply, including the five stock alternatives', () => {
+  for (const [key, budget] of [
+    ['rotary', 770], ['darts', 1540], ['barrage', 990], ['dynamo', 550], ['quake', 1100],
+  ] as const) {
+    const kit = starter(key);
+    assert.equal(deployRole(kit), 'riot', key);
+    beats(kit, opening('buzzsaw'), budget);
+  }
+});
+
+test('paired Riot coils pay for chain stuns and stall a melee rush but cannot catch a skirmisher', () => {
+  const dynamo = starter('dynamo');
+  assert.equal(computeStats(dynamo).cost, 110);
+  assert.equal(computeStats({ ...dynamo, mounts: ['tesla', null] }).cost, 70);
+  beats(dynamo, starter('ripper'), 1650);
+  beats(opening('specter'), dynamo, 2200);
+});
