@@ -93,3 +93,25 @@ test('open airburst and siege brakes retain the exact firing lanes through recoi
     assert.ok(moving.every(p=>p.parent===near));
   }
 });
+
+test('induction and rail launchers have a recessed muzzle, distinct channels and live charge clamps',()=>{
+  for(const id of ['gauss','railgun']){
+    for(const far of [false,true]){
+      const g=buildGun(id,0,far,'mastiff');
+      const r=g.userData.boreDiameter*.5;
+      const tips=openTo(g,.82*r,.009);
+      assert.equal(tips.length,1);
+      assert.equal(tips[0].parent?.name,'recoil');
+      assert.deepEqual(tips[0].position.toArray(),[1,0,0]);
+      const slide=g.getObjectByName('recoil')!;
+      const inside=new T.Raycaster(new T.Vector3(1.02,0,0),new T.Vector3(-1,0,0));
+      const hit=inside.intersectObject(slide)[0];
+      assert.ok(hit.point.x>.98 && hit.point.x<.992,'liner inside the muzzle');
+      const sky=new T.Raycaster(new T.Vector3(.68,1,0),new T.Vector3(0,-1,0));
+      assert.equal(!!sky.intersectObject(slide).length,id==='gauss','rail slot must remain clear');
+      const selectors=new Set<number>();
+      g.traverse(o=>{ if(o.userData.machine)selectors.add(o.userData.machine[0]) });
+      if(!far)assert.deepEqual([...selectors].sort(),[4,5]);
+    }
+  }
+});

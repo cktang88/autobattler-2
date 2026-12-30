@@ -1,3 +1,4 @@
+import {fitAccelerator} from './magnetic.ts'
 import {Object3D} from 'three'
 import {billet,type Carving} from './outriderMill.ts'
 
@@ -62,11 +63,11 @@ function chamber(a:Carving,fast:boolean){
 
 // Rigid twin conductors under tension, feeding the same central launch
 // aperture. The lighter rifle has an exposed gap extending to the lip.
-function rails(a:Carving,light:boolean,exit:number,r:number) {
+function lightRails(a:Carving,exit:number,r:number) {
   const {stock,lathe,far}=a
   const n=far?9:22
-  const z=light?89:142,w=light?42:74,h=light?69:116
-  const cuff=light?981:1321
+  const z=89,w=42,h=69
+  const cuff=981
   lathe('steel',0,0,[[383,193],[635,204],[cuff-77,174],[cuff,137]],n)
   stock('steel',[[536,-136,137,176],[736,-181,169,213],[cuff-75,-147,144,183],[cuff,-142,123,166]],.14)
   stock('armor',[[674,88,154,184],[812,119,212,196],[cuff-22,103,162,148],[cuff+67,78,131,124]],.16)
@@ -89,49 +90,7 @@ function rails(a:Carving,light:boolean,exit:number,r:number) {
       a.sides(s).rod('trim',[x,0,z+w+22],[x,0,z+w+38],14,13,6)
     }
   }
-  if(!light){
-    // The axial sleeve stops behind the two clamp bands at the crown.
-    lathe('recess',0,0,[[cuff-7,74],[exit-171,72],[exit-97,68]],n)
-    for(const q of [cuff+476,exit-391]){
-      stock('steel',[[q,-88,98,192],[q+29,-139,138,221],[q+101,-117,137,218],[q+141,-96,109,196]],.14)
-      stock('armor',[[q+22,92,136,136],[q+41,99,147,178],[q+94,94,142,148]],.12)
-      if(!far){
-        for(const z of [-136,136])a.rod('trim',[q+59,134,z],[q+59,156,z],13,12,6)
-        a.rod('steel',[q+59,121,-71],[q+59,121,71],22)
-      }
-    }
-  }
-  crown(a,exit,r,light?67:113)
-}
-
-function coil(a:Carving,exit:number,r:number) {
-  const {lathe,far}=a
-  const n=far?10:24
-  lathe('steel',0,0,[[393,163],[793,181],[1577,133],[2077,107],[exit-64,89]],n)
-  lathe('recess',0,0,[[725,206],[1476,189],[1776,159]],n)
-  // Nested windings with progressively shorter acceleration stages.
-  for(const [x,w,radius] of [[691,383,246],[1151,290,229],[1503,222,206],[1801,151,174]]){
-    lathe('steel',0,0,[[x,radius*.89],[x+22,radius],[x+w-19,radius*.97],[x+w,radius*.89]],n)
-    lathe('armor',0,0,[[x+35,radius],[x+43,radius*1.04],[x+w*.56,radius*1.01],[x+w*.61,radius*.98]],n)
-    lathe('brass',0,0,[[x+w*.71,radius*.99],[x+w*.83,radius*.99]],n)
-    if(!far){
-      lathe('recess',0,0,[[x+7,radius],[x+32,radius]],n)
-      lathe('trim',0,0,[[x+15,radius*1.015],[x+22,radius*1.015]],n)
-      for(const z of [-1,1]){
-        a.rod('steel',[x+34,radius*.92,z*82],[x+w*.54,radius*.9,z*86],22)
-        a.rod('trim',[x+w*.27,radius*.92,z*83],[x+w*.27,radius*1.06,z*83],14,12,6)
-      }
-    }
-  }
-  for(const s of [-1,1]){
-    const {stock,rod}=a.sides(s)
-    stock('armor',[[529,-57,123,49,219],[924,-96,126,58,238],[1468,-109,48,38,209],[1822,-64,26,31,176]],.17)
-    if(far)continue
-    rod('steel',[735,-24,277],[1271,-23,259],18)
-    rod('trim',[1262,-23,261],[1721,-24,209],12)
-  }
-  lathe('steel',0,0,[[1972,128],[2051,137],[exit-72,111]],n)
-  crown(a,exit,r,129)
+  crown(a,exit,r,67)
 }
 
 function emitter(a:Carving,exit:number,r:number){
@@ -170,12 +129,17 @@ export function backstopGun(id:string,far:boolean){
   if(id!=='railgun'&&!light&&!gauss&&!ray)return
   const exit=light?2463:gauss?2342:ray?1844:2868
   const bore=light?30:gauss?58:ray?96:61
-  const fixed=billet(far),barrel=billet(far)
+  const fixed=billet(far)
   chamber(fixed,light)
-  if(gauss)coil(barrel,exit,bore)
-  else if(ray)emitter(barrel,exit,bore)
-  else rails(barrel,light,exit,bore)
-  const gun=fixed.finish(),slide=barrel.finish()
+  const gun=fixed.finish()
+  if(gauss||id==='railgun'){
+    fitAccelerator(gun,id,far,exit*.001,bore*.002)
+    return gun
+  }
+  const barrel=billet(far)
+  if(ray)emitter(barrel,exit,bore)
+  else lightRails(barrel,exit,bore)
+  const slide=barrel.finish()
   const tip=new Object3D()
   tip.name='muzzle';tip.position.x=exit*.001
   slide.name='recoil';slide.add(tip)

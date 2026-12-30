@@ -1,3 +1,4 @@
+import {magnetic} from './magnetic.ts';
 import {fieldArtillery} from './fieldArtillery.ts';
 import {concussion} from './riotBattery.ts';
 import {raiderArm} from './raiderArms.ts';
@@ -21,6 +22,7 @@ const colors = {ion:0x96c8ff, brass:0xc39045, armor:0x536060, steel:0x353c44, re
 
 /** Turret attachment in metres. The recoil node translates along the bore (+X). */
 export function buildGun(kind:string, seed:number, far:boolean, chassis='', flank=1, aspect=1): THREE.Group {
+  if(kind==='gauss'||kind==='railgun')return magnetic(kind,far);
   if(kind==='concussion')return concussion(far,flank);
   if(chassis!=='longarm' && (kind==='howitzer'||kind==='barrage'))return fieldArtillery(kind,far);
   if(kind==='hammer'||kind==='drill')return breachModel(kind,far);
@@ -326,106 +328,6 @@ function gunGeometry(kind:string, seed:number, far:boolean, chassis:string, flan
       new THREE.Vector3(x-.153,.174,.142*flank),new THREE.Vector3(x-.143,.096,.197*flank),
       new THREE.Vector3(x-.129,.067,.209*flank)]);
     mesh('rubber',new THREE.TubeGeometry(lead,9,.011,6,false),0,0,0);
-  }
-  if(chassis==='bastion'&&id==='railgun'){
-    // Each ion tube steps down from an arched mantlet to a narrow emitter.
-    // The upper fairing is split down its centre line. Shutters cover the
-    // outboard banks but leave their return ducts and copper vanes visible.
-    plate('steel',-.212,.181,.024,0,.522,.612,.89,-.114,.224);
-    plate('recess',-.156,.145,.092,0,.59,.711,.94,-.12,.248);
-    plate('armor',-.127,.121,.116,0,.586,.746,.949,-.119,.289);
-    plate('steel',.104,.169,.083,0,.538,.586,.933,-.107,.241);
-    plate('trim',.156,.172,.081,0,.477,.534,.96,-.137,.241);
-    plate('recess',.163,.184,.071,0,.456,.517,.926,-.14,.218);
-    for(const s of sides){
-      // The inner saddle continues below the conductors to the waist.
-      plate('steel',-.17,.127,-.098,s*.254,.248,.174,.738,-.19);
-      plate('steel',-.08,.196,-.069,s*.244,.176,.105,.815,-.366);
-      if(far)continue;
-      cover('armor',-.117,-.061,.032,0,.406,s*.635,.94,.985);
-      cover('steel',-.056,.073,.032,0,.397,s*.635,.94,.953);
-      plate('steel',-.129,.082,.409,s*.111,.037,.19,.964,-.367);
-      plate('armor',-.113,.084,.431,s*.112,.03,.166,.94,-.087);
-      tube('steel',-.063,.046,.45,s*.129,.011,.01,8);
-      for(const x of [-.073,.032]){
-        plate('steel',x,x+.021,.449,s*.129,.027,.057);
-        tube('trim',x+.004,x+.017,.465,s*.13,.01,.01,6).rotation.z=Math.PI/2;
-      }
-      const z=s*.361;
-      plate('recess',-.123,.104,.081,z,.267,.049,.96,-.156);
-      for(let i=0;i<8;i++){
-        const x=-.112+i*.024;
-        box('brass',x,x+.012,.062,z*1.075,.204,.017).rotation.z=-.112;
-      }
-      for(const x of [-.151,.056]){
-        plate('armor',x,x+.052,.075,z*1.048,.303,.064,.914,-.155);
-        tube('trim',x+.014,x+.031,.048,z*1.144,.019,.019,8).rotation.y=Math.PI/2;
-      }
-      loom('rubber',.019,[-.191,-.032,s*.251],[-.17,-.117,s*.353],
-        [.064,-.143,s*.363],[.163,-.104,s*.258]);
-    }
-    parent=recoil;
-    // Independent floating slide, interrupted shield panels, and a
-    // tapered flat-sided rail. The exposed waist separates the masses.
-    plate('recess',.074,.545,.01,0,.287,.316,.74,-.064);
-    plate('steel',.493,.978,0,0,.25,.229,.865,-.036,.168);
-    for(const s of sides){
-      const z=s*.14;
-      plate('armor',.179,.346,.003,z,.243,.112,.902,-.279);
-      plate('armor',.354,.473,.007,z*.946,.222,.111,.741,-.196);
-      plate('steel',.497,.704,.003,z*.773,.209,.082,.921,-.028);
-      plate('armor',.709,.926,.007,z*.706,.18,.076,.795,-.178);
-      plate('recess',.752,.974,-.022,s*.129,.11,.027,.956,-.037);
-      box('ion',.775,.985,-.024,s*.145,.029,.008);
-      if(far)continue;
-      // Machined steps below the upper guide and exposed dog-leg lines.
-      plate('steel',.169,.404,.109,s*.151,.049,.052,.836,-.294);
-      tube('trim',.213,.437,-.105,s*.154,.013,.014,10);
-      plate('steel',.331,.37,-.093,s*.156,.068,.066,.81,-.061);
-      tube('steel',.419,.512,-.081,s*.125,.025,.019,10);
-      plate('steel',.417,.503,.041,s*.128,.124,.089,.629,-.23);
-      tube('brass',.38,.574,.067,s*.097,.014,.014,10);
-      plate('armor',.541,.648,.117,s*.054,.044,.104,.925,-.146);
-      plate('armor',.654,.808,.112,s*.051,.043,.102,.854,-.114);
-      plate('armor',.813,.904,.106,s*.046,.039,.095,.876,-.132);
-      tube('trim',.556,.834,-.118,s*.069,.009,.008,8);
-      for(const x of [.303,.421,.517,.692,.89])
-        tube('steel',x,x+.018,.026,s*(x<.47?.186:.143),.012,.012,6).rotation.y=Math.PI/2;
-    }
-    plate('steel',.165,.535,.165,0,.117,.134,.725,-.235);
-    plate('armor',.182,.346,.211,0,.057,.142,.877,-.146);
-    plate('armor',.358,.501,.184,0,.059,.116,.748,-.137);
-    plate('steel',.514,.706,.141,0,.052,.104,.572,-.127);
-    if(!far){
-      plate('recess',.202,.302,.238,0,.012,.068,.91);
-      for(let i=0;i<5;i++)box('steel',.212+i*.018,.221+i*.018,.247,0,.013,.057);
-      box('trim',.532,.649,.164,0,.007,.033);
-      // Bastion's terminal bus follows the step in the shield. The
-      // ceramic eye under the nose is visible between the tie-downs.
-      for(const side of sides){
-        loom('steel',.012,[.619,.126,side*.084],[.667,.154,side*.079],
-          [.812,.144,side*.069],[.911,.122,side*.065]);
-        for(const x of [.694,.835]){
-          plate('steel',x,x+.024,.14,side*.071,.047,.071,.772,-.221);
-          tube('trim',x+.005,x+.021,.164,side*.071,.011,.01,8).rotation.z=Math.PI/2;
-        }
-        plate('steel',.823,.914,.061,side*.141,.081,.034,.869,-.373);
-        tube('ion',.892,.925,.076,side*.148,.016,.012,10);
-      }
-    }
-    // Rectangular ion aperture surrounded by a rolled lip and two
-    // separate cheeks. No solid barrel plug at the tip.
-    plate('steel',.913,.978,0,0,.286,.241,.985,0,.19);
-    plate('trim',.967,.98,0,0,.264,.211,.985,0,.196);
-    plate('recess',.978,.986,0,0,.246,.183,.973,0,.185);
-    for(const s of sides){
-      plate('steel',.957,.997,.003,s*.084,.209,.049,.855,.016);
-      plate('armor',.922,.991,s*.132,0,.024,.171,.869,-.061);
-    }
-    plate('glass',.983,.988,0,0,.201,.083);
-    plate('ion',.987,.991,0,0,.167,.039);
-    markMuzzle(1,0,0);
-    return gun;
   }
   // Warlord's upper and lower jackets ride a common shoulder slide.
   if (chassis==='warlord' && id==='cannon') {
@@ -1739,23 +1641,6 @@ function gunGeometry(kind:string, seed:number, far:boolean, chassis:string, flan
       }
       return gun;
     }
-    if(id==='railgun'){
-      // Outboard capacitor cassettes and high-current straps break the
-      // heavy gun's shoulder clear of the light rail rifle profile.
-      for(const sign of sides){
-        plate('steel',-.186,.587,.026,sign*.183,.192,.097,.493,-.373);
-        plate('armor',-.134,.412,.061,sign*.203,.191,.087,.69,-.354);
-        if(!far){
-          tube('steel',.138,.56,.066,sign*.218,.025,.018,10);
-          loom('trim',.012,[-.093,.116,sign*.192],[.061,.172,sign*.208],
-            [.319,.161,sign*.198],[.456,.109,sign*.179]);
-          for(const x of [.083,.279]){
-            plate('steel',x,x+.031,.139,sign*.192,.077,.067);
-            tube('trim',x+.006,x+.026,.144,sign*.227,.011,.011,8).rotation.y=Math.PI/2;
-          }
-        }
-      }
-    }
     if(id==='massdriver'){
       massDriver(workshop(),far);
       return gun;
@@ -1766,18 +1651,6 @@ function gunGeometry(kind:string, seed:number, far:boolean, chassis:string, flan
     markMuzzle(1,0,0);
     tube('recess',.39,.836,0,0,.081,.051);
     tube('light',.812,.864,0,0,.052,.036);
-    if(id==='gauss'){
-      for(const sign of sides){
-        const h=.107;
-        plate('steel',.21,.864,h*sign,0,.069,.249,.59,-sign*.52);
-        plate('armor',.275,.51,h*sign,0,.084,.309,.93,-sign*.514);
-        plate('team',.271,.313,h*sign,0,.087,.311,.979,-sign*.514);
-        if(!far)for(let j=0;j<4;j++){
-          const x=.526+j*.064;
-          box('trim',x,x+.024,h*sign,0,.062,.214);
-        }
-      }
-    }
     for(let i=0;i<count;i++){
       const angle=i*2*Math.PI/count, radius=rail?.129:.107, y=-radius*Math.sin(angle),z=radius*Math.cos(angle);
       const fin=(m:THREE.Mesh)=>{m.rotation.x=angle;};

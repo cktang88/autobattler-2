@@ -1,3 +1,4 @@
+import {fitAccelerator} from './magnetic.ts'
 import {smoothbore} from './smoothbore.ts'
 import * as T from 'three'
 import {forge} from './walkingPress.ts'
@@ -14,13 +15,6 @@ function join(parent:T.Group,f:Mill,length:number){
     m.geometry.scale(1/length,1,1)
     parent.add(m)
   }
-}
-
-function outlet(parent:T.Group,z:number){
-  const m=new T.Object3D()
-  m.name='muzzle'
-  m.position.set(1,0,z*.001)
-  parent.add(m)
 }
 
 // A compact pivoting breech keeps the rear shoulder inside the yoke at
@@ -63,48 +57,6 @@ function receiver(body:T.Group,far:boolean,length:number,gun:string){
   }
 }
 
-function rail(slide:T.Group,far:boolean,L:number){
-  const f=forge(far,1),{turn,cast}=f
-  turn('steel',[517,0,0],[1119,0,0],137,114,28)
-  turn('recess',[962,0,0],[1169,0,0],122,108,28)
-  turn('steel',[1092,0,0],[1206,0,0],131,109,22)
-  // A shielded acceleration gap remains visible through the separate
-  // conducting rails. The tip is the center of the gap at the last shoe.
-  cast('recess',[1161,-47,43,86],[1497,-51,42,69],[2423,-49,42,62],[2623,-43,36,48])
-  cast('light',[1231,37,55,13],[1591,39,56,18],[2474,38,54,12],[2604,32,44,7])
-  cast('armor',[717,81,134,68],[912,92,157,89],[1127,77,131,84],[1439,42,71,38])
-  for(const x of [819,1123]){
-    turn('steel',[x,0,0],[x+74,0,0],161,148,24)
-    if(!far)turn('brass',[x+27,0,0],[x+43,0,0],164,161,26)
-  }
-  join(slide,f,L/1000)
-  for(const s of [-1,1]){
-    const a=forge(far,s)
-    a.cast('steel',[646,-61,87,47,127],[989,-103,121,67,121],
-      [1356,-99,107,48,106],[2314,-86,92,38,94],[L-131,-67,55,31,84],[L,-51,49,19,79])
-    a.cast('recess',[1307,-41,56,19,151],[1744,-52,73,17,136],
-      [2636,-36,54,12,108],[L-88,-31,41,9,104])
-    a.cast('armor',[847,-4,77,26,149],[1223,17,128,36,147],
-      [1691,36,95,28,136],[1936,38,67,14,129])
-    a.cast('steel',[L-571,-61,51,23,97],[L-324,-76,89,49,104],
-      [L-112,-69,85,57,109],[L,-51,49,24,88])
-    a.cast('armor',[L-423,36,69,25,132],[L-191,22,96,34,133],[L-61,18,54,23,119])
-    a.cast('trim',[1436,-47,43,7,59],[2374,-44,47,8,54],[L,-39,42,6,52])
-    if(!far){
-      a.turn('steel',[936,-41,172],[2691,-48,119],19,14,13)
-      a.turn('trim',[1241,28,154],[2628,31,121],13,9,11)
-      a.turn('brass',[1153,11,179],[1341,9,161],21,18,15)
-      for(const x of [1374,1823,2421,2886]){
-        const z=161-(x-1374)*.013
-        a.turn('steel',[x,-68,z],[x+18,75,z],17,12,9)
-        a.bolt(x+8,14,z+7,11,true)
-      }
-    }
-    join(slide,a,L/1000)
-  }
-  outlet(slide,0)
-}
-
 export function monarchRifle(far:boolean,id:string){
   const twin=id==='twin120',railgun=id==='railgun',arc=id==='arclance'
   const L=twin?2810:railgun?3190:arc?2630:2740
@@ -115,12 +67,6 @@ export function monarchRifle(far:boolean,id:string){
   }
   const weapon=twin?smoothbore('twin120',far,'monarch'):new T.Group()
   receiver(weapon,far,L/1000,id)
-  if(!twin){
-    const slide=new T.Group()
-    weapon.userData.boreDiameter=.102
-    slide.name='recoil'
-    weapon.add(slide)
-    rail(slide,far,L)
-  }
+  if(!twin)fitAccelerator(weapon,'railgun',far,1,.102)
   return {length:L/1000,breadth:1,weapon}
 }
