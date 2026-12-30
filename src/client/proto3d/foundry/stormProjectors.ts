@@ -19,48 +19,62 @@ function contacts(n:number){
 // stud never moves with the charging arms. It is rigid with the slide.
 function pole(m:Part,y:number,z:number,a:number,core:boolean,far:boolean){
   const r=core?57:46, d=core?42:33
+  // A press-fit tungsten button carries the actual strike. The arc
+  // starts at this metal face, never on the corona behind its seat.
+  m.turn('machined',y,z,[[970,8],[989,8],[992,11],[996,11],[1000,7],[1000,0]],far?17:22)
   if(far){
-    m.turn('steel',y,z,[[341,r],[665,r-6],[864,d],[933,d-9]],18)
-    m.turn('brass',y,z,[[791,d-8],[802,d+3],[831,d+3],[838,d-8]],16)
+    m.turn('blued',y,z,[[341,r],[665,r-6],[864,d],[933,d-9]],18)
+    m.turn('copper',y,z,[[791,d-8],[802,d+3],[831,d+3],[838,d-8]],16)
     m.turn('trim',y,z,[[893,d-11],[911,d],[936,d],[945,d-7]],17)
-    m.turn('steel',y,z,[[932,d-7],[971,d-9],[989,14]],15)
-    m.turn('ion',y,z,[[986,14],[1000,9],[1000,0]],15)
+    m.turn('blued',y,z,[[932,d-7],[971,d-9],[986,15],[986,8]],15)
     return
   }
   // The root joint and the stem are separate castings. A split ring
   // retains the ceramic cartridge so the entire post can be serviced.
   m.turn('recess',y,z,[[282,r+1],[414,r],[541,r-15],[782,d-9],[913,d-15]],27)
-  m.turn('brass',y,z,[[387,r-8],[398,r+3],[436,r+3],[451,r-6]],23)
+  m.turn('copper',y,z,[[387,r-8],[398,r+3],[436,r+3],[451,r-6]],23)
   m.band('steel',y,z,401,433,r+8,3,24)
-  m.turn('glass',y,z,[[428,r-9],[479,r-12],[739,d-9],[813,d-15]],23)
+  m.turn('ceramic',y,z,[[428,r-9],[479,r-12],[739,d-9],[813,d-15]],23)
   const n=core?5:4
   for(let j=0;j<n;j++){
     const t=j/n,x=466+t*295,h=r+4-14*t
     const w=core?31:36
-    m.turn('steel',y,z,[[x,h-18],[x+9,h-17],[x+14,h-2],[x+19,h],
+    m.turn('ceramic',y,z,[[x,h-18],[x+9,h-17],[x+14,h-2],[x+19,h],
       [x+24,h-1],[x+w,h-18]],18)
     if(j===1||j===n-1)m.turn('trim',y,z,[[x+14,h-1],[x+17,h+1],[x+21,h+1]],18)
   }
   // Bare interruption in the jacket just behind the flash shield.
   // Only the inner arc is bright, leaving a dark rim in silhouette.
-  m.turn('brass',y,z,[[735,d-14],[749,d-3],[767,d-3],[771,d-11],
+  m.turn('copper',y,z,[[735,d-14],[749,d-3],[767,d-3],[771,d-11],
     [805,d-9],[814,d+1],[837,d-2],[845,d-9]],21)
-  m.band('ion',y,z,777,789,d-8,2,17)
-  m.turn('steel',y,z,[[819,d-8],[831,d+3],[857,d+3],[864,d],[883,d],
+  m.turn('glass',y,z,[[777,d-9],[779,d-7],[788,d-7],[789,d-9]],18).userData.excited=core?0xad6818:0x3e6cb1
+  m.turn('titanium',y,z,[[819,d-8],[831,d+3],[857,d+3],[864,d],[883,d],
     [891,d-8],[904,d-12]],28)
-  m.turn('recess',y,z,[[888,d-11],[892,d-4],[939,d-3],[947,d-6]],23)
-  m.band('trim',y,z,898,916,d+2,3,24)
-  m.turn('steel',y,z,[[927,d-7],[934,d],[952,d],[965,d-8],[971,22],[988,14]],24)
-  m.turn('brass',y,z,[[963,18],[970,23],[975,22],[987,16]],20)
-  m.turn('ion',y,z,[[982,15],[992,13],[1000,8],[1000,0]],20)
+  m.turn('carbide',y,z,[[888,d-11],[892,d-4],[939,d-3],[947,d-6]],23)
+  m.band('machined',y,z,898,916,d+2,3,24)
+  // The core gets three broad collector fingers per terminal while
+  // the lighter tower has a narrow, continuous flared corona guard.
+  const h=core?24:20
+  m.turn('blued',y,z,[[927,d-7],[934,d],[952,d],[965,d-8],[972,h],[974,h-2],
+    [974,7]],24)
+  m.turn('carbide',y,z,[[973,h-3],[987,15],[987,14],[978,14],[978,8]],20)
+  m.turn('glass',y,z,[[977,14],[982,13],[983,11],[978,8]],19).userData.excited=core?0xea9230:0x5796ff
+  if(core){
+    for(let k=0;k<3;k++){
+      m.casing('copper',y,z,a+tau*k/3,1.74,[[966,22],[984,14],[990,15],
+        [989,19],[977,25],[971,25]],2,6)
+    }
+  }else{
+    m.turn('copper',y,z,[[969,h-2],[974,h+2],[982,h],[987,17],[987,15]],20)
+  }
   // Each conducting insert has its own recessed collet nut and
   // castellated retention lugs. Leave the full end of the stud clear.
   for(let j=0;j<5;j++){
     const angle=a+tau*j/5
-    m.casing('steel',y,z,angle,.74,[[939,d-5],[961,d-8],[967,d-3],
+    m.casing('titanium',y,z,angle,.74,[[939,d-5],[961,d-8],[967,d-3],
       [954,d+3],[944,d+4]],4,5)
     const c=Math.cos(angle),s=Math.sin(angle)
-    m.rod('trim',[947,y+c*(d+1),z+s*(d+1)],
+    m.rod('machined',[947,y+c*(d+1),z+s*(d+1)],
       [949,y+c*(d+6),z+s*(d+6)],4,4,6)
   }
   // A divided tungsten mask rises around the outside of each tip.
@@ -101,7 +115,7 @@ function arrestor(rig:Projector,m:Part,a:number,core:boolean,vertical:boolean){
   for(const d of [-1,1]){
     const q=d*(core?56:38)
     m.rod('steel',f(312,144,q),f(461,161,q),16,15,13)
-    m.rod('trim',f(428,157,q),f(585,177,q),8,7,12)
+    m.rod('machined',f(428,157,q),f(585,177,q),8,7,12)
     rail.rod('steel',f(455,164,q),f(566,171,q),13,11,12)
     rail.rod('steel',f(471,165,q),f(476,183,q),11,11,10)
     rail.rod('trim',f(476,181,q),f(477,193,q),7,7,8)
@@ -135,12 +149,12 @@ function arrestor(rig:Projector,m:Part,a:number,core:boolean,vertical:boolean){
     m.conduit('trim',4.5,[f(678,143,w),f(713,151,w),f(804,146,w),
       f(847,144,w),f(889,123,w*.91)],9)
     m.rod('steel',f(847,129,w*.86),f(883,125,w*.93),9,10,12)
-    m.rod('brass',f(850,140,w),f(862,135,w),7,7,11)
+    m.rod('copper',f(850,140,w),f(862,135,w),7,7,11)
     m.rod('steel',f(716,133,w),f(721,156,w),8,7,11)
   }
   // Buried light leak under the moving rail. The front tips remain
   // the only hot points visible from the receiving end.
-  rail.rod('light',f(651,189,-v*31),f(720,181,-v*31),4,3,9)
+  rail.rod('trim',f(651,189,-v*31),f(720,181,-v*31),4,3,9)
   rail.seal()
 }
 
@@ -190,7 +204,7 @@ function manifold(rig:Projector,core:boolean) {
     q.rod('steel',[237,-134,168],[248,-131,165],15,15,11)
   }
   if(!far){
-    m.stock('recess',[[86,188,213,37],[159,177,214,41],[253,157,193,26]],.16)
+    m.stock('composite',[[86,188,213,37],[159,177,214,41],[253,157,193,26]],.16)
     for(let j=0;j<7;j++){
       const x=118+j*17,y=217-j*3
       m.rod('steel',[x,y-3,-37],[x+2,y-7,37],7,7,10)
@@ -209,7 +223,7 @@ function returns(rig:Projector,m:Part,a:number,core:boolean) {
   const c=Math.cos(a),s=Math.sin(a)
   const f=(x:number,d:number,u=0):Point=>[x,c*d-u*s,s*d+u*c]
   m.rod('steel',f(252,r-9),f(564,r-12),19,16,rig.far?5:15)
-  m.rod('brass',f(433,r+1),f(726,r-42),10,7,rig.far?5:13)
+  m.rod('copper',f(433,r+1),f(726,r-42),10,7,rig.far?5:13)
   // Bridge the gap to both adjacent ceramic stacks. The braid and
   // its bare conductor seat in a split insulated saddle at the knee.
   const span=core?1.54:1.08
@@ -250,7 +264,7 @@ function contactSet(rig:Projector,core:boolean,vertical:boolean){
     gun.userData.electrodes=contacts(count).map(({y,z})=>[y*.001,z*.001])
   }
   const m=section(slide)
-  m.turn('recess',0,0,[[241,119],[393,145],[521,82],[616,48],[682,34],[693,0]],rig.far?20:33)
+  m.turn('composite',0,0,[[241,119],[393,145],[521,82],[616,48],[682,34],[693,0]],rig.far?20:33)
   if(!rig.far){
     m.band('steel',0,0,423,447,116,3,32)
     m.band('brass',0,0,598,617,52,3,24)

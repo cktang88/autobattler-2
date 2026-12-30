@@ -87,21 +87,54 @@ export function cradle(rig:Projector,kind:MediumEnergy){
 // A recessed active face inside a chamfered, open metal lip. The aft
 // barrel is closed before the optical seat. The forward face stays
 // exactly on x=1000 so the exit marker is unchanged under recoil.
-export function iris(m:Part,r:number,far:boolean,stops:number){
-  m.turn('steel',0,0,[[879,r+12],[927,r+37],[973,r+34],[1000,r+17],
+export function iris(m:Part,r:number,far:boolean,kind:Exclude<MediumEnergy,'arclance'>){
+  const stops=kind==='plasma'?12:kind==='gravity'?8:9
+  m.turn('blued',0,0,[[879,r+12],[927,r+37],[973,r+34],[1000,r+17],
     [1000,r+2],[997,r],[936,r]],far?30:42)
-  m.turn('glass',0,0,[[934,r],[967,r],[985,r*.8],[988,0]],far?24:39)
-  m.turn('ion',0,0,[[983,r*.67],[989,r*.6],[991,0]],far?21:31)
+  // No flat emissive disc. The three installations share an outer
+  // sleeve but have different focal depths, return paths and optics.
+  m.turn('carbide',0,0,[[948,r],[946,r*.72],[918,0]],far?28:37)
   if(far)return
   m.band('trim',0,0,928,943,r+39,3,37)
-  m.turn('recess',0,0,[[965,r-3],[974,r-4],[988,r-2],[992,r]],37)
-  m.turn('brass',0,0,[[975,r-4],[978,r-6],[982,r-5],[985,r-3]],37)
-  m.turn('steel',0,0,[[984,r*.48],[988,r*.51],[991,r*.46],[988,r*.39]],33)
+  m.turn('titanium',0,0,[[995,r],[991,r-3],[982,r-3],[980,r-1],[953,r-4],[948,r*.69]],37)
+  if(kind==='plasma'){
+    // Three copper throats inject into the space around the tungsten
+    // cathode. The refractory insert has a break at each injection port.
+    m.turn('brass',0,0,[[940,18],[951,25],[962,23],[964,19],[957,15]],29)
+    m.turn('machined',0,0,[[941,16],[960,18],[969,10],[969,5],[965,0]],28)
+    m.turn('glass',0,0,[[945,56],[953,41],[951,22]],34).userData.excited=0xb340ea
+    for(let j=0;j<3;j++){
+      const a=tau*j/3
+      m.casing('copper',0,0,a,1.75,[[948,41],[952,60],[976,69],[978,58],[956,38]],6,12)
+      m.casing('ceramic',0,0,a,1.54,[[958,48],[974,62],[983,61],[972,50]],5,11)
+    }
+  }else if(kind==='gravity'){
+    // Eight interleaved magnetic pole shoes surround an empty axial
+    // channel. Recess the two windings at different depths.
+    m.turn('carbide',0,0,[[944,48],[949,36],[944,31],[933,28]],33)
+    m.turn('glass',0,0,[[944,51],[951,38],[947,31]],35).userData.excited=0x6732e2
+    m.turn('glass',0,0,[[947,70],[961,67],[957,53]],36).userData.excited=0x4824b9
+    for(let j=0;j<8;j++){
+      const a=j*tau/8
+      m.casing('titanium',0,0,a,.61,[[948,42],[967,43],[979,55],[977,61],[945,58]],13,5)
+      m.casing('copper',0,0,a+.28,.53,[[960,69],[984,78],[986,84],[963,85]],9,4)
+    }
+  }else{
+    // A short apochromatic objective under a nine-bladed diaphragm.
+    const lens=m.turn('glass',0,0,[[938,47],[946,39],[952,24],[955,11],[956,0]],36)
+    lens.userData.aperture=.047
+    lens.userData.excited=0x300660
+    m.turn('glass',0,0,[[947,50],[958,43],[962,37],[948,35]],36).userData.excited=0x6d10d2
+    for(let j=0;j<9;j++){
+      const a=tau*j/9
+      m.casing('blued',0,0,a,.67,[[955,42],[969,40],[988,50],[978,55],[962,54]],12,6)
+    }
+  }
   for(let j=0;j<stops;j++){
     const a=tau*j/stops,f=radial(a)
-    m.casing('steel',0,0,a,5.6/stops,[[942,r+21],[981,r+19],[987,r+25],
+    m.casing('titanium',0,0,a,5.6/stops,[[942,r+21],[981,r+19],[987,r+25],
       [967,r+40],[953,r+39]],3,5)
     m.rod('recess',f(989,r+13),f(1000,r+13),4.6,4.5,10)
-    m.rod('trim',f(998,r+13),f(1000,r+13),2.3,2.2,6)
+    m.rod('machined',f(998,r+13),f(1000,r+13),2.3,2.2,6)
   }
 }

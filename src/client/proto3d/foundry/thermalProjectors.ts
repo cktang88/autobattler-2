@@ -126,7 +126,7 @@ export function siegeProjector(far:boolean){
   lathe('trim',0,0,[[271,158],[282,166],[298,165],[305,152]],n)
   if(!far){
     lathe('glass',0,0,[[337,114],[532,103],[689,98]],n)
-    head.turn('glass',0,0,[[351,117],[365,119],[523,109],[599,105]],n).userData.excited=0x79258e
+    head.turn('glass',0,0,[[351,117],[365,119],[523,109],[599,105]],n).userData.excited=0x1b4d79
   }
   lathe('steel',0,0,[[536,111],[573,145],[613,143],[659,106],[768,98]],n)
   lathe('armor',0,0,[[628,106],[662,129],[741,119],[771,92]],n)
@@ -137,13 +137,13 @@ export function siegeProjector(far:boolean){
   // head is behind it, visible through the eight quench slots on charge.
   if(!far){
     head.turn('machined',0,0,[[928,52],[940,53],[947,47],[947,40],[934,37],[931,33]],34)
-    head.turn('glass',0,0,[[927,41],[935,32],[934,15]],32).userData.excited=0x9228cb
+    head.turn('glass',0,0,[[927,41],[935,32],[934,15]],32).userData.excited=0x2674aa
     head.turn('carbide',0,0,[[928,13],[938,17],[942,13],[942,10],[933,8],[930,0]],24)
     for(let i=0;i<8;i++){
       const a=i*Math.PI/4
       shoe('ceramic',938,955,49,66,a,.49,1.033)
       shoe('steel',948,954,59,72,a,.25,.97)
-      head.turn('glass',0,0,[[935,69],[941,58],[937,51]],4,a+.39,.31).userData.excited=0x6b1e95
+      head.turn('glass',0,0,[[935,69],[941,58],[937,51]],4,a+.39,.31).userData.excited=0x23577f
     }
   }
   // The supports are continuous between the reaction mass and the

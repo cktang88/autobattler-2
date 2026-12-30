@@ -45,19 +45,25 @@ for(const [chassis,id,mounts] of installs)test(chassis+' '+id+' has a centred, u
       const arc=id==='arclance'
       const front=arc?gun.electrodes!:[new T.Vector3(0,0,0)]
       const r=front.map(()=>Infinity)
-      let nose=-Infinity
+      let nose=-Infinity,source=-Infinity
       for(let j=0;j<position.count;j++){
         p.fromBufferAttribute(position,j).multiply(slide.scale)
         nose=Math.max(nose,p.x)
+        assert.ok(uv.getY(j)<=1,'always-on light in the recoil assembly')
+        if(machine?.getX(j)===2&&machine.getW(j)>0)source=Math.max(source,p.x)
         if(machine?.getX(j)===5){
           delta.set(machine.getY(j),machine.getZ(j),machine.getW(j))
           travel.add(delta.toArray().join('/'))
           nose=Math.max(nose,p.x+delta.x/8192*slide.scale.x)
         }
         if(Math.abs(p.x-tip.x)>1e-6)continue
-        if(arc&&uv.getY(j)<=1)continue
+        if(arc&&(uv.getY(j)<.7||(machine?.getX(j)??0)>1))continue
         q.subVectors(p,tip)
         for(let k=0;k<front.length;k++)r[k]=Math.min(r[k],q.distanceTo(front[k]))
+      }
+      if(!far){
+        assert.ok(source>tip.x*.9,'missing powered throat')
+        assert.ok(source<tip.x*.99,'power projects into the exit lip')
       }
       assert.equal(travel.size,far?0:arc?4:id==='gravity'?4:3)
       assert.ok(Math.abs(nose-tip.x)<1e-6,'metal extends past the firing plane')

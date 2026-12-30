@@ -31,12 +31,17 @@ for(const [chassis,mounts] of layouts)test(chassis+' arcs start on the exposed c
       // Charge drives just the arm sliders. The facing on the terminal
       // cannot be translated by that channel, even at maximum extension.
       const tips:number[]=[],arms=new Set<string>()
+      let corona=false
       for(let j=0;j<position.count;j++){
-        if(uv.getY(j)>1&&machine?.getX(j)!==5)tips.push(j)
+        // Only solid, unpowered conductive metal qualifies as a contact.
+        assert.ok(uv.getY(j)<=1,'always-on light on a conducting post')
+        if(uv.getY(j)>.7&&(machine?.getX(j)??0)<=1)tips.push(j)
+        if(machine?.getX(j)===2&&machine.getW(j)>0)corona=true
         if(machine?.getX(j)===5)arms.add([machine.getY(j),machine.getZ(j),machine.getW(j)].join('/'))
       }
       assert.equal(arms.size,far?0:poles)
       assert.ok(tips.length>0)
+      assert.equal(corona,!far,'charged corona channel missing')
       assert.equal(gun.muzzles.length,poles===3?3:1)
       assert.equal(gun.muzzles[0].parent,vertical?gun.yaw:gun.recoil)
       for(let j=0;j<6;j++){
