@@ -53,7 +53,7 @@ export function outboardStations(id:string, arms:ModuleDef[], drive:string) {
     const size=id==='carrier'?(m.mount==='L'?(aa?.231:.296):(aa?.176:.209)):
       id==='dreadnought'?(m.mount==='L'?.317:.194):
       id==='goliath'&&m.id==='inferno'?.318:
-      id==='monolith'||id==='lance'?.186:m.mount==='XL'?.28:m.mount==='L'?.231:m.mount==='M'?.155:.116;
+      id==='monolith'||id==='lance'?(drive==='legs'?.231:.186):m.mount==='XL'?.28:m.mount==='L'?.231:m.mount==='M'?.155:.116;
     let [root,seat,down=false]:Pair=cheeks[id]??[[0,0,0],[0,0,0]];
     if(air){
       if(id==='carrier'){

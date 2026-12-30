@@ -482,10 +482,13 @@ export function trackedOffsets(d: Design) {
   return out;
 }
 
-// Siege walker pivots use fractions of the hull beam. The anti-air fork rides
-// on the main cradle while the ground gun hangs below a fixed chin.
-export const lanceBed={race:.164,lead:.197,axis:.332,flak:[.427,.355,.430] as const,flakSize:.165,flakLead:.215}
-export const monolithBed={race:.156,lead:.462,axis:.346,crown:.30,flak:[.542,.482,.397] as const,flakSize:.203,flakLead:.253,flakAxis:.236}
+// Siege walkers twist at the lumbar joint. All three pivots are measured
+// from that joint in fractions of the beam. A defense gun occupies the
+// free wrist or the upper shoulder on the opposite side of the battery.
+export const lanceBed={race:.129,lead:.256,side:-.319,axis:.477,wrist:[.352,.024,.349] as const,
+  flak:[.318,.538,.397] as const,flakSize:.203,flakLead:.215}
+export const monolithBed={race:.135,lead:.362,side:-.337,axis:.196,crown:.339,wrist:[.338,-.012,.367] as const,
+  flak:[.346,.552,.368] as const,flakSize:.203,flakLead:.253,flakAxis:.236}
 
 function siegeWalkerOffsets(d:Design) {
   const bed=d.chassis==='lance'?lanceBed:d.chassis==='monolith'?monolithBed:undefined;
@@ -495,12 +498,12 @@ function siegeWalkerOffsets(d:Design) {
     return mod&&mod.kind==='weapon'?[{slot,mod}]:[];
   });
   if(!arms.length||arms.length>2||arms.some(({slot})=>slot>1))return;
-  const [w,l]=artBox(CHASSIS_BY_ID.get(d.chassis)!);
+  const [w]=artBox(CHASSIS_BY_ID.get(d.chassis)!);
   const out:{x:number;y:number}[]=[];
-  out[arms[0].slot]={x:(arms[0].mod.id==='stormtower'?monolithBed.crown:bed.lead)*w,y:0};
+  out[arms[0].slot]={x:(arms[0].mod.id==='stormtower'?monolithBed.crown:bed.lead)*w,y:bed.side*w};
   if(arms.length===2){
-    const chin=outboardStations(d.chassis,arms.map(a=>a.mod),'legs')[1];
-    out[arms[1].slot]=chin?{x:l*chin.seat[0]+.082*w*chin.scale,y:w*chin.seat[2]}:
+    const wrist=outboardStations(d.chassis,arms.map(a=>a.mod),'legs')[1];
+    out[arms[1].slot]=wrist?{x:w*(bed.wrist[0]+.082*wrist.scale),y:w*bed.wrist[2]}:
       {x:w*(bed.flak[0]+bed.flakSize*bed.flakLead),y:w*bed.flak[2]};
   }
   return out;

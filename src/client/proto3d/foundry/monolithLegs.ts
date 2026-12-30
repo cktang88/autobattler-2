@@ -1,98 +1,104 @@
 import * as T from 'three'
 import { forge, mountLeg } from './walkingPress.ts'
+import { mantleForge, toeGuard } from './mantleForge.ts'
 
-// Central armored keel and two forward folding links. The hip seals sit
-// behind individual guards, with a deep slot separating them from the
-// walking knee. Keep the long heel over unpainted, replaceable shoes.
-export function monolithLegs(far:boolean) {
+// The pelvic shaft turns in the hip flanges, not the waist. During a
+// stride the patella moves with the thigh and the high boot passes just
+// behind it. Every section is made in hip-local coordinates.
+export function monolithLegs(far:boolean){
   const gear=new T.Group()
-  const keel=forge(far,1)
-  keel.cast('steel',[-314,-107,-3,102],[-187,-159,23,167],[-22,-183,31,188],
-    [136,-139,33,171],[292,-91,-8,127])
-  keel.cast('armor',[-298,-131,-72,87],[-175,-178,-79,141],
-    [-17,-186,-106,151],[157,-168,-71,128],[277,-111,-51,82])
-  keel.turn('steel',[0,-121,-282],[0,-121,282],94,94,28)
-  keel.cast('recess',[173,-162,0,109],[276,-111,-34,103],[318,-101,-31,78])
-  if(!far) {
-    for(let j=0;j<6;j++){
-      const y=-98+j*12
-      keel.turn('steel',[322,y,-73],[322,y,73],5,5,7)
-    }
-    for(const z of [-76,76]){
-      keel.turn('steel',[-324,-83,z],[-338,-78,z],28,31)
-      keel.turn('recess',[-336,-78,z],[-344,-78,z],17,17)
-    }
-  }
-  gear.add(keel.finish())
+  const pelvis=mantleForge(far)
+  pelvis.press('steel',[-178,-54,92,69],[-137,-103,121,107],[-59,-131,102,148],[4,-81,75,97])
+  pelvis.turn('steel',[0,-78,-186],[0,-78,186],73,73,26)
+  pelvis.press('armor',[-182,33,89,34],[-154,57,119,69],[-88,91,135,86,0,8],[-58,103,122,73])
+  pelvis.press('recess',[-150,112,122,41],[-123,122,132,47],[-102,121,137,53])
+  if(!far)for(let i=0;i<4;i++)pelvis.turn('steel',[123+i*4,-147+i*12,-32],[123+i*4,-147+i*12,32],4,4,8)
+  gear.add(pelvis.finish())
   for(const s of [-1,1]){
-    const hip=forge(far,s),leg=forge(far,s),shin=forge(far,s)
-    const x=197+s*23,y=-226,z=48
-    const a=-19+s*56,b=-437,c=57
-    hip.turn('recess',[0,-121,111],[0,-121,202],105,103,24)
-    hip.turn('steel',[0,-121,134],[0,-121,165],113,108,24)
-    hip.piston([-223,-56,99],[-66,-122,238],26)
-    hip.cast('steel',[-262,-149,-37,58,205],[-177,-207,-23,83,229],
-      [-73,-168,35,91,239],[41,-129,21,46,231])
-    hip.cast('armor',[-251,-139,-62,44,241],[-193,-206,-91,57,271],
-      [-111,-154,-42,63,273],[-71,-99,-21,42,265])
-    hip.pipe(14,[-199,-84,174],[-212,-144,198],[-136,-183,177],[-43,-171,211])
+    const hip=forge(far,s),thigh=mantleForge(far,s),shin=mantleForge(far,s)
+    const x=143+s*18,y=-407,z=46
+    const a=-12+s*48,b=-878,c=81
+    hip.turn('recess',[0,-78,92],[0,-78,149],94,93,22)
+    hip.turn('steel',[0,-78,123],[0,-78,144],96,95,26)
+    hip.turn('brass',[0,-78,132],[0,-78,138],97,98,22)
+    hip.piston([-74,-17,63],[-128,-123,162],19)
+    hip.cast('steel',[-172,-107,-53,19,132],[-122,-154,-28,53,140],[-42,-126,-17,46,131])
+    hip.pipe(8,[-48,9,101],[-128,-8,114],[-155,-47,150],[-121,-137,182])
     gear.add(hip.finish())
 
-    // The flexor pack is on the inboard face to clear the projecting
-    // knee armor. The exposed lateral piston controls the final reduction.
-    leg.journal(0,0,0,97,106)
-    leg.journal(x,y,z,78,121)
-    leg.cast('steel',[-74,-67,38,54,12],[8,-176,81,93,8],[92,-223,0,96,23],
-      [x+19,y-67,y+108,94,z],[x+85,y-34,y+48,73,z])
-    leg.piston([-78,-33,-68],[x-67,y-53,z-71],25)
-    leg.piston([38,17,96],[x-11,y+52,z+91],22)
-    leg.cast('armor',[15,-74,24,39,97],[72,-151,-8,56,94],
-      [x-57,y-11,y+162,63,z+52],[x+17,y-41,y+81,52,z+43])
-    leg.sheet('steel',61,[46,-85,112,36,13],[x-46,-53,159,y+172,y+141],
-      [x+67,-47,173,y+133,y+108],[x+139,-29,129,y+56,y+42])
-    leg.sheet('armor',45,[54,-77,111,52,32],[x-22,-64,164,y+182,y+142],
-      [x+41,-72,171,y+163,y+119],[x+102,-49,143,y+126,y+101])
-    leg.sheet('team',15,[x+6,-68,173,y+184,y+141],[x+49,-66,172,y+166,y+133])
-    // The knee shield straddles the bearing instead of hiding the hub.
-    leg.cast('steel',[x+47,y-57,y+64,89,z],[x+67,y-85,y+106,116,z],
-      [x+133,y-51,y+87,95,z],[x+158,y-32,y+39,71,z])
-    leg.cast('armor',[x+63,y+41,y+152,105,z],[x+98,y+26,y+124,112,z],
-      [x+153,y+13,y+67,91,z],[x+174,y+21,y+41,57,z])
-    leg.cast('armor',[x+58,y-85,y-29,104,z],[x+95,y-96,y-9,113,z],
-      [x+161,y-64,y-9,82,z],[x+169,y-37,y-17,61,z])
-    leg.cast('recess',[x+122,y-28,y+41,96,z],[x+172,y-14,y+22,62,z])
-    leg.panel('steel',z+99,21,[[x+7,y+102],[x+78,y+37],[x+148,y+12],[x+121,y+92],[x+2,y+152],[x-33,y+137]])
-    leg.panel('armor',z+116,14,[[x+11,y+110],[x+61,y+63],[x+123,y+43],[x+107,y+92],[x+4,y+146],[x-12,y+137]])
-    leg.cast('steel',[x+36,y-49,y+7,93,z],[x+71,y-65,y+13,121,z],[x+139,y-35,y+16,83,z])
-    if(!far) {
-      leg.turn('steel',[x+17,y+109,z+112],[x+17,y+109,z+138],22,21,16)
-      leg.bolt(x+17,y+109,z+133,9,true)
-      leg.pipe(6,[x+18,y+124,z+128],[x+46,y+93,z+134],[x+106,y+63,z+138],[x+138,y+18,z+94])
-      for(const q of [-9,4,17])leg.turn('steel',[x+174,y+q,z-63],[x+174,y+q,z+63],5,4,8)
-      leg.pipe(8,[22,-58,86],[51,-112,139],[x-51,y+18,z+91],[x+7,y+31,z+73])
-      leg.turn('steel',[x+41,y+116,z-121],[x+41,y+108,z+117],9,11)
-      for(const t of [-64,64])leg.bolt(x+38,y+147,z+t)
+    // Two polished actuator rods emerge beneath the upper cuirass.
+    // The floating guard attaches above them on an outboard clutch.
+    thigh.journal(0,0,0,83,79)
+    thigh.journal(x,y,z,73,85)
+    thigh.turn('steel',[0,0,93],[0,0,113],47,42,22)
+    thigh.turn('armor',[0,0,107],[0,0,123],37,28,18)
+    if(!far)for(let j=0;j<8;j++){
+      const u=Math.cos(j*Math.PI/4),v=Math.sin(j*Math.PI/4)
+      thigh.turn('steel',[u*58,v*58,84],[u*58,v*58,99],9,7,9)
+      thigh.bolt(u*58,v*58,99,5,true)
     }
-    shin.journal(a,b,c,66,96)
+    thigh.press('steel',[y-39,x-20,x+42,49,z],[y+32,x-61,x+67,82,z],[-208,7,110,67,27],[-78,-69,71,79,4],[29,-56,53,48])
     for(const d of [-1,1]){
-      const q=d*63
-      shin.piston([x-43,y-17,z+q],[a-17,b+13,c+q],24)
-      shin.turn('steel',[x+24,y-44,z+q],[a+34,b-12,c+q],18,16,16)
+      thigh.piston([-36,-61,d*63],[x-67,y+18,z+d*53],22)
+      thigh.piston([66,-87,d*57],[x+23,y+57,z+d*48],18)
     }
-    const r=a+(x-a)*.52,t=b+(y-b)*.52
-    shin.cast('steel',[a-51,b-28,b+46,48,c],[a+27,b-43,b+76,91,c],
-      [r+53,t-106,t+22,103,c],[x+66,y-89,y-18,66,z])
-    shin.cast('armor',[a+26,b-23,b+49,73,c],[r,t-109,t+18,98,c],
-      [r+48,t-81,t+48,109,c],[x+52,y-104,y-56,76,z])
-    shin.sheet('steel',33,[r-26,c-93,c+113,t-43,t-51],[r+49,c-106,c+100,t+25,t+13],
-      [x+66,z-64,z+73,y-69,y-101])
-    shin.sheet('armor',32,[r-16,c-98,c+101,t-44,t-52],[r+53,c-102,c+92,t+37,t+11],[x+73,z-56,z+67,y-63,y-87])
+    thigh.press('steel',[-316,x-38,x+17,44,z+21],[-243,14,175,83,47],[-133,-37,164,86,32],[-71,-36,119,74,22])
+    thigh.press('armor',[-285,94,149,68,44],[-246,68,189,85,39],[-141,5,177,97,34,8],[-69,26,121,84,22],[-45,53,92,59,11])
+    thigh.panel('steel',102,29,[[6,-168],[66,-290],[132,-238],[154,-158],[66,-76],[2,-101]])
+    thigh.panel('armor',127,18,[[22,-172],[64,-258],[126,-237],[144,-152],[67,-91],[13,-121]])
+    thigh.panel('team',145,5,[[37,-201],[55,-237],[135,-178],[140,-144]])
+    thigh.press('recess',[y-71,x+21,x+66,43,z],[y-15,x+16,x+113,78,z],[y+68,x+22,x+117,72,z],[y+95,x+8,x+76,61,z])
+    thigh.press('armor',[y-61,x+64,x+89,55,z],[y+11,x+76,x+144,86,z,14],[y+81,x+44,x+131,98,z,19],[y+121,x+32,x+69,71,z])
+    thigh.press('steel',[y-44,x+78,x+101,22,z],[y+11,x+127,x+151,29,z],[y+65,x+105,x+147,21,z])
+    thigh.panel('armor',z+85,17,[[x+61,y-31],[x+104,y+27],[x+81,y+79],[x+10,y+91],[x+61,y+38]])
     if(!far){
-      shin.pipe(9,[x-18,y-32,z+94],[r+21,t+33,c+121],[r-33,t-7,c+116],[a+5,b+29,c+81])
-      shin.turn('steel',[x-24,y-88,z+87],[x-24,y-88,z+113],19,18,14)
-      shin.bolt(x-24,y-88,z+112,9,true)
+      thigh.pipe(8,[-57,-44,65],[-94,-124,64],[-25,-236,91],[x-35,y+48,z+67])
+      thigh.pipe(7,[-75,-49,33],[-113,-127,40],[-35,-219,61],[x-55,y+49,z+44])
+      thigh.turn('steel',[20,-106,115],[20,-106,137],19,19,17)
+      thigh.bolt(20,-106,137,8,true)
+      thigh.bolt(111,-216,147,6,true)
+      thigh.bolt(x+74,y+48,z+105,7,true)
+      thigh.bolt(x+35,y+80,z+99,5,true)
     }
-    mountLeg(gear,'monolith',far,s,[0,-121,242],[x,y,z],[a,b,c],111,leg.finish(),shin.finish())
+    shin.journal(a,b,c,66,85)
+    const m=(a+x)*.5,n=(b+y)*.5,q=(z+c)*.5
+    shin.press('steel',[b-29,a-36,a+32,49,c],[b+37,a-59,a+63,73,c],
+      [n,m-62,m+53,61,q],[y-41,x-59,x+46,79,z],[y+16,x-46,x+44,61,z])
+    for(const d of [-1,1]){
+      shin.piston([x-81,y-47,z+d*62],[a-77,b+47,c+d*63],21)
+      shin.piston([x+37,y-22,z+d*65],[a+55,b+34,c+d*51],18)
+      shin.turn('steel',[x-67,y-18,z+d*32],[x-87,y-72,z+d*72],27,26,14)
+    }
+    // The rear castings guard the oil reservoirs. Negative space along
+    // the sides leaves both ankle pistons visible from ground level.
+    shin.press('steel',[n-49,m-111,m-12,49,q],[n+32,m-144,m+3,82,q],[y-54,x-152,x-17,79,z],[y+13,x-98,x-46,53,z])
+    shin.press('armor',[n-12,m-136,m-81,61,q],[n+86,m-144,m-7,96,q],[y-52,x-159,x-75,85,z],[y-14,x-104,x-47,63,z])
+    shin.press('armor',[b+44,a+22,a+89,59,c],[b+144,a+4,a+119,82,c,11],
+      [n+18,m-3,m+133,105,q,16],[y-87,x-9,x+98,92,z],[y-67,x+21,x+66,67,z])
+    shin.press('steel',[b+76,a+83,a+113,37,c],[b+169,a+99,a+131,49,c],
+      [n+51,m+69,m+144,64,q],[y-112,x+58,x+100,44,z])
+    shin.press('steel',[b-51,a+58,a+119,104,c],[b+9,a+27,a+142,97,c,14],[b+53,a+8,a+103,72,c])
+    shin.press('armor',[b-37,a+111,a+146,81,c],[b+2,a+83,a+151,104,c,9],[b+58,a+33,a+109,85,c],[b+78,a+44,a+75,63,c])
+    shin.press('steel',[b-70,a-68,a+14,51,c],[b-28,a-99,a+57,74,c],[b+13,a-77,a+63,74,c])
+    shin.press('armor',[b-49,a-163,a-52,69,c],[b-1,a-145,a-61,79,c],[b+78,a-103,a-42,51,c])
+    shin.press('recess',[b+209,m+111,m+141,39,q],[n+47,m+104,m+148,43,q],[n+74,m+99,m+130,27,q])
+    shin.press('armor',[b+146,a+72,a+138,42,c],[n+11,m+105,m+143,54,q],[n+30,m+119,m+153,53,q])
+    shin.panel('steel',q+97,18,[[m-11,n+9],[m+29,n-26],[m+88,n+41],[x+27,y-125],[x-18,y-96],[m-54,n+102]])
+    if(!far){
+      for(const s of [-1,1]){
+        shin.piston([a-63,b+73,c+s*49],[a-113,b-39,c+s*62],17)
+        shin.pipe(6,[x+44,y-123,z+s*78],[m+49,n,q+s*99],[a+79,b+87,c+s*79],[a+27,b+18,c+s*86])
+      }
+      for(let i=0;i<3;i++)shin.turn('steel',[m+151,n+27+11*i,q-35],[m+151,n+27+11*i,q+35],4,4,7)
+      shin.pipe(9,[x-13,y-26,z+73],[x-72,y-106,z+115],[m-26,n+15,q+104],[a-11,b+94,c+55],[a-31,b+30,c+67])
+      shin.turn('steel',[x-51,y-125,z+54],[x-51,y-125,z+108],24,22,17)
+      shin.bolt(x-51,y-125,z+108,9,true)
+      shin.bolt(m+51,n+51,q+117,7,true)
+      shin.bolt(a+41,b+33,c+84,7,true)
+
+    }
+    const shoe=mountLeg(gear,'monolith',far,s,[0,-78,178],[x,y,z],[a,b,c],122,thigh.finish(),shin.finish())
+    shoe.add(toeGuard(far,s,true,[a,b,c]))
   }
   return gear
 }

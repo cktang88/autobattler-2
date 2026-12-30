@@ -58,6 +58,7 @@ export function mountLeg(gear:T.Group,id:string,far:boolean,s:number,
   rockerFoot(shoe,s,far,id,v(ankle).toArray(),padHeight*.001/.59)
   limb.add(upper,lower,shoe)
   gear.add(limb)
+  return shoe
 }
 
 type Bake=(name:string,source:T.Group,dest:T.Group)=>void

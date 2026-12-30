@@ -1,7 +1,7 @@
-import { keep, monolithTurret, monolithJaw, monolithSling, monolithFlakYoke } from './monolith.ts'
+import { keep, monolithTurret, monolithSling, monolithFlakYoke, monolithGrip } from './monolith.ts'
 import { titanDepression, titanFork, titanWing } from './titanBattery.ts'
 import { titanCap } from './titanCap.ts'
-import { lanceBed, lanceCradle, lanceJaw } from './lance.ts'
+import { lanceBed, lanceCradle } from './lance.ts'
 import { walkingPress } from './walkingPress.ts'
 import { warlordYoke, warlordPin } from './warlord.ts'
 import { outboardStations } from '../../../shared/outriggers.ts';
@@ -248,6 +248,7 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
     drive==='treads'||drive==='halftrack'):undefined
   if(!convoy)bake('gear',gear,base);
   if(!flying)root.add(shadow(L,W,drive==='hover'?undefined:base));
+  const lumbar=drive==='legs'?(ch.id==='lance'?lanceBed:ch.id==='monolith'?keep:undefined):undefined;
   const feed=primary?shot(primary):'none';
   const machinery=ch.id==='saucer'&&system==='tesla'&&arms.length===1?'tesla':feed==='rocket'?'missile':feed==='orb'||feed==='beam'?'rail':system;
   const profile=primary?.projectile==='melee'?'manipulator':frame==='scout'?'recon':drive==='legs'?'torso':machinery;
@@ -269,10 +270,17 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
     const mantle=new T.Group()
     if(!workshop)heavyMantle(mantle,ch.id,far)
     hull.add(mantle)
+    // An empty frame in the designer still needs the complete torso.
+    // A fitted battery later takes that torso onto its own azimuth joint.
+    if(lumbar&&!primary){
+      const torso=ch.id==='lance'?lanceCradle(far,'',false):monolithTurret('',false,far)
+      torso.position.y=lumbar.race*W/H
+      torso.scale.set(W/L,W/H,1)
+      hull.add(torso)
+    }
     const hullWidth=ch.id==='titan'?W*.86:W
     for(const pt of outriggers)if(pt&&!workshop&&!weaver){
-      if(ch.id==='monolith' && pt.down)hull.add(monolithJaw(far))
-      if(ch.id==='lance' && pt.down)hull.add(lanceJaw(far))
+      if(lumbar)continue
       if(ch.id==='carrier'||ch.id==='dreadnought')hull.add(shipRace(pt,far,W/L,ch.id))
       else if(ch.id==='goliath' && pt.down)hull.add(warhulkArm(pt,far))
       else support(hull,pt,new T.Vector3(L,H,W),hullWidth,far)
@@ -398,7 +406,7 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
     const gap=mouth+(breadth/scale)*(rack?.249:.201);
     const primaryLength=wingPod?.19:lowScope?.708:ch.id==='warden'&&mod.id==='hmg'?.446:ch.id==='goliath'&&mod.id==='avenger'?.769:siegePair?.664:warlord?(mod.id==='cannon'?.658:mod.id==='twin30'?.557:.613):ch.id==='titan'&&mod.id==='massdriver'?.609:ch.id==='titan'&&mod.id==='annihilator'?.589:ch.id==='crab'?(rack?.386:.474):ch.id==='strider'&&rack?.327:ch.id==='siegeplat'&&long?.51:
       ch.id==='lance'&&!giant?.221:(gunLengths[ch.id]??1)*(rack?.477*rackScale:long?.968:compact?.528:shoulders?.661:type==='tracer'?.643:.761);
-    const chinLength=matriarch?(rack?.89:1.062):weaver?(compact?.794:.921):ch.id==='monolith'?1.01:ch.id==='titan'&&drive==='megatracks'?(mod.projectile==='melee'?.876:mod.id==='cannon'?.914:.693):long?1.61:rack?.93:compact?.87:1.22;
+    const chinLength=matriarch?(rack?.89:1.062):weaver?(compact?.794:.921):ch.id==='monolith'?(lumbar?1.18:1.01):ch.id==='titan'&&drive==='megatracks'?(mod.projectile==='melee'?.876:mod.id==='cannon'?.914:.693):long?1.61:rack?.93:compact?.87:1.22;
     const length=matriarch&&!main&&!outrigger?scale*.947:outrigger?scale*chinLength:corner?scale*(rack?.87:long?1.72:ch.id==='colossus'?1.64:1.33):convoy?W*(mod.id==='mortar'?.74:rack?.53:.69):tool?breadth:store?L*store.length:main?L*primaryLength:scale*(rack?.822:long?1.31:1.111);
     t.r=scale*.3;
     if(tool && ch.id==='crab'){
@@ -519,7 +527,16 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
     }
     if(outrigger){
       const [x,y,z]=outrigger.seat;
-      if(titanRace&&!outrigger.down){
+      if(lumbar){
+        // The point-defense gun slews inside the moving forearm. Keep
+        // its rearward sweep outside the elbow and the opposite knee.
+        t.host=leader;
+        t.roofRing=true;
+        t.shoulderArc=1.31;
+        turrets[leader].yaw.add(yaw);
+        yaw.position.fromArray(lumbar.wrist).multiplyScalar(W);
+        t.depression=()=>1.46;
+      }else if(titanRace&&!outrigger.down){
         t.host=leader;
         t.roofRing=true;
         turrets[leader].yaw.add(yaw);
@@ -570,18 +587,14 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
       bake('bearing'+index,weaverYoke(far,mod.id),yaw,W,W,W)
     }else if(ch.id==='monolith' && main){
       yaw.position.y=keep.race*W;
-      pitch.position.set((mod.id==='stormtower'?keep.crown:keep.lead)*W,keep.axis*W,0);
-      // Only the front arc has to clear the fixed chin's upper armor.
-      if(mod.id!=='stormtower')t.depression=outriggers[1]?
-        c=>1.386-.155*T.MathUtils.smoothstep(c,.854,.942):()=>1.386;
-      bake('bearing'+index,monolithTurret(mod.id,raised>0,far),yaw,W,W,W);
+      pitch.position.set((mod.id==='stormtower'?keep.crown:keep.lead)*W,keep.axis*W,keep.side*W);
+      if(mod.id!=='stormtower')t.depression=()=>1.345;
+      bake('bearing'+index,monolithTurret(mod.id,raised>0,far,!!lumbar&&!!outriggers[1]),yaw,W,W,W);
     }else if(ch.id==='lance' && main){
       yaw.position.y=lanceBed.race*W;
-      pitch.position.set(lanceBed.lead*W,lanceBed.axis*W,0);
-      // At full depression the rail passes in front of the slung chin
-      // yoke. Beyond the stop it would fold through the forward spar.
-      t.depression=()=>1.012;
-      bake('bearing'+index,lanceCradle(far,mod.id,raised>0),yaw,W,W,W);
+      pitch.position.set(lanceBed.lead*W,lanceBed.axis*W,lanceBed.side*W);
+      t.depression=()=>1.284;
+      bake('bearing'+index,lanceCradle(far,mod.id,raised>0,!!lumbar&&!!outriggers[1]),yaw,W,W,W);
     }else if(warlord){
       // Train the waist on the target and let both arms toe in. The
       // stops leave space between the two brakes and the raised knee.
@@ -757,7 +770,7 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
         pitch.position.x=lanceBed.flakLead*scale;
         // Keep the two low tubes above the cantilever when swivelling
         // inboard. The muzzle is free to lower over the leading edge.
-        t.depression=c=>.49+.63*Math.max(0,c);
+        t.depression=c=>.33+.89*T.MathUtils.smoothstep(c,.18,.53);
       }
       if(sister){
         // The common saddle turns with the lead weapon. Traverse the
@@ -793,15 +806,16 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
       drum('steel',1,.104,.062)
       if(!far)inductionShield(tower,true)
       drum('light',1.05,.047,.04)
-      tower.position.set(keep.crown*W/scale,.169*W/scale,0)
+      tower.position.set(keep.crown*W/scale,.169*W/scale,keep.side*W/scale)
       bake(index+'receiver',tower,yaw,scale,scale,scale)
       const tip=new T.Object3D()
-      tip.position.set(keep.crown*W,.169*W+1.07*scale,0)
+      tip.position.set(keep.crown*W,.169*W+1.07*scale,keep.side*W)
       yaw.add(tip);t.muzzles.push(tip)
       t.tris=tris-start
       continue
     }
     const gun=buildGun(mod.id,seed,far,ch.id,paired&&!sister?-1:1,length/breadth);
+    if(lumbar&&outrigger?.down&&ch.id==='monolith')monolithGrip(gun,far,breadth/length);
     if(convoy&&mod.id==='mlrs')trainLatch(gun,far)
     // The slipper midpoint sits under both fixed ejector heads. Keep
     // the casing clear of the pylon even when swapping payload sizes.
