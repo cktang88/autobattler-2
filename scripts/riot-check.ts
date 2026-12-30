@@ -1,4 +1,4 @@
-// node scripts/riot-check.ts [starter-id ...]       e.g. quake dynamo
+// node scripts/riot-check.ts [--shields] [starter-id ...]       e.g. quake dynamo
 // Rotate every formation across the field and spend exactly the same
 // supply. No mixed kits, spare change, replacement units or upgrades.
 import assert from 'node:assert/strict';
@@ -21,9 +21,13 @@ function fit(name: string, chassis: string, ...mounts: (string|null)[]): Design 
   return {name, id:chassis+'-'+mounts[0], chassis, mobility:frameDrive(chassis), mounts};
 }
 
-const ids=process.argv.slice(2);
+const args=process.argv.slice(2);
+const ids=args.filter(arg=>arg!=='--shields');
 const kits=(ids.length ? ids : ['riot','rotary','darts','barrage','dynamo','quake']).map(starter);
-const opponents=[
+const opponents=args.includes('--shields') ? [
+  fit('HMG shield','warden','hmg','shieldL'), fit('AC40 shield','warden','ac40','shieldL'),
+  starter('aegiswall'), fit('Bastion','bastion','autocannon','autocannon','shieldH'),
+] : [
   starter('buzzsaw'), fit('HMG','scout','hmg'), fit('Twin MG','scout','twinmg'),
   fit('Scatter','raider','shotgun','shotgun'), starter('ripper'), fit('Ram','mantis','ram',null),
   fit('Shock','mantis','shockprod','shockprod'), starter('torchbug'), starter('ironclad'),
@@ -58,7 +62,7 @@ function side(d: Design, spend: number, layout: string) {
 
 for(const d of [...kits,...opponents]) assert.deepEqual(frameErrors(d),[],d.name);
 console.log('Wins for the row over 12 battles per column. Equal spend shown below each row.');
-const columns=(xs:string[])=>xs.map(s=>s.padStart(11)).join('');
+const columns=(xs:string[])=>xs.map(s=>s.padStart(11)).join(' ');
 console.log(''.padEnd(14)+columns(opponents.map(d=>d.name)));
 for(const kit of kits) {
   const costs:number[]=[], wins:number[]=[];
