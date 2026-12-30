@@ -1533,9 +1533,12 @@ export class FieldView3D implements BattleView {
       }
       if (drive?.fixed && def?.resupply && def.projectile === 'arc') {
         rig.gravityStore(i, this.battle?.bombRunStage(u.id, i) ?? 'idle', m.flash, !!m.reloading, dt);
-      } else if (drive) prepareWeapon(drive, m.cooldown, m.target >= 0 && u.stun <= 0 && u.disarm <= 0, !!m.reloading, dt);
+      } else if (drive) {
+        const tracking=m.target>=0 && u.stun<=0 && u.disarm<=0 && !!byId.get(m.target)?.alive;
+        prepareWeapon(drive,m.cooldown,tracking,!!m.reloading,dt,def?.ramp ? m.focus??null : undefined);
+      }
       const line=v.fireLines?.[i];
-      const lit=line?.cutting && m.focus!==undefined && m.target===line.target;
+      const lit=line?.cutting && m.focus!==undefined && m.target===line.target && byId.get(m.target)?.alive;
       if (line && (lit || (line.lastTubeTick===undefined ? line.until>=this.time : this.curTick<=line.lastTubeTick))) {
         // Keep the active optic on the same interpolated contact as the
         // ribbon, even if the simulation begins acquiring its next target.

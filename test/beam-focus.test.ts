@@ -102,3 +102,18 @@ test('a closer unit entering the line of fire cannot steal a live Annihilator bu
   }
   assert.fail('the cutter should acquire the second hull after destroying the first');
 });
+
+test('Annihilator cooling doors and lens heat follow the draw through damage intervals',async()=>{
+  const {prepareWeapon}=await import('../src/client/proto3d/weapons3d.ts');
+  const t={heat:0,charge:0,shot:'beam'} as import('../src/client/proto3d/weapons3d.ts').Turret;
+  prepareWeapon(t,0,true,false,.42,null);
+  assert.ok(t.charge!<.2 && t.heat===0);
+  for(let j=0;j<180;j++){
+    const f=Math.min(1,j/150),last=t.charge!;
+    prepareWeapon(t,.2-(j%12)/60,true,false,1/60,f);
+    assert.ok(t.charge!>=last);
+  }
+  assert.ok(t.charge!>.998 && t.heat!>.99);
+  prepareWeapon(t,0,false,false,.62,null);
+  assert.ok(t.charge!<.01);
+});
