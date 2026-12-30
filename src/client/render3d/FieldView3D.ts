@@ -3135,6 +3135,15 @@ export class FieldView3D implements BattleView {
         const twin=heldFocus && mount!==undefined && unit!==undefined
           ? (out:THREE.Vector3)=>this.posedRig(unit)?.muzzleWorld(mount,out,1)??null : undefined;
         const blocked = () => mount!==undefined && !!this.posedRig(unit)?.blocked(mount);
+        // Fit the filament and its diffraction spot to the actual iris.
+        // A pair of small tractor guns otherwise merges into one flash.
+        let focusScale = st.fam === 'focus' ? Math.min(1, Math.sqrt(st.s / 2.6)) : pulseLaser ? .42 : undefined;
+        if (st.fam === 'gravity' || st.fam === 'void') {
+          const bore = mount === undefined ? 0 : roundDiameter(rig ?? shooter?.rig, mount);
+          const iris = bore || (st.fam === 'gravity' ? .045 : .078);
+          w = Math.min(w, iris * .69);
+          focusScale = clamp(iris * 3, .15, .42);
+        }
         this.afterPose.push(()=>{
           if (blocked()) return;
           const aperture=emitter?.();
@@ -3143,7 +3152,7 @@ export class FieldView3D implements BattleView {
           const hx=surface?.x??end.x, hy=surface?.y??by, hz=surface?.z??end.y;
           fx.beam(x,y,z,hx,hy,hz,col,w,life,bs.wob,1.8,emitter,{
             target,contact,profile,blocked,heldFocus,twin,focus:rk,
-            focusScale:st.fam==='focus' ? Math.min(1,Math.sqrt(st.s/2.6)) : pulseLaser ? .42 : undefined,
+            focusScale,
             key:sustained ? unit * 16 + mount : undefined,
             interval:sustained ? interval : undefined,
             tail:st.fam === 'pd' || st.fam === 'heal' ? 0 : st.fam === 'focus' ? .62 : st.fam === 'void' ? .29 : .205,
