@@ -6,6 +6,7 @@
 
 import { aboveStop, clearBearing, insideOrbit, laneOpen, raceBearing, slewRace, stationLanes, withinSaddle, type FireLanes } from './fireControl.ts';
 import { artilleryRise } from './artillery.ts';
+import { prismFan, prismFraction } from './prism.ts';
 import { advanceBank, flightBank, type FlightBank } from './flightBank.ts';
 import { laneLayer, type BoreOrbit, type Elevation, type MountStops, type Sweep } from './lanes.ts';
 import { CHASSIS, CHASSIS_BY_ID, MOBILITY_BY_ID, MODULE_BY_ID } from '../parts.ts';
@@ -2387,20 +2388,37 @@ export class Battle {
       const pct = def.pctHp ? def.pctHp * lm : 0;
       this.damage(t, raw + t.maxHp * pct, ap, airBonus, u.side, def.id, t.x, t.y, fx, lm, mx, my, cls);
       if (def.split && def.split > 1) {
-        // prism: the same pulse splits onto the nearest other targets in reach, one beam each
-        const reach = w.range * RANGE_KEEP;
-        const cnt = this.gather(mx, my, reach + MAX_RADIUS);
+        // A nearby contact can be ahead of the trunnion yet behind the
+        // end of the optical path. Measure from the actual split.
+        const height=(v:SimUnit)=>(this.ints[v.id].stops?.height??(v.flying?2.3:.7))+
+          (v.flying?0:v.leap*1.8*v.stats.size);
+        const z=w.up?.[0]??height(u);
+        // Rotate the paired optics and their offsets with the turntable
+        // as it follows the primary target.
+        const hx=t.x-u.x,hy=t.y-u.y;
+        const inv=1/Math.max(.001,Math.hypot(hx,hy));
+        const x=u.x+(hx*w.ox-hy*w.oy)*inv;
+        const y=u.y+(hy*w.ox+hx*w.oy)*inv;
+        const dx=t.x-x,dy=t.y-y,dz=height(t)-z;
+        const span=Math.max(.001,Math.hypot(dx,dy,dz));
+        // The paired projectors are shorter. Use the measured bearing
+        // to lens distance before stepping along the exposed beam.
+        const tube=Math.min(.85*span,w.up?.[2]??w.muz);
+        const fraction=(tube+(span-tube)*prismFraction(span-tube))/span;
+        const sx=x+fraction*dx, sy=y+fraction*dy, sz=z+fraction*dz;
+        const limit = w.range * RANGE_KEEP;
+        const cnt = this.gather(mx, my, limit + MAX_RADIUS);
         const picks: { j: number; d: number }[] = [];
         for (let q = 0; q < cnt; q++) {
           const j = this.scratch[q], o = this.units[j];
           if (j === t.id || !o.alive || o.side === u.side || !this.canHit(w, o) || !this.visible(u, o)) continue;
           const d = this.edgeC(this.ints[j], mx, my);
-          if (d <= reach) picks.push({ j, d });
+          if (d <= limit && prismFan(dx,dy,dz,o.x-sx,o.y-sy,height(o)-sz)) picks.push({ j, d });
         }
         picks.sort((a, b) => a.d - b.d || a.j - b.j);
         for (let k = 0; k < Math.min(def.split - 1, picks.length); k++) {
           const o = this.units[picks[k].j];
-          this.events.push({ t: 'beam', moduleId: def.id, x1: mx, y1: my, x2: o.x, y2: o.y, target: o.id, side: u.side, unit: u.id, mount: mi });
+          this.events.push({ t: 'beam', moduleId: def.id, x1: mx, y1: my, x2: o.x, y2: o.y, target: o.id, splitFrom: t.id, side: u.side, unit: u.id, mount: mi });
           this.damage(o, raw + o.maxHp * pct, ap, airBonus, u.side, def.id, o.x, o.y, fx, lm, mx, my, cls);
         }
       }

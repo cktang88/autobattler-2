@@ -2,7 +2,8 @@ import { RepulsorWake } from './repulsorWake.ts';
 import { CutScar } from '../proto3d/foundry/cutScar.ts';
 import { artilleryPitch } from '../../shared/sim/artillery.ts';
 import { eccentricBore, rocketPitch } from './fireControl.ts';
-import { beamSurface } from './bore-clearance.ts';
+import { beamSurface, obstacle } from './bore-clearance.ts';
+import { prismFraction } from '../../shared/sim/prism.ts';
 import { fitToolStroke, seatTool } from './toolReach.ts';
 import { flakCurtain, flakStandoff, graze, pressureWake, spall, ventGas } from './kinetic.ts';
 import { Booster } from './booster.ts';
@@ -3273,20 +3274,25 @@ export class FieldView3D implements BattleView {
         const sustained = (profile===BeamProfile.Focus || profile===BeamProfile.Thermal || profile===BeamProfile.Drain)
           && interval && interval <= .26 && unit !== undefined && mount !== undefined && end.target !== undefined;
         let branch:THREE.Vector3|undefined;
-        if (shooter && mount!==undefined) {
-          const lines=shooter.fireLines??=[];
-          // One prism sends secondary rays away from its optical axis.
-          // Its first, primary strike determines the physical bearing.
-          if (st.def?.split && lines[mount]?.target!==undefined) {
-            branch=lines[mount]?.point;
-            w*=.73;
-          } else {
-            const victim=end.target===undefined ? undefined : byId.get(end.target);
-            const c=victim ? this.drawnAt(victim) : undefined;
-            lines[mount]={point:new THREE.Vector3(end.x,by,end.y),tube,arc:false,cutting:st.fam==='focus',
-              until:this.time+(st.fam==='rail'?.055:beamDuration(life,sustained?interval:undefined)), target:end.target,
-              dx:c ? end.x-c.x : 0, dz:c ? end.y-c.y : 0};
+        if (e.splitFrom!==undefined) {
+          // This is the primary target's ID even if it died or its beam
+          // was culled. A secondary must never take over the trunnion.
+          const line=mount===undefined ? undefined : shooter?.fireLines?.[mount];
+          if (line && (line.target===undefined || line.target===e.splitFrom)) branch=line.point;
+          else {
+            const first=byId.get(e.splitFrom);
+            if (!first) break;
+            const c=this.drawnAt(first);
+            branch=new THREE.Vector3(c.x,this.unitHeight(first.id,byId),c.y);
           }
+          w*=.73;
+        } else if (shooter && mount!==undefined) {
+          const lines=shooter.fireLines??=[];
+          const victim=end.target===undefined ? undefined : byId.get(end.target);
+          const c=victim ? this.drawnAt(victim) : undefined;
+          lines[mount]={point:new THREE.Vector3(end.x,by,end.y),tube,arc:false,cutting:st.fam==='focus',
+            until:this.time+(st.fam==='rail'?.055:beamDuration(life,sustained?interval:undefined)), target:end.target,
+            dx:c ? end.x-c.x : 0, dz:c ? end.y-c.y : 0};
         }
         if (st.fam === 'rail') {
           // Freeze this channel at the actual release. Subsequent recoil
@@ -3318,10 +3324,9 @@ export class FieldView3D implements BattleView {
               if (tip) { dx=tip.x-c.x; dz=tip.z-c.y; }
               else tip=lens.set(c.x+dx,ay,c.y+dz);
             }
-            if (!tip || !branch) return tip??null;
-            // One beam leaves the optic. The secondary paths share a
-            // focus in front of it, at most a quarter of the primary ray.
-            return tip.lerp(branch, Math.min(.25,1.12/Math.max(.001,tip.distanceTo(branch))));
+            if (!branch) return tip??null;
+            if (!tip) tip=lens.set(sx,ay,sz);
+            return tip.lerp(branch,prismFraction(tip.distanceTo(branch)));
           } : undefined;
         const target = end.target;
         const contact = this.armorContact(end,byId);
@@ -3333,6 +3338,14 @@ export class FieldView3D implements BattleView {
         const twin=heldFocus && mount!==undefined && unit!==undefined
           ? (out:THREE.Vector3)=>this.posedRig(unit)?.muzzleWorld(mount,out,1)??null : undefined;
         const blocked = () => mount!==undefined && !!this.posedRig(unit)?.blocked(mount);
+        // A target can cross the junction between simulation ticks.
+        // Test the settled segment, including the opposite projector.
+        const focus=branch;
+        const occluded=focus ? (a:THREE.Vector3,b:THREE.Vector3) => {
+          if ((b.x-a.x)*(focus.x-a.x)+(b.y-a.y)*(focus.y-a.y)+(b.z-a.z)*(focus.z-a.z)<=0) return true;
+          const owner=this.posedRig(unit);
+          return !!owner && !!obstacle(owner.tpl.solids,owner,undefined,a,b);
+        } : undefined;
         // Fit the filament and its diffraction spot to the actual iris.
         // A pair of small tractor guns otherwise merges into one flash.
         let focusScale = st.fam === 'focus' ? Math.min(1, Math.sqrt(st.s / 2.6)) : pulseLaser ? .42 : undefined;
@@ -3347,13 +3360,14 @@ export class FieldView3D implements BattleView {
           const aperture=emitter?.();
           const x=aperture?.x??sx, y=aperture?.y??ay, z=aperture?.z??sz;
           const surface=contact?.(aperture ?? _v3.set(x,y,z));
+          if (aperture && occluded?.(aperture,surface ?? _v3.set(end.x,by,end.y))) return;
           const hx=surface?.x??end.x, hy=surface?.y??by, hz=surface?.z??end.y;
           // The prism's secondary rays start in space. Only illuminate
           // the installed optic, never another bright head at the split.
           const sourceRig=branch ? undefined : this.posedRig(unit);
           const iris=mount===undefined ? undefined : sourceRig?.turrets?.[mount]?.boreDiameter;
           fx.beam(x,y,z,hx,hy,hz,col,w,life,bs.wob,1.8,emitter,{
-            target,contact,profile,blocked,heldFocus,twin,focus:rk,
+            target,contact,profile,blocked,occluded,heldFocus,twin,focus:rk,
             focusScale,split:!!branch,aperture:iris && sourceRig ? iris*sourceRig.root.scale.x : undefined,
             key:sustained ? unit * 16 + mount : undefined,
             interval:sustained ? interval : undefined,

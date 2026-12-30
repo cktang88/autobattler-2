@@ -124,7 +124,8 @@ export function beamSurface(parts:Solids, pose:Pose, from:T.Vector3, aim:T.Vecto
   return Math.max(.005,probe.distanceTo(from)-.014)-length;
 }
 
-export function obstacle(parts:Solids, pose:Pose | undefined, gun:number, from:T.Vector3, to:T.Vector3, saddle?:string) {
+/** Pass no bearing for a free segment that must clear every assembly. */
+export function obstacle(parts:Solids, pose:Pose | undefined, gun:number|undefined, from:T.Vector3, to:T.Vector3, saddle?:string) {
   for (let j=0;j<parts.meshes.length;j++) {
     const m=parts.meshes[j];
     if (parts.owner[j]===gun || m.name===saddle || (m.material as T.Material).transparent || !m.geometry.attributes.position) continue;

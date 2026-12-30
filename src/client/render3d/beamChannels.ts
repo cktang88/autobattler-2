@@ -13,6 +13,7 @@ export function beamDuration(life:number, interval?:number) {
 
 export interface BeamOptions {
   blocked?: () => boolean;
+  occluded?: (from:T.Vector3,to:T.Vector3) => boolean;
   profile?: number;
   /** Level reported by a focusing gun on this target (zero to full lock). */
   focus?: number;
@@ -386,6 +387,7 @@ export class BeamChannels {
       if (tip) f.a.copy(tip);
       const end = contact?.(f.a);
       if (end) f.b.copy(end);
+      if (left>0 && f.options.occluded?.(f.a,f.b)) { this.unlink(f); continue; }
       const sustain = interval ? .085 : f.life*.62;
       const envelope = fade(left/sustain);
       const rise = .54 + .46*fade(f.age/.016);

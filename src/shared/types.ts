@@ -192,7 +192,7 @@ export interface ModuleDef {
   pierce?: boolean;
   /** vampiric: this share of the damage each hit deals (hull or shield) heals the shooter */
   lifesteal?: number;
-  /** beam: each pulse also hits this many targets in total (the nearest others in reach, one beam each) */
+  /** beam: each pulse also hits this many targets in total (the nearest others in the forward fan, one beam each) */
   split?: number;
   /** beam: extra damage per hit = this share of the target's max hp (applied before armour) */
   pctHp?: number;

@@ -114,7 +114,7 @@ for (const design of serviceFits) {
         reach=Math.max(reach,tmp.distanceTo(p));
       }
       const stop:Elevation=[mm(y+altitude),cam(stopCam)];
-      if(rig.flying || t.rocker)stop[2]=mm(reach);
+      if(rig.flying || t.rocker || id==='prism')stop[2]=mm(reach);
       if(t.rocker){
         const unit=rig.root.scale.x;
         stop[3]=false;

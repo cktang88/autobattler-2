@@ -190,7 +190,7 @@ export const MODULES: ModuleDef[] = [
     damage: 100, cooldown: 2, range: 8, ...G, projectile: 'orb', projectileSpeed: 27, splash: 1.5, ap: 0.5, spread: 0.4 }),
   wpn({ id: 'leech', name: 'Leech Beam', family: 'Vampiric', desc: 'Vampiric beam: half of the damage it deals flows back into its own hull. A brawler that heals itself by fighting.', category: 'energy', visual: 'laser', barrels: 2, caliber: 0.5, mount: 'M', weight: 3.5, cost: 34,
     damage: 16, cooldown: 0.2, range: 8, ...GA, projectile: 'beam', ap: 0.5, lifesteal: 0.5 }),
-  wpn({ id: 'prism', name: 'Prism Array', family: 'Prism', desc: 'Every pulse splits into four beams that strike four different targets at once. Built for swarms and drone clouds; weak against one big hull.', category: 'energy', visual: 'laser', barrels: 3, caliber: 0.5, mount: 'M', weight: 3.5, cost: 34,
+  wpn({ id: 'prism', name: 'Prism Array', family: 'Prism', desc: 'Splits each pulse into a 120° fan that hits up to four targets ahead. Strong against swarms and drone clouds.', category: 'energy', visual: 'laser', barrels: 3, caliber: 0.5, mount: 'M', weight: 3.5, cost: 34,
     damage: 20, cooldown: 0.9, range: 8, ...GA, projectile: 'beam', ap: 0, split: 4 }),
   wpn({ id: 'voidlance', name: 'Void Lance', family: 'Void', desc: 'Unmakes matter: each shot also strips 6% of the target\'s MAX hit points, ignoring armor. Pointless against scouts, terrifying against titans.', category: 'energy', visual: 'plasma', caliber: 0.8, mount: 'M', weight: 7, cost: 60,
     damage: 20, cooldown: 2.5, range: 10, ...GA, projectile: 'beam', ap: 1, pctHp: 0.06 }),
