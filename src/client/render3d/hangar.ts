@@ -9,7 +9,10 @@ import { hoist } from './hoist.ts';
 // Keep independent transforms only for items that move between bays.
 function batch(root:T.Object3D, lit=true) {
   const positions:number[]=[], normals:number[]=[], colors:number[]=[], indices:number[]=[];
+  const finish:number[]=[];
+  let varied=false;
   const v=new T.Vector3(), normal=new T.Matrix3();
+  const byte=(x:number)=>Math.round(255*T.MathUtils.clamp(x,0,1));
   const meshes = new Set<T.BufferGeometry>(), materials = new Set<T.Material>();
   root.updateWorldMatrix(true,true);
   const inv = new T.Matrix4();
@@ -21,26 +24,44 @@ function batch(root:T.Object3D, lit=true) {
     normal.getNormalMatrix(matrix);
     const a=geo.attributes;
     if(!a.normal) geo.computeVertexNormals();
-    const color=mat.color;
+    // Store each part's response once per vertex, without material groups.
+    // Unlit architecture can still use HDR vertex colours for practicals.
+    const color=mat.color, tint=a.color;
+    const r=byte(mat.roughness??.69), m=byte(mat.metalness??.27), e=byte((mat.userData.luminous??0)/4);
+    if(mat.isMeshStandardMaterial||e) varied=true;
     const offset=positions.length/3;
     for(let i=0;i<(geo.index?.count ?? a.position.count);i++) indices.push(offset+(geo.index?.getX(i) ?? i));
     for(let j=0;j<a.position.count;j++){
       v.fromBufferAttribute(a.position,j).applyMatrix4(matrix);
       positions.push(v.x,v.y,v.z);
       v.fromBufferAttribute(a.normal,j).applyNormalMatrix(normal);
-      normals.push(v.x,v.y,v.z);
-      colors.push(color.r,color.g,color.b);
+      normals.push(Math.round(32767*v.x),Math.round(32767*v.y),Math.round(32767*v.z));
+      if(tint) colors.push(color.r*tint.getX(j),color.g*tint.getY(j),color.b*tint.getZ(j));
+      else colors.push(color.r,color.g,color.b);
+      if(lit) finish.push(r,m,e);
     }
     meshes.add(geo);materials.add(mat);
   });
   meshes.forEach(g=>g.dispose());
   materials.forEach(m=>m.dispose());
   const g=new T.BufferGeometry();
-  for (const [name,values] of [['position',positions],['normal',normals],['color',colors]] as const)
-    g.setAttribute(name,new T.Float32BufferAttribute(values,3));
+  g.setAttribute('position',new T.Float32BufferAttribute(positions,3));
+  g.setAttribute('normal',new T.Int16BufferAttribute(normals,3,true));
+  g.setAttribute('color',new T.Float32BufferAttribute(colors,3));
   g.setIndex(indices);
   const m=lit?new T.MeshStandardMaterial({vertexColors:true,roughness:.69,metalness:.27})
     :new T.MeshBasicMaterial({vertexColors:true});
+  if(lit&&varied){
+    g.setAttribute('finish',new T.Uint8BufferAttribute(finish,3,true));
+    m.onBeforeCompile=sh=>{
+      sh.vertexShader='attribute vec3 finish; varying vec3 vFinish;\n'+sh.vertexShader.replace(
+        '#include <begin_vertex>', '#include <begin_vertex>\nvFinish = finish;');
+      sh.fragmentShader='varying vec3 vFinish;\n'+sh.fragmentShader
+        .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vFinish.x;')
+        .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vFinish.y;')
+        .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += diffuseColor.rgb * (4.0 * vFinish.z);');
+    };
+  }
   const result=new T.Mesh(g,m);
   result.castShadow=result.receiveShadow=lit;
   return result;
