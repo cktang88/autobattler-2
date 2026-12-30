@@ -1,3 +1,4 @@
+import {smoothbore} from './smoothbore.ts';
 import {siegeStores} from './siegeStores.ts';
 import {breachModel} from './breachTools.ts';
 import {energyProjector} from './energyProjectors.ts';
@@ -22,7 +23,7 @@ export function buildGun(kind:string, seed:number, far:boolean, chassis='', flan
   if(kind==='stormcore'||kind==='stormtower')return stormProjector(far,kind==='stormcore');
   if(kind==='siegeplasma')return siegeProjector(far);
   if(kind==='inferno')return infernoProjector(far);
-  const gun=gunGeometry(kind,seed,far,chassis,flank,aspect);
+  const gun=kind==='cannon'||kind==='twin120'?smoothbore(kind,far):gunGeometry(kind,seed,far,chassis,flank,aspect);
   // The chin forks take the recoil at the breech. Moving the receiver,
   // slide and all launch points as an assembly keeps a steep dive from
   // driving the counterweight up through the aircraft's yaw ring.

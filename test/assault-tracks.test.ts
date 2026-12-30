@@ -125,7 +125,9 @@ test('Bastion 120s have four independent open crowns and individually recoiling 
         ray.set(at(tip).add(new T.Vector3(.2,radius*h,0)),new T.Vector3(-1,0,0))
         const first=ray.intersectObject(slide)[0]
         const depth=(before[k].x-first.point.x)/u.root.scale.x
-        assert.ok(depth>.025&&depth<.039,'liner depth '+depth)
+        // Both baffle windows must be ahead of the dark liner, at
+        // station 868 on the 2.332-cell tube.
+        assert.ok(Math.abs(depth-.132*2.332)<1e-5,'liner depth '+depth)
       }
       recoilKick(t,1,9,tube)
       recoilRelax(t,.035)

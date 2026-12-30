@@ -1,3 +1,4 @@
+import {smoothbore} from './smoothbore.ts'
 import * as T from 'three'
 import {forge} from './walkingPress.ts'
 import {energyProjector} from './energyProjectors.ts'
@@ -104,32 +105,6 @@ function rail(slide:T.Group,far:boolean,L:number){
   outlet(slide,0)
 }
 
-function cannon(slide:T.Group,far:boolean,L:number,z:number){
-  const f=forge(far,1),{lathe,turn}=f
-  turn('steel',[336,0,z],[1177,0,z],89,82,24)
-  turn('recess',[1104,0,z],[1329,0,z],82,79,26)
-  turn('steel',[1208,0,z],[L-341,0,z],69,56,26)
-  lathe('steel',0,z,[[L-501,59],[L-422,78],[L-357,77],[L-312,91],
-    [L-89,89],[L-37,93],[L,81],[L,48],[L-204,46]],far?11:29)
-  turn('recess',[L-232,0,z],[L-173,0,z],49,48,22)
-  turn('steel',[629,0,z],[897,0,z],103,99,23)
-  turn('armor',[718,0,z],[834,0,z],108,101,22)
-  turn('steel',[1544,0,z],[1667,0,z],77,78,24)
-  turn('recess',[1753,0,z],[1782,0,z],73,72,17)
-  if(!far){
-    turn('trim',[887,0,z],[923,0,z],101,97,22)
-    turn('steel',[539,109,z],[1411,94,z],24,19,14)
-    turn('trim',[1415,94,z],[1693,83,z],16,13,14)
-    turn('steel',[1254,66,z],[1264,107,z],18,21,16)
-    for(const x of [L-267,L-211,L-155]){
-      for(const d of [-1,1])turn('recess',[x,-16,z+d*87],[x,17,z+d*87],14,16,10)
-      turn('steel',[x-7,62,z],[x+27,67,z],32,26,13)
-    }
-  }
-  join(slide,f,L/1000)
-  outlet(slide,z)
-}
-
 export function monarchRifle(far:boolean,id:string){
   const twin=id==='twin120',railgun=id==='railgun',arc=id==='arclance'
   const L=twin?2810:railgun?3190:arc?2630:2740
@@ -138,17 +113,14 @@ export function monarchRifle(far:boolean,id:string){
     receiver(weapon,far,L/1000,id)
     return {length:L/1000,breadth:1,weapon}
   }
-  const weapon=new T.Group(),slide=new T.Group()
-  weapon.userData.boreDiameter=twin?.096:.102
-  slide.name='recoil'
-  weapon.add(slide)
+  const weapon=twin?smoothbore('twin120',far,'monarch'):new T.Group()
   receiver(weapon,far,L/1000,id)
-  if(twin){
-    const second=new T.Group()
-    second.name='second'
-    weapon.add(second)
-    cannon(slide,far,L,-107)
-    cannon(second,far,L,107)
-  }else rail(slide,far,L)
+  if(!twin){
+    const slide=new T.Group()
+    weapon.userData.boreDiameter=.102
+    slide.name='recoil'
+    weapon.add(slide)
+    rail(slide,far,L)
+  }
   return {length:L/1000,breadth:1,weapon}
 }

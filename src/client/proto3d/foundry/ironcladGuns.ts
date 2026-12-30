@@ -1,3 +1,4 @@
+import {smoothbore} from './smoothbore.ts'
 import {Object3D} from 'three'
 import {energyProjector} from './energyProjectors.ts'
 import {billet,type Carving} from './outriderMill.ts'
@@ -52,32 +53,30 @@ function lock(a:Carving,id:string,side:number){
 
 function barrel(a:Carving,y:number,exit:number,r:number,id:string){
   const {lathe,stock,far}=a,n=far?9:22
-  const twin=id==='twin120',belt=id==='autocannon'
-  const end=belt?1022:twin?1148:1314,d=twin?69:belt?55:74
+  const belt=id==='autocannon'
+  const end=belt?1022:1314,d=belt?55:74
   lathe('steel',y,0,[[201,d+45],[end-177,d+44],[end,d],[exit-292,d*.77],[exit-96,d*.71]],n)
   lathe('recess',y,0,[[end-248,d+50],[end-169,d+48]],n)
   lathe('armor',y,0,[[end-179,d+43],[end-152,d+61],[end-52,d+47],[end+31,d+28],[end+59,d+9]],n)
   // A long flash hider on the belt gun, a double-baffle muzzle brake on
-  // the 75, and short parallel blast deflectors on the two large tubes.
-  const port=belt?306:twin?143:247
-  const b=twin?82:belt?57:107
+  // the 75.
+  const port=belt?306:247
+  const b=belt?57:107
   lathe('steel',y,0,[[exit-port-88,d*.81],[exit-port-42,b*.84],[exit-port,b],[exit-21,b],[exit,b*.86],[exit,r+4],[exit-5,r],[exit-109,r]],n)
   lathe('recess',y,0,[[exit-93,r],[exit-33,r]],n)
-  if(!twin){
-    stock('steel',[[349,y-143,y+97,138],[676,y-126,y+124,167],[end-264,y-111,y+101,115]],.16)
-    stock('armor',[[437,y+61,y+136,148],[646,y+61,y+164,164],[end-68,y+11,y+106,94],[end+57,y+27,y+66,45]],.13)
-  }
+  stock('steel',[[349,y-143,y+97,138],[676,y-126,y+124,167],[end-264,y-111,y+101,115]],.16)
+  stock('armor',[[437,y+61,y+136,148],[646,y+61,y+164,164],[end-68,y+11,y+106,94],[end+57,y+27,y+66,45]],.13)
   if(far)return
   lathe('trim',y,0,[[end-161,d+53],[end-144,d+62],[end-119,d+59]],n)
   lathe('recess',y,0,[[end+11,d+29],[end+47,d+26]],n)
   lathe('trim',y,0,[[exit-port-77,d*.86],[exit-port-61,d*.82]],n)
   for(const s of [-1,1]){
     const {stock,rod,lathe}=a.sides(s)
-    const z=twin?113:152
+    const z=152
     rod('steel',[374,y+9,z],[775,y+27,z+17],41,38,14)
     rod('trim',[773,y+27,z+17],[end-81,y+26,z-36],21,19,12)
     stock('steel',[[552,y-44,y+51,31,z+21],[612,y-64,y+69,48,z+13],[872,y-64,y+49,41,z+17],[end-81,y-39,y+33,24,z-33]],.14)
-    if(!twin)stock('armor',[[615,y-81,y+68,37,164],[832,y-94,y+81,59,181],[end-97,y-61,y+75,31,118]],.13)
+    stock('armor',[[615,y-81,y+68,37,164],[832,y-94,y+81,59,181],[end-97,y-61,y+75,31,118]],.13)
     for(let j=0;j<(belt?5:2);j++){
       const step=(port-23)/(belt?5:2)
       const x=exit-port+j*step+11
@@ -115,17 +114,25 @@ export function bridgeGun(id:string,side:number,far:boolean){
     gun.add(slide)
     return gun
   }
-  const exit=twin?2332:fast?2096:2381
-  const aperture=twin?34:fast?23:31
-  gun.userData.boreDiameter=aperture*.002
-  for(const [i,y] of (twin?[119,-119]:[0]).entries()){
-    const section=billet(far)
-    barrel(section,y,exit,aperture,id)
-    const slide=section.finish(),muzzle=new Object3D()
-    slide.name=i?'second':'recoil'
-    muzzle.name='muzzle';muzzle.position.set(exit*.001,y*.001,0)
-    slide.add(muzzle)
-    gun.add(slide)
+  if(twin){
+    const pair=smoothbore('twin120',far,'stack')
+    gun.userData.boreDiameter=pair.userData.boreDiameter
+    for(const slide of [...pair.children]){
+      slide.scale.x=2.332
+      slide.getObjectByName('muzzle')!.position.x=2.332
+      gun.add(slide)
+    }
+    return gun
   }
+  const exit=fast?2096:2381
+  const aperture=fast?23:31
+  gun.userData.boreDiameter=aperture*.002
+  const section=billet(far)
+  barrel(section,0,exit,aperture,id)
+  const slide=section.finish(),muzzle=new Object3D()
+  slide.name='recoil'
+  muzzle.name='muzzle';muzzle.position.set(exit*.001,0,0)
+  slide.add(muzzle)
+  gun.add(slide)
   return gun
 }
