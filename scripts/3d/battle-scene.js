@@ -6,6 +6,7 @@ import { Battle } from '../../src/shared/sim/battle.ts';
 import { DT } from '../../src/shared/sim/types.ts';
 import { FieldView3D } from '../../src/client/render3d/FieldView3D.ts';
 import { MAPS } from '../../src/client/render/ground.ts';
+import { loadSurfaceTextures, surfaceDetailReady } from '../../src/client/proto3d/surface3d.ts';
 
 const canvas = document.querySelector('canvas');
 const view = new FieldView3D(canvas, 0);
@@ -25,12 +26,18 @@ const formationArmy = () => ({
     d, n: d.name === 'Gargantua' ? 1 : d.name === 'Missile Spire' ? 18 : 12,
   }))),
 });
-let battle, formation;
-window.prepare = (map, seed, tick, bench) => {
+let battle, formation, focus, playing=false;
+window.prepare = (map, seed, tick, bench, options) => {
+  const {preroll, quality}=options;
+  playing=preroll>0;
+  focus=options.focus;
+  view.quality=quality;
+  if (playing) loadSurfaceTextures();
   formation = bench;
   if (formation) {
     view.fit(true);
-    view.quality = 3;
+  }
+  if (formation || playing) {
     // Make cosmetic randomness repeatable inside this isolated page.
     let state = 1823;
     Math.random = () => ((state = (Math.imul(1664525, state) + 1013904223) >>> 0) / 4294967296);
@@ -40,24 +47,45 @@ window.prepare = (map, seed, tick, bench) => {
   view.setMap(theme);
   const deploy = formation ? formationArmy : army;
   battle = new Battle({ seed, sides: [deploy(), deploy()] });
-  for (let i = 0; i < tick && !battle.done; i++) battle.step();
+  for (let i = 0; i < tick-preroll && !battle.done; i++) battle.step();
   return battle.units.length;
 };
-window.ready = () => !view.mapTheme.baked || view.terrain.ground.name === 'field';
-window.capture = (zoom, warm = false) => {
+window.ready = () => (!playing || surfaceDetailReady()) && (!view.mapTheme.baked || view.terrain.ground.name === 'field');
+function frame(zoom) {
   if (formation) view.focusOn(48, 46, zoom, true);
   else if (zoom === 'director') view.setDirector(true);
-  else if (zoom) view.focusOn(zoom > 5 ? 43 : 48, zoom > 5 ? 59 : 46, zoom, true);
-  if (!warm) { battle.step(); view.pushEvents(battle.events); }
+  else if (zoom) {
+    view.setDirector(false);
+    const [x,y]=focus ?? (zoom>5 ? [43,59] : [48,46]);
+    view.focusOn(x,y,zoom,true);
+  }
+}
+// Run the production simulation, event queues, rigs and effects without
+// rasterizing every lead-in tick. Leave capture timing free of this work.
+window.roll = (zoom, ticks) => {
+  frame(zoom);
+  const render = view.render;
+  view.render = () => { view.syncCamera(); view.layer.flush(view.camera); };
+  try {
+    for (let i=0; i<ticks && !battle.done; i++) {
+      battle.step();
+      view.pushEvents(battle.events);
+      view.drawBattle(battle,DT);
+    }
+  } finally { view.render=render; }
+};
+window.capture = (zoom, warm = false, sample = 0, sub = 1) => {
+  frame(zoom);
+  if (!warm && !sample) { battle.step(); view.pushEvents(battle.events); }
   const gl = view.renderer.getContext();
   const start = performance.now();
-  view.drawBattle(battle, DT);
+  view.drawBattle(battle, DT/sub);
   // Force completion before stopping the clock. Exclude simulation, JPEG
   // encode and filesystem time. This measures serialized cost, not live FPS.
   gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
   if (warm) return;
   const ms = performance.now() - start;
-  const { calls, triangles } = view.stats;
-  const stats = { tick: battle.tick, alive: battle.units.filter(u => u.alive).length, zoom: formation ? zoom : view.cam.k, ms, calls, triangles };
+  const { calls, triangles, particles } = view.stats;
+  const stats = { tick: battle.tick, alive: battle.units.filter(u => u.alive).length, zoom: formation ? zoom : view.cam.k, pxPerCell:view.cam.k, sample, ms, calls, triangles, particles };
   return { stats, data: canvas.toDataURL('image/jpeg', .95) };
 };
