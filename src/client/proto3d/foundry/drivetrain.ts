@@ -121,7 +121,7 @@ export function runningGear(drive: string, seed: number, far: boolean, variant =
   }
   const wheeled=drive==='wheels';
   const ground=!['rotor','jet','hover','legs','spider'].includes(drive);
-  if(ground&&variant!=='aegis'&&variant!=='carriage'&&variant!=='centipede'&&variant!=='bastion'){
+  if(ground&&variant!=='aegis'&&variant!=='carriage'&&variant!=='centipede'&&variant!=='bastion'&&variant!=='juggernaut'){
     motion=sprung
     // Load-bearing tub with sloping lower sides, a kick-up at either end and a
     // continuous sill behind each wheel well. The deck sits inside the hull.
@@ -779,14 +779,14 @@ export function runningGear(drive: string, seed: number, far: boolean, variant =
       // pitch, leaving the rubber tire clear of the neighboring roller.
       const half=len*.5-trackRadius
       // Three load rollers fit under Bastion’s long front track.
-      const limit=armoredAxle?.046:variant==='bastion'?.056:.06
+      const limit=armoredAxle?.046:variant==='juggernaut'?.049:variant==='bastion'?.056:.06
       const r=Math.min(limit, (half*half+.08**2-.078**2)/.316)
       const usable=Math.max(0,half-Math.sqrt((r+.078)**2-(.08-r)**2))
       const n=r<.025?0:1+Math.floor(2*usable/(2*r+.005))
       // Half shafts and dampers spring each truck separately off the keel.
       // On the open Monarch the chain runs above the bogie frame. A
       // full-width mudguard would hide the moving shoes in the cutaways.
-      const openRun=variant==='colossus'||variant==='bastion'
+      const openRun=variant==='colossus'||variant==='bastion'||variant==='juggernaut'
       const spine=openRun?Math.max(.05,half*2-.073):len-.08
       part(suspension,cube,'recess',mid,openRun?-.049:-.017,z,spine,openRun?.064:.109,width*1.32)
       part(suspension,cube,'steel',mid,openRun?-.01:.038,z,openRun?spine:len-.044,.027,width*1.71)
@@ -809,7 +809,7 @@ export function runningGear(drive: string, seed: number, far: boolean, variant =
         }
         plug(cyl,'recess',0,0,0,.922,.085)
         // On the siege train only the removable hubcap is painted.
-        const forged=variant==='leviathan'||variant==='goliath'||variant==='titan'||variant==='citadel'||variant==='centipede'||armoredAxle
+        const forged=variant==='juggernaut'||variant==='leviathan'||variant==='goliath'||variant==='titan'||variant==='citadel'||variant==='centipede'||armoredAxle
         plug(flange,bearing||forged?'steel':'armor',0,0,0,1,1)
         plug(bell,powered||forged?'steel':'armor',0,0,0,powered?1.18:.82,powered?.98:.74)
         plug(cap,forged?'armor':'steel',0,0,powered?.243:.182,powered?.31:.211,.063)
@@ -865,7 +865,7 @@ export function runningGear(drive: string, seed: number, far: boolean, variant =
         part(suspension,cube,'rubber',mid+x,y,z,pitch*1.09,.019,width*1.77).rotation.z=angle
         if(far)continue
         motion=[mid,half,-d,z]
-        part(suspension,shoe,i===0?'armor':'steel',mid+x,y,z,pitch*(heavy?1:.79),.029,width*1.89).rotation.z=angle
+        part(suspension,shoe,i===0&&variant!=='juggernaut'?'armor':'steel',mid+x,y,z,pitch*(heavy?1:.79),.029,width*1.89).rotation.z=angle
         if(heavy){
           const u=Math.cos(angle),v=Math.sin(angle)
           // Two contact pads either side of the guide gap, and the

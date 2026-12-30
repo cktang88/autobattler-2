@@ -13,7 +13,7 @@ import type { Frame, Point, Surface } from './hulls.ts'
 export const turretBeds:Record<string,[number,number]>={
   warden:[wardenRace.x,wardenRace.y], longarm:[-.228,.221], bastion:[-.093,.211],
   colossus:[.155,.257], riot:[-.105,.273],
-  siegeplat:[trackedBeds.siegeplat.ring,.194], juggernaut:[trackedBeds.juggernaut.ring,.196], goliath:[trackedBeds.goliath.ring,.257],
+  siegeplat:[trackedBeds.siegeplat.ring,.194], juggernaut:[trackedBeds.juggernaut.ring,.237], goliath:[trackedBeds.goliath.ring,.257],
   leviathan:[.155,.273],
 }
 
@@ -489,7 +489,7 @@ export function armor(h: Tooling, id: string, far: boolean, floor=-.321, weapons
       }
     }
   } else if(id==='juggernaut'){
-    juggernaut(h,far)
+    return juggernaut(h,far)
   } else if(id==='goliath'){
     warhulk(h,far)
     if(sideFeed)return warhulkFeed(h,far)

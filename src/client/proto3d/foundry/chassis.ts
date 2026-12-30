@@ -14,7 +14,7 @@ export const trucks:Record<string,Bogie[]>={
   siegeplat:[[-.461,-.068,.37,.105,.203],[.068,.461,.37,.105,.203]],
   // Long enough for a road wheel between the rear sprockets. The nose
   // track is wider to counteract the overhanging projector.
-  juggernaut:[[-.469,-.071,.329,.09,.157],[-.034,.504,.407,.115,.231]],
+  juggernaut:[[-.502,-.102,.411,.096,.157],[.074,.496,.462,.105,.213]],
   centipede:trainSeats.map(x=>[x-.084,x+.084,.346,.104,.168]),
   // Each of Warhulk’s six independent runs needs a load roller between
   // the end sprockets. The shorter old trucks were riding on empty belt.

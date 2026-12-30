@@ -60,7 +60,7 @@ const enamel:Record<string,readonly [number,number]>={
   lance:[0x657781,0x736b60],
   warlord:[0x5b6b78,0x72695c],
   broodmother:[0x627381,0x76716a],
-  warden:[0x71807c,0x897967],
+  warden:[0x71807c,0x897967], juggernaut:[0x6c7977,0x837766],
   scout:[0x5b6b72,0x746957], carriage:[0x68757b,0x847668], aegis:[0x727d80,0x817661],
   interceptor:[0x637583,0x787366], strikejet:[0x606f70,0x72695b],
   deltawing:[0x606d78,0x706a62],
@@ -96,7 +96,7 @@ const frames:Record<string,[string,number,number]>={
 // Length of the primary installation, relative to its family envelope.
 const gunLengths:Record<string, number>={
   arachne:.682, scout:.81, carriage:.82, aegis:.562, saucer:.77, carrier:.42, broodmother:.49, dreadnought:.346, lance:.583, monolith:.62,
-  warden:.816, longarm:1.04, bastion:.757, colossus:.746, riot:.795, juggernaut:.826, goliath:.781, leviathan:.513,
+  warden:.816, longarm:1.04, bastion:.757, colossus:.746, riot:.795, juggernaut:.657, goliath:.781, leviathan:.513,
   striker:.579, raider:.68, warlord:.875, arachnid:.75, crab:.82};
 
 function shot(m:ModuleDef):Turret['shot'] {
@@ -525,6 +525,14 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
         if(main&&matriarch)yaw.position.set(0,raceHeight*k-.09*scale,0)
         if(main && offsetBreacher)t.depression=c=>.308-.065*Math.max(0,-c);
         if(main && ch.id==='warden')t.depression=c=>.287-.110*Math.max(0,-c)-.074*Math.max(0,c);
+        if(main && ch.id==='juggernaut'){
+          // A short throw over the nose also needs to clear the pressure
+          // tanks when the target circles behind. Raise only at close range.
+          const stroke=scale*.313;
+          raisedRace(bearing,stroke/scale+.031,.295,far);
+          t.lift={rest:yaw.position.y,stroke,start:11.9,end:3.53,byRange:true,travelStop:.074};
+          t.depression=c=>.415+.018*Math.max(0,-c);
+        }
         if(main && ch.id==='scout')t.depression=()=>.26;
         if(main && ch.id==='aegis'){
           // Elevate over the turning antenna when covering the tail.

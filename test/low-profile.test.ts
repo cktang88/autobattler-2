@@ -111,17 +111,24 @@ test('depressed crawler guns clear the filter pack and rear fan, then retract',(
   // A clear ray from the muzzle can still leave the receiver inside the deck.
   const ray=new T.Raycaster(), down=new T.Vector3(0,-1,0);
   const v=new T.Vector3(), pivot=new T.Vector3();
-  for(const gun of ['incendiary','napalm','sonic']){
-    const rig=buildFoundryUnit(design('crab',gun),0,false,()=>new T.Mesh());
+  for(const [id,gun] of [['crab','incendiary'],['crab','napalm'],['crab','sonic'],['juggernaut','napalm']]){
+    const rig=buildFoundryUnit(design(id,gun),0,false,()=>new T.Mesh());
     const t=rig.turrets[0], hull=rig.root.getObjectByName('hull')!;
     rig.root.scale.setScalar(foundryScale(rig.S));
     rig.root.updateMatrixWorld(true);
     const rest=t.yaw.position.y;
-    for(const [angle,range] of [[45,2.1],[60,2.1],[164,2.8],[180,2],[0,3.24]]){
+    const cases=id==='juggernaut'
+      ? [[150,1.8],[150,2.5],[180,2.5],[140,5.2],[140,7],[0,18]]
+      : [[45,2.1],[60,2.1],[164,2.8],[180,2],[0,3.24]];
+    for(const [angle,range] of cases){
       const a=angle*Math.PI/180;
       layGun(t,t.yaw.parent!.matrixWorld,new T.Vector3(Math.cos(a)*range,.42,Math.sin(a)*range),0);
       t.yaw.updateMatrixWorld(true);
       t.pitch.getWorldPosition(pivot);
+      if(id==='juggernaut'){
+        if(range<=2.5)assert.ok(t.yaw.position.y>rest+.3);
+        if(range>=2.5)assert.ok(!t.atStop,'projector stops above a reachable target');
+      }
       // Sample the lower envelope outside the socket. Keep the bottom
       // vertex per horizontal patch to bound the number of raycasts.
       const underside=new Map<number,T.Vector3>();
@@ -139,7 +146,7 @@ test('depressed crawler guns clear the filter pack and rear fan, then retract',(
       for(const point of underside.values()){
         ray.set(v.copy(point).setY(3),down);
         const deck=ray.intersectObject(hull,false)[0];
-        if(deck)assert.ok(point.y-deck.point.y>.015,gun+' at '+angle+'° touches the deck');
+        if(deck)assert.ok(point.y-deck.point.y>.015,id+' '+gun+' at '+angle+'° touches the deck');
       }
     }
     assert.equal(t.yaw.position.y,rest);
