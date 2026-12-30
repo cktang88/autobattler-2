@@ -934,3 +934,47 @@ test('Kronos keeps its moving torso and hip casting distinct at field and format
     mode.setFoundryEnabled(previous);
   }
 });
+
+test('hangar loaders move the live gun only, return it to its exact seat on interrupt and free all tools', async()=>{
+  const {ServiceHoist}=await import('../src/client/render3d/serviceHoist.ts');
+  const layer=new UnitLayer(), scene=new THREE.Scene();
+  for(const d of [D('door','heavyheli','rotor',['rockets','rockets',null]),
+                    D('bench','riot','treads',['minigun','minigun'])]) {
+    const rig=layer.acquire(d,0),mate=layer.acquire(d,0);
+    rig.update(0); mate.update(0);
+    const joint=rig.turrets[0]!.pitch, rest=joint.position.clone();
+    const other=mate.turrets[0]!.pitch, untouched=other.position.clone();
+    const shared=rig.tpl.unit.turrets[rig.tpl.mountTurret[0]].pitch;
+    const reference=shared.position.clone();
+    for(const abort of [true,false]){
+      const tool=new ServiceHoist(scene,rig,0,new THREE.Vector3(),.2);
+      assert.equal(tool.underwing,rig.flying,d.id);
+      assert.equal(tool.advance(rig,0),false);
+      rig.update(0);tool.place(rig,0);
+      assert.ok(joint.position.x>rest.x);
+      assert.equal(Math.sign(joint.position.y-rest.y),rig.flying?-1:1);
+      assert.ok(untouched.equals(other.position) && reference.equals(shared.position));
+      assert.equal(scene.children.length,1);
+      if(!abort){
+        assert.equal(tool.advance(rig,.7),false);
+        rig.update(.02);tool.place(rig,.7);
+        assert.ok(rest.equals(joint.position));
+        assert.equal(tool.advance(rig,1.5),true);
+      }
+      tool.dispose();
+      assert.equal(scene.children.length,0);
+      assert.ok(rest.equals(joint.position));
+    }
+  }
+  const rig=layer.acquire(D('plate','mastiff','wheels',['gauss','stealth',null]),0);
+  rig.update(0);
+  const tool=new ServiceHoist(scene,rig,1,new THREE.Vector3(0,.3,0),.24);
+  tool.place(rig,0);
+  const body=scene.children.find(o=>o.name==='stealth') as Mesh;
+  assert.ok(body?.isMesh && body.visible);
+  tool.place(rig,.7);
+  assert.equal(body.visible,false);
+  tool.dispose();
+  assert.equal(scene.children.length,0);
+  layer.dispose();
+});

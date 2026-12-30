@@ -114,3 +114,36 @@ test('the range diagram opens above the vehicle and still supports manual orbit'
   camera.settle();
   assert.equal(camera.pitch(), stagePitch(1));
 });
+
+import { serviceBearing } from '../src/client/render3d/stage-math.ts';
+import { fittingMotion } from '../src/client/render3d/serviceHoist.ts';
+
+test('turntable presents the near fitting and always takes the short turn across the seam',()=>{
+  for (const start of [-6.25,-3.12,-1.2,0,1.5,3.14,12.6]) {
+    for(const side of [-1,0,1]){
+      const delta=serviceBearing(start,side,3.6);
+      assert.ok(Math.abs(delta)<=Math.PI);
+      if(side)assert.ok(Math.sin(start+delta)*side<-.85);
+      else if(Math.abs(Math.sin(start))>.1)assert.ok(Math.sin(start+delta)*Math.sin(start)>0);
+    }
+  }
+  assert.ok(Math.abs(serviceBearing(3.13,1,2))<1.4);
+});
+
+test('bench closes the rack before releasing the hooks, including skipped frames',()=>{
+  let previous=fittingMotion(-.2);
+  assert.equal(previous.standoff,1);
+  assert.equal(previous.extension,1);
+  assert.equal(previous.release,0);
+  for(let i=0;i<=150;++i){
+    const f=fittingMotion(i*.01);
+    assert.ok(f.standoff<=previous.standoff && f.extension<=previous.extension);
+    assert.ok(f.release>=previous.release && f.withdraw>=previous.withdraw);
+    if(f.seated)assert.equal(f.extension,0);
+    if(f.release>0)assert.ok(f.seated);
+    if(f.withdraw>0)assert.ok(f.release>.8);
+    previous=f;
+  }
+  assert.equal(previous.done,true);
+  assert.equal(previous.withdraw,1);
+});

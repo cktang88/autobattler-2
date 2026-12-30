@@ -12,14 +12,16 @@ import { drawPartIcon, moduleCategoryColor, CATEGORY_COLOR, type PartKind } from
 
 export { moduleCategoryColor, CATEGORY_COLOR };
 
-export function partIcon(kind: PartKind, id: string, size: number, backdrop = false): HTMLCanvasElement {
+export function partIcon(kind: PartKind, id: string, size: number, backdrop = false, height = size): HTMLCanvasElement {
   const c = document.createElement('canvas');
   c.className = 'g-particon';
-  c.style.width = c.style.height = `${size}px`;
-  // square backing store from the start: if the icon paints while detached (the garage re-renders often), the
+  c.style.width = `${size}px`;
+  c.style.height = `${height}px`;
+  // Set the aspect from the start: if the icon paints while detached (the garage re-renders often), the
   // painter falls back to these dimensions instead of the canvas default 300x150, which used to squash icons
   const dpr = window.devicePixelRatio || 1;
-  c.width = c.height = Math.round(size * dpr);
+  c.width = Math.round(size * dpr);
+  c.height = Math.round(height * dpr);
   c.setAttribute('aria-hidden', 'true');
   drawPartIcon(c, kind, id, { backdrop });
   return c;

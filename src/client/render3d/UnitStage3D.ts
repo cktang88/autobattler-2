@@ -1,3 +1,4 @@
+import { ServiceHoist } from './serviceHoist.ts';
 import { RepulsorWake } from './repulsorWake.ts';
 import { foundryEnabled } from '../foundry-mode.ts';
 // UnitStage3D: one unit on a service turntable, drawn exactly as the battlefield draws it, for the garage's
@@ -27,7 +28,7 @@ import { UnitLayer, createRenderer, setSurfaceDetail, setupPost, setupStage, sur
 import { UnitOutline } from './outline3d.ts';
 import { SunShadow } from './shadow3d.ts';
 import { FOV, SUN } from './view3d.ts';
-import { OrbitCam, fitK, project, radiusPx, type V3 } from './stage-math.ts';
+import { OrbitCam, fitK, project, radiusPx, serviceBearing, type V3 } from './stage-math.ts';
 
 /** a socket on screen: centre + ring radius (CSS px), hidden behind the hull from this angle */
 export interface StageMount { x: number; y: number; r: number; occ: boolean }
@@ -71,7 +72,12 @@ export class UnitStage3D {
   /** set when the WebGL context is lost: the garage offers a retry */
   onLost: (() => void) | null = null;
   lost = false;
-  private auto = true;
+  private reduced = typeof matchMedia==='function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  private auto = !this.reduced;
+  private forcedSpin=false;
+  private moveTo?:{from:number; turn:number; time:number; tilt:number; angle:number};
+  private tools:ServiceHoist[]=[];
+  private fittingTime=0;
   private autoAt = 0;
   private slowMs = 33;
   private slowN = 0;
@@ -160,6 +166,7 @@ export class UnitStage3D {
   setDesign(d: Design): void {
     const sig = `${+foundryEnabled()}|${d.id}|${d.chassis}|${d.mobility}|${d.mounts.join(',')}`;
     if (sig === this.sig && this.rig) { this.design = d; return; }
+    this.endService();
     this.sig = sig;
     this.cycling = 0;
     this.design = d;
@@ -417,9 +424,50 @@ export class UnitStage3D {
 
   /* ------------------------------------------------------------------------------------------------ input */
 
+  get rotating() { return this.auto; }
+  get manualSpin() { return this.forcedSpin; }
+  get installing() { return !!this.tools.length; }
+
+  toggleTurntable() {
+    this.forcedSpin=this.auto=!this.auto;
+    this.autoAt=performance.now()-1500;
+    this.slowN=0;
+    this.moveTo=undefined;
+    this.dirty=true;
+  }
+
+  present(slots:number[],fit=false) {
+    const rig=this.rig;
+    if (!rig || !slots.length || this.reduced || this.cam.ranges) return;
+    const points=slots.map(i=>this.pts[i]).filter(Boolean);
+    if (points.length!==slots.length) return;
+    if (fit) {
+      this.endService();
+      this.fittingTime=0;
+      this.tools=points.map((pt,i)=>new ServiceHoist(this.scene,rig,slots[i],pt.p,pt.r*.86,i*.095));
+      this.shadowDirty=this.dirty=true;
+    }
+    // A manual close-up is composed by the player. Preserve it right
+    // through the refit. At normal framing show the service side.
+    if(this.cam.tzoom>1.45 || Math.abs(this.cam.tpx)+Math.abs(this.cam.tpz)>.02)return;
+    const across=points.reduce((sum,pt)=>sum+pt.p.z,0)*this.bs/points.length;
+    const turn=serviceBearing(this.cam.yaw,across,rig.W);
+    const angle=rig.flying && (this.tools.some(t=>t.underwing) || slots.some(i=>rig.turrets[i]?.muzzles.length))
+      ? -.15 : .074;
+    this.moveTo={from:this.cam.yaw,turn,time:0,tilt:this.cam.tilt,angle};
+    this.autoAt=performance.now();
+  }
+
+  private endService() {
+    for (const tool of this.tools)tool.dispose();
+    this.tools.length=0;
+    this.moveTo=undefined;
+  }
+
   /** Slow-motion dry cycle for inspecting the fitted mechanism from any
    *  angle. A selected weapon fires alone, otherwise cycle the battery. */
   cycleWeapons(selected: number | null): void {
+    this.endService();
     const rig = this.rig, design = this.design;
     if (!rig || !design) return;
     const moduleAt = (i: number) => MODULE_BY_ID.get(design.mounts[i] ?? '');
@@ -438,7 +486,7 @@ export class UnitStage3D {
   }
 
   /** the player took the camera: the idle auto-turn stops for good */
-  touched(): void { this.auto = false; }
+  touched(): void { this.moveTo=undefined; this.forcedSpin=this.auto=false; }
   orbit(dx: number, dy: number): void { this.touched(); this.cam.orbit(dx, dy); this.dirty = true; }
   pan(dx: number, dy: number): void { this.touched(); this.cam.panBy(dx, dy); this.dirty = true; }
   zoomBy(f: number): void { this.touched(); this.cam.zoomBy(f); }
@@ -482,10 +530,26 @@ export class UnitStage3D {
     if (!this.out) this.cam.fitK = this.cam.tfitK;
     this.cam.panMax = Math.max(1.5, Math.max(this.minExtent, this.unitExt) / 2);
     let moving = this.cam.update(dt);
-    if (this.auto && !this.hold) {
+    if (this.moveTo && !this.cam.ranges) {
+      const move=this.moveTo;
+      move.time=Math.min(1,move.time+dt/(.48+.21*Math.abs(move.turn)));
+      const s=THREE.MathUtils.smootherstep(move.time,0,1);
+      this.cam.yaw=this.cam.tyaw=move.from+move.turn*s;
+      this.cam.tilt=this.cam.ttilt=move.tilt*(1-s)+move.angle*s;
+      moving=true;
+      if(move.time===1)this.moveTo=undefined;
+    } else if (this.auto && !this.hold && !this.installing) {
       if (!this.autoAt) this.autoAt = now;
       // start turning after a short look at the default view
       if (now - this.autoAt > 1500) { this.cam.yaw = this.cam.tyaw = this.cam.yaw + SPIN * dt; moving = true; }
+    }
+    if(this.installing) {
+      this.fittingTime+=dt;
+      let finished=true;
+      for (const tool of this.tools) if(!tool.advance(this.rig,this.fittingTime))finished=false;
+      if(finished)this.endService();
+      this.occStale=true;
+      this.shadowDirty=this.dirty=true;
     }
     if (this.cycling > 0) this.shadowDirty = this.dirty = true;
     const animates = this.rig.tpl.hasActuators || this.rig.tpl.animates && (
@@ -494,7 +558,7 @@ export class UnitStage3D {
     const due = now - this.lastDraw >= ANIM_MS;
     if (!this.texReady && surfaceDetailReady()) { this.texReady = true; this.dirty = true; }
     const refresh = now < this.refreshUntil && now - this.lastDraw > 350;
-    const idleMove = moving && this.auto && !this.hold && this.cam.zoom === this.cam.tzoom;
+    const idleMove = moving && !this.moveTo && this.auto && !this.hold && this.cam.zoom === this.cam.tzoom;
     if (!(this.dirty || (moving && (!idleMove || due)) || (animates && due) || refresh)) {
       // settled: one occlusion pass at rest (cheap enough once; throttled while moving)
       if (this.occStale) { this.occStale = false; this.updateOcclusion(); this.computeGeom(); return true; }
@@ -503,7 +567,7 @@ export class UnitStage3D {
     // a machine that can't keep the idle turn smooth (software GL, weak GPU) stops it: the stage then only draws on input
     if (idleMove && this.lastDraw) {
       this.slowMs += (now - this.lastDraw - this.slowMs) * 0.2;
-      if (this.slowMs > 70 && ++this.slowN > 8) this.auto = false;
+      if (!this.forcedSpin && this.slowMs > 70 && ++this.slowN > 8) this.auto = false;
     }
     this.draw(dt, animates);
     if (moving) this.occStale = true;
@@ -539,6 +603,7 @@ export class UnitStage3D {
     const step = this.cycling > 1.25 ? dt * 0.4 : dt;
     this.cycling = Math.max(0, this.cycling - step);
     rig.update(step);
+    for(const tool of this.tools)tool.place(rig,this.fittingTime);
     this.lift.begin(this.time,this.cam.k,this.post.shimmer);
     if (rig.tpl.design.mobility==='hover') this.lift.submit(rig,0);
     this.layer.submit(rig, 'normal');
@@ -615,6 +680,7 @@ export class UnitStage3D {
   get zoom(): number { return this.cam.tzoom; }
 
   dispose(): void {
+    this.endService();
     this.canvas.removeEventListener('webglcontextlost', this.onLostEv);
     this.outline.dispose();
     // free this renderer's GPU copies of everything it drew (shared caches keep their CPU data; see FieldView3D.destroy)

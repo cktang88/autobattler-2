@@ -34,6 +34,14 @@ export function stagePitch(zoom: number): number {
 
 export type V3 = [number, number, number];
 
+/** Turn the service side toward the viewer. For a central fitting, or a
+ * matched pair, stay on the current side of the nose. Never spin through
+ * a full turn when a new fitting is initiated across the yaw wrap. */
+export function serviceBearing(yaw:number, offset:number, span:number) {
+  const side=Math.abs(offset)>span*.08 ? Math.sign(offset) : (Math.sin(yaw)>0 ? -1 : 1);
+  return angleDiff(-side*(Math.PI*.602),yaw);
+}
+
 export class OrbitCam {
   /** The firing diagram needs a plan view even when a parked vehicle is shown at eye level. */
   ranges = false;
