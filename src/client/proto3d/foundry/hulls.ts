@@ -9,7 +9,7 @@ import { airframe, type FlightStation } from './aviation.ts'
 import { platform } from './platforms.ts'
 import * as THREE from 'three'
 
-export type Surface = 'armor' | 'steel' | 'recess' | 'trim' | 'team' | 'glass' | 'light' | 'heat' | 'rubber' | 'brass'
+export type Surface = import('./weaponFinish.ts').Stock | 'armor' | 'steel' | 'recess' | 'trim' | 'team' | 'glass' | 'light' | 'heat' | 'rubber' | 'brass'
 export type Point = [number, number, number]
 // Each station is a transverse frame, ordered stern to bow.
 export type Frame = [x:number, bottom:number, top:number, radius:number, center?:number]

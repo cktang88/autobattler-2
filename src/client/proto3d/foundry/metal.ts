@@ -4,7 +4,10 @@ import { cutVertex, cutFragment } from './cutScar.ts';
 import { plateAtlas, stampFaces } from './plates.ts';
 import { finishDetail, surfaceUniforms } from '../surface3d.ts';
 
+import {stockColors,stockFinishes,stockShader} from './weaponFinish.ts';
+
 const surfaces: Record<string,number> = {
+  ...stockColors,
   armor:0x9a9893, steel:0x414c55, recess:0x1c242b, trim:0xa9b2b8,
   glass:0x183942, light:0xf2f4ce, heat:0xe26322, rubber:0x232323, tread:0x353638, sidewall:0x2e2f30, wheel:0x5d5f5e,
   ink:0xffedce, ion:0x89bcff, brass:0xc39045
@@ -38,7 +41,14 @@ export function finish(m:T.MeshStandardMaterial) {
           float hot=heat*heat*smoothstep(.36,.93,heat)*act.y;
           incandescence=vec3(1.55,.26*hot,.037*hot)*hot;
         }else if(act.x==2.){
-          incandescence=alloy*(4.1*charge*charge+heat);
+          // A recessed source has two spectra. The cold lens reflects
+          // the hangar and sky. Its working colour comes from the field
+          // in the cavity, independent of team paint and metal finish.
+          if(dot(act.yzw,act.yzw)>0.){
+            float core=uv.y<0.?1.-smoothstep(.0,.83,length(uv+vec2(0.,2.))):1.;
+            incandescence=act.yzw*(.027+3.4*charge*charge+1.15*heat*heat)*(.064+.936*core);
+            if(uv.y<0.)incandescence+=vec3(.9,.82,.67)*core*core*charge*charge;
+          }else incandescence=alloy*(4.1*charge*charge+heat);
         }else if(act.x==3.){
           float angle=act.w*min(1.,heat+.63*charge);
           float c=cos(angle),s=sin(angle);
@@ -114,7 +124,8 @@ export function finish(m:T.MeshStandardMaterial) {
       // Optical glass reuses the two finish channels for local lens
       // coordinates, with a negative second component to identify it.
       bool objective=coating.y<0.;
-      roughnessFactor=objective?.104:coating.x;
+      float stockId=objective?0.:max(0.,floor(-coating.x+.0001));
+      roughnessFactor=objective?.104:stockId>0.?fract(-coating.x):coating.x;
       #ifdef FIELD_COAT
         const float roll=0.;
         const float closeView=0.;
@@ -152,7 +163,7 @@ export function finish(m:T.MeshStandardMaterial) {
         float edge=1.-smoothstep(.002,.024,border);
         float shell=step(.29,coating.y)*step(coating.y,.46);
         float steel=step(.7,coating.y)*step(coating.y,.85);
-        float mask=closeView*(shell+.45*steel);
+        float mask=stockId>0.?0.:closeView*(shell+.45*steel);
         // Dust gathers at folds and along the lower apron. Oxidation
         // changes the broad reflection before the pigment itself fades.
         float dry=clamp(.5+(wash.b-.5)*2.6+(grain.b-.5)*.85,0.,1.);
@@ -165,14 +176,18 @@ export function finish(m:T.MeshStandardMaterial) {
         diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.43,.455,.467),chip*.49);
         roughnessFactor=clamp(roughnessFactor+mask*(dry-.5)*.19+.2*silt,.16,.92);
         roughnessFactor=mix(roughnessFactor,.235,chip*.82);
+        ${stockShader}
       }
       #endif
     `).replace('#include <metalnessmap_fragment>',`
       #include <metalnessmap_fragment>
-      metalnessFactor=objective?.267:min(.92,coating.y);
+      metalnessFactor=objective?.267:stockId>0.?coating.y:min(.92,coating.y);
+      if(stockId==1.)metalnessFactor+=.54*roll;
       // Preserve sky fill at tactical distance, particularly on the underside
       // of recoiling guns. Scale with surface reflectance to keep slots dark.
-      totalEmissiveRadiance+=albedo*(.126+.21*(1.-closeView));
+      float fill=.126+.21*(1.-closeView);
+      if(stockId>0.&&coating.y>.9)fill*=.47;
+      totalEmissiveRadiance+=albedo*fill;
       if(coating.y>1.) totalEmissiveRadiance+=diffuseColor.rgb*(coating.y-1.);
       #ifdef MECHANISM
       totalEmissiveRadiance+=incandescence;
@@ -238,6 +253,7 @@ export const distantPaint = new T.MeshStandardMaterial();
 distantPaint.defines = { ...distantPaint.defines, FIELD_COAT: 1 };
 finish(distantPaint);
 const finishes:Record<string,[number,number]>={
+  ...stockFinishes,
   armor:[.462,.425], team:[.435,.32], brass:[.34,.72], ink:[.65,.09], recess:[.65,.52], trim:[.35,.79],
   steel:[.372,.745], rubber:[.87,.03], tread:[.74,.04], sidewall:[.82,.03], wheel:[.554,.47], glass:[.16,.57], heat:[.38,3], light:[.19,4], ion:[.2,3.8]
 };
@@ -347,8 +363,13 @@ export function cast(source:T.Group,team:number,far:boolean,key='',armorColor?:n
         parts.push({start:base+h.first,end:base+h.end,act:[3,h.x,h.y,.91]});
       const act=strokeOf(o,source)??o.userData.machine;
       const kind=weapon&&(tag==='ion'||tag==='heat'||tag==='light')?2:
-        barrel&&(tag==='steel'||tag==='trim')?1:0;
-      if(act||kind)parts.push({start:base,end:base+position.count,act:act??[kind,0,0,0]});
+        barrel&&(tag==='steel'||tag==='trim'||tag==='titanium'||tag==='machined'||tag==='blued')?1:0;
+      if(weapon && o.userData.excited && !act){
+        // Kind 2 has three unused channels on the existing packed
+        // attribute. Store linear radiance once for each light source.
+        color.setHex(o.userData.excited);
+        parts.push({start:base,end:base+position.count,act:[2,color.r,color.g,color.b]});
+      }else if(act||kind)parts.push({start:base,end:base+position.count,act:act??[kind,0,0,0]});
     }
     const tint=tag==='team'?(far?(team?0xff843e:0x43b6f5):(team?0xe57129:0x218ac8))
       :tag==='armor'?(armorColor ?? (team?surfaces.armor:0x7e97a9))
