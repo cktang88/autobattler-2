@@ -651,3 +651,36 @@ test('buckshot sheds fragments off the near armor face, to either side of the in
     assert.deepEqual(sides,[1,-1]);
   }
 });
+
+test('energy bolts move on the first displayed interval at all frame rates and stay downrange on replay entry',()=>{
+  for(const [id,speed] of [['plasmaorb',27],['empcannon',7],['siegeplasma',23]] as const){
+    const step=speed/20/6
+    for(const fps of [20,30,60,120]){
+      const {view,fire}=scene()
+      const noop=()=>{}
+      view.fx.thermal={head:noop,plasma:noop}
+      view.fx.emitters.add={emit:noop}
+      view.fx.proj.orb=noop
+      const p={...projectile('orb',id),sx:4,sy:8,x:4+6*step,y:8,progress:step}
+      view.curP.set(p.id,{...p})
+      view.curTick=10
+      view.rt=9
+      const r=fire(p)
+      assert.deepEqual([r.px,r.lastH,r.py],[4,6,8])
+      const t=20/fps
+      view.time+=1/fps
+      view.rt+=t
+      view.curTick+=Math.floor(t)
+      view.alpha=t%1
+      if(t>=1){
+        view.prevP.set(p.id,{...p})
+        view.curP.set(p.id,{...p,progress:2*step})
+      }
+      fire(p)
+      assert.ok(Math.abs(r.px-4-speed/fps)<1e-6,id+' frozen at '+fps)
+      const joined=fire({...p,id:13,shot:13,sx:1,sy:4,x:5,y:4,tx:9,ty:4,progress:.5})
+      assert.deepEqual([joined.px,joined.py],[5,4])
+      assert.ok(joined.born<view.time)
+    }
+  }
+})

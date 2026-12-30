@@ -2062,7 +2062,7 @@ export class FieldView3D implements BattleView {
       // previous sample, so returning c twice leaves it suspended in world
       // space while the gun recoils. Reconstruct only the missing fraction
       // of this first interval. The launch is rebased to the real muzzle.
-      if ((p.kind === 'shell' || p.moduleId==='avenger') && c.progress < 1 && p.sx !== undefined && p.sy !== undefined &&
+      if ((p.kind === 'shell' || p.kind === 'orb' || p.moduleId==='avenger') && c.progress < 1 && p.sx !== undefined && p.sy !== undefined &&
           p.tx !== undefined && p.ty !== undefined) {
         const path = Math.max(.3, Math.hypot(p.tx-p.sx,p.ty-p.sy));
         const step = (styleOf(p.moduleId).def?.projectileSpeed ?? 15) * DT / path;
@@ -2108,9 +2108,9 @@ export class FieldView3D implements BattleView {
         const burner = p.moduleId==='inferno' || p.moduleId==='flamer';
         // A live trigger stays on the selected muzzle even if a fast
         // bullet has already covered half its range in that first tick.
-        const joiningBullet = p.kind==='bullet' && p.shot!==undefined && !this.shotBarrels.has(p.shot);
+        const joiningRound = (p.kind==='bullet'||p.kind==='orb') && p.shot!==undefined && !this.shotBarrels.has(p.shot);
         let initialAge=0;
-        if ((burner || joiningBullet) && p.sx!==undefined && p.sy!==undefined && p.tx!==undefined && p.ty!==undefined) {
+        if ((burner || joiningRound) && p.sx!==undefined && p.sy!==undefined && p.tx!==undefined && p.ty!==undefined) {
           const elapsed=pos.progress*Math.hypot(p.tx-p.sx,p.ty-p.sy)/(st.def?.projectileSpeed ?? 15);
           if (elapsed>DT+1e-5 || (burner && !tip)) initialAge=elapsed;
         }
@@ -2178,7 +2178,7 @@ export class FieldView3D implements BattleView {
             }
           }
         }
-        const projector = burner || p.moduleId==='siegeplasma';
+        const projector = burner || p.kind==='orb';
         if (projector && key>=0) fitted=roundDiameter(rig ?? this.bu.get(p.src!)?.rig,p.mount!);
         const diameter = fitted || st.rw;
         const tracer = p.moduleId==='avenger' ? shots%4===1 : every>0 && shots%every===0;
