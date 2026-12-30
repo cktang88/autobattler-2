@@ -1,4 +1,5 @@
 import {annihilator} from './annihilator.ts';
+import {stormProjector} from './stormProjectors.ts';
 import {flightCassette} from './flightCassette.ts';
 import {payloadBay} from './payloadBay.ts';
 import {infernoProjector,siegeProjector} from './thermalProjectors.ts';
@@ -13,6 +14,7 @@ const colors = {ion:0x96c8ff, brass:0xc39045, armor:0x536060, steel:0x353c44, re
 /** Turret attachment in metres. The recoil node translates along the bore (+X). */
 export function buildGun(kind:string, seed:number, far:boolean, chassis='', flank=1, aspect=1): THREE.Group {
   if(kind==='annihilator')return annihilator(far,chassis);
+  if(kind==='stormcore'||kind==='stormtower')return stormProjector(far,kind==='stormcore');
   if(kind==='siegeplasma')return siegeProjector(far);
   if(kind==='inferno')return infernoProjector(far);
   const gun=gunGeometry(kind,seed,far,chassis,flank,aspect);
@@ -1498,7 +1500,7 @@ function gunGeometry(kind:string, seed:number, far:boolean, chassis:string, flan
       tube('trim',.084,.108,.223,z*.913,.019,.019,8);
     }
     if(electric||id==='sonic'||id==='gravity'){
-      const coils=id==='stormcore'?3:id==='stormtower'?4:id==='sonic'?1:2;
+      const coils=id==='sonic'?1:2;
       tube('steel',.131,.441,0,0,.151,.089);
       tube('recess',.232,.437,0,0,.157,.128);
       tube('trim',.288,.327,0,0,.155,.147);
@@ -1517,22 +1519,12 @@ function gunGeometry(kind:string, seed:number, far:boolean, chassis:string, flan
       parent=recoil;
       // Shape the insulation around the electrodes. Keep these collars
       // on the moving part of the assembly and clear of the arc tips.
-      if(id==='empcannon'||id==='stormtower'){
-        const tower=id==='stormtower'
-        const radius=tower?.222:.209
+      if(id==='empcannon'){
+        const radius=.209
         for(const a of [0,Math.PI*.5,Math.PI,Math.PI*1.5]){
           cover('steel',.424,.69,0,0,radius,a,1.49,.94)
-          cover('armor',.442,tower?.531:.632,0,0,radius+.016,a,1.368,.98)
-          if(!far){
-            cover('trim',.645,.658,0,0,radius,a,1.341,.99)
-            if(tower)cover('armor',.68,.86,0,0,radius*.94,a,.64,.81)
-          }
-        }
-      }else if(id==='stormcore'){
-        for(let i=0;i<3;i++){
-          const a=i*Math.PI*2/3
-          plate('steel',.221,.692,.149*Math.sin(a),.149*Math.cos(a),.141,.091,.81,-.21).rotation.x=-a
-          plate('armor',.298,.537,.185*Math.sin(a),.185*Math.cos(a),.127,.061,.81,-.31).rotation.x=-a
+          cover('armor',.442,.632,0,0,radius+.016,a,1.368,.98)
+          if(!far)cover('trim',.645,.658,0,0,radius,a,1.341,.99)
         }
       }else if(id==='stungun'){
         for(const side of sides){
@@ -1556,12 +1548,11 @@ function gunGeometry(kind:string, seed:number, far:boolean, chassis:string, flan
             tube('steel',x,x+.012,.028,.159*side,.078-(x-.254)*.09)
         }
       }
-      if(id!=='stormcore')markMuzzle(1,0,0);
+      markMuzzle(1,0,0);
       for(let i=0;i<coils;i++){
         const theta=i*Math.PI*2/coils;
         const y=span*Math.sin(theta),z=coils===1?0:span*Math.cos(theta);
-        if(id==='stormcore')markMuzzle(1,y,z);
-        else if(id==='stungun'||id==='tesla'||id==='arclance'||id==='stormtower')
+        if(id==='stungun'||id==='tesla'||id==='arclance')
           (gun.userData.electrodes??=[]).push([y,z]);
         if(id==='sonic'){
           // Exponential acoustic horn with a recessed diaphragm, rim brace
