@@ -3,6 +3,7 @@ import {makeShell,type Point,type Surface} from './hulls.ts'
 import {billet,type Carving,type CastPart} from './outriderMill.ts'
 import type {Battery} from './fieldBattery.ts'
 import {riotFeed} from './lightCarriages.ts'
+import {riotReceiver} from './riotFeeds.ts'
 
 // Close assault: a low swept nose, armored hydraulic accumulators over
 // the two belts, and a folding V share. The bore sits low enough to fire
@@ -306,15 +307,13 @@ function saddle(far:boolean,offset:number){
   return a.finish()
 }
 
-function mantle(far:boolean,id:string,side:number,single:boolean){
+function mantle(far:boolean,id:string,side:number,single:boolean,length:number,breadth:number){
   const a=billet(far)
   const drum=id==='grenade',quad=id==='quad20',fan=id==='flechette'
   const end=drum?427:quad?819:fan?691:558
   const width=quad||drum?201:161
   const {stock}=a
   stock('steel',[[-478,48,99,78],[-263,77,209,163],[17,91,219,149],[end*.58,73,173,118],[end,33,112,76]],.17)
-  stock('armor',[[-344,146,197,129],[-112,154,247,158],[117,136,227,143],[end*.57,96,184,91]],.15)
-  stock('armor',[[end*.58,99,185,86],[end*.83,68,159,102],[end,33,113,84]],.14)
   if(quad){
     for(const s of [-1,1]){
       const {stock,rod}=a.sides(s)
@@ -336,12 +335,7 @@ function mantle(far:boolean,id:string,side:number,single:boolean){
       stock('steel',[[x,111,158,29,width+12],[x+21,104,171,33,width+9]],.16)
     }
   }
-  if(!far){
-    a.vent(-93,244,0,151,143)
-    for(const z of [-68,68])a.rod('steel',[104,196,z],[end*.69,136,z*.73],14)
-    if(drum)a.rod('steel',[-321,-84,-84],[-321,-84,84],91,91,16)
-  }
-  return a.finish()
+  return riotReceiver(a,id,side,length,breadth)
 }
 
 export function riot(far:boolean,pair:boolean):Battery {
@@ -350,6 +344,6 @@ export function riot(far:boolean,pair:boolean):Battery {
     fit(id,side){
       const length=id==='quad20'?1.612:id==='grenade'?1.197:id==='flechette'?1.529:1.314
       const breadth=id==='quad20'?.735:id==='grenade'?.763:.868
-      return {length,breadth,guard:mantle(far,id,side,!pair)}
+      return {length,breadth,guard:mantle(far,id,side,!pair,length,breadth)}
     }}
 }

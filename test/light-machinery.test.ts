@@ -36,3 +36,26 @@ test('small vehicles carry moving equipment on the existing hull or slewing deck
     }
   }
 })
+
+test('Riot keeps the action of each paired gun on its own receiver',()=>{
+  for(const gun of ['shotgun','quad20','flechette','grenade']){
+    const d={id:gun,name:gun,chassis:'riot',mobility:'treads',mounts:[gun,gun]}
+    for(const far of [true,false]){
+      const rig=buildFoundryUnit(d,0,far,()=>new T.Mesh())
+      for(const [i,t] of rig.turrets.entries()){
+        const part=t.pitch.getObjectByName(i+'receiver') as T.Mesh
+        const g=part.geometry,act=g.getAttribute('machine')
+        if(far){
+          assert.equal(g.userData.actuators,undefined,gun+' should not force a distant actuator stream')
+          continue
+        }
+        assert.ok(act && g.userData.actuators)
+        const codes=new Set<number>()
+        for(let j=0;j<act.count;j++)codes.add(act.getX(j))
+        assert.ok(codes.has(12),gun+' lost its feed')
+        if(gun==='shotgun')assert.ok(codes.has(16),'lost the pump bridge')
+        if(gun==='flechette')assert.ok(codes.has(10),'lost the split cover hinges')
+      }
+    }
+  }
+})
