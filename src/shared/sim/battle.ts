@@ -185,7 +185,9 @@ const CELL = 3;
 // sized for the largest field (setField): cellOf clamps, so a smaller field just leaves cells empty
 const HCOLS = Math.ceil(MAX_FIELD_W / CELL);
 const HROWS = Math.ceil(MAX_FIELD_H / CELL);
-const SAT_N = (HCOLS + 1) * (HROWS + 1);
+// One bit per column on all current boards. Wider maps can share a bit
+// between adjacent columns since this only rules out empty rectangles.
+const COLUMN = CELL * Math.ceil(HCOLS / 32);
 /** Centre-to-farthest-point radius of a hull's shape: the circle of radius k * side for square footprints, else the
  *  oriented k * fw x k * fh box that range / edge checks measure to, whose corners reach past k * longest side
  *  (k = hullK(size), the body-scaled 0.45). */
@@ -755,9 +757,8 @@ export class Battle {
   private posMoveOk = false;
   /** while posSnapOk / posMoveOk: an upper bound on how far (per axis) any unit has drifted from its hash position */
   private drift = 0;
-  /** while posSnapOk: per side, summed-area table of live unit counts per hash cell (by snapshot position);
-   *  side s, cell-corner (cx, cy) at s * SAT_N + cy * (HCOLS + 1) + cx */
-  private sat: Int32Array = new Int32Array(2 * SAT_N);
+  /** Occupied columns of each row, by side, frozen for the weapons phase. */
+  private occupied = new Int32Array(2 * HROWS);
   /** per unit: max(footprint bound, radius) -- separate()'s conservative contact reach */
   private sepQ: Float64Array = new Float64Array(0);
   private maxSepQ = 0;
@@ -1124,14 +1125,7 @@ export class Battle {
     // goals + weapons (no unit moves until the movement phase: snapshot positions for the target-scan pre-filter)
     const snapX = this.snapX, snapY = this.snapY;
     const hashX = this.hashX, hashY = this.hashY;
-    let drift = 0;
-    for (let i = 0; i < n; i++) {
-      const u = ints[i].u;
-      snapX[i] = u.x; snapY[i] = u.y;
-      drift = Math.max(drift, Math.abs(u.x - hashX[i]), Math.abs(u.y - hashY[i]));
-    }
-    this.drift = drift;
-    this.buildSat();
+    this.capturePositions();
     this.posSnapOk = true;
     for (let i = 0; i < n; i++) {
       const I = ints[i];
@@ -1235,14 +1229,13 @@ export class Battle {
       let wi = 0;
       for (const c of this.smokes) { c.t -= DT; if (c.t > 0) this.smokes[wi++] = c; }
       this.smokes.length = wi;
+      // The last expiry clears every flag here. New units start unmasked.
       for (let i = 0; i < ints.length; i++) {
         const u = units[i];
         let inside = false;
         if (u.alive) for (const c of this.smokes) { const dx = u.x - c.x, dy = u.y - c.y; if (dx * dx + dy * dy <= c.r * c.r) { inside = true; break; } }
         ints[i].smoked = inside;
       }
-    } else {
-      for (let i = 0; i < ints.length; i++) ints[i].smoked = false;
     }
     if (!this.hasCloak) return;
     for (let i = 0; i < ints.length; i++) {
@@ -3951,31 +3944,37 @@ export class Battle {
     return n;
   }
 
-  /** Fill this.sat from the snapshot positions of the units alive now. */
-  private buildSat(): void {
-    const sat = this.sat, units = this.units, W1 = HCOLS + 1;
-    sat.fill(0);
-    for (let i = 0; i < units.length; i++) {
-      const u = units[i];
+  private capturePositions(): void {
+    const snapX = this.snapX, snapY = this.snapY;
+    const hashX = this.hashX, hashY = this.hashY;
+    const occupied = this.occupied;
+    occupied.fill(0);
+    let drift = 0;
+    for (let i = 0; i < this.units.length; i++) {
+      const u = this.units[i];
+      snapX[i] = u.x; snapY[i] = u.y;
+      drift = Math.max(drift, Math.abs(u.x - hashX[i]), Math.abs(u.y - hashY[i]));
       if (!u.alive) continue;
-      const cx = clamp(Math.floor(this.snapX[i] / CELL), 0, HCOLS - 1), cy = clamp(Math.floor(this.snapY[i] / CELL), 0, HROWS - 1);
-      sat[u.side * SAT_N + (cy + 1) * W1 + cx + 1]++;
+      const cx = clamp(Math.floor(u.x / COLUMN), 0, 31);
+      const cy = clamp(Math.floor(u.y / CELL), 0, HROWS - 1);
+      occupied[u.side * HROWS + cy] |= 1 << cx;
     }
-    for (let s = 0; s < 2; s++) {
-      const b = s * SAT_N;
-      for (let cy = 1; cy <= HROWS; cy++)
-        for (let cx = 1; cx <= HCOLS; cx++)
-          sat[b + cy * W1 + cx] += sat[b + (cy - 1) * W1 + cx] + sat[b + cy * W1 + cx - 1] - sat[b + (cy - 1) * W1 + cx - 1];
-    }
+    this.drift = drift;
   }
 
-  /** while posSnapOk: does `side` have any unit (alive at the snapshot) whose position is inside the box? (may say
-   *  yes for units just outside it, never no for one inside) */
+  /** At the start of targeting, was any live unit of this side in a bin
+   *  touching the box? False positives go through the usual exact checks. */
   private anyIn(side: Side, x0: number, x1: number, y0: number, y1: number): boolean {
-    const W1 = HCOLS + 1, b = side * SAT_N, sat = this.sat;
-    const cx0 = clamp(Math.floor(x0 / CELL), 0, HCOLS - 1), cx1 = clamp(Math.floor(x1 / CELL), 0, HCOLS - 1) + 1;
-    const cy0 = clamp(Math.floor(y0 / CELL), 0, HROWS - 1), cy1 = clamp(Math.floor(y1 / CELL), 0, HROWS - 1) + 1;
-    return sat[b + cy1 * W1 + cx1] - sat[b + cy0 * W1 + cx1] - sat[b + cy1 * W1 + cx0] + sat[b + cy0 * W1 + cx0] > 0;
+    const left = clamp(Math.floor(x0 / COLUMN), 0, 31);
+    const right = clamp(Math.floor(x1 / COLUMN), 0, 31);
+    const mask = (-1 << left) & (-1 >>> (31 - right));
+    const top = clamp(Math.floor(y0 / CELL), 0, HROWS - 1);
+    const bottom = clamp(Math.floor(y1 / CELL), 0, HROWS - 1);
+    const base = side * HROWS;
+    for (let row = top; row <= bottom; row++) {
+      if (this.occupied[base + row] & mask) return true;
+    }
+    return false;
   }
 
   /** gather() restricted to one side's units: the same ids in the same order as gather() minus the other side */
