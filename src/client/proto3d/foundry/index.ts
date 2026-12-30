@@ -6,6 +6,7 @@ import { lanceBed, lanceCradle } from './lance.ts'
 import { walkingPress } from './walkingPress.ts'
 import { warlordYoke, warlordPin } from './warlord.ts'
 import { outboardStations } from '../../../shared/outriggers.ts';
+import {titanWalker} from './titanWalker.ts';
 import {aegisDeck,radarBlade,aegisDepression} from './aegis.ts';
 import { support, raisedRace } from './sponsons.ts';
 import { avengerDepression, warhulkArm } from './warhulkArm.ts';
@@ -143,6 +144,8 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
   const weapons=order.filter(i=>mods[i].kind==='weapon');
   const arms=weapons.map(i=>mods[i]);
   const primary=arms[0];
+  if(ch.id==='titan' && drive==='legs')
+    return titanWalker(design,team,far,L,W,S,seed,mods,sockets,shot,shadow,foundryScale(S));
   if(ch.id==='siegeplat' && drive==='treads' && arms.length<=1) {
     const kit=fieldHowitzer(far,primary?.id??'',L*trackedBeds.siegeplat.ring);
     const rig=fieldBattery(design,team,far,L,W,S,seed,mods,sockets,shot,shadow,kit,foundryScale(S));

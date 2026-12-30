@@ -9,16 +9,16 @@ for (const [chassis, mobility, ...guns] of [
   ['arachne', 'spider', 'annihilator', 'avenger'],
   ['monolith', 'titanlegs', 'avenger', 'cannon'],
   ['lance', 'titanlegs', 'massdriver', 'cannon'],
-  ['lance', 'megatracks', 'massdriver', 'cannon'],
+  ['lance', 'titanlegs', 'annihilator', 'cannon'],
   ['titan', 'titanlegs', 'massdriver', 'avenger'],
-  ['titan', 'megatracks', 'annihilator', 'siegeplasma', 'cannon'],
-  ['titan', 'megatracks', 'massdriver', 'avenger', 'cannon'],
+  ['titan', 'titanlegs', 'annihilator', 'siegeplasma', 'cannon'],
+  ['titan', 'titanlegs', 'massdriver', 'avenger', 'cannon'],
   ['goliath', 'megatracks', 'avenger', 'cannon'],
   ['goliath', 'megatracks', 'inferno', 'tesla'],
   ['leviathan', 'megatracks', 'siege240', 'siege240'],
   ['leviathan', 'megatracks', 'missilebattery', 'siege240'],
   ['broodmother', 'spider', 'missilebattery', 'cannon'],
-  ['citadel', 'megatracks', 'annihilator', 'annihilator', 'cannon', 'cannon'],
+  ['citadel', 'titanlegs', 'annihilator', 'annihilator', 'cannon', 'cannon'],
 ]) test(chassis + ' ' + mobility + ' ' + guns.join('/') + ' main and auxiliary guns clear their chassis and one another on approach', () => {
   const mounts = CHASSIS.find(c => c.id === chassis)!.mounts.map((_, i) => guns[i] ?? null);
   for (const far of [false, true]) {
@@ -41,7 +41,7 @@ for (const [chassis, mobility, ...guns] of [
     // A low, moving target passing across the nose. Aim all guns first,
     // so the other barrel is in its firing pose during collision checks.
     const gunsByHost = [...rig.turrets].sort((a, b) => Number(a.host !== undefined) - Number(b.host !== undefined));
-    const ranges = chassis === 'citadel' || chassis === 'titan' || (chassis === 'lance' && mobility !== 'titanlegs')
+    const ranges = chassis === 'citadel' || chassis === 'titan'
       ? [8, 11, 16] : [6, 8, 11, 16];
     for (const range of ranges) for (const yaw of [-.6, -.45, 0, .45, .6]) {
       const target = new T.Vector3(range * Math.cos(yaw), .42, range * Math.sin(yaw));
@@ -66,21 +66,21 @@ for (const [chassis, mobility, ...guns] of [
   }
 });
 
-test('tracked Titan carries its close weapons below the glacis and flak above them', () => {
-  const chassis='titan', mobility='megatracks';
+test('Titan carries the capital gun below the shoulder, defense at the wrist and flak above the visor', () => {
+  const chassis='titan', mobility='titanlegs';
   for (const weapons of [['massdriver','avenger','heavyflak'], ['annihilator','siegeplasma','cannon'], ['stormcore','siegeplasma','heavyflak']]) {
     const mounts=CHASSIS.find(c=>c.id===chassis)!.mounts.map((_,i)=>weapons[i]??null);
     const rig=buildFoundryUnit({id:chassis,name:chassis,chassis,mobility,mounts},0,false,()=>new T.Mesh());
     const [first]=rig.turrets;
     const height=(gun:typeof first)=>gun.pitch.getWorldPosition(new T.Vector3()).y;
-    assert.ok(height(first)>rig.W*.45);
+    assert.ok(height(first)>rig.W*.85 && height(first)<rig.W);
     assert.equal(first.yaw.parent,rig.body);
     for(const i of [1,2]){
       const gun=rig.turrets[i];
-      const sky=weapons[i]==='avenger'||weapons[i]==='heavyflak';
-      assert.ok(sky?height(gun)>rig.W*.45:height(gun)<rig.W*.2,weapons[i]);
-      assert.equal(gun.host,sky?0:undefined,weapons[i]);
-      assert.ok(gun.yaw.parent===(sky?first.yaw:rig.body),weapons[i]);
+      const sky=weapons[i]==='heavyflak';
+      assert.ok(sky?height(gun)>rig.W*1.15:height(gun)<rig.W,weapons[i]);
+      assert.equal(gun.host,0,weapons[i]);
+      assert.equal(gun.yaw.parent,first.yaw,weapons[i]);
     }
   }
 });

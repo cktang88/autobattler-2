@@ -8,6 +8,7 @@
 import { CHASSIS_BY_ID, MOBILITY_BY_ID, MODULE_BY_ID, MODULES, MOUNT_RANK } from './parts.ts';
 import { assaultRig } from './assault.ts';
 import { outboardStations } from './outriggers.ts';
+import { titanJoint } from './titanJoints.ts';
 import { weaponD } from './weaponsize.ts';
 import type { ChassisDef, Design, ModuleDef, MountClass } from './types.ts';
 
@@ -528,6 +529,11 @@ export function fireOffsets(d: Design): { x: number; y: number }[] {
   const ts = st.torso ? TORSO_SEATS[d.chassis] : undefined;
   const tracked=trackedOffsets(d)??siegeWalkerOffsets(d);
   out = offs.map((o, i) => {
+    if (d.chassis==='titan' && d.mobility==='titanlegs' && d.mounts[i] && i<=2) {
+      const [x,,z]=titanJoint(i,d.mounts[i]!);
+      const [w]=artBox(CHASSIS_BY_ID.get('titan')!);
+      return {x:w*x,y:w*z};
+    }
     if (tracked?.[i]) return tracked[i];
     if (st.torso && o && (i === st.hero || st.pod[i] >= 0)) {
       // Split saddles replace the center bearing only with a second

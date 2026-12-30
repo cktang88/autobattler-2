@@ -7,7 +7,7 @@ import {layGun} from '../src/client/render3d/fireControl.ts'
 import {fireOffsets} from '../src/shared/mountgeo.ts'
 import {MODULE_BY_ID} from '../src/shared/parts.ts'
 
-test('Titan carries mixed batteries above the tracks, with each pivot seated on a moving arm or the hull',()=>{
+test('Titan carries its guns below the shoulders and slews the whole torso with the lead weapon',()=>{
   for(const mounts of [
     ['massdriver','avenger','heavyflak'],
     ['annihilator','missilebattery','cannon'],
@@ -20,10 +20,9 @@ test('Titan carries mixed batteries above the tracks, with each pivot seated on 
     [null,'missilebattery','heavyflak'],
     [null,'missilebattery','cannon'],
   ]){
-    const d={id:'shop',name:'Titan',chassis:'titan',mobility:'megatracks',mounts}
+    const d={id:'shop',name:'Titan',chassis:'titan',mobility:'titanlegs',mounts}
     const guns=mounts.flatMap(id=>id?[MODULE_BY_ID.get(id)!]:[])
     const pins=fireOffsets(d).filter((_,i)=>mounts[i])
-    const xl=guns[0].mount==='XL'
     for(const far of [true,false]){
       const rig=buildFoundryUnit(d,0,far,()=>new T.Mesh())
       const label=[...mounts,far].join('/')
@@ -35,22 +34,30 @@ test('Titan carries mixed batteries above the tracks, with each pivot seated on 
       for(const [i,t] of rig.turrets.entries()){
         const p=t.pitch.getWorldPosition(new T.Vector3())
         assert.ok(Math.hypot(p.x-pins[i].x,p.z-pins[i].y)<1e-6,label)
+        const slot=mounts.indexOf(guns[i].id)
+        assert.ok(p.y>rig.W*.8,label)
         if(i===0){
-          assert.ok(t.lift && t.lift.stroke<.15*rig.W,label)
           assert.equal(t.host,undefined,label)
-          assert.ok(p.y>rig.W*.45&&Math.abs(p.z)<1e-6,label)
-          continue
+          assert.equal(t.yaw.parent,rig.body,label)
+          assert.ok(t.shoulderArc,label)
+        }else {
+          assert.equal(t.host,0,label)
+          assert.equal(t.yaw.parent,rig.turrets[0].yaw,label)
+          assert.ok(t.pitch.position.x>0,label)
         }
-        const above=guns[i].targetsAir
-        assert.equal(t.pitch.position.y>0,above,label)
-        const carried=above
-        assert.equal(t.host,carried?0:undefined,label)
-        // A fork can pass every clearance test and still hang in midair.
-        // Probe through the foot, excluding the moving fork itself.
+        if(slot===2){
+          assert.equal(p.y>rig.W*1.15,guns[i].id==='heavyflak',label)
+          assert.ok(Math.abs(p.z)<1e-6,label)
+        }else{
+          assert.ok((slot===0?-1:1)*p.z>rig.W*.32,label)
+          assert.ok(p.y<rig.W,label)
+        }
+        // Find the load path under the rotating wrist, excluding the
+        // gun and the cuff. Every yaw axis seats on metal at rest.
         const a=t.yaw.getWorldPosition(new T.Vector3()),b=a.clone()
-        a.y+=.05
-        b.y-=.05
-        assert.equal(obstacle(solids,undefined,i,a,b)?.name,carried?'bearing0':'hull',label)
+        a.y+=rig.W*.04
+        b.y-=rig.W*.04
+        assert.equal(obstacle(solids,undefined,i,a,b)?.name,'hull',label)
       }
       // Now include even the gun's own bearing in the collision check.
       meshes.forEach((m,i)=>{if(m.name.startsWith('bearing'))solids.owner[i]=-1})
@@ -63,8 +70,8 @@ test('Titan carries mixed batteries above the tracks, with each pivot seated on 
         rig.root.updateMatrixWorld(true)
         for(const r of [3,5,8,10,12])for(let tube=0;tube<tubes;tube++){
           const aims=rig.turrets.map((t,i)=>{
-            // The launch cassette can be training inward as the XL gun
-            // dips over the opposite corner of the recovery platform.
+            // Cross the wrists at point blank. A stopped joint must still
+            // leave the barrel clear of the knees and the breastplate.
             const theta=r===3?(i+1)*a+tube*.23:a
             const air=guns[i].targetsAir&&(!guns[i].targetsGround||r===8||(r!==10&&k%2))
             const y=air?2.3:.42
@@ -85,11 +92,8 @@ test('Titan carries mixed batteries above the tracks, with each pivot seated on 
             assert.equal(obstacle(solids,undefined,i,back,tip)?.name,undefined,context)
             const blocked=obstruction(solids,undefined,i,t,tube,aims[i])
             if(!blocked)assert.ok(back.subVectors(aims[i],tip).normalize().dot(axis)>.999999,context)
-            // With the XL ring vacant, the primary gets the same clear
-            // broadside and rear quarter as a large gun. Chin positions
-            // only have a forward arc across the ground.
-            if(r===12&&(k===0||guns[i].targetsAir||(!xl&&i===0)))assert.equal(blocked,null,context)
-            if(!xl&&((r===10&&i===0)||(r===8&&guns[i].targetsAir)))assert.equal(blocked,null,context)
+            // The entire battery follows the waist through a full turn.
+            if(r>=8)assert.equal(blocked,null,context)
           }
         }
       }

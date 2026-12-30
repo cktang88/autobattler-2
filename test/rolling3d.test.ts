@@ -258,3 +258,26 @@ test('a firing wrist can call for a waist turn while its capital gun reloads',()
   assert.ok(axis.dot(mark.sub(tip).normalize())>.999999);
   layer.dispose();
 });
+
+test('a walking Titan stays seated on its pelvis during recoil and waist traverse',()=>{
+  setFoundryEnabled(true);
+  const layer=new UnitLayer();
+  const r=layer.acquire({id:'lumbar',name:'lumbar',chassis:'titan',mobility:'titanlegs',mounts:['annihilator','siegeplasma','cannon']},0);
+  const shaft=r.turrets[0]!.yaw;
+  const mount=r.tpl.meshes.findIndex(m=>m.name==='hull' && m.parent===r.tpl.unit.body.parent);
+  assert.ok(mount>=0);
+  const pose=new THREE.Matrix4(), hip=new THREE.Vector3(), socket=new THREE.Vector3();
+  for(let i=0;i<40;i++){
+    const a=i*.164;
+    r.animate(i/30,1/30,1,a);
+    r.lay(0,new THREE.Vector3(13*Math.cos(a),.42,13*Math.sin(a)));
+    if(i%6===1)r.rock(a,.9,0);
+    r.update(1/30);
+    r.meshMatrix(mount,pose);
+    hip.setFromMatrixPosition(pose);
+    socket.setFromMatrixPosition(shaft.matrixWorld);
+    assert.ok(hip.distanceTo(socket)<r.W*.055,'lumbar joint separated from loaded pelvis');
+    assert.equal(r.blocked(0),false);
+  }
+  layer.dispose();
+});
