@@ -2882,7 +2882,7 @@ export class FieldView3D implements BattleView {
           // The rack stays laid on the center of the pattern until the
           // last tube has cleared, including ticks with no trigger event.
           const rockets=st.def?.projectile==='rocket' && !v.rig.flying;
-          const count=rockets ? st.def?.burst??1 : 1;
+          const count=st.def?.projectile==='rocket' ? st.def.burst??1 : 1;
           // Keep the stabilizer on the firing solution through shell exit.
           // A wall-clock timeout alone expires during a paused or slow replay.
           const lastTubeTick=count>1 ? this.curTick+(count-1)*(count>=8?1:2)
