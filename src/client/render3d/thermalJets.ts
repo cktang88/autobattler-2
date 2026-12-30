@@ -47,7 +47,15 @@ const fragment=/* glsl */`
     float seed=params.x;
     vec3 rgb;
     float alpha;
-    if(params.y<-.5){
+    if(params.y<-1.5){
+      // An expanding patch follows the low projectile. It vanishes at
+      // altitude and is depth-tested against the plate and the terrain.
+      vec2 uv=vec2(t*2.-1.,y);
+      float dist=dot(uv,uv);
+      float scatter=texture2D(uNoise,uv*.33+seed).r;
+      rgb=vec3(.12,.49,.88);
+      alpha=params.z*max(0.,exp(-4.82*dist)-.009)*(.82+.27*scatter);
+    }else if(params.y<-.5){
       // Project the *stream*, not a chain of camera-facing point flares,
       // onto the runway. Depth hides the spill under hulls and treads.
       float density=mix(params.z,params.w,t);
@@ -102,13 +110,15 @@ const fragment=/* glsl */`
       float f=texture2D(uNoise,uv*2.86+n*.2).r-.5;
       vec2 p=st*vec2(1.56,2.05);
       float r=length(p)+(n*.49+f*.24)*(.57-.36*st.x);
-      float front=length(p+vec2(.25,0.))+.061*f;
-      float bow=exp(-24.*abs(front-1.32))*smoothstep(.06,.44,t-.31);
+      float front=length(p+vec2(.25,0.))+.095*f+.045*n;
+      float bow=exp(-21.*abs(front-1.32))*smoothstep(.06,.44,t-.31);
       float density=1.-smoothstep(.4,1.27,r);
       float pinch=1.-smoothstep(.23,.82,r);
-      float hot=exp(-r*r*5.1);
-      rgb=mix(vec3(.024,.33,1.37),vec3(.16,1.56,2.47),pinch);
-      rgb+=vec3(2.,1.8,.94)*hot+vec3(.11,.72,1.81)*bow;
+      float hot=exp(-r*r*6.42);
+      float filaments=smoothstep(.09,.26,abs(.4*n+f));
+      rgb=mix(vec3(.024,.27,1.12),vec3(.13,1.26,2.14),pinch);
+      rgb+=vec3(1.74,1.53,.81)*hot+vec3(.11,.72,1.81)*bow;
+      rgb*=1.-.46*filaments*(1.-hot);
       alpha=max(density,.81*bow)*(1.-smoothstep(.69,.99,length(st)));
     }
     alpha*=plume.w;
@@ -269,8 +279,18 @@ export class ThermalJets {
     // use any space left in the same draw and never steal a live segment.
     const submitted=this.size
     for(let i=0;i<submitted && this.size<capacity;i++){
-      if(this.flow.getW(i)!==0)continue
       const x=this.from.getX(i),y=this.from.getY(i),z=this.from.getZ(i)
+      const kind=this.flow.getW(i)
+      if(kind===2 && y<3.2){
+        const w=this.from.getW(i),size=.38+1.52*w+.63*y
+        const strength=.38*Math.min(1,w*2.2)*(1-y/3.2)**2
+        const j=this.size++
+        this.from.setXYZW(j,x-size,.003,z,size)
+        this.to.setXYZW(j,x+size,.003,z,size)
+        this.flow.setXYZW(j,0,0,this.flow.getZ(i),-2)
+        this.ends.setXYZW(j,0,0,strength,0)
+      }
+      if(kind!==0)continue
       const a=this.to.getX(i),b=this.to.getY(i),c=this.to.getZ(i)
       const w=this.from.getW(i),r=this.to.getW(i)
       if(Math.min(y,b)>2.1 || (a-x)**2+(c-z)**2<.0004)continue

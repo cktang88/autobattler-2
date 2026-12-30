@@ -112,3 +112,21 @@ test('plasma discharges from the exit centre at every angle, before a tail is vi
   }
   jets.dispose()
 })
+
+test('plasma reflected light stays under the moving core and weakens at altitude',()=>{
+  const jets=new ThermalJets(new T.Texture(),{value:.002})
+  const g=jets.mesh.geometry,energy:number[]=[]
+  for(const y of [.3,1.5,3]){
+    const x=7-y
+    jets.head(x,y,4,-1,0,0,.2,.44)
+    jets.flush(y,1)
+    assert.equal(g.instanceCount,2)
+    const a=g.getAttribute('iFrom'),b=g.getAttribute('iTo')
+    assert.ok(Math.abs((a.getX(1)+b.getX(1))*.5-x)<1e-6)
+    assert.ok(a.getY(1)>0 && a.getY(1)<.005)
+    assert.equal(a.getZ(1),4)
+    energy.push(g.getAttribute('iEnds').getZ(1))
+  }
+  assert.ok(energy[0]>energy[1] && energy[1]>energy[2] && energy[2]>0)
+  jets.dispose()
+})
