@@ -165,6 +165,30 @@ function assertTraverseHold(r:Rig,mount:number,sign:1|-1){
   assert.equal(obstacle(r.tpl.solids,r,r.tpl.mountTurret[mount],start,tip)?.name,undefined);
 }
 
+test('a banked jet tracks from its wing before the trigger, with the next tube still loaded',()=>{
+  setFoundryEnabled(true);
+  const layer=new UnitLayer();
+  for(const chassis of ['interceptor','strikejet'])for(const side of [-1,1]){
+    const r=layer.acquire({id:chassis,name:chassis,chassis,mobility:'jet',mounts:['aamissile','aamissile']},0);
+    r.root.rotation.x=side*.56;
+    const target=new THREE.Vector3(2,0,side*13);
+    const tube=r.peekBarrel(0);
+    for(let i=0;i<10;i++){
+      r.trackBearing(0,target,1/60);
+      r.update(1/60);
+    }
+    assert.equal(r.peekBarrel(0),tube);
+    assert.ok(r.turrets[0]!.pitch.rotation.z>.47,chassis+' pre-aim ignores the bank');
+    const bore=r.muzzleDir(0,new THREE.Vector3(),tube)!;
+    r.lay(0,target,tube);
+    r.update(1/60);
+    assert.ok(bore.angleTo(r.muzzleDir(0,new THREE.Vector3(),tube)!)<.001,chassis+' changes axis at launch');
+    assert.equal(r.blocked(0),false);
+    layer.release(r);
+  }
+  layer.dispose();
+});
+
 test('simultaneous shots leave the correct independent bore on a moving rig',()=>{
   setFoundryEnabled(true);
   const layer=new UnitLayer();

@@ -314,15 +314,15 @@ export class Rig {
     return !obstruction(this.tpl.solids,this,this.tpl.mountTurret[i],gun,tube,point,arc);
   }
   private lays = new Map<THREE.Group,{mount:number; gun:Turret; point:THREE.Vector3; tube:number; arc:boolean; slew?:number}>();
-  /** Follow from the actual torso and shoulder pivots even before release.
+  /** Follow from the actual torso or wing pivot even before release.
    * Peek at the next tube without advancing its feed or checking a shot. */
-  trackShoulder(i:number, point:THREE.Vector3, dt:number) {
+  trackBearing(i:number, point:THREE.Vector3, dt:number) {
     const gun=this.turrets[i];
-    if (!gun?.shoulderArc || !gun.muzzles.length) return;
+    if (!gun || (!gun.shoulderArc && !this.jet) || !gun.muzzles.length) return;
     this.dirty=true;
-    // A free wrist can catch a crossing contact faster than the waist
-    // moving the entire upper body and both arms.
-    const slew=Math.min(1,dt*(gun.host===undefined ? 22 : 32));
+    // A rail keeps pace with rapid roll. A free wrist catches a crossing
+    // contact faster than a waist carrying the entire upper body.
+    const slew=Math.min(1,dt*(this.jet ? 52 : gun.host===undefined ? 22 : 32));
     this.lays.set(gun.yaw,{mount:-1,gun,point,tube:this.peekBarrel(i),arc:false,slew});
   }
   /** A discharge must leave the tube on the current pose. Queue the solve

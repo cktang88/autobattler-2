@@ -90,8 +90,8 @@ interface PSnap { x: number; y: number; z: number; angle: number; progress: numb
 interface UView {
   rig: Rig;
   fireLines?: ({point:THREE.Vector3; until:number; cutting?:boolean; lastTubeTick?:number; tube:number; arc:boolean; target?:number; dx?:number; dz?:number}|undefined)[];
-  /** Each wrist follows its own intercept on the shared waist. */
-  shoulders?: {pin:Readonly<{x:number;y:number}>; point:THREE.Vector3}[];
+  /** A moving torso or banking wing carries each trunnion with it. */
+  bearings?: {pin:Readonly<{x:number;y:number}>; point:THREE.Vector3}[];
   lx: number; ly: number; seen: boolean;
   /** heading drawn last frame (gear animation: walkers step round while turning on the spot) */
   la?: number;
@@ -1541,6 +1541,8 @@ export class FieldView3D implements BattleView {
           def.projectile !== 'melee' && !def.resupply) {
         const id = m.target >= 0 ? m.target : this.battle?.preaimTarget(u.id, i) ?? -1;
         const target = id >= 0 ? byId.get(id) : undefined;
+        const shoulder=drive.shoulderArc && (u.design.chassis==='titan' ||
+          (drive.host===undefined && (u.design.chassis==='warlord' || u.design.chassis==='arachne')));
         if (def.projectile==='rocket' && !u.flying) {
           if (target?.alive) rig.elevate(i,rocketPitch(Math.hypot(target.x-x,target.y-y)),dt,9);
           else rig.elevate(i,0,dt,5);
@@ -1550,12 +1552,11 @@ export class FieldView3D implements BattleView {
             const d=Math.hypot(target.x-(pivot?.x??x),target.y-(pivot?.z??y));
             rig.elevate(i,artilleryPitch(def,d,m.arcSpeed),dt,7);
           } else rig.elevate(i,.075,dt,3.5);
-        } else if (target?.alive && drive.shoulderArc && (u.design.chassis==='titan' ||
-            (drive.host===undefined && (u.design.chassis==='warlord' || u.design.chassis==='arachne')))) {
-          // The simulation slews from the arm's resting station. Aim the
-          // waist at the resulting world point so toe-in is applied once,
-          // with the same shoulder span as the upcoming discharge.
-          const {pin,point}=(v.shoulders??=[])[i]??={pin:stationOffsets(u.design,u.stats.size)[i],point:new THREE.Vector3()};
+        } else if (target?.alive && (shoulder || (rig.jet && def.projectile!=='arc'))) {
+          // Recover the world point from the mount's resting station.
+          // Solve from the actual wing bank or shoulder, as at discharge,
+          // so an inclined rail doesn't jump at the trigger.
+          const {pin,point}=(v.bearings??=[])[i]??={pin:stationOffsets(u.design,u.stats.size)[i],point:new THREE.Vector3()};
           const ox=x+pin.x*ca0-pin.y*sa0, oz=y+pin.x*sa0+pin.y*ca0;
           const at=this.drawnAt(target);
           const ray=def.projectile==='beam' || def.projectile==='lightning';
@@ -1602,10 +1603,7 @@ export class FieldView3D implements BattleView {
             liftRange = (range + Math.hypot(pivot.x-origin[12],pivot.z-origin[14])) / rig.root.scale.x;
           }
           const pitch = Math.atan2(this.unitHeight(id, byId) - pivot.y, range);
-          // A dorsal seeker must be on its rising ejection axis before
-          // trigger time, even when the tracked aircraft is below.
-          const floor=def.id==='aamissile' && drive.exitPitch!==undefined ? drive.exitPitch : -1.4;
-          rig.elevate(i, clamp(pitch, floor, 1.4), dt, 13);
+          rig.elevate(i, clamp(pitch, -1.4, 1.4), dt, 13);
         } else {
           rig.elevate(i, 0, dt, 5);
         }
@@ -1639,7 +1637,7 @@ export class FieldView3D implements BattleView {
         rig.lay(i,line.point,line.tube,line.arc);
       } else {
         if (line) v.fireLines![i]=undefined;
-        if (track) rig.trackShoulder(i,track,dt);
+        if (track) rig.trackBearing(i,track,dt);
         else rig.aim(i, normAng(bearing - ang), dt, liftRange);
       }
     }
