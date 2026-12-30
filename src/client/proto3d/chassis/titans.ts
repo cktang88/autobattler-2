@@ -408,6 +408,26 @@ function titanWalker(c: ChassisCtx): ChassisOut {
     deckAt: (x, z) => (Math.abs(z) < 1.4 * u && x > -2.0 * u && x < 1.0 * u ? Y0 + 3.0 * u : -1), top, hips, lift, custom: true, dressed: true,
     seat: (m) => {
       if (m === heroM) return { y: yP, socket: true };
+      if (heroM && c.mob.id==='megatracks' && m.mod.kind==='weapon') {
+        // On the comparison chassis the auxiliary stations pivot on
+        // outriggers tied into the bogie bridge. The old forearm heights
+        // leave them without support when the central workshop turns.
+        const {x,z,r}=m, rootX=L*.296;
+        const y=Math.max(.46,stance.yt) + (m.mod.targetsAir ? 1.48 : .42)*u;
+        const deck=y-.23*r, pin=deck-.19*r;
+        const shoulder:V3=[rootX,pelvisY-.74*u,z*.91];
+        beam(b,kit.mech,shoulder,[x,pin,z],r*.98,r*.4);
+        block(b,kit.armor,x,pin,z,r*1.64,r*1.59,r*.41,{ch:r*.26,bev:r*.043});
+        for(const sign of [-1,1]){
+          const dz=sign*.47*r;
+          const pivot:V3=[rootX,shoulder[1]+.27*r,z*.91+dz];
+          const lug:V3=[x-.23*r,pin,z+dz];
+          beam(b,kit.armor2,pivot,lug,r*.26,r*.27);
+          piston(b,kit,[rootX,shoulder[1]-.48*r,z*.91+dz],lug,r*.089,.57,fine);
+        }
+        collar(b,kit,x,y,z,r,deck,24);
+        return {y,socket:true};
+      }
       if (m.mod.kind === 'weapon') {
         // no torso: each weapon on its own designed seat height
         const p = base(m.i);
