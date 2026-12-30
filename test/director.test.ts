@@ -258,3 +258,18 @@ test('the advancing line opens ahead of the rear titan and nearby subjects get a
   for(let i=0;i<90;i++) frame=camera.shot(b,0,.05)!;
   assert.ok(frame.zoom<zoom*.73);
 });
+
+test('Tug leaves an idle castle for the first wave after three seconds and returns when it fires',()=>{
+  const base={...actor(0,24,109),mounts:[{target:-1,flash:0}]};
+  const wave={...actor(2,24,27),side:1,alive:false,stats:{size:1}};
+  const b={units:[base,{...actor(1,24,6),side:1},wave],cores:[0,1]} as unknown as Battle;
+  const camera=new BattleDirector();
+  assert.ok(camera.shot(b,0,.05)!.y>90);
+  wave.alive=true;
+  for(let n=1;n<60;n++)assert.ok(camera.shot(b,0,.05)!.y>90);
+  for(let n=0;n<3;n++)camera.shot(b,0,.05);
+  assert.ok(camera.shot(b,0,.05)!.y<35);
+  assert.ok(new BattleDirector().shot(b,0,.05)!.y<35);
+  base.mounts[0].target=2;
+  assert.ok(new BattleDirector().shot(b,0,.05)!.y>90);
+});

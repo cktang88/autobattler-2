@@ -32,11 +32,11 @@ export const CARD_FILTERS: { value: CardFilter; label: string; title: string; te
 ];
 
 // ---------- zoom buttons ----------
-/** + / − / fit buttons over the field (each marks the camera as user-moved, which stops the auto camera) */
-export function zoomButtons(view: BattleView, replay = false): HTMLElement {
-  const film = h('button.small.director.hidden', {
-    type: 'button', title: 'Follow the action · move the camera to take control',
-    'aria-label': 'Cinematic battle camera', 'aria-pressed': 'false',
+/** Both the button and manual input can change the director state. */
+export function actionCamButton(view: BattleView, onChange?: (on: boolean) => void) {
+  const film = h('button.small.director', {
+    type: 'button', title: 'Action Cam · Follow the fighting. Move the camera to take control.',
+    'aria-label': 'Action Cam', 'aria-pressed': 'false',
     onclick: () => {
       const on = film.getAttribute('aria-pressed') !== 'true';
       view.setDirector?.(on);
@@ -44,16 +44,22 @@ export function zoomButtons(view: BattleView, replay = false): HTMLElement {
     },
   });
   film.innerHTML = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="6" width="14" height="12" rx="2"/><path d="M16 10l6-4v12l-6-4Z"/></svg>';
-  if (replay && view.setDirector) view.onDirectorChange = on => {
+  if (view.setDirector) view.onDirectorChange = on => {
     film.setAttribute('aria-pressed', String(on));
     film.classList.toggle('active', on);
+    onChange?.(on);
   };
+  return film;
+}
+
+/** Tug puts its camera selector beside the field instead of in the zoom stack. */
+export function zoomButtons(view: BattleView, film: HTMLElement | null = view.setDirector ? actionCamButton(view) : null): HTMLElement {
   const user = () => { view.cam.userAt = performance.now(); };
   return h('div.zoombtns', null,
     h('button.small', { title: 'Zoom in (+)', 'aria-label': 'Zoom in', onclick: () => { user(); view.zoomBy(1.5); } }, '+'),
     h('button.small', { title: 'Zoom out (-)', 'aria-label': 'Zoom out', onclick: () => { user(); view.zoomBy(1 / 1.5); } }, '−'),
     h('button.small', { title: 'Fit whole field and reset the view (F) · right-drag (or Ctrl / Option + drag) turns the view', 'aria-label': 'Fit whole field', onclick: () => { user(); view.fit(); } }, '⤢'),
-    ...(replay && view.setDirector ? [film] : []),
+    film,
   );
 }
 

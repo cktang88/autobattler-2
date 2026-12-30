@@ -224,3 +224,20 @@ button.gunshop-card .gunshop-need { font-size: 0.75rem; color: var(--bad); }
   .tug-match .tug-unit .tug-thumb { height:32px; }
   .tug-match .tug-unit-name,.tug-match .tug-unit-meta { line-height:1.1; font-size:14px; }
 }
+
+/* These controls stay outside the deploy strip and the mobile speed controls. */
+.tug-cameras {
+  position: absolute; z-index: 4; top: 10px; left: 10px; display: flex;
+  background: #0a131df2; border: 1px solid #41586b;
+}
+.tug-cameras button.small {
+  display: flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 12px;
+  font: 600 13px/1 var(--font-body); color: #cfdeea; background: transparent;
+  border: 0; border-radius: 0; clip-path: none; box-shadow: none; text-transform: none;
+}
+.tug-cameras svg { width: 16px; height: 16px; }
+.tug-cameras button.small[aria-pressed="true"] { color: #081825; background: var(--accent); }
+@media (max-width: 480px) {
+  .tug-cameras { top: 6px; left: 6px; }
+  .tug-cameras button.small { padding: 0 9px; }
+}

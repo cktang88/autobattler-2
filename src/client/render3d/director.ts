@@ -172,8 +172,13 @@ export class BattleDirector {
         return this.last;
       }
     }
-    if (!visible(lead) || this.lostAt !== undefined || this.age >= takeLength) {
-      const candidates: {unit:SimUnit; score:number}[] = [];
+    // An empty Tug lane opens on a castle. Once troops arrive, let
+    // them take over after the minimum hold instead of watching an idle base.
+    const leaveBase = this.age >= minTake && visible(lead) && b.cores?.[lead.side] === lead.id &&
+      !lead.hitFlash && !lead.mounts.some(m => m.flash > .1 || visible(b.units[m.target])) &&
+      b.units.some(u => visible(u) && b.cores[u.side] !== u.id);
+    if (!visible(lead) || this.lostAt !== undefined || this.age >= takeLength || leaveBase) {
+      const cast: {unit:SimUnit; score:number; idleBase:boolean}[] = [];
       for (const u of b.units) {
         if (!visible(u)) continue;
         const lock = u.mounts.find(m => m.target >= 0 && visible(b.units[m.target]));
@@ -190,10 +195,15 @@ export class BattleDirector {
         const score = .1*u.stats.size + action + (flash ? 1.5 : 0) +
           Math.min(1,u.hitFlash)*2 + (u.moving ? .9 : 0) + (u.side===viewer ? .35 : 0) -
           (u.flying ? .9 : 0) - repeat - Math.abs(u.x-FIELD_W/2)*.012;
-        candidates.push({unit:u,score});
+        const idleBase = b.cores?.[u.side] === u.id && !target && !flash && !u.hitFlash;
+        cast.push({unit:u,score,idleBase});
       }
-      if (!candidates.length) return null;
-      candidates.sort((a,b)=>b.score-a.score);
+      if (!cast.length) return null;
+      // Keep idle castles in the obstruction tests, even when skipped
+      // as subjects. A castle exchanging fire competes normally.
+      cast.sort((a,b)=>b.score-a.score);
+      const active = cast.filter(c=>!c.idleBase);
+      const candidates = active.length ? active : cast;
       this.age = 0;
       this.lostAt = undefined;
       this.orbit *= -1;
@@ -296,7 +306,7 @@ export class BattleDirector {
           this.orbit *= -1;
       }
       if (!this.low) this.pan = this.planPan(lead, candidates, side);
-      this.minPitch = this.low ? 0 : this.clearPitch(lead, candidates, side);
+      this.minPitch = this.low ? 0 : this.clearPitch(lead, cast, side);
       // Bridge nearby engagements at a deliberate pan speed. Do not
       // sweep a low lens through intervening vehicles or spin it around.
       const previous = this.last;

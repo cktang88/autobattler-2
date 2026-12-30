@@ -243,6 +243,8 @@ Search **Riot Frame** for five more ways to clear a swarm. **Dynamo** chains lig
 
 ### Tug of War
 
+**Adaptive** follows the front line and helps frame your deployment zone. Switch to **Action Cam** in the upper left for sweeping shots of the fighting. Both work against the AI and in multiplayer. Selecting a squad leaves Action Cam and brings your deployment zone back into view.
+
 The starting roster includes the Kestrel bomber and Viper gunship. Both are individual aircraft available at the first tier, alongside Riot Guard and Skywall.
 
 A real-time mode (main menu → choose a game mode → **Tug of War**), against the AI (easy / normal / hard) or in Multiplayer (quick

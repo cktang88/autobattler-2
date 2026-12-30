@@ -17,7 +17,7 @@ import { openModal, paintWhenLaidOut, ringsOf, sizeLabel } from './match-ui.ts';
 import { designInfo } from './deckstats.ts';
 import { capBadges, renderDeckAnalysis } from './deckpanel.ts';
 import * as kit from './kit.ts';
-import { liveLine, liveUnitAt, placeTipAt, tipFor, zoomButtons } from './fieldtools.ts';
+import { actionCamButton, liveLine, liveUnitAt, placeTipAt, tipFor, zoomButtons } from './fieldtools.ts';
 import { createFpsMeter } from './fps.ts';
 import { drawDropFrame, drawPartIcon } from '../render/field.ts';
 import { TUG_STARTER_IDS } from '../../shared/starters.ts';
@@ -392,10 +392,22 @@ export const tugMatchScreen: ScreenFn<{ name: 'tugmatch'; launch: TugLaunch }> =
   // the same field controls as a match and the playground: wheel / pinch zoom, drag / WASD pan, right-drag (Ctrl /
   // Option + drag), two-finger twist or Q / E to turn the 3D view, +/- and F, and the zoom buttons
   view.controls.rotate = !!view.canRotate;
-  fieldwrap.append(zoomButtons(view));
+  fieldwrap.append(zoomButtons(view, null));
+  let actionCam = false;
 
   // ---- roster cards ----
   let sel = -1, rot = false;
+  function pickCard(index: number) {
+    // A placement needs a stable view of our own end, even with the
+    // automatic front-line camera disabled in settings.
+    if (actionCam) {
+      view.setDirector?.(false);
+      view.frameDeploy(true);
+      camUserAt = view.cam.userAt;
+    }
+    sel = sel === index ? -1 : index;
+    renderCards();
+  }
   /** squad spacing per roster design (mouse wheel / [ ] while its card is picked), kept between drops */
   const spacingOf = new Map<string, number>();
   const selSquad = (): boolean => sel >= 0 && hasSpacing(computeStats(cards[sel].d));
@@ -490,7 +502,7 @@ export const tugMatchScreen: ScreenFn<{ name: 'tugmatch'; launch: TugLaunch }> =
       'aria-label': `${d.name} — ${st.cost}g, ${sizeLabel(st.size)}${st.squad > 1 ? `, squad of ${st.squad}` : ''}, ${hitsAir ? 'hits aircraft' : "can't hit aircraft"}  [${i + 1}]`,
       onclick: () => {
         if (c.dataset.lp) return; // the tap that ends a long-press opened the stat sheet: don't also pick the card
-        sfx('click'); hideCardHover(); sel = sel === i ? -1 : i; renderCards();
+        sfx('click'); hideCardHover(); pickCard(i);
       },
     }, cv, cd, h('div.tug-unit-name', null, shortName(d)), h('div.tug-unit-meta', null, cost, st.squad > 1 ? h('span.muted', null, ` ×${st.squad}`) : null),
     // what it can shoot, readable at a glance on a phone: AIR is struck through when it can't hit aircraft
@@ -764,7 +776,7 @@ export const tugMatchScreen: ScreenFn<{ name: 'tugmatch'; launch: TugLaunch }> =
   const onKey = (e: KeyboardEvent) => {
     if ((e.target as HTMLElement)?.tagName === 'INPUT') return;
     const n = Number(e.key);
-    if (n >= 1 && n <= cards.length) { sel = sel === n - 1 ? -1 : n - 1; renderCards(); }
+    if (n >= 1 && n <= cards.length) pickCard(n - 1);
     else if (e.key === 'Escape') { if (tipEl && sel < 0) hideTip(); sel = -1; renderCards(); }
     else if (e.key === 'r' || e.key === 'R') rot = !rot;
     else if ((e.key === '[' || e.key === ']') && !e.ctrlKey && !e.metaKey && !e.altKey) { if (stepSpacing(e.key === ']' ? 1 : -1)) e.preventDefault(); }
@@ -945,7 +957,7 @@ export const tugMatchScreen: ScreenFn<{ name: 'tugmatch'; launch: TugLaunch }> =
     octx.setTransform(1, 0, 0, 1, 0, 0);
     octx.clearRect(0, 0, W, H);
     octx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    if (g.done) return;
+    if (g.done || actionCam) return;
     updateVis();
     drawFrozen();
     drawUnitRings();
@@ -1075,7 +1087,7 @@ export const tugMatchScreen: ScreenFn<{ name: 'tugmatch'; launch: TugLaunch }> =
   // Comfort (motion sickness): the framing moves on a critically damped spring (starts from rest, eases out, never
   // overshoots), with capped pan / zoom speeds, and a dead zone: it only re-aims when the fight drifts well off centre
   // or needs a clearly different zoom, so it doesn't sway with every unit's step. Zoom runs in log space, slower than pan.
-  const AUTO_CAM = loadSettings().autoCam !== false;
+  let adaptive = loadSettings().autoCam !== false;
   /** seconds the view stays on the deploy zone after a drop before it heads back to the fight (the card may stay
    *  picked: picking a card again, or another one, brings it back) */
   const DEPLOY_HOLD = 2;
@@ -1218,8 +1230,38 @@ export const tugMatchScreen: ScreenFn<{ name: 'tugmatch'; launch: TugLaunch }> =
     const cy = Math.min(Math.max(axis(f[1], hh, b[1], b[3]), hh - 3), FIELD_H + 3 - hh);
     return [cx, cy, f[2], f[3]];
   };
+  const adaptiveBtn = h('button.small', {
+    type: 'button', title: 'Follow the front line and return to your zone when deploying',
+    'aria-pressed': String(adaptive),
+    onclick: () => {
+      adaptive = true;
+      camUserAt = view.cam.userAt;
+      if (actionCam) view.setDirector?.(false);
+      adaptiveBtn.setAttribute('aria-pressed', 'true');
+      view.fit();
+    },
+  }, 'Adaptive');
+  const film = actionCamButton(view, on => {
+    actionCam = on;
+    adaptiveBtn.setAttribute('aria-pressed', String(adaptive && !on));
+    if (!on) return;
+    camUserAt = view.cam.userAt;
+    // Clear a pending drop and stale camera destinations. On release the
+    // tactical camera can resume from the new view without a queued peek.
+    sel = camSel = -1;
+    deployUntil = peekUntil = artyUntil = 0;
+    artyOn = false;
+    cam = aim = null;
+    hover = null;
+    ringId = -1;
+    hideTip();
+    renderCards();
+  });
+  film.append('Action Cam');
+  fieldwrap.append(h('div.tug-cameras', { role: 'group', 'aria-label': 'Battle camera' }, adaptiveBtn, film));
+
   const updateCam = (now: number, dt: number) => {
-    if (!AUTO_CAM) return;
+    if (!adaptive || actionCam) return;
     if (sel !== camSel) { deployUntil = sel >= 0 ? Infinity : Math.min(deployUntil, now + 600); camSel = sel; }
     // new enemy units: glance at their deploy zone (not while we're deploying, and not too often)
     const nb = [Infinity, Infinity, -Infinity, -Infinity];

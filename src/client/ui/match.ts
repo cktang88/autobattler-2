@@ -360,7 +360,7 @@ export function matchScreen(app: App, route: Extract<Route, { name: 'match' }>):
   function togglePause(on = !paused) { paused = on; renderSpeed(); }
   const speedbar = h('div.speedbar.hidden', null, pauseBtn, ...speedBtns, skipBtn);
   const overlayEl = h('div');
-  const zoomBar = zoomButtons(view, true);
+  const zoomBar = zoomButtons(view);
   fieldwrap.append(hintEl, miniEl, infoEl, speedbar, zoomBar, rangeBar, overlayEl);
   // online PvP only (null vs the AI): chat with the opponent, bottom left above the range / speed bars
   const chat = mountChat(driver, fieldwrap, [rangeBar, speedbar]);

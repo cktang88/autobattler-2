@@ -136,6 +136,9 @@
 .battle-hud .minimap { inset: 8px auto auto 8px; }
 .battle-hud .hint { color: #d4e5f0; background: #0b121be6; border-color: var(--hud-line); border-radius: 1px; font-size: 13px; }
 .battle-hud .zoombtns button { padding: 0; font-size: 18px; }
+.battle-hud .zoombtns button.director[aria-pressed="true"] {
+  background: var(--hud-high, var(--accent)); border-color: transparent; color: #081825;
+}
 .battle-hud .rangebar { bottom: 12px; max-width: calc(100% - 20px); }
 .battle-hud .speedbar { padding: 5px; background: #0b121bf2; border: 1px solid var(--hud-line); border-radius: 8px; gap: 4px; }
 .battle-hud .speedbar button { min-width: 46px; min-height: 40px; }
