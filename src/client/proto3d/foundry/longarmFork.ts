@@ -1,16 +1,36 @@
-import {Group} from 'three'
+import {Group,MathUtils} from 'three'
 import {forge} from './walkingPress.ts'
 import {hinge,slide} from './actuator.ts'
 
-// The direct-fire fork uses the artillery deck's existing offset well.
-// A conical collar spreads the load into the tail and the two recoil
-// rails. The inner race rises above the walking hips for close shots.
-export function batteryWell(hull:Group,far:boolean){
-  const cradle=forge(far,1),n=far?12:32
-  cradle.turn('steel',[-228,208,0],[-228,241,0],171,156,n)
-  cradle.turn('armor',[-228,238,0],[-228,265,0],160,137,n)
-  cradle.turn('recess',[-228,258,0],[-228,283,0],138,126,n)
-  hull.add(cradle.finish())
+// A profiled stop on the fork follows the two high front knees,
+// with a deeper notch down the nose. The rear pair passes closer
+// to the well and needs a shallower relief on either quarter.
+export function longarmDepression(c:number){
+  const ease=MathUtils.smoothstep
+  const front=ease(c,.53,.746)-ease(c,.975,.998)
+  const rear=ease(-c,.046,.214)-ease(-c,.59,.786)
+  return .339-.203*front-.146*rear+.063*ease(-c,.64,1)
+}
+
+// Form a round, captive race inside the long deck. The offset recoil
+// rails flank the socket and are already authored in deck coordinates.
+export function batteryWell(hull:Group,far:boolean,beamToLength:number){
+  const cradle=forge(far,1),n=far?16:36
+  cradle.turn('steel',[0,201,0],[0,243,0],245,231,n)
+  cradle.turn('armor',[0,238,0],[0,274,0],231,211,n)
+  cradle.turn('recess',[0,271,0],[0,291,0],211,197,n)
+  cradle.turn('steel',[0,284,0],[0,305,0],185,181,n)
+  if(!far){
+    cradle.turn('steel',[0,271,0],[0,282,0],213,211,n)
+    for(let j=0;j<24;j++){
+      const a=j*Math.PI/12,x=193*Math.cos(a),z=193*Math.sin(a)
+      cradle.turn('steel',[x,289,z],[x,296,z],6,5,7)
+    }
+  }
+  const socket=cradle.finish()
+  socket.position.x=-.228
+  socket.scale.x=beamToLength
+  hull.add(socket)
   for(const s of [-1,1]){
     const bed=forge(far,s)
     bed.cast('steel',[-451,156,192,51,142],[-333,174,252,76,164],[-156,162,247,93,147],[-48,134,190,55,143])
@@ -51,17 +71,15 @@ export function batteryWell(hull:Group,far:boolean){
 
 export function longarmFork(far:boolean,id:string,axis:number){
   const core=forge(far,1),n=far?14:36
-  core.turn('steel',[0,-266,0],[0,42,0],206,222,n)
-  core.turn('steel',[0,-129,0],[0,-68,0],243,237,n)
-  core.turn('recess',[0,-63,0],[0,-5,0],226,216,n)
-  core.turn('armor',[0,-17,0],[0,37,0],254,288,n)
+  core.turn('steel',[0,-57,0],[0,42,0],246,255,n)
+  core.turn('recess',[0,-6,0],[0,19,0],275,276,n)
+  core.turn('armor',[0,12,0],[0,37,0],267,288,n)
   core.turn('steel',[0,29,0],[0,68,0],296,268,n)
   if(!far){
-    core.turn('trim',[0,-146,0],[0,-127,0],224,241,n)
-    for(let j=0;j<12;j++){
-      const a=Math.PI*j/6,x=209*Math.cos(a),z=209*Math.sin(a)
-      core.turn('steel',[x,-264,z],[x,-102,z],11,11,10)
-      core.turn('trim',[x,-86,z],[x,-9,z],10,10,10)
+    for(let j=0;j<16;j++){
+      const a=Math.PI*j/8,x=251*Math.cos(a),z=251*Math.sin(a)
+      core.turn('recess',[x,67,z],[x,73,z],11,10,10)
+      core.turn('steel',[x,70,z],[x,79,z],7,6,6)
     }
   }
   const g=core.finish(),h=axis*1000,rocket=id==='cruise',coil=id==='gauss'

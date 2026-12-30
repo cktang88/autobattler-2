@@ -22,7 +22,7 @@ import { navalCradle, navalStop, shipRace } from './liftShips.ts'
 import { weaverPin, weaverYoke, weaverShoulder } from './weaverTitan.ts'
 import { driveWeaverKnee } from './weaverLegs.ts'
 import { batterySpider } from './batterySpider.ts'
-import { batteryWell, longarmFork } from './longarmFork.ts'
+import { batteryWell, longarmFork, longarmDepression } from './longarmFork.ts'
 import { spiderCarriage, spiderChassis } from './weaver.ts'
 import { heavyMantle } from './heavywalker.ts'
 import { ironclad } from './ironclad.ts'
@@ -289,7 +289,7 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
     // anchor to the fixed part of the recovery chassis.
     const workshop=titanRace?{system,outriggers:outriggers.filter(p=>p?.down)}:undefined
     const hull=arachnid?spiderChassis(ch.id,far,arms):buildHull(frame,seed,far,machinery,ch.id,services,arms.length,drive,-clearance/H,racks,{offsetBreacher,sideFeed,workshop})
-    if(alternateWalker)batteryWell(hull,far)
+    if(alternateWalker)batteryWell(hull,far,W/L)
     if(flying&&!far)flightControls(hull,ch.id,arms)
     lightMechanisms(hull,ch.id,far,offsetBreacher)
     if(!far&&(ch.id==='goliath'||ch.id==='leviathan'))trackedMachinery(hull,ch.id)
@@ -734,12 +734,8 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
         if(main && offsetBreacher)t.depression=c=>.308-.065*Math.max(0,-c);
         if(main && ch.id==='warden')t.depression=c=>.287-.110*Math.max(0,-c)-.074*Math.max(0,c);
         if(main && alternateWalker){
-          yaw.position.y+=scale*.213;
-          t.lift={rest:yaw.position.y,stroke:scale*.155,start:8.2,end:4.2,byRange:true};
-          // The open nose permits more depression between the front
-          // knees. Rise over the hips before crossing either shoulder.
-          t.depression=c=>.339-.141*T.MathUtils.smoothstep(c,.50,.80)
-            +.147*T.MathUtils.smoothstep(c,.938,1)+.063*T.MathUtils.smoothstep(-c,.64,1);
+          yaw.position.y=.303*H;
+          t.depression=longarmDepression;
           if(mod.id==='cruise')t.exitPitch=.171;
         }
         if(main && ch.id==='juggernaut'){
@@ -835,6 +831,12 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
     const gun=buildGun(mod.id,seed,far,ch.id,paired&&!sister?-1:1,length/breadth);
     if(lumbar&&outrigger?.down)wristGrip(gun,far,breadth/length);
     if(convoy&&mod.id==='mlrs')trainLatch(gun,far)
+    if(alternateWalker&&main&&mod.id==='gauss'){
+      // Match the breech to the transverse journals, independent of
+      // barrel length. Its short heel can elevate over the deck while
+      // the coil slide and the firing locator keep their full stroke.
+      for(const part of gun.children)if(part instanceof T.Mesh)part.scale.x*=breadth/length;
+    }
     // The slipper midpoint sits under both fixed ejector heads. Keep
     // the casing clear of the pylon even when swapping payload sizes.
     if(store?.fixed) pitch.position.set(-.17*length,-gun.userData.shoeHeight*breadth-.013*H,0);

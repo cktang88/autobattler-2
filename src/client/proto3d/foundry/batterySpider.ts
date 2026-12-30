@@ -5,7 +5,11 @@ import {forge} from './walkingPress.ts'
 // in thousandths of the vertical datum on *all* axes. A 3x2 footprint
 // must not turn a round knee journal into an oval as the leg pitches.
 const sides=[-1,1]
-const knee=new Vector3(.214,.112,0), ankle=new Vector3(.299,-.166,0)
+// Drop the shoulder boxes into the side rails and shorten the lower
+// stroke by the same amount. This preserves the pad track and clears
+// a depressed gun even when the opposite pair of feet is airborne.
+const socketDrop=.038
+const knee=new Vector3(.214,.112,0), ankle=new Vector3(.299,-.166+socketDrop,0)
 
 function foot(far:boolean,cant:number){
   const f=forge(far,1)
@@ -40,7 +44,7 @@ function foot(far:boolean,cant:number){
   // outwards. Yaw the contact pad about the ankle, not the hip.
   const shoe=new Group()
   g.rotation.y=cant
-  g.position.copy(ankle).sub(ankle.clone().applyQuaternion(g.quaternion))
+  g.position.copy(ankle).sub(new Vector3(.299,-.166,0).applyQuaternion(g.quaternion))
   shoe.add(g)
   shoe.name='shoe'
   return shoe
@@ -50,19 +54,19 @@ function lower(far:boolean){
   const f=forge(far,1)
   // The lower ram runs outboard of the fork. A socket around the
   // return shaft keeps open daylight between the ram and load link.
-  f.turn('steel',[214,112,0],[262,-64,0],43,32,18)
-  f.turn('steel',[248,-38,0],[299,-166,0],34,25,18)
+  f.turn('steel',[214,112,0],[262,-43,0],43,32,18)
+  f.turn('steel',[248,-23,0],[299,-128,0],34,25,18)
   f.cast('armor',[211,32,79,26],[229,-7,101,54],[267,-65,77,62],
     [298,-74,2,48],[311,-64,-27,32])
-  f.cast('steel',[250,-86,-30,29],[264,-112,-22,39],[302,-148,-58,36],[321,-122,-89,24])
+  f.cast('steel',[250,-70,-22,29],[264,-93,-18,39],[302,-110,-51,36],[321,-98,-68,24])
   f.turn('recess',[214,112,-44],[214,112,44],51,51,18)
   f.cast('team',[251,-56,82,62],[265,-66,78,63])
-  f.piston([254,69,0],[322,-95,0],21)
+  f.piston([254,69,0],[322,-79,0],21)
   const g=f.finish()
   for(const s of sides){
     const skin=forge(far,s)
     skin.panel('steel',37,12,[[220,77],[218,44],[245,-52],[268,-57],[295,-28],[264,44]])
-    skin.turn('steel',[274,-70,22],[303,-153,27],13,12,10)
+    skin.turn('steel',[274,-56,22],[303,-115,27],13,12,10)
     if(!far){
       skin.panel('armor',53,14,[[237,46],[252,65],[273,43],[291,-19],[269,-44],[249,-27]])
       skin.panel('recess',65,5,[[248,39],[255,44],[276,-11],[266,-16]])
@@ -134,12 +138,14 @@ export function batterySpider(far:boolean){
     }
     const limb=upper(far,d===1)
     limb.name='limb'
-    limb.position.set(x*.001,0,s*.331)
+    limb.position.set(x*.001,-socketDrop,s*.331)
     limb.rotation.y=(d<0?Math.PI:0)-s*d*cant
     limb.userData.knee=knee
     limb.userData.ankle=ankle
     limb.add(lower(far),foot(far,s*d*cant))
-    gear.add(seat.finish(),limb)
+    const box=seat.finish()
+    box.position.y=-socketDrop
+    gear.add(box,limb)
   }
   return gear
 }
