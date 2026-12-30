@@ -187,10 +187,11 @@ function visualScale(u:Unit3D) {
   return foundryScale(u.S);
 }
 
-// This mesh belongs exclusively to the distant template. Simplify indices
-// in place so the retained vertices still address their original alloy,
-// normal and paint attributes. Never simplify across moving part boundaries.
-function reduceDistantSection(g: THREE.BufferGeometry, size: number, formation = false, miniature = false) {
+// A freshly built field mesh can be compacted in place. Other levels
+// borrow their source from a live rig and must keep its streams intact.
+type BorrowedSection = 'attachment' | 'formation' | 'miniature';
+function reduceDistantSection(g: THREE.BufferGeometry, size: number, source?: BorrowedSection) {
+  const miniature = source === 'miniature', formation = miniature || source === 'formation';
   const index = g.index;
   if (!index || index.count < (miniature ? 105 : 240) || !g.attributes.alloy) return g;
   // At formation scale, a scout can cover just 8–20 pixels. Spend
@@ -208,7 +209,7 @@ function reduceDistantSection(g: THREE.BufferGeometry, size: number, formation =
   if (!reduced.length || reduced.length >= index.count) return g;
   // The other distance bands still own the source geometry.
   const attributes = g.attributes;
-  if (formation) g = new THREE.BufferGeometry();
+  if (source) g = new THREE.BufferGeometry();
   // The simplifier leaves holes in each stream. Pack the surviving
   // vertices in first-use order before Three uploads the distant rig.
   // compactMesh rewrites reduced, so all streams must share this remap.
@@ -228,17 +229,17 @@ function reduceDistantSection(g: THREE.BufferGeometry, size: number, formation =
 }
 
 // Pruning a small disconnected fitting can take a whole outrigger with it.
-// Reject the extra reduction if either end retreats by over 8% of the span.
-function formationSection(g: THREE.BufferGeometry, size: number, miniature = false): THREE.BufferGeometry {
-  const tiny = reduceDistantSection(g, size, true, miniature);
+// Detached moving parts have tighter bounds than subpixel formations.
+function boundedSection(g: THREE.BufferGeometry, size: number, source: BorrowedSection): THREE.BufferGeometry {
+  const tiny = reduceDistantSection(g, size, source);
   if (tiny === g) return g;
   if (!g.boundingBox) g.computeBoundingBox();
   tiny.computeBoundingBox();
   const a = g.boundingBox!, b = tiny.boundingBox!;
-  const tolerance = .08 * Math.max(a.max.x - a.min.x, a.max.y - a.min.y, a.max.z - a.min.z);
+  const tolerance = (source === 'attachment' ? .025 : .08) * Math.max(a.max.x - a.min.x, a.max.y - a.min.y, a.max.z - a.min.z);
   for (const axis of ['x','y','z'] as const) {
     if (b.min[axis] - a.min[axis] > tolerance || a.max[axis] - b.max[axis] > tolerance)
-      return miniature ? formationSection(g,size) : g;
+      return source === 'miniature' ? boundedSection(g, size, 'formation') : g;
   }
   return tiny;
 }
@@ -253,7 +254,11 @@ function buildLo(t: Template): void {
       const lo = buildFoundryUnit(t.design, t.team, true, (l,w) => contactShadow(l,w));
       const sections = new Map<string, THREE.BufferGeometry>();
       lo.root.traverse(o => { if (o instanceof THREE.Mesh && o.name) sections.set(o.name, reduceDistantSection(o.geometry, t.unit.S)); });
-      t.lo = t.meshes.map(m => sections.get(m.name) ?? m.geometry);
+      // A fine moving part can be missing in an authored field model.
+      // Keep the joint alive with its own reduced mesh. Never compact the
+      // original near buffer used for aiming and close views.
+      t.lo = t.meshes.map(m => sections.get(m.name) ??
+        boundedSection(m.geometry, t.unit.S, 'attachment'));
       return;
     }
     // 0.5 to 1 pixel tolerance at the near edge of the fit-view band.
@@ -905,7 +910,7 @@ class Pool {
     const ready = this.miniature ? t.miniature : t.formation;
     if (ready) return ready;
     const reduced=t.lo.map((g,i)=>{
-      const section=formationSection(g,t.unit.S,this.miniature);
+      const section=boundedSection(g,t.unit.S,this.miniature?'miniature':'formation');
       // A failed simplification returns the shared, normal-distance mesh.
       // Never write to it when building a coarser batch.
       if(section!==g && t.design.chassis!=='longarm' &&

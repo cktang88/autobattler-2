@@ -49,15 +49,14 @@ function wishbone(t:Tooling,s:number,p:Pad,far:boolean){
 
 // The stator sits above a recessed field plate. Both roll and pitch
 // act on this one rigid piece, including the throat, vanes and light.
-function repulsor(t:Tooling,s:number,p:Pad,far:boolean){
-  const {drum,ring}=shipTools(t,far,far?1/aspect:1)
-  const x=far?p.x:0,z=far?p.z:0,y=far?p.y-flotation+.043:0,r=p.r
+function repulsor(t:Tooling,r:number,far:boolean){
+  const {drum,ring}=shipTools(t,far,1)
   const n=far?10:28
-  drum('steel',x,z,[[y-.034,r*.88],[y-.023,r],[y+.007,r],
-    [y+.026,r*.92],[y+.039,r*.69]],s,n)
-  drum('recess',x,z,[[y-.044,r*.718],[y-.029,r*.81]],s,n)
-  drum('light',x,z,[[y-.045,r*.56],[y-.038,r*.589]],s,n)
-  drum('steel',x,z,[[y-.046,r*.367],[y-.041,r*.395]],s,n)
+  drum('steel',0,0,[[-.034,r*.88],[-.023,r],[.007,r],
+    [.026,r*.92],[.039,r*.69]],1,n)
+  drum('recess',0,0,[[-.044,r*.718],[-.029,r*.81]],1,n)
+  drum('light',0,0,[[-.045,r*.56],[-.038,r*.589]],1,n)
+  drum('steel',0,0,[[-.046,r*.367],[-.041,r*.395]],1,n)
   if(far)return
   ring('trim',0,0,[[r*.785,-.038],[r*.883,-.042],[r*.983,-.031],[r,-.015],[r*.887,-.015]])
   ring('steel',0,0,[[r*.694,-.036],[r*.72,-.053],[r*.836,-.052],[r*.87,-.029]])
@@ -397,17 +396,15 @@ export function monitor(design:Design,team:0|1,far:boolean,L:number,W:number,S:n
   for(const s of [-1,1]){
     for(const pad of monitorPads){
       wishbone(hull.tools,s,pad,far)
-      if(far){
-        repulsor(hull.tools,s,pad,true)
-      }else{
-        const engine=makeShell(false),pivot=new T.Group()
-        pivot.name='vector'
-        pivot.position.set(pad.x*L,(pad.y-flotation+.043)*W,s*pad.z*W)
-        body.add(pivot)
-        repulsor(engine.tools,1,pad,false)
-        bake('repulsor'+gimbals.length,engine.finish(),pivot)
-        gimbals.push(pivot)
-      }
+      // A named, lower-detail drive replaces the near one in the live
+      // batch. Baking it into the hull would draw a second, fixed pad.
+      const engine=makeShell(far),pivot=new T.Group()
+      pivot.name='vector'
+      pivot.position.set(pad.x*L,(pad.y-flotation+.043)*W,s*pad.z*W)
+      body.add(pivot)
+      repulsor(engine.tools,pad.r,far)
+      bake('repulsor'+gimbals.length,engine.finish(),pivot)
+      gimbals.push(pivot)
     }
     sponson(hull.tools,s,far,!!design.mounts[s>0?2:1])
   }

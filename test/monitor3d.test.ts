@@ -19,7 +19,7 @@ test('Monitor rides on four separate gimbals, with its exit planes above ground 
   for(const far of [false,true]){
     const u=build('plasmaorb',far)
     const pads=u.body.getObjectsByProperty('name','vector')
-    assert.equal(pads.length,far?0:4)
+    assert.equal(pads.length,4)
     u.root.scale.setScalar(foundryScale(u.S))
     for(let frame=0;frame<12;frame++){
       u.animate(.33*frame,.05,1)
@@ -33,7 +33,7 @@ test('Monitor rides on four separate gimbals, with its exit planes above ground 
         assert.ok(Math.abs(discharge.y-pad.y*u.W*u.root.scale.x)<.045)
       }
     }
-    if(!far)assert.equal(new Set(pads.map(p=>p.rotation.z)).size,4)
+    assert.equal(new Set(pads.map(p=>p.rotation.z)).size,4)
   }
 })
 

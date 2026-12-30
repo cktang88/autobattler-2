@@ -323,12 +323,8 @@ export function jackal(far:boolean,id:string):Battery{
   const optic=scanner(far)
   jackalGills(hull,far)
   const seat=new T.Vector3(-.914,.4,0)
-  if(far){
-    optic.position.copy(seat)
-    hull.add(optic)
-  }
   return {...jackalStation(far,id),hull,gear:'wheels',finish:[0x616e71,0x716a60],
-    equipment:far?undefined:(body,bake)=>{
+    equipment:(body,bake)=>{
       const pivot=new T.Group()
       pivot.name='jackalScanner'
       pivot.position.copy(seat)

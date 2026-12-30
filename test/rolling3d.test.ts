@@ -18,6 +18,8 @@ const THREE = await import('three');
 const { UnitLayer } = await import('../src/client/render3d/units-adapter.ts');
 import { setFoundryEnabled } from '../src/client/foundry-mode.ts';
 import { shoeAt, trackRadius } from '../src/client/proto3d/foundry/rolling.ts';
+import { STARTER_DESIGNS } from '../src/shared/starters.ts';
+import { MeshoptSimplifier } from 'meshoptimizer';
 
 test('shoe centers follow one continuous, equal-speed circuit',()=>{
   for(const half of [.061,.193,.464]){
@@ -29,6 +31,41 @@ test('shoe centers follow one continuous, equal-speed circuit',()=>{
       assert.ok(Math.abs(Math.hypot(a.x-b.x,a.y-b.y)/pitch-1)<.001);
       assert.ok(Math.cos(b.angle-a.angle)>.99);
     }
+  }
+});
+
+test('tactical batches retain moving attachments without borrowing the full close-up mesh',async()=>{
+  setFoundryEnabled(true);
+  await MeshoptSimplifier.ready;
+  for(const [id,names] of [
+    ['monitor',['repulsor0','repulsor1','repulsor2','repulsor3']],
+    ['jackal',['scanner']],
+    ['warlord',['barrel1','plunger1','1rotary']],
+  ] as const){
+    const layer=new UnitLayer();
+    const unit=layer.acquire(STARTER_DESIGNS.find(d=>d.id==='starter-'+id)!,0);
+    const parts=names.map(name=>{
+      const j=unit.tpl.meshes.findIndex(m=>m.name===name);
+      assert.ok(j>=0,id+'/'+name);
+      const g=unit.tpl.meshes[j].geometry;
+      return {j,name,g,index:g.index,position:g.attributes.position};
+    });
+    for(const far of [true,false]){
+      layer.setFar(far);
+      unit.update(.07);
+      layer.submit(unit,'normal');
+      layer.flush();
+      for(const {j,name,g,index,position} of parts){
+        const label=id+'/'+name;
+        assert.equal(g.index,index,label+' near index changed');
+        assert.equal(g.attributes.position,position,label+' near vertices changed');
+        const lo=unit.tpl.lo?.[j];
+        assert.ok(lo?.index && index && lo.index.count>0 && lo.index.count<index.count/2,label+' high detail at distance');
+        assert.ok(layer.group.children.some(o=>o instanceof THREE.InstancedMesh && o.visible &&
+          o.geometry.attributes.position===(far?lo.attributes.position:position)),label+' missing from live pool');
+      }
+    }
+    layer.dispose();
   }
 });
 
