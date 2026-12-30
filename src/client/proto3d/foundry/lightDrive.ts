@@ -147,13 +147,17 @@ export function drive(id:keyof typeof stance,gear:T.Group,base:T.Group,bake:Bake
   // Rig.locomote supplies an odometer in frame-size units. Set the rate
   // from the physical sole travel so the stance pad rests on the ground.
   const rate=3.2*(.2+.2*size)/(travel*base.scale.y*bodyScale(size))
+  // The close-assault runner brakes at arbitrary points in its step.
+  // Begin with the two feet staggered at the ends of a step. Distance alone
+  // sets the horizontal offset so settling never pulls a sole sideways.
+  const runner=id==='mantis'
   function pose(time:number,speed:number,dir:number,brace=0){
     for(const {s,upper,lower,boot} of legs){
       const cycle=rate*time+(s<0?.5:0),phase=cycle-Math.floor(cycle)
       // Lift before advancing and finish the return before landing. The
       // quintic horizontal recovery starts and ends at zero acceleration.
       // Broadening the top of the lift clears the tread past the other leg.
-      const step=travel*speed*(.25-phase+T.MathUtils.smootherstep(phase,.535,.965))
+      const step=travel*(runner?1:speed)*(.25-phase+T.MathUtils.smootherstep(phase,.535,.965))
       const up=Math.max(0,-Math.sin(2*Math.PI*phase))**2
       // Settle onto the contact plane under load. Keep the stride's
       // horizontal travel and solve both links to the lowered ankle.

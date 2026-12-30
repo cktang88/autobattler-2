@@ -706,3 +706,47 @@ test('single close hull culls articulated parts independently, keeping extended 
   layer.flush();
   for (const m of layer.group.children) assert.equal(m.frustumCulled, false);
 });
+
+test('Mantis keeps its load-bearing sole fixed through a moving strike and braking', async t => {
+  const mode = await import('../src/client/foundry-mode.ts');
+  const previous = mode.foundryEnabled();
+  mode.setFoundryEnabled(true);
+  const layer = new UnitLayer();
+  t.after(() => { layer.dispose(); mode.setFoundryEnabled(previous); });
+  const d = D('runner','mantis','legs',['shockprod','shockprod']);
+  for (const hz of [30,60,120]) {
+    const rig = layer.acquire(d,0), dt = 1/hz;
+    const soles = rig.tpl.soles!;
+    assert.equal(soles.length,2);
+    const m = new THREE.Matrix4();
+    const sample = () => soles.map(s=>{
+      rig.meshMatrix(s.mesh,m);
+      return new THREE.Vector3().setFromMatrixPosition(m.multiply(s.local));
+    });
+    rig.update(0);
+    let last = sample(), swinging = false, landing = false;
+    for (let i=0;i<hz;i++) {
+      const moving = i < hz*.6, dx = moving ? 4.07*dt : 0;
+      if (i===hz*.5) { rig.kick(0); rig.kick(1); }
+      rig.root.position.x+=dx;
+      rig.locomote(dx,moving,i*dt,dt);
+      rig.update(dt);
+      const feet = sample();
+      assert.ok(feet.some(p=>Math.abs(p.y)<1e-6));
+      for (const [j,p] of feet.entries()) {
+        const q = last[j];
+        if (!moving || (p.y<1e-6 && q.y<1e-6)) {
+          assert.ok(Math.hypot(p.x-q.x,p.z-q.z)<1e-5, 'sliding sole at '+hz+' Hz on frame '+i);
+        }
+        if (i>hz*.5 && moving && p.y>.01) swinging=true;
+        if (!moving) {
+          assert.ok(p.y<=q.y+1e-6);
+          if (p.y>1e-4) landing=true;
+        }
+      }
+      last=feet;
+    }
+    assert.ok(swinging && landing && last.every(p=>Math.abs(p.y)<1e-6));
+    layer.release(rig);
+  }
+});

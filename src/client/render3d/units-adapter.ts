@@ -431,17 +431,9 @@ export class Rig {
   }
 
   /** Advance gear animation (legs / wheels / rotors). t is the unit's own phase clock, moving 0..1. */
-  animate(t: number, dt: number, moving: number, way = 0): void {
+  animate(t: number, dt: number, moving: number, way = 0, brace = 0): void {
     const tpl = this.tpl;
     this.dirty = true;
-    // The Mantis braces against its own live wrist cycle. Several walkers
-    // may share the template at different phases of attack.
-    let brace = 0;
-    if (tpl.design.chassis === 'mantis') for (const arm of this.all) {
-      if (!arm.thrust || !arm.cycle || arm.cycle.age >= .2) continue;
-      const age = arm.cycle.age + dt;
-      brace = Math.max(brace, THREE.MathUtils.smoothstep(age,0,.035) * (1-THREE.MathUtils.smoothstep(age,.11,.2)));
-    }
     tpl.unit.animate(t, dt, moving, way, brace);
     for (const k of tpl.animated) {
       const s = tpl.nodes[k], d = this.objs[k]!;
@@ -543,7 +535,13 @@ export class Rig {
     if (tpl.design.chassis==='petrel') { this.animate(t,dt,this.mv,this.way); return; }
     if (this.flying || tpl.design.mobility==='hover') { this.animate(t, dt, 1); return; }
     const clock = (tpl.walks ? this.wodo : this.sodo) * tpl.phaseK, way = tpl.walks ? this.way : 0;
-    if (this.mv > 0) { this.settle = 2; this.animate(clock, dt, this.mv, way); }
+    if (this.mv > 0) {
+      this.settle = 2;
+      // The Mantis can land its wrist strike a full step before braking.
+      // Only lower the free foot once travel has actually stopped.
+      const brace = !moving && tpl.design.chassis==='mantis' ? 1-THREE.MathUtils.smoothstep(this.mv,.28,.95) : 0;
+      this.animate(clock, dt, this.mv, way, brace);
+    }
     else if (this.settle > 0) { this.settle--; this.animate(clock, dt, 0, way); }
   }
 
