@@ -19,6 +19,9 @@ const R = (a: number, b: number) => a + Math.random() * (b - a);
 const _rc = new THREE.Color();
 /** share of blast / hit / muzzle smoke and dust puffs actually emitted (see Fx3D.puff) */
 const PUFF_KEEP = 0.45;
+// Keep light on the receiving plane. Raising the patch to the source
+// cuts a horizontal slice through nearby tires, track shoes and feet.
+const GROUND_SPILL_Y = .002;
 // The port vents almost normal to the tube (about 5° aft). Limit the
 // luminous part to the brake's vicinity. The pressure wave carries on.
 const BRAKE_CANT = .09;
@@ -1681,6 +1684,7 @@ export class Fx3D {
     poolTex.repeat.set(0.5, 0.5); poolTex.offset.set(0, 0); poolTex.needsUpdate = true;
     const poolMat = new THREE.MeshBasicMaterial({ color: '#ffffff', map: poolTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false });
     this.pools = new Flats(220, new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), poolMat, 7);
+    this.pools.mesh.name = 'ground-lights';
     this.debris.mesh.renderOrder = 3;
     whenFxAtlas((t) => {
       if (this.disposed) return;
@@ -1750,7 +1754,7 @@ export class Fx3D {
     this.add.emit(x, y + 0.08, z, 0, 0, 0, life, size * 0.84, size, 0, 0, 0, 9, ramp, strength);
     if (y > size * 0.72 || size < 1.4) return;
     const energy = strength * 0.47 * (1 - y / size);
-    this.pools.add(x, z, 0.048, size * 0.88, size * 1.35, life, ramp[0] * energy, ramp[1] * energy, ramp[2] * energy);
+    this.pools.add(x, z, GROUND_SPILL_Y, size * 0.88, size * 1.35, life, ramp[0] * energy, ramp[1] * energy, ramp[2] * energy);
   }
 
   /* ----------------------------------------------------------------------------------------------- shooting */
@@ -2116,7 +2120,7 @@ export class Fx3D {
         const axial = artillery ? Math.min(q, .54) : q;
         const plume = artillery ? .72 * axial / Math.max(.001, q) : Math.min(heavy ? .8 : 1.04, 1.12 / q);
         this.gunFlash(x, y, z, nx, nz, q, 2, true, h * 0.72, plume, .076, RAMPS.ignition, ny, axial);
-        if (y < 2.6) this.pools.add(x + nx * q, z + nz * q, 0.05, q * 1.8, q * 3.6, 0.17, 0.42 * h, 0.18 * h, 0.06 * h);
+        if (y < 2.6) this.pools.add(x + nx * q, z + nz * q, GROUND_SPILL_Y, q * 1.8, q * 3.6, 0.17, 0.42 * h, 0.18 * h, 0.06 * h);
         // Break the pressure wake into separate lateral sheets that settle
         // into the same moving air as the wreck plume and vehicle wash.
         if (y < 2.6 && q > 0.45) {
@@ -2441,7 +2445,7 @@ export class Fx3D {
     this.add.emit(x, y + 0.1, z, 0, 0, 0, 0.095 * life, r * 2.2, r * 0.88, 0, 0, 0, 10, RAMPS.ignition, h * kq);
     const fr = ramp === RAMPS.fire ? RAMPS.fireball : ramp;
     const nf = this.lodN((2 + r * 2) * life);
-    if (scorch && y < 0.2) this.pools.add(x, z, 0.045, r * 0.8, r * 2.4, 0.22, 0.75 * h * kq, 0.28 * h * kq, 0.06 * h * kq);
+    if (scorch && y < 0.2) this.pools.add(x, z, GROUND_SPILL_Y, r * 0.8, r * 2.4, 0.22, 0.75 * h * kq, 0.28 * h * kq, 0.06 * h * kq);
     for (let i = 0; i < nf; i++) {
       const a = Math.random() * 6.283, sp = r * R(0.8, 2);
       this.fire.emit(x + Math.cos(a) * r * 0.2, y + 0.1 + r * 0.25, z + Math.sin(a) * r * 0.2, Math.cos(a) * sp, R(0.5, 1.5) * (0.6 + r), Math.sin(a) * sp, R(0.27, 0.51) * life, r * R(0.36, 0.54), r * R(1.05, 1.46), R(-1, 1), 4, 0, 1 + (i & 1), fr, h * (0.6 + 0.4 * kq));
@@ -2704,7 +2708,7 @@ export class Fx3D {
     // Incandescent contact decays ahead of the expanding bloom.
     this.add.emit(x, y, z, 0, 0, 0, 0.115, (0.85 + 1.66 * w) * (kind === 'heat' ? 1.2 : 1), 0.45, 0, 0, 0, 10, kind === 'heat' ? RAMPS.jet : RAMPS.ignition, h * kq);
     this.add.emit(x, y, z, 0, 0, 0, 0.23, 0.67 + 0.91 * w, 1.0 + 1.88 * w, 0, 0, 0, 9, RAMPS.fire, h * kq * 0.53);
-    if (!air) this.pools.add(x, z, 0.05, 0.6 + w, 1.4 + 2 * w, 0.2, 0.7 * h * kq, 0.4 * h * kq, 0.15 * h * kq);
+    if (!air) this.pools.add(x, z, GROUND_SPILL_Y, 0.6 + w, 1.4 + 2 * w, 0.2, 0.7 * h * kq, 0.4 * h * kq, 0.15 * h * kq);
     if (kind === 'heat') {
       // the jet: hot spall streaking on through and out of the far side, in a narrow cone
       this.tongue(x, y, z, nx, 0, nz, 0.74 + 1.45 * w, 11, 0.105, RAMPS.jet, h * kq);
@@ -2790,7 +2794,7 @@ export class Fx3D {
       style === 'fire' ? RAMPS.jet : fire, h * 1.15);
     this.add.emit(x, cy, z, 0, 0.3, 0, 0.42, r * 1.3, r * 1.9, 0, 0, 0, 0, style === 'fire' ? RAMPS.fire : fire, h * 0.18);
     if (!air) {
-      this.pools.add(x, z, y + 0.04, r, r * 2.3, 0.42, red, green, blue);
+      this.pools.add(x, z, GROUND_SPILL_Y, r, r * 2.3, 0.42, red, green, blue);
       if (q >= 1) this.rings.add(x, z, y + 0.07, r * 0.35, r * 2.6, 0.2 + r * 0.03, red * 0.52, green * 0.72, blue * 0.76);
     }
     if (style !== 'fire') {
