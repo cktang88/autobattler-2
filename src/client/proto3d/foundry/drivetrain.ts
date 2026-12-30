@@ -807,7 +807,7 @@ export function runningGear(drive: string, seed: number, far: boolean, variant =
         }
         plug(cyl,'recess',0,0,0,.922,.085)
         // On the siege train only the removable hubcap is painted.
-        const forged=variant==='leviathan'||variant==='goliath'||armoredAxle
+        const forged=variant==='leviathan'||variant==='goliath'||variant==='titan'||variant==='citadel'||armoredAxle
         plug(flange,bearing||forged?'steel':'armor',0,0,0,1,1)
         plug(bell,powered||forged?'steel':'armor',0,0,0,powered?1.18:.82,powered?.98:.74)
         plug(cap,forged?'armor':'steel',0,0,powered?.243:.182,powered?.31:.211,.063)
@@ -820,6 +820,16 @@ export function runningGear(drive: string, seed: number, far: boolean, variant =
           if(!bearing)plug(nut,powered?'steel':'recess',a,.71,.102,powered?.067:.114,.082)
           if(powered||heavy)plug(nut,powered?'trim':'steel',a,powered?.465:.29,powered?.198:.185,.048,.068)
         }
+      }
+      // Two compact return rollers above the central load wheel support
+      // the broad Citadel belt between the drive and idler sprockets.
+      if(!far&&variant==='citadel')for(const dir of [-1,1]){
+        const x=mid+dir*.027,y=-.011,r=.021
+        motion=[x,y,r,z]
+        pin(suspension,x,y,z,r,width*1.57,'rubber')
+        pin(suspension,x,y,z+s*width*.79,r*.86,.014,'steel')
+        pin(suspension,x,y,z+s*width*.84,r*.49,.009,'armor')
+        motion=undefined
       }
       for(let i=0;i<n;i++){
         const x=mid+(n>1?2*i/(n-1)-1:0)*usable, y=-.15+r
