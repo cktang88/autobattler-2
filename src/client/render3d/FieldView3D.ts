@@ -1219,7 +1219,7 @@ export class FieldView3D implements BattleView {
       const ang = u.side === 0 ? -Math.PI / 2 : Math.PI / 2;
       rig.root.position.set(u.x, rig.flying ? flyHeight(rig.S, rig.jet) + 0.4 : 0, u.y);
       rig.root.rotation.y = -ang;
-      if (!u.ghost && rig.tpl.animates) rig.locomote(0, false, time + u.x * 0.37, dt);
+      if (!u.ghost && (rig.tpl.animates || rig.tpl.hasActuators)) rig.locomote(0, false, time + u.x * 0.37, dt);
       if (!u.ghost && !u.dim && u.design.mobility === 'hover') this.lift.submit(rig,0);
       rig.update(dt);
       const look: Look = u.invalid ? 'invalid' : u.ghost ? 'ghost' : u.dim ? 'cloak' : 'normal';

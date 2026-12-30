@@ -488,7 +488,9 @@ export class UnitStage3D {
       if (now - this.autoAt > 1500) { this.cam.yaw = this.cam.tyaw = this.cam.yaw + SPIN * dt; moving = true; }
     }
     if (this.cycling > 0) this.shadowDirty = this.dirty = true;
-    const animates = this.rig.tpl.animates && (this.rig.flying || this.rig.tpl.design.mobility === 'hover');
+    const animates = this.rig.tpl.hasActuators || this.rig.tpl.animates && (
+      this.rig.flying || this.rig.tpl.design.mobility === 'hover' ||
+      ['aegis','jackal','juggernaut'].includes(this.rig.tpl.design.chassis));
     const due = now - this.lastDraw >= ANIM_MS;
     if (!this.texReady && surfaceDetailReady()) { this.texReady = true; this.dirty = true; }
     const refresh = now < this.refreshUntil && now - this.lastDraw > 350;
@@ -527,7 +529,12 @@ export class UnitStage3D {
       fog.near = D + this.deck.radius.value * .55;
       fog.far = D + this.deck.radius.value * (this.ringKey ? 35 : 6);
     }
-    if (animates) { rig.locomote(0, false, this.time, dt); this.shadowDirty = true; }
+    if (animates) {
+      rig.locomote(0, false, this.time, dt);
+      // Sub-panel movements run in the paint shader and never change
+      // the depth-only silhouette of the parked chassis.
+      if (rig.flying || rig.tpl.design.mobility==='hover') this.shadowDirty = true;
+    }
     // Ease the first 300 ms for inspection without slowing the orbit camera.
     const step = this.cycling > 1.25 ? dt * 0.4 : dt;
     this.cycling = Math.max(0, this.cycling - step);

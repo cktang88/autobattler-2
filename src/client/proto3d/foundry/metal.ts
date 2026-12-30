@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { strokeOf } from './actuator.ts';
 import { cutVertex, cutFragment } from './cutScar.ts';
 import { plateAtlas, stampFaces } from './plates.ts';
 import { finishDetail, surfaceUniforms } from '../surface3d.ts';
@@ -21,6 +22,9 @@ export function finish(m:T.MeshStandardMaterial) {
       shader.vertexShader=`
         attribute vec4 machine;
         attribute vec3 cycleState;
+        #ifdef ACTUATOR
+          attribute vec4 driveState;
+        #endif
         varying vec3 incandescence;
       `+shader.vertexShader.replace('#include <beginnormal_vertex>',`
         #include <beginnormal_vertex>
@@ -62,6 +66,35 @@ export function finish(m:T.MeshStandardMaterial) {
           // single instanced mesh and a single feed byte per launcher.
           movingPoint=vec3(0.);
         }
+        #ifdef ACTUATOR
+        else if(act.x>=8.) {
+          // An exported slide or hinge follows the corresponding
+          // control channel. Drive state is shared across paint groups.
+          float family=floor((act.x-8.)*.25);
+          float axis=mod(act.x-8.,4.);
+          float demand=family<.5?heat:family<1.5?cycleState.z:family<2.5?driveState.y:
+            family<3.5?charge:family<4.5?driveState.x:family<5.5?driveState.z:
+            family<6.5?min(1.,max(.23*driveState.z*driveState.z,.03+heat+.51*charge)):driveState.w;
+          vec3 cmd=act.yzw*4.;
+          if(axis<.5) movingPoint+=cmd*demand;
+          else {
+            float angle=cmd.z*demand;
+            float c=cos(angle),s=sin(angle);
+            mat2 R=mat2(c,s,-s,c);
+            if(axis<1.5){
+              movingPoint.xy=cmd.xy+R*(position.xy-cmd.xy);
+              objectNormal.xy=R*objectNormal.xy;
+            }else if(axis<2.5){
+              movingPoint.yz=cmd.xy+R*(position.yz-cmd.xy);
+              objectNormal.yz=R*objectNormal.yz;
+            }else{
+              movingPoint.xz=cmd.xy+R*(position.xz-cmd.xy);
+              objectNormal.xz=R*objectNormal.xz;
+            }
+          }
+        }
+        #endif
+
       `).replace('#include <begin_vertex>','vec3 transformed=movingPoint;');
     }
     const cutDecl='#ifndef FIELD_COAT\nvarying vec4 vKerf;\n#endif\n';
@@ -193,6 +226,9 @@ finish(paint);
 export const mechanismPaint = new T.MeshStandardMaterial();
 mechanismPaint.defines = { ...mechanismPaint.defines, MECHANISM: 1 };
 finish(mechanismPaint);
+export const actuatorPaint = new T.MeshStandardMaterial();
+actuatorPaint.defines = { ...actuatorPaint.defines, MECHANISM: 1, ACTUATOR: 1 };
+finish(actuatorPaint);
 
 // Distant sections have no stamped faces or edge bevels. Exclude their
 // derivative and atlas work, retaining the same light response and IFF paint.
@@ -290,7 +326,7 @@ export function cast(source:T.Group,team:number,far:boolean,key='',armorColor?:n
     if(!far) {
       if(o.userData.hinges)for(const h of o.userData.hinges)
         parts.push({start:base+h.first,end:base+h.end,act:[3,h.x,h.y,.91]});
-      const act=o.userData.machine;
+      const act=strokeOf(o,source)??o.userData.machine;
       const kind=weapon&&(tag==='ion'||tag==='heat'||tag==='light')?2:
         barrel&&(tag==='steel'||tag==='trim')?1:0;
       if(act||kind)parts.push({start:base,end:base+position.count,act:act??[kind,0,0,0]});
@@ -329,6 +365,7 @@ export function cast(source:T.Group,team:number,far:boolean,key='',armorColor?:n
   if(parts.length){
     // Signed fixed-point keeps hinge placement precise without spending
     // sixteen bytes per vertex. Selector is an unscaled integer.
+    geo.userData.actuators=parts.some(p=>p.act[0]>=8);
     const machine=new Int16Array(p.length/3*4);
     for(const {start,end,act} of parts){
       const values=[act[0],...act.slice(1).map(v=>Math.round(v*8192))];

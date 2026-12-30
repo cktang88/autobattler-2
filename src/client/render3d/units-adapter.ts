@@ -168,6 +168,7 @@ interface Template {
   phaseK: number;
   suspension: ReturnType<typeof suspensionFor>;
   animates: boolean;
+  hasActuators: boolean;
   /** instanced pools by look (index into LOOKS) */
   pool: (Pool | undefined)[];
   /** Derived lazily from the assembled, painted meshes. null keeps full detail. */
@@ -333,6 +334,9 @@ export class Rig {
   sodo = 0;
   /** Signed forward displacement and accumulated hull turn for independently driven sides. */
   driveDistance = 0;
+  // Local time includes the unit's phase offset. Only close batches
+  // with live actuators evaluate the motors or upload a clock.
+  machineTime = 0;
   driveTurn = 0;
   steer = 0;
   way = 0;
@@ -437,6 +441,7 @@ export class Rig {
    *  stride the way they travel (a spider strafing, legs backing up); wheels roll by the signed distance (backwards
    *  in reverse). `turn` (rad this frame): walkers step round while turning on the spot. */
   locomote(dist: number, moving: boolean, t: number, dt: number, fwd = dist, lat = 0, turn = 0): void {
+    this.machineTime=t;
     const tpl = this.tpl;
     const train = tpl.design.chassis==='centipede' && !tpl.walks;
     if (train) turn=Math.atan2(Math.sin(turn),Math.cos(turn));
@@ -669,6 +674,7 @@ export class Rig {
       tu.cycle = tu.secondCycle = undefined;
       if (tu.heat !== undefined) tu.heat = tu.charge = tu.feed = tu.feedLeft = tu.feedTime = 0;
     }
+    this.machineTime = 0;
     this.speed = this.lean = this.bank = this.heave = 0;
     this.idle = true;
     this.barrel.length = 0; this.rk.fill(0); this.ammoT.clear();
@@ -1258,7 +1264,8 @@ function buildTemplate(design: Design, team: 0 | 1): Template {
     suspension: suspensionFor(design, unit),
     key: sig(design, team), unit, bodyNode, nodes, dynOrder, animated: [...animated], meshes, meshNode, isBlob, castOk, shadowTier, mountTurret,
     height: Math.max(0.4, box.max.y), midY: Math.max(0.2, (box.min.y + box.max.y) / 2),
-    hull: [hb.min.x, hb.max.x, hb.min.y, hb.max.y, hb.min.z, hb.max.z], turretNodes, phaseK: phaseFor(design.mobility, unit.S), walks: WALKERS.has(design.mobility), animates: animated.size > 0, pool: [], design, team,
+    hull: [hb.min.x, hb.max.x, hb.min.y, hb.max.y, hb.min.z, hb.max.z], turretNodes, phaseK: phaseFor(design.mobility, unit.S), walks: WALKERS.has(design.mobility), animates: animated.size > 0,
+    hasActuators: meshes.some(m=>m.geometry.userData.actuators), pool: [], design, team,
   };
   return tpl;
 }
@@ -1294,6 +1301,7 @@ export class UnitLayer {
     const r = this.free.get(t.key)?.pop() ?? new Rig(t);
     if (r.dirty) r.restPose();
     r.inFormation = false;
+    r.machineTime = 0;
     r.inDetail = false;
     r.cut=undefined;
     r.look = 'normal'; r.frozen = false; r.mv = 0; r.odo = 0; r.sodo = 0; r.driveDistance = r.driveTurn = r.steer = 0; r.way = 0; r.wodo = 0; r.wsign = 1; r.walkHold = 0; r.tr = r.tg = r.tb = 1;
