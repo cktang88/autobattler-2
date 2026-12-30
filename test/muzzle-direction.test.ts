@@ -286,6 +286,11 @@ test('charge light is seated inside the optic, but exactly on electrical contact
   const source=new Vector3().fromBufferAttribute(iB,0).applyMatrix4(pin.matrixWorld.clone().invert());
   assert.ok(source.x<0 && source.x>-.06 && Math.hypot(source.y,source.z)<1e-6);
   assert.ok(iC.getX(0)<iC.getZ(0));
+  fx.primeTesla({muzzles:[pin]},.96,.12);
+  fx.update(.016);
+  assert.equal(geo.instanceCount,1);
+  const plasma=new Vector3().fromBufferAttribute(iB,0);
+  assert.ok(plasma.applyMatrix4(pin.matrixWorld.clone().invert()).distanceTo(source)<1e-6);
   const posts=[new Vector3(0,.08,0),new Vector3(0,-.04,.08),new Vector3(0,-.04,-.08)];
   fx.primeProjector({muzzles:[pin],electrodes:posts},.93,spectrum,0,true);
   fx.update(.016);

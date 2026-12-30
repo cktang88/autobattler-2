@@ -522,6 +522,7 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
       bake(index+'slide',projector,recoil,coil,coil,coil)
       const tip=new T.Object3D()
       tip.position.x=reach*coil
+      t.boreDiameter=.044*coil
       recoil.add(tip);t.muzzles.push(tip)
       t.tris=tris-start
       continue

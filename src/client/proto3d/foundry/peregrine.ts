@@ -1,3 +1,4 @@
+import { projectorWorks } from './projectorWorks.ts'
 import { Vector3 } from 'three'
 import { makeShell,type Frame } from './hulls.ts'
 import { rotaryTools } from './rotaryTools.ts'
@@ -8,7 +9,7 @@ import { rotaryTools } from './rotaryTools.ts'
 export function peregrine(far:boolean) {
   const trunnion=new Vector3(.153,.062,0)
   const reach=.383
-  const d=makeShell(far), y=makeShell(far), p=makeShell(far)
+  const d=makeShell(far), y=makeShell(far)
   const {pod,jacket,shaft,lens}=rotaryTools(d.tools,far)
   const {disc,grille}=d.tools
   const n=far?10:22
@@ -82,23 +83,73 @@ export function peregrine(far:boolean) {
       rail.shaft('trim',[x,.002,.056],[x,.002,.068],.005,s,7)
     }
   }
-  const tube=(tag:Parameters<typeof disc>[0],x:number,end:number,r:number,subdiv=n)=>
-    p.tools.disc(tag,x,0,0,r,end-x,subdiv,1,true)
-  tube('recess',-.055,.367,.033)
-  tube('steel',-.043,.079,.042)
-  const turns=far?4:12
-  for(let i=0;i<turns;i++){
-    const x=.084+i*.203/turns
-    tube('brass',x,x+.15/turns,.038,far?8:16)
+  return {deck:d.finish(),yoke:y.finish(),projector:inductor(far,reach*1000),trunnion,reach}
+}
+
+// Insulated interrupter between the return rails. Only the two short
+// radial shoes move during run-up. The discharge stays on the bore axis.
+function inductor(far:boolean,lip:number) {
+  const {section,slide}=projectorWorks(far)
+  const w=section(slide)
+  w.turn('blued',0,0,[[-55,0],[-54,35],[-43,42],[59,42],[72,33],[279,31],[282,37],[294,37],[309,24]],24)
+  w.band('titanium',0,0,59,76,44,3,28)
+  w.band('ceramic',0,0,76,113,37,3,24)
+  w.band('ceramic',0,0,247,281,37,3,24)
+  if(far){
+    w.band('copper',0,0,113,248,36,3,21)
+  }else{
+    // A single unbroken winding. Both ends disappear into the bus bars
+    // on the service side instead of closing each turn into a washer.
+    const turns=10, n=turns*18
+    const wire=Array.from({length:n+1},(_,i):[number,number,number]=>{
+      const a=i*Math.PI*2*turns/n
+      return [105+151*i/n,35*Math.cos(a),35*Math.sin(a)]
+    })
+    w.conduit('copper',4.2,wire,n)
+    w.band('carbide',0,0,111,247,32,2,26)
+    for(const x of [84,97,259,272])w.band('ceramic',0,0,x,x+7,40,2,24)
+    for(const s of [-1,1]){
+      const m=w.sides(s)
+      m.rod('titanium',[69,22,34],[292,20,30],4,3,9)
+      m.rod('machined',[66,22,34],[104,22,34],5,5,9)
+      m.rod('carbide',[105,22,34],[119,22,34],5,5,7)
+      m.rod('carbide',[251,20,31],[265,20,31],5,5,7)
+      m.rod('machined',[265,20,31],[289,20,30],5,5,9)
+      m.stock('blued',[[72,-24,-18,10,30],[117,-33,-22,13,27],
+        [202,-34,-28,12,25],[264,-29,-21,10,26],[282,-25,-18,9,28]],.13)
+    }
   }
-  for(const x of [.068,.276,.326])tube('steel',x,x+.022,.044)
-  tube('trim',.297,.327,.036)
-  tube('steel',.345,.377,.034)
+  w.turn('titanium',0,0,[[278,32],[283,42],[292,43],[305,39],[317,35],[320,29],[335,29],[349,26]],26)
+  w.band('blued',0,0,299,310,41,2,26)
+  // A cup-shaped carbon counterelectrode faces a central arc pin.
+  // The rim is non-luminous and remains the observed exit at both LODs.
+  w.turn('carbide',0,0,far?[[338,28],[364,34],[lip,28],[lip,22],[355,19]]:
+    [[332,24],[342,31],[358,33],[369,32],[lip-2,29],[lip,27],[lip,22],[375,21],[353,19]],32)
+  w.turn('ceramic',0,0,[[354,20],[360,20],[363,16],[359,12]],24)
+  w.turn('machined',0,0,[[319,0],[322,14],[354,13],[359,9],[364,7],[365,0]],20)
   if(!far){
-    for(const x of [.063,.095,.173,.269,.31,.359])tube('steel',x,x+.008,.041,16)
-    tube('trim',.37,.378,.033,20)
+    const bell=w.turn('titanium',0,0,[[375,21],[369,20],[361,19],[359,14]],29)
+    bell.userData.excited=0x738cff
+    bell.userData.spill=[360,376]
+    const spark=w.turn('glass',0,0,[[361,13],[364,11],[368,7],[370,4],[371,0]],24)
+    spark.userData.excited=0x727eff
+    spark.userData.aperture=.013
+    w.band('machined',0,0,371,377,32,1,32)
+    w.band('copper',0,0,347,364,33,2,28)
+    w.band('ceramic',0,0,314,335,34,3,28)
+    w.band('blued',0,0,335,344,36,2,28)
+    for(const s of [-1,1]){
+      const shunt=section(slide,[5,.013,0,0])
+      const a=s===1?0:Math.PI
+      shunt.casing('blued',0,0,a,1.41,[[286,43],[294,47],[322,46],[350,36],[345,34],[318,38]],0,10)
+      shunt.casing('titanium',0,0,a,.87,[[299,46],[306,48],[325,46],[343,40],[332,40],[312,45]],0,7)
+      shunt.rod('carbide',[313,s*46,0],[313,s*49,0],5,4,10)
+      shunt.rod('machined',[313,s*49,0],[313,s*50,0],2.5,2,6)
+      shunt.seal()
+      w.casing('carbide',0,0,a,.91,[[149,38],[154,42],[201,43],[216,40],[215,38]],-10,8)
+      w.rod('copper',[124,s*36,0],[285,s*40,0],2,3,9)
+    }
   }
-  tube('recess',.377,.38,.024)
-  tube('heat',.38,reach,.01)
-  return {deck:d.finish(),yoke:y.finish(),projector:p.finish(),trunnion,reach}
+  w.seal()
+  return slide
 }

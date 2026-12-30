@@ -1778,7 +1778,7 @@ export class FieldView3D implements BattleView {
 
     // Read the settled pose. On the opening salvo this battery can be
     // fully cooled long before the tracked vehicle reaches the boundary.
-    if (u.stun<=0 && u.disarm<=0 && u.design.mounts.includes('tesla')) {
+    if (!ext.cloaked && u.stun<=0 && u.disarm<=0 && u.design.mounts.includes('tesla')) {
       for(let i=0;i<u.mounts.length;i++){
         const m=u.mounts[i], gun=rig.turrets[i];
         if(m.moduleId!=='tesla'||m.reloading||m.cooldown>=.31||!gun||gun.atStop)continue;
@@ -1789,7 +1789,8 @@ export class FieldView3D implements BattleView {
         const range=MODULE_BY_ID.get(m.moduleId)!.range!*u.stats.rangeMult;
         const edge=target.stats.fw>1||target.stats.fh>1 ? this.battle?.radiusOf(id)??0 : 0;
         const margin=m.target>=0 ? 0 : Math.hypot(at.x-pivot[12],at.y-pivot[14])-range-edge;
-        this.fx.primeTesla(gun,teslaCharge(m.cooldown,margin));
+        if(!rig.blocked(i))this.fx.primeTesla(gun,teslaCharge(m.cooldown,margin),
+          (gun.boreDiameter??0)*rig.root.scale.x);
       }
     }
 

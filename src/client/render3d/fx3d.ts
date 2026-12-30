@@ -2030,7 +2030,13 @@ export class Fx3D {
     }
   }
 
-  primeTesla(gun:TerminalPlate,power:number):void {
+  primeTesla(gun:TerminalPlate,power:number,bore=0):void {
+    // The Peregrine has a single enclosed electrode. Its first light
+    // rises behind the carbon rim, before the external stroke forms.
+    if(bore && !gun.electrodes?.length && gun.muzzles.length===1){
+      this.primeProjector(gun,power,_col.setHex(0x727eff),bore,false);
+      return;
+    }
     const pins=this.electrodes,p=this.primed;
     if (power<.04 || this.primedEnd>=p.length || readElectrodes(gun,pins)!==2) return;
     const i=this.primedEnd;
