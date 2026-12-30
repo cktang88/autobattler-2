@@ -1688,6 +1688,20 @@ export class Fx3D {
 
   private windX = 0.22;
   private windZ = 0.09;
+
+  /** Weapon-specific effects share the same bounded pools, LOD budget,
+   * illumination and simulation clock. Bind once, outside the shot loop. */
+  readonly emitters = (() => {
+    const fx = this;
+    return {
+      add: fx.add, alpha: fx.alpha, fire: fx.fire, debris: fx.debris, scrap: fx.scrap,
+      lights: fx.lights, heat: fx.heat,
+      spill: fx.spill.bind(fx), puff: fx.puff.bind(fx), tongue: fx.tongue.bind(fx), lodN: fx.lodN.bind(fx),
+      later(delaySeconds: number, fn: () => void) { fx.later.push({ t: fx.time + delaySeconds, fn }); },
+      get windX() { return fx.windX; },
+      get windZ() { return fx.windZ; },
+    } as const;
+  })();
   /** Horizontal wind in cells per second. Dense exhaust drifts less near its source. */
   fireLight(x: number, y: number, z: number, size: number, energy: number): void {
     this.lights.pulse(this.eye, x, y + .38, z, 1.6 + .46 * size, .32, 0xff7028, .38 * energy);
