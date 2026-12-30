@@ -1602,7 +1602,10 @@ export class FieldView3D implements BattleView {
             liftRange = (range + Math.hypot(pivot.x-origin[12],pivot.z-origin[14])) / rig.root.scale.x;
           }
           const pitch = Math.atan2(this.unitHeight(id, byId) - pivot.y, range);
-          rig.elevate(i, clamp(pitch, -1.4, 1.4), dt, 13);
+          // A dorsal seeker must be on its rising ejection axis before
+          // trigger time, even when the tracked aircraft is below.
+          const floor=def.id==='aamissile' && drive.exitPitch!==undefined ? drive.exitPitch : -1.4;
+          rig.elevate(i, clamp(pitch, floor, 1.4), dt, 13);
         } else {
           rig.elevate(i, 0, dt, 5);
         }

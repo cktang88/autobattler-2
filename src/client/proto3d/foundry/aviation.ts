@@ -12,7 +12,8 @@ import {fighterSeat} from './aircraftSkin.ts'
 import {strikeJet} from './strikeJet.ts'
 import {interceptor} from './interceptor.ts'
 import {wingCradle,chinFork} from './rotaryTools.ts'
-import {ventralBearing} from './flightYokes.ts'
+import {ventralBearing,viperPod} from './flightYokes.ts'
+import {dorsalFork,dorsalSaddle} from './flightRails.ts'
 import {coaxial} from './coaxial.ts'
 import {tiltrotor} from './tiltrotor.ts'
 import {bomberDucts,ductedScout,rotorDrive} from './rotorHeads.ts'
@@ -37,12 +38,11 @@ export function aviationGear(id:string,far:boolean,beam:number){
   return root
 }
 
-// Length and half beam of each airframe's conformal train motor. The
-// Strike Jet interceptors sit in a shorter fairing on the upper deck.
+// Length and half beam of each airframe's conformal train motor.
 const slewFairings:Record<string,readonly [number,number]>={
   deltawing:[.19,.058], stratobomber:[.184,.051], strategic:[.207,.054],
   superfortress:[.217,.054], bomberhull:[.193,.06], interceptor:[.211,.063],
-  strikejet:[.234,.052], strikeUpper:[.146,.058],
+  strikejet:[.234,.052],
 }
 
 export function airframe(id:string,far:boolean,racks:readonly FlightStation[],tools:AirframeTools){
@@ -83,9 +83,14 @@ export function airframe(id:string,far:boolean,racks:readonly FlightStation[],to
     const {x,y,z,rootY,top,fixed}=station
     const sign=top?1:-1
     const seat=y-sign*(station.hang??(fixed?.012:.044))
-    const fairing=slewFairings[top&&id==='strikejet'?'strikeUpper':id]
+    if(id==='gunship'&&!top&&!fixed) viperPod(tools,far,x,z,rootY,seat)
+    const fairing=slewFairings[id]
     if(id==='drone'&&!top&&!fixed){
       scoutSeat(tools,far,x,seat)
+      continue
+    }
+    if(top&&!fixed&&(id==='interceptor'||id==='strikejet')){
+      dorsalSaddle(tools,far,station,seat)
       continue
     }
     if(!fixed&&fairing){
@@ -197,12 +202,12 @@ const stations:Record<string,Rig>={
     upper:{single:[.079,0,.285,.439],pairs:[[-.059,.303,.154,.347]]}},
   interceptor:{length:.269,scale:.405,
     lower:{single:[.214,0,.116,-.109],pairs:[[-.071,.252,.134,-.098]]},
-    upper:{single:[-.094,0,.199,.397],pairs:[[-.096,.239,.154,.387]]}},
+    upper:{single:[-.094,0,.199,.327],pairs:[[-.096,.239,.154,.312]]}},
   strikejet:{length:.295,scale:.394,
     lower:{single:[.199,0,.088,-.105],pairs:[[.035,.279,.11,-.108]]},
     // Bolt the intercept pods to the two nacelle crowns. No tall
     // outriggers across the pilot's sight lines or the intake faces.
-    upper:{single:[-.04,0,.208,.539],pairs:[[-.192,.19,.366,.534]]}},
+    upper:{single:[-.04,0,.208,.478],pairs:[[-.192,.19,.366,.496]]}},
   bomberhull:{length:.288,scale:.345,
     lower:{single:[.279,0,.021,-.131],pairs:[[-.056,.119,.033,-.135]]},
     upper:{single:[.113,0,.207,.355],pairs:[[-.028,.217,.23,.351]]}},
@@ -285,7 +290,7 @@ export function flightStations(id:string,arms:readonly ModuleDef[]){
         else if(id==='heavyheli'){
           if(top||mod.id==='autocannon')rack.hang=top?.086:.098
         }else if(id!=='gunship'){
-          rack.hang=top?(id==='interceptor'?.116:.098):.108
+          rack.hang=top?(id==='interceptor'?.081:id==='strikejet'?.079:.098):.108
           if(id==='interceptor'&&!top)rack.length=rack.z?.169:.218
           if(id==='strikejet'&&!top)rack.length=rack.z?.223:.25
           if(id==='stratobomber'&&rack.z)rack.length=.181
@@ -358,6 +363,8 @@ export function flightPitchLimit(id:string,station:FlightStation):((cosYaw:numbe
 // This fork turns with the train joint. Aiming and recoil share the cross
 // pin's exact centre, so a full yaw cycle cannot swing a pod off its shoe.
 export function flightBearing(station:FlightStation,height:number,breadth:number,far:boolean,drop=0){
+  if(station.top&&(station.chassis==='interceptor'||station.chassis==='strikejet'))
+    return dorsalFork(station.hang??.044,height,breadth,far)
   if(!drop){
     const suspension=!station.top && ventralBearing(station.chassis,station.hang??.044,height,breadth,far)
     if(suspension)return suspension

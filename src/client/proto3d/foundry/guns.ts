@@ -552,9 +552,9 @@ function gunGeometry(kind:string, seed:number, far:boolean, chassis:string, flan
     const exit=.676, radius=motorRadius(.072,exit-.107,10), pitch=.128, bore=radius*1.2
     rounds.userData.ram=.19
     gun.userData.store={length:exit-.107,diameter:2*radius,exposed:false}
-    plate('steel',-.114,.217,0,0,.23,.496,.91,-.12)
-    plate('armor',-.086,.154,.019,0,.218,.531,.924,-.216)
-    plate('recess',-.128,-.099,0,0,.193,.437,.91)
+    plate('steel',-.059,.217,0,0,.23,.496,.91,-.12)
+    plate('armor',-.055,.154,.019,0,.218,.531,.924,-.216)
+    plate('recess',-.071,-.046,0,0,.193,.437,.91)
     plate('steel',-.077,.572,.041,0,.106,.077,.58,-.3)
     plate('armor',-.055,.368,.123,0,.082,.201,.74,-.425)
     plate('team',.178,.361,.151,0,.037,.113,.82,-.31)
@@ -567,9 +567,9 @@ function gunGeometry(kind:string, seed:number, far:boolean, chassis:string, flan
       const z=pitch*side
       parent=gun
       // Recessed quick-disconnect and gas generator behind each sleeve.
-      tube('steel',-.146,-.106,0,z,.081,.10)
-      tube('recess',-.148,-.145,0,z,.062)
-      tube('armor',-.151,-.147,0,z,.045)
+      tube('steel',-.088,-.058,0,z,.081,.10)
+      tube('recess',-.09,-.087,0,z,.062)
+      tube('armor',-.093,-.089,0,z,.045)
       tube('steel',.072,.462,0,z,.106)
       if(!far){
         cover('armor',.12,.458,0,z,.117,.32*side,2.71,.97)

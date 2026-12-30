@@ -2,6 +2,48 @@ import { makeShell, type Frame, type Point, type Surface } from './hulls.ts';
 import { rotaryTools } from './rotaryTools.ts';
 import { slide } from './actuator.ts';
 import { collar, turn, type Bench } from './storeMachining.ts';
+import type { AirframeTools } from './aviation.ts';
+
+/** The Gunship's fixed feed pod encloses the two spars above the
+ * turntable. Recess the tension links in the lower shoulder, leaving
+ * room for the independent rotating fork to pass beneath it. */
+export function viperPod(t:AirframeTools,far:boolean,x:number,z:number,top:number,seat:number) {
+  const {pod,jacket,shaft}=rotaryTools(t,far);
+  const {disc,loft}=t;
+  const wing=!!z, w=wing?.077:.063, span=wing?.143:.119;
+  const y=(u:number)=>seat+(top-seat)*u;
+  const at=(u:number,v:number,h:number,width:number):Frame=>[x+u*span,y(v),y(h),width*w,z];
+  const frames=[at(-1,.611,.757,.11),at(-.818,.419,.812,.533),at(-.472,.181,.94,.942),
+    at(-.097,.075,.977,1),at(.213,.094,.972,.965),at(.56,.211,.928,.817),
+    at(.838,.371,.774,.48),at(1,.508,.622,.158)];
+  pod('steel',frames,1,.61,far?8:16);
+  for(const s of [-1,1]){
+    const band=(tag:Surface,lo:number,hi:number,offset:number,rows:Frame[])=>{
+      jacket(tag,rows,s>0?lo:-hi,s>0?hi:-lo,1,offset,.61);
+    };
+    band('armor',1.24,2.51,.005,frames.slice(1,5));
+    band('armor',.734,2.14,.006,frames.slice(4));
+    if(far)continue;
+    band('team',1.229,1.544,.008,frames.slice(5,7));
+    // Feed door on the strap under the spar. A pair of cable glands
+    // run back to the removable actuator cover below the trailing edge.
+    const lug=(dx:number,v:number,h:number,off:number):Frame=>
+      [x+dx*span,y(v),y(h),.005,z+s*(w*off+.004)];
+    loft('recess',[lug(-.694,.489,.614,.72),lug(-.411,.366,.641,.971),
+      lug(-.029,.292,.684,1),lug(.191,.408,.633,.966)],1,.21);
+    loft('steel',[lug(-.606,.477,.58,.814),lug(-.382,.421,.584,1.034),
+      lug(-.029,.352,.611,1.072),lug(.13,.435,.558,1.03)],1,.19);
+    for (const v of [.43,.541])shaft('trim',[x-.421*span,y(v+.044),z+s*w*1.108],
+      [x-.018*span,y(v),z+s*w*1.147],.0022,1,8);
+    shaft('steel',[x+.343*span,y(.423),z+s*w*.87],[x+.343*span,y(.423),z+s*w*1.077],.015,1,12);
+    shaft('trim',[x+.343*span,y(.423),z+s*w*1.075],[x+.343*span,y(.423),z+s*w*1.096],.009,1,8);
+  }
+  disc('steel',x,seat-.004,z,w*.931,y(.157)-seat,far?10:24);
+  if(!far){
+    disc('recess',x,seat-.006,z,w*.897,.005,22);
+    disc('trim',x,seat-.005,z,w*.873,.004,22);
+  }
+}
 
 /** Slotted anti-flash sleeve. The flat edges pick up the horizon when
  * the barrel is dark against concrete. Keep the original hot lip and
@@ -98,7 +140,20 @@ export function ventralBearing(id:string, hang:number, height:number, breadth:nu
       pod('armor',[[-.094,-.068,.093,.026,.394],[.031,-.103,.204,.052,.409],
         [.212,.226*y,.717*y,.05,.397],[foot+.038,.806*y,.97*y,.023,.357]],side,.59,far?6:10);
       shaft('steel',[-.248,y,.311],[-.061,.038,.341],.071,side,far?6:12,.049);
+      // The ammunition bend and its outer guard occupy the rear half
+      // of each fork. Keep a window open over the hydraulic rod.
+      pod('steel',[[-.422,.641*y,.873*y,.039,.27],[-.289,.298*y,.943*y,.088,.316],
+        [-.161,.128*y,.992*y,.083,.336],[-.036,.293*y,.951*y,.048,.35],
+        [.121,.678*y,.916*y,.027,.343]],side,.49,far?6:12);
+      pod('armor',[[-.362,.544*y,.897*y,.023,.34],[-.251,.433*y,.94*y,.058,.379],
+        [-.091,.527*y,.931*y,.061,.399],[.132,.802*y,.927*y,.031,.363]],side,.64,far?6:12);
       if(far)continue;
+      roller('steel',-.27,y*.71,.411,.461,.101,14,.93);
+      roller('recess',-.27,y*.71,.46,.474,.076,12);
+      roller('trim',-.27,y*.71,.474,.49,.046,8);
+      shaft('trim',[-.149,y*.769,.458],[.099,y*.886,.401],.017,side,8);
+      loft('armor',[[-.071,.11*y,.197*y,.022,.442],[.047,.132*y,.508*y,.039,.463],
+        [.171,.402*y,.691*y,.034,.439],[.301,.757*y,.84*y,.014,.382]],side,.241);
       cap(.121,.44);
       link([-.239,y*.893,.403],[-.027,.048,.448],.054);
       loft('recess',[[.085,.063,.169,.021,.446],[.175,.225*y,.509*y,.019,.448],
