@@ -4,6 +4,7 @@ import { Vector3 } from 'three';
 import { foundryEnabled, setFoundryEnabled } from '../src/client/foundry-mode.ts';
 import { FieldView3D } from '../src/client/render3d/FieldView3D.ts';
 import { UnitLayer } from '../src/client/render3d/units-adapter.ts';
+import { frameErrors } from '../src/shared/frames.ts';
 import { Battle } from '../src/shared/sim/battle.ts';
 import { RANGE_KEEP } from '../src/shared/sim/types.ts';
 import { stationOffsets } from '../src/shared/sim/stations.ts';
@@ -11,7 +12,7 @@ import { stationOffsets } from '../src/shared/sim/stations.ts';
 test('a tracking wrist leads its approaching target without changing any simulation events', () => {
   const fight=()=>{
     const b=new Battle({seed:1,sides:[{designs:[],units:[]},{designs:[],units:[]}]});
-    b.spawnBlock(0,1,{id:'t',name:'Titan',chassis:'titan',mobility:'titanlegs',mounts:[null,'avenger',null]},1,[{x:47,y:61}]);
+    b.spawnBlock(0,1,{id:'t',name:'Titan',chassis:'titan',mobility:'titanlegs',mounts:[null,'avenger',null,null,null]},1,[{x:47,y:61}]);
     b.spawnBlock(1,2,{id:'s',name:'Scout',chassis:'scout',mobility:'wheels',mounts:['mg']},1,[{x:53,y:35}]);
     return b;
   };
@@ -53,21 +54,27 @@ test('Titan hands off tracking to each live bore without swinging the waist or c
     else globals.document=old;
   });
   for (const id of ['stormcore','annihilator','massdriver']) {
-    const design={id,name:id,chassis:'titan',mobility:'titanlegs',mounts:[id,'siegeplasma','cannon']};
+    const design={id,name:id,chassis:'titan',mobility:'titanlegs',mounts:[id,'siegeplasma','cannon',null,null]};
+    assert.deepEqual(frameErrors(design),[]);
     const battle=new Battle({seed:1,sides:[{designs:[],units:[]},{designs:[],units:[]}]});
     battle.spawnBlock(0,1,design,1,[{x:25,y:36}]);
     const u=battle.units[0], rig=layer.acquire(design,0);
     u.angle=-1.48;
+    u.mounts[0].cooldown=0;
     const pin=stationOffsets(design,u.stats.size)[0], c=Math.cos(u.angle),s=Math.sin(u.angle);
     const x=u.x+pin.x*c-pin.y*s, z=u.y+pin.x*s+pin.y*c;
     const bearing=u.mounts[0].angle=-1.19;
     const along=(d:number)=>new Vector3(x+d*Math.cos(bearing),.55,z+d*Math.sin(bearing));
     const center=along(13);
-    const target={id:1,alive:true,x:center.x,y:center.z};
+    // The optical preheat pass now reads the target footprint before
+    // first fire. Use a live Scout while retaining a calibrated contact.
+    battle.spawnBlock(1,2,{id:'s',name:'Scout',chassis:'scout',mobility:'wheels',mounts:['mg']},1,[{x:center.x,y:center.z}]);
+    const target=battle.units[1];
+    let glow=0;
     const actor={rig,posed:false,fireLines:[] as object[]};
     const noop=()=>{};
     const view=Object.assign(Object.create(FieldView3D.prototype),{
-      time:1, alpha:1, curU:new Map(), prevU:new Map(),
+      time:1, alpha:1, cam:{k:36}, fx:{primeProjector:()=>{++glow}}, curU:new Map(), prevU:new Map(),
       bu:new Map([[1,{rig:{W:2,L:2}}]]), layer:{submit:noop},
       battle:{preaimTarget:(_:number,i:number)=>i ? -1 : 1},
       offscreen:()=>false, baseHeight:()=>0, unitHeight:()=>.55,
@@ -89,6 +96,7 @@ test('Titan hands off tracking to each live bore without swinging the waist or c
       assert.ok(after.angleTo(axis)<1e-6,id+' live tube '+tube);
       assert.ok(before.angleTo(after)<.003,id+' turned '+before.angleTo(after)+' on release');
     }
+    assert.equal(glow>0,id!=='massdriver',id+' prefire optic');
     // The second wrist can demand a different traverse during cooldown.
     const point=along(18).add(new Vector3(-10,0,0));
     actor.fireLines.length=0;

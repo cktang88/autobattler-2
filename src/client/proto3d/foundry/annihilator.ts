@@ -1,5 +1,9 @@
 import { projectorWorks, receiver, type Projector } from './projectorWorks.ts';
 
+// The clear pupil is set by the inner edge of the focusing ring.
+// Both the glass behind it and the flared outer bezel are wider.
+const stopRatio=.473;
+
 // Long paired objectives and fluted, outward-opening sleeves from the
 // observatory study. Only the upper and outer sectors carry armor. The
 // coolant lines and the focusing rails need the space underneath.
@@ -10,6 +14,7 @@ export function annihilator(far:boolean,chassis:string) {
   const compact=chassis==='titan';
   const pitch=compact?76:89;
   const r=pitch-6;
+  gun.userData.boreDiameter=r*stopRatio*.002;
   if(far)return fieldOptics(rig,pitch,r);
   receiver(rig,'lens');
   const root=section(gun),m=section(slide);
@@ -157,7 +162,7 @@ function objective({section,slide}:Projector,side:number,pitch:number,r:number){
   lens.userData.excited=0x477dff;
   lining.userData.excited=0x477dff;
   lining.userData.spill=[955,987];
-  m.turn('machined',0,z,[[956,r*.52],[964,r*.55],[968,r*.49],[966,r*.473]],39);
+  m.turn('machined',0,z,[[956,r*.52],[964,r*.55],[968,r*.49],[966,r*stopRatio]],39);
   m.turn('glass',0,z,[[959,r*.68],[964,r*.624],[962,r*.54]],36).userData.excited=0x1c4ab5;
   m.turn('titanium',0,z,[[944,r-17],[971,r-17],[977,r-20],[972,r*.63],[961,r*.616]],44);
   for(let j=0;j<3;j++){
