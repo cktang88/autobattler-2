@@ -87,3 +87,31 @@ test(frame+' sights each fitted barrel past both wheel arches, canopy and deck',
     }
   }
 })
+
+test('the Jackal AA breech can swing down into its well at high elevation',()=>{
+  for(const far of [false,true]){
+    const u=build('ac40',far),t=u.turrets[0]
+    const parts=solidsFor(u,['hull','bearing0'].map(key=>u.root.getObjectByName(key) as T.Mesh))
+    parts.owner.fill(-1)
+    for(const [x,z] of [[.46,0],[.73,.08],[1.1,0],[.31,.58],[-.07,0]]){
+      layGun(t,t.yaw.parent!.matrixWorld,new T.Vector3(x,2.3,z),0)
+      t.yaw.updateMatrixWorld(true)
+      assert.ok(!t.atStop&&t.pitch.rotation.z>.87)
+      // Sweep the low end of the actual receiver, behind the elevation
+      // pin. The ordinary muzzle-to-pin check cannot see this half.
+      const p=new T.Vector3(),heel=new T.Vector3(0,Infinity,0)
+      t.pitch.traverse(m=>{
+        if(!(m instanceof T.Mesh)||!m.visible)return
+        const pos=m.geometry.attributes.position
+        for(let j=0;j<pos.count;j++){
+          p.fromBufferAttribute(pos,j).applyMatrix4(m.matrixWorld)
+          if(p.y<heel.y)heel.copy(p)
+        }
+      })
+      assert.ok(Number.isFinite(heel.y))
+      const tip=heel.clone()
+      tip.y+=.065
+      assert.equal(obstacle(parts,undefined,0,heel,tip)?.name,undefined,[far,x,z].join('/'))
+    }
+  }
+})

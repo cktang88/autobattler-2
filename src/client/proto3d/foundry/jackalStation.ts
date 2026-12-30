@@ -1,4 +1,5 @@
 import {forge} from './walkingPress.ts'
+import {makeShell,type Point} from './hulls.ts'
 import type {Battery} from './fieldBattery.ts'
 
 type Mill=ReturnType<typeof forge>
@@ -11,29 +12,53 @@ const installs:Record<string,[length:number,breadth:number,axis:number]>={
   ac40:[.868,.485,.293], atgm:[.85,.694,.227]
 }
 
+// The head rises when it traverses the aft sight. The long inner row
+// still overlaps the cabin in that pose. An open ring above it admits
+// the heel of the 40 mm receiver through its full anti-air stroke.
 function race(f:Mill,far:boolean){
-  const {turn,bolt}=f
-  // The stepped skirt withdraws completely into the cabin at rest.
-  // Turning aft raises it above the panoramic sight.
-  turn('steel',[0,-269,0],[0,-158,0],139,145,33)
-  turn('armor',[0,-181,0],[0,-112,0],148,133,32)
-  turn('recess',[0,-135,0],[0,-6,0],124,115,33)
-  turn('steel',[0,-16,0],[0,37,0],169,185,34)
-  turn('recess',[0,32,0],[0,52,0],176,164,34)
-  if(far)return
-  turn('trim',[0,-168,0],[0,-156,0],149,149,34)
-  turn('trim',[0,26,0],[0,32,0],185,184,35)
+  const {turn}=f
+  turn('steel',[0,-337,0],[0,-151,0],174,184,32)
+  turn('armor',[0,-178,0],[0,-114,0],192,181,32)
+  turn('recess',[0,-136,0],[0,-62,0],165,158,32)
+  turn('steel',[0,-78,0],[0,-51,0],178,209,34)
+  const lip=makeShell(far)
+  const n=far?10:32
+  lip.tools.shell('steel',Array.from({length:n+1},(_,i)=>{
+    const a=i*Math.PI*2/n
+    const at=(r:number,y:number):Point=>[r*.001*Math.cos(a),y*.001,r*.001*Math.sin(a)]
+    return [at(178,-66),at(218,-66),at(263,2),at(252,32),at(227,32),at(211,-25)]
+  }))
+  // Split armor keys reinforce the sliding column. When the head is
+  // depressed they retract inside the cabin, clear of its glazed sides.
+  if(!far)for(let i=0;i<6;i++){
+    const start=i*Math.PI/3
+    lip.tools.shell('armor',Array.from({length:5},(_,j)=>{
+      const a=start+(j-2)*.23
+      const at=(r:number,y:number):Point=>[r*.001*Math.cos(a),y*.001,r*.001*Math.sin(a)]
+      const edge=Math.abs(j-2)===2
+      return [at(167,-324),at(197,-319),at(edge?206:222,-219),
+        at(edge?205:216,-202),at(191,edge?-201:-184),at(169,-181)]
+    }))
+  }
+  const deck=f.finish()
+  deck.add(lip.finish())
+  if(far)return deck
+  const rib=forge(false,1)
+  rib.turn('trim',[0,-168,0],[0,-156,0],194,194,34)
   for(let j=0;j<12;j++){
     const a=j*Math.PI/6,x=Math.cos(a),z=Math.sin(a)
-    bolt(x*151,52,z*151,6)
-    turn('steel',[129*x,-127,129*z],[117*x,-11,117*z],10,10,10)
+    rib.bolt(x*238,31,z*238,5)
+    if(j%2===1)rib.turn('steel',[185*x,-311,185*z],[185*x,-175,185*z],10,9,7)
+    rib.turn('steel',[172*x,-127,172*z],[164*x,-69,164*z],10,10,9)
   }
+  deck.add(rib.finish())
+  return deck
 }
 
-function bracket(f:Mill,y:number,z:number,far:boolean) {
+function bracket(f:Mill,y:number,z:number,far:boolean,id:string) {
   const {turn,panel,cast,bolt}=f
-  cast('steel',[-216,59,124,36,154],[-145,26,171,83,145],[-54,11,169,89,141],
-    [77,15,186,93,151],[158,54,162,71,162],[247,87,124,41,169])
+  cast('steel',[-239,59,124,36,179],[-145,26,171,49,192],[-54,11,169,54,193],
+    [77,15,186,58,194],[158,54,162,71,202],[247,87,124,41,189])
   panel('steel',z+23,77,[[-177,82],[-58,34],[95,45],[169,114],
     [79,y+4],[-41,y+37],[-103,y-21]])
   turn('steel',[0,y,z-27],[0,y,z+94],56,61,23)
@@ -42,13 +67,22 @@ function bracket(f:Mill,y:number,z:number,far:boolean) {
   turn('steel',[0,y,z+59],[0,y,z+113],66,64,27)
   // Tie the fork to the ring with an inclined shoe rather than an
   // exposed central barrel. Both end plates turn with the race.
-  cast('steel',[-188,9,72,49,107],[-79,-4,113,79,145],[68,-6,126,91,147],
-    [152,9,116,71,144],[227,67,121,39,163])
-  cast('armor',[-207,62,94,31,141],[-118,19,116,58,165],
-    [26,6,101,47,189],[137,27,148,44,186],[212,92,161,33,174])
+  const tail=id==='ac40'?-376:id==='atgm'?-267:-324
+  cast('steel',[tail,41,109,39,201],[-218,18,131,72,222],
+    [-112,-18,125,86,232],[54,-21,129,94,231],
+    [198,15,148,89,226],[287,62,124,55,197])
+  cast('armor',[tail+3,67,117,33,215],[-197,31,168,72,265],
+    [-52,11,134,58,278],[98,12,118,57,274],
+    [195,39,155,48,246],[283,78,130,28,208])
   if(far)return
-  turn('steel',[-129,61,190],[77,37,228],14,12,15)
-  turn('trim',[-74,58,206],[36,43,222],9,9,11)
+  // The folded outer lip continues into the magazine and masks the
+  // edge of the roof race. Its dark line separates the telescoping ram.
+  panel('steel',292,25,[[tail+85,74],[-163,18],[78,3],[202,41],
+    [172,85],[-47,96],[-204,118]])
+  panel('armor',313,21,[[tail+108,72],[-178,43],[48,17],[159,41],
+    [102,78],[-59,83],[-199,104]])
+  turn('steel',[-169,61,326],[67,33,333],9,9,10)
+  turn('trim',[-82,51,331],[36,38,335],7,7,9)
   turn('trim',[0,y,z+13],[0,y,z+22],91,93,29)
   for(let j=0;j<8;j++){
     const a=j*Math.PI*.25
@@ -61,20 +95,29 @@ function bracket(f:Mill,y:number,z:number,far:boolean) {
 // directly on the traverse bearing, below the barrel at high elevation.
 function rangefinder(f:Mill,y:number,z:number,far:boolean) {
   const {cast,panel,turn,optic,bolt}=f
-  cast('steel',[-178,106,202,49,z+48],[-73,91,y+56,73,z+95],
-    [94,87,y+52,79,z+99],[202,146,y+14,64,z+105],[237,174,y-12,48,z+101])
-  cast('armor',[-177,127,168,23,z+64],[-102,191,y+56,53,z+78],
-    [-21,y+15,y+86,72,z+101],[93,y+1,y+76,77,z+116],[216,y+1,y+37,61,z+111])
-  panel('armor',z+145,32,[[-128,134],[-52,97],[55,107],[164,143],
-    [123,y-11],[13,y+28],[-68,y+9]])
+  cast('steel',[-241,121,202,39,z+71],[-106,103,y+41,69,z+84],
+    [94,87,y+52,79,z+99],[202,145,y+14,64,z+105],[236,151,y-2,48,z+101])
+  cast('armor',[-235,131,203,28,z+79],[-123,158,y+41,68,z+93],
+    [-21,y+15,y+86,72,z+101],[93,y+1,y+76,77,z+116],[241,y-2,y+27,58,z+109])
+  panel('armor',z+151,34,[[-202,138],[-95,109],[63,113],[204,162],
+    [161,y-18],[22,y+32],[-119,y+21],[-182,y-12]])
   const h=(y+163)*.5
-  optic(219,h,z+94,41,'light')
-  optic(172,h-24,z+158,22,'glass')
+  optic(249,h,z+94,42,'light')
+  optic(217,h-21,z+151,21,'glass')
   if(far)return
-  turn('steel',[-78,y-36,z+174],[-78,y-36,z+191],23,21,19)
-  turn('brass',[-78,y-36,z+189],[-78,y-36,z+194],16,16,14)
-  bolt(-78,y-36,z+194,10,true)
-  for(const [x,b] of [[-41,128],[41,137],[21,y],[95,y-30]])bolt(x,b,z+178,6,true)
+  // Raked side armor overlaps the pivot and leaves a service slot
+  // for the pull rod. The upper return shelters both forward lenses.
+  panel('steel',z+172,21,[[-183,146],[-80,116],[67,129],[165,164],
+    [91,y+8],[-11,y+37],[-119,y+11]])
+  panel('armor',z+188,15,[[-155,y-40],[-114,y-81],[68,y-49],
+    [152,y-19],[97,y+21],[-11,y+37],[-99,y+14]])
+  panel('recess',z+201,5,[[-113,y-30],[-86,y-55],[68,y-32],[96,y-9],[35,y-6]])
+  turn('steel',[-72,y-38,z+208],[45,y-17,z+209],6,6,9)
+  turn('trim',[31,y-19,z+209],[59,y-14,z+209],8,8,8)
+  turn('steel',[-99,y-38,z+204],[-87,y-35,z+212],13,11,10)
+  panel('armor',z+183,14,[[-196,146],[-81,116],[-24,133],
+    [-66,y-64],[-156,y-36]])
+  for(const [x,b] of [[-141,y-44],[2,y+15],[91,y-21]])bolt(x,b,z+203,5,true)
   // Rounded sight cowl and three raised hinges over the objective.
   cast('steel',[-36,y+47,y+72,53,z+108],[9,y+44,y+91,45,z+108],
     [106,y+53,y+78,36,z+97])
@@ -82,8 +125,8 @@ function rangefinder(f:Mill,y:number,z:number,far:boolean) {
     turn('steel',[x,y+69,z+64],[x+6,y+57,z+141],7,6,9)
     bolt(x,y+76,z+85,5)
   }
-  f.pipe(8,[-195,125,z+48],[-158,162,z+116],[-92,172,z+169],
-    [-31,195,z+184],[84,y+14,z+175],[153,y+19,z+149])
+  f.pipe(8,[-223,132,z+58],[-199,156,z+119],[-112,143,z+187],
+    [-29,144,z+196],[71,156,z+196],[149,h-4,z+175])
 }
 
 function feed(f:Mill,y:number,z:number,id:string,far:boolean) {
@@ -163,12 +206,11 @@ function guards(id:string,far:boolean) {
 export function jackalStation(far:boolean,id:string):Pick<Battery,'deck'|'ring'|'rise'|'axis'|'depression'|'fit'>{
   const [length,breadth,axis]=installs[id]??installs.sniper
   const a=forge(far,1)
-  race(a,far)
-  const deck=a.finish()
+  const deck=race(a,far)
   const z=id==='ac40'?131:id==='sniper'?98:108
   for(const s of [-1,1]){
     const f=forge(far,s)
-    bracket(f,axis*1000,z,far)
+    bracket(f,axis*1000,z,far,id)
     if(s<0)rangefinder(f,axis*1000,z,far)
     else feed(f,axis*1000,z,id,far)
     deck.add(f.finish())

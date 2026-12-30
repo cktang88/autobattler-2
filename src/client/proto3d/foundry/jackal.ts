@@ -43,16 +43,13 @@ function keel(f:Mill,far:boolean){
   cast('armor',[935,264,305,63],[1031,245,292,72],[1193,211,251,42],[1267,196,222,31])
   // Seats for the gun ring and the panoramic sight are on independent
   // frames. Neither is fixed to a spring or to a steering knuckle.
-  turn('steel',[420,316,0],[420,407,0],207,221,34)
-  turn('armor',[420,391,0],[420,421,0],226,214,35)
-  turn('recess',[420,414,0],[420,449,0],195,182,34)
-  turn('steel',[420,441,0],[420,473,0],183,176,34)
-  // Raked reinforcement on each flank of the roller race follows the
-  // cabin's roofline, leaving the locking band exposed only at the front.
-  cast('steel',[123,344,421,131],[211,361,446,199],[385,369,464,222],
-    [549,319,434,204],[688,307,368,155])
-  cast('armor',[115,362,422,106],[213,371,452,182],[386,413,478,217],
-    [522,374,441,189],[643,331,388,147])
+  // Low, broad shoulder on the roof itself. The inner deck stops at
+  // 412; leave the centre open above it for the AA receiver's heel.
+  turn('steel',[420,316,0],[420,401,0],264,295,34)
+  turn('armor',[420,385,0],[420,409,0],294,267,35)
+  turn('recess',[420,404,0],[420,412,0],248,241,34)
+  cast('steel',[46,373,432,104],[136,367,432,169],[296,358,398,209],
+    [562,311,389,202],[719,299,369,142])
   cast('steel',[-1101,292,341,123],[-1016,265,379,193],[-792,272,376,187],[-716,258,332,131])
   turn('recess',[-914,351,0],[-914,385,0],136,128,27)
   turn('steel',[-914,376,0],[-914,402,0],126,110,28)
@@ -69,7 +66,7 @@ function keel(f:Mill,far:boolean){
   cast('armor',[-608,349,368,51],[-391,366,405,94],[-213,392,441,107],[-112,399,446,82])
   for(let j=0;j<16;j++){
     const a=j*Math.PI*.125
-    bolt(420+201*Math.cos(a),421,201*Math.sin(a),6)
+    bolt(420+254*Math.cos(a),410,254*Math.sin(a),6)
   }
   for(const z of [-53,53]){
     turn('steel',[1322,181,z],[1412,144,.7*z],7,7)
@@ -99,6 +96,20 @@ function cabin(f:Mill,far:boolean,s:number){
   cast('armor',[-258,181,254,37,296],[-42,174,245,32,312],[346,158,226,35,308],
     [489,163,223,53,299],[717,151,248,28,224])
   cast('recess',[157,57,169,29,282],[275,82,184,31,286],[432,122,163,24,273])
+  // The crown transfers side load around the glass into the two door
+  // posts. Follow the roof line down towards the front axle, leaving
+  // a shoulder for the rotating shoe to ride over in either direction.
+  sheet('armor',44,[13,94,221,443,409],[149,128,277,446,418],
+    [324,234,313,441,398],[535,226,311,433,373],
+    [691,154,264,402,347],[774,146,221,371,329])
+  if(!far){
+    sheet('steel',23,[105,155,271,437,419],[283,236,313,447,403],
+      [461,247,315,442,397],[616,202,295,418,369])
+    sheet('armor',19,[156,184,271,445,425],[292,242,303,452,417],
+      [447,253,307,446,412],[529,241,295,436,396])
+    turn('steel',[169,426,273],[288,420,301],7,7,9)
+    for(const [x,h,z] of [[189,435,234],[344,437,273],[476,421,278],[619,395,244]])bolt(x,h,z,5)
+  }
   // Two inner beams carry the suspension forces past the sight window.
   turn('steel',[172,99,276],[562,175,275],34,31,17)
   turn('armor',[371,126,273],[461,151,274],40,38,16)
