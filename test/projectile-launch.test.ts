@@ -517,3 +517,27 @@ test('a grenade follows the local tangent until impact, with the tracer behind t
     assert.ok(base.distanceTo(new Vector3().fromArray(rounds.at(-1)!,3))<1e-5);
   }
 });
+
+test('Gauss carries a fitted solid armature and the entire wake remains behind it', () => {
+  const {fire,rounds,view}=scene();
+  const bodies:number[][]=[];
+  const rig=view.bu.get(1).rig;
+  rig.root.scale=new Vector3(.86,.86,.86);
+  rig.turrets=[{boreDiameter:.089}];
+  view.fx.proj.shell=(_:string,...s:number[])=>bodies.push(s);
+  const p=projectile('shell','gauss');
+  fire(p);
+  assert.equal(rounds.length,0);
+  const tip=new Vector3(4,6,8);
+  assert.ok(new Vector3().fromArray(bodies[0]).distanceTo(tip)<1e-5);
+  assert.ok(new Vector3().fromArray(bodies[0],3).dot(new Vector3(.8,-.6,0))>.99999);
+  view.time+=.074;
+  p.progress=.68;
+  p.x+=2;
+  fire(p);
+  assert.equal(rounds.length,2);
+  const [x,y,z,dx,dy,dz,length,w]=bodies.at(-1)!;
+  assert.ok(Math.abs(w-.089*.86*.84)<1e-6);
+  const back=new Vector3(x,y,z).addScaledVector(new Vector3(dx,dy,dz),-length*.5);
+  for(const r of rounds)assert.ok(back.distanceTo(new Vector3().fromArray(r,3))<1e-5);
+});

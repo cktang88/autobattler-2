@@ -388,6 +388,8 @@ const ORB_COL = { emp: [0.45, 0.8, 1.7], plasma: [1.4, 0.2, 1.5], siege: [0.2, 1
 const LOOK = {
   /** Turned steel and a brass driving band to match the loaded shells. */
   longTom: look([.125, .145, .16], [.72, .415, .125], SHELL_PAT.jacket, [2.4, .95, .25]),
+  /** Tungsten core in a copper armature with an ionising tail. */
+  gauss: look([.16,.18,.19], [.53,.27,.12], SHELL_PAT.jacket, [.32,.72,1.4]),
   /** barrage: grey steel with bright copper-orange driving bands */
   barrage: look([0.4, 0.42, 0.46], [1.5, 0.5, 0.08], SHELL_PAT.driving, [1.8, 0.7, 0.2]),
   /** shock mortar: gunmetal finned bomb with a pulsing electric-blue band */
@@ -2054,7 +2056,7 @@ export class FieldView3D implements BattleView {
           const len=Math.hypot(x,y,z);
           if (len>1e-4) { rec.dx=x/len; rec.dy=y/len; rec.dz=z/len; }
         }
-        if (tip && ((p.kind === 'shell' && st.fam !== 'gauss') || (fitted && p.kind === 'arc') || projector)) {
+        if (tip && (p.kind === 'shell' || (fitted && p.kind === 'arc') || projector)) {
           rec.bore = { mount:p.mount!, tube:bi };
         }
         if (burner && key>=0) rec.fuelKey=key;
@@ -2311,10 +2313,16 @@ export class FieldView3D implements BattleView {
         case 'shell': {
           // shells: a body the size of the bore (rw) and a short base-tracer streak behind it
           const rw = rec.diameter;
-          if (st.fam === 'gauss') { // magnetic slug: a bright blue streak, glowing head and an ionised sparkle trail
-            roundT(rw * 14, rw * 0.6, 0.6, 0.85, 1.6);
-            this.fx.glow(X, H, Z, 0.2 + sz * 0.15, dt * 2.2, RAMPS.gauss);
-            trailAlong(0.4, 'gauss', 0.8 + sz, 0.3);
+          if (st.fam === 'gauss') {
+            proj.shell('ogive',X,H,Z,dx,dy,dz,rec.length,rw,0,LOOK.gauss);
+            // The induction flare belongs to the barrel. Only start
+            // the wake once the driving band has cleared the liner.
+            const base=rec.length*.5, tail=Math.min(flown,base+rw*18);
+            if (inTube || tail<=base) break;
+            const hot=base+(tail-base)*.37;
+            proj.round(bx(tail),by(tail),bz(tail),bx(base),by(base),bz(base),rw*.44,.18,.53,1.17);
+            proj.round(bx(hot),by(hot),bz(hot),bx(base),by(base),bz(base),rw*.26,.92,1.34,1.72);
+            trailAlong(base,'gauss',Math.min(1.26,rw*11),.23);
           } else if (st.fam === 'flak') { // small dark shell with a fuse spark
             proj.body(X, H, Z, dx, dy, dz, rec.length, rw, 0.25, 0.25, 0.22);
             if (p.moduleId==='skyfortress') {
@@ -3137,7 +3145,8 @@ export class FieldView3D implements BattleView {
             if (mount!==undefined && this.posedRig(unit)?.blocked(mount)) return;
             const muzzle=mount===undefined ? null : this.posedRig(unit)?.muzzleWorld(mount,_v3,tube);
             fx.railShot(muzzle?.x??sx,muzzle?.y??ay,muzzle?.z??sz,end.x,by,end.y,
-              (.3+(def?.beamWidth??.1)*2.2)*st.trace,def?.mount==='XL');
+              (.3+(def?.beamWidth??.1)*2.2)*st.trace,def?.mount==='XL',
+              mount===undefined ? 0 : roundDiameter(rig ?? shooter?.rig,mount));
             if (def?.id==='massdriver') pressureWake(fx,muzzle?.x??sx,muzzle?.y??ay,muzzle?.z??sz,end.x,by,end.y);
           });
           break;

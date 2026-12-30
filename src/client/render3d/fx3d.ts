@@ -1916,8 +1916,9 @@ export class Fx3D {
           R(0.29, 0.44), size * 0.052, 0.014, 0, 1, -5, 3, RAMPS.ember, this.hdr);
         break;
       }
-      case 'gauss': // magnetic slug: blue ionisation sparkle
-        this.add.emit(x, y, z, R(-0.3, 0.3), R(-0.2, 0.3), R(-0.3, 0.3), R(0.2, 0.4), 0.14 * size, 0.03, 0, 2, 0, 3, RAMPS.gauss, this.hdr);
+      case 'gauss': // streaks of ionised metal cool before the vapour clears
+        this.add.emit(x,y,z,R(-.2,.2),R(-.19,.26),R(-.2,.2),R(.095,.24),.066*size,.009,0,2,-.7,3,RAMPS.gauss,this.hdr*.57);
+        if(Math.random()<this.lod*.46)this.puff(x,y,z,this.windX,.32,this.windZ,R(.24,.58),.063*size,.31*size,.77,1,.13,1,RAMPS.motorVapor);
         break;
       case 'spark': // bomblet / grenade fuse: a tiny spark trail
         this.add.emit(x, y, z, R(-0.3, 0.3), R(-0.1, 0.3), R(-0.3, 0.3), R(0.12, 0.25), 0.06 * size, 0.02, 0, 1, -3, 3, RAMPS.spark, this.hdr);
@@ -2197,7 +2198,7 @@ export class Fx3D {
     const rapid = kind==='gun' || kind==='ac' || kind==='gatling';
     const jet = rapid ? rapidFlash(kind,s,diameter) : 0;
     const coupling = rapid ? jet / rapidFlash(kind,s,0) : 1;
-    const gain = this.hdr * k * (.25+.75*coupling) * (grenade ? .23 : pressure ? .33 : smooth ? .72 : scatter ? .215 : kind === 'gun' ? .46 : kind === 'ac' ? .52 : 1);
+    const gain = this.hdr * k * (.25+.75*coupling) * (kind==='gauss' ? .245 : grenade ? .23 : pressure ? .33 : smooth ? .72 : scatter ? .215 : kind === 'gun' ? .46 : kind === 'ac' ? .52 : 1);
     // Keep a burst's reflected light on the fork and the first armor
     // plate. A small gun should never wash out its whole vehicle.
     const pool = rapid ? Math.min(.85+s*2.4,.32+jet*5) : .85+s*2.4;
@@ -2209,6 +2210,7 @@ export class Fx3D {
     // A large bore vents enough powder for the luminous centre to sit
     // out in the jet. A point light inside the brake clips its entire face.
     if (rapid) flashLead=jet*.33;
+    if (kind==='gauss') flashLead = (diameter || .058) * 2.25;
     if (pressure || smooth) flashLead = (diameter || .07) * 2.1;
     if (scatter) flashLead = (diameter || .04) * 2.8;
     this.lights.pulse(this.eye, x + nx*flashLead, y + ny*flashLead, z + nz*flashLead,
@@ -2311,16 +2313,18 @@ export class Fx3D {
         break;
       }
       case 'gauss': {
-        this.tongue(x, y, z, nx, ny, nz, s * 2.3, 9, 0.085, RAMPS.railFlash, h);
-        this.glow(x, y, z, s * 1.36, 0.14, RAMPS.gauss);
-        const n = this.lodN(10);
-        for (let i = 0; i < n; i++) {
-          const a = i * 6.283 / n, c = Math.cos(a), u = Math.sin(a), d = s * 0.23;
-          const lateral = s * (c * 2.6 - u * 1.6);
-          this.add.emit(x + px * c * d, y + u * d, z + pz * c * d, nx * 2 + px * lateral,
-            s * (u * 2.6 + c * 1.6), nz * 2 + pz * lateral, R(0.13, 0.24), d * 0.56, 0.015,
-            0, 4, 0, 3, RAMPS.gauss, h);
+        const d=diameter || .058, reach=Math.min(1.2,.15+11*d);
+        this.tongue(x,y,z,nx,ny,nz,reach,8,.057,RAMPS.railFlash,h*.75);
+        this.add.emit(x+nx*d,y+ny*d,z+nz*d,nx*2,ny*2,nz*2,.072,d*4.1,d,0,0,0,10,RAMPS.gauss,h*.38);
+        const n=this.lodN(9);
+        for(let i=0;i<n;i++){
+          const a=i*6.283/n, lateral=Math.cos(a)*R(.72,2.3), up=Math.sin(a)*R(.71,2.1);
+          const v=R(3.1,8.6);
+          this.add.emit(x+nx*d,y+ny*d,z+nz*d,nx*v+px*lateral-pz*ny*up,
+            ny*v+flat*up,nz*v+pz*lateral+px*ny*up,R(.086,.17),
+            Math.min(.052,d*.84),.008,0,3,-2,3,RAMPS.gauss,h*.81);
         }
+        this.puff(x+nx*d,y+ny*d,z+nz*d,nx*1.52,ny*1.52+.3,nz*1.52,.57,1.7*d,5.7*d,R(-1,1),1.6,.28,1,RAMPS.motorVapor);
         break;
       }
       case 'sniper': { // a long thin tongue, muzzle-brake side jets and a puff of dust
@@ -2709,28 +2713,32 @@ export class Fx3D {
 
   /** A rail event spans the entire range. Each pierced hull supplies its
    * own hit event, so the far end is just a cooling channel in the air. */
-  railShot(ax: number, ay: number, az: number, bx: number, by: number, bz: number, s: number, mega = false): void {
+  railShot(ax: number, ay: number, az: number, bx: number, by: number, bz: number, s: number, mega = false, bore = 0): void {
     const h = this.hdr, k = mega ? 1.42 : 1;
     const dx = bx - ax, dy = by - ay, dz = bz - az;
     const flat = Math.hypot(dx, dz) || 1, nx = dx / flat, nz = dz / flat;
     const len = Math.hypot(dx, dy, dz) || 1;
-    this.spill(ax, ay, az, 1.8 + 2.3 * s, .19, RAMPS.ionSpill, h * .75);
-    this.lights.pulse(this.eye, ax, ay, az, 3 + 3 * s, .16, 0x88dbff, h);
-    _rc.setRGB(.095, .45, 1);
-    this.rails.add(ax, ay, az, bx, by, bz, (.84 + .86 * s) * k, .57 + .26 * s, _rc, h, mega);
-    // Brief axial flash, then the two vent ports eject hot gas and shavings.
-    this.tongue(ax, ay, az, dx / len, dy / len, dz / len, .64 + 1.2 * s, 8, .069, RAMPS.railFlash, h * .68);
-    this.add.emit(ax, ay, az, 0, 0, 0, .11 + .025 * s, .36 + .56 * s, .13, 0, 0, 0, 0, RAMPS.railFlash, h * .73);
-    for (const side of [-1, 1]) {
-      const tx = -nz * side, tz = nx * side;
-      this.tongue(ax, ay, az, tx, 0, tz, .24 + .48 * s, 4, .072, RAMPS.railFlash, h * .49);
-      this.puff(ax, ay, az, tx * 2.9, .44, tz * 2.9, 1.35, .27, .75 + .6 * s, R(-1, 1), 3, .2, 2, RAMPS.smokeLight);
+    // A rail armature sheds metal forward. A conventional brake's
+    // opposing powder jets would fire through the solid pole pieces.
+    const d=bore || (.028+.063*s), r=mega ? 1 : Math.min(1,.32+6.7*d);
+    const ux=dx/len,uy=dy/len,uz=dz/len;
+    const x=ax+ux*d*2, y=ay+uy*d*2, z=az+uz*d*2;
+    this.spill(x,y,z,1.8+2.3*s,.14,RAMPS.ionSpill,h*(mega?.69:.34)*r);
+    this.lights.pulse(this.eye,x,y,z,1.9+2.8*s,.114,0x98d9ff,h*(mega?.8:.42)*r);
+    _rc.setRGB(.095,.45,1);
+    this.rails.add(ax,ay,az,bx,by,bz,(.84+.86*s)*k*r,.57+.26*s,_rc,h*(mega?1:.81),mega);
+    this.tongue(ax,ay,az,ux,uy,uz,Math.min(.72+s,d*13+.18),8,.061,RAMPS.railFlash,h*.62);
+    this.add.emit(x,y,z,ux*2,uy*2,uz*2,.078,d*4.8,d,0,0,0,10,RAMPS.railFlash,h*.39);
+    for(const side of [-1,1]){
+      const tx=-nz*side, tz=nx*side;
+      this.puff(x,y,z,ux*1.8+tx*1.62,uy*1.8+.44,uz*1.8+tz*1.62,
+        .86,d*1.6,d*6.8,R(-1,1),2.8,.21,2,RAMPS.motorVapor);
     }
     const nv = this.lodN(5 + Math.round(7 * s));
     for (let i = 0; i < nv; i++) {
-      const side = i & 1 ? 1 : -1, sp = R(3, 8) * k, fwd = R(-.7, 1.6);
-      this.add.emit(ax, ay, az, -nz * side * sp + nx * fwd, R(.2, 2), nx * side * sp + nz * fwd,
-        R(.11, .27), .046 + .041 * s, .012, 0, 2.5, -8, 3, RAMPS.gauss, h);
+      const side=i&1 ? 1:-1, sp=R(.96,3.2)*k, fwd=R(4.3,9.2)*k;
+      this.add.emit(x,y,z,ux*fwd-nz*side*sp,uy*fwd+R(-.8,1.4),uz*fwd+nx*side*sp,
+        R(.094,.21),.016+.032*s,.008,0,2.5,-8,3,RAMPS.gauss,h*.82);
     }
     this.railTrail(ax, ay, az, bx, by, bz, RAMPS.gauss, Math.min(1.6, s * 1.3 * k));
     this.trauma = Math.min(1, this.trauma + (mega ? .35 : .03 + .07 * s));

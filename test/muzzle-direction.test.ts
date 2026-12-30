@@ -183,3 +183,14 @@ test('grenade fragments reflect away from armor and scatter all around a ground 
     }
   }
 }));
+
+test('a rail armature leaves axially without firing brake jets through the poles', () => withEffects(fx => {
+  const tip=new Vector3(0,2,-3);
+  const axis=new Vector3(.55,-.22,.76).normalize();
+  const target=tip.clone().addScaledVector(axis,4);
+  fx.railShot(tip.x,tip.y,tip.z,target.x,target.y,target.z,.57,false,.057);
+  fx.update(.016);
+  const ports=jets(fx,tip,'railgun');
+  assert.equal(ports.length,1);
+  assert.ok(ports[0].dot(axis)>.99999);
+}));
