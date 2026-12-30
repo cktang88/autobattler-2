@@ -43,7 +43,10 @@ export function fitToolStroke(attacker:Rig, mount:number, a:Point, other:Rig, b:
   const center = 1-T.MathUtils.smoothstep(lateral/(box.max.z*scale),.3,.475);
   const setback = bottom < .22 && !other.tpl.walks ? center*radius*(other.S>2 ? .17 : .055) : 0;
   const saddle = tool.host === undefined ? tool : attacker.all[tool.host];
-  setToolTravel(tool,attacker.root.scale.x,d-radius+setback+.03,height,saddle.yaw.position.y);
+  // The live instancing transforms are flat. Use the sprung body's
+  // rest height from the template, not the detached yaw node's parent.
+  const base=tool.ramLimit ? attacker.tpl.unit.body.position.y : 0;
+  setToolTravel(tool,attacker.root.scale.x,d-radius+setback+.03,height,base+saddle.yaw.position.y);
 }
 
 // At the first strike a sprinter is still closing with its victim. Choose
@@ -52,9 +55,9 @@ export function fitToolStroke(attacker:Rig, mount:number, a:Point, other:Rig, b:
 export function setToolTravel(tool:Turret,scale:number,reach:number,height:number,saddleY:number) {
   if (!tool.cycle || tool.cutterDip === undefined) return;
   const tip = tool.muzzles[0].position;
-  const x = Math.max(0,reach/scale-tool.pitch.position.x) / Math.cos(tool.pitch.rotation.y);
+  const x = Math.max(0,reach/scale-tool.pitch.position.x-(tool.ramLimit ? tool.yaw.position.x : 0)) / Math.cos(tool.pitch.rotation.y);
   const y = height/scale-tool.pitch.position.y-saddleY-tip.y;
-  const stroke = T.MathUtils.clamp(Math.hypot(x,y)-tip.x,.12,1.005);
+  const stroke = T.MathUtils.clamp(Math.hypot(x,y)-tip.x,.12,tool.ramLimit ?? 1.005);
   tool.cycle.stroke = -stroke;
   tool.cycle.contactPitch = Math.asin(T.MathUtils.clamp(y/(tip.x+stroke),Math.sin(tool.cutterDip),Math.sin(.235)));
 }

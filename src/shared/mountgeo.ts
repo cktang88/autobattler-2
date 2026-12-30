@@ -420,7 +420,7 @@ const fireCache = new Map<string, { x: number; y: number }[]>();
 // Shared by the hull, weapon rig, and the simulation at neutral traverse.
 // Ring coordinates are fractions of hull length, bearing diameters of width.
 export const trackedBeds = {
-  crab: { ring:.135, beam:.49, toolLead:.717, gunSide:-.146 },
+  crab: { ring:.135, beam:.49, toolLead:.082, gunSide:-.146 },
   juggernaut: { ring:-.058, beam:.51 },
   colossus: { ring:-.09, beam:.45 },
   siegeplat: { ring:-.061, beam:.617 },

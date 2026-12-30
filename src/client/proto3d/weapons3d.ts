@@ -45,6 +45,9 @@ export interface Turret {
   thrust?: number;
   /** Resting depression on a two-stage breaching tool. */
   cutterDip?: number;
+  /** Travel stop for a tracked ram, and rotation of a closing grapple. */
+  ramLimit?: number;
+  bite?: number;
   /** A covered return lets the visible cutting run repeat by one tooth. */
   chain?: { radius: number; teeth: number };
   cycle?: ShotCycle;
@@ -285,6 +288,9 @@ interface ShotCycle {
   stroke: number;
   from: number;
   contactPitch?: number;
+  // A drill must hold pressure between damage ticks and withdraw once.
+  dwell?: number;
+  fromPitch?: number;
 }
 
 function ease(t: number): number {
@@ -326,6 +332,11 @@ export function recoilKick(t: Turret, k = 1, rate = 9, barrel = 0): void {
   state.stroke = t.thrust ? -t.thrust : Math.min(t.r * 0.62, t.r * 0.225 * k);
   state.from = slide.position.x;
   state.contactPitch = undefined;
+  if(t.ramLimit){
+    state.fromPitch=t.pitch.rotation.z;
+    state.dwell=t.spin ? Math.max(.206,t.rate+.048) : t.bite ? .128 : .104;
+    state.duration=state.dwell + (t.bite ? .272 : .233);
+  }
   t.spinV = 30;
   if (t.heat !== undefined && t.shot !== 'none') {
     const hot = t.shot === 'beam' || t.shot === 'orb';
@@ -349,7 +360,9 @@ function advanceSlide(s: ShotCycle | undefined, slide: THREE.Group, dt: number):
   const peak = s.stroke < 0 && before < stop && s.age >= stop && s.age < s.duration;
   const u = (peak ? stop : s.age) / s.duration;
   const hit = ease(s.age / stop);
-  const recovery = ease((u - 0.21) / 0.79);
+  const recovery = s.dwell
+    ? ease((u * s.duration - s.dwell) / (s.duration - s.dwell))
+    : ease((u - 0.21) / 0.79);
   slide.position.x = (s.from * (1 - hit) - s.stroke * hit) * (1 - recovery);
   // Feed and ejection mechanisms lag the barrel and lock before it returns.
   return ease((u - 0.13) / 0.22) * (1 - ease((u - 0.56) / 0.31));
@@ -361,7 +374,17 @@ export function recoilRelax(t: Turret, dt: number): void {
     // Equal draw on the two nested pistons keeps both stages captured.
     const dx = t.recoil.position.x;
     t.second.position.x = dx * .5;
-    t.pitch.rotation.z = THREE.MathUtils.lerp(t.cutterDip, t.cycle.contactPitch ?? t.cutterDip, ease(-dx / t.cycle.stroke));
+    const reach = ease(-dx / t.cycle.stroke);
+    const s=t.cycle;
+    const contact=s.contactPitch ?? t.cutterDip;
+    if(s.dwell){
+      // The guide rides out before the head settles back into the trench.
+      // A second bite starts exactly at the previous pitch, mid-stroke.
+      const settle=ease((s.age-s.dwell-.048)/(s.duration-s.dwell-.048));
+      const angle=THREE.MathUtils.lerp(s.fromPitch ?? t.cutterDip,contact,ease(s.age/.042));
+      t.pitch.rotation.z=THREE.MathUtils.lerp(angle,t.cutterDip,settle);
+    }else t.pitch.rotation.z=THREE.MathUtils.lerp(t.cutterDip,contact,reach);
+    if (t.bite && t.action) t.action.rotation.z = -t.bite * ease((reach - .32) / .68);
   } else if (t.second) opening = Math.max(opening, advanceSlide(t.secondCycle, t.second, dt));
   if (t.heat) {
     t.heat *= Math.exp(-dt * (t.rate < .24 ? 1.28 : .81));

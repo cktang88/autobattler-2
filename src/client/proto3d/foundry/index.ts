@@ -41,6 +41,7 @@ import { impactCar } from './impactCar.ts';
 import { buildHull } from './hulls.ts';
 import { runningGear } from './drivetrain.ts';
 import { siegeMount } from './siege-mount.ts';
+import {breachTool} from './breachTools.ts'
 import {roadBlade,wardenRace} from './warden.ts';
 import { gunDeck } from './gunCarriage.ts'
 import { station, roofPivot, axleLead } from './station.ts';
@@ -49,6 +50,7 @@ import { cast } from './metal.ts';
 // Keep the same ceramic stock across levels of detail. Small exposed
 // roof plates carry an extra faction tint on the tactical mesh.
 const enamel:Record<string,readonly [number,number]>={
+  crab:[0x738187,0x847462],
   citadel:[0x62747e,0x806e64],
   arachne:[0x657379,0x7d6d5d],
   monolith:[0x64717b,0x74665c],
@@ -328,6 +330,11 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
     const chinLength=weaver?(compact?.794:.921):ch.id==='monolith'?1.01:ch.id==='titan'&&drive==='megatracks'?(mod.projectile==='melee'?.876:mod.id==='cannon'?.914:.693):long?1.61:rack?.93:compact?.87:1.22;
     const length=outrigger?scale*chinLength:corner?scale*(rack?.87:long?1.72:ch.id==='colossus'?1.64:1.33):train?W*(mod.id==='mortar'?.74:rack?.53:.69):tool?breadth:store?L*store.length:main?L*primaryLength:scale*(rack?.822:long?1.31:1.111);
     t.r=scale*.3;
+    if(tool && ch.id==='crab'){
+      breachTool(mod.id,t,index,far,L,W,bake)
+      t.tris=tris-start
+      continue
+    }
     if(ch.id==='scout' && tool && mod.id==='ram'){
       // Nose cassette, pointing with the car. It never yaws over the cab.
       const kit=impactCar(far)
@@ -488,7 +495,7 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
         turrets[t.host].yaw.add(yaw);
       }else{
         if(main){
-          const bed=ship?bowRing:ch.id==='colossus'?monarchRing:ch.id==='titan'?(drive==='megatracks'?[.202,.335]:[.221,.308]):strider?[-.057,.264]:lowScope?[0,.213]:light&&tool?[0,.126]:ch.id==='aegis'?[aegisDeck.x,aegisDeck.y]:ch.id==='carriage'?[gunDeck.x,gunDeck.y]:ch.id==='broodmother'?[0,.37]:ch.id==='crab'?[trackedBeds.crab.ring,.241]:turretBeds[ch.id];
+          const bed=ship?bowRing:ch.id==='colossus'?monarchRing:ch.id==='titan'?(drive==='megatracks'?[.202,.335]:[.221,.308]):strider?[-.057,.264]:lowScope?[0,.213]:light&&tool?[0,.126]:ch.id==='aegis'?[aegisDeck.x,aegisDeck.y]:ch.id==='carriage'?[gunDeck.x,gunDeck.y]:ch.id==='broodmother'?[0,.37]:ch.id==='crab'?[trackedBeds.crab.ring,.252]:turretBeds[ch.id];
           if(offsetBreacher)yaw.position.z=trackedBeds.crab.gunSide*W;
           const deckX=ch.id==='carrier'?-.29:undefined;
           yaw.position.y=(bed?.[1]??(tool&&ch.id==='mantis'?-.119:.257))*H-(profile==='torso'?.103:tool?.058:.09)*scale;
@@ -516,6 +523,7 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
         }
         const bearing=station(main?profile:'yoke',main?gap*2:paired?.51:.30,paired,far,raised,mod.id,mod.category,axis,giant,mouth,auxiliary===2&&arms.at(-1)?.id===arms.at(-2)?.id,ch.id);
         if(main&&matriarch)yaw.position.set(0,raceHeight*k-.09*scale,0)
+        if(main && offsetBreacher)t.depression=c=>.308-.065*Math.max(0,-c);
         if(main && ch.id==='warden')t.depression=c=>.287-.110*Math.max(0,-c)-.074*Math.max(0,c);
         if(main && ch.id==='scout')t.depression=()=>.26;
         if(main && ch.id==='aegis'){
@@ -574,7 +582,7 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
         }
         bake('bearing'+index,bearing,yaw,scale,scale,scale);
       }
-      if(tool)pitch.position.set((ch.id==='mantis'?1.104:ch.id==='crab'?trackedBeds.crab.toolLead:.414)*scale,.146*scale,paired?(sister?.405:-.405)*scale:0);
+      if(tool)pitch.position.set((ch.id==='mantis'?1.104:.414)*scale,.146*scale,paired?(sister?.405:-.405)*scale:0);
       else pitch.position.set((ship?.153:main?axleLead(ch.id):.082)*scale,(main?axis:.198)*scale,paired||strider?(sister?spacing:-spacing):0);
       if(sister){
         // The common saddle turns with the lead weapon. Traverse the
@@ -636,12 +644,6 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
       }
     }
     fitGun(t,index,gun,bake,length,breadth,ch.id,tool);
-    if(tool && ch.id==='crab'){
-      // Attack the opponent's deck, below the wrist bearing. The rod
-      // keeps its overlap with the gland throughout the downward stroke.
-      pitch.rotation.z=-.51;
-      t.thrust=.38*breadth;
-    }
     // Turn the complete Mantis drive, including the axle, onto its edge.
     if(ch.id==='mantis'&&tool&&t.spin)recoil.rotation.x=Math.PI/2;
     if(ch.id==='mantis'&&tool){

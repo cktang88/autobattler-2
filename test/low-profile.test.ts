@@ -145,3 +145,44 @@ test('depressed crawler guns clear the filter pack and rear fan, then retract',(
     assert.equal(t.yaw.position.y,rest);
   }
 });
+
+test('the Bunker Crawler holds drill pressure across damage ticks, then releases both sleeves',async()=>{
+  const {setToolTravel}=await import('../src/client/render3d/toolReach.ts');
+  for(const far of [true,false]){
+    const u=buildFoundryUnit(design('crab','drill'),0,far,()=>new T.Mesh());
+    const t=u.turrets[0], s=foundryScale(u.S);
+    const tip=()=>t.muzzles[0].getWorldPosition(new T.Vector3()).multiplyScalar(s);
+    const start=tip();
+    for(let j=0;j<5;j++){
+      recoilKick(t);
+      setToolTravel(t,s,1.672,.451,t.yaw.position.y+u.body.position.y);
+      for(let k=0;k<9;k++){
+        recoilRelax(t,1/60);
+        if(j===0&&k<2)continue;
+        assert.ok(tip().distanceTo(new T.Vector3(1.672,.451,0))<.002,'bore moved away from plate');
+        assert.ok(Math.abs(t.second!.position.x*2-t.recoil.position.x)<1e-5);
+      }
+    }
+    recoilRelax(t,1);
+    assert.ok(start.distanceTo(tip())<1e-6);
+    assert.ok(Math.abs(t.second!.position.x)<1e-6);
+  }
+});
+
+test('the grapple closes onto its anvil before the wrist withdraws, and its teeth cannot dig below grade',()=>{
+  const rig=buildFoundryUnit(design('crab','claw'),0,false,()=>new T.Mesh());
+  const t=rig.turrets[0],jaw=t.action!,initial=jaw.quaternion.clone();
+  assert.ok(t.fixed);
+  recoilKick(t);
+  recoilRelax(t,.057);
+  assert.ok(jaw.rotation.z<-.55);
+  const eye=t.muzzles[0].getWorldPosition(new T.Vector3());
+  assert.ok(eye.z>.13 && eye.y>.15);
+  recoilRelax(t,.05);
+  assert.ok(t.muzzles[0].getWorldPosition(new T.Vector3()).distanceTo(eye)<1e-5);
+  for(let i=0;i<21;i++){
+    recoilRelax(t,.016);
+    assert.ok(new T.Box3().setFromObject(t.yaw,true).min.y>.025);
+  }
+  assert.ok(jaw.quaternion.angleTo(initial)<1e-6);
+});
