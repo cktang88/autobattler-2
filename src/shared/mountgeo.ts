@@ -299,7 +299,7 @@ export function drawnSeats(d: Design): Seats {
     return out;
   }
   const guns = mods.flatMap((m, i) => m?.kind === 'weapon' ? [i] : []);
-  if (flying && ch.id === 'carrier') {
+  if (flying && (ch.id === 'carrier' || ch.id === 'dreadnought')) {
     // Use the same ordering as the airframe. The two decks assign
     // independent ordinals, even when a service module fills slot zero.
     const [w,l] = artBox(ch);

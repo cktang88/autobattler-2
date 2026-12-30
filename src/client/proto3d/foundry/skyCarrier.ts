@@ -38,7 +38,7 @@ function director(t:Tooling,far:boolean){
 
 function command(t:Tooling,far:boolean){
   const {pod,jacket,greenhouse,shaft,lens}=aircraftSkin(t,far)
-  const {drum,array,conduit}=shipTools(t,far,aspect)
+  const {drum,array,conduit,ring}=shipTools(t,far,aspect)
   const {grille}=t
   // Ventral weapons load through the centre spars. Only the crescent
   // of the observation gallery projects past their deck in elevation.
@@ -49,6 +49,17 @@ function command(t:Tooling,far:boolean){
   pod('steel',keel,1,.62)
   jacket('armor',keel.slice(1,5),-.955,.955,1,.005,.62)
   jacket('armor',keel.slice(2,7),2.184,4.106,1,.005,.62)
+  // The matching lower shield face protects the airspace below the
+  // ship. The six radial panels have separate power and coolant feeds.
+  drum('steel',-.249,0,[[-.109,.091],[-.081,.122],[-.032,.134]])
+  drum('recess',-.249,0,[[-.116,.079],[-.104,.083]])
+  drum('glass',-.249,0,[[-.122,.042],[-.114,.045]])
+  if(!far){
+    for(let i=0;i<6;i++){
+      const a=i*Math.PI/3
+      ring('armor',-.249,0,[[.051,-.111],[.066,-.12],[.091,-.115],[.105,-.082],[.071,-.074]],1,a+.041,a+.999,4)
+    }
+  }
   const citadel:Frame[]=[[-.449,.082,.13,.078],[-.36,.112,.209,.124],
     [-.236,.151,.244,.149],[-.141,.178,.232,.136],[-.052,.154,.188,.082]]
   pod('armor',citadel,1,.64,far?8:18)
@@ -90,6 +101,18 @@ function command(t:Tooling,far:boolean){
     }
   }
   for(const s of [-1,1]){
+    const channel:Frame[]=[[-.448,-.041,.051,.016,.093],[-.352,-.079,.056,.043,.119],
+      [-.251,-.102,.036,.049,.142],[-.148,-.119,.039,.041,.16],
+      [-.065,-.087,.018,.029,.154]]
+    pod('steel',channel,s,.62,far?6:12)
+    if(!far){
+      jacket('armor',channel.slice(1,4),1.849,3.472,s,.006,.62)
+      conduit([[-.376,-.044,.148],[-.273,-.092,.179],[-.183,-.104,.193],[-.08,-.087,.173]],.008,s)
+      for(let i=0;i<5;i++){
+        const x=-.363+.019*i,y=-.079-.007*i
+        shaft('steel',[x,y,.092],[x,y+.003,.149],.007,s,7)
+      }
+    }
     array([[-.441,.047,.126,.021,.117],[-.361,.077,.178,.037,.159],
       [-.287,.083,.196,.046,.164],[-.198,.087,.181,.046,.169],
       [-.139,.098,.181,.035,.173],[-.085,.102,.165,.023,.164]],s)

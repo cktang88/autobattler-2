@@ -39,6 +39,10 @@ test('hover impellers have an unobstructed flow path above the full blade sweep'
 const fits:[string,(string|null)[]][]=[
   ['carrier',['avenger','cannon']],['carrier',['skyfortress','flak']],
   ['carrier',[null,'sam']],['carrier',['missilebattery','flak']],
+  ['dreadnought',['siegeplasma','cannon','cannon']],
+  ['dreadnought',['skyfortress','heavyflak','heavyflak']],
+  ['dreadnought',['avenger','cannon','heavyflak']],
+  ['dreadnought',[null,'heavyflak','cannon']],
 ]
 test('gravlift batteries use the same dorsal and ventral trunnions in simulation and battle',()=>{
   for(const [id,fit] of fits)for(const far of [false,true]){

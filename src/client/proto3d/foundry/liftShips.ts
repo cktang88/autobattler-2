@@ -67,7 +67,7 @@ export function shipRace(point:Outrigger,far:boolean,aspect:number){
   const {root,seat,scale,down}=point
   const [x,y,z]=seat
   const r=scale*.312
-  const at=(k:number)=>y+k*r*(down?1:-1)
+  const at=(k:number)=>y+k*Math.min(r,Math.abs(root[1]-y)*.497)*(down?1:-1)
   const seatWall=(tag:Surface,rows:number[][])=>{
     const shape=rows.map(([h,k])=>[h,r*k])
     drum(tag,x,z,down?shape.reverse():shape)
@@ -104,6 +104,34 @@ export function shipRace(point:Outrigger,far:boolean,aspect:number){
       }
       shaft('trim',[x-.103,h+.052,edge-hand*.017],[x-.046,at(1.145),edge],.004)
     }
+  }else{
+    // A pair of triangular feed shoes picks up the load at the keel
+    // ribs. The interrupted lower rim keeps the complete bearing free
+    // to reverse, including the receiver and its extended recoil slide.
+    const l=Math.min(.142,.062+r)
+    const h=at(.303)
+    const hi=Math.max(root[1]+.041,0)
+    for(const sign of [-1,1]){
+      const side=z+r*sign
+      const cheek:Frame[]=[[x-l,hi-.072,hi-.009,.014,z+r*.569*sign],
+        [x-l*.71,at(.883),hi+.007,r*.304,z+r*.843*sign],
+        [x-l*.232,h,hi,r*.334,side],[x+l*.189,h+.001,hi-.011,r*.366,side],
+        [x+l*.557,at(.997),hi-.006,r*.297,z+r*.796*sign],
+        [x+l*.791,hi-.061,hi+.021,.009,z+r*.527*sign]]
+      pod('steel',cheek,1,.58,far?6:12)
+      if(far)continue
+      const center=sign*1.781
+      jacket('armor',cheek.slice(1,5),center-.903,center+.903,1,.006,.58)
+      jacket('recess',cheek.slice(2,4),center-.294,center+.261,1,.009,.58)
+      const end=z+sign*r*1.318
+      shaft('steel',[x-l*.763,hi-.016,side],[x-l*.173,h+.012,end],.011)
+      shaft('trim',[x-l*.693,hi-.026,side],[x-l*.441,at(.833),end],.006)
+      shaft('steel',[x+l*.214,h+.018,end],[x+l*.632,hi-.031,side],.009)
+      for(const k of [-1,1]){
+        const a=x+l*.136*k
+        shaft('steel',[a,h+.028,end],[a+.014,hi-.038,end],.006,1,7)
+      }
+    }
   }
   if(!far){
     const lip=[[1.02,.218],[1.114,.23],[1.064,.118],[1.034,.097]]
@@ -113,6 +141,36 @@ export function shipRace(point:Outrigger,far:boolean,aspect:number){
       shaft('steel',[x-.083,root[1],z+r*.706*sign],[x-.013,at(.397),z+r*.911*sign],r*.158)
       shaft('trim',[x-.042,at(.811),z+r*sign],[x-.017,at(.387),z+r*1.069*sign],r*.081)
     }
+  }
+  return finish()
+}
+
+// The cradle turns with its gun while a pair of transverse trunnions
+// carries the elevating pack. Keep the fire lane open at the front;
+// an extra-wide magazine only appears around the sixteen-cell rack.
+export function navalCradle(far:boolean,axis:number,launcher:boolean){
+  const {tools,finish}=makeShell(far)
+  const {pod,jacket,shaft}=rotaryTools(tools,far)
+  const {disc}=tools
+  const gap=launcher?.242:.177
+  disc('steel',0,-.015,0,.268,.061,far?10:22)
+  disc('recess',0,.041,0,.242,.024,far?10:22)
+  for(const s of [-1,1]){
+    const cradle:Frame[]=[[-.288,.021,.085,.027,gap*.519],
+      [-.199,.021,.159,.062,gap*.902],[-.089,.022,.184,.068,gap+.012],
+      [.03,.016,axis+.068,.061,gap+.034],[.104,.059,axis+.081,.055,gap+.029],
+      [.158,.113,axis+.032,.039,gap+.024],[.181,.151,axis-.016,.021,gap+.021]]
+    pod('steel',cradle,s,.59,far?6:12)
+    jacket('armor',cradle.slice(1,5),.668,1.836,s,.008,.59)
+    const pin=(z:number):Point=>[.082,axis,z]
+    shaft('steel',pin(gap-.063),pin(gap+.111),.069,s,far?8:14)
+    if(far)continue
+    shaft('recess',pin(gap+.108),pin(gap+.123),.054,s,14)
+    shaft('trim',pin(gap+.122),pin(gap+.129),.039,s,14)
+    shaft('armor',pin(gap+.126),pin(gap+.138),.026,s,8)
+    shaft('steel',[-.226,.096,gap+.009],[.011,axis-.046,gap+.097],.018,s,8)
+    shaft('trim',[-.167,.112,gap+.029],[-.052,axis-.048,gap+.082],.011,s,8)
+    jacket('recess',cradle.slice(1,3),.921,1.329,s,.014,.59)
   }
   return finish()
 }

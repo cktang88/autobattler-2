@@ -34,7 +34,7 @@ export function outboardStations(id:string, arms:ModuleDef[], drive:string) {
   // Keep indirect weapons above the parapet. Direct fire from small
   // weapons on these hulls needs its own independent depression axis.
   const lateral=arms.map((m,i)=>{
-    if (air) return id==='carrier'||i>0||m.mount!=='L'||m.id==='inferno';
+    if (air) return true;
     if(id==='arachne')return m.mount==='L';
     if(id==='titan'&&drive==='megatracks')return m.mount!=='XL'||m.projectile==='melee';
     if(id==='goliath'&&arms[0].id==='inferno'&&i>0)return true;
@@ -49,7 +49,8 @@ export function outboardStations(id:string, arms:ModuleDef[], drive:string) {
     const aa=!!m.targetsAir&&!m.targetsGround;
     const ordinal=aa?high++:low++;
     const sign=ordinal%2===0?1:-1;
-    const size=id==='monolith'?.218:id==='lance'?.186:m.mount==='XL'?.28:m.mount==='L'?.231:m.mount==='M'?.155:.116;
+    const size=air?(m.mount==='L'?id==='carrier'?.231:.317:id==='carrier'?.176:.194):
+      id==='monolith'?.218:id==='lance'?.186:m.mount==='XL'?.28:m.mount==='L'?.231:m.mount==='M'?.155:.116;
     let [root,seat,down=false]:Pair=cheeks[id]??[[0,0,0],[0,0,0]];
     if(air){
       if(id==='carrier'){
@@ -61,15 +62,18 @@ export function outboardStations(id:string, arms:ModuleDef[], drive:string) {
         down=!aa;
         root=aa?[x,.177,z]:[x-.065,-.063,z*.93];
         seat=[x,aa?ordinal===0?.345:.367:ordinal===0?-.148:-.214,z];
-      }else if(aa) {
-        const x=-.31+ordinal*.176;
-        root=[x,.174,0];seat=[x,.283,0];
-      } else {
-        down=true;
-        const paired=lateral.filter((v,k)=>v&&arms[k].targetsGround).length>=2;
-        const z=paired&&ordinal<2?.109:0;
-        root=[.139,-.046,z*.66];
-        seat=[ordinal===2?-.128:.231,-.162,z];
+      }else if(m.mount==='L'){
+        // The cruiser has a protected chin turret. Only its anti-air
+        // variant occupies the top station ahead of the bridge.
+        down=!aa;
+        root=aa?[.264,.156,0]:[.222,-.065,0];
+        seat=aa?[.287,.391,0]:[.282,-.171,0];
+      }else{
+        // Independent shoulder magazines leave the middle channel
+        // clear for a large battery firing fore or aft.
+        down=!aa;
+        root=aa?[.113,.112,.269]:[-.009,-.051,.228];
+        seat=aa?[.113,.367,.269]:[.054,-.197,.252];
       }
     } else if(id==='titan'&&drive==='megatracks'){
       // Keep the two low races ahead of the lead sprockets. The
