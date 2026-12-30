@@ -1,4 +1,4 @@
-import { keep, monolithTurret, monolithJaw, monolithSling } from './monolith.ts'
+import { keep, monolithTurret, monolithJaw, monolithSling, monolithFlakYoke } from './monolith.ts'
 import { lanceBed, lanceCradle, lanceJaw } from './lance.ts'
 import { walkingPress } from './walkingPress.ts'
 import { warlordYoke, warlordPin } from './warlord.ts'
@@ -316,6 +316,23 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
       t.tris=tris-start
       continue
     }
+    if(ch.id==='monolith'&&i===1&&mod.id==='heavyflak'){
+      // A forward cantilever opens the downward arc on the nose. The
+      // inboard and stern arcs have a higher stop above the casemate.
+      const scale=W*keep.flakSize,breadth=scale*.725,length=scale*1.111;
+      t.host=leader;
+      t.roofRing=true;
+      turrets[leader].yaw.add(yaw);
+      yaw.position.set(...keep.flak).multiplyScalar(W);
+      pitch.position.set(keep.flakLead*scale,keep.flakAxis*scale,0);
+      t.depression=c=>.18+1.05*T.MathUtils.smoothstep(c,.08,.38);
+      bake('bearing'+index,monolithFlakYoke(far),yaw,scale,scale,scale);
+      const gun=buildGun(mod.id,seed,far,ch.id,1,length/breadth);
+      fitGun(t,index,gun,bake,length,breadth,ch.id);
+      t.r=scale*.3;
+      t.tris=tris-start;
+      continue
+    }
     const outrigger=outriggers[i];
     const corner=ch.id==='colossus'&&weapons.length>1?monarchSeats[i]:undefined;
     const main=!!convoy||!!corner||i===0||i===1&&twin;
@@ -462,7 +479,10 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
           else t.depression=stop;
         }
         const mount=ship?navalCradle(far,offset,rack):station('yoke',.30,false,far,0,mod.id,mod.category,offset,giant,0,false,underRack?'titan':'');
-        if(ch.id==='monolith'&&outrigger.down)mount.add(monolithSling(far))
+        if(ch.id==='monolith'&&outrigger.down){
+          mount.add(monolithSling(far));
+          t.depression=()=>1.46;
+        }
         if(outrigger.down)mount.rotation.x=Math.PI;
         bake('bearing'+index,mount,yaw,scale,scale,scale);
         pitch.position.set(.082*scale,(outrigger.down?-offset:offset)*scale,0);
@@ -473,7 +493,10 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
       bake('bearing'+index,weaverYoke(far,mod.id),yaw,W,W,W)
     }else if(ch.id==='monolith' && main){
       yaw.position.y=keep.race*W;
-      pitch.position.set(keep.lead*W,keep.axis*W,0);
+      pitch.position.set((mod.id==='stormtower'?keep.crown:keep.lead)*W,keep.axis*W,0);
+      // Only the front arc has to clear the fixed chin's upper armor.
+      if(mod.id!=='stormtower')t.depression=outriggers[1]?
+        c=>1.386-.155*T.MathUtils.smoothstep(c,.854,.942):()=>1.386;
       bake('bearing'+index,monolithTurret(mod.id,raised>0,far),yaw,W,W,W);
     }else if(ch.id==='lance' && main){
       yaw.position.y=lanceBed.race*W;
@@ -552,8 +575,7 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
           const slot=i-(twin?2:1)-outriggers.slice(twin?2:1,i).filter(Boolean).length;
           const [x,y,z]=roofPivot(ch.id,slot,paired,rotaryKeep||primary?.id==='skyfortress');
           const cradle=host.r/.3;
-          if(ch.id==='monolith')yaw.position.set(...keep.flak).multiplyScalar(W)
-          else if(ch.id==='lance')yaw.position.set(...lanceBed.flak).multiplyScalar(W)
+          if(ch.id==='lance')yaw.position.set(...lanceBed.flak).multiplyScalar(W)
           else if(siegeWalker)yaw.position.set(-1.99*k,2.2*k-.09*scale,0)
           else yaw.position.set(x*cradle,y*cradle,z*cradle);
         }
@@ -695,10 +717,10 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
       drum('steel',1,.104,.062)
       if(!far)inductionShield(tower,true)
       drum('light',1.05,.047,.04)
-      tower.position.set(.3*W/scale,.169*W/scale,0)
+      tower.position.set(keep.crown*W/scale,.169*W/scale,0)
       bake(index+'receiver',tower,yaw,scale,scale,scale)
       const tip=new T.Object3D()
-      tip.position.set(.3*W,.169*W+1.07*scale,0)
+      tip.position.set(keep.crown*W,.169*W+1.07*scale,0)
       yaw.add(tip);t.muzzles.push(tip)
       t.tris=tris-start
       continue

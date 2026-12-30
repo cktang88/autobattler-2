@@ -1,11 +1,12 @@
 import { millShell } from './bipedShell.ts'
+import { monolithBed as keep } from '../../../shared/mountgeo.ts'
 import { forge } from './walkingPress.ts'
 import type { Tooling } from './platforms.ts'
 
 // Low stationary belt over the hips. Turning the crosshead, exchangers
 // and casemate together lets the gun depress between the two shoulder
 // walls at any bearing. All locations are fractions of the seven-cell beam.
-export const keep={race:.156,lead:.368,axis:.346,flak:[.179,.453,.344] as const}
+export { keep }
 
 export function monolithTub(h:Tooling,far:boolean){
   const {sides}=millShell(h,far,1,1.16)
@@ -230,19 +231,25 @@ export function monolithTurret(kind:string,flak:boolean,far:boolean) {
       // Very long forward throw. The pitch pin is level with the thick
       // side wall, and the drive cap projects through a relieved slot.
       cast('steel',[-122,169,261,44,172],[21,166,302,73,183],[161,156,359,81,169],
-        [287,131,404,64,172],[395,217,422,77,158],[463,251,353,48,151])
-      cast('armor',[104,291,339,41,174],[221,286,393,58,173],[339,314,451,72,181],
-        [419,308,438,64,161],[471,329,369,32,137])
-      sheet('steel',31,[212,128,234,398,362],[305,115,248,453,404],[424,119,233,438,397],[465,127,197,387,358])
-      sheet('armor',26,[227,137,222,404,372],[311,117,229,461,416],[354,118,231,466,424])
-      sheet('armor',26,[361,113,228,465,423],[415,111,215,447,408],[467,119,187,391,363])
+        [287,131,404,64,172],[417,191,422,77,158],[504,243,391,63,161],[546,291,348,45,154])
+      cast('armor',[104,291,339,41,174],[221,286,393,58,173],[372,314,451,72,181],
+        [477,308,438,64,161],[542,329,369,32,137])
+      sheet('steel',31,[212,128,234,398,362],[349,115,248,453,404],[471,119,233,438,397],[548,127,197,365,341])
+      sheet('armor',26,[227,137,222,404,372],[339,117,229,461,416],[391,118,231,466,424])
+      sheet('armor',26,[398,113,228,465,423],[475,111,215,447,408],[538,119,187,385,357])
+      sheet('steel',37,[262,202,304,193,144],[366,171,251,223,177],[491,118,206,282,235])
+      sheet('armor',27,[338,217,279,199,168],[397,185,255,232,191],[499,178,228,286,251])
       f.journal(x,y,167,77,85)
       turn('steel',[x,y,39],[x,y,129],47,65,19)
-      f.piston([221,174,247],[337,283,263],24)
+      f.piston([258,168,248],[411,293,242],24)
       if(!far) {
-        bolt(310,442,165,7)
-        pipe(8,[228,351,221],[268,347,242],[309,368,253],[362,381,226])
-        turn('steel',[311,314,231],[378,311,247],9,7)
+        bolt(379,449,165,7)
+        pipe(8,[228,351,221],[268,347,242],[309,368,253],[389,381,226])
+        turn('steel',[311,314,231],[409,311,247],9,7)
+        turn('steel',[254,170,219],[254,170,284],36,34,23)
+        turn('recess',[254,170,282],[254,170,291],21,17,19)
+        bolt(254,170,291,11,true)
+        vent(330,448,175,69,48)
       }
       if(rotary) {
         // Sealed side magazines with a guided link feed to the rotor.
@@ -270,11 +277,33 @@ export function monolithTurret(kind:string,flak:boolean,far:boolean) {
       vent(27,244,177,137,119)
     }
     if(flak&&side>0) {
-      cast('armor',[56,202,307,51,311],[132,231,407,101,322],
-        [205,243,414,106,316],[286,239,337,53,284])
-      turn('steel',[179,354,344],[179,413,344],93,102,27)
-      turn('recess',[179,406,344],[179,449,344],98,81,28)
-      turn('steel',[179,442,344],[179,459,344],83,84,27)
+      // Raked shoulder spar. Its lower web bears on the long cheek,
+      // keeping the rotating fork outboard of the high trunnion cap.
+      const [a,b,c]=keep.flak.map(v=>v*1000)
+      cast('steel',[132,202,298,42,355],[238,179,356,71,369],
+        [371,252,405,64,376],[a,386,444,48,c],[a+38,414,431,21,c])
+      cast('steel',[197,218,305,63,319],[292,191,354,84,304],
+        [386,239,375,75,310],[465,283,341,32,338])
+      sheet('armor',38,[119,288,381,330,303],[223,261,442,377,340],
+        [362,292,444,417,398],[a,356,432,448,427])
+      sheet('steel',27,[240,229,312,344,296],[362,216,343,381,369],
+        [433,241,369,389,378],[481,276,348,348,341])
+      cast('armor',[237,237,281,35,325],[334,227,312,67,306],
+        [437,262,337,58,300],[483,302,341,24,324])
+      cast('armor',[206,166,263,19,433],[266,181,301,26,438],[388,271,334,21,421])
+      turn('steel',[a,b-73,c],[a,b-21,c],59,48,26)
+      turn('recess',[a,b-31,c],[a,b-9,c],53,44,28)
+      turn('steel',[a,b-14,c],[a,b+3,c],43,41,25)
+      if(!far){
+        f.piston([265,181,361],[a,401,c],16)
+        pipe(7,[179,231,438],[279,266,453],[388,341,446],[a-15,b-66,c+38])
+        turn('steel',[263,237,424],[263,237,469],32,28,23)
+        bolt(263,237,469,13,true)
+        vent(317,392,342,89,64)
+        pipe(7,[366,376,262],[414,393,286],[459,379,312],[480,386,354])
+        for(const j of [0,1,2])turn('steel',[254+28*j,359+10*j,435],[248+28*j,376+10*j,321],6,5,9)
+        for(const k of [-1,1])turn('steel',[236,361,381+33*k],[402,421,387+22*k],9,7)
+      }
     } else if(side<0) {
       // Offset optical director and independent protected sight.
       cast('steel',[73,242,336,57,316],[179,229,384,88,319],
@@ -304,23 +333,50 @@ export function monolithTurret(kind:string,flak:boolean,far:boolean) {
   return group
 }
 
+// A split trunnion leaves a clear slot for the three low flak tubes.
+// The feed case hangs behind the vertical shaft, inside the turning circle.
+export function monolithFlakYoke(far:boolean) {
+  const f=forge(far,1),x=keep.flakLead*1000,y=keep.flakAxis*1000
+  f.turn('recess',[0,-6,0],[0,34,0],193,182,24)
+  f.turn('steel',[0,19,0],[0,81,0],174,147,26)
+  f.cast('steel',[-362,58,124,72],[-179,37,126,154],[96,18,98,114])
+  const group=f.finish()
+  for(const s of [-1,1]){
+    const arm=forge(far,s)
+    arm.cast('steel',[-342,66,126,39,142],[-241,33,188,57,161],
+      [-43,23,192,78,155],[x,145,302,43,176],[x+65,213,246,31,171])
+    arm.cast('armor',[-282,118,184,38,185],[-78,72,221,46,206],
+      [78,108,238,33,193],[196,191,254,24,188])
+    arm.turn('steel',[x,y,67],[x,y,216],58,71,20)
+    arm.turn('recess',[x,y,207],[x,y,226],57,53,17)
+    arm.turn('steel',[x,y,222],[x,y,236],39,34,18)
+    if(!far){
+      arm.bolt(x,y,236,13,true)
+      arm.piston([-105,98,224],[x-36,198,222],17)
+      arm.pipe(11,[-271,88,201],[-184,62,215],[-29,58,206],[x-45,176,187])
+    }
+    group.add(arm.finish())
+  }
+  return group
+}
+
 // Dropped defense station. Loads pass from a low clevis through two
 // armored cheeks to the front of the immobile hip truss.
 export function monolithJaw(far:boolean){
   const f=forge(far,1)
   f.cast('steel',[275,-96,11,122],[368,-131,21,126],
-    [439,-137,-18,116],[525,-129,-63,57])
-  f.turn('steel',[477,-81,0],[477,-149,0],69,63,22)
-  f.turn('recess',[477,-134,0],[477,-154,0],59,56,23)
+    [466,-146,-23,116],[576,-151,-91,54])
+  f.turn('steel',[534,-102,0],[534,-161,0],64,59,22)
+  f.turn('recess',[534,-149,0],[534,-166,0],55,53,23)
   const group=f.finish()
   for(const side of [-1,1]){
     const cheek=forge(far,side)
     cheek.sheet('armor',41,[287,0,141,53,31],[341,0,129,40,17],
-      [429,0,122,-6,-46],[523,0,78,-61,-97])
+      [433,0,122,-6,-46],[579,0,68,-92,-121])
     if(!far){
-      cheek.piston([308,-18,116],[449,-81,138],14)
-      cheek.turn('steel',[452,-89,94],[452,-89,145],27,21)
-      cheek.bolt(452,-89,145,11,true)
+      cheek.piston([308,-18,116],[489,-98,116],14)
+      cheek.turn('steel',[489,-98,79],[489,-98,127],27,21)
+      cheek.bolt(489,-98,127,11,true)
     }
     group.add(cheek.finish())
   }

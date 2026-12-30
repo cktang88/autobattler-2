@@ -51,7 +51,7 @@ export function outboardStations(id:string, arms:ModuleDef[], drive:string) {
     const sign=ordinal%2===0?1:-1;
     const size=id==='carrier'?(m.mount==='L'?(aa?.231:.296):(aa?.176:.209)):
       id==='dreadnought'?(m.mount==='L'?.317:.194):
-      id==='monolith'?.218:id==='lance'?.186:m.mount==='XL'?.28:m.mount==='L'?.231:m.mount==='M'?.155:.116;
+      id==='monolith'||id==='lance'?.186:m.mount==='XL'?.28:m.mount==='L'?.231:m.mount==='M'?.155:.116;
     let [root,seat,down=false]:Pair=cheeks[id]??[[0,0,0],[0,0,0]];
     if(air){
       if(id==='carrier'){
@@ -106,7 +106,8 @@ export function outboardStations(id:string, arms:ModuleDef[], drive:string) {
       // the walking frame. Its gun must sit above the front idler.
       seat=[.45,.16,.2];down=false;
     } else if(id==='monolith'&&drive==='legs'){
-      root=[.318,-.055,0];seat=[.477,-.132,0];down=true;
+      // Keep the cannon's rearward sweep ahead of an advancing knee.
+      root=[.318,-.055,0];seat=[.534,-.143,0];down=true;
     }
     // The third small station uses the center chin, between the two
     // cheeks.
