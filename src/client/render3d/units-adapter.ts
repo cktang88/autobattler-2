@@ -385,6 +385,7 @@ export class Rig {
     this.all = u.turrets.map((tu) => ({
       ...tu,
       yaw: map.get(tu.yaw) as THREE.Group, pitch: map.get(tu.pitch) as THREE.Group, recoil: map.get(tu.recoil) as THREE.Group,
+      table: tu.table ? map.get(tu.table) as THREE.Group : undefined,
       second: tu.second ? map.get(tu.second) as THREE.Group : undefined,
       action: tu.action ? map.get(tu.action) as THREE.Group : undefined,
       cycle: undefined, secondCycle: undefined,

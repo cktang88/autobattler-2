@@ -272,6 +272,9 @@ function pedestal(far:boolean){
 }
 
 export function scorpion(far:boolean):Battery {
-  return {hull:chassis(far),gear:scorpionDrive,deck:pedestal(far),ring,axis,rise:.194,finish:[0x627273,0x796a5c],
+  return {hull:chassis(far),gear:scorpionDrive,deck:pedestal(far),ring,axis,rise:.194,
+    // The lowered bridge stops above the return stroke of both front legs.
+    depression:c=>.364-.049*Math.max(0,c),
+    finish:[0x627273,0x796a5c],
     fit(id){return {length:1,breadth:1,weapon:backstopGun(id,far)}}}
 }

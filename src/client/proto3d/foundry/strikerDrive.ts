@@ -6,8 +6,8 @@ import type {Carving} from './outriderMill.ts'
 // drive off a longer heel. Neither side sweeps through a standing pad.
 export const strikerDrive:WalkingGear={
   size:2,travel:.868,lift:.127,
-  front:{hip:[.611,.523,.294],ankle:[1.04,.097,.947],pole:[-.616,.608,.872],upper:.781,lower:.899,toe:.31},
-  rear:{hip:[-.756,.523,.294],ankle:[-1.121,.097,.904],pole:[.653,.606,.876],upper:.781,lower:.899,toe:2.51},
+  front:{hip:[.611,.523,.294],ankle:[1.04,.097,.947],pole:[-.666,.318,.872],upper:.781,lower:.899,toe:.31},
+  rear:{hip:[-.756,.523,.294],ankle:[-1.121,.097,.904],pole:[.687,.341,.876],upper:.781,lower:.899,toe:2.51},
   machine(top,leg,pad,front){
     shoulder(top,front)
     shock(leg,front)

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import * as T from 'three'
 import {buildFoundryUnit,foundryScale} from '../src/client/proto3d/foundry/index.ts'
 import {recoilKick,recoilRelax} from '../src/client/proto3d/weapons3d.ts'
-import {solidsFor,obstruction} from '../src/client/render3d/bore-clearance.ts'
+import {solidsFor,obstruction,obstacle} from '../src/client/render3d/bore-clearance.ts'
 import {layGun} from '../src/client/render3d/fireControl.ts'
 import {fireOffsets} from '../src/shared/mountgeo.ts'
 
@@ -122,5 +122,38 @@ test('Backstop release plane is the open crown, with recessed liner or optic beh
       const depth=(tip.x-hits[0].point.x)/u.root.scale.x
       assert.ok(depth>(id==='entropy'?.002:.017)&&depth<.05,id+' liner depth '+depth)
     }
+  }
+})
+
+test('walking batteries keep their barrels outside the moving leg and adjacent slide even on a held shot',()=>{
+  for (const [chassis,gun] of [['striker','lightrail'],['striker','minigun'],['scorpion','railgun']]) {
+    const u=build(chassis,gun,chassis==='striker',false)
+    const meshes:T.Mesh[]=[]
+    u.root.traverse(o=>{if(o instanceof T.Mesh)meshes.push(o)})
+    const parts=solidsFor(u,meshes)
+    const axis=new T.Vector3(),from=new T.Vector3(),tip=new T.Vector3()
+    let stopped=false
+    for (const r of [1.5,2]) for (let j=0;j<72;j++) {
+      const a=j*Math.PI/36,p=new T.Vector3(r*Math.cos(a),.42,r*Math.sin(a))
+      u.animate(.18*j,.016,1,a)
+      u.root.updateMatrixWorld(true)
+      for (const t of u.turrets) {
+        if(t.spin)t.spin.rotation.x=j*.37
+        layGun(t,t.yaw.parent!.matrixWorld,p,j,false,t.spin)
+        t.yaw.updateMatrixWorld(true)
+        stopped ||= !!t.atStop
+      }
+      for(const [i,t] of u.turrets.entries()){
+        const m=t.muzzles[j%t.muzzles.length].matrixWorld
+        tip.setFromMatrixPosition(m)
+        axis.setFromMatrixColumn(m,0).normalize()
+        const length=from.setFromMatrixPosition(t.pitch.matrixWorld).sub(tip).dot(axis)
+        from.copy(tip).addScaledVector(axis,length)
+        const saddle=t.host===undefined?undefined:'bearing'+t.host
+        const hit=obstacle(parts,undefined,i,from,tip,saddle)
+        assert.equal(hit?.name,undefined,[gun,r,i,j].join('/'))
+      }
+    }
+    assert.ok(stopped,gun)
   }
 })

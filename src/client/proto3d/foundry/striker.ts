@@ -1,3 +1,4 @@
+import {MathUtils} from 'three'
 import type {Battery} from './fieldBattery.ts'
 import {strikerDrive} from './strikerDrive.ts'
 import {billet,type Carving} from './outriderMill.ts'
@@ -190,7 +191,11 @@ function fork(far:boolean,id:string,side:number) {
 }
 
 export function striker(far:boolean,twin:boolean):Battery {
-  return {hull:fuselage(far),gear:strikerDrive,deck:bridge(far,twin),ring,axis,rise:.194,finish:[0x617684,0x7e6a5d],
+  return {hull:fuselage(far),gear:strikerDrive,deck:bridge(far,twin),ring,axis,rise:.194,
+    // The foreknees pass closest to the gun during diagonal strides.
+    // Keep the two long channel liners from meeting ahead of the bow.
+    depression:c=>.217-.063*MathUtils.smoothstep(c,.4,.90),convergence:.41,
+    finish:[0x617684,0x7e6a5d],
     fit(id,side){
       const length=id==='mortar'?.976:id==='lightrail'?1.971:id==='minigun'?1.49:1.382
       const breadth=id==='mlrs'?.856:id==='twin30'?.674:.768

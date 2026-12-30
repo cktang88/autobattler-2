@@ -37,6 +37,9 @@ export interface Turret {
   depression?: (cosine:number)=>number;
   /** A belly gun clears the fuselage at this maximum upward angle. */
   elevation?: (cosine:number)=>number;
+  /** A secondary trunnion turns relative to this common race. The
+   * clearance cam beneath it follows the race's hull-relative angle. */
+  table?: THREE.Group;
   atStop?: boolean;
   /** A paired arm has its own horizontal trunnion. Train the shared
    * torso on the target and converge at this pin instead of the waist. */

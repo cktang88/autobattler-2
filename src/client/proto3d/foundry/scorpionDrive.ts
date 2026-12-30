@@ -5,8 +5,8 @@ import type {Carving} from './outriderMill.ts'
 // four contact patches. Opposed knee pins face out along the diagonals.
 export const scorpionDrive:WalkingGear={
   size:3,travel:.918,lift:.133,
-  front:{hip:[.627,.691,.385],ankle:[1.611,.139,1.243],pole:[.265,1.10,.351],upper:.768,lower:.949,toe:.56},
-  rear:{hip:[-.682,.691,.385],ankle:[-1.678,.139,1.226],pole:[-.278,1.10,.37],upper:.768,lower:.949,toe:2.61},
+  front:{hip:[.627,.691,.385],ankle:[1.611,.139,1.243],pole:[-.244,.487,.784],upper:.768,lower:.949,toe:.56},
+  rear:{hip:[-.682,.691,.385],ankle:[-1.678,.139,1.226],pole:[.244,.487,.784],upper:.768,lower:.949,toe:2.61},
   machine(top,leg,pad,front){
     if(top.far)return fieldOutline(top,leg,pad,front)
     haunch(top,front)
