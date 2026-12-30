@@ -3308,7 +3308,7 @@ export class Battle {
     }
     const engaged = engagedDps > 0 && engagedDps >= ENGAGE_SHARE * relevantDps;
 
-    let gx = u.x, gy = u.y, wantMove = false, stopDist = 0;
+    let gx = u.x, gy = u.y, wantMove = false, stopDist = 0, reverse = false;
     const fwd = forwardY(u.side);
     if (goal) {
       const dx = goal.x - u.x, dy = goal.y - u.y;
@@ -3340,6 +3340,14 @@ export class Battle {
         // kiting: an enemy crossed the inner edge of the engagement band, back away (every unit fires on the move: no pause to shoot)
         gx = clamp(u.x - (dx / Math.max(d, 1e-6)) * 3, I.radius, FIELD_W - I.radius);
         gy = clamp(u.y - (dy / Math.max(d, 1e-6)) * 3, I.radius, FIELD_H - I.radius);
+        // A pivot drive backing away from a broadside contact normally
+        // turns its stern toward the threat. If the kite gun cannot fire
+        // over the rear deck, that turn would fight openLane every tick.
+        const lanes=I.wpns[plan.mount]!.lanes;
+        if (I.pivot && lanes) {
+          const high=goal.flying || goal.stats.size>=4, range=d*(u.stats.size>=4?.86:1);
+          reverse=!laneOpen(lanes,high,Math.PI,range) && laneOpen(lanes,high,0,range);
+        }
         stopDist = 0;
       } else {
         // A threat outside the leash can never be reached by shuttling
@@ -3467,7 +3475,7 @@ export class Battle {
       return;
     }
 
-    this.steer(I, gx, gy, stopDist, goal ? goal.id : -1);
+    this.steer(I, gx, gy, stopDist, goal ? goal.id : -1, Infinity, undefined, reverse);
   }
 
   /** While parked, the turrets do the aiming and the hull stays put, however slowly a heavy turret traverses (turret
@@ -3514,7 +3522,7 @@ export class Battle {
    *  - 'omni' walkers move any way at full speed, the hull turning to face the goal (or, with none, a long move);
    *  - 'pivot' drives stop and turn on the spot, 'arc' (wheeled) drives keep rolling through the turn, walkers slow
    *    down in the turn; 'hover' drives slide, their velocity catching up with the wanted one at HOVER_GRIP. */
-  private steer(I: Internal, gx: number, gy: number, stopDist: number, goalId: number, pace = Infinity, remaining?: number): void {
+  private steer(I: Internal, gx: number, gy: number, stopDist: number, goalId: number, pace = Infinity, remaining?: number, preferReverse = false): void {
     const u = I.u;
     const dx = gx - u.x, dy = gy - u.y;
     const d = Math.sqrt(dx * dx + dy * dy);
@@ -3562,7 +3570,7 @@ export class Battle {
       mx = Math.cos(want) * sp; my = Math.sin(want) * sp;
     } else {
       // short move behind us: back up (nose kept where it is pointing); long move: turn round and drive
-      const back = !long && !(I.meleeOnly && sprint > 1) && Math.abs(angDiff(u.angle, want)) > REVERSE_ANGLE;
+      const back = !long && !(I.meleeOnly && sprint > 1) && (preferReverse || Math.abs(angDiff(u.angle, want)) > REVERSE_ANGLE);
       const head = back ? want + (want > 0 ? -Math.PI : Math.PI) : want;
       u.angle = turnToward(u.angle, head, I.turn * DT);
       const diff = Math.abs(angDiff(u.angle, head));
