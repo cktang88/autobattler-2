@@ -116,9 +116,8 @@ function shoulder(f:Mill,far:boolean){
 
 // The magazine and charger occupy the inboard side of an offset race.
 // A boxer rail below them carries recoil across both track housings.
-function gunBay(f:Mill,i:number,z:number,far:boolean){
+function gunBay(f:Mill,h:number,z:number,far:boolean){
   const {cast,turn,vent}=f
-  const h=i<3?390:688
   cast('steel',[-351,31,119,159],[-251,-13,237,233],
     [97,-42,253,243],[277,41,186,231],[368,54,131,124])
   cast('armor',[-373,69,149,71,z*.38],[-256,97,218,148,z*.73],
@@ -167,6 +166,61 @@ function gunBay(f:Mill,i:number,z:number,far:boolean){
     turn('recess',[91,237,-z*.98],[91,258,-z*.98],67,61,16)
     turn('armor',[91,253,-z*.98],[91,273,-z*.98],49,42,13)
     f.pipe(9,[-313,162,-z*1.48],[-184,251,-z*1.91],[84,241,-z*1.91],[246,142,-z*1.68])
+  }
+}
+
+// The high bank is supplied across the carriage. A cassette lifts up
+// the inside of the race between the transfer cheeks. Oil coolers and
+// a sloping ram brace the other side over the far suspension beam.
+function liftHouse(f:Mill,outboard:boolean,far:boolean){
+  const {cast,panel,turn}=f
+  // Match the sloped saddle at the foot and the narrow fixed collar
+  // at the head. Leave a gap beneath the rotating part of the ring.
+  const cheek=outboard?287:85
+  cast('steel',[-358,143,251,74,cheek],[-287,146,359,96,cheek],
+    [-144,187,574,92,cheek],[-83,221,589,72,cheek],[84,209,574,73,cheek],
+    [191,159,449,86,cheek],[314,159,238,78,cheek])
+  const edge=outboard?388:151
+  panel('recess',edge-35,43,[[-308,212],[298,212],[156,466],[64,544],[-133,542],[-243,391]])
+  panel('armor',edge,21,[[64,301],[118,240],[294,222],[192,403],[115,459],[76,423]])
+  panel('armor',edge,22,[[-309,217],[-204,222],[-131,341],[-116,466],[-157,469],[-269,329]])
+  // Armored ram rising from the longitudinal sill into the pivot.
+  f.piston([317,174,edge-52],[109,508,edge-4],29)
+  turn('steel',[96,492,edge-68],[96,492,edge+34],45,44,16)
+  turn('recess',[96,492,edge+33],[96,492,edge+37],34,33,16)
+  turn('steel',[96,492,edge+36],[96,492,edge+43],25,26,12)
+  if(outboard){
+    panel('armor',391,23,[[-99,316],[-42,276],[45,303],[58,489],[-4,541],[-98,522]])
+    panel('recess',407,11,[[-77,332],[-28,303],[22,326],[33,475],[-18,505],[-73,480]])
+    if(far)return
+    for(let j=0;j<4;j++){
+      const y=354+j*33
+      turn('steel',[-79,y,419],[30,y-9,419],8,9)
+    }
+    for(const x of [-91,49])f.pipe(8,[x,300,398],[x,357,434],[x,472,429],[x,526,365])
+  }else{
+    // A bank of split feed trays climbs over the vent on the left.
+    // Its outermost tray terminates at the magazine access panel.
+    cast('steel',[-143,378,439,79,175],[-75,356,548,102,181],
+      [68,356,549,106,172],[136,385,466,57,141])
+    for(let j=0;j<3;j++){
+      const y=338+j*66,z=320-j*63
+      cast('armor',[-116,y+17,y+44,47,z-9],[-76,y,y+54,67,z],
+        [58,y,y+56,68,z],[89,y+16,y+48,63,z-13],[116,y+24,y+43,36,z-28])
+      if(!far){
+        panel('recess',z+62,10,[[-69,y+12],[30,y+11],[56,y+28],[39,y+41],[-69,y+42]])
+        turn('steel',[-65,y+31,z+74],[37,y+29,z+74],8,8,10)
+      }
+    }
+    if(far)return
+    for(const x of [-130,119])f.pipe(9,[x,244,337],[x,326,363],
+      [x,452,257],[x,514,102],[x,574,13])
+    f.pipe(10,[-301,194,313],[-244,331,208],[-122,541,153],[-41,606,-41])
+    f.pipe(8,[213,191,284],[197,248,291],[102,422,230],[97,492,185])
+  }
+  if(!far)for(const x of [-243,-178,157,213]){
+    const y=322-(Math.abs(x)-170)*.46
+    f.bolt(x,y,edge+23,8,true)
   }
 }
 
@@ -334,7 +388,7 @@ function manifold(f:Mill,far:boolean){
   }
 }
 
-export function trainCar(far:boolean,i:number,armed:boolean,hinge:number){
+export function trainCar(far:boolean,i:number,armed:boolean,hinge:number,deck:number){
   const core=forge(far,1)
   core.cast('steel',[-414,8,96,106],[-294,-91,182,183],
     [155,-116,154,219],[299,-51,162,189],[407,17,119,121])
@@ -342,7 +396,7 @@ export function trainCar(far:boolean,i:number,armed:boolean,hinge:number){
   const z=trainLane(i-1)*1000
   const head=far?core:forge(false,1)
   if(!i)pilot(core,far,head)
-  else if(armed)gunBay(core,i,z,far)
+  else if(armed)gunBay(core,deck*1000,z,far)
   else if(i===4)tender(core,far,head)
   else magazine(core,far)
   const shell=core.finish()
@@ -358,7 +412,10 @@ export function trainCar(far:boolean,i:number,armed:boolean,hinge:number){
     const f=forge(far,s)
     underframe(f,far,i)
     if(!i)shoulder(f,far)
-    else if(armed)bayRail(f,far,z*s>0,i)
+    else if(armed){
+      bayRail(f,far,z*s>0,i)
+      if(i===2&&deck>.6)liftHouse(f,z*s>0,far)
+    }
     else if(i===4)manifold(f,far)
     else magazineDoors(f,far,i)
     shell.add(f.finish())

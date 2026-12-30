@@ -132,3 +132,118 @@ test('Landtrain reverses through a heading wrap without resetting aim or leaving
   assert.equal(a.all[0].yaw.position.z,trainLane(0)*a.tpl.unit.W);
   layer.dispose();
 });
+
+test('a Landtrain opens both rocket banks on approach to a single target',async()=>{
+  const {Battle}=await import('../src/shared/sim/battle.ts');
+  const {frameDrive}=await import('../src/shared/frames.ts');
+  const {CHASSIS_BY_ID}=await import('../src/shared/parts.ts');
+  const {FIELD_W,FIELD_H}=await import('../src/shared/grid.ts');
+  const {computeStats}=await import('../src/shared/stats.ts');
+  const mounts=CHASSIS_BY_ID.get('goliath')!.mounts.map((_,i,a)=>i===a.length-1?'sensor':null);
+  const foe={id:'foe',name:'Goliath',chassis:'goliath',mobility:frameDrive('goliath'),mounts};
+  const range=computeStats(design).range;
+  for(const side of [0,1] as const)for(const offset of [-2,0,2]){
+    const b=new Battle({seed:5,sides:[{designs:[],units:[]},{designs:[],units:[]}]});
+    const dy=(side?-1:1)*(range+12)/2;
+    b.spawnBlock(side,1,design,1,[{x:FIELD_W/2,y:FIELD_H/2+dy}]);
+    b.spawnBlock(side?0:1,2,foe,3,[{x:FIELD_W/2+offset,y:FIELD_H/2-dy}],90);
+    const shots=new Set<number>(),rockets=new Set<number>();
+    while(!b.done && b.tick<250 && rockets.size<24){
+      b.step();
+      for(const e of b.events)if(e.t==='fire'&&e.unit===0)shots.add(e.mount);
+      for(const p of b.projectiles)if(p.src===0)rockets.add(p.id);
+    }
+    assert.deepEqual([...shots].sort(),[0,1],'one bank screened the other');
+    assert.equal(rockets.size,24,'two full ripples');
+  }
+});
+
+test('the raised Landtrain bank clears the whole traverse of the forward one',async()=>{
+  const {solidsFor,obstruction}=await import('../src/client/render3d/bore-clearance.ts');
+  const {stationLanes,laneOpen}=await import('../src/shared/sim/fireControl.ts');
+  const {layGun}=await import('../src/client/render3d/fireControl.ts');
+  const [low,high]=stationLanes(design);
+  for(const far of [true,false]){
+    const u=buildFoundryUnit(design,0,far,()=>new THREE.Mesh());
+    u.root.scale.setScalar(foundryScale(u.S));
+    const [fore,aft]=u.turrets;
+    const meshes:InstanceType<typeof THREE.Mesh>[]=[];
+    u.root.traverse(o=>{if(o instanceof THREE.Mesh)meshes.push(o)});
+    const parts=solidsFor(u,meshes);
+    const at=new THREE.Vector3(),axis=new THREE.Vector3(),aim=new THREE.Vector3();
+    const width=u.W*u.root.scale.x;
+    u.root.updateMatrixWorld(true);
+    // Worst case across independent bearings. Project the entire forward
+    // assembly into a circular cone at the shallowest MLRS launch slope.
+    // Its support is the maximum y + slope * radius over its vertices.
+    const slope=.18, maxPitch=rocketPitch(1);
+    const nose=fore.pitch.getWorldPosition(new THREE.Vector3());
+    const origin=aft.pitch.getWorldPosition(new THREE.Vector3());
+    let limit=0,radius=0,bottom=0,outside=0;
+    for(let k=0;k<=8;k++){
+      fore.pitch.rotation.z=maxPitch*k/8;
+      fore.yaw.updateMatrixWorld(true);
+      fore.yaw.traverse(m=>{
+        if(!(m instanceof THREE.Mesh))return;
+        const points=m.geometry.attributes.position;
+        for(let i=0;i<points.count;i++){
+          at.fromBufferAttribute(points,i).applyMatrix4(m.matrixWorld).sub(nose).divideScalar(width);
+          const r=Math.hypot(at.x,at.z);
+          limit=Math.max(limit,at.y+slope*r);
+          radius=Math.max(radius,r);
+        }
+      });
+    }
+    for(const muzzle of aft.muzzles){
+      muzzle.getWorldPosition(at).sub(origin).divideScalar(width);
+      bottom=Math.min(bottom,at.y);
+      outside=Math.max(outside,Math.abs(at.z));
+    }
+    // Even fully extended vanes must pass above the cone. Include the
+    // widest blade, not just the rocket body's constant-diameter section.
+    const {motorGeometry}=await import('../src/client/render3d/motorBody.ts');
+    const motor=motorGeometry(),points=motor.attributes.position;
+    let vane=0;
+    for(let i=0;i<points.count;i++)vane=Math.max(vane,Math.hypot(points.getY(i),points.getZ(i)));
+    const fin=vane*aft.store!.diameter/u.W;
+    motor.dispose();
+    assert.ok(radius<.49&&outside<.08&&fin<.04,'over-width trains invalidate the low bank stop');
+    // Point the front cassette directly at the incoming rail, sweep it
+    // across that line, then turn it broadside. Vary steering and check
+    // all twelve bores, including both outer tubes of the bottom row.
+    for(const steer of [-.136,0,.136]){
+      u.animate(0,.05,1,steer);
+      u.root.updateMatrixWorld(true);
+      const pivot=fore.pitch.getWorldPosition(new THREE.Vector3());
+      aft.pitch.getWorldPosition(origin);
+      const d=Math.hypot(pivot.x-origin.x,pivot.z-origin.z)/width;
+      const path=(origin.y-pivot.y)/width+bottom/Math.cos(maxPitch)+slope*(d-outside);
+      // Extra .008 includes interpolation between pitch samples and
+      // the small tracking error through a continuous steering turn.
+      assert.ok(path>limit+fin*Math.hypot(1,slope)+.008,'low row clips a traversing forebank');
+      const head=Math.atan2(pivot.z-origin.z,pivot.x-origin.x);
+      for(const radius of [6,26]){
+        assert.ok(!laneOpen(low,false,Math.PI,radius),'low rack would fire into high rack');
+        for(const angle of [0,head,head+.25,head-.25]){
+          assert.ok(laneOpen(high,false,angle,radius));
+          aim.set(Math.cos(angle)*radius,.42,Math.sin(angle)*radius);
+          for(const turn of [0,Math.PI/2,Math.PI-head,Math.PI,Math.PI+.4]){
+            fore.yaw.rotation.y=turn;
+            fore.pitch.rotation.z=rocketPitch(1);
+            fore.yaw.updateMatrixWorld(true);
+            for(let j=0;j<aft.muzzles.length;j++){
+              aft.pitch.rotation.z=rocketPitch(radius);
+              layGun(aft,aft.yaw.parent!.matrixWorld,aim,j,true);
+              aft.yaw.updateMatrixWorld(true);
+              assert.equal(obstruction(parts,undefined,1,aft,j,aim,true),null,'blocked launch '+j);
+              at.setFromMatrixPosition(aft.muzzles[j].matrixWorld);
+              axis.setFromMatrixColumn(aft.muzzles[j].matrixWorld,0).normalize();
+              const t=(pivot.x-at.x)/axis.x;
+              assert.ok(at.y+t*axis.y>pivot.y+.39*width,'insufficient height over fore trunnion');
+            }
+          }
+        }
+      }
+    }
+  }
+});

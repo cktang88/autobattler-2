@@ -3,6 +3,10 @@ import {trainLane,trainSeats} from '../../../shared/mountgeo.ts'
 import {trainCar,trainBearing} from './trainHardware.ts'
 import type {GunCast} from './fitGun.ts'
 
+// The aft rocket bank fires over the first car. Keep its trunnion high
+// enough for the bottom row of the cassette to clear a launcher slewing
+// independently right across the train, at full lock in either direction.
+export const trainStep=.315
 const limit=.136
 // Signed curvature over one truck pitch. Fade the command at a
 // standstill so a pivot turn never buckles a parked train.
@@ -19,7 +23,9 @@ export function trainSteer(current:number,turn:number,fwd:number,dt:number,lengt
 // A constant angle between consecutive cars puts the axle centers on a
 // circle and keeps both halves of every kingpin on the exact same axis.
 export function train(bake:GunCast,body:T.Group,base:T.Group,gear:T.Group,
-    length:number,width:number,rise:number,armed:boolean[],far:boolean,tracked:boolean){
+    length:number,width:number,rise:number,guns:(string|null)[],far:boolean,tracked:boolean){
+  const stacked=guns[0]==='mlrs'&&guns[1]==='mlrs'
+  const decks=stacked?[.35,.35+trainStep,.688,.688]:[.39,.39,.688,.688]
   const half=trainSeats[0]*length/2
   const yaws:T.Group[]=[]
   const bogies:T.Group[]=[]
@@ -29,7 +35,7 @@ export function train(bake:GunCast,body:T.Group,base:T.Group,gear:T.Group,
     shell.name='car'+i
     cars.push(shell)
     body.add(shell)
-    const car=trainCar(far,i,armed[i-1]??false,half*1000/width)
+    const car=trainCar(far,i,!!guns[i-1],half*1000/width,decks[i-1]??0)
     bake(i?'hull'+i:'hull',car,shell,width,width,width)
   }
 
@@ -62,9 +68,8 @@ export function train(bake:GunCast,body:T.Group,base:T.Group,gear:T.Group,
   function mount(i:number,index:number,gun:string,yaw:T.Group,pitch:T.Group){
     const mortar=gun==='mortar'
     const rack=gun==='mlrs'||gun==='barrage'
-    const deck=i<2?.39:.688
     const h=mortar?.234:rack?.203:.171
-    yaw.position.set(trainSeats[i]*length,deck*width,trainLane(i)*width)
+    yaw.position.set(trainSeats[i]*length,decks[i]*width,trainLane(i)*width)
     pitch.position.set(0,h*width,0)
     bake('bearing'+index,trainBearing(far,h*1000,gun),yaw,width,width,width)
     yaws[i+1]=yaw

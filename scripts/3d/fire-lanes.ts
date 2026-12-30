@@ -1,3 +1,4 @@
+import {trainStep} from '../../src/client/proto3d/foundry/train.ts';
 import {artilleryPitch} from '../../src/shared/sim/artillery.ts';
 // node scripts/3d/fire-lanes.ts > src/shared/sim/lanes.generated.ts
 // Keep this independent of the generated module (including via the sim).
@@ -12,12 +13,20 @@ import { serviceFits } from './service-fits.ts';
 
 const at=new T.Vector3(), pastTip=new T.Vector3();
 const route=new T.Line3(), nearest=new T.Vector3(), neighbor=new T.Vector3();
-function crossesCar(t:T.Group, other:T.Group, radius:number) {
+function crossesCar(t:T.Group, other:T.Group, width:number) {
   // A neighbouring car can be independently slewing while the rack
   // discharges. Reserve its swept width, even if it is facing us now.
-  route.start.setFromMatrixPosition(t.matrixWorld); route.start.y=0;
+  // The raised second bank has an unobstructed cone above every pose
+  // of the first. Keep the opposite direction closed across that taller
+  // bank's full sweep, including articulation and the outboard tubes.
+  route.start.setFromMatrixPosition(t.matrixWorld);
+  neighbor.setFromMatrixPosition(other.matrixWorld);
+  if (route.start.y-neighbor.y >= trainStep*width-1e-6) return false;
+  // .49 turntable envelope, .08 axle movement, .08 outer row,
+  // .04 including the opened fins. See the geometric sweep in landtrain3d.
+  const radius=width*.69;
+  route.start.y=neighbor.y=0;
   route.end.copy(at); route.end.y=0;
-  neighbor.setFromMatrixPosition(other.matrixWorld); neighbor.y=0;
   route.closestPointToPoint(neighbor,true,nearest);
   return neighbor.distanceToSquared(nearest)<radius*radius;
 }
@@ -73,7 +82,7 @@ for(const d of serviceFits) {
         for (const {t,i,m} of order){
           const arc=(m.projectile==='arc'||m.projectile==='rocket')&&!rig.flying;
           if (d.chassis==='centipede' && order.length===2 && m.projectile==='rocket' &&
-              crossesCar(t.yaw,rig.turrets[1-i].yaw,rig.W*rig.root.scale.x*.43)) continue;
+              crossesCar(t.yaw,rig.turrets[1-i].yaw,rig.W*rig.root.scale.x)) continue;
           if (d.chassis==='dreadnought' && m.targetsGround && order.some(o=>
               o.i!==i && o.m.targetsGround && crossesBattery(t.pitch,o.t.pitch,o.m.mount==='L'?.43:.29))) continue;
           let hit=m.projectile==='melee'?null:obstruction(parts,undefined,i,t,0,at,arc);

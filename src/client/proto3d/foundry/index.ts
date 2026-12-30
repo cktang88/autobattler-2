@@ -275,7 +275,7 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
     bake('joint'+moving.length,obj,pivot);base.add(pivot);moving.push(pivot);
   }
   const convoy=ch.id==='centipede'?train(bake,body,base,gear,L,W,suspension,
-    design.mounts.map(id=>!!id&&MODULE_BY_ID.get(id)?.kind==='weapon'),far,
+    design.mounts.map(id=>id&&MODULE_BY_ID.get(id)?.kind==='weapon'?id:null),far,
     drive==='treads'||drive==='halftrack'):undefined
   if(!convoy)bake('gear',gear,base);
   if(!flying)root.add(shadow(L,W,drive==='hover'?undefined:base));
