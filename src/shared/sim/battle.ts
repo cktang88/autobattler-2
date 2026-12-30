@@ -1880,8 +1880,9 @@ export class Battle {
       // Prefer sharing its contact over losing a shot. Independent turrets
       // and a lone active gun keep their full arcs.
       let busy = false;
-      const pair = I.stops?.pair;
-      if (pair && (t || w.burstLeft || w.salvoLeft) && (mi===pair[0] || mi===pair[1])) {
+      const links = I.stops?.pairs;
+      if (links && (t || w.burstLeft || w.salvoLeft)) for (const pair of links) {
+        if (mi!==pair[0] && mi!==pair[1]) continue;
         const host = mi===pair[0], j = host ? pair[1] : pair[0];
         const other = I.wpns[j]!, contact = units[u.mounts[j].target];
         const kind = other.def.projectile;
@@ -1899,7 +1900,7 @@ export class Battle {
                 t = contact; m.target = t.id; ax = p.x; ay = p.y;
               }
             }
-            busy = active && !fits();
+            if (active && !fits()) { busy = true; break; }
           }
         }
       }

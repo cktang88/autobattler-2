@@ -7,7 +7,7 @@ import { buildFoundryUnit, foundryScale } from '../../src/client/proto3d/foundry
 import { shieldRadius } from '../../src/client/render3d/shields.ts';
 import { flyHeight } from '../../src/client/render/tilt.ts';
 import { MODULE_BY_ID } from '../../src/shared/parts.ts';
-import { pinKey, type MountStops } from '../../src/shared/sim/lanes.ts';
+import { pinKey, type MountStops, type Saddle } from '../../src/shared/sim/lanes.ts';
 import { serviceFits } from './service-fits.ts';
 
 const rows = new Map<string,number[]>();
@@ -70,7 +70,12 @@ for (const design of serviceFits) {
     if(t.shoulderArc && t.host!==undefined) {
       const host=rig.turrets[t.host];
       const pivot=tmp.setFromMatrixPosition(host.yaw.matrixWorld).x;
-      limits.pair=[populated[t.host],index,t.shoulderArc,mm(pivot),!!host.shoulderArc];
+      const link:Saddle=[populated[t.host],index,t.shoulderArc,mm(pivot),!!host.shoulderArc];
+      // The pitch bearing may be ahead of its traverse axis. Measure
+      // that distance in world units along the resting barrel.
+      const lead=mm(p.x-tmp.setFromMatrixPosition(t.yaw.matrixWorld).x);
+      if(lead)link.push(lead);
+      (limits.pairs??=[]).push(link);
     }
     if(t.elevation && MODULE_BY_ID.get(id)?.targetsAir){
       let y=p.y;

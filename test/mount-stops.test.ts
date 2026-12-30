@@ -48,7 +48,7 @@ for (const d of [
   fit('raider','laser','laser'),fit('striker','minigun','minigun'),
   fit('bastion','autocannon','autocannon'),fit('warlord',null,'cannon','cannon'),
 ]) test(d.chassis+' can split close bearings and slews to share a wide contact before firing',()=>{
-  const [a,b]=stationStops(d).pair!;
+  const [a,b]=stationStops(d).pairs![0];
   assert.deepEqual(fire(split(d,1)),[[a,1],[b,2]]);
   const wide=split(d,3);
   assert.deepEqual(fire(wide),[[a,1]]);
@@ -62,7 +62,7 @@ for (const d of [
 
 test('reversed Leviathan host and an independent Goliath keep their own station order',()=>{
   const b=duel(fit('leviathan','siege240','clusterhow'));
-  const I=b['ints'][0], pair=I.stops!.pair!;
+  const I=b['ints'][0], pair=I.stops!.pairs![0];
   assert.deepEqual(pair.slice(0,2),[1,0]);
   const main=I.wpns[1]!, sister=I.wpns[0]!;
   assert.ok(withinSaddle(pair,I.u,main,sister,48,42,49,42));

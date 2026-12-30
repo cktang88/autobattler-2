@@ -4,11 +4,13 @@ export const distances = [.5,1,1.5,2,2.5,3,4,5,6,7,8,10,12,16,24,36];
 export const sectors = 16;
 /** Resting flight contact and bore heights in cells. Only linked shoulders
  * have a pair. Independent turrets can still fire on opposite bearings. */
-export type Saddle = [host:number,sister:number,travel:number,pivot:number,centered:boolean];
+export type Saddle = [host:number,sister:number,travel:number,pivot:number,centered:boolean,lead?:number];
 export type Elevation = [bore:number,cam:number];
 export interface MountStops {
   height?:number;
-  pair?:Saddle;
+  /** One pair per limited secondary. A single waist can carry both an
+   * arm and a chin turret, each with a different azimuth stop. */
+  pairs?:Saddle[];
   up?:Record<number,Elevation>;
 }
 export const laneKey = (chassis:string,guns:string[],first:number)=>{

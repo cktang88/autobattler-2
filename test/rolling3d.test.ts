@@ -243,3 +243,18 @@ test('the instanced Monolith trains a wrist-mounted vertical crown once, without
   }
   layer.dispose();
 });
+
+test('a firing wrist can call for a waist turn while its capital gun reloads',()=>{
+  setFoundryEnabled(true);
+  const layer=new UnitLayer();
+  const r=layer.acquire({id:'wrist',name:'wrist',chassis:'lance',mobility:'titanlegs',mounts:['massdriver','cannon']},0);
+  const mark=new THREE.Vector3(-14,.42,1);
+  r.lay(1,mark);
+  r.update(.05);
+  assert.ok(Math.abs(r.turrets[0]!.yaw.rotation.y)>2,'the shoulder must turn first');
+  assert.equal(r.blocked(1),false);
+  const axis=r.muzzleDir(1,new THREE.Vector3())!;
+  const tip=r.muzzleWorld(1,new THREE.Vector3())!;
+  assert.ok(axis.dot(mark.sub(tip).normalize())>.999999);
+  layer.dispose();
+});

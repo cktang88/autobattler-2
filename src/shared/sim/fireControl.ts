@@ -83,7 +83,7 @@ type Origin={ox:number;oy:number};
  * center. The second pin orbits with the table in either case. */
 export function withinSaddle(pair:Saddle,u:{x:number;y:number;angle:number},host:Origin,sister:Origin,
   ax:number,ay:number,bx:number,by:number) {
-  const [,,travel,pivot,centered]=pair;
+  const [,,travel,pivot,centered,lead=0]=pair;
   const x=u.x+pivot*Math.cos(u.angle), y=u.y+pivot*Math.sin(u.angle);
   const dx=ax-x, dy=ay-y;
   let table=Math.atan2(dy,dx);
@@ -93,7 +93,7 @@ export function withinSaddle(pair:Saddle,u:{x:number;y:number;angle:number},host
     table-=Math.asin(host.oy/range);
   }
   const c=Math.cos(table),s=Math.sin(table);
-  const forward=(bx-x)*c+(by-y)*s-(sister.ox-pivot);
+  const forward=(bx-x)*c+(by-y)*s-(sister.ox-pivot-lead);
   const across=(by-y)*c-(bx-x)*s-sister.oy;
   // Allow for the active tube's offset, running gear and one pose step.
   return Math.abs(Math.atan2(across,forward))<travel-.025;

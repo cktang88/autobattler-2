@@ -726,7 +726,11 @@ export class Rig {
     // the paired gun has no shot. An idle tube holding a world bearing
     // sweeps straight through its partner as the shoulder turns.
     if (this.lays.size) for (const sister of this.all) {
-      if (sister.host===undefined || sister.pitch.position.lengthSq()!==0 || sister.coupled) continue;
+      if (sister.host===undefined || sister.coupled) continue;
+      const sharedAxle=sister.pitch.position.lengthSq()===0;
+      // A limited wrist can request a waist turn even when its pitch
+      // axle is ahead of its swivel. Free roof turrets slew independently.
+      if (!sharedAxle&&!sister.shoulderArc) continue;
       const main=this.all[sister.host];
       const a=this.lays.get(main.yaw), b=this.lays.get(sister.yaw);
       // A mixed saddle shares traverse only. Let its idle weapon keep
@@ -735,7 +739,7 @@ export class Rig {
       const ids=this.tpl.design.mounts;
       const mixed=ids[this.turrets.indexOf(main)]!==ids[this.turrets.indexOf(sister)];
       if (!a && b) this.lays.set(main.yaw,{...b,mount:-1,tube:0,gun:main,arc:mixed||b.arc});
-      if (a && !b) {
+      if (a && !b && sharedAxle) {
         sister.yaw.rotation.y=0;
         if (!mixed) sister.pitch.rotation.z=main.pitch.rotation.z;
       }
