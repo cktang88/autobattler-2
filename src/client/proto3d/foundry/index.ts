@@ -1,5 +1,6 @@
 import { keep, monolithTurret, monolithJaw, monolithSling, monolithFlakYoke } from './monolith.ts'
 import { titanDepression, titanFork, titanWing } from './titanBattery.ts'
+import { titanCap } from './titanCap.ts'
 import { lanceBed, lanceCradle, lanceJaw } from './lance.ts'
 import { walkingPress } from './walkingPress.ts'
 import { warlordYoke, warlordPin } from './warlord.ts'
@@ -175,7 +176,7 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
   const twin=sharedBattery||!!primary&&arms[1]?.id===system;
   const auxiliary=Math.max(0,arms.length-(twin?2:1));
   const outriggers=outboardStations(ch.id,arms,drive)
-  const titanRace=ch.id==='titan'&&drive==='megatracks'&&primary?.mount==='XL'
+  const titanRace=ch.id==='titan'&&drive==='megatracks'
   const raised=auxiliary-outriggers.slice(twin?2:1).filter(Boolean).length
   const root=new T.Group(), body=new T.Group(), base=new T.Group();
   const H=Math.min(L,W)*rise;
@@ -259,10 +260,9 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
   }else if(matriarch) {
     castMetric('hull',matriarchTub(far,outriggers.some(Boolean)),body)
   } else if(!convoy) {
-    // A fitted XL hoist carries the sky-facing booms around with it.
-    // Without the hoist their pivots anchor to the chassis directly.
-    const workshop=ch.id==='titan' && drive==='megatracks'?
-      {system,outriggers:titanRace?outriggers.filter(p=>p?.down):outriggers}:undefined
+    // The turntable carries the sky-facing booms. Only the chin mounts
+    // anchor to the fixed part of the recovery chassis.
+    const workshop=titanRace?{system,outriggers:outriggers.filter(p=>p?.down)}:undefined
     const hull=arachnid?spiderChassis(ch.id,far,arms):buildHull(frame,seed,far,machinery,ch.id,services,arms.length,drive,-clearance/H,racks,{offsetBreacher,sideFeed,workshop})
     // Keep the mantle inside the walking envelope. Its inner drive shaft
     // overlaps the shoulder bearing even on the narrow waist variant.
@@ -337,6 +337,25 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
       fitGun(t,index,gun,bake,length,breadth,ch.id);
       t.r=scale*.3;
       t.tris=tris-start;
+      continue
+    }
+    if(titanRace&&i===0&&mod.mount!=='XL'){
+      const {ring,cap}=trackedBeds.titan
+      const {bearing,axis,length,breadth}=titanCap(far,mod.id,cap)
+      yaw.position.set(ring*L,.293*H,0)
+      pitch.position.set(cap*W,axis*W,0)
+      const stroke=.128*W
+      raisedRace(bearing,stroke/W+.032,.142,far)
+      t.lift={rest:yaw.position.y,stroke,start:.994,end:.86}
+      // These shorter tubes can dip below the XL stops. Hold the
+      // outer bores of the Avenger over the folded crane at the rear.
+      t.depression=c=>.918+.164*T.MathUtils.smoothstep(c,-.105,.331)
+      for(const p of outriggers)if(p&&!p.down)bearing.add(titanWing(far,p,L/W,1))
+      bake('bearing'+index,bearing,yaw,W,W,W)
+      const gun=buildGun(mod.id,seed,far,ch.id,1,length/breadth)
+      fitGun(t,index,gun,bake,length*W,breadth*W,ch.id)
+      t.r=breadth*W*.34
+      t.tris=tris-start
       continue
     }
     const outrigger=outriggers[i];
@@ -506,7 +525,7 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
         turrets[leader].yaw.add(yaw);
         yaw.position.set((x-trackedBeds.titan.ring)*L,trackedBeds.titan.wing*W,z*W);
       }else yaw.position.set(x*L,y*H,z*W);
-      if(ch.id==='titan'&&drive==='megatracks'){
+      if(titanRace){
         const height=rack?.337:.25;
         const lead=outrigger.down?trackedBeds.titan.chin:trackedBeds.titan.fork;
         const fork=titanFork(far,rack,height,lead);
@@ -516,10 +535,8 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
         if(outrigger.down){
           t.elevation=()=>.12;
           t.depression=()=>mod.id==='cannon'?.565:.412;
-        }else if(titanRace){
-          t.depression=c=>.118+.912*T.MathUtils.smoothstep(c,-.34,.19);
         }else{
-          t.depression=c=>.08+.873*T.MathUtils.smoothstep(c,-.12,.31);
+          t.depression=c=>.118+.912*T.MathUtils.smoothstep(c,-.34,.19);
         }
       }else if(ch.id==='goliath'&&mod.id==='tesla'){
         const drop=.389;

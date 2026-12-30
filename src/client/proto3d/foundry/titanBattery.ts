@@ -228,10 +228,10 @@ export function titanBattery(far:boolean,id:string,axis:number){
 // On the XL carriage the two side arms bear on its main race. A low
 // elbow routes the load behind each fork, outside the sweep of the
 // search head and clear of a launcher pitched down across the nose.
-export function titanWing(far:boolean,arm:Outrigger,aspect:number){
+export function titanWing(far:boolean,arm:Outrigger,aspect:number,scale=trackedBeds.titan.beam){
   const {tools,finish}=makeShell(far)
   const {cast,sheet,turn,bolt,pipe}=crawler(tools,far,Math.sign(arm.seat[2]),1,1,true)
-  const {ring,wing,beam}=trackedBeds.titan
+  const {ring,wing}=trackedBeds.titan
   const x=(arm.seat[0]-ring)*aspect*1000,z=Math.abs(arm.seat[2])*1000,y=wing*1000
   const r=arm.scale*220
   cast('steel',[-84,44,102,41,177],[19,19,147,68,204],[122,6,107,89,259],
@@ -260,7 +260,7 @@ export function titanWing(far:boolean,arm:Outrigger,aspect:number){
     }
   }
   const group=finish()
-  group.scale.setScalar(1/beam)
+  group.scale.setScalar(1/scale)
   return group
 }
 

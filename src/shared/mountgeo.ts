@@ -444,7 +444,7 @@ export const trackedBeds = {
   colossus: { ring:-.09, beam:.45 },
   siegeplat: { ring:-.118, beam:.617 },
   goliath: { ring:-.034, beam:.438, rotary:.513, roof:-.152 },
-  titan: { ring:.202, beam:.494, lead:.455, fork:.202, chin:.133, wing:.084 },
+  titan: { ring:.202, beam:.494, lead:.455, cap:.231, fork:.202, chin:.133, wing:.084 },
 };
 
 export function trackedOffsets(d: Design) {
@@ -468,6 +468,8 @@ export function trackedOffsets(d: Design) {
     if(side){
       const fork=id==='titan'?(side.down?trackedBeds.titan.chin:trackedBeds.titan.fork):.082;
       out[slot]={x:l*side.seat[0]+fork*w*side.scale,y:w*side.seat[2]};
+    }else if(id==='titan'&&weapons[i].mount!=='XL'){
+      out[slot]={x:l*bed.ring+w*trackedBeds.titan.cap,y:0};
     }else if(i===1){
       // A dorsal AA cradle rides on the main turret's rotating bustle.
       out[slot]={x:l*bed.ring+trackedBeds.goliath.roof*primary+.082*w*bed.beam*.63,y:0};

@@ -13,7 +13,11 @@ test('Titan carries mixed batteries above the tracks, with each pivot seated on 
     ['annihilator','missilebattery','cannon'],
     ['stormcore','siegeplasma','cannon'],
     ['stormcore','missilebattery','heavyflak'],
+    [null,null,'cannon'],
+    [null,null,'heavyflak'],
+    [null,'siegeplasma','heavyflak'],
     [null,'avenger','heavyflak'],
+    [null,'missilebattery','heavyflak'],
     [null,'missilebattery','cannon'],
   ]){
     const d={id:'shop',name:'Titan',chassis:'titan',mobility:'megatracks',mounts}
@@ -31,13 +35,15 @@ test('Titan carries mixed batteries above the tracks, with each pivot seated on 
       for(const [i,t] of rig.turrets.entries()){
         const p=t.pitch.getWorldPosition(new T.Vector3())
         assert.ok(Math.hypot(p.x-pins[i].x,p.z-pins[i].y)<1e-6,label)
-        if(guns[i].mount==='XL'){
+        if(i===0){
           assert.ok(t.lift && t.lift.stroke<.15*rig.W,label)
+          assert.equal(t.host,undefined,label)
+          assert.ok(p.y>rig.W*.45&&Math.abs(p.z)<1e-6,label)
           continue
         }
         const above=guns[i].targetsAir
         assert.equal(t.pitch.position.y>0,above,label)
-        const carried=xl&&above
+        const carried=above
         assert.equal(t.host,carried?0:undefined,label)
         // A fork can pass every clearance test and still hang in midair.
         // Probe through the foot, excluding the moving fork itself.
@@ -55,12 +61,13 @@ test('Titan carries mixed batteries above the tracks, with each pivot seated on 
         const a=Math.PI*k/8
         rig.animate(k/16,.016,1,a)
         rig.root.updateMatrixWorld(true)
-        for(const r of [3,5,8,12])for(let tube=0;tube<tubes;tube++){
+        for(const r of [3,5,8,10,12])for(let tube=0;tube<tubes;tube++){
           const aims=rig.turrets.map((t,i)=>{
             // The launch cassette can be training inward as the XL gun
             // dips over the opposite corner of the recovery platform.
             const theta=r===3?(i+1)*a+tube*.23:a
-            const y=guns[i].targetsAir&&(!guns[i].targetsGround||k%2)?2.3:.42
+            const air=guns[i].targetsAir&&(!guns[i].targetsGround||r===8||(r!==10&&k%2))
+            const y=air?2.3:.42
             const target=new T.Vector3(r*Math.cos(theta),y,r*Math.sin(theta))
             if(t.spin)t.spin.rotation.x=.283*k
             layGun(t,t.yaw.parent!.matrixWorld,target,tube,false,t.spin)
@@ -78,7 +85,11 @@ test('Titan carries mixed batteries above the tracks, with each pivot seated on 
             assert.equal(obstacle(solids,undefined,i,back,tip)?.name,undefined,context)
             const blocked=obstruction(solids,undefined,i,t,tube,aims[i])
             if(!blocked)assert.ok(back.subVectors(aims[i],tip).normalize().dot(axis)>.999999,context)
-            if(r===12&&(k===0||xl&&guns[i].targetsAir))assert.equal(blocked,null,context)
+            // With the XL ring vacant, the primary gets the same clear
+            // broadside and rear quarter as a large gun. Chin positions
+            // only have a forward arc across the ground.
+            if(r===12&&(k===0||guns[i].targetsAir||(!xl&&i===0)))assert.equal(blocked,null,context)
+            if(!xl&&((r===10&&i===0)||(r===8&&guns[i].targetsAir)))assert.equal(blocked,null,context)
           }
         }
       }
