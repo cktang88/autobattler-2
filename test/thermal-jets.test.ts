@@ -153,3 +153,19 @@ test('plasma reflected light stays under the moving core and weakens at altitude
   assert.ok(energy[0]>energy[1] && energy[1]>energy[2] && energy[2]>0)
   jets.dispose()
 })
+
+test('a sweep to the next target cannot stretch one fuel pulse sideways or back to an old contact',()=>{
+  const jets=new ThermalJets(new T.Texture(),{value:.002})
+  jets.packet(1,.21,3,.11,3,4,5,1,0,0)
+  jets.packet(1,.31,3.2,.11,3.2,4,7,1,0,0)
+  jets.contact(1,3.4,4,5.5,1,0)
+  jets.flush(0,1)
+  const g=jets.mesh.geometry,a=g.getAttribute('iFrom'),b=g.getAttribute('iTo')
+  assert.equal(g.instanceCount,2)
+  for(let i=0;i<2;i++){
+    assert.equal(a.getZ(i),b.getZ(i))
+    assert.ok(b.getX(i)>a.getX(i))
+    assert.equal(g.getAttribute('iEnds').getY(i),0)
+  }
+  jets.dispose()
+})

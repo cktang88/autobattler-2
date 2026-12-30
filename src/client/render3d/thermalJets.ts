@@ -238,8 +238,13 @@ export class ThermalJets {
       let lastX=0,lastY=0,lastZ=0
       for(let p:Packet|undefined=first;p&&this.size<capacity;p=p.next){
         const next=p.next
-        const joined=!!(next && next.age-p.age<.164 && next.distance+.35>p.distance &&
-          (next.x-p.x)**2+(next.y-p.y)**2+(next.z-p.z)**2<5.6)
+        // Connect successive pulses only when the stream advances.
+        // Swinging onto a new target can place two jets abreast. A link
+        // there stretches one texture sample into a straight orange bar.
+        const step=next ? next.distance-p.distance : 0
+        const gap=next ? (next.x-p.x)**2+(next.y-p.y)**2+(next.z-p.z)**2 : 0
+        const joined=!!(next && next.age>p.age && next.age-p.age<.164 &&
+          gap<5.6 && step>0 && step*step>.26*gap)
         const x=prev?lastX:p.sx,y=prev?lastY:p.sy,z=prev?lastZ:p.sz
         // The spray changes angle each tick. Let the common liquid core
         // follow the mean of three packets while droplets and the point
@@ -255,7 +260,7 @@ export class ThermalJets {
           const hit=next ? undefined : this.contacts.get(key)
           const dist=hit ? Math.hypot(hit.x-lastX,hit.y-lastY,hit.z-lastZ) : 0
           const feed=hit && dist>.05 && dist<2.74 && this.size<capacity &&
-            (hit.x-lastX)*hit.dx+(hit.z-lastZ)*hit.dz>-.23
+            (hit.x-lastX)*hit.dx+(hit.z-lastZ)*hit.dz>.55*dist
           this.from.setXYZW(i,x,y,z,prev?.width??p.inlet)
           this.to.setXYZW(i,lastX,lastY,lastZ,p.width)
           // A fine jet leaves its pilot and breaks up over a shorter

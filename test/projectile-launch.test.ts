@@ -582,3 +582,22 @@ test('a heavy flak fuze emerges from one liner before the base tracer ignites', 
     assert.ok(Math.abs(at.distanceTo(end)-launch.length*.5)<1e-6);
   }
 });
+
+test('joining an ongoing burn keeps old fuel downstream when the nozzle has turned',()=>{
+  const {view,fire}=scene();
+  view.fx.lod=0;
+  const ages:number[]=[];
+  view.fx.thermal={packet:(_:number,age:number)=>ages.push(age)};
+  view.fx.emitters.tongue=()=>{};
+  const old={...projectile('flame','flamer'),sx:1,sy:5,tx:9,ty:5,x:6,y:5,progress:5/8};
+  const newer={...old,id:11,shot:11,progress:3.56/8,x:4.56};
+  const r=fire(old,newer);
+  assert.deepEqual([r.px,r.py],[6,5]);
+  assert.ok(Math.abs(ages[0]-5/14.4)<1e-6);
+  assert.ok(Math.abs(ages[0]-ages[1]-.1)<1e-6);
+  // A genuinely new shot still starts at the live port on the same tick.
+  const fresh={...old,id:12,shot:10,sx:4,sy:8,tx:12,ty:8,x:4.72,y:8,progress:.72/8};
+  const live=fire(fresh);
+  assert.deepEqual([live.px,live.lastH,live.py],[4,6,8]);
+  assert.equal(live.born,view.time);
+});
