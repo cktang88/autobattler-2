@@ -1,4 +1,5 @@
 import {stockColors} from './weaponFinish.ts';
+import {contacts, plasmaBell, pulseHorn} from './pulseHeads.ts';
 import {director} from './directorHeads.ts';
 import {magnetic} from './magnetic.ts';
 import {fieldArtillery} from './fieldArtillery.ts';
@@ -1455,14 +1456,13 @@ function gunGeometry(kind:string, seed:number, far:boolean, chassis:string, flan
       mesh('rubber',new THREE.TubeGeometry(arc,10,.014,6,false),0,0,0);
       tube('trim',.084,.108,.223,z*.913,.019,.019,8);
     }
-    if(electric||id==='gravity'){
-      const coils=2;
+    if(electric){
       tube('steel',.131,.441,0,0,.151,.089);
       tube('recess',.232,.437,0,0,.157,.128);
       tube('trim',.288,.327,0,0,.155,.147);
-      tube('ion',.421,.429,0,0,.131);
-      const span=id==='gravity'?.151:id==='disarm'?.13:id==='stungun'?.075:.102;
-      const guard=id==='arclance'?.52:id==='empcannon'?.878:id==='gravity'?.784:.665;
+      tube('copper',.414,.433,0,0,.131);
+      const span=id==='disarm'?.13:id==='stungun'?.075:.102;
+      const guard=id==='empcannon'?.717:.665;
       for(const side of sides){
         plate('steel',.152,guard-.066,0,side*.123,.195,.107,span/.147,-.35);
         cover('armor',.25,.452,0,0,.184,side*1.24,1.624,.91);
@@ -1505,32 +1505,8 @@ function gunGeometry(kind:string, seed:number, far:boolean, chassis:string, flan
         }
       }
       markMuzzle(1,0,0);
-      for(let i=0;i<coils;i++){
-        const theta=i*Math.PI*2/coils;
-        const y=span*Math.sin(theta),z=span*Math.cos(theta);
-        if(id==='stungun'||id==='tesla'||id==='arclance')
-          (gun.userData.electrodes??=[]).push([y,z]);
-        const r=id==='arclance'?.045:id==='gravity'?.057:id==='empcannon'?.084:.069;
-        tube('steel',.365,.93,y,z,r*.76,r*.47);
-        tube('glass',.442,.814,y,z,r*.912,r*.552);
-        if(!far)for(let j=0;j<5;j++){
-          const x=.47+j*.068;
-          tube('steel',x,x+.036,y,z,r*(1.2-j*.102),r*.737,16);
-          tube('trim',x,x+.008,y,z,r*(1.211-j*.102),r*(1.211-j*.102),16);
-        }
-        const axis=Math.PI/2-theta;
-        cover('armor',.413,guard,y,z,r*1.27,axis,2.21,.813);
-        if(id==='gravity'||id==='tesla'||id==='disarm'){
-          const h=id==='gravity'?.276:id==='tesla'?.118:.166;
-          plate('steel',guard-.164,guard,0,z*1.36,h,.043,.76,-.213);
-          plate('armor',guard-.183,guard-.041,0,z*1.47,h*.88,.039,.79,-.38);
-          tube('trim',guard-.175,guard+.019,0,z*1.56,.016,.012,10);
-        }
-        tube('glass',.791,.94,y,z,r*.56,r);
-        tube('trim',.924,.954,y,z,r*1.054);
-        tube('glass',.954,.989,y,z,r*.91,r*.48);
-        tube(id==='tesla'?'trim':'light',.989,1,y,z,r*.425,r*.293);
-      }
+      if(id==='stungun'||id==='tesla')contacts(gun,recoil,far,id==='stungun');
+      else pulseHorn(gun,recoil,far,id==='empcannon');
       return gun;
     }
     if(/laser|prism|leech|heatray|entropy|slowbeam/.test(id)){
@@ -1602,42 +1578,27 @@ function gunGeometry(kind:string, seed:number, far:boolean, chassis:string, flan
       }
       return gun;
     }
-    if(/plasma|voidlance/.test(id)){
-      // The reaction chamber stays visible between the magnetic vanes.
-      if(id==='plasmaorb'){
-        // A capacitive drum across the breech gives the short pulse
-        // weapon a very different shoulder from the long beam emitters.
-        tube('steel',-.198,.306,.033,0,.115,.115,far?10:24).rotation.y=Math.PI/2
-        for(const side of sides){
-          const z=.212*side
-          tube('armor',.007,.101,.033,z,.141,.141,far?10:24).rotation.y=Math.PI/2
-          tube('steel',.04,.068,.033,side*.258,.101).rotation.y=Math.PI/2
-          if(!far){
-            tube('recess',.047,.061,.033,side*.276,.081).rotation.y=Math.PI/2
-            tube('trim',.046,.062,.033,side*.282,.04).rotation.y=Math.PI/2
-          }
+    if(id==='plasmaorb'){
+      // A capacitive drum across the breech gives the short pulse
+      // weapon a very different shoulder from the long beam emitters.
+      tube('steel',-.198,.306,.033,0,.115,.115,far?10:24).rotation.y=Math.PI/2
+      for(const side of sides){
+        const z=.212*side
+        tube('armor',.007,.101,.033,z,.141,.141,far?10:24).rotation.y=Math.PI/2
+        tube('steel',.04,.068,.033,side*.258,.101).rotation.y=Math.PI/2
+        if(!far){
+          tube('recess',.047,.061,.033,side*.276,.081).rotation.y=Math.PI/2
+          tube('trim',.046,.062,.033,side*.282,.04).rotation.y=Math.PI/2
         }
       }
-      const fins=id==='plasmaorb'?3:4;
-      if(id==='voidlance'){
-        // Long split saddle ending in braced tips, in contrast to the
-        // compact cylindrical plasma chamber.
-        for(const side of sides){
-          plate('steel',.063,.829,.014,side*.17,.119,.079,.633,-.537);
-          plate('armor',.116,.754,.047,side*.19,.138,.081,.523,-.418);
-          if(!far){
-            tube('trim',.227,.704,.071,side*.222,.013,.009,8);
-            for(const x of [.216,.647])plate('steel',x,x+.041,.066,side*.213,.072,.054,.705,-.27);
-          }
-        }
-      }
+      const fins=3;
       tube('steel',.139,.314,0,0,.161,.133);
       tube('team',.272,.33,0,0,.166);
       parent=recoil;
       tube('glass',.277,.687,0,0,.119,.088);
       for(const x of [.333,.609]){
         tube('steel',x,x+.044,0,0,.174);
-        tube('light',x+.031,x+.039,0,0,.177);
+        tube('copper',x+.031,x+.039,0,0,.177);
       }
       for(let j=0;j<fins;j++){
         const a=Math.PI*2*(j+.5)/fins,y=Math.sin(a),z=Math.cos(a);
@@ -1654,22 +1615,9 @@ function gunGeometry(kind:string, seed:number, far:boolean, chassis:string, flan
         loom('steel',.012,[.245,.035,side*.133],[.283,.094,w],[.508,.106,w],[.648,.091,w*.877],[.698,.053,w*.566]);
         for(const x of [.321,.535])plate('steel',x,x+.022,.096,w,.042,.066,.94,-.174);
       }
-      if(!far)for(let j=0;j<5;j++)tube(j===2?'light':'trim',.397+j*.041,.411+j*.041,0,0,.12-j*.005);
-      {
-        const z=0;
-        const radius=id==='voidlance'?.071:.113;
-        tube('recess',.638,.938,0,z,radius*1.056,radius*.816);
-        tube('armor',.724,.824,0,z,radius*1.12,radius);
-        for(const side of sides){
-          cover('steel',.672,.805,0,z,radius*1.206,side>0?0:Math.PI,1.452,.963);
-          plate('steel',.72,.921,side*radius, z,radius*.344,radius*.522,.722,-.253);
-          if(!far)box('trim',.734,.88,side*radius*1.164,z,radius*.094,radius*.173);
-        }
-        tube('trim',.855,.88,0,z,radius);
-        muzzle(.896,1,0,z,radius,radius*.732);
-        tube('light',.941,.953,0,z,radius*.72,radius*.57);
-        markMuzzle(1,0,z);
-      }
+      if(!far)for(let j=0;j<5;j++)tube(j===2?'copper':'titanium',.397+j*.041,.411+j*.041,0,0,.12-j*.005);
+      plasmaBell(gun,recoil,far);
+      markMuzzle(1,0,0);
       return gun;
     }
     if(id==='massdriver'){

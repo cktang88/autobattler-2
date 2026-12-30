@@ -230,7 +230,7 @@ function inductor(far:boolean,side:number){
   gun.userData.electrodes=[[0,-.115],[0,.115]]
   terminal(0,0)
   yoke(rig,side,264)
-  const power=section(gun),live=section(slide,[2,0,0,0]),fork=section(slide)
+  const power=section(gun),fork=section(slide)
   power.stock('steel',[[-348,54,116,117],[-279,21,213,146],[-116,92,245,163],
     [35,78,226,151],[214,76,154,152]],.21)
   power.stock('recess',[[-272,166,218,129],[-181,169,271,147],[-46,172,248,139],[131,144,217,131]],.1)
@@ -248,9 +248,18 @@ function inductor(far:boolean,side:number){
     fork.turn('steel',0,z,far?[[164,96],[372,94],[611,82],[793,49],[971,29]]:
       [[112,83],[236,92],[317,96],[431,92],[491,95],[612,83],[729,59],[767,58],[869,47],[972,34]],24)
     fork.turn('trim',0,z,[[704,58],[728,66],[784,61],[837,52],[857,37]],20)
-    fork.turn('steel',0,z,[[829,47],[877,45],[896,39],[933,31],[946,35],[989,31],[1000,19],[1000,0]],26)
-    // A cold contact is bare tungsten. Only a primed terminal glows.
-    live.turn('trim',0,z,[[966,36],[977,36],[980,31]],18)
+    fork.turn('blued',0,z,[[829,47],[877,48],[896,41],[933,36],[946,37],[964,34],[965,23]],26)
+    fork.turn('machined',0,z,[[946,20],[971,21],[991,22],[998,17],[1000,10],[1000,0]],26)
+    if(!far){
+      // Dark tungsten contacts stand proud of two recessed arc collars.
+      fork.turn('glass',0,z,[[956,32],[967,33],[974,27],[970,21]],24).userData.excited=0x6c9aff
+      fork.band('copper',0,z,934,951,39,3,25)
+      fork.band('machined',0,z,886,899,46,2,23)
+      for(let j=0;j<4;j++){
+        fork.casing('titanium',0,z,j*Math.PI/2,.97,
+          [[893,42],[901,48],[927,46],[964,34],[943,32],[912,38]],12,6)
+      }
+    }
     // The coil return follows a tapered cut in the outer rail. Stop it
     // behind the contact surface, clear of ionisation at full throw.
     t.stock('steel',[[132,-73,91,68,126],[238,-112,132,73,151],[536,-76,87,48,176],
@@ -295,7 +304,6 @@ function inductor(far:boolean,side:number){
     fork.rod('steel',[851,17,124],[837,12,152],8)
   }
   power.seal()
-  live.seal()
   fork.seal()
   return gun
 }
