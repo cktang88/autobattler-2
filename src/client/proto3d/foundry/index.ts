@@ -17,6 +17,7 @@ import { stormCrown } from './stormProjectors.ts'
 import { liftFans } from './impeller.ts'
 import { lightWalker, walkingDrive, raiderCradle } from './lightWalker.ts'
 import { peregrine } from './peregrine.ts'
+import { intakeStops, peregrineSeat } from './peregrineRace.ts'
 import { navalCradle, navalStop, shipRace } from './liftShips.ts'
 import { weaverPin, weaverYoke, weaverShoulder } from './weaverTitan.ts'
 import { driveWeaverKnee } from './weaverLegs.ts'
@@ -434,14 +435,16 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
     // independent of whether the opposite station is occupied.
     const raiderWidth=mod.id==='atgm'?.789:mod.id==='ac20'?.724:.685;
     const breadth=scale*(ch.id==='raider'?raiderWidth:aircraftPod?(mod.id==='aamissile'?1.09:.867):wingPod?.756:lowScope?.645:siegePair?.42:warlord?(mod.id==='cannon'?.433:.496):tool?.68:shoulders?.69:paired?.551:rack?.824:giant?.831:.725);
-    const spacing=sharedBattery&&main?W*.137:strider?W*.352:siegePair?W*.151:shoulders?scale*.408:breadth*(rack?.292:.267);
-    const axis=ch.id==='warden'?.314:ch.id==='aegis'?.32:ch.id==='carriage'?.298:profile==='torso'?.259:profile==='recon'?.254:rack?.314:artillery?.335:giant?.312:.276;
+    const hoverPin=ch.id==='saucer'&&main?peregrineSeat(mod.id):undefined;
+    const spacing=hoverPin?scale*hoverPin.spacing:sharedBattery&&main?W*.137:strider?W*.352:siegePair?W*.151:shoulders?scale*.408:breadth*(rack?.292:.267);
+    const axis=hoverPin?hoverPin.pin:ch.id==='warden'?.314:ch.id==='aegis'?.32:ch.id==='carriage'?.298:profile==='torso'?.259:profile==='recon'?.254:rack?.314:artillery?.335:giant?.312:.276;
     const mouth=paired||strider?spacing/scale:0;
     const gap=mouth+(breadth/scale)*(rack?.249:.201);
     const primaryLength=wingPod?.19:lowScope?.708:ch.id==='warden'&&mod.id==='hmg'?.446:ch.id==='goliath'&&mod.id==='avenger'?.769:siegePair?.664:warlord?(mod.id==='cannon'?.658:mod.id==='twin30'?.557:.613):ch.id==='titan'&&mod.id==='massdriver'?.609:ch.id==='titan'&&mod.id==='annihilator'?.589:ch.id==='crab'?(rack?.386:.474):ch.id==='strider'&&rack?.327:ch.id==='siegeplat'&&long?.51:
       ch.id==='lance'&&!giant?.221:(gunLengths[ch.id]??1)*(rack?.477*rackScale:long?.968:compact?.528:shoulders?.661:type==='tracer'?.643:.761);
     const chinLength=matriarch?(rack?.89:1.062):weaver?(compact?.794:.921):ch.id==='monolith'?(lumbar?1.18:1.01):ch.id==='titan'&&drive==='megatracks'?(mod.projectile==='melee'?.876:mod.id==='cannon'?.914:.693):long?1.61:rack?.93:compact?.87:1.22;
-    const length=weaver&&mod.mount==='XL'?W*(mod.id==='annihilator'?.516:.483):
+    const length=hoverPin&&paired&&mod.id==='prism'?L*.429:
+      weaver&&mod.mount==='XL'?W*(mod.id==='annihilator'?.516:.483):
       matriarch&&!main&&!outrigger?scale*.947:outrigger?scale*chinLength:corner?scale*(rack?.87:long?1.72:ch.id==='colossus'?1.64:1.33):convoy?W*(mod.id==='mortar'?.74:rack?.53:.69):tool?breadth:store?L*store.length:main?L*primaryLength:scale*(rack?.822:long?1.31:1.111);
     t.r=scale*.3;
     if(tool && ch.id==='crab'){
@@ -524,6 +527,7 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
       shaft.position.y=-stroke/(2*coil)
       deck.add(shaft)
       pitch.position.copy(trunnion).multiplyScalar(coil)
+      intakeStops(t,foundryScale(S),body.position.y,true)
       bake('bearing'+index,deck,yaw,coil,coil,coil)
       bake(index+'receiver',yoke,pitch,coil,coil,coil)
       bake(index+'slide',projector,recoil,coil,coil,coil)
@@ -822,6 +826,13 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
       if(tool)pitch.position.set((ch.id==='mantis'?1.104:.414)*scale,.146*scale,paired?(sister?.405:-.405)*scale:0);
       else pitch.position.set((main?axleLead(ch.id):.082)*scale,(main?axis:.198)*scale,paired||strider?(sister?spacing:-spacing):0);
       if(ch.id==='titan'&&drive==='megatracks'&&main)pitch.position.x=trackedBeds.titan.lead*scale;
+      if(hoverPin){
+        intakeStops(t,foundryScale(S),body.position.y);
+        if(sister){
+          t.shoulderArc=hoverPin.stop;
+          t.table=turrets[leader].yaw;
+        }
+      }
       if(ch.id==='leviathan'&&main){
         if(sister){
           // Limit toe-in at the outer edge of the other tube. The wider

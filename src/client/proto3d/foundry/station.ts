@@ -2,6 +2,7 @@ import { lanceFlakYoke } from './lance.ts';
 import {wardenMount,wardenRace} from './warden.ts'
 import {sentryMount} from './aegis.ts'
 import {carriageMount} from './gunCarriage.ts'
+import {peregrineRace} from './peregrineRace.ts'
 import {titanBattery} from './titanBattery.ts'
 import { leviathanMount } from './leviathanMount.ts'
 import { siegeMount } from './siege-mount.ts';
@@ -36,6 +37,7 @@ export function axleLead(id:string) {
 export function station(system:string, width:number, paired:boolean, far:boolean, auxiliary=0,
     kind='',category='',axis=.287,giant=false,armSpan=0,pairedRoof=false,chassis='') {
   if(chassis==='lance' && system==='yoke' && kind==='heavyflak')return lanceFlakYoke(far);
+  if(chassis==='saucer' && system!=='yoke')return peregrineRace(far,kind,paired);
   if(chassis==='titan' && system!=='yoke' && system!=='torso' && giant)return titanBattery(far,kind,axis);
   if(chassis==='warden' && system!=='yoke')return wardenMount(far,axis,width*.5,kind);
   if(chassis==='aegis' && system!=='yoke')return sentryMount(far,axis,width*.5,kind);
@@ -759,13 +761,7 @@ export function station(system:string, width:number, paired:boolean, far:boolean
     }else if(category==='disruption'){
       // Vertical accumulator stacks and a high bridge leave the coil tips clear.
       const height=kind==='stormtower'?.526:giant?.501:.388;
-      // The Peregrine's tractor coils swing back between the two side
-      // girders. Keep the throat open to the rear of the bearing.
-      if(chassis==='saucer'&&kind==='gravity'){
-        skin([[-.368,.117,.202,.027,e-.048],[-.194,.108,.244,gap-.039,e+.029],
-          [-.083,.096,axis+.037,gap-.003,e+.037],[.142,.127,axis+.064,gap+.012,e+.023],
-          [.238,.167,axis+.017,gap+.017,e-.043]],s,'steel');
-      }else skin([[-.368,.117,.202,.027,e-.048],[-.194,.108,.244,.027,e+.029],[.142,.127,axis+.064,gap-.035,e+.023],[.238,.167,axis+.017,gap-.016,e-.043]],s,'steel');
+      skin([[-.368,.117,.202,.027,e-.048],[-.194,.108,.244,.027,e+.029],[.142,.127,axis+.064,gap-.035,e+.023],[.238,.167,axis+.017,gap-.016,e-.043]],s,'steel');
       for(const x of [-.252,-.116]){
         const z=s*(e-.042),h=height+(x<-.2?0:-.045);
         shaft('recess',x,h*.5+.073,z,.074,h-.146,'y');

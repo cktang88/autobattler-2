@@ -1,7 +1,8 @@
 import type {Tooling} from './platforms.ts'
 import type {Frame,Point} from './hulls.ts'
 import {liftDuct,peregrineDuct} from './impeller.ts'
-import {aircraftSkin} from './aircraftSkin.ts'
+import {aircraftSkin,flightHinge} from './aircraftSkin.ts'
+import {peregrineVectoring} from './peregrineFlow.ts'
 
 // The battery rides a shallow H-frame. Two aft fans and two bow lift
 // slots bracket the mass of the power cell. A flush aft shackle leaves
@@ -29,6 +30,7 @@ function saddle(t:Tooling,far:boolean,s:number){
   pod('steel',clevis,s,.57,far?6:14)
   jacket('armor',clevis.slice(1),-.981,.853,s,.005,.57)
   if(far)return
+  peregrineVectoring(t,s)
   jacket('recess',spine.slice(1,3),-.297,.676,s,.009,.68)
   for(let i=0;i<4;i++){
     const x=-.459+.017*i,y=.158+i*.006
@@ -54,7 +56,7 @@ function saddle(t:Tooling,far:boolean,s:number){
 // grille extends down the inboard shoulder, opposed to the upper
 // surface's smooth leading edge over the phased array.
 function outrigger(t:Tooling,far:boolean,s:number){
-  const {shell,disc,grille}=t
+  const {disc,grille}=t
   const {pod,jacket,shaft,lens,foil}=aircraftSkin(t,far)
   const ramp:Frame[]=[[-.151,.038,.115,.021,.24],[-.083,-.026,.18,.097,.237],
     [.042,-.099,.211,.136,.247],[.177,-.12,.219,.147,.221],
@@ -84,19 +86,28 @@ function outrigger(t:Tooling,far:boolean,s:number){
     [.586,.014,.08,.068,.01]],s,'main',[.591,.807])
   const end:Frame[]=[[-.023,.012,.047,.008,.576],[.024,.008,.085,.019,.575],
     [.073,.019,.082,.017,.571],[.134,.027,.061,.012,.56],[.16,.032,.051,.009,.552]]
-  pod('steel',end,s,.81,far?6:12)
-  jacket('armor',end.slice(1,4),-.812,1.463,s,.005,.81)
-  lens(.159,.04,.553,.009,s)
+  const scanner=(b:Tooling)=>{
+    const head=aircraftSkin(b,far)
+    head.pod('steel',end,s,.81,far?6:12)
+    head.jacket('armor',end.slice(1,4),-.812,1.463,s,.005,.81)
+    head.lens(.159,.04,.553,.009,s)
+  }
+  if(far)scanner(t)
+  else{
+    disc('steel',.051,.021,.565,.026,.049,14,s)
+    disc('trim',.051,.068,.565,.02,.006,14,s)
+    flightHinge(t,'idle','xz',.051,s*.565,s*.356,scanner)
+  }
   // The forward engine intake shares a fixed sill with the leading
   // edge. The intake shutter group animates with the other coolers.
-  const trunk:Frame[]=[[.09,.159,.198,.028,.273],[.158,.147,.236,.066,.279],
-    [.219,.161,.239,.071,.274],[.293,.141,.209,.071,.266],
+  const trunk:Frame[]=[[.09,.159,.198,.028,.273],[.158,.147,.225,.066,.279],
+    [.219,.161,.226,.071,.274],[.293,.141,.203,.071,.266],
     [.357,.113,.186,.063,.252],[.428,.081,.135,.049,.232],[.453,.077,.116,.031,.224]]
   pod('steel',trunk,s,.53,far?6:12)
   jacket('recess',trunk.slice(1,5),-.715,.478,s,.004,.53)
   jacket('armor',trunk.slice(4),-.986,1.144,s,.006,.53)
   if(far)return
-  grille(.193,.243,.269,.083,.071,s)
+  grille(.182,.231,.269,.074,.071,s)
   const pump:Frame[]=[[-.076,.119,.17,.019,.313],[-.029,.156,.197,.059,.295],
     [.042,.143,.222,.066,.289],[.092,.165,.221,.056,.279],[.13,.167,.213,.029,.277]]
   pod('steel',pump,s,.57,14)
@@ -120,10 +131,10 @@ function outrigger(t:Tooling,far:boolean,s:number){
     jacket('trim',runner.slice(1,4),-.203,.331,s,.002,.73)
   }
   for(let i=0;i<5;i++){
-    const a=.246+i*.019,y=.237-i*.008,z=.274-i*.003
-    const vane=(k:number):Point[]=>[[a-.009,y-.022,z+k],[a-.004,y-.029,z+k],
-      [a+.004,y-.003,z+k],[a-.003,y+.007,z+k]]
-    shell('armor',[vane(-.047),vane(.043)],s)
+    const a=.239+i*.021,y=.226-i*.006,z=.274-i*.003
+    const vane=(k:number):Point[]=>[[a-.003,y-.008,z+k],[a+.014,y-.004,z+k],
+      [a+.013,y+.005,z+k],[a-.003,y+.003,z+k]]
+    flightHinge(t,'load','xy',a,y,.694,b=>b.shell('armor',[vane(-.047),vane(.043)],s))
   }
   const exit:Frame[]=[[.22,-.136,-.051,.029,.261],[.272,-.168,-.041,.061,.246],
     [.373,-.169,-.041,.065,.223],[.448,-.129,-.031,.039,.216]]
