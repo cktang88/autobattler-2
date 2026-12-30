@@ -27,6 +27,7 @@ import { fieldHowitzer } from './fieldHowitzer.ts'
 import { riot } from './riot.ts'
 import { striker } from './striker.ts'
 import { scorpion } from './scorpion.ts'
+import { peregrineRest } from './repulsors.ts'
 import { mastiff } from './mastiff.ts'
 import { jackal } from './jackal.ts'
 import { petrel } from './petrel.ts'
@@ -211,7 +212,7 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
   if(weaver)base.scale.z=W
   let tris=0;
   const gait=light?walkingDrive(ch.id,gear,base,bake,far):undefined
-  const clearance=fortress?citadelKeel*W:matriarch||flying?0:gait?gait.height*suspension:-new T.Box3().setFromObject(gear,true).min.y*suspension;
+  const clearance=ch.id==='saucer'?peregrineRest*W:fortress?citadelKeel*W:matriarch||flying?0:gait?gait.height*suspension:-new T.Box3().setFromObject(gear,true).min.y*suspension;
   body.position.y=base.position.y=clearance;
   root.add(body,base);
 

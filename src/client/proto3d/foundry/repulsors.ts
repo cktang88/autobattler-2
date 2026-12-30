@@ -6,3 +6,16 @@ export const monitorPads=[
 ] as const
 
 export const petrelPads=[{x:-.32,y:.094,z:.253,r:.191}] as const
+
+// The Peregrine's fans are aft of the mass centre. The bow shoes are
+// smaller to hold pitch when the driver is backing away under fire.
+export const peregrineRest=.2
+export const peregrinePads=[
+  {x:.219,y:.061,z:.221,r:.108},
+  {x:-.283,y:.096,z:.382,r:.154}
+] as const
+
+export function liftPads(chassis:string) {
+  return chassis==='petrel'?petrelPads:chassis==='monitor'?monitorPads:
+    chassis==='saucer'?peregrinePads:undefined
+}

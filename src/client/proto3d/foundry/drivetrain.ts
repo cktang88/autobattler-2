@@ -1,3 +1,4 @@
+import {peregrineLift} from './peregrineLift.ts'
 import { monolithLegs } from './monolithLegs.ts'
 import { lanceLegs } from './lanceLegs.ts'
 import { warlordLegs } from './warlordLegs.ts'
@@ -28,6 +29,7 @@ export function runningGear(drive: string, seed: number, far: boolean, variant =
   if(drive==='legs'&&variant==='lance')return lanceLegs(far)
   if(drive==='legs'&&variant==='warlord')return warlordLegs(far)
   if(drive==='legs'&&variant==='titan')return heavyLegs(far)
+  if(variant==='saucer'&&drive==='hover')return peregrineLift(far)
   const root = new T.Group();
   const cube = new T.BoxGeometry();
   const cyl = new T.CylinderGeometry(1, 1, 1, far ? 8 : 20);
@@ -358,17 +360,10 @@ export function runningGear(drive: string, seed: number, far: boolean, variant =
     }
     if (drive==='jet'||drive==='hover') {
       const jet=drive==='jet'
-      if(!jet&&variant==='saucer'){
-        // Ventral thrusters support the forward vanes and define hover clearance.
-        part(root,cyl,'steel',.042,-.079,s*.095,.078,.09,.078)
-        part(root,cyl,'recess',.042,-.128,s*.095,.065,.014,.065)
-        part(root,cyl,'heat',.042,-.139,s*.095,.047,.009,.047)
-        continue
-      }
       if(!jet&&['carrier','dreadnought'].includes(variant))continue
       for(const x of jet?[-.27]:[-.251,.251]) {
         const engine=new T.Group()
-        const z=s*(jet?.307:variant==="saucer"?.246:.353)
+        const z=s*(jet?.307:.353)
         engine.position.set(x,jet?.06:-.018,z)
         engine.rotation.z=jet?Math.PI/2:Math.PI
         root.add(engine)

@@ -88,7 +88,7 @@ test('all production frames have grounded, finite Foundry assemblies at both det
           assert.ok(a.array.every(Number.isFinite),ch.id+' '+o.name);
         }
       });
-      if(ch.id==='petrel'||ch.id==='monitor'){
+      if(u.design.mobility==='hover'){
         assert.ok(rest.min.y>.04&&rest.min.y<.40,ch.id+' repulsor clearance '+rest.min.y)
       }else if(!u.flying)assert.ok(Math.abs(rest.min.y)<1e-4,ch.id+' '+rest.min.y);
       for(const t of u.turrets)assert.ok(t.muzzles.length,ch.id);
