@@ -255,12 +255,21 @@ function buildLo(t: Template): void {
       // Match rigid sections by function. Some fine receiver components
       // disappear entirely at distance, so mesh order is not stable.
       const lo = buildFoundryUnit(t.design, t.team, true, (l,w) => contactShadow(l,w));
-      const sections = new Map<string, THREE.BufferGeometry>();
-      lo.root.traverse(o => { if (o instanceof THREE.Mesh && o.name) sections.set(o.name, reduceDistantSection(o.geometry, t.unit.S)); });
+      // A moving chassis can have more than one 'hull'. Keep each
+      // section in traversal order within its role, so a hip casting
+      // can't replace the independently aiming torso above it.
+      const sections = new Map<string, THREE.BufferGeometry[]>();
+      lo.root.traverse(o => {
+        if (!(o instanceof THREE.Mesh) || !o.name) return;
+        const part = reduceDistantSection(o.geometry, t.unit.S);
+        const parts = sections.get(o.name);
+        if (parts) parts.push(part);
+        else sections.set(o.name, [part]);
+      });
       // A fine moving part can be missing in an authored field model.
       // Keep the joint alive with its own reduced mesh. Never compact the
       // original near buffer used for aiming and close views.
-      t.lo = t.meshes.map(m => sections.get(m.name) ??
+      t.lo = t.meshes.map(m => sections.get(m.name)?.shift() ??
         boundedSection(m.geometry, t.unit.S, 'attachment'));
       return;
     }

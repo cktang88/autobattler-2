@@ -902,3 +902,35 @@ test('Drone shafts counterrotate without reversing between slow frames and coast
   rig.update(.05);
   assert.ok(Math.abs(Math.abs(wrap(read()[0]-rest[0]))-1.5)<1e-6);
 });
+
+test('Kronos keeps its moving torso and hip casting distinct at field and formation distances', async () => {
+  const mode = await import('../src/client/foundry-mode.ts');
+  const previous = mode.foundryEnabled();
+  mode.setFoundryEnabled(true);
+  const layer = new UnitLayer();
+  try {
+    const { STARTER_DESIGNS } = await import('../src/shared/starters.ts');
+    const rig = layer.acquire(STARTER_DESIGNS.find(d => d.name === 'Kronos')!, 1);
+    rig.update(0);
+    layer.submit(rig, 'normal', 'formation');
+    layer.flush();
+    const { meshes, lo, formation } = rig.tpl;
+    const chest = meshes.findIndex(m => m.name === 'hull' && m.parent?.userData.torso);
+    const hips = meshes.findIndex(m => m.name === 'hull' && !m.parent?.userData.torso);
+    assert.ok(chest >= 0 && hips >= 0 && lo && formation);
+    for (const sections of [lo, formation]) {
+      assert.notEqual(sections[chest], sections[hips]);
+      for (const index of [chest, hips]) {
+        const full = meshes[index].geometry, distant = sections[index];
+        full.computeBoundingBox();
+        distant.computeBoundingBox();
+        const size = full.boundingBox!.getSize(new THREE.Vector3()), far = distant.boundingBox!.getSize(new THREE.Vector3());
+        assert.ok(far.z > size.z * .85 && far.z < size.z * 1.15, 'preserve shoulder and waist widths');
+        assert.ok(Math.abs(distant.boundingBox!.max.y - full.boundingBox!.max.y) < size.y * .15, 'keep upper and lower castings on their side of the waist');
+      }
+    }
+  } finally {
+    layer.dispose();
+    mode.setFoundryEnabled(previous);
+  }
+});
