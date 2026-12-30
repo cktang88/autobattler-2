@@ -12,7 +12,7 @@ Build a fighting force from purpose-built vehicles, weapons and equipment in thi
 
 [![Matriarch walking and firing its 240 mm siege cannon in battle](docs/screenshots/matriarch.gif)](docs/screenshots/matriarch.mp4)
 
-[Real-time clip](docs/screenshots/matriarch.mp4) · [Title screen](docs/screenshots/command-menu.jpg) · [Unit Designer](docs/screenshots/matriarch-workbench.jpg) · [All 41 frame roles and same-gun comparisons](docs/hull-roles.md)
+[Real-time clip](docs/screenshots/matriarch.mp4) · [Title screen](docs/screenshots/command-menu.jpg) · [Unit Designer](docs/screenshots/matriarch-workbench.jpg) · [All 45 frame roles and same-gun comparisons](docs/hull-roles.md)
 
 Select **Matriarch** on the title screen to inspect the command walker, or **Watch battle** to see it in a live skirmish. Its independently traversing cannon recoils between two fixed armored cheeks. Keep allies within 30 m for a 15% fire rate bonus.
 
@@ -52,7 +52,7 @@ The Monarch (Colossus) carries its long gun on a twin-ram recoil sled. The Siege
 
 [![Strike Jet ejecting paired missiles before their motors light in slow motion](docs/screenshots/strike-jet-release.gif)](docs/screenshots/fire-review/)
 
-[Inspect the close-range firing sequences for all 41 chassis](docs/screenshots/fire-review/)
+[Inspect the original 41 close-range firing sequences](docs/screenshots/fire-review/)
 
 The Warden and Warhulk fire from traversing gun mounts. The Heavy Helicopter’s flak batteries sit above the rotor disks, and the Strike Jet ejects missiles from paired nacelle pods before their motors ignite. The Strategic Bomber fires down from a belly turret while the Lance carries its accelerator between two forward trunnions.
 
@@ -100,7 +100,7 @@ The wall-clock recording includes the stalls on the software renderer. The simul
 
 ## Weapon gallery
 
-[Browse all 83 weapons in close and overhead views](docs/concepts/arsenal/README.md) · [Guided stores and railguns](docs/concepts/arsenal/02.jpg) · [Artillery and optics](docs/concepts/arsenal/03.jpg) · [Flak and melee](docs/concepts/arsenal/05.jpg)
+[Browse the earlier 83-weapon study in close and overhead views](docs/concepts/arsenal/README.md) · [Guided stores and railguns](docs/concepts/arsenal/02.jpg) · [Artillery and optics](docs/concepts/arsenal/03.jpg) · [Flak and melee](docs/concepts/arsenal/05.jpg)
 
 The weapon sheets show each assembly under studio lighting. The [41 chassis comparisons](docs/concepts/README.md) show how the weapons fit the vehicles in battle. Look for the raised stern turrets on Citadel and the alternating gun positions on Landtrain.
 
@@ -143,7 +143,7 @@ From top to bottom, Raider carries paired laser forearms, Hunter has an offset r
 
 [Front lines](docs/screenshots/bastion-ranks.jpg) · [Ground view of the same battle](docs/screenshots/foundry-close.jpg) · [Earlier battle footage on Frost Steppe](docs/screenshots/foundry.gif)
 
-The [Foundry builders](src/client/proto3d/foundry) cover 41 chassis and 83 weapons. Profiles share structural families, and most passive upgrades have no separate exterior model. Run `node --test test/foundry.test.ts test/ammo3d.test.ts` to check geometry, moving parts and weapon bindings.
+The [Foundry builders](src/client/proto3d/foundry) cover 45 chassis and 83 weapon designs, including two retired melee weapons. Profiles share structural families, and most passive upgrades have no separate exterior model. Run `node --test test/foundry.test.ts test/ammo3d.test.ts` to check geometry, moving parts and weapon bindings.
 
 ## Screenshots
 
@@ -193,7 +193,7 @@ saves its data on shutdown, so nothing is lost. Health check: `GET /api/health`.
 
 ## How it plays
 
-1. **Garage** — Pick one of 41 frames. Each comes with its own running gear, weapon positions and equipment bays. Search by frame, drive or weapon to see the carriers for a particular gun.
+1. **Garage** — Pick one of [45 frames](docs/hull-roles.md). Each comes with its own running gear, weapon positions and equipment bays. Search by frame, drive or weapon to see the carriers for a particular gun.
    - **Weapons** — Each station accepts a short list of compatible weapons. The five grades are W1 Light, W2 Standard, W3 Heavy, W4 Siege and W5 Capital. Most twin mounts take a matching pair. A Warden can carry a 120 mm cannon, while a Thunderhead uses a dedicated four-legged howitzer carriage.
    - **Equipment** — Armor and utilities fit separate bays. Adding a sensor or changing a plate leaves the gun positions alone. Frame changes retain compatible equipment and fit a default weapon when the old armament cannot transfer.
    - **Range** — Ranged weapons start at 40 m before chassis and module modifiers. The three flame projectors reach
@@ -205,13 +205,35 @@ saves its data on shutdown, so nothing is lost. Health check: `GET /api/health`.
      its current course will be when the round arrives). Slow artillery shells and rockets can still be slipped
      by a target that changes course mid-flight; turrets only fire once aligned.
 2. **Deck** — bring up to 9 designs into a match.
-3. **Rounds** — each round you get supply (300, +50/round, unspent carries over), buy units from your deck
-   and place them on your half of the grid, or upgrade units you already own (up to level 3). Placements
-   are secret until both sides commit; placed units persist and redeploy every round.
+3. **Rounds** — Start with 600 supply. Income increases by 120 each round and unspent supply carries over.
+   Buy blocks from your deck, place them on your half of the grid or upgrade existing units to level 3. Both sides
+   commit before placements are revealed. Units redeploy every round.
 4. **Battle** — fully automatic and deterministic. The loser takes damage based on the enemy's surviving
    units. Start at 100 HP and lose when you reach zero. Hold `Alt` during combat to show all health bars.
 
+### Your first nine designs
+
+Search **Loadout** by name, weapon or role. Select a design in your collection, then the card it replaces. **Use starter deck** restores this lineup and **Undo** brings back the previous one. Your saved designs stay in the garage.
+
+| Design | Supply | What one purchase does |
+| --- | ---: | --- |
+| Buzzsaw | 110 | Eight fast scouts raid the flanks and reveal cloaked units within 25 m. |
+| Breacher | 130 | An armored crawler charges with a hammer. Its demolition charge hits enemies within 10 m of the hull when it dies. |
+| Riot Guard | 110 | Two tracked vehicles each fire a pair of scatterguns. Put them between an incoming swarm and your long guns. |
+| Skywall | 80 | Two quad 20 mm mounts cover the formation against aircraft. They cannot engage ground units. |
+| Specter | 200 | A cloaked 8×8 skirmisher fires a Gauss gun from 60 m and backs away from pursuers. |
+| Thunderhead | 80 | A walking howitzer fires over the screen. Keep the enemy outside its minimum range. |
+| Field Medic | 110 | Repairs a wounded ally within 30 m and shields the group within 15 m. |
+| Nightfall | 130 | One jet bomber drops two loads of bombs on a pass. |
+| Valkyrie | 150 | One heavy helicopter covers the advance with twin autocannons and boosts nearby allies’ fire rate by 12%. |
+
+Try two Riot Guards, a Skywall, a Buzzsaw, a Field Medic and a Thunderhead for exactly **600 supply**. For an air opening, take Nightfall, Valkyrie, Skywall, Riot Guard and Breacher for the same price.
+
+Search **Riot** for five more ways to clear a swarm. **Dynamo** chains lightning through shields, **Quake** shoves enemies apart, **Barrage** lobs grenades, **Darts** shoots through columns and **Rotary** builds up sustained fire. [Compare all six ground loadouts and their counters](docs/riot.md).
+
 ### Tug of War
+
+The starting roster includes the Kestrel bomber and Viper gunship. Both are individual aircraft available at the first tier, alongside Riot Guard and Skywall.
 
 A real-time mode (main menu → choose a game mode → **Tug of War**), against the AI (easy / normal / hard) or in Multiplayer (quick
 match, or a private game with a join code). One endless battle on its own field: half the standard width and a

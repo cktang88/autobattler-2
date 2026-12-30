@@ -11,11 +11,12 @@ The figures below use a level-one shooter with no optional equipment. First hit 
 | Napalm Projector | Bunker Crawler | Closes at 9.2 m/s. Its two reactive charges help it cross an exposed lane. First hit from 100 m at 6.00 s. |
 | Napalm Projector | Monolith Hull | Closes at 6.7 m/s behind a 380-point shield, with 2,340 HP and 22 armor. First hit from 100 m at 8.10 s. |
 | Railgun | Monarch Frame | 127.5 m reach, 17°/s turret traverse. First hit from 150 m at 2.50 s. |
-| Railgun | Backstop Crawler | 110 m reach, 23°/s turret traverse and 152°/s hull turn. First hit from 150 m at 6.00 s. |
+| Railgun | Backstop Crawler | 110 m reach, 23°/s turret traverse and 152°/s hull turn. First hit from 150 m at 4.95 s. |
+| Railgun | Mastiff 8×8 | Matches the Backstop’s 110 m reach but closes at 13.3 m/s. First hit from 150 m at 2.50 s. |
 
 For **Kite** orders the band below is a percentage of the selected weapon's reach. The unit backs off below the lower threshold and closes beyond the upper threshold, subject to minimum range, terrain and movement orders. A blank entry uses the shared handling rules for that drive.
 
-## All 41 frames
+## All 45 frames
 
 | Frame | Role | Built-in effect or trade-off | Kite band |
 | --- | --- | --- | --- |
@@ -60,6 +61,10 @@ For **Kite** orders the band below is a percentage of the selected weapon's reac
 | Weaver Titan | Mobile command | Move 20% faster and reveal cloaked contacts within 60 m. Light titan armor. | 67%–86% |
 | Lance Dreadnought | Capital sniper | Open at +40% damage. Recharge after 5 s ready. Full reverse. | 80%–95% |
 | Monolith | Bulwark | Recover 1% hull per second after 2 s safe. Move 18% slower and hold close. | 28%–52% |
+| Petrel Skimmer | Fast attack | Track 35% faster. Hold a loaded gun for 2 s to deal 32% extra damage on the opening salvo. | 78%–91% |
+| Jackal 6×6 | Forward observer | Reveal cloaks within 35 m. Hits mark targets for +9% allied damage for 2.5 s. | 72%–90% |
+| Mastiff 8×8 | Mobile gun system | Projectiles travel 35% faster with 40% less spread. Trade 28% wheel speed for stability. | 69%–88% |
+| Monitor Hovercraft | Shield ferry | Project 105 shield per ally within 20 m. The shield plant cuts hover speed by 47%. | 42%–61% |
 
 ## Reproduce the comparisons
 
@@ -71,6 +76,6 @@ HULL_METERS=150 node scripts/hull-check.ts railgun
 node --test test/hull-roles.test.ts
 ```
 
-The first command tests 184 unique single-weapon fits using the first compatible station. Each fires at a stationary level-three Warhulk or an airborne Dreadnought for anti-air weapons. The drill checks whether the weapon can reach and hit, with a 35-second allowance for the first shot. It does not predict the winner of an equal-supply fight. Squad count, target selection, formation and incoming fire all matter there.
+The first command tests 203 unique single-weapon fits across the 81 active weapons using the first compatible station. Each fires at a stationary level-three Warhulk or an airborne Dreadnought for anti-air weapons. The drill checks whether the weapon can reach and hit, with a 35-second allowance for the first shot. It does not predict the winner of an equal-supply fight. Squad count, target selection, formation and incoming fire all matter there.
 
 See [frame compatibility](../src/shared/frames.ts), [combat systems](../src/shared/hullRoles.ts) and [fitted statistics](../src/shared/stats.ts) for the underlying values.
