@@ -14,13 +14,13 @@ export function leviathan(h:Tooling,far:boolean){
     [-71,-67,144,194],[67,-72,149,185],[191,-61,204,267],[346,-31,117,236],[476,7,68,161])
   cast('armor',[12,34,191,174],[93,46,237,277],[244,34,239,298],
     [383,26,151,314],[466,21,85,189],[554,35,61,93])
-  // Sleeve well, slew bearing and separate race keepers. The skirt on
-  // the saddle bottoms at 356 when travelling. The fixed jaws finish
-  // below it and carry their load out into the two front bogies.
+  // Fixed cross-roller bearing. The split ring passes its load down
+  // the six angled webs directly into the two front bogies.
   turn('steel',[155,202,0],[155,268,0],335,286,48)
   turn('recess',[155,266,0],[155,297,0],288,261,48)
   turn('steel',[155,294,0],[155,319,0],229,215,48)
-  turn('recess',[155,317,0],[155,333,0],203,198,40)
+  turn('recess',[155,317,0],[155,338,0],207,202,40)
+  turn('steel',[155,334,0],[155,349,0],216,205,44)
   const radial=(a:number,r:number,y:number):Point=>[155+r*Math.cos(a)/length,y,r*Math.sin(a)/width]
   function sector(tag:Surface,a:number,b:number,contour:[number,number][]){
     const n=far?3:7

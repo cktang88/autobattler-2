@@ -79,9 +79,35 @@ export function station(system:string, width:number, paired:boolean, far:boolean
   }
   const gap=width*.5;
   if(system==='yoke'){
-    if(chassis==='goliath'&&kind==='tesla'){
+    if(chassis==='goliath'&&kind==='inferno'){
+      // The projector has a deep fuel block behind its pin. Carry the
+      // weight through side stirrups clear of the central recoil path.
+      ring(.012,.219,.034,'steel');
+      ring(.034,.197,.016,'recess');
+      ring(.045,.159,.018,'steel');
+      for(const s of [-1,1]){
+        skin([[-.148,.019,.087,.155,.204],[-.088,.024,.164,.167,.248],
+          [.066,.037,axis+.036,.174,.257],[.155,.128,axis+.041,.172,.222]],s,'steel');
+        skin([[-.128,.056,.141,.213,.267],[.012,.071,.241,.218,.293],
+          [.123,.128,axis+.041,.215,.274],[.183,.207,axis+.026,.195,.254]],s,'armor');
+        for(const [d,r,w,tag] of [[.218,.097,.149,'steel'],[.291,.078,.027,'armor'],
+            [.312,.051,.02,'recess'],[.325,.033,.016,'trim']] as const){
+          piece(new T.CylinderGeometry(r,r,w,far?10:24),tag,.082,axis,s*d).rotation.x=Math.PI/2;
+        }
+        if(!far){
+          for(const a of [0,2.094,4.188]){
+            piece(new T.CylinderGeometry(.009,.009,.015,6),'steel',
+              .082+.064*Math.sin(a),axis+.064*Math.cos(a),s*.307).rotation.x=Math.PI/2;
+          }
+          piece(new T.CylinderGeometry(.039,.037,.111,12),'steel',-.071,.129,s*.231).rotation.x=Math.PI/2;
+          piece(new T.CylinderGeometry(.021,.021,.018,8),'trim',-.071,.129,s*.292).rotation.x=Math.PI/2;
+        }
+      }
+      return g;
+    }
+    if(chassis==='goliath'&&(kind==='tesla'||kind==='cannon')){
       // Suspended fork. A clear throat between the lugs lets the
-      // capacitor nose pitch up at an aircraft crossing the front.
+      // slide or capacitor clear the underside on elevation.
       ring(.016,.223,.052,'steel');
       ring(.047,.192,.028,'recess');
       for(const s of [-1,1]){
@@ -134,11 +160,10 @@ export function station(system:string, width:number, paired:boolean, far:boolean
   if(chassis==='goliath'&&kind==='avenger'&&!paired){
     // A shallow stepped well leaves the low sector open. The outer
     // tubes of the rotary pass below the centreline on every turn.
-    ring(.005,.321,.047,'steel');
-    ring(.036,.281,.032,'recess');
-    ring(.066,.256,.036,'steel');
-    ring(.086,.222,.015,'trim');
-    ring(.098,.185,.018,'recess');
+    ring(.002,.321,.043,'steel');
+    ring(.024,.294,.033,'recess');
+    ring(.041,.268,.024,'steel');
+    ring(.046,.269,.006,'trim');
   }else if(!direct){
     ring(.013,base*1.135,.081,'steel');
     ring(.034,base*1.053,.059,'recess');
@@ -357,16 +382,21 @@ export function station(system:string, width:number, paired:boolean, far:boolean
     // Faceted wedge on a wide race. Both cheek magazines and the
     // articulated feed turn with the gun so the belt cannot wind up.
     for(const s of sides){
-      skin([[-.664,.154,.296,0,.249],[-.474,.113,.397,0,.486],[-.184,.107,.428,0,.589],
-        [.062,.099,.404,.106,.594],[.378,.13,.341,.153,.41],[.563,.191,.266,.139,.237]],s,'armor');
+      skin([[-.664,.154,.296,0,.249],[-.474,.113,.397,.161,.486],[-.184,.057,.428,.192,.589],
+        [.062,.042,.404,.183,.594],[.378,.064,.341,.176,.41],[.563,.152,.266,.168,.237]],s,'armor');
       skin([[-.58,.109,.262,.216,.352],[-.398,.091,.352,.322,.549],[-.063,.112,.367,.421,.619],
         [.234,.152,.281,.381,.51],[.319,.181,.24,.316,.421]],s,'steel');
       skin([[-.535,.186,.303,.303,.391],[-.356,.134,.389,.38,.582],[-.051,.154,.377,.47,.628],
         [.141,.193,.328,.451,.573]],s,'armor');
       skin([[-.22,.148,.39,.485,.618],[-.175,.151,.388,.488,.627]],s,'team');
-      skin([[-.419,.342,.417,.076,.332],[-.171,.36,.459,.117,.349],[.062,.345,.42,.151,.304],
-        [.315,.276,.366,.15,.25],[.41,.227,.321,.14,.203]],s,'steel');
+      skin([[-.419,.342,.417,.156,.332],[-.171,.36,.459,.186,.349],[.062,.345,.42,.18,.304],
+        [.315,.276,.366,.17,.25],[.41,.227,.321,.166,.221]],s,'steel');
       skin([[-.241,.394,.464,.166,.315],[.033,.374,.437,.161,.311],[.261,.319,.395,.171,.253]],s,'armor');
+      // A U-shaped carrying web leaves the rotary's breech heel room
+      // to descend when the barrel rises. No transverse plate under it.
+      skin([[-.348,.036,.202,.197,.315],[-.121,.016,.274,.21,.352],
+        [.104,.016,.251,.194,.329],[.309,.066,.172,.195,.302]],s,'steel')
+      shaft('steel',.082,axis,s*.225,.091,.176,'z',far?10:24)
       // Split magazine shoulders. The upper lids hinge at the front of
       // the bustle and rake outwards, exposing a narrow side service bay.
       skin([[-.526,.223,.308,.309,.406],[-.364,.196,.38,.442,.591],[-.253,.203,.352,.492,.647]],s,'steel');

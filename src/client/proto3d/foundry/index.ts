@@ -9,8 +9,8 @@ import { outboardStations } from '../../../shared/outriggers.ts';
 import {titanWalker} from './titanWalker.ts';
 import {aegisDeck,radarBlade,aegisDepression} from './aegis.ts';
 import { support, raisedRace } from './sponsons.ts';
-import { avengerDepression, warhulkArm } from './warhulkArm.ts';
-import { siegeDepression } from './leviathanMount.ts';
+import { warhulkGun, warhulkPod, warhulkArm } from './warhulkArm.ts';
+import { leviathanGun } from './leviathanMount.ts';
 import { contactPhase, spiderStride } from './giantGait.ts'
 import { inductionShield } from './induction.ts'
 import { stormCrown } from './stormProjectors.ts'
@@ -434,7 +434,7 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
     const raiderWidth=mod.id==='atgm'?.789:mod.id==='ac20'?.724:.685;
     const breadth=scale*(ch.id==='raider'?raiderWidth:aircraftPod?(mod.id==='aamissile'?1.09:.867):wingPod?.756:lowScope?.645:siegePair?.42:warlord?(mod.id==='cannon'?.433:.496):tool?.68:shoulders?.69:paired?.551:rack?.824:giant?.831:.725);
     const hoverPin=ch.id==='saucer'&&main?peregrineSeat(mod.id):undefined;
-    const spacing=hoverPin?scale*hoverPin.spacing:sharedBattery&&main?W*.137:strider?W*.352:siegePair?W*.151:shoulders?scale*.408:breadth*(rack?.292:.267);
+    const spacing=hoverPin?scale*hoverPin.spacing:sharedBattery&&main?W*.168:strider?W*.352:siegePair?W*.151:shoulders?scale*.408:breadth*(rack?.292:.267);
     const axis=hoverPin?hoverPin.pin:ch.id==='warden'?.314:ch.id==='aegis'?.32:ch.id==='carriage'?.298:profile==='torso'?.259:profile==='recon'?.254:rack?.314:artillery?.335:giant?.312:.276;
     const mouth=paired||strider?spacing/scale:0;
     const gap=mouth+(breadth/scale)*(rack?.249:.201);
@@ -602,13 +602,12 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
         }else{
           t.depression=c=>.118+.912*T.MathUtils.smoothstep(c,-.34,.19);
         }
-      }else if(ch.id==='goliath'&&mod.id==='tesla'){
-        const drop=.389;
+      }else if(ch.id==='goliath'){
+        const drop=!outrigger.down?.198:mod.id==='inferno'?.288:.389;
         const fork=station('yoke',.30,false,far,0,mod.id,mod.category,drop,giant,0,false,ch.id);
-        fork.rotation.x=Math.PI;
+        if(outrigger.down)fork.rotation.x=Math.PI;
         bake('bearing'+index,fork,yaw,scale,scale,scale);
-        pitch.position.set(.082*scale,-drop*scale,0);
-        t.elevation=c=>.921-.321*T.MathUtils.smoothstep(-c,.52,.827);
+        pitch.position.set(.082*scale,(outrigger.down?-drop:drop)*scale,0);
       }else if(!fixed){
         const underRack=ch.id==='titan'&&outrigger.down&&mod.id==='missilebattery';
         // A suspended battery needs clearance above the top row of
@@ -628,6 +627,7 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
         bake('bearing'+index,mount,yaw,scale,scale,scale);
         pitch.position.set(.082*scale,(outrigger.down?-offset:offset)*scale,0);
       }
+      if(ch.id==='goliath')warhulkPod(t,outrigger,mod.id)
     }else if(weaver&&main){
       yaw.position.set(weaverPin.pivot*W,weaverPin.race*W,0)
       pitch.position.set(weaverPin.throw*W,weaverPin.height*W,0)
@@ -770,41 +770,17 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
           // tracked hull keeps its recessed turntable.
           yaw.position.y+=(.103+raisedRace(bearing,.037,.265,far))*scale;
         }
-        if(ch.id==='goliath'&&raised&&(rotaryKeep||primary?.id==='skyfortress')){
-          // Neither barrel can intrude on the other while the director
-          // traverses independently above the rising breech.
-          if(main)t.elevation=rotaryKeep?()=>.225:()=>.357;
-          else t.depression=rotaryKeep?()=>.27:()=>.204;
-        }
-        if(main && ch.id==='leviathan'){
-          // Depress over the two magazine shoulders while withdrawing.
-          // The sleeve nests inside the transfer well when firing forward.
-          const stroke=H*.246;
-          raisedRace(bearing,.203+stroke/scale,.304,far);
-          yaw.position.y+=.293*scale;
-          t.lift={rest:yaw.position.y,stroke,start:-.42,end:-.81};
-        }
-        if(main && (ch.id==='bastion'||ch.id==='goliath'||offsetBreacher)){
+        if(ch.id==='goliath')warhulkGun(t,main,mod.id,primary?.id??'',H,raised>0)
+        if(main && ch.id==='leviathan')yaw.position.y=.373*H;
+        if(main && (ch.id==='bastion'||offsetBreacher)){
           // Begin the Crab's lift before crossing the inboard filter pack.
           // Full extension clears the fan when the nose is pointed away.
-          const [travel,start,end]=offsetBreacher ? [.24,.83,-.25]
-            : ch.id==='bastion' ? [.257,.28,-.32]
-            // The Avenger's spinning outer tubes sweep the forward
-            // arm before the centerline reaches a broadside.
-            : rotaryKeep ? [.354,1,.71]
-            : [.247,.14,-.41];
-          if(rotaryKeep){
-            yaw.position.y+=.03*H;
-            t.depression=avengerDepression;
-          }
+          const [travel,start,end]=offsetBreacher ? [.24,.83,-.25] : [.257,.28,-.32];
           const stroke=H*travel;
           t.lift={rest:yaw.position.y,stroke,start,end};
           // Nested piston sleeve retracts into the well below the deck.
-          const shrouded=offsetBreacher || ch.id==='goliath';
-          if(shrouded){
-            raisedRace(bearing,stroke/scale,offsetBreacher?.244:.26,far);
-          }
-          const neck=shrouded ? .042 : stroke/scale;
+          if(offsetBreacher)raisedRace(bearing,stroke/scale,.244,far);
+          const neck=offsetBreacher ? .042 : stroke/scale;
           const sleeve=new T.Mesh(new T.CylinderGeometry(.21,.223,neck+.05,far?12:32));
           sleeve.position.y=.048-neck/2;
           sleeve.name='steel';
@@ -822,16 +798,7 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
           t.table=turrets[leader].yaw;
         }
       }
-      if(ch.id==='leviathan'&&main){
-        if(sister){
-          // Limit toe-in at the outer edge of the other tube. The wider
-          // missile pack also needs clearance from the outboard journal.
-          t.shoulderArc=mod.id==='siege240'?.186:mod.id==='missilebattery'?.211:.327;
-          t.table=turrets[leader].yaw;
-        }
-        if(mod.id==='siege240')t.depression=siegeDepression;
-        if(mod.id==='missilebattery')t.depression=()=>.512;
-      }
+      if(ch.id==='leviathan'&&main)leviathanGun(t,mod.id,paired,sister?turrets[leader].yaw:undefined)
       if(lanceFlak){
         pitch.position.x=lanceBed.flakLead*scale;
         // Keep the two low tubes above the cantilever when swivelling

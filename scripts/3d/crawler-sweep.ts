@@ -61,7 +61,10 @@ export function sweepCrawler(chassis:string,guns:string[]) {
           if (hit) assert.fail(chassis+' '+guns.join('/')+' '+weapon.id+' tube '+tube+
             ' buried in '+hit.name+' at '+degrees+'°, y='+y+', far='+far);
           if(checkSeat){
-            point.set(radius*Math.cos(a),y,radius*Math.sin(a));
+            // At a mechanical stop there is no shot toward the original
+            // order. Test the actual forward aperture, including its seat.
+            if(gun.atStop) point.copy(tip).addScaledVector(axis,.25);
+            else point.set(radius*Math.cos(a),y,radius*Math.sin(a));
             const mask=obstacle(parts,undefined,i,tip,point);
             if(mask)assert.fail(chassis+' '+guns.join('/')+' '+weapon.id+' tube '+tube+
               ' masked by '+mask.name+' at '+degrees+'°, y='+y+', far='+far);

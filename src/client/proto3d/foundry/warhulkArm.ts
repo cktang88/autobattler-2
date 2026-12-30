@@ -1,18 +1,42 @@
 import * as T from 'three'
 import type {Outrigger} from '../../../shared/outriggers.ts'
+import type {Turret} from '../weapons3d.ts'
 
-// Stops are measured to the lowest spinning barrel. Lower the rotary
-// through the cleft at the bow, hold up over the two arms, then open
-// the full depression arc over the track sides. The stern has a second
-// narrow channel between its two radiator cassettes.
-export function avengerDepression(c:number) {
-  const {smoothstep}=T.MathUtils
-  const broadside=1-smoothstep(c,.654,.885)
-  const bow=smoothstep(c,.994,1)
-  const radiators=smoothstep(-c,.555,.819)
-  const stern=smoothstep(-c,.953,.998)
-  const spar=1-smoothstep(c,.88,.955)
-  return .286+.014*spar+.298*broadside+.073*bow-.128*radiators+.068*stern
+// The rotary follows the low lane between the front armor packs. Leave
+// the high radiator deck to the hull drive. A flak gun keeps its full
+// horizon and a separate rooftop mount rotates above the working breech.
+export function warhulkGun(t:Turret,main:boolean,id:string,primary:string,H:number,bridge:boolean) {
+  const rotary=primary==='avenger'
+  if(!main){
+    t.depression=()=>rotary?.115:.151
+    return
+  }
+  if(rotary){
+    const arc=104*Math.PI/180
+    t.yaw.position.y=.234*H
+    t.sweep=[-arc,arc]
+    // The long jacket travels between the two knuckles, crosses the
+    // outboard service arm, then gains clearance over the bogies.
+    t.depression=c=>.136+.125*T.MathUtils.smoothstep(c,.868,.992)
+      +.067*(1-T.MathUtils.smoothstep(c,.136,.528))
+    // When the director bridge carries its own flak cannon, leave
+    // that gun a clear line to a close flyer above the rotary jacket.
+    t.elevation=()=>bridge?.131:.196
+  }else {
+    t.elevation=()=>id==='skyfortress'?(bridge?.193:.357):.39
+    t.depression=()=>.036
+  }
+}
+
+// A cantilever turns outward past the beam but cannot cross behind its
+// own leading drive case. A roof-mounted antiaircraft pod is unrestricted.
+export function warhulkPod(t:Turret,pt:Outrigger,id:string) {
+  if(!pt.down)return
+  const inside=(pt.seat[2]<0?51:89)*Math.PI/180,outside=142*Math.PI/180
+  t.sweep=pt.seat[2]<0 ? [-outside,inside] : [-inside,outside]
+  if(id==='tesla')t.elevation=c=>.731-.331*T.MathUtils.smoothstep(-c,.27,.71)
+  else t.elevation=()=>id==='inferno'?.417:.314
+  t.depression=()=>id==='inferno'?.334:.515
 }
 
 type Rail=[x:number,low:number,high:number,inside:number,outside:number]
@@ -63,11 +87,11 @@ export function warhulkArm(pt:Outrigger,far:boolean){
     m.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),d.normalize())
     hardware.add(m)
   }
-  beam('steel',[.262,.129,.173,.328,.432],[.359,.122,.193,.361,.484],[.482,.104,.162,.427,.566],
-    [end,.091,.136,z-r,z+r*.87],[x+.011,y+.024,.127,z-.038,z+.029])
+  beam('steel',[.262,.129,.173,.328,.432],[.359,.122,.193,.361,.484],[.482,.096,.143,.427,.566],
+    [end,.083,.126,z-r,z+r*.87],[x+.011,y+.024,.127,z-.038,z+.029])
   beam('armor',[.257,.151,.192,.351,.415],[.33,.134,.218,.336,.48],
-    [.451,.125,.183,.403,.545],[.512,.121,.159,.476,.575])
-  beam('armor',[.518,.105,.159,.481,.575],[end,.106,.147,z-.049,z+.037],
+    [.451,.112,.157,.403,.545],[.512,.104,.137,.476,.575])
+  beam('armor',[.518,.094,.137,.481,.575],[end,.087,.125,z-.049,z+.037],
     [x+.016,y+.051,y+.073,z-.027,z+.023])
   pin('steel',[x,y+.003,z],[x,.124,z],r,r*.92,24)
   pin('recess',[x,y-.005,z],[x,y+.021,z],r*.88,r*.88,24)

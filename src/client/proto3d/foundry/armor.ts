@@ -492,9 +492,10 @@ export function armor(h: Tooling, id: string, far: boolean, floor=-.321, weapons
     return juggernaut(h,far)
   } else if(id==='goliath'){
     warhulk(h,far)
-    if(sideFeed)return warhulkFeed(h,far)
+    if(sideFeed)warhulkFeed(h,far)
+    return
   } else if(id==='leviathan'){
-    leviathan(h,far)
+    return leviathan(h,far)
   }
   const [x,y]=turretBeds[id]
   disc('steel',x,y-.127,0,.181,.089,n)

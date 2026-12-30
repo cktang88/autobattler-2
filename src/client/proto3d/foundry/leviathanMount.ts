@@ -1,15 +1,23 @@
 import * as T from 'three'
 import type {Surface} from './hulls.ts'
+import type {Turret} from '../weapons3d.ts'
 
-// The two barrels follow a common turntable cam. A steep angle is
-// possible over the broadside. Back over the magazine truck both tubes
-// have to clear the high outer drum, including during convergence.
-export function siegeDepression(c:number) {
-  const {smoothstep}=T.MathUtils
-  const deck=smoothstep(c,-.872,-.71)
-  const broadside=1-smoothstep(Math.abs(c),.22,.52)
-  const bow=smoothstep(c,.988,1)
-  return .394+.084*deck+.133*broadside+.043*bow
+// Both guns traverse with the front truck. Stop short of the raised
+// magazine car. The follower can toe in from its own trunnion.
+export function leviathanGun(t:Turret,id:string,paired:boolean,host?:T.Group) {
+  const rack=id==='missilebattery'
+  if(host){
+    t.shoulderArc=id==='siege240'?.142:rack?.148:.152
+    t.table=host
+  }else{
+    const arc=104*Math.PI/180
+    t.sweep=[-arc,arc]
+    // Share the convergence angle. A single pin would put the whole
+    // inward slew on one long tube and let it cross the other jacket.
+    if(paired&&id!=='clusterhow')t.shoulderArc=rack?.141:.107
+  }
+  t.elevation=()=>rack?.401:id==='clusterhow'?.275:.128
+  t.depression=c=>rack?.368:.342+.041*T.MathUtils.smoothstep(c,.831,.988)
 }
 
 type Cheek=[x:number,bottom:number,top:number,inner:number,outer:number]
@@ -19,7 +27,7 @@ type Cheek=[x:number,bottom:number,top:number,inner:number,outer:number]
 // even when a missile pack and a long cannon are fitted together.
 export function leviathanMount(far:boolean,paired:boolean,axis:number,rack:boolean){
   const g=new T.Group()
-  const inner=paired?.401:rack?.262:.211
+  const inner=paired?.507:rack?.278:axis>.32?.25:.211
   function fit(tag:Surface,geo:T.BufferGeometry,x=0,y=0,z=0){
     const m=new T.Mesh(geo)
     m.name=tag
@@ -34,30 +42,28 @@ export function leviathanMount(far:boolean,paired:boolean,axis:number,rack:boole
     if(d==='x')m.rotation.z=Math.PI/2
     if(d==='z')m.rotation.x=Math.PI/2
   }
-  // The transverse saddle rides up the central sleeve on withdrawal.
-  // Four sloped bolster webs replace a broad unsupported disk.
-  drum('steel',0,-.042,0,.338,.068,'y',40)
-  drum('recess',0,-.023,0,.361,.022,'y',40)
-  drum('steel',0,.012,0,.396,.066,'y',40)
-  drum('recess',0,.047,0,.414,.037,'y',40)
-  drum('armor',0,.076,0,.387,.035,'y',40)
-  drum('steel',0,.103,0,.315,.042,'y',36)
+  // A captured horizontal bearing. Four sloped bolster webs feed the
+  // thrust directly into the split ring fixed to the forward truck.
+  drum('steel',0,-.037,0,.359,.058,'y',40)
+  drum('recess',0,-.014,0,.373,.028,'y',40)
+  drum('steel',0,.005,0,.396,.041,'y',40)
+  drum('recess',0,.029,0,.414,.021,'y',40)
+  drum('armor',0,.045,0,.387,.022,'y',40)
   if(!far)for(let i=0;i<18;i++){
     const a=(i+.5)*Math.PI/9
-    drum('trim',.371*Math.cos(a),.096,.371*Math.sin(a),.008,.018,'y',6)
+    drum('trim',.371*Math.cos(a),.056,.371*Math.sin(a),.008,.014,'y',6)
   }
   // Split blast wall encloses the rotary loading path without closing
   // off the daylight between the two barrels.
   if(paired){
-    drum('steel',-.118,.133,0,.116,.085,'y',20)
-    drum('recess',-.118,.178,0,.103,.024,'y',20)
-    drum('armor',-.118,.197,0,.088,.034,'y',20)
-    pad('steel',.144,.119,0,.357,.052,.128)
+    pad('steel',.157,.078,0,.307,.078,.111)
+    drum('steel',.078,.121,0,.052,.074,'y',20)
+    drum('armor',.078,.154,0,.042,.018,'y',20)
     // Inboard journals tuck behind each receiver. The pin is aligned
     // with both pitch axes and the bridge ends before the throat.
-    drum('steel',.284,axis,0,.074,.226,'z',26)
+    drum('steel',.284,axis,0,.074,.362,'z',26)
     drum('steel',.284,.205,0,.061,.162,'y',18)
-    for(const s of [-1,1])drum('armor',.284,axis,s*.068,.087,.045,'z',24)
+    for(const s of [-1,1])drum('armor',.284,axis,s*.151,.087,.045,'z',24)
     if(!far){
       drum('recess',.351,axis,0,.04,.031,'x',20)
       drum('steel',.367,axis,0,.027,.02,'x',16)
@@ -71,7 +77,7 @@ export function leviathanMount(far:boolean,paired:boolean,axis:number,rack:boole
         drum('trim',.246,.151,z,.013,.094,'x',12)
         drum('armor',.298,.15,z,.039,.037,'z',16)
       }
-      for(const x of [-.176,-.14,-.104,-.068])pad('steel',x,.218,0,.023,.014,.087)
+      for(const x of [-.113,-.077,-.041,-.005])pad('steel',x,.062,0,.023,.019,.051)
     }
   }
   for(const s of [-1,1]){
@@ -96,15 +102,15 @@ export function leviathanMount(far:boolean,paired:boolean,axis:number,rack:boole
     }
     const z=(d:number)=>s*(inner+d)
     const web=paired?0:.164
-    cheek('steel',[-.381,.025,.089,-.291+web,-.044+web],[-.277,-.054,.108,-.328+web,.104],
-      [.103,-.068,.112,-.253+web,.191],[.331,-.021,.125,-.197+web,.147],
+    cheek('steel',[-.381,.011,.067,-.233+web,-.044+web],[-.277,-.047,.059,-.24+web,.104],
+      [.103,-.063,.071,-.235+web,.191],[.331,-.021,.084,-.197+web,.147],
       [.398,.064,.143,-.026,.103])
     cheek('armor',[-.325,.028,.073,.035,.121],[-.196,-.021,.137,.077,.211],
       [.082,-.033,.154,.131,.241],[.252,.036,.129,.105,.199])
     // Side sills carry their loads out to thick cheek journals. A dark
     // gap between the sills shows each rear feed path in plan.
-    cheek('steel',[-.522,.012,.164,-.109,.079],[-.246,-.05,.121,-.188,.229],
-      [.151,-.032,.107,-.228,.202],[.41,.063,.169,-.047,.183])
+    cheek('steel',[-.522,.012,.052,-.109,.079],[-.246,-.05,.056,-.188,.229],
+      [.151,-.032,.082,-.159,.202],[.41,.042,.169,-.047,.183])
     cheek('steel',[-.556,.067,.281,.011,.159],[-.319,.026,.367,.006,.253],
       [.046,.041,.377,.014,.259],[.325,.092,.391,.009,.197],[.473,.137,.272,.013,.104])
     cheek('armor',[-.603,.103,.261,.024,.134],[-.452,.067,.36,.003,.244],
@@ -114,7 +120,7 @@ export function leviathanMount(far:boolean,paired:boolean,axis:number,rack:boole
     cheek('team',[-.302,.073,.394,.016,.269],[-.214,.079,.405,.018,.277])
     // Stop the pin before the outer column of the 4×4 launcher. A
     // narrow single receiver needs the longer spindle on both sides.
-    drum('steel',.284,axis,z(.108),.126,paired?.277:.337,'z',28)
+    drum('steel',.284,axis,z(.108),.126,paired?.303:.337,'z',28)
     drum('steel',.284,axis,z(paired?-.021:-.081),.084,paired?.042:.075,'z',20)
     drum('recess',.284,axis,z(.273),.103,.028,'z',26)
     drum('armor',.284,axis,z(.292),.083,.022,'z',22)
