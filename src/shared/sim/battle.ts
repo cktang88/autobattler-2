@@ -1860,9 +1860,11 @@ export class Battle {
       const angle=raceBearing(w.sweep,x-u.x,y-u.y,u.angle);
       if (angle<w.sweep[0] || angle>w.sweep[1]) return true;
     }
+    let strike=0;
     if (w.up && t && (u.flying || t.flying)) {
       this.mountAt(this.ints[u.id],w);
-      if (this.strikeHeight(u,w,t,this.mpx,this.mpy,x,y)<0) return true;
+      strike=this.strikeHeight(u,w,t,this.mpx,this.mpy,x,y);
+      if (strike<0) return true;
     } else if (w.orbit && insideOrbit(w.orbit,x-u.x,y-u.y,u.angle)) return true;
     if (!w.lanes) return false;
     const dx=x-u.x, dy=y-u.y;
@@ -1876,7 +1878,10 @@ export class Battle {
     const range=Math.sqrt(dx*dx+dy*dy) * (u.stats.size>=4 ? .86 : 1);
     // A wide armored vehicle can be lower than a light walker. Its
     // footprint tells us how early to fire, never how high to aim.
-    return !laneOpen(w.lanes, t ? this.ints[t.id].aimLayer : laneLayer(.42), bearing-u.angle,range);
+    // When an aircraft has selected a lower plate on a tall walker,
+    // test the route to that same plate, not the masked upper contact.
+    const layer=strike>0 ? laneLayer(strike) : t ? this.ints[t.id].aimLayer : laneLayer(.42);
+    return !laneOpen(w.lanes,layer,bearing-u.angle,range);
   }
 
   private updateWeapons(I: Internal): void {

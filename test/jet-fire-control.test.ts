@@ -83,7 +83,7 @@ test('Gunship wing guns dip under the chin without losing the forward climb',()=
 test('a strafing jet aims below the tall walker’s torso when the upper contact crosses the wing',()=>{
   const tall={id:'titan',name:'titan',chassis:'titan',mobility:frameDrive('titan'),
     mounts:['annihilator','siegeplasma','cannon']};
-  for(const distance of [6,14]){
+  for(const distance of [5,6,8,10,14]){
     const battle=new Battle({seed:5,sides:[{designs:[],units:[]},{designs:[],units:[]}]});
     battle.spawnBlock(0,1,jet('strikejet','rocketL'),1,[{x:48,y:52}],20);
     battle.spawnBlock(1,2,tall,2,[{x:48,y:52-distance}],20);
@@ -103,7 +103,7 @@ test('a strafing jet aims below the tall walker’s torso when the upper contact
     const launches=battle.projectiles.filter(p=>p.src===0);
     assert.equal(events.length,2);
     assert.deepEqual(launches.map(p=>p.aimHeight),events);
-    if(distance===6)assert.ok(events.every(h=>h!==undefined&&h>1&&h<2.76));
+    if(distance<14)assert.deepEqual(events,[4.1*.55,4.1*.55]);
     else assert.deepEqual(events,[undefined,undefined]);
   }
 });
