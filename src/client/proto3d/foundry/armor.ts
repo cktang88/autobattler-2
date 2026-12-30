@@ -5,7 +5,7 @@ import { juggernaut } from './juggernaut.ts'
 import { warden,wardenRace } from './warden.ts'
 import {warhulk,warhulkFeed} from './warhulk.ts'
 import { bastion } from './bastion.ts'
-import { redoubt, monarchSeats } from './redoubt.ts'
+import { monarchSeats } from './redoubt.ts'
 import {train} from './train.ts'
 import type { Tooling } from './platforms.ts'
 import type { Frame, Point, Surface } from './hulls.ts'
@@ -15,7 +15,7 @@ export const turretBeds:Record<string,[number,number]>={
   warden:[wardenRace.x,wardenRace.y], longarm:[-.228,.221], bastion:[-.093,.211],
   colossus:[.155,.257], centipede:[-.087,.257], riot:[-.105,.273],
   siegeplat:[trackedBeds.siegeplat.ring,.194], juggernaut:[trackedBeds.juggernaut.ring,.196], goliath:[trackedBeds.goliath.ring,.257],
-  leviathan:[.155,.273], citadel:[0,.41],
+  leviathan:[.155,.273],
 }
 
 // Decks and track fairings use hull coordinates (+x forward). Each design has
@@ -179,9 +179,6 @@ export function armor(h: Tooling, id: string, far: boolean, floor=-.321, weapons
       break
     case 'riot':
       laminate([.149,.011,.236,.184,.177],[.269,.009,.254,.138,.132],[.388,.008,.252,.081,.078])
-      break
-    case 'citadel':
-      laminate([.433,.302,.466,.185,.191],[.488,.312,.49,.101,.102],[.537,.347,.473,.024,.016])
       break
   }
   if(id==='warden'){
@@ -502,8 +499,6 @@ export function armor(h: Tooling, id: string, far: boolean, floor=-.321, weapons
     if(sideFeed)return warhulkFeed(h,far)
   } else if(id==='leviathan'){
     leviathan(h,far)
-  } else if(id==='citadel'){
-    return redoubt(h,far,weapons)
   }
   const [x,y]=turretBeds[id]
   disc('steel',x,y-.127,0,.181,.089,n)

@@ -20,7 +20,8 @@ import { scorpion } from './scorpion.ts'
 import { fieldBattery } from './fieldBattery.ts'
 import { trainDeck, trainHardware } from './trainHardware.ts';
 import { monarchRing } from './monarch.ts';
-import { citadelSeats, monarchSeats } from './redoubt.ts';
+import { citadelPlan, citadelHull, citadelBearing } from './citadel.ts'
+import { monarchSeats } from './redoubt.ts';
 import { turretBeds } from './armor.ts';
 import { bowRing } from './expeditions.ts';
 import { mountMatriarchLegs } from './matriarchLegs.ts'
@@ -48,6 +49,7 @@ import { cast } from './metal.ts';
 // Keep the same ceramic stock across levels of detail. Small exposed
 // roof plates carry an extra faction tint on the tactical mesh.
 const enamel:Record<string,readonly [number,number]>={
+  citadel:[0x62747e,0x806e64],
   arachne:[0x657379,0x7d6d5d],
   monolith:[0x64717b,0x74665c],
   lance:[0x657781,0x736b60],
@@ -88,7 +90,7 @@ const frames:Record<string,[string,number,number]>={
 // Length of the primary installation, relative to its family envelope.
 const gunLengths:Record<string, number>={
   arachne:.682, scout:.81, carriage:.82, aegis:.562, saucer:.77, carrier:.42, broodmother:.49, dreadnought:.346, lance:.583, monolith:.62,
-  warden:.816, longarm:1.04, bastion:.757, colossus:.746, riot:.795, juggernaut:.826, goliath:.781, leviathan:.513, citadel:.395,
+  warden:.816, longarm:1.04, bastion:.757, colossus:.746, riot:.795, juggernaut:.826, goliath:.781, leviathan:.513,
   striker:.579, raider:.68, warlord:.875, arachnid:.75, crab:.82};
 
 function shot(m:ModuleDef):Turret['shot'] {
@@ -148,6 +150,7 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
   const root=new T.Group(), body=new T.Group(), base=new T.Group();
   const H=Math.min(L,W)*rise;
   const suspension=drive==='legs'?Math.min(W,L):Math.min(L,W*1.2);
+  const fortress=ch.id==='citadel'?citadelPlan(arms):undefined
   const weaver=ch.id==='arachne'
   const arachnid=weaver||ch.id==='arachnid'
   const light=lightWalker(ch.id) && drive==='legs'
@@ -218,7 +221,9 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
   const racks=plane?flightStations(ch.id,arms):[]
   const offsetBreacher=ch.id==='crab' && drive==='treads' && arms.length===1 && profile!=='manipulator';
   const sideFeed=ch.id==='goliath' && arms.length>0 && arms.every((_,i)=>outriggers[i]?.down);
-  if(matriarch) {
+  if(fortress){
+    bake('hull',citadelHull(far,fortress),body,W,W,W)
+  }else if(matriarch) {
     castMetric('hull',matriarchTub(far,outriggers.some(Boolean)),body)
   } else {
     const workshop=ch.id==='titan' && drive==='megatracks'?{system,outriggers}:undefined
@@ -272,8 +277,20 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
     const start=tris,i=number++;
     if(i===0)leader=index;
     const train=ch.id==='centipede';
+    if(fortress){
+      const p=fortress.stations[i]
+      yaw.position.set(p.x,p.y,p.z).multiplyScalar(W)
+      pitch.position.set(p.lead,p.height,0).multiplyScalar(W)
+      if(p.capital)t.lift={rest:p.y*W,stroke:.108*W,start:.49,end:-.63}
+      bake('bearing'+index,citadelBearing(far,p),yaw,W,W,W)
+      const gun=buildGun(mod.id,seed,far,ch.id,p.side||1,p.length/p.breadth)
+      fitGun(t,index,gun,bake,p.length*W,p.breadth*W,ch.id)
+      t.r=p.breadth*W*.34
+      t.tris=tris-start
+      continue
+    }
     const outrigger=outriggers[i];
-    const corner=ch.id==='citadel'?citadelSeats[i]:ch.id==='colossus'&&weapons.length>1?monarchSeats[i]:undefined;
+    const corner=ch.id==='colossus'&&weapons.length>1?monarchSeats[i]:undefined;
     const ship=ch.id==='dreadnought';
     const main=train||!!corner||i===0||i===1&&twin;
     const paired=weaver||train||corner?false:main?twin:auxiliary===2&&arms.at(-1)?.id===arms.at(-2)?.id;
@@ -287,7 +304,7 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
     const compact=/stungun|tesla|storm|sonic|gravity|mortar|flamer|shotgun/.test(mod.id);
     const rackScale=!rack?1:ch.id==='carrier'?.83:!main&&ch.id==='leviathan'?.78:1;
     const store=racks[i];
-    const battery=ch.id==='citadel'?(i<2?.196:.157):(i<2?.314:.189);
+    const battery=i<2?.314:.189;
     const rotaryKeep=ch.id==='goliath' && primary?.id==='avenger' && !twin;
     const scale=outrigger?outrigger.scale*W:rotaryKeep && main ? W*trackedBeds.goliath.rotary : ch.id==='titan'&&!main?W*.164:corner?W*battery:train?W*.59:Math.min(L*.84,W*beam)*rackScale*(store?store.scale:main?(frame==='scout'?.86:1):paired?.61:auxiliary===1?.63:.53);
     const tool=main&&profile==='manipulator';
@@ -302,8 +319,7 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
     // Applying the twin-turret reduction again made the tubes too thin.
     const aircraftPod=store&&type==='rocket'
     const breadth=scale*(aircraftPod?(mod.id==='aamissile'?1.09:.867):wingPod?.756:lowScope?.645:siegePair?.42:warlord?(mod.id==='cannon'?.433:.496):tool?.68:shoulders?.69:paired?.551:rack?.824:giant?.831:.725);
-    const splitBattery=!main&&paired&&ch.id==='citadel';
-    const spacing=sharedBattery&&main?W*.137:strider?W*.352:siegePair?W*.151:shoulders?scale*.408:splitBattery?scale*.448:breadth*(rack?.292:.267);
+    const spacing=sharedBattery&&main?W*.137:strider?W*.352:siegePair?W*.151:shoulders?scale*.408:breadth*(rack?.292:.267);
     const axis=ch.id==='warden'?.314:ch.id==='aegis'?.32:ch.id==='carriage'?.298:ch.id==='centipede'&&mod.id==='mortar'?.401:profile==='torso'?.259:profile==='recon'?.254:rack?.314:artillery?.335:giant?.312:.276;
     const mouth=paired||strider?spacing/scale:0;
     const gap=mouth+(breadth/scale)*(rack?.249:.201);
@@ -399,11 +415,10 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
         const underRack=ch.id==='titan'&&outrigger.down&&mod.id==='missilebattery';
         const offset=underRack?.345:.198;
         const mount=station('yoke',.30,false,far,0,mod.id,mod.category,offset,giant,0,false,underRack?'titan':'');
-        if(ch.id==='citadel')yaw.position.y+=scale*raisedRace(mount,.125,.17,far);
         if(ch.id==='monolith'&&outrigger.down)mount.add(monolithSling(far))
         if(outrigger.down)mount.rotation.x=Math.PI;
         bake('bearing'+index,mount,yaw,scale,scale,scale);
-        pitch.position.set((ch.id==='citadel'?.177:.082)*scale,(outrigger.down?-offset:offset)*scale,0);
+        pitch.position.set(.082*scale,(outrigger.down?-offset:offset)*scale,0);
       }
     }else if(weaver&&main){
       yaw.position.y=weaverPin.race*W
@@ -449,12 +464,9 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
       // own pitch and recoil when the opposite station traverses.
       const [x,y,z]=corner;
       const race=station(profile,gap*2,false,far,0,mod.id,mod.category,axis,giant,0,false,ch.id);
-      // Raise the gate batteries enough to see over the bow. The aft
-      // towers already have raised decks for their indirect and AA guns.
-      const seat=ch.id==='citadel'&&i<2?raisedRace(race,.207,.326,far):-.09;
-      yaw.position.set(x*L,y*H+seat*scale,z*W);
+      yaw.position.set(x*L,y*H-.09*scale,z*W);
       bake('bearing'+index,race,yaw,scale,scale,scale);
-      pitch.position.set((ch.id==='citadel'?.177:.082)*scale,axis*scale,0);
+      pitch.position.set(.082*scale,axis*scale,0);
     }else if(train){
       // A car keeps its own azimuth, even if another socket has the same gun.
       const car=sockets[index], seat=offsets[car];
@@ -502,7 +514,7 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
           torso.position.copy(yaw.position).negate();
           yaw.add(torso);
         }
-        const bearing=station(main?profile:'yoke',main?gap*2:splitBattery?1.06:paired?.51:.30,paired,far,raised,mod.id,mod.category,axis,giant,mouth,auxiliary===2&&arms.at(-1)?.id===arms.at(-2)?.id,ch.id);
+        const bearing=station(main?profile:'yoke',main?gap*2:paired?.51:.30,paired,far,raised,mod.id,mod.category,axis,giant,mouth,auxiliary===2&&arms.at(-1)?.id===arms.at(-2)?.id,ch.id);
         if(main&&matriarch)yaw.position.set(0,raceHeight*k-.09*scale,0)
         if(main && ch.id==='warden')t.depression=c=>.287-.110*Math.max(0,-c)-.074*Math.max(0,c);
         if(main && ch.id==='scout')t.depression=()=>.26;

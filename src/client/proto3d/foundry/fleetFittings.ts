@@ -171,37 +171,6 @@ export function fleetFittings(h:Tooling,id:string,far:boolean){
           port(-.367,.193,.474,.02)
         }
         break
-      case 'citadel':
-        if(!far){
-          // Field-replaceable bogie pads, stepped bullnose and hydraulic couplers.
-          for(const sign of [-1,1]){
-            const x=.338*sign
-            for(const u of [-.083,.083]){
-              block('steel',x+u,.032,.564,.068,.091,.036,side,.18)
-              block('armor',x+u,.049,.582,.054,.065,.027,side,.28)
-              disc('steel',x+u-.031,.123,.582,.009,.062,12,side,true)
-            }
-            const s=.485*sign
-            disc('steel',s-.049,.102,.389,.034,.096,14,side,true)
-            if(sign>0){
-              disc('glass',s+.046,.102,.389,.025,.007,14,side,true)
-              disc('light',s+.052,.102,.389,.014,.004,10,side,true)
-            }
-          }
-        }
-        // Corner batteries ride over their own armored power units.
-        // A narrow neck steps in below each barbette to clear traverse.
-        cover([-601,21,108,463,33],[-553,12,184,479,68],[-486,43,226,478,81],[-404,91,216,508,56],[-311,43,157,525,28])
-        cover([293,18,149,527,21],[387,38,219,514,51],[468,18,204,482,79],[537,13,148,444,62],[601,15,79,397,24])
-        if(!far){
-          for(const z of [.443,.481])port(-.604,.068,z,.021)
-          grille(-.456,.221,.516,.064,.052,side)
-          conduit(8,[-521,149,518],[-484,161,568],[-406,157,574],[-351,117,529])
-          for(const x of [.404,.449])pin(x,.215,.515,.018)
-          // Short tiedowns over the prow's removable lower hatch.
-          for(const z of [405,451])conduit(5,[509,136,z+12],[523,169,z+9],[552,142,z-8],[555,106,z-10])
-        }
-        break
       case 'broodmother':
         // Detached from the hangar opening, the swept optical booms
         // protect the side of each loading ramp during recovery.

@@ -13,7 +13,6 @@ const cheeks:Record<string,Pair> = {
   leviathan:  [[.36,.186,.423],[.48,.207,.404]],
   broodmother:[[.399,.216,.18],[.557,.08,.206],true],
   titan:      [[.319,.109,.141],[.497,.012,.149],true],
-  citadel:    [[.483,.088,.485],[.559,.192,.538]],
   lance:      [[.213,.012,.217],[.315,-.129,.233],true],
   arachne:    [[.312,.027,.178],[.498,-.156,.152],true],
   monolith:   [[.47,.109,.23],[.606,.159,.213]],
@@ -93,7 +92,7 @@ export function outboardStations(id:string, arms:ModuleDef[], drive:string) {
       root=[.318,-.055,0];seat=[.477,-.132,0];down=true;
     }
     // The third small station uses the center chin, between the two
-    // cheeks. Citadel's paired corner guns normally occupy the first two.
+    // cheeks.
     if(!air&&id!=='titan'&&ordinal>=2){
       root=[root[0],root[1],root[2]*.72];
       seat=[seat[0]-.042,seat[1]+.087,seat[2]*.57];

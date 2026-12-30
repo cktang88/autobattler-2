@@ -92,21 +92,14 @@ export function station(system:string, width:number, paired:boolean, far:boolean
       }
       return g
     }
-    const split=chassis==='citadel'&&paired;
-    ring(.032,split?.217:gap+.019,.078,'steel');
-    ring(.08,split?.214:gap,.03,'recess');
+    ring(.032,gap+.019,.078,'steel');
+    ring(.08,gap,.03,'recess');
     if(chassis==='goliath'||chassis==='leviathan'){
       ring(.029,.237,.082,'armor');
       ring(.073,.216,.026,'steel');
     }
     for(const s of [-1,1]){
-      if(split){
-        // Split fork around the roof encoder. Leave daylight between the arms.
-        skin([[-.211,.076,.136,.042,.112],[-.137,.036,.16,.024,.252],[.078,.034,.139,.08,.195],[.132,.069,.107,.131,.164]],s,'armor');
-        skin([[-.201,.086,.124,.112,.229],[-.106,.076,.167,.178,.432],[.081,.052,.128,.357,.503],[.14,.086,.116,.423,.464]],s,'steel');
-        skin([[-.174,.13,.154,.247,.341],[-.127,.114,.178,.272,.417],[.06,.107,.145,.381,.476]],s,'armor');
-        if(!far)for(let i=0;i<3;i++)piece(new T.BoxGeometry(.056,.016,.013),'recess',-.102+i*.024,.173-i*.004,s*(.301+i*.024)).rotation.y=-s*.65;
-      }else skin([[-.26,.04,.115,0,gap*.82],[-.14,.026,.174,0,gap+.046],[.13,.044,.147,0,gap+.057],[.18,.088,.132,0,gap]],s,'steel');
+      skin([[-.26,.04,.115,0,gap*.82],[-.14,.026,.174,0,gap+.046],[.13,.044,.147,0,gap+.057],[.18,.088,.132,0,gap]],s,'steel');
       skin([[-.17,.075,.191,gap-.028,gap+.068],[.018,.053,.264,gap-.012,gap+.092],[.122,.112,.213,gap-.02,gap+.087]],s,'armor');
       piece(new T.CylinderGeometry(.057,.057,.044,far?8:24),'steel',.04,.169,s*(gap+.075)).rotation.x=Math.PI/2;
     }

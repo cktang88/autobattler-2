@@ -21,9 +21,9 @@ export const trucks:Record<string,Bogie[]>={
   // The outboard rear pair carries the two side magazines. Keep the
   // forward pair inside the taper of the turntable duckbill.
   leviathan:[[-.557,-.119,.423,.111,.191],[.079,.477,.346,.118,.211]],
-  // Extend inboard to leave a ground-bearing road wheel between the
-  // two end sprockets. Both drives stay under the existing arch.
-  citadel:[[-.518,-.101,.451,.144,.257],[.087,.504,.451,.144,.257]],
+  // Main battery outriggers demand a wider front axle, with a longer
+  // and more closely-spaced pair of drive packs under the aft bridge.
+  citadel:[[-.553,-.104,.381,.144,.257],[.071,.497,.447,.144,.257]],
   lance:[[-.531,-.059,.454,.104,.211],[.043,.528,.31,.093,.131]],
   // Split the workshop into four loaded crawlers. The broad bow
   // straddles the two underslung weapons and their service passage.

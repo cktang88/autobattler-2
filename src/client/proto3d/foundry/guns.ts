@@ -1704,7 +1704,7 @@ export function buildGun(kind:string, seed:number, far:boolean, chassis='', flan
         }
         tube('trim',.855,.88,0,z,radius);
         muzzle(.896,1,0,z,radius,radius*.732);
-        if(split&&chassis==='arachne'){
+        if(split&&(chassis==='arachne'||chassis==='citadel')){
           // Recess the beam source behind a dark, stepped lens. The
           // emissive pin leaves the glass and return flange discernible
           // even with bloom enabled, including in the charged state.
