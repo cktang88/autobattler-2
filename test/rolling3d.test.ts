@@ -1,5 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import type { Rig } from '../src/client/render3d/units-adapter.ts';
+import { obstacle } from '../src/client/render3d/bore-clearance.ts';
 
 const ctx2d: unknown = new Proxy({}, {
   get(_t, k) {
@@ -109,13 +111,33 @@ test('recoil loads the firing side and transfers more weight down when the barre
   layer.dispose();
 });
 
+// A gun on a common saddle can pitch independently but cannot slew through
+// its partner. A refused shot must still pose a clear tube at the hard stop.
+function assertTraverseHold(r:Rig,mount:number,sign:1|-1){
+  const gun=r.turrets[mount]!;
+  assert.ok(gun.host!==undefined && gun.shoulderArc!==undefined);
+  assert.equal(gun.atStop,true);
+  assert.equal(r.blocked(mount),true);
+  assert.ok(Math.abs(gun.yaw.rotation.y-sign*gun.shoulderArc)<1e-6);
+  const tip=r.muzzleWorld(mount,new THREE.Vector3())!;
+  const axis=r.muzzleDir(mount,new THREE.Vector3())!;
+  const start=new THREE.Vector3().setFromMatrixPosition(gun.pitch.matrixWorld);
+  const distance=start.sub(tip).dot(axis);
+  assert.ok(distance<0);
+  start.copy(tip).addScaledVector(axis,distance);
+  assert.equal(obstacle(r.tpl.solids,r,r.tpl.mountTurret[mount],start,tip)?.name,undefined);
+}
+
 test('simultaneous shots leave the correct independent bore on a moving rig',()=>{
   setFoundryEnabled(true);
   const layer=new UnitLayer();
   for (const [chassis,mobility,mounts] of [
     ['bastion','treads',['railgun','railgun']],
+    ['bastion','treads',['cannon75','cannon75']],
     ['gunship','rotor',['cannon','cannon']],
+    ['gunship','rotor',['cannon75','cannon75']],
     ['leviathan','megatracks',['siege240','', 'cannon','cannon']],
+    ['leviathan','megatracks',['siege240','siege240']],
   ] as const) {
     const r=layer.acquire({id:chassis,name:chassis,chassis,mobility,mounts:[...mounts]},0);
     r.root.position.set(13,1,17);
@@ -123,19 +145,31 @@ test('simultaneous shots leave the correct independent bore on a moving rig',()=
     r.update(0);
     const targets=mounts.map((_,i)=>new THREE.Vector3(i%2?7:22,i%2?3:.2,i>1?25:10));
     // Request child shots first, before the parent's turn changes its frame.
-    for(let i=mounts.length-1;i>=0;i--){
-      if(!mounts[i])continue;
-      r.kick(i);
-      r.lay(i,targets[i]);
+    const fire=()=>{
+      for(let i=mounts.length-1;i>=0;i--){
+        if(!mounts[i])continue;
+        r.kick(i);
+        r.lay(i,targets[i]);
+      }
+      r.rock(.4,.55,0);
+      r.update(.036);
+    };
+    if(chassis==='bastion'||(chassis==='leviathan'&&mounts[1]==='siege240')){
+      // The original widely separated targets require over 100 degrees of
+      // relative yaw. Preserve that case, then bring both into the shared arc.
+      fire();
+      assertTraverseHold(r,1,1);
+      assert.equal(r.blocked(0),false);
+      targets[1].set(23,3,11);
     }
-    r.rock(.4,.55,0);
-    r.update(.036);
+    fire();
     for(let i=0;i<mounts.length;i++){
       if(!mounts[i])continue;
       const tip=r.muzzleWorld(i,new THREE.Vector3())!;
       const bore=r.muzzleDir(i,new THREE.Vector3())!;
       const angle=bore.angleTo(targets[i].clone().sub(tip));
       assert.ok(angle<.001,chassis+' barrel '+i+' off by '+angle+' rad');
+      assert.equal(r.blocked(i),false,chassis+' blocked barrel '+i);
     }
     layer.release(r);
   }
@@ -163,9 +197,20 @@ test('mixed Leviathan guns keep their own elevations when only one fires',()=>{
         r.update(0);
         assert.equal(idle.pitch.rotation.z,.11,mounts[i]+' changed the other elevation');
       }
-      // Opposing requests on the same tick still have separate bores.
-      for (const i of [1,0]) r.lay(i,points[i]);
-      r.update(0);
+      // The initial split asks for about 15 degrees of relative traverse.
+      // The 240 mm gun and the missile pack both stop short of that.
+      const sibling=guns.findIndex(g=>g.host!==undefined);
+      const fireBoth=()=>{
+        for(const i of [1,0])r.lay(i,points[i]);
+        r.update(0);
+      };
+      fireBoth();
+      assertTraverseHold(r,sibling,-1);
+      assert.equal(r.blocked(1-sibling),false);
+      // At a feasible split the held weapon must resume immediately. Keep
+      // separate 3D targets so copying the host's pitch or yaw still fails.
+      points[sibling].z=-.5;
+      fireBoth();
       for (const i of [0,1]) {
         const tip=r.muzzleWorld(i,new THREE.Vector3())!;
         const bore=r.muzzleDir(i,new THREE.Vector3())!;
