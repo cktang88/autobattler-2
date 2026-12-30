@@ -1,12 +1,11 @@
 import type {AirframeTools,FlightStation} from './aviation.ts'
 import type {Frame,Point} from './hulls.ts'
-import {aircraftSkin} from './aircraftSkin.ts'
+import {aircraftSkin,flightHinge} from './aircraftSkin.ts'
 
 // High-bypass module in airframe space. Both axes of the intake are
 // independent, since span and deck height scale differently. The spinner
 // and inlet guides are well inside the lip, leaving its throat open.
 function intake(t:AirframeTools,far:boolean,s:number,x:number,y:number,z:number,r:number,h:number){
-  const {shell}=t
   const {pod,jacket,shaft}=aircraftSkin(t,far)
   const row=(q:number,k:number):Frame=>[x+q*r,y-h*k,y+h*k,r*k,z]
   const p=(q:number,k:number,a:number):Point=>[x+q*r,y+h*k*Math.cos(a),z+r*k*Math.sin(a)]
@@ -22,12 +21,17 @@ function intake(t:AirframeTools,far:boolean,s:number,x:number,y:number,z:number,
   jacket('trim',[row(-.072,1.024),row(-.02,1.021),row(.013,.999)],
     -Math.PI,Math.PI,s,.003,.94)
   jacket('recess',[row(-.409,1.046),row(-.356,1.045)],-Math.PI,Math.PI,s,.003,.94)
-  for(let j=0;j<17;j++){
-    const a=j*Math.PI*2/17
-    const vane=(k:number,b:number):Point[]=>[p(-.715,k,b),p(-.713,k,b+.079),
-      p(-.463,k,b+.309),p(-.46,k,b+.24)]
-    shell('steel',[vane(.274,a),vane(.623,a+.057),vane(.844,a+.114)],s)
-  }
+  // The inlet struts stay still in front of the rotating first stage.
+  // Inboard and outboard engines have opposite rotation on each wing.
+  flightHinge(t,'spin','yz',y,s*z,s*(z>.3?-2:2)*Math.PI,rotor=>{
+    const edge=(u:number,k:number,a:number):Point=>[x+r*u,y+r*k*Math.cos(a),z+r*k*Math.sin(a)]
+    for(let j=0;j<17;j++){
+      const a=j*Math.PI*2/17
+      const vane=(k:number,b:number):Point[]=>[edge(-.715,k,b),edge(-.713,k,b+.079),
+        edge(-.463,k,b+.309),edge(-.46,k,b+.24)]
+      rotor.shell('steel',[vane(.274,a),vane(.623,a+.057),vane(.767,a+.114)],s)
+    }
+  })
   for(let i=0;i<4;i++){
     const a=i*Math.PI/2+.31
     shaft('steel',p(-.316,.211,a),p(-.28,.843,a+.076),.0033,s,7)
@@ -147,7 +151,10 @@ function cooler(t:AirframeTools,s:number,rows:Frame[],count:number){
     const lo=at(q),hi=at(q+.441/count)
     lo[2]+=.001
     hi[2]+=.004
-    jacket('steel',[lo,hi],-.488,.488,s,.007,.61)
+    // Pleated shutters on each of the four bypass ducts open under
+    // thrust. The central unit is linked to the ordnance conveyor.
+    flightHinge(t,count===6?'charge':'vent','xy',lo[0],lo[2]+.007,.694,part=>
+      aircraftSkin(part,false).jacket('steel',[lo,hi],-.488,.488,s,.007,.61))
   }
   for(const side of [-1,1]){
     const pin=([x,,y,r,z=0]:Frame):Point=>[x,y-.004,z+side*r*.83]
@@ -178,7 +185,7 @@ function engine(t:AirframeTools,far:boolean,s:number,outer:boolean){
   jacket('armor',duct.slice(1,6),-1.127,1.016,s,.005,.65)
   jacket('armor',duct.slice(2,7),1.917,3.577,s,.004,.65)
   intake(t,far,s,inlet,y,z,r,h)
-  nozzle(rear,y,z,r*.88,h*.79,s)
+  nozzle(rear,y,z,r*.88,h*.79,s,false,'load')
   const scoop:Frame[]=[[rear+.09,y+.017,y+h*1.053,.017,z],
     [x-.174,y+.032,y+h*1.29,r*.61,z],
     [x-.065,y+.032,y+h*1.476,r*.67,z],
@@ -241,7 +248,7 @@ export function skyFort(t:AirframeTools,far:boolean,racks:readonly FlightStation
     // Upper aft stabiliser with active rudders on the twin boom tips.
     foil([[.027,-.506,-.339,.217,.026],[.134,-.483,-.324,.242,.023],
       [.219,-.472,-.356,.241,.021],[.257,-.466,-.379,.256,.014],
-      [.294,-.465,-.419,.268,.008]],s,'tail')
+      [.294,-.465,-.419,.268,.008]],s,'tail',undefined,[1,3,'travel',-.235])
     rudder([[.221,-.456,-.208,.197,.018],[.269,-.48,-.296,.21,.015],
       [.344,-.516,-.379,.235,.011],[.367,-.521,-.409,.24,.008]],s)
     engine(t,far,s,false)

@@ -1,5 +1,6 @@
 import type {AirframeTools} from './aviation.ts'
 import type {Frame,Point} from './hulls.ts'
+import {flightHinge} from './aircraftSkin.ts'
 import {rotaryTools} from './rotaryTools.ts'
 
 // Tandem gunship. Both crew stations and the chin drive bolt into a deep
@@ -200,7 +201,11 @@ export function coaxial(tools:AirframeTools,far:boolean,chin:boolean){
       pod('steel',[[-.248,.17,.226,.031,.156],[-.197,.134,.264,.046,.161],
         [-.163,.13,.26,.053,.164]],s,.52,16)
       pod('recess',[[-.251,.176,.22,.027,.156],[-.238,.164,.236,.033,.159]],s,.46,12)
-      for(let j=0;j<3;j++)block('steel',-.25,.18+j*.016,.156,.008,.006,.049,s)
+      for(let j=0;j<3;j++){
+        const y=.181+j*.016
+        flightHinge(tools,'load','xy',-.248,y,.56,
+          part=>part.block('steel',-.254,y-.002,.156,.016,.005,.049,s))
+      }
       loft('steel',[[-.147,.25,.282,.027,.16],[-.114,.259,.304,.032,.167],
         [-.065,.278,.306,.032,.172],[-.032,.274,.287,.026,.171]],s,.32)
       grille(-.094,.304,.167,.048,.048,s)
@@ -216,8 +221,8 @@ export function coaxial(tools:AirframeTools,far:boolean,chin:boolean){
       [.083,-.157,.169,.123,.071],[.193,-.139,.123,.122,.049],
       [.275,-.101,.088,.132,.041],[.332,-.095,.034,.134,.026],
       [.405,-.13,-.041,.113,.013]]
-    function wing(tag:'armor'|'steel'|'team',rows:number[][],a:number,b:number,height:number){
-      shell(tag,rows.map(([z,l,r,y,h]):Point[]=>{
+    function wing(tag:'armor'|'steel'|'team',rows:number[][],a:number,b:number,height:number,part=tools){
+      part.shell(tag,rows.map(([z,l,r,y,h]):Point[]=>{
         function at(q:number,t:number):Point{return [l+q*(r-l),y+h*(.12+Math.sin(Math.PI*q))*t+height,z]}
         const m=a+(b-a)*.63
         return [at(a,-.53),at(m,-.54),at(b,-.47),at(b,.68),at(m,1),at(a,.78)]
@@ -225,7 +230,10 @@ export function coaxial(tools:AirframeTools,far:boolean,chin:boolean){
     }
     if(far)wing('armor',ribs,0,1,0)
     else{
-      wing('steel',ribs,0,.21,-.004)
+      // The short folding wing splits at the ordnance pin. Deflect
+      // the trailing surfaces to counter the paired guns' pitch kick.
+      flightHinge(tools,'charge','xy',-.087,.126,-.23,part=>wing('steel',ribs.slice(0,3),0,.21,-.004,part))
+      flightHinge(tools,'travel','xy',-.083,.129,.194,part=>wing('steel',ribs.slice(2),0,.21,-.004,part))
       wing('armor',ribs,.211,.88,0)
       wing('steel',ribs,.884,1,.001)
       wing('team',ribs.slice(2),.619,.759,.006)

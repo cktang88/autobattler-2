@@ -622,6 +622,14 @@ export class Rig {
    *  from the launcher until `sec` seconds later, when the reload puts it back */
   spent(i: number, sec: number): void {
     const tu = this.turrets[i];
+    // A rail launch has no barrel kick. Run the pressure doors on
+    // release, even if the contact appeared on this tick and there
+    // was no tracking interval. A bare tube can vent without a payload.
+    if (tu?.shot === 'rocket' && tu.heat !== undefined) {
+      tu.heat = Math.max(.84, tu.heat);
+      tu.charge = 1;
+      this.dirty = true;
+    }
     if (!tu?.ammo) return;
     const k = this.tpl.nodes.findIndex((n) => n.src === tu.ammo);
     const o = k >= 0 ? this.objs[k] : null;

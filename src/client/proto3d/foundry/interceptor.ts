@@ -65,7 +65,7 @@ export function interceptor(t:AirframeTools,far:boolean,racks:readonly FlightSta
     // Forward controls are separate from the wing, with an overhanging
     // hinge fairing either side of the canard root.
     foil([[.084,.133,.255,.171,.032],[.155,.141,.239,.184,.028],
-      [.25,.212,.287,.183,.016],[.314,.258,.306,.159,.01]],s,'canard')
+      [.25,.212,.287,.183,.016],[.314,.258,.306,.159,.01]],s,'canard',undefined,[1,2,'travel',-.258])
     pod('steel',[[.105,.136,.184,.011,.114],[.183,.143,.218,.034,.134],
       [.246,.152,.198,.015,.148]],s,.61,far?6:14)
     disc('armor',.185,.203,.131,.024,.015,far?8:18,s)
@@ -133,11 +133,11 @@ export function interceptor(t:AirframeTools,far:boolean,racks:readonly FlightSta
       wheelWell([[-.267,.068,.1,.021,.137],[-.184,.035,.106,.046,.127],
         [-.018,.027,.089,.056,.117],[.084,.039,.092,.045,.102],[.177,.061,.086,.017,.089]],s)
     }
-    nozzle(-.413,.142,.14,.068,.093,s)
+    nozzle(-.413,.142,.14,.068,.093,s,false,'load')
     // Cant outward for roll authority without raising the rudders into
     // the line of the dorsal launchers. Light fins clear a level shot.
     foil([[.119,-.373,-.212,.14,.029],[.232,-.406,-.278,.142,.025],
-      [.343,-.462,-.391,.148,.015],[.375,-.465,-.421,.16,.009]],s,'tail')
+      [.343,-.462,-.391,.148,.015],[.375,-.465,-.421,.16,.009]],s,'tail',undefined,[1,2,'charge',.174])
     rudder([[.144,-.322,-.12,.204,.018],[.192,-.381,-.197,.236,.015],
       [.263,-.435,-.349,.318,.009],[.275,-.439,-.364,.33,.007]],s)
     if(!far){

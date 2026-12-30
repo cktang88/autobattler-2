@@ -1,6 +1,6 @@
 import type {Tooling} from './platforms.ts'
 import type {Frame,Point} from './hulls.ts'
-import {aircraftSkin} from './aircraftSkin.ts'
+import {aircraftSkin,flightHinge} from './aircraftSkin.ts'
 import {carrierDucts,liftDuct} from './impeller.ts'
 import {shipTools} from './liftShips.ts'
 
@@ -20,6 +20,19 @@ function director(t:Tooling,far:boolean){
   ring('trim',x,0,[[.064,.226],[.074,.221],[.072,.226],[.068,.233]])
   drum('armor',x,0,[[.245,.056],[.252,.047],[.259,.021]])
   drum('steel',x,0,[[.254,.026],[.261,.021],[.262,.017]])
+  // The bronze feeds are fixed to the power ring. A counterweighted
+  // pair of tracking heads sweeps the glass dome inside that ring.
+  flightHinge(t,'spin','xz',x,0,-2*Math.PI,part=>{
+    const {ring}=shipTools(part,false,aspect)
+    for(const hand of [0,Math.PI]){
+      ring('steel',x,0,[[.017,.246],[.059,.228],[.074,.233],[.067,.257],[.031,.268],[.017,.266]],
+        1,hand-.31,hand+.31,6)
+      ring('armor',x,0,[[.026,.263],[.059,.252],[.067,.257],[.032,.272]],
+        1,hand-.256,hand+.256,5)
+      ring('glass',x,0,[[.065,.242],[.073,.241],[.073,.25],[.065,.249]],
+        1,hand-.201,hand+.201,5)
+    }
+  })
   for(let k=0;k<8;k++){
     const a=k*Math.PI/4
     ring('steel',x,0,[[.09,.21],[.137,.206],[.135,.223],[.126,.232],[.096,.235],[.089,.229]],
@@ -279,10 +292,10 @@ function outrigger(t:Tooling,far:boolean,s:number){
     [-.361,.011,.13,.036,.277]]
   pod('steel',tail,s,.61,far?7:16)
   jacket('armor',tail.slice(1),-1.099,1.412,s,.007,.61)
-  nozzle(-.544,.053,.31,.072,.074,s,true)
+  nozzle(-.544,.053,.31,.072,.074,s,true,'load')
   foil([[.094,-.477,-.323,.095,.034],[.216,-.5,-.351,.106,.033],
     [.349,-.504,-.361,.112,.041],[.428,-.485,-.363,.131,.034],
-    [.507,-.444,-.382,.154,.018]],s,'tail')
+    [.507,-.444,-.382,.154,.018]],s,'tail',undefined,[1,3,'travel',.17])
   rudder([[.119,-.481,-.363,.388,.025],[.18,-.49,-.393,.41,.019],
     [.231,-.513,-.466,.452,.01]],s)
   const fillet:Frame[]=[[-.502,.108,.156,.016,.424],[-.469,.092,.179,.041,.408],

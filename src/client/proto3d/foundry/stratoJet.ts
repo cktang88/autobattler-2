@@ -1,6 +1,6 @@
 import type {AirframeTools} from './aviation.ts'
 import type {Frame,Point} from './hulls.ts'
-import {aircraftSkin} from './aircraftSkin.ts'
+import {aircraftSkin,flightHinge} from './aircraftSkin.ts'
 
 // Long endurance swing-wing bomber in its attack sweep. A single deep
 // centre beam carries two pivot drums. The ram ducts over the paired
@@ -56,7 +56,7 @@ export function stratoJet(t:AirframeTools,far:boolean){
     // exhaust deck. The shafts go into the spar ahead of the hot ends.
     foil([[.016,-.483,-.185,.185,.026],[.064,-.485,-.222,.198,.028],
       [.138,-.496,-.299,.216,.022],[.24,-.531,-.393,.248,.017],
-      [.284,-.539,-.448,.263,.009]],s,'tail')
+      [.284,-.539,-.448,.263,.009]],s,'tail',undefined,[1,3,'travel',-.21])
     const tail:Frame[]=[[-.499,.189,.217,.008,.088],[-.432,.172,.237,.025,.085],
       [-.324,.171,.228,.027,.081],[-.222,.184,.219,.013,.067]]
     pod('steel',tail,s,.67,far?6:12)
@@ -68,7 +68,7 @@ export function stratoJet(t:AirframeTools,far:boolean){
     // Swept wing glove above the intake. The outboard panel disappears
     // under the glove at the training pivot, leaving an exposed hinge.
     foil([[.048,-.263,.351,.151,.069],[.161,-.215,.268,.153,.07,.014],
-      [.246,-.174,.177,.156,.063,.017],[.298,-.151,.11,.154,.052,.02]],s,'tail')
+      [.246,-.174,.177,.156,.063,.017],[.298,-.151,.11,.154,.052,.02]],s,'tail',undefined,[1,2,'charge',.198])
     foil([[.231,-.161,.136,.151,.041],[.31,-.152,.108,.14,.04,.016],
       [.387,-.227,-.001,.126,.034,.022],[.462,-.287,-.116,.105,.027,.023],
       [.529,-.335,-.224,.093,.019,.017],[.572,-.366,-.291,.078,.008,.013]],s,'main',[.63,.739])
@@ -115,7 +115,7 @@ export function stratoJet(t:AirframeTools,far:boolean){
     jacket('armor',intake,-2.72,2.61,s,.004,.56)
     pod('recess',[[.19,.079,.206,.064,.132],[.197,.082,.202,.063,.132]],s,.56,far?6:16)
     loft('steel',[[.189,.08,.207,.008,.132],[.241,.083,.18,.004,.13]],s,.27)
-    for(const z of [.091,.165])nozzle(-.424,.124,z,.035,.04,s)
+    for(const z of [.091,.165])nozzle(-.424,.124,z,.035,.04,s,false,'travel')
     wheelWell([[-.212,.082,.159,.01,.198],[-.166,.064,.148,.034,.202],
       [-.036,.058,.143,.037,.199],[.071,.06,.136,.034,.196],[.16,.111,.136,.019,.192]],s)
     if(far)continue
@@ -126,13 +126,15 @@ export function stratoJet(t:AirframeTools,far:boolean){
       [.271,.103,.117,.046,.134]],s,.22)
     for(let i=0;i<4;i++){
       const y=.125+i*.019
-      loft('steel',[[.197,y-.005,y+.003,.052,.133],[.215,y-.003,y+.005,.05,.133]],s,.13)
+      flightHinge(t,'load','xy',.198,y,.473,p=>
+        p.loft('steel',[[.197,y-.005,y+.003,.052,.133],[.215,y-.003,y+.005,.05,.133]],s,.13))
     }
     jacket('steel',duct.slice(1,4),-.56,.732,s,.011,.54)
     jacket('recess',duct.slice(2,4),-.365,.51,s,.014,.54)
     for(let i=0;i<6;i++){
       const x=-.166+i*.018,y=.229+i*.0026,z=.134+i*.001
-      shaft('steel',[x,y,z-.029],[x,y,z+.033],.0054,s,7)
+      flightHinge(t,'vent','xy',x-.006,y,.57,p=>
+        p.loft('steel',[[x-.007,y-.003,y+.002,.03,z],[x+.007,y-.001,y+.005,.031,z+.002]],s,.14))
     }
     for(const j of [1,2,3]){
       const [x,b,h,r,z]=duct[j]

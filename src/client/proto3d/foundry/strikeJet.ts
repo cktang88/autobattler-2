@@ -1,12 +1,13 @@
 import type {AirframeTools,FlightStation} from './aviation.ts'
 import type {Frame,Point} from './hulls.ts'
-import {aircraftSkin} from './aircraftSkin.ts'
+import {aircraftSkin,flightHinge} from './aircraftSkin.ts'
+import {rotaryTools} from './rotaryTools.ts'
 
 // Twin high-bypass engines sit above the wing. A stator and spinner are
 // visible deep inside the rolled lips. Keep the two attachment rails and
 // the arched reverser fairings outside the compressor flow.
 export function strikeJet(t:AirframeTools,far:boolean,racks:readonly FlightStation[]){
-  const {shell,loft,block,grille,disc}=t
+  const {loft,block,grille,disc}=t
   const {pod,jacket,shaft,foil,rudder,nozzle,blister,wheelWell,lens}=aircraftSkin(t,far)
   const hull:Frame[]=[[-.534,.181,.212,.017],[-.467,.139,.244,.034],
     [-.331,.089,.24,.049],[-.248,.057,.222,.076],[-.13,.029,.223,.105],
@@ -66,7 +67,7 @@ export function strikeJet(t:AirframeTools,far:boolean,racks:readonly FlightStati
     foil([[.073,-.198,.188,.124,.074],[.218,-.206,.156,.141,.065],
       [.316,-.202,.113,.145,.049],[.439,-.204,.078,.148,.039,.014],
       [.531,-.205,.044,.124,.028,.014],[.568,-.216,.006,.101,.018,.01],
-      [.618,-.213,-.083,.116,.013],[.636,-.218,-.139,.159,.009]],s,'main',[.563,.676])
+      [.618,-.213,-.083,.116,.013],[.636,-.218,-.139,.159,.009]],s,'main',[.563,.676],[2,4,'travel',.198])
     const tip:Frame[]=[[-.302,.109,.134,.009,.576],[-.218,.076,.154,.022,.574],
       [-.066,.072,.126,.026,.578],[.012,.072,.125,.019,.581],
       [.089,.097,.117,.006,.586]]
@@ -107,7 +108,7 @@ export function strikeJet(t:AirframeTools,far:boolean,racks:readonly FlightStati
     // The hot exhaust passes above the stabilizer and between both
     // fins at zero angle of attack, even with the elevator raised.
     foil([[.021,-.538,-.341,.18,.029],[.219,-.534,-.383,.162,.026],
-      [.337,-.528,-.416,.206,.016],[.398,-.546,-.464,.239,.008]],s,'tail')
+      [.337,-.528,-.416,.206,.016],[.398,-.546,-.464,.239,.008]],s,'tail',undefined,[1,2,'vent',-.225])
     rudder([[.141,-.523,-.413,.302,.013],[.211,-.534,-.381,.302,.016],
       [.376,-.541,-.456,.335,.01],[.395,-.546,-.471,.339,.007]],s)
     if(!far){
@@ -135,7 +136,7 @@ export function strikeJet(t:AirframeTools,far:boolean,racks:readonly FlightStati
     jacket('armor',fan.slice(0,3),-.96,1.478,s,.007,.84)
     jacket('armor',fan.slice(2,5),-1.087,1.708,s,.006,.84)
     jacket('armor',fan.slice(1,5),1.898,2.509,s,.005,.84)
-    nozzle(-.432,.299,z,.069,.081,s)
+    nozzle(-.432,.299,z,.069,.081,s,false,'load')
     const rim:Frame[]=[[-.104,.181,.418,.097,z],[-.047,.182,.419,.095,z],
       [-.021,.19,.412,.091,z],[-.014,.197,.406,.085,z],
       [-.015,.205,.398,.079,z],[-.024,.211,.391,.075,z]]
@@ -162,17 +163,22 @@ export function strikeJet(t:AirframeTools,far:boolean,racks:readonly FlightStati
       shaft('steel',[-.328,.362,.236],[-.209,.401,.245],.007,s)
       shaft('trim',[-.304,.374,.241],[-.254,.389,.244],.005,s)
       // Twisted bypass fan and a curved, non-reflecting centrebody.
-      for(let i=0;i<15;i++){
-        function ring(q:number):Point[]{
-          const p=(x:number,f:number):Point=>{
-            const a=(i+f)*Math.PI*2/15+q*.41
-            return [x,y+r*q*1.192*Math.cos(a),z+r*q*Math.sin(a)]
+      flightHinge(t,'spin','yz',y,s*z,s*Math.PI*2,rotor=>{
+        const edge=rotaryTools(rotor,false)
+        // A circular tip path fits entirely inside the shallow oval
+        // intake even when the disk has turned a quarter revolution.
+        for(let i=0;i<15;i++){
+          function ring(q:number):Point[]{
+            const p=(x:number,f:number):Point=>{
+              const a=(i+f)*Math.PI*2/15+q*.41
+              return [x,y+r*q*Math.cos(a),z+r*q*Math.sin(a)]
+            }
+            return [p(-.021,.765),p(-.016,.645),p(-.014,.413),p(-.016,.154),p(-.021,0)]
           }
-          return [p(-.021,.765),p(-.016,.645),p(-.014,.413),p(-.016,.154),p(-.021,0)]
+          rotor.shell('armor',[ring(.198),ring(.522),ring(.801)],s)
+          edge.shaft('trim',ring(.251)[3],ring(.736)[3],.0021,s,6)
         }
-        shell('armor',[ring(.198),ring(.522),ring(.82)],s)
-        shaft('trim',ring(.251)[3],ring(.736)[3],.0021,s,6)
-      }
+      })
       pod('steel',[[-.025,.276,.326,.024,z],[-.017,.272,.329,.023,z],
         [.002,.282,.314,.014,z],[.009,.296,.305,.004,z]],s,1,16)
       disc('trim',-.008,.3,z,.018,.004,16,s,true)

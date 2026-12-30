@@ -1,6 +1,6 @@
 import type {AirframeTools} from './aviation.ts'
 import type {Frame,Point,Surface} from './hulls.ts'
-import {aircraftSkin} from './aircraftSkin.ts'
+import {aircraftSkin,flightHinge} from './aircraftSkin.ts'
 
 // Shoulder inlet. The lip advances over the centre of the throat, then
 // sweeps aft into the outer wing. Carry that same curve into the splitter
@@ -96,7 +96,7 @@ export function penetrator(t:AirframeTools,far:boolean){
       [.325,-.364,.09,.139,.05,.012],[.356,-.321,.027,.137,.046,.012],
       [.391,-.274,-.046,.131,.039,.021],[.444,-.363,-.144,.112,.031,.023],
       [.49,-.451,-.233,.101,.02,.02],[.519,-.46,-.302,.105,.014,.01],
-      [.538,-.468,-.337,.142,.008,.011]],s,'main',[.775,.855])
+      [.538,-.468,-.337,.142,.008,.011]],s,'main',[.775,.855],[2,3,'charge',-.17])
     // Faceted strips at the leading edge shelter the lateral apertures.
     const chine:Frame[]=[[-.338,.132,.152,.005,.538],[-.297,.102,.122,.009,.517],
       [-.229,.098,.122,.01,.489],[-.142,.108,.139,.013,.444],
@@ -177,7 +177,9 @@ export function penetrator(t:AirframeTools,far:boolean){
         .222+.016*q+rise,.081+.002*q,.153+.005*q]
       for(let i=0;i<7;i++){
         const q=.036+.137*i
-        jacket('steel',[row(q,0),row(q+.087,.003)],-.405,.599,s,.006,.78)
+        const lo=row(q,0),hi=row(q+.087,.003)
+        flightHinge(t,'vent','xy',lo[0],lo[2]+.006,.72,p=>
+          aircraftSkin(p,false).jacket('steel',[lo,hi],-.405,.599,s,.006,.78))
       }
       jacket('team',nacelle.slice(3,7),.624,1.091,s,.008,.54)
       // The inner wing's spoiler has two panels and a scissor link
@@ -186,14 +188,19 @@ export function penetrator(t:AirframeTools,far:boolean){
         [-.225,.145,.194,.025,.29],[-.079,.149,.212,.029,.268],
         [.038,.155,.204,.031,.256],[.123,.148,.182,.012,.248]]
       pod('steel',spoiler,s,.58,14)
-      jacket('armor',spoiler.slice(1),-.937,1.39,s,.004,.58)
-      jacket('team',spoiler.slice(1,3),-.476,.682,s,.008,.58)
+      // The upper spoiler deploys behind its forward scissor pin;
+      // the sealed steel box beneath it remains part of the spar.
+      flightHinge(t,'travel','xy',-.079,.212,-.083,p=>{
+        const {jacket,shaft}=aircraftSkin(p,false)
+        jacket('armor',spoiler.slice(1,4),-.937,1.39,s,.004,.58)
+        jacket('team',spoiler.slice(1,3),-.476,.682,s,.008,.58)
+        shaft('steel',[-.302,.172,.307],[-.186,.202,.282],.007,s)
+        shaft('trim',[-.229,.191,.291],[-.185,.203,.281],.004,s)
+      })
       jacket('steel',spoiler.slice(3),-.786,1.03,s,.008,.58)
       jacket('armor',spoiler.slice(3),-.681,.847,s,.011,.58)
       disc('recess',-.087,.211,.267,.016,.005,14,s)
       disc('armor',-.087,.215,.267,.011,.005,14,s)
-      shaft('steel',[-.302,.172,.307],[-.186,.202,.282],.007,s)
-      shaft('trim',[-.229,.191,.291],[-.185,.203,.281],.004,s)
       shaft('steel',[-.213,.193,.274],[-.164,.197,.302],.005,s)
     }
   }

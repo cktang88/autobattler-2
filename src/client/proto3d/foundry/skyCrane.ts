@@ -1,6 +1,6 @@
 import type {AirframeTools} from './aviation.ts'
 import type {Frame} from './hulls.ts'
-import {aircraftSkin} from './aircraftSkin.ts'
+import {aircraftSkin,flightHinge} from './aircraftSkin.ts'
 import {cargoFans} from './rotorHeads.ts'
 
 // Heavy vertical-lift bomber. A low suspended weapons cassette is the
@@ -47,7 +47,11 @@ export function skyCrane(t:AirframeTools,far:boolean){
     for(let i=0;i<12;i++){
       const x=-.245+i*.022,h=x<-.113?.286+.11*(x+.27):.303-.165*(x+.113)
       const r=.031+.035*Math.min(1,(x+.25)*6)
-      shaft('steel',[x,h,r*.64],[x,h,-r*.64],.006,1,7)
+      const w=r*.64
+      flightHinge(t,'charge','xy',x-.006,h,.75,p=>{
+        p.loft('steel',[[x-.008,h-.004,h+.003,w],[x+.009,h-.001,h+.006,w]],1,.19)
+        p.block('trim',x+.008,h+.004,0,.003,.003,w*1.71)
+      })
     }
     disc('steel',.151,.268,0,.031,.01,18)
     disc('armor',.151,.277,0,.024,.005,16)
@@ -86,7 +90,7 @@ export function skyCrane(t:AirframeTools,far:boolean){
       [.015,.124,.268,.061,.102],[.102,.17,.236,.043,.095]]
     pod('steel',nacelle,s,.66,far?7:16)
     jacket('armor',nacelle.slice(0,4),-.696,1.117,s,.005,.66)
-    nozzle(-.451,.116,.092,.041,.047,s)
+    nozzle(-.451,.116,.092,.041,.047,s,false,'travel')
     rudder([[.148,-.403,-.26,.106,.022],[.205,-.427,-.273,.125,.018],
       [.309,-.488,-.382,.165,.016],[.336,-.491,-.409,.169,.011]],s)
     if(!far){

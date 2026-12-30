@@ -1,5 +1,6 @@
 import type {Frame} from './hulls.ts'
 import type {AirframeTools} from './aviation.ts'
+import {flightHinge} from './aircraftSkin.ts'
 import {rotaryTools} from './rotaryTools.ts'
 import {scoutFan} from './rotorHeads.ts'
 
@@ -129,15 +130,15 @@ export function scoutDrone(tools:AirframeTools,far:boolean){
     // The section follows the cant of the tail, preserving a clear gap
     // down the centre and avoiding a solid block at the root.
     const cant=(z:number)=>.77*z
-    function fin(tag:'armor'|'steel'|'team',a:number,b:number,offset:number){
-      tools.shell(tag,tail.map(([x,y,t,r,z=0])=>{
+    function fin(tag:'armor'|'steel'|'team',a:number,b:number,offset:number,part=tools){
+      part.shell(tag,tail.map(([x,y,t,r,z=0])=>{
         const edge=(q:number,h:number):[number,number,number]=>[x,(t+y)*.5+cant(r*q)+h+offset,z+r*q]
         return [edge(a,-.005),edge(a,.003),edge(a+(b-a)*.74,.01),edge(b,.003),edge(b,-.005)]
       }),s)
     }
     if(far)fin('armor',-1,1,0)
     else{
-      fin('steel',-1,-.33,-.003)
+      flightHinge(tools,'travel','yz',.162,s*.09,s*.112,part=>fin('steel',-1,-.33,-.003,part))
       fin('armor',-.32,1,0)
       fin('team',.54,.68,.008)
       // Tip fairings enclose the rudder actuator and aft position lamp.

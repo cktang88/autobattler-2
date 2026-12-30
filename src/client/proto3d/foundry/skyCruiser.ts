@@ -3,6 +3,7 @@ import type {Frame} from './hulls.ts'
 import {rotaryTools} from './rotaryTools.ts'
 import {shipTools} from './liftShips.ts'
 import {crawler} from './crawlers.ts'
+import {flightHinge} from './aircraftSkin.ts'
 import {thrustRing} from './dreadVanes.ts'
 
 // Marine sections in thousandths of the flight envelope. Along X the
@@ -61,8 +62,17 @@ function island(t:Tooling,far:boolean){
   cast('armor',[-401,181,209,39,117],[-369,201,218,30,115],
     [-326,202,221,26,104])
   turn('steel',[-371,204,124],[-389,466,121],18,12,18)
-  cast('steel',[-404,434,464,33,121],[-388,434,479,55,121],[-371,438,471,51,121])
-  cast('glass',[-373,444,470,43,121],[-367,447,464,49,121])
+  function sweep(p:Tooling){
+    const {cast}=shipyard(p,far,1)
+    cast('steel',[-404,434,464,33,121],[-388,434,479,55,121],[-371,438,471,51,121])
+    cast('glass',[-373,444,470,43,121],[-367,447,464,49,121])
+    if(far)return
+    cast('armor',[-398,454,473,49,121],[-388,462,484,57,121],[-366,464,474,51,121])
+    cast('recess',[-404,447,466,17,121],[-397,441,469,25,121])
+    for(const d of [-1,1])p.block('trim',-.367,.442,.121+d*.048,.004,.023,.004)
+  }
+  if(far)sweep(t)
+  else flightHinge(t,'spin','xz',-.389,.121,2*Math.PI,sweep)
   turn('steel',[-354,213,106],[-355,382,112],9,5,13)
   for(const s of [-1,1]){
     const {cast,turn,pipe}=shipyard(t,far,s)

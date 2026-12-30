@@ -17,6 +17,7 @@ import {bomberDucts,ductedScout,rotorDrive} from './rotorHeads.ts'
 import {scoutDrone,scoutSeat} from './scoutDrone.ts'
 
 export interface AirframeTools {
+  attach?:(part:T.Group)=>void
   loft:(tag:Surface,frames:Frame[],side?:number,bevel?:number)=>void
   shell:(tag:Surface,rows:Point[][],side?:number)=>void
   disc:(tag:Surface,x:number,y:number,z:number,r:number,h:number,n?:number,side?:number,axial?:boolean)=>void

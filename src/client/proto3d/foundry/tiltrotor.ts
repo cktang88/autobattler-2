@@ -1,5 +1,6 @@
 import type {AirframeTools,FlightStation} from './aviation.ts'
 import type {Frame,Point,Surface} from './hulls.ts'
+import {flightHinge} from './aircraftSkin.ts'
 import {rotaryTools} from './rotaryTools.ts'
 
 // Heavy assault tiltrotor in hover configuration. A single wide cockpit
@@ -168,8 +169,8 @@ export function tiltrotor(tools:AirframeTools,far:boolean,racks:readonly FlightS
       [.261,-.036,.155,.19,.047],[.326,-.047,.137,.17,.041],
       [.401,-.024,.127,.15,.032],[.476,-.062,.079,.122,.025],
       [.55,-.105,.01,.079,.016],[.584,-.135,-.04,.051,.009]]
-    function foil(tag:Surface,rows:number[][],start:number,end:number,lift=0){
-      shell(tag,rows.map(([z,a,b,y,h]):Point[]=>{
+    function foil(tag:Surface,rows:number[][],start:number,end:number,lift=0,part=tools){
+      part.shell(tag,rows.map(([z,a,b,y,h]):Point[]=>{
         const p=(t:number,f:number):Point=>[a+(b-a)*t,y+h*(.23+Math.sin(t*Math.PI))*f+lift,z]
         const mid=start+(end-start)*.63
         return [p(start,-.66),p(mid,-.61),p(end,-.48),p(end,.54),p(mid,1),p(start,.83)]
@@ -177,7 +178,11 @@ export function tiltrotor(tools:AirframeTools,far:boolean,racks:readonly FlightS
     }
     if(far)foil('armor',wing,0,1)
     else{
-      foil('steel',wing,0,.213,-.004)
+      // The central panel is fixed to the nacelle. Only the two
+      // outboard flaperons move under the rotor's wash.
+      foil('steel',wing.slice(0,5),0,.213,-.004)
+      flightHinge(tools,'travel','xy',-.034,.122,.32,part=>foil('steel',wing.slice(4,6),0,.213,-.004,part))
+      flightHinge(tools,'travel','xy',-.092,.078,.216,part=>foil('steel',wing.slice(5),0,.213,-.004,part))
       foil('armor',wing,.218,.846)
       foil('steel',wing,.846,1)
       foil('team',wing.slice(4,7),.61,.77,.008)
@@ -230,8 +235,9 @@ export function tiltrotor(tools:AirframeTools,far:boolean,racks:readonly FlightS
       shell('heat',[vent(.006,.039,.027,-.127),vent(.004,.038,.027,-.127)],s)
       for(let i=-2;i<=2;i++){
         const x=-.127+i*.016
-        loft('steel',[[x-.008,.001,.009,.031-Math.abs(i)*.006,.334],
-          [x+.003,-.004,.002,.032-Math.abs(i)*.006,.334]],s,0)
+        flightHinge(tools,'load','xy',x,.004,-.56,part=>
+          part.loft('steel',[[x-.008,.001,.009,.031-Math.abs(i)*.006,.334],
+            [x+.003,-.004,.002,.032-Math.abs(i)*.006,.334]],s,0))
       }
     }
     disc('steel',.069,.202,.334,.061,.042,far?10:24,s)

@@ -1,8 +1,22 @@
 import type {AirframeTools} from './aviation.ts'
 import type {Frame,Point,Surface} from './hulls.ts'
+import {makeShell} from './hulls.ts'
+import {hinge} from './actuator.ts'
 import {rotaryTools} from './rotaryTools.ts'
 
 export type Rib=[span:number,aft:number,front:number,axis:number,depth:number,incidence?:number]
+type Flap=[fromPanel:number,toPanel:number,input:Parameters<typeof hinge>[1],stroke:number]
+
+// Keep the control and its exposed fasteners together until the hull
+// is cast. This replaces its fixed geometry, including the rim, rather
+// than laying a second moving skin over a stationary surface.
+export function flightHinge(t:AirframeTools,input:Parameters<typeof hinge>[1],
+    plane:Parameters<typeof hinge>[2],p:number,q:number,angle:number,draw:(part:AirframeTools)=>void){
+  if(!t.attach){draw(t);return}
+  const part=makeShell(false)
+  draw(part.tools)
+  t.attach(hinge(part.finish(),input,plane,p,q,angle))
+}
 
 export function aircraftSkin(t:AirframeTools,far:boolean){
   const {loft,shell,disc}=t
@@ -12,7 +26,7 @@ export function aircraftSkin(t:AirframeTools,far:boolean){
   // Interpolate along a spar before evaluating the section. That lets
   // spoilers, hinges and the slat tracks follow changes in washout.
   function foil(ribs:Rib[],s:number,mode:'main'|'tail'|'canard'='main',
-      flash:[number,number]=[.72,.83]){
+      flash:[number,number]=[.72,.83],flap?:Flap){
     const main=mode==='main',canard=mode==='canard'
     for(let k=1;k<ribs.length;k++){
       const a=ribs[k-1],b=ribs[k]
@@ -21,9 +35,9 @@ export function aircraftSkin(t:AirframeTools,far:boolean){
         const h=rib(q,4)*(.078+.922*(4*u*(1-u))**.72)
         return [rib(q,1)*(1-u)+rib(q,2)*u,rib(q,3)+rib(q,5)*(u-.54)+h*f+extra,rib(q,0)]
       }
-      function skin(tag:Surface,x:number,y:number,steps:number,offset=0,start=0,end=1){
+      function skin(tag:Surface,x:number,y:number,steps:number,offset=0,start=0,end=1,part=t){
         const path=Array.from({length:steps+1},(_,j)=>x+(y-x)*j/steps)
-        shell(tag,[start,end].map(q=>[
+        part.shell(tag,[start,end].map(q=>[
           ...path.map(u=>at(q,u,-.65,-offset)),
           ...path.map(u=>at(q,u,1,offset)).reverse()
         ]),s)
@@ -39,7 +53,14 @@ export function aircraftSkin(t:AirframeTools,far:boolean){
         continue
       }
       const split=main?.219:.264
-      skin('steel',0,split-.014,2)
+      function elevon(part:AirframeTools){
+        skin('steel',0,split-.014,2,0,0,1,part)
+        if(b[0]-a[0]>=.062)skin('recess',.028,split-.02,2,.0018,.025,.05,part)
+      }
+      if(flap&&k>=flap[0]&&k<=flap[1]){
+        const [x,y]=at(.5,split,0)
+        flightHinge(t,flap[2],'xy',x,y,flap[3],elevon)
+      }else elevon(t)
       skin('recess',split-.014,split,1,-.002)
       if(main&&k>1){
         skin('armor',split,flash[0],3)
@@ -50,7 +71,6 @@ export function aircraftSkin(t:AirframeTools,far:boolean){
       if(b[0]-a[0]<.062)continue
       // Discrete elevons run between hinge fairings. The return on the
       // lower skin carries the actuator rod back to the moving section.
-      skin('recess',.028,split-.02,2,.0018,.025,.05)
       const mid=.42
       const [x,y,z]=at(mid,split,-.64)
       const w=Math.min(.012,(b[0]-a[0])*.127),l=Math.min(.051,(rib(mid,2)-rib(mid,1))*.252)
@@ -102,8 +122,8 @@ export function aircraftSkin(t:AirframeTools,far:boolean){
   // Canted twin surfaces. The rudder, hinge seal, fixed spar and a
   // dielectric cap meet along the same tapered section at any height.
   function rudder(rows:[y:number,aft:number,front:number,z:number,w:number][],s:number){
-    function vane(tag:Surface,path:typeof rows,start:number,end:number){
-      shell(tag,path.map(([y,l,h,z,w])=>{
+    function vane(tag:Surface,path:typeof rows,start:number,end:number,part=t){
+      part.shell(tag,path.map(([y,l,h,z,w])=>{
         const p=(u:number,f:number):Point=>[l+u*(h-l),y,z+f*w*(.32+.68*Math.sin(Math.PI*u))]
         const m=start*.4+end*.6
         return [p(start,-1),p(start,1),p(m,1),p(end,1),p(end,-1),p(m,-1)]
@@ -112,7 +132,13 @@ export function aircraftSkin(t:AirframeTools,far:boolean){
     const lower=rows.slice(0,-1)
     if(far)vane('armor',rows,0,1)
     else{
-      vane('steel',lower,0,.236)
+      // Deflect the rudder within the hinge fairings. Keep a low
+      // angle on swept fins so the end ribs stay inside their seals.
+      const centre=lower[Math.floor(lower.length/2)]
+      const [,l,h,z]=centre
+      const stroke=Math.min(.21,.008/(.014+Math.abs(l-lower[0][1])))
+      flightHinge(t,'travel','xz',l+(h-l)*.236,z*s,-s*stroke,
+        part=>vane('steel',lower,0,.236,part))
       vane('recess',lower,.236,.27)
       vane('armor',lower,.27,.908)
       vane('steel',lower,.908,1)
@@ -126,7 +152,7 @@ export function aircraftSkin(t:AirframeTools,far:boolean){
 
   // An iris behind a heat shield with discrete overlapping petals. Leave
   // a dark interval between the edge of the plume and the inner nozzle.
-  function nozzle(x:number,y:number,z:number,r:number,h:number,s:number,flat=false){
+  function nozzle(x:number,y:number,z:number,r:number,h:number,s:number,flat=false,power?:'load'|'travel'){
     const n=far?10:16
     const point=(angle:number,u:number,k:number):Point=>{
       const t=(v:number)=>flat?Math.sign(v)*Math.abs(v)**.61:v
@@ -144,11 +170,20 @@ export function aircraftSkin(t:AirframeTools,far:boolean){
     ring('steel',.13,.17,.21,.296)
     ring('steel',.796,1.04,1.035,1.081)
     ring('armor',1.035,1.51,1.093,1.029)
-    for(let i=0;i<n;i++){
-      const a=i*Math.PI*2/n,b=a+Math.PI*1.924/n
-      const strip=(q:number,front:number,k:number):Point[]=>[
-        point(a,q,k),point(b,q,k),point(b,front,k-.105),point(a,front,k-.105)]
-      shell('steel',[strip(i%2?.026:0,.043,.866),strip(.56,.597,1.025),strip(.783,.792,1.057)],s)
+    // The upper and lower petals hug the throat at cruise and flare
+    // under thrust. The side pairs slide behind the cheeks, leaving
+    // room for the next engine even on the narrow Stratojet cluster.
+    for(const hand of [-1,1]){
+      function petals(part:AirframeTools){
+        for(let i=0;i<n/2;i++){
+          const a=(i-n/4)*Math.PI*2/n+(hand>0?0:Math.PI),b=a+Math.PI*1.924/n
+          const strip=(q:number,front:number,k:number):Point[]=>[
+            point(a,q,k),point(b,q,k),point(b,front,k-.105),point(a,front,k-.105)]
+          part.shell('steel',[strip(i%2?.026:0,.043,.866),strip(.56,.597,1.025),strip(.783,.792,1.057)],s)
+        }
+      }
+      if(power)flightHinge(t,power,'xy',x+.77*r,y+hand*h*.862,-hand*(flat?.106:.165),petals)
+      else petals(t)
     }
   }
 

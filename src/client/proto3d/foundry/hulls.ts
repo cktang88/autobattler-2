@@ -129,7 +129,10 @@ export function makeShell(far:boolean) {
     }
     return group
   }
-  return {tools:{loft,shell,disc,block,grille,jet},finish}
+  // A moving control surface keeps its own motion code until cast()
+  // packs it back into the same hull mesh as the stationary structure.
+  const attach=(part:THREE.Group)=>{group.add(part)}
+  return {tools:{loft,shell,disc,block,grille,jet,attach},finish}
 }
 
 export function buildHull(kind:string, seed:number, far:boolean, system:string='', variant:string='', services='', weapons=0, drive='', floor?:number, racks:readonly FlightStation[]=[], fit:{offsetBreacher?:boolean,sideFeed?:boolean,workshop?:Workshop}={}): THREE.Group {

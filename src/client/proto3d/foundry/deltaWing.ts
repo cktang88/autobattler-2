@@ -1,6 +1,6 @@
 import type {AirframeTools} from './aviation.ts'
 import type {Frame,Point} from './hulls.ts'
-import {aircraftSkin} from './aircraftSkin.ts'
+import {aircraftSkin,flightHinge} from './aircraftSkin.ts'
 
 // The single engine draws from a raised dorsal inlet. Flatten the lip
 // across the throttle throat and taper it into the curved shoulders.
@@ -21,7 +21,7 @@ function dorsalDuct(t:AirframeTools,far:boolean){
     [.316,.176,.213,.059],[.354,.16,.18,.023]]
   pod('steel',sill,1,.43,far?6:14)
   jacket('armor',sill.slice(1),-1.246,1.246,1,.004,.43)
-  nozzle(-.49,.154,0,.112,.044,1,true)
+  nozzle(-.49,.154,0,.112,.044,1,true,'travel')
   if(far)return
   jacket('armor',lip,-1.391,1.391,1,.009,.71)
   jacket('trim',lip.slice(2),-.925,.925,1,.011,.71)
@@ -32,7 +32,8 @@ function dorsalDuct(t:AirframeTools,far:boolean){
     const vane=(y:number,taper:number):Point[]=>[
       [.195,y,z*taper-.003],[.204,y,z*taper-.003],
       [.224,y,z*taper+.005],[.206,y,z*taper+.002],[.195,y,z*taper+.002]]
-    shell('steel',[vane(.212,1.15),vane(.264,1.03),vane(.319-.018*Math.abs(i/3),.96)])
+    flightHinge(t,'load','xz',.2,z,-.255,part=>
+      part.shell('steel',[vane(.212,1.15),vane(.264,1.03),vane(.319-.018*Math.abs(i/3),.96)]))
   }
   // A pressure hatch on the centreline with a low, two-pane back-
   // looking sensor behind it. Keep both clear of the exhaust.
@@ -87,7 +88,7 @@ export function deltaWing(t:AirframeTools,far:boolean){
       [.231,-.273,.284,.145,.077,.014],[.333,-.192,.143,.146,.067,.021],
       [.391,-.218,.062,.145,.058,.021],[.448,-.299,-.012,.145,.049,.03],
       [.529,-.398,-.112,.142,.032,.025],[.575,-.443,-.181,.158,.022,.019],
-      [.608,-.464,-.252,.225,.012,.01],[.617,-.467,-.313,.314,.006,.01]],s,'main',[.657,.798])
+      [.608,-.464,-.252,.225,.012,.01],[.617,-.467,-.313,.314,.006,.01]],s,'main',[.657,.798],[3,4,'charge',.274])
     // Continuous dielectric leading edge, split at the outer hinge.
     const edge:Frame[]=[[-.184,.147,.167,.007,.575],[-.112,.141,.166,.012,.529],
       [-.008,.146,.173,.014,.448],[.146,.14,.172,.016,.333],
