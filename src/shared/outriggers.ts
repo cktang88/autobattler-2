@@ -38,7 +38,7 @@ export function outboardStations(id:string, arms:ModuleDef[], drive:string) {
     if(id==='arachne')return m.mount==='L';
     if(id==='titan'&&drive==='megatracks')return m.mount!=='XL'||m.projectile==='melee';
     if(id==='goliath'&&arms[0].id==='inferno'&&i>0)return true;
-    if((id==='lance'||id==='monolith')&&arms.length===1)return false;
+    if((id==='lance'||id==='monolith'||id==='broodmother')&&arms.length===1)return false;
     if(!m.targetsGround||m.projectile==='arc'||m.projectile==='melee')return false;
     if(m.mount==='S'||m.mount==='M')return true;
     return m.mount==='L' && (m.id==='inferno'||(i>=(twin?2:1)&&id==='titan'));

@@ -30,7 +30,7 @@ import { citadelPlan, citadelHull, citadelBearing, citadelDepression } from './c
 import { monarchSeats } from './redoubt.ts';
 import { turretBeds } from './armor.ts';
 import { mountMatriarchLegs } from './matriarchLegs.ts'
-import { matriarchTub, matriarchTurret, raceHeight } from './matriarch.ts'
+import { matriarchTub, matriarchTurret, matriarchMantle, matriarchFork, matriarchRoof, linerRadius, raceHeight } from './matriarch.ts'
 import { artilleryWalker } from './jack.ts';
 import { outrider } from './outrider.ts';
 import { aviationGear, flightStations, flightBearing, flightPitchLimit } from './aviation.ts';
@@ -376,8 +376,8 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
     const gap=mouth+(breadth/scale)*(rack?.249:.201);
     const primaryLength=wingPod?.19:lowScope?.708:ch.id==='warden'&&mod.id==='hmg'?.446:ch.id==='goliath'&&mod.id==='avenger'?.769:siegePair?.664:warlord?(mod.id==='cannon'?.658:mod.id==='twin30'?.557:.613):ch.id==='titan'&&mod.id==='massdriver'?.609:ch.id==='titan'&&mod.id==='annihilator'?.589:ch.id==='crab'?(rack?.386:.474):ch.id==='strider'&&rack?.327:ch.id==='siegeplat'&&long?.51:
       ch.id==='lance'&&!giant?.221:(gunLengths[ch.id]??1)*(rack?.477*rackScale:long?.968:compact?.528:shoulders?.661:type==='tracer'?.643:.761);
-    const chinLength=weaver?(compact?.794:.921):ch.id==='monolith'?1.01:ch.id==='titan'&&drive==='megatracks'?(mod.projectile==='melee'?.876:mod.id==='cannon'?.914:.693):long?1.61:rack?.93:compact?.87:1.22;
-    const length=outrigger?scale*chinLength:corner?scale*(rack?.87:long?1.72:ch.id==='colossus'?1.64:1.33):convoy?W*(mod.id==='mortar'?.74:rack?.53:.69):tool?breadth:store?L*store.length:main?L*primaryLength:scale*(rack?.822:long?1.31:1.111);
+    const chinLength=matriarch?(rack?.89:1.062):weaver?(compact?.794:.921):ch.id==='monolith'?1.01:ch.id==='titan'&&drive==='megatracks'?(mod.projectile==='melee'?.876:mod.id==='cannon'?.914:.693):long?1.61:rack?.93:compact?.87:1.22;
+    const length=matriarch&&!main&&!outrigger?scale*.947:outrigger?scale*chinLength:corner?scale*(rack?.87:long?1.72:ch.id==='colossus'?1.64:1.33):convoy?W*(mod.id==='mortar'?.74:rack?.53:.69):tool?breadth:store?L*store.length:main?L*primaryLength:scale*(rack?.822:long?1.31:1.111);
     t.r=scale*.3;
     if(tool && ch.id==='crab'){
       breachTool(mod.id,t,index,far,L,W,bake)
@@ -398,10 +398,41 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
       t.tris=tris-start
       continue
     }
+    if(matriarch && !(siegeWalker && main) && mod.id!=='stormtower'){
+      if(main){
+        yaw.position.y=raceHeight*k
+        pitch.position.set(.377*k,1.629*k,0)
+        castMetric('bearing'+index,matriarchMantle(far,rack,arms.length>1&&!outriggers[1]),yaw)
+        t.depression=()=>rack?.522:.46
+      }else{
+        const chin=!!outrigger
+        if(chin){
+          yaw.position.set(4.06*k,2.09*k,0)
+          t.elevation=c=>.138+.531*T.MathUtils.smoothstep(c,-.431,.153)
+          t.depression=()=>.697
+        }else{
+          // Keep a full 360 degree traverse on the shoulder, clear of
+          // the main recoil path even when tracking a separate aircraft.
+          t.host=leader
+          t.roofRing=true
+          turrets[leader].yaw.add(yaw)
+          yaw.position.set(...matriarchRoof).multiplyScalar(k)
+          t.depression=c=>.089+.46*T.MathUtils.smoothstep(c,.816,.988)
+        }
+        pitch.position.set(.151*k,(chin?-.681:.741)*k,0)
+        castMetric('bearing'+index,matriarchFork(far,chin,rack),yaw)
+      }
+      const gun=buildGun(mod.id,seed,far,ch.id,1,length/breadth)
+      fitGun(t,index,gun,bake,length,breadth,ch.id)
+      t.tris=tris-start
+      continue
+    }
     if(siegeWalker && main){
       const {deck,receiver,barrel}=matriarchTurret(far,arms.length>1&&!outriggers[1])
       yaw.position.y=raceHeight*k
       pitch.position.set(.79*k,1.29*k,0)
+      t.lift={rest:yaw.position.y,stroke:1.046*k,start:12,end:6,byRange:true,travelStop:.244}
+      t.depression=()=>.451
       castMetric('bearing'+index,deck,yaw)
       castMetric(index+'receiver',receiver,pitch)
       castMetric(index+'slide',barrel,recoil)
@@ -410,6 +441,7 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
       recoil.add(tip)
       t.muzzles.push(tip)
       t.r=1.29*k
+      t.boreDiameter=2*linerRadius*k
       t.tris=tris-start
       continue
     }
@@ -470,8 +502,7 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
         t.roofRing=true;
         turrets[leader].yaw.add(yaw);
         yaw.position.set((x-trackedBeds.titan.ring)*L,trackedBeds.titan.wing*W,z*W);
-      }else if(matriarch)yaw.position.set(3.72*k,2.93*k,1.28*k)
-      else yaw.position.set(x*L,y*H,z*W);
+      }else yaw.position.set(x*L,y*H,z*W);
       if(ch.id==='titan'&&drive==='megatracks'){
         const height=rack?.337:.25;
         const lead=outrigger.down?trackedBeds.titan.chin:trackedBeds.titan.fork;
@@ -602,7 +633,6 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
           const [x,y,z]=roofPivot(ch.id,slot,paired,rotaryKeep||primary?.id==='skyfortress');
           const cradle=host.r/.3;
           if(ch.id==='lance')yaw.position.set(...lanceBed.flak).multiplyScalar(W)
-          else if(siegeWalker)yaw.position.set(-1.99*k,2.2*k-.09*scale,0)
           else yaw.position.set(x*cradle,y*cradle,z*cradle);
         }
         if(main && light){
@@ -613,7 +643,6 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
           yaw.add(torso);
         }
         const bearing=station(main?profile:'yoke',main?gap*2:paired?.51:.30,paired,far,raised,mod.id,mod.category,axis,giant,mouth,auxiliary===2&&arms.at(-1)?.id===arms.at(-2)?.id,ch.id);
-        if(main&&matriarch)yaw.position.set(0,raceHeight*k-.09*scale,0)
         if(main && offsetBreacher)t.depression=c=>.308-.065*Math.max(0,-c);
         if(main && ch.id==='warden')t.depression=c=>.287-.110*Math.max(0,-c)-.074*Math.max(0,c);
         if(main && ch.id==='juggernaut'){
@@ -645,11 +674,6 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
           // The standing hull shoots down over the folded mantle. The
           // tracked hull keeps its recessed turntable.
           yaw.position.y+=(.103+raisedRace(bearing,.037,.265,far))*scale;
-        }
-        // A long breech needs the same elevated race as the missile rack
-        // to depress past the rear powerplant during a withdrawal.
-        if(main && ch.id==='broodmother'&&(mod.id==='missilebattery'||mod.id==='siege240')){
-          yaw.position.y+=(.09+raisedRace(bearing,.118,.285,far))*scale;
         }
         if(ch.id==='goliath'&&raised&&(rotaryKeep||primary?.id==='skyfortress')){
           // Neither barrel can intrude on the other while the director

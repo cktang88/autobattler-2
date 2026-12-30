@@ -2,6 +2,8 @@
 // hip journals. The gun rotates on the circular race above their swept volume.
 import * as T from 'three'
 
+export const linerRadius = .339
+
 type Rib = [x:number, floor:number, roof:number, inner:number, outer:number]
 function machine(far:boolean) {
   const group = new T.Group()
@@ -98,8 +100,24 @@ export function matriarchTub(far:boolean,chin:boolean) {
     }
   }
   if(chin) {
-    shell('steel',1,[2.4,2.69,3.56,.62,1.64],[3.83,2.9,3.52,.87,1.6],[4.09,3.02,3.35,.91,1.56])
-    shaft('steel',3.72,2.95,1.28,.41,.2,'y')
+    // Deep keel girder under the glacis. The bearing clears both the
+    // incoming knee and the forward sweep of the long recoil slide.
+    shell('steel',1,[1.65,2.24,2.83,-.99,.99],[3.03,2.11,2.85,-.79,.79],
+      [4.17,2.22,2.73,-.583,.583],[4.61,2.35,2.61,-.33,.33])
+    for(const side of [-1,1]){
+      shell('armor',side,[2.02,2.38,2.93,.647,.92],[3.17,2.16,2.82,.511,.847],
+        [4.27,2.33,2.69,.415,.631])
+      if(!far){
+        shaft('recess',3.39,2.452,side*.59,.094,1.354)
+        shaft('trim',3.838,2.47,side*.604,.051,.527)
+        shaft('steel',3.47,2.464,side*.71,.128,.104,'z')
+        fasteners(3.47,2.464,side*.79,.083,'z',4)
+        box('glass',4.418,2.5,side*.395,.041,.084,.162)
+      }
+    }
+    shaft('recess',4.06,2.214,0,.611,.243,'y',.656)
+    shaft('trim',4.06,2.11,0,.554,.043,'y')
+    fasteners(4.06,2.125,0,.562,'y',18)
   }
   shaft('recess',0,3.86,0,2.055,.29,'y')
   shaft('trim',0,3.99,0,2.103,.076,'y')
@@ -116,6 +134,17 @@ export function matriarchTub(far:boolean,chin:boolean) {
 // giving the recoil rails an unobstructed path even when tracking downhill.
 export function matriarchTurret(far:boolean,roof:boolean) {
   const {group:deck,shell,shaft,box,fasteners}=machine(far)
+  // Hydraulic sleeve inside the race. The collars only emerge when
+  // the gun has to clear a leg during a close broadside.
+  shaft('steel',0,-.538,0,1.826,1.133,'y')
+  for (const y of [-.99,-.655,-.242]){
+    shaft('recess',0,y,0,1.851,.138,'y')
+    shaft('trim',0,y+.062,0,1.875,.043,'y')
+  }
+  if(!far)for(let i=0;i<20;i++){
+    const a=i*Math.PI/10
+    box('steel',1.83*Math.sin(a),-.58,1.83*Math.cos(a),.146,1.15,.109).rotation.y=a
+  }
   shaft('recess',0,.07,0,2.035,.148,'y')
   shaft('steel',0,.216,0,2.145,.184,'y',2.21)
   shell('steel',1,[-3.01,.57,1.71,-1.36,1.36],[-2.42,.34,1.92,-1.89,1.89],[-1.44,.28,1.89,-1.97,1.97],[-.89,.26,.59,-1.54,1.54])
@@ -133,7 +162,9 @@ export function matriarchTurret(far:boolean,roof:boolean) {
     box('recess',-1.57,1.14,side*2.335,1.38,.83,.17)
     box('steel',-2.67,1.88,side*1.31,.54,.46,.71)
     shaft('recess',-2.65,2.2,side*1.34,.139,.23,'y')
-    shaft('steel',-2.65,2.87,side*1.34,.036,1.22,'y',.014,8)
+    // Stow the port whip when the director has the left shoulder.
+    if(roof&&side<0)shaft('trim',-2.65,2.352,side*1.34,.087,.115,'y')
+    else shaft('steel',-2.65,2.87,side*1.34,.036,1.22,'y',.014,8)
     if(!far) {
       // Replaceable NERA packs follow the glacis rake. Each has two
       // retainers and a lift bar rather than a single uninterrupted face.
@@ -170,19 +201,19 @@ export function matriarchTurret(far:boolean,roof:boolean) {
   shaft('heat',-.211,2.49,1.65,.108,.033)
   shaft('ink',-.19,2.51,1.67,.045,.012)
   box('armor',-.75,2.779,1.57,1.07,.087,.899)
-  shaft('steel',-.28,2.03,-1.39,.202,.29,'y')
-  box('steel',-.28,2.29,-1.39,.49,.23,.52)
-  box('glass',-.03,2.29,-1.39,.044,.147,.435)
-  shaft('steel',-1.99,1.94,0,.68,.14,'y')
-  if(roof)shaft('steel',-1.99,2.09,0,.52,.24,'y')
+  if(roof)defensePedestal(deck,far)
   else {
-    shaft('armor',-1.99,2.031,0,.605,.065,'y')
-    fasteners(-1.99,2.072,0,.52,'y',12)
-    if(!far){
-      for(const z of [-.27,0,.27])box('steel',-1.99,2.086,z,.684,.058,.041)
-      for(const z of [-.21,.21])shaft('trim',-2.58,2.06,z,.069,.26,'z')
-      box('recess',-1.54,2.089,0,.131,.054,.38)
-    }
+    shaft('steel',-.28,2.03,-1.39,.202,.29,'y')
+    box('steel',-.28,2.29,-1.39,.49,.23,.52)
+    box('glass',-.03,2.29,-1.39,.044,.147,.435)
+  }
+  shaft('steel',-1.99,1.94,0,.68,.14,'y')
+  shaft('armor',-1.99,2.031,0,.605,.065,'y')
+  fasteners(-1.99,2.072,0,.52,'y',12)
+  if(!far){
+    for(const z of [-.27,0,.27])box('steel',-1.99,2.086,z,.684,.058,.041)
+    for(const z of [-.21,.21])shaft('trim',-2.58,2.06,z,.069,.26,'z')
+    box('recess',-1.54,2.089,0,.131,.054,.38)
   }
   const fixed=machine(far),slide=machine(far)
   fixed.shaft('steel',.13,0,0,.733,1.84)
@@ -214,9 +245,9 @@ export function matriarchTurret(far:boolean,roof:boolean) {
     slide.group.add(Object.assign(new T.Mesh(part),{name:tag}))
   }
   for(const [a,b] of [[6.8,6.93],[7.156,7.244],[7.496,7.584],[7.81,7.99]])
-    sector('recess',a,b,.339,.361)
+    sector('recess',a,b,linerRadius,.361)
   for(const a of [1.571,4.712]){
-    sector('recess',6.93,7.81,.339,.359,a-1.04,2.08)
+    sector('recess',6.93,7.81,linerRadius,.359,a-1.04,2.08)
   }
   for(const [a,b] of [[6.82,6.92],[7.82,7.98],[7.98,8.02]]) {
     const profile=[new T.Vector2(.348,a),new T.Vector2(.488,a),new T.Vector2(.507,a+.03),new T.Vector2(.504,b),new T.Vector2(.348,b),new T.Vector2(.348,a)]
@@ -234,4 +265,90 @@ export function matriarchTurret(far:boolean,roof:boolean) {
   }
   slide.fasteners(8.024,0,0,.431,'x',12)
   return {deck,receiver:fixed.group,barrel:slide.group}
+}
+
+// The air director occupies the port cheek, opposite the sight. A short
+// cantilever gives the outer half of the sky a clear line past the cheek.
+export const matriarchRoof = [-1.37,2.641,-2.296] as const
+function defensePedestal(deck:T.Group,far:boolean){
+  const {group,shell,shaft,fasteners}=machine(far)
+  const [x,h,z]=matriarchRoof
+  shell('steel',-1,[x-.944,1.361,h-.343,1.165,2.138],[x-.156,1.166,h-.146,1.15,2.764],
+    [x+.443,1.264,h-.186,1.125,2.618],[x+.841,1.461,h-.443,1.144,2.318])
+  shaft('recess',x,h-.177,z,.683,.289,'y',.608)
+  shaft('armor',x,h-.095,z,.65,.091,'y')
+  shaft('trim',x,h-.027,z,.554,.071,'y')
+  fasteners(x,h-.035,z,.609,'y',16)
+  deck.add(group)
+}
+
+// Separate fork halves leave the centre open for a diving barrel or
+// the bottom row of a missile rack. Dimensions are in design metres.
+export function matriarchFork(far:boolean,chin:boolean,rack:boolean){
+  const {group,shell,shaft,box,fasteners}=machine(far)
+  const width=chin?(rack?.467:.307):.503
+  const h=chin?.681:.741
+  shaft('steel',0,.065,0,.537,.138,'y',.46)
+  shaft('recess',0,.146,0,.473,.073,'y')
+  for(const s of [-1,1]){
+    shell('steel',s,[-.45,.095,.253,.12,width+.051],[-.137,.08,.417,.174,width+.172],[.292,.095,.212,.14,width+.131])
+    shell('armor',s,[-.328,.177,.436,width,width+.091],[-.052,.149,h+.14,width,width+.194],
+      [.24,.171,h+.178,width,width+.199],[.416,h-.134,h+.065,width,width+.134])
+    shaft('recess',.151,h,s*(width+.049),.211,.394,'z')
+    shaft('steel',.151,h,s*(width+.214),.17,.122,'z')
+    shaft('trim',.151,h,s*(width+.279),.089,.027,'z')
+    fasteners(.151,h,s*(width+.281),.131,'z',6)
+    if(!far){
+      box('steel',-.121,.31,s*(width+.193),.174,.113,.054)
+      shaft('trim',-.116,.197,s*(width+.212),.044,.17,'y')
+      shaft('recess',.388,h-.046,s*(width+.118),.095,.116)
+      shaft('glass',.451,h-.046,s*(width+.118),.068,.023)
+    }
+  }
+  if(chin)group.rotation.x=Math.PI
+  return group
+}
+
+// Short primary guns and launchers share the hip ring with the siege
+// carriage. Twin magazine shoulders straddle the full elevation well.
+export function matriarchMantle(far:boolean,rack:boolean,roof:boolean){
+  const {group,shell,shaft,box,fasteners}=machine(far)
+  const inner=rack?1.026:.968
+  shaft('steel',0,.077,0,2.048,.175,'y')
+  shaft('trim',0,.159,0,1.914,.072,'y')
+  shell('steel',1,[-3.064,.642,1.746,-.84,.84],[-2.39,.324,1.965,-1.514,1.514],[-1.636,.144,1.514,-1.68,1.68])
+  shell('armor',1,[-2.943,1.611,1.907,-.954,.954],[-2.4,1.694,2.077,-1.29,1.29],[-1.863,1.521,1.912,-1.265,1.265])
+  if(roof)defensePedestal(group,far)
+  shaft('recess',-2.421,2.024,0,.548,.13,'y')
+  shaft('armor',-2.421,2.099,0,.469,.064,'y')
+  fasteners(-2.421,2.136,0,.417,'y',12)
+  box('steel',-2.438,2.154,0,.437,.086,.134)
+  for(const s of [-1,1]){
+    shell('steel',s,[-2.486,.314,1.244,.86,1.695],[-.416,.114,1.499,inner,2.102],[1.88,.392,.948,inner,1.68])
+    shell('armor',s,[-2.947,.772,1.634,1.026,1.41],[-2.334,.489,2.013,inner,1.911],
+      [-1.243,.343,2.18,inner,2.217],[-.476,.316,2.111,inner,2.127])
+    shell('team',s,[-.454,.392,2.1,inner,2.128],[.253,.498,2.012,inner,2.052])
+    shell('armor',s,[.276,.504,2.018,inner,2.04],[.954,.491,1.919,inner,1.892],[1.82,.613,1.36,inner,1.725],[2.114,.734,1.048,inner,1.466])
+    shaft('steel',.377,1.629,s*inner,.441,.584,'z')
+    shaft('recess',.377,1.629,s*1.934,.514,.22,'z')
+    shaft('steel',.377,1.629,s*2.043,.443,.156,'z')
+    shaft('trim',.377,1.629,s*2.125,.224,.043,'z')
+    fasteners(.377,1.629,s*2.134,.342,'z',12)
+    shell('steel',s,[-2.45,1.915,2.173,1.155,1.745],[-1.26,2.041,2.246,1.113,1.964],[-.724,2.034,2.14,1.18,1.886])
+    box('recess',-1.532,2.211,s*1.531,.887,.1,.534)
+    shell('steel',s,[1.091,1.337,1.855,1.233,1.771],[1.747,1.161,1.733,1.196,1.688])
+    box('recess',1.751,1.528,s*1.435,.063,.266,.395)
+    box('glass',1.787,1.546,s*1.435,.024,.129,.301)
+    if(!far){
+      for(let i=0;i<7;i++)box('steel',-1.895+i*.12,2.277,s*1.531,.076,.098,.49).rotation.z=.42
+      for(const z of [1.158,1.919])shaft('trim',-1.455,2.232,s*z,.038,1.038)
+      box('steel',-1.218,1.235,s*2.139,1.018,.838,.183)
+      box('recess',-1.219,1.235,s*2.238,.906,.69,.054)
+      for(let i=0;i<4;i++)box('steel',-1.224,.984+i*.17,s*2.274,.83,.12,.076).rotation.x=s*.34
+      for(const z of [.284,.688])shaft('steel',-3.063,1.212,s*z,.166,.147)
+      shaft('trim',-1.114,.467,s*2.019,.082,1.184)
+      for(const x of [-1.711,-1.024,-.454])box('steel',x,.457,s*2.031,.114,.233,.224)
+    }
+  }
+  return group
 }
