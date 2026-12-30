@@ -52,17 +52,15 @@ function breastplate(m:Mill,far:boolean) {
   m.stock('armor',[[91,151,217,88],[139,101,219,122],[191,156,222,128],[231,192,236,98],[245,214,228,80]],.37);
   m.stock('steel',[[22,42,151,61],[92,29,158,64],[144,89,195,71],[187,131,203,52]],.35);
   m.stock('armor',[[87,34,132,38],[125,7,181,36],[153,43,183,30],[197,129,194,25],[211,169,189,21]],.39);
-  m.stock('steel',[[181,295,316,51],[212,295,310,48],[232,279,288,41]],.24);
+  m.stock('armor',[[156,312,326,39],[206,294,309,74],[234,279,289,56]],.24);
   for(const s of [-1,1]){
     m.rod('light',[242,246,64*s],[244,246,64*s],far?6:4,4,12);
     if(far)continue;
-    for(const j of [0,1,2]){
-      const z=s*(34+j*7);
-      m.stock('recess',[[144,311,335,2,z],[199,300,316,3,z],[216,297,308,2,z]]);
-    }
     m.rod('steel',[242,238,s*81],[244,270,s*92],4,5,12);
     m.rod('recess',[239,242,s*71],[244,242,s*71],8,8,14);
     m.rod('heat',[244,243,s*71],[245,243,s*71],5,4,16);
+    m.rod('light',[244,246,s*32],[244,246,s*58],1.6,1.6,11);
+    m.optic(241,219,s*59,9,'glass');
     m.stock('trim',[[227,219,227,22,s*45],[244,221,228,19,s*45]]);
     for(let i=0;i<4;i++){
       const z=s*(47+i*8);
@@ -82,6 +80,87 @@ function breastplate(m:Mill,far:boolean) {
   for(const j of [-1,0,1])m.stock('recess',[[147,54,64,3,j*13],[188,115,129,3,j*13]]);
 }
 
+// Two overlapping shells bridge the recessed shoulder drives. The cover
+// moves with the torso, the outboard disk is still visible in the slot.
+function collar(g:T.Group,m:Mill,s:number,far:boolean,aa:boolean) {
+  const dy=s<0?0:12;
+  m.sheet('steel',40,[-128,71,158,298,303],[-61,107,231,340,318+dy],
+    [35,95,270,339,332+dy],[84,112,259,317,307+dy],[130,108,188,302,271+dy]);
+  m.sheet('armor',28,[-116,78,147,311,327],[-76,82,233,334,357+dy],
+    [-4,100,265,348,371+dy],[50,105,252,343,356+dy],[116,121,216,313,295+dy],[153,116,159,293,273]);
+  m.sheet('steel',17,[-95,147,205,333,347+dy],[-52,135,209,346,363+dy],
+    [3,147,205,361,373+dy],[43,145,198,352,365+dy],[83,158,183,332,330+dy]);
+  m.sheet('team',10,[-85,215,220,356+dy,358+dy],[-37,219,239,368+dy,374+dy],
+    [23,231,256,365+dy,370+dy],[57,222,241,347+dy,351+dy],[105,199,213,305+dy,306+dy]);
+  // A pulley housing below the pauldron carries one brace into the
+  // rotating lumbar race. It stays radially inside both elbows.
+  m.turn('recess',[23,14,76],[34,139,159],33,42,16);
+  m.turn('steel',[25,18,68],[49,103,127],32,26,20);
+  m.turn('trim',[45,95,119],[57,164,172],18,18,18);
+  m.panel('armor',87,29,[[-58,61],[-23,16],[13,23],[46,107],[75,156],[41,148],[-27,131]]);
+  m.sheet('armor',52,[69,8,79,87,133],[104,17,99,73,132],[129,13,94,97,140],[153,13,67,143,176]);
+  m.stock('steel',[[183,210,252,25,119],[214,222,247,22,113],[232,228,251,16,95]],.22);
+  m.stock('glass',[[196,227,256,25,120],[225,228,265,20,111],[243,234,263,13,88]],.23);
+  m.optic(242,247,85,12,'light');
+  if(far){
+    m.sheet('recess',13,[-65,151,186,350+dy,356+dy],[-19,142,194,366+dy,379+dy],[28,152,188,363+dy,371+dy]);
+    if(!aa)m.sheet('steel',22,[7,76,113,355,349],[72,71,136,361,353],[154,68,119,334,325],[211,63,89,308,302]);
+    return;
+  }
+  m.journal(49,145,146,24,23);
+  m.stock('recess',[[-87,342,350+dy,21,179],[-25,350,364+dy,24,178],[35,345,359+dy,17,179]],.13);
+  // Shielded intakes. Individual transverse vanes project from each slot.
+  for(let j=0;j<6;j++){
+    const x=-67+18*j,y=362+dy-Math.abs(x+3)*.185;
+    m.sheet('steel',10,[x,152,193,y-2,y+5],[x+8,153,194,y+4,y+11],[x+12,154,193,y+3,y+9]);
+  }
+  for(const [x,y,z] of [[-66,351,222],[-9,365,244],[61,338,219],[94,311,175]])m.bolt(x,y+dy,z,4);
+  for(const j of [-1,1]){
+    const dz=j*21;
+    m.piston([-36+dz,39,77],[-56+dz,158,164],14);
+    m.turn('brass',[91,124,98+dz],[133,177,120+dz],6,6,12);
+    umbilical(g,s,'steel',5,[-72,253,92+dz],[-98,269,154+dz],[-95,270,244+dz],[-61,301,289+dz]);
+  }
+  m.turn('steel',[68,252,171],[71,263,254],12,13,16);
+  m.turn('trim',[69,256,186],[70,261,232],9,10,13);
+  m.pipe(5,[127,245,156],[107,252,212],[48,193,189],[-6,185,152]);
+  m.optic(228,244,109,9,s<0?'heat':'glass');
+  m.optic(221,238,127,6,'glass');
+  if(aa)return;
+  m.stock('recess',[[7,329,345,21,82],[61,325,353,29,86],[118,316,336,17,81],[155,314,328,13,77]],.35);
+  m.sheet('armor',19,[12,74,104,343,344],[51,71,132,358,351],
+    [104,76,134,353,336],[165,66,117,336,320],[208,57,95,307,304]);
+  m.sheet('steel',10,[17,47,71,347,350],[74,49,72,357,358],
+    [134,49,71,339,341],[188,43,61,317,322],[202,47,56,305,308]);
+  m.pipe(3,[110,340,87],[130,347,89],[175,327,83],[181,318,81]);
+  m.bolt(96,342,118,4);
+}
+
+// The commander's optic retracts into a recess beneath the AA ring.
+// Its glass faces forward under a visor, with a second lateral finder.
+function director(m:Mill,far:boolean) {
+  m.stock('steel',[[-111,285,312,32],[-55,313,357,61],[21,337,362,53],[82,331,352,43],[147,322,337,26]],.32);
+  m.stock('recess',[[-63,335,353,41],[-21,341,369,44],[88,346,359,29],[136,328,341,18]],.22);
+  m.stock('armor',[[-54,340,359,32],[-24,354,378,38],[54,354,371,28],[131,334,348,21],[168,321,329,10]],.28);
+  m.turn('steel',[1,355,-5],[1,376,-5],42,38,24);
+  m.turn('recess',[1,374,-5],[1,381,-5],35,33,28);
+  m.turn('armor',[1,378,-5],[1,392,-5],31,28,28);
+  m.optic(41,380,-6,15,'glass');
+  if(far)return;
+  m.optic(34,379,17,9,'light');
+  m.stock('armor',[[-23,382,395,19],[-7,388,399,25],[21,385,398,24],[44,391,394,18]],.31);
+  m.rod('steel',[-26,392,-5],[-26,410,-5],4,4,11);
+  m.rod('trim',[-26,407,-5],[-35,453,-5],1.6,.9,7);
+  m.turn('recess',[-71,315,44],[-71,324,44],30,32,22);
+  m.turn('armor',[-71,323,44],[-71,329,44],29,28,22);
+  m.pipe(3,[-82,326,51],[-81,336,49],[-63,336,49],[-64,326,51]);
+  for(const s of [-1,1]){
+    m.rod('steel',[62,362,s*21],[118,343,s*15],3,4,11);
+    m.rod('recess',[71,359,s*21],[91,352,s*19],4,4,11);
+    m.bolt(139,345,s*11,3);
+  }
+}
+
 function shoulder(g:T.Group,m:Mill,s:number,far:boolean,armed:boolean){
   // The right bearing carries the whole axial load of the long weapon.
   // The lower service arm has its own dogleg elbow and a gripping cuff.
@@ -93,21 +172,37 @@ function shoulder(g:T.Group,m:Mill,s:number,far:boolean,armed:boolean){
   m.turn('steel',[5,hub,99],[5,hub,z],66,69,28);
   m.turn('recess',[5,hub,164],[5,hub,312],80,74,26);
   m.turn('armor',[5,hub,199],[5,hub,255],85,83,30);
-  m.turn('team',[5,hub,243],[5,hub,273],85,83,30);
+  m.turn('steel',[5,hub,246],[5,hub,262],85,84,30);
+  m.turn('recess',[5,hub,260],[5,hub,273],82,81,30);
   m.turn('steel',[5,hub,286],[5,hub,317],83,84,30);
   m.journal(5,hub,z,79,69);
   m.sheet('steel',38,[-92,z-47,z+38,hub+37,hub+21],[-52,z-66,z+69,hub+95,hub+81],
     [30,z-71,z+78,hub+103,hub+92],[86,z-44,z+48,hub+71,hub+49]);
   m.sheet('armor',30,[-94,z-55,z+51,hub+51,hub+35],[-62,z-75,z+69,hub+106,hub+95],
     [8,z-67,z+78,hub+121,hub+102],[64,z-51,z+68,hub+97,hub+86],[87,z-17,z+37,hub+78,hub+63]);
+  // A double lip protects the ram purge port. Its outboard half
+  // stays open so the eye can follow the shoulder's circular race.
+  m.sheet('recess',14,[-51,z-41,z+31,hub+111,hub+104],[-9,z-41,z+29,hub+124,hub+115],[38,z-35,z+19,hub+113,hub+108]);
+  m.sheet('armor',13,[-62,z+16,z+43,hub+105,hub+98],[-14,z+24,z+62,hub+119,hub+111],[33,z+13,z+59,hub+112,hub+104],[70,z-2,z+34,hub+95,hub+81]);
+  m.sheet('steel',10,[-42,z-34,z+21,hub+113,hub+107],[-12,z-29,z+14,hub+128,hub+124],[24,z-27,z+2,hub+120,hub+116]);
   if(!far){
+    for(let j=0;j<5;j++) {
+      const x=-35+j*13,y=hub+121-Math.abs(x+10)*.26;
+      m.sheet('steel',11,[x,z-25,z+22,y+4,y-2],[x+6,z-25,z+22,y+12,y+4]);
+    }
+    for(let j=0;j<9;j++){
+      const a=(j-.5)*Math.PI*2/9;
+      const x=5+80*Math.cos(a),y=hub+80*Math.sin(a);
+      m.rod('steel',[x,y,270],[x,y,292],5,5,10);
+      m.bolt(x,y,292,3,true);
+    }
     m.sheet('team',11,[-67,z-50,z+52,hub+102,hub+99],[-43,z-54,z+64,hub+119,hub+105]);
     m.rod('trim',[8,hub,186],[8,hub,193],82,82,28);
     m.rod('steel',[8,hub,264],[8,hub,269],85,86,28);
     m.rod('brass',[8,hub,273],[8,hub,281],79,79,26);
     m.rod('recess',[8,hub,311],[8,hub,317],84,84,26);
     m.piston([-104,177,112],[-39,213,z],17);
-    m.stock('recess',[[13,hub+106,hub+120,32,z-19],[51,hub+91,hub+101,23,z-21]]);
+
     m.stock('steel',[[-22,hub+95,hub+127,9,z-45],[47,hub+79,hub+109,10,z-50]]);
     for(const j of [-1,1]){
       m.bolt(9,hub+112,z+j*49,5);
@@ -191,6 +286,7 @@ export function titanFrame(far:boolean,right:boolean,left:boolean,chin:boolean,a
     [171,168,268,103]],.4);
   m.stock('armor',[[-196,133,204,63],[-176,113,260,92],[-142,114,281,141],[-102,107,261,128]],.29);
   breastplate(m,far);
+  if(!aa)director(m,far);
   if(chin){
     m.stock('steel',[[97,91,149,48],[197,103,167,55],[269,116,165,36]],.33);
     m.turn('recess',[269,109,0],[269,151,0],28,36,22);
@@ -254,6 +350,7 @@ export function titanFrame(far:boolean,right:boolean,left:boolean,chin:boolean,a
       umbilical(g,s,'steel',6,[73,47,39],[116,91,87],[104,151,126],[128,191,150]);
     }
     shoulder(g,h,s,far,s<0?right:left);
+    collar(g,h,s,far,aa);
     exchanger(g,h,s,far,aa);
     g.add(h.finish());
   }
@@ -284,5 +381,29 @@ export function titanCuff(far:boolean,slot:number){
     g.add(a.finish());
   }
   g.scale.setScalar(size);
+  return g;
+}
+
+// A turning fork between the end of the forearm and the pitch journals.
+// The two prongs stay outside the whole launch grid as the gun nods.
+export function titanClevis(far:boolean,slot:number,lead:number){
+  const g=new T.Group(),x=lead*1000;
+  const d=slot===1?78:48;
+  for(const s of [-1,1]){
+    const m=forge(far,s);
+    m.turn('steel',[0,0,8],[0,0,d],d*.37,d*.45,18);
+    m.panel('steel',d-13,23,[[-16,-22],[x-11,-28],[x+8,-13],[x+12,13],[x-12,22],[9,27],[-16,12]]);
+    m.panel('armor',d+7,13,[[-9,-20],[x*.61,-19],[x-16,7],[x*.44,25],[3,27],[-14,12]]);
+    m.turn('steel',[x,0,d-13],[x,0,d+17],21,23,20);
+    m.turn('recess',[x,0,d+15],[x,0,d+21],18,15,20);
+    m.turn('trim',[x,0,d+19],[x,0,d+23],9,6,16);
+    if(!far){
+      m.pipe(3,[0,0,d+8],[26,-19,d+19],[x-22,-21,d+21],[x-5,-17,d+16]);
+      m.bolt(9,7,d+21,4,true);
+      m.bolt(x-31,1,d+21,3,true);
+      m.rod('steel',[x-51,13,d+23],[x-29,18,d+21],4,4,9);
+    }
+    g.add(m.finish());
+  }
   return g;
 }

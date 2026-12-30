@@ -4,7 +4,7 @@ import {titanJoint} from '../../../shared/titanJoints.ts';
 import type {Unit3D} from '../units3d.ts';
 import type {Turret} from '../weapons3d.ts';
 import {titanStride} from './titanStride.ts';
-import {titanFrame,titanCuff} from './titanFrame.ts';
+import {titanFrame,titanCuff,titanClevis} from './titanFrame.ts';
 import {cast} from './metal.ts';
 import {buildGun} from './guns.ts';
 import {fitGun} from './fitGun.ts';
@@ -60,6 +60,7 @@ export function titanWalker(design:Design,team:0|1,far:boolean,L:number,W:number
       const fork=slot===1?.116:flak?.088:.066;
       yaw.position.set((x-fork)*W,y*W,z*W);
       pitch.position.x=fork*W;
+      bake('bearing'+i+'fork',titanClevis(far,slot,fork),yaw,W,W,W);
       t.host=leader;
       if(flak)t.roofRing=true;
       else t.shoulderArc=slot===1?.76:.345;
