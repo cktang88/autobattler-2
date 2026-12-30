@@ -684,3 +684,28 @@ test('energy bolts move on the first displayed interval at all frame rates and s
     }
   }
 })
+
+test('Plasma Cannon queues the actual tube flash and holds its aperture until the bolt clears',()=>{
+  const {view,fire}=scene()
+  const heads:number[][]=[], tails:number[][]=[]
+  view.fx.thermal={
+    head:(...args:number[])=>heads.push(args),
+    plasma:(...args:number[])=>tails.push(args),
+  }
+  const rig=view.bu.get(1).rig
+  rig.root.scale=new Vector3(.75,.75,.75)
+  rig.turrets=[{boreDiameter:.16}]
+  rig.nextBarrel=()=>0
+  view.handleEvent({t:'fire',unit:1,mount:0,moduleId:'plasmaorb',x:4,y:8,angle:0,
+    aimX:10,aimY:8,target:2,shot:10},new Map())
+  assert.equal(view.muzzleQueue.length,1)
+  assert.equal(view.muzzleQueue[0].barrel,0)
+  const p=projectile('orb','plasmaorb'), rec=fire(p)
+  assert.deepEqual(heads[0].slice(0,6),[4,6,8,.8,-.6,0])
+  assert.equal(tails[0][7],0)
+  assert.ok(Math.abs(rec.diameter-.16*.75*.84)<1e-6)
+  p.progress=.625
+  fire(p)
+  assert.ok(tails[1][7]>0&&tails[1][7]<3.75)
+  assert.deepEqual(heads[1].slice(0,3),[7,3.75,8])
+})

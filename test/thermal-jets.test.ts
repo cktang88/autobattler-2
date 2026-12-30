@@ -169,3 +169,42 @@ test('a sweep to the next target cannot stretch one fuel pulse sideways or back 
   }
   jets.dispose()
 })
+
+test('a compact plasma bolt clears its bore before the violet wake opens',async()=>{
+  const {boltFlight,boltRelease,boltHue}=await import('../src/client/render3d/thermalJets.ts')
+  const thermal=new ThermalJets(new T.Texture(),{value:.001})
+  const g=thermal.mesh.geometry, from=g.getAttribute('iFrom'), to=g.getAttribute('iTo')
+  const ends=g.getAttribute('iEnds')
+  const flashes:number[][]=[], lights:number[][]=[]
+  const fx={thermal,hdr:1,eye:new T.Vector3(),emitters:{
+    tongue:(...args:number[])=>flashes.push(args),
+    lights:{pulse:(_:T.Vector3,...args:number[])=>lights.push(args)},
+  }} as unknown as Parameters<typeof boltFlight>[0]
+  const m=new T.Vector3(3,1,2), axis=new T.Vector3(-.8,-.6,0), bore=.12
+  boltRelease(fx,m,axis,bore)
+  assert.deepEqual(flashes[0].slice(0,6),[...m.toArray(),...axis.toArray()])
+  assert.ok(new T.Vector3().fromArray(lights[0]).sub(m).dot(axis)>0)
+  assert.equal(lights[0][5],boltHue)
+  let aperture=0
+  for(const d of [0,.09,.8]){
+    const pos=m.clone().addScaledVector(axis,d)
+    boltFlight(fx,pos.x,pos.y,pos.z,axis.x,axis.y,axis.z,d,bore,.4,d/27)
+    thermal.flush(.4,1)
+    const head=d>0?1:0
+    assert.equal(g.instanceCount,head+2)
+    assert.ok(new T.Vector3().fromBufferAttribute(from,head).distanceTo(pos)<1e-6)
+    for(let i=0;i<g.instanceCount;i++)assert.equal(ends.getW(i),1)
+    if(!d)aperture=from.getW(0)
+    else{
+      assert.ok(new T.Vector3().fromBufferAttribute(from,0).sub(m).dot(axis)>0)
+      assert.ok(new T.Vector3().fromBufferAttribute(to,0).distanceTo(pos)<1e-6)
+      assert.ok(from.getW(head)>aperture)
+    }
+  }
+  thermal.head(1,.2,3,1,0,0,.2,.3)
+  thermal.flush(.6,1)
+  assert.equal(g.instanceCount,2)
+  assert.equal(ends.getW(0),0)
+  assert.equal(ends.getW(1),0)
+  thermal.dispose()
+})

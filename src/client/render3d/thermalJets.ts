@@ -53,7 +53,7 @@ const fragment=/* glsl */`
       vec2 uv=vec2(t*2.-1.,y);
       float dist=dot(uv,uv);
       float scatter=texture2D(uNoise,uv*.33+seed).r;
-      rgb=vec3(.12,.49,.88);
+      rgb=params.w>.5 ? vec3(.59,.09,.91) : vec3(.12,.49,.88);
       alpha=params.z*max(0.,exp(-4.82*dist)-.009)*(.82+.27*scatter);
     }else if(params.y<-.5){
       // Project the *stream*, not a chain of camera-facing point flares,
@@ -86,6 +86,23 @@ const fragment=/* glsl */`
       alpha*=mix(smoothstep(.0,.33,t),smoothstep(-.078,.078,t),ends.x);
       alpha*=mix(1.-smoothstep(.64,1.,t),1.-smoothstep(.922,1.078,t),ends.y);
       alpha*=1.-smoothstep(.71,1.,abs(y));
+    }else if(params.w>.5 && params.y<1.5){
+      // The fast dart entrains a violet sheath. Two current sheets
+      // separate from its neck, then fray and cool towards the tail.
+      float wake=1.-t;
+      vec2 uv=vec2(d*.82+seed-uTime*2.6,y*.39+seed);
+      float n=texture2D(uNoise,uv).r-.5;
+      float f=texture2D(uNoise,uv*2.87+n*.39).r-.5;
+      float v=y+(n*.68+f*.38)*wake;
+      float edge=.15+.27*wake+.11*f;
+      float sheet=exp(-178.*pow(abs(abs(v)-edge),2.));
+      float hot=exp(-v*v*(39.+66.*wake));
+      float mist=exp(-v*v*4.2);
+      float flow=smoothstep(0.,.64,t)*(.43+.57*t);
+      float tuft=smoothstep(-.45,.32,f+n*.43);
+      rgb=vec3(.32,.037,1.67)*mist+vec3(1.37,.15,2.6)*sheet*tuft;
+      rgb+=mix(vec3(.89,.29,2.72),vec3(3.32,2.01,4.59),t*t)*hot;
+      alpha=flow*(.32*mist+.77*hot+.41*tuft*sheet)*(1.-smoothstep(.68,.98,abs(y)));
     }else if(params.y<1.5){
       // A pair of unstable helical current sheets wrap the compressed
       // core. Texture phase travels with the round, never the camera.
@@ -108,7 +125,10 @@ const fragment=/* glsl */`
       vec2 uv=st*.26+vec2(seed+uTime*.93,uTime*.16);
       float n=texture2D(uNoise,uv).r-.5;
       float f=texture2D(uNoise,uv*2.86+n*.2).r-.5;
-      vec2 p=st*vec2(1.56,2.05);
+      // The lighter bolt has a longer white pinch with a narrow
+      // violet bow. Its tip compresses in the direction of flight.
+      bool bolt=params.w>.5;
+      vec2 p=st*(bolt ? vec2(1.27+.47*st.x,2.39) : vec2(1.56,2.05));
       float r=length(p)+(n*.49+f*.24)*(.57-.36*st.x);
       float front=length(p+vec2(.25,0.))+.095*f+.045*n;
       float bow=exp(-21.*abs(front-1.32))*smoothstep(.06,.44,t-.31);
@@ -118,6 +138,10 @@ const fragment=/* glsl */`
       float filaments=smoothstep(.09,.26,abs(.4*n+f));
       rgb=mix(vec3(.024,.27,1.12),vec3(.13,1.26,2.14),pinch);
       rgb+=vec3(1.74,1.53,.81)*hot+vec3(.11,.72,1.81)*bow;
+      if(bolt){
+        rgb=mix(vec3(.33,.028,1.52),vec3(1.32,.26,2.87),pinch);
+        rgb+=vec3(2.76,3.88,2.13)*hot+vec3(1.57,.52,3.73)*bow;
+      }
       rgb*=1.-.46*filaments*(1.-hot);
       alpha=max(density,.81*bow)*(1.-smoothstep(.69,.99,length(st)));
     }
@@ -204,22 +228,22 @@ export class ThermalJets {
     else this.streams.set(key,p)
   }
 
-  plasma(x:number,y:number,z:number,dx:number,dy:number,dz:number,r:number,length:number,seed:number){
+  plasma(x:number,y:number,z:number,dx:number,dy:number,dz:number,r:number,length:number,seed:number,bolt=false){
     if(this.size===capacity || length<.01)return
     const i=this.size++
     this.from.setXYZW(i,x-dx*length,y-dy*length,z-dz*length,r*1.32)
     this.to.setXYZW(i,x,y,z,r*1.97)
     this.flow.setXYZW(i,length,0,seed,1)
-    this.ends.setXYZW(i,0,0,1,0)
+    this.ends.setXYZW(i,0,0,1,bolt?1:0)
   }
 
-  head(x:number,y:number,z:number,dx:number,dy:number,dz:number,r:number,seed:number){
+  head(x:number,y:number,z:number,dx:number,dy:number,dz:number,r:number,seed:number,bolt=false){
     if(this.size===capacity)return
     const i=this.size++
     this.from.setXYZW(i,x,y,z,r*1.96)
     this.to.setXYZW(i,x+dx,y+dy,z+dz,r*1.96)
     this.flow.setXYZW(i,0,0,seed,2)
-    this.ends.setXYZW(i,0,0,0,0)
+    this.ends.setXYZW(i,0,0,0,bolt?1:0)
   }
 
   contact(key:number,x:number,y:number,z:number,dx:number,dz:number){
@@ -295,7 +319,7 @@ export class ThermalJets {
         this.from.setXYZW(j,x-size,.003,z,size)
         this.to.setXYZW(j,x+size,.003,z,size)
         this.flow.setXYZW(j,0,0,this.flow.getZ(i),-2)
-        this.ends.setXYZW(j,0,0,strength,0)
+        this.ends.setXYZW(j,0,0,strength,this.ends.getW(i))
       }
       if(kind!==0)continue
       const a=this.to.getX(i),b=this.to.getY(i),c=this.to.getZ(i)
@@ -370,6 +394,30 @@ export function projectorFlash(fx:Fx3D,plasma:boolean,x:number,y:number,z:number
     if(i%3===0)alpha.emit(px,py,pz,windX+vx*.51+a,vy*.47+.33+b,windZ+vz*.51+c,.49,
       r*1.71,size*.66,w,4,.7,1,vapour)
   }
+}
+
+export const boltHue=0xd555ff
+const boltFlash:Ramp=[3.95,2.34,5.2,.83, 1.68,.19,3.23,.63, .43,.06,1.21,0]
+
+/** Unload into the fitted aperture first. The brief reflection follows
+ * the forward lip. Its visible afterglow lives on the recoiling optic. */
+export function boltRelease(fx:Fx3D,tip:T.Vector3,axis:T.Vector3,bore:number){
+  const {lights,tongue}=fx.emitters
+  const d=.74*bore
+  lights.pulse(fx.eye,tip.x+d*axis.x,tip.y+d*axis.y,tip.z+d*axis.z,
+    .39+bore*8.3,.079,boltHue,.62*fx.hdr)
+  tongue(tip.x,tip.y,tip.z,axis.x,axis.y,axis.z,3.18*bore,5.7,.056,boltFlash,.54*fx.hdr)
+}
+
+/** A compact, high-velocity bolt. The shock opens after the ferrule
+ * clears. Its wake ends ahead of the lip, even on a steep shot. */
+export function boltFlight(fx:Fx3D,x:number,y:number,z:number,dx:number,dy:number,dz:number,
+    distance:number,bore:number,seed:number,age:number){
+  const open=Math.min(1,distance/(.17+1.96*bore))
+  const r=(.48*bore+open*(.045+.26*bore))*(1+open*.029*Math.sin(seed+age*73))
+  const tail=Math.min(.91*distance,.66+8.7*bore)
+  fx.thermal.plasma(x,y,z,dx,dy,dz,r,tail,seed,true)
+  fx.thermal.head(x,y,z,dx,dy,dz,r,seed,true)
 }
 
 export function plasmaFlight(fx:Fx3D,x:number,y:number,z:number,dx:number,dy:number,dz:number,
