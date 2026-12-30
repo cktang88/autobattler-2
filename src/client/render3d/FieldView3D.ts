@@ -2258,12 +2258,17 @@ export class FieldView3D implements BattleView {
               if (flown<.001) break;
               const darts=st.fam==='flechette';
               const marker=((p.id + ((p.shot ?? 0) >>> 3)) & 7)===0;
-              const open=clamp(flown*.86,.04,1);
-              const glint=.5+.5*Math.sin(rec.seed+age*(darts ? 18 : 29));
-              const gain=marker ? .88 : (.065+.36*glint*glint)*open;
-              const length=st.rw*(darts ? 8.2 : 4.1)*(marker ? 1.12 : .38+.53*glint);
+              // Exposure follows shutter time and velocity. A needle
+              // flashes along its polished flank, while loose buckshot
+              // carries a much shorter, warm streak of burning wadding.
+              const open=clamp(flown*1.19,.05,1);
+              const glint=.5+.5*Math.sin(rec.seed+age*(darts ? 22 : 37));
+              const gain=marker ? .92 : (.16+.37*glint*glint)*open;
+              const length=(st.def?.projectileSpeed??20) *
+                (darts ? .014+.011*glint : .005+.007*glint) * (marker ? 1.12 : 1);
               if (!marker) proj.side=undefined;
-              roundT(length,w*(marker ? .56 : .32),r*gain,g*gain,bl*gain);
+              const width=w*(darts ? (marker?.52:.29) : (marker?.68:.4));
+              roundT(length,width,r*gain,g*gain*(darts?1.05:.74),bl*gain*(darts?1:.46));
               break;
             }
             case 'ac': roundT(st.rw * (T ? 12 : 9), w, r, g * 0.9, bl * 0.8); break; // HE autocannon: every round a glowing slug

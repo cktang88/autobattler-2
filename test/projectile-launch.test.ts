@@ -490,7 +490,11 @@ test('each eight-round cup carries one bright marker while tracking every pellet
     assert.equal(widths[1],widths.at(-1));
     for (const [i,s] of shots.entries()){
       const r=view.projRec.get(s.id);
-      assert.deepEqual(rounds[i].slice(3,6),[r.px,r.lastH,r.py]);
+      const line=rounds[i];
+      assert.deepEqual(line.slice(3,6),[r.px,r.lastH,r.py]);
+      const length=Math.hypot(line[3]-line[0],line[4]-line[1],line[5]-line[2]);
+      assert.ok(id==='flechette'?length>.39:length<.28);
+      assert.ok(id==='flechette'?line[9]>line[7]:line[9]<line[7]*.36);
     }
   }
 });
