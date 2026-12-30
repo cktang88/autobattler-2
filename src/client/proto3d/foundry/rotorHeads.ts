@@ -1,5 +1,5 @@
 import * as T from 'three'
-import type {Point, Surface} from './hulls.ts'
+import {makeShell,type Point,type Surface} from './hulls.ts'
 
 function fit(parent:T.Object3D,shape:T.BufferGeometry,finish:Surface,x=0,y=0,z=0){
   const m=new T.Mesh(shape)
@@ -128,6 +128,57 @@ export function bomberDucts(far:boolean,beam:number){
   return root
 }
 
+// A sacrificial leading edge wraps around the fan, carrying side load
+// into the fork. The long tapered shoulder at the trailing side contains
+// the current regulator. Cross-sections use duct radii, so the shaped
+// covers sit on the outer casing even when the fuselage is stretched.
+function scoutShroud(hand:number,far:boolean){
+  const {tools:{shell},finish}=makeShell(far)
+  type Section=[angle:number,r:number,h:number]
+  const fore:Section[]=[[.15,1.118,.16],[.45,1.148,.21],[.82,1.196,.231],
+    [1.09,1.251,.236],[1.39,1.314,.248],[1.61,1.323,.259],[1.85,1.275,.263],
+    [2.05,1.183,.247],[2.35,1.117,.211]]
+  const aft:Section[]=[[-2.41,1.123,.186],[-2.19,1.211,.215],[-1.93,1.298,.243],
+    [-1.68,1.399,.26],[-1.41,1.354,.239],[-1.12,1.271,.211],
+    [-.93,1.209,.186],[-.56,1.137,.164],[-.19,1.113,.144]]
+  function channel(tag:Surface,sections:Section[],section:(r:number,h:number)=>number[][]){
+    shell(tag,sections.map(([a,r,h])=>section(r,h).map(([u,v]):Point=>
+      [u*Math.sin(a),v,u*Math.cos(a)])),-hand)
+  }
+  for(const edge of [fore,aft]){
+    if(far){
+      channel('armor',edge.filter((_,i)=>!(i%2)),(r,h)=>
+        [[1.03,-.094],[1.047,.134],[r-.013,h],[r,-.09]])
+      continue
+    }
+    channel('steel',edge,(r,h)=>[[1.052,-.156],[1.055,.154],[r-.024,h-.038],
+      [r-.009,.061],[r-.025,-.114],[1.105,-.171]])
+    channel('armor',edge,(r,h)=>[[1.051,.15],[1.069,.193],[r-.032,h],
+      [r,h-.04],[r,.069],[r-.036,.037]])
+    channel('armor',edge,(r,h)=>[[1.052,-.142],[1.091,-.047],[r-.026,-.018],
+      [r-.008,-.094],[r-.069,-.164]])
+  }
+  if(!far){
+    // Carbon break strips protect the two lifting eyes. The flow fences
+    // downstream double as fins for the rear motor controller.
+    channel('team',fore.slice(2,5),(r,h)=>[[r-.08,h-.029],[r-.078,h-.006],
+      [r-.032,h+.005],[r+.006,h-.039],[r+.006,.098],[r-.033,.092]])
+    channel('recess',aft.slice(2,6),(r,h)=>[[1.138,h-.092],[1.139,h-.019],
+      [r-.04,h+.006],[r+.004,h-.042],[r+.004,.074],[r-.069,.053]])
+    for(let i=0;i<5;i++){
+      const a=-1.888+.15*i
+      const slot=(x:number):Section=>{
+        const index=aft.findIndex(([t])=>t>x)
+        const [u,r,h]=aft[index-1],[v,s,k]=aft[index],t=(x-u)/(v-u)
+        return [x,r+(s-r)*t,h+(k-h)*t]
+      }
+      channel('steel',[slot(a),slot(a+.047)],(r,h)=>[[1.145,h-.039],
+        [1.169,h+.001],[r-.033,h+.019],[r+.013,h-.038],[r+.008,.109],[r-.02,.085]])
+    }
+  }
+  return finish()
+}
+
 // Upper lip rolls into the intake. A separate lower diffuser carries the
 // fixed guide stage. The live rotor turns between them, just below the lip.
 export function ductedScout(far:boolean,beam:number){
@@ -140,6 +191,7 @@ export function ductedScout(far:boolean,beam:number){
     root.add(casework)
     const fan=spindle(root,x/beam,h,-hand*z)
     casework.scale.setScalar(r)
+    casework.add(scoutShroud(hand,far))
     // The moving root's scale is reset by the live joint. Keep all blade
     // dimensions in the rotor's local frame, inside a scaled child.
     const hub=new T.Group()
@@ -154,21 +206,21 @@ export function ductedScout(far:boolean,beam:number){
         [1.073,.09],[1.025,.149],[1.001,.104],[.999,-.153],[1.008,-.253]],resolution)
       profile(casework,'recess',[[1.015,.13],[.993,.078],[.993,-.091],[1.002,-.166]],resolution)
       profile(casework,'steel',[[1.055,-.16],[1.086,-.135],[1.097,.026],[1.086,.055],[1.05,.08]],resolution)
-      profile(casework,'armor',[[1.062,.048],[1.11,.103],[1.114,.152],[1.085,.186],[1.05,.193],
+      profile(casework,'steel',[[1.062,.048],[1.11,.103],[1.114,.152],[1.085,.186],[1.05,.193],
         [1.026,.186],[1.003,.154],[.993,.089],[.993,.04]],resolution)
       profile(casework,'trim',[[1.091,.18],[1.082,.189],[1.075,.19]],resolution)
-      profile(casework,'armor',[[1.09,-.123],[1.102,-.105],[1.107,-.007],[1.097,.001]],resolution)
+      profile(casework,'steel',[[1.09,-.123],[1.102,-.105],[1.107,-.007],[1.097,.001]],resolution)
 
       // Safety clamps join the rolled bellmouth to the propulsion ring.
       // Only the outboard joint carries a navigation lamp.
       const outer=hand>0?Math.PI:0
-      for(const a of [-1.84,-.98,0,.98,1.84,Math.PI]){
+      for(const a of [-2.56,0,2.56,Math.PI]){
         const w=a===0?.24:.105
         profile(casework,'steel',[[1.034,-.244],[1.075,-.188],[1.108,-.121],[1.118,.096],[1.122,.15],
           [1.089,.197],[1.032,.203],[1.015,.187]],4,outer+a-w/2,w)
         const u=Math.sin(outer+a),v=Math.cos(outer+a)
         fit(casework,new T.CylinderGeometry(.014,.02,.008,8),'trim',u*1.066,.204,v*1.066)
-        if(a===0||Math.abs(a)===.98){
+        if(a===0){
           profile(casework,'steel',[[1.119,.139],[1.115,.174],[1.073,.207],[1.024,.21],[1.006,.151]],5,
             outer+a-.089,.178)
           for(const d of [-1,1]){
@@ -200,7 +252,7 @@ export function ductedScout(far:boolean,beam:number){
     for(let i=0;i<5;i++){
       const a=i*Math.PI*2/5
       fit(hub,blade,'steel').rotation.y=a
-      if(stripe)fit(hub,stripe,i===0?'team':'armor').rotation.y=a
+      if(stripe)fit(hub,stripe,i===0?'team':'steel').rotation.y=a
       if(tip)fit(hub,tip,'steel').rotation.y=a
     }
   }

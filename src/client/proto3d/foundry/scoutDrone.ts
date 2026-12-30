@@ -51,9 +51,6 @@ export function scoutDrone(tools:AirframeTools,far:boolean){
   if(!far){
     lens(.392,.074,.031,.013)
     lens(.393,.035,.026,.017)
-    disc('recess',.157,-.037,0,.081,.07,28)
-    disc('armor',.157,-.052,0,.073,.026,28)
-    disc('steel',.157,-.062,0,.062,.014,28)
   }
   for(const s of [-1,1]){
     // Cheeks enclose the optical bench, but its transverse pivot pins
@@ -196,5 +193,42 @@ export function scoutDrone(tools:AirframeTools,far:boolean){
       shaft('armor',[u,.001,.161],[u,.001,.197],.012,s,10)
       shaft('trim',[u,.001,.197],[u,.001,.201],.006,s,8)
     }
+  }
+}
+
+// A short chin gearbox sits inside the sensor keel. The flared front
+// handguard feeds the ring from the optic bulkhead and the two diagonal
+// rods take recoil back into the front duct spar. Leave the underside of
+// the race clear for the weapon and its counterweight at all azimuths.
+export function scoutSeat(tools:AirframeTools,far:boolean,x:number,seat:number){
+  const {disc}=tools
+  const {shaft,pod,jacket}=rotaryTools(tools,far)
+  const keel:Frame[]=[
+    [x-.172,.004,.062,.024],[x-.108,seat+.054,.068,.063],
+    [x-.045,seat+.022,.057,.082],[x+.015,seat+.019,.055,.081],
+    [x+.074,seat+.046,.065,.068],[x+.128,.009,.07,.045]]
+  pod('steel',keel,1,.63,far?8:20)
+  disc('steel',x,seat-.009,0,.066,.041,far?10:28)
+  if(!far){
+    disc('recess',x,seat-.012,0,.058,.009,26)
+    disc('trim',x,seat+.003,0,.067,.005,26)
+    disc('steel',x,seat+.009,0,.069,.012,28)
+  }
+  for(const side of [-1,1]){
+    const cheek:Frame[]=[
+      [x-.082,seat+.053,.037,.007,.068],[x-.023,seat+.018,.034,.013,.078],
+      [x+.024,seat+.021,.039,.015,.076],[x+.082,seat+.045,.046,.011,.069],
+      [x+.118,.007,.042,.009,.059]]
+    pod('armor',cheek,side,.58,far?6:12)
+    if(far)continue
+    jacket('armor',keel.slice(3),1.79,3.15,side,.004,.63)
+    shaft('steel',[x-.135,.033,.074],[x-.05,seat+.055,.078],.012,side)
+    shaft('trim',[x-.116,.017,.075],[x-.061,seat+.047,.077],.008,side)
+    shaft('steel',[x-.049,seat+.054,.064],[x-.049,seat+.054,.091],.017,side,14)
+    shaft('trim',[x-.049,seat+.054,.091],[x-.049,seat+.054,.094],.009,side,8)
+    shaft('steel',[x-.003,seat+.031,.086],[x+.079,.006,.076],.006,side)
+    shaft('trim',[x+.013,seat+.043,.089],[x+.044,seat+.066,.086],.003,side)
+    for(const a of [.38,1.1,2.04,2.76])
+      disc('steel',x+Math.cos(a)*.06,seat-.012,Math.sin(a)*.06,.004,.006,6,side)
   }
 }

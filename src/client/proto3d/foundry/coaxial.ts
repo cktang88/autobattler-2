@@ -62,18 +62,24 @@ export function coaxial(tools:AirframeTools,far:boolean,chin:boolean){
     loft('steel',[[-.142,.245,.269,.046],[-.091,.259,.292,.057],
       [-.048,.262,.299,.054],[-.023,.27,.293,.049]])
     grille(-.081,.294,0,.057,.074,1)
-    // A close-fitting fairing over the recoil ring and its yaw gearbox.
-    if(chin){
-      disc('recess',.349,.009,0,.062,.043,24)
-      disc('steel',.349,-.003,0,.053,.019,24)
-      disc('armor',.349,-.011,0,.045,.014,20)
-      disc('recess',.349,-.017,0,.034,.011,20)
-    }
     // Aft compartment keel, fuel service cover and thermal suppressor.
     jacket('armor',keel.slice(0,3),2.04,4.22)
     loft('steel',[[-.255,.106,.149,.048],[-.214,.084,.176,.067],[-.154,.078,.161,.061]])
     block('recess',-.254,.113,0,.007,.03,.073)
     for(const y of [.117,.129,.141])block('steel',-.258,y,0,.006,.004,.072)
+  }
+  if(chin){
+    // The front bulkhead doubles as the bearing cover. The azimuth
+    // and elevation drives are part of the moving assembly underneath.
+    const cowl:Frame[]=[[.245,.021,.067,.039],[.305,.008,.074,.073],
+      [.369,.006,.07,.078],[.418,.017,.053,.059],[.45,.031,.044,.041]]
+    pod('steel',cowl,1,.58,far?6:16)
+    disc('steel',.349,-.005,0,.061,.024,far?10:24)
+    if(!far){
+      jacket('armor',cowl.slice(1,4),1.67,2.63,1,.005,.58)
+      jacket('armor',cowl.slice(1,4),1.67,2.63,-1,.005,.58)
+      disc('trim',.349,.001,0,.063,.006,24)
+    }
   }
   // Gimballed rangefinder on the nose, ahead of the ventral gun.
   pod('steel',[[.386,.032,.11,.066],[.431,.031,.12,.076],[.466,.023,.116,.073],
@@ -248,14 +254,14 @@ export function coaxial(tools:AirframeTools,far:boolean,chin:boolean){
     }
     // Below-wing thrust webs support paired stores through a long chord;
     // the seat hardpoint and any moving gun come from the actual loadout.
-    const saddle:Frame[]=[[-.118,.077,.135,.012,.254],[-.081,.035,.152,.035,.261],
-      [.013,.023,.148,.039,.262],[.061,.034,.129,.034,.261],[.104,.071,.104,.018,.256]]
+    const saddle:Frame[]=[[-.135,.086,.127,.012,.294],[-.098,.065,.148,.035,.3],
+      [-.005,.063,.143,.039,.301],[.043,.069,.129,.034,.3],[.083,.082,.104,.018,.295]]
     pod('steel',saddle,s,.68,far?6:14)
     if(!far){
       jacket('armor',saddle.slice(1),1.15,2.31,s,.004,.68)
-      block('recess',.009,.066,.304,.056,.026,.005,s)
-      block('steel',.009,.07,.306,.041,.015,.005,s)
-      for(const k of [-1,1])shaft('trim',[k*.028,.059,.294],[k*.028,.059,.308],.004,s)
+      block('recess',-.009,.091,.342,.056,.026,.005,s)
+      block('steel',-.009,.095,.344,.041,.015,.005,s)
+      for(const k of [-1,1])shaft('trim',[k*.028-.018,.082,.333],[k*.028-.018,.082,.347],.004,s)
     }
 
     // High split tail. Long tapered box beams support a common cross-spar

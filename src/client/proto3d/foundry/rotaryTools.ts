@@ -1,5 +1,5 @@
 import * as T from 'three'
-import type {Frame, Point, Surface} from './hulls.ts'
+import {makeShell,type Frame,type Point,type Surface} from './hulls.ts'
 import type {AirframeTools} from './aviation.ts'
 
 // Closed, rolled fuselage skins. Each section carries its own depth and
@@ -132,4 +132,43 @@ export function wingCradle(tools:AirframeTools,far:boolean,x:number,z:number,roo
     shaft('trim',[x+.02,y(.178),side],[x+.036,y(.48),side],.005,1,8)
     shaft('steel',[x+.035,y(.34),z+.018*s],[x+.035,y(.34),z+.039*s],.009,1,10)
   }
+}
+
+// A deep twin-cheek yoke retains the receiver at two independent stub
+// axles. Its hollow centre is the swept volume of the recoiling breech.
+// The plug, cheek and elevation motor turn with the azimuth drive.
+export function chinFork(seat:number,height:number,b:number,far:boolean){
+  const {tools,finish}=makeShell(far)
+  const {shaft,pod}=rotaryTools(tools,far)
+  const {disc}=tools
+  const r=b*.347,n=far?10:24
+  const y=seat-.018*height
+  disc('steel',0,y,0,r,.019*height,n)
+  if(!far){
+    disc('recess',0,seat-.008*height,0,r*1.017,.009*height,n)
+    disc('trim',0,seat-.012*height,0,r*1.012,.004*height,n)
+  }
+  for(const side of [-1,1]){
+    const web:Frame[]=[[-.206*b,y*.66,y*.89,.026*b,.279*b],
+      [-.143*b,y*.074,y*1.057,.044*b,.304*b],[-.083*b,-.063*b,y*1.117,.042*b,.32*b],
+      [.037*b,-.089*b,y*1.112,.049*b,.326*b],[.114*b,-.016*b,y*.978,.039*b,.316*b],
+      [.167*b,.56*y,.837*y,.022*b,.296*b]]
+    pod('steel',web,side,.45,far?6:10)
+    shaft('steel',[0,0,.134*b],[0,0,.394*b],.129*b,side,n,.106*b)
+    if(far)continue
+    const elbow:Frame[]=[[-.179*b,.59*y,.863*y,.012*b,.334*b],
+      [-.106*b,.029*y,1.004*y,.021*b,.349*b],[-.051*b,-.062*b,1.081*y,.024*b,.354*b],
+      [.021*b,-.074*b,.884*y,.026*b,.366*b],[.115*b,.104*y,.612*y,.018*b,.347*b]]
+    pod('armor',elbow,side,.55,10)
+    shaft('steel',[0,0,.373*b],[0,0,.402*b],.111*b,side,18)
+    shaft('recess',[0,0,.401*b],[0,0,.411*b],.087*b,side,18)
+    shaft('trim',[0,0,.41*b],[0,0,.429*b],.062*b,side,14,.05*b)
+    shaft('steel',[0,0,.428*b],[0,0,.438*b],.035*b,side,8)
+    shaft('steel',[-.087*b,.17*y,.371*b],[-.124*b,.781*y,.369*b],.017*b,side)
+    shaft('trim',[-.115*b,.577*y,.369*b],[-.128*b,.798*y,.369*b],.021*b,side)
+    shaft('steel',[.096*b,.181*y,.348*b],[.142*b,.776*y,.34*b],.017*b,side)
+    shaft('steel',[.036*b,.62*y,.368*b],[.036*b,.62*y,.393*b],.039*b,side,12)
+    shaft('trim',[.036*b,.62*y,.392*b],[.036*b,.62*y,.407*b],.022*b,side,6)
+  }
+  return finish()
 }

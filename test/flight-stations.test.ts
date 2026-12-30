@@ -6,6 +6,7 @@ import { flightStation, flightStations } from '../src/client/proto3d/foundry/avi
 import { buildHull, makeShell } from '../src/client/proto3d/foundry/hulls.ts'
 import { rotaryTools } from '../src/client/proto3d/foundry/rotaryTools.ts'
 import { buildFoundryUnit, foundryScale } from '../src/client/proto3d/foundry/index.ts'
+import { layGun } from '../src/client/render3d/fireControl.ts'
 import { obstacle, solidsFor } from '../src/client/render3d/bore-clearance.ts'
 
 const frames=['drone','gunship','heavyheli','bomberhull','strikejet','interceptor','deltawing','stratobomber','strategic','superfortress']
@@ -138,13 +139,17 @@ test('both rows of a suspended rocket cassette clear the wing and their own fork
   }
 })
 
-test('rocket breeches remain below the yaw race throughout a straight-down attack',()=>{
-  for(const [chassis,weapon] of [['heavyheli','swarm'],['heavyheli','rockets'],['gunship','rockets']]){
-    for(const far of [false,true])for(const paired of [false,true]){
-      const mounts=[weapon,paired?weapon:null]
+test('suspended breeches remain below the yaw race throughout a straight-down attack',()=>{
+  for(const [chassis,weapon] of [
+    ['heavyheli','swarm'],['heavyheli','rockets'],['gunship','rockets'],
+    ['gunship','ac40'],['gunship','cannon75'],['gunship','tesla'],
+    ['drone','rocketL'],['drone','grenade'],['drone','laser'],['drone','twinmg'],
+  ]){
+    for(const far of [false,true])for(const paired of chassis==='drone'?[false]:[false,true]){
+      const mounts=paired?[weapon,weapon]:[weapon]
       const u=buildFoundryUnit({id:chassis,name:chassis,chassis,mobility:'rotor',mounts},0,far,()=>new T.Mesh())
       u.root.updateMatrixWorld(true)
-      for(const t of u.turrets){
+      for(const [index,t] of u.turrets.entries()){
         const p=new T.Vector3()
         const inverse=t.pitch.matrixWorld.clone().invert()
         let crown=-Infinity
@@ -160,7 +165,63 @@ test('rocket breeches remain below the yaw race throughout a straight-down attac
             crown=Math.max(crown,rise+t.pitch.position.y)
           }
         })
-        assert.ok(crown<0,chassis+' '+weapon+' clips the race by '+crown)
+        // Some turrets turn on a high central ring with open space
+        // above the trunnions. Measure the actual ceiling between the
+        // rotating cheeks and include the fixed pylon in the probe.
+        const ray=new T.Raycaster(t.yaw.getWorldPosition(p),new T.Vector3(0,1,0))
+        const race=ray.intersectObjects([u.body.getObjectByName('hull')!,
+          t.yaw.getObjectByName('bearing'+index)!],true)[0]
+        const limit=t.pitch.position.y<0?0:race.distance
+        assert.ok(crown<limit,chassis+' '+weapon+' clips the race by '+(crown-limit))
+      }
+    }
+  }
+})
+
+test('both armed wing pylons can slew broadside without a tube entering the opposite pod',()=>{
+  for(const [id,weapon] of [['gunship','rockets'],['heavyheli','swarm'],['heavyheli','rockets']]){
+    for(const far of [true,false]){
+      const u=buildFoundryUnit({id,name:id,chassis:id,mobility:'rotor',mounts:[weapon,weapon]},
+        0,far,()=>new T.Mesh())
+      const meshes:T.Mesh[]=[]
+      u.root.traverse(m=>{if(m instanceof T.Mesh)meshes.push(m)})
+      const parts=solidsFor(u,meshes)
+      for(const pitch of [0,-.12,-.31])for(const side of [-1,1])for(const offset of [-.086,0,.086]){
+        for(const t of u.turrets){
+          t.yaw.rotation.y=side*Math.PI/2+offset
+          t.pitch.rotation.z=pitch
+        }
+        u.root.updateMatrixWorld(true)
+        for(const [i,t] of u.turrets.entries())for(const tip of t.muzzles){
+          const start=tip.localToWorld(new T.Vector3(-tip.position.x,0,0))
+          const hit=obstacle(parts,undefined,i,start,tip.getWorldPosition(new T.Vector3()))
+          assert.ok(!hit,id+' '+weapon+' crosses '+hit?.name+' at '+[pitch,side,offset])
+        }
+      }
+    }
+  }
+})
+
+test('dual-role rotorcraft guns stop at the keel when tracking a high crossing pass',()=>{
+  for(const [id,weapon,count] of [
+    ['drone','twinmg',1],['drone','laser',1],['gunship','ac40',1],['gunship','tesla',2],
+  ] as const)for(const far of [false,true]){
+    const u=buildFoundryUnit({id,name:id,chassis:id,mobility:'rotor',mounts:Array(count).fill(weapon)},
+      0,far,()=>new T.Mesh())
+    const meshes:T.Mesh[]=[]
+    u.root.traverse(m=>{if(m instanceof T.Mesh)meshes.push(m)})
+    const parts=solidsFor(u,meshes)
+    u.root.updateMatrixWorld(true)
+    for(const t of u.turrets)for(let k=0;k<24;k++){
+      const a=k*Math.PI/12
+      const point=new T.Vector3(Math.cos(a),5,Math.sin(a)).add(t.yaw.getWorldPosition(new T.Vector3()))
+      for(const [tube,tip] of t.muzzles.entries()){
+        layGun(t,t.yaw.parent!.matrixWorld,point,tube)
+        t.yaw.updateMatrixWorld(true)
+        assert.ok(t.atStop,id+' raised its gun into the keel')
+        const start=tip.localToWorld(new T.Vector3(-tip.position.x,0,0))
+        const hit=obstacle(parts,undefined,u.turrets.indexOf(t),start,tip.getWorldPosition(new T.Vector3()))
+        assert.ok(!hit,id+' bore crosses '+hit?.name+' at '+k)
       }
     }
   }

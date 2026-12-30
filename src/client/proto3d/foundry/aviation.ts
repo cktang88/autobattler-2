@@ -10,11 +10,11 @@ import {skyFort} from './skyFort.ts'
 import {fighterSeat} from './aircraftSkin.ts'
 import {strikeJet} from './strikeJet.ts'
 import {interceptor} from './interceptor.ts'
-import {wingCradle} from './rotaryTools.ts'
+import {wingCradle,chinFork} from './rotaryTools.ts'
 import {coaxial} from './coaxial.ts'
 import {tiltrotor} from './tiltrotor.ts'
 import {bomberDucts,ductedScout,rotorDrive} from './rotorHeads.ts'
-import {scoutDrone} from './scoutDrone.ts'
+import {scoutDrone,scoutSeat} from './scoutDrone.ts'
 
 export interface AirframeTools {
   loft:(tag:Surface,frames:Frame[],side?:number,bevel?:number)=>void
@@ -87,8 +87,12 @@ export function airframe(id:string,far:boolean,racks:readonly FlightStation[],to
   for(const station of racks){
     const {x,y,z,rootY,top,fixed}=station
     const sign=top?1:-1
-    const seat=y-sign*(fixed?.012:.044)
+    const seat=y-sign*(station.hang??(fixed?.012:.044))
     const fairing=slewFairings[top&&id==='strikejet'?'strikeUpper':id]
+    if(id==='drone'&&!top&&!fixed){
+      scoutSeat(tools,far,x,seat)
+      continue
+    }
     if(!fixed&&fairing){
       fighterSeat(tools,far,x,z,rootY,seat,top,...fairing)
       continue
@@ -186,11 +190,11 @@ type Seat=[x:number,z:number,rootY:number,pivotY:number]
 interface Deck {single:Seat; pairs:Seat[]}
 interface Rig {length:number; scale:number; lower:Deck; upper:Deck}
 const stations:Record<string,Rig>={
-  drone:{length:.31,scale:.52,
-    lower:{single:[.157,0,.078,-.202],pairs:[]},
+  drone:{length:.299,scale:.616,
+    lower:{single:[.157,0,.078,-.16],pairs:[]},
     upper:{single:[.12,0,.215,.339],pairs:[]}},
-  gunship:{length:.278,scale:.435,
-    lower:{single:[.349,0,.085,-.104],pairs:[[.006,.262,.153,-.111]]},
+  gunship:{length:.242,scale:.49,
+    lower:{single:[.349,0,.085,-.117],pairs:[[-.012,.301,.145,-.113]]},
     // Dorsal tail stations sit aft of the swept coaxial rotor disk.
     upper:{single:[-.464,0,.194,.381],pairs:[[-.454,.219,.179,.374]]}},
   deltawing:{length:.275,scale:.378,
@@ -224,7 +228,7 @@ const stations:Record<string,Rig>={
 }
 export interface FlightStation {
   x:number; y:number; z:number; length:number; scale:number
-  rootY:number; top:boolean; fixed:boolean
+  rootY:number; top:boolean; fixed:boolean; hang?:number
 }
 export function flightStation(id:string,i:number,count:number,top=false,fixed=false):FlightStation{
   const rig=stations[id],deck=top?rig.upper:rig.lower
@@ -262,11 +266,21 @@ export function flightStations(id:string,arms:readonly ModuleDef[]){
         case 'strategic':rack.x=rack.z?.021:.073;rack.y=rack.z?.079:.046;break
         case 'superfortress':rack.x=rack.z?rack.x:.118;rack.y=rack.z?-.026:.039;break
       }
+      // Hold the moving breech below the yaw race through a full dive.
+      // Flight deck heights are in hull units, bearing parts in metres.
+      if(!top&&!rack.fixed){
+        if(id==='drone')rack.hang=.133
+        if(id==='gunship'&&mod.id!=='rockets')rack.hang=.116
+      }
       // The two-row launcher has its own downward fork. Leave room for
       // the rear of the cassette at full depression without suspending
       // it a second time from a full-length cannon pylon.
       if(!top&&(mod.id==='rockets'||mod.id==='swarm')){
-        if(id==='gunship')rack.y=rack.z?-.075:-.064
+        if(id==='gunship'){
+          rack.y=rack.z?-.075:-.064
+          rack.length=rack.z?.258:.278
+          rack.scale=.435
+        }
         if(id==='heavyheli')rack.y=rack.z?-.06:-.068
       }
       result[slot]=rack
@@ -278,6 +292,7 @@ export function flightStations(id:string,arms:readonly ModuleDef[]){
 // This fork turns with the train joint. Aiming and recoil share the cross
 // pin's exact centre, so a full yaw cycle cannot swing a pod off its shoe.
 export function flightBearing(station:FlightStation,height:number,breadth:number,far:boolean,drop=0){
+  if(station.hang)return chinFork(height*station.hang,height,breadth,far)
   const group=new T.Group()
   const sign=station.top?-1:1
   const pin=(tag:string,geo:T.BufferGeometry,y:number,z=0)=>{

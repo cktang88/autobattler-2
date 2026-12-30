@@ -8,6 +8,19 @@ const colors = {ion:0x96c8ff, brass:0xc39045, armor:0x536060, steel:0x353c44, re
 
 /** Turret attachment in metres. The recoil node translates along the bore (+X). */
 export function buildGun(kind:string, seed:number, far:boolean, chassis='', flank=1, aspect=1): THREE.Group {
+  const gun=gunGeometry(kind,seed,far,chassis,flank,aspect);
+  // The chin forks take the recoil at the breech. Moving the receiver,
+  // slide and all launch points as an assembly keeps a steep dive from
+  // driving the counterweight up through the aircraft's yaw ring.
+  const lead=chassis==='drone'?.219:chassis==='gunship'?.228:
+    chassis==='heavyheli'&&(kind==='rockets'||kind==='swarm')?.185:0;
+  if(lead)gun.traverse(part=>{
+    if(part instanceof THREE.Mesh||part.name==='muzzle')part.position.x+=lead;
+  });
+  return gun;
+}
+
+function gunGeometry(kind:string, seed:number, far:boolean, chassis:string, flank:number, aspect:number): THREE.Group {
   const gun = new THREE.Group(), recoil = new THREE.Group();
   gun.name = kind;
   recoil.name = 'recoil';
@@ -1093,15 +1106,6 @@ export function buildGun(kind:string, seed:number, far:boolean, chassis='', flan
       tube('armor',end-.004,tip,y,z,radius,radius,far?6:16);
       tube(id==='incendiary'?'brass':'steel',tip,nose,y,z,radius,radius*(guided?.19:.08),far?6:16);
       if(!far)tube(guided?'glass':'trim',nose-.009,nose,y,z,radius*(guided?.35:.43),radius*.13,12);
-    }
-    if(wingCassette){
-      // Place the pitch pins near the breech. Moving the cassette AND
-      // release references together lets its closed tail swing clear
-      // of the yaw ring when attacking a target directly underneath.
-      const lead=chassis==='gunship'?.228:.185;
-      gun.traverse(part=>{
-        if(part instanceof THREE.Mesh||part.name==='muzzle')part.position.x+=lead;
-      });
     }
   }else if(blade){
     // A replaceable output socket transmits torque through two external

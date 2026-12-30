@@ -505,6 +505,10 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
     }else if(store){
       yaw.position.set(store.x*L,store.y*H,store.z*W);
       if(!store.fixed){
+        // Chin weapons can reach upward ahead of the cockpit. The
+        // inboard side of a wing station meets the keel sooner.
+        if(ch.id==='drone')t.elevation=c=>.36+.067*Math.max(c,0);
+        if(ch.id==='gunship')t.elevation=store.z?()=>.216:c=>.251+.159*Math.max(c,0);
         // The two-row cassettes need room for the top cells under the
         // wing. Leave the yaw bearing at the spar, drop only the pins.
         const drop=store.top?0:breadth*(mod.id==='rockets'?.391:mod.id==='swarm'?.287:0);
