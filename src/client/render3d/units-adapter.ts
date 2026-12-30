@@ -1,3 +1,4 @@
+import { flightSpring } from '../../shared/sim/flightBank.ts';
 import { indexBatch } from './unitIndices.ts';
 import type { SunShadow } from './shadow3d.ts';
 import { limitPitch } from '../proto3d/pitchStops.ts';
@@ -278,8 +279,8 @@ function suspensionFor(d: Design, unit: Unit3D) {
   return {
     rolling,
     response: THREE.MathUtils.clamp((24 / mass) ** .4, .46, 1.74),
-    damping: unit.flying ? 7 : (walks ? 7.2 : wheels ? 5.1 : 6.1) * rate,
-    frequency: unit.flying ? 5 : (walks ? 12.8 : wheels ? 9.4 : half ? 10 : 11) * rate,
+    damping: unit.flying ? flightSpring.damping : (walks ? 7.2 : wheels ? 5.1 : 6.1) * rate,
+    frequency: unit.flying ? flightSpring.frequency : (walks ? 12.8 : wheels ? 9.4 : half ? 10 : 11) * rate,
     compliance: wheels ? 1.38 : half ? 1.18 : 1,
     guns: d.mounts.map(id => {
       const m = id && MODULE_BY_ID.get(id);
@@ -447,8 +448,8 @@ export class Rig {
       const dv = signed - this.speed;
       this.speed = signed;
       const lateral = signed * turn / dt;
-      const follow = this.flying ? (this.jet ? 0.048 : 0.021) : tpl.walks ? 0.009 : -0.006;
-      const cap = this.flying ? (this.jet ? 0.61 : 0.21) : tpl.walks ? 0.063 : 0.048;
+      const follow = this.flying ? (this.jet ? flightSpring.rollGain : flightSpring.rotorGain) : tpl.walks ? 0.009 : -0.006;
+      const cap = this.flying ? (this.jet ? flightSpring.rollLimit : flightSpring.rotorLimit) : tpl.walks ? 0.063 : 0.048;
       const suspension = tpl.suspension;
       this.bank = THREE.MathUtils.clamp(lateral * follow * suspension.compliance, -cap, cap);
       this.lean = this.flying ? (this.jet ? 0 : signed * 0.012) : tpl.walks ? signed * 0.012 : 0;

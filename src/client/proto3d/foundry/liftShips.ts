@@ -203,7 +203,10 @@ export function navalStop(id:string,weapon:string,down:boolean):(cosYaw:number)=
     if(weapon==='sam'||weapon==='missilebattery')return ()=>.439
     return c=>.198+.163*Math.max(c,0)
   }
-  if(id==='carrier')return weapon==='flak'?()=>.461:()=>.407
+  // The rear battery must sight over the forward lift ducts and
+  // flight deck. The stern opens into a much deeper depression arc.
+  if(id==='carrier')return c=>.162+.066*(1-MathUtils.smoothstep(Math.abs(c),.25,.63))
+    +.079*MathUtils.smoothstep(c,.987,.998)+.244*MathUtils.smoothstep(-c,.681,.89)
   if(weapon==='skyfortress')return c=>.215+.342*(1-MathUtils.smoothstep(-c,.459,.976))
   return c=>.294+.215*MathUtils.smoothstep(-c,.07,.58)+.286*MathUtils.smoothstep(c,.775,1)
 }

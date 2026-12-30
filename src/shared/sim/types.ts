@@ -124,6 +124,8 @@ export interface SimProjectile {
   /** Render metadata. Pellets share one discharge. Secondary fragments originate at the split. */
   shot?: number;
   aimUnit?: number;
+  /** A lower armor contact when the wing masks the normal torso aim. */
+  aimHeight?: number;
   bomblet?: boolean;
   /** arc shells: launch point, aim point (cells) and apex height above the straight line between them (the sim flies
    *  z = 4 arcH k (1 - k) over a straight ground track) */
@@ -131,7 +133,7 @@ export interface SimProjectile {
 }
 
 export type BattleEvent =
-  | { t: 'fire'; unit: number; mount: number; moduleId: string; x: number; y: number; angle: number; aimX?:number; aimY?:number; target?:number; shot?:number }
+  | { t: 'fire'; unit: number; mount: number; moduleId: string; x: number; y: number; angle: number; aimX?:number; aimY?:number; aimHeight?:number; target?:number; shot?:number }
   | { t: 'beam'; target?: number; focus?: number; moduleId: string; x1: number; y1: number; x2: number; y2: number; side: Side; unit?: number; mount?: number }
   | { t: 'chain'; moduleId: string; points: { x: number; y: number; target?: number }[]; side: Side; unit?: number; mount?: number }
   | { t: 'hit'; unit: number; damage: number; shieldHit: boolean; x: number; y: number; moduleId: string }

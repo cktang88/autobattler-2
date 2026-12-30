@@ -10,7 +10,7 @@ const asin = (v:number) => Math.asin(T.MathUtils.clamp(v,-1,1));
  * bank and any host turntable. The bore may miss both axes of rotation.
  * Project its lateral offset out of the yaw triangle, then the tube height
  * out of the elevation triangle. Recoil only changes distance along +X. */
-export function layGun(t:Pick<Turret,'yaw'|'pitch'|'muzzles'|'fixed'|'coupled'|'shoulderArc'|'host'|'lift'|'depression'|'apron'|'table'|'elevation'|'atStop'>, parent:T.Matrix4, point:T.Vector3, tube:number, arc=false, spindle?: T.Object3D) {
+export function layGun(t:Pick<Turret,'yaw'|'pitch'|'muzzles'|'fixed'|'coupled'|'shoulderArc'|'host'|'lift'|'depression'|'apron'|'table'|'elevation'|'exitPitch'|'atStop'>, parent:T.Matrix4, point:T.Vector3, tube:number, arc=false, spindle?: T.Object3D) {
   const tip=t.muzzles[tube % t.muzzles.length];
   if (t.fixed || t.coupled || !tip) return;
   const pivot=t.pitch.position, bearing=t.yaw.position;
@@ -62,7 +62,9 @@ export function layGun(t:Pick<Turret,'yaw'|'pitch'|'muzzles'|'fixed'|'coupled'|'
   const length=Math.hypot(forward,up);
   if(length<1e-5) return;
   const requested=Math.atan2(up,forward)-asin(offset.y/length);
-  limitPitch(t,requested,true,offset.y);
+  // A dorsal seeker must first rise through the open side of the rack.
+  // The booster takes the outgoing rail axis before steering to the lead.
+  limitPitch(t,t.exitPitch===undefined?requested:Math.max(t.exitPitch,requested),true,offset.y);
 }
 
 /** Slope at release of the rocket loft in battle.ts. Use the mean height

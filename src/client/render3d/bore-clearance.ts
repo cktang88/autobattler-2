@@ -143,7 +143,7 @@ export function obstruction(parts:Solids, pose:Pose | undefined, index:number, g
     start.setFromMatrixPosition(gun.pitch.matrixWorld).sub(tip);
     const back=Math.min(0,start.dot(axis));
     start.copy(tip).addScaledVector(axis,back);
-    if (ballistic) {
+    if (ballistic || gun.exitPitch!==undefined) {
       if (toward.x*axis.x+toward.z*axis.z <= 0) return 'inside elevation arc';
       stop.copy(tip).addScaledVector(axis,toward.length());
     } else {

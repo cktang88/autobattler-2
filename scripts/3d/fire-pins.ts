@@ -7,7 +7,7 @@ import { buildFoundryUnit, foundryScale } from '../../src/client/proto3d/foundry
 import { shieldRadius } from '../../src/client/render3d/shields.ts';
 import { flyHeight } from '../../src/client/render/tilt.ts';
 import { MODULE_BY_ID } from '../../src/shared/parts.ts';
-import { pinKey, type MountStops, type Saddle } from '../../src/shared/sim/lanes.ts';
+import { groundAimHeight, pinKey, type MountStops, type Saddle, type Elevation } from '../../src/shared/sim/lanes.ts';
 import { serviceFits } from './service-fits.ts';
 
 const rows = new Map<string,number[]>();
@@ -38,12 +38,13 @@ for (const design of serviceFits) {
   const row:number[] = [];
   const limits:MountStops={};
   const altitude = rig.flying ? flyHeight(rig.S,design.mobility==='jet')+.4 : 0;
-  if(stopFile && rig.flying){
+  if(stopFile){
     const L=rig.L*rig.root.scale.x,W=rig.W*rig.root.scale.x;
-    contact.set(design.chassis,[mm(.42*Math.min(L,W)),mm(shieldRadius({L,W,flying:true,height:0,midY:0}))]);
+    contact.set(design.chassis,[mm(.42*Math.min(L,W)),mm(shieldRadius({L,W,flying:rig.flying,height:0,midY:0}))]);
     const box=new T.Box3().setFromObject(rig.root);
-    limits.height=mm(altitude+Math.max(.2*rig.root.scale.x,(box.min.y+box.max.y)/2));
-    // An unarmed support fit still flies at this hull's cruise level.
+    limits.height=mm(rig.flying ? altitude+Math.max(.2*rig.root.scale.x,(box.min.y+box.max.y)/2) :
+      groundAimHeight(Math.max(.4*rig.root.scale.x,box.max.y)));
+    // An unarmed support fit still has an aim point at the hull's height.
     const empty=pinKey(design.chassis,design.mobility,[]);
     if(!stops.has(empty))stops.set(empty,{height:limits.height});
   }
@@ -77,10 +78,18 @@ for (const design of serviceFits) {
       if(lead)link.push(lead);
       (limits.pairs??=[]).push(link);
     }
-    if(t.elevation && MODULE_BY_ID.get(id)?.targetsAir){
-      let y=p.y;
-      for(const tip of t.muzzles)y=Math.min(y,tmp.setFromMatrixPosition(tip.matrixWorld).y);
-      (limits.up??={})[index]=[mm(y+altitude),cam(t.elevation)];
+    const stopCam=t.elevation ?? (rig.flying && t.exitPitch===undefined ? t.depression : undefined);
+    if(stopCam && (rig.flying || MODULE_BY_ID.get(id)?.targetsAir)){
+      let y=p.y, reach=0;
+      for(const tip of t.muzzles){
+        tmp.setFromMatrixPosition(tip.matrixWorld);
+        y=t.elevation ? Math.min(y,tmp.y) : Math.max(y,tmp.y);
+        reach=Math.max(reach,tmp.distanceTo(p));
+      }
+      const stop:Elevation=[mm(y+altitude),cam(stopCam)];
+      if(rig.flying)stop[2]=mm(reach);
+      if(!t.elevation)stop[3]=true;
+      (limits.up??={})[index]=stop;
     }
   }
   rows.set(key,row);

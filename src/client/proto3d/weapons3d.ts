@@ -37,6 +37,8 @@ export interface Turret {
   depression?: (cosine:number)=>number;
   /** A belly gun clears the fuselage at this maximum upward angle. */
   elevation?: (cosine:number)=>number;
+  /** Dorsal missile rails eject above the nose before guidance takes over. */
+  exitPitch?: number;
   /** A secondary trunnion turns relative to this common race. The
    * clearance cam beneath it follows the race's hull-relative angle. */
   table?: THREE.Group;

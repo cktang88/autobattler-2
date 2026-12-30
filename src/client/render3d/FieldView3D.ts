@@ -25,6 +25,7 @@ import { battleSfx, setPanFlip } from '../audio.ts';
 import { DEPLOY_D, FIELD_H, FIELD_W, fieldKey, fieldKeyOf } from '../../shared/grid.ts';
 import { MODULE_BY_ID } from '../../shared/parts.ts';
 import type { Battle } from '../../shared/sim/battle.ts';
+import { groundAimHeight } from '../../shared/sim/lanes.ts';
 import { DT, type BattleEvent, type DeathKind, type SimProjectile, type SimUnit, type WreckLevel } from '../../shared/sim/types.ts';
 import type { ModuleDef, Side } from '../../shared/types.ts';
 import { Camera, CameraControls } from '../render/camera.ts';
@@ -195,7 +196,7 @@ function inBox(b: HullBox, x: number, z: number, pad: number): boolean {
 const airShot = (p: SimProjectile) => (p.kind === 'bullet' || p.kind === 'shell' || p.kind === 'rocket' || p.kind === 'orb' || p.kind === 'missile') && Math.abs(p.z - 1) < 1e-6;
 
 function aimHeight(rig: Rig): number {
-  return rig.flying ? rig.midY : Math.min(rig.height * .6, Math.max(.7, rig.height * .35));
+  return rig.flying ? rig.midY : groundAimHeight(rig.height);
 }
 
 // Use one contact depth for both tracking and the visible beam endpoint.
@@ -1927,6 +1928,7 @@ export class FieldView3D implements BattleView {
         // rounds fired at aircraft (the sim flies them at z = 1) climb to the first aircraft along their path
         const air = (p.aimUnit !== undefined ? byId?.get(p.aimUnit)?.flying : undefined) ?? airShot(p);
         const hEnd = !byId ? 0.42
+          : p.aimHeight !== undefined ? p.aimHeight
           : p.aimUnit !== undefined ? this.unitHeight(p.aimUnit, byId)
           : air ? this.aimHeightAlong(pos.x, pos.y, pos.angle, byId, p.side, p.z + 0.12, true)
           : p.z > 0.05 ? 0.42 : this.aimHeightAlong(pos.x, pos.y, pos.angle, byId, p.side, 0.42, false);
@@ -2958,7 +2960,7 @@ export class FieldView3D implements BattleView {
         // The simulation uses abstract mount points. Keep its lead solution
         // and reproject it through the actual articulated barrel.
         if(e.aimX!==undefined && e.aimY!==undefined && st.def?.projectile!=='melee') {
-          const h=e.target===undefined ? GUN_H : this.unitHeight(e.target,byId);
+          const h=e.aimHeight ?? (e.target===undefined ? GUN_H : this.unitHeight(e.target,byId));
           // The rack stays laid on the center of the pattern until the
           // last tube has cleared, including ticks with no trigger event.
           const rockets=st.def?.projectile==='rocket' && !v.rig.flying;

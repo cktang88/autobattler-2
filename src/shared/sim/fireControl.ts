@@ -1,4 +1,5 @@
 import { MODULE_BY_ID } from '../parts.ts';
+import type { FlightBank } from './flightBank.ts';
 import type { SimUnit } from './types.ts';
 import type { Design } from '../types.ts';
 import { lanes, profiles } from './lanes.generated.ts';
@@ -57,9 +58,33 @@ export function clearBearing(lanes:FireLanes,high:boolean,bearing:number,distanc
  * a high bomber. Check the actual height from the pin to the led point.
  * Reserve both cruise bobs, a little roll and one extra tenth of a cell
  * before reopening a shut lane, to prevent chatter at the edge. */
-export function aboveStop(up:Elevation,height:number,dx:number,dy:number,facing:number,masked:boolean,jet:boolean,ray?:SimUnit) {
-  const rise=height-up[0]+.1;
-  if(rise<=0)return false;
+export function aboveStop(up:Elevation,height:number,dx:number,dy:number,facing:number,masked:boolean,jet:boolean,
+                          ray?:SimUnit,bank?:FlightBank,side=0) {
+  let rise=height-up[0];
+  if(bank){
+    // Undo heading, then roll around the airframe center. Off-axis
+    // stations move vertically as they bank, with opposite signs.
+    const fore=bank.ca*dx+bank.sa*dy;
+    const across=bank.ca*dy-bank.sa*dx+side;
+    const h=height-bank.level;
+    dx=fore;
+    dy=across*bank.cos-h*bank.sin-side;
+    rise=h*bank.cos+across*bank.sin+bank.level-up[0];
+    facing=0;
+  }else if(side){
+    const c=Math.cos(facing), s=Math.sin(facing), fore=dx*c+dy*s;
+    dy=dy*c-dx*s;
+    dx=fore;
+    facing=0;
+  }
+  // A line across the opposite pylon must pass the traversing
+  // sleeve as well as the trunnion. Diving fire can pass below it.
+  if(side*dy<0 && Math.abs(dy)>2*Math.abs(side)){
+    const k=2*side/dy;
+    const guard=.13+.32*(up[2]??0);
+    if(k*k*(dx*dx+rise*rise)<guard*guard)return true;
+  }
+  if(up[3])rise=-rise;
   const values=slopes[up[1]];
   let slope=values[0];
   const angle=jet || values.length>1 ? Math.abs(Math.atan2(dy,dx)-facing)%(2*Math.PI) : 0;
@@ -73,8 +98,12 @@ export function aboveStop(up:Elevation,height:number,dx:number,dy:number,facing:
     const contact=airContacts[ray.design.chassis]?.[ray.shield>0 || ray.auraShield>0 ? 1 : 0] ?? 0;
     if(reach>contact)reach-=contact;
   }
-  const roll=jet ? .04+.06*Math.min(1,Math.abs(Math.sin(angle))*4) : .026;
-  return rise>(reach-(masked ? .2 : .1))*(slope-roll);
+  const tube=up[2];
+  if(tube){
+    if(reach*reach+rise*rise<(tube+.04)*(tube+.04))return true;
+  }
+  const roll=jet&&!bank ? .04+.06*Math.min(1,Math.abs(Math.sin(angle))*4) : .026;
+  return rise+.1>(reach-(masked ? .2 : .1))*(slope-roll);
 }
 
 type Origin={ox:number;oy:number};

@@ -5,6 +5,7 @@
 // auras -> projectiles -> bookkeeping -> end check.
 
 import { aboveStop, clearBearing, laneOpen, stationLanes, withinSaddle, type FireLanes } from './fireControl.ts';
+import { advanceBank, flightBank, type FlightBank } from './flightBank.ts';
 import type { Elevation, MountStops } from './lanes.ts';
 import { CHASSIS, CHASSIS_BY_ID, MOBILITY_BY_ID, MODULE_BY_ID } from '../parts.ts';
 import { stationOffsets, stationStops } from './stations.ts';
@@ -327,6 +328,7 @@ interface Internal {
   dmgMult: number;
   speed: number;
   turn: number;
+  bank?: FlightBank;
   strafe: boolean;
   evasive: boolean;
   canLeap: boolean;
@@ -999,6 +1001,7 @@ export class Battle {
       hl: hk * stats.fh, hw: hk * stats.fw, capR: hk * Math.min(stats.fw, stats.fh), capS: hk * Math.abs(stats.fh - stats.fw),
       capAcross: stats.fw > stats.fh, bound: boundOf(stats.fw, stats.fh, stats.size), mass: stats.isStatic ? 1e6 : stats.size * stats.size * (cfg.stance === 'holdPos' ? HOLDPOS_MASS : 1), dmgMult: lm,
       speed: stats.speed, turn: stats.turn,
+      bank: stats.flying && stops?.up ? flightBank(heading,stops.height??2.3,design.mobility==='jet') : undefined,
       strafe: traits.includes('strafe'), evasive: traits.includes('evasive'),
       canLeap: traits.includes('leap'), crush: traits.includes('crush'), aura: traits.includes('repairAura'),
       reverse: stats.reverse ?? 1, standoff: 0, omni: traits.includes('omni'), pivot: traits.includes('pivot'), arc: !stats.flying && !!MOBILITY_BY_ID.get(design.mobility)?.arc,
@@ -1183,6 +1186,7 @@ export class Battle {
       if (!u.alive) { u.moving = false; continue; }
       const dx = u.x - I.px, dy = u.y - I.py;
       const d = Math.sqrt(dx * dx + dy * dy);
+      if(I.bank)advanceBank(I.bank,u.angle,dx,dy);
       I.vx = dx / DT;
       I.vy = dy / DT;
       // walking / rolling (drives the gear animation) is the unit's own locomotion; a parked unit nudged by separation
@@ -1583,7 +1587,7 @@ export class Battle {
       if (a >= 0 && this.tick - this.blockAtkT[I.block] <= THREAT_MEMORY) {
         const o = units[a];
         if (o.alive && o.side !== u.side && !this.doomed(a) && this.canHit(w, o) && this.inRangeFrom(mx, my, u, w, o, mult) >= 0 && this.visible(u, o) &&
-            !this.tooHigh(u,w,o,mx,my,o.x,o.y)) return a;
+            this.strikeHeight(u,w,o,mx,my,o.x,o.y)>=0) return a;
       }
     }
     let best = -1, bestS = Infinity, bestD = Infinity;
@@ -1625,7 +1629,7 @@ export class Battle {
       if (this.doomed(j)) { if (doomedBest < 0 || d < doomedD) { doomedBest = j; doomedD = d; } continue; }
       // Keep tracking a high contact if it is the only one. A reachable
       // opponent takes priority over a bomber passing above the wing.
-      if (w.up && o.flying && this.tooHigh(u,w,o,mx,my,o.x,o.y)) {
+      if (w.up && this.strikeHeight(u,w,o,mx,my,o.x,o.y)<0) {
         if (d < highD || (d === highD && j < highBest)) { highBest = j; highD = d; }
         continue;
       }
@@ -1778,10 +1782,21 @@ export class Battle {
     return best;
   }
 
-  private tooHigh(u:SimUnit,w:Wpn,t:SimUnit,mx:number,my:number,x:number,y:number) {
-    return !!w.up && t.flying && aboveStop(w.up,this.ints[t.id].stops?.height ?? 2.3,
-      x-mx,y-my,u.angle,!!w.masked,u.design.mobility==='jet',
-      w.def.projectile==='beam' || w.def.projectile==='lightning' ? t : undefined);
+  /** Zero retains center mass, negative holds the round. A tall walker
+   * can put its torso above a jet. Try a lower armor contact before
+   * abandoning the pass. Never shoot below a jumping or flying target. */
+  private strikeHeight(u:SimUnit,w:Wpn,t:SimUnit,mx:number,my:number,x:number,y:number) {
+    if (!w.up || (!u.flying && !t.flying)) return 0;
+    const base=t.flying ? 0 : t.leap*1.8*t.stats.size;
+    const height=this.ints[t.id].stops?.height ?? (t.flying ? 2.3 : .7);
+    const jet=u.design.mobility==='jet', bank=this.ints[u.id].bank;
+    const side=u.flying ? w.oy : 0;
+    if (!bank && !side && !w.up[3] && base+height<=w.up[0]-.1) return 0;
+    const ray=w.def.projectile==='beam' || w.def.projectile==='lightning' ? t : undefined;
+    if (!aboveStop(w.up,base+height,x-mx,y-my,u.angle,!!w.masked,jet,ray,bank,side)) return 0;
+    if (t.flying || ray) return -1;
+    const lower=base+height*.55;
+    return aboveStop(w.up,lower,x-mx,y-my,u.angle,!!w.masked,jet,undefined,bank,side) ? -1 : lower;
   }
 
   private masked(u:SimUnit,w:Wpn,t:SimUnit|null,x:number,y:number) {
@@ -1791,9 +1806,9 @@ export class Battle {
       const rig = assaultRig(u.design.chassis);
       return !!rig && Math.abs(angDiff(u.angle, Math.atan2(y-u.y,x-u.x))) > rig.arc;
     }
-    if (w.up && t?.flying) {
+    if (w.up && t && (u.flying || t.flying)) {
       this.mountAt(this.ints[u.id],w);
-      if (this.tooHigh(u,w,t,this.mpx,this.mpy,x,y)) return true;
+      if (this.strikeHeight(u,w,t,this.mpx,this.mpy,x,y)<0) return true;
     }
     if (!w.lanes) return false;
     const dx=x-u.x, dy=y-u.y;
@@ -2199,6 +2214,12 @@ export class Battle {
       if (!o.alive || o.side === u.side || o === t || !this.canHit(w, o) || !this.visible(u, o)) continue;
       const d = this.inRangeFrom(mx, my, u, w, o, 1);
       if (d < 0 || d < w.minRange || covered(o) || this.masked(u,w,o,o.x,o.y)) continue;
+      // The remaining missiles share a moving rack. A newly assigned
+      // target must still be ahead of the rail when the motor ignites.
+      if (u.flying) {
+        const ex=ax-mx,ey=ay-my,dx=o.x-mx,dy=o.y-my;
+        if (ex*dx+ey*dy < .8*Math.sqrt((ex*ex+ey*ey)*(dx*dx+dy*dy))) continue;
+      }
       const dd = (o.x - rx) ** 2 + (o.y - ry) ** 2;
       if (dd < bestD) { bestD = dd; best = o; }
     }
@@ -2233,7 +2254,11 @@ export class Battle {
     let mx = px + Math.cos(aim) * reach;
     let my = py + Math.sin(aim) * reach;
     const fire: Extract<BattleEvent, { t: 'fire' }> | undefined = salvoK === 0 ? { t: 'fire', unit: u.id, mount: mi, moduleId: def.id, x: mx, y: my, angle: aim, aimX: ax, aimY: ay, target:t?.id } : undefined;
-    if (fire) this.events.push(fire);
+    const strike=w.up && u.flying && t && !t.flying ? this.strikeHeight(u,w,t,px,py,ax,ay) : 0;
+    if (fire) {
+      if (strike>0) fire.aimHeight=strike;
+      this.events.push(fire);
+    }
     if (salvoN > 1) {
       // each tube of the pod launches from its own spot across the launcher face
       const lat = ((salvoK + 0.5) / salvoN - 0.5) * Math.min(0.6, 0.08 * salvoN);
@@ -2387,6 +2412,7 @@ export class Battle {
         id: this.nextProjId++, shot, aimUnit: t?.id, side: u.side, moduleId: def.id, kind: kind as Proj['kind'], x: ox, y: oy, z: bomb || (u.flying && kind === 'arc') ? BOMB_ALT : 0, z0: bomb || (u.flying && kind === 'arc') ? BOMB_ALT : 0, src: u.id, angle: ang, progress: 0,
         vx: Math.cos(ang) * speed, vy: Math.sin(ang) * speed, speed: bomb ? total / BOMB_FALL : speed, dmg: raw, ap, splash: def.splash ?? 0, airBonus, air,
         target: kind === 'missile' && t ? t.id : -1, tx, ty, sx: ox, sy: oy, total, traveled: 0,
+        aimHeight:strike>0 ? strike : undefined,
         maxDist: kind === 'flame' ? total : kind === 'missile' ? w.range * 1.8 : pierce ? w.range + 1 : total + 2,
         // mortars lob steeply, guns (howitzers) fire flatter -- the flight time is the same either way
         ignore: -1, arcH: kind === 'arc' && !bomb ? 1 + total * (def.visual === 'mortar' ? 0.38 : 0.2) : 0, dead: false,

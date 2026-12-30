@@ -228,7 +228,7 @@ const stations:Record<string,Rig>={
 }
 export interface FlightStation {
   x:number; y:number; z:number; length:number; scale:number
-  rootY:number; top:boolean; fixed:boolean; hang?:number
+  rootY:number; top:boolean; fixed:boolean; hang?:number; rearBay?:boolean
 }
 export function flightStation(id:string,i:number,count:number,top=false,fixed=false):FlightStation{
   const rig=stations[id],deck=top?rig.upper:rig.lower
@@ -266,6 +266,7 @@ export function flightStations(id:string,arms:readonly ModuleDef[]){
       const deck=separate?fixed?bays:guns:ordered
       const outer=id==='superfortress'&&fixed&&bays.length===2?2:0
       const rack=flightStation(id,deck.indexOf(slot)+outer,deck.length+outer,top,fixed)
+      if(separate&&!fixed&&!rack.z&&bays.length===1)rack.rearBay=true
       // Fixed bays return into the keel or the thick wing root. The
       // deeper traversing gun seats would hang them in open air.
       if(rack.fixed)switch(id){
@@ -329,20 +330,31 @@ export function flightPitchLimit(id:string,station:FlightStation):((cosYaw:numbe
         return wing?c=>.346+.158*(1-ramp(Math.abs(c),.588,.902)):
           c=>.306+.236*ramp(c,.292,.784)
       case 'interceptor':return wing?()=>.318:()=>.354
-      case 'heavyheli':return ()=>.53
+      // The hub pair can dive ahead of the rotor disk. Preserve the
+      // shallower stop crossing either wing and the central tail boom.
+      case 'heavyheli':return wing ? c=>.53+.311*ramp(c,.813,.948) : ()=>.53
     }
   }else{
     switch(id){
-      case 'drone':return c=>.394+.078*Math.max(c,0)
+      case 'drone':
+        // The two aft ducts, unlike the open tail, sit below the fan
+        // deck. The cam also clears both sides of the twin feed.
+        return c=>.238+.156*(1-ramp(-c,.641,.781))+.078*Math.max(c,0)+.146*ramp(-c,.968,.997)
       case 'gunship':
-        return wing?c=>.221+.269*ramp(c,.937,1)+.152*ramp(-c,.537,.866):
+        // A wing gun can look up beside the nose, but must dip under
+        // the chin at 16–30 degrees, then clear the aft motor cradle.
+        return wing?c=>.134+.356*ramp(c,.971,.992)+.068*(1-ramp(c,.811,.931))
+          +.051*ramp(-c,.51,.719)+.051*ramp(-c,.838,.915):
           c=>.244+.143*ramp(c,-.925,-.36)+.164*(1-ramp(Math.abs(c),.162,.83))
       case 'heavyheli':return ()=>.239
       case 'strikejet':case 'interceptor':return ()=>.142
       // The centreline chin passes under the swept wing root when
       // looking back. The two outer chin stations sit clear of the root.
-      case 'superfortress':return wing ? ()=>.286 : c=>.286-.157*ramp(-c,.058,.48)
-      case 'strategic':return ()=>.286
+      // A single live bomb magazine is on the centerline behind the
+      // chin. Bring the barrel underneath the loaded fairing on traverse.
+      case 'superfortress':return wing ? ()=>.286 :
+        c=>.286-.157*ramp(-c,.058,.48)-(station.rearBay?.158*ramp(-c,.918,.966):0)
+      case 'strategic':return c=>.286-.096*ramp(-c,.49,.86)-(station.rearBay?.219*ramp(-c,.918,.966):0)
     }
   }
 }
