@@ -123,17 +123,18 @@ function accumulator(f:Mill,hot:boolean,kind:string,far:boolean,bearing:Group) {
     [flange-60,367,535,458,455],[flange-39,387,511,448,439])
   sheet('armor',15,[-356,406,515,463,462],[flange-66,423,497,473,468])
   for(const x of [-343,flange-91])for(const z of [385,532])bolt(x,456,z,6)
-  // Offset rotary isolator on a vertical neck with a distinct cap.
+  // A flush isolator bolts into the service strip. Leave a small
+  // running gap under the lever through the whole quarter turn.
   const valve=kind==='napalm'?-211:kind==='incendiary'?-39:-249
-  turn('steel',[valve,448,z],[valve,476,z],43,45,20)
-  turn('recess',[valve,472,z],[valve,490,z],38,38,19)
+  turn('steel',[valve,441,z],[valve,462,z],43,45,20)
+  turn('recess',[valve,459,z],[valve,470,z],38,38,19)
   // A quarter-turn isolator on the pressure vessel opens before
   // ignition. The offset handle shows its state even from above.
   const handle=forge(false,-1)
-  handle.turn('steel',[valve,481,z],[valve,502,z],26,28,8)
-  handle.turn('trim',[valve-51,502,z],[valve+67,502,z],9,9,11)
-  handle.turn('steel',[valve+24,502,z],[valve+83,502,z],13,15,13)
-  handle.turn('brass',[valve+68,502,z],[valve+79,502,z],16,17,11)
+  handle.turn('steel',[valve,467,z],[valve,483,z],26,28,8)
+  handle.turn('trim',[valve-51,482,z],[valve+67,482,z],6,6,11)
+  handle.turn('steel',[valve+24,482,z],[valve+83,482,z],6,8,13)
+  handle.turn('brass',[valve+68,482,z],[valve+79,482,z],8,9,11)
   bearing.add(hinge(handle.finish(),'vent','xz',valve*.001,-z*.001,Math.PI*.5))
 
   // The purge cartridge strokes through the existing aft seal. A
