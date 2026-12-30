@@ -5,6 +5,7 @@ import { hangarCrew } from './hangarCrew.ts';
 import { hangarTools } from './hangarTools.ts';
 import { maintenanceHall } from './maintenanceHall.ts';
 import { hoist } from './hoist.ts';
+import { accessBridge } from './accessBridge.ts';
 import { hangarScatter } from './hangarScatter.ts';
 import { aircraftJack, jackStands } from './hangarJacks.ts';
 import type { Rig } from './units-adapter.ts';
@@ -97,12 +98,19 @@ export class Hangar {
   readonly maps:ReturnType<typeof maintenanceHall>['maps'];
   private props:T.Mesh[];
   private cradle=lift();
+  private bridge=batch(accessBridge());
+  private bridgeBase:Float32Array;
   constructor(redraw:()=>void=()=>{}){
     const hall=maintenanceHall(redraw);
     this.bay=hall.group;
     this.maps=hall.maps;
     this.root.scale.setScalar(.2);
+    this.bridge.name='Port gallery access arm';
+    this.bridge.castShadow=false;
+    this.bridgeBase=new Float32Array(this.bridge.geometry.attributes.position.array);
+    this.bay.add(this.bridge);
     const crane=this.crane=batch(hoist());
+    crane.name='Double girder service crane';
     crane.position.z=-1.26;
     crane.castShadow=crane.receiveShadow=false;
     this.bay.add(crane,this.scatter);
@@ -137,18 +145,36 @@ export class Hangar {
     }
     const flank=r+.32;
     const contact=new T.Matrix4();
-    const place=(i:number,x:number,z:number,yaw:number)=>{
-      this.props[i].position.set(x,.014,z);
+    const place=(i:number,x:number,z:number,yaw:number,deck=0)=>{
+      this.props[i].position.set(x,deck+.014,z);
       this.props[i].rotation.y=yaw;
       contact.makeRotationY(yaw).scale(i===3?new T.Vector3(5,1,3.2):i===5?new T.Vector3(4,1,1.85):new T.Vector3(1.32,1,1.53));
-      this.shade.setMatrixAt(i,contact.setPosition(x,.017,z));
+      this.shade.setMatrixAt(i,contact.setPosition(x,deck+.017,z));
     };
     place(0,-flank*.88,flank*.57,2.16);
-    place(1,-flank*.88-.89,flank*.57-.45,1.07);
+    // Large bays have a retractable gallery instead of a tiny set
+    // of steps. Keep the handrail and the technician in actual metres.
+    const raised=this.bridge.visible=r>=14;
+    this.props[5].visible=!raised;
+    if(raised){
+      const high=vehicleHeight*5>r*.88, deck=high?.709:.374;
+      this.bridge.position.set(0,deck,-.114);
+      this.bridge.scale.z=Math.min(1,21/r);
+      const g=this.bridge.geometry,p=g.attributes.position;
+      for(let j=0;j<p.count;j++){
+        const h=this.bridgeBase[3*j+1];
+        p.setY(j,h>0?h/r:h);
+      }
+      p.needsUpdate=true;
+      g.computeBoundingBox();
+      g.computeBoundingSphere();
+      place(1,-1.261*r,-.115*r,1.25,deck*r);
+    }else place(1,-flank*.88-.89,flank*.57-.45,1.07);
     place(2,flank*.85,flank*.61,-1.83);
     place(3,Math.max(r+1.18,flank*1.22),-flank*.238,-1.17);
     place(4,-flank-.69,-flank*.13,1.32);
-    place(5,-flank*.85,-flank*.80,.544);
+    if(raised)this.shade.setMatrixAt(5,contact.makeScale(0,0,0));
+    else place(5,-flank*.85,-flank*.80,.544);
     this.shade.instanceMatrix.needsUpdate=true;
     this.shade.computeBoundingSphere();
   }

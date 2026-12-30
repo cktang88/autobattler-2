@@ -4,11 +4,13 @@ import * as T from 'three';
 import { OrbitCam } from '../src/client/render3d/stage-math.ts';
 import { Hangar } from '../src/client/render3d/hangar.ts';
 
-test('fixed-scale crew and tools stand on the deck across aircraft, scouts and Titans', () => {
+test('crew stay life-sized on the ground or the raised gallery across aircraft, scouts and Titans', () => {
   const hangar = new Hangar();
   const equipment = hangar.root.children.filter(o => o instanceof T.Mesh);
   const props = equipment.slice(0, 6);
   const lift = equipment[6];
+  const bridge=hangar.root.getObjectByName('Port gallery access arm') as T.Mesh;
+  const ray=new T.Raycaster();
   const height = (o: T.Object3D) => new T.Box3().setFromObject(o).getSize(new T.Vector3()).y * 5;
   const initial = props.map(p => p.geometry);
   let heights: number[] | undefined;
@@ -17,11 +19,19 @@ test('fixed-scale crew and tools stand on the deck across aircraft, scouts and T
     hangar.root.updateMatrixWorld(true);
     const dimensions = props.map(height);
     heights ??= dimensions;
-    assert.deepEqual(dimensions, heights);
+    for(let i=0;i<heights.length;i++)assert.ok(Math.abs(dimensions[i]-heights[i])<1e-6);
+    assert.equal(bridge.visible,radius===7.4);
+    assert.notEqual(props[5].visible,bridge.visible,'use the stairs or the elevated gallery');
     for (const h of dimensions.slice(0, 3)) assert.ok(Math.abs(h - 1.8) < 1e-5);
     props.forEach((p, i) => {
       assert.equal(p.geometry, initial[i]);
-      assert.ok(Math.abs(new T.Box3().setFromObject(p).min.y * 5) < .02);
+      const soles=new T.Box3().setFromObject(p).min.y;
+      if(bridge.visible && i===1){
+        const feet=p.getWorldPosition(new T.Vector3());
+        ray.set(feet.add(new T.Vector3(0,.01,0)),new T.Vector3(0,-1,0));
+        const support=ray.intersectObject(bridge)[0];
+        assert.ok(support && soles>1 && Math.abs(soles-support.point.y)*5<.02);
+      }else assert.ok(Math.abs(soles*5)<.02);
     });
     assert.equal(lift.visible, raised > 0);
     assert.ok(Math.abs(height(lift) - raised * 5) < 1e-5);
@@ -74,7 +84,7 @@ test('the full aircraft bay fits its geometry budget, independent of frame size'
 
 test('the wheel channels, contact shadows and reflected floodlights stay under the actual rolling crane', () => {
   const hall = new Hangar();
-  const portal = hall.root.children[0].children[1] as T.Mesh;
+  const portal = hall.root.getObjectByName('Double girder service crane') as T.Mesh;
   const state = hall.cranePose;
   for(const height of [1.2,3.6,2.18,0]){
     hall.fit(2,0,height);
