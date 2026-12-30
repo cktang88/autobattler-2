@@ -86,10 +86,17 @@ function spine(far:boolean,tool:boolean) {
       rod('steel',[153,164,s*106],[334,171,s*136],16)
     }
   }
-  // Fixed lower race. The shoulder lift slides inside the toothed rim.
+  // The flanged lower race seats the shoulder bridge against the toothed rim.
   rod('steel',[0,315,0],[0,445,0],205,225,far?10:24)
   rod('recess',[0,435,0],[0,492,0],215,209,far?10:28)
-  if(!far)rod('trim',[0,453,0],[0,464,0],218,218,24)
+  rod('steel',[0,463,0],[0,492,0],225,228,far?12:28)
+  if(!far){
+    rod('trim',[0,453,0],[0,464,0],218,218,24)
+    for(let j=0;j<16;j++){
+      const a=j*Math.PI/8,x=216*Math.cos(a),z=216*Math.sin(a)
+      rod('recess',[x,490,z],[x,496,z],6,5,6)
+    }
+  }
   for(const s of [-1,1]){
     const {stock,lathe,rod,vent,panel}=a.sides(s)
     stock('steel',[[-543,279,394,63,185],[-376,264,435,99,218],[-196,221,375,57,198],[87,241,359,34,169],[249,253,401,69,217],[468,256,381,52,207]],0)
@@ -337,9 +344,6 @@ export function outrider(design:Design,team:0|1,far:boolean,mods:ModuleDef[],sho
     const saddle=new T.Group()
     if(i===0){
       yaw.position.y=.519
-      // A short cam rise clears the blade or lower optical channel
-      // across a moving knee while keeping the race engaged.
-      t.lift={rest:.519,stroke:tool?.164:.154,start:.978,end:.741}
       saddle.add(outriderShield(carrier(far,tool,paired),far,tool,paired))
     }else{
       t.host=0
@@ -349,6 +353,10 @@ export function outrider(design:Design,team:0|1,far:boolean,mods:ModuleDef[],sho
     }
     if(t.roofRing)yaw.position.set(x,y,z)
     else pitch.position.set(x,y,z)
+    // Let the cutters swing between the runners. Guns ride above
+    // their path and keep the entire slewing circle.
+    if(tool && !i)t.sweep=[-.438,.438]
+    if(!tool)t.depression=()=>.292
     saddle.add(fork(far,tool,pitch.position.x,pitch.position.y,pitch.position.z))
     bake('bearing'+i,saddle,yaw)
     if(tool)mountCutter(mod.id,t,i,far,bake)

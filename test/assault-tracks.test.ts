@@ -64,6 +64,24 @@ function traverse(chassis:string,id:string,pair:boolean,far:boolean,r:number,hei
         assert.ok(Math.cos(angle)<.1,'lost front arc '+tag)
         continue
       }
+      if(chassis==='riot'){
+        // A low contact needs the slot over the plow. At broadside
+        // range, or firing up, only the aft stop constrains the table.
+        // The lead tube sits to port, shifting the paired arc by a sector.
+        const close=!arc && height===.42 && r===2
+        const held=close ? j>=3&&j<=13 : j>=(pair?5:6)&&j<=10
+        const lead=u.turrets[0]
+        assert.equal(lead.atStop,held,tag)
+        if(held){
+          assert.ok(obstruction(parts,undefined,0,lead,tube,p,arc),tag)
+          const end=new T.Vector3().setFromMatrixPosition(m)
+          const bore=new T.Vector3().setFromMatrixColumn(m,0).normalize()
+          const pin=t.pitch.getWorldPosition(new T.Vector3())
+          const back=pin.sub(end).dot(bore)
+          assert.equal(obstacle(parts,undefined,i,pin.copy(end).addScaledVector(bore,back),end),null,tag)
+          continue
+        }
+      }
       assert.ok(axis.normalize().dot(v.normalize())>.999999,tag)
       assert.equal(obstruction(parts,undefined,i,t,tube,p,arc),null,tag)
       if(chassis==='riot'&&t.host!==undefined){
@@ -83,9 +101,9 @@ function traverse(chassis:string,id:string,pair:boolean,far:boolean,r:number,hei
   }
 }
 
-test('Riot clears a low target at two cells on every bearing at full blade lift',()=>{
+test('Riot clears a two-cell bow shot and a broadside at full blade lift, and holds behind cover',()=>{
   for(const id of ['quad20','shotgun','flechette','grenade','tesla','minigun','concussion'])
-    for(const pair of [false,true])for(const far of [true,false])traverse('riot',id,pair,far,2)
+    for(const pair of [false,true])for(const far of [true,false])for(const r of [2,3.5])traverse('riot',id,pair,far,r)
 })
 
 test('Riot converging AA tubes clear the common journal against low aircraft',()=>{

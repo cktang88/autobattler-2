@@ -29,6 +29,7 @@ test('Outrider tools bite at the moving edge and stay clear of the runner',()=>{
   for(const id of ['chainsaw','plasmablade'])for(const far of [false,true])for(const mounts of [[id,id],[null,id]]){
     const {u,meshes}=build(mounts,far)
     const legs=solidsFor(u,meshes.filter(m=>/joint|shin|shoe/.test(m.name)))
+    const seat=u.turrets[0].yaw.position.clone()
     const rest=u.turrets.map(t=>t.muzzles[0].getWorldPosition(new T.Vector3()))
     for(const [i,t] of u.turrets.entries()){
       recoilKick(t)
@@ -44,6 +45,8 @@ test('Outrider tools bite at the moving edge and stay clear of the runner',()=>{
     }
     for(const angle of [-.74,-.39,0,.39,.74]){
       aimTurret(u.turrets[0],Math.cos(angle),Math.sin(angle),1)
+      assert.ok(u.turrets[0].yaw.position.equals(seat))
+      assert.ok(Math.abs(u.turrets[0].yaw.rotation.y+T.MathUtils.clamp(angle,-.438,.438))<1e-6)
       for(let k=0;k<8;k++){
         u.animate(.072*k,.016,1,angle)
         u.root.updateMatrixWorld(true)

@@ -244,9 +244,9 @@ function sponson(t:Tooling,s:number,far:boolean,bay:boolean){
   // return protects the actuator without blanking off its stroke.
   cast('armor',[-399,88,117,23,382],[-373,88,132,35,393],[-352,92,137,39,421],[-301,124,149,18,459])
   cast('armor',[-291,136,159,36,428],[-214,143,171,43,421],[-147,125,167,42,421])
-  sheet('armor',11,[174,287,417,212,202],[228,295,405,228,220],[276,302,398,229,218])
-  sheet('steel',7,[186,321,393,219,212],[208,324,392,226,221],[242,321,389,229,222])
-  cassette(t,s,215,229,355,36,5,.13)
+  sheet('armor',11,[174,287,417,197,185],[228,295,405,206,198],[276,302,398,207,196])
+  sheet('steel',7,[186,321,393,198,190],[208,324,392,204,199],[242,321,389,207,200])
+  cassette(t,s,215,207,355,36,5,.13)
   fittings(t,s)
   cast('armor',[-133,98,129,24,453],[-84,91,134,29,457],[41,91,139,31,461],[149,88,117,23,453])
   cast('steel',[-108,101,126,9,486],[-32,105,133,11,484],[22,99,124,12,486])
@@ -297,17 +297,32 @@ function deck(t:Tooling,far:boolean){
     [-95,254,292,91],[-43,229,256,86])
   cast('steel',[-27,168,191,71],[-16,169,207,77],[-6,177,192,72])
   const {ring,drum}=shipTools(t,far,1/aspect)
-  drum('steel',pin,0,[[.158,.069],[.204,.071],[.226,.063]])
+  // Tie the trunnion loads into the outboard box spars. The cast
+  // shoulders fall away on both sides of the forward gun channel.
+  for(const side of [-1,1]){
+    const {cast,turn}=yard(t,side,far)
+    cast('steel',[12,72,123,54,151],[107,78,159,83,134],
+      [208,78,162,72,142],[284,77,134,56,141],[317,80,110,40,155])
+    cast('armor',[24,97,125,43,158],[133,123,174,54,127],
+      [196,112,176,42,128],[238,112,164,41,123],[294,94,126,27,152])
+    if(!far){
+      cast('steel',[103,151,167,23,136],[148,153,178,28,142],[188,145,179,21,147])
+      turn('steel',[68,146,177],[243,153,160],11,9,10)
+      turn('trim',[197,152,164],[244,153,160],6,6,10)
+      turn('steel',[234,154,130],[244,153,173],13,13,12)
+    }
+  }
+  drum('steel',pin,0,[[.156,.087],[.189,.093],[.206,.079]])
   drum('steel',pin,0,[[.078,.137],[.107,.146],[.121,.135],[.129,.132]])
   ring('armor',pin,0,[[.073,.105],[.081,.129],[.125,.133],[.141,.119],[.142,.101]])
   drum('recess',pin,0,[[.116,.093],[.135,.097]])
-  drum('steel',pin,0,[[.123,.085],[.135,.092],[.173,.086],[.187,.075]])
+  drum('steel',pin,0,[[.123,.123],[.135,.131],[.173,.109],[.187,.098]])
   drum('steel',pin,0,[[.013,.068],[.028,.079],[.072,.083]])
   if(!far){
-    ring('trim',pin,0,[[.074,.153],[.093,.157],[.089,.168],[.078,.17]])
+    ring('recess',pin,0,[[.095,.179],[.112,.179],[.103,.187],[.091,.187]])
     for(let j=0;j<6;j++){
       const start=j*Math.PI/3
-      ring('armor',pin,0,[[.079,.121],[.092,.128],[.095,.149],[.081,.156]],1,start+.04,start+.986,7)
+      ring('armor',pin,0,[[.096,.146],[.128,.143],[.113,.176],[.103,.181]],1,start+.04,start+.986,7)
     }
     cast('steel',[-404,153,179,84],[-331,169,214,111],[-274,170,216,107],[-248,163,221,88])
     cast('armor',[-386,165,192,58],[-313,180,227,91],[-258,172,231,77])
@@ -318,7 +333,7 @@ function deck(t:Tooling,far:boolean){
     turn('steel',[-14,197,0],[-68,259,0],6,5,10)
     for(let j=0;j<18;j++){
       const a=j*Math.PI/9
-      bolt(196+111*Math.cos(a)/aspect,132,111*Math.sin(a),4)
+      bolt(196+103*Math.cos(a)/aspect,182,103*Math.sin(a),4)
     }
     for(let j=-2;j<=2;j++){
       const z=34*j
@@ -354,9 +369,16 @@ function deck(t:Tooling,far:boolean){
 function cradle(far:boolean){
   const {tools,finish}=makeShell(far)
   const {drum,ring}=shipTools(tools,far,1)
-  // Long ram overlaps the inner sleeve at full extension. The two
-  // trunnion cheeks stay outside the receiver as it nods between them.
-  drum('steel',0,0,[[-.226,.063],[-.095,.065],[-.085,.092],[-.08,.087]])
+  // A short retaining flange keys into the slewing ring under the
+  // cheek plates. The open fore arc lets the barrel pass below deck.
+  drum('steel',0,0,[[-.112,.077],[-.091,.096],[-.083,.091],[-.072,.079]])
+  if(!far){
+    const {turn}=crawler(tools,false,1,1,1)
+    for(let i=2;i<=18;i++){
+      const t=i*Math.PI/10,x=Math.cos(t)*88,z=Math.sin(t)*88
+      turn('steel',[x,-87,z],[x,-77,z],5,4,8)
+    }
+  }
   ring('armor',0,0,[[.058,-.068],[.083,-.043],[.107,-.048],[.108,-.065],[.074,-.084]],1,.77,Math.PI*2-.77)
   for(const s of [-1,1]){
     const {cast,turn}=crawler(tools,far,s,1,1)
@@ -389,7 +411,7 @@ export function monitor(design:Design,team:0|1,far:boolean,L:number,W:number,S:n
     parent.add(m)
     tris+=m.geometry.index!.count/3
   }
-  const hull=makeShell(far)
+  const hull=makeShell(far),guards=makeShell(far)
   const gimbals:T.Group[]=[]
   const heave=flotation*W
   body.position.y=heave
@@ -406,11 +428,17 @@ export function monitor(design:Design,team:0|1,far:boolean,L:number,W:number,S:n
       bake('repulsor'+gimbals.length,engine.finish(),pivot)
       gimbals.push(pivot)
     }
-    sponson(hull.tools,s,far,!!design.mounts[s>0?2:1])
+    sponson(guards.tools,s,far,!!design.mounts[s>0?2:1])
   }
   deck(hull.tools,far)
   root.add(shadow(L,W))
-  bake('hull',monitorBus(hull.finish(),far,[!!design.mounts[1],!!design.mounts[2]]),body,L,W*.836,W)
+  // A dropped outer deck leaves the forward bearing clear over the
+  // pressure hoods without moving the pilot house or the lift pods.
+  const tub=hull.finish(),sills=guards.finish()
+  sills.position.y=-.039
+  monitorBus(tub,far,[!!design.mounts[1],!!design.mounts[2]],sills)
+  tub.add(sills)
+  bake('hull',tub,body,L,W*.836,W)
   for(const [i,m] of mods.entries()){
     const slot=slots[i],yaw=new T.Group(),pitch=new T.Group(),recoil=new T.Group()
     body.add(yaw)
@@ -425,10 +453,10 @@ export function monitor(design:Design,team:0|1,far:boolean,L:number,W:number,S:n
     }
     const start=tris
     yaw.position.set(pin*L,.245*W,0)
-    gun.lift={rest:yaw.position.y,stroke:.165*W,start:.987,end:.834}
-    // The approach cam allows a deeper shot between the bows. Across
-    // the stern it holds fire below the line over the bridge glazing.
-    gun.depression=c=>.468+.113*c+.027*c*c+.16*T.MathUtils.smoothstep(c,.876,.977)
+    gun.sweep=[-1.92,1.92]
+    // The cam allows a deeper shot between the bows. Traverse stops
+    // before the receiver reaches the bridge and aft service bays.
+    gun.depression=c=>.181+.259*T.MathUtils.smoothstep(c,.425,.971)
     gun.elevation=()=>1.24
     bake('bearing'+i,cradle(far),yaw)
     const width=.223,length=m.id==='plasmaorb'?.34:.371

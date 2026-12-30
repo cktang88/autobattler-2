@@ -197,10 +197,13 @@ const ring=1.017,axis=.538
 function pedestal(far:boolean){
   const a=billet(far)
   const {stock,rod}=a
-  rod('steel',[0,-239,0],[0,129,0],382,406,far?12:32)
+  // A captive inner race transfers recoil into both hip boxes.
+  rod('steel',[0,-83,0],[0,129,0],382,406,far?12:32)
+  rod('recess',[0,-62,0],[0,-17,0],435,442,far?12:32)
+  if (!far) rod('trim',[0,-54,0],[0,-43,0],446,446,32)
   if(!far)for(let k=0;k<12;k++){
     const c=Math.cos(k*Math.PI/6),s=Math.sin(k*Math.PI/6)
-    rod('steel',[394*c,-177,394*s],[418*c,21,418*s],31,39,12)
+    rod('steel',[394*c,-63,394*s],[418*c,21,418*s],31,39,12)
   }
   rod('steel',[0,-28,0],[0,63,0],486,503,far?12:32)
   stock('steel',[[-1642,179,342,316],[-1168,117,313,438],[-684,56,248,496],[-323,23,199,628],[164,66,159,593],[438,72,107,363]],.17)
@@ -273,9 +276,10 @@ function pedestal(far:boolean){
 }
 
 export function scorpion(far:boolean):Battery {
-  return {hull:chassis(far),gear:scorpionDrive,deck:scorpionBanks(pedestal(far),far),ring,axis,rise:.194,
+  return {hull:chassis(far),gear:scorpionDrive,deck:scorpionBanks(pedestal(far),far),ring,axis,
     // The lowered bridge stops above the return stroke of both front legs.
-    depression:c=>.364-.049*Math.max(0,c),
+    // Keep the muzzle above a rising knee on either diagonal.
+    depression:c=>.315-.42*c*c*(1-c*c),
     finish:[0x627273,0x796a5c],
     fit(id){return {length:1,breadth:1,weapon:backstopGun(id,far)}}}
 }

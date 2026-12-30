@@ -224,7 +224,7 @@ export function runner(base:T.Group,far:boolean,bake:CastPart) {
       direction.multiplyScalar(1/d)
       // Let the front knees shield the hull as the rear pair folds
       // inward for a longer push. Keep the two diagonal pairs in phase.
-      if(f>0)pole.set(-.39,.53,s*1.04)
+      if(f>0)pole.set(-.44,.266,s*1.04)
       else pole.set(.94,.58,s*.92)
       pole.addScaledVector(direction,-pole.dot(direction)).normalize()
       shaft.crossVectors(direction,pole)

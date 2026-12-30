@@ -321,7 +321,7 @@ export function fieldHowitzer(far:boolean,id:string,pivot:number):Battery{
     hull:chassis(far,pivot*1000,id),gear:'treads',deck:siegeTraverse(far,id,axis*1000),
     // The rear-biased race has enough deck clearance to traverse
     // without lifting the turret off its stationary bearing.
-    ring:.443,axis,rise:0,finish:[0x526568,0x725f4d],
+    ring:.443,axis,finish:[0x526568,0x725f4d],
     fit:gun=>({length:1,breadth:1,weapon:siegeBreech(far,gun)})
   }
 }

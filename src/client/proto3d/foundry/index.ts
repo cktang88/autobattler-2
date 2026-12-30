@@ -352,7 +352,9 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
       const p=fortress.stations[i]
       yaw.position.set(p.x,p.y,p.z).multiplyScalar(W)
       pitch.position.set(p.lead,p.height,0).multiplyScalar(W)
-      if(p.capital)t.lift={rest:p.y*W,stroke:(p.side?.208:.136)*W,start:.956,end:.17}
+      // Separate 144-degree races. Each capital gun can cross the
+      // centreline without sweeping through the bridge or aft magazine.
+      if(p.capital&&p.side)t.sweep=[-.4*Math.PI,.4*Math.PI]
       t.depression=citadelDepression(p)
       bake('bearing'+index,citadelBearing(far,p),yaw,W,W,W)
       const gun=buildGun(mod.id,seed,far,ch.id,p.side||1,p.length/p.breadth)

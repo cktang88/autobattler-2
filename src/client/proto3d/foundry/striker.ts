@@ -85,7 +85,8 @@ function yoke(a:Carving,center:number){
     stock('steel',[[-243,52,172,39,z-sign*57],[-146,44,299,56,z-sign*37],[-38,68,409,47,z],[61,116,392,39,z],[179,91,204,17,z-sign*29]],.17)
     stock('armor',[[-181,142,224,33,z],[-69,197,375,37,z+sign*27],[38,261,349,31,z+sign*21],[102,212,249,16,z]],.16)
     const {rod}=a.sides(sign),u=center*sign
-    rod('steel',[0,359,u+123],[0,359,u+223],89,81,far?8:20)
+    // Short cross-pins clear the inboard rotor at full toe-in.
+    rod('steel',[0,359,u+158],[0,359,u+227],77,81,far?8:20)
     if(far)continue
     rod('recess',[0,359,u+215],[0,359,u+242],81,72,20)
     rod('trim',[0,359,u+239],[0,359,u+249],61,58,18)
@@ -99,19 +100,21 @@ function yoke(a:Carving,center:number){
 function bridge(far:boolean,twin:boolean){
   const a=billet(far)
   const {stock,rod,optic}=a
-  // The translating sleeve remains engaged when the bridge lifts over
-  // an outboard knee. The upper deck and both feed boxes slew together.
-  rod('steel',[0,-223,0],[0,106,0],207,243,far?10:26)
+  // The bridge turns in a wide race under the paired feeds. A tapered
+  // optical housing keeps the adjacent tube clear at maximum toe-in.
+  rod('recess',[0,-68,0],[0,64,0],263,273,far?12:26)
+  rod('steel',[0,-42,0],[0,14,0],303,312,far?12:30)
+  if(!far)rod('trim',[0,-13,0],[0,-4,0],314,314,30)
   rod('steel',[0,-24,0],[0,61,0],289,308,far?12:28)
   stock('steel',[[-591,38,102,119],[-403,-36,157,216],[-197,-14,189,293],[58,7,159,358],[259,47,114,183]],.18)
   if(twin){
-    stock('steel',[[-811,115,239,64],[-571,38,329,206],[-254,81,427,232],[162,113,417,219],[426,138,329,147],[723,157,227,58]],.17)
+    stock('steel',[[-811,115,239,64],[-571,38,329,206],[-254,81,427,232],[162,113,417,219],[426,138,329,147],[650,157,226,44]],.17)
     stock('armor',[[-662,239,334,108],[-536,266,399,151],[-276,309,468,203],[-117,333,472,202]],.14)
-    stock('armor',[[-109,323,473,202],[159,284,426,222],[398,255,380,161],[674,243,299,74]],.14)
-    stock('steel',[[309,202,303,149],[603,173,291,122],[792,176,264,69]],.14)
-    stock('armor',[[603,257,324,109],[687,244,299,101],[827,239,254,61]],.13)
-    stock('recess',[[669,149,236,82],[771,141,235,104],[834,174,227,56]],.13)
-    optic(812,203,-28,33,'light')
+    stock('armor',[[-109,323,473,202],[159,284,426,222],[398,255,380,161],[615,243,299,52]],.14)
+    stock('steel',[[309,202,303,149],[540,173,291,95],[665,176,264,48]],.14)
+    stock('armor',[[543,257,324,94],[600,244,299,74],[679,239,254,44]],.13)
+    stock('recess',[[557,149,236,74],[630,141,235,57],[682,174,227,47]],.13)
+    optic(657,203,-19,28,'light')
     // Twin induction throats behind the fire-control blister. The
     // shallow radiant fins sit below the armoured lips of the ducts.
     stock('team',[[81,407,449,199],[166,397,433,187]],.13)
@@ -134,7 +137,7 @@ function bridge(far:boolean,twin:boolean){
         rod('trim',[323,396,66],[452,366,49],8)
       }
     }
-    if(!far)optic(818,202,32,19,'glass')
+    if(!far)optic(669,202,23,17,'glass')
   }else yoke(a,0)
   for(const side of [-1,1]){
     const {stock,rod,lathe,optic}=a.sides(side)
@@ -192,10 +195,10 @@ function fork(far:boolean,id:string,side:number) {
 }
 
 export function striker(far:boolean,twin:boolean):Battery {
-  return {hull:fuselage(far),gear:strikerDrive,deck:strikerFeed(bridge(far,twin),far,twin),ring,axis,rise:.194,
+  return {hull:fuselage(far),gear:strikerDrive,deck:strikerFeed(bridge(far,twin),far,twin),ring,axis,
     // The foreknees pass closest to the gun during diagonal strides.
     // Keep the two long channel liners from meeting ahead of the bow.
-    depression:c=>.217-.063*MathUtils.smoothstep(c,.4,.90),convergence:.41,
+    depression:c=>.171-.021*MathUtils.smoothstep(c,.4,.90),convergence:.381,
     finish:[0x617684,0x7e6a5d],
     fit(id,side){
       const length=id==='mortar'?.976:id==='lightrail'?1.971:id==='minigun'?1.49:1.382

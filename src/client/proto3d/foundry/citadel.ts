@@ -1,3 +1,4 @@
+import { Group } from 'three'
 import { citadelReturn,citadelRecuperators } from './siegeActuators.ts'
 import { columns } from './citadelLegs.ts'
 import { forge } from './walkingPress.ts'
@@ -20,11 +21,11 @@ export function citadelPlan(arms:readonly ModuleDef[]){
       // including both apertures, stays on its own side of the keel even
       // when both batteries train inward on opposite targets.
       const raceScale=twin?.706:1
-      // Keep the trunnion on the authored hardpoint when the shortened
-      // double carriage moves its turntable forward under the receiver.
+      // Project the paired trunnions ahead of the hip. Both inner
+      // apertures can depress across the nose at full traverse.
       const lead=twin?.047:.082
-      const pin=twin?.405444:.364
-      return {side,weapon:m.id,x:pin-lead,z:.424*side,y:twin?.187:.356,lead,height:.102,
+      const pin=twin?.488:.364
+      return {side,weapon:m.id,x:pin-lead,z:.424*side,y:twin?.205:.356,lead,height:.102,
         breadth:twin?.354:.375,length:twin?gun:gun*1.15,capital:true,air:false,raceScale}
     }
     const aa=!m.targetsGround
@@ -70,10 +71,10 @@ function yoke(f:Mill,far:boolean,twin:boolean){
   // A folded V-section follows the load from each thrust ring down
   // to the narrow lower stringer. The two ribs do not meet at the top.
   sheet('steel',64,[38,86,192,174,209],[123,75,276,197,286],
-    [191,63,346,174,248],[243,51,334,134,198],[297,63,226,99,152],[361,71,134,73,107])
-  sheet('armor',36,[137,122,253,203,280],[194,101,336,163,243],
-    [241,132,341,144,242],[283,161,301,139,186])
-  sheet('armor',39,[229,48,304,149,224],[277,58,283,134,213],
+    [191,63,346,174,211],[243,51,334,134,172],[297,63,226,99,152],[361,71,134,73,107])
+  sheet('armor',36,[137,122,253,203,280],[194,101,336,163,218],
+    [241,132,341,144,199],[283,161,301,139,163])
+  sheet('armor',39,[229,48,304,149,211],[277,58,283,134,181],
     [327,68,217,111,174],[374,88,164,97,135])
   if(twin){
     // Inclined front shoulder takes the load straight into the upper
@@ -84,7 +85,7 @@ function yoke(f:Mill,far:boolean,twin:boolean){
       [157,129,236,79,391],[224,83,179,81,409],[291,91,133,56,423])
     sheet('steel',47,[137,92,402,223,236],[211,71,401,203,211],
       [284,61,396,153,154],[326,84,318,146,112],[383,111,162,96,83])
-    sheet('armor',29,[173,75,361,197,238],[207,66,347,184,227],
+    sheet('armor',29,[173,75,361,197,238],[207,66,347,184,213],
       [272,63,337,163,182],[327,117,313,151,117])
   }
   sheet('steel',42,[-312,95,305,185,246],[-206,73,347,168,254],
@@ -94,19 +95,19 @@ function yoke(f:Mill,far:boolean,twin:boolean){
   // A return beam connecting the shoulders to the haunches. Its
   // recessed piping stays visible through the gap under each ring.
   cast('steel',[-291,191,262,62,282],[-143,193,245,53,237],
-    [-21,151,217,44,194],[143,208,262,57,238],[224,201,277,51,286])
+    [-21,151,217,44,194],[143,195,255,57,238],[224,146,206,51,286])
   cast('armor',[-231,226,281,48,268],[-129,217,256,32,243],
-    [-39,178,226,27,199],[78,203,242,32,212],[192,234,273,39,242])
+    [-39,178,226,27,199],[78,203,242,32,212],[192,187,228,39,242])
   if(!far){
     pipe(10,[-222,247,333],[-144,234,294],[-49,201,254],[39,196,253],
-      [127,228,272],[191,238,312])
-    pipe(7,[-212,221,331],[-146,207,292],[-47,171,243],[43,164,251],[148,201,307])
+      [127,228,272],[191,193,312])
+    pipe(7,[-212,221,331],[-146,207,292],[-47,171,243],[43,164,251],[148,184,307])
     for(const x of [-123,66]){
       turn('steel',[x,177,224],[x,231,270],18,16,16)
       bolt(x,225,271,7,true)
     }
-    turn('steel',[324,83,79],[278,178,249],23,22,20)
-    turn('trim',[285,173,237],[257,215,293],14,14,17)
+    turn('steel',[324,83,79],[278,171,249],23,22,20)
+    turn('trim',[285,165,237],[257,191,293],14,14,17)
     turn('steel',[275,146,201],[273,174,226],25,27,20)
   }
 }
@@ -201,63 +202,70 @@ function haunch(f:Mill,far:boolean){
   }
 }
 
-// A compact yaw bearing between the inclined shoulder spars. The gun
-// hangs from a fork at the front edge of the moving armored upper arm.
+// Each bearing seats on the leading end of two forged, swept spars.
+// Inboard and outboard spars divide the load around the return hoses.
+// The front rim sits below the pitch pin, leaving an open throat.
 function shoulder(far:boolean,p:Place){
-  const f=forge(far,1),{turn,pipe}=f
+  const f=forge(far,1),{turn,cast,pipe}=f
   const y=p.y*1000
-  turn('steel',[-22,y-101,0],[-11,y-54,0],97,119,29)
-  turn('steel',[-13,y-66,0],[0,y-25,0],126,123,33)
-  turn('recess',[0,y-28,0],[0,y-4,0],111,107,34)
-  turn('steel',[0,y-21,0],[0,y-8,0],114,115,35)
-  for(const s of [-1,1]){
-    f.cast('steel',[-286,y-75,y-18,32,83*s],[-219,y-83,y+23,67,93*s],
-      [-127,y-109,y+7,66,89*s],[-56,y-91,y+2,49,97*s],[36,y-61,y-14,39,86*s])
-    f.cast('armor',[-253,y-51,y-9,37,121*s],[-183,y-96,y+7,34,146*s],
-      [-98,y-95,y-8,31,159*s],[-37,y-74,y-17,31,151*s],[28,y-45,y-23,24,101*s])
-    if(!far){
-      pipe(8,[-153,y-52,174*s],[-89,y-34,193*s],[-44,y-32,171*s],[17,y-36,128*s])
-      f.piston([-234,y-81,123*s],[-22,y-93,76*s],17)
-      for(const [x,v,w] of [[-213,-56,169],[-115,-37,183],[-59,-47,183]])
-        turn('steel',[x,y+v,(w-6)*s],[x,y+v,(w+6)*s],8,8,8)
-    }
+  turn('steel',[-24,y-102,0],[-12,y-58,0],85,108,29)
+  turn('recess',[-12,y-63,0],[0,y-27,0],105,94,33)
+  turn('steel',[0,y-37,0],[0,y-13,0],109,89,33)
+  turn('trim',[0,y-26,0],[0,y-19,0],99,97,34)
+  turn('recess',[0,y-16,0],[0,y-7,0],91,84,35)
+  if(!far)for(let i=0;i<23;i++){
+    const a=(i-11)*Math.PI/13
+    const x=-Math.cos(a),z=Math.sin(a)
+    turn('steel',[100*x,y-54,100*z],[117*x,y-41,117*z],7,9,6)
   }
-  if(p.side){
-    // An arched side spar runs over the hip and forward around the lift.
-    // Its trailing spigot ties back into the rear shoulder stringer.
-    for(const s of [-1,1]){
-      f.cast('steel',[-412,141,237,24,28*s],[-348,95,309,57,83*s],[-213,67,314,51,134*s],
-        [-142,44,261,51,142*s],[-65,23,166,54,131*s],[38,29,132,38,88*s],[73,71,107,21,51*s])
-      f.cast('armor',[-413,187,218,24,31*s],[-336,183,308,33,109*s],
-        [-229,158,328,37,152*s],[-151,123,277,23,181*s],[-107,72,207,19,191*s],
-        [-51,58,142,23,177*s],[23,76,121,23,131*s],[83,83,122,14,78*s])
-      f.cast('armor',[-206,64,101,29,117*s],[-111,13,79,38,139*s],
-        [-21,1,66,23,124*s],[41,21,89,21,87*s],[91,68,94,18,46*s])
-      f.cast('armor',[-168,102,209,21,175*s],[-122,109,223,24,176*s],
-        [-31,107,203,32,151*s],[31,119,191,27,137*s],[53,108,153,18,103*s])
-      f.cast('steel',[4,76,128,27,116*s],[28,86,145,31,105*s],
-        [63,103,133,27,79*s],[78,111,128,15,51*s])
-      f.cast('armor',[7,89,111,16,141*s],[35,88,157,22,146*s],
-        [72,91,138,18,106*s],[84,104,126,21,71*s])
+  for(const s of [-1,1]){
+    if(p.side){
+      // The hip thrust beam dives under the swept rear of the turret.
+      // The outer conduit sits in its own channel behind the hinge.
+      cast('steel',[-519,113,194,41,26*s],[-443,66,222,63,36*s],
+        [-354,48,144,69,71*s],[-216,21,115,73,76*s],
+        [-69,28,124,57,66*s],[36,52,127,28,53*s])
+      cast('armor',[-491,124,212,35,73*s],[-414,95,169,41,92*s],
+        [-307,64,121,32,127*s],[-186,34,111,27,144*s],
+        [-84,54,119,29,128*s],[26,88,130,21,82*s])
+      cast('steel',[-432,104,144,41,86*s],[-309,45,81,36,114*s],
+        [-201,5,73,33,117*s],[-29,26,86,29,77*s],[53,66,118,12,41*s])
+      cast('armor',[-316,42,67,44,125*s],[-218,4,58,33,133*s],
+        [-126,18,56,31,126*s],[-23,37,79,27,87*s])
       if(!far){
-        f.cast('steel',[-107,113,171,14,208*s],[-71,89,135,18,198*s],[-19,86,105,12,184*s])
-        f.pipe(11,[-268,233,171*s],[-219,196,194*s],[-119,97,187*s],[-44,84,168*s],[32,109,135*s])
-        for(const [i,j,k] of [[-296,237,160],[-180,205,197],[-91,126,216],[-32,36,152],[42,89,127]]){
-          f.turn('steel',[i,j,(k-8)*s],[i,j,(k+6)*s],10,10,12)
-          f.turn('trim',[i,j,(k+3)*s],[i,j,(k+8)*s],6,6,6)
+        f.piston([-375,116,108*s],[-119,48,107*s],17)
+        pipe(11,[-383,141,93*s],[-303,113,129*s],[-163,73,168*s],[-31,92,111*s],[8,109,87*s])
+        pipe(7,[-423,141,138*s],[-297,68,161*s],[-146,49,171*s],[-63,76,148*s])
+        for(const [x,h,z] of [[-418,122,117],[-366,102,144],[-199,51,168],[-96,77,157]]){
+          turn('steel',[x,h,(z-12)*s],[x,h,(z+6)*s],11,10,15)
+          turn('trim',[x,h,(z+3)*s],[x,h,(z+8)*s],6,6,6)
+        }
+      }
+    }else{
+      // A centerline battery straddles the command cabin. The inclined
+      // back plate merges into the two upper hip beams below the race.
+      cast('steel',[-306,181,257,47,48*s],[-247,161,281,74,87*s],
+        [-105,145,295,89,94*s],[-16,173,299,64,86*s],[81,223,261,17,49*s])
+      cast('armor',[-254,176,265,27,132*s],[-143,194,281,37,155*s],
+        [-49,181,258,36,147*s],[39,215,271,17,97*s])
+      cast('steel',[-283,225,281,28,89*s],[-157,263,296,37,87*s],[-48,275,307,41,64*s])
+      if(!far){
+        pipe(9,[-202,247,165*s],[-128,232,193*s],[-51,227,187*s],[5,257,96*s])
+        f.piston([-241,191,143*s],[-26,221,133*s],14)
+        for(const [x,h,z] of [[-208,222,158],[-128,226,196],[-62,229,183]]){
+          turn('steel',[x,h,(z-12)*s],[x,h,(z+7)*s],9,9,12)
+          turn('trim',[x,h,(z+5)*s],[x,h,(z+11)*s],5,5,6)
         }
       }
     }
-    f.cast('steel',[-167,11,79,104],[-102,-13,65,123],[-23,-24,41,94],
-      [56,1,76,79],[109,39,139,46],[114,101,142,27])
-    f.cast('armor',[-122,-11,36,92],[-68,-35,24,106],[7,-42,12,83],
-      [79,-2,65,66],[117,72,123,32],[129,101,143,17])
-    f.cast('steel',[84,54,122,41],[115,71,122,49],[132,102,116,32])
-    f.cast('armor',[15,104,158,77],[46,106,191,94],[65,110,197,79],
-      [80,121,175,61],[84,137,152,51])
-    f.cast('steel',[75,84,137,56],[94,104,141,47],[108,111,131,32])
-    for(const [u,v] of [[102,68],[111,79],[118,90],[124,101]])
-      f.turn('steel',[u,v,-39],[u,v,39],5,5,9)
+  }
+  cast('steel',[-174,y-154,y-98,97],[-112,y-171,y-83,123],
+    [-29,y-169,y-68,103],[49,y-118,y-62,54],[91,y-102,y-73,27])
+  cast('armor',[-148,y-161,y-112,88],[-46,y-187,y-113,84],
+    [41,y-151,y-89,65],[99,y-107,y-72,36])
+  if(!far){
+    for(const [u,h] of [[48,-119],[59,-111],[70,-103],[80,-95]])
+      turn('steel',[u,y+h,-39],[u,y+h,39],5,5,9)
   }
   const ring=f.finish()
   ring.scale.set(p.raceScale,1,p.raceScale)
@@ -272,11 +280,19 @@ export function citadelHull(far:boolean,plan:Plan){
     body.vent(207,216,0,75,89)
     body.turn('steel',[82,182,0],[82,262,0],51,43,16)
   }
-  const group=body.finish()
+  // The paired batteries enclose the cab. Set the visor and its
+  // optical cheeks aft of the gun channels, forward of the chin arms.
+  const group=new Group(),cabin=body.finish()
+  for(const side of [-1,1]){
+    const f=forge(far,side)
+    jaw(f,side,far)
+    cabin.add(f.finish())
+  }
+  if(plan.capital===2)cabin.position.x=-.054
+  group.add(cabin)
   for(const side of [-1,1]){
     const f=forge(far,side)
     yoke(f,far,plan.capital===2)
-    jaw(f,side,far)
     haunch(f,far)
     if(plan.capital!==2) {
       f.cast('steel',[111,201,243,41,244],[182,214,313,76,321],
@@ -336,11 +352,11 @@ export function citadelHull(far:boolean,plan:Plan){
     }
     group.add(f.finish())
   }
-  if(!far)citadelReturn(group)
+  if(!far)citadelReturn(cabin)
   return group
 }
 
-// Continuous-rotation projectors. The sweep of each forward journal is
+// Independent projectors. The sweep of each forward journal is
 // entirely inside the sister battery's circle of clearance. Shoulder
 // plates follow the gun in yaw, leaving the pitch and recoil axes free.
 export function citadelBearing(far:boolean,p:Place){
@@ -383,11 +399,8 @@ export function citadelBearing(far:boolean,p:Place){
   // The two forks suspend the pin below a continuous armored vault.
   // A low turntable moves with the whole upper arm while the barrel
   // pitches and recoils through the slot between the hanging cheek plates.
-  turn('steel',[0,-218,0],[0,-17,0],62,67,31)
-  turn('recess',[0,-121,0],[0,-89,0],79,78,31)
-  turn('steel',[0,-70,0],[0,-23,0],82,86,33)
-  turn('steel',[0,-29,0],[0,14,0],97,101,34)
-  turn('recess',[0,12,0],[0,27,0],92,84,31)
+  turn('steel',[0,-11,0],[0,14,0],89,76,34)
+  turn('recess',[0,12,0],[0,27,0],76,63,31)
   cast('steel',[-384,95,142,46],[-263,66,198,89],[-164,9,184,125],[-68,-6,135,103],[3,9,36,77])
   const lip=p.weapon==='doomsday'?x-29:105
   cast('steel',[-333,153,223,68],[-228,176,251,134],[-95,163,248,158],
@@ -402,7 +415,7 @@ export function citadelBearing(far:boolean,p:Place){
     const f=forge(far,s),{turn,cast,pipe,panel,bolt}=f
     const outside=s===(p.side||1)
     // The dorsal cap and its swept cheek are one pressure-bearing
-    // structure. Lift and recoil pass into a broad inverted fork,
+    // structure. Recoil passes into a broad inverted fork,
     // with open space below the barrel and a protected central spine.
     cast('steel',[-462,131,184,31,86],[-409,119,211,47,132],[-321,108,249,53,151],
       [-230,61,257,44,171],[-110,3,196,36,184],[-43,11,93,23,163])
@@ -429,7 +442,7 @@ export function citadelBearing(far:boolean,p:Place){
     // across the bore. Bake the complete disc on the same scale in
     // every axis, then bring its axis back onto the true pitch pin.
     const disc=forge(far,s)
-    disc.turn('steel',[x,h,72],[x,h,132],40,38,23)
+    disc.turn('steel',[x,h,p.weapon==='doomsday'?93:72],[x,h,132],40,38,23)
     disc.turn('recess',[x,h,101],[x,h,169],103,105,32)
     disc.turn('steel',[x,h,104],[x,h,126],119,117,36)
     disc.turn('armor',[x,h,121],[x,h,137],109,116,38)
@@ -511,7 +524,7 @@ export function citadelBearing(far:boolean,p:Place){
 }
 
 // Keep the aft flak muzzle above the tail while it crosses the bridge.
-// The shoulder carriages follow the return beam on the way aft.
+// The two low batteries pivot in front of the bridge.
 export function citadelDepression(p:Place){
   if(p.air)return (c:number)=>{
     const clearBay=Math.max(0,Math.min(1,(.975-c)/.31))
@@ -519,9 +532,8 @@ export function citadelDepression(p:Place){
     return .75+.22*clearBay+.238*aft*aft
   }
   if(!p.capital)return
-  // Forward depression remains available between the two shoulders.
-  // Across the beam the articulated pivot must clear the lifting arc
-  // above the front hip and the exposed bridge return.
-  if(p.side)return (c:number)=>.35+.54*Math.max(0,Math.min(1,c*3.5))+.31*Math.max(0,c)**2
-  return (c:number)=>.55+(c<0?.023:.483)*c*c
+  // The twin guns have clear undersides. A single capital barrel
+  // clears the forward armor slope but must turn above the hips.
+  if(p.side)return (c:number)=>Math.min(1.19,.988+.24*c*c)
+  return (c:number)=>.34+.756*Math.max(c,0)**2
 }

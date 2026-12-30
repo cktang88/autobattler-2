@@ -79,7 +79,7 @@ test('Petrel field rings align with the ground wash and remain clear of the deck
   }
 });
 
-test('Petrel raises each gun over the nacelles and keeps the bore clear through a full strafe',()=>{
+test('Petrel keeps the fork seated during a strafe and stops before either nacelle',()=>{
   for(const gun of frameGuns('petrel',0))for(const far of [true,false]){
     const {unit,d,meshes}=build(gun,far);
     const offset=fireOffsets(d)[0],t=unit.turrets[0];
@@ -101,10 +101,20 @@ test('Petrel raises each gun over the nacelles and keeps the bore clear through 
           layGun(t,t.yaw.parent!.matrixWorld,goal,i);
           t.yaw.updateMatrixWorld(true);
           const label=[gun,far,j,r,y,i].join('/');
-          if(j===16)assert.ok(t.yaw.position.y>rest+.08,label);
-          assert.equal(obstruction(parts,undefined,0,t,i,goal),null,label);
+          assert.equal(t.yaw.position.y,rest,label);
+          const held=Math.min(j,32-j)>=(r===1.1?12:13);
+          assert.equal(t.atStop,held,label);
           tip.setFromMatrixPosition(marker.matrixWorld);
           axis.setFromMatrixColumn(marker.matrixWorld,0).normalize();
+          t.pitch.getWorldPosition(p);
+          const back=p.sub(tip).dot(axis);
+          assert.equal(obstacle(parts,undefined,0,p.copy(tip).addScaledVector(axis,back),tip),null,label);
+          if(held){
+            assert.equal(Math.abs(t.yaw.rotation.y),2.48,label);
+            assert.ok(obstruction(parts,undefined,0,t,i,goal),label);
+            continue;
+          }
+          assert.equal(obstruction(parts,undefined,0,t,i,goal),null,label);
           assert.ok(p.subVectors(goal,tip).normalize().dot(axis)>.999999,label);
         }
       }

@@ -38,7 +38,7 @@ test(id+' wheel arches clear every axle at full steering lock',()=>{
   }
 })
 
-test('Jackal scans while stopped and elevates the rear shot over its moving sensor head',()=>{
+test('Jackal scans independently and stops traverse before the aft sensor',()=>{
   const u=build('sniper')
   const pivot=u.body.getObjectByName('jackalScanner')!
   const t=u.turrets[0]
@@ -49,9 +49,11 @@ test('Jackal scans while stopped and elevates the rear shot over its moving sens
   assert.equal(t.yaw.rotation.y,0)
   const at=new T.Vector3(-6,.42,0)
   layGun(t,t.yaw.parent!.matrixWorld,at,0)
-  assert.ok(t.yaw.position.y>home.y+.2)
+  assert.ok(t.yaw.position.equals(home))
+  assert.ok(t.atStop && Math.abs(t.yaw.rotation.y)===2.48)
   at.x=6
   layGun(t,t.yaw.parent!.matrixWorld,at,0)
+  assert.equal(t.atStop,false)
   assert.ok(t.yaw.position.equals(home))
 })
 
@@ -65,6 +67,7 @@ test(frame+' sights each fitted barrel past both wheel arches, canopy and deck',
     meshes.forEach((m,i)=>{if(m.name==='bearing0')parts.owner[i]=-1})
     const origin=fireOffsets(u.design)[0]
     assert.ok(Math.abs(t.yaw.position.x-origin.x)<1e-6&&Math.abs(origin.x-(frame==='jackal'?.42:.5))<1e-6)
+    const seat=t.yaw.position.clone()
     const heights=MODULE_BY_ID.get(gun)!.targetsAir?[.42,2.3]:[.42]
     for(const h of heights)for(let i=0;i<24;i++)for(const r of [2,3,6,12]){
       const a=i*Math.PI/12
@@ -75,7 +78,17 @@ test(frame+' sights each fitted barrel past both wheel arches, canopy and deck',
       t.yaw.updateMatrixWorld(true)
       for(let k=0;k<t.muzzles.length;k++){
         const id=[gun,far,i,h,r,k].join('/')
-        if(r>=3)assert.equal(obstruction(parts,undefined,0,t,k,at),null,id)
+        // At three cells the Mastiff's tall wheel arches screen a low
+        // diagonal shot. The AA tube also needs room to elevate.
+        assert.ok(t.yaw.position.equals(seat),id)
+        if(r>=3){
+          const sector=Math.min(i,24-i)
+          const held=frame==='jackal'?sector>=10:
+            sector>=8||r===3&&(h===2.3||sector===2||sector===3)
+          assert.equal(t.atStop,held,id)
+          if(held)assert.ok(obstruction(parts,undefined,0,t,k,at),id)
+          else assert.equal(obstruction(parts,undefined,0,t,k,at),null,id)
+        }
         const loc=t.muzzles[k].matrixWorld
         const tip=new T.Vector3().setFromMatrixPosition(loc)
         const pin=new T.Vector3().setFromMatrixPosition(t.pitch.matrixWorld)
@@ -96,7 +109,9 @@ test('the Jackal AA breech can swing down into its well at high elevation',()=>{
     for(const [x,z] of [[.46,0],[.73,.08],[1.1,0],[.31,.58],[-.07,0]]){
       layGun(t,t.yaw.parent!.matrixWorld,new T.Vector3(x,2.3,z),0)
       t.yaw.updateMatrixWorld(true)
-      assert.ok(!t.atStop&&t.pitch.rotation.z>.87)
+      assert.ok(t.pitch.rotation.z>.87)
+      // Directly overhead and aft of the pin, the scanner blocks yaw.
+      assert.equal(t.atStop,x<0)
       // Sweep the low end of the actual receiver, behind the elevation
       // pin. The ordinary muzzle-to-pin check cannot see this half.
       const p=new T.Vector3(),heel=new T.Vector3(0,Infinity,0)

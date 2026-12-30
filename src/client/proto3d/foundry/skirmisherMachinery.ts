@@ -66,9 +66,9 @@ export function mastiffCooling(hull:Group,far:boolean){
 // The shield bus is shared across the service bays. The moving contact
 // disappears into the ceramic throat on charge. An outer fin spills the
 // heat from that bus while the inner riser uncovers the return lines.
-export function monitorBus(hull:Group,far:boolean,bays:readonly boolean[]){
+export function monitorBus(hull:Group,far:boolean,bays:readonly boolean[],sills:Group){
   if(far)return hull
-  const {fixed,swing,move,finish}=machinery(hull,false)
+  const {fixed,swing,move,finish}=machinery(sills,false)
   for(const s of signs){
     const y=bays[s>0?1:0]?213:197
     const {stock,rod,lathe}=fixed.sides(s)
@@ -104,21 +104,23 @@ export function monitorBus(hull:Group,far:boolean,bays:readonly boolean[]){
       p.rod('steel',[-151,180,415],[-55,174,408],6,6,9)
     })
     // Short fixed tracks keep the bow shutters engaged during a shot.
-    for(const z of [313,391])rod('steel',[173,217,z],[276,223,z],6,6,10)
+    for(const z of [313,391])rod('steel',[173,195,z],[276,201,z],6,6,10)
     move('recoil',-36,-3,0,a=>{
       const p=a.sides(s)
-      p.stock('steel',[[228,219,236,38,353],[247,222,239,44,352],[275,203,232,41,351]])
-      p.stock('armor',[[235,228,239,38,352],[264,219,243,36,351],[277,207,231,34,352]])
+      p.stock('steel',[[228,197,214,38,353],[247,200,217,44,352],[275,181,210,41,351]])
+      p.stock('armor',[[235,206,217,38,352],[264,197,221,36,351],[277,185,209,34,352]])
     })
   }
-  fixed.rod('steel',[-266,195,0],[-266,228,0],43,37,18)
-  fixed.rod('recess',[-266,228,0],[-266,233,0],34,33,18)
-  swing('idle','xz',-266,0,-1.31,a=>{
+  finish()
+  const mast=machinery(hull,false)
+  mast.fixed.rod('steel',[-266,195,0],[-266,228,0],43,37,18)
+  mast.fixed.rod('recess',[-266,228,0],[-266,233,0],34,33,18)
+  mast.swing('idle','xz',-266,0,-1.31,a=>{
     a.stock('steel',[[-313,222,247,15],[-276,229,257,33],[-241,224,252,26]],.15)
     a.stock('armor',[[-303,238,256,24],[-266,244,266,27],[-241,241,254,22]],.12)
     a.optic(-240,242,5,11,'glass')
   })
-  finish()
+  mast.finish()
   return hull
 }
 

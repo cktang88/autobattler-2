@@ -4,7 +4,7 @@ import type {Battery} from './fieldBattery.ts'
 
 type Mill=ReturnType<typeof forge>
 
-// A compact, fully traversing observation-turret derivative. The breech
+// A compact observation-turret derivative with mechanical aft stops. The breech
 // hangs between two open forks. Give the AA receiver a higher pivot so
 // the aft end can swing down into the recess between the cheeks.
 const installs:Record<string,[length:number,breadth:number,axis:number]>={
@@ -12,13 +12,12 @@ const installs:Record<string,[length:number,breadth:number,axis:number]>={
   ac40:[.868,.485,.293], atgm:[.85,.694,.227]
 }
 
-// The head rises when it traverses the aft sight. The long inner row
-// still overlaps the cabin in that pose. An open ring above it admits
-// the heel of the 40 mm receiver through its full anti-air stroke.
+// The shallow roller pack sits flush with the roof box. The open
+// ring admits the heel of the 40 mm receiver between the cheeks.
 function race(f:Mill,far:boolean){
   const {turn}=f
-  turn('steel',[0,-337,0],[0,-151,0],174,184,32)
-  turn('armor',[0,-178,0],[0,-114,0],192,181,32)
+  turn('steel',[0,-128,0],[0,-89,0],194,198,32)
+  turn('armor',[0,-119,0],[0,-88,0],207,203,32)
   turn('recess',[0,-136,0],[0,-62,0],165,158,32)
   turn('steel',[0,-78,0],[0,-51,0],178,209,34)
   const lip=makeShell(far)
@@ -28,27 +27,26 @@ function race(f:Mill,far:boolean){
     const at=(r:number,y:number):Point=>[r*.001*Math.cos(a),y*.001,r*.001*Math.sin(a)]
     return [at(178,-66),at(218,-66),at(263,2),at(252,32),at(227,32),at(211,-25)]
   }))
-  // Split armor keys reinforce the sliding column. When the head is
-  // depressed they retract inside the cabin, clear of its glazed sides.
+  // Six armored caps overlap the attachment bolts at the foot of the bearing.
   if(!far)for(let i=0;i<6;i++){
     const start=i*Math.PI/3
     lip.tools.shell('armor',Array.from({length:5},(_,j)=>{
       const a=start+(j-2)*.23
       const at=(r:number,y:number):Point=>[r*.001*Math.cos(a),y*.001,r*.001*Math.sin(a)]
       const edge=Math.abs(j-2)===2
-      return [at(167,-324),at(197,-319),at(edge?206:222,-219),
-        at(edge?205:216,-202),at(191,edge?-201:-184),at(169,-181)]
+      return [at(171,-118),at(195,-112),at(edge?212:226,-97),
+        at(edge?209:221,-80),at(197,edge?-79:-71),at(171,-72)]
     }))
   }
   const deck=f.finish()
   deck.add(lip.finish())
   if(far)return deck
   const rib=forge(false,1)
-  rib.turn('trim',[0,-168,0],[0,-156,0],194,194,34)
+  rib.turn('trim',[0,-115,0],[0,-107,0],210,210,34)
   for(let j=0;j<12;j++){
     const a=j*Math.PI/6,x=Math.cos(a),z=Math.sin(a)
     rib.bolt(x*238,31,z*238,5)
-    if(j%2===1)rib.turn('steel',[185*x,-311,185*z],[185*x,-175,185*z],10,9,7)
+    if(j%2===1)rib.turn('steel',[204*x,-107,204*z],[204*x,-79,204*z],10,9,7)
     rib.turn('steel',[172*x,-127,172*z],[164*x,-69,164*z],10,10,9)
   }
   deck.add(rib.finish())
@@ -203,7 +201,7 @@ function guards(id:string,far:boolean) {
   return guard
 }
 
-export function jackalStation(far:boolean,id:string):Pick<Battery,'deck'|'ring'|'rise'|'axis'|'depression'|'fit'>{
+export function jackalStation(far:boolean,id:string):Pick<Battery,'deck'|'ring'|'sweep'|'axis'|'depression'|'fit'>{
   const [length,breadth,axis]=installs[id]??installs.sniper
   const a=forge(far,1)
   const deck=race(a,far)
@@ -215,7 +213,7 @@ export function jackalStation(far:boolean,id:string):Pick<Battery,'deck'|'ring'|
     else feed(f,axis*1000,z,id,far)
     deck.add(f.finish())
   }
-  return {deck,ring:.467,rise:.246,axis,
-    depression:c=>.328-.12*Math.max(0,-c)**6,
+  return {deck,ring:.467,sweep:[-2.48,2.48],axis,
+    depression:c=>.197+.114*Math.max(0,c)**8-.14*Math.max(0,-c)**7,
     fit:()=>({length,breadth,guard:guards(id,far)})}
 }

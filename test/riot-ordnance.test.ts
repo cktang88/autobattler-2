@@ -73,7 +73,11 @@ test('Riot raised feeds, gunner sight and track covers clear the whole bore at t
     const table=meshes.findIndex(m=>m.name==='bearing0')
     assert.notEqual(table,-1)
     parts.owner[table]=-1
-    for(const [degrees,range] of [[0,1],[0,1.5],[140,1.5],[170,2],[180,2],[230,2],[280,1],[330,2.05]]){
+    const seats=rig.turrets.map(t=>t.yaw.position.clone())
+    for(const [degrees,range,held] of [
+      [0,1,true],[0,1.5,false],[90,3,false],[140,1.5,true],[170,2,true],
+      [180,2,true],[180,6,true],[230,2,true],[270,3,false],[280,1,true],[330,2.05,false],
+    ] as const){
       const angle=T.MathUtils.degToRad(degrees)
       const point=new T.Vector3(Math.cos(angle)*range,.42,Math.sin(angle)*range)
       for(const [tube] of rig.turrets[0].muzzles.entries()){
@@ -83,7 +87,8 @@ test('Riot raised feeds, gunner sight and track covers clear the whole bore at t
           if(t.spin)t.spin.rotation.x=degrees*.213
           layGun(t,t.yaw.parent!.matrixWorld,point,tube,false,t.spin)
           t.yaw.updateMatrixWorld(true)
-          assert.equal(t.atStop,range<1.5||(range<2&&degrees!==0),[gun,far,range,degrees,i,tube].join('/'))
+          assert.ok(t.yaw.position.equals(seats[i]))
+          assert.equal(t.atStop,held,[gun,far,range,degrees,i,tube].join('/'))
         }
         for(const [i,t] of rig.turrets.entries()){
           const m=t.muzzles[tube].matrixWorld

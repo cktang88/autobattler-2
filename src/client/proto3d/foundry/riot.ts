@@ -10,7 +10,7 @@ import {riotTrunnion} from './riotTrunnions.ts'
 
 // Close assault: a low swept nose, armored hydraulic accumulators over
 // the two belts, and a folding V share. The bore sits low enough to fire
-// down the slope. The yoke can climb out of its well for a broadside.
+// down the slope. Set the sponsons into the track guards for a broadside.
 const axle=.359,ring=.364,pivot=-360
 
 function pressurePack(a:Carving,s:number){
@@ -93,7 +93,7 @@ function transom(a:Carving){
 }
 
 function tub(far:boolean){
-  const a=billet(far)
+  const a=billet(far),guards=billet(far)
   const {stock,rod}=a
   stock('steel',[[-1451,-91,196,343],[-1218,-169,299,668],[-763,-189,311,836],[-355,-179,294,731],[73,-157,297,679],[394,-178,232,778],[777,-149,157,718],[1192,-66,74,384]],.17)
   stock('armor',[[-1221,-199,-23,331],[-694,-244,-94,571],[144,-211,-56,501],[942,-114,-52,462]],.15)
@@ -105,8 +105,8 @@ function tub(far:boolean){
   stock('armor',[[118,166,282,103],[497,157,253,172],[913,62,138,91],[1332,-11,44,48]],.16)
   stock('steel',[[1091,-113,98,138],[1244,-164,69,119],[1396,-237,-39,57]],.16)
   for(const s of [-1,1]){
-    const {stock,panel,rod,lathe,optic,vent}=a.sides(s)
-    pressurePack(a,s)
+    const {stock,panel,rod,lathe,optic,vent}=guards.sides(s)
+    pressurePack(guards,s)
     // Vented tail shields leave part of the steering clutch exposed.
     stock('armor',[[-1491,103,221,64,677],[-1384,76,326,147,711],[-1212,93,375,241,833],[-979,141,397,213,886],[-822,247,367,139,795]],.16)
     stock('steel',[[-1415,-83,136,97,761],[-1241,-119,259,161,901],[-1018,28,233,158,971]],.16)
@@ -184,7 +184,10 @@ function tub(far:boolean){
     stock('steel',[[482,217,259,81],[633,184,231,72],[918,128,153,43]],.13)
     stock('recess',[[547,221,251,47],[692,183,221,56],[839,134,184,31]],.15)
   }
-  return a.finish()
+  const hull=a.finish(),sills=guards.finish()
+  sills.position.y=-.085
+  hull.add(sills)
+  return hull
 }
 
 function splitter(body:T.Group,bake:CastPart,far:boolean){
@@ -197,7 +200,7 @@ function splitter(body:T.Group,bake:CastPart,far:boolean){
   // The cap dips at the seam to clear the lower pair of barrels even
   // with the blade hoisted for travel. The toes stay on one ground line.
   const edge=(z:number)=>819-z*.304
-  const face=(z:number,y:number)=>y-(139-z*.067)*Math.max(0,.72+y/382)
+  const face=(z:number,y:number)=>y-(205-z*.051)*Math.max(0,.72+y/382)
   const blade=makeShell(far),arm=billet(far),barrel=billet(far),shaft=billet(far)
   for(const s of [-1,1]){
     const {stock,rod,panel}=arm.sides(s)
@@ -298,16 +301,16 @@ function saddle(far:boolean,offset:number,kind:string){
   const a=billet(far)
   const {stock,rod}=a
   const p=offset*1000,side=p+234
-  // At full broadside lift the bottom of the inner race remains
-  // captive inside the outer thrust bearing.
-  rod('steel',[0,-409,0],[0,31,0],377,418,far?12:32)
+  // Broad captive thrust race. Recess all the keys below the
+  // receiver channels so they stay clear of the breech on recoil.
+  rod('steel',[0,-59,0],[0,31,0],455,470,far?12:32)
   if(!far){
-    rod('trim',[0,-327,0],[0,-271,0],392,399,32)
-    rod('recess',[0,-197,0],[0,-102,0],421,432,32)
-    for(const s of [-1,1]){
-      for(const d of [-1,1])rod('steel',[s*258,-401,d*294],[s*286,58,d*313],59,71,16)
+    rod('recess',[0,-20,0],[0,23,0],538,525,32)
+    rod('armor',[0,17,0],[0,28,0],523,517,32)
+    for(let j=0;j<20;j++){
+      const t=j*Math.PI/10,x=498*Math.cos(t),z=498*Math.sin(t)
+      rod('steel',[x,24,z],[x,35,z],15,14,6)
     }
-    rod('armor',[0,-69,0],[0,17,0],463,486,32)
   }
   // A stepped slew race leaves the forward quadrant clear. The bottom
   // flutes of the rotary cannon pass below the lip at point blank.
@@ -442,13 +445,16 @@ export function riot(far:boolean,pair:boolean,kind:string):Battery {
   const toe=pair?(narrow?.17:.27):0
   function apron(yaw:number){
     const nose=Math.cos(yaw+toe)
-    return 1.93-.454*T.MathUtils.smoothstep(nose,pair?.914:.75,pair?.979:.93)
+    return 2.55-.62*T.MathUtils.smoothstep(nose,.35,.78)
+      -.454*T.MathUtils.smoothstep(nose,pair?.914:.75,pair?.979:.93)
   }
   return {hull:tub(far),gear:'treads',equipment:(body,bake)=>splitter(body,bake,far),
-    deck:slot=>riotFeed(saddle(far,slot,kind),far,slot),ring,axis:axle,rise:.352,
+    deck:slot=>riotFeed(saddle(far,slot,kind),far,slot),ring,axis:axle,sweep:pair?[-1.94,1.94]:[-2.18,2.18],
     // Split the paired batteries just before the forward or trailing
     // tube crosses the director at the centre of the rotating saddle.
-    convergence:narrow?.404:.647,rocker:.416,
+    // Positive Z is the outboard direction on the starboard follower.
+    // Its tube can toe inward, but the outer feed prevents splaying it.
+    followerSweep:[narrow?-.404:-.647,.04],convergence:narrow?.404:.647,rocker:.416,
     apron:kind==='grenade'?undefined:apron,finish:[0x626e72,0x766552],
     fit(id,side){
       const battery=riotStation(id,far,side)

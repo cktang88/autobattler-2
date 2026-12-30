@@ -166,15 +166,16 @@ function petrelSaddle(far:boolean,armed:boolean){
   const {tools,finish}=makeShell(far);
   const {loft,disc}=tools;
   const {shaft,lens}=rotaryTools(tools,far);
-  // The moving collar telescopes over a fixed piston. The cross-pin is
-  // above it, so the barrel can depress between the forks without lift.
-  // The piston seats inside its collar, below the laser's return arc.
-  disc('steel',0,-.165,0,.049,.094,far?10:22);
-  disc('recess',0,-.085,0,.078,.031,far?12:26);
+  // Recessed bearing, captive retaining lip and opposed trunnions.
+  disc('steel',0,-.073,0,.075,.022,far?10:26);
+  disc('recess',0,-.062,0,.078,.018,far?12:26);
   disc('armor',0,-.067,0,.09,.021,far?12:26);
   if(!far){
-    disc('trim',0,-.093,0,.056,.008,26);
-    disc('trim',0,-.137,0,.057,.007,26);
+    disc('trim',0,-.052,0,.093,.004,30);
+    for(let j=0;j<16;j++){
+      const a=j*Math.PI/8;
+      disc('steel',Math.cos(a)*.078,-.047,Math.sin(a)*.078,.0035,.004,6);
+    }
   }
   loft('steel',[[-.125,-.053,.019,.047],[-.089,-.062,.058,.091],
     [-.049,-.054,.044,.093]],1,.27);
@@ -228,8 +229,8 @@ export function petrel(design:Design,team:0|1,far:boolean,L:number,W:number,S:nu
   bridge(shell.tools,far,aspect);
   skids(shell.tools,far,aspect);
   bake('hull',petrelTrim(shell.finish(),far,aspect),body);
-  // A rising azimuth bearing clears both outboard surfaces as the
-  // director traverses aft. The turntable stays down for a strafing run.
+  // The fork turns on the forward keel. The hard stops keep the
+  // receiver inside the fan cheeks and off the rear power pack.
   const yaw=new T.Group(),pitch=new T.Group(),recoil=new T.Group();
   body.add(yaw);yaw.add(pitch);pitch.add(recoil);
   yaw.position.set(.145*L,.351*W,0);
@@ -239,7 +240,7 @@ export function petrel(design:Design,team:0|1,far:boolean,L:number,W:number,S:nu
   if(mod){
     const t:Turret={yaw,pitch,recoil,heat:0,feed:0,charge:0,spinV:0,idleSpin:0,
       shot:shot(mod),fixed:false,rate:mod.cooldown??1,r:.107*W,tris:0,muzzles:[],
-      lift:{rest:yaw.position.y,stroke:.143*W,start:.944,end:-.455}};
+      sweep:[-2.48,2.48]};
     const len=mod.id==='ac20'?.419:mod.id==='stungun'?.342:.305;
     fitGun(t,0,buildGun(mod.id,seed,far,design.chassis,1,len/.254),bake,len*W,.254*W,design.chassis);
     t.tris=tris-start;

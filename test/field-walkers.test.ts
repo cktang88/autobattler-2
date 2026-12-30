@@ -132,6 +132,7 @@ test('walking batteries keep their barrels outside the moving leg and adjacent s
     u.root.traverse(o=>{if(o instanceof T.Mesh)meshes.push(o)})
     const parts=solidsFor(u,meshes)
     const axis=new T.Vector3(),from=new T.Vector3(),tip=new T.Vector3()
+    const seat=u.turrets[0].yaw.position.clone()
     let stopped=false
     for (const r of [1.5,2]) for (let j=0;j<72;j++) {
       const a=j*Math.PI/36,p=new T.Vector3(r*Math.cos(a),.42,r*Math.sin(a))
@@ -141,6 +142,7 @@ test('walking batteries keep their barrels outside the moving leg and adjacent s
         if(t.spin)t.spin.rotation.x=j*.37
         layGun(t,t.yaw.parent!.matrixWorld,p,j,false,t.spin)
         t.yaw.updateMatrixWorld(true)
+        assert.ok(u.turrets[0].yaw.position.equals(seat))
         stopped ||= !!t.atStop
       }
       for(const [i,t] of u.turrets.entries()){

@@ -3,6 +3,7 @@ import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from 'three'
 import {buildFoundryUnit,foundryScale} from '../src/client/proto3d/foundry/index.ts'
+import {limitPitch} from '../src/client/proto3d/pitchStops.ts'
 import {layGun} from '../src/client/render3d/fireControl.ts'
 import {MODULE_BY_ID} from '../src/shared/parts.ts'
 import {obstacle,obstruction,solidsFor} from '../src/client/render3d/bore-clearance.ts'
@@ -25,10 +26,53 @@ test('Citadel centers a single capital gun and clears its rear sky battery durin
       const point=new T.Vector3(x,.42,0)
       layGun(main,main.yaw.parent!.matrixWorld,point,0)
       unit.root.updateMatrixWorld(true)
-      if(x<0)assert.ok(main.yaw.position.y>mounts[0].y+.5)
-      else assert.ok(mounts[0].equals(main.yaw.position))
+      assert.ok(mounts[0].equals(main.yaw.position))
       assert.ok(mounts[1].equals(aa.yaw.position)&&mounts[2].equals(chin.yaw.position))
       assert.equal(obstruction(parts,undefined,0,main,0,point),null)
+    }
+  }
+})
+
+test('Citadel shoulders stop independently before the bridge and clear the lower tube walls',()=>{
+  const point=new T.Vector3(),start=new T.Vector3(),tip=new T.Vector3(),axis=new T.Vector3(),edge=new T.Vector3()
+  for(const far of [false,true])for(const id of ['annihilator','massdriver','doomsday']){
+    const rig=buildFoundryUnit({id:'fork',name:'Citadel',chassis:'citadel',mobility:'titanlegs',
+      mounts:[id,id,'cannon','heavyflak']},0,far,()=>new T.Mesh())
+    rig.root.scale.setScalar(foundryScale(rig.S))
+    rig.root.updateMatrixWorld(true)
+    const meshes:T.Mesh[]=[]
+    rig.root.traverse(o=>{if(o instanceof T.Mesh)meshes.push(o)})
+    const parts=solidsFor(rig,meshes)
+    meshes.forEach((m,i)=>{if(m.name.startsWith('bearing'))parts.owner[i]=-1})
+    for(const i of [0,1]){
+      const gun=rig.turrets[i],sister=rig.turrets[1-i],other=sister.yaw.rotation.y
+      assert.equal(gun.yaw.parent,rig.body)
+      for(const side of [-1,1]){
+        point.set(-12,.42,side*16)
+        layGun(gun,gun.yaw.parent!.matrixWorld,point,0,id==='doomsday')
+        assert.ok(gun.atStop && Math.abs(gun.yaw.rotation.y+side*.4*Math.PI)<1e-5,id)
+        assert.equal(sister.yaw.rotation.y,other)
+      }
+      for(const deg of [-72,-24,-9,0,9,24,72]){
+        gun.yaw.rotation.y=T.MathUtils.degToRad(deg)
+        limitPitch(gun,id==='doomsday'?.44:-1.35)
+        gun.yaw.updateMatrixWorld(true)
+        for(const muzzle of gun.muzzles){
+          const m=muzzle.matrixWorld
+          // The howitzer's jacket passes the ends of the two axle
+          // stubs. The direct-fire tubes pass the front of the race.
+          const how=id==='doomsday'
+          const radius=how?.026:id==='massdriver'?.014:.016
+          for(const sign of [-1,1]){
+            edge.setFromMatrixColumn(m,how?2:1).normalize().multiplyScalar(sign*radius*rig.W*rig.root.scale.x)
+            tip.setFromMatrixPosition(m).add(edge)
+            axis.setFromMatrixColumn(m,0).normalize()
+            const depth=start.setFromMatrixPosition(gun.pitch.matrixWorld).sub(tip).dot(axis)
+            start.copy(tip).addScaledVector(axis,depth)
+            assert.equal(obstacle(parts,undefined,i,start,tip)?.name,undefined,[id,far,i,deg,sign].join('/'))
+          }
+        }
+      }
     }
   }
 })
@@ -46,6 +90,7 @@ for(const mounts of [
     const meshes:T.Mesh[]=[]
     unit.root.traverse(o=>{if(o instanceof T.Mesh)meshes.push(o)})
     const parts=solidsFor(unit,meshes)
+    const seats=unit.turrets.map(t=>[t.yaw.position.clone(),t.pitch.position.clone()])
     // Include the trunnion stubs on the firing gun. They flank the
     // moving tubes and must not form a solid axle through either one.
     meshes.forEach((m,i)=>{if(m.name.startsWith('bearing'))parts.owner[i]=-1})
@@ -87,6 +132,7 @@ for(const mounts of [
           })
           for(const [i,t] of unit.turrets.entries()){
             const id=[far,i,degrees,r,split,tube].join('/')
+            assert.ok(t.yaw.position.equals(seats[i][0])&&t.pitch.position.equals(seats[i][1]),id)
             const loc=t.muzzles[tube%t.muzzles.length].matrixWorld
             tip.setFromMatrixPosition(loc)
             axis.setFromMatrixColumn(loc,0).normalize()

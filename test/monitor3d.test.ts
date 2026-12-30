@@ -37,7 +37,7 @@ test('Monitor rides on four separate gimbals, with its exit planes above ground 
   }
 })
 
-test('Monitor keeps a clear bore across the bow, guards and rear bridge, with both service bays filled',()=>{
+test('Monitor fires down the bow slot and across the guards but stops before the aft bridge',()=>{
   const ray=new T.Vector3(),goal=new T.Vector3(),start=new T.Vector3(),end=new T.Vector3()
   for(const gun of frameGuns('monitor',0))for(const far of [true,false]){
     const u=build(gun,far),t=u.turrets[0]
@@ -45,8 +45,9 @@ test('Monitor keeps a clear bore across the bow, guards and rear bridge, with bo
     u.root.traverse(m=>{if(m instanceof T.Mesh)meshes.push(m)})
     const solids=solidsFor(u,meshes)
     // Self-shadow the turret as well as the hull to catch interference
-    // between the depressed tube and its own lifting ring.
+    // between the depressed tube and its own thrust ring.
     meshes.forEach((m,i)=>{if(m.name==='bearing0')solids.owner[i]=-1})
+    const seat=t.yaw.position.clone()
     const origin=fireOffsets(u.design)[0]
     t.pitch.getWorldPosition(start)
     assert.ok(Math.hypot(start.x-origin.x,start.z-origin.y)<1e-6)
@@ -61,13 +62,21 @@ test('Monitor keeps a clear bore across the bow, guards and rear bridge, with bo
           const label=[gun,far,j,r,y,i].join('/')
           layGun(t,t.yaw.parent!.matrixWorld,goal,i)
           t.yaw.updateMatrixWorld(true)
-          assert.ok(!t.atStop,label)
+          assert.ok(t.yaw.position.equals(seat),label)
+          // A near shot has to clear the two sponsons. Outside that
+          // pocket, all ten sectors either side of the bow stay live.
+          const held=Math.min(j,36-j)>(r===2.5?3:r===3.5?4:10)
+          assert.equal(t.atStop,held,label)
           tip.getWorldPosition(end)
           ray.setFromMatrixColumn(tip.matrixWorld,0).normalize()
           t.pitch.getWorldPosition(start)
           const length=start.sub(end).dot(ray)
           start.copy(end).addScaledVector(ray,length)
           assert.equal(obstacle(solids,undefined,0,start,end),null,label)
+          if(held){
+            assert.ok(obstruction(solids,undefined,0,t,i,goal),label)
+            continue
+          }
           assert.equal(obstruction(solids,undefined,0,t,i,goal),null,label)
           assert.ok(ray.dot(start.subVectors(goal,end).normalize())>.99999,label)
         }
