@@ -390,8 +390,6 @@ export interface Behavior {
   /** seconds before the block starts moving (0, 3, 6) */
   delay: number;
   retreat: boolean;
-  /** mount index whose weapon range a kiting unit keeps to (absent = longest-range weapon) */
-  kiteMount?: number;
 }
 
 export interface BehaviorCtx {
@@ -452,25 +450,8 @@ export function chooseBehavior(p: Profile, spacing: number, oppSplashShare: numb
   return { target, hold, kite: kite && stance !== 'holdPos', focus, stance, delay, retreat };
 }
 
-/** For a kiting unit with mixed weapons: the (non-melee) weapon mount carrying the most dps, unless that is
- *  already the longest-range weapon (the sim default). */
-function withKiteMount(b: Behavior, d: Design): Behavior {
-  if (!b.kite) return b;
-  let best = -1, bestDps = 0, longest = -1, longestR = 0;
-  d.mounts.forEach((id, i) => {
-    const m = id ? MODULES.find((x) => x.id === id) : undefined;
-    if (!m || m.kind !== 'weapon' || m.projectile === 'melee' || !(m.range ?? 0)) return;
-    const dps = weaponDps(m);
-    if (dps > bestDps) { bestDps = dps; best = i; }
-    if ((m.range ?? 0) > longestR) { longestR = m.range ?? 0; longest = i; }
-  });
-  if (best >= 0 && best !== longest) b.kiteMount = best;
-  return b;
-}
-
-/** Writes b onto pl; kite / focus only when they differ from the design's defaults (unset = default). */
+/** Leave the weapon on Auto so the firing line can change between air and ground targets. */
 function applyBehavior(pl: Placement | UnitConfig, b: Behavior, defs: DefaultOrders): void {
-  if (b.kite && b.kiteMount !== undefined) pl.kiteMount = b.kiteMount;
   if (b.target !== 'closest') pl.target = b.target;
   if (!b.hold) pl.hold = false; // unset = keep spread
   if (b.kite !== defs.kite) pl.kite = b.kite;
@@ -655,7 +636,7 @@ function plan(m: MatchState, side: Side, oppBoard: Placement[], oppDeck: Design[
     occ.push({ x: spot.x, y: spot.y, ...foot });
     const pl: Placement = { uid: nextUid++, designId: choice.id, x: spot.x, y: spot.y, level: 1, round: m.round };
     if (hasSpacing(p.stats)) pl.spacing = sp;
-    if (!easy || p.melee) applyBehavior(pl, withKiteMount(chooseBehavior(p, sp, splashShare, o.rng, ctx), choice), p.defaults);
+    if (!easy || p.melee) applyBehavior(pl, chooseBehavior(p, sp, splashShare, o.rng, ctx), p.defaults);
     action.place.push(pl);
     simUnits += p.stats.squad;
     roles.set(p.role, (roles.get(p.role) ?? 0) + 1);
@@ -680,7 +661,7 @@ function plan(m: MatchState, side: Side, oppBoard: Placement[], oppDeck: Design[
         const d = byId.get(u.designId);
         if (!d || o.rng() >= 0.3) continue;
         const pr = profile(d);
-        const b = withKiteMount(chooseBehavior(pr, u.spacing ?? 0, splashShare, o.rng, ctx), d);
+        const b = chooseBehavior(pr, u.spacing ?? 0, splashShare, o.rng, ctx);
         const cfg: UnitConfig = { uid: u.uid };
         if (isHealer(pr)) {
           if (u.escort === undefined) { const e = pickEscort(blocks, u.uid); if (e !== undefined) cfg.escort = e; }
@@ -688,8 +669,7 @@ function plan(m: MatchState, side: Side, oppBoard: Placement[], oppDeck: Design[
           if (b.target !== (u.target ?? 'closest')) cfg.target = b.target;
           if (b.hold !== (u.hold !== false) && hasSpacing(pr.stats)) cfg.hold = b.hold;
           if (b.kite !== (u.kite ?? pr.defaults.kite)) cfg.kite = b.kite;
-          if (b.kite && b.kiteMount !== undefined && b.kiteMount !== u.kiteMount) cfg.kiteMount = b.kiteMount;
-          else if (!b.kite && u.kiteMount !== undefined) cfg.kiteMount = -1;
+          if (!b.kite && u.kiteMount !== undefined) cfg.kiteMount = -1;
           if (b.focus !== (u.focus ?? pr.defaults.focus)) cfg.focus = b.focus;
           if (b.stance !== (u.stance ?? 'advance')) cfg.stance = b.stance;
           if (b.delay !== (u.delay ?? 0)) cfg.delay = b.delay;
@@ -1167,7 +1147,7 @@ function smartPlan(view: MatchState, side: Side, oppBoard: Placement[], oppDeck:
     occ.push({ x: spot.x, y: spot.y, ...foot });
     const pl: Placement = { uid: me.nextUid + action.place.length, designId: buy!.id, x: spot.x, y: spot.y, level: 1, round: view.round };
     if (hasSpacing(p.stats)) pl.spacing = sp;
-    applyBehavior(pl, withKiteMount(adaptBehavior(chooseBehavior(p, sp, it.splash, o.rng, ctx), p, it), buy!), p.defaults);
+    applyBehavior(pl, adaptBehavior(chooseBehavior(p, sp, it.splash, o.rng, ctx), p, it), p.defaults);
     action.place.push(pl);
     simUnits += p.stats.squad;
     blocks++;
@@ -1203,12 +1183,11 @@ function smartPlan(view: MatchState, side: Side, oppBoard: Placement[], oppDeck:
         const pf = perf.block.get(u.uid) ?? 1;
         const want = adaptBehavior(chooseBehavior(pr, u.spacing ?? 0, it.splash, o.rng, ctx), pr, it);
         const reroll = pf < 0.7 ? o.rng() < 0.8 : o.rng() < 0.15;
-        const b = withKiteMount(reroll ? want : { ...want, stance: u.stance ?? 'advance', delay: u.delay ?? 0, kite: u.kite ?? pr.defaults.kite, retreat: !!u.retreat, hold: u.hold !== false }, d);
+        const b = reroll ? want : { ...want, stance: u.stance ?? 'advance', delay: u.delay ?? 0, kite: u.kite ?? pr.defaults.kite, retreat: !!u.retreat, hold: u.hold !== false };
         if (b.target !== (u.target ?? 'closest')) cfg.target = b.target;
         if (b.hold !== (u.hold !== false) && hasSpacing(pr.stats)) cfg.hold = b.hold;
         if (b.kite !== (u.kite ?? pr.defaults.kite)) cfg.kite = b.kite;
-        if (b.kite && b.kiteMount !== undefined && b.kiteMount !== u.kiteMount) cfg.kiteMount = b.kiteMount;
-        else if (!b.kite && u.kiteMount !== undefined) cfg.kiteMount = -1;
+        if (!b.kite && u.kiteMount !== undefined) cfg.kiteMount = -1;
         if (b.focus !== (u.focus ?? pr.defaults.focus)) cfg.focus = b.focus;
         if (b.stance !== (u.stance ?? 'advance')) cfg.stance = b.stance;
         if (b.delay !== (u.delay ?? 0)) cfg.delay = b.delay;

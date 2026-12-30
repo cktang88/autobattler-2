@@ -448,8 +448,8 @@ interface Internal {
   hold: boolean;
   kite: boolean;
   kiteBand?: readonly [number, number];
-  /** mount index of the weapon the kiting distances are measured from (-1: none) */
-  kiteMi: number;
+  kiteGround?: KitePlan;
+  kiteAir?: KitePlan;
   focus: boolean;
   stance: Stance;
   /** movement is gated until this tick */
@@ -513,15 +513,62 @@ interface Smoke {
   t: number;
 }
 
-/** A ranged (non-melee, armed) weapon a kiting unit can measure its distance from. */
-const kiteable = (w: Wpn | null): w is Wpn => !!w && w.heal <= 0 && !w.melee && w.range > 0 && (w.hitG || w.hitA);
+interface KitePlan { mount: number; inner: number }
 
-/** Mount a kiting unit keeps its distance from: the chosen mount's ranged weapon, else the longest-ranged one. */
-function kiteMountOf(wpns: (Wpn | null)[], mount: number): number {
-  if (Number.isInteger(mount) && mount >= 0 && kiteable(wpns[mount] ?? null)) return mount;
-  let best = -1;
-  for (let i = 0; i < wpns.length; i++) if (kiteable(wpns[i]) && (best < 0 || wpns[i]!.range > wpns[best]!.range)) best = i;
-  return best;
+// Project a mount's reach onto the approach line. A launcher well ahead
+// of the turret can park a vehicle before the main gun acquires a target.
+function reach(w: Wpn, range: number): number {
+  return w.ox + Math.sqrt(Math.max(0, range * range - w.oy * w.oy));
+}
+
+/** Pick a stable range at spawn, separately for ground and air. Keep the
+ * long gun's retreat distance even when another weapon sets the approach.
+ * An explicit order takes priority whenever that gun can hit this layer. */
+function kitePlan(wpns: (Wpn | null)[], mount: number, air: boolean, band?: readonly [number,number]): KitePlan | undefined {
+  const inner = band?.[0] ?? .70, outer = band?.[1] ?? .90;
+  const usable = (w: Wpn | null): w is Wpn => !!w && !w.heal && !w.melee && w.range > 0 && (air ? w.hitA : w.hitG);
+  let longest = -1, count = 0;
+  for (let i = 0; i < wpns.length; i++) {
+    const w = wpns[i];
+    if (!usable(w)) continue;
+    if (i === mount) return { mount, inner };
+    if (longest < 0 || w.range > wpns[longest]!.range) longest = i;
+    count++;
+  }
+  if (longest < 0) return;
+  const plan = { mount: longest, inner };
+  if (count === 1) return plan;
+  const anchor = wpns[longest]!;
+  const guard = reach(anchor, Math.max(anchor.minRange, anchor.range * inner));
+  const far = reach(anchor, anchor.range * outer);
+  // Leave a small margin for off-axis targets and hull steering. A minor
+  // backup gun should not drag a sniper into the enemy's firing line.
+  function output(stop: number) {
+    let dps = 0;
+    for (const w of wpns) if (usable(w)) {
+      const d2 = (stop - w.ox) ** 2 + w.oy ** 2;
+      if (d2 >= w.minRange ** 2 && d2 <= (.96 * w.range) ** 2) dps += w.dps;
+    }
+    return dps;
+  }
+  const base = output(far);
+  let best = -Infinity;
+  for (let i = 0; i < wpns.length; i++) {
+    const w = wpns[i];
+    if (!usable(w) || w.range >= anchor.range) continue;
+    const stop = reach(w, w.range * outer);
+    if (stop <= guard || stop >= far || stop <= best) continue;
+    const retreat = Math.max(inner, Math.hypot(guard - w.ox, w.oy) / w.range);
+    // Keep room between stop and reverse. Take the farthest stop that
+    // adds at least half the firepower and repays the lost firing radius.
+    if (retreat + .05 > outer) continue;
+    const gain = output(stop);
+    if (gain < 1.5 * base || gain * stop * stop <= base * far * far) continue;
+    plan.mount = i;
+    plan.inner = retreat;
+    best = stop;
+  }
+  return plan;
 }
 
 /** Damage class of a weapon for reactive armor / energy resist. */
@@ -941,6 +988,7 @@ export class Battle {
     };
     this.units.push(u);
     this.tallies.push({ dealt: 0, dealtAir: 0, taken: 0, shieldTaken: 0, healed: 0, kills: [], killedBy: -1, deathTick: -1, byWeapon: {} });
+    const kiteBand = hullRole(design.chassis).kite;
     this.ints.push({
       u, wpns, radius: hk * Math.sqrt(stats.fw * stats.fh), elong: stats.fw !== stats.fh,
       hl: hk * stats.fh, hw: hk * stats.fw, capR: hk * Math.min(stats.fw, stats.fh), capS: hk * Math.abs(stats.fh - stats.fw),
@@ -963,7 +1011,10 @@ export class Battle {
       dodge: dodge > 0 ? dodgeChance(dodge, stats.size, stats.speed) : 0, dodgeB: dodge > 0 ? dodgeChance(dodge, stats.size, stats.speed) * dodgeBullets : 0,
       deflect, packPer, packCap, packR, blastStun, blastSlow,
       meleeOnly: isMeleeOnly(design), avoidSide: 0, avoidT: 0, stuckT: 0, trigA: NaN, cosA: 1, sinA: 0,
-      prio: cfg.prio, hold: cfg.hold, kite: cfg.kite && !stats.isStatic, kiteBand: hullRole(design.chassis).kite, kiteMi: kiteMountOf(wpns, cfg.kiteMount), focus: cfg.focus, stance: cfg.stance,
+      prio: cfg.prio, hold: cfg.hold, kite: cfg.kite && !stats.isStatic, kiteBand,
+      kiteGround: kitePlan(wpns, cfg.kiteMount, false, kiteBand),
+      kiteAir: kitePlan(wpns, cfg.kiteMount, true, kiteBand),
+      focus: cfg.focus, stance: cfg.stance,
       delayTicks: Math.round(cfg.delay * TICK_RATE), retreatOn: cfg.retreat && !stats.isStatic, retreating: false, flankDone: false,
       idleT: 0, bombGate: 0, shred: 0, shredT: 0, postX: c.x, postY: c.y, orbiting: false, escortBlock: -1, paceX: 0, paceY: 0, escUnit: -1, escThreat: -1, isSupport, airRole: airRole(design), valueVal: stats.unitCost * lm, swarmKey: stats.size * 1e5 + stats.unitCost,
       block: cfg.block, offx: cfg.offx, offy: cfg.offy, sepMin: cfg.sepMin,
@@ -3060,13 +3111,12 @@ export class Battle {
       // [mount origins] measured from the kite mount as it sits with the hull facing the goal (the pose the unit
       // advances and parks in), so it doesn't depend on which way the hull happens to point right now. Only our own
       // weapon's range counts: an enemy that outranges us is closed on until we can shoot it, never run from.
-      let kiteR = Infinity, kiteMi = -1;
-      if (kiteOn && !I.meleeOnly) {
-        kiteMi = this.kiteMount(I, goal);
-        if (kiteMi >= 0) {
-          const w = I.wpns[kiteMi]!, c = dx / Math.max(d, 1e-6), s = dy / Math.max(d, 1e-6);
-          kiteR = goalEdge(u.x + c * w.ox - s * w.oy, u.y + s * w.ox + c * w.oy) / w.range;
-        }
+      const plan = kiteOn && !I.meleeOnly ? (goal.flying ? I.kiteAir : I.kiteGround) : undefined;
+      const kiteMi = plan?.mount ?? -1;
+      let kiteR = Infinity;
+      if (plan) {
+        const w = I.wpns[kiteMi]!, c = dx / Math.max(d, 1e-6), s = dy / Math.max(d, 1e-6);
+        kiteR = goalEdge(u.x + c * w.ox - s * w.oy, u.y + s * w.ox + c * w.oy) / w.range;
       }
       if (I.blocker) {
         // wall: march into the nearest enemy and body-block it (straight-ish advance while far)
@@ -3080,7 +3130,7 @@ export class Battle {
         const ally = this.ints[goal.id];
         this.follow(I, ally, 0, -fwd * Math.max(1.6 + ally.radius, this.followRoom(I, ally)), 0.6);
         return;
-      } else if (kiteR < (I.kiteBand?.[0] ?? .70)) {
+      } else if (plan && kiteR < plan.inner) {
         // kiting: an enemy crossed the inner edge of the engagement band, back away (every unit fires on the move: no pause to shoot)
         gx = clamp(u.x - (dx / Math.max(d, 1e-6)) * 3, I.radius, FIELD_W - I.radius);
         gy = clamp(u.y - (dy / Math.max(d, 1e-6)) * 3, I.radius, FIELD_H - I.radius);
@@ -3212,20 +3262,6 @@ export class Battle {
     }
 
     this.steer(I, gx, gy, stopDist, goal ? goal.id : -1);
-  }
-
-  /** Kite mount for this goal: the unit's kite mount if it can hit the goal, else its longest-ranged weapon that can
-   *  (-1: nothing ranged can hit it, so no kiting against this goal). */
-  private kiteMount(I: Internal, goal: SimUnit): number {
-    const k = I.kiteMi;
-    if (k < 0) return -1;
-    if (this.canHit(I.wpns[k]!, goal)) return k;
-    let best = -1;
-    for (let i = 0; i < I.wpns.length; i++) {
-      const w = I.wpns[i];
-      if (kiteable(w) && this.canHit(w, goal) && (best < 0 || w.range > I.wpns[best]!.range)) best = i;
-    }
-    return best;
   }
 
   /** While parked, the turrets do the aiming and the hull stays put, however slowly a heavy turret traverses (turret

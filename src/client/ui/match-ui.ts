@@ -68,7 +68,7 @@ export const STANCE_INFO: Record<Stance, { label: string; tip: string }> = {
 };
 export type Orders = {
   target: TargetPriority; focus: boolean; stance: Stance; kite: boolean; hold: boolean; delay: number; retreat: boolean;
-  /** mount index kiting keeps range to; -1 = longest-range weapon (default) */
+  /** Mount used for kiting. -1 picks a range automatically. */
   kiteMount: number;
 };
 export const DEFAULT_ORDERS: Orders = { target: 'closest', focus: false, stance: 'advance', kite: false, hold: true, delay: 0, retreat: false, kiteMount: -1 };
@@ -144,8 +144,8 @@ export function ordersControl(o: Orders, squad: boolean, on: (patch: Partial<Ord
   const ko = opts.kiteOptions ?? [];
   const kiteSel = o.kite && ko.length >= 2 ? h('div.ord-row', null, h('span', null, 'Kite with'), kit.select({
     value: String(ko.some((k) => k.mount === o.kiteMount) ? o.kiteMount : -1), label: 'Kite with', className: 'ord-sel', fk: 'ord-kitemount',
-    title: 'Which weapon\'s range to keep to while kiting',
-    options: [{ value: '-1', label: 'Longest range (default)' }, ...ko.map((k) => ({ value: String(k.mount), label: k.label }))],
+    title: 'Auto balances range and firepower. Pick a weapon to keep its range.',
+    options: [{ value: '-1', label: 'Auto' }, ...ko.map((k) => ({ value: String(k.mount), label: k.label }))],
     onChange: (v) => on({ kiteMount: Number(v) }),
   })) : null;
   return h('div.orders', null,
@@ -158,7 +158,7 @@ export function ordersControl(o: Orders, squad: boolean, on: (patch: Partial<Ord
       h('div.ord-title', null, 'Movement'),
       h('div.ord-row', null, stance),
       h('div.ord-row.chips', null,
-        chip('Kite', 'Hold at the edge of your own weapon range: close in until in range, back away from enemies that come closer', o.kite, 'kite'),
+        chip('Kite', 'Keep your target in range and back away if it gets too close.', o.kite, 'kite'),
         squad ? chip('Keep spread', 'Squad units hold their deployed spacing while moving', o.hold, 'hold') : null,
         chip('Retreat', 'Below 30% HP fall back toward your lines or repair; return above 70%', o.retreat, 'retreat'),
       ),

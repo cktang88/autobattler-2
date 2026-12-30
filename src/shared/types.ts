@@ -406,10 +406,10 @@ export interface Placement {
   target?: TargetPriority;
   /** squads: keep the deployed spacing while moving/fighting (true/absent) or close in freely (false). Hidden like `target`. */
   hold?: boolean;
-  /** keep to the edge of own weapon range: close in until in range, back away from enemies that come closer.
+  /** Keep targets in range and back away if they get too close.
    *  Unset = the design's default (defaultOrders in stats.ts). Hidden like `target`. */
   kite?: boolean;
-  /** mount index (into design.mounts) whose range kiting keeps to; absent/invalid = the longest-range weapon */
+  /** Optional index into design.mounts. Auto balances reach and firepower against each target layer. */
   kiteMount?: number;
   /** prefer the target nearby allies are already shooting (combined with `target`). Unset = the design's default. */
   focus?: boolean;
@@ -429,7 +429,7 @@ export interface UnitBehavior {
   target?: TargetPriority;
   /** squads: keep deployed spacing while moving */
   hold?: boolean;
-  /** stay at max weapon range and back away from enemies that close in */
+  /** Keep targets in range and back away if they get too close. */
   kite?: boolean;
   kiteMount?: number;
   focus?: boolean;
@@ -474,7 +474,7 @@ export interface UnitConfig {
   target?: TargetPriority;
   hold?: boolean;
   kite?: boolean;
-  /** -1 clears (back to longest-range weapon) */
+  /** -1 restores automatic range selection. */
   kiteMount?: number;
   focus?: boolean;
   stance?: Stance;
