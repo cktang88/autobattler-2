@@ -30,8 +30,9 @@ import { battleSfx, setPanFlip } from '../audio.ts';
 import { DEPLOY_D, FIELD_H, FIELD_W, fieldKey, fieldKeyOf } from '../../shared/grid.ts';
 import { MODULE_BY_ID } from '../../shared/parts.ts';
 import type { Battle } from '../../shared/sim/battle.ts';
+import { stationOffsets } from '../../shared/sim/stations.ts';
 import { groundAimHeight } from '../../shared/sim/lanes.ts';
-import { DT, type BattleEvent, type DeathKind, type SimProjectile, type SimUnit, type WreckLevel } from '../../shared/sim/types.ts';
+import { DT, RANGE_KEEP, type BattleEvent, type DeathKind, type SimProjectile, type SimUnit, type WreckLevel } from '../../shared/sim/types.ts';
 import type { ModuleDef, Side } from '../../shared/types.ts';
 import { Camera, CameraControls } from '../render/camera.ts';
 import type { BoardOverlay, BoardUnit } from '../render/field.ts';
@@ -89,6 +90,8 @@ interface PSnap { x: number; y: number; z: number; angle: number; progress: numb
 interface UView {
   rig: Rig;
   fireLines?: ({point:THREE.Vector3; until:number; cutting?:boolean; lastTubeTick?:number; tube:number; arc:boolean; target?:number; dx?:number; dz?:number}|undefined)[];
+  /** A single leading shoulder steers the waist. */
+  shoulderTarget?: THREE.Vector3;
   lx: number; ly: number; seen: boolean;
   /** heading drawn last frame (gear animation: walkers step round while turning on the spot) */
   la?: number;
@@ -1528,7 +1531,7 @@ export class FieldView3D implements BattleView {
       let bearing = mounts[i];
       const m = u.mounts[i]!, def = m.moduleId ? MODULE_BY_ID.get(m.moduleId) : undefined;
       const drive = rig.turrets[i];
-      let liftRange: number | undefined;
+      let liftRange: number | undefined, track: THREE.Vector3 | undefined;
       // The simulation slews towards a candidate before it enters range.
       // Start changing elevation then too, so a high trunnion does not
       // have to drop to the target's deck on its first firing tick.
@@ -1545,6 +1548,34 @@ export class FieldView3D implements BattleView {
             const d=Math.hypot(target.x-(pivot?.x??x),target.y-(pivot?.z??y));
             rig.elevate(i,artilleryPitch(def,d,m.arcSpeed),dt,7);
           } else rig.elevate(i,.075,dt,3.5);
+        } else if (target?.alive && drive.shoulderArc && drive.host===undefined && u.design.chassis==='titan') {
+          // The simulation slews from the arm's resting station. Aim the
+          // waist at the resulting world point so toe-in is applied once,
+          // with the same shoulder span as the upcoming discharge.
+          const pin=stationOffsets(u.design,u.stats.size)[i];
+          const ox=x+pin.x*ca0-pin.y*sa0, oz=y+pin.x*sa0+pin.y*ca0;
+          const at=this.drawnAt(target);
+          const dx=at.x-ox, dz=at.y-oz;
+          const ray=def.projectile==='beam' || def.projectile==='lightning';
+          const rail=def.projectile==='rail';
+          if (ray || rail || def.projectile==='orb') {
+            const correction=normAng(Math.atan2(dz,dx)-bearing);
+            bearing+=correction*clamp((.65-Math.abs(correction))/.32,0,1);
+          }
+          // A piercing rail continues beyond the first victim. A beam
+          // stops on its near surface, measured from the moving muzzle.
+          const d=rail ? def.range!*u.stats.rangeMult*RANGE_KEEP : Math.hypot(dx,dz);
+          track=v.shoulderTarget??=new THREE.Vector3();
+          track.set(ox+Math.cos(bearing)*d,rail ? GUN_H : this.unitHeight(id,byId),oz+Math.sin(bearing)*d);
+          const victim=ray && this.bu.get(id)?.rig;
+          const tip=victim && hadPose && rig.muzzleWorld(i,_v3b,rig.peekBarrel(i));
+          if (victim && tip) {
+            const r=contactRadius(target,victim), len=Math.hypot(track.x-tip.x,track.z-tip.z);
+            if (len>r) {
+              track.x+=(tip.x-track.x)*r/len;
+              track.z+=(tip.z-track.z)*r/len;
+            }
+          }
         } else if (target?.alive && hadPose) {
           const pivot = _v3.setFromMatrixPosition(drive.pitch.matrixWorld);
           const dx = target.x - pivot.x, dz = target.y - pivot.z;
@@ -1603,7 +1634,8 @@ export class FieldView3D implements BattleView {
         rig.lay(i,line.point,line.tube,line.arc);
       } else {
         if (line) v.fireLines![i]=undefined;
-        rig.aim(i, normAng(bearing - ang), dt, liftRange);
+        if (track) rig.trackShoulder(i,track,dt);
+        else rig.aim(i, normAng(bearing - ang), dt, liftRange);
       }
     }
 

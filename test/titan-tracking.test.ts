@@ -1,0 +1,70 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { Vector3 } from 'three';
+import { foundryEnabled, setFoundryEnabled } from '../src/client/foundry-mode.ts';
+import { FieldView3D } from '../src/client/render3d/FieldView3D.ts';
+import { UnitLayer } from '../src/client/render3d/units-adapter.ts';
+import { Battle } from '../src/shared/sim/battle.ts';
+import { RANGE_KEEP } from '../src/shared/sim/types.ts';
+import { stationOffsets } from '../src/shared/sim/stations.ts';
+
+test('Titan hands off tracking to each live bore without swinging the waist or consuming a tube', ctx => {
+  const globals=globalThis as {document?:unknown};
+  const old=globals.document, previous=foundryEnabled();
+  const canvas=new Proxy({},{get:()=>()=>({addColorStop(){}})});
+  globals.document??={createElement:()=>({getContext:()=>canvas})};
+  setFoundryEnabled(true);
+  const layer=new UnitLayer();
+  ctx.after(()=>{
+    layer.dispose();
+    setFoundryEnabled(previous);
+    if (old===undefined) delete globals.document;
+    else globals.document=old;
+  });
+  for (const id of ['stormcore','annihilator','massdriver']) {
+    const design={id,name:id,chassis:'titan',mobility:'titanlegs',mounts:[id,'siegeplasma','cannon']};
+    const battle=new Battle({seed:1,sides:[{designs:[],units:[]},{designs:[],units:[]}]});
+    battle.spawnBlock(0,1,design,1,[{x:25,y:36}]);
+    const u=battle.units[0], rig=layer.acquire(design,0);
+    u.angle=-1.48;
+    const pin=stationOffsets(design,u.stats.size)[0], c=Math.cos(u.angle),s=Math.sin(u.angle);
+    const x=u.x+pin.x*c-pin.y*s, z=u.y+pin.x*s+pin.y*c;
+    const bearing=u.mounts[0].angle=-1.19;
+    const along=(d:number)=>new Vector3(x+d*Math.cos(bearing),.55,z+d*Math.sin(bearing));
+    const center=along(13);
+    const target={id:1,alive:true,x:center.x,y:center.z};
+    const actor={rig,posed:false,fireLines:[] as object[]};
+    const noop=()=>{};
+    const view=Object.assign(Object.create(FieldView3D.prototype),{
+      time:1, alpha:1, curU:new Map(), prevU:new Map(),
+      bu:new Map([[1,{rig:{W:2,L:2}}]]), layer:{submit:noop},
+      battle:{preaimTarget:(_:number,i:number)=>i ? -1 : 1},
+      offscreen:()=>false, baseHeight:()=>0, unitHeight:()=>.55,
+      trackVis:noop, heat:noop, drawShield:noop, drawBars:noop, farRank:noop
+    });
+    const pose=()=>view.poseUnit(u,actor,1/60,new Map([[1,target]]));
+    for (let tube=0;tube<rig.muzzleCount(0);tube++) {
+      actor.fireLines.length=0;
+      for (let i=0;i<40;i++) pose();
+      const before=rig.muzzleDir(0,new Vector3(),tube)!;
+      const tip=rig.muzzleWorld(0,new Vector3(),tube)!;
+      assert.equal(rig.nextBarrel(0),tube);
+      const point=id==='massdriver' ? along(u.stats.range*RANGE_KEEP) : center.clone();
+      if (id!=='massdriver') point.lerp(tip,.84/Math.hypot(tip.x-point.x,tip.z-point.z)).y=.55;
+      actor.fireLines[0]={point,tube,until:2,arc:false};
+      pose();
+      const after=rig.muzzleDir(0,new Vector3(),tube)!;
+      const axis=point.clone().sub(rig.muzzleWorld(0,new Vector3(),tube)!).normalize();
+      assert.ok(after.angleTo(axis)<1e-6,id+' live tube '+tube);
+      assert.ok(before.angleTo(after)<.003,id+' turned '+before.angleTo(after)+' on release');
+    }
+    // The second wrist can demand a different traverse during cooldown.
+    const point=along(18).add(new Vector3(-10,0,0));
+    actor.fireLines.length=0;
+    actor.fireLines[1]={point,tube:0,until:2,arc:false};
+    pose();
+    const axis=point.clone().sub(rig.muzzleWorld(1,new Vector3())!).normalize();
+    assert.ok(axis.dot(rig.muzzleDir(1,new Vector3())!)>.99999999,'firing wrist steers the waist');
+    layer.release(rig);
+  }
+});

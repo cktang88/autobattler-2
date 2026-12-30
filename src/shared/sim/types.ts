@@ -8,6 +8,8 @@ import type { Design, Placement, Side, UnitStats } from '../types.ts';
 
 export const TICK_RATE = 20; // ticks per second
 export const DT = 1 / TICK_RATE;
+/** Held targets remain valid out to this multiple of range. Piercing rails travel this far too. */
+export const RANGE_KEEP = 1.08;
 export const MAX_TICKS = TICK_RATE * 180; // 180s battle cap (480 x 460 m field)
 
 /** What dealt a killing blow, for the wreck's look: bullets/rails/blades perforate, explosives tear apart and scatter,

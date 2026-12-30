@@ -313,7 +313,15 @@ export class Rig {
     if (!gun?.muzzles.length) return true;
     return !obstruction(this.tpl.solids,this,this.tpl.mountTurret[i],gun,tube,point,arc);
   }
-  private lays = new Map<THREE.Group,{mount:number; gun:Turret; point:THREE.Vector3; tube:number; arc:boolean}>();
+  private lays = new Map<THREE.Group,{mount:number; gun:Turret; point:THREE.Vector3; tube:number; arc:boolean; slew?:number}>();
+  /** Follow from the actual torso and shoulder pivots even before release.
+   * Peek at the next tube without advancing its feed or checking a shot. */
+  trackShoulder(i:number, point:THREE.Vector3, dt:number) {
+    const gun=this.turrets[i];
+    if (!gun?.shoulderArc || gun.host!==undefined || !gun.muzzles.length) return;
+    this.dirty=true;
+    this.lays.set(gun.yaw,{mount:-1,gun,point,tube:this.peekBarrel(i),arc:false,slew:Math.min(1,dt*22)});
+  }
   /** A discharge must leave the tube on the current pose. Queue the solve
    * until the transform walk reaches this bearing, parent before child. */
   lay(i:number, point:THREE.Vector3, tube=0, arc=false) {
@@ -654,13 +662,19 @@ export class Rig {
   }
   /** number of barrel tips / tubes on mount i */
   muzzleCount(mount: number): number { return this.turrets[mount]?.muzzles.length ?? 0; }
+  /** Read the next tube without spending it during tracking. */
+  peekBarrel(mount: number): number {
+    const gun=this.turrets[mount];
+    if (!gun || gun.muzzles.length<=1 || (gun.ammo?.userData.ripple && !gun.feed)) return 0;
+    return (this.barrel[mount]??0)%gun.muzzles.length;
+  }
   /** the barrel that fires next on mount i (then advances to the next one) */
   nextBarrel(mount: number): number {
     const n = this.muzzleCount(mount);
     if (n <= 1) return 0;
     const tu = this.turrets[mount]!;
     const rack = tu.ammo?.userData.ripple;
-    const b = rack && !tu.feed ? 0 : (this.barrel[mount] ?? 0) % n;
+    const b = this.peekBarrel(mount);
     this.barrel[mount] = b + 1;
     if (rack && tu.feed) tu.feed = (b + 1) / n;
     return b;
@@ -788,8 +802,9 @@ export class Rig {
       // An arc order lays the common yaw without changing the host pitch.
       const ids=this.tpl.design.mounts;
       const mixed=ids[this.turrets.indexOf(main)]!==ids[this.turrets.indexOf(sister)];
-      if (!a && b) this.lays.set(main.yaw,{...b,mount:-1,tube:0,gun:main,arc:mixed||b.arc});
-      if (a && !b && sharedAxle) {
+      // A firing wrist always has priority over its host's tracking order.
+      if ((!a || a.slew!==undefined) && b) this.lays.set(main.yaw,{...b,mount:-1,tube:0,gun:main,arc:mixed||b.arc});
+      if (a && a.slew===undefined && !b && sharedAxle) {
         sister.yaw.rotation.y=0;
         if (!mixed) sister.pitch.rotation.z=main.pitch.rotation.z;
       }
@@ -808,7 +823,16 @@ export class Rig {
         // distinguish spinning tubes from a separate rotating mechanism.
         const source = tpl.unit.turrets[tpl.turretNodes.get(i)!];
         const rotates = gun.spin && source.muzzles[tube % source.muzzles.length].parent === source.spin;
+        const yaw=gun.yaw.rotation.y, toe=gun.pitch.rotation.y, pitch=gun.pitch.rotation.z;
         layGun(gun, parent, point, tube, arc, rotates ? gun.spin : undefined);
+        // Solve through the current suspension first. Only the approach
+        // eases toward that solution, never a live beam or projectile.
+        if (order.slew!==undefined) {
+          const turn=gun.yaw.rotation.y-yaw;
+          gun.yaw.rotation.y=yaw+Math.atan2(Math.sin(turn),Math.cos(turn))*order.slew;
+          gun.pitch.rotation.y=toe+(gun.pitch.rotation.y-toe)*order.slew;
+          gun.pitch.rotation.z=pitch+(gun.pitch.rotation.z-pitch)*order.slew;
+        }
       }
       if (n.live && !n.manual) o.updateMatrix();
       else if (n.live) { /* matrix copied in animate() */ }

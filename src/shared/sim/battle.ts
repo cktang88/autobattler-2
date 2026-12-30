@@ -19,7 +19,7 @@ import { makeRng, type Rng } from '../rng.ts';
 import { CLOAK_REVEAL, REPAIR_AURA_RANGE, START_DELAYS, STANCES, TARGET_PRIORITIES } from '../types.ts';
 import type { Design, ModuleDef, Side, Stance, TargetPriority } from '../types.ts';
 import type { AirRole } from '../stats.ts';
-import { DT, MAX_TICKS, TICK_RATE, wreckLevel } from './types.ts';
+import { DT, MAX_TICKS, RANGE_KEEP, TICK_RATE, wreckLevel } from './types.ts';
 import type { BattleEvent, BattleInput, BattleSummary, DeathKind, MountState, SimProjectile, SimUnit, UnitTally } from './types.ts';
 
 // ---- tuning ----
@@ -120,7 +120,6 @@ const HOVER_GRIP = 3;
 /** 'hover' drives take this share of ground-burst splash (shells, bombs and rockets bursting on the ground); direct
  *  hits are unchanged */
 export const HOVER_SPLASH = 0.5;
-const RANGE_KEEP = 1.08; // hysteresis: a held target stays valid out to range * this
 const STALL_CHECK_EVERY = 20; // ticks
 /** A battle where nothing at all happens for this long (no unit moves, no shot, hit or heal, no projectile or smoke
  *  in the air, no hp change, every start delay over) can never change again: it ends then, decided exactly as the
