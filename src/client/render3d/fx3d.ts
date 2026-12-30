@@ -346,6 +346,11 @@ class Particles {
           vTile = tile;
           vUv = uv;
           vCol = iCol;
+          // A flash below the camera can fill the lens from outside
+          // the frame. Keep some glare through the plume and full
+          // intensity below 63% of the viewport height.
+          float inverseHeight = 2.0 * gl_Position.w / max(0.0001, iSR.x * projectionMatrix[1][1]);
+          vCol.a *= mix(0.052, 1.0, smoothstep(0.23, 1.58, inverseHeight));
         }`,
       fragmentShader: /* glsl */ `
         uniform sampler2D map, uNoise; uniform float uMode;
