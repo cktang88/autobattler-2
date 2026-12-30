@@ -167,6 +167,8 @@ interface Template {
   walks: boolean;
   /** how far (cells of body travel) one unit of animate()-time is, per mobility, so feet/wheels don't skate */
   phaseK: number;
+  /** Maximum time the blade assembly can advance in a rendered frame. */
+  fanStep: number;
   suspension: ReturnType<typeof suspensionFor>;
   animates: boolean;
   hasActuators: boolean;
@@ -435,7 +437,7 @@ export class Rig {
   animate(t: number, dt: number, moving: number, way = 0, brace = 0): void {
     const tpl = this.tpl;
     this.dirty = true;
-    tpl.unit.animate(t, dt, moving, way, brace);
+    tpl.unit.animate(t, dt, moving, way, brace, this.ductPhase);
     for (const k of tpl.animated) {
       const s = tpl.nodes[k], d = this.objs[k]!;
       // The offset race follows its car. Fire control owns the gun's
@@ -446,12 +448,11 @@ export class Rig {
     }
   }
 
-  /** Five blades at 30 rad/s appear to run backward below 48 Hz. Keep
-   * combat fans inside half a blade spacing (π/5) per rendered frame.
+  /** Keep each combat fan inside half a blade spacing per frame.
    * Never catch up a missed frame. Coast down from the last live angle
    * during a fall, independently of the rig's other machinery. */
   driveDucts(t: number, dt: number, fall = 0): void {
-    const step = Math.min(dt, 1 / 60); // .5 radians at the designed speed
+    const step = Math.min(dt, this.tpl.fanStep);
     this.ductPhase = this.ductPhase === undefined ? t :
       this.ductPhase + (fall > 0 ? step * Math.exp(-1.7 * fall) : step);
   }
@@ -544,7 +545,7 @@ export class Rig {
     // The recon array and cooling impellers keep running while parked.
     if (tpl.design.chassis==='aegis'||tpl.design.chassis==='juggernaut'||tpl.design.chassis==='jackal') { this.animate(t,dt,this.mv); return; }
     if (tpl.design.chassis==='petrel') { this.animate(t,dt,this.mv,this.way); return; }
-    if (this.flying || tpl.design.mobility==='hover') { this.animate(this.ductPhase ?? t, dt, 1); return; }
+    if (this.flying || tpl.design.mobility==='hover') { this.animate(t, dt, 1); return; }
     const clock = (tpl.walks ? this.wodo : this.sodo) * tpl.phaseK, way = tpl.walks ? this.way : 0;
     if (this.mv > 0) {
       this.settle = 2;
@@ -1246,6 +1247,15 @@ function phaseFor(mobility: string, S: number): number {
   }
 }
 
+// Divide 2.55 radians by blade count and angular speed. This allows
+// about 41% of one blade pitch per sample, with headroom for irregular
+// pacing. Keep the Drone's .5 radian step at 60 Hz and below.
+const fanSteps = new Map([
+  ['drone', 1/60], ['gunship', 2.55/(3*24)], ['heavyheli', 2.55/(4*20)],
+  ['bomberhull', 2.55/(7*30)], ['saucer', 2.55/(9*27)], ['carrier', 2.55/(9*17)],
+  ['juggernaut', 2.55/(9*10.7)], ['petrel', 2.55/(11*7.86)],
+]);
+
 function buildTemplate(design: Design, team: 0 | 1): Template {
   const unit = buildUnit(design, team);
   const root = unit.root;
@@ -1352,7 +1362,7 @@ function buildTemplate(design: Design, team: 0 | 1): Template {
     travel: meshes.map((m, j) => unit.S >= 3 && castOk[j] ? mechanismTravel(m.geometry) : 0),
     solids: solidsFor(unit,meshes),
     soles: density ? shoeContacts(meshes, Math.min(unit.W, unit.L), density) : undefined,
-    suspension: suspensionFor(design, unit),
+    suspension: suspensionFor(design, unit), fanStep: fanSteps.get(design.chassis) ?? 0,
     key: sig(design, team), unit, bodyNode, nodes, dynOrder, animated: [...animated], meshes, meshNode, isBlob, castOk, shadowTier, mountTurret,
     height: Math.max(0.4, box.max.y), midY: Math.max(0.2, (box.min.y + box.max.y) / 2),
     hull: [hb.min.x, hb.max.x, hb.min.y, hb.max.y, hb.min.z, hb.max.z], turretNodes, phaseK: phaseFor(design.mobility, unit.S), walks: WALKERS.has(design.mobility), animates: animated.size > 0,

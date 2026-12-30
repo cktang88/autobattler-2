@@ -932,21 +932,21 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
   const restHeights=moving.map(joint=>joint.position.y);
   root.name='foundry';
   return {root,body,design,team,turrets,L,W,S,flying,radius:Math.max(L,W)*.65,tris,
-    animate(time,dt,speed,dir=0,brace=0){
+    animate(time,dt,speed,dir=0,brace=0,fanTime=time){
       convoy?.steer(dir)
       if(walk)walk(time,dt,speed,dir)
       if(columns)columns(time,speed,dir)
       for(const step of presses)step(time,speed,dir,cycle/suspension)
       if(blade)blade.rotation.z=.112*speed
       if(array)array.rotation.y=time*1.2
-      if(fans)fans(time)
+      if(fans)fans(fanTime)
       gait?.pose(time,speed,dir,brace)
       moving.forEach((joint,i)=>{
         if(joint.name==='rotor'){
           // Four blades at 30 rad/s nearly repeat the same silhouette
           // every 20 Hz simulation tick. Slow the high-inertia rotors.
           const rate=ch.id==='heavyheli'?20:ch.id==='gunship'?24:30
-          joint.rotation.y=time*(i%2?-rate:rate)
+          joint.rotation.y=fanTime*(i%2?-rate:rate)
           return
         }
         const offset=i+(joint.position.z>0&&moving.length%4===0?1:0)

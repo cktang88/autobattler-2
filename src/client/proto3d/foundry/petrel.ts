@@ -246,9 +246,9 @@ export function petrel(design:Design,team:0|1,far:boolean,L:number,W:number,S:nu
     turrets.push(t);
   }
   return {root,body,design,team,turrets,L,W,S,flying:false,radius:Math.max(L,W)*.61,tris,
-    animate(time,dt,moving,dir=0){
+    animate(time,dt,moving,dir=0,_brace=0,fanTime=time){
       const longitudinal=moving*Math.cos(dir),lateral=moving*Math.sin(dir);
-      fans(time,longitudinal,lateral);
+      fans(fanTime,longitudinal,lateral);
       // A hover frame banks into its thrust vector, including a
       // sideways pass when the nose remains trained on the enemy.
       body.rotation.x=.081*lateral;

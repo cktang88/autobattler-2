@@ -796,6 +796,55 @@ test('Mantis keeps its load-bearing sole fixed through a moving strike and braki
   }
 });
 
+test('lift and cooling fans turn forward across frame rates without slowing other machinery', async t => {
+  const mode = await import('../src/client/foundry-mode.ts');
+  const previous = mode.foundryEnabled();
+  mode.setFoundryEnabled(true);
+  const layer = new UnitLayer();
+  t.after(() => { layer.dispose(); mode.setFoundryEnabled(previous); });
+  for (const [id,drive,mounts,count,blades,rate] of [
+    ['gunship','rotor',['ac40','ac40'],2,3,24],
+    ['heavyheli','rotor',['rockets','rockets'],2,4,20],
+    ['bomberhull','rotor',['bombs'],4,7,30],
+    ['saucer','hover',['prism'],2,9,27],
+    ['carrier','gravlift',['avenger','cannon'],4,9,17],
+    ['juggernaut','treads',['plasmaorb'],2,9,10.7],
+    ['petrel','hover',['laser'],2,11,7.86],
+  ] as const) {
+    const rig = layer.acquire(D(id,id,drive,[...mounts]),0);
+    const hubs = rig.tpl.meshes.flatMap((m,i)=>m.parent?.name === 'rotor' ? [i] : []);
+    assert.equal(hubs.length,count,id);
+    let clock = .37;
+    const pose = (dt:number) => {
+      clock += dt;
+      rig.driveDucts(clock,dt);
+      rig.locomote(0,false,clock,dt);
+      rig.update(dt);
+      assert.equal(rig.machineTime,clock);
+      return hubs.map(i=>{
+        const m = new THREE.Matrix4();
+        rig.meshMatrix(i,m);
+        return Math.atan2(-m.elements[2],m.elements[0]);
+      });
+    };
+    let last = pose(0);
+    const hands = hubs.map(()=>0);
+    for (const hz of [120,60,30,24,144,20,10,30,60]) {
+      const next = pose(1/hz);
+      next.forEach((v,i)=>{
+        const a = Math.atan2(Math.sin(v-last[i]),Math.cos(v-last[i]));
+        hands[i] ||= Math.sign(a);
+        assert.ok(a*hands[i] > 0 && Math.abs(a) < Math.PI/blades, `${id} shaft ${i}: ${a} at ${hz}`);
+        if (hz>=120 || (hz===60 && id!=='saucer' && id!=='bomberhull'))
+          assert.ok(Math.abs(Math.abs(a)-rate/hz)<1e-6, id+' nominal speed');
+      });
+      last = next;
+    }
+    assert.equal(hands.reduce((a,b)=>a+b),0,id+' counter-rotation');
+    layer.release(rig);
+  }
+});
+
 test('Drone shafts counterrotate without reversing between slow frames and coast into the wreck', async t => {
   const mode = await import('../src/client/foundry-mode.ts');
   const previous = mode.foundryEnabled();
