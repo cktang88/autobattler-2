@@ -52,6 +52,7 @@ export function outboardStations(id:string, arms:ModuleDef[], drive:string) {
     const sign=id==='titan'&&drive==='megatracks'?(low+high===2?-1:1):ordinal%2===0?1:-1;
     const size=id==='carrier'?(m.mount==='L'?(aa?.231:.296):(aa?.176:.209)):
       id==='dreadnought'?(m.mount==='L'?.317:.194):
+      id==='goliath'&&m.id==='inferno'?.318:
       id==='monolith'||id==='lance'?.186:m.mount==='XL'?.28:m.mount==='L'?.231:m.mount==='M'?.155:.116;
     let [root,seat,down=false]:Pair=cheeks[id]??[[0,0,0],[0,0,0]];
     if(air){
@@ -102,7 +103,7 @@ export function outboardStations(id:string, arms:ModuleDef[], drive:string) {
       }
     } else if(id==='goliath'&&m.id==='inferno'){
       // Long flame-projector barrels need clearance for an inward sweep.
-      seat=[.767,.068,.599];
+      seat=[.846,.074,.616];
     } else if(id==='goliath'&&aa){
       root=[0,.209,0];seat=[-.034,.257,0];down=false;
     } else if(id==='titan'&&drive==='legs'){

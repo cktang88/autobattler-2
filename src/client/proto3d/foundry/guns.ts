@@ -1,5 +1,6 @@
 import {flightCassette} from './flightCassette.ts';
 import {payloadBay} from './payloadBay.ts';
+import {infernoProjector,siegeProjector} from './thermalProjectors.ts';
 import * as THREE from 'three';
 import { massDriver, rotary } from './kineticGuns.ts';
 
@@ -9,6 +10,8 @@ const colors = {ion:0x96c8ff, brass:0xc39045, armor:0x536060, steel:0x353c44, re
 
 /** Turret attachment in metres. The recoil node translates along the bore (+X). */
 export function buildGun(kind:string, seed:number, far:boolean, chassis='', flank=1, aspect=1): THREE.Group {
+  if(kind==='siegeplasma')return siegeProjector(far);
+  if(kind==='inferno')return infernoProjector(far);
   const gun=gunGeometry(kind,seed,far,chassis,flank,aspect);
   // The chin forks take the recoil at the breech. Moving the receiver,
   // slide and all launch points as an assembly keeps a steep dive from
@@ -231,7 +234,7 @@ function gunGeometry(kind:string, seed:number, far:boolean, chassis:string, flan
   const rail=/rail|gauss|coil|massdriver/.test(id);
   const electric=/tesla|storm|stun|emp|arclance|disarm/.test(id);
   const arc = rail||electric||/plasm|laser|beam|iongun|electr|pulse|particle|photon|heatray|leech|prism|voidlance|entropy|sonic|gravity|annihilator/.test(id);
-  const flame = /flam|napalm|acid|spray|inferno/.test(id);
+  const flame = /flam|napalm|acid|spray/.test(id);
   const heavy = /heavy|how|artill|siege|tank|big|large|massive|destroyer|doomsday|barrage/.test(id);
   const small = /mg|machine|rifle|snip|auto|pistol|smg|light|ac20|ac40|twin30|quad20/.test(id);
   const twin = /dual|double|twin|clusterhow|doomsday/.test(id);
@@ -1742,7 +1745,7 @@ function gunGeometry(kind:string, seed:number, far:boolean, chassis:string, flan
     if(/plasma|annihilator|voidlance/.test(id)){
       // A visible reaction chamber runs through the cage. Magnetic vanes
       // converge on a separate ceramic throat, with two throats on the titan.
-      const split=id==='annihilator',heavy=split||id==='siegeplasma';
+      const split=id==='annihilator',heavy=split;
       if(id==='plasmaorb'){
         // A capacitive drum across the breech gives the short pulse
         // weapon a very different shoulder from the long beam emitters.
@@ -1927,11 +1930,10 @@ function gunGeometry(kind:string, seed:number, far:boolean, chassis:string, flan
     plate('steel',.764,.833,-.104,0,.096,.067,.81);
     tube('steel',.72,.988,-.138,0,.025);
     tube('heat',.986,1,-.138,0,.018);
-    const nozzle=id==='inferno'?.872:id==='napalm'?.747:.625;
+    const nozzle=id==='napalm'?.747:.625;
     tube('recess',.286,.694,0,0,.098,.078);
     // Flamer carries its pilot line under the barrel. The gel gun has
-    // a starboard pressure accumulator, Inferno a mirrored pair behind
-    // a split heat shield with the return line visible through each gap.
+    // a starboard pressure accumulator with a protected pressure line.
     if(id==='napalm'){
       // External refill port, heat guard and locking clamp.
       plate('steel',.046,.299,.027,.196,.18,.101,.96,-.36)
@@ -1939,29 +1941,16 @@ function gunGeometry(kind:string, seed:number, far:boolean, chassis:string, flan
       tube('steel',.098,.176,.136,.211,.051,.048).rotation.z=Math.PI/2
       tube('trim',.132,.142,.177,.211,.031,.031,8).rotation.z=Math.PI/2
     }
-    const pair=id==='inferno'
-    if(pair||id==='napalm'){
-      for(const d of pair?sides:[1]){
-        const z=d*(pair?.165:.149),x=pair?.574:.441
-        plate('steel',.08,x,.004,z*.81,.146,.091,.67,-.38)
-        tube('steel',.127,.188,.015,z,.052,.079)
-        tube('armor',.188,x,.015,z,.079,.071)
-        tube('steel',x,x+.061,.015,z,.071,.04)
-        if(!far){
-          for(const a of [.216,x-.071])tube('steel',a,a+.018,.015,z,.081)
-          tube('trim',x+.054,x+.083,.015,z,.03,.018)
-          loom('steel',.014,[x+.076,.015,z],[x+.114,.037,z],[x+.133,.089,z*.75],[x+.144,.063,z*.43])
-        }
-        if(pair){
-          plate('steel',.381,.907,.082,d*.165,.126,.092,.639,-.409)
-          plate('armor',.427,.809,.113,d*.183,.122,.091,.671,-.478)
-          plate('steel',.786,.96,.063,d*.171,.133,.052,.4,-.553)
-          if(!far){
-            tube('steel',.467,.839,.141,d*.177,.022,.013,12)
-            tube('trim',.541,.801,.16,d*.172,.011,.01,8)
-            for(const x of [.496,.683])plate('steel',x,x+.044,.144,d*.183,.067,.065,.832,-.323)
-          }
-        }
+    if(id==='napalm'){
+      const z=.149,x=.441
+      plate('steel',.08,x,.004,z*.81,.146,.091,.67,-.38)
+      tube('steel',.127,.188,.015,z,.052,.079)
+      tube('armor',.188,x,.015,z,.079,.071)
+      tube('steel',x,x+.061,.015,z,.071,.04)
+      if(!far){
+        for(const a of [.216,x-.071])tube('steel',a,a+.018,.015,z,.081)
+        tube('trim',x+.054,x+.083,.015,z,.03,.018)
+        loom('steel',.014,[x+.076,.015,z],[x+.114,.037,z],[x+.133,.089,z*.75],[x+.144,.063,z*.43])
       }
     }else if(!far){
       tube('steel',.271,.493,.113,0,.033,.024)

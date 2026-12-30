@@ -23,7 +23,7 @@ type Rail=[x:number,low:number,high:number,inside:number,outside:number]
 export function warhulkArm(pt:Outrigger,far:boolean){
   const g=new T.Group()
   const [x,y,offset]=pt.seat,z=Math.abs(offset),s=Math.sign(offset)
-  const heavy=pt.scale>.2,r=heavy?.067:.052, end=x-r*.74
+  const heavy=pt.scale>.2,r=heavy?.091:.052, end=x-r*.74
   const scale=new T.Vector3(4.56/3.26,.89,1)
   function beam(tag:string,...rows:Rail[]){
     const p:number[]=[],idx:number[]=[]
@@ -72,6 +72,59 @@ export function warhulkArm(pt:Outrigger,far:boolean){
   pin('steel',[x,y+.003,z],[x,.124,z],r,r*.92,24)
   pin('recess',[x,y-.005,z],[x,y+.021,z],r*.88,r*.88,24)
   pin('armor',[x,.117,z],[x,.152,z],r*.98,r*.81,24)
+  if(heavy){
+    // Paired pressure lines enter the turntable through a rotary union.
+    // The tapered channel follows them back into the forward bulkhead.
+    beam('armor',[.28,.161,.207,.342,.426],[.346,.164,.258,.332,.488],
+      [.432,.14,.218,.367,.522],[.573,.119,.172,.445,.591],[x-.023,.109,.162,z-.073,z+.065])
+    beam('steel',[.385,.145,.205,.462,.524],[.481,.12,.191,.499,.568],
+      [.694,.104,.153,z-.021,z+.094],[x+.034,.096,.14,z-.009,z+.065])
+    pin('steel',[x,y+.002,z],[x,y+.064,z],.107,.101,28)
+    pin('armor',[x,y+.059,z],[x,y+.101,z],.104,.093,28)
+    pin('recess',[x,y+.102,z],[x,y+.117,z],.074,.069,22)
+    pin('steel',[x,y+.106,z],[x,y+.131,z],.051,.044,18)
+    if(!far){
+      // Front of the slewing ring. The outer webs land on the fixed
+      // flange, leaving the narrow rotating seal below unobstructed.
+      pin('steel',[x,y+.049,z],[x,y+.055,z],.11,.109,32)
+      pin('recess',[x,y+.055,z],[x,y+.063,z],.109,.108,32)
+      pin('steel',[x,y+.014,z],[x,y+.022,z],.11,.112,32)
+      for(let i=-3;i<=3;i++){
+        const angle=i*.484,dx=Math.cos(angle)/scale.x,dz=Math.sin(angle)
+        pin('steel',[x+.104*dx,y+.019,z+.104*dz],[x+.102*dx,y+.052,z+.102*dz],.01,.012,8)
+        pin('steel',[x+.092*dx,y+.081,z+.092*dz],[x+.103*dx,y+.077,z+.103*dz],.011,.01,12)
+        pin('trim',[x+.099*dx,y+.078,z+.099*dz],[x+.107*dx,y+.075,z+.107*dz],.006,.005,6)
+      }
+      pin('steel',[x+.011,.203,z],[x+.055,.181,z],.018,.011)
+      pin('steel',[x+.043,.189,z],[x+.065,.163,z],.016,.012)
+      // Guards around the exposed steel return and flexible feed.
+      for(const [a,h,b] of [[.655,.178,.569],[.743,.177,.596]]){
+        pin('steel',[a,h-.039,b-.042],[a,h+.014,b-.046],.008)
+        pin('steel',[a,h+.014,b-.046],[a,h+.024,b-.03],.008)
+        pin('steel',[a,h+.024,b-.03],[a,h+.024,b+.03],.008)
+        pin('steel',[a,h+.024,b+.03],[a,h+.014,b+.046],.008)
+        pin('steel',[a,h+.014,b+.046],[a,h-.038,b+.043],.008)
+      }
+      for(const lane of [-1,1]){
+        const q=.022*lane
+        const line:[number,number,number][]=[[.261,.204,.312+q],[.32,.256,.372+q],[.389,.258,.435+q],
+          [.511,.213,.509+q],[.605,.178,.548+q],[x-.019,.176,z+q]]
+        for(let i=1;i<line.length;i++)pin(lane===-1?'steel':'rubber',line[i-1],line[i],.019)
+        for(const [a,h,b] of [line[1],line[4],line[5]]){
+          pin('steel',[a-.009,h+.002,b-.004],[a+.01,h,b+.004],.026,.026,14)
+          pin(lane===1?'brass':'trim',[a-.003,h+.001,b],[a+.003,h,b+.001],.028,.028,12)
+        }
+      }
+      for(let i=0;i<10;i++){
+        const a=i*Math.PI/5,u=x+Math.cos(a)*.055,v=z+Math.sin(a)*.078
+        pin('trim',[u,y+.095,v],[u,y+.107,v],.006,.006,6)
+      }
+      beam('team',[.509,.132,.199,.489,.57],[.539,.136,.189,.504,.584])
+      pin('steel',[.412,.172,.514],[.49,.151,.603],.041,.036,16)
+      pin('trim',[.479,.153,.588],[.54,.141,.649],.024,.021,18)
+      pin('steel',[.532,.143,.641],[.697,.128,.688],.028,.021,16)
+    }
+  }
   if(far)return g
   pin('steel',[x,.15,z],[x,.158,z],r*.65,r*.61,18)
   pin('trim',[x,.158,z],[x,.16,z],r*.28,r*.27,8)
