@@ -78,6 +78,7 @@ export class SunShadow {
   readonly sun: THREE.DirectionalLight;
   private basis: LightBasis;
   private key = '';
+  private casterPad = .16;
   /** penumbra width (world cells) the PCF kernel aims for */
   soft = 0.07;
   mapSize = 2048;
@@ -103,6 +104,31 @@ export class SunShadow {
     this.key = '';
   }
 
+  /** Can this off-camera part shade the visible field or another vehicle?
+   *  Sweep its box away from the sun until even the top reaches the ground.
+   *  Clip the travel interval against each camera plane. Testing just the
+   *  projected footprint would miss elevated receivers along the way. */
+  casterInView(view: THREE.Frustum, box: THREE.Box3): boolean {
+    const [x, y, z] = this.basis.z;
+    if (y <= 0) return true;
+    const { min, max } = box, pad = this.casterPad;
+    let start = 0, end = Math.max(0, (max.y + pad) / y);
+    for (const plane of view.planes) {
+      const n = plane.normal;
+      const d = plane.constant + pad + n.x * (n.x > 0 ? max.x : min.x)
+        + n.y * (n.y > 0 ? max.y : min.y) + n.z * (n.z > 0 ? max.z : min.z);
+      // At distance t the leading corner must satisfy d - t * rate >= 0.
+      const rate = n.x * x + n.y * y + n.z * z;
+      if (rate > 0) end = Math.min(end, d / rate);
+      else if (d < 0) {
+        if (rate === 0) return false;
+        start = Math.max(start, d / rate);
+      }
+      if (start > end) return false;
+    }
+    return true;
+  }
+
   /** fit to the visible region (world x,y,z triplets); returns true when the bounds changed */
   fit(pts: ArrayLike<number>): boolean {
     const b = fitLightBounds(pts, this.basis, this.mapSize);
@@ -120,6 +146,8 @@ export class SunShadow {
     const texel = Math.max(b.texelX, b.texelY);
     s.bias = -THREE.MathUtils.clamp(texel * .38, .002, .018) / Math.max(1, b.far - b.near);
     s.normalBias = THREE.MathUtils.clamp(texel * .85, .005, .035);
+    // An offscreen edge can still contribute a PCF tap to a visible pixel.
+    this.casterPad = texel * (s.radius + 1) + s.normalBias + .02;
     return true;
   }
 }

@@ -1079,7 +1079,7 @@ export class FieldView3D implements BattleView {
     this.syncCamera();
     this.scatter.update(this.map.id, FIELD_W, FIELD_H, this.camera, this.cam.k, this.level, this.viewerSide);
     // Off-camera casters can still shade visible ground.
-    this.layer.flush(q.shadow ? undefined : this.camera);
+    this.layer.flush(this.camera, q.shadow ? this.sunShadow : undefined);
     // compile the wreck / cloak twins of each design as it first shows up, off the frame (the parallel-compile
     // extension), instead of synchronously on its first death mid-fight (a visible hitch)
     // (only the unit layer, lit by the scene: compiling the whole scene again stalled software-GL browsers)

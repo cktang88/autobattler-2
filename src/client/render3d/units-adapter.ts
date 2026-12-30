@@ -1,3 +1,4 @@
+import type { SunShadow } from './shadow3d.ts';
 import { layGun } from './fireControl.ts';
 import { plumeNoise } from './plumeNoise.ts';
 import { CHAR_VERTEX, CHAR_EMBER, CHAR_FRAG_DECL, CHAR_COLOR, CHAR_VERT_DECL } from './wreckMetal.ts';
@@ -256,7 +257,7 @@ function buildLo(t: Template): void {
 
 const _m = new THREE.Matrix4();
 const _m2 = new THREE.Matrix4();
-const _view = new THREE.Frustum(), _bound = new THREE.Sphere();
+const _view = new THREE.Frustum(), _bound = new THREE.Box3();
 const _tmpV = new THREE.Vector3();
 const _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _s = new THREE.Vector3(), _eu = new THREE.Euler();
 
@@ -818,6 +819,9 @@ class Pool {
   meshes: THREE.InstancedMesh[] = [];
   cap = 0;
   rigs: Rig[] = [];
+  private shadowOnly: Rig[] = [];
+  private cameraCount = 0;
+  private shadowCount = 0;
   private tint!: THREE.InstancedBufferAttribute;
   private rolling?: {
     gear:THREE.BufferGeometry[];
@@ -876,20 +880,29 @@ class Pool {
     });
   }
 
-  /** per-mesh castShadow under the layer's current minimum tier (wrecks count a tier lower: squashed and burnt out).
-   *  Close ground views need contact occlusion under the running gear even in
-   *  sunlight. Aircraft blobs would appear as a second, displaced shadow. */
-  applyShadow(minTier: number): void {
+  private casts(minTier: number): boolean {
     const tier = this.tpl.shadowTier - (this.look === 'wreck' ? 1 : 0);
     // Close scouts need a directional shadow too. Keep distant swarms on
     // the cheap contact pass and respect the reduced-quality caster cutoff.
     const nearGround = !this.far && !this.tpl.unit.flying && this.look === 'normal' && minTier <= 2;
-    const on = nearGround || ((this.look === 'normal' || this.look === 'wreck') && tier >= minTier);
+    return nearGround || ((this.look === 'normal' || this.look === 'wreck') && tier >= minTier);
+  }
+
+  private showBlob(casts: boolean): boolean {
+    return (this.look === 'normal' || this.look === 'wreck')
+      && (!casts || (!this.tpl.unit.flying && (!this.far || this.tpl.unit.S >= 3)));
+  }
+
+  /** per-mesh castShadow under the layer's current minimum tier (wrecks count a tier lower: squashed and burnt out).
+   *  Close ground views need contact occlusion under the running gear even in
+   *  sunlight. Aircraft blobs would appear as a second, displaced shadow. */
+  applyShadow(minTier: number): void {
+    const on = this.casts(minTier);
     this.meshes.forEach((im, j) => {
       if (!im) return;
       if (this.far && this.look === 'normal') im.material = this.liveMaterial(this.tpl.meshes[j]);
       im.castShadow = on && this.tpl.castOk[j];
-      im.visible = this.shown && (!this.tpl.isBlob[j] || !on || (!this.tpl.unit.flying && (!this.far || this.tpl.unit.S>=3)));
+      im.visible = this.shown && (!this.tpl.isBlob[j] || this.showBlob(on));
     });
   }
 
@@ -937,6 +950,10 @@ class Pool {
       // Wreck tint stores packed breach coordinates, not a decal color.
       if (this.look !== 'wreck' || !this.tpl.isBlob[j]) im.instanceColor = this.tint;
       im.frustumCulled = false;
+      // Camera instances occupy a prefix. Only the light pass needs the
+      // trailing casters. Keep one upload and one batch for both passes.
+      im.onBeforeShadow = () => { im.count = this.shadowCount; };
+      im.onAfterShadow = () => { im.count = this.cameraCount; };
       im.castShadow = false; // applyShadow() below
       im.receiveShadow = !this.tpl.isBlob[j];
       im.renderOrder = this.tpl.isBlob[j] ? 1 : 0;
@@ -953,28 +970,58 @@ class Pool {
   /** build the (empty) instanced meshes now, so their programs can be compiled ahead of first use */
   ensureBuilt(): void { if (!this.meshes.length) this.build(16); }
 
-  // This batch may span the whole battlefield. Test each articulated part
-  // only when the pivot is outside, so turrets, rotor tips and shadows can
-  // still enter the picture before their vehicle does.
-  private intersects(r: Rig, view: THREE.Frustum): boolean {
-    if (view.containsPoint(r.root.position)) return true;
-    const lo = this.far ? this.distantGeometry() : undefined;
-    for (let j = 0; j < this.tpl.meshes.length; j++) {
-      const g = lo?.[j] ?? this.tpl.meshes[j].geometry;
-      if (!g.boundingSphere) g.computeBoundingSphere();
+  /** Use the identical pose for edge tests and instance uploads. */
+  private partPose(r: Rig, j: number): void {
+    // Jump jets leave the ground. Don't lift a flat shadow into the air.
+    if (this.tpl.isBlob[j] && this.look === 'wreck') {
+      // Ignore the wreck's pitch, roll and burial depth. A fallen
+      // chassis still occludes the ground under its surviving mass.
       r.meshMatrix(j, _m2);
-      if (view.intersectsSphere(_bound.copy(g.boundingSphere!).applyMatrix4(_m2))) return true;
-    }
-    return false;
+      const e = _m2.elements, yaw = Math.atan2(-e[2], e[0]);
+      const L = Math.hypot(e[0],e[1],e[2]), W = Math.hypot(e[8],e[9],e[10]);
+      _m2.makeRotationY(yaw);
+      e[0] *= L; e[2] *= L; e[8] *= W; e[10] *= W;
+      _m2.setPosition(r.root.position.x,.012,r.root.position.z);
+    } else if (this.tpl.isBlob[j] && !r.flying && r.root.position.y > 0.05) _m2.makeScale(0, 0, 0);
+    else r.meshMatrix(j, _m2);
   }
 
-  flush(view?: THREE.Frustum): void {
-    if (view) {
-      let kept = 0;
-      for (const r of this.rigs) if (this.intersects(r, view)) this.rigs[kept++] = r;
-      this.rigs.length = kept;
+  // This batch may span the whole battlefield. Only inspect individual
+  // articulated parts when the pivot is outside the camera.
+  private coverage(r: Rig, view: THREE.Frustum, sun: SunShadow | undefined, blob: boolean): 0 | 1 | 2 {
+    if (view.containsPoint(r.root.position)) return 2;
+    const lo = this.far ? this.distantGeometry() : undefined;
+    let shadow = false;
+    for (let j = 0; j < this.tpl.meshes.length; j++) {
+      if (this.tpl.isBlob[j] && !blob) continue;
+      const g = lo?.[j] ?? this.tpl.meshes[j].geometry;
+      if (!g.boundingBox) g.computeBoundingBox();
+      this.partPose(r, j);
+      _bound.copy(g.boundingBox!).applyMatrix4(_m2);
+      // Suspension, steering and actuators also move in the vertex shader.
+      if (g.attributes.drive || g.attributes.machine) _bound.expandByScalar(.1 * _m2.getMaxScaleOnAxis());
+      if (view.intersectsBox(_bound)) return 2;
+      if (!shadow && sun && this.tpl.castOk[j]) shadow = sun.casterInView(view, _bound);
     }
-    const n = this.rigs.length;
+    return shadow ? 1 : 0;
+  }
+
+  flush(view?: THREE.Frustum, sun?: SunShadow): void {
+    let visible = this.rigs.length;
+    if (view && visible) {
+      const casts = this.casts(this.minTier), blob = this.showBlob(casts);
+      visible = 0;
+      for (const r of this.rigs) {
+        const coverage = this.coverage(r, view, casts ? sun : undefined, blob);
+        if (coverage === 2) this.rigs[visible++] = r;
+        else if (coverage === 1) this.shadowOnly.push(r);
+      }
+      this.rigs.length = visible;
+      for (const r of this.shadowOnly) this.rigs.push(r);
+      this.shadowOnly.length = 0;
+    }
+    this.cameraCount = visible;
+    const n = this.shadowCount = this.rigs.length;
     if (n === 0) {
       if (this.shown) { for (const m of this.meshes) if (m) { m.count = 0; m.visible = false; } this.shown = false; }
       return;
@@ -1001,18 +1048,7 @@ class Pool {
       for (let j = 0; j < meshes.length; j++) {
         const im = meshes[j];
         if (!im) continue;
-        // Jump jets leave the ground. Don't lift a flat shadow into the air.
-        if (this.tpl.isBlob[j] && this.look === 'wreck') {
-          // Ignore the wreck's pitch, roll and burial depth. A fallen
-          // chassis still occludes the ground under its surviving mass.
-          r.meshMatrix(j, _m2);
-          const e = _m2.elements, yaw = Math.atan2(-e[2], e[0]);
-          const L = Math.hypot(e[0],e[1],e[2]), W = Math.hypot(e[8],e[9],e[10]);
-          _m2.makeRotationY(yaw);
-          e[0] *= L; e[2] *= L; e[8] *= W; e[10] *= W;
-          _m2.setPosition(r.root.position.x,.012,r.root.position.z);
-        } else if (this.tpl.isBlob[j] && !r.flying && r.root.position.y > 0.05) _m2.makeScale(0, 0, 0);
-        else r.meshMatrix(j, _m2);
+        this.partPose(r, j);
         _m2.toArray(im.instanceMatrix.array as unknown as number[], i * 16);
       }
     }
@@ -1022,7 +1058,7 @@ class Pool {
     }
     if (!this.far) this.mechanisms?.upload(this.rigs, n);
     if (tintChanged) uploadPrefix(this.tint, n);
-    for (const im of meshes) if (im) { im.count = n; uploadPrefix(im.instanceMatrix, n); }
+    for (const im of meshes) if (im) { im.count = visible; uploadPrefix(im.instanceMatrix, n); }
     this.rigs.length = 0;
   }
 
@@ -1241,7 +1277,7 @@ export class UnitLayer {
     return added;
   }
   /** write all queued instances; call once per frame after every submit() */
-  flush(camera?: THREE.Camera): void {
+  flush(camera?: THREE.Camera, sun?: SunShadow): void {
     const view = camera && _view.setFromProjectionMatrix(_m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     if (this.far || this.hasFarRanks) {
       this.hasFarRanks = false;
@@ -1259,7 +1295,7 @@ export class UnitLayer {
       }
       if (next) buildLo(next);
     }
-    for (const p of this.pools.values()) { p.setFar(p.detailOverride ?? this.far); p.flush(view); }
+    for (const p of this.pools.values()) { p.setFar(p.detailOverride ?? this.far); p.flush(view, sun); }
   }
 
   /** count of instanced meshes with live instances (for diagnostics) */

@@ -5,6 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Battle } from '../src/shared/sim/battle.ts';
 import { DT } from '../src/shared/sim/types.ts';
+import { SunShadow } from '../src/client/render3d/shadow3d.ts';
 
 const ctx2d: unknown = new Proxy({}, {
   get(_t, k) {
@@ -449,6 +450,62 @@ test('Foundry reloads, muzzle positions and far geometry survive instancing', as
     layer.dispose();
     mode.setFoundryEnabled(previous);
   }
+});
+
+test('offscreen aircraft cast onto the field without being drawn in the camera pass', async t => {
+  const mode = await import('../src/client/foundry-mode.ts');
+  const previous = mode.foundryEnabled();
+  mode.setFoundryEnabled(true);
+  const layer = new UnitLayer();
+  t.after(() => { layer.dispose(); mode.setFoundryEnabled(previous); });
+  const { STARTER_DESIGNS } = await import('../src/shared/starters.ts');
+  const hornet = STARTER_DESIGNS.find(d => d.name === 'Hornet')!;
+  const camera = new THREE.OrthographicCamera(-5, 5, 5, -5, .01, 100);
+  camera.position.set(0, 30, 0);
+  camera.up.set(0, 0, -1);
+  camera.lookAt(0, 0, 0);
+  camera.updateMatrixWorld();
+  const sun = new SunShadow(new THREE.DirectionalLight(), [1, 1, 0], [0, 0, 0]);
+  sun.fit([-5, 0, -5, 5, 4, 5]);
+  layer.setShadowTier(2);
+  // One visible aircraft, one casting into the frame from the right,
+  // one casting away from the frame, and two that cannot reach it.
+  const planes = [[8, 0], [-8, 0], [15, 0], [0, 0], [8, 8]].map(([x, z]) => {
+    const r = layer.acquire(hornet, 0);
+    r.root.position.set(x, 4, z);
+    r.update(0);
+    layer.submit(r, 'normal', false);
+    return r;
+  });
+  layer.flush(camera, sun);
+  const mesh = layer.group.children.find(o => o instanceof THREE.InstancedMesh && o.castShadow);
+  assert.ok(mesh instanceof THREE.InstancedMesh);
+  const matrix = new THREE.Matrix4();
+  assert.equal(mesh.count, 1);
+  mesh.getMatrixAt(0, matrix);
+  assert.ok(Math.abs(matrix.elements[12]) < 1);
+  (mesh.onBeforeShadow as () => void)();
+  assert.equal(mesh.count, 2);
+  mesh.getMatrixAt(1, matrix);
+  assert.ok(matrix.elements[12] > 7 && matrix.elements[12] < 9);
+  (mesh.onAfterShadow as () => void)();
+  assert.equal(mesh.count, 1);
+
+  // A batch consisting entirely of casters must still reach the light.
+  layer.submit(planes[0], 'normal', false);
+  layer.flush(camera, sun);
+  assert.equal(mesh.count, 0);
+  assert.ok(mesh.visible);
+  (mesh.onBeforeShadow as () => void)();
+  assert.equal(mesh.count, 1);
+  (mesh.onAfterShadow as () => void)();
+  assert.equal(mesh.count, 0);
+
+  layer.setShadowTier(Infinity);
+  layer.submit(planes[0], 'normal', false);
+  layer.flush(camera, sun);
+  assert.equal(mesh.visible, false);
+  assert.equal(mesh.castShadow, false);
 });
 
 test('Foundry actuators share geometry but charge, vent, heat and reload per gun and vehicle', async t => {

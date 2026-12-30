@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { fitLightBounds, lightBasis, quantSize, type V3 } from '../src/client/render3d/shadow3d.ts';
+import { SunShadow, fitLightBounds, lightBasis, quantSize, type V3 } from '../src/client/render3d/shadow3d.ts';
 import { CameraShake, SHAKE_MAX_PX } from '../src/client/render3d/shake3d.ts';
 
 const EYE: V3 = [48 - 30 * 4, 40 * 4, 46 - 16 * 4], TGT: V3 = [48, 0, 46];
@@ -32,6 +32,27 @@ test('shadow fit: holds every point, snapped to the texel grid, size on quarter-
   assert.ok(Math.abs(f.bottom / f.texelY - Math.round(f.bottom / f.texelY)) < 1e-6);
   assert.equal(quantSize(f.right - f.left), f.right - f.left);
   assert.ok(Math.abs((f.right - f.left) / 2048 - f.texelX) < 1e-12);
+});
+
+test('caster sweep covers camera edges, penumbra and receivers above ground', () => {
+  const sun = new SunShadow(new THREE.DirectionalLight(), [2, 1, 0], [0, 0, 0]);
+  sun.fit([-1, 0, -1, 1, 3, 1]);
+  const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, .1, 20);
+  cam.position.set(0, 10, 0);
+  cam.up.set(0, 0, -1);
+  cam.lookAt(0, 0, 0);
+  cam.updateMatrixWorld();
+  const view = new THREE.Frustum().setFromProjectionMatrix(cam.projectionMatrix.clone().multiply(cam.matrixWorldInverse));
+  const shaded = (x: number, y: number, z: number) => {
+    const p = new THREE.Vector3(x, y, z);
+    return sun.casterInView(view, new THREE.Box3(p, p.clone()).expandByScalar(.08));
+  };
+  assert.ok(shaded(3, 1, 0), 'shadow touches right field edge');
+  assert.ok(shaded(3, 3, 0), 'shadow crosses a roof but lands well out of frame');
+  assert.ok(shaded(3, 1, 1.09), 'filter tap touches right rear corner');
+  assert.equal(shaded(3, .3, 0), false, 'too low to reach the field');
+  assert.equal(shaded(-2, 3, 0), false, 'shadow travels away from view');
+  assert.equal(shaded(3, 3, 1.5), false, 'parallel to a plane outside the frame');
 });
 
 test('shadow fit: a small pan keeps the texel size and moves the box by whole texels (no shimmer)', () => {
