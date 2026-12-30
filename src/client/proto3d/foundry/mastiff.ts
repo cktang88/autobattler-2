@@ -57,25 +57,34 @@ function driveCell(m:Mill,far:boolean){
   for(const s of [-1,1])for(const [x,h] of [[771,255],[861,197],[698,291],[598,328]])bolt(x,h,32*s,3)
 }
 
-// Armored glass is deeply set into a sloping, stepped glacis. The main
-// sight looks just over the wheel crest and the low slit watches the curb.
+// A continuous, swept periscope brow backs onto the fighting compartment.
+// Leave the front of the sight exposed under a deep lip. A separate
+// cheek and rolled return protect the inboard edge and lower fairlead.
 function visor(m:Mill,far:boolean){
   const {sheet,stock,turn,bolt}=m
   sheet('armor',53,[529,61,273,331,313],[665,59,313,307,273],
     [750,51,260,266,240],[818,48,207,225,201],[922,39,82,152,134])
   sheet('steel',43,[704,47,237,226,220],[818,42,220,193,173],
     [892,33,143,154,138],[928,21,71,121,116])
-  for(const [x,t,w,z] of [[693,302,137,133],[778,252,107,106]]){
-    const opening=(tag:'glass'|'steel'|'recess',d:number,h:number)=>{
-      const row=(v:number,i:number,o:number):[number,number,number,number,number]=>
-        [x+v,i,o,t-v*.54-(i-56)*.134+h,t-v*.54-(o-56)*.134+h]
-      sheet(tag,9,row(-21+d,z+9+d,z+w-d),row(20-d,z-5+d,z+w-19-d))
+  if(!far)sheet('steel',30,[596,92,278,326,303],[648,81,294,319,285],[712,68,255,283,254],
+    [797,59,202,230,212],[871,45,132,184,163])
+  sheet('armor',26,[589,102,259,332,308],[627,97,281,332,302],[657,89,276,324,298],
+    [681,84,260,317,288],[693,88,248,306,278])
+  sheet('recess',22,[653,98,255,308,288],[687,91,254,311,279],[718,81,237,282,258])
+  sheet('glass',10,[688,104,243,308,283],[711,93,231,284,265])
+  sheet('armor',23,[710,79,248,285,263],[746,64,238,277,250],
+    [819,52,184,239,211],[856,48,154,204,183],[888,41,111,183,166])
+  if(!far){
+    // Divided prisms behind a rain lip, with the armoured brow fixed
+    // to the same cheeks as the lower access cover.
+    for(const [i,h] of [[101,315],[145,307],[231,293]]){
+      sheet('steel',10,[677,i+6,i+14,h+2,h+2],[694,i,i+8,h-2,h-2],[716,i-8,i,h-22,h-22])
     }
-    opening('steel',0,4);opening('recess',3,6);opening('glass',7,8)
-    if(!far)for(let j=0;j<2;j++){
-      const p=z+23+34*j, y=t-(p-56)*.134
-      sheet('steel',6,[x-12,p,p+3,y+16,y+16],[x+9,p-7,p-4,y+5,y+5])
-    }
+    sheet('steel',13,[708,81,248,289,266],[717,79,244,287,263],[724,76,240,284,262])
+    sheet('steel',13,[747,64,237,277,254],[754,63,232,277,252],[818,56,186,239,213])
+    sheet('armor',12,[752,77,224,280,256],[774,70,215,273,244],[813,62,186,246,218])
+    turn('steel',[800,251,86],[800,239,177],4,4,8)
+    for(const [x,y,z] of [[657,322,116],[653,302,245],[775,271,89],[775,253,202]])bolt(x,y,z,3.1)
   }
   // Buried running lights, twin screw-in tow eyes, hinged guard.
   sheet('recess',22,[796,171,239,194,178],[874,119,191,155,140])
@@ -87,7 +96,7 @@ function visor(m:Mill,far:boolean){
   // Bent forging over the keeper. Its eye is open rather than a disc.
   const eye=(a:number):Point=>[918+4*Math.sin(a),46+20*Math.cos(a),103+17*Math.sin(a)]
   for(let k=0;k<14;k++)turn('brass',eye((k-.1)*Math.PI/7),eye((k+1.1)*Math.PI/7),4.7,4.7,7)
-  for(const [x,y,z] of [[676,291,93],[744,264,69],[763,249,204],[823,223,83],[879,180,54],[555,327,179]])bolt(x,y,z,3.4)
+  for(const [x,y,z] of [[845,212,69],[873,187,113],[555,327,179]])bolt(x,y,z,3.4)
 }
 
 // Fender skins span both wheels of their bogie, dipping into the gap.
@@ -101,6 +110,9 @@ function shoulder(m:Mill,far:boolean,front:boolean){
     const cuts:number[][]=[
       [-425,126,295,383],[-349,204,250,468],[-309,238,244,481],[-123,243,223,482],[-52,219,231,489],
       [12,215,225,485],[109,243,242,481],[301,243,227,473],[381,205,228,441],[434,115,211,383]]
+    // Forward arches turn in towards the steering knuckles. This
+    // exposes the tyre below the nose without cutting into its crown.
+    if(front)cuts.splice(0,3,[-398,148,265,347],[-355,214,245,412],[-309,238,244,464])
     const seq=cuts.slice(a,b).map(([u,y,i,o]):[number,number,number,number,number]=>[d(u),i,o,y+h+34,y+h])
     if(lo<0)seq.reverse()
     sheet(tag,depth,...seq)
@@ -114,7 +126,8 @@ function shoulder(m:Mill,far:boolean,front:boolean){
     if(lo<0)shape.reverse()
     panel(tag,z,t,shape)
   }
-  outer(421,55,[[-362,166],[-302,199],[-109,204],[-56,214],[-116,259],[-295,258]])
+  if(front)outer(421,55,[[-302,205],[-278,199],[-109,204],[-56,214],[-116,259],[-275,258],[-302,243]])
+  else outer(421,55,[[-362,166],[-302,199],[-109,204],[-56,214],[-116,259],[-295,258]])
   outer(403,77,[[-116,230],[-44,166],[0,116],[28,141],[82,213],[74,252],[-70,249]])
   outer(426,52,[[42,206],[103,199],[295,198],[313,254],[109,259]])
   outer(426,52,[[295,198],[366,159],[377,186],[313,254]])
@@ -122,21 +135,37 @@ function shoulder(m:Mill,far:boolean,front:boolean){
   // Sunken service face and protective rub strips on the waist.
   outer(369,64,[[317,203],[420,88],[438,77],[447,131],[410,209],[327,236]],'steel')
   outer(399,47,[[335,209],[423,111],[429,106],[431,128],[400,200],[344,229]])
-  if(!front){
+  if(front){
+    // Outboard flanges and an inboard bumper enclose a continuous dark
+    // rubber edge. The short shoulder light sits behind the leading rail.
+    if(!far)sheet('steel',23,[516,352,480,274,247],[612,326,484,291,260],
+      [747,300,475,300,257],[789,287,436,277,232],[838,273,371,215,179])
+    sheet('armor',far?32:21,[535,377,477,272,257],[612,354,477,291,271],
+      [738,328,460,299,276],[785,317,422,277,250],[823,306,383,233,214])
+    if(!far){
+      sheet('recess',16,[756,334,440,290,265],[801,321,410,262,236],[816,317,385,242,224])
+      sheet('light',9,[791,339,402,270,253],[801,334,395,260,243])
+      sheet('armor',17,[741,323,455,300,274],[768,321,437,293,267],[784,320,427,281,260])
+      sheet('steel',11,[579,370,470,288,267],[626,359,475,297,274],[715,335,462,300,279])
+      sheet('armor',11,[593,375,459,293,273],[640,360,463,302,280],[696,350,453,301,282])
+      for(const [u,h,z] of [[608,280,436],[677,297,367],[739,282,420]])bolt(u,h,z,3)
+    }
+  }else{
     sheet('team',7,[-665,329,477,286,265],[-604,330,477,287,266])
   }
   if(far)return
-  for(const u of [-304,-120,108,299]){
+  for(const u of [front?-285:-304,-120,108,299]){
     const v=d(u)
     turn('recess',[v,210,469],[v,248,478],2.4,2.4,6)
     bolt(v+9,225,478,3.8,true)
   }
   outer(477,6,[[-52,196],[32,195],[56,215],[43,224],[-63,221]],'recess')
   outer(482,4,[[-44,202],[34,201],[43,213],[-49,213]],'steel')
-  for(const [u,h,z] of [[-320,219,475],[-168,237,477],[-6,129,481],[267,212,478],[344,193,445],[410,116,445]])bolt(d(u),h,z,4,true)
+  for(const [u,h,z] of [[front?-258:-320,219,475],[-168,237,477],[-6,129,481],[267,212,478],[344,193,445],[410,116,445]])bolt(d(u),h,z,4,true)
   const track=(v:number,y:number,z:number):Point=>[d(v),y,z]
-  pipe(5,track(-369,197,321),track(-316,243,344),track(-271,265,363),track(-156,264,363))
-  for(const u of [-224,177]){
+  if(front)pipe(4,[567,274,353],[607,298,342],[710,304,326],[754,293,314])
+  else pipe(5,track(-369,197,321),track(-316,243,344),track(-271,265,363),track(-156,264,363))
+  for(const u of front?[177]:[-224,177]){
     const b=d(u)
     stock('steel',[[b-29,258,275,22,374],[b-18,255,278,25,374],[b+22,254,277,25,374],[b+32,256,273,16,374]],.11)
     turn('trim',[b-15,275,374],[b+16,274,374],3,3,9)
