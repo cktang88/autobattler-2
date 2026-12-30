@@ -442,7 +442,7 @@ export const trackedBeds = {
   crab: { ring:.135, beam:.49, toolLead:.082, gunSide:-.146 },
   juggernaut: { ring:-.058, beam:.51 },
   colossus: { ring:-.09, beam:.45 },
-  siegeplat: { ring:-.061, beam:.617 },
+  siegeplat: { ring:-.118, beam:.617 },
   goliath: { ring:-.034, beam:.438, rotary:.513, roof:-.152 },
 };
 
@@ -471,7 +471,7 @@ export function trackedOffsets(d: Design) {
       // A dorsal AA cradle rides on the main turret's rotating bustle.
       out[slot]={x:l*bed.ring+trackedBeds.goliath.roof*primary+.082*w*bed.beam*.63,y:0};
     }else{
-      const lead=id==='crab' && weapons[i].projectile==='melee'?trackedBeds.crab.toolLead:.082;
+      const lead=id==='siegeplat'?0:id==='crab' && weapons[i].projectile==='melee'?trackedBeds.crab.toolLead:.082;
       const side=id==='crab' && weapons[i].projectile!=='melee'?trackedBeds.crab.gunSide:0;
       out[slot]={x:l*bed.ring+primary*lead,y:w*side};
     }

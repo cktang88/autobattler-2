@@ -11,7 +11,7 @@ export const trucks:Record<string,Bogie[]>={
   // Keep the front idlers beneath the taper, inside the depressed firing arc.
   bastion:[[-.494,-.146,.416,.118,.247],[-.037,.473,.372,.122,.164]],
   colossus:[[-.492,.446,.425,.124,.199]],
-  siegeplat:[[-.461,-.068,.37,.105,.203],[.068,.461,.37,.105,.203]],
+  siegeplat:[[-.503,.472,.368,.113,.189]],
   // Long enough for a road wheel between the rear sprockets. The nose
   // track is wider to counteract the overhanging projector.
   juggernaut:[[-.502,-.102,.411,.096,.157],[.074,.496,.462,.105,.213]],
