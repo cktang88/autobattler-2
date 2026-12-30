@@ -48,7 +48,7 @@ export function outboardStations(id:string, arms:ModuleDef[], drive:string) {
     if(!lateral[i])continue;
     const aa=!!m.targetsAir&&!m.targetsGround;
     const ordinal=aa?high++:low++;
-    const sign=ordinal%2===0?1:-1;
+    const sign=id==='titan'&&drive==='megatracks'?(low+high===2?-1:1):ordinal%2===0?1:-1;
     const size=id==='carrier'?(m.mount==='L'?(aa?.231:.296):(aa?.176:.209)):
       id==='dreadnought'?(m.mount==='L'?.317:.194):
       id==='monolith'||id==='lance'?.186:m.mount==='XL'?.28:m.mount==='L'?.231:m.mount==='M'?.155:.116;
@@ -83,16 +83,19 @@ export function outboardStations(id:string, arms:ModuleDef[], drive:string) {
         seat=aa?[.048,.395,.299]:[-.064,-.197,.236];
       }
     } else if(id==='titan'&&drive==='megatracks'){
-      // Keep the two low races ahead of the lead sprockets. The
-      // air-defense station takes the place of the starboard boom.
-      if(aa){
-        root=[.125,.149,.372];seat=[.211,.281,.302];down=false;
+      // The second fitted weapon takes the opposite boom regardless
+      // of target class. Dual-role guns need an open sky above the
+      // missile cells and rotor, just like a dedicated flak mount.
+      if(m.targetsAir){
+        root=[.232,.116,.372];
+        // The rotary has a longer swept tip than the sixteen-cell rack.
+        seat=aa?[.542,.175,.421]:m.id==='avenger'?[.578,.161,.427]:[.548,.161,.414];down=false;
       }else if(ordinal>=2){
         root=[.412,.126,0];seat=[.526,.104,0];down=true;
       }else if(m.projectile==='melee'){
         seat=[.481,.021,.136];
       }else{
-        root=[.238,.116,.186];seat=ordinal===1?[.592,.017,.159]:[.567,.002,.139];down=true;
+        root=[.238,.116,.186];seat=m.mount==='L'?[.644,.012,.209]:[.603,.017,.202];down=true;
       }
     } else if(id==='goliath'&&m.id==='inferno'){
       // Long flame-projector barrels need clearance for an inward sweep.

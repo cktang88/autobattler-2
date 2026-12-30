@@ -267,7 +267,7 @@ export function titanWorkshop(h:Tooling,far:boolean,fit:Workshop) {
       [189,215,564,193,141],[354,185,527,167,102],[454,204,408,128,82])
     sheet('steel',21,[236,263,527,201,155],[347,215,522,184,127],
       [414,201,462,151,108],[464,194,384,132,85])
-    if(s===-1) {
+    if(s===-1&&!highStation) {
       // The port working head is a folded repair manipulator. Three
       // fingers stow against an armored parts locker. Its large inboard
       // drum and two fist-width hoses differ from the long opposite boom.
@@ -325,10 +325,20 @@ export function titanWorkshop(h:Tooling,far:boolean,fit:Workshop) {
       cast('armor',[76,133,175,59,443],[176,122,224,69,463],
         [234,135,242,65,469],[311,167,218,59,449])
       sheet('team',23,[38,397,529,205,174],[137,362,541,224,198])
-      turn('steel',[x,128,z],[x,y-72,z],85,68,24)
-      turn('armor',[x,y-78,z],[x,y-61,z],77,69,24)
-      turn('steel',[x,y-63,z],[x,y-13,z],54,36,22)
-      turn('recess',[x,y-14,z],[x,y+1,z],43,33,24)
+      // The replacement boom carries a gimballed director beyond the
+      // front sprocket. Twin webs taper down beneath its slip ring.
+      const r=highStation.scale*249
+      cast('steel',[167,51,189,67,411],[318,17,161,102,444],
+        [402,24,145,93,z-23],[x,59,y-62,r+11,z],[x+44,76,y-63,r-8,z])
+      cast('armor',[235,69,156,26,511],[349,26,159,38,517],
+        [447,48,132,29,z+55],[x+21,y-89,y-62,23,z+37])
+      sheet('armor',23,[253,367,503,199,182],[341,348,527,182,161],
+        [419,z-121,z+72,161,136],[x-5,z-63,z+52,y-49,y-67])
+      sheet('steel',16,[336,349,423,186,177],[381,359,419,172,154],[x-26,z-78,z-14,y-42,y-54])
+      turn('steel',[x,y-78,z],[x,y-27,z],r+14,r+18,24)
+      turn('armor',[x,y-46,z],[x,y-28,z],r+19,r+15,26)
+      turn('steel',[x,y-28,z],[x,y-12,z],r+7,r,26)
+      turn('recess',[x,y-13,z],[x,y+1,z],r,r-4,24)
       turn('steel',[-89,134,339],[-89,134,542],77,65,20)
       turn('armor',[-89,134,529],[-89,134,555],57,51,18)
       turn('recess',[-89,134,554],[-89,134,569],36,34,16)
@@ -340,9 +350,15 @@ export function titanWorkshop(h:Tooling,far:boolean,fit:Workshop) {
       if(!far){
         for(let j=0;j<10;j++) {
           const a=j*Math.PI/5
-          bolt(x+65*Math.cos(a),y-59,z+68*Math.sin(a),5)
+          bolt(x+(r+10)*Math.cos(a),y-27,z+(r+10)*Math.sin(a),5)
         }
         pipe(9,[-157,144,405],[-119,192,438],[63,165,525],[182,186,512])
+        pipe(7,[237,154,539],[329,146,555],[427,109,z+85],[x,109,z+61])
+        turn('steel',[358,98,496],[358,98,575],43,41,25)
+        turn('recess',[358,98,573],[358,98,581],32,28,23)
+        bolt(358,98,579,14,true)
+        turn('steel',[273,49,382],[412,76,z-92],19,19,14)
+        turn('trim',[399,73,z-92],[x-11,79,z-51],11,10,13)
         for(let j=0;j<6;j++){
           const x=101+j*21
           turn('steel',[x,159+j*5,513],[x+17,115+j*2,538],9,9,8)

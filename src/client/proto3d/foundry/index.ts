@@ -1,4 +1,5 @@
 import { keep, monolithTurret, monolithJaw, monolithSling, monolithFlakYoke } from './monolith.ts'
+import { titanDepression, titanFork, titanWing } from './titanBattery.ts'
 import { lanceBed, lanceCradle, lanceJaw } from './lance.ts'
 import { walkingPress } from './walkingPress.ts'
 import { warlordYoke, warlordPin } from './warlord.ts'
@@ -92,7 +93,7 @@ const frames:Record<string,[string,number,number]>={
   stratobomber:['bomber',.76,.6], strategic:['bomber',.86,.54], superfortress:['bomber',.93,.57],
   heavyheli:['bomber',1.02,.66], goliath:['heavy',.89,trackedBeds.goliath.beam], leviathan:['fortress',1.02,0.556],
   carrier:['carrier',.9,.254], broodmother:['carrier',.97,.327], dreadnought:['fortress',.82,.337],
-  titan:['walker',1.18,.494], citadel:['fortress',1.12,0.32], arachne:['hover',.9,.434],
+  titan:['walker',1.18,trackedBeds.titan.beam], citadel:['fortress',1.12,0.32], arachne:['hover',.9,.434],
   lance:['siege',.76,.403], monolith:['fortress',1.16,.411]
 };
 
@@ -174,6 +175,7 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
   const twin=sharedBattery||!!primary&&arms[1]?.id===system;
   const auxiliary=Math.max(0,arms.length-(twin?2:1));
   const outriggers=outboardStations(ch.id,arms,drive)
+  const titanRace=ch.id==='titan'&&drive==='megatracks'&&primary?.mount==='XL'
   const raised=auxiliary-outriggers.slice(twin?2:1).filter(Boolean).length
   const root=new T.Group(), body=new T.Group(), base=new T.Group();
   const H=Math.min(L,W)*rise;
@@ -257,7 +259,10 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
   }else if(matriarch) {
     castMetric('hull',matriarchTub(far,outriggers.some(Boolean)),body)
   } else if(!convoy) {
-    const workshop=ch.id==='titan' && drive==='megatracks'?{system,outriggers}:undefined
+    // A fitted XL hoist carries the sky-facing booms around with it.
+    // Without the hoist their pivots anchor to the chassis directly.
+    const workshop=ch.id==='titan' && drive==='megatracks'?
+      {system,outriggers:titanRace?outriggers.filter(p=>p?.down):outriggers}:undefined
     const hull=arachnid?spiderChassis(ch.id,far,arms):buildHull(frame,seed,far,machinery,ch.id,services,arms.length,drive,-clearance/H,racks,{offsetBreacher,sideFeed,workshop})
     // Keep the mantle inside the walking envelope. Its inner drive shaft
     // overlaps the shoulder bearing even on the narrow waist variant.
@@ -460,9 +465,29 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
     }
     if(outrigger){
       const [x,y,z]=outrigger.seat;
-      if(matriarch)yaw.position.set(3.72*k,2.93*k,1.28*k)
+      if(titanRace&&!outrigger.down){
+        t.host=leader;
+        t.roofRing=true;
+        turrets[leader].yaw.add(yaw);
+        yaw.position.set((x-trackedBeds.titan.ring)*L,trackedBeds.titan.wing*W,z*W);
+      }else if(matriarch)yaw.position.set(3.72*k,2.93*k,1.28*k)
       else yaw.position.set(x*L,y*H,z*W);
-      if(ch.id==='goliath'&&mod.id==='tesla'){
+      if(ch.id==='titan'&&drive==='megatracks'){
+        const height=rack?.337:.25;
+        const lead=outrigger.down?trackedBeds.titan.chin:trackedBeds.titan.fork;
+        const fork=titanFork(far,rack,height,lead);
+        if(outrigger.down)fork.rotation.x=Math.PI;
+        bake('bearing'+index,fork,yaw,scale,scale,scale);
+        pitch.position.set(lead*scale,(outrigger.down?-height:height)*scale,0);
+        if(outrigger.down){
+          t.elevation=()=>.12;
+          t.depression=()=>.412;
+        }else if(titanRace){
+          t.depression=c=>.118+.912*T.MathUtils.smoothstep(c,-.34,.19);
+        }else{
+          t.depression=c=>.08+.873*T.MathUtils.smoothstep(c,-.12,.31);
+        }
+      }else if(ch.id==='goliath'&&mod.id==='tesla'){
         const drop=.389;
         const fork=station('yoke',.30,false,far,0,mod.id,mod.category,drop,giant,0,false,ch.id);
         fork.rotation.x=Math.PI;
@@ -563,7 +588,7 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
         turrets[t.host].yaw.add(yaw);
       }else{
         if(main){
-          const bed=ch.id==='titan'?(drive==='megatracks'?[.202,.335]:[.221,.308]):strider?[-.057,.264]:lowScope?[0,.213]:light&&tool?[0,.126]:ch.id==='aegis'?[aegisDeck.x,aegisDeck.y]:ch.id==='carriage'?[gunDeck.x,gunDeck.y]:ch.id==='broodmother'?[0,.37]:ch.id==='crab'?[trackedBeds.crab.ring,.252]:turretBeds[ch.id];
+          const bed=ch.id==='titan'?(drive==='megatracks'?[trackedBeds.titan.ring,.335]:[.221,.308]):strider?[-.057,.264]:lowScope?[0,.213]:light&&tool?[0,.126]:ch.id==='aegis'?[aegisDeck.x,aegisDeck.y]:ch.id==='carriage'?[gunDeck.x,gunDeck.y]:ch.id==='broodmother'?[0,.37]:ch.id==='crab'?[trackedBeds.crab.ring,.252]:turretBeds[ch.id];
           if(offsetBreacher)yaw.position.z=trackedBeds.crab.gunSide*W;
           yaw.position.y=(bed?.[1]??(tool&&ch.id==='mantis'?-.119:.257))*H-(profile==='torso'?.103:tool?.058:.09)*scale;
           yaw.position.x=(bed?.[0]??(artillery?-.062:long?-.035:rack?-.061:0))*L;
@@ -608,11 +633,13 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
           t.lift={rest:yaw.position.y,stroke,start:-.24,end:-.69};
         }
         if(main && ch.id==='titan' && drive==='megatracks'){
-          // Clear the folded recovery booms on a broadside. The race
-          // nests in the annular well and moves as one with the sights.
-          const stroke=H*.235;
+          // A forward throw frees the XL sleeve above the glacis. Raise
+          // only enough to clear the folded booms through a broadside.
+          const stroke=H*.131;
           raisedRace(bearing,stroke/scale+.068,.302,far);
-          t.lift={rest:yaw.position.y,stroke,start:.88,end:.51};
+          t.lift={rest:yaw.position.y,stroke,start:.975,end:.749};
+          t.depression=titanDepression;
+          for(const p of outriggers)if(p&&!p.down)bearing.add(titanWing(far,p,L/W));
         }
         if(main && ch.id==='titan' && drive==='legs'){
           // The standing hull shoots down over the folded mantle. The
@@ -668,6 +695,7 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
       }
       if(tool)pitch.position.set((ch.id==='mantis'?1.104:.414)*scale,.146*scale,paired?(sister?.405:-.405)*scale:0);
       else pitch.position.set((main?axleLead(ch.id):.082)*scale,(main?axis:.198)*scale,paired||strider?(sister?spacing:-spacing):0);
+      if(ch.id==='titan'&&drive==='megatracks'&&main)pitch.position.x=trackedBeds.titan.lead*scale;
       if(ch.id==='leviathan'&&main){
         if(sister){
           // Limit toe-in at the outer edge of the other tube. The wider

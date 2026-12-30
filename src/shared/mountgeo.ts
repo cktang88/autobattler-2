@@ -444,11 +444,12 @@ export const trackedBeds = {
   colossus: { ring:-.09, beam:.45 },
   siegeplat: { ring:-.118, beam:.617 },
   goliath: { ring:-.034, beam:.438, rotary:.513, roof:-.152 },
+  titan: { ring:.202, beam:.494, lead:.425, fork:.202, chin:.133, wing:.084 },
 };
 
 export function trackedOffsets(d: Design) {
   const id=d.chassis;
-  if (!Object.hasOwn(trackedBeds,id) || d.mobility!==(id==='goliath'?'megatracks':'treads')) return;
+  if (!Object.hasOwn(trackedBeds,id) || d.mobility!==(id==='goliath'||id==='titan'?'megatracks':'treads')) return;
   const bed=trackedBeds[id as keyof typeof trackedBeds];
   const slots:number[]=[];
   const weapons:ModuleDef[]=[];
@@ -456,9 +457,8 @@ export function trackedOffsets(d: Design) {
     const mod=key && MODULE_BY_ID.get(key);
     if(mod && mod.kind==='weapon'){ slots.push(i); weapons.push(mod); }
   }
-  // Production rigs have one main weapon, or a large main and
-  // optional medium auxiliary on the Goliath. Preserve other layouts.
-  if(!weapons.length || slots.at(-1)! > (id==='goliath'?1:0))return;
+  // Only production weapon stations have bearings in these hulls.
+  if(!weapons.length || slots.at(-1)! > (id==='titan'?2:id==='goliath'?1:0))return;
   const [w,l]=artBox(CHASSIS_BY_ID.get(id)!);
   const sides=outboardStations(id,weapons,d.mobility);
   const primary=w*(id==='goliath' && weapons[0].id==='avenger'?trackedBeds.goliath.rotary:bed.beam);
@@ -466,12 +466,13 @@ export function trackedOffsets(d: Design) {
   for(const [i,slot] of slots.entries()){
     const side=sides[i];
     if(side){
-      out[slot]={x:l*side.seat[0]+.082*w*side.scale,y:w*side.seat[2]};
+      const fork=id==='titan'?(side.down?trackedBeds.titan.chin:trackedBeds.titan.fork):.082;
+      out[slot]={x:l*side.seat[0]+fork*w*side.scale,y:w*side.seat[2]};
     }else if(i===1){
       // A dorsal AA cradle rides on the main turret's rotating bustle.
       out[slot]={x:l*bed.ring+trackedBeds.goliath.roof*primary+.082*w*bed.beam*.63,y:0};
     }else{
-      const lead=id==='siegeplat'?0:id==='crab' && weapons[i].projectile==='melee'?trackedBeds.crab.toolLead:.082;
+      const lead=id==='titan'?trackedBeds.titan.lead:id==='siegeplat'?0:id==='crab' && weapons[i].projectile==='melee'?trackedBeds.crab.toolLead:.082;
       const side=id==='crab' && weapons[i].projectile!=='melee'?trackedBeds.crab.gunSide:0;
       out[slot]={x:l*bed.ring+primary*lead,y:w*side};
     }

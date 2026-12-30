@@ -1,5 +1,18 @@
 import {makeShell} from './hulls.ts'
 import {crawler} from './crawlers.ts'
+import {trackedBeds} from '../../../shared/mountgeo.ts'
+import type {Outrigger} from '../../../shared/outriggers.ts'
+import {MathUtils} from 'three'
+
+// The hoist gains clearance over the front quarters, gives it up above
+// the two chin arms, then opens the central shooting lane. The rear stop
+// follows the deck corners with a deeper slot above the winch fairlead.
+export function titanDepression(c:number){
+  const step=MathUtils.smoothstep
+  const forward=.102*step(c,.2,.44)-.057*step(c,.75,.903)+.182*step(c,.955,.991)
+  const aft=.13*step(-c,.19,.536)-.077*step(-c,.911,.97)
+  return .81+forward-aft
+}
 
 // XL saddle for the tracked Titan. A large hollow ring sits over the
 // telescope. Neither the blast cheeks nor the powerpack cross the central
@@ -8,7 +21,7 @@ export function titanBattery(far:boolean,id:string,axis:number){
   const {tools,finish}=makeShell(far)
   const mill=(s:number)=>crawler(tools,far,s,1,1,true)
   const {cast,sheet,turn}=mill(1)
-  const rail=id==='massdriver',arc=id==='stormcore',y=axis*1000
+  const rail=id==='massdriver',arc=id==='stormcore',y=axis*1000,pin=trackedBeds.titan.lead*1000
   turn('steel',[0,-12,0],[0,47,0],343,398,52)
   turn('recess',[0,43,0],[0,71,0],406,404,52)
   turn('steel',[0,67,0],[0,97,0],391,362,52)
@@ -24,6 +37,20 @@ export function titanBattery(far:boolean,id:string,axis:number){
   cast('recess',[-701,147,233,146],[-581,106,306,202],[-438,219,321,144])
   sheet('armor',41,[-601,-139,139,337,337],[-471,-188,188,369,369],[-352,-131,131,278,278])
   tools.grille(-.495,.367,0,.135,.202,1)
+  // Low return rails bridge the space behind the breech. The receiver
+  // lifts away from the guides as the tube depresses.
+  cast('steel',[-357,134,245,118],[-222,89,172,142],[-77,71,149,127],[66,78,136,92])
+  cast('recess',[-332,204,249,88],[-231,123,175,82],[-91,121,151,72])
+  for(const s of [-1,1]){
+    const {turn}=mill(s)
+    turn('steel',[-299,216,111],[-138,158,103],32,27,19)
+    turn('trim',[-161,167,103],[57,142,112],14,13,16)
+    turn('steel',[-17,152,117],[72,135,115],22,21,18)
+  }
+  if(!far)for(let j=0;j<6;j++){
+    const x=-202+j*26,y=179-j*4
+    turn('steel',[x,y,-66],[x,y,66],8,7,9)
+  }
   if(far)for(let j=0;j<5;j++){
     const x=-548+j*27
     turn('steel',[x,377,-91],[x,377,91],7,7,6)
@@ -46,36 +73,43 @@ export function titanBattery(far:boolean,id:string,axis:number){
     // buttress and a shorter forward web runs under the journal. Keep
     // the leading split open so the muzzle can depress over the glacis.
     cast('steel',[-644,141,228,37,243],[-441,56,191,136,296],
-      [-172,33,167,146,274],[136,53,152,117,284],[387,124,201,59,287])
+      [-172,33,167,146,274],[136,53,152,117,284],[391,84,179,86,301],[pin+118,196,252,53,292])
     cast('steel',[-419,117,206,76,283],[-127,98,319,107,291],
-      [161,101,397,96,287+z],[293,136,391,102,291+z],[462,206,297,36,257+z])
+      [161,101,397,96,287+z],[343,117,391,102,291+z],
+      [pin+74,206,391,78,294+z],[pin+171,264,306,41,275+z])
     cast('armor',[-168,168,287,42,284],[63,184,392,75,309+z],
-      [191,197,434,91,301+z],[309,236,408,82,283+z],[455,259,305,26,269+z])
+      [286,163,419,91,301+z],[pin,236,408,82,283+z],[pin+164,269,317,29,269+z])
     // The inner shaft enters the gun receiver. The outer shoulder carries a
     // replaceable bearing cap with its own depressor and captive retaining ring.
-    turn('steel',[215,y,93],[215,y,379+z],89,121,28)
-    turn('recess',[215,y,342+z],[215,y,401+z],142,132,32)
-    turn('steel',[215,y,391+z],[215,y,422+z],123,118,30)
-    turn('armor',[215,y,416+z],[215,y,437+z],96,87,28)
-    turn('recess',[215,y,436+z],[215,y,445+z],61,63,26)
-    turn('steel',[215,y,443+z],[215,y,456+z],44,42,18)
+    turn('steel',[pin,y,119],[pin,y,379+z],89,121,28)
+    turn('recess',[pin,y,342+z],[pin,y,401+z],142,132,32)
+    turn('steel',[pin,y,391+z],[pin,y,422+z],123,118,30)
+    turn('armor',[pin,y,416+z],[pin,y,437+z],96,87,28)
+    turn('recess',[pin,y,436+z],[pin,y,445+z],61,63,26)
+    turn('steel',[pin,y,443+z],[pin,y,456+z],44,42,18)
     sheet('steel',36,[-137,212,389+z,381,337],[11,207,432+z,448,395],
-      [158,209,428+z,476,414],[307,211,391+z,439,385],[456,211,336,342,301])
+      [158,209,428+z,476,414],[pin-51,211,391+z,454,417],[pin+163,211,336,342,301])
     sheet('armor',31,[-139,216,329,394,355],[0,215,372+z,456,409],
       [137,203,395+z,489,432],[224,194,384+z,468,416])
-    sheet('armor',31,[232,196,382+z,463,415],[322,207,376+z,434,381],[457,211,327,348,308])
+    sheet('armor',31,[232,196,382+z,463,415],[329,207,395+z,472,436],[pin+26,211,367,439,407])
+    sheet('armor',23,[pin+36,214,352,435,405],[pin+83,217,356,405,378],[pin+168,221,326,353,314])
+    cast('steel',[97,112,199,34,384],[219,129,249,52,349+z],[pin,157,192,47,337+z])
+    turn('steel',[83,192,371+z],[218,328,389+z],34,31,18)
+    turn('trim',[215,321,389+z],[pin-102,379,383+z],19,17,16)
     if(!far){
-      turn('steel',[213,y,454+z],[213,y,466+z],26,27,8)
+      turn('steel',[pin,y,454+z],[pin,y,466+z],26,27,8)
       for(let j=0;j<10;j++){
         const a=j*Math.PI/5
-        bolt(215+108*Math.cos(a),y+108*Math.sin(a),422+z,8,true)
+        bolt(pin+108*Math.cos(a),y+108*Math.sin(a),422+z,8,true)
       }
       turn('steel',[-201,107,369],[-97,187,394],36,33,18)
       turn('trim',[-108,181,391],[110,271,396+z],19,19,14)
       turn('armor',[126,273,364+z],[126,273,416+z],44,39,16)
       turn('trim',[126,273,413+z],[126,273,434+z],21,20,8)
       pipe(9,[-219,112,347],[-153,94,392],[-35,121,408],[87,201,396+z],[141,233,374+z])
-      turn('steel',[341,303,326+z],[424,279,307],21,16,10)
+      turn('steel',[pin+93,303,326+z],[pin+156,279,307],21,16,10)
+      pipe(9,[104,154,396+z],[208,169,405+z],[308,215,416+z],[pin-38,191,395+z])
+      for(let j=0;j<4;j++)turn('steel',[276+23*j,468,226],[272+23*j,444,335],7,7,8)
       bolt(14,437,263,8)
       bolt(262,435,245,8)
     }
@@ -186,6 +220,73 @@ export function titanBattery(far:boolean,id:string,axis:number){
       cast('steel',[83,397,482,48,282],[188,427,531,58,282],[243,409,487,47,282])
       turn('steel',[192,481,281],[263,481,281],35,35,18)
       turn('glass',[257,481,281],[268,481,281],31,30,16)
+    }
+  }
+  return finish()
+}
+
+// On the XL carriage the two side arms bear on its main race. A low
+// elbow routes the load behind each fork, outside the sweep of the
+// search head and clear of a launcher pitched down across the nose.
+export function titanWing(far:boolean,arm:Outrigger,aspect:number){
+  const {tools,finish}=makeShell(far)
+  const {cast,sheet,turn,bolt,pipe}=crawler(tools,far,Math.sign(arm.seat[2]),1,1,true)
+  const {ring,wing,beam}=trackedBeds.titan
+  const x=(arm.seat[0]-ring)*aspect*1000,z=Math.abs(arm.seat[2])*1000,y=wing*1000
+  const r=arm.scale*220
+  cast('steel',[-84,44,102,41,177],[19,19,147,68,204],[122,6,107,89,259],
+    [188,6,73,81,332],[x-35,15,y-18,65,z-12],[x+35,23,y-22,27,z])
+  cast('steel',[-73,41,99,21,251],[47,17,136,52,301],
+    [131,9,86,49,383],[213,22,75,41,z+14],[x+1,28,y-26,28,z+30])
+  sheet('armor',26,[-79,186,272,146,126],[26,218,342,161,129],
+    [99,279,414,112,89],[169,328,432,81,69])
+  sheet('armor',23,[177,333,437,81,66],[224,367,464,66,63],
+    [x-12,z-37,z+51,y-27,y-28])
+  sheet('team',24,[61,241,381,142,113],[91,271,408,121,96])
+  turn('steel',[x,y-59,z],[x,y-31,z],r+4,r+6,26)
+  turn('recess',[x,y-32,z],[x,y-18,z],r+11,r+7,24)
+  turn('steel',[x,y-19,z],[x,y+1,z],r+8,r,28)
+  turn('steel',[27,84,268],[27,84,339],44,40,23)
+  turn('recess',[27,84,336],[27,84,353],34,32,23)
+  turn('armor',[27,84,352],[27,84,362],25,21,19)
+  if(!far){
+    bolt(27,84,362,9,true)
+    turn('steel',[38,67,355],[138,51,421],15,16,16)
+    turn('trim',[128,53,415],[218,48,456],9,9,15)
+    pipe(6,[-45,96,277],[62,78,365],[99,65,406],[183,48,448],[x-13,47,z+43])
+    for(let j=0;j<8;j++){
+      const a=j*Math.PI/4
+      bolt(x+(r+4)*Math.cos(a),y-17,z+(r+4)*Math.sin(a),4)
+    }
+  }
+  const group=finish()
+  group.scale.setScalar(1/beam)
+  return group
+}
+
+// Open forks use short outboard pins. A cross shaft would pass through
+// the lower tubes of the rotary or the top row of the launch cassette.
+export function titanFork(far:boolean,rack:boolean,axis:number,lead:number){
+  const {tools,finish}=makeShell(far)
+  const x=lead*1000,y=axis*1000,z=rack?249:179
+  const {turn}=crawler(tools,far,1,1,1,true)
+  turn('steel',[0,-13,0],[0,27,0],228,231,30)
+  turn('recess',[0,26,0],[0,48,0],214,202,30)
+  turn('steel',[0,44,0],[0,79,0],198,166,27)
+  for(const s of [-1,1]){
+    const {cast,turn,pipe,bolt}=crawler(tools,far,s,1,1,true)
+    cast('steel',[-231,29,104,37,z-56],[-58,3,145,73,z-19],
+      [x-53,y-117,y+43,59,z],[x+62,y-21,y+22,29,z])
+    cast('armor',[-173,83,131,27,z+17],[-72,56,183,47,z+16],
+      [x-63,y-63,y+71,51,z+10],[x+84,y-19,y+9,35,z-9])
+    turn('steel',[x,y,z-82],[x,y,z+79],55,79,21)
+    turn('recess',[x,y,z+72],[x,y,z+92],66,63,19)
+    turn('steel',[x,y,z+89],[x,y,z+107],46,37,21)
+    if(!far){
+      turn('steel',[-71,84,z+56],[51,y-69,z+73],26,25,13)
+      turn('trim',[45,y-73,z+71],[x-41,y-41,z+68],13,13,11)
+      pipe(10,[-171,84,z+34],[-69,51,z+63],[68,y-87,z+63],[x-30,y-59,z+52])
+      bolt(x,y,z+106,17,true)
     }
   }
   return finish()
