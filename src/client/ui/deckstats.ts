@@ -1,5 +1,6 @@
 // Deck analysis: what a set of designs can and can't do, so players can see whether a deck has holes before a match.
 
+import { designRole, type DesignRole } from './design-role.ts';
 import { METERS_PER_CELL } from '../../shared/grid.ts';
 import { START_SUPPLY } from '../../shared/match.ts';
 import { TIER_NAMES, TUG } from '../../shared/tug.ts';
@@ -69,6 +70,7 @@ export interface DesignInfo {
   rangeM: number;
   speedMs: number;
   caps: Set<Cap>;
+  job: DesignRole;
 }
 
 export function designInfo(d: Design): DesignInfo | null {
@@ -96,7 +98,7 @@ export function designInfo(d: Design): DesignInfo | null {
   if (st.heal > 0 || st.traits.includes('repairAura')) caps.add('support');
   if (st.flying) caps.add('air');
   if (speedMs >= 15) caps.add('fast');
-  return { d, st, cost: st.cost, gnd, air, rangeM, speedMs, caps };
+  return { d, st, job: designRole(d, st), cost: st.cost, gnd, air, rangeM, speedMs, caps };
 }
 
 export interface DeckReport {

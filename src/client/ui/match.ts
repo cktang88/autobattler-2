@@ -390,7 +390,7 @@ export function matchScreen(app: App, route: Extract<Route, { name: 'match' }>):
         st && st.squad > 1 ? h('span.card-squad', { title: `One purchase deploys a squad of ${st.squad} units` }, `×${st.squad}`) : null,
         h('div.name', null, displayName(d)),
         (() => { const inf = infoOf(d); return inf ? h('div.card-roles', null,
-          st ? h('span.weight', null, sizeLabel(st.size), st.flying ? ' · Air' : '') : null,
+          st ? h('span.weight', { title: sizeLabel(st.size) + ' · ' + inf.job.tip }, inf.job.label) : null,
           inf.gnd > 0 ? h('span.db-chip.gnd', { title: 'Hits ground units' }, 'GND') : null,
           inf.air > 0 ? h('span.db-chip.air', { title: 'Hits aircraft' }, 'AIR') : null) : null; })(),
         h('span.cost', { title: st && st.squad > 1 ? `Block price: ${st.squad} units (≈${fmtUnitPrice(st.unitCost)} each)` : 'Supply price' }, st ? String(st.cost) : '?'),

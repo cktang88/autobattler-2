@@ -7,6 +7,7 @@ import { activeDeck, allDesigns, setDeck, isStandard, stripStandard } from '../c
 import { LocalDriver } from '../localdriver.ts';
 import { currentSession } from '../net.ts';
 import type { AiDifficulty } from '../../shared/ai.ts';
+import { STARTER_DECK } from '../../shared/starters.ts';
 import { DECK_SIZE } from '../../shared/match.ts';
 import type { Design } from '../../shared/types.ts';
 import { paintPreview, sizeLabel } from './match-ui.ts';
@@ -74,6 +75,8 @@ export function vsaiScreen(app: App, route: { name: 'vsai'; from?: 'lobby' | 'me
   const infoById = new Map<string, DesignInfo>();
   for (const d of all) { const i = designInfo(d); if (i) infoById.set(d.id, i); }
   let deck = activeDeck().map((d) => d.id).filter((id) => infoById.has(id));
+  const standardIds = STARTER_DECK.map(d => d.id);
+  let undoDeck: string[] | undefined;
   let capFilter: Cap | '*' = '*';
 
   const title = (d: Design) => isStandard(d) ? stripStandard(d.name) : d.name;
@@ -98,7 +101,8 @@ export function vsaiScreen(app: App, route: { name: 'vsai'; from?: 'lobby' | 'me
   const startBtn = h('button.big.primary', { onclick: () => start() }, 'Start Match');
   const previews: { c: HTMLCanvasElement; d: Design }[] = [];
 
-  function save() {
+  function save(remember = false) {
+    if (!remember) undoDeck = undefined;
     setDeck(deck);
     deck = activeDeck().map((d) => d.id).filter((id) => infoById.has(id));
   }
@@ -190,9 +194,9 @@ export function vsaiScreen(app: App, route: { name: 'vsai'; from?: 'lobby' | 'me
     const el = h('div.db-card', {
       class: [where === 'coll' && inDeck ? 'in' : '', pending === i.d.id ? 'pending' : '', st.flying ? 'air' : '', `sz${st.size}`].join(' '),
       role: 'button', tabindex: '0', 'data-fk': `${where}-${i.d.id}`,
-      title: swap ? 'Replace ' + title(i.d) : [i.d.name, hullRole(i.d.chassis).description,
+      title: swap ? 'Replace ' + title(i.d) : [i.d.name, i.job.tip, hullRole(i.d.chassis).description,
         ...CAPS.filter(c => i.caps.has(c.id)).map(c => c.label)].join(' · '),
-      'aria-label': (swap ? 'Replace ' : inDeck ? 'Remove ' : deck.length === DECK_SIZE ? 'Swap in ' : 'Add ') + i.d.name,
+      'aria-label': (swap ? 'Replace ' : inDeck ? 'Remove ' : deck.length === DECK_SIZE ? 'Swap in ' : 'Add ') + i.d.name + ', ' + i.job.label,
       onclick: activate,
       onkeydown: (e: KeyboardEvent) => {
         if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); activate(); }
@@ -202,7 +206,7 @@ export function vsaiScreen(app: App, route: { name: 'vsai'; from?: 'lobby' | 'me
     h('div.db-prevwrap', null, c,
       st.squad > 1 ? h('span.db-squad', { title: `Squad: one purchase deploys ${st.squad} units` }, `×${st.squad}`) : null),
     h('div.db-name', { title: i.d.name }, title(i.d)),
-    where === 'coll' ? h('span.db-role', null, hullRole(i.d.chassis).name) : null,
+    h('span.db-role', { title: i.job.tip }, i.job.label),
     where === 'coll' ? roleChips(i) : null,
     h('div.db-meta', null,
       h('b.db-cost', { title: st.squad > 1 ? `Block price: buys the whole squad of ${st.squad} units (≈${fmtUnitPrice(st.unitCost)} each)` : 'Supply price' }, String(i.cost), h('small', null, ' SP')),
@@ -225,9 +229,13 @@ export function vsaiScreen(app: App, route: { name: 'vsai'; from?: 'lobby' | 'me
 
   function renderColl() {
     const query = search.value.trim().toLowerCase();
-    const infos = [...infoById.values()].filter(({ d, caps }) => (capFilter === '*' || caps.has(capFilter))
-      && (!query || [d.name, d.chassis, CHASSIS_BY_ID.get(d.chassis)?.name, hullRole(d.chassis).name,
-        ...d.mounts.map(id => id && MODULE_BY_ID.get(id)?.name)].join(' ').toLowerCase().includes(query))).sort(sorter[sort]);
+    const infos = [...infoById.values()].filter(({ d, caps, job }) => (capFilter === '*' || caps.has(capFilter))
+      && (!query || [d.name, d.chassis, job.label, CHASSIS_BY_ID.get(d.chassis)?.name,
+        d.mobility === 'rotor' ? 'helicopter' : d.mobility, caps.has('stealth') ? 'stealth cloak' : '',
+        ...d.mounts.flatMap(id => {
+          const m = id ? MODULE_BY_ID.get(id) : undefined;
+          return m ? [m.name, m.category, m.family] : [];
+        })].join(' ').toLowerCase().includes(query))).sort(sorter[sort]);
     tally.textContent = String(infos.length);
     toolsHost.replaceChildren(
       kit.select({ value: sort, label: 'Sort designs', prefix: 'Sort', options: SORTS, onChange: (v) => { sort = v; try { localStorage.setItem(KEY_SORT, v); } catch { /* */ } render(); } }),
@@ -255,8 +263,24 @@ export function vsaiScreen(app: App, route: { name: 'vsai'; from?: 'lobby' | 'me
       h('span', null, 'Choose a card to replace with ', h('b', null, title(infoById.get(pending)!.d))),
       h('button.small', {onclick: () => { pending = undefined; render(); showDeck(false); }}, 'Cancel')
     ] : [deck.length === DECK_SIZE ? 'Deck full. Select a new unit to swap it in.' : 'Select a unit to add it. Select again to remove it.']));
+    const canRestore = standardIds.every(id => infoById.has(id)) && !standardIds.every(id => deck.includes(id));
+    const restore = undoDeck || canRestore ? h('button.db-restore', {
+      title: undoDeck ? 'Bring back your previous lineup' : 'Equip the nine starter designs. Your collection stays intact.',
+      onclick: () => {
+        pending = undefined;
+        if (undoDeck) {
+          deck = undoDeck;
+          undoDeck = undefined;
+        } else {
+          undoDeck = deck;
+          deck = [...standardIds];
+        }
+        save(true);
+        render();
+      },
+    }, undoDeck ? 'Undo' : 'Use starter deck') : h('small.muted', null, 'Starter deck');
     deckHost.replaceChildren(
-      h('div.db-deck-h', null, h('div.panel-title', null, `Deck · ${deck.length}/${DECK_SIZE}`), h('small.muted', null, 'Lowest cost first')), hint,
+      h('div.db-deck-h', null, h('div.panel-title', null, `Deck · ${deck.length}/${DECK_SIZE}`), restore), hint,
       h('div.db-slots', null, ...slots));
     startBtn.disabled = !deck.length;
   }
@@ -270,8 +294,9 @@ export function vsaiScreen(app: App, route: { name: 'vsai'; from?: 'lobby' | 'me
     const ae = document.activeElement as HTMLElement | null;
     const fk = ae && (collHost.contains(ae) || deckHost.contains(ae)) ? ae.getAttribute('data-fk') : null;
     previews.length = 0;
-    renderColl();
+    // Queue the nine selected previews before the longer collection.
     renderDeck();
+    renderColl();
     renderStats();
     if (fk) (collHost.querySelector<HTMLElement>(`[data-fk="${CSS.escape(fk)}"]`) ?? deckHost.querySelector<HTMLElement>(`[data-fk="${CSS.escape(fk)}"]`))?.focus({ preventScroll: true });
     requestAnimationFrame(() => requestAnimationFrame(() => { for (const p of previews) paintPreview(p.c, p.d, 0); }));

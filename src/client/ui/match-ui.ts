@@ -11,6 +11,7 @@ import { fireMods, fittedWeapon, mountDps, unitDps } from './deckstats.ts';
 import { blockDims, fmtMeters, fmtSpeed } from '../../shared/grid.ts';
 import { hullK } from '../../shared/mountgeo.ts';
 import { MODULE_BY_ID } from '../../shared/parts.ts';
+import { designRole } from './design-role.ts';
 import { hullRole } from '../../shared/hullRoles.ts';
 import { REPAIR_AURA_RANGE, START_DELAYS, STANCES, TARGET_PRIORITIES, type Design, type ModuleDef, type Side, type Size, type Stance, type TargetPriority, type UnitBehavior, type UnitStats } from '../../shared/types.ts';
 
@@ -334,7 +335,8 @@ export function statCard(o: StatCardOpts): HTMLElement {
   const flags: HTMLElement[] = [];
   const fp = blockDims(st, o.spacing ?? 0, !!o.rot);
   flags.push(h('span.sc-badge.neutral', { title: squad > 1 ? `Footprint of the whole ${squad}-unit squad` : 'Footprint' }, svgIcon('size', 14), `${sizeLabel(st.size)} · ${fmtMeters(fp.w)}×${fmtMeters(fp.h)}`));
-  flags.push(...roleBadges(st, dp));
+  const job = designRole(d, st);
+  flags.push(h('span.sc-badge.neutral', { title: job.tip }, job.label), ...roleBadges(st, dp));
 
   const dpsBox = (kind: 'ground' | 'air', v: number) => {
     const none = v <= 0;

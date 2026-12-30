@@ -190,7 +190,11 @@
 .dbscreen .db-chips .db-chip.air, .dbscreen .db-chips .db-chip.fly { color:#65d3ec; }
 .dbscreen .db-hint { display:flex; align-items:center; justify-content:space-between; gap:8px; margin:7px 0 12px; }
 .dbscreen .db-hint b { color:#ffbf62; }
-.dbscreen .db-slots .db-card { padding:7px; }
+.dbscreen .db-deck-h { align-items:center; min-height:30px; }
+.dbscreen .db-restore { background:transparent; color:#91def0; border:0; font:600 14px/1.2 var(--display); padding:5px 3px; min-height:30px; text-transform:uppercase; letter-spacing:.04em; }
+.dbscreen .db-restore:hover { color:#fff; text-decoration:underline; }
+.dbscreen .db-slots .db-card { padding:7px; gap:2px; }
+.dbscreen .db-slots .db-role { font-size:12px; line-height:1.15; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .dbscreen .db-slots .db-card .db-name { font-size:14px; }
 .dbscreen .db-slots .db-card .db-prev { height:55px; }
 .dbscreen .db-slots .db-slot { border:1px dashed #42596d; min-height:105px; color:#b8cee0; }

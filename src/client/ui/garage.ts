@@ -14,11 +14,12 @@ import { METERS_PER_CELL, fmtMeters } from '../../shared/grid.ts';
 import { randomDesignName } from '../../shared/names.ts';
 import { DECK_SIZE } from '../../shared/match.ts';
 import { frameDrive, frameGuns, frameSlotError, frameErrors, weaponGauge, refitFrame } from '../../shared/frames.ts';
+import { designRole } from './design-role.ts';
 import { hullRole } from '../../shared/hullRoles.ts';
 import { MELEE_SPRINT } from '../../shared/assault.ts';
 import { meleeDrive, weaponCount, weaponFitError } from '../../shared/stats.ts';
 import { meleeSlots } from '../../shared/mountgeo.ts';
-import { CATEGORIES, CHASSIS, CHASSIS_BY_ID, DOMAINS, chassisDomain, MOBILITY_BY_ID, MODULES, MODULE_BY_ID, ROLES, fitsMount, MOUNT_RANK, MOUNT_LETTER, MOUNT_NAME, moduleTier, moduleRoles, weaponCap, requiresMatchingWeapons, allowsWeaponPairs } from '../../shared/parts.ts';
+import { CATEGORIES, CHASSIS, CHASSIS_BY_ID, DOMAINS, chassisDomain, MOBILITY_BY_ID, MODULES, MODULE_BY_ID, fitsMount, MOUNT_RANK, MOUNT_LETTER, MOUNT_NAME, moduleTier, weaponCap, requiresMatchingWeapons, allowsWeaponPairs } from '../../shared/parts.ts';
 import * as kit from './kit.ts';
 import { AIR_ROLE_INFO, MAX_LOAD, standoffOrbit, PARTS_WEIGHT, POWER_K, PRICE_DIV, TEAM_VALUE, accuracyRating, airRole, computeStats, defaultOrders, fmtUnitPrice, loadSpeedFactor, loadTurnFactor, weaponDps } from '../../shared/stats.ts';
 import type { ChassisDef, Design, Domain, ModuleDef, MountClass, UnitStats } from '../../shared/types.ts';
@@ -164,21 +165,6 @@ const PEN_SVG = '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/>';
 const GROUP_SVG = '<path d="M4 6h16M4 12h10M4 18h6"/>';
 /** option value of "New folder…" in a row's folder menu (cannot clash with a folder id) */
 const NEW_FOLDER = '+new';
-
-/** One coarse role per design for the "Role" grouping: aircraft by air role, emplacements together, everything else
- *  by the first role of its strongest weapon (unarmed designs by their support / defense modules). */
-function designRole(d: Design, s: UnitStats | null): { key: string; label: string; order: number } {
-  const ar = s?.flying ? airRole(d) : null;
-  if (ar) return { key: `air-${ar}`, label: AIR_ROLE_INFO[ar].label, order: 100 + Object.keys(AIR_ROLE_INFO).indexOf(ar) };
-  if (s?.isStatic) return { key: 'static', label: 'Emplacement', order: 200 };
-  const mods = d.mounts.map((m) => (m ? MODULE_BY_ID.get(m) : undefined)).filter((m): m is ModuleDef => !!m);
-  const weapons = mods.filter((m) => m.kind === 'weapon');
-  const main = weapons.sort((a, b) => weaponDps(b) - weaponDps(a) || RANK[b.mount] - RANK[a.mount])[0];
-  const roles = main ? moduleRoles(main) : mods.flatMap(moduleRoles);
-  const r = main && (main.range ?? 0) >= 10 ? 'artillery' : roles[0];
-  const i = r ? ROLES.findIndex((x) => x.id === r) : -1;
-  return i >= 0 ? { key: `role-${r}`, label: ROLES[i].name, order: i } : { key: 'other', label: 'Other', order: 300 };
-}
 
 const LS_TAB = 'garage.tab';
 const loadTab = (): Tab => {
@@ -1242,6 +1228,7 @@ export const garageScreen: ScreenFn<{ name: 'garage'; designId?: string }> = (ap
   /** One compact roster row: name, class tag, size, price, folder menu, deck toggle. */
   function rowEl(d: Design, opts: { selected: boolean; unsaved: boolean; isDraft: boolean }) {
     const s = statsOf(d);
+    const job = designRole(d, s);
     const inDeck = deck.includes(d.id);
     const dom = designDomain(d);
     const name = d.name || 'Untitled';
@@ -1262,7 +1249,7 @@ export const garageScreen: ScreenFn<{ name: 'garage'; designId?: string }> = (ap
     },
     h('span.g-row-copy', null,
       h('span.g-row-nm', null, isStandard(d) ? stripStandard(name) : name),
-      h('small', null, hullRole(d.chassis).name)),
+      h('small', { title: job.tip }, job.label)),
     opts.unsaved ? h('i.g-dot', { title: 'Unsaved changes' }) : null,
     h('span.g-row-tags', null,
       // only aircraft get a class tag (everything else is ground) and only squads a count tag: no footprint sizes

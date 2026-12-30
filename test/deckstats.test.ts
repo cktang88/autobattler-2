@@ -34,3 +34,18 @@ test('designInfo: squad totals are per-unit dps x squad; frontline is judged per
   for (const n of ['Buzzsaw', 'Torchbug', 'Tank Hunter', 'Lancer', 'Hornet', 'Gnasher']) assert.ok(!designInfo(starter(n))!.caps.has('front'), n);
   for (const n of ['Bulwark', 'Ironclad', 'Aegis Wall', 'Gargantua']) assert.ok(designInfo(starter(n))!.caps.has('front'), n);
 });
+
+test('card jobs reflect actual weapons on the same frame and distinguish scouts from long-range batteries', () => {
+  const expected = {
+    'Riot Guard': 'Riot', 'Riot Barrage': 'Riot', Skywall: 'Anti-air', Skyguard: 'Anti-air',
+    Breacher: 'Assault', Specter: 'Skirmisher', Buzzsaw: 'Scout / Raider', Thunderhead: 'Artillery',
+    'Field Medic': 'Support', Nightfall: 'Bomber', Valkyrie: 'Gunship',
+  };
+  for (const [name, role] of Object.entries(expected)) {
+    const d = { ...starter(name), id: 'custom', name: 'Custom' };
+    assert.equal(designInfo(d)!.job.label, role, name);
+  }
+  const gun = starter('Riot Guard');
+  assert.equal(designInfo({ ...gun, mounts: ['quad20', null] })!.job.label, 'Anti-air');
+  assert.equal(designInfo({ ...gun, mounts: ['flechette', null] })!.job.label, 'Riot');
+});
