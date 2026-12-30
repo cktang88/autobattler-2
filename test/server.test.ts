@@ -559,7 +559,7 @@ test('accounts: register, sign in again from a new device, wrong password, uniqu
 
 import { aiDeck, aiDeploy } from '../src/shared/ai.ts';
 import { applyDeploy as applyD, newMatch as newM, newPlayer as newP, resolveRound as resolveR } from '../src/shared/match.ts';
-import { defaultPool, poolKey } from '../src/shared/aipool.ts';
+import { defaultPool, MUTANTS_PER_MATCH, poolKey } from '../src/shared/aipool.ts';
 const aiDeckPoolEntries = () => defaultPool().entries;
 import { STARTER_DESIGNS } from '../src/shared/starters.ts';
 import { CANDIDATES_PER_REPORTER_DAY, sanitizeState } from '../src/server/aipool.ts';
@@ -621,20 +621,34 @@ test('AI pool: reports are validated, deduped, re-simulated; one good report put
   const big = await fetch(base + '/api/aipool/report', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ match: m, pad: 'x'.repeat(1_200_000) }) });
   assert.equal(big.status, 413);
   const playerKeys = new Set(m.players[0].deck.map((d) => poolKey(d)));
-  const onTrial = () => srv.store.aiPool.pool.candidates.filter((e) => playerKeys.has(poolKey(e.design)));
-  // B has used up today's new candidates: its valid report is re-scored but adds none
+  const reporterKey = (id: string) => crypto.createHash('sha256').update(`p:${id}`).digest('hex').slice(0, 24);
+  const adoptions = () => srv.store.aiPool.pool.candidates.filter((e) => e.origin === 'adopted');
+  // B has used today's allowance. The report is still scored, but no player design can be adopted.
   const day = Math.floor(Date.now() / 86_400_000);
-  srv.store.aiPool.adds[crypto.createHash('sha256').update(`p:${B.playerId}`).digest('hex').slice(0, 24)] = { day, n: CANDIDATES_PER_REPORTER_DAY };
+  srv.store.aiPool.adds[reporterKey(B.playerId)] = { day, n: CANDIDATES_PER_REPORTER_DAY };
   assert.equal((await send({ ...m, id: 'local-test-b' }, B.token)).status, 200);
   await srv.api.aiPool.drain();
   assert.equal(srv.store.aiPool.reports, before + 1, 're-scored on the server');
-  assert.equal(onTrial().length, 0, 'per-reporter daily cap');
+  assert.deepEqual(srv.store.aiPool.adds[reporterKey(B.playerId)], { day, n: CANDIDATES_PER_REPORTER_DAY });
+  assert.equal(adoptions().length, 0, 'per-reporter daily cap');
+  // AI mutations are independent of adoption and may converge on a player's exact loadout.
+  const mutants = srv.store.aiPool.pool.candidates;
+  assert.ok(mutants.length <= MUTANTS_PER_MATCH);
+  for (const e of mutants) {
+    assert.ok(e.origin === 'mutant' && e.mutant && e.parent && !e.creator);
+    assert.ok(srv.store.aiPool.events.some((ev) => ev.kind === 'mutated' && ev.key === poolKey(e.design)));
+  }
   // A's valid report puts the player's best designs on trial at once; the same match id again is a duplicate
   assert.equal((await send(m, A.token)).status, 200);
   assert.equal((await send(m, B.token)).status, 409);
   await srv.api.aiPool.drain();
-  assert.ok(onTrial().length >= 1, 'on trial after one report');
-  assert.ok(onTrial().every((e) => e.origin === 'adopted' && e.creator === 'Reporter A' && !STARTER_DESIGNS.some((d) => d.name === e.design.name)));
+  const adopted = adoptions();
+  assert.ok(adopted.length >= 1 && adopted.length <= CANDIDATES_PER_REPORTER_DAY, 'on trial after one report');
+  assert.ok(adopted.every((e) => playerKeys.has(poolKey(e.design)) && e.creator === 'Reporter A' && !STARTER_DESIGNS.some((d) => d.name === e.design.name)));
+  assert.deepEqual(srv.store.aiPool.adds[reporterKey(A.playerId)], { day, n: adopted.length });
+  assert.deepEqual(srv.store.aiPool.adds[reporterKey(B.playerId)], { day, n: CANDIDATES_PER_REPORTER_DAY });
+  const keys = [...srv.store.aiPool.pool.entries, ...srv.store.aiPool.pool.candidates].map((e) => poolKey(e.design));
+  assert.equal(new Set(keys).size, keys.length, 'adoption respects both existing entries and mutations');
   assert.equal(srv.store.aiPool.pool.entries.filter((e) => playerKeys.has(poolKey(e.design))).length, 0, 'not in the tested tier yet');
   // a tampered result is counted as mismatched but still learned from (scored from the server's own simulation)
   const fake = structuredClone(m);
