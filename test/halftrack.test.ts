@@ -15,6 +15,9 @@ function assemble(chassis:string,gun:string,far:boolean) {
   const meshes:T.Mesh[]=[];
   u.root.traverse(m=>{if(m instanceof T.Mesh)meshes.push(m)});
   const solids=solidsFor(u,meshes);
+  // Verify both Aegis bearing stubs. Ignoring the gun's entire mount
+  // here would let a continuous cross shaft pass through both bores.
+  if(chassis==='aegis')meshes.forEach((m,i)=>{if(m.name==='bearing0')solids.owner[i]=-1});
   const tip=new T.Vector3(), start=new T.Vector3(), axis=new T.Vector3();
   function aim(point:T.Vector3,tube:number){
     const t=u.turrets[0], m=t.muzzles[tube];
@@ -30,6 +33,14 @@ function assemble(chassis:string,gun:string,far:boolean) {
     assert.ok(back<0,label);
     start.copy(tip).addScaledVector(axis,back);
     assert.equal(obstacle(solids,undefined,0,start,tip)?.name,undefined,label);
+    if(chassis==='aegis'&&t.boreDiameter){
+      // At the depression stop, check the underside of the aperture
+      // against the rotating array, visor, and raised edges of the race.
+      const rim=new T.Vector3().setFromMatrixColumn(m.matrixWorld,1)
+        .setLength(-.5*t.boreDiameter*u.root.scale.x);
+      const edge=obstacle(solids,undefined,0,start.add(rim),tip.add(rim));
+      assert.equal(edge?.name,undefined,label);
+    }
   }
   return {u,solids,aim};
 }
@@ -45,7 +56,7 @@ test('Aegis scans at rest, raises its race aft and refuses impossible depression
       for(let j=-18;j<18;j++){
         const a=j*Math.PI/18;
         u.animate(j*.23,.05,.6);
-        for(const r of [1.75,8]){
+        for(const r of [1,1.75,8]){
           point.set(Math.cos(a)*r,.42,Math.sin(a)*r);
           aim(point,tube);
           const blocked=obstruction(solids,undefined,0,t,tube,point);
