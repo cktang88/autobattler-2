@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { Color, InstancedBufferGeometry, InstancedMesh, Matrix4, Mesh, Object3D, Vector3 } from 'three';
 import { fragmentation } from '../src/client/render3d/fragmentation.ts';
 import { PressureFronts } from '../src/client/render3d/pressureFront.ts';
+import { BeamProfile } from '../src/client/render3d/beamChannels.ts';
 import { Fx3D, type MuzzleKind } from '../src/client/render3d/fx3d.ts';
 
 // Tile 6 stores the flame's direction in iVel and its fixed port in iPos.
@@ -318,4 +319,39 @@ test('charge light is seated inside the optic, but exactly on electrical contact
   }
   fx.update(.016);
   assert.equal(geo.instanceCount,0,'no light left where the gun used to be');
+}));
+
+test('paired optics light both retaining rings and share a single reflection when tracking',()=>withEffects(fx=>{
+  const spectrum=new Color(0x477dff),axis=new Vector3(.7,-.19,-.5).normalize();
+  const a=new Vector3(1,2,3),b=new Vector3(-axis.z,0,axis.x).setLength(.46).add(a);
+  const pins=[a,b].map(p=>{
+    const pin=new Object3D();
+    pin.position.copy(p);
+    pin.quaternion.setFromUnitVectors(new Vector3(1,0,0),axis);
+    pin.updateMatrixWorld(true);
+    return pin;
+  });
+  fx.primeProjector({muzzles:pins},1,spectrum,.2,false);
+  fx.update(.016);
+  const geo=(fx.group.getObjectByName('arc-ribbons') as Mesh<InstancedBufferGeometry>).geometry;
+  assert.equal(geo.instanceCount,2);
+  for(const [i,pin] of pins.entries()){
+    const point=new Vector3().fromBufferAttribute(geo.getAttribute('iB'),i);
+    const delta=point.sub(pin.position);
+    assert.ok(delta.dot(axis)<0 && delta.length()<.1 && delta.cross(axis).length()<1e-6);
+  }
+  const end=a.clone().addScaledVector(axis,9);
+  fx.beam(a.x,a.y,a.z,end.x,end.y,end.z,spectrum,.17,.24,0,1.8,()=>a,{
+    profile:BeamProfile.Focus,aperture:.2,heldFocus:()=>.6,twin:t=>t.copy(b),contact:()=>end,
+  });
+  for(let i=0;i<6;i++){
+    a.z+=.05;b.z+=.05;end.z+=.05;
+    fx.update(.016);
+    const lights=fx.emitters.lights.lights.filter(l=>l.intensity>0);
+    assert.equal(lights.length,2);
+    const cold=lights.find(l=>l.color.b>l.color.r)!;
+    assert.ok(cold.position.distanceTo(a.clone().lerp(b,.5).addScaledVector(axis,.23))<1e-6);
+    const warm=lights.find(l=>l.color.b<l.color.r)!;
+    assert.ok(warm.position.distanceTo(end)<.6);
+  }
 }));

@@ -28,7 +28,10 @@ vec3 cuttingArc(float x, float y, float age, float seed, float charge, float cel
   float intake=exp(-d*1.73), weld=exp(-toPlate*1.97);
   float hot=1.-.18*intake+.38*weld;
   float growth=smoothstep(0.,.16,age);
-  float waist=mix(.56,1.,smoothstep(0.,1.06,d))+.17*weld;
+  // Collimated at the objective. Let the plasma sheath swell outside
+  // the hood, keeping the two apertures distinct even at saturation.
+  float stop=vLens.x>0. ? min(.56,.10*vLens.x) : .56;
+  float waist=mix(mix(.56,stop,fine),1.,smoothstep(.16,1.42,d))+.17*weld;
   float r=y/waist;
   float a=abs(r);
   float f=2.89*d-slope*3.1+seed;

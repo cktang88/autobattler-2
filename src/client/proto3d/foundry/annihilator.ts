@@ -156,14 +156,17 @@ function objective({section,slide}:Projector,side:number,pitch:number,r:number){
   m.turn('trim',0,z,[[994,r-12],[992,r-14],[988,r-14]],40);
   // The objective has a dark field stop, a stepped focusing cell and
   // three kinematic retainers. The source is just inside its rear edge.
-  const lens=m.turn('glass',0,z,[[952,r*.65],[958,r*.582],[963,r*.502],[967,r*.408],
-    [970,r*.335],[972,r*.216],[973,r*.131],[973.4,0]],48);
-  lens.userData.aperture=r*.00065;
+  // The central working surface has a passive annulus of reflective
+  // glass. It keeps the hot focal spot clear of the retaining ring.
+  m.turn('glass',0,z,[[952,r*.65],[958,r*.582],[963,r*.502],[967,r*.408],
+    [970,r*.335]],48).userData.excited=0x0d2050;
+  const lens=m.turn('glass',0,z,[[970,r*.335],[972,r*.216],[973,r*.131],[973.4,0]],48);
+  lens.userData.aperture=r*stopRatio*.0005;
   lens.userData.excited=0x477dff;
-  lining.userData.excited=0x477dff;
+  lining.userData.excited=0x3d6bdb;
   lining.userData.spill=[955,987];
   m.turn('machined',0,z,[[956,r*.52],[964,r*.55],[968,r*.49],[966,r*stopRatio]],39);
-  m.turn('glass',0,z,[[959,r*.68],[964,r*.624],[962,r*.54]],36).userData.excited=0x1c4ab5;
+  m.turn('glass',0,z,[[959,r*.68],[964,r*.624],[962,r*.54]],36).userData.excited=0x153882;
   m.turn('titanium',0,z,[[944,r-17],[971,r-17],[977,r-20],[972,r*.63],[961,r*.616]],44);
   for(let j=0;j<3;j++){
     const a=(j*2*Math.PI/3+.43)*side;

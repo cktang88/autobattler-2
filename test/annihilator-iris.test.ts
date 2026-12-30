@@ -61,6 +61,11 @@ test('mounted twin optics keep separate centred launch apertures through travel 
             // The coating uses (0,-2) for its optical centre. A mask
             // baked in common coordinates would misplace both hot spots.
             assert.ok(hit.uv && Math.hypot(hit.uv.x,hit.uv.y+2)<1e-5);
+            // The clear edge lies outside the main glow. Keep a dark
+            // shoulder of glass inside the retaining ring under power.
+            ray.ray.origin.addScaledVector(second.clone().sub(first).normalize(),diameter*.44);
+            const rim=ray.intersectObject(slide)[0];
+            assert.ok(rim.uv && rim.uv.y>=0,'reflective outer annulus');
           }
           const reach=a.position.x*u.root.scale.x;
           assert.ok(hit && Math.abs(hit.distance-.01-reach*(far?.023:.0266))<1e-5,chassis+' lens depth');

@@ -2006,11 +2006,14 @@ export class Fx3D {
 
   // Keep the two moving light sources on the scene's fixed light budget.
   // Arc-weld flash is cold at the optic and amber on the melting plate.
-  private readonly cutter=(a:THREE.Vector3,b:THREE.Vector3,charge:number,strength:number,vent:boolean,size:number)=>{
+  private readonly cutter=(a:THREE.Vector3,b:THREE.Vector3,charge:number,strength:number,vent:boolean,size:number,twin:THREE.Vector3)=>{
     const k=this.hdr*strength*size, r=(1.74+charge*1.7)*size;
     const f=1/Math.max(.01,a.distanceTo(b));
     const dx=(a.x-b.x)*f, dy=(a.y-b.y)*f, dz=(a.z-b.z)*f;
-    this.lights.pulse(this.eye,a.x-dx*.23,a.y-dy*.23,a.z-dz*.23,r,.086,0x558aff,.79*k);
+    // A single pool of reflected light straddles the two lens hoods.
+    // On a single projector both incoming points are the same socket.
+    this.lights.pulse(this.eye,(a.x+twin.x)*.5-dx*.23,(a.y+twin.y)*.5-dy*.23,(a.z+twin.z)*.5-dz*.23,
+      r,.086,0x558aff,.79*k);
     this.lights.pulse(this.eye,b.x+dx*.35,b.y+dy*.35+.16,b.z+dz*.35,r*1.28,.14,0xff6e22,1.03*k);
     if (!vent) return;
     this.spill(b.x,b.y,b.z,r*1.24,.175,RAMPS.blastSpill,k*.195);

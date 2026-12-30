@@ -65,7 +65,10 @@ void main() {
     vec3 tangent=d*travel-s*(6.*x*(1.-x)/.87);
     from=p-u*tangent;
     to=p+(1.-u)*tangent;
-    width=(.092+.097*charge)*min(1.,gap*17.)*(1.+.51*x);
+    // Leave the centre partition dark until the pencil clears the
+    // barrel. Shorter paired housings have the closer optical centres.
+    float plume=.092+.097*charge;
+    width=mix(min(.19*gap,plume),plume,smoothstep(.16,1.42,travel*u))*(1.+.51*x);
     flux=vec3(.22,.71,1.85)*power*1.85*(1.-smoothstep(.63,1.,u));
     vKind=1.;
   } else {

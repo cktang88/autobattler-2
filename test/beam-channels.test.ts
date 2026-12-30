@@ -161,7 +161,7 @@ test('the two real collimators move together and the weld cools without a new fl
   const src=new Vector3(1,4,3), dest=new Vector3(14,1,2);
   let lock:number|undefined=0;
   const ignite=()=>fx.ignite(0,0,0,14,0,0,new Color(),.17,.24,1.8,()=>src,{
-    interval:.2,tail:.62,key:3,target:42,profile:BeamProfile.Focus,
+    interval:.2,tail:.62,key:3,target:42,profile:BeamProfile.Focus,aperture:.144,
     heldFocus:()=>lock,contact:()=>dest,twin:t=>t.copy(src).setZ(src.z+.32),
   });
   const g=spray.geometry;
@@ -171,8 +171,9 @@ test('the two real collimators move together and the weld cools without a new fl
     src.y-=.01;
     dest.x+=.032;
     if (i%12===0) ignite();
-    fx.update(1/60,.65,(a,b,charge,energy,puff)=>{
+    fx.update(1/60,.65,(a,b,charge,energy,puff,_size,twin)=>{
       if (puff) vent.push(i);
+      assert.deepEqual(twin,src.clone().setZ(src.z+.32));
       assert.ok(charge<=lock!);
       assert.deepEqual(a,src);
       assert.deepEqual(b,dest);
@@ -180,6 +181,7 @@ test('the two real collimators move together and the weld cools without a new fl
       light.push(energy);
     });
     assert.equal(g.instanceCount,1);
+    assert.equal(fx.mesh.geometry.getAttribute('iDrive').getW(0),Math.fround(.144));
     assert.equal(g.getAttribute('iGun').getY(0),Math.fround(src.y));
     assert.equal(g.getAttribute('iTwin').getZ(0),Math.fround(src.z+.32));
     assert.equal(g.getAttribute('iPlate').getX(0),Math.fround(dest.x));

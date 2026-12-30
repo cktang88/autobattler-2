@@ -82,6 +82,8 @@ const vertex = /* glsl */ `
     vDrive = vec4(iDrive.x, pump, length(iB.xyz-iA.xyz), iDrive.z);
     vSigma = sigma / pixel;
     if (part == 0.) {
+      // Pupil width in beam radii. The shaft uses no flare coordinates.
+      vLens.x=iDrive.w/max(.0001,sigma);
       // Orthogonal to the projected line, including when an end crosses
       // the camera plane. Avoid exploding quads for end-on shots.
       vec2 side = vec2(-vAxis.y,vAxis.x);
@@ -353,7 +355,7 @@ export class BeamChannels {
     if (key !== undefined) this.sustained.set(key,f);
   }
 
-  update(dt:number, hdr:number, burn?:(a:T.Vector3,b:T.Vector3,charge:number,strength:number,vent:boolean,size:number)=>void) {
+  update(dt:number, hdr:number, burn?:(a:T.Vector3,b:T.Vector3,charge:number,strength:number,vent:boolean,size:number,twin:T.Vector3)=>void) {
     let n=0;
     this.heat.clear();
     const [a,b,color,power,phase] = this.streams;
@@ -398,12 +400,12 @@ export class BeamChannels {
       f.focus += (level-f.focus)*(1-Math.exp(-step*22));
       const size=f.options.focusScale??1;
       if (profile===BeamProfile.Focus) {
+        const twin=(left>0 && f.options.twin?.(this.other))||f.a;
         if (shaft>0 && burn) {
           const vent=Math.floor(f.age*16+1e-7)>Math.floor(lastAge*16+1e-7);
-          burn(f.a,f.b,f.focus,shaft,vent,size);
+          burn(f.a,f.b,f.focus,shaft,vent,size,twin);
         }
-        const twin=left>0 && f.options.twin?.(this.other);
-        this.spray.add(f.a,f.b,twin||f.a,f.focus,f.age,Math.max(0,-left),f.seed,shaft,hdr,size);
+        this.spray.add(f.a,f.b,twin,f.focus,f.age,Math.max(0,-left),f.seed,shaft,hdr,size);
       }
       const width=f.width * (profile===BeamProfile.Focus ? 1+.83*f.focus : 1);
       a.setXYZW(n,f.a.x,f.a.y,f.a.z,width);
