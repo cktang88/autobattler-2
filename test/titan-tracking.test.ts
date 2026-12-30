@@ -8,6 +8,37 @@ import { Battle } from '../src/shared/sim/battle.ts';
 import { RANGE_KEEP } from '../src/shared/sim/types.ts';
 import { stationOffsets } from '../src/shared/sim/stations.ts';
 
+test('a tracking wrist leads its approaching target without changing any simulation events', () => {
+  const fight=()=>{
+    const b=new Battle({seed:1,sides:[{designs:[],units:[]},{designs:[],units:[]}]});
+    b.spawnBlock(0,1,{id:'t',name:'Titan',chassis:'titan',mobility:'titanlegs',mounts:[null,'avenger',null]},1,[{x:47,y:61}]);
+    b.spawnBlock(1,2,{id:'s',name:'Scout',chassis:'scout',mobility:'wheels',mounts:['mg']},1,[{x:53,y:35}]);
+    return b;
+  };
+  const b=fight(), control=fight(), [u,v]=b.units;
+  const pin=stationOffsets(u.design,u.stats.size)[1];
+  let fired=false;
+  for (let i=0;i<120 && !b.done;i++) {
+    const c=Math.cos(u.angle), s=Math.sin(u.angle);
+    const x=u.x+c*pin.x-s*pin.y, z=u.y+s*pin.x+c*pin.y;
+    const point={x:v.x,y:v.y}, shifted={x:v.x-.2,y:v.y+.1};
+    b.trackingLead(0,1,1,x,z,point);
+    b.trackingLead(0,1,1,x,z,shifted);
+    assert.ok(Math.abs(point.x-shifted.x-.2)<1e-8 && Math.abs(point.y-shifted.y+.1)<1e-8);
+    const lead=Math.hypot(point.x-v.x,point.y-v.y);
+    b.step();
+    control.step();
+    assert.deepEqual(b.events,control.events);
+    for (const e of b.events) if (!fired && e.t==='fire' && e.unit===0) {
+      fired=true;
+      assert.ok(lead>1,'a moving scout needs lead');
+      assert.ok(Math.hypot(point.x-e.aimX!,point.y-e.aimY!)<.6,'within the rotary gun dispersion');
+    }
+  }
+  assert.ok(fired);
+  assert.deepEqual(b.units,control.units);
+});
+
 test('Titan hands off tracking to each live bore without swinging the waist or consuming a tube', ctx => {
   const globals=globalThis as {document?:unknown};
   const old=globals.document, previous=foundryEnabled();

@@ -1436,6 +1436,17 @@ export class Battle {
     return this.ints[id]?.wpns[mount]?.preaim ?? -1;
   }
 
+  /** Apply projectile lead to an interpolated render point. Use the same
+   * intercept as fire control without advancing acquisition or the mount. */
+  trackingLead(id:number, mount:number, target:number, mx:number, my:number, at:{x:number;y:number}):void {
+    const I=this.ints[id], w=I?.wpns[mount], t=this.units[target];
+    if (!w || !t?.alive) return;
+    const dx=at.x-t.x, dy=at.y-t.y;
+    this.aimPoint(I,w,t,mx,my,at);
+    at.x+=dx;
+    at.y+=dy;
+  }
+
   /** Visual cue only. A fast jet can traverse the pre-aim band between
    * scans. Use its existing flight goal to start travel of the bay doors.
    * The last stick may still have a second round on the shuttle after
@@ -2080,8 +2091,7 @@ export class Battle {
    *  projectile speed meets a target moving at its current velocity (artillery and rockets need this most; fast
    *  rounds get a small lead so they reliably connect). Homing missiles, beams, rails, lightning and melee aim at
    *  the target itself. A target that changes course after the shot can still slip a slow shell. */
-  private aimPoint(I: Internal, w: Wpn, t: SimUnit, mx: number, my: number): { x: number; y: number } {
-    const p = this.aimScratch;
+  private aimPoint(I: Internal, w: Wpn, t: SimUnit, mx: number, my: number, p=this.aimScratch): { x: number; y: number } {
     p.x = t.x; p.y = t.y;
     const kind = w.def.projectile ?? 'bullet';
     if (kind === 'missile' || kind === 'beam' || kind === 'rail' || kind === 'lightning' || kind === 'melee' || kind === 'flame' || kind === 'none') return p;

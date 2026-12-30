@@ -318,9 +318,12 @@ export class Rig {
    * Peek at the next tube without advancing its feed or checking a shot. */
   trackShoulder(i:number, point:THREE.Vector3, dt:number) {
     const gun=this.turrets[i];
-    if (!gun?.shoulderArc || gun.host!==undefined || !gun.muzzles.length) return;
+    if (!gun?.shoulderArc || !gun.muzzles.length) return;
     this.dirty=true;
-    this.lays.set(gun.yaw,{mount:-1,gun,point,tube:this.peekBarrel(i),arc:false,slew:Math.min(1,dt*22)});
+    // A free wrist can catch a crossing contact faster than the waist
+    // moving the entire upper body and both arms.
+    const slew=Math.min(1,dt*(gun.host===undefined ? 22 : 32));
+    this.lays.set(gun.yaw,{mount:-1,gun,point,tube:this.peekBarrel(i),arc:false,slew});
   }
   /** A discharge must leave the tube on the current pose. Queue the solve
    * until the transform walk reaches this bearing, parent before child. */
@@ -803,7 +806,7 @@ export class Rig {
       const ids=this.tpl.design.mounts;
       const mixed=ids[this.turrets.indexOf(main)]!==ids[this.turrets.indexOf(sister)];
       // A firing wrist always has priority over its host's tracking order.
-      if ((!a || a.slew!==undefined) && b) this.lays.set(main.yaw,{...b,mount:-1,tube:0,gun:main,arc:mixed||b.arc});
+      if ((!a || a.slew!==undefined) && b && b.slew===undefined) this.lays.set(main.yaw,{...b,mount:-1,tube:0,gun:main,arc:mixed||b.arc});
       if (a && a.slew===undefined && !b && sharedAxle) {
         sister.yaw.rotation.y=0;
         if (!mixed) sister.pitch.rotation.z=main.pitch.rotation.z;

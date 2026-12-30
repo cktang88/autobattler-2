@@ -90,8 +90,8 @@ interface PSnap { x: number; y: number; z: number; angle: number; progress: numb
 interface UView {
   rig: Rig;
   fireLines?: ({point:THREE.Vector3; until:number; cutting?:boolean; lastTubeTick?:number; tube:number; arc:boolean; target?:number; dx?:number; dz?:number}|undefined)[];
-  /** A single leading shoulder steers the waist. */
-  shoulderTarget?: THREE.Vector3;
+  /** Each wrist follows its own intercept on the shared waist. */
+  shoulders?: {pin:Readonly<{x:number;y:number}>; point:THREE.Vector3}[];
   lx: number; ly: number; seen: boolean;
   /** heading drawn last frame (gear animation: walkers step round while turning on the spot) */
   la?: number;
@@ -1550,24 +1550,24 @@ export class FieldView3D implements BattleView {
             const d=Math.hypot(target.x-(pivot?.x??x),target.y-(pivot?.z??y));
             rig.elevate(i,artilleryPitch(def,d,m.arcSpeed),dt,7);
           } else rig.elevate(i,.075,dt,3.5);
-        } else if (target?.alive && drive.shoulderArc && drive.host===undefined && u.design.chassis==='titan') {
+        } else if (target?.alive && drive.shoulderArc && (u.design.chassis==='titan' ||
+            (drive.host===undefined && (u.design.chassis==='warlord' || u.design.chassis==='arachne')))) {
           // The simulation slews from the arm's resting station. Aim the
           // waist at the resulting world point so toe-in is applied once,
           // with the same shoulder span as the upcoming discharge.
-          const pin=stationOffsets(u.design,u.stats.size)[i];
+          const {pin,point}=(v.shoulders??=[])[i]??={pin:stationOffsets(u.design,u.stats.size)[i],point:new THREE.Vector3()};
           const ox=x+pin.x*ca0-pin.y*sa0, oz=y+pin.x*sa0+pin.y*ca0;
           const at=this.drawnAt(target);
-          const dx=at.x-ox, dz=at.y-oz;
           const ray=def.projectile==='beam' || def.projectile==='lightning';
           const rail=def.projectile==='rail';
-          if (ray || rail || def.projectile==='orb') {
-            const correction=normAng(Math.atan2(dz,dx)-bearing);
-            bearing+=correction*clamp((.65-Math.abs(correction))/.32,0,1);
-          }
+          if (!ray && !rail) this.battle?.trackingLead(u.id,i,id,ox,oz,at);
+          const dx=at.x-ox, dz=at.y-oz;
+          const correction=normAng(Math.atan2(dz,dx)-bearing);
+          bearing+=correction*clamp((.65-Math.abs(correction))/.32,0,1);
           // A piercing rail continues beyond the first victim. A beam
           // stops on its near surface, measured from the moving muzzle.
           const d=rail ? def.range!*u.stats.rangeMult*RANGE_KEEP : Math.hypot(dx,dz);
-          track=v.shoulderTarget??=new THREE.Vector3();
+          track=point;
           track.set(ox+Math.cos(bearing)*d,rail ? GUN_H : this.unitHeight(id,byId),oz+Math.sin(bearing)*d);
           const victim=ray && this.bu.get(id)?.rig;
           const tip=victim && hadPose && rig.muzzleWorld(i,_v3b,rig.peekBarrel(i));
