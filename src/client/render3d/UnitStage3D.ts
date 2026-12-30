@@ -141,15 +141,20 @@ export class UnitStage3D {
     const d = typeof devicePixelRatio === 'number' && devicePixelRatio > 0 ? devicePixelRatio : 1;
     this.renderer.setPixelRatio(Math.min(1.5, d));
     const toSun: V3 = [-SUN[0], SUN[1], SUN[2]];
-    const stage = setupStage(this.renderer, this.scene, { studio: true, fog: true, shadowRes: 2048, sun: toSun });
+    const stage = setupStage(this.renderer, this.scene, { studio: true, hangar: true, fog: true, shadowRes: 2048, sun: toSun });
     this.sun = stage.sun;
-    this.sun.color.set(0xffd59e);
-    this.sun.intensity = 3.25;
-    this.scene.environmentIntensity = .4;
+    this.sun.color.set(0xffdbb2);
+    this.sun.intensity = 3.48;
+    this.scene.environmentIntensity = .38;
+    // Warm low light from the bank of lamps in the right workshop.
+    // The sky opening behind the vehicle supplies the cool backlight.
+    stage.back.position.set(1,.224,.263);
+    stage.back.color.set(0xffb472);
+    stage.back.intensity=1.91;
     stage.hemi.color.set(0xb4cee6);
     // The broad sky opening rakes the back edges. The overhead key
     // remains the only shadow caster, locked to the room.
-    const yard = new THREE.DirectionalLight(0xb5defe, 1.27);
+    const yard = new THREE.DirectionalLight(0xb3daff, 1.76);
     yard.position.set(-.21,.41,-1);
     this.scene.add(yard);
     this.outline.sun = this.sun;
@@ -158,7 +163,7 @@ export class UnitStage3D {
     this.post = setupPost(this.renderer, this.scene, this.camera, 512, 512, { ao: true, bloom: true, grade: true, shimmer: true });
     this.outline.install(this.post.composer.passes, (p, i) => this.post.composer.insertPass(p, i));
     if (this.post.bloom) this.post.bloom.strength = 0.34;
-    excludeFromAO(this.post.gtao, this.lift.mesh, this.hangar.shade, this.hl, this.rings);
+    excludeFromAO(this.post.gtao, this.lift.mesh, this.hangar.shade, this.hangar.scatter, this.hl, this.rings);
     this.scene.add(this.deck.mesh,this.hangar.root,this.lift.mesh);
     this.scene.background = new THREE.Color('#101923');
     this.scene.fog = new THREE.Fog('#576c82', 28, 158);

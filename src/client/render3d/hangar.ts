@@ -5,6 +5,7 @@ import { hangarCrew } from './hangarCrew.ts';
 import { hangarTools } from './hangarTools.ts';
 import { maintenanceHall } from './maintenanceHall.ts';
 import { hoist } from './hoist.ts';
+import { hangarScatter } from './hangarScatter.ts';
 import { aircraftJack, jackStands } from './hangarJacks.ts';
 import type { Rig } from './units-adapter.ts';
 
@@ -89,6 +90,7 @@ export class Hangar {
       fragmentShader:`varying vec2 q;
         void main(){float f=max(0.,1.-dot(q,q));gl_FragColor=vec4(.004,.006,.008,.78*f*f);}`,
     }),6);
+  readonly scatter=hangarScatter();
   private bay:T.Group;
   private crane:T.Mesh;
   readonly cranePose = {value:new T.Vector2(-1.26,1)};
@@ -103,7 +105,7 @@ export class Hangar {
     const crane=this.crane=batch(hoist());
     crane.position.z=-1.26;
     crane.castShadow=crane.receiveShadow=false;
-    this.bay.add(crane);
+    this.bay.add(crane,this.scatter);
     this.props=[...hangarCrew().children,...hangarTools().children].map(o=>batch(o));
     for(const p of this.props) p.castShadow=false;
     this.root.add(this.bay,...this.props,this.cradle,this.shade);
@@ -116,6 +118,8 @@ export class Hangar {
     const tall=T.MathUtils.smoothstep(vehicleHeight/Math.max(.8,radius),1.02,1.41);
     this.crane.scale.y=1+tall*.168;
     this.crane.position.z=-1.26-.26*tall;
+    this.scatter.position.copy(this.crane.position);
+    this.scatter.scale.copy(this.crane.scale);
     this.cranePose.value.set(this.crane.position.z,this.crane.scale.y);
     this.cradle.visible=liftHeight>0;
     if(this.cradle.visible){

@@ -29,11 +29,11 @@ export interface Stage {
 }
 
 /** Procedural sky dome rendered once into a PMREM environment: warm horizon haze, cool zenith, dark ground, hot sun disc. */
-function skyEnvironment(renderer: THREE.WebGLRenderer, sunDir: THREE.Vector3, studio: boolean, battle: boolean): THREE.Texture {
+function skyEnvironment(renderer: THREE.WebGLRenderer, sunDir: THREE.Vector3, studio: boolean, battle: boolean, hangar:boolean): THREE.Texture {
   const s = new THREE.Scene();
   const mat = new THREE.ShaderMaterial({
     side: THREE.BackSide,
-    defines: studio ? { STUDIO: 1 } : battle ? { BATTLE: 1 } : {},
+    defines: hangar ? { STUDIO: 1, HANGAR: 1 } : studio ? { STUDIO: 1 } : battle ? { BATTLE: 1 } : {},
     uniforms: { sunDir: { value: sunDir.clone().normalize() } },
     vertexShader: 'varying vec3 vD; void main(){ vD = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
     fragmentShader: /* glsl */ `
@@ -74,6 +74,18 @@ function skyEnvironment(renderer: THREE.WebGLRenderer, sunDir: THREE.Vector3, st
           float windowY = 1.0 - smoothstep(0.08, 0.13, abs(h - 0.34));
           c += vec3(3.7, 4.6, 5.5) * windowY * smoothstep(0.72, 0.8, abs(d.z));
         #endif
+        #ifdef HANGAR
+          // Reflect the strip of workshop windows, the open portal and
+          // the paired work lamps. Baked once at stage creation.
+          c *= mix(vec3(.56,.63,.71),vec3(.97),smoothstep(.04,.69,h));
+          float east = smoothstep(.55,.94,d.x);
+          float stripY=1.-smoothstep(.04,.078,abs(h-.224));
+          c += vec3(8.1,4.03,1.43)*east*stripY;
+          c += vec3(2.65,3.3,4.11)*smoothstep(.875,.96,-d.z)
+            *(1.-smoothstep(.21,.32,abs(h-.125)));
+          float work = dot(vec3(abs(d.x),d.y,d.z),normalize(vec3(1.199,.275,-.972)));
+          c += vec3(9.4,5.31,1.75)*smoothstep(.982,.999,work);
+        #endif
         gl_FragColor = vec4(c, 1.0);
       }`,
   });
@@ -86,12 +98,12 @@ function skyEnvironment(renderer: THREE.WebGLRenderer, sunDir: THREE.Vector3, st
 
 /** o.sun: sun position relative to the view target (direction + height; default up-left-front). A sun from the side and
  *  a little behind the subject (as seen by the camera) gives form and visible glints on painted plates. */
-export function setupStage(renderer: THREE.WebGLRenderer, scene: THREE.Scene, o: { studio?: boolean; battle?: boolean; shadowRes?: number; fog?: boolean; sun?: [number, number, number] } = {}): Stage {
+export function setupStage(renderer: THREE.WebGLRenderer, scene: THREE.Scene, o: { studio?: boolean; hangar?: boolean; battle?: boolean; shadowRes?: number; fog?: boolean; sun?: [number, number, number] } = {}): Stage {
   const fogCol = new THREE.Color('#6f6a58');
   scene.background = fogCol;
   if (o.fog !== false) scene.fog = new THREE.Fog(fogCol, 110, 300);
   const sunPos = new THREE.Vector3(...(o.sun ?? [-30, 40, 20]));
-  scene.environment = skyEnvironment(renderer, sunPos, !!o.studio, !!o.battle);
+  scene.environment = skyEnvironment(renderer, sunPos, !!o.studio, !!o.battle, !!o.hangar);
   scene.environmentIntensity = 0.52;
   // strong warm key + low sky fill (the PMREM sky environment does most of the fill and all the reflections on the
   // painted-metal unit materials) + a faint cool back light: forms get a clear lit side and shadow side
