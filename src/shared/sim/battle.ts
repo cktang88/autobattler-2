@@ -1069,7 +1069,10 @@ export class Battle {
         if (I.escortBlock >= 0) this.refreshEscort(I);
         if ((I.prio !== 'closest' || I.focus) && I.mainW && !I.blocker && I.goal >= 0) {
           const pt = this.pickTarget(I, I.mainW, 1.5);
-          if (pt >= 0) I.goal = pt;
+          // Automatic focus on a long-range defensive gun must not pull a bomber off its ground run.
+          // The gun still tracks and fires independently. Explicit priority orders take precedence.
+          const bombing = I.airRole === 'bomber' && !this.units[I.goal].flying && I.prio === 'closest';
+          if (pt >= 0 && !(bombing && this.units[pt].flying)) I.goal = pt;
         }
       }
       const goal = I.goal >= 0 ? this.units[I.goal] : null;
@@ -1424,7 +1427,7 @@ export class Battle {
    *  role weight scales the squared distance, so a much nearer target still wins over a far preferred one. */
   private airGoal(I: Internal, foes: ArrayLike<number>, nf: number, aggro = Infinity, core = -1): number {
     const u = I.u, units = this.units, role = I.airRole;
-    let best = -1, bestS = Infinity;
+    let best = -1, bestS = Infinity, air = -1, airS = Infinity;
     for (let k = 0; k < nf; k++) {
       const j = foes[k];
       const o = units[j];
@@ -1434,11 +1437,19 @@ export class Battle {
       let sc = dx * dx + dy * dy;
       if (sc > aggro && j !== core) continue;
       if (role === 'fighter') sc *= o.flying ? 0.08 : 3;
-      else if (role === 'bomber') { if (o.flying) continue; sc /= Math.max(1, O.valueVal / 20); }
+      else if (role === 'bomber') {
+        // Defensive guns can clean up aircraft once there is nothing left to bomb.
+        // Keep the fallback separate: even a passing aircraft cannot outweigh a viable ground run.
+        if (o.flying) {
+          if (sc < airS) { airS = sc; air = j; }
+          continue;
+        }
+        sc /= Math.max(1, O.valueVal / 20);
+      }
       else if (role === 'harasser') sc *= o.flying ? 2 : O.isSupport || o.stats.range >= 10 ? 0.25 : 1;
       if (sc < bestS) { bestS = sc; best = j; }
     }
-    return best;
+    return best >= 0 ? best : air;
   }
 
   /** distance from a world point to the nearest point of O's oriented footprint box (0 inside) */

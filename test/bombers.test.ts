@@ -103,6 +103,57 @@ const SFORT = D('sfort', 'superfortress', 'jet', ['heavybomb', 'bombs', 'bombs',
 const DREAD = D('dread', 'dreadnought', 'gravlift', ['avenger', 'heavybomb', 'bombs', null, 'plateM', 'shieldL', 'pointdef']);
 const isBomb = (id: string | null) => !!id && !!MODULES.find((m) => m.id === id)?.resupply;
 
+// A crossing ship is already in defensive gun range. With no ground objective the same ship
+// starts well outside that range, so a bomber has to leave its idle orbit to shoot.
+function defensiveSortie(d: Design, ground: boolean) {
+  assert.deepEqual(validateDesign(d, true), [], d.id);
+  const ship = D('ship', 'dreadnought', 'gravlift', [null, null, null, null, null, null, 'sensor']);
+  const tank = D('tank', 'bastion', 'anchor', ['cannon', 'plateM', null]);
+  const b = new Battle({ seed: 5, sides: [{ designs: [], units: [] }, { designs: [], units: [] }] });
+  const x = FIELD_W / 2, y = FIELD_H / 2;
+  b.spawnBlock(0, 1, d, 1, [{ x, y: y + 13 }]);
+  b.spawnBlock(1, 2, ship, 3, [ground ? { x: x + 7, y: y + 5 } : { x: x + 2, y: y - 13 }], 90);
+  if (ground) b.spawnBlock(1, 3, tank, 3, [{ x, y: y - 18 }], 90);
+  const goals = new Set<number>(), shots = new Set<string>();
+  let closest = Infinity;
+  while (!b.done && b.tick < 20 * 15) {
+    b.step();
+    const [jet, air] = b.units;
+    closest = Math.min(closest, Math.hypot(jet.x - air.x, jet.y - air.y));
+    goals.add((b as unknown as { ints: { goal: number }[] }).ints[0].goal);
+    for (const e of b.events) if (e.t === 'fire' && e.unit === 0) {
+      assert.equal(e.target, isBomb(e.moduleId) ? 2 : 1, `${d.id} aimed ${e.moduleId} at ${e.target}`);
+      shots.add(e.moduleId);
+    }
+  }
+  return { goals, shots, closest };
+}
+
+const defended = [
+  D('strat-aa', 'strategic', 'jet', ['flak', null, 'heavybomb', null, null, null]),
+  D('sfort-aa', 'superfortress', 'jet', ['flak', 'heavybomb', null, null, null, null, null, null, null, null]),
+];
+
+test('bombers with defensive guns pursue aircraft when alone without releasing bombs on them', () => {
+  for (const d of defended) {
+    const { goals, shots, closest } = defensiveSortie(d, false);
+    assert.deepEqual(goals, new Set([1]), d.id);
+    assert.ok(closest < computeStats(d).range, `${d.id} stayed ${closest} cells away`);
+    assert.deepEqual(shots, new Set(['flak']), d.id);
+  }
+  const unarmed = defensiveSortie(STRAT, false);
+  assert.deepEqual(unarmed.goals, new Set([-1]));
+  assert.equal(unarmed.shots.size, 0);
+});
+
+test('a closer aircraft draws defensive fire without diverting the bomber from its ground run', () => {
+  for (const d of defended) {
+    const { goals, shots } = defensiveSortie(d, true);
+    assert.deepEqual(goals, new Set([2]), d.id);
+    assert.deepEqual(shots, new Set(['heavybomb', 'flak']), d.id);
+  }
+});
+
 test('giant and titan bombers: legal single-unit bombers, slower than the strato and too big to jink', () => {
   const strato = computeStats(D('strato', 'stratobomber', 'jet', ['bombs', 'bombs', null, 'shieldL']));
   for (const d of [STRAT, SFORT, DREAD]) {
