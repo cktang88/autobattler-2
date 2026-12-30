@@ -1587,7 +1587,7 @@ function paintChip(paint: readonly [number, number, number] | undefined, dirt: r
 /** muzzle flash families (Fx3D.muzzleFx) */
 export type TrailKind = 'contrail' | 'rocket' | 'incend' | 'missile' | 'bigMissile' | 'shell' | 'heavyShell' | 'firebomb' | 'gauss' | 'spark' | 'orb' | 'flame' | 'bullet';
 export type WispKind = 'steam' | 'oil' | 'black' | 'elec' | 'dust';
-export type MuzzleKind = 'inferno' | 'siegeplasma' | 'gun' | 'gatling' | 'blast' | 'darts' | 'cannon' | 'smoothbore' | 'concussion' | 'ordnance' | 'he' | 'gauss' | 'sniper' | 'rocket' | 'missile' | 'mortar' | 'flak' | 'ac';
+export type MuzzleKind = 'inferno' | 'siegeplasma' | 'gun' | 'gatling' | 'blast' | 'darts' | 'cannon' | 'smoothbore' | 'concussion' | 'grenade' | 'ordnance' | 'he' | 'gauss' | 'sniper' | 'rocket' | 'missile' | 'mortar' | 'flak' | 'ac';
 
 export interface GlowDef { x: number; y: number; z: number; size: number; life: number; ramp?: Ramp }
 
@@ -2190,13 +2190,14 @@ export class Fx3D {
     const cool = kind === 'gauss' || kind === 'sniper';
     // Closely paired autocannons light the same patch of armour. A hot,
     // short pulse keeps the flash local to each tube during a burst.
+    const grenade=kind==='grenade';
     const pressure=kind==='concussion';
     const smooth=kind==='smoothbore';
     const scatter=kind==='blast' || kind==='darts';
     const rapid = kind==='gun' || kind==='ac' || kind==='gatling';
     const jet = rapid ? rapidFlash(kind,s,diameter) : 0;
     const coupling = rapid ? jet / rapidFlash(kind,s,0) : 1;
-    const gain = this.hdr * k * (.25+.75*coupling) * (pressure ? .33 : smooth ? .72 : scatter ? .215 : kind === 'gun' ? .46 : kind === 'ac' ? .52 : 1);
+    const gain = this.hdr * k * (.25+.75*coupling) * (grenade ? .23 : pressure ? .33 : smooth ? .72 : scatter ? .215 : kind === 'gun' ? .46 : kind === 'ac' ? .52 : 1);
     // Keep a burst's reflected light on the fork and the first armor
     // plate. A small gun should never wash out its whole vehicle.
     const pool = rapid ? Math.min(.85+s*2.4,.32+jet*5) : .85+s*2.4;
@@ -2325,6 +2326,14 @@ export class Fx3D {
       case 'sniper': { // a long thin tongue, muzzle-brake side jets and a puff of dust
         this.gunFlash(x, y, z, nx, nz, 0.12 + s * 0.8, 2, true, h, 1.6, 0.06, RAMPS.ignition, ny);
         this.puff(x + nx * 0.3, y, z + nz * 0.3, nx * 1.5, 0.2, nz * 1.5, R(0.6, 1.0), s * 0.4, s * 1.4, R(-1, 1), 2.5, 0, 1, RAMPS.smokeLight);
+        break;
+      }
+      case 'grenade': {
+        const q=Math.min(.34,.15+2.6*(diameter || .064));
+        this.tongue(x,y,z,nx,ny,nz,1.34*q,3.71,.052,RAMPS.ignition,h*.62);
+        const gas=3.85*q;
+        this.alpha.emit(x+nx*q*.23,y+ny*q*.23,z+nz*q*.23,
+          nx*gas+this.windX,ny*gas+.24,nz*gas+this.windZ,.48,.51*q,2.2*q,R(-1,1),3.8,.55,2,RAMPS.powder);
         break;
       }
       case 'mortar': {

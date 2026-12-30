@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Color, InstancedBufferGeometry, InstancedMesh, Matrix4, Mesh, Vector3 } from 'three';
+import { fragmentation } from '../src/client/render3d/fragmentation.ts';
 import { PressureFronts } from '../src/client/render3d/pressureFront.ts';
 import { Fx3D, type MuzzleKind } from '../src/client/render3d/fx3d.ts';
 
@@ -41,7 +42,7 @@ function withEffects(check: (fx: Fx3D) => void) {
 }
 
 test('muzzle flames follow posed barrels and opposing brake ports through elevation', () => withEffects(fx => {
-  const kinds: MuzzleKind[] = ['gun', 'gatling', 'smoothbore', 'concussion', 'cannon', 'ordnance', 'he', 'ac', 'gauss', 'mortar', 'sniper', 'flak', 'inferno', 'siegeplasma'];
+  const kinds: MuzzleKind[] = ['gun', 'gatling', 'smoothbore', 'concussion', 'grenade', 'cannon', 'ordnance', 'he', 'ac', 'gauss', 'mortar', 'sniper', 'flak', 'inferno', 'siegeplasma'];
   const braked = new Set<MuzzleKind>(['concussion', 'cannon', 'ordnance', 'he', 'ac', 'sniper', 'flak']);
   const tip = new Vector3(1, 2, 3);
   const axes = [
@@ -159,4 +160,26 @@ test('chain strikes step between moving contacts with each flash occurring only 
   assert.deepEqual(strikes,[[1,0],[2,1.2]]);
   fx.update(.23);
   assert.equal(fx['bolts'].length,0);
+}));
+
+test('grenade fragments reflect away from armor and scatter all around a ground hit', () => withEffects(fx => {
+  for (const normal of [new Vector3(.6, 0, -.8), new Vector3(0, 1, 0)]) {
+    fx.clear();
+    fragmentation(fx, 1, normal.y ? 0 : .6, 3, 1.6, normal.x, normal.z);
+    fx.update(.01);
+    const fan: Vector3[] = [];
+    fx.group.traverse(o => {
+      if (!(o instanceof Mesh) || !(o.geometry instanceof InstancedBufferGeometry)) return;
+      const { iTex, iVel } = o.geometry.attributes;
+      if (!iTex || !iVel) return;
+      for (let i = 0; i < o.geometry.instanceCount; i++) {
+        if (Math.floor(iTex.getX(i)) === 3) fan.push(new Vector3().fromBufferAttribute(iVel, i));
+      }
+    });
+    assert.ok(fan.length >= 4);
+    assert.ok(fan.every(v => v.dot(normal) > 0));
+    if (normal.y) for (const axis of ['x', 'z'] as const) {
+      assert.ok(fan.some(v => v[axis] > 0) && fan.some(v => v[axis] < 0));
+    }
+  }
 }));

@@ -10,6 +10,7 @@ import { batteryLane, breechBlast, incendiaryHit, nuclearHit, payloadWake, purge
 import { GravityRelease, dispenserCell } from './gravity-release.ts';
 import { gravityRoll, STORE_PAINT, vaneDeployment } from './gravityBody.ts';
 import { discharge, readElectrodes, type ArcContact } from './discharge.ts';
+import { fragmentation } from './fragmentation.ts';
 import { PressureFronts } from './pressureFront.ts';
 import { ordnanceScale } from './ordnance.ts';
 import { BattleQueue } from './battleQueue.ts'
@@ -316,7 +317,7 @@ function famOf(def: ModuleDef | undefined): Fam {
 
 const MUZZLE: Partial<Record<Fam, MuzzleKind>> = {
   mg: 'gun', twinmg: 'gun', hmg: 'gun', gatling: 'gatling', shotgun: 'blast', flechette: 'darts', ac: 'ac', apc: 'cannon', he: 'he',
-  gauss: 'gauss', sniper: 'sniper', rocket: 'rocket', incend: 'rocket', missile: 'missile', bigMissile: 'missile', grenade: 'mortar',
+  gauss: 'gauss', sniper: 'sniper', rocket: 'rocket', incend: 'rocket', missile: 'missile', bigMissile: 'missile', grenade: 'grenade',
   mortar: 'mortar', firebomb: 'mortar', howitzer: 'ordnance', cluster: 'ordnance', flak: 'flak', other: 'gun',
 };
 
@@ -3271,7 +3272,7 @@ export class FieldView3D implements BattleView {
         if (st.fam !== 'melee' && st.def?.impulse && st.def.impulse > 0 && su && !su.flying && v && Math.random() < 0.7) fx.dustPuff(e.x, e.y, 0.3 + v.rig.S * 0.12);
         // A pressure shell generates one coherent wave even when it
         // hits a whole squad. The hit events carry health and shield state.
-        if (e.moduleId==='concussion' || SELF_IMPACT.has(st.fam)) break;
+        if (e.moduleId==='concussion' || st.fam==='grenade' || SELF_IMPACT.has(st.fam)) break;
         // explosive rounds without a blast radius (AT missiles) burst on the plate they hit; AP shells punch in with a
         // penetrator flash. (Rounds with a splash radius get theirs in 'explode', placed on the hull they struck.)
         if (EXPLOSIVE.has(st.fam) && !(st.def?.splash && st.def.splash > 0) && su) {
@@ -3364,6 +3365,10 @@ export class FieldView3D implements BattleView {
         // blast on the plate and the fireball around it. (The cargo shell of a cluster round splits in the air.)
         let ex = e.x, ez = e.y, ey = 0;
         const imp = EXPLOSIVE.has(st.fam) && st.fam !== 'flak' && !(st.fam === 'cluster' && e.radius >= 1.1) ? this.impactFor(e.x, e.y, e.moduleId, byId) : null;
+        if (st.fam==='grenade') {
+          fragmentation(fx,imp?.x??e.x,imp?.y??0,imp?.z??e.y,e.radius,imp?.nx,imp?.nz);
+          break;
+        }
         if (e.moduleId==='concussion') {
           this.pressure.strike(fx,e.x,e.y,e.radius,this.time,imp);
           break;
@@ -3406,7 +3411,6 @@ export class FieldView3D implements BattleView {
             } else fx.pop(ex, ey, ez, r * 0.7);
             break;
           case 'he': fx.explosion(ex, ez, r * 1.25, 'fire', ey); fx.shockwave(e.x, e.y, r * 1.1); break; // HE: big blast + knockback dust
-          case 'grenade': fx.pop(ex, ey, ez, r * 0.65); fx.dirtGeyser(e.x, e.y, r * 0.45); break;
           case 'mortar': case 'howitzer': case 'bomb':
             if (st.def?.stun && st.fam === 'bomb') {
               // stun / EMP bombs: an electric burst crawling with arcs instead of a fireball
