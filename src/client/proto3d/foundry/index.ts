@@ -576,7 +576,8 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
       }else yaw.position.set(x*L,y*H,z*W);
       if(weaver){
         const second=!!outriggers[i-1]
-        t.depression=()=>1.207
+        // The low rear exchangers leave a steep channel behind the race.
+        t.depression=()=>1.37
         const pair=second||!!outriggers[i+1]
         if(pair)t.shoulderArc=.56
         if(second){

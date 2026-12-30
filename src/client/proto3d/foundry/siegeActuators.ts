@@ -132,17 +132,17 @@ export function weaverGills(g:Group){
     }
     // A hydraulic counterweight follows the low gun's recoil along the
     // underside of the radiator. Inboard, a probe tracks duct pressure.
-    fixed.turn('steel',[-258,28,248],[-407,-13,267],19,18,17)
-    fixed.turn('steel',[-381,-5,264],[-420,-16,269],23,22,15)
-    fixed.turn('brass',[-412,-14,268],[-419,-16,269],22,21,16)
-    rebound.turn('trim',[-321,11,256],[-455,-26,274],11,11,14)
-    rebound.turn('steel',[-444,-23,272],[-473,-31,276],18,19,15)
-    rebound.turn('recess',[-470,-31,276],[-480,-33,277],16,13,12)
-    fixed.turn('steel',[-344,32,175],[-407,54,151],15,14,15)
-    feeler.turn('trim',[-369,41,166],[-442,66,138],8,7,12)
-    feeler.turn('steel',[-430,62,142],[-456,71,132],16,14,12)
-    g.add(fixed.finish(),slide(rebound.finish(),'recoil',-.077,-.021,.01*s),
-      slide(feeler.finish(),'idle',-.029,.01,-.011*s))
+    fixed.turn('steel',[-258,28,248],[-391,-10,239],19,18,17)
+    fixed.turn('steel',[-367,-2,238],[-402,-13,239],23,22,15)
+    fixed.turn('brass',[-394,-11,238],[-401,-13,239],22,21,16)
+    rebound.turn('trim',[-289,20,245],[-428,-19,237],11,11,14)
+    rebound.turn('steel',[-416,-17,237],[-442,-23,237],18,19,15)
+    rebound.turn('recess',[-439,-23,237],[-449,-25,237],16,13,12)
+    fixed.turn('steel',[-344,32,175],[-365,40,167],15,14,15)
+    feeler.turn('trim',[-348,34,173],[-398,51,154],8,7,12)
+    feeler.turn('steel',[-387,47,158],[-412,55,149],16,14,12)
+    g.add(fixed.finish(),slide(rebound.finish(),'recoil',-.057,-.013,-.002*s),
+      slide(feeler.finish(),'idle',-.024,.008,-.009*s))
   }
 }
 

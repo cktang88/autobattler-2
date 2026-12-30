@@ -1,10 +1,11 @@
+import { weaverApron, weaverBowl, weaverProw } from './weaverBowl.ts'
 import { weaverGills, weaverDirector } from './siegeActuators.ts'
 import { slide } from './actuator.ts'
 import { forge } from './walkingPress.ts'
 
 // The capital gun traverses in the arch below the four hips. Its
 // independent air-defense saddle rides on top of the spine.
-export const weaverPin={pivot:.069,race:-.149,throw:.009,height:-.206,arm:.318,rise:.144,span:.109}
+export const weaverPin={pivot:.069,race:-.149,throw:.009,height:-.206,arm:.337,rise:.166,span:.109}
 
 type Bench=ReturnType<typeof forge>
 
@@ -12,16 +13,16 @@ function exchanger(f:Bench,far:boolean) {
   const {cast,turn,sheet,pipe}=f
   // A high-pressure return runs along the inside of each outrigger.
   // Between the two radiator banks the central spine is open to daylight.
-  cast('steel',[-473,-52,-16,19,248],[-351,-58,41,49,223],
+  cast('steel',[-449,-54,-19,19,232],[-351,-58,41,49,223],
     [-194,-39,134,71,149],[-72,21,131,67,99])
-  cast('recess',[-483,-58,-8,27,242],[-391,-51,66,51,237],
+  cast('recess',[-458,-58,-8,27,237],[-391,-51,66,51,237],
     [-284,-23,93,63,206],[-211,51,103,42,185])
   turn('steel',[-466,-42,216],[-239,32,128],18,27,18)
-  turn('steel',[-445,-33,218],[-502,-58,238],29,24,16)
-  turn('recess',[-490,-53,234],[-507,-60,240],22,18,16)
-  sheet('steel',28,[-502,233,273,-15,-61],[-409,177,286,53,-33],
+  turn('steel',[-445,-33,218],[-469,-57,227],29,24,16)
+  turn('recess',[-457,-55,225],[-476,-60,229],22,18,16)
+  sheet('steel',28,[-457,226,254,-23,-61],[-395,177,274,46,-36],
     [-321,141,288,97,-7],[-258,104,265,126,56],[-144,73,209,161,113])
-  sheet('armor',23,[-521,248,277,-18,-61],[-443,199,293,41,-38],
+  sheet('armor',23,[-470,241,259,-29,-61],[-418,198,278,29,-42],
     [-389,178,302,65,-18],[-354,165,261,72,4])
   sheet('armor',31,[-363,225,298,42,-7],[-286,197,287,87,21],
     [-208,179,251,113,87],[-115,134,182,169,148])
@@ -31,7 +32,7 @@ function exchanger(f:Bench,far:boolean) {
   turn('recess',[-369,55,219],[-230,112,164],41,48,16)
   if(!far){
     turn('brass',[-371,76,191],[-232,138,144],6,6,12)
-    pipe(8,[-484,-30,278],[-401,-4,295],[-312,27,298],[-194,64,242])
+    pipe(8,[-452,-39,249],[-383,-13,284],[-312,27,298],[-194,64,242])
     pipe(7,[-423,-45,185],[-343,9,155],[-254,47,97],[-201,62,77])
     f.piston([-413,-38,202],[-228,-28,125],13)
     f.bolt(-415,35,226)
@@ -75,8 +76,8 @@ export function weaverShoulder(far:boolean,id:string,other?:string){
   const x=weaverPin.arm*1000,y=weaverPin.rise*1000
   const span=other?weaverPin.span*1000:0
   const hub=forge(far,1)
-  hub.turn('recess',[0,-7,0],[0,14,0],161,168,34)
-  hub.turn('steel',[0,11,0],[0,39,0],173,157,32)
+  hub.turn('recess',[0,-3,0],[0,12,0],145,159,36)
+  hub.turn('steel',[0,11,0],[0,27,0],157,142,36)
   hub.cast('steel',[-191,31,72,39],[-114,9,89,96],[-27,4,99,101],
     [104,19,66,73],[184,38,51,42])
   hub.cast('armor',[-186,49,74,39],[-108,54,117,66],[-6,78,118,52],[109,61,89,41])
@@ -122,13 +123,19 @@ export function weaverShoulder(far:boolean,id:string,other?:string){
       [4,h-29,h-8,143,131],[42,h-23,h-1,111,105])
     sheet('armor',18,[-123,h+7,h+37,109,73],[-48,h+23,h+64,137,99],
       [19,h+31,h+64,126,91],[65,h+21,h+43,107,92])
-    turn('steel',[138,118,z+39],[238,y+34,z+47],11,13,13)
-    turn('steel',[246,y+21,z+43],[x,y+28,z+55],9,10,12)
+    // A short boxed web, with the lifting jack underneath, carries
+    // both halves of each fork up and over the travelling hip.
+    cast('steel',[111,39,116,19,z+36],[172,67,142,23,z+48],
+      [259,116,180,20,z+56],[x-37,y-13,y+24,16,z+59])
+    sheet('armor',17,[133,z+28,z+78,132,107],[188,z+37,z+92,154,124],
+      [239,z+46,z+90,184,159],[291,z+50,z+83,199,176])
+    turn('steel',[138,118,z+39],[238,y+13,z+47],11,13,13)
+    turn('steel',[246,y+11,z+43],[x,y+28,z+55],9,10,12)
     if(!far){
       pipe(5,[-119,107,h+39],[-38,116,h+69],[31,109,h+59],[82,94,h+42])
-      pipe(6,[118,117,z+48],[156,139,z+63],[224,y+36,z+65],[282,y+29,z+76])
-      f.bolt(206,y-19,z+38)
-      f.bolt(249,y+35,z+32)
+      pipe(6,[118,117,z+48],[156,139,z+63],[224,y+13,z+65],[282,y+37,z+77],[x-9,y+28,z+69])
+      f.bolt(206,y-29,z+38)
+      f.bolt(249,y+32,z+32)
       f.bolt(x+3,y+29,z+52)
     }
     f.journal(x,y,span+61,29,25)
@@ -155,6 +162,7 @@ export function weaverShoulder(far:boolean,id:string,other?:string){
     }
     group.add(f.finish())
   }
+  weaverApron(group,far,span)
   if(!far)weaverDirector(group,span)
   return group
 }
@@ -171,11 +179,6 @@ export function weaverBody(far:boolean,main:string|undefined,arms:readonly strin
     [-51,-109,-16,102],[118,-99,-22,91],[239,-55,-2,33])
   cast('armor',[-192,-92,-21,71],[-138,-129,-59,85],[-51,-128,-78,77],
     [51,-107,-67,86],[115,-86,-31,51])
-  if(arms.length){
-    turn('steel',[26,143,0],[26,233,0],172,182,36)
-    turn('recess',[26,224,0],[26,253,0],183,176,37)
-    turn('steel',[26,241,0],[26,264,0],189,173,37)
-  }
   if(main&&!arms.length){
     // Without an AA saddle the power pack opens straight to the
     // roof. Two laterally offset fan towers carry the aft venturi.
@@ -214,6 +217,8 @@ export function weaverBody(far:boolean,main:string|undefined,arms:readonly strin
     core.optic(177,242,-24,15,'light')
   }
   const group=core.finish()
+  if(arms.length)group.add(weaverBowl(far))
+  if(main||arms.length)weaverProw(group,far)
   for(const side of [-1,1]){
     const f=forge(far,side),{turn,cast,sheet,pipe}=f
     if(main||arms.length){
@@ -223,11 +228,8 @@ export function weaverBody(far:boolean,main:string|undefined,arms:readonly strin
         [147,42,168,61,145],[292,44,124,36,136],[358,7,86,26,126])
       sheet('steel',38,[-119,62,227,233,139],[29,102,251,229,136],
         [124,74,221,225,129],[249,66,199,158,91],[389,49,153,64,29])
-      sheet('armor',34,[-99,81,228,247,156],[-21,71,243,262,185],
+      if(!arms.length)sheet('armor',34,[-99,81,228,247,156],[-21,71,243,262,185],
         [92,72,252,256,148],[168,72,219,213,144])
-      sheet('armor',27,[173,61,216,211,149],[252,49,222,177,99],
-        [355,39,168,103,55],[423,21,106,48,19],[439,28,91,16,9])
-      sheet('team',12,[243,71,209,169,106],[291,61,186,135,83])
       if(!far){
         f.vent(26,219,135,104,59)
         f.bolt(315,119,89)
@@ -332,7 +334,7 @@ function weaverEngine(far:boolean,id:string){
   for(const side of [-1,1]){
     const q=forge(far,side)
     const {cast,turn,pipe}=q
-    cast('steel',[-361,101,157,25,208],[-265,73,175,45,169],
+    cast('steel',[-349,71,135,27,177],[-265,73,175,45,169],
       [-119,33,189,57,136],[-17,17,153,58,136],[82,24,101,43,128])
     cast('armor',[-263,89,178,32,185],[-186,61,211,48,161],
       [-124,65,197,46,168],[-44,47,149,27,159])
@@ -351,67 +353,68 @@ function weaverEngine(far:boolean,id:string){
     // the outer rail, below the AA saddle's rear depression envelope.
     const hood=far?q:forge(false,side)
     if(rocket){
-      // Exposed end caps identify the two reserve tubes in plan view.
-      turn('steel',[-395,135,194],[-82,187,119],59,55,24)
-      turn('recess',[-406,132,198],[-369,139,190],54,56,23)
-      turn('steel',[-408,132,198],[-397,134,195],42,43,22)
-      turn('recess',[-409,132,198],[-405,132,196],27,29,21)
-      hood.sheet('armor',38,[-366,161,233,198,158],[-261,98,215,231,169],
+      // Spare canisters run downhill into the magazine, keeping the
+      // latch and the access cowling below a depressed rotary barrel.
+      turn('steel',[-356,86,134],[-82,187,119],54,55,24)
+      turn('recess',[-369,82,136],[-343,91,134],54,56,23)
+      turn('steel',[-372,79,135],[-362,84,134],42,43,22)
+      turn('recess',[-373,80,137],[-366,83,136],28,29,21)
+      hood.sheet('armor',31,[-356,89,151,159,119],[-288,68,194,209,149],
         [-181,84,183,249,192],[-94,83,148,234,210])
-      turn('steel',[-328,148,175],[-314,150,173],67,66,24)
+      turn('steel',[-305,101,128],[-289,108,128],62,62,23)
       hood.vent(-226,228,135,76,43)
-      pipe(9,[-324,156,238],[-226,139,226],[-86,161,193],[22,151,133])
+      pipe(9,[-307,107,187],[-226,139,226],[-86,161,193],[22,151,133])
     }else if(coil){
-      // Paired inclined condensers with split heat bridges.
-      turn('steel',[-373,195,227],[-95,183,109],57,62,24)
-      const count=far?5:10
+      // The cover runs inboard as it opens. The outside of each
+      // condenser sits below the camera and rotary gun's rear arc.
+      turn('steel',[-341,84,143],[-95,183,109],50,62,24)
+      const count=far?4:10
       for(let i=1;i<count;i++){
         const u=i/count
-        turn('brass',[-342+216*u,191-11*u,212-93*u],
-          [-334+216*u,190-11*u,208-93*u],59,62,15)
+        turn('brass',[-328+227*u,89+92*u,143-33*u],
+          [-322+227*u,92+92*u,142-33*u],53+u*10,54+u*10,16)
       }
-      turn('steel',[-381,196,227],[-329,194,206],67,68,22)
-      turn('recess',[-394,195,235],[-372,196,224],41,54,21)
-      // The rear-facing rotary can depress over this sloping fairing.
-      // Route the return pipe below the stop's swept circle too.
-      hood.sheet('armor',24,[-395,182,277,239,214],[-326,131,241,247,229],
-        [-257,107,196,237,246],[-145,59,155,246,211])
-      pipe(12,[-349,216,186],[-315,237,148],[-213,234,83],[-121,256,54],[19,212,81])
-      pipe(8,[-337,185,265],[-257,204,243],[-182,242,203],[-105,198,173])
+      turn('steel',[-352,79,146],[-322,91,142],55,57,22)
+      turn('recess',[-367,73,149],[-349,79,146],44,51,21)
+      hood.sheet('armor',24,[-357,99,152,154,133],[-294,78,172,191,167],
+        [-239,66,186,218,199],[-145,59,155,246,211])
+      pipe(11,[-349,116,145],[-315,157,153],[-213,209,83],[-121,243,54],[-65,203,58])
+      pipe(8,[-337,85,197],[-257,153,207],[-182,212,196],[-105,198,173])
     }else{
-      // Deep narrow exchanger cassettes sweep back around the
-      // projector power trunk, exposing the inner coolant galleries.
-      cast('steel',[-474,147,194,21,260],[-362,105,241,57,214],
-        [-236,92,225,69,172],[-111,133,208,39,127])
-      cast('armor',[-492,158,188,17,272],[-397,122,248,37,256],
-        [-296,101,229,41,224],[-204,107,167,29,191])
-      hood.sheet('armor',26,[-508,237,287,204,174],[-421,182,291,256,207],
-        [-355,156,263,272,223],[-322,138,239,234,195])
-      hood.sheet('armor',24,[-313,128,234,251,216],[-189,73,215,238,204],
-        [-120,66,173,196,171])
-      turn('recess',[-427,195,179],[-173,162,83],45,48,22)
-      turn('steel',[-436,165,170],[-179,137,63],19,21,20)
+      // Annihilator has a deep return tank and a diagonal plate heat
+      // exchanger on each side of the trunk. Route both under the
+      // breech envelope. A deployed cover still clears the rear ray.
+      cast('steel',[-397,33,92,18,155],[-337,59,132,43,149],
+        [-229,88,204,54,134],[-111,133,207,39,127])
+      cast('armor',[-394,48,83,16,183],[-321,79,152,29,169],
+        [-249,90,186,37,173],[-188,106,169,31,170])
+      hood.sheet('armor',19,[-391,132,182,104,73],[-339,92,197,157,114],
+        [-297,75,181,194,147],[-269,76,145,205,174])
+      hood.sheet('armor',21,[-263,75,173,213,174],[-190,66,185,238,199],
+        [-121,61,166,205,181])
+      turn('recess',[-387,76,117],[-161,165,97],35,43,22)
+      turn('steel',[-396,61,112],[-179,132,64],18,22,20)
       if(!far){
-        for(let j=0;j<9;j++){
-          const a=-411+24*j,b=208-3*j,c=138-9*j
-          turn('steel',[a,b,c],[a+9,b+34,c+50],6,7,10)
+        for(let j=0;j<8;j++){
+          const a=-361+24*j,b=108+12*j,c=94-6*j
+          turn('steel',[a,b,c],[a+9,b+35,c+52],6,7,10)
         }
-        pipe(10,[-421,196,138],[-347,169,99],[-246,167,59],[-118,198,64],[18,161,57])
-        pipe(7,[-465,188,283],[-351,216,297],[-273,173,266],[-177,144,209])
+        pipe(9,[-391,94,115],[-336,118,78],[-246,152,59],[-118,192,65],[6,161,54])
+        pipe(7,[-381,87,191],[-328,137,199],[-251,159,219],[-177,144,209])
       }
     }
     if(!far){
       for(const r of [0,1]){
-        const x=r?-203:-324,y=rocket?168:coil?200:190,z=r?121:192
+        const x=r?-203:-311,y=r?181:119,z=r?114:119
         turn('steel',[x,y,z-28],[x,y,z+71],10,11,11)
         hood.turn('trim',[x,y,z+4],[x,y,z+48],7,7,11)
         hood.turn('steel',[x,y,z+25],[x,y+33,z+31],11,10,12)
       }
-      group.add(slide(hood.finish(),'vent',0,0,side*.051))
+      group.add(slide(hood.finish(),'vent',0,0,-side*.042))
     }
     group.add(q.finish())
   }
-  group.position.set(-.039,-.064,0)
+  group.position.set(.004,-.064,0)
   return group
 }
 
