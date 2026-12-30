@@ -26,7 +26,8 @@ export function breacher(h:Tooling,far:boolean,offset:boolean){
   for(const s of [-1,1]){
     const cab=!offset||s===1
     // Wheelhouse is a rolled upper lip, dark recessed belt gap, and
-    // detachable single side panel. Expose the drive and road wheels.
+    // three pinned armor sections. The forward panel folds away from
+    // the tensioner and the rear section carries the filter screen.
     loft('steel',[[-.487,.031,.104,.052,.326],[-.394,.034,.16,.112,.371],
       [-.217,.043,.181,.13,.368],[.208,.055,.134,.124,.367],
       [.368,.064,.107,.095,.368],[.462,.034,.068,.066,.326]],s,.18)
@@ -38,8 +39,16 @@ export function breacher(h:Tooling,far:boolean,offset:boolean){
     const p=.48
     plate('armor',[[-.383,.061,p],[-.332,.094,p],[-.187,.093,p],[-.159,.041,p],
       [-.199,-.071,p],[-.331,-.043,p]],out,.014,s,.006)
-    plate('armor',[[-.192,.095,p],[.247,.095,p],[.334,.039,p],[.329,-.023,p],
-      [.255,-.062,p],[-.179,-.078,p],[-.147,.039,p]],out,.017,s,.006)
+    plate('armor',[[-.182,.095,p],[.044,.095,p],[.011,-.047,p],
+      [-.041,-.077,p],[-.181,-.067,p],[-.148,.037,p]],out,.017,s,.006)
+    plate('armor',[[.055,.095,p],[.25,.095,p],[.232,.013,p],
+      [.171,-.05,p],[.025,-.059,p]],out,.019,s,.007)
+    plate('steel',[[.183,-.043,p],[.241,.02,p],[.259,.091,p],
+      [.333,.061,p],[.344,.011,p],[.307,-.021,p]],out,.014,s,.006)
+    // Reinforcement lands on the outer wall of the horn instead of
+    // bridging the exposed tensioner.
+    plate('armor',[[.228,.045,.491],[.259,.094,.491],[.314,.068,.491],
+      [.347,.019,.491],[.314,.01,.491],[.244,.024,.491]],out,.015,s,.006)
     // An uninterrupted swept rail. Its inside edge is the wall of the
     // sliding well. The long clear gap below it is visible in profile.
     loft('steel',[[-.265,.086,.187,.094,.356],[-.117,.095,.228,.098,.357],
@@ -62,6 +71,46 @@ export function breacher(h:Tooling,far:boolean,offset:boolean){
       [-.12,.09,.499]],out,.004,s)
     loft('steel',[[.174,.101,.192,.032,.282],[.357,.066,.121,.043,.251],
       [.499,-.086,.011,.025,.219]],s)
+    // The auger drive's accumulator and high-pressure hard lines are
+    // protected by a split shroud. The opposite shoulder carries the
+    // return cooler. Both are omitted under the offset projector's race.
+    if(!offset){
+      const y=(x:number)=>.262-.421*x
+      if(s<0){
+        loft('steel',[[.017,.184,.246,.057,.36],[.083,.152,.246,.081,.36],
+          [.243,.122,.188,.073,.353],[.292,.099,.135,.039,.328]],s,.2)
+        rod('steel',[.044,.253,.363],[.228,.178,.363],.044,s,n)
+        rod('armor',[.067,.247,.363],[.195,.195,.363],.039,s,n)
+        rod('steel',[.19,.197,.363],[.217,.184,.363],.047,s,n)
+        rod('recess',[.212,.185,.363],[.241,.172,.363],.032,s,n)
+        if(!far){
+          for(const x of [.084,.165]){
+            rod('steel',[x,y(x)+.012,.363],[x+.015,y(x)+.006,.363],.046,s,16)
+            fixing([x+.008,y(x)+.056,.363],[.4,1,0],.008,s)
+          }
+          for(const z of [.35,.377]){
+            rod('steel',[.214,.191,z],[.263,.169,z],.01,s)
+            rod('trim',[.256,.172,z],[.316,.141,z-.023],.007,s)
+            rod('steel',[.314,.143,z-.023],[.339,.111,z-.044],.011,s)
+          }
+          rod('steel',[.058,.261,.365],[.033,.27,.314],.013,s)
+          rod('steel',[.033,.27,.314],[.021,.172,.253],.011,s)
+        }
+      }else{
+        const quad=(a:number,b:number,l:number,r:number):Point[]=>[
+          [a,y(a),l],[a,y(a),r],[b,y(b),r],[b,y(b),l]]
+        plate('steel',quad(.014,.287,.301,.42),up,.014,s,.005)
+        plate('recess',quad(.051,.236,.313,.41),up,.017,s)
+        if(!far){
+          for(let i=0;i<8;i++){
+            const u=.058+i*.022
+            rod('steel',[u,y(u)+.021,.319],[u,y(u)+.021,.404],.007,s,6)
+          }
+          rod('steel',[.048,.264,.313],[.244,.178,.313],.011,s)
+          for(const x of [.033,.256])fixing([x,y(x)+.018,.37],[.4,1,0],.008,s)
+        }
+      }
+    }
     // Driver's armored picture window or a lowered power bus on the gun fit.
     if(cab){
       loft('armor',[[-.313,.128,.218,.101,.211],[-.204,.147,offset?.278:.32,.128,.229],
@@ -103,10 +152,23 @@ export function breacher(h:Tooling,far:boolean,offset:boolean){
       fixing([x,.067,.498],out,.005,s)
       fixing([x,x<-.25||x>.25?-.016:-.041,.498],out,.005,s)
     }
-    for(const x of [.023,.201]){
-      rod('steel',[x,.098,.498],[x-.008,-.063,.498],.0024,s,5)
-      block('steel',x-.008,-.068,.491,.029,.018,.013,s,.219)
+    rod('steel',[.026,-.06,.5],[.157,-.052,.5],.007,s)
+    rod('steel',[.066,.109,.459],[.251,.11,.456],.008,s)
+    plate('steel',[[.073,.073,.498],[.187,.073,.498],[.173,.014,.498],
+      [.135,-.015,.498],[.059,-.015,.498]],out,.011,s,.006)
+    plate('armor',[[.087,.067,.508],[.172,.067,.508],[.16,.014,.508],
+      [.073,.014,.508]],out,.008,s,.004)
+    rod('steel',[.102,.039,.522],[.146,.039,.522],.006,s,8)
+    for(const x of [.084,.162])fixing([x,.054,.516],out,.005,s)
+    for(const x of [-.146,.035,.226]){
+      const y=x<0?-.065:-.048
+      block('steel',x,y,.49,.036,.023,.024,s,.205)
+      rod('trim',[x-.013,y+.01,.507],[x+.013,y+.01,.507],.004,s)
     }
+    rod('steel',[.259,.135,.428],[.391,.064,.391],.01,s)
+    plate('steel',[[.345,.094,.274],[.366,.088,.373],[.445,.043,.367],
+      [.421,.045,.284]],up,.012,s,.004)
+    for(const u of [.359,.394])fixing([u,.1-(u-.359)*.59,.33],[.58,1,0],.007,s)
     // Fairlead, steel sacrificial cap, lifting eyes and blade locks.
     for(const x of [-.277,-.06]){
       for(const a of [-1,1])rod('steel',[x+.018*a,.209,.431],[x+.018*a,.246,.431],.005,s)

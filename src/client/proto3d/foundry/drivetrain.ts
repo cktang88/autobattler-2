@@ -21,7 +21,7 @@ export function runningGear(drive: string, seed: number, far: boolean, variant =
   // Forged shoes on the capital chassis. The stepped grouser and two
   // replaceable pads share one animated link, including on the return arc.
   const fieldGun=variant==='siegeplat';
-  const heavy=!far && (fieldGun||drive==='megatracks'||variant==='colossus'||variant==='bastion'||variant==='juggernaut');
+  const heavy=!far && (fieldGun||variant==='crab'||drive==='megatracks'||variant==='colossus'||variant==='bastion'||variant==='juggernaut');
   const shoe=heavy ? new T.ExtrudeGeometry(new T.Shape([
     [-.46,-.19],[-.38,-.34],[-.17,-.34],[-.12,-.50],[.12,-.50],
     [.19,-.34],[.4,-.34],[.46,-.15],[.41,.29],[-.37,.29],
@@ -821,7 +821,7 @@ export function runningGear(drive: string, seed: number, far: boolean, variant =
         }
         plug(cyl,'recess',0,0,0,.922,.085)
         // On the siege train only the removable hubcap is painted.
-        const forged=fieldGun||variant==='juggernaut'||variant==='leviathan'||variant==='goliath'||variant==='titan'||variant==='citadel'||variant==='centipede'||variant==='colossus'||armoredAxle
+        const forged=fieldGun||variant==='crab'||variant==='juggernaut'||variant==='leviathan'||variant==='goliath'||variant==='titan'||variant==='citadel'||variant==='centipede'||variant==='colossus'||armoredAxle
         plug(flange,bearing||forged?'steel':'armor',0,0,0,1,1)
         plug(bell,powered||forged?'steel':'armor',0,0,0,powered?1.18:.82,powered?.98:.74)
         plug(cap,forged?'armor':'steel',0,0,powered?.243:.182,powered?.31:.211,.063)
@@ -877,7 +877,7 @@ export function runningGear(drive: string, seed: number, far: boolean, variant =
         part(suspension,cube,'rubber',mid+x,y,z,pitch*1.09,.019,width*1.77).rotation.z=angle
         if(far)continue
         motion=[mid,half,-d,z]
-        const finish=armoredAxle?'recess':i===0&&variant!=='juggernaut'?'armor':'steel'
+        const finish=armoredAxle?'recess':i===0&&variant!=='juggernaut'&&variant!=='crab'?'armor':'steel'
         part(suspension,shoe,finish,mid+x,y,z,pitch*(heavy?1:.79),.029,width*1.89).rotation.z=angle
         if(heavy){
           const u=Math.cos(angle),v=Math.sin(angle)
