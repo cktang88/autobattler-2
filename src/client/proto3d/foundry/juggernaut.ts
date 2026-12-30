@@ -1,3 +1,4 @@
+import {purgeStacks} from './fieldMachinery.ts'
 import type {Tooling} from './platforms.ts'
 import type {Point} from './hulls.ts'
 import {crawler} from './crawlers.ts'
@@ -253,6 +254,7 @@ function manifold(f:Mill,far:boolean,s:number){
 }
 
 export function juggernaut(h:Tooling,far:boolean){
+  if(!far)h.attach(purgeStacks())
   tub(die(h,far,1),far)
   for(const side of [-1,1]){
     const f=die(h,far,side)

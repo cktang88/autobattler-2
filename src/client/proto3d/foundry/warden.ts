@@ -1,3 +1,4 @@
+import {wardenPack,wardenMagazine} from './fieldMachinery.ts'
 import {makeShell,type Point,type Surface} from './hulls.ts'
 import type {Tooling} from './platforms.ts'
 import {coachwork} from './coachwork.ts'
@@ -9,6 +10,7 @@ const fork={x:.167,y:.037}
 const sides=[-1,1], up:Point=[0,1,0], out:Point=[0,0,1]
 
 export function warden(h:Tooling,far:boolean){
+  if(!far)h.attach(wardenPack())
   const {loft,disc,block,grille}=h
   const {rod,plate,fixing}=coachwork(h,far)
   const n=far?10:28
@@ -286,7 +288,8 @@ export function wardenMount(far:boolean,axis:number,gap:number,kind:string){
       [tail+.188,axis+.079,axis+.154,.069,cheek-.01],
       [-.138,axis+.091,axis+.152,.069,cheek-.001],
       [-.071,axis+.086,axis+.119,.037,cheek-.008]],s)
-    rod('steel',[pin,axis,0],[pin,axis,z+.13],.111,s,n)
+    // Stop each pin at the cheek of the sliding receiver.
+    rod('steel',[pin,axis,gap*.74],[pin,axis,z+.13],.111,s,n)
     rod('recess',[pin,axis,z+.128],[pin,axis,z+.171],.094,s,n)
     rod('armor',[pin,axis,z+.155],[pin,axis,z+.18],.079,s,n)
     // Ballistic aperture over the left cheek. Right carries a loader hatch.
@@ -357,5 +360,6 @@ export function wardenMount(far:boolean,axis:number,gap:number,kind:string){
     block('steel',tail-.019,.236,.201,.021,.111,.203,s,.11)
     for(let j=0;j<5;j++)block('recess',tail-.033,.254+j*.018,.201,.007,.009,.172,s)
   }
+  if(!far)h.attach(wardenMagazine(tail,gap+.154,coil))
   return finish()
 }

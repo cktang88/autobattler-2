@@ -15,9 +15,9 @@ function assemble(chassis:string,gun:string,far:boolean) {
   const meshes:T.Mesh[]=[];
   u.root.traverse(m=>{if(m instanceof T.Mesh)meshes.push(m)});
   const solids=solidsFor(u,meshes);
-  // Verify both Aegis bearing stubs. Ignoring the gun's entire mount
+  // Verify all paired bearing stubs. Ignoring the gun's entire mount
   // here would let a continuous cross shaft pass through both bores.
-  if(chassis==='aegis')meshes.forEach((m,i)=>{if(m.name==='bearing0')solids.owner[i]=-1});
+  meshes.forEach((m,i)=>{if(m.name==='bearing0')solids.owner[i]=-1});
   const tip=new T.Vector3(), start=new T.Vector3(), axis=new T.Vector3();
   function aim(point:T.Vector3,tube:number){
     const t=u.turrets[0], m=t.muzzles[tube];
@@ -33,13 +33,15 @@ function assemble(chassis:string,gun:string,far:boolean) {
     assert.ok(back<0,label);
     start.copy(tip).addScaledVector(axis,back);
     assert.equal(obstacle(solids,undefined,0,start,tip)?.name,undefined,label);
-    if(chassis==='aegis'&&t.boreDiameter){
-      // At the depression stop, check the underside of the aperture
-      // against the rotating array, visor, and raised edges of the race.
-      const rim=new T.Vector3().setFromMatrixColumn(m.matrixWorld,1)
-        .setLength(-.5*t.boreDiameter*u.root.scale.x);
-      const edge=obstacle(solids,undefined,0,start.add(rim),tip.add(rim));
-      assert.equal(edge?.name,undefined,label);
+    if(t.boreDiameter){
+      // Exercise the aperture rim as well as its centre. Check the
+      // cheek journals laterally and the visor/array at depression.
+      for(const column of [1,2])for(const side of [-1,1]){
+        const rim=new T.Vector3().setFromMatrixColumn(m.matrixWorld,column)
+          .setLength(side*.5*t.boreDiameter*u.root.scale.x);
+        const edge=obstacle(solids,undefined,0,start.clone().add(rim),tip.clone().add(rim));
+        assert.equal(edge?.name,undefined,label+' rim '+side*column);
+      }
     }
   }
   return {u,solids,aim};

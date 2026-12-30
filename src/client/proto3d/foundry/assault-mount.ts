@@ -1,3 +1,5 @@
+import type {Group} from 'three'
+import {hinge,slide} from './actuator.ts'
 import {forge} from './walkingPress.ts'
 
 type Mill=ReturnType<typeof forge>
@@ -19,8 +21,8 @@ export function assaultMount(far:boolean,width:number,axis:number,kind:string) {
   for(const s of [-1,1]){
     const f=forge(far,s)
     fork(f,y,gap,far)
-    if(s<0)accumulator(f,hot,kind,far)
-    else exchanger(f,hot,kind,far)
+    if(s<0)accumulator(f,hot,kind,far,bearing)
+    else exchanger(f,hot,kind,far,bearing)
     bearing.add(f.finish())
   }
   return bearing
@@ -76,7 +78,7 @@ function fork(f:Mill,y:number,gap:number,far:boolean) {
 // Port holds a stepped pressure vessel. Fuel projectors need an extended
 // unbroken liner. The two energy variants instead expose stacked ceramic
 // insulators between the charge bottle and its isolating head.
-function accumulator(f:Mill,hot:boolean,kind:string,far:boolean) {
+function accumulator(f:Mill,hot:boolean,kind:string,far:boolean,bearing:Group) {
   const {cast,sheet,lathe,turn,bolt,pipe,optic}=f
   const y=292, z=465, end=hot?-63:145
   lathe('steel',y,z,[[-613,77],[-597,98],[-491,118],[-409,146],[end,145],
@@ -125,8 +127,38 @@ function accumulator(f:Mill,hot:boolean,kind:string,far:boolean) {
   const valve=kind==='napalm'?-211:kind==='incendiary'?-39:-249
   turn('steel',[valve,448,z],[valve,476,z],43,45,20)
   turn('recess',[valve,472,z],[valve,490,z],38,38,19)
-  turn('steel',[valve,481,z],[valve,497,z],26,28,8)
-  turn('trim',[valve-41,498,z],[valve+41,498,z],7,7,10)
+  // A quarter-turn isolator on the pressure vessel opens before
+  // ignition. The offset handle shows its state even from above.
+  const handle=forge(false,-1)
+  handle.turn('steel',[valve,481,z],[valve,502,z],26,28,8)
+  handle.turn('trim',[valve-51,502,z],[valve+67,502,z],9,9,11)
+  handle.turn('steel',[valve+24,502,z],[valve+83,502,z],13,15,13)
+  handle.turn('brass',[valve+68,502,z],[valve+79,502,z],16,17,11)
+  bearing.add(hinge(handle.finish(),'vent','xz',valve*.001,-z*.001,Math.PI*.5))
+
+  // The purge cartridge strokes through the existing aft seal. A
+  // magnetic breech preloads the cooler while the liquid propellant
+  // version drives its transfer piston in time with the pump.
+  const plug=forge(false,-1),shackle=forge(false,-1)
+  plug.lathe('trim',y,z,[[-689,24],[-541,24]],15)
+  plug.lathe('steel',y,z,[[-718,39],[-709,47],[-679,46],[-668,35]],19)
+  plug.lathe('recess',y,z,[[-727,25],[-714,33]],17)
+  plug.lathe('brass',y,z,[[-701,47],[-692,47]],19)
+  for(const w of [z-68,z+68]){
+    turn('steel',[-502,277,w],[-607,277,w],16,14,12)
+    plug.turn('trim',[-519,277,w],[-683,277,w],10,10,11)
+    plug.turn('steel',[-681,277,w],[-699,292,z],17,17,12)
+  }
+  shackle.turn('steel',[-241,275,615],[-104,275,615],21,20,13)
+  shackle.turn('trim',[-152,275,615],[-109,275,615],22,23,13)
+  shackle.turn('steel',[-188,224,612],[-182,319,619],15,16,12)
+  turn('steel',[-386,275,615],[74,275,615],15,15,13)
+  turn('steel',[42,231,592],[72,275,615],21,23,14)
+  // The plasma orb kicks like a solid shot. The incendiary cylinders
+  // have no kick or feed stroke and open on ignition pressure instead.
+  const pressurised=kind==='heatray'||kind==='incendiary'
+  bearing.add(slide(plug.finish(),pressurised?'charge':'recoil',-.074,0,0),
+    slide(shackle.finish(),pressurised?'load':'feed',.119,0,0))
   // Feed and purge return through a regulator on the inboard cheek.
   lathe('recess',y,z,[[-657,49],[-638,58]],18)
   lathe('trim',y,z,[[-663,22],[-653,32]],12)
@@ -143,7 +175,7 @@ function accumulator(f:Mill,hot:boolean,kind:string,far:boolean) {
 // The opposite circuit uses an open stream of air through oblique fins,
 // two insulated manifolds and a protected stereoscopic sight. Its lower
 // half follows the front lip so a side view never reads as a second drum.
-function exchanger(f:Mill,hot:boolean,kind:string,far:boolean) {
+function exchanger(f:Mill,hot:boolean,kind:string,far:boolean,bearing:Group) {
   const {cast,turn,sheet,panel,pipe,optic,bolt}=f
   const rear=hot?-573:-455
   cast('steel',[rear,161,243,86,389],[rear+46,128,324,128,411],[-293,122,297,153,463],
@@ -155,11 +187,16 @@ function exchanger(f:Mill,hot:boolean,kind:string,far:boolean) {
     const t=i/(n-1),x=rear+76+(16-rear)*t
     const y=393-42*t+28*Math.sin(t*Math.PI)
     const z=432+58*t
-    sheet('steel',far?26:15,[x-60,z-128,z+127,y-51,y-76],
+    const fin=far?f:forge(false,1)
+    fin.sheet('steel',far?26:15,[x-60,z-128,z+127,y-51,y-76],
       [x-17,z-113,z+109,y,y-23],[x,z-101,z+82,y-9,y-35])
-    // The exposed folded lips catch overhead light above the black
-    // core. Each louver is a separate sloped fin with an open inlet.
-    if(!far) turn('trim',[x-17,y+1,z-96],[x-17,y-21,z+91],7,7,8)
+    // Each folded lip rotates around a fixed axle deep in the fins.
+    // Stagger the angles to maintain a clear outlet over the manifold.
+    if(!far){
+      turn('steel',[x-56,y-59,z-121],[x-56,y-59,z+116],8,8,10)
+      fin.turn('trim',[x-17,y+1,z-96],[x-17,y-21,z+91],7,7,8)
+      bearing.add(hinge(fin.finish(),'vent','xy',.001*(x-56),.001*(y-59),.71+.16*t))
+    }
   }
   // Fixed shoulder on the inside, breakaway shield on the outside. The
   // folded leading edge curls into the eyebrow over the two lenses.

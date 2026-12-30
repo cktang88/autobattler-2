@@ -12,7 +12,6 @@ type Flap=[fromPanel:number,toPanel:number,input:Parameters<typeof hinge>[1],str
 // than laying a second moving skin over a stationary surface.
 export function flightHinge(t:AirframeTools,input:Parameters<typeof hinge>[1],
     plane:Parameters<typeof hinge>[2],p:number,q:number,angle:number,draw:(part:AirframeTools)=>void){
-  if(!t.attach){draw(t);return}
   const part=makeShell(false)
   draw(part.tools)
   t.attach(hinge(part.finish(),input,plane,p,q,angle))

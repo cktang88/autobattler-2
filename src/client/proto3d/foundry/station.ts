@@ -38,7 +38,7 @@ export function station(system:string, width:number, paired:boolean, far:boolean
   if(chassis==='lance' && system==='yoke' && kind==='heavyflak')return lanceFlakYoke(far);
   if(chassis==='titan' && system!=='yoke' && system!=='torso' && giant)return titanBattery(far,kind,axis);
   if(chassis==='warden' && system!=='yoke')return wardenMount(far,axis,width*.5,kind);
-  if(chassis==='aegis' && system!=='yoke')return sentryMount(far,axis,width*.5);
+  if(chassis==='aegis' && system!=='yoke')return sentryMount(far,axis,width*.5,kind);
   if(chassis==='carriage' && system!=='yoke')return carriageMount(far,axis,width*.5,category==='rocket');
   if(chassis==='leviathan' && system!=='yoke')return leviathanMount(far,paired,axis,kind==='missilebattery');
   if(chassis==='siegeplat' && system!=='yoke' && !paired)return siegeMount(far,width*.5,axis);

@@ -1,3 +1,5 @@
+import {hinge} from './actuator.ts'
+import {serviceArms,sentryDrive} from './fieldMachinery.ts'
 import {makeShell,type Point,type Surface} from './hulls.ts'
 import type {Tooling} from './platforms.ts'
 import {coachwork} from './coachwork.ts'
@@ -18,6 +20,7 @@ export function aegisDepression(cos:number){
 }
 
 export function aegisCell(h:Tooling,far:boolean){
+  if(!far)h.attach(serviceArms())
   const {loft,disc,block,grille}=h
   const {rod,plate,fixing}=coachwork(h,far)
   const n=far?8:18
@@ -220,11 +223,14 @@ export function aegisCell(h:Tooling,far:boolean){
       for(const u of [.008,.126])for(const y of [.17,.336])fixing(at(a+u,y,.007),[0,.2,1],.004,s)
       // Projecting slats shield each heat exchanger. A hinged prop at
       // the outer edge lets the louver pack fold up for maintenance.
+      const flap=makeShell(false)
+      const slat=coachwork(flap.tools,false)
       for(let j=0;j<7;j++){
         const y=.183+j*.021
-        plate('steel',[at(a+.013,y,.024),at(a+.013,y+.013,.009),
+        slat.plate('steel',[at(a+.013,y,.024),at(a+.013,y+.013,.009),
           at(a+.122,y+.013,.009),at(a+.122,y,.024)],out,.005,s)
       }
+      h.attach(hinge(flap.finish(),'vent','yz',.33,s*.536,-s*.59))
       const u=a+(a<-.4?.027:.105)
       rod('steel',at(u,.171,.017),at(u,.33,.017),.007,s,7)
       plate('armor',pane(a+.007,.318,a+.128,.341,.005),out,.012,s,.005)
@@ -366,7 +372,7 @@ export function radarBlade(far:boolean){
 
 // Narrow unmanned station with cheek magazines and the optical head
 // carried to starboard. All fittings travel with the traverse race.
-export function sentryMount(far:boolean,axis:number,gap:number){
+export function sentryMount(far:boolean,axis:number,gap:number,kind:string){
   const {tools:h,finish}=makeShell(far)
   const {loft,disc,block}=h, {rod,plate,fixing}=coachwork(h,far)
   const n=far?10:28
@@ -438,5 +444,6 @@ export function sentryMount(far:boolean,axis:number,gap:number){
     for(const x of [-.371,-.323])rod('steel',[x,.239,z-.055],[x,.234,z+.084],.017,s)
     loft('team',[[.163,.311,.329,.068,z+.051],[.194,.29,.317,.069,z+.04]],s)
   }
+  if(!far)h.attach(sentryDrive(gap+.099,kind))
   return finish()
 }

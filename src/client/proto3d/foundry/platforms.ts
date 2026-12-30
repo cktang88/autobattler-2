@@ -4,9 +4,11 @@ import { lift } from './lift.ts'
 import { assault } from './assault.ts'
 import { roadBody } from './road.ts'
 import { carriage, wheelStops } from './chassis.ts'
+import type {Group} from 'three'
 import type {Surface,Point,Frame} from './hulls.ts'
 
 export interface Tooling {
+  attach:(part:Group)=>void
   loft:(tag:Surface,frames:Frame[],side?:number,bevel?:number)=>void
   shell:(tag:Surface,rows:Point[][],side?:number)=>void
   disc:(tag:Surface,x:number,y:number,z:number,r:number,h:number,n?:number,side?:number,axial?:boolean)=>void

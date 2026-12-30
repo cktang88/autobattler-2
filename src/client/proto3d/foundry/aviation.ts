@@ -1,6 +1,7 @@
 import type {ModuleDef} from '../../../shared/types.ts'
 import * as T from 'three'
-import type {Point, Surface, Frame} from './hulls.ts'
+import type {Frame} from './hulls.ts'
+import type {Tooling} from './platforms.ts'
 
 import {deltaWing} from './deltaWing.ts'
 import {stratoJet} from './stratoJet.ts'
@@ -16,15 +17,7 @@ import {tiltrotor} from './tiltrotor.ts'
 import {bomberDucts,ductedScout,rotorDrive} from './rotorHeads.ts'
 import {scoutDrone,scoutSeat} from './scoutDrone.ts'
 
-export interface AirframeTools {
-  attach?:(part:T.Group)=>void
-  loft:(tag:Surface,frames:Frame[],side?:number,bevel?:number)=>void
-  shell:(tag:Surface,rows:Point[][],side?:number)=>void
-  disc:(tag:Surface,x:number,y:number,z:number,r:number,h:number,n?:number,side?:number,axial?:boolean)=>void
-  block:(tag:Surface,x:number,y:number,z:number,dx:number,dy:number,dz:number,side?:number,b?:number)=>void
-  grille:(x:number,y:number,z:number,length:number,width:number,side:number)=>void
-  jet:(x:number,y:number,z:number,r:number,side:number)=>void
-}
+export type AirframeTools=Tooling
 
 // Lift units are in beam coordinates. Keep the hubs and shrouds circular
 // even on aircraft whose longitudinal scale differs from their span.

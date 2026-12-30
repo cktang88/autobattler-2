@@ -1,3 +1,4 @@
+import {carriageIntakes,carriageFeed} from './fieldMachinery.ts'
 import { coachwork } from './coachwork.ts'
 import { makeShell, type Point, type Surface } from './hulls.ts'
 import type { Tooling } from './platforms.ts'
@@ -7,6 +8,7 @@ import type { Tooling } from './platforms.ts'
 export const gunDeck = {x:-.146, y:.281} as const
 
 export function gunCarriage(h:Tooling, far:boolean) {
+  if(!far)h.attach(carriageIntakes())
   const {loft,disc,block,grille}=h
   const {fixing,rod,plate}=coachwork(h,far)
   const sides=[-1,1], up:Point=[0,1,0], out:Point=[0,0,1]
@@ -304,7 +306,8 @@ export function carriageMount(far:boolean,axis:number,gap:number,pod:boolean) {
       [.047,.168,axis+.13,.09,z+.038],[end,.213,axis+.036,.073,z+.012]],s,.181)
     loft('armor',[[.048,.197,axis+.079,.054,z+.091],[.146,.205,axis+.103,.067,z+.087],
       [end+.092,.223,axis+.049,.042,z+.047]],s,.14)
-    rod('steel',[.082,axis,0],[.082,axis,z+.151],.088,s,n)
+    // The rocket cassette has live tubes on both sides of the axis.
+    rod('steel',[.082,axis,pod?gap-.025:gap*.67],[.082,axis,z+.151],.088,s,n)
     rod('recess',[.082,axis,z+.142],[.082,axis,z+.161],.092,s,n)
     rod('armor',[.082,axis,z+.153],[.082,axis,z+.169],.077,s,n)
     if(far)continue
@@ -345,5 +348,6 @@ export function carriageMount(far:boolean,axis:number,gap:number,pod:boolean) {
       }
     }
   }
+  if(!far)h.attach(carriageFeed(arm+.031,pod))
   return finish()
 }
