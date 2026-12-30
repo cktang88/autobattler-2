@@ -287,7 +287,7 @@ function crawler({fixed,far,swing,move}:Shop,gun:boolean){
 
 export function lightMechanisms(hull:Group,id:string,far:boolean,offsetBreacher:boolean){
   switch(id){
-    case 'scout':return install(buggy,1,1)
+    case 'scout':return install(buggy,1,1.22)
     case 'crab':return install(s=>crawler(s,offsetBreacher),1,1)
     case 'raider':return install(sprint,1/.78,.92)
     case 'mantis':return install(needle,1.65,.86)

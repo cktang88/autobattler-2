@@ -164,7 +164,7 @@ export function station(system:string, width:number, paired:boolean, far:boolean
     ring(.024,.294,.033,'recess');
     ring(.041,.268,.024,'steel');
     ring(.046,.269,.006,'trim');
-  }else if(!direct){
+  }else if(!direct&&chassis!=='scout'){
     ring(.013,base*1.135,.081,'steel');
     ring(.034,base*1.053,.059,'recess');
     ring(.053,base*.98,.032,'steel');
@@ -546,14 +546,24 @@ export function station(system:string, width:number, paired:boolean, far:boolean
   if(chassis==='scout'){
     // A small unmanned saddle. Thermal and daylight lenses sit *beside*
     // the recoiling receiver, with the feed box balancing them to port.
-    ring(.109,.196,.047,'recess')
-    ring(.142,.186,.032,'steel')
-    ring(.157,.171,.021,'armor')
+    // Fit the cheek gap to the outboard feed or focusing carriage.
+    const gap=kind==='hmg'?.243:kind==='twinmg'?.217:kind==='mg'?.208:kind==='flamer'?.193:.179
+    ring(.003,.215,.025,'steel')
+    ring(.019,.193,.014,'recess')
+    ring(.031,.194,.010,'titanium')
+    ring(.044,.183,.017,'steel')
     const cheek=gap+.077
     for(const s of sides){
-      skin([[-.186,.156,.23,gap*.49,cheek-.028],
-        [-.123,.126,.26,gap*.64,cheek+.022],[.041,.138,.312,gap-.004,cheek+.019],
-        [.114,.174,.301,gap-.004,cheek+.011],[.158,.22,.263,gap+.012,cheek-.001]],s,'steel')
+      // Carry the cheeks on the outer flange, leaving the full swept
+      // sector of the heel open at high elevation.
+      skin([[-.179,.042,.136,.072,cheek-.022],[-.094,.018,.159,.076,cheek+.02],
+        [-.061,.022,.122,.091,cheek+.048],[.017,.03,.076,.124,cheek+.043],
+        [.123,.038,.071,gap,cheek+.014]],s,'steel')
+      skin([[-.186,.112,.23,gap-.006,cheek-.028],
+        [-.123,.071,.26,gap,cheek+.022],[.041,.056,.312,gap,cheek+.019],
+        [.114,.127,.301,gap,cheek+.011],[.158,.22,.263,gap+.012,cheek-.001]],s,'steel')
+      shaft('titanium',.082,axis,s*(gap-.037),.057,.185,'z',far?8:20)
+      if(!far)shaft('blued',.082,axis,s*(gap-.013),.061,.021,'z',16)
       drive(s,cheek+.017,.065)
       if(!far){
         strut('steel',[-.138,.149,s*(cheek-.004)],[.046,.237,s*(cheek+.025)],.022)

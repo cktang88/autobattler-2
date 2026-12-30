@@ -65,6 +65,7 @@ import { runningGear } from './drivetrain.ts';
 import { siegeMount } from './siege-mount.ts';
 import {breachTool} from './breachTools.ts'
 import {roadBlade,wardenRace} from './warden.ts';
+import {scoutHeel} from './scout.ts';
 import { gunDeck } from './gunCarriage.ts'
 import { station, roofPivot, axleLead } from './station.ts';
 import { cast } from './metal.ts';
@@ -755,7 +756,14 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
             +.057*T.MathUtils.smoothstep(c,.975,.998)
             +.056*(1-T.MathUtils.smoothstep(Math.abs(c),.264,.411));
         }
-        if(main && ch.id==='scout')t.depression=()=>.26;
+        if(main && ch.id==='scout'){
+          // The lane over each axle is bounded by the mudguards at
+          // full jounce. Keep the whole fore, aft and side arcs open.
+          t.depression=c=>{
+            const u=Math.abs(c);
+            return .26-.026*T.MathUtils.smoothstep(u,.18,.36)*(1-T.MathUtils.smoothstep(u,.72,.94));
+          };
+        }
         if(main && ch.id==='aegis'){
           // The radar keeps scanning even at full gun traverse.
           t.sweep=[-1.72,1.72];
@@ -843,7 +851,8 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
         gun.add(mesh);
       }
     }
-    fitGun(t,index,gun,bake,length,breadth,ch.id,tool);
+    const reach=ch.id==='scout'?scoutHeel(gun,length):length;
+    fitGun(t,index,gun,bake,reach,breadth,ch.id,tool);
     // Turn the complete Mantis drive, including the axle, onto its edge.
     if(ch.id==='mantis'&&tool&&t.spin)recoil.rotation.x=Math.PI/2;
     if(ch.id==='mantis'&&tool){
