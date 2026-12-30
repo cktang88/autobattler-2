@@ -257,8 +257,13 @@ test('a full articulated batch uploads one tint stream only when its values chan
   const draw = () => { layer.submit(rig, 'normal'); layer.flush(); };
   draw();
   const parts = rig.tpl.pool[0]!.meshes;
-  const attr = parts[0].instanceColor!;
-  assert.ok(parts.length > 1 && parts.every(p => p.instanceColor === attr));
+  const hardParts = parts.filter((_,j) => !rig.tpl.isBlob[j]);
+  const contacts = parts.filter((_,j) => rig.tpl.isBlob[j]);
+  const attr = hardParts[0].instanceColor!;
+  assert.ok(hardParts.length > 1 && hardParts.every(p => p.instanceColor === attr));
+  // A contact batch can have one instance per sole as well as the main
+  // shadow. It cannot share the shorter per-hull color stream.
+  assert.ok(contacts.length && contacts.every(p => p.instanceColor === null));
   const version = attr.version;
   draw();
   assert.equal(attr.version, version);
