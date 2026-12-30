@@ -199,7 +199,7 @@ const stations:Record<string,Rig>={
     upper:{single:[-.464,0,.194,.381],pairs:[[-.454,.219,.179,.374]]}},
   deltawing:{length:.275,scale:.378,
     lower:{single:[.221,0,.11,-.036],pairs:[[-.034,.26,.129,-.022]]},
-    upper:{single:[.079,0,.249,.388],pairs:[[-.059,.303,.154,.293]]}},
+    upper:{single:[.079,0,.285,.439],pairs:[[-.059,.303,.154,.347]]}},
   interceptor:{length:.269,scale:.405,
     lower:{single:[.214,0,.116,-.109],pairs:[[-.071,.252,.134,-.098]]},
     upper:{single:[-.094,0,.199,.397],pairs:[[-.096,.239,.154,.387]]}},
@@ -219,7 +219,7 @@ const stations:Record<string,Rig>={
     upper:{single:[.035,0,.201,.413],pairs:[[-.051,.106,.21,.337],[-.08,.245,.14,.279],[-.091,.349,.127,.247]]}},
   superfortress:{length:.223,scale:.282,
     lower:{single:[.327,0,.084,-.119],pairs:[[.11,.173,.027,-.179],[-.067,.363,.027,-.179]]},
-    upper:{single:[.115,0,.303,.525],pairs:[[.218,.173,.211,.497],[.031,.363,.201,.357]]}},
+    upper:{single:[.115,0,.303,.525],pairs:[[.218,.173,.211,.497],[-.045,.363,.178,.357]]}},
   heavyheli:{length:.266,scale:.407,
     // The simulator numbers the tiltrotor's starboard launcher first.
     lower:{single:[.327,0,.052,-.137],pairs:[[.05,-.211,.162,-.126]]},
