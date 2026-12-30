@@ -1,0 +1,295 @@
+diff --git a/src/client/proto3d/foundry/striker.ts b/src/client/proto3d/foundry/striker.ts
+index bacbcac3..888f1c29 100644
+--- a/src/client/proto3d/foundry/striker.ts
++++ b/src/client/proto3d/foundry/striker.ts
+@@ -1,5 +1,6 @@
+ import {MathUtils} from 'three'
+ import type {Battery} from './fieldBattery.ts'
++import {strikerRotary} from './strikerRotary.ts'
+ import {strikerDrive} from './strikerDrive.ts'
+ import {strikerFeed} from './lightCarriages.ts'
+ import {billet,type Carving} from './outriderMill.ts'
+@@ -58,9 +59,22 @@ function fuselage(far:boolean){
+       stock('steel',[[x,681,704,56,z],[x+19,689,721,56,z+2]],.12)
+     }
+   }
+-  rod('steel',[-201,572,0],[-201,718,0],286,327,far?12:32)
+-  rod('armor',[-201,667,0],[-201,739,0],339,311,far?12:32)
+-  rod('recess',[-201,732,0],[-201,799,0],303,292,far?12:32)
++  // The ring gear sits in a lowered well between the hip beams. Two
++  // boxed gussets take the overturning load into the torsion box.
++  rod('steel',[-201,526,0],[-201,713,0],338,295,far?16:32)
++  rod('recess',[-201,709,0],[-201,765,0],287,281,far?16:32)
++  for(const sign of [-1,1]){
++    const {stock,panel,rod}=a.sides(sign)
++    stock('steel',[[-633,519,638,50,154],[-436,462,676,89,218],[-135,451,694,96,241],[144,486,638,82,195],[362,573,618,55,145]],.16)
++    stock('armor',[[-584,597,665,36,168],[-391,551,715,82,232],[-157,559,723,81,248],[87,583,696,65,211],[302,606,651,31,161]],.17)
++    if(far)continue
++    panel('carbide',303,18,[[-386,592],[-294,538],[-128,542],[-54,599],[-88,663],[-343,659]])
++    panel('armor',318,17,[[-359,601],[-284,566],[-167,568],[-85,609],[-108,642],[-330,642]])
++    for(const x of [-318,-136])rod('titanium',[x,608,334],[x,608,342],14,12,8)
++    rod('blued',[32,560,244],[239,532,187],29,25,14)
++    rod('machined',[230,534,191],[388,512,166],14,14,12)
++    stock('steel',[[327,473,544,55,135],[403,466,570,71,157],[459,516,557,31,184]],.12)
++  }
+   if(!far){
+     stock('steel',[[-759,280,334,164],[-649,257,314,179],[-209,274,333,133],[216,316,389,129],[621,323,375,99]],.15)
+     for(const s of [-1,1]){
+@@ -70,7 +84,7 @@ function fuselage(far:boolean){
+       rod('trim',[-288,278,71],[86,305,76],17)
+       stock('steel',[[-489,268,303,40,154],[-177,293,367,56,172],[51,309,383,29,151]],.16)
+     }
+-    rod('trim',[-201,744,0],[-201,759,0],305,302,32)
++    rod('blued',[-201,704,0],[-201,721,0],311,306,38)
+     stock('steel',[[443,648,675,72],[566,658,703,83],[759,627,678,67]],.14)
+     stock('recess',[[501,679,699,58],[583,683,709,65],[694,659,696,56]],.13)
+   }
+@@ -102,11 +116,34 @@ function bridge(far:boolean,twin:boolean){
+   const {stock,rod,optic}=a
+   // The bridge turns in a wide race under the paired feeds. A tapered
+   // optical housing keeps the adjacent tube clear at maximum toe-in.
+-  rod('recess',[0,-68,0],[0,64,0],263,273,far?12:26)
+-  rod('steel',[0,-42,0],[0,14,0],303,312,far?12:30)
+-  if(!far)rod('trim',[0,-13,0],[0,-4,0],314,314,30)
+-  rod('steel',[0,-24,0],[0,61,0],289,308,far?12:28)
+-  stock('steel',[[-591,38,102,119],[-403,-36,157,216],[-197,-14,189,293],[58,7,159,358],[259,47,114,183]],.18)
++  rod('blued',[0,-37,0],[0,34,0],295,346,far?16:38)
++  if(!far)rod('titanium',[0,-43,0],[0,-37,0],291,295,38)
++  // The cast crosshead blankets the race shoulder and leans forward
++  // into the open space below the optical keel.
++  stock('steel',[[41,13,103,271],[211,-5,112,252],[329,-7,147,148],[459,79,159,79]],.18)
++  if(!far){
++    stock('blued',[[302,31,117,127],[366,37,147,104],[445,111,177,63]],.11)
++    for(const s of [-1,1]){
++      const {rod,stock}=a.sides(s)
++      stock('armor',[[214,22,118,42,181],[309,4,151,32,136],[424,86,182,28,97]],.18)
++      rod('titanium',[321,31,105],[416,145,81],14)
++    }
++  }
++  stock('steel',[[-591,59,102,119],[-403,15,157,216],[-197,-7,189,293],[58,-16,159,358],[259,47,114,183]],.18)
++  // The moving saddle flares into each fork. Keep its chin high enough
++  // to pass over both front knees when the bearing swings outboard.
++  for(const sign of [-1,1]){
++    const {stock,rod,panel}=a.sides(sign)
++    stock('armor',[[-473,53,132,49,184],[-273,3,175,111,247],[-23,-13,137,102,285],[166,21,142,86,233],[409,104,155,51,139]],.21)
++    if(far)continue
++    panel('composite',348,16,[[-246,53],[-185,21],[-31,15],[33,49],[-25,97],[-214,102]])
++    for(let j=0;j<5;j++){
++      const u=-210+j*41
++      rod('steel',[u,41,371],[u+24,87,371],11,14,7)
++    }
++    rod('blued',[105,73,291],[258,136,198],24,22,14)
++    rod('machined',[239,129,209],[369,164,127],12)
++  }
+   if(twin){
+     stock('steel',[[-811,115,239,64],[-571,38,329,206],[-254,81,427,232],[162,113,417,219],[426,138,329,147],[650,157,226,44]],.17)
+     stock('armor',[[-662,239,334,108],[-536,266,399,151],[-276,309,468,203],[-117,333,472,202]],.14)
+@@ -140,13 +177,29 @@ function bridge(far:boolean,twin:boolean){
+     if(!far)optic(669,202,23,17,'glass')
+   }else yoke(a,0)
+   for(const side of [-1,1]){
+-    const {stock,rod,lathe,optic}=a.sides(side)
++    const {stock,rod,lathe,optic,panel}=a.sides(side)
+     const slot=twin?507:0
+     if(twin)yoke(a,slot*side)
+     stock('steel',[[-362,25,119,61,275],[-176,28,174,237,428],[41,21,202,244,399],[204,44,129,77,348]],.18)
+     if(!twin){
+       stock('armor',[[-394,77,213,61,308],[-167,113,381,129,437],[149,119,307,153,455],[516,112,214,46,389]],.15)
+       optic(416,212,411,67,side>0?'glass':'light')
++      if(!far){
++        // Only the single mount has room for outboard feed access.
++        // A removable hatch opens between the cooler and the scanner.
++        panel('blued',557,37,[[-191,173],[-141,131],[111,138],[161,173],[137,276],[-135,334],[-184,286]])
++        panel('armor',591,17,[[-154,183],[-111,151],[84,155],[129,179],[106,253],[-123,301],[-154,266]])
++        panel('recess',607,9,[[-99,224],[-72,183],[61,178],[72,229],[-93,267]])
++        for(let i=0;i<4;i++){
++          const x=-74+i*37
++          rod('titanium',[x,196,619],[x+17,248-i*7,619],9,9,7)
++        }
++        for(const x of [-121,89])rod('titanium',[x,173,605],[x,173,618],12,10,8)
++        stock('composite',[[-175,331,377,94,439],[-86,342,373,97,442],[131,279,319,107,455],[233,244,299,78,429]],.15)
++        stock('steel',[[-123,353,373,81,439],[-91,352,381,82,438],[114,298,331,81,447],[186,273,303,57,439]],.16)
++        stock('team',[[-17,326,364,82,444],[26,309,354,82,445]],.15)
++        for(const z of [395,499])rod('titanium',[-128,372,z],[115,315,z],9)
++      }
+     }
+     // High-capacity cassette follows the bearing, behind the gun and
+     // outside the recoiling breech. Its ribs turn into the return chute.
+@@ -156,6 +209,14 @@ function bridge(far:boolean,twin:boolean){
+     stock('team',[[-775,306,436,117,p+14],[-727,323,448,132,p+27]],.15)
+     lathe('steel',213,p,[[-889,61],[-816,104],[-661,87]],far?7:16)
+     if(far)continue
++    // A curved, armored feed tunnel runs under the pitch pin. The
++    // flex links stay clear of the receiver as the second gun toes in.
++    const q=twin?607:353
++    stock('blued',[[-614,129,318,71,p],[-513,131,299,69,q],[-416,134,253,64,q],[-272,107,194,51,q-68]],.19)
++    for(let j=0;j<4;j++){
++      const x=-562+j*42,h=326-j*17,z=q+(p-q)*(.65-.16*j)
++      stock('steel',[[x,177,h,77,z],[x+16,165,h-7,78,z-3]],.15)
++    }
+     lathe('recess',213,p,[[-883,54],[-899,51],[-901,39],[-862,34]],16)
+     stock('steel',[[-802,392,425,56,p],[-697,421,454,86,p+23],[-573,343,379,61,p+27]],.16)
+     rod('steel',[-417,168,322],[-71,134,408],21)
+@@ -172,8 +233,8 @@ function bridge(far:boolean,twin:boolean){
+ function fork(far:boolean,id:string,side:number) {
+   const a=billet(far)
+   const {stock,rod,lathe}=a.sides(side)
+-  const rotary=id==='minigun',mort=id==='mortar',paired=id==='twin30'
+-  const end=mort?393:paired?741:rotary?632:861
++  const mort=id==='mortar',paired=id==='twin30'
++  const end=mort?393:paired?741:861
+   const z=paired?171:156
+   stock('steel',[[-359,-73,28,46,z-71],[-111,-97,97,51,z-29],[194,-98,84,45,z],[end*.73,-66,32,41,z],[end,-43,11,24,z-24]],.16)
+   stock('armor',[[-117,41,109,38,z],[159,11,127,59,z+8],[end*.7,-7,91,51,z-4],[end,-14,24,23,z-26]],.15)
+@@ -189,7 +250,6 @@ function fork(far:boolean,id:string,side:number) {
+       const u=212+j*(end-193)*.123
+       stock('steel',[[u,87-j*6,113-j*7,29,z+14],[u+15,78-j*6,111-j*7,31,z+13]],.11)
+     }
+-    if(rotary)lathe('steel',-77,z-36,[[-499,63],[-311,67],[-133,38]],16)
+   }
+   return a.finish()
+ }
+@@ -201,7 +261,8 @@ export function striker(far:boolean,twin:boolean):Battery {
+     depression:c=>.171-.021*MathUtils.smoothstep(c,.4,.90),convergence:.381,
+     finish:[0x617684,0x7e6a5d],
+     fit(id,side){
+-      const length=id==='mortar'?.976:id==='lightrail'?1.971:id==='minigun'?1.49:1.382
++      if(id==='minigun')return {length:1.49,breadth:.768,weapon:strikerRotary(far,side)}
++      const length=id==='mortar'?.976:id==='lightrail'?1.971:1.382
+       const breadth=id==='mlrs'?.856:id==='twin30'?.674:.768
+       return {length,breadth,guard:id==='mlrs'?undefined:fork(far,id,side)}
+     }}
+diff --git a/src/client/proto3d/foundry/strikerRotary.ts b/src/client/proto3d/foundry/strikerRotary.ts
+new file mode 100644
+index 00000000..67851fc5
+--- /dev/null
++++ b/src/client/proto3d/foundry/strikerRotary.ts
+@@ -0,0 +1,128 @@
++import {Group, Object3D} from 'three'
++import {projectorWorks,type Projector} from './projectorWorks.ts'
++
++// Striker carries the receiver between two cheeks of the moving fork.
++// The six liners and both clamps slide with the spinning shaft. The
++// armored drive, feed window and trunnion covers stay on the pitch frame.
++export function strikerRotary(far:boolean,side:number){
++  const rig=projectorWorks(far)
++  rig.gun.name='minigun'
++  rig.gun.userData.boreDiameter=.048
++  rotor(rig)
++  carriage(rig,side)
++  return rig.gun
++}
++
++function rotor({far,slide,section}:Projector){
++  const axle=new Group()
++  axle.name='spin'
++  slide.add(axle)
++  const a=section(axle)
++  a.turn('carbide',0,0,[[116,117],[205,124],[228,114],[231,43],[491,46],[882,29],[908,0]],18)
++  for(let i=0;i<6;i++){
++    const theta=i*Math.PI/3,y=103*Math.sin(theta),z=103*Math.cos(theta)
++    const tip=new Object3D()
++    tip.name='muzzle'
++    tip.position.set(1,y*.001,z*.001)
++    axle.add(tip)
++    a.turn('blued',y,z,far?[[197,32],[921,30],[995,34],[1000,25]]:
++      [[196,35],[369,34],[415,31],[545,29],[857,28],[919,29],
++       [944,34],[982,34],[986,32],[995,32],[1000,28],[1000,24]],18)
++    a.turn('recess',y,z,[[1000,24],[900,24],[900,0]],18)
++    if(far)continue
++    a.band('titanium',y,z,932,946,34,2,16)
++    a.band('steel',y,z,518,537,34,3,14)
++    a.turn('carbide',y,z,[[212,37],[223,41],[282,39],[293,34]],14)
++  }
++
++  // Relieved barrel spiders. The angular key on one outer rim makes the
++  // direction of rotation legible even between adjacent trigger events.
++  for(const x of [469,846]){
++    a.turn('blued',0,0,far?[[x,126],[x,142],[x+39,142],[x+39,126]]:
++      [[x,124],[x,137],[x+4,142],[x+31,142],[x+41,136],[x+41,124],[x,124]],36)
++    if(far)continue
++    a.band('titanium',0,0,x+23,x+29,143,1,36)
++    a.casing('brass',0,0,Math.PI/2,.48,[[x+3,139],[x+7,147],[x+18,147],[x+22,139]],0,5)
++    for(let i=0;i<6;i++){
++      const theta=(i+.5)*Math.PI/3,c=Math.cos(theta),s=Math.sin(theta)
++      a.rod('blued',[x+19,26*c,26*s],[x+19,135*c,135*s],17,22,9)
++      a.rod('steel',[x+27,122*c,122*s],[x+46,122*c,122*s],13,10,8)
++    }
++  }
++  a.seal()
++}
++
++function carriage({far,gun,section}:Projector,side:number){
++  const c=section(gun)
++  const outer=c.sides(side)
++  // The radial socket surrounds the arbor with a gap for the rear seal
++  // and recoil stroke. The spine under the tray is also the recoil guide.
++  c.stock('steel',[[-328,-69,17,72],[-264,-127,92,131],[-124,-156,148,158],
++    [43,-152,147,157],[158,-93,119,101]],.22)
++  c.rod('blued',[0,0,-219],[0,0,219],99,99,far?9:26)
++  c.turn('blued',0,0,[[6,105],[36,166],[123,183],[172,173],[211,154],[211,138],[87,138]],34)
++  c.stock('armor',[[-314,-37,68,99],[-254,6,176,134],[-178,103,207,159],
++    [-118,129,202,134],[-92,129,158,103]],.2)
++  for(const s of [-1,1]){
++    const cheek=c.sides(s)
++    cheek.stock('armor',[[-231,-84,39,32,113],[-165,-81,126,45,142],
++      [-42,-123,99,43,137],[86,-75,32,24,139]],.22)
++    cheek.stock('composite',[[-139,57,162,27,122],[71,71,182,32,134],[193,61,128,23,125]],.18)
++    if(!far){
++      cheek.rod('titanium',[0,0,169],[0,0,181],90,85,24)
++      cheek.rod('carbide',[0,0,177],[0,0,214],68,59,18)
++      cheek.rod('blued',[-209,158,109],[124,191,127],17,14,14)
++      cheek.rod('titanium',[-102,178,115],[93,198,124],9,10,10)
++    }
++  }
++
++  // A tapered half jacket shields the supply side. The opposite side
++  // stays open so the arbor has a clean silhouette over the center bay.
++  c.casing('steel',0,0,side*.66,2.65,[[89,154],[91,185],[223,199],[392,174],[486,160],[467,153]],-side*72,15)
++  c.casing('armor',0,0,side*.42,1.57,[[137,177],[185,215],[312,207],[497,177],[516,158],[325,174]],-side*72,12)
++  c.stock('armor',[[84,139,199,131],[152,132,243,142],[244,159,251,101],[356,159,211,52]],.17)
++  // The motor projects outboard, away from the central sight. Its hose
++  // returns to the trunnion so the pair can converge independently.
++  c.turn('blued',67,side*181,[[73,44],[104,67],[219,68],[271,59],[285,38],[285,0]],24)
++  outer.stock('steel',[[66,-44,72,36,172],[116,-26,117,49,187],[235,-14,51,25,182]],.19)
++  if(!far){
++    c.turn('titanium',67,side*181,[[186,66],[190,73],[199,73],[203,66]],24)
++    c.turn('steel',67,side*181,[[261,57],[268,64],[286,49],[289,32],[292,0]],22)
++    c.turn('recess',67,side*181,[[289,27],[294,27],[294,0]],18)
++    c.conduit('rubber',11,[[133,88,side*228],[85,137,side*225],[23,147,side*188],[-51,112,side*161]])
++    c.conduit('titanium',8,[[382,149,side*103],[316,183,side*125],[288,174,side*141],[251,118,side*177]])
++    c.band('blued',0,0,218,241,160,3,32)
++    c.band('titanium',0,0,244,255,154,2,32)
++    c.casing('composite',0,0,side*.42,1.11,[[337,185],[374,204],[466,188],[473,157]],-side*68,11)
++    for(let i=0;i<4;i++){
++      const x=357+i*25,r=198-4*i
++      c.casing('steel',0,0,side*.42,1.13,[[x,r-14],[x,r+9],[x+10,r+9],[x+17,r-12]],-side*68,9)
++    }
++    outer.panel('composite',157,18,[[-213,34],[-168,-49],[-88,-66],[-56,14],[-83,122],[-173,119]])
++    outer.panel('steel',174,10,[[-196,33],[-156,-26],[-96,-38],[-74,14],[-94,96],[-164,96]])
++    for(const x of [-161,-101])outer.rod('titanium',[x,46,183],[x,46,191],13,11,7)
++    // Index a four-round carrier through a window between the guides.
++    c.stock('recess',[[-137,132,172,125],[-97,127,179,124],[97,136,188,128]],.12)
++    const belt=section(gun,[4,0,0,-side*.054])
++    for(let i=0;i<5;i++){
++      const z=side*(i*54-81)
++      belt.turn('titanium',194,z,[[-93,0],[-93,24],[-11,24],[2,19],[2,0]],12)
++      belt.turn('brass',194,z,[[-9,23],[-2,25],[26,25],[39,21],[39,0]],14)
++      belt.turn('blued',194,z,[[36,21],[59,20],[83,8],[83,0]],12)
++    }
++    belt.seal()
++    c.stock('team',[[135,207,235,119],[160,211,248,135],[189,222,250,121]],.14)
++    for(const sign of [-1,1]){
++      const cheek=c.sides(sign)
++      cheek.stock('blued',[[-112,152,214,12,132],[-73,155,236,15,143],[77,153,232,14,141],[111,154,201,12,129]],.22)
++      cheek.rod('machined',[-97,213,139],[98,212,141],9,10,12)
++    }
++    c.vent(-176,208,0,68,131)
++    // A sprung heat shield over the rear bearing lifts after a burst.
++    const vent=section(gun,[3,-.229,.19,.29])
++    vent.stock('composite',[[-237,169,201,116],[-204,188,221,109],[-125,194,223,102]],.18)
++    vent.stock('armor',[[-224,186,211,98],[-184,211,238,84],[-114,221,238,75]],.17)
++    vent.seal()
++  }
++  c.seal()
++}
