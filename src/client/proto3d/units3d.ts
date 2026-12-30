@@ -56,9 +56,12 @@ export function contactShadow(L: number, W: number, wheels?: Parameters<typeof w
   // as the belly. Stamping the rest pose here leaves black footprints in
   // empty ground as soon as the feet take a step. Thunderhead uses its
   // original fixed support geometry and projection.
-  const steps = !!footprint && key !== 'longarm/spider' && /\/(legs|titanlegs|jumpjets|spider)$/.test(key)
+  const steps = !!footprint && /\/(legs|titanlegs|jumpjets|spider)$/.test(key)
     && !!footprint.base.getObjectByName('shoe1');
-  let mat = contactMaterials.get(key);
+  // The fixed Thunderhead feet and live Longarm shoes share a chassis
+  // ID. Never reuse a stamped footprint as an articulated shoe patch.
+  const projection = steps ? key + '/soles' : key;
+  let mat = contactMaterials.get(projection);
   if (!mat) {
     const c = document.createElement('canvas'); c.width = c.height = 128;
     const g = c.getContext('2d')!;
@@ -100,7 +103,7 @@ export function contactShadow(L: number, W: number, wheels?: Parameters<typeof w
       }
     }
     mat = new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
-    contactMaterials.set(key, mat);
+    contactMaterials.set(projection, mat);
   }
   const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), mat);
   if (steps) m.userData.shoeDensity = density;

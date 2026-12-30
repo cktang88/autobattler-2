@@ -20,6 +20,8 @@ import { peregrine } from './peregrine.ts'
 import { navalCradle, navalStop, shipRace } from './liftShips.ts'
 import { weaverPin, weaverYoke, weaverShoulder } from './weaverTitan.ts'
 import { driveWeaverKnee } from './weaverLegs.ts'
+import { batterySpider } from './batterySpider.ts'
+import { batteryWell, longarmFork } from './longarmFork.ts'
 import { spiderCarriage, spiderChassis } from './weaver.ts'
 import { heavyMantle } from './heavywalker.ts'
 import { ironclad } from './ironclad.ts'
@@ -204,15 +206,17 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
   const suspension=drive==='legs'?Math.min(W,L):Math.min(L,W*1.2);
   const fortress=ch.id==='citadel'?citadelPlan(arms):undefined
   const weaver=ch.id==='arachne'
+  const alternateWalker=ch.id==='longarm'&&drive==='spider'&&system!=='howitzer'
   const arachnid=weaver||ch.id==='arachnid'
   const light=lightWalker(ch.id) && drive==='legs'
   const matriarch=ch.id==='broodmother' && drive==='spider'
   const k=Math.min(W/11.7,L/9.7)
   const siegeWalker=matriarch && system==='siege240'
   const gear=fortress||light||matriarch?new T.Group():arachnid&&drive==='spider'?spiderCarriage(ch.id,far):
-    plane?aviationGear(ch.id,far,W/L):runningGear(drive,seed,far,ch.id,L/suspension);
+    alternateWalker?batterySpider(far):plane?aviationGear(ch.id,far,W/L):runningGear(drive,seed,far,ch.id,L/suspension);
   base.scale.set(plane||light?W:L,plane?W:suspension,W*(drive==='spider'?(ch.id==='crab'?.71:.76):1));
   if(weaver)base.scale.z=W
+  if(alternateWalker)base.scale.setScalar(suspension)
   let tris=0;
   const gait=light?walkingDrive(ch.id,gear,base,bake,far):undefined
   const clearance=ch.id==='saucer'?peregrineRest*W:fortress?citadelKeel*W:matriarch||flying?0:gait?gait.height*suspension:-new T.Box3().setFromObject(gear,true).min.y*suspension;
@@ -220,7 +224,7 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
   root.add(body,base);
 
   function bake(key:string,source:T.Group,parent:T.Group,x=1,y=1,z=1){
-    const coat=enamel[ch.id]?.[team] ?? (far && ch.id!=='longarm' ? team?0x837262:0x6a7f89 : undefined);
+    const coat=alternateWalker?(team?0x7d6556:0x62747b):enamel[ch.id]?.[team] ?? (far && ch.id!=='longarm' ? team?0x837262:0x6a7f89 : undefined);
     const mesh=cast(source,team,far,key,coat);
     if(!mesh)return;
     mesh.name=key;
@@ -291,6 +295,7 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
     // anchor to the fixed part of the recovery chassis.
     const workshop=titanRace?{system,outriggers:outriggers.filter(p=>p?.down)}:undefined
     const hull=arachnid?spiderChassis(ch.id,far,arms):buildHull(frame,seed,far,machinery,ch.id,services,arms.length,drive,-clearance/H,racks,{offsetBreacher,sideFeed,workshop})
+    if(alternateWalker)batteryWell(hull,far)
     if(flying&&!far)flightControls(hull,ch.id,arms)
     lightMechanisms(hull,ch.id,far,offsetBreacher)
     if(!far&&(ch.id==='goliath'||ch.id==='leviathan'))trackedMachinery(hull,ch.id)
@@ -729,9 +734,19 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
           torso.position.copy(yaw.position).negate();
           yaw.add(torso);
         }
-        const bearing=station(main?profile:'yoke',main?gap*2:paired?.51:.30,paired,far,raised,mod.id,mod.category,axis,giant,mouth,auxiliary===2&&arms.at(-1)?.id===arms.at(-2)?.id,ch.id);
+        const bearing=main&&alternateWalker?longarmFork(far,mod.id,axis)
+          :station(main?profile:'yoke',main?gap*2:paired?.51:.30,paired,far,raised,mod.id,mod.category,axis,giant,mouth,auxiliary===2&&arms.at(-1)?.id===arms.at(-2)?.id,ch.id);
         if(main && offsetBreacher)t.depression=c=>.308-.065*Math.max(0,-c);
         if(main && ch.id==='warden')t.depression=c=>.287-.110*Math.max(0,-c)-.074*Math.max(0,c);
+        if(main && alternateWalker){
+          yaw.position.y+=scale*.213;
+          t.lift={rest:yaw.position.y,stroke:scale*.155,start:8.2,end:4.2,byRange:true};
+          // The open nose permits more depression between the front
+          // knees. Rise over the hips before crossing either shoulder.
+          t.depression=c=>.339-.141*T.MathUtils.smoothstep(c,.50,.80)
+            +.147*T.MathUtils.smoothstep(c,.938,1)+.063*T.MathUtils.smoothstep(-c,.64,1);
+          if(mod.id==='cruise')t.exitPitch=.171;
+        }
         if(main && ch.id==='juggernaut'){
           // A short throw over the nose also needs to clear the pressure
           // tanks when the target circles behind. Raise only at close range.
@@ -928,7 +943,7 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
         if(strides.length||giant){
           const phase=time*(giant?1:pace)+.5*offset
           const distance=contactPhase(phase)*speed*cycle
-          const x=distance*Math.cos(dir)/L,z=distance*Math.sin(dir)/base.scale.z
+          const x=distance*Math.cos(dir)/(alternateWalker?suspension:L),z=distance*Math.sin(dir)/base.scale.z
           lift=.059*speed*Math.max(0,-Math.sin(phase*Math.PI*2))**2
           if(strides.length){strides[i](x,lift,z);return}
           joint.rotation.z=Math.atan2(x,clearance/suspension)

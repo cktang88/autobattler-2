@@ -98,9 +98,11 @@ test('shoe contacts follow each walking instance in the existing shadow draw', a
   const previous = foundryEnabled();
   setFoundryEnabled(true);
   try {
+    let stamped: unknown;
     for (const design of [D('biped', 'hunter', 'legs', ['sniper']),
       D('spider', 'arachnid', 'spider', ['flechette', 'flechette']),
-      D('starter-thunderhead', 'longarm', 'spider', ['howitzer'])]) {
+      D('starter-thunderhead', 'longarm', 'spider', ['howitzer']),
+      D('longarm-direct', 'longarm', 'spider', ['cannon'])]) {
       const layer = new UnitLayer();
       const a = layer.acquire(design, 0), b = layer.acquire(design, 0);
       b.root.position.set(9, 0, -3);
@@ -112,8 +114,11 @@ test('shoe contacts follow each walking instance in the existing shadow draw', a
       draw();
       const batch = layer.group.children[a.tpl.isBlob.indexOf(true)];
       assert.ok(batch instanceof THREE.InstancedMesh);
+      const material = a.tpl.meshes[a.tpl.isBlob.indexOf(true)].material;
+      if (design.id === 'starter-thunderhead') stamped = material;
+      if (design.id === 'longarm-direct') assert.notEqual(material, stamped, 'fixed footprints leaked into a live shoe');
       assert.equal(layer.liveMeshes, a.tpl.meshes.length, 'unexpected extra draw');
-      const feet = design.chassis === 'longarm' ? 0 : design.mobility === 'legs' ? 2 : 4;
+      const feet = design.id === 'starter-thunderhead' ? 0 : design.mobility === 'legs' ? 2 : 4;
       assert.equal(batch.count, 2 + feet * 2, design.id);
       assert.equal(batch.castShadow, false);
       assert.equal(batch.onAfterShadow, THREE.Object3D.prototype.onAfterShadow,
