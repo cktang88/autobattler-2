@@ -85,6 +85,8 @@ const JET_SEP = 0.55;
 /** ... and a giant / titan bomber (size 4+) keeps a wider berth: its wings reach far past its hit radius, and two of
  *  them flying wing in wing at JET_SEP read as one plane stacked on another */
 const JET_SEP_BIG = 0.95;
+// Roll and swept tips extend past the soft separation capsule on a flyby.
+const wingReach = (jet: Internal) => Math.max(jet.bound * 1.12, jet.hw * 1.4);
 /** ModuleDef.lifesteal by module id: share of the damage a hit deals that heals the shooter */
 const LIFESTEAL = new Map([...MODULE_BY_ID.values()].filter((m) => m.lifesteal).map((m) => [m.id, m.lifesteal!]));
 /** armour shred (ModuleDef.shred) holds this long after the last shredding hit, then grows back at SHRED_REGEN / s */
@@ -693,6 +695,9 @@ export class Battle {
   private anyHold = false;
   private blockUnits: number[][] = [];
   private healers: Internal[] = [];
+  // Few capital ships per side. Reuse their angular intervals for each
+  // passing jet, including new arrivals in a tug-of-war wave.
+  private airships: { unit: SimUnit; radius: number; bearing: number; arc: number }[] = [];
   private focusMark: Int32Array = new Int32Array(0);
   /** expected damage of rounds in flight toward each unit (see Proj.est) */
   private incoming: Float64Array = new Float64Array(0);
@@ -997,6 +1002,9 @@ export class Battle {
       cloaked: cloak !== null, reactive, auraShield: 0, maxAuraShield: 0,
     };
     this.units.push(u);
+    if (design.mobility === 'gravlift' && stats.size >= 4) {
+      this.airships.push({ unit:u, radius:.5*Math.hypot(stats.fw,stats.fh), bearing:0, arc:0 });
+    }
     this.tallies.push({ dealt: 0, dealtAir: 0, taken: 0, shieldTaken: 0, healed: 0, kills: [], killedBy: -1, deathTick: -1, byWeapon: {} });
     const kiteBand = hullRole(design.chassis).kite;
     this.ints.push({
@@ -1815,6 +1823,13 @@ export class Battle {
   }
 
   private masked(u:SimUnit,w:Wpn,t:SimUnit|null,x:number,y:number) {
+    if (this.airships.length && u.design.mobility === 'jet') {
+      // Hold the trigger if a crossing ship still covers the firing wing.
+      const wing = wingReach(this.ints[u.id]);
+      for (const {unit, radius} of this.airships) {
+        if (unit.alive && (unit.x-u.x)**2 + (unit.y-u.y)**2 < (radius+wing)**2) return true;
+      }
+    }
     // Rams and wrists have finite travel. Turn into a flank contact
     // instead of making a strike through the hull or over the rear deck.
     if (w.melee) {
@@ -3781,6 +3796,50 @@ export class Battle {
       // Jets keep flying, so circle here when there is nothing to pursue.
       want = u.angle + I.loopDir;
       I.orbiting = true;
+    }
+    // A jet shares altitude with the armored sides of a carrier or
+    // dreadnought. Allow a quarter-turn and one cell of deck clearance,
+    // including the wider wings of a heavy bomber.
+    if (this.airships.length && u.stun <= 0) {
+      const loop = airspeed / Math.max(.3,I.turn), wing = wingReach(I);
+      let near = 0, throttle = 1;
+      for (const ship of this.airships) {
+        ship.arc = 0;
+        if (!ship.unit.alive) continue;
+        const dx = ship.unit.x - u.x, dy = ship.unit.y - u.y, d2 = dx*dx + dy*dy;
+        const clearance = ship.radius + wing + 1;
+        if (d2 > (clearance + Math.PI * .5 * loop + 1)**2) continue;
+        const d = Math.sqrt(d2), room = d - clearance;
+        ship.bearing = Math.atan2(dy,dx);
+        ship.arc = room > 0 ? Math.asin(clearance/d) : Math.PI/2 + Math.min(1,-room*.54);
+        const current = angDiff(ship.bearing,u.angle);
+        // Fly through the pass after reaching the beam. Circling tightly
+        // can pin an underwing gun against its upward stop indefinitely.
+        if (ship.unit === goal && I.strafeT <= 0 && Math.abs(current) > 1.2 && room < 1) {
+          I.strafeT = 1.1;
+          I.loopDir = -Math.sign(current);
+        }
+        throttle = Math.min(throttle,1-.6*clamp((2-room)/2,0,1)*Math.max(0,Math.cos(current)));
+        near++;
+      }
+      if (near) {
+        // Extend each tangent around any neighboring hull that also
+        // masks it. Limit the work in dense formations.
+        let left = want, right = want;
+        for (let pass=0;pass<Math.min(4,near);pass++) {
+          let changed = false;
+          for (const {bearing,arc} of this.airships) {
+            if (!arc) continue;
+            const a = angDiff(left,bearing), b = angDiff(right,bearing);
+            if (Math.abs(a)<arc-1e-6) { left += a-arc; changed = true; }
+            if (Math.abs(b)<arc-1e-6) { right += b+arc; changed = true; }
+          }
+          if (!changed) break;
+        }
+        const dl = Math.abs(angDiff(u.angle,left)), dr = Math.abs(angDiff(u.angle,right));
+        want = dl-dr < .08*I.loopDir ? left : right;
+        airspeed *= throttle;
+      }
     }
     // a stunned jet can't steer but keeps gliding
     if (u.stun <= 0) u.angle = turnToward(u.angle, want, I.turn * DT);
