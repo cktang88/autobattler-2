@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { limitPitch } from '../proto3d/pitchStops.ts';
 import type { Turret } from '../proto3d/weapons3d.ts';
 
 const offset = new T.Vector3();
@@ -9,14 +10,19 @@ const asin = (v:number) => Math.asin(T.MathUtils.clamp(v,-1,1));
  * bank and any host turntable. The bore may miss both axes of rotation.
  * Project its lateral offset out of the yaw triangle, then the tube height
  * out of the elevation triangle. Recoil only changes distance along +X. */
-export function layGun(t:Pick<Turret,'yaw'|'pitch'|'muzzles'|'fixed'|'coupled'|'shoulderArc'|'host'|'lift'|'depression'|'atStop'>, parent:T.Matrix4, point:T.Vector3, tube:number, arc=false, spindle?: T.Object3D) {
+export function layGun(t:Pick<Turret,'yaw'|'pitch'|'muzzles'|'fixed'|'coupled'|'shoulderArc'|'host'|'lift'|'depression'|'elevation'|'atStop'>, parent:T.Matrix4, point:T.Vector3, tube:number, arc=false, spindle?: T.Object3D) {
   const tip=t.muzzles[tube % t.muzzles.length];
   if (t.fixed || t.coupled || !tip) return;
-  if (t.depression || t.shoulderArc) t.atStop=false;
   const pivot=t.pitch.position, bearing=t.yaw.position;
   target.copy(point).applyMatrix4(inverse.copy(parent).invert()).sub(bearing);
   const range=Math.hypot(target.x,target.z);
-  if (range<1e-5) return;
+  if (range<1e-5) {
+    // With no lateral baseline the bore cannot slew onto a target on
+    // its own axis. Retain the previous traverse until it passes.
+    t.atStop=true;
+    return;
+  }
+  t.atStop=false;
   // The locator is local to the rotating drum. Its lateral offset changes
   // every frame, even between two shots from the same indexed barrel.
   offset.copy(tip.position);
@@ -36,7 +42,10 @@ export function layGun(t:Pick<Turret,'yaw'|'pitch'|'muzzles'|'fixed'|'coupled'|'
     target.y+=bearing.y-next;
     bearing.y=next;
   }
-  if (arc) return;
+  if (arc) {
+    if (t.elevation || t.depression) limitPitch(t,t.pitch.rotation.z,true);
+    return;
+  }
   let forward:number;
   if (t.shoulderArc && lead) {
     // Target lies on the torso's X axis. Traverse each arm from its own
@@ -51,9 +60,7 @@ export function layGun(t:Pick<Turret,'yaw'|'pitch'|'muzzles'|'fixed'|'coupled'|'
   const length=Math.hypot(forward,up);
   if(length<1e-5) return;
   const requested=Math.atan2(up,forward)-asin(offset.y/length);
-  const lower=t.depression?-t.depression(Math.cos(yaw)):-1.49;
-  if (t.depression && requested<lower-1e-6) t.atStop=true;
-  t.pitch.rotation.z=T.MathUtils.clamp(requested,lower,1.49);
+  limitPitch(t,requested,true);
 }
 
 /** Slope at release of the rocket loft in battle.ts. Use the mean height

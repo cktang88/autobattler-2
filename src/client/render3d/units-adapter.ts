@@ -1,4 +1,5 @@
 import type { SunShadow } from './shadow3d.ts';
+import { limitPitch } from '../proto3d/pitchStops.ts';
 import { layGun } from './fireControl.ts';
 import { plumeNoise } from './plumeNoise.ts';
 import { CHAR_VERTEX, CHAR_EMBER, CHAR_FRAG_DECL, CHAR_COLOR, CHAR_VERT_DECL } from './wreckMetal.ts';
@@ -632,7 +633,7 @@ export class Rig {
       if (n.manual) o.matrix.copy(n.src.matrix); else o.updateMatrix();
     });
     for (const tu of this.all) {
-      if (tu.depression) tu.atStop=false;
+      tu.atStop=false;
       tu.spinV = tu.idleSpin;
       tu.cycle = tu.secondCycle = undefined;
       if (tu.heat !== undefined) tu.heat = tu.charge = tu.feed = tu.feedLeft = tu.feedTime = 0;
@@ -770,10 +771,7 @@ export class Rig {
     if (!tu || tu.fixed) return;
     this.dirty = true;
     tu.pitch.rotation.z += (ang - tu.pitch.rotation.z) * Math.min(1, dt * rate);
-    if (tu.depression) {
-      tu.atStop=false;
-      tu.pitch.rotation.z=Math.max(tu.pitch.rotation.z,-tu.depression(Math.cos(tu.yaw.rotation.y)));
-    }
+    if (tu.depression || tu.elevation) limitPitch(tu,tu.pitch.rotation.z);
   }
   muzzleWorld(mount: number, out: THREE.Vector3, b = 0): THREE.Vector3 | null {
     const ms = this.turrets[mount]?.muzzles;

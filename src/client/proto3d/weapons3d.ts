@@ -22,6 +22,7 @@ import { cassettes } from './weapons/cassettes.ts';
 import { buildEnergy } from './weapons/energy.ts';
 import { buildMelee } from './weapons/melee.ts';
 import { buildUtility } from './weapons/utility.ts';
+import { limitPitch } from './pitchStops.ts';
 import { blades } from './weapons/blades.ts';
 import { arc, artillery, carbine, cradle, emitter, flame, lens, railDriver, rotary } from './weapons/w2500.ts';
 
@@ -34,6 +35,8 @@ export interface Turret {
   /** Maximum downward angle in radians at the current traverse cosine.
    * The drive hits this stop before the tube can enter its own roof. */
   depression?: (cosine:number)=>number;
+  /** A belly gun clears the fuselage at this maximum upward angle. */
+  elevation?: (cosine:number)=>number;
   atStop?: boolean;
   /** A paired arm has its own horizontal trunnion. Train the shared
    * torso on the target and converge at this pin instead of the waist. */
@@ -264,10 +267,7 @@ export function aimTurret(t: Turret, lx: number, lz: number, dt: number, rate = 
     const angle = THREE.MathUtils.clamp(Math.atan2(pin.z,range-pin.x),-t.shoulderArc,t.shoulderArc);
     t.pitch.rotation.y += (angle-t.pitch.rotation.y)*Math.min(1,dt*rate);
   }
-  if (t.depression) {
-    t.atStop=false;
-    t.pitch.rotation.z=Math.max(t.pitch.rotation.z,-t.depression(Math.cos(t.yaw.rotation.y)));
-  }
+  if (t.depression || t.elevation) limitPitch(t,t.pitch.rotation.z);
   // A cam tied to actual bearing clears the rear deck, even if the
   // target reverses midway through a turn. Both guns ride the same race.
   if (t.lift) {
@@ -297,16 +297,19 @@ export function aimPod(t: Turret, hostYaw: number, localAngle: number, dt: numbe
   if (t.shoulderArc) {
     const stop = THREE.MathUtils.clamp(want, -t.shoulderArc,t.shoulderArc);
     t.yaw.rotation.y += (stop-t.yaw.rotation.y)*Math.min(1,dt*rate);
+    if (t.depression || t.elevation) limitPitch(t,t.pitch.rotation.z);
     return Math.abs(want-t.yaw.rotation.y);
   }
   if (t.roofRing) {
     const delta = want - t.yaw.rotation.y;
     const arc = Math.atan2(Math.sin(delta), Math.cos(delta));
     t.yaw.rotation.y += arc * Math.min(1, dt * rate);
+    if (t.depression || t.elevation) limitPitch(t,t.pitch.rotation.z);
     return Math.abs(arc) * (1 - Math.min(1, dt * rate));
   }
   const tgt = Math.max(-0.4, Math.min(0.4, want));
   t.yaw.rotation.y += (tgt - t.yaw.rotation.y) * Math.min(1, dt * rate);
+  if (t.depression || t.elevation) limitPitch(t,t.pitch.rotation.z);
   return Math.abs(want - t.yaw.rotation.y);
 }
 interface ShotCycle {

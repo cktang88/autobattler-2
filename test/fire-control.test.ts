@@ -49,3 +49,21 @@ test('a range-driven bearing lifts before elevation is solved, independent of tr
     assert.ok(line.dot(new T.Vector3().setFromMatrixColumn(tip.matrixWorld,0).normalize())>.99999999);
   }
 });
+
+test('a belly mount respects the wing root above it, then clears the stop as its target passes',()=>{
+  const yaw = new T.Group(), pitch = new T.Group(), tip = new T.Group();
+  yaw.add(pitch); pitch.add(tip); tip.position.x=.52;
+  const gun={yaw,pitch,muzzles:[tip],fixed:false,atStop:false,
+    elevation:(c:number)=>.2+.1*c, depression:()=>1.05};
+  const parent = new T.Matrix4();
+  for (const sign of [-1,1]) {
+    layGun(gun,parent,new T.Vector3(sign,2,0),0);
+    assert.ok(gun.atStop);
+    assert.ok(Math.abs(pitch.rotation.z-(.2+sign*.1))<1e-6);
+    layGun(gun,parent,new T.Vector3(0,3,0),0);
+    assert.ok(gun.atStop);
+    layGun(gun,parent,new T.Vector3(sign*4,-1,0),0);
+    assert.ok(!gun.atStop);
+    assert.ok(Math.abs(pitch.rotation.z-Math.atan2(-1,4))<1e-6);
+  }
+});
