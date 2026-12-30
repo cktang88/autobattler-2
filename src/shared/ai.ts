@@ -37,7 +37,7 @@ import { STARTER_DESIGNS } from './starters.ts';
 import { DECK_SIZE, MAX_BLOCKS, MAX_SIM_UNITS, battleInputFor, newMatch, newPlayer, designCost, placementValue, sellValue, redactFor, roundDamage, supplyForRound, totalSupplyThrough, upgradeCost, validateDeploy } from './match.ts';
 import { designKey, isHealer, profile, weaponDps, type Profile, type Role } from './aiprofile.ts';
 import { defaultPool, drawDeck, validEntryDesign, type AiPool } from './aipool.ts';
-import { ESCORT_LANE, deployRole, formationDelays, smartDeployBlocks, type DeployOpts, type DeployRole } from './smartdeploy.ts';
+import { ESCORT_LANE, canLeadEscort, deployRole, formationDelays, smartDeployBlocks, type DeployOpts, type DeployRole } from './smartdeploy.ts';
 import type { DeployAction, Design, MatchState, ModuleDef, Placement, Side, Stance, TargetPriority, UnitConfig } from './types.ts';
 
 export { profile, classify, type Profile, type Role } from './aiprofile.ts';
@@ -1205,7 +1205,7 @@ function smartPlan(view: MatchState, side: Side, oppBoard: Placement[], oppDeck:
             let distance = ESCORT_LANE;
             for (const q of [...board, ...action.place]) {
               const qd = byId.get(q.designId);
-              if (!qd || roleOfDesign(qd) !== 'armor') continue;
+              if (!qd || roleOfDesign(qd) !== 'armor' || !canLeadEscort(qd, role)) continue;
               const dx = Math.abs(q.x + blockDims(profile(qd).stats, q.spacing, !!q.rot).w / 2 - x);
               if (dx <= distance) { best = q; distance = dx; }
             }

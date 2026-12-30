@@ -27,6 +27,28 @@ test('deploy roles of the starters', () => {
   assert.equal(isChaffClear(MODULE_BY_ID.get('flamer')!), true);
 });
 
+test('a Riot screen keeps advancing past dedicated AA and can escort ground armor instead', () => {
+  const aa = S('skywall'), tank = S('bulwark'), screen = S('riot');
+  assert.equal(deployRole(aa), 'armor');
+  const start = smartDeploy([{ d: aa, n: 1 }, { d: screen, n: 1 }]);
+  assert.equal(start.find(p => p.designId === screen.id)!.escort, undefined);
+  const at = (d: Design, uid: number, x: number) => ({
+    d, p: { designId: d.id, x, y: 2, uid, level: 1, round: 1 },
+  });
+  // The centre screen's nearest hull is Skywall. A tank one lane over
+  // can still take it, including a tank bought on an earlier turn.
+  const reinforce = (ground: Design) => smartDeployBlocks(
+    Array.from({ length: 3 }, () => ({ d: screen })),
+    { existing: [at(aa, 1, 47), at(ground, 2, 52)], uid0: 3, round: 2 },
+  );
+  for (const ground of [tank, S('ironclad')]) {
+    const line = reinforce(ground);
+    assert.equal(line.length, 3);
+    assert.ok(line.every(p => p.escort !== 1));
+    assert.ok(line.some(p => p.escort === 2), ground.name);
+  }
+});
+
 test('smart layout: chaff screen ahead of the armour, artillery behind it, aircraft timed, all legal', () => {
   const ds: Design[] = ['buzzsaw', 'bulwark', 'ripper', 'lancer', 'firestorm', 'hornet', 'stormcaller'].map(S);
   const place = smartDeploy(ds.map((d) => ({ d, n: 2 })));

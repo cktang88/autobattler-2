@@ -53,6 +53,13 @@ export function deployRole(d: Design): DeployRole {
   return 'ranged';
 }
 
+// A riot escort follows its leader's chosen fight. A dedicated AA battery
+// never acquires a ground target, so following it can strand a loaded
+// shotgun screen behind the first rush. Other escorts still use its armor.
+export function canLeadEscort(anchor: Design, follower: DeployRole): boolean {
+  return follower !== 'riot' || anchor.mounts.some(id => id && MODULE_BY_ID.get(id)?.targetsGround);
+}
+
 export interface DeploySpec { d: Design; n: number }
 
 /** One block to lay out: its design, and optionally the uid and squad spacing it must keep. */
@@ -150,13 +157,13 @@ export function smartDeploy(specs: DeploySpec[], uid0 = 1): Placement[] {
  *  left out. */
 export function smartDeployBlocks(input: DeployBlock[], o: DeployOpts = {}): Placement[] {
   type B = { d: Design; role: DeployRole; shape: UnitStats; uid?: number; sp?: number };
-  const occ: { x: number; y: number; spacing?: number; rot?: boolean; shape: UnitStats; role: DeployRole; uid: number }[] = [];
+  const occ: { d: Design; x: number; y: number; spacing?: number; rot?: boolean; shape: UnitStats; role: DeployRole; uid: number }[] = [];
   const out: Placement[] = [];
   let uid = o.uid0 ?? 1;
   const round = o.round ?? 1;
   const roleCache = new Map<Design, DeployRole>();
   const roleOfD = (d: Design) => { let r = roleCache.get(d); if (!r) roleCache.set(d, (r = deployRole(d))); return r; };
-  for (const e of o.existing ?? []) occ.push({ x: e.p.x, y: e.p.y, spacing: e.p.spacing, rot: e.p.rot, shape: computeStats(e.d), role: roleOfD(e.d), uid: e.p.uid });
+  for (const e of o.existing ?? []) occ.push({ d: e.d, x: e.p.x, y: e.p.y, spacing: e.p.spacing, rot: e.p.rot, shape: computeStats(e.d), role: roleOfD(e.d), uid: e.p.uid });
   const blocks: B[] = input.map((b) => ({ d: b.d, role: roleOfD(b.d), shape: computeStats(b.d), uid: b.uid, sp: b.spacing }));
   const spOf = (b: B, def: number) => (hasSpacing(b.shape) ? Math.max(0, Math.min(MAX_SPACING, Math.round(b.sp ?? def))) : 0);
   const fits = (x: number, y: number, shape: BlockShape, spacing: number) =>
@@ -173,7 +180,7 @@ export function smartDeployBlocks(input: DeployBlock[], o: DeployOpts = {}): Pla
     }
     if (!best) return null;
     const id = b.uid ?? uid++;
-    occ.push({ ...best, spacing: sp, shape: b.shape, role: b.role, uid: id });
+    occ.push({ ...best, d: b.d, spacing: sp, shape: b.shape, role: b.role, uid: id });
     const p: Placement = { uid: id, designId: b.d.id, x: best.x, y: best.y, level: 1, round, ...extra };
     if (hasSpacing(b.shape)) p.spacing = sp;
     out.push(p);
@@ -274,6 +281,7 @@ export function smartDeployBlocks(input: DeployBlock[], o: DeployOpts = {}): Pla
       const x = p.x + blockDims(q.shape, q.spacing, q.rot).w / 2;
       let best: number | undefined, score = Infinity;
       for (const a of anchors) {
+        if (!canLeadEscort(a.d, q.role)) continue;
         const dx = Math.abs(a.x + blockDims(a.shape, a.spacing, a.rot).w / 2 - x);
         if (dx > ESCORT_LANE && q.role !== 'support') continue;
         const cost = dx + 1.5 * (loads.get(a.uid) ?? 0);
