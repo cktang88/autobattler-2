@@ -597,7 +597,7 @@ export class UnitStage3D {
     // Rotate only the load on the bearing. The room, concrete, key light
     // and inspection camera keep a common fixed world frame.
     const yaw=this.cam.tableYaw();
-    this.hangar.update(!!this.ringKey,yaw-FACING);
+    this.hangar.update(!!this.ringKey,yaw-FACING,this.camera.position.y);
     if(rig.root.rotation.y!==yaw-FACING){
       rig.root.rotation.y=yaw-FACING;
       rig.dirty=this.shadowDirty=true;

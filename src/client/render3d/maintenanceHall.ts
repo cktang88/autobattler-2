@@ -67,8 +67,10 @@ export function maintenanceHall(redraw:()=>void) {
   }
   face(rear,.198,lintel,.783,lintel+.036,.09);
   face(rear,0,.855,1,.915,.179);
-  // A sealed roof keeps extreme pan angles in the building.
-  quad([-2.28,2.141,back],[2.28,2.141,back],[2.28,2.141,2.3],[-2.28,2.141,2.3],0,.718,1,.854,.4,1);
+  // Keep the ceiling last in the batch. Above it, omit just those
+  // triangles from both the colour and ambient occlusion passes.
+  const roofY=2.141, walls=indices.length;
+  quad([-2.28,roofY,back],[2.28,roofY,back],[2.28,roofY,2.3],[-2.28,roofY,2.3],0,.718,1,.854,.4,1);
   const geo=new T.BufferGeometry();
   geo.setIndex(indices);
   geo.setAttribute('position',new T.Float32BufferAttribute(p,3));
@@ -134,5 +136,8 @@ export function maintenanceHall(redraw:()=>void) {
   const shell=new T.Mesh(geo,material);
   shell.name='Maintenance galleries';
   group.add(shell);
-  return {group,maps};
+  function setEyeHeight(y:number) {
+    geo.setDrawRange(0,y >= roofY * group.scale.y ? walls : indices.length);
+  }
+  return {group,maps,setEyeHeight};
 }

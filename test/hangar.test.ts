@@ -96,3 +96,35 @@ test('the wheel channels, contact shadows and reflected floodlights stay under t
     assert.equal(portal.castShadow,false,'keep the rolling frame out of the single unit shadow map');
   }
 });
+
+test('the hangar ceiling opens above the workpiece and returns when the camera comes back inside', () => {
+  const hangar = new Hangar();
+  const hall = hangar.root.getObjectByName('Maintenance galleries') as T.Mesh<T.BufferGeometry>;
+  const up = new T.Raycaster(new T.Vector3(), new T.Vector3(0,1,0));
+  const cam = new OrbitCam();
+  for (const radius of [.68, 2.4, 7.4, .9]) {
+    hangar.fit(radius, 0);
+    hangar.root.updateMatrixWorld(true);
+    hangar.update(false, 0, 0);
+    const ceiling = up.intersectObject(hall)[0].distance;
+    const inside = hall.geometry.drawRange.count;
+    // A camera looking almost straight down used to hit the two roof
+    // triangles across the entire viewport, including the centre ray.
+    cam.fitK = 500/(2*radius);
+    cam.orbit(0, 500);
+    for (const zoom of [.5, 1]) {
+      cam.zoom = zoom;
+      const {pos,focus} = cam.displayPose(500,[0,radius*.3,0]);
+      assert.ok(pos[1] > ceiling);
+      hangar.update(false, cam.tableYaw(), pos[1]);
+      const eye = new T.Vector3(...pos);
+      const through = new T.Raycaster(eye, new T.Vector3(...focus).sub(eye).normalize(), 0, cam.distance(500));
+      assert.equal(through.intersectObject(hall).length, 0);
+      assert.equal(hall.geometry.drawRange.count, inside - 6);
+      assert.ok(hangar.root.visible && hall.visible);
+    }
+    hangar.update(false, cam.tableYaw(), ceiling*.95);
+    assert.equal(up.intersectObject(hall)[0].distance, ceiling);
+    assert.equal(hall.geometry.drawRange.count, inside);
+  }
+});

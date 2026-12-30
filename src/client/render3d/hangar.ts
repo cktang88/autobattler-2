@@ -92,35 +92,34 @@ export class Hangar {
         void main(){float f=max(0.,1.-dot(q,q));gl_FragColor=vec4(.004,.006,.008,.78*f*f);}`,
     }),6);
   readonly scatter=hangarScatter();
-  private bay:T.Group;
+  private readonly hall:ReturnType<typeof maintenanceHall>;
   private crane:T.Mesh;
   readonly cranePose = {value:new T.Vector2(-1.26,1)};
-  readonly maps:ReturnType<typeof maintenanceHall>['maps'];
+  get maps(){ return this.hall.maps; }
   private props:T.Mesh[];
   private cradle=lift();
   private bridge=batch(accessBridge());
   private bridgeBase:Float32Array;
   constructor(redraw:()=>void=()=>{}){
-    const hall=maintenanceHall(redraw);
-    this.bay=hall.group;
-    this.maps=hall.maps;
+    this.hall=maintenanceHall(redraw);
+    const bay=this.hall.group;
     this.root.scale.setScalar(.2);
     this.bridge.name='Port gallery access arm';
     this.bridge.castShadow=false;
     this.bridgeBase=new Float32Array(this.bridge.geometry.attributes.position.array);
-    this.bay.add(this.bridge);
+    bay.add(this.bridge);
     const crane=this.crane=batch(hoist());
     crane.name='Double girder service crane';
     crane.position.z=-1.26;
     crane.castShadow=crane.receiveShadow=false;
-    this.bay.add(crane,this.scatter);
+    bay.add(crane,this.scatter);
     this.props=[...hangarCrew().children,...hangarTools().children].map(o=>batch(o));
     for(const p of this.props) p.castShadow=false;
-    this.root.add(this.bay,...this.props,this.cradle,this.shade);
+    this.root.add(bay,...this.props,this.cradle,this.shade);
   }
   fit(radius:number, liftHeight:number, vehicleHeight=0, rig?:Rig){
     const r=radius*5;
-    this.bay.scale.setScalar(Math.max(4,r));
+    this.hall.group.scale.setScalar(Math.max(4,r));
     // The tall inspection bay has longer uprights. Leave clearance
     // above the aerials while keeping both footings on the concrete.
     const tall=T.MathUtils.smoothstep(vehicleHeight/Math.max(.8,radius),1.02,1.41);
@@ -178,7 +177,8 @@ export class Hangar {
     this.shade.instanceMatrix.needsUpdate=true;
     this.shade.computeBoundingSphere();
   }
-  update(range:boolean,yaw=0){
+  update(range:boolean,yaw=0,eyeHeight=0){
+    this.hall.setEyeHeight(eyeHeight/this.root.scale.y);
     this.cradle.rotation.y=yaw;
     this.root.visible=!range;
   }
