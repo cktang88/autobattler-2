@@ -67,6 +67,17 @@ for (const design of serviceFits) {
     while (row.length < index*2) row.push(0);
     row.push(+p.x.toFixed(7),+p.z.toFixed(7));
     if(!stopFile)continue;
+    // Shared trunnions traverse together. A free secondary ring has
+    // its own arc and must never inherit the main battery's blind spot.
+    const carrier=t.host!==undefined && (t.coupled || t.shoulderArc) ? rig.turrets[t.host] : t;
+    if (carrier.sweep) {
+      const [min,max]=carrier.sweep;
+      if (!(min<=0 && max>=0 && min>=-Math.PI && max<=Math.PI && min<max))
+        throw Error(key+' invalid race limits on '+index);
+      const seat=tmp.setFromMatrixPosition(carrier.yaw.matrixWorld);
+      const offset=carrier.shoulderArc ? 0 : carrier.pitch.position.z*rig.root.scale.x;
+      (limits.sweep??={})[index]=[+min.toFixed(7),+max.toFixed(7),mm(seat.x),mm(seat.z),mm(offset)];
+    }
     // Preserve original slot numbers even if the heavier weapon on a
     // mixed saddle is built first, or an equipment bay precedes the pair.
     if(t.shoulderArc && t.host!==undefined) {

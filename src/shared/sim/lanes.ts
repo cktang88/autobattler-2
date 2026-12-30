@@ -15,7 +15,11 @@ export type Elevation = [bore:number,cam:number,reach?:number,down?:boolean,crad
 type Cradle = [side:number,sweep:number,arm:number,rise:number];
 /** Turntable centre and swept lateral bore radius in field cells. */
 export type BoreOrbit = [x:number,y:number,radius:number];
+/** Slew limits, the fixed race centre and firing line offset. Positive
+ * bearings point to starboard. A paired drive shares its leading axis. */
+export type Sweep = readonly [min:number,max:number,x:number,y:number,side:number];
 export interface MountStops {
+  sweep?:Record<number,Sweep>;
   height?:number;
   /** One pair per limited secondary. A single waist can carry both an
    * arm and a chin turret, each with a different azimuth stop. */

@@ -3,7 +3,7 @@ import type { FlightBank } from './flightBank.ts';
 import type { SimUnit } from './types.ts';
 import type { Design } from '../types.ts';
 import { lanes, profiles } from './lanes.generated.ts';
-import { distances, laneKey, sectors, type BoreOrbit, type Elevation, type Saddle } from './lanes.ts';
+import { distances, laneKey, sectors, type BoreOrbit, type Elevation, type Saddle, type Sweep } from './lanes.ts';
 import { airContacts, slopes } from './stops.generated.ts';
 
 // Scan data is shared across both teams and all copies of a fitted vehicle.
@@ -24,6 +24,31 @@ export function stationLanes(design:Design): (FireLanes | undefined)[] {
     if(!id || MODULE_BY_ID.get(id)?.kind!=='weapon')return;
     return [masks[row[index++]],masks[row[index++]]];
   });
+}
+
+/** Resolve the actual table angle, not the line from the hull centre.
+ * At short range a forward, outboard mount can be on the far side of
+ * its stop even while the target is in front of the bumper. */
+export function raceBearing(sweep:Sweep, dx:number, dy:number, heading:number) {
+  const c=Math.cos(heading),s=Math.sin(heading);
+  const fore=c*dx+s*dy-sweep[2], across=c*dy-s*dx-sweep[3];
+  const bearing=Math.atan2(across,fore);
+  if (!sweep[4]) return bearing;
+  const tangent=sweep[4]/Math.max(.00001,Math.sqrt(fore*fore+across*across));
+  const a=bearing-Math.asin(Math.min(1,Math.max(-1,tangent)));
+  return a>Math.PI ? a-2*Math.PI : a< -Math.PI ? a+2*Math.PI : a;
+}
+
+/** The forbidden sector is solid metal. Drive through the front, even
+ * when that makes for the longer arc. Hold the current side for a
+ * contact crossing directly astern until the hull has caught up. */
+export function slewRace(sweep:Sweep, current:number, target:number, step:number) {
+  const [lo,hi]=sweep;
+  const from=Math.max(lo,Math.min(hi,current));
+  let to=Math.max(lo,Math.min(hi,target));
+  if ((target>hi || target<lo) && Math.abs(target)>Math.PI-.21 && from*target<0)
+    to=from<0 ? lo : hi;
+  return from+Math.max(-step,Math.min(step,to-from));
 }
 
 const step=2*Math.PI/sectors;

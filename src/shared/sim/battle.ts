@@ -4,10 +4,10 @@
 // Each tick: weapons (targeting, turrets, firing) -> movement -> spatial hash -> separation/crush ->
 // auras -> projectiles -> bookkeeping -> end check.
 
-import { aboveStop, clearBearing, insideOrbit, laneOpen, stationLanes, withinSaddle, type FireLanes } from './fireControl.ts';
+import { aboveStop, clearBearing, insideOrbit, laneOpen, raceBearing, slewRace, stationLanes, withinSaddle, type FireLanes } from './fireControl.ts';
 import { artilleryRise } from './artillery.ts';
 import { advanceBank, flightBank, type FlightBank } from './flightBank.ts';
-import type { BoreOrbit, Elevation, MountStops } from './lanes.ts';
+import type { BoreOrbit, Elevation, MountStops, Sweep } from './lanes.ts';
 import { CHASSIS, CHASSIS_BY_ID, MOBILITY_BY_ID, MODULE_BY_ID } from '../parts.ts';
 import { stationOffsets, stationStops } from './stations.ts';
 import { approxTurretD, bodyScale, hullK } from '../mountgeo.ts';
@@ -232,6 +232,7 @@ const hypotGt = (dx: number, dy: number, r: number): boolean => {
 
 interface Wpn {
   lanes?: FireLanes;
+  sweep?: Sweep;
   up?: Elevation;
   orbit?: BoreOrbit;
   masked?: boolean;
@@ -931,6 +932,7 @@ export class Battle {
         lanes: melee || bombBay ? undefined : lanes[mounts.length - 1],
         up: stops?.up?.[mounts.length - 1],
         orbit: stops?.orbit?.[mounts.length - 1],
+        sweep: stops?.sweep?.[mounts.length - 1],
         def, heal: def.heal ?? 0, range, minRange: def.minRange ?? 0,
         hitG: isWeapon && !!def.targetsGround, hitA: isWeapon && !!def.targetsAir,
         burstLeft: 0, burstTimer: 0, retarget: (id * 0.037) % RETARGET_EVERY, aimX: 0, aimY: 0, healAcc: 0, healTimer: 0, preaim: -1, turnDir: 0,
@@ -1851,6 +1853,10 @@ export class Battle {
       const rig = assaultRig(u.design.chassis);
       return !!rig && Math.abs(angDiff(u.angle, Math.atan2(y-u.y,x-u.x))) > rig.arc;
     }
+    if (w.sweep) {
+      const angle=raceBearing(w.sweep,x-u.x,y-u.y,u.angle);
+      if (angle<w.sweep[0] || angle>w.sweep[1]) return true;
+    }
     if (w.up && t && (u.flying || t.flying)) {
       this.mountAt(this.ints[u.id],w);
       if (this.strikeHeight(u,w,t,this.mpx,this.mpy,x,y)<0) return true;
@@ -1966,16 +1972,19 @@ export class Battle {
       }
       if (t) {
         w.preaim = -1;
-        want = Math.atan2(ay - my, ax - mx);
+        want = w.sweep ? u.angle + raceBearing(w.sweep,ax-u.x,ay-u.y,u.angle) : Math.atan2(ay - my, ax - mx);
       } else {
         // nothing in range: swing toward whatever is closing in (aim only, never fires)
         if (refreshed) w.preaim = this.pickTarget(I, w, PREAIM_MULT);
         const pa = w.preaim >= 0 ? units[w.preaim] : null;
-        if (pa && pa.alive && this.visible(u, pa)) want = Math.atan2(pa.y - my, pa.x - mx);
+        if (pa && pa.alive && this.visible(u, pa)) want = w.sweep
+          ? u.angle + raceBearing(w.sweep,pa.x-u.x,pa.y-u.y,u.angle)
+          : Math.atan2(pa.y - my, pa.x - mx);
         else w.preaim = -1;
       }
       if (w.bomb) m.angle = u.angle; // bomb bay: aimed by flying at the target
       else if (w.def.spinal != null) m.angle = u.angle + clamp(angDiff(u.angle, want), -w.def.spinal, w.def.spinal); // fixed in the hull: only the hull's heading aims it
+      else if (w.sweep) m.angle=u.angle+slewRace(w.sweep,angDiff(u.angle,m.angle),angDiff(u.angle,want),w.traverse*DT);
       else m.angle = slewTurret(w, m.angle, want, w.traverse * DT);
       // Keep tracking a masked target so the drive can open the lane.
       // Do not consume a round, reset a reload or apply hitscan damage.
@@ -3187,8 +3196,23 @@ export class Battle {
       u.angle=turnToward(u.angle,direction,spinRate(I)*DT);
       return true;
     }
-    if(!w.lanes)return false;
     const aim=w.blockedBearing??direction;
+    if (w.sweep) {
+      const range=(w.blockedRange??distance)/(u.stats.size>=4 ? .86 : 1);
+      const bearing=raceBearing(w.sweep,range*Math.cos(aim),range*Math.sin(aim),u.angle);
+      if (bearing<w.sweep[0] || bearing>w.sweep[1]) {
+        // Follow the led point. Once facing it a nose gun might still
+        // overhang the contact. In that case restore the standoff first.
+        if (Math.abs(angDiff(u.angle,aim))>.01 || I.stance==='holdPos')
+          u.angle=turnToward(u.angle,aim,spinRate(I)*DT);
+        else {
+          const inv=1/Math.max(.01,distance);
+          this.steer(I,u.x-dx*inv,u.y-dy*inv,0,t.id);
+        }
+        return true;
+      }
+    }
+    if(!w.lanes)return false;
     // A direction that already clears the flat lane but fails the upper
     // stop needs more separation, not another turn toward the same lane.
     const high=w.up && t.flying && laneOpen(w.lanes,true,aim-u.angle,w.blockedRange??distance);
