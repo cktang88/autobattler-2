@@ -109,3 +109,25 @@ test('shake: none at the fit view, full from ~6x zoom; nearer and bigger booms s
   s.update(0.6);
   assert.ok(s.trauma > 0);
 });
+
+test('crowded pinch zoom keeps the shadow target and casting tier stable near the crossover', async () => {
+  const { FieldView3D } = await import('../src/client/render3d/FieldView3D.ts');
+  const view = Object.assign(Object.create(FieldView3D.prototype), {
+    quality: 0, unitTextures: true, dprNow: 1, shadowsOn: true, shadowZoomThreshold: 12,
+    fx: {}, cam: { k: 0 }, renderer: { capabilities: { maxTextureSize: 8192 } },
+    sunShadow: { setMapSize(size: number) { this.size = size; }, size: 0 },
+    layer: { setShadowTier(tier: number) { this.tier = tier; }, tier: 0 },
+  });
+  function state(k: number, count = 546) {
+    view.cam.k = k;
+    view.updateQuality(count, count);
+    return [view.sunShadow.size, view.layer.tier];
+  }
+  const wide = [2048, 4], close = [4096, 2];
+  for (const k of [8, 11.9, 12.1, 11.9, 12.3]) assert.deepEqual(state(k), wide);
+  for (const k of [13, 12.1, 11.9, 12.1, 11.7]) assert.deepEqual(state(k), close);
+  assert.deepEqual(state(11), wide);
+  assert.deepEqual(state(11, 80), close);
+  view.quality = 2;
+  assert.deepEqual(state(15), [2048, 3]);
+});

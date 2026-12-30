@@ -534,6 +534,7 @@ export class FieldView3D implements BattleView {
   setShadows(on: boolean): void { this.shadowsOn = on; }
   private sunShadow: SunShadow;
   private shadowTier = SHADOW_TIER;
+  private shadowZoomThreshold = 12;
   /** visible-region probe for the shadow fit (world x,y,z triplets) */
   private shadowPts = new Float32Array(8 * 3);
   alwaysShowHealth = false;
@@ -1104,7 +1105,10 @@ export class FieldView3D implements BattleView {
     // hulls too, so they count toward the crowding. The map itself stays on (switching it off recompiles every
     // material: a hitch mid-battle) until level 3.
     const shadow = this.shadowsOn && L <= 2;
-    const wide = this.cam.k < 12;
+    // Give a pinch gesture some travel before switching back. In a
+    // crowd each switch throws away the old 2048 or 4096 shadow target.
+    const wide = this.cam.k < this.shadowZoomThreshold;
+    this.shadowZoomThreshold = wide ? 12.5 : 11.5;
     this.shadowTier = SHADOW_TIER + (L >= 2 ? 1 : 0) + (wide && load > 250 ? 1 : 0) + (wide && load > 420 ? 1 : 0);
     this.layer.setShadowTier(shadow ? this.shadowTier : Infinity);
     this.sunShadow.setMapSize(L === 0 && (!wide || load <= 250) && this.bigShadowOk() ? 4096 : 2048);
