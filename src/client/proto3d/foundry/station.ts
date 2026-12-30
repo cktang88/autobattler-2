@@ -116,7 +116,10 @@ export function station(system:string, width:number, paired:boolean, far:boolean
       ring(.073,.216,.026,'steel');
     }
     for(const s of [-1,1]){
-      skin([[-.26,.04,.115,0,gap*.82],[-.14,.026,.174,0,gap+.046],[.13,.044,.147,0,gap+.057],[.18,.088,.132,0,gap]],s,'steel');
+      // The low positions of the triad swing just below the trunnion
+      // on depression. Split the nose to leave a channel for their rims.
+      const throat=chassis==='goliath'&&kind==='heavyflak'?.098:0;
+      skin([[-.26,.04,.115,0,gap*.82],[-.14,.026,.174,0,gap+.046],[.13,.044,.147,throat,gap+.057],[.18,.088,.132,throat,gap]],s,'steel');
       skin([[-.17,.075,.191,gap-.028,gap+.068],[.018,.053,.264,gap-.012,gap+.092],[.122,.112,.213,gap-.02,gap+.087]],s,'armor');
       piece(new T.CylinderGeometry(.057,.057,.044,far?8:24),'steel',.04,.169,s*(gap+.075)).rotation.x=Math.PI/2;
     }
@@ -132,8 +135,8 @@ export function station(system:string, width:number, paired:boolean, far:boolean
     ring(.005,.321,.047,'steel');
     ring(.036,.281,.032,'recess');
     ring(.066,.256,.036,'steel');
-    ring(.088,.232,.019,'trim');
-    ring(.106,.218,.027,'recess');
+    ring(.086,.222,.015,'trim');
+    ring(.098,.185,.018,'recess');
   }else if(!direct){
     ring(.013,base*1.135,.081,'steel');
     ring(.034,base*1.053,.059,'recess');
@@ -458,7 +461,7 @@ export function station(system:string, width:number, paired:boolean, far:boolean
       new T.Vector3(-.449,.413,.509),new T.Vector3(-.29,.446,.531),
       new T.Vector3(-.048,.43,.542),new T.Vector3(.164,.39,.508),
       new T.Vector3(.348,.342,.425),new T.Vector3(.4,.293,.277),
-      new T.Vector3(.246,.282,.134)
+      new T.Vector3(.227,.282,.191)
     ]);
     piece(new T.TubeGeometry(path,far?12:34,.065,far?6:12,false),'recess');
     const links=far?10:32;

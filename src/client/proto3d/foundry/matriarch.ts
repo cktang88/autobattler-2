@@ -1,6 +1,7 @@
 // Matriarch. All castings in design metres. The fixed tub spans the four
 // hip journals. The gun rotates on the circular race above their swept volume.
 import * as T from 'three'
+import {hinge,slide as stroke} from './actuator.ts'
 
 export const linerRadius = .339
 
@@ -74,8 +75,10 @@ export function matriarchTub(far:boolean,chin:boolean) {
     box('recess',-3.11,3.28,side*.74,.125,.53,1.15)
     if(!far) {
       for(let j=-3;j<=3;j++){
-        box('steel',0,3.21+j*.114,side*2.49,1.36,.052,.14).rotation.x=side*.38
-        box('steel',-3.18,3.27,side*(.74+j*.14),.14,.45,.067).rotation.y=.3
+        const vane=box('steel',0,3.21+j*.114,side*2.49,1.36,.064,.17)
+        hinge(vane,'vent','yz',-.017,side*.053,side*.98)
+        const fin=box('steel',-3.18,3.27,side*(.74+j*.14),.16,.45,.075)
+        hinge(fin,'idle','xz',.04,0,side*.77)
       }
       for(const z of [.19,.93])for(const y of [2.97,3.23])shaft('steel',3.241,y,z*side,.042,.038,'x',.041,6)
       box('steel',3.23,3.21,.53*side,.075,.16,.48)
@@ -130,23 +133,60 @@ export function matriarchTub(far:boolean,chin:boolean) {
   return group
 }
 
+// Twin recuperators absorb the kick and expose their polished shafts
+// on the rear cheeks. The extractor vanes fold upward on the return.
+function turretPumps(deck:T.Group,far:boolean){
+  for(const s of [-1,1]){
+    const q=machine(far),p=machine(far)
+    q.shell('steel',s,[-2.97,1.08,1.47,.82,1.34],[-2.68,.81,1.69,1.09,1.46],[-2.39,.9,1.44,1.15,1.47])
+    q.shaft('steel',-2.98,1.29,s*1.12,.207,.54)
+    q.shaft('recess',-3.22,1.29,s*1.12,.219,.101)
+    p.shaft('trim',-3.23,1.29,s*1.12,.121,.56)
+    p.shaft('steel',-3.41,1.29,s*1.12,.18,.21)
+    p.shaft('armor',-3.47,1.29,s*1.12,.19,.11,'x',.152)
+    p.shaft('recess',-3.528,1.29,s*1.12,.09,.017)
+    q.box('recess',-2.79,1.99,s*.86,.55,.09,.39)
+    for(let j=0;j<3;j++){
+      const flap=q.box('steel',-2.96+j*.158,2.055,s*.86,.149,.072,.362)
+      hinge(flap,'vent','xy',.059,0,-1.1)
+    }
+    deck.add(q.group,stroke(p.group,'recoil',-.282,0,0))
+  }
+}
+
 // Relative to the turntable. The cheek boxes stay stationary in elevation,
 // giving the recoil rails an unobstructed path even when tracking downhill.
 export function matriarchTurret(far:boolean,roof:boolean) {
   const {group:deck,shell,shaft,box,fasteners}=machine(far)
   // Hydraulic sleeve inside the race. The collars only emerge when
   // the gun has to clear a leg during a close broadside.
-  shaft('steel',0,-.538,0,1.826,1.133,'y')
-  for (const y of [-.99,-.655,-.242]){
+  shaft('steel',0,-.877,0,1.826,1.81,'y')
+  for (const y of [-1.681,-1.33,-.99,-.655,-.242]){
     shaft('recess',0,y,0,1.851,.138,'y')
     shaft('trim',0,y+.062,0,1.875,.043,'y')
   }
   if(!far)for(let i=0;i<20;i++){
     const a=i*Math.PI/10
-    box('steel',1.83*Math.sin(a),-.58,1.83*Math.cos(a),.146,1.15,.109).rotation.y=a
+    box('steel',1.83*Math.sin(a),-.87,1.83*Math.cos(a),.146,1.733,.109).rotation.y=a
   }
-  shaft('recess',0,.07,0,2.035,.148,'y')
-  shaft('steel',0,.216,0,2.145,.184,'y',2.21)
+  // The forward quadrant has a relieved throat. A solid circular
+  // cap here cuts through the bottom of the liner at close depression.
+  for(const upper of [false,true]){
+    const r=upper?2.18:2.035
+    const outline=new T.Shape()
+    outline.absarc(0,0,r,.51,Math.PI*2-.51,false)
+    outline.lineTo(1.43,-.68)
+    outline.lineTo(1.43,.68)
+    outline.closePath()
+    const cap=new T.Mesh(new T.ExtrudeGeometry(outline,{
+      depth:upper?.15:.12,curveSegments:far?8:23,
+      bevelThickness:.015,bevelSize:.029,bevelSegments:1,
+    }))
+    cap.name=upper?'steel':'recess'
+    cap.position.y=upper?.14:.011
+    cap.rotation.x=-Math.PI/2
+    deck.add(cap)
+  }
   shell('steel',1,[-3.01,.57,1.71,-1.36,1.36],[-2.42,.34,1.92,-1.89,1.89],[-1.44,.28,1.89,-1.97,1.97],[-.89,.26,.59,-1.54,1.54])
   for(const side of [-1,1]){
     // Side skirts overlap the race without enclosing the elevation channel.
@@ -191,6 +231,7 @@ export function matriarchTurret(far:boolean,roof:boolean) {
   shell('steel',1,[-1.6,1.84,2.114,1.04,1.97],[-1.09,1.86,2.204,.92,2.12],[-.16,1.83,2.15,1.01,2.08])
   shaft('recess',-.79,2.17,1.57,.411,.152,'y')
   shaft('trim',-.79,2.225,1.57,.39,.044,'y')
+  const scope=deck.children.length
   box('steel',-.84,2.47,1.57,1.02,.62,.932)
   box('steel',-.79,2.48,2.046,.683,.42,.045)
   if(!far)for(const x of [-1.04,-.54])for(const y of [2.35,2.611])shaft('trim',x,y,2.074,.026,.025,'z',.024,6)
@@ -201,6 +242,12 @@ export function matriarchTurret(far:boolean,roof:boolean) {
   shaft('heat',-.211,2.49,1.65,.108,.033)
   shaft('ink',-.19,2.51,1.67,.045,.012)
   box('armor',-.75,2.779,1.57,1.07,.087,.899)
+  if(!far){
+    const sight=new T.Group()
+    sight.add(...deck.children.slice(scope))
+    deck.add(hinge(sight,'idle','xz',-.79,1.57,.82))
+    turretPumps(deck,far)
+  }
   if(roof)defensePedestal(deck,far)
   else {
     shaft('steel',-.28,2.03,-1.39,.202,.29,'y')
@@ -424,6 +471,7 @@ export function matriarchFork(far:boolean,chin:boolean,rack:boolean){
 export function matriarchMantle(far:boolean,rack:boolean,roof:boolean){
   const {group,shell,shaft,box,fasteners}=machine(far)
   const inner=rack?1.026:.968
+  if(!far)turretPumps(group,far)
   shaft('steel',0,.077,0,2.048,.175,'y')
   shaft('trim',0,.159,0,1.914,.072,'y')
   shell('steel',1,[-3.064,.642,1.746,-.84,.84],[-2.39,.324,1.965,-1.514,1.514],[-1.636,.144,1.514,-1.68,1.68])
@@ -450,7 +498,10 @@ export function matriarchMantle(far:boolean,rack:boolean,roof:boolean){
     box('recess',1.751,1.528,s*1.435,.063,.266,.395)
     box('glass',1.787,1.546,s*1.435,.024,.129,.301)
     if(!far){
-      for(let i=0;i<7;i++)box('steel',-1.895+i*.12,2.277,s*1.531,.076,.098,.49).rotation.z=.42
+      for(let i=0;i<7;i++){
+        const vane=box('steel',-1.895+i*.12,2.277,s*1.531,.109,.067,.49)
+        hinge(vane,'load','xy',-.047,0,.96)
+      }
       for(const z of [1.158,1.919])shaft('trim',-1.455,2.232,s*z,.038,1.038)
       box('steel',-1.218,1.235,s*2.139,1.018,.838,.183)
       box('recess',-1.219,1.235,s*2.238,.906,.69,.054)

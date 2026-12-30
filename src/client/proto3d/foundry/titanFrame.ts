@@ -1,3 +1,4 @@
+import {titanExchangers} from './walkerMachinery.ts'
 import * as T from 'three';
 import {forge} from './walkingPress.ts';
 import type {Point,Surface} from './hulls.ts';
@@ -354,6 +355,7 @@ export function titanFrame(far:boolean,right:boolean,left:boolean,chin:boolean,a
     exchanger(g,h,s,far,aa);
     g.add(h.finish());
   }
+  if(!far)titanExchangers(g,aa)
   return g;
 }
 

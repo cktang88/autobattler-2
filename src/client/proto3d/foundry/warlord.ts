@@ -1,3 +1,4 @@
+import { warlordDrives } from './siegeActuators.ts'
 import { makeShell } from './hulls.ts'
 import { millShell } from './bipedShell.ts'
 import { crawler } from './crawlers.ts'
@@ -158,8 +159,9 @@ export function warlordYoke(far:boolean,kind:string,paired:boolean) {
     }
     panel('recess',441,12,[[-77,114],[19,128],[63,156],[48,186],[-59,183],[-96,142]])
     panel('armor',450,9,[[-70,121],[12,133],[52,156],[39,176],[-55,176],[-87,143]])
-    // A shorter inner journal clears the plasma channel as the arm toes in.
-    turn('steel',[x,y,161],[x,y,arc?223:237],58,51,20)
+    // The converging autocannon pair needs a wider throat than the
+    // single centred liner, especially against low flying targets.
+    turn('steel',[x,y,161],[x,y,chain?201:arc?223:237],58,51,20)
     turn('steel',[x,y,343],[x,y,410],64,84,24)
     turn('recess',[x,y,396],[x,y,441],81,77,26)
     turn('steel',[x,y,431],[x,y,452],72,68,24)
@@ -242,15 +244,10 @@ export function warlordYoke(far:boolean,kind:string,paired:boolean) {
       if(!far){
         turn('steel',[-252,297,z-33],[-252,308,z-33],12,12,8)
         pipe(6,[-326,182,z+67],[-339,229,z+81],[-283,289,z+99],[-194,280,z+93],[-169,261,z+81])
-        // Curved feed takes live rounds up over the rear axle.
-        for(let i=0;i<7;i++){
-          const a=-1.4+i*.22
-          const u=-132+76*Math.cos(a), v=239+54*Math.sin(a)
-          turn('brass',[u,v,z-36],[u+1,v,z+22],7,8,8)
-          turn('steel',[u,v,z+15],[u,v,z+32],10,10,8)
-        }
       }
     }
   }
-  return finish()
+  const group=finish()
+  if(!far)warlordDrives(group,arc,paired)
+  return group
 }

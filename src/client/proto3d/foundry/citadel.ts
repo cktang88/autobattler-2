@@ -1,3 +1,4 @@
+import { citadelReturn,citadelRecuperators } from './siegeActuators.ts'
 import { columns } from './citadelLegs.ts'
 import { forge } from './walkingPress.ts'
 import type { ModuleDef } from '../../../shared/types.ts'
@@ -335,6 +336,7 @@ export function citadelHull(far:boolean,plan:Plan){
     }
     group.add(f.finish())
   }
+  if(!far)citadelReturn(group)
   return group
 }
 
@@ -504,6 +506,7 @@ export function citadelBearing(far:boolean,p:Place){
     }
     group.add(f.finish())
   }
+  if(!far)citadelRecuperators(group)
   return group
 }
 

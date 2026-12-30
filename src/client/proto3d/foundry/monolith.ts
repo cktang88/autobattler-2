@@ -1,3 +1,4 @@
+import {monolithPurge} from './walkerMachinery.ts'
 import { millShell } from './bipedShell.ts'
 import { monolithBed as keep } from '../../../shared/mountgeo.ts'
 import { forge } from './walkingPress.ts'
@@ -122,10 +123,6 @@ function clavicle(f:Mill,far:boolean){
   f.cast('armor',[-351,304,412,24,136],[-315,262,455,51,133],[-249,213,471,67,139])
   f.cast('recess',[-359,322,402,23,138],[-306,294,423,47,138])
   if(!far){
-    for(let j=0;j<10;j++){
-      const a=j*Math.PI*.2
-      turn('steel',[-260+17*Math.cos(a),565,135+17*Math.sin(a)],[-260+50*Math.cos(a+.34),562,135+50*Math.sin(a+.34)],4,5,7)
-    }
     for(let j=0;j<5;j++)turn('steel',[-358,330+j*16,114],[-358,330+j*16,160],4,4,7)
     f.pipe(10,[-158,154,93],[-242,226,114],[-289,274,201],[-252,377,222],[-197,469,192])
     f.pipe(8,[46,491,109],[105,501,128],[148,464,177])
@@ -293,6 +290,7 @@ export function monolithTurret(kind:string,flak:boolean,far:boolean,wrist=false)
     else bracer(side,far,s>0&&wrist,s>0&&flak)
     torso.add(side.finish())
   }
+  if(!far)monolithPurge(torso)
   return torso
 }
 
@@ -310,7 +308,7 @@ export function monolithFlakYoke(far:boolean) {
       [-43,23,192,78,155],[x,145,302,43,176],[x+65,213,246,31,171])
     arm.cast('armor',[-282,118,184,38,185],[-78,72,221,46,206],
       [78,108,238,33,193],[196,191,254,24,188])
-    arm.turn('steel',[x,y,86],[x,y,216],58,71,20)
+    arm.turn('steel',[x,y,112],[x,y,216],58,71,20)
     arm.turn('recess',[x,y,207],[x,y,226],57,53,17)
     arm.turn('steel',[x,y,222],[x,y,236],39,34,18)
     if(!far){

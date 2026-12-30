@@ -1,3 +1,4 @@
+import {lanceTransfer} from './walkerMachinery.ts'
 import { millShell } from './bipedShell.ts'
 import { lanceBed } from '../../../shared/mountgeo.ts'
 import { forge } from './walkingPress.ts'
@@ -142,10 +143,6 @@ function magazine(f:Mill,kind:string,far:boolean){
       turn('steel',[-323,409,left],[-323,409,right],128,117,29)
       turn('recess',[-323,409,right],[-323,409,right+d*7],97,94,26)
       turn('armor',[-323,409,right+d*3],[-323,409,right+d*12],76,71,24)
-    }
-    if(!far)for(let j=0;j<10;j++){
-      const angle=2*Math.PI*j/10
-      turn('steel',[-323+126*Math.cos(angle),409+126*Math.sin(angle),-59],[-323+126*Math.cos(angle),409+126*Math.sin(angle),154],12,13,9)
     }
     return
   }
@@ -330,6 +327,7 @@ export function lanceCradle(far:boolean,kind:string,airDefense:boolean,wrist=fal
     else shieldArm(side,far,s>0&&wrist,s>0&&airDefense)
     torso.add(side.finish())
   }
+  if(!far)lanceTransfer(torso,kind)
   return torso
 }
 
@@ -351,10 +349,10 @@ export function lanceFlakYoke(far:boolean) {
     side.cast('steel',[-205,85,146,34,103],[-105,24,166,56,134],
       [46,29,203,44,153],[x-30,124,241,37,156],[x+64,163,214,23,147])
     side.cast('armor',[-163,59,144,23,167],[-41,31,187,38,167],
-      [72,76,217,42,165],[x-78,125,253,56,143],[x+29,163,257,39,156])
+      [72,76,217,42,165],[x-78,125,253,47,159],[x+29,163,257,39,156])
     side.turn('recess',[-249,133,165],[-249,133,175],75,73,n)
     side.turn('steel',[-249,133,172],[-249,133,184],58,52,n)
-    side.turn('steel',[x,198,83],[x,198,217],64,72,n)
+    side.turn('steel',[x,198,112],[x,198,217],64,72,n)
     side.turn('recess',[x,198,204],[x,198,223],59,54,n)
     side.turn('steel',[x,198,215],[x,198,235],41,32,n)
     if(!far){

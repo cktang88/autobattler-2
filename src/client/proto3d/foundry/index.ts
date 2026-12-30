@@ -28,6 +28,7 @@ import { riot } from './riot.ts'
 import { striker } from './striker.ts'
 import { scorpion } from './scorpion.ts'
 import { flightControls } from './flightControls.ts'
+import { trackedMachinery } from './trackedMachinery.ts'
 import { lightMechanisms } from './lightMechanisms.ts'
 import { peregrineRest } from './repulsors.ts'
 import { mastiff } from './mastiff.ts'
@@ -292,6 +293,7 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
     const hull=arachnid?spiderChassis(ch.id,far,arms):buildHull(frame,seed,far,machinery,ch.id,services,arms.length,drive,-clearance/H,racks,{offsetBreacher,sideFeed,workshop})
     if(flying&&!far)flightControls(hull,ch.id,arms)
     lightMechanisms(hull,ch.id,far,offsetBreacher)
+    if(!far&&(ch.id==='goliath'||ch.id==='leviathan'))trackedMachinery(hull,ch.id)
     // Keep the mantle inside the walking envelope. Its inner drive shaft
     // overlaps the shoulder bearing even on the narrow waist variant.
     const mantle=new T.Group()
@@ -489,8 +491,10 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
       const {deck,receiver,barrel}=matriarchTurret(far,arms.length>1&&!outriggers[1])
       yaw.position.y=raceHeight*k
       pitch.position.set(.79*k,1.29*k,0)
-      t.lift={rest:yaw.position.y,stroke:1.046*k,start:12,end:6,byRange:true,travelStop:.244}
-      t.depression=()=>.451
+      // The raised race clears a knee at the apex of a stride. The
+      // extra depression preserves the close engagement envelope.
+      t.lift={rest:yaw.position.y,stroke:1.64*k,start:12,end:6,byRange:true,travelStop:.244}
+      t.depression=()=>.497
       castMetric('bearing'+index,deck,yaw)
       castMetric(index+'receiver',receiver,pitch)
       castMetric(index+'slide',barrel,recoil)

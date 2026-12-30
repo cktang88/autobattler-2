@@ -1,3 +1,5 @@
+import { weaverGills, weaverDirector } from './siegeActuators.ts'
+import { slide } from './actuator.ts'
 import { forge } from './walkingPress.ts'
 
 // The capital gun traverses in the arch below the four hips. Its
@@ -28,10 +30,6 @@ function exchanger(f:Bench,far:boolean) {
   // of the cutout rather than lying flat over the entire shoulder.
   turn('recess',[-369,55,219],[-230,112,164],41,48,16)
   if(!far){
-    for(let j=0;j<7;j++){
-      const x=-360+18*j,y=89+8*j,z=168-6*j
-      turn('steel',[x,y,z],[x+16,y-31,z+75],7,6,8)
-    }
     turn('brass',[-371,76,191],[-232,138,144],6,6,12)
     pipe(8,[-484,-30,278],[-401,-4,295],[-312,27,298],[-194,64,242])
     pipe(7,[-423,-45,185],[-343,9,155],[-254,47,97],[-201,62,77])
@@ -127,10 +125,6 @@ export function weaverShoulder(far:boolean,id:string,other?:string){
     turn('steel',[138,118,z+39],[238,y+34,z+47],11,13,13)
     turn('steel',[246,y+21,z+43],[x,y+28,z+55],9,10,12)
     if(!far){
-      for(let j=0;j<6;j++){
-        const n=-82+j*17,g=147-j*3
-        turn('steel',[n,g,h-8],[n+7,g-8,h+26],6,6,8)
-      }
       pipe(5,[-119,107,h+39],[-38,116,h+69],[31,109,h+59],[82,94,h+42])
       pipe(6,[118,117,z+48],[156,139,z+63],[224,y+36,z+65],[282,y+29,z+76])
       f.bolt(206,y-19,z+38)
@@ -161,6 +155,7 @@ export function weaverShoulder(far:boolean,id:string,other?:string){
     }
     group.add(f.finish())
   }
+  if(!far)weaverDirector(group,span)
   return group
 }
 
@@ -303,6 +298,7 @@ export function weaverBody(far:boolean,main:string|undefined,arms:readonly strin
     group.add(f.finish())
   }
   if(main||arms.length)group.add(weaverEngine(far,main||arms[0]))
+  if(!far)weaverGills(group)
   group.scale.y=1/.9
   return group
 }
@@ -335,7 +331,7 @@ function weaverEngine(far:boolean,id:string){
   const group=f.finish()
   for(const side of [-1,1]){
     const q=forge(far,side)
-    const {cast,turn,sheet,pipe}=q
+    const {cast,turn,pipe}=q
     cast('steel',[-361,101,157,25,208],[-265,73,175,45,169],
       [-119,33,189,57,136],[-17,17,153,58,136],[82,24,101,43,128])
     cast('armor',[-263,89,178,32,185],[-186,61,211,48,161],
@@ -351,16 +347,19 @@ function weaverEngine(far:boolean,id:string){
       pipe(7,[-244,91,199],[-142,49,218],[-61,18,216],[67,31,193],[124,66,176])
       pipe(8,[-248,117,139],[-201,164,77],[-105,182,54],[13,169,41],[136,132,39])
     }
+    // Each exchanger has a retractable fairing. It runs sideways along
+    // the outer rail, below the AA saddle's rear depression envelope.
+    const hood=far?q:forge(false,side)
     if(rocket){
       // Exposed end caps identify the two reserve tubes in plan view.
       turn('steel',[-395,135,194],[-82,187,119],59,55,24)
       turn('recess',[-406,132,198],[-369,139,190],54,56,23)
       turn('steel',[-408,132,198],[-397,134,195],42,43,22)
       turn('recess',[-409,132,198],[-405,132,196],27,29,21)
-      sheet('armor',38,[-366,161,233,198,158],[-261,98,215,231,169],
+      hood.sheet('armor',38,[-366,161,233,198,158],[-261,98,215,231,169],
         [-181,84,183,249,192],[-94,83,148,234,210])
       turn('steel',[-328,148,175],[-314,150,173],67,66,24)
-      q.vent(-226,228,135,76,43)
+      hood.vent(-226,228,135,76,43)
       pipe(9,[-324,156,238],[-226,139,226],[-86,161,193],[22,151,133])
     }else if(coil){
       // Paired inclined condensers with split heat bridges.
@@ -375,7 +374,7 @@ function weaverEngine(far:boolean,id:string){
       turn('recess',[-394,195,235],[-372,196,224],41,54,21)
       // The rear-facing rotary can depress over this sloping fairing.
       // Route the return pipe below the stop's swept circle too.
-      sheet('armor',24,[-395,182,277,239,214],[-326,131,241,247,229],
+      hood.sheet('armor',24,[-395,182,277,239,214],[-326,131,241,247,229],
         [-257,107,196,237,246],[-145,59,155,246,211])
       pipe(12,[-349,216,186],[-315,237,148],[-213,234,83],[-121,256,54],[19,212,81])
       pipe(8,[-337,185,265],[-257,204,243],[-182,242,203],[-105,198,173])
@@ -386,9 +385,9 @@ function weaverEngine(far:boolean,id:string){
         [-236,92,225,69,172],[-111,133,208,39,127])
       cast('armor',[-492,158,188,17,272],[-397,122,248,37,256],
         [-296,101,229,41,224],[-204,107,167,29,191])
-      sheet('armor',26,[-508,237,287,204,174],[-421,182,291,256,207],
+      hood.sheet('armor',26,[-508,237,287,204,174],[-421,182,291,256,207],
         [-355,156,263,272,223],[-322,138,239,234,195])
-      sheet('armor',24,[-313,128,234,251,216],[-189,73,215,238,204],
+      hood.sheet('armor',24,[-313,128,234,251,216],[-189,73,215,238,204],
         [-120,66,173,196,171])
       turn('recess',[-427,195,179],[-173,162,83],45,48,22)
       turn('steel',[-436,165,170],[-179,137,63],19,21,20)
@@ -400,6 +399,15 @@ function weaverEngine(far:boolean,id:string){
         pipe(10,[-421,196,138],[-347,169,99],[-246,167,59],[-118,198,64],[18,161,57])
         pipe(7,[-465,188,283],[-351,216,297],[-273,173,266],[-177,144,209])
       }
+    }
+    if(!far){
+      for(const r of [0,1]){
+        const x=r?-203:-324,y=rocket?168:coil?200:190,z=r?121:192
+        turn('steel',[x,y,z-28],[x,y,z+71],10,11,11)
+        hood.turn('trim',[x,y,z+4],[x,y,z+48],7,7,11)
+        hood.turn('steel',[x,y,z+25],[x,y+33,z+31],11,10,12)
+      }
+      group.add(slide(hood.finish(),'vent',0,0,side*.051))
     }
     group.add(q.finish())
   }
