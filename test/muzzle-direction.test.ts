@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { Color, InstancedBufferGeometry, InstancedMesh, Matrix4, Mesh, Vector3 } from 'three';
+import { Color, InstancedBufferGeometry, InstancedMesh, Matrix4, Mesh, Object3D, Vector3 } from 'three';
 import { fragmentation } from '../src/client/render3d/fragmentation.ts';
 import { PressureFronts } from '../src/client/render3d/pressureFront.ts';
 import { Fx3D, type MuzzleKind } from '../src/client/render3d/fx3d.ts';
@@ -138,6 +138,55 @@ test('a single concussion front expands to the precise splash edge, decelerates 
   fronts.clear();
   fronts.submit(sink,11.1);
   assert.equal(radii.length,4+64);
+}));
+
+test('Tesla primer and strike spots stay on the live contacts, including a moving receiver',()=>withEffects(fx=>{
+  const mesh=fx.group.getObjectByName('arc-ribbons');
+  assert.ok(mesh instanceof Mesh && mesh.geometry instanceof InstancedBufferGeometry);
+  const geo=mesh.geometry as InstancedBufferGeometry;
+  const spots=()=>{
+    const points:Vector3[]=[];
+    const {iB}=geo.attributes;
+    for(let i=0;i<geo.instanceCount;i++)if (iB.getW(i)===-2)
+      points.push(new Vector3().fromBufferAttribute(iB,i));
+    return points;
+  };
+  const tip=new Object3D(),fork=[new Vector3(0,0,-.12),new Vector3(0,0,.12)];
+  tip.rotation.y=.75;
+  tip.position.set(11,2,5);
+  tip.updateMatrixWorld(true);
+  const gun={muzzles:[tip],electrodes:fork};
+  fx.primeTesla(gun,0);
+  fx.update(.016);
+  assert.equal(spots().length,0);
+  fx.primeTesla(gun,1);
+  fx.update(.016);
+  const live=spots();
+  assert.equal(live.length,2);
+  for(let i=0;i<2;i++)assert.ok(live[i].distanceTo(fork[i].clone().applyMatrix4(tip.matrixWorld))<1e-5);
+  fx.update(.016);
+  assert.equal(spots().length,0);
+  const victim=new Vector3(9,1,4);
+  fx.lightning(11,2,5,9,1,4,new Color(0x3c6cff),.012,.19,.13,{
+    link:{target:victim.clone(),delay:0},contact:()=>victim,
+    emitter:()=>tip.position,electrodes:(pins,dir)=>{
+      dir.set(1,0,0).transformDirection(tip.matrixWorld);
+      for(let i=0;i<2;i++)pins[i].copy(fork[i]).applyMatrix4(tip.matrixWorld);
+      return 2;
+    },
+  });
+  for(let frame=0;frame<6;frame++){
+    victim.x-=.06;
+    tip.position.z+=.043;
+    tip.updateMatrixWorld(true);
+    fx.update(.016);
+    const points=spots();
+    assert.equal(points.length,3);
+    assert.ok(points[0].distanceTo(victim)<1e-5);
+    for(let i=0;i<2;i++)assert.ok(points[i+1].distanceTo(fork[i].clone().applyMatrix4(tip.matrixWorld))<1e-5);
+  }
+  fx.update(.25);
+  assert.equal(spots().length,0);
 }));
 
 test('chain strikes step between moving contacts with each flash occurring only once',()=>withEffects(fx=>{

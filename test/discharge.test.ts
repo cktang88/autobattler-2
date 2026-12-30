@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Mesh, Vector3 } from 'three';
-import { ArcPath, arcEnergy, discharge, readElectrodes } from '../src/client/render3d/discharge.ts';
+import { ArcPath, arcEnergy, discharge, readElectrodes, teslaCharge } from '../src/client/render3d/discharge.ts';
 import { ordnanceScale } from '../src/client/render3d/ordnance.ts';
 import { CHASSIS_BY_ID, MODULE_BY_ID } from '../src/shared/parts.ts';
 import { buildFoundryUnit } from '../src/client/proto3d/foundry/index.ts';
@@ -33,10 +33,28 @@ test('one leader and return stroke share a path while the whole shot translates'
   path.project(a,b,0);
   const first=path.xyz.slice();
   assert.ok(path.count>path.spine);
+  path.project(a,b,.19);
+  assert.deepEqual(path.xyz.slice(0,6),first.slice(0,6));
+  assert.deepEqual(path.xyz.slice(3*(path.spine-1),3*path.spine),first.slice(3*(path.spine-1),3*path.spine));
+  assert.notDeepEqual(path.xyz.slice(6,3*(path.spine-1)),first.slice(6,3*(path.spine-1)));
+  assert.notDeepEqual(path.xyz.slice(3*path.spine),first.slice(3*path.spine));
   path.project(a.addScalar(3),b.addScalar(3),.38);
   for(let j=0;j<3*path.count;j++)assert.ok(Math.abs(path.xyz[j]-first[j]-3)<1e-5);
   assert.ok(arcEnergy(0)>arcEnergy(.38) && arcEnergy(.38)>arcEnergy(.23));
   assert.ok(arcEnergy(.75)<.08 && arcEnergy(1)===0);
+});
+
+test('the first electrical stroke builds over the final approach and subsequent ones through recharge',()=>{
+  assert.equal(teslaCharge(-.1,1),0);
+  assert.equal(teslaCharge(.32,-1),0);
+  assert.equal(teslaCharge(0,0),1);
+  assert.equal(teslaCharge(-.1,-1),1);
+  for(const lead of [.04,.13,.24]) {
+    const advance=teslaCharge(0,lead);
+    const recharge=teslaCharge(lead,0);
+    assert.ok(recharge>0 && advance>recharge && advance<1);
+    assert.equal(teslaCharge(lead,lead),recharge);
+  }
 });
 
 test('the chain loses energy at each jump and a light turret has a smaller footprint', () => {

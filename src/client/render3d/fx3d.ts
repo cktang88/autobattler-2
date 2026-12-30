@@ -9,7 +9,7 @@
 import * as THREE from 'three';
 import { BlastExposure, particleStep } from './combatTiming.ts';
 import { BattleResidue } from './battleResidue.ts';
-import { ArcPath, arcEnergy, type ArcTracking } from './discharge.ts';
+import { ArcPath, arcEnergy, readElectrodes, type ArcTracking, type TerminalPlate } from './discharge.ts';
 import { rapidFlash } from './ordnance.ts';
 import { plumeNoise } from './plumeNoise.ts';
 import { ThermalJets, projectorFlash } from './thermalJets.ts';
@@ -871,6 +871,20 @@ class Ribbons {
         varying float vV; varying float vAlong; varying float vLen; varying float vW; varying vec4 vCol; varying float vHead; varying float vCore;
         void main() {
           vec3 A = iA.xyz, B = iB.xyz;
+          // One resolved optical spot on a moving electrical contact.
+          // It uses the same batch as the filament, including its depth.
+          if (iB.w < -1.5) {
+            vec4 p = modelViewMatrix * vec4(B, 1.);
+            vec2 corner = vec2(2.*position.x-1.,position.y);
+            float radius = max(iA.w, 3.8*uPxK*length(p.xyz));
+            p.xy += radius * corner;
+            p.z += .12*iA.w;
+            vV=corner.y; vAlong=corner.x; vLen=1.; vW=radius;
+            vCol=vec4(iC.rgb*sqrt(iA.w/radius),1.);
+            vHead=iB.w; vCore=iC.w;
+            gl_Position=projectionMatrix*p;
+            return;
+          }
           vec3 d = B - A; float len = max(1e-4, length(d)); d /= len;
           float w = iA.w;
           // Preserve the incandescent nose at B. At tactical distances a
@@ -901,6 +915,13 @@ class Ribbons {
         uniform float uTime;
         varying float vV; varying float vAlong; varying float vLen; varying float vW; varying vec4 vCol; varying float vHead; varying float vCore;
         void main() {
+          if(vHead < -1.5) {
+            float d2 = vAlong*vAlong+vV*vV;
+            float white = max(vCol.r,max(vCol.g,vCol.b))*exp(-98.*d2);
+            vec3 ion = vCol.rgb * (.77*exp(-21.*d2)+.29*exp(-3.9*d2));
+            gl_FragColor=vec4((ion+vec3(white))*(1.-smoothstep(.57,1.,d2)),1.);
+            return;
+          }
           float e = max(-vAlong, vAlong - vLen) / vW;
           // the gaussians are still a few % at the quad's border: window them to exactly 0 there (bright, wide bolts such
           // as the rail crackle otherwise show a faint hard-edged box)
@@ -914,7 +935,7 @@ class Ribbons {
             // and integrate to a wider line at tactical distances.
             float resolve = 1.0-smoothstep(.018,.078,fwidth(x));
             float phase = min(42.,vLen/max(vW,.001))*x;
-            float seed = fract(vLen*127.1)*6.283;
+            float seed = min(5.8,vLen*3.7)+uTime*14.2;
             float noise = sin(phase*1.81+seed)+.57*sin(phase*4.37+seed*2.3);
             float bend = noise*resolve*.107*(4.0*x*(1.0-x));
             float f = (vV-bend)/(-vCore);
@@ -976,6 +997,9 @@ class Ribbons {
     this.mesh.frustumCulled = false; this.mesh.renderOrder = order;
   }
   begin(time = 0): void { this.n = 0; this.clock.value = time; }
+  corona(x:number,y:number,z:number,radius:number,r:number,g:number,b:number):void {
+    this.seg(x,y,z,x,y,z,radius,r,g,b,-2);
+  }
   /** a soft line from a to b, half-width w; head: 1 = brighter toward b (a tracer's tail fades); core: 1 = normal core width */
   seg(ax: number, ay: number, az: number, bx: number, by: number, bz: number, w: number, r: number, g: number, b: number, head = 0, core = 1): void {
     if (this.n >= this.cap || !(w > 0)) return;
@@ -1626,6 +1650,10 @@ export class Fx3D {
   readonly eye = new THREE.Vector3(0, 100, 0);
   private bolts: BoltFx[] = [];
   private readonly electrodes=Array.from({length:4},()=>new THREE.Vector3());
+  // Priming glows are copied from the posed terminals once per frame.
+  // They never linger in world space after the battery moves or fires.
+  private readonly primed=new Float32Array(256*7);
+  private primedEnd=0;
   private readonly ionFocus=new THREE.Vector3();
   private readonly ionAxis=new THREE.Vector3();
   /** firebrands: burning chunks flung out of a blast, each trailing flame and a thin smoke streak (x y z vx vy vz life max size acc) */
@@ -1758,6 +1786,7 @@ export class Fx3D {
   clear(): void {
     this.lights.clear(); this.rails.update(Infinity);
     this.channels.clear();
+    this.primedEnd=0;
     this.thermal.clear();
     this.beams.begin(); this.beams.end(); this.proj.begin(); this.proj.end();
     this.add.clear(); this.fire.clear(); this.alpha.clear(); this.rings.clear(); this.aoe.clear(); this.pools.clear(); this.debris.clear(); this.scrap.clear();
@@ -2036,6 +2065,26 @@ export class Fx3D {
       this.alpha.emit(a,y,b,this.windX,.87+.59*k,this.windZ,R(1.51,2.45),
         .35*k,1.68*k,j,1.1,.27,2,RAMPS.smoke);
     }
+  }
+
+  primeTesla(gun:TerminalPlate,power:number):void {
+    const pins=this.electrodes,p=this.primed;
+    if (power<.04 || this.primedEnd>=p.length || readElectrodes(gun,pins)!==2) return;
+    const i=this.primedEnd;
+    pins[0].toArray(p,i); pins[1].toArray(p,i+3); p[i+6]=power;
+    this.primedEnd+=7;
+  }
+
+  private drawPrimers():void {
+    const p=this.primed;
+    for(let i=0;i<this.primedEnd;i+=7) {
+      const power=p[i+6],k=power*power*this.hdr*(1.18+.21*Math.sin(73*this.time+p[i]*4.2));
+      for(let j=i;j<i+6;j+=3)
+        this.beams.corona(p[j],p[j+1],p[j+2],.055+.117*power,.067*k,.41*k,1.21*k);
+      if(power>.78)
+        this.beams.seg(p[i],p[i+1],p[i+2],p[i+3],p[i+4],p[i+5],.048*(power-.78),.12*k,.54*k,1.47*k,0,-.61);
+    }
+    this.primedEnd=0;
   }
 
   lightning(ax:number, ay:number, az:number, bx:number, by:number, bz:number, color:THREE.Color,
@@ -3201,17 +3250,21 @@ export class Fx3D {
       const pins=this.electrodes, axis=this.ionAxis, n=f.electrodes?.(pins,axis)??0;
       if (f.link && f.flare>0) {
         const a=f.a,b=f.b,s=f.flare,color=_rc.setRGB(f.r,f.g,f.bColor);
-        this.add.emit(b.x,b.y,b.z,0,0,0,f.life*.68,s*1.17,s*.19,0,0,0,0,RAMPS.bolt,this.hdr*.65);
         this.arcStrike(b.x,b.y,b.z,a,s,color);
         if (f.emitter) {
-          // No detached ball of light between a pair of actual electrodes.
-          for (let j=0;j<Math.max(1,n);j++) {
-            const tip=n ? pins[j] : a;
-            this.add.emit(tip.x,tip.y,tip.z,0,0,0,.04,s*.49,s*.11,0,0,0,0,RAMPS.bolt,this.hdr*.42);
-          }
           this.lights.pulse(this.eye,a.x,a.y,a.z,.25+s*3,.07,color,this.hdr*.29);
         }
         f.flare=0;
+      }
+      if (f.link) {
+        // The victim moves while the chain progresses. Track the hot
+        // point through the return stroke, keeping later jumps legible.
+        const r=.107+f.w*15, k=power*(f.link.source ? 2.08 : 1.78);
+        this.beams.corona(f.b.x,f.b.y,f.b.z,r,f.r*k,f.g*k,f.bColor*k);
+        if (f.emitter) for(let j=0;j<Math.max(1,n);j++) {
+          const tip=n ? pins[j] : f.a;
+          this.beams.corona(tip.x,tip.y,tip.z,r*.71,f.r*k,f.g*k,f.bColor*k);
+        }
       }
       const join=this.ionFocus.copy(f.a);
       if (n>1) {
@@ -3234,13 +3287,14 @@ export class Fx3D {
         const main=j<path.spine;
         const tail=main ? 1 : 1-((j-path.spine)%4)*.22;
         const w=f.w * (main ? 2.92 : 1.74*tail);
-        const k=power * (main ? (f.link && !f.link.source ? 2.07 : 1.55) : 1.21*tail);
+        const k=power * (main ? (f.link ? (f.link.source ? 1.87 : 2.07) : 1.55) : 1.21*tail);
         const a=path.parent(j)*3,b=j*3;
         this.beams.seg(p[a],p[a+1],p[a+2],p[b],p[b+1],p[b+2],w,
           (.046+f.r)*k,(.095+f.g)*k,(.18+f.bColor)*k,0,main?-1:-.74);
       }
     }
     this.bolts.length=kept;
+    this.drawPrimers();
     this.beams.end();
   }
 

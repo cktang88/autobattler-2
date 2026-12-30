@@ -1489,7 +1489,7 @@ function gunGeometry(kind:string, seed:number, far:boolean, chassis:string, flan
         tube('glass',.791,.94,y,z,r*.56,r);
         tube('trim',.924,.954,y,z,r*1.054);
         tube('glass',.954,.989,y,z,r*.91,r*.48);
-        tube('light',.989,1,y,z,r*.425,r*.293);
+        tube(id==='tesla'?'trim':'light',.989,1,y,z,r*.425,r*.293);
       }
       return gun;
     }

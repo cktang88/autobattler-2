@@ -9,7 +9,7 @@ import { Booster } from './booster.ts';
 import { batteryLane, breechBlast, incendiaryHit, nuclearHit, payloadWake, purgeLauncher, rocketMotor, salvoHit, splitCarrier, spreadSalvo } from './heavyPayload.ts';
 import { GravityRelease, dispenserCell } from './gravity-release.ts';
 import { gravityRoll, STORE_PAINT, vaneDeployment } from './gravityBody.ts';
-import { discharge, readElectrodes, type ArcContact } from './discharge.ts';
+import { discharge, readElectrodes, teslaCharge, type ArcContact } from './discharge.ts';
 import { fragmentation } from './fragmentation.ts';
 import { PressureFronts } from './pressureFront.ts';
 import { ordnanceScale } from './ordnance.ts';
@@ -1668,6 +1668,23 @@ export class FieldView3D implements BattleView {
     // cloaked: our own reads as a ghost; an enemy's is a near-invisible shimmer of bent air (never fully invisible)
     this.layer.submit(rig, enemyCloak ? 'shimmer' : ext.cloaked ? 'cloak' : 'normal', this.farRank(rig, x, h, y));
     if (enemyCloak) return; // no status effects (fire, frost, sparks) to give it away
+
+    // Read the settled pose. On the opening salvo this battery can be
+    // fully cooled long before the tracked vehicle reaches the boundary.
+    if (u.stun<=0 && u.disarm<=0 && u.design.mounts.includes('tesla')) {
+      for(let i=0;i<u.mounts.length;i++){
+        const m=u.mounts[i], gun=rig.turrets[i];
+        if(m.moduleId!=='tesla'||m.reloading||m.cooldown>=.31||!gun||gun.atStop)continue;
+        const id=m.target>=0 ? m.target : this.battle?.preaimTarget(u.id,i)??-1;
+        const target=byId.get(id);
+        if(!target?.alive)continue;
+        const pivot=gun.pitch.matrixWorld.elements,at=this.drawnAt(target);
+        const range=MODULE_BY_ID.get(m.moduleId)!.range!*u.stats.rangeMult;
+        const edge=target.stats.fw>1||target.stats.fh>1 ? this.battle?.radiusOf(id)??0 : 0;
+        const margin=m.target>=0 ? 0 : Math.hypot(at.x-pivot[12],at.y-pivot[14])-range-edge;
+        this.fx.primeTesla(gun,teslaCharge(m.cooldown,margin));
+      }
+    }
 
     // status effects
     const S = rig.S;

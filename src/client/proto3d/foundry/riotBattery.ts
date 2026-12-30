@@ -246,7 +246,8 @@ function inductor(far:boolean,side:number){
       [[112,83],[236,92],[317,96],[431,92],[491,95],[612,83],[729,59],[767,58],[869,47],[972,34]],24)
     fork.turn('trim',0,z,[[704,58],[728,66],[784,61],[837,52],[857,37]],20)
     fork.turn('steel',0,z,[[829,47],[877,45],[896,39],[933,31],[946,35],[989,31],[1000,19],[1000,0]],26)
-    live.turn('ion',0,z,[[966,36],[977,36],[980,31]],18)
+    // A cold contact is bare tungsten. Only a primed terminal glows.
+    live.turn('trim',0,z,[[966,36],[977,36],[980,31]],18)
     // The coil return follows a tapered cut in the outer rail. Stop it
     // behind the contact surface, clear of ionisation at full throw.
     t.stock('steel',[[132,-73,91,68,126],[238,-112,132,73,151],[536,-76,87,48,176],

@@ -18,7 +18,8 @@ export interface ArcTracking {
 // The Tempest fires from one of three separately indexed barrels.
 // A forked Tesla gun, by contrast, has one sight line between the pins.
 // Read the contacts from the same recoil transforms in either case.
-export function readElectrodes(gun:{muzzles:Object3D[];electrodes?:Vector3[]}|null|undefined,out:Vector3[],direction?:Vector3) {
+export interface TerminalPlate {muzzles:Object3D[];electrodes?:Vector3[]}
+export function readElectrodes(gun:TerminalPlate|null|undefined,out:Vector3[],direction?:Vector3) {
   if (!gun?.muzzles.length) return 0;
   const m=gun.muzzles, offsets=gun.electrodes;
   // Most terminal plates are perpendicular to the local X axis.
@@ -33,6 +34,13 @@ export function readElectrodes(gun:{muzzles:Object3D[];electrodes?:Vector3[]}|nu
     else out[i].setFromMatrixPosition(m[i].matrixWorld);
   }
   return n;
+}
+
+// Recharging batteries approach breakdown by time. The first shot often
+// has no timer left, so let the same effect rise during final approach.
+export function teslaCharge(cooldown:number, outsideRange:number) {
+  const t=Math.max(0,Math.min(1,1-cooldown/.31,1-outsideRange/.46));
+  return t*t*(3-2*t);
 }
 
 /** Width in field cells. The line shader supplies optical falloff and
@@ -125,8 +133,14 @@ export class ArcPath {
     const px=flat>1e-8 ? -dz/flat : 1, pz=flat>1e-8 ? dx/flat : 0;
     const qx=dy*pz/span, qy=(dz*px-dx*pz)/span, qz=-dy*px/span;
     const s=this.shape, xyz=this.xyz;
+    // The hot path bows in the transverse plane as the current falls,
+    // then snaps back through the same air on the .38 return stroke.
+    // Streamers are less confined. The pin and impact never drift.
+    const twist=.126*Math.sin(age*(Math.PI/.38));
     for(let i=0;i<this.count;i++) {
-      const t=s[4*i], u=s[4*i+1], v=s[4*i+2];
+      const t=s[4*i], du=s[4*i+1], dv=s[4*i+2];
+      const bend=i<this.spine ? twist : twist*(1+.31*(1+(i-this.spine)%4));
+      const u=du+dv*bend, v=dv-du*bend;
       xyz[3*i]=a.x+dx*t+px*u+qx*v;
       xyz[3*i+1]=Math.max(.005,a.y+dy*t+qy*v);
       xyz[3*i+2]=a.z+dz*t+pz*u+qz*v;
