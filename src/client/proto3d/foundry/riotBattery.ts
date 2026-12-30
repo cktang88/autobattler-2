@@ -164,6 +164,9 @@ function rotary(far:boolean,side:number){
       [[x,105],[x,123],[x+6,133],[x+32,133],[x+39,124],[x+39,107],[x,105]],30)
     if(!far){
       barrel.band('trim',0,0,x+12,x+19,134,2,28)
+      // A single replaceable timing key identifies the first tube.
+      // The other five positions are identical at deployment scale.
+      barrel.casing('brass',0,0,pi/2,.54,[[x+4,128],[x+7,136],[x+31,136],[x+34,128]])
       for(let i=0;i<6;i++){
         const c=Math.cos((i+.5)*pi/3),s=Math.sin((i+.5)*pi/3)
         barrel.rod('steel',[x+21,c*29,s*29],[x+21,c*129,s*129],18,23,10)

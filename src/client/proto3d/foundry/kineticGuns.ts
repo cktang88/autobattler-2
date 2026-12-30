@@ -337,14 +337,16 @@ function rotorNose(t:Tools,compact:boolean) {
     // An individual locking wedge per socket and a recessed head,
     // visible on the outside as the cage rolls under grazing light.
     const ag=Math.PI/2-a;
-    cover('steel',nose-.002,nose+.029,0,0,radius+.011,ag,.422,.975);
+    // The first shoe and socket double as a timing witness.
+    const keyMetal=i===0?'brass':'steel';
+    cover(keyMetal,nose-.002,nose+.029,0,0,radius+.011,ag,.422,.975);
     box('recess',nose+.007,nose+.021,sy*(radius+.009),cz*(radius+.009),.029,.009).rotation.x=-a;
     const pin=tube('steel',nose+.007,nose+.021,sy*(radius+.013),cz*(radius+.013),.009,.009,6);
     pin.rotation.set(-a,Math.PI/2,0);
     // Replaceable heat shoes sit on the outboard faces of the
     // tubes, leaving the inside of the cage open to air. Each
     // bridge carries a keeper and a positive locking pin.
-    cover('steel',mid-.011,mid+.025,y,z,barrel*1.182,ag,2.84,.987);
+    cover(keyMetal,mid-.011,mid+.025,y,z,barrel*1.182,ag,2.84,.987);
     cover('steel',.624,mid-.017,y,z,barrel*1.238,ag,1.943,.911);
     cover('steel',mid+.026,mid+.066,y,z,barrel*1.181,ag,2.27,.893);
     const keyway=plate('recess',.636,mid-.028,sy*(pitch+barrel*1.179),

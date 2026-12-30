@@ -174,7 +174,8 @@ function gunGeometry(kind:string, seed:number, far:boolean, chassis:string, flan
     for(let i=0;i<count;i++){
       const a=i*2*Math.PI/count,sy=Math.sin(a),cz=Math.cos(a);
       box('steel',x+.002,x+w-.002,sy*pitch*.584,cz*pitch*.584,.026,pitch*.66).rotation.x=-a;
-      tube('steel',x-.003,x+w+.003,sy*pitch,cz*pitch,r-pitch,r-pitch,12);
+      // Key the first keeper to break the repeating six-fold pattern.
+      tube(id==='minigun' && !i ? 'brass':'steel',x-.003,x+w+.003,sy*pitch,cz*pitch,r-pitch,r-pitch,12);
       tube('trim',x+w,x+w+.006,sy*pitch,cz*pitch,.034,.032,10);
       tube('trim',x+w-.003,x+w+.004,sy*.047,cz*.047,.007,.007,6);
     }

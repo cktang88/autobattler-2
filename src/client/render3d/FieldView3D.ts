@@ -645,7 +645,7 @@ export class FieldView3D implements BattleView {
    *  at a unit's centre (beams, arcs, splash) are moved out to the side facing them */
   private shotFrom = new Map<number, { x: number; y: number }>();
   private lastBlast: { x: number; y: number; r: number } | null = null;
-  /** rotary guns (ModuleDef.spinUp): spin estimate per unit * 16 + mount, rebuilt from the fire cadence */
+  /** Last discharge spin and time per rotary mount for tracers and residual heat. */
   private spin = new Map<number, { k: number; t: number }>();
   /** where cluster shells just burst (their bomblets are drawn as bomblets) */
   private clusterPts: { x: number; y: number; t: number; h: number; ex: number; ez: number }[] = [];
@@ -1618,6 +1618,7 @@ export class FieldView3D implements BattleView {
           // hidden shots, and a camera that joined part way into a burst.
           drive.spent=1-(m.ammo??def.magazine)/def.magazine;
         }
+        if (def?.spinUp) drive.rotaryRate=this.battle?.rotaryRate(u.id,i);
         prepareWeapon(drive,m.cooldown,tracking,!!m.reloading,dt,def?.ramp ? m.focus??null : undefined);
       }
       const line=v.fireLines?.[i];
@@ -1802,13 +1803,12 @@ export class FieldView3D implements BattleView {
     }
   }
 
-  /** a rotary gun fired: advance its spin estimate (sim: +DT / spinUp per tick on target, the same back down off it) */
-  private spinShot(unit: number, mount: number, su: number): number {
+  /** Keep this shot's intensity when the drive subsequently winds down. */
+  private spinShot(unit: number, mount: number): number {
     const key = unit * 16 + mount, now = this.curTick * DT;
     let sp = this.spin.get(key);
     if (!sp) { sp = { k: 0, t: now }; this.spin.set(key, sp); }
-    const gap = now - sp.t;
-    sp.k = gap > 0.45 ? Math.max(0, sp.k - gap / su) : Math.min(1, sp.k + gap / su);
+    sp.k = this.battle?.rotarySpin(unit,mount) ?? 0;
     sp.t = now;
     return sp.k;
   }
@@ -3070,7 +3070,7 @@ export class FieldView3D implements BattleView {
         this.toolOrigin = st.fam === 'melee' ? e : undefined;
         if (st.fam === 'rail') this.railOrigin = e;
         // rotary guns track their spin even off screen (the tracers and barrel glow read it)
-        const k = st.fam === 'gatling' ? this.spinShot(e.unit, e.mount, st.def?.spinUp ?? 1.5) : 1;
+        const k = st.fam === 'gatling' ? this.spinShot(e.unit, e.mount) : 1;
         if (!v) break;
         // multi-barrel guns take turns (the round and the flash leave the barrel that fired); pods and racks pick
         // their tube per round as the rounds appear

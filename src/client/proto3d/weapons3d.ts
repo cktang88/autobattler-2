@@ -92,7 +92,9 @@ export interface Turret {
   boreDiameter?: number;
   /** Physical round before the unit scale is applied. Open rails expose the whole casing. */
   store?: { length: number; diameter: number; exposed: boolean };
-  /** spin rate (rad/s) of `spin` right now: kicked up by each shot, winding down to idleSpin between bursts */
+  /** Cyclic rate (rounds/s) supplied by a live rotary weapon drive. */
+  rotaryRate?: number;
+  /** Angular velocity (rad/s) of the rotating cluster or tool. */
   spinV: number;
   /** spin rate at rest: 0 for rotary barrels (a parked gatling holds still), a slow idle for saw discs / drills */
   idleSpin: number;
@@ -362,7 +364,7 @@ export function prepareWeapon(t: Turret, cooldown: number, tracking: boolean, re
     const charge = level + (demand - level) * (1 - Math.exp(-dt * (demand > level ? 16 : 8)));
     t.charge = charge < .001 ? 0 : charge;
   }
-  if (t.spin && !t.idleSpin && demand) {
+  if (t.spin && t.rotaryRate === undefined && !t.idleSpin && demand) {
     t.spinV = Math.max(t.spinV, demand * 15);
   }
   // Long magazine changes also drive the breech. The final 15 percent
@@ -388,7 +390,7 @@ export function recoilKick(t: Turret, k = 1, rate = 9, barrel = 0): void {
     state.dwell=t.spin ? Math.max(.206,t.rate+.048) : t.bite ? .128 : .104;
     state.duration=state.dwell + (t.bite ? .272 : .233);
   }
-  t.spinV = 30;
+  if (t.rotaryRate === undefined) t.spinV = 30;
   if (t.heat !== undefined && t.shot !== 'none') {
     const hot = t.shot === 'beam' || t.shot === 'orb';
     const impulse = t.shot === 'rocket' ? .22 : t.rate < .13 ? .155 : hot ? .44 : .57;
@@ -454,8 +456,16 @@ export function recoilRelax(t: Turret, dt: number): void {
     else t.action.position.set(0, 0, 0);
   }
   if (t.spin) {
-    const coasting = t.cycle && t.cycle.age < t.cycle.duration * 0.55;
-    if (!coasting) t.spinV = t.idleSpin + (t.spinV - t.idleSpin) * Math.exp(-dt * 2.5);
+    if (t.rotaryRate !== undefined) {
+      // Advance one chamber per round, including the quarter-rate start.
+      // The sim already models spool-down. Coast the last fraction to rest
+      // when power cuts, without snapping the bearing to a home angle.
+      t.spinV = t.rotaryRate > 0 && t.muzzles.length ? 2 * Math.PI * t.rotaryRate / t.muzzles.length
+        : t.idleSpin + (t.spinV - t.idleSpin) * Math.exp(-dt * 14);
+    } else {
+      const coasting = t.cycle && t.cycle.age < t.cycle.duration * 0.55;
+      if (!coasting) t.spinV = t.idleSpin + (t.spinV - t.idleSpin) * Math.exp(-dt * 2.5);
+    }
     if (Math.abs(t.spinV - t.idleSpin) < 0.05) t.spinV = t.idleSpin;
     t.spin.rotation.x = (t.spin.rotation.x + dt * t.spinV) % (Math.PI * 2);
     if (t.chain && t.action) {

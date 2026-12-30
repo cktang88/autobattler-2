@@ -1446,6 +1446,21 @@ export class Battle {
     return this.ints[id]?.wpns[mount]?.preaim ?? -1;
   }
 
+  /** Read the same spin state as fire control, including target changes
+   * and partial spin retained while traversing. No second clock in the view. */
+  rotarySpin(id:number, mount:number):number {
+    return this.ints[id]?.wpns[mount]?.spin ?? 0;
+  }
+
+  /** Installed cyclic rate in rounds/s. Target loss runs the drive down
+   * through the same speed range. A stalled or parked drive is unpowered. */
+  rotaryRate(id:number, mount:number):number {
+    const I = this.ints[id], w = I?.wpns[mount];
+    if (!w?.def.spinUp || w.spin < 1e-9 || !I.u.alive || I.u.stun > 0) return 0;
+    const speed = (1 - I.u.slow) * (I.fireRate + I.rateAura) * (SPIN_MIN + (1 - SPIN_MIN) * w.spin);
+    return Math.min(TICK_RATE, speed / (w.def.cooldown ?? 1));
+  }
+
   /** Apply projectile lead to an interpolated render point. Use the same
    * intercept as fire control without advancing acquisition or the mount. */
   trackingLead(id:number, mount:number, target:number, mx:number, my:number, at:{x:number;y:number}):void {
