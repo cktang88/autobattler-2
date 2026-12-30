@@ -5,6 +5,7 @@ import { MODULE_BY_ID } from '../../shared/parts.ts';
 import type { Design, Side } from '../../shared/types.ts';
 import { webglAvailable } from './viewfactory.ts';
 import { portraits, sheetURL } from './portraits.generated.ts';
+import { portraits as weapons, sheetURL as weaponsURL } from './weapons.generated.ts';
 
 export const CATEGORY_COLOR: Record<string, string> = {
   machinegun: '#ffd54a', autocannon: '#ffa23a', cannon: '#ff6a3a', precision: '#5ad8ff', rocket: '#ff4a4a', missile: '#ff7ab0',
@@ -30,14 +31,18 @@ let running = false;
 
 // The entire opening collection can arrive in one decode, without
 // compiling materials or holding up the next frame for each WebGL readback.
-let sheet: Promise<HTMLImageElement | undefined> | undefined;
-function starterArt() {
-  return sheet ??= new Promise<HTMLImageElement | undefined>((resolve) => {
+const sheets = new Map<string,Promise<HTMLImageElement | undefined>>();
+function loadSheet(url:string) {
+  const hit=sheets.get(url);
+  if (hit) return hit;
+  const pending = new Promise<HTMLImageElement | undefined>((resolve) => {
     const img = new Image();
     img.onload = () => resolve(img);
     img.onerror = () => resolve(undefined);
-    img.src = sheetURL;
+    img.src = url;
   });
+  sheets.set(url,pending);
+  return pending;
 }
 
 function copy(canvas: HTMLCanvasElement, art: HTMLCanvasElement | HTMLImageElement, pad: number,
@@ -92,19 +97,19 @@ function schedule() {
 function request(canvas: HTMLCanvasElement, key: string, model: Thumbnail, pad: number) {
   const job = {key, model, pad};
   requested.set(canvas, job);
-  const frame = portraits[key];
+  const frame = portraits[key] ?? weapons[key];
   if (!frame) return live(canvas, job);
   pending.delete(canvas);
   watching?.unobserve(canvas);
-  starterArt().then(art => {
+  loadSheet(weapons[key] ? weaponsURL : sheetURL).then(art => {
     if (requested.get(canvas) !== job) return;
     if (art) copy(canvas, art, pad, frame);
     else live(canvas, job);
   });
 }
 
-// The full loadout is part of the key. Refits, other liveries and
-// individual components continue to use the live rig.
+// The full loadout is part of the key. Refits and other liveries still
+// use a live rig, as does a card whose baked artwork failed to load.
 function live(canvas: HTMLCanvasElement, {key, pad}: Request) {
   const hit = cache.get(key);
   if (hit) {

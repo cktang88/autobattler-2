@@ -1,14 +1,20 @@
 // Build-time book of transparent starter portraits. Keep unit art tied
 // to actual loadouts, including their magazine and current running gear.
 import * as T from 'three';
+import { MODULES } from '../../src/shared/parts.ts';
+import { serviceFits } from './service-fits.ts';
 import { STARTER_DESIGNS } from '../../src/shared/starters.ts';
+import { cast } from '../../src/client/proto3d/foundry/metal.ts';
+import { buildGun } from '../../src/client/proto3d/foundry/guns.ts';
 import { buildFoundryUnit } from '../../src/client/proto3d/foundry/index.ts';
 import { loadSurfaceTextures, surfaceDetailReady } from '../../src/client/proto3d/surface3d.ts';
 
 const renderer = new T.WebGLRenderer({alpha:true,antialias:true});
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = T.PCFShadowMap;
-const width=288, height=216, columns=7;
+const weapons=new URLSearchParams(location.search).get('sheet')==='weapons';
+const items=weapons ? MODULES.filter(m=>m.kind==='weapon' && !m.retired) : STARTER_DESIGNS;
+const width=weapons?320:288, height=weapons?190:216, columns=weapons?9:7;
 renderer.setSize(width*3,height*3,false);
 const camera=new T.OrthographicCamera(-1,1,1,-1,.01,100);
 camera.position.z=40;
@@ -24,20 +30,54 @@ rim.position.set(-3,3,-4);
 scene.add(key,rim,new T.HemisphereLight(0xdaebff,0xbbafb0,2.03));
 const book=document.createElement('canvas');
 book.width=columns*width;
-book.height=Math.ceil(STARTER_DESIGNS.length/columns)*height;
+book.height=Math.ceil(items.length/columns)*height;
 const paper=book.getContext('2d',{willReadFrequently:true});
 paper.imageSmoothingQuality='high';
 const frames={};
 
-function portrait(d,i){
+// Extract the production gun after fitting. A raw, unmounted buildGun
+// is missing the shaped mantlet, moving slide and class-specific scaling.
+const preferred={
+  shotgun:'riot',grenade:'riot',minigun:'riot',tesla:'riot',flechette:'riot',
+  avenger:'goliath',annihilator:'citadel',massdriver:'citadel',stormcore:'arachne',
+  atgm:'hunter',siege240:'broodmother',mlrs:'centipede',cannon:'warden',
+};
+function assembly(m){
+  const choices=serviceFits.filter(d=>d.mounts.includes(m.id) && d.mounts.filter(Boolean).length===1);
+  const d=choices.find(d=>d.chassis===preferred[m.id]) ?? choices[0];
+  if(!d)throw Error('Missing production fit for '+m.id);
+  const root=new T.Group();
+  if (m.category==='bomb') {
+    // Photograph the release cassette on its own. The hinged underside
+    // and recessed doors belong to the airplane and conceal the stores.
+    const cassette=cast(buildGun(m.id,0,false),0,false,'payload');
+    cassette.scale.x=1.34;
+    root.add(cassette);
+  } else {
+    const unit=buildFoundryUnit(d,0,false,()=>new T.Mesh());
+    unit.animate(0,0,0);
+    const part=unit.turrets[0].pitch;
+    part.removeFromParent();
+    part.position.set(0,0,0);
+    part.rotation.set(0,0,0);
+    root.add(part);
+  }
+  // View the front port quarter so launch tubes and the receiver are
+  // both clear. Look slightly up into the release doors of a bomb rack.
+  const rack=m.projectile==='rocket' || m.projectile==='missile';
+  const slim=['mg','twinmg','hmg','autocannon','cannon75','sniper','lightrail'].includes(m.id);
+  const view=new T.Vector3(rack?4.4:slim?5.64:3.5,m.category==='bomb'?-2.2:2.3,-4);
+  root.quaternion.setFromRotationMatrix(new T.Matrix4().lookAt(view,new T.Vector3(),root.up)).invert();
+  root.rotateOnWorldAxis(new T.Vector3(0,0,1),.11);
+  return root;
+}
+
+function starter(d){
   const shadow=new T.Mesh();
   const unit=buildFoundryUnit(d,0,false,()=>shadow);
   shadow.removeFromParent();
   unit.animate(0,0,0);
   const {root}=unit;
-  root.traverse(o=>{
-    if(o.isMesh && !o.material.transparent) o.castShadow=o.receiveShadow=true;
-  });
   // Look along the leading quarter. The open top of the weapon stays
   // readable between the far track and the nearer shoulder.
   if (d.chassis==='riot') {
@@ -49,6 +89,14 @@ function portrait(d,i){
       gun.pitch.rotation.z=.19;
     }
   } else root.rotation.set(.55,-.69,0);
+  return root;
+}
+
+function portrait(d,i){
+  const root=weapons?assembly(d):starter(d);
+  root.traverse(o=>{
+    if(o.isMesh && !o.material.transparent) o.castShadow=o.receiveShadow=true;
+  });
   const box=new T.Box3().setFromObject(root,true);
   const size=box.getSize(new T.Vector3());
   const k=Math.min((width-10)/size.x,(height-10)/size.y);
@@ -74,13 +122,14 @@ function portrait(d,i){
   }
   if(l<1 || r>=width-1 || b>=height-1 || t<1 || r-l<10 || b-t<10)
     throw new Error('Invalid portrait bounds for '+d.id+' '+[l,t,r,b]);
-  frames['0:unit:'+d.chassis+':'+d.mobility+':'+d.mounts.join(',')]=[x+l-1,y+t-1,r-l+3,b-t+3];
+  const id=weapons?'0:module:'+d.id:'0:unit:'+d.chassis+':'+d.mobility+':'+d.mounts.join(',');
+  frames[id]=[x+l-1,y+t-1,r-l+3,b-t+3];
   scene.remove(root);
   root.traverse(o=>{if(o.isMesh)o.geometry.dispose()});
 }
 
 loadSurfaceTextures();
 window.ready=surfaceDetailReady;
-window.list=STARTER_DESIGNS.map(d=>d.id);
-window.pose=i=>portrait(STARTER_DESIGNS[i],i);
+window.list=items.map(d=>d.id);
+window.pose=i=>portrait(items[i],i);
 window.sheet=()=>({frames,image:book.toDataURL('image/webp',.92)});

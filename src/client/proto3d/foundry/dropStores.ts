@@ -123,7 +123,9 @@ export function dropStore(t:Bench,far:boolean,bomb:boolean,chassis:string,aspect
   const r=bomb?.166:Math.min(.119,length*aspect/18);
   const n=far?10:30;
   if(bomb){
-    blastDoors(t,far,r);
+    // Bay doors are part of the aircraft. A loose cassette on the
+    // armory bench only carries the ejector and suspension shoes.
+    if(chassis)blastDoors(t,far,r);
     gun.userData.shoeHeight=r+.109;
   }
   ejector(t,far,r,bomb,chassis==='stratobomber');
