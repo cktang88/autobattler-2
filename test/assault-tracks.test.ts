@@ -2,7 +2,7 @@ import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from 'three'
 import {buildFoundryUnit,foundryScale} from '../src/client/proto3d/foundry/index.ts'
-import {solidsFor,obstruction} from '../src/client/render3d/bore-clearance.ts'
+import {solidsFor,obstacle,obstruction} from '../src/client/render3d/bore-clearance.ts'
 import {layGun} from '../src/client/render3d/fireControl.ts'
 import {recoilKick,recoilRelax} from '../src/client/proto3d/weapons3d.ts'
 import {fireOffsets} from '../src/shared/mountgeo.ts'
@@ -36,6 +36,13 @@ function traverse(chassis:string,id:string,pair:boolean,far:boolean,r:number){
   const meshes:T.Mesh[]=[]
   u.root.traverse(o=>{if(o instanceof T.Mesh&&o.geometry.attributes.position)meshes.push(o)})
   const parts=solidsFor(u,meshes),arc=id==='grenade'
+  // The firing check normally ignores a gun's own bearing. Include it
+  // on the Bastion, whose lower 120 recoils between two separate cheeks.
+  const table=chassis==='bastion'?meshes.findIndex(m=>m.name==='bearing0'):-1
+  if(chassis==='bastion'){
+    assert.ok(table>=0)
+    parts.owner[table]=-1
+  }
   const sectors=id==='twin120'?64:16
   for(let j=0;j<sectors;j++)for(const [tube] of u.turrets[0].muzzles.entries()){
     const angle=j*2*Math.PI/sectors,p=new T.Vector3(r*Math.cos(angle),.42,r*Math.sin(angle))
@@ -54,6 +61,12 @@ function traverse(chassis:string,id:string,pair:boolean,far:boolean,r:number){
       const tag=[id,i,j,tube,pair,far].join('/')
       assert.ok(axis.normalize().dot(v.normalize())>.999999,tag)
       assert.equal(obstruction(parts,undefined,i,t,tube,p,arc),null,tag)
+      if(table>=0&&!pair&&tube===1){
+        const jacket=t.muzzles[tube].position.y-.114
+        const start=new T.Vector3(.201,jacket,0).applyMatrix4(t.pitch.matrixWorld)
+        const end=new T.Vector3(.971,jacket,0).applyMatrix4(t.pitch.matrixWorld)
+        assert.equal(obstacle(parts,undefined,i,start,end)?.name,undefined,tag+' lower jacket')
+      }
     }
   }
 }
