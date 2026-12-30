@@ -1,3 +1,4 @@
+import {siegeStores} from './siegeStores.ts';
 import {annihilator} from './annihilator.ts';
 import {stormProjector} from './stormProjectors.ts';
 import {flightCassette} from './flightCassette.ts';
@@ -228,6 +229,7 @@ function gunGeometry(kind:string, seed:number, far:boolean, chassis:string, flan
     markMuzzle(exit,y,z);
   }
   const id = kind.toLowerCase().replace(/[^a-z0-9]/g,'');
+  if(id==='mlrs'||id==='cruise'||id==='heavybomb'||id==='heavyflak')return siegeStores(workshop(),id,far,chassis,aspect);
   if(id==='doomsday'||id==='clusterhow')
     return twinHowitzer(workshop(),far,id==='doomsday');
   const v = (Math.imul((seed>>>0)^0x5bd1e995,0x45d9f3b)>>>0);

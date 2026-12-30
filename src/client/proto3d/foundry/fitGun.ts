@@ -26,6 +26,7 @@ export function fitGun(t:Turret,index:number,gun:T.Group,bake:GunCast,length:num
           dst.add(node);
           t.ammo=node;
           if(obj.userData.ram) node.userData.ram=length*obj.userData.ram;
+          if(obj.userData.ripple) node.userData.ripple=true;
           bake(index+'payload',obj,node,length,breadth,breadth);
           continue;
         }

@@ -1,0 +1,132 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import * as T from 'three';
+import { buildGun } from '../src/client/proto3d/foundry/guns.ts';
+import { buildFoundryUnit } from '../src/client/proto3d/foundry/index.ts';
+import { setFoundryEnabled } from '../src/client/foundry-mode.ts';
+import { frameDrive } from '../src/shared/frames.ts';
+import { CHASSIS_BY_ID } from '../src/shared/parts.ts';
+import { DT } from '../src/shared/sim/types.ts';
+
+// UnitLayer allocates a contact-shadow sprite during headless setup.
+const pen = new Proxy({}, {
+  get(_t, k) {
+    if (k === 'getImageData') return (_x:number, _y:number, w:number, h:number) => ({data:new Uint8ClampedArray(w*h*4)});
+    if (k === 'createLinearGradient' || k === 'createRadialGradient') return () => ({addColorStop(){}});
+    return () => {};
+  },
+});
+(globalThis as {document?:unknown}).document ??= {createElement:()=>({style:{}, getContext:()=>pen})};
+const { UnitLayer } = await import('../src/client/render3d/units-adapter.ts');
+
+function fit(chassis:string, slots:(string|null)[]){
+  const mounts=CHASSIS_BY_ID.get(chassis)!.mounts.map((_,i)=>slots[i]??null);
+  return {chassis,id:chassis,name:chassis,mobility:frameDrive(chassis),mounts};
+}
+
+test('MLRS hides only the departing round, then reloads the cassette without moving the launch points',()=>{
+  setFoundryEnabled(true);
+  for(const id of ['siegeplat','centipede']){
+    const layer=new UnitLayer();
+    const d=fit(id,id==='centipede'?['mlrs','mlrs']:['mlrs']);
+    const rig=layer.acquire(d,0);
+    rig.update(0);
+    const t=rig.turrets[0]!;
+    const payload=t.ammo!.children[0] as T.Mesh;
+    const mesh=rig.tpl.meshes.indexOf(payload);
+    const machine=payload.geometry.getAttribute('machine');
+    const pos=payload.geometry.getAttribute('position');
+    const cells=new Set<number>();
+    assert.equal(t.muzzles.length,12);
+    for(let i=0;i<pos.count;i++){
+      assert.equal(machine.getX(i),7);
+      const k=Math.floor(machine.getY(i)*12/8192);
+      const pin=t.muzzles[k].position;
+      const r=Math.hypot(pos.getY(i)*payload.scale.y-pin.y,pos.getZ(i)*payload.scale.z-pin.z);
+      assert.ok(r<=t.store!.diameter*.51,id+' payload in wrong cell '+k);
+      cells.add(k);
+    }
+    assert.equal(cells.size,12);
+    const home=t.muzzles.map((_,i)=>rig.muzzleWorld(0,new T.Vector3(),i)!.clone());
+    function locate(){
+      const m=new T.Matrix4();
+      rig.meshMatrix(mesh,m);
+      return {size:new T.Vector3().setFromMatrixScale(m).length(),pos:new T.Vector3().setFromMatrixPosition(m)};
+    }
+    const loaded=locate();
+    for(let i=0;i<12;i++){
+      assert.equal(rig.nextBarrel(0),i);
+      if(!i)rig.spent(0,2);
+      rig.update(DT);
+      const packed=Math.round(255*t.feed!)/255;
+      assert.equal([...cells].filter(k=>packed>(k+.5)/12).length,i+1);
+      assert.equal(locate().size>loaded.size*.99,i<11);
+      if(id==='centipede')assert.equal(rig.turrets[1]!.feed,0,'independent second cassette');
+    }
+    rig.update(1.25);
+    assert.equal(t.feed,0);
+    assert.ok(locate().size>loaded.size*.99);
+    assert.ok(locate().pos.distanceTo(loaded.pos)>.01,'loader never moved up the sleeves');
+    rig.update(.2);
+    assert.ok(locate().pos.distanceTo(loaded.pos)<1e-5);
+    home.forEach((p,i)=>assert.ok(p.distanceTo(rig.muzzleWorld(0,new T.Vector3(),i)!)<1e-5));
+    assert.equal(rig.nextBarrel(0),0);
+    rig.spent(0,2);
+    // The camera leaves after the first rocket. No more muzzle callbacks.
+    rig.update(1);
+    assert.ok(locate().size<loaded.size*.01);
+    rig.restPose();
+    rig.update(0);
+    assert.equal(t.feed,0);
+    assert.ok(locate().size>loaded.size*.99);
+  }
+});
+
+test('the three flak programmers are hollow through the muzzle and follow the recoiling cluster',()=>{
+  for(const far of [true,false])for(const chassis of ['heavyheli','lance']){
+    const gun=buildGun('heavyflak',1,far,chassis);
+    const slide=gun.getObjectByName('recoil')!;
+    const tips=slide.children.filter(c=>c.name==='muzzle');
+    assert.equal(tips.length,3);
+    slide.position.x=-.07;
+    gun.updateMatrixWorld(true);
+    for(const tip of tips){
+      const p=tip.getWorldPosition(new T.Vector3());
+      const bore=new T.Raycaster(p.clone().add(new T.Vector3(-.156,0,0)),new T.Vector3(1,0,0),0,.27);
+      assert.equal(bore.intersectObject(slide,true).length,0);
+      const lip=new T.Raycaster(p.clone().add(new T.Vector3(.03,.03,0)),new T.Vector3(-1,0,0),0,.035);
+      assert.ok(lip.intersectObject(slide,true).length,'missing programmer ring');
+    }
+  }
+});
+
+test('cruise leaves on the nose station while heavy bombs separate from the centre behind hinged doors',()=>{
+  for(const far of [true,false])for(const [id,weapon,slot] of [
+    ['longarm','cruise',0],['stratobomber','cruise',0],['stratobomber','heavybomb',0],
+    ['bomberhull','heavybomb',0],['strategic','heavybomb',2],['superfortress','heavybomb',1],
+  ] as const){
+    const slots:(string|null)[]=[];
+    slots[slot]=weapon;
+    const unit=buildFoundryUnit(fit(id,slots),0,far,()=>new T.Mesh());
+    unit.root.updateMatrixWorld(true);
+    const t=unit.turrets[0];
+    const payload=new T.Box3().setFromObject(t.ammo!,true);
+    const tip=t.muzzles[0].getWorldPosition(new T.Vector3());
+    const L=t.store!.length;
+    assert.ok(t.store!.exposed);
+    assert.equal(t.muzzles.length,1);
+    assert.ok(Math.abs(payload.max.x-payload.min.x-L)<L*.012,id+' physical store length');
+    if(weapon==='cruise'){
+      assert.ok(Math.abs(tip.x-payload.max.x)<L*.005,id+' rail');
+    }else{
+      assert.ok(Math.abs(tip.x-(payload.max.x+payload.min.x)*.5)<L*.005,id+' release');
+      if(far)continue;
+      const receiver=t.pitch.children.find(n=>n.name.endsWith('receiver')) as T.Mesh;
+      const a=receiver.geometry.getAttribute('machine');
+      const hinges=new Set<number>();
+      for(let i=0;i<a.count;i++)if(a.getX(i)===6)hinges.add(a.getZ(i));
+      assert.equal(hinges.size,2,id+' missing a bay hinge');
+      for(const z of hinges)assert.ok(Math.abs(z/8192)*receiver.scale.z>(payload.max.z-payload.min.z)*.5);
+    }
+  }
+});

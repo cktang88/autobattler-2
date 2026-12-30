@@ -1,6 +1,7 @@
 import * as T from 'three'
 import {billet,type Carving} from './outriderMill.ts'
 import {siegeJaw} from './siegeTraverse.ts'
+import {loadRocket} from './rocketPack.ts'
 
 function muzzle(slide:T.Group,x:number,y=0,z=0){
   const tip=new T.Object3D()
@@ -175,9 +176,9 @@ function loadFrame(a:Carving,id:string){
 // The warheads sit down inside separate canisters. Their exhaust path
 // through the open carriage tail remains free when the rack pitches.
 function rocketRack(far:boolean){
-  const a=billet(far),rounds=billet(far)
+  const a=billet(far),payload=new T.Group(),locks=billet(far)
   const jaw=siegeJaw('mlrs')
-  const n=far?7:14,x0=-397,end=1468
+  const n=far?8:22,x0=-397,end=1468
   const tips:[number,number][]=[]
   // Two removable sixpacks, each three cells high and two across.
   for(const s of [-1,1]){
@@ -186,9 +187,16 @@ function rocketRack(far:boolean){
     rod('steel',[0,0,367],[0,0,jaw+15],160,164,far?10:26)
     rod('recess',[0,0,401],[0,0,jaw-16],176,183,far?9:22)
     stock('steel',[[-238,-264,260,178,z],[1073,-257,247,183,z],[1227,-236,219,164,z]])
-    stock('armor',[[-283,243,277,138,z],[-157,230,307,194,z],[693,211,299,183,z],
+    stock('armor',[[-283,243,277,138,z],[-157,230,307,194,z],[196,230,298,183,z],
+      [382,225,266,157,z]])
+    stock('armor',[[863,218,264,169,z],[965,227,298,179,z],
       [1073,221,282,174,z],[1247,211,237,142,z]])
-    stock('team',[[417,281,305,182,z],[619,284,305,179,z]],.081)
+    stock('steel',[[347,236,265,152,z],[879,237,265,151,z]])
+    for(const d of [-1,1]){
+      const rail=z+d*126
+      stock('armor',[[303,236,276,43,rail],[525,247,305,41,rail],[898,242,278,39,rail]])
+    }
+    stock('team',[[254,277,296,159,z],[308,273,289,153,z]],.081)
     panel('steel',376,29,[[-267,-186],[-48,-254],[746,-239],[1171,-184],
       [1201,125],[1117,246],[506,257],[-104,263],[-293,205]])
     panel('armor',402,25,[[180,-167],[670,-187],[1123,-114],[1182,131],
@@ -215,6 +223,23 @@ function rocketRack(far:boolean){
       }
       rod('trim',[770,31,423],[941,31,433],13)
       for(const p of [756,958])rod('steel',[p,31,411],[p,31,452],25,24,10)
+      // A removable cassette carries its own insulated release ram.
+      // Its shuttle walks aft as the feed empties, between the rails.
+      stock('recess',[[328,258,269,88,z],[924,254,269,87,z]])
+      const cover=locks.sides(s)
+      for(const d of [-1,1]){
+        const line=z+d*52
+        lathe('trim',278,line,[[302,14],[891,14]],14)
+        lathe('steel',278,line,[[373,22],[409,22],[424,18],[554,18]],14)
+        cover.lathe('steel',278,line,[[612,21],[667,22],[689,19],[823,19],[844,22]],14)
+        cover.lathe('brass',278,line,[[678,24],[689,24]],14)
+        rod('steel',[1127,203,line],[1254,169,line],19,17)
+      }
+      cover.stock('steel',[[734,265,312,78,z],[817,263,322,86,z],[872,262,299,82,z]])
+      for(const x of [368,542,892]){
+        rod('steel',[x,246,58],[x,293,72],19,17)
+        rod('trim',[x,293,72],[x,307,72],11,11,8)
+      }
     }
     for(const y of [-161,0,161])for(const c of [119,286]){
       lathe('steel',y,c,[[x0,67],[x0+19,79],[1020,78],[1350,70],[end-92,78],[end-11,78],
@@ -222,15 +247,31 @@ function rocketRack(far:boolean){
       lathe('recess',y,c,[[end-133,55],[end-118,55]],n)
       if(!far){
         lathe('recess',y,c,[[x0-3,58],[x0+2,58]],14)
-        lathe('trim',y,c,[[end-46,79],[end-28,79]],16)
+        lathe('trim',y,c,[[end-102,64],[end-46,79],[end-32,79],[end-98,65]],22)
+        lathe('recess',y,c,[[end-97,67],[end-30,79],[end-21,79],[end-96,67]],22)
+        lathe('steel',y,c,[[x0-15,68],[x0+14,76],[x0+23,78],[x0+31,76]],18)
+        lathe('recess',y,c,[[x0-25,45],[x0-18,61],[x0,62]],18)
         lathe('armor',y,c,[[1232,78],[1322,76]],16)
       }
+      const rounds=billet(far)
       rounds.lathe('steel',y,c*s,[[end-121,45],[end-46,45],[end-28,38]],n)
-      rounds.lathe('armor',y,c*s,[[end-36,42],[end-18,33],[end-9,14]],n)
+      rounds.lathe('armor',y,c*s,[[end-36,42],[end-22,34],[end-12,23],[end-7,11]],n)
+      if(!far){
+        rounds.lathe('brass',y,c*s,[[end-42,45],[end-35,44]],18)
+        rounds.lathe('steel',y,c*s,[[end-9,15],[end-5,8]],16)
+      }
+      loadRocket(payload,rounds.finish(),tips.length,12)
       tips.push([y,c*s])
     }
   }
-  const gun=a.finish(),payload=rounds.finish()
+  const gun=a.finish()
+  if(!far){
+    const shuttle=locks.finish()
+    for(const part of [...shuttle.children]){
+      part.userData.machine=[4,-.169,0,0]
+      gun.add(part)
+    }
+  }
   payload.name='payload'
   payload.userData.ram=.25
   gun.add(payload)

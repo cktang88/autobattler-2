@@ -57,6 +57,10 @@ export function finish(m:T.MeshStandardMaterial) {
           mat2 hinge=mat2(c,s,-s,c);
           objectNormal.yz=hinge*objectNormal.yz;
           movingPoint.yz=act.yz+hinge*(position.yz-act.yz);
+        }else if(act.x==7. && cycleState.z>act.y){
+          // Collapse just the spent rocket. All twelve cells share a
+          // single instanced mesh and a single feed byte per launcher.
+          movingPoint=vec3(0.);
         }
       `).replace('#include <begin_vertex>','vec3 transformed=movingPoint;');
     }

@@ -1,4 +1,5 @@
 import { flightSpring } from '../../shared/sim/flightBank.ts';
+import { DT } from '../../shared/sim/types.ts';
 import { indexBatch } from './unitIndices.ts';
 import type { SunShadow } from './shadow3d.ts';
 import { limitPitch } from '../proto3d/pitchStops.ts';
@@ -620,7 +621,16 @@ export class Rig {
     const k = this.tpl.nodes.findIndex((n) => n.src === tu.ammo);
     const o = k >= 0 ? this.objs[k] : null;
     if (!o) return;
-    o.scale.setScalar(1e-4); o.updateMatrix();
+    if (tu.ammo.userData.ripple && this.barrel[i]) {
+      // A ripple has one trigger and one physical launch per tube.
+      // Later projectiles advance the feed via nextBarrel. Expire the
+      // full cassette even if some rounds were culled during the shot.
+      o.userData.rippleMount = i;
+      o.userData.emptyAt = sec - (tu.muzzles.length + 2) * DT;
+      tu.feed = 1 / tu.muzzles.length;
+    } else {
+      o.scale.setScalar(1e-4); o.updateMatrix();
+    }
     this.ammoT.set(k, Math.max(0.3, sec));
     this.dirty = true;
   }
@@ -630,8 +640,11 @@ export class Rig {
   nextBarrel(mount: number): number {
     const n = this.muzzleCount(mount);
     if (n <= 1) return 0;
-    const b = (this.barrel[mount] ?? 0) % n;
+    const tu = this.turrets[mount]!;
+    const rack = tu.ammo?.userData.ripple;
+    const b = rack && !tu.feed ? 0 : (this.barrel[mount] ?? 0) % n;
     this.barrel[mount] = b + 1;
+    if (rack && tu.feed) tu.feed = (b + 1) / n;
     return b;
   }
 
@@ -688,6 +701,18 @@ export class Rig {
       const o = this.objs[k]!, src = this.tpl.nodes[k].src;
       if (left) this.ammoT.set(k, left);
       else this.ammoT.delete(k);
+      const rack = o.userData.rippleMount;
+      if (rack !== undefined) {
+        const tu = this.turrets[rack]!;
+        if (left <= .24) {
+          tu.feed = 0;
+          this.barrel[rack] = 0;
+          o.userData.rippleMount = undefined;
+        } else if (o.scale.x > .001 && (tu.feed === 1 || left < o.userData.emptyAt)) {
+          o.scale.setScalar(1e-4); o.updateMatrix();
+          tu.feed = 1;
+        }
+      }
       // Tube-launched rounds emerge from the cassette. External stores
       // stay hidden until their rack has actually replenished them.
       const ram = src.userData.ram;
