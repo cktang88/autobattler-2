@@ -40,7 +40,11 @@ export function riotReceiver(base:Carving,id:string,side:number,length:number,br
   if(id==='shotgun')scatter(base,rail)
   else if(id==='flechette')dartCassette(base,louver,rail)
   else if(id==='quad20')belt(base,side,rail)
-  else grenade(base,rail)
+  else grenade(base,rail,side,(index,round,x,y)=>{
+    const group=round.finish()
+    for(const piece of group.children)piece.userData.machine=[40,(index+.5)/4,x*.001/length,y*.001/breadth]
+    parts.push(group)
+  })
   const shell=base.finish()
   for(const p of parts)shell.add(...p.children)
   return shell
@@ -155,42 +159,66 @@ function dartCassette(a:Carving,louver:Louver,rail:Rail){
 // Barrage. The rear column accepts cased grenades lengthways, held by
 // opposed shoes against a rising follower. The upper shoe and cartridge
 // travel together to the mouth of the enclosed, forward dropping chute.
-function grenade(a:Carving,rail:Rail){
+function grenade(a:Carving,rail:Rail,side:number,store:(index:number,round:Carving,x:number,y:number)=>void){
   const {stock,rod}=a
   stock('steel',[[-448,39,177,98],[-404,41,246,147],[-236,76,296,134],
     [6,116,278,137],[121,98,209,135]],.14)
   stock('recess',[[-425,91,341,97],[-384,137,434,103],[-291,163,438,102],
     [-179,124,351,99],[41,127,288,117]],.12)
   stock('armor',[[44,146,274,143],[156,117,289,137],[335,98,167,109],[436,59,126,92]],.13)
-  stock('steel',[[23,261,367,68],[68,247,391,88],[129,218,366,83],[257,144,228,77]],.15)
+  stock('steel',[[28,261,341,68],[68,247,354,88],[129,218,329,83],[257,144,208,77]],.15)
+  // Leave the top of the feed ramp open. The nose of the next round
+  // travels between two steel guide rails, under the short front stop.
+  stock('armor',[[105,282,376,91],[144,253,357,99],[191,225,295,81],
+    [249,163,218,78]],.18)
+  rod('steel',[122,359,-103],[122,359,103],14,14,14)
   // Fixed upper cover and guide rails. The belt is visible at the open
   // cutouts, three rounds under the extractor, not on top of the chute.
   stock('steel',[[-443,166,317,134],[-398,151,456,131],[-369,155,448,134]],.14)
   stock('armor',[[-441,322,417,116],[-371,364,496,137],[-257,394,483,112],[-118,329,412,77]],.17)
   stock('team',[[-363,417,496,138],[-322,424,494,128]],.15)
   for(const s of [-1,1]){
-    const {rod,stock,lathe,panel}=a.sides(s)
-    stock('steel',[[-428,267,381,29,121],[-354,279,493,33,129],[-267,305,474,38,126],
-      [-154,285,420,33,123],[-81,272,326,18,106]],.17)
+    const {rod,stock,panel}=a.sides(s)
+    stock('steel',[[-428,267,381,29,121],[-354,325,493,33,129],[-267,412,474,34,126],
+      [-154,385,420,29,123],[-96,378,398,21,106]],.17)
+    stock('armor',[[-114,295,371,21,117],[-35,305,412,26,112],[54,313,403,31,109],
+      [158,246,336,21,112],[217,199,236,14,95]],.16)
+    rod('steel',[-107,401,114],[43,407,114],11,11,13)
+    rod('trim',[47,401,111],[154,322,106],8,7,10)
+    rod('trim',[123,359,95],[123,359,124],13,11,10)
     panel('armor',136,34,[[-431,163],[-372,71],[-338,101],[-306,282],[-328,368],[-389,385]])
     rod('steel',[-374,168,169],[-357,341,169],17,14,12)
     rod('trim',[-358,322,169],[-342,438,159],8)
     rod('steel',[-292,434,154],[-139,369,144],14,13,14)
-    rod('steel',[-68,174,153],[-89,335,146],12,12,12)
+    rod('steel',[-67,175,161],[-59,355,148],13,11,12)
     rod('steel',[51,245,111],[136,229,112],27,24,12)
     rod('trim',[129,233,113],[340,141,76],13,10)
+    if(s!==side){
+      // The inboard side is the fixed wall of the magazine. One stack
+      // of three cased rounds feeds the fourth on the loading shuttle.
+      panel('steel',121,27,[[-318,178],[-196,124],[-53,198],[-59,359],[-174,405],[-328,355]])
+      panel('armor',145,16,[[-277,215],[-151,176],[-75,226],[-81,322],[-177,371],[-286,332]])
+      rod('steel',[-255,268,162],[-118,276,162],13,12,12)
+      continue
+    }
     for(let i=0;i<3;i++){
-      const x=-295+i*21,y=136+i*99
-      lathe('steel',y,106,[[x-29,42],[x-21,49],[x+121,49],[x+163,47],[x+206,35],[x+218,13]],15)
-      lathe('brass',y,106,[[x-19,42],[x-9,52],[x+29,51],[x+37,48]],14)
-      lathe('trim',y,106,[[x+123,48],[x+141,51],[x+162,48]],13)
-      panel('steel',149,14,[[x-8,y+38],[x+154,y+33],[x+168,y+52],[x+9,y+57]])
+      const x=-289+i*14,y=138+i*99
+      const round=billet(false)
+      const {lathe}=round.sides(s)
+      lathe('steel',y,119,[[x-29,42],[x-21,49],[x+121,49],[x+163,47],[x+206,35],[x+218,13]],17)
+      lathe('brass',y,119,[[x-19,42],[x-9,50],[x+54,50],[x+61,48]],16)
+      lathe('trim',y,119,[[x+127,48],[x+143,51],[x+159,48]],13)
+      store(i,round,0,9)
+      panel('steel',142,15,[[x-8,y+39],[x+154,y+34],[x+168,y+51],[x+9,y+55]])
     }
   }
   rod('steel',[-321,-84,-84],[-321,-84,84],91,91,16)
+  const round=billet(false)
+  round.lathe('steel',387,0,[[-147,46],[-93,53],[23,49],[62,45],[91,37],[115,21],[116,9]],22)
+  round.lathe('brass',387,0,[[-151,52],[-139,55],[-38,53],[-32,51]],22)
+  round.lathe('trim',387,0,[[16,49],[22,52],[36,51],[41,48]],18)
+  store(3,round,-114,0)
   const tray=billet(false)
-  tray.lathe('steel',387,0,[[-147,46],[-93,53],[23,49],[87,39],[116,24],[121,12]],18)
-  tray.lathe('brass',387,0,[[-151,52],[-139,55],[-108,53]],18)
   tray.stock('steel',[[-201,301,387,67],[-164,332,449,68],[-137,341,439,63]],.14)
   for(const s of [-1,1]){
     const lip=tray.sides(s)

@@ -121,6 +121,7 @@ export function fieldBattery(d:Design,team:0|1,far:boolean,L:number,W:number,S:n
     const side=Math.sign(pin.y)||1
     const {length,breadth,guard,weapon}=kit.fit(mod.id,side)
     const gun=weapon??buildGun(mod.id,seed,far,d.chassis,side,length/breadth)
+    if(gun.userData.countedFeed)t.spent=0
     if(guard)attach(gun,guard,length,breadth)
     // Light rail rifles have a split channel between conductors, with
     // 0.07 breech units of clearance each side of the shot line.

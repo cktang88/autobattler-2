@@ -700,6 +700,7 @@ export class Rig {
     });
     for (const tu of this.all) {
       tu.atStop=false;
+      if (tu.spent!==undefined) tu.spent=0;
       tu.spinV = tu.idleSpin;
       tu.cycle = tu.secondCycle = undefined;
       if (tu.heat !== undefined) tu.heat = tu.charge = tu.feed = tu.feedLeft = tu.feedTime = 0;

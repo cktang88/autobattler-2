@@ -75,6 +75,8 @@ export interface Turret {
   heat?: number;
   charge?: number;
   feed?: number;
+  /** Fraction of visible magazine positions vacated on this receiver. */
+  spent?: number;
   /** Time remaining in the ammunition transfer stroke. */
   feedLeft?: number;
   feedTime?: number;

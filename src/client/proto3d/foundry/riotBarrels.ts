@@ -179,12 +179,28 @@ function launcher(rig:Projector){
     a.panel('armor',149,31,[[325,27],[357,-47],[477,-84],[541,-46],[493,31]])
     a.panel('steel',177,9,[[372,-15],[432,-49],[501,-38],[462,7]])
   }
+  // A split protector bridges the liner and its front reinforcing
+  // ring. Leave the upper slot clear so the inner sleeve remains visible.
+  for(const s of signs){
+    m.casing('armor',0,0,s*1.43,2.07,[[577,128],[635,155],[719,154],[839,122],
+      [884,113],[871,104],[738,103],[627,122]],s*43,15)
+    if(far)continue
+    const a=m.sides(s)
+    a.panel('steel',147,9,[[629,11],[657,-26],[738,-21],[696,18],[643,24]])
+    a.rod('recess',[653,3,152],[653,3,159],11,11,10)
+    a.rod('trim',[653,3,158],[653,3,162],6,5,6)
+    m.casing('steel',0,0,s*2.05,.45,[[752,105],[771,138],[819,131],
+      [858,115],[857,109],[798,104]],s*12,6)
+  }
   if(!far){
     m.band('steel',0,0,667,706,132,4,28)
     m.band('trim',0,0,702,709,129,2,26)
-    m.band('recess',0,0,829,941,117,3,28)
-    for(let i=0;i<6;i++)m.casing('steel',0,0,i*Math.PI/3,.93,
-      [[818,105],[839,121],[868,128],[928,127],[951,111],[946,104]],11,7)
+    m.band('steel',0,0,821,856,121,4,36)
+    m.band('trim',0,0,874,901,114,3,36)
+    for(let i=0;i<4;i++)m.casing('steel',0,0,(i+.5)*Math.PI/2,1.17,
+      [[842,105],[861,126],[885,128],[932,127],[951,111],[946,104]],9,10)
+    m.band('trim',0,0,934,945,118,3,34)
+    m.turn('steel',0,0,[[731,94],[777,99],[822,100],[825,96]],36)
   }
   m.seal()
   crown(rig,63,111,816)
@@ -194,6 +210,7 @@ export function riotTube(kind:string,far:boolean,side:number){
   if(kind!=='shotgun'&&kind!=='flechette'&&kind!=='grenade')return
   const rig=projectorWorks(far),{gun,terminal,section}=rig
   gun.name=kind
+  if(!far && kind==='grenade')gun.userData.countedFeed=true
   gun.userData.boreDiameter=kind==='flechette'?.056:.126
   terminal(0,0)
   const bearing=section(gun)

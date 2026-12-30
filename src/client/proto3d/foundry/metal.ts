@@ -64,7 +64,12 @@ export function finish(m:T.MeshStandardMaterial) {
           movingPoint=vec3(0.);
         }
         #ifdef ACTUATOR
-        else if(act.x>=8.) {
+        else if(act.x==40.) {
+          // The carrier and rails stay put as each occupied cell empties.
+          // The last round rides the shuttle until the fourth release.
+          if(driveState.w>act.y) movingPoint=vec3(0.);
+          else movingPoint.xy+=act.zw*cycleState.z;
+        }else if(act.x>=8.) {
           // An exported slide or hinge follows the corresponding
           // control channel. Drive state is shared across paint groups.
           float family=floor((act.x-8.)*.25);

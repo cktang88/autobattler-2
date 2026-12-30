@@ -77,7 +77,9 @@ export class MechanismBatch {
           const mv=Math.round(65535*Math.min(1,rig.mv));
           const kick=Math.round(65535*Math.min(1,recoil));
           const idle=Math.round(32767*(1-Math.cos(time*(1.81-.12*rig.S))));
-          const spin=Math.round(65535*(phase-Math.floor(phase)));
+          // A counted feed uses the idle spin channel for its magazine.
+          // No extra per-instance attribute or draw for individual rounds.
+          const spin=Math.round(65535*(mount?.spent??(phase-Math.floor(phase))));
           if(data[o]!==mv||data[o+1]!==kick||data[o+2]!==idle||data[o+3]!==spin){
             data[o]=mv;data[o+1]=kick;data[o+2]=idle;data[o+3]=spin;
             driveDirty=true;

@@ -615,3 +615,50 @@ test('small air formations keep wings, rotors and separate aiming pivots', async
     }
   } finally {layer.dispose(); mode.setFoundryEnabled(previous);}
 });
+
+test('two Barrage magazines can empty and reload independently without sharing state with another vehicle',async ctx=>{
+  const mode=await import('../src/client/foundry-mode.ts');
+  const {FieldView3D}=await import('../src/client/render3d/FieldView3D.ts');
+  const prev=mode.foundryEnabled();
+  mode.setFoundryEnabled(true);
+  const layer=new UnitLayer();
+  ctx.after(()=>{layer.dispose();mode.setFoundryEnabled(prev);});
+  const design=D('barrage','riot','treads',['grenade','grenade']);
+  const b=new Battle({seed:7,sides:[{designs:[],units:[]},{designs:[],units:[]}]});
+  b.spawnBlock(0,1,design,1,[{x:20,y:40}]);
+  const u=b.units[0],rig=layer.acquire(design,0), parked=layer.acquire(design,0);
+  const actor={rig,posed:false,fireLines:[]};
+  const noop=()=>{};
+  const view=Object.assign(Object.create(FieldView3D.prototype),{
+    time:0,alpha:1,curU:new Map(),prevU:new Map(),bu:new Map(),ruts:{stamp:noop},
+    layer:{submit:noop},offscreen:()=>false,baseHeight:()=>0,unitHeight:()=>.6,
+    trackVis:noop,heat:noop,drawShield:noop,drawBars:noop,farRank:noop
+  });
+  const cells=[0,1].map(i=>{
+    const index=rig.tpl.meshes.findIndex(m=>m.name===i+'receiver');
+    const tags=rig.tpl.meshes[index].geometry.getAttribute('machine');
+    const thresholds=new Set<number>();
+    for(let j=0;j<tags.count;j++) if(tags.getX(j)===40)thresholds.add(tags.getY(j)/8192);
+    assert.deepEqual([...thresholds].sort(),[.125,.375,.625,.875]);
+    return {index,thresholds};
+  });
+  parked.update(0);
+  for(const ammo of [[4,4],[3,2],[1,4],[0,3],[0,0],[4,1],[4,4]]){
+    for(let i=0;i<2;i++){
+      u.mounts[i].ammo=ammo[i];
+      u.mounts[i].reloading=ammo[i]===0;
+    }
+    view.poseUnit(u,actor,DT,new Map());
+    layer.submit(rig,'normal');
+    layer.submit(parked,'normal');
+    layer.flush();
+    for(const [i,{index,thresholds}] of cells.entries()){
+      const state=rig.tpl.pool[0]!.meshes[index].geometry.attributes.driveState;
+      assert.equal([...thresholds].filter(x=>state.getW(0)<=x).length,ammo[i]);
+      assert.equal(state.getW(1),0,'parked vehicle lost a round');
+    }
+  }
+  rig.turrets[0]!.spent=1;
+  rig.restPose();
+  assert.equal(rig.turrets[0]!.spent,0,'pooled rig retained a spent magazine');
+});

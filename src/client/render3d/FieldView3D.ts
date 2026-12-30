@@ -1613,6 +1613,11 @@ export class FieldView3D implements BattleView {
         rig.gravityStore(i, this.battle?.bombRunStage(u.id, i) ?? 'idle', m.flash, !!m.reloading, dt);
       } else if (drive) {
         const tracking=m.target>=0 && u.stun<=0 && u.disarm<=0 && !!byId.get(m.target)?.alive;
+        if (drive.spent!==undefined && def?.magazine) {
+          // The simulation also accounts for partial tactical reloads,
+          // hidden shots, and a camera that joined part way into a burst.
+          drive.spent=1-(m.ammo??def.magazine)/def.magazine;
+        }
         prepareWeapon(drive,m.cooldown,tracking,!!m.reloading,dt,def?.ramp ? m.focus??null : undefined);
       }
       const line=v.fireLines?.[i];
