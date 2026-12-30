@@ -66,7 +66,7 @@ export class UnitStage3D {
   /** extra view extent (cells) the stage must fit, e.g. weapon ranges */
   minExtent = 1.55;
   private deck = serviceDeck();
-  private hangar = new Hangar();
+  private hangar = new Hangar(()=>{ this.dirty=true; });
   /** pause the idle auto-turn (pointer over the stage, a part being dragged) */
   hold = false;
   /** set when the WebGL context is lost: the garage offers a retry */
