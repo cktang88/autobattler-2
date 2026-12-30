@@ -7,6 +7,10 @@ import {uploadPrefix} from './upload.ts'
 // Siege plasma uses the same batch to draw the shearing gas behind its
 // much denser, magnetically confined head.
 const capacity=768
+// The fourth iEnds channel is free on plasma, including the spill
+// projected below it. Keep each head and its wake on the same draw.
+const siege=0, bolt=1, pulse=2
+type Spectrum=typeof siege|typeof bolt|typeof pulse
 const vertex=/* glsl */`
   attribute vec4 iFrom, iTo, iFlow, iEnds;
   uniform float uPxK;
@@ -53,7 +57,7 @@ const fragment=/* glsl */`
       vec2 uv=vec2(t*2.-1.,y);
       float dist=dot(uv,uv);
       float scatter=texture2D(uNoise,uv*.33+seed).r;
-      rgb=params.w>.5 ? vec3(.59,.09,.91) : vec3(.12,.49,.88);
+      rgb=params.w>1.5 ? vec3(.057,.29,.96) : params.w>.5 ? vec3(.59,.09,.91) : vec3(.12,.49,.88);
       alpha=params.z*max(0.,exp(-4.82*dist)-.009)*(.82+.27*scatter);
     }else if(params.y<-.5){
       // Project the *stream*, not a chain of camera-facing point flares,
@@ -86,6 +90,25 @@ const fragment=/* glsl */`
       alpha*=mix(smoothstep(.0,.33,t),smoothstep(-.078,.078,t),ends.x);
       alpha*=mix(1.-smoothstep(.64,1.,t),1.-smoothstep(.922,1.078,t),ends.y);
       alpha*=1.-smoothstep(.71,1.,abs(y));
+    }else if(params.w>1.5 && params.y<1.5){
+      // Moving breakdown channels. Both branches stay on the same
+      // current path and converge just behind the dense core.
+      vec2 path=vec2(1.13*d+seed-uTime*2.7,.8*seed);
+      float curl=texture2D(uNoise,path).r-.5;
+      float kink=texture2D(uNoise,path*4.82+curl*.14).r-.5;
+      float fade=1.-t;
+      float center=(.72*curl+.41*kink)*fade;
+      float branch=(.25+.12*curl+.088*kink)*sin(t*4.31+seed-uTime*21.)*fade;
+      float edge=abs(abs(y-center)-abs(branch));
+      float aa=min(.115,.32*fwidth(y));
+      float filament=1.-smoothstep(.0,.052+aa,edge);
+      float sheath=exp(-14.*(y-center)*(y-center));
+      float cloud=exp(-4.9*y*y);
+      rgb=vec3(.014,.073,.71)*cloud+vec3(.024,.29,1.71)*sheath;
+      rgb+=mix(vec3(.38,1.17,3.3),vec3(1.33,2.22,3.62),t)*filament;
+      alpha=(.17*cloud+.34*sheath+.69*filament)*smoothstep(.0,.37,t)*(.47+.53*t);
+      alpha*=1.-.78*smoothstep(.83,1.,t);
+      alpha*=1.-smoothstep(.69,.98,abs(y));
     }else if(params.w>.5 && params.y<1.5){
       // The fast dart entrains a violet sheath. Two current sheets
       // separate from its neck, then fray and cool towards the tail.
@@ -95,7 +118,7 @@ const fragment=/* glsl */`
       float f=texture2D(uNoise,uv*2.87+n*.39).r-.5;
       float v=y+(n*.68+f*.38)*wake;
       float edge=.15+.27*wake+.11*f;
-      float sheet=exp(-178.*pow(abs(abs(v)-edge),2.));
+      float sheet=exp(-178.*(abs(v)-edge)*(abs(v)-edge));
       float hot=exp(-v*v*(39.+66.*wake));
       float mist=exp(-v*v*4.2);
       float flow=smoothstep(0.,.64,t)*(.43+.57*t);
@@ -118,6 +141,30 @@ const fragment=/* glsl */`
       rgb=vec3(.0,.11,.57)*rim+vec3(.042,.86,1.79)*corona+vec3(.24,1.08,1.98)*center;
       alpha=smoothstep(0.,.61,t)*(.24*rim+.57*center+.39*corona)*(.59+.41*t);
       alpha*=1.-smoothstep(.76,1.,abs(y));
+    }else if(params.w>1.5){
+      // EMP breaks down the air along a charged front. Leave openings
+      // in the blue corona instead of a uniform opaque sphere.
+      vec2 st=vec2(2.*t-1.,y);
+      vec2 uv=st*.29+vec2(seed-uTime*.49,uTime*.37);
+      float n=texture2D(uNoise,uv).r-.5;
+      float k=texture2D(uNoise,uv*3.7+n*.17).r-.5;
+      vec2 p=st*vec2(1.28+.29*st.x,1.62);
+      float radius=length(p);
+      float r=radius+.18*n+.087*k;
+      float aa=min(.146,.33*fwidth(r));
+      float front=1.-smoothstep(.0,.06+aa,abs(r-.73));
+      float filament=1.-smoothstep(.0,.04+aa,abs(radius-.74+n*.64+k*.23));
+      float channel=(front+.71*filament)*smoothstep(-.28,.27,k+n+st.x*.24);
+      // Concentrate energy near the axis at inspection distances.
+      // Preserve the integrated glow of a subpixel bolt overhead.
+      float resolved=1.-smoothstep(.082,.25,fwidth(st.y));
+      float core=exp(-mix(9.28,21.3,resolved)*dot(p,p));
+      float limb=exp(-7.68*(r-.49)*(r-.49));
+      float glow=exp(-3.44*dot(p,p));
+      rgb=vec3(.008,.092,.92)*limb+vec3(.039,.18,1.18)*glow;
+      rgb+=vec3(2.38,3.77,5.24)*core+vec3(.67,1.57,3.07)*channel;
+      rgb*=mix(1.92,1.,resolved);
+      alpha=(.52*glow+.19*limb+.87*channel+.39*core)*(1.-smoothstep(.71,.975,length(st)));
     }else{
       // A tight leading shock followed by an asymmetric mixing layer.
       // Leave a narrow cool-coloured limb around the white-hot centre.
@@ -228,22 +275,22 @@ export class ThermalJets {
     else this.streams.set(key,p)
   }
 
-  plasma(x:number,y:number,z:number,dx:number,dy:number,dz:number,r:number,length:number,seed:number,bolt=false){
+  plasma(x:number,y:number,z:number,dx:number,dy:number,dz:number,r:number,length:number,seed:number,spectrum:Spectrum=siege){
     if(this.size===capacity || length<.01)return
     const i=this.size++
     this.from.setXYZW(i,x-dx*length,y-dy*length,z-dz*length,r*1.32)
     this.to.setXYZW(i,x,y,z,r*1.97)
     this.flow.setXYZW(i,length,0,seed,1)
-    this.ends.setXYZW(i,0,0,1,bolt?1:0)
+    this.ends.setXYZW(i,0,0,1,spectrum)
   }
 
-  head(x:number,y:number,z:number,dx:number,dy:number,dz:number,r:number,seed:number,bolt=false){
+  head(x:number,y:number,z:number,dx:number,dy:number,dz:number,r:number,seed:number,spectrum:Spectrum=siege){
     if(this.size===capacity)return
     const i=this.size++
     this.from.setXYZW(i,x,y,z,r*1.96)
     this.to.setXYZW(i,x+dx,y+dy,z+dz,r*1.96)
     this.flow.setXYZW(i,0,0,seed,2)
-    this.ends.setXYZW(i,0,0,0,bolt?1:0)
+    this.ends.setXYZW(i,0,0,0,spectrum)
   }
 
   contact(key:number,x:number,y:number,z:number,dx:number,dz:number){
@@ -396,16 +443,17 @@ export function projectorFlash(fx:Fx3D,plasma:boolean,x:number,y:number,z:number
   }
 }
 
-export const boltHue=0xd555ff
+export const boltHue=0xd555ff, pulseHue=0x519bff
 const boltFlash:Ramp=[3.95,2.34,5.2,.83, 1.68,.19,3.23,.63, .43,.06,1.21,0]
 
 /** Unload into the fitted aperture first. The brief reflection follows
  * the forward lip. Its visible afterglow lives on the recoiling optic. */
-export function boltRelease(fx:Fx3D,tip:T.Vector3,axis:T.Vector3,bore:number){
+export function boltRelease(fx:Fx3D,tip:T.Vector3,axis:T.Vector3,bore:number,electrical=false){
   const {lights,tongue}=fx.emitters
   const d=.74*bore
   lights.pulse(fx.eye,tip.x+d*axis.x,tip.y+d*axis.y,tip.z+d*axis.z,
-    .39+bore*8.3,.079,boltHue,.62*fx.hdr)
+    .39+bore*8.3,.079,electrical?pulseHue:boltHue,.62*fx.hdr)
+  if(electrical)return
   tongue(tip.x,tip.y,tip.z,axis.x,axis.y,axis.z,3.18*bore,5.7,.056,boltFlash,.54*fx.hdr)
 }
 
@@ -416,8 +464,18 @@ export function boltFlight(fx:Fx3D,x:number,y:number,z:number,dx:number,dy:numbe
   const open=Math.min(1,distance/(.17+1.96*bore))
   const r=(.48*bore+open*(.045+.26*bore))*(1+open*.029*Math.sin(seed+age*73))
   const tail=Math.min(.91*distance,.66+8.7*bore)
-  fx.thermal.plasma(x,y,z,dx,dy,dz,r,tail,seed,true)
-  fx.thermal.head(x,y,z,dx,dy,dz,r,seed,true)
+  fx.thermal.plasma(x,y,z,dx,dy,dz,r,tail,seed,bolt)
+  fx.thermal.head(x,y,z,dx,dy,dz,r,seed,bolt)
+}
+
+// Slow electromagnetic pulses keep a short, wandering discharge
+// attached to the moving packet. No world-space arcs survive it.
+export function pulseFlight(fx:Fx3D,x:number,y:number,z:number,dx:number,dy:number,dz:number,
+    distance:number,bore:number,seed:number,age:number){
+  const open=Math.min(1,distance/(.22+1.62*bore))
+  const r=(.43*bore+open*(.066+.23*bore))*(1+open*.047*Math.sin(seed+age*46))
+  fx.thermal.plasma(x,y,z,dx,dy,dz,r,Math.min(.94*distance,.49+3.88*bore),seed,pulse)
+  fx.thermal.head(x,y,z,dx,dy,dz,r,seed,pulse)
 }
 
 export function plasmaFlight(fx:Fx3D,x:number,y:number,z:number,dx:number,dy:number,dz:number,

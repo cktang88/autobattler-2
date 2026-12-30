@@ -51,7 +51,7 @@ import { UnitLayer, setShimmerTime, teamHullRgb, templateKey, type Look, type Ri
 import { prepareWeapon } from '../proto3d/weapons3d.ts';
 import { BeamProfile, beamDuration } from './beamChannels.ts';
 import { burstRadius, contactPower, plateCharge } from './impactScale.ts';
-import { fuelFlight, fuelImpact, plasmaFlight, plasmaImpact, boltFlight, boltRelease, boltHue } from './thermalJets.ts';
+import { fuelFlight, fuelImpact, plasmaFlight, plasmaImpact, boltFlight, boltRelease, boltHue, pulseFlight, pulseHue } from './thermalJets.ts';
 import { Fx3D, RAMPS, SHELL_PAT, type MuzzleKind, type Ramp, type ShellLook, type TrailKind, type WispKind } from './fx3d.ts';
 import { Overlay, rgb } from './ui3d.ts';
 import { ShieldPool, shieldStrike, shieldSection } from './shields.ts';
@@ -379,8 +379,8 @@ const ROUND_TINT: Partial<Record<Fam, [number, number, number]>> = {
 /** Big rounds' paint (linear rgb: body, band + scheme, base-tracer / hot-nose glow): every artillery, siege, bomb and
  *  rocket family gets its own colours on its own silhouette, so you can tell what's incoming. */
 const look = (body: [number, number, number], band: [number, number, number], pat: number, glow: [number, number, number] = [0, 0, 0], heat = 0): ShellLook => ({ body, band, pat, glow, heat });
+const pulseWeapon=(id?:string)=>id==='empcannon'||id==='plasmaorb';
 const EMP_HALO: Ramp = [0.9, 1.5, 2.4, 0.8, 0.4, 0.8, 1.6, 0.6, 0.05, 0.2, 0.5, 0];
-const EMP_CORE = [0.45, 0.8, 1.7] as const;
 const LOOK = {
   /** Turned steel and a brass driving band to match the loaded shells. */
   longTom: look([.125, .145, .16], [.72, .415, .125], SHELL_PAT.jacket, [2.4, .95, .25]),
@@ -1402,9 +1402,9 @@ export class FieldView3D implements BattleView {
       if (rig?.blocked(e.mount)) continue;
       const m = rig?.muzzleWorld(e.mount, _v3, barrel);
       const st = styleOf(e.moduleId);
-      if (e.moduleId==='plasmaorb' && rig && m) {
+      if (pulseWeapon(e.moduleId) && rig && m) {
         const axis=rig.muzzleDir(e.mount,_v3b,barrel);
-        if (axis) boltRelease(this.fx,m,axis,roundDiameter(rig,e.mount)||st.rw);
+        if (axis) boltRelease(this.fx,m,axis,roundDiameter(rig,e.mount)||st.rw,e.moduleId==='empcannon');
         continue;
       }
       if (!st.muzzle) continue;
@@ -1689,7 +1689,7 @@ export class FieldView3D implements BattleView {
         prepareWeapon(drive,m.cooldown,tracking,!!m.reloading,dt,def?.ramp ? m.focus??null : undefined,preheat,emitter?m.flash:0);
         // A short bolt vacates the mouth almost immediately. Keep the
         // hot optic on the recoiling slide as its field collapses.
-        const hotBolt=def?.id==='plasmaorb' && m.flash>0;
+        const hotBolt=pulseWeapon(def?.id) && m.flash>0;
         if(emitter && def.id!=='tesla' && !def.heal && !def.pointDefense &&
             (hotBolt || (!m.flash && (preheat||tracking))) && !m.reloading && (drive.charge??0)>.18 && rig.W*this.cam.k>42) primed|=1<<i;
       }
@@ -1766,7 +1766,8 @@ export class FieldView3D implements BattleView {
         const gun=rig.turrets[i]!;
         if(gun.atStop || rig.blocked(i))continue;
         const id=u.mounts[i].moduleId!, st=styleOf(id);
-        st.optic??=new THREE.Color(id==='plasmaorb'?boltHue:id==='siegeplasma'?'#70d9ff':beamStyle(id).color);
+        st.optic??=new THREE.Color(id==='empcannon'?pulseHue:id==='plasmaorb'?boltHue:
+          id==='siegeplasma'?'#70d9ff':beamStyle(id).color);
         this.fx.primeProjector(gun,gun.charge!,st.optic,(gun.boreDiameter??0)*rig.root.scale.x,st.fam==='chain');
       }
     }
@@ -2364,7 +2365,7 @@ export class FieldView3D implements BattleView {
         const step = n === limit ? d / n : pitch;
         for (let i = 1; i <= n; i++) {
           const f = (i * step) / d;
-          this.fx.trail(rec.ex + ex * f, rec.ey + ey * f, rec.ez + ez * f, kind, size, undefined, step);
+          this.fx.trail(rec.ex + ex * f, rec.ey + ey * f, rec.ez + ez * f, kind, size, step);
         }
         if (n > 0) { const f = (n * step) / d; rec.ex += ex * f; rec.ey += ey * f; rec.ez += ez * f; }
       };
@@ -2666,17 +2667,7 @@ export class FieldView3D implements BattleView {
             boltFlight(this.fx,X,H,Z,dx,dy,dz,flown,rec.diameter,rec.seed,age);
             break;
           }
-          // The slower EMP orb carries a visible electrical shell.
-          const ramp=EMP_HALO, oc=EMP_CORE;
-          const orr = (.059 + sz * .064) * st.trace;
-          const clear = clamp((flown - .05) / (orr * 2.6), 0, 1);
-          proj.orb(X, H, Z, orr * (.54 + .46 * clear + .05 * Math.sin(age * 31 + rec.seed)), oc[0] * .34, oc[1] * .52, oc[2] * .63);
-          const sh = 0.75 + 0.25 * Math.sin(age * 43 + rec.seed), tl = Math.min(flown * .9, orr * 3.8);
-          if (tl > orr * .5) proj.round(bx(tl), by(tl), bz(tl), bx(orr * 0.5), by(orr * 0.5), bz(orr * 0.5), orr * .46 * sh * clear, oc[0] * 0.45, oc[1] * 0.45, oc[2] * 0.45);
-          // the halo: kept a little wider than the ball, so the coloured energy ball itself stays readable
-          this.fx.glow(X, H, Z, orr * (1.4 + clear * .95), dt * 2.2, ramp);
-          if (emit && clear >= 1) this.fx.trail(bx(orr * 2), by(orr * 2), bz(orr * 2), 'orb', 0.35 + sz * 0.4, ramp);
-          if (st.fam === 'empOrb' && Math.random() < fdt * 10) this.fx.arcs(X, H, Z, 0.25 + sz * 0.3, 0.25 + sz * 0.3);
+          pulseFlight(this.fx,X,H,Z,dx,dy,dz,flown,rec.diameter,rec.seed,age);
           break;
         }
         default: break;
@@ -3242,7 +3233,7 @@ export class FieldView3D implements BattleView {
           if (victim && other) fitToolStroke(v.rig, e.mount, this.drawnAt(su), other, this.drawnAt(victim));
         }
         if (rc[2] > 0 && su && !su.flying && v.posed) v.rig.rock(normAng(e.angle - su.angle), rc[2] * st.s * st.impulse, e.mount);
-        if (!st.muzzle && e.moduleId!=='plasmaorb') break; // beams / flame / melee draw their own flare
+        if (!st.muzzle && !pulseWeapon(e.moduleId)) break; // beams / flame / melee draw their own flare
         // Apply recoil now but sample the barrel after this frame's
         // traverse, elevation and suspension have reached the rig.
         this.muzzleQueue.push({event:e, barrel, spin:k});

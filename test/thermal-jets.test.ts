@@ -208,3 +208,40 @@ test('a compact plasma bolt clears its bore before the violet wake opens',async(
   assert.equal(ends.getW(1),0)
   thermal.dispose()
 })
+
+test('EMP channels stay attached in flight and share the low-altitude discharge spectrum',async()=>{
+  const {pulseFlight,pulseHue,boltRelease}=await import('../src/client/render3d/thermalJets.ts')
+  const thermal=new ThermalJets(new T.Texture(),{value:.001})
+  const g=thermal.mesh.geometry,from=g.getAttribute('iFrom'),to=g.getAttribute('iTo')
+  const flow=g.getAttribute('iFlow'),ends=g.getAttribute('iEnds')
+  const colors:number[]=[]
+  const fx={thermal,hdr:1,eye:new T.Vector3(),emitters:{
+    tongue:()=>assert.fail('electromagnetic release should be cold'),
+    lights:{pulse:(_:T.Vector3,...args:number[])=>colors.push(args[5])}
+  }} as unknown as Parameters<typeof pulseFlight>[0]
+  const direction=new T.Vector3(.8,0,-.6), tip=new T.Vector3(8,1,2)
+  boltRelease(fx,tip,direction,.1,true)
+  assert.deepEqual(colors,[pulseHue])
+  for(const d of [0,.155,.35,.63,2.1]){
+    const pos=tip.clone().addScaledVector(direction,d)
+    pulseFlight(fx,pos.x,pos.y,pos.z,direction.x,0,direction.z,d,.1,.8,d/7)
+    thermal.flush(d/7,1)
+    const index=Number(d>0)
+    assert.equal(g.instanceCount,index+2)
+    for(let i=0;i<g.instanceCount;i++)assert.equal(ends.getW(i),2)
+    assert.equal(flow.getW(index),2)
+    assert.equal(flow.getW(index+1),-2)
+    const core=new T.Vector3().fromBufferAttribute(from,index)
+    assert.ok(core.distanceTo(pos)<1e-6)
+    if(d){
+      assert.equal(flow.getW(0),1)
+      assert.equal(core.distanceTo(new T.Vector3().fromBufferAttribute(to,0)),0)
+      const rear=new T.Vector3().fromBufferAttribute(from,0)
+      assert.ok(rear.sub(tip).dot(direction)>0)
+      assert.ok(rear.cross(direction).length()<1e-6)
+    }
+  }
+  thermal.flush(1,1)
+  assert.equal(g.instanceCount,0)
+  thermal.dispose()
+})

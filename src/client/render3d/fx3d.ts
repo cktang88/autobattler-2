@@ -1373,38 +1373,6 @@ class ShellSet {
   }
 }
 
-/** energy ball: additive fresnel sphere, a white-hot core in a rim of the instance colour, its surface shimmering */
-function orbMaterial(uTime: { value: number }): THREE.ShaderMaterial {
-  return new THREE.ShaderMaterial({
-    uniforms: { uTime },
-    vertexShader: /* glsl */ `
-      varying vec3 vN; varying vec3 vV; varying vec3 vCol; varying vec3 vP; varying float vSeed;
-      void main() {
-        vec4 wp = modelMatrix * instanceMatrix * vec4(position, 1.0);
-        vN = normalize(mat3(modelMatrix * instanceMatrix) * normal);
-        vV = cameraPosition - wp.xyz;
-        vCol = instanceColor; vP = position; vSeed = float(gl_InstanceID);
-        gl_Position = projectionMatrix * viewMatrix * wp;
-      }`,
-    fragmentShader: /* glsl */ `
-      uniform float uTime;
-      varying vec3 vN; varying vec3 vV; varying vec3 vCol; varying vec3 vP; varying float vSeed;
-      void main() {
-        float f = clamp(dot(normalize(vN), normalize(vV)), 0.0, 1.0);
-        float t = uTime * 1.0 + vSeed * 3.1;
-        // Convection around the core, with thin magnetic loops across the limb.
-        vec3 flow = vP * 6.2 + sin(vP.zxy * 4.5 + t * vec3(3.0, -4.0, 6.0));
-        float band = sin(flow.x + t * 5.0) + cos(flow.y - t * 3.0) + sin(flow.z);
-        float sw = 0.5 + 0.5 * sin(2.1 * band + t * 4.0);
-        float arc = exp(-abs(band) * 5.0) * (1.0 - smoothstep(0.3, 1.2, fwidth(band)));
-        vec3 rim = vCol * pow(1.0 - f, 1.4) * 1.3;
-        vec3 core = mix(vCol, vec3(1.0), 0.45) * pow(f, 4.0) * 1.3;
-        gl_FragColor = vec4(rim + core + vCol * ((0.16 + 0.52 * sw) * f + arc * 1.2), 1.0);
-      }`,
-    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
-  });
-}
-
 export class ProjLayer {
   readonly group = new THREE.Group();
   /** Mark conventional ammunition by side. Energy weapons carry their own spectra. */
@@ -1413,11 +1381,9 @@ export class ProjLayer {
   private streaks = new Ribbons(2400, 9);
   private bodies: THREE.InstancedMesh;
   private nb = 0;
-  /** seconds, for the shells' pulsing / flickering paint and the orbs' shimmer */
+  /** seconds, for the shells' pulsing / flickering paint */
   private readonly uTime = { value: 0 };
   private readonly shells: Record<ShellShape, ShellSet>;
-  private orbs: THREE.InstancedMesh;
-  private no = 0;
   constructor() {
     this.bodies = new THREE.InstancedMesh(
       new THREE.CylinderGeometry(0.5, 0.5, 1, 8, 1).rotateZ(Math.PI / 2),
@@ -1431,14 +1397,9 @@ export class ProjLayer {
       ogive: new ShellSet(ogiveGeometry(), mat, 600), bomb: new ShellSet(bombGeometry(), mat, 600),
       rocket: new ShellSet(motorGeometry(), mat, 800), gravity: new ShellSet(gravityGeometry(), mat, 600),
     };
-    this.orbs = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.5, 2), orbMaterial(this.uTime), 300);
-    this.orbs.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    this.orbs.setColorAt(0, new THREE.Color(1, 1, 1));
-    this.orbs.instanceColor!.setUsage(THREE.DynamicDrawUsage);
-    this.orbs.frustumCulled = false; this.orbs.count = 0; this.orbs.renderOrder = 8;
-    this.group.add(this.bodies, ...Object.values(this.shells).map(set=>set.mesh), this.orbs, this.streaks.mesh);
+    this.group.add(this.bodies, ...Object.values(this.shells).map(set=>set.mesh), this.streaks.mesh);
   }
-  begin(time?: number): void { this.streaks.begin(time); this.side = undefined; this.nb = 0; this.no = 0; if (time !== undefined) this.uTime.value = time; }
+  begin(time?: number): void { this.streaks.begin(time); this.side = undefined; this.nb = 0; if (time !== undefined) this.uTime.value = time; }
   /** bright streak (tracer round / energy bolt) from tail to head */
   streak(ax: number, ay: number, az: number, bx: number, by: number, bz: number, w: number, r: number, g: number, b: number): void {
     // one soft ribbon: a white-hot core in a coloured glow, brightest at the head
@@ -1487,23 +1448,11 @@ export class ProjLayer {
   shell(shape: ShellShape, cx: number, cy: number, cz: number, dx: number, dy: number, dz: number, len: number, d: number, roll: number, look: ShellLook, tint = 1, visible = 1, deployment?: number): void {
     this.shells[shape].add(this.basis(cx, cy, cz, dx, dy, dz, len, d, roll), look, tint, visible, deployment);
   }
-  /** an energy ball of radius rad: white-hot core, rim of the given linear colour (may exceed 1), shimmering surface */
-  orb(cx: number, cy: number, cz: number, rad: number, r: number, g: number, b: number): void {
-    if (this.no >= 300) return;
-    const d = rad * 2;
-    _bm.makeScale(d, d, d).setPosition(cx, cy, cz);
-    _bm.toArray(this.orbs.instanceMatrix.array as unknown as number[], this.no * 16);
-    const c = this.orbs.instanceColor!.array as Float32Array;
-    c[this.no * 3] = r; c[this.no * 3 + 1] = g; c[this.no * 3 + 2] = b;
-    this.no++;
-  }
   end(): void {
     this.streaks.end();
     this.bodies.count = this.nb;
     uploadPrefix(this.bodies.instanceMatrix, this.nb); uploadPrefix(this.bodies.instanceColor!, this.nb);
     this.shells.ogive.end(); this.shells.bomb.end(); this.shells.rocket.end(); this.shells.gravity.end();
-    this.orbs.count = this.no;
-    uploadPrefix(this.orbs.instanceMatrix, this.no); uploadPrefix(this.orbs.instanceColor!, this.no);
   }
 }
 
@@ -1615,7 +1564,7 @@ function paintChip(paint: readonly [number, number, number] | undefined, dirt: r
 /* ----------------------------------------------------------------------------------------------------- Fx3D */
 
 /** muzzle flash families (Fx3D.muzzleFx) */
-export type TrailKind = 'contrail' | 'rocket' | 'incend' | 'missile' | 'bigMissile' | 'shell' | 'heavyShell' | 'firebomb' | 'gauss' | 'spark' | 'orb' | 'flame' | 'bullet';
+export type TrailKind = 'contrail' | 'rocket' | 'incend' | 'missile' | 'bigMissile' | 'shell' | 'heavyShell' | 'firebomb' | 'gauss' | 'spark' | 'flame' | 'bullet';
 export type WispKind = 'steam' | 'oil' | 'black' | 'elec' | 'dust';
 export type MuzzleKind = 'inferno' | 'siegeplasma' | 'gun' | 'gatling' | 'blast' | 'darts' | 'cannon' | 'smoothbore' | 'concussion' | 'grenade' | 'ordnance' | 'he' | 'gauss' | 'sniper' | 'rocket' | 'missile' | 'mortar' | 'flak' | 'ac';
 
@@ -1918,8 +1867,8 @@ export class Fx3D {
     for (let i = 0; i < 3; i++) this.add.emit(x + R(-0.25, 0.25), y, z + R(-0.25, 0.25), 0, R(0.5, 1.3), 0, R(0.6, 1.0), 0.16, 0.05, 0, 0, 0, 0, RAMPS.heal, this.hdr);
   }
 
-  /** a particle of rocket / shell / orb trail (call every frame per projectile; throttles itself) */
-  trail(x: number, y: number, z: number, kind: TrailKind, size = 1, ramp?: Ramp, spacing = 0): void {
+  /** a particle of rocket / shell trail (call every frame per projectile; throttles itself) */
+  trail(x: number, y: number, z: number, kind: TrailKind, size = 1, spacing = 0): void {
     const pf = 1 + (Math.random() < 0.5 ? 1 : 0);
     switch (kind) {
       case 'contrail': {
@@ -1971,9 +1920,6 @@ export class Fx3D {
       case 'shell':
         if (Math.random() < 0.3) this.alpha.emit(x, y, z, 0, 0, 0, R(0.3, 0.5), 0.06 * size, 0.2 * size, R(-1, 1), 1.5, 0, 1, RAMPS.smokeLight);
         this.add.emit(x, y, z, 0, 0, 0, 0.1, 0.3 * size, 0.12, 0, 0, 0, 0, RAMPS.flame, this.hdr);
-        break;
-      case 'orb':
-        this.add.emit(x, y, z, R(-0.3, 0.3), R(-0.2, 0.3), R(-0.3, 0.3), 0.28, 0.55 * size, 0.1, 0, 2, 0, 0, ramp ?? RAMPS.plasma, this.hdr);
         break;
       case 'flame':
         this.fire.emit(x + R(-0.1, 0.1), y, z + R(-0.1, 0.1), R(-0.4, 0.4), R(0.2, 1.0), R(-0.4, 0.4), R(0.25, 0.45), 0.3 * size, 0.9 * size, R(-3, 3), 1, 0, 1 + (Math.random() < 0.5 ? 1 : 0), RAMPS.flame, this.hdr);

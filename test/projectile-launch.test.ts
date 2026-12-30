@@ -660,7 +660,6 @@ test('energy bolts move on the first displayed interval at all frame rates and s
       const noop=()=>{}
       view.fx.thermal={head:noop,plasma:noop}
       view.fx.emitters.add={emit:noop}
-      view.fx.proj.orb=noop
       const p={...projectile('orb',id),sx:4,sy:8,x:4+6*step,y:8,progress:step}
       view.curP.set(p.id,{...p})
       view.curTick=10
