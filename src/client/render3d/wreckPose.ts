@@ -143,6 +143,7 @@ export function cripple(rig:Rig, id:number, x:number,z:number,heading:number,lev
       t.yaw.rotation.y+=side*(.23+.71*seed);
       t.yaw.rotation.x+=side*(torso?.44:.064)*(1+level*.4);
       t.pitch.rotation.z=-(.1+.16*seed+.055*level);
+      if (t.rocker) t.pitch.position.set(0,t.rocker.rest,t.pitch.position.z);
       t.pitch.updateMatrix();
     }
     t.yaw.updateMatrix();

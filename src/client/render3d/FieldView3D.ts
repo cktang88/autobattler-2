@@ -1552,9 +1552,9 @@ export class FieldView3D implements BattleView {
             const d=Math.hypot(target.x-(pivot?.x??x),target.y-(pivot?.z??y));
             rig.elevate(i,artilleryPitch(def,d,m.arcSpeed),dt,7);
           } else rig.elevate(i,.075,dt,3.5);
-        } else if (target?.alive && (shoulder || (rig.jet && def.projectile!=='arc'))) {
+        } else if (target?.alive && (shoulder || drive.rocker || (rig.jet && def.projectile!=='arc'))) {
           // Recover the world point from the mount's resting station.
-          // Solve from the actual wing bank or shoulder, as at discharge,
+          // Solve from the live wing, shoulder or breech, as at discharge,
           // so an inclined rail doesn't jump at the trigger.
           const {pin,point}=(v.bearings??=[])[i]??={pin:stationOffsets(u.design,u.stats.size)[i],point:new THREE.Vector3()};
           const ox=x+pin.x*ca0-pin.y*sa0, oz=y+pin.x*sa0+pin.y*ca0;

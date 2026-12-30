@@ -314,11 +314,11 @@ export class Rig {
     return !obstruction(this.tpl.solids,this,this.tpl.mountTurret[i],gun,tube,point,arc);
   }
   private lays = new Map<THREE.Group,{mount:number; gun:Turret; point:THREE.Vector3; tube:number; arc:boolean; slew?:number}>();
-  /** Follow from the actual torso or wing pivot even before release.
+  /** Follow from the live bearing even before release.
    * Peek at the next tube without advancing its feed or checking a shot. */
   trackBearing(i:number, point:THREE.Vector3, dt:number) {
     const gun=this.turrets[i];
-    if (!gun || (!gun.shoulderArc && !this.jet) || !gun.muzzles.length) return;
+    if (!gun || (!gun.shoulderArc && !this.jet && !gun.rocker) || !gun.muzzles.length) return;
     this.dirty=true;
     // A rail keeps pace with rapid roll. A free wrist catches a crossing
     // contact faster than a waist carrying the entire upper body.
@@ -794,7 +794,7 @@ export class Rig {
     // sweeps straight through its partner as the shoulder turns.
     if (this.lays.size) for (const sister of this.all) {
       if (sister.host===undefined || sister.coupled) continue;
-      const sharedAxle=sister.pitch.position.lengthSq()===0;
+      const sharedAxle=sister.rocker?.rest===0 || sister.pitch.position.lengthSq()===0;
       // A limited wrist can request a waist turn even when its pitch
       // axle is ahead of its swivel. Free roof turrets slew independently.
       if (!sharedAxle&&!sister.shoulderArc) continue;
@@ -809,7 +809,10 @@ export class Rig {
       if ((!a || a.slew!==undefined) && b && b.slew===undefined) this.lays.set(main.yaw,{...b,mount:-1,tube:0,gun:main,arc:mixed||b.arc});
       if (a && a.slew===undefined && !b && sharedAxle) {
         sister.yaw.rotation.y=0;
-        if (!mixed) sister.pitch.rotation.z=main.pitch.rotation.z;
+        if (!mixed) {
+          sister.pitch.rotation.z=main.pitch.rotation.z;
+          if (sister.rocker) limitPitch(sister,sister.pitch.rotation.z);
+        }
       }
     }
     this.root.updateMatrix();
@@ -826,7 +829,7 @@ export class Rig {
         // distinguish spinning tubes from a separate rotating mechanism.
         const source = tpl.unit.turrets[tpl.turretNodes.get(i)!];
         const rotates = gun.spin && source.muzzles[tube % source.muzzles.length].parent === source.spin;
-        const yaw=gun.yaw.rotation.y, toe=gun.pitch.rotation.y, pitch=gun.pitch.rotation.z;
+        const yaw=gun.yaw.rotation.y, toe=gun.pitch.rotation.y, pitch=gun.pitch.rotation.z, lift=gun.yaw.position.y;
         layGun(gun, parent, point, tube, arc, rotates ? gun.spin : undefined);
         // Solve through the current suspension first. Only the approach
         // eases toward that solution, never a live beam or projectile.
@@ -835,6 +838,11 @@ export class Rig {
           gun.yaw.rotation.y=yaw+Math.atan2(Math.sin(turn),Math.cos(turn))*order.slew;
           gun.pitch.rotation.y=toe+(gun.pitch.rotation.y-toe)*order.slew;
           gun.pitch.rotation.z=pitch+(gun.pitch.rotation.z-pitch)*order.slew;
+          if (gun.rocker) {
+            // Keep the aft journal seated at the intermediate angle.
+            gun.yaw.position.y=lift+(gun.yaw.position.y-lift)*order.slew;
+            limitPitch(gun,gun.pitch.rotation.z);
+          }
         }
       }
       if (n.live && !n.manual) o.updateMatrix();
