@@ -314,7 +314,7 @@ export class Rig {
     if (!gun?.muzzles.length) return true;
     return !obstruction(this.tpl.solids,this,this.tpl.mountTurret[i],gun,tube,point,arc);
   }
-  private lays = new Map<THREE.Group,{mount:number; gun:Turret; point:THREE.Vector3; tube:number; arc:boolean; slew?:number}>();
+  private lays = new Map<THREE.Group,{mount:number; gun:Turret; point:THREE.Vector3; tube:number; arc:boolean; slew?:number; wrist?:Turret}>();
   /** Follow from the live bearing even before release.
    * Peek at the next tube without advancing its feed or checking a shot. */
   trackBearing(i:number, point:THREE.Vector3, dt:number) {
@@ -807,8 +807,10 @@ export class Rig {
       const ids=this.tpl.design.mounts;
       const mixed=ids[this.turrets.indexOf(main)]!==ids[this.turrets.indexOf(sister)];
       // A firing wrist always has priority over its host's tracking order.
-      if ((!a || a.slew!==undefined) && b && b.slew===undefined) this.lays.set(main.yaw,{...b,mount:-1,tube:0,gun:main,arc:mixed||b.arc});
-      if (a && a.slew===undefined && !b && sharedAxle) {
+      const wrist=this.tpl.design.chassis==='raider' && sister.shoulderArc ? sister : undefined;
+      if ((!a || a.slew!==undefined) && b && b.slew===undefined)
+        this.lays.set(main.yaw,{...b,mount:-1,tube:0,gun:main,arc:mixed||b.arc,wrist});
+      if (a && a.slew===undefined && !b && sharedAxle && !wrist) {
         sister.yaw.rotation.y=0;
         if (!mixed) {
           sister.pitch.rotation.z=main.pitch.rotation.z;
@@ -832,6 +834,19 @@ export class Rig {
         const rotates = gun.spin && source.muzzles[tube % source.muzzles.length].parent === source.spin;
         const yaw=gun.yaw.rotation.y, toe=gun.pitch.rotation.y, pitch=gun.pitch.rotation.z, lift=gun.yaw.position.y;
         layGun(gun, parent, point, tube, arc, rotates ? gun.spin : undefined);
+        // A Raider can finish a shot on the second wrist without
+        // recentering the entire chest. Reserve the worst-case parallax
+        // of the outboard trunnion, then turn only beyond the wrist stop.
+        if (order.wrist) {
+          const follower=order.wrist;
+          const pivot=follower.yaw.position;
+          const local=_tmpV.copy(point).applyMatrix4(_m2.copy(parent).invert()).sub(gun.yaw.position);
+          const reach=Math.hypot(pivot.x,pivot.z)+Math.abs(follower.muzzles[0].position.z);
+          const distance=Math.max(.0001,Math.hypot(local.x,local.z));
+          const allowance=Math.max(0,follower.shoulderArc!-Math.asin(Math.min(1,reach/distance)));
+          const turn=gun.yaw.rotation.y-yaw;
+          gun.yaw.rotation.y-=THREE.MathUtils.clamp(Math.atan2(Math.sin(turn),Math.cos(turn)),-allowance,allowance);
+        }
         // Solve through the current suspension first. Only the approach
         // eases toward that solution, never a live beam or projectile.
         if (order.slew!==undefined) {

@@ -1,0 +1,90 @@
+import {test,type TestContext} from 'node:test';
+import assert from 'node:assert/strict';
+import {Vector3} from 'three';
+import {foundryEnabled,setFoundryEnabled} from '../src/client/foundry-mode.ts';
+import {UnitLayer} from '../src/client/render3d/units-adapter.ts';
+import {FieldView3D} from '../src/client/render3d/FieldView3D.ts';
+import {Battle} from '../src/shared/sim/battle.ts';
+import {frameGuns} from '../src/shared/frames.ts';
+
+function scene(ctx:TestContext) {
+  const globals=globalThis as {document?:unknown}, old=globals.document, previous=foundryEnabled();
+  const canvas=new Proxy({},{get:()=>()=>({addColorStop(){}})});
+  globals.document??={createElement:()=>({getContext:()=>canvas})};
+  setFoundryEnabled(true);
+  const layer=new UnitLayer();
+  ctx.after(()=>{
+    layer.dispose();
+    setFoundryEnabled(previous);
+    if (old===undefined) delete globals.document;
+  });
+  return (chassis:string,mounts:string[],height:number,lead=0)=>{
+    const design={id:mounts[0],name:chassis,chassis,mobility:chassis==='raider'?'legs':'treads',mounts};
+    const b=new Battle({seed:1,sides:[{designs:[],units:[]},{designs:[],units:[]}]});
+    b.spawnBlock(0,1,design,1,[{x:25,y:36}]);
+    const [u]=b.units, rig=layer.acquire(design,0);
+    u.angle=0;
+    const actor={rig,posed:false,fireLines:[] as object[]}, noop=()=>{};
+    const view=Object.assign(Object.create(FieldView3D.prototype),{
+      time:1,alpha:1,curU:new Map(),prevU:new Map(),bu:new Map(),layer:{submit:noop},ruts:{stamp:noop},
+      battle:{preaimTarget:()=>2,trackingLead:(_u:number,_m:number,_t:number,_x:number,_z:number,p:{y:number})=>p.y+=lead},
+      offscreen:()=>false,baseHeight:()=>0,unitHeight:()=>height,
+      trackVis:noop,heat:noop,drawShield:noop,drawBars:noop,farRank:noop
+    });
+    const targets=new Map<number,{x:number;y:number;alive:boolean}>();
+    return {u,rig,targets,lines:actor.fireLines,pose:()=>view.poseUnit(u,actor,1/60,targets)};
+  };
+}
+
+test('an HMG starts at its current heading and leads a crossing aircraft before release',ctx=>{
+  const {u,rig,targets,pose,lines}=scene(ctx)('warden',['hmg'],2.8,1.2);
+  const [m]=u.mounts;
+  m.angle=1.25; m.target=-1; m.cooldown=0;
+  pose();
+  const axis=rig.muzzleDir(0,new Vector3())!;
+  assert.ok(Math.abs(Math.atan2(axis.z,axis.x)-m.angle)<.01,'started at rest');
+  m.angle=0;
+  for(let i=0;i<32;i++) pose();
+  const target=Object.freeze({alive:true,x:u.x+7,y:u.y+2});
+  targets.set(1,target);
+  m.angle=.26; m.target=1;
+  for(let i=0;i<3;i++) pose();
+  const before=rig.muzzleDir(0,new Vector3())!;
+  const point=new Vector3(target.x,2.8,target.y+1.2);
+  lines[0]={point,tube:0,until:2,arc:false};
+  pose();
+  rig.muzzleDir(0,axis);
+  assert.ok(before.angleTo(axis)<.2,'snap on firing '+before.angleTo(axis));
+  assert.ok(axis.angleTo(point.clone().sub(rig.muzzleWorld(0,new Vector3())!))<1e-6);
+});
+
+test('Raider shares traverse during acquisition, then holds the waist when the second wrist fires',ctx=>{
+  const spawn=scene(ctx);
+  for(const gun of frameGuns('raider',0)){
+    const {u,rig,targets,pose,lines}=spawn('raider',[gun,gun],.55);
+    const [a,w]=u.mounts;
+    a.angle=0; w.angle=.98;
+    a.cooldown=w.cooldown=0;
+    a.target=1; w.target=-1;
+    const point=(angle:number,d=9)=>new Vector3(u.x+Math.cos(angle)*d,.55,u.y+Math.sin(angle)*d);
+    targets.set(1,{x:point(0).x,y:point(0).z,alive:true});
+    targets.set(2,{x:point(w.angle).x,y:point(w.angle).z,alive:true});
+    for(let i=0;i<36;i++) pose();
+    const waist=rig.turrets[0]!.yaw;
+    const before=waist.rotation.y, axis=rig.muzzleDir(1,new Vector3())!;
+    a.target=w.target=2; a.angle=.26; w.cooldown=1;
+    lines[1]={point:point(w.angle),tube:0,until:2,arc:false};
+    pose();
+    assert.ok(Math.abs(waist.rotation.y-before)<.1,gun+' swung the waist');
+    assert.ok(axis.angleTo(rig.muzzleDir(1,new Vector3())!)<.1,gun+' snapped the right wrist');
+    for(const d of [9,4,2,1.5]) for(const angle of [-.86,1.3,2.4,-2.95,0]){
+      const p=point(angle,d);
+      rig.lay(1,p);
+      rig.update(1/60);
+      const tip=rig.muzzleWorld(1,new Vector3())!;
+      const label=gun+' angle '+angle+' range '+d;
+      assert.equal(rig.blocked(1),false,label);
+      assert.ok(rig.muzzleDir(1,axis)!.angleTo(p.sub(tip))<1e-5,label);
+    }
+  }
+});

@@ -1534,6 +1534,8 @@ export class FieldView3D implements BattleView {
       let bearing = mounts[i];
       const m = u.mounts[i]!, def = m.moduleId ? MODULE_BY_ID.get(m.moduleId) : undefined;
       const drive = rig.turrets[i];
+      const direct = !drive?.lift && (def?.projectile==='bullet' || def?.projectile==='flame' ||
+        def?.projectile==='missile' || def?.projectile==='beam');
       let liftRange: number | undefined, track: THREE.Vector3 | undefined;
       // The simulation slews towards a candidate before it enters range.
       // Start changing elevation then too, so a high trunnion does not
@@ -1582,7 +1584,17 @@ export class FieldView3D implements BattleView {
           }
         } else if (target?.alive && hadPose) {
           const pivot = _v3.setFromMatrixPosition(drive.pitch.matrixWorld);
-          const dx = target.x - pivot.x, dz = target.y - pivot.z;
+          const ready = direct && m.cooldown<=3*DT && !m.reloading && m.target>=0;
+          // The mount encoder is already rate-limited by the simulation.
+          // Feeding its delayed sample to the servo as a shot approaches
+          // makes a crossing aircraft jump ahead of the barrel at release.
+          if (ready) bearing = m.angle;
+          let at: {x:number; y:number} = target;
+          if (ready && def.projectile==='bullet') {
+            at = {x:target.x, y:target.y};
+            this.battle?.trackingLead(u.id,i,id,pivot.x,pivot.z,at);
+          }
+          const dx = at.x - pivot.x, dz = at.y - pivot.z;
           let range = Math.hypot(dx, dz);
           const ray = def.projectile === 'beam' || def.projectile === 'rail' || def.projectile === 'lightning';
           if (ray) {
@@ -1593,7 +1605,7 @@ export class FieldView3D implements BattleView {
               if (range > r) range -= r;
             }
           }
-          if (ray || def.projectile === 'orb') {
+          if (ready || ray || def.projectile === 'orb') {
             const correction = normAng(Math.atan2(dz, dx) - bearing);
             bearing += correction * clamp((.65 - Math.abs(correction)) / .32, 0, 1);
           }
@@ -1604,9 +1616,20 @@ export class FieldView3D implements BattleView {
             liftRange = (range + Math.hypot(pivot.x-origin[12],pivot.z-origin[14])) / rig.root.scale.x;
           }
           const pitch = Math.atan2(this.unitHeight(id, byId) - pivot.y, range);
-          rig.elevate(i, clamp(pitch, -1.4, 1.4), dt, 13);
+          rig.elevate(i, clamp(pitch, -1.4, 1.4), dt, ready ? 22 : 13);
         } else {
           rig.elevate(i, 0, dt, 5);
+        }
+      }
+      // Share the traverse between two armed wrists. Ease back to the
+      // lead gun's heading as the orders approach opposite directions.
+      if (u.design.chassis==='raider' && drive?.shoulderArc && drive.host===undefined) {
+        const other=u.mounts[i+1];
+        if (other && other.cooldown<=3*DT && !other.reloading &&
+            (other.target>=0 || (this.battle?.preaimTarget(u.id,i+1) ?? -1)>=0)) {
+          const d=normAng(other.angle-bearing);
+          const split=clamp(d*.5,-drive.shoulderArc,drive.shoulderArc);
+          bearing+=split*clamp(2-2*Math.abs(d)/Math.PI,0,1);
         }
       }
       if (drive?.fixed && def?.resupply && def.projectile === 'arc') {
@@ -1645,7 +1668,9 @@ export class FieldView3D implements BattleView {
       } else {
         if (line) v.fireLines![i]=undefined;
         if (track) rig.trackBearing(i,track,dt);
-        else rig.aim(i, normAng(bearing - ang), dt, liftRange);
+        // Start a newly visible mount at its current heading, especially
+        // on replay entry. Its previous pose may still be the bind pose.
+        else rig.aim(i, normAng(bearing - ang), direct && !hadPose ? 1 : dt, liftRange);
       }
     }
 
