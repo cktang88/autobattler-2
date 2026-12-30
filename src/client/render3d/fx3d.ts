@@ -2219,25 +2219,33 @@ export class Fx3D {
         break;
       }
       case 'blast': case 'darts': {
-        // One short, expanding gas fan per barrel. A flechette pair
-        // should retain two dark crowns through the discharge.
+        // One pressure front per barrel, never one flash per pellet.
+        // Gas expands out past the shot cup while the dart sabot splits
+        // in a much tighter V. Keep the crown dark behind both fans.
         const darts=kind==='darts', d=diameter || .028+s*.023;
-        const reach=Math.min(.47, d*(darts?7.2:8.3))*(.91+.21*s);
+        const reach=Math.min(darts?.89:.83, .105+d*(darts?9.8:10.8));
         const color=darts ? RAMPS.needle : RAMPS.ignition;
-        this.tongue(x,y,z,nx,ny,nz,reach,4.9,.039,color,h*.62);
+        this.tongue(x,y,z,nx,ny,nz,reach,darts?5.7:3.2,darts?.051:.061,color,h*.82);
         for (const side of [-1,1]){
-          const a=side*(darts?.216:.308), c=Math.cos(a), t=Math.sin(a);
+          const a=side*(darts?.238:.53), c=Math.cos(a), t=Math.sin(a);
           this.tongue(x,y,z,nx*c+px*t,ny*c,nz*c+pz*t,
-            reach*R(.5,.82),4.1,.032,color,h*.53);
+            reach*R(.65,.86),darts?5:3.4,.047,color,h*.65);
+          const cross=side*reach*(darts?1.34:2.34), speed=reach*R(2.1,3.4);
+          this.puff(x+nx*d*2,y+ny*d*2,z+nz*d*2,nx*speed+px*cross,
+            ny*speed+.14,nz*speed+pz*cross,R(.42,.67),reach*.15,reach*.84,
+            side*2.2,3,.38,2,RAMPS.smokeLight);
         }
-        const length=2.2*d;
+        const length=reach*.31;
         this.add.emit(x+nx*length,y+ny*length,z+nz*length,nx*1.7,ny*1.7,nz*1.7,
-          .044,d*3.28,d*.84,0,0,0,10,color,h*.47);
-        const count=this.lodN(3);
+          .072,reach*(darts?.33:.52),d*.84,0,0,0,10,color,h*.55);
+        // Individual flecks of burning wadding tumble clear of the
+        // pressure front and die off before the first pellet hits.
+        const count=this.lodN(darts?4:6);
         for(let i=0;i<count;i++){
-          const cross=R(-.52,.52), speed=R(.9,2.6);
-          this.puff(x+nx*length,y+ny*length,z+nz*length,nx*speed+px*cross,
-            ny*speed+R(.12,.41),nz*speed+pz*cross,R(.27,.58),d*1.4,d*6,R(-1,1),2,.34,1+(i&1),RAMPS.smokeLight);
+          const cross=R(-1,1)*reach*(darts?2.15:4.43), up=R(-1.1,2.1)*reach, speed=reach*R(6,12);
+          this.add.emit(x+nx*length,y+ny*length,z+nz*length,nx*speed+px*cross-pz*ny*up,
+            ny*speed+flat*up,nz*speed+pz*cross+px*ny*up,R(.093,.165),reach*.053,reach*.008,0,3,-6,3,
+            darts?RAMPS.needle:RAMPS.spark,h*.82);
         }
         break;
       }

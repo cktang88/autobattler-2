@@ -2238,8 +2238,17 @@ export class FieldView3D implements BattleView {
             break;
           }
           switch (st.fam) {
-            case 'shotgun': roundT(st.rw * 3, w, r, g, bl); break; // a spray of short pellet dashes
-            case 'flechette': roundT(st.rw * 12, w * 0.5, r, g, bl); break; // thin steel needles
+            // Keep all eight projectiles on their simulated paths, one
+            // streak each. Near the choke, the overlapping pellets are
+            // a single glint that resolves as their trajectories diverge.
+            case 'shotgun': case 'flechette': {
+              const darts = st.fam === 'flechette';
+              const glint = ((p.id * 5) & 7) / 7;
+              const hot = (.6 + glint) * (.64 + Math.min(.87, flown * .65));
+              const length = st.rw * (darts ? 15 : 6.2) * (.43 + .69 * glint);
+              roundT(length, w * (darts ? .8 : 1.14), r * hot, g * hot, bl * hot);
+              break;
+            }
             case 'ac': roundT(st.rw * (T ? 12 : 9), w, r, g * 0.9, bl * 0.8); break; // HE autocannon: every round a glowing slug
             default: roundT(st.rw * 8, w * 2.6, r * 0.3, g * 0.26, bl * 0.22); roundT(st.rw * 10, w, r, g, bl); break;
           }

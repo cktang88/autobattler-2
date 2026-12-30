@@ -64,6 +64,25 @@ test('muzzle flames follow posed barrels and opposing brake ports through elevat
   }
 }));
 
+test('scatter pressure fans stay forward and centred on the posed tube', () => withEffects(fx => {
+  const tip = new Vector3(1,2,3);
+  for (const axis of [new Vector3(.43,-.7,.21).normalize(), new Vector3(0,1,0)]) {
+    let width = 0;
+    for (const kind of ['darts','blast'] as const) {
+      fx.clear();
+      fx.muzzleFx(1,2,3,0,-1,.54,kind,1,axis,0,.06);
+      fx.update(.016);
+      const fan = jets(fx, tip, kind);
+      assert.equal(fan.length,3);
+      assert.ok(fan.every(v => v.dot(axis) > 0));
+      assert.ok(fan.reduce((v,n) => v.add(n), new Vector3()).normalize().dot(axis) > .9999);
+      const aperture = Math.max(...fan.map(v => v.angleTo(axis)));
+      assert.ok(aperture > width, 'shot must expand wider than darts');
+      width = aperture;
+    }
+  }
+}));
+
 test('cannon and raised blast light pools stay under the moving tire sidewall', () => withEffects(fx => {
   fx.muzzleFx(1, .65, 3, 1, 0, .8, 'cannon');
   fx.explosion(2, 3, 1.1, 'fire', .61);
