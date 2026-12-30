@@ -674,4 +674,11 @@ export const pins: Record<string,number[]> = {
   "jackal/wheels/ac40": [0.3276,0],
   "jackal/wheels/atgm": [0.3276,0],
   "jackal/wheels/cannon75": [0.3276,0],
+  "mastiff/wheels/gauss": [0.415,0],
+  "mastiff/wheels/twin120": [0.415,0],
+  "mastiff/wheels/cannon": [0.415,0],
+  "mastiff/wheels/railgun": [0.415,0],
+  "monitor/hover/plasmaorb": [0.6474664,0],
+  "monitor/hover/arclance": [0.6474664,0],
+  "monitor/hover/voidlance": [0.6474664,0],
 };

@@ -42,6 +42,8 @@ export const airContacts:Record<string,[armor:number,shield:number]> = {
   "monolith": [2.822,5.433],
   "petrel": [0.288,0.951],
   "jackal": [0.521,1.608],
+  "mastiff": [0.746,2.231],
+  "monitor": [1.332,2.685],
 };
 export const slopes:number[][] = [
   [0.51,0.509,0.507,0.505,0.501,0.497,0.493,0.488,0.482,0.476,0.469,0.462,0.455,0.447,0.44,0.432,0.424,0.416,0.416,0.416,0.416,0.416,0.416,0.416,0.416,0.416,0.334,0.248,0.243,0.243,0.243,0.243,0.243,0.243,0.341,0.404],
@@ -70,6 +72,7 @@ export const slopes:number[][] = [
   [0.623,0.623,0.623,0.623,0.623,0.623,0.623,0.623,0.623,0.623,0.623,0.623,0.623,0.623,0.623,0.623,0.623,0.623,0.623,0.623,0.623,0.623,0.623,0.614,0.565,0.493,0.418,0.352,0.299,0.261,0.236,0.223,0.219,0.218,0.218,0.218],
   [3.903],
   [0.291,0.291,0.291,0.291,0.291,0.291,0.28,0.227,0.167,0.152,0.152,0.152,0.152,0.152,0.152,0.163,0.25,0.291,0.291,0.291,0.291,0.291,0.291,0.291,0.291,0.291,0.291,0.291,0.291,0.291,0.291,0.291,0.291,0.291,0.291,0.291],
+  [2.912],
 ];
 export const stops:Record<string,MountStops> = {
   "scout/wheels/": {"height":0.219},
@@ -787,4 +790,13 @@ export const stops:Record<string,MountStops> = {
   "jackal/wheels/ac40": {"height":0.566},
   "jackal/wheels/atgm": {"height":0.542},
   "jackal/wheels/cannon75": {"height":0.528},
+  "mastiff/wheels/": {"height":0.7},
+  "mastiff/wheels/gauss": {"height":0.7},
+  "mastiff/wheels/twin120": {"height":0.7},
+  "mastiff/wheels/cannon": {"height":0.7},
+  "mastiff/wheels/railgun": {"height":0.7},
+  "monitor/hover/": {"height":0.7},
+  "monitor/hover/plasmaorb": {"height":0.7},
+  "monitor/hover/arclance": {"height":0.7,"up":{"0":[1.021,26]}},
+  "monitor/hover/voidlance": {"height":0.7,"up":{"0":[1.021,26]}},
 };

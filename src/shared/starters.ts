@@ -40,9 +40,11 @@ export const STARTER_DESIGNS: Design[] = [
   // ---- support aura: command vehicle that boosts fire rate for its escorts ----
   { id: 'starter-commander', name: 'Commander', chassis: 'crab', mobility: 'treads', mounts: ['incendiary', 'uplink', 'repair'] },
   { id: 'starter-matriarch', name: 'Matriarch', chassis: 'broodmother', mobility: 'spider', mounts: ['siege240', null, null, null, null] },
-  // ---- wheeled reconnaissance and fire support, air-cushion escorts ----
+  // ---- wheeled reconnaissance and fire support, repulsor escorts ----
   { id: 'starter-petrel', name: 'Petrel', chassis: 'petrel', mobility: 'hover', mounts: ['laser'] },
   { id: 'starter-jackal', name: 'Jackal', chassis: 'jackal', mobility: 'wheels', mounts: ['cannon75', null] },
+  { id: 'starter-mastiff', name: 'Mastiff', chassis: 'mastiff', mobility: 'wheels', mounts: ['gauss', null, null] },
+  { id: 'starter-monitor', name: 'Monitor', chassis: 'monitor', mobility: 'hover', mounts: ['plasmaorb', null, null] },
   // ---- giant (size 4): all-round assault walker ----
   { id: 'starter-juggernaut', name: 'Gargantua', chassis: 'goliath', mobility: 'megatracks', mounts: ['avenger', 'cannon', 'shieldH', 'plateM'] },
   // ---- titan (size 5): beam-armed war machine ----

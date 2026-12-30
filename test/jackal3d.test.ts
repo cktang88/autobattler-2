@@ -9,26 +9,27 @@ import {fireOffsets} from '../src/shared/mountgeo.ts'
 import {layGun} from '../src/client/render3d/fireControl.ts'
 import {obstruction,obstacle,solidsFor} from '../src/client/render3d/bore-clearance.ts'
 
-function build(gun:string,far=false){
-  const u=buildFoundryUnit({id:'jackal',name:'Jackal',chassis:'jackal',mobility:'wheels',mounts:[gun,null]},0,far,()=>new T.Mesh())
+function build(gun:string,far=false,id:keyof typeof trucks='jackal'){
+  const u=buildFoundryUnit({id,name:id,chassis:id,mobility:'wheels',mounts:id==='jackal'?[gun,null]:[gun,null,null]},0,far,()=>new T.Mesh())
   u.root.scale.setScalar(foundryScale(u.S))
   u.root.updateMatrixWorld(true)
   return u
 }
 
-test('Jackal wheel arches leave room for both front tires at full steering lock',()=>{
-  const {radius,half,axles}=trucks.jackal
+for(const id of ['jackal','mastiff'] as const)
+test(id+' wheel arches clear every axle at full steering lock',()=>{
+  const {radius,half,axles}=trucks[id]
   for(const far of [false,true]){
-    const unit=build('sniper',far)
+    const unit=build(id==='jackal'?'sniper':'gauss',far,id)
     const hull=unit.body.getObjectByName('hull') as T.Mesh
     const parts=solidsFor(unit,[hull])
     const a=new T.Vector3(),b=new T.Vector3()
     for(const [x,z] of axles)for(const side of [-1,1])for(const turn of x>0?[-24,-12,0,12,24]:[0]){
-      const lock=turn*Math.PI/180,c=Math.cos(lock),s=Math.sin(lock)
+      const lock=turn*Math.PI/180*(id==='mastiff'&&x===axles[1][0]?.634:1),c=Math.cos(lock),s=Math.sin(lock)
       // Sweep both shoulders and the middle of the tire. Each probe
       // spans its full width, not just the rim's centre plane.
-      for(const r of [radius,radius*.71])for(let j=0;j<32;j++){
-        const angle=j*Math.PI/16,dx=r*Math.cos(angle),dy=r*Math.sin(angle)
+      for(const r of [radius,radius*.71])for(let j=0;j<72;j++){
+        const angle=j*Math.PI/36,dx=r*Math.cos(angle),dy=r*Math.sin(angle)
         const edge=(v:T.Vector3,d:number)=>v.set(x*unit.L+(dx*c-d*s)*unit.W,
           dy*unit.W,(side*z+dx*s+d*c)*unit.W).applyMatrix4(hull.matrixWorld)
         assert.ok(!obstacle(parts,undefined,0,edge(a,-half),edge(b,half)),[far,x,side,turn,r,j].join('/'))
@@ -54,15 +55,16 @@ test('Jackal scans while stopped and elevates the rear shot over its moving sens
   assert.ok(t.yaw.position.equals(home))
 })
 
-test('Jackal sights every permitted gun past both wheel arches, canopy and scanner',()=>{
-  for(const gun of frameGuns('jackal',0))for(const far of [false,true]){
-    const u=build(gun,far),t=u.turrets[0]
+for(const frame of ['jackal','mastiff'] as const)
+test(frame+' sights each fitted barrel past both wheel arches, canopy and deck',()=>{
+  for(const gun of frameGuns(frame,0))for(const far of [false,true]){
+    const u=build(gun,far,frame),t=u.turrets[0]
     const meshes:T.Mesh[]=[]
     u.root.traverse(o=>{if(o instanceof T.Mesh)meshes.push(o)})
     const parts=solidsFor(u,meshes)
     meshes.forEach((m,i)=>{if(m.name==='bearing0')parts.owner[i]=-1})
     const origin=fireOffsets(u.design)[0]
-    assert.ok(Math.abs(t.yaw.position.x-origin.x)<1e-6&&Math.abs(origin.x-.42)<1e-6)
+    assert.ok(Math.abs(t.yaw.position.x-origin.x)<1e-6&&Math.abs(origin.x-(frame==='jackal'?.42:.5))<1e-6)
     const heights=MODULE_BY_ID.get(gun)!.targetsAir?[.42,2.3]:[.42]
     for(const h of heights)for(let i=0;i<24;i++)for(const r of [2,3,6,12]){
       const a=i*Math.PI/12
@@ -71,15 +73,17 @@ test('Jackal sights every permitted gun past both wheel arches, canopy and scann
       const at=new T.Vector3(r*Math.cos(a),h,r*Math.sin(a))
       layGun(t,t.yaw.parent!.matrixWorld,at,0)
       t.yaw.updateMatrixWorld(true)
-      const id=[gun,far,i,h,r].join('/')
-      if(r>=3)assert.equal(obstruction(parts,undefined,0,t,0,at),null,id)
-      const loc=t.muzzles[0].matrixWorld
-      const tip=new T.Vector3().setFromMatrixPosition(loc)
-      const pin=new T.Vector3().setFromMatrixPosition(t.pitch.matrixWorld)
-      const radius=(t.boreDiameter??t.store?.diameter??.02)*u.root.scale.x*.5
-      const edge=new T.Vector3().setFromMatrixColumn(loc,1).normalize().multiplyScalar(-radius)
-      assert.equal(obstacle(parts,undefined,0,pin.add(edge),tip.add(edge))?.name,undefined,id)
-      if(!t.atStop)assert.equal(obstacle(parts,undefined,0,tip,at)?.name,undefined,id)
+      for(let k=0;k<t.muzzles.length;k++){
+        const id=[gun,far,i,h,r,k].join('/')
+        if(r>=3)assert.equal(obstruction(parts,undefined,0,t,k,at),null,id)
+        const loc=t.muzzles[k].matrixWorld
+        const tip=new T.Vector3().setFromMatrixPosition(loc)
+        const pin=new T.Vector3().setFromMatrixPosition(t.pitch.matrixWorld)
+        const radius=(t.boreDiameter??t.store?.diameter??.02)*u.root.scale.x*.5
+        const edge=new T.Vector3().setFromMatrixColumn(loc,1).normalize().multiplyScalar(-radius)
+        assert.equal(obstacle(parts,undefined,0,pin.add(edge),tip.add(edge))?.name,undefined,id)
+        if(!t.atStop)assert.equal(obstacle(parts,undefined,0,tip,at)?.name,undefined,id)
+      }
     }
   }
 })

@@ -12,6 +12,8 @@ import { layGun } from '../src/client/render3d/fireControl.ts';
 const designs:Record<string,string>={
   petrel: 'hover:ac20',
   jackal: 'wheels:cannon75',
+  mastiff: 'wheels:gauss',
+  monitor: 'hover:plasmaorb',
   scout: 'wheels:mg',
   drone: 'rotor:twinmg',
   raider: 'legs:laser,laser',

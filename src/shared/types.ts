@@ -63,7 +63,7 @@ export interface ChassisDef {
     | 'mantis' | 'mech' | 'arachnid' | 'crab' | 'saucer' | 'delta' | 'warlord' | 'scorpion' | 'centipede' | 'broodmother' | 'arachne'
     | 'carriage' | 'siegeplat' | 'riot' | 'hunter' | 'juggernaut' | 'interceptor' | 'bomber'
     | 'strikejet' | 'stratobomber' | 'heavyheli' | 'lance' | 'monolith' | 'strategic' | 'superfortress' | 'airship'
-    | 'petrel' | 'jackal';
+    | 'petrel' | 'jackal' | 'mastiff' | 'monitor';
 }
 
 export interface MobilityDef {

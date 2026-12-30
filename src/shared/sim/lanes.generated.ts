@@ -364,6 +364,14 @@ export const profiles: string[] = [
   "fffcfffcfff8fff8fff8fffcfff8fff8fff0fff8fff8fffcfff8fff8fff8fffc",
   "fff8fff8fff8fff8fff8fff8fff8fff0ffe0fff0fff8fff8fff8fff8fff8fff8",
   "fffcfffcfff8fff8fff8fff8fff8fff8fff0fff8fff8fff8fff8fff8fff8fffc",
+  "ffe0ffe0ffe0fff0fff0fff0ffe0ff80ffe0ff80ffe0fff0fff0fff0ffe0ffe0",
+  "fff8fff8fffcfffcfffcfffefffefffefffefffefffefffefffcfffcfffcfff8",
+  "ffe0ffe0ffe0ffe0fff0fff0ffe0ffc0ffe0ffc0ffe0fff0fff0ffe0ffe0ffe0",
+  "fff8fffcfffcfffcfffcfffefffefffefffefffefffefffefffcfffcfffcfffc",
+  "fff8fff8fff8fff8fffcfffcfffcfffcfffcfffcfffcfffcfffcfff8fff8fff8",
+  "fff8fff0fff0fff0fff0fff0fff0fff0fff0fff0fff0fff0fff0fff0fff0fff0",
+  "fffcfffcfffcfffefffffffffffffffffffffffffffffffffffffffefffcfffc",
+  "fffcfffcfffcfffefffefffffffffffffffffffffffffffffffefffefffcfffc",
 ];
 export const lanes: Record<string,number[]> = {
   "scout/mg": [0,0],
@@ -913,4 +921,11 @@ export const lanes: Record<string,number[]> = {
   "jackal/ac40": [362,0],
   "jackal/atgm": [361,0],
   "jackal/cannon75": [363,0],
+  "mastiff/gauss": [364,365],
+  "mastiff/twin120": [366,365],
+  "mastiff/cannon": [364,367],
+  "mastiff/railgun": [364,368],
+  "monitor/plasmaorb": [369,370],
+  "monitor/arclance": [369,371],
+  "monitor/voidlance": [369,371],
 };

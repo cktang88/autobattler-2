@@ -10,6 +10,8 @@ import type { ChassisDef, Design, ModuleDef } from './types.ts';
 const layouts: Record<string, [string, ...(string|null)[]]> = {
   petrel: ['hover', 'laser ac20 stungun'],
   jackal: ['wheels', 'sniper ac40 atgm cannon75'],
+  mastiff: ['wheels', 'gauss twin120 cannon railgun'],
+  monitor: ['hover', 'plasmaorb arclance voidlance'],
   scout: ['wheels', 'mg hmg twinmg flamer laser'],
   drone: ['rotor', 'twinmg laser rocketL grenade'],
   raider: ['legs', 'laser atgm ac20 stungun shotgun', 'laser atgm ac20 stungun shotgun'],

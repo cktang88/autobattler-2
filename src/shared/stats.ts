@@ -218,6 +218,25 @@ export const SIZE_K: number[] = [0.97, 1.04, 0.92, 1.13, 1.25];
 // toward the starter field (balance.ts army 6 starter: rms 20.9 pts vs 21.3 before; wheels kept low enough that the
 // Buzzsaw stays a 16-squad); air drives unchanged.
 export const MOBILITY_CAL: Record<string, number> = { anchor: 0.97, gravlift: 1.45, halftrack: 1.25, hover: 0.93, jet: 0.7, jumpjets: 0.96, legs: 1.0, megatracks: 1.14, rotor: 1.18, spider: 0.97, titanlegs: 0.92, treads: 1.12, wheels: 0.85 };
+
+// Single-gun vehicles, measured against 16 equal-supply mixed forces from both
+// sides. Keep these corrections local to the frame, before squad allocation.
+function vehiclePrice(id: string, raw: number, reach: number, splash: boolean): number {
+  // A light skimmer pays dearly for speed it cannot sustain under fire.
+  if (id === 'petrel') return raw * .75;
+  // The long rifle can mark targets from outside most return-fire envelopes.
+  if (id === 'jackal') return reach >= 14 ? raw * 4 / 3 : raw;
+  if (id !== 'mastiff' && id !== 'monitor') return raw;
+  // Even without a gun, a 1,400 HP mobile screen is worth more than its
+  // parts. Taper the surcharge to zero as expensive support systems go in.
+  if (!reach) return Math.max(raw, 40 * PRICE_DIV + .5 * raw);
+  // The stabilized truck keeps its gun on target while reversing. Its two
+  // splash guns can break up an entire block before it closes to fire.
+  if (id === 'mastiff') return raw + (splash ? 40 : 20) * PRICE_DIV;
+  // A shield escort carrying a cheap area weapon can also hold the front.
+  return splash ? Math.max(raw, 40 * PRICE_DIV + .75 * raw) : raw;
+}
+
 /** Extra air-drive price factor on small airframes, by chassis size 1 / 2 (x MOBILITY_CAL): light rotor drones and
  *  gunships, light jets. They pick their fights, dodge, and only anti-air answers them, which the per-drive factor
  *  (fitted on all airframes) under-rates on the small, cheap ones. Fitted with balance.ts army on drone / gunship
@@ -836,7 +855,8 @@ function statsFor(d: Design, forceSquad?: number, analytic = false, legacyHull =
   const capital = m.id==='titanlegs' && (c.id==='citadel'||c.id==='titan');
   const driveK = capital ? 1.14 : (jet ? GIANT_JET_CAL[size] : undefined) ?? MOBILITY_CAL[d.mobility] ?? 1;
   const classK = (SIZE_K[size - 1] ?? 1) * driveK * (SMALL_AIR_CAL[d.mobility]?.[size - 1] ?? 1) * brawlK * (traits.includes('rangeBoost') ? LONG_REACH.k : 1);
-  const rawBase = Math.max(10, (PARTS_WEIGHT * partsCost + POWER_K * power) * classK * (assault?.price ?? 1));
+  const raw = (PARTS_WEIGHT * partsCost + POWER_K * power) * classK * (assault?.price ?? 1);
+  const rawBase = Math.max(10, vehiclePrice(c.id, raw, longest, splashW > 0));
   // team value (see TEAM_FIT): features from the analytic numbers, then the monotone floor over every sub-design
   const u0 = rawBase / PRICE_DIV;
   const features: Record<TeamFeature, number> = {

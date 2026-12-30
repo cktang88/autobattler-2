@@ -4,7 +4,7 @@ import * as T from 'three'
 import {truckGear} from '../src/client/proto3d/foundry/truckGear.ts'
 import {cast} from '../src/client/proto3d/foundry/metal.ts'
 
-for(const [id,l,w,n] of [['jackal',3,1.59,6],['mastiff',4.22,2.26,8]] as const){
+for(const [id,l,w,n] of [['jackal',3,1.59,6],['mastiff',4,2.14,8]] as const){
   test(id+' has independent driven hubs, equal ground contact and an unsteered rear tandem',()=>{
     for(const far of [true,false]){
       const {group,radius}=truckGear(far,id,w,l)
