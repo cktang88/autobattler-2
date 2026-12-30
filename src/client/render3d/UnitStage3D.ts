@@ -188,7 +188,10 @@ export class UnitStage3D {
     // Park aircraft at working height. The airborne combat offset would
     // leave the entire crew out of frame when inspecting a small drone.
     const box = new THREE.Box3().setFromObject(rig.tpl.unit.root);
-    this.pos.set(0, rig.flying ? .24 - rig.hull[2] : 0, 0);
+    // A light recon rotorcraft can be serviced from the deck. Keep
+    // working room for the belly magazines under the larger airframes.
+    const clearance=d.chassis==='drone'?.132:.24;
+    this.pos.set(0, rig.flying ? clearance - rig.hull[2] : 0, 0);
     rig.root.position.copy(this.pos);
     rig.root.rotation.set(0, this.cam.tableYaw() - FACING, 0);
     rig.update(0);
@@ -202,7 +205,7 @@ export class UnitStage3D {
     this.deck.radius.value = Math.max(.68, Math.hypot(width, length) * .55);
     // Include the ground crew in the first fit even for narrow aircraft.
     this.unitExt = Math.max((rig.flying ? 1.92 : 2.2) * R, 1.53 * H, 1.2, rig.flying ? 1.84 * this.deck.radius.value : 0);
-    this.hangar.fit(this.deck.radius.value, rig.flying ? this.pos.y + (rig.hull[2] + rig.hull[3]) * .47 : 0, H+this.pos.y);
+    this.hangar.fit(this.deck.radius.value, rig.flying ? this.pos.y + (rig.hull[2] + rig.hull[3]) * .47 : 0, H+this.pos.y,rig);
     this.target = [0, rig.flying ? (this.pos.y + H) * .55 : H * .43, 0];
     // Contact shade follows the scale of the machinery. A fixed world
     // radius missed the space under large gun cradles on the titan bench.
@@ -589,7 +592,7 @@ export class UnitStage3D {
     // Rotate only the load on the bearing. The room, concrete, key light
     // and inspection camera keep a common fixed world frame.
     const yaw=this.cam.tableYaw();
-    this.hangar.update(!!this.ringKey);
+    this.hangar.update(!!this.ringKey,yaw-FACING);
     if(rig.root.rotation.y!==yaw-FACING){
       rig.root.rotation.y=yaw-FACING;
       rig.dirty=this.shadowDirty=true;

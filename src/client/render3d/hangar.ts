@@ -5,6 +5,8 @@ import { hangarCrew } from './hangarCrew.ts';
 import { hangarTools } from './hangarTools.ts';
 import { maintenanceHall } from './maintenanceHall.ts';
 import { hoist } from './hoist.ts';
+import { aircraftJack, jackStands } from './hangarJacks.ts';
+import type { Rig } from './units-adapter.ts';
 
 // Flatten static, individually painted pieces into one vertex-colour mesh.
 // Keep independent transforms only for items that move between bays.
@@ -68,17 +70,12 @@ function batch(root:T.Object3D, lit=true) {
   return result;
 }
 
-// Hydraulic service cradle. The y axis stretches to the fuselage centre.
 function lift(){
-  const parts=new T.Group();
-  for(const [y,h,r,c] of [[.054,.108,.93,0x293543],[.262,.32,.58,0xc0802d],
-    [.45,.092,.6,0x19242e],[.65,.31,.39,0x788890],[.8,.092,.47,0x1f2936],
-    [.92,.16,.65,0x374452]]){
-    const cylinder=new T.Mesh(new T.CylinderGeometry(r,r,h,32),new T.MeshBasicMaterial({color:c}));
-    cylinder.position.y=y;
-    parts.add(cylinder);
-  }
-  return batch(parts);
+  const leg=batch(aircraftJack());
+  const stand=new T.InstancedMesh(leg.geometry,leg.material,4);
+  stand.name='Wing and keel service tripods';
+  stand.castShadow=stand.receiveShadow=true;
+  return stand;
 }
 
 export class Hangar {
@@ -111,7 +108,7 @@ export class Hangar {
     for(const p of this.props) p.castShadow=false;
     this.root.add(this.bay,...this.props,this.cradle,this.shade);
   }
-  fit(radius:number, liftHeight:number, vehicleHeight=0){
+  fit(radius:number, liftHeight:number, vehicleHeight=0, rig?:Rig){
     const r=radius*5;
     this.bay.scale.setScalar(Math.max(4,r));
     // The tall inspection bay has longer uprights. Leave clearance
@@ -121,8 +118,19 @@ export class Hangar {
     this.crane.position.z=-1.26-.26*tall;
     this.cranePose.value.set(this.crane.position.z,this.crane.scale.y);
     this.cradle.visible=liftHeight>0;
-    const width=Math.max(.62,r*.15);
-    this.cradle.scale.set(width,liftHeight*5,width);
+    if(this.cradle.visible){
+      const mounts=rig?jackStands(rig,radius):[new T.Matrix4().makeScale(.1,liftHeight,.1)];
+      const metres=new T.Matrix4().makeScale(5,5,5);
+      this.cradle.count=mounts.length;
+      mounts.forEach((m,i)=>this.cradle.setMatrixAt(i,m.premultiply(metres)));
+      this.cradle.instanceMatrix.needsUpdate=true;
+      this.cradle.computeBoundingBox();
+      this.cradle.computeBoundingSphere();
+    }else if(this.cradle.count){
+      this.cradle.count=0;
+      this.cradle.computeBoundingBox();
+      this.cradle.computeBoundingSphere();
+    }
     const flank=r+.32;
     const contact=new T.Matrix4();
     const place=(i:number,x:number,z:number,yaw:number)=>{
@@ -140,7 +148,8 @@ export class Hangar {
     this.shade.instanceMatrix.needsUpdate=true;
     this.shade.computeBoundingSphere();
   }
-  update(range:boolean){
+  update(range:boolean,yaw=0){
+    this.cradle.rotation.y=yaw;
     this.root.visible=!range;
   }
 }
