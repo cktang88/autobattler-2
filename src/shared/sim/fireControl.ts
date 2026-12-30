@@ -3,7 +3,7 @@ import type { FlightBank } from './flightBank.ts';
 import type { SimUnit } from './types.ts';
 import type { Design } from '../types.ts';
 import { lanes, profiles } from './lanes.generated.ts';
-import { distances, laneKey, sectors, type BoreOrbit, type Elevation, type Saddle, type Sweep } from './lanes.ts';
+import { distances, laneKey, laneHeights, sectors, type BoreOrbit, type Elevation, type Saddle, type Sweep } from './lanes.ts';
 import { airContacts, slopes } from './stops.generated.ts';
 
 // Scan data is shared across both teams and all copies of a fitted vehicle.
@@ -13,7 +13,7 @@ const masks = profiles.map(row => {
   for(let i=0; i<sectors; i++) bits[i] = parseInt(row.slice(i*4,i*4+4),16);
   return bits;
 });
-export type FireLanes = readonly [Uint16Array,Uint16Array];
+export type FireLanes = readonly Uint16Array[];
 
 export function stationLanes(design:Design): (FireLanes | undefined)[] {
   const arms=design.mounts.filter((id):id is string=>!!id && MODULE_BY_ID.get(id)?.kind==='weapon');
@@ -22,7 +22,7 @@ export function stationLanes(design:Design): (FireLanes | undefined)[] {
   let index=0;
   return design.mounts.map(id=>{
     if(!id || MODULE_BY_ID.get(id)?.kind!=='weapon')return;
-    return [masks[row[index++]],masks[row[index++]]];
+    return laneHeights.map(()=>masks[row[index++]]);
   });
 }
 
@@ -52,12 +52,12 @@ export function slewRace(sweep:Sweep, current:number, target:number, step:number
 }
 
 const step=2*Math.PI/sectors;
-export function laneOpen(lanes:FireLanes | undefined, high:boolean, bearing:number, distance:number) {
+export function laneOpen(lanes:FireLanes | undefined, layer:number, bearing:number, distance:number) {
   if(!lanes) return true;
   // Round down in range. A shorter target distance demands more depression.
   let k=distances.length-1;
   while (k>0 && distance<distances[k]) k--;
-  const mask=lanes[high?1:0];
+  const mask=lanes[layer];
   // Require clearance on both sides of a sector boundary. Otherwise a
   // turning chassis can expose a gun one half-sector before it clears.
   const sector=bearing/step;
@@ -67,18 +67,18 @@ export function laneOpen(lanes:FireLanes | undefined, high:boolean, bearing:numb
 
 /** Closest traversable lane for a blocked mount. Undefined means the
  * entire ring is masked at this distance and we need to gain separation. */
-export function clearBearing(lanes:FireLanes,high:boolean,bearing:number,distance:number) {
+export function clearBearing(lanes:FireLanes,layer:number,bearing:number,distance:number) {
   const bin=Math.round(bearing/step);
   for(let i=0;i<=sectors/2;i++) {
     for(const sign of [-1,1]) {
       const angle=(bin+i*sign)*step;
-      if(laneOpen(lanes,high,angle,distance)) return angle;
+      if(laneOpen(lanes,layer,angle,distance)) return angle;
     }
   }
   return undefined;
 }
 
-/** The high lane is sampled at a common reference height. An underslung
+/** Lane masks sample discrete heights. An underslung
  * gun can clear that lane and still hit its own wing when the contact is
  * a high bomber. Check the actual height from the pin to the led point.
  * Reserve both cruise bobs, a little roll and one extra tenth of a cell

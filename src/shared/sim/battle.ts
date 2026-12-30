@@ -7,7 +7,7 @@
 import { aboveStop, clearBearing, insideOrbit, laneOpen, raceBearing, slewRace, stationLanes, withinSaddle, type FireLanes } from './fireControl.ts';
 import { artilleryRise } from './artillery.ts';
 import { advanceBank, flightBank, type FlightBank } from './flightBank.ts';
-import type { BoreOrbit, Elevation, MountStops, Sweep } from './lanes.ts';
+import { laneLayer, type BoreOrbit, type Elevation, type MountStops, type Sweep } from './lanes.ts';
 import { CHASSIS, CHASSIS_BY_ID, MOBILITY_BY_ID, MODULE_BY_ID } from '../parts.ts';
 import { stationOffsets, stationStops } from './stations.ts';
 import { approxTurretD, bodyScale, hullK } from '../mountgeo.ts';
@@ -314,6 +314,8 @@ interface Internal {
   u: SimUnit;
   wpns: (Wpn | null)[];
   stops?: MountStops;
+  /** Resting line of aim, measured on this fitted vehicle in field cells. */
+  aimLayer: number;
   /** circle radius used for steering / separation broad-phase (hullK * sqrt(fw*fh); hullK * size for squares) */
   radius: number;
   /** non-square footprint: contact / edge-range use the oriented box */
@@ -1010,6 +1012,7 @@ export class Battle {
     this.tallies.push({ dealt: 0, dealtAir: 0, taken: 0, shieldTaken: 0, healed: 0, kills: [], killedBy: -1, deathTick: -1, byWeapon: {} });
     const kiteBand = hullRole(design.chassis).kite;
     this.ints.push({
+      aimLayer: laneLayer(stops?.height ?? (stats.flying ? 2.3 : .7)),
       u, wpns, stops, radius: hk * Math.sqrt(stats.fw * stats.fh), elong: stats.fw !== stats.fh,
       hl: hk * stats.fh, hw: hk * stats.fw, capR: hk * Math.min(stats.fw, stats.fh), capS: hk * Math.abs(stats.fh - stats.fw),
       capAcross: stats.fw > stats.fh, bound: boundOf(stats.fw, stats.fh, stats.size), mass: stats.isStatic ? 1e6 : stats.size * stats.size * (cfg.stance === 'holdPos' ? HOLDPOS_MASS : 1), dmgMult: lm,
@@ -1871,7 +1874,9 @@ export class Battle {
     // Tall decks need a margin for recoil, banking and moving running gear.
     // Treat close contacts as one range step nearer on the big chassis.
     const range=Math.sqrt(dx*dx+dy*dy) * (u.stats.size>=4 ? .86 : 1);
-    return !laneOpen(w.lanes, !!t && (t.flying || t.stats.size>=4), bearing-u.angle,range);
+    // A wide armored vehicle can be lower than a light walker. Its
+    // footprint tells us how early to fire, never how high to aim.
+    return !laneOpen(w.lanes, t ? this.ints[t.id].aimLayer : laneLayer(.42), bearing-u.angle,range);
   }
 
   private updateWeapons(I: Internal): void {
@@ -3215,9 +3220,10 @@ export class Battle {
     if(!w.lanes)return false;
     // A direction that already clears the flat lane but fails the upper
     // stop needs more separation, not another turn toward the same lane.
-    const high=w.up && t.flying && laneOpen(w.lanes,true,aim-u.angle,w.blockedRange??distance);
+    const layer=this.ints[t.id].aimLayer;
+    const high=w.up && t.flying && laneOpen(w.lanes,layer,aim-u.angle,w.blockedRange??distance);
     const inside=w.orbit && insideOrbit(w.orbit,dx,dy,u.angle);
-    const lane=high || inside ? undefined : clearBearing(w.lanes,t.flying||t.stats.size>=4, aim-u.angle,w.blockedRange??distance);
+    const lane=high || inside ? undefined : clearBearing(w.lanes,layer,aim-u.angle,w.blockedRange??distance);
     if(lane!==undefined || I.stance==='holdPos' || Math.abs(angDiff(u.angle,direction))>.48) {
       u.angle=turnToward(u.angle,lane===undefined?direction:aim-lane,spinRate(I)*DT);
     } else {
@@ -3369,8 +3375,8 @@ export class Battle {
         // over the rear deck, that turn would fight openLane every tick.
         const lanes=I.wpns[plan.mount]!.lanes;
         if (I.pivot && lanes) {
-          const high=goal.flying || goal.stats.size>=4, range=d*(u.stats.size>=4?.86:1);
-          reverse=!laneOpen(lanes,high,Math.PI,range) && laneOpen(lanes,high,0,range);
+          const layer=this.ints[goal.id].aimLayer, range=d*(u.stats.size>=4?.86:1);
+          reverse=!laneOpen(lanes,layer,Math.PI,range) && laneOpen(lanes,layer,0,range);
         }
         stopDist = 0;
       } else {

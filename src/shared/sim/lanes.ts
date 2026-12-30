@@ -2,6 +2,15 @@
 // Angular spacing is 22.5 degrees around the hull, starting at its nose.
 export const distances = [.5,1,1.5,2,2.5,3,4,5,6,7,8,10,12,16,24,36];
 export const sectors = 16;
+// A low, broad crawler and a tall walker can occupy the same grid
+// footprint. Sample the line each gun would actually use at each height.
+export const laneHeights = [.21,.42,.7,1.04,1.56,2.3,3.05,4.2] as const;
+export function laneLayer(height:number){
+  for(let i=1;i<laneHeights.length;i++){
+    if(2*height<laneHeights[i-1]+laneHeights[i])return i-1;
+  }
+  return laneHeights.length-1;
+}
 /** Normal line of aim through a grounded hull, shared by the rig bake and view. */
 export const groundAimHeight=(height:number)=>Math.min(height*.6,Math.max(.7,height*.35));
 

@@ -1,3 +1,4 @@
+import {laneLayer} from '../src/shared/sim/lanes.ts';
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from 'three'
@@ -80,7 +81,7 @@ function flyover(mixed:boolean){
 
 test('the sim holds an impossible aircraft shot even within an open sampled sector',()=>{
   const {d,sim,m,w,ready,shots}=flyover(false)
-  assert.ok(laneOpen(stationLanes(d)[0],true,0,.07),'test needs an open sampled lane')
+  assert.ok(laneOpen(stationLanes(d)[0],laneLayer(2.3),0,.07),'test needs an open sampled lane')
   ready(1)
   sim.step()
   assert.equal(m.target,1)
@@ -124,7 +125,7 @@ test('a crossing aircraft clears the tangency inside the same sampled half-cell 
     const rear=angle===Math.PI
     assert.equal(rig.turrets[0].atStop,r===.5||rear)
     if(r===.8){
-      assert.ok(laneOpen(stationLanes(d)[0],true,angle,r))
+      assert.ok(laneOpen(stationLanes(d)[0],laneLayer(2.3),angle,r))
       const yaw=raceBearing(sweep,point.x,point.z,0)
       assert.equal(yaw<sweep[0]||yaw>sweep[1],rear)
       const hit=obstruction(parts,undefined,0,rig.turrets[0],0,point)

@@ -1,3 +1,4 @@
+import {laneLayer} from '../src/shared/sim/lanes.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
@@ -223,9 +224,9 @@ test('the raised Landtrain bank clears the whole traverse of the forward one',as
       assert.ok(path>limit+fin*Math.hypot(1,slope)+.008,'low row clips a traversing forebank');
       const head=Math.atan2(pivot.z-origin.z,pivot.x-origin.x);
       for(const radius of [6,26]){
-        assert.ok(!laneOpen(low,false,Math.PI,radius),'low rack would fire into high rack');
+        assert.ok(!laneOpen(low,laneLayer(.42),Math.PI,radius),'low rack would fire into high rack');
         for(const angle of [0,head,head+.25,head-.25]){
-          assert.ok(laneOpen(high,false,angle,radius));
+          assert.ok(laneOpen(high,laneLayer(.42),angle,radius));
           aim.set(Math.cos(angle)*radius,.42,Math.sin(angle)*radius);
           for(const turn of [0,Math.PI/2,Math.PI-head,Math.PI,Math.PI+.4]){
             fore.yaw.rotation.y=turn;

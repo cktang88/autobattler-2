@@ -1,3 +1,4 @@
+import {laneLayer} from '../src/shared/sim/lanes.ts';
 import { Battle } from "../src/shared/sim/battle.ts";
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -54,7 +55,7 @@ test('every production weapon station has a firing solution, including empty adj
         const mod=MODULE_BY_ID.get(id)!;
         for(const high of [true,false]) {
           if(high ? !mod.targetsAir : !mod.targetsGround) continue;
-          assert.ok(lanes[high?1:0].some(v=>v!==0),label);
+          assert.ok(lanes[laneLayer(high?2.3:.42)].some(v=>v!==0),label);
         }
       });
     }
@@ -67,11 +68,11 @@ test('no permission across a masked sector boundary or below the first usable ra
   const lo=new Uint16Array(16);
   lo[0]=0xff00;
   const lanes=[lo,lo] as const;
-  assert.equal(laneOpen(lanes,false,0,5.999),false);
-  assert.equal(laneOpen(lanes,false,0,6),true);
-  assert.equal(laneOpen(lanes,false,-.11,6),false);
-  assert.ok(clearBearing(lanes,false,-.11,6)===0);
-  assert.equal(clearBearing(lanes,true,1,2),undefined);
+  assert.equal(laneOpen(lanes,0,0,5.999),false);
+  assert.equal(laneOpen(lanes,0,0,6),true);
+  assert.equal(laneOpen(lanes,0,-.11,6),false);
+  assert.ok(clearBearing(lanes,0,-.11,6)===0);
+  assert.equal(clearBearing(lanes,1,1,2),undefined);
 });
 
 test('AA stops mid-burst when the drone falls instead of shooting at its ground shadow',()=>{
@@ -190,4 +191,30 @@ test('a nearer surface cuts off triangle reads in later groups beyond the contac
   assert.ok(toolStop(parts,pose,from,to));
   assert.equal(to.x,.25);
   assert.equal(beyond,0);
+});
+
+test('the Warhulk can put its low Inferno on another broad crawler at close range',()=>{
+  const fit=(chassis:string,gun:string):Design=>({
+    chassis,id:chassis,name:chassis,mobility:frameDrive(chassis),
+    mounts:CHASSIS.find(c=>c.id===chassis)!.mounts.map((_,i)=>i===0?gun:null),
+  });
+  const source=fit('goliath','inferno'), target=fit('goliath','avenger');
+  assert.deepEqual(frameErrors(source),[]);
+  assert.deepEqual(frameErrors(target),[]);
+  const [gun]=stationLanes(source);
+  // Same range and bearing. A low vehicle is visible under the armor
+  // crosshead while a high contact is behind the sloping nose.
+  assert.ok(laneOpen(gun,laneLayer(.7),0,6));
+  assert.ok(!laneOpen(gun,laneLayer(2.3),0,6));
+  const b=new Battle({seed:5,sides:[{designs:[],units:[]},{designs:[],units:[]}]});
+  b.spawnBlock(0,1,source,1,[{x:48,y:55}]);
+  b.spawnBlock(1,2,target,3,[{x:48,y:48}],30);
+  const before=b.units[1].hp;
+  let first=Infinity;
+  for(let i=0;i<24 && b.units[1].hp===before;i++){
+    b.step();
+    if(b.events.some(e=>e.t==='fire' && e.unit===0 && e.target===1))first=Math.min(first,b.tick);
+  }
+  assert.ok(first<6,'holds fire or backs up despite the clear contact');
+  assert.ok(b.units[1].hp<before,'the release must actually reach the target');
 });
