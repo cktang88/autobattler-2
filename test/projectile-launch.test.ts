@@ -360,3 +360,50 @@ test('Leviathan shells fit their own moving liners while the base clears a firin
     }
   }
 });
+
+test('each 155 mm gun launches the shell its magazine and liner can actually hold', async () => {
+  const { buildFoundryUnit, foundryScale } = await import('../src/client/proto3d/foundry/index.ts');
+  const { Mesh } = await import('three');
+  for (const far of [false,true]) for (const chassis of ['longarm','siegeplat']) {
+    const walker = chassis === 'longarm';
+    const design = { id:chassis, name:chassis, chassis, mobility:walker?'spider':'treads', mounts:['howitzer'] };
+    const model = buildFoundryUnit(design,0,far,()=>new Mesh());
+    const scale = foundryScale(model.S);
+    const k = Math.min(model.L / 11.4, model.W / 8.15) * scale;
+    const bore = walker ? .414*k : model.turrets[0].boreDiameter!*scale;
+    for (const posed of [true,false]) {
+      const {view,fire,rounds}=scene();
+      const actor=view.bu.get(1);
+      actor.posed=posed;
+      const rig=actor.rig;
+      rig.tpl={design};
+      rig.turrets=model.turrets;
+      rig.root.scale=new Vector3().setScalar(scale);
+      const axis=new Vector3(.8,.6,0);
+      rig.muzzleDir=(_:number,out:Vector3)=>out.copy(axis);
+      const bodies:number[][]=[];
+      view.fx.proj.shell=(shape:string,...body:number[])=>{
+        assert.equal(shape,'ogive');
+        bodies.push(body);
+      };
+      const p=projectile('arc','howitzer');
+      const launch=fire(p);
+      assert.equal(rounds.length,0);
+      assert.ok(launch.diameter < .87*bore && launch.diameter > .7*bore);
+      if(walker){
+        assert.ok(Math.abs(launch.diameter-.322*k)<1e-7);
+        assert.ok(Math.abs(launch.length-1.353*k)<1e-7);
+      }else assert.ok(Math.abs(launch.length-5*launch.diameter)<1e-7);
+      if(posed)assert.ok(new Vector3().fromArray(bodies[0],3).dot(axis)>.99999);
+      // The target and flash can leave the frame before the casing. A
+      // later camera or pose change must never change the rigid body.
+      actor.posed=!posed;
+      view.time+=.24;
+      p.progress=.6;
+      fire(p);
+      assert.equal(bodies.length,2);
+      for(const body of bodies)assert.deepEqual(body.slice(6,8),[launch.length,launch.diameter]);
+      assert.ok(rounds.length>0);
+    }
+  }
+});

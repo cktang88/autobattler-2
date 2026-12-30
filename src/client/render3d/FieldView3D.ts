@@ -249,6 +249,16 @@ function roundDiameter(rig: Rig | undefined, mount: number) {
   return bore && rig ? bore * rig.root.scale.x * .84 : 0;
 }
 
+// Thunderhead's custom slide has a 12.2-unit muzzle marker. Its exposed
+// magazine carries 1.353-unit shells with a .161-radius brass band. Use
+// the marker's local length so pose, recoil and camera zoom cannot resize it.
+function magazineScale(rig: Rig | undefined, mount: number): number {
+  const design = rig?.tpl?.design;
+  if (!rig || design?.chassis !== 'longarm' || design.mobility !== 'spider') return 0;
+  const marker = rig.turrets[mount]?.muzzles[0];
+  return marker ? marker.position.x * rig.root.scale.x / 12.2 : 0;
+}
+
 function famOf(def: ModuleDef | undefined): Fam {
   if (!def) return 'other';
   if (def.pointDefense) return 'pd';
@@ -355,8 +365,8 @@ const ORB_HALO: Record<'plasma' | 'siege' | 'emp', Ramp> = {
 /** energy-ball colours (linear, HDR): EMP pale blue, plasma cannon magenta, siege projector cyan */
 const ORB_COL = { emp: [0.45, 0.8, 1.7], plasma: [1.4, 0.2, 1.5], siege: [0.2, 1.25, 1.6] } as const;
 const LOOK = {
-  /** Long Tom 155 mm: olive drab, yellow hazard bands, a hot base tracer */
-  longTom: look([0.13, 0.15, 0.07], [1, 0.7, 0.04], SHELL_PAT.rings, [2.4, 0.95, 0.25]),
+  /** Turned steel and a brass driving band to match the loaded shells. */
+  longTom: look([.125, .145, .16], [.72, .415, .125], SHELL_PAT.jacket, [2.4, .95, .25]),
   /** barrage: grey steel with bright copper-orange driving bands */
   barrage: look([0.4, 0.42, 0.46], [1.5, 0.5, 0.08], SHELL_PAT.driving, [1.8, 0.7, 0.2]),
   /** shock mortar: gunmetal finned bomb with a pulsing electric-blue band */
@@ -1901,13 +1911,26 @@ export class FieldView3D implements BattleView {
             bz = { mx:sx, my:y0, mz:sz0, cx:sx+bore.x*s, cy:y0+bore.y*s, cz:sz0+bore.z*s, tx:p.tx, ty:.15, tz:p.ty };
           }
         }
-        const fitted = (p.kind === 'shell' || p.kind === 'arc' || p.kind === 'bullet') && !bomblet && st.fam !== 'bomb'
-          ? roundDiameter(rig,p.mount!) : 0;
+        // A culled shooter still has reliable local dimensions. Only use
+        // the live, posed rig for world coordinates and the release axis.
+        let fitted = 0, length = st.shellLength;
+        if (key >= 0 && st.fam !== 'bomb' && (p.kind === 'shell' || p.kind === 'arc' || p.kind === 'bullet')) {
+          const source = rig ?? this.bu.get(p.src!)?.rig;
+          const rack = p.moduleId === 'howitzer' ? magazineScale(source,p.mount!) : 0;
+          if (rack) {
+            fitted = .322 * rack;
+            length = 1.353 * rack;
+          } else {
+            fitted = roundDiameter(source,p.mount!);
+            if (fitted) {
+              const bar = (st.def?.pellets ?? 1) > 1;
+              length = p.kind !== 'arc' ? st.shellLength * fitted / st.rw
+                : fitted * (st.fam === 'cluster' ? 4.2 : st.fam === 'mortar' ? 2.7 : st.fam === 'firebomb' ? 2.6 :
+                  st.fam === 'grenade' ? 1.3 : st.def?.mount === 'XL' ? 4.4 : bar ? 3.6 : 5);
+            }
+          }
+        }
         const diameter = fitted || st.rw;
-        const bar = (st.def?.pellets ?? 1) > 1;
-        const length = !fitted ? st.shellLength : p.kind !== 'arc' ? st.shellLength * fitted / st.rw
-          : fitted * (st.fam === 'cluster' ? 4.2 : st.fam === 'mortar' ? 2.7 : st.fam === 'firebomb' ? 2.6 :
-            st.fam === 'grenade' ? 1.3 : st.def?.mount === 'XL' ? 4.4 : bar ? 3.6 : 5);
         rec = {
           diameter, length, fitted: !!fitted,
           y0, lastH: y0, px: sx, py: sz0, bright: p.id % 3 === 0, hEnd, air, st, k, bomblet, bh,
@@ -2237,7 +2260,8 @@ export class FieldView3D implements BattleView {
             }
             default: { // howitzer / barrage / doomsday: a big painted shell, a glowing base-bleed tracer and a lazy grey streamer
               const doom = st.def?.mount === 'XL', bar = (st.def?.pellets ?? 1) > 1;
-              const d = rec.fitted ? rec.diameter : st.rw * (doom ? .78 : bar ? 1.04 : 1.13), len = d * (doom ? 4.4 : bar ? 3.6 : 5);
+              const d = rec.fitted ? rec.diameter : st.rw * (doom ? .78 : bar ? 1.04 : 1.13);
+              const len = rec.fitted ? rec.length : d * (doom ? 4.4 : bar ? 3.6 : 5);
               proj.shell('ogive', X, H, Z, dx, dy, dz, len, d, 0, doom ? LOOK.doom : bar ? LOOK.barrage : LOOK.longTom);
               if (inTube) break;
               const t0 = len * .5, t1 = Math.min(flown,t0 + d * (bar ? 2.3 : 3));
