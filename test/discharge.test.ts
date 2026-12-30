@@ -73,7 +73,7 @@ test('chain contacts carry the struck unit identity through a crowded fight', ()
 test('the discharge starts at every posed terminal on both mesh tiers', () => {
   const pins=Array.from({length:4},()=>new Vector3());
   for (const [chassis,id,count,slot] of [
-    ['raider','stungun',2,0],['gunship','tesla',2,0],['colossus','arclance',1,0],
+    ['raider','stungun',2,0],['gunship','tesla',2,0],['colossus','arclance',2,0],
     ['titan','stormcore',3,0],['arachne','stormtower',4,1],
   ] as const) for (const far of [false,true]) {
     const mounts=CHASSIS_BY_ID.get(chassis)!.mounts.map((_,i)=>i===slot?id:null);

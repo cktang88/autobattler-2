@@ -1,4 +1,5 @@
 import {Object3D} from 'three'
+import {energyProjector} from './energyProjectors.ts'
 import {billet,type Carving} from './outriderMill.ts'
 
 // The bridge exchanges the whole gun, from shoe and breech lock to the
@@ -90,33 +91,6 @@ function barrel(a:Carving,y:number,exit:number,r:number,id:string){
   }
 }
 
-function plasma(a:Carving,exit:number,bore:number) {
-  const {lathe,far}=a,n=far?10:26
-  lathe('steel',0,0,[[254,169],[738,189],[881,142],[1412,137],[exit-188,113]],n)
-  lathe('recess',0,0,[[813,164],[1318,155]],n)
-  lathe('brass',0,0,[[898,168],[924,179],[1179,172],[1253,158]],n)
-  lathe('steel',0,0,[[1241,179],[1369,187],[exit-272,144],[exit-116,163],[exit-33,143],[exit,119],[exit,bore+5],[exit-6,bore],[exit-93,bore]],n)
-  lathe('glass',0,0,[[exit-79,bore],[exit-59,bore],[exit-36,bore*.7]],n)
-  lathe('heat',0,0,[[exit-43,bore*.73],[exit-26,bore*.45]],n)
-  for(const s of [-1,1]){
-    const {stock,rod}=a.sides(s)
-    stock('armor',[[544,-86,119,38,159],[708,-157,156,57,187],[1038,-82,106,51,204],[1306,-37,84,26,194]],.13)
-    stock('steel',[[832,-171,-39,53,153],[1172,-179,-56,53,158],[1513,-116,-24,32,148]],.16)
-    for(const h of [-1,1]){
-      stock('steel',[[606,h*148-29,h*148+48,42,81],[893,h*168-48,h*168+42,46,107],[1331,h*141-38,h*141+41,39,113],[1683,h*94-31,h*94+37,33,109]],.14)
-      if(far)continue
-      rod('trim',[746,152*h,143],[1095,164*h,151],19)
-      rod('steel',[1071,162*h,147],[1361,137*h,125],29)
-      rod('recess',[1124,143*h,172],[1556,114*h,116],17)
-    }
-  }
-  if(far)return
-  for(const x of [949,1158])lathe('steel',0,0,[[x-46,169],[x-38,192],[x+31,192],[x+37,173]],24)
-  lathe('heat',0,0,[[exit-162,163],[exit-144,169]],n)
-  lathe('trim',0,0,[[exit-147,166],[exit-127,169]],n)
-  lathe('recess',0,0,[[exit-54,148],[exit-27,143]],n)
-}
-
 export function bridgeGun(id:string,side:number,far:boolean){
   const twin=id==='twin120',fast=id==='autocannon',hot=id==='plasma'
   if(!twin&&!hot&&!fast&&id!=='cannon75')return
@@ -126,15 +100,28 @@ export function bridgeGun(id:string,side:number,far:boolean){
     obj.userData.machine=hot?[5,0,.046,0]:[4,.158,0,0]
     gun.add(obj)
   }
-  const exit=twin?2332:hot?1948:fast?2096:2381
-  const aperture=twin?34:hot?73:fast?23:31
+  if(hot){
+    // The bridge and its captive bearing are built in cells. Extend only
+    // the new slide along X; the locator is extracted before the bake.
+    const emitter=energyProjector('plasma',far,true),reach=1.948
+    const slide=emitter.getObjectByName('recoil')!
+    slide.scale.x=reach
+    for(const part of slide.children){
+      if(part.name==='muzzle')part.position.x=reach
+      const act=part.userData.machine
+      if(act?.[0]===5)part.userData.machine=[5,act[1]*reach,act[2],act[3]]
+    }
+    gun.userData.boreDiameter=emitter.userData.boreDiameter
+    gun.add(slide)
+    return gun
+  }
+  const exit=twin?2332:fast?2096:2381
+  const aperture=twin?34:fast?23:31
   gun.userData.boreDiameter=aperture*.002
   for(const [i,y] of (twin?[119,-119]:[0]).entries()){
     const section=billet(far)
-    if(hot)plasma(section,exit,aperture)
-    else barrel(section,y,exit,aperture,id)
+    barrel(section,y,exit,aperture,id)
     const slide=section.finish(),muzzle=new Object3D()
-    if(hot)for(const mesh of slide.children)if(mesh.name==='heat')mesh.name='ion'
     slide.name=i?'second':'recoil'
     muzzle.name='muzzle';muzzle.position.set(exit*.001,y*.001,0)
     slide.add(muzzle)

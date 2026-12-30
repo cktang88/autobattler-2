@@ -158,7 +158,8 @@ export function warlordYoke(far:boolean,kind:string,paired:boolean) {
     }
     panel('recess',441,12,[[-77,114],[19,128],[63,156],[48,186],[-59,183],[-96,142]])
     panel('armor',450,9,[[-70,121],[12,133],[52,156],[39,176],[-55,176],[-87,143]])
-    turn('steel',[x,y,161],[x,y,237],58,51,20)
+    // A shorter inner journal clears the plasma channel as the arm toes in.
+    turn('steel',[x,y,161],[x,y,arc?223:237],58,51,20)
     turn('steel',[x,y,343],[x,y,410],64,84,24)
     turn('recess',[x,y,396],[x,y,441],81,77,26)
     turn('steel',[x,y,431],[x,y,452],72,68,24)

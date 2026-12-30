@@ -756,7 +756,13 @@ export function station(system:string, width:number, paired:boolean, far:boolean
     }else if(category==='disruption'){
       // Vertical accumulator stacks and a high bridge leave the coil tips clear.
       const height=kind==='stormtower'?.526:giant?.501:.388;
-      skin([[-.368,.117,.202,.027,e-.048],[-.194,.108,.244,.027,e+.029],[.142,.127,axis+.064,gap-.035,e+.023],[.238,.167,axis+.017,gap-.016,e-.043]],s,'steel');
+      // The Peregrine's tractor coils swing back between the two side
+      // girders. Keep the throat open to the rear of the bearing.
+      if(chassis==='saucer'&&kind==='gravity'){
+        skin([[-.368,.117,.202,.027,e-.048],[-.194,.108,.244,gap-.039,e+.029],
+          [-.083,.096,axis+.037,gap-.003,e+.037],[.142,.127,axis+.064,gap+.012,e+.023],
+          [.238,.167,axis+.017,gap+.017,e-.043]],s,'steel');
+      }else skin([[-.368,.117,.202,.027,e-.048],[-.194,.108,.244,.027,e+.029],[.142,.127,axis+.064,gap-.035,e+.023],[.238,.167,axis+.017,gap-.016,e-.043]],s,'steel');
       for(const x of [-.252,-.116]){
         const z=s*(e-.042),h=height+(x<-.2?0:-.045);
         shaft('recess',x,h*.5+.073,z,.074,h-.146,'y');

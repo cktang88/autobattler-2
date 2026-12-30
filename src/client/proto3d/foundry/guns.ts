@@ -1,4 +1,5 @@
 import {siegeStores} from './siegeStores.ts';
+import {energyProjector} from './energyProjectors.ts';
 import {annihilator} from './annihilator.ts';
 import {stormProjector} from './stormProjectors.ts';
 import {flightCassette} from './flightCassette.ts';
@@ -14,6 +15,7 @@ const colors = {ion:0x96c8ff, brass:0xc39045, armor:0x536060, steel:0x353c44, re
 
 /** Turret attachment in metres. The recoil node translates along the bore (+X). */
 export function buildGun(kind:string, seed:number, far:boolean, chassis='', flank=1, aspect=1): THREE.Group {
+  if(kind==='arclance'||kind==='plasma'||kind==='gravity'||kind==='voidlance')return energyProjector(kind,far);
   if(kind==='annihilator')return annihilator(far,chassis);
   if(kind==='stormcore'||kind==='stormtower')return stormProjector(far,kind==='stormcore');
   if(kind==='siegeplasma')return siegeProjector(far);
