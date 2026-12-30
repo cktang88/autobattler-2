@@ -3,7 +3,7 @@ import { DT } from '../../shared/sim/types.ts';
 import { indexBatch } from './unitIndices.ts';
 import type { SunShadow } from './shadow3d.ts';
 import { limitPitch } from '../proto3d/pitchStops.ts';
-import { layGun } from './fireControl.ts';
+import { eccentricBore, layGun } from './fireControl.ts';
 import { plumeNoise } from './plumeNoise.ts';
 import { CHAR_VERTEX, CHAR_EMBER, CHAR_FRAG_DECL, CHAR_COLOR, CHAR_VERT_DECL } from './wreckMetal.ts';
 import { fieldAlloy } from './fieldAlloy.ts';
@@ -330,7 +330,7 @@ export class Rig {
    * Peek at the next tube without advancing its feed or checking a shot. */
   trackBearing(i:number, point:THREE.Vector3, dt:number) {
     const gun=this.turrets[i];
-    if (!gun || (!gun.shoulderArc && !this.jet && !gun.rocker) || !gun.muzzles.length) return;
+    if (!gun || (!gun.shoulderArc && !this.jet && !gun.rocker && !eccentricBore(gun)) || !gun.muzzles.length) return;
     this.dirty=true;
     // A rail keeps pace with rapid roll. A free wrist catches a crossing
     // contact faster than a waist carrying the entire upper body.

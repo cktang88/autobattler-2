@@ -1,7 +1,7 @@
 import { RepulsorWake } from './repulsorWake.ts';
 import { CutScar } from '../proto3d/foundry/cutScar.ts';
 import { artilleryPitch } from '../../shared/sim/artillery.ts';
-import { rocketPitch } from './fireControl.ts';
+import { eccentricBore, rocketPitch } from './fireControl.ts';
 import { beamSurface } from './bore-clearance.ts';
 import { fitToolStroke, seatTool } from './toolReach.ts';
 import { flakCurtain, flakStandoff, graze, pressureWake, spall, ventGas } from './kinetic.ts';
@@ -1543,6 +1543,9 @@ export class FieldView3D implements BattleView {
       const drive = rig.turrets[i];
       const direct = !drive?.lift && (def?.projectile==='bullet' || def?.projectile==='flame' ||
         def?.projectile==='missile' || def?.projectile==='beam');
+      // The main gun on these walkers is offset sideways from its own
+      // race. A yaw direction alone misses the tangent to the next tube.
+      const offset=drive && (u.design.chassis==='lance'||u.design.chassis==='monolith') && eccentricBore(drive);
       let liftRange: number | undefined, track: THREE.Vector3 | undefined;
       // The simulation slews towards a candidate before it enters range.
       // Start changing elevation then too, so a high trunnion does not
@@ -1562,7 +1565,7 @@ export class FieldView3D implements BattleView {
             const d=Math.hypot(target.x-(pivot?.x??x),target.y-(pivot?.z??y));
             rig.elevate(i,artilleryPitch(def,d,m.arcSpeed),dt,7);
           } else rig.elevate(i,.075,dt,3.5);
-        } else if (target?.alive && (shoulder || drive.rocker || (rig.jet && def.projectile!=='arc'))) {
+        } else if (target?.alive && (shoulder || offset || drive.rocker || (rig.jet && def.projectile!=='arc'))) {
           // Recover the world point from the mount's resting station.
           // Solve from the live wing, shoulder or breech, as at discharge,
           // so an inclined rail doesn't jump at the trigger.
@@ -1580,6 +1583,12 @@ export class FieldView3D implements BattleView {
           const d=rail ? def.range!*u.stats.rangeMult*RANGE_KEEP : Math.hypot(dx,dz);
           track=point;
           track.set(ox+Math.cos(bearing)*d,rail ? GUN_H : this.unitHeight(id,byId),oz+Math.sin(bearing)*d);
+          // The rail endpoint, unlike the selected unit, can be beyond
+          // the field. Match Battle.rail before handing over to the shot.
+          if (rail) {
+            track.x=clamp(track.x,-2,FIELD_W+2);
+            track.z=clamp(track.z,-2,FIELD_H+2);
+          }
           const victim=ray && this.bu.get(id)?.rig;
           const tip=victim && hadPose && rig.muzzleWorld(i,_v3b,rig.peekBarrel(i));
           if (victim && tip) {
@@ -1674,7 +1683,7 @@ export class FieldView3D implements BattleView {
         rig.lay(i,line.point,line.tube,line.arc);
       } else {
         if (line) v.fireLines![i]=undefined;
-        if (track) rig.trackBearing(i,track,dt);
+        if (track) rig.trackBearing(i,track,offset && !hadPose ? 1 : dt);
         // Start a newly visible mount at its current heading, especially
         // on replay entry. Its previous pose may still be the bind pose.
         else rig.aim(i, normAng(bearing - ang), direct && !hadPose ? 1 : dt, liftRange);

@@ -4,7 +4,7 @@ import * as T from 'three'
 import {frameDrive} from '../src/shared/frames.ts'
 import {Battle} from '../src/shared/sim/battle.ts'
 import {stationStops} from '../src/shared/sim/stations.ts'
-import {insideOrbit,stationLanes,laneOpen} from '../src/shared/sim/fireControl.ts'
+import {insideOrbit,stationLanes,laneOpen,raceBearing} from '../src/shared/sim/fireControl.ts'
 import {buildFoundryUnit,foundryScale} from '../src/client/proto3d/foundry/index.ts'
 import {layGun} from '../src/client/render3d/fireControl.ts'
 import {solidsFor,obstruction} from '../src/client/render3d/bore-clearance.ts'
@@ -111,17 +111,25 @@ test('a crossing aircraft clears the tangency inside the same sampled half-cell 
   const meshes:T.Mesh[]=[]
   rig.root.traverse(o=>{if(o instanceof T.Mesh)meshes.push(o)})
   const parts=solidsFor(rig,meshes)
-  for(const r of [.5,.8]){
-    const point=new T.Vector3(-r,2.3,0)
+  const sweep=stationStops(d).sweep![0]
+  // The oblique pass crosses the tangent just before the traverse
+  // limit. Directly astern, the same distance clears only the tangent.
+  for(const angle of [-.85*Math.PI,Math.PI])for(const r of [.5,.8]){
+    const point=new T.Vector3(r*Math.cos(angle),2.3,r*Math.sin(angle))
     for(const t of rig.turrets){
       layGun(t,t.yaw.parent!.matrixWorld,point,0)
       t.yaw.updateMatrixWorld(true)
     }
-    assert.equal(insideOrbit(orbit,-r,0,0),r===.5)
-    assert.equal(rig.turrets[0].atStop,r===.5)
+    assert.equal(insideOrbit(orbit,point.x,point.z,0),r===.5)
+    const rear=angle===Math.PI
+    assert.equal(rig.turrets[0].atStop,r===.5||rear)
     if(r===.8){
-      assert.ok(laneOpen(stationLanes(d)[0],true,Math.PI,r))
-      assert.equal(obstruction(parts,undefined,0,rig.turrets[0],0,point),null)
+      assert.ok(laneOpen(stationLanes(d)[0],true,angle,r))
+      const yaw=raceBearing(sweep,point.x,point.z,0)
+      assert.equal(yaw<sweep[0]||yaw>sweep[1],rear)
+      const hit=obstruction(parts,undefined,0,rig.turrets[0],0,point)
+      if(rear)assert.ok(hit)
+      else assert.equal(hit,null)
     }
   }
 })

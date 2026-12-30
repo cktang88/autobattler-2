@@ -5,7 +5,10 @@ import {foundryEnabled,setFoundryEnabled} from '../src/client/foundry-mode.ts';
 import {UnitLayer} from '../src/client/render3d/units-adapter.ts';
 import {FieldView3D} from '../src/client/render3d/FieldView3D.ts';
 import {Battle} from '../src/shared/sim/battle.ts';
-import {frameGuns} from '../src/shared/frames.ts';
+import {frameDrive,frameGuns} from '../src/shared/frames.ts';
+import {stationOffsets} from '../src/shared/sim/stations.ts';
+import {FIELD_W} from '../src/shared/grid.ts';
+import {RANGE_KEEP} from '../src/shared/sim/types.ts';
 
 function scene(ctx:TestContext) {
   const globals=globalThis as {document?:unknown}, old=globals.document, previous=foundryEnabled();
@@ -19,7 +22,7 @@ function scene(ctx:TestContext) {
     if (old===undefined) delete globals.document;
   });
   return (chassis:string,mounts:string[],height:number,lead=0)=>{
-    const design={id:mounts[0],name:chassis,chassis,mobility:chassis==='raider'?'legs':'treads',mounts};
+    const design={id:mounts[0],name:chassis,chassis,mobility:frameDrive(chassis),mounts};
     const b=new Battle({seed:1,sides:[{designs:[],units:[]},{designs:[],units:[]}]});
     b.spawnBlock(0,1,design,1,[{x:25,y:36}]);
     const [u]=b.units, rig=layer.acquire(design,0);
@@ -27,7 +30,7 @@ function scene(ctx:TestContext) {
     const actor={rig,posed:false,fireLines:[] as object[]}, noop=()=>{};
     const view=Object.assign(Object.create(FieldView3D.prototype),{
       time:1,alpha:1,curU:new Map(),prevU:new Map(),bu:new Map(),layer:{submit:noop},ruts:{stamp:noop},
-      battle:{preaimTarget:()=>2,trackingLead:(_u:number,_m:number,_t:number,_x:number,_z:number,p:{y:number})=>p.y+=lead},
+      battle:{rotaryRate:()=>0,preaimTarget:()=>2,trackingLead:(_u:number,_m:number,_t:number,_x:number,_z:number,p:{y:number})=>p.y+=lead},
       offscreen:()=>false,baseHeight:()=>0,unitHeight:()=>height,
       trackVis:noop,heat:noop,drawShield:noop,drawBars:noop,farRank:noop
     });
@@ -85,6 +88,49 @@ test('Raider shares traverse during acquisition, then holds the waist when the s
       const label=gun+' angle '+angle+' range '+d;
       assert.equal(rig.blocked(1),false,label);
       assert.ok(rig.muzzleDir(1,axis)!.angleTo(p.sub(tip))<1e-5,label);
+    }
+  }
+});
+
+test('offset walker mains acquire the next bore before release, including clipped rail endpoints',ctx=>{
+  const spawn=scene(ctx);
+  for(const [chassis,id] of [
+    ['monolith','avenger'],['monolith','siegeplasma'],['lance','annihilator'],['lance','massdriver']
+  ]){
+    const rail=id==='massdriver', lead=id==='avenger'?1.4:0;
+    const {u,rig,targets,pose,lines}=spawn(chassis,[id,'cannon'],.65,lead);
+    if(rail)u.x=FIELD_W-12;
+    const m=u.mounts[0];
+    m.target=1;
+    m.cooldown=.1;
+    const pin=stationOffsets(u.design,u.stats.size)[0];
+    const x=u.x+pin.x,z=u.y+pin.y;
+    const p=new Vector3(x+(rail?8:18),.65,z+(rail?4:7));
+    m.angle=Math.atan2(p.z-z,p.x-x);
+    targets.set(1,Object.freeze({x:p.x,y:p.z-lead,alive:true}));
+    if(rail){
+      p.set(FIELD_W+2,.55,z+Math.sin(m.angle)*u.stats.range*RANGE_KEEP);
+    }
+    for(let tube=0;tube<rig.muzzleCount(0);tube++){
+      lines.length=0;
+      for(let i=0;i<31;i++){
+        pose();
+        if(!i&&!tube){
+          const axis=rig.muzzleDir(0,new Vector3())!;
+          const tip=rig.muzzleWorld(0,new Vector3())!;
+          assert.ok(axis.angleTo(p.clone().sub(tip))<.04,id+' first visible heading');
+        }
+      }
+      const before=rig.muzzleDir(0,new Vector3(),tube)!;
+      const tip=rig.muzzleWorld(0,new Vector3(),tube)!;
+      assert.equal(rig.nextBarrel(0),tube);
+      lines[0]={point:p,tube,until:2,arc:false};
+      pose();
+      const after=rig.muzzleDir(0,new Vector3(),tube)!;
+      const now=rig.muzzleWorld(0,new Vector3(),tube)!;
+      assert.ok(before.angleTo(after)<.01,id+' jumped '+before.angleTo(after));
+      assert.ok(tip.distanceTo(now)<.08,id+' snapped');
+      assert.ok(after.angleTo(p.clone().sub(now))<1e-6,id);
     }
   }
 });

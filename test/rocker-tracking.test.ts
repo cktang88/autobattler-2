@@ -34,12 +34,12 @@ test('Skywall follows the flight path from both rising cradles before the trigge
     trackVis:noop,heat:noop,drawShield:noop,drawBars:noop,farRank:noop
   })
   const pins=stationOffsets(design,u.stats.size)
-  for(const dx of [3,-2.65,2.5]){
-    const target={id:1,alive:true,x:u.x+dx,y:u.y+.4}
+  for(const [dx,dz] of [[3,.4],[.75,2.65],[-2.65,.4],[.75,-2.65],[2.5,.4]]){
+    const target={id:1,alive:true,x:u.x+dx,y:u.y+dz}
     const point=new T.Vector3(target.x,2.65,target.y)
     const pose=()=>view.poseUnit(u,actor,1/60,new Map([[1,target]]))
     actor.fireLines.length=0
-    for(let i=0;i<2;i++)u.mounts[i].angle=Math.atan2(.4-pins[i].y,dx-pins[i].x)
+    for(let i=0;i<2;i++)u.mounts[i].angle=Math.atan2(dz-pins[i].y,dx-pins[i].x)
     for(let step=0;step<35;step++){
       pose()
       for(const t of rig.turrets){
@@ -56,7 +56,15 @@ test('Skywall follows the flight path from both rising cradles before the trigge
       const after=rig.muzzleDir(i,new T.Vector3(),0)!
       const axis=point.clone().sub(rig.muzzleWorld(i,new T.Vector3(),0)!).normalize()
       assert.ok(before[i].angleTo(after)<.001,'swung on release at '+dx+' on side '+i)
-      assert.ok(after.angleTo(axis)<1e-6,'barrel missed the crossing aircraft')
+      if(dx<0){
+        // The rear deck masks this angle. An impossible order
+        // holds both barrels instead of teleporting past their stops.
+        assert.ok(rig.blocked(i),'unreachable stern target')
+        assert.ok(after.angleTo(axis)>.1)
+      }else{
+        assert.ok(!rig.blocked(i),'clear crossing held')
+        assert.ok(after.angleTo(axis)<1e-6,'barrel missed the crossing aircraft')
+      }
     }
   }
   layer.release(rig)
