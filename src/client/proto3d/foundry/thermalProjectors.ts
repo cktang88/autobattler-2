@@ -139,6 +139,12 @@ export function siegeProjector(far:boolean){
     head.turn('machined',0,0,[[928,52],[940,53],[947,47],[947,40],[934,37],[931,33]],34)
     head.turn('glass',0,0,[[927,41],[935,32],[934,15]],32).userData.excited=0x2674aa
     head.turn('carbide',0,0,[[928,13],[938,17],[942,13],[942,10],[933,8],[930,0]],24)
+    const core=head.turn('glass',0,0,[[935,19],[941,14],[943,10],[945,6],[946,0]],24)
+    core.userData.aperture=.019
+    core.userData.excited=0x46bcff
+    const shield=head.turn('titanium',0,0,[[968,69.4],[964,69.1],[952,68],[944,68]],33)
+    shield.userData.excited=0x46bcff
+    shield.userData.spill=[938,970]
     for(let i=0;i<8;i++){
       const a=i*Math.PI/4
       shoe('ceramic',938,955,49,66,a,.49,1.033)

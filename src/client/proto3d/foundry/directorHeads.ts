@@ -23,6 +23,7 @@ function stop(w:Shop,y:number,z:number,x:number,r:number,hue:number){
   lens.userData.aperture=.0007*r;
   const ring=w.turn('glass',y,z,[[x+1,r*.75],[x+1.4,r*.706],[x-1,r*.69]],28);
   ring.userData.excited=hue;
+  ring.userData.spill=[x-2,x+8];
   w.turn('copper',y,z,[[x-2,r*.91],[x+3,r*.9],[x+3,r*.81],[x-1,r*.8]],28);
 }
 
@@ -49,8 +50,10 @@ export function director(gun:Gun,slide:Group,far:boolean,id:string,cy:number,cz:
   w.turn('blued',y,z,[[758,r*.84],[806,r*.93],[839,r*.93],[888,outer*.945],
     [baffle-18,outer*.945],[baffle-12,outer],[993,outer],[999,outer-4],
     [1000,throat+3],[997,throat],[baffle,throat*.942]],bearing);
-  w.turn('carbide',y,z,[[baffle+1,throat*.95],[baffle-12,throat*.82],[stopX-throat*.21,throat*.8],
+  const wall=w.turn('carbide',y,z,[[baffle+1,throat*.95],[baffle-12,throat*.82],[stopX-throat*.21,throat*.8],
     [stopX-throat*.22,0]],bearing);
+  wall.userData.excited=spectrum[id];
+  wall.userData.spill=[stopX,baffle+1];
   stop(w,y,z,stopX,throat*.88,spectrum[id]);
   // Narrow shoulders around the throat catch a real angular highlight.
   w.band('steel',y,z,808,832,r*.983,2,bearing);
@@ -125,7 +128,9 @@ export function integralHead(slide:Group,far:boolean,id:string,tip:number,y:numb
     w.turn('recess',y,0,[[bore+1,r],[bore+1,0]],segments);
     return;
   }
-  w.turn('carbide',y,0,[[tip-bevel,r],[bore+3,r*.8],[bore-r*.21,r*.794],[bore-r*.21,0]],segments);
+  const wall=w.turn('carbide',y,0,[[tip-bevel,r],[bore+3,r*.8],[bore-r*.21,r*.794],[bore-r*.21,0]],segments);
+  wall.userData.excited=spectrum[id];
+  wall.userData.spill=[bore,tip-bevel];
   stop(w,y,0,bore,r*.902,spectrum[id]);
   const lock=tip-.44*R;
   w.band('machined',y,0,lock,lock+R*.071,R*.984,1,segments);

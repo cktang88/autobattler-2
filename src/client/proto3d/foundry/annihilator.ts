@@ -147,14 +147,16 @@ function objective({section,slide}:Projector,side:number,pitch:number,r:number){
   m.turn('blued',0,z,[[914,flared],[917,r],[927,r+4],[976,r+4],[993,r+1],
     [1000,r-5],[1000,r-10],[994,r-12],[944,r-12]],48);
   m.band('machined',0,z,926,932,r+4.8,1,40);
-  m.turn('carbide',0,z,[[987,r-11],[984,r-17],[961,r-21],[942,r-21]],40);
+  const lining=m.turn('carbide',0,z,[[987,r-11],[984,r-17],[961,r-21],[942,r-21]],40);
   m.turn('trim',0,z,[[994,r-12],[992,r-14],[988,r-14]],40);
   // The objective has a dark field stop, a stepped focusing cell and
   // three kinematic retainers. The source is just inside its rear edge.
   const lens=m.turn('glass',0,z,[[952,r*.65],[958,r*.582],[963,r*.502],[967,r*.408],
     [970,r*.335],[972,r*.216],[973,r*.131],[973.4,0]],48);
   lens.userData.aperture=r*.00065;
-  lens.userData.excited=0x0c173a;
+  lens.userData.excited=0x477dff;
+  lining.userData.excited=0x477dff;
+  lining.userData.spill=[955,987];
   m.turn('machined',0,z,[[956,r*.52],[964,r*.55],[968,r*.49],[966,r*.473]],39);
   m.turn('glass',0,z,[[959,r*.68],[964,r*.624],[962,r*.54]],36).userData.excited=0x1c4ab5;
   m.turn('titanium',0,z,[[944,r-17],[971,r-17],[977,r-20],[972,r*.63],[961,r*.616]],44);

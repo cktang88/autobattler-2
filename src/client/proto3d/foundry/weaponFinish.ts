@@ -34,7 +34,7 @@ export const stockShader=`
       float pitch=stockId==2.?.009:.016;
       float u=uv.x/pitch;
       float resolved=1.-smoothstep(.14,.48,max(abs(ux.x),abs(uy.x))/pitch);
-      float track=sin(6.2831853*(u+.13*micro))*resolved;
+      float track=sin(6.2831853*(u+.13*micro))*resolved*(stockId==3.?.26:1.);
       if(stockId==1.){
         // Only the exposed lips wear through the black oxide.
         float polish=roll*(.14+.65*wear);

@@ -45,9 +45,14 @@ export function finish(m:T.MeshStandardMaterial) {
           // the hangar and sky. Its working colour comes from the field
           // in the cavity, independent of team paint and metal finish.
           if(dot(act.yzw,act.yzw)>0.){
-            float core=uv.y<0.?1.-smoothstep(.0,.83,length(uv+vec2(0.,2.))):1.;
-            incandescence=act.yzw*(.027+3.4*charge*charge+1.15*heat*heat)*(.064+.936*core);
-            if(uv.y<0.)incandescence+=vec3(.9,.82,.67)*core*core*charge*charge;
+            // Keep a pilot at the focal spot. Discharge runs above the
+            // extraction threshold so the lens lights its own bloom mip.
+            float drive=charge*charge;
+            float bath=heat*heat;
+            if(uv.y<0.){
+              float peak=max(.025,max(act.y,max(act.z,act.w)));
+              incandescence=(act.yzw/peak)*(1.46+46.*drive+10.*bath);
+            }else incandescence=act.yzw*(.30+18.*drive+5.7*bath);
           }else incandescence=alloy*(4.1*charge*charge+heat);
         }else if(act.x==3.){
           float angle=act.w*min(1.,heat+.63*charge);
@@ -190,7 +195,19 @@ export function finish(m:T.MeshStandardMaterial) {
       totalEmissiveRadiance+=albedo*fill;
       if(coating.y>1.) totalEmissiveRadiance+=diffuseColor.rgb*(coating.y-1.);
       #ifdef MECHANISM
-      totalEmissiveRadiance+=incandescence;
+      if(objective){
+        // Integrate the focal spot in fragment space. A mirrored sliver
+        // of the objective can be visible from the side, and it must not
+        // expose a white disk through the wall of a foreshortened bore.
+        vec2 offAxis=coating+vec2(0.,2.);
+        float d2=dot(offAxis,offAxis);
+        float peak=max(incandescence.r,max(incandescence.g,incandescence.b));
+        float energized=smoothstep(1.5,20.,peak);
+        float spot=exp2(-d2*mix(53.,15.,energized));
+        float skirt=exp2(-d2*mix(8.3,5.8,energized));
+        float white=peak*(mix(2.5,1.34,energized)*spot);
+        totalEmissiveRadiance+=vec3(1.,.94,.84)*white+incandescence*skirt*1.78;
+      }else totalEmissiveRadiance+=incandescence;
       #endif
       ${cutFragment}
     `).replace('#include <lights_fragment_end>',`
@@ -330,7 +347,7 @@ export function cast(source:T.Group,team:number,far:boolean,key='',armorColor?:n
   let drive:number[]|undefined;
   const barrel=!far&&/slide|rotary/.test(key);
   const weapon=barrel||(!far&&/receiver|action/.test(key));
-  const parts:{start:number,end:number,act:number[]}[]=[];
+  const parts:{start:number,end:number,act:number[],spill?:[number,number]}[]=[];
   // Narrow IFF strips disappear on a 12-pixel vehicle. Carry their
   // colour onto the upper surfaces of the tactical mesh, keeping the
   // mechanical frame, optics and vertical armour in their native finish.
@@ -368,7 +385,7 @@ export function cast(source:T.Group,team:number,far:boolean,key='',armorColor?:n
         // Kind 2 has three unused channels on the existing packed
         // attribute. Store linear radiance once for each light source.
         color.setHex(o.userData.excited);
-        parts.push({start:base,end:base+position.count,act:[2,color.r,color.g,color.b]});
+        parts.push({start:base,end:base+position.count,act:[2,color.r,color.g,color.b],spill:o.userData.spill});
       }else if(act||kind)parts.push({start:base,end:base+position.count,act:act??[kind,0,0,0]});
     }
     const tint=tag==='team'?(far?(team?0xff843e:0x43b6f5):(team?0xe57129:0x218ac8))
@@ -409,7 +426,7 @@ export function cast(source:T.Group,team:number,far:boolean,key='',armorColor?:n
     const machine=new Int16Array(p.length/3*4);
     const crowns:T.Vector3[]=source.userData.crowns??[new T.Vector3(1,0,0)];
     const crownResponse=source.userData.crownResponse??1;
-    for(const {start,end,act} of parts){
+    for(const {start,end,act,spill} of parts){
       if(act[0]===1){
         for(let i=start;i<end;i++){
           const heat=crownHeat(crowns,source.userData.boreRadius,p[i*3],p[i*3+1],p[i*3+2]);
@@ -417,6 +434,17 @@ export function cast(source:T.Group,team:number,far:boolean,key='',armorColor?:n
             machine[4*i]=1;
             machine[4*i+1]=Math.round(8192*heat*crownResponse);
           }
+        }
+        continue;
+      }
+      if(spill){
+        // One bounce from the luminous aperture on the inside return.
+        // Precompute the loss down the bore once, before instancing.
+        for(let i=start;i<end;i++){
+          const t=T.MathUtils.smoothstep(p[3*i],spill[0]*.001,spill[1]*.001);
+          const gain=8192*T.MathUtils.lerp(.185,.008,t);
+          machine[4*i]=2;
+          for(let j=1;j<=3;j++)machine[4*i+j]=Math.round(act[j]*gain);
         }
         continue;
       }

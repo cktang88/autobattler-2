@@ -96,12 +96,20 @@ export function iris(m:Part,r:number,far:boolean,kind:Exclude<MediumEnergy,'arcl
   m.turn('carbide',0,0,[[948,r],[946,r*.72],[918,0]],far?28:37)
   if(far)return
   m.band('trim',0,0,928,943,r+39,3,37)
-  m.turn('titanium',0,0,[[995,r],[991,r-3],[982,r-3],[980,r-1],[953,r-4],[948,r*.69]],37)
+  m.turn('titanium',0,0,[[995,r],[991,r-3],[982,r-3],[980,r-1]],37)
+  const lining=m.turn('titanium',0,0,[[980,r-1],[972,r-2],[953,r-4],[948,r*.69]],37)
+  lining.userData.excited=kind==='plasma'?0xb340ea:kind==='gravity'?0x804bff:0xc336ff
+  lining.userData.spill=[946,981]
   if(kind==='plasma'){
     // Three copper throats inject into the space around the tungsten
     // cathode. The refractory insert has a break at each injection port.
     m.turn('brass',0,0,[[940,18],[951,25],[962,23],[964,19],[957,15]],29)
-    m.turn('machined',0,0,[[941,16],[960,18],[969,10],[969,5],[965,0]],28)
+    m.turn('machined',0,0,[[941,16],[960,18],[968,12],[968,10],[963,9],[960,0]],28)
+    // A pinched arc on the recessed tungsten emitter, with the three
+    // liquid-cooled injection slots visible even at full power.
+    const pinch=m.turn('glass',0,0,[[951,26],[956,23],[963,19],[967,13],[969,7],[970,0]],28)
+    pinch.userData.excited=0xc746ff
+    pinch.userData.aperture=.026
     m.turn('glass',0,0,[[945,56],[953,41],[951,22]],34).userData.excited=0xb340ea
     for(let j=0;j<3;j++){
       const a=tau*j/3
@@ -112,6 +120,9 @@ export function iris(m:Part,r:number,far:boolean,kind:Exclude<MediumEnergy,'arcl
     // Eight interleaved magnetic pole shoes surround an empty axial
     // channel. Recess the two windings at different depths.
     m.turn('carbide',0,0,[[944,48],[949,36],[944,31],[933,28]],33)
+    const trap=m.turn('glass',0,0,[[936,29],[941,20],[944,10],[945,0]],30)
+    trap.userData.excited=0x7041ff
+    trap.userData.aperture=.03
     m.turn('glass',0,0,[[944,51],[951,38],[947,31]],35).userData.excited=0x6732e2
     m.turn('glass',0,0,[[947,70],[961,67],[957,53]],36).userData.excited=0x4824b9
     for(let j=0;j<8;j++){
@@ -123,7 +134,7 @@ export function iris(m:Part,r:number,far:boolean,kind:Exclude<MediumEnergy,'arcl
     // A short apochromatic objective under a nine-bladed diaphragm.
     const lens=m.turn('glass',0,0,[[938,47],[946,39],[952,24],[955,11],[956,0]],36)
     lens.userData.aperture=.047
-    lens.userData.excited=0x300660
+    lens.userData.excited=0xa926ff
     m.turn('glass',0,0,[[947,50],[958,43],[962,37],[948,35]],36).userData.excited=0x6d10d2
     for(let j=0;j<9;j++){
       const a=tau*j/9
