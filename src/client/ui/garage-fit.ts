@@ -1,10 +1,10 @@
 // Garage refit rules (pure: no DOM, testable in node): re-seating a loadout on another hull, and the hull a unit-class
 // switch lands on.
 
-import { refitFrame } from '../../shared/frames.ts';
+import { frameSlotError, refitFrame } from '../../shared/frames.ts';
 import { slotError, weaponFitError } from '../../shared/stats.ts';
 import { meleeSlots } from '../../shared/mountgeo.ts';
-import { CHASSIS, MOBILITY, MOBILITY_BY_ID, MODULE_BY_ID, MOUNT_RANK, chassisDomain, pairingError } from '../../shared/parts.ts';
+import { CHASSIS, MOBILITY, MOBILITY_BY_ID, MODULE_BY_ID, MOUNT_RANK, allowsWeaponPairs, chassisDomain, pairingError, requiresMatchingWeapons } from '../../shared/parts.ts';
 import type { ChassisDef, Design, Domain, ModuleDef } from '../../shared/types.ts';
 
 export const firstLegalMobility = (chassisId: string) => MOBILITY.find((m) => !m.retired && !pairingError(chassisId, m.id))?.id ?? MOBILITY[0].id;
@@ -16,6 +16,32 @@ export function reqReason(mod: { requires?: 'air' | 'ground' }, mobility: string
   if (mod.requires === 'air' && !flies) return 'Flying designs only';
   if (mod.requires === 'ground' && flies) return 'Ground designs only';
   return null;
+}
+
+/** Plan one installation, including the other half of a matched set.
+ * A single change always wins when it is legal. On four-station frames
+ * the two pairs may be interleaved, e.g. cannons and bomb racks. */
+export function planInstall(d:Design,c:ChassisDef,slot:number,mod:ModuleDef) {
+  const blocked = frameSlotError(c,slot,mod);
+  if (blocked) return { error:blocked };
+  const mounts = d.mounts.slice();
+  mounts[slot]=mod.id;
+  const error=weaponFitError(d,slot,mod);
+  if (!error) return { mounts, slots:[slot] };
+  if (mod.kind==='weapon' && (requiresMatchingWeapons(c) || (d.mounts[slot] && allowsWeaponPairs(c)))) {
+    const old=d.mounts[slot];
+    for (let i=0;i<mounts.length;i++) {
+      const other=d.mounts[i];
+      // Never evict an unrelated gun or system to satisfy a count limit.
+      if (i===slot || !other || (old && old!==other) || other===mod.id ||
+          MODULE_BY_ID.get(other)?.kind!=='weapon' || frameSlotError(c,i,mod)) continue;
+      if (!weaponFitError({ chassis:c.id,mounts },i,mod)) {
+        mounts[i]=mod.id;
+        return { mounts, slots:[slot,i].sort((a,b)=>a-b) };
+      }
+    }
+  }
+  return { error };
 }
 
 const isMelee = (m: ModuleDef) => m.category === 'melee';

@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { firstLegalMobility, refitForClass, reqReason, reseat } from '../src/client/ui/garage-fit.ts';
+import { firstLegalMobility, refitForClass, reqReason, reseat, planInstall } from '../src/client/ui/garage-fit.ts';
+import { frameGuns, frameDrive } from '../src/shared/frames.ts';
 import { meleeSlots } from '../src/shared/mountgeo.ts';
 import { CHASSIS, CHASSIS_BY_ID, MODULES, MODULE_BY_ID, chassisDomain } from '../src/shared/parts.ts';
 import { slotError, weaponFitError } from '../src/shared/stats.ts';
@@ -75,4 +76,46 @@ test('class switch lands on a hull that keeps the most parts, nearest the curren
   // a 1-socket scout with one gun becomes the smallest jet, not a bomber
   const scout: Design = { id: 's', name: 's', chassis: 'scout', mobility: firstLegalMobility('scout'), mounts: ['mg'] };
   assert.equal(CHASSIS_BY_ID.get(refitForClass(scout, 'jet')!.chassis)!.size, 1);
+});
+
+test('any fitted Riot pair can switch directly to every other compatible pair from either socket',()=>{
+  const c=CHASSIS_BY_ID.get('riot')!;
+  for (const d of STARTER_DESIGNS.filter(d=>d.chassis===c.id)) for (const i of [0,1]) {
+    const before=d.mounts.slice();
+    for (const id of frameGuns(c.id,i)) {
+      const plan=planInstall(d,c,i,MODULE_BY_ID.get(id)!);
+      assert.deepEqual(plan.mounts,[id,id]);
+      assert.deepEqual(plan.slots,id===before[i] ? [i] : [0,1]);
+      assert.deepEqual(d.mounts,before);
+      legal({...d,mounts:plan.mounts!});
+    }
+  }
+});
+
+test('changing a full Citadel or alternating gunship pair preserves its other pair and systems',()=>{
+  for(const [id,guns,a,b] of [
+    ['citadel',['massdriver','massdriver','cannon','cannon'],'annihilator','heavyflak'],
+    ['superfortress',['cannon','bombs','cannon','bombs'],'flak','heavybomb'],
+  ] as const) {
+    const c=CHASSIS_BY_ID.get(id)!;
+    const mounts=c.mounts.map((_,i)=>guns[i]??(i===4?'sensor':null));
+    const d={id,name:id,chassis:id,mobility:frameDrive(id),mounts};
+    for (const i of [0,1,2,3]) {
+      const next=guns[i]===guns[0]?a:b;
+      const plan=planInstall(d,c,i,MODULE_BY_ID.get(next)!);
+      assert.deepEqual(plan.mounts,mounts.map(m=>m===guns[i]?next:m));
+      assert.equal(plan.slots?.length,2);
+      legal({...d,mounts:plan.mounts!});
+      assert.ok(planInstall(d,c,i,MODULE_BY_ID.get(next===a?b:a)!).error);
+    }
+  }
+});
+
+test('one fitted weapon can be replaced alone or complemented by explicitly choosing the empty side',()=>{
+  const c=CHASSIS_BY_ID.get('riot')!;
+  const d={...STARTER_DESIGNS.find(s=>s.chassis==='riot')!, mounts:['shotgun',null]};
+  const m=MODULE_BY_ID.get('minigun')!;
+  assert.deepEqual(planInstall(d,c,0,m).mounts,['minigun',null]);
+  assert.deepEqual(planInstall(d,c,1,m).mounts,['minigun','minigun']);
+  assert.ok(planInstall(d,c,0,MODULE_BY_ID.get('annihilator')!).error);
 });

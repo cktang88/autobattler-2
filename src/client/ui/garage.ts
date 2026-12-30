@@ -31,7 +31,7 @@ import {
   apBadge, damageKindBadges, showDamageRules,
   designSizeLabel, footprintLabel, CATEGORY_COLOR, roleTags, traverseDeg, SLOW_TURRET_DEG, SIZE_CLASSES,
 } from './garage-parts.ts';
-import { refitFrameForClass, keptModules, reqReason as reqReasonFor } from './garage-fit.ts';
+import { refitFrameForClass, keptModules, planInstall, reqReason as reqReasonFor } from './garage-fit.ts';
 import { loadSettings } from '../storage.ts';
 import { MAX_SYNCED_DESIGNS, syncProblem } from '../sync.ts';
 import { webglAvailable } from '../render/viewfactory.ts';
@@ -713,7 +713,7 @@ export const garageScreen: ScreenFn<{ name: 'garage'; designId?: string }> = (ap
     const cls = chassis().mounts[i];
     if (!cls) return 'No such socket';
     if (!fitsMount(cls, mod.mount)) return `Needs a size ${ML[mod.mount]} socket (this is ${ML[cls]})`;
-    return frameSlotError(chassis(), i, mod) ?? (moving ? null : weaponFitError(draft, i, mod));
+    return moving ? frameSlotError(chassis(), i, mod) : planInstall(draft, chassis(), i, mod).error ?? null;
   }
 
   const mountedWeapon = (i: number) => {
@@ -764,7 +764,10 @@ export const garageScreen: ScreenFn<{ name: 'garage'; designId?: string }> = (ap
   function autoSlot(mod: ModuleDef): number | null {
     if (activeSlot !== null && !slotBlock(mod, activeSlot)) return activeSlot;
     const order = chassis().mounts.map((cls, i) => ({ cls, i })).filter((s) => !slotBlock(mod, s.i)).sort((a, b) => RANK[a.cls] - RANK[b.cls]);
-    return (order.find((s) => !draft.mounts[s.i]) ?? order[0])?.i ?? null;
+    // With one gun installed, choosing another type replaces it. Only
+    // an explicit click on the empty mate should also fill that station.
+    return (order.find(s => !draft.mounts[s.i] && !weaponFitError(draft,s.i,mod))
+      ?? order.find(s => draft.mounts[s.i]) ?? order[0])?.i ?? null;
   }
 
   function setMounts(mounts: (string | null)[]) {
@@ -772,9 +775,15 @@ export const garageScreen: ScreenFn<{ name: 'garage'; designId?: string }> = (ap
   }
 
   function equip(slot: number, id: string | null, focus = slot) {
-    const mounts = [...draft.mounts];
-    mounts[slot] = id;
-    setMounts(mounts);
+    if (id) {
+      const fit=planInstall(draft,chassis(),slot,MODULE_BY_ID.get(id)!);
+      if (!fit.mounts) { sfx('invalid'); app.toast(fit.error,'error'); return; }
+      setMounts(fit.mounts);
+    } else {
+      const mounts=draft.mounts.slice();
+      mounts[slot]=null;
+      setMounts(mounts);
+    }
     activeSlot = focus;
     sfx(id ? 'place' : 'click');
     update();
@@ -1745,15 +1754,9 @@ export const garageScreen: ScreenFn<{ name: 'garage'; designId?: string }> = (ap
     const note = (text: string, action?: HTMLElement) => h('div.g-slotnote', null, h('span', null, text), action ?? null);
     if (pickSlot !== null && utilityOnly(pickSlot)) return note(`Only systems fit this socket with your current weapons. ${rule}`);
     const selected = pickSlot ?? activeSlot;
-    if (requiresMatchingWeapons(c) && slots.length === 2) {
-      const keep = selected === slots[1] ? slots[1] : slots[0];
-      const remove = keep === slots[1] ? slots[0] : slots[1];
-      return note('Remove one copy to change weapon type.', h('button.g-btn.small', {
-        type: 'button', 'data-fk': `${pk}split-pair`, onclick: () => equip(remove, null, keep),
-      }, `Remove #${remove + 1}`));
-    }
     if (slots.length >= stationCap(c)) {
-      return note(allowsWeaponPairs(c) ? 'Remove a weapon to change the pairs.' : pickerUi() ? 'Tap a weapon to fit it.' : 'Double-click to replace the fitted weapon.');
+      const pair = slots.length===2 && requiresMatchingWeapons(c) || slots.length===4 && allowsWeaponPairs(c);
+      return note((pickerUi() ? 'Tap' : 'Double-click') + (pair ? ' to swap a matched pair.' : ' to replace a weapon.'));
     }
     if (slots.length === 1 || (slots.length === 3 && allowsWeaponPairs(c))) {
       for (const i of slots) {
@@ -1766,7 +1769,7 @@ export const garageScreen: ScreenFn<{ name: 'garage'; designId?: string }> = (ap
           onclick: () => { picker = null; equip(dest, mod.id); },
         }, icon('plus'), `Pair ${mod.name}`));
       }
-      if (stationCap(c) > 1 && requiresMatchingWeapons(c) && selected !== slots[0]) return note(`Only a second ${mountedWeapon(slots[0])!.name} can pair with this weapon. Replace #${slots[0] + 1} to change type.`);
+      if (stationCap(c) > 1 && requiresMatchingWeapons(c) && selected !== slots[0]) return note('Choose a weapon to fit a matched pair.');
     }
     return note(rule);
   }
@@ -1800,6 +1803,8 @@ export const garageScreen: ScreenFn<{ name: 'garage'; designId?: string }> = (ap
     const tile = (m: ModuleDef) => {
       const fitsActive = pickSlot === null && activeSlot !== null && !slotBlock(m, activeSlot);
       const dest = pickSlot ?? autoSlot(m);
+      const pair = dest!==null ? planInstall(draft,c,dest,m).slots : undefined;
+      const both = pair?.length===2 ? pair.map(i=>'#'+(i+1)).join(' + ') : null;
       const replaces = dest !== null && draft.mounts[dest] && draft.mounts[dest] !== m.id ? MODULE_BY_ID.get(draft.mounts[dest]!) : undefined;
       const gun = m.kind === 'weapon' ? fittedWeapon(m, fm) : null;
       const sub = gun
@@ -1808,14 +1813,15 @@ export const garageScreen: ScreenFn<{ name: 'garage'; designId?: string }> = (ap
       const t = partTile({
         kind: 'module', id: m.id, name: m.name, sub, chip: m.mount, cat: moduleCategoryColor(m.id), count: counts.get(m.id),
         cls: [pin?.id === m.id ? 'pin' : '', fitsActive ? 'fitsel' : '', counts.has(m.id) ? 'mounted' : ''].join(' '),
-        fk: `${pk}mod-${m.id}`, title: replaces ? `Replaces ${replaces.name} in socket ${dest! + 1}` : m.category === 'melee' ? 'Melee: fits edge mounts only' : undefined,
+        fk: `${pk}mod-${m.id}`, title: both ? `Fit two ${m.name} in ${both}` : replaces ? `Replaces ${replaces.name} in socket ${dest! + 1}` : m.category === 'melee' ? 'Melee: fits edge mounts only' : undefined,
         onclick: () => { if (pickSlot !== null) { mountFromPicker(m); return; } pinned[which] = { kind: 'module', id: m.id }; hoverInspect = null; sfx('click'); update(); },
         ondblclick: pickSlot !== null ? undefined : () => quickEquip(m.id),
         onkeydown: pickSlot !== null ? undefined : (e) => { if (e.key === 'Enter' && (e.shiftKey || pinned[which]?.id === m.id)) { e.preventDefault(); quickEquip(m.id); } },
       });
       // Desktop shows penetration and damage type in the inspector. Touch needs both on the tile.
       if (m.kind === 'weapon' && pickSlot !== null) t.querySelector('.g-ptile-sub')?.append(' ', apBadge(m), ' ', damageKindBadges(m));
-      if (replaces && (m.kind !== 'weapon' || stationCap(c) > 1) && (selected === null || pickSlot !== null)) t.append(h('span.g-ptile-cap', null, `Replaces #${dest! + 1}`));
+      if (both) t.append(h('span.g-ptile-cap', null, `Pair ${both}`));
+      else if (replaces && (m.kind !== 'weapon' || stationCap(c) > 1) && (selected === null || pickSlot !== null)) t.append(h('span.g-ptile-cap', null, `Replaces #${dest! + 1}`));
       if (pickSlot === null) armDrag(t, () => ({ mod: m.id, from: null }));
       return t;
     };
@@ -2032,7 +2038,9 @@ export const garageScreen: ScreenFn<{ name: 'garage'; designId?: string }> = (ap
     const fx = moduleEffects(m);
     const target = autoSlot(base);
     const lock = reqReason(base);
-    const next = target !== null && draft.mounts[target] !== m.id ? (() => { const mounts = [...draft.mounts]; mounts[target] = m.id; return { ...draft, mounts }; })() : null;
+    const fit = target !== null && draft.mounts[target] !== m.id ? planInstall(draft,c,target,base) : null;
+    const next = fit?.mounts ? { ...draft, mounts:fit.mounts } : null;
+    const pair = fit?.slots?.length===2 ? fit.slots.map(i=>'#'+(i+1)).join(' + ') : null;
     return [
       inspHead('module', m.id, m.name, [h('span.g-plate.cat', null, catName), partChip(m), m.requires ? h('span.g-plate.warn', null, m.requires === 'air' ? 'Air only' : 'Ground only') : null,
         ...(m.kind === 'weapon' ? [apBadge(m), damageKindBadges(m, true)] : [])], moduleCategoryColor(m.id)),
@@ -2046,8 +2054,8 @@ export const garageScreen: ScreenFn<{ name: 'garage'; designId?: string }> = (ap
         : null,
       lock ?? noFitReason(base) ? h('p.g-warnlbl', null, lock ?? noFitReason(base)) : null,
       next ? h('div.g-insp-act', null, h('button.g-btn.primary', { type: 'button', onclick: () => quickEquip(m.id) },
-        `Fit to ${bayName(c, target!)} #${target! + 1}`)) : null,
-      next ? compare(next, `If mounted in socket ${target! + 1}`) : null,
+        pair ? `Fit pair ${pair}` : `Fit to ${bayName(c, target!)} #${target! + 1}`)) : null,
+      next ? compare(next, pair ? `Pair ${pair}` : `If mounted in socket ${target! + 1}`) : null,
     ].filter(Boolean) as HTMLElement[];
   }
 
