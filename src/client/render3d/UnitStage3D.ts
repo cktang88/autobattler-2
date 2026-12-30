@@ -1,3 +1,4 @@
+import { ServiceCycle } from './serviceCycle.ts';
 import { ServiceHoist } from './serviceHoist.ts';
 import { RepulsorWake } from './repulsorWake.ts';
 import { foundryEnabled } from '../foundry-mode.ts';
@@ -19,7 +20,7 @@ import { foundryEnabled } from '../foundry-mode.ts';
 
 import * as THREE from 'three';
 import type { Design } from '../../shared/types.ts';
-import { CHASSIS_BY_ID, MODULE_BY_ID } from '../../shared/parts.ts';
+import { CHASSIS_BY_ID } from '../../shared/parts.ts';
 import { approxTurretD, slotSeat } from '../../shared/mountgeo.ts';
 import { Hangar } from './hangar.ts';
 import { serviceDeck } from './serviceDeck.ts';
@@ -108,7 +109,7 @@ export class UnitStage3D {
   private lastNow = 0;
   private lastDraw = 0;
   private time = 0;
-  private cycling = 0;
+  private cycle = new ServiceCycle();
   /** keep redrawing now and then until this time (async surface / skin textures) */
   private refreshUntil = 0;
   private texReady = false;
@@ -168,7 +169,7 @@ export class UnitStage3D {
     if (sig === this.sig && this.rig) { this.design = d; return; }
     this.endService();
     this.sig = sig;
-    this.cycling = 0;
+    this.cycle.reset();
     this.design = d;
     if (this.rig) this.layer.release(this.rig);
     // every edit is a new template (geometry for the whole hull): start a fresh layer now and then, so a long design
@@ -475,21 +476,9 @@ export class UnitStage3D {
    *  angle. A selected weapon fires alone, otherwise cycle the battery. */
   cycleWeapons(selected: number | null): void {
     this.endService();
-    const rig = this.rig, design = this.design;
-    if (!rig || !design) return;
-    const moduleAt = (i: number) => MODULE_BY_ID.get(design.mounts[i] ?? '');
-    const single = selected !== null && moduleAt(selected)?.kind === 'weapon';
-    rig.turrets.forEach((gun, i) => {
-      if (!gun || (single && selected !== i)) return;
-      const mod = moduleAt(i);
-      if (mod?.kind !== 'weapon') return;
-      const heavy = gun.shot === 'shell' || mod.visual === 'rail';
-      rig.kick(i, heavy ? 2.25 : 0.9, heavy ? 3.5 : 9, rig.nextBarrel(i));
-      rig.spent(i, 0.76);
-      if (heavy) rig.rock(0, 0.64);
-      this.cycling = 1.55;
-      this.touched();
-    });
+    if (!this.rig) return;
+    this.cycle.start(this.rig, selected);
+    if (this.cycle.active) this.touched();
   }
 
   /** the player took the camera: the idle auto-turn stops for good */
@@ -558,7 +547,7 @@ export class UnitStage3D {
       this.occStale=true;
       this.shadowDirty=this.dirty=true;
     }
-    if (this.cycling > 0) this.shadowDirty = this.dirty = true;
+    if (this.cycle.active) this.shadowDirty = this.dirty = true;
     const animates = this.rig.tpl.hasActuators || this.rig.tpl.animates && (
       this.rig.flying || this.rig.tpl.design.mobility === 'hover' ||
       ['aegis','jackal','juggernaut'].includes(this.rig.tpl.design.chassis));
@@ -613,10 +602,7 @@ export class UnitStage3D {
       // the depth-only silhouette of the parked chassis.
       if (rig.flying || rig.tpl.design.mobility==='hover') this.shadowDirty = true;
     }
-    // Ease the first 300 ms for inspection without slowing the orbit camera.
-    const step = this.cycling > 1.25 ? dt * 0.4 : dt;
-    this.cycling = Math.max(0, this.cycling - step);
-    rig.update(step);
+    rig.update(this.cycle.advance(rig,dt));
     for(const tool of this.tools)tool.place(rig,this.fittingTime);
     this.lift.begin(this.time,this.cam.k,this.post.shimmer);
     if (rig.tpl.design.mobility==='hover') this.lift.submit(rig,0);
