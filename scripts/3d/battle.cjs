@@ -6,6 +6,8 @@
 // For normal matches, PREROLL=40 carries two seconds of motion, trails,
 // ripples and smoke into the first saved frame. VIEWS=1,2.15,11,director
 // selects the camera takes. SUBFRAMES=3 records each tick at 60 Hz.
+// ARMIES='riot*5/buzzsaw*5' selects opposing lineups of named starter
+// blocks. Commas combine fits, e.g. 'riot*2,skywall/nightfall*2'.
 // WIDTH, QUALITY (0–3) and FOCUS=x,y override the normal match defaults.
 // To use software Mesa on Linux, set MESA=1 EGL_PLATFORM=surfaceless LIBGL_ALWAYS_SOFTWARE=1.
 const { chromium } = require('playwright');
@@ -22,6 +24,8 @@ async function main() {
   const seed = Number(process.env.SEED || 5), tick = Number(process.env.TICK || (formation ? 265 : 350));
   if (![frames, seed, tick].every(Number.isSafeInteger) || frames < 1 || tick < 0) throw Error('Invalid frame count, seed or tick');
   const standard = !giants && !formation;
+  const armies = process.env.ARMIES?.split('/');
+  if (armies && (!standard || armies.length !== 2)) throw Error('ARMIES needs two lineups in a normal battle');
   const width = standard ? Number(process.env.WIDTH || 1280) : giants ? 800 : 640;
   const quality = standard ? Number(process.env.QUALITY || 0) : 3;
   const preroll = standard ? Number(process.env.PREROLL || 0) : 0;
@@ -73,7 +77,7 @@ async function main() {
       }
       return;
     }
-    const units = await page.evaluate(args => window.prepare(...args), [map, seed, tick, formation, {preroll, quality, focus}]);
+    const units = await page.evaluate(args => window.prepare(...args), [map, seed, tick, formation, {preroll, quality, focus, armies}]);
     await page.waitForFunction(() => window.ready(), null, { timeout: 180000 });
     await page.waitForLoadState('networkidle');
     fs.mkdirSync(out, { recursive: true });
@@ -92,7 +96,7 @@ async function main() {
         console.log(stats);
       }
     }
-    fs.writeFileSync(path.join(out, 'stats.json'), JSON.stringify({ map, seed, units, formation, preroll, quality, width, sub, views, focus, results }, null, 2));
+    fs.writeFileSync(path.join(out, 'stats.json'), JSON.stringify({ map, seed, units, formation, preroll, quality, width, sub, views, focus, armies, results }, null, 2));
   } finally { await browser.close(); }
 }
 main().catch(e => { console.error(e); process.exitCode = 1; });
