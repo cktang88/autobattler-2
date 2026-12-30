@@ -544,19 +544,17 @@ function gunGeometry(kind:string, seed:number, far:boolean, chassis:string, flan
     recoil.add(spindle);
     parent=spindle;
     tube('steel',.214,.975,0,0,.035);
-    for(const x of [.269,.546,.941])spider(x,.024,7,.086,.125);
+    for(const x of far?[.269,.546,.941]:[.269,.546])spider(x,.024,7,.086,.125);
+    if(!far){
+      rotary(workshop(),spindle,true,flank);
+      return gun;
+    }
     for(let j=0;j<7;j++){
       const a=j*Math.PI*2/7,y=.086*Math.sin(a),z=.086*Math.cos(a);
-      tube('steel',.226,.979,y,z,.029,.025,far?6:14);
-      if(!far){
-        tube('recess',.287,.513,y,z,.032,.031);
-        tube('steel',.571,.599,y,z,.032,.028);
-        tube('trim',.964,.973,y,z,.032);
-      }
+      tube('steel',.226,.979,y,z,.029,.025,6);
       muzzle(.973,1,y,z,.034,.023);
       markMuzzle(1,y,z);
     }
-    if(!far)rotary(workshop(),spindle,true,flank);
     return gun;
   }
   if(chassis==='strider' && id==='atgm'){
@@ -1452,7 +1450,7 @@ function gunGeometry(kind:string, seed:number, far:boolean, chassis:string, flan
     recoil.add(spin);
     parent=spin;
     tube('recess',.15,.923,0,0,.047);
-    for(const x of [.182,.58,.857])spider(x,.041,count,.103,.143);
+    for(const x of !far&&id==='avenger'?[.182,.58]:[.182,.58,.857])spider(x,.041,count,.103,.143);
     if(!far){
       parent=gun;
       for(const side of sides){
@@ -1469,6 +1467,10 @@ function gunGeometry(kind:string, seed:number, far:boolean, chassis:string, flan
         plate('steel',.325,.37,.041,side*.16,.056,.039,.899);
       }
       parent=spin;
+      if(id==='avenger'){
+        rotary(workshop(),spin,false,flank);
+        return gun;
+      }
     }
     for(let i=0;i<count;i++){
       const angle=i*2*Math.PI/count, y=.103*Math.sin(angle),z=.103*Math.cos(angle);
@@ -1477,7 +1479,6 @@ function gunGeometry(kind:string, seed:number, far:boolean, chassis:string, flan
       markMuzzle(1,y,z);
       if(!far)for(const x of [.456,.811])tube('trim',x,x+.024,y,z,.037,.037,10);
     }
-    if(!far && id==='avenger')rotary(workshop(),spin,false,flank);
   }else if(arc){
     // A capacitor tray sits under twin return lines. Coils and emitters
     // slide under the connection rack without flexing the rear fittings.

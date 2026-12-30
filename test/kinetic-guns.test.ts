@@ -47,6 +47,10 @@ test('only the Avenger barrels rotate, while the chain advances on the fixed rec
   for (const id of ['goliath','monolith']) {
     const g=buildGun('avenger',4,false,id);
     const rotor=g.getObjectByName('spin')!;
+    const lo=buildGun('avenger',4,true,id);
+    assert.equal(g.userData.boreDiameter,lo.userData.boreDiameter);
+    assert.deepEqual(g.getObjectsByProperty('name','muzzle').map(m=>m.position.toArray()),
+      lo.getObjectsByProperty('name','muzzle').map(m=>m.position.toArray()));
     let links=0;
     g.traverse(p=>{
       if(p.userData.machine?.[0]===4) {
@@ -58,7 +62,7 @@ test('only the Avenger barrels rotate, while the chain advances on the fixed rec
     assert.ok(links>=10);
     for (const angle of [0,.48,2.07]) {
       rotor.rotation.x=angle;
-      const tips=openTo(g,.019,.013);
+      const tips=openTo(g,g.userData.boreDiameter*.46,.166);
       assert.equal(tips.length,7);
       assert.ok(tips.every(m=>m.parent===rotor));
     }
