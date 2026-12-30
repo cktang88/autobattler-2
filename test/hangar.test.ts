@@ -71,3 +71,18 @@ test('the full aircraft bay fits its geometry budget, independent of frame size'
     assert.ok(calls <= 11 && triangles < 30000 && bytes < 1600000, JSON.stringify({ calls, triangles, bytes }));
   }
 });
+
+test('the wheel channels, contact shadows and reflected floodlights stay under the actual rolling crane', () => {
+  const hall = new Hangar();
+  const portal = hall.root.children[0].children[1] as T.Mesh;
+  const state = hall.cranePose;
+  for(const height of [1.2,3.6,2.18,0]){
+    hall.fit(2,0,height);
+    hall.root.updateMatrixWorld(true);
+    assert.equal(hall.cranePose,state);
+    assert.equal(state.value.x,portal.position.z);
+    assert.equal(state.value.y,portal.scale.y);
+    assert.ok(Math.abs(new T.Box3().setFromObject(portal).min.y) < .001);
+    assert.equal(portal.castShadow,false,'keep the rolling frame out of the single unit shadow map');
+  }
+});

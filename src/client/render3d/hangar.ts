@@ -94,6 +94,7 @@ export class Hangar {
     }),6);
   private bay:T.Group;
   private crane:T.Mesh;
+  readonly cranePose = {value:new T.Vector2(-1.26,1)};
   readonly maps:ReturnType<typeof maintenanceHall>['maps'];
   private props:T.Mesh[];
   private cradle=lift();
@@ -118,6 +119,7 @@ export class Hangar {
     const tall=T.MathUtils.smoothstep(vehicleHeight/Math.max(.8,radius),1.02,1.41);
     this.crane.scale.y=1+tall*.168;
     this.crane.position.z=-1.26-.26*tall;
+    this.cranePose.value.set(this.crane.position.z,this.crane.scale.y);
     this.cradle.visible=liftHeight>0;
     const width=Math.max(.62,r*.15);
     this.cradle.scale.set(width,liftHeight*5,width);

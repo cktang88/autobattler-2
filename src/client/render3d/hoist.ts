@@ -2,19 +2,25 @@ import * as T from 'three';
 
 // Double-girder rolling portal. Dimensions in service deck radii, +Z towards
 // the bay. The trolley is parked to port to leave the vehicle outline clear.
+// Both the deck reflection and the lens scatter use the real centre
+// of each row of work lamps, in coordinates local to the moving portal.
+export const bayLamp = { x:1.199, y:.624, z:.288 };
+
 export function hoist(): T.Group {
   const root = new T.Group();
-  const oxide=0x803c24, orange=0xb7652f, lip=0xd38742, yellow=0xd49b37;
+  const oxide=0x754128, orange=0xac6028, lip=0xd78942, yellow=0xd49b37;
   const steel=0x687583, cable=0x353f46, black=0x18202a, alloy=0xacb5ae, amber=0xf49a3f;
+  const flood=0xffd697;
   const paints=new Map<number,T.MeshStandardMaterial>();
-  const cube=new T.BoxGeometry(),round=new T.CylinderGeometry(1,1,1,10);
-  for(const color of [oxide,orange,lip,yellow,steel,cable,black,alloy,amber]){
+  const cube=new T.BoxGeometry(),round=new T.CylinderGeometry(1,1,1,10,1,false,Math.PI/10);
+  for(const color of [oxide,orange,lip,yellow,steel,cable,black,alloy,amber,flood]){
     const metal=color===steel||color===alloy;
     const mat=new T.MeshStandardMaterial({
       color,metalness:metal?.86:color===cable?.5:.21,
       roughness:metal?.323:color===orange?.46:.57
     });
     if(color===amber)mat.userData.luminous=1.86;
+    if(color===flood)mat.userData.luminous=4;
     paints.set(color,mat);
   }
   function piece(geo: T.BufferGeometry, color: number, x: number, y: number, z: number) {
@@ -55,6 +61,15 @@ export function hoist(): T.Group {
       }
       box(cable,x,.189,.244*face,.141,.119,.099).rotation.x = -.12*face;
     }
+    // Gearmotors sit beside the travelling wheels. Raised bearing
+    // caps and an end stop flank the recessed lower buffer.
+    for (const dz of [-.256,.256]) {
+      drum(black,x+side*.093,.072,dz,.044,.055);
+      drum(steel,x+side*.123,.072,dz,.035,.009);
+      drum(oxide,x+side*.13,.072,dz,.023,.008);
+    }
+    box(black,x,.079,.366,.096,.043,.021);
+    box(steel,x,.094,.379,.077,.006,.009);
     warning(x,.184,.299);
     // Lower drive enclosure, inspection door and protected travel light.
     box(cable,x,.361,.241,.173,.206,.086);
@@ -68,12 +83,51 @@ export function hoist(): T.Group {
       box(black,x+u*.029,.132,.332,.03,.027,.028);
     }
     box(steel,x,.449,.296,.082,.009,.026);
+    // Vented switchgear with captive lever, latch and door-edge seal.
+    for(let i=0;i<5;i++)box(black,x-side*.01,.384+i*.01,.304,.076,.004,.004);
+    box(alloy,x+side*.048,.37,.308,.009,.034,.008);
+    box(cable,x-side*.016,.362,.306,.064,.022,.006);
+    box(alloy,x-side*.016,.362,.31,.052,.012,.003);
+    // Service access along the front flange. The two lines bend
+    // round the distribution box. The flange straps hold them clear.
+    const front=(y:number)=>.319-.12*y;
+    for(const u of [-1,1]){
+      const px=x+side*(.039+u*.009);
+      box(u>0?cable:steel,px,.966,front(.966),.01,1.02,.011).rotation.x=-.12;
+    }
+    for(const y of [.482,.721,.951,1.19,1.391]){
+      box(oxide,x,y,front(y)-.004,.142,.029,.026).rotation.x=-.12;
+      box(lip,x,y+.011,front(y)+.01,.147,.006,.01).rotation.x=-.12;
+      for (const u of [-1,1]) {
+        drum(steel,x+u*.072,y,front(y)-.008,.012,.012);
+      }
+    }
+    // Corner flood, pitched ahead of the front axle to illuminate
+    // the approach. Two banks of warm lamps within a deep eyebrow.
+    const lx=side*bayLamp.x, ly=bayLamp.y, lz=bayLamp.z;
+    box(oxide,x,ly+.026,.223,.144,.114,.039).rotation.x=-.12;
+    box(steel,lx,ly+.013,.241,.204,.033,.049);
+    box(black,lx,ly,.267,.217,.08,.052).rotation.x=.491;
+    box(orange,lx,ly+.043,.281,.223,.012,.077).rotation.x=.12;
+    for(const u of [-1,1]){
+      box(steel,lx+u*.05,ly,lz,.096,.043,.011).rotation.x=.491;
+      box(flood,lx+u*.05,ly-.004,lz+.007,.081,.029,.008).rotation.x=.491;
+      box(cable,lx+u*.107,ly,.277,.011,.085,.073).rotation.x=.491;
+    }
     // A separate guide track and bus bar rise inside each channel.
     box(cable,x-side*.058,.832,.161,.019,1.306,.022).rotation.x=-.12;
     box(steel,x-side*.049,.844,.194,.014,1.26,.014).rotation.x=-.12;
     for (const y of [.44,.913,1.392]) {
       box(oxide,x,y,0,.094,.053,.539-.24*y);
       box(lip,x,y+.027,0,.107,.008,.539-.24*y);
+    }
+    // Braced openings in each trestle, clear of the cable ladder.
+    for(let i=0;i<2;i++){
+      const y=.68+i*.47, span=.497-.24*y;
+      for(const k of [-1,1]){
+        box(k===1?orange:oxide,x+k*.019,y,0,.026,Math.hypot(.43,span),.039)
+          .rotation.x=k*Math.atan2(span,.43);
+      }
     }
     box(orange,side*1.113,1.318,0,.071,.541,.088).rotation.z = side*.748;
     box(steel,x,1.447,0,.18,.075,.347);

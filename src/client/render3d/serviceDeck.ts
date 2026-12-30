@@ -2,6 +2,7 @@
 // so orbiting never requires a mirrored scene, depth buffer or second camera.
 import * as THREE from 'three';
 import type { Hangar } from './hangar.ts';
+import { bayLamp } from './hoist.ts';
 
 function deckNoise() {
   // Independent channels for relief, oil stains, tire streaks and aggregate.
@@ -20,11 +21,12 @@ function deckNoise() {
   return noise;
 }
 
-export function serviceDeck(maps:Hangar['maps']) {
+export function serviceDeck(maps:Hangar['maps'],cranePose:Hangar['cranePose']) {
   const radius = { value: 2 }, yaw = { value: 0 }, range = { value: 0 };
   const noise = deckNoise();
   const material = new THREE.MeshStandardMaterial();
   material.onBeforeCompile = shader => {
+    shader.uniforms.portal = cranePose;
     shader.uniforms.deckRear = maps.rear;
     shader.uniforms.deckWing = maps.wing;
     shader.uniforms.deckReady = maps.ready;
@@ -38,7 +40,7 @@ export function serviceDeck(maps:Hangar['maps']) {
       varying vec2 deckXZ;
       uniform float deckRadius, deckYaw, deckRange;
       uniform sampler2D deckNoise,deckRear,deckWing;
-      uniform vec2 deckReady;
+      uniform vec2 deckReady,portal;
       // Follow a reflected eye ray from the apron to the first wall.
       // The door is open, so continue to the yard behind its reveals.
       // Sample a roughness mip of the same textures as the architecture.
@@ -97,8 +99,8 @@ export function serviceDeck(maps:Hangar['maps']) {
         // Feather pool boundaries as the floor recedes. Thin specular edges
         // otherwise break into white speckles in the largest service bays.
         float poolBlur = min(.074, .58 * fwidth(wetness));
-        float pool = smoothstep(.54-poolBlur, .62+poolBlur, wetness + .06*gab);
-        float damp = smoothstep(.26, .6, wetness);
+        float pool = smoothstep(.55-poolBlur, .675+poolBlur, wetness + .06*gab);
+        float damp = smoothstep(.25, .73, wetness);
         // Keep the service pad dry beneath the machine. Leave the stronger
         // reflections out in the apron on each side of the silhouette.
         float wetZone=smoothstep(.84,1.26,r);
@@ -148,6 +150,19 @@ export function serviceDeck(maps:Hangar['maps']) {
         base=mix(base,vec3(.38,.245,.097),line*wear*approach*.63);
         base=mix(base,vec3(.056,.071,.081),.83*drain);
         base=base*(1.-.83*vent)+vec3(.142,.114,.077)*rail*wear;
+        // The portal rolls on a pair of long inset rail heads. Give the
+        // flanges a dark channel and the trucks a soft, stationary shadow.
+        vec2 truck=vec2(abs(bay.x)-1.28,bay.y-portal.x);
+        float rails=(1.-smoothstep(.36,.58,bay.y))*smoothstep(-2.5,-2.4,bay.y)*(1.-deckRange);
+        float groove=deckBand(truck.x,.052,px)*rails;
+        float head=deckBand(truck.x,.018,px)*rails;
+        float shim=deckBand(abs(truck.x)-.043,.0034,px)*rails;
+        base=mix(base,vec3(.006,.009,.013),groove);
+        base+=vec3(.124,.132,.149)*(head*(.61+.49*streak.a)+.48*shim);
+        vec2 foot=vec2(truck.x,max(abs(truck.y)-.256,0.));
+        float weight=dot(foot,foot);
+        float shade=(1.-deckRange)*(.38*exp(-14.*weight)+.52*exp(-75.*weight));
+        base*=1.-shade;
         // Inset pairs of tie-down sockets. Their scalloped liners
         // and counterbores follow the rotating sectors, even at rest.
         float pinArc=abs(fract(table*16.)-.5)*.3265;
@@ -176,8 +191,8 @@ export function serviceDeck(maps:Hangar['maps']) {
         #include <lights_fragment_end>
         // A broad doorway washes over concrete. Suppress the point-like
         // glint from modelling that source as a directional light.
-        reflectedLight.directSpecular *= (.15+.17*wetZone)/(1.+1.92*reflectedLight.directSpecular.g);
-        reflectedLight.indirectSpecular *= .38 + .35 * wetZone;
+        reflectedLight.directSpecular *= (.126+.096*wetZone)/(1.+1.92*reflectedLight.directSpecular.g);
+        reflectedLight.indirectSpecular *= .33 + .23 * wetZone;
       `)
       .replace('#include <fog_fragment>', /* glsl */ `
         #include <fog_fragment>
@@ -188,7 +203,8 @@ export function serviceDeck(maps:Hangar['maps']) {
         // Broken reflections stretch toward the viewer. Their broad shape
         // follows the hangar, while the wet film changes at physical scale.
         float wobble = (.045*grit.g+.079*ripple.r+.018*fleck.r-.071)*(1.-.6*pool);
-        float broken = (.037+.153*damp+.299*pool) * (.44+.69*ripple.b+.16*fleck.r);
+        float broken = (.052+.114*damp+.133*pool) * (.44+.69*ripple.b+.16*fleck.r);
+        broken *= (1.-.95*shade)*(1.-.88*groove);
         broken *= (1.-.91*gap)*(1.-.57*tracks)*(1.-.65*seam*turn)*(1.-.74*drain);
         float loss = max(smoothstep(1.03,2.04,abs(bay.x)),smoothstep(1.52,2.37,-bay.y));
         vec3 light=vec3(0.);
@@ -204,6 +220,23 @@ export function serviceDeck(maps:Hangar['maps']) {
           // into mist at the quayside. Keep the interior floor dark.
           light=mix(light,vec3(.23,.31,.385),smoothstep(2.34,2.88,-bay.y));
           totalEmissiveRadiance+=vec3(.021,.032,.053)*entry*smoothstep(1.39,2.56,-bay.y);
+        }
+        if(deckRange<.5){
+          // Project each work lamp through the wet film. The mirrored
+          // lamp moves with the eye. The lit patch stays on the apron.
+          vec3 eye=cameraPosition/bayRadius;
+          vec2 lampPos=vec2(${bayLamp.x},portal.x+${bayLamp.z});
+          vec2 ground=vec2(abs(bay.x),bay.y);
+          float h=${bayLamp.y}*portal.y;
+          vec2 spot=(ground-lampPos-vec2(-.026,.37)*portal.y)*vec2(3.7,1.99);
+          vec2 mirror=mix(eye.xz,lampPos,eye.y/max(.001,h+eye.y));
+          vec2 glint=ground-mirror+vec2(wobble*.62,.105*(stain.a-.5));
+          float blur=1.-.26*pool;
+          glint*=vec2(11.,2.7)/blur;
+          float v=exp(-dot(glint,glint))*(.97+.74*ripple.g);
+          float falloff=exp(-dot(spot,spot))*(1.-.77*shade)*(1.-.81*groove);
+          vec3 task=vec3(1.,.58,.243);
+          totalEmissiveRadiance+=task*((.051+.029*stain.r)*falloff+.88*v*broken*wetZone);
         }
         vec3 amber=vec3(1.,.385,.086);
         // Short, inset guide bars in the recessed threshold rail.
