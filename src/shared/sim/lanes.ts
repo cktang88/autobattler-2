@@ -11,8 +11,8 @@ export type Saddle = [host:number,sister:number,travel:number,pivot:number,cente
 /** Dorsal stores use the opposite limit, measured downward. */
 export type Elevation = [bore:number,cam:number,reach?:number,down?:boolean,cradle?:Cradle];
 /** Trunnion offset from the saddle, leading bore sweep (zero for a
- * following gun), aft fulcrum distance and maximum rise of the race. */
-type Cradle = [side:number,sweep:number,arm:number,rise:number];
+ * following gun), and aft fulcrum distance. */
+type Cradle = [side:number,sweep:number,arm:number];
 /** Turntable centre and swept lateral bore radius in field cells. */
 export type BoreOrbit = [x:number,y:number,radius:number];
 /** Slew limits, the fixed race centre and firing line offset. Positive

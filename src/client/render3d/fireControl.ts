@@ -19,7 +19,7 @@ export function eccentricBore(t:Bearing) {
  * bank and any host turntable. The bore may miss both axes of rotation.
  * Project its lateral offset out of the yaw triangle, then the tube height
  * out of the elevation triangle. Recoil only changes distance along +X. */
-export function layGun(t:Bearing & Pick<Turret,'sweep'|'lift'|'depression'|'apron'|'table'|'rocker'|'elevation'|'exitPitch'|'atStop'>, parent:T.Matrix4, point:T.Vector3, tube:number, arc=false, spindle?: T.Object3D, mode:'shot'|'survey'='shot') {
+export function layGun(t:Bearing & Pick<Turret,'sweep'|'depression'|'apron'|'table'|'rocker'|'elevation'|'exitPitch'|'atStop'>, parent:T.Matrix4, point:T.Vector3, tube:number, arc=false, spindle?: T.Object3D, mode:'shot'|'survey'='shot') {
   const tip=t.muzzles[tube % t.muzzles.length];
   if (t.fixed || t.coupled || !tip) return;
   const pivot=t.pitch.position, bearing=t.yaw.position;
@@ -58,12 +58,6 @@ export function layGun(t:Bearing & Pick<Turret,'sweep'|'lift'|'depression'|'apro
   // Clamping the sine alone would permit firing at an unreachable point.
   if (!arc && Math.abs(side)>range+1e-6 && mode==='shot' && eccentricBore(t)) t.atStop=true;
   t.yaw.rotation.y=yaw;
-  if (t.lift) {
-    const {rest,stroke,start,end,byRange}=t.lift;
-    const next=rest+stroke*(1-T.MathUtils.smoothstep(byRange ? range : Math.cos(yaw),end,start));
-    target.y+=bearing.y-next;
-    bearing.y=next;
-  }
   if (arc) {
     if (t.elevation || t.depression) limitPitch(t,t.pitch.rotation.z,true);
     return;

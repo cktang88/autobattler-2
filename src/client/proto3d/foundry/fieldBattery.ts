@@ -18,7 +18,6 @@ export interface Battery {
   deck:T.Group|((offset:number)=>T.Group)
   ring:number
   axis:number
-  rise?:number
   sweep?:Turret['sweep']
   followerSweep?:Turret['sweep']
   elevation?:Turret['elevation']
@@ -27,7 +26,6 @@ export interface Battery {
   convergence?:number
   rocker?:number
   apron?:number | ((yaw:number)=>number)
-  approach?: {start:number; end:number}
   finish:[number,number]
   // The pitch frame can carry additional guides and cheek pieces. Mount
   // these in receiver coordinates so they share its draw call and pose.
@@ -94,9 +92,6 @@ export function fieldBattery(d:Design,team:0|1,far:boolean,L:number,W:number,S:n
       yaw.position.set(pin.x,kit.ring,0)
       pitch.position.set(0,kit.axis,pin.y)
       t.sweep=kit.sweep
-      if (kit.rise) t.lift=kit.approach
-        ? {rest:kit.ring,stroke:kit.rise,byRange:true,...kit.approach}
-        : {rest:kit.ring,stroke:kit.rise,start:.916,end:.369}
       const deck=typeof kit.deck==='function'?kit.deck(Math.abs(pin.y)):kit.deck
       bake('bearing'+i,deck,yaw)
     }else{

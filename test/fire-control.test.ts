@@ -12,7 +12,7 @@ test('off-centre bores line up through hull roll, recoil, drum rotation, host tr
   host.position.set(.5,.62,-.22);
   yaw.position.set(.82,.5,.2); pitch.position.set(.21,.17,-.43);
   muzzles[0].position.set(1.3,.08,.08); muzzles[1].position.set(1.3,-.02,-.08);
-  const gun={fixed:false,yaw,pitch,muzzles,lift:{rest:.5,stroke:.26,start:.44,end:-.27}};
+  const gun={fixed:false,yaw,pitch,muzzles};
   for(let i=0;i<120;i++){
     base.rotation.set(.07*Math.sin(i),.042*i,.11*Math.cos(i));
     drum.rotation.x = i * .37;
@@ -29,7 +29,7 @@ test('off-centre bores line up through hull roll, recoil, drum rotation, host tr
   }
 });
 
-test('a range-driven bearing lifts before elevation is solved, independent of traverse and model scale',()=>{
+test('the trunnion stays on its race as range, bearing and target height change under roll',()=>{
   const base=new T.Group(), yaw=new T.Group(), pitch=new T.Group(), tip=new T.Group();
   base.add(yaw); yaw.add(pitch); pitch.add(tip);
   base.scale.setScalar(.83);
@@ -38,13 +38,13 @@ test('a range-driven bearing lifts before elevation is solved, independent of tr
   yaw.position.set(-.16,.3,.045);
   pitch.position.set(.082,.276,0);
   tip.position.set(.9,-.03,.02);
-  const gun={fixed:false,yaw,pitch,muzzles:[tip],lift:{rest:.3,stroke:.4,start:10,end:4,byRange:true}};
+  const gun={fixed:false,yaw,pitch,muzzles:[tip]};
   base.updateMatrixWorld(true);
   for(const angle of [0,.7,Math.PI,-2])for(const [range,height] of [[12,.3],[7,.5],[3,.7],[4,.7],[10,.3]]) {
-    const target=base.localToWorld(new T.Vector3(yaw.position.x+range*Math.cos(angle),0,yaw.position.z+range*Math.sin(angle)));
+    const target=base.localToWorld(new T.Vector3(yaw.position.x+range*Math.cos(angle),height,yaw.position.z+range*Math.sin(angle)));
     layGun(gun,base.matrixWorld,target,0);
     base.updateMatrixWorld(true);
-    assert.ok(Math.abs(yaw.position.y-height)<1e-6);
+    assert.ok(yaw.position.y===.3);
     const line=target.clone().sub(tip.getWorldPosition(new T.Vector3())).normalize();
     assert.ok(line.dot(new T.Vector3().setFromMatrixColumn(tip.matrixWorld,0).normalize())>.99999999);
   }

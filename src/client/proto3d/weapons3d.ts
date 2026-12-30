@@ -32,9 +32,6 @@ export interface Turret {
   /** Hard stops on the hull race in radians, measured from the nose
    * toward +Z. Unlike a wrist, it must go through the front to change sides. */
   sweep?: readonly [min:number,max:number];
-  /** Telescoping slew drive. Heights are relative to the body origin.
-   * The cam runs on traverse cosine, or range in unscaled hull units. */
-  lift?: { rest: number; stroke: number; start: number; end: number; byRange?: boolean; travelStop?: number };
   /** Maximum downward angle in radians at the current traverse cosine.
    * The drive hits this stop before the tube can enter its own roof. */
   depression?: (cosine:number)=>number;
@@ -291,24 +288,6 @@ export function aimTurret(t: Turret, lx: number, lz: number, dt: number, rate = 
     t.pitch.rotation.y += (angle-t.pitch.rotation.y)*Math.min(1,dt*rate);
   }
   if (t.depression || t.elevation || t.apron) limitPitch(t,t.pitch.rotation.z);
-  // A cam tied to actual bearing clears the rear deck, even if the
-  // target reverses midway through a turn. Both guns ride the same race.
-  if (t.lift) {
-    const { rest, stroke, start, end, byRange } = t.lift;
-    const cam = byRange ? Math.hypot(lx-t.yaw.position.x,lz-t.yaw.position.z) : Math.cos(t.yaw.rotation.y);
-    const next = rest + stroke * ease((start - cam) / (start - end));
-    if (byRange) {
-      t.yaw.position.y += (next-t.yaw.position.y)*Math.min(1,dt*12);
-      // Stop the jacket hitting the rear tank while picking up a new
-      // target, before the sleeve is all the way out.
-      if (t.depression && t.lift.travelStop !== undefined && stroke > 0) {
-        const rise = (t.yaw.position.y-rest)/stroke;
-        const full = t.depression(Math.cos(t.yaw.rotation.y));
-        const down = t.lift.travelStop + (full-t.lift.travelStop)*rise;
-        t.pitch.rotation.z = Math.max(t.pitch.rotation.z,-down);
-      }
-    } else t.yaw.position.y = next;
-  }
   return Math.abs(t.sweep ? raw : diff);
 }
 /** Aim a pod riding a host turret: the pod's yaw is relative to the host, so it takes the wanted unit-local angle

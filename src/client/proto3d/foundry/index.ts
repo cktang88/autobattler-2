@@ -8,7 +8,7 @@ import { warlordYoke, warlordPin } from './warlord.ts'
 import { outboardStations } from '../../../shared/outriggers.ts';
 import {titanWalker} from './titanWalker.ts';
 import {aegisDeck,radarBlade,aegisDepression} from './aegis.ts';
-import { support, raisedRace } from './sponsons.ts';
+import { support } from './sponsons.ts';
 import { warhulkGun, warhulkPod, warhulkArm } from './warhulkArm.ts';
 import { leviathanGun } from './leviathanMount.ts';
 import { contactPhase, spiderStride } from './giantGait.ts'
@@ -385,12 +385,10 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
       const {bearing,axis,length,breadth}=titanCap(far,mod.id,cap)
       yaw.position.set(ring*L,.293*H,0)
       pitch.position.set(cap*W,axis*W,0)
-      const stroke=.128*W
-      raisedRace(bearing,stroke/W+.032,.142,far)
-      t.lift={rest:yaw.position.y,stroke,start:.994,end:.86}
-      // These shorter tubes can dip below the XL stops. Hold the
-      // outer bores of the Avenger over the folded crane at the rear.
-      t.depression=c=>.918+.164*T.MathUtils.smoothstep(c,-.105,.331)
+      // The tracked reserve frame keeps its short gun between the
+      // chin stations. Crossing the rear winch requires a hull turn.
+      t.sweep=[-1.29,1.29]
+      t.depression=c=>.228+.102*T.MathUtils.smoothstep(c,.94,.99)
       for(const p of outriggers)if(p&&!p.down)bearing.add(titanWing(far,p,L/W,1))
       bake('bearing'+index,bearing,yaw,W,W,W)
       const gun=buildGun(mod.id,seed,far,ch.id,1,length/breadth)
@@ -762,29 +760,15 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
           t.depression=aegisDepression;
         }
         if(main && ch.id==='titan' && drive==='megatracks'){
-          // A forward throw frees the XL sleeve above the glacis. Raise
-          // only enough to clear the folded booms through a broadside.
-          const stroke=H*.139;
-          raisedRace(bearing,stroke/scale+.068,.302,far);
-          t.lift={rest:yaw.position.y,stroke,start:.994,end:.86};
+          t.sweep=[-1.46,1.46];
           t.depression=titanDepression;
           for(const p of outriggers)if(p&&!p.down)bearing.add(titanWing(far,p,L/W));
-        }
-        if(main && ch.id==='titan' && drive==='legs'){
-          // The standing hull shoots down over the folded mantle. The
-          // tracked hull keeps its recessed turntable.
-          yaw.position.y+=(.103+raisedRace(bearing,.037,.265,far))*scale;
         }
         if(ch.id==='goliath')warhulkGun(t,main,mod.id,primary?.id??'',H,raised>0)
         if(main && ch.id==='leviathan')yaw.position.y=.373*H;
         if(main && ch.id==='bastion'){
-          const stroke=H*.257;
-          t.lift={rest:yaw.position.y,stroke,start:.28,end:-.32};
-          const neck=stroke/scale;
-          const sleeve=new T.Mesh(new T.CylinderGeometry(.21,.223,neck+.05,far?12:32));
-          sleeve.position.y=.048-neck/2;
-          sleeve.name='steel';
-          bearing.add(sleeve);
+          t.sweep=[-1.65,1.65];
+          t.depression=c=>.13+.14*T.MathUtils.smoothstep(c,.76,.99);
         }
         bake('bearing'+index,bearing,yaw,scale,scale,scale);
       }

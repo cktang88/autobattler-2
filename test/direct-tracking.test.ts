@@ -29,12 +29,12 @@ function scene(ctx:TestContext) {
     u.angle=0;
     const actor={rig,posed:false,fireLines:[] as object[]}, noop=()=>{};
     const view=Object.assign(Object.create(FieldView3D.prototype),{
-      time:1,alpha:1,curU:new Map(),prevU:new Map(),bu:new Map(),layer:{submit:noop},ruts:{stamp:noop},
+      time:1,alpha:1,cam:{k:4},curU:new Map(),prevU:new Map(),bu:new Map(),layer:{submit:noop},ruts:{stamp:noop},
       battle:{rotaryRate:()=>0,preaimTarget:()=>2,trackingLead:(_u:number,_m:number,_t:number,_x:number,_z:number,p:{y:number})=>p.y+=lead},
       offscreen:()=>false,baseHeight:()=>0,unitHeight:()=>height,
       trackVis:noop,heat:noop,drawShield:noop,drawBars:noop,farRank:noop
     });
-    const targets=new Map<number,{x:number;y:number;alive:boolean}>();
+    const targets=new Map<number,{x:number;y:number;alive:boolean;stats?:{fw:number;fh:number}}>();
     return {u,rig,targets,lines:actor.fireLines,pose:()=>view.poseUnit(u,actor,1/60,targets)};
   };
 }
@@ -71,7 +71,7 @@ test('Raider shares traverse during acquisition, then holds the waist when the s
     a.target=1; w.target=-1;
     const point=(angle:number,d=9)=>new Vector3(u.x+Math.cos(angle)*d,.55,u.y+Math.sin(angle)*d);
     targets.set(1,{x:point(0).x,y:point(0).z,alive:true});
-    targets.set(2,{x:point(w.angle).x,y:point(w.angle).z,alive:true});
+    targets.set(2,{x:point(w.angle).x,y:point(w.angle).z,alive:true,stats:{fw:1,fh:1}});
     for(let i=0;i<36;i++) pose();
     const waist=rig.turrets[0]!.yaw;
     const before=waist.rotation.y, axis=rig.muzzleDir(1,new Vector3())!;

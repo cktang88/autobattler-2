@@ -4,19 +4,13 @@ import {trackedBeds} from '../../../shared/mountgeo.ts'
 import type {Outrigger} from '../../../shared/outriggers.ts'
 import {MathUtils} from 'three'
 
-// The hoist gains clearance over the front quarters, gives it up above
-// the two chin arms, then opens the central shooting lane. The rear stop
-// follows the deck corners with a deeper slot above the winch fairlead.
+// The central channel has more clearance than the adjacent chin
+// stations. A fixed race carries the XL saddle between those shoulders.
 export function titanDepression(c:number){
-  const step=MathUtils.smoothstep
-  const forward=.217*step(c,.265,.525)-.158*step(c,.878,.94)+.168*step(c,.957,.991)
-  const aft=.13*step(-c,.19,.536)-.077*step(-c,.911,.97)
-  return .81+forward-aft
+  return .139+.083*MathUtils.smoothstep(c,.265,.525)-.076*MathUtils.smoothstep(c,.878,.94)
+    +.143*MathUtils.smoothstep(c,.957,.991)
 }
 
-// XL saddle for the tracked Titan. A large hollow ring sits over the
-// telescope. Neither the blast cheeks nor the powerpack cross the central
-// swept volume. The emitter, the rail and the arc gun need different feeds.
 export function titanBattery(far:boolean,id:string,axis:number){
   const {tools,finish}=makeShell(far)
   const mill=(s:number)=>crawler(tools,far,s,1,1,true)

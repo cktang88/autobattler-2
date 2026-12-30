@@ -123,16 +123,16 @@ export function aboveStop(up:Elevation,height:number,dx:number,dy:number,facing:
   const tube=up[2], cradle=up[4];
   if(tube && cradle){
     // The aiming origin is the resting pin. Translate back to the
-    // turntable, then measure from the fully raised rear fulcrum.
+    // turntable, then measure from the rear fulcrum.
     // A follower can toe in from either side of the saddle.
-    const [pin,sweep,arm,lift]=cradle;
+    const [pin,sweep,arm]=cradle;
     const d2=dx*dx+dy*dy+pin*(pin+2*(dy*Math.cos(facing)-dx*Math.sin(facing)));
     const along=sweep ? Math.sqrt(Math.max(0,d2-sweep*sweep)) :
       Math.max(0,Math.sqrt(Math.max(0,d2))-Math.abs(pin));
     reach=arm+Math.max(0,along-contact);
     // Allow for suspension travel at the top of the stroke, and the
     // small collar outside the release marker on a recoiling tube.
-    const high=Math.max(0,rise-lift-.032);
+    const high=Math.max(0,rise-.032);
     if(reach*reach+high*high < (tube+arm+.024)**2)return true;
   }else{
     if(reach>contact)reach-=contact;

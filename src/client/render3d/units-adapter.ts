@@ -571,7 +571,7 @@ export class Rig {
   }
 
   /** Point turret i at a direction in the unit's local frame (angle 0 = forward, +ve toward +z/right) */
-  aim(i: number, localAngle: number, dt: number, range?: number): void {
+  aim(i: number, localAngle: number, dt: number, distance = 10): void {
     const tu = this.turrets[i];
     if (!tu || tu.fixed) return;
     this.dirty = true;
@@ -585,7 +585,6 @@ export class Rig {
       return;
     }
     const x0 = tu.yaw.position.x, z0 = tu.yaw.position.z;
-    const distance = range ?? (tu.lift?.byRange ? tu.lift.start : 10);
     aimTurret(tu, x0 + Math.cos(localAngle) * distance, z0 + Math.sin(localAngle) * distance, dt, 22);
   }
   /** a shot from mount i: the barrel assembly slams back by k x the base recoil and runs out again at `rate` /s */
@@ -862,7 +861,7 @@ export class Rig {
         // distinguish spinning tubes from a separate rotating mechanism.
         const source = tpl.unit.turrets[tpl.turretNodes.get(i)!];
         const rotates = gun.spin && source.muzzles[tube % source.muzzles.length].parent === source.spin;
-        const yaw=gun.yaw.rotation.y, toe=gun.pitch.rotation.y, pitch=gun.pitch.rotation.z, lift=gun.yaw.position.y;
+        const yaw=gun.yaw.rotation.y, toe=gun.pitch.rotation.y, pitch=gun.pitch.rotation.z;
         layGun(gun, parent, point, tube, arc, rotates ? gun.spin : undefined);
         // A Raider can finish a shot on the second wrist without
         // recentering the entire chest. Reserve the worst-case parallax
@@ -887,7 +886,6 @@ export class Rig {
           if (gun.rocker || gun.sweep) {
             // The stop follows the intermediate bearing, including when
             // crossing the nose from one traverse limit to the other.
-            gun.yaw.position.y=lift+(gun.yaw.position.y-lift)*order.slew;
             limitPitch(gun,gun.pitch.rotation.z);
           }
         }

@@ -49,31 +49,3 @@ export function support(hull:T.Group, point:Outrigger, dims:T.Vector3, hullWidth
     strut('steel',at(-.078,d*.259),at(-.018,d*.259),.035,.035,8);
   }
 }
-
-// A rotating pedestal under the barrel trunnions. The skirt bottoms
-// inside the fixed deck, above which a narrower neck leaves space for
-// the depressed breech. Return the height above the deck in gun units.
-export function raisedRace(bearing:T.Group,height:number,radius:number,far:boolean) {
-  function tier(tag:string,low:number,high:number,bottom:number,top:number) {
-    const mesh=new T.Mesh(new T.CylinderGeometry(radius*top,radius*bottom,high-low,far?10:28));
-    mesh.name=tag;
-    mesh.position.y=(low+high)/2-height;
-    bearing.add(mesh);
-  }
-  tier('steel',-.024,height*.32,1.05,.98);
-  tier('armor',height*.29,height*.83,.988,.80);
-  tier('recess',height*.81,height+.009,.81,.83);
-  if(!far&&height>.08){
-    tier('trim',height*.21,height*.29,1.022,1.022);
-    // Cast radial webs tie the load into the full-width lower skirt.
-    for(let i=0;i<8;i++){
-      const a=i*Math.PI/4;
-      const rib=new T.Mesh(new T.BoxGeometry(.11*radius,.59*height,.17*radius));
-      rib.name='steel';
-      rib.position.set(.917*radius*Math.sin(a),-.457*height,.917*radius*Math.cos(a));
-      rib.rotation.set(-.24,a,0,'YXZ');
-      bearing.add(rib);
-    }
-  }
-  return height;
-}
