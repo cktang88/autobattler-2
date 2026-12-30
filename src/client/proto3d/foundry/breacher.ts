@@ -210,13 +210,49 @@ export function breacher(h:Tooling,far:boolean,offset:boolean){
     loft('armor',[[.065,.041,.17,.128,.172],[.153,.034,.217,.123,.176],
       [.315,.026,.148,.116,.177],[.452,-.045,.051,.045,.169]],1,.2)
     grille(.153,.22,.171,.122,.137,1)
-    for(const [tag,r,y,t] of [['steel',.235,.187,.224],['armor',.211,.219,.245],
-        ['recess',.171,.237,.253]] as const){
-      const row=(d:number,k:number):Point[]=>Array.from({length:n*2},(_,i)=>{
-        const a=Math.PI*i/n
-        return [x+.7174*d*Math.sin(a),k,z+d*Math.cos(a)]
-      })
-      h.shell(tag,[row(r,y),row(r*.96,t)])
+    // The bearing sits down inside a welded plinth. The two outboard
+    // braces wrap the final drive and carry the load into the left track.
+    // Stay under the swivelling feed loop even at maximum depression.
+    loft('steel',[[-.078,.128,.164,.12,z],[-.011,.096,.215,.206,z],
+      [.162,.067,.218,.229,z],[.271,.051,.184,.19,z],[.373,.018,.098,.123,z]],1,.23)
+    const race=(a:number,r:number,y:number):Point=>[x+.7174*r*Math.sin(a),y,z+r*Math.cos(a)]
+    const band=(tag:Surface,...profile:[number,number][])=>{
+      h.shell(tag,profile.map(([r,y])=>Array.from({length:n*2},(_,i)=>race(Math.PI*i/n,r,y))))
+    }
+    band('steel',[.221,.163],[.209,.217],[.196,.227])
+    band('recess',[.192,.223],[.189,.24])
+    band('steel',[.172,.236],[.169,.245],[.158,.25])
+    band('rubber',[.148,.248],[.141,.254])
+    for(const a of [.33,1.17,2.04,2.81,3.58,4.35,5.17,5.87]){
+      // Segment joints are deliberate service breaks in the outer race.
+      // Each keeper is stepped up from the sloping skirt to the captive lip.
+      const end=a>5.5?.279:.32
+      const sector=(r:number,y:number,d:number):Point[]=>[
+        race(a-d,r,y),race(a,r+.006,y),race(a+d,r,y),
+        race(a+d*.92,.171,y),race(a-d*.92,.171,y),
+      ]
+      h.shell('steel',[sector(.239,.181,end),sector(.218,.222,end),sector(.214,.232,end-.025)])
+      if(far)continue
+      for(const b of [a-.166,a+.166])fixing(race(b,.195,.232),up,.008)
+    }
+    for(const side of [-1,1]){
+      const c=side*.085
+      loft('armor',[[.073+c,.105,.181,.055,.354],[.109+c,.113,.207,.068,.351],
+        [.162+c,.112,.205,.065,.342],[.19+c,.102,.154,.054,.337]],-1,.23)
+      if(far)continue
+      plate('recess',[[.1+c,.202,-.357],[.113+c,.206,-.38],
+        [.154+c,.204,-.378],[.159+c,.202,-.356]],up,.004)
+      fixing([.133+c,.21,-.369],up,.009)
+    }
+    if(!far){
+      // Two narrow pressure lines leave the fixed side of the union
+      // and enter the access cover behind the gun.
+      for(const r of [.226,.244]){
+        const points:Point[]=[[-.126,.254,z+r*.4],[-.07,.257,z+r*.41],
+          race(-1.05,r,.224),race(-.64,r,.222),race(-.24,r,.204)]
+        for(let i=1;i<points.length;i++)rod('trim',points[i-1],points[i],.005)
+        rod('steel',points[0],points[1],.01)
+      }
     }
     loft('armor',[[-.207,.189,.263,.151],[-.05,.17,.267,.183],[.057,.122,.195,.139]])
     if(!far){
