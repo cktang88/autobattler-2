@@ -117,24 +117,36 @@ test('paired batteries cover the bow and tail together with clear approach and r
   }
 })
 
-test('both carrier drives train across the keel without any tube entering the adjacent battery',()=>{
-  for(const guns of [['avenger','sam'],['skyfortress','flak']])for(const far of [false,true]){
-    const u=build('carrier',guns,far)
+test('airship tubes stay outside the keel, adjacent batteries and their own trunnions',()=>{
+  for(const [id,guns] of [
+    ['carrier',['avenger','sam']],['carrier',['missilebattery','sam']],
+    ['carrier',['skyfortress','flak']],['dreadnought',['skyfortress','heavyflak','heavyflak']],
+    ['dreadnought',['avenger','cannon','cannon']],
+  ] as [string,string[]][])for(const far of [false,true]){
+    const u=build(id,guns,far)
     const meshes:T.Mesh[]=[]
     u.root.traverse(part=>{ if(part instanceof T.Mesh)meshes.push(part) })
     const parts=solidsFor(u,meshes)
-    u.root.position.y=2.3
+    // A wide rack can fit the external shell while its top row fires
+    // into the yoke. Include the yaw assembly in the occupied-bore test.
+    meshes.forEach((m,i)=>{if(m.name.startsWith('bearing'))parts.owner[i]=-1})
+    u.root.position.y=id==='carrier'?2.3:2.6
     u.root.scale.setScalar(foundryScale(u.S))
     u.root.updateMatrixWorld(true)
     const start=new T.Vector3(),tip=new T.Vector3(),axis=new T.Vector3()
-    for(const radius of [4,12])for(let j=0;j<24;j++){
+    for(const radius of [3,4,6,12])for(let j=0;j<24;j++){
       const yaw=j*Math.PI/12
-      const target=new T.Vector3(radius*Math.cos(yaw),guns[0]==='skyfortress'?3.3:.37,radius*Math.sin(yaw))
-      for(const t of u.turrets){
-        layGun(t,t.yaw.parent!.matrixWorld,target,0)
+      const targets=guns.map(key=>{
+        const m=MODULE_BY_ID.get(key)!
+        const y=radius===12?(m.targetsGround?.37:3.3):m.targetsAir?2.3:.42
+        return new T.Vector3(radius*Math.cos(yaw),y,radius*Math.sin(yaw))
+      })
+      for(const [i,t] of u.turrets.entries()){
+        layGun(t,t.yaw.parent!.matrixWorld,targets[i],0)
         t.yaw.updateMatrixWorld(true)
       }
       for(const [i,t] of u.turrets.entries()){
+        const target=targets[i]
         for(const [tube,muzzle] of t.muzzles.entries()){
           const rotor=t.spin && muzzle.parent===t.spin ? t.spin : undefined
           layGun(t,t.yaw.parent!.matrixWorld,target,tube,false,rotor)

@@ -1,3 +1,4 @@
+import {MathUtils} from 'three'
 import type {Tooling} from './platforms.ts'
 import {makeShell,type Frame,type Point,type Surface} from './hulls.ts'
 import type {Outrigger} from '../../../shared/outriggers.ts'
@@ -191,6 +192,20 @@ export function shipRace(point:Outrigger,far:boolean,aspect:number,id:'carrier'|
     }
   }
   return finish()
+}
+
+// A mechanical stop follows the train angle. The forward half of the
+// ventral field of fire stays open. When training aft the tube must
+// pass below the pressure hulls. Above deck the bow mount passes over
+// the bridge, while each shoulder mount dips deepest fore and aft.
+export function navalStop(id:string,weapon:string,down:boolean):(cosYaw:number)=>number{
+  if(down){
+    if(weapon==='sam'||weapon==='missilebattery')return ()=>.439
+    return c=>.198+.163*Math.max(c,0)
+  }
+  if(id==='carrier')return weapon==='flak'?()=>.461:()=>.407
+  if(weapon==='skyfortress')return c=>.215+.342*(1-MathUtils.smoothstep(-c,.459,.976))
+  return c=>.294+.215*MathUtils.smoothstep(-c,.07,.58)+.286*MathUtils.smoothstep(c,.775,1)
 }
 
 // The cradle turns with its gun while a pair of transverse trunnions

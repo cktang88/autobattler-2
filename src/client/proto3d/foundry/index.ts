@@ -11,7 +11,7 @@ import { inductionShield } from './induction.ts'
 import { liftFans } from './impeller.ts'
 import { lightWalker, walkingDrive, raiderCradle } from './lightWalker.ts'
 import { peregrine } from './peregrine.ts'
-import { navalCradle, shipRace } from './liftShips.ts'
+import { navalCradle, navalStop, shipRace } from './liftShips.ts'
 import { weaverPin, weaverYoke } from './weaverTitan.ts'
 import { spiderCarriage, spiderChassis } from './weaver.ts'
 import { heavyMantle } from './heavywalker.ts'
@@ -445,7 +445,14 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
       else yaw.position.set(x*L,y*H,z*W);
       if(!fixed){
         const underRack=ch.id==='titan'&&outrigger.down&&mod.id==='missilebattery';
-        const offset=underRack?.345:.198;
+        // A suspended battery needs clearance above the top row of
+        // cells. The carrier's four-row pack has the deepest yoke.
+        const offset=underRack?.345:ship?(mod.id==='missilebattery'?.361:rack?.311:.252):.198;
+        if(ship){
+          const stop=navalStop(ch.id,mod.id,!!outrigger.down);
+          if(outrigger.down)t.elevation=stop;
+          else t.depression=stop;
+        }
         const mount=ship?navalCradle(far,offset,rack):station('yoke',.30,false,far,0,mod.id,mod.category,offset,giant,0,false,underRack?'titan':'');
         if(ch.id==='monolith'&&outrigger.down)mount.add(monolithSling(far))
         if(outrigger.down)mount.rotation.x=Math.PI;

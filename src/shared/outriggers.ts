@@ -65,19 +65,22 @@ export function outboardStations(id:string, arms:ModuleDef[], drive:string) {
         const x=aa?(second?.162:-.214):(second?.107:.407);
         down=!aa;
         root=aa?[x,second?.119:.177,z]:[x-.19,-.012,z*.825];
-        seat=[x,aa?(second?.323:.335):(second?-.134:-.137),z];
+        // Stagger the second chin vertically as well as laterally
+        // when the primary carries four rows of loaded missile cells.
+        const chin=second?(arms[0].id==='missilebattery'?-.205:-.134):-.137;
+        seat=[x,aa?(second?.323:.335):chin,z];
       }else if(m.mount==='L'){
         // The cruiser has a protected chin turret. Only its anti-air
         // variant occupies the top station ahead of the bridge.
         down=!aa;
         root=aa?[.264,.156,0]:[.222,-.065,0];
-        seat=aa?[.287,.391,0]:[.282,-.171,0];
+        seat=aa?[.287,.404,0]:[.282,-.171,0];
       }else{
         // Independent shoulder magazines leave the middle channel
         // clear for a large battery firing fore or aft.
         down=!aa;
-        root=aa?[.113,.112,.269]:[-.009,-.051,.228];
-        seat=aa?[.113,.367,.269]:[.054,-.197,.252];
+        root=aa?[.048,.098,.268]:[-.056,-.047,.202];
+        seat=aa?[.048,.395,.299]:[-.064,-.197,.236];
       }
     } else if(id==='titan'&&drive==='megatracks'){
       // Keep the two low races ahead of the lead sprockets. The
