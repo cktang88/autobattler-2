@@ -1164,7 +1164,7 @@ class RailBeams {
 }
 
 interface BoltFx extends ArcTracking {
-  a:THREE.Vector3; b:THREE.Vector3; path:ArcPath;
+  a:THREE.Vector3; b:THREE.Vector3; path:ArcPath; flare:number;
   r:number; g:number; bColor:number; w:number;
   life:number; age:number;
 }
@@ -1627,6 +1627,7 @@ export class Fx3D {
   private bolts: BoltFx[] = [];
   private readonly electrodes=Array.from({length:4},()=>new THREE.Vector3());
   private readonly ionFocus=new THREE.Vector3();
+  private readonly ionAxis=new THREE.Vector3();
   /** firebrands: burning chunks flung out of a blast, each trailing flame and a thin smoke streak (x y z vx vy vz life max size acc) */
   private brands: number[][] = [];
   private later: { t: number; fn: () => void }[] = [];
@@ -2040,17 +2041,14 @@ export class Fx3D {
     w=.009, life=.17, flare=.13, tracking?:ArcTracking):void {
     if (!(Math.hypot(bx-ax,by-ay,bz-az)>1e-4)) return;
     this.bolts.push({
-      a:new THREE.Vector3(ax,ay,az), b:new THREE.Vector3(bx,by,bz),
+      a:tracking?.link?.source??new THREE.Vector3(ax,ay,az), b:tracking?.link?.target??new THREE.Vector3(bx,by,bz), flare,
       path:new ArcPath((Math.random()*1e9)|0),
       r:color.r, g:color.g, bColor:color.b, w, life, age:-1, ...tracking,
     });
     if (this.bolts.length>600) this.bolts.shift();
-    // The target's strike remains on the metal as the plasma fades.
-    this.add.emit(bx,by,bz,0,0,0,life*.86,flare*1.35,flare*.29,0,0,0,0,RAMPS.bolt,this.hdr*.77);
-    if (tracking?.emitter) {
-      this.add.emit(ax,ay,az,0,0,0,.049,flare,flare*.22,0,0,0,0,RAMPS.bolt,this.hdr*.62);
-      this.lights.pulse(this.eye,ax,ay,az,.25+flare*3,.072,color,this.hdr*.42);
-    }
+    // Hull crackle has no staged leader. A real discharge lights its
+    // contact and terminals together when the corresponding link arrives.
+    if (!tracking?.link) this.add.emit(bx,by,bz,0,0,0,life*.86,flare*1.35,flare*.29,0,0,0,0,RAMPS.bolt,this.hdr*.77);
   }
 
   /** Hot ejecta flash off the contact and the reflected spill cools
@@ -3165,26 +3163,48 @@ export class Fx3D {
     this.scrap.update(dt);
     this.rails.update(dt);
     this.beams.begin(this.time);
-    for (let i=this.bolts.length-1; i>=0; --i) {
-      const f=this.bolts[i];
+    // Process in firing order. A child uses the live armor point just
+    // updated by its parent. Compact once even during a storm barrage.
+    let kept=0;
+    for (const f of this.bolts) {
       f.age=f.age<0 ? 0 : f.age+dt;
-      if (f.age>=f.life || f.blocked?.()) { this.bolts.splice(i,1); continue; }
+      const elapsed=f.age-(f.link?.delay??0);
+      if (elapsed>=f.life || f.blocked?.()) continue;
       if (f.emitter) {
         const tip=f.emitter();
-        if (!tip) { this.bolts.splice(i,1); continue; }
+        if (!tip) continue;
         f.a.copy(tip);
       }
+      this.bolts[kept++]=f;
+      if (elapsed<0) continue;
       const hit=f.contact?.(f.a);
       if (hit) f.b.copy(hit);
-      const t=f.age/f.life, path=f.path;
+      const t=elapsed/f.life, path=f.path;
       const power=arcEnergy(t)*this.hdr;
-      const pins=this.electrodes, n=f.electrodes?.(pins)??0;
+      const pins=this.electrodes, axis=this.ionAxis, n=f.electrodes?.(pins,axis)??0;
+      if (f.link && f.flare>0) {
+        const a=f.a,b=f.b,s=f.flare,color=_rc.setRGB(f.r,f.g,f.bColor);
+        this.add.emit(b.x,b.y,b.z,0,0,0,f.life*.68,s*1.17,s*.19,0,0,0,0,RAMPS.bolt,this.hdr*.65);
+        this.arcStrike(b.x,b.y,b.z,a,s,color);
+        if (f.emitter) {
+          // No detached ball of light between a pair of actual electrodes.
+          for (let j=0;j<Math.max(1,n);j++) {
+            const tip=n ? pins[j] : a;
+            this.add.emit(tip.x,tip.y,tip.z,0,0,0,.04,s*.49,s*.11,0,0,0,0,RAMPS.bolt,this.hdr*.42);
+          }
+          this.lights.pulse(this.eye,a.x,a.y,a.z,.25+s*3,.07,color,this.hdr*.29);
+        }
+        f.flare=0;
+      }
       const join=this.ionFocus.copy(f.a);
       if (n>1) {
-        // A tiny V of plasma bridges the live terminals. All channels
-        // then share one ionized path. Keep the join ahead of the tips.
-        const gap=pins[0].distanceTo(pins[1]), d=f.a.distanceTo(f.b);
-        join.lerp(f.b,Math.min(.23,1.58*gap/Math.max(.001,d)));
+        const gap=pins[0].distanceTo(pins[1]);
+        join.set(0,0,0);
+        for(let j=0;j<n;j++) join.add(pins[j]);
+        join.multiplyScalar(1/n);
+        // Even when the target is below the tower, bridge the terminals
+        // in free air above the ceramic cage before bending to the target.
+        join.addScaledVector(axis,Math.min(gap*1.43,join.distanceTo(f.b)*.27));
         for(let j=0;j<n;j++){
           const pt=pins[j], k=power*(n===2?.96:.74);
           this.beams.seg(pt.x,pt.y,pt.z,join.x,join.y,join.z,f.w*1.52,
@@ -3197,12 +3217,13 @@ export class Fx3D {
         const main=j<path.spine;
         const tail=main ? 1 : 1-((j-path.spine)%4)*.22;
         const w=f.w * (main ? 2.92 : 1.74*tail);
-        const k=power * (main ? 1.78 : 1.56*tail);
+        const k=power * (main ? (f.link && !f.link.source ? 2.07 : 1.55) : 1.21*tail);
         const a=path.parent(j)*3,b=j*3;
         this.beams.seg(p[a],p[a+1],p[a+2],p[b],p[b+1],p[b+2],w,
           (.046+f.r)*k,(.095+f.g)*k,(.18+f.bColor)*k,0,main?-1:-.74);
       }
     }
+    this.bolts.length=kept;
     this.beams.end();
   }
 

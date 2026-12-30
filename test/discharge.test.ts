@@ -91,3 +91,21 @@ test('the discharge starts at every posed terminal on both mesh tiers', () => {
     }
   }
 });
+
+test('the lightning bridge rises above an upright tower and leaves a pitched battery along its live axis', () => {
+  const pins=Array.from({length:4},()=>new Vector3()),axis=new Vector3();
+  for(const chassis of ['monolith','arachne','titan','riot']) for(const far of [false,true]) {
+    const id=chassis==='titan'?'stormcore':chassis==='riot'?'tesla':'stormtower';
+    const mounts=CHASSIS_BY_ID.get(chassis)!.mounts.map((_,i)=>i===(chassis==='arachne'?1:0)?id:null);
+    const rig=buildFoundryUnit({id,name:id,chassis,mobility:frameDrive(chassis),mounts},0,far,()=>new Mesh());
+    const gun=rig.turrets[0];
+    gun.yaw.rotation.y=-.64;
+    gun.pitch.rotation.z=-.43;
+    rig.root.updateMatrixWorld(true);
+    const n=readElectrodes(gun,pins,axis);
+    assert.ok(n>=2);
+    const forward=chassis==='monolith'?new Vector3(0,1,0):new Vector3(1,0,0).transformDirection(gun.muzzles[0].matrixWorld);
+    assert.ok(axis.dot(forward)>.99999,chassis);
+    for (let i=1;i<n;i++) assert.ok(Math.abs(pins[i].clone().sub(pins[0]).dot(axis))<1e-5);
+  }
+});

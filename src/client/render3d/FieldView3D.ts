@@ -3184,7 +3184,7 @@ export class FieldView3D implements BattleView {
             ? () => this.posedRig(unit)?.muzzleWorld(mount,lens,tube)??(this.bu.has(unit)?origin:null) : undefined;
           const contact = this.armorContact(end,byId);
           const electrodes=emitter && mount!==undefined
-            ? (out:THREE.Vector3[]) => readElectrodes(this.posedRig(unit)?.turrets[mount],out)
+            ? (out:THREE.Vector3[],axis:THREE.Vector3) => readElectrodes(this.posedRig(unit)?.turrets[mount],out,axis)
             : undefined;
           if (i===1 && shooter && mount!==undefined) {
             const victim=end.target===undefined ? undefined : byId.get(end.target);
@@ -3198,8 +3198,10 @@ export class FieldView3D implements BattleView {
             const surface=contact?.(from);
             if (surface) point.copy(surface);
             fx.lightning(from.x,from.y,from.z,point.x,point.y,point.z,
-              color,spec.width,spec.life,spec.flash,{emitter,electrodes,contact,blocked});
-            fx.arcStrike(point.x,point.y,point.z,from,spec.flash,color);
+              color,spec.width,spec.life,spec.flash,{
+                emitter,electrodes,contact,blocked:i===1 ? blocked : undefined,
+                link:{source:i>1 ? origin : undefined,target:point,delay:spec.delay}
+              });
           });
         }
         break;

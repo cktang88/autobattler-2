@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { InstancedBufferGeometry, InstancedMesh, Matrix4, Mesh, Vector3 } from 'three';
+import { Color, InstancedBufferGeometry, InstancedMesh, Matrix4, Mesh, Vector3 } from 'three';
 import { PressureFronts } from '../src/client/render3d/pressureFront.ts';
 import { Fx3D, type MuzzleKind } from '../src/client/render3d/fx3d.ts';
 
@@ -137,4 +137,26 @@ test('a single concussion front expands to the precise splash edge, decelerates 
   fronts.clear();
   fronts.submit(sink,11.1);
   assert.equal(radii.length,4+64);
+}));
+
+test('chain strikes step between moving contacts with each flash occurring only once',()=>withEffects(fx=>{
+  const first=new Vector3(1,1,0), second=new Vector3(2,1,0), color=new Color(0x5088ff);
+  const strikes:number[][]=[];
+  let x=1;
+  fx.arcStrike=(tx,_y,_z,source)=>{strikes.push([tx,source.x]);};
+  fx.lightning(0,1,0,1,1,0,color,.021,.2,.1,{
+    link:{target:first,delay:0}, contact:()=>new Vector3(x,1,0),
+  });
+  fx.lightning(1,1,0,2,1,0,color,.01,.16,.07,{
+    link:{source:first,target:second,delay:.034},
+  });
+  fx.update(.017);
+  fx.update(.017);
+  assert.deepEqual(strikes,[[1,0]]);
+  x=1.2;
+  fx.update(.017);
+  fx.update(.017);
+  assert.deepEqual(strikes,[[1,0],[2,1.2]]);
+  fx.update(.23);
+  assert.equal(fx['bolts'].length,0);
 }));

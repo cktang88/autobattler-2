@@ -7,7 +7,10 @@ import type { Object3D, Vector3 } from 'three';
 export type ArcContact = (origin:Vector3) => Vector3 | null;
 export interface ArcTracking {
   emitter?: () => Vector3 | null;
-  electrodes?: (into:Vector3[]) => number;
+  electrodes?: (into:Vector3[], direction:Vector3) => number;
+  /** Neighbouring links share one moving surface contact. Release the
+   * optical stroke a few frames after its parent breaks down. */
+  link?: { source?: Vector3; target: Vector3; delay: number };
   contact?: ArcContact;
   blocked?: () => boolean;
 }
@@ -15,9 +18,15 @@ export interface ArcTracking {
 // The Tempest fires from one of three separately indexed barrels.
 // A forked Tesla gun, by contrast, has one sight line between the pins.
 // Read the contacts from the same recoil transforms in either case.
-export function readElectrodes(gun:{muzzles:Object3D[];electrodes?:Vector3[]}|null|undefined,out:Vector3[]) {
+export function readElectrodes(gun:{muzzles:Object3D[];electrodes?:Vector3[]}|null|undefined,out:Vector3[],direction?:Vector3) {
   if (!gun?.muzzles.length) return 0;
   const m=gun.muzzles, offsets=gun.electrodes;
+  // Most terminal plates are perpendicular to the local X axis.
+  // Monolith's upright crown is mounted horizontally on the turntable.
+  if (direction) {
+    const upright=offsets?.some(p=>Math.abs(p.x)>1e-5);
+    direction.set(upright ? 0 : 1,upright ? 1 : 0,0).transformDirection(m[0].matrixWorld);
+  }
   const n=Math.min(out.length,offsets?.length??m.length);
   for(let i=0;i<n;i++) {
     if (offsets) out[i].copy(offsets[i]).applyMatrix4(m[0].matrixWorld);
@@ -30,11 +39,15 @@ export function readElectrodes(gun:{muzzles:Object3D[];electrodes?:Vector3[]}|nu
  * pixel coverage. A minor jump gets less current than the first hit. */
 export function discharge(size:number, damage:number, jump:number) {
   const power = Math.min(1, Math.sqrt(Math.max(0, size * .23 + damage / 480)));
-  const carry = 1 / (1 + .18 * Math.max(0, jump));
+  const carry = 1 / (1 + .26 * Math.max(0, jump));
+  // Resolve the first few hops explicitly at 30 Hz. A longer chain
+  // accelerates toward the end so an old contact never trails far behind.
+  const delay = .034 * Math.min(3,jump) + .012*Math.max(0,jump-3);
   return {
     width: (.0021 + .028 * power * power) * carry,
     flash: (.046 + .43 * power * power) * carry,
-    life: .111 + .105 * power * carry,
+    life: (.173 + .062*power) * (.67+.33*carry),
+    delay,
   };
 }
 
@@ -70,13 +83,13 @@ export class ArcPath {
     this.epoch = epoch;
     const random = noise(this.seed + epoch * 7919);
     const n = Math.max(4, Math.min(24, Math.ceil(span * 2.4)));
-    const amp = Math.min(.38, span*.057);
+    const amp = Math.min(.41, span*.081);
     const s = this.shape;
     this.spine = n + 1;
     this.count = this.spine;
     let a=0, b=0;
     for(let i=0;i<=n;i++) {
-      const t=i/n;
+      const t=i===0 || i===n ? i/n : (i + (random()-.5)*.67)/n;
       const cut = i<2 || i===n ? 0 : amp * Math.sin(t * Math.PI);
       // The short straight leader exits along the bore before breaking up.
       a = .54*a + random()-.5;
