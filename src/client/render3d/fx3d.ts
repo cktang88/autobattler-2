@@ -9,6 +9,7 @@
 import * as THREE from 'three';
 import { BlastExposure, particleStep } from './combatTiming.ts';
 import { BattleResidue } from './battleResidue.ts';
+import { ArcPath, arcEnergy, type ArcTracking } from './discharge.ts';
 import { rapidFlash } from './ordnance.ts';
 import { plumeNoise } from './plumeNoise.ts';
 import { FlashLights } from './flashLights.ts';
@@ -1121,49 +1122,10 @@ class RailBeams {
   dispose(): void { this.geo.dispose(); this.mat.dispose(); }
 }
 
-interface BoltFx {
-  ax: number; ay: number; az: number; bx: number; by: number; bz: number;
-  r: number; g: number; b: number; w: number;
-  life: number; max: number; seed: number; roll: number; pts: number[];
-}
-
-function mulberry(a: number) { return () => { a = (a + 0x6d2b79f5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
-
-/** jagged path a -> b with a few side branches; returns flat [x,y,z,...] polyline segments as pairs */
-function jag(f: BoltFx, rnd: () => number, out: number[]): void {
-  out.length = 0;
-  const dx = f.bx - f.ax, dy = f.by - f.ay, dz = f.bz - f.az;
-  const len = Math.hypot(dx, dy, dz);
-  const n = clamp(Math.round(len / 0.45), 4, 16);
-  // perpendicular basis
-  const nx = dx / len, ny = dy / len, nz = dz / len;
-  let px = -nz, py = 0, pz = nx;
-  const pl = Math.hypot(px, pz) || 1; px /= pl; pz /= pl;
-  const qx = ny * pz - nz * py, qy = nz * px - nx * pz, qz = nx * py - ny * px;
-  const amp = Math.min(0.5, 0.06 + len * 0.045);
-  let lx = f.ax, ly = f.ay, lz = f.az;
-  const pts: number[][] = [[f.ax, f.ay, f.az]];
-  for (let i = 1; i <= n; i++) {
-    const t = i / n, e = i === n ? 0 : Math.sin(t * Math.PI) ** 0.6;
-    const a = (rnd() - 0.5) * 2 * amp * e, b = (rnd() - 0.5) * 2 * amp * e;
-    const x = f.ax + dx * t + px * a + qx * b, y = f.ay + dy * t + py * a + qy * b, z = f.az + dz * t + pz * a + qz * b;
-    out.push(lx, ly, lz, x, Math.max(0.05, y), z);
-    lx = x; ly = Math.max(0.05, y); lz = z;
-    pts.push([x, ly, z]);
-  }
-  // branches
-  const nb = len > 2 ? 1 + Math.floor(rnd() * 3) : rnd() < 0.5 ? 1 : 0;
-  for (let k = 0; k < nb; k++) {
-    const s = pts[1 + Math.floor(rnd() * (pts.length - 2))] ?? pts[1];
-    const ang = rnd() * 6.283, bl = len * (0.12 + rnd() * 0.18);
-    const bdx = nx * 0.7 + (px * Math.cos(ang) + qx * Math.sin(ang)) * 0.7, bdy = ny * 0.7 + (py * Math.cos(ang) + qy * Math.sin(ang)) * 0.7, bdz = nz * 0.7 + (pz * Math.cos(ang) + qz * Math.sin(ang)) * 0.7;
-    let ux = s[0], uy = s[1], uz = s[2];
-    for (let i = 1; i <= 3; i++) {
-      const x = s[0] + bdx * bl * (i / 3) + (rnd() - 0.5) * amp * 0.8, y = Math.max(0.05, s[1] + bdy * bl * (i / 3) + (rnd() - 0.5) * amp * 0.6), z = s[2] + bdz * bl * (i / 3) + (rnd() - 0.5) * amp * 0.8;
-      out.push(ux, uy, uz, x, y, z);
-      ux = x; uy = y; uz = z;
-    }
-  }
+interface BoltFx extends ArcTracking {
+  a:THREE.Vector3; b:THREE.Vector3; path:ArcPath;
+  r:number; g:number; bColor:number; w:number;
+  life:number; age:number;
 }
 
 /* ------------------------------------------------------------------------------------------------ projectiles */
@@ -1959,12 +1921,35 @@ export class Fx3D {
     }
   }
 
-  lightning(ax: number, ay: number, az: number, bx: number, by: number, bz: number, color: THREE.Color, w = 0.07, life = 0.2, flare = 1): void {
-    // a zero-length arc has no direction: jag() would fill the instance buffer with NaN
-    if (!(Math.hypot(bx - ax, by - ay, bz - az) > 1e-4)) return;
-    this.bolts.push({ ax, ay, az, bx, by, bz, r: color.r, g: color.g, b: color.b, w, life, max: life, seed: (Math.random() * 1e9) | 0, roll: -1, pts: [] });
-    if (this.bolts.length > 600) this.bolts.shift();
-    this.add.emit(bx, by, bz, 0, 0, 0, life, 0.6*flare, flare, 0, 0, 0, 0, RAMPS.bolt, this.hdr*flare);
+  lightning(ax:number, ay:number, az:number, bx:number, by:number, bz:number, color:THREE.Color,
+    w=.009, life=.17, flare=.13, tracking?:ArcTracking):void {
+    if (!(Math.hypot(bx-ax,by-ay,bz-az)>1e-4)) return;
+    this.bolts.push({
+      a:new THREE.Vector3(ax,ay,az), b:new THREE.Vector3(bx,by,bz),
+      path:new ArcPath((Math.random()*1e9)|0),
+      r:color.r, g:color.g, bColor:color.b, w, life, age:-1, ...tracking,
+    });
+    if (this.bolts.length>600) this.bolts.shift();
+    // The target's strike remains on the metal as the plasma fades.
+    this.add.emit(bx,by,bz,0,0,0,life*.86,flare*1.35,flare*.29,0,0,0,0,RAMPS.bolt,this.hdr*.77);
+    if (tracking?.emitter) {
+      this.add.emit(ax,ay,az,0,0,0,.049,flare,flare*.22,0,0,0,0,RAMPS.bolt,this.hdr*.62);
+      this.lights.pulse(this.eye,ax,ay,az,.25+flare*3,.072,color,this.hdr*.42);
+    }
+  }
+
+  /** Hot ejecta flash off the contact and the reflected spill cools
+   * behind the second stroke. No full-size EMP ring on each link. */
+  arcStrike(x:number,y:number,z:number,source:THREE.Vector3,flash:number,color:THREE.Color):void {
+    const dx=source.x-x, dz=source.z-z, span=Math.hypot(dx,dz)||1;
+    const h=this.hdr, n=this.lodN(2+12*flash);
+    this.lights.pulse(this.eye,x,y+.054,z,.49+3.2*flash,.118,color,h*(.39+flash));
+    this.spill(x,y,z,.44+2.5*flash,.125,RAMPS.ionSpill,h*(.17+.25*flash));
+    for(let i=0;i<n;i++) {
+      const speed=R(.6,2.2+flash*5)/span, side=R(-2.1,2.1)/span;
+      this.add.emit(x,y,z,dx*speed-dz*side,R(.55,3.3+flash*3),dz*speed+dx*side,
+        R(.087,.27),R(.022,.061)+.068*flash,.012,0,1.38,-12,3,i%3?RAMPS.bolt:RAMPS.spark,h*1.17);
+    }
   }
 
   /** short crackle of arcs crawling over a stunned hull */
@@ -1972,7 +1957,7 @@ export class Fx3D {
     if (this.bolts.length > 380) return;
     const a = Math.random() * 6.283, b = a + R(0.8, 2.4);
     const col = _col.set('#9fd0ff');
-    this.lightning(x + Math.cos(a) * hx, y + R(-0.1, 0.25), z + Math.sin(a) * hz, x + Math.cos(b) * hx, y + R(-0.1, 0.25), z + Math.sin(b) * hz, col, 0.035, 0.1);
+    this.lightning(x + Math.cos(a) * hx, y + R(-0.1, 0.25), z + Math.sin(a) * hz, x + Math.cos(b) * hx, y + R(-0.1, 0.25), z + Math.sin(b) * hz, col, .007, .1, .075);
   }
 
   /* --------------------------------------------------------------------------------------------- status */
@@ -3038,21 +3023,29 @@ export class Fx3D {
     this.scrap.update(dt);
     this.rails.update(dt);
     this.channels.update(dt, this.hdr);
-    // bolts: rebuilt each frame; lightning re-rolls its jag every 45 ms
     this.beams.begin(this.time);
-    for (let i = this.bolts.length - 1; i >= 0; i--) {
-      const f = this.bolts[i];
-      f.life -= dt;
-      if (f.life <= 0) { this.bolts.splice(i, 1); continue; }
-      const k = f.life / f.max, a = k < 0.5 ? k * 2 : 1;
-      const roll = Math.floor((f.max - f.life) / 0.045);
-      if (roll !== f.roll) { f.roll = roll; jag(f, mulberry(f.seed + roll * 7919), f.pts); }
-      const p = f.pts;
-      for (let j = 0; j + 5 < p.length; j += 6) {
-        const main = j < 16 * 6 && j / 6 < clamp(Math.round(Math.hypot(f.bx - f.ax, f.by - f.ay, f.bz - f.az) / 0.45), 4, 16);
-        const w = main ? f.w : f.w * 0.6;
-        const k = a * this.hdr;
-        this.beams.seg(p[j], p[j + 1], p[j + 2], p[j + 3], p[j + 4], p[j + 5], w * 2.6, (0.2 + f.r * 1.6) * k, (0.2 + f.g * 1.6) * k, (0.2 + f.b * 1.6) * k, 0, 1.4);
+    for (let i=this.bolts.length-1; i>=0; --i) {
+      const f=this.bolts[i];
+      f.age=f.age<0 ? 0 : f.age+dt;
+      if (f.age>=f.life || f.blocked?.()) { this.bolts.splice(i,1); continue; }
+      if (f.emitter) {
+        const tip=f.emitter();
+        if (!tip) { this.bolts.splice(i,1); continue; }
+        f.a.copy(tip);
+      }
+      const hit=f.contact?.(f.a);
+      if (hit) f.b.copy(hit);
+      const t=f.age/f.life, path=f.path;
+      if (!path.project(f.a,f.b,t)) continue;
+      const p=path.xyz, power=arcEnergy(t)*this.hdr;
+      for(let j=1;j<path.count;j++) {
+        const main=j<path.spine;
+        const tail=main ? 1 : 1-((j-path.spine)%4)*.22;
+        const w=f.w * (main ? 2.24 : .98*tail);
+        const k=power * (main ? 1.36 : .87*tail);
+        const a=path.parent(j)*3,b=j*3;
+        this.beams.seg(p[a],p[a+1],p[a+2],p[b],p[b+1],p[b+2],w,
+          (.046+f.r)*k,(.095+f.g)*k,(.18+f.bColor)*k,0,main?.71:.48);
       }
     }
     this.beams.end();

@@ -3,6 +3,7 @@ import { beamSurface } from './bore-clearance.ts';
 import { fitToolStroke, seatTool } from './toolReach.ts';
 import { Booster } from './booster.ts';
 import { GravityRelease, dispenserCell } from './gravity-release.ts';
+import { discharge, type ArcContact } from './discharge.ts';
 import { ordnanceScale } from './ordnance.ts';
 import { BattleQueue } from './battleQueue.ts'
 import { ToolContacts } from './toolContact.ts';
@@ -1494,7 +1495,7 @@ export class FieldView3D implements BattleView {
           const pivot = _v3.setFromMatrixPosition(drive.pitch.matrixWorld);
           const dx = target.x - pivot.x, dz = target.y - pivot.z;
           let range = Math.hypot(dx, dz);
-          const ray = def.projectile === 'beam' || def.projectile === 'rail';
+          const ray = def.projectile === 'beam' || def.projectile === 'rail' || def.projectile === 'lightning';
           if (ray) {
             // Beams terminate at the facing surface, as in shotEnd().
             const victim = this.bu.get(id)?.rig;
@@ -2767,6 +2768,36 @@ export class FieldView3D implements BattleView {
     return { x: c.x + ((x1 - c.x) / d) * r, y: c.y + ((y1 - c.y) / d) * r, target: t.id };
   }
 
+  /** Track one armor contact for a beam or an electrical discharge. */
+  private armorContact(end:{x:number;y:number;target?:number},byId:Map<number,SimUnit>):ArcContact|undefined {
+    const target=end.target;
+    const victim = target !== undefined ? byId.get(target) : undefined;
+    if (victim && target !== undefined) {
+      const center = this.drawnAt(victim);
+      const offsetX = end.x-center.x, offsetZ = end.y-center.y;
+      const offsetY = aimHeight(this.bu.get(target)!.rig);
+      const point = new THREE.Vector3();
+      let depth=0, sampled=-1;
+      return from => {
+        const rig = this.posedRig(target);
+        if (!rig) return null;
+        const pos = rig.root.position;
+        point.set(pos.x+offsetX,pos.y+offsetY,pos.z+offsetZ);
+        // Resolve detailed armor on a simulation tick. Interpolate
+        // along the current bore on intermediate display frames.
+        // Shields and distant vehicles retain the analytic contact.
+        const span = Math.min(rig.L,rig.W);
+        if (victim.shield>0 || victim.auraShield>0 || rig.inFormation || span*this.cam.k < 72) return point;
+        if (sampled!==this.curTick) {
+          sampled=this.curTick;
+          depth=beamSurface(rig.tpl.solids,rig,from,point,span*.58);
+        }
+        const length=from.distanceTo(point);
+        return length>.01 ? point.lerp(from,Math.min(.999,-depth/length)) : point;
+      };
+    }
+  }
+
   /** where a live unit is drawn this frame (the same interpolation poseUnit uses) */
   private drawnAt(u: SimUnit): { x: number; y: number } {
     const c = this.curU.get(u.id), pr = this.prevU.get(u.id) ?? c;
@@ -2909,32 +2940,7 @@ export class FieldView3D implements BattleView {
             return tip.lerp(branch, Math.min(.25,1.12/Math.max(.001,tip.distanceTo(branch))));
           } : undefined;
         const target = end.target;
-        const victim = target !== undefined ? byId.get(target) : undefined;
-        let contact: ((from:THREE.Vector3) => THREE.Vector3 | null) | undefined;
-        if (victim && target !== undefined) {
-          const center = this.drawnAt(victim);
-          const offsetX = end.x-center.x, offsetZ = end.y-center.y;
-          const offsetY = aimHeight(this.bu.get(target)!.rig);
-          const point = new THREE.Vector3();
-          let depth=0, sampled=-1;
-          contact = from => {
-            const rig = this.posedRig(target);
-            if (!rig) return null;
-            const pos = rig.root.position;
-            point.set(pos.x+offsetX,pos.y+offsetY,pos.z+offsetZ);
-            // Resolve detailed armor on a simulation tick. Interpolate
-            // along the current bore on intermediate display frames.
-            // Shields and distant vehicles retain the analytic contact.
-            const span = Math.min(rig.L,rig.W);
-            if (victim.shield>0 || victim.auraShield>0 || rig.inFormation || span*this.cam.k < 72) return point;
-            if (sampled!==this.curTick) {
-              sampled=this.curTick;
-              depth=beamSurface(rig.tpl.solids,rig,from,point,span*.58);
-            }
-            const length=from.distanceTo(point);
-            return length>.01 ? point.lerp(from,Math.min(.999,-depth/length)) : point;
-          };
-        }
+        const contact = this.armorContact(end,byId);
         const blocked = () => mount!==undefined && !!this.posedRig(unit)?.blocked(mount);
         this.afterPose.push(()=>{
           if (blocked()) return;
@@ -2968,33 +2974,44 @@ export class FieldView3D implements BattleView {
         break;
       }
       case 'chain': {
-        const st = beamStyle(e.moduleId), sty = styleOf(e.moduleId);
-        const col = new THREE.Color(st.color);
-        const rig = this.posedRig(e.unit);
-        const m = rig && e.mount !== undefined ? rig.muzzleWorld(e.mount, new THREE.Vector3(), this.lastBarrel.get(e.unit! * 16 + e.mount) ?? 0) : null;
-        if (!m && e.points.every((q) => this.offscreen(q.x, q.y, 3))) break;
-        // heavy arcs (arc lance, storm tower / core) are thick and doubled; every arc lingers long enough to see
-        const s = sty.s, heavy = (sty.def?.damage ?? 0) >= 100;
-        const w = 0.025 + s * 0.035 + (heavy ? 0.012 : 0), life = 0.24 + s * 0.12;
-        let hPrev = GUN_H;
-        for (let i = 1; i < e.points.length; i++) {
-          const p0 = e.points[i - 1], p1 = e.points[i];
-          const h1 = this.aimHeightAt(p1.x, p1.y, byId, e.side);
-          const sx = i === 1 && m ? m.x : p0.x, sy = i === 1 && m ? m.y : hPrev, sz = i === 1 && m ? m.z : p0.y;
-          const end = this.shotEnd(sx, sz, p1.x, p1.y, byId);
-          const {unit,mount}=e;
-          const tube=unit!==undefined && mount!==undefined ? this.lastBarrel.get(unit*16+mount)??0 : 0;
+        const {unit,mount}=e, sty=styleOf(e.moduleId);
+        const color = new THREE.Color(sty.def?.disarm ? '#ffaf48' : '#629dff');
+        const shooter = unit===undefined ? undefined : this.bu.get(unit);
+        const tube = unit!==undefined && mount!==undefined ? this.lastBarrel.get(unit*16+mount)??0 : 0;
+        const lens = new THREE.Vector3();
+        const rig = this.posedRig(unit);
+        const muzzle = mount===undefined ? null : rig?.muzzleWorld(mount,lens,tube);
+        if (!muzzle && e.points.every(q=>this.offscreen(q.x,q.y,3))) break;
+        const blocked = () => mount!==undefined && !!this.posedRig(unit)?.blocked(mount);
+        let start = muzzle ?? new THREE.Vector3(e.points[0].x,GUN_H,e.points[0].y);
+        // The ionized channel can bend, but the first segment must leave
+        // along the live electrode axis throughout kick and recovery.
+        for (let i=1; i<e.points.length; i++) {
+          const p=e.points[i];
+          const spec=discharge(sty.s,sty.def?.damage??0,i-1);
+          const origin=start;
+          const end=this.shotEnd(origin.x,origin.z,p.x,p.y,byId,p.target);
+          const h=end.target===undefined ? this.aimHeightAt(p.x,p.y,byId,e.side) : this.unitHeight(end.target,byId);
+          const point=new THREE.Vector3(end.x,h,end.y);
+          const emitter = i===1 && muzzle && mount!==undefined
+            ? () => this.posedRig(unit)?.muzzleWorld(mount,lens,tube)??null : undefined;
+          const contact = this.armorContact(end,byId);
+          if (i===1 && shooter && mount!==undefined) {
+            const victim=end.target===undefined ? undefined : byId.get(end.target);
+            const c=victim ? this.drawnAt(victim) : undefined;
+            (shooter.fireLines??=[])[mount]={point:point.clone(),tube,arc:false,
+              until:this.time+spec.life,target:end.target,dx:c ? end.x-c.x : 0,dz:c ? end.y-c.y : 0};
+          }
           this.afterPose.push(()=>{
-            if (mount!==undefined && this.posedRig(unit)?.blocked(mount)) return;
-            const tip=i===1 && mount!==undefined ? this.posedRig(unit)?.muzzleWorld(mount,_v3,tube) : null;
-            const x=tip?.x??sx,y=tip?.y??sy,z=tip?.z??sz;
-            fx.lightning(x,y,z,end.x,h1,end.y,col,w,life);
-            if (heavy) fx.lightning(x,y,z,end.x,h1,end.y,col,w*.55,life*.7);
-            if(i===1) fx.glow(x,y,z,.35+s*.5,.18,RAMPS.bolt);
+            if (blocked()) return;
+            const from=emitter?.()??origin;
+            const surface=contact?.(from);
+            if (surface) point.copy(surface);
+            fx.lightning(from.x,from.y,from.z,point.x,point.y,point.z,
+              color,spec.width,spec.life,spec.flash,{emitter,contact,blocked});
+            fx.arcStrike(point.x,point.y,point.z,from,spec.flash,color);
           });
-          fx.empHit(end.x, h1, end.y, contactPower(sty.s, sty.blast) * (i === 1 ? 1 : 0.7));
-
-          hPrev = h1;
+          start=point;
         }
         break;
       }
@@ -3064,7 +3081,8 @@ export class FieldView3D implements BattleView {
           case 'ac': fx.impact(e.x, yh, e.y, s * 0.24, true, tdx, tdz); break; // its 'explode' pops right after
           case 'flak': fx.flakHit(e.x, yh, e.y, tdx, tdz, s); break; // shrapnel from the burst beside it (drawn by 'explode')
           case 'plasma': case 'plasmaOrb': fx.plasmaHit(e.x, yh, e.y, s); break;
-          case 'chain': case 'empOrb': fx.empHit(e.x, yh, e.y, s); break;
+          case 'chain': break; // afterPose resolves the strike once, on the metal
+          case 'empOrb': fx.empHit(e.x, yh, e.y, s); break;
           case 'flame': break; // the flames and the burn say it all
           case 'melee': {
             const vis = st.def?.visual;

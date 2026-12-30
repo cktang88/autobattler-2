@@ -2363,14 +2363,14 @@ export class Battle {
   }
 
   private lightning(u: SimUnit, w: Wpn, first: SimUnit, raw: number, ap: number, airBonus: number, mx: number, my: number, fx: ModuleDef | null, lm: number, mi = -1): void {
-    const pts: { x: number; y: number }[] = [{ x: mx, y: my }];
+    const pts: { x: number; y: number; target?: number }[] = [{ x: mx, y: my }];
     const hit: number[] = [];
     let cur: SimUnit | null = first;
     let dmg = raw;
     const jumps = w.def.chain ?? 0;
     for (let k = 0; k <= jumps && cur; k++) {
       const from = pts[pts.length - 1];
-      pts.push({ x: cur.x, y: cur.y });
+      pts.push({ x: cur.x, y: cur.y, target: cur.id });
       hit.push(cur.id);
       this.damage(cur, dmg, ap, airBonus, u.side, w.def.id, cur.x, cur.y, fx, lm, from.x, from.y, w.cls);
       dmg *= CHAIN_FALLOFF;

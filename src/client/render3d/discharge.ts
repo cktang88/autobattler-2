@@ -1,0 +1,108 @@
+// Lightning needs a different time envelope from a continuous beam. The
+// leader breaks down one path, a return stroke reuses it, and only the
+// last hot channel persists. Displacements live in the local chord frame
+// so an emitter and its target can both move without swimming or popping.
+import type { Vector3 } from 'three';
+
+export type ArcContact = (origin:Vector3) => Vector3 | null;
+export interface ArcTracking {
+  emitter?: () => Vector3 | null;
+  contact?: ArcContact;
+  blocked?: () => boolean;
+}
+
+/** Width in field cells. The line shader supplies optical falloff and
+ * pixel coverage. A minor jump gets less current than the first hit. */
+export function discharge(size:number, damage:number, jump:number) {
+  const power = Math.min(1, Math.sqrt(Math.max(0, size * .23 + damage / 480)));
+  const carry = 1 / (1 + .18 * Math.max(0, jump));
+  return {
+    width: (.0021 + .028 * power * power) * carry,
+    flash: (.046 + .43 * power * power) * carry,
+    life: .111 + .105 * power * carry,
+  };
+}
+
+export function arcEnergy(t:number) {
+  if (t >= 1 || t < 0) return 0;
+  const main = Math.exp(-t * 5.7);
+  const back = (t - .38) / .092;
+  return (main + .54 * Math.exp(-back*back) + .19 * (1-t)) * Math.min(1,(1-t)*4);
+}
+
+function noise(seed:number) {
+  return () => {
+    seed = (seed + 0x6d2b79f5) >>> 0;
+    let t = seed;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+export class ArcPath {
+  // Each point stores a longitudinal fraction and two transverse offsets.
+  // The 4th lane links to its parent, including a fork back to the spine.
+  private readonly shape = new Float32Array(4 * (25 + 3*4));
+  readonly xyz = new Float32Array(3 * (25 + 3*4));
+  private epoch = -1;
+  spine = 0;
+  count = 0;
+  constructor(seed:number) { this.seed=seed; }
+  private readonly seed:number;
+
+  private build(span:number,epoch:number) {
+    this.epoch = epoch;
+    const random = noise(this.seed + epoch * 7919);
+    const n = Math.max(4, Math.min(24, Math.ceil(span * 2.4)));
+    const amp = Math.min(.38, span*.057);
+    const s = this.shape;
+    this.spine = n + 1;
+    this.count = this.spine;
+    let a=0, b=0;
+    for(let i=0;i<=n;i++) {
+      const t=i/n;
+      const cut = i<2 || i===n ? 0 : amp * Math.sin(t * Math.PI);
+      // The short straight leader exits along the bore before breaking up.
+      a = .54*a + random()-.5;
+      b = .54*b + random()-.5;
+      s[i*4]=t; s[i*4+1]=a*cut; s[i*4+2]=b*cut; s[i*4+3]=i-1;
+    }
+    const branches = span < .55 ? 0 : Math.min(3,Math.ceil(span*.19));
+    for(let j=0;j<branches;j++) {
+      const root = 2 + Math.floor(random() * (n-3));
+      const angle = random()*Math.PI*2;
+      const reach = (.52+random())*amp;
+      const length = Math.min(.15 + random()*.1, (1-s[root*4])*.82);
+      for(let k=1;k<=4;k++) {
+        const i=this.count++;
+        s[i*4] = s[root*4]+length*k*.25;
+        s[i*4+1] = s[root*4+1] + (Math.cos(angle)*k + random()-.5)*reach*.4;
+        s[i*4+2] = s[root*4+2] + (Math.sin(angle)*k + random()-.5)*reach*.4;
+        s[i*4+3] = k===1 ? root : i-1;
+      }
+    }
+  }
+
+  parent(i:number) { return this.shape[i*4+3]; }
+
+  project(a:Vector3,b:Vector3,age:number):boolean {
+    const dx=b.x-a.x, dy=b.y-a.y, dz=b.z-a.z;
+    const span=Math.hypot(dx,dy,dz);
+    if (!(span > .0001)) return false;
+    // Keep part of the original channel for the second stroke.
+    const epoch = age<.48 ? 0 : 1;
+    if(epoch!==this.epoch) this.build(span,epoch);
+    const flat=Math.hypot(dx,dz);
+    const px=flat>1e-8 ? -dz/flat : 1, pz=flat>1e-8 ? dx/flat : 0;
+    const qx=dy*pz/span, qy=(dz*px-dx*pz)/span, qz=-dy*px/span;
+    const s=this.shape, xyz=this.xyz;
+    for(let i=0;i<this.count;i++) {
+      const t=s[4*i], u=s[4*i+1], v=s[4*i+2];
+      xyz[3*i]=a.x+dx*t+px*u+qx*v;
+      xyz[3*i+1]=Math.max(.005,a.y+dy*t+qy*v);
+      xyz[3*i+2]=a.z+dz*t+pz*u+qz*v;
+    }
+    return true;
+  }
+}
