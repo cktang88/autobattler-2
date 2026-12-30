@@ -657,6 +657,9 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
       // above the plate, the saw teeth bite down onto it.
       pitch.rotation.z=mod.id==='shockprod'?-.245:-.31;
       t.thrust=(mod.id==='ram'?.472:mod.id==='shockprod'?.585:.68)*breadth;
+      // The stock throw is the idle drill. Two nested stages can follow
+      // an actual target to its leading surface before the common stop.
+      if(t.second){t.cutterDip=pitch.rotation.z;t.ramLimit=1.84*length}
     }
     t.tris=tris-start;
   }

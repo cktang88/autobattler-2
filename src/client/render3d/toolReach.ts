@@ -47,20 +47,23 @@ export function fitToolStroke(attacker:Rig, mount:number, a:Point, other:Rig, b:
   // The live instancing transforms are flat. Use the sprung body's
   // rest height from the template, not the detached yaw node's parent.
   const base=tool.ramLimit ? attacker.tpl.unit.body.position.y : 0;
-  setToolTravel(tool,attacker.root.scale.x,d-radius+setback+.03,height,base+saddle.yaw.position.y);
+  // The breaker and prod can fold below their running angle to meet
+  // the bottom of a sloped plate. The saw guard sets a shallower stop.
+  const lowStop=attacker.tpl.design.chassis==='mantis'&&!tool.spin?-.54:tool.cutterDip;
+  setToolTravel(tool,attacker.root.scale.x,d-radius+setback+.03,height,base+saddle.yaw.position.y,lowStop);
 }
 
 // At the first strike a sprinter is still closing with its victim. Choose
 // travel and elevation together or the longer stroke buries the teeth.
 // Only the per-instance cycle changes. The hydraulic stops cap extension.
-export function setToolTravel(tool:Turret,scale:number,reach:number,height:number,saddleY:number) {
+export function setToolTravel(tool:Turret,scale:number,reach:number,height:number,saddleY:number,lowStop?:number) {
   if (!tool.cycle || tool.cutterDip === undefined) return;
   const tip = tool.muzzles[0].position;
   const x = Math.max(0,reach/scale-tool.pitch.position.x-(tool.ramLimit ? tool.yaw.position.x : 0)) / Math.cos(tool.pitch.rotation.y);
   const y = height/scale-tool.pitch.position.y-saddleY-tip.y;
   const stroke = T.MathUtils.clamp(Math.hypot(x,y)-tip.x,.12,tool.ramLimit ?? 1.005);
   tool.cycle.stroke = -stroke;
-  tool.cycle.contactPitch = Math.asin(T.MathUtils.clamp(y/(tip.x+stroke),Math.sin(tool.cutterDip),Math.sin(.235)));
+  tool.cycle.contactPitch = Math.asin(T.MathUtils.clamp(y/(tip.x+stroke),Math.sin(lowStop ?? tool.cutterDip),Math.sin(.235)));
 }
 
 

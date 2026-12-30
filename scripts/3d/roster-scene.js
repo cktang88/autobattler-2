@@ -149,7 +149,7 @@ window.film = ({key, team, seed, frames, sub=1, angle, quality, poseOnly}) => {
   const runner = design.chassis==='arachnid';
   const cutter = runner && ['plasmablade','chainsaw'].includes(design.mounts[primary]);
   const ram = design.chassis==='crab' && ['hammer','claw','drill'].includes(design.mounts[primary]);
-  const fill = ram ? design.mounts[primary]==='hammer' ? .535 : .63 : cutter ? .545 : runner && !top ? .67 : .775;
+  const fill = design.chassis==='mantis' ? .64 : ram ? design.mounts[primary]==='hammer' ? .535 : .63 : cutter ? .545 : runner && !top ? .67 : .775;
   const rotation = {top:0, close:design.chassis==='mantis' ? -.33 : .58, rear:-.61, side:0};
   const yaw = tactical ? Math.PI*team : facing + Math.PI + rotation[angle];
   cam.yaw = cam.tyaw = yaw;

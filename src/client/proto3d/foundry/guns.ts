@@ -1068,14 +1068,30 @@ export function buildGun(kind:string, seed:number, far:boolean, chassis='', flan
       }
     }
     if(chassis==='mantis'&&(id==='ram'||id==='shockprod')){
-      // Glands are attached to the wrist. Runners are part of the
-      // moving crosshead and remain inside the glands at full stroke.
+      // The glow shoes and breaker punches need to meet the sloped
+      // glacis at first contact. A second gland provides the full reach
+      // while retaining each stage inside its predecessor at the stop.
+      const sleeve=new THREE.Group()
+      sleeve.name='second'
+      gun.add(sleeve)
       for(const d of sides){
-        tube('steel',-.412,.213,0,d*.103,.071,.059,12)
-        tube('recess',.173,.266,0,d*.103,.078,.073,12)
+        const z=d*.103
+        tube('steel',-.829,.231,0,z,.079,.069,12)
+        tube('recess',.174,.247,0,z,.084,.079,12)
+        tube('recess',-.859,-.804,0,z,.071,.082,12)
+        if(!far){
+          tube('trim',-.843,-.819,0,z,.084,.085,12)
+          tube('steel',-.881,-.847,0,z,.037,.061,12)
+          tube('trim',.202,.221,0,z,.087,.084,12)
+          loom('steel',.017,[-.793,.009,z],[-.712,.084,z],[-.511,.099,z],[-.208,.117,z])
+        }
+        parent=sleeve
+        tube('steel',-.813,.247,0,z,.057,.057,12)
+        tube('recess',.204,.301,0,z,.067,.061,12)
+        if(!far)tube('trim',.219,.259,0,z,.069,.069,12)
         parent=recoil
-        tube('trim',-.491,.47,0,d*.103,.039,.039,12)
-        if(!far)tube('steel',.311,.379,0,d*.103,.059,.07,12)
+        tube('trim',-.801,.47,0,z,.037,.037,12)
+        if(!far)tube('steel',.311,.379,0,z,.059,.07,12)
         parent=gun
       }
     }
@@ -1124,6 +1140,9 @@ export function buildGun(kind:string, seed:number, far:boolean, chassis='', flan
         parent=gun;
         plate('steel',-.404,.253,0,0,.242,.306,.84,-.28);
         plate('armor',-.286,.163,.061,0,.255,.372,.83,-.19);
+        const sleeve=new THREE.Group();
+        sleeve.name='second';
+        gun.add(sleeve);
         for(const sign of sides){
           // Close the full return stroke inside a gland. The rear plug,
           // retaining ring and pressure line stay on the stationary half.
@@ -1141,6 +1160,10 @@ export function buildGun(kind:string, seed:number, far:boolean, chassis='', flan
           }
           tube('trim',.178,.212,.007,sign*.113,.069);
           tube('rubber',.214,.24,.007,sign*.113,.058);
+          parent=sleeve;
+          tube('steel',-.808,.251,.007,z,.053,.053,12);
+          tube('recess',.204,.289,.007,z,.064,.062,12);
+          if(!far)tube('trim',.227,.257,.007,z,.067,.066,12);
           parent=recoil;
           tube('trim',-.812,.341,sign*.113,-.007,.038);
           tube('steel',.195,.339,sign*.113,-.007,.057,.069);

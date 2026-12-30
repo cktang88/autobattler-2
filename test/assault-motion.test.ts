@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import * as T from 'three';
 import { buildFoundryUnit } from '../src/client/proto3d/foundry/index.ts';
 import { recoilKick, recoilRelax } from '../src/client/proto3d/weapons3d.ts';
+import { setToolTravel } from '../src/client/render3d/toolReach.ts';
 import { CHASSIS } from '../src/shared/parts.ts';
 import { assaultRig } from '../src/shared/assault.ts';
 import { Battle } from '../src/shared/sim/battle.ts';
@@ -98,5 +99,42 @@ test('a braced Needle lands the swinging foot without dragging either planted pa
       }
     }
     assert.ok(lifted);
+  }
+});
+
+test('Needle reaches raised and sloped armor with two captive hydraulic stages',()=>{
+  for(const id of assaultRig('mantis')!.tools)for(const far of [true,false]){
+    const d={id,name:id,chassis:'mantis',mobility:'legs',mounts:[id,id]};
+    const u=buildFoundryUnit(d,0,far,()=>new T.Mesh());
+    const scale=bodyScale(u.S),base=u.body.position.y+u.turrets[0].yaw.position.y;
+    for(const [i,t] of u.turrets.entries()){
+      assert.ok(t.second&&t.ramLimit);
+      const tip=()=>t.muzzles[0].getWorldPosition(new T.Vector3()).multiplyScalar(scale);
+      const start=tip();
+      for(const [x,y] of [[1.086,.387],[1.411,.336],[1.214,.616],[1.015,t.spin?.423:.327]]){
+        recoilKick(t);
+        setToolTravel(t,scale,x,y,base,t.spin?t.cutterDip:-.54);
+        recoilRelax(t,.05);
+        assert.ok(tip().distanceTo(new T.Vector3(x,y,start.z))<.005,id+' target');
+        assert.ok(Math.abs(t.second.position.x*2-t.recoil.position.x)<1e-6);
+        recoilRelax(t,1);
+        assert.ok(tip().distanceTo(start)<1e-6 && t.second.position.x===0);
+      }
+      // Even in the longest throw, the fixed gland covers the inner
+      // cylinder and the moving gland covers the polished piston.
+      recoilKick(t);
+      setToolTravel(t,scale,4,.49,base);
+      recoilRelax(t,.05);
+      assert.equal(t.recoil.position.x,t.ramLimit);
+      const extent=(key:string)=>{
+        const mesh=u.root.getObjectByName(i+key) as T.Mesh;
+        mesh.updateMatrix();
+        mesh.geometry.computeBoundingBox();
+        return mesh.geometry.boundingBox!.clone().applyMatrix4(mesh.matrix);
+      };
+      const fixed=extent('receiver'),sleeve=extent('slide2'),rod=extent('slide');
+      assert.ok(fixed.max.x>sleeve.min.x+t.second.position.x+.03);
+      assert.ok(sleeve.max.x+t.second.position.x>rod.min.x+t.recoil.position.x+.03);
+    }
   }
 });
