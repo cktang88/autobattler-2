@@ -11,10 +11,11 @@ import { fieldMount } from './fieldmount.ts';
 import * as T from 'three';
 
 // Bearing and gun must reference the same pivot even on a traversing host.
-export function roofPivot(chassis:string,slot:number,paired:boolean):[number,number,number] {
+const flakBridge=.697;
+export function roofPivot(chassis:string,slot:number,paired:boolean,elevated=false):[number,number,number] {
   if(slot>=2)return [-.378,.428,0];
   const side=paired?0:slot===0?1:-1;
-  if(chassis==='goliath')return [trackedBeds.goliath.roof,.441,paired?side*.26:0];
+  if(chassis==='goliath')return [trackedBeds.goliath.roof,elevated?flakBridge:.441,paired?side*.26:0];
   if(chassis==='leviathan')return [-.062,.564,side*.549];
   return [-.231,.367,side*.342];
 }
@@ -76,6 +77,22 @@ export function station(system:string, width:number, paired:boolean, far:boolean
   }
   const gap=width*.5;
   if(system==='yoke'){
+    if(chassis==='goliath'&&kind==='tesla'){
+      // Suspended fork. A clear throat between the lugs lets the
+      // capacitor nose pitch up at an aircraft crossing the front.
+      ring(.016,.223,.052,'steel');
+      ring(.047,.192,.028,'recess');
+      for(const s of [-1,1]){
+        skin([[-.192,.044,.109,.073,.159],[-.119,.033,.262,.097,.212],
+          [.034,.052,axis+.042,.107,.222],[.134,.146,axis+.053,.112,.194]],s,'steel');
+        skin([[-.157,.068,.175,.161,.209],[-.048,.054,.312,.156,.244],
+          [.091,.185,axis+.076,.168,.228],[.179,axis-.048,axis+.042,.142,.195]],s,'armor');
+        for(const [d,r,w,tag] of [[.163,.092,.173,'steel'],[.251,.071,.026,'recess'],[.269,.046,.018,'steel']] as const){
+          piece(new T.CylinderGeometry(r,r,w,far?8:20),tag,.082,axis,s*d).rotation.x=Math.PI/2;
+        }
+      }
+      return g;
+    }
     if(chassis==='titan'&&kind==='missilebattery'){
       // A deep fork carries all four rows beneath the chin. Its cheeks
       // run outside the cassette so no support crosses a launch cell.
@@ -109,7 +126,15 @@ export function station(system:string, width:number, paired:boolean, far:boolean
   // The Strider carries its own rotating waist. A second set of
   // turret rings would be completely enclosed by the chest.
   const base=chassis==='hunter'?.113:giant?.322:remote?.161:torso?.248:paired?.274:.237;
-  if(!direct){
+  if(chassis==='goliath'&&kind==='avenger'&&!paired){
+    // A shallow stepped well leaves the low sector open. The outer
+    // tubes of the rotary pass below the centreline on every turn.
+    ring(.005,.321,.047,'steel');
+    ring(.036,.281,.032,'recess');
+    ring(.066,.256,.036,'steel');
+    ring(.088,.232,.019,'trim');
+    ring(.106,.218,.027,'recess');
+  }else if(!direct){
     ring(.013,base*1.135,.081,'steel');
     ring(.034,base*1.053,.059,'recess');
     ring(.053,base*.98,.032,'steel');
@@ -303,11 +328,29 @@ export function station(system:string, width:number, paired:boolean, far:boolean
     }
     return g;
   }
+  const bridge=chassis==='goliath'&&auxiliary&&!paired&&(kind==='skyfortress'||kind==='avenger');
+  if(bridge){
+    // Carry the flak director on a bridge over the moving breech.
+    // The two legs never cross its rising recoil path.
+    const x=trackedBeds.goliath.roof;
+    for(const s of sides){
+      skin([[-.382,.321,.452,.181,.329],[-.271,.354,.562,.152,.303],
+        [x,.381,.674,.127,.264],[-.042,.355,.511,.154,.231]],s,'steel');
+      skin([[-.337,.398,.493,.263,.327],[-.248,.441,.571,.231,.309],
+        [-.154,.479,.681,.181,.252],[-.058,.413,.52,.173,.224]],s,'armor');
+      shaft('steel',-.21,.502,s*.285,.042,.083,'z',far?10:20);
+      if(!far){
+        shaft('trim',-.21,.502,s*.327,.024,.019,'z',12);
+        strut('steel',[-.315,.449,s*.321],[-.219,.544,s*.291],.015);
+        strut('trim',[-.218,.544,s*.291],[-.126,.627,s*.226],.009);
+      }
+    }
+    shaft('steel',x,flakBridge-.036,0,.158,.058,'y',far?12:24);
+    shaft('recess',x,flakBridge-.007,0,.141,.021,'y',far?12:24);
+  }
   if(chassis==='goliath' && kind==='avenger' && !paired){
     // Faceted wedge on a wide race. Both cheek magazines and the
     // articulated feed turn with the gun so the belt cannot wind up.
-    ring(.104,.405,.071,'steel');
-    ring(.146,.378,.038,'recess');
     for(const s of sides){
       skin([[-.664,.154,.296,0,.249],[-.474,.113,.397,0,.486],[-.184,.107,.428,0,.589],
         [.062,.099,.404,.106,.594],[.378,.13,.341,.153,.41],[.563,.191,.266,.139,.237]],s,'armor');
@@ -365,7 +408,8 @@ export function station(system:string, width:number, paired:boolean, far:boolean
       shaft('armor',-.309,.454,s*.214,.078,.014,'y');
       for(let i=0;i<7;i++)box('recess',-.567+i*.023,.398+i*.003,s*.204,.013,.009,.204);
       strut('steel',[-.461,.355,s*.34],[-.461,.485,s*.34],.021);
-      strut('trim',[-.461,.485,s*.34],[-.461,.77,s*.34],.005);
+      // Fold the whip aft when a flak barrel sweeps this shoulder.
+      strut('trim',[-.461,.485,s*.34],bridge?[-.692,.574,s*.35]:[-.461,.77,s*.34],.005);
       for(const x of [-.35,.015])box('steel',x,.277,s*.558,.082,.042,.066);
     }
     // Port trunnion gearbox. The bearing races break the side shield
@@ -528,7 +572,7 @@ export function station(system:string, width:number, paired:boolean, far:boolean
       }
     }
   }
-  if(auxiliary){
+  if(auxiliary&&!bridge){
     // A common backbone ties independently traversing secondary guns to the main drive.
     for(const s of sides)skin([[-.404,.169,.299,0,.153],[-.346,.13,.377,0,.218],[-.154,.134,.375,0,.21],[-.087,.165,.269,0,.132]],s,'steel');
     for(let i=0;i<(pairedRoof?1:Math.min(3,auxiliary));i++){

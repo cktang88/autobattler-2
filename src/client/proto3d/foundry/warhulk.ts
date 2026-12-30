@@ -171,13 +171,14 @@ export function warhulk(h:Tooling,far:boolean) {
     }
     // A pair of canted radiator cassettes. The duct narrows towards the
     // turret to keep clear of the return run of the articulated feed belt.
-    cast('steel',[-566,101,233,76,322],[-501,81,266,132,342],
-      [-405,73,224,137,343],[-307,102,201,96,336],[-222,91,173,51,353])
-    cast('armor',[-548,93,183,37,443],[-493,113,231,66,451],
+    // Recess the extraction handles below the rotary's rearward sweep.
+    cast('steel',[-566,101,178,76,322],[-501,81,203,132,342],
+      [-405,73,198,137,343],[-307,102,194,96,336],[-222,91,173,51,353])
+    cast('armor',[-548,93,183,37,443],[-493,113,204,66,451],
       [-395,113,212,59,458],[-298,118,193,46,434],[-242,109,158,19,404])
     const duct=(tag:'armor'|'steel'|'recess',u:number,v:number,l:number,r:number,b:number,t:number)=>{
       const edge=(f:number):Rake=>{
-        const x=-517+f*212,top=292-92*f
+        const x=-517+f*212,top=223-23*f
         return [x,188+f*62+l*(290-f*67),188+f*62+r*(290-f*67),top+t,top+t-12*(r-l)]
       }
       sheet(tag,t-b,edge(u),edge(v))
@@ -188,8 +189,8 @@ export function warhulk(h:Tooling,far:boolean) {
     duct('armor',.951,1.032,-.021,1.021,-52,17)
     for(const z of [.011,.989])duct('armor',.048,.956,z-.039,z+.039,-31,18)
     // Upright cheek webs bolt the cassettes onto the rear drive bed.
-    cast('steel',[-535,141,254,23,419],[-481,130,236,31,473],[-379,112,202,22,477])
-    cast('armor',[-527,144,229,12,449],[-476,144,203,26,499],[-401,146,191,18,476])
+    cast('steel',[-535,141,216,23,419],[-481,130,209,31,473],[-379,112,202,22,477])
+    cast('armor',[-527,144,202,12,449],[-476,144,203,26,499],[-401,146,191,18,476])
     turn('recess',[-546,103,229],[-587,103,229],61,68,24)
     turn('steel',[-582,103,229],[-593,103,229],72,68,20)
     turn('recess',[-592,103,229],[-598,103,229],56,52,20)
@@ -202,13 +203,13 @@ export function warhulk(h:Tooling,far:boolean) {
     for(const i of [.27,.726])duct('steel',i,i+.027,.041,.959,13,21)
     // Folded locking dogs outside the hot stream and an extraction bar.
     for(const z of [242,414]){
-      pad('steel',-526,251,z,21,84,24)
-      turn('trim',[-538,319,z],[-535,319,z],8,8,8)
+      pad('steel',-526,209,z,21,44,24)
+      turn('trim',[-538,249,z],[-535,249,z],8,8,8)
     }
-    turn('steel',[-527,324,219],[-527,324,438],8,8,12)
+    turn('steel',[-527,253,219],[-527,253,438],8,8,12)
     // Folding braces tie each radiator to the rear truck. Clevis pins
     // and the stepped strut remain visible below the supply louvres.
-    for(const [x,y] of [[-518,254],[-405,222]]){
+    for(const [x,y] of [[-518,227],[-405,212]]){
       const d=x< -500?1:-1
       turn('steel',[x,154,509],[x+41*d,y-47,498],16,15,12)
       turn('trim',[x+39*d,y-52,498],[x+57*d,y-13,479],10,9,12)

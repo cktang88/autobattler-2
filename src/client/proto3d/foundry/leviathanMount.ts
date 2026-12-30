@@ -1,6 +1,17 @@
 import * as T from 'three'
 import type {Surface} from './hulls.ts'
 
+// The two barrels follow a common turntable cam. A steep angle is
+// possible over the broadside. Back over the magazine truck both tubes
+// have to clear the high outer drum, including during convergence.
+export function siegeDepression(c:number) {
+  const {smoothstep}=T.MathUtils
+  const deck=smoothstep(c,-.872,-.71)
+  const broadside=1-smoothstep(Math.abs(c),.22,.52)
+  const bow=smoothstep(c,.988,1)
+  return .394+.084*deck+.133*broadside+.043*bow
+}
+
 type Cheek=[x:number,bottom:number,top:number,inner:number,outer:number]
 
 // A revolving saddle open on the entire recoil axis. The two trunnions

@@ -1,6 +1,20 @@
 import * as T from 'three'
 import type {Outrigger} from '../../../shared/outriggers.ts'
 
+// Stops are measured to the lowest spinning barrel. Lower the rotary
+// through the cleft at the bow, hold up over the two arms, then open
+// the full depression arc over the track sides. The stern has a second
+// narrow channel between its two radiator cassettes.
+export function avengerDepression(c:number) {
+  const {smoothstep}=T.MathUtils
+  const broadside=1-smoothstep(c,.654,.885)
+  const bow=smoothstep(c,.994,1)
+  const radiators=smoothstep(-c,.555,.819)
+  const stern=smoothstep(-c,.953,.998)
+  const spar=1-smoothstep(c,.88,.955)
+  return .286+.014*spar+.298*broadside+.073*bow-.128*radiators+.068*stern
+}
+
 type Rail=[x:number,low:number,high:number,inside:number,outside:number]
 
 // The remote station must clear the idler even at full inward lock. Its
