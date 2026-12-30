@@ -260,6 +260,7 @@ interface WStyle {
   tint: [number, number, number];
   def: ModuleDef | undefined;
   muzzle: MuzzleKind | null;
+  optic?: THREE.Color;
 }
 // Allow the driving band to clear the flats of the coarsest (hex)
 // liner. The unit is scaled once by its battlefield root, after assembly.
@@ -1547,6 +1548,7 @@ export class FieldView3D implements BattleView {
       if (u.mounts[host].moduleId==='clusterhow' && u.mounts[1-host].moduleId==='siege240' &&
           rig.turrets[1-host]?.table===rig.turrets[host]?.yaw) common=host;
     }
+    let primed=0;
     for (let i = 0; i < u.mounts.length; i++) {
       let bearing = mounts[i];
       const m = u.mounts[i]!, def = m.moduleId ? MODULE_BY_ID.get(m.moduleId) : undefined;
@@ -1672,7 +1674,28 @@ export class FieldView3D implements BattleView {
           drive.spent=1-(m.ammo??def.magazine)/def.magazine;
         }
         if (def?.spinUp) drive.rotaryRate=this.battle?.rotaryRate(u.id,i);
-        prepareWeapon(drive,m.cooldown,tracking,!!m.reloading,dt,def?.ramp ? m.focus??null : undefined);
+        // An opening shot often acquires and fires on the very same
+        // simulation tick. Warm only an unblocked, visible projector on
+        // its last approach, without acquiring or disturbing the aim.
+        // Plasma Lance uses piercing rail hit detection. Keep its optic
+        // live without lighting the mechanical slugs in other railguns.
+        const emitter=def?.visual==='plasma'||def?.projectile==='beam'||
+          def?.projectile==='orb'||def?.projectile==='lightning';
+        let preheat=0;
+        if (m.target<0 && hadPose && u.stun<=0 && u.disarm<=0 && !m.reloading && m.cooldown<.31 &&
+            !drive.atStop && emitter && def.range) {
+          const id=this.battle?.preaimTarget(u.id,i)??-1;
+          const next=id<0 ? undefined : byId.get(id);
+          if (next?.alive) {
+            const pivot=drive.pitch.matrixWorld.elements;
+            const edge=next.stats.fw>1||next.stats.fh>1 ? this.battle?.radiusOf(id)??0 : 0;
+            const gap=Math.hypot(next.x-pivot[12],next.y-pivot[14])-def.range*u.stats.rangeMult-edge;
+            preheat=teslaCharge(m.cooldown,.66*gap);
+          }
+        }
+        prepareWeapon(drive,m.cooldown,tracking,!!m.reloading,dt,def?.ramp ? m.focus??null : undefined,preheat,emitter?m.flash:0);
+        if(emitter && def.id!=='tesla' && !def.heal && !def.pointDefense && (preheat||tracking)
+            && !m.reloading && !m.flash && (drive.charge??0)>.18 && rig.W*this.cam.k>42) primed|=1<<i;
       }
       const line=v.fireLines?.[i];
       const lit=line?.cutting && m.focus!==undefined && m.target===line.target && byId.get(m.target)?.alive;
@@ -1737,6 +1760,19 @@ export class FieldView3D implements BattleView {
     // work for far aircraft and leave parked or cloaked engines cold.
     if (rig.jet && u.moving && !ext.cloaked && rig.W * this.cam.k > 70 && rig.tpl.unit.turbines) {
       this.post?.shimmer?.exhaust(rig.flightMatrix, rig.tpl.unit.turbines, u.id);
+    }
+
+    // A restrained glow behind each opening before the hot arc takes
+    // over. Read the current recoil and suspension matrices, and only
+    // pay for resolved, unmasked sources in the camera's view.
+    if(primed && !ext.cloaked){
+      for(let i=0;i<u.mounts.length;i++)if(primed&(1<<i)){
+        const gun=rig.turrets[i]!;
+        if(gun.atStop || rig.blocked(i))continue;
+        const id=u.mounts[i].moduleId!, st=styleOf(id);
+        st.optic??=new THREE.Color(id==='siegeplasma'?'#70d9ff':beamStyle(id).color);
+        this.fx.primeProjector(gun,gun.charge!,st.optic,(gun.boreDiameter??0)*rig.root.scale.x,st.fam==='chain');
+      }
     }
 
     // Read the settled pose. On the opening salvo this battery can be

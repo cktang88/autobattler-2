@@ -269,3 +269,31 @@ test('a rail armature leaves axially without firing brake jets through the poles
   assert.equal(ports.length,1);
   assert.ok(ports[0].dot(axis)>.99999);
 }));
+
+test('charge light is seated inside the optic, but exactly on electrical contacts',()=>withEffects(fx=>{
+  const mesh=fx.group.getObjectByName('arc-ribbons');
+  assert.ok(mesh instanceof Mesh && mesh.geometry instanceof InstancedBufferGeometry);
+  const geo=mesh.geometry as InstancedBufferGeometry;
+  const pin=new Object3D();
+  pin.position.set(7,3,-1);
+  pin.rotation.y=1.23;
+  pin.updateMatrixWorld(true);
+  const spectrum=new Color(0x6a9aff);
+  fx.primeProjector({muzzles:[pin]},1,spectrum,.12,false);
+  fx.update(.016);
+  assert.equal(geo.instanceCount,1);
+  const {iB,iC}=geo.attributes;
+  const source=new Vector3().fromBufferAttribute(iB,0).applyMatrix4(pin.matrixWorld.clone().invert());
+  assert.ok(source.x<0 && source.x>-.06 && Math.hypot(source.y,source.z)<1e-6);
+  assert.ok(iC.getX(0)<iC.getZ(0));
+  const posts=[new Vector3(0,.08,0),new Vector3(0,-.04,.08),new Vector3(0,-.04,-.08)];
+  fx.primeProjector({muzzles:[pin],electrodes:posts},.93,spectrum,0,true);
+  fx.update(.016);
+  assert.equal(geo.instanceCount,3);
+  for(const [i,post] of posts.entries()){
+    const p=new Vector3().fromBufferAttribute(iB,i);
+    assert.ok(p.distanceTo(post.clone().applyMatrix4(pin.matrixWorld))<1e-6);
+  }
+  fx.update(.016);
+  assert.equal(geo.instanceCount,0,'no light left where the gun used to be');
+}));

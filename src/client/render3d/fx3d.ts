@@ -1660,6 +1660,8 @@ export class Fx3D {
   // They never linger in world space after the battery moves or fires.
   private readonly primed=new Float32Array(256*7);
   private primedEnd=0;
+  private readonly corona=new Float32Array(192*7);
+  private coronaEnd=0;
   private readonly ionFocus=new THREE.Vector3();
   private readonly ionAxis=new THREE.Vector3();
   /** firebrands: burning chunks flung out of a blast, each trailing flame and a thin smoke streak (x y z vx vy vz life max size acc) */
@@ -1792,7 +1794,7 @@ export class Fx3D {
   clear(): void {
     this.lights.clear(); this.rails.update(Infinity);
     this.channels.clear();
-    this.primedEnd=0;
+    this.primedEnd=this.coronaEnd=0;
     this.thermal.clear();
     this.beams.begin(); this.beams.end(); this.proj.begin(); this.proj.end();
     this.add.clear(); this.fire.clear(); this.alpha.clear(); this.rings.clear(); this.aoe.clear(); this.pools.clear(); this.debris.clear(); this.scrap.clear();
@@ -2081,7 +2083,32 @@ export class Fx3D {
     this.primedEnd+=7;
   }
 
+  // The source is seated inside the barrel, behind its depth-tested
+  // return lip. Electrical heads instead follow each real contact.
+  primeProjector(gun:TerminalPlate,power:number,hue:THREE.Color,bore:number,arc:boolean):void {
+    const p=this.corona;
+    if(power<.18 || this.coronaEnd>=p.length)return;
+    const pins=this.electrodes, axis=this.ionAxis;
+    const n=readElectrodes(gun,pins,axis);
+    if(!n || this.coronaEnd+n*7>p.length)return;
+    const r=arc && n>1 ? pins[0].distanceTo(pins[1])*.84 : bore*1.63;
+    if(!(r>0))return;
+    const k=power*power*this.hdr*(arc?.78:1.29);
+    for(let j=0;j<n;j++){
+      const pin=pins[j], i=this.coronaEnd;
+      if(!arc)pin.addScaledVector(axis,-bore*.226);
+      pin.toArray(p,i);
+      p[i+3]=r;
+      p[i+4]=hue.r*k; p[i+5]=hue.g*k; p[i+6]=hue.b*k;
+      this.coronaEnd+=7;
+    }
+  }
+
   private drawPrimers():void {
+    const c=this.corona;
+    for(let i=0;i<this.coronaEnd;i+=7)
+      this.beams.corona(c[i],c[i+1],c[i+2],c[i+3],c[i+4],c[i+5],c[i+6]);
+    this.coronaEnd=0;
     const p=this.primed;
     for(let i=0;i<this.primedEnd;i+=7) {
       const power=p[i+6],k=power*power*this.hdr*(1.18+.21*Math.sin(73*this.time+p[i]*4.2));
@@ -3274,9 +3301,12 @@ export class Fx3D {
         // point through the return stroke, keeping later jumps legible.
         const r=.107+f.w*15, k=power*(f.link.source ? 2.08 : 1.78);
         this.beams.corona(f.b.x,f.b.y,f.b.z,r,f.r*k,f.g*k,f.bColor*k);
-        if (f.emitter) for(let j=0;j<Math.max(1,n);j++) {
-          const tip=n ? pins[j] : f.a;
-          this.beams.corona(tip.x,tip.y,tip.z,r*.71,f.r*k,f.g*k,f.bColor*k);
+        if (f.emitter) {
+          const radius=n>1 ? Math.min(r*.71,pins[0].distanceTo(pins[1])*1.25) : r*.71;
+          for(let j=0;j<Math.max(1,n);j++) {
+            const tip=n ? pins[j] : f.a;
+            this.beams.corona(tip.x,tip.y,tip.z,radius,f.r*k,f.g*k,f.bColor*k);
+          }
         }
       }
       const join=this.ionFocus.copy(f.a);

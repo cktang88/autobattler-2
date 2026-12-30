@@ -355,7 +355,7 @@ function ease(t: number): number {
 
 /** The simulation owns the instant of discharge. Run up while the mount
  * has a target, retard on disarm and spin down without stopping abruptly. */
-export function prepareWeapon(t: Turret, cooldown: number, tracking: boolean, reloading: boolean, dt: number, focus?:number|null): void {
+export function prepareWeapon(t: Turret, cooldown: number, tracking: boolean, reloading: boolean, dt: number, focus?:number|null, preheat=0, flash=0): void {
   if (t.heat === undefined) return;
   const active = tracking && !reloading;
   const energy = t.shot === 'beam' || t.shot === 'orb';
@@ -363,10 +363,14 @@ export function prepareWeapon(t: Turret, cooldown: number, tracking: boolean, re
   // A continuous projector opens its thermal shutters in proportion
   // to the sustained draw. Its damage interval is not a loading cycle.
   // Null prepositions an idle optic. Undefined uses a normal cycle.
-  const demand = !active ? 0 : focus===undefined ? ease(1 - cooldown / lead)
+  const ready=energy&&!reloading ? preheat*(focus===null?.19:1) : 0;
+  const demand = !active ? ready : focus===undefined ? ease(1 - cooldown / lead)
     : focus===null ? .19 : .38+.62*focus;
   if(active && focus!=null) t.heat=Math.max(t.heat,.21+.79*focus);
-  const level = t.charge ?? 0;
+  // The cooldown has already rolled over on the firing frame. Use
+  // the same flash as the shot, including fast-forwarded playback.
+  // Continuous optics must retain lock strength between damage ticks.
+  const level = Math.max(t.charge ?? 0, energy && focus===undefined ? flash : 0);
   if (level || demand) {
     const charge = level + (demand - level) * (1 - Math.exp(-dt * (demand > level ? 16 : 8)));
     t.charge = charge < .001 ? 0 : charge;

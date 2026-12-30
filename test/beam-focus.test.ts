@@ -172,3 +172,29 @@ test('culled emitters and hit points follow each moving hull across the visible 
   byId.get(1)!.alive=false;
   assert.equal(contact(lens()),null);
 });
+
+test('pulse apertures preheat on approach and do not go dark at the instant of release',async()=>{
+  const {prepareWeapon,recoilKick}=await import('../src/client/proto3d/weapons3d.ts');
+  for(const shot of ['beam','orb','shell'] as const){
+    const t={shot,heat:0,charge:0,rate:.8,r:.16,recoil:new T.Group()} as import('../src/client/proto3d/weapons3d.ts').Turret;
+    prepareWeapon(t,0,false,true,.18,undefined,1);
+    assert.equal(t.charge,0);
+    prepareWeapon(t,0,false,false,.18,undefined,.79);
+    if(shot==='shell')assert.equal(t.charge,0);
+    else assert.ok(t.charge!>.7 && t.charge!<.8);
+    recoilKick(t);
+    prepareWeapon(t,.8,true,false,.05,undefined,0,1);
+    if(shot==='shell')assert.equal(t.charge,0);
+    else assert.ok(t.charge!>.6 && t.heat!>0);
+    if(shot==='beam'){
+      // No pulse for an ordinary kinetic railgun or a sustained focus tick.
+      recoilKick(t);
+      prepareWeapon(t,.8,true,false,.05);
+      assert.equal(t.charge,0);
+      prepareWeapon(t,0,true,false,.05,.2,0,1);
+      assert.ok(t.charge!>0 && t.charge!<.5);
+    }
+    prepareWeapon(t,0,false,false,1);
+    assert.equal(t.charge,0);
+  }
+});
