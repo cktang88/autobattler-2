@@ -3,6 +3,7 @@ import type { Turret } from '../weapons3d.ts'
 import { trackedBeds } from '../../../shared/mountgeo.ts'
 import { makeShell,type Point } from './hulls.ts'
 import { coachwork } from './coachwork.ts'
+import {drillHead,hammerHead,pressurePack} from './breakers.ts'
 
 // Native rig dimensions. The moving intermediate tube and head each take
 // half the travel. At maximum reach both still overlap their guide bush.
@@ -95,14 +96,15 @@ export function breachTool(id:string,t:Turret,index:number,far:boolean,L:number,
       slider.rod('trim',[.899,-.041,.243],[.899,-.041,.251],.029,s,8)
     }
   }
+  if(id==='drill'||id==='hammer')pressurePack(guides.tools,piston.tools,id==='hammer',far)
   t.second=new Group()
   pitch.add(t.second)
   bake(index+'receiver',guides.finish(),pitch)
   bake(index+'second',piston.finish(),t.second)
   const tip=new Object3D()
   if(id==='claw')grapple(head,t,tip,index,far,bake)
-  else if(id==='drill')drill(head,t,tip,index,far,bake)
-  else hammer(head,tip,far)
+  else if(id==='drill')drillHead(head.tools,t,tip,index,far,bake)
+  else hammerHead(head.tools,t,tip,index,far,bake)
   bake(index+'slide',head.finish(),recoil)
   recoil.add(tip)
   t.muzzles.push(tip)
@@ -174,62 +176,20 @@ function grapple({tools:h}:Section,t:Turret,tip:Object3D,index:number,far:boolea
   tip.position.set(1.303,-.032,.187)
 }
 
-function drill({tools:h}:Section,t:Turret,tip:Object3D,index:number,far:boolean,bake:Cast){
-  const feed=makeShell(far),n=far?10:32
-  const {rod}=coachwork(feed.tools,far)
-  h.disc('steel',.896,0,0,.169,.109,n,1,true)
-  h.disc('recess',.948,0,0,.174,.039,n,1,true)
-  h.disc('armor',.98,0,0,.162,.045,n,1,true)
-  feed.tools.disc('brass',1,0,0,.146,.04,n,1,true)
-  rod('steel',[1.024,0,0],[1.277,0,0],.134,1,n,.035)
-  rod('trim',[1.252,0,0],[1.351,0,0],.046,1,far?6:12,.008)
-  // Three helical cutting flights with a row of separate carbide teeth.
-  const point=(u:number,a:number,w:number):Point=>{
-    const angle=a+u*4.9
-    const r=(.158+w)*(1-.818*u)
-    return [1.038+.276*u,r*Math.cos(angle),r*Math.sin(angle)]
-  }
-  const N=far?7:24
-  for(let j=0;j<3;j++){
-    const a=j*Math.PI*2/3
-    feed.tools.shell('steel',Array.from({length:N+1},(_,i)=>{
-      const u=i/N
-      return [point(u,a-.24,-.04),point(u,a-.123,.013),point(u,a+.127,.016),point(u,a+.251,-.045)]
-    }))
-    if(!far)for(let i=0;i<8;i++){
-      const u=(i+.14)/8
-      rod('trim',point(u,a-.14,.008),point(u+.036,a+.22,.022),.017-u*.009,1,7,.016-u*.01)
-    }
-  }
-  const rotor=t.spin=new Group()
-  t.recoil.add(t.spin)
-  t.spinV=t.idleSpin=3
-  bake(index+'rotary',feed.finish(),rotor)
-  tip.position.x=1.35
-}
-
-function hammer({tools:h}:Section,tip:Object3D,far:boolean){
-  const {plate,fixing,rod}=coachwork(h,far)
-  h.loft('steel',[[.894,-.067,.043,.179],[.988,-.119,.146,.21],
-    [1.146,-.136,.143,.285],[1.236,-.121,.116,.285]],1,.221)
-  for(const s of sides){
-    h.loft('armor',[[.957,-.046,.118,.067,.093],[1.029,-.068,.166,.112,.134],
-      [1.177,-.061,.137,.107,.184],[1.218,-.081,.112,.097,.192]],s,.17)
-    plate('recess',[[1.232,-.103,.008],[1.232,-.104,.244],[1.232,.081,.244],
-      [1.232,.098,.008]],face,.032,s,.009)
-    for(let j=0;j<3;j++){
-      const z=.05+.079*j
-      h.loft('steel',[[1.239,-.102,.087,.036,z],[1.29,-.092,.091,.037,z],
-        [1.34,-.032,.019,.033,z]],s,.136)
-      h.loft('trim',[[1.309,-.073,.071,.038,z],[1.354,-.035,.026,.034,z]],s)
-    }
-    if(far)continue
-    rod('steel',[.934,.043,.195],[1.089,.075,.257],.018,s)
-    rod('trim',[1.005,.057,.226],[1.064,.068,.251],.019,s)
-    plate('steel',[[1.059,.049,.274],[1.128,.111,.274],[1.212,.081,.274],
-      [1.227,-.091,.274],[1.115,-.087,.274]],out,.024,s,.009)
-    for(const x of [1.127,1.196])for(const y of [-.047,.051])fixing([x,y,.298],out,.012,s)
-    h.block('team',1.096,.149,.173,.043,.012,.121,s,.181)
-  }
-  tip.position.set(1.354,0,0)
+// Module cards use the same pressure pack, telescoping guides and
+// replaceable head as the Bunker Crawler. Keep the bare tool level.
+export function breachModel(id:'drill'|'hammer',far:boolean){
+  const yaw=new Group(),pitch=new Group(),recoil=new Group()
+  yaw.add(pitch)
+  pitch.add(recoil)
+  yaw.name=id
+  recoil.name='recoil'
+  const t:Turret={yaw,pitch,recoil,spinV:0,idleSpin:0,muzzles:[],fixed:true,shot:'none',rate:1,r:0,tris:0}
+  breachTool(id,t,0,far,2.76,1.98,(_key,source,parent)=>{parent.add(source)})
+  yaw.position.set(0,0,0)
+  pitch.rotation.z=0
+  t.muzzles[0].name='muzzle'
+  if(t.spin)t.spin.name='spin'
+  if(t.action)t.action.name='action'
+  return yaw
 }
