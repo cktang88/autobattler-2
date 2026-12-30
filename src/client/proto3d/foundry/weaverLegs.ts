@@ -6,19 +6,19 @@ import { forge } from './walkingPress.ts'
 // laterally, leaving the chin weapons an open corridor between them.
 function shoe(far:boolean,x:number,y:number,front:boolean){
   const hub=forge(far,1),{cast,turn}=hub
-  const reach=front?101:114
+  const reach=front?111:119
   hub.journal(x,y,0,42,66)
   turn('steel',[x,y,-79],[x,y,-62],29,33,19)
   cast('steel',[x-76,y-63,y-32,31],[x-44,y-61,y+16,64],[x+15,y-63,y+8,61],
     [x+49,y-58,y-33,36])
-  cast('rubber',[x-84,y-83,y-58,42],[x-56,y-83,y-54,59],[x-3,y-83,y-57,53])
-  cast('steel',[x-88,y-68,y-52,38],[x-49,y-67,y-29,62],[x-6,y-67,y-42,58])
+  cast('rubber',[x-97,y-83,y-58,58],[x-56,y-83,y-54,74],[x-3,y-83,y-57,68])
+  cast('steel',[x-101,y-68,y-52,58],[x-49,y-67,y-29,76],[x-6,y-67,y-42,68])
   const group=hub.finish()
   for(const z of [-1,1]){
     const tip=forge(far,z),{cast,turn,sheet}=tip
     // Separated elastomer wedges bear the load. The transverse pin
     // has a steel stop on each cheek of the shoe, above the ground.
-    const s=front?39:43
+    const s=front?48:49
     cast('rubber',[x-6,y-83,y-63,23,s],[x+41,y-83,y-49,37,s],
       [x+reach-8,y-83,y-61,32,s],[x+reach,y-72,y-62,21,s])
     cast('steel',[x-32,y-59,y-31,19,s],[x+13,y-65,y-9,31,s],
@@ -26,7 +26,10 @@ function shoe(far:boolean,x:number,y:number,front:boolean){
     sheet('armor',13,[x+17,s-26,s+23,y-7,y-15],[x+49,s-34,s+39,y-17,y-23],
       [x+reach-11,s-27,s+28,y-36,y-46],[x+reach+1,s-19,s+17,y-52,y-51])
     if(!far) {
-      turn('steel',[x-53,y-39,s+20],[x-26,y-5,s+20],9,8)
+      tip.piston([x-86,y-51,s+13],[x-29,y+2,s+10],11)
+      turn('steel',[x-85,y-45,s-4],[x-85,y-45,s+23],15,14)
+      tip.bolt(x-85,y-45,s+22,7,true)
+      tip.pipe(4,[x-38,y-28,s+19],[x-6,y-45,s+19],[x+21,y-43,s+38],[x+40,y-29,s+34])
       turn('steel',[x+39,y-35,s+29],[x+39,y-35,s+42],13,11)
       tip.bolt(x+39,y-35,s+41,6,true)
       for(const d of [34,62])turn('steel',[x+d,y-68,s-30],[x+d,y-64,s+32],4,5,7)
@@ -38,111 +41,163 @@ function shoe(far:boolean,x:number,y:number,front:boolean){
   return group
 }
 
-function limb(far:boolean,front:boolean){
-  const upper=forge(far,1),lower=forge(far,1)
-  const x=front?287:291,y=front?34:44
-  const a=front?504:541,b=-298
-  // The first link runs beneath the bearing and rises into a broad
-  // transverse pin. The exposed cylinders have room to fold below it.
-  // This pin lives entirely inside the fixed hip bell. Only its
-  // through-shaft can be seen as the upper link rocks outwards.
-  upper.turn('steel',[0,0,-75],[0,0,75],57,57,16)
-  upper.journal(x,y,0,62,88)
-  upper.turn('steel',[x,y,-97],[x,y,-76],41,44,23)
-  upper.cast('steel',[-36,-33,19,48],[14,-69,44,63],[132,-101,21,56],
-    [239,-64,64,71],[x+23,y-65,y+29,69])
-  upper.cast('armor',[4,-49,29,51],[82,-84,48,67],[165,-72,41,64],
-    [237,-39,64,49],[x-9,y-54,y+43,58])
-  upper.cast('steel',[101,-119,-57,57],[174,-129,-27,66],[257,-78,-9,54],[x-6,-32,12,33])
-  if(!far)upper.turn('recess',[144,-69,-69],[144,-69,69],44,44,21)
-  upper.turn('steel',[144,-69,-76],[144,-69,76],36,36,21)
-  if(!far)upper.turn('steel',[144,-69,-79],[144,-69,79],22,22,16)
-  upper.sheet('steel',27,[87,-61,59,41,23],[152,-72,81,42,30],[239,-76,89,76,62],
-    [x-11,-68,77,y+44,y+37],[x+46,-56,54,y+12,y+2])
-  upper.sheet('armor',29,[96,-49,46,43,39],[157,-72,69,54,49],[210,-69,76,79,64],
-    [252,-64,77,106,87])
-  upper.sheet('armor',32,[256,-66,79,110,89],[x-17,-82,81,y+66,y+54],
-    [x+26,-61,61,y+55,y+40],[x+54,-46,41,y+22,y+4])
-  if(front)upper.sheet('team',13,[219,-68,76,89,78],[248,-66,78,111,92])
-  else upper.vent(197,73,0,79,68)
-  upper.piston([154,-62,-74],[x-14,y-3,-79],19)
-  upper.piston([152,-61,77],[x-12,y,82],17)
+// All dimensions are thousandths of the hip span. The rising inboard
+// part and the long return link turn about the same transverse axle.
+function limb(far:boolean,front:boolean) {
+  const upper=forge(far,1), lower=forge(far,1)
+  const x=front?345:367,y=front?95:117
+  const a=front?517:557,b=-516
+  const flank=[-1,1]
+  upper.turn('steel',[0,0,-86],[0,0,86],56,56,far?8:22)
+  upper.journal(x,y,0,69,94)
+  upper.turn('recess',[x,y,-101],[x,y,-68],61,64,22)
+  upper.turn('steel',[x,y,-106],[x,y,-95],41,47,20)
+  upper.cast('steel',[-17,-61,43,59],[66,-81,36,74],[134,-59,55,58],
+    [x-107,y-141,y-25,61],[x-28,y-54,y+30,63],[x+24,y-42,y+33,46])
+  // The raised shear caps follow the load path. Keep a strip of the
+  // dark lower chord visible below the cast magnesium cladding.
+  upper.cast('armor',[29,-58,46,73],[103,-31,69,67],[168,1,94,59],
+    [x-84,y-61,y+43,63],[x-14,y-31,y+69,73],[x+36,y-29,y+34,57])
+  upper.sheet('steel',27,[39,-73,74,29,22],[125,-65,69,79,68],
+    [x-82,-68,70,y+49,y+31],[x-13,-79,79,y+83,y+62],[x+68,-52,49,y+11,y-8])
+  upper.sheet('armor',22,[52,-52,59,52,46],[134,-58,63,96,82],
+    [x-108,-71,72,y+37,y+18],[x-62,-69,69,y+63,y+48])
+  upper.sheet('armor',22,[x-57,-73,71,y+66,y+49],[x+1,-81,83,y+83,y+62],
+    [x+49,-65,72,y+61,y+39],[x+84,-41,46,y+15,y+5])
+  if(front)upper.sheet('team',10,[x-99,-72,73,y+45,y+25],[x-71,-70,71,y+62,y+45])
+  else upper.sheet('team',10,[108,-59,59,86,73],[147,-59,62,104,93])
+  // Longitudinal inspection wells break the knuckle cover where a
+  // mechanic can reach both shims without opening the hydraulic line.
+  upper.sheet('steel',22,[x-56,-41,37,y+72,y+69],
+    [x-4,-61,53,y+94,y+88],[x+56,-46,48,y+61,y+47])
+  upper.sheet('recess',14,[x-31,-31,38,y+86,y+79],
+    [x+1,-38,44,y+102,y+95],[x+36,-27,34,y+83,y+79])
   if(!far){
-    upper.pipe(7,[68,-47,61],[103,-76,76],[167,-99,78],[222,-63,79],[301,18,85])
-    upper.pipe(9,[34,38,-19],[81,46,-59],[129,27,-80],[162,28,-73],[244,56,-66])
-    upper.bolt(144,-69,80,9,true)
-    for(const z of [-44,43])upper.bolt(x+11,y+53,z,6)
-  }
-  // Deep box spar and exposed compression ram. The knee guard and
-  // its two brake covers belong to the shin and travel with it.
-  lower.cast('steel',[x-53,y-38,y+23,59],[x+34,y-179,y+37,72],
-    [a-52,b-16,y-142,55],[a+24,b-15,b+63,32])
-  lower.cast('armor',[x-18,y-68,y+12,54],[x+53,y-149,y+27,69],
-    [a-77,b+64,y-104,57],[a-31,b+45,b+151,42])
-  if(!far)lower.piston([x-25,y-12,0],[a-21,b+6,0],31)
-  lower.turn('steel',[a,b,-33],[a,b,33],32,36,18)
-  const u=x+41,t=y-49,r=a-57,v=b+116
-  lower.sheet('steel',38,[x-12,-44,51,y+46,y+13],[u,-77,74,t+69,t+55],
-    [u+55,-74,67,t-9,t-23],[r+31,-48,52,v+38,v+8],[a+38,-26,27,b+52,b+43])
-  lower.sheet('armor',24,[x+3,-46,41,y+38,y+14],[u-18,-59,61,t+66,t+58],
-    [u+31,-67,67,t+53,t+34],[u+68,-65,49,t+1,t-31])
-  lower.sheet('armor',35,[u+39,-56,59,t+12,t+2],[u+72,-67,56,t-2,t-25],
-    [r+19,-56,49,v+77,v+56],[r+37,-51,43,v+18,v-6])
-  lower.sheet('steel',21,[r+18,-46,49,v+22,v-22],[r+43,-44,47,v+6,v-19],
-    [a+46,-23,29,b+43,b+28])
-  if(front)lower.sheet('team',17,[u+48,-57,55,t+21,t+4],[u+65,-65,56,t+9,t-20])
-  else lower.sheet('armor',21,[r+21,-46,43,v+31,v-4],[r+47,-38,49,v+7,v-17],
-    [a+49,-23,31,b+48,b+42])
-  for(const sign of [-1,1]){
-    const z=sign*57
-    lower.piston([x-46,y-32,z],[a-16,b+31,z*.7],17)
-    if(!far)lower.turn('steel',[x+29,y-58,z],[a,b+6,z*.58],11,9)
-    if(!far)lower.turn('steel',[a-26,b+35,z*.47],[a,b,z*.54],18,23)
-    if(!far) {
-      lower.pipe(6,[x+22,y-54,z],[x+48,y-76,z*1.4],[u+38,y-122,z*1.21],[r+1,v+58,z],[a+6,b+42,z*.56])
-      lower.turn('steel',[u+23,t-77,z*.61],[u+23,t-77,z*1.34],17,15,14)
-      lower.turn('recess',[u+23,t-77,z*1.32],[u+23,t-77,z*1.39],8,8)
-      lower.turn('steel',[a,b+37,z*.77],[a,b+37,z*.97],12,12)
+    for(const d of [-17,-1,16,32]){
+      const h=y+104-Math.abs(d)*.56
+      upper.turn('steel',[x+d,h,-29],[x+d+4,h-5,36],5,5,8)
     }
-  }
-  // Separate the kneecap from the brake shoe below it. Carry a
-  // short housing over the pin and exposed side dampers down the blade.
-  lower.sheet('steel',31,[u+51,-47,52,t+10,t-13],[u+82,-55,52,t+3,t-22],
-    [r+21,-48,42,v+70,v+55],[r+41,-34,35,v+22,v+6])
-  lower.sheet('armor',19,[u+67,-41,34,t+9,t-2],[u+97,-38,36,t+1,t-14],
-    [r+18,-34,25,v+85,v+74],[r+28,-29,25,v+49,v+32])
-  lower.sheet('armor',18,[r+39,-38,34,v+21,v+8],[a+11,-42,39,v+5,v-17],
-    [a+39,-33,31,b+43,b+31])
-  if(!far){
     for(const s of [-1,1]){
-      const z=s*57
-      lower.turn('steel',[u+56,t-29,z],[r+24,v+33,z*.81],10,9)
-      lower.turn('trim',[r+12,v+42,z*.79],[a+21,b+37,z*.62],7,7)
-      lower.turn('steel',[r+13,v+46,z*.82],[r+23,v+27,z*.74],14,12)
-      lower.turn('steel',[u+42,t-17,z*.87],[u+56,t-43,z*1.23],14,12)
-      lower.bolt(u+26,t+23,z*.63,7)
+      upper.turn('steel',[177,84,s*39],[x-109,y+24,s*52],8,7,10)
+      upper.bolt(x-17,y+86,s*54,6)
     }
-    upper.turn('steel',[216,49,-74],[216,63,72],12,9)
-    upper.bolt(x-12,y+61,-32,6)
-    upper.bolt(x-12,y+61,29,6)
+  }
+  // A loaded pivot and the two triangular webs above the ram trunnion.
+  const ca=x-168,cy=y-182
+  upper.turn('recess',[ca,cy,-74],[ca,cy,74],39,39,21)
+  upper.turn('steel',[ca,cy,-79],[ca,cy,79],28,28,21)
+  for(const d of flank){
+    const z=d*61
+    upper.cast('steel',[60,-57,9,17,z],[ca-31,cy-26,cy+65,18,z],
+      [ca+27,cy-29,cy+72,13,z],[x-52,y-88,y-19,22,z*.91])
+    upper.piston([ca,cy,z],[x-21,y-22,z*1.36],16)
+    if(!far) {
+      upper.pipe(7,[11,-28,z],[94,13,z*1.23],[171,49,z*1.14],
+        [x-74,y-8,z*1.25],[x-22,y+22,z*1.34])
+      upper.pipe(6,[58,-39,z],[111,-43,z*1.18],[ca-31,cy-18,z*1.25],[ca,cy,z*1.25])
+      upper.turn('steel',[x-57,y+1,z],[x-41,y+34,z*1.18],21,17)
+      upper.turn('trim',[x-25,y+63,z*.48],[x+18,y+67,z*.48],6,6,9)
+    }
+  }
+  // A sparse knee cover and a fork sharing the landing pin. The curved
+  // forearms project clear of the ankles beneath them. Their taper is
+  // reversed on the trailing pair, set up to brake a heavy load.
+  const bend=front?23:18,u=a+bend,v=b+214
+  lower.cast('steel',[x-29,y-52,y+31,47],[x+25,y-134,y+39,72],
+    [x+84,y-259,y-41,52],[u-27,v-8,y-195,46],[u+15,v+22,v+149,28])
+  lower.cast('steel',[a-31,b-19,b+56,31],[a+21,b-31,v+14,34],
+    [u+31,v+24,v+105,36],[u+39,v+76,v+94,27])
+  lower.sheet('armor',26,[x+6,-63,62,y+42,y+27],[x+52,-65,67,y+31,y+16],
+    [x+121,-46,47,y-64,y-92],[u+8,-32,37,v+186,v+154])
+  lower.sheet('armor',31,[x+77,-59,63,y-60,y-88],[x+125,-57,53,y-124,y-151],
+    [u+21,-43,49,v+126,v+96],[u+48,-26,33,v+62,v+44])
+  lower.turn('steel',[a,b,-53],[a,b,53],32,32,22)
+  const cb=a+5,cc=b+262
+  lower.turn('steel',[cb,cc,-61],[cb,cc,61],42,42,20)
+  lower.turn('recess',[cb,cc,-65],[cb,cc,65],28,28,18)
+  for(const d of flank){
+    const z=d*53
+    lower.piston([x+4,y-63,z],[a+2,b+61,z*.67],24)
+    lower.turn('steel',[a-6,b+22,z*.64],[a-23,b+139,z*.73],21,18,16)
+    if(!far){
+      lower.pipe(8,[x+61,y-25,z],[x+99,y-133,z*1.32],[u-7,v+109,z*1.11],
+        [u-18,v-92,z*1.01],[cb,cc,z*.95])
+      lower.pipe(6,[x+9,y-11,z],[x+8,y-96,z*1.4],[x+67,y-241,z*1.29],[a-36,b+327,z*.95],[cb,cc,z*.91])
+    }
+  }
+  // Tie rods and a shroud around the rolling ankle. The rear foot has
+  // an offset damper, biased for traction as the body decelerates.
+  lower.cast('armor',[a-28,b+37,b+102,24],[a-11,b+21,b+146,42],
+    [a+26,b+13,b+169,51],[u+18,b+67,b+221,39],[u+26,b+158,b+196,28])
+  lower.cast('steel',[a-33,b+13,b+48,26],[a-17,b+33,b+123,37],
+    [cb+22,b+89,cc+19,48],[u+15,b+89,cc+32,30])
+  lower.cast('armor',[a+21,b+56,b+158,38],[a+48,b+43,b+192,49],
+    [u+42,b+161,b+235,38],[u+52,b+183,b+227,21])
+  if(!far) {
+    for(const d of flank){
+      const z=d*48
+      lower.turn('steel',[a+31,b+59,z],[cb+38,cc-57,z],12,15)
+      lower.turn('steel',[cb,cc,z],[cb,cc,z*1.44],24,19)
+      lower.turn('trim',[cb,cc,z*1.43],[cb,cc,z*1.5],10,10,8)
+      lower.pipe(6,[a+36,b+62,z],[a+21,b+131,z],[cb,cc-14,z*1.25])
+    }
   }
   const leg=upper.finish(),shin=lower.finish()
   leg.name='limb'
   shin.name='shin'
   leg.userData.knee=new T.Vector3(x*.001,y*.001,0)
   leg.userData.ankle=new T.Vector3(a*.001,b*.001,0)
+  leg.userData.hydraulic=[new T.Vector3(ca*.001,cy*.001,0),new T.Vector3(cb*.001,cc*.001,0)]
   leg.add(shin,shoe(far,a,b,front))
   return leg
+}
+
+type Bake=(name:string,src:T.Group,dst:T.Group)=>void
+type Stride=(x:number,y:number,z:number)=>void
+
+// Both ends swivel. Solve only after IK so the ram travels inside the
+// cylinder, without scaling either the barrel or the polished rod.
+export function driveWeaverKnee(hip:T.Group,shin:T.Group,base:T.Group,
+    [a,b]:[T.Vector3,T.Vector3],stride:Stride,bake:Bake,index:number):Stride{
+  const casing=new T.Group(),rod=new T.Group()
+  const sleeve=forge(false,1),stem=forge(false,1)
+  const length=b.distanceTo(a)*1000
+  const head=length*.58
+  sleeve.turn('steel',[0,0,0],[head,0,0],33,31,18)
+  sleeve.turn('recess',[head-39,0,0],[head-11,0,0],34,32,19)
+  sleeve.turn('brass',[head,0,0],[head+6,0,0],26,24,20)
+  for(const x of [46,head-52,head-12]){
+    sleeve.turn('steel',[x,0,0],[x+12,0,0],38,39,18)
+  }
+  for(const z of [-34,34]){
+    sleeve.pipe(6,[34,0,z*.83],[62,0,z*1.2],[head-44,0,z*1.2],[head-27,0,z*.81])
+  }
+  stem.turn('trim',[-length*.7,0,0],[0,0,0],18,18,18)
+  stem.turn('steel',[-68,0,0],[0,0,0],24,30,18)
+  stem.turn('recess',[-49,0,0],[-40,0,0],27,27,17)
+  casing.name='actuator'
+  rod.name='ram'
+  bake('cylinder'+index,sleeve.finish(),casing)
+  bake('rod'+index,stem.finish(),rod)
+  base.add(casing,rod)
+  const axis=new T.Vector3(1,0,0),line=new T.Vector3()
+  return (x,y,z)=>{
+    stride(x,y,z)
+    casing.position.copy(a).applyQuaternion(hip.quaternion).add(hip.position)
+    rod.position.copy(b).applyQuaternion(shin.quaternion).add(shin.position)
+    casing.quaternion.setFromUnitVectors(axis,line.subVectors(rod.position,casing.position).normalize())
+    rod.quaternion.copy(casing.quaternion)
+  }
 }
 
 export function weaverLegs(far:boolean) {
   const gear=new T.Group()
   for(const side of [-1,1])for(const front of [false,true]) {
     const hip=forge(far,side)
-    const x=front?139:-157,z=front?150:143
+    const x=front?111:-171,z=front?158:152
     const leg=limb(far,front)
     leg.position.set(x*.001,0,z*.001*side)
-    leg.rotation.y=-side*Math.acos(front?.57:-.751)
+    leg.rotation.y=-side*Math.acos(front?.532:-.732)
     gear.add(leg)
     hip.turn('steel',[x,0,12],[x,0,z],76,71,24)
     hip.turn('recess',[x,-49,z],[x,38,z],86,95,28)

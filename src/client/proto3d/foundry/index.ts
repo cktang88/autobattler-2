@@ -17,7 +17,8 @@ import { liftFans } from './impeller.ts'
 import { lightWalker, walkingDrive, raiderCradle } from './lightWalker.ts'
 import { peregrine } from './peregrine.ts'
 import { navalCradle, navalStop, shipRace } from './liftShips.ts'
-import { weaverPin, weaverYoke } from './weaverTitan.ts'
+import { weaverPin, weaverYoke, weaverShoulder } from './weaverTitan.ts'
+import { driveWeaverKnee } from './weaverLegs.ts'
 import { spiderCarriage, spiderChassis } from './weaver.ts'
 import { heavyMantle } from './heavywalker.ts'
 import { ironclad } from './ironclad.ts'
@@ -62,7 +63,7 @@ const enamel:Record<string,readonly [number,number]>={
   centipede:[0x617480,0x756c5d],
   crab:[0x738187,0x847462],
   citadel:[0x9b9e98,0xa69887],
-  arachne:[0x657379,0x7d6d5d],
+  arachne:[0x828d8d,0x917e70],
   monolith:[0x64717b,0x74665c],
   lance:[0x657781,0x736b60],
   warlord:[0x5b6b78,0x72695c],
@@ -243,7 +244,11 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
         bake(key+moving.length,part,joint)
         return joint
       }
-      const step=spiderStride(pivot,extract('shin'),extract('shoe'),obj.userData.knee,obj.userData.ankle)
+      const shin=extract('shin')
+      const stride=spiderStride(pivot,shin,extract('shoe'),obj.userData.knee,obj.userData.ankle)
+      const step=weaver&&!far
+        ?driveWeaverKnee(pivot,shin,base,obj.userData.hydraulic,stride,bake,moving.length)
+        :stride
       step(0,0,0)
       strides.push(step)
     }
@@ -413,7 +418,8 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
     const primaryLength=wingPod?.19:lowScope?.708:ch.id==='warden'&&mod.id==='hmg'?.446:ch.id==='goliath'&&mod.id==='avenger'?.769:siegePair?.664:warlord?(mod.id==='cannon'?.658:mod.id==='twin30'?.557:.613):ch.id==='titan'&&mod.id==='massdriver'?.609:ch.id==='titan'&&mod.id==='annihilator'?.589:ch.id==='crab'?(rack?.386:.474):ch.id==='strider'&&rack?.327:ch.id==='siegeplat'&&long?.51:
       ch.id==='lance'&&!giant?.221:(gunLengths[ch.id]??1)*(rack?.477*rackScale:long?.968:compact?.528:shoulders?.661:type==='tracer'?.643:.761);
     const chinLength=matriarch?(rack?.89:1.062):weaver?(compact?.794:.921):ch.id==='monolith'?(lumbar?1.18:1.01):ch.id==='titan'&&drive==='megatracks'?(mod.projectile==='melee'?.876:mod.id==='cannon'?.914:.693):long?1.61:rack?.93:compact?.87:1.22;
-    const length=matriarch&&!main&&!outrigger?scale*.947:outrigger?scale*chinLength:corner?scale*(rack?.87:long?1.72:ch.id==='colossus'?1.64:1.33):convoy?W*(mod.id==='mortar'?.74:rack?.53:.69):tool?breadth:store?L*store.length:main?L*primaryLength:scale*(rack?.822:long?1.31:1.111);
+    const length=weaver&&mod.mount==='XL'?W*(mod.id==='annihilator'?.516:.483):
+      matriarch&&!main&&!outrigger?scale*.947:outrigger?scale*chinLength:corner?scale*(rack?.87:long?1.72:ch.id==='colossus'?1.64:1.33):convoy?W*(mod.id==='mortar'?.74:rack?.53:.69):tool?breadth:store?L*store.length:main?L*primaryLength:scale*(rack?.822:long?1.31:1.111);
     t.r=scale*.3;
     if(tool && ch.id==='crab'){
       breachTool(mod.id,t,index,far,L,W,bake)
@@ -548,7 +554,22 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
         turrets[leader].yaw.add(yaw);
         yaw.position.set((x-trackedBeds.titan.ring)*L,trackedBeds.titan.wing*W,z*W);
       }else yaw.position.set(x*L,y*H,z*W);
-      if(titanRace){
+      if(weaver){
+        const second=!!outriggers[i-1]
+        t.depression=()=>1.207
+        const pair=second||!!outriggers[i+1]
+        if(pair)t.shoulderArc=.56
+        if(second){
+          t.host=weapons[i-1]
+          t.roofRing=true
+          turrets[t.host].yaw.add(yaw)
+          yaw.position.copy(turrets[t.host].pitch.position)
+          yaw.position.z*=-1
+        }else{
+          pitch.position.set(weaverPin.arm*W,weaverPin.rise*W,pair?weaverPin.span*W:0)
+          bake('bearing'+index,weaverShoulder(far,mod.id,arms[i+1]?.id),yaw,W,W,W)
+        }
+      }else if(titanRace){
         const height=rack?.337:.25;
         const lead=outrigger.down?trackedBeds.titan.chin:trackedBeds.titan.fork;
         const fork=titanFork(far,rack,height,lead);
@@ -588,8 +609,11 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
         pitch.position.set(.082*scale,(outrigger.down?-offset:offset)*scale,0);
       }
     }else if(weaver&&main){
-      yaw.position.y=weaverPin.race*W
+      yaw.position.set(weaverPin.pivot*W,weaverPin.race*W,0)
       pitch.position.set(weaverPin.throw*W,weaverPin.height*W,0)
+      // Protect the ground and the underside of the arch at point blank.
+      t.depression=()=>.327
+      t.elevation=c=>.151+.132*T.MathUtils.smoothstep(Math.abs(c-.48),.19,.37)
       bake('bearing'+index,weaverYoke(far,mod.id),yaw,W,W,W)
     }else if(ch.id==='monolith' && main){
       yaw.position.y=keep.race*W;

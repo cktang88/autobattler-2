@@ -246,7 +246,7 @@ function blade(h:Workshop,s:number){
 }
 
 export function spiderChassis(id:string,far:boolean,arms:ModuleDef[]){
-  if(id==='arachne')return weaverBody(far,arms[0]?.mount==='XL',arms.filter(m=>m.mount==='L').map(m=>m.id))
+  if(id==='arachne')return weaverBody(far,arms[0]?.mount==='XL'?arms[0].id:undefined,arms.filter(m=>m.mount==='L').map(m=>m.id))
   const h=new Workshop(far)
   const x=.377
   h.shell('steel',[[-.379,.096,0,.061,.089],[-.22,.08,0,.103,.134],[.169,.083,0,.102,.138],[x,.085,0,.037,.077]])
