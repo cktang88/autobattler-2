@@ -1,5 +1,5 @@
 import type {AirframeTools,FlightStation} from './aviation.ts'
-import type {Frame,Point,Surface} from './hulls.ts'
+import type {Frame,Point} from './hulls.ts'
 import {aircraftSkin} from './aircraftSkin.ts'
 
 // High-bypass module in airframe space. Both axes of the intake are
@@ -40,7 +40,7 @@ function intake(t:AirframeTools,far:boolean,s:number,x:number,y:number,z:number,
 // scaled to fill the whole cabin. Windows on the lower gallery flank the
 // projecting observation bridge. The main spar runs through its roof.
 function bridge(t:AirframeTools,far:boolean){
-  const {disc,loft,grille}=t
+  const {disc,loft}=t
   const {pod,jacket,greenhouse,lens,shaft}=aircraftSkin(t,far)
   const keel:Frame[]=[[-.491,.126,.196,.022],[-.405,.088,.238,.049],
     [-.26,.054,.27,.067],[-.114,.033,.302,.077],[.068,.029,.318,.085],
@@ -73,13 +73,21 @@ function bridge(t:AirframeTools,far:boolean){
       [-.044,.29,.372,.035],[.041,.34,.371,.031],[.074,.351,.366,.009]]
     pod('steel',canoe,1,.62,14)
     jacket('armor',canoe,-1.037,1.179,1,.005,.62)
-    grille(.008,.374,0,.071,.045,1)
-    for(const x of [.137,.201,.28]){
-      const y=x>.24?.376:x>.19?.371:.367
-      disc('steel',x,y-.007,0,.023,.011,18)
-      disc('recess',x,y+.002,0,.018,.004,18)
-      disc('armor',x,y+.005,0,.015,.004,16)
-      disc('trim',x+.008,y+.008,0,.0025,.002,8)
+    cooler(t,1,canoe.slice(2,4),6)
+    // A flush refuelling receptacle between two walkway rails behind
+    // the pilot hatch. Leave the forward deck clear of the dorsal race.
+    disc('steel',.276,.368,0,.032,.012,28)
+    disc('recess',.276,.377,0,.027,.006,28)
+    disc('trim',.276,.382,0,.019,.003,24)
+    disc('steel',.276,.384,0,.016,.003,24)
+    const hatch:Frame[]=[[.304,.349,.381,.031],[.318,.35,.383,.049],
+      [.346,.334,.372,.05],[.359,.325,.362,.037]]
+    pod('steel',hatch,1,.48,14)
+    jacket('armor',hatch.slice(1),-1.08,1.08,1,.004,.48)
+    for(const s of [-1,1]){
+      shaft('steel',[.238,.369,.041],[.313,.375,.052],.005,s)
+      shaft('trim',[.242,.372,.041],[.265,.375,.045],.002,s)
+      shaft('steel',[.325,.373,.049],[.34,.368,.049],.006,s)
     }
     // Protected belly optics aft of the lower crew deck.
     disc('steel',.401,.036,0,.046,.067,20)
@@ -109,77 +117,106 @@ function bridge(t:AirframeTools,far:boolean){
     }
     loft('armor',[[.283,.21,.237,.013,.094],[.362,.214,.239,.015,.104],
       [.432,.2,.217,.013,.092],[.468,.193,.211,.007,.073]],s,.23)
-    for(const x of [.079,.143,.215]){
-      const z=x<.1?.056:.067
-      pod('steel',[[x-.029,.27,.325,.009,z],[x-.008,.264,.344,.014,z],
-        [x+.026,.263,.32,.012,z]],s,.59,10)
-      shaft('trim',[x-.019,.319,z+.011],[x+.011,.321,z+.015],.003,s,7)
+    // Pressure gallery under a continuous eave. The small panes give
+    // the cabin a scale cue beside the much larger flight deck.
+    const eave:Frame[]=[[-.008,.264,.305,.007,.047],[.052,.259,.322,.013,.054],
+      [.163,.263,.33,.014,.063],[.227,.261,.325,.014,.071],[.268,.262,.304,.008,.073]]
+    pod('steel',eave,s,.6,14)
+    jacket('glass',eave.slice(1,4),.695,1.766,s,.004,.6)
+    jacket('armor',eave,-.248,.633,s,.006,.6)
+    for(let i=0;i<6;i++){
+      const x=.052+i*.035,z=.068+i*.0036
+      shaft('steel',[x,.286,z],[x+.005,.326,z],.0037,s,7)
     }
     shaft('steel',[.351,.163,.106],[.413,.157,.096],.003,s)
     shaft('trim',[.38,.158,.103],[.436,.155,.092],.002,s)
   }
 }
 
-// The inner pair carry high thrust at low airspeed. The staggered outer
-// pair share the armoured magazine plan but use a smaller bypass stage
-// and bolt to the spar further aft. Every mount seats on a structural rib.
+// A low recessed bank of exhaust shutters whose lips follow the changing
+// roof crown. Conformal covers on either side allow removal of the fans.
+function cooler(t:AirframeTools,s:number,rows:Frame[],count:number){
+  const {jacket,shaft}=aircraftSkin(t,false)
+  const [a,b]=rows
+  const at=(u:number):Frame=>[a[0]+(b[0]-a[0])*u,a[1]+(b[1]-a[1])*u,
+    a[2]+(b[2]-a[2])*u,a[3]+(b[3]-a[3])*u,a[4]]
+  jacket('steel',rows,-.61,.61,s,.005,.61)
+  jacket('recess',[at(.057),at(.947)],-.514,.514,s,.006,.61)
+  for(let i=0;i<count;i++){
+    const q=.093+.82*i/count
+    const lo=at(q),hi=at(q+.441/count)
+    lo[2]+=.001
+    hi[2]+=.004
+    jacket('steel',[lo,hi],-.488,.488,s,.007,.61)
+  }
+  for(const side of [-1,1]){
+    const pin=([x,,y,r,z=0]:Frame):Point=>[x,y-.004,z+side*r*.83]
+    shaft('steel',pin(at(.12)),pin(at(.85)),.004,s,7)
+  }
+}
+
+// The inboard pair supply lift at low speed. The shorter, slimmer outer
+// engines sit well aft of the forward spar and leave a broad shoulder
+// of exposed wing. Both types share the same armoured magazine keel.
 function engine(t:AirframeTools,far:boolean,s:number,outer:boolean){
-  const {disc,grille}=t
+  const {disc}=t
   const {pod,jacket,shaft,nozzle,wheelWell}=aircraftSkin(t,far)
-  const z=outer?.363:.173, x=outer?-.067:.11, y=outer?.14:.165
-  const r=outer?.059:.066,h=outer?.079:.092
-  const inlet=outer?.193:.358
-  const rear=outer?-.4:-.458
+  const z=outer?.363:.173, x=outer?-.067:.11, y=outer?.132:.149
+  const r=outer?.046:.064,h=outer?.062:.086
+  const inlet=outer?.057:.29
+  const rear=outer?-.43:-.446
+  const nose=inlet-x
   const duct:Frame[]=[[rear+.036,y-h*.74,y+h*.74,r*.89,z],
     [rear+.112,.044,y+h*1.09,r*1.09,z],
     [x-.193,-.005,y+h*1.12,r*1.21,z],
     [x-.083,-.028,y+h*1.27,r*1.27,z],
-    [x+.034,-.034,y+h*1.282,r*1.266,z],
-    [x+.114,-.017,y+h*1.26,r*1.201,z],
-    [inlet-.084,.047,y+h*1.17,r*1.09,z],
-    [inlet-.054,y-h*1.06,y+h*1.07,r*1.074,z]]
+    [x+nose*.11,-.034,y+h*1.282,r*1.266,z],
+    [x+nose*.416,-.017,y+h*1.26,r*1.201,z],
+    [inlet-r*1.32,.047,y+h*1.17,r*1.09,z],
+    [inlet-r*.83,y-h*1.06,y+h*1.07,r*1.074,z]]
   pod('steel',duct,s,.65,far?8:20)
   jacket('armor',duct.slice(1,6),-1.127,1.016,s,.005,.65)
   jacket('armor',duct.slice(2,7),1.917,3.577,s,.004,.65)
   intake(t,far,s,inlet,y,z,r,h)
   nozzle(rear,y,z,r*.88,h*.79,s)
   const scoop:Frame[]=[[rear+.09,y+.017,y+h*1.053,.017,z],
-    [x-.174,y+.032,y+h*1.29,.041,z],
-    [x-.065,y+.032,y+h*1.476,.043,z],
-    [x+.053,y+.048,y+h*1.524,.038,z],
-    [x+.137,y+.042,y+h*1.337,.026,z],
-    [inlet-.063,y+.039,y+h*1.072,.016,z]]
+    [x-.174,y+.032,y+h*1.29,r*.61,z],
+    [x-.065,y+.032,y+h*1.476,r*.67,z],
+    [x+.022,y+.04,y+h*1.524,r*.612,z],
+    [x+nose*.477,y+.032,y+h*1.337,r*.495,z],
+    [inlet-r*.956,y+.029,y+h*1.072,r*.313,z]]
   pod('steel',scoop,s,.61,far?6:14)
-  jacket('armor',scoop.slice(0,4),-.86,1.092,s,.004,.61)
-  jacket('team',scoop.slice(2,4),.081,.603,s,.006,.61)
+  jacket('armor',scoop.slice(0,5),-.86,1.092,s,.004,.61)
+  jacket('team',scoop.slice(1,4),.739,1.13,s,.006,.61)
   // Close the gear in a blister on the outboard side of every bay.
   const knee=z+r*.86
-  wheelWell([[x-.207,.073,.142,.016,knee],[x-.128,.028,.158,.03,knee],
-    [x-.028,.015,.147,.033,knee],[x+.072,.031,.146,.029,knee],
-    [x+.127,.068,.155,.017,knee]],s)
+  wheelWell([[x-.207,.073,.142,.016,knee],[x-.128,.028,.143,r*.432,knee],
+    [x-.028,.015,.131,r*.492,knee],[x+nose*.26,.031,.128,r*.425,knee],
+    [x+nose*.488,.068,.139,r*.183,knee]],s)
   if(far)return
-  const high=y+h*1.518
-  grille(x+.011,high+.006,z,.072,.05,s)
-  jacket('recess',scoop.slice(1,3),-.476,.556,s,.009,.61)
-  for(let j=0;j<5;j++){
-    const f=j*.18,a=x-.164+f*.11,level=y+h*(1.298+f*.186)
-    shaft('steel',[a,level+.01,z-.027],[a,level+.01,z+.027],.005,s,7)
-  }
+  cooler(t,s,scoop.slice(1,3),outer?5:7)
+  jacket('steel',scoop.slice(2,4),-.63,.63,s,.006,.61)
+  jacket('armor',scoop.slice(2,4),-.58,.58,s,.008,.61)
   for(const j of [1,2,5,6]){
     const [at,b,top,rad]=duct[j]
-    const ring:Frame[]=[[at-.006,b,top,rad,z],[at+.006,b,top,rad,z]]
-    jacket('steel',ring,.149,2.526,s,.008,.65)
-    jacket('trim',ring,.38,.526,s,.01,.65)
+    const ring:Frame[]=[[at-.004,b,top,rad,z],[at+.004,b,top,rad,z]]
+    jacket('steel',ring,.149,1.437,s,.006,.65)
+    jacket('trim',ring,.38,.526,s,.008,.65)
   }
-  // Access walkway, coolant return and the aft inspection panel.
-  const lip=z+r*1.218
-  shaft('steel',[x-.171,.116,lip],[x+.11,.106,lip],.009,s)
-  shaft('trim',[x-.164,.109,lip+.006],[x-.034,.105,lip+.008],.004,s)
-  for(let j=0;j<4;j++){
-    const at=x-.147+.061*j
-    shaft('steel',[at,.09,lip],[at,.144,lip+.007],.006,s)
-    shaft('trim',[at,.122,lip+.004],[at,.122,lip+.012],.004,s,7)
+  // A swept inspection channel follows the outer wall and tapers
+  // behind the gear blister. Recess the coolant lines under its sill.
+  const lip=z+r*1.228
+  const sill:Frame[]=[[x-.212,.096,.123,.005,lip-.015],[x-.156,.068,.128,.013,lip],
+    [x-.059,.049,.121,.016,lip+.002],[x+nose*.298,.061,.107,.014,lip],
+    [x+nose*.49,.085,.103,.006,lip-.006]]
+  pod('steel',sill,s,.63,12)
+  jacket('armor',sill.slice(1),1.903,2.892,s,.004,.63)
+  jacket('recess',sill.slice(1,4),1.059,1.841,s,.003,.63)
+  for(const [i,j] of [[1,2],[2,3]]){
+    const pipe=([x,y,h,r,z=0]:Frame):Point=>[x,y*.38+h*.62,z+r+.004]
+    shaft('steel',pipe(sill[i]),pipe(sill[j]),.004,s,8)
   }
+  shaft('trim',[x-.089,.1,lip+.021],[x-.062,.094,lip+.021],.002,s,7)
   const roof=y+h*1.34
   for(const d of [-1,1]){
     const rail=z+d*r*.719
@@ -196,17 +233,17 @@ export function skyFort(t:AirframeTools,far:boolean,racks:readonly FlightStation
   for(const s of [-1,1]){
     // A continuous high cranked wing, stepped aft at the outboard
     // generators. The inner and outer engines have clear through-flow.
-    foil([[.045,-.196,.367,.187,.103],[.111,-.219,.259,.184,.087],
-      [.223,-.256,.19,.177,.073],[.279,-.243,.128,.179,.069,.021],
-      [.341,-.264,.076,.164,.065,.029],[.409,-.303,.008,.153,.059,.021],
-      [.451,-.346,-.069,.151,.045,.02],[.491,-.383,-.149,.156,.022,.017],
-      [.505,-.402,-.196,.215,.009,.011]],s,'main',[.638,.782])
+    foil([[.045,-.144,.411,.197,.099],[.111,-.172,.251,.19,.079],
+      [.223,-.227,.184,.185,.066],[.279,-.199,.12,.191,.054,.017],
+      [.341,-.249,.009,.184,.052,.022],[.404,-.296,-.063,.169,.047,.028],
+      [.45,-.333,-.117,.164,.033,.023],[.484,-.389,-.195,.18,.019,.019],
+      [.501,-.428,-.267,.253,.011,.012]],s,'main',[.656,.743])
     // Upper aft stabiliser with active rudders on the twin boom tips.
-    foil([[.027,-.498,-.301,.217,.026],[.134,-.471,-.287,.242,.023],
-      [.219,-.463,-.306,.241,.021],[.283,-.461,-.344,.26,.014],
-      [.341,-.453,-.395,.292,.008]],s,'tail')
-    rudder([[.221,-.456,-.25,.197,.018],[.269,-.48,-.329,.21,.015],
-      [.344,-.507,-.411,.235,.011],[.367,-.508,-.438,.24,.008]],s)
+    foil([[.027,-.506,-.339,.217,.026],[.134,-.483,-.324,.242,.023],
+      [.219,-.472,-.356,.241,.021],[.257,-.466,-.379,.256,.014],
+      [.294,-.465,-.419,.268,.008]],s,'tail')
+    rudder([[.221,-.456,-.208,.197,.018],[.269,-.48,-.296,.21,.015],
+      [.344,-.516,-.379,.235,.011],[.367,-.521,-.409,.24,.008]],s)
     engine(t,far,s,false)
     engine(t,far,s,true)
     const stabilizer:Frame[]=[[-.493,.228,.26,.008,.196],[-.428,.181,.279,.029,.19],
@@ -214,29 +251,45 @@ export function skyFort(t:AirframeTools,far:boolean,racks:readonly FlightStation
     pod('steel',stabilizer,s,.63,far?6:14)
     jacket('armor',stabilizer.slice(0,3),-.628,1.697,s,.006,.63)
     if(!far){
-      const strap:Frame[]=[[-.253,.171,.214,.009,.287],[-.172,.162,.248,.027,.286],
-        [-.034,.164,.26,.028,.282],[.073,.162,.247,.023,.277],[.164,.15,.199,.007,.25]]
+      const strap:Frame[]=[[-.253,.171,.209,.009,.287],[-.172,.162,.235,.027,.286],
+        [-.034,.164,.245,.028,.282],[.073,.162,.229,.023,.277],[.164,.15,.199,.007,.25]]
       pod('steel',strap,s,.6,12)
       jacket('armor',strap,-.638,1.016,s,.005,.6)
       jacket('team',strap.slice(1,3),-.19,.359,s,.011,.6)
-      disc('recess',-.046,.259,.281,.016,.008,16,s)
-      disc('steel',-.046,.266,.281,.012,.005,16,s)
-      disc('trim',-.046,.269,.281,.005,.004,10,s)
-      shaft('steel',[-.168,.227,.301],[-.028,.247,.3],.008,s)
-      shaft('trim',[-.196,.214,.3],[-.139,.233,.3],.005,s)
-      const antenna:Frame[]=[[-.407,.195,.225,.007,.502],[-.338,.179,.242,.016,.498],
-        [-.244,.174,.236,.017,.496],[-.174,.166,.201,.006,.494]]
+      disc('recess',-.046,.244,.281,.016,.008,16,s)
+      disc('steel',-.046,.251,.281,.012,.005,16,s)
+      disc('trim',-.046,.254,.281,.005,.004,10,s)
+      shaft('steel',[-.168,.213,.301],[-.028,.232,.3],.008,s)
+      shaft('trim',[-.196,.201,.3],[-.139,.219,.3],.005,s)
+      const antenna:Frame[]=[[-.447,.21,.236,.005,.5],[-.398,.205,.25,.011,.498],
+        [-.308,.201,.241,.01,.494],[-.261,.209,.228,.004,.493]]
       pod('steel',antenna,s,.67,12)
       jacket('armor',antenna,-1.21,.681,s,.004,.67)
-      jacket('team',antenna.slice(1,3),.823,2.086,s,.005,.67)
-      lens(-.172,.182,.494,.007,s,true)
+      jacket('team',antenna.slice(1,3),.823,1.472,s,.005,.67)
+      lens(-.259,.221,.494,.007,s,true)
     }
   }
-  // Extra longitudinal cheeks surround the heavy cannon race. Leave
-  // the corresponding cradle open on aircraft carrying gravity stores.
+  // The lower fairing carries the magazine bulkheads into the engine
+  // pod. Keep its floor above the fins and forward lip below the fan.
   for(const {x,z,top,fixed} of racks){
-    if(top||fixed||!z)continue
+    if(top||!z)continue
     const s=Math.sign(z)
+    if(fixed){
+      const at=Math.abs(z)
+      const pannier:Frame[]=[[x-.173,.056,.123,.017,at],[x-.121,-.009,.11,.03,at],
+        [x-.082,-.028,.089,.039,at],[x+.034,-.037,.062,.044,at],
+        [x+.156,-.039,.051,.043,at],[x+.217,-.021,.046,.04,at],
+        [x+.257,.001,.032,.023,at],[x+.27,.015,.028,.009,at]]
+      pod('steel',pannier,s,.63,far?8:16)
+      if(!far){
+        jacket('armor',pannier.slice(1,7),1.017,2.374,s,.005,.63)
+        jacket('armor',pannier.slice(4),-.858,.854,s,.004,.63)
+        shaft('steel',[x-.109,.009,at+.032],[x+.13,.005,at+.045],.005,s,8)
+        shaft('trim',[x+.137,.005,at+.045],[x+.19,.011,at+.041],.003,s,8)
+      }
+      continue
+    }
+    // Extra longitudinal cheeks surround the heavy cannon race.
     for(const hand of [-1,1]){
       const at=Math.abs(z)+.037*hand
       const cheek:Frame[]=[[x-.175,.015,.068,.012,at],[x-.108,-.024,.055,.028,at],

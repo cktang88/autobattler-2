@@ -319,6 +319,28 @@ test('fixed stores separate from the belly at the centre of the moving payload',
   }
 })
 
+test('the Superfortress carries each outboard store under a continuous keel, clear for release',()=>{
+  for(const far of [true,false]){
+    const mounts=['flak','heavybomb','flak','heavybomb']
+    const u=buildFoundryUnit({id:'test',name:'Test',chassis:'superfortress',mobility:'jet',mounts},0,far,()=>new T.Mesh())
+    u.root.updateMatrixWorld(true)
+    const hull=u.body.getObjectByName('hull')!
+    const bays=u.turrets.filter(t=>t.fixed)
+    assert.equal(bays.length,2)
+    for(const bay of bays){
+      const store=new T.Box3().setFromObject(bay.ammo!,true)
+      for(const x of [.04,.34,.68,.96]){
+        const p=store.getCenter(new T.Vector3())
+        p.x=T.MathUtils.lerp(store.min.x,store.max.x,x)
+        p.y=-u.L
+        const keel=new T.Raycaster(p,new T.Vector3(0,1,0)).intersectObject(hull,false)[0]
+        assert.ok(keel,'exposed store protrudes past the engine')
+        assert.ok(keel.point.y>store.max.y,'keel obstructs bomb release')
+      }
+    }
+  }
+})
+
 test('bay leaves sweep outside every gravity store, including outboard fins, before release',()=>{
   for(const weapon of ['bombs','heavybomb','clusterbombs','stunbomb','empbomb','stuncluster']){
     const u=buildFoundryUnit({id:'test',name:'Bay',chassis:'stratobomber',mobility:'jet',mounts:[weapon]},

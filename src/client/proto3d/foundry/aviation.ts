@@ -273,7 +273,12 @@ export function flightStations(id:string,arms:readonly ModuleDef[]){
         case 'bomberhull':rack.x=rack.z?-.051:.091;rack.y=-.038;break
         case 'stratobomber':rack.x=rack.z?.021:.043;rack.y=rack.z?.066:.048;break
         case 'strategic':rack.x=rack.z?.021:guns.length?-.113:.073;rack.y=rack.z?.079:.046;break
-        case 'superfortress':rack.x=rack.z?rack.x:guns.length?-.091:.118;rack.y=rack.z?-.026:.039;break
+        case 'superfortress':
+          // Place paired bays along the aft nacelle keels. The leading
+          // bulkhead finishes under the intake instead of ahead of it.
+          rack.x=rack.z?Math.abs(rack.z)>.3?-.174:.053:guns.length?-.091:.118
+          rack.y=rack.z?-.026:.039
+          break
       }
       // Hold the moving breech below the yaw race through a full dive.
       // Flight deck heights are in hull units, bearing parts in metres.
