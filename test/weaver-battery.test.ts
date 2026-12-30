@@ -75,3 +75,46 @@ test('Weaver keeps the rotating crown and ventral gun clear on opposite bearings
     assert.ok(planted>0,'exercise a diagonal line blocked by an actual leg')
   }
 })
+
+test('Weaver shoulder shoes clear the trunnion and every bore throughout the full elevation stroke',()=>{
+  for(const far of [false,true])for(const upper of [['avenger'],['stormtower'],['stormtower','avenger']]){
+    const mounts=['annihilator',...upper]
+    const u=buildFoundryUnit({id:'w',name:'Weaver',chassis:'arachne',mobility:'spider',mounts},0,far,()=>new T.Mesh())
+    const shoes:T.Mesh[]=[]
+    u.root.traverse(o=>{
+      if(o instanceof T.Mesh && /^bearing[12]$/.test(o.name)){
+        deploy(o.geometry,new Set())
+        shoes.push(o)
+      }
+    })
+    assert.equal(shoes.length,1,'one common rotating saddle')
+    const parts=solidsFor(u,shoes)
+    parts.owner.fill(-1)
+    for(const [i,t] of u.turrets.entries()){
+      if(!i)continue
+      // Test both sides of the stop, including steep acquisition poses
+      // in which this gun cannot fire until the target leaves a hip.
+      const toe=t.host===undefined?t.pitch:t.yaw
+      for(const angle of t.shoulderArc?[-t.shoulderArc,0,t.shoulderArc]:[0]){
+        toe.rotation.y=angle
+        for(const pitch of [-1.37,-.71,0,.71,1.49]){
+          t.pitch.rotation.z=pitch
+          u.root.updateMatrixWorld(true)
+          for(const [j,bore] of t.muzzles.entries()){
+            const from=new T.Vector3().setFromMatrixPosition(t.pitch.matrixWorld)
+            const tip=new T.Vector3().setFromMatrixPosition(bore.matrixWorld)
+            const axis=new T.Vector3().setFromMatrixColumn(bore.matrixWorld,0).normalize()
+            const along=from.sub(tip).dot(axis)
+            from.copy(tip).addScaledVector(axis,along)
+            const detail=[upper,far,i,j,pitch,angle].join('/')
+            const r=(t.boreDiameter??u.W*.016)*.5
+            for(const sign of [0,1,-1]){
+              const edge=new T.Vector3().setFromMatrixColumn(bore.matrixWorld,2).normalize().multiplyScalar(sign*r)
+              assert.equal(obstacle(parts,undefined,i,from.clone().add(edge),tip.clone().add(edge))?.name,undefined,detail)
+            }
+          }
+        }
+      }
+    }
+  }
+})

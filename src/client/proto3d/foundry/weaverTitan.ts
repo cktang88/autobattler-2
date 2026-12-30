@@ -85,11 +85,21 @@ export function weaverShoulder(far:boolean,id:string,other?:string){
   // barrels visible between both outer feed housings in plan view.
   hub.cast('recess',[-174,59,94,29],[-117,86,131,61],[-41,91,135,52],[37,97,117,34])
   hub.cast('steel',[-59,101,137,48],[27,74,156,57],[104,63,143,41],[154,56,97,23])
-  hub.cast('armor',[-32,123,146,43],[7,136,166,55],[94,114,159,45],[138,95,129,28])
+  hub.cast('armor',[-32,123,146,43],[7,136,166,55],[94,114,159,45],
+    [161,72,139,36],[219,28,101,22])
+  // Recess the paired range finders between the two loading trunks.
+  // The barrel tails only travel aft to x=.25 on their deepest lay.
+  hub.cast('recess',[81,94,143,57],[161,71,151,48],[214,58,116,39])
+  hub.cast('armor',[68,129,158,38],[114,121,169,55],[175,98,153,47],[218,82,114,24])
   hub.vent(-97,134,0,75,94)
-  hub.optic(139,106,16,19,'light')
-  hub.optic(146,105,-19,17)
+  hub.optic(225,87,16,19,'light')
+  hub.optic(224,86,-19,17)
+  hub.cast('steel',[149,34,66,65],[215,32,69,75],[237,54,67,43])
   if(!far){
+    // Optical bus from the rotating periscope to the forward lenses.
+    // Its runners flank a narrow replaceable cover on the sloped nose.
+    hub.cast('recess',[92,155,164,23],[115,162,176,31],[164,147,166,28],[199,124,139,14])
+    hub.cast('steel',[103,163,173,16],[118,169,182,19],[161,153,173,17],[189,134,146,10])
     hub.turn('steel',[41,147,0],[41,173,0],35,32,19)
     hub.turn('recess',[41,171,0],[41,181,0],27,24,18)
     hub.turn('steel',[41,178,0],[41,185,0],17,15,17)
@@ -102,19 +112,19 @@ export function weaverShoulder(far:boolean,id:string,other?:string){
     const {cast,sheet,turn,pipe}=f
     const z=span||26
     const load=side<0&&other?other:id
-    // Wrap round the outer journal before reaching the breech. The
-    // clustered rotary tubes need .025 of a hull width even at the
-    // trunnion, increasing toward the guard as the paired guns toe in.
+    // Deep split cheeks carry the firing loads straight into the race.
+    // At x=.27 the receiver starts to swing through the open centre of
+    // the fork. Keep a .075W pocket on either side of the gun there.
+    const ear=span+95
     cast('steel',[-103,26,82,31,z*.63],[6,4,97,46,z*.8],
-      [174,32,103,43,z+9],[x-68,y-46,y+9,31,z+43],
-      [x-24,y-36,y+9,21,z+58],[x+17,y-24,y+6,19,z+61])
+      [156,8,134,49,z+21],[212,14,155,46,z+37],
+      [246,32,y+9,26,ear-17],[x-60,59,y+12,19,ear-1],
+      [x-23,y-55,y+11,16,ear],[x+17,y-24,y+6,12,ear+4])
     cast('armor',[-119,47,79,39,z*.83],[-29,23,114,45,z+9],
-      [48,46,104,24,z+35],[126,59,78,16,z+42])
-    sheet('armor',26,[-131,z*.61,z+33,98,74],[14,z*.53,z+61,123,93],
-      [113,z*.65,z+52,112,88],[182,z*.74,z+68,129,84])
-    sheet('armor',19,[189,z+9,z+61,133,99],[244,z+21,z+67,y+36,y+9],
-      [x,z+41,z+81,y+38,y+22],[x+33,z+54,z+76,y+13,y-4])
-    sheet('team',12,[69,z*.67,z+52,124,98],[114,z*.74,z+51,116,92])
+      [48,36,124,34,z+35],[126,39,113,31,z+42],[213,51,97,24,z+41])
+    sheet('armor',23,[-131,z*.61,z+33,98,74],[14,z*.53,z+61,123,93],
+      [113,z*.65,z+61,152,119],[177,z*.49,z+64,166,139],[218,z*.53,z+59,142,108])
+    sheet('team',9,[63,z*.60,z+61,150,117],[105,z*.65,z+61,163,130])
     // Shoulder cooling gills sit in a scalloped recess aft of the
     // band. The raised stay follows the angle of the trunnion cover.
     const h=z+6
@@ -123,24 +133,63 @@ export function weaverShoulder(far:boolean,id:string,other?:string){
       [4,h-29,h-8,143,131],[42,h-23,h-1,111,105])
     sheet('armor',18,[-123,h+7,h+37,109,73],[-48,h+23,h+64,137,99],
       [19,h+31,h+64,126,91],[65,h+21,h+43,107,92])
-    // A short boxed web, with the lifting jack underneath, carries
-    // both halves of each fork up and over the travelling hip.
-    cast('steel',[111,39,116,19,z+36],[172,67,142,23,z+48],
-      [259,116,180,20,z+56],[x-37,y-13,y+24,16,z+59])
-    sheet('armor',17,[133,z+28,z+78,132,107],[188,z+37,z+92,154,124],
-      [239,z+46,z+90,184,159],[291,z+50,z+83,199,176])
-    turn('steel',[138,118,z+39],[238,y+13,z+47],11,13,13)
-    turn('steel',[246,y+11,z+43],[x,y+28,z+55],9,10,12)
+    // Two sloping plates meet on the outboard seam. The lower one
+    // sweeps back under the breech to shelter the return cylinder and
+    // leaves a cutout behind the trunnion for the supply fittings.
+    sheet('armor',21,[125,z+23,z+77,157,106],[178,z+31,z+83,175,128],
+      [222,z+45,ear+11,y+18,138],[246,ear-28,ear+15,y+27,147],
+      [x-51,ear-14,ear+16,y+31,y-5],[x-27,ear-15,ear+12,y+22,y+9])
+    sheet('steel',26,[72,z+47,z+73,83,66],[145,z+40,z+87,97,61],
+      [225,ear-54,ear+15,102,79],[268,ear-19,ear+22,132,91],
+      [x-40,ear-16,ear+11,136,116])
+    sheet('armor',17,[75,z+54,z+79,71,47],[121,z+54,z+94,95,48],
+      [174,z+61,z+102,111,29],[222,ear-30,ear+27,123,46],
+      [269,ear-14,ear+28,141,69],[x-37,ear-16,ear+19,148,104])
+    sheet('armor',16,[x-30,ear-15,ear+14,y+29,y+16],
+      [x-8,ear-17,ear+21,y+38,y+21],[x+15,ear-10,ear+19,y+29,y+13],
+      [x+33,ear-5,ear+12,y+7,y-5])
+    f.journal(x,y,ear-5,28,21)
+    // A paired wrist toes outward by 32 degrees. End the pin at the
+    // receiver wall so its inner face cannot clip an outboard barrel.
+    turn('steel',[x,y,span?span+44:33],[x,y,ear-5],14,20,21)
+    turn('steel',[174,34,z+25],[251,59,ear-8],21,17,14)
+    f.piston([114,37,z+76],[x-14,y-27,ear+3],12)
     if(!far){
       pipe(5,[-119,107,h+39],[-38,116,h+69],[31,109,h+59],[82,94,h+42])
-      pipe(6,[118,117,z+48],[156,139,z+63],[224,y+13,z+65],[282,y+37,z+77],[x-9,y+28,z+69])
-      f.bolt(206,y-29,z+38)
-      f.bolt(249,y+32,z+32)
-      f.bolt(x+3,y+29,z+52)
+      pipe(6,[69,131,z+37],[142,153,z+53],[208,y+4,ear-26],
+        [247,y+19,ear-12],[x-45,y+24,ear-4])
+      turn('steel',[111,168,29],[173,153,27],6,6,11)
+      turn('trim',[159,158,27],[175,153,27],5,5,13)
+      f.bolt(118,166,42,4)
+      f.bolt(170,149,37,4)
+      // Feed runs in a guarded track. A drum takes cased rounds past
+      // a sliding shutter. The arc projector uses ceramic insulators.
+      if(span){
+        cast('recess',[101,133,150,14,z-13],[139,142,162,22,z-14],
+          [182,150,169,21,z-16],[211,134,154,13,z-12])
+        if(load==='avenger'){
+          sheet('steel',12,[128,z-27,z+1,163,157],[151,z-34,z+3,171,164],
+            [178,z-36,z+3,174,168],[201,z-22,z-2,161,154])
+          turn('steel',[144,168,z-36],[144,162,z+5],6,6,12)
+        }else{
+          turn('steel',[112,147,z-15],[199,166,z-15],8,8,12)
+          for(let i=0;i<3;i++){
+            const k=128+i*20
+            turn('trim',[k,152+i*4,z-16],[k+8,154+i*4,z-16],12,12,14)
+          }
+        }
+      }
+      f.bolt(210,173,z+48)
+      // The journal keeper and paired inspection covers sit flush
+      // with the front armor. Fold the lip down over the supply line.
+      f.panel('steel',ear+12,9,[[222,95],[242,86],[272,99],[296,127],[284,139],[243,119]])
+      f.panel('armor',ear+18,6,[[235,99],[247,95],[271,106],[287,126],[277,127],[252,114]])
+      f.panel('recess',ear+24,3,[[248,103],[252,102],[273,117],[271,120],[257,112]])
+      f.bolt(239,99,ear+24,4,true)
+      f.bolt(280,123,ear+24,4,true)
+      f.bolt(246,y+19,ear-13)
+      f.bolt(x+3,y+29,ear+3)
     }
-    f.journal(x,y,span+61,29,25)
-    turn('steel',[x,y,span+30],[x,y,span+66],21,21,21)
-    f.piston([57,38,z+41],[x-4,y-19,z+65],13)
     if(load==='avenger'){
       turn('steel',[-57,68,z*.56],[-57,68,z+47],51,48,24)
       turn('recess',[-57,68,z+41],[-57,68,z+58],39,38,24)
@@ -155,8 +204,8 @@ export function weaverShoulder(far:boolean,id:string,other?:string){
       pipe(9,[-109,77,z+27],[-67,84,z+57],[7,89,z+59],[106,59,z+48])
     }
     if(!far){
-      pipe(6,[42,72,z+52],[109,85,z+63],[168,78,z+74],[238,89,z+62])
-      f.bolt(x,y,span+92,6,true)
+      pipe(6,[42,72,z+52],[109,86,z+74],[168,77,z+89],[238,86,ear+18])
+      f.bolt(x,y,ear+22,6,true)
       f.bolt(-57,68,z+60,8,true)
       turn('steel',[116,94,z+14],[197,119,z+34],9,9,13)
     }

@@ -61,20 +61,41 @@ export function weaverBowl(far:boolean){
 export function weaverApron(g:Group,far:boolean,span:number){
   for(const s of [-1,1]){
     const f=forge(far,s),{sheet,cast,turn}=f
-    const a=span?44:0
-    if(!far)cast('steel',[-183,23,52,19,51],[-132,9,74,53,84],[-71,6,74,42,119],
-      [39,10,64,42,116],[124,14,59,29,88+a*.44],[153,31,57,17,66+a])
-    sheet('armor',18,[-189,27,71,64,33],[-139,65,126,83,44],
+    const z=span||26,ear=span+95
+    // A continuous shoe bridges the roller path. Its lower edge wraps
+    // down in front of the ring outside the travel of the cooling fins.
+    cast('steel',[-183,23,52,19,51],[-132,9,74,53,84],[-71,6,74,42,119],
+      [39,10,64,42,116],[124,14,59,37,101+span*.43],[171,5,76,41,z+34],
+      [217,9,78,36,z+47],[248,14,74,24,ear-24],[276,46,86,14,ear-5])
+    sheet('armor',21,[-189,27,71,64,33],[-139,65,126,83,44],
       [-84,97,161,74,24],[-49,114,165,58,18])
-    sheet('armor',19,[-42,98,166,61,19],[19,105,169,78,36],
-      [89,78+a*.26,148+a*.32,77,34],[134,57+a*.7,96+a,72,26],[166,42+a,72+a,62,46])
-    if(!far)turn('steel',[-119,52,126],[-61,50,153],11,10,16)
+    sheet('armor',19,[-42,98,166,61,20],[19,105,169,78,36],
+      [89,87+span*.2,167+span*.14,78,35],
+      [156,z+7,z+81,82,29],[207,z+14,z+85,77,19])
+    // Two diagonal ribs return from the trunnion, with an inspection
+    // slit between the lower channel and the overlap of the side armor.
+    cast('steel',[151,14,52,13,z+62],[224,15,55,17,ear-1],
+      [263,24,72,17,ear+7],[303,82,115,14,ear+12],[333,128,157,8,ear+5])
+    sheet('armor',19,[196,z+29,z+91,33,52],[226,ear-40,ear+13,29,45],
+      [250,ear-16,ear+25,31,47],[278,ear-11,ear+26,53,68],
+      [313,ear-10,ear+17,87,105],[329,ear-5,ear+17,128,137])
+    // Feed and return have to run on the inside faces of both ears.
+    // The tear-shaped guide rail remains clear of a pitched receiver.
+    cast('armor',[156,15,41,27,z-4],[214,13,55,27,z+18],
+      [237,25,64,26,ear-45],[263,57,76,13,ear-23])
     if(!far){
+      turn('trim',[158,26,z+8],[233,32,ear-51],8,10,14)
+      turn('steel',[227,32,ear-51],[269,68,ear-21],12,9,12)
+      turn('steel',[-119,52,126],[-61,50,153],11,10,16)
       f.pipe(6,[-143,46,101],[-111,46,139],[-65,34,162],[-18,33,166],[59,47,154])
-      const z=109+a*.32
-      f.rod('steel',[63,61,z],[84,72,z],12,11)
-      f.bolt(69,74,z,6)
+      f.pipe(5,[72,39,155],[122,33,z+82],[195,33,z+82],[236,38,ear+20],
+        [268,54,ear+24],[293,73,ear+22])
+      f.piston([163,31,ear-34],[252,51,ear-7],10)
+      f.rod('steel',[63,61,115],[84,72,115],12,11)
+      f.bolt(69,74,115,6)
       f.bolt(-132,66,99,5)
+      f.bolt(201,35,z+78,5)
+      f.bolt(266,53,ear+14,5)
     }
     g.add(f.finish())
   }
