@@ -26,6 +26,10 @@ async function main() {
   const seed = Number(env.SEED || 5), quality = Number(env.QUALITY || 1);
   const teams = env.TEAM === 'both' ? [0,1] : [Number(env.TEAM || 0)];
   const angles = (env.VIEWS || 'close,top').split(',');
+  // Spawn closer to the opponent to inspect short-range lay and the
+  // geometry over the nose. The simulation still drives every pose.
+  const separation=Number(env.SEPARATION||0);
+  if(!Number.isFinite(separation)||separation<0)throw Error('Invalid starting separation');
   const poseOnly = env.POSE_ONLY === '1';
   if (![frames,width,seed,quality,after].every(Number.isSafeInteger) || after<0 || frames<1 || width<200 || quality<0 || quality>3 ||
       teams.some(s=>![0,1].includes(s)) || angles.some(v=>!['close','top','rear','side','tactical','duel'].includes(v))) throw Error('Invalid capture options');
@@ -63,7 +67,7 @@ async function main() {
         const start = Date.now();
         for (const angle of angles) {
           if (env.VERBOSE) console.log('Recording',key,team,angle);
-          const args = {key,team,angle,seed,quality,frames,sub,poseOnly,after,zoom:1};
+          const args = {key,team,angle,seed,quality,frames,sub,poseOnly,after,separation,zoom:1};
           let shot = await page.evaluate(o=>window.film(o),args);
           // Long strides and moving barrels can leave the initial frame.
           // Retry the entire take at a single wider focal length so the

@@ -1,3 +1,4 @@
+import {artilleryPitch} from '../src/shared/sim/artillery.ts';
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from 'three'
@@ -74,7 +75,7 @@ test('every Siege Platform tube clears the hull, sight, magazine and opposite sh
       const a=i*Math.PI/6,p=new T.Vector3(range*Math.cos(a),.34,range*Math.sin(a))
       for(const [j,tip] of gun.muzzles.entries()){
         layGun(gun,unit.body.matrixWorld,p,j,true)
-        gun.pitch.rotation.z=gun.store?rocketPitch(range):Math.atan(4*(1/range+(m.visual==='mortar'?.38:.2)))
+        gun.pitch.rotation.z=gun.store?rocketPitch(range):artilleryPitch(m,range)
         gun.yaw.updateMatrixWorld(true)
         const label=id+' '+range+' '+i+' '+j+' '+far
         assert.equal(gun.yaw.position.y,seated,label+' lifted off race')

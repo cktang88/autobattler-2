@@ -1,3 +1,4 @@
+import {artilleryPitch} from '../src/shared/sim/artillery.ts';
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from 'three'
@@ -79,7 +80,7 @@ for(const mounts of [
             const angle=split&&i%2?a+Math.PI:a
             const y=!gun.targetsGround||split&&gun.targetsAir?2.3:.42
             const at=new T.Vector3(r*Math.cos(angle),y,r*Math.sin(angle))
-            if(arc)t.pitch.rotation.z=Math.atan(4*(1/r+.2))
+            if(arc)t.pitch.rotation.z=artilleryPitch(gun,r)
             layGun(t,t.yaw.parent!.matrixWorld,at,tube,arc)
             t.yaw.updateMatrixWorld(true)
             return at

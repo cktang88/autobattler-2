@@ -1,3 +1,4 @@
+import {artilleryPitch} from '../src/shared/sim/artillery.ts';
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from 'three'
@@ -6,7 +7,7 @@ import {solidsFor,obstacle,obstruction} from '../src/client/render3d/bore-cleara
 import {layGun} from '../src/client/render3d/fireControl.ts'
 import {recoilKick,recoilRelax} from '../src/client/proto3d/weapons3d.ts'
 import {fireOffsets} from '../src/shared/mountgeo.ts'
-import {CHASSIS_BY_ID} from '../src/shared/parts.ts'
+import {CHASSIS_BY_ID,MODULE_BY_ID} from '../src/shared/parts.ts'
 
 function tracked(chassis:string,id:string,pair:boolean,far:boolean){
   const {mounts,footprint}=CHASSIS_BY_ID.get(chassis)!
@@ -49,7 +50,7 @@ function traverse(chassis:string,id:string,pair:boolean,far:boolean,r:number){
     u.animate(.29+.08*tube,.016,1,0)
     u.root.updateMatrixWorld(true)
     for(const t of u.turrets){
-      if(arc)t.pitch.rotation.z=Math.atan(4*(1/r+.2))
+      if(arc)t.pitch.rotation.z=artilleryPitch(MODULE_BY_ID.get(id)!,r)
       layGun(t,t.yaw.parent!.matrixWorld,p,tube,arc,t.spin)
       t.yaw.updateMatrixWorld(true)
     }

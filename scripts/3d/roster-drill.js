@@ -36,7 +36,7 @@ function fit(id, kit) {
   return d;
 }
 
-export function engagement(key, side, seed) {
+export function engagement(key, side, seed, separation = 0) {
   const [id, kit = kits[id]] = key.split(':');
   const design = fit(id, kit);
   const primary = design.mounts.findIndex(m => MODULE_BY_ID.get(m)?.kind === 'weapon');
@@ -48,7 +48,7 @@ export function engagement(key, side, seed) {
   const foe = gun.projectile === 'melee' ? 'warden' : gun.targetsGround ? 'goliath' : 'dreadnought';
   const target = fit(foe, ','.repeat(CHASSIS_BY_ID.get(foe).mounts.length - 1) + 'sensor');
   const range = computeStats(design).range;
-  const dy = (side ? -1 : 1) * Math.max(10, (range + 12) / 2);
+  const dy = (side ? -1 : 1) * (separation ? separation / 2 : Math.max(10, (range + 12) / 2));
   function fight() {
     const b = new Battle({seed, sides:[{designs:[],units:[]},{designs:[],units:[]}]});
     b.spawnBlock(side, 1, design, 1, [{x:FIELD_W/2, y:FIELD_H/2 + dy}]);

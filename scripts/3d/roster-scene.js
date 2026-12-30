@@ -90,7 +90,7 @@ function launches(b,rig) {
       const error = head.distanceTo(tip);
       if (nearest && error>=nearest.error) continue;
       const alignment = rig.muzzleDir(p.mount,axis,tube).dot(new Vector3(r.dx,r.dy,r.dz));
-      nearest = {tube,error,alignment,tip:tip.toArray(),head:head.toArray()};
+      nearest = {tube,error,alignment,pitch:Math.asin(axis.y)*180/Math.PI,tip:tip.toArray(),head:head.toArray()};
     }
     list.push({gun:p.moduleId,mount:p.mount,...nearest});
   }
@@ -155,8 +155,8 @@ function meleeSample(rig,mount,other) {
     pitch:wrist.pitch.rotation.z,grip:wrist.bite ? wrist.action.rotation.z : undefined};
 }
 
-window.film = ({key, team, seed, frames, sub=1, angle, quality, poseOnly, after=0, zoom=1}) => {
-  const {fight, design, target, primary, tick, angle:facing} = engagement(key,team,seed);
+window.film = ({key, team, seed, frames, sub=1, angle, quality, poseOnly, after=0, zoom=1, separation=0}) => {
+  const {fight, design, target, primary, tick, angle:facing} = engagement(key,team,seed,separation);
   let state = seed;
   Math.random = () => ((state = (Math.imul(1664525,state)+1013904223)>>>0)/4294967296);
   const b = fight(), a = b.units[0];

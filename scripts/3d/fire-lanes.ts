@@ -1,3 +1,4 @@
+import {artilleryPitch} from '../../src/shared/sim/artillery.ts';
 // node scripts/3d/fire-lanes.ts > src/shared/sim/lanes.generated.ts
 // Keep this independent of the generated module (including via the sim).
 import { distances, sectors, laneKey } from '../../src/shared/sim/lanes.ts';
@@ -63,7 +64,7 @@ for(const d of serviceFits) {
         for(const {t,m} of order){
           if(m.projectile==='melee'||t.fixed)continue;
           const arc=(m.projectile==='arc'||m.projectile==='rocket')&&!rig.flying;
-          if(arc)t.pitch.rotation.z=m.projectile==='rocket'?rocketPitch(r):Math.atan(4*(1/r+(m.visual==='mortar'?.38:.2)));
+          if(arc)t.pitch.rotation.z=m.projectile==='rocket'?rocketPitch(r):artilleryPitch(m,r);
           layGun(t,t.yaw.parent!.matrixWorld,at,0,arc);
           t.yaw.updateMatrixWorld(true);
         }

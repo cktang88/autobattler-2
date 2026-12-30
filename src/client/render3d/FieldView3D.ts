@@ -1,4 +1,5 @@
 import { CutScar } from '../proto3d/foundry/cutScar.ts';
+import { artilleryPitch } from '../../shared/sim/artillery.ts';
 import { rocketPitch } from './fireControl.ts';
 import { beamSurface } from './bore-clearance.ts';
 import { fitToolStroke, seatTool } from './toolReach.ts';
@@ -1520,12 +1521,10 @@ export class FieldView3D implements BattleView {
           else rig.elevate(i,0,dt,5);
         } else if (def.projectile === 'arc' && !u.flying) {
           if (target?.alive) {
-            // The shell's world parabola is sampled from the actual
-            // launch pitch. Reach that pitch before recoil begins.
-            const d = Math.max(1, Math.hypot(target.x - x, target.y - y));
-            const arcH = 1 + d * (def.visual === 'mortar' ? .38 : .2);
-            rig.elevate(i, clamp(Math.atan(4 * arcH / d), .15, 1.4), dt, 7);
-          }
+            const pivot=hadPose ? _v3.setFromMatrixPosition(drive.pitch.matrixWorld) : undefined;
+            const d=Math.hypot(target.x-(pivot?.x??x),target.y-(pivot?.z??y));
+            rig.elevate(i,artilleryPitch(def,d,m.arcSpeed),dt,7);
+          } else rig.elevate(i,.075,dt,3.5);
         } else if (target?.alive && hadPose) {
           const pivot = _v3.setFromMatrixPosition(drive.pitch.matrixWorld);
           const dx = target.x - pivot.x, dz = target.y - pivot.z;
@@ -1573,6 +1572,13 @@ export class FieldView3D implements BattleView {
         }
         if (drive && line.arc && def?.projectile==='rocket') {
           drive.pitch.rotation.z=rocketPitch(Math.hypot(line.point.x-x,line.point.z-y));
+        } else if (drive && line.arc && def?.projectile==='arc') {
+          // Resolve the lead point on release, even when the first visible
+          // frame of this rig is the firing tick. The launch curve below
+          // leaves tangent to this bore and terminates at the real impact.
+          const pin=hadPose ? _v3.setFromMatrixPosition(drive.pitch.matrixWorld) : undefined;
+          const d=Math.hypot(line.point.x-(pin?.x??x),line.point.z-(pin?.z??y));
+          drive.pitch.rotation.z=artilleryPitch(def,d,m.arcSpeed);
         }
         rig.lay(i,line.point,line.tube,line.arc);
       } else {
@@ -1951,7 +1957,7 @@ export class FieldView3D implements BattleView {
         let bz: ProjRec['bz'];
         if (bore && p.kind === 'arc' && !airborneArc && st.fam !== 'bomb' && p.tx !== undefined && p.ty !== undefined) {
           const distance = Math.hypot(p.tx - sx, p.ty - sz0), horizontal = Math.hypot(bore.x, bore.z);
-          if (distance > .5 && horizontal > .05 && bore.y > 0) {
+          if (distance > .5 && horizontal > .05) {
             const s = distance / (2 * horizontal);
             bz = { mx:sx, my:y0, mz:sz0, cx:sx+bore.x*s, cy:y0+bore.y*s, cz:sz0+bore.z*s, tx:p.tx, ty:.15, tz:p.ty };
           }
@@ -2968,7 +2974,7 @@ export class FieldView3D implements BattleView {
           // Keep the stabilizer on the firing solution through shell exit.
           // A wall-clock timeout alone expires during a paused or slow replay.
           const lastTubeTick=count>1 ? this.curTick+(count-1)*(count>=8?1:2)
-            : st.def?.projectile==='shell' ? this.curTick+2 : undefined;
+            : st.def?.projectile==='shell'||st.def?.projectile==='arc' ? this.curTick+2 : undefined;
           (v.fireLines??=[])[e.mount]={
             point:new THREE.Vector3(e.aimX,h,e.aimY),
             until:this.time+.049, lastTubeTick, tube:barrel,

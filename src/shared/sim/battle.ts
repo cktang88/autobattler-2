@@ -5,6 +5,7 @@
 // auras -> projectiles -> bookkeeping -> end check.
 
 import { aboveStop, clearBearing, laneOpen, stationLanes, withinSaddle, type FireLanes } from './fireControl.ts';
+import { artilleryRise } from './artillery.ts';
 import { advanceBank, flightBank, type FlightBank } from './flightBank.ts';
 import type { Elevation, MountStops } from './lanes.ts';
 import { CHASSIS, CHASSIS_BY_ID, MOBILITY_BY_ID, MODULE_BY_ID } from '../parts.ts';
@@ -918,6 +919,7 @@ export class Battle {
       // bomb bays (resupplied arc weapons on a flyer): released short of the target and thrown on by the plane's speed,
       // so they reach further. Artillery carried by an aircraft (no resupply) is lobbed from its turret like on the
       // ground: aimed by the turret, real flight time, its own range (a standoff jet circles and keeps firing it)
+      if (isWeapon && def.projectile==='arc' && !stats.flying) mounts[mounts.length-1].arcSpeed=def.projectileSpeed;
       const bombBay = isWeapon && def.projectile === 'arc' && stats.flying && !!def.resupply;
       const range = (def.range ?? 0) * (melee ? 1 : stats.rangeMult) + (bombBay ? stats.speed * BOMB_FALL : 0);
       const w: Wpn = {
@@ -2414,8 +2416,7 @@ export class Battle {
         target: kind === 'missile' && t ? t.id : -1, tx, ty, sx: ox, sy: oy, total, traveled: 0,
         aimHeight:strike>0 ? strike : undefined,
         maxDist: kind === 'flame' ? total : kind === 'missile' ? w.range * 1.8 : pierce ? w.range + 1 : total + 2,
-        // mortars lob steeply, guns (howitzers) fire flatter -- the flight time is the same either way
-        ignore: -1, arcH: kind === 'arc' && !bomb ? 1 + total * (def.visual === 'mortar' ? 0.38 : 0.2) : 0, dead: false,
+        ignore: -1, arcH: kind === 'arc' && !bomb ? artilleryRise(def,total) : 0, dead: false,
         pierce, hits: [], fx, fxMult: lm, cls, mount: mi,
         aimT: est > 0 && t ? t.id : -1, est,
         ff: air ? null : def.fireField ?? null, prox: air ? def.proximity ?? 0 : 0,
