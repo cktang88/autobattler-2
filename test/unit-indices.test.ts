@@ -23,12 +23,12 @@ function fitting() {
   return g;
 }
 
-function draw(mesh: T.InstancedMesh, depth?: T.MeshDepthMaterial) {
+function draw(mesh: T.InstancedMesh, depth?: T.MeshDepthMaterial, camera?: T.Camera) {
   const g = mesh.geometry, original = g.index;
-  if (depth) mesh.onBeforeShadow(null!, null!, null!, null!, g, depth, null!);
+  if (depth) mesh.onBeforeShadow(null!, null!, null!, camera!, g, depth, null!);
   else mesh.onBeforeRender(null!, null!, null!, g, null!, null!);
   const index = g.index!;
-  if (depth) mesh.onAfterShadow(null!, null!, null!, null!, g, depth, null!);
+  if (depth) mesh.onAfterShadow(null!, null!, null!, camera!, g, depth, null!);
   else mesh.onAfterRender(null!, null!, null!, g, null!, null!);
   assert.equal(g.index, original, 'template indices survive every pass');
   return index;
@@ -74,5 +74,56 @@ test('cutouts, displacement, custom depth and deformation keep their original sh
     indexBatch(moving, () => {}, () => {});
     assert.equal(draw(moving, depth), shape.index);
     assert.equal(draw(moving), shape.index);
+  }
+});
+
+test('sun pass skips only faces culled on every instance and preserves vertex order',()=>{
+  const g=new T.SphereGeometry(1,48,28);
+  g.setAttribute('alloy',new T.Float32BufferAttribute(new Float32Array(g.attributes.position.count*3),3));
+  const camera=new T.OrthographicCamera(-10,10,10,-10,.1,100);
+  camera.position.set(-3,9,5);
+  camera.lookAt(0,0,0);
+  camera.updateMatrixWorld();
+  for(const side of [T.BackSide,T.FrontSide] as const)for(const mirrored of [false,true]){
+    const shape=g.clone(),im=new T.InstancedMesh(shape,new T.MeshStandardMaterial(),2);
+    const depth=new T.MeshDepthMaterial({side});
+    im.count=1;im.scale.x=mirrored?-1:1;im.updateMatrixWorld();
+    const setup=(angle:number)=>im.setMatrixAt(1,new T.Matrix4().makeRotationY(angle).scale(new T.Vector3(1.05,.97,1.1)));
+    setup(.13);
+    indexBatch(im,()=>{im.count=2;},()=>{im.count=1;});
+    const paint=draw(im),full=draw(im,depth);
+    const compact=draw(im,depth,camera);
+    assert.ok(compact.count<full.count*.8);
+    assert.equal(im.count,1);
+    assert.equal(draw(im),paint);
+    const pos=shape.attributes.position;
+    for(const k of [0,1]){
+      const transform=new T.Matrix4();
+      im.getMatrixAt(k,transform);
+      transform.premultiply(im.matrixWorld).premultiply(camera.matrixWorldInverse).premultiply(camera.projectionMatrix);
+      const point=(i:number)=>new T.Vector3().fromBufferAttribute(pos,full.getX(i)).applyMatrix4(transform);
+      let j=0;
+      for(let i=0;i<full.count;i+=3){
+        if(j<compact.count && [0,1,2].every(d=>full.getX(i+d)===compact.getX(j+d))){
+          j+=3;
+          continue;
+        }
+        const a=point(i),b=point(i+1).sub(a),c=point(i+2).sub(a);
+        const ccw=b.x*c.y-b.y*c.x>0;
+        assert.equal(ccw,(side===T.BackSide)!==mirrored);
+      }
+      assert.equal(j,compact.count);
+    }
+    // The light sees a second caster outside the camera. A turn in that
+    // instance must restore the full depth stream for the entire batch.
+    setup(Math.PI);
+    assert.equal(draw(im,depth,camera),full);
+    setup(.13);
+    assert.equal(draw(im,depth,camera),compact);
+    assert.equal(draw(im,depth,new T.PerspectiveCamera()),full);
+    assert.equal(draw(im,new T.MeshDepthMaterial({side:T.DoubleSide}),camera),full);
+    assert.equal(draw(im,new T.MeshDepthMaterial({side,wireframe:true}),camera),full);
+    shape.setDrawRange(6,120);
+    assert.equal(draw(im,depth,camera),full);
   }
 });
