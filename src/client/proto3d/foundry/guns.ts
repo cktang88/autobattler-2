@@ -4,6 +4,7 @@ import {payloadBay} from './payloadBay.ts';
 import {infernoProjector,siegeProjector} from './thermalProjectors.ts';
 import * as THREE from 'three';
 import { massDriver, rotary, heavyBallistics, portBrake } from './kineticGuns.ts';
+import { battery, strategicLauncher, twinHowitzer } from './heavyMounts.ts';
 
 type Surface = 'ion'|'brass'|'armor'|'steel'|'recess'|'trim'|'team'|'glass'|'light'|'heat'|'rubber';
 const colors = {ion:0x96c8ff, brass:0xc39045, armor:0x536060, steel:0x353c44, recess:0x0b1014, trim:0xadb4ae,
@@ -225,6 +226,8 @@ function gunGeometry(kind:string, seed:number, far:boolean, chassis:string, flan
     markMuzzle(exit,y,z);
   }
   const id = kind.toLowerCase().replace(/[^a-z0-9]/g,'');
+  if(id==='doomsday'||id==='clusterhow')
+    return twinHowitzer(workshop(),far,id==='doomsday');
   const v = (Math.imul((seed>>>0)^0x5bd1e995,0x45d9f3b)>>>0);
   const variant = (v>>>7)%3;
   const cells:Record<string,number>={rocketl:2,rockets:4,incendiary:4,mlrs:12,atgm:1,
@@ -801,14 +804,7 @@ function gunGeometry(kind:string, seed:number, far:boolean, chassis:string, flan
           tube('trim',x-.012,x+.01,r+.034,u+d*.051,.009,.009,8).rotation.y=Math.PI/2
         }
       }
-      if(nuclear)for(const d of sides){
-        plate('steel',-.248,.603,r+.057,d*.129,.094,.083,.72,-.44)
-        plate('armor',-.186,.378,r+.102,d*.133,.042,.072,.65,-.47)
-        if(!far){
-          tube('steel',.351,.594,r+.073,d*.135,.023,.015)
-          tube('glass',.594,.605,r+.073,d*.135,.013)
-        }
-      }
+      if(nuclear)strategicLauncher(workshop(),far,r,round)
       parent=recoil
       // Dropped stores separate along their full length. Launch tubes and
       // guided rails still use the forward exit as their muzzle origin.
@@ -962,7 +958,10 @@ function gunGeometry(kind:string, seed:number, far:boolean, chassis:string, flan
     const openRoof=!far&&(id==='mlrs'||id==='swarm'||id==='rocketl');
     const lip=id==='mlrs'?.231:id==='swarm'?.287:.173;
     const striderAA=chassis==='strider'&&id==='sam';
-    if(wingCassette){
+    const heavyRack=id==='missilebattery';
+    if(heavyRack){
+      battery(workshop(),far,cy,step,r,end);
+    }else if(wingCassette){
       flightCassette({mesh,plate,tube,loom},chassis==='heavyheli',far,cy,cols,step,r,end);
     }else if(striderAA){
       // Four independent pressure sleeves on a common elevation frame.
@@ -1028,9 +1027,9 @@ function gunGeometry(kind:string, seed:number, far:boolean, chassis:string, flan
         if(!far)sight(.217,roof+.07,flank*.126);
       }
       for(const side of sides){
-        if(id==='mlrs'||id==='missilebattery'){
-          const z=side*(id==='mlrs'?.159:.088);
-          const rise=id==='mlrs'?.094:.058;
+        if(id==='mlrs'){
+          const z=side*.159;
+          const rise=.094;
           plate('steel',-.317,end-.127,roof+.011,z,rise*1.53,.137,.694,-.18);
           plate('armor',-.182,end-.303,roof+rise*.631,z,rise,.104,.725,-.222);
           if(!far)for(const x of [-.16,.112,end-.417]){
@@ -1124,7 +1123,7 @@ function gunGeometry(kind:string, seed:number, far:boolean, chassis:string, flan
         tube('steel',lip-.041,end-.033,y,z,r,r,16);
         tube('trim',lip+.037,end-.274,y,z,r*1.035,r*.974,16);
         for(const x of [lip+.014,end-.269])tube('recess',x,x+.028,y,z,r*1.078,r*1.061,16);
-      }else if(!wingCassette&&!striderAA&&!far)tube('steel',end-.204,end-.033,y,z,r,r,10);
+      }else if(!wingCassette&&!striderAA&&!heavyRack&&!far)tube('steel',end-.204,end-.033,y,z,r,r,10);
       launchCell(end+.044,y,z,r,radius);
       parent=rounds;
       tube('armor',end-.004,tip,y,z,radius,radius,far?6:16);
@@ -2071,29 +2070,6 @@ function gunGeometry(kind:string, seed:number, far:boolean, chassis:string, flan
         }
       }
     }
-    if(id==='doomsday'||id==='clusterhow'){
-      // Doomsday has two overhung recuperators. Cluster ammunition
-      // instead enters through a broad offset loading gate.
-      if(id==='doomsday')for(const side of sides){
-        const z=side*.157
-        plate('steel',-.18,.347,.082,z,.164,.126,.84,-.39)
-        tube('steel',-.205,.461,.137,z,.076,.062)
-        tube('armor',-.151,.188,.137,z,.084,.078)
-        tube('recess',.22,.257,.137,z,.072)
-        tube('trim',.458,.603,.137,z,.029)
-        plate('steel',.586,.621,.091,z*.81,.137,.112,.8,-.24)
-        if(!far)for(const a of [-.16,.175,.41])tube('steel',a,a+.026,.137,z,a<.21?.084:.067)
-      }
-      else{
-        plate('steel',-.213,.049,.038,-.2,.218,.157,.85,-.26)
-        plate('armor',-.201,-.042,.068,-.242,.218,.107,.93,-.38)
-        plate('steel',-.028,.071,.072,-.217,.171,.098,.83,-.26)
-        if(!far)for(let j=0;j<4;j++){
-          const x=-.169+.032*j
-          tube('steel',x,x+.022,.18,-.213,.058,.058,10).rotation.y=Math.PI/2
-        }
-      }
-    }
     if(heavy||mortar||id==='cannon'){
       for(const sign of sides){
         const y=barrels===1?.034:.113,z=sign*.111;
@@ -2365,12 +2341,7 @@ function gunGeometry(kind:string, seed:number, far:boolean, chassis:string, flan
         portBrake(workshop(),airburst,brake,y,z,r);
         continue;
       }
-      if(/how|siege240|doomsday|barrage/.test(id)){
-        if(id==='doomsday'&&i===0)for(const side of sides){
-          plate('steel',.18,.703,.039,side*.153,.156,.069,.438,-.412);
-          plate('armor',.215,.572,.074,side*.178,.153,.075,.683,-.383);
-          if(!far)tube('trim',.268,.647,.094,side*.206,.016,.009,10);
-        }
+      if(/how|siege240|barrage/.test(id)){
         // A slotted two-baffle brake. The cheek windows stay open
         // through the housing so light can pass across the bore.
         tube('steel',brake-.011,brake+.021,y,z,r*1.19,r*1.38);
