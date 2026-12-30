@@ -20,6 +20,17 @@ function crossesCar(t:T.Group, other:T.Group, radius:number) {
   route.closestPointToPoint(neighbor,true,nearest);
   return neighbor.distanceToSquared(nearest)<radius*radius;
 }
+// A ventral wing gun can pass under its neighbour on a steep dive but
+// intersects the traversing receiver on a shallow crossing. Reserve the
+// receiver at hull contact height as well as at the two reference layers.
+function crossesBattery(t:T.Group, other:T.Group, radius:number) {
+  route.start.setFromMatrixPosition(t.matrixWorld);
+  route.end.copy(at);
+  route.end.y=at.y<1 ? .7 : 1.25;
+  neighbor.setFromMatrixPosition(other.matrixWorld);
+  route.closestPointToPoint(neighbor,true,nearest);
+  return neighbor.distanceToSquared(nearest)<radius*radius;
+}
 const rows = new Map<string,number[]>();
 const unique = new Map<string,number>();
 function encode(values:number[]) {
@@ -60,6 +71,8 @@ for(const d of serviceFits) {
           const arc=(m.projectile==='arc'||m.projectile==='rocket')&&!rig.flying;
           if (d.chassis==='centipede' && order.length===2 && m.projectile==='rocket' &&
               crossesCar(t.yaw,rig.turrets[1-i].yaw,rig.W*rig.root.scale.x*.43)) continue;
+          if (d.chassis==='dreadnought' && m.targetsGround && order.some(o=>
+              o.i!==i && o.m.targetsGround && crossesBattery(t.pitch,o.t.pitch,o.m.mount==='L'?.43:.29))) continue;
           const hit=m.projectile==='melee'?null:obstruction(parts,undefined,i,t,0,at,arc);
           if (!hit) marks[i][layer][j]|=1<<k;
         }

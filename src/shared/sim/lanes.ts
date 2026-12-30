@@ -2,6 +2,15 @@
 // Angular spacing is 22.5 degrees around the hull, starting at its nose.
 export const distances = [.5,1,1.5,2,2.5,3,4,5,6,7,8,10,12,16,24,36];
 export const sectors = 16;
+/** Resting flight contact and bore heights in cells. Only linked shoulders
+ * have a pair. Independent turrets can still fire on opposite bearings. */
+export type Saddle = [host:number,sister:number,travel:number,pivot:number,centered:boolean];
+export type Elevation = [bore:number,cam:number];
+export interface MountStops {
+  height?:number;
+  pair?:Saddle;
+  up?:Record<number,Elevation>;
+}
 export const laneKey = (chassis:string,guns:string[],first:number)=>{
   // Land-train stations stay with their individual cars when a car is empty.
   const offset=chassis==='centipede' && first===1 ? '-/' : '';

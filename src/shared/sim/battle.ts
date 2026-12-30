@@ -4,9 +4,10 @@
 // Each tick: weapons (targeting, turrets, firing) -> movement -> spatial hash -> separation/crush ->
 // auras -> projectiles -> bookkeeping -> end check.
 
-import { clearBearing, laneOpen, stationLanes, type FireLanes } from './fireControl.ts';
+import { aboveStop, clearBearing, laneOpen, stationLanes, withinSaddle, type FireLanes } from './fireControl.ts';
+import type { Elevation, MountStops } from './lanes.ts';
 import { CHASSIS, CHASSIS_BY_ID, MOBILITY_BY_ID, MODULE_BY_ID } from '../parts.ts';
-import { stationOffsets } from './stations.ts';
+import { stationOffsets, stationStops } from './stations.ts';
 import { approxTurretD, bodyScale, hullK } from '../mountgeo.ts';
 import { hullRole } from '../hullRoles.ts';
 import { assaultRig, MELEE_SPRINT } from '../assault.ts';
@@ -228,6 +229,7 @@ const hypotGt = (dx: number, dy: number, r: number): boolean => {
 
 interface Wpn {
   lanes?: FireLanes;
+  up?: Elevation;
   masked?: boolean;
   blockedBearing?: number;
   blockedRange?: number;
@@ -306,6 +308,7 @@ interface Wpn {
 interface Internal {
   u: SimUnit;
   wpns: (Wpn | null)[];
+  stops?: MountStops;
   /** circle radius used for steering / separation broad-phase (hullK * sqrt(fw*fh); hullK * size for squares) */
   radius: number;
   /** non-square footprint: contact / edge-range use the oriented box */
@@ -899,6 +902,7 @@ export class Battle {
     // [mount origins] Measured rest pivots are already in field cells. Scale only the estimated muzzle reach.
     const offs = stationOffsets(design,stats.size);
     const lanes = stationLanes(design);
+    const stops = stationStops(design);
     const hullS = (CHASSIS_BY_ID.get(design.chassis) ?? CHASSIS_BY_ID.get('scout')!).size;
     const bs = bodyScale(stats.size), hk = hullK(stats.size);
     for (const mid of design.mounts) {
@@ -916,6 +920,7 @@ export class Battle {
       const range = (def.range ?? 0) * (melee ? 1 : stats.rangeMult) + (bombBay ? stats.speed * BOMB_FALL : 0);
       const w: Wpn = {
         lanes: melee || bombBay ? undefined : lanes[mounts.length - 1],
+        up: stops?.up?.[mounts.length - 1],
         def, heal: def.heal ?? 0, range, minRange: def.minRange ?? 0,
         hitG: isWeapon && !!def.targetsGround, hitA: isWeapon && !!def.targetsAir,
         burstLeft: 0, burstTimer: 0, retarget: (id * 0.037) % RETARGET_EVERY, aimX: 0, aimY: 0, healAcc: 0, healTimer: 0, preaim: -1, turnDir: 0,
@@ -990,7 +995,7 @@ export class Battle {
     this.tallies.push({ dealt: 0, dealtAir: 0, taken: 0, shieldTaken: 0, healed: 0, kills: [], killedBy: -1, deathTick: -1, byWeapon: {} });
     const kiteBand = hullRole(design.chassis).kite;
     this.ints.push({
-      u, wpns, radius: hk * Math.sqrt(stats.fw * stats.fh), elong: stats.fw !== stats.fh,
+      u, wpns, stops, radius: hk * Math.sqrt(stats.fw * stats.fh), elong: stats.fw !== stats.fh,
       hl: hk * stats.fh, hw: hk * stats.fw, capR: hk * Math.min(stats.fw, stats.fh), capS: hk * Math.abs(stats.fh - stats.fw),
       capAcross: stats.fw > stats.fh, bound: boundOf(stats.fw, stats.fh, stats.size), mass: stats.isStatic ? 1e6 : stats.size * stats.size * (cfg.stance === 'holdPos' ? HOLDPOS_MASS : 1), dmgMult: lm,
       speed: stats.speed, turn: stats.turn,
@@ -1577,11 +1582,12 @@ export class Battle {
       const a = this.blockAtk[I.block];
       if (a >= 0 && this.tick - this.blockAtkT[I.block] <= THREAT_MEMORY) {
         const o = units[a];
-        if (o.alive && o.side !== u.side && !this.doomed(a) && this.canHit(w, o) && this.inRangeFrom(mx, my, u, w, o, mult) >= 0 && this.visible(u, o)) return a;
+        if (o.alive && o.side !== u.side && !this.doomed(a) && this.canHit(w, o) && this.inRangeFrom(mx, my, u, w, o, mult) >= 0 && this.visible(u, o) &&
+            !this.tooHigh(u,w,o,mx,my,o.x,o.y)) return a;
       }
     }
     let best = -1, bestS = Infinity, bestD = Infinity;
-    let doomedBest = -1, doomedD = Infinity;
+    let doomedBest = -1, doomedD = Infinity, highBest = -1, highD = Infinity;
     // valid candidates in scan order, kept for the focus pass (most scans find none, so focus is only worked out
     // when there is something to choose between; nothing in the scan below depends on it)
     const focus = I.focus, candJ = this.candJ, candS = this.candS, candD = this.candD;
@@ -1617,6 +1623,12 @@ export class Battle {
       if (d < 0 || !this.visible(u, o)) continue;
       // already doomed by rounds in flight: only a fallback when nothing else is in reach
       if (this.doomed(j)) { if (doomedBest < 0 || d < doomedD) { doomedBest = j; doomedD = d; } continue; }
+      // Keep tracking a high contact if it is the only one. A reachable
+      // opponent takes priority over a bomber passing above the wing.
+      if (w.up && o.flying && this.tooHigh(u,w,o,mx,my,o.x,o.y)) {
+        if (d < highD || (d === highD && j < highBest)) { highBest = j; highD = d; }
+        continue;
+      }
       const O = this.ints[j];
       let sc: number;
       switch (prio) {
@@ -1636,7 +1648,7 @@ export class Battle {
       if (sc < bestS - 1e-9 || (Math.abs(sc - bestS) <= 1e-9 && (d < bestD || (d === bestD && j < best)))) { bestS = sc; bestD = d; best = j; }
       if (keep) { candJ[nc] = j; candS[nc] = sc; candD[nc] = d; nc++; }
     }
-    if (nc === 0) return best >= 0 ? best : doomedBest;
+    if (nc === 0) return best >= 0 ? best : highBest >= 0 ? highBest : doomedBest;
     if (!focus) return this.turnTie(I, w, mx, my, nc, bestS, -1);
     // focus: enemies that allies nearby (and we ourselves) are already shooting are preferred
     const stamp = ++this.focusStamp;
@@ -1766,12 +1778,22 @@ export class Battle {
     return best;
   }
 
+  private tooHigh(u:SimUnit,w:Wpn,t:SimUnit,mx:number,my:number,x:number,y:number) {
+    return !!w.up && t.flying && aboveStop(w.up,this.ints[t.id].stops?.height ?? 2.3,
+      x-mx,y-my,u.angle,!!w.masked,u.design.mobility==='jet',
+      w.def.projectile==='beam' || w.def.projectile==='lightning' ? t : undefined);
+  }
+
   private masked(u:SimUnit,w:Wpn,t:SimUnit|null,x:number,y:number) {
     // Rams and wrists have finite travel. Turn into a flank contact
     // instead of making a strike through the hull or over the rear deck.
     if (w.melee) {
       const rig = assaultRig(u.design.chassis);
       return !!rig && Math.abs(angDiff(u.angle, Math.atan2(y-u.y,x-u.x))) > rig.arc;
+    }
+    if (w.up && t?.flying) {
+      this.mountAt(this.ints[u.id],w);
+      if (this.tooHigh(u,w,t,this.mpx,this.mpy,x,y)) return true;
     }
     if (!w.lanes) return false;
     const dx=x-u.x, dy=y-u.y;
@@ -1830,7 +1852,7 @@ export class Battle {
         refreshed = true;
         const cand = this.findTarget(u, w);
         if (m.target < 0) m.target = cand;
-        else if (cand >= 0 && cand !== m.target && (I.prio !== 'closest' || I.focus)) m.target = cand;
+        else if (cand >= 0 && cand !== m.target && (I.prio !== 'closest' || I.focus || (w.up && w.masked))) m.target = cand;
         else if (cand >= 0 && cand !== m.target) {
           const c = units[cand];
           this.mountAt(I, w); // [mount origins] same origin as curD
@@ -1839,16 +1861,46 @@ export class Battle {
         }
       }
 
-      const t = m.target >= 0 ? units[m.target] : null;
+      let t = m.target >= 0 ? units[m.target] : null;
       let want = u.angle;
       let ax = 0, ay = 0;
       // [mount origins] the turret aims from its own mount point
       this.mountAt(I, w);
       const mx = this.mpx, my = this.mpy;
       if (t) {
-        w.preaim = -1;
         const p = this.aimPoint(I, w, t, mx, my);
         ax = p.x; ay = p.y;
+      }
+      // A common turntable can split fire only within its toe-in stops.
+      // Keep the first active line until shell exit or beam extinction.
+      // Prefer sharing its contact over losing a shot. Independent turrets
+      // and a lone active gun keep their full arcs.
+      let busy = false;
+      const pair = I.stops?.pair;
+      if (pair && (t || w.burstLeft || w.salvoLeft) && (mi===pair[0] || mi===pair[1])) {
+        const host = mi===pair[0], j = host ? pair[1] : pair[0];
+        const other = I.wpns[j]!, contact = units[u.mounts[j].target];
+        const kind = other.def.projectile;
+        const active = this.tick-other.lastFire <= (kind==='beam' || kind==='lightning' ? 3 : kind==='shell' ? 2 : 1);
+        if (active || (mi > j && contact?.alive && !other.masked && t !== contact)) {
+          const x = active ? other.aimX : contact.x, y = active ? other.aimY : contact.y;
+          const fits = () => host
+            ? withinSaddle(pair,u,w,other,t ? ax : w.aimX,t ? ay : w.aimY,x,y)
+            : withinSaddle(pair,u,other,w,x,y,t ? ax : w.aimX,t ? ay : w.aimY);
+          if (!fits()) {
+            if (t && t !== contact && contact?.alive && !this.doomed(contact.id) && this.canHit(w,contact)
+                && this.visible(u,contact) && this.inRangeFrom(mx,my,u,w,contact,1)>=0) {
+              const p = this.aimPoint(I,w,contact,mx,my);
+              if (!this.masked(u,w,contact,p.x,p.y)) {
+                t = contact; m.target = t.id; ax = p.x; ay = p.y;
+              }
+            }
+            busy = active && !fits();
+          }
+        }
+      }
+      if (t) {
+        w.preaim = -1;
         want = Math.atan2(ay - my, ax - mx);
       } else {
         // nothing in range: swing toward whatever is closing in (aim only, never fires)
@@ -1867,7 +1919,7 @@ export class Battle {
         w.blockedBearing=Math.atan2(ay-u.y,ax-u.x);
         w.blockedRange=Math.hypot(ax-u.x,ay-u.y)*(u.stats.size>=4 ? .86 : 1);
       }
-      const onTarget = !w.masked && (w.bomb
+      const onTarget = !busy && !w.masked && (w.bomb
         ? !!t && (Math.abs(angDiff(u.angle, want)) < BOMB_CONE || Math.hypot(t.x - u.x, t.y - u.y) < 1.5)
         : Math.abs(angDiff(m.angle, want)) < AIM_TOLERANCE);
       // rotary barrels spin up while laid on a target, and wind down without one
@@ -1882,7 +1934,7 @@ export class Battle {
         // The last X/Z of an aircraft is not a valid point on the
         // ground. Never drop a live AA burst through the rotor deck.
         if (!t && (!w.hitG || this.masked(u,w,t,w.aimX,w.aimY))) { w.burstLeft=0; continue; }
-        if (w.burstTimer <= 0 && (!t || onTarget)) {
+        if (w.burstTimer <= 0 && !busy && (!t || onTarget)) {
           // bombs: the rest of the load also respects the stick spacing and the overkill tally (hold it while the
           // bombs already falling will finish this target; the run carries the plane onto the next one)
           if (w.bomb && this.tick < I.bombGate) continue;
@@ -1902,7 +1954,7 @@ export class Battle {
       // salvo ripple: the battery's tubes go off one after another at the aim point the salvo was laid on
       if (w.salvoLeft > 0) {
         if (u.disarm > 0) { this.releaseSalvo(w); w.salvoLeft = 0; continue; }
-        if (--w.salvoTimer <= 0) {
+        if (!busy && --w.salvoTimer <= 0) {
           let st = w.salvoTgt >= 0 && units[w.salvoTgt].alive ? units[w.salvoTgt] : null;
           // overkill (unguided salvos; guided ones share out targets per missile, see splitTarget): once the tubes
           // already fired (and everything else in flight) are expected to kill the salvo's target, or it is dead, the
@@ -2987,7 +3039,10 @@ export class Battle {
     }
     if(!w.lanes)return false;
     const aim=w.blockedBearing??direction;
-    const lane=clearBearing(w.lanes,t.flying||t.stats.size>=4, aim-u.angle,w.blockedRange??distance);
+    // A direction that already clears the flat lane but fails the upper
+    // stop needs more separation, not another turn toward the same lane.
+    const high=w.up && t.flying && laneOpen(w.lanes,true,aim-u.angle,w.blockedRange??distance);
+    const lane=high ? undefined : clearBearing(w.lanes,t.flying||t.stats.size>=4, aim-u.angle,w.blockedRange??distance);
     if(lane!==undefined || I.stance==='holdPos' || Math.abs(angDiff(u.angle,direction))>.48) {
       u.angle=turnToward(u.angle,lane===undefined?direction:aim-lane,spinRate(I)*DT);
     } else {

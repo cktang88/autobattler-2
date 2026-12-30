@@ -339,7 +339,10 @@ export function flightPitchLimit(id:string,station:FlightStation):((cosYaw:numbe
           c=>.244+.143*ramp(c,-.925,-.36)+.164*(1-ramp(Math.abs(c),.162,.83))
       case 'heavyheli':return ()=>.239
       case 'strikejet':case 'interceptor':return ()=>.142
-      case 'strategic':case 'superfortress':return ()=>.286
+      // The centreline chin passes under the swept wing root when
+      // looking back. The two outer chin stations sit clear of the root.
+      case 'superfortress':return wing ? ()=>.286 : c=>.286-.157*ramp(-c,.058,.48)
+      case 'strategic':return ()=>.286
     }
   }
 }
