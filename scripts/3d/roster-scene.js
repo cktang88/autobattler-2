@@ -153,7 +153,10 @@ window.film = ({key, team, seed, frames, sub=1, angle, quality, poseOnly, after=
   const cutter = runner && ['plasmablade','chainsaw'].includes(design.mounts[primary]);
   const ram = design.chassis==='crab' && ['hammer','claw','drill'].includes(design.mounts[primary]);
   const fill = design.chassis==='mantis' ? .64 : ram ? design.mounts[primary]==='hammer' ? .535 : .63 : cutter ? .545 : runner && !top ? .67 : .775;
-  const rotation = {top:0, duel:.165, close:design.chassis==='mantis' ? -.33 : .58, rear:-.61, side:0};
+  // Looking across Citadel's two staggered stations projects the forward
+  // muzzle over the opposite turret. Expose the active tube and the gap.
+  const close = design.chassis==='citadel' ? -.29 : design.chassis==='mantis' ? -.33 : .58;
+  const rotation = {top:0, duel:.165, close, rear:-.61, side:0};
   const yaw = tactical ? Math.PI*team : facing + Math.PI + rotation[angle];
   cam.yaw = cam.tyaw = yaw;
   lift=0;
