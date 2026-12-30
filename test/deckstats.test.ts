@@ -1,12 +1,20 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { STARTER_DESIGNS } from '../src/shared/starters.ts';
-import { MODULE_BY_ID } from '../src/shared/parts.ts';
+import { CHASSIS_BY_ID, MODULE_BY_ID } from '../src/shared/parts.ts';
+import { frameDrive, frameErrors } from '../src/shared/frames.ts';
 import { computeStats, weaponDps } from '../src/shared/stats.ts';
-import { designInfo, fireMods, mountDps, unitDps } from '../src/client/ui/deckstats.ts';
+import { analyzeDeck, designInfo, fireMods, mountDps, unitDps } from '../src/client/ui/deckstats.ts';
 import type { Design } from '../src/shared/types.ts';
 
 const starter = (name: string): Design => STARTER_DESIGNS.find((d) => d.name === name)!;
+
+function fit(chassis: string, ...weapons: string[]): Design {
+  const mounts = CHASSIS_BY_ID.get(chassis)!.mounts.map((_, i) => weapons[i] ?? null);
+  const d = { id: chassis, name: chassis, chassis, mobility: frameDrive(chassis), mounts };
+  assert.deepEqual(frameErrors(d), []);
+  return d;
+}
 
 test('mountDps matches weaponDps on a plain design and follows the sim for fire-rate / reload utilities', () => {
   const plain = fireMods({ ...starter('Commander'), mounts: [null, 'hmg', 'hmg'] });
@@ -63,4 +71,35 @@ test('the six ground batteries show different Riot tactics and Skywall stays ded
   assert.equal(tips.size, 6);
   const sky = designInfo(starter('Skywall'))!;
   assert.ok(sky.caps.has('aa') && !sky.caps.has('swarm'));
+});
+
+test('dedicated air defense cannot cover tank, ground range or frontline gaps from the air', () => {
+  const air = [fit('interceptor', 'aamissile', 'aamissile'), fit('heavyheli', 'heavyflak', 'heavyflak')];
+  const r = analyzeDeck(air);
+  assert.equal(r.gnd, 0);
+  assert.equal(r.capCount.aa, 2);
+  assert.equal(r.maxRange, 90, 'the AA guns retain their actual reach');
+  for (const cap of ['armor', 'swarm', 'front', 'long'] as const) assert.equal(r.capCount[cap], 0, cap);
+  assert.ok(r.warnings.some(w => w.level === 'bad' && /ground/.test(w.text)));
+  for (const i of r.infos) assert.match(i.job.tip, /aircraft only/i);
+  for (const d of STARTER_DESIGNS) {
+    const i = designInfo(d)!;
+    if (i.st.flying) assert.ok(!i.caps.has('front'), d.name);
+  }
+});
+
+test('a short ground gun and a long AA gun do not add up to long-range ground fire', () => {
+  const mixed = designInfo(fit('goliath', 'skyfortress', 'tesla'))!;
+  assert.equal(mixed.rangeM, 100);
+  assert.ok(mixed.gnd > 0 && mixed.air > 0);
+  assert.ok(mixed.caps.has('aa') && mixed.caps.has('armor') && !mixed.caps.has('long'));
+  assert.match(mixed.job.tip, /also.*ground/i);
+  assert.ok(designInfo(starter('Thunderhead'))!.caps.has('long'));
+});
+
+test('a ground deck can cover the core roles without covering every optional role', () => {
+  const r = analyzeDeck(['Buzzsaw', 'Breacher', 'Riot Guard', 'Skywall', 'Thunderhead', 'Specter'].map(starter));
+  assert.equal(r.capCount.air, 0);
+  assert.equal(r.capCount.support, 0);
+  assert.deepEqual(r.warnings, [{ level: 'good', text: 'Core roles covered.' }]);
 });

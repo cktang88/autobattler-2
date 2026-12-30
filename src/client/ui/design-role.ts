@@ -20,15 +20,17 @@ function job(role: Role, tip?: string, label?: string): DesignRole {
 }
 
 export function designRole(d: Design, s: UnitStats | null): DesignRole {
+  const mods = combatModules(d);
+  const weapons = mods.filter(m => m.kind === 'weapon');
+  const hitsGround = weapons.some(m => m.targetsGround);
   const flight = s?.flying ? airRole(d) : null;
   if (flight) {
     const { label, desc } = AIR_ROLE_INFO[flight];
-    return { key: 'air-' + flight, label, order: 100 + Object.keys(AIR_ROLE_INFO).indexOf(flight), tip: desc };
+    const tip = !hitsGround && weapons.some(m => m.targetsAir) ? 'Engages enemy aircraft only.' : desc;
+    return { key: 'air-' + flight, label, order: 100 + Object.keys(AIR_ROLE_INFO).indexOf(flight), tip };
   }
   if (s?.isStatic) return { key: 'static', label: 'Emplacement', order: 200, tip: 'Holds its ground.' };
 
-  const mods = combatModules(d);
-  const weapons = mods.filter(m => m.kind === 'weapon');
   const main = weapons.sort((a, b) => weaponDps(b) - weaponDps(a) || MOUNT_RANK[b.mount] - MOUNT_RANK[a.mount])[0];
   const frame = CHASSIS_BY_ID.get(d.chassis);
   if (!main && !mods.length) return { key: 'other', label: 'Unarmed', order: 300, tip: 'No weapons fitted.' };
@@ -36,7 +38,9 @@ export function designRole(d: Design, s: UnitStats | null): DesignRole {
     if (s?.heal && mods.some(m => m.shieldAura)) return job('support', 'Stay behind the line to repair allies and project shields.');
     return job('support');
   }
-  if (main.targetsAir && !main.targetsGround) return job('antiair', 'Cover the line against aircraft. Cannot fire at ground units.');
+  if (main.targetsAir && !main.targetsGround) return job('antiair', hitsGround
+    ? 'Cover the line against aircraft. A second weapon can also engage ground units.'
+    : 'Cover the line against aircraft. Cannot fire at ground units.');
   if (main.projectile === 'melee') {
     if (mods.some(m => m.deathBlast && !m.deathBlast.friendly)) {
       return job('assault', 'An armored melee assault with a demolition charge. Explodes among enemies on death.');

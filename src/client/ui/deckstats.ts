@@ -51,8 +51,8 @@ export const CAPS: { id: Cap; label: string; tip: string }[] = [
   { id: 'aa', label: 'Anti-air', tip: 'Can shoot aircraft' },
   { id: 'armor', label: 'Anti-armor', tip: 'Armor-piercing or heavy single hits that crack tanks' },
   { id: 'swarm', label: 'Anti-swarm', tip: 'Ground splash, spreading fire, chain lightning or sustained rotary fire against light squads' },
-  { id: 'long', label: 'Long range', tip: 'Reaches 80 m or more: artillery, snipers, missiles' },
-  { id: 'front', label: 'Frontline', tip: 'Each unit is tough enough to hold the line (lots of hp, armor or shields); a squad of flimsy units does not count' },
+  { id: 'long', label: 'Long range', tip: 'Can engage ground units at 80 m or farther with artillery, snipers or other long-range weapons' },
+  { id: 'front', label: 'Frontline', tip: 'A ground unit with enough health, armor or shields to hold the line on its own' },
   { id: 'support', label: 'Support', tip: 'Repairs, shields, jamming or fire support for allies' },
   { id: 'detect', label: 'Detection', tip: 'Sensors that reveal cloaked units' },
   { id: 'stealth', label: 'Stealth', tip: 'Cloaked: hidden from enemies without sensors until it fires' },
@@ -84,7 +84,13 @@ export function designInfo(d: Design): DesignInfo | null {
     const m = tunedWeapon(mod, st.tune);
     if (m.kind === 'weapon') {
       if (m.targetsAir) caps.add('aa');
-      if ((m.ap ?? 0) >= 0.3 || (m.damage ?? 0) >= 60) caps.add('armor');
+      // An AA battery can have the longest reach on a tank with a
+      // short-range ground gun. Check ground coverage per weapon.
+      if (m.targetsGround) {
+        if ((m.ap ?? 0) >= 0.3 || (m.damage ?? 0) >= 60) caps.add('armor');
+        const reach = (m.range ?? 0) * (m.projectile === 'melee' ? 1 : st.rangeMult);
+        if (reach * METERS_PER_CELL >= 80) caps.add('long');
+      }
       if (isChaffClear(m)) caps.add('swarm');
     }
     if (m.heal || m.shieldAura || m.jammer || m.fireRateAura || m.paint) caps.add('support');
@@ -93,9 +99,8 @@ export function designInfo(d: Design): DesignInfo | null {
   }
   const rangeM = st.range * METERS_PER_CELL;
   const speedMs = st.isStatic ? 0 : st.speed * METERS_PER_CELL;
-  if (rangeM >= 80) caps.add('long');
-  // per-unit toughness: a squad of paper-thin scouts adds up to lots of hp but holds no line (splash shreds it)
-  if (st.ehp >= 1500 || st.armor >= 12) caps.add('front');
+  // Only a ground unit can block a lane. Judge each hull individually.
+  if (!st.flying && (st.ehp >= 1500 || st.armor >= 12)) caps.add('front');
   if (st.heal > 0 || st.traits.includes('repairAura')) caps.add('support');
   if (st.flying) caps.add('air');
   if (speedMs >= 15) caps.add('fast');
@@ -148,10 +153,13 @@ export function analyzeDeck(deck: Design[], mode: 'match' | 'tug' = 'match'): De
   if (!infos.length) { w.push({ level: 'bad', text: 'Your deck is empty.' }); return r; }
   if (!capCount.aa) w.push({ level: 'bad', text: 'No anti-air: enemy aircraft will be untouchable.' });
   else if (capCount.aa === 1) w.push({ level: 'warn', text: 'Only one design can hit aircraft. A heavy air push could swamp it.' });
-  if (!capCount.armor) w.push({ level: 'warn', text: 'No anti-armor: heavy tanks will shrug off your fire.' });
-  if (!capCount.swarm) w.push({ level: 'warn', text: 'No anti-swarm weapons. Add a Riot unit to cover the front line.' });
+  if (!r.gnd) w.push({ level: 'bad', text: 'No weapon can target ground units. Add a ground attacker.' });
+  else {
+    if (!capCount.armor) w.push({ level: 'warn', text: 'Heavy tanks can shrug off your fire. Add an armor-piercing gun.' });
+    if (!capCount.swarm) w.push({ level: 'warn', text: 'Add a scattergun or a splash weapon to clear ground swarms.' });
+    if (!capCount.long) w.push({ level: 'warn', text: 'No ground attack reaches 80 m. Artillery and snipers can outrange you.' });
+  }
   if (!capCount.front) w.push({ level: 'warn', text: 'No frontline: nothing tough to soak damage for the rest of the army.' });
-  if (!capCount.long) w.push({ level: 'warn', text: 'Nothing reaches 80 m: artillery and snipers will outrange you.' });
   if (!capCount.detect) w.push({ level: 'warn', text: 'No sensors: cloaked units stay hidden until they fire.' });
   if (mode === 'tug') {
     if (!r.roundOne) w.push({ level: 'bad', text: `Nothing ${TIER_NAMES[1]} or ${TIER_NAMES[2]}: you can't buy a unit until you unlock bigger hulls.` });
@@ -160,6 +168,6 @@ export function analyzeDeck(deck: Design[], mode: 'match' | 'tug' = 'match'): De
   else if (r.minCost > START_SUPPLY / 2) w.push({ level: 'warn', text: `Cheapest design is ${r.minCost}: hard to spend supply efficiently early on.` });
   if (r.buckets[0].n + r.buckets[1].n === 0) w.push({ level: 'warn', text: 'No cheap units (under 160): nothing to fill leftover supply or screen with.' });
   if (infos.length < 6) w.push({ level: 'warn', text: `Only ${infos.length} designs: you have room for more answers.` });
-  if (!w.some((x) => x.level !== 'good')) w.push({ level: 'good', text: 'Well rounded: every role is covered.' });
+  if (!w.length) w.push({ level: 'good', text: 'Core roles covered.' });
   return r;
 }
