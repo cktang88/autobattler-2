@@ -29,7 +29,7 @@ const colors = {...stockColors, ion:0x96c8ff, brass:0xc39045, armor:0x536060, st
 
 /** Turret attachment in metres. The recoil node translates along the bore (+X). */
 export function buildGun(kind:string, seed:number, far:boolean, chassis='', flank=1, aspect=1): THREE.Group {
-  if(kind==='gauss'||kind==='railgun')return magnetic(kind,far);
+  if(kind==='gauss'||kind==='railgun'||kind==='lightrail')return magnetic(kind,far);
   if(kind==='concussion')return concussion(far,flank);
   if(chassis!=='longarm' && (kind==='howitzer'||kind==='barrage'))return fieldArtillery(kind,far);
   if(kind==='hammer'||kind==='drill')return breachModel(kind,far);
@@ -287,9 +287,8 @@ function gunGeometry(kind:string, seed:number, far:boolean, chassis:string, flan
   const pod = bomb||!!cells[id]||/miss|rocket|torped|launcher/.test(id);
   const blade = /saw|blade|melee|sword|claw|ram$|axe|drill|hammer|fist|prod|grinder/.test(id);
   const rotor = /mini|gatl|vulcan|rotary|chaingun|ciws|avenger/.test(id);
-  const rail=/rail|gauss|coil|massdriver/.test(id);
   const electric=/tesla|storm|stun|emp|arclance|disarm/.test(id);
-  const arc = rail||electric||/plasm|laser|beam|iongun|electr|pulse|particle|photon|heatray|leech|prism|voidlance|entropy|gravity/.test(id);
+  const arc = id==='massdriver'||electric||/plasm|laser|heatray|leech|prism|entropy|slowbeam/.test(id);
   const flame = /flam|napalm|acid|spray/.test(id);
   const heavy = /heavy|how|artill|siege|tank|big|large|massive|destroyer|doomsday|barrage/.test(id);
   const small = /mg|machine|rifle|snip|auto|pistol|smg|light|ac20|ac40|twin30|quad20/.test(id);
@@ -1637,35 +1636,6 @@ function gunGeometry(kind:string, seed:number, far:boolean, chassis:string, flan
     if(id==='massdriver'){
       massDriver(workshop(),far);
       return gun;
-    }
-    const count=rail?2:3+variant%2;
-    tube('steel',.17,.439,0,0,.151,.113);
-    parent=recoil;
-    markMuzzle(1,0,0);
-    tube('recess',.39,.836,0,0,.081,.051);
-    tube('light',.812,.864,0,0,.052,.036);
-    for(let i=0;i<count;i++){
-      const angle=i*2*Math.PI/count, radius=rail?.129:.107, y=-radius*Math.sin(angle),z=radius*Math.cos(angle);
-      const fin=(m:THREE.Mesh)=>{m.rotation.x=angle;};
-      fin(plate('steel',.166,.989,y,z,rail?.22:.126,.106,.68,-.08));
-      fin(plate('armor',.206,.661,y*1.18,z*1.18,rail?.24:.154,.097,.81,-.27));
-      fin(plate('team',.661,.705,y*1.12,z*1.12,.131,.095,1,-.21));
-      fin(box('light',.417,.961,y*.66,z*.66,.047,.023));
-      fin(box('trim',.769,1,y*1.28,z*1.28,.061,.018));
-      if(!far){
-        cover('steel',.691,.886,0,0,.17,Math.PI/2+angle,.481,.902);
-        fin(plate('armor',.747,.964,y*1.376,z*1.376,.083,.031,.732,-.273));
-        fin(box('trim',.789,.939,y*1.493,z*1.493,.019,.011));
-      }
-      if(!far)for(let j=0;j<8;j++){
-        const x=.27+.044*j;
-        fin(box('recess',x,x+.025,y*1.54,z*1.54,.086,.011));
-        fin(box('steel',x,x+.008,y*1.59,z*1.59,.061,.006));
-      }
-    }
-    if(!far)for(let j=0;j<7;j++){
-      const x=.426+.052*j;
-      tube(j%2?'light':'trim',x,x+.025,0,0,.094-.005*j);
     }
   }else if(flame){
     burnerHead(gun,recoil,far,id==='napalm');

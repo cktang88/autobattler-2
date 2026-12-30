@@ -105,7 +105,7 @@ test('Backstop loads the ground on opposed pairs through strafe and reverse',()=
   ground('scorpion','railgun',3)
 })
 
-test('Backstop release plane is the open crown, with recessed liner or optic behind it',()=>{
+test('Backstop shots leave the open crown, with a recessed optic or clear path back to the breech',()=>{
   for(const id of ['railgun','gauss','lightrail','entropy'])for(const far of [false,true]){
     const u=build('scorpion',id,false,far)
     u.root.updateMatrixWorld(true)
@@ -125,7 +125,11 @@ test('Backstop release plane is the open crown, with recessed liner or optic beh
         // copper retaining ring resolve separately on the near casting.
         const expected=far?.052:sign===0?.0556:.050
         assert.ok(Math.abs(depth-expected)<.0001,id+' optic depth '+depth)
-      }else assert.ok(depth>.017&&depth<.05,id+' liner depth '+depth)
+      }else {
+        const fraction=depth/t.muzzles[0].position.x
+        const expected=id==='gauss'?.708:id==='railgun'?.704:.67
+        assert.ok(Math.abs(fraction-expected)<.0001,id+' breech depth '+fraction)
+      }
     }
   }
 })

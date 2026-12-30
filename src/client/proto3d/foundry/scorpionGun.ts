@@ -3,25 +3,6 @@ import {fitAccelerator} from './magnetic.ts'
 import {Object3D} from 'three'
 import {billet,type Carving} from './outriderMill.ts'
 
-// These are complete chambers and slides in model cells, sharing the same
-// pin diameter and charge terminals. The barrel crown and shot locator use
-// the same dimensions. A set-back liner leaves the lip open at both LODs.
-function crown(a:Carving,exit:number,bore:number,r:number) {
-  const n=a.far?10:28
-  a.lathe('steel',0,0,[[exit-147,r*.84],[exit-98,r*.84],[exit-81,r],[exit-18,r],[exit,r*.87],[exit,bore+3],[exit-4,bore],[exit-87,bore]],n)
-  a.lathe('recess',0,0,[[exit-92,bore],[exit-28,bore]],n)
-  if(a.far)return
-  a.lathe('trim',0,0,[[exit-81,r],[exit-69,r*1.023],[exit-65,r*1.023],[exit-55,r]],n)
-  // Sweep the liner back into the throat rather than closing a trim
-  // sleeve over the mouth. Only the chamfer terminates at the flash plane.
-  a.lathe('recess',0,0,[[exit-54,bore],[exit-23,bore*.98]],n)
-  for(const z of [-1,1])for(const y of [-1,1]){
-    const v=r*.676
-    a.rod('steel',[exit-109,v*y,v*z],[exit-17,v*y,v*z],r*.127,r*.113,10)
-    a.rod('recess',[exit-19,v*y,v*z],[exit-14,v*y,v*z],r*.072,r*.063,6)
-  }
-}
-
 function chamber(a:Carving,fast:boolean){
   const {stock,far}=a
   const end=fast?598:794
@@ -62,38 +43,6 @@ function chamber(a:Carving,fast:boolean){
   }
 }
 
-// Rigid twin conductors under tension, feeding the same central launch
-// aperture. The lighter rifle has an exposed gap extending to the lip.
-function lightRails(a:Carving,exit:number,r:number) {
-  const {stock,lathe,far}=a
-  const n=far?9:22
-  const z=89,w=42,h=69
-  const cuff=981
-  lathe('steel',0,0,[[383,193],[635,204],[cuff-77,174],[cuff,137]],n)
-  stock('steel',[[536,-136,137,176],[736,-181,169,213],[cuff-75,-147,144,183],[cuff,-142,123,166]],.14)
-  stock('armor',[[674,88,154,184],[812,119,212,196],[cuff-22,103,162,148],[cuff+67,78,131,124]],.16)
-  stock('recess',[[cuff-57,-113,117,174],[cuff+83,-119,117,153]],.14)
-  for(const s of [-1,1]){
-    const {stock,panel,lathe}=a.sides(s)
-    stock('steel',[[cuff-68,-h*.96,h*.96,w,z],[cuff+202,-h,h,w,z],[exit-176,-h*.78,h*.78,w*.93,z*.92],[exit-34,-h*.66,h*.66,w*.83,z*.86]],.14)
-    stock('armor',[[762,-64,121,66,181],[931,-136,123,57,193],[cuff+141,-104,83,41,148],[cuff+228,-51,33,26,147]],.15)
-    stock('steel',[[exit-271,-h*.69,h*.61,w*.83,z*1.34],[exit-172,-h*.87,h*.74,w*.69,z*1.27],[exit-52,-h*.69,h*.67,w*.78,z*1.14]],.17)
-    stock('light',[[cuff+89,-10,9,8,z-w-2],[exit-94,-8,8,8,z*.94-w-3]],.1)
-    if(far)continue
-    lathe('steel',h*.71,z+w-12,[[cuff+76,18],[exit-235,15]],12)
-    lathe('trim',-h*.68,z+w-12,[[cuff+54,12],[exit-226,11]],10)
-    lathe('recess',0,z+w-2,[[cuff+78,27],[exit-228,23]],14)
-    lathe('brass',0,z+w+5,[[cuff+87,22],[exit-217,17]],12)
-    stock('trim',[[cuff+112,h-11,h+6,w*.44,z],[exit-224,h*.75,h*.83,w*.29,z*.93]],.12)
-    for(let i=0;i<3;i++){
-      const x=cuff+263+i*((exit-cuff-480)/3)
-      panel('steel',z+w-9,38,[[x-23,-h*.51],[x+29,-h*.49],[x+47,h*.36],[x-1,h*.71],[x-29,h*.49]])
-      a.sides(s).rod('trim',[x,0,z+w+22],[x,0,z+w+38],14,13,6)
-    }
-  }
-  crown(a,exit,r,67)
-}
-
 function emitter(a:Carving,exit:number){
   const {lathe,far}=a
   const n=far?10:26
@@ -130,15 +79,14 @@ export function backstopGun(id:string,far:boolean){
   const fixed=billet(far)
   chamber(fixed,light)
   const gun=fixed.finish()
-  if(gauss||id==='railgun'){
+  if(gauss||light||id==='railgun'){
     fitAccelerator(gun,id,far,exit*.001,bore*.002)
     return gun
   }
   const barrel=billet(far)
-  if(ray)emitter(barrel,exit)
-  else lightRails(barrel,exit,bore)
+  emitter(barrel,exit)
   const slide=barrel.finish()
-  if(ray)integralHead(slide,far,id,exit,0,bore,167)
+  integralHead(slide,far,id,exit,0,bore,167)
   const tip=new Object3D()
   tip.name='muzzle';tip.position.x=exit*.001
   slide.name='recoil';slide.add(tip)

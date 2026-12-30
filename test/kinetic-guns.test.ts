@@ -95,22 +95,31 @@ test('open airburst and siege brakes retain the exact firing lanes through recoi
 });
 
 test('induction and rail launchers have a recessed muzzle, distinct channels and live charge clamps',()=>{
-  for(const id of ['gauss','railgun']){
+  for(const id of ['gauss','railgun','lightrail']){
     for(const far of [false,true]){
-      const g=buildGun(id,0,far,'mastiff');
+      const g=buildGun(id,0,far,id==='lightrail'?'hunter':'mastiff');
       const r=g.userData.boreDiameter*.5;
-      const tips=openTo(g,.82*r,.009);
+      const tips=openTo(g,.86*r,.645);
       assert.equal(tips.length,1);
       assert.equal(tips[0].parent?.name,'recoil');
       assert.deepEqual(tips[0].position.toArray(),[1,0,0]);
       const slide=g.getObjectByName('recoil')!;
       const inside=new T.Raycaster(new T.Vector3(1.02,0,0),new T.Vector3(-1,0,0));
       const hit=inside.intersectObject(slide)[0];
-      assert.ok(hit.point.x>.98 && hit.point.x<.992,'liner inside the muzzle');
+      assert.ok(hit.point.x>.28 && hit.point.x<.34,id+' must stop at the injector');
       const sky=new T.Raycaster(new T.Vector3(.68,1,0),new T.Vector3(0,-1,0));
       assert.equal(!!sky.intersectObject(slide).length,id==='gauss','rail slot must remain clear');
       const selectors=new Set<number>();
-      g.traverse(o=>{ if(o.userData.machine)selectors.add(o.userData.machine[0]) });
+      let contacts=0;
+      g.traverse(o=>{
+        if(o.userData.machine)selectors.add(o.userData.machine[0]);
+        if(o.userData.excited){
+          assert.ok(!o.userData.machine,'a powered contact cannot be on a slider');
+          contacts++;
+        }
+        assert.ok(!['light','ion'].includes(o.name),id+' has an always-on light');
+      });
+      assert.equal(contacts,far?0:2,id+' recessed contacts');
       if(!far)assert.deepEqual([...selectors].sort(),[4,5]);
     }
   }
