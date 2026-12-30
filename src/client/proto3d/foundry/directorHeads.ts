@@ -1,7 +1,7 @@
 // Machined optical trains. All dimensions are in the same millistations
 // as projectorWorks. X=1000 is the lip and the point where the ray exits.
 // The coloured source lives behind the stop, even on the short barrels.
-import type { Group } from 'three';
+import { Group } from 'three';
 import { projectorWorks } from './projectorWorks.ts';
 
 const spectrum:Record<string,number>={
@@ -16,7 +16,11 @@ type Gun=Pick<Group,'userData'>;
 // the inside wall matte. Even at full charge the outside bezel stays dark.
 function stop(w:Shop,y:number,z:number,x:number,r:number,hue:number){
   const seat=x-r*.18;
-  w.turn('recess',y,z,[[seat,r],[x+2,r],[x+2,r*.75],[seat,r*.64]],28);
+  const stop=w.turn('recess',y,z,[[seat,r],[x+2,r],[x+2,r*.75],[seat,r*.64]],28);
+  // Two grazing returns from the bowl. The thread valley sees far less
+  // of the source than the glass edge above it.
+  stop.userData.excited=hue;
+  stop.userData.spill=[seat-4,x+5];
   const lens=w.turn('glass',y,z,[[seat-1,.7*r],[seat+r*.075,.54*r],
     [seat+r*.124,.36*r],[seat+r*.147,.18*r],[seat+r*.15,0]],28);
   lens.userData.excited=hue;
@@ -24,7 +28,80 @@ function stop(w:Shop,y:number,z:number,x:number,r:number,hue:number){
   const ring=w.turn('glass',y,z,[[x+1,r*.75],[x+1.4,r*.706],[x-1,r*.69]],28);
   ring.userData.excited=hue;
   ring.userData.spill=[x-2,x+8];
-  w.turn('copper',y,z,[[x-2,r*.91],[x+3,r*.9],[x+3,r*.81],[x-1,r*.8]],28);
+  const retainer=w.turn('copper',y,z,[[x-2,r*.91],[x+3,r*.9],[x+3,r*.81],[x-1,r*.8]],28);
+  retainer.userData.excited=hue;
+  retainer.userData.spill=[seat,x+10];
+}
+
+// Flush socket fastener through the crown of a cylindrical fixture.
+// Leave the dark counterbore larger than the silver head at tactical scale.
+function lockPin(w:Shop,x:number,y:number,z:number,a:number,d:number,r:number) {
+  const v=(k:number):[number,number,number]=>[x,y+k*Math.cos(a),z+k*Math.sin(a)];
+  w.rod('carbide',v(d-1.6*r),v(d),r,r*.93,12);
+  w.rod('machined',v(d-.1*r),v(d+.18*r),r*.67,r*.61,8);
+  w.rod('recess',v(d+.17*r),v(d+.2*r),r*.32,r*.32,6);
+}
+
+// Five parallel return lines under one oxide jacket. On discharge the
+// blade guards withdraw to uncover the copper before the collar cools.
+function waterJacket(w:Shop,slide:Group,r:number) {
+  const shroud=projectorWorks(false).section(slide,[5,-.023,0,0]);
+  w.turn('blued',0,0,[[793,r*.9],[814,r*1.15],[843,r*1.173],
+    [857,r*1.067],[935,r*1.067],[959,r*1.104],[974,r*1.113],[979,r*1.064]],38);
+  w.band('copper',0,0,823,839,r*1.192,2,36);
+  w.band('titanium',0,0,854,864,r*1.18,2,36);
+  w.band('copper',0,0,938,955,r*1.149,3,38);
+  for(let i=0;i<5;i++){
+    const a=i*2*pi/5;
+    const p=(x:number,rad:number,t:number):[number,number,number]=>[x,rad*Math.cos(a+t),rad*Math.sin(a+t)];
+    // Swept ends enter both manifolds. Retaining saddles straddle the tube.
+    w.conduit('copper',r*.047,[p(831,r*1.105,0),p(853,r*1.16,0),p(874,r*1.179,0),
+      p(922,r*1.16,0),p(942,r*1.107,0),p(949,r*1.072,0)],12);
+    w.rod('titanium',p(859,r*1.172,0),p(872,r*1.179,0),r*.066,r*.066,10);
+    const b=a+pi/5;
+    shroud.casing('carbide',0,0,b,.926,[[822,r*1.157],[848,r*1.223],[903,r*1.28],
+      [952,r*1.244],[977,r*1.151],[960,r*1.124],[874,r*1.123]],12,10);
+    shroud.casing('titanium',0,0,b,.29,[[847,r*1.215],[870,r*1.277],[948,r*1.28],
+      [965,r*1.181],[950,r*1.169],[868,r*1.171]],4,4);
+    lockPin(shroud,934,0,0,b,r*1.285,6);
+    // Slanted refractory crown, interrupted where the lines turn in.
+    w.casing('blued',0,0,b,.986,[[953,r*1.115],[972,r*1.16],[994,r*1.131],
+      [998,r*1.041],[984,r*1.031],[964,r*1.049]],5,10);
+  }
+  shroud.seal();
+}
+
+// An ion trap with three independent carriers. Each ceramic tongue
+// slides along a pair of guide pins. The wide gaps expose the backing
+// rings on the flanks while leaving a long triangular planform above.
+function ionTrap(w:Shop,slide:Group,r:number) {
+  w.turn('blued',0,0,[[781,r*.89],[818,r*1.012],[837,r*1.074],[936,r*1.037],
+    [965,r*1.055],[978,r*1.007]],38);
+  w.band('copper',0,0,836,850,r*1.091,2,34);
+  w.band('titanium',0,0,920,935,r*1.091,2,34);
+  for(let i=0;i<3;i++){
+    const a=i*2*pi/3,c=Math.cos(a),s=Math.sin(a);
+    const carrier=projectorWorks(false).section(slide,[5,.014,c*.009,s*.009]);
+    const p=(x:number,d:number,b:number):[number,number,number]=>[x,c*d-s*b,s*d+c*b];
+    w.casing('carbide',0,0,a,1.716,[[734,r*.86],[779,r*1.126],[832,r*1.235],
+      [876,r*1.148],[956,r*1.108],[958,r*1.061],[858,r*1.054],[776,r*.916]],-24,12);
+    for(const side of [-1,1]){
+      const b=side*47;
+      w.rod('blued',p(795,131,b),p(902,133,b),11,10,14);
+      w.rod('machined',p(887,133,b),p(949,131,b),6,6,12);
+      carrier.rod('titanium',p(915,132,b),p(950,131,b),10,11,12);
+      carrier.rod('blued',p(950,131,b),p(956,131,b),10,7,9);
+    }
+    // The broad ridge splits into a chamfered nose and two narrow feet.
+    carrier.casing('titanium',0,0,a,.919,[[776,r*1.087],[818,r*1.329],[908,r*1.351],
+      [958,r*1.237],[979,r*1.087],[921,r*1.111],[854,r*1.143]],-9,9);
+    carrier.casing('ceramic',0,0,a,.538,[[829,r*1.329],[861,r*1.376],[906,r*1.367],
+      [954,r*1.269],[973,r*1.122],[940,r*1.167],[855,r*1.256]],-8,7);
+    carrier.casing('blued',0,0,a,.24,[[802,r*1.23],[825,r*1.36],[895,r*1.398],
+      [934,r*1.318],[896,r*1.304],[829,r*1.264]],4,4);
+    lockPin(carrier,850,0,0,a,r*1.39,8);
+    carrier.seal();
+  }
 }
 
 export function director(gun:Gun,slide:Group,far:boolean,id:string,cy:number,cz:number,radius:number,
@@ -74,21 +151,10 @@ export function director(gun:Gun,slide:Group,far:boolean,id:string,cy:number,cz:
     }
     if(deep)w.casing('brass',y,z,theta,.243,[[802,r*.9],[858,r*1.056],
       [946,r*1.091],[960,r*.911]]);
-  }else if(hot||fins){
-    // Heat rays need an annular liquid jacket. The entropy head instead
-    // terminates in discrete longitudinal ceramic scavenger vanes.
-    const n=hot?8:5;
-    if(hot)w.turn('copper',y,z,[[808,r*.942],[866,1.124*r],[935,1.115*r],[959,outer*.935]],32);
-    else for(const x of [844,911])w.band('copper',y,z,x,x+10,r*1.105,2,28);
-    for(let i=0;i<n;i++){
-      const a=(i+.5)*2*pi/n;
-      w.casing(hot?'blued':'carbide',y,z,a,(hot?4.838:4.49)/n,hot?
-        [[799,r*.92],[834,1.184*r],[912,1.244*r],[951,1.17*r],
-         [965,r*.97],[915,r*1.048],[847,r*1.041]]:
-        [[756,r*.89],[822,r*1.111],[882,r*1.26],[956,r*1.192],
-         [984,r*1.02],[920,r*.966],[801,r*.914]],hot?12:-21);
-    }
-    if(hot)w.band('steel',y,z,847,867,1.241*r,3,32);
+  }else if(hot){
+    waterJacket(w,slide,r);
+  }else if(fins){
+    ionTrap(w,slide,r);
   }else if(slow){
     // Clam-shell field concentrators around the wide concave objective.
     w.band('steel',y,z,846,906,r*1.112,6,32);
@@ -113,6 +179,45 @@ export function director(gun:Gun,slide:Group,far:boolean,id:string,cy:number,cz:
   w.seal();
 }
 
+// Keep the last rigid light trap circular but turn back its face well
+// behind the shoe tips. These are load-bearing keys on the outside of
+// the aperture, never a cover over the optical surface.
+function keyedCrown(w:Shop,tip:number,r:number,R:number,thermal:boolean){
+  const n=thermal?5:3, b=R*.061;
+  w.turn('blued',0,0,[[tip-R*1.43,R*.82],[tip-R*1.24,R*.948],[tip-6*b,R*.951],
+    [tip-4*b,R*.964],[tip-2.9*b,R*.932],[tip-2.8*b,r+1.65*b],[tip-b,r+1.05*b],
+    [tip,r+.75*b],[tip,r+.26*b],[tip-.55*b,r],[tip-1.28*b,r]],44);
+  w.turn('carbide',0,0,[[tip-1.22*b,r],[tip-2.5*b,r*.97],[tip-4*b,r*.93]],38);
+  if(thermal)w.turn('copper',0,0,[[tip-3.7*b,R*.935],[tip-3.1*b,R*.951],[tip-2.68*b,R*.91],
+    [tip-2.65*b,r+1.54*b],[tip-2.74*b,r+1.28*b]],38);
+  else w.turn('machined',0,0,[[tip-3.43*b,r+2*b],[tip-2.63*b,r+1.72*b],
+    [tip-2.59*b,r+1.58*b],[tip-2.82*b,r+1.49*b]],44);
+  for(let i=0;i<n;i++){
+    const a=(i+(thermal?.5:0))*2*pi/n;
+    if(thermal){
+      w.casing('blued',0,0,a,.862,[[tip-4.3*b,.979*R],[tip-2.1*b,1.055*R],
+        [tip-.9*b,1.026*R],[tip-.29*b,.97*R],[tip-.27*b,.887*R],
+        [tip-1.11*b,.85*R],[tip-3.98*b,.877*R]],.41*b,12);
+      w.casing('titanium',0,0,a,.37,[[tip-3.3*b,1.016*R],[tip-1.74*b,1.063*R],
+        [tip-.57*b,1.016*R],[tip-.13*b,.965*R],[tip-.12*b,.936*R],[tip-.8*b,.974*R]],.12*b,7);
+    }else{
+      // The open sides between the three keys leave sightlines onto
+      // the kinematic seat, instead of a single flat annular plate.
+      w.casing('carbide',0,0,a,1.14,[[tip-5*b,.88*R],[tip-3*b,1.12*R],
+        [tip-1.45*b,1.079*R],[tip-.31*b,.955*R],[tip-.3*b,.778*R],
+        [tip-1.3*b,.723*R],[tip-3.22*b,.718*R]],.55*b,12);
+      w.casing('titanium',0,0,a,.696,[[tip-3*b,1.04*R],[tip-2.38*b,1.16*R],
+        [tip-.66*b,1.107*R],[tip-.05*b,1.01*R],[tip-.055*b,.825*R],
+        [tip-1.92*b,.818*R]],0,8);
+      for(const sign of [-1,1]){
+        const h=a+sign*.197,y=R*.92*Math.cos(h),z=R*.92*Math.sin(h);
+        w.turn('carbide',y,z,[[tip-b,b],[tip-.031*b,b*.95],[tip-.022*b,b*.73],[tip-.044*b,0]],14);
+        w.turn('machined',y,z,[[tip-.067*b,b*.62],[tip-.021*b,b*.577],[tip-.019*b,b*.389]],6);
+      }
+    }
+  }
+}
+
 // The Outrider's arms and Scorpion spine are built directly in hull space.
 // Give them their own castings without inheriting the generic slide's scale.
 export function integralHead(slide:Group,far:boolean,id:string,tip:number,y:number,r:number,R:number){
@@ -121,37 +226,35 @@ export function integralHead(slide:Group,far:boolean,id:string,tip:number,y:numb
   const bore=tip-(heavy?53:thermal?29:twin?17:24);
   const bevel=R*.068;
   const segments=heavy?44:twin?24:32;
-  w.turn('blued',y,0,[[tip-R*1.43,R*.82],[tip-R*1.24,R*.948],[tip-R*.38,R*.951],
+  if(!far&&(thermal||heavy))keyedCrown(w,tip,r,R,thermal);
+  else w.turn('blued',y,0,[[tip-R*1.43,R*.82],[tip-R*1.24,R*.948],[tip-R*.38,R*.951],
     [tip-R*.27,R],[tip-bevel,R],[tip,R-bevel],[tip,r+bevel],[tip-bevel,r],
     [bore,r*.926]],segments);
   if(far){
     w.turn('recess',y,0,[[bore+1,r],[bore+1,0]],segments);
     return;
   }
-  const wall=w.turn('carbide',y,0,[[tip-bevel,r],[bore+3,r*.8],[bore-r*.21,r*.794],[bore-r*.21,0]],segments);
+  const wall=w.turn('carbide',y,0,[[tip-bevel,r-.03],[bore+3,r*.8],[bore-r*.21,r*.794],[bore-r*.21,0]],segments);
   wall.userData.excited=spectrum[id];
   wall.userData.spill=[bore,tip-bevel];
   stop(w,y,0,bore,r*.902,spectrum[id]);
   const lock=tip-.44*R;
   w.band('machined',y,0,lock,lock+R*.071,R*.984,1,segments);
-  if(heavy){
-    // Five independently keyed ion trap segments. The axial ceramic
-    // pads carry the hot vanes out of the liquid-cooled return manifold.
-    w.band('copper',y,0,tip-159,tip-98,R*1.022,4,40);
-    for(let i=0;i<5;++i){
-      const a=(.5+i)*2*pi/5;
-      w.casing('titanium',y,0,a,.951,[
-        [tip-213,148],[tip-159,179],[tip-91,181],[tip-30,169],
-        [tip-28,155],[tip-78,149],[tip-201,139]],-29);
-      w.casing('ceramic',y,0,a-.052,.318,[[tip-149,176],[tip-135,186],[tip-96,185],[tip-83,170]]);
-      w.casing('blued',y,0,a+.598,.196,[[tip-162,169],[tip-133,184],[tip-86,178],[tip-66,151]]);
+  if(heavy||thermal){
+    // The Scorpion and Outrider drawings are in hull coordinates. Fit
+    // the collar over their own optical tube without moving its pupil.
+    const sleeve=new Group(), jacket=projectorWorks(false).section(sleeve);
+    const scale=R/(120*(heavy?1.08:1.11));
+    sleeve.scale.setScalar(scale);
+    sleeve.position.x=tip*.001-scale;
+    if(heavy)ionTrap(jacket,sleeve,120);
+    else waterJacket(jacket,sleeve,120);
+    jacket.seal();
+    for(const part of sleeve.children){
+      const d=part.userData.machine;
+      if(d?.[0]===5)part.userData.machine=[5,d[1]*scale,d[2]*scale,d[3]*scale];
     }
-  }else if(thermal){
-    // The doubled copper water-jacket disappears under six heat shields.
-    w.band('copper',0,0,tip-97,tip-49,74,3,36);
-    for(let i=0;i<6;++i)w.casing('carbide',0,0,i*pi/3,.729,
-      [[tip-101,66],[tip-94,76],[tip-59,82],[tip-22,77],[tip-14,70],[tip-51,64]],11);
-    w.band('titanium',0,0,tip-78,tip-69,82,2,36);
+    slide.add(sleeve);
   }else if(twin){
     // The vertical stack leaves four millimetres between optical tubes.
     // Each focusing motor is accessible from the outside of the stack.
