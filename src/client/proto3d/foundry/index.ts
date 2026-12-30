@@ -332,7 +332,8 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
     const store=racks[i];
     const battery=i<2?.314:.189;
     const rotaryKeep=ch.id==='goliath' && primary?.id==='avenger' && !twin;
-    const scale=outrigger?outrigger.scale*W:rotaryKeep && main ? W*trackedBeds.goliath.rotary : ch.id==='titan'&&!main?W*.164:corner?W*battery:convoy?W*(mod.id==='mlrs'?.554:.59):Math.min(L*.84,W*beam)*rackScale*(store?store.scale:main?(frame==='scout'?.86:1):paired?.61:auxiliary===1?.63:.53);
+    const lanceFlak=ch.id==='lance'&&!main&&mod.id==='heavyflak';
+    const scale=lanceFlak?W*lanceBed.flakSize:outrigger?outrigger.scale*W:rotaryKeep && main ? W*trackedBeds.goliath.rotary : ch.id==='titan'&&!main?W*.164:corner?W*battery:convoy?W*(mod.id==='mlrs'?.554:.59):Math.min(L*.84,W*beam)*rackScale*(store?store.scale:main?(frame==='scout'?.86:1):paired?.61:auxiliary===1?.63:.53);
     const tool=main&&profile==='manipulator';
     const siegePair=ch.id==='bastion'&&paired&&main&&mod.id==='railgun';
     const warlord=ch.id==='warlord' && main;
@@ -462,6 +463,9 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
     }else if(ch.id==='lance' && main){
       yaw.position.y=lanceBed.race*W;
       pitch.position.set(lanceBed.lead*W,lanceBed.axis*W,0);
+      // At full depression the rail passes in front of the slung chin
+      // yoke. Beyond the stop it would fold through the forward spar.
+      t.depression=()=>1.012;
       bake('bearing'+index,lanceCradle(far,mod.id,raised>0),yaw,W,W,W);
     }else if(warlord){
       // Train the waist on the target and let both arms toe in. The
@@ -617,6 +621,12 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
       }
       if(tool)pitch.position.set((ch.id==='mantis'?1.104:.414)*scale,.146*scale,paired?(sister?.405:-.405)*scale:0);
       else pitch.position.set((main?axleLead(ch.id):.082)*scale,(main?axis:.198)*scale,paired||strider?(sister?spacing:-spacing):0);
+      if(lanceFlak){
+        pitch.position.x=lanceBed.flakLead*scale;
+        // Keep the two low tubes above the cantilever when swivelling
+        // inboard. The muzzle is free to lower over the leading edge.
+        t.depression=c=>.49+.63*Math.max(0,c);
+      }
       if(sister){
         // The common saddle turns with the lead weapon. Traverse the
         // second gun about its own trunnion, without orbiting the saddle.

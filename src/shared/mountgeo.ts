@@ -479,6 +479,28 @@ export function trackedOffsets(d: Design) {
   return out;
 }
 
+// Lance pivots use fractions of the hull beam. The anti-air fork rides
+// on the main cradle while the ground gun hangs below a fixed chin.
+export const lanceBed={race:.164,lead:.197,axis:.332,flak:[.427,.355,.430] as const,flakSize:.165,flakLead:.215}
+
+function lanceOffsets(d:Design) {
+  if(d.chassis!=='lance'||d.mobility!=='titanlegs')return;
+  const arms=d.mounts.flatMap((id,slot)=>{
+    const mod=id&&MODULE_BY_ID.get(id);
+    return mod&&mod.kind==='weapon'?[{slot,mod}]:[];
+  });
+  if(!arms.length||arms.length>2||arms.some(({slot})=>slot>1))return;
+  const [w,l]=artBox(CHASSIS_BY_ID.get(d.chassis)!);
+  const out:{x:number;y:number}[]=[];
+  out[arms[0].slot]={x:lanceBed.lead*w,y:0};
+  if(arms.length===2){
+    const chin=outboardStations(d.chassis,arms.map(a=>a.mod),'legs')[1];
+    out[arms[1].slot]=chin?{x:l*chin.seat[0]+.082*w*chin.scale,y:w*chin.seat[2]}:
+      {x:w*(lanceBed.flak[0]+lanceBed.flakSize*lanceBed.flakLead),y:w*lanceBed.flak[2]};
+  }
+  return out;
+}
+
 // The Outrider's split traverse and cutter arms use distinct crossheads.
 // A centreline installation uses the same pitch bearing as the paired one.
 export function outriderSeat(tool:boolean,side:number) {
@@ -496,7 +518,7 @@ export function fireOffsets(d: Design): { x: number; y: number }[] {
   if (out) return out;
   const offs = mountOffsets(d), st = drawnSeats(d);
   const ts = st.torso ? TORSO_SEATS[d.chassis] : undefined;
-  const tracked=trackedOffsets(d);
+  const tracked=trackedOffsets(d)??lanceOffsets(d);
   out = offs.map((o, i) => {
     if (tracked?.[i]) return tracked[i];
     if (st.torso && o && (i === st.hero || st.pod[i] >= 0)) {

@@ -1,3 +1,4 @@
+import { lanceFlakYoke } from './lance.ts';
 import {wardenMount,wardenRace} from './warden.ts'
 import {sentryMount} from './aegis.ts'
 import {carriageMount} from './gunCarriage.ts'
@@ -33,6 +34,7 @@ export function axleLead(id:string) {
 // counterbalances the barrel and encloses the feed drive or capacitor bank.
 export function station(system:string, width:number, paired:boolean, far:boolean, auxiliary=0,
     kind='',category='',axis=.287,giant=false,armSpan=0,pairedRoof=false,chassis='') {
+  if(chassis==='lance' && system==='yoke' && kind==='heavyflak')return lanceFlakYoke(far);
   if(chassis==='titan' && system!=='yoke' && system!=='torso' && giant)return titanBattery(far,kind,axis);
   if(chassis==='warden' && system!=='yoke')return wardenMount(far,axis,width*.5,kind);
   if(chassis==='aegis' && system!=='yoke')return sentryMount(far,axis,width*.5);
