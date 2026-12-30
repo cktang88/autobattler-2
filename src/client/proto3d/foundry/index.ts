@@ -435,7 +435,7 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
     const breadth=scale*(ch.id==='raider'?raiderWidth:aircraftPod?(mod.id==='aamissile'?1.09:.867):wingPod?.756:lowScope?.645:siegePair?.42:warlord?(mod.id==='cannon'?.433:.496):tool?.68:shoulders?.69:paired?.551:rack?.824:giant?.831:.725);
     const hoverPin=ch.id==='saucer'&&main?peregrineSeat(mod.id):undefined;
     const spacing=hoverPin?scale*hoverPin.spacing:sharedBattery&&main?W*.168:strider?W*.352:siegePair?W*.151:shoulders?scale*.408:breadth*(rack?.292:.267);
-    const axis=hoverPin?hoverPin.pin:ch.id==='warden'?.314:ch.id==='aegis'?.32:ch.id==='carriage'?.298:profile==='torso'?.259:profile==='recon'?.254:rack?.314:artillery?.335:giant?.312:.276;
+    const axis=hoverPin?hoverPin.pin:ch.id==='juggernaut'?(rack?.335:.309):ch.id==='warden'?.314:ch.id==='aegis'?.32:ch.id==='carriage'?.298:profile==='torso'?.259:profile==='recon'?.254:rack?.314:artillery?.335:giant?.312:.276;
     const mouth=paired||strider?spacing/scale:0;
     const gap=mouth+(breadth/scale)*(rack?.249:.201);
     const primaryLength=wingPod?.19:lowScope?.708:ch.id==='warden'&&mod.id==='hmg'?.446:ch.id==='goliath'&&mod.id==='avenger'?.769:siegePair?.664:warlord?(mod.id==='cannon'?.658:mod.id==='twin30'?.557:.613):ch.id==='titan'&&mod.id==='massdriver'?.609:ch.id==='titan'&&mod.id==='annihilator'?.589:ch.id==='crab'?(rack?.386:.474):ch.id==='strider'&&rack?.327:ch.id==='siegeplat'&&long?.51:
@@ -731,7 +731,13 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
         }
         const bearing=main&&alternateWalker?longarmFork(far,mod.id,axis)
           :station(main?profile:'yoke',main?gap*2:paired?.51:.30,paired,far,raised,mod.id,mod.category,axis,giant,mouth,auxiliary===2&&arms.at(-1)?.id===arms.at(-2)?.id,ch.id);
-        if(main && offsetBreacher)t.depression=c=>.308-.065*Math.max(0,-c);
+        if(main && offsetBreacher){
+          // The inboard pressure feed ends the turn before the shoe
+          // crosses the cooler. The open port side reaches past abeam.
+          yaw.position.y=.237*H;
+          t.sweep=[-1.96,1.21];
+          t.depression=c=>.163+.185*T.MathUtils.smoothstep(c,.378,.84);
+        }
         if(main && ch.id==='warden')t.depression=c=>.287-.110*Math.max(0,-c)-.074*Math.max(0,c);
         if(main && alternateWalker){
           yaw.position.y=.303*H;
@@ -739,12 +745,15 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
           if(mod.id==='cruise')t.exitPitch=.171;
         }
         if(main && ch.id==='juggernaut'){
-          // A short throw over the nose also needs to clear the pressure
-          // tanks when the target circles behind. Raise only at close range.
-          const stroke=scale*.313;
-          raisedRace(bearing,stroke/scale+.031,.295,far);
-          t.lift={rest:yaw.position.y,stroke,start:11.9,end:3.53,byRange:true,travelStop:.074};
-          t.depression=c=>.415+.018*Math.max(0,-c);
+          // The gun lives in the forward cut of the lower saddle.
+          // Turn the tracks before sweeping into the rear exchangers.
+          yaw.position.y=.22*H;
+          t.sweep=[-1.849,1.849];
+          // The inboard track shoulders stand higher than the opening
+          // over the beak or between the front and rear drive trucks.
+          t.depression=c=>.204+.061*T.MathUtils.smoothstep(c,.707,.852)
+            +.057*T.MathUtils.smoothstep(c,.975,.998)
+            +.056*(1-T.MathUtils.smoothstep(Math.abs(c),.264,.411));
         }
         if(main && ch.id==='scout')t.depression=()=>.26;
         if(main && ch.id==='aegis'){
@@ -768,15 +777,10 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
         }
         if(ch.id==='goliath')warhulkGun(t,main,mod.id,primary?.id??'',H,raised>0)
         if(main && ch.id==='leviathan')yaw.position.y=.373*H;
-        if(main && (ch.id==='bastion'||offsetBreacher)){
-          // Begin the Crab's lift before crossing the inboard filter pack.
-          // Full extension clears the fan when the nose is pointed away.
-          const [travel,start,end]=offsetBreacher ? [.24,.83,-.25] : [.257,.28,-.32];
-          const stroke=H*travel;
-          t.lift={rest:yaw.position.y,stroke,start,end};
-          // Nested piston sleeve retracts into the well below the deck.
-          if(offsetBreacher)raisedRace(bearing,stroke/scale,.244,far);
-          const neck=offsetBreacher ? .042 : stroke/scale;
+        if(main && ch.id==='bastion'){
+          const stroke=H*.257;
+          t.lift={rest:yaw.position.y,stroke,start:.28,end:-.32};
+          const neck=stroke/scale;
           const sleeve=new T.Mesh(new T.CylinderGeometry(.21,.223,neck+.05,far?12:32));
           sleeve.position.y=.048-neck/2;
           sleeve.name='steel';

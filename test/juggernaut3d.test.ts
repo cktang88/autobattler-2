@@ -9,8 +9,8 @@ import {frameGuns} from '../src/shared/frames.ts'
 import {MODULE_BY_ID} from '../src/shared/parts.ts'
 import {recoilKick,recoilRelax} from '../src/client/proto3d/weapons3d.ts'
 
-function build(gun:string,far=false){
-  const rig=buildFoundryUnit({id:'j',name:'Juggernaut',chassis:'juggernaut',mobility:'treads',mounts:[gun]},0,far,()=>new T.Mesh())
+function build(gun:string,far=false,chassis='juggernaut'){
+  const rig=buildFoundryUnit({id:'j',name:chassis,chassis,mobility:'treads',mounts:chassis==='crab'?[gun,null,null]:[gun,null]},0,far,()=>new T.Mesh())
   rig.root.scale.setScalar(foundryScale(rig.S))
   rig.root.updateMatrixWorld(true)
   return rig
@@ -38,11 +38,16 @@ test('Juggernaut exchangers counter-rotate at rest with clear rotors below their
   }
 })
 
-test('Juggernaut fork clears every projector at its lower bore edge throughout traverse and recoil',()=>{
+for(const chassis of ['juggernaut','crab'])test(chassis+' keeps a fixed projector seat clear through traverse and recoil',()=>{
   const tip=new T.Vector3(),axis=new T.Vector3(),start=new T.Vector3(),edge=new T.Vector3()
-  for(const gun of frameGuns('juggernaut',0))for(const far of [false,true]){
-    const unit=build(gun,far)
-    const t=unit.turrets[0]
+  for(const gun of frameGuns(chassis,0))for(const far of [false,true]){
+    if(MODULE_BY_ID.get(gun)!.projectile==='melee')continue
+    const unit=build(gun,far,chassis)
+    const t=unit.turrets[0],seat=t.yaw.position.clone()
+    assert.ok(t.sweep,gun)
+    const [left,right]=t.sweep
+    assert.ok(left<-Math.PI/2&&right>1.15&&right<2&&left>-2,gun)
+    const local=new T.Vector3()
     const meshes:T.Mesh[]=[]
     unit.root.traverse(o=>{if(o instanceof T.Mesh)meshes.push(o)})
     const parts=solidsFor(unit,meshes)
@@ -64,7 +69,16 @@ test('Juggernaut fork clears every projector at its lower bore edge throughout t
         t.yaw.updateMatrixWorld(true)
         const id=[gun,far,i,r,y,j].join('/')
         assert.ok(unit.body.quaternion.equals(body),id)
-        if(r>=5.5)assert.equal(obstruction(parts,undefined,0,t,j,target),null,id)
+        assert.ok(t.yaw.position.equals(seat),id+' moved the bearing')
+        assert.ok(t.yaw.rotation.y>=-right-1e-6&&t.yaw.rotation.y<=-left+1e-6,id)
+        if(r>=5.5){
+          t.yaw.parent!.worldToLocal(local.copy(target)).sub(seat)
+          const span=Math.hypot(local.x,local.z)
+          const request=Math.atan2(local.z,local.x)-Math.asin(t.muzzles[j].position.z/span)
+          const stop=request<left||request>right
+          assert.equal(t.atStop,stop,id)
+          if(!stop)assert.equal(obstruction(parts,undefined,0,t,j,target),null,id)
+        }
         const loc=t.muzzles[j].matrixWorld
         tip.setFromMatrixPosition(loc)
         axis.setFromMatrixColumn(loc,0).normalize()

@@ -292,10 +292,10 @@ function projectorWell(h:Tooling,far:boolean){
   const band=(tag:Surface,...profile:[number,number][])=>{
     h.shell(tag,profile.map(([r,y])=>Array.from({length:n*2},(_,i)=>race(Math.PI*i/n,r,y))))
   }
-  band('steel',[.221,.163],[.209,.217],[.196,.227])
-  band('recess',[.192,.223],[.189,.24])
-  band('steel',[.172,.236],[.169,.245],[.158,.25])
-  band('rubber',[.148,.248],[.141,.254])
+  band('steel',[.221,.163],[.209,.202],[.196,.214])
+  band('recess',[.192,.209],[.189,.218])
+  band('steel',[.172,.215],[.169,.224],[.158,.228])
+  band('rubber',[.148,.224],[.141,.231])
   for(const a of [.33,1.17,2.04,2.81,3.58,4.35,5.17,5.87]){
     // Segment joints are deliberate service breaks in the outer race.
     // Each keeper is stepped up from the sloping skirt to the captive lip.
@@ -304,9 +304,9 @@ function projectorWell(h:Tooling,far:boolean){
       race(a-d,r,y),race(a,r+.006,y),race(a+d,r,y),
       race(a+d*.92,.171,y),race(a-d*.92,.171,y),
     ]
-    h.shell('steel',[sector(.239,.181,end),sector(.218,.222,end),sector(.214,.232,end-.025)])
+    h.shell('steel',[sector(.239,.181,end),sector(.218,.208,end),sector(.214,.216,end-.025)])
     if(far)continue
-    for(const b of [a-.166,a+.166])fixing(race(b,.195,.232),up,.008)
+    for(const b of [a-.166,a+.166])fixing(race(b,.195,.216),up,.008)
   }
   for(const side of [-1,1]){
     const c=side*.085

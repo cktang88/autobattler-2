@@ -6,6 +6,7 @@ import { fireOffsets } from '../src/shared/mountgeo.ts';
 import { CHASSIS_BY_ID } from '../src/shared/parts.ts';
 import { buildFoundryUnit, foundryScale } from '../src/client/proto3d/foundry/index.ts';
 import { recoilKick, recoilRelax } from '../src/client/proto3d/weapons3d.ts';
+import { obstacle, solidsFor } from '../src/client/render3d/bore-clearance.ts';
 import { layGun } from '../src/client/render3d/fireControl.ts';
 
 const profiles = ['crab','juggernaut','colossus','goliath','siegeplat'];
@@ -107,30 +108,28 @@ test('shared projectors use each hull’s own bearing and the breaching wrist st
   }
 });
 
-test('depressed crawler guns clear the filter pack and rear fan, then retract',()=>{
-  // A clear ray from the muzzle can still leave the receiver inside the deck.
-  const ray=new T.Raycaster(), down=new T.Vector3(0,-1,0);
-  const v=new T.Vector3(), pivot=new T.Vector3();
-  for(const [id,gun] of [['crab','incendiary'],['crab','napalm'],['juggernaut','napalm']]){
+test('fixed assault seats keep the whole receiver clear when aiming at scouts and giants',()=>{
+  const v=new T.Vector3(),pivot=new T.Vector3(),above=new T.Vector3(),bottom=new T.Vector3();
+  for(const id of ['crab','juggernaut'])for(const gun of frameGuns(id,0)){
+    if(['claw','hammer','drill'].includes(gun))continue;
     const rig=buildFoundryUnit(design(id,gun),0,false,()=>new T.Mesh());
-    const t=rig.turrets[0], hull=rig.root.getObjectByName('hull')!;
+    const t=rig.turrets[0], hull=rig.root.getObjectByName('hull') as T.Mesh;
     rig.root.scale.setScalar(foundryScale(rig.S));
     rig.root.updateMatrixWorld(true);
-    const rest=t.yaw.position.y;
-    const cases=id==='juggernaut'
-      ? [[150,1.8],[150,2.5],[180,2.5],[140,5.2],[140,7],[0,18]]
-      : [[45,2.1],[60,2.1],[164,2.8],[180,2],[0,3.24]];
-    for(const [angle,range] of cases){
+    const deck=solidsFor(rig,[hull]), rest=t.yaw.position.clone();
+    const cases=[[-120,2],[-90,2.1],[-60,2.5],[-45,2.1],[0,1.8],[0,2.5],[0,3.24],[0,18],
+      [45,2.1],[60,2.1],[90,2.1],[140,5.2],[140,7],[150,1.8],[150,2.5],[164,2.8],[180,2],[180,2.5]];
+    for(const [angle,range] of cases)for(const height of [.22,.42,1.12]){
       const a=angle*Math.PI/180;
-      layGun(t,t.yaw.parent!.matrixWorld,new T.Vector3(Math.cos(a)*range,.42,Math.sin(a)*range),0);
+      const info=[id,gun,angle,range,height].join('/');
+      layGun(t,t.yaw.parent!.matrixWorld,new T.Vector3(Math.cos(a)*range,height,Math.sin(a)*range),0);
       t.yaw.updateMatrixWorld(true);
       t.pitch.getWorldPosition(pivot);
-      if(id==='juggernaut'){
-        if(range<=2.5)assert.ok(t.yaw.position.y>rest+.3);
-        if(range>=2.5)assert.ok(!t.atStop,'projector stops above a reachable target');
-      }
-      // Sample the lower envelope outside the socket. Keep the bottom
-      // vertex per horizontal patch to bound the number of raycasts.
+      assert.ok(t.yaw.position.equals(rest),info+' bearing moved');
+      if(angle>=140)assert.ok(t.atStop,info+' rear target should require hull steering');
+      if(range===18)assert.ok(!t.atStop,info+' reachable frontal target blocked');
+      // Even a withheld shot drives the gun to a physical stop. Sample
+      // the underside through the full traverse, including the breech.
       const underside=new Map<number,T.Vector3>();
       t.pitch.traverse(mesh=>{
         if(!(mesh instanceof T.Mesh))return;
@@ -144,12 +143,11 @@ test('depressed crawler guns clear the filter pack and rear fan, then retract',(
       });
       assert.ok(underside.size>0);
       for(const point of underside.values()){
-        ray.set(v.copy(point).setY(3),down);
-        const deck=ray.intersectObject(hull,false)[0];
-        if(deck)assert.ok(point.y-deck.point.y>.015,id+' '+gun+' at '+angle+'° touches the deck');
+        above.copy(point).setY(3);
+        bottom.copy(point).y-=.015;
+        assert.ok(!obstacle(deck,undefined,0,above,bottom),info+' touches the deck');
       }
     }
-    assert.equal(t.yaw.position.y,rest);
   }
 });
 
