@@ -25,8 +25,8 @@ export function layGun(t:Pick<Turret,'yaw'|'pitch'|'muzzles'|'fixed'|'coupled'|'
   const yaw=-Math.atan2(target.z,target.x)+asin(side/range);
   t.yaw.rotation.y=yaw;
   if (t.lift) {
-    const {rest,stroke,start,end}=t.lift;
-    const next=rest+stroke*(1-T.MathUtils.smoothstep(Math.cos(yaw),end,start));
+    const {rest,stroke,start,end,byRange}=t.lift;
+    const next=rest+stroke*(1-T.MathUtils.smoothstep(byRange ? range : Math.cos(yaw),end,start));
     target.y+=bearing.y-next;
     bearing.y=next;
   }

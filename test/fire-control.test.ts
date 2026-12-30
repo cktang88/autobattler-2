@@ -28,3 +28,24 @@ test('off-centre bores line up through hull roll, recoil, drum rotation, host tr
     assert.ok(line.dot(axis)>.99999999);
   }
 });
+
+test('a range-driven bearing lifts before elevation is solved, independent of traverse and model scale',()=>{
+  const base=new T.Group(), yaw=new T.Group(), pitch=new T.Group(), tip=new T.Group();
+  base.add(yaw); yaw.add(pitch); pitch.add(tip);
+  base.scale.setScalar(.83);
+  base.position.set(48,.31,46);
+  base.rotation.set(.07,2,.12);
+  yaw.position.set(-.16,.3,.045);
+  pitch.position.set(.082,.276,0);
+  tip.position.set(.9,-.03,.02);
+  const gun={fixed:false,yaw,pitch,muzzles:[tip],lift:{rest:.3,stroke:.4,start:10,end:4,byRange:true}};
+  base.updateMatrixWorld(true);
+  for(const angle of [0,.7,Math.PI,-2])for(const [range,height] of [[12,.3],[7,.5],[3,.7],[4,.7],[10,.3]]) {
+    const target=base.localToWorld(new T.Vector3(yaw.position.x+range*Math.cos(angle),0,yaw.position.z+range*Math.sin(angle)));
+    layGun(gun,base.matrixWorld,target,0);
+    base.updateMatrixWorld(true);
+    assert.ok(Math.abs(yaw.position.y-height)<1e-6);
+    const line=target.clone().sub(tip.getWorldPosition(new T.Vector3())).normalize();
+    assert.ok(line.dot(new T.Vector3().setFromMatrixColumn(tip.matrixWorld,0).normalize())>.99999999);
+  }
+});

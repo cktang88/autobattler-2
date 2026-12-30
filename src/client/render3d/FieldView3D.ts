@@ -1447,6 +1447,7 @@ export class FieldView3D implements BattleView {
       let bearing = mounts[i];
       const m = u.mounts[i]!, def = m.moduleId ? MODULE_BY_ID.get(m.moduleId) : undefined;
       const drive = rig.turrets[i];
+      let liftRange: number | undefined;
       // The simulation slews towards a candidate before it enters range.
       // Start changing elevation then too, so a high trunnion does not
       // have to drop to the target's deck on its first firing tick.
@@ -1482,6 +1483,12 @@ export class FieldView3D implements BattleView {
             const correction = normAng(Math.atan2(dz, dx) - bearing);
             bearing += correction * clamp((.65 - Math.abs(correction)) / .32, 0, 1);
           }
+          if (drive.lift?.byRange) {
+            // The traverse encoder reports from the race, while elevation
+            // uses the pitch pin. Lead the lift through the whole approach.
+            const origin = drive.yaw.matrixWorld.elements;
+            liftRange = (range + Math.hypot(pivot.x-origin[12],pivot.z-origin[14])) / rig.root.scale.x;
+          }
           const pitch = Math.atan2(this.unitHeight(id, byId) - pivot.y, range);
           rig.elevate(i, clamp(pitch, -1.4, 1.4), dt, 13);
         } else {
@@ -1506,7 +1513,7 @@ export class FieldView3D implements BattleView {
         rig.lay(i,line.point,line.tube,line.arc);
       } else {
         if (line) v.fireLines![i]=undefined;
-        rig.aim(i, normAng(bearing - ang), dt);
+        rig.aim(i, normAng(bearing - ang), dt, liftRange);
       }
     }
 
