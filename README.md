@@ -70,7 +70,7 @@ The Warden and Warhulk fire from traversing gun mounts. The Heavy Helicopter’s
 
 ![Thunderhead on the service table with mechanics, a tow tractor and a rolling crane](docs/screenshots/designer.jpg)
 
-[5 m scout](docs/screenshots/hangar-scout.jpg) · [Hornet on the hydraulic lift](docs/screenshots/hangar-hornet.jpg) · [50 × 45 m Kronos footprint](docs/screenshots/hangar-kronos.jpg)
+[5 m scout](docs/screenshots/hangar-scout.jpg) · [Hornet on the hydraulic lift](docs/screenshots/hangar-hornet.jpg) · [50 × 45 m Kronos footprint](docs/screenshots/hangar-kronos.jpg) · [Annihilator at peak charge](docs/screenshots/annihilator-charge.jpg)
 
 The three technicians are 1.8 m tall in every bay. Compare them with the wheels, the breech or the edge of the track. The camera fits the whole vehicle and each grid cell represents five metres. Drag to turn or tilt, scroll to inspect the mechanism, and choose **Cycle** to watch it fire. **Ranges** clears the bay and plots reach from the installed weapons.
 
