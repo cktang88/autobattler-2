@@ -28,7 +28,7 @@ async function main() {
     const names = process.env.NAMES || 'Thunderhead,Hornet,Kronos,Buzzsaw,Strafer';
     for (const part of names.split(',')) {
       const name = part.trim();
-      await p.getByText(`${name} (Standard)`, {exact: true}).first().click();
+      await p.locator('.g-row-main').getByText(name, {exact: true}).first().click();
       console.log("Inspecting", name);
       await p.mouse.move(112, 18);
       // Wait for several actual frames of camera easing, even on software GL.
