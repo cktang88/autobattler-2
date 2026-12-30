@@ -66,15 +66,16 @@ test('all production frames have grounded, finite Foundry assemblies at both det
     const low=build(ch.id,designs[ch.id],true);
     assert.ok(low.tris<high.tris,ch.id);
     for(const u of [high,low]){
+      // A transformed local box includes empty space below a pitched
+      // shin. Check deployed vertices so only real surfaces touch down.
+      const rest = new T.Box3().setFromObject(u.root, true);
       if (['titan','goliath','broodmother','striker','arachne','warlord','crab','centipede',
         'longarm','colossus','riot','siegeplat','juggernaut','leviathan','citadel'].includes(ch.id)) {
-        const rest = new T.Box3().setFromObject(u.root, true);
         const reach = Math.max(-rest.min.z, rest.max.z) * foundryScale(u.S);
         assert.ok(reach <= ch.footprint![0] / 2, ch.id + ' crosses its deployment lane at rest');
       }
       assert.equal(u.turrets.length,u.design.mounts.filter(Boolean).length,ch.id);
-      const bounds=new T.Box3();
-      u.root.updateMatrixWorld(true);
+
       u.root.traverse(o=>{
         if(!(o instanceof T.Mesh)||!o.name)return;
         const g=o.geometry;
@@ -82,10 +83,8 @@ test('all production frames have grounded, finite Foundry assemblies at both det
           assert.equal(a.count,g.attributes.position.count);
           assert.ok(a.array.every(Number.isFinite),ch.id+' '+o.name);
         }
-        g.computeBoundingBox();
-        bounds.union(g.boundingBox.clone().applyMatrix4(o.matrixWorld));
       });
-      if(!u.flying)assert.ok(Math.abs(bounds.min.y)<.025,ch.id+' '+bounds.min.y);
+      if(!u.flying)assert.ok(Math.abs(rest.min.y)<1e-4,ch.id+' '+rest.min.y);
       for(const t of u.turrets)assert.ok(t.muzzles.length,ch.id);
     }
   }
