@@ -104,6 +104,61 @@ function ionTrap(w:Shop,slide:Group,r:number) {
   }
 }
 
+// A split ferrule takes up the axial motion of a focus rod. The short
+// clamp holds the end of the polished piston inside its pressure sleeve.
+function focusDrive(w:Shop,y:number,z:number,x:number,d:number,r:number) {
+  w.turn('blued',y,z,[[x,r*.51],[x+5,r],[x+d*.49,r],[x+d*.57,r*.82],[x+d*.57,r*.51]],16);
+  w.band('titanium',y,z,x+d*.42,x+d*.51,r*1.161,1,15);
+  w.rod('machined',[x+d*.47,y,z],[x+d*.921,y,z],r*.52,r*.52,12);
+  w.band('carbide',y,z,x+d*.78,x+d*.93,r*.986,1,14);
+  w.turn('copper',y,z,[[x+d*.91,r*.763],[x+d*.979,r*.764],[x+d,r*.638],[x+d,0]],12);
+}
+
+// Hinged return jaws fold over the induction loop. The red beam itself
+// stays centred in the cup throughout the recovery stroke.
+function collectorJaws(w:Shop,slide:Group,tip:number) {
+  const hingeX=tip-96;
+  for(const s of [-1,1]){
+    const m=w.sides(s);
+    m.rod('copper',[tip-115,18,77],[hingeX,17,89],6,7);
+    m.rod('copper',[hingeX,17,89],[tip-37,-4,106],7,6);
+    m.rod('titanium',[tip-49,0,103],[tip-36,-4,107],9,8);
+    m.rod('blued',[tip-37,-4,106],[tip-16,-4,100],8,7);
+    m.panel('blued',101,10,[[tip-75,-28],[tip-36,-19],[tip-25,14],[tip-58,24],[tip-82,5]]);
+    m.rod('machined',[tip-52,-5,111],[tip-52,-5,114],10,9,16);
+    m.rod('recess',[tip-52,-5,114],[tip-52,-5,115],5,5,6);
+    m.rod('blued',[hingeX,35,78],[hingeX,35,105],11,11,16);
+    m.rod('titanium',[hingeX,35,105],[hingeX,35,109],8,6,12);
+    const jaw=projectorWorks(false).section(slide,[3,hingeX*.001,.035,.265]);
+    const a=jaw.sides(s);
+    a.stock('carbide',[[hingeX-7,34,41,10,92],[hingeX+7,29,46,15,92],
+      [tip-42,21,41,14,86],[tip-16,15,29,9,82]],.15);
+    a.stock('ceramic',[[hingeX+7,40,47,12,93],[hingeX+18,38,51,14,93],
+      [tip-34,31,44,13,87],[tip-15,21,31,9,82]],.23);
+    a.rod('machined',[tip-70,47,93],[tip-70,52,93],4,4,6);
+    jaw.seal();
+  }
+}
+
+// The four outgoing rays are split in front of a three-lens collimator.
+// Bond its three focus trains to a radially keyed barrel, not one another.
+function prismIndex(w:Shop,y:number,z:number,r:number,a:number) {
+  w.casing('titanium',y,z,a,2.68,[[771,r],[783,r*1.238],[798,r*1.245],
+    [805,r*1.098],[802,r*.92]],0,16);
+  const c=Math.cos(a),s=Math.sin(a);
+  const p=(x:number,d:number,b:number):[number,number,number]=>[x,y+c*d-s*b,z+s*d+c*b];
+  for(const h of [-1,1]){
+    const b=h*r*.56;
+    w.rod('composite',p(733,r*.94,b),p(789,r*.973,b),5,8,12);
+    w.rod('machined',p(791,r*.97,b),p(807,r*.989,b),6,6,9);
+  }
+  w.casing('carbide',y,z,a,.395,[[801,r*.957],[811,r*1.142],
+    [887,r*1.119],[934,r*.966],[875,r*.873]],-6,4);
+  w.casing('copper',y,z,a,.2,[[817,r*1.096],[841,r*1.169],[883,r*1.128],
+    [927,r*.976],[877,r*1.042]],-4,4);
+  for(const sign of [-1,1])lockPin(w,889,y,z,a+sign*.78,r*1.217,4.6);
+}
+
 export function director(gun:Gun,slide:Group,far:boolean,id:string,cy:number,cz:number,radius:number,
                          raider=false){
   const w=projectorWorks(far).section(slide);
@@ -149,6 +204,7 @@ export function director(gun:Gun,slide:Group,far:boolean,id:string,cy:number,cz:
         [lip,r*.955],[879,r*.936]],side*16);
       w.casing('machined',y,z,a,.235,[[827,r*1.11],[848,r*1.2],[lip-21,r*1.214],[lip-13,r*1.15]],side*7);
     }
+    if(prism)prismIndex(w,y,z,r,theta);
     if(deep)w.casing('brass',y,z,theta,.243,[[802,r*.9],[858,r*1.056],
       [946,r*1.091],[960,r*.911]]);
   }else if(hot){
@@ -161,7 +217,25 @@ export function director(gun:Gun,slide:Group,far:boolean,id:string,cy:number,cz:
     for(const a of [0,pi]){
       w.casing('composite',y,z,a,2.718,[[783,r*.8],[813,1.066*r],[867,r*1.238],
         [922,r*1.238],[972,r*1.067],[976,r*.9],[906,r*1.056],[852,r*1.048]],9);
-      w.casing('titanium',y,z,a,2.61,[[892,r*1.208],[892,r*1.257],[911,r*1.257],[911,r*1.211]]);
+      w.casing('titanium',y,z,a,2.61,[[891,r*1.208],[895,r*1.262],[908,r*1.262],[912,r*1.211]]);
+      // Guideways on the jaws surround the field relay. Keep their
+      // adjusters away from the broad, thin-walled forward objective.
+      for(const s of [-1,1]){
+        const edge=a+s*.867;
+        w.casing('blued',y,z,edge,.344,[[835,r*1.105],[862,r*1.268],[917,r*1.269],
+          [947,r*1.179],[935,r*1.139],[867,r*1.123]],s*7,6);
+        w.casing('carbide',y,z,edge,.126,[[857,r*1.221],[868,r*1.281],[918,r*1.279],[930,r*1.214]],0,4);
+        for(const x of [874,916])lockPin(w,x,y,z,edge,r*1.286,6);
+      }
+    }
+    for(const s of [-1,1]){
+      const q=w.sides(s);
+      q.stock('carbide',[[764,-32,22,17,119],[841,-26,25,17,123],
+        [922,-22,13,15,125],[977,-10,8,9,111]],.16);
+      focusDrive(w,-8,s*138,801,145,13);
+      q.rod('titanium',[938,-7,134],[968,-4,117],9,5,16);
+      q.rod('titanium',[814,-8,123],[814,-8,148],15,14,16);
+      q.rod('machined',[814,-8,148],[814,-8,150],9,7,12);
     }
   }else{
     // A raked brow and a shorter drip ledge shield the pulse optics.
@@ -174,6 +248,14 @@ export function director(gun:Gun,slide:Group,far:boolean,id:string,cy:number,cz:
       w.casing('composite',y,z,s*pi/2,.898,[[807,r*.89],[836,r*1.159],
         [879,r*1.196],[931,r*1.083],[968,r*.98],[910,r*.942]],s*18);
       w.casing('machined',y,z,s*pi/2,.192,[[834,r*1.1],[851,r*1.223],[906,r*1.164],[921,r*1.081]]);
+      const q=w.sides(s);
+      const rail=r*1.141;
+      q.stock('blued',[[709,-41,-29,8,rail],[744,-46,-14,12,rail],
+        [802,-42,-8,10,rail],[869,-32,-22,8,rail*.911]],.18);
+      focusDrive(w,-27,rail*s,733,143,9);
+      q.rod('blued',[853,-27,rail*.821],[853,-27,rail+8],11,10,16);
+      q.rod('machined',[853,-27,rail+8],[853,-27,rail+10],6,6,7);
+      for(const x of [846,915])lockPin(w,x,y,z,s*.61,r*(x===846?1.28:1.258),5);
     }
   }
   w.seal();
@@ -260,10 +342,19 @@ export function integralHead(slide:Group,far:boolean,id:string,tip:number,y:numb
     // Each focusing motor is accessible from the outside of the stack.
     w.casing('composite',y,0,y>0?0:pi,2.76,[[tip-82,31],[tip-65,42],
       [tip-26,47],[tip-4,41],[tip-4,38],[tip-33,35]],3,14);
-    for(const s of [-1,1])w.casing('titanium',y,0,s*pi/2,.64,
-      [[tip-52,35],[tip-48,44],[tip-31,45],[tip-19,36]],-s*8);
+    for(const s of [-1,1]){
+      w.casing('titanium',y,0,s*pi/2,.64,[[tip-52,35],[tip-48,44],[tip-31,45],[tip-19,36]],-s*8);
+      const m=w.sides(s);
+      m.rod('blued',[tip-109,y,29],[tip-109,y,49],7,9,10);
+      m.rod('titanium',[tip-109,y,49],[tip-109,y,52],6,5,10);
+      focusDrive(w,y,s*43,tip-106,78,5.5);
+      lockPin(w,tip-37,y,0,s*pi/2,46,4.4);
+      m.rod('blued',[tip-76,y,31],[tip-76,y,46],7,6);
+      m.rod('machined',[tip-76,y,46],[tip-76,y,48],4,3,6);
+    }
   }else{
     // Leave the flanks of the split collector bare between the two jaws.
+    collectorJaws(w,slide,tip);
     for(const s of [-1,1]){
       w.casing('blued',0,0,s>0?0:pi,1.925,[[tip-125,49],[tip-93,69],
         [tip-60,72],[tip-11,62],[tip-10,55],[tip-106,51]],s*16);
