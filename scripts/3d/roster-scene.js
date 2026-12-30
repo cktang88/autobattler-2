@@ -17,6 +17,7 @@ view.muted = true;
 view.shakeScale = 0;
 view.fit(true);
 const render = view.render.bind(view), place = view.placeCamera.bind(view);
+const duelYaw = .165;
 let lift = 0;
 // Follow a jet at its actual flight altitude. Keep the battle perspective
 // and focus height consistent across camera placement and shadow passes.
@@ -54,9 +55,19 @@ function frame(rig,fill,opponent) {
   const origin = rig.root.position.clone();
   const center = origin.clone();
   center.y += rig.midY;
-  if (opponent) center.lerp(opponent.root.position,.5);
   let k = cam.vh / (Math.max(rig.L,rig.W,rig.height)*1.5);
-  if (opponent) k = Math.min(k,cam.vw / Math.max(1,origin.distanceTo(opponent.root.position)));
+  if (opponent) {
+    // A small attacker can pass close to a much larger target. Start outside
+    // both bodies so perspective division cannot send the fit behind the lens.
+    const other = opponent.root.position.clone();
+    other.y += opponent.midY;
+    // A turning fighter may be pointing across the exchange. Look across
+    // the shot itself so the larger vehicle cannot hide the shooter.
+    cam.yaw = cam.tyaw = Math.atan2(other.z-center.z,other.x-center.x) + Math.PI + duelYaw;
+    const span = center.distanceTo(other) + 2*Math.max(rig.radius,opponent.radius);
+    center.lerp(other,.5);
+    k = Math.min(k, cam.vh / span);
+  }
   for (let i=0; i<5; i++) {
     lift = center.y;
     view.camAt[0] = NaN;
@@ -179,7 +190,7 @@ window.film = ({key, team, seed, frames, sub=1, angle, quality, poseOnly, after=
   // Looking across Citadel's two staggered stations projects the forward
   // muzzle over the opposite turret. Expose the active tube and the gap.
   const close = design.chassis==='citadel' ? -.29 : design.chassis==='mantis' ? -.33 : .58;
-  const rotation = {top:0, duel:.165, close, rear:-.61, side:0};
+  const rotation = {top:0, duel:duelYaw, close, rear:-.61, side:0};
   const yaw = tactical ? Math.PI*team : facing + Math.PI + rotation[angle];
   cam.yaw = cam.tyaw = yaw;
   lift=0;
