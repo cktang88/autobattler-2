@@ -67,3 +67,23 @@ test('a belly mount respects the wing root above it, then clears the stop as its
     assert.ok(Math.abs(pitch.rotation.z-Math.atan2(-1,4))<1e-6);
   }
 });
+
+test('a vertical mast on a hand uses its wrist offset exactly once through a torso turn',()=>{
+  const base=new T.Group(), yaw=new T.Group(), pitch=new T.Group(), mast=new T.Object3D();
+  base.position.set(11,.8,4);
+  base.rotation.y=.717;
+  base.scale.setScalar(.96);
+  yaw.position.y=8;
+  pitch.position.set(2.373,1.372,-2.359);
+  mast.position.set(2.373,4.261,-2.359);
+  base.add(yaw);yaw.add(pitch,mast);
+  const gun={yaw,pitch,muzzles:[mast],fixed:false};
+  for(let i=0;i<32;i++){
+    const point=new T.Vector3(11+Math.cos(i)*6,.42,4+Math.sin(i)*6);
+    base.updateMatrixWorld(true);
+    layGun(gun,base.matrixWorld,point,0);
+    const target=yaw.worldToLocal(point.clone());
+    assert.ok(Math.abs(target.z-mast.position.z)<1e-6);
+    assert.ok(target.x>mast.position.x);
+  }
+});

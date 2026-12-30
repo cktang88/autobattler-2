@@ -27,7 +27,9 @@ export function layGun(t:Pick<Turret,'yaw'|'pitch'|'muzzles'|'fixed'|'coupled'|'
   // every frame, even between two shots from the same indexed barrel.
   offset.copy(tip.position);
   if (spindle) offset.applyQuaternion(spindle.quaternion).add(spindle.position);
-  const side=pivot.z+offset.z;
+  // A vertical discharge marker lives on the yaw frame itself. Its
+  // offset already includes the lateral reach of the hand or shoulder.
+  const side=tip.parent===t.yaw?offset.z:pivot.z+offset.z;
   const lead=t.shoulderArc!==undefined && t.host===undefined;
   let yaw=-Math.atan2(target.z,target.x)+(lead ? 0 : asin(side/range));
   if(t.shoulderArc && !lead) {
