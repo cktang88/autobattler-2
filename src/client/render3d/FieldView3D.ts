@@ -588,6 +588,7 @@ export class FieldView3D implements BattleView {
   private director?: BattleDirector;
   private directorInput = 0;
   private lowTake = 0;
+  private minTakePitch = 0;
   private lensHeight = 0;
   onDirectorChange?: (enabled: boolean) => void;
   private directorSpan(): number { return Math.min(this.cssH,this.cssW/1.6); }
@@ -600,7 +601,7 @@ export class FieldView3D implements BattleView {
       },
       wrecks: () => this.wrecks,
     }) : undefined;
-    this.lowTake = this.lensHeight = 0;
+    this.lowTake = this.lensHeight = this.minTakePitch = 0;
     this.camAt[0] = NaN;
     if (on) this.cam.userAt = this.directorInput = performance.now();
     this.onDirectorChange?.(on);
@@ -934,7 +935,8 @@ export class FieldView3D implements BattleView {
     // Look slightly up at the bearing from below it. On portrait screens
     // the lens backs out considerably, so cap the drop above the ground.
     const lowPitch = -Math.min(.028, .44 * height / D);
-    const e = this.tiltOn ? lerp(pitchAt(k / c.minK, !!this.battle),lowPitch,this.lowTake) : Math.PI / 2 - 1e-3;
+    const pitch = Math.max(this.minTakePitch, pitchAt(k / c.minK, !!this.battle));
+    const e = this.tiltOn ? lerp(pitch,lowPitch,this.lowTake) : Math.PI / 2 - 1e-3;
     this.camera.aspect = this.cssW / Math.max(1, this.cssH);
     this.camera.near = Math.max(0.5, D * 0.05);
     this.camera.far = D * 4 + 300;
@@ -1354,6 +1356,7 @@ export class FieldView3D implements BattleView {
         const low = this.tiltOn && shot.field > 0;
         const mix = shot.cut ? 1 : 1 - Math.exp(-dt*4);
         this.lowTake = lerp(this.lowTake,low ? 1 : 0,mix);
+        this.minTakePitch = shot.minPitch;
         this.lensHeight = lerp(this.lensHeight,this.tiltOn ? shot.lift : 0,mix);
         // Back off on portrait screens to keep the gun and rear legs in frame.
         const span = this.directorSpan()/this.cam.minK;

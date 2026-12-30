@@ -13,7 +13,7 @@ test('close combat framing keeps the top ray below the horizon and deployment st
   }
 });
 
-test('director holds a take, rotates leads, and drops a subject when it cloaks', () => {
+test('director holds a take, rotates leads and never follows a cloaked subject', () => {
   const units = [0, 1].map(id => ({
     id, x: 30 + 36 * id, y: 40, stats: { size: 3 }, side: id, alive: true,
     hitFlash: 0, mounts: [{ target: 1 - id }], cloaked: false,
@@ -22,9 +22,21 @@ test('director holds a take, rotates leads, and drops a subject when it cloaks',
   const camera = new BattleDirector();
   for (let i = 0; i < 70; i++) assert.ok(camera.shot(b, 0, .1)!.x < 48);
   for (let i = 0; i < 3; i++) camera.shot(b, 0, .1);
-  assert.ok(camera.shot(b, 0, .1)!.x > 48);
+  const before = camera.shot(b, 0, .1)!;
+  assert.ok(before.x > 48);
+  const reference = new BattleDirector();
+  for (let i=0; i<74; i++) reference.shot(b,0,.1);
   units[1].cloaked = true;
-  assert.equal(camera.shot(b, 0, .1)!.x, 30);
+  for (let n=0; n<26; n++) {
+    units[1].x = 1 + n;
+    const coast = camera.shot(b,0,.1)!;
+    units[1].x = 90 - n;
+    assert.deepEqual(coast,reference.shot(b,0,.1));
+    assert.equal(coast.cut,false);
+    assert.ok(coast.zoom < before.zoom);
+  }
+  for (let n=0; n<4; n++) camera.shot(b,0,.1);
+  assert.ok(camera.shot(b,0,.1)!.x < 48);
   units[0].alive = false;
   assert.equal(camera.shot(b, 0, .1), null);
 });
@@ -45,8 +57,11 @@ test('a clear second take tracks the flank and leaves lead room for the gun', ()
   }));
   const b = { units } as unknown as Battle;
   const camera = new BattleDirector();
+  const start = camera.shot(b,0,.1)!;
+  for (let i=0; i<68; i++) camera.shot(b,0,.1);
   const wide = camera.shot(b,0,.1)!;
-  for (let i=0; i<72; i++) camera.shot(b,0,.1);
+  assert.ok(wide.zoom > start.zoom*1.6);
+  for (let i=0; i<3; i++) camera.shot(b,0,.1);
   const flank = camera.shot(b,0,.1)!;
   assert.ok(flank.zoom > wide.zoom*1.7 && flank.zoom < wide.zoom*2);
   assert.ok(flank.x > 64 && flank.x < 66);
@@ -161,4 +176,85 @@ test('opposing columns need clearance for the full take, including travel from b
   assert.ok(shot().yaw>2);
   incoming.moving=true;
   assert.ok(shot().yaw< -2);
+});
+
+test('losing each new lead on its first frame still leaves three full seconds between cuts',()=>{
+  for (const fps of [10,30,60]) {
+    const units=Array.from({length:5},(_,id)=>actor(id,id%2 ? 84 : 12,45));
+    const camera=new BattleDirector(), b=cast(units);
+    let last=-1, leads=0;
+    for (let frame=0;frame<fps*14;frame++) {
+      const shot=camera.shot(b,0,1/fps)!;
+      if (!shot.cut) continue;
+      if (last!==-1) assert.ok(frame-last>=3*fps, `${frame-last} frames at ${fps} fps`);
+      last=frame;
+      const lead=units[leads++];
+      assert.ok(Math.abs(shot.x-lead.x)<8);
+      if (leads===5) break;
+      lead.alive=false;
+    }
+    assert.equal(leads,5);
+  }
+});
+
+test('a stationary exchange gets a continuous sweep and zoom, independent of mid-shot retargeting',()=>{
+  const units=[0,1].map(id=>({
+    ...actor(id,42+12*id,45),side:id,stats:{size:2},mounts:[{target:1-id}],
+  }));
+  const b={units} as unknown as Battle;
+  const camera=new BattleDirector();
+  const start=camera.shot(b,0,.05)!;
+  let last=start;
+  for(let i=1;i<140;i++) {
+    if (i===60) units[0].mounts[0].target=-1;
+    const shot=camera.shot(b,0,.05)!;
+    assert.equal(shot.cut,false);
+    assert.ok(shot.x<=last.x && last.x-shot.x<.1);
+    assert.ok(shot.zoom>=last.zoom);
+    last=shot;
+  }
+  assert.ok(start.x-last.x>5);
+  assert.ok(last.zoom>start.zoom*1.6);
+});
+
+test('a mobile firing line earns screen time ahead of a stationary titan',()=>{
+  const units=[{...actor(0,12,44),mounts:[{target:2}]},
+    {...actor(1,62,44),stats:{size:1,speed:2},moving:true,mounts:[{target:2,flash:.9}]},
+    {...actor(2,72,44),side:1,stats:{size:2}}];
+  const camera=new BattleDirector();
+  const shot=camera.shot({units} as unknown as Battle,0,.05)!;
+  assert.ok(shot.x>60);
+});
+
+test('a pan across tall foreground hulls gains clearance without revealing hidden blockers',()=>{
+  const lead={...actor(0,48,45),stats:{size:2},mounts:[{target:1}]};
+  const blockers=[-1,1].map((s,i)=>({...actor(2+i,48+s*6,62),side:1}));
+  const b={units:[lead,{...actor(1,48,35),side:1},...blockers]} as unknown as Battle;
+  const scene={hull:()=>kronos,distance:()=>24,wrecks:()=>[]};
+  const camera=new BattleDirector(false,scene);
+  const wide=camera.shot(b,0,.1)!;
+  assert.ok(wide.minPitch>35*Math.PI/180);
+  for (const unit of blockers) unit.cloaked=true;
+  assert.equal(camera.shot(b,0,.1)!.minPitch,wide.minPitch);
+  assert.equal(new BattleDirector(false,scene).shot(b,0,.1)!.minPitch,0);
+});
+
+test('the advancing line opens ahead of the rear titan and nearby subjects get a continuous handoff',()=>{
+  const units=[
+    {...actor(0,48,84),moving:true},
+    ...[42,54].map((x,i)=>({...actor(i+1,x,54),stats:{size:2},moving:true})),
+  ];
+  const camera=new BattleDirector(), b={units} as unknown as Battle;
+  let frame=camera.shot(b,0,.05)!;
+  assert.ok(frame.y<60);
+  for(let i=1;i<=180;i++) {
+    const next=camera.shot(b,0,.05)!;
+    assert.equal(next.cut,false);
+    assert.ok(Math.hypot(next.x-frame.x,next.y-frame.y)<.65);
+    frame=next;
+  }
+  assert.ok(frame.x>52);
+  const zoom=frame.zoom;
+  for(let i=0;i<90;i++) frame=camera.shot(b,0,.05)!;
+  assert.ok(frame.zoom<zoom*.73);
 });

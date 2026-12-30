@@ -1,7 +1,8 @@
-import { FIELD_W } from '../../shared/grid.ts';
+import { FIELD_H, FIELD_W } from '../../shared/grid.ts';
 import type { Battle } from '../../shared/sim/battle.ts';
 import type { SimUnit } from '../../shared/sim/types.ts';
 import type { Side } from '../../shared/types.ts';
+import { angleDiff } from '../render/camera.ts';
 import { FOV } from './view3d.ts';
 
 interface DirectorScene {
@@ -14,6 +15,14 @@ interface DirectorScene {
 
 const halfAngle = Math.tan(FOV * Math.PI / 360);
 const takeLength = 7;
+const minTake = 3;
+const sweepRange = 23;
+const ease = (t: number) => .5 - .5*Math.cos(Math.PI*Math.min(1,t));
+
+interface Shot {
+  x: number; y: number; yaw: number; zoom: number;
+  field: number; minField: number; lift: number; minPitch: number; cut: boolean;
+}
 const lowStart = 2.41;
 const lowRate = .036;
 const halfOrbit = lowRate*takeLength*.5;
@@ -24,6 +33,12 @@ const orbitMid = lowStart - halfOrbit;
 export class BattleDirector {
   private subject = -1;
   private age = 0;
+  private last?: Shot;
+  private lostAt?: number;
+  private transition?: Shot;
+  private readonly recent: {id:number; chassis:string}[] = [];
+  private pan = {x:0, y:0};
+  private minPitch = 0;
   private orbit = 1;
   private aim = 0;
   private takes = 0;
@@ -87,26 +102,100 @@ export class BattleDirector {
     return haze;
   }
 
-  shot(b: Battle, viewer: Side, dt: number) {
-    this.age += Math.min(.1, dt);
+  /** Plan a single uninterrupted sweep. Prefer following the actual line
+   * of fire, then look along a nearby rank. Lock the offset at the start
+   * so a target switch, cloak or fast jet cannot whip the camera around. */
+  private planPan(lead: SimUnit, cast: readonly {unit:SimUnit}[], side: number) {
+    const yaw = this.aim + this.orbit * (this.flank ? this.flankAngle : .42);
+    const rightX = side*Math.cos(yaw), rightY = side*Math.sin(yaw);
+    let dx = rightX*this.orbit, dy = rightY*this.orbit, best = 0;
+    for (const {unit} of cast) {
+      if (unit === lead) continue;
+      const x = unit.x-lead.x, y = unit.y-lead.y;
+      const d = Math.hypot(x,y);
+      if (d < 2 || d > sweepRange) continue;
+      const exchanging = lead.mounts.some(m=>m.target===unit.id) || unit.mounts.some(m=>m.target===lead.id);
+      const lateral = Math.abs(x*rightX+y*rightY);
+      const score = (exchanging ? 12 : unit.side!==lead.side ? 2 : 0) +
+        Math.min(9,lateral) - .48*Math.abs(d-9);
+      if (score > best) { best = score; dx = x; dy = y; }
+    }
+    const distance = Math.hypot(dx,dy);
+    const limit = this.flank ? 3.6 : 6.5;
+    const scale = best ? Math.min(.6,limit/distance) : limit*.45;
+    return {x:dx*scale,y:dy*scale};
+  }
+
+  /** Look over tall vehicles between the lens and the fight. Reserve
+   * space for the whole pan and the yaw arc once so that a passing mast
+   * cannot make the shot bob up and down. */
+  private clearPitch(lead: SimUnit, cast: readonly {unit:SimUnit}[], side: number) {
+    if (!this.scene) return 0;
+    const yaw = this.aim + this.orbit * (this.flank ? this.flankAngle : .38);
+    const rx = side*Math.cos(yaw), ry = side*Math.sin(yaw);
+    const sweep = Math.abs(this.pan.x*rx + this.pan.y*ry);
+    let pitch = 0;
+    for (const {unit} of cast) {
+      if (unit===lead || unit.flying || unit.stats.size<4) continue;
+      const x = unit.x-lead.x, y = unit.y-lead.y;
+      const along = y*rx - x*ry;
+      if (along<=0 || along>40) continue;
+      const hull = this.scene.hull(unit.id);
+      if (!hull) continue;
+      const width = Math.max(hull[1]-hull[0],hull[5]-hull[4])*.5;
+      if (Math.abs(x*rx + y*ry) > width + sweep + .18*along + 2) continue;
+      pitch = Math.max(pitch, Math.atan2(hull[3]+1.2, Math.max(1,along-width-2)));
+    }
+    return Math.min(pitch, Math.PI*.29);
+  }
+
+  shot(b: Battle, viewer: Side, dt: number): Shot | null {
+    const elapsed = Math.min(.1, Math.max(0, dt));
+    this.age += elapsed;
     const visible = (u: SimUnit | undefined): u is SimUnit =>
       !!u?.alive && (!u.cloaked || u.side === viewer);
     let lead = b.units[this.subject];
     let cut = false;
-    if (!visible(lead) || this.age >= takeLength) {
-      const previous = lead;
+    if (this.last && (!visible(lead) || this.lostAt !== undefined)) {
+      // Hold the aftermath, even if the lead disappears on the first
+      // frame. Coast out from the last public pose, never track a cloak.
+      this.lostAt ??= this.age;
+      if (this.age < minTake || this.age - this.lostAt < .75) {
+        if (!b.units.some(visible)) return null;
+        const back = Math.exp(.16*elapsed);
+        // Drift along the pre-planned sweep, including when a scout
+        // is destroyed almost immediately after the camera arrives.
+        const drift = this.low ? 0 : (this.flank ? 1 : -1)*elapsed*.22;
+        this.last = {...this.last, cut:false, zoom:this.last.zoom/back,
+          x:this.last.x + drift*this.pan.x, y:this.last.y + drift*this.pan.y,
+          minField:this.last.minField*back};
+        return this.last;
+      }
+    }
+    if (!visible(lead) || this.lostAt !== undefined || this.age >= takeLength) {
       const candidates: {unit:SimUnit; score:number}[] = [];
       for (const u of b.units) {
         if (!visible(u)) continue;
-        const firing = u.mounts.some(m => m.target >= 0 && visible(b.units[m.target]));
-        const score = u.stats.size + (firing ? 6 : 0) + Math.min(1, u.hitFlash)*2 +
-          (u.side === viewer ? .8 : 0) + (u.moving ? .4 : 0) - (u.flying ? 4 : 0) -
-          (u.id === this.subject ? 4 : 0) - Math.abs(u.x-FIELD_W/2)*.012;
+        const lock = u.mounts.find(m => m.target >= 0 && visible(b.units[m.target]));
+        const target = lock && b.units[lock.target];
+        // Establish the advancing line before contact, then favour a
+        // duel close enough to show the shooter and the impact together.
+        const action = target ? (Math.hypot(target.x-u.x,target.y-u.y)<=sweepRange ? 6 : 5)
+          : u.moving ? Math.max(0, 1.65 - .045*Math.abs(u.y-FIELD_H/2)) : 0;
+        const flash = u.mounts.some(m => m.flash > .1);
+        // Activity matters more than tonnage. Remember the type as well
+        // as the actor so cutting to its twin doesn't dominate the reel.
+        const repeat = this.recent.reduce((cost,prev,i) => cost +
+          (u.id===prev.id ? 5 : u.design && u.design.chassis===prev.chassis ? 2 : 0)/(i+1), 0);
+        const score = .1*u.stats.size + action + (flash ? 1.5 : 0) +
+          Math.min(1,u.hitFlash)*2 + (u.moving ? .9 : 0) + (u.side===viewer ? .35 : 0) -
+          (u.flying ? .9 : 0) - repeat - Math.abs(u.x-FIELD_W/2)*.012;
         candidates.push({unit:u,score});
       }
       if (!candidates.length) return null;
       candidates.sort((a,b)=>b.score-a.score);
       this.age = 0;
+      this.lostAt = undefined;
       this.orbit *= -1;
       const side = viewer === 0 ? 1 : -1;
       const bearing = (u: SimUnit) => {
@@ -159,11 +248,15 @@ export class BattleDirector {
         const distance = this.scene?.distance(field) ?? field/(2*halfAngle);
         return obstruction(unit, aim + direction*orbitMid, true, distance, lift);
       };
-      if (++this.takes % 2 === 0 || opening) {
+      // Reserve one take in four for a low portrait, and only if a
+      // heavy unit is already among the most active subjects.
+      this.takes++;
+      if (opening || this.takes % 4 === 2) {
         // Look back along the barrel from a clear front quarter. A low
         // camera cannot see over another giant, so score both approaches.
-        const subjects = opening ? candidates.filter(c=>c.unit.side===viewer && c.unit.design?.chassis==='broodmother') : candidates.slice(0,8);
-        for (const {unit} of subjects) {
+        const subjects = opening ? candidates.filter(c=>c.unit.side===viewer && c.unit.design?.chassis==='broodmother') : candidates.slice(0,4);
+        for (const {unit,score} of subjects) {
+          if (!opening && score < candidates[0].score - .75) break;
           if (unit.flying || unit.id === this.subject || unit.stats.size < 4) continue;
           const aim = bearing(unit);
           if (Math.min(lowCost(unit,aim,-1),lowCost(unit,aim,1)) > .2) continue;
@@ -173,7 +266,8 @@ export class BattleDirector {
         }
       }
       if (!this.low && this.takes % 2 === 0) {
-        for (const {unit} of candidates.slice(0,12)) {
+        for (const {unit,score} of candidates.slice(0,12)) {
+          if (score < candidates[0].score - 1.5) break;
           if (unit.flying || unit.id === this.subject) continue;
           const aim = bearing(unit);
           if (obstruction(unit,aim-this.flankAngle,true) <= .65 || obstruction(unit,aim+this.flankAngle,true) <= .65) {
@@ -186,9 +280,8 @@ export class BattleDirector {
       this.subject = lead.id;
       this.aim = bearing(lead);
       this.framing = this.frame(lead, this.low, opening);
-      // Keep short follow moves continuous. A dash across the board with
-      // the lens at track height otherwise flies through the intervening line.
-      cut = !opening && (!previous || Math.hypot(lead.x-previous.x, lead.y-previous.y) > 10);
+      this.recent.unshift({id:lead.id,chassis:lead.design?.chassis});
+      if (this.recent.length > 3) this.recent.pop();
       if (opening) this.orbit = 1;
       if (this.low && !opening) {
         const cost = (dir: number) => {
@@ -202,17 +295,45 @@ export class BattleDirector {
         if (obstruction(lead,this.aim+angle,this.flank || this.low) > obstruction(lead,this.aim-angle,this.flank || this.low) + .5)
           this.orbit *= -1;
       }
+      if (!this.low) this.pan = this.planPan(lead, candidates, side);
+      this.minPitch = this.low ? 0 : this.clearPitch(lead, candidates, side);
+      // Bridge nearby engagements at a deliberate pan speed. Do not
+      // sweep a low lens through intervening vehicles or spin it around.
+      const previous = this.last;
+      const startYaw = this.aim + this.orbit*(this.flank ? this.flankAngle+.14 : .54);
+      cut = !opening && (!previous || this.low || previous.field > 0 ||
+        Math.hypot(lead.x-previous.x,lead.y-previous.y) > 21 ||
+        Math.abs(angleDiff(startYaw,previous.yaw)) > 1.85);
+      this.transition = cut ? undefined : previous;
     }
     const yaw = this.aim + this.orbit * (this.low ? lowStart - this.age*lowRate : this.flank ? this.flankAngle + .14 - this.age*.039 : .54 - this.age * .046);
     const reach = this.low ? .17*lead.stats.size : this.flank ? .48 + .24*lead.stats.size : Math.min(4, 1.25 + lead.stats.size*.6);
     const sign = viewer === 0 ? 1 : -1;
-    return {
-      x: lead.x + sign * reach*Math.sin(this.aim),
-      y: lead.y - sign * reach*Math.cos(this.aim),
-      zoom: (lead.flying ? 4 : this.flank ? 23 - 2*lead.stats.size : 12 - lead.stats.size) * (1 + .02*this.age),
-      yaw, cut,
-      // Field height and focus height in world cells, independent of screen size.
-      ...this.framing,
+    // Ease out along the battle line, then push back into the action
+    // on the next take. Apply the same move to the hull-fit constraint
+    // so the zoom remains visible on a giant without cropping its gun.
+    const progress = ease(this.age/takeLength);
+    const wide = this.low ? 0 : this.flank ? progress : 1-progress;
+    const scale = 1 - .42*wide;
+    const shot: Shot = {
+      x: lead.x + sign*reach*Math.sin(this.aim) + wide*this.pan.x,
+      y: lead.y - sign*reach*Math.cos(this.aim) + wide*this.pan.y,
+      zoom: (lead.flying ? 5.6 : this.flank ? 23-2*lead.stats.size : 12-lead.stats.size)*scale,
+      yaw, cut, ...this.framing, minField:this.framing.minField/scale, minPitch:this.minPitch,
     };
+    const from = this.transition;
+    if (from) {
+      const t = ease(this.age/1.8);
+      shot.x = from.x + (shot.x-from.x)*t;
+      shot.y = from.y + (shot.y-from.y)*t;
+      shot.yaw = from.yaw + angleDiff(shot.yaw,from.yaw)*t;
+      shot.lift = from.lift + (shot.lift-from.lift)*t;
+      shot.minPitch = from.minPitch + (shot.minPitch-from.minPitch)*t;
+      shot.zoom = from.zoom * (shot.zoom/from.zoom)**t;
+      shot.minField = from.minField + (shot.minField-from.minField)*t;
+      if (t===1) this.transition = undefined;
+    }
+    this.last = shot;
+    return shot;
   }
 }
