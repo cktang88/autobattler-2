@@ -1,4 +1,5 @@
 import {crawler} from './crawlers.ts'
+import type {Point} from './hulls.ts'
 import type {Tooling} from './platforms.ts'
 import type {Outrigger} from '../../../shared/outriggers.ts'
 
@@ -18,17 +19,58 @@ export function titanWorkshop(h:Tooling,far:boolean,fit:Workshop) {
     [-88,-57,112,194],[91,-39,168,231],[316,16,134,243],[479,39,98,154])
   cast('steel',[-316,42,144,133],[-151,28,195,227],[-21,18,236,258],
     [174,35,272,287],[296,32,249,265],[469,37,148,161],[518,51,98,107])
-  turn('steel',[202,182,0],[202,253,0],218,194,56)
-  turn('armor',[202,246,0],[202,265,0],192,181,48)
-  turn('recess',[202,264,0],[202,281,0],175,166,48)
-  turn('steel',[202,279,0],[202,293,0],169,158,48)
-  // Locking ring, hooded central periscope and service tunnel. The two
-  // open sides of this beak are swept by the inboard close-defense guns.
-  if(!far)for(let i=0;i<30;i++){
-    const a=(i+.5)*Math.PI/15,c=Math.cos(a),s=Math.sin(a)
-    turn('steel',[202+261*c,177,273*s],[202+214*c,265,223*s],8,6,7)
-    if(i%2)turn('trim',[202+215*c,258,225*s],[202+215*c,269,225*s],5,5,6)
+  // The revolving shop indexes on a dark bearing sunk between two
+  // stationary banks of keeper shoes. Leave the ring gear exposed at
+  // the rear for the twin traverse motors, not all around the glacis.
+  turn('recess',[202,165,0],[202,264,0],219,180,56)
+  turn('steel',[202,252,0],[202,267,0],187,183,56)
+  turn('rubber',[202,265,0],[202,281,0],175,166,56)
+  turn('steel',[202,279,0],[202,293,0],169,158,56)
+  const arc=(a:number,r:number,y:number):Point=>[
+    202+Math.cos(a)*r*10.62/9,y,Math.sin(a)*r*10.62/8.6,
+  ]
+  for(const sign of [-1,1]){
+    const {cast,turn,bolt,pipe}=mill(sign)
+    for(const [a,b] of [[.046,.603],[.644,1.134],[1.213,1.674],[1.781,2.36]]){
+      // Cut down the starboard keepers under the flak station. The
+      // inboard tube sweeps this quadrant at low aircraft elevations.
+      if(a<1.2 && fit.outriggers.some(p=>p&&!p.down&&Math.sign(p.seat[2])===sign))continue
+      const row=(y:number,r:number,d:number,inset:number):Point[]=>{
+        const lo=a+inset,hi=b-inset
+        const p=(t:number,dist:number):Point=>arc(t,dist,y).map(v=>v*.001) as Point
+        return [p(hi,r),p((a+b)*.5,r+4),p(lo,r),p(lo,r-d),p(hi,r-d)]
+      }
+      h.shell('steel',[row(154,243,61,0),row(218,225,48,0),
+        row(253,207,37,.023),row(258,202,28,.044)],sign)
+      if(far)continue
+      for(const t of [a+.111,b-.111]){
+        const [x,y,z]=arc(t,191,257)
+        bolt(x,y,z,6)
+      }
+    }
+    // Paired ram and lock block. The starboard foot carries the
+    // release valve while the port side houses the grease manifold.
+    cast('steel',[94,175,213,38,229],[144,138,243,52,247],
+      [224,177,251,39,262],[273,173,217,29,253])
+    turn('steel',[87,199,226],[159,239,271],23,18,16)
+    turn('trim',[153,236,269],[202,247,278],11,11,14)
+    turn('steel',[202,235,248],[202,235,302],24,18,18)
+    if(far)continue
+    turn('recess',[202,235,301],[202,235,306],13,11,12)
+    bolt(202,235,305,8,true)
+    if(sign>0){
+      turn('steel',[121,212,223],[120,244,224],23,21,18)
+      turn('recess',[120,243,224],[120,252,224],16,16,14)
+      turn('brass',[120,251,224],[120,259,224],10,10,6)
+    }else{
+      cast('steel',[59,186,209,29,231],[82,194,241,38,236],[121,216,243,25,228])
+      for(const z of [214,236])pipe(5,[108,238,z],[91,254,z],
+        [51,247,z-21],[17,218,z-33])
+    }
+    for(const a of [2.49,2.64,2.79,2.94,3.09])
+      turn('steel',arc(a,209,196),arc(a,182,252),8,7,7)
   }
+  // Hooded central periscope and the open beak between the chin guns.
   cast('steel',[411,77,192,162],[478,68,158,129],[529,35,94,82],[539,29,61,61])
   sheet('armor',26,[388,-139,139,211,211],[448,-143,143,193,193],
     [484,-94,94,161,161],[511,-87,87,126,126])

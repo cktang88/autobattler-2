@@ -125,3 +125,28 @@ for (const [chassis, gun, target] of [
   assert.ok(fired, 'launcher remained masked throughout the approach');
   assert.ok(victim.hp < victim.maxHp);
 });
+
+test('Titan keeps the starboard flak battery clear of the traverse locks over the opposite bow', async () => {
+  const { buildFoundryUnit, foundryScale } = await import('../src/client/proto3d/foundry/index.ts');
+  const { layGun } = await import('../src/client/render3d/fireControl.ts');
+  const d: Design = {id:'flak',name:'Flak',chassis:'titan',mobility:'megatracks',
+    mounts:['annihilator','siegeplasma','heavyflak',null,null]};
+  for (const far of [true, false]) {
+    const rig = buildFoundryUnit(d,0,far,()=>new T.Mesh());
+    rig.root.scale.setScalar(foundryScale(rig.S));
+    rig.root.updateMatrixWorld(true);
+    const meshes:T.Mesh[] = [];
+    rig.root.traverse(o=>{ if (o instanceof T.Mesh) meshes.push(o); });
+    const parts = solidsFor(rig,meshes);
+    const battery = rig.turrets[2];
+    for (const r of [8,10,12]) for (let tube=0;tube<battery.muzzles.length;tube++) {
+      const aim = new T.Vector3(r*Math.cos(Math.PI/8),2.3,-r*Math.sin(Math.PI/8));
+      for (const t of rig.turrets) {
+        layGun(t,t.yaw.parent!.matrixWorld,aim,t===battery?tube:0,false);
+        t.yaw.updateMatrixWorld(true);
+      }
+      assert.equal(obstruction(parts,undefined,2,battery,tube,aim),null,
+        'flak tube '+tube+' over the forward keeper at '+r+' cells, far='+far);
+    }
+  }
+});
