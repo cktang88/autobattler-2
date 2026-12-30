@@ -6,7 +6,8 @@
 
 import { clearBearing, laneOpen, stationLanes, type FireLanes } from './fireControl.ts';
 import { CHASSIS, CHASSIS_BY_ID, MOBILITY_BY_ID, MODULE_BY_ID } from '../parts.ts';
-import { approxTurretD, bodyScale, fireOffsets, hullK } from '../mountgeo.ts';
+import { stationOffsets } from './stations.ts';
+import { approxTurretD, bodyScale, hullK } from '../mountgeo.ts';
 import { hullRole } from '../hullRoles.ts';
 import { assaultRig, MELEE_SPRINT } from '../assault.ts';
 import { isMeleeOnly, combatModules, SPLASH_EDGE, dodgeChance, tunedWeapon, airRole, computeStats, standoffOrbit, damageKinds, stackedBonuses, defaultOrders, isValidDesign, levelMult, turretTurnRate, weaponDps } from '../stats.ts';
@@ -848,8 +849,8 @@ export class Battle {
     const mounts: MountState[] = [];
     const wpns: (Wpn | null)[] = [];
     let canHitG = false, canHitA = false, maxRange = 0, minWeaponRange = Infinity, hasWeapon = false, hasHeal = false;
-    // [mount origins] where the 3D model draws each weapon at rest (mountgeo fireOffsets) + hull size for the muzzle reach
-    const offs = fireOffsets(design);
+    // [mount origins] Measured rest pivots are already in field cells. Scale only the estimated muzzle reach.
+    const offs = stationOffsets(design,stats.size);
     const lanes = stationLanes(design);
     const hullS = (CHASSIS_BY_ID.get(design.chassis) ?? CHASSIS_BY_ID.get('scout')!).size;
     const bs = bodyScale(stats.size), hk = hullK(stats.size);
@@ -879,7 +880,7 @@ export class Battle {
         traverse: turretTurnRate(def),
         dps: isWeapon ? Math.max(1e-3, weaponDps(def)) : 0,
         melee, cls: damageClass(def),
-        ox: melee ? 0 : (offs[mounts.length - 1]?.x ?? 0) * bs, oy: melee ? 0 : (offs[mounts.length - 1]?.y ?? 0) * bs,
+        ox: offs[mounts.length - 1].x, oy: offs[mounts.length - 1].y,
         muz: melee ? 0 : 0.5 * approxTurretD(def.mount, hullS) * bs,
       };
       if (isWeapon) {
