@@ -2,7 +2,7 @@
 // Seeded with STARTER_DESIGNS on first run (or whenever storage is empty).
 
 import { DECK_SIZE } from '../shared/match.ts';
-import { STARTER_DESIGNS } from '../shared/starters.ts';
+import { STARTER_DECK, STARTER_DESIGNS } from '../shared/starters.ts';
 import { frameErrors, refitFrame } from '../shared/frames.ts';
 import { MAX_LOAD, computeStats, dropExtraWeapons, replaceRetiredModules, slotError } from '../shared/stats.ts';
 import { CHASSIS_BY_ID, MOBILITY_BY_ID, MODULE_BY_ID, pairingError } from '../shared/parts.ts';
@@ -126,6 +126,15 @@ export function allDesigns(): Design[] {
     } else out.push(clone(d));
   }
   if (out.length === 0) return seed();
+  // Standards are read-only. Add new releases to an existing standard
+  // collection without changing the player's own designs or selected deck.
+  if (raw.some((d) => d && isStandard(d))) {
+    for (const d of STARTER_DESIGNS) {
+      if (seen.has(d.id) || !sane(d)) continue;
+      out.push(standardCopy(d));
+      changed = true;
+    }
+  }
   const dedup = out.filter((d, i) => out.findIndex((x) => x.id === d.id) === i);
   if (changed || dedup.length !== out.length) saveDesigns(dedup);
   if (deckMap.size) { const ids = loadDeckIds(); if (ids) saveDeckIds(ids.map((x) => deckMap.get(x) ?? x)); }
@@ -145,8 +154,8 @@ export function saveDesign(d: Design): string | null {
   let saved: Design = { ...clone(d), editedAt };
   if (isStandard(d)) {
     saved = { ...saved, id: forkId(saved), name: stripStandard(d.name) };
-    const ids = loadDeckIds();
-    if (ids?.includes(d.id)) saveDeckIds(ids.map((x) => (x === d.id ? saved.id : x)));
+    const ids = deckIds();
+    if (ids.includes(d.id)) saveDeckIds(ids.map((x) => (x === d.id ? saved.id : x)));
   }
   const i = list.findIndex((x) => x.id === saved.id);
   if (i >= 0) list[i] = saved;
@@ -183,11 +192,17 @@ export function activeDeck(): Design[] {
     }
   }
   if (deck.length) return deck;
-  // Fallback: starters present in the collection first, then any other designs.
-  const starterIds = new Set(STARTER_DESIGNS.map((d) => d.id));
-  const ordered = [...all.filter((d) => starterIds.has(d.id)), ...all.filter((d) => !starterIds.has(d.id))];
-  if (ordered.length) return ordered.slice(0, DECK_SIZE);
-  return STARTER_DESIGNS.filter(sane).slice(0, DECK_SIZE).map(clone);
+  // Storage order can differ across devices. Prefer the curated lineup,
+  // filling any gaps from the local collection (including custom-only saves).
+  for (const starter of STARTER_DECK) {
+    const d = byId.get(starter.id);
+    if (d) deck.push(d);
+  }
+  for (const d of all) {
+    if (deck.length >= DECK_SIZE) break;
+    if (!deck.includes(d)) deck.push(d);
+  }
+  return deck;
 }
 
 /** Ids of the active deck (what the garage shows as "in deck"). */

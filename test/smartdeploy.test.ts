@@ -127,9 +127,15 @@ test('timing: with no ground line to wait for, aircraft go at once', () => {
   assert.ok((mixed.find((p) => p.designId === 'starter-strafer')!.delay ?? 0) > 0, 'jets wait for the ground clash');
 });
 
+// Keep these two stress formations fixed when the starting lineup changes.
+// They exercise 233 / 273 individuals per side, including both flight paths.
+const columns = ['buzzsaw', 'torchbug', 'lancer', 'hunter', 'bulwark', 'tankbuster', 'skyguard',
+  'thunderhead', 'firestorm', 'hornet', 'strafer'].map(S);
+const capitals = ['juggernaut', 'warlord', 'thunderbird'].map(S);
+
 test('large mixed deployment keeps the titan, spreads armour and avoids cross-field escorts', () => {
-  const specs = [...STARTER_DESIGNS.slice(0, 11).map(d => ({ d: d.id === 'starter-torchbug' ? S('ripper') : d, n: 5 })),
-    ...STARTER_DESIGNS.slice(-3).map(d => ({ d, n: 1 }))];
+  const specs = [...columns.map(d => ({ d: d.id === 'starter-torchbug' ? S('ripper') : d, n: 5 })),
+    ...capitals.map(d => ({ d, n: 1 }))];
   const place = smartDeploy(specs);
   assert.equal(place.length, 58);
   const blocks = place.map(p => {
@@ -163,8 +169,8 @@ test('screens beyond the armour leash keep independent wings', () => {
 test('mixed columns keep both wings through first contact instead of chasing a single anchor', () => {
   const army = () => ({
     designs: STARTER_DESIGNS,
-    units: smartDeploy([...STARTER_DESIGNS.slice(0, 11).map(d => ({ d, n: 5 })),
-      ...STARTER_DESIGNS.slice(-3).map(d => ({ d, n: 1 }))]),
+    units: smartDeploy([...columns.map(d => ({ d, n: 5 })),
+      ...capitals.map(d => ({ d, n: 1 }))]),
   });
   const b = new Battle({ seed: 5, sides: [army(), army()] });
   while (!b.done && b.tick < 359) b.step();

@@ -130,3 +130,21 @@ test('a legal design on every hull passes the server garage / deck checks (sync 
   const most = [...all].sort((a, b) => b.mounts.length - a.mounts.length).slice(0, 9);
   assert.equal(sanitizeDeck(most).length, most.length);
 });
+
+test('the active lineup is independent of garage order and new standards reach older collections', async () => {
+  const { STARTER_DECK } = await import('../src/shared/starters.ts');
+  const { saveDesign } = await import('../src/client/collection.ts');
+  const initial = STARTER_DECK.map(d => d.id);
+  assert.deepEqual(activeDeck().map(d => d.id), initial);
+  const garage = allDesigns().filter(d => !['riot', 'heavyheli', 'stratobomber'].includes(d.chassis));
+  mem.set('ab2.designs', JSON.stringify([mine(), ...garage.reverse()]));
+  assert.deepEqual(activeDeck().map(d => d.id), initial);
+  const firstRead = mem.get('ab2.designs');
+  assert.equal(allDesigns().length, STARTER_DESIGNS.length + 1);
+  assert.equal(mem.get('ab2.designs'), firstRead);
+  const editedId = saveDesign({ ...activeDeck()[0], name: 'My scout' });
+  assert.ok(editedId);
+  assert.deepEqual(activeDeck().map(d => d.id), [editedId, ...initial.slice(1)]);
+  mem.set('ab2.deck', JSON.stringify(['d-mine', 'starter-torchbug']));
+  assert.deepEqual(activeDeck().map(d => d.id), ['d-mine', 'starter-torchbug']);
+});

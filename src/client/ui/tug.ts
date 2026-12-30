@@ -20,6 +20,7 @@ import * as kit from './kit.ts';
 import { liveLine, liveUnitAt, placeTipAt, tipFor, zoomButtons } from './fieldtools.ts';
 import { createFpsMeter } from './fps.ts';
 import { drawDropFrame, drawPartIcon } from '../render/field.ts';
+import { TUG_STARTER_IDS } from '../../shared/starters.ts';
 import { MODULE_BY_ID } from '../../shared/parts.ts';
 import { weaponDps } from '../../shared/stats.ts';
 import { aiDeck, type AiDifficulty } from '../../shared/ai.ts';
@@ -53,13 +54,6 @@ const sizeOf = (d: Design): Size => { try { return computeStats(d).size; } catch
 /** cheapest first: rosters and the in-game cards read left to right by price */
 const byCost = (r: Design[]): Design[] => [...r].sort((a, b) => costOf(a) - costOf(b));
 
-/** The tug roster to start from: the whole range a long game climbs through, so a new player sees an aircraft, a
- *  Giant and a Titan to unlock towards (Strafer, Gargantua, Kronos) next to cheap line units and anti-air. */
-const TUG_DEFAULT_ROSTER = [
-  'starter-strafer', 'starter-firestorm', 'starter-thunderhead', 'starter-tankbuster', 'starter-skyguard',
-  'starter-buzzsaw', 'starter-ironclad', 'starter-juggernaut', 'starter-warlord',
-];
-
 /** the saved tug roster, else the default one (topped up from the active deck if a starter is missing), both kept to
  *  legal designs that still exist, cheapest first */
 export function tugRoster(): Design[] {
@@ -69,7 +63,7 @@ export function tugRoster(): Design[] {
   const pick = (list: readonly string[]) => list.map((id) => byId.get(id)).filter((d): d is Design => !!d);
   const r = pick(ids ?? []).slice(0, TUG.rosterSize);
   if (r.length) return byCost(r);
-  const def = pick(TUG_DEFAULT_ROSTER);
+  const def = pick(TUG_STARTER_IDS);
   for (const d of activeDeck()) if (def.length < TUG.rosterSize && !def.includes(d)) def.push(d);
   return byCost(def.slice(0, TUG.rosterSize));
 }

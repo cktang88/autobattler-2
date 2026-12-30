@@ -3,9 +3,29 @@
 
 import type { Design } from './types.ts';
 
-export const STARTER_DESIGNS: Design[] = [
-  // ---- cheap swarm ----
+// The first deployment covers the counter cycle in nine slots. Use this
+// roster explicitly for resets and for garages stored in a different order.
+export const STARTER_DECK: Design[] = [
+  // Fast scouts reveal cloaks. The hammer drives into the line and detonates on death.
   { id: 'starter-buzzsaw', name: 'Buzzsaw', chassis: 'scout', mobility: 'wheels', mounts: ['mg'] },
+  { id: 'starter-breacher', name: 'Breacher', chassis: 'crab', mobility: 'treads', mounts: ['hammer', 'plateM', 'selfdestruct'] },
+  // Two Riot variants. The shotgun pair screens the ground, the AA battery guards the sky.
+  { id: 'starter-riot', name: 'Riot Guard', chassis: 'riot', mobility: 'treads', mounts: ['shotgun', 'shotgun'] },
+  { id: 'starter-skywall', name: 'Skywall', chassis: 'riot', mobility: 'treads', mounts: ['quad20', 'quad20'] },
+  // A cloaked eight-wheeler can outrange the screen and kite the assault line.
+  { id: 'starter-specter', name: 'Specter', chassis: 'mastiff', mobility: 'wheels', mounts: ['gauss', 'stealth', null] },
+  { id: 'starter-thunderhead', name: 'Thunderhead', chassis: 'longarm', mobility: 'spider', mounts: ['howitzer'] },
+  { id: 'starter-medic', name: 'Field Medic', chassis: 'aegis', mobility: 'halftrack', mounts: ['twin30', 'repair'] },
+  // One bomber or one heavy helicopter per purchase.
+  { id: 'starter-nightfall', name: 'Nightfall', chassis: 'stratobomber', mobility: 'jet', mounts: ['bombs', 'bombs', null, null] },
+  { id: 'starter-valkyrie', name: 'Valkyrie', chassis: 'heavyheli', mobility: 'rotor', mounts: ['autocannon', 'autocannon', null] },
+];
+
+export const STARTER_DESIGNS: Design[] = [
+  ...STARTER_DECK,
+  // Indirect swarm control for clustered enemies behind screens.
+  { id: 'starter-barrage', name: 'Riot Barrage', chassis: 'riot', mobility: 'treads', mounts: ['grenade', 'grenade'] },
+  // ---- cheap swarm ----
   { id: 'starter-torchbug', name: 'Torchbug', chassis: 'scout', mobility: 'wheels', mounts: ['flamer'] },
   // ---- skirmisher ----
   { id: 'starter-lancer', name: 'Lancer', chassis: 'raider', mobility: 'legs', mounts: ['laser', 'laser'] },
@@ -17,13 +37,12 @@ export const STARTER_DESIGNS: Design[] = [
   // ---- anti-air ----
   { id: 'starter-skyguard', name: 'Skyguard', chassis: 'warden', mobility: 'treads', mounts: ['ac40', 'sensor'] },
   // ---- artillery ----
-  { id: 'starter-thunderhead', name: 'Thunderhead', chassis: 'longarm', mobility: 'spider', mounts: ['howitzer'] },
   { id: 'starter-firestorm', name: 'Firestorm', chassis: 'striker', mobility: 'spider', mounts: ['mortar', 'mortar', null] },
   // ---- flyers ----
+  { id: 'starter-kestrel', name: 'Kestrel', chassis: 'deltawing', mobility: 'jet', mounts: ['bombs', null, null] },
+  { id: 'starter-viper', name: 'Viper', chassis: 'gunship', mobility: 'rotor', mounts: ['ac40', 'ac40'] },
   { id: 'starter-hornet', name: 'Hornet', chassis: 'drone', mobility: 'rotor', mounts: ['twinmg'] },
   { id: 'starter-strafer', name: 'Strafer', chassis: 'strikejet', mobility: 'jet', mounts: ['guidedrocket', 'guidedrocket', 'targeting'] },
-  // ---- support ----
-  { id: 'starter-medic', name: 'Field Medic', chassis: 'aegis', mobility: 'halftrack', mounts: ['twin30', 'repair'] },
   // ---- brawler ----
   { id: 'starter-stormcaller', name: 'Voltrider', chassis: 'striker', mobility: 'spider', mounts: ['minigun', 'minigun', 'targeting'] },
   // ---- size-3 heavies ----
@@ -51,4 +70,11 @@ export const STARTER_DESIGNS: Design[] = [
   { id: 'starter-warlord', name: 'Kronos', chassis: 'titan', mobility: 'titanlegs', mounts: ['annihilator', 'siegeplasma', 'cannon', 'pointdef', 'plateM'] },
   // ---- giant bomber (size 4): strategic jet bomber, a blockbuster in the middle bay with defensive systems ----
   { id: 'starter-thunderbird', name: 'Thunderbird', chassis: 'strategic', mobility: 'jet', mounts: ['bombs', 'evasion', 'heavybomb', 'plateM', 'pointdef', 'shieldL'] },
+];
+
+/** Both aircraft and both screens can deploy at the opening tier.
+ *  Retain a vehicle, a giant and a titan to unlock over a long game. */
+export const TUG_STARTER_IDS = [
+  'starter-buzzsaw', 'starter-riot', 'starter-skywall', 'starter-kestrel', 'starter-viper',
+  'starter-thunderhead', 'starter-specter', 'starter-juggernaut', 'starter-warlord',
 ];

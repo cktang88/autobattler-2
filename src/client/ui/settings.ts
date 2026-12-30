@@ -4,8 +4,7 @@ import { foundryEnabled, setFoundryEnabled } from '../foundry-mode.ts';
 import { h, type App, type Screen } from '../app.ts';
 import { playMusic, setVolumes, sfx } from '../audio.ts';
 import { loadSettings, saveDeckIds, saveDesigns, saveSettings, type Settings } from '../storage.ts';
-import { STARTER_DESIGNS } from '../../shared/starters.ts';
-import { DECK_SIZE } from '../../shared/match.ts';
+import { STARTER_DECK, STARTER_DESIGNS } from '../../shared/starters.ts';
 import { confirmModal } from './match-ui.ts';
 import * as kit from './kit.ts';
 import { webglAvailable } from '../render/viewfactory.ts';
@@ -39,7 +38,7 @@ export function settingsScreen(app: App): Screen {
     const ok = await confirmModal('Reset garage?', 'This deletes ALL your custom designs and restores the starter designs and deck. This cannot be undone.', 'Reset', true);
     if (!ok) return;
     saveDesigns(STARTER_DESIGNS.map((d) => structuredClone(d)));
-    saveDeckIds(STARTER_DESIGNS.slice(0, DECK_SIZE).map((d) => d.id));
+    saveDeckIds(STARTER_DECK.map((d) => d.id));
     app.toast('Garage reset to starter designs.', 'good');
   };
 

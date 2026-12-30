@@ -15,7 +15,10 @@ import { TICK_RATE } from '../src/shared/sim/types.ts';
 import { TUG_IDLE_MS, TUG_LEAD, TugHub } from '../src/server/tug.ts';
 import type { Design, Side } from '../src/shared/types.ts';
 
-const ROSTER: Design[] = STARTER_DESIGNS.filter((d) => computeStats(d).size <= 2).slice(0, 6);
+// The lane and freeze fixtures need four mobile ground attackers, then
+// a single ranged unit. A melee carrier's opponent would overlap its feet.
+const ROSTER: Design[] = ['buzzsaw', 'torchbug', 'lancer', 'hunter', 'bulwark', 'tankbuster']
+  .map(id => STARTER_DESIGNS.find(d => d.id === 'starter-' + id)!);
 const HEAVY = STARTER_DESIGNS.find((d) => computeStats(d).size === 3)!;
 
 const digest = (g: TugGame) => g.battle.units.map((u) => `${u.id}:${+u.alive}:${u.x.toFixed(6)}:${u.y.toFixed(6)}:${u.hp.toFixed(4)}`).join('|') + '#' + g.sides.map((s) => s.gold.toFixed(6)).join(',');
