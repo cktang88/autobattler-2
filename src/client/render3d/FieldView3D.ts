@@ -36,7 +36,7 @@ import { cripple, updateWreck, type WreckDamage } from './wreckPose.ts';
 import { WreckHardware } from './wreckHardware.ts';
 import { UnitLayer, setShimmerTime, teamHullRgb, templateKey, type Look, type Rig } from './units-adapter.ts';
 import { prepareWeapon } from '../proto3d/weapons3d.ts';
-import { BeamProfile } from './beamChannels.ts';
+import { BeamProfile, beamDuration } from './beamChannels.ts';
 import { burstRadius, contactPower, plateCharge } from './impactScale.ts';
 import { Fx3D, RAMPS, SHELL_PAT, type MuzzleKind, type Ramp, type ShellLook, type TrailKind, type WispKind } from './fx3d.ts';
 import { Overlay, rgb } from './ui3d.ts';
@@ -607,8 +607,6 @@ export class FieldView3D implements BattleView {
   private lastBlast: { x: number; y: number; r: number } | null = null;
   /** rotary guns (ModuleDef.spinUp): spin estimate per unit * 16 + mount, rebuilt from the fire cadence */
   private spin = new Map<number, { k: number; t: number }>();
-  /** focusing beams (ModuleDef.ramp): time on the current target per unit * 16 + mount */
-  private ramp = new Map<number, { start: number; last: number; x: number; y: number }>();
   /** where cluster shells just burst (their bomblets are drawn as bomblets) */
   private clusterPts: { x: number; y: number; t: number; h: number }[] = [];
   /** aircraft going down in flames */
@@ -1156,7 +1154,7 @@ export class FieldView3D implements BattleView {
     this.shake.clear();
     this.projRec.clear();
     this.withheld?.clear();
-    this.spin.clear(); this.ramp.clear(); this.clusterPts.length = 0;
+    this.spin.clear(); this.clusterPts.length = 0;
     this.prevU.clear(); this.curU.clear(); this.prevP.clear(); this.curP.clear();
     this.pending = new BattleQueue();
   }
@@ -1431,7 +1429,7 @@ export class FieldView3D implements BattleView {
     const pad = u.flying || u.leap > 0 ? 5 : Math.max(1, rig.radius, rig.height);
     if (this.offscreen(x, y, rig.radius + pad)) { v.axle = undefined; return; }
     const mounts = u.mounts.map((m, i) => c && pr ? lerpAngle(pr.mounts[i] ?? m.angle, c.mounts[i] ?? m.angle, a) : m.angle);
-    const h = u.flying ? flyHeight(rig.S, rig.jet) + 0.4 + Math.sin(this.time * 2.1 + u.id) * 0.05 : u.leap * 1.8 * rig.S;
+    const h = this.baseHeight(u,rig);
     rig.root.position.set(x, h, y);
     // (heavy guns rock the hull: Rig.update tilts the quaternion, so the full rotation is reset here every frame)
     rig.root.rotation.set(0, -ang, 0);
@@ -1675,16 +1673,6 @@ export class FieldView3D implements BattleView {
     sp.k = gap > 0.45 ? Math.max(0, sp.k - gap / su) : Math.min(1, sp.k + gap / su);
     sp.t = now;
     return sp.k;
-  }
-
-  /** a focusing beam fired: 0..1 of its build-up on this target (sim: RAMP_TIME 2.5 s, reset by a switch or a 1 s gap) */
-  private rampShot(unit: number, mount: number, x: number, y: number): number {
-    const key = unit * 16 + mount, now = this.curTick * DT;
-    let rp = this.ramp.get(key);
-    if (!rp) { rp = { start: now, last: now, x, y }; this.ramp.set(key, rp); }
-    if (now - rp.last > 1 || Math.hypot(x - rp.x, y - rp.y) > 1.6) rp.start = now;
-    rp.last = now; rp.x = x; rp.y = y;
-    return clamp((now - rp.start) / 2.5, 0, 1);
   }
 
   /** hp / shield change detection (burn, splash, auras) on top of 'hit' events, for the bar visibility timers */
@@ -2538,10 +2526,15 @@ export class FieldView3D implements BattleView {
 
   /* ------------------------------------------------------------------------------------------------ events */
 
+  private baseHeight(u:SimUnit, rig:Rig) {
+    return u.flying ? flyHeight(rig.S,rig.jet)+.4+Math.sin(this.time*2.1+u.id)*.05 : u.leap*1.8*rig.S;
+  }
+
   private unitHeight(unit: number, byId: Map<number, SimUnit>, fallback = 0.45): number {
     const v = this.bu.get(unit), su = byId.get(unit);
     if (!v || !su) return fallback;
-    return su.flying ? flyHeight(v.rig.S, v.rig.jet) + 0.4 + v.rig.midY : aimHeight(v.rig);
+    const rig = v.rig;
+    return this.baseHeight(su,rig) + aimHeight(rig);
   }
 
   /** A drawn unit's rough hit box for rounds (cached per frame): a rotated rectangle inside both its solid parts (80%)
@@ -2733,9 +2726,11 @@ export class FieldView3D implements BattleView {
 
   /** A shot from (x1, y1) that the sim ends on a unit's centre (x2, y2): where it is drawn to end (that unit's shield
    *  bubble or hull side facing the shooter). Remembers the origin for the 'hit' that follows. */
-  private shotEnd(x1: number, y1: number, x2: number, y2: number, byId: Map<number, SimUnit>): { x: number; y: number; target?: number } {
-    let best = 0.3 * 0.3, t: SimUnit | null = null;
-    for (const u of byId.values()) { const d = (u.x - x2) ** 2 + (u.y - y2) ** 2; if (d < best) { best = d; t = u; } }
+  private shotEnd(x1: number, y1: number, x2: number, y2: number, byId: Map<number, SimUnit>, target?: number): { x: number; y: number; target?: number } {
+    // A fast-moving target can cross its old position between queued
+    // ticks. Only untracked contacts (e.g. rail endpoints) need a search.
+    let best = 0.3 * 0.3, t = target===undefined ? undefined : byId.get(target);
+    if(target===undefined) for (const u of byId.values()) { const d = (u.x - x2) ** 2 + (u.y - y2) ** 2; if (d < best) { best = d; t = u; } }
     const v = t && this.bu.get(t.id);
     if (!t || !v) return { x: x2, y: y2 };
     this.shotFrom.set(t.id, { x: x1, y: y1 });
@@ -2823,14 +2818,14 @@ export class FieldView3D implements BattleView {
       case 'beam': {
         const st = styleOf(e.moduleId);
         const bs = beamStyle(e.moduleId);
-        const rk = st.fam === 'focus' && e.unit !== undefined && e.mount !== undefined ? this.rampShot(e.unit, e.mount, e.x2, e.y2) : 0;
+        const rk = e.focus ?? 0;
         const rig = this.posedRig(e.unit);
         const m = rig && e.mount !== undefined ? rig.muzzleWorld(e.mount, new THREE.Vector3(), this.lastBarrel.get(e.unit! * 16 + e.mount) ?? 0) : null;
         if (!m && this.offscreen(e.x1, e.y1, 3) && this.offscreen(e.x2, e.y2, 3)) break;
         const ay = m ? m.y : GUN_H;
         const sx = m ? m.x : e.x1, sz = m ? m.z : e.y1;
         // stop on the target's hull side / shield bubble, not inside the model (its impact flare would be hidden)
-        const end = this.shotEnd(sx, sz, e.x2, e.y2, byId);
+        const end = this.shotEnd(sx, sz, e.x2, e.y2, byId, e.target);
         const by = end.target === undefined ? this.aimHeightAt(e.x2, e.y2, byId, e.side) : this.unitHeight(end.target, byId);
         const col = _col.set(bs.color).clone();
         let w = bs.w * (0.7 + st.s * 0.8) * st.trace, life = bs.life;
@@ -2844,6 +2839,12 @@ export class FieldView3D implements BattleView {
         const unit = e.unit, mount = e.mount;
         const tube = unit !== undefined && mount !== undefined ? this.lastBarrel.get(unit * 16 + mount) ?? 0 : 0;
         const shooter = unit===undefined ? undefined : this.bu.get(unit);
+        const profile = st.fam === 'focus' ? BeamProfile.Focus : st.fam === 'heatray' ? BeamProfile.Thermal
+          : st.fam === 'leech' || st.fam === 'gravity' ? BeamProfile.Drain : st.fam === 'void' ? BeamProfile.Void
+          : st.fam === 'prism' ? BeamProfile.Prism : st.fam === 'laser' ? BeamProfile.Pulse : BeamProfile.Field;
+        const interval = st.def?.cooldown;
+        const sustained = (profile===BeamProfile.Focus || profile===BeamProfile.Thermal || profile===BeamProfile.Drain)
+          && interval && interval <= .26 && unit !== undefined && mount !== undefined && end.target !== undefined;
         let branch:THREE.Vector3|undefined;
         if (shooter && mount!==undefined) {
           const lines=shooter.fireLines??=[];
@@ -2856,7 +2857,7 @@ export class FieldView3D implements BattleView {
             const victim=end.target===undefined ? undefined : byId.get(end.target);
             const c=victim ? this.drawnAt(victim) : undefined;
             lines[mount]={point:new THREE.Vector3(end.x,by,end.y),tube,arc:false,
-              until:this.time+(st.fam==='rail'?.055:life), target:end.target,
+              until:this.time+(st.fam==='rail'?.055:beamDuration(life,sustained?interval:undefined)), target:end.target,
               dx:c ? end.x-c.x : 0, dz:c ? end.y-c.y : 0};
           }
         }
@@ -2888,19 +2889,13 @@ export class FieldView3D implements BattleView {
         if (victim && target !== undefined) {
           const center = this.drawnAt(victim);
           const offsetX = end.x-center.x, offsetZ = end.y-center.y;
-          const offsetY = victim.flying ? this.bu.get(target)!.rig.midY : by;
+          const offsetY = aimHeight(this.bu.get(target)!.rig);
           const point = new THREE.Vector3();
           contact = () => {
             const pos = this.posedRig(target)?.root.position;
             return pos ? point.set(pos.x+offsetX,pos.y+offsetY,pos.z+offsetZ) : null;
           };
         }
-        const profile = st.fam === 'focus' ? BeamProfile.Focus : st.fam === 'heatray' ? BeamProfile.Thermal
-          : st.fam === 'leech' || st.fam === 'gravity' ? BeamProfile.Drain : st.fam === 'void' ? BeamProfile.Void
-          : st.fam === 'prism' ? BeamProfile.Prism : st.fam === 'laser' ? BeamProfile.Pulse : BeamProfile.Field;
-        const interval = st.def?.cooldown;
-        const sustained = (profile===BeamProfile.Focus || profile===BeamProfile.Thermal || profile===BeamProfile.Drain)
-          && interval && interval <= .26 && unit !== undefined && mount !== undefined && target !== undefined;
         const blocked = () => mount!==undefined && !!this.posedRig(unit)?.blocked(mount);
         this.afterPose.push(()=>{
           if (blocked()) return;

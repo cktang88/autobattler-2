@@ -2122,12 +2122,14 @@ export class Battle {
     if (cloakedShot) raw *= 1 - I.cloakDmg; // the cloak field bleeds the guns' power
     if (I.packPer > 0) raw *= 1 + this.packBonus(I); // pack link: stronger among its own kind
     if (def.falloff != null && def.falloff !== 1 && w.range > 0) raw *= 1 + (def.falloff - 1) * Math.min(1, dist0 / w.range);
+    let focus: number | undefined;
     if (def.ramp && def.ramp > 1) {
       // focusing beam: power builds while it stays on one target
       const tid = t ? t.id : -1;
       if (tid !== w.rampT || this.tick - w.rampLast > RAMP_GAP * TICK_RATE) { w.rampT = tid; w.rampStart = this.tick; }
       w.rampLast = this.tick;
-      raw *= 1 + (def.ramp - 1) * Math.min(1, (this.tick - w.rampStart) / (RAMP_TIME * TICK_RATE));
+      focus = Math.min(1, (this.tick - w.rampStart) / (RAMP_TIME * TICK_RATE));
+      raw *= 1 + (def.ramp - 1) * focus;
     }
     const kind = def.projectile ?? 'bullet';
     const ap = def.ap ?? 0;
@@ -2145,7 +2147,7 @@ export class Battle {
     }
     if (kind === 'beam') {
       if (!t || !t.alive) return;
-      this.events.push({ t: 'beam', moduleId: def.id, x1: mx, y1: my, x2: t.x, y2: t.y, side: u.side, unit: u.id, mount: mi });
+      this.events.push({ t: 'beam', moduleId: def.id, x1: mx, y1: my, x2: t.x, y2: t.y, target: t.id, focus, side: u.side, unit: u.id, mount: mi });
       // void lance: on top of its own damage, a share of the target's max hp (nothing to a scout, a lot to a titan)
       const pct = def.pctHp ? def.pctHp * lm : 0;
       this.damage(t, raw + t.maxHp * pct, ap, airBonus, u.side, def.id, t.x, t.y, fx, lm, mx, my, cls);
@@ -2163,7 +2165,7 @@ export class Battle {
         picks.sort((a, b) => a.d - b.d || a.j - b.j);
         for (let k = 0; k < Math.min(def.split - 1, picks.length); k++) {
           const o = this.units[picks[k].j];
-          this.events.push({ t: 'beam', moduleId: def.id, x1: mx, y1: my, x2: o.x, y2: o.y, side: u.side, unit: u.id, mount: mi });
+          this.events.push({ t: 'beam', moduleId: def.id, x1: mx, y1: my, x2: o.x, y2: o.y, target: o.id, side: u.side, unit: u.id, mount: mi });
           this.damage(o, raw + o.maxHp * pct, ap, airBonus, u.side, def.id, o.x, o.y, fx, lm, mx, my, cls);
         }
       }
@@ -2392,7 +2394,7 @@ export class Battle {
     if (target) {
       this.events.push({ t: 'heal', unit: target.id, amount: w.healAcc, from: u.id });
       this.mountAt(this.ints[u.id], w); // [mount origins] heal beam leaves the emitter's mount
-      this.events.push({ t: 'beam', moduleId: w.def.id, x1: this.mpx, y1: this.mpy, x2: target.x, y2: target.y, side: u.side, unit: u.id, mount: u.mounts.indexOf(m) });
+      this.events.push({ t: 'beam', moduleId: w.def.id, x1: this.mpx, y1: this.mpy, x2: target.x, y2: target.y, target: target.id, side: u.side, unit: u.id, mount: u.mounts.indexOf(m) });
     }
     w.healAcc = 0;
     void m;

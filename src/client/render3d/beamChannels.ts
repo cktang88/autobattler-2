@@ -4,6 +4,11 @@ import * as T from 'three';
 import { uploadPrefix } from './upload.ts';
 
 export const BeamProfile = { Pulse: 0, Focus: 1, Thermal: 2, Drain: 3, Void: 4, Prism: 5, Field: 6 } as const;
+// Hold the trunnion on its contact until the shaft itself goes dark.
+export function beamDuration(life:number, interval?:number) {
+  return interval ? interval + .12 : life;
+}
+
 export interface BeamOptions {
   blocked?: () => boolean;
   profile?: number;
@@ -232,7 +237,7 @@ export class BeamChannels {
     if (this.active.length >= CAP) this.unlink(this.active.shift()!);
     const f: Channel = {
       a:new T.Vector3(ax,ay,az), b:new T.Vector3(bx,by,bz), color:color.clone(), width, core,
-      life:options.interval ? options.interval+.12 : life, age:0, since:0,
+      life:beamDuration(life,options.interval), age:0, since:0,
       seed:(.69+this.serial++*2.399963)%6.283, emitter, options
     };
     this.active.push(f);
