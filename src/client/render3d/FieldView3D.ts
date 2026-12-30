@@ -2331,11 +2331,15 @@ export class FieldView3D implements BattleView {
               // carries a much shorter, warm streak of burning wadding.
               const open=clamp(flown*1.19,.05,1);
               const glint=.5+.5*Math.sin(rec.seed+age*(darts ? 22 : 37));
-              const gain=marker ? .92 : (.16+.37*glint*glint)*open;
-              const length=(st.def?.projectileSpeed??20) *
-                (darts ? .014+.011*glint : .005+.007*glint) * (marker ? 1.12 : 1);
+              const gain=darts ? marker ? .92 : (.16+.37*glint*glint)*open
+                : marker ? 1.43 : (.22+.45*glint*glint)*open;
+              // One magnesium pellet carries the team trace through the
+              // whole fan. Keep its hot streak shorter than a steel dart.
+              const exposure=darts ? (.014+.011*glint)*(marker ? 1.12 : 1)
+                : marker ? .0134 : .005+.007*glint;
+              const length=(st.def?.projectileSpeed??20)*exposure;
               if (!marker) proj.side=undefined;
-              const width=w*(darts ? (marker?.52:.29) : (marker?.68:.4));
+              const width=w*(darts ? (marker?.52:.29) : (marker?.88:.4));
               roundT(length,width,r*gain,g*gain*(darts?1.05:.74),bl*gain*(darts?1:.46));
               break;
             }
@@ -3385,7 +3389,7 @@ export class FieldView3D implements BattleView {
             fx.apHit(e.x, yh, e.y, tdx, tdz, s, RAMPS.gauss);
             if (e.moduleId==='massdriver') spall(fx,e.x,yh,e.y,tdx,tdz,true);
             break;
-          case 'shotgun': fx.pelletHit(e.x, yh, e.y, st.blast); break;
+          case 'shotgun': fx.pelletHit(e.x, yh, e.y, st.blast, tdx, tdz); break;
           case 'flechette': fx.dartHit(e.x, yh, e.y, tdx, tdz, st.blast); break;
           case 'ac': fx.impact(e.x, yh, e.y, s * 0.24, true, tdx, tdz); break; // its 'explode' pops right after
           case 'flak': fx.flakHit(e.x, yh, e.y, tdx, tdz, s); break; // shrapnel from the burst beside it (drawn by 'explode')

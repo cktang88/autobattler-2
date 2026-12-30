@@ -2489,11 +2489,18 @@ export class Fx3D {
     if (Math.random() < 0.5) this.add.emit(x, y, z, R(-2, 2), R(1, 3), R(-2, 2), R(0.15, 0.3), 0.05, 0.02, 0, 1.5, -12, 3, RAMPS.spark, h);
   }
 
-  /** shotgun pellet: a pinprick of sparks */
-  pelletHit(x: number, y: number, z: number, blast = 1): void {
+  /** Buckshot flattens on the near plate. Cast the fragments back
+   *  against the incoming stream so they clear the victim's silhouette. */
+  pelletHit(x: number, y: number, z: number, blast: number, dx: number, dz: number): void {
     const h = this.hdr;
-    this.add.emit(x, y, z, 0, 0, 0, 0.06, 0.2 * blast, 0.08, 0, 0, 0, 0, RAMPS.flash, h * 0.8);
-    for (let i = 0; i < this.lodN(2); i++) this.add.emit(x, y, z, R(-2.5, 2.5), R(0.5, 2.5), R(-2.5, 2.5), R(0.12, 0.25), 0.05, 0.02, 0, 1.5, -12, 3, RAMPS.spark, h);
+    x -= .04 * dx;
+    z -= .04 * dz;
+    this.add.emit(x, y, z, 0, 0, 0, .082, .25 * blast, .06, 0, 0, 0, 0, RAMPS.flash, h);
+    for (let i=0, n=this.lodN(2); i<n; i++) {
+      const back = R(1.2, 3.6), side = (i ? -1 : 1) * R(.8, 3);
+      this.add.emit(x, y, z, -dx*back-dz*side, R(.7,2.8), -dz*back+dx*side,
+        R(.16,.26), .072, .019, 0, 1.5, -12, 3, RAMPS.spark, h);
+    }
   }
 
   /** laser / heat ray: a glowing molten spot, dripping slag and a curl of smoke (hot 0.5..2.5 scales it) */

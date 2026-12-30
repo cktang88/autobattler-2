@@ -4,6 +4,7 @@ import { Vector3 } from 'three';
 import { Battle } from '../src/shared/sim/battle.ts';
 import { FIELD_W, FIELD_H } from '../src/shared/grid.ts';
 import type { SimProjectile } from '../src/shared/sim/types.ts';
+import { Fx3D } from '../src/client/render3d/fx3d.ts';
 import { FieldView3D } from '../src/client/render3d/FieldView3D.ts';
 
 // Run the production projectile pass with a small recording FX sink. A shot
@@ -494,6 +495,7 @@ test('each eight-round cup carries one bright marker while tracking every pellet
       assert.deepEqual(line.slice(3,6),[r.px,r.lastH,r.py]);
       const length=Math.hypot(line[3]-line[0],line[4]-line[1],line[5]-line[2]);
       assert.ok(id==='flechette'?length>.39:length<.28);
+      if(id==='shotgun' && line[6]===widths[0]) assert.ok(length>.25);
       assert.ok(id==='flechette'?line[9]>line[7]:line[9]<line[7]*.36);
     }
   }
@@ -600,4 +602,21 @@ test('joining an ongoing burn keeps old fuel downstream when the nozzle has turn
   const live=fire(fresh);
   assert.deepEqual([live.px,live.lastH,live.py],[4,6,8]);
   assert.equal(live.born,view.time);
+});
+
+test('buckshot sheds fragments off the near armor face, to either side of the incoming stream',()=>{
+  for (const [dx,dz] of [[0,1],[-1,0],[.8,-.6]]) {
+    const hits:number[][]=[];
+    const fx=Object.assign(Object.create(Fx3D.prototype),{
+      add:{emit:(...p:number[])=>hits.push(p)},lod:1,proj:{hdr:1},
+    });
+    fx.pelletHit(5,1,2,1,dx,dz);
+    assert.equal(hits.length,3);
+    const sides=hits.slice(1).map(([x,,z,vx,,vz])=>{
+      assert.ok((x-5)*dx+(z-2)*dz<0);
+      assert.ok(vx*dx+vz*dz<0);
+      return Math.sign(vz*dx-vx*dz);
+    });
+    assert.deepEqual(sides,[1,-1]);
+  }
 });
