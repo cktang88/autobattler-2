@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from 'three';
 import { buildFoundryUnit, foundryScale } from '../src/client/proto3d/foundry/index.ts';
+import { petrelPads } from '../src/client/proto3d/foundry/repulsors.ts';
 import { obstacle, obstruction, solidsFor } from '../src/client/render3d/bore-clearance.ts';
 import { layGun } from '../src/client/render3d/fireControl.ts';
 import { frameDrive, frameGuns } from '../src/shared/frames.ts';
@@ -48,6 +49,32 @@ test('Petrel rotors turn inside the shrouds at idle and the steering vanes oppos
       unit.animate(.28,.016,1,sign*Math.PI/2);
       assert.ok(sign*unit.body.rotation.x>.05);
       assert.ok(sign*vane.rotation.y<-.22);
+    }
+  }
+});
+
+test('Petrel field rings align with the ground wash and remain clear of the deck during a full bank',()=>{
+  const [pin]=petrelPads;
+  for(const far of [true,false]){
+    const {unit}=build('laser',far);
+    const pads=unit.body.children.filter(o=>o.name==='fieldShoe');
+    assert.equal(pads.length,2);
+    for(const pad of pads){
+      assert.equal(pad.position.y,pin.y*unit.W);
+      assert.equal(Math.abs(pad.position.z),pin.z*unit.W);
+      assert.ok(Math.abs(pad.position.x-pin.x*unit.L)<1e-6);
+      const ring=pad.children[0] as T.Mesh;
+      const pos=ring.geometry.getAttribute('position');
+      for(let i=0;i<pos.count;i++)assert.ok(Math.hypot(pos.getX(i),pos.getZ(i))>.14);
+    }
+    for(let i=0;i<12;i++){
+      unit.animate(i/2,.016,1,Math.PI*i/6);
+      unit.root.updateMatrixWorld(true);
+      for(const pad of pads){
+        const up=new T.Vector3(0,1,0).transformDirection(pad.matrixWorld);
+        assert.ok(up.y>.9998,'ring should stay level while the hull banks');
+        assert.ok(new T.Box3().setFromObject(pad,true).min.y>0);
+      }
     }
   }
 });

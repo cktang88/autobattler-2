@@ -222,7 +222,7 @@ export function petrel(design:Design,team:0|1,far:boolean,L:number,W:number,S:nu
     tris+=mesh.geometry.index!.count/3;
   }
   const shell=makeShell(far),aspect=L/W;
-  const fans=petrelFans(body,-.32*aspect,W,far,shell.tools,bake);
+  const fans=petrelFans(body,aspect,W,far,shell.tools,bake);
   bridge(shell.tools,far,aspect);
   skids(shell.tools,far,aspect);
   bake('hull',shell.finish(),body);

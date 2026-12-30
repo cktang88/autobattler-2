@@ -1,17 +1,53 @@
 import * as T from 'three';
 import { makeShell, type Frame, type Point, type Surface } from './hulls.ts';
 import { rotaryTools } from './rotaryTools.ts';
+import { petrelPads } from './repulsors.ts';
 import type { GunCast } from './fitGun.ts';
+
+const [{x:station,y:exit,z:shaftZ,r:radius}]=petrelPads;
+const height=.243, tau=Math.PI*2;
+
+// The field shoe hangs below the fan stators. Air can pass down its
+// centre. Six ceramic pole pieces clamp the windings onto the return yoke.
+function fieldShoe(far:boolean){
+  const shoe=makeShell(far);
+  function ring(tag:Surface,path:number[][],a=0,b=tau,n=far?12:36){
+    const rows=Array.from({length:n+1},(_,i)=>{
+      const v=a+(b-a)*i/n;
+      return path.map(([r,h]):Point=>[r*Math.cos(v),h,r*Math.sin(v)]);
+    });
+    shoe.tools.shell(tag,rows);
+  }
+  ring('steel',[[.148,.006],[.161,-.003],[.202,-.002],[.215,.01],
+    [.213,.03],[.193,.042],[.153,.037],[.143,.018]]);
+  ring('light',[[.155,.001],[.165,-.005],[radius,-.004],[.198,.009],[.161,.009]]);
+  if(!far){
+    ring('recess',[[.21,.006],[.22,.005],[.22,.03],[.211,.033]]);
+    ring('trim',[[.191,-.006],[.203,-.005],[.216,.004],[.201,.003]]);
+    ring('light',[[.142,.014],[.15,.012],[.15,.025],[.143,.024]]);
+    ring('light',[[.218,.009],[.223,.008],[.222,.016],[.217,.016]]);
+    for(const h of [.018,.024,.03]){
+      ring('brass',[[.216,h-.002],[.222,h-.002],[.224,h],[.222,h+.002],[.216,h+.002]]);
+    }
+    for(let j=0;j<6;j++){
+      const a=j*tau/6;
+      ring('armor',[[.194,-.004],[.21,-.007],[.23,.004],[.232,.027],
+        [.215,.041],[.196,.04],[.194,.03]],a-.212,a+.212,5);
+      ring('steel',[[.226,.003],[.236,.009],[.235,.026],[.227,.028]],a-.108,a+.108,3);
+    }
+  }
+  return shoe.finish();
+}
 
 // Counter-rotating, rim-driven lift fans. The rotor and the structural
 // stator have different pitch and blade counts. The throat stays open.
 // The tip circle also clears the flats of the sixteen-sided distant lip.
-const shaftZ=.253, height=.243, radius=.191, tau=Math.PI*2;
-export function petrelFans(body:T.Group,x:number,W:number,far:boolean,
+export function petrelFans(body:T.Group,aspect:number,W:number,far:boolean,
     tools:ReturnType<typeof makeShell>['tools'],bake:GunCast) {
   const {shell,disc,loft}=tools;
   const {shaft}=rotaryTools(tools,far);
-  const pivots:T.Group[]=[];
+  const pivots:T.Group[]=[],shoes:T.Group[]=[];
+  const x=station*aspect,source=fieldShoe(far);
   for(const s of [-1,1]){
     const arm=new T.Group(), disk=makeShell(far);
     pivots.push(arm);
@@ -19,6 +55,25 @@ export function petrelFans(body:T.Group,x:number,W:number,far:boolean,
     arm.position.set(x*W,height*W,s*shaftZ*W);
     body.add(arm);
     const at=(a:number,r:number,h:number):Point=>[x+r*Math.cos(a),height+h,shaftZ+r*Math.sin(a)];
+    const pad=new T.Group();
+    pad.name='fieldShoe';
+    pad.position.set(x*W,exit*W,s*shaftZ*W);
+    body.add(pad);
+    shoes.push(pad);
+    bake('field'+s,source,pad,W,W,W);
+    // Three telescoping links around the throat leave room to trim
+    // the thrust axis in a bank without occluding the rotor.
+    for(let j=0;j<3;j++){
+      const a=tau*j/3;
+      const lower=at(a,.206,exit-height+.02);
+      const upper=at(a,.221,-.042);
+      shaft('steel',lower,upper,.014,s,far?6:12);
+      if(!far){
+        shaft('trim',lower,at(a,.213,-.076),.015,s,12);
+        shaft('steel',at(a,.212,-.089),upper,.02,s,16);
+        shaft('brass',at(a,.212,-.087),at(a,.214,-.082),.021,s,14);
+      }
+    }
     // Rectangular drive covers over the two motor sectors, swept back
     // to either side of the nozzle. The sidewall follows a tangent to
     // the open throat at each seam. It never crosses the blade tips.
@@ -50,6 +105,14 @@ export function petrelFans(body:T.Group,x:number,W:number,far:boolean,
       collar('recess',[[.195,-.065],[.199,-.066],[.201,.046],[.195,.039]]);
       collar('trim',[[.195,.032],[.202,.042],[.208,.059],[.205,.064],[.199,.061],[.195,.053]]);
       collar('trim',[[.192,-.069],[.2,-.078],[.204,-.074],[.199,-.066]]);
+      // The energized inner rail sits above the blade tips. Interrupt
+      // the conductor at each of the six insulated field terminals.
+      for(let k=0;k<6;k++){
+        const a=k*tau/6;
+        collar('brass',[[.192,.022],[.197,.023],[.197,.035],[.192,.033]],a-.012,a+.86,7);
+        collar('light',[[.191,.024],[.193,.023],[.193,.031],[.191,.03]],a+.013,a+.831,7);
+        collar('steel',[[.187,.022],[.197,.022],[.201,.043],[.191,.044],[.187,.038]],a+.898,a+1,2);
+      }
       for(let k=0;k<8;k++){
         const a=k*tau/8;
         collar('armor',[[.217,-.052],[.237,-.047],[.241,-.034],[.241,.023],
@@ -153,5 +216,9 @@ export function petrelFans(body:T.Group,x:number,W:number,far:boolean,
     pivots[1].rotation.y=-angle;
     tail.rotation.y=-lateral*.392;
     tail.rotation.z=forward*.148;
+    for(const pad of shoes){
+      pad.rotation.x=-.069*lateral;
+      pad.rotation.z=.032*forward;
+    }
   };
 }
