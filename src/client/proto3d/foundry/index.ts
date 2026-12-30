@@ -20,7 +20,8 @@ import { riot } from './riot.ts'
 import { striker } from './striker.ts'
 import { scorpion } from './scorpion.ts'
 import { fieldBattery } from './fieldBattery.ts'
-import { trainDeck, trainHardware } from './trainHardware.ts';
+import {train} from './train.ts'
+import {trainLatch} from './trainHardware.ts'
 import { monarchRing } from './monarch.ts';
 import { citadelPlan, citadelHull, citadelBearing } from './citadel.ts'
 import { monarchSeats } from './redoubt.ts';
@@ -52,6 +53,7 @@ import { cast } from './metal.ts';
 // Keep the same ceramic stock across levels of detail. Small exposed
 // roof plates carry an extra faction tint on the tactical mesh.
 const enamel:Record<string,readonly [number,number]>={
+  centipede:[0x617480,0x756c5d],
   crab:[0x738187,0x847462],
   citadel:[0x62747e,0x806e64],
   arachne:[0x657379,0x7d6d5d],
@@ -219,7 +221,10 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
     }
     bake('joint'+moving.length,obj,pivot);base.add(pivot);moving.push(pivot);
   }
-  bake('gear',gear,base);
+  const convoy=ch.id==='centipede'?train(bake,body,base,gear,L,W,suspension,
+    design.mounts.map(id=>!!id&&MODULE_BY_ID.get(id)?.kind==='weapon'),far,
+    drive==='treads'||drive==='halftrack'):undefined
+  if(!convoy)bake('gear',gear,base);
   if(!flying)root.add(shadow(L,W,drive==='hover'?undefined:base));
   const feed=primary?shot(primary):'none';
   const machinery=ch.id==='saucer'&&system==='tesla'&&arms.length===1?'tesla':feed==='rocket'?'missile':feed==='orb'||feed==='beam'?'rail':system;
@@ -232,13 +237,9 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
     bake('hull',citadelHull(far,fortress),body,W,W,W)
   }else if(matriarch) {
     castMetric('hull',matriarchTub(far,outriggers.some(Boolean)),body)
-  } else {
+  } else if(!convoy) {
     const workshop=ch.id==='titan' && drive==='megatracks'?{system,outriggers}:undefined
     const hull=arachnid?spiderChassis(ch.id,far,arms):buildHull(frame,seed,far,machinery,ch.id,services,arms.length,drive,-clearance/H,racks,{offsetBreacher,sideFeed,workshop})
-    if(ch.id==='centipede'){
-      const armed=design.mounts.map(id=>!!id&&MODULE_BY_ID.get(id)?.kind==='weapon')
-      trainHardware(hull,L,H,W,armed,far)
-    }
     // Keep the mantle inside the walking envelope. Its inner drive shaft
     // overlaps the shoulder bearing even on the narrow waist variant.
     const mantle=new T.Group()
@@ -284,7 +285,6 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
     if(mod.kind!=='weapon')continue;
     const start=tris,i=number++;
     if(i===0)leader=index;
-    const train=ch.id==='centipede';
     if(fortress){
       const p=fortress.stations[i]
       yaw.position.set(p.x,p.y,p.z).multiplyScalar(W)
@@ -299,9 +299,9 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
     }
     const outrigger=outriggers[i];
     const corner=ch.id==='colossus'&&weapons.length>1?monarchSeats[i]:undefined;
+    const main=!!convoy||!!corner||i===0||i===1&&twin;
     const ship=ch.id==='dreadnought';
-    const main=train||!!corner||i===0||i===1&&twin;
-    const paired=weaver||train||corner?false:main?twin:auxiliary===2&&arms.at(-1)?.id===arms.at(-2)?.id;
+    const paired=weaver||convoy||corner?false:main?twin:auxiliary===2&&arms.at(-1)?.id===arms.at(-2)?.id;
     const sister=paired&&(main?i===1:i===arms.length-1);
     const type=t.shot;
     const rack=type==='rocket'||mod.requires==='air';
@@ -314,7 +314,7 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
     const store=racks[i];
     const battery=i<2?.314:.189;
     const rotaryKeep=ch.id==='goliath' && primary?.id==='avenger' && !twin;
-    const scale=outrigger?outrigger.scale*W:rotaryKeep && main ? W*trackedBeds.goliath.rotary : ch.id==='titan'&&!main?W*.164:corner?W*battery:train?W*.59:Math.min(L*.84,W*beam)*rackScale*(store?store.scale:main?(frame==='scout'?.86:1):paired?.61:auxiliary===1?.63:.53);
+    const scale=outrigger?outrigger.scale*W:rotaryKeep && main ? W*trackedBeds.goliath.rotary : ch.id==='titan'&&!main?W*.164:corner?W*battery:convoy?W*(mod.id==='mlrs'?.554:.59):Math.min(L*.84,W*beam)*rackScale*(store?store.scale:main?(frame==='scout'?.86:1):paired?.61:auxiliary===1?.63:.53);
     const tool=main&&profile==='manipulator';
     const siegePair=ch.id==='bastion'&&paired&&main&&mod.id==='railgun';
     const warlord=ch.id==='warlord' && main;
@@ -328,13 +328,13 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
     const aircraftPod=store&&type==='rocket'
     const breadth=scale*(aircraftPod?(mod.id==='aamissile'?1.09:.867):wingPod?.756:lowScope?.645:siegePair?.42:warlord?(mod.id==='cannon'?.433:.496):tool?.68:shoulders?.69:paired?.551:rack?.824:giant?.831:.725);
     const spacing=sharedBattery&&main?W*.137:strider?W*.352:siegePair?W*.151:shoulders?scale*.408:breadth*(rack?.292:.267);
-    const axis=ch.id==='warden'?.314:ch.id==='aegis'?.32:ch.id==='carriage'?.298:ch.id==='centipede'&&mod.id==='mortar'?.401:profile==='torso'?.259:profile==='recon'?.254:rack?.314:artillery?.335:giant?.312:.276;
+    const axis=ch.id==='warden'?.314:ch.id==='aegis'?.32:ch.id==='carriage'?.298:profile==='torso'?.259:profile==='recon'?.254:rack?.314:artillery?.335:giant?.312:.276;
     const mouth=paired||strider?spacing/scale:0;
     const gap=mouth+(breadth/scale)*(rack?.249:.201);
     const primaryLength=wingPod?.19:lowScope?.708:ch.id==='warden'&&mod.id==='hmg'?.446:ch.id==='goliath'&&mod.id==='avenger'?.769:siegePair?.664:warlord?(mod.id==='cannon'?.658:mod.id==='twin30'?.557:.613):ch.id==='titan'&&mod.id==='massdriver'?.609:ch.id==='titan'&&mod.id==='annihilator'?.589:ch.id==='crab'?(rack?.386:.474):ch.id==='strider'&&rack?.327:ch.id==='siegeplat'&&long?.51:
       ch.id==='lance'&&!giant?.221:(gunLengths[ch.id]??1)*(rack?.477*rackScale:long?.968:compact?.528:shoulders?.661:type==='tracer'?.643:.761);
     const chinLength=weaver?(compact?.794:.921):ch.id==='monolith'?1.01:ch.id==='titan'&&drive==='megatracks'?(mod.projectile==='melee'?.876:mod.id==='cannon'?.914:.693):long?1.61:rack?.93:compact?.87:1.22;
-    const length=outrigger?scale*chinLength:corner?scale*(rack?.87:long?1.72:ch.id==='colossus'?1.64:1.33):train?W*(mod.id==='mortar'?.74:rack?.53:.69):tool?breadth:store?L*store.length:main?L*primaryLength:scale*(rack?.822:long?1.31:1.111);
+    const length=outrigger?scale*chinLength:corner?scale*(rack?.87:long?1.72:ch.id==='colossus'?1.64:1.33):convoy?W*(mod.id==='mortar'?.74:rack?.53:.69):tool?breadth:store?L*store.length:main?L*primaryLength:scale*(rack?.822:long?1.31:1.111);
     t.r=scale*.3;
     if(tool && ch.id==='crab'){
       breachTool(mod.id,t,index,far,L,W,bake)
@@ -480,12 +480,8 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
       yaw.position.set(x*L,y*H-.09*scale,z*W);
       bake('bearing'+index,race,yaw,scale,scale,scale);
       pitch.position.set(.082*scale,axis*scale,0);
-    }else if(train){
-      // A car keeps its own azimuth, even if another socket has the same gun.
-      const car=sockets[index], seat=offsets[car];
-      yaw.position.set(seat.x,trainDeck(car)*W-.09*scale,seat.y);
-      bake('bearing'+index,station(profile,gap*2,false,far,0,mod.id,mod.category,axis,giant,0,false,ch.id),yaw,scale,scale,scale);
-      pitch.position.set(0,axis*scale,0);
+    }else if(convoy){
+      convoy.mount(sockets[index],index,mod.id,yaw,pitch)
     }else if(store){
       yaw.position.set(store.x*L,store.y*H,store.z*W);
       if(!store.fixed){
@@ -602,7 +598,7 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
       }
     }
     // Park the mortar on its arc. Live aim takes over this same pitch joint.
-    if(!plane&&mod.id==='mortar')pitch.rotation.z=train?1.03:.56;
+    if(!plane&&mod.id==='mortar')pitch.rotation.z=convoy?1.03:.56;
     if(ch.id==='siegeplat'&&mod.id==='howitzer')pitch.rotation.z=.46;
     if(main && !paired && ch.id==='monolith' && mod.id==='stormtower'){
       // A vertical discharge column conducts through its crown. Its locator
@@ -633,6 +629,7 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
       continue
     }
     const gun=buildGun(mod.id,seed,far,ch.id,paired&&!sister?-1:1,length/breadth);
+    if(convoy&&mod.id==='mlrs')trainLatch(gun,far)
     // The slipper midpoint sits under both fixed ejector heads. Keep
     // the casing clear of the pylon even when swapping payload sizes.
     if(store?.fixed) pitch.position.set(-.17*length,-gun.userData.shoeHeight*breadth-.013*H,0);
@@ -687,6 +684,7 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
   root.name='foundry';
   return {root,body,design,team,turrets,L,W,S,flying,radius:Math.max(L,W)*.65,tris,
     animate(time,dt,speed,dir=0,brace=0){
+      convoy?.steer(dir)
       if(walk)walk(time,dt,speed,dir)
       for(const step of presses)step(time,speed,dir,cycle/suspension)
       if(blade)blade.rotation.z=.112*speed

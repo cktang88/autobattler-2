@@ -1,6 +1,5 @@
 import type {Tooling} from './platforms.ts'
 import type {Point} from './hulls.ts'
-import {trainSeats} from '../../../shared/mountgeo.ts'
 
 // Rolled edge plates over a recessed load-bearing channel. The die follows
 // the rail width and rise, keeping the formed shoulders tangent to the top.
@@ -137,24 +136,6 @@ export function fleetFittings(h:Tooling,id:string,far:boolean){
           pin(.395,.196,.464,.026)
           grille(.416,.177,.44,.045,.057,side)
         }
-        break
-      case 'centipede':
-        // The two axles on each module are separated by a broad cooling
-        // duct. The end sleeves stop short of the articulation envelope.
-        for(const seat of trainSeats){
-          const x=seat*1000
-          cover([x-72,66,132,403,37],[x-32,88,217,456,59],[x+6,136,246,435,67],[x+44,79,184,436,51],[x+68,55,117,388,21])
-          if(far)continue
-          block('steel',seat,.119,.501,.045,.049,.031,side,.17)
-          grille(seat,.242,.432,.029,.067,side)
-          for(const u of [-.022,.021]){
-            block('steel',seat+u,.188,.473,.004,.036,.036,side)
-            block('trim',seat+u,.217,.473,.006,.006,.021,side)
-          }
-        }
-        // Hooded roof optics over a wraparound forward sight.
-        cover([311,323,382,178,55],[339,358,416,204,78],[394,364,429,207,81],[431,313,381,203,69])
-        block('glass',.43,.335,.203,.009,.036,.087,side,.17)
         break
       case 'riot':
         // Paired longitudinal coolant lines bridge the pressure vessels

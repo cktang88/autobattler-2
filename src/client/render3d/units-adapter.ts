@@ -4,6 +4,7 @@ import { CHAR_VERTEX, CHAR_EMBER, CHAR_FRAG_DECL, CHAR_COLOR, CHAR_VERT_DECL } f
 import { fieldAlloy } from './fieldAlloy.ts';
 import { MechanismBatch } from './mechanism-batch.ts';
 import { distantPaint, paintFormation } from '../proto3d/foundry/metal.ts';
+import {trainSteer} from '../proto3d/foundry/train.ts';
 import { rollingVertex } from '../proto3d/foundry/rolling.ts';
 import { buildFoundryUnit, foundryScale } from '../proto3d/foundry/index.ts';
 import { foundryEnabled } from '../foundry-mode.ts';
@@ -359,6 +360,8 @@ export class Rig {
   constructor(tpl: Template) {
     this.tpl = tpl;
     const u = tpl.unit;
+    // New rigs can be allocated just after the template solved a turn.
+    if(tpl.design.chassis==='centipede' && tpl.animates)u.animate(0,0,0);
     // battlefield body scale (shared/mountgeo bodyScale): the whole rig shrinks about its origin, sizes follow
     const bs = visualScale(u);
     this.root.scale.setScalar(bs);
@@ -404,7 +407,10 @@ export class Rig {
     tpl.unit.animate(t, dt, moving, way, brace);
     for (const k of tpl.animated) {
       const s = tpl.nodes[k], d = this.objs[k]!;
-      if (s.manual) d.matrix.copy(s.src.matrix);
+      // The offset race follows its car. Fire control owns the gun's
+      // azimuth, even when the train moves through a reverse curve.
+      if (tpl.design.chassis==='centipede' && tpl.turretNodes.has(k)) d.position.copy(s.src.position);
+      else if (s.manual) d.matrix.copy(s.src.matrix);
       else { d.position.copy(s.src.position); d.quaternion.copy(s.src.quaternion); d.scale.copy(s.src.scale); }
     }
   }
@@ -415,6 +421,8 @@ export class Rig {
    *  in reverse). `turn` (rad this frame): walkers step round while turning on the spot. */
   locomote(dist: number, moving: boolean, t: number, dt: number, fwd = dist, lat = 0, turn = 0): void {
     const tpl = this.tpl;
+    const train = tpl.design.chassis==='centipede' && !tpl.walks;
+    if (train) turn=Math.atan2(Math.sin(turn),Math.cos(turn));
     // Load transfer: a short acceleration impulse compresses the rear suspension,
     // braking loads the nose. Turning loads the outside track. Walkers and
     // aircraft instead lean into the turn to keep their balance or bank.
@@ -467,10 +475,16 @@ export class Rig {
     this.odo += dist;
     this.driveDistance += THREE.MathUtils.clamp(fwd, -dist, dist);
     this.driveTurn += turn;
+    if(train){
+      const before=this.steer;
+      this.steer=trainSteer(before,turn,fwd,dt,this.L);
+      if(tpl.animates && this.steer!==before)this.animate(0,dt,this.mv,this.steer);
+      return;
+    }
     if(tpl.design.mobility==='wheels'||tpl.design.mobility==='halftrack'){
       // At the front axle a positive hull turn adds rightward motion.
       // A reversing vehicle needs the opposite lock for the same turn.
-      const maxLock=tpl.design.chassis==='centipede'?.18:.37;
+      const maxLock=.37;
       const lock=Math.atan2((lat+turn*this.L*.31)*(fwd<0?-1:1),Math.max(.005,Math.abs(fwd)));
       this.steer+=(THREE.MathUtils.clamp(lock,-maxLock,maxLock)-this.steer)*Math.min(1,dt*10);
       if(Math.abs(this.steer)<.0001)this.steer=0;
@@ -805,7 +819,7 @@ class Pool {
   rigs: Rig[] = [];
   private tint!: THREE.InstancedBufferAttribute;
   private rolling?: {
-    index:number; geometry:THREE.BufferGeometry;
+    gear:THREE.BufferGeometry[];
     travel:THREE.InstancedBufferAttribute; spring:THREE.InstancedBufferAttribute; height:number;
   };
   shown = false;
@@ -854,8 +868,8 @@ class Pool {
       im.geometry=want?lo![j]:src.geometry;
       if (this.look === 'normal') im.material = this.liveMaterial(src);
       if (!want) this.mechanisms?.bind(j, im);
-      if (!want && this.rolling?.index === j) {
-        im.geometry = this.rolling.geometry;
+      if (!want && this.rolling?.gear[j]) {
+        im.geometry = this.rolling.gear[j];
         im.material = rollingMaterial(src.material as THREE.Material);
       }
     });
@@ -882,7 +896,7 @@ class Pool {
     for (const m of this.meshes) if (m) { this.group.remove(m); m.dispose(); }
     this.meshes = [];
     this.mechanisms?.clear();
-    this.rolling?.geometry.dispose();
+    this.rolling?.gear.forEach(g=>g.dispose());
     this.rolling=undefined;
     this.cap = cap;
     // Each draw in a pool uses exactly the same instance order. Send the
@@ -903,12 +917,17 @@ class Pool {
         const geometry=new THREE.BufferGeometry();
         geometry.setIndex(src.geometry.index);
         for(const [name,a] of Object.entries(src.geometry.attributes))geometry.setAttribute(name,a);
-        const travel=new THREE.InstancedBufferAttribute(new Float32Array(cap*4),4).setUsage(THREE.DynamicDrawUsage);
-        const spring=new THREE.InstancedBufferAttribute(new Float32Array(cap*4),4).setUsage(THREE.DynamicDrawUsage);
-        const height = new THREE.Vector3().setFromMatrixScale(this.tpl.nodes[this.tpl.meshNode[j]].rel).y;
-        geometry.setAttribute('odometer',travel);
-        geometry.setAttribute('springPose',spring);
-        this.rolling={index:j,geometry,travel,spring,height};
+        // Articulated trucks have independent pivots, but use the same
+        // suspension scale and share a single instance stream per pool.
+        this.rolling??={
+          gear:[],
+          travel:new THREE.InstancedBufferAttribute(new Float32Array(cap*4),4).setUsage(THREE.DynamicDrawUsage),
+          spring:new THREE.InstancedBufferAttribute(new Float32Array(cap*4),4).setUsage(THREE.DynamicDrawUsage),
+          height:new THREE.Vector3().setFromMatrixScale(this.tpl.nodes[this.tpl.meshNode[j]].rel).y,
+        };
+        geometry.setAttribute('odometer',this.rolling.travel);
+        geometry.setAttribute('springPose',this.rolling.spring);
+        this.rolling.gear[j]=geometry;
         if(!this.far){im.geometry=geometry;im.material=rollingMaterial(mat);}
       }
       // All motion is in the instance attributes. Skip local matrix recomposition.
@@ -1006,7 +1025,7 @@ class Pool {
     this.rigs.length = 0;
   }
 
-  dispose(): void { this.mechanisms?.clear(); this.rolling?.geometry.dispose(); for (const m of this.meshes) if (m) { this.group.remove(m); m.dispose(); } this.meshes = []; }
+  dispose(): void { this.mechanisms?.clear(); this.rolling?.gear.forEach(g=>g.dispose()); for (const m of this.meshes) if (m) { this.group.remove(m); m.dispose(); } this.meshes = []; }
 }
 
 const sig = (d: Design, team: number) => `${+foundryEnabled()}|${team}|${d.id}|${d.chassis}|${d.mobility}|${d.mounts.join(',')}`;

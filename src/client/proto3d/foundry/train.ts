@@ -1,75 +1,103 @@
-import {CHASSIS_BY_ID} from '../../../shared/parts.ts'
-import type {Point,Surface} from './hulls.ts'
-import {trainSeats} from '../../../shared/mountgeo.ts'
-import type {Tooling} from './platforms.ts'
+import * as T from 'three'
+import {trainLane,trainSeats} from '../../../shared/mountgeo.ts'
+import {trainCar,trainBearing} from './trainHardware.ts'
+import type {GunCast} from './fitGun.ts'
 
-export function train(h:Tooling,far:boolean) {
-  const {loft,block,grille}=h
-  const [width,length]=CHASSIS_BY_ID.get('centipede')!.art!
-  // In hull coordinates a circular hatch or turret ring has unequal radii.
-  function disc(tag:Surface,x:number,y:number,z:number,r:number,depth:number,count:number,side=1,axial=false) {
-    if(axial)return h.disc(tag,x,y,z,r,depth*width/length,count,side,true)
-    const ring=(height:number):Point[]=>Array.from({length:count},(_,i)=>{
-      const a=i*2*Math.PI/count
-      return [x+r*width/length*Math.sin(a),height,z+r*Math.cos(a)]
+const limit=.136
+// Signed curvature over one truck pitch. Fade the command at a
+// standstill so a pivot turn never buckles a parked train.
+export function trainSteer(current:number,turn:number,fwd:number,dt:number,length:number){
+  if(dt<=0)return current
+  const curve=Math.atan2(turn*length*trainSeats[0]*Math.sign(fwd),Math.abs(fwd))
+  const lock=T.MathUtils.clamp(curve,-limit,limit)*Math.min(1,Math.abs(fwd)/(.4*dt))
+  const next=current+(lock-current)*(1-Math.exp(-9*dt))
+  return Math.abs(next)<.0001?0:next
+}
+
+// The hull heading is the tangent at the middle ammunition car. Each car
+// carries its own powered truck, with a double clevis halfway to its peers.
+// A constant angle between consecutive cars puts the axle centers on a
+// circle and keeps both halves of every kingpin on the exact same axis.
+export function train(bake:GunCast,body:T.Group,base:T.Group,gear:T.Group,
+    length:number,width:number,rise:number,armed:boolean[],far:boolean,tracked:boolean){
+  const half=trainSeats[0]*length/2
+  const yaws:T.Group[]=[]
+  const bogies:T.Group[]=[]
+  const cars:T.Group[]=[]
+  for(let i=0;i<5;i++){
+    const shell=new T.Group()
+    shell.name='car'+i
+    cars.push(shell)
+    body.add(shell)
+    const car=trainCar(far,i,armed[i-1]??false,half*1000/width)
+    bake(i?'hull'+i:'hull',car,shell,width,width,width)
+  }
+
+  if(tracked){
+    const suspension=gear.children[0]
+    // Drive attributes refer to the original longitudinal coordinates
+    // of each link. Rotate around a displaced axle instead of rewriting
+    // the shoe data or applying a yaw below a nonuniform hull scale.
+    base.scale.setScalar(1)
+    const groups=cars.map(()=>{
+      const src=new T.Group()
+      src.scale.copy(suspension.scale)
+      return src
     })
-    h.shell(tag,[ring(y),ring(y+depth)],side)
-  }
-  const n=far?10:24
-  // Raised six-wheel tractor, split armored windscreen and sloped bull nose.
-  loft('steel',[[.29,-.062,.208,.314],[.4,-.07,.227,.363],[.493,.003,.113,.287]])
-  loft('armor',[[.297,.069,.282,.306],[.332,.036,.369,.352],[.411,.025,.364,.356],[.468,.044,.236,.328],[.507,.04,.139,.276]])
-  block('armor',.369,.359,0,.101,.028,.64,1,.32)
-  grille(.315,.329,0,.026,.391,1)
-  block('steel',.503,.019,0,.016,.059,.522,1,.24)
-  block('recess',.501,.087,0,.011,.073,.292)
-  if(!far)for(let i=-5;i<=5;i++)block('trim',.508,.091,.024*i,.004,.064,.006)
-  for(const s of [-1,1]){
-    loft('glass',[[.414,.319,.366,.133,.159],[.454,.255,.282,.142,.166]],s)
-    loft('armor',[[.301,.053,.232,.051,.358],[.33,.036,.293,.082,.376],[.41,.06,.287,.088,.37],[.49,.031,.117,.059,.353]],s)
-    loft('armor',[[.299,.066,.214,.042,.382],[.354,.069,.311,.079,.386],[.441,.049,.236,.084,.373],[.507,.029,.141,.071,.306],[.544,-.046,.064,.063,.249]],s)
-    loft('team',[[.317,.228,.247,.003,.453],[.354,.246,.261,.003,.466],[.439,.154,.173,.003,.458]],s)
-    loft('armor',[[.487,.017,.144,.123,.121],[.539,-.055,.081,.108,.119]],s)
-    block('steel',.539,.031,.209,.023,.055,.166,s,.22)
-    block('light',.551,.043,.209,.006,.022,.112,s)
-    block('team',.358,.104,.463,.021,.139,.016,s)
-    block('light',.496,.099,.23,.017,.028,.109,s)
-    disc('steel',.335,.357,.275,.022,.068,10,s)
-    if(!far)disc('trim',.335,.419,.275,.004,.176,6,s)
-  }
-  disc('steel',.377,.387,0,.083,.028,n)
-  disc('armor',.377,.415,0,.071,.024,n)
-  for(const x of trainSeats){
-    loft('steel',[[x-.084,-.038,.139,.244],[x-.07,-.071,.179,.355],[x+.066,-.071,.181,.352],[x+.084,-.027,.122,.294]])
-    loft('armor',[[x-.081,.063,.169,.307],[x-.066,.054,.221,.413],[x+.064,.054,.223,.41],[x+.08,.073,.163,.317]])
-    block('steel',x+.095,.01,0,.044,.072,.215)
-    disc('trim',x+.096,.073,0,.037,.018,n)
-    for(const s of [-1,1]){
-      // Leave the bogie ends and the coupling visible. A pair of formed
-      // shoulders carry each car's individual turret above the wheels.
-      loft('steel',[[x-.078,.018,.146,.046,.353],[x-.022,.041,.212,.106,.393],
-        [x+.052,.037,.195,.071,.389],[x+.075,.062,.113,.035,.361]],s)
-      loft('armor',[[x-.054,.085,.164,.031,.401],[x-.019,.054,.235,.071,.448],
-        [x+.028,.066,.213,.062,.417],[x+.051,.086,.142,.029,.397]],s)
-      if(!far){
-        disc('steel',x-.012,.221,.445,.039,.026,16,s)
-        disc('trim',x-.012,.247,.445,.017,.012,8,s)
-        for(const u of [-.039,.029])block('steel',x+u,.067,.467,.006,.077,.019,s,.17)
-        disc('steel',x+.075,.062,.081,.028,.226,10,s,true)
-      }
-      for(const j of [-1,0,1]){
-        const a=x+.05*j
-        block('armor',a,.021,.408,.047,.136,.109,s,.22)
-        if(!far)block('steel',a,.058,.464,.029,.033,.009,s)
-      }
-      grille(x,.222,.299,.097,.081,s)
-      block('team',x-.05,.111,.462,.019,.044,.009,s)
-      if(!far)for(const d of [-1,1]){
-        disc('trim',x+.055*d,.181,.376,.008,.083,6,s)
-        disc('trim',x-.055,.264,.376,.006,.11,6,s,true)
-      }
+    for(const obj of [...suspension.children]){
+      const i=2-Math.round(obj.position.x*rise/(2*half))
+      groups[i].add(obj)
     }
-    disc('steel',x,.212,0,.179,.024,n)
-    disc('armor',x,.236,0,.157,.021,n)
+    for(const [i,group] of groups.entries()){
+      const pivot=new T.Group(),offset=new T.Group()
+      pivot.name='truck'+i
+      offset.position.x=(i-2)*2*half
+      base.add(pivot)
+      pivot.add(offset)
+      bogies.push(pivot)
+      bake(i?'gear'+i:'gear',group,offset,length,rise,width)
+    }
+  }else bake('gear',gear,base,1,1,1)
+
+  function mount(i:number,index:number,gun:string,yaw:T.Group,pitch:T.Group){
+    const mortar=gun==='mortar'
+    const rack=gun==='mlrs'||gun==='barrage'
+    const deck=i<2?.39:.688
+    const h=mortar?.234:rack?.203:.171
+    yaw.position.set(trainSeats[i]*length,deck*width,trainLane(i)*width)
+    pitch.position.set(0,h*width,0)
+    bake('bearing'+index,trainBearing(far,h*1000,rack,mortar),yaw,width,width,width)
+    yaws[i+1]=yaw
   }
+
+  function place(i:number,x:number,z:number,angle:number,sine:number,cosine:number){
+    const car=cars[i],truck=bogies[i],yaw=yaws[i]
+    car.position.set(x,0,z)
+    car.rotation.y=-angle
+    if(truck){
+      truck.position.copy(car.position)
+      truck.quaternion.copy(car.quaternion)
+    }
+    if(yaw){
+      // The gun has its own azimuth. Only its axis translates as the
+      // offset service lane follows the steering deck underneath.
+      const lane=trainLane(i-1)*width
+      yaw.position.x=x-lane*sine
+      yaw.position.z=z+lane*cosine
+    }
+  }
+  function steer(a:number){
+    if(!tracked)a=0
+    const q=T.MathUtils.clamp(a,-limit,limit)
+    const s=Math.sin(q),c=Math.cos(q),s2=2*s*c,c2=2*c*c-1
+    // Center the chord and middle axle about the footprint centerline.
+    const z=half*(s+s2*.5),x=half*(1+2*c+c2),inner=half*(1+c)
+    place(0,x,z,2*q,s2,c2)
+    place(1,inner,half*s-z,q,s,c)
+    place(2,0,-z,0,0,1)
+    place(3,-inner,half*s-z,-q,-s,c)
+    place(4,-x,z,-2*q,-s2,c2)
+  }
+  steer(0)
+  return {steer,mount}
 }

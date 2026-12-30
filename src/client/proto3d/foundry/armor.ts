@@ -6,14 +6,13 @@ import { warden,wardenRace } from './warden.ts'
 import {warhulk,warhulkFeed} from './warhulk.ts'
 import { bastion } from './bastion.ts'
 import { monarchSeats } from './redoubt.ts'
-import {train} from './train.ts'
 import type { Tooling } from './platforms.ts'
 import type { Frame, Point, Surface } from './hulls.ts'
 
 // Centre of the final drive ring in hull space.
 export const turretBeds:Record<string,[number,number]>={
   warden:[wardenRace.x,wardenRace.y], longarm:[-.228,.221], bastion:[-.093,.211],
-  colossus:[.155,.257], centipede:[-.087,.257], riot:[-.105,.273],
+  colossus:[.155,.257], riot:[-.105,.273],
   siegeplat:[trackedBeds.siegeplat.ring,.194], juggernaut:[trackedBeds.juggernaut.ring,.196], goliath:[trackedBeds.goliath.ring,.257],
   leviathan:[.155,.273],
 }
@@ -332,9 +331,6 @@ export function armor(h: Tooling, id: string, far: boolean, floor=-.321, weapons
       disc('armor',x,y-.057,z,r*1.08,.041,10)
       disc('steel',x,y-.016,z,r*.92,.016,n)
     }
-    return
-  } else if(id==='centipede'){
-    train(h,far)
     return
   }
   else if(id==='riot'){
