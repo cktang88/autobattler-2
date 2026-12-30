@@ -162,8 +162,7 @@ function lift(){
 
 export class Hangar {
   readonly root=new T.Group();
-  // The light-space shadow texture is cached on orbit. Ground the crew in
-  // local space instead of leaving stale shadows at previous orientations.
+  // Small contact shadows stay at the feet of the stationary ground crew.
   private shade=new T.InstancedMesh(new T.PlaneGeometry(1,1).rotateX(-Math.PI/2),
     new T.ShaderMaterial({
       transparent:true,depthWrite:false,
@@ -208,10 +207,7 @@ export class Hangar {
     this.shade.instanceMatrix.needsUpdate=true;
     this.shade.computeBoundingSphere();
   }
-  update(yaw:number,range:boolean){
-    // In camera space the hall stays put and the turntable turns. This
-    // preserves all socket positions, aim axes and picking in world space.
-    this.root.rotation.y=-yaw;
+  update(range:boolean){
     this.root.visible=!range;
   }
 }

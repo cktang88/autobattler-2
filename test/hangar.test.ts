@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from 'three';
+import { OrbitCam } from '../src/client/render3d/stage-math.ts';
 import { Hangar } from '../src/client/render3d/hangar.ts';
 
 test('fixed-scale crew and tools stand on the deck across aircraft, scouts and Titans', () => {
@@ -27,16 +28,30 @@ test('fixed-scale crew and tools stand on the deck across aircraft, scouts and T
   }
 });
 
-test('the hall faces the orbit camera and clears for range inspection', () => {
-  const hangar = new Hangar();
+test('only the vehicle turns under fixed lights and the range diagram still uses map axes', () => {
+  const hangar = new Hangar(), cam = new OrbitCam();
   hangar.fit(7.4, 0);
-  for (const yaw of [0, .96, 2.4, 4.72]) {
-    hangar.update(yaw, false);
-    const center = hangar.root.localToWorld(new T.Vector3(0, 0, -1));
-    assert.ok(center.normalize().distanceTo(new T.Vector3(Math.sin(yaw), 0, -Math.cos(yaw))) < 1e-6);
-    assert.equal(hangar.root.visible, true);
-    hangar.update(yaw, true);
-    assert.equal(hangar.root.visible, false);
+  const home = cam.displayPose(500,[0,1,0]);
+  for(const yaw of [0,.96,2.4,4.72,-2.6]){
+    cam.yaw = yaw;
+    hangar.update(false);
+    const center=hangar.root.localToWorld(new T.Vector3(0,0,-1));
+    assert.ok(center.normalize().distanceTo(new T.Vector3(0,0,-1))<1e-6);
+    assert.ok(hangar.root.visible);
+    assert.ok(new T.Vector3(...cam.displayPose(500,[0,1,0]).pos).equals(new T.Vector3(...home.pos)));
+    // A panned socket and its former orbit projection are identical.
+    cam.px=.24;cam.pz=-.08;
+    const fixed=cam.displayPose(500,[0,1,0]);
+    const orbit=cam.pose(500,[0,1,0]);
+    const mat=new T.Matrix4().makeRotationY(cam.tableYaw());
+    assert.ok(new T.Vector3(...orbit.pos).applyMatrix4(mat).distanceTo(new T.Vector3(...fixed.pos))<1e-6);
+    assert.ok(new T.Vector3(...orbit.up).applyMatrix4(mat).distanceTo(new T.Vector3(...fixed.up))<1e-6);
+    cam.ranges=true;
+    hangar.update(true);
+    assert.equal(hangar.root.visible,false);
+    assert.equal(cam.tableYaw(),0);
+    assert.deepEqual(cam.displayPose(500,[0,1,0]).pos,cam.pose(500,[0,1,0]).pos);
+    cam.px=cam.pz=0;cam.ranges=false;
   }
 });
 

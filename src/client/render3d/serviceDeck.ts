@@ -39,9 +39,9 @@ export function serviceDeck() {
       }
     ` + shader.fragmentShader
       .replace('#include <map_fragment>', /* glsl */ `
-        float cy = cos(deckYaw), sy = sin(deckYaw);
-        mat2 bay = mat2(cy, sy, -sy, cy);
-        vec2 m = bay * deckXZ * 5.;
+        // Only the inner turntable turns. Wetness, normal detail, tracks,
+        // work lights and their reflections live in the fixed room.
+        vec2 m = deckXZ * 5.;
         float R = 5. * deckRadius;
         vec2 p = m / R;
         float r = length(p);
@@ -86,9 +86,10 @@ export function serviceDeck() {
         // Annular bearing gap, burnished lip and concentric steel races.
         float race = deckBand(r-.939,.05,px);
         float gap = max(deckBand(r-1.,.013,px), deckBand(r-.883,.008,px));
-        float panel = abs(fract(a*16. + .5)-.5) * r * .393;
+        float table = a + deckYaw / 6.2831853;
+        float panel = abs(fract(table*16. + .5)-.5) * r * .393;
         float seam = deckBand(panel,.0024,px)*smoothstep(.34,.35,r);
-        seam = max(seam, deckBand(r-.345,.0035,px));
+        seam = max(seam, deckBand(r-.345,.0035,px)) * (1.-smoothstep(.871,.883,r));
         float polish = sin(214.*r + .8*grit.g) * .04 * clamp(.011/px,0.,1.);
         vec3 steel = mix(vec3(.036,.043,.05), vec3(.12,.129,.132), race);
         steel *= (.91 + polish + .07*grit.b + .11*stain.a) * (1.-.48*seam);
@@ -113,7 +114,7 @@ export function serviceDeck() {
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = turn * (.31+.23*race) * (1.-.72*pool);')
       .replace('#include <normal_fragment_maps>', /* glsl */ `
         vec2 bump = (grit.rg-.5)*.092 + (fleck.rb-.5)*.125 + (stain.gr-.5)*.041;
-        bump = vec2(dot(bay[0],bump),dot(bay[1],bump)) * (1.-.82*pool);
+        bump *= 1.-.82*pool;
         normal = normalize(normal + mat3(viewMatrix)*vec3(bump.x, 0., bump.y));
       `)
       .replace('#include <lights_fragment_end>', `

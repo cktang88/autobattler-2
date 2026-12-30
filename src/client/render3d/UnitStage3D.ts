@@ -9,7 +9,7 @@ import { foundryEnabled } from '../foundry-mode.ts';
 //
 //  * Render on demand: frame() draws only when the camera eases / is dragged, the design or a highlight changed, the
 //    unit animates (rotors) or async textures arrive; otherwise the last frame stays on the canvas. The sun never moves,
-//    so the shadow map is redrawn only when the unit changes.
+//    so the shadow map follows only physical rig motion.
 //  * Sockets: every chassis mount gets a hull-local point (turret housing centre for a fitted mount, the deck under an
 //    empty hardpoint, found by a ray down onto the hull) that is projected to CSS px after each render (geom()), with a
 //    screen radius and an occlusion flag (ray from the camera hits the hull first), for the garage's HTML socket rings.
@@ -182,7 +182,7 @@ export class UnitStage3D {
     const box = new THREE.Box3().setFromObject(rig.tpl.unit.root);
     this.pos.set(0, rig.flying ? .24 - rig.hull[2] : 0, 0);
     rig.root.position.copy(this.pos);
-    rig.root.rotation.set(0, -FACING, 0);
+    rig.root.rotation.set(0, this.cam.tableYaw() - FACING, 0);
     rig.update(0);
     this.buildMounts(d, rig);
     // framing: the hull's horizontal reach and height at battle scale
@@ -337,6 +337,13 @@ export class UnitStage3D {
     if (this.cam.ranges !== !!key) {
       this.shadowDirty = true;
       this.cam.ranges = !!key;
+      // The range chart uses map axes and a true orbit. Update the pin
+      // transform before reading a single ground point for a new ring.
+      if(this.rig){
+        this.rig.root.rotation.y=this.cam.tableYaw()-FACING;
+        this.rig.root.updateMatrix();
+        this.rig.dirty=true;
+      }
       this.cam.tilt = this.cam.ttilt = 0;
     }
     this.ringKey = key;
@@ -508,13 +515,13 @@ export class UnitStage3D {
   }
 
   private placeCamera(): void {
-    const c = this.camera, pose = this.cam.pose(this.cssH, this.target);
+    const c = this.camera, pose = this.cam.displayPose(this.cssH, this.target);
     c.aspect = this.cssW / Math.max(1, this.cssH);
     c.near = Math.max(0.3, pose.D * 0.05);
     c.far = pose.D * 4 + 300;
     c.position.set(...pose.pos);
     c.up.set(...pose.up);
-    c.lookAt(this.target[0] + this.cam.px, this.target[1], this.target[2] + this.cam.pz);
+    c.lookAt(...pose.focus);
     c.updateProjectionMatrix();
     c.updateMatrixWorld();
   }
@@ -583,8 +590,15 @@ export class UnitStage3D {
     setSurfaceDetail(this.textures);
     this.buildDeco();
     this.placeCamera();
-    this.hangar.update(this.cam.yaw, !!this.ringKey);
-    this.deck.yaw.value = this.hangar.root.rotation.y;
+    // Rotate only the load on the bearing. The room, concrete, key light
+    // and inspection camera keep a common fixed world frame.
+    const yaw=this.cam.tableYaw();
+    this.hangar.update(!!this.ringKey);
+    if(rig.root.rotation.y!==yaw-FACING){
+      rig.root.rotation.y=yaw-FACING;
+      rig.dirty=this.shadowDirty=true;
+    }
+    this.deck.yaw.value = yaw;
     this.deck.range.value = this.ringKey ? 1 : 0;
     this.deco.visible = !!this.ringKey;
     const D = this.cam.distance(this.cssH);

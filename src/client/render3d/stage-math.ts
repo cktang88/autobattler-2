@@ -122,6 +122,21 @@ export class OrbitCam {
   /** camera distance for the current k in a viewport `cssH` px tall */
   distance(cssH: number): number { return cssH / (2 * this.k * Math.tan((FOV * Math.PI) / 360)); }
 
+  // Same optical path as the orbit camera in the rotating frame of
+  // the workpiece. A pan follows the selected point on the machinery.
+  tableYaw() { return this.ranges ? 0 : this.yaw; }
+
+  displayPose(cssH:number,target:V3) {
+    const yaw=this.tableYaw(), c=Math.cos(yaw),s=Math.sin(yaw);
+    const x=target[0]+this.px,z=target[2]+this.pz;
+    const focus:V3=[c*x+s*z,target[1],c*z-s*x];
+    if(this.ranges)return {...this.pose(cssH,target),focus};
+    const D=this.distance(cssH),e=this.pitch();
+    const pos:V3=[focus[0],focus[1]+D*Math.sin(e),focus[2]+D*Math.cos(e)];
+    const up:V3=[0,0,-1];
+    return {pos,up,D,focus};
+  }
+
   /** Camera position and up vector looking at `target` (FieldView3D.placeCamera for the side-0 viewer). */
   pose(cssH: number, target: V3): { pos: V3; up: V3; D: number } {
     const D = this.distance(cssH), e = this.pitch();
