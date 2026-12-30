@@ -42,8 +42,8 @@ export interface Unit3D {
 }
 
 const contactMaterials = new Map<string, THREE.MeshBasicMaterial>();
-/** One shared quad per vehicle. Stamp tyre contact into the existing occlusion
- * texture so distant scouts keep their footing even without sun shadows. */
+/** One shared quad per vehicle. The live batch also reuses it under each
+ * moving foot. Tyre and tread contact stay baked into the body texture. */
 export function contactShadow(L: number, W: number, wheels?: Parameters<typeof wheelAxles>[0], footprint?: {id:string,base:THREE.Group}): THREE.Mesh {
   const key = footprint?.id ?? (wheels ? [wheels.shape, wheels.S, L, W].join('/') : 'body');
   // Outriggers extend past the hull and need a transparent border around
@@ -52,6 +52,12 @@ export function contactShadow(L: number, W: number, wheels?: Parameters<typeof w
   const walker = spider || /^(titan|lance|monolith)\/titanlegs$/.test(key);
   const extent = spider ? 1.86 : walker ? 1.5 : 1.2;
   const density = 1.2 / extent;
+  // An articulated shoe gets a live contact in the same instanced draw
+  // as the belly. Stamping the rest pose here leaves black footprints in
+  // empty ground as soon as the feet take a step. Thunderhead uses its
+  // original fixed support geometry and projection.
+  const steps = !!footprint && key !== 'longarm/spider' && /\/(legs|titanlegs|jumpjets|spider)$/.test(key)
+    && !!footprint.base.getObjectByName('shoe1');
   let mat = contactMaterials.get(key);
   if (!mat) {
     const c = document.createElement('canvas'); c.width = c.height = 128;
@@ -63,8 +69,8 @@ export function contactShadow(L: number, W: number, wheels?: Parameters<typeof w
       gr.addColorStop(1, 'rgba(0,0,0,0)');
       g.fillStyle = gr; g.fillRect(0, 0, 128, 128);
     };
-    spot(64, 64, 64 * density, wheels ? .72 : .5, wheels ? .4 : .22);
-    if (footprint) {
+    spot(64, 64, 64 * density, wheels ? .72 : steps ? .57 : .5, wheels ? .4 : .22);
+    if (footprint && !steps) {
       // Project the bottom slice of the actual shoes, tyres or individual
       // bogies. Stamp each small patch once, independent of mesh density.
       const grid=new Set<number>(),v=new THREE.Vector3();
@@ -97,6 +103,7 @@ export function contactShadow(L: number, W: number, wheels?: Parameters<typeof w
     contactMaterials.set(key, mat);
   }
   const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), mat);
+  if (steps) m.userData.shoeDensity = density;
   m.scale.set(L * extent, 1, W * extent);
   m.position.y = 0.012;
   m.renderOrder = 0;

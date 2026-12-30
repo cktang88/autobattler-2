@@ -6,6 +6,7 @@ import { plumeNoise } from './plumeNoise.ts';
 import { CHAR_VERTEX, CHAR_EMBER, CHAR_FRAG_DECL, CHAR_COLOR, CHAR_VERT_DECL } from './wreckMetal.ts';
 import { fieldAlloy } from './fieldAlloy.ts';
 import { MechanismBatch } from './mechanism-batch.ts';
+import { appendShoeContacts, shoeContacts, type ShoeContact } from './shoe-contact.ts';
 import { distantPaint, paintFormation } from '../proto3d/foundry/metal.ts';
 import {trainSteer} from '../proto3d/foundry/train.ts';
 import { rollingVertex } from '../proto3d/foundry/rolling.ts';
@@ -142,6 +143,7 @@ interface Template {
   /** template mesh index -> node index */
   meshNode: number[];
   isBlob: boolean[];
+  soles?: ShoeContact[];
   /** template mesh may cast a sun shadow: not a contact blob, not a decal (alpha-tested, flush with a plate), not a
    *  rivet-sized part (it would only add triangles to the shadow pass) */
   castOk: boolean[];
@@ -817,6 +819,7 @@ function rollingMaterial(src:THREE.Material){
 
 class Pool {
   private mechanisms?: MechanismBatch;
+  private contact?: THREE.InstancedMesh;
   meshes: THREE.InstancedMesh[] = [];
   cap = 0;
   rigs: Rig[] = [];
@@ -920,7 +923,12 @@ class Pool {
     this.tpl.meshes.forEach((src, j) => {
       if (this.look !== 'normal' && this.look !== 'wreck' && this.tpl.isBlob[j]) { this.meshes.push(null as unknown as THREE.InstancedMesh); return; }
       const mat = this.look === 'normal' || this.tpl.isBlob[j] ? this.liveMaterial(src) : this.look === 'wreck' ? wreckMat(src.material as THREE.Material) : lookMats[this.look];
-      const im = new THREE.InstancedMesh(this.far ? this.distantGeometry()![j] : src.geometry, mat, cap);
+      // The existing shadow quad also carries the shoe patches at close
+      // range. No extra draw or per-foot mesh, even for a four-legged rig.
+      const feet = this.look === 'normal' && this.detailOverride !== true && src.userData.shoeDensity
+        ? this.tpl.soles?.length ?? 0 : 0;
+      const im = new THREE.InstancedMesh(this.far ? this.distantGeometry()![j] : src.geometry, mat, cap * (1 + feet));
+      if (feet) this.contact = im;
       if(this.look==='normal' && src.geometry.attributes.machine && this.detailOverride!==true){
         this.mechanisms ??= new MechanismBatch();
         this.mechanisms.add(j, src, cap);
@@ -949,7 +957,7 @@ class Pool {
       im.matrixAutoUpdate = false;
       im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       // Wreck tint stores packed breach coordinates, not a decal color.
-      if (this.look !== 'wreck' || !this.tpl.isBlob[j]) im.instanceColor = this.tint;
+      if (!feet && (this.look !== 'wreck' || !this.tpl.isBlob[j])) im.instanceColor = this.tint;
       im.frustumCulled = false;
       // Camera instances occupy a prefix. Only the light pass needs the
       // trailing casters. Keep one upload and one batch for both passes.
@@ -1058,7 +1066,15 @@ class Pool {
     }
     if (!this.far) this.mechanisms?.upload(this.rigs, n);
     if (tintChanged) uploadPrefix(this.tint, n);
-    for (const im of meshes) if (im) { im.count = visible; uploadPrefix(im.instanceMatrix, n); }
+    for (const im of meshes) if (im) {
+      let count = visible;
+      if (im === this.contact && !this.far && im.visible) {
+        for (let i = 0; i < visible; i++)
+          count = appendShoeContacts(im, count, this.tpl.soles!, this.rigs[i]);
+      }
+      im.count = count;
+      uploadPrefix(im.instanceMatrix, Math.max(n, count));
+    }
     this.rigs.length = 0;
   }
 
@@ -1182,8 +1198,10 @@ function buildTemplate(design: Design, team: 0 | 1): Template {
     hb.union(mb.copy(m.geometry.boundingBox!).applyMatrix4(nodes[meshNode[j]].rel));
   });
   if (hb.isEmpty()) hb.copy(box);
+  const density = meshes.find(m => m.userData.shoeDensity)?.userData.shoeDensity;
   const tpl: Template = {
     solids: solidsFor(unit,meshes),
+    soles: density ? shoeContacts(meshes, Math.min(unit.W, unit.L), density) : undefined,
     suspension: suspensionFor(design, unit),
     key: sig(design, team), unit, bodyNode, nodes, dynOrder, animated: [...animated], meshes, meshNode, isBlob, castOk, shadowTier, mountTurret,
     height: Math.max(0.4, box.max.y), midY: Math.max(0.2, (box.min.y + box.max.y) / 2),

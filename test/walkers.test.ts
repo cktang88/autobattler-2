@@ -92,3 +92,50 @@ test('legs do not twitch: jitter leaves the feet still, reversing does not whip 
   const rev = footJumps(spider, (f) => [0, (Math.floor(f / 42) % 2 ? -1 : 1) * step, true], 400);
   assert.ok(rev < step * 6, `a foot jumps ${rev.toFixed(3)} per frame when the walk reverses (step ${step.toFixed(3)})`);
 });
+
+test('shoe contacts follow each walking instance in the existing shadow draw', async () => {
+  const { foundryEnabled, setFoundryEnabled } = await import('../src/client/foundry-mode.ts');
+  const previous = foundryEnabled();
+  setFoundryEnabled(true);
+  try {
+    for (const design of [D('biped', 'hunter', 'legs', ['sniper']),
+      D('spider', 'arachnid', 'spider', ['flechette', 'flechette']),
+      D('starter-thunderhead', 'longarm', 'spider', ['howitzer'])]) {
+      const layer = new UnitLayer();
+      const a = layer.acquire(design, 0), b = layer.acquire(design, 0);
+      b.root.position.set(9, 0, -3);
+      b.root.rotation.y = .97;
+      a.animate(.13, 1 / 60, 1);
+      b.animate(.39, 1 / 60, 1, .48);
+      a.update(0); b.update(0);
+      const draw = () => { layer.submit(a, 'normal'); layer.submit(b, 'normal'); layer.flush(); };
+      draw();
+      const batch = layer.group.children[a.tpl.isBlob.indexOf(true)];
+      assert.ok(batch instanceof THREE.InstancedMesh);
+      assert.equal(layer.liveMeshes, a.tpl.meshes.length, 'unexpected extra draw');
+      const feet = design.chassis === 'longarm' ? 0 : design.mobility === 'legs' ? 2 : 4;
+      assert.equal(batch.count, 2 + feet * 2, design.id);
+      const mark = new THREE.Matrix4(), shoe = new THREE.Matrix4();
+      const mid = new THREE.Vector3(), p = new THREE.Vector3();
+      let index = 2;
+      for (const rig of [a, b]) for (const [j, mesh] of rig.tpl.meshes.entries()) {
+        if (!/^shoe-?\d+$/.test(mesh.name)) continue;
+        rig.meshMatrix(j, shoe);
+        batch.getMatrixAt(index++, mark);
+        const box = new THREE.Box3();
+        const pos = mesh.geometry.attributes.position;
+        for (let i = 0; i < pos.count; i++) box.expandByPoint(p.fromBufferAttribute(pos, i).applyMatrix4(shoe));
+        box.getCenter(mid);
+        const e = mark.elements;
+        assert.ok(Math.hypot(e[12] - mid.x, e[14] - mid.z) < .09 * rig.W, 'unattached contact');
+        assert.ok(e[13] > 0 && e[13] < .02 && e[1] === 0 && e[9] === 0, 'tilted or floating contact');
+      }
+      a.root.position.y = .7;
+      a.update(0); draw();
+      assert.equal(batch.count, 2 + feet, 'a jumping rig leaves no shoe marks');
+      layer.setFar(true); draw();
+      assert.equal(batch.count, 2, 'only the broad body projection at tactical distance');
+      layer.dispose();
+    }
+  } finally { setFoundryEnabled(previous); }
+});

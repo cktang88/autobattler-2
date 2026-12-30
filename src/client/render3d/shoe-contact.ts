@@ -1,0 +1,54 @@
+import * as THREE from 'three';
+
+export interface ShoeContact {
+  mesh: number;
+  /** Ground-facing patch in the shoe's own coordinates. */
+  local: THREE.Matrix4;
+  lift: number;
+}
+
+/** Find the actual sole once in the neutral pose. Ankle pivots can be a
+ * long way behind the centre of a toe, particularly on the large walkers. */
+export function shoeContacts(meshes: THREE.Mesh[], size: number, density: number): ShoeContact[] {
+  const contacts: ShoeContact[] = [];
+  const p = new THREE.Vector3(), box = new THREE.Box3();
+  meshes.forEach((m, mesh) => {
+    if (!/^shoe-?\d+$/.test(m.name)) return;
+    const position = m.geometry.attributes.position;
+    box.makeEmpty();
+    for (let i = 0; i < position.count; ++i) {
+      p.fromBufferAttribute(position, i).applyMatrix4(m.matrixWorld);
+      if (p.y < .04 * size) box.expandByPoint(p);
+    }
+    if (box.isEmpty()) return;
+    const { x, z } = box.getSize(p);
+    const local = new THREE.Matrix4().makeScale(x * 1.76 / density, 1, z * 1.76 / density);
+    box.getCenter(p).y = box.min.y;
+    local.setPosition(p).premultiply(new THREE.Matrix4().copy(m.matrixWorld).invert());
+    contacts.push({ mesh, local, lift: Math.min(x, z) * .61 });
+  });
+  return contacts;
+}
+
+const pose = new THREE.Matrix4();
+
+/** Append the planted feet after the body instances. They use the same
+ * soft texture, with a smaller contact area as the shoe lifts. */
+export function appendShoeContacts(batch: THREE.InstancedMesh, count: number, contacts: ShoeContact[],
+    rig: { root: THREE.Object3D; meshMatrix(mesh: number, out: THREE.Matrix4): void }): number {
+  if (rig.root.position.y > .05) return count;
+  const scale = rig.root.scale.y;
+  for (const shoe of contacts) {
+    rig.meshMatrix(shoe.mesh, pose);
+    pose.multiply(shoe.local);
+    const e = pose.elements;
+    const weight = 1 - THREE.MathUtils.smoothstep(e[13] - rig.root.position.y, 0, scale * shoe.lift);
+    if (weight < .03) continue;
+    e[0] *= weight; e[2] *= weight; e[8] *= weight; e[10] *= weight;
+    e[1] = e[9] = e[4] = e[6] = 0;
+    e[5] = 1;
+    e[13] = rig.root.position.y + .012 * scale;
+    batch.setMatrixAt(count++, pose);
+  }
+  return count;
+}
