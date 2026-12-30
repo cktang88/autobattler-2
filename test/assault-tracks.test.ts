@@ -137,3 +137,34 @@ test('Bastion 120s have four independent open crowns and individually recoiling 
     }
   }
 })
+
+test('a close target lifts the stacked Bastion guns before either slide can touch the deck',()=>{
+  const u=tracked('bastion','twin120',true,false)
+  const meshes:T.Mesh[]=[]
+  u.root.traverse(o=>{if(o instanceof T.Mesh&&o.geometry.attributes.position)meshes.push(o)})
+  const parts=solidsFor(u,meshes)
+  // Include the saddle. Its lower crosspiece is directly under the
+  // recoiling jacket even when the top barrel is the active one.
+  meshes.forEach((mesh,j)=>{if(mesh.name==='bearing0')parts.owner[j]=-1})
+  const lift=u.turrets[0].lift!
+  for(const r of [8,3,2.5,1.75])for(let j=0;j<24;j++)for(const tube of [0,1]){
+    const a=j*Math.PI/12,target=new T.Vector3(r*Math.cos(a),.42,r*Math.sin(a))
+    u.animate(.26*j,.016,1,a)
+    u.root.updateMatrixWorld(true)
+    for(const t of u.turrets){
+      layGun(t,t.yaw.parent!.matrixWorld,target,tube)
+      t.yaw.updateMatrixWorld(true)
+    }
+    const rise=u.turrets[0].yaw.position.y-lift.rest
+    if(r===8)assert.equal(rise,0)
+    if(r===2.5)assert.ok(Math.abs(rise-lift.stroke)<1e-6)
+    for(const [i,t] of u.turrets.entries()){
+      assert.equal(t.atStop,r<2.5,[r,j,tube,i].join('/'))
+      // Sample the underside of the liner even when the TOP tube fires.
+      const y=t.muzzles[1].position.y-.107
+      const start=new T.Vector3(.201,y,0).applyMatrix4(t.pitch.matrixWorld)
+      const end=new T.Vector3(2.33,y,0).applyMatrix4(t.pitch.matrixWorld)
+      assert.equal(obstacle(parts,undefined,i,start,end)?.name,undefined,[r,j,tube,i].join('/'))
+    }
+  }
+})

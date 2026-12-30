@@ -773,7 +773,7 @@ export class Rig {
     if (!tu || tu.fixed) return;
     this.dirty = true;
     tu.pitch.rotation.z += (ang - tu.pitch.rotation.z) * Math.min(1, dt * rate);
-    if (tu.depression || tu.elevation) limitPitch(tu,tu.pitch.rotation.z);
+    if (tu.depression || tu.elevation || tu.apron) limitPitch(tu,tu.pitch.rotation.z);
   }
   muzzleWorld(mount: number, out: THREE.Vector3, b = 0): THREE.Vector3 | null {
     const ms = this.turrets[mount]?.muzzles;

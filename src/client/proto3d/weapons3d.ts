@@ -40,6 +40,9 @@ export interface Turret {
   /** A secondary trunnion turns relative to this common race. The
    * clearance cam beneath it follows the race's hull-relative angle. */
   table?: THREE.Group;
+  /** The sight must look over the outer cheek at this radius. Both
+   * dimensions are in hull space, before the game scale is applied. */
+  apron?: { radius:number; level:number };
   atStop?: boolean;
   /** A paired arm has its own horizontal trunnion. Train the shared
    * torso on the target and converge at this pin instead of the waist. */
@@ -270,7 +273,7 @@ export function aimTurret(t: Turret, lx: number, lz: number, dt: number, rate = 
     const angle = THREE.MathUtils.clamp(Math.atan2(pin.z,range-pin.x),-t.shoulderArc,t.shoulderArc);
     t.pitch.rotation.y += (angle-t.pitch.rotation.y)*Math.min(1,dt*rate);
   }
-  if (t.depression || t.elevation) limitPitch(t,t.pitch.rotation.z);
+  if (t.depression || t.elevation || t.apron) limitPitch(t,t.pitch.rotation.z);
   // A cam tied to actual bearing clears the rear deck, even if the
   // target reverses midway through a turn. Both guns ride the same race.
   if (t.lift) {
@@ -300,19 +303,19 @@ export function aimPod(t: Turret, hostYaw: number, localAngle: number, dt: numbe
   if (t.shoulderArc) {
     const stop = THREE.MathUtils.clamp(want, -t.shoulderArc,t.shoulderArc);
     t.yaw.rotation.y += (stop-t.yaw.rotation.y)*Math.min(1,dt*rate);
-    if (t.depression || t.elevation) limitPitch(t,t.pitch.rotation.z);
+    if (t.depression || t.elevation || t.apron) limitPitch(t,t.pitch.rotation.z);
     return Math.abs(want-t.yaw.rotation.y);
   }
   if (t.roofRing) {
     const delta = want - t.yaw.rotation.y;
     const arc = Math.atan2(Math.sin(delta), Math.cos(delta));
     t.yaw.rotation.y += arc * Math.min(1, dt * rate);
-    if (t.depression || t.elevation) limitPitch(t,t.pitch.rotation.z);
+    if (t.depression || t.elevation || t.apron) limitPitch(t,t.pitch.rotation.z);
     return Math.abs(arc) * (1 - Math.min(1, dt * rate));
   }
   const tgt = Math.max(-0.4, Math.min(0.4, want));
   t.yaw.rotation.y += (tgt - t.yaw.rotation.y) * Math.min(1, dt * rate);
-  if (t.depression || t.elevation) limitPitch(t,t.pitch.rotation.z);
+  if (t.depression || t.elevation || t.apron) limitPitch(t,t.pitch.rotation.z);
   return Math.abs(want - t.yaw.rotation.y);
 }
 interface ShotCycle {

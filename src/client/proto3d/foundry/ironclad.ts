@@ -7,7 +7,8 @@ import type {Battery} from './fieldBattery.ts'
 // Four track packs carry a bridge between them. The long raked arms pass
 // either side of the gun lanes. The short aft trucks carry the magazines.
 // This leaves a well for a single centreline gun at maximum depression.
-const ring=522,axle=497,rise=327
+const ring=522,rise=327,closeStroke=643
+const axleHeight=(stacked:boolean)=>stacked?862:497
 const pivot=bastionPivot*1000
 
 function skid(a:Carving,s:number){
@@ -420,12 +421,27 @@ function magazine(a:Carving,s:number,lane:number){
   }
 }
 
-function traverse(far:boolean,offset:number){
+function traverse(far:boolean,offset:number,stacked:boolean){
   const a=billet(far)
-  const {rod,stock}=a,p=offset*1000,n=far?14:36
+  const {rod,stock}=a,p=offset*1000,n=far?14:36,axle=axleHeight(stacked)
   // The center mount carries two vertically stacked 120s. Leave the
   // entire lower jacket clear when depressing over the tail. On the
   // paired cradle the rifles pass outside the raised center boss.
+  // A two-stage jack carries the breech out of the well on approach.
+  // The long splines are hidden inside the hull at normal gun range.
+  if(stacked){
+    rod('steel',[0,-closeStroke-45,0],[0,-302,0],472,508,n)
+    rod('recess',[0,-566,0],[0,-509,0],538,543,n)
+    rod('steel',[0,-513,0],[0,-271,0],537,562,n)
+    rod('trim',[0,-535,0],[0,-515,0],541,539,n)
+    if(!far)for(let j=0;j<8;j++){
+      const theta=(j+.5)*Math.PI*.25,x=Math.cos(theta),z=Math.sin(theta)
+      rod('steel',[478*x,-closeStroke-14,478*z],[495*x,-538,495*z],43,49,10)
+      rod('trim',[491*x,-623,491*z],[493*x,-535,493*z],37,39,10)
+      rod('steel',[540*x,-519,540*z],[557*x,-364,557*z],58,46,8)
+      rod('recess',[546*x,-452,546*z],[593*x,-452,593*z],27,22,10)
+    }
+  }
   rod('steel',[0,-rise-61,0],[0,p?102:-94,0],522,574,n)
   rod('recess',[0,-171,0],[0,p?-65:-103,0],572,584,n)
   if(p){
@@ -490,6 +506,26 @@ function traverse(far:boolean,offset:number){
     stock('steel',[[-567,123,268,72,w-16],[-278,89,499,86,w+21],[-101,93,637,102,w+41],[98,116,623,91,w+46],[302,114,411,66,w+43],[493,76,218,58,w]],.14)
     stock('armor',[[-392,171,341,48,w+39],[-146,124,529,83,w+113],[56,161,574,91,w+124],[139,128,474,94,w+97]],.13)
     stock('armor',[[147,137,467,91,w+94],[341,86,359,86,w+68],[573,89,182,42,w+24]],.13)
+    if(stacked){
+      // Axle over a split, deep-web fork. Keep the front of the web
+      // clear for the lower slide and tie its aft face to the magazine.
+      stock('steel',[[-734,266,471,74,w+4],[-434,333,644,116,w+28],[-162,372,929,113,w+46],
+        [34,406,1002,98,w+48],[172,347,826,102,w+51],[312,269,492,71,w+58]],.18)
+      stock('armor',[[-514,436,573,50,w+136],[-187,511,836,77,w+161],
+        [54,593,897,58,w+149],[198,391,612,32,w+152]],.16)
+      rod('steel',[-718,348,w+105],[-328,565,w+158],53,46,far?7:13)
+      rod('trim',[-331,563,w+158],[-124,682,w+163],37,29,far?7:13)
+      if(!far){
+        panel('recess',w+220,13,[[-339,569],[-176,562],[-42,719],[-166,782]],.14)
+        panel('steel',w+231,14,[[-304,578],[-187,579],[-81,711],[-151,733]],.12)
+        rod('steel',[47,945,w+74],[-182,866,w+78],27,27,12)
+        rod('trim',[-172,869,w+78],[-413,647,w+92],20,19,12)
+        for(const x of [-177,152]){
+          rod('steel',[x,542,w+189],[x,542,w+226],38,33,12)
+          rod('recess',[x,542,w+225],[x,542,w+235],19,17,6)
+        }
+      }
+    }
     rod('steel',[0,axle,p+178],[0,axle,w+174],159,149,far?10:24)
     rod('recess',[0,axle,w+173],[0,axle,w+209],142,139,far?10:24)
     if(p)rod('steel',[0,axle,0],[0,axle,p-144],136,122,far?9:18)
@@ -536,9 +572,13 @@ function traverse(far:boolean,offset:number){
   return a.finish()
 }
 
-export function ironclad(far:boolean):Battery {
+export function ironclad(far:boolean,stacked=false):Battery {
   return {hull:bridge(far),gear:'treads',equipment:(body,bake)=>intakes(body,bake,far),
-    deck:slot=>traverse(far,slot),ring:ring*.001,axis:axle*.001,rise:rise*.001,
+    // The lower jacket must stay clear of the fender at full retraction.
+    // Use the actual slide height and moving race for the firing stop.
+    apron:2.50,convergence:.476,
+    approach:stacked?{start:6.8,end:3.46}:undefined,
+    deck:slot=>traverse(far,slot,stacked),ring:ring*.001,axis:axleHeight(stacked)*.001,rise:(stacked?closeStroke:rise)*.001,
     finish:[0x646f74,0x766958],
     fit(id,side){
       const weapon=bridgeGun(id,side,far)

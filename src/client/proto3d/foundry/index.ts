@@ -146,7 +146,7 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
     return rig;
   }
   if(ch.id==='bastion' && drive==='treads' && (arms.length<2||arms.length===2&&primary.id===arms[1].id))
-    return fieldBattery(design,team,far,L,W,S,seed,mods,sockets,shot,shadow,ironclad(far),foundryScale(S));
+    return fieldBattery(design,team,far,L,W,S,seed,mods,sockets,shot,shadow,ironclad(far,primary?.id==='twin120'),foundryScale(S));
   if(ch.id==='riot' && drive==='treads')
     return fieldBattery(design,team,far,L,W,S,seed,mods,sockets,shot,shadow,riot(far,arms.length>1),foundryScale(S));
   if(ch.id==='striker' && drive==='spider')
