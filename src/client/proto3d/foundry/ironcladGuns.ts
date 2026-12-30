@@ -1,5 +1,6 @@
 import {smoothbore} from './smoothbore.ts'
-import {Object3D} from 'three'
+import {Object3D,type Group} from 'three'
+import {projectorWorks} from './projectorWorks.ts'
 import {energyProjector} from './energyProjectors.ts'
 import {billet,type Carving} from './outriderMill.ts'
 
@@ -16,7 +17,7 @@ function lock(a:Carving,id:string,side:number){
   for(const s of [-1,1]){
     const {stock,panel,rod,lathe}=a.sides(s)
     stock('armor',[[-561,top-148,top-74,47,167],[-319,top-164,top+33,59,197],[-36,top-109,top+31,53,194],[213,top-124,top-18,43,177]],.12)
-    stock('armor',[[223,top-124,top-23,41,174],[409,top-176,top-52,63,183],[end+72,top-183,top-102,21,123]],.13)
+    stock('armor',[[223,top-124,top-23,41,174],[409,top-176,top-52,63,183],[end+72,top-183,top-102,21,twin?141:123]],.13)
     stock('team',[[-214,top-113,top+37,64,192],[-139,top-124,top+37,58,195]],.13)
     rod('steel',[0,0,164],[0,0,324],151,135,far?10:22)
     stock('steel',[[23,foot+17,foot+98,41,204],[201,foot-23,foot+47,61,233],[end+112,foot*.74,foot*.62+38,37,168]],.15)
@@ -90,6 +91,72 @@ function barrel(a:Carving,y:number,exit:number,r:number,id:string){
   }
 }
 
+// Capture the stacked sliding jackets in a common forward guide. The
+// space between bore axes has to admit either jacket through
+// the complete recoil stroke while the other tube stays at battery.
+function twinGuide(gun:Group,far:boolean){
+  const m=projectorWorks(far).section(gun)
+  for(const s of [-1,1]){
+    const y=119*s
+    m.turn('steel',y,0,far?[[577,94],[577,137],[715,123],[715,94],[577,94]]:
+      [[562,114],[562,119],[573,124],[643,124],[662,120],[706,120],
+        [716,125],[729,125],[733,119],[729,114],[562,114]],24)
+    // The front register sits past the moving heat jacket. The struts
+    // meet on either side, leaving the sleeve between the two bores open.
+    m.turn('steel',y,0,far?[[1374,77],[1374,96],[1486,96],[1486,77],[1374,77]]:
+      [[1374,78],[1374,89],[1392,97],[1437,97],[1459,87],[1484,87],
+        [1491,81],[1491,78],[1374,78]],far?24:20)
+    const c=m.sides(s)
+    if(far){
+      // One continuous web carries both annuli beyond inspection range.
+      c.panel('steel',117,43,[[397,-128],[726,-165],[1407,-142],
+        [1446,97],[414,158]])
+      c.panel('armor',151,28,[[481,-32],[1104,-89],[1351,-34],[762,62],[477,100]])
+      c.rod('steel',[1414,-119,115],[1414,119,115],31,31,6)
+      continue
+    }
+    // Only the outer halves have room for the extra armour shell.
+    m.casing('armor',y,0,s<0?Math.PI:0,2.84,
+      [[457,119],[476,141],[555,153],[622,144],[703,129],[711,118]],s*26,12)
+    c.stock('steel',[[366,-86,112,36,181],[496,-143,129,52,169],
+      [654,-117,126,31,153],[733,-80,83,24,143],[896,-41,47,16,132]],.16)
+    c.panel('armor',158,34,[[422,-43],[583,-112],[708,-85],[804,-17],[783,24],
+      [559,126],[441,108]],.14)
+    c.stock('steel',[[698,-61,63,23,146],[884,-28,45,23,141],[1194,-60,16,20,143],
+      [1365,-105,102,31,117],[1447,-107,109,23,103]],.18)
+    c.panel('armor',141,31,[[710,-48],[1097,-92],[1324,-84],[1418,-43],
+      [1256,-14],[855,39],[703,52]],.132)
+    c.stock('armor',[[1306,-75,82,22,130],[1389,-138,154,29,107],
+      [1436,-156,149,26,101],[1473,-86,101,21,100]],.18)
+    c.rod('steel',[715,98,162],[942,146,160],28,26,14)
+    c.rod('trim',[931,144,160],[1211,133,152],16,15,14)
+    c.rod('steel',[1181,134,153],[1364,96,133],23,27,14)
+    c.rod('brass',[1181,134,153],[1200,131,151],24,24,14)
+    c.panel('steel',170,9,[[842,-40],[1019,-68],[1192,-63],[1068,-24],[861,0]],.18)
+    c.rod('steel',[1394,83,118],[1394,83,156],31,26,12)
+    c.rod('trim',[1394,83,155],[1394,83,164],17,17,6)
+    m.band('trim',y,0,1459,1472,89,2,18)
+    // The lower piston rod on the cradle ends in an eye, pinned through
+    // this cheek. A capped pressure return is visible above the guide.
+    c.stock('steel',[[601,-169,-33,35,175],[682,-224,-71,56,189],
+      [759,-220,-91,42,197],[797,-176,-131,24,185]],.18)
+    c.rod('steel',[725,-188,159],[725,-188,249],43,39,16)
+    c.rod('trim',[725,-188,245],[725,-188,259],28,24,18)
+    c.rod('recess',[725,-188,258],[725,-188,262],14,14,6)
+    c.panel('steel',190,11,[[463,-23],[606,-71],[689,-39],[705,0],[528,72],[472,54]])
+    c.rod('steel',[462,158,173],[693,118,159],29,26,16)
+    c.rod('trim',[514,149,170],[562,141,167],31,31,16)
+    c.rod('steel',[687,119,162],[727,87,139],25,23,14)
+    for(const [x,y] of [[514,19],[652,-23]]){
+      c.rod('trim',[x,y,199],[x,y,216],21,18,10)
+      c.rod('recess',[x,y,212],[x,y,219],11,11,6)
+    }
+    m.casing('trim',y,0,s<0?Math.PI:0,3.28,[[674,120],[678,127],[691,126],[693,120]],0,15)
+    m.conduit('steel',8,[[408,177,171*s],[466,189,170*s],[562,175,168*s],[624,142,152*s]])
+  }
+  m.seal()
+}
+
 export function bridgeGun(id:string,side:number,far:boolean){
   const twin=id==='twin120',fast=id==='autocannon',hot=id==='plasma'
   if(!twin&&!hot&&!fast&&id!=='cannon75')return
@@ -115,6 +182,7 @@ export function bridgeGun(id:string,side:number,far:boolean){
     return gun
   }
   if(twin){
+    twinGuide(gun,far)
     const pair=smoothbore('twin120',far,'stack')
     gun.userData.boreDiameter=pair.userData.boreDiameter
     for(const slide of [...pair.children]){

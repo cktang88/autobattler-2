@@ -1,12 +1,70 @@
 import {Group} from 'three'
-import {hinge} from './actuator.ts'
+import {hinge,slide} from './actuator.ts'
 import {siegeReturn} from './batteryHandling.ts'
-import {billet} from './outriderMill.ts'
+import {billet,type Carving} from './outriderMill.ts'
 
 // Width between the elevation bearings is dictated by the loading system.
 // The outer drive casing moves outboard with a wider cassette.
 export function siegeJaw(id:string){
   return id==='mlrs'?438:id==='barrage'?380:id==='firebomb'?326:298
+}
+
+// A dished slewing race carries a collector beneath the falling block.
+// Keep the aft channel below the fall of the block. Only the forward
+// stops stand proud, beyond the swept arc of the elevating loader.
+function raceWell(a:Carving,port:number,rack:boolean,handling:Group) {
+  const {stock,rod,far}=a
+  rod('steel',[0,112,0],[0,121,0],598,598,far?16:38)
+  rod('recess',[0,117,0],[0,123,0],552,549,far?16:38)
+  const bed=rack?283:port-91
+  for(const s of [-1,1]){
+    const c=a.sides(s)
+    if(far){
+      c.stock('steel',[[-436,112,126,134,241],[91,110,127,211,297],[465,110,137,82,173]])
+      continue
+    }
+    // Break the wear plate at the drain. Both halves tuck under the
+    // elevation webs, then follow the rim back into the ram foot.
+    c.stock('steel',[[-463,112,126,64,184],[-325,110,127,136,227],
+      [21,110,127,162,256],[349,111,131,123,227],[501,113,130,37,134]],.12)
+    c.stock('armor',[[-432,114,126,52,315],[-266,110,126,107,387],
+      [144,109,126,128,389],[347,110,136,88,325],[482,112,140,37,206]],.15)
+    c.stock('steel',[[151,121,139,37,bed],[219,118,155,52,bed],[411,118,155,49,bed],
+      [485,116,148,43,bed-35],[516,115,139,18,bed-78]],.143)
+    c.stock('recess',[[175,143,152,26,bed],[239,147,153,31,bed],[432,143,153,29,bed]],.12)
+    c.rod('trim',[176,159,bed],[451,160,bed],14,14,14)
+    for(const x of [184,446]){
+      c.stock('armor',[[x-42,134,158,33,bed],[x-27,128,188,47,bed],
+        [x+21,128,185,47,bed],[x+36,134,151,38,bed]],.19)
+      c.rod('steel',[x,162,bed-53],[x,162,bed+54],17,17,10)
+      c.rod('trim',[x,184,bed],[x,193,bed],12,11,6)
+    }
+    // Roller fairleads, flush in the channel of the breech drain.
+    c.stock('steel',[[-458,117,127,9,54],[84,116,127,14,68],[282,119,140,18,81]],.11)
+    for(const x of [230,323,396]){
+      c.rod('steel',[x,126,77],[x,126,bed-48],17,17,10)
+      c.rod('trim',[x,126,104],[x,126,bed-67],19,19,12)
+    }
+    if(rack){
+      c.stock('steel',[[-671,217,325,158,bed+83],[-301,174,247,94,bed+92]])
+      c.rod('steel',[-635,288,bed+92],[-291,277,bed+98],37,29)
+    }
+  }
+  // The scoop retracts along both rails with the falling block and
+  // carries the spent packing clear of the feed. Rocket pods stay open.
+  if(far||rack)return
+  const scoop=billet(false)
+  scoop.stock('steel',[[242,148,159,bed-13],[309,148,164,bed-17],[339,148,169,bed-53]],.15)
+  scoop.stock('armor',[[249,149,158,bed-89],[269,149,171,bed-94],[302,149,177,bed-106],
+    [337,145,160,bed-131]],.09)
+  scoop.rod('steel',[264,161,1-bed],[264,161,bed-1],11,11,12)
+  for(const s of [-1,1]){
+    const c=scoop.sides(s)
+    c.lathe('steel',159,bed,[[231,19],[243,29],[286,27],[299,21]],14)
+    c.lathe('brass',159,bed,[[252,30],[265,30]],14)
+    c.rod('steel',[271,154,bed-66],[271,177,bed-66],14,13,6)
+  }
+  handling.add(slide(scoop.finish(),'feed',.092,0,0))
 }
 
 export function siegeTraverse(far:boolean,id:string,axis:number){
@@ -19,7 +77,7 @@ export function siegeTraverse(far:boolean,id:string,axis:number){
   // recoil. Everything outside the race has to clear the periscopes.
   rod('steel',[0,18,0],[0,84,0],711,747,n)
   rod('armor',[0,78,0],[0,119,0],730,681,n)
-  rod('recess',[0,115,0],[0,127,0],589,584,n)
+  raceWell(a,port,rack,handling)
   if(!far){
     rod('trim',[0,64,0],[0,75,0],748,748,n)
     for(let i=0;i<24;i++){
@@ -158,19 +216,6 @@ export function siegeTraverse(far:boolean,id:string,axis:number){
       lathe('steel',y,beam+6,[[-1381,43],[-1381,53],[-1351,61],[-1338,62]],16)
       lathe('recess',y,beam+6,[[-1384,34],[-1378,36]],14)
       if(!rack)lathe('brass',y,beam+6,[[-1386,19],[-1383,19]],12)
-    }
-  }
-  // The elevation sill exposes two captured guide rails on the floor
-  // of the rotating service well. Leave the centre free at recoil.
-  if(!far)for(const s of [-1,1]){
-    const c=a.sides(s),z=port-89
-    const end=rack?322:480
-    c.stock('steel',[[end-301,124,151,45,z],[end,114,166,41,z]])
-    c.rod('trim',[end-261,155,z],[end-31,157,z],13)
-    for(const x of [end-256,end-33])c.rod('armor',[x,131,z],[x,178,z],22,19,8)
-    if(rack){
-      c.stock('steel',[[-671,217,325,158,z+17],[-301,174,247,94,z+26]])
-      c.rod('steel',[-635,288,z+26],[-291,277,z+32],37,29)
     }
   }
   // Folding panoramic sight on the command side, radio junction and
