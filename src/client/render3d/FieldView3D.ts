@@ -394,6 +394,7 @@ const LOOK = {
   /** cluster cargo shell: dull grey canister, yellow bands */
   cluster: look([0.24, 0.25, 0.22], [1, 0.78, 0.08], SHELL_PAT.rings, [1.6, 0.6, 0.15]),
   /** Dark steel, copper and brass driving bands. Only the base tracer burns white-hot. */
+  grenade: look([.105,.128,.074], [.63,.452,.134], SHELL_PAT.driving, [1.83,.68,.134]),
   pressure: look([.1,.117,.117], [.63,.57,.37], SHELL_PAT.jacket, [1.7,.61,.16]),
   he: look([.094,.115,.071], [.56,.346,.143], SHELL_PAT.jacket, [2.1,.57,.134]),
   siege: look([.099, .119, .14], [.72, .31, .13], SHELL_PAT.jacket, [2.6, .75, .12], .025),
@@ -1996,7 +1997,7 @@ export class FieldView3D implements BattleView {
               const bar = (st.def?.pellets ?? 1) > 1;
               length = p.kind !== 'arc' ? st.shellLength * fitted / st.rw
                 : fitted * (st.fam === 'cluster' ? 4.2 : st.fam === 'mortar' ? 2.7 : st.fam === 'firebomb' ? 2.6 :
-                  st.fam === 'grenade' ? 1.3 : st.def?.mount === 'XL' ? 4.4 : bar ? 3.6 : 5);
+                  st.fam === 'grenade' ? 1.96 : st.def?.mount === 'XL' ? 4.4 : bar ? 3.6 : 5);
             }
           }
         }
@@ -2249,15 +2250,19 @@ export class FieldView3D implements BattleView {
             break;
           }
           switch (st.fam) {
-            // Keep all eight projectiles on their simulated paths, one
-            // streak each. Near the choke, the overlapping pellets are
-            // a single glint that resolves as their trajectories diverge.
+            // One tracer in a shot cup. The other seven catch the light
+            // intermittently as the cone opens. All eight still follow
+            // the individual simulation paths and disappear on contact.
             case 'shotgun': case 'flechette': {
-              const darts = st.fam === 'flechette';
-              const glint = ((p.id * 5) & 7) / 7;
-              const hot = (.6 + glint) * (.64 + Math.min(.87, flown * .65));
-              const length = st.rw * (darts ? 15 : 6.2) * (.43 + .69 * glint);
-              roundT(length, w * (darts ? .8 : 1.14), r * hot, g * hot, bl * hot);
+              if (flown<.001) break;
+              const darts=st.fam==='flechette';
+              const marker=((p.id + ((p.shot ?? 0) >>> 3)) & 7)===0;
+              const open=clamp(flown*.86,.04,1);
+              const glint=.5+.5*Math.sin(rec.seed+age*(darts ? 18 : 29));
+              const gain=marker ? .88 : (.065+.36*glint*glint)*open;
+              const length=st.rw*(darts ? 8.2 : 4.1)*(marker ? 1.12 : .38+.53*glint);
+              if (!marker) proj.side=undefined;
+              roundT(length,w*(marker ? .56 : .32),r*gain,g*gain,bl*gain);
               break;
             }
             case 'ac': roundT(st.rw * (T ? 12 : 9), w, r, g * 0.9, bl * 0.8); break; // HE autocannon: every round a glowing slug
@@ -2312,11 +2317,15 @@ export class FieldView3D implements BattleView {
         }
         case 'arc': {
           switch (st.fam) {
-            case 'grenade': { // small olive grenade tumbling end over end with a fuse spark
-              const a = age * 14 + rec.seed, c = Math.cos(a);
-              const d = rec.fitted ? rec.diameter : .1, turn = inTube ? 1 : c;
-              proj.body(X, H, Z, dx * turn, inTube ? dy : Math.sin(a), dz * turn, d*1.3, d, 0.35, 0.42, 0.25);
-              trailAlong(0, 'spark', 0.8, 0.25);
+            case 'grenade': {
+              // Spin-stabilised 40 mm round. The short tracer is in the
+              // base. A live fuse does not leak burning sparks in flight.
+              const d=rec.fitted ? rec.diameter : .1, len=1.96*d;
+              proj.shell('ogive',X,H,Z,dx,dy,dz,len,d,rec.seed+age*12,LOOK.grenade);
+              const base=len*.5, tail=Math.min(flown,base+3.8*d);
+              if (!inTube && tail>base) {
+                proj.round(bx(tail),by(tail),bz(tail),bx(base),by(base),bz(base),.26*d,1.39,.67,.215);
+              }
               break;
             }
             case 'firebomb': { // incendiary bomb already alight: a flickering orange-red casing, a flame tongue off the tail, embers

@@ -102,3 +102,19 @@ test('paired pressure guns deliver distinct waves while each barrel respects its
     if (i>=2) assert.ok(DT*(times[i]-times[i-2])>=1.7-DT);
   }
 });
+
+test('the eight pellets separate along the flight path without changing their assigned shot or nominal range',()=>{
+  for (const [gun,speed,spread] of [['flechette',30,.065],['shotgun',20,.11]] as const) {
+    const battle=screen(gun);
+    const shots=battle['projs'].filter(p=>p.moduleId===gun);
+    assert.equal(shots.length,8);
+    assert.equal(new Set(shots.map(p=>p.shot)).size,1);
+    assert.equal(new Set(shots.map(p=>p.speed)).size,8);
+    assert.ok(shots.some(p=>p.speed>speed) && shots.some(p=>p.speed<speed));
+    for(const p of shots){
+      assert.ok(Math.abs(p.speed/speed-1)<=spread);
+      assert.ok(Math.abs(Math.hypot(p.vx,p.vy)-p.speed)<1e-6);
+      assert.ok(p.maxDist>=8);
+    }
+  }
+});

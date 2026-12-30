@@ -469,3 +469,47 @@ test('each 155 mm gun launches the shell its magazine and liner can actually hol
     }
   }
 });
+
+test('each eight-round cup carries one bright marker while tracking every pellet from the same bore', () => {
+  for(const id of ['shotgun','flechette']){
+    const { rounds, fire, view } = scene();
+    const shots=Array.from({length:8},(_,i)=>({...projectile('bullet',id,10+i),y:8+(i-3.5)*.1,shot:10}));
+    fire(...shots);
+    assert.equal(rounds.length,0);
+    for(const p of shots) {
+      const r=view.projRec.get(p.id);
+      assert.deepEqual([r.sx,r.y0,r.sz],[4,6,8]);
+      p.progress=.78;
+      p.x+=1;
+    }
+    view.time+=.081;
+    fire(...shots);
+    assert.equal(rounds.length,8);
+    const widths=rounds.map(r=>r[6]).sort((a,b)=>b-a);
+    assert.ok(widths[0]>1.5*widths[1]);
+    assert.equal(widths[1],widths.at(-1));
+    for (const [i,s] of shots.entries()){
+      const r=view.projRec.get(s.id);
+      assert.deepEqual(rounds[i].slice(3,6),[r.px,r.lastH,r.py]);
+    }
+  }
+});
+
+test('a grenade follows the local tangent until impact, with the tracer behind the base', () => {
+  const {fire,rounds,view}=scene();
+  const bodies:(number[])[]=[];
+  view.fx.proj.shell=(_:string,...s:number[])=>bodies.push(s);
+  const p=projectile('arc','grenade');
+  fire(p);
+  assert.equal(rounds.length,0);
+  for(const q of [.32,.5,.68,.91]){
+    p.progress=q;
+    view.time+=.047;
+    const r=fire(p);
+    const [x,y,z,dx,dy,dz,length]=bodies.at(-1)!;
+    const dir=new Vector3(dx,dy,dz);
+    assert.ok(dir.dot(new Vector3(r.dx,r.dy,r.dz))>.9999);
+    const base=new Vector3(x,y,z).addScaledVector(dir,-length/2);
+    assert.ok(base.distanceTo(new Vector3().fromArray(rounds.at(-1)!,3))<1e-5);
+  }
+});

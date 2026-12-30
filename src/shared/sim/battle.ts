@@ -2347,7 +2347,7 @@ export class Battle {
     const pellets = Math.max(1, def.pellets ?? 1);
     const c = Math.cos(aim), s = Math.sin(aim);
     const err = w.spread * Math.min(1.2, dist0 / Math.max(1, w.range)) * (t && this.ints[t.id].jammed ? 2 : 1);
-    const speed = def.projectileSpeed ?? 15;
+    const muzzleSpeed = def.projectileSpeed ?? 15;
     const air = kind === 'arc' || kind === 'flame' ? false : t ? t.flying : !w.hitG;
     // overkill bookkeeping: what one round is expected to deal to the target it was fired at. Rounds point defense can
     // shoot down are not counted on while the target sits under a PD umbrella: a squad holding fire for the one
@@ -2370,7 +2370,7 @@ export class Battle {
     const shot = this.nextProjId;
     if (fire) fire.shot = shot;
     for (let k = 0; k < pellets; k++) {
-      let tx = ax, ty = ay;
+      let tx = ax, ty = ay, speed = muzzleSpeed;
       if (salvoN > 1 && kind !== 'missile') {
         // salvo cloud: each round lands at a random point of an ellipse around the aim point (longer along the line of
         // fire, where rockets scatter most) -- the best of a few uniform-in-disc candidates, the one farthest from
@@ -2401,7 +2401,12 @@ export class Battle {
         const e1 = pellets > 1
           ? ((k + 0.5) / pellets - 0.5) * 2 * err + (this.rng() - 0.5) * (err / pellets)
           : (this.rng() + this.rng() - 1) * err;
-        const e2 = (this.rng() + this.rng() - 1) * err * 0.6;
+        // The long and short pellets separate into a shot string.
+        // Use the existing longitudinal dispersion for both speed and
+        // aim, keeping one source of truth for impacts and visuals.
+        const longitudinal = this.rng() + this.rng() - 1;
+        const e2 = longitudinal * err * 0.6;
+        if (pellets > 1 && kind === 'bullet') speed *= 1 + longitudinal * (def.pierce ? .065 : .11);
         tx = ax - s * e1 + c * e2;
         ty = ay + c * e1 + s * e2;
       }
