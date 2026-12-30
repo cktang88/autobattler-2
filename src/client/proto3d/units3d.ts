@@ -49,7 +49,7 @@ export function contactShadow(L: number, W: number, wheels?: Parameters<typeof w
   // Outriggers extend past the hull and need a transparent border around
   // each contact, even at the outer corner of the spider stance.
   const spider = key === 'arachne/spider' || key === 'broodmother/spider';
-  const walker = spider || /^(titan|lance|monolith)\/titanlegs$/.test(key);
+  const walker = spider || /^(titan|citadel|lance|monolith)\/titanlegs$/.test(key);
   const extent = spider ? 1.86 : walker ? 1.5 : 1.2;
   const density = 1.2 / extent;
   // An articulated shoe gets a live contact in the same instanced draw

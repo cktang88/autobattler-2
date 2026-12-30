@@ -28,6 +28,7 @@ import { fieldBattery } from './fieldBattery.ts'
 import {train} from './train.ts'
 import {trainLatch} from './trainHardware.ts'
 import {monarch} from './monarch.ts'
+import { citadelKeel, plantCitadel } from './citadelLegs.ts'
 import { citadelPlan, citadelHull, citadelBearing, citadelDepression } from './citadel.ts'
 import { monarchSeats } from './redoubt.ts';
 import { turretBeds } from './armor.ts';
@@ -59,7 +60,7 @@ import { cast } from './metal.ts';
 const enamel:Record<string,readonly [number,number]>={
   centipede:[0x617480,0x756c5d],
   crab:[0x738187,0x847462],
-  citadel:[0x62747e,0x806e64],
+  citadel:[0x9b9e98,0xa69887],
   arachne:[0x657379,0x7d6d5d],
   monolith:[0x64717b,0x74665c],
   lance:[0x657781,0x736b60],
@@ -119,8 +120,8 @@ function shot(m:ModuleDef):Turret['shot'] {
 export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:number,w:number,base?:T.Group)=>T.Mesh):Unit3D{
   const ch=CHASSIS_BY_ID.get(design.chassis)!;
   const [artWidth,L]=artBox(ch), S=ch.size;
-  // Citadel’s four independent corner drives extend outside the old deck.
-  // Narrow the 3D frame and all of its yaw pivots together to fit its lane.
+  // Citadel's knee hubs and shoulder drives sit outside the arm span.
+  // Scale all four hips and both yaw pins with the same lateral datum.
   const W=ch.id==='citadel'?artWidth*.874:artWidth;
   const flying=(ch.domain??'ground')!=='ground'||MOBILITY_BY_ID.get(design.mobility)?.kind==='air';
   const drive=/legs|jump/.test(design.mobility)?'legs':design.mobility==='gravlift'?'hover':design.mobility;
@@ -189,13 +190,13 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
   const matriarch=ch.id==='broodmother' && drive==='spider'
   const k=Math.min(W/11.7,L/9.7)
   const siegeWalker=matriarch && system==='siege240'
-  const gear=light||matriarch?new T.Group():arachnid&&drive==='spider'?spiderCarriage(ch.id,far):
+  const gear=fortress||light||matriarch?new T.Group():arachnid&&drive==='spider'?spiderCarriage(ch.id,far):
     plane?aviationGear(ch.id,far,W/L):runningGear(drive,seed,far,ch.id,L/suspension);
   base.scale.set(plane||light?W:L,plane?W:suspension,W*(drive==='spider'?(ch.id==='crab'?.71:.76):1));
   if(weaver)base.scale.z=W
   let tris=0;
   const gait=light?walkingDrive(ch.id,gear,base,bake,far):undefined
-  const clearance=matriarch||flying?0:gait?gait.height*suspension:-new T.Box3().setFromObject(gear,true).min.y*suspension;
+  const clearance=fortress?citadelKeel*W:matriarch||flying?0:gait?gait.height*suspension:-new T.Box3().setFromObject(gear,true).min.y*suspension;
   body.position.y=base.position.y=clearance;
   root.add(body,base);
 
@@ -213,6 +214,7 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
     bake(key,src,dst,k*12,k*12,k*12)
   }
   if(matriarch)base.scale.setScalar(1)
+  const columns=fortress && plantCitadel(base,far,W,3.2*(.2+.2*S)/foundryScale(S),bake)
   const walk=matriarch && mountMatriarchLegs(base,far,k,castMetric)
   const presses:ReturnType<typeof walkingPress>[]=[]
   const moving:T.Group[]=[];
@@ -322,7 +324,7 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
       const p=fortress.stations[i]
       yaw.position.set(p.x,p.y,p.z).multiplyScalar(W)
       pitch.position.set(p.lead,p.height,0).multiplyScalar(W)
-      if(p.capital)t.lift={rest:p.y*W,stroke:.108*W,start:.49,end:-.63}
+      if(p.capital)t.lift={rest:p.y*W,stroke:(p.side?.208:.136)*W,start:.956,end:.17}
       t.depression=citadelDepression(p)
       bake('bearing'+index,citadelBearing(far,p),yaw,W,W,W)
       const gun=buildGun(mod.id,seed,far,ch.id,p.side||1,p.length/p.breadth)
@@ -874,6 +876,7 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
     animate(time,dt,speed,dir=0,brace=0){
       convoy?.steer(dir)
       if(walk)walk(time,dt,speed,dir)
+      if(columns)columns(time,speed,dir)
       for(const step of presses)step(time,speed,dir,cycle/suspension)
       if(blade)blade.rotation.z=.112*speed
       if(array)array.rotation.y=time*1.2

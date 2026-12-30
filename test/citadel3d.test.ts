@@ -8,7 +8,7 @@ import {obstacle,obstruction,solidsFor} from '../src/client/render3d/bore-cleara
 
 test('Citadel centers a single capital gun and clears its rear sky battery during traverse',()=>{
   for(const far of [false,true]){
-    const unit=buildFoundryUnit({id:'sparse',name:'Citadel',chassis:'citadel',mobility:'megatracks',
+    const unit=buildFoundryUnit({id:'sparse',name:'Citadel',chassis:'citadel',mobility:'titanlegs',
       mounts:[null,'massdriver','heavyflak','cannon',null,null]},0,far,()=>new T.Mesh())
     unit.root.scale.setScalar(foundryScale(unit.S))
     unit.root.updateMatrixWorld(true)
@@ -40,7 +40,7 @@ for(const mounts of [
 ])test('Citadel '+mounts.join('/')+' keeps every bore clear on a moving split traverse',()=>{
   const guns=mounts.flatMap(id=>id?[MODULE_BY_ID.get(id)!]:[])
   for(const far of [false,true]){
-    const unit=buildFoundryUnit({id:'split',name:'Citadel',chassis:'citadel',mobility:'megatracks',mounts},0,far,()=>new T.Mesh())
+    const unit=buildFoundryUnit({id:'split',name:'Citadel',chassis:'citadel',mobility:'titanlegs',mounts},0,far,()=>new T.Mesh())
     unit.root.scale.setScalar(foundryScale(unit.S))
     const meshes:T.Mesh[]=[]
     unit.root.traverse(o=>{if(o instanceof T.Mesh)meshes.push(o)})
@@ -48,6 +48,24 @@ for(const mounts of [
     // Include the trunnion stubs on the firing gun. They flank the
     // moving tubes and must not form a solid axle through either one.
     meshes.forEach((m,i)=>{if(m.name.startsWith('bearing'))parts.owner[i]=-1})
+    // Bound the real swept volume, including the outer walls of each
+    // tube. The greatest forward projection over any elevation is the
+    // vertex's radius in the pitch plane plus the trunnion lead.
+    unit.root.updateMatrixWorld(true)
+    if(guns[1]?.mount==='XL')for(const t of unit.turrets.slice(0,2)){
+      const parent=t.pitch.matrixWorld.clone().invert()
+      const p=new T.Vector3()
+      let sweep=0
+      t.pitch.traverse(part=>{
+        if(!(part instanceof T.Mesh))return
+        const m=parent.clone().multiply(part.matrixWorld),position=part.geometry.attributes.position
+        for(let i=0;i<position.count;i++){
+          p.fromBufferAttribute(position,i).applyMatrix4(m)
+          sweep=Math.max(sweep,Math.hypot(t.pitch.position.x+Math.hypot(p.x,p.y),p.z))
+        }
+      })
+      assert.ok(sweep>unit.W*.39&&sweep<Math.abs(t.yaw.position.z),'full length without crossing the sister gun')
+    }
     const tip=new T.Vector3(),axis=new T.Vector3(),start=new T.Vector3()
     const count=Math.max(...unit.turrets.map(t=>t.muzzles.length))
     for(const degrees of [0,30,60,90,135,150,180,210,225,270,330]){
@@ -88,6 +106,54 @@ for(const mounts of [
           }
         }
       }
+    }
+  }
+})
+
+test('Citadel carries its bridge on four rigid articulated legs and plants each toe before taking weight',()=>{
+  for(const far of [false,true]){
+    const unit=buildFoundryUnit({id:'stride',name:'Citadel',chassis:'citadel',mobility:'titanlegs',
+      mounts:['annihilator','annihilator','cannon','cannon']},0,far,()=>new T.Mesh())
+    unit.root.scale.setScalar(foundryScale(unit.S))
+    unit.root.updateMatrixWorld(true)
+    const legs=unit.root.getObjectsByProperty('name','limb').map(hip=>{
+      const thigh=hip.getObjectByName('thigh')!,shin=hip.getObjectByName('shin')!
+      const shoe=hip.getObjectByName('shoe')!,toe=shoe.getObjectByName('toe')!
+      return {thigh,shin,shoe,toe,knee:shin.position.clone(),ankle:shoe.position.clone().sub(shin.position)}
+    })
+    assert.equal(legs.length,4)
+    const belly=new T.Box3().setFromObject(unit.body.getObjectByName('hull')!,true).min.y
+    const shoulder=unit.turrets[0].pitch.getWorldPosition(new T.Vector3()).y
+    assert.ok(belly>3&&shoulder>6&&shoulder<7)
+    for(const angle of [0,.84,Math.PI/2,Math.PI]){
+      const frames=56,step=1/(1.4*frames)
+      const groundMotion=new T.Vector3(-Math.cos(angle),0,-Math.sin(angle)).multiplyScalar(3.2*(.2+.2*unit.S)*step)
+      const moved=new Set<number>()
+      const last:(T.Vector3|undefined)[]=[]
+      for(let k=0;k<=frames;k++){
+        unit.animate(step*k,.016,1,angle)
+        unit.root.updateMatrixWorld(true)
+        let supporting=0
+        for(const [i,{thigh,shin,shoe,toe,knee,ankle}] of legs.entries()){
+          assert.ok(knee.clone().applyQuaternion(thigh.quaternion).distanceTo(shin.position)<1e-6)
+          assert.ok(ankle.clone().applyQuaternion(shin.quaternion).add(shin.position).distanceTo(shoe.position)<1e-6)
+          const heel=new T.Box3().setFromObject(shoe,true).min.y
+          const front=new T.Box3().setFromObject(toe,true).min.y
+          assert.ok(heel>=-1e-5&&front>=heel-1e-5)
+          if(heel<1e-5){
+            assert.ok(front<1e-5)
+            const at=shoe.getWorldPosition(new T.Vector3()),prev=last[i]
+            if(prev)assert.ok(at.clone().sub(prev).distanceTo(groundMotion)<1e-5,'planted foot slid')
+            last[i]=at
+            supporting++
+          }else{
+            if(heel>.5&&toe.rotation.z>.2)moved.add(i)
+            last[i]=undefined
+          }
+        }
+        assert.ok(supporting>=2)
+      }
+      assert.equal(moved.size,4)
     }
   }
 })

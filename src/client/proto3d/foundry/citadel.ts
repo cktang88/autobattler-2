@@ -1,9 +1,10 @@
+import { columns } from './citadelLegs.ts'
 import { forge } from './walkingPress.ts'
 import type { ModuleDef } from '../../../shared/types.ts'
 
 // The fortress carries either one centerline or two independent capital
-// batteries. Deck layout follows occupied stations, not their order in
-// the editor. Forward close defense and rear sky defense stay separate.
+// batteries. Shoulder layout follows occupied stations independently of
+// slot order. Close defense hangs under the bridge, flak behind it.
 export function citadelPlan(arms:readonly ModuleDef[]){
   const capital=arms.filter(m=>m.mount==='XL').length
   const air=arms.filter(m=>m.mount!=='XL'&&!m.targetsGround).length
@@ -13,19 +14,23 @@ export function citadelPlan(arms:readonly ModuleDef[]){
     if(m.mount==='XL'){
       const twin=capital===2
       const side=twin?(heavy++?1:-1):0
-      const gun=m.id==='annihilator'?.374:m.id==='massdriver'?.386:.379
-      // Put twin journals out over the drives. Their entire swept radius,
+      const gun=m.id==='annihilator'?.368:m.id==='massdriver'?.371:.348
+      // Put twin journals above the front hips. Their entire swept radius,
       // including both apertures, stays on its own side of the keel even
       // when both batteries train inward on opposite targets.
-      const raceScale=twin?.748:1
-      return {side,weapon:m.id,x:twin?.291:.211,z:.424*side,y:.381,lead:.153*raceScale,height:.159,
-        breadth:twin?.183:.287,length:twin?gun*raceScale:gun*1.07,capital:true,air:false,raceScale}
+      const raceScale=twin?.706:1
+      // Keep the trunnion on the authored hardpoint when the shortened
+      // double carriage moves its turntable forward under the receiver.
+      const lead=twin?.047:.082
+      const pin=twin?.405444:.364
+      return {side,weapon:m.id,x:pin-lead,z:.424*side,y:twin?.187:.356,lead,height:.102,
+        breadth:twin?.354:.375,length:twin?gun:gun*1.15,capital:true,air:false,raceScale}
     }
     const aa=!m.targetsGround
     // Leave the stern firing corridor clear for a centerline main gun.
     const side=aa ? air===1 && capital!==1 ? 0 : high++?1:-1 : close===1 ? 0 : low++?1:-1
-    return {side,weapon:m.id,x:aa?-.508:.566,z:side*(aa?.22:.151),y:aa?.383:.019,
-      lead:aa?.062:.022,height:aa?.105:-.046,breadth:.132,length:aa?.148:.132,capital:false,air:aa,raceScale:1}
+    return {side,weapon:m.id,x:aa?-.508:.444,z:side*(aa?.22:.143),y:aa?.366:-.069,
+      lead:aa?.062:.022,height:aa?.105:-.046,breadth:.132,length:aa?.148:.111,capital:false,air:aa,raceScale:1}
   })
   return {capital,air,close,stations}
 }
@@ -34,371 +39,303 @@ type Plan=ReturnType<typeof citadelPlan>
 type Place=Plan['stations'][number]
 type Mill=ReturnType<typeof forge>
 
-// The end drives run on parallel rails, with the torsion shafts crossing
-// the open waist. Armored end castings curl over the return flight. Keep
-// the side runs and every road wheel visible below the service sill.
-function truss(f:Mill,far:boolean) {
-  const {cast,sheet,panel,turn,bolt,pipe,vent}=f
-  cast('steel',[-503,61,151,54,372],[-364,5,206,114,376],
-    [-177,11,217,96,318],[-83,14,191,76,256],[62,29,207,86,279],
-    [211,47,224,113,357],[373,61,168,81,416],[473,92,131,51,413])
-  for(const x of [-307,294]){
-    turn('steel',[x,34,135],[x,34,393],86,76,25)
-    turn('recess',[x,34,247],[x,34,319],91,91,21)
-    turn('steel',[x,34,252],[x,34,281],93,91,24)
-    f.piston([x*.39,90,246],[x*.73,106,412],26)
+// Bridge the forward hip castings with a relieved Y. Two swept arms
+// carry the breeches outboard, leaving clear space under the cab.
+function yoke(f:Mill,far:boolean,twin:boolean){
+  const {turn,sheet,pipe,bolt,cast}=f
+  for(const {x,y,z} of columns){
+    const front=x>0
+    const root=front?147:-168
+    turn('steel',[root,121,38],[x,y,z],76,92,21)
+    turn('steel',[root,124,41],[x*.9,y,236],84,82,24)
+    turn('steel',[x,y,254],[x,y,z+51],102,99,21)
+    turn('recess',[x,y,z-55],[x,y,z-39],107,107,22)
+    turn('armor',[x,y,z-69],[x,y,z-48],104,105,21)
+    // Inboard reaction arm and external hard line under the saddle.
+    f.piston([root-28,103,48],[x-38,y-41,z-55],25)
     if(!far){
-      pipe(8,[x*.71,46,261],[x*.6,36,333],[x*.49,71,383],[x*.44,68,446])
-      turn('steel',[x,48,119],[x,108,201],26,25)
+      turn('brass',[x,y,z-43],[x,y,z-32],103,103,28)
+      turn('steel',[x,y,z-34],[x,y,z-21],109,106,28)
+      for(const d of [-42,34]){
+        pipe(9,[root+d,128,79],[root+d,113,151],[x+d,y-21,211],
+          [x+d,y-54,243],[x+d,y-51,z-36])
+      }
+      for(let j=0;j<10;j++){
+        const a=j*Math.PI/5
+        bolt(x+88*Math.cos(a),y+88*Math.sin(a),z+53,8,true)
+      }
     }
   }
-  cast('steel',[-194,89,168,96,302],[-93,55,197,82,371],[-35,3,141,43,363],
-    [80,33,213,64,391],[179,109,211,78,384])
-  cast('recess',[-127,131,199,61,428],[-61,79,179,33,474],[-2,62,154,52,427],[82,79,172,49,421])
-  turn('steel',[-11,75,332],[-11,75,438],89,87,26)
-  turn('recess',[-11,75,433],[-11,75,452],74,71,28)
-  turn('steel',[-11,75,447],[-11,75,464],52,48,24)
-  if(!far) {
-    turn('recess',[-11,75,457],[-11,75,466],34,29,19)
-    for(let j=0;j<6;j++){
-      const a=j*Math.PI/3
-      bolt(-11+58*Math.cos(a),75+58*Math.sin(a),461,7,true)
-    }
-    f.piston([-137,159,469],[-49,88,481],18)
-    f.piston([143,175,462],[51,106,467],19)
-    pipe(8,[-201,151,429],[-90,193,508],[-23,162,482],[16,158,469],[91,179,481])
+  // A folded V-section follows the load from each thrust ring down
+  // to the narrow lower stringer. The two ribs do not meet at the top.
+  sheet('steel',64,[38,86,192,174,209],[123,75,276,197,286],
+    [191,63,346,174,248],[243,51,334,134,198],[297,63,226,99,152],[361,71,134,73,107])
+  sheet('armor',36,[137,122,253,203,280],[194,101,336,163,243],
+    [241,132,341,144,242],[283,161,301,139,186])
+  sheet('armor',39,[229,48,304,149,224],[277,58,283,134,213],
+    [327,68,217,111,174],[374,88,164,97,135])
+  if(twin){
+    // Inclined front shoulder takes the load straight into the upper
+    // hip. Its narrow return curves behind the hanging breech.
+    cast('steel',[8,121,216,53,326],[94,68,249,95,372],
+      [191,69,211,102,394],[267,45,174,83,414],[346,64,136,54,422])
+    cast('armor',[-17,154,217,53,354],[81,151,258,91,376],
+      [157,129,236,79,391],[224,83,179,81,409],[291,91,133,56,423])
+    sheet('steel',47,[137,92,402,223,236],[211,71,401,203,211],
+      [284,61,396,153,154],[326,84,318,146,112],[383,111,162,96,83])
+    sheet('armor',29,[173,75,361,197,238],[207,66,347,184,227],
+      [272,63,337,163,182],[327,117,313,151,117])
   }
-  // Front idler fender and paired observation scopes.
-  cast('steel',[42,137,172,68,421],[112,91,208,121,425],[238,89,231,145,435],
-    [433,78,178,143,429],[528,37,142,126,424],[575,17,75,77,391])
-  sheet('steel',31,[54,356,526,174,141],[141,282,574,228,163],
-    [322,292,589,229,162],[474,329,548,193,121],[555,331,493,133,88],[589,342,418,73,46])
-  sheet('armor',43,[56,349,517,201,137],[114,306,559,253,188],
-    [192,322,586,266,179],[282,354,592,228,159])
-  sheet('armor',33,[291,329,589,233,171],[417,305,572,222,151],
-    [493,298,533,172,132],[563,314,493,119,84])
-  cast('armor',[448,92,136,37,518],[501,62,163,49,508],[552,11,128,33,467],
-    [598,-11,54,19,411])
-  cast('steel',[408,111,161,37,501],[455,109,194,51,473],[509,61,162,43,445],[542,79,121,27,433])
-  cast('recess',[457,113,171,44,476],[511,93,151,48,448],[544,97,122,25,432])
-  f.optic(533,119,442,16,'light')
-  sheet('team',17,[311,344,574,244,177],[353,333,568,239,167])
-  // Folded dark return cover over the forward track, with a paired
-  // sliding take-up guide. The link clears the swept belt below it.
-  cast('recess',[156,51,111,103,451],[301,48,139,123,446],
-    [393,49,118,131,447],[469,45,89,109,437],[521,44,81,58,412])
-  sheet('recess',21,[241,414,576,118,68],[366,415,577,112,61],
-    [451,407,576,103,61],[508,374,541,92,55],[541,377,459,78,51])
-  sheet('steel',16,[324,499,572,101,73],[441,478,571,107,72],[495,442,556,102,63])
-  if(!far)for(let i=0;i<4;i++){
-    const x=391+22*i
-    turn('steel',[x,72,559],[x+23,104,471],6,6,7)
-  }
-  panel('steel',567,11,[[204,46],[271,31],[402,35],[453,78],[384,91],[258,72]])
-  panel('recess',577,7,[[252,47],[283,38],[392,41],[412,63],[352,74],[271,63]])
+  sheet('steel',42,[-312,95,305,185,246],[-206,73,347,168,254],
+    [-143,76,291,154,257],[-82,54,174,136,185])
+  sheet('armor',37,[-319,116,279,174,242],[-246,101,342,168,274],
+    [-187,149,352,185,282],[-122,147,278,178,236])
+  // A return beam connecting the shoulders to the haunches. Its
+  // recessed piping stays visible through the gap under each ring.
+  cast('steel',[-291,191,262,62,282],[-143,193,245,53,237],
+    [-21,151,217,44,194],[143,208,262,57,238],[224,201,277,51,286])
+  cast('armor',[-231,226,281,48,268],[-129,217,256,32,243],
+    [-39,178,226,27,199],[78,203,242,32,212],[192,234,273,39,242])
   if(!far){
-    f.piston([259,53,583],[394,62,583],10)
-    turn('steel',[381,59,546],[381,59,585],17,13,19)
-    bolt(381,59,583,7,true)
-  }
-  panel('steel',553,19,[[78,98],[141,42],[277,37],[409,64],[465,114],[366,163],[213,202],[116,162]])
-  panel('armor',568,12,[[114,88],[174,59],[264,55],[318,75],[302,143],[199,161],[107,137]])
-  panel('recess',579,7,[[158,86],[232,83],[263,103],[246,129],[149,128]])
-  if(!far){
-    for(let i=0;i<6;i++)turn('steel',[156+i*15,87,588],[167+i*15,131,588],5,5,7)
-    for(const [x,y] of [[125,109],[189,141],[281,83],[281,128]])bolt(x,y,582,6,true)
-    pipe(7,[275,176,521],[348,185,539],[422,168,525],[453,161,497])
-    f.optic(542,113,421,9)
-    for(const z of [348,393]){
-      turn('steel',[541,22,z],[582,12,z],17,14)
-      turn('trim',[579,11,z],[588,9,z],8,9,9)
+    pipe(10,[-222,247,333],[-144,234,294],[-49,201,254],[39,196,253],
+      [127,228,272],[191,238,312])
+    pipe(7,[-212,221,331],[-146,207,292],[-47,171,243],[43,164,251],[148,201,307])
+    for(const x of [-123,66]){
+      turn('steel',[x,177,224],[x,231,270],18,16,16)
+      bolt(x,225,271,7,true)
     }
-  }
-
-}
-
-function aftCase(f:Mill,far:boolean){
-  const {cast,sheet,panel,turn,bolt,pipe,vent}=f
-  // The rear sponsons carry the intercoolers. Split them into an outer
-  // transmission shield, a raked inlet and a recessed bank of hot louvers.
-  cast('steel',[-576,42,113,54,403],[-495,32,185,104,437],[-334,81,198,137,424],
-    [-178,89,167,137,414],[-63,76,183,99,398])
-  sheet('steel',39,[-597,341,444,97,58],[-549,272,514,147,96],
-    [-416,266,562,203,169],[-201,305,581,178,143],[-86,281,521,188,129])
-  sheet('armor',38,[-574,373,491,119,68],[-517,312,531,174,121],
-    [-424,327,573,189,162],[-301,327,584,212,163])
-  sheet('armor',37,[-292,356,586,223,171],[-202,333,585,212,158],
-    [-132,313,548,188,157],[-49,314,474,172,131])
-  cast('steel',[-573,6,123,62,366],[-489,105,244,101,388],
-    [-358,129,257,104,381],[-217,172,226,61,376],[-143,154,202,37,349])
-  cast('recess',[-538,117,158,56,418],[-471,166,249,82,414],[-331,144,248,93,421],
-    [-186,177,221,43,391])
-  cast('armor',[-574,71,106,47,436],[-461,126,234,37,493],[-356,174,263,36,497],
-    [-242,167,246,24,473],[-145,146,186,13,421])
-  cast('armor',[-495,124,226,32,339],[-386,165,274,35,334],[-229,168,232,21,348],[-174,154,211,16,361])
-  vent(-413,245,414,143,108)
-  vent(-256,219,405,101,71)
-  panel('steel',545,29,[[-530,67],[-419,33],[-211,26],[-142,42],[-97,121],[-216,171],[-438,167]])
-  panel('armor',572,19,[[-447,73],[-376,48],[-239,52],[-179,78],[-174,121],[-214,153],[-408,138]])
-  panel('recess',589,5,[[-396,96],[-347,71],[-235,76],[-251,124],[-368,123]])
-  if(!far){
-    for(let j=0;j<7;j++)turn('steel',[-361+17*j,82,595],[-353+17*j,122,595],5,5,7)
-    for(const x of [-411,-226])for(const y of [83,123])bolt(x,y,590,6,true)
-    pipe(8,[-513,129,476],[-462,189,513],[-323,219,535],[-191,195,499],[-129,141,468])
-    for(const z of [361,402]){
-      turn('steel',[-594,79,z],[-483,127,z],29,24,14)
-      turn('recess',[-601,73,z],[-586,84,z],20,22,16)
-    }
+    turn('steel',[324,83,79],[278,178,249],23,22,20)
+    turn('trim',[285,173,237],[257,215,293],14,14,17)
+    turn('steel',[275,146,201],[273,174,226],25,27,20)
   }
 }
 
+// The protected bridge is suspended between the upper columns. A deep,
+// faceted visor and short optical jaw sit below the split shoulder arms.
+function bridge(f:Mill,far:boolean){
+  const {cast,turn,panel,pipe,bolt}=f
+  cast('steel',[-384,131,189,58],[-238,68,227,119],[-103,36,197,92],
+    [97,21,188,84],[257,-4,167,97],[373,-24,115,117],[473,-11,79,94])
+  cast('recess',[-347,113,227,62],[-187,102,248,96],[14,63,218,65],
+    [184,61,207,71],[325,21,158,76],[446,18,82,83])
+  cast('armor',[-192,194,259,72],[-56,161,237,74],
+    [83,155,221,67],[194,163,225,59],[273,126,175,54])
+  cast('steel',[261,29,141,69],[304,22,169,78],[361,13,124,93],[419,2,81,97])
+  cast('armor',[265,95,178,63],[332,73,166,96],[394,48,127,119],[449,38,92,108],[486,28,68,77])
+  cast('recess',[303,1,105,97],[384,-16,107,119],[451,-25,94,106],[502,-5,73,84])
+  cast('glass',[367,5,99,124],[429,3,89,121],[465,7,76,109],[508,13,68,86])
+  cast('steel',[317,-19,24,117],[391,-33,18,136],[453,-28,17,128],[515,2,19,94])
+  cast('armor',[319,-6,28,123],[398,-24,22,139],[458,-19,19,126],[519,6,18,87])
+  cast('steel',[301,93,146,117],[387,91,115,136],[447,83,101,128],[515,62,71,91])
+  cast('armor',[302,102,157,118],[383,103,134,133],[448,94,112,135],[514,68,79,95])
+  // Narrow periscope spine and an illuminated sighting bar set well
+  // behind the sun brow. Keep the crossed trajectories clear above it.
+  cast('steel',[216,142,229,44],[273,129,193,47],[335,125,168,36],[361,129,147,29])
+  cast('armor',[197,183,238,31],[262,156,207,37],[324,150,182,28],[347,144,166,25])
+  cast('steel',[390,108,129,61],[436,102,121,53],[458,99,112,31])
+  cast('team',[353,121,136,47],[391,124,135,58],[441,109,123,52],[469,102,111,35])
+  cast('light',[503,46,56,69],[512,48,54,58])
+  turn('steel',[511,13,0],[511,69,0],5,6)
+  if(!far){
+    f.vent(264,209,0,43,59)
+    turn('steel',[511,18,0],[511,34,0],8,8)
+    turn('steel',[511,45,0],[517,45,0],9,9)
+    turn('glass',[515,45,0],[519,45,0],7,7)
+    f.vent(18,225,0,107,93)
+    for(const x of [-111,127]){
+      turn('recess',[x,186,0],[x,236,0],48,47,22)
+      turn('steel',[x,229,0],[x,247,0],43,42,25)
+      bolt(x,247,0,10)
+    }
+    panel('steel',84,11,[[-103,64],[72,35],[145,76],[38,136],[-128,107]])
+    pipe(8,[-196,219,77],[-115,182,82],[-85,144,84],[22,115,86],[161,145,91])
+  }
+}
+
+function jaw(f:Mill,side:number,far:boolean){
+  const {cast,turn,pipe,bolt}=f
+  cast('armor',[159,47,124,43,84],[247,16,164,37,88],[297,13,152,38,99],
+    [341,-11,108,29,129],[389,9,73,22,131])
+  cast('steel',[156,6,79,23,86],[242,18,119,21,112],[382,12,75,18,149])
+  cast('armor',[283,65,89,21,133],[313,58,143,31,149],[351,69,121,29,147],[398,81,108,16,128])
+  cast('team',[332,124,148,15,139],[359,117,134,24,123],[394,103,124,15,113])
+  turn('steel',[459,6,115],[451,91,124],8,8,14)
+  turn('steel',[506,18,84],[509,74,93],6,7,14)
+  turn('steel',[397,6,135],[388,95,136],6,8,12)
+  turn('steel',[341,22,124],[344,79,163],28,27,17)
+  f.optic(384,68,157,21,'light')
+  f.optic(383,31,154,13)
+  // Recessed side beam behind the chin armament.
+  turn('steel',[327,2,117],[434,6,133],21,18,17)
+  cast('armor',[318,-5,32,29,121],[384,-16,21,37,129],
+    [428,-9,19,31,143],[463,-6,5,23,131])
+  if(!far){
+    f.piston([118,24,105],[262,19,121],14)
+    pipe(9,[196,78,108],[249,51,145],[298,46,156],[334,63,168])
+    pipe(5,[437,111,104],[407,114,119],[374,124,121],[366,117,147])
+    for(const x of [391,429,463])bolt(x,113-(x-390)*.26,102,5)
+    if(side<0){
+      f.vent(371,138,88,47,37)
+      f.optic(441,113,89,13,'glass')
+    }
+  }
+}
+
+function haunch(f:Mill,far:boolean){
+  const {cast,turn,panel,pipe,bolt,vent}=f
+  cast('steel',[-451,133,218,51,177],[-348,118,276,93,196],
+    [-255,122,251,97,209],[-201,137,241,81,207])
+  cast('armor',[-419,194,236,49,183],[-347,209,275,89,193],[-249,209,265,81,197])
+  panel('steel',252,33,[[-421,189],[-396,147],[-313,112],[-239,135],[-249,216],[-346,266]])
+  panel('armor',277,16,[[-417,201],[-374,141],[-321,123],[-272,147],[-303,212],[-373,248]])
+  turn('steel',[-329,186,186],[-451,186,186],66,57,19)
+  turn('recess',[-441,186,186],[-469,186,186],53,51,20)
+  if(!far){
+    turn('steel',[-461,186,186],[-474,186,186],42,39,17)
+    turn('recess',[-468,186,186],[-479,186,186],36,36,18)
+    for(const v of [-21,-7,7,21])turn('steel',[-478,186+v,159],[-478,186+v,213],6,6)
+    for(const [x,y] of [[-379,158],[-353,225],[-308,158]])bolt(x,y,293,7,true)
+    vent(-352,266,192,84,113)
+    pipe(8,[-392,179,271],[-351,187,294],[-288,211,294],[-258,232,266])
+  }
+}
+
+// A compact yaw bearing between the inclined shoulder spars. The gun
+// hangs from a fork at the front edge of the moving armored upper arm.
 function shoulder(far:boolean,p:Place){
-  const f=forge(far,p.side||1)
-  // The tall collar rests across a torsion box, not on the fender.
-  // Mirror the two front magazines together, or put a single, broader
-  // trunk astride the central keel for a vehicle with only one battery.
-  const x=p.x*1000,z=Math.abs(p.z)*1000
-  const {cast,turn,pipe}=f
-  turn('steel',[x,146,z],[x,256,z],202,175,38)
-  turn('recess',[x,234,z],[x,311,z],176,172,38)
-  turn('steel',[x,294,z],[x,339,z],176,165,38)
-  turn('recess',[x,333,z],[x,390,z],156,153,37)
-  turn('steel',[x,352,z],[x,375,z],163,166,36)
-  // Separate curved side shields protect the annular drive. Each one
-  // keys into the fixed collar, clear of the rotating overlap flange.
+  const f=forge(far,1),{turn,pipe}=f
+  const y=p.y*1000
+  turn('steel',[-22,y-101,0],[-11,y-54,0],97,119,29)
+  turn('steel',[-13,y-66,0],[0,y-25,0],126,123,33)
+  turn('recess',[0,y-28,0],[0,y-4,0],111,107,34)
+  turn('steel',[0,y-21,0],[0,y-8,0],114,115,35)
   for(const s of [-1,1]){
-    const v=(dz:number)=>z+s*dz
-    cast('steel',[x-193,201,243,38,v(72)],[x-131,173,325,51,v(133)],
-      [x-54,171,349,46,v(163)],[x+75,163,364,38,v(171)],[x+137,196,327,31,v(127)])
-    cast('armor',[x-185,219,289,28,v(96)],[x-113,233,362,46,v(149)],
-      [x-42,222,356,31,v(173)])
-    cast('armor',[x-31,212,358,33,v(171)],[x+52,235,371,39,v(177)],
-      [x+131,198,349,41,v(129)],[x+176,183,291,31,v(86)])
-    cast('steel',[x+115,211,309,39,v(86)],[x+151,212,343,51,v(84)],
-      [x+198,189,258,31,v(67)])
-    cast('armor',[x+149,244,336,37,v(69)],[x+174,212,314,42,v(87)],
-      [x+213,178,221,21,v(74)])
-    turn('steel',[x+16,297,v(187)],[x+16,297,v(217)],32,26,17)
-    turn('recess',[x+16,297,v(211)],[x+16,297,v(222)],21,19,15)
+    f.cast('steel',[-286,y-75,y-18,32,83*s],[-219,y-83,y+23,67,93*s],
+      [-127,y-109,y+7,66,89*s],[-56,y-91,y+2,49,97*s],[36,y-61,y-14,39,86*s])
+    f.cast('armor',[-253,y-51,y-9,37,121*s],[-183,y-96,y+7,34,146*s],
+      [-98,y-95,y-8,31,159*s],[-37,y-74,y-17,31,151*s],[28,y-45,y-23,24,101*s])
     if(!far){
-      f.piston([x+94,237,v(175)],[x+173,189,v(128)],16)
-      pipe(6,[x-123,329,v(162)],[x-89,297,v(196)],[x-24,278,v(214)],[x-13,297,v(214)])
-      turn('steel',[x+16,297,v(214)],[x+16,297,v(223)],12,10,10)
+      pipe(8,[-153,y-52,174*s],[-89,y-34,193*s],[-44,y-32,171*s],[17,y-36,128*s])
+      f.piston([-234,y-81,123*s],[-22,y-93,76*s],17)
+      for(const [x,v,w] of [[-213,-56,169],[-115,-37,183],[-59,-47,183]])
+        turn('steel',[x,y+v,(w-6)*s],[x,y+v,(w+6)*s],8,8,8)
     }
   }
-  if(!far)for(let j=0;j<8;j++) {
-    const a=j*Math.PI/4
-    const u=x+155*Math.cos(a),v=z+155*Math.sin(a)
-    turn('steel',[u,266,v],[u,337,v],14,9)
-    f.bolt(u,333,v,6)
+  if(p.side){
+    // An arched side spar runs over the hip and forward around the lift.
+    // Its trailing spigot ties back into the rear shoulder stringer.
+    for(const s of [-1,1]){
+      f.cast('steel',[-412,141,237,24,28*s],[-348,95,309,57,83*s],[-213,67,314,51,134*s],
+        [-142,44,261,51,142*s],[-65,23,166,54,131*s],[38,29,132,38,88*s],[73,71,107,21,51*s])
+      f.cast('armor',[-413,187,218,24,31*s],[-336,183,308,33,109*s],
+        [-229,158,328,37,152*s],[-151,123,277,23,181*s],[-107,72,207,19,191*s],
+        [-51,58,142,23,177*s],[23,76,121,23,131*s],[83,83,122,14,78*s])
+      f.cast('armor',[-206,64,101,29,117*s],[-111,13,79,38,139*s],
+        [-21,1,66,23,124*s],[41,21,89,21,87*s],[91,68,94,18,46*s])
+      f.cast('armor',[-168,102,209,21,175*s],[-122,109,223,24,176*s],
+        [-31,107,203,32,151*s],[31,119,191,27,137*s],[53,108,153,18,103*s])
+      f.cast('steel',[4,76,128,27,116*s],[28,86,145,31,105*s],
+        [63,103,133,27,79*s],[78,111,128,15,51*s])
+      f.cast('armor',[7,89,111,16,141*s],[35,88,157,22,146*s],
+        [72,91,138,18,106*s],[84,104,126,21,71*s])
+      if(!far){
+        f.cast('steel',[-107,113,171,14,208*s],[-71,89,135,18,198*s],[-19,86,105,12,184*s])
+        f.pipe(11,[-268,233,171*s],[-219,196,194*s],[-119,97,187*s],[-44,84,168*s],[32,109,135*s])
+        for(const [i,j,k] of [[-296,237,160],[-180,205,197],[-91,126,216],[-32,36,152],[42,89,127]]){
+          f.turn('steel',[i,j,(k-8)*s],[i,j,(k+6)*s],10,10,12)
+          f.turn('trim',[i,j,(k+3)*s],[i,j,(k+8)*s],6,6,6)
+        }
+      }
+    }
+    f.cast('steel',[-167,11,79,104],[-102,-13,65,123],[-23,-24,41,94],
+      [56,1,76,79],[109,39,139,46],[114,101,142,27])
+    f.cast('armor',[-122,-11,36,92],[-68,-35,24,106],[7,-42,12,83],
+      [79,-2,65,66],[117,72,123,32],[129,101,143,17])
+    f.cast('steel',[84,54,122,41],[115,71,122,49],[132,102,116,32])
+    f.cast('armor',[15,104,158,77],[46,106,191,94],[65,110,197,79],
+      [80,121,175,61],[84,137,152,51])
+    f.cast('steel',[75,84,137,56],[94,104,141,47],[108,111,131,32])
+    for(const [u,v] of [[102,68],[111,79],[118,90],[124,101]])
+      f.turn('steel',[u,v,-39],[u,v,39],5,5,9)
   }
-  const collar=f.finish()
-  // Scale the ring about its own center. The cross-brace below it
-  // still has to span the full width of the drive.
-  collar.scale.set(p.raceScale,1,p.raceScale)
-  collar.position.set(p.x*(1-p.raceScale),0,p.z*(1-p.raceScale))
-  return collar
-}
-
-function shore(f:Mill,far:boolean){
-  const {cast,sheet,turn,pipe}=f
-  cast('steel',[-127,116,201,52,246],[-23,66,246,97,271],
-    [101,49,291,117,246],[193,72,271,144,216],[351,87,197,86,269],[476,108,176,43,287])
-  sheet('armor',45,[-87,177,313,209,173],[-9,121,331,266,234],
-    [97,102,349,211,291],[206,167,333,193,286])
-  cast('armor',[-51,128,201,26,399],[33,139,269,61,471],
-    [132,172,271,48,511],[216,179,267,37,504],[299,153,192,21,492])
-  cast('steel',[-44,157,204,36,454],[27,187,291,38,474],
-    [113,208,307,39,493],[219,192,293,47,486],[287,184,241,39,456])
-  cast('armor',[217,209,256,47,467],[274,202,302,49,437],
-    [369,179,243,62,369],[445,132,194,26,312])
-  cast('armor',[191,143,273,33,196],[278,156,302,39,226],[358,157,243,59,293],[415,123,177,31,308])
-  turn('steel',[113,241,456],[113,241,541],46,41,21)
-  turn('recess',[113,241,537],[113,241,557],36,32,19)
-  turn('steel',[113,241,546],[113,241,561],21,20,19)
-  if(!far){
-    f.bolt(113,241,559,8,true)
-    pipe(7,[-16,239,462],[54,269,501],[184,261,521],[231,247,486],[316,231,428])
-    f.piston([-121,143,313],[7,218,361],23)
-    f.piston([236,134,218],[318,226,311],21)
-  }
+  const ring=f.finish()
+  ring.scale.set(p.raceScale,1,p.raceScale)
+  ring.position.set(p.x,0,p.z)
+  return ring
 }
 
 export function citadelHull(far:boolean,plan:Plan){
-  const b=forge(far,1)
-  const {cast}=b
-  // A low, split bridge keel. Sightlines run through the forward gap
-  // and beneath the sloped leading shield to the two gun sponsons.
-  cast('steel',[-511,44,133,62],[-404,2,189,147],[-226,-24,194,217],
-    [-68,24,179,183],[114,4,211,237],[299,21,184,187],[486,93,161,79])
-  cast('steel',[-277,7,101,141],[-119,-17,141,116],[35,-11,126,161],[267,14,97,139])
-  cast('armor',[-311,17,81,88],[-166,-23,76,139],[54,11,143,169],[244,14,128,102],[334,39,76,61])
-  cast('steel',[-391,136,246,98],[-294,118,293,136],[-127,97,289,169],
-    [87,84,231,92],[293,103,171,83],[435,112,147,51])
-  cast('armor',[-149,182,281,58],[-31,161,273,81],[212,169,221,48],[331,116,171,29])
-  cast('recess',[-231,202,277,68],[-115,241,296,87],[11,214,279,51],[131,193,237,41])
-  b.vent(-99,296,0,129,91)
-  if(!far)for(const z of [-1,1]){
-    b.turn('steel',[-176,284,z*36],[-144,312,z*56],9,9)
-    b.turn('steel',[-144,312,z*56],[-31,311,z*56],9,8)
-    for(let j=0;j<7;j++)b.turn('steel',[-151+j*17,301,z*4],[-144+j*17,306,z*51],5,5,7)
+  const body=forge(far,1)
+  bridge(body,far)
+  if(plan.capital===0) {
+    body.vent(207,216,0,75,89)
+    body.turn('steel',[82,182,0],[82,262,0],51,43,16)
   }
-  b.vent(42,273,0,83,64)
-  b.vent(-319,274,0,86,92)
-  if(plan.capital!==1){
-    // A slit-front command bridge occupies the gap between the two
-    // forward batteries. Its optical strip has a deep anti-glare hood.
-    cast('steel',[-42,217,288,93],[54,217,317,141],
-      [173,176,343,116],[247,173,311,87],[306,173,244,42])
-    cast('recess',[85,237,326,128],[169,243,324,119],[263,226,308,96],[296,236,277,62])
-    cast('glass',[145,248,303,128],[251,239,291,106],[299,236,261,62])
-    cast('armor',[-23,283,312,74],[67,295,358,122],[171,287,364,141],
-      [246,274,319,118],[312,259,277,64])
-    cast('steel',[195,176,241,78],[244,149,229,119],[312,181,231,91],[403,142,196,43])
-    b.vent(68,356,0,89,98)
-    if(!far)for(let j=0;j<5;j++){
-      const x=33+j*17
-      b.turn('steel',[x,364,-51],[x,364,51],5,5,8)
-    }
-    b.turn('steel',[155,341,0],[155,378,0],57,52,24)
-    b.turn('recess',[155,374,0],[155,385,0],37,34,22)
-    if(!far)b.turn('armor',[155,379,0],[155,392,0],32,28,18)
-    for(const z of [-1,1]){
-      b.turn('steel',[249,222,74*z],[259,297,82*z],10,8)
-      b.turn('steel',[279,217,41*z],[297,272,45*z],6,5)
-      b.optic(321,217,z*49,12,'light')
-      if(!far)b.pipe(5,[14,318,z*92],[153,321,z*141],[223,298,z*127],[245,286,z*105])
-    }
-  }
-  const hull=b.finish()
+  const group=body.finish()
   for(const side of [-1,1]){
-    const f=forge(far,side),{cast,sheet,turn,pipe,vent}=f
-    truss(f,far)
-    const stern=forge(far,side)
-    aftCase(stern,far)
-    const rear=stern.finish()
-    rear.position.set(-.023,0,-side*.07)
-    hull.add(rear)
-    cast('steel',[-503,41,119,63,243],[-422,26,202,98,218],
-      [-319,7,223,111,177],[-183,21,237,94,203],[-89,69,168,57,201])
-    sheet('steel',36,[-521,73,269,168,104],[-393,48,307,244,191],
-      [-233,51,337,304,219],[-69,72,237,277,186])
-    sheet('armor',29,[-511,104,258,166,123],[-441,93,293,251,147],
-      [-322,84,301,298,192],[-232,128,312,283,195])
-    sheet('armor',37,[-225,104,326,304,221],[-144,67,261,327,224],
-      [-81,82,219,291,209],[-31,77,157,286,233])
-    sheet('team',22,[-208,117,304,314,238],[-179,93,298,323,237])
-    // Forward armor flares around the cable troughs into a recessed
-    // armored optical slit at the very front of the bridge.
-    cast('steel',[14,83,139,54,144],[199,21,189,87,174],[378,79,188,82,201],[478,102,131,52,192])
-    sheet('steel',41,[17,62,243,267,164],[186,8,237,198,193],
-      [312,21,261,199,171],[464,17,231,172,151])
-    sheet('armor',38,[82,51,142,268,216],[268,21,181,246,179],
-      [334,13,169,221,162],[435,11,118,181,138])
-    cast('steel',[276,31,118,58,89],[372,42,153,71,96],[485,81,144,79,117],[533,98,132,66,95])
-    cast('recess',[388,111,157,62,70],[489,109,157,75,78],[535,111,142,61,64])
-    sheet('armor',29,[344,0,126,213,174],[476,0,143,176,167],[552,0,87,149,132])
-    f.optic(531,123,52,15,'light')
-    if(!far) {
-      f.optic(528,124,85,11)
-      pipe(6,[219,116,152],[317,162,156],[427,137,149],[462,121,123])
-      pipe(9,[-483,127,246],[-422,194,248],[-343,201,272],[-261,174,263])
-      for(const x of [-291,-268,-245,-222])turn('steel',[x,201,244],[x+16,267,183],11,11)
-      for(const x of [283,302,321])turn('steel',[x,170,101],[x+14,228,64],8,8)
+    const f=forge(far,side)
+    yoke(f,far,plan.capital===2)
+    jaw(f,side,far)
+    haunch(f,far)
+    if(plan.capital!==2) {
+      f.cast('steel',[111,201,243,41,244],[182,214,313,76,321],
+        [276,226,302,81,349],[321,218,254,43,362])
+      f.cast('armor',[133,223,254,36,246],[207,259,325,76,313],[279,242,298,75,343],[337,216,247,32,359])
+      f.vent(232,315,342,64,79)
+      f.optic(333,243,347,23,'light')
     }
-    if(plan.capital<2){
-      // A single gun leaves the outboard machinery exposed. Carry its
-      // reservoirs down either fender and converge on the common bearing.
-      cast('steel',[-53,101,197,53,359],[54,139,251,91,381],
-        [136,104,274,127,378],[307,97,231,114,366],[419,129,201,49,338])
-      sheet('armor',31,[-86,203,334,233,156],[39,164,399,316,223],
-        [176,179,491,301,247],[303,194,483,246,194])
-      cast('steel',[37,151,224,42,397],[127,185,289,81,421],
-        [279,141,242,73,421],[366,167,214,37,363])
-      cast('recess',[34,201,236,31,362],[151,209,292,61,386],[289,199,228,47,372])
-      vent(152,287,397,158,91)
-      sheet('armor',35,[231,206,336,261,197],[323,204,443,248,224],[489,251,351,177,126])
-      f.piston([243,151,386],[371,196,409],18)
-      if(!far) {
-        turn('steel',[68,213,402],[192,228,486],14,16,16)
-        pipe(8,[12,174,413],[96,244,489],[203,231,462],[260,212,388])
-      }
-    }
-    // Exposed interlock plate, tow cleat and sloping follower on the
-    // center prow. Avoid one uninterrupted armor slope between the guns.
-    cast('steel',[262,152,188,27,88],[306,137,204,39,124],
-      [409,134,184,34,151],[461,93,149,17,167])
-    sheet('steel',27,[341,31,95,214,201],[439,47,136,192,173],[532,41,91,146,128])
-    sheet('armor',17,[355,49,101,224,208],[407,61,133,208,194],[476,73,125,176,164])
-    if(!far){
-      turn('steel',[391,173,127],[458,163,142],12,11)
-      pipe(5,[289,181,143],[344,214,125],[423,194,132],[447,186,117])
-    }
-    if(!plan.air) {
-      // Keep the relay low in the rear trough for ground-only loadouts.
-      cast('steel',[-443,179,223,51,98],[-351,194,291,84,93],
-        [-245,201,323,92,99],[-169,251,289,39,96])
-      sheet('armor',24,[-422,34,152,233,196],[-298,31,185,326,292],
-        [-202,49,192,316,307],[-153,51,112,289,273])
-      turn('steel',[-297,273,117],[-297,332,117],58,54,21)
-      turn('recess',[-297,324,117],[-297,339,117],49,46,19)
-      if(!far){
-        turn('armor',[-297,337,117],[-297,348,117],39,36,24)
-        turn('steel',[-353,278,136],[-365,382,138],8,3,8)
-        f.bolt(-301,344,112,7)
-      }
-    }
-    hull.add(f.finish())
+    group.add(f.finish())
   }
-  for(const port of plan.stations) {
-    const f=forge(far,port.side||1),{cast,turn,sheet}=f
-    const x=port.x*1000,z=Math.abs(port.z)*1000,y=port.y*1000
-    if(port.capital){
-      hull.add(shoulder(far,port))
-      if(!port.side)continue
-      shore(f,far)
-    }else if(port.air) {
-      cast('steel',[-527,121,213,61,z],[-493,113,305,87,z],
-        [-418,191,356,91,z],[-322,184,321,72,z],[-254,221,269,43,z])
-      cast('armor',[-481,197,279,67,z],[-457,217,364,79,z],[-348,226,371,67,z],[-263,224,311,31,z])
-      turn('steel',[x,288,z],[x,342,z],97,99,22)
-      turn('recess',[x,329,z],[x,y,z],98,72,26)
-      turn('steel',[x,344,z],[x,361,z],95,84,24)
-      // The flak service bay supplies the ring through an armored
-      // throat. Lugs around the sleeve distinguish its stationary half.
-      cast('steel',[x-93,222,327,14,z+21],[x-44,195,345,29,z+84],
-        [x+28,223,361,33,z+94],[x+135,248,347,41,z+57],[x+217,241,293,29,z+26])
-      cast('armor',[x-49,248,317,14,z+74],[x-14,216,342,21,z+93],
-        [x+59,264,349,26,z+108],[x+137,271,329,24,z+81])
+  for(const p of plan.stations){
+    if(p.capital){group.add(shoulder(far,p));continue}
+    const f=forge(far,p.side||1)
+    const {cast,turn,pipe}=f
+    const x=p.x*1000,y=p.y*1000,z=Math.abs(p.z)*1000
+    if(p.air) {
+      cast('steel',[-559,174,262,46,z],[-505,178,301,82,z],[-376,172,287,77,z*.887],[-286,171,205,57,z*.719])
+      cast('armor',[-523,244,326,67,z],[-437,245,331,81,z],[-337,201,288,63,z*.87],[-299,217,242,37,z*.71])
+      turn('steel',[x,221,z],[x,y-39,z],83,94,19)
+      turn('recess',[x,y-42,z],[x,y,z],96,73,22)
+      turn('steel',[x,y-29,z],[x,y-11,z],95,91,25)
+      // The aft watch station is part of the exchanger housing. The
+      // narrow ring remains above the rear service panels for traverse.
+      cast('steel',[-594,195,267,42,z],[-536,157,289,87,z],
+        [-409,160,304,92,z*.86],[-294,188,238,57,z*.76])
+      cast('armor',[-581,222,272,45,z+19],[-506,162,286,67,z+63],
+        [-436,181,314,61,z+67],[-364,195,301,54,z*.79+77],[-307,213,243,39,z*.79+67])
+      cast('armor',[-575,281,302,44,z+4],[-506,266,339,56,z+44],
+        [-438,261,333,57,z+49],[-398,238,312,38,z+57])
+      cast('steel',[-516,163,217,17,z+122],[-447,163,254,23,z+119],[-377,185,224,18,z+79])
+      f.vent(-401,311,z+42,63,81)
       if(!far){
-        f.piston([-308,251,z+63],[-381,331,z+97],16)
-        for(let j=0;j<9;j++){
-          const a=j*Math.PI*2/9,u=x+91*Math.cos(a),v=z+91*Math.sin(a)
-          turn('steel',[u,315,v],[u,349,v],11,9,8)
-          f.bolt(u,349,v,5)
+        for(let i=0;i<4;i++){
+          const a=-505+i*19,b=z+145-i*3
+          turn('steel',[a,184,b],[a+11,225+i*4,b+3],5,6,10)
         }
-        f.pipe(6,[x-77,246,z+3],[x-111,291,z+24],[x-72,338,z+85],
-          [x-31,347,z+110],[x+51,334,z+131],[x+137,310,z+64])
+        f.piston([-426,153,z+63],[-312,217,z+28],16)
+        pipe(8,[-477,197,z+143],[-427,208,z+119],[-366,231,z+102],[-323,262,z+66])
+      }
+      if(!far) {
+        f.piston([x+187,218,z+42],[x+33,296,z+87],17)
+        pipe(8,[x+212,219,z+16],[x+119,262,z+85],[x+69,313,z+77],[x+8,337,z+79])
       }
     } else {
-      cast('steel',[319,88,138,41,z],[403,68,151,69,z],
-        [521,38,131,79,z],[566,21,86,68,z],[616,35,56,39,z])
-      sheet('armor',29,[358,z-59,z+38,172,161],[432,z-68,z+73,194,191],
-        [524,z-61,z+64,138,113],[578,z-62,z+59,96,77],[622,z-36,z+41,61,51])
-      cast('steel',[427,69,141,68,z],[502,48,92,71,z],[564,33,89,74,z],[622,26,61,41,z])
-      cast('armor',[466,68,154,29,z+61],[504,44,123,35,z+66],[568,12,93,32,z+66],[609,21,48,14,z+59])
-      turn('steel',[x,78,z],[x,y+18,z],61,56,27)
-      turn('recess',[x,y+21,z],[x,y,z],58,54,28)
-      if(!far) {
-        f.piston([366,77,z+42],[488,123,z+87],18)
-        turn('steel',[523,71,z+91],[523,71,z+106],21,18)
-        f.bolt(523,71,z+106,7,true)
-        f.pipe(6,[428,161,z+65],[503,132,z+66],[555,89,z+68],[606,59,z+52])
+      // Underslung defensive gun. The lower face of the saddle is
+      // open, giving its barrel steep depression at point blank.
+      cast('steel',[279,16,57,34,z*.74],[352,-29,47,57,z*.91],
+        [422,-38,18,63,z],[459,-44,-17,56,z],[482,-45,-27,39,z])
+      cast('armor',[336,1,40,21,z+11],[381,-19,18,31,z+30],
+        [419,-35,11,28,z+39],[452,-46,-8,23,z+38],[471,-53,-31,17,z+23])
+      turn('steel',[x,-31,z],[x,y+13,z],47,55,19)
+      turn('recess',[x,y+11,z],[x,y,z],56,48,19)
+      if(!far){
+        f.piston([292,6,z+13],[398,-31,z+53],15)
+        pipe(6,[365,17,z+39],[397,9,z+61],[428,-17,z+64],[455,-43,z+51])
       }
     }
-    hull.add(f.finish())
+    group.add(f.finish())
   }
-  return hull
+  return group
 }
 
 // Continuous-rotation projectors. The sweep of each forward journal is
@@ -441,91 +378,137 @@ export function citadelBearing(far:boolean,p:Place){
     if(!p.air){group.rotation.x=Math.PI;group.scale.set(scaleX,1,.72)}
     return group
   }
-  const coil=p.weapon==='annihilator',rail=p.weapon==='massdriver'
-  // The over-center lift keeps both rear obliques clear when the long
-  // tube slews across the transmission deck. A telescoping annulus stays
-  // engaged below the main collar at the end of the stroke.
-  turn('steel',[0,-126,0],[0,-6,0],121,136,32)
-  turn('recess',[0,-105,0],[0,-78,0],126,129,32)
-  turn('steel',[0,-76,0],[0,-35,0],133,138,32)
-  turn('steel',[0,-6,0],[0,43,0],158,152,32)
-  turn('recess',[0,33,0],[0,56,0],161,154,32)
-  cast('steel',[-251,39,96,58],[-203,14,147,123],[-71,24,173,148],
-    [29,9,111,134],[133,36,73,74])
-  cast('armor',[-259,59,103,57],[-209,87,173,111],[-129,108,198,95],[-61,124,143,69])
-  cast('recess',[-226,86,161,41],[-136,139,202,61],[-42,106,161,46])
-  core.vent(-147,201,0,84,72)
+  // The two forks suspend the pin below a continuous armored vault.
+  // A low turntable moves with the whole upper arm while the barrel
+  // pitches and recoils through the slot between the hanging cheek plates.
+  turn('steel',[0,-218,0],[0,-17,0],62,67,31)
+  turn('recess',[0,-121,0],[0,-89,0],79,78,31)
+  turn('steel',[0,-70,0],[0,-23,0],82,86,33)
+  turn('steel',[0,-29,0],[0,14,0],97,101,34)
+  turn('recess',[0,12,0],[0,27,0],92,84,31)
+  cast('steel',[-384,95,142,46],[-263,66,198,89],[-164,9,184,125],[-68,-6,135,103],[3,9,36,77])
+  const lip=p.weapon==='doomsday'?x-29:105
+  cast('steel',[-333,153,223,68],[-228,176,251,134],[-95,163,248,158],
+    [-29,169,233,137],[lip*.61,148,208,96],[lip,159,187,79])
+  cast('armor',[-428,166,203,52],[-337,179,255,112],[-234,222,275,143],
+    [-121,213,267,159],[2,173,238,146],[lip*.72,172,209,103],[lip+13,168,181,73])
+  cast('steel',[-263,241,269,86],[-176,247,278,92],[-72,232,262,68])
+  core.vent(-192,274,0,94,118)
   const group=core.finish()
   group.scale.set(scaleX,1,p.raceScale)
-  for(const side of [-1,1]){
-    const f=forge(far,side)
-    const {cast,turn,sheet,pipe,vent}=f
-    cast('steel',[-211,61,137,29,83],[-121,13,156,41,124],[-11,8,151,43,128],
-      [81,16,152,56,111],[159,42,184,54,98],[212,114,151,27,91])
-    cast('armor',[-202,89,119,31,96],[-114,53,192,37,138],
-      [-24,27,159,36,147],[67,36,143,29,145],[118,77,134,31,134])
-    sheet('steel',26,[-198,28,144,159,131],[-111,55,174,196,161],
-      [34,51,174,196,138],[132,53,146,223,177],[213,53,113,172,144])
-    sheet('armor',31,[-213,46,126,164,124],[-123,57,167,211,176],
-      [-37,47,187,193,154],[33,59,168,189,163])
-    sheet('armor',27,[42,52,163,201,168],[112,61,162,226,183],
-      [159,49,145,221,197],[221,54,114,169,156])
-    sheet('team',17,[-58,57,181,207,170],[-19,54,177,197,169])
-    cast('steel',[-99,33,95,27,143],[-39,7,117,23,171],[54,23,137,23,159],[121,52,109,18,138])
-    f.panel('recess',174,18,[[-118,89],[-82,59],[11,67],[44,94],[24,126],[-98,132]])
-    cast('steel',[-157,27,83,31,84],[-54,-8,102,34,151],
-      [21,-9,67,32,159],[86,8,106,31,139],[166,18,58,24,83])
-    cast('armor',[-108,31,97,27,141],[-43,3,82,33,155],
-      [27,17,69,24,159],[83,48,87,27,138])
-    f.journal(x,h,105,46,59)
-    // Two short stub axles leave the twin bore paths open.
-    turn('steel',[x,h,43],[x,h,93],34,38,19)
-    f.piston([43,46,173],[142,104,164],15)
+  for(const s of [-1,1]){
+    const f=forge(far,s),{turn,cast,pipe,panel,bolt}=f
+    const outside=s===(p.side||1)
+    // The dorsal cap and its swept cheek are one pressure-bearing
+    // structure. Lift and recoil pass into a broad inverted fork,
+    // with open space below the barrel and a protected central spine.
+    cast('steel',[-462,131,184,31,86],[-409,119,211,47,132],[-321,108,249,53,151],
+      [-230,61,257,44,171],[-110,3,196,36,184],[-43,11,93,23,163])
+    cast('armor',[-481,146,177,21,76],[-429,137,218,44,121],[-349,153,248,39,151],
+      [-263,173,277,31,175],[-151,144,263,31,194],[-49,118,218,26,196],[41,107,191,18,164])
+    cast('armor',[-271,23,95,21,161],[-222,-4,86,31,172],
+      [-139,-19,79,37,185],[-63,-27,58,32,179],[2,2,27,21,147])
     if(!far){
-      for(let j=0;j<7;j++){
-        const u=-99+17*j
-        turn('steel',[u,77,196],[u+17,127,197],4,4,6)
-      }
-      pipe(6,[-108,157,172],[-38,141,184],[57,138,167],[121,183,150])
-      turn('steel',[66,143,152],[143,176,145],7,7)
-      f.bolt(183,194,101,6)
+      pipe(8,[-413,189,155],[-363,196,193],[-265,179,214],[-167,137,203],[-121,56,200])
+      f.piston([-287,86,174],[-139,-5,201],14)
     }
-    if(rail) {
-      turn('steel',[-215,157,57],[-52,167,104],28,32,18)
-      turn('armor',[-188,184,98],[-39,175,108],31,28,19)
-      if(!far)for(let j=0;j<5;j++) {
-        const d=-171+19*j
-        turn('steel',[d,193,91],[d+5,197,107],27,27,13)
+    cast('steel',[-392,132,205,29,88],[-244,34,237,55,119],[-126,4,206,59,131],
+      [-17,5,213,54,152],[67,38,194,29,134],[133,96,177,26,117])
+    cast('armor',[-428,136,186,33,81],[-283,139,245,51,134],
+      [-155,145,258,46,156],[-52,145,237,45,152],[65,136,201,31,123])
+    if(!far){
+      f.piston([-256,95,163],[-68,18,149],19)
+      pipe(8,[-317,184,93],[-275,111,158],[-153,49,172],[-77,41,147])
+      pipe(6,[-306,154,113],[-216,123,173],[-143,86,172],[-41,79,158])
+      for(const y of [111,131,151])turn('steel',[-216,y,152],[-101,y-34,163],7,7,10)
+      f.vent(-292,243,127,74,78)
+    }
+    // The larger reflected ring faces the bridge. There is no axle
+    // across the bore. Bake the complete disc on the same scale in
+    // every axis, then bring its axis back onto the true pitch pin.
+    const disc=forge(far,s)
+    disc.turn('steel',[x,h,72],[x,h,132],40,38,23)
+    disc.turn('recess',[x,h,101],[x,h,169],103,105,32)
+    disc.turn('steel',[x,h,104],[x,h,126],119,117,36)
+    disc.turn('armor',[x,h,121],[x,h,137],109,116,38)
+    disc.turn('recess',[x,h,134],[x,h,156],109,111,38)
+    disc.turn('steel',[x,h,152],[x,h,169],113,104,38)
+    disc.turn('steel',[x,h,164],[x,h,203],87,69,35)
+    if(!far){
+      disc.turn('brass',[x,h,169],[x,h,183],84,84,36)
+      disc.turn('recess',[x,h,185],[x,h,212],66,58,36)
+      disc.turn('steel',[x,h,193],[x,h,216],42,33,28)
+      disc.turn('recess',[x,h,207],[x,h,221],29,23,19)
+      disc.turn('steel',[x,h,211],[x,h,224],17,17,8)
+      for(let j=0;j<16;j++){
+        const a=j*Math.PI/8,u=x+96*Math.cos(a),v=h+96*Math.sin(a)
+        disc.turn('steel',[u,v,157],[u,v,175],12,10,10)
+        disc.bolt(u,v,175,6,true)
       }
-    }else if(coil){
-      turn('steel',[-186,165,64],[-19,181,87],27,22,22)
-      cast('steel',[-206,127,179,24,81],[-124,98,183,41,112],[-32,127,161,24,98])
+    }
+    const journal=disc.finish()
+    journal.scale.y=p.raceScale
+    journal.position.y=.001*h*(1-p.raceScale)
+    group.add(journal)
+    if(outside){
+      // One vented cheek extends back along each shoulder. The light
+      // stripe wraps across the crown so the crew identifier survives
+      // overhead inspection, with dark unpainted bearings underneath.
+      cast('steel',[-404,144,207,38,102],[-299,74,239,51,148],
+        [-199,26,247,39,169],[-83,17,236,34,182],[28,31,216,46,161],
+        [119,48,185,37,148],[167,85,163,18,138])
+      panel('steel',186,23,[[-329,126],[-253,76],[-137,15],[33,13],[89,39],
+        [141,112],[104,187],[-49,232],[-215,236],[-312,206]])
+      panel('armor',207,15,[[-305,127],[-181,49],[-81,21],[47,37],[109,105],
+        [101,174],[-64,223],[-197,216],[-289,201]])
+      panel('team',222,4,[[-194,62],[-105,27],[-53,25],[50,186],[-11,204],[-105,220]])
+      panel('armor',189,26,[[-233,234],[-64,225],[64,195],[48,221],[-95,263],[-208,260]])
+      cast('team',[-129,261,269,27,133],[-72,244,260,51,149],[-37,231,251,37,152],[31,217,228,21,144])
       if(!far){
-        pipe(8,[-196,116,131],[-178,192,119],[-121,217,81],[-31,187,75],[57,148,72])
-        pipe(6,[-217,94,104],[-209,189,74],[-67,204,51],[4,173,53])
+        const stripe=(y:number,u:number,v:number,w:number,z:number,dy:number)=>{
+          const stroke=[[u,y],[v,y],[z,y+dy],[w,y+dy]].map(([a,b])=>[-71+s*a,b] as [number,number])
+          panel('trim',226,3,s>0?stroke:stroke.reverse())
+        }
+        stripe(166,-27,29,-21,23,13)
+        stripe(145,-31,-17,-27,-13,21)
+        stripe(145,17,31,14,28,21)
+        stripe(126,8,26,17,31,19)
+        stripe(91,-31,-11,8,26,35)
+        stripe(76,-31,32,-31,32,15)
+        for(const [u,v] of [[-263,154],[-187,201],[-172,66],[-11,73],[46,163],[79,111]])
+          bolt(u,v,221,5,true)
+        pipe(6,[-186,234,197],[-34,221,217],[89,192,191],[136,157,155])
+        for(const u of [-252,-233,-214,-195]){
+          turn('steel',[u,129,222],[u+21,174,222],6,6,10)
+        }
+      }
+    }else{
+      panel('armor',155,23,[[-271,135],[-161,39],[-59,28],[-45,49],[-63,112],[-168,186]])
+      cast('armor',[-303,156,205,31,123],[-219,157,231,42,137],
+        [-136,137,235,37,143],[-44,144,212,29,115])
+    }
+    if(p.weapon==='massdriver'){
+      turn('steel',[-323,133,89],[-36,102,118],34,27,19)
+      if(!far)for(const q of [-268,-242,-216,-191,-166]){
+        turn('steel',[q,122,102],[q+11,121,104],39,37,19)
+      }
+    }else if(p.weapon==='annihilator'){
+      turn('steel',[-296,127,79],[-53,118,107],28,23,20)
+      if(!far){
+        pipe(9,[-281,81,122],[-209,171,122],[-134,133,116],[-43,116,99])
+        pipe(7,[-288,116,116],[-233,194,117],[-142,152,113],[-49,138,112])
       }
     }else {
-      cast('steel',[-231,41,121,41,86],[-172,66,198,56,114],[-31,113,179,26,121])
-      cast('armor',[-244,77,93,29,126],[-171,153,218,39,137],[-68,146,194,34,131])
-      vent(-159,208,139,74,51)
-    }
-    if(side===(p.side||-1)){
-      cast('steel',[-111,89,149,32,144],[-33,81,177,47,152],[68,136,179,24,157])
-      cast('armor',[-86,113,169,35,164],[-19,153,208,42,166],[71,161,196,34,153])
-      f.optic(71,157,161,15,'light')
-      if(!far) {
-        turn('steel',[-41,138,165],[-79,243,177],7,3,7)
-        vent(-29,203,153,55,36)
-      }
+      cast('steel',[-342,101,169,36,76],[-241,57,158,61,89],[-27,93,144,42,106])
+      cast('armor',[-323,91,123,21,93],[-223,75,107,38,103],[-149,82,135,31,96])
     }
     group.add(f.finish())
   }
   return group
 }
 
-// Depression stops in radians. Positive traverse cosine faces the bow.
-// The lower bank of flak tubes clears the sloped service bay first,
-// then the shortened rear studs as it passes the beam.
+// Keep the aft flak muzzle above the tail while it crosses the bridge.
+// The shoulder carriages follow the return beam on the way aft.
 export function citadelDepression(p:Place){
   if(p.air)return (c:number)=>{
     const clearBay=Math.max(0,Math.min(1,(.975-c)/.31))
@@ -533,8 +516,9 @@ export function citadelDepression(p:Place){
     return .75+.22*clearBay+.238*aft*aft
   }
   if(!p.capital)return
-  // Outboard installations can depress steeply over their own drive.
-  // A single center gun crosses both track shoulders at broadside.
-  if(p.side)return ()=>1.26
-  return (c:number)=>.741+(c<0?.16:.375)*c*c
+  // Forward depression remains available between the two shoulders.
+  // Across the beam the articulated pivot must clear the lifting arc
+  // above the front hip and the exposed bridge return.
+  if(p.side)return (c:number)=>.35+.54*Math.max(0,Math.min(1,c*3.5))+.31*Math.max(0,c)**2
+  return (c:number)=>.55+(c<0?.023:.483)*c*c
 }
