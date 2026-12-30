@@ -5,7 +5,7 @@ import { buildGun } from '../src/client/proto3d/foundry/guns.ts';
 import { buildFoundryUnit } from '../src/client/proto3d/foundry/index.ts';
 import { setFoundryEnabled } from '../src/client/foundry-mode.ts';
 import { frameDrive } from '../src/shared/frames.ts';
-import { CHASSIS_BY_ID } from '../src/shared/parts.ts';
+import { CHASSIS_BY_ID, MODULE_BY_ID } from '../src/shared/parts.ts';
 import { DT } from '../src/shared/sim/types.ts';
 
 // UnitLayer allocates a contact-shadow sprite during headless setup.
@@ -24,11 +24,16 @@ function fit(chassis:string, slots:(string|null)[]){
   return {chassis,id:chassis,name:chassis,mobility:frameDrive(chassis),mounts};
 }
 
-test('MLRS hides only the departing round, then reloads the cassette without moving the launch points',()=>{
+test('a ripple hides only the departing round, then reloads the cassette without moving the launch points',()=>{
   setFoundryEnabled(true);
-  for(const id of ['siegeplat','centipede']){
+  for(const [id,gun] of [
+    ['siegeplat','mlrs'],['centipede','mlrs'],['crab','incendiary'],
+    ['gunship','rockets'],['heavyheli','swarm'],['interceptor','aamissile'],
+    ['drone','rocketL'],['leviathan','missilebattery'],
+  ]){
+    const count=MODULE_BY_ID.get(gun)!.burst!;
     const layer=new UnitLayer();
-    const d=fit(id,id==='centipede'?['mlrs','mlrs']:['mlrs']);
+    const d=fit(id,id==='centipede'?[gun,gun]:[gun]);
     const rig=layer.acquire(d,0);
     rig.update(0);
     const t=rig.turrets[0]!;
@@ -37,16 +42,16 @@ test('MLRS hides only the departing round, then reloads the cassette without mov
     const machine=payload.geometry.getAttribute('machine');
     const pos=payload.geometry.getAttribute('position');
     const cells=new Set<number>();
-    assert.equal(t.muzzles.length,12);
+    assert.equal(t.muzzles.length,count,gun);
     for(let i=0;i<pos.count;i++){
       assert.equal(machine.getX(i),7);
-      const k=Math.floor(machine.getY(i)*12/8192);
+      const k=Math.floor(machine.getY(i)*count/8192);
       const pin=t.muzzles[k].position;
       const r=Math.hypot(pos.getY(i)*payload.scale.y-pin.y,pos.getZ(i)*payload.scale.z-pin.z);
       assert.ok(r<=t.store!.diameter*.51,id+' payload in wrong cell '+k);
       cells.add(k);
     }
-    assert.equal(cells.size,12);
+    assert.equal(cells.size,count);
     const home=t.muzzles.map((_,i)=>rig.muzzleWorld(0,new T.Vector3(),i)!.clone());
     function locate(){
       const m=new T.Matrix4();
@@ -54,19 +59,21 @@ test('MLRS hides only the departing round, then reloads the cassette without mov
       return {size:new T.Vector3().setFromMatrixScale(m).length(),pos:new T.Vector3().setFromMatrixPosition(m)};
     }
     const loaded=locate();
-    for(let i=0;i<12;i++){
+    const triggerEach=gun==='aamissile';
+    const spacing=count>=8?DT:2*DT;
+    for(let i=0;i<count;i++){
       assert.equal(rig.nextBarrel(0),i);
-      if(!i)rig.spent(0,2);
-      rig.update(DT);
+      if(!i||triggerEach)rig.spent(0,2);
+      rig.update(spacing);
       const packed=Math.round(255*t.feed!)/255;
-      assert.equal([...cells].filter(k=>packed>(k+.5)/12).length,i+1);
-      assert.equal(locate().size>loaded.size*.99,i<11);
+      assert.equal([...cells].filter(k=>packed>(k+.5)/count).length,i+1);
+      assert.equal(locate().size>loaded.size*.99,i<count-1);
       if(id==='centipede')assert.equal(rig.turrets[1]!.feed,0,'independent second cassette');
     }
-    rig.update(1.25);
+    rig.update(1.85-(triggerEach?1:count)*spacing);
     assert.equal(t.feed,0);
     assert.ok(locate().size>loaded.size*.99);
-    assert.ok(locate().pos.distanceTo(loaded.pos)>.01,'loader never moved up the sleeves');
+    assert.ok(locate().pos.distanceTo(loaded.pos)>.01,id+' loader never moved up the sleeves');
     rig.update(.2);
     assert.ok(locate().pos.distanceTo(loaded.pos)<1e-5);
     home.forEach((p,i)=>assert.ok(p.distanceTo(rig.muzzleWorld(0,new T.Vector3(),i)!)<1e-5));

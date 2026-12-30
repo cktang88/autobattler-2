@@ -11,7 +11,7 @@ export function motorGeometry(): THREE.BufferGeometry {
   const profile = [
     [.036,0],[.036,.17],[0,.29],[0,.355],[.038,.465],[.054,.5],
     [.745,.5],[.75,.481],[.758,.481],[.763,.5],[.803,.49],
-    [.878,.42],[.924,.36],[.962,.285],[.989,.174],[1,.085],[1,0],
+    [.878,.42],[.924,.369],[.957,.296],[.985,.19],[.994,.143],[1,.061],[1,0],
   ];
   const body = new THREE.LatheGeometry(profile.map(([x,r]) => new THREE.Vector2(r,x-.5)),16)
     .rotateZ(-Math.PI/2);
@@ -67,10 +67,19 @@ export const motorFinish = /* glsl */ `
   float ferrule = shellBand(shX,-.431,.004,shPixel) +
                   shellBand(shX,-.276,.004,shPixel) +
                   shellBand(shX,.251,.006,shPixel);
-  float window = seeker ? smoothstep(.372,.389,shX) : 0.0;
+  if (seeker) {
+    // Preserve the loaded ceramic radome, gasket and much smaller lens
+    // during ejection. Filter the boundaries at the shell's pixel scale.
+    float tipAA = max(.001,.5*shPixel);
+    float nose = smoothstep(.378-tipAA,.378+tipAA,shX);
+    shLens = smoothstep(.492-tipAA,.492+tipAA,shX);
+    shCeramic = nose - shLens;
+    ferrule += shellBand(shX,.487,.004,shPixel);
+    diffuseColor.rgb = mix(diffuseColor.rgb,vec3(.503,.468,.366),shCeramic);
+  }
   float nozzle = 1.0 - smoothstep(-.474,-.436,shX);
   shM = shellBand(shX,.188,.013,shPixel) * (1.0 - shFin);
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.31,.33,.33), clamp(ferrule,0.0,1.0));
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.051,.063,.078), max(shFin,nozzle));
-  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.012,.036,.049), window);
-  shDark = shellBand(shX,.373,.007,shPixel)*.84 + shellBand(shX,-.305,.006,shPixel)*.6;`;
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.012,.036,.049), shLens);
+  shDark = shellBand(shX,.386,.004,shPixel)*.84 + shellBand(shX,-.305,.006,shPixel)*.6;`;

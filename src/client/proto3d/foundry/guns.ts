@@ -15,6 +15,7 @@ import {flightSleeve} from './flightYokes.ts';
 import {payloadBay} from './payloadBay.ts';
 import {infernoProjector,siegeProjector} from './thermalProjectors.ts';
 import * as THREE from 'three';
+import { loadRocket } from './rocketPack.ts';
 import { seeker } from './seeker.ts';
 import { crown, baffles } from './ordnance.ts';
 import { massDriver, rotary, heavyBallistics, portBrake } from './kineticGuns.ts';
@@ -626,12 +627,14 @@ function gunGeometry(kind:string, seed:number, far:boolean, chassis:string, flan
       mesh('steel',ring.rotateZ(-Math.PI/2),0,0,z)
       tube('recess',.46,.464,0,z,bore)
       markMuzzle(exit,0,z)
-      parent=rounds
+      const round=new THREE.Group()
+      parent=round
       tube('steel',.441,.544,0,z,radius)
       tube('armor',.544,.614,0,z,radius,radius*.72)
       const nose=exit-.3*radius
       seeker(workshop(),far,.614,nose,0,z,radius*.72,'guided')
       if(!far)tube('brass',.531,.544,0,z,radius*1.019)
+      loadRocket(rounds,round,side<0?0:1,2)
     }
     return gun
   }
@@ -1074,9 +1077,13 @@ function gunGeometry(kind:string, seed:number, far:boolean, chassis:string, flan
         for(const x of [lip+.014,end-.269])tube('recess',x,x+.028,y,z,r*1.078,r*1.061,16);
       }else if(!wingCassette&&!striderAA&&!heavyRack&&!far)tube('steel',end-.204,end-.033,y,z,r,r,10);
       launchCell(end+.044,y,z,r,radius);
-      parent=rounds;
+      // The salvo indexes one physical round per occupied socket. A
+      // single-shot SAM changes tubes on successive trigger pulls.
+      const round=id==='sam'?rounds:new THREE.Group();
+      parent=round;
       tube('armor',end-.004,tip,y,z,radius,radius,far?6:16);
       seeker(workshop(),far,tip,nose,y,z,radius,guided?'guided':id==='incendiary'?'incendiary':'rocket');
+      if(round!==rounds)loadRocket(rounds,round,j*cols+k,count);
     }
   }else if(blade){
     // A replaceable output socket transmits torque through two external

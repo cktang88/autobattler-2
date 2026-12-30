@@ -672,12 +672,16 @@ export class Rig {
     const o = k >= 0 ? this.objs[k] : null;
     if (!o) return;
     if (tu.ammo.userData.ripple && this.barrel[i]) {
-      // A ripple has one trigger and one physical launch per tube.
-      // Later projectiles advance the feed via nextBarrel. Expire the
-      // full cassette even if some rounds were culled during the shot.
+      // Larger racks fire every tick. Small racks leave two ticks
+      // between rounds. Allow a few more ticks before retiring an
+      // unseen volley, even if no further projectiles are observed.
+      const n = tu.muzzles.length;
+      const spacing = n >= 8 ? 1 : 2;
       o.userData.rippleMount = i;
-      o.userData.emptyAt = sec - (tu.muzzles.length + 2) * DT;
-      tu.feed = 1 / tu.muzzles.length;
+      o.userData.emptyAt = sec - ((n - 1) * spacing + 3) * DT;
+      // A paired interceptor fires two distinct triggers. Its second
+      // spent() must not reset the selector advanced by nextBarrel().
+      tu.feed = this.barrel[i] / n;
     } else {
       o.scale.setScalar(1e-4); o.updateMatrix();
     }
