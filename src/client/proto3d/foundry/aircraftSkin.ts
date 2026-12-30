@@ -152,6 +152,7 @@ export function aircraftSkin(t:AirframeTools,far:boolean){
   // An iris behind a heat shield with discrete overlapping petals. Leave
   // a dark interval between the edge of the plume and the inner nozzle.
   function nozzle(x:number,y:number,z:number,r:number,h:number,s:number,flat=false,power?:'load'|'travel'){
+    t.exhaust(x,y,z*s,r,h)
     const n=far?10:16
     const point=(angle:number,u:number,k:number):Point=>{
       const t=(v:number)=>flat?Math.sign(v)*Math.abs(v)**.61:v

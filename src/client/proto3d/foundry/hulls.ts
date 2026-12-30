@@ -132,7 +132,12 @@ export function makeShell(far:boolean) {
   // A moving control surface keeps its own motion code until cast()
   // packs it back into the same hull mesh as the stationary structure.
   const attach=(part:THREE.Group)=>{group.add(part)}
-  return {tools:{loft,shell,disc,block,grille,jet,attach},finish}
+  // Author the thermal outlet at the same station as the nozzle lip.
+  // Baking the hull later removes its groups and converts to body units.
+  function exhaust(x:number,y:number,z:number,w:number,h:number){
+    (group.userData.turbines??=[]).push([x,y,z,w,h])
+  }
+  return {tools:{loft,shell,disc,block,grille,jet,attach,exhaust},finish}
 }
 
 export function buildHull(kind:string, seed:number, far:boolean, system:string='', variant:string='', services='', weapons=0, drive='', floor?:number, racks:readonly FlightStation[]=[], fit:{offsetBreacher?:boolean,sideFeed?:boolean,workshop?:Workshop}={}): THREE.Group {

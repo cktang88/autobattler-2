@@ -9,6 +9,7 @@ import type {Surface,Point,Frame} from './hulls.ts'
 
 export interface Tooling {
   attach:(part:Group)=>void
+  exhaust:(x:number,y:number,z:number,w:number,h:number)=>void
   loft:(tag:Surface,frames:Frame[],side?:number,bevel?:number)=>void
   shell:(tag:Surface,rows:Point[][],side?:number)=>void
   disc:(tag:Surface,x:number,y:number,z:number,r:number,h:number,n?:number,side?:number,axial?:boolean)=>void

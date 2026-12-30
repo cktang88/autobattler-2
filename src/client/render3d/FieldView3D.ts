@@ -1704,6 +1704,12 @@ export class FieldView3D implements BattleView {
     this.layer.submit(rig, enemyCloak ? 'shimmer' : ext.cloaked ? 'cloak' : 'normal', this.farRank(rig, x, h, y));
     if (enemyCloak) return; // no status effects (fire, frost, sparks) to give it away
 
+    // Nozzle positions inherit bank and recoil. Skip even the projection
+    // work for far aircraft and leave parked or cloaked engines cold.
+    if (rig.jet && u.moving && !ext.cloaked && rig.W * this.cam.k > 70 && rig.tpl.unit.turbines) {
+      this.post?.shimmer?.exhaust(rig.flightMatrix, rig.tpl.unit.turbines, u.id);
+    }
+
     // Read the settled pose. On the opening salvo this battery can be
     // fully cooled long before the tracked vehicle reaches the boundary.
     if (u.stun<=0 && u.disarm<=0 && u.design.mounts.includes('tesla')) {

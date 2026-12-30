@@ -146,6 +146,8 @@ export function penetrator(t:AirframeTools,far:boolean){
     }
     slot('recess',-.238,.067,.204,.031)
     slot('heat',-.24,.059,.196,.008)
+    // The shallow plenum vents into an open trough behind the lip.
+    t.exhaust(-.248,.18,.148*s,.058,.017)
     const hood:Frame[]=[[-.246,.171,.207,.077,.151],[-.178,.172,.222,.081,.153],
       [-.085,.185,.238,.083,.158],[.019,.188,.246,.079,.154],
       [.091,.19,.254,.068,.141],[.138,.194,.256,.043,.123]]

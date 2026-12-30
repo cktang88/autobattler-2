@@ -920,6 +920,11 @@ export class Rig {
     return out.setFromMatrixPosition(t.yaw.matrixWorld);
   }
 
+  /** Complete banked airframe including suspension and hull kick. */
+  get flightMatrix() {
+    return this.objs[this.tpl.bodyNode]?.matrixWorld ?? this.root.matrix;
+  }
+
   /** model matrix for template mesh j */
   meshMatrix(j: number, out: THREE.Matrix4): void {
     // meshNode[j] resolved lazily via tpl

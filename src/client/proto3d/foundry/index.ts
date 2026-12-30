@@ -55,7 +55,7 @@ import * as T from 'three';
 import { CHASSIS_BY_ID, MODULE_BY_ID, MOBILITY_BY_ID } from '../../../shared/parts.ts';
 import { artBox, bodyScale, trackedBeds, mountOffsets } from '../../../shared/mountgeo.ts';
 import type { Design, ModuleDef } from '../../../shared/types.ts';
-import type { Unit3D } from '../units3d.ts';
+import type { Turbine, Unit3D } from '../units3d.ts';
 import type { Turret } from '../weapons3d.ts';
 import { buildGun } from './guns.ts';
 import { fitGun } from './fitGun.ts';
@@ -286,6 +286,7 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
   const services=mods.filter(m=>m.kind!=='weapon').map(m=>m.id).join(' ');
   const racks=plane?flightStations(ch.id,arms):[]
   const offsetBreacher=ch.id==='crab' && drive==='treads' && arms.length===1 && profile!=='manipulator';
+  let turbines:Turbine[]|undefined
   const sideFeed=ch.id==='goliath' && arms.length>0 && arms.every((_,i)=>outriggers[i]?.down);
   if(fortress){
     bake('hull',citadelHull(far,fortress),body,W,W,W)
@@ -319,6 +320,9 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
       if(ch.id==='carrier'||ch.id==='dreadnought')hull.add(shipRace(pt,far,W/L,ch.id))
       else if(ch.id==='goliath' && pt.down)hull.add(warhulkArm(pt,far))
       else support(hull,pt,new T.Vector3(L,H,W),hullWidth,far)
+    }
+    if(drive==='jet' && hull.userData.turbines){
+      turbines=(hull.userData.turbines as Turbine[]).map(([x,y,z,w,h])=>[x*L,y*H,z*hullWidth,w*hullWidth,h*H])
     }
     bake('hull',hull,body,L,H,hullWidth)
   }
@@ -931,7 +935,7 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
   }):undefined
   const restHeights=moving.map(joint=>joint.position.y);
   root.name='foundry';
-  return {root,body,design,team,turrets,L,W,S,flying,radius:Math.max(L,W)*.65,tris,
+  return {root,body,design,team,turrets,turbines,L,W,S,flying,radius:Math.max(L,W)*.65,tris,
     animate(time,dt,speed,dir=0,brace=0,fanTime=time){
       convoy?.steer(dir)
       if(walk)walk(time,dt,speed,dir)

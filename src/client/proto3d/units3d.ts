@@ -25,10 +25,14 @@ import { buildJet, buildRotor, type Air } from './air3d.ts';
 import { applySkin, pickSkin } from './skins.ts';
 import { pickFinish } from './finish3d.ts';
 
+export type Turbine = readonly [x: number, y: number, z: number, halfWidth: number, halfHeight: number];
+
 export interface Unit3D {
   root: THREE.Group;
   /** Suspended mass. Running gear and contact shadow are siblings of this node. */
   body: THREE.Group;
+  /** Aft-facing outlets in the airframe's local body coordinates. */
+  turbines?: readonly Turbine[];
   design: Design;
   team: 0 | 1;
   turrets: Turret[];

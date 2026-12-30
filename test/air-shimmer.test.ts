@@ -111,3 +111,61 @@ test('a ground pressure ripple shares one depth-aware pass with engine wash and 
   assert.ok(Math.abs(gain.getX(1))<=4.5)
   pass.dispose()
 })
+
+test('a banked turbine refracts directly aft of the lip and keeps its entire ellipse inside the scratch patch',()=>{
+  const {pass,draw,copies,counts}=fixture()
+  const body=new T.Matrix4().makeRotationFromEuler(new T.Euler(.48,.92,-.31))
+  body.scale(new T.Vector3(.73,.73,.73)).setPosition(.25,1.04,-.73)
+  pass.begin(1)
+  pass.exhaust(body, [[-.73,.3,.28,.32,.12]], 7)
+  draw()
+  assert.deepEqual(counts,[1])
+  const a=pass['aft'],b=pass['up'],p=pass['spray']
+  const direction=new T.Vector3().fromBufferAttribute(a,0)
+  const up=new T.Vector3().fromBufferAttribute(b,0)
+  const side=direction.clone().cross(up)
+  assert.ok(direction.dot(new T.Vector3(-1,0,0).transformDirection(body))>.9999)
+  assert.ok(up.dot(new T.Vector3(0,1,0).transformDirection(body))>.9999)
+  const center=new T.Vector3().fromBufferAttribute(p,0)
+  const lip=new T.Vector3(-.73,.3,.28).applyMatrix4(body)
+  assert.ok(center.clone().addScaledVector(direction,-.91*a.getW(0)).distanceTo(lip)<1e-6)
+  for(let i=0;i<=24;i++)for(let j=0;j<32;j++){
+    const theta=i*Math.PI/24,phi=j*Math.PI/16
+    const v=center.clone().addScaledVector(direction,Math.cos(theta)*a.getW(0))
+      .addScaledVector(up,Math.sin(theta)*Math.cos(phi)*b.getW(0))
+      .addScaledVector(side,Math.sin(theta)*Math.sin(phi)*p.getW(0))
+      .project(pass['camera'])
+    assert.ok(copies[0].containsPoint(new T.Vector2(400*(1+v.x),300*(1+v.y))))
+  }
+  // Reusing a jet's slot must not point the next hover plume sideways.
+  pass.begin(2)
+  pass.add(0,.3,0,.51)
+  draw()
+  assert.equal(a.getW(0),0)
+  pass.begin(3)
+  pass.exhaust(body, [[0,.2,0,0,.1],[0,.2,0,NaN,.1],[0,.2,0,.004,.002]], 7)
+  draw()
+  assert.deepEqual(counts,[1,1])
+  pass.dispose()
+})
+
+test('all six fixed-wing rigs register one thermal outlet at each full-size or distant nozzle',async()=>{
+  const { buildFoundryUnit }=await import('../src/client/proto3d/foundry/index.ts')
+  for(const [chassis,mounts,n] of [
+    ['deltawing','clusterbombs',1], ['strikejet','guidedrocket,guidedrocket',2],
+    ['interceptor','aamissile,aamissile',2], ['stratobomber','heavybomb',4],
+    ['strategic','cannon,,bombs',2], ['superfortress','ac40,heavybomb',4],
+  ] as const){
+    const design={id:chassis,name:chassis,chassis,mobility:'jet',mounts:mounts.split(',').map(x=>x||null)}
+    const make=(far:boolean)=>buildFoundryUnit(design,0,far,()=>new T.Mesh())
+    const rig=make(false), ports=rig.turbines!
+    assert.equal(ports?.length,n,chassis)
+    assert.deepEqual(make(true).turbines,ports,chassis)
+    const stations=new Set(ports.map(p=>p[2]))
+    assert.equal(stations.size,n,chassis)
+    for(const [x,y,z,w,h] of ports){
+      assert.ok(stations.has(-z))
+      assert.ok(x<0&&x>-.6*rig.L&&y>0&&w>0&&h>0,chassis)
+    }
+  }
+})
