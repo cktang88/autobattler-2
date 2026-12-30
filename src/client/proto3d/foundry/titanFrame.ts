@@ -368,7 +368,9 @@ export function titanCuff(far:boolean,slot:number){
   g.add(m.finish());
   for(const s of [-1,1]){
     const a=forge(far,s);
-    a.journal(-31,0,87,56,22);
+    // The outer launcher cells extend past the arm centreline. Stop
+    // the journal against the cassette wall rather than inside a tube.
+    a.journal(-31,0,slot===1?99:87,56,22);
     a.panel('steel',75,14,[[-111,-51],[-7,-67],[60,-49],[86,12],[15,71],[-54,56],[-107,-18]]);
     a.panel('armor',89,11,[[-125,4],[-99,-41],[-58,-25],[-37,35],[-54,72],[-106,38]]);
     if(!far){

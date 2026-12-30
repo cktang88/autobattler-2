@@ -103,14 +103,18 @@ export function weaverShoulder(far:boolean,id:string,other?:string){
     const {cast,sheet,turn,pipe}=f
     const z=span||26
     const load=side<0&&other?other:id
+    // Wrap round the outer journal before reaching the breech. The
+    // clustered rotary tubes need .025 of a hull width even at the
+    // trunnion, increasing toward the guard as the paired guns toe in.
     cast('steel',[-103,26,82,31,z*.63],[6,4,97,46,z*.8],
-      [174,32,103,49,z],[x-42,y-32,y+6,40,z],[x+21,y-26,y+3,28,z+35])
+      [174,32,103,43,z+9],[x-68,y-46,y+9,31,z+43],
+      [x-24,y-36,y+9,21,z+58],[x+17,y-24,y+6,19,z+61])
     cast('armor',[-119,47,79,39,z*.83],[-29,23,114,45,z+9],
       [48,46,104,24,z+35],[126,59,78,16,z+42])
     sheet('armor',26,[-131,z*.61,z+33,98,74],[14,z*.53,z+61,123,93],
       [113,z*.65,z+52,112,88],[182,z*.74,z+68,129,84])
     sheet('armor',19,[189,z+9,z+61,133,99],[244,z+21,z+67,y+36,y+9],
-      [x,z+28,z+76,y+38,y+22],[x+41,z+41,z+61,y+16,y-5])
+      [x,z+41,z+81,y+38,y+22],[x+33,z+54,z+76,y+13,y-4])
     sheet('team',12,[69,z*.67,z+52,124,98],[114,z*.74,z+51,116,92])
     // Shoulder cooling gills sit in a scalloped recess aft of the
     // band. The raised stay follows the angle of the trunnion cover.
@@ -133,8 +137,8 @@ export function weaverShoulder(far:boolean,id:string,other?:string){
       f.bolt(249,y+35,z+32)
       f.bolt(x+3,y+29,z+52)
     }
-    f.journal(x,y,span+51,29,27)
-    turn('steel',[x,y,span+9],[x,y,span+66],21,21,21)
+    f.journal(x,y,span+61,29,25)
+    turn('steel',[x,y,span+30],[x,y,span+66],21,21,21)
     f.piston([57,38,z+41],[x-4,y-19,z+65],13)
     if(load==='avenger'){
       turn('steel',[-57,68,z*.56],[-57,68,z+47],51,48,24)
@@ -151,7 +155,7 @@ export function weaverShoulder(far:boolean,id:string,other?:string){
     }
     if(!far){
       pipe(6,[42,72,z+52],[109,85,z+63],[168,78,z+74],[238,89,z+62])
-      f.bolt(x,y,span+82,6,true)
+      f.bolt(x,y,span+92,6,true)
       f.bolt(-57,68,z+60,8,true)
       turn('steel',[116,94,z+14],[197,119,z+34],9,9,13)
     }
@@ -369,9 +373,11 @@ function weaverEngine(far:boolean,id:string){
       }
       turn('steel',[-381,196,227],[-329,194,206],67,68,22)
       turn('recess',[-394,195,235],[-372,196,224],41,54,21)
-      sheet('armor',24,[-395,182,277,245,221],[-326,131,241,268,239],
-        [-257,107,196,242,264],[-145,59,155,256,218])
-      pipe(12,[-349,216,186],[-315,265,148],[-213,241,83],[-121,268,54],[19,212,81])
+      // The rear-facing rotary can depress over this sloping fairing.
+      // Route the return pipe below the stop's swept circle too.
+      sheet('armor',24,[-395,182,277,239,214],[-326,131,241,247,229],
+        [-257,107,196,237,246],[-145,59,155,246,211])
+      pipe(12,[-349,216,186],[-315,237,148],[-213,234,83],[-121,256,54],[19,212,81])
       pipe(8,[-337,185,265],[-257,204,243],[-182,242,203],[-105,198,173])
     }else{
       // Deep narrow exchanger cassettes sweep back around the
@@ -412,7 +418,7 @@ export function weaverYoke(far:boolean,id:string){
   f.cast('armor',[62,-34,8,103],[144,-71,-5,91],[209,-84,-26,58],[243,-69,-54,38])
   f.optic(223,-59,0,17)
   f.cast('steel',[-237,-135,-89,43],[-197,-121,-64,83],[-91,-128,-24,107],
-    [14,-83,-21,143],[98,-81,-44,121],[179,-122,-94,42])
+    [14,-83,-21,143],[98,-81,-44,121],[179,-96,-73,42])
   const group=f.finish()
   for(const s of [-1,1]){
     const q=forge(far,s)
