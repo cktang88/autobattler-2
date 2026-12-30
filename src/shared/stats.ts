@@ -457,7 +457,7 @@ export const MODULE_CAL: Record<string, number> = {
   slowbeam: 6.666, smoke: 3.573, sniper: 7, stealth: 1.91, stormcore: 0.539, stormtower: 1.218,
   stungun: 0.89, swarm: 5.064, tactnuke: 3.025, targeting: 5.464, tesla: 0.72, titanfist: 0.711, turbo: 0.315,
   twin120: 2.649, twin30: 3.25, twinlaser: 1.8, twinmg: 1.85, uplink: 0.511,
-  clusterhow: 4.798, firebomb: 2.462, flechette: 7.073, grenade: 2.728,
+  clusterhow: 4.798, concussion: 2.8, firebomb: 2.462, flechette: 7.073, grenade: 2.728,
   // [aura balance] aura strengths (uplink, dome, domeG, jammer, sensor above and these two) were set by hand after the
   // radius rework: `node scripts/balance.ts army 3 <id>` (every unit carries the aura -> heavy overlap) lands at a
   // delta of -7..+2, i.e. a little overpriced when massed, and `node scripts/auras.ts field` (ONE carrier escorting a

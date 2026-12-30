@@ -33,7 +33,7 @@ const layouts: Record<string, [string, ...(string|null)[]]> = {
   centipede: ['treads', 'mortar mlrs barrage', 'mortar mlrs barrage'],
   carriage: ['halftrack', 'cannon75 rockets ac40 sniper'],
   hunter: ['legs', 'sniper atgm lightrail gauss'],
-  riot: ['treads', 'quad20 shotgun grenade flechette', 'quad20 shotgun grenade flechette'],
+  riot: ['treads', 'shotgun minigun tesla grenade concussion flechette quad20', 'shotgun minigun tesla grenade concussion flechette quad20'],
   interceptor: ['jet', 'aamissile ac20 laser', 'aamissile ac20 laser'],
   siegeplat: ['treads', 'howitzer barrage mlrs firebomb'],
   juggernaut: ['treads', 'napalm plasmaorb incendiary heatray'],

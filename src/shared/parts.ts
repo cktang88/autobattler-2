@@ -1,4 +1,4 @@
-// Part catalog: 45 chassis covering every role (light → titan, incl. mechs, spiders and odd frames), 13 mobility systems, 131 modules in 5 mount classes. All parts carry role tags.
+// Part catalog: 45 chassis covering every role (light → titan, incl. mechs, spiders and odd frames), 13 mobility systems, 132 modules in 5 weapon tiers. All parts carry role tags.
 // Balance numbers live here; stats.ts turns a Design into UnitStats.
 
 import type { ChassisDef, Domain, MobilityDef, ModuleCategory, ModuleDef, MountClass, Role } from './types.ts';
@@ -129,6 +129,8 @@ export const MODULES: ModuleDef[] = [
   wpn({ id: 'quad20', name: 'Quad 20mm AA', family: 'Quad 20mm', desc: 'Air only: four-barrel 20mm hose. Shreds single fast aircraft that duck missiles; small bursts, so flak handles swarms better.', category: 'autocannon', visual: 'gun', barrels: 4, caliber: 0.45, mount: 'M', weight: 4, cost: 26,
     damage: 18, cooldown: 0.05, range: 9, ...A, magazine: 24, reload: 3, projectile: 'bullet', projectileSpeed: 24, splash: 0.2, ap: 0, spread: 0.3, airBonus: 1.4 }),
   // ---------------- Cannons ----------------
+  wpn({ id: 'concussion', name: 'Concussion Cannon', family: 'Shockwave', desc: 'Impact rounds send a pressure wave 10 m in all directions. Scatters light ground units. Heavy hulls barely move. Shields block the shove.', category: 'cannon', visual: 'cannon', caliber: 0.55, mount: 'M', weight: 4.5, cost: 38,
+    damage: 82, cooldown: 2.15, range: 8, ...G, projectile: 'shell', projectileSpeed: 18, splash: 2, splashEdge: 0.55, impulse: 1.15, ap: 0, spread: 0.17 }),
   wpn({ id: 'cannon75', name: '75mm Gun', family: '75mm', desc: 'Fast autoloader: three high-velocity armor-piercing shells in under a second, then a 5 s reload. Hits movers the big guns miss.', category: 'cannon', visual: 'cannon', caliber: 0.5, mount: 'M', weight: 5, cost: 32,
     damage: 110, cooldown: 0.35, range: 8.5, ...G, magazine: 3, reload: 5, projectile: 'shell', projectileSpeed: 28, splash: 0.3, ap: 0.5, spread: 0.2 }),
   wpn({ id: 'cannon', name: '120mm Heavy Cannon', family: '120mm', desc: 'Heavy armor-piercing shell that ignores ALL armor: the tank killer, slow to load. Ground only.', category: 'cannon', visual: 'cannon', caliber: 0.8, mount: 'M', weight: 8, cost: 50,
@@ -173,8 +175,8 @@ export const MODULES: ModuleDef[] = [
     damage: 480, cooldown: 11, range: 36, minRange: 12, ...G, projectile: 'arc', projectileSpeed: 9, splash: 2.25, ap: 0.5, spread: 0.8, splashEdge: 0.6, turretTurn: Math.PI / 5 }),
   wpn({ id: 'barrage', name: 'Barrage Cannon', family: 'Scatter artillery', desc: 'Rapid barrage: six shells every 4.5 s blanket a wide area. Quick-turning, shorter reach; built for swarms. Minimum range 25 m.', category: 'artillery', visual: 'artillery', barrels: 3, caliber: 0.8, mount: 'M', weight: 11, cost: 80,
     damage: 44, pellets: 6, cooldown: 4.5, range: 20, minRange: 5, ...G, projectile: 'arc', projectileSpeed: 12, splash: 1, splashEdge: 0.55, ap: 0, spread: 2.2, turretTurn: 1.6 }),
-  wpn({ id: 'grenade', name: 'Grenade Launcher', family: '40mm grenade', desc: 'Clip of 4 lobbed grenades in about a second: wide blasts that wreck a packed light cluster, then a 4.5 s reload. Minimum range 15 m.', category: 'artillery', visual: 'mortar', caliber: 0.3, mount: 'S', weight: 1.6, cost: 14,
-    damage: 55, cooldown: 0.45, range: 10, minRange: 3, ...G, projectile: 'arc', projectileSpeed: 10, splash: 1.1, ap: 0, spread: 0.5, magazine: 4, reload: 4.5 }),
+  wpn({ id: 'grenade', name: 'Grenade Launcher', family: '40mm grenade', desc: 'Lobs four grenades with an 8 m blast radius over the front line. Reloads in 4.5 s. Keep enemies beyond 15 m.', category: 'artillery', visual: 'mortar', caliber: 0.3, mount: 'S', weight: 1.6, cost: 14,
+    damage: 47, cooldown: 0.45, range: 10, minRange: 3, ...G, projectile: 'arc', projectileSpeed: 10, splash: 1.6, ap: 0, spread: 0.5, magazine: 4, reload: 4.5 }),
   wpn({ id: 'firebomb', name: 'Firebomb Mortar', family: 'Incendiary mortar', desc: 'Incendiary area denial: lobbed firebombs leave a burning patch for 10 s that anything standing in or driving through catches fire from. Minimum range 25 m.', category: 'artillery', visual: 'mortar', caliber: 0.6, mount: 'M', weight: 4, cost: 34,
     damage: 82, cooldown: 6, range: 18, minRange: 5, ...G, projectile: 'arc', projectileSpeed: 8, splash: 1, ap: 0.5, spread: 0.8, fireField: { radius: 1.8, duration: 10, dps: 25 } }),
   // ---------------- Energy ----------------
@@ -406,7 +408,7 @@ export function moduleRoles(m: ModuleDef): Role[] {
   if (m.targetsAir && !m.targetsGround) r.add('antiair');
   if (m.requires === 'air') { r.add('bomber'); r.add('flyer'); }
   if ((m.range ?? 0) >= 10) { r.add('artillery'); r.add('siege'); }
-  if ((m.splash ?? 0) >= 1 && (m.range ?? 0) <= 9) r.add('riot');
+  if (m.targetsGround && (m.splash ?? 0) >= 1 && (m.range ?? 0) <= 10) r.add('riot');
   if (m.detect) r.add('scout');
   if (m.cloak) r.add('stealth');
   return [...r];

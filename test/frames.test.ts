@@ -14,7 +14,9 @@ test('every production station can fire each listed weapon and the whole arsenal
     assert.ok(c.mounts.filter((_,i)=>frameGuns(c.id,i).length).length <= weaponCap(c));
     for (const [i] of c.mounts.entries()) {
       const ids = frameGuns(c.id,i);
-      assert.ok(ids.length <= 6);
+      // Riot also carries a dedicated air-defense battery alongside its six ground kits.
+      assert.ok(ids.length <= (c.id === 'riot' ? 7 : 6));
+      assert.ok(ids.filter(id => MODULE_BY_ID.get(id)?.targetsGround).length <= 6);
       for (const id of ids) {
         const m = MODULE_BY_ID.get(id)!;
         assert.equal(m.kind,'weapon');

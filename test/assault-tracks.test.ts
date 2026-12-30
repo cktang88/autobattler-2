@@ -19,8 +19,8 @@ function tracked(chassis:string,id:string,pair:boolean,far:boolean){
   for(const [i,t] of u.turrets.entries()){
     const p=t.pitch.getWorldPosition(new T.Vector3())
     assert.ok(Math.hypot(p.x-seats[i].x,p.z-seats[i].y)<1e-6,id+' axis')
-    assert.equal(t.muzzles.length,id==='quad20'?4:id==='twin120'?2:1)
-    for(const [tube,tip] of t.muzzles.entries())assert.equal(tip.parent,id==='twin120'&&tube?t.second:t.recoil)
+    assert.equal(t.muzzles.length,id==='minigun'?6:id==='quad20'?4:id==='twin120'?2:1)
+    for(const [tube,tip] of t.muzzles.entries())assert.equal(tip.parent,id==='minigun'?t.spin:id==='twin120'&&tube?t.second:t.recoil)
     assert.ok(t.boreDiameter && t.boreDiameter>0,id+' bore')
   }
   u.root.scale.setScalar(foundryScale(u.S))
@@ -73,7 +73,7 @@ function traverse(chassis:string,id:string,pair:boolean,far:boolean,r:number){
 }
 
 test('Riot clears a low target at two cells on every bearing at full blade lift',()=>{
-  for(const id of ['quad20','shotgun','flechette','grenade'])
+  for(const id of ['quad20','shotgun','flechette','grenade','tesla','minigun','concussion'])
     for(const pair of [false,true])for(const far of [true,false])traverse('riot',id,pair,far,2)
 })
 

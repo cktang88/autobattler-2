@@ -4,6 +4,7 @@ import {billet,type Carving,type CastPart} from './outriderMill.ts'
 import type {Battery} from './fieldBattery.ts'
 import {riotFeed} from './lightCarriages.ts'
 import {riotReceiver} from './riotFeeds.ts'
+import {riotStation} from './riotBattery.ts'
 
 // Close assault: a low swept nose, armored hydraulic accumulators over
 // the two belts, and a folding V share. The bore sits low enough to fire
@@ -342,6 +343,8 @@ export function riot(far:boolean,pair:boolean):Battery {
   return {hull:tub(far),gear:'treads',equipment:(body,bake)=>splitter(body,bake,far),
     deck:slot=>riotFeed(saddle(far,slot),far,slot),ring,axis:axle,rise:.352,finish:[0x626e72,0x766552],
     fit(id,side){
+      const battery=riotStation(id,far,side)
+      if(battery)return battery
       const length=id==='quad20'?1.612:id==='grenade'?1.197:id==='flechette'?1.529:1.314
       const breadth=id==='quad20'?.735:id==='grenade'?.763:.868
       return {length,breadth,guard:mantle(far,id,side,!pair,length,breadth)}

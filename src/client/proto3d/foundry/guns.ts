@@ -1,4 +1,5 @@
 import {fieldArtillery} from './fieldArtillery.ts';
+import {concussion} from './riotBattery.ts';
 import {smoothbore} from './smoothbore.ts';
 import {siegeStores} from './siegeStores.ts';
 import {breachModel} from './breachTools.ts';
@@ -18,6 +19,7 @@ const colors = {ion:0x96c8ff, brass:0xc39045, armor:0x536060, steel:0x353c44, re
 
 /** Turret attachment in metres. The recoil node translates along the bore (+X). */
 export function buildGun(kind:string, seed:number, far:boolean, chassis='', flank=1, aspect=1): THREE.Group {
+  if(kind==='concussion')return concussion(far,flank);
   if(chassis!=='longarm' && (kind==='howitzer'||kind==='barrage'))return fieldArtillery(kind,far);
   if(kind==='hammer'||kind==='drill')return breachModel(kind,far);
   if(kind==='arclance'||kind==='plasma'||kind==='gravity'||kind==='voidlance')return energyProjector(kind,far);
