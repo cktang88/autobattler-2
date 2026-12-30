@@ -7,6 +7,7 @@ import type {Tooling} from './platforms.ts'
 import {crawler} from './crawlers.ts'
 import {shipTools} from './liftShips.ts'
 import {monitorPads} from './repulsors.ts'
+import {monitorBus} from './skirmisherMachinery.ts'
 import {cast} from './metal.ts'
 import {buildGun} from './guns.ts'
 import {fitGun} from './fitGun.ts'
@@ -412,7 +413,7 @@ export function monitor(design:Design,team:0|1,far:boolean,L:number,W:number,S:n
   }
   deck(hull.tools,far)
   root.add(shadow(L,W))
-  bake('hull',hull.finish(),body,L,W*.836,W)
+  bake('hull',monitorBus(hull.finish(),far,[!!design.mounts[1],!!design.mounts[2]]),body,L,W*.836,W)
   for(const [i,m] of mods.entries()){
     const slot=slots[i],yaw=new T.Group(),pitch=new T.Group(),recoil=new T.Group()
     body.add(yaw)

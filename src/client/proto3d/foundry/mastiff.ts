@@ -3,6 +3,7 @@ import {forge} from './walkingPress.ts'
 import type {Battery} from './fieldBattery.ts'
 import type {Point} from './hulls.ts'
 import {mastiffStation} from './mastiffStation.ts'
+import {mastiffCooling} from './skirmisherMachinery.ts'
 
 type Mill=ReturnType<typeof forge>
 const width=2.14
@@ -265,5 +266,5 @@ export function mastiff(far:boolean,id:string):Battery{
     powerUnit(s,far,side)
     hull.add(s.finish())
   }
-  return {...mastiffStation(far,id),hull,gear:'wheels',finish:[0x687278,0x7a7369]}
+  return {...mastiffStation(far,id),hull:mastiffCooling(hull,far),gear:'wheels',finish:[0x687278,0x7a7369]}
 }

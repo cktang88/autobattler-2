@@ -6,6 +6,7 @@ import { makeShell,type Frame } from './hulls.ts';
 import { cast } from './metal.ts';
 import { rotaryTools } from './rotaryTools.ts';
 import { petrelFans } from './petrelFans.ts';
+import { petrelTrim } from './skirmisherMachinery.ts';
 import { fitGun } from './fitGun.ts';
 import { buildGun } from './guns.ts';
 
@@ -167,7 +168,8 @@ function petrelSaddle(far:boolean,armed:boolean){
   const {shaft,lens}=rotaryTools(tools,far);
   // The moving collar telescopes over a fixed piston. The cross-pin is
   // above it, so the barrel can depress between the forks without lift.
-  disc('steel',0,-.165,0,.049,.147,far?10:22);
+  // The piston seats inside its collar, below the laser's return arc.
+  disc('steel',0,-.165,0,.049,.094,far?10:22);
   disc('recess',0,-.085,0,.078,.031,far?12:26);
   disc('armor',0,-.067,0,.09,.021,far?12:26);
   if(!far){
@@ -225,7 +227,7 @@ export function petrel(design:Design,team:0|1,far:boolean,L:number,W:number,S:nu
   const fans=petrelFans(body,aspect,W,far,shell.tools,bake);
   bridge(shell.tools,far,aspect);
   skids(shell.tools,far,aspect);
-  bake('hull',shell.finish(),body);
+  bake('hull',petrelTrim(shell.finish(),far,aspect),body);
   // A rising azimuth bearing clears both outboard surfaces as the
   // director traverses aft. The turntable stays down for a strafing run.
   const yaw=new T.Group(),pitch=new T.Group(),recoil=new T.Group();
