@@ -380,9 +380,9 @@ test('Peregrine and Gun Carriage keep the muzzle on the traversing slide at both
   }
 });
 
-test('Bastion and Warhulk lift the slew race over rear equipment and return to the deck',()=>{
+test('Bastion and Warhulk respect rear equipment and return to the forward bearing',()=>{
   for(const id of ['bastion','goliath'])for(const far of [false,true]){
-    const u=build(id,designs[id],far);
+    const u=build(id,id==='bastion'?'treads:twin120,twin120':designs[id],far);
     const [gun]=u.turrets;
     const {x,y,z}=gun.yaw.position;
     const aim=(angle:number)=>aimTurret(gun,x+Math.cos(angle),z+Math.sin(angle),1);
@@ -390,8 +390,14 @@ test('Bastion and Warhulk lift the slew race over rear equipment and return to t
     const deck=new T.Box3().setFromObject(root,true);
     for(const sign of [1,-1]){
       aim(sign*Math.PI);
-      const tip=gun.muzzles[0].getWorldPosition(new T.Vector3());
-      assert.ok(tip.y>deck.max.y,id+' rear clearance '+tip.y+' vs '+deck.max.y);
+      if (gun.sweep) {
+        assert.equal(gun.yaw.position.y,y);
+        assert.ok(Math.abs(gun.yaw.rotation.y)<Math.PI);
+        assert.ok(gun.sweep.some(stop=>Math.abs(stop+gun.yaw.rotation.y)<1e-6));
+      } else {
+        const tip=gun.muzzles[0].getWorldPosition(new T.Vector3());
+        assert.ok(tip.y>deck.max.y,id+' rear clearance '+tip.y+' vs '+deck.max.y);
+      }
       aim(0);
       assert.equal(gun.yaw.position.y,y);
     }

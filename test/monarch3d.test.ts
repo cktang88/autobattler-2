@@ -27,21 +27,33 @@ test('Monarch clears its own yaw table and fenders when tracking a low contact w
     const table=meshes.findIndex(m=>m.name==='bearing0')
     assert.ok(table>=0)
     parts.owner[table]=-1
-    for(let deg=-180;deg<180;deg+=2){
+    const fixed=gun.yaw.position.clone()
+    const halfArc=120*Math.PI/180
+    for(const [r,y] of [[2.85,.28],[6,.42]])for(let deg=-180;deg<180;deg+=2){
       const angle=deg*Math.PI/180
-      const target=new T.Vector3(2.85*Math.cos(angle),.28,2.85*Math.sin(angle))
+      const target=new T.Vector3(r*Math.cos(angle),y,r*Math.sin(angle))
       for(const [i,tip] of gun.muzzles.entries()){
         layGun(gun,gun.yaw.parent!.matrixWorld,target,i)
         gun.yaw.updateMatrixWorld(true)
         const dir=new T.Vector3().setFromMatrixColumn(tip.matrixWorld,0).normalize()
         const origin=tip.getWorldPosition(new T.Vector3())
+        assert.ok(gun.yaw.position.equals(fixed))
+        assert.ok(Math.abs(gun.yaw.rotation.y)<=halfArc+1e-6)
+        if(r===6&&Math.abs(deg)<=116)assert.ok(!gun.atStop)
+        if(Math.abs(deg)>=128)assert.ok(gun.atStop)
+        if(gun.atStop){
+          // No discharge is allowed against the stop. The physical
+          // slide must still be clear in the last reachable pose.
+          const pin=origin.clone().addScaledVector(dir,-tip.position.x*unit.root.scale.x)
+          assert.equal(obstacle(parts,undefined,0,pin,origin),null)
+          continue
+        }
         assert.ok(new T.Ray(origin,dir).distanceToPoint(target)<1e-6)
         assert.equal(obstruction(parts,undefined,0,gun,i,target),null,'traverse '+deg+' tube '+i+' far '+far)
       }
     }
-    // Retract while turning across the idler. Challenge the physical
+    // Slew back across the idler at full depression. Challenge the
     // stop each frame, before the normal pitch servo can recover.
-    const lift=gun.lift!
     for(let k=0;k<34;k++){
       gun.pitch.rotation.z=-.8
       aimTurret(gun,15,0,1/60,6)
@@ -52,11 +64,11 @@ test('Monarch clears its own yaw table and fenders when tracking a low contact w
         const scale=foundryScale(unit.S)
         const lip=tip.getWorldPosition(new T.Vector3()).addScaledVector(down,.095*scale)
         const start=lip.clone().addScaledVector(dir,-tip.position.x*scale)
-        assert.equal(obstacle(parts,undefined,0,start,lip),null,'retract frame '+k)
+        assert.equal(obstacle(parts,undefined,0,start,lip),null,'slew frame '+k)
       }
     }
-    assert.ok(gun.yaw.position.y<lift.rest+.001)
-    assert.ok(gun.pitch.rotation.z>-.19)
+    assert.ok(gun.yaw.position.equals(fixed))
+    assert.ok(gun.pitch.rotation.z<-.24)
     recoilKick(gun,1,9,1)
     recoilRelax(gun,.025)
     assert.ok(gun.second.position.x<0)

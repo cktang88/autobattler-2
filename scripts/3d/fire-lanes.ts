@@ -85,6 +85,15 @@ for(const d of serviceFits) {
               crossesCar(t.yaw,rig.turrets[1-i].yaw,rig.W*rig.root.scale.x)) continue;
           if (d.chassis==='dreadnought' && m.targetsGround && order.some(o=>
               o.i!==i && o.m.targetsGround && crossesBattery(t.pitch,o.t.pitch,o.m.mount==='L'?.43:.29))) continue;
+          // The second gun can fire one tick after its partner kicks
+          // the suspension back. Leave room for that pitch excursion on
+          // a fixed saddle, including a follower riding the same race.
+          const table=t.host===undefined ? t : rig.turrets[t.host];
+          if (!arc && table.sweep && t.depression && m.projectile!=='melee') {
+            const reserve=order.length>1 ? .06 : .024;
+            const down=t.depression(Math.cos((t.table??t.yaw).rotation.y));
+            if (-t.pitch.rotation.z+reserve>down || table.atStop) continue;
+          }
           let hit=m.projectile==='melee'?null:obstruction(parts,undefined,i,t,0,at,arc);
           // A target behind the muzzle at the near end of a bin can clear
           // it within that same bin. Survey the metal to just beyond the

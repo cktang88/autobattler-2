@@ -8,25 +8,20 @@ const tools:Record<string,Install>={
   gauss:[1.72,.682,157],railgun:[2.015,.702,185],cannon:[1.61,.613,142],twin120:[1.62,.805,181]
 }
 
-// Each bearing is cut in millimetres per cell. A wide upper skirt is
-// integral with the fork. The inner cylinder reaches into the turret
-// well, even when firing over the higher, rear engine intakes.
+// The lower race lives in the hull. A flat thrust plate spans the two
+// shoulders, with the forward sector milled clear of the recoiling shoe.
 function races(m:Mill,far:boolean){
   const {turn,bolt}=m
-  turn('recess',[0,-457,0],[0,-2,0],294,288,36)
-  turn('steel',[0,-419,0],[0,-268,0],355,349,36)
-  turn('steel',[0,-19,0],[0,52,0],384,396,36)
-  turn('recess',[0,43,0],[0,90,0],372,350,36)
-  turn('armor',[0,79,0],[0,119,0],358,317,38)
+  turn('recess',[0,-26,0],[0,41,0],384,378,38)
+  turn('steel',[0,23,0],[0,48,0],382,371,38)
+  turn('steel',[0,37,0],[0,68,0],302,276,36)
   if(far)return
-  turn('trim',[0,-297,0],[0,-286,0],354,354,36)
-  turn('steel',[0,-266,0],[0,-248,0],319,302,39)
-  turn('trim',[0,39,0],[0,47,0],394,394,35)
-  for(let i=0;i<18;i++){
-    const u=i*Math.PI/9,c=Math.cos(u),s=Math.sin(u)
-    turn('steel',[306*c,-281,306*s],[304*c,0,304*s],20,16,8)
-    turn('steel',[317*c,-238,317*s],[312*c,-89,312*s],13,13,9)
-    bolt(304*c,119,304*s,7.5)
+  turn('trim',[0,21,0],[0,27,0],385,385,38)
+  for(let i=0;i<24;i++){
+    const a=i*Math.PI/12,x=Math.cos(a),z=Math.sin(a)
+    if(Math.abs(z)<.47)continue
+    turn('steel',[363*x,37,363*z],[356*x,62,356*z],24,22,10)
+    bolt(356*x,62,356*z,9)
   }
 }
 
@@ -35,6 +30,8 @@ function mantlet(m:Mill,far:boolean,s:number,z:number,y:number,magnetic:boolean)
   // Cast V cheeks return to the ring. Each stays outside the entire
   // recoil and pitch envelope. The common axis runs between them.
   const aft=magnetic?-524:-425
+  stock('steel',[[-272,55,163,59,z+84],[-119,37,157,93,z+75],
+    [89,35,146,99,z+76],[247,56,154,55,z+69]],.18)
   stock('steel',[[aft,183,249,44,z+85],[-313,106,257,115,z+109],
     [-106,60,y-18,162,z+135],[147,76,y+2,149,z+139],
     [327,133,265,116,z+122],[444,182,218,42,z+84]],.27)
@@ -104,7 +101,7 @@ function rear(m:Mill,far:boolean,z:number,y:number,magnetic:boolean){
   for(const h of [182,266])bolt(back+51,h,z+261,7,true)
 }
 
-export function mastiffStation(far:boolean,id:string):Pick<Battery,'deck'|'ring'|'rise'|'axis'|'depression'|'fit'|'approach'>{
+export function mastiffStation(far:boolean,id:string):Pick<Battery,'deck'|'ring'|'axis'|'depression'|'elevation'|'fit'|'sweep'>{
   const [length,breadth,gap]=tools[id]??tools.cannon
   const magnetic=id==='gauss'||id==='railgun'
   const axis=id==='twin120'?.353:.327
@@ -117,7 +114,9 @@ export function mastiffStation(far:boolean,id:string):Pick<Battery,'deck'|'ring'
     rear(a,far,gap,axis*1000,magnetic)
     deck.add(a.finish())
   }
-  return {deck,ring:.754,axis,rise:.383,approach:{start:6.2,end:3.3},
-    depression:c=>.449-.13*Math.min(1,Math.max(0,-c)*1.22)**3,
+  const limit=115*Math.PI/180
+  return {deck,ring:.754,axis,sweep:[-limit,limit],elevation:()=>.29,
+    // The visor is recessed between the two forward wheel arches.
+    depression:c=>.249+.106*T.MathUtils.smoothstep(c,.87,1)+.093*(1-T.MathUtils.smoothstep(c,.24,.62)),
     fit:()=>({length,breadth})}
 }

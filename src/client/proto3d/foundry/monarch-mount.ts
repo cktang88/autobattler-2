@@ -42,7 +42,9 @@ function flank(f:Mill,far:boolean){
     turn('steel',[-529,51,583],[-466,84,594],29,31,16)
     for(let j=0;j<8;j++){
       const a=(j+.6)*Math.PI/8,c=Math.cos(a),s=Math.sin(a)
-      turn('steel',[482*c,-95,482*s],[510*c,14,510*s],36,27,12)
+      if(s<.53)continue
+      turn('steel',[504*c,-23,504*s],[484*c,29,484*s],36,34,12)
+      bolt(484*c,28,484*s,12)
     }
   }
   // A full-depth trunnion, indexed reduction gear and pressure cap.
@@ -200,23 +202,13 @@ function backplane(deck:Group,system:string){
 
 export function monarchMount(far:boolean,system:string){
   const root=forge(far,1),{turn,cast}=root
-  // The lift spigot remains inside the stationary armored well at full
-  // stroke. The rotating seal and carrier plate rise as one assembly.
-  turn('steel',[0,-498,0],[0,8,0],424,439,38)
-  if(!far)turn('recess',[0,-355,0],[0,-317,0],445,445,37)
-  if(!far){
-    for(let j=0;j<12;j++){
-      const a=j*Math.PI/6,c=Math.cos(a),s=Math.sin(a)
-      turn('steel',[421*c,-411,421*s],[444*c,-132,444*s],38,34,10)
-      turn('recess',[431*c,-294,431*s],[433*c,-263,433*s],42,42,12)
-    }
-  }
-  if(!far)turn('recess',[0,-201,0],[0,-166,0],439,441,36)
-  turn('steel',[0,-163,0],[0,-117,0],463,481,41)
-  turn('recess',[0,-102,0],[0,-11,0],526,537,41)
-  turn('steel',[0,-41,0],[0,3,0],557,489,47)
+  // The fixed turret race is captured between the hull collar and the
+  // side webs. Its shallow upper lip stays below the barrel channel.
+  turn('recess',[0,-53,0],[0,-17,0],522,534,44)
+  turn('steel',[0,-28,0],[0,4,0],535,519,44)
+  if(!far)turn('trim',[0,-31,0],[0,-24,0],537,537,44)
   cast('steel',[-1462,81,157,159],[-1127,33,212,331],[-519,27,224,391],
-    [-245,14,118,394],[116,-4,83,374],[312,-19,45,357],[457,-16,14,239])
+    [-245,14,97,394],[116,-4,64,374],[312,-19,34,357],[457,-16,9,239])
   cast('recess',[-1347,121,241,138],[-1037,101,326,264],[-675,101,391,262],[-421,121,264,144])
   cast('armor',[-1277,138,254,156],[-1123,209,313,197],[-794,237,351,182],[-491,161,257,132])
   if(far||!system)root.vent(-894,348,0,234,264)

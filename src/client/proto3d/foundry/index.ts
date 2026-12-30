@@ -184,15 +184,7 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
     return artilleryWalker(design,team,far,L,W,S,mods,primary,shot(primary),shadow);
   const system=primary?.id??'';
   if(ch.id==='colossus' && drive==='treads' && (!arms.length || arms.length===1&&sockets[weapons[0]]===0)){
-    const rig=fieldBattery(design,team,far,L,W,S,seed,mods,sockets,shot,shadow,monarch(far,design,system),foundryScale(S));
-    // Keep the long rifle tucked behind the glacis during normal traverse.
-    // Raise the pressure sleeve before either tube crosses the near fender.
-    const gun=rig.turrets[0];
-    if(gun?.lift){
-      gun.lift={...gun.lift,start:7.2,end:4.1,byRange:true,travelStop:.181};
-      gun.depression=c=>.405-.028*c;
-    }
-    return rig;
+    return fieldBattery(design,team,far,L,W,S,seed,mods,sockets,shot,shadow,monarch(far,design,system),foundryScale(S));
   }
   // Leviathan's two L stations flank one turntable. The independent
   // second trunnion can carry a different system with the same envelope.

@@ -1,4 +1,4 @@
-import {Group} from 'three'
+import {Group,MathUtils} from 'three'
 import {bastionPivot} from '../../../shared/mountgeo.ts'
 import {billet,type Carving,type CastPart} from './outriderMill.ts'
 import {bridgeGun} from './ironcladGuns.ts'
@@ -9,28 +9,28 @@ import type {Battery} from './fieldBattery.ts'
 // Four track packs carry a bridge between them. The long raked arms pass
 // either side of the gun lanes. The short aft trucks carry the magazines.
 // This leaves a well for a single centreline gun at maximum depression.
-const ring=522,rise=327,closeStroke=643
-const axleHeight=(stacked:boolean)=>stacked?862:497
+const ring=522
+const axleHeight=(stacked:boolean)=>stacked?642:497
 const pivot=bastionPivot*1000
 
 function skid(a:Carving,s:number,hull:Group){
   const {stock,panel,rod,lathe,optic}=a.sides(s)
   const far=a.far
-  // Box spar and falling upper flange. The return link passes beneath the
-  // lip, while the last stretch of toe armor follows the front idler.
-  stock('steel',[[-668,-103,213,163,808],[-156,-154,254,244,826],[339,-172,297,311,858],[942,-103,266,293,943],[1479,-46,189,251,958],[2036,-116,42,202,953]],.16)
-  stock('recess',[[-192,126,253,269,965],[539,169,322,359,963],[1229,133,261,304,979],[1821,59,127,242,982],[2021,-87,55,206,977],[2133,-241,-113,163,966]],.15)
-  stock('steel',[[917,164,297,308,957],[1511,89,196,283,966],[1874,49,129,248,968],[2122,-132,-3,179,978],[2309,-277,-134,128,983]],.17)
-  stock('armor',[[1198,186,281,234,1021],[1548,122,207,241,991],[1822,73,131,217,988]],.14)
+  // The front flange steps down sharply ahead of the optics. The return
+  // passes beneath the lip and the toe armor follows the front idler.
+  stock('steel',[[-668,-103,213,163,808],[-156,-154,254,244,826],[339,-172,297,311,858],[942,-103,243,293,943],[1479,-46,135,251,958],[2036,-116,42,202,953]],.16)
+  stock('recess',[[-192,126,253,269,965],[539,169,322,359,963],[1229,79,207,304,979],[1821,59,127,242,982],[2021,-87,55,206,977],[2133,-241,-113,163,966]],.15)
+  stock('steel',[[917,145,278,308,957],[1511,35,142,283,966],[1874,49,129,248,968],[2122,-132,-3,179,978],[2309,-277,-134,128,983]],.17)
+  stock('armor',[[1198,132,227,234,1021],[1548,69,154,241,991],[1822,73,131,217,988]],.14)
   stock('armor',[[1831,45,127,234,990],[1981,-28,69,263,966],[2127,-175,14,224,955],[2296,-241,-94,187,942],[2359,-234,-173,127,957]],.13)
-  stock('armor',[[245,192,336,186,997],[512,118,361,299,1024],[869,155,335,278,1011],[1183,157,304,261,1007]],.13)
-  stock('team',[[796,222,351,287,1012],[907,218,339,287,1013]],.15)
-  stock('steel',[[275,-68,217,72,1292],[613,-137,309,81,1316],[917,-157,249,91,1311],[1622,-119,133,46,1253]],.13)
+  stock('armor',[[245,192,336,186,997],[512,118,361,299,1024],[869,143,323,278,1011],[1183,103,250,261,1007]],.13)
+  stock('team',[[796,221,350,287,1012],[907,200,321,287,1013]],.15)
+  stock('steel',[[275,-68,217,72,1292],[613,-137,309,81,1316],[917,-157,230,91,1311],[1622,-119,133,46,1253]],.13)
   panel('armor',1329,96,[[178,-39],[447,-182],[779,-168],[922,155],[701,312],[414,281],[239,176]],.08)
-  panel('armor',1324,86,[[813,-169],[1259,-183],[1449,43],[1373,185],[958,249]],.08)
+  panel('armor',1324,86,[[813,-169],[1259,-183],[1449,43],[1373,131],[958,224]],.08)
   panel('steel',1276,74,[[1221,-126],[1651,-193],[2013,-64],[1938,62],[1477,154]],.12)
-  panel('armor',1313,58,[[1316,-124],[1678,-172],[1923,-54],[1783,88],[1478,164]],.12)
-  stock('steel',[[528,239,324,58,772],[903,188,333,91,733],[1414,96,207,61,744],[1961,-54,86,34,805]],.17)
+  panel('armor',1313,58,[[1316,-124],[1678,-172],[1923,-54],[1783,88],[1478,110]],.12)
+  stock('steel',[[528,239,324,58,772],[903,171,316,91,733],[1414,42,153,61,744],[1961,-54,86,34,805]],.17)
   stock('steel',[[1496,-49,127,62,748],[1723,-124,102,87,782],[1954,-148,63,64,775],[2121,-172,-61,41,833]],.14)
   // A scanning observation head nests behind the front shoulder.
   // The other beam carries the service door for the idler reservoir.
@@ -86,10 +86,10 @@ function skid(a:Carving,s:number,hull:Group){
     rod('steel',[x,y,z-23],[x,y,z+26],34,32,14)
     rod('trim',[x,y,z+22],[x,y,z+42],19,16,8)
   }
-  stock('recess',[[933,243,343,104,1043],[1188,231,311,103,1048],[1269,193,305,84,1054]],.11)
+  stock('recess',[[933,222,317,104,1043],[1188,168,249,103,1048],[1269,154,224,84,1054]],.11)
   for(let j=0;j<6;j++){
     const x=964+j*47
-    stock('steel',[[x,271-j*6,337-j*6,86,1042],[x+26,247-j*6,353-j*6,88,1044]],.08)
+    stock('steel',[[x,239-j*14,307-j*14,86,1042],[x+26,220-j*14,319-j*14,88,1044]],.08)
   }
   stock('steel',[[276,256,341,38,1152],[463,266,376,91,1182],[658,246,348,53,1189]],.11)
   stock('armor',[[316,327,346,53,1141],[433,308,384,68,1167],[513,349,365,38,1182]],.13)
@@ -104,11 +104,11 @@ function skid(a:Carving,s:number,hull:Group){
   rod('steel',[1481,-28,1409],[1663,-41,1413],23,21,12)
   rod('trim',[1643,-42,1412],[1773,-31,1411],13,12,11)
   for(const x of [1537,1674])rod('steel',[x,-64,1411],[x+13,5,1411],17,16,11)
-  rod('steel',[1161,294,1181],[1547,194,1188],17)
-  rod('trim',[1466,216,1186],[1788,103,1138],12)
-  stock('steel',[[1274,216,275,81,946],[1487,157,225,62,954],[1731,108,162,53,962]],.11)
-  stock('armor',[[1337,231,261,62,961],[1454,198,254,78,936],[1591,168,217,42,913]],.13)
-  for(const x of [1339,1557])rod('steel',[x,243-(x-1339)*.19,931],[x,273-(x-1339)*.19,938],17,16,8)
+  rod('steel',[1161,228,1181],[1547,139,1188],17)
+  rod('trim',[1466,157,1186],[1788,78,1138],12)
+  stock('steel',[[1274,157,221,81,946],[1487,104,175,62,954],[1731,83,133,53,962]],.11)
+  stock('armor',[[1337,176,213,62,961],[1454,150,199,78,936],[1591,121,167,42,913]],.13)
+  for(const x of [1339,1557])rod('steel',[x,183-(x-1339)*.19,931],[x,217-(x-1339)*.19,938],17,16,8)
   stock('steel',[[1832,73,133,83,879],[1933,24,93,99,918],[2123,-46,17,43,946]],.14)
   stock('recess',[[1885,61,125,54,908],[1967,11,83,63,916],[2074,-23,51,44,946]],.14)
   rod('steel',[1947,68,1139],[2137,-7,1074],19)
@@ -225,7 +225,7 @@ function bridge(far:boolean){
   stock('armor',[[-1939,-238,-101,531],[-1391,-307,-188,703],[-638,-267,-112,714],[349,-171,-52,413]],.16)
   stock('steel',[[-1731,122,211,458],[-1102,123,316,668],[-514,126,397,841],[48,166,396,819],[487,128,322,516]],.14)
   stock('armor',[[-2048,33,107,292],[-1741,66,228,451],[-1297,113,253,422],[-1097,121,212,369]],.13)
-  rod('steel',[pivot,199,0],[pivot,ring+7,0],728,677,far?16:36)
+  rod('steel',[pivot,199,0],[pivot,ring-38,0],728,677,far?16:36)
   for(const s of [-1,1]){
     const {stock,rod}=a.sides(s)
     stock('steel',[[-941,236,335,54,439],[-682,184,441,153,634],[-341,229,423,157,728],[121,243,369,83,687],[324,221,327,61,541]],.13)
@@ -238,6 +238,7 @@ function bridge(far:boolean){
   }
   rod('steel',[pivot,319,0],[pivot,403,0],719,742,far?16:36)
   rod('recess',[pivot,396,0],[pivot,446,0],721,713,far?16:36)
+  rod('recess',[pivot,471,0],[pivot,ring-15,0],659,646,far?16:36)
   // Warren truss transfers asymmetric recoil between the two spars.
   stock('steel',[[516,-179,-71,694],[681,-197,-41,746],[775,-172,-69,612]],.14)
   stock('steel',[[361,78,301,504],[467,64,333,613],[567,128,291,592],
@@ -318,14 +319,13 @@ function bridge(far:boolean){
     stock('steel',[[-1661,-311,-156,129,389],[-1249,-361,-177,141,508],[-432,-288,-181,126,475],[267,-183,-84,124,339]],.16)
   }
   if(!far){
-    // Sixteen locks seat the bearing on the bridge. The darker seal
-    // between them remains stationary below the telescoping inner race.
-    rod('steel',[pivot,434,0],[pivot,ring+15,0],698,688,40)
+    // The fixed locks and seal are recessed below the rotating flange.
+    rod('steel',[pivot,434,0],[pivot,ring-34,0],698,688,40)
     for(let j=0;j<16;j++){
       const v=j*Math.PI/8,c=Math.cos(v),w=Math.sin(v)
       rod('steel',[pivot+711*c,298,711*w],[pivot+690*c,447,690*w],54,43,11)
-      rod('steel',[pivot+699*c,421,699*w],[pivot+674*c,492,674*w],44,37,11)
-      rod('trim',[pivot+675*c,486,675*w],[pivot+675*c,509,675*w],18,16,7)
+      rod('steel',[pivot+699*c,421,699*w],[pivot+674*c,476,674*w],44,37,11)
+      rod('trim',[pivot+675*c,472,675*w],[pivot+675*c,484,675*w],18,16,7)
     }
     rod('steel',[717,-116,-677],[717,-116,677],26,26,12)
     rod('steel',[717,216,-667],[717,216,667],17,17,12)
@@ -345,10 +345,13 @@ function magazine(a:Carving,s:number,lane:number,deck:Group){
   rod('recess',[x,y,p+206],[x,y,p+321],371,346,h)
   rod('steel',[x,y,p+263],[x,y,p+348],327,308,h)
   rod('steel',[x,y,p+344],[x,y,p+376],208,189,h)
-  stock('steel',[[-1466,132,334,168,p],[-1217,68,264,341,p],[-731,99,241,308,p],[-394,105,168,141,p]],.16)
-  stock('steel',[[-1007,273,683,227,p],[-804,167,687,241,p],[-639,219,573,168,lane+139],[-487,238,521,97,lane+123]],.14)
+  stock('steel',[[-1466,132,334,168,p],[-1217,68,264,341,p],[-731,99,143,308,p],[-394,73,112,141,p]],.16)
+  // The cover ends at the sprocket. A low return under the receiver
+  // admits the breech heel as the gun pitches up or toes in.
+  stock('steel',[[-1007,273,683,227,p],[-833,188,658,241,p],[-764,218,572,171,p]],.14)
+  stock('steel',[[-799,107,281,161,p],[-691,61,152,166,p],[-456,53,129,145,p]],.15)
   stock('armor',[[-1497,448,631,138,p],[-1361,556,799,258,p],[-1144,683,886,268,p],[-963,702,862,251,p],[-819,587,713,177,p]],.13)
-  stock('armor',[[-869,581,716,138,p],[-731,526,678,212,p],[-596,489,618,152,lane+75],[-465,411,540,104,lane+92]],.13)
+  stock('armor',[[-888,587,742,151,p],[-807,539,674,212,p],[-763,474,596,185,p]],.13)
   panel('steel',z,87,[[-1478,384],[-1371,157],[-1134,101],[-874,152],[-933,313],[-1171,362],[-1354,513]],.11)
   panel('armor',z+46,68,[[-1364,267],[-1144,142],[-929,191],[-1033,279],[-1288,359]],.12)
   // A swept retention arm protects the feed side of the drum. Keep
@@ -405,11 +408,11 @@ function magazine(a:Carving,s:number,lane:number,deck:Group){
     rod('steel',[-1353,761,p+v*134],[-1154,853,p+v*134],24)
     rod('trim',[-1197,841,p+v*134],[-949,831,p+v*134],13)
   }
-  lathe('steel',222,p+242,[[-962,69],[-672,91],[-287,56]],16)
-  lathe('trim',222,p+242,[[-518,43],[-231,36]],14)
-  stock('recess',[[-834,606,705,73,p],[-622,518,637,91,lane+81],[-443,478,553,84,lane+87]],.13)
+  lathe('steel',222,p+242,[[-982,53],[-897,61],[-814,32]],16)
+  lathe('trim',222,p+242,[[-829,31],[-778,27]],14)
+  stock('recess',[[-994,624,733,73,p],[-867,582,676,91,p],[-762,506,592,84,p]],.13)
   for(let j=0;j<4;j++){
-    const u=-783+j*42,v=689-j*14,w=p+(lane+81-p)*(j+1)*.2
+    const u=-946+j*48,v=729-j*31,w=p
     rod('steel',[u,v,w-87],[u,v,w+98],24,24,10)
     rod('trim',[u,v,w+86],[u,v,w+111],19,17,8)
   }
@@ -419,54 +422,29 @@ function traverse(far:boolean,offset:number,stacked:boolean){
   const a=billet(far)
   const deck=new Group()
   const {rod,stock}=a,p=offset*1000,n=far?14:36,axle=axleHeight(stacked)
-  // The center mount carries two vertically stacked 120s. Leave the
-  // entire lower jacket clear when depressing over the tail. On the
-  // paired cradle the rifles pass outside the raised center boss.
-  // A two-stage jack carries the breech out of the well on approach.
-  // The long splines are hidden inside the hull at normal gun range.
-  if(stacked){
-    rod('steel',[0,-closeStroke-45,0],[0,-302,0],472,508,n)
-    rod('recess',[0,-566,0],[0,-509,0],538,543,n)
-    rod('steel',[0,-513,0],[0,-271,0],537,562,n)
-    rod('trim',[0,-535,0],[0,-515,0],541,539,n)
-    if(!far)for(let j=0;j<8;j++){
-      const theta=(j+.5)*Math.PI*.25,x=Math.cos(theta),z=Math.sin(theta)
-      rod('steel',[478*x,-closeStroke-14,478*z],[495*x,-538,495*z],43,49,10)
-      rod('trim',[491*x,-623,491*z],[493*x,-535,493*z],37,39,10)
-      rod('steel',[540*x,-519,540*z],[557*x,-364,557*z],58,46,8)
-      rod('recess',[546*x,-452,546*z],[593*x,-452,593*z],27,22,10)
+  // Thin, captive turntable on the cross-bridge. The load passes into
+  // the ring under the trunnions. A split web carries the single-gun
+  // mount without blocking the lower barrel as it pitches down.
+  rod('recess',[0,-23,0],[0,22,0],647,658,n)
+  rod('steel',[0,-4,0],[0,41,0],666,643,n)
+  rod('steel',[0,17,0],[0,67,0],484,468,n)
+  if(!far)rod('trim',[0,-9,0],[0,1,0],666,665,36)
+  for(const s of [-1,1]){
+    const {stock,rod}=a.sides(s)
+    const v=p||346
+    stock('steel',[[-607,32,123,95,v-43],[-422,19,139,186,v-8],
+      [-29,17,114,281,v+48],[258,27,83,153,v+38],[448,14,68,77,v+28]],.17)
+    if(!far){
+      rod('steel',[-292,57,v+213],[147,51,v+237],31,33,14)
+      rod('trim',[116,51,v+235],[357,45,v+162],17,15,12)
+      for(let j=0;j<8;j++){
+        const h=.21+j*.38,c=Math.cos(h),w=Math.sin(h)
+        rod('steel',[595*c,21,595*w],[597*c,56,597*w],41,36,10)
+        rod('recess',[597*c,55,597*w],[597*c,63,597*w],24,21,8)
+      }
     }
   }
-  rod('steel',[0,-rise-61,0],[0,p?102:-94,0],522,574,n)
-  rod('recess',[0,-171,0],[0,p?-65:-103,0],572,584,n)
-  if(p){
-    rod('steel',[0,-36,0],[0,97,0],652,667,n)
-    rod('steel',[0,19,0],[0,65,0],672,679,n)
-  }else{
-    rod('steel',[0,-138,0],[0,-92,0],651,667,n)
-    rod('steel',[0,-93,0],[0,41,0],554,287,n)
-    for(const s of [-1,1]){
-      const {stock}=a.sides(s)
-      stock('steel',[[-592,-105,84,91,158],[-399,-119,129,216,289],
-        [-41,-119,111,303,343],[301,-107,118,197,392],
-        [493,-102,83,139,323],[635,-91,38,52,218]],.18)
-      stock('steel',[[112,-71,42,107,135],[249,-77,68,152,217],
-        [382,-98,61,99,264],[566,-97,41,59,276]],.15)
-      if(!far)stock('armor',[[211,-61,37,21,152],[362,-81,56,33,169],
-        [498,-81,42,31,171],[608,-78,9,16,183]],.12)
-    }
-  }
-  if(!far){
-    rod('steel',[0,-262,0],[0,-217,0],551,556,36)
-    rod('trim',[0,p?-46:-139,0],[0,p?-12:-117,0],621,627,36)
-    for(const s of [-1,1]){
-      const {stock,rod}=a.sides(s)
-      stock('steel',[[-628,71,197,61,429],[-453,28,238,147,512],[-271,21,182,84,592],[174,37,144,41,562]],.16)
-      rod('steel',[-221,21,598],[113,51,638],29)
-      rod('trim',[66,44,631],[259,91,589],18)
-    }
-  }
-  stock('steel',[[-1311,113,329,104],[-1058,76,441,237],[-692,131,324,363],[-351,43,168,331]],.14)
+  stock('steel',[[-1311,113,329,104],[-1058,76,441,237],[-794,103,281,323],[-674,61,181,281],[-351,43,147,331]],.14)
   if(!far){
     stock('steel',[[-1272,199,401,93],[-1166,158,586,103],[-1011,167,593,119],[-901,141,394,109]],.17)
     stock('armor',[[-1263,339,499,113],[-1185,439,619,88],[-1022,411,628,91],[-915,306,501,78]],.14)
@@ -474,14 +452,14 @@ function traverse(far:boolean,offset:number,stacked:boolean){
     rod('steel',[-1053,546,-182],[-1053,546,182],49)
     rod('trim',[-1033,398,-164],[-1033,398,164],28)
   }
-  stock('steel',[[-1168,69,178,444],[-826,33,265,723],[-474,88,269,814],[-123,47,134,798],[291,p?16:-36,p?99:54,677],[453,p?44:-67,p?111:17,336]],.16)
+  stock('steel',[[-1168,69,178,444],[-826,33,211,723],[-474,38,126,814],[-123,47,111,798],[291,17,p?83:56,677],[453,7,p?73:33,336]],.16)
   if(p){
     // Spall cage around the rangefinder. Keep its nose short and below
     // the lower tube as the second bank converges on a close target.
-    const w=p-322
-    stock('steel',[[-958,121,432,138],[-687,167,542,w],[-181,115,599,w],[261,88,452,w*.81],[506,139,288,127]],.14)
-    stock('armor',[[-668,321,511,228],[-436,372,627,w*.92],[-178,469,648,w*.81],[36,311,561,w*.68]],.15)
-    stock('armor',[[48,337,558,w*.68],[182,239,487,249],[447,184,344,136]],.13)
+    const w=p-431
+    stock('steel',[[-958,121,432,133],[-687,167,542,85],[-364,84,586,148],[-181,96,597,w],[261,79,451,w*.81],[486,89,243,119]],.14)
+    stock('armor',[[-668,321,511,112],[-436,372,627,151],[-178,469,648,w*.81],[36,311,561,w*.68]],.15)
+    stock('armor',[[48,337,558,w*.68],[182,239,487,199],[447,184,344,136]],.13)
     stock('recess',[[144,326,451,146],[384,241,401,154],[483,219,302,95]],.16)
     a.optic(441,301,-69,71,'glass')
     a.optic(449,289,67,53,'light')
@@ -497,27 +475,27 @@ function traverse(far:boolean,offset:number,stacked:boolean){
     const {stock,rod,panel,optic,vent}=a.sides(s)
     magazine(a,s,p,deck)
     const w=p+331
-    stock('steel',[[-842,79,177,139,w-221],[-493,49,282,244,w-131],[-153,37,171,306,w-142],[224,67,109,216,w-104],[461,42,113,68,w-103]],.16)
-    stock('steel',[[-567,123,268,72,w-16],[-278,89,499,86,w+21],[-101,93,637,102,w+41],[98,116,623,91,w+46],[302,114,411,66,w+43],[493,76,218,58,w]],.14)
-    stock('armor',[[-392,171,341,48,w+39],[-146,124,529,83,w+113],[56,161,574,91,w+124],[139,128,474,94,w+97]],.13)
-    stock('armor',[[147,137,467,91,w+94],[341,86,359,86,w+68],[573,89,182,42,w+24]],.13)
+    stock('steel',[[-842,79,166,139,w-221],[-493,49,131,244,w-131],[-153,37,139,306,w-142],[224,67,109,216,w-104],[461,42,92,68,w-103]],.16)
+    stock('steel',[[-586,98,204,48,w+107],[-317,83,397,49,w+123],[-123,88,604,71,w+91],[91,89,593,75,w+82],[303,92,379,55,w+111],[476,75,179,39,w+135]],.14)
+    stock('armor',[[-392,158,309,48,w+129],[-146,121,529,83,w+119],[56,147,567,91,w+128],[139,108,461,74,w+122]],.13)
+    stock('armor',[[147,137,461,83,w+114],[336,86,318,56,w+139],[477,85,151,38,w+148]],.13)
     if(stacked){
-      // Axle over a split, deep-web fork. Keep the front of the web
-      // clear for the lower slide and tie its aft face to the magazine.
-      stock('steel',[[-734,266,471,74,w+4],[-434,333,644,116,w+28],[-162,372,929,113,w+46],
-        [34,406,1002,98,w+48],[172,347,826,102,w+51],[312,269,492,71,w+58]],.18)
-      stock('armor',[[-514,436,573,50,w+136],[-187,511,836,77,w+161],
-        [54,593,897,58,w+149],[198,391,612,32,w+152]],.16)
-      rod('steel',[-718,348,w+105],[-328,565,w+158],53,46,far?7:13)
-      rod('trim',[-331,563,w+158],[-124,682,w+163],37,29,far?7:13)
+      // The paired breeches sit deeper between the forks. Protect
+      // the axle ends with gussets instead of a second tier of armor.
+      stock('steel',[[-575,159,278,43,w+131],[-338,241,459,66,w+117],[-146,277,708,69,w+93],
+        [34,314,748,77,w+83],[174,276,634,61,w+91],[302,241,364,42,w+119]],.18)
+      stock('armor',[[-371,268,383,45,w+164],[-183,349,598,56,w+158],
+        [49,453,696,49,w+154],[204,361,472,34,w+158]],.16)
+      rod('steel',[-608,178,w+128],[-316,349,w+163],46,44,far?7:13)
+      rod('trim',[-331,338,w+158],[-118,469,w+165],35,28,far?7:13)
       if(!far){
-        panel('recess',w+220,13,[[-339,569],[-176,562],[-42,719],[-166,782]],.14)
-        panel('steel',w+231,14,[[-304,578],[-187,579],[-81,711],[-151,733]],.12)
-        rod('steel',[47,945,w+74],[-182,866,w+78],27,27,12)
-        rod('trim',[-172,869,w+78],[-413,647,w+92],20,19,12)
-        for(const x of [-177,152]){
-          rod('steel',[x,542,w+189],[x,542,w+226],38,33,12)
-          rod('recess',[x,542,w+225],[x,542,w+235],19,17,6)
+        panel('recess',w+202,13,[[-323,352],[-174,361],[-109,456],[-187,503]],.14)
+        panel('steel',w+213,14,[[-293,358],[-179,377],[-134,449],[-185,467]],.12)
+        rod('steel',[31,729,w+111],[-181,636,w+121],27,27,12)
+        rod('trim',[-175,639,w+121],[-354,419,w+155],20,19,12)
+        for(const x of [-162,145]){
+          rod('steel',[x,392,w+175],[x,392,w+211],33,28,12)
+          rod('recess',[x,392,w+209],[x,392,w+219],17,14,6)
         }
       }
     }
@@ -558,22 +536,24 @@ function traverse(far:boolean,offset:number,stacked:boolean){
     panel('armor',w+182,38,[[-279,175],[-179,137],[61,149],[103,214],[-204,253]],.11)
     rod('steel',[-253,193,w+192],[129,182,w+208],32)
     rod('trim',[112,183,w+209],[411,151,w+146],18)
-    rod('steel',[-718,371,w-39],[-476,321,w+72],32)
-    rod('trim',[-513,333,w+61],[-231,347,w+139],19)
-    rod('steel',[-649,291,w-31],[-449,252,w+85],23)
-    rod('trim',[-485,259,w+65],[-177,199,w+157],16)
-    rod('steel',[s*349,-rise-37,374],[s*389,48,391],49,62,16)
+    rod('steel',[-738,327,w+107],[-476,293,w+132],32)
+    rod('trim',[-513,298,w+137],[-231,347,w+146],19)
+    rod('steel',[-739,258,w+88],[-449,234,w+122],23)
+    rod('trim',[-485,251,w+119],[-177,199,w+157],16)
   }
   return deck.add(a.finish())
 }
 
 export function ironclad(far:boolean,stacked=false):Battery {
+  const limit=95*Math.PI/180
   return {hull:bridge(far),gear:'treads',equipment:(body,bake)=>intakes(body,bake,far),
-    // The lower jacket must stay clear of the fender at full retraction.
-    // Use the actual slide height and moving race for the firing stop.
-    apron:2.50,convergence:.476,
-    approach:stacked?{start:6.8,end:3.46}:undefined,
-    deck:slot=>traverse(far,slot,stacked),ring:ring*.001,axis:axleHeight(stacked)*.001,rise:(stacked?closeStroke:rise)*.001,
+    // A fixed cam limits the jacket over the drive housings. Include the
+    // extra toe-in of the second rifle and allow either stacked tube to
+    // stay on a close target through the recoil of its partner.
+    sweep:[-limit,limit],
+    depression:c=>(stacked?.287:.266)+(stacked?.045:.038)*MathUtils.smoothstep(c,.91,.98),
+    elevation:()=>.225,convergence:.417,
+    deck:slot=>traverse(far,slot,stacked),ring:ring*.001,axis:axleHeight(stacked)*.001,
     finish:[0x646f74,0x766958],
     fit(id,side){
       const weapon=bridgeGun(id,side,far)
