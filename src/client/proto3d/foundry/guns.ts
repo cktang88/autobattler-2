@@ -15,6 +15,7 @@ import {flightSleeve} from './flightYokes.ts';
 import {payloadBay} from './payloadBay.ts';
 import {infernoProjector,siegeProjector} from './thermalProjectors.ts';
 import * as THREE from 'three';
+import { seeker } from './seeker.ts';
 import { crown, baffles } from './ordnance.ts';
 import { massDriver, rotary, heavyBallistics, portBrake } from './kineticGuns.ts';
 import { battery, strategicLauncher, twinHowitzer } from './heavyMounts.ts';
@@ -257,7 +258,17 @@ function gunGeometry(kind:string, seed:number, far:boolean, chassis:string, flan
       [[seat,outer],[exit-.014,outer],[exit-.012,outer*1.02],[exit-.006,outer*1.02],
        [exit,outer*.94],[exit,bore*1.04],[exit-.004,bore],[seat,bore]];
     const liner=new THREE.LatheGeometry(lip.map(([x,r])=>new THREE.Vector2(r,x)),far?8:16);
-    mesh('steel',liner.rotateZ(-Math.PI/2),0,y,z);
+    mesh('blued',liner.rotateZ(-Math.PI/2),0,y,z);
+    if(!far){
+      // The machined ferrule and aramid sleeve stay with the cell
+      // when its projectile leaves. Both clear the complete warhead.
+      const seal=[[exit-.021,outer*.998],[exit-.017,outer*1.04],[exit-.014,outer*1.04],[exit-.013,outer]];
+      const collar=[[exit-.002,outer*.971],[exit,outer*.954],[exit,bore*1.074]];
+      for(const [tag,section] of [['composite',seal],['machined',collar]] as const){
+        const g=new THREE.LatheGeometry(section.map(([x,r])=>new THREE.Vector2(r,x)),16);
+        mesh(tag,g.rotateZ(-Math.PI/2),0,y,z);
+      }
+    }
     tube('recess',seat-.003,seat+.001,y,z,outer*.96,outer*.96,far?8:16);
     markMuzzle(exit,y,z);
   }
@@ -556,7 +567,7 @@ function gunGeometry(kind:string, seed:number, far:boolean, chassis:string, flan
       if(!far)tube('recess',-.788,-.781,y,z,.034,.034,10);
       parent=rounds;
       tube('steel',.823,.852,y,z,radius,.79*radius);
-      tube('glass',.852,.866,y,z,.79*radius,.36*radius);
+      seeker(workshop(),far,.852,.866,y,z,.79*radius,'guided');
     }
     return gun;
   }
@@ -619,8 +630,7 @@ function gunGeometry(kind:string, seed:number, far:boolean, chassis:string, flan
       tube('steel',.441,.544,0,z,radius)
       tube('armor',.544,.614,0,z,radius,radius*.72)
       const nose=exit-.3*radius
-      tube('glass',.614,nose-.007,0,z,radius*.72,radius*.35)
-      tube('glass',nose-.007,nose,0,z,radius*.35,radius*.18)
+      seeker(workshop(),far,.614,nose,0,z,radius*.72,'guided')
       if(!far)tube('brass',.531,.544,0,z,radius*1.019)
     }
     return gun
@@ -752,8 +762,7 @@ function gunGeometry(kind:string, seed:number, far:boolean, chassis:string, flan
         tube('steel',aft,x(.054),0,z,r*.71,r*.96)
         tube('steel',x(.054),x(.773),0,z,r)
         tube('steel',x(.773),x(.878),0,z,r,r*.84)
-        tube('glass',x(.878),x(.962),0,z,r*.84,r*.57)
-        tube('glass',x(.962),1,0,z,r*.57,r*.17)
+        seeker(workshop(),far,x(.878),1,0,z,r*.84,nuclear?'strategic':'guided')
         tube('brass',x(.676),x(.701),0,z,r*1.012)
         if(!far){
           tube('recess',aft-.001,aft+.005,0,z,r*.54)
@@ -778,7 +787,12 @@ function gunGeometry(kind:string, seed:number, far:boolean, chassis:string, flan
       const cap=blunt?.68:stun?.365:.202
       tube('armor',tip,shoulder,0,z,r,r*rim)
       tube('steel',shoulder,.984,0,z,r*rim,r*cap)
-      tube(stun?'ion':'steel',.984,1,0,z,r*cap,r*cap*.71)
+      if(stun||emp){
+        // Insulated proximity fuze and an unlit armour-glass window.
+        tube('carbide',.982,.993,0,z,r*cap*1.05,r*cap*.944)
+        tube('titanium',.992,.997,0,z,r*cap*.953,r*cap*.78)
+        tube('glass',.996,1,0,z,r*cap*.54,r*cap*.383)
+      }else tube('blued',.984,1,0,z,r*cap,r*cap*.71)
       if(heavy){
         // Armored reinforcing belt and two offset chutes for folded
         // control surfaces. Keep the upper arc clear of the rack.
@@ -804,7 +818,7 @@ function gunGeometry(kind:string, seed:number, far:boolean, chassis:string, flan
         if(!far)for(let i=0;i<3;i++)
           plate('armor',tail+.053+.153*i,tail+.196+.153*i,0,z+sign*(r+.022),.052,.021,.86)
       }
-      const band=id==='empbomb'||id.includes('stun')?'ion':'team'
+      const band=stun||emp?'copper':'composite'
       tube(band,tip-.091,tip-.056,0,z,r*1.018)
       // Raked cruciform tail vanes on free-fall stores.
       for(let i=0;i<4;i++){
@@ -1062,8 +1076,7 @@ function gunGeometry(kind:string, seed:number, far:boolean, chassis:string, flan
       launchCell(end+.044,y,z,r,radius);
       parent=rounds;
       tube('armor',end-.004,tip,y,z,radius,radius,far?6:16);
-      tube(id==='incendiary'?'brass':'steel',tip,nose,y,z,radius,radius*(guided?.19:.08),far?6:16);
-      if(!far)tube(guided?'glass':'trim',nose-.009,nose,y,z,radius*(guided?.35:.43),radius*.13,12);
+      seeker(workshop(),far,tip,nose,y,z,radius,guided?'guided':id==='incendiary'?'incendiary':'rocket');
     }
   }else if(blade){
     // A replaceable output socket transmits torque through two external

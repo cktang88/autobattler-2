@@ -1,3 +1,4 @@
+import {seeker} from './seeker.ts';
 import * as T from 'three';
 import {payloadBay} from './payloadBay.ts';
 import {collar,sides,travel,turn,type Bench} from './storeMachining.ts';
@@ -163,8 +164,7 @@ export function dropStore(t:Bench,far:boolean,bomb:boolean,chassis:string,aspect
     turn(t,'armor',0,0,n,[xt(.563),r*.998],[xt(.574),r*1.019],[xt(.74),r*1.011],[xt(.789),r*.98]);
     turn(t,'steel',0,0,n,[xt(.776),r],[xt(.807),r*.99],[xt(.889),r*.832],
       [xt(.918),r*.767],[xt(.935),r*.69]);
-    turn(t,'glass',0,0,n,[xt(.91),r*.761],[xt(.946),r*.641],[xt(.979),r*.45],[xt(.997),r*.211]);
-    tube('steel',xt(.995),1,0,0,r*.243,r*.154,n);
+    seeker(t,far,xt(.916),1,0,0,r*.766,'cruise');
     tube('brass',xt(.671),xt(.693),0,0,r*1.03,r*1.03,n);
     if(!far){
       for(const u of [.085,.245,.742])
