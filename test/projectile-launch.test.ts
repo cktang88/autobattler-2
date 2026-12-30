@@ -13,7 +13,8 @@ function scene(flying = false) {
   const noop = () => {};
   const proj = { begin: noop, end: noop, body: noop, shell: noop, streak: noop, exhaust: noop,
     round: (...args: number[]) => rounds.push(args) };
-  const fx = { proj, glow: noop, arcs: noop, trail: noop, shadow: noop, lod: 0, launch: (...args: number[]) => launches.push(args) };
+  const emitters = { alpha: {emit:noop}, lights:{pulse:noop}, windX:0, windZ:0 };
+  const fx = { proj, emitters, glow: noop, arcs: noop, trail: noop, shadow: noop, lod: 1, hdr: 1, launch: (...args: number[]) => launches.push(args) };
   const rig = {
     flying, radius: 1, root: { position: new Vector3() },
     muzzleWorld: (_: number, out: Vector3, tube: number) => out.set(4, 6, 8 + tube),
@@ -218,6 +219,33 @@ test('a land battery holds its elevated rack through the entire ripple on simula
     const line=view.bu.get(1).fireLines[0];
     assert.equal(line.arc,!airborne);
     assert.equal(line.lastTubeTick,airborne?undefined:123);
+  }
+});
+
+test('Avenger tracks each actual round to contact and does not trace behind its tube', () => {
+  const {view,fire,rounds}=scene();
+  view.spin=new Map([[16,{k:.74}]]);
+  const p={...projectile('bullet','avenger'),sx:4,sy:8,x:5.2,y:8,progress:.2};
+  view.curTick=10; view.rt=9;
+  view.curP.set(p.id,{...p});
+  assert.ok(fire(p).tracer);
+  assert.equal(rounds.length,0);
+  view.rt=9.25; view.time+=.0125;
+  fire(p);
+  assert.equal(rounds.length,3);
+  for (const [x,y,z,hx,hy,hz] of rounds) {
+    assert.ok(x>=4 && y<=6 && z===8 && hz===8);
+    assert.ok(Math.abs(hx-4.3)<1e-6 && Math.abs(hy-5.775)<1e-6);
+  }
+  // A ballistic round is still visible after a generic gun flash ends.
+  view.time+=.2; view.alpha=1;
+  view.prevP.set(p.id,{...p});
+  view.curP.set(p.id,{...p, progress:.84});
+  fire(p);
+  assert.ok(Math.abs(rounds.at(-1)![3]-9.04)<1e-6);
+  for (let id=11;id<=14;id++) {
+    view.shotBarrels.set(id,id%7);
+    assert.equal(fire({...p,id,shot:id}).tracer,id===14);
   }
 });
 

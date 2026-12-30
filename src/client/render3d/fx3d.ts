@@ -994,9 +994,10 @@ class Ribbons {
 const RAIL_VERT = /* glsl */ `
 uniform float uPxK;
 attribute vec4 iA, iB, iC;
-attribute float iAge;
+attribute vec2 iAge;
 varying vec4 vCoord, vTime;
 varying vec3 vIon;
+varying float vDriver;
 void main() {
   vec3 d = iB.xyz - iA.xyz;
   float len = max(1e-4, length(d));
@@ -1009,13 +1010,15 @@ void main() {
   vec3 side = normalize(cross(d, cameraPosition - p) + vec3(1e-6, 0.0, 0.0));
   p += x * d + side * (y * radius);
   vCoord = vec4(uv.x * len + x, y, len, p.y);
-  vTime = vec4(iAge, iAge / iB.w, iC.w, iA.w / radius);
+  vTime = vec4(iAge.x, iAge.x / iB.w, iC.w, iA.w / radius);
+  vDriver = iAge.y;
   vIon = iC.rgb;
   gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
 }`;
 const RAIL_FRAG = /* glsl */ `
 varying vec4 vCoord, vTime;
 varying vec3 vIon;
+varying float vDriver;
 float hash(float x) { return fract(52.982 * fract(x * .1031) * fract(x * .3173 + .571)); }
 float eddy(float x) {
   float i = floor(x), f = fract(x);
@@ -1069,6 +1072,25 @@ void main() {
   float roll = smoothstep(-.12, min(len*.32,.66+abs(v)*1.35), x + .31*(fringe-.5));
   float gas = (coolant + haze) * roll * (.69+.54*fringe);
   vec3 color = white * core + vIon * aureole + mix(white, vIon, .63) * gas;
+  if (vDriver > .5) {
+    // Hypersonic front in the first tick. The white bore line
+    // collapses behind the slug, leaving the two limbs of the
+    // expanding pressure shell to cool at different rates.
+    float expansion = 1. - exp(-10. * local);
+    float radius2 = .052 + (.39 + .31 * large) * expansion;
+    float ripple = (fringe - .5) * (.1 + .24*t) + turbulence * (.13 + .22*t);
+    float outer = abs(offset) - radius2 - ripple;
+    float edge = gaussian(outer, .033 + .12*t + .61*pixel);
+    float shell = gaussian(outer, .14 + .17*t + pixel);
+    float billow = eddy(x*.55 + v*1.45 + seed*.33 + 1.7*t);
+    float breakUp = roll * smoothstep(.42,1.48,.62*fringe+small*.5+billow);
+    float pressure = (edge*.28 + shell*.18) * breakUp * exp(-local*6.);
+    float slug = gaussian(along-age/.032, .061) * caps;
+    vec3 chill = mix(vec3(.056,.35,.73)*vIon.b, white, .08+.39*fringe);
+    color = white * (.63*core*exp(-local*4.) + axis*slug*2.)
+          + vIon * (.56*aureole+.29*gas)
+          + chill * pressure;
+  }
   gl_FragColor = vec4(color * mask * envelope * sqrt(coverage), 1.);
 }`;
 
@@ -1093,7 +1115,7 @@ class RailBeams {
   private readonly a = this.attr('iA', 4);
   private readonly b = this.attr('iB', 4);
   private readonly c = this.attr('iC', 4);
-  private readonly age = this.attr('iAge', 1);
+  private readonly age = this.attr('iAge', 2);
   private readonly streams = [this.a, this.b, this.c, this.age];
   private n = 0;
   constructor() {
@@ -1107,7 +1129,7 @@ class RailBeams {
     this.mesh.renderOrder = 10;
     this.group.add(this.mesh);
   }
-  add(ax: number, ay: number, az: number, bx: number, by: number, bz: number, w: number, life: number, color: THREE.Color, hdr: number): void {
+  add(ax: number, ay: number, az: number, bx: number, by: number, bz: number, w: number, life: number, color: THREE.Color, hdr: number, driver: boolean): void {
     if (Math.hypot(bx - ax, by - ay, bz - az) < 1e-4) return;
     let i = 0;
     if (this.n < this.cap) i = this.n++;
@@ -1117,7 +1139,7 @@ class RailBeams {
     this.a.setXYZW(i, ax, ay, az, w * .5);
     this.b.setXYZW(i, bx, by, bz, life);
     this.c.setXYZW(i, color.r * hdr, color.g * hdr, color.b * hdr, Math.random() * 100);
-    this.age.setX(i, -1);
+    this.age.setXY(i, -1, driver ? 1 : 0);
   }
   update(dt: number): void {
     let kept = 0;
@@ -1131,7 +1153,7 @@ class RailBeams {
         this.b.copyAt(kept, this.b, i);
         this.c.copyAt(kept, this.c, i);
       }
-      this.age.setX(kept++, next);
+      this.age.setXY(kept++, next, this.age.getY(i));
     }
     this.geo.instanceCount = this.n = kept;
     this.mesh.visible = kept > 0;
@@ -2598,7 +2620,7 @@ export class Fx3D {
     this.spill(ax, ay, az, 1.8 + 2.3 * s, .19, RAMPS.ionSpill, h * .75);
     this.lights.pulse(this.eye, ax, ay, az, 3 + 3 * s, .16, 0x88dbff, h);
     _rc.setRGB(.095, .45, 1);
-    this.rails.add(ax, ay, az, bx, by, bz, (.84 + .86 * s) * k, .57 + .26 * s, _rc, h);
+    this.rails.add(ax, ay, az, bx, by, bz, (.84 + .86 * s) * k, .57 + .26 * s, _rc, h, mega);
     // Brief axial flash, then the two vent ports eject hot gas and shavings.
     this.tongue(ax, ay, az, dx / len, dy / len, dz / len, .64 + 1.2 * s, 8, .069, RAMPS.railFlash, h * .68);
     this.add.emit(ax, ay, az, 0, 0, 0, .11 + .025 * s, .36 + .56 * s, .13, 0, 0, 0, 0, RAMPS.railFlash, h * .73);

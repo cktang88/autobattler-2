@@ -1,6 +1,7 @@
 import { rocketPitch } from './fireControl.ts';
 import { beamSurface } from './bore-clearance.ts';
 import { fitToolStroke, seatTool } from './toolReach.ts';
+import { flakCurtain, flakStandoff, graze, pressureWake, spall, ventGas } from './kinetic.ts';
 import { Booster } from './booster.ts';
 import { GravityRelease, dispenserCell } from './gravity-release.ts';
 import { discharge, readElectrodes, type ArcContact } from './discharge.ts';
@@ -1373,8 +1374,14 @@ export class FieldView3D implements BattleView {
       const ca = Math.cos(e.angle), sa = Math.sin(e.angle);
       const x = m?.x ?? e.x, y = m?.y ?? GUN_H, z = m?.z ?? e.y;
       const bore = roundDiameter(rig,e.mount);
-      this.fx.muzzleFx(x, y, z, ca, sa, st.s * st.flash, st.muzzle, spin,
-        rig?.muzzleDir(e.mount, _v3b, barrel) ?? undefined, st.def?.id === 'siege240' ? (bore || st.rw) * 7 : 0, bore);
+      const direction=rig?.muzzleDir(e.mount, _v3b, barrel) ?? undefined;
+      const flak=e.moduleId==='skyfortress', siege=e.moduleId==='siege240';
+      // The fire control alternates four mouths. Each is considerably
+      // smaller than the other guns of the same mount class.
+      const lead=(bore||st.rw)*(siege?7:flak?4:0);
+      this.fx.muzzleFx(x, y, z, ca, sa, st.s * st.flash * (flak?.56:1), st.muzzle, spin, direction, lead, bore);
+      if (direction && (flak || siege || e.moduleId==='avenger'))
+        ventGas(this.fx,e.moduleId,x,y,z,direction,bore||st.rw,spin);
       // Blast washes across the ground even from an elevated barbette.
       // Attenuate with height so airborne cannons cannot kick up a full wake.
       const reach = st.s * st.plume;
@@ -1836,7 +1843,7 @@ export class FieldView3D implements BattleView {
       // previous sample, so returning c twice leaves it suspended in world
       // space while the gun recoils. Reconstruct only the missing fraction
       // of this first interval. The launch is rebased to the real muzzle.
-      if (p.kind === 'shell' && c.progress < 1 && p.sx !== undefined && p.sy !== undefined &&
+      if ((p.kind === 'shell' || p.moduleId==='avenger') && c.progress < 1 && p.sx !== undefined && p.sy !== undefined &&
           p.tx !== undefined && p.ty !== undefined) {
         const path = Math.max(.3, Math.hypot(p.tx-p.sx,p.ty-p.sy));
         const step = (styleOf(p.moduleId).def?.projectileSpeed ?? 15) * DT / path;
@@ -1934,11 +1941,12 @@ export class FieldView3D implements BattleView {
           }
         }
         const diameter = fitted || st.rw;
+        const tracer = p.moduleId==='avenger' ? shots%4===1 : every>0 && shots%every===0;
         rec = {
           diameter, length, fitted: !!fitted,
           y0, lastH: y0, px: sx, py: sz0, bright: p.id % 3 === 0, hEnd, air, st, k, bomblet, bh,
           dx:bore?.x ?? ca, dy:bore?.y ?? 0, dz:bore?.z ?? sa, ex:sx, ey:y0, ez:sz0, born: this.time, seed: (p.id * 0.618) % 1 * 6.283,
-          altitude:pos.z, airborneArc, tracer: every > 0 && shots % every === 0, sx, sz:sz0, team: this.teamOf(p.side),
+          altitude:pos.z, airborneArc, tracer, sx, sz:sz0, team: this.teamOf(p.side),
           fx0: pos.x, fz0: pos.y, k0: Math.min(pos.progress, 1), mod: p.moduleId, side: p.side, kind: p.kind, bz,
         };
         // Initialize the tail along the actual firing line. A horizontal
@@ -2112,6 +2120,19 @@ export class FieldView3D implements BattleView {
           const gk = st.fam === 'gatling' ? 0.6 + 0.4 * rec.k : 1;
           const lum = (T ? 3.6 : 1.18) * gk;
           const r = tn[0] * lum, g = tn[1] * lum * red, bl = tn[2] * lum * red;
+          if (p.moduleId==='avenger') {
+            // The belt feeds a tracer first and every fourth shot after
+            // that. Follow the real round for the entire crossing so a
+            // sustained burst resolves into separate advancing groups.
+            if (flown < .001) break;
+            const len=(T?1.41:.51)*gk;
+            roundT(len,w*(T?2.25:1.4),r*.31,g*.28,bl*.27);
+            roundT(.78*len,w*.76,r,g,bl);
+            // Incandescent metal at the head of the team-coloured wake.
+            proj.side=undefined;
+            roundT(.15,w*.71,2.43*gk,1.5*gk,.51*gk);
+            break;
+          }
           if (st.fam==='sniper') {
             // The dart travels with the actual projectile. An impact may
             // happen before the nominal range or be intercepted entirely.
@@ -2160,7 +2181,13 @@ export class FieldView3D implements BattleView {
             trailAlong(0.4, 'gauss', 0.8 + sz, 0.3);
           } else if (st.fam === 'flak') { // small dark shell with a fuse spark
             proj.body(X, H, Z, dx, dy, dz, rec.length, rw, 0.25, 0.25, 0.22);
-            roundT(rw * 2.5, rw * 0.45, 1.6, 0.95, 0.4);
+            if (p.moduleId==='skyfortress') {
+              if (inTube || flown<=rec.length*.5) break;
+              const arm=clamp((q-.62)*4,0,1);
+              roundT(.46+arm*.35,rw*.34,1.52+arm,1.05+arm,.43+arm);
+              roundT(.16,rw*.45,2.3,1.7,.9);
+              trailAlong(rec.length*.5,'contrail',1,.14);
+            } else roundT(rw * 2.5, rw * 0.45, 1.6, 0.95, 0.4);
           } else if (st.fam === 'he') { // olive HE shell, short orange tracer, a smoke wisp
             proj.body(X, H, Z, dx, dy, dz, rec.length, rw, 0.55, 0.55, 0.35);
             roundT(rw * 4, rw * 0.45, 1.7, 0.85, 0.3);
@@ -2169,10 +2196,12 @@ export class FieldView3D implements BattleView {
             proj.shell('ogive', X, H, Z, dx, dy, dz, rec.length, rw, 0, LOOK.siege);
             // The tracer burns at the base. Keep it and the hot wake
             // outside the barrel even when seen obliquely through the brake.
-            const base = rec.length * .5, tail = Math.min(flown, base + rw * 2.8);
+            const base = rec.length * .5, tail = Math.min(flown, base + rw * 5.4);
             if (!inTube && tail > base) {
-              proj.round(bx(tail),by(tail),bz(tail),bx(base),by(base),bz(base),rw*.26,1.23,.38,.06);
-              trailAlong(base, 'shell', 0.5 + sz * 0.5, 0.35);
+              const hot=base+.42*(tail-base);
+              proj.round(bx(tail),by(tail),bz(tail),bx(base),by(base),bz(base),rw*.43,1.25,.36,.053);
+              proj.round(bx(hot),by(hot),bz(hot),bx(base),by(base),bz(base),rw*.21,2.57,1.44,.31);
+              trailAlong(base, 'contrail', 1, .185);
             }
           } else { // AP shot: slim bright penetrator with a hot red tank tracer
             proj.body(X, H, Z, dx, dy, dz, rec.length, rw * 0.8, 0.9, 0.8, 0.55);
@@ -2645,6 +2674,11 @@ export class FieldView3D implements BattleView {
     if (best) {
       const v = this.bu.get(best.id)!, c = this.drawnAt(best);
       let ox = x - best.x, oz = y - best.y;
+      if (moduleId==='skyfortress') {
+        const box=this.hullBox(best)!;
+        const k=flakStandoff(v.rig.hull,box.ca,box.sa,ox,oz,R);
+        return {x:c.x+ox*k,y:this.unitHeight(best.id,byId),z:c.y+oz*k};
+      }
       const d = Math.hypot(ox, oz), lim = v.rig.radius * 0.75 + 0.2;
       if (d > lim) { ox *= lim / d; oz *= lim / d; }
       return { x: c.x + ox, y: this.unitHeight(best.id, byId) - 0.15 + (Math.random() - 0.5) * 0.3, z: c.y + oz };
@@ -2931,6 +2965,7 @@ export class FieldView3D implements BattleView {
             const muzzle=mount===undefined ? null : this.posedRig(unit)?.muzzleWorld(mount,_v3,tube);
             fx.railShot(muzzle?.x??sx,muzzle?.y??ay,muzzle?.z??sz,end.x,by,end.y,
               (.3+(def?.beamWidth??.1)*2.2)*st.trace,def?.mount==='XL');
+            if (def?.id==='massdriver') pressureWake(fx,muzzle?.x??sx,muzzle?.y??ay,muzzle?.z??sz,end.x,by,end.y);
           });
           break;
         }
@@ -3086,10 +3121,16 @@ export class FieldView3D implements BattleView {
           break;
         }
         switch (st.fam) {
-          case 'mg': case 'gatling': fx.impact(e.x, yh, e.y, s * 0.42, true, tdx, tdz); break;
+          case 'mg': case 'gatling':
+            fx.impact(e.x, yh, e.y, s * 0.42, true, tdx, tdz);
+            if (e.moduleId==='avenger') graze(fx,e.x,yh,e.y,tdx,tdz);
+            break;
           case 'twinmg': fx.impact(e.x, yh, e.y, s * 0.34, true, tdx, tdz); if (Math.random() < 0.35) fx.frostHit(e.x, yh, e.y, 0.15 * st.blast); break;
           case 'hmg': case 'sniper': case 'apc': fx.apHit(e.x, yh, e.y, tdx, tdz, s); break;
-          case 'gauss': case 'rail': fx.apHit(e.x, yh, e.y, tdx, tdz, s, RAMPS.gauss); break;
+          case 'gauss': case 'rail':
+            fx.apHit(e.x, yh, e.y, tdx, tdz, s, RAMPS.gauss);
+            if (e.moduleId==='massdriver') spall(fx,e.x,yh,e.y,tdx,tdz,true);
+            break;
           case 'shotgun': fx.pelletHit(e.x, yh, e.y, st.blast); break;
           case 'flechette': fx.dartHit(e.x, yh, e.y, tdx, tdz, st.blast); break;
           case 'ac': fx.impact(e.x, yh, e.y, s * 0.24, true, tdx, tdz); break; // its 'explode' pops right after
@@ -3145,7 +3186,8 @@ export class FieldView3D implements BattleView {
         // scorch, dust or shock ring under it
         if (e.air || (st.def?.targetsAir && !st.def.targetsGround)) {
           const at = this.airBurstAt(e.x, e.y, e.radius, e.moduleId, byId);
-          if (st.fam === 'flak') fx.flakBurst(at.x, at.y, at.z, r, (st.def?.caliber ?? 0.5) >= 0.8);
+          if (e.moduleId==='skyfortress') flakCurtain(fx,at.x,at.y,at.z,r);
+          else if (st.fam === 'flak') fx.flakBurst(at.x, at.y, at.z, r, (st.def?.caliber ?? 0.5) >= 0.8);
           else if (e.radius < 0.6) fx.pop(at.x, at.y, at.z, r * 0.8, RAMPS.fire, false);
           else fx.explosion(at.x, at.z, r * 0.8, st.fam === 'plasmaOrb' || st.fam === 'plasma' ? 'plasma' : st.fam === 'empOrb' || st.fam === 'chain' ? 'emp' : 'fire', at.y - 0.1 - r * 0.25, false, 0.7, undefined, true);
           break;
@@ -3168,7 +3210,13 @@ export class FieldView3D implements BattleView {
         switch (st.fam) {
           case 'mg': case 'hmg': case 'gatling': case 'ac': case 'twinmg': case 'shotgun': case 'sniper':
             fx.pop(ex, ey, ez, r * 0.8); break; // autocannon HE round: a sharp little pop
-          case 'apc': fx.pop(ex, ey, ez, r * 0.7); break; // AP shell's small bursting charge (the hit throws the AP sparks)
+          case 'apc':
+            if (e.moduleId==='siege240') {
+              fx.explosion(ex,ez,r*.92,'fire',ey,true,.62);
+              if (imp) spall(fx,imp.x,imp.y,imp.z,imp.nx,imp.nz,false);
+              else fx.dirtGeyser(ex,ez,r*.71);
+            } else fx.pop(ex, ey, ez, r * 0.7);
+            break;
           case 'he': fx.explosion(ex, ez, r * 1.25, 'fire', ey); fx.shockwave(e.x, e.y, r * 1.1); break; // HE: big blast + knockback dust
           case 'grenade': fx.pop(ex, ey, ez, r * 0.65); fx.dirtGeyser(e.x, e.y, r * 0.45); break;
           case 'mortar': case 'howitzer': case 'bomb':
