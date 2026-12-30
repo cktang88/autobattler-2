@@ -1,6 +1,6 @@
 // Browser side of roster.cjs. The scout pass picks a real discharge. Replay
 // identical ticks in both views, moving the camera only, never the models.
-import { DefaultLoadingManager, Matrix4, Vector3, Box3 } from 'three';
+import { DefaultLoadingManager, Matrix4, Vector3, Box3, Triangle, Ray } from 'three';
 import { DT } from '../../src/shared/sim/types.ts';
 import { FieldView3D } from '../../src/client/render3d/FieldView3D.ts';
 import { MAPS } from '../../src/client/render/ground.ts';
@@ -94,6 +94,41 @@ function launches(b,rig) {
   return list;
 }
 
+// Inspect actual posed triangles at the tool marker. Small tools can
+// reach the track or the moving blade before they reach the hull tub.
+// Only runs in this offline drill, never in the battle render loop.
+function meleeSample(rig,mount,other) {
+  const wrist=rig.turrets[mount];
+  if (!wrist?.thrust || !other) return;
+  const tip=rig.muzzleWorld(mount,new Vector3());
+  if(!tip)return;
+  let gap=Infinity, depth=Infinity, part, first;
+  const direction=rig.muzzleDir(mount,new Vector3());
+  const probe=new Ray(tip.clone().addScaledVector(direction,-1.7),direction);
+  const world=new Matrix4(), p=new Vector3(), triangle=new Triangle(), nearest=new Vector3();
+  other.tpl.meshes.forEach((mesh,i)=>{
+    if (other.tpl.isBlob[i] || mesh.material.transparent) return;
+    other.meshMatrix(i,world);
+    const {position}=mesh.geometry.attributes, indices=mesh.geometry.index;
+    const count=indices?.count??position.count;
+    const read=(v,j)=>v.fromBufferAttribute(position,indices ? indices.getX(j) : j).applyMatrix4(world);
+    for(let j=0;j<count;j+=3){
+      read(triangle.a,j);
+      read(triangle.b,j+1);
+      read(triangle.c,j+2);
+      if(probe.intersectTriangle(triangle.a,triangle.b,triangle.c,false,p)){
+        const distance=probe.origin.distanceTo(p)-1.7;
+        if(distance < depth){ depth=distance; first=mesh.name; }
+      }
+      triangle.closestPointToPoint(tip,p);
+      const d=p.distanceToSquared(tip);
+      if(d<gap) { gap=d; part=mesh.name; nearest.copy(p); }
+    }
+  });
+  return {tip:tip.toArray(),part,depth,first,nearest:nearest.toArray(),gap:Math.sqrt(gap),stroke:wrist.recoil.position.x,
+    pitch:wrist.pitch.rotation.z,grip:wrist.bite ? wrist.action.rotation.z : undefined};
+}
+
 window.film = ({key, team, seed, frames, sub=1, angle, quality, poseOnly}) => {
   const {fight, design, target, primary, tick, angle:facing} = engagement(key,team,seed);
   let state = seed;
@@ -161,6 +196,7 @@ window.film = ({key, team, seed, frames, sub=1, angle, quality, poseOnly}) => {
       const extent = [box.min.x,box.min.y,box.max.x,box.max.y].map(v=>+v.toFixed(3));
       const withheld = b.projectiles.filter(p=>p.src===0 && view.withheld?.has(p.id)).map(p=>p.id);
       output.push({tick:b.tick,offset:i+sample/sub,x:a.x,y:a.y,shot,launches:launches(b,rig),withheld,extent,
+        tool:meleeSample(rig,primary,view.bu.get(1)?.rig),
         clipped:box.min.z < -1 || box.max.z > 1, pixelsPerCell:cam.k, formation:rig.inFormation,
         triangles:poseOnly ? undefined : view.stats.triangles,image:poseOnly ? undefined : canvas.toDataURL('image/jpeg',.95)});
     }
