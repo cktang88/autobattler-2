@@ -7,16 +7,17 @@ export function annihilator(far:boolean,chassis:string) {
   const rig=projectorWorks(far);
   const {gun,slide,terminal,section}=rig;
   gun.name='annihilator';
-  receiver(rig,'lens');
   const compact=chassis==='titan';
   const pitch=compact?76:89;
   const r=pitch-6;
+  if(far)return fieldOptics(rig,pitch,r);
+  receiver(rig,'lens');
   const root=section(gun),m=section(slide);
   // A fork in the pressure case opens out around the two beamlines.
   root.stock('steel',[[-81,-109,122,129],[53,-144,137,158],[219,-103,112,142],[311,-49,64,107]],.31);
   root.stock('recess',[[65,-87,81,153],[197,-96,93,163],[342,-73,78,159],[453,-58,58,125]],.26);
   root.stock('armor',[[19,82,171,80],[167,88,149,94],[324,68,111,63],[402,51,86,33]],.29);
-  if(!far){
+  {
     root.stock('steel',[[86,134,173,37],[207,109,149,44],[309,83,122,28]]);
     root.stock('recess',[[115,139,170,23],[264,118,137,19]]);
     root.rod('steel',[126,168,0],[246,140,0],9,8,10);
@@ -41,14 +42,6 @@ export function annihilator(far:boolean,chassis:string) {
     b.stock('armor',[[484,-106,-61,27,pitch+35],[595,-118,-59,21,pitch+38],
       [788,-99,-56,21,pitch+33],[874,-76,-39,14,pitch+24]],.27);
 
-    if(far){
-      m.turn('steel',0,z,[[311,78],[511,66],[779,r-6],[945,r],[999,r-3],[999,r*.71],[968,r*.59]],25);
-
-      m.turn('glass',0,z,[[967,r*.61],[977,0]],24);
-      a.stock('armor',[[387,34,96,70,87],[482,29,91,74,87],[627,26,61,51,93]]);
-      b.stock('steel',[[513,33,74,41,pitch],[792,46,r+7,41,pitch],[914,33,r+6,33,pitch]]);
-      continue;
-    }
     // Side access to separate high-voltage and coolant connections.
     a.panel('recess',179,11,[[137,-34],[159,-64],[245,-45],[281,-15],[266,49],[152,51]]);
     a.panel('steel',189,7,[[156,-16],[175,-41],[231,-35],[267,-10],[253,33],[171,38]]);
@@ -67,8 +60,8 @@ export function annihilator(far:boolean,chassis:string) {
     // The heat spreaders extend on parallel links as focus builds.
     const door=section(gun,[5,-.05,.036,side*.027]);
     const c=door.sides(side);
-    c.stock('armor',[[303,56,94,63,109],[377,49,114,72,105],
-      [518,34,89,69,103],[585,18,65,51,108],[626,11,51,38,115]],.32);
+    c.stock('armor',[[298,56,94,63,109],[377,49,114,72,105],
+      [518,34,89,69,103],[568,24,70,48,108],[592,14,59,34,115]],.32);
     c.stock('steel',[[342,61,95,15,155],[493,48,80,16,156],[567,28,66,13,154]]);
     c.stock('recess',[[374,97,115,31,91],[524,72,90,27,97]]);
     for(let j=0;j<6;j++){
@@ -115,13 +108,13 @@ function objective({section,slide}:Projector,side:number,pitch:number,r:number){
   // last retaining band. Only cut the exposed arc of each heat sink.
   for(let j=0;j<18;j++){
     const phi=side*(-1.26+j*.302);
-    m.casing('steel',0,z,phi,.109,[[608,45],[922,flared-2],[922,flared+4],[885,flared+6],
-      [628,55],[608,51]],0,2);
+    m.casing('steel',0,z,phi,.109,[[564,44],[922,flared-2],[922,flared+5],[885,flared+6],
+      [608,56],[563,53]],0,2);
   }
   m.turn('steel',0,z,[[577,61],[582,68],[611,68],[624,56],[626,47]],32);
-  m.turn('steel',0,z,[[825,flared-4],[826,flared+6],[837,flared+9],[859,flared+9],
-    [861,flared+7],[862,flared]],40);
-  m.band('trim',0,z,831,836,flared+10);
+  m.turn('steel',0,z,[[815,flared-4],[817,flared+7],[825,flared+11],[859,flared+11],
+    [861,flared+9],[865,flared]],40);
+  m.band('trim',0,z,831,838,flared+12);
   a.rod('recess',[846,-3,pitch+r-5],[846,-3,pitch+r+10],13,10,12);
   a.rod('steel',[846,-3,pitch+r+7],[846,-3,pitch+r+16],8,6,8);
   // A travelling outer clamp and its three arc segments move on the
@@ -177,6 +170,13 @@ function objective({section,slide}:Projector,side:number,pitch:number,r:number){
     a.rod('trim',[x,y+12,offset],[x,y+16,offset],6,5,8);
     a.rod('recess',[x,y+16,offset],[x,y+17,offset],3,3,6);
   }
+  // The mask shades the outer third of each lens. Three exposed dogs
+  // work independently of the polished, unbroken inner retaining ring.
+  m.turn('recess',0,z,[[983,r-16],[979,r-19],[972,r-20],[968,r-20]],44);
+  for(const angle of [.5,2.59,4.68]){
+    m.casing('steel',0,z,side*angle,.78,[[979,r-4],[994,r-5],[1000,r-3],[994,r+6],[982,r+6],[976,r+2]],0,8);
+    m.casing('recess',0,z,side*angle,.63,[[995,r-9],[999,r-10],[999,r-5],[995,r-4]],0,8);
+  }
   for(let j=0;j<10;j++){
     const theta=(j+.5)*Math.PI/5, c=Math.cos(theta),s=Math.sin(theta);
     const y=c*(r-7.2),w=s*(r-7.2)+z;
@@ -188,4 +188,45 @@ function objective({section,slide}:Projector,side:number,pitch:number,r:number){
       [955,(r+12)*Math.cos(phi),pitch+(r+12)*Math.sin(phi)],5,5,8);
   }
   m.seal();
+}
+
+// At distance the bearing hides most of the heel. Spend the triangles
+// on the three external bands, guide rails and split cooling deck.
+function fieldOptics({gun,slide,section,terminal}:Projector,pitch:number,r:number){
+  const root=section(gun),b=section(slide);
+  root.stock('steel',[[-309,-76,72,112],[-154,-158,157,162],[97,-143,132,174],[284,-83,98,148]],.29);
+  root.stock('armor',[[-291,38,92,116],[-164,102,176,121],[119,77,136,98],[275,53,97,75]],.3);
+  root.stock('recess',[[-181,161,173,55],[117,132,152,53],[223,102,120,39]],0);
+  root.stock('steel',[[-165,169,186,17],[153,135,151,13]],.21);
+  root.rod('steel',[0,0,-199],[0,0,199],96,96,9);
+  for(const s of [-1,1]){
+    const z=s*pitch;
+    terminal(0,z);
+    const a=root.sides(s),track=b.sides(s);
+    a.stock('armor',[[-80,-51,123,57,123],[97,-94,136,55,132],
+      [198,-83,123,47,139],[331,-54,82,36,136]],.31);
+    a.stock('team',[[94,116,138,40,124],[144,109,136,38,131]],.25);
+    a.stock('steel',[[174,-94,76,53,111],[409,-79,83,49,114],[593,-65,57,47,109]],.28);
+    a.stock('armor',[[261,67,86,52,105],[367,72,112,69,97],[538,48,87,57,104]],.288);
+    a.stock('recess',[[329,94,113,42,98],[384,99,117,43,98],[502,72,97,34,99]],.12);
+    for(const x of [364,421,478]){
+      const h=121-(x-364)*.17;
+      a.stock('steel',[[x,h-11,h-2,33,98],[x+18,h-9,h+4,32,98]],0);
+    }
+    a.stock('recess',[[298,-38,48,17,158],[511,-37,43,12,156]],0);
+    a.rod('trim',[233,-93,165],[549,-83,141],8,7,5);
+    b.turn('recess',0,z,[[302,70],[531,61],[809,r-7],[974,r-4]],27);
+    b.turn('steel',0,z,[[906,r-2],[926,r+5],[989,r+5],[999,r-3],[999,r*.67],[968,r*.6]],26);
+    b.turn('glass',0,z,[[966,r*.64],[977,0]],24);
+    for(const [x,d,h] of [[529,58,76],[654,52,80],[812,39,r+2]]){
+      b.turn('steel',0,z,[[x,h-21],[x+5,h],[x+d,h],[x+d+7,h-16]],23);
+      b.turn('trim',0,z,[[x+10,h+2],[x+19,h+2]],23);
+    }
+    track.rod('steel',[423,78,pitch-32],[849,74,pitch-32],14,12,6);
+    track.rod('trim',[547,91,pitch-32],[832,83,pitch-32],5,5,5);
+    track.stock('steel',[[391,-105,-54,31,pitch+32],[672,-88,-58,27,pitch+32],
+      [918,-72,-41,18,pitch+26]],.21);
+  }
+  root.seal(); b.seal();
+  return gun;
 }

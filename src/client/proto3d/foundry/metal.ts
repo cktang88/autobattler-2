@@ -150,13 +150,13 @@ export function finish(m:T.MeshStandardMaterial) {
         float radius=length(uv);
         vec3 env=inverseTransformDirection(reflect(-geometryViewDir,normal),viewMatrix);
         float grazing=pow(skyEdge,2.);
-        float skylight=smoothstep(-.09,.22,env.y);
+        float skylight=smoothstep(-.32,.61,env.y+uv.x*.11);
         float sun=pow(max(0.,dot(env,normalize(vec3(.41,.52,-.71)))),38.);
-        float hood=1.-smoothstep(.82,1.,radius);
+        float hood=(1.-smoothstep(.76,1.,radius))*(1.-.57*smoothstep(.15,.83,uv.y));
         float ghost=exp(-14.*dot(uv+vec2(.29,.66),uv+vec2(.29,.66)));
-        vec3 sky=mix(vec3(.004,.017,.033),vec3(.062,.18,.294),skylight);
+        vec3 sky=mix(vec3(.004,.017,.033),vec3(.023,.082,.155),skylight);
         totalEmissiveRadiance+=(sky+sun*vec3(.47,.853,1.)+ghost*vec3(.025,.217,.386))
-          *(hood+.34*grazing)+vec3(.011,.068,.154)*pow(radius,4.);
+          *(hood+.34*grazing)+vec3(.009,.04,.102)*pow(radius,4.);
       }
       #endif
       float exposureMask=smoothstep(.036,.24,max(albedo.r,max(albedo.g,albedo.b)));
