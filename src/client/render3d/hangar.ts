@@ -123,9 +123,9 @@ export class Hangar {
     place(0,-flank*.88,flank*.57,2.16);
     place(1,-flank*.88-.89,flank*.57-.45,1.07);
     place(2,flank*.85,flank*.61,-1.83);
-    place(3,flank*(r<5?1.09:1.26),-flank*.12,-1.13);
+    place(3,Math.max(r+1.18,flank*1.22),-flank*.238,-1.17);
     place(4,-flank-.69,-flank*.13,1.32);
-    place(5,-flank*.85,-flank*.78,.24);
+    place(5,-flank*.85,-flank*.80,.544);
     this.shade.instanceMatrix.needsUpdate=true;
     this.shade.computeBoundingSphere();
   }

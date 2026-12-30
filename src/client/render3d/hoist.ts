@@ -4,12 +4,20 @@ import * as T from 'three';
 // the bay. The trolley is parked to port to leave the vehicle outline clear.
 export function hoist(): T.Group {
   const root = new T.Group();
-  const oxide = 0x9f461f, orange = 0xd46927, lip = 0xec9036, yellow = 0xe9ae48;
-  const steel = 0x515e67, cable = 0x333e46, black = 0x18202a, alloy = 0x99a7a7;
-  const paints = new Map<number, T.MeshBasicMaterial>();
-  const cube = new T.BoxGeometry(), round = new T.CylinderGeometry(1, 1, 1, 12);
+  const oxide=0x803c24, orange=0xb7652f, lip=0xd38742, yellow=0xd49b37;
+  const steel=0x687583, cable=0x353f46, black=0x18202a, alloy=0xacb5ae, amber=0xf49a3f;
+  const paints=new Map<number,T.MeshStandardMaterial>();
+  const cube=new T.BoxGeometry(),round=new T.CylinderGeometry(1,1,1,10);
+  for(const color of [oxide,orange,lip,yellow,steel,cable,black,alloy,amber]){
+    const metal=color===steel||color===alloy;
+    const mat=new T.MeshStandardMaterial({
+      color,metalness:metal?.86:color===cable?.5:.21,
+      roughness:metal?.323:color===orange?.46:.57
+    });
+    if(color===amber)mat.userData.luminous=1.86;
+    paints.set(color,mat);
+  }
   function piece(geo: T.BufferGeometry, color: number, x: number, y: number, z: number) {
-    if (!paints.has(color)) paints.set(color, new T.MeshBasicMaterial({color}));
     const mesh = new T.Mesh(geo, paints.get(color)!);
     mesh.position.set(x, y, z);
     root.add(mesh);
@@ -48,6 +56,21 @@ export function hoist(): T.Group {
       box(cable,x,.189,.244*face,.141,.119,.099).rotation.x = -.12*face;
     }
     warning(x,.184,.299);
+    // Lower drive enclosure, inspection door and protected travel light.
+    box(cable,x,.361,.241,.173,.206,.086);
+    box(oxide,x,.364,.277,.156,.19,.032);
+    box(orange,x,.376,.294,.134,.146,.018);
+    box(black,x,.321,.307,.094,.023,.013);
+    box(amber,x,.321,.314,.072,.009,.005);
+    for(const u of [-1,1]){
+      box(steel,x+u*.069,.358,.29,.014,.113,.031);
+      box(steel,x+u*.045,.258,.286,.017,.064,.023);
+      box(black,x+u*.029,.132,.332,.03,.027,.028);
+    }
+    box(steel,x,.449,.296,.082,.009,.026);
+    // A separate guide track and bus bar rise inside each channel.
+    box(cable,x-side*.058,.832,.161,.019,1.306,.022).rotation.x=-.12;
+    box(steel,x-side*.049,.844,.194,.014,1.26,.014).rotation.x=-.12;
     for (const y of [.44,.913,1.392]) {
       box(oxide,x,y,0,.094,.053,.539-.24*y);
       box(lip,x,y+.027,0,.107,.008,.539-.24*y);
@@ -76,7 +99,20 @@ export function hoist(): T.Group {
   for (const y of [.135,.912,1.493]) box(cable,1.371,y,-.181,.151,.03,.045);
 
   // Trolley chassis, drum, gearbox, guards, end stops and hanging reeving.
-  const tx = -.839;
+  const tx=-.688;
+  // A festoon cable pays out as the trolley rolls to starboard. Keep
+  // these slack loops clear of the straight, load-bearing falls.
+  const stops=[-1.177,-1.068,-.947,-.808];
+  for(let j=1;j<stops.length;j++){
+    const x=stops[j-1],z=.154;
+    const c=new T.CubicBezierCurve3(
+      new T.Vector3(x,1.591,z),new T.Vector3(x,1.281,z),
+      new T.Vector3(stops[j],1.287,z),new T.Vector3(stops[j],1.594,z)
+    );
+    piece(new T.TubeGeometry(c,9,.005,4,false),black,0,0,0);
+    box(cable,x,1.609,z,.041,.047,.022);
+  }
+  box(steel,-.943,1.637,.142,.588,.009,.023);
   box(black,tx,1.675,0,.40,.054,.29);
   drum(cable,tx,1.745,0,.059,.233);
   box(steel,tx-.155,1.739,0,.103,.107,.156);
@@ -86,19 +122,53 @@ export function hoist(): T.Group {
     box(orange,tx+side*.142,1.652,.148,.125,.09,.028);
     box(black,tx+side*.142,1.656,.167,.062,.034,.013);
     box(black,side*1.313,1.659,0,.052,.068,.255);
-    for (const dz of [-.032,.032]) {
-      box(cable,tx+side*.059,1.425,dz,.007,.57,.007).rotation.z = -side*.048;
+    for(const dz of [-.034,.034]){
+      box(cable,tx+side*.062,1.332,dz,.007,.794,.007).rotation.z=-side*.038;
     }
+    box(amber,tx+side*.14,1.659,.175,.044,.011,.006);
   }
-  // Swivel block with two cheek plates, transverse axle and an open forged hook.
-  box(black,tx,1.129,0,.118,.114,.092);
-  for (const dz of [-.049,.049]) box(orange,tx,1.129,dz,.136,.118,.022);
-  warning(tx,1.128,.062);
-  drum(steel,tx,1.144,0,.024,.151);
-  box(cable,tx,1.049,0,.043,.064,.043);
-  const hook = new T.TorusGeometry(.048,.013,6,16,Math.PI*1.49);
-  piece(hook,steel,tx,.981,0).rotation.z = Math.PI*.5;
-  box(steel,tx+.047,.994,0,.021,.041,.023).rotation.z = .24;
-  box(alloy,tx+.02,1.015,0,.048,.006,.008).rotation.z = -.39;
+
+  // A clevis covers both return sheaves. A swivel thrust stack carries
+  // the stem of the open hook. The spring latch closes against its point.
+  const pin=.963;
+  box(black,tx,pin,0,.102,.118,.079);
+  for(const side of [-1,1]){
+    const guard=new T.Shape();
+    guard.moveTo(-.076,.041); guard.lineTo(-.056,.068); guard.lineTo(.053,.068);
+    guard.lineTo(.076,.04); guard.lineTo(.069,-.032); guard.lineTo(.034,-.086);
+    guard.lineTo(-.034,-.086); guard.lineTo(-.069,-.032); guard.closePath();
+    piece(new T.ExtrudeGeometry(guard,{depth:.013,bevelEnabled:false}),orange,tx,pin,side*.052-.006);
+    const sheave=piece(round,steel,tx,pin,side*.033);
+    sheave.rotation.x=Math.PI/2;
+    sheave.scale.set(.053,.019,.053);
+    const flange=piece(round,cable,tx,pin,side*.061);
+    flange.rotation.x=Math.PI/2;
+    flange.scale.set(.029,.012,.029);
+    const nut=piece(round,alloy,tx,pin,side*.069);
+    nut.rotation.x=Math.PI/2;
+    nut.scale.set(.017,.009,.017);
+  }
+  for(const [h,r,w,m] of [[.88,.032,.039,cable],[.867,.038,.011,alloy],[.849,.024,.023,steel]]){
+    piece(round,m,tx,h,0).scale.set(r,w,r);
+  }
+  // Uneven forgings put the most stock at the shoulder and lower bend,
+  // tapering the point to take a shackle. The gap is real from both faces.
+  const path=new T.CatmullRomCurve3([
+    new T.Vector3(0,.848,0),new T.Vector3(-.009,.831,0),
+    new T.Vector3(-.044,.795,0),new T.Vector3(-.043,.754,0),
+    new T.Vector3(-.008,.733,0),new T.Vector3(.031,.743,0),
+    new T.Vector3(.052,.779,0),new T.Vector3(.051,.801,0)
+  ]);
+  const hook=new T.TubeGeometry(path,18,1,7,false);
+  const p=hook.attributes.position;
+  for(let i=0;i<p.count;i++){
+    const u=Math.floor(i/8)/18;
+    const center=path.getPointAt(u);
+    const r=.017+.004*Math.sin(Math.PI*u)-.013*Math.pow(u,4);
+    p.setXYZ(i,center.x+r*(p.getX(i)-center.x),center.y+r*(p.getY(i)-center.y),.85*r*p.getZ(i));
+  }
+  hook.computeVertexNormals();
+  piece(hook,steel,tx,0,0);
+  box(alloy,tx+.027,.813,0,.059,.007,.015).rotation.z=-.586;
   return root;
 }

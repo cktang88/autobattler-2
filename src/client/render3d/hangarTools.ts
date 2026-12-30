@@ -9,10 +9,15 @@ export function hangarTools(): THREE.Group {
   const root = new THREE.Group();
   const finish = (color: number, roughness = .54, metalness = .36) =>
     new THREE.MeshStandardMaterial({ color, roughness, metalness });
-  const paint = finish(0xc38c30), frame = finish(0x303a42), steel = finish(0x808c90, .37, .72);
-  const tire = finish(0x161b20, .89, .04), glass = finish(0x203948, .17, .52);
-  const red = finish(0xa54126), lens = finish(0xd7e3dc, .26), oxide = finish(0x38615f);
-  const cube = new THREE.BoxGeometry(), cylinder = new THREE.CylinderGeometry(1, 1, 1, 16);
+  const paint = finish(0xc38735,.52,.14), frame = finish(0x303942,.53,.32);
+  const rim = finish(0x788388,.31,.78), steel = finish(0x818b8f,.35,.74);
+  const tire = finish(0x1b1e20,.89,.03), glass = finish(0x273d49,.135,.35);
+  const red = finish(0xad4527,.32,.18), oxide = finish(0x3a6662,.59,.16);
+  const enamel = finish(0x9b9e94,.38,.09), dark = finish(0x21272a,.43,.42);
+  const lens = finish(0xd4e5da,.24,.09), amber = finish(0xe88929,.26,.05);
+  lens.userData.luminous = .67;
+  amber.userData.luminous = .38;
+  const cube = new THREE.BoxGeometry(), cylinder = new THREE.CylinderGeometry(1, 1, 1, 7);
   const vertical = new THREE.Vector3(0, 1, 0);
   const signs = [-1, 1];
   function group(name: string) {
@@ -43,7 +48,7 @@ export function hangarTools(): THREE.Group {
   // normals keep broad panels planar and the return edges crisp.
   function shell(g: THREE.Group, mat: Finish, x: number, y: number, z: number,
     l: number, h: number, w: number, chamfer: number, rake = 0) {
-    const data: number[] = [], idx: number[] = [];
+    const data: number[] = [], idx: number[] = [], tint: number[] = [];
     const ring = (height: number, inset: number, slope: number) => {
       const a = l/2-inset, b = w/2-inset, c = chamfer-inset/2, front = a-slope;
       return [[-a+c,-b], [-a,-b+c], [-a,b-c], [-a+c,b], [front-c,b], [front,b-c], [front,-b+c], [front-c,-b]]
@@ -53,7 +58,14 @@ export function hangarTools(): THREE.Group {
     const rings = [ring(-h/2, bevel, 0), ring(-h/2+bevel, 0, 0), ring(h/2-bevel, 0, rake), ring(h/2, bevel, rake)];
     function face(points: Point[]) {
       const j = data.length/3;
-      for (const p of points) data.push(...p);
+      for (const p of points) {
+        data.push(...p);
+        // The lower return catches very little sky, especially through
+        // the laminated screen. Bright shoulders pick up a narrow rim.
+        const t = .5+p[1]/h;
+        const f = mat===glass ? .23+1.48*t : t<.01?.41:t>.986?1.12:.66+t*.35;
+        tint.push(f,f,f);
+      }
       for (let i = 2; i < points.length; i++) idx.push(j, j+i-1, j+i);
     }
     for (let n = 0; n < 3; n++) for (let i = 0; i < 8; i++) {
@@ -64,62 +76,119 @@ export function hangarTools(): THREE.Group {
     face(rings[3]);
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.Float32BufferAttribute(data, 3));
+    geo.setAttribute('color', new THREE.Float32BufferAttribute(tint,3));
     geo.setIndex(idx);
     geo.computeVertexNormals();
     piece(g, geo, mat, x, y, z);
   }
 
+  // A thick shoulder rolls down to the bead. Recess the dished wheel
+  // centre and leave the axle proud of the hub rather than the tire.
   function wheel(g: THREE.Group, x: number, z: number, r: number, width: number) {
-    const s = Math.sign(z);
-    const drum = (mat: Finish, radius: number, depth: number, offset: number) =>
-      rod(g, mat, [x,r,z+offset*s-depth/2], [x,r,z+offset*s+depth/2], radius);
-    drum(tire, r, width, 0);
-    drum(steel, .64*r, width+.008, 0);
-    drum(frame, .49*r, .018, width/2);
-    drum(steel, .23*r, .027, width/2);
-    if (r < .2) return;
-    for (let i = 0; i < 6; i++) {
-      const t = i*Math.PI/3;
-      box(g, steel, x+.37*r*Math.cos(t), r+.37*r*Math.sin(t), z+s*(width/2+.012), .02, .02, .018);
+    const s = Math.sign(z), large = r>.2;
+    const turn = (mat: Finish, profile:number[][]) => {
+      const shape = profile.map(([u,d]) => new THREE.Vector2(r*u,width*d));
+      const wheel = piece(g,new THREE.LatheGeometry(shape,large?18:r>.12?14:10),mat,x,r,z);
+      wheel.rotation.x = s*Math.PI/2;
+    };
+    if(!large) {
+      turn(tire,[[.41,-.5],[.96,-.48],[1,.34],[.93,.5],[.36,.5]]);
+      turn(steel,[[.42,-.44],[.43,.49],[0,.51]]);
+      return;
+    }
+    turn(tire,[[.62,-.46],[.91,-.49],[1,-.32],[1,.32],[.935,.49],[.78,.529],[.618,.45]]);
+    turn(rim,[[.64,.415],[.64,.478],[.58,.488],[.538,.302],[.396,.25],[.31,.387],[0,.387]]);
+    rod(g,frame,[x,r,z+s*width*.328],[x,r,z+s*width*.492],r*.241);
+    for(let j=0;j<6;j++){
+      const a=j*Math.PI/3;
+      box(g,steel,x+.387*r*Math.cos(a),r+.387*r*Math.sin(a),z+s*width*.316,.035,.035,.031)
+        .rotation.z=a;
     }
   }
 
-  // Electric tow tractor. Rear ballast and hitch, central battery cassette,
-  // walk-through side steps and an offset driving cab above the front axle.
-  const tug = group('tractor');
-  shell(tug, frame, 0, .445, 0, 3.4, .49, 1.25, .13);
-  shell(tug, paint, -.02, .806, 0, 3.39, .19, 1.88, .16);
-  shell(tug, frame, -.03, .912, 0, 3.21, .064, 1.76, .14);
-  shell(tug, paint, -1.08, 1.01, 0, 1.14, .19, 1.73, .13);
-  shell(tug, frame, -1.07, 1.119, 0, .86, .047, 1.28, .09);
-  shell(tug, paint, .66, 1.015, 0, 1.4, .25, 1.6, .09);
-  shell(tug, glass, .66, 1.51, 0, 1.36, .79, 1.54, .075, .19);
-  shell(tug, frame, .565, 1.91, 0, 1.34, .103, 1.7, .1);
-  shell(tug, paint, .56, 1.975, 0, 1.2, .06, 1.57, .1);
-  for (const s of signs) {
-    for (const x of [-1.11, 1.11]) wheel(tug, x, s*.769, .353, .29);
-    box(tug, frame, -.06, .5, s*.747, 1.12, .46, .22);
-    box(tug, paint, -.05, .5, s*.861, 1.01, .384, .038);
-    box(tug, steel, .09, .285, s*.829, .89, .052, .233);
-    box(tug, frame, -.312, .571, s*.884, .19, .046, .019);
-    for (const x of [.028,.422]) box(tug, frame, x, 1.518, s*.76, .071, .804, .062);
-    rod(tug, paint, [1.295,1.118,s*.728], [1.106,1.911,s*.728], .077, true);
-    box(tug, frame, .673, 1.19, s*.77, 1.197, .055, .039);
-    box(tug, frame, .553, 1.036, s*.807, .197, .036, .025);
-    rod(tug, frame, [1.13,1.785,s*.732], [1.22,1.72,s*.92], .019);
-    box(tug, frame, 1.225, 1.65, s*.921, .07, .167, .064);
-    box(tug, frame, s*1.655, .446, 0, .235, .249, 1.676);
-    box(tug, tire, s*1.788, .45, .591, .023, .172, .322);
-    box(tug, tire, s*1.788, .45, -.591, .023, .172, .322);
-    box(tug, frame, 1.668, .811, s*.589, .043, .141, .315);
-    box(tug, lens, 1.693, .821, s*.59, .017, .073, .231);
-    box(tug, red, -1.719, .806, s*.661, .03, .082, .219);
-    box(tug, steel, -1.727, .455+s*.099, 0, .135, .046, .213);
+  // A short wheelbase electric tug. The cab sits over the steering axle,
+  // with the battery and air-cooled inverter below the rear counterweight.
+  const tug=group('tractor');
+  shell(tug,frame,0,.422,0,3.397,.502,1.249,.142);
+  shell(tug,dark,-.026,.772,0,3.404,.109,1.809,.143);
+  shell(tug,enamel,-.02,.862,0,3.372,.126,1.848,.113);
+  shell(tug,frame,-1.113,.961,0,1.105,.086,1.716,.132);
+  shell(tug,enamel,-1.132,1.062,0,1.115,.17,1.708,.156,.129);
+  box(tug,dark,-1.138,1.147,0,.776,.013,1.252);
+  for(const s of signs) {
+    box(tug,rim,-1.137,1.16,s*.633,.834,.029,.025);
+    box(tug,frame,-1.279,1.161,s*.719,.209,.033,.031);
   }
-  rod(tug, steel, [-1.762,.295,0], [-1.762,.631,0], .029);
-  for (let j = -3; j <= 3; j++) box(tug, frame, 1.676, .812, j*.077, .028, .122, .036);
-  rod(tug, frame, [.189,1.99,.435], [.189,2.046,.435], .095);
-  rod(tug, paint, [.189,2.046,.435], [.189,2.157,.435], .074);
+  for(let j=0;j<11;j++)box(tug,frame,-1.485+j*.069,1.16,0,.032,.016,1.198).rotation.z=-.29;
+
+  // Side glazing reaches the footwell. The glass is a separate raked
+  // windscreen, hemmed between the black seals of both A-pillars.
+  shell(tug,frame,.535,1.009,0,1.737,.237,1.654,.121,.07);
+  shell(tug,glass,.515,1.46,0,1.551,.846,1.625,.082,.231);
+  shell(tug,dark,.421,1.889,0,1.485,.105,1.694,.083);
+  shell(tug,enamel,.436,1.951,0,1.461,.071,1.69,.106,.035);
+  shell(tug,frame,.603,.865,0,1.091,.279,1.8,.1);
+  for(const s of signs) {
+    for (const x of [-1.115,1.076]) wheel(tug,x,s*.744,.355,.285);
+    box(tug,dark,-.029,.454,s*.753,1.248,.584,.227);
+    box(tug,enamel,-.074,.553,s*.846,1.185,.291,.11);
+    box(tug,frame,-.113,.627,s*.903,.203,.035,.015);
+    box(tug,dark,.165,.55,s*.903,.027,.286,.019);
+    box(tug,amber,-.538,.617,s*.909,.082,.026,.022);
+    box(tug,steel,-.333,.499,s*.907,.086,.043,.019);
+    for(let j=0;j<4;j++){
+      const x=.216+.063*j;
+      box(tug,frame,x,.515,s*.905,.036,.124,.018).rotation.z=-.24;
+    }
+    box(tug,steel,.106,.236,s*.847,.901,.043,.222);
+    box(tug,dark,.125,.26,s*.885,.795,.015,.126);
+    box(tug,paint,-1.151,.857,s*.925,.44,.079,.022);
+    box(tug,frame,.461,1.094,s*.817,1.4,.041,.045);
+    box(tug,frame,-.221,1.432,s*.81,.069,.877,.074);
+    box(tug,frame,.098,1.424,s*.815,.039,.841,.034);
+    box(tug,steel,-.075,1.088,s*.851,.194,.027,.026);
+    box(tug,dark,.613,1.267,s*.806,1.055,.032,.044);
+    box(tug,frame,.727,1.536,s*.816,.036,.585,.038);
+    box(tug,steel,.651,1.296,s*.829,.133,.023,.023);
+    box(tug,frame,.221,1.162,s*.829,.125,.036,.038);
+    box(tug,enamel,.567,1.045,s*.894,.921,.039,.027);
+    box(tug,paint,.953,1.043,s*.901,.166,.046,.029);
+    box(tug,dark,-.344,1.149,s*.716,.091,.391,.091);
+    rod(tug,frame,[1.245,1.066,s*.779],[1.025,1.866,s*.779],.091,true);
+    rod(tug,enamel,[1.26,1.12,s*.735],[1.068,1.815,s*.735],.082,true);
+    // Stand-off mirror, side grab iron and external screen wiper.
+    rod(tug,frame,[1.081,1.663,s*.781],[1.143,1.616,s*1.022],.019,true);
+    box(tug,dark,1.152,1.586,s*1.012,.046,.186,.114).rotation.y=s*.102;
+    rod(tug,steel,[-.328,1.058,s*.817],[-.328,1.462,s*.817],.019);
+    for(const y of [1.058,1.462])box(tug,frame,-.338,y,s*.817,.197,.031,.029);
+    rod(tug,dark,[1.296,1.108,s*.425],[1.19,1.473,s*.195],.026,true);
+    rod(tug,dark,[1.232,1.361,s*.435],[1.165,1.596,s*.038],.021,true);
+    // Work lights, tractive coupling pad and replaceable corner buffers.
+    for(const end of [-1,1]){
+      box(tug,enamel,end*1.568,.654,s*.602,.258,.641,.458);
+      box(tug,tire,end*1.726,.431,s*.569,.092,.249,.434);
+      box(tug,frame,end*1.702,.855,s*.61,.057,.205,.371);
+      box(tug,end===1?lens:red,end*1.737,.881,s*.58,.024,.081,.189);
+      box(tug,amber,end*1.737,.876,s*.739,.023,.082,.058);
+    }
+    box(tug,steel,-1.723,.451+s*.102,0,.143,.047,.226);
+    box(tug,paint,1.723,.47,s*.339,.029,.2,.067).rotation.x=-s*.314;
+  }
+  // Removable grille, windscreen scuttle and an inset steel towing pin.
+  box(tug,dark,1.568,.686,0,.25,.635,.902);
+  box(tug,enamel,1.438,1.039,0,.472,.12,1.58);
+  for(let i=0;i<5;i++)box(tug,rim,1.696,.666+i*.063,0,.047,.026,.741).rotation.z=.216;
+  for(const s of signs)box(tug,steel,1.735,.433,s*.104,.168,.166,.044);
+  rod(tug,frame,[1.777,.432,-.122],[1.777,.432,.122],.028);
+  rod(tug,steel,[-1.762,.293,0],[-1.762,.631,0],.029);
+  box(tug,frame,-1.626,.65,0,.216,.459,1.056);
+  box(tug,dark,.436,1.99,0,.754,.032,1.055);
+  box(tug,frame,.45,2.013,0,.521,.038,1.013);
+  for(const s of signs)box(tug,lens,1.158,1.91,s*.508,.034,.032,.201);
+  rod(tug,dark,[.096,1.983,.588],[.096,2.03,.588],.077);
+  rod(tug,amber,[.096,2.03,.588],[.096,2.124,.588],.061);
+  rod(tug,dark,[-.105,1.972,-.644],[-.105,2.045,-.644],.045);
+  rod(tug,frame,[-.105,2.045,-.644],[-.172,2.293,-.644],.009,true);
 
   // Portable arc welder with a gas bottle under restraint and coiled leads.
   const cart = group('cart');
@@ -147,6 +216,32 @@ export function hangarTools(): THREE.Group {
   for (let j = 0; j < 3; j++) piece(cart, coil, tire, .002,.571,.315+.031*j);
   box(cart, steel, 0,.732,.34,.052,.031,.139);
 
+  // Gas regulator, return line and the canted torch in its own holster.
+  rod(cart,frame,[-.416,1.269,0],[-.416,1.269,.177],.034);
+  rod(cart,rim,[-.416,1.311,.133],[-.416,1.311,.166],.061);
+  rod(cart,enamel,[-.416,1.311,.167],[-.416,1.311,.182],.051);
+  rod(cart,dark,[-.416,1.309,.183],[-.438,1.334,.183],.006,true);
+  rod(cart,steel,[-.416,1.269,.136],[-.465,1.247,.203],.018);
+  const line=new THREE.CatmullRomCurve3([
+    new THREE.Vector3(-.459,1.248,.202),new THREE.Vector3(-.587,1.169,.247),
+    new THREE.Vector3(-.614,.776,.263),new THREE.Vector3(-.462,.47,.258),
+    new THREE.Vector3(-.21,.445,.115)
+  ]);
+  piece(cart,new THREE.TubeGeometry(line,13,.013,5,false),tire,-.002,0,0);
+  for(const s of signs){
+    box(cart,frame,-.497,.467,s*.141,.148,.246,.023);
+    box(cart,rim,-.514,.533,s*.141,.061,.027,.041);
+    box(cart,rim,.43,.589,s*.284,.029,.327,.019);
+    box(cart,dark,-.084,.587,s*.284,.053,.251,.032);
+  }
+  box(cart,dark,.45,.679,.331,.092,.105,.132).rotation.z=-.33;
+  rod(cart,frame,[.43,.665,.344],[.489,.849,.344],.03);
+  rod(cart,rim,[.489,.849,.344],[.568,.879,.344],.021);
+  box(cart,red,.482,.796,.344,.027,.057,.07).rotation.z=-.29;
+  box(cart,amber,.639,.721,.074,.018,.029,.059);
+  box(cart,steel,.212,.839,0,.413,.033,.088);
+  box(cart,dark,.211,.863,0,.297,.046,.052);
+
   // Mobile service stairs. Open risers, paired stringers and braced uprights
   // for the cantilevered top landing. No rear wall across the exit.
   const stairs = group('stairs');
@@ -167,14 +262,32 @@ export function hangarTools(): THREE.Group {
       rod(stairs, paint, [-1.385,.25+y,z],[.61,1.71+y,z],.023);
       rod(stairs, paint, [.61,1.71+y,z],[1.415,1.71+y,z],.023);
     }
-    box(stairs, paint, 1.02,1.805,z,.877,.12,.033);
+    box(stairs,paint,1.02,1.805,z,.877,.12,.033);
+    // Swaged shoes brace the handrail joints. The upper rail turns
+    // back on itself at the foot of the stair, clear of the exit.
+    for(const [x,y] of [[-1.385,.25],[-.387,.98],[.61,1.71],[1.415,1.71]]){
+      box(stairs,rim,x,y+.064,z,.071,.135,.071);
+      box(stairs,frame,x,y+.096,z+s*.035,.028,.028,.018);
+    }
+    rod(stairs,paint,[-1.38,.805,z],[-1.486,.859,z],.024);
+    rod(stairs,paint,[-1.486,.859,z],[-1.486,1.167,z],.024);
+    rod(stairs,paint,[-1.486,1.167,z],[-1.385,1.302,z],.024);
+    rod(stairs,frame,[.608,.428,z],[1.4,1.391,z],.037,true);
+    rod(stairs,steel,[.911,.797,z],[1.222,1.161,z],.057,true);
+    box(stairs,dark,1.381,1.79,z,.147,.16,.068);
+    box(stairs,frame,-1.364,.188,z,.21,.109,.097);
+    box(stairs,red,-1.462,.15,z+s*.058,.095,.043,.049);
+    box(stairs,frame,1.342,.188,z,.213,.109,.099);
   }
   for (const x of [-1.395,.614,1.409]) box(stairs, frame, x,.211,0,.084,.082,1);
   for (let i = 0; i < 8; i++) {
     box(stairs, steel, -1.358+i*.253,.266+i*.183,0,.269,.048,.986);
-    box(stairs, paint, -1.486+i*.253,.277+i*.183,0,.026,.043,.992);
+    box(stairs,paint,-1.486+i*.253,.277+i*.183,0,.026,.043,.992);
+    box(stairs,frame,-1.396+i*.253,.293+i*.183,0,.112,.009,.912);
   }
   box(stairs, frame, 1.007,1.69,0,.976,.087,1.084);
   box(stairs, steel, 1.007,1.747,0,.967,.035,.964);
+  for(let j=0;j<5;j++)box(stairs,frame,.68+.164*j,1.766,0,.106,.008,.9);
+  rod(stairs,frame,[.611,.228,.5],[.611,1.661,-.5],.043,true);
   return root;
 }
