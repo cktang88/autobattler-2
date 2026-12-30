@@ -6,11 +6,20 @@ const offset = new T.Vector3();
 const target = new T.Vector3(), inverse = new T.Matrix4();
 const asin = (v:number) => Math.asin(T.MathUtils.clamp(v,-1,1));
 
+// A direct-fire barrel offset from the turntable sweeps a tangent around
+// it. Shoulder wrists can toe in independently, seekers can turn after
+// launch and upright discharge crowns have no bore to align.
+type Bearing=Pick<Turret,'yaw'|'pitch'|'shoulderArc'|'host'|'fixed'|'coupled'|'muzzles'> & Partial<Pick<Turret,'shot'>>;
+export function eccentricBore(t:Bearing) {
+  return !!t.pitch.position.z && !t.fixed && !t.coupled && !t.shoulderArc &&
+    t.host===undefined && t.shot!=='rocket' && t.muzzles[0]?.parent!==t.yaw;
+}
+
 /** Solve in the bearing parent's current frame, after suspension, aircraft
  * bank and any host turntable. The bore may miss both axes of rotation.
  * Project its lateral offset out of the yaw triangle, then the tube height
  * out of the elevation triangle. Recoil only changes distance along +X. */
-export function layGun(t:Pick<Turret,'yaw'|'pitch'|'muzzles'|'fixed'|'coupled'|'shoulderArc'|'host'|'lift'|'depression'|'apron'|'table'|'elevation'|'exitPitch'|'atStop'>, parent:T.Matrix4, point:T.Vector3, tube:number, arc=false, spindle?: T.Object3D) {
+export function layGun(t:Bearing & Pick<Turret,'lift'|'depression'|'apron'|'table'|'elevation'|'exitPitch'|'atStop'>, parent:T.Matrix4, point:T.Vector3, tube:number, arc=false, spindle?: T.Object3D, mode:'shot'|'survey'='shot') {
   const tip=t.muzzles[tube % t.muzzles.length];
   if (t.fixed || t.coupled || !tip) return;
   const pivot=t.pitch.position, bearing=t.yaw.position;
@@ -37,6 +46,9 @@ export function layGun(t:Pick<Turret,'yaw'|'pitch'|'muzzles'|'fixed'|'coupled'|'
     t.atStop=Math.abs(yaw)>t.shoulderArc+1e-6;
     yaw=T.MathUtils.clamp(yaw,-t.shoulderArc,t.shoulderArc);
   }
+  // The limiting heading still gives a smooth track through a flyover.
+  // Clamping the sine alone would permit firing at an unreachable point.
+  if (!arc && Math.abs(side)>range+1e-6 && mode==='shot' && eccentricBore(t)) t.atStop=true;
   t.yaw.rotation.y=yaw;
   if (t.lift) {
     const {rest,stroke,start,end,byRange}=t.lift;

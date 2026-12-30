@@ -65,7 +65,9 @@ for(const d of serviceFits) {
           if(m.projectile==='melee'||t.fixed)continue;
           const arc=(m.projectile==='arc'||m.projectile==='rocket')&&!rig.flying;
           if(arc)t.pitch.rotation.z=m.projectile==='rocket'?rocketPitch(r):artilleryPitch(m,r);
-          layGun(t,t.yaw.parent!.matrixWorld,at,0,arc);
+          // The offset bore's point-blank limit is checked continuously
+          // from the baked orbit, not rounded down to a whole range bin.
+          layGun(t,t.yaw.parent!.matrixWorld,at,0,arc,undefined,'survey');
           t.yaw.updateMatrixWorld(true);
         }
         for (const {t,i,m} of order){

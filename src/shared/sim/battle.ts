@@ -4,10 +4,10 @@
 // Each tick: weapons (targeting, turrets, firing) -> movement -> spatial hash -> separation/crush ->
 // auras -> projectiles -> bookkeeping -> end check.
 
-import { aboveStop, clearBearing, laneOpen, stationLanes, withinSaddle, type FireLanes } from './fireControl.ts';
+import { aboveStop, clearBearing, insideOrbit, laneOpen, stationLanes, withinSaddle, type FireLanes } from './fireControl.ts';
 import { artilleryRise } from './artillery.ts';
 import { advanceBank, flightBank, type FlightBank } from './flightBank.ts';
-import type { Elevation, MountStops } from './lanes.ts';
+import type { BoreOrbit, Elevation, MountStops } from './lanes.ts';
 import { CHASSIS, CHASSIS_BY_ID, MOBILITY_BY_ID, MODULE_BY_ID } from '../parts.ts';
 import { stationOffsets, stationStops } from './stations.ts';
 import { approxTurretD, bodyScale, hullK } from '../mountgeo.ts';
@@ -231,6 +231,7 @@ const hypotGt = (dx: number, dy: number, r: number): boolean => {
 interface Wpn {
   lanes?: FireLanes;
   up?: Elevation;
+  orbit?: BoreOrbit;
   masked?: boolean;
   blockedBearing?: number;
   blockedRange?: number;
@@ -924,6 +925,7 @@ export class Battle {
       const w: Wpn = {
         lanes: melee || bombBay ? undefined : lanes[mounts.length - 1],
         up: stops?.up?.[mounts.length - 1],
+        orbit: stops?.orbit?.[mounts.length - 1],
         def, heal: def.heal ?? 0, range, minRange: def.minRange ?? 0,
         hitG: isWeapon && !!def.targetsGround, hitA: isWeapon && !!def.targetsAir,
         burstLeft: 0, burstTimer: 0, retarget: (id * 0.037) % RETARGET_EVERY, aimX: 0, aimY: 0, healAcc: 0, healTimer: 0, preaim: -1, turnDir: 0,
@@ -1641,7 +1643,7 @@ export class Battle {
       if (this.doomed(j)) { if (doomedBest < 0 || d < doomedD) { doomedBest = j; doomedD = d; } continue; }
       // Keep tracking a high contact if it is the only one. A reachable
       // opponent takes priority over a bomber passing above the wing.
-      if (w.up && this.strikeHeight(u,w,o,mx,my,o.x,o.y)<0) {
+      if ((w.up || w.orbit) && this.strikeHeight(u,w,o,mx,my,o.x,o.y)<0) {
         if (d < highD || (d === highD && j < highBest)) { highBest = j; highD = d; }
         continue;
       }
@@ -1798,6 +1800,7 @@ export class Battle {
    * can put its torso above a jet. Try a lower armor contact before
    * abandoning the pass. Never shoot below a jumping or flying target. */
   private strikeHeight(u:SimUnit,w:Wpn,t:SimUnit,mx:number,my:number,x:number,y:number) {
+    if (w.orbit && insideOrbit(w.orbit,x-u.x,y-u.y,u.angle)) return -1;
     if (!w.up || (!u.flying && !t.flying)) return 0;
     const base=t.flying ? 0 : t.leap*1.8*t.stats.size;
     const height=this.ints[t.id].stops?.height ?? (t.flying ? 2.3 : .7);
@@ -1821,7 +1824,7 @@ export class Battle {
     if (w.up && t && (u.flying || t.flying)) {
       this.mountAt(this.ints[u.id],w);
       if (this.strikeHeight(u,w,t,this.mpx,this.mpy,x,y)<0) return true;
-    }
+    } else if (w.orbit && insideOrbit(w.orbit,x-u.x,y-u.y,u.angle)) return true;
     if (!w.lanes) return false;
     const dx=x-u.x, dy=y-u.y;
     const bearing=Math.atan2(dy,dx);
@@ -3159,7 +3162,8 @@ export class Battle {
     // A direction that already clears the flat lane but fails the upper
     // stop needs more separation, not another turn toward the same lane.
     const high=w.up && t.flying && laneOpen(w.lanes,true,aim-u.angle,w.blockedRange??distance);
-    const lane=high ? undefined : clearBearing(w.lanes,t.flying||t.stats.size>=4, aim-u.angle,w.blockedRange??distance);
+    const inside=w.orbit && insideOrbit(w.orbit,dx,dy,u.angle);
+    const lane=high || inside ? undefined : clearBearing(w.lanes,t.flying||t.stats.size>=4, aim-u.angle,w.blockedRange??distance);
     if(lane!==undefined || I.stance==='holdPos' || Math.abs(angDiff(u.angle,direction))>.48) {
       u.angle=turnToward(u.angle,lane===undefined?direction:aim-lane,spinRate(I)*DT);
     } else {

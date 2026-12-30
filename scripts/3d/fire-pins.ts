@@ -4,6 +4,7 @@
 import * as T from 'three';
 import { writeFileSync } from 'node:fs';
 import { buildFoundryUnit, foundryScale } from '../../src/client/proto3d/foundry/index.ts';
+import { eccentricBore } from '../../src/client/render3d/fireControl.ts';
 import { shieldRadius } from '../../src/client/render3d/shields.ts';
 import { flyHeight } from '../../src/client/render/tilt.ts';
 import { MODULE_BY_ID } from '../../src/shared/parts.ts';
@@ -77,6 +78,20 @@ for (const design of serviceFits) {
       const lead=mm(p.x-tmp.setFromMatrixPosition(t.yaw.matrixWorld).x);
       if(lead)link.push(lead);
       (limits.pairs??=[]).push(link);
+    }
+    if(eccentricBore(t) && MODULE_BY_ID.get(id)?.projectile!=='arc'){
+      // Use the outermost firing tube during a burst. A rotary bank
+      // can present any flute at discharge, independent of tick phase.
+      const side=t.pitch.position.z;
+      let radius=0;
+      for(const tip of t.muzzles){
+        const z=t.spin && tip.parent===t.spin
+          ? Math.abs(side+t.spin.position.z)+Math.hypot(tip.position.y,tip.position.z)
+          : Math.abs(side+tip.position.z);
+        radius=Math.max(radius,z);
+      }
+      tmp.setFromMatrixPosition(t.yaw.matrixWorld);
+      (limits.orbit??={})[index]=[mm(tmp.x),mm(tmp.z),Math.ceil(radius*rig.root.scale.x*1000)/1000];
     }
     const stopCam=t.elevation ?? (rig.flying && t.exitPitch===undefined ? t.depression : undefined);
     if(stopCam && (rig.flying || MODULE_BY_ID.get(id)?.targetsAir)){

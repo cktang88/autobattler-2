@@ -10,12 +10,15 @@ export const groundAimHeight=(height:number)=>Math.min(height*.6,Math.max(.7,hei
 export type Saddle = [host:number,sister:number,travel:number,pivot:number,centered:boolean,lead?:number];
 /** Dorsal stores use the opposite limit, measured downward. */
 export type Elevation = [bore:number,cam:number,reach?:number,down?:boolean];
+/** Turntable centre and swept lateral bore radius in field cells. */
+export type BoreOrbit = [x:number,y:number,radius:number];
 export interface MountStops {
   height?:number;
   /** One pair per limited secondary. A single waist can carry both an
    * arm and a chin turret, each with a different azimuth stop. */
   pairs?:Saddle[];
   up?:Record<number,Elevation>;
+  orbit?:Record<number,BoreOrbit>;
 }
 export const laneKey = (chassis:string,guns:string[],first:number)=>{
   // Land-train stations stay with their individual cars when a car is empty.

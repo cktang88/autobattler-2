@@ -3,7 +3,7 @@ import type { FlightBank } from './flightBank.ts';
 import type { SimUnit } from './types.ts';
 import type { Design } from '../types.ts';
 import { lanes, profiles } from './lanes.generated.ts';
-import { distances, laneKey, sectors, type Elevation, type Saddle } from './lanes.ts';
+import { distances, laneKey, sectors, type BoreOrbit, type Elevation, type Saddle } from './lanes.ts';
 import { airContacts, slopes } from './stops.generated.ts';
 
 // Scan data is shared across both teams and all copies of a fitted vehicle.
@@ -104,6 +104,20 @@ export function aboveStop(up:Elevation,height:number,dx:number,dy:number,facing:
   }
   const roll=jet&&!bank ? .04+.06*Math.min(1,Math.abs(Math.sin(angle))*4) : .026;
   return rise+.1>(reach-(masked ? .2 : .1))*(slope-roll);
+}
+
+/** The innermost lane is sampled at half a cell. A flyover can pass
+ * through the smaller, off-centre disc where no direct solution exists. */
+export function insideOrbit(orbit:BoreOrbit,dx:number,dy:number,facing:number) {
+  const [x,y,radius]=orbit;
+  if(x||y){
+    const reach=Math.abs(x)+Math.abs(y)+radius;
+    if(Math.abs(dx)>reach || Math.abs(dy)>reach)return false;
+    const c=Math.cos(facing),s=Math.sin(facing);
+    dx-=x*c-y*s;
+    dy-=y*c+x*s;
+  }
+  return dx*dx+dy*dy < radius*radius;
 }
 
 type Origin={ox:number;oy:number};
