@@ -1,3 +1,5 @@
+import {hinge, slide} from './actuator.ts'
+import type {Group} from 'three'
 import {forge} from './walkingPress.ts'
 
 type Mill=ReturnType<typeof forge>
@@ -134,19 +136,66 @@ function bustle(f:Mill,far:boolean,gun:string){
 
 // A panoramic sight occupies the port brow. The opposite crescent houses
 // a lower ranging head. Neither enters the swept volume of the receiver.
-function director(f:Mill,far:boolean){
+function director(base:Mill,far:boolean,deck:Group){
+  base.turn('steel',[-361,411,459],[-361,495,459],146,127,22)
+  if(!far)base.turn('recess',[-361,482,459],[-361,533,459],121,117,24)
+  const f=forge(far,-1)
   const {cast,turn}=f
-  turn('steel',[-361,411,459],[-361,495,459],146,127,22)
-  if(!far)turn('recess',[-361,482,459],[-361,533,459],121,117,24)
   cast('steel',[-493,496,546,73,466],[-374,508,618,103,471],[-238,512,597,86,477])
   cast('recess',[-305,529,605,101,478],[-194,518,578,89,481])
   cast('armor',[-477,532,569,69,466],[-347,587,633,106,471],[-212,578,604,104,483],[-169,568,589,91,481])
   f.optic(-187,549,513,32)
   if(!far)f.optic(-187,549,447,19,'light')
   if(!far){
-    f.pipe(9,[-447,417,511],[-483,504,558],[-361,549,556],[-308,551,562])
-    turn('steel',[-478,429,374],[-447,533,397],19,17)
+    f.pipe(9,[-456,521,482],[-427,545,564],[-361,549,579],[-308,551,562])
+    turn('steel',[-478,527,415],[-439,554,397],19,17)
   }
+  const head=f.finish()
+  deck.add(far?head:hinge(head,'idle','xz',-.361,-.459,-.36))
+}
+
+// Twin-gun racks ram a pair of rounds down the central rails. An energy
+// mount uses the same guides for the sliding contactor, with a separate
+// set of shoes that clamps onto the charged bus before the shot.
+function backplane(deck:Group,system:string){
+  const twin=system==='twin120'
+  const fixed=forge(false,1),shuttle=forge(false,1)
+  fixed.cast('recess',[-1202,274,349,123],[-957,283,366,161],
+    [-711,251,359,158],[-519,223,309,127])
+  for(const s of [-1,1]){
+    const rail=forge(false,s),shoe=forge(false,s),rod=forge(false,s)
+    rail.turn('steel',[-1192,359,133],[-555,362,133],23,22,19)
+    rail.turn('steel',[-1126,337,117],[-1118,396,129],39,31,20)
+    rail.turn('steel',[-609,298,132],[-617,379,132],28,24,14)
+    rail.turn('trim',[-1139,391,128],[-591,385,128],11,11,14)
+    rail.pipe(10,[-1189,354,133],[-1215,358,184],[-1200,335,231],[-1132,332,296])
+    rail.cast('steel',[-1173,316,362,33,169],[-1003,314,411,38,172],
+      [-821,344,405,31,181],[-694,291,362,21,148])
+    // The twin brake cylinders have their own short, rapid stroke.
+    rail.turn('steel',[-1046,389,175],[-821,392,175],29,23,17)
+    rail.turn('brass',[-854,392,175],[-826,392,175],25,27,18)
+    rod.turn('trim',[-860,391,175],[-672,397,175],15,15,16)
+    rod.cast('steel',[-704,353,414,22,174],[-673,345,427,34,169],[-644,351,401,26,171])
+    rod.bolt(-674,417,170,13)
+    deck.add(rail.finish(),slide(rod.finish(),'recoil',-.099,0,0))
+    if(twin){
+      shuttle.turn('steel',[-1062,393,s*53],[-823,393,s*53],31,31,17)
+      shuttle.turn('brass',[-1046,393,s*53],[-1027,393,s*53],33,33,17)
+      shuttle.turn('steel',[-824,393,s*53],[-764,393,s*53],31,9,17)
+    }else{
+      fixed.turn('brass',[-1123,369,s*67],[-634,369,s*67],19,18,15)
+      shuttle.turn('steel',[-999,390,s*55],[-833,390,s*55],28,28,16)
+      shuttle.turn('brass',[-875,390,s*55],[-844,390,s*55],31,32,17)
+      shoe.cast('steel',[-795,384,402,24,105],[-762,372,444,38,98],[-673,381,426,27,104])
+      shoe.turn('trim',[-739,424,70],[-739,424,118],15,16,14)
+      shoe.bolt(-765,433,103,9)
+      deck.add(hinge(shoe.finish(),'charge','xz',-.767,.131*s,-s*.45))
+    }
+  }
+  shuttle.cast('steel',[-1091,359,419,85],[-1057,349,448,142],[-975,354,416,127])
+  shuttle.cast('armor',[-1084,401,423,82],[-1045,412,459,117],[-958,397,428,83])
+  shuttle.turn('steel',[-1042,452,-73],[-1042,452,73],15,15,14)
+  deck.add(fixed.finish(),slide(shuttle.finish(),'feed',twin?.153:.096,0,0))
 }
 
 export function monarchMount(far:boolean,system:string){
@@ -170,13 +219,14 @@ export function monarchMount(far:boolean,system:string){
     [-245,14,118,394],[116,-4,83,374],[312,-19,45,357],[457,-16,14,239])
   cast('recess',[-1347,121,241,138],[-1037,101,326,264],[-675,101,391,262],[-421,121,264,144])
   cast('armor',[-1277,138,254,156],[-1123,209,313,197],[-794,237,351,182],[-491,161,257,132])
-  root.vent(-894,348,0,234,264)
+  if(far||!system)root.vent(-894,348,0,234,264)
   const deck=root.finish()
+  if(!far && system)backplane(deck,system)
   for(const s of [-1,1]){
     const f=forge(far,s)
     flank(f,far)
     bustle(f,far,system)
-    if(s<0)director(f,far)
+    if(s<0)director(f,far,deck)
     else {
       f.cast('steel',[271,217,325,66,479],[391,241,377,81,464],
         [516,206,309,73,451],[573,221,283,42,454])

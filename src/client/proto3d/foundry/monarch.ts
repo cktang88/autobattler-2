@@ -1,3 +1,4 @@
+import {hinge} from './actuator.ts'
 import {fireOffsets} from '../../../shared/mountgeo.ts'
 import type {Design} from '../../../shared/types.ts'
 import {forge} from './walkingPress.ts'
@@ -150,20 +151,23 @@ function rearDrive(f:Mill,far:boolean,s:number){
     turn('recess',[-1482,214,628],[-1482,247,628],237,236,34)
     turn('steel',[-1482,245,628],[-1482,269,628],75,71,16)
     if(!far){
-      for(let i=0;i<11;i++){
-        const a=i*2*Math.PI/11,c=Math.cos(a),t=Math.sin(a)
-        turn('steel',[-1482+71*c,253,628+71*t],
-          [-1482+213*Math.cos(a+.31),258,628+213*Math.sin(a+.31)],29,16,7)
+      // Fixed cross guard. Leave clearance for the tips of the scrolled
+      // impeller below it, including the stepped shaft cap in the centre.
+      turn('steel',[-1731,287,657],[-1227,287,588],11,12,9)
+      turn('steel',[-1464,286,377],[-1511,286,892],11,12,9)
+      for(const [x,z] of [[-1731,657],[-1227,588],[-1464,377],[-1511,892]]){
+        turn('steel',[x,204,z],[x,285,z],21,15,12)
+        bolt(x,287,z,10)
       }
-      turn('steel',[-1731,266,657],[-1227,266,588],12,14,9)
-      turn('steel',[-1464,264,377],[-1511,264,892],11,12,9)
     }
   }else{
     cast('steel',[-1871,64,158,114,601],[-1712,51,236,247,617],
       [-1341,87,229,219,592],[-1039,92,159,214,612])
     sheet('armor',39,[-1857,332,539,162,184],[-1649,269,469,261,239],
       [-1378,263,434,242,213],[-1004,189,427,203,167])
-    vent(-1497,237,649,456,253)
+    if(far)vent(-1497,237,649,456,253)
+    else cast('recess',[-1739,166,245,126,649],[-1702,173,249,146,649],
+      [-1283,172,248,144,649],[-1254,163,239,127,649])
     if(!far)for(const x of [-1659,-1517,-1375]){
       turn('steel',[x,117,841],[x,217,841],72,63,17)
       turn('recess',[x,206,841],[x,232,841],53,49,14)
@@ -307,6 +311,33 @@ export function monarch(far:boolean,design:Design,system:string):Battery{
     foredeck(f,far,s)
     rearDrive(f,far,s)
     hull.add(f.finish())
+  }
+  if(!far){
+    // This tank drives two independent intercoolers. The right bank
+    // circulates continuously. The left set of shutters breathes under load.
+    const fan=forge(false,1)
+    for(let i=0;i<11;i++){
+      const a=i*2*Math.PI/11
+      fan.turn('steel',[-1482+58*Math.cos(a),258,628+58*Math.sin(a)],
+        [-1482+211*Math.cos(a+.31),258,628+211*Math.sin(a+.31)],11,9,8)
+      fan.turn('steel',[-1482+107*Math.cos(a+.22),259,628+107*Math.sin(a+.22)],
+        [-1482+206*Math.cos(a+.43),259,628+206*Math.sin(a+.43)],10,8,7)
+    }
+    hull.add(hinge(fan.finish(),'spin','xz',-1.482,.628,2*Math.PI))
+    const rails=forge(false,-1)
+    for(const z of [534,761]){
+      rails.turn('steel',[-1732,258,z],[-1252,258,z],14,14,12)
+    }
+    for(let j=0;j<6;j++){
+      const x=-1676+j*72
+      rails.turn('steel',[x,261,511],[x,261,782],11,11,9)
+      const vane=forge(false,-1)
+      vane.sheet('steel',13,[x-11,531,766,258,258],[x+4,534,764,270,270],
+        [x+56,544,754,273,273])
+      vane.turn('steel',[x+47,273,551],[x+47,273,747],7,7,6)
+      hull.add(hinge(vane.finish(),'vent','xy',x*.001,.261,.93))
+    }
+    hull.add(rails.finish())
   }
   return {gear:'treads',hull,deck:monarchMount(far,system),ring:.417,axis:.376,rise:.389,
     finish:[0x637780,0x7c6b5c],fit:gun=>monarchRifle(far,gun)}
