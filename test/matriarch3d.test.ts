@@ -5,6 +5,38 @@ import {buildFoundryUnit,foundryScale} from '../src/client/proto3d/foundry/index
 import {obstacle,obstruction,solidsFor} from '../src/client/render3d/bore-clearance.ts'
 import {layGun} from '../src/client/render3d/fireControl.ts'
 import {MODULE_BY_ID} from '../src/shared/parts.ts'
+import {linerRadius,matriarchTurret} from '../src/client/proto3d/foundry/matriarch.ts'
+
+test('Matriarch keeps the piston captive and its liner open throughout the stroke',()=>{
+  for(const far of [false,true]){
+    const {receiver,barrel}=matriarchTurret(far,false)
+    const cylinders=(root:T.Group)=>root.children.filter((o):o is T.Mesh=>
+      o instanceof T.Mesh && o.geometry.type==='CylinderGeometry' && o.position.y>.61 &&
+      Math.abs(o.position.z)>.4 && o.geometry.parameters.height>1)
+    const rods=cylinders(barrel), housings=cylinders(receiver)
+    assert.equal(rods.length,2)
+    assert.equal(housings.length,2)
+    for(const stroke of [0,.37,.62*1.29]){
+      barrel.position.x=-stroke
+      barrel.updateMatrixWorld(true)
+      for(const rod of rods){
+        const cylinder=housings.find(c=>c.position.z===rod.position.z)!
+        assert.equal(rod.position.y,cylinder.position.y)
+        const front=new T.Box3().setFromObject(cylinder).max.x
+        const shaft=new T.Box3().setFromObject(rod)
+        assert.ok(shaft.min.x<front && shaft.max.x>front)
+      }
+      const ray=new T.Raycaster()
+      ray.ray.direction.set(-1,0,0)
+      ray.far=1.19
+      for(let i=0;i<12;i++) {
+        const a=i*Math.PI/6,r=linerRadius*.92
+        ray.ray.origin.set(8.05-stroke,r*Math.cos(a),r*Math.sin(a))
+        assert.equal(ray.intersectObject(barrel).length,0)
+      }
+    }
+  }
+})
 
 test('Matriarch uses its hip ring even with an empty primary bay',()=>{
   for (const weapon of ['cannon','swarm','heavyflak']) {

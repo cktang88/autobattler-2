@@ -219,12 +219,14 @@ export function matriarchTurret(far:boolean,roof:boolean) {
   fixed.shaft('steel',.13,0,0,.733,1.84)
   fixed.shaft('recess',1.087,0,0,.674,.162)
   for(const side of [-1,1]){
-    fixed.box('steel',.69,.484,side*.488,2.1,.24,.28)
-    fixed.shaft('steel',.67,.662,side*.486,.129,2.04)
-    fixed.shaft('trim',1.97,.662,side*.486,.071,.65)
+    // Leave room for the full .80 m stroke. The bright piston is
+    // captive to the moving yoke, not the fixed pressure housing.
+    fixed.box('steel',.467,.484,side*.488,1.654,.24,.28)
+    fixed.shaft('steel',.454,.662,side*.486,.129,1.608)
+    slide.shaft('trim',1.564,.662,side*.486,.071,1.18)
     slide.shaft('steel',2.225,.662,side*.486,.119,.24)
     slide.box('steel',2.223,.49,side*.451,.234,.393,.18)
-    if(!far)for(const x of [.07,1.16,1.56])fixed.shaft('trim',x,.662,side*.486,.146,.053)
+    if(!far)for(const x of [.07,.916,1.18])fixed.shaft('trim',x,.662,side*.486,.146,.053)
   }
   // Turned barrel sections. The brake is hollow and the ports open all
   // the way through its wall. Only the sleeve and rams ride the slide.
@@ -264,7 +266,115 @@ export function matriarchTurret(far:boolean,roof:boolean) {
     for(const a of [0,Math.PI])sector('steel',x-.045,x+.045,.36,.494,a-.536,1.072)
   }
   slide.fasteners(8.024,0,0,.431,'x',12)
+  if(!far)siegeWorks(fixed,slide,sector)
   return {deck,receiver:fixed.group,barrel:slide.group}
+}
+
+type Workshop=ReturnType<typeof machine>
+
+/** The upper recoil cylinders are stationary. The evacuator, thermal
+ * jacket, pressure line and reference mirror all recoil with the tube. */
+function siegeWorks(fixed:Workshop,slide:Workshop,
+  sector:(tag:string,x0:number,x1:number,r:number,t:number,start?:number,arc?:number)=>void) {
+  function line(work:Workshop,tag:string,r:number,...points:number[][]) {
+    const curve=new T.CatmullRomCurve3(points.map(p=>new T.Vector3(...p)))
+    const mesh=new T.Mesh(new T.TubeGeometry(curve,points.length*3,r,9,false))
+    mesh.name=tag
+    work.group.add(mesh)
+    for(const t of [.052,.948]){
+      const ferrule=work.box('steel',0,0,0,4.1*r,2.68*r,2.68*r)
+      ferrule.position.copy(curve.getPointAt(t))
+      ferrule.quaternion.setFromUnitVectors(new T.Vector3(1,0,0),curve.getTangentAt(t))
+    }
+  }
+  // Split injector gate. The latch carriage travels the center
+  // race as the receiver re-arms between shots.
+  fixed.box('recess',.266,.727,0,1.419,.084,.372)
+  for(const s of [-1,1]){
+    fixed.box('steel',.238,.738,s*.196,1.364,.116,.084)
+    fixed.shaft('trim',.242,.806,s*.159,.029,1.273,'x',.029,12)
+    fixed.box('steel',.828,.764,s*.126,.158,.147,.229)
+    const latch=fixed.box('steel',.036,.79,s*.102,.334,.126,.219)
+    const stop=fixed.box('trim',.134,.852,s*.085,.056,.027,.128)
+    latch.userData.machine=stop.userData.machine=[4,.458,0,0]
+    const z=s*.486
+    for(const [x,r,l,tag] of [[-.251,.161,.106,'steel'],[.126,.143,.037,'recess'],
+      [.994,.151,.124,'steel'],[1.245,.129,.071,'steel'],[1.282,.101,.026,'rubber']] as const)
+      fixed.shaft(tag,x,.662,z,r,l)
+    for(const x of [.133,.986]){
+      fixed.box('steel',x,.479,z,.128,.391,.316)
+      fixed.shaft('steel',x,.568,s*.65,.079,.045,'z',.069,14)
+      fixed.shaft('trim',x,.568,s*.688,.044,.04,'z',.043,6)
+    }
+    fixed.shaft('steel',.481,.631,s*.648,.046,.863)
+    for(const x of [.188,.817])fixed.shaft('trim',x,.631,s*.648,.063,.059,'x',.064,12)
+    line(fixed,'steel',.029,[.801,.634,s*.648],[.919,.717,s*.645],[.992,.766,s*.593],[1.079,.753,z])
+    line(fixed,'rubber',.041,[-.27,.638,z],[-.277,.497,s*.639],[-.168,.424,s*.682],[.099,.448,s*.602])
+    // The crown bears on the yoke before the seal reaches its stop.
+    slide.shaft('steel',2.176,.662,z,.143,.117)
+    slide.shaft('trim',2.31,.662,z,.125,.032)
+    slide.shaft('recess',2.35,.662,z,.093,.035)
+    slide.shaft('steel',2.377,.662,z,.056,.034,'x',.047,8)
+    slide.shell('steel',s,[2.11,.262,.749,.28,.541],[2.311,.248,.753,.262,.552],[2.478,.271,.432,.249,.437])
+    slide.shaft('steel',2.234,.494,s*.55,.077,.063,'z',.074,20)
+    slide.shaft('trim',2.234,.494,s*.592,.048,.041,'z',.04,6)
+  }
+  // Pressure vessel around the bore. Two high shoulders with an
+  // exposed center seam keep a clear sightline to the reference head.
+  slide.shaft('steel',3.045,0,0,.504,.397,'x',.619,48)
+  slide.shaft('steel',3.574,0,0,.619,.665,'x',.601,48)
+  slide.shaft('steel',4.003,0,0,.601,.199,'x',.47,48)
+  for(const [a,b,r] of [[3.197,3.278,.634],[3.88,3.924,.623],[4.203,4.278,.52],[5.84,5.901,.47]])
+    sector('steel',a,b,r-.045,r)
+  for(const s of [-1,1]) {
+    const angle=s>0?0:Math.PI
+    sector('armor',3.301,3.849,.588,.636,angle-1.273,2.546)
+    for(const [a,b,r,q] of [[4.266,4.968,.498,.469],[4.993,5.845,.473,.45],[6.041,6.616,.455,.453]]){
+      // A tapered two-piece blanket reaches the carrier rings at
+      // each end. The clamps break at the horizontal split line.
+      const outer=new T.LatheGeometry([
+        new T.Vector2(r-.042,a),new T.Vector2(r-.014,a),new T.Vector2(r,a+.034),
+        new T.Vector2(q,b-.024),new T.Vector2(q-.013,b),new T.Vector2(q-.043,b),
+        new T.Vector2(r-.042,a)
+      ],24,angle-1.478,2.956).rotateZ(-Math.PI/2)
+      const shell=new T.Mesh(outer)
+      shell.name='steel'
+      slide.group.add(shell)
+      slide.box('steel',(a+b)*.5,.023,s*(r+q)*.493,b-a-.044,.059,.056)
+      for(const x of [a+.117,b-.115]){
+        const z=(r+(q-r)*(x-a)/(b-a))*s
+        slide.box('recess',x,.023,z,.084,.128,.069)
+        slide.shaft('trim',x,.083,z,.022,.083,'y',.022,8)
+        slide.shaft('steel',x,-.027,z,.028,.061,'y',.027,6)
+      }
+    }
+    // The windowed brake uses separate lips on its three jets.
+    for(const x of [6.966,7.263,7.612]) {
+      for(const d of [-1,1]) {
+        sector('steel',x,x+.151,.488,.516,angle+d*.64-.092,.184)
+        const y=d*.317, z=s*.408
+        slide.shaft('trim',x+.076,y,z,.021,.043,'z',.02,6)
+      }
+    }
+  }
+  // Solenoid, return hose and clamps on the evacuator.
+  slide.shaft('steel',3.512,.507,.374,.091,.493)
+  for(const x of [3.326,3.685]){
+    slide.shaft('trim',x,.507,.374,.108,.042)
+    slide.box('steel',x,.452,.374,.074,.136,.194)
+  }
+  line(slide,'steel',.033,[3.71,.493,.389],[3.884,.492,.416],[4.18,.42,.405],
+    [4.323,.311,.418],[4.409,.187,.453])
+  line(slide,'rubber',.042,[2.25,.523,.491],[2.45,.505,.528],
+    [2.72,.478,.47],[3.146,.491,.416],[3.32,.507,.375])
+  // Rear-facing optical head, clamped to the muzzle reference band.
+  slide.box('steel',6.191,.447,-.127,.396,.142,.302)
+  slide.shell('steel',-1,[5.942,.478,.711,.01,.234],[6.213,.453,.728,.008,.263],[6.431,.449,.537,.02,.196])
+  slide.shaft('recess',5.932,.603,-.127,.104,.059)
+  slide.shaft('trim',5.899,.603,-.127,.089,.042)
+  slide.shaft('glass',5.869,.603,-.127,.068,.032)
+  slide.box('armor',6.079,.722,-.127,.28,.033,.261)
+  for(const x of [6.016,6.154])slide.shaft('steel',x,.746,-.127,.019,.016,'y',.019,6)
 }
 
 // The air director occupies the port cheek, opposite the sight. A short
