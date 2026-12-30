@@ -51,7 +51,17 @@ export function projectorWorks(far:boolean){
     function casing(tag:Surface,y:number,z:number,a:number,span:number,profile:Lathe[],
                     skew=0,n=Math.ceil(span*7)){
       const steps=far?Math.max(2,Math.ceil(n*.34)):n;
-      tools.shell(tag,Array.from({length:steps+1},(_,i)=>{
+      // The profiles can start on either return lip. A clockwise loop
+      // in (x,r) swept in increasing angle would face into the jacket,
+      // hiding the entire outer wall with the field's front-side paint.
+      let area=0;
+      for(let j=0;j<profile.length;j++){
+        const [x,r]=profile[j],[nextX,nextR]=profile[(j+1)%profile.length];
+        area+=x*nextR-r*nextX;
+      }
+      const reverse=area*span<0;
+      tools.shell(tag,Array.from({length:steps+1},(_,j)=>{
+        const i=reverse ? steps-j : j;
         const angle=a+(i/steps-.5)*span,c=Math.cos(angle),s=Math.sin(angle);
         const shift=skew*(i/steps-.5);
         return profile.map(([x,r])=>[(x+shift)*.001,(y+r*c)*.001,(z+r*s)*.001]);
