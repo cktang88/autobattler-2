@@ -93,12 +93,16 @@ export class Hangar {
         void main(){float f=max(0.,1.-dot(q,q));gl_FragColor=vec4(.004,.006,.008,.78*f*f);}`,
     }),6);
   private bay:T.Group;
+  private crane:T.Mesh;
+  readonly maps:ReturnType<typeof maintenanceHall>['maps'];
   private props:T.Mesh[];
   private cradle=lift();
   constructor(redraw:()=>void=()=>{}){
-    this.bay=maintenanceHall(redraw);
+    const hall=maintenanceHall(redraw);
+    this.bay=hall.group;
+    this.maps=hall.maps;
     this.root.scale.setScalar(.2);
-    const crane=batch(hoist());
+    const crane=this.crane=batch(hoist());
     crane.position.z=-1.26;
     crane.castShadow=crane.receiveShadow=false;
     this.bay.add(crane);
@@ -106,9 +110,14 @@ export class Hangar {
     for(const p of this.props) p.castShadow=false;
     this.root.add(this.bay,...this.props,this.cradle,this.shade);
   }
-  fit(radius:number, liftHeight:number){
+  fit(radius:number, liftHeight:number, vehicleHeight=0){
     const r=radius*5;
     this.bay.scale.setScalar(Math.max(4,r));
+    // The tall inspection bay has longer uprights. Leave clearance
+    // above the aerials while keeping both footings on the concrete.
+    const tall=T.MathUtils.smoothstep(vehicleHeight/Math.max(.8,radius),1.02,1.41);
+    this.crane.scale.y=1+tall*.168;
+    this.crane.position.z=-1.26-.26*tall;
     this.cradle.visible=liftHeight>0;
     const width=Math.max(.62,r*.15);
     this.cradle.scale.set(width,liftHeight*5,width);

@@ -66,8 +66,8 @@ export class UnitStage3D {
   readonly cam = new OrbitCam();
   /** extra view extent (cells) the stage must fit, e.g. weapon ranges */
   minExtent = 1.55;
-  private deck = serviceDeck();
   private hangar = new Hangar(()=>{ this.dirty=true; });
+  private deck = serviceDeck(this.hangar.maps);
   /** pause the idle auto-turn (pointer over the stage, a part being dragged) */
   hold = false;
   /** set when the WebGL context is lost: the garage offers a retry */
@@ -146,6 +146,11 @@ export class UnitStage3D {
     this.sun.intensity = 3.25;
     this.scene.environmentIntensity = .4;
     stage.hemi.color.set(0xb4cee6);
+    // The broad sky opening rakes the back edges. The overhead key
+    // remains the only shadow caster, locked to the room.
+    const yard = new THREE.DirectionalLight(0xb5defe, 1.27);
+    yard.position.set(-.21,.41,-1);
+    this.scene.add(yard);
     this.outline.sun = this.sun;
     this.sunShadow = new SunShadow(this.sun, toSun, [0, 0, 0]);
     this.renderer.shadowMap.autoUpdate = false;
@@ -194,8 +199,8 @@ export class UnitStage3D {
     const [width, length] = ch.footprint ?? [ch.size, ch.size];
     this.deck.radius.value = Math.max(.68, Math.hypot(width, length) * .55);
     // Include the ground crew in the first fit even for narrow aircraft.
-    this.unitExt = Math.max(2.2 * R, 1.53 * H, 1.2, rig.flying ? 2.12 * this.deck.radius.value : 0);
-    this.hangar.fit(this.deck.radius.value, rig.flying ? this.pos.y + (rig.hull[2] + rig.hull[3]) * .47 : 0);
+    this.unitExt = Math.max((rig.flying ? 1.92 : 2.2) * R, 1.53 * H, 1.2, rig.flying ? 1.84 * this.deck.radius.value : 0);
+    this.hangar.fit(this.deck.radius.value, rig.flying ? this.pos.y + (rig.hull[2] + rig.hull[3]) * .47 : 0, H+this.pos.y);
     this.target = [0, rig.flying ? (this.pos.y + H) * .55 : H * .43, 0];
     // Contact shade follows the scale of the machinery. A fixed world
     // radius missed the space under large gun cradles on the titan bench.

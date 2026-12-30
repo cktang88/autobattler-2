@@ -1,6 +1,7 @@
 // One shadow-receiving surface. Wet reflections are local to the bay lights,
 // so orbiting never requires a mirrored scene, depth buffer or second camera.
 import * as THREE from 'three';
+import type { Hangar } from './hangar.ts';
 
 function deckNoise() {
   // Independent channels for relief, oil stains, tire streaks and aggregate.
@@ -19,11 +20,14 @@ function deckNoise() {
   return noise;
 }
 
-export function serviceDeck() {
+export function serviceDeck(maps:Hangar['maps']) {
   const radius = { value: 2 }, yaw = { value: 0 }, range = { value: 0 };
   const noise = deckNoise();
   const material = new THREE.MeshStandardMaterial();
   material.onBeforeCompile = shader => {
+    shader.uniforms.deckRear = maps.rear;
+    shader.uniforms.deckWing = maps.wing;
+    shader.uniforms.deckReady = maps.ready;
     shader.uniforms.deckRadius = radius;
     shader.uniforms.deckYaw = yaw;
     shader.uniforms.deckRange = range;
@@ -33,7 +37,33 @@ export function serviceDeck() {
     shader.fragmentShader = /* glsl */ `
       varying vec2 deckXZ;
       uniform float deckRadius, deckYaw, deckRange;
-      uniform sampler2D deckNoise;
+      uniform sampler2D deckNoise,deckRear,deckWing;
+      uniform vec2 deckReady;
+      // Follow a reflected eye ray from the apron to the first wall.
+      // The door is open, so continue to the yard behind its reveals.
+      // Sample a roughness mip of the same textures as the architecture.
+      vec3 reflectedHall(vec2 floorXZ,float radius,vec2 slope,float mip) {
+        vec3 eye = cameraPosition / radius;
+        vec3 d = vec3(floorXZ.x-eye.x, eye.y, floorXZ.y-eye.z);
+        vec3 q = vec3(floorXZ.x,0.,floorXZ.y);
+        float dt = max(0.,2.54+q.z)/max(.0001,-d.z);
+        float side = max(0.,2.26-sign(d.x)*q.x)/max(.0001,abs(d.x));
+        vec3 v=q+d*min(dt,side);
+        v.y+=slope.y;
+        if(dt>side){
+          vec2 tc=vec2((v.z+2.54+slope.x)/4.79,.029+v.y/2.2148);
+          vec3 gallery=textureLod(deckWing,tc,mip).rgb*deckReady.y*.84;
+          return mix(vec3(.048,.061,.076),gallery,smoothstep(0.,.104,tc.x));
+        }
+        vec2 tc=vec2(.5+(v.x+slope.x)/4.52,.029+v.y/2.2148);
+        float returnEdge=smoothstep(0.,.061,min(tc.x,1.-tc.x));
+        if(tc.x>.3145 && tc.x<.681 && tc.y<.566){
+          vec3 yard=q+d*max(0.,5.45+q.z)/max(.0001,-d.z);
+          tc=vec2(.3205,.041)+vec2(.3535,.515)*vec2(.5+(yard.x+slope.x)/6.,(yard.y+.1)/3.3);
+          tc=clamp(tc,vec2(.328,.062),vec2(.666,.54));
+        }
+        return mix(vec3(.048,.061,.076),textureLod(deckRear,tc,mip).rgb*deckReady.x,returnEdge);
+      }
       float deckBand(float d, float w, float aa) {
         return 1. - smoothstep(w - aa, w + aa, abs(d));
       }
@@ -44,6 +74,8 @@ export function serviceDeck() {
         vec2 m = deckXZ * 5.;
         float R = 5. * deckRadius;
         vec2 p = m / R;
+        float bayRadius=max(deckRadius,.8);
+        vec2 bay=deckXZ/bayRadius;
         float r = length(p);
         float a = atan(p.y, p.x + .000001) / 6.2831853;
         float aa = max(.0001, length(fwidth(m)) * .52);
@@ -103,7 +135,30 @@ export function serviceDeck() {
         warning *= wear * clamp(.021/px,0.,1.);
         base = mix(base, mix(vec3(.015),vec3(.43,.205,.031),hatch), warning*.82);
         base *= (1.-.64*tracks) * (1.-.87*gap) * (.81+.38*fleck.a);
-        base *= 1.-.65*smoothstep(1.26,2.22,r);
+        // The outward-sloped apron, threshold grooves and two brass
+        // wear strips stay fixed while the inspection table rotates.
+        float entry=1.-smoothstep(.73,.84,abs(bay.x));
+        float threshold=abs(bay.y+2.43);
+        float drain=deckBand(threshold,.039,px)*entry;
+        float tread=deckBand(fract(m.x/.19)-.5,.118,aa/.19);
+        float vent=drain * mix(.28,tread,1.-smoothstep(.03,.085,aa));
+        float rail=deckBand(threshold-.044,.0066,px)*entry;
+        float line=deckBand(abs(bay.x)-.711,.0074,px)*smoothstep(1.14,1.46,-bay.y);
+        float approach=1.-smoothstep(2.38,3.15,-bay.y);
+        base=mix(base,vec3(.38,.245,.097),line*wear*approach*.63);
+        base=mix(base,vec3(.056,.071,.081),.83*drain);
+        base=base*(1.-.83*vent)+vec3(.142,.114,.077)*rail*wear;
+        // Inset pairs of tie-down sockets. Their scalloped liners
+        // and counterbores follow the rotating sectors, even at rest.
+        float pinArc=abs(fract(table*16.)-.5)*.3265;
+        float socket=length(vec2(pinArc,r-.833));
+        float nearDetail=clamp(.011/px,0.,1.);
+        base+=deckBand(socket-.017,.0025,px)*vec3(.098,.113,.122)*nearDetail;
+        base*=1.-.83*deckBand(socket,.015,px)*nearDetail;
+        base+=vec3(.074,.08,.088)*deckBand(max(pinArc,abs(r-.833)*2.7),.008,px)*nearDetail;
+        float edge=min(2.26-abs(bay.x),2.54+bay.y+entry*3.);
+        float footing=smoothstep(-.013,.16,edge);
+        base *= (.48+.52*footing)*(1.-.49*smoothstep(1.26,2.22,r));
         // The range display still shares this plane after the walls hide.
         // Let the material settle into a quieter background beyond the bay.
         diffuseColor.rgb = mix(base, vec3(.012,.016,.021), .8*smoothstep(2.15,3.43,r));
@@ -119,23 +174,41 @@ export function serviceDeck() {
       `)
       .replace('#include <lights_fragment_end>', `
         #include <lights_fragment_end>
-        reflectedLight.directSpecular *= .20 + .39 * wetZone;
+        // A broad doorway washes over concrete. Suppress the point-like
+        // glint from modelling that source as a directional light.
+        reflectedLight.directSpecular *= (.15+.17*wetZone)/(1.+1.92*reflectedLight.directSpecular.g);
         reflectedLight.indirectSpecular *= .38 + .35 * wetZone;
+      `)
+      .replace('#include <fog_fragment>', /* glsl */ `
+        #include <fog_fragment>
+        float apronHaze=smoothstep(2.51,4.84,-bay.y)*(1.-deckRange);
+        gl_FragColor.rgb=mix(gl_FragColor.rgb,vec3(.225,.281,.324),apronHaze);
       `)
       .replace('#include <emissivemap_fragment>', /* glsl */ `
         // Broken reflections stretch toward the viewer. Their broad shape
         // follows the hangar, while the wet film changes at physical scale.
         float wobble = (.045*grit.g+.079*ripple.r+.018*fleck.r-.071)*(1.-.6*pool);
-        float x = abs(p.x+wobble);
-        float broken = (.085+.34*damp+.60*pool) * (.38+.9*ripple.b+.27*fleck.r);
-        broken *= (1.-.91*gap)*(1.-.57*tracks)*(1.-.65*seam*turn);
-        float door = (1.-smoothstep(.22,.76,x)) * smoothstep(.16,1.18,-p.y);
-        door *= (1.-smoothstep(1.78,2.96,-p.y)) * (.52+.48*streak.b);
-        float stripe = exp(-abs(x-.37)*21.) * smoothstep(.35,1.22,-p.y) * (1.-smoothstep(1.73,2.79,-p.y));
-        float side = exp(-abs(x-1.26)*6.4) * (1.-smoothstep(.13,1.91,abs(p.y)));
-        side *= .47 + .94*stain.g;
-        vec3 amber = vec3(1.,.385,.086);
-        vec3 light = vec3(.33,.395,.47) * door + amber * (.32*stripe+.23*side);
+        float broken = (.037+.153*damp+.299*pool) * (.44+.69*ripple.b+.16*fleck.r);
+        broken *= (1.-.91*gap)*(1.-.57*tracks)*(1.-.65*seam*turn)*(1.-.74*drain);
+        float loss = max(smoothstep(1.03,2.04,abs(bay.x)),smoothstep(1.52,2.37,-bay.y));
+        vec3 light=vec3(0.);
+        if(wetZone>.001 && deckRange<.5){
+          float v=stain.b*.07+grit.r*.113+ripple.g*.128-.1555;
+          vec2 slope=vec2(wobble,v)*(1.07-.55*pool);
+          float mip=clamp(5.2+grit.a-.7*damp-1.51*pool+px*6.,2.6,6.2);
+          vec3 ref=reflectedHall(bay,bayRadius,slope,mip);
+          float fresnel=.23+.62*pow(1.-clamp(cameraPosition.y/length(vViewPosition),0.,1.),3.);
+          light=ref*vec3(.9,1.,1.12)*(.46+fresnel+.14*loss)*footing;
+          light+=max(vec3(0.),ref-vec3(.32,.19,.11))*vec3(.38,.22,.14);
+          // Sky reflection on the exterior side of the door, rising
+          // into mist at the quayside. Keep the interior floor dark.
+          light=mix(light,vec3(.23,.31,.385),smoothstep(2.34,2.88,-bay.y));
+          totalEmissiveRadiance+=vec3(.021,.032,.053)*entry*smoothstep(1.39,2.56,-bay.y);
+        }
+        vec3 amber=vec3(1.,.385,.086);
+        // Short, inset guide bars in the recessed threshold rail.
+        float fixture=1.-smoothstep(.021-px,.021+px,abs(abs(bay.x)-.677));
+        totalEmissiveRadiance+=amber*fixture*deckBand(threshold,.009,px)*(1.-deckRange)*2.66;
         // Recessed lamp lenses and spill across the wet rim.
         float window = 1.-smoothstep(.148,.164,sector);
         float lamp = deckBand(r-.945,.009,px) * window * clamp(.014/px,0.,1.);

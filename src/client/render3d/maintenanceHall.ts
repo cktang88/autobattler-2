@@ -36,8 +36,15 @@ export function maintenanceHall(redraw:()=>void) {
   face(rear,left,lintel,right,1,0);
   // Recess the distant, cloudy shipyard behind the actual portal. It
   // covers the opening for panned and low-angle views as well.
-  quad([-3,-.1,-5.45],[3,-.1,-5.45],[3,3.2,-5.45],[-3,3.2,-5.45],
-    left+.006,.041,right-.007,lintel-.01,1.13);
+  // The horizon turns under the apron. A vertical card meeting a
+  // horizontal floor would leave a dark ambient-occlusion line in the fog.
+  const yard=(a:number):[number,number]=>[.37*(1-Math.cos(a))-.003,-5.08-.37*Math.sin(a)];
+  function quay([y,z]:[number,number],[Y,Z]:[number,number]){
+    const v=(h:number)=>.041+.515*(h+.1)/3.3;
+    quad([-3,y,z],[3,y,z],[3,Y,Z],[-3,Y,Z],left+.006,v(y),right-.007,v(Y),1.13);
+  }
+  for(let i=0;i<12;i++)quay(yard(i*Math.PI/24),yard((i+1)*Math.PI/24));
+  quay(yard(Math.PI/2),[3.2,-5.45]);
   for(const sign of [-1,1]){
     const edge=sign<0?left:right;
     const x=width*(edge-.5),z=back-.21;
@@ -79,9 +86,10 @@ export function maintenanceHall(redraw:()=>void) {
     map.anisotropy=4;
     return map;
   }
+  const maps={rear:{value:load(0,'maintenance-hall')},wing:{value:load(1,'maintenance-gallery')},ready};
   const material=new T.ShaderMaterial({
     side:T.DoubleSide,
-    uniforms:{rear:{value:load(0,'maintenance-hall')},wing:{value:load(1,'maintenance-gallery')},ready},
+    uniforms:maps,
     vertexShader:`
       attribute float exposure;
       varying vec2 panel;
@@ -113,7 +121,10 @@ export function maintenanceHall(redraw:()=>void) {
         rgb=rgb*vec3(.89,1.,1.082)*light*(exterior?.83:.91);
         rgb+=vec3(1.,.53,.17)*3.8*lamp;
         rgb=mix(rgb,air,.043+.095*opening);
-        rgb*=mix(.48,1.,smoothstep(0.,.144,bay.y));
+        if(exterior){
+          // Merge the low cloud layer with the air over the apron.
+          rgb=mix(vec3(.225,.281,.324),rgb,smoothstep(.045,.39,bay.y));
+        }else rgb*=mix(.48,1.,smoothstep(0.,.144,bay.y));
         gl_FragColor=vec4(rgb,1.);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -123,5 +134,5 @@ export function maintenanceHall(redraw:()=>void) {
   const shell=new T.Mesh(geo,material);
   shell.name='Maintenance galleries';
   group.add(shell);
-  return group;
+  return {group,maps};
 }
