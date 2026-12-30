@@ -1,6 +1,6 @@
 // Energy, flame and disruption weapons: curved pod housings (vs the angular kinetic turrets), lens emitters, heat
 // dishes, plasma chambers with containment rings, flamers with pressure tanks, tesla coil stacks topped by orbs, stun
-// forks, EMP coil guns, disruptor tuning forks, sonic horns and graviton rings.
+// forks, EMP coil guns, disruptor tuning forks, and graviton rings.
 
 import { pod } from '../chassis/shapes.ts';
 import type { MatLike } from '../materials.ts';
@@ -19,7 +19,6 @@ export function buildEnergy(C: WCtx): void {
     case 'tesla': return C.tier >= 5 ? stormCore(C) : C.tier === 4 ? stormTower(C) : id === 'arclance' ? arcLance(C) : teslaCoil(C);
     case 'emp': return id === 'stungun' ? stunFork(C) : id === 'disarm' ? ringEmitter(C, C.kit.rail) : empGun(C);
     case 'slowbeam': return tuningFork(C);
-    case 'sonic': return horn(C);
     case 'gravity': return ringEmitter(C, C.kit.plasma, true);
   }
 }
@@ -272,20 +271,4 @@ function tuningFork(C: WCtx) {
   rc.lathe(kit.plasma, [[0, 0], [r * 0.1, r * 0.12], [0, r * 0.3]], [len * 0.55, 0, 0], 'x', 4);
   C.muzzle(len, 0, 0);
   C.t.rate = 1.0;
-}
-
-/** Sonic pulser: big flared horn (LRAD) on a yoke. */
-function horn(C: WCtx) {
-  const { b, p, rc, kit, r, y0 } = C;
-  plinth(C, 0.7, 0.28);
-  for (const s of [-1, 1]) cbox(b, kit.trim, -r * 0.1, y0 + r * 0.48, s * r * 0.62, r * 0.4, r * 0.5, r * 0.1);
-  C.t.pitch.position.set(-r * 0.1, y0 + r * 0.62, 0);
-  const R = r * 0.7, L = r * 0.85;
-  rc.lathe(kit.hull, [[0, -r * 0.3], [R * 0.6, -r * 0.3], [R * 0.6, 0], [R * 0.75, L * 0.5], [R, L], [R * 0.9, L], [R * 0.4, L * 0.55], [0, L * 0.5]], [0, 0, 0], 'x', 12);
-  band(rc, kit.trim, L * 0.12, 0, 0, R * 0.68, r * 0.08, 12);
-  rc.cyl(kit.lamp, R * 0.22, R * 0.22, r * 0.03, [L * 0.52, 0, 0], 'x', 8);
-  C.muzzle(L, 0, 0);
-  accent(C, -r * 0.05, R * 0.6 + 0.002, 0, r * 0.25, r * 0.2, undefined, rc);
-  C.t.shot = 'orb';
-  C.t.rate = 1.1;
 }

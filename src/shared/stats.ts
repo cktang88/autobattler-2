@@ -435,7 +435,7 @@ export const MODULE_CAL: Record<string, number> = {
   plasmaorb: 2.49, pointdef: 4.171, quad20: 0.693, railgun: 9.5, ram: 0.767, reactive: 1.574, repair: 9.5,
   repairM: 4, rocketL: 2.387, rockets: 3.3, sam: 8.339, selfdestruct: 2.695, sensor: 1, shield: 2.269,
   shieldH: 2.222, shieldL: 3.093, shockprod: 0.348, shotgun: 0.7, siege240: 1.887, siegeplasma: 0.523, skyfortress: 0.614,
-  slowbeam: 6.666, smoke: 3.573, sniper: 7, sonic: 0.594, stealth: 1.91, stormcore: 0.539, stormtower: 1.218,
+  slowbeam: 6.666, smoke: 3.573, sniper: 7, stealth: 1.91, stormcore: 0.539, stormtower: 1.218,
   stungun: 0.89, swarm: 5.064, tactnuke: 3.025, targeting: 5.464, tesla: 0.72, titanfist: 0.711, turbo: 0.315,
   twin120: 2.649, twin30: 3.25, twinlaser: 1.8, twinmg: 1.85, uplink: 0.511,
   clusterhow: 4.798, firebomb: 2.462, flechette: 7.073, grenade: 2.728,
@@ -889,7 +889,7 @@ const MAX_TRAVERSE = (300 * Math.PI) / 180;
 const VISUAL_TRAVERSE: Partial<Record<string, number>> = {
   gatling: 1.1, shotgun: 1.2, sniper: 0.6, rail: 0.7, gauss: 0.7, cannon: 0.8, artillery: 0.5, mortar: 0.8, flak: 1.3,
   missileRack: 1.4, cruise: 0.6, rocketPod: 1.1, laser: 1.2, heatray: 1.0, plasma: 0.9, flamer: 1.2, tesla: 1.5, emp: 1.1,
-  slowbeam: 1.1, sonic: 1.1, gravity: 0.9, repair: 1.4,
+  slowbeam: 1.1, gravity: 0.9, repair: 1.4,
   saw: 1.4, chainsaw: 1.4, hammer: 1.1, claw: 1.4, blade: 1.5, drill: 1.2, prod: 1.5, ram: 1.0,
 };
 /** Turret traverse speed (rad/s) of a module: explicit turretTurn, else mount-class base x weapon-type factor. */

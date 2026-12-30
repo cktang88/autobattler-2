@@ -50,7 +50,7 @@ export const GROUPS: Group[] = [
   { size: 'M', name: 'precision (single target)', ids: ['cannon', 'twin120', 'gauss', 'lightrail', 'railgun', 'voidlance'] },
   { size: 'M', name: 'long-range artillery', ids: ['mortar', 'howitzer', 'barrage', 'mlrs', 'cruise', 'firebomb'] },
   { size: 'M', name: 'melee', ids: ['claw', 'hammer', 'drill', 'chainsaw', 'plasmablade'] },
-  { size: 'M', name: 'disruption', ids: ['sonic', 'disarm', 'gravity', 'slowbeam', 'empcannon', 'arclance', 'entropy'] },
+  { size: 'M', name: 'disruption', ids: ['disarm', 'gravity', 'slowbeam', 'empcannon', 'arclance', 'entropy'] },
   { size: 'M', name: 'anti-air', ids: ['flak', 'heavyflak', 'quad20'], air: true },
   { size: 'M', name: 'bombs (air carrier)', ids: ['bombs', 'heavybomb', 'clusterbombs', 'stunbomb', 'stuncluster', 'empbomb'] },
   // ---- L (giant mounts) ----

@@ -98,7 +98,6 @@ export const pins: Record<string,number[]> = {
   "arachnid/spider/leech,leech": [0.12324,-0.31356,0.12324,0.31356],
   "crab/treads/napalm": [0.352682,-0.2254824],
   "crab/treads/incendiary": [0.352682,-0.2254824],
-  "crab/treads/sonic": [0.352682,-0.2254824],
   "saucer/hover/,tesla": [0,0,0.3847758,0],
   "saucer/hover/,flak": [0,0,0.0500327,0],
   "saucer/hover/,prism": [0,0,0.0500327,0],

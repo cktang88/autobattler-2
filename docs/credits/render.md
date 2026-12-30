@@ -24,7 +24,7 @@ files alternate each time the phase comes round (`TRACKS` in `src/client/audio.t
 
 From the Zero-K game repository (https://github.com/ZeroK-RTS/Zero-K, `bitmaps/PD/`), Public Domain per Zero-K's
 `legal.txt` and folder naming; converted to PNG and downscaled by the research agent (see `public/assets/zk/README.md`
-and `docs/research/zero-k.md`). Used with additive blending, tinted at runtime: `shockwave.png` (blast/sonic rings),
+and `docs/research/zero-k.md`). Used with additive blending, tinted at runtime: `shockwave.png` (blast rings),
 `spark.png` (muzzle flashes), `fireball.png` (explosion/flame puffs), `smoke1.png` (smoke), `hexbig.png` (shield hit
 ripple), `lightningball4.png` (EMP orb), `whitelightningball.png` (EMP bolts), `burncircle.png` (napalm scorch).
 Everything falls back to procedural gradients if a texture fails to load.

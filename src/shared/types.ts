@@ -113,7 +113,7 @@ export type ModuleCategory =
 export type ModuleVisual =
   | 'gun' | 'gatling' | 'shotgun' | 'cannon' | 'gauss' | 'sniper' | 'rail' | 'rocketPod' | 'missileRack' | 'cruise'
   | 'mortar' | 'artillery' | 'laser' | 'heatray' | 'plasma' | 'flamer' | 'tesla' | 'emp' | 'slowbeam' | 'flak'
-  | 'repair' | 'shield' | 'sensor' | 'plate' | 'sonic' | 'gravity'
+  | 'repair' | 'shield' | 'sensor' | 'plate' | 'gravity'
   // melee
   | 'saw' | 'chainsaw' | 'hammer' | 'claw' | 'blade' | 'drill' | 'prod' | 'ram'
   // utilities

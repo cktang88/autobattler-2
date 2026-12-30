@@ -395,7 +395,7 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
     const giant=mod.mount==='XL'||mod.mount==='L';
     const shoulders=main&&profile==='torso'&&paired&&ch.id!=='raider';
     const artillery=mod.category==='artillery';
-    const compact=/stungun|tesla|storm|sonic|gravity|mortar|flamer|shotgun/.test(mod.id);
+    const compact=/stungun|tesla|storm|gravity|mortar|flamer|shotgun/.test(mod.id);
     const rackScale=!rack?1:ch.id==='carrier'?.83:!main&&ch.id==='leviathan'?.78:1;
     const store=racks[i];
     const battery=i<2?.314:.189;

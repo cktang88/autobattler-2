@@ -111,7 +111,7 @@ test('depressed crawler guns clear the filter pack and rear fan, then retract',(
   // A clear ray from the muzzle can still leave the receiver inside the deck.
   const ray=new T.Raycaster(), down=new T.Vector3(0,-1,0);
   const v=new T.Vector3(), pivot=new T.Vector3();
-  for(const [id,gun] of [['crab','incendiary'],['crab','napalm'],['crab','sonic'],['juggernaut','napalm']]){
+  for(const [id,gun] of [['crab','incendiary'],['crab','napalm'],['juggernaut','napalm']]){
     const rig=buildFoundryUnit(design(id,gun),0,false,()=>new T.Mesh());
     const t=rig.turrets[0], hull=rig.root.getObjectByName('hull')!;
     rig.root.scale.setScalar(foundryScale(rig.S));

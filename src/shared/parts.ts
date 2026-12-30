@@ -1,4 +1,4 @@
-// Part catalog: 43 chassis covering every role (light → titan, incl. mechs, spiders and odd frames), 13 mobility systems, 114 modules in 5 mount classes. All parts carry role tags.
+// Part catalog: 43 chassis covering every role (light → titan, incl. mechs, spiders and odd frames), 13 mobility systems, 131 modules in 5 mount classes. All parts carry role tags.
 // Balance numbers live here; stats.ts turns a Design into UnitStats.
 
 import type { ChassisDef, Domain, MobilityDef, ModuleCategory, ModuleDef, MountClass, Role } from './types.ts';
@@ -212,8 +212,6 @@ export const MODULES: ModuleDef[] = [
     damage: 105, cooldown: 1.6, range: 8, ...GA, projectile: 'lightning', chain: 5, ap: 0.5, stun: 0.4, shieldMult: 3 }),
   wpn({ id: 'disarm', name: 'Disarm Ray', family: 'Disarmer', desc: 'Scrambler beam: two or three hits silence a target\'s guns for seconds. Point it at the enemy\'s biggest gun.', category: 'disruption', visual: 'emp', caliber: 0.5, mount: 'M', weight: 3, cost: 34,
     damage: 20, cooldown: 2.5, range: 8, ...GA, projectile: 'beam', ap: 1, disarm: 4 }),
-  wpn({ id: 'sonic', name: 'Sonic Pulser', family: 'Riot', desc: 'Concussive blast that hurls rushers and light units backwards: the anti-charge gun.', category: 'disruption', visual: 'sonic', caliber: 0.5, mount: 'M', weight: 3.5, cost: 30,
-    damage: 50, cooldown: 1.4, range: 8, ...G, projectile: 'orb', projectileSpeed: 14, splash: 1, ap: 0.5, impulse: 1.6 }),
   wpn({ id: 'gravity', name: 'Gravity Gun', family: 'Graviton', desc: 'Tractor beam: yanks enemies toward you, dragging them out of formation.', category: 'disruption', visual: 'gravity', caliber: 0.8, mount: 'M', weight: 8, cost: 60,
     damage: 30, cooldown: 0.8, range: 8.5, ...GA, projectile: 'beam', ap: 1, impulse: -0.9 }),
   // ---------------- Bombs (flyers only) ----------------

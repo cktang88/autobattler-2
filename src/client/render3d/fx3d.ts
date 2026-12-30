@@ -95,7 +95,6 @@ export const RAMPS = {
   needle: [2.6, 3.0, 3.4, 1, 1.4, 1.8, 2.4, 0.8, 0.3, 0.4, 0.6, 0],
   /** barrel heat (spin-up guns): dull red to orange */
   heat: [1.6, 0.42, 0.08, 0.9, 1.4, 0.32, 0.05, 0.7, 0.8, 0.12, 0.02, 0],
-  sonic: [1.4, 1.5, 1.3, 0.55, 0.9, 1.0, 0.9, 0.3, 0.3, 0.35, 0.3, 0],
   /** damage wisps (thin, rising): coolant / hydraulic steam hissing out of a joint */
   steam: [0.7, 0.71, 0.72, 0.45, 0.64, 0.65, 0.66, 0.3, 0.6, 0.61, 0.62, 0],
   /** oily engine smoke: brown-black, a little denser */
@@ -2721,12 +2720,6 @@ export class Fx3D {
       const t = Math.random(), sp = R(4, 8);
       this.add.emit(ax + dx * t, ay + dy * t, az + dz * t, (dx / l) * sp, (dy / l) * sp, (dz / l) * sp, R(0.12, 0.22), 0.09, 0.04, 0, 0, 0, 0, ramp, this.hdr);
     }
-  }
-
-  /** pressure pulse along a sonic orb's path: a pale swelling glow and a ground ripple */
-  sonicPulse(x: number, y: number, z: number, s: number): void {
-    this.add.emit(x, y, z, 0, 0, 0, 0.35, s * 0.4, s * 1.8, 0, 0, 0, 0, RAMPS.sonic, this.hdr);
-    this.rings.add(x, z, 0.08, s * 0.2, s * 1.4, 0.35, 0.25 * this.hdr, 0.26 * this.hdr, 0.22 * this.hdr);
   }
 
   /* ------------------------------------------------------------------------------------ status indicators */

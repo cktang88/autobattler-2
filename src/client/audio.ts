@@ -207,7 +207,6 @@ const R: Record<string, Recipe> = {
   },
   emp: (p) => { tone('square', 120, 40, 0.25, 0.14, { pan: p }); noise('bandpass', 4, 3000, 600, 0.25, 0.25, { pan: p }); },
   slowbeam: (p) => { tone('sine', 300, 180, 0.2, 0.15, { pan: p }); tone('sine', 306, 182, 0.2, 0.15, { pan: p }); },
-  sonic: (p) => { tone('sine', 140, 40, 0.3, 0.8, { pan: p }); noise('bandpass', 1.2, 300, 120, 0.25, 0.5, { pan: p }); },
   gravity: (p) => { tone('sine', 55, 110, 0.35, 0.5, { pan: p }); tone('sawtooth', 40, 70, 0.3, 0.08, { pan: p }); },
   flak: (p) => { noise('bandpass', 1.1, 1400, 500, 0.06, 0.45, { pan: p }); tone('triangle', 260, 90, 0.06, 0.3, { pan: p }); },
   melee: (p) => { noise('bandpass', 2, 1800, 900, 0.08, 0.45, { pan: p }); tone('square', 900, 400, 0.04, 0.1, { pan: p }); tone('sine', 120, 50, 0.1, 0.4, { pan: p }); },
@@ -245,7 +244,6 @@ function weaponSound(id: string): { key: string; k: number; gap: number; max: nu
     case 'tesla': return { key: 'tesla', k, gap: 0.1, max: 3, dur: 0.2 };
     case 'emp': return { key: 'emp', k, gap: 0.1, max: 3, dur: 0.25 };
     case 'slowbeam': return { key: 'slowbeam', k, gap: 0.2, max: 2, dur: 0.2 };
-    case 'sonic': return { key: 'sonic', k, gap: 0.12, max: 3, dur: 0.3 };
     case 'gravity': return { key: 'gravity', k, gap: 0.2, max: 2, dur: 0.35 };
     case 'flak': return { key: 'flak', k, gap: 0.06, max: 4, dur: 0.06 };
     case 'saw': case 'chainsaw': case 'drill': return { key: 'saw', k, gap: 0.12, max: 2, dur: 0.2 };

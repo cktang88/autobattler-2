@@ -529,7 +529,7 @@ export const TEAM_PAINT: [string, string, string, string][] = [
  *   blued     blued steel: blue-black, satin (light scouts, artillery tubes)
  *   bronze    oiled bronze: warm brown, satin (heavy industrial hydraulics, titans, creatures, flamers)
  *   copper    dark copper: warm red-brown, glossy (coils on tesla / EMP / heat-ray weapons)
- *   brass     dull brass: warm yellow, satin (artillery breech rings, sonic emitters)
+ *   brass     dull brass: warm yellow, satin (artillery breech rings)
  *   silver    bright polished steel (precision / energy barrels, blades)
  * The finish of a unit / weapon is picked in finish3d.ts.
  */

@@ -221,7 +221,7 @@ function beamStyle(moduleId: string): { color: string; w: number; life: number; 
     case 'heatray': return { color: '#ff8a2a', w: 0.064, life: 0.16, wob: 0.25 };
     case 'plasma': return { color: '#e070ff', w: 0.16, life: 0.18, wob: 0.2 };
     case 'tesla': case 'emp': return { color: '#9fc8ff', w: 0.06, life: 0.22, wob: 0 };
-    case 'slowbeam': case 'sonic': return { color: '#5ec8ff', w: 0.1, life: 0.16, wob: 0.35 };
+    case 'slowbeam': return { color: '#5ec8ff', w: 0.1, life: 0.16, wob: 0.35 };
     case 'rail': case 'gauss': return { color: '#9fb8ff', w: 0.07, life: 0.24, wob: 0 };
     case 'repair': case 'nanite': return { color: '#7dff9a', w: 0.06, life: 0.14, wob: 0.2 };
     default: return { color: '#ffd890', w: 0.06, life: 0.14, wob: 0 };
@@ -232,7 +232,7 @@ function beamStyle(moduleId: string): { color: string; w: number; life: number; 
 type Fam =
   | 'mg' | 'twinmg' | 'hmg' | 'gatling' | 'shotgun' | 'flechette' | 'ac' | 'apc' | 'he' | 'gauss' | 'sniper' | 'rail'
   | 'rocket' | 'incend' | 'missile' | 'bigMissile' | 'grenade' | 'mortar' | 'howitzer' | 'cluster' | 'firebomb' | 'bomb'
-  | 'flak' | 'laser' | 'focus' | 'leech' | 'prism' | 'void' | 'entropy' | 'heatray' | 'plasma' | 'plasmaOrb' | 'empOrb' | 'sonic' | 'chain' | 'slow' | 'disarm'
+  | 'flak' | 'laser' | 'focus' | 'leech' | 'prism' | 'void' | 'entropy' | 'heatray' | 'plasma' | 'plasmaOrb' | 'empOrb' | 'chain' | 'slow' | 'disarm'
   | 'gravity' | 'flame' | 'melee' | 'heal' | 'pd' | 'other';
 interface WStyle {
   fam: Fam;
@@ -294,7 +294,7 @@ function famOf(def: ModuleDef | undefined): Fam {
     case 'flame': return 'flame';
     default: break;
   }
-  if (pk === 'orb') return v === 'emp' ? 'empOrb' : v === 'sonic' ? 'sonic' : 'plasmaOrb';
+  if (pk === 'orb') return v === 'emp' ? 'empOrb' : 'plasmaOrb';
   if (pk === 'lightning') return 'chain';
   if (def.ramp) return 'focus';
   if (def.lifesteal) return 'leech';
@@ -421,7 +421,7 @@ const CORNERS: [number, number][] = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
 /** shake per blast radius by explosion family (others 1): small-arms pops barely, flak bursts in the air, HE hits hard */
 const BLAST_SHAKE: Partial<Record<Fam, number>> = {
   mg: 0.15, hmg: 0.15, gatling: 0.15, ac: 0.15, twinmg: 0.15, shotgun: 0.15, sniper: 0.15, apc: 0.15, grenade: 0.3, firebomb: 0.3, pd: 0,
-  he: 1.25, flak: 0.35, empOrb: 0.6, chain: 0.6, sonic: 0.8, cluster: 0.75, melee: 0.4,
+  he: 1.25, flak: 0.35, empOrb: 0.6, chain: 0.6, cluster: 0.75, melee: 0.4,
 };
 const _col = new THREE.Color();
 const _c2 = new THREE.Color();
@@ -2420,11 +2420,6 @@ export class FieldView3D implements BattleView {
             plasmaFlight(this.fx,X,H,Z,dx,dy,dz,flown,rec.diameter,rec.seed,age,emit);
             break;
           }
-          if (st.fam === 'sonic') { // pressure wave: a pale shimmering ball that leaves ripples
-            this.fx.glow(X, H, Z, 0.4 + sz * 0.6, dt * 2.2, RAMPS.sonic);
-            if (Math.random() < fdt * 9) this.fx.sonicPulse(X, H, Z, 0.6 + sz);
-            break;
-          }
           // the energy ball itself (white-hot core, shimmering rim) in a halo of its own hue and a short shimmering wake:
           // EMP pale blue (crackling), the plasma cannon magenta, the siege projector a big cyan mass
           const emp = st.fam === 'empOrb', siege = !emp && st.def?.mount !== 'M' && st.def?.mount !== 'S';
@@ -3341,7 +3336,7 @@ export class FieldView3D implements BattleView {
           ey = Math.max(0, imp.y - 0.1 - (imp.top ? 0 : 0.3 * r));
         }
         // the area the blast actually damaged (the sim's splash radius), marked on the ground
-        if (st.fam !== 'pd') fx.aoeRing(e.x, 0, e.y, e.radius, st.fam === 'plasmaOrb' || st.fam === 'plasma' || st.fam === 'empOrb' || st.fam === 'chain' || st.fam === 'sonic');
+        if (st.fam !== 'pd') fx.aoeRing(e.x, 0, e.y, e.radius, st.fam === 'plasmaOrb' || st.fam === 'plasma' || st.fam === 'empOrb' || st.fam === 'chain');
         switch (st.fam) {
           case 'mg': case 'hmg': case 'gatling': case 'ac': case 'twinmg': case 'shotgun': case 'sniper':
             fx.pop(ex, ey, ez, r * 0.8); break; // autocannon HE round: a sharp little pop
@@ -3371,7 +3366,6 @@ export class FieldView3D implements BattleView {
             for (let i = 0; i < 4; i++) fx.arcs(ex, ey + 0.3, ez, r * 0.8, r * 0.8);
             break;
           }
-          case 'sonic': fx.shockwave(e.x, e.y, r); fx.sonicPulse(e.x, 0.4, e.y, r * 1.4); break;
           case 'pd': fx.pop(e.x, 1, e.y, 0.25, RAMPS.fire, false); break;
           case 'melee':
             // The primary hit already emits from the moving contact tool.

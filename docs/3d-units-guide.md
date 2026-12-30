@@ -337,7 +337,7 @@ Fit the same gun to different frames and compare their overhead silhouettes at a
 
 ```sh
 OUT=/tmp/mounts node scripts/3d/review.cjs crab:napalm juggernaut:napalm colossus siegeplat goliath:avenger,cannon goliath:skyfortress,heavyflak goliath:inferno,tesla
-OUT=/tmp/fan node scripts/3d/arc-review.cjs crab:sonic crab:incendiary crab:napalm
+OUT=/tmp/fan node scripts/3d/arc-review.cjs crab:incendiary crab:napalm
 ```
 
 Set `POSE_ONLY=1` for a faster check of the submitted transforms without writing the images. A missing trigger, obstructed line, veto or withheld projectile fails the run. Check `review.json` for the affected mount. Inspect the [Strike Jet release](screenshots/strike-jet-release.gif) frame by frame. Require an unlit case first, clear daylight between nozzle and tube when the motor lights, and no recapture by the wing as it banks.

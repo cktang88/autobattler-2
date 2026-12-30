@@ -99,7 +99,7 @@ test('armour damps burning and weight damps knockback', () => {
   const ints = (b as unknown as { ints: { burnDps: number; kbx: number; kby: number }[] }).ints;
   hit(light, 'napalm'); hit(heavy, 'napalm');
   assert.ok(ints[light.id].burnDps > ints[heavy.id].burnDps * 1.5, `burn light ${ints[light.id].burnDps} heavy ${ints[heavy.id].burnDps}`);
-  hit(light, 'sonic'); hit(heavy, 'sonic');
+  hit(light, 'twin120'); hit(heavy, 'twin120');
   const kb = (i: number) => Math.hypot(ints[i].kbx, ints[i].kby);
   assert.ok(kb(light.id) > kb(heavy.id) * 1.5, `knockback light ${kb(light.id)} heavy ${kb(heavy.id)}`);
 });

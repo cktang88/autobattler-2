@@ -241,16 +241,16 @@ export function artillery(C: WCtx): void {
   C.t.rate = mortar ? 1.4 : xl ? 3 : 2.4;
 }
 
-// ---- field emitter (heat ray, EMP / stun / disarm, slow beam, sonic, gravity) ---------------------------------------
+// ---- field emitter (heat ray, EMP / stun / disarm, slow beam, gravity) ---------------------------------------
 export function emitter(C: WCtx): void {
   const { rc, kit, r } = C;
   const v = C.mod.visual, id = C.mod.id;
-  const core = v === 'heatray' ? kit.hot : v === 'gravity' ? kit.plasma : v === 'slowbeam' ? kit.glow : v === 'sonic' ? kit.lamp : kit.rail;
+  const core = v === 'heatray' ? kit.hot : v === 'gravity' ? kit.plasma : v === 'slowbeam' ? kit.glow : kit.rail;
   mechHousing(C, r * 1.5, r * 0.66, r * 0.55, 0.6);
   const topology: Record<string, [number, number, number]> = {
     heatray: [1.59, 0.25, 4], entropy: [1.85, 0.29, 3], stungun: [0.89, 0.19, 2],
     empcannon: [1.02, 0.37, 4], disarm: [1.46, 0.23, 2], slowbeam: [1.35, 0.32, 3],
-    sonic: [0.87, 0.41, 3], gravity: [1.09, 0.39, 4],
+    gravity: [1.09, 0.39, 4],
   };
   const [reach, radius, poles] = topology[id] ?? topology.heatray;
   const L = r * reach, e = r * radius, x = r * 0.3 + L;
@@ -270,7 +270,7 @@ export function emitter(C: WCtx): void {
   rc.lathe(core, [[0, 0], [e * 0.12, 0], [e * 0.12, L * 0.7], [0, L * 0.7]], [r * 0.5, 0, 0], 'x', 10);
   // The retracting pole shoes slide over the charged bus. Their
   // visible length varies with the type of emitter.
-  C.travel = [-L * (v === 'sonic' ? 0.088 : 0.179), 0, 0];
+  C.travel = [-L * 0.179, 0, 0];
   for (let i = 0; i < poles; i++) {
     const a = (i / poles) * Math.PI * 2 + Math.PI / poles, ca = Math.cos(a), sa = Math.sin(a), rot: V3 = [Math.PI / 2 - a, 0, 0];
     cbox(C.p, kit.hull2, r * 0.3 + L * 0.5, sa * e * 1.05, ca * e * 1.05, L * 0.95, e * 0.4, e * 0.46, e * 0.1, rot, 0.7);
@@ -282,25 +282,18 @@ export function emitter(C: WCtx): void {
   // the bore so a bank of emitters never reads as a row of signal lamps.
   const tip = x + e * 0.6;
   drum(rc, kit.metal, r * 0.42, 0, 0, e * 0.45, x - r * 0.42, 14);
-  if (v === 'sonic') {
-    rc.lathe(kit.panel, [[0.33,-1.25],[0.74,-1.08],[1.32,-0.19],[1.3,0],[1.19,0],[0.45,-0.78],[0.33,-1.25]]
-      .map(([a,b]): [number, number] => [a*e,b*e]), [tip,0,0], 'x', 24);
-    drum(rc, kit.trim, x-e*0.46, 0, 0, e*0.56, e*0.45, 16);
-    ring(rc, core, x, 0, 0, e*0.29, e*0.36, e*0.08, 16);
-  } else {
-    aperture(C, tip, 0, e * (id === 'stungun' ? 0.86 : 1.09), core);
-    const tall = id === 'gravity' || id === 'empcannon';
-    const side = tall ? 1.03 : 0.67;
-    for (const sign of [-1, 1]) {
-      sloft(C.p, tall ? kit.hull : kit.panel, [[0.01,0.61,0.34],[0.23,1,0.48],[tall?0.57:0.74,0.87,0.38],[0.89,0.32,0.21]]
-        .map(([u,h,w])=>rbox(r*0.3+L*u,e*(tall?0:0.51),sign*e*side,e*h*(tall?1:0.54),e*w,12,3)));
-      if (geoDetail() >= 1) cable(C.p, kit.trim, [r*0.4,0,sign*e*side],
-        [x-L*0.16,0,sign*e*side],e*0.098,[0,-e*0.69,sign*e*0.55],7,8);
-    }
+  aperture(C, tip, 0, e * (id === 'stungun' ? 0.86 : 1.09), core);
+  const tall = id === 'gravity' || id === 'empcannon';
+  const side = tall ? 1.03 : 0.67;
+  for (const sign of [-1, 1]) {
+    sloft(C.p, tall ? kit.hull : kit.panel, [[0.01,0.61,0.34],[0.23,1,0.48],[tall?0.57:0.74,0.87,0.38],[0.89,0.32,0.21]]
+      .map(([u,h,w])=>rbox(r*0.3+L*u,e*(tall?0:0.51),sign*e*side,e*h*(tall?1:0.54),e*w,12,3)));
+    if (geoDetail() >= 1) cable(C.p, kit.trim, [r*0.4,0,sign*e*side],
+      [x-L*0.16,0,sign*e*side],e*0.098,[0,-e*0.69,sign*e*0.55],7,8);
   }
   C.muzzle(tip, 0, 0);
-  C.t.shot = v === 'sonic' || id === 'empcannon' ? 'orb' : 'beam';
-  C.t.rate = v === 'heatray' ? 0.7 : id === 'stungun' ? 0.8 : id === 'empcannon' ? 1.3 : v === 'slowbeam' ? 1.0 : v === 'sonic' ? 1.1 : 1.2;
+  C.t.shot = id === 'empcannon' ? 'orb' : 'beam';
+  C.t.rate = v === 'heatray' ? 0.7 : id === 'stungun' ? 0.8 : id === 'empcannon' ? 1.3 : v === 'slowbeam' ? 1.0 : 1.2;
 }
 
 // ---- rail driver ---------------------------------------------------------------------------------------------------

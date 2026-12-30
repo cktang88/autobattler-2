@@ -182,7 +182,6 @@ export const stops:Record<string,MountStops> = {
   "crab/treads/": {"height":0.56},
   "crab/treads/napalm": {"height":0.56},
   "crab/treads/incendiary": {"height":0.624},
-  "crab/treads/sonic": {"height":0.56},
   "saucer/hover/": {"height":0.378},
   "saucer/hover/,tesla": {"height":0.378},
   "saucer/hover/,flak": {"height":0.408},

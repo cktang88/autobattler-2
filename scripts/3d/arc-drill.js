@@ -12,7 +12,7 @@ const kits = {
   longarm: ['cannon'],
   strider: ['guidedrocket','guidedrocket'],
   gunship: ['ac40','ac40'],
-  crab: ['sonic'],
+  crab: ['incendiary'],
   centipede: ['mlrs','mlrs'],
   strategic: ['cannon', null, 'bombs'],
   strikejet: ['aamissile','aamissile'],

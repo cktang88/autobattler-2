@@ -15,7 +15,7 @@
 // Weapons (per turret) always take their GROUP's barrel finish (never the hull's), so a player reads a weapon family
 // from its barrels and not every barrel is black (by category; coil / emitter looks first):
 //   gauss / rail                                                   silver bores, copper coil rings
-//   tesla / emp / heat-ray, other disruption                       copper coils;  sonic  brass;  flame  oiled bronze
+//   tesla / emp / heat-ray, other disruption                       copper coils;  flame  oiled bronze
 //   precision (snipers), energy (lasers, plasma), melee            silver
 //   machine guns                                                   gunmetal grey
 //   autocannons, flak                                              blued (blue-black)
@@ -77,7 +77,6 @@ export function weaponFinish(m: ModuleDef, hull: MetalFinish): FinishSpec {
     case 'gatling': return { joint: 'blued', fitting: 'brass' };
     case 'gauss': case 'rail': return { joint: 'silver', fitting: 'copper' };
     case 'tesla': case 'emp': case 'heatray': return { joint: 'copper', fitting: 'copper' };
-    case 'sonic': return { joint: 'brass' };
     case 'flamer': return { joint: 'bronze' };
   }
   switch (m.category) {

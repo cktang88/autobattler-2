@@ -38,7 +38,7 @@ export const STARTER_DESIGNS: Design[] = [
   // ---- shield wall: barrier-heavy anchor of the line ----
   { id: 'starter-aegiswall', name: 'Aegis Wall', chassis: 'bastion', mobility: 'treads', mounts: ['cannon75', null, 'shieldH'] },
   // ---- support aura: command vehicle that boosts fire rate for its escorts ----
-  { id: 'starter-commander', name: 'Commander', chassis: 'crab', mobility: 'treads', mounts: ['sonic', 'uplink', 'repair'] },
+  { id: 'starter-commander', name: 'Commander', chassis: 'crab', mobility: 'treads', mounts: ['incendiary', 'uplink', 'repair'] },
   { id: 'starter-matriarch', name: 'Matriarch', chassis: 'broodmother', mobility: 'spider', mounts: ['siege240', null, null, null, null] },
   // ---- wheeled reconnaissance and fire support, air-cushion escorts ----
   { id: 'starter-petrel', name: 'Petrel', chassis: 'petrel', mobility: 'hover', mounts: ['laser'] },

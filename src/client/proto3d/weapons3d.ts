@@ -111,7 +111,7 @@ export interface Turret {
 
 const GUNS = new Set(['gun', 'gatling', 'shotgun', 'cannon', 'gauss', 'sniper', 'rail', 'flak', 'pointdef']);
 const LAUNCH = new Set(['rocketPod', 'missileRack', 'cruise', 'mortar', 'artillery', 'charge']);
-const ENERGY = new Set(['laser', 'heatray', 'plasma', 'flamer', 'tesla', 'emp', 'slowbeam', 'sonic', 'gravity']);
+const ENERGY = new Set(['laser', 'heatray', 'plasma', 'flamer', 'tesla', 'emp', 'slowbeam', 'gravity']);
 const MELEE = new Set(['saw', 'chainsaw', 'hammer', 'claw', 'blade', 'drill', 'prod', 'ram']);
 
 /** Unit-size scale applied to reference weapon sizes (bigger hulls carry proportionally bigger hardware). */
@@ -167,7 +167,7 @@ export function buildTurret(mod: ModuleDef, S: number, kit: Kit, fixed = false, 
   const W25 = v === 'gatling' ? rotary : v === 'rocketPod' || (v === 'missileRack' && C.nb > 2) ? blades : v === 'tesla' ? arc : v === 'laser' ? lens : v === 'plasma' ? cradle : v === 'flamer' ? flame : v === 'rail' ? railDriver
     : v === 'gun' || v === 'shotgun' || v === 'flak' || v === 'pointdef' || v === 'sniper' ? carbine
     : v === 'mortar' || v === 'artillery' ? artillery
-    : v === 'heatray' || v === 'emp' || v === 'slowbeam' || v === 'sonic' || v === 'gravity' ? emitter : null;
+    : v === 'heatray' || v === 'emp' || v === 'slowbeam' || v === 'gravity' ? emitter : null;
   if (mod.id === 'mlrs' || mod.id === 'missilebattery') cassettes(C);
   else if (W25) W25(C);
   else if (GUNS.has(v)) buildGun(C);

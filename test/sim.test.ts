@@ -38,7 +38,7 @@ const DESIGNS: Design[] = [
   D('sniper', 'scout', 'halftrack', ['sniper']),
   D('sniperw', 'warden', 'halftrack', ['sniper', null]),
   D('gunner', 'warden', 'halftrack', ['minigun', null]),
-  D('sonic', 'warden', 'halftrack', ['sonic', null]),
+  D('pusher', 'warden', 'halftrack', ['twin120', null]),
   D('disarmer', 'warden', 'halftrack', ['disarm', null]),
   D('pulse', 'warden', 'halftrack', ['autocannon', null]),
   D('clipper', 'warden', 'halftrack', ['cannon75', null]),
@@ -272,7 +272,7 @@ test('accuracy: sniper is pinpoint, minigun sprays', () => {
 });
 
 test('impulse knocks units back; disarm stops firing', () => {
-  const b = new Battle(input(2, [P('sonic', 10, 0)], [P('plaintank', 10, 0)]));
+  const b = new Battle(input(2, [P('pusher', 10, 0)], [P('plaintank', 10, 0)]));
   while (!b.done && b.tick < 20 * 20) b.step();
   assert.ok(b.units[1].odometer > 0.5, `pushed ${b.units[1].odometer}`);
 
@@ -1084,7 +1084,7 @@ test('default orders: kite / focus derived from the design; unset placements use
     sniperw: [true, true], arty: [true, true], mortartruck: [true, true], // long guns: kite + focus
     bulwark: [true, true], gunner: [true, true], buggy: [true, true], // every ranged ground unit kites by default
     brawler: [false, false], // melee: neither
-    torch: [true, true], sonic: [true, true], // the flamer (5 cells) and sonic pulser (5.5) too
+    torch: [true, true], pusher: [true, true],
     spire: [false, true], hornet: [false, true], // static / flying: never kite by default
   };
   for (const [id, [kite, focus]] of Object.entries(want)) assert.deepEqual(defaultOrders(des(id)), { kite, focus }, id);

@@ -23,7 +23,7 @@ const layouts: Record<string, [string, ...(string|null)[]]> = {
   mantis: ['legs', null, null],
   strider: ['legs', 'sam laser guidedrocket atgm', 'laser guidedrocket atgm'],
   arachnid: ['spider', 'flechette heatray twinlaser leech', 'flechette heatray twinlaser leech'],
-  crab: ['treads', 'napalm incendiary sonic'],
+  crab: ['treads', 'napalm incendiary'],
   saucer: ['hover', 'tesla flak prism gravity', 'tesla flak prism gravity'],
   deltawing: ['jet', 'clusterbombs stuncluster bombs empbomb'],
   warlord: ['titanlegs', null, 'cannon autocannon twin30 plasma', 'cannon autocannon twin30 plasma'],

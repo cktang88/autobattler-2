@@ -455,7 +455,6 @@ export const lanes: Record<string,number[]> = {
   "arachnid/plasmablade/plasmablade": [0,0,0,0],
   "crab/napalm": [44,0],
   "crab/incendiary": [45,45],
-  "crab/sonic": [44,0],
   "crab/claw": [0,0],
   "crab/drill": [0,0],
   "crab/hammer": [0,0],

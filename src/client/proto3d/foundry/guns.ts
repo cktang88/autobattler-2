@@ -240,7 +240,7 @@ function gunGeometry(kind:string, seed:number, far:boolean, chassis:string, flan
   const rotor = /mini|gatl|vulcan|rotary|chaingun|ciws|avenger/.test(id);
   const rail=/rail|gauss|coil|massdriver/.test(id);
   const electric=/tesla|storm|stun|emp|arclance|disarm/.test(id);
-  const arc = rail||electric||/plasm|laser|beam|iongun|electr|pulse|particle|photon|heatray|leech|prism|voidlance|entropy|sonic|gravity/.test(id);
+  const arc = rail||electric||/plasm|laser|beam|iongun|electr|pulse|particle|photon|heatray|leech|prism|voidlance|entropy|gravity/.test(id);
   const flame = /flam|napalm|acid|spray/.test(id);
   const heavy = /heavy|how|artill|siege|tank|big|large|massive|destroyer|doomsday|barrage/.test(id);
   const small = /mg|machine|rifle|snip|auto|pistol|smg|light|ac20|ac40|twin30|quad20/.test(id);
@@ -1499,8 +1499,8 @@ function gunGeometry(kind:string, seed:number, far:boolean, chassis:string, flan
       mesh('rubber',new THREE.TubeGeometry(arc,10,.014,6,false),0,0,0);
       tube('trim',.084,.108,.223,z*.913,.019,.019,8);
     }
-    if(electric||id==='sonic'||id==='gravity'){
-      const coils=id==='sonic'?1:2;
+    if(electric||id==='gravity'){
+      const coils=2;
       tube('steel',.131,.441,0,0,.151,.089);
       tube('recess',.232,.437,0,0,.157,.128);
       tube('trim',.288,.327,0,0,.155,.147);
@@ -1551,24 +1551,9 @@ function gunGeometry(kind:string, seed:number, far:boolean, chassis:string, flan
       markMuzzle(1,0,0);
       for(let i=0;i<coils;i++){
         const theta=i*Math.PI*2/coils;
-        const y=span*Math.sin(theta),z=coils===1?0:span*Math.cos(theta);
+        const y=span*Math.sin(theta),z=span*Math.cos(theta);
         if(id==='stungun'||id==='tesla'||id==='arclance')
           (gun.userData.electrodes??=[]).push([y,z]);
-        if(id==='sonic'){
-          // Exponential acoustic horn with a recessed diaphragm, rim brace
-          // and short flexure ring where the mouth meets its throat.
-          tube('steel',.364,.744,0,0,.126,.069);
-          tube('recess',.676,.729,0,0,.078);
-          tube('glass',.728,.739,0,0,.045);
-          const horn=[[.621,.087],[.738,.093],[.839,.112],[.917,.15],[.976,.206],
-            [.997,.206],[1,.193],[.934,.143],[.839,.098],[.738,.078],[.678,.076]];
-          mesh('steel',new THREE.LatheGeometry(horn.map(([x,r])=>new THREE.Vector2(r,x)),far?10:36).rotateZ(-Math.PI/2),0,0,0);
-          for(const side of sides){
-            cover('armor',.563,.799,0,0,.12,side*Math.PI/2,1.611,.971);
-            plate('steel',.519,.694,0,.119*side,.063,.042,.8,-.355);
-          }
-          continue;
-        }
         const r=id==='arclance'?.045:id==='gravity'?.057:id==='empcannon'?.084:.069;
         tube('steel',.365,.93,y,z,r*.76,r*.47);
         tube('glass',.442,.814,y,z,r*.912,r*.552);
