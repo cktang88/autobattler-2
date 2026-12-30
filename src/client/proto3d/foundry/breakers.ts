@@ -1,190 +1,205 @@
-import {Group,type Object3D} from 'three'
+import {BufferGeometry,Float32BufferAttribute,Group,Mesh,type Object3D} from 'three'
 import type {Turret} from '../weapons3d.ts'
 import {makeShell,type Point,type Surface} from './hulls.ts'
 import type {Tooling} from './platforms.ts'
 import {coachwork} from './coachwork.ts'
 
-const sides=[-1,1]
-const front:Point=[1,0,0],side:Point=[0,0,1],up:Point=[0,1,0]
+const sides=[-1,1],tau=Math.PI*2
+const front:Point=[1,0,0],out:Point=[0,0,1],up:Point=[0,1,0]
 type Bake=(key:string,part:Group,parent:Group)=>void
+const polar=(x:number,r:number,a:number):Point=>[x,r*Math.cos(a),r*Math.sin(a)]
 
-// Turn a section about the tool axis. The closed ends are also used
-// for hollow sleeves and the replaceable wear rings on the carriage.
-function lathe(h:Tooling,far:boolean){
-  return (tag:Surface,profile:number[][],n=far?10:28,start=0,sweep=Math.PI*2)=>{
+// Sweep a machined profile. Share normals around a turn but split them
+// across each rake and land so the polished edges carry separate highlights.
+// These meshes go into the same instanced cast as the rest of the tooling.
+function sweep(h:Tooling,tag:Surface,rows:Point[][],loop:boolean){
+  const xyz:number[]=[],indices:number[]=[],N=rows.length,M=rows[0].length
+  for(let j=0;j<M;j++){
+    const base=xyz.length/3
+    for(let i=0;i<N;i++){
+      xyz.push(...rows[i][j],...rows[i][(j+1)%M])
+      if(!loop&&i===N-1)continue
+      const a=base+2*i,b=base+2*((i+1)%N)
+      indices.push(a,a+1,b+1,a,b+1,b)
+    }
+  }
+  if(!loop){
+    const start=xyz.length/3
+    for(const row of [rows[0],rows[N-1]])for(const p of row)xyz.push(...p)
+    for(let j=1;j<M-1;j++){
+      indices.push(start,start+j+1,start+j,start+M,start+M+j,start+M+j+1)
+    }
+  }
+  const g=new BufferGeometry()
+  g.setAttribute('position',new Float32BufferAttribute(xyz,3))
+  g.setIndex(indices)
+  g.computeVertexNormals()
+  const mesh=new Mesh(g)
+  mesh.name=tag
+  h.attach(new Group().add(mesh))
+}
+
+// Turn a closed axial section about its own shaft, including the hollow
+// return and dust seals inside a sleeve.
+export function turning(h:Tooling,far:boolean,z=0,y=0,side=1){
+  return (tag:Surface,profile:number[][],n=far?8:24)=>{
     const winding=profile.reduce((v,[x,r],i)=>{
       const [X,R]=profile[(i+1)%profile.length]
       return v+x*R-X*r
     },0)
     if(winding<0)profile=profile.slice().reverse()
-    h.shell(tag,Array.from({length:n+1},(_,i)=>{
-      const a=start+i*sweep/n,c=Math.cos(a),s=Math.sin(a)
-      return profile.map(([x,r]):Point=>[x,r*c,r*s])
-    }))
+    sweep(h,tag,Array.from({length:n},(_,i)=>{
+      const a=tau*i/n,c=Math.cos(a),s=Math.sin(a)
+      return profile.map(([x,r]):Point=>[x,y+r*c,z*side+r*s])
+    }),true)
   }
 }
 
-// The hammer uses twin pressure reservoirs and an open striker track.
-// The drill uses a central rotary pump and an oil cooler over the wrist.
-// Both packages terminate at the fixed end of the sliding cylinders.
-export function pressurePack(fixed:Tooling,piston:Tooling,hammer:boolean,far:boolean){
-  const {rod,fixing,plate}=coachwork(fixed,far)
-  const sleeve=lathe(piston,far)
-  sleeve('steel',[[.555,.097],[.579,.121],[.623,.118],[.647,.1],[.639,.091],[.578,.091]])
-  for(const s of sides){
-    if(hammer){
-      rod('steel',[.014,.104,.189],[.454,.104,.189],.066,s,far?8:20)
-      rod('armor',[.044,.104,.189],[.305,.104,.189],.073,s,far?8:20)
-      fixed.loft('steel',[[.245,.105,.153,.044,.177],[.393,.087,.161,.068,.174],
-        [.476,.047,.126,.051,.164],[.506,.053,.081,.031,.156]],s)
-    }else{
-      fixed.loft('steel',[[-.089,.101,.158,.05,.095],[.043,.087,.205,.093,.114],
-        [.317,.078,.211,.076,.124],[.39,.086,.134,.061,.099]],s)
-      fixed.loft('armor',[[.019,.114,.179,.059,.135],[.104,.108,.219,.074,.134],
-        [.248,.124,.217,.058,.133],[.298,.131,.199,.049,.122]],s)
-    }
-    if(far)continue
-    // The upper guide and the lower rod land on the same piston bridge.
-    piston.loft('steel',[[.596,-.042,.048,.021,.074],[.658,-.048,.073,.063,.132],
-      [.702,-.052,.051,.051,.134]],s)
-    piston.disc('trim',.601,0,.167,.051,.023,14,s,true)
-    piston.disc('steel',.718,0,.167,.056,.013,16,s,true)
-    piston.loft('armor',[[.526,.052,.079,.018,.068],[.585,.069,.115,.043,.077],
-      [.637,.047,.105,.033,.092],[.684,.027,.067,.027,.122]],s)
-    const slide=coachwork(piston,far)
-    slide.fixing([.61,.11,.074],up,.01,s)
-    slide.rod('steel',[.624,.011,.183],[.665,.043,.211],.016,s)
-    if(hammer){
-      for(const x of [.012,.14]){
-        fixed.loft('steel',[[x-.012,.156,.201,.019,.059],[x+.012,.149,.198,.021,.059]],s)
-        fixing([x,.198,.059],up,.007,s)
-      }
-      for(const x of [.057,.282]){
-        fixed.disc('steel',x,.104,.189,.077,.024,18,s,true)
-        fixed.loft('steel',[[x,.002,.051,.045,.179],[x+.028,.009,.062,.042,.196]],s)
-        fixing([x+.011,.18,.188],up,.008,s)
-      }
-      fixed.disc('trim',.331,.104,.189,.071,.019,18,s,true)
-      fixed.disc('steel',.349,.104,.189,.072,.018,18,s,true)
-      plate('armor',[[.034,.091,.223],[.07,.162,.224],[.235,.16,.225],
-        [.301,.125,.226],[.331,.061,.223],[.066,.051,.223]],side,.041,s,.01)
-      rod('steel',[.051,.12,.265],[.229,.12,.265],.012,s)
-      rod('trim',[.114,.12,.265],[.168,.12,.265],.014,s)
-      rod('steel',[.393,.094,.223],[.476,.089,.193],.016,s)
-      rod('steel',[.465,.093,.189],[.492,.009,.162],.018,s)
-      rod('trim',[.285,.118,.098],[.309,.171,.055],.017,s)
-      rod('steel',[.003,.11,.203],[-.078,.111,.183],.017,s)
-      rod('steel',[-.083,.112,.183],[-.127,.04,.159],.02,s)
-    }else{
-      rod('steel',[.104,.117,.216],[.32,.125,.196],.027,s,15)
-      rod('trim',[.146,.119,.213],[.251,.123,.203],.029,s,15)
-      rod('steel',[.315,.125,.197],[.416,.065,.19],.024,s,15)
-      rod('steel',[.409,.069,.189],[.428,.031,.197],.02,s)
-      fixed.block('steel',.182,.209,.136,.132,.012,.093,s,.241)
-      for(let j=0;j<5;j++){
-        const x=.124+j*.027
-        fixed.loft('trim',[[x,.216,.225,.038,.136],[x+.013,.221,.23,.035,.136]],s,0)
-      }
-      fixing([.085,.219,.137],up,.01,s)
-      fixing([.281,.209,.126],up,.01,s)
-      plate('steel',[[.067,.077,.2],[.044,.172,.2],[.098,.208,.2],
-        [.143,.154,.2],[.139,.08,.2]],side,.013,s,.005)
-    }
-    for(const x of [.097,.282])fixing([x,.082,hammer?.263:.213],side,.009,s)
-  }
-  if(!hammer){
-    rod('recess',[.041,.178,0],[.262,.174,0],.062,1,far?8:20)
-    rod('steel',[.061,.178,0],[.157,.177,0],.068,1,far?8:20)
-    if(!far){
-      rod('trim',[.163,.177,0],[.181,.176,0],.068,1,18)
-      rod('steel',[.182,.176,0],[.227,.175,0],.065,1,20)
-      for(const s of sides)rod('steel',[.242,.167,0],[.31,.14,.152],.019,s)
-    }
-  }
-}
-
-// A captive striker compresses the forward shoes as the slide lands.
-// The contact itself stays on the fixed centre chisel. The rear of the
-// striker overlaps the guide box throughout the second, shorter stroke.
-export function hammerHead(h:Tooling,t:Turret,tip:Object3D,index:number,far:boolean,bake:Bake){
-  const {rod,fixing,plate}=coachwork(h,far)
-  const weight=makeShell(far),slug=weight.tools
-  const moving=coachwork(slug,far)
-  h.loft('steel',[[.859,-.064,.058,.17],[.926,-.128,.124,.243],
-    [1.101,-.161,.134,.31],[1.214,-.134,.104,.337],[1.248,-.117,.077,.307]],1,.24)
-  h.loft('recess',[[1.182,-.147,.129,.313],[1.249,-.126,.115,.337],
-    [1.268,-.102,.091,.31]],1,.14)
-  h.loft('steel',[[1.211,-.126,.094,.078],[1.305,-.095,.075,.071],
-    [1.335,-.071,.061,.056]],1,.215)
-  h.loft('trim',[[1.298,-.079,.069,.061],[1.354,-.045,.039,.043]],1,.194)
-  // The visible mass is a split head with a wide dovetail on each
-  // cheek, carrying two independently replaceable cutter inserts.
-  for(const s of sides){
-    h.loft('armor',[[.906,-.063,.092,.039,.201],[.963,-.116,.131,.064,.223],
-      [1.067,-.139,.161,.065,.257],[1.169,-.127,.168,.056,.29],
-      [1.229,-.132,.126,.047,.292]],s,.219)
-    h.loft('steel',[[1.112,-.111,.084,.024,.323],[1.167,-.133,.152,.037,.335],
-      [1.259,-.094,.096,.021,.342]],s,.21)
-    for(let j=0;j<2;j++){
-      const z=.136+j*.125
-      const x=1.325-j*.018
-      h.loft('steel',[[1.227,-.118,.112,.056,z],[1.277,-.107,.105,.06,z],
-        [x,-.056,.064,.052,z]],s,.18)
-      h.loft('trim',[[x-.036,-.075,.073,.053,z],[x+.008,-.025,.021,.048,z]],s,.172)
-    }
-    // A polished return rail remains uncovered in the raised trough.
-    rod('steel',[.912,.137,.206],[1.201,.146,.225],.027,s,far?6:16)
-    h.loft('armor',[[1.127,.104,.171,.042,.218],[1.179,.097,.192,.067,.225],
-      [1.234,.089,.152,.055,.222]],s)
-    slug.loft('steel',[[.811,.093,.132,.033,.205],[.865,.11,.171,.046,.202],
-      [.999,.116,.182,.05,.203],[1.03,.11,.157,.029,.21]],s)
-    if(far)continue
-    rod('trim',[1.013,.157,.211],[1.152,.163,.22],.022,s,16)
-    rod('steel',[.882,.139,.21],[.933,.137,.211],.038,s,16)
-    rod('steel',[1.148,.165,.215],[1.186,.165,.222],.035,s,16)
-    h.disc('brass',1.133,.159,.216,.029,.017,14,s,true)
-    plate('steel',[[1.106,.093,.327],[1.149,.158,.331],[1.206,.145,.336],
-      [1.24,.072,.34],[1.252,-.061,.342],[1.158,-.107,.331]],side,.027,s,.009)
-    for(const [x,y] of [[1.173,.106],[1.207,-.049]]){
-      rod('steel',[x,y,.336],[x,y,.372],.033,s,16)
-      rod('trim',[x,y,.372],[x,y,.378],.024,s,13)
-      fixing([x,y,.378],side,.013,s)
-    }
-    // A locking wedge and relief passage behind each tool cartridge.
-    for(const z of [.139,.266]){
-      h.loft('steel',[[1.193,.094,.119,.044,z],[1.242,.094,.129,.031,z],
-        [1.266,.087,.123,.027,z]],s)
-      fixing([1.243,.129,z],up,.011,s)
-      fixing([1.278,-.053,z+.043],front,.009,s)
-    }
-    rod('steel',[.872,-.036,.215],[1.016,-.044,.305],.031,s,15)
-    rod('trim',[.932,-.038,.252],[1.012,-.043,.304],.032,s,15)
-    rod('steel',[1.026,-.045,.298],[1.133,-.043,.324],.039,s,15)
-    h.loft('recess',[[1.009,.035,.116,.021,.309],[1.088,.027,.126,.016,.329]],s)
-    rod('steel',[1.02,.067,.328],[1.106,.087,.339],.011,s,9)
-    moving.plate('armor',[[.882,.125,.239],[.912,.169,.239],[1.001,.173,.239],
-      [1.02,.135,.239]],side,.015,s,.004)
-    moving.rod('steel',[.885,.158,.188],[.993,.173,.2],.016,s,14)
-    moving.fixing([.921,.177,.213],up,.009,s)
-  }
-  h.loft('steel',[[1.031,.104,.14,.139],[1.145,.097,.19,.154],[1.202,.101,.184,.142]])
-  h.loft('armor',[[1.127,.145,.186,.159],[1.16,.157,.214,.154],[1.215,.126,.188,.16]])
-  h.loft('recess',[[1.031,.133,.159,.118],[1.136,.143,.187,.104]])
-  slug.loft('steel',[[.814,.038,.111,.109],[.857,.123,.186,.143],
-    [.97,.114,.179,.158],[1.044,.123,.164,.117]])
-  slug.loft('armor',[[.834,.123,.151,.089],[.884,.144,.22,.141],
-    [.994,.151,.215,.132],[1.031,.134,.181,.107]])
+// One right-handed auger. The narrow polished crest carries on down
+// the taper, leaving a wide returning flute for spoil. Impact picks are
+// confined to the pilot so the body of the screw stays unobstructed.
+export function drillHead(h:Tooling,t:Turret,tip:Object3D,index:number,far:boolean,bake:Bake){
+  const feed=makeShell(far),cut=feed.tools
+  const collar=turning(h,far),spindle=turning(cut,far)
+  const {rod}=coachwork(cut,far)
+  const n=far?11:40
+  collar('recess',[[.222,.128],[.246,.128],[.246,.177],[.222,.177]],n)
+  spindle('steel',[[.233,.078],[.237,.157],[.249,.182],[.278,.183],[.291,.156],[.291,.074]],n)
   if(!far){
-    slug.loft('recess',[[.891,.186,.223,.093],[.983,.179,.219,.092]])
-    for(let j=0;j<4;j++){
-      const x=.898+j*.022
-      slug.loft('steel',[[x,.208,.226,.083],[x+.013,.213,.23,.079]],1,.15)
+    spindle('trim',[[.25,.175],[.256,.188],[.265,.188],[.271,.179]],n)
+    spindle('steel',[[.277,.135],[.289,.158],[.323,.158],[.33,.145]],n)
+  }
+  // The stem is turned in the same setup as the flight. The taper
+  // follows the teeth all the way to the hardened pilot socket.
+  const root=(u:number)=>.151-.035*u-.064*u*u
+  const profile:number[][]=[[.263,.012],[1.227,.012],[1.227,.044]]
+  const sections=far?3:12
+  for(let k=sections;k>=0;k--){
+    const x=.331+.839*k/sections,r=root(k/sections)
+    // Shallow relief cuts where the screw changes section. Leave the
+    // polished cutting lands bright against a blued steel core.
+    if(!far&&k!==0&&k!==sections&&k%4===0){
+      profile.push([x+.008,r-.001],[x+.005,r-.004],[x-.002,r-.004],[x-.006,r+.001])
+    }else profile.push([x,r])
+  }
+  profile.push([.263,.15])
+  spindle('steel',profile,n)
+  const turns=4.12,steps=far?40:164
+  const helix=(edge:boolean)=>{
+    const rows=Array.from({length:steps+1},(_,i)=>{
+      const u=i/steps,a=.93+tau*turns*u,x=.329+.838*u
+      const k=1-.39*u,foot=root(u),crest=foot+(.068-.017*u)*(.51+.49*Math.min(1,27*u,24*(1-u)))
+      const p=(dx:number,r:number)=>polar(x+dx*k,r,a)
+      return edge?[p(-.014,crest-.014),p(.014,crest-.014),
+        p(.007,crest+.001),p(-.006,crest+.001)]:far?
+        [p(-.044,foot-.01),p(.039,foot-.011),p(.009,crest),p(-.009,crest)]:
+        [p(-.039,foot-.013),p(.034,foot-.012),p(.019,foot+.012),
+          p(.011,crest-.003),p(-.01,crest-.003),p(-.022,foot+.012)]
+    })
+    sweep(cut,edge?'trim':'steel',rows,false)
+  }
+  helix(false)
+  if(!far)helix(true)
+  spindle('steel',[[1.157,.017],[1.163,.05],[1.222,.062],[1.277,.039],[1.304,.03],[1.304,.018]],n)
+  for(let i=0;i<3;i++){
+    const a=i*tau/3+.43
+    // A keyed hexagonal sleeve backs each tungsten tooth. Rotate the
+    // second bank sixty degrees to cut the land left by the first.
+    const tooth=(x:number,r:number,b:number,w:number)=>{
+      const base=polar(x,r,b),shoe=polar(x+.031,r+.018,b+.08)
+      if(!far){
+        rod('recess',base,shoe,w*1.17,1,12,w*1.1)
+        rod('steel',polar(x+.009,r+.009,b),polar(x+.046,r+.017,b+.12),w*1.08,1,8,w)
+      }
+      rod('brass',shoe,polar(x+.082,r+.009,b+.21),w,1,far?5:8,w*.52)
+      if(!far)rod('trim',polar(x+.077,r+.01,b+.21),polar(x+.092,r+.005,b+.244),w*.58,1,7,w*.19)
     }
-    for(const s of sides){
-      slug.block('team',.938,.213,.119,.078,.012,.025,s,.2)
-      fixing([1.168,.207,.113],up,.011,s)
-      rod('steel',[.949,.136,.134],[1.153,.167,.144],.019,s,12)
+    tooth(1.155,.045,a,.019)
+    if(!far)tooth(1.226,.034,a+Math.PI/3,.013)
+  }
+  rod('steel',[1.246,0,0],[1.318,0,0],.038,1,n,.024)
+  rod('brass',[1.282,0,0],[1.339,0,0],.031,1,far?7:15,.013)
+  rod('trim',[1.334,0,0],[1.35,0,0],.016,1,far?7:12,.004)
+  const rotor=t.spin=new Group()
+  t.recoil.add(rotor)
+  t.spinV=t.idleSpin=3
+  const screw=feed.finish()
+  screw.userData.crownResponse=0
+  bake(index+'rotary',screw,rotor)
+  tip.position.x=1.35
+}
+
+// A captive slide hammer. The dense striker runs along the exposed
+// stock, hits the split anvil and opens a gap at the rear buffer.
+// The fixed chisel at the centre remains the contact datum.
+export function hammerHead(h:Tooling,t:Turret,tip:Object3D,index:number,far:boolean,bake:Bake){
+  const weight=makeShell(far),slug=weight.tools
+  const {rod,fixing,plate}=coachwork(h,far),moving=coachwork(slug,far)
+  const sleeve=turning(h,far),mass=turning(slug,far)
+  const n=far?10:30
+  h.disc('trim',.216,0,0,.095,.853,n,1,true)
+  sleeve('steel',[[.217,.093],[.23,.171],[.337,.189],[.393,.154],[.402,.092]],n)
+  sleeve('recess',[[.374,.094],[.395,.148],[.433,.145],[.434,.094]],n)
+  mass('steel',[[.436,.103],[.436,.156],[.497,.206],[.818,.206],
+    [.884,.172],[.891,.103]],n)
+  h.loft('steel',[[.99,-.12,.13,.145],[1.036,-.157,.177,.194],
+    [1.153,-.17,.18,.251],[1.222,-.161,.155,.251],[1.248,-.141,.111,.238]],1,.207)
+  h.loft('recess',[[1.205,-.165,.131,.234],[1.251,-.147,.121,.245],[1.268,-.117,.105,.225]])
+  h.loft('steel',[[1.197,-.121,.103,.096],[1.288,-.126,.104,.089],
+    [1.323,-.081,.073,.083]],1,.139)
+  h.loft('trim',[[1.299,-.117,.098,.086],[1.342,-.062,.052,.082],
+    [1.354,-.023,.02,.079]],1,.102)
+  for(const s of sides){
+    // Two open slideways straddle the round stock. The four corners
+    // of the weight run on replaceable bronze shoes.
+    h.loft('steel',[[.253,-.069,.097,.036,.132],[.32,-.077,.111,.061,.181],
+      [.394,-.061,.088,.039,.202]],s)
+    rod('steel',[.334,.053,.211],[1.118,.053,.211],.03,s,n)
+    slug.loft('armor',[[.464,-.049,.103,.047,.183],[.546,-.12,.158,.061,.19],
+      [.737,-.136,.168,.071,.188],[.846,-.084,.116,.058,.185]],s,.232)
+    h.loft('armor',[[1.018,.034,.122,.033,.166],[1.075,.03,.194,.061,.188],
+      [1.143,.027,.208,.063,.194],[1.24,.045,.121,.054,.188]],s)
+    // Independent wear pads on either side of the leading edge.
+    h.loft('steel',[[1.215,-.124,.099,.065,.166],[1.263,-.13,.107,.069,.173],
+      [1.325,-.098,.061,.047,.176]],s,.2)
+    h.loft('trim',[[1.291,-.114,.093,.057,.175],[1.333,-.074,.038,.046,.175]],s,.167)
+    if(far)continue
+    rod('trim',[.781,.054,.21],[1.103,.054,.21],.032,s,18)
+    for(const x of [.512,.791]){
+      moving.rod('steel',[x-.041,.053,.211],[x+.032,.053,.211],.054,s,18)
+      moving.rod('brass',[x+.022,.053,.211],[x+.04,.053,.211],.047,s,16)
+      moving.fixing([x,.091,.248],[0,.62,1],.009,s)
     }
+    moving.plate('steel',[[.526,-.056,.24],[.585,-.101,.24],[.712,-.099,.24],
+      [.791,-.04,.24],[.788,.09,.24],[.708,.119,.24],[.537,.097,.24]],out,.022,s,.006)
+    moving.rod('steel',[.473,.123,.149],[.779,.133,.164],.026,s,16)
+    moving.rod('trim',[.519,.127,.152],[.671,.131,.16],.027,s,16)
+    moving.rod('recess',[.694,.131,.163],[.736,.133,.164],.028,s,16)
+    plate('steel',[[1.098,-.044,.228],[1.128,.13,.228],[1.17,.162,.228],
+      [1.237,.11,.228],[1.236,-.108,.228],[1.186,-.127,.228]],out,.034,s,.011)
+    for(const y of [-.063,.074]){
+      rod('steel',[1.184,y,.245],[1.184,y,.27],.034,s,20)
+      fixing([1.184,y,.272],out,.018,s)
+    }
+    // Anvil keys and hydraulic return buffers.
+    rod('steel',[.998,.142,.099],[1.173,.152,.103],.049,s,18)
+    rod('trim',[.985,.142,.099],[1.052,.145,.101],.035,s,16)
+    h.loft('steel',[[1.128,.133,.185,.069,.153],[1.163,.146,.219,.058,.156],
+      [1.226,.115,.173,.048,.162]],s)
+    fixing([1.166,.216,.162],up,.011,s)
+    fixing([1.278,.087,.217],front,.01,s)
+  }
+  if(!far){
+    sleeve('steel',[[.259,.152],[.277,.189],[.319,.189],[.339,.151]])
+    sleeve('trim',[[.355,.139],[.366,.179],[.383,.173],[.385,.146]])
+    for(const x of [.46,.779]){
+      mass('steel',[[x,.164],[x+.016,.216],[x+.066,.216],[x+.078,.17]])
+      mass('trim',[[x+.023,.209],[x+.024,.22],[x+.034,.22],[x+.035,.209]])
+    }
+    slug.loft('steel',[[.523,.173,.207,.076],[.552,.179,.228,.096],
+      [.715,.177,.229,.094],[.759,.168,.196,.073]])
+    slug.loft('recess',[[.564,.223,.229,.058],[.695,.224,.23,.061]])
+    for(const x of [.586,.679])moving.fixing([x,.23,0],up,.013)
   }
   t.action=new Group()
   t.recoil.add(t.action)
@@ -193,91 +208,85 @@ export function hammerHead(h:Tooling,t:Turret,tip:Object3D,index:number,far:bool
   tip.position.x=1.354
 }
 
-// A short-axis milling drum with three banks of carbide point picks.
-// Each helical web starts on a load flange and tapers towards the
-// centre pilot. The pockets lean into rotation, leaving a chip channel
-// down the back of the flight instead of a smooth spiral cone.
-export function drillHead(h:Tooling,t:Turret,tip:Object3D,index:number,far:boolean,bake:Bake){
-  const feed=makeShell(far)
-  const {rod,fixing}=coachwork(h,far),moving=coachwork(feed.tools,far)
-  const journal=lathe(h,far),rotary=lathe(feed.tools,far)
-  const n=far?10:32
-  // Captured bearing and the stationary chip deflector. Keep the
-  // outer shroud behind the first row of spinning picks.
-  h.disc('steel',.817,0,0,.177,.139,n,1,true)
-  journal('steel',[[.833,.169],[.867,.215],[.919,.219],[.93,.184],[.89,.167]])
-  journal('armor',[[.889,.19],[.917,.238],[.953,.241],[.965,.207],[.952,.174]])
-  journal('recess',[[.952,.18],[.957,.21],[.98,.21],[.979,.164]])
+// Opposed grapple. The split crushing dies stay on the moving carriage.
+// Both talons rotate about the same transverse spline, reaching the
+// ends of the two anvils at the common bite angle.
+export function grapple(h:Tooling,t:Turret,tip:Object3D,index:number,far:boolean,bake:Bake){
+  const jaw=makeShell(far),j=jaw.tools
+  const moving=coachwork(j,far),base=coachwork(h,far)
+  const z=.187,n=far?8:22
+  const arm=turning(h,far)
+  arm('steel',[[.224,.054],[.227,.159],[.289,.183],[.477,.168],[.56,.121],[.565,.054]])
+  h.disc('trim',.516,0,0,.111,.416,n,1,true)
+  h.loft('steel',[[.703,-.102,.119,.101],[.765,-.125,.129,.143],
+    [.93,-.106,.12,.136],[1.001,-.086,.055,.108]])
   if(!far){
-    journal('trim',[[.94,.233],[.951,.246],[.964,.241],[.958,.229]])
-    for(let k=0;k<12;k++){
-      const a=k*Math.PI/6
-      journal('steel',[[.852,.184],[.87,.229],[.911,.235],[.929,.202]],4,a+.028,.437)
-      const r=.216
-      fixing([.956,r*Math.cos(a),r*Math.sin(a)],front,.01)
-    }
-    for(const s of sides){
-      h.loft('armor',[[.801,.031,.111,.021,.132],[.836,.092,.188,.063,.138],
-        [.91,.109,.184,.058,.16],[.949,.095,.157,.032,.178]],s)
-      h.loft('steel',[[.806,.124,.162,.031,.115],[.869,.153,.222,.052,.118],
-        [.947,.157,.201,.036,.119]],s)
-      rod('steel',[.826,.151,.109],[.909,.168,.164],.026,s,14)
-      rod('trim',[.858,.16,.13],[.891,.165,.152],.027,s,14)
-      fixing([.883,.216,.108],up,.012,s)
-    }
+    arm('recess',[[.484,.101],[.491,.174],[.537,.148],[.54,.102]])
+    arm('trim',[[.492,.167],[.513,.157],[.514,.166],[.497,.18]])
+    arm('steel',[[.664,.104],[.683,.134],[.769,.139],[.772,.101]])
   }
-  const cut=feed.tools
-  cut.disc('steel',.945,0,0,.151,.144,n,1,true)
-  rotary('brass',[[.968,.147],[.986,.191],[1.006,.191],[1.018,.149]])
-  rotary('steel',[[.994,.185],[1.022,.204],[1.053,.178],
-    [1.155,.124],[1.282,.037],[1.281,.023],[1.047,.037]])
-  const polar=(x:number,r:number,a:number):Point=>[x,r*Math.cos(a),r*Math.sin(a)]
-  if(!far){
-    rotary('trim',[[1.018,.198],[1.022,.212],[1.039,.207],[1.043,.179]])
-    // The staggered chip flingers are on the spindle and run up with it.
-    for(let i=0;i<9;i++){
-      const a=i*Math.PI*2/9
-      rotary('steel',[[.984,.184],[.997,.24],[1.029,.219],[1.033,.176]],3,a+.093,.29)
-      moving.rod('trim',polar(1.001,.23,a+.089),polar(1.014,.218,a+.341),.009,1,7)
+  for(const s of sides){
+    // A pair of slave rams drives the splined shaft from the back of
+    // the wrist. Their knuckles are fixed to the gearbox, not the tips.
+    base.rod('steel',[.244,.007,.121],[.53,.044,z],.067,s,n)
+    base.rod('trim',[.493,.04,z],[.797,.063,z],.041,s,n)
+    base.rod('steel',[.688,.057,z],[.829,.066,z],.067,s,n)
+    h.loft('armor',[[.712,-.013,.079,.046,z],[.803,-.063,.144,.061,z],
+      [.875,-.051,.165,.064,z],[.977,-.049,.117,.044,z]],s)
+    base.rod('steel',[.969,.035,0],[.969,.035,.204],.076,s,n)
+    moving.rod('steel',[0,0,.121],[0,0,.247],.101,s,n)
+    moving.rod('recess',[0,0,.246],[0,0,.257],.083,s,n)
+    moving.rod('trim',[0,0,.257],[0,0,.266],.062,s,n)
+    moving.rod('steel',[0,0,.265],[0,0,.27],.045,s,8)
+    h.loft('steel',[[.81,-.092,.051,.047,z],[.914,-.136,.038,.063,z],
+      [1.084,-.142,-.054,.069,z],[1.211,-.139,-.073,.061,z],
+      [1.29,-.085,-.041,.052,z]],s,.163)
+    h.loft('trim',[[1.21,-.087,-.06,.058,z],[1.276,-.078,-.035,.055,z],
+      [1.303,-.056,-.026,.04,z]],s,.147)
+    // Outer and inner die edges, from the pin round to the tip. The
+    // web is bevelled in the local section along the whole bend.
+    const die=[
+      [-.072,-.066,.069,-.054],[-.094,.012,.089,.018],[-.108,.109,.051,.118],
+      [-.094,.202,.036,.183],[-.053,.29,.067,.22],[.02,.352,.107,.251],
+      [.111,.375,.151,.261],[.198,.361,.185,.263],[.261,.311,.225,.241],
+      [.288,.244,.254,.209],[.296,.169,.285,.163],
+    ]
+    function band(from:number,to:number,w:number,d:number){
+      return die.map(([x,y,a,b],i)=>{
+        const at=(u:number,r:number):Point=>[x+u*(a-x),y+u*(b-y),z+r*w*(i===10?.42:i===9?.78:1)]
+        return far?[at(from,-1),at(from,1),at(to,1),at(to,-1)]:
+          [at(from,-.78),at(from,.78),at(from+d,1),at(to-d,1),
+            at(to,.78),at(to,-.78),at(to-d,-1),at(from+d,-1)]
+      })
     }
+    j.shell('steel',band(0,1,.061,.106),s)
+    j.shell('trim',band(.83,1.025,.053,.044).slice(3),s)
+    if(far)continue
+    j.shell('armor',band(.091,.742,.067,.124).slice(1,9),s)
+    j.shell('trim',band(.056,.154,.064,.04).slice(3,9),s)
+    for(const i of [2,4,6,8]){
+      const [x,y,a,b]=die[i]
+      moving.fixing([x*.59+a*.41,y*.59+b*.41,z+.067],out,.009,s)
+    }
+    for(const x of [1.037,1.092,1.147]){
+      h.loft('trim',[[x,-.081,-.057,.051,z],[x+.013,-.078,-.022,.051,z],
+        [x+.038,-.073,-.048,.05,z]],s)
+    }
+    for(const x of [.305,.461,.695]){
+      h.disc('steel',x,.034,z,.069,.032,18,s,true)
+      base.fixing([x+.014,.103,z],up,.009,s)
+    }
+    for(const x of [.814,.899])base.fixing([x,.145,z],up,.011,s)
+    base.rod('steel',[.275,-.067,.153],[.834,-.078,.165],.031,s,14)
+    base.rod('trim',[.473,-.07,.158],[.704,-.076,.163],.033,s,14)
+    base.rod('steel',[.24,.098,.126],[.317,.122,.133],.021,s,14)
+    base.rod('steel',[.312,.121,.133],[.522,.126,.14],.018,s,14)
+    base.rod('steel',[.518,.126,.14],[.546,.056,z],.021,s,14)
   }
-  const turns=far?9:30
-  for(let j=0;j<3;j++){
-    const phase=Math.PI*2*j/3
-    const at=(u:number,dr:number,angle:number):Point=>{
-      const x=1.024+u*.274
-      const r=.199-.078*u-.084*u*u+dr*(1-.47*u)
-      return polar(x,r,phase+u*4.17+angle)
-    }
-    const path=Array.from({length:turns+1},(_,i)=>{
-      const u=i/turns
-      return [at(u,-.067,-.279),at(u,.006,-.19),at(u,.017,-.049),
-        at(u,.015,.12),at(u,-.058,.269)]
-    })
-    cut.shell('steel',path)
-    if(!far){
-      // A brazed edge, followed by individual square sockets and picks.
-      cut.shell('trim',Array.from({length:turns+1},(_,i)=>{
-        const u=i/turns
-        return [at(u,.004,.041),at(u,.018,.026),at(u,.02,.128),at(u,.008,.137)]
-      }))
-      for(let i=0;i<10;i++){
-        const u=(i+.34)/10,w=.022-.01*u
-        const A=at(u-.013,.002,-.051),B=at(u+.029,.033,.073),C=at(u+.057,.051,.163)
-        moving.rod('recess',A,B,w*1.22,1,8,w)
-        moving.rod('steel',at(u,.013,.006),B,w*1.072,1,7,w*.915)
-        moving.rod('trim',B,C,w*.811,1,8,w*.304)
-      }
-      moving.rod('brass',at(.084,.003,-.235),at(.129,.014,-.122),.014,1,9,.009)
-    }
-    // A replaceable three-prong pilot keeps the initial bite centred.
-    moving.rod('steel',polar(1.217,.052,phase+.09),polar(1.309,.028,phase+.584),.032,1,far?6:11,.023)
-  }
-  moving.rod('steel',[1.227,0,0],[1.311,0,0],.055,1,n,.034)
-  moving.rod('trim',[1.298,0,0],[1.35,0,0],.036,1,far?7:15,.009)
-  const rotor=t.spin=new Group()
-  t.recoil.add(rotor)
-  t.spinV=t.idleSpin=3
-  bake(index+'rotary',feed.finish(),rotor)
-  tip.position.x=1.35
+  t.action=new Group()
+  t.recoil.add(t.action)
+  t.action.position.set(.969,.035,0)
+  t.bite=.692
+  bake(index+'action',jaw.finish(),t.action)
+  tip.position.set(1.303,-.032,.187)
 }

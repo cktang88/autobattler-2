@@ -1,319 +1,403 @@
 import {trackedBeds} from '../../../shared/mountgeo.ts'
 import {coachwork} from './coachwork.ts'
-import type {Point,Surface} from './hulls.ts'
+import type {Frame,Point,Surface} from './hulls.ts'
 import type {Tooling} from './platforms.ts'
 
-// Two deep box beams carry the working load through the tracks to the
-// engine bulkhead. Between them the well is open all the way to the shoe.
-const up:Point=[0,1,0],out:Point=[0,0,1],face:Point=[1,0,0]
+const up:Point=[0,1,0],out:Point=[0,0,1]
+const sides=[-1,1]
+
+// The lower cradle ends just behind the crosshead. Leave a real channel
+// between the rails for the working tool and its two moving wear shoes.
 export function breacher(h:Tooling,far:boolean,offset:boolean){
-  const {loft,block,disc,grille}=h
-  const {rod,fixing,plate}=coachwork(h,far)
-  const n=far?9:24
-  loft('steel',[[-.492,.012,.09,.176],[-.416,-.076,.183,.315],
-    [-.084,-.102,.206,.343],[.152,-.083,.035,.322],[.362,-.073,.02,.292],
-    [.474,-.079,-.021,.213]],1,.214)
-  loft('recess',[[-.491,.064,.149,.226],[-.321,.078,.223,.348],
-    [-.123,.062,.249,.326],[.029,.049,.185,.245],[.115,.038,.096,.182]])
-  // A stepped power pack. Paired downward exhausts keep the trailing air
-  // intake above the tracks, away from spoil and grit from the claw.
-  loft('armor',[[-.507,.109,.15,.157],[-.463,.102,.211,.234],
-    [-.318,.127,.24,.277],[-.183,.152,.247,.303]])
-  loft('steel',[[-.412,.194,.231,.086],[-.28,.212,.268,.092],[-.174,.217,.244,.081]])
-  block('recess',-.369,.234,0,.15,.009,.128,1,.17)
-  grille(-.366,.244,0,.134,.113,1)
-  block('steel',-.256,.256,0,.064,.014,.126,1,.14)
-  for(const s of [-1,1]){
-    const cab=!offset||s===1
-    // Wheelhouse is a rolled upper lip, dark recessed belt gap, and
-    // three pinned armor sections. The forward panel folds away from
-    // the tensioner and the rear section carries the filter screen.
-    loft('steel',[[-.487,.031,.104,.052,.326],[-.394,.034,.16,.112,.371],
-      [-.217,.043,.181,.13,.368],[.208,.055,.134,.124,.367],
-      [.368,.064,.107,.095,.368],[.462,.034,.068,.066,.326]],s,.18)
-    loft('armor',[[-.488,.097,.119,.054,.333],[-.428,.103,.181,.096,.367],
-      [-.318,.113,.194,.111,.37],[-.251,.121,.201,.107,.37],
-      [-.192,.112,.185,.084,.356]],s)
-    loft('steel',[[-.396,-.021,.088,.022,.454],[-.304,-.079,.124,.027,.466],
-      [.179,-.084,.128,.024,.464],[.334,-.052,.083,.013,.468]],s)
-    const p=.48
-    plate('armor',[[-.383,.061,p],[-.332,.094,p],[-.187,.093,p],[-.159,.041,p],
-      [-.199,-.071,p],[-.331,-.043,p]],out,.014,s,.006)
-    plate('armor',[[-.182,.095,p],[.044,.095,p],[.011,-.047,p],
-      [-.041,-.077,p],[-.181,-.067,p],[-.148,.037,p]],out,.017,s,.006)
-    plate('armor',[[.055,.095,p],[.25,.095,p],[.232,.013,p],
-      [.171,-.05,p],[.025,-.059,p]],out,.019,s,.007)
-    plate('steel',[[.183,-.043,p],[.241,.02,p],[.259,.091,p],
-      [.333,.061,p],[.344,.011,p],[.307,-.021,p]],out,.014,s,.006)
-    // Reinforcement lands on the outer wall of the horn instead of
-    // bridging the exposed tensioner.
-    plate('armor',[[.228,.045,.491],[.259,.094,.491],[.314,.068,.491],
-      [.347,.019,.491],[.314,.01,.491],[.244,.024,.491]],out,.015,s,.006)
-    // An uninterrupted swept rail. Its inside edge is the wall of the
-    // sliding well. The long clear gap below it is visible in profile.
-    loft('steel',[[-.265,.086,.187,.094,.356],[-.117,.095,.228,.098,.357],
-      [.148,.093,.202,.086,.354],[.324,.047,.117,.079,.323],
-      [.408,.028,.069,.068,.292],[.483,-.066,.029,.057,.277],
-      [.513,-.092,-.026,.032,.254]],s)
-    loft('armor',[[-.241,.146,.207,.086,.37],[-.13,.156,.237,.108,.368],
-      [.059,.157,cab?.24:.192,.096,.368],[.231,.109,.165,.088,.351],
-      [.374,.053,.109,.085,.312],[.456,-.031,.054,.071,.277],
-      [.511,-.079,-.004,.045,.246]],s,.195)
-    plate('armor',[[.033,.156,.462],[.197,.176,.462],[.338,.095,.431],
-      [.356,.06,.427],[.212,.109,.45],[.047,.116,.462]],out,.008,s,.003)
-    // The colored band follows the join in the press, folding over the
-    // top corner and down onto the skirt as one continuous hard edge.
-    const cap=cab?.239:.206
-    loft('team',[[-.124,.117,.238,.098,.377],[-.052,.111,cap,.106,.37]],s,.095)
-    plate('team',[[-.12,.094,.498],[-.047,.094,.498],[.01,-.069,.498],
-      [-.071,-.069,.498]],out,.004,s)
-    plate('team',[[-.125,.157,.477],[-.053,.158,.477],[-.044,.09,.499],
-      [-.12,.09,.499]],out,.004,s)
-    loft('steel',[[.174,.101,.192,.032,.282],[.357,.066,.121,.043,.251],
-      [.499,-.086,.011,.025,.219]],s)
-    // The auger drive's accumulator and high-pressure hard lines are
-    // protected by a split shroud. The opposite shoulder carries the
-    // return cooler. Both are omitted under the offset projector's race.
-    if(!offset){
-      const y=(x:number)=>.262-.421*x
-      if(s<0){
-        loft('steel',[[.017,.184,.246,.057,.36],[.083,.152,.246,.081,.36],
-          [.243,.122,.188,.073,.353],[.292,.099,.135,.039,.328]],s,.2)
-        rod('steel',[.044,.253,.363],[.228,.178,.363],.044,s,n)
-        rod('armor',[.067,.247,.363],[.195,.195,.363],.039,s,n)
-        rod('steel',[.19,.197,.363],[.217,.184,.363],.047,s,n)
-        rod('recess',[.212,.185,.363],[.241,.172,.363],.032,s,n)
-        if(!far){
-          for(const x of [.084,.165]){
-            rod('steel',[x,y(x)+.012,.363],[x+.015,y(x)+.006,.363],.046,s,16)
-            fixing([x+.008,y(x)+.056,.363],[.4,1,0],.008,s)
-          }
-          for(const z of [.35,.377]){
-            rod('steel',[.214,.191,z],[.263,.169,z],.01,s)
-            rod('trim',[.256,.172,z],[.316,.141,z-.023],.007,s)
-            rod('steel',[.314,.143,z-.023],[.339,.111,z-.044],.011,s)
-          }
-          rod('steel',[.058,.261,.365],[.033,.27,.314],.013,s)
-          rod('steel',[.033,.27,.314],[.021,.172,.253],.011,s)
-        }
-      }else{
-        const quad=(a:number,b:number,l:number,r:number):Point[]=>[
-          [a,y(a),l],[a,y(a),r],[b,y(b),r],[b,y(b),l]]
-        plate('steel',quad(.014,.287,.301,.42),up,.014,s,.005)
-        plate('recess',quad(.051,.236,.313,.41),up,.017,s)
-        if(!far){
-          for(let i=0;i<8;i++){
-            const u=.058+i*.022
-            rod('steel',[u,y(u)+.021,.319],[u,y(u)+.021,.404],.007,s,6)
-          }
-          rod('steel',[.048,.264,.313],[.244,.178,.313],.011,s)
-          for(const x of [.033,.256])fixing([x,y(x)+.018,.37],[.4,1,0],.008,s)
-        }
-      }
-    }
-    // Driver's armored picture window or a lowered power bus on the gun fit.
-    if(cab){
-      loft('armor',[[-.313,.128,.218,.101,.211],[-.204,.147,offset?.278:.32,.128,.229],
-        [-.066,.121,offset?.273:.318,.154,.2],[.042,.076,offset?.225:.234,.133,.178]],s,.135)
-      const x=-.174
-      block('steel',x,.197,.361,.151,.061,.061,s,.19)
-      block('recess',x,.215,.396,.113,.054,.012,s)
-      for(let i=0;i<(far?1:4);i++){
-        const y=.213+.014*i
-        rod('steel',[x-.058,y,.406],[x+.058,y,.406],.005,s,6)
-      }
-    }
-    grille(-.372,.197,.332,.104,.113,s)
-    block('recess',-.491,.046,.164,.031,.104,.199,s,.14)
-    for(const z of [.124,.205]){
-      disc('steel',-.524,.103,z,.043,.043,n,s,true)
-      disc('recess',-.526,.103,z,.031,.023,n,s,true)
-      if(!far)for(const a of [-1,1])block('steel',-.529,.101+a*.011,z,.009,.005,.056,s)
-    }
-    // Replaceable horn skins and a low split guard. A sheared shoe
-    // can leave the channel downward without pulling the grapple.
-    loft('steel',[[.344,-.011,.071,.067,.377],[.423,-.064,.022,.089,.329],
-      [.492,-.168,-.021,.106,.308],[.548,-.191,-.089,.072,.301]],s,.168)
-    loft('armor',[[.346,.03,.115,.087,.338],[.417,-.014,.073,.094,.329],
-      [.493,-.129,.003,.1,.32],[.535,-.168,-.045,.084,.314],
-      [.553,-.171,-.089,.062,.292]],s,.174)
-    loft('steel',[[.351,-.126,-.065,.089,.165],[.512,-.156,-.131,.169,.188],
-      [.559,-.186,-.151,.184,.19]],s)
-    block('trim',.555,-.183,.18,.014,.011,.339,s,.21)
-    block('recess',.539,-.091,.319,.022,.034,.079,s,.205)
-    block('light',.552,-.078,.32,.006,.011,.05,s)
-    if(far)continue
-    // Layered service cutouts. A shallow overhang shields the latch.
-    block('steel',-.269,-.019,.495,.124,.093,.007,s,.25)
-    block('recess',-.265,-.008,.5,.098,.072,.006,s)
-    for(let i=0;i<4;i++)rod('steel',[-.313,.004+.016*i,.508],[-.215,.004+.016*i,.508],.005,s,6)
-    for(const x of [-.323,-.162,.035,.205,.288]){
-      rod('steel',[x-.012,.102,.479],[x+.017,.102,.479],.011,s,9)
-      fixing([x,.067,.498],out,.005,s)
-      fixing([x,x<-.25||x>.25?-.016:-.041,.498],out,.005,s)
-    }
-    rod('steel',[.026,-.06,.5],[.157,-.052,.5],.007,s)
-    rod('steel',[.066,.109,.459],[.251,.11,.456],.008,s)
-    plate('steel',[[.073,.073,.498],[.187,.073,.498],[.173,.014,.498],
-      [.135,-.015,.498],[.059,-.015,.498]],out,.011,s,.006)
-    plate('armor',[[.087,.067,.508],[.172,.067,.508],[.16,.014,.508],
-      [.073,.014,.508]],out,.008,s,.004)
-    rod('steel',[.102,.039,.522],[.146,.039,.522],.006,s,8)
-    for(const x of [.084,.162])fixing([x,.054,.516],out,.005,s)
-    for(const x of [-.146,.035,.226]){
-      const y=x<0?-.065:-.048
-      block('steel',x,y,.49,.036,.023,.024,s,.205)
-      rod('trim',[x-.013,y+.01,.507],[x+.013,y+.01,.507],.004,s)
-    }
-    rod('steel',[.259,.135,.428],[.391,.064,.391],.01,s)
-    plate('steel',[[.345,.094,.274],[.366,.088,.373],[.445,.043,.367],
-      [.421,.045,.284]],up,.012,s,.004)
-    for(const u of [.359,.394])fixing([u,.1-(u-.359)*.59,.33],[.58,1,0],.007,s)
-    // Fairlead, steel sacrificial cap, lifting eyes and blade locks.
-    for(const x of [-.277,-.06]){
-      for(const a of [-1,1])rod('steel',[x+.018*a,.209,.431],[x+.018*a,.246,.431],.005,s)
-      rod('trim',[x-.02,.244,.431],[x+.02,.244,.431],.005,s)
-    }
-    for(let j=0;j<3;j++){
-      rod('steel',[.118,.141-j*.008,.451],[.191,.139-j*.008,.45],.0038,s,6)
-      rod('recess',[.303,.109-j*.012,.437],[.349,.084-j*.012,.427],.004,s,6)
-    }
-    for(const [x,y,z] of [[.123,cab?.212:.183,.329],[.219,.17,.344],[.322,.125,.316],[.409,.077,.298]]){
-      fixing([x,y,z],[.35,1,0],.006,s)
-    }
-    for(let j=0;j<5;j++){
-      const z=.052+j*.059
-      rod('steel',[.45,-.106,z],[.552,-.151,z],.007,s,6)
-      fixing([.534,-.142,z],[.33,1,0],.007,s)
-    }
-    for(let j=0;j<3;j++){
-      const y=-.055+j*.016
-      rod('recess',[.436,y,.419],[.484,y-.026,.421],.0057,s,6)
-    }
-    const hook:Point[]=[[.467,-.025,.34],[.492,-.016,.349],[.501,-.038,.349],
-      [.497,-.071,.349],[.481,-.079,.349],[.461,-.071,.338],[.467,-.025,.34]]
-    rod('steel',[.489,-.093,.357],[.523,-.099,.415],.023,s,n)
-    const eye=([x,y,z]:Point):Point=>[x+.043,y-.064,z+.063]
-    for(let i=1;i<hook.length;i++)rod('brass',eye(hook[i-1]),eye(hook[i]),.007,s)
-    rod('steel',[-.464,.02,.343],[-.49,-.004,.351],.018,s)
-    block('recess',-.464,.114,.313,.021,.043,.133,s)
-    block('heat',-.476,.126,.314,.011,.011,.086,s)
-    rod('steel',[-.444,.195,.259],[-.292,.221,.259],.008,s)
-    for(const x of [-.451,-.318])fixing([x,x<-.35?.205:.237,.213],up,.006,s)
+  h.loft('steel',[[-.499,.014,.078,.132],[-.401,-.089,.148,.285],
+    [-.16,-.122,.194,.348],[-.043,-.126,.165,.345],[.052,-.116,.039,.314],
+    [.153,-.096,-.014,.301],[.216,-.067,-.045,.248]],1,.214)
+  h.loft('recess',[[-.437,.055,.152,.156],[-.326,.071,.186,.264],
+    [-.194,.046,.213,.322],[-.084,.037,.208,.327],[.024,.014,.138,.222]])
+  for(const s of sides){
+    arm(h,s,far,offset && s<0)
+    cooler(h,s,far,offset)
   }
-  if(offset){
-    // The projector rises over these filters on traverse. Its pivot stays
-    // at the left final drive to keep the cockpit on the opposite side.
-    const x=trackedBeds.crab.ring,z=trackedBeds.crab.gunSide
-    loft('steel',[[-.182,.097,.194,.113,z],[-.02,.055,.214,.231,z],
-      [.219,.015,.21,.213,z],[.362,.006,.117,.118,z],[.489,-.03,.004,.063,z]])
-    loft('armor',[[.065,.041,.17,.128,.172],[.153,.034,.217,.123,.176],
-      [.315,.026,.148,.116,.177],[.452,-.045,.051,.045,.169]],1,.2)
-    grille(.153,.22,.171,.122,.137,1)
-    // The bearing sits down inside a welded plinth. The two outboard
-    // braces wrap the final drive and carry the load into the left track.
-    // Stay under the swivelling feed loop even at maximum depression.
-    loft('steel',[[-.078,.128,.164,.12,z],[-.011,.096,.215,.206,z],
-      [.162,.067,.218,.229,z],[.271,.051,.184,.19,z],[.373,.018,.098,.123,z]],1,.23)
-    const race=(a:number,r:number,y:number):Point=>[x+.7174*r*Math.sin(a),y,z+r*Math.cos(a)]
-    const band=(tag:Surface,...profile:[number,number][])=>{
-      h.shell(tag,profile.map(([r,y])=>Array.from({length:n*2},(_,i)=>race(Math.PI*i/n,r,y))))
-    }
-    band('steel',[.221,.163],[.209,.217],[.196,.227])
-    band('recess',[.192,.223],[.189,.24])
-    band('steel',[.172,.236],[.169,.245],[.158,.25])
-    band('rubber',[.148,.248],[.141,.254])
-    for(const a of [.33,1.17,2.04,2.81,3.58,4.35,5.17,5.87]){
-      // Segment joints are deliberate service breaks in the outer race.
-      // Each keeper is stepped up from the sloping skirt to the captive lip.
-      const end=a>5.5?.279:.32
-      const sector=(r:number,y:number,d:number):Point[]=>[
-        race(a-d,r,y),race(a,r+.006,y),race(a+d,r,y),
-        race(a+d*.92,.171,y),race(a-d*.92,.171,y),
-      ]
-      h.shell('steel',[sector(.239,.181,end),sector(.218,.222,end),sector(.214,.232,end-.025)])
-      if(far)continue
-      for(const b of [a-.166,a+.166])fixing(race(b,.195,.232),up,.008)
-    }
-    for(const side of [-1,1]){
-      const c=side*.085
-      loft('armor',[[.073+c,.105,.181,.055,.354],[.109+c,.113,.207,.068,.351],
-        [.162+c,.112,.205,.065,.342],[.19+c,.102,.154,.054,.337]],-1,.23)
-      if(far)continue
-      plate('recess',[[.1+c,.202,-.357],[.113+c,.206,-.38],
-        [.154+c,.204,-.378],[.159+c,.202,-.356]],up,.004)
-      fixing([.133+c,.21,-.369],up,.009)
-    }
-    if(!far){
-      // Two narrow pressure lines leave the fixed side of the union
-      // and enter the access cover behind the gun.
-      for(const r of [.226,.244]){
-        const points:Point[]=[[-.126,.254,z+r*.4],[-.07,.257,z+r*.41],
-          race(-1.05,r,.224),race(-.64,r,.222),race(-.24,r,.204)]
-        for(let i=1;i<points.length;i++)rod('trim',points[i-1],points[i],.005)
-        rod('steel',points[0],points[1],.01)
-      }
-    }
-    loft('armor',[[-.207,.189,.263,.151],[-.05,.17,.267,.183],[.057,.122,.195,.139]])
-    if(!far){
-      rod('steel',[.245,.172,.232],[.403,.083,.214],.009)
-      rod('trim',[.331,.132,.222],[.434,.067,.214],.006)
-      for(const z of [.139,.244])disc('steel',.068,.222,z,.018,.027,10)
-      rod('steel',[-.283,.258,.084],[-.124,.276,.094],.007)
+  powerUnit(h,far,offset)
+  if(offset) projectorWell(h,far)
+  else doghouse(h,far)
+}
+
+// Each side is a continuous boxed spar rising above the sprocket, a
+// replaceable cheek over the idler and three sections of stand-off skirt.
+function arm(h:Tooling,s:number,far:boolean,low:boolean){
+  const {loft,block}=h, {plate,fixing,rod}=coachwork(h,far)
+  const high=(y:number)=>low?y*.80:y
+  loft('steel',[[-.486,.032,.109,.052,.339],[-.409,.032,.151,.104,.371],
+    [-.26,.039,.157,.122,.361],[-.044,.052,.176,.129,.349],
+    [.113,.039,.154,.124,.366],[.25,.024,.15,.118,.365],
+    [.38,.013,.097,.092,.342],[.471,-.067,.047,.076,.321],
+    [.53,-.157,-.043,.038,.282]],s,.18)
+  loft('steel',[[-.41,-.025,.075,.022,.45],[-.303,-.072,.112,.027,.465],
+    [.173,-.086,.132,.028,.464],[.342,-.029,.092,.016,.458]],s)
+  const side=(tag:Surface,pts:[number,number][],depth:number=.018,z=.479)=>{
+    plate(tag,pts.map(([x,y])=>[x,y,z]),out,depth,s,.005)
+  }
+  side('armor',[[-.411,.053],[-.348,.103],[-.216,.112],[-.173,.051],
+    [-.207,-.047],[-.275,-.071],[-.374,-.022]])
+  side('armor',[[-.204,.112],[-.022,.115],[.026,.041],[-.004,-.079],
+    [-.193,-.056],[-.16,.05]])
+  side('armor',[[-.011,.117],[.182,.132],[.252,.075],[.203,-.042],
+    [.146,-.074],[.008,-.081],[.042,.04]])
+  side('steel',[[.22,-.029],[.267,.071],[.215,.119],[.291,.112],[.364,.049],
+    [.326,.007]],.013,.478)
+
+  // The upper crown draws inward twice, first at the compressor opening,
+  // then around the front wheel. A break over the idler lets the shroud
+  // lift off without disturbing the main hydraulic lines.
+  const cap=(tag:Surface,frames:Frame[])=>loft(tag,frames.map(([x,b,t,r,z])=>
+    [x,b,high(t),r,z]),s,.23)
+  cap('armor',[[-.31,.099,.21,.093,.36],[-.245,.102,.231,.11,.357],
+    [-.205,.105,.235,.086,.385],[-.139,.109,.239,.053,.413],
+    [-.019,.115,.242,.061,.412],[.05,.113,.241,.093,.388],
+    [.113,.094,.242,.115,.366]])
+  cap('team',[[.109,.086,.243,.115,.367],[.161,.09,.232,.115,.366]])
+  cap('armor',[[.158,.092,.231,.115,.365],[.212,.091,.22,.115,.364],
+    [.313,.075,.175,.107,.358],[.355,.06,.152,.097,.347]])
+  side('team',[[.104,.124],[.159,.128],[.127,-.077],[.062,-.079]],.004,.497)
+  plate('team',[[.109,high(.218),.482],[.16,high(.206),.48],
+    [.159,.125,.498],[.104,.121,.498]],out,.004,s)
+  loft('steel',[[.249,-.035,.069,.082,.333],[.383,-.076,.116,.091,.334],
+    [.468,-.156,.01,.084,.319],[.535,-.18,-.076,.05,.283]],s,.22)
+  cap('armor',[[.36,.003,.15,.096,.346],[.406,-.029,.117,.091,.339],
+    [.47,-.097,.042,.082,.326],[.529,-.173,-.046,.061,.301],
+    [.553,-.173,-.104,.036,.272]])
+  // Tungsten edge just outside each translating toe. The forefoot ends
+  // short of the tip of the tool throughout its travel.
+  loft('steel',[[.472,-.156,-.093,.068,.302],[.532,-.181,-.109,.055,.29],
+    [.561,-.186,-.153,.034,.27]],s,.18)
+  block('recess',.486,.001,.329,.016,.031,.075,s,.21)
+  block('light',.498,.009,.329,.007,.011,.054,s)
+  if(far)return
+  // An inspection panel sits down in the filler's shallow rebate.
+  // Cut the two covers along different inclines on either side of the
+  // band. The seams terminate at steel piano hinges under the lip.
+  const cover=(corners:[number,number][],y:(x:number)=>number)=>{
+    const points=corners.map(([x,z]):Point=>[x,high(y(x)),z])
+    plate('steel',points,up,.004,s,.001)
+    const cx=corners.reduce((a,p)=>a+p[0],0)/corners.length
+    const cz=corners.reduce((a,p)=>a+p[1],0)/corners.length
+    plate('armor',points.map(([x,v,z])=>[x+(cx-x)*.045,v+.003,z+(cz-z)*.09]),up,.004,s,.002)
+  }
+  cover([[-.116,.399],[-.089,.383],[.018,.363],[.079,.363],[.092,.396],
+    [.074,.437],[-.089,.438],[-.116,.427]],x=>.241+.016*x)
+  cover([[.192,.302],[.246,.288],[.314,.296],[.329,.326],[.293,.4],
+    [.196,.424],[.18,.406]],x=>.299-.389*x)
+  for(const [x,y] of [[-.09,.244],[.066,.246],[.226,.214],[.297,.185]]){
+    const z=x>.1?.331:.412
+    block('steel',x,high(y)+.002,z,.017,.007,.031,s,.21)
+    rod('trim',[x,high(y)+.009,z-.009],[x,high(y)+.009,z+.009],.003,s,7)
+  }
+  // The removable center skirt wraps a roller inspection slot. The
+  // back grate extends through the bottom corner of the rear plate.
+  side('steel',[[-.364,.014],[-.31,.046],[-.231,.039],[-.234,-.023],[-.302,-.039],[-.357,-.01]],.009,.495)
+  side('recess',[[-.341,.009],[-.318,.033],[-.25,.027],[-.255,-.012],[-.309,-.022],[-.34,-.005]],.008,.5)
+  for(let j=0;j<4;j++){
+    const x=-.325+j*.019
+    rod('steel',[x-.007,-.013,.509],[x+.011,.029,.509],.005,s,7)
+  }
+  side('steel',[[-.122,.052],[-.048,.056],[-.023,.02],[-.036,-.036],[-.116,-.033],[-.139,.013]],.011,.496)
+  side('armor',[[-.119,.045],[-.055,.049],[-.031,.02],[-.043,-.027],[-.113,-.028],[-.131,.011]],.01,.501)
+  rod('steel',[-.104,.022,.513],[-.068,.022,.513],.005,s,9)
+  for(const x of [-.109,-.062])rod('trim',[x,.015,.511],[x,.015,.518],.006,s,7)
+  for(const [x,y] of [[-.32,.079],[-.233,.074],[-.126,.079],[-.046,.082],
+    [.041,.073],[.181,.076],[.246,.046]]){
+    block('steel',x,y-.016,.498,.022,.032,.006,s,.19)
+    block('recess',x,y-.011,.501,.013,.023,.003,s,.14)
+    rod('trim',[x+.001,y-.007,.507],[x+.001,y+.006,.507],.004,s,7)
+    rod('steel',[x-.007,y+.008,.508],[x+.008,y+.008,.508],.004,s,7)
+  }
+  for(const x of [-.3,-.1,.145]){
+    rod('steel',[x-.024,.118,.473],[x+.024,.118,.473],.011,s,10)
+    rod('trim',[x-.009,.118,.473],[x+.009,.118,.473],.012,s,10)
+  }
+  const shackle:Point[]=[[.456,-.065,.392],[.461,-.03,.396],[.475,-.033,.393],
+    [.483,-.061,.39],[.476,-.085,.392],[.46,-.089,.395],[.456,-.065,.392]]
+  rod('steel',[.451,-.061,.362],[.459,-.062,.404],.014,s)
+  for(let i=1;i<shackle.length;i++)rod('brass',shackle[i-1],shackle[i],.005,s,8)
+  for(const x of [-.367,-.238,-.048,.165,.224])fixing([x,-.024,.498],out,.006,s)
+}
+
+// An air path from the raised mouth through a fin pack into the final
+// drives. The slats are hinged in lightMechanisms. The lower projector
+// installation needs a shallower intake under its traverse envelope.
+function cooler(h:Tooling,s:number,far:boolean,gun:boolean){
+  const {loft,block}=h, {rod,fixing,plate}=coachwork(h,far)
+  const t=gun?.228:.347, w=gun?.163:.177
+  loft('steel',[[-.511,.061,.134,.056,.287],[-.462,.052,.16,.108,.316],
+    [-.31,.091,.208,.131,.321],[-.22,.089,.19,.144,.309]],s,.19)
+  loft('armor',[[-.482,.104,t-.064,.062,.308],[-.434,.12,t-.005,.097,.313],
+    [-.346,.146,t,.113,.317],[-.328,.142,t-.004,.112,.317]],s,.17)
+  // Recessed intake face and two thin folded sides.
+  loft('recess',[[-.351,.153,t-.012,.092,.316],[-.327,.149,t-.009,.092,.316],
+    [-.237,.127,w+.012,.088,.316]],s,.08)
+  for(const j of sides){
+    const z=.316+j*.097
+    loft('armor',[[-.369,.148,t-.007,.016,z],[-.328,.149,t-.005,.018,z],
+      [-.248,.13,w+.026,.021,z],[-.219,.137,w+.01,.015,z]],s,.22)
+  }
+  loft('steel',[[-.269,.144,w+.009,.108,.316],[-.223,.153,w+.018,.113,.316],
+    [-.208,.125,w+.004,.093,.323]],s,.15)
+  const vent=(tag:Surface,x:number,y:number,r:number,end:number)=>
+    rod(tag,[x,y,.294],[end,y,.294],r,s,far?9:22,r*.91)
+  vent('steel',-.446,.097,.054,-.504)
+  vent('recess',-.5,.097,.041,-.509)
+  block('recess',-.474,.128,.36,.026,.033,.062,s,.1)
+  block('heat',-.487,.137,.36,.006,.011,.046,s)
+  if(far){
+    for(let j=0;j<3;j++){
+      const x=-.327+j*.031, y=t-.007-(t-w)*j*.294
+      rod('steel',[x,y,.225],[x,y,.407],.009,s,6)
     }
     return
   }
-  // The front glass and its steel cheeks tuck behind the transverse pin.
-  loft('armor',[[-.281,.168,.268,.165],[-.171,.149,.332,.26],
-    [-.06,.088,.332,.279],[.043,.087,.221,.216]])
-  function window(tag:Surface,c:number,w:number,y:number,t:number,b:number,s:number){
-    const at=(z:number,k:number):Point=>[.254-.952*k,k,z]
-    plate(tag,[at(c-w,y),at(c+w-.021,y),at(c+w,t),at(c-w+.006,t)],face,b,s,.005)
+  plate('steel',[[-.457,t-.029,.31],[-.432,t-.004,.236],[-.369,t+.001,.222],
+    [-.356,t+.001,.384],[-.415,t-.003,.399]],up,.006,s,.003)
+  rod('steel',[-.342,t-.002,.211],[-.342,t-.002,.42],.011,s,10)
+  for(const z of [.261,.374]){
+    fixing([-.401,t+.002,z],up,.006,s)
+    rod('steel',[-.481,.078,z],[-.518,.074,z],.012,s,10)
   }
-  for(const s of [-1,1]){
-    window('steel',.113,.112,.218,.322,.015,s)
-    window('glass',.113,.101,.232,.311,.023,s)
-    window('recess',.114,.09,.247,.296,.025,s)
-    loft('steel',[[.008,.069,.165,.116,.145],[.096,.041,.185,.092,.148],
-      [.177,.038,.175,.061,.174],[.296,.044,.113,.029,.204]],s,.198)
-    // Armored eyebrow, corner glasses and staggered roof hatches.
-    loft('steel',[[-.141,.318,.34,.131,.122],[-.051,.31,.345,.14,.121],
-      [-.014,.308,.328,.124,.123]],s)
-    loft('armor',[[-.185,.326,.351,.104,.108],[-.127,.318,.37,.117,.114],
-      [-.046,.319,.363,.126,.129],[-.006,.318,.34,.126,.132]],s)
-    loft('recess',[[-.164,.354,.373,.083,.113],[-.061,.352,.373,.089,.123]],s)
-    block('armor',-.114,.365,.12,.093,.018,.163,s,.242)
-    rod('steel',[-.025,.334,.223],[.06,.223,.229],.015,s,far?6:10)
-    const edge:Point=[.6,.75,.54]
-    plate('steel',[[-.061,.318,.238],[-.102,.298,.302],[-.025,.239,.319],
-      [.032,.22,.234]],edge,.021,s,.004)
-    plate('glass',[[-.056,.314,.247],[-.092,.293,.302],[-.023,.253,.318],
-      [.016,.237,.25]],edge,.023,s,.004)
-    if(far)continue
-    for(const z of [.079,.208])fixing([-.018,.307,z],[1,.91,0],.005,s)
-    rod('steel',[.043,.244,.033],[.024,.261,.102],.006,s)
-    rod('trim',[.033,.251,.057],[.025,.26,.178],.003,s,6)
-    for(const x of [-.176,-.113])disc('steel',x,.322,.209,.009,.018,n,s)
-    for(const x of [-.165,-.114]){
-      rod('steel',[x,.388,.081],[x,.388,.155],.006,s)
-      for(const z of [.081,.155])fixing([x,.383,z],up,.01,s)
+  for(const y of [.075,.09,.105,.12])rod('steel',[-.509,y,.264],[-.509,y,.324],.004,s,6)
+  for(const a of [.448,.407,.362]){
+    fixing([-a,t-.066,a>.42?.414:.431],out,.005,s)
+  }
+  for(const z of [.216,.416])rod('steel',[-.278,w+.026,z],[-.214,w+.019,z+.014],.007,s,8)
+}
+
+// A narrow removable spine between the two fan cases. Lower the whole
+// installation for the rotating projector. Leave its bellows stroke free.
+function powerUnit(h:Tooling,far:boolean,gun:boolean){
+  const {loft,disc,block}=h, {fixing,rod}=coachwork(h,far)
+  const t=gun?.224:.257,n=far?8:20
+  loft('steel',[[-.526,.058,t-.048,.075],[-.471,.063,t-.013,.114],
+    [-.344,.121,t,.122],[-.223,.134,t-.005,.125]],1,.15)
+  loft('recess',[[-.482,t-.019,t-.006,.071],[-.297,t-.021,t+.005,.085]])
+  h.grille(-.421,t,.001,.091,.133,1)
+  for(const s of sides){
+    loft('steel',[[-.489,t-.037,t+.009,.012,.085],[-.295,t-.015,t+.012,.012,.098]],s)
+    // A pass-through for the recovery eye. Both legs seat in a casting.
+    block('steel',-.483,t-.024,.044,.064,.027,.047,s,.15)
+    const eye:Point[]=[[-.492,t-.012,.044],[-.492,t+.022,.044],
+      [-.492,t+.039,.031],[-.492,t+.039,0]]
+    for(let j=1;j<eye.length;j++)rod('steel',eye[j-1],eye[j],.012,s,far?6:12)
+    loft('steel',[[-.444,.123,.166,.084,.176],[-.313,.132,.186,.088,.182],
+      [-.254,.086,.198,.061,.163]],s)
+    if(!far){
+      for(const z of [.122,.18]){
+        rod('recess',[-.454,.17,z],[-.242,.194,z],.022,s)
+        rod('trim',[-.436,.184,z],[-.217,.209,z],.011,s)
+        for(const x of [-.41,-.31]){
+          const a=.186+(x+.41)*.111
+          rod('steel',[x,a,z],[x+.017,a+.002,z],.018,s)
+        }
+      }
+      block('steel',-.46,.127,.145,.079,.052,.109,s,.16)
+      rod('recess',[-.484,.133,.145],[-.511,.133,.145],.037,s,n)
+      for(const y of [.116,.134,.152])rod('steel',[-.511,y,.119],[-.511,y,.171],.005,s)
     }
-    for(let j=0;j<3;j++)rod('steel',[-.257+j*.025,.289+j*.012,.031],
-      [-.257+j*.025,.289+j*.012,.205],.005,s)
-    rod('steel',[.041,.237,.035],[.051,.218,.091],.005,s)
-    rod('steel',[.043,.232,.054],[.039,.244,.18],.004,s)
-    rod('steel',[.093,.055,.196],[.406,-.033,.141],.013,s)
-    rod('trim',[.286,.001,.169],[.394,-.027,.143],.006,s)
   }
-  // Offset stereo head on a protected stem. All glazing is hooded.
-  disc('steel',-.085,.199,.32,.041,.115,n,-1)
-  disc('recess',-.085,.313,.32,.029,.038,n,-1)
-  loft('steel',[[-.128,.334,.381,.062,.317],[-.093,.328,.397,.071,.317],
-    [-.046,.327,.395,.066,.317]],-1,.173)
-  block('armor',-.089,.39,.316,.091,.016,.139,-1,.23)
-  for(const a of [-1,1]){
-    disc('recess',-.052,.359,.318+a*.031,.03,.016,n,-1,true)
-    disc('glass',-.044,.359,.318+a*.031,.021,.013,n,-1,true)
-    if(a===1)disc('light',-.036,.359,.318+a*.031,.006,.007,n,-1,true)
+  disc('steel',-.322,t-.011,0,.057,.026,n)
+  disc('armor',-.322,t+.012,0,.046,.011,n)
+  if(far)return
+  for(let j=0;j<8;j++){
+    const a=Math.PI*(j+.5)/4
+    fixing([-.322+.038*Math.sin(a),t+.023,.038*Math.cos(a)],up,.005)
   }
+  block('steel',-.322,t+.019,0,.036,.009,.007,1,.1)
+}
+
+function doghouse(h:Tooling,far:boolean){
+  const {loft,disc}=h,{plate,rod,fixing}=coachwork(h,far)
+  const n=far?8:22
+  // A single butterfly casting with a spine and two separate service
+  // doors. Its leading lip overhangs the sloped optical block below.
+  loft('steel',[[-.294,.137,.241,.077],[-.223,.128,.316,.124],
+    [-.113,.125,.316,.179],[-.039,.128,.307,.128],[.033,.085,.249,.045]])
+  loft('recess',[[-.14,.24,.298,.142],[-.057,.238,.314,.136],
+    [.002,.239,.307,.084],[.025,.24,.296,.05]])
+  loft('glass',[[-.094,.253,.299,.134],[-.038,.252,.302,.128],
+    [.004,.247,.292,.085],[.031,.251,.291,.045]],1,.12)
+  const frames=[
+    [-.27,.275,.353,.086],[-.226,.302,.386,.119],[-.152,.307,.403,.165],
+    [-.094,.302,.398,.196],[-.051,.302,.386,.16],[-.032,.298,.38,.117],
+    [.024,.288,.354,.069],[.046,.287,.337,.031],[.049,.302,.325,.017]
+  ]
+  h.shell('armor',frames.map(([x,b,t,r])=>{
+    const y=t-r*.25
+    return [[x,b,-r+.012],[x,b+.011,-r],[x,Math.max(b+.013,y-.012),-r],[x,y,-r+.012],
+      [x,t,-.009],[x,t,.009],[x,y,r-.012],[x,Math.max(b+.013,y-.012),r],
+      [x,b+.011,r],[x,b,r-.012]]
+  }))
+  for(const s of sides){
+    const near=(z:number)=>.405-.25*z
+    const door=(z:number,x:number):Point=>[x,near(z)+Math.min(0,(x+.154)*.25,-(x+.137)*.15),z]
+    plate('recess',[door(.026,-.228),door(.091,-.207),door(.151,-.118),
+      door(.107,-.079),door(.049,-.061),door(.024,-.079)],up,.007,s,.003)
+    plate('armor',[door(.032,-.219),door(.085,-.198),door(.143,-.12),
+      door(.101,-.084),door(.049,-.067),door(.03,-.082)],up,.011,s,.005)
+    // A compressor scroll, armored pressure coupling and two bent
+    // returns sit below the edges of the visor, away from the cutter.
+    loft('steel',[[-.269,.109,.196,.058,.202],[-.174,.088,.214,.107,.231],
+      [-.034,.061,.154,.094,.247],[.074,.021,.132,.071,.231]],s)
+    for(const [x,a,b,r] of [[-.176,.202,.065,.068],[-.134,.221,.049,.064]]){
+      rod('steel',[x,a,.304],[x+b,a,.304],r,s,n,r*.81)
+    }
+    for(const [x,r] of [[-.103,.069],[-.074,.064],[-.05,.055],[-.019,.032]]){
+      rod('steel',[x-.017,.206,.309],[x,.206,.309],r,s,n,r*.86)
+    }
+    disc('recess',-.024,.206,.309,.031,.011,n,s,true)
+    disc('trim',-.012,.206,.309,.016,.008,n,s,true)
+    for(let k=0;k<2;k++){
+      const z=k*.045
+      const pipe:Point[]=[[-.233,.188,.136+z],[-.196,.227,.149+z],
+        [-.077,.225,.193+z],[-.013,.211,.179+z],[.04,.207,.193+z],[.10,.205,.193+z]]
+      for(let i=1;i<pipe.length;i++)rod('trim',pipe[i-1],pipe[i],.015,s,far?6:12)
+      rod('steel',[.048,.207,.193+z],[.083,.205,.193+z],.024,s,n)
+      rod('steel',[-.135,.226,.169+z],[-.117,.226,.178+z],.022,s,n)
+      if(!far)rod('brass',[-.066,.222,.19+z],[-.058,.22,.189+z],.018,s,12)
+    }
+    if(far)continue
+    fixing([-.125,.387,.093],up,.006,s)
+    fixing([-.183,.394,.051],up,.005,s)
+    rod('steel',[-.091,.229,.331],[-.038,.227,.342],.009,s)
+    rod('trim',[-.038,.227,.342],[.019,.178,.331],.008,s)
+    rod('steel',[-.239,.277,.144],[-.208,.297,.161],.011,s)
+    rod('steel',[-.22,.274,.202],[-.174,.241,.285],.012,s)
+  }
+}
+
+// Ranged sister. The projector uses the rearmost transverse gusset for
+// its left cheek and a baffled pressure vessel on the opposite shoulder.
+function projectorWell(h:Tooling,far:boolean){
+  const {loft,grille,block}=h, {rod,fixing,plate}=coachwork(h,far)
+  const n=far?9:24
+  const x=trackedBeds.crab.ring,z=trackedBeds.crab.gunSide
+  loft('steel',[[-.182,.097,.194,.113,z],[-.02,.055,.214,.231,z],
+    [.219,.015,.21,.213,z],[.362,.006,.117,.118,z],[.489,-.03,.004,.063,z]])
+  loft('armor',[[.065,.041,.17,.128,.172],[.153,.034,.217,.123,.176],
+    [.315,.026,.148,.116,.177],[.452,-.045,.051,.045,.169]],1,.2)
+  grille(.153,.22,.171,.122,.137,1)
+  // The bearing sits down inside a welded plinth. The two outboard
+  // braces wrap the final drive and carry the load into the left track.
+  // Stay under the swivelling feed loop even at maximum depression.
+  loft('steel',[[-.078,.128,.164,.12,z],[-.011,.096,.215,.206,z],
+    [.162,.067,.218,.229,z],[.271,.051,.184,.19,z],[.373,.018,.098,.123,z]],1,.23)
+  const race=(a:number,r:number,y:number):Point=>[x+.7174*r*Math.sin(a),y,z+r*Math.cos(a)]
+  const band=(tag:Surface,...profile:[number,number][])=>{
+    h.shell(tag,profile.map(([r,y])=>Array.from({length:n*2},(_,i)=>race(Math.PI*i/n,r,y))))
+  }
+  band('steel',[.221,.163],[.209,.217],[.196,.227])
+  band('recess',[.192,.223],[.189,.24])
+  band('steel',[.172,.236],[.169,.245],[.158,.25])
+  band('rubber',[.148,.248],[.141,.254])
+  for(const a of [.33,1.17,2.04,2.81,3.58,4.35,5.17,5.87]){
+    // Segment joints are deliberate service breaks in the outer race.
+    // Each keeper is stepped up from the sloping skirt to the captive lip.
+    const end=a>5.5?.279:.32
+    const sector=(r:number,y:number,d:number):Point[]=>[
+      race(a-d,r,y),race(a,r+.006,y),race(a+d,r,y),
+      race(a+d*.92,.171,y),race(a-d*.92,.171,y),
+    ]
+    h.shell('steel',[sector(.239,.181,end),sector(.218,.222,end),sector(.214,.232,end-.025)])
+    if(far)continue
+    for(const b of [a-.166,a+.166])fixing(race(b,.195,.232),up,.008)
+  }
+  for(const side of [-1,1]){
+    const c=side*.085
+    loft('armor',[[.073+c,.105,.181,.055,.354],[.109+c,.113,.207,.068,.351],
+      [.162+c,.112,.205,.065,.342],[.19+c,.102,.154,.054,.337]],-1,.23)
+    if(far)continue
+    plate('recess',[[.1+c,.202,-.357],[.113+c,.206,-.38],
+      [.154+c,.204,-.378],[.159+c,.202,-.356]],up,.004)
+    fixing([.133+c,.21,-.369],up,.009)
+  }
+  if(!far){
+    // Two narrow pressure lines leave the fixed side of the union
+    // and enter the access cover behind the gun.
+    for(const r of [.226,.244]){
+      const points:Point[]=[[-.126,.254,z+r*.4],[-.07,.257,z+r*.41],
+        race(-1.05,r,.224),race(-.64,r,.222),race(-.24,r,.204)]
+      for(let i=1;i<points.length;i++)rod('trim',points[i-1],points[i],.005)
+      rod('steel',points[0],points[1],.01)
+    }
+  }
+  // Fixed feed bay below the swivelling receiver. The paired plungers
+  // run aft under the brow. A horseshoe shield joins the shoulder rail.
+  loft('steel',[[-.257,.113,.194,.079,.221],[-.171,.126,.213,.12,.225],
+    [-.062,.103,.182,.124,.214],[.015,.096,.17,.073,.214]],-1,.21)
+  loft('armor',[[-.238,.149,.202,.04,.253],[-.184,.164,.235,.048,.26],
+    [-.127,.159,.239,.043,.267],[-.086,.15,.206,.021,.277]],-1,.18)
+  for(const q of [0,.053]){
+    const z=.122+q
+    rod('steel',[-.247,.191,z],[-.101,.216,z],.029,-1,n,.025)
+    rod('trim',[-.115,.212,z],[-.02,.19,z-.009],.017,-1,n)
+    rod('steel',[-.04,.196,z-.008],[.012,.178,z-.009],.021,-1,n)
+    if(far)continue
+    for(const x of [-.196,-.141]){
+      const y=.191+(x+.247)*.15
+      rod('trim',[x,y,z],[x+.01,y+.001,z],.029,-1,12)
+    }
+    fixing([-.169,.236,.24+q],up,.008,-1)
+  }
+  if(!far){
+    rod('steel',[-.182,.205,.312],[-.028,.164,.288],.013,-1,13)
+    rod('trim',[-.083,.186,.297],[.046,.156,.289],.008,-1,11)
+    for(const x of [-.137,-.092,-.047])rod('steel',[x,.144,.223],[x+.031,.206,.253],.009,-1)
+  }
+  // A low slit covers the approach below the gun's swept volume. The
+  // brow overhangs the glazing and leaves room for the booster pipes.
+  loft('steel',[[-.261,.123,.218,.061,.061],[-.194,.119,.244,.151,.044],
+    [-.043,.104,.241,.162,.066],[.048,.067,.158,.082,.089]])
+  loft('glass',[[-.104,.196,.254,.104,.069],[-.027,.198,.248,.113,.073],
+    [.001,.188,.224,.073,.092]])
+  loft('armor',[[-.268,.185,.249,.093,.044],[-.206,.219,.279,.127,.045],
+    [-.122,.239,.274,.15,.049],[-.037,.232,.261,.114,.074],
+    [.014,.212,.231,.047,.081]],1,.19)
+  plate('steel',[[-.199,.281,-.021],[-.163,.278,-.036],[-.088,.271,.016],
+    [-.091,.271,.087],[-.174,.279,.091],[-.208,.281,.062]],up,.005)
+  // Use the opposite flank for a shielded cylinder instead of extending
+  // the casemate across the whole roof. Two bands bind it to the rail.
+  loft('recess',[[-.244,.144,.183,.065,.284],[-.186,.109,.219,.122,.277],
+    [.089,.055,.203,.12,.258],[.211,.032,.175,.087,.242]],1,.19)
+  const p=(x:number):Point=>[x,.209-.059*x,.276]
+  for(const [a,b,r,end,tag] of [
+    [-.226,-.194,.047,.068,'steel'],[-.194,.073,.068,.068,'steel'],
+    [.073,.11,.068,.044,'armor'],[.109,.142,.044,.028,'steel']
+  ] as const)rod(tag,p(a),p(b),r,1,n,end)
+  for(const x of [-.16,.028]){
+    rod('armor',p(x),p(x+.025),.075,1,n)
+    rod('steel',[x+.012,.182,.203],[x+.012,.258,.226],.013)
+  }
+  loft('armor',[[-.193,.104,.239,.037,.375],[-.076,.099,.268,.035,.374],
+    [.028,.16,.247,.049,.365],[.082,.147,.201,.047,.366]],1,.24)
+  for(const q of [0,.027]){
+    const path:Point[]=[[.115,.204,.277+q],[.181,.204,.277+q],[.228,.178,.252+q],
+      [.245,.173,.169+q],[.195,.191,.077+q],[.182,.19,.042+q]]
+    for(let i=1;i<path.length;i++)rod('trim',path[i-1],path[i],.01,1,far?6:12)
+    if(!far)rod('steel',path[0],path[1],.015)
+  }
+  // Angled lower armor closes under the ring and leaves two tow pockets.
+  for(const s of sides){
+    loft('steel',[[.219,-.093,.067,.152,.164],[.341,-.089,.022,.156,.165],
+      [.474,-.166,-.059,.089,.195],[.516,-.168,-.127,.052,.217]],s,.148)
+    loft('armor',[[.236,-.023,.137,.128,.155],[.336,-.042,.089,.13,.158],
+      [.439,-.132,-.031,.081,.201],[.497,-.161,-.102,.052,.218]],s,.18)
+    if(far)continue
+    rod('steel',[.33,.078,.121],[.457,-.066,.176],.011,s)
+    fixing([.393,.023,.213],[1,1,0],.008,s)
+    fixing([.428,-.017,.217],[1,1,0],.008,s)
+  }
+  if(far)return
+  for(const q of [-.011,.079])fixing([-.179,.281,q],up,.006)
+  for(const x of [-.177,-.027]){
+    rod('steel',[x,.249,.332],[x,.253,.383],.008)
+    fixing([x,.251,.35],up,.006)
+  }
+  block('steel',-.109,.258,.182,.068,.015,.057,1,.14)
 }

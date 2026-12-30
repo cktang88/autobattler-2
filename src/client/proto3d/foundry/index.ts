@@ -73,7 +73,7 @@ import { cast } from './metal.ts';
 // roof plates carry an extra faction tint on the tactical mesh.
 const enamel:Record<string,readonly [number,number]>={
   centipede:[0x617480,0x756c5d],
-  crab:[0x738187,0x847462],
+  crab:[0x536272,0x6d5e51],
   citadel:[0x9b9e98,0xa69887],
   arachne:[0x828d8d,0x917e70],
   monolith:[0x64717b,0x74665c],

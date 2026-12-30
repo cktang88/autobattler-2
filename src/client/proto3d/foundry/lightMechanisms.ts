@@ -252,42 +252,35 @@ function buggy({fixed,far,swing,move}:Shop){
   })
 }
 
-// Twin oil scavenge doors above the tracks. The breaching tool pumps
-// the rear accumulator out on contact. On the incendiary fit keep all
-// shutters below the traversing breech and slave the purge to heat.
+// Four oil cooler slats on each side. Every blade turns about its own
+// spindle. The lower projector installation has a shallower face.
 function crawler({fixed,far,swing,move}:Shop,gun:boolean){
-  if(far){
-    for(const s of sides)fixed.sides(s).stock('armor',[[-432,175,214,26,334],
-      [-383,184,225,45,342],[-324,191,219,32,349]])
-    return
-  }
+  if(far)return
+  const crest=gun?228:347, lip=gun?163:177
   for(const s of sides){
-    const {stock,rod}=fixed.sides(s)
-    stock('steel',[[-447,170,208,13,393],[-362,188,219,14,393],[-313,183,215,12,393]])
-    rod('steel',[-447,208,388],[-315,208,388],9,9,12)
-    stock('steel',[[-448,193,215,13,132],[-397,193,234,17,131],
-      [-322,192,240,13,136]],.18)
-    rod('steel',[-466,197,134],[-405,210,134],15,16)
-    rod('trim',[-508,188,134],[-446,201,134],8,10)
-    rod('trim',[-444,208,388],[-455,208,388],6,6,7)
-    rod('trim',[-329,208,388],[-338,208,388],10,10,8)
-    stock('recess',[[-457,180,219,36,134],[-427,192,228,38,135]])
-    swing('vent','yz',208,s*388,s*(gun?.122:.59),a=>{
-      const {stock,rod}=a.sides(s)
-      stock('steel',[[-436,202,211,31,345],[-395,202,218,49,342],
-        [-331,203,217,47,344],[-319,204,215,27,356]],.11)
-      stock('armor',[[-417,211,218,24,342],[-377,212,225,38,341],[-331,212,221,31,342]])
-      rod('steel',[-393,220,317],[-337,219,317],6,5)
-      stock('recess',[[-399,221,224,16,351],[-375,223,228,18,351],[-344,219,223,15,351]])
-    })
+    const {rod}=fixed.sides(s)
+    for(let i=0;i<4;i++){
+      const x=-330+i*22,y=crest-5-(crest-lip)*i*.212
+      rod('steel',[x,y,208],[x,y,422],5,5,8)
+      swing('vent','xy',x,y,gun?.345:.59,a=>{
+        const {stock,rod}=a.sides(s)
+        const drop=gun?6:14
+        stock('steel',[[x-3,y-5,y+4,89,316],[x+12,y-6-drop,y+2-drop,91,316],
+          [x+26,y-9-drop,y-4-drop,91,316]],.12)
+        rod('trim',[x+25,y-5-drop,228],[x+25,y-5-drop,404],3,3,7)
+      })
+    }
+    rod('steel',[-457,177,154],[-378,204,154],24,25,12)
+    rod('trim',[-510,163,154],[-427,191,154],13,14,12)
   }
-  move(gun?'feed':'recoil',-43,-8,0,a=>{
+  // Reaction accumulators retract alongside the heat exchanger. Their
+  // rods stay through the seals even at the end of the stroke.
+  move(gun?'feed':'recoil',-37,-11,0,a=>{
     for(const s of sides){
       const {stock,rod}=a.sides(s)
-      stock('steel',[[-503,155,194,29,135],[-477,177,216,45,133],[-449,198,219,42,131]])
-      stock('armor',[[-494,189,201,28,133],[-471,200,222,37,132],[-445,211,223,34,131]])
-      rod('steel',[-502,176,128],[-502,176,153],13)
-      rod('trim',[-502,176,153],[-502,176,162],8,8,7)
+      stock('steel',[[-488,154,189,23,153],[-458,166,212,36,153],[-427,176,220,34,153]])
+      stock('armor',[[-481,181,199,23,153],[-462,194,216,29,153],[-437,194,222,29,153]])
+      rod('steel',[-477,184,134],[-477,184,172],10,10,8)
     }
   })
 }
