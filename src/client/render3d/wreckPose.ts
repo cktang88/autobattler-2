@@ -174,8 +174,12 @@ export function updateWreck(rig:Rig,w:WreckDamage,dt:number) {
     const elevation=4*u*(1-u)*(t<.82 ? .53+rig.S*.23 : .016+rig.S*.009);
     const across=t<.82 ? u*.97 : .97+.03*u;
     for(const l of w.lifts) {
-      l.node.position.lerpVectors(l.from,l.to,across).addScaledVector(l.up,elevation);
-      l.node.quaternion.slerpQuaternions(l.start,l.end,Math.min(t/.82,1));
+      // Finish on the exact seated pose used when the camera arrives
+      // after the explosion. A lerp at 1 can round past the endpoint.
+      if (t===1) l.node.position.copy(l.to);
+      else l.node.position.lerpVectors(l.from,l.to,across).addScaledVector(l.up,elevation);
+      if (t>=.82) l.node.quaternion.copy(l.end);
+      else l.node.quaternion.slerpQuaternions(l.start,l.end,t/.82);
       l.node.updateMatrix();
     }
     rig.frozen=false;rig.update(0);rig.frozen=true;
