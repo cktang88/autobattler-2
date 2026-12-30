@@ -17,6 +17,13 @@ test('tracers and exhaust share a bounded batch and clear between volleys', () =
   assert.equal(tips.getW(0), 1);
   assert.equal(tips.getW(1), -1);
   assert.equal(tips.getX(1), 4);
+  layer.begin(.01);
+  layer.round(0,1,0,.1,1,0,.018,3,1,.1,0);
+  layer.round(.25,1,0,.4,1,0,.018,3,1,.1,.25);
+  layer.end();
+  // The packed mode limits both the tactical-zoom stretch and the rounded tail.
+  assert.equal(tips.getW(0),2);
+  assert.equal(tips.getW(1),2.25);
   layer.begin(0.02);
   for (let i = 0; i < tips.count + 20; i++) layer.exhaust(i, 1, 0, i + 1, 1, 0, 0.08, 1, 1, 1);
   layer.end();

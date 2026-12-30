@@ -896,8 +896,12 @@ class Ribbons {
           // calibre-length slug vanishes between samples. Stretch just the
           // tail at field zoom, preserving the original flight direction.
           float pixel = uPxK * length(cameraPosition - B);
+          // A bounded tracer packs spare distance to its muzzle into
+          // the mode. Spend that allowance on the tail and its soft cap.
+          float spare = iB.w >= 2.0 ? iB.w - 2.0 : 1e4;
           if (iB.w > 0.5) {
-            float extra = clamp(13.0 * pixel - len, 0.0, min(1.18, len * 2.6));
+            float extra = clamp(13.0 * pixel - len, 0.0, min(spare, min(1.18, len * 2.6)));
+            spare -= extra;
             A -= d * extra;
             len += extra;
           }
@@ -907,13 +911,13 @@ class Ribbons {
           float we = max(w, wMin);
           vec3 side = normalize(cross(d, cameraPosition - P) + vec3(1e-5, 0.0, 0.0));
           // caps: stretch the quad past both ends by the width
-          float ext = (position.x * 2.0 - 1.0) * we;
+          float ext = max(-spare, (position.x * 2.0 - 1.0) * we);
           P += d * ext + side * position.y * we;
           vAlong = position.x * len + ext; vLen = len; vW = we;
           vV = position.y;
           float coverage = min(1.0, w / we);
           vCol = vec4(iC.rgb * (iB.w > 0.5 ? sqrt(coverage) : mix(coverage, sqrt(coverage), 0.72)), 1.0);
-          vHead = iB.w; vCore = iC.w;
+          vHead = min(1.0, iB.w); vCore = iC.w;
           gl_Position = projectionMatrix * modelViewMatrix * vec4(P, 1.0);
         }`,
       fragmentShader: /* glsl */ `
@@ -1433,7 +1437,7 @@ export class ProjLayer {
   }
   /** calibre-sized round (bullet / shell tracer) from tail to head: half-width w as given (no widening), white-hot
    *  core in a glow of the given (linear, may exceed 1) colour, brightest at the head */
-  round(ax: number, ay: number, az: number, bx: number, by: number, bz: number, w: number, r: number, g: number, b: number): void {
+  round(ax: number, ay: number, az: number, bx: number, by: number, bz: number, w: number, r: number, g: number, b: number, tailClearance?: number): void {
     if (this.side !== undefined && r > g && g > b) {
       // Keep the source luminosity and calibre. A narrow white tip carries
       // direction while the tail retains colour even under filmic tonemapping.
@@ -1441,7 +1445,8 @@ export class ProjLayer {
       else { g *= 0.12; b *= 0.073; }
     }
     const gain = 2 * this.hdr;
-    this.streaks.seg(ax, ay, az, bx, by, bz, w, gain * r, gain * g, gain * b, 1, 1.4);
+    const mode=tailClearance===undefined ? 1 : 2 + Math.max(0,Math.min(4,tailClearance));
+    this.streaks.seg(ax, ay, az, bx, by, bz, w, gain * r, gain * g, gain * b, mode, 1.4);
   }
   /** basis for a round centred at c pointing along d (len along it, diameter dia), rolled `roll` rad about its axis */
   private basis(cx: number, cy: number, cz: number, dx: number, dy: number, dz: number, len: number, dia: number, roll: number): THREE.Matrix4 {

@@ -49,9 +49,38 @@ test('concurrent fast rounds start their actual tracer at each selected muzzle a
   assert.deepEqual(rounds[2].slice(0,3), [4,6,9]);
   assert.ok(Math.abs(r.dy + .6) < 1e-7);
   assert.ok(Math.abs((rounds[0][4] - 6) / (rounds[0][3] - 4) + .75) < 1e-7);
+  assert.equal(rounds[0][10],0); // even the soft cap has no room behind the liner
   first.progress = .625;
   fire(first);
   assert.deepEqual([r.px,r.lastH,r.py], [7,3.75,8]);
+  for (const [x,y,z,hx,hy,hz,,,,,slack] of rounds.slice(4)) {
+    assert.deepEqual([hx,hy,hz],[r.px,r.lastH,r.py]);
+    assert.ok(Math.abs(Math.hypot(x-4,y-6,z-8)-slack)<1e-6);
+  }
+});
+
+test('automatic weapons expose individual rounds up to contact, including after the flash has gone out', () => {
+  for (const moduleId of ['mg','hmg','twinmg','minigun','ac20','ac40']) {
+    const { view, rounds, fire }=scene();
+    view.spin=new Map();
+    const p=projectile('bullet',moduleId);
+    const rec=fire(p);
+    assert.ok(rec.tracer,moduleId);
+    for (const progress of [.251,.45,.62,.875,.99]) {
+      view.time+=.04;
+      p.progress=progress;
+      rounds.length=0;
+      fire(p);
+      assert.equal(rounds.length,2,moduleId);
+      for (const [x,y,z,hx,hy,hz,,r,g,b,slack] of rounds) {
+        assert.deepEqual([hx,hy,hz],[rec.px,rec.lastH,rec.py]);
+        assert.ok(x>=4-1e-6 && y<=6+1e-6 && z===8 && hz===8);
+        assert.ok(hx>x && hx-x<1.13 && r>g && g>b,moduleId);
+        assert.ok(Math.abs(Math.hypot(x-4,y-6,z-8)-slack)<1e-6,moduleId);
+      }
+      assert.equal(view.fx.proj.side,undefined);
+    }
+  }
 });
 
 test('a lost aircraft keeps its height on the shot that left while it was alive', () => {

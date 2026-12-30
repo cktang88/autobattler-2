@@ -419,11 +419,8 @@ const LOOK = {
   stunDispenser: look([.118,.146,.186], [.19,.48,1.1], STORE_PAINT.stunDispenser),
 } as const;
 
-/** families whose rounds are drawn as near-instant flashes: a thin bright line that sweeps a chunk of the path to the
- *  target in a frame or three and is gone (real bullets are far too fast to watch fly; the hit lands on the sim's time) */
-const FLASH = new Set<Fam>(['mg', 'hmg', 'gatling', 'twinmg']);
-/** seconds a flash round's head takes from the muzzle to the target */
-const FLASH_T = 0.05, TRACER_T = 0.09;
+/** Belt-fed rounds expose a short stretch of their actual flight path. */
+const AUTOMATIC = new Set<Fam>(['mg', 'hmg', 'gatling', 'twinmg', 'ac']);
 
 /** families whose beam / bolt event draws its own impact (their 'hit' only flares a shield) */
 const SELF_IMPACT = new Set<Fam>(['laser', 'focus', 'leech', 'prism', 'void', 'entropy', 'heatray', 'slow', 'disarm', 'gravity', 'heal', 'pd']);
@@ -2183,7 +2180,10 @@ export class FieldView3D implements BattleView {
         const projector = burner || p.kind==='orb';
         if (projector && key>=0) fitted=roundDiameter(rig ?? this.bu.get(p.src!)?.rig,p.mount!);
         const diameter = fitted || st.rw;
-        const tracer = p.moduleId==='avenger' ? shots%4===1 : every>0 && shots%every===0;
+        // Offset paired belts so their tracers do not read as twin lasers.
+        const belt = shots - 1 + ((p.mount ?? 0) & 1) * (every >> 1);
+        const tracer = p.moduleId==='avenger' ? shots%4===1 :
+          every>0 && (AUTOMATIC.has(st.fam) ? belt : shots)%every===0;
         rec = {
           diameter, length, fitted: !!fitted,
           y0, lastH: y0, px: sx, py: sz0, bright: p.id % 3 === 0, hEnd, air, st, k, bomblet, bh,
@@ -2354,7 +2354,7 @@ export class FieldView3D implements BattleView {
       proj.side = p.kind === 'bullet' ? rec.team : undefined;
       const tracer = (len: number, w: number, r: number, g: number, b: number) => { len = Math.min(len, flown); proj.streak(bx(len), by(len), bz(len), X, H, Z, w, r, g, b); };
       /** a calibre-sized round: a short soft streak `len` long behind the head, half-width w, colour as given */
-      const roundT = (len: number, w: number, r: number, g: number, b: number) => { len = Math.min(len, flown); proj.round(bx(len), by(len), bz(len), X, H, Z, w, r, g, b); };
+      const roundT = (len: number, w: number, r: number, g: number, b: number) => { len = Math.min(len, flown); proj.round(bx(len), by(len), bz(len), X, H, Z, w, r, g, b, flown - len); };
       /** trail puffs laid every `sp` cells along the path since the last frame, from `back` cells behind the head */
       const trailAlong = (back: number, kind: TrailKind, size: number, sp: number) => {
         if (back > flown) return;
@@ -2378,12 +2378,13 @@ export class FieldView3D implements BattleView {
         case 'bullet': {
           // Rounds are sized by the calibre of the gun that fires them (width ~ the barrel's bore) and carry only a short
           // tail. Fast guns load a tracer every Nth round (by fire rate): same size as the ball rounds between them,
-          // just brighter. Machine guns / rotaries fire FLASH rounds (see FLASH).
+          // just brighter. The light from a tracer follows its projectile all the way to contact.
           const T = rec.tracer, w = Math.min(rec.diameter,st.rw) * 0.6 * st.trace, tn = st.tint;
           const red = rec.team === 1 ? 0.85 : 1;
           const gk = st.fam === 'gatling' ? 0.6 + 0.4 * rec.k : 1;
           const lum = (T ? 3.6 : 1.18) * gk;
           const r = tn[0] * lum, g = tn[1] * lum * red, bl = tn[2] * lum * red;
+          if (AUTOMATIC.has(st.fam)) proj.side=undefined;
           if (p.moduleId==='avenger') {
             // The belt feeds a tracer first and every fourth shot after
             // that. Follow the real round for the entire crossing so a
@@ -2392,8 +2393,7 @@ export class FieldView3D implements BattleView {
             const len=(T?1.41:.51)*gk;
             roundT(len,w*(T?2.25:1.4),r*.31,g*.28,bl*.27);
             roundT(.78*len,w*.76,r,g,bl);
-            // Incandescent metal at the head of the team-coloured wake.
-            proj.side=undefined;
+            // Incandescent metal at the head of the propellant wake.
             roundT(.15,w*.71,2.43*gk,1.5*gk,.51*gk);
             break;
           }
@@ -2407,24 +2407,32 @@ export class FieldView3D implements BattleView {
             trailAlong(Math.min(.13,flown*.5),'contrail',sz,.105);
             break;
           }
-          if (FLASH.has(st.fam)) {
-            // where the round ends: from the sim's progress since first seen (straight line, constant speed)
-            const ca = Math.cos(pos.angle), sa = Math.sin(pos.angle);
-            const dk = kp - rec.k0;
-            const travelled = Math.hypot(pos.x - rec.fx0, pos.y - rec.fz0);
-            const left = dk > 0.02 ? (1 - kp) * (travelled / dk) : (st.def?.range ?? 8) * (1 - kp);
-            const ex = p.tx ?? pos.x + ca * left, ez = p.ty ?? pos.y + sa * left;
-            const sx = rec.sx, sy = rec.y0, sz0 = rec.sz;
-            const L = Math.max(0.1, Math.hypot(ex - sx, rec.hEnd - sy, ez - sz0));
-            const chunk = (T ? clamp(.24 * L, .53, 2.1) : clamp(.14 * L, .31, 1.14)) / L; // fraction of the path the flash spans
-            const th = Math.max(Math.min(.12, chunk), age / (T ? TRACER_T : FLASH_T)), tt = th - chunk;
-            if (tt < 1) {
-              const a0 = Math.max(0, tt), a1 = Math.min(1, th);
-              const fade = 1 - 0.5 * clamp(tt, 0, 1);
-              const ax = lerp(sx, ex, a0), ay = lerp(sy, rec.hEnd, a0), az = lerp(sz0, ez, a0), hx = lerp(sx, ex, a1), hy = lerp(sy, rec.hEnd, a1), hz = lerp(sz0, ez, a1);
-              // a wide warm glow under a hot core: the tracer reads as a glowing bolt, not a hairline
-              proj.round(ax, ay, az, hx, hy, hz, w * (T ? 2.3 : 1.8), r * fade * 0.24, g * fade * 0.18, bl * fade * 0.16);
-              proj.round(ax, ay, az, hx, hy, hz, w * .71, r * fade, g * fade, bl * fade);
+          if (AUTOMATIC.has(st.fam)) {
+            // First sample is the exposed nose at the lip, pointing along the
+            // fired liner. Never extrapolate a distant hit from a flash timer.
+            const heavy=st.fam==='ac';
+            if (flown < .001) {
+              const tip = Math.min(.094, rec.diameter * 1.72);
+              const x=X+dx*tip, y=H+dy*tip, z=Z+dz*tip;
+              proj.round(X,H,Z,x,y,z,w*1.43,.41,.16,.034,0);
+              proj.round(X,H,Z,x,y,z,w*.67,2.22,1.34,.51,0);
+              break;
+            }
+            // A white magnesium tip casts a short gold or copper trail.
+            // Plain jackets only catch the light as they roll. Their
+            // exposure is shorter and they do not produce a second halo.
+            const speed=st.def?.projectileSpeed??24;
+            const roll=.5+.5*Math.sin(rec.seed+age*44);
+            const exposure=T ? (heavy?.016:.019) : .0035+.004*roll;
+            const len=Math.min(heavy?.85:1.12,speed*exposure);
+            const copper=rec.team===1;
+            if (T) {
+              const gain=(heavy?3.68:2.94)*gk;
+              roundT(len,w*1.81,gain*.24,gain*(copper?.042:.096),gain*.014);
+              roundT(.84*len,w*.68,gain,gain*(copper?.37:.66),gain*(copper?.083:.19));
+            } else {
+              const shine=(.26+.46*roll*roll)*gk*(heavy?1.21:1);
+              roundT(len,w*.58,shine,shine*.64,shine*.31);
             }
             break;
           }
@@ -2453,7 +2461,6 @@ export class FieldView3D implements BattleView {
               roundT(length,width,r*gain,g*gain*(darts?1.05:.74),bl*gain*(darts?1:.46));
               break;
             }
-            case 'ac': roundT(st.rw * (T ? 12 : 9), w, r, g * 0.9, bl * 0.8); break; // HE autocannon: every round a glowing slug
             default: roundT(st.rw * 8, w * 2.6, r * 0.3, g * 0.26, bl * 0.22); roundT(st.rw * 10, w, r, g, bl); break;
           }
           break;
