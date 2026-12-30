@@ -71,8 +71,8 @@ export function warlordLegs(far:boolean){
     }
     // Side-by-side link and piston assemblies wind back below the knee.
     // Keep daylight behind the thin shin plate at maximum compression.
-    shin.journal(a,b,c,65,88)
-    shin.turn('steel',[x,y,z],[a,b,c],43,37,14)
+    shin.journal(a,b,c,77,104)
+    shin.turn('steel',[x,y,z],[a,b,c],54,49,20)
     for(const d of [-1,1]) {
       const v=d*55
       shin.piston([x-42,y-8,z+v],[a-11,b+29,c+v],22)
@@ -88,7 +88,30 @@ export function warlordLegs(far:boolean){
     shin.cast('armor',[a+43,b-41,b+39,78,c],[j,k-93,k-11,87,c-9],
       [j+90,k-27,k+21,84,c-13],[x+52,y-95,y-51,65,z])
     shin.cast('team',[j+8,k-91,k-26,89,c-9],[j+41,k-68,k-15,91,c-11])
+    // A swept calf runs from the ankle cap to the back of the knee.
+    // Two bolted outer guards leave an open throat for the return ram.
+    shin.cast('steel',[a-73,b+17,b+59,49,c],[a-43,b-7,b+120,78,c],
+      [j-53,k-37,k+121,102,c-9],[j+16,k+42,k+174,94,z+10],[x-29,y-111,y-33,66,z])
+    shin.cast('armor',[a-83,b+41,b+66,27,c+47],[a-41,b+19,b+123,42,c+74],
+      [j-67,k-36,k+75,47,c+78],[j-32,k+47,k+124,42,c+57],[j+8,k+97,k+137,23,c+41])
+    shin.cast('steel',[j-46,k-61,k+12,38,c+73],[j+3,k-64,k+64,42,c+72],
+      [j+72,k-41,k+109,37,z+96],[x+18,y-63,y+23,44,z+72])
+    shin.cast('armor',[j-28,k-56,k-14,39,c+76],[j+25,k-66,k+29,48,c+80],
+      [j+106,k-14,k+106,39,z+108],[x+58,y-42,y+17,26,z+86])
+    shin.cast('armor',[a-66,b-1,b+66,49,c],[a-28,b-31,b+91,96,c],
+      [a+87,b-27,b+66,106,c],[j+44,k-99,k-12,78,c-13])
+    shin.piston([a-21,b+58,c+113],[j+49,k+97,z+125],18)
     if(!far) {
+      for(const dz of [-36,36]){
+        shin.turn('steel',[a-67,b+53,c+dz],[j+6,k+96,c+dz],14,13,12)
+        shin.turn('trim',[j-8,k+73,c+dz],[j+49,k+134,z+dz],10,9,10)
+      }
+      for(const f of [.22,.4,.71]){
+        const u=j+25+81*f,v=k-41+58*f
+        shin.bolt(u,v,c+130-f*32,6,true)
+      }
+      shin.cast('recess',[j-18,k-17,k,13,c+110],[j+7,k-1,k+18,14,c+107],
+        [j+19,k+12,k+26,9,c+102])
       shin.pipe(7,[x-15,y-33,z+84],[x-92,y-84,z+111],[j-3,k+16,c+79],[a+28,b+32,c+79])
       shin.piston([x-88,y-27,z-8],[a-46,b+27,c],19)
       shin.turn('steel',[a+18,b+27,c+76],[j+45,k-42,c+78],9,9)

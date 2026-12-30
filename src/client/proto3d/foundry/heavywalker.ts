@@ -272,9 +272,9 @@ export function rockerFoot(parent:T.Group,side:number,far:boolean,model:string,
   parent.add(body)
   const {casting,ram,pipe}=mill(body,far,side)
   const compact=model==='warlord',wide=model==='monolith',long=model==='lance'
-  const heel=compact?728:long?1050:wide?1180:900
-  const gauge=compact?286:wide?342:long?295:312
-  const beam=wide?228:long?195:compact?176:191
+  const heel=compact?972:long?1050:wide?1180:900
+  const gauge=compact?335:wide?342:long?295:312
+  const beam=wide?228:long?195:compact?227:191
   // Each station describes the profile of a forged rail normal to its
   // length. Unequal bevels turn the leading edge up into a skid.
   type Rib=[x:number,floor:number,top:number,centre:number,radius:number]
@@ -317,8 +317,29 @@ export function rockerFoot(parent:T.Group,side:number,far:boolean,model:string,
   ram('steel',[371,-184,-gauge-beam],[371,-184,gauge+beam],149)
   for(const d of [-1,1]){
     const z=d*gauge, end=z+d*(wide?83:109)
-    const tip=(compact?1225:long?1552:wide?1338:1350)-(d>0?(long?189:123):0)
+    const tip=(compact?1430:long?1552:wide?1338:1350)-(d>0?(long?189:123):0)
     const edge=z+d*beam
+    if(compact){
+      // Warlord braces against a pair of forward-firing cannons. An
+      // outboard shoe takes the side load while the wide heel carries
+      // the recoil. A continuous slot separates the two toe flexures.
+      const cheek=z+d*beam*.77
+      rail('steel',[-526,-226,-159,z*.71,beam*.78],[-337,-266,54,z*.96,beam*.86],
+        [29,-317,169,z,beam*.94],[248,-208,94,z,beam],[361,-161,26,z,beam*.73])
+      rail('armor',[-379,-172,-62,cheek*.85,79],[-234,-118,132,cheek*.9,97],
+        [-62,-72,229,cheek*.87,114],[146,-101,203,cheek*.873,89],[369,-173,34,cheek,83])
+      rail('armor',[301,-302,-72,z,beam*.86],[477,-272,-23,z,beam*.99],
+        [715,-364,-133,z+d*62,beam*.94],[tip-139,-416,-294,end,beam*.88])
+      if(!far){
+        // Split skirt under the heel pin, overlapping the side of the tread.
+        rail('steel',[-heel+46,-419,-298,d*rear*.78,57],[-heel+181,-480,-148,d*rear*.87,93],
+          [-439,-441,-109,d*rear*.96,69],[-253,-296,-91,cheek*.87,61])
+        ram('steel',[-482,-318,d*rear*.9],[-482,-318,d*rear*1.18],61,46)
+        ram('trim',[-482,-318,d*rear*1.16],[-482,-318,d*rear*1.22],25,22,6)
+        rail('steel',[515,-346,-228,edge,45],[729,-381,-197,edge+d*62,59],
+          [tip-221,-438,-263,edge+d*73,43])
+      }
+    }
     // The shorter outboard shoe clears the inside of the neighbouring
     // lane. The long medial skid bears the initial load when landing.
     rail('steel',[165,-354,-169,z,beam*.65],[353,-441,-53,z,beam],
