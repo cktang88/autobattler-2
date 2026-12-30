@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { MODULES, MODULE_BY_ID } from '../src/shared/parts.ts';
-import { ordnanceScale } from '../src/client/render3d/ordnance.ts';
+import { ordnanceScale, rapidFlash } from '../src/client/render3d/ordnance.ts';
 
 test('all weapon styles have bounded, positive per-discharge responses', () => {
   for (const m of MODULES) if (m.kind === 'weapon') {
@@ -27,4 +27,16 @@ test('rate of fire restrains sustained smoke and kick while price alone leaves e
   assert.ok(rapid.plume < normal.plume && rapid.impulse < normal.impulse);
   assert.equal(rapid.blast, normal.blast);
   assert.deepEqual(ordnanceScale({...gun,cost:gun.cost*4}),normal);
+});
+
+test('small shoulder guns keep their paired jets inside the receiver spacing',()=>{
+  const {size,flash}=ordnanceScale(MODULE_BY_ID.get('ac20'));
+  const energy=size*flash;
+  const jet=rapidFlash('ac',energy,.00497);
+  assert.ok(jet>.06 && jet*2<.16);
+  assert.ok(jet < .4*rapidFlash('ac',energy,0));
+  for (const kind of ['gun','ac','gatling'] as const) {
+    assert.ok(rapidFlash(kind,.6,.012)<rapidFlash(kind,.6,.037));
+    assert.equal(rapidFlash(kind,.6,.2),rapidFlash(kind,.6,0));
+  }
 });

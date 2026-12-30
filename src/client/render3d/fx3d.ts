@@ -9,6 +9,7 @@
 import * as THREE from 'three';
 import { BlastExposure, particleStep } from './combatTiming.ts';
 import { BattleResidue } from './battleResidue.ts';
+import { rapidFlash } from './ordnance.ts';
 import { plumeNoise } from './plumeNoise.ts';
 import { FlashLights } from './flashLights.ts';
 import { BeamChannels, BeamProfile, type BeamOptions } from './beamChannels.ts';
@@ -2079,23 +2080,30 @@ export class Fx3D {
     // Closely paired autocannons light the same patch of armour. A hot,
     // short pulse keeps the flash local to each tube during a burst.
     const scatter=kind==='blast' || kind==='darts';
-    const gain = this.hdr * k * (scatter ? .215 : kind === 'gun' ? .46 : kind === 'ac' ? .52 : 1);
-    this.spill(x, y, z, 0.85 + s * 2.4, 0.14 + s * 0.08, cool ? RAMPS.ionSpill : RAMPS.blastSpill, gain * 0.48);
+    const rapid = kind==='gun' || kind==='ac' || kind==='gatling';
+    const jet = rapid ? rapidFlash(kind,s,diameter) : 0;
+    const coupling = rapid ? jet / rapidFlash(kind,s,0) : 1;
+    const gain = this.hdr * k * (.25+.75*coupling) * (scatter ? .215 : kind === 'gun' ? .46 : kind === 'ac' ? .52 : 1);
+    // Keep a burst's reflected light on the fork and the first armor
+    // plate. A small gun should never wash out its whole vehicle.
+    const pool = rapid ? Math.min(.85+s*2.4,.32+jet*5) : .85+s*2.4;
+    this.spill(x, y, z, pool, rapid ? .072 + .054*coupling : .14 + s*.08, cool ? RAMPS.ionSpill : RAMPS.blastSpill, gain * .48);
     // Match the posed barrel, including the pitch of artillery and banked
     // aircraft. Culled shooters fall back to the simulation's horizontal ray.
     const l = Math.hypot(dx, dz) || 1, h = this.hdr;
     const nx = direction?.x ?? dx / l, ny = direction?.y ?? 0, nz = direction?.z ?? dz / l;
     // A large bore vents enough powder for the luminous centre to sit
     // out in the jet. A point light inside the brake clips its entire face.
+    if (rapid) flashLead=jet*.33;
     if (scatter) flashLead = (diameter || .04) * 2.8;
     this.lights.pulse(this.eye, x + nx*flashLead, y + ny*flashLead, z + nz*flashLead,
-      1.1 + s * 3.8, (0.085 + s * 0.055) / (1 + flashLead * .5), cool ? 0x80dfff : 0xffaf61, gain / (1 + flashLead));
+      rapid ? pool*1.28 : 1.1+s*3.8, (rapid ? .058+.04*coupling : .085+s*.055) / (1+flashLead*.5), cool ? 0x80dfff : 0xffaf61, gain / (1 + flashLead));
     const flat = Math.hypot(nx, nz);
     const px = flat > 1e-5 ? -nz / flat : 0, pz = flat > 1e-5 ? nx / flat : 1;
     switch (kind) {
       case 'gatling': {
         // The posed rig already picked and rotated the firing tube.
-        this.gunFlash(x, y, z, nx, nz, (0.12 + s * 0.62) * (0.65 + 0.48 * k),
+        this.gunFlash(x, y, z, nx, nz, jet * (0.65 + 0.48 * k),
           3, false, h, 0.95, 0.048, RAMPS.ignition, ny);
         if (Math.random() < 0.38 * k * this.lod) {
           const sideV = R(-1.7, 1.7);
@@ -2206,13 +2214,12 @@ export class Fx3D {
         break;
       }
       case 'ac': {
-        this.gunFlash(x, y, z, nx, nz, 0.097 + s * 0.62, 2, true, h * .63, 1.05, .044, RAMPS.ignition, ny);
+        this.gunFlash(x, y, z, nx, nz, jet, 2, true, h * .63, 1.05, .031+.013*coupling, RAMPS.ignition, ny);
         break;
       }
       case 'gun': {
         if (!diameter) { this.muzzle(x, y, z, dx, dz, s, direction); break; }
-        const width=Math.min(.068+s*.46, .04+diameter*4.5);
-        this.gunFlash(x,y,z,nx,nz,width,3,false,h*.64,1.17,.039,RAMPS.ignition,ny);
+        this.gunFlash(x,y,z,nx,nz,jet,3,false,h*.64,1.17,.039,RAMPS.ignition,ny);
         break;
       }
       default: this.muzzle(x, y, z, dx, dz, s, direction); break;

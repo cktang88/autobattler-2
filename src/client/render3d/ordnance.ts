@@ -26,3 +26,13 @@ export function ordnanceScale(m?:ModuleDef) {
   const impulse = clamp(energy * (1 - .32 * rapid), .53, 1.45);
   return { size, flash, plume, blast, trace, impulse };
 }
+
+/** Natural size of the gas jet, limited by the liner of the fitted
+ * receiver. One gun can be scaled very differently on a jet and a tank.
+ * The optical bloom stays readable a little longer than the jet. */
+export function rapidFlash(kind:'gun'|'ac'|'gatling', energy:number, diameter:number):number {
+  const nominal = kind==='gun' ? .068+energy*.46 : (kind==='ac' ? .097 : .12)+energy*.62;
+  if (!(diameter>0)) return nominal;
+  const lip = kind==='gun' ? .04+4.5*diameter : kind==='ac' ? .044+6.4*diameter : .057+7.15*diameter;
+  return Math.min(nominal,lip);
+}
