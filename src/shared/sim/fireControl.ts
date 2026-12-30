@@ -175,5 +175,6 @@ export function withinSaddle(pair:Saddle,u:{x:number;y:number;angle:number},host
   const forward=(bx-x)*c+(by-y)*s-(sister.ox-pivot-lead);
   const across=(by-y)*c-(bx-x)*s-sister.oy;
   // Allow for the active tube's offset, running gear and one pose step.
-  return Math.abs(Math.atan2(across,forward))<travel-.025;
+  const angle=Math.atan2(across,forward), stops=pair[6];
+  return stops ? angle>stops[0]+.025 && angle<stops[1]-.025 : Math.abs(angle)<travel-.025;
 }

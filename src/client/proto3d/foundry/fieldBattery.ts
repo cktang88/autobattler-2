@@ -20,6 +20,7 @@ export interface Battery {
   axis:number
   rise?:number
   sweep?:Turret['sweep']
+  followerSweep?:Turret['sweep']
   elevation?:Turret['elevation']
   // Physical clearance cams for the jacket and the converging trunnion.
   depression?:(cosine:number)=>number
@@ -107,6 +108,7 @@ export function fieldBattery(d:Design,team:0|1,far:boolean,L:number,W:number,S:n
       }else{
         // The second trunnion can converge without orbiting the first.
         t.roofRing=true
+        t.sweep=kit.followerSweep
         yaw.position.set(0,kit.axis,pin.y)
       }
     }

@@ -318,7 +318,9 @@ export function aimPod(t: Turret, hostYaw: number, localAngle: number, dt: numbe
   let want = -localAngle - hostYaw;
   want = Math.atan2(Math.sin(want), Math.cos(want));
   if (t.shoulderArc) {
-    const stop = THREE.MathUtils.clamp(want, -t.shoulderArc,t.shoulderArc);
+    const stop = t.sweep
+      ? THREE.MathUtils.clamp(want,-t.sweep[1],-t.sweep[0])
+      : THREE.MathUtils.clamp(want, -t.shoulderArc,t.shoulderArc);
     t.yaw.rotation.y += (stop-t.yaw.rotation.y)*Math.min(1,dt*rate);
     if (t.depression || t.elevation || t.apron) limitPitch(t,t.pitch.rotation.z);
     return Math.abs(want-t.yaw.rotation.y);

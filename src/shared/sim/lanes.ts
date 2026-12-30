@@ -7,7 +7,7 @@ export const groundAimHeight=(height:number)=>Math.min(height*.6,Math.max(.7,hei
 
 /** Resting contact and bore heights in cells. Only linked shoulders
  * have a pair. Independent turrets can still fire on opposite bearings. */
-export type Saddle = [host:number,sister:number,travel:number,pivot:number,centered:boolean,lead?:number];
+export type Saddle = [host:number,sister:number,travel:number,pivot:number,centered:boolean,lead?:number,limits?:readonly [number,number]];
 /** Dorsal stores use the opposite limit, measured downward. */
 export type Elevation = [bore:number,cam:number,reach?:number,down?:boolean,cradle?:Cradle];
 /** Trunnion offset from the saddle, leading bore sweep (zero for a

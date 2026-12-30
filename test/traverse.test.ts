@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { raceBearing, slewRace } from '../src/shared/sim/fireControl.ts';
+import { raceBearing, slewRace, withinSaddle } from '../src/shared/sim/fireControl.ts';
 import type { Sweep } from '../src/shared/sim/lanes.ts';
 
 const sweep:Sweep=[-1.75,2.04,.61,-.24,.16];
@@ -29,4 +29,12 @@ test('traverse goes through the front between flanks and does not hunt across th
   assert.equal(angle,-1.7);
   // A sudden hull turn can carry the ring underneath the current lay.
   assert.equal(slewRace(sweep,-2.4,-2.6,.1),sweep[0]);
+});
+
+test('an outboard trunnion can toe in without turning through its feed tray',()=>{
+  const pair=[0,1,.65,0,false,0,[-.65,.04]] as import('../src/shared/sim/lanes.ts').Saddle;
+  const legal=(angle:number)=>withinSaddle(pair,{x:0,y:0,angle:0},{ox:0,oy:-.4},{ox:0,oy:.4},
+    5,-.4,5,.4+5*Math.tan(angle));
+  assert.ok(legal(-.57) && legal(0));
+  assert.ok(!legal(-.7) && !legal(.15));
 });

@@ -87,7 +87,8 @@ for (const design of serviceFits) {
       // The pitch bearing may be ahead of its traverse axis. Measure
       // that distance in world units along the resting barrel.
       const lead=mm(p.x-tmp.setFromMatrixPosition(t.yaw.matrixWorld).x);
-      if(lead)link.push(lead);
+      if(lead || t.sweep)link[5]=lead;
+      if(t.sweep)link[6]=t.sweep;
       (limits.pairs??=[]).push(link);
     }
     if(eccentricBore(t) && MODULE_BY_ID.get(id)?.projectile!=='arc'){
