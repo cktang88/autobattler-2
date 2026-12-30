@@ -114,7 +114,10 @@ export function contactShadow(L: number, W: number, wheels?: Parameters<typeof w
 }
 
 export function buildUnit(design: Design, team: 0 | 1): Unit3D {
-  if(foundryEnabled()) return buildFoundryUnit(design,team,geoDetail()<.9,(l,w,base)=>contactShadow(l,w,undefined,base?{id:design.chassis+'/'+design.mobility,base}:undefined));
+  // The biped's wrist and jaw pivots drive battle targeting. Both
+  // graphics modes need this skeleton, including when an arm is empty.
+  const titan = design.chassis==='titan' && design.mobility==='titanlegs';
+  if(foundryEnabled() || titan) return buildFoundryUnit(design,team,geoDetail()<.9,(l,w,base)=>contactShadow(l,w,undefined,base?{id:design.chassis+'/'+design.mobility,base}:undefined));
   const ch = CHASSIS_BY_ID.get(design.chassis)!;
   const mob = MOBILITY_BY_ID.get(design.mobility)!;
   const S = ch.size;

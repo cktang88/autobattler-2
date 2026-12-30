@@ -1,7 +1,7 @@
-// The battle sim fires each weapon from where the 3D model draws it: shared/mountgeo.ts fireOffsets (the sim's firing
-// points) against the rest-pose trunnion (pitch pivot) of the built 3D turret, top view, for every starter design and
-// a few deterministic fits of every ground chassis x mobility. Torso hulls read TORSO_SEATS (regenerate it with
-// scripts/3d/torso-seats.ts when a torso builder's hardpoints move); every other hull shares drawnSeats with the render.
+// Compare the editor's unscaled fireOffsets against each resting pitch pivot,
+// including legacy fits and starter equipment. Some torso seats use medians
+// (scripts/3d/torso-seats.ts). The Titan test below compares articulated
+// pivots against the simulation's exact stationOffsets at battlefield scale.
 //   node test/firepoints.test.ts          (scripts/3d/mount-drift.ts prints the per-weapon table)
 
 import { test } from 'node:test';
@@ -22,6 +22,10 @@ const THREE = await import('three');
 const { buildUnit } = await import('../src/client/proto3d/units3d.ts');
 const { fireOffsets, drawnSeats } = await import('../src/shared/mountgeo.ts');
 const { CHASSIS, MODULES, MODULE_BY_ID } = await import('../src/shared/parts.ts');
+const { stationOffsets } = await import('../src/shared/sim/stations.ts');
+const { serviceFits } = await import('../scripts/3d/service-fits.ts');
+const { foundryScale } = await import('../src/client/proto3d/foundry/index.ts');
+const { withDetail } = await import('../src/client/proto3d/geo.ts');
 const { STARTER_DESIGNS } = await import('../src/shared/starters.ts');
 import type { Design, MountClass } from '../src/shared/types.ts';
 
@@ -65,4 +69,30 @@ test('weapons fire from where the 3D model draws them', () => {
   }
   assert.ok(n > 300, `checked ${n} weapons`);
   assert.deepEqual(bad, []);
+});
+
+test('all Titan wrist, jaw and flak fits keep their field pivots in comparison mode', () => {
+  // The comparison renderer used to put the capital gun on the other
+  // shoulder and carry the jaw cannon on a pauldron, several cells off its pin.
+  const v = new THREE.Vector3();
+  let n = 0;
+  for (const d of serviceFits) {
+    if (d.chassis !== 'titan') continue;
+    const u = withDetail(.5, () => buildUnit(d, 0));
+    u.root.scale.setScalar(foundryScale(u.S));
+    u.root.updateMatrixWorld(true);
+    const offsets = stationOffsets(d, u.S);
+    let k = 0;
+    d.mounts.forEach((id, slot) => {
+      if (!id) return;
+      const t = u.turrets[k++], label = d.mounts.join(',')+' at '+slot;
+      assert.ok(t?.muzzles.length, label);
+      const p = offsets[slot];
+      v.setFromMatrixPosition(t.pitch.matrixWorld);
+      assert.ok(Math.hypot(v.x-p.x, v.z-p.y)<1e-6, label);
+      n++;
+    });
+    assert.equal(k, u.turrets.length);
+  }
+  assert.ok(n >= 100, `checked ${n} Titan weapons`);
 });
