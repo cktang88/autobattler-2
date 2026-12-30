@@ -5,12 +5,12 @@ import type {Point,Surface} from './hulls.ts'
 // Shared duct seats, in normalized hull coordinates. The aft pair
 // carry more load than the outboard fans at the bow.
 export const peregrineDuct = {x:-.283,z:.382,y:.105,r:.171}
-export const carrierDucts = [{x:-.258,z:.356,y:.143,r:.094},{x:.237,z:.4,y:.137,r:.091}]
+export const carrierDucts = [{x:-.258,z:.356,y:.143,r:.094},{x:.244,z:.4,y:.122,r:.078}]
 
 // A real through duct, including the turning vanes and the spider that
 // carries the motor. The surrounding deck must leave the throat clear.
 // The rotating assembly uses length units for both horizontal axes.
-export function liftDuct(t:Tooling,seat:typeof peregrineDuct,span:number,s:number,far:boolean){
+export function liftDuct(t:Tooling,seat:typeof peregrineDuct,span:number,s:number,far:boolean,split=false){
   const {shell}=t
   const {x,y,z,r}=seat
   const pt=(a:number,k:number,h:number):Point=>[x+r*k*Math.cos(a),y+h,z+r*k*span*Math.sin(a)]
@@ -25,7 +25,8 @@ export function liftDuct(t:Tooling,seat:typeof peregrineDuct,span:number,s:numbe
   }
   if(far){
     // A parked impeller in tactical view reads as one dark recess.
-    hub('armor',[[.948,-.107],[1.112,.023],[1.047,.057]])
+    if(split)hub('steel',[[.92,-.095],[1.01,.014],[.997,.056]])
+    else hub('armor',[[.948,-.107],[1.112,.023],[1.047,.057]])
     hub('recess',[[.89,.056],[.879,.06]])
     hub('steel',[[.239,.058],[.169,.077]])
     return
@@ -36,9 +37,17 @@ export function liftDuct(t:Tooling,seat:typeof peregrineDuct,span:number,s:numbe
     [1.073,.019],[1.009,.041],[.864,.042],[.833,.027]])
   annulus('recess',[[.816,-.077],[.83,-.082],[.864,.039],[.83,.044],[.819,.023]])
   annulus('trim',[[.826,.026],[.882,.029],[.934,.054],[.901,.062],[.853,.052],[.833,.041]])
-  annulus('armor',[[.927,-.078],[1.07,-.069],[1.088,.038],[1.024,.055],[.915,.054]])
+  if(!split)annulus('armor',[[.927,-.078],[1.07,-.069],[1.088,.038],[1.024,.055],[.915,.054]])
   annulus('recess',[[.814,-.084],[.842,-.113],[.856,-.11],[.832,-.079]])
-  for(let j=0;j<6;j++){
+  if(split){
+    // The carrier uses a shallow steel lip with a separate structural
+    // jacket, keeping the circular throat clear of the tapered spar.
+    annulus('steel',[[.909,.021],[1.079,.009],[1.016,.054],[.914,.054]])
+    annulus('trim',[[1.072,-.051],[1.095,-.049],[1.085,-.037],[1.072,-.036]])
+    for(const a of [0,Math.PI]){
+      annulus('armor',[[.96,.019],[1.083,.011],[1.064,.047],[.981,.063],[.935,.061]],a-.627,a+.627,7)
+    }
+  }else for(let j=0;j<6;j++){
     const a=j*tau/6
     annulus('armor',[[1.013,-.075],[1.094,-.064],[1.128,-.039],[1.11,.039],
       [1.046,.058],[.976,.061],[.958,.054],[1.009,.027]],a+.018,a+1.029,7)
@@ -46,10 +55,19 @@ export function liftDuct(t:Tooling,seat:typeof peregrineDuct,span:number,s:numbe
       [1.114,-.014]],a+.174,a+.87,5)
     annulus('steel',[[.949,.045],[1.106,.029],[1.09,.051],[1.031,.063],[.953,.061]],
       a+.974,a+1.115,2)
+  }
+  const stators=split?11:6
+  for(let j=0;j<stators;j++){
+    const a=j*tau/stators
     // Load paths go under the rotor disk, including the leading edge.
     const spoke=(k:number,b:number):Point[]=>[pt(b,k,-.062),pt(b-.041,k,-.027),
       pt(b+.082,k,-.014),pt(b+.136,k,-.045)]
     shell('steel',[spoke(.186,a),spoke(.578,a+.122),spoke(.879,a+.243)],s)
+    if(split){
+      const edge=(k:number,b:number)=>[pt(b,k,-.034),pt(b+.082,k,-.015),
+        pt(b+.059,k,-.01),pt(b-.037,k,-.027)]
+      shell('trim',[edge(.227,a),edge(.578,a+.122),edge(.803,a+.216)],s)
+    }
   }
   // The fixed central cap covers the blade roots and contains the
   // pitch servo. Its rim stops short of the active vane surfaces.

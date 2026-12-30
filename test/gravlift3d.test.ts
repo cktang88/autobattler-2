@@ -26,7 +26,7 @@ test('hover impellers have an unobstructed flow path above the full blade sweep'
     for(const {x,y,z,r} of id==='carrier'?carrierDucts:[peregrineDuct]){
       for(const side of [-1,1])for(let j=0;j<24;j++)for(const k of [.243,.55,.805]){
         const a=j*Math.PI/12
-        const start=new T.Vector3(x+k*r*Math.cos(a),y+.015,
+        const start=new T.Vector3(x+k*r*Math.cos(a),y+.003,
           side*(z+k*r*Math.sin(a)*hull.scale.x/hull.scale.z)).applyMatrix4(hull.matrixWorld)
         const end=start.clone()
         end.y+=.12*hull.scale.y
@@ -61,6 +61,30 @@ test('gravlift batteries use the same dorsal and ventral trunnions in simulation
   }
 })
 
+test('the carrier projects its primary past the bow and both chin stations clear a crossing target',()=>{
+  for(const primary of ['avenger','missilebattery'])for(const secondary of ['cannon','sam'])for(const far of [false,true]){
+    const u=build('carrier',[primary,secondary],far)
+    const meshes:T.Mesh[]=[]
+    u.root.traverse(o=>{if(o instanceof T.Mesh)meshes.push(o)})
+    const parts=solidsFor(u,meshes)
+    const tip=u.turrets[0].muzzles[0].getWorldPosition(new T.Vector3())
+    assert.ok(tip.x>.535*u.L && tip.y<0,primary+' hidden under the deck')
+    u.root.position.y=2.3
+    u.root.scale.setScalar(foundryScale(u.S))
+    u.root.updateMatrixWorld(true)
+    for(const range of [4,8,12])for(let j=0;j<24;j++){
+      const a=j*Math.PI/12
+      const point=new T.Vector3(range*Math.cos(a),.37,range*Math.sin(a))
+      for(const t of u.turrets){
+        layGun(t,t.yaw.parent!.matrixWorld,point,0)
+        t.yaw.updateMatrixWorld(true)
+      }
+      for(const [i,t] of u.turrets.entries())
+        assert.equal(obstruction(parts,undefined,i,t,0,point),null,primary+'/'+secondary+' '+i+' '+range+' '+j)
+    }
+  }
+})
+
 test('paired batteries cover the bow and tail together with clear approach and retreat paths',()=>{
   for(const [id,fit] of fits)for(const far of [false,true]){
     const u=build(id,fit,far)
@@ -88,6 +112,45 @@ test('paired batteries cover the bow and tail together with clear approach and r
           g.yaw.updateMatrixWorld(true)
           assert.equal(obstruction(parts,undefined,i,g,j,p),null,id+' '+fit.join('/')+' '+i+' '+j+' '+angle)
         }
+      }
+    }
+  }
+})
+
+test('both carrier drives train across the keel without any tube entering the adjacent battery',()=>{
+  for(const guns of [['avenger','sam'],['skyfortress','flak']])for(const far of [false,true]){
+    const u=build('carrier',guns,far)
+    const meshes:T.Mesh[]=[]
+    u.root.traverse(part=>{ if(part instanceof T.Mesh)meshes.push(part) })
+    const parts=solidsFor(u,meshes)
+    u.root.position.y=2.3
+    u.root.scale.setScalar(foundryScale(u.S))
+    u.root.updateMatrixWorld(true)
+    const start=new T.Vector3(),tip=new T.Vector3(),axis=new T.Vector3()
+    for(const radius of [4,12])for(let j=0;j<24;j++){
+      const yaw=j*Math.PI/12
+      const target=new T.Vector3(radius*Math.cos(yaw),guns[0]==='skyfortress'?3.3:.37,radius*Math.sin(yaw))
+      for(const t of u.turrets){
+        layGun(t,t.yaw.parent!.matrixWorld,target,0)
+        t.yaw.updateMatrixWorld(true)
+      }
+      for(const [i,t] of u.turrets.entries()){
+        for(const [tube,muzzle] of t.muzzles.entries()){
+          const rotor=t.spin && muzzle.parent===t.spin ? t.spin : undefined
+          layGun(t,t.yaw.parent!.matrixWorld,target,tube,false,rotor)
+          t.yaw.updateMatrixWorld(true)
+          // Fire can be held if another weapon masks the target. The
+          // occupied segment up to each aperture must always be clear.
+          tip.setFromMatrixPosition(muzzle.matrixWorld)
+          axis.setFromMatrixColumn(muzzle.matrixWorld,0).normalize()
+          start.setFromMatrixPosition(t.pitch.matrixWorld).sub(tip)
+          const reach=start.dot(axis)
+          start.copy(tip).addScaledVector(axis,reach)
+          const conflict=obstacle(parts,undefined,i,start,tip)
+          assert.equal(conflict?.name,undefined,guns[i]+' tube '+tube+' at '+j*15+' degrees')
+        }
+        layGun(t,t.yaw.parent!.matrixWorld,target,0)
+        t.yaw.updateMatrixWorld(true)
       }
     }
   }

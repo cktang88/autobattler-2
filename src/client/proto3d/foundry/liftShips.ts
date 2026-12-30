@@ -60,7 +60,7 @@ export function shipTools(t:Tooling,far:boolean,aspect:number){
 // The ammunition trunk enters through the hull instead of terminating
 // in a strut. The larger foundation remains fixed while the gun races
 // swivel on their individual top plates.
-export function shipRace(point:Outrigger,far:boolean,aspect:number){
+export function shipRace(point:Outrigger,far:boolean,aspect:number,id:'carrier'|'dreadnought'){
   const {tools,finish}=makeShell(far)
   const {drum,ring}=shipTools(tools,far,aspect)
   const {shaft,pod,jacket}=rotaryTools(tools,far)
@@ -105,12 +105,53 @@ export function shipRace(point:Outrigger,far:boolean,aspect:number){
       shaft('trim',[x-.103,h+.052,edge-hand*.017],[x-.046,at(1.145),edge],.004)
     }
   }else{
+    if(id==='carrier'){
+      // The forward turret is hung from a box spar under the bridge.
+      // Form it only for occupied stations, ensuring that a single
+      // weapon gets its own centre keel instead of a spare socket.
+      const p=root[0]
+      const spine:Frame[]=[[p-.106,-.027,.068,r*.61,z*.42],[p-.048,-.063,.076,r*.88,z*.63],
+        [p+.017,-.076,.064,r*1.05,z*.768],[p+.082,y*.618,.042,r*1.136,z*.87],
+        [x-.051,at(.668),.052,r*1.23,z],[x-.01,at(.571),.039,r*1.26,z],
+        [x+.045,at(.813),.018,r*.943,z],[x+.081,at(1.38),-.013,r*.431,z]]
+      pod('steel',spine,1,.617,far?7:14)
+      jacket('armor',spine.slice(1,5),-.803,.803,1,.008,.617)
+      const hood:Frame[]=[[p+.066,-.016,.047,r*.463,z*.89],
+        [x-.06,-.007,.081,r*.856,z],[x+.004,-.003,.087,r*1.047,z],
+        [x+.047,-.024,.042,r*.827,z],[x+.093,-.031,.008,r*.521,z],
+        [x+.114,-.022,-.008,r*.287,z]]
+      pod('steel',hood,1,.663,far?7:14)
+      jacket('armor',hood.slice(1),-1.2,1.2,1,.007,.663)
+      jacket('team',hood.slice(1,3),-.621,.621,1,.009,.663)
+      if(!far){
+        // The service louvres follow the raked cover down to its
+        // rolled lip. Sink their lower edge into the broad shoulder.
+        const lid:Frame[]=[[x-.002,.058,.088,r*.628,z],[x+.009,.049,.093,r*.601,z],
+          [x+.052,.013,.048,r*.556,z],[x+.075,.002,.031,r*.414,z]]
+        pod('steel',lid,1,.51,10)
+        jacket('recess',lid.slice(1,3),-.639,.639,1,.005,.51)
+        for(let i=0;i<4;i++){
+          const a=x+.012+i*.011,h=.092-i*.011
+          tools.loft('armor',[[a,h-.015,h+.009,r*.473,z],[a+.008,h-.022,h-.006,r*.442,z]],1,0)
+        }
+        shaft('steel',[x+.068,.004,z],[x+.108,-.016,z],.017,1,12,.014)
+        shaft('glass',[x+.101,-.012,z],[x+.117,-.017,z],.012,1,10,.008)
+        for(const s of [-1,1]){
+          const edge=z+s*r*1.056
+          shaft('steel',[p,-.024,z*.731+s*r*.88],[x-.057,-.035,edge],.014)
+          shaft('trim',[x-.09,-.032,edge],[x+.025,-.043,edge],.009)
+          shaft('steel',[x+.016,-.042,edge],[x+.074,-.037,z+s*r*.641],.013)
+          drum('steel',x-.035,z+s*r*.81,[[.031,.019],[.069,.018],[.077,.012]],1,10)
+          drum('trim',x-.035,z+s*r*.81,[[.077,.009],[.081,.008]],1,8)
+        }
+      }
+    }
     // A pair of triangular feed shoes picks up the load at the keel
     // ribs. The interrupted lower rim keeps the complete bearing free
     // to reverse, including the receiver and its extended recoil slide.
-    const l=Math.min(.142,.062+r)
+    const l=id==='carrier'?.107:Math.min(.142,.062+r)
     const h=at(.303)
-    const hi=Math.max(root[1]+.041,0)
+    const hi=id==='carrier'?-.019:Math.max(root[1]+.041,0)
     for(const sign of [-1,1]){
       const side=z+r*sign
       const cheek:Frame[]=[[x-l,hi-.072,hi-.009,.014,z+r*.569*sign],
@@ -124,6 +165,13 @@ export function shipRace(point:Outrigger,far:boolean,aspect:number){
       jacket('armor',cheek.slice(1,5),center-.903,center+.903,1,.006,.58)
       jacket('recess',cheek.slice(2,4),center-.294,center+.261,1,.009,.58)
       const end=z+sign*r*1.318
+      if(id==='carrier'){
+        const rail=end+sign*.008
+        for(const k of [-1,0,1]){
+          const a=x+l*.105*k
+          shaft('steel',[a,h+.023,rail],[a+.009,hi-.018,rail+sign*.006],.004,1,6)
+        }
+      }
       shaft('steel',[x-l*.763,hi-.016,side],[x-l*.173,h+.012,end],.011)
       shaft('trim',[x-l*.693,hi-.026,side],[x-l*.441,at(.833),end],.006)
       shaft('steel',[x+l*.214,h+.018,end],[x+l*.632,hi-.031,side],.009)

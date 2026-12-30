@@ -267,7 +267,7 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
     for(const pt of outriggers)if(pt&&!workshop&&!weaver){
       if(ch.id==='monolith' && pt.down)hull.add(monolithJaw(far))
       if(ch.id==='lance' && pt.down)hull.add(lanceJaw(far))
-      if(ch.id==='carrier'||ch.id==='dreadnought')hull.add(shipRace(pt,far,W/L))
+      if(ch.id==='carrier'||ch.id==='dreadnought')hull.add(shipRace(pt,far,W/L,ch.id))
       else if(ch.id==='goliath' && pt.down)hull.add(warhulkArm(pt,far))
       else support(hull,pt,new T.Vector3(L,H,W),hullWidth,far)
     }

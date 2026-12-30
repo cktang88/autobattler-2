@@ -49,19 +49,23 @@ export function outboardStations(id:string, arms:ModuleDef[], drive:string) {
     const aa=!!m.targetsAir&&!m.targetsGround;
     const ordinal=aa?high++:low++;
     const sign=ordinal%2===0?1:-1;
-    const size=air?(m.mount==='L'?id==='carrier'?.231:.317:id==='carrier'?.176:.194):
+    const size=id==='carrier'?(m.mount==='L'?(aa?.231:.296):(aa?.176:.209)):
+      id==='dreadnought'?(m.mount==='L'?.317:.194):
       id==='monolith'?.218:id==='lance'?.186:m.mount==='XL'?.28:m.mount==='L'?.231:m.mount==='M'?.155:.116;
     let [root,seat,down=false]:Pair=cheeks[id]??[[0,0,0],[0,0,0]];
     if(air){
       if(id==='carrier'){
-        // Paired battery on the lower fork. The air-defence station
-        // sits independently on either side of the aft shield director.
+        // A longer ventral weapon hangs between the bow cheeks. The
+        // opposite chin drive trails behind the bridge so both can
+        // train across the keel. On the AA variant one battery guards
+        // the stern while the other sits above the forward canopy.
         const paired=arms.filter(m=>m.targetsGround).length>=2;
-        const z=aa?ordinal===0?.114:.153:paired?.131:0;
-        const x=aa?ordinal===0?-.222:-.099:.027;
+        const second=ordinal>0;
+        const z=aa?(second?.13:.098):paired?(second?.221:.209):0;
+        const x=aa?(second?.162:-.214):(second?.107:.407);
         down=!aa;
-        root=aa?[x,.177,z]:[x-.065,-.063,z*.93];
-        seat=[x,aa?ordinal===0?.345:.367:ordinal===0?-.148:-.214,z];
+        root=aa?[x,second?.119:.177,z]:[x-.19,-.012,z*.825];
+        seat=[x,aa?(second?.323:.335):(second?-.134:-.137),z];
       }else if(m.mount==='L'){
         // The cruiser has a protected chin turret. Only its anti-air
         // variant occupies the top station ahead of the bridge.
