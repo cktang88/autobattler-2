@@ -1993,10 +1993,42 @@ export class Fx3D {
     if (!vent) return;
     this.spill(b.x,b.y,b.z,r*1.24,.175,RAMPS.blastSpill,k*.195);
     if (this.lod<.42 || size<.7) return;
+    // At saturation, paint and insulation start to burn behind the
+    // contact, carried out of the path by the prevailing wind.
+    if (charge>.54 && Math.random()<.59*charge) {
+      this.alpha.emit(b.x-.33*dx,b.y+.18,b.z-.33*dz,this.windX-dx*.37,1.26+charge,this.windZ-dz*.37,
+        R(1.1,1.87),.18,1.21+charge*.65,R(-1.3,1.3),.76,.15,1,RAMPS.smoke);
+    }
     const strip=R(-1.14,1.14), speed=.78+charge;
     this.alpha.emit(b.x+.12*dx,b.y+.096,b.z+.12*dz,dx*speed-dz*strip+this.windX,
       1.53+charge+dy,dz*speed+dx*strip+this.windZ,R(.57,1.07),.194,.77+charge*.72,R(-2,2),1.85,.66,2,RAMPS.blastSmoke);
   };
+
+  /** The last pulse opens a slot along the existing kerf. Fire escapes
+   * into the air, then a pale pressure jet carries dark slag downwind. */
+  cutThrough(x:number,y:number,z:number,axis:number,radius:number) {
+    const u=Math.cos(axis),v=Math.sin(axis),k=Math.min(1.68,Math.max(.54,radius*1.94));
+    const h=this.hdr;
+    this.lights.pulse(this.eye,x,y+.23,z,3.15*k,.238,0xff8726,h*1.36);
+    this.spill(x,y,z,2.65*k,.33,RAMPS.blastSpill,h*.44);
+    this.add.emit(x,y,z,0,.67,0,.118,.95*k,.34*k,0,0,0,0,RAMPS.ignition,h);
+    const n=this.lodN(14+19*k);
+    for(let i=0;i<n;i++){
+      const p=(i/(n-1||1)-.5)*1.32*radius;
+      const a=x+(u-.32*v)*p,b=z+(v+.32*u)*p;
+      const side=R(-3.6,3.6),forward=R(-1.26,3.5);
+      this.add.emit(a,y,b,u*forward-v*side,R(1.42,7.25)*k,v*forward+u*side,
+        R(.21,.73),R(.037,.078)*k,.015,0,1.15,-16,3,i%3?RAMPS.molten:RAMPS.spark,h*1.15);
+    }
+    for(const j of [-1,0,1]){
+      const p=j*.48*radius,a=x+u*p,b=z+v*p;
+      this.fire.emit(a,y,b,u*.31,1.82*k,v*.31,.391,.43*k,.79*k,j*.97,1.3,.4,2,RAMPS.fireball,h*.78);
+      this.alpha.emit(a,y+.08,b,this.windX+v*j,2.97*k,this.windZ-u*j,R(.64,.94),
+        .23*k,1.18*k,j*1.42,1.3,.18,1,RAMPS.exhaustSmoke);
+      this.alpha.emit(a,y,b,this.windX,.87+.59*k,this.windZ,R(1.51,2.45),
+        .35*k,1.68*k,j,1.1,.27,2,RAMPS.smoke);
+    }
+  }
 
   lightning(ax:number, ay:number, az:number, bx:number, by:number, bz:number, color:THREE.Color,
     w=.009, life=.17, flare=.13, tracking?:ArcTracking):void {

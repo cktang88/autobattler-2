@@ -1,3 +1,4 @@
+import { CutScar } from '../proto3d/foundry/cutScar.ts';
 import { rocketPitch } from './fireControl.ts';
 import { beamSurface } from './bore-clearance.ts';
 import { fitToolStroke, seatTool } from './toolReach.ts';
@@ -91,6 +92,7 @@ interface UView {
   shHits?: number[]; shN?: number;
   hits: number;
   strikeAngle?: number;
+  opticalHit?: boolean;
   /** rig transforms are current (posed last frame); culled / hidden rigs keep stale muzzle positions */
   posed: boolean;
   /** damage smoke emitters (hull-local points + look), built on first damage */
@@ -1580,7 +1582,10 @@ export class FieldView3D implements BattleView {
 
     // status tint: hit flash, burning flicker, stun crackle
     let tr = 1, tg = 1, tb = 1;
-    if (u.hitFlash > 0.02) { const f = u.hitFlash; tr += f * 1.7; tg += f * 1.3; tb += f * 0.9; }
+    // A held cutter heats the strike area continuously. The generic
+    // whole-hull pulse would betray the simulation damage intervals.
+    rig.cut?.pose(this.time,x,y,ang,rig.L,rig.W);
+    if (u.hitFlash > 0.02 && !v.opticalHit) { const f = u.hitFlash; tr += f * 1.7; tg += f * 1.3; tb += f * 0.9; }
     if (u.burning > 0) { const f = 0.12 + 0.1 * Math.sin(this.time * 17 + u.id); tr += f * 2; tg += f * 0.6; }
     if (u.stun > 0) { const f = 0.5 + 0.5 * Math.sin(this.time * 43 + u.id * 2.1); tr += f * 0.3; tg += f * 0.9; tb += f * 1.8; }
     // slowed: frosted over (cold blue-white); disarmed: a slow amber warning pulse
@@ -3190,6 +3195,11 @@ export class FieldView3D implements BattleView {
         if (!tdx && !tdz) { const a = Math.random() * Math.PI * 2; tdx = Math.cos(a); tdz = Math.sin(a); }
         if (v) {
           v.dmgT = this.time;
+          v.opticalHit=e.moduleId==='annihilator';
+          if(v.opticalHit && !e.shieldHit && su && e.damage>0) {
+            const cut=v.rig.cut??=new CutScar();
+            cut.penetrate(this.time,Math.atan2(tdz,tdx),su.angle,e.damage/Math.max(1,su.maxHp));
+          }
           if (e.shieldHit) {
             v.shT = this.time; v.hx = e.x; v.hy = yh; v.hz = e.y;
             // Four impact directions in the moving field, each with its own birth time.
@@ -3385,9 +3395,15 @@ export class FieldView3D implements BattleView {
         if (vis) {
           const y = e.flying ? (v ? flyHeight(v.rig.S, v.rig.jet) + 0.2 + v.rig.midY : 1) : 0;
           // the blast grows with the destruction: a perforated hull just coughs fire, a vaporised one goes up whole
-          if (lv === 0) fx.explosion(e.x, e.y, 0.45 + sz * 0.4, e.kind === 'energy' ? 'plasma' : 'fire', y, e.kind !== 'kinetic', 0.7, paint, e.flying);
-          else fx.bigExplosion(e.x, e.y, e.flying ? Math.max(1, sz * 0.8) : sz + (lv - 1) * 0.6, y, paint, e.flying);
-          if (e.kind === 'energy' && lv > 0) fx.explosion(e.x, e.y, 0.5 + sz * 0.45, 'plasma', y, false, 0.6, undefined, e.flying);
+          const severed=e.moduleId==='annihilator' && !!v;
+          if (severed) {
+            const c=v.rig.cut;
+            c?.pose(this.time,e.x,e.y,du?.angle??0,v.rig.L,v.rig.W);
+            fx.cutThrough(c?.x??e.x,y+.59*v.rig.height,c?.z??e.y,c?.axis??du?.angle??0,c?.radius??.45);
+          }
+          if (lv === 0 && !severed) fx.explosion(e.x, e.y, 0.45 + sz * 0.4, e.kind === 'energy' ? 'plasma' : 'fire', y, e.kind !== 'kinetic', 0.7, paint, e.flying);
+          else if (lv>0) fx.bigExplosion(e.x, e.y, e.flying ? Math.max(1, sz * 0.8) : sz + (lv - 1) * 0.6, y, paint, e.flying);
+          if (e.kind === 'energy' && lv > 0 && !severed) fx.explosion(e.x, e.y, 0.5 + sz * 0.45, 'plasma', y, false, 0.6, undefined, e.flying);
           if (lv === 3) { fx.dirtGeyser(e.x, e.y, 0.6 + sz * 0.4); fx.trauma = Math.min(1, fx.trauma + 0.1 + sz * 0.04); }
         }
         // blown apart: torn scrap all around (aircraft rain theirs onto the ground below)
@@ -3427,7 +3443,7 @@ export class FieldView3D implements BattleView {
     this.bu.delete(id);
     const S = rig.S;
     const hx = rig.L * 0.5, hz = rig.W * 0.5;
-    const fire = catchUp ? 0 : kind === 'fire' ? 5 + S * 2 : kind === 'explosive' && lv >= 1 ? 2 + S * lv : kind === 'energy' && lv >= 1 ? 1.5 + S : 0;
+    const fire = catchUp ? 0 : kind === 'fire' ? 5 + S * 2 : kind === 'explosive' && lv >= 1 ? 2 + S * lv : kind === 'energy' && lv >= 1 ? 1.5 + S : kind === 'energy' && rig.cut ? 1.1+.37*S : 0;
     // (a whole hull smokes too: a thin column out of its holes for a good while)
     const smoke = catchUp ? 0 : (14 + S * 5) * (lv === 3 || kind === 'kinetic' ? 0.5 : kind === 'fire' ? 1.4 : 1);
     if (lv === 3) {

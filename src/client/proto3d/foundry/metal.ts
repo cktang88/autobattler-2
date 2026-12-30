@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { cutVertex, cutFragment } from './cutScar.ts';
 import { plateAtlas, stampFaces } from './plates.ts';
 import { finishDetail, surfaceUniforms } from '../surface3d.ts';
 
@@ -59,7 +60,9 @@ export function finish(m:T.MeshStandardMaterial) {
         }
       `).replace('#include <begin_vertex>','vec3 transformed=movingPoint;');
     }
-    shader.fragmentShader=`
+    const cutDecl='#ifndef FIELD_COAT\nvarying vec4 vKerf;\n#endif\n';
+    shader.vertexShader=cutDecl+shader.vertexShader.replace('#include <project_vertex>',cutVertex+'\n#include <project_vertex>');
+    shader.fragmentShader=cutDecl+`
       #ifdef MECHANISM
       varying vec3 incandescence;
       #endif
@@ -135,6 +138,7 @@ export function finish(m:T.MeshStandardMaterial) {
       #ifdef MECHANISM
       totalEmissiveRadiance+=incandescence;
       #endif
+      ${cutFragment}
     `).replace('#include <lights_fragment_end>',`
       #include <lights_fragment_end>
       // Compress the sun reflection on broad coated stock before bloom.
