@@ -18,6 +18,16 @@ Select **Matriarch** on the title screen to inspect the command walker, or **Wat
 
 The loop shows one second of battle at half speed. The [60 fps recording](docs/screenshots/matriarch.mp4) captures three frames per simulation tick, including the shell clearing the muzzle brake. The title painting is concept art. The clip uses the playable model, battle renderer and cinematic camera on Sea Bastion. In a match, use the camera button during combat to follow the action. Pan or zoom to take control again.
 
+## Six ways to stop a swarm
+
+[![Riot Dynamo discharging both Tesla coils into a line of advancing scouts](docs/screenshots/riot-dynamo.gif)](docs/screenshots/riot-reel.mp4)
+
+[Watch all six opening volleys (30 seconds)](docs/screenshots/riot-reel.mp4) · [Compare equal-supply results and counters](docs/riot.md)
+
+Open **Loadout** and search **Riot Frame** to see the six ground batteries and the Skywall anti-air variant. **Riot Guard** starts in your deck. Against a column, swap in **Darts** to fire through several hulls. Against shields, **Dynamo** chains lightning across the formation.
+
+Each clip shows one purchase facing 16 Buzzsaw scouts. Watch the muzzle up close, then see the same volley from above. The game sampled 60 frames per battle second, played here at 24 fps. The comparison table uses equal supply.
+
 ## Foundry vehicles
 
 [Watch all 12 Giants and Titans firing](docs/concepts/capital/giants.mp4) · [Compare Monolith before and after the leg rebuild](docs/concepts/capital/monolith.mp4) · [Inspect the ankle close-up](docs/concepts/capital/README.md)
@@ -227,9 +237,9 @@ Search **Loadout** by name, weapon or role. Select a design in your collection, 
 | Nightfall | 130 | One jet bomber drops two loads of bombs on a pass. |
 | Valkyrie | 150 | One heavy helicopter covers the advance with twin autocannons and boosts nearby allies’ fire rate by 12%. |
 
-Try two Riot Guards, a Skywall, a Buzzsaw, a Field Medic and a Thunderhead for exactly **600 supply**. For an air opening, take Nightfall, Valkyrie, Skywall, Riot Guard and Breacher for the same price.
+Buy Riot Guard twice, then add Skywall, Buzzsaw, Field Medic and Thunderhead for exactly **600 supply**. For an air opening, take Nightfall, Valkyrie, Skywall, Riot Guard and Breacher for the same price.
 
-Search **Riot** for five more ways to clear a swarm. **Dynamo** chains lightning through shields, **Quake** shoves enemies apart, **Barrage** lobs grenades, **Darts** shoots through columns and **Rotary** builds up sustained fire. [Compare all six ground loadouts and their counters](docs/riot.md).
+Search **Riot Frame** for five more ways to clear a swarm. **Dynamo** chains lightning through shields, **Quake** shoves enemies apart, **Barrage** lobs grenades, **Darts** shoots through columns and **Rotary** builds up sustained fire. [Compare all six ground loadouts and their counters](docs/riot.md).
 
 ### Tug of War
 

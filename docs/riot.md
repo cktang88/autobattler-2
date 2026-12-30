@@ -1,19 +1,27 @@
 # Clearing a swarm
 
-Open **Loadout**, search for **Riot**, choose a vehicle and select the deck slot it should replace. The starting deck already has Riot Guard and the dedicated Skywall anti-air battery. You can also build a lighter single-gun version of each in the Unit Designer.
+Open **Loadout**, search for **Riot Frame**, choose a vehicle and select the deck slot it should replace. The starting deck already has Riot Guard and the dedicated Skywall anti-air battery. The Unit Designer also accepts a single gun. Check the squad count and total supply, since a lighter build can put more vehicles in each purchase.
+
+[Watch all six volleys](screenshots/riot-reel.mp4) from the gunner’s side and overhead. One purchase meets 16 Buzzsaw scouts. The film plays at 40% speed, so you can follow the projectiles. For a fair fight by price, see the [equal-supply results](#what-happened-at-equal-supply).
 
 ## Pick the ground screen
 
-| Loadout | Supply | Reach | When to use it |
-| --- | ---: | ---: | --- |
-| Guard | 110 | 40 m | Guard both flanks with two vehicles. Each has two scatterguns firing eight pellets apiece. Let the rush come close, since pellets lose damage over distance. |
-| Dynamo | 110 | 40 m | Break a shielded group. Each coil arcs across up to four separate targets, briefly stuns them and does triple damage to shields. The chain can reach aircraft. |
-| Quake | 100 | 40 m | Keep light melee units away from your guns. The barrels alternate. Each shell slows and pushes enemies within a 10 m radius. Shields block the shove. |
-| Barrage | 90 | 15–50 m | Fire over a friendly screen. Each launcher lobs four grenades with an 8 m blast radius, then takes 4.5 s to reload. Leave room to fall back. |
-| Darts | 140 | 40 m | Enfilade a column. Each gun sends eight piercing flechettes through successive hulls. Face down the long axis of the formation. |
-| Rotary | 70 | 40 m | Hold a lane under sustained fire. The barrels need 1.5 s to reach full rate and wind down between contacts. |
+| Loadout | Supply | Reach | When to use it | Film |
+| --- | ---: | ---: | --- | ---: |
+| Guard | 110 | 40 m | Put the pair across one lane. Set **Squad spacing** and enable **Keep spread**. Each scattergun fires eight pellets that lose damage over distance. Buy a second pair for the other flank. | 0:03 |
+| Dynamo | 110 | 40 m | Break a shielded group. Each coil arcs across up to four targets, including aircraft. It does triple damage to shields and builds toward a stun on exposed targets. | 0:00 |
+| Quake | 100 | 40 m | Keep light melee units away from your guns. The barrels alternate. Each shell slows exposed targets within a 10 m radius and shoves light ground units farthest. A raised shield blocks both effects. | 0:11 |
+| Barrage | 90 | 15–50 m | Fire over a friendly screen. Each launcher lobs four grenades with an 8 m blast radius, then takes 4.5 s to reload. Leave room to fall back. | 0:22 |
+| Darts | 140 | 40 m | Enfilade a column. Each gun sends eight piercing flechettes through successive hulls. Face down the long axis of the formation. | 0:08 |
+| Rotary | 70 | 40 m | Hold a lane under sustained fire. The barrels need 1.5 s to reach full rate and wind down between contacts. | 0:15 |
 
 A purchase gets you one twin-gun vehicle except for Guard, which comes in pairs. Every Riot hull deflects four damage per non-fire hit. **Torchbug** bypasses that protection. Back the screen with a longer gun if you see flamethrowers or skirmishers. **Skywall** costs 80 and takes the same hull in a different direction. Its two quad 20 mm mounts engage aircraft only, out to 45 m.
+
+Guard, Dynamo, Darts and Rotary can also fire at aircraft. Quake and Barrage need help against air attacks. For Dynamo, a gap of 12.5 m stops a chain. The next target takes 80% of the previous hit before armor and shields.
+
+### A mixed opening for 600 supply
+
+Replace Breacher with Dynamo in the starting deck. Buy Guard and Dynamo for 220 supply. Set Guard a little ahead so it can absorb the first rush. Add Skywall (80), Buzzsaw (110), Field Medic (110) and Thunderhead (80). Keep the medic near the two Guards and send Buzzsaw wide. Against flamethrowers or kiting skirmishers, spend more on reach.
 
 ## What happened at equal supply
 
@@ -28,7 +36,7 @@ These are wins out of 12 battles per matchup. Each side spends the same amount o
 | Darts | 12 | 8 | 12 | 12 | 8 | 3 | 0 | 0 | 12 | 0 | 0 |
 | Rotary | 12 | 12 | 12 | 12 | 3 | 0 | 0 | 0 | 12 | 4 | 0 |
 
-The first four columns use machine-gun scouts, heavy machine-gun scouts, twin machine-gun scouts and a pair of scatterguns on the Raider frame. Gnasher, Ram and Shock use saws, rams and stun prods. The last four columns test counters outside that group. These results come from the [Riot frame and gun revision](https://github.com/cktang88/autobattler-2/commit/12dc3ea). They cover three formations (automatic, wide and packed), seeds 9127 and 9200, and a side swap for each seed. The script reports exact budgets under each row.
+The first four columns use machine-gun scouts, heavy machine-gun scouts, twin machine-gun scouts and a pair of scatterguns on the Raider frame. Gnasher, Ram and Shock use saws, rams and stun prods. The last four columns test counters outside that group. Together the six batteries won **284 of 288** fights against the first four rushes and lost all 72 fights against Torchbug. The trials cover three formations (automatic, wide and packed), seeds 9127 and 9200, and a side swap for each seed. The script reports exact budgets under each row.
 
 ### Breaking shielded screens
 
