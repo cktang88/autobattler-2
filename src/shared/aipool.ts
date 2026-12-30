@@ -19,11 +19,19 @@ import { frameDrive, frameErrors, frameGuns, frameSlotError, refitFrame } from '
 import { DECK_SIZE, battleInputFor, placementValue } from './match.ts';
 import { makeRng, mixSeed, type Rng } from './rng.ts';
 import { Battle } from './sim/battle.ts';
+import { STARTER_DESIGNS } from './starters.ts';
 import { deployRole } from './smartdeploy.ts';
 import type { Design, MatchState, ModuleDef, RoundRecord, Side } from './types.ts';
 import type { BattleSummary } from './sim/types.ts';
 
 const D = (id: string, name: string, chassis: string, mounts: (string | null)[]): Design => ({ id, name, chassis, mobility: frameDrive(chassis), mounts });
+
+// The six workshop batteries compete for one ground-screen slot. Skywall
+// and any learned air-only refit can still fill the anti-air job alongside it.
+function screen(d: Design) {
+  return d.chassis === 'riot' && d.mounts.some(id => id && MODULE_BY_ID.get(id)?.targetsGround);
+}
+const batteries = STARTER_DESIGNS.filter(screen).map(d => D('pool-' + d.id.slice(8), d.name, d.chassis, [...d.mounts]));
 
 /** The curated default pool. Each line: role (classify) / what it is for; mixed-army win rate from aipool-check. */
 export const AI_POOL: Design[] = [
@@ -65,6 +73,7 @@ export const AI_POOL: Design[] = [
   D('pool-lancer', 'Pike', 'scout', ['ram']), // chase and disrupt a mobile back line
   D('pool-borer', 'Sapper', 'crab', ['drill', null, 'smoke']), // strip armour for covering fire
   D('pool-reaper', 'Reaper', 'arachnid', ['plasmablade', 'plasmablade']), // sweep packed screens
+  ...batteries,
 ];
 
 /** Starting effectiveness of the curated designs: 0.5 + 0.6 x their mixed-army win rate in scripts/aipool-check.ts
@@ -278,6 +287,16 @@ export function sanitizePool(raw: unknown): AiPool {
     pool.entries.push({ design: cleanDesign(d), score: POOL_PRIOR[d.id] ?? 1, games: 0 });
     assault++;
   }
+  // A pre-battery pool has no Riot chassis. Keep its scores and trials.
+  // Respect the same ceilings used to graduate learned designs.
+  if (!pool.entries.some(e => screen(e.design))) {
+    for (const design of batteries) {
+      if (pool.entries.length >= POOL_CAP) break;
+      const role = roleOf(design);
+      if (slots.has(slotKey(design)) || pool.entries.filter(e => roleOf(e.design) === role).length >= ROLE_MAX[role]) continue;
+      pool.entries.push({ design: cleanDesign(design), score: 1, games: 0 });
+    }
+  }
   return pool;
 }
 
@@ -300,10 +319,13 @@ export function drawDeck(pool: AiPool, seed: number, size = DECK_SIZE, sharp = 2
   const keys = new Set<string>(), slots = new Set<string>();
   const roleN = new Map<Role, number>();
   const has = (t: Tag) => deck.some((e) => designTags(e.design).has(t));
+  let hasScreen = false;
   const ok = (e: PoolEntry) => !keys.has(poolKey(e.design)) && !slots.has(slotKey(e.design)) &&
+    !(hasScreen && screen(e.design)) &&
     !(designTags(e.design).has('giant') && has('giant')) && !(roleN.has('melee') && roleOf(e.design) === 'melee');
   const weight = (e: PoolEntry) => Math.pow(Math.max(0.05, e.score), sharp) / (1 + 0.6 * (roleN.get(roleOf(e.design)) ?? 0)) * (e.games === 0 ? 1 : 1 + Math.min(0.2, 0.02 * e.games)) * (bias ? bias(e.design) : 1);
   const take = (e: PoolEntry) => {
+    if (screen(e.design)) hasScreen = true;
     deck.push(e); keys.add(poolKey(e.design)); slots.add(slotKey(e.design));
     roleN.set(roleOf(e.design), (roleN.get(roleOf(e.design)) ?? 0) + 1);
   };

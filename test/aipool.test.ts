@@ -47,13 +47,38 @@ const perf = (m: MatchState, rows: [0 | 1, string, number][]): DesignPerf[] =>
   rows.map(([side, designId, eff]) => ({ side, designId, invested: 100, killed: 100 * eff, dealt: 1000 * eff, eff }));
 
 test('curated pool: valid, distinct, cost-model designs covering every role floor and deck tag', () => {
-  assert.ok(AI_POOL.length >= 18 && AI_POOL.length <= 30, `size ${AI_POOL.length}`);
+  const base = AI_POOL.filter(d => d.chassis !== 'riot');
+  assert.ok(base.length >= 18 && base.length <= 30, `base size ${base.length}`);
+  assert.equal(AI_POOL.length - base.length, 6);
   assert.deepEqual(validateDeck(AI_POOL.slice(0, DECK_SIZE)), []);
   for (const d of AI_POOL) assert.deepEqual(frameErrors(d), [], d.id);
   floorsHold(defaultPool());
   for (const t of DECK_TAGS) assert.ok(AI_POOL.some((d) => designTags(d).has(t)), t);
   // defensive variety
   for (const t of ['shield', 'armor', 'stealth', 'interceptor', 'giant'] as const) assert.ok(AI_POOL.some((d) => designTags(d).has(t)), t);
+});
+
+test('opponents rotate through the six ground batteries without spending two slots on the same screen', () => {
+  const seen = new Set<string>();
+  const expected = ['shotgun','tesla','concussion','minigun','flechette','grenade'];
+  for (let seed = 1; seed <= 96; seed++) {
+    const deck = aiDeck(seed, 'normal');
+    const picks = deck.filter(d => d.chassis === 'riot');
+    assert.ok(picks.length <= 1, 'redundant screens in draft ' + seed);
+    if (picks.length) seen.add(picks[0].mounts[0]!);
+    assert.equal(deck.length, DECK_SIZE);
+    for (const t of DECK_TAGS) assert.ok(deck.some(d => designTags(d).has(t)), t);
+  }
+  assert.deepEqual(seen, new Set(expected));
+  const old = defaultPool();
+  old.entries = old.entries.filter(e => e.design.chassis !== 'riot');
+  old.entries[0].score = 1.125;
+  old.entries[0].games = old.matches = 7;
+  const pool = sanitizePool(old);
+  assert.equal(pool.entries.filter(e => e.design.chassis === 'riot').length, 6);
+  assert.deepEqual(pool.entries[0], old.entries[0]);
+  assert.deepEqual(sanitizePool(pool), pool);
+  floorsHold(pool);
 });
 
 test('procedural designs and learned candidates use the same stations as the garage', () => {
