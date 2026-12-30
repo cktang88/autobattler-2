@@ -848,7 +848,8 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
     if(ch.id==='mantis'&&tool){
       // The spike has the shortest throw. The electrodes work just
       // above the plate, the saw teeth bite down onto it.
-      pitch.rotation.z=mod.id==='shockprod'?-.245:-.31;
+      t.poweredContact=mod.id==='shockprod';
+      pitch.rotation.z=t.poweredContact?-.245:-.31;
       t.thrust=(mod.id==='ram'?.472:mod.id==='shockprod'?.585:.68)*breadth;
       // The stock throw is the idle drill. Two nested stages can follow
       // an actual target to its leading surface before the common stop.

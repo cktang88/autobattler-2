@@ -136,16 +136,52 @@ function shear(a:Carving) {
   // shoe hold the cutting arc at a recessed, replaceable ceramic edge.
   stock('recess',[[316,-24,39,76],[378,-101,99,106],[452,-79,89,92],[546,-42,63,59]],.19)
   stock('armor',[[289,26,62,49],[361,53,132,87],[417,29,119,106],[530,33,78,73],[588,27,51,41]],.14)
-  stock('steel',[[405,-69,42,68],[534,-77,51,63],[707,-91,29,38],[840,-54,-6,16],[893,-21,-14,5]],.11)
-  stock('heat',[[457,-82,-62,46],[560,-101,-57,42],[711,-112,-74,32],[825,-83,-46,22],[894,-26,-13,6]],.08)
-  stock('light',[[512,-98,-86,13],[686,-119,-107,12],[815,-93,-76,11],[895,-24,-18,4]],0)
-  stock('steel',[[482,8,68,55],[547,43,103,67],[713,57,85,34],[809,34,41,14]],.13)
-  stock('heat',[[532,26,65,29],[629,45,64,22],[734,45,58,19],[803,29,38,11]],.13)
+  stock('blued',[[405,-69,42,68],[534,-77,51,63],[707,-91,29,38],[840,-54,-6,16],[893,-21,-14,5]],.11)
+  stock('carbide',[[457,-82,-62,46],[560,-101,-57,42],[711,-112,-74,32],[825,-83,-46,22],[894,-26,-13,6]],.09)
+  stock('titanium',[[482,8,68,55],[547,43,103,67],[713,57,85,34],[809,34,41,14]],.13)
+  stock('carbide',[[532,26,65,29],[629,45,64,22],[734,45,58,19],[803,29,38,11]],.13)
+  // The line of plasma runs under a split wear shoe. Keep the spine,
+  // return anode and hard point solid even at maximum current.
+  const filament=billet(far)
+  filament.stock('glass',[[503,-96,-85,18],[586,-113,-96,17],[697,-127,-105,14],
+    [786,-107,-90,11],[828,-87,-74,7],[884,-32,-26,3]],.22)
+  if(!far)filament.stock('glass',[[572,32,43,18],[706,41,56,16],[785,29,43,10]],.11)
+  if(!far)for(const s of [-1,1]){
+    const windows=filament.sides(s)
+    windows.rod('glass',[560,-57,55],[624,-38,55],4.4)
+    windows.rod('glass',[629,-37,54],[672,-25,47],4.4,3)
+    windows.rod('glass',[683,-29,42],[766,-32,27],3,2)
+    const {rod}=a.sides(s)
+    rod('carbide',[549,-52,54],[624,-30,55],5)
+    rod('carbide',[629,-30,53],[667,-19,48],5,3)
+    rod('titanium',[552,-64,51],[624,-45,53],4)
+    rod('blued',[620,-46,58],[616,-25,57],5,5,7)
+  }
+  const active=filament.finish()
+  for(const o of active.children)o.userData.excited=0xff6523
+  a.attach(active)
+  stock('machined',[[821,-84,-68,12],[859,-64,-39,13],[895,-24,-15,4]],.11)
   for(const s of [-1,1]){
     const {stock,panel,rod}=a.sides(s)
     stock('armor',[[335,-63,34,28,79],[417,-76,64,37,78],[482,-25,64,27,69],[534,-7,34,13,62]],.14)
-    panel('steel',51,17,[[479,-46],[555,-68],[686,-37],[658,-6],[489,27]])
+    panel('titanium',51,17,[[479,-46],[543,-58],[601,-37],[646,-23],[658,-6],[489,27]])
+    stock('ceramic',[[547,-81,-70,8,41],[622,-98,-73,11,38],[715,-106,-81,8,29],[797,-79,-66,6,21]],.21)
     if(far)continue
+    // Scarfed joints allow each insert to be unbolted separately.
+    stock('carbide',[[544,-97,-83,12,37],[615,-110,-93,9,33],[647,-111,-95,6,31]],.14)
+    stock('carbide',[[653,-112,-93,8,31],[704,-118,-98,9,25],[766,-103,-88,6,21]],.15)
+    stock('carbide',[[771,-102,-85,6,20],[819,-86,-67,6,17],[858,-61,-50,4,13]],.16)
+    for(const [x,y,z] of [[589,-83,49],[690,-92,41],[767,-79,31]]){
+      rod('blued',[x,y,z-7],[x,y,z+2],7,6,12)
+      rod('machined',[x,y,z+2],[x,y,z+4],4,4,6)
+    }
+    rod('copper',[471,-52,54],[559,-68,48],6)
+    rod('copper',[559,-68,48],[693,-77,36],6,4)
+    rod('copper',[693,-77,36],[810,-56,22],4,3)
+    panel('blued',32,9,[[585,51],[728,46],[761,50],[645,66],[585,68]])
+    rod('copper',[555,37,51],[692,53,42],5,4)
+    rod('machined',[680,52,43],[700,54,41],7,6)
+    rod('copper',[700,54,41],[777,40,19],4,3)
     rod('steel',[404,-16,99],[404,-16,119],40,37,16)
     rod('trim',[404,-16,119],[404,-16,122],30,27,14)
     rod('recess',[404,-16,122],[404,-16,126],19,17,8)
@@ -183,6 +219,7 @@ export function mountCutter(id:string,t:Turret,index:number,far:boolean,bake:Cas
   bake(index+'second',sleeve.finish(),t.second)
   const head=billet(far)
   ram(head)
+  if(id==='plasmablade')t.poweredContact=true
   const contact=id==='chainsaw'?chain(head,t,index,bake):shear(head)
   bake(index+'slide',head.finish(),t.recoil)
   const tip=new T.Object3D()

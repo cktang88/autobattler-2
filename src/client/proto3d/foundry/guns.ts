@@ -1293,13 +1293,25 @@ function gunGeometry(kind:string, seed:number, far:boolean, chassis:string, flan
       for(const sign of sides){
         const z=sign*.105
         tube('steel',.264,.633,0,z,.073,.077)
-        tube('brass',.56,.871,0,z,.044,.028)
+        tube('copper',.56,.873,0,z,.044,.028)
         plate('recess',.357,.588,0,sign*.168,.144,.071,.62,-.12)
-        tube('steel',.856,.931,0,z,.046,.058)
-        tube('brass',.923,.983,0,z,.058,.037)
-        tube('trim',.971,1,0,z,.036,.021)
+        tube('blued',.83,.954,0,z,.044,.037)
+        tube('ceramic',.839,.882,0,z,.045,.056)
+        tube('carbide',.877,.902,0,z,.057,.053)
+        // A discharge gap behind a replaceable contact stud. No bare
+        // light faces the enemy, even with the electrodes at full stroke.
+        tube('glass',.901,.925,0,z,.05).userData.excited=0x629fff
+        tube('carbide',.924,.94,0,z,.054,.058)
+        tube('copper',.937,.968,0,z,.057,.045)
+        tube('blued',.966,.98,0,z,.045,.039)
+        tube('machined',.978,1,0,z,.038,.021)
         if(!far){
-          tube('light',.899,.911,0,z,.056)
+          tube('titanium',.845,.855,0,z,.051,.052)
+          tube('titanium',.883,.888,0,z,.058)
+          tube('machined',.898,.902,0,z,.055,.05)
+          tube('machined',.924,.927,0,z,.05,.056)
+          tube('carbide',.96,.966,0,z,.05,.049,12)
+          for(const d of sides)plate('blued',.875,.951,d*.049,z,.014,.014,.74,-.08)
           for(let j=0;j<4;j++){
             const x=.62+j*.053
             tube('trim',x,x+.037,0,z,.052-j*.003,.044-j*.004,12)
@@ -1386,7 +1398,8 @@ function gunGeometry(kind:string, seed:number, far:boolean, chassis:string, flan
         // Cant the plasma cutting plane around its root. The spine and
         // teeth follow the same roll, preserving the central contact tip.
         const start=recoil.children.length;
-        plate('light',.26,.999,0,0,.31,.058,.012,-.38,.42);
+        plate('carbide',.26,.999,0,0,.302,.058,.012,-.38,.42);
+        plate('glass',.286,.974,-.009,0,.3,.031,.012,-.38,.42).userData.excited=0xff6523;
         plate('steel',.256,.913,.023,0,.203,.073,.05,-.35);
         plate('team',.302,.696,.049,0,.057,.077,.03,-.4);
         if(!far)for(let j=0;j<12;j++){

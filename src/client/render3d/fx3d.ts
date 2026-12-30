@@ -2535,7 +2535,14 @@ export class Fx3D {
           x+dx*reach-dz*along,y+R(-.084,.102),z+dz*reach+dx*along,hue,.009*scale,.071,.085);
       }
     }
-    this.add.emit(x,y,z,0,0,0,.063,.164*scale,.035,0,0,0,0,electric?RAMPS.emp:RAMPS.plasma,heat*.65);
+    // The white arc sits at the physical contact. Its reflection and
+    // the slower molten fringe sit a short distance back on the tool
+    // side of the plate, so the striker cannot bury both in the target.
+    const bx=x-dx*.074*scale, by=y+.048*scale, bz=z-dz*.074*scale;
+    this.add.emit(x,y,z,0,0,0,.066,.197*scale,.043,0,0,0,0,RAMPS.flash,heat*2.35);
+    this.add.emit(bx,by,bz,-dx*.24,.35,-dz*.24,.119,.38*scale,.083,0,0,0,0,
+      electric?RAMPS.emp:RAMPS.molten,heat*1.43);
+    this.lights.pulse(this.eye,bx,by+.098,bz,.97*scale,.12,electric?0x669bff:0xff711e,.52*heat);
     const n=this.lodN(electric ? 3 : 8);
     for(let i=0;i<n;i++){
       const tangent=(i%2?1:-1)*R(.5,3.1), back=R(.21,1.8);

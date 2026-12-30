@@ -64,6 +64,8 @@ export interface Turret {
   thrust?: number;
   /** Resting depression on a two-stage breaching tool. */
   cutterDip?: number;
+  /** Electrodes draw their peak current at the end of a lunge. */
+  poweredContact?: boolean;
   /** Travel stop for a tracked ram, and rotation of a closing grapple. */
   ramLimit?: number;
   bite?: number;
@@ -418,6 +420,7 @@ export function recoilRelax(t: Turret, dt: number): void {
     const dx = t.recoil.position.x;
     t.second.position.x = dx * .5;
     const reach = ease(-dx / t.cycle.stroke);
+    if(t.poweredContact && t.heat!==undefined)t.heat=Math.max(t.heat,reach*reach);
     const s=t.cycle;
     const contact=s.contactPitch ?? t.cutterDip;
     if(s.dwell){
@@ -430,7 +433,7 @@ export function recoilRelax(t: Turret, dt: number): void {
     if (t.bite && t.action) t.action.rotation.z = -t.bite * ease((reach - .32) / .68);
   } else if (t.second) opening = Math.max(opening, advanceSlide(t.secondCycle, t.second, dt));
   if (t.heat) {
-    t.heat *= Math.exp(-dt * (t.rate < .24 ? 1.28 : .81));
+    t.heat *= Math.exp(-dt * (t.poweredContact ? 7.3 : t.rate < .24 ? 1.28 : .81));
     if (t.heat < .002) t.heat = 0;
   }
   if (t.feedLeft && t.feedTime) {

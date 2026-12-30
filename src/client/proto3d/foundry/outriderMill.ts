@@ -11,5 +11,5 @@ export type Carving = ReturnType<typeof billet>
 export function billet(far:boolean) {
   const {tools,finish}=makeShell(far)
   const {sides}=millShell(tools,far)
-  return {far,sides,finish,...sides()}
+  return {far,sides,finish,attach:tools.attach,...sides()}
 }
