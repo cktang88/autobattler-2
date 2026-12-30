@@ -2111,6 +2111,25 @@ export class Battle {
       }
     }
     tof = Math.min(tof, 8);
+    // A grenade can spend most of its flight over a screen that has
+    // already parked to shoot. Limit the straight approach to the same
+    // stand-off used in move(), including a stop to fight a nearby ally.
+    // Crossing traffic, melee rushes and charge orders keep their lead.
+    if (w.def.id === 'grenade' && T.kite && !T.meleeOnly && T.stance === 'advance' &&
+        !T.retreating && T.escortBlock < 0 && T.leapT < 0 && T.goal >= 0) {
+      const G = this.ints[T.goal], g = G.u;
+      const plan = g.flying ? T.kiteAir : T.kiteGround;
+      if (plan && g.alive && g.side === u.side && this.visible(t, g)) {
+        const dx = g.x - t.x, dy = g.y - t.y;
+        const closing = (vx * dx + vy * dy) / Math.max(.001, Math.hypot(dx, dy));
+        const headOn = .8 * Math.hypot(vx, vy);
+        if (closing > headOn && vx * (mx - t.x) + vy * (my - t.y) > headOn * Math.hypot(mx - t.x, my - t.y)) {
+          const gun = T.wpns[plan.mount]!;
+          const stop = reach(gun, gun.range * (T.kiteBand?.[1] ?? .90));
+          tof = Math.min(tof, Math.max(0, this.edgeC(G, t.x, t.y) - stop) / closing);
+        }
+      }
+    }
     p.x = clamp(t.x + vx * tof, 0, FIELD_W);
     p.y = clamp(t.y + vy * tof, 0, FIELD_H);
     return p;
