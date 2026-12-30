@@ -2,6 +2,8 @@ import {Group} from 'three'
 import {bastionPivot} from '../../../shared/mountgeo.ts'
 import {billet,type Carving,type CastPart} from './outriderMill.ts'
 import {bridgeGun} from './ironcladGuns.ts'
+import {bridgeCoolers,transferHead} from './ironcladHandling.ts'
+import {hinge} from './actuator.ts'
 import type {Battery} from './fieldBattery.ts'
 
 // Four track packs carry a bridge between them. The long raked arms pass
@@ -11,7 +13,7 @@ const ring=522,rise=327,closeStroke=643
 const axleHeight=(stacked:boolean)=>stacked?862:497
 const pivot=bastionPivot*1000
 
-function skid(a:Carving,s:number){
+function skid(a:Carving,s:number,hull:Group){
   const {stock,panel,rod,lathe,optic}=a.sides(s)
   const far=a.far
   // Box spar and falling upper flange. The return link passes beneath the
@@ -30,21 +32,24 @@ function skid(a:Carving,s:number){
   panel('armor',1313,58,[[1316,-124],[1678,-172],[1923,-54],[1783,88],[1478,164]],.12)
   stock('steel',[[528,239,324,58,772],[903,188,333,91,733],[1414,96,207,61,744],[1961,-54,86,34,805]],.17)
   stock('steel',[[1496,-49,127,62,748],[1723,-124,102,87,782],[1954,-148,63,64,775],[2121,-172,-61,41,833]],.14)
-  // A folding observation head nests behind the front shoulder.
+  // A scanning observation head nests behind the front shoulder.
   // The other beam carries the service door for the idler reservoir.
   if(s>0){
     stock('steel',[[317,282,351,68,938],[456,253,371,162,921],
       [619,236,366,177,929],[731,244,337,126,921]],.16)
-    stock('recess',[[425,297,381,103,937],[632,296,396,156,934],
+    const eye=far?a:billet(false)
+    eye.stock('recess',[[425,297,381,103,937],[632,296,396,156,934],
       [733,291,388,133,926]],.14)
-    stock('armor',[[347,313,364,73,941],[518,366,414,127,945],
+    eye.stock('armor',[[347,313,364,73,941],[518,366,414,127,945],
       [638,377,417,167,932],[752,372,399,138,926]],.17)
     if(!far){
-      optic(738,364,872,29,'glass')
-      optic(742,359,939,19,'light')
-      rod('steel',[404,369,991],[464,402,1032],13,13,12)
-      rod('steel',[457,402,1029],[587,415,1043],13,14,12)
-      rod('steel',[563,413,1042],[607,382,1061],14,14,12)
+      rod('steel',[478,326,933],[478,366,933],112,107,18)
+      eye.optic(738,364,872,29,'glass')
+      eye.optic(742,359,939,19,'light')
+      eye.rod('steel',[404,369,991],[464,402,1032],13,13,12)
+      eye.rod('steel',[457,402,1029],[587,415,1043],13,14,12)
+      eye.rod('steel',[563,413,1042],[607,382,1061],14,14,12)
+      hull.add(hinge(eye.finish(),'idle','xz',.478,.933,.35))
     }
   }else{
     stock('recess',[[293,324,357,73,943],[406,323,369,132,963],
@@ -214,6 +219,7 @@ function intakes(body:Group,bake:CastPart,far:boolean) {
 
 function bridge(far:boolean){
   const a=billet(far)
+  const hull=new Group()
   const {stock,rod}=a
   stock('steel',[[-2228,-132,53,457],[-1856,-238,178,841],[-1091,-223,263,931],[-661,-198,282,1015],[-268,-222,311,891],[328,-146,312,756],[608,-103,253,453]],.15)
   stock('armor',[[-1939,-238,-101,531],[-1391,-307,-188,703],[-638,-267,-112,714],[349,-171,-52,413]],.16)
@@ -259,7 +265,7 @@ function bridge(far:boolean){
   rod('steel',[693,218,-682],[693,218,682],46,46,far?7:12)
   for(const s of [-1,1]){
     const {stock,rod,optic}=a.sides(s)
-    skid(a,s)
+    skid(a,s,hull)
     stern(a,s)
     // Steel load paths diverge just ahead of the annulus. Pressure
     // rails are recessed behind a removable outer plate on each beam.
@@ -323,14 +329,15 @@ function bridge(far:boolean){
     }
     rod('steel',[717,-116,-677],[717,-116,677],26,26,12)
     rod('steel',[717,216,-667],[717,216,667],17,17,12)
-    a.vent(-1588,248,0,231,297)
+    a.vent(-1588,260,0,231,297)
+    bridgeCoolers(hull)
   }
-  return a.finish()
+  return hull.add(a.finish())
 }
 
 // The drum, ratchet and chute ride the yaw table. Only the last transfer
 // shoe moves with the pitch cradle. A single gun draws from both drums.
-function magazine(a:Carving,s:number,lane:number){
+function magazine(a:Carving,s:number,lane:number,deck:Group){
   const {rod,stock,panel,lathe}=a.sides(s)
   const p=lane||476
   const x=-1116,y=497,z=p+322,h=a.far?12:32
@@ -372,9 +379,7 @@ function magazine(a:Carving,s:number,lane:number){
     rod('steel',[u,v,p-332],[u,v,p-351],22,19,8)
   }
   rod('recess',[x,y,p+369],[x,y,p+392],167,149,28)
-  rod('brass',[x,y,p+388],[x,y,p+401],121,119,28)
-  rod('steel',[x,y,p+399],[x,y,p+432],109,87,24)
-  rod('recess',[x,y,p+428],[x,y,p+439],57,51,12)
+  transferHead(deck,s,p)
   panel('recess',p+409,28,[[-844,387],[-759,372],[-735,424],[-809,571],[-841,532]])
   rod('steel',[-1361,672,p+393],[-1198,767,p+387],21,23,13)
   rod('steel',[-1199,768,p+389],[-941,782,p+366],23,21,13)
@@ -396,17 +401,6 @@ function magazine(a:Carving,s:number,lane:number){
     rod('steel',[x,y,q-18],[x,y,q+34],383,384,32)
     rod('trim',[x,y,q+2],[x,y,q+16],387,387,32)
   }
-  for(const j of [-1,0,1]){
-    const u=x-356*Math.cos(j*.287),v=y+356*Math.sin(j*.287)
-    rod('steel',[u,v,p-149],[u,v,p+113],39)
-    rod('brass',[u,v,p-118],[u,v,p+81],42)
-  }
-  stock('steel',[[-1437,644,718,67,p],[-1191,814,901,91,p],[-983,781,878,72,p],[-797,636,714,57,p]],.16)
-  stock('recess',[[-1269,811,875,59,p],[-1196,821,909,68,p],[-1026,804,894,51,p]],.14)
-  for(let i=0;i<4;i++){
-    const u=-1204+i*41
-    stock('steel',[[u,847,904-i*3,54,p],[u+17,829,916-i*4,54,p]],.14)
-  }
   for(const v of [-1,1]){
     rod('steel',[-1353,761,p+v*134],[-1154,853,p+v*134],24)
     rod('trim',[-1197,841,p+v*134],[-949,831,p+v*134],13)
@@ -423,6 +417,7 @@ function magazine(a:Carving,s:number,lane:number){
 
 function traverse(far:boolean,offset:number,stacked:boolean){
   const a=billet(far)
+  const deck=new Group()
   const {rod,stock}=a,p=offset*1000,n=far?14:36,axle=axleHeight(stacked)
   // The center mount carries two vertically stacked 120s. Leave the
   // entire lower jacket clear when depressing over the tail. On the
@@ -500,7 +495,7 @@ function traverse(far:boolean,offset:number,stacked:boolean){
   }
   for(const s of [-1,1]){
     const {stock,rod,panel,optic,vent}=a.sides(s)
-    magazine(a,s,p)
+    magazine(a,s,p,deck)
     const w=p+331
     stock('steel',[[-842,79,177,139,w-221],[-493,49,282,244,w-131],[-153,37,171,306,w-142],[224,67,109,216,w-104],[461,42,113,68,w-103]],.16)
     stock('steel',[[-567,123,268,72,w-16],[-278,89,499,86,w+21],[-101,93,637,102,w+41],[98,116,623,91,w+46],[302,114,411,66,w+43],[493,76,218,58,w]],.14)
@@ -569,7 +564,7 @@ function traverse(far:boolean,offset:number,stacked:boolean){
     rod('trim',[-485,259,w+65],[-177,199,w+157],16)
     rod('steel',[s*349,-rise-37,374],[s*389,48,391],49,62,16)
   }
-  return a.finish()
+  return deck.add(a.finish())
 }
 
 export function ironclad(far:boolean,stacked=false):Battery {
