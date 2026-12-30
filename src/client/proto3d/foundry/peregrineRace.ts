@@ -16,7 +16,7 @@ export function peregrineSeat(kind:string){
 
 // Protect the intakes even during acquisition. The apron is measured
 // from the yaw axis, so subtract the lead of the physical pin. The
-// coil over the forward cockpit has the longest lead and a moving base.
+// coil ahead of the cockpit has the longest lead.
 export function intakeStops(t:Turret,unit:number,bodyY:number,forward=false){
   t.apron={radius:(forward?.982:.988)/unit-t.pitch.position.x,level:.42/unit-bodyY}
   t.elevation=()=>1.49

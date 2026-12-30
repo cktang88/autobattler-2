@@ -9,14 +9,13 @@ import {coachwork} from './coachwork.ts'
 export const aegisDeck={x:1/30,y:.366,mast:-.362,collar:.456}
 const sides=[-1,1], up:Point=[0,1,0], out:Point=[0,0,1]
 
-// Belleville stops over the cab and antenna. The apertures can dip
-// furthest abeam where no part of the hull can pass under the tubes.
+// The cab masks a deep bow shot. The side sectors clear the outer
+// shoulder and the yaw stops keep the aerial outside the gun arc.
 export function aegisDepression(cos:number){
-  const rear=Math.min(1,Math.max(0,(-cos-.61)/.20))
   const front=Math.min(1,Math.max(0,(cos-.24)/.43))
   // The split windshield projects beyond the shoulder taper.
   const visor=Math.min(1,Math.max(0,(cos-.39)/.17))
-  return Math.min(.36,.41-.23*rear-.152*front-.036*visor)
+  return Math.min(.36,.41-.152*front-.036*visor)
 }
 
 export function aegisCell(h:Tooling,far:boolean){
@@ -60,8 +59,13 @@ export function aegisCell(h:Tooling,far:boolean){
   ring('recess',x,.325,.258,.016)
   ring('armor',x,.341,.253,.01)
   ring('steel',x,.351,.211,.017)
-  // Six removable cast shields protect the ball race without fouling
-  // the narrower telescoping pedestal as it lifts above the array.
+  // Six removable shields carry the race into the roof shoulders.
+  // The stop lugs sit just outside the revolving upper flange.
+  for(const side of sides){
+    loft('steel',[[-.056,.308,.341,.02,.212],[-.022,.323,.374,.035,.239],
+      [.011,.321,.357,.025,.238]],side,.18)
+    if(!far)rod('trim',[-.027,.357,.244],[-.027,.381,.244],.009,side,8)
+  }
   if(!far)for(let i=0;i<6;i++){
     const at=(a:number,r:number,y:number):Point=>[x+.547*r*Math.cos(a),y,r*Math.sin(a)]
     const arc=(a:number)=>[
@@ -376,7 +380,13 @@ export function sentryMount(far:boolean,axis:number,gap:number,kind:string){
   const {tools:h,finish}=makeShell(far)
   const {loft,disc,block}=h, {rod,plate,fixing}=coachwork(h,far)
   const n=far?10:28
-  disc('recess',0,.039,0,.342,.066,n)
+  disc('steel',0,-.015,0,.316,.032,n)
+  disc('recess',0,.012,0,.342,.086,n)
+  disc('armor',0,.031,0,.349,.017,n)
+  if(!far)for(let i=0;i<20;i++){
+    const a=i*Math.PI/10
+    disc('steel',.326*Math.cos(a),.102,.326*Math.sin(a),.009,.009,7)
+  }
   disc('steel',0,.091,0,.343,.014,n)
   disc('armor',0,.092,0,.224,.055,n)
   for(const s of sides){
@@ -387,7 +397,7 @@ export function sentryMount(far:boolean,axis:number,gap:number,kind:string){
       [.056,.169,axis+.101,.093,z+.079],[.23,.194,axis+.014,.082,z+.029],
       [.321,.174,.219,.06,z-.04]],s,.178)
     // Split bearing stubs leave the optical path and both 30 mm bores
-    // open between the trunnions, including during the aft lift.
+    // open at either end of the traverse.
     rod('steel',[.082,axis,gap-.025],[.082,axis,z+.153],.087,s,n)
     rod('recess',[.082,axis,z+.144],[.082,axis,z+.176],.079,s,n)
     rod('steel',[.082,axis,z+.164],[.082,axis,z+.183],.065,s,n)

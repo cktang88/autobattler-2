@@ -12,7 +12,17 @@ export function peregrine(far:boolean) {
   const {pod,jacket,shaft,lens}=rotaryTools(d.tools,far)
   const {disc,grille}=d.tools
   const n=far?10:22
-  disc('recess',0,-.013,0,.13,.031,n)
+  // The drum locks inside the forward socket. A narrow service
+  // channel between the opposed shoes stays clear of the sight.
+  disc('steel',0,-.031,0,.118,.025,n)
+  disc('recess',0,-.013,0,.135,.031,n)
+  if(!far){
+    disc('steel',0,-.008,0,.137,.013,n)
+    for(let j=0;j<18;j++){
+      const a=j*Math.PI/9
+      disc('steel',.127*Math.cos(a),.014,.127*Math.sin(a),.004,.008,6)
+    }
+  }
   disc('steel',0,.012,0,.117,.027,n)
   const breech:Frame[]=[[-.224,.013,.054,.049],[-.156,.001,.107,.083],
     [-.063,.009,.138,.11],[.017,.016,.149,.113],[.064,.003,.129,.098],[.087,.017,.084,.067]]

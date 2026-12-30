@@ -47,11 +47,12 @@ function assemble(chassis:string,gun:string,far:boolean) {
   return {u,solids,aim};
 }
 
-test('Aegis scans at rest, raises its race aft and refuses impossible depression without fouling the array',()=>{
+test('Aegis keeps a fixed race and scans independently behind both traverse stops',()=>{
   const point=new T.Vector3();
   for(const far of [true,false])for(const gun of frameGuns('aegis',0)){
     const {u,solids,aim}=assemble('aegis',gun,far);
     const t=u.turrets[0], scan=u.body.getObjectByName('aegisArray')!.parent!;
+    const seat=t.yaw.position.clone();
     u.animate(1,.05,0);
     assert.ok(Math.abs(scan.rotation.y)>1);
     for(const tube of t.muzzles.keys()){
@@ -62,10 +63,15 @@ test('Aegis scans at rest, raises its race aft and refuses impossible depression
           point.set(Math.cos(a)*r,.42,Math.sin(a)*r);
           aim(point,tube);
           const blocked=obstruction(solids,undefined,0,t,tube,point);
-          if(r===8)assert.equal(blocked,null,gun+' out of arc at '+j*10);
-          if(j===-18){
-            assert.ok(t.yaw.position.y>t.lift!.rest+.3);
-            if(r===1.75)assert.equal(blocked,'below depression stop');
+          const label=[gun,far,tube,j,r].join('/');
+          assert.ok(t.yaw.position.equals(seat),label);
+          // Both broadsides remain live, including the low near shot.
+          // The complete aft sector belongs to the turning antenna.
+          if(Math.abs(j)>9){
+            assert.ok(t.atStop&&blocked,label);
+            assert.equal(Math.abs(t.yaw.rotation.y),1.72,label);
+          }else if(r===8||(r===1.75&&Math.abs(j)===9)){
+            assert.equal(blocked,null,label);
           }
         }
       }

@@ -7,7 +7,7 @@ import { peregrineDuct } from '../src/client/proto3d/foundry/impeller.ts'
 import { layGun } from '../src/client/render3d/fireControl.ts'
 import { obstruction, solidsFor } from '../src/client/render3d/bore-clearance.ts'
 
-test('Peregrine clears the observation dome and both lift disks through a depressed traverse', () => {
+test('Peregrine stops the coil short of the dome and both fans throughout a depressed traverse', () => {
   const design = { id:'coil', name:'Peregrine', chassis:'saucer', mobility:'hover', mounts:['tesla',null,null] }
   const v = new T.Vector3()
   for (const far of [false,true]) {
@@ -16,10 +16,13 @@ test('Peregrine clears the observation dome and both lift disks through a depres
     const parked = t.yaw.position.y
     assert.ok(t.yaw.position.x>0)
     t.pitch.rotation.z = -.34
-    let overDome = false
+    let atStop = false
     for (let i=0;i<=72;i++) {
       const angle = Math.PI*i/36
       aimTurret(t,30*Math.cos(angle),30*Math.sin(angle),1)
+      assert.equal(t.yaw.position.y,parked)
+      assert.ok(Math.abs(t.yaw.rotation.y)<=2.11)
+      if(i===36)atStop=Math.abs(t.yaw.rotation.y)===2.11
       unit.root.updateMatrixWorld(true)
       const local = hull.matrixWorld.clone().invert()
       t.pitch.traverse(o => {
@@ -29,21 +32,19 @@ test('Peregrine clears the observation dome and both lift disks through a depres
         for (let k=0;k<positions.count;k++) {
           v.fromBufferAttribute(positions,k).applyMatrix4(matrix)
           // Bound the elliptical glass and roof together, including the hatch.
-          if (Math.hypot((v.x+.163)/.87,v.z)<.189) {
-            overDome = true
-            assert.ok(v.y>.392,'projector clips the observation cell')
-          }
+          assert.ok(Math.hypot((v.x+.163)/.87,v.z)>=.189,
+            'the coil must never overhang the observation cell')
           const {x,z,r} = peregrineDuct
           assert.ok(Math.hypot(v.x-x,Math.abs(v.z)-z)>r*1.1,'projector crosses a fan')
         }
       })
     }
-    assert.ok(overDome)
+    assert.ok(atStop)
     assert.equal(t.yaw.position.y,parked)
   }
 })
 
-test('Peregrine trains past both aft ducts and the prow with one or both projectors',()=>{
+test('Peregrine keeps both broadsides live and protects the observer on single-coil fits',()=>{
   for(const far of [false,true])for(const [type,count,air] of [
     ['prism',1,false],['prism',2,false],['tesla',1,false],['gravity',2,false],['flak',2,true]
   ] as const){
@@ -62,8 +63,20 @@ test('Peregrine trains past both aft ducts and the prow with one or both project
         layGun(t,t.yaw.parent!.matrixWorld,p,0)
         u.root.updateMatrixWorld(true)
       }
-      for(const [j,g] of u.turrets.entries())
-        assert.equal(obstruction(parts,undefined,j,g,0,p),null,type+' '+range+' '+i+' station '+j)
+      for(const [j,g] of u.turrets.entries()){
+        const label=type+' '+range+' '+i+' station '+j
+        const blocked=obstruction(parts,undefined,j,g,0,p)
+        if(type==='tesla'){
+          const offset=g.yaw.getWorldPosition(new T.Vector3())
+          const traverse=Math.abs(Math.atan2(p.z-offset.z,p.x-offset.x))
+          assert.equal(g.atStop,traverse>2.11,label)
+          if(g.atStop){
+            assert.ok(blocked,label)
+            continue
+          }
+        }
+        assert.equal(blocked,null,label)
+      }
     }
   }
 })

@@ -514,13 +514,9 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
       const {deck,yoke,projector,trunnion,reach}=peregrine(far)
       const coil=W*.679
       yaw.position.set(.178*L,.284*H,0)
-      // Ease the gun above the observation cell as it turns aft.
-      const stroke=.356*H
-      t.lift={rest:yaw.position.y,stroke,start:.44,end:-.27}
-      const shaft=new T.Mesh(new T.CylinderGeometry(.09,.092,stroke/coil+.036,far?10:24))
-      shaft.name='steel'
-      shaft.position.y=-stroke/(2*coil)
-      deck.add(shaft)
+      // The coil clears the bow and side intakes. Aft of the hard
+      // stops the observer's roof and the booster ducts take priority.
+      t.sweep=[-2.11,2.11]
       pitch.position.copy(trunnion).multiplyScalar(coil)
       intakeStops(t,foundryScale(S),body.position.y,true)
       bake('bearing'+index,deck,yaw,coil,coil,coil)
@@ -756,11 +752,9 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
         }
         if(main && ch.id==='scout')t.depression=()=>.26;
         if(main && ch.id==='aegis'){
-          // Elevate over the turning antenna when covering the tail.
+          // The radar keeps scanning even at full gun traverse.
+          t.sweep=[-1.72,1.72];
           t.depression=aegisDepression;
-          const stroke=H*.361;
-          raisedRace(bearing,stroke/scale+.052,.219,far);
-          t.lift={rest:yaw.position.y,stroke,start:-.24,end:-.69};
         }
         if(main && ch.id==='titan' && drive==='megatracks'){
           // A forward throw frees the XL sleeve above the glacis. Raise
