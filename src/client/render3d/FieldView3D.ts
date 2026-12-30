@@ -1425,6 +1425,23 @@ export class FieldView3D implements BattleView {
       Math.abs(p.y) > half + margin * 1.1 + 60 / this.cam.k;
   }
 
+  /** A beam can cross the entire frame with both ends outside. Only
+   * reject it when a single plane excludes both ends, at their actual
+   * heights. Work before the perspective divide for fly-throughs. */
+  private spanOutside(ax:number, ay:number, az:number, bx:number, by:number, bz:number, pad:number) {
+    this.placeCamera();
+    const camera=this.camera;
+    const a=_v3.set(ax,ay,az).applyMatrix4(camera.matrixWorldInverse);
+    const b=_v3b.set(bx,by,bz).applyMatrix4(camera.matrixWorldInverse);
+    if (Math.min(a.z,b.z)>pad-camera.near) return true;
+    const slope=Math.tan(FOV*Math.PI/360);
+    const av=Math.max(0,-a.z)*slope, bv=Math.max(0,-b.z)*slope;
+    const aw=av*camera.aspect+pad*1.5, bw=bv*camera.aspect+pad*1.5;
+    const h=pad*1.1+60/this.cam.k;
+    return (a.x>aw && b.x>bw) || (a.x< -aw && b.x< -bw)
+      || (a.y>av+h && b.y>bv+h) || (a.y< -av-h && b.y< -bv-h);
+  }
+
   private poseUnit(u: SimUnit, v: UView, dt: number, byId: Map<number, SimUnit>): void {
     const rig = v.rig;
     const a = this.alpha;
@@ -2845,7 +2862,13 @@ export class FieldView3D implements BattleView {
       let depth=0, sampled=-1;
       return from => {
         const rig = this.posedRig(target);
-        if (!rig) return null;
+        if (!rig) {
+          // The contact can leave the frame while the ray is still
+          // visible. Never use the stale transform of a culled rig.
+          if (!victim.alive || !this.bu.has(target)) return null;
+          const c=this.drawnAt(victim);
+          return point.set(c.x+offsetX,this.unitHeight(target,byId),c.y+offsetZ);
+        }
         const pos = rig.root.position;
         point.set(pos.x+offsetX,pos.y+offsetY,pos.z+offsetZ);
         // Resolve detailed armor on a simulation tick. Interpolate
@@ -2950,8 +2973,9 @@ export class FieldView3D implements BattleView {
         const rk = e.focus ?? 0;
         const rig = this.posedRig(e.unit);
         const m = rig && e.mount !== undefined ? rig.muzzleWorld(e.mount, new THREE.Vector3(), this.lastBarrel.get(e.unit! * 16 + e.mount) ?? 0) : null;
-        if (!m && this.offscreen(e.x1, e.y1, 3) && this.offscreen(e.x2, e.y2, 3)) break;
-        const ay = m ? m.y : GUN_H;
+        const ay = m?.y ?? (e.unit===undefined ? GUN_H : this.unitHeight(e.unit,byId,GUN_H));
+        if (!m && this.spanOutside(e.x1,ay,e.y1,e.x2,
+            e.target===undefined ? GUN_H : this.unitHeight(e.target,byId),e.y2,3)) break;
         const sx = m ? m.x : e.x1, sz = m ? m.z : e.y1;
         // stop on the target's hull side / shield bubble, not inside the model (its impact flare would be hidden)
         const end = this.shotEnd(sx, sz, e.x2, e.y2, byId, e.target);
@@ -3004,9 +3028,18 @@ export class FieldView3D implements BattleView {
         // Events arrive before poseUnit. Resolve again after posing and
         // during recoil. A pooled rig must never drag a beam to a new unit.
         const lens = m ?? new THREE.Vector3();
+        const source = unit===undefined ? undefined : byId.get(unit);
+        // Translate the last aperture with its owner while culled. A
+        // moving carrier must not leave its end of the beam behind.
+        let dx=source ? sx-source.x : 0, dz=source ? sz-source.y : 0;
         const emitter = unit !== undefined && mount !== undefined
           ? () => {
-            const tip=this.posedRig(unit)?.muzzleWorld(mount,lens,tube);
+            let tip=this.posedRig(unit)?.muzzleWorld(mount,lens,tube);
+            if (source?.alive && shooter) {
+              const c=this.drawnAt(source);
+              if (tip) { dx=tip.x-c.x; dz=tip.z-c.y; }
+              else tip=lens.set(c.x+dx,ay,c.y+dz);
+            }
             if (!tip || !branch) return tip??null;
             // One beam leaves the optic. The secondary paths share a
             // focus in front of it, at most a quarter of the primary ray.
@@ -3062,9 +3095,10 @@ export class FieldView3D implements BattleView {
         const lens = new THREE.Vector3();
         const rig = this.posedRig(unit);
         const muzzle = mount===undefined ? null : rig?.muzzleWorld(mount,lens,tube);
-        if (!muzzle && e.points.every(q=>this.offscreen(q.x,q.y,3))) break;
+        if (e.points.length<2) break;
         const blocked = () => mount!==undefined && !!this.posedRig(unit)?.blocked(mount);
-        let start = muzzle ?? new THREE.Vector3(e.points[0].x,GUN_H,e.points[0].y);
+        let start = muzzle ?? new THREE.Vector3(e.points[0].x,
+          unit===undefined ? GUN_H : this.unitHeight(unit,byId,GUN_H),e.points[0].y);
         // The ionized channel can bend, but the first segment must leave
         // along the live electrode axis throughout kick and recovery.
         for (let i=1; i<e.points.length; i++) {
@@ -3074,8 +3108,10 @@ export class FieldView3D implements BattleView {
           const end=this.shotEnd(origin.x,origin.z,p.x,p.y,byId,p.target);
           const h=end.target===undefined ? this.aimHeightAt(p.x,p.y,byId,e.side) : this.unitHeight(end.target,byId);
           const point=new THREE.Vector3(end.x,h,end.y);
-          const emitter = i===1 && muzzle && mount!==undefined
-            ? () => this.posedRig(unit)?.muzzleWorld(mount,lens,tube)??null : undefined;
+          start=point;
+          if ((!muzzle || i>1) && this.spanOutside(origin.x,origin.y,origin.z,point.x,h,point.z,3)) continue;
+          const emitter = i===1 && unit!==undefined && mount!==undefined
+            ? () => this.posedRig(unit)?.muzzleWorld(mount,lens,tube)??(this.bu.has(unit)?origin:null) : undefined;
           const contact = this.armorContact(end,byId);
           const electrodes=emitter && mount!==undefined
             ? (out:THREE.Vector3[]) => readElectrodes(this.posedRig(unit)?.turrets[mount],out)
@@ -3095,7 +3131,6 @@ export class FieldView3D implements BattleView {
               color,spec.width,spec.life,spec.flash,{emitter,electrodes,contact,blocked});
             fx.arcStrike(point.x,point.y,point.z,from,spec.flash,color);
           });
-          start=point;
         }
         break;
       }

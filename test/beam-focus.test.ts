@@ -117,3 +117,58 @@ test('Annihilator cooling doors and lens heat follow the draw through damage int
   prepareWeapon(t,0,false,false,.62,null);
   assert.ok(t.charge!<.01);
 });
+
+test('low cameras keep crossing shots with both ends off screen and cull shots on the same side',()=>{
+  const camera=new T.PerspectiveCamera(32,1.66,.5,900);
+  camera.position.y=11;
+  camera.updateMatrixWorld();
+  const view=Object.assign(Object.create(FieldView3D.prototype),{
+    camera,cam:{k:160},v3:new T.Vector3(),placeCamera(){},
+  });
+  for(const x of [-18,18]) {
+    assert.ok(view.offscreen(x,-12,3,11));
+    assert.ok(view.spanOutside(x,11,-12,x*2,11,-14,3));
+    assert.ok(!view.spanOutside(x,11,-12,-x,11,-14,3));
+  }
+  assert.ok(!view.spanOutside(0,22,-14,0,0,-14,3));
+  assert.ok(view.spanOutside(0,0,-10,0,2,-10,3));
+  assert.ok(view.spanOutside(0,11,7,0,11,11,3));
+  assert.ok(!view.spanOutside(0,11,7,0,11,-11,3));
+  camera.lookAt(20,11,0);
+  camera.updateMatrixWorld();
+  assert.ok(!view.spanOutside(11,11,-21,11,11,21,3));
+  assert.ok(view.spanOutside(11,11,21,11,11,30,3));
+});
+
+test('culled emitters and hit points follow each moving hull across the visible frame',()=>{
+  const camera=new T.PerspectiveCamera(32,1.66,.5,900);
+  camera.updateMatrixWorld();
+  const rig={L:2,W:1,height:2,S:1};
+  const byId=new Map([[0,{id:0,x:-30,y:-10,leap:0,alive:true}], [1,{id:1,x:30,y:-10,leap:0,alive:true}]]);
+  let lens!:()=>T.Vector3, contact!:(v:T.Vector3)=>T.Vector3|null;
+  let chains=0;
+  const view=Object.assign(Object.create(FieldView3D.prototype),{
+    camera,cam:{k:160},v3:new T.Vector3(),placeCamera(){},
+    bu:new Map([[0,{rig}],[1,{rig}]]),shotFrom:new Map(),lastBarrel:new Map(),time:0,alpha:1,
+    prevU:new Map(),curU:new Map(),afterPose:[],
+    fx:{
+      beam(...args:any[]){lens=args[11];contact=args[12].contact;},
+      lightning(){chains++},arcStrike(){},
+    },
+  });
+  view.handleEvent({t:'beam',moduleId:'annihilator',x1:-29,y1:-10,x2:30,y2:-10,
+    target:1,side:0,unit:0,mount:0},byId);
+  view.handleEvent({t:'chain',moduleId:'stormtower',points:[
+    {x:-29,y:-10},{x:30,y:-10,target:1},{x:45,y:-10},
+  ],side:0,unit:0,mount:0},byId);
+  for(const run of view.afterPose)run();
+  assert.equal(chains,1);
+  assert.deepEqual(lens().toArray(),[-29,.7,-10]);
+  assert.deepEqual(contact(lens())!.toArray(),[29.58,.7,-10]);
+  byId.get(0)!.x-=2;
+  byId.get(1)!.y+=3;
+  assert.deepEqual(lens().toArray(),[-31,.7,-10]);
+  assert.deepEqual(contact(lens())!.toArray(),[29.58,.7,-7]);
+  byId.get(1)!.alive=false;
+  assert.equal(contact(lens()),null);
+});
