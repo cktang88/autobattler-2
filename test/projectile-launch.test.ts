@@ -541,3 +541,44 @@ test('Gauss carries a fitted solid armature and the entire wake remains behind i
   const back=new Vector3(x,y,z).addScaledVector(new Vector3(dx,dy,dz),-length*.5);
   for(const r of rounds)assert.ok(back.distanceTo(new Vector3().fromArray(r,3))<1e-5);
 });
+
+test('a heavy flak fuze emerges from one liner before the base tracer ignites', async () => {
+  const { buildFoundryUnit, foundryScale } = await import('../src/client/proto3d/foundry/index.ts');
+  const { Mesh } = await import('three');
+  for (const far of [true,false]) {
+    const model=buildFoundryUnit({id:'heli',name:'Heli',chassis:'heavyheli',mobility:'rotor',
+      mounts:['heavyflak',null,null]},0,far,()=>new Mesh());
+    const {view,fire,rounds}=scene(true);
+    const rig=view.bu.get(1).rig;
+    rig.turrets=model.turrets;
+    rig.root.scale=new Vector3().setScalar(foundryScale(model.S));
+    const t=rig.turrets[0], bore=t.boreDiameter*rig.root.scale.x;
+    const bodies:number[][]=[];
+    view.fx.proj.body=()=>assert.fail('using the blunt cylinder');
+    view.fx.proj.shell=(shape:string,...args:number[])=>{
+      assert.equal(shape,'ogive');
+      bodies.push(args);
+    };
+    const p={...projectile('shell','heavyflak'),z:1};
+    const launch=fire(p);
+    assert.equal(t.muzzles.length,3);
+    assert.ok(launch.diameter>.8*bore && launch.diameter<.87*bore);
+    assert.ok(Math.abs(launch.length/launch.diameter-3)<1e-6);
+    assert.equal(rounds.length,0);
+    assert.equal(bodies[0][11],.5);
+    // The receiver recoils a quarter shell length while the round stays put.
+    const tip=rig.muzzleWorld;
+    rig.muzzleWorld=(n:number,out:Vector3,tube:number)=>tip(n,out,tube)
+      .addScaledVector(rig.muzzleDir(n,new Vector3(),tube),-.25*launch.length);
+    fire(p);
+    assert.ok(Math.abs(bodies[1][11]-.75)<1e-6);
+    assert.equal(rounds.length,0);
+    view.time+=.02;
+    p.progress=.5;
+    fire(p);
+    assert.equal(bodies[2][11],1);
+    assert.ok(rounds.length>0);
+    const at=new Vector3().fromArray(bodies[2]), end=new Vector3().fromArray(rounds[0],3);
+    assert.ok(Math.abs(at.distanceTo(end)-launch.length*.5)<1e-6);
+  }
+});

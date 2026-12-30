@@ -43,7 +43,12 @@ export function buildGun(kind:string, seed:number, far:boolean, chassis='', flan
     chassis==='stratobomber'&&kind==='cruise'?.2:
     (chassis==='superfortress'||chassis==='strategic')&&/^(ac40|flak|cannon)$/.test(kind)?.191:0;
   if(lead)gun.traverse(part=>{
-    if(part instanceof THREE.Mesh||part.name==='muzzle')part.position.x+=lead;
+    if(!(part instanceof THREE.Mesh)&&part.name!=='muzzle')return;
+    part.position.x+=lead;
+    // The louver hinge is a position in the baked receiver. Feed and
+    // charge travel are displacements and must not translate with it.
+    const hinge=part.userData.machine;
+    if(hinge?.[0]===3)part.userData.machine=[3,hinge[1]+lead,hinge[2],hinge[3]];
   });
   return gun;
 }

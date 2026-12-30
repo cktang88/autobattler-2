@@ -85,6 +85,7 @@ test('MLRS hides only the departing round, then reloads the cassette without mov
 test('the three flak programmers are hollow through the muzzle and follow the recoiling cluster',()=>{
   for(const far of [true,false])for(const chassis of ['heavyheli','lance']){
     const gun=buildGun('heavyflak',1,far,chassis);
+    assert.equal(gun.userData.boreDiameter,.046);
     const slide=gun.getObjectByName('recoil')!;
     const tips=slide.children.filter(c=>c.name==='muzzle');
     assert.equal(tips.length,3);
@@ -128,5 +129,28 @@ test('cruise leaves on the nose station while heavy bombs separate from the cent
       assert.equal(hinges.size,2,id+' missing a bay hinge');
       for(const z of hinges)assert.ok(Math.abs(z/8192)*receiver.scale.z>(payload.max.z-payload.min.z)*.5);
     }
+  }
+});
+
+test('airborne louvers pivot on the installed receiver after its forward shift',()=>{
+  for(const [chassis,id,count] of [['heavyheli','heavyflak',10],['stratobomber','cruise',7]] as const){
+    const rig=buildFoundryUnit(fit(chassis,[id]),0,false,()=>new T.Mesh());
+    let blades=0;
+    rig.root.traverse(mesh=>{
+      if(!(mesh instanceof T.Mesh)||!/^0(receiver|slide)/.test(mesh.name))return;
+      const {machine,position}=mesh.geometry.attributes;
+      if(!machine)return;
+      const pivots=new Map<string,number>();
+      for(let i=0;i<position.count;i++){
+        if(machine.getX(i)!==3)continue;
+        const x=machine.getY(i)/8192, y=machine.getZ(i)/8192;
+        const key=[x,y,id==='heavyflak'?Math.sign(position.getZ(i)):0].join('/');
+        const gap=Math.hypot(position.getX(i)-x,position.getY(i)-y);
+        pivots.set(key,Math.min(pivots.get(key)??Infinity,gap));
+      }
+      for(const [key,gap] of pivots)assert.ok(gap<.004,chassis+' detached vent '+key+' at '+gap);
+      blades+=pivots.size;
+    });
+    assert.equal(blades,count,chassis);
   }
 });

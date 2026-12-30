@@ -6,6 +6,8 @@ import {collar,sides,travel,turn,type Bench} from './storeMachining.ts';
 export function flakDirector(t:Bench,far:boolean){
   const {plate,tube,gun,recoil,loom}=t;
   const n=far?8:22;
+  const liner=.023;
+  gun.userData.boreDiameter=2*liner;
   plate('steel',-.322,.253,-.024,0,.226,.293,.82,-.27);
   plate('armor',-.288,.118,-.095,0,.106,.307,.73,.31);
   plate('steel',-.314,.191,.082,0,.138,.188,.68,-.34);
@@ -105,7 +107,7 @@ export function flakDirector(t:Bench,far:boolean){
     tube('steel',.281,.864,y,z,.042,.031,n);
     t.markMuzzle(1,y,z);
     if(far){
-      collar(t,'steel',y,z,8,.828,1,.046,.037,.023);
+      collar(t,'steel',y,z,8,.828,1,.046,.037,liner);
       continue;
     }
     // Slotted heat shield bridging the cylinder bands. Leave daylight
@@ -125,7 +127,7 @@ export function flakDirector(t:Bench,far:boolean){
     collar(t,'steel',y,z,20,.797,.832,.037,.046,.031);
     // Airburst programmer. Split induction winding between two heavy
     // blast rings. A dark cylindrical liner continues to a hollow crown.
-    turn(t,'recess',y,z,24,[.82,.033],[.98,.032],[1,.027],[1,.023],[.793,.023]);
+    turn(t,'recess',y,z,24,[.82,.033],[.98,.032],[1,.027],[1,liner],[.793,liner]);
     collar(t,'steel',y,z,22,.828,.865,.048,.046,.032);
     for(let j=0;j<3;j++){
       const a=.873+j*.014;

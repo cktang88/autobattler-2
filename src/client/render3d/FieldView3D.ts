@@ -401,6 +401,7 @@ const LOOK = {
   cluster: look([0.24, 0.25, 0.22], [1, 0.78, 0.08], SHELL_PAT.rings, [1.6, 0.6, 0.15]),
   /** Dark steel, copper and brass driving bands. Only the base tracer burns white-hot. */
   grenade: look([.105,.128,.074], [.63,.452,.134], SHELL_PAT.driving, [1.83,.68,.134]),
+  flak: look([.142,.152,.135], [.82,.47,.13], SHELL_PAT.rings, [1.9,.73,.165]),
   pressure: look([.1,.117,.117], [.63,.57,.37], SHELL_PAT.jacket, [1.7,.61,.16]),
   he: look([.094,.115,.071], [.56,.346,.143], SHELL_PAT.jacket, [2.1,.57,.134]),
   siege: look([.099, .119, .14], [.72, .31, .13], SHELL_PAT.jacket, [2.6, .75, .12], .025),
@@ -2160,7 +2161,7 @@ export class FieldView3D implements BattleView {
       // While the casing intersects the moving lip, constrain its axis
       // to the live bore. Keep its longitudinal inertia through recoil, and
       // carry the last offset into the remaining segment to the aim point.
-      let inTube = false;
+      let inTube = false, lipDistance = 0;
       if (rec.bore) {
         const {mount,tube} = rec.bore;
         const rig = this.posedRig(p.src);
@@ -2184,6 +2185,7 @@ export class FieldView3D implements BattleView {
             X=x; H=h; Z=z;
             rec.dx=axis.x; rec.dy=axis.y; rec.dz=axis.z;
             inTube=true;
+            lipDistance=d;
           }
         }
         if (!inTube) rec.bore=undefined;
@@ -2341,15 +2343,21 @@ export class FieldView3D implements BattleView {
             proj.round(bx(tail),by(tail),bz(tail),bx(base),by(base),bz(base),rw*.44,.18,.53,1.17);
             proj.round(bx(hot),by(hot),bz(hot),bx(base),by(base),bz(base),rw*.26,.92,1.34,1.72);
             trailAlong(base,'gauss',Math.min(1.26,rw*11),.23);
-          } else if (st.fam === 'flak') { // small dark shell with a fuse spark
-            proj.body(X, H, Z, dx, dy, dz, rec.length, rw, 0.25, 0.25, 0.22);
+          } else if (st.fam === 'flak') {
+            // The programmed nose clears the liner before the base tracer
+            // lights. At release the rear of the round is still in the tube.
+            const base=rec.length*.5;
+            proj.shell('ogive',X,H,Z,dx,dy,dz,rec.length,rw,0,LOOK.flak,1,inTube ? Math.min(1,.5+lipDistance/rec.length) : 1);
+            if (inTube || flown<=base) break;
             if (p.moduleId==='skyfortress') {
-              if (inTube || flown<=rec.length*.5) break;
               const arm=clamp((q-.62)*4,0,1);
               roundT(.46+arm*.35,rw*.34,1.52+arm,1.05+arm,.43+arm);
               roundT(.16,rw*.45,2.3,1.7,.9);
               trailAlong(rec.length*.5,'contrail',1,.14);
-            } else roundT(rw * 2.5, rw * 0.45, 1.6, 0.95, 0.4);
+            } else {
+              const tail=Math.min(flown,base+rw*3.5);
+              proj.round(bx(tail),by(tail),bz(tail),bx(base),by(base),bz(base),rw*.45,1.6,.95,.4);
+            }
           } else if (st.fam === 'he') {
             // Show the driving band against the darker casing. Keep
             // tracer combustion behind the base and outside the crown.
