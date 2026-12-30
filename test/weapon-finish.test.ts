@@ -46,3 +46,18 @@ test('the charge spectrum fits inside the existing cycle attribute and is indepe
     assert.ok(!cast(group,team,true,'0slide')!.geometry.attributes.machine)
   }
 })
+
+test('the inside of a lens hood stays hot at its throat when a chin mount advances the whole tube',()=>{
+  const g=new T.Group()
+  const liner=new T.Mesh(new T.LatheGeometry([.93,.95,.97].map(x=>new T.Vector2(.03,x)),16).rotateZ(-Math.PI/2))
+  liner.name='titanium'
+  liner.userData.excited=0xff590c
+  liner.userData.spill=[930,970]
+  g.add(liner)
+  const glow=()=>cast(g,0,false,'0slide')!.geometry.attributes.machine
+  const bare=glow()
+  assert.ok(bare.getY(0)>bare.getY(1) && bare.getY(1)>bare.getY(2)*8)
+  liner.position.x=.228
+  liner.rotation.z=-.27
+  assert.deepEqual(glow().array,bare.array)
+})

@@ -347,7 +347,7 @@ export function cast(source:T.Group,team:number,far:boolean,key='',armorColor?:n
   let drive:number[]|undefined;
   const barrel=!far&&/slide|rotary/.test(key);
   const weapon=barrel||(!far&&/receiver|action/.test(key));
-  const parts:{start:number,end:number,act:number[],spill?:[number,number]}[]=[];
+  const parts:{start:number,end:number,act:number[],spill?:{range:[number,number],position:T.BufferAttribute|T.InterleavedBufferAttribute}}[]=[];
   // Narrow IFF strips disappear on a 12-pixel vehicle. Carry their
   // colour onto the upper surfaces of the tactical mesh, keeping the
   // mechanical frame, optics and vertical armour in their native finish.
@@ -385,7 +385,8 @@ export function cast(source:T.Group,team:number,far:boolean,key='',armorColor?:n
         // Kind 2 has three unused channels on the existing packed
         // attribute. Store linear radiance once for each light source.
         color.setHex(o.userData.excited);
-        parts.push({start:base,end:base+position.count,act:[2,color.r,color.g,color.b],spill:o.userData.spill});
+        const spill=o.userData.spill && {range:o.userData.spill,position};
+        parts.push({start:base,end:base+position.count,act:[2,color.r,color.g,color.b],spill});
       }else if(act||kind)parts.push({start:base,end:base+position.count,act:act??[kind,0,0,0]});
     }
     const tint=tag==='team'?(far?(team?0xff843e:0x43b6f5):(team?0xe57129:0x218ac8))
@@ -439,9 +440,11 @@ export function cast(source:T.Group,team:number,far:boolean,key='',armorColor?:n
       }
       if(spill){
         // One bounce from the luminous aperture on the inside return.
-        // Precompute the loss down the bore once, before instancing.
+        // The bore profile uses the same local axis as the lens. A
+        // chin mount can advance or cant the entire tube before baking.
+        const [a,b]=spill.range;
         for(let i=start;i<end;i++){
-          const t=T.MathUtils.smoothstep(p[3*i],spill[0]*.001,spill[1]*.001);
+          const t=T.MathUtils.smoothstep(spill.position.getX(i-start),a*.001,b*.001);
           const gain=8192*T.MathUtils.lerp(.185,.008,t);
           machine[4*i]=2;
           for(let j=1;j<=3;j++)machine[4*i+j]=Math.round(act[j]*gain);
