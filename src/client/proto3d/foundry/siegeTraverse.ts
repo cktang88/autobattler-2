@@ -1,3 +1,6 @@
+import {Group} from 'three'
+import {hinge} from './actuator.ts'
+import {siegeReturn} from './batteryHandling.ts'
 import {billet} from './outriderMill.ts'
 
 // Width between the elevation bearings is dictated by the loading system.
@@ -7,7 +10,7 @@ export function siegeJaw(id:string){
 }
 
 export function siegeTraverse(far:boolean,id:string,axis:number){
-  const a=billet(far)
+  const a=billet(far),handling=new Group()
   const port=siegeJaw(id),beam=port+220
   const rack=id==='mlrs',fast=id==='barrage'
   const n=far?16:38
@@ -35,9 +38,16 @@ export function siegeTraverse(far:boolean,id:string,axis:number){
     if(!far){
       for(const s of [-1,1]){
         const z=s*174
-        stock('steel',[[-1328,741,772,137,z],[-1197,804,858,140,z],[-864,834,858,108,z]])
-        stock('armor',[[-1316,754,792,119,z],[-1187,848,870,121,z],[-889,853,871,91,z]])
-        rod('steel',[-1355,811,s*280],[-1355,811,s*60],11)
+        // Lift the two existing covers over the timing gear. The
+        // recuperator below each is independent of the barrel slide.
+        const hatch=billet(false)
+        rod('steel',[-898,827,z-126],[-898,827,z+126],21,21,13)
+        rod('steel',[-1335,724,z],[-889,819,z],65,51,14)
+        rod('brass',[-1287,742,z],[-1251,748,z],68,65,16)
+        hatch.stock('steel',[[-1328,741,772,137,z],[-1197,804,858,140,z],[-864,834,858,108,z]])
+        hatch.stock('armor',[[-1316,754,792,119,z],[-1187,848,870,121,z],[-889,853,871,91,z]])
+        hatch.rod('steel',[-1355,811,s*280],[-1355,811,s*60],11)
+        handling.add(hinge(hatch.finish(),'feed','xy',-.898,.827,-.51))
         for(const x of [-1377,-874])
           rod('trim',[x,716,z],[x,758,z],15,15,6)
         rod('steel',[-1467,511,z],[-1467,581,z],9)
@@ -169,17 +179,24 @@ export function siegeTraverse(far:boolean,id:string,axis:number){
   stock('steel',[[-635,719,852,104,-z],[-445,712,874,132,-z],[-257,631,790,94,-z]])
   rod('recess',[-439,812,-z],[-439,908,-z],129,132,far?9:22)
   rod('armor',[-439,889,-z],[-439,943,-z],141,123,far?10:22)
-  stock('steel',[[-571,927,1031,67,-z],[-485,918,1094,133,-z],[-316,923,1064,115,-z]])
-  stock('armor',[[-581,996,1057,79,-z],[-489,1031,1113,139,-z],[-294,1039,1082,131,-z]])
-  a.optic(-313,997,-z-37,52,'light')
+  const optic=far?a:billet(false)
+  optic.stock('steel',[[-571,927,1031,67,-z],[-485,918,1094,133,-z],[-316,923,1064,115,-z]])
+  optic.stock('armor',[[-581,996,1057,79,-z],[-489,1031,1113,139,-z],[-294,1039,1082,131,-z]])
+  optic.optic(-313,997,-z-37,52,'light')
   if(!far){
-    a.optic(-298,1013,-z+58,27,'heat')
-    a.optic(-299,949,-z+58,18,'light')
+    optic.optic(-298,1013,-z+58,27,'heat')
+    optic.optic(-299,949,-z+58,18,'light')
+    handling.add(hinge(optic.finish(),'idle','xz',-.439,-z*.001,-.74))
     stock('steel',[[-1163,698,833,84,z+55],[-1061,745,867,77,z+55]])
     rod('steel',[-1113,811,z+50],[-1113,922,z+50],49,41,10)
     rod('rubber',[-1113,912,z+50],[-1123,1004,z+50],30,17,10)
     rod('steel',[-1123,985,z+50],[-1207,1394,z+50],9,4,8)
     rod('steel',[-1094,854,z+51],[-1117,1076,z+51],11,6,8)
   }
-  return a.finish()
+  const mount=a.finish()
+  if(!far){
+    siegeReturn(handling,beam,rack)
+    mount.add(handling)
+  }
+  return mount
 }

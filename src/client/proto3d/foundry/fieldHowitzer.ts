@@ -1,3 +1,5 @@
+import {hinge} from './actuator.ts'
+import {siegeDucts} from './batteryHandling.ts'
 import {billet,type Carving} from './outriderMill.ts'
 import type {Battery} from './fieldBattery.ts'
 import {siegeTraverse} from './siegeTraverse.ts'
@@ -127,24 +129,33 @@ function chassis(far:boolean,pivot:number,id:string){
       rod('trim',[-1838,185,808+33*d],[-1813,185,808+33*d],9,9,7)
     }
   }
-  serviceGear(a,id)
+  const crane=far?a:billet(false)
+  serviceGear(a,id,crane)
   skids(a)
-  return a.finish()
+  const hull=a.finish()
+  if(!far){
+    // The reload boom swings outward about its bolted turntable. A
+    // vertical lift here would clip the rotating magazine over it.
+    hull.add(hinge(crane.finish(),id==='mlrs'?'charge':'feed','xz',-1.493,-1.275,-.187))
+    siegeDucts(hull)
+  }
+  return hull
 }
 
 // Port loading crane stowed fore-and-aft, starboard power pack and
 // reloads. Keep every fitting below the swept floor of the bustle.
-function serviceGear(a:Carving,id:string){
+function serviceGear(a:Carving,id:string,crane:Carving){
   const {far,stock,rod,lathe,panel}=a
-  const k=a.sides(-1)
+  const base=a.sides(-1)
   // A continuous stringer feeds the two crane pivots on the outboard
   // edge. The top link folds back over the inboard return cylinder.
-  k.stock('recess',[[-1839,259,365,124,1161],[-1570,326,421,327,1187],
+  base.stock('recess',[[-1839,259,365,124,1161],[-1570,326,421,327,1187],
     [-774,312,402,282,1211],[-353,318,385,233,1159],[-148,346,391,112,1189]])
-  k.stock('steel',[[-1735,265,406,59,1408],[-1420,233,421,134,1434],
+  base.stock('steel',[[-1735,265,406,59,1408],[-1420,233,421,134,1434],
     [-992,249,413,137,1411],[-842,272,393,89,1391],[-544,293,369,66,1364]])
-  k.rod('steel',[-1493,357,1275],[-1493,456,1275],232,201,far?10:24)
-  k.rod('armor',[-1493,447,1275],[-1493,486,1275],188,161,far?10:24)
+  base.rod('steel',[-1493,357,1275],[-1493,456,1275],232,201,far?10:24)
+  base.rod('armor',[-1493,447,1275],[-1493,486,1275],188,161,far?10:24)
+  const k=crane.sides(-1)
   k.stock('armor',[[-1693,468,542,71,1241],[-1592,445,566,141,1238],
     [-1407,431,582,159,1252],[-1062,433,547,112,1274],[-636,412,508,102,1313],[-461,424,489,71,1305]])
   k.panel('steel',1377,78,[[-1548,488],[-1508,433],[-651,387],[-491,439],[-605,484],[-1376,532]])
@@ -178,10 +189,10 @@ function serviceGear(a:Carving,id:string){
     }
     // Two plate clamps at the outer shear seam transfer load into the keel.
     for(const x of [-1390,-1060]){
-      k.panel('armor',1464,95,[[x-71,290],[x-33,146],[x+52,153],[x+82,327],
+      base.panel('armor',1464,95,[[x-71,290],[x-33,146],[x+52,153],[x+82,327],
         [x+41,413],[x-48,416]])
-      k.rod('steel',[x,297,1547],[x,297,1577],39,39)
-      k.rod('trim',[x,297,1576],[x,297,1590],24,23,6)
+      base.rod('steel',[x,297,1547],[x,297,1577],39,39)
+      base.rod('trim',[x,297,1576],[x,297,1590],24,23,6)
     }
   }
   // Starboard insulated stowage trough with one rack per feed type.

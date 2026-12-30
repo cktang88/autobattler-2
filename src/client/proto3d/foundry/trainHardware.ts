@@ -1,3 +1,5 @@
+import {hinge as pivot} from './actuator.ts'
+import {truckVent,transferHoist,tenderVents,trainCircuit} from './trainHandling.ts'
 import type {Group} from 'three'
 import {trainLane} from '../../../shared/mountgeo.ts'
 import {forge} from './walkingPress.ts'
@@ -40,7 +42,7 @@ function underframe(f:Mill,far:boolean,i:number){
 
 // A low unmanned pilot unit. The protected lidar head and split thermal
 // stations stay below the flat first salvo from either offset gun lane.
-function pilot(f:Mill,far:boolean){
+function pilot(f:Mill,far:boolean,sight:Mill){
   const {cast,turn,vent}=f
   cast('armor',[-338,89,186,177],[-213,158,312,252],
     [7,119,324,284],[286,109,217,208],[423,95,166,123],[583,24,123,65])
@@ -55,11 +57,11 @@ function pilot(f:Mill,far:boolean){
   cast('armor',[229,128,169,83],[346,116,192,79],[469,112,153,83],[584,47,109,39])
   turn('steel',[-86,344,0],[-86,390,0],106,104,24)
   turn('recess',[-86,382,0],[-86,403,0],92,91,21)
-  cast('steel',[-194,402,432,73],[-128,391,449,114],[-4,396,443,96],[29,402,434,61])
-  cast('recess',[-12,395,437,93],[24,398,437,71],[36,405,433,51])
-  cast('armor',[-171,434,449,93],[-86,439,468,104],[35,433,449,71])
-  f.optic(38,417,26,12,'light')
-  f.optic(38,417,-26,12)
+  sight.cast('steel',[-194,402,432,73],[-128,391,449,114],[-4,396,443,96],[29,402,434,61])
+  sight.cast('recess',[-12,395,437,93],[24,398,437,71],[36,405,433,51])
+  sight.cast('armor',[-171,434,449,93],[-86,439,468,104],[35,433,449,71])
+  sight.optic(38,417,26,12,'light')
+  sight.optic(38,417,-26,12)
   vent(-261,274,0,123,207)
   if(!far)for(const z of [-143,143]){
     turn('steel',[-237,231,z],[-166,343,z],15,11)
@@ -273,7 +275,7 @@ function magazine(f:Mill,far:boolean){
 
 // The last car provides cooling, onboard power and rear recovery points.
 // The high folded exhausts at the very back identify the tail at a glance.
-function tender(f:Mill,far:boolean){
+function tender(f:Mill,far:boolean,wheel:Mill){
   const {cast,turn}=f
   cast('steel',[-512,6,93,138],[-389,43,206,209],[-272,58,251,302],[49,57,231,283],
     [297,57,249,234],[386,66,143,162])
@@ -282,11 +284,11 @@ function tender(f:Mill,far:boolean){
   cast('steel',[-446,92,152,41],[-283,217,302,84],[-99,178,317,79],[227,123,257,61])
   turn('steel',[-182,246,0],[-182,305,0],172,167,26)
   turn('recess',[-182,302,0],[-182,321,0],143,142,28)
-  turn('steel',[-182,317,0],[-182,339,0],57,51,17)
+  wheel.turn('steel',[-182,317,0],[-182,339,0],57,51,17)
   for(let j=0;j<(far?5:10);j++){
     const a=j*Math.PI*2/(far?5:10)
     const x=-182+Math.cos(a)*124,z=Math.sin(a)*124
-    turn('steel',[-182+Math.cos(a-.27)*43,321,Math.sin(a-.27)*43],[x,325,z],17,9,7)
+    wheel.turn('steel',[-182+Math.cos(a-.27)*43,321,Math.sin(a-.27)*43],[x,325,z],17,9,7)
   }
   for(const s of [-1,1]){
     f.vent(121,288,s*139,199,128)
@@ -338,11 +340,20 @@ export function trainCar(far:boolean,i:number,armed:boolean,hinge:number){
     [155,-116,154,219],[299,-51,162,189],[407,17,119,121])
   drawbar(core,i,hinge,far)
   const z=trainLane(i-1)*1000
-  if(!i)pilot(core,far)
+  const head=far?core:forge(false,1)
+  if(!i)pilot(core,far,head)
   else if(armed)gunBay(core,i,z,far)
-  else if(i===4)tender(core,far)
+  else if(i===4)tender(core,far,head)
   else magazine(core,far)
   const shell=core.finish()
+  if(!far){
+    if(!i)shell.add(pivot(head.finish(),'idle','xz',-.086,0,1.02))
+    else if(armed)truckVent(shell,z)
+    else if(i===4){
+      shell.add(pivot(head.finish(),'spin','xz',-.182,0,2*Math.PI))
+      tenderVents(shell)
+    }else transferHoist(shell)
+  }
   for(const s of [-1,1]){
     const f=forge(far,s)
     underframe(f,far,i)
@@ -357,13 +368,15 @@ export function trainCar(far:boolean,i:number,armed:boolean,hinge:number){
 
 // Open trunnion pockets leave the breech free to descend as the tube
 // comes up. The wider rocket cassette carries its bearing farther out.
-export function trainBearing(far:boolean,h:number,rack:boolean,mortar:boolean){
+export function trainBearing(far:boolean,h:number,id:string){
+  const rack=id==='mlrs'||id==='barrage',mortar=id==='mortar'
   const root=forge(far,1)
   root.turn('steel',[0,-4,0],[0,31,0],163,168,28)
   root.turn('recess',[0,28,0],[0,39,0],168,151,28)
   root.turn('recess',[0,31,0],[0,46,0],155,149,24)
   root.cast('recess',[-182,9,42,87],[-102,7,68,141],[81,13,61,143],[169,17,49,61])
   const group=root.finish()
+  if(!far)trainCircuit(group,id,h)
   for(const s of [-1,1]){
     const f=forge(far,s),{cast,turn}=f
     const z=rack?155:mortar?111:119

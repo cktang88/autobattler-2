@@ -47,7 +47,7 @@ export function exerciseMachinery(chassis:string,guns:string,required:string){
     rig.root.traverse(o=>{
       if(!(o instanceof T.Mesh)||!o.visible)return
       meshes.push(o)
-      if(o.name==='hull'||o.name.startsWith('bearing'))deploy(o.geometry,channels)
+      if(o.name.startsWith('hull')||o.name.startsWith('bearing'))deploy(o.geometry,channels)
     })
     if(far)assert.equal(channels.size,0)
     else for(const family of required.split(' ').filter(Boolean))

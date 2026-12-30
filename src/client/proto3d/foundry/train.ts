@@ -66,7 +66,7 @@ export function train(bake:GunCast,body:T.Group,base:T.Group,gear:T.Group,
     const h=mortar?.234:rack?.203:.171
     yaw.position.set(trainSeats[i]*length,deck*width,trainLane(i)*width)
     pitch.position.set(0,h*width,0)
-    bake('bearing'+index,trainBearing(far,h*1000,rack,mortar),yaw,width,width,width)
+    bake('bearing'+index,trainBearing(far,h*1000,gun),yaw,width,width,width)
     yaws[i+1]=yaw
   }
 
