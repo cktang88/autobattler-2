@@ -1999,21 +1999,22 @@ export class FieldView3D implements BattleView {
         const bi = cell?.tube ?? (p.shot !== undefined ? this.shotBarrels.get(p.shot) : undefined)
           ?? (booster && rig ? rig.nextBarrel(p.mount!) : this.lastBarrel.get(key) ?? 0);
         const tip = rig?.muzzleWorld(p.mount!, _v3, bi);
-        // A fast round may already be several cells downrange on its first
-        // snapshot. Only pose validity determines whether to trust this tip.
         const bomblet = !!p.bomblet;
         const cp = bomblet ? this.clusterPts.find(c => Math.abs(c.x-p.sx!)<.001 && Math.abs(c.y-p.sy!)<.001) : undefined;
         // On a replay seek, several pulses from the same valve can
         // already be in flight. Preserve their original spacing and
         // bearings. Relaunching them together makes a zigzag at the nozzle.
         const burner = p.moduleId==='inferno' || p.moduleId==='flamer';
-        let fuelAge=0;
-        if (burner && p.sx!==undefined && p.sy!==undefined && p.tx!==undefined && p.ty!==undefined) {
+        // A live trigger stays on the selected muzzle even if a fast
+        // bullet has already covered half its range in that first tick.
+        const joiningBullet = p.kind==='bullet' && p.shot!==undefined && !this.shotBarrels.has(p.shot);
+        let initialAge=0;
+        if ((burner || joiningBullet) && p.sx!==undefined && p.sy!==undefined && p.tx!==undefined && p.ty!==undefined) {
           const elapsed=pos.progress*Math.hypot(p.tx-p.sx,p.ty-p.sy)/(st.def?.projectileSpeed ?? 15);
-          if (!tip || elapsed>DT+1e-5) fuelAge=elapsed;
+          if (elapsed>DT+1e-5 || (burner && !tip)) initialAge=elapsed;
         }
-        const sx = fuelAge ? p.sx! : cp?.ex ?? tip?.x ?? pos.x;
-        const sz0 = fuelAge ? p.sy! : cp?.ez ?? tip?.z ?? pos.y;
+        const sx = initialAge ? p.sx! : cp?.ex ?? tip?.x ?? pos.x;
+        const sz0 = initialAge ? p.sy! : cp?.ez ?? tip?.z ?? pos.y;
         let y0 = tip?.y ?? GUN_H;
         const bore = tip && (booster || p.kind === 'arc') ? rig?.muzzleDir(p.mount!, new THREE.Vector3(), bi) ?? undefined : undefined;
         const shots = key >= 0 ? (this.shotN.get(key) ?? 0) + 1 : p.id;
@@ -2022,14 +2023,20 @@ export class FieldView3D implements BattleView {
         // straight rounds end at the body height of the first enemy along their path (aircraft fly well above the ground);
         // rounds fired at aircraft (the sim flies them at z = 1) climb to the first aircraft along their path
         const air = (p.aimUnit !== undefined ? byId?.get(p.aimUnit)?.flying : undefined) ?? airShot(p);
+        // Another hit can remove the target between fire control and
+        // projectile submission. Preserve the height used by this discharge.
+        const line = p.aimUnit!==undefined && p.aimHeight===undefined && !this.bu.has(p.aimUnit) &&
+          p.shot!==undefined && this.shotBarrels.has(p.shot) && key>=0
+          ? this.bu.get(p.src!)?.fireLines?.[p.mount!] : undefined;
+        const fallback = line && line.point.x===p.tx && line.point.z===p.ty ? line.point.y : undefined;
         const hEnd = !byId ? 0.42
           : p.aimHeight !== undefined ? p.aimHeight
-          : p.aimUnit !== undefined ? this.unitHeight(p.aimUnit, byId)
+          : p.aimUnit !== undefined ? this.unitHeight(p.aimUnit, byId, fallback)
           : air ? this.aimHeightAlong(pos.x, pos.y, pos.angle, byId, p.side, p.z + 0.12, true)
           : p.z > 0.05 ? 0.42 : this.aimHeightAlong(pos.x, pos.y, pos.angle, byId, p.side, 0.42, false);
         // Keep a veto for the lifetime of this round. Recreating it next
         // frame at a new bearing would teleport it through the armor.
-        if (!fuelAge && rig && (rig.blocked?.(p.mount!) ||
+        if (!initialAge && rig && (rig.blocked?.(p.mount!) ||
             (p.tx!==undefined && p.ty!==undefined &&
              rig.clearShot?.(p.mount!,_v3b.set(p.tx,hEnd,p.ty),bi,(p.kind==='arc'||p.kind==='rocket')&&!rig.flying)===false))) {
           (this.withheld??=new Set()).add(p.id);
@@ -2077,9 +2084,9 @@ export class FieldView3D implements BattleView {
         rec = {
           diameter, length, fitted: !!fitted,
           y0, lastH: y0, px: sx, py: sz0, bright: p.id % 3 === 0, hEnd, air, st, k, bomblet, bh,
-          dx:bore?.x ?? ca, dy:bore?.y ?? 0, dz:bore?.z ?? sa, ex:sx, ey:y0, ez:sz0, born: this.time-fuelAge, seed: (p.id * 0.618) % 1 * 6.283,
+          dx:bore?.x ?? ca, dy:bore?.y ?? 0, dz:bore?.z ?? sa, ex:sx, ey:y0, ez:sz0, born: this.time-initialAge, seed: (p.id * 0.618) % 1 * 6.283,
           altitude:pos.z, airborneArc, tracer, sx, sz:sz0, team: this.teamOf(p.side),
-          fx0: pos.x, fz0: pos.y, k0: fuelAge ? 0 : Math.min(pos.progress, 1), mod: p.moduleId, side: p.side, kind: p.kind, bz,
+          fx0: pos.x, fz0: pos.y, k0: initialAge ? 0 : Math.min(pos.progress, 1), mod: p.moduleId, side: p.side, kind: p.kind, bz,
         };
         // Initialize the tail along the actual firing line. A horizontal
         // fallback here used to drive the wake back through elevated hulls.
@@ -2089,7 +2096,7 @@ export class FieldView3D implements BattleView {
           const len=Math.hypot(x,y,z);
           if (len>1e-4) { rec.dx=x/len; rec.dy=y/len; rec.dz=z/len; }
         }
-        if (!fuelAge && tip && (p.kind === 'shell' || (fitted && p.kind === 'arc') || projector)) {
+        if (!initialAge && tip && (p.kind === 'shell' || (fitted && p.kind === 'arc') || projector)) {
           rec.bore = { mount:p.mount!, tube:bi };
         }
         if (burner && key>=0) rec.fuelKey=key;
@@ -3088,9 +3095,6 @@ export class FieldView3D implements BattleView {
         const barrel = v.rig.nextBarrel(e.mount);
         this.lastBarrel.set(key, barrel);
         if (e.shot !== undefined) this.shotBarrels.set(e.shot, barrel);
-        // A close camera can frame a high barrel and miss its footprint.
-        // The actual tip is sampled after the new pose, including recoil.
-        if (!v.posed && this.offscreen(e.x, e.y, 3)) break;
         if (st.fam === 'bomb') {
           // poseUnit drives the doors and ammunition from the actual
           // magazine. Gravity release has no firing flash or recoil.
@@ -3114,6 +3118,9 @@ export class FieldView3D implements BattleView {
             arc:rockets || (st.def?.projectile==='arc' && !v.rig.flying),
           };
         }
+        // A camera cut can expose an unseen shooter on this tick. Keep
+        // its lay even if the previous view can skip the firing effects.
+        if (!v.posed && this.offscreen(e.x, e.y, 3)) break;
         // recoil: the barrel slams back and runs out (slowly on heavy guns), heavy guns rock the whole hull
         const family = st.muzzle==='inferno' || st.muzzle==='siegeplasma' ? st.muzzle : st.fam;
         const rc = RECOIL[family] ?? [1, 9, 0, false];

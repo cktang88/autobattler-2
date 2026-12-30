@@ -54,6 +54,37 @@ test('concurrent fast rounds start their actual tracer at each selected muzzle a
   assert.deepEqual([r.px,r.lastH,r.py], [7,3.75,8]);
 });
 
+test('a lost aircraft keeps its height on the shot that left while it was alive', () => {
+  const { view, fire } = scene();
+  const actor = view.bu.get(1);
+  actor.rig.nextBarrel = () => 0;
+  actor.posed = false;
+  view.offscreen = () => true;
+  view.handleEvent({t:'fire', unit:1, mount:0, moduleId:'mg', x:4, y:8, angle:0,
+    aimX:10, aimY:8, target:2, shot:10}, new Map());
+  // The camera cuts to the shooter while another hit removes its target.
+  assert.equal(view.muzzleQueue.length, 0);
+  actor.posed = true;
+  view.offscreen = () => false;
+  delete view.unitHeight;
+  const shot = fire(projectile('bullet', 'mg'));
+  assert.equal(shot.hEnd, 1.5);
+  assert.ok(new Vector3(shot.dx,shot.dy,shot.dz).angleTo(new Vector3(.8,-.6,0)) < 1e-7);
+  const other = fire({...projectile('bullet','mg',11), ty:9});
+  assert.equal(other.hEnd, .45);
+});
+
+test('joining a burst in flight keeps spacing while a current trigger still starts at its muzzle', () => {
+  const { view, fire } = scene();
+  const p = {...projectile('bullet','mg',12), sx:2, sy:8, x:7, y:8, progress:.625};
+  const late = fire(p);
+  assert.ok(late.born < view.time);
+  assert.deepEqual([late.px,late.py], [7,8]);
+  const early = fire({...p, id:10, shot:10});
+  assert.deepEqual([early.px,early.lastH,early.py], [4,6,8]);
+  assert.equal(early.born, view.time);
+});
+
 test('a high muzzle remains in frame above a culled ground contact and keeps its trajectory on re-entry', () => {
   const { rounds, fire, view } = scene();
   const p = projectile('bullet', 'hmg');
