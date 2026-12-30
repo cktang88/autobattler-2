@@ -1,4 +1,5 @@
 import { groundSkin, skinDeclarations, skinFragment } from './groundSkin.ts';
+import { rangeLights, rangeLightFragment } from './rangeLights.ts';
 import { ejecta } from './ejecta.ts';
 // Battlefield terrain: fbm-based albedo + height (dirt, sand, gravel, scrub, tire tracks, craters, scorch), a shader
 // micro-detail layer for close zoom, instanced rocks / stones / scrub, concrete barriers, and a faint gameplay grid.
@@ -221,6 +222,13 @@ export let reliefRevision = 0;
 /** Both the GLB pavement and the procedurally graded earth have local Y up.
  * Keep the full-field normal (joints, tracks) and add scanned local slopes. */
 export function applyRelief(m: THREE.MeshStandardMaterial, biome: Biome): void {
+  const lights = biome==='bastion' && m.emissiveMap ? rangeLights() : undefined;
+  if(lights){
+    m.emissiveMap!.dispose();
+    m.emissiveMap = null;
+    m.emissive.setScalar(0);
+    m.addEventListener('dispose',()=>lights.dispose());
+  }
   let detail = reliefCache.get(biome);
   if (!detail) {
     // A one-pixel neutral texture keeps the board playable before download
@@ -263,6 +271,7 @@ export function applyRelief(m: THREE.MeshStandardMaterial, biome: Biome): void {
   m.onBeforeRender=()=>{drift.value=(performance.now()*.000018)%2;};
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, skin);
+    if(lights)sh.uniforms.rangeMap={value:lights};
     sh.uniforms.detailMap = scan;
     sh.uniforms.fieldMask=strata;
     sh.uniforms.cloudDrift=drift;
@@ -279,6 +288,7 @@ export function applyRelief(m: THREE.MeshStandardMaterial, biome: Biome): void {
       .replace('#include <common>', `#include <common>
         ${varyings}
         ${skinDeclarations}
+        ${lights?'uniform sampler2D rangeMap;':''}
         uniform sampler2D fieldMask;
         uniform vec3 strataColors[3];
         uniform float cloudDrift;
@@ -294,14 +304,14 @@ export function applyRelief(m: THREE.MeshStandardMaterial, biome: Biome): void {
         vec2 sight = vec2(dot(eye, vEast), dot(eye, cross(normalize(vNormal), vEast)));
         vec2 reliefUV = vGP + sight * clamp(bed.g * 0.34, -0.06, 0.06);
         vec3 grit = texture2D(detailMap, rot * reliefUV * 0.157 + 0.17).rgb - scanMean;
-        #ifdef USE_EMISSIVEMAP
+        if(scanScale<.8) {
           // Sea Bastion: abrade the old white range paint where the
           // pavement is pitted, preserving the inset light fixtures.
           float whitePaint = smoothstep(0.15, 0.34, min(diffuseColor.r, diffuseColor.g));
           float chips = smoothstep(-0.14, 0.22, bed.g + grit.g * 0.75);
           vec3 pavement = vec3(0.123, 0.108, 0.09);
           diffuseColor.rgb = mix(diffuseColor.rgb, pavement, whitePaint * (0.97 - 0.29 * chips));
-        #endif
+        }
         float distanceFade = smoothstep(0.025, 0.16, length(fwidth(vGP)));
         float tone = (bed.g + grit.g * 0.68) * scanScale * (1.0 - distanceFade * 0.52);
         diffuseColor.rgb *= clamp(1.0 + tone * 1.18, 0.48, 1.6);
@@ -334,7 +344,7 @@ export function applyRelief(m: THREE.MeshStandardMaterial, biome: Biome): void {
           surface+=vec3(.13,.13,.112)*edge;
           float slots=1.-smoothstep(.39,.39+aa,abs(mod(vGP.x+2.,4.)-2.));
           float glass=1.-smoothstep(.046,.046+aa,abs(rail-.27));
-          totalEmissiveRadiance+=vec3(3.,.68,.14)*slots*glass;
+          totalEmissiveRadiance+=vec3(.37,.086,.021)*slots*glass;
         } else {
           surface=mix(surface,deposit*(.7+tone),.25+.58*rubble);
         }
@@ -349,13 +359,8 @@ export function applyRelief(m: THREE.MeshStandardMaterial, biome: Biome): void {
         surface=mix(surface,vec3(groundLuma),.17*tactical)*(1.-shade);
         diffuseColor.rgb=max(surface*exposure,vec3(.002));
         vec2 slope = (bed.rb + grit.rb * rot * 0.82) * scanScale * (1.0 - distanceFade * 0.4);
-        ${skinFragment}`)
-      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-        #ifdef USE_EMISSIVEMAP
-          // Dim inset range lamps across the whole low-angle shot,
-          // including the portion of the road beyond the detail mips.
-          totalEmissiveRadiance *= mix(.08, 1., smoothstep(8.,34.,cameraPosition.y));
-        #endif`)
+        ${skinFragment}
+        ${lights?rangeLightFragment:''}`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
         roughnessFactor = clamp(roughnessFactor - 0.12 + tone * 0.52 - wet*.48 - glossPatch, 0.24, 1.0);`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
@@ -370,7 +375,7 @@ export function applyRelief(m: THREE.MeshStandardMaterial, biome: Biome): void {
           reflectedLight.directSpecular /= 1. + 3.5 * peak;
         }`);
   };
-  m.customProgramCacheKey = () => 'groundStrata5';
+  m.customProgramCacheKey = () => lights?'groundStrata6Bastion':'groundStrata6';
 }
 
 export function rockGeometry(seed: number, flat: number): THREE.BufferGeometry {

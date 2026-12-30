@@ -50,7 +50,11 @@ export const skinFragment = `
   float nearGround = 1.-smoothstep(.026,.097,length(footprint));
   float glossPatch = 0.;
   if (nearGround > 0.) {
-    vec2 uv = vGP * skinParams.x;
+    // Shear the two grain passes across different stretches of the road.
+    // Smooth, metre-scale offsets break up the repeated pebble patterns
+    // without drifting the joints or adding another texture lookup.
+    vec2 drift = abs(fract(vGP.yx * vec2(.097,.113))-.5);
+    vec2 uv = vGP * skinParams.x + .34*smoothstep(vec2(0.),vec2(.5),drift);
     vec2 gx = dx * skinParams.x, gy = dy * skinParams.x;
     // Coarse height from a second orientation. The relief shift is capped
     // even with the camera just above the road. Undo the UV rotation on XY.
@@ -63,7 +67,7 @@ export const skinFragment = `
     vec4 chip = mix(b,a,.12+.76*blend);
     // Broad areas with less surface variation provide contrast against
     // patches of scoured stone. The mask stays fixed as the camera orbits.
-    float patchG = textureLod(detailMap,vGP*.085+.73,4.).g-scanMean.g;
+    float patchG = textureLod(detailMap,vGP*.085+.73+strata.rb*.053,4.).g-scanMean.g;
     float polish = smoothstep(-.075,.09,patchG+tone*.17);
     // Shallow water stays in hollows. Dusty gravel has diffuse shoulders,
     // glossy low points flatten the normals and pick up reflected skylight.
@@ -91,7 +95,8 @@ export const skinFragment = `
       vec2 spacing = vec2(1.80,1.35);
       vec2 joint = mod(vGP-vec2(.41,-.26)+spacing*.5,spacing)-spacing*.5;
       vec2 aa = max(footprint*.58,vec2(.001));
-      float width = clamp(.006-.02*chip.a-.009*grit.g,.003,.015);
+      float spall = smoothstep(.09,.32,-chip.g-.45*grit.g-.14*polish);
+      float width = clamp(.005-.02*chip.a-.009*grit.g+.008*spall,.003,.022);
       vec2 seam = 1.-smoothstep(-aa,aa,abs(joint)-width);
       vec2 lip = 1.-smoothstep(aa,aa+.019,abs(joint));
       float wear = nearGround * smoothstep(-.20,.093,.084+tone+.32*chip.g-.19*polish);
@@ -99,8 +104,10 @@ export const skinFragment = `
       // heavy traffic has compacted dirt and aggregate into the cuts.
       seam.x *= .65*(1.-.86*polish);
       lip.x *= .65*(1.-.86*polish);
-      slope -= sign(joint) * (lip-seam)*wear*.42;
-      diffuseColor.rgb *= 1.-wear*(.53*max(seam.x,seam.y)+.11*max(lip.x,lip.y));
+      vec2 shoulder = max(lip-seam,vec2(0.));
+      slope -= sign(joint) * shoulder*wear*(.47+.29*spall);
+      diffuseColor.rgb *= 1.-wear*(.55*max(seam.x,seam.y)+.08*max(lip.x,lip.y));
+      diffuseColor.rgb += vec3(.026,.022,.016)*wear*spall*max(shoulder.x,shoulder.y);
     }
   }
 `;
