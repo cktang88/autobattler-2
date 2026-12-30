@@ -19,7 +19,7 @@ export function eccentricBore(t:Bearing) {
  * bank and any host turntable. The bore may miss both axes of rotation.
  * Project its lateral offset out of the yaw triangle, then the tube height
  * out of the elevation triangle. Recoil only changes distance along +X. */
-export function layGun(t:Bearing & Pick<Turret,'lift'|'depression'|'apron'|'table'|'elevation'|'exitPitch'|'atStop'>, parent:T.Matrix4, point:T.Vector3, tube:number, arc=false, spindle?: T.Object3D, mode:'shot'|'survey'='shot') {
+export function layGun(t:Bearing & Pick<Turret,'lift'|'depression'|'apron'|'table'|'rocker'|'elevation'|'exitPitch'|'atStop'>, parent:T.Matrix4, point:T.Vector3, tube:number, arc=false, spindle?: T.Object3D, mode:'shot'|'survey'='shot') {
   const tip=t.muzzles[tube % t.muzzles.length];
   if (t.fixed || t.coupled || !tip) return;
   const pivot=t.pitch.position, bearing=t.yaw.position;
@@ -69,11 +69,15 @@ export function layGun(t:Bearing & Pick<Turret,'lift'|'depression'|'apron'|'tabl
     t.atStop=Math.abs(shoulder)>t.shoulderArc+1e-6;
     t.pitch.rotation.y=T.MathUtils.clamp(shoulder,-t.shoulderArc,t.shoulderArc);
     forward=Math.sqrt(Math.max(0,span*span-offset.z*offset.z));
-  } else forward=Math.sqrt(Math.max(0,range*range-side*side))-pivot.x;
-  const up=target.y-pivot.y;
+  } else forward=Math.sqrt(Math.max(0,range*range-side*side))-(t.rocker ? 0 : pivot.x);
+  const up=target.y-(t.rocker?.rest ?? pivot.y);
+  // Solve from the fixed shaft, never from the previous frame's cradle.
+  if (t.rocker && up>offset.y) forward+=t.rocker.arm;
   const length=Math.hypot(forward,up);
   if(length<1e-5) return;
   const requested=Math.atan2(up,forward)-asin(offset.y/length);
+  if(t.rocker && requested>0 && mode==='shot' &&
+      length*length-offset.y*offset.y <= (offset.x+t.rocker.arm+.007)**2) t.atStop=true;
   // A dorsal seeker must first rise through the open side of the rack.
   // The booster takes the outgoing rail axis before steering to the lead.
   limitPitch(t,t.exitPitch===undefined?requested:Math.max(t.exitPitch,requested),true,offset.y);

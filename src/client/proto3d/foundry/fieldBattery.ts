@@ -22,6 +22,7 @@ export interface Battery {
   // Physical clearance cams for the jacket and the converging trunnion.
   depression?:(cosine:number)=>number
   convergence?:number
+  rocker?:number
   apron?:number | ((yaw:number)=>number)
   approach?: {start:number; end:number}
   finish:[number,number]
@@ -105,6 +106,10 @@ export function fieldBattery(d:Design,team:0|1,far:boolean,L:number,W:number,S:n
         t.roofRing=true
         yaw.position.set(0,kit.axis,pin.y)
       }
+    }
+    if (kit.rocker) {
+      t.rocker={rest:pitch.position.y,arm:kit.rocker}
+      t.elevation=()=>1.36
     }
     const apron=kit.apron
     if (apron) t.apron={radius:typeof apron==='number'?apron/scale:yaw=>apron(yaw)/scale,level:.42/scale-body.position.y}

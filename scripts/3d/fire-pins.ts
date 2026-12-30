@@ -102,7 +102,13 @@ for (const design of serviceFits) {
         reach=Math.max(reach,tmp.distanceTo(p));
       }
       const stop:Elevation=[mm(y+altitude),cam(stopCam)];
-      if(rig.flying)stop[2]=mm(reach);
+      if(rig.flying || t.rocker)stop[2]=mm(reach);
+      if(t.rocker){
+        const table=t.host===undefined?t:rig.turrets[t.host];
+        const unit=rig.root.scale.x;
+        stop[3]=false;
+        stop[4]=[mm(p.z),limits.orbit?.[index]?.[2]??0,mm(unit*t.rocker.arm),mm(unit*(table.lift?.stroke??0))];
+      }
       if(!t.elevation)stop[3]=true;
       (limits.up??={})[index]=stop;
     }

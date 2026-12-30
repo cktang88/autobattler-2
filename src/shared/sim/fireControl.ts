@@ -93,14 +93,25 @@ export function aboveStop(up:Elevation,height:number,dx:number,dy:number,facing:
     slope=values[Math.min(values.length-1,Math.floor(arc*values.length/Math.PI))];
   }
   let reach=Math.sqrt(dx*dx+dy*dy);
-  if(ray) {
-    // Optics and electrodes meet the near face of armor or shield.
-    const contact=airContacts[ray.design.chassis]?.[ray.shield>0 || ray.auraShield>0 ? 1 : 0] ?? 0;
+  // Optics and electrodes meet the near face of armor or shield.
+  const contact=ray ? airContacts[ray.design.chassis]?.[ray.shield>0 || ray.auraShield>0 ? 1 : 0] ?? 0 : 0;
+  const tube=up[2], cradle=up[4];
+  if(tube && cradle){
+    // The aiming origin is the resting pin. Translate back to the
+    // turntable, then measure from the fully raised rear fulcrum.
+    // A follower can toe in from either side of the saddle.
+    const [pin,sweep,arm,lift]=cradle;
+    const d2=dx*dx+dy*dy+pin*(pin+2*(dy*Math.cos(facing)-dx*Math.sin(facing)));
+    const along=sweep ? Math.sqrt(Math.max(0,d2-sweep*sweep)) :
+      Math.max(0,Math.sqrt(Math.max(0,d2))-Math.abs(pin));
+    reach=arm+Math.max(0,along-contact);
+    // Allow for suspension travel at the top of the stroke, and the
+    // small collar outside the release marker on a recoiling tube.
+    const high=Math.max(0,rise-lift-.032);
+    if(reach*reach+high*high < (tube+arm+.024)**2)return true;
+  }else{
     if(reach>contact)reach-=contact;
-  }
-  const tube=up[2];
-  if(tube){
-    if(reach*reach+rise*rise<(tube+.04)*(tube+.04))return true;
+    if(tube && reach*reach+rise*rise<(tube+.04)*(tube+.04))return true;
   }
   const roll=jet&&!bank ? .04+.06*Math.min(1,Math.abs(Math.sin(angle))*4) : .026;
   return rise+.1>(reach-(masked ? .2 : .1))*(slope-roll);

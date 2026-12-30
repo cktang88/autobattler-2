@@ -37,6 +37,9 @@ export interface Turret {
   depression?: (cosine:number)=>number;
   /** A belly gun clears the fuselage at this maximum upward angle. */
   elevation?: (cosine:number)=>number;
+  /** Rising breech. At positive elevations the cradle bears on a second
+   * shaft behind the main pin. Its horizontal travel is along the bore. */
+  rocker?: { rest:number; arm:number };
   /** Dorsal missile rails eject above the nose before guidance takes over. */
   exitPitch?: number;
   /** A secondary trunnion turns relative to this common race. The

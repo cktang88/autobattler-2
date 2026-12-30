@@ -313,8 +313,11 @@ function saddle(far:boolean,offset:number,kind:string){
   // flutes of the rotary cannon pass below the lip at point blank.
   rod('steel',[0,5,0],[0,24,0],481,478,far?12:32)
   rod('steel',[-91,31,0],[-91,87,0],419,412,far?12:32)
-  stock('steel',[[-938,89,141,177],[-703,77,269,351],[-386,42,235,523],[29,51,151,532],[311,19,89,304]],.16)
-  stock('armor',[[-1056,123,247,137],[-891,107,348,273],[-684,131,319,273],[-511,116,189,223]],.14)
+  // A dropped bed runs forward between the two feed boxes. Under the
+  // guns it sits below the heels even at maximum AA elevation.
+  stock('steel',[[-938,89,141,177],[-703,77,186,351],[-535,42,123,523],
+    [-386,27,116,523],[29,51,148,532],[311,19,89,304]],.16)
+  stock('armor',[[-1056,123,247,137],[-891,107,348,273],[-684,131,319,273],[-572,112,147,223]],.14)
   // The manual release is accessible from the back between the two
   // moving feed covers. Its grab rails stay on the traversing deck.
   if(!far){
@@ -358,7 +361,19 @@ function saddle(far:boolean,offset:number,kind:string){
   for(const sign of [-1,1]){
     const {stock,rod,lathe,vent}=a.sides(sign)
     const w=Math.max(side,387)
-    stock('steel',[[-686,88,183,73,w-205],[-449,76,202,183,w-119],[-54,68,165,221,w-95],[289,39,121,144,w-101]],.19)
+    stock('steel',[[-747,88,183,73,w-205],[-592,53,134,151,w-119],
+      [-461,49,114,183,w-119],[-184,56,122,221,w-95],[-54,65,159,218,w-95],[289,39,121,144,w-101]],.19)
+    // Each cheek carries a rear journal and two external load webs.
+    const cheek=p+254
+    stock('steel',[[-665,132,304,52,cheek+5],[-492,88,395,55,cheek+6],
+      [-356,92,433,58,cheek+8],[-155,149,306,44,cheek+18]],.18)
+    rod('steel',[-416,359,cheek-74],[-416,359,cheek+104],102,88,far?9:24)
+    rod('armor',[-416,359,cheek+97],[-416,359,cheek+142],96,71,far?9:24)
+    if(!far){
+      rod('recess',[-416,359,cheek+137],[-416,359,cheek+148],59,55,16)
+      rod('trim',[-416,359,cheek+144],[-416,359,cheek+153],32,31,12)
+      for(const k of [-1,1])rod('steel',[-416+k*54,364,cheek+133],[-416+k*54,364,cheek+147],11,11,7)
+    }
     riotTrunnion(a,sign,p,kind)
     rod('steel',[0,359,p+126],[0,359,side+135],117,96,far?9:20)
     rod('recess',[0,359,side+127],[0,359,side+151],91,87,far?9:20)
@@ -369,8 +384,8 @@ function saddle(far:boolean,offset:number,kind:string){
       rod('steel',[0,359,p-193],[0,359,p-155],43,38,far?8:16)
     }
     const trail=Math.max(p-25,442)
-    stock('steel',[[-984,152,288,119,trail-113],[-781,83,417,203,trail-43],[-571,113,303,161,trail],[-403,108,247,126,trail+37]],.17)
-    stock('armor',[[-958,271,356,77,trail-37],[-802,288,461,142,trail+37],[-639,266,447,144,trail+52],[-501,253,336,74,trail+97]],.14)
+    stock('steel',[[-984,152,288,119,trail-113],[-781,83,417,203,trail-43],[-658,113,303,161,trail],[-602,108,216,126,trail+37]],.17)
+    stock('armor',[[-958,271,356,77,trail-37],[-802,288,461,142,trail+37],[-701,266,447,144,trail+52],[-609,245,336,74,trail+97]],.14)
     stock('team',[[-767,339,467,156,trail+43],[-699,331,459,162,trail+49]],.14)
     lathe('steel',238,trail,[[-993,89],[-864,133],[-737,115]],far?8:18)
     if(far)continue
@@ -380,10 +395,10 @@ function saddle(far:boolean,offset:number,kind:string){
     rod('recess',[0,359,side+174],[0,359,side+177],26,23,8)
     rod('steel',[-675,198,trail+96],[-323,152,side+62],29)
     rod('trim',[-344,154,side+61],[-171,186,side+97],17)
-    stock('steel',[[-843,433,449,72,trail],[-766,413,482,88,trail+17],[-567,372,405,61,trail+64]],.15)
+    stock('steel',[[-843,433,449,72,trail],[-766,413,482,88,trail+17],[-635,372,405,61,trail+64]],.15)
     vent(-718,466,trail+27,95,113)
-    rod('steel',[-729,399,trail+128],[-575,369,trail+154],18)
-    rod('trim',[-603,374,trail+148],[-367,338,side+59],12)
+    rod('steel',[-729,399,trail+128],[-633,369,trail+154],18)
+    rod('trim',[-642,374,trail+148],[-367,338,side+59],12)
   }
   return a.finish()
 }
@@ -433,7 +448,7 @@ export function riot(far:boolean,pair:boolean,kind:string):Battery {
     deck:slot=>riotFeed(saddle(far,slot,kind),far,slot),ring,axis:axle,rise:.352,
     // Split the paired batteries just before the forward or trailing
     // tube crosses the director at the centre of the rotating saddle.
-    convergence:narrow?.404:.647,
+    convergence:narrow?.404:.647,rocker:.416,
     apron:kind==='grenade'?undefined:apron,finish:[0x626e72,0x766552],
     fit(id,side){
       const battery=riotStation(id,far,side)

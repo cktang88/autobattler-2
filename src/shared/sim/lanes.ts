@@ -9,7 +9,10 @@ export const groundAimHeight=(height:number)=>Math.min(height*.6,Math.max(.7,hei
  * have a pair. Independent turrets can still fire on opposite bearings. */
 export type Saddle = [host:number,sister:number,travel:number,pivot:number,centered:boolean,lead?:number];
 /** Dorsal stores use the opposite limit, measured downward. */
-export type Elevation = [bore:number,cam:number,reach?:number,down?:boolean];
+export type Elevation = [bore:number,cam:number,reach?:number,down?:boolean,cradle?:Cradle];
+/** Trunnion offset from the saddle, leading bore sweep (zero for a
+ * following gun), aft fulcrum distance and maximum rise of the race. */
+type Cradle = [side:number,sweep:number,arm:number,rise:number];
 /** Turntable centre and swept lateral bore radius in field cells. */
 export type BoreOrbit = [x:number,y:number,radius:number];
 export interface MountStops {

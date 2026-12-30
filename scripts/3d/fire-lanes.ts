@@ -10,7 +10,7 @@ import { solidsFor, obstruction } from '../../src/client/render3d/bore-clearance
 import { layGun, rocketPitch } from '../../src/client/render3d/fireControl.ts';
 import { serviceFits } from './service-fits.ts';
 
-const at=new T.Vector3();
+const at=new T.Vector3(), pastTip=new T.Vector3();
 const route=new T.Line3(), nearest=new T.Vector3(), neighbor=new T.Vector3();
 function crossesCar(t:T.Group, other:T.Group, radius:number) {
   // A neighbouring car can be independently slewing while the rack
@@ -76,7 +76,14 @@ for(const d of serviceFits) {
               crossesCar(t.yaw,rig.turrets[1-i].yaw,rig.W*rig.root.scale.x*.43)) continue;
           if (d.chassis==='dreadnought' && m.targetsGround && order.some(o=>
               o.i!==i && o.m.targetsGround && crossesBattery(t.pitch,o.t.pitch,o.m.mount==='L'?.43:.29))) continue;
-          const hit=m.projectile==='melee'?null:obstruction(parts,undefined,i,t,0,at,arc);
+          let hit=m.projectile==='melee'?null:obstruction(parts,undefined,i,t,0,at,arc);
+          // A target behind the muzzle at the near end of a bin can clear
+          // it within that same bin. Survey the metal to just beyond the
+          // crown. aboveStop checks the actual slant range at each tick.
+          if(layer && t.rocker && m.targetsAir && hit==='behind muzzle'){
+            pastTip.set(.1,0,0).applyMatrix4(t.muzzles[0].matrixWorld);
+            hit=obstruction(parts,undefined,i,t,0,pastTip);
+          }
           if (!hit) marks[i][layer][j]|=1<<k;
         }
       }
