@@ -774,7 +774,14 @@ function statsFor(d: Design, forceSquad?: number, analytic = false, legacyHull =
   const bombK = flying && !jet ? HOVER_BOMB_K : 1;
   let splashW = 0, airW = 0, airOnlyW = 0, meleeW = 0, apW = 0, shortW = 0; // offense-weighted weapon traits (team-value features)
   for (const mod of mods) {
-    const wv = (flying ? AIR_LASER_CAL[mod.id] ?? 1 : 1) * weaponValue(tunedWeapon(mod, tune), rangeMult, 1 + stack.range) * (mod.spread && spreadMult < 1 ? 1 + 0.15 * (1 - spreadMult) : 1) * engagementShare(mod, longest) * (mod.resupply ? bombK : 1);
+    // Tracking through a column pays off differently on the tracked Riot
+    // and the strafing Outrider. Price the mount here so the faster frame
+    // keeps its calibration. Mirrored trials at 600 and 1200 supply with
+    // one and two guns put the Riot at 50% and 49% over nine opponents.
+    const fit = flying ? AIR_LASER_CAL[mod.id] ?? 1 : c.id === 'riot' && mod.id === 'flechette' ? 0.5 : 1;
+    const wv = fit * weaponValue(tunedWeapon(mod, tune), rangeMult, 1 + stack.range)
+      * (mod.spread && spreadMult < 1 ? 1 + 0.15 * (1 - spreadMult) : 1)
+      * engagementShare(mod, longest) * (mod.resupply ? bombK : 1);
     offense += wv;
     if (mod.kind !== 'weapon' || mod.heal) continue;
     splashW += wv * Math.min(2, mod.splash ?? 0);

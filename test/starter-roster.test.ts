@@ -105,3 +105,16 @@ test('the dedicated anti-air battery brings down both opening aircraft at equal 
   beats(opening('skywall'), opening('valkyrie'), 1200);
   beats(opening('skywall'), opening('nightfall'), 1040);
 });
+
+test('flechette calibration keeps the mobile Outrider price while reducing the Riot price', () => {
+  for (const [chassis, mobility, one, two] of [['riot', 'treads', 100, 140], ['arachnid', 'spider', 80, 110]] as const) {
+    const d = { chassis, mobility, id: 'darts', name: 'Darts' };
+    for (const [second, price] of [[null, one], ['flechette', two]] as const) {
+      const fit = { ...d, mounts: ['flechette', second] };
+      assert.deepEqual(frameErrors(fit), []);
+      const { cost, squad } = computeStats(fit);
+      assert.equal(squad, 1);
+      assert.equal(cost, price);
+    }
+  }
+});

@@ -2818,19 +2818,26 @@ export class Battle {
         continue;
       }
       // contact (a rocket lofted high overflies the ground units under it)
-      const hitId = p.kind === 'rocket' && p.z > ROCKET_OVERFLY ? -1 : this.sweep(p, ox, oy);
-      if (hitId >= 0) {
+      const contacts = p.kind === 'rocket' && p.z > ROCKET_OVERFLY ? 0 : this.sweepContacts(p, ox, oy);
+      for (let k = 0; k < contacts; k++) {
+        const hitId = this.candJ[k];
         const t = this.units[hitId];
+        if (!t.alive) continue;
+        // One opportunity to hit each hull, even when the next segment
+        // starts inside it. A successful dodge consumes that opportunity.
+        if (p.pierce) p.hits.push(hitId);
         const T = this.ints[hitId];
         if ((T.evasive && this.rng() < EVADE_CHANCE) || (T.dodge > 0 && (p.kind === 'shell' || p.kind === 'rocket' || p.kind === 'orb') && this.rng() < T.dodge) || (T.dodgeB > 0 && p.kind === 'bullet' && this.rng() < T.dodgeB)) {
           p.ignore = hitId;
         } else {
-          if (p.splash > 0) this.splash(p.x, p.y, p.splash, p.dmg, p.ap, p.airBonus, p.side, p.air, p.moduleId, hitId, p.kind !== 'flame', p.fx, p.fxMult, p.cls);
-          else this.damage(t, p.dmg, p.ap, p.airBonus, p.side, p.moduleId, p.x, p.y, p.fx, p.fxMult, p.x - p.vx * DT, p.y - p.vy * DT, p.cls);
-          if (p.pierce) { p.hits.push(hitId); p.ignore = hitId; }
-          else { this.dropFire(p, p.x, p.y); p.dead = true; continue; }
+          const x = p.pierce ? ox + (p.x - ox) * this.candD[k] : p.x;
+          const y = p.pierce ? oy + (p.y - oy) * this.candD[k] : p.y;
+          if (p.splash > 0) this.splash(x, y, p.splash, p.dmg, p.ap, p.airBonus, p.side, p.air, p.moduleId, hitId, p.kind !== 'flame', p.fx, p.fxMult, p.cls);
+          else this.damage(t, p.dmg, p.ap, p.airBonus, p.side, p.moduleId, x, y, p.fx, p.fxMult, p.x - p.vx * DT, p.y - p.vy * DT, p.cls);
+          if (!p.pierce) { this.dropFire(p, p.x, p.y); p.dead = true; }
         }
       }
+      if (p.dead) continue;
       if (p.kind === 'missile') {
         const dx = p.tx - p.x, dy = p.ty - p.y;
         if (p.target < 0 && dx * dx + dy * dy < step * step) {
@@ -2967,32 +2974,48 @@ export class Battle {
     return false;
   }
 
-  /** First enemy (of the projectile's layer) whose circle the segment (ox,oy)->(p.x,p.y) touches. */
-  private sweep(p: Proj, ox: number, oy: number): number {
+  /** Gather once per flight segment. Most shots stop at the nearest enemy,
+   *  while a dart can cross several hulls in a single 50 ms step. Target
+   *  selection has finished, so its buffers are free for the ordered hits.
+   *  Damage and blasts may reuse scratch but never these candidates. */
+  private sweepContacts(p: Proj, ox: number, oy: number): number {
     const sx = p.x - ox, sy = p.y - oy;
     const len2 = sx * sx + sy * sy;
     const cx = (ox + p.x) / 2, cy = (oy + p.y) / 2;
     const cnt = this.gather(cx, cy, Math.sqrt(len2) / 2 + MAX_RADIUS);
-    let best = -1, bestT = Infinity;
+    const ids = this.candJ, times = this.candD;
+    const stamp = p.pierce && p.hits.length ? ++this.focusStamp : -1;
+    if (stamp >= 0) for (let i = 0; i < p.hits.length; i++) this.focusMark[p.hits[i]] = stamp;
+    let count = 0;
     for (let q = 0; q < cnt; q++) {
       const id = this.scratch[q];
       const o = this.units[id];
-      if (!o.alive || o.side === p.side || o.flying !== p.air || id === p.ignore || (p.pierce && p.hits.includes(id))) continue;
+      if (!o.alive || o.side === p.side || o.flying !== p.air || id === p.ignore || (stamp >= 0 && this.focusMark[id] === stamp)) continue;
       const O = this.ints[id];
+      let t: number;
       if (O.elong) {
-        // elongated hull: its capsule (the same shape separation uses), not the mean-radius circle -- a long hull
-        // seen end-on reaches ~hl toward the shooter, where range checks find it but a circle let flames fall short
-        const t = this.segCapsule(ox, oy, sx, sy, O);
-        if (t >= 0 && (t < bestT || (t === bestT && id < best))) { bestT = t; best = id; }
+        t = this.segCapsule(ox, oy, sx, sy, O);
+        if (t < 0) continue;
+      } else {
+        t = len2 > 0 ? clamp(((o.x - ox) * sx + (o.y - oy) * sy) / len2, 0, 1) : 0;
+        const qx = ox + sx * t - o.x, qy = oy + sy * t - o.y;
+        if (qx * qx + qy * qy > O.radius * O.radius) continue;
+      }
+      if (!p.pierce) {
+        if (!count || t < times[0] || (t === times[0] && id < ids[0])) {
+          ids[0] = id; times[0] = t; count = 1;
+        }
         continue;
       }
-      const r = O.radius;
-      let t = len2 > 0 ? ((o.x - ox) * sx + (o.y - oy) * sy) / len2 : 0;
-      t = clamp(t, 0, 1);
-      const qx = ox + sx * t - o.x, qy = oy + sy * t - o.y;
-      if (qx * qx + qy * qy <= r * r && (t < bestT || (t === bestT && id < best))) { bestT = t; best = id; }
+      // Typically one or two contacts. Resolve ties by id so neither
+      // damage nor evasion rolls depend on spatial hash traversal order.
+      let j = count++;
+      while (j > 0 && (t < times[j-1] || (t === times[j-1] && id < ids[j-1]))) {
+        times[j] = times[j-1]; ids[j] = ids[j-1]; j--;
+      }
+      ids[j] = id; times[j] = t;
     }
-    return best;
+    return count;
   }
 
   /** Does the segment (ox, oy) + (sx, sy) * t, t in [0, 1], touch O's capsule? Returns t of its closest approach, or -1. */

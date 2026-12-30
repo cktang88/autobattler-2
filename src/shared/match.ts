@@ -48,8 +48,9 @@ export const MAX_PLAYER_NAME = 24;
  *  7: the weapon pass: weapon numbers and their price calibrations (MODULE_CAL) changed, and the price model learned
  *     shell flight time, splash falloff, minimum-range share and turret traverse; some designs' squads changed. Hulls
  *     carry at most 2 weapons (giants 3, titans 4): decks over the cap drop their weakest extra weapons.
- *  8: permanent hull systems affect prices and therefore some squad sizes. */
-export const RULES_VERSION = 8;
+ *  8: permanent hull systems affect prices and therefore some squad sizes.
+ *  9: piercing rounds resolve all contacts per step. Riot flechette prices drop without changing block sizes. */
+export const RULES_VERSION = 9;
 /** First rules version on the / 5 price scale. */
 const RESCALED_RULES = 2;
 /** Units per light block before rules 3. */
