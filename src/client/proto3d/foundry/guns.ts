@@ -7,6 +7,7 @@ import {energyProjector} from './energyProjectors.ts';
 import {annihilator} from './annihilator.ts';
 import {stormProjector} from './stormProjectors.ts';
 import {flightCassette} from './flightCassette.ts';
+import {flightSleeve} from './flightYokes.ts';
 import {payloadBay} from './payloadBay.ts';
 import {infernoProjector,siegeProjector} from './thermalProjectors.ts';
 import * as THREE from 'three';
@@ -2355,6 +2356,7 @@ function gunGeometry(kind:string, seed:number, far:boolean, chassis:string, flan
         }
       }
       muzzle(small||mortar?brake:.95,1,y,z,r*1.122,r*.758);
+      if(!far&&small)flightSleeve(workshop(),chassis,id,y,z,r);
       markMuzzle(1,y,z);
     }
   }

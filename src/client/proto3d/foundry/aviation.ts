@@ -12,6 +12,7 @@ import {fighterSeat} from './aircraftSkin.ts'
 import {strikeJet} from './strikeJet.ts'
 import {interceptor} from './interceptor.ts'
 import {wingCradle,chinFork} from './rotaryTools.ts'
+import {ventralBearing} from './flightYokes.ts'
 import {coaxial} from './coaxial.ts'
 import {tiltrotor} from './tiltrotor.ts'
 import {bomberDucts,ductedScout,rotorDrive} from './rotorHeads.ts'
@@ -221,6 +222,7 @@ const stations:Record<string,Rig>={
     upper:{single:[-.093,0,.203,.557],pairs:[[.069,-.334,.213,.552]]}},
 }
 export interface FlightStation {
+  chassis:string
   x:number; y:number; z:number; length:number; scale:number
   rootY:number; top:boolean; fixed:boolean; hang?:number; rearBay?:boolean
 }
@@ -228,7 +230,7 @@ export function flightStation(id:string,i:number,count:number,top=false,fixed=fa
   const rig=stations[id],deck=top?rig.upper:rig.lower
   const single=count%2===1 && i===count-1
   const [x,lateral,rootY,y]=single?deck.single:deck.pairs[Math.floor(i/2)]??deck.single
-  return {x,y,z:single?0:i%2?lateral:-lateral,rootY,top,fixed,
+  return {chassis:id,x,y,z:single?0:i%2?lateral:-lateral,rootY,top,fixed,
     length:rig.length*(top?.83:1),scale:rig.scale*(top?.85:1)}
 }
 
@@ -357,6 +359,8 @@ export function flightPitchLimit(id:string,station:FlightStation):((cosYaw:numbe
 // pin's exact centre, so a full yaw cycle cannot swing a pod off its shoe.
 export function flightBearing(station:FlightStation,height:number,breadth:number,far:boolean,drop=0){
   if(!drop){
+    const suspension=!station.top && ventralBearing(station.chassis,station.hang??.044,height,breadth,far)
+    if(suspension)return suspension
     const fork=chinFork(height*(station.hang??.044),height,breadth,far,station.top)
     if(station.top)fork.rotation.x=Math.PI
     return fork
