@@ -1027,7 +1027,7 @@ attribute vec4 iA, iB, iC;
 attribute vec2 iAge;
 varying vec4 vCoord, vTime;
 varying vec3 vIon;
-varying float vDriver;
+varying float vLoad;
 void main() {
   vec3 d = iB.xyz - iA.xyz;
   float len = max(1e-4, length(d));
@@ -1041,14 +1041,14 @@ void main() {
   p += x * d + side * (y * radius);
   vCoord = vec4(uv.x * len + x, y, len, p.y);
   vTime = vec4(iAge.x, iAge.x / iB.w, iC.w, iA.w / radius);
-  vDriver = iAge.y;
+  vLoad = iAge.y;
   vIon = iC.rgb;
   gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
 }`;
 const RAIL_FRAG = /* glsl */ `
 varying vec4 vCoord, vTime;
 varying vec3 vIon;
-varying float vDriver;
+varying float vLoad;
 float hash(float x) { return fract(52.982 * fract(x * .1031) * fract(x * .3173 + .571)); }
 float eddy(float x) {
   float i = floor(x), f = fract(x);
@@ -1073,15 +1073,16 @@ void main() {
   float surface = smoothstep(.0, .12, vCoord.w);
   float mask = surface * (1. - smoothstep(.56, 1., abs(v))) * (1. - smoothstep(.66, 1., t));
   float pixel = max(.002, .64 * fwidth(v));
-  float width = .032 + .041 * heat;
+  bool rifle = vLoad < -.5;
+  bool driver = vLoad > .5;
+  float width = rifle ? .015 + .020 * heat : .027 + .029 * heat;
   float aa = sqrt(width*width + pixel*pixel);
   float axis = gaussian(v, aa) * sqrt(width / aa);
-  // Bright vent shoulder at launch. Let the wake run out without a
-  // false impact at the maximum range of a piercing shot.
-  float lens = gaussian(x, .46);
-  float envelope = smoothstep(-endSoft, 0., endDist) * (1. - smoothstep(.94, 1., along));
-  float core = axis * caps * heat * (2.4 + 1.8 * lens);
-  float aureole = gaussian(v, .30 + .5 * pixel) * (.40 + .35 * lens) * heat;
+  // Never illuminate the channel behind the muzzle. The rail event
+  // reaches max range even when the slug crossed a victim upstream.
+  float envelope = smoothstep(0., .07, endDist) * (1. - smoothstep(.94, 1., along));
+  float line = axis * caps * heat;
+  float aureole = gaussian(v, (rifle ? .115 : .18) + .5 * pixel) * heat;
   // Streamwise eddies break up the expanding condensation shell. Filter
   // the fine layer as turns cross a pixel to avoid sparkling on long shots.
   float large = eddy(x * .78 - age * .91 + seed);
@@ -1101,25 +1102,46 @@ void main() {
   float fringe = eddy(x*2.14 + v*3.4 + seed + t*1.2);
   float roll = smoothstep(-.12, min(len*.32,.66+abs(v)*1.35), x + .31*(fringe-.5));
   float gas = (coolant + haze) * roll * (.69+.54*fringe);
-  vec3 color = white * core + vIon * aureole + mix(white, vIon, .63) * gas;
-  if (vDriver > .5) {
-    // Hypersonic front in the first tick. The white bore line
-    // collapses behind the slug, leaving the two limbs of the
-    // expanding pressure shell to cool at different rates.
+  // A thin incandescent tip travels the actual 3D shot axis. Its shock
+  // front and cooler wake are painted in this same depth-tested ribbon.
+  float flight = driver ? .038 : rifle ? .023 : .031;
+  float slug = gaussian(along - age / flight, rifle ? .044 : .058) * caps;
+  vec3 color;
+  if (rifle) {
+    // Quick pressure snap. Collapse the axis well before the vapour
+    // spreads so the light rifle cannot read like a sustained laser.
+    float snap = exp(-local * 16.);
+    float shell = gaussian(abs(offset) - .085 - .32 * (1. - snap), .024 + .07*t + .59*pixel);
+    float crack = shell * snap * roll * (.09 + .27 * fringe);
+    color = white * (line * 2.6 * snap + axis * slug * 2.3)
+          + vIon * (.24 * aureole * snap + .14 * gas + crack);
+  } else {
+    // The hot armature sheds a short, flaring collar of copper vapour.
+    // It expands off-axis as the pressure shell overtakes the flash.
+    float kick = exp(-local * (driver ? 17. : 19.));
+    float chamber = x / (driver ? 1.86 : .78);
+    float taper = smoothstep(0., .36, chamber) * exp(-chamber*chamber*.9);
+    float cone = .035 + (.2 + .28 * fringe) * clamp(chamber,.0,1.) + .11*(1.-kick);
+    float copper = gaussian(abs(v) - cone, .034 + .058*large + pixel) * taper * kick;
+    float collar = gaussian(v,.24 + .21 * fringe) * taper * kick;
+    vec3 hot = vec3(2.2, .73, .16) * vIon.b;
+    vec3 plume = hot * (.76*collar + 1.21*copper) + white * (.35*collar + .12*copper);
+    // The expanding pressure front tears around vortices. Weight the
+    // two sides independently and let it break up quickly at the breech.
     float expansion = 1. - exp(-10. * local);
     float radius2 = .052 + (.39 + .31 * large) * expansion;
     float ripple = (fringe - .5) * (.1 + .24*t) + turbulence * (.13 + .22*t);
     float outer = abs(offset) - radius2 - ripple;
-    float edge = gaussian(outer, .033 + .12*t + .61*pixel);
-    float shell = gaussian(outer, .14 + .17*t + pixel);
+    float edge = gaussian(outer, .029 + .12*t + .61*pixel);
+    float shell = gaussian(outer, .11 + .17*t + pixel);
     float billow = eddy(x*.55 + v*1.45 + seed*.33 + 1.7*t);
     float breakUp = roll * smoothstep(.42,1.48,.62*fringe+small*.5+billow);
-    float pressure = (edge*.28 + shell*.18) * breakUp * exp(-local*6.);
-    float slug = gaussian(along-age/.032, .061) * caps;
+    float pressure = (edge*.52 + shell*.26) * breakUp * exp(-local*8.);
     vec3 chill = mix(vec3(.056,.35,.73)*vIon.b, white, .08+.39*fringe);
-    color = white * (.63*core*exp(-local*4.) + axis*slug*2.)
-          + vIon * (.56*aureole+.29*gas)
-          + chill * pressure;
+    color = white * (line*2.6*exp(-local*8.) + axis*slug*3.)
+          + vIon * (.34*aureole+.22*gas)
+          + chill * pressure * (driver ? 1.38 : .88)
+          + plume * (driver ? 1.06 : .69);
   }
   gl_FragColor = vec4(color * mask * envelope * sqrt(coverage), 1.);
 }`;
@@ -1159,7 +1181,7 @@ class RailBeams {
     this.mesh.renderOrder = 10;
     this.group.add(this.mesh);
   }
-  add(ax: number, ay: number, az: number, bx: number, by: number, bz: number, w: number, life: number, color: THREE.Color, hdr: number, driver: boolean): void {
+  add(ax: number, ay: number, az: number, bx: number, by: number, bz: number, w: number, life: number, color: THREE.Color, hdr: number, load: -1|0|1): void {
     if (Math.hypot(bx - ax, by - ay, bz - az) < 1e-4) return;
     let i = 0;
     if (this.n < this.cap) i = this.n++;
@@ -1169,7 +1191,7 @@ class RailBeams {
     this.a.setXYZW(i, ax, ay, az, w * .5);
     this.b.setXYZW(i, bx, by, bz, life);
     this.c.setXYZW(i, color.r * hdr, color.g * hdr, color.b * hdr, Math.random() * 100);
-    this.age.setXY(i, -1, driver ? 1 : 0);
+    this.age.setXY(i, -1, load);
   }
   update(dt: number): void {
     let kept = 0;
@@ -2749,7 +2771,8 @@ export class Fx3D {
 
   /** A rail event spans the entire range. Each pierced hull supplies its
    * own hit event, so the far end is just a cooling channel in the air. */
-  railShot(ax: number, ay: number, az: number, bx: number, by: number, bz: number, s: number, mega = false, bore = 0): void {
+  railShot(ax: number, ay: number, az: number, bx: number, by: number, bz: number, s: number, load:'rifle'|'heavy'|'driver'='heavy', bore = 0): void {
+    const mega=load==='driver', rifle=load==='rifle';
     const h = this.hdr, k = mega ? 1.42 : 1;
     const dx = bx - ax, dy = by - ay, dz = bz - az;
     const flat = Math.hypot(dx, dz) || 1, nx = dx / flat, nz = dz / flat;
@@ -2758,41 +2781,55 @@ export class Fx3D {
     // opposing powder jets would fire through the solid pole pieces.
     const d=bore || (.028+.063*s), r=mega ? 1 : Math.min(1,.32+6.7*d);
     const ux=dx/len,uy=dy/len,uz=dz/len;
-    const x=ax+ux*d*2, y=ay+uy*d*2, z=az+uz*d*2;
-    this.spill(x,y,z,1.8+2.3*s,.14,RAMPS.ionSpill,h*(mega?.69:.34)*r);
-    this.lights.pulse(this.eye,x,y,z,1.9+2.8*s,.114,0x98d9ff,h*(mega?.8:.42)*r);
-    _rc.setRGB(.095,.45,1);
-    this.rails.add(ax,ay,az,bx,by,bz,(.84+.86*s)*k*r,.57+.26*s,_rc,h*(mega?1:.81),mega);
-    this.tongue(ax,ay,az,ux,uy,uz,Math.min(.72+s,d*13+.18),8,.061,RAMPS.railFlash,h*.62);
-    this.add.emit(x,y,z,ux*2,uy*2,uz*2,.078,d*4.8,d,0,0,0,10,RAMPS.railFlash,h*.39);
+    // Let the optical scatter form ahead of the mouth, where the
+    // armature clears the shoes. The flash itself is fixed on the tip.
+    const lead=mega ? .39 + d : d*2.4;
+    const x=ax+ux*lead, y=ay+uy*lead, z=az+uz*lead;
+    const power=mega ? .54 : rifle ? .17 : .34;
+    this.spill(x,y,z,(rifle?1.1:1.8)+2.3*s,.118,rifle ? RAMPS.ionSpill : RAMPS.blastSpill,h*power*r);
+    this.lights.pulse(this.eye,x,y,z,1.9+2.8*s,.114,rifle ? 0xbceaff : 0xffab67,h*power*r);
+    if (rifle) _rc.setRGB(.32,.71,1);
+    else _rc.setRGB(.095,.45,1);
+    const width=rifle ? (.35+.17*s)*(.56+.44*r) : (.84+.86*s)*k*r;
+    const life=rifle ? .23+.09*s : .57+.26*s;
+    this.rails.add(ax,ay,az,bx,by,bz,width,life,_rc,h*(mega?1:.81),mega?1:rifle?-1:0);
+    const tongue=mega ? Math.min(1.85,1.1+d*4) : rifle ? d*6.8 : Math.min(.72+s,d*12+.18);
+    this.tongue(ax,ay,az,ux,uy,uz,tongue,rifle?12:8,rifle?.037:.061,
+      rifle?RAMPS.needle:RAMPS.railFlash,h*(rifle?.38:.61));
+    this.add.emit(x,y,z,ux*2,uy*2,uz*2,rifle?.046:.078,d*(rifle?2.4:4.2),d,0,0,0,10,
+      rifle?RAMPS.needle:RAMPS.molten,h*(mega?.57:.27));
     for(const side of [-1,1]){
-      const tx=-nz*side, tz=nx*side;
-      this.puff(x,y,z,ux*1.8+tx*1.62,uy*1.8+.44,uz*1.8+tz*1.62,
-        .86,d*1.6,d*6.8,R(-1,1),2.8,.21,2,RAMPS.motorVapor);
+      const tx=-nz*side, tz=nx*side, out=mega?4.2:rifle?.94:2.1;
+      this.puff(x,y,z,ux*1.8+tx*out,uy*1.8+.44,uz*1.8+tz*out,
+        rifle?.37:.76,d*1.6,d*(mega?9:rifle?3.8:6.8),R(-1,1),2.8,.21,2,RAMPS.motorVapor);
     }
-    const nv = this.lodN(5 + Math.round(7 * s));
+    const nv = this.lodN(rifle ? 5 : 5 + Math.round(7 * s));
     for (let i = 0; i < nv; i++) {
       const side=i&1 ? 1:-1, sp=R(.96,3.2)*k, fwd=R(4.3,9.2)*k;
       this.add.emit(x,y,z,ux*fwd-nz*side*sp,uy*fwd+R(-.8,1.4),uz*fwd+nx*side*sp,
-        R(.094,.21),.016+.032*s,.008,0,2.5,-8,3,RAMPS.gauss,h*.82);
+        R(.094,.21),.016+.032*s,.008,0,2.5,-8,3,rifle?RAMPS.needle:RAMPS.spark,h*.82);
     }
-    this.railTrail(ax, ay, az, bx, by, bz, RAMPS.gauss, Math.min(1.6, s * 1.3 * k));
+    // A driver has a separate supersonic wake. A second line of puffs
+    // would refill the air gap between its two expanding vapour walls.
+    if (!mega) this.railTrail(ax, ay, az, bx, by, bz, RAMPS.gauss, Math.min(1.6, s * 1.3),rifle);
     this.trauma = Math.min(1, this.trauma + (mega ? .35 : .03 + .07 * s));
   }
 
   /** Pressure pushes condensate out of the channel. Scattered hot flecks
    * drift with the same wind as missile wakes and cool before the mist. */
-  railTrail(ax: number, ay: number, az: number, bx: number, by: number, bz: number, ramp: Ramp, s: number): void {
+  railTrail(ax: number, ay: number, az: number, bx: number, by: number, bz: number, ramp: Ramp, s: number, rifle = false): void {
     const dx = bx - ax, dy = by - ay, dz = bz - az;
     const len = Math.hypot(dx, dy, dz);
     if (len < .12) return;
-    const n = this.lodN(Math.min(22, Math.round(len * 1.1)));
+    const n = this.lodN(Math.min(22, Math.round(len * (rifle?.59:1.1))));
     const flat = Math.hypot(dx, dz) || 1;
+    const width=rifle ? .045 : .11+.1*s, spread=rifle ? .28 : .46+.42*s;
     for (let i = 0; i < n; i++) {
       const t = (i + Math.random()) / n, x = ax + dx * t, y = ay + dy * t, z = az + dz * t;
       const lateral = R(-.52, .52) * (.48 + s);
       const vx = this.windX - lateral * dz / flat, vz = this.windZ + lateral * dx / flat;
-      this.puff(x, y, z, vx, R(.14, .38), vz, R(1.1, 1.8), .11 + .1 * s, .46 + .42 * s, R(-1, 1), .55, .09, 1 + (i & 1), RAMPS.smokeLight);
+      this.puff(x, y, z, vx, R(.14, .38), vz, rifle ? R(.38,.71) : R(1.1,1.8),
+        width, spread, R(-1,1), .55, .09, 1 + (i & 1), RAMPS.smokeLight);
       if ((i & 1) === 0) {
         this.add.emit(x, y, z, vx * 1.7, R(-.18,.44), vz * 1.7, R(.14, .34), .048 + .046 * s, .013, 0, 1, 0, 0, ramp, this.hdr * .66);
       }

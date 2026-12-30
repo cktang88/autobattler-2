@@ -1676,7 +1676,7 @@ export class FieldView3D implements BattleView {
           def?.projectile==='orb'||def?.projectile==='lightning';
         // Closing a launch shunt also takes time. Only optical emitters
         // get a luminous primer and a post-release field, never a slug.
-        const accelerator=def?.id==='gauss'||def?.id==='railgun'||def?.id==='lightrail';
+        const accelerator=def?.id==='gauss'||def?.id==='railgun'||def?.id==='lightrail'||def?.id==='massdriver';
         let preheat=0;
         if (m.target<0 && hadPose && u.stun<=0 && u.disarm<=0 && !m.reloading && m.cooldown<.31 &&
             !drive.atStop && (emitter||accelerator) && def.range) {
@@ -3291,15 +3291,17 @@ export class FieldView3D implements BattleView {
           }
         }
         if (st.fam === 'rail') {
-          // railguns get their own big signature (core + sheath + muzzle blast + ion corkscrew + impact + kick)
-          const def = MODULE_BY_ID.get(e.moduleId);
+          // Freeze this channel at the actual release. Subsequent recoil
+          // and traverse cannot move a groove already cut through the air.
+          const def=st.def;
+          const load=def?.id==='lightrail' ? 'rifle' : def?.id==='massdriver' ? 'driver' : 'heavy';
           this.afterPose.push(()=>{
             if (mount!==undefined && this.posedRig(unit)?.blocked(mount)) return;
             const muzzle=mount===undefined ? null : this.posedRig(unit)?.muzzleWorld(mount,_v3,tube);
             fx.railShot(muzzle?.x??sx,muzzle?.y??ay,muzzle?.z??sz,end.x,by,end.y,
-              (.3+(def?.beamWidth??.1)*2.2)*st.trace,def?.mount==='XL',
+              (.3+(def?.beamWidth??.1)*2.2)*st.trace,load,
               mount===undefined ? 0 : roundDiameter(rig ?? shooter?.rig,mount));
-            if (def?.id==='massdriver') pressureWake(fx,muzzle?.x??sx,muzzle?.y??ay,muzzle?.z??sz,end.x,by,end.y);
+            if (load==='driver') pressureWake(fx,muzzle?.x??sx,muzzle?.y??ay,muzzle?.z??sz,end.x,by,end.y);
           });
           break;
         }

@@ -32,7 +32,8 @@ function openTo(g:T.Group, radius:number, depth:number) {
 test('the two mass-driver launch axes stay open from their injection collars to the pole tips',()=>{
   for(const far of [false,true]){
     const g=buildGun('massdriver',4,far,'lance');
-    const tips=openTo(g,.037,.54);
+    assert.equal(g.userData.boreDiameter,.074);
+    const tips=openTo(g,g.userData.boreDiameter*.5,.54);
     assert.deepEqual(tips.map(m=>m.position.z),[.093,-.093]);
     assert.ok(tips.every(m=>m.parent?.name==='recoil'));
     if(!far) {

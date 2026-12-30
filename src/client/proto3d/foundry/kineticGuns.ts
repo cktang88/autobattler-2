@@ -33,6 +33,9 @@ const sides=[-1,1];
  * the way from the injection collar to the replaceable ceramic lips. */
 export function massDriver(t:Tools, far:boolean) {
   const {plate,box,tube,loom,cover,markMuzzle,mount,gun,recoil}=t;
+  // Both split guides accept the same .074 armature with running
+  // clearance under the contact shoes (inside faces at ±.039).
+  gun.userData.boreDiameter=.074;
   mount(gun);
   plate('steel',.047,.326,.008,0,.313,.329,.84,-.22);
   for (const side of sides) {

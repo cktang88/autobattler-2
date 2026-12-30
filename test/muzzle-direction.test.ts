@@ -259,15 +259,32 @@ test('grenade fragments reflect away from armor and scatter all around a ground 
   }
 }));
 
-test('a rail armature leaves axially without firing brake jets through the poles', () => withEffects(fx => {
+test('each rail load releases axially without firing brake jets through the poles', () => withEffects(fx => {
   const tip=new Vector3(0,2,-3);
   const axis=new Vector3(.55,-.22,.76).normalize();
   const target=tip.clone().addScaledVector(axis,4);
-  fx.railShot(tip.x,tip.y,tip.z,target.x,target.y,target.z,.57,false,.057);
-  fx.update(.016);
-  const ports=jets(fx,tip,'railgun');
-  assert.equal(ports.length,1);
-  assert.ok(ports[0].dot(axis)>.99999);
+  const rail=fx.group.getObjectByName('rail-channels');
+  assert.ok(rail instanceof Mesh && rail.geometry instanceof InstancedBufferGeometry);
+  const {iA,iB,iAge}=rail.geometry.attributes;
+  let width=0,life=0;
+  for(const [load,code,scale,bore] of [
+    ['rifle',-1,.41,.042],['heavy',0,.57,.057],['driver',1,1.67,.11],
+  ] as const){
+    fx.clear();
+    fx.railShot(tip.x,tip.y,tip.z,target.x,target.y,target.z,scale,load,bore);
+    fx.update(.016);
+    const ports=jets(fx,tip,load);
+    assert.equal(ports.length,1);
+    assert.ok(ports[0].dot(axis)>.99999);
+    assert.equal(rail.geometry.instanceCount,1);
+    assert.equal(iAge.getY(0),code);
+    assert.ok(new Vector3().fromBufferAttribute(iA,0).distanceTo(tip)<1e-6);
+    assert.ok(new Vector3().fromBufferAttribute(iB,0).distanceTo(target)<1e-6);
+    assert.ok(iA.getW(0)>width && iB.getW(0)>life);
+    width=iA.getW(0);
+    life=iB.getW(0);
+    if(load==='rifle')assert.ok(life<.32);
+  }
 }));
 
 test('charge light is seated inside the optic, but exactly on electrical contacts',()=>withEffects(fx=>{

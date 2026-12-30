@@ -28,7 +28,7 @@ test('rail salvo preserves the attack after a hitch, retires fading paths and re
 
     // A new mass driver replaces only one of the cooling rifle paths.
     fx.update(.3);
-    fx.railShot(70, 2, 1, 95, 1, 1, 1.3, true);
+    fx.railShot(70, 2, 1, 95, 1, 1, 1.3, 'driver');
     fx.update(.016);
     assert.equal(geo.instanceCount, starts.count);
     assert.equal(starts.getX(0), 0);
