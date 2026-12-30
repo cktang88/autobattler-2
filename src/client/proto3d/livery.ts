@@ -22,6 +22,8 @@ export const LIVERY: Record<string, Coat> = {
   carrier: ['ice','bow'], broodmother: ['oxide','flanks'], dreadnought: ['slate','spine'],
   titan: ['ice','chevron'], citadel: ['umber','chevron'], arachne: ['ink','spine'],
   lance: ['ochre','spine'], monolith: ['spruce','spine'],
+  petrel: ['slate','bow'], monitor: ['graphite','chevron'],
+  jackal: ['ochre','bow'], mastiff: ['zinc','flanks'],
 };
 
 // Lower seven bits of sdv.w are reserved for the existing skin and region.
