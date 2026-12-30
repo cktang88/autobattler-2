@@ -27,9 +27,9 @@ function fire(b:Battle) {
 
 // Prime a split salvo so both barrels would otherwise discharge immediately.
 // A forward-facing unit at -pi/2 has pin offsets (oy,-ox) in world space.
-function split(design:Design,offset:number) {
+function split(design:Design,offset:number,distance=6) {
   const b=duel(design);
-  b.spawnBlock(1,2,fit('warden','cannon'),3,[{x:48-offset,y:46},{x:48+offset,y:46}],20);
+  b.spawnBlock(1,2,fit('warden','cannon'),3,[{x:48-offset,y:52-distance},{x:48+offset,y:52-distance}],20);
   const u=b.units[0];
   let id=1;
   u.mounts.forEach((m,i)=>{
@@ -67,8 +67,12 @@ test('reversed Leviathan host and an independent Goliath keep their own station 
   const main=I.wpns[1]!, sister=I.wpns[0]!;
   assert.ok(withinSaddle(pair,I.u,main,sister,48,42,49,42));
   assert.ok(!withinSaddle(pair,I.u,main,sister,48,42,45,42));
-  const free=split(fit('goliath','avenger','cannon'),3);
-  assert.deepEqual(fire(free),[[0,1],[1,2]]);
+  const hull=fit('goliath','avenger','cannon');
+  // The port gun can shoot down into the near lane while the high
+  // central rotary is masked by the track guard. At range both fire,
+  // including when their targets are on opposite sides of the nose.
+  assert.deepEqual(fire(split(hull,-3)),[[1,2]]);
+  assert.deepEqual(fire(split(hull,-4,12)),[[0,1],[1,2]]);
 });
 
 function overflight() {

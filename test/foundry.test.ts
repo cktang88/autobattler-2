@@ -7,7 +7,9 @@ import { matriarchPace } from '../src/client/proto3d/foundry/matriarchLegs.ts';
 import { buildGun } from '../src/client/proto3d/foundry/guns.ts';
 import { runningGear } from '../src/client/proto3d/foundry/drivetrain.ts';
 import { aimPod, aimTurret, recoilKick, recoilRelax } from '../src/client/proto3d/weapons3d.ts';
-import { layGun } from '../src/client/render3d/fireControl.ts';
+import { artilleryPitch } from '../src/shared/sim/artillery.ts';
+import { obstruction, solidsFor } from '../src/client/render3d/bore-clearance.ts';
+import { layGun, rocketPitch } from '../src/client/render3d/fireControl.ts';
 
 const designs:Record<string,string>={
   petrel: 'hover:ac20',
@@ -32,7 +34,7 @@ const designs:Record<string,string>={
   deltawing: 'jet:aamissile',
   warlord: 'titanlegs:cannon,cannon',
   scorpion: 'spider:railgun',
-  centipede: 'halftrack:mortar,mortar',
+  centipede: 'treads:mortar,mortar',
   carriage: 'halftrack:cannon75',
   hunter: 'legs:sniper',
   riot: 'treads:flamer,flamer',
@@ -346,17 +348,21 @@ test('Monarch and Citadel batteries traverse on independent outboard bearings',(
   }
 });
 
-test('Landtrain keeps sparse firing cars independent of empty cars at both distances',()=>{
-  for(const far of [false,true]){
-    const u=build('centipede','halftrack:,mortar,,mortar',far);
-    const [front,rear]=u.turrets;
-    assert.equal(front.yaw.position.x,0);
-    assert.ok(Math.abs(rear.yaw.position.x+.39*u.L)<1e-6);
+test('Landtrain keeps both firing cars independent when the first bay is empty or loaded',()=>{
+  for(const far of [false,true])for(const fore of ['', 'mortar']){
+    const u=build('centipede','treads:'+fore+',mortar',far);
+    assert.equal(u.turrets.length,fore?2:1);
+    const rear=u.turrets.at(-1)!;
+    assert.equal(rear.yaw.position.x,0);
     assert.equal(rear.yaw.parent,u.body);
     const point=()=>rear.muzzles[0].getWorldPosition(new T.Vector3());
     const initial=point();
-    front.yaw.rotation.y=1.21;
-    assert.ok(initial.distanceTo(point())<1e-6);
+    if(fore){
+      const front=u.turrets[0];
+      assert.ok(Math.abs(front.yaw.position.x-.195*u.L)<1e-6);
+      front.yaw.rotation.y=1.21;
+      assert.ok(initial.distanceTo(point())<1e-6);
+    }
     rear.yaw.rotation.y=1.21;
     assert.ok(initial.distanceTo(point())>.1);
   }
@@ -542,14 +548,9 @@ test('light bipeds plant a level sole and maintain link lengths during strafes a
   }
 })
 
-test('forward fire clears the cab and adjacent batteries at both detail levels',()=>{
-  for(const [chassis,load] of [
-    ['citadel',designs.citadel],
-    ['centipede','halftrack:cannon,cannon,cannon,cannon'],
-    ['centipede','halftrack:mlrs,mlrs,mlrs,mlrs'],
-    ['centipede','halftrack:,cannon,,cannon'],
-  ])for(const far of [true,false]){
-    const u=build(chassis,load,far);
+test('Citadel clears adjacent batteries in forward fire at both detail levels',()=>{
+  for(const far of [true,false]){
+    const u=build('citadel',designs.citadel,far);
     u.root.updateMatrixWorld(true);
     const front=new T.Vector3(1,0,0);
     for(const [index,t] of u.turrets.entries()){
@@ -558,7 +559,37 @@ test('forward fire clears the cab and adjacent batteries at both detail levels',
       for(const tip of t.muzzles){
         const ray=new T.Raycaster(tip.getWorldPosition(new T.Vector3()),front);
         const hit=ray.intersectObjects(obstructions,true)[0];
-        assert.ok(!hit,load+' mount '+index+' obstructed by '+hit?.object.name);
+        assert.ok(!hit,'Citadel mount '+index+' obstructed by '+hit?.object.name);
+      }
+    }
+  }
+});
+
+test('Landtrain forward launches clear the pilot, both gun cars and the tenders in a turn',()=>{
+  // The last two cars are supply bays. Trace the flight tangent from
+  // every live aperture at release, including the low row of the MLRS.
+  const batteries=['mortar','barrage','mlrs'];
+  for(const a of batteries)for(const b of batteries)for(const far of [true,false]){
+    const mods=[a,b].map(id=>MODULES.find(m=>m.id===id)!);
+    const u=build('centipede','treads:'+a+','+b,far);
+    assert.equal(u.turrets.length,2);
+    u.root.scale.setScalar(foundryScale(u.S));
+    const meshes:T.Mesh[]=[];
+    u.root.traverse(o=>{if(o instanceof T.Mesh)meshes.push(o)});
+    const parts=solidsFor(u,meshes);
+    for(const steer of [-.136,0,.136]){
+      u.animate(0,.05,1,steer);
+      u.root.updateMatrixWorld(true);
+      for(const r of [Math.max(...mods.map(m=>m.minRange??0)),10,14]){
+        const aim=new T.Vector3(r,.42,0);
+        for(const [i,t] of u.turrets.entries()){
+          t.pitch.rotation.z=mods[i].projectile==='rocket'?rocketPitch(r):artilleryPitch(mods[i],r);
+          layGun(t,t.yaw.parent!.matrixWorld,aim,0,true);
+          t.yaw.updateMatrixWorld(true);
+        }
+        for(const [i,t] of u.turrets.entries())for(const j of t.muzzles.keys()){
+          assert.equal(obstruction(parts,undefined,i,t,j,aim,true),null,[a,b,far,steer,r,i,j].join('/'));
+        }
       }
     }
   }
