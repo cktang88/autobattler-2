@@ -8,6 +8,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+import { AirShimmer } from './airShimmer.ts';
 
 export function createRenderer(canvas: HTMLCanvasElement): THREE.WebGLRenderer {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
@@ -124,6 +125,7 @@ export function setupStage(renderer: THREE.WebGLRenderer, scene: THREE.Scene, o:
 
 export interface Post {
   composer: EffectComposer;
+  shimmer?: AirShimmer;
   gtao: GTAOPass | null;
   bloom: UnrealBloomPass | null;
   setSize(w: number, h: number): void;
@@ -220,10 +222,12 @@ const GradeShader = {
     }`,
 };
 
-export function setupPost(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera, w: number, h: number, o: { ao?: boolean; bloom?: boolean; grade?: boolean; battle?: boolean } = {}): Post {
+export function setupPost(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera, w: number, h: number, o: { ao?: boolean; bloom?: boolean; grade?: boolean; battle?: boolean; shimmer?: boolean } = {}): Post {
   const rt = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, samples: 4 });
   const composer = new EffectComposer(renderer, rt);
   composer.addPass(new RenderPass(scene, camera));
+  const shimmer = o.battle || o.shimmer ? new AirShimmer(camera) : undefined;
+  if (shimmer) composer.addPass(shimmer);
   let gtao: GTAOPass | null = null, bloom: UnrealBloomPass | null = null;
   if (o.ao !== false) {
     gtao = new GTAOPass(scene, camera, w, h);
@@ -244,7 +248,7 @@ export function setupPost(renderer: THREE.WebGLRenderer, scene: THREE.Scene, cam
     composer.addPass(grade);
   }
   return {
-    composer, gtao, bloom,
+    composer, gtao, bloom, shimmer,
     setSize(nw, nh) { composer.setSize(nw, nh); },
     render() { composer.render(); },
   };

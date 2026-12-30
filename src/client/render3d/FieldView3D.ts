@@ -1,3 +1,4 @@
+import { RepulsorWake } from './repulsorWake.ts';
 import { CutScar } from '../proto3d/foundry/cutScar.ts';
 import { artilleryPitch } from '../../shared/sim/artillery.ts';
 import { rocketPitch } from './fireControl.ts';
@@ -563,6 +564,7 @@ export class FieldView3D implements BattleView {
   private ui = new Overlay();
   private scatter = new GroundScatter();
   private ruts = new Ruts();
+  private lift = new RepulsorWake();
   private selectionMarks = selectionBatch(FIELD_W * FIELD_H);
   private fxRoot = new THREE.Group();
   // live instances
@@ -701,7 +703,7 @@ export class FieldView3D implements BattleView {
 
     this.deployment = new Deployment(viewerSide);
     this.scene.add(this.deployment.group, this.selectionMarks);
-    this.fxRoot.add(this.horizon.mesh, this.scatter.group, this.ruts.mesh, this.fx.group, this.shields.group);
+    this.fxRoot.add(this.horizon.mesh, this.scatter.group, this.ruts.mesh, this.lift.mesh, this.fx.group, this.shields.group);
     this.scene.add(this.layer.group, this.fxRoot, this.wreckHardware.group);
 
     this.setMapNow(this.map);
@@ -1208,6 +1210,7 @@ export class FieldView3D implements BattleView {
     this.syncCamera();
     this.ui.begin(this.camera, this.cam.k);
     this.shields.begin();
+    this.lift.begin(time, this.cam.k, this.post.shimmer);
     let nSel = 0;
     for (const u of units) {
       const team = this.teamOf(u.side);
@@ -1216,7 +1219,8 @@ export class FieldView3D implements BattleView {
       const ang = u.side === 0 ? -Math.PI / 2 : Math.PI / 2;
       rig.root.position.set(u.x, rig.flying ? flyHeight(rig.S, rig.jet) + 0.4 : 0, u.y);
       rig.root.rotation.y = -ang;
-      if (rig.flying && !u.ghost) rig.locomote(0, false, time + u.x * 0.37, dt);
+      if (!u.ghost && rig.tpl.animates) rig.locomote(0, false, time + u.x * 0.37, dt);
+      if (!u.ghost && !u.dim && u.design.mobility === 'hover') this.lift.submit(rig,0);
       rig.update(dt);
       const look: Look = u.invalid ? 'invalid' : u.ghost ? 'ghost' : u.dim ? 'cloak' : 'normal';
       rig.look = look;
@@ -1354,6 +1358,7 @@ export class FieldView3D implements BattleView {
     this.ui.begin(this.camera, this.cam.k);
     this.shields.begin();
 
+    this.lift?.begin(this.time, this.cam.k, this.post?.shimmer);
     // units
     let alive = 0;
     for (const u of battle.units) if (u.alive) alive++;
@@ -1484,6 +1489,10 @@ export class FieldView3D implements BattleView {
     // mid-leap the legs hang (no strides in the air)
     if (u.leap > 0) rig.locomote(0, false, this.time + u.id * 0.37, dt);
     else rig.locomote(dist, u.moving, this.time + u.id * 0.37, dt, mdx * ca0 + mdy * sa0, -mdx * sa0 + mdy * ca0, Math.abs(turn) < 0.5 ? turn : 0);
+    if (!enemyCloak && u.design.mobility==='hover' && !u.leap) {
+      const thrust=dt>1e-4 ? clamp(dist/dt/3,0,1) : 0;
+      this.lift?.submit(rig,thrust,this.fx,dt);
+    }
     const tyres = u.design.mobility === 'wheels' && this.cam.k >= 18;
     if (!enemyCloak && (tyres || u.design.mobility === 'treads' || u.design.mobility === 'megatracks' || u.design.mobility === 'halftrack')) {
       const trail=rig.L*.32;
@@ -3496,6 +3505,8 @@ export class FieldView3D implements BattleView {
     this.wreckHardware.dispose();
     this.scatter.dispose();
     this.ruts.dispose();
+    this.lift.dispose();
+    this.post.shimmer?.dispose();
     this.groundCache.dispose();
     this.fx.dispose();
     this.shields.dispose();

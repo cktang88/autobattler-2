@@ -1,3 +1,4 @@
+import { RepulsorWake } from './repulsorWake.ts';
 import { foundryEnabled } from '../foundry-mode.ts';
 // UnitStage3D: one unit on a service turntable, drawn exactly as the battlefield draws it, for the garage's
 // designer stage (ui/garage.ts). Reuses the battle renderer's parts: the instanced unit layer (units-adapter: same
@@ -58,6 +59,7 @@ interface MountPt {
 }
 
 export class UnitStage3D {
+  private lift = new RepulsorWake();
   readonly canvas: HTMLCanvasElement;
   readonly cam = new OrbitCam();
   /** extra view extent (cells) the stage must fit, e.g. weapon ranges */
@@ -140,10 +142,10 @@ export class UnitStage3D {
     this.outline.sun = this.sun;
     this.sunShadow = new SunShadow(this.sun, toSun, [0, 0, 0]);
     this.renderer.shadowMap.autoUpdate = false;
-    this.post = setupPost(this.renderer, this.scene, this.camera, 512, 512, { ao: true, bloom: true, grade: true });
+    this.post = setupPost(this.renderer, this.scene, this.camera, 512, 512, { ao: true, bloom: true, grade: true, shimmer: true });
     this.outline.install(this.post.composer.passes, (p, i) => this.post.composer.insertPass(p, i));
     if (this.post.bloom) this.post.bloom.strength = 0.34;
-    this.scene.add(this.deck.mesh,this.hangar.root);
+    this.scene.add(this.deck.mesh,this.hangar.root,this.lift.mesh);
     this.scene.background = new THREE.Color('#101923');
     this.scene.fog = new THREE.Fog('#576c82', 28, 158);
     this.layer.setShadowTier(this.shadowsOn ? 0 : Infinity);
@@ -486,7 +488,7 @@ export class UnitStage3D {
       if (now - this.autoAt > 1500) { this.cam.yaw = this.cam.tyaw = this.cam.yaw + SPIN * dt; moving = true; }
     }
     if (this.cycling > 0) this.shadowDirty = this.dirty = true;
-    const animates = this.rig.flying && this.rig.tpl.animates;
+    const animates = this.rig.tpl.animates && (this.rig.flying || this.rig.tpl.design.mobility === 'hover');
     const due = now - this.lastDraw >= ANIM_MS;
     if (!this.texReady && surfaceDetailReady()) { this.texReady = true; this.dirty = true; }
     const refresh = now < this.refreshUntil && now - this.lastDraw > 350;
@@ -530,6 +532,8 @@ export class UnitStage3D {
     const step = this.cycling > 1.25 ? dt * 0.4 : dt;
     this.cycling = Math.max(0, this.cycling - step);
     rig.update(step);
+    this.lift.begin(this.time,this.cam.k,this.post.shimmer);
+    if (rig.tpl.design.mobility==='hover') this.lift.submit(rig,0);
     this.layer.submit(rig, 'normal');
     this.layer.flush();
     for (const o of this.hl.children) {
@@ -630,6 +634,8 @@ export class UnitStage3D {
       free(this.ringGeo);
     } catch { /* best effort */ }
     this.layer.dispose();
+    this.lift.dispose();
+    this.post.shimmer?.dispose();
     this.post.composer.dispose();
     this.renderer.dispose();
     try { this.renderer.forceContextLoss(); } catch { /* */ }

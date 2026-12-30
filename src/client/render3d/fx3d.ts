@@ -2152,6 +2152,17 @@ export class Fx3D {
       0.15 + 0.05 * S, (0.4 + 0.18 * S) * (0.7 + 0.5 * k), R(-0.8, 0.8), 1.4, 0, 1 + (Math.random() < 0.5 ? 1 : 0), this.travelDust);
   }
 
+  /** A narrow ribbon rolls out from a lift bell. Stopped craft suspend
+   *  light grit, while a pad under load strips a longer wake. */
+  liftDust(x:number,z:number,r:number,thrust:number,dt:number):void {
+    if(dt<=0||Math.random()>dt*(.6+6*thrust)*this.lod)return;
+    const a=R(0,Math.PI*2),c=Math.cos(a),s=Math.sin(a);
+    const v=r*R(1.4,2.4)*(1+thrust);
+    const twist=v*R(.18,.43);
+    this.alpha.emit(x+c*r,.066,z+s*r,v*c-twist*s,.16+thrust*.17,v*s+twist*c,
+      R(.36,.64),r*.64,r*(1.61+thrust),R(-1.4,-.5),2.1,-.23,1,this.travelDust);
+  }
+
   dustPuff(x: number, z: number, r: number): void {
     const n = this.lodN(4 + Math.round(r * 4));
     for (let i = 0; i < n; i++) {
