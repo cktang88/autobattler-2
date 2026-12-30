@@ -95,6 +95,8 @@ test('director fits a tall turret once per take and cuts across long sight lines
   // the trunnion is three cells closer to the viewer.
   const height=low.field-6*Math.tan(FOV*Math.PI/360);
   assert.ok(low.lift-height*.5<0 && low.lift+height*.5>kronos[3]);
+  // A depressed cannon raises its stock above the resting hull.
+  assert.ok(low.lift + .5*low.field - 2*Math.tan(FOV*Math.PI/360) > 1.22*kronos[3]);
   const samples=reads;
   for(let n=0;n<40;n++) {
     const f=lens.shot(b,0,.1)!;
@@ -132,4 +134,31 @@ test('the Matriarch opening keeps the authored lens and eased entry with rig dat
   assert.equal(shot.field,4.6);
   assert.equal(shot.lift,1.3);
   assert.equal(shot.cut,false);
+});
+
+test('a low take can see over a short hull until it jumps',()=>{
+  const lead=actor(1,48,60), yaw=2.28;
+  const scout={...actor(2,lead.x-12*Math.sin(yaw),lead.y+12*Math.cos(yaw)),
+    stats:{size:2},leap:0};
+  const b=cast([actor(0,48,89),lead,scout]);
+  const shot=()=>nextTake(new BattleDirector(false,{
+    hull:id=>id===scout.id ? [-1,1,0,.84,-1,1] : kronos,
+    distance:()=>23,wrecks:()=>[],
+  }),b);
+  assert.ok(shot().yaw>2);
+  scout.leap=.9;
+  assert.ok(shot().yaw< -2);
+});
+
+test('opposing columns need clearance for the full take, including travel from behind the lens',()=>{
+  const stats={size:5,speed:.8}, yaw=2.28;
+  const lead={...actor(1,48,60),stats,moving:true};
+  const incoming={...actor(2,lead.x-35*Math.sin(yaw),lead.y+35*Math.cos(yaw)),stats,moving:false};
+  const b=cast([{...actor(0,48,89),hitFlash:1},lead,incoming]);
+  const shot=()=>nextTake(new BattleDirector(false,{
+    hull:()=>kronos,distance:()=>23,wrecks:()=>[],
+  }),b);
+  assert.ok(shot().yaw>2);
+  incoming.moving=true;
+  assert.ok(shot().yaw< -2);
 });

@@ -58,8 +58,10 @@ export class BattleDirector {
     // stock is near the bearing and only the nose reaches the near edge.
     const loss = 2 * halfAngle * Math.max(-x0, x1, -z0, z1);
     if (low) {
-      shot.field = Math.max(shot.field, 1.16*height + .55*loss, .75*span + .48*loss);
-      shot.lift = Math.max(shot.lift, .44*height);
+      // The rear of a long gun rises as the muzzle tracks a close target.
+      // Leave room for the elevated breech without chasing it with the lens.
+      shot.field = Math.max(shot.field, 1.36*height + .55*loss, .75*span + .48*loss);
+      shot.lift = Math.max(shot.lift, .5*height);
     } else {
       shot.minField = Math.max(.86*span, 1.26*height + loss);
       shot.lift = .47*Math.max(0, height - 3);
@@ -113,20 +115,28 @@ export class BattleDirector {
       };
       // Check camera approaches once per take. Don't swing back and forth
       // as formations pass, or reveal a hidden enemy by avoiding it.
-      const obstruction = (subject:SimUnit, yaw:number, close:boolean, distance=0) => {
+      const obstruction = (subject:SimUnit, yaw:number, close:boolean, distance=0, lift=0) => {
         const backX = -side * Math.sin(yaw), backY = side * Math.cos(yaw);
+        const travel = subject.moving ? takeLength*subject.stats.speed : 0;
         let cost = 0;
         for (const other of b.units) {
           if (other === subject || !visible(other) || other.flying || other.stats.size < (close ? 2 : 3)) continue;
           const x = other.x - subject.x, y = other.y - subject.y;
           const along = x * backX + y * backY;
-          if (along < 0 || along > (distance ? distance+other.stats.size : other.stats.size*3.5)) continue;
+          // Two advancing columns can close on a tracking camera from
+          // opposite directions during a single unbroken take.
+          const reach = distance ? distance + other.stats.size + travel + (other.moving ? takeLength*other.stats.speed : 0)
+            : other.stats.size*3.5;
+          if (along < 0 || along > reach) continue;
           const across = Math.abs(x * backY - y * backX);
           // A low camera describes an arc. Clear the full wedge as well
           // as both ends, including a giant much nearer to the lens.
           let width = other.stats.size;
           if (distance) {
             const hull = this.scene?.hull(other.id);
+            // Even at maximum pitch the lens stays above half the lift.
+            // Low ground vehicles can cross under it without hiding the lead.
+            if (hull && !other.leap && hull[3] < .5*lift) continue;
             if (hull) width = .5*Math.max(hull[1]-hull[0],hull[5]-hull[4]);
             width += Math.tan(halfOrbit)*along;
           }
@@ -145,9 +155,9 @@ export class BattleDirector {
       // need to look past three times as many ranks as a wide window.
       const lowCost = (unit: SimUnit, aim: number, direction: number) => {
         if (opening) return obstruction(unit, aim + direction*lowStart, true);
-        const {field} = this.frame(unit, true, false);
+        const {field,lift} = this.frame(unit, true, false);
         const distance = this.scene?.distance(field) ?? field/(2*halfAngle);
-        return obstruction(unit, aim + direction*orbitMid, true, distance);
+        return obstruction(unit, aim + direction*orbitMid, true, distance, lift);
       };
       if (++this.takes % 2 === 0 || opening) {
         // Look back along the barrel from a clear front quarter. A low
