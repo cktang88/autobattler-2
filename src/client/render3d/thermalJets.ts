@@ -2,7 +2,7 @@ import * as T from 'three'
 import type {Fx3D, Ramp} from './fx3d.ts'
 import {uploadPrefix} from './upload.ts'
 
-// Fuel packets are 100 ms apart. Connect adjacent samples of the
+// Fuel packets are 100 or 150 ms apart. Connect adjacent samples of the
 // same stream, then let the last parcel break free as the valve closes.
 // Siege plasma uses the same batch to draw the shearing gas behind its
 // much denser, magnetically confined head.
@@ -87,7 +87,29 @@ const fragment=/* glsl */`
       rgb=mix(body,vec3(3.8,2.47,.76),white);
       rgb=mix(vec3(.49,1.64,3.8),rgb,smoothstep(.025,.37,d));
       alpha=(.22+.66*flame+.1*white)*smoothstep(.02,.3,density);
-      alpha*=mix(smoothstep(.0,.33,t),smoothstep(-.078,.078,t),ends.x);
+      if(params.w>.5){
+        // A viscous stream keeps a bright tendon inside a torn
+        // envelope. The flame folds back into the slower red edges.
+        float reach=smoothstep(.11,1.47,d);
+        float eddy=.68*curl+.65*(roll-.5)+.46*(grain-.5);
+        float twist=abs(v+reach*(.33*eddy+.2*(grain-.5)));
+        float streak=exp(-twist*twist*(22.+30.*roll));
+        float pockets=smoothstep(-.26,.22,eddy+.29-.83*twist);
+        float veil=smoothstep(.0,.49,.69-abs(v)+1.24*eddy);
+        vec3 gel=mix(vec3(.32,.01,.002),vec3(2.34,.35,.016),pockets);
+        gel+=vec3(1.02,.34,.024)*max(0.,2.8*eddy+.49-.67*twist);
+        gel+=vec3(1.94,1.18,.29)*streak*(.6+.5*grain);
+        rgb=mix(rgb,gel,smoothstep(.09,.76,d));
+        alpha=mix(alpha,max(.85*streak,veil*(.32+.56*pockets)),reach);
+        // Erode the front of the rolling head so the last cross-section
+        // can't stamp the end of the strip onto the target.
+        float wash=(.2+.15*grain)*abs(v)-.11*eddy;
+        alpha*=mix(1.-smoothstep(.59,1.,t+wash),1.,ends.y);
+      }
+      // Start at the bore on a live stream. A detached parcel has a
+      // longer trailing taper, so the jet visibly clears after shutoff.
+      float root=params.z>.5?smoothstep(-.065,.053,t):smoothstep(.0,.33,t);
+      alpha*=mix(root,smoothstep(-.078,.078,t),ends.x);
       alpha*=mix(1.-smoothstep(.64,1.,t),1.-smoothstep(.922,1.078,t),ends.y);
       alpha*=1.-smoothstep(.71,1.,abs(y));
     }else if(params.w>1.5 && params.y<1.5){
@@ -204,6 +226,7 @@ const fragment=/* glsl */`
 class Packet {
   x=0; y=0; z=0; distance=0; age=0; width=0
   sx=0; sy=0; sz=0; start=0; inlet=0; spread=1
+  gel=false; dx=0; dy=0; dz=0
   next?:Packet
 }
 
@@ -252,14 +275,17 @@ export class ThermalJets {
   // Capture by value. The view's muzzle scratch vector is reused for
   // every round, and swap-removal can reorder a stream from frame to frame.
   packet(key:number,age:number,d:number,bore:number,x:number,y:number,z:number,
-      dx:number,dy:number,dz:number,muzzle?:T.Vector3|null,spread=1){
+      dx:number,dy:number,dz:number,muzzle?:T.Vector3|null,spread=1,gel=false){
     if(this.count>=capacity)return
     const p=this.pool[this.count]??=new Packet()
     this.count++
     p.x=x; p.y=y; p.z=z
     p.distance=d; p.age=age; p.spread=spread; p.width=width(d/spread,bore)*spread
-    const length=Math.min(d,1.47)
-    if(muzzle && age<.138 && muzzle.distanceToSquared(temp.set(x,y,z))<5.3){
+    p.gel=gel; p.dx=dx; p.dy=dy; p.dz=dz
+    // The gel valve pulses every three ticks. A 100 ms tail would
+    // detach before the next packet arrives, opening a gap each cycle.
+    const length=Math.min(d,gel?1.7:1.47)
+    if(muzzle && age<(gel?.178:.138) && muzzle.distanceToSquared(temp.set(x,y,z))<5.3){
       p.sx=muzzle.x;p.sy=muzzle.y;p.sz=muzzle.z;p.start=0
     }else{
       p.sx=x-length*dx;p.sy=y-length*dy;p.sz=z-length*dz;p.start=d-length
@@ -326,29 +352,34 @@ export class ThermalJets {
           lastY+=(prev.y+next.y-2*p.y)*.244
           lastZ+=(prev.z+next.z-2*p.z)*.244
         }
-        if((x-lastX)**2+(y-lastY)**2+(z-lastZ)**2>.00001){
-          const i=this.size++
-          const hit=next ? undefined : this.contacts.get(key)
+        const section=(x-lastX)**2+(y-lastY)**2+(z-lastZ)**2>.00001
+        const hit=next ? undefined : this.contacts.get(key)
+        if(hit || section){
           const dist=hit ? Math.hypot(hit.x-lastX,hit.y-lastY,hit.z-lastZ) : 0
-          const feed=hit && dist>.05 && dist<2.74 && this.size<capacity &&
-            (hit.x-lastX)*hit.dx+(hit.z-lastZ)*hit.dz>.55*dist
-          this.from.setXYZW(i,x,y,z,prev?.width??p.inlet)
-          this.to.setXYZW(i,lastX,lastY,lastZ,p.width)
-          // A fine jet leaves its pilot and breaks up over a shorter
-          // distance. Keep the actual parcel positions in world space.
-          this.flow.setXYZW(i,(prev?.distance??p.start)/p.spread,p.distance/p.spread,seed,0)
-          this.ends.setXYZW(i,prev?1:0,joined||feed?1:0,1,0)
-          // The solver removes a parcel immediately at impact. Continue
-          // the stream to that plate only until the next valve pulse.
-          if(feed && hit){
+          const feed=!!hit && dist>.05 && dist<(p.gel?3.14:2.74) &&
+            (hit.x-lastX)*hit.dx+(hit.z-lastZ)*hit.dz>.55*dist &&
+            (hit.x-lastX)*p.dx+(hit.y-lastY)*p.dy+(hit.z-lastZ)*p.dz>.81*dist
+          if(section){
+            const i=this.size++
+            this.from.setXYZW(i,x,y,z,prev?.width??p.inlet)
+            this.to.setXYZW(i,lastX,lastY,lastZ,p.width)
+            // A fine jet leaves its pilot and breaks up over a shorter
+            // distance. Keep the actual parcel positions in world space.
+            this.flow.setXYZW(i,(prev?.distance??p.start)/p.spread,p.distance/p.spread,seed,0)
+            this.ends.setXYZW(i,prev?1:0,joined||(feed && this.size<capacity)?1:0,p.start===0?1:0,p.gel?1:0)
+          }
+          // A close impact can consume the last parcel on the same tick
+          // that a new one seats, at zero travel. Keep that exact contact
+          // for one feed period, only while the outlet still points at it.
+          if(feed && hit && this.size<capacity){
             const j=this.size++
             this.from.setXYZW(j,lastX,lastY,lastZ,p.width)
-            this.to.setXYZW(j,hit.x,hit.y,hit.z,Math.min(p.width+.23*p.spread,1.2*p.spread))
+            this.to.setXYZW(j,hit.x,hit.y,hit.z,Math.min(p.width+.14*dist,1.2*p.spread))
             this.flow.setXYZW(j,p.distance/p.spread,(p.distance+dist)/p.spread,seed,0)
-            this.ends.setXYZW(j,1,0,1,0)
+            this.ends.setXYZW(j,section?1:0,0,section?0:1,p.gel?1:0)
           }
         }
-        prev=joined?p:undefined
+        prev=section && joined?p:undefined
       }
     }
     if(this.count)this.streams.clear()
@@ -407,6 +438,7 @@ const discharge:Ramp=[1.1,3.4,6,.86, .21,1.1,3,.62, .06,.32,.92,0]
 const vapour:Ramp=[.46,.67,.8,.35, .26,.35,.43,.25, .22,.32,.42,0]
 const pilot:Ramp=[.72,1.6,3,.87, 2,.64,.19,.75, 1,.21,.037,0]
 const fuel:Ramp=[3.9,1.13,.095,.73, 2.2,.35,.031,.74, .46,.026,.007,0]
+const gelFire:Ramp=[3.3,.76,.042,.75, 1.9,.19,.016,.82, .42,.017,.003,0]
 const flash:Ramp=[2.4,.46,.028,.52, 1.7,.24,.016,.27, 1,.03,.003,0]
 const melt:Ramp=[4.3,2.3,.68,1, 3.4,.78,.039,.92, 1.46,.08,.003,0]
 const smoke:Ramp=[.15,.096,.052,.34, .062,.055,.048,.36, .114,.11,.11,0]
@@ -500,29 +532,41 @@ export function plasmaFlight(fx:Fx3D,x:number,y:number,z:number,dx:number,dy:num
 }
 
 export function fuelFlight(fx:Fx3D,key:number,age:number,d:number,bore:number,x:number,y:number,z:number,
-    dx:number,dy:number,dz:number,emit:boolean,muzzle?:T.Vector3|null,light=false){
+    dx:number,dy:number,dz:number,emit:boolean,muzzle?:T.Vector3|null,moduleId='inferno'){
   const {thermal,emitters:{add,alpha,fire,windX,windZ}}=fx
   // The reconnaissance burner feeds a narrower, denser stream. Pulse
   // the pilot along the injector axis before the first parcel moves.
-  const spread=light?.36:1
-  if(light && muzzle && age<.001)
+  const light=moduleId==='flamer',gel=moduleId==='napalm'
+  const spread=light?.36:gel?.66:1
+  if((light || gel) && muzzle && age<.001)
     fx.emitters.tongue(muzzle.x,muzzle.y,muzzle.z,dx,dy,dz,.062+1.7*bore,5,.061,pilot,.42*fx.hdr)
-  thermal.packet(key,age,d,bore,x,y,z,dx,dy,dz,muzzle,spread)
+  thermal.packet(key,age,d,bore,x,y,z,dx,dy,dz,muzzle,spread,gel)
   if(!emit || d<.22 || Math.random()>fx.lod*(light?.26:.57))return
   // Break hot droplets off the stream, outrun them, then allow their
   // heavier combustion products to rise around the ongoing jet.
   const w=width(d/spread,bore)*spread
   const vx=range(-1,1),vz=range(-1,1),vy=range(-.6,1.5)
-  const speed=range(4.1,7.5),h=fx.hdr
-  fire.emit(x,y,z,dx*speed+vx,dy*speed+vy,dz*speed+vz,.265,w*.63,w*1.36,vy*2,4,2.3,1,fuel,h*.71)
+  const speed=gel?range(2.7,5.1):range(4.1,7.5),h=fx.hdr
+  fire.emit(x,y,z,dx*speed+vx,dy*speed+vy,dz*speed+vz,.265,w*.63,w*1.36,vy*2,4,
+    gel?-1.7:2.3,1,gel?gelFire:fuel,h*.71)
   if(Math.random()<.34)add.emit(x,y,z,vx+dx*speed,vy+dy*speed,vz+dz*speed,.37,
     Math.min(.12,w*.26),.013,0,1.6,-9,3,melt,h*.94)
   if(d>1 && Math.random()<.67)alpha.emit(x,y,z,windX+dx*3,.86+vy,windZ+dz*3,.74,
     w*.65,w*2.74,vz*1.7,3.4,.6,2,smoke)
 }
 
-export function fuelImpact(fx:Fx3D,x:number,y:number,z:number,dx:number,dz:number){
+export function fuelImpact(fx:Fx3D,x:number,y:number,z:number,dx:number,dz:number,gel=false){
   const {fire,add,lodN}=fx.emitters
+  if(gel){
+    // Droplets rebound down the struck plate, leaving the persistent
+    // flame and its wake to the burn patch at the simulated contact.
+    fire.emit(x+.08*dx,y,z+.08*dz,dx*.94,.56,dz*.94,.32,.34,.87,dz*3,2.1,-3.1,2,gelFire,fx.hdr*.63)
+    for(let i=0,n=lodN(3);i<n;i++){
+      const v=range(-2.1,2.1)
+      add.emit(x,y,z,dx+dz*v,range(.45,2.4),dz-dx*v,.36,.064,.016,0,1.3,-11,3,melt,fx.hdr*.82)
+    }
+    return
+  }
   // The packet disappears from the simulation on contact. Roll its
   // liquid front back over the strike point for one feed interval.
   fire.emit(x+.17*dx,y,z+.17*dz,dx*3.4,.8,dz*3.4,.205,.57,1.22,dx*3,3.4,2.5,2,fuel,fx.hdr*.61)

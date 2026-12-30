@@ -2145,27 +2145,6 @@ export class Fx3D {
     }
   }
 
-  /** a flamethrower jet particle at `prog` 0..1 of its reach: white-yellow and tight at the nozzle, billowing orange
-   *  further out, rolling into dark smoke at the tip; napalm burns redder and sootier */
-  flameJet(x: number, y: number, z: number, prog: number, size: number, napalm: boolean): void {
-    // Adjacent samples of the travelling stream share a rolling eddy. The narrow
-    // fuel core fades before the envelope breaks up and rises at the tip.
-    const t = clamp(prog, 0, 1), g = size * (0.24 + 0.96 * t);
-    const phase = this.time * 13 - t * 18, roll = Math.sin(phase), curl = Math.cos(phase);
-    const vx = roll * g, vz = curl * g, lift = (0.14 + t * t) * (napalm ? 0.7 : 1.15);
-    if (t < 0.54) this.add.emit(x, y, z, 0, 0.16, 0, 0.115, 0.44 * size, 0.06 * size, 0, 1, 0, 0,
-      napalm ? RAMPS.molten : RAMPS.jet, this.hdr * (1 - t));
-    this.fire.emit(x + vx * 0.08, y, z + vz * 0.08, vx * 0.63, lift, vz * 0.63,
-      R(0.19, 0.32) + t * 0.096, g * 0.36, g * 0.91, roll * 3.4, 1.5, 0.75, t > 0.65 ? 8 : roll > 0 ? 1 : 2,
-      napalm ? RAMPS.ember : RAMPS.flame, this.hdr);
-    if (t > 0.52 && Math.random() < this.lod * (napalm ? 0.29 : 0.14)) {
-      this.alpha.emit(x, y + g * 0.23, z, this.windX + vx * 0.2, lift, this.windZ + vz * 0.2, R(0.44, 0.78),
-        g * 0.25, g * 0.86, -roll * 1.7, 1.1, 0.24, 2, RAMPS.blastSmoke);
-    } else if (napalm && Math.random() < 0.12 * this.lod) {
-      this.add.emit(x, y, z, vx, R(0.2, 1.2), vz, 0.33, g * 0.068, 0.014, 0, 1, -5, 3, RAMPS.ember, this.hdr);
-    }
-  }
-
   private nearField(x: number, z: number): boolean {
     // Skip fine spray once its smallest fragments would be subpixel.
     const d2 = (x - this.eye.x) ** 2 + (z - this.eye.z) ** 2 + this.eye.y ** 2;

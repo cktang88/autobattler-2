@@ -2063,10 +2063,11 @@ export class FieldView3D implements BattleView {
       // previous sample, so returning c twice leaves it suspended in world
       // space while the gun recoils. Reconstruct only the missing fraction
       // of this first interval. The launch is rebased to the real muzzle.
-      if ((p.kind === 'shell' || p.kind === 'orb' || p.moduleId==='avenger') && c.progress < 1 && p.sx !== undefined && p.sy !== undefined &&
+      if ((p.kind === 'shell' || p.kind === 'orb' || p.kind==='flame' || p.moduleId==='avenger') && c.progress < 1 && p.sx !== undefined && p.sy !== undefined &&
           p.tx !== undefined && p.ty !== undefined) {
         const path = Math.max(.3, Math.hypot(p.tx-p.sx,p.ty-p.sy));
         const step = (styleOf(p.moduleId).def?.projectileSpeed ?? 15) * DT / path;
+        if (p.kind==='flame' && c.progress>step+1e-5) return c; // joined mid-stream
         return {...c, progress: c.progress - step * clamp(this.curTick - this.rt, 0, 1)};
       }
       return c;
@@ -2106,7 +2107,7 @@ export class FieldView3D implements BattleView {
         // On a replay seek, several pulses from the same valve can
         // already be in flight. Preserve their original spacing and
         // bearings. Relaunching them together makes a zigzag at the nozzle.
-        const burner = p.moduleId==='inferno' || p.moduleId==='flamer';
+        const burner = p.kind==='flame';
         // A live trigger stays on the selected muzzle even if a fast
         // bullet has already covered half its range in that first tick.
         const joiningRound = (p.kind==='bullet'||p.kind==='orb') && p.shot!==undefined && !this.shotBarrels.has(p.shot);
@@ -2652,16 +2653,12 @@ export class FieldView3D implements BattleView {
             Math.min(.44 + warheadOf(st.def) * .68, D * (big ? 13 : 15)) * (1 + .18 * boost), big ? .13 : .079);
           break;
         }
-        case 'flame':
-          if (p.moduleId==='inferno' || p.moduleId==='flamer') {
-            const key = rec.fuelKey ?? -p.id-1;
-            const tip = age<.138 && key>=0 ? this.posedRig(p.src)?.muzzleWorld(p.mount!,_v3,0) : undefined;
-            fuelFlight(this.fx,key,age,flown,rec.diameter,X,H,Z,dx,dy,dz,emit,tip,p.moduleId==='flamer');
-            break;
-          }
-          if (emit) this.fx.flameJet(X, H, Z, kp, 0.7 + sz, st.def?.id === 'napalm');
-          if (emit && Math.random() < 0.6 * lod) this.fx.flameJet(bx(Math.min(flown,.2)), by(Math.min(flown,.2)), bz(Math.min(flown,.2)), clamp(pos.progress - 0.05, 0, 1), 0.7 + sz, false);
+        case 'flame': {
+          const key = rec.fuelKey ?? -p.id-1;
+          const tip = age<.178 && key>=0 ? this.posedRig(p.src)?.muzzleWorld(p.mount!,_v3,0) : undefined;
+          fuelFlight(this.fx,key,age,flown,rec.diameter,X,H,Z,dx,dy,dz,emit,tip,p.moduleId);
           break;
+        }
         case 'orb': {
           if (p.moduleId==='siegeplasma') {
             plasmaFlight(this.fx,X,H,Z,dx,dy,dz,flown,rec.diameter,rec.seed,age,emit);
@@ -3017,9 +3014,9 @@ export class FieldView3D implements BattleView {
    *  only with the round's record). The answer is kept on the record, so a round's 'explode' and 'hit' agree. */
   private impactFor(x: number, y: number, moduleId: string, byId: Map<number, SimUnit>, unit = -1): Impact | null {
     const kind = MODULE_BY_ID.get(moduleId)?.projectile as SimProjectile['kind'] | undefined;
-    // Inferno consumes a parcel on contact. Use the last drawn parcel
+    // Gel and heavy burners consume a parcel on contact. Use the last parcel
     // to close the liquid stream against that specific contact surface.
-    if (!kind || (!HULL_KINDS.has(kind) && moduleId!=='inferno')) return null;
+    if (!kind || (!HULL_KINDS.has(kind) && moduleId!=='inferno' && moduleId!=='napalm')) return null;
     const hv = unit >= 0 ? this.bu.get(unit) : undefined;
     const lim = 3.5 + (hv ? Math.max(hv.rig.L, hv.rig.W) * 0.5 : 0);
     let rec: ProjRec | null = null, bd = lim * lim;
@@ -3515,7 +3512,7 @@ export class FieldView3D implements BattleView {
           case 'flame':
             if (imp?.fuelKey!==undefined) {
               fx.thermal.contact(imp.fuelKey,imp.x,imp.y,imp.z,tdx,tdz);
-              if (e.moduleId==='inferno') fuelImpact(fx,imp.x,imp.y,imp.z,-tdx,-tdz);
+              fuelImpact(fx,imp.x,imp.y,imp.z,-tdx,-tdz,e.moduleId==='napalm');
             }
             break;
           case 'melee': {

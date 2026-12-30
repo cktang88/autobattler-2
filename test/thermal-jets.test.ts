@@ -10,7 +10,7 @@ test('the light injector stays on its own aperture and narrows the full connecte
     const m=new T.Vector3(1,4,slot)
     for(let i=0;i<2;i++){
       const d=.4+1.2*i
-      fuelFlight(fx,slot,.025+.095*i,d,.1,1+d,4,slot,1,0,0,false,m,slot===0)
+      fuelFlight(fx,slot,.025+.095*i,d,.1,1+d,4,slot,1,0,0,false,m,slot===0?'flamer':'inferno')
     }
   }
   jets.flush(1,1)
@@ -244,4 +244,53 @@ test('EMP channels stay attached in flight and share the low-altitude discharge 
   thermal.flush(1,1)
   assert.equal(g.instanceCount,0)
   thermal.dispose()
+})
+
+test('slower Napalm pulses keep a continuous core until the valve cuts off',()=>{
+  const jets=new ThermalJets(new T.Texture(),{value:.002})
+  const fx={thermal:jets,emitters:{tongue:()=>{}}} as unknown as Parameters<typeof fuelFlight>[0]
+  const muzzle=new T.Vector3(3,4,1)
+  const push=(age:number)=>fuelFlight(fx,42,age,11.3*age,.1,3+11.3*age,4,1,1,0,0,false,muzzle,'napalm')
+  // A zero-length sample can arrive on the same frame as a new shot.
+  // Do not extend the following parcel upstream through the bell.
+  push(.30);push(0);push(.15)
+  jets.flush(1,1)
+  const g=jets.mesh.geometry
+  const a=g.getAttribute('iFrom'),b=g.getAttribute('iTo'),e=g.getAttribute('iEnds')
+  assert.equal(g.instanceCount,2)
+  assert.equal(a.getX(0),3)
+  assert.equal(e.getX(0),0)
+  assert.equal(e.getZ(0),1)
+  assert.equal(e.getW(0),1)
+  assert.equal(b.getX(0),a.getX(1))
+  assert.equal(b.getW(0),a.getW(1))
+  jets.contact(42,7.36,4,1,1,0)
+  push(.341);push(.191)
+  jets.flush(1.041,1)
+  assert.equal(g.instanceCount,3)
+  assert.ok(a.getX(0)>3.4)
+  assert.equal(e.getZ(0),0)
+  assert.equal(e.getW(2),1)
+  assert.ok(Math.abs(b.getX(2)-7.36)<1e-5)
+  jets.flush(1.22,1)
+  assert.equal(g.instanceCount,0)
+  jets.dispose()
+})
+
+test('a fresh pulse on the hit tick keeps the flame continuous only while aimed into that plate',()=>{
+  const jets=new ThermalJets(new T.Texture(),{value:.002})
+  const muzzle=new T.Vector3(2,4,3)
+  for(const [key,dir] of [[0,1],[1,-1],[2,0]]){
+    jets.contact(key,4.4,4,3,1,0)
+    jets.packet(key,0,0,.11,2,4,3,dir,0,dir?0:1,muzzle,.66,true)
+  }
+  jets.flush(0,1)
+  const g=jets.mesh.geometry
+  assert.equal(g.instanceCount,1)
+  assert.equal(g.getAttribute('iFrom').getX(0),2)
+  assert.ok(Math.abs(g.getAttribute('iTo').getX(0)-4.4)<1e-6)
+  assert.equal(g.getAttribute('iEnds').getX(0),0)
+  jets.flush(.04,1)
+  assert.equal(g.instanceCount,0)
+  jets.dispose()
 })

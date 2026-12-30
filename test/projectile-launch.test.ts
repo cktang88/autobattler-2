@@ -708,3 +708,29 @@ test('Plasma Cannon queues the actual tube flash and holds its aperture until th
   assert.ok(tails[1][7]>0&&tails[1][7]<3.75)
   assert.deepEqual(heads[1].slice(0,3),[7,3.75,8])
 })
+
+test('gel packets leave on the first displayed interval and retain their original spacing on replay entry',()=>{
+  const {view,fire}=scene();
+  view.fx.lod=0;
+  const ages:number[]=[];
+  view.fx.thermal={packet:(_:number,age:number)=>ages.push(age)};
+  view.fx.emitters.tongue=()=>{};
+  const old={...projectile('flame','napalm'),sx:1,sy:5,tx:9,ty:5,x:6,y:5,progress:5/8};
+  const newer={...old,id:11,shot:11,progress:3.305/8,x:4.305};
+  view.curTick=12;
+  view.rt=11;
+  for(const p of [old,newer])view.curP.set(p.id,p);
+  const r=fire(old,newer);
+  assert.deepEqual([r.px,r.py],[6,5]);
+  assert.ok(Math.abs(ages[0]-5/11.3)<1e-6);
+  assert.ok(Math.abs(ages[0]-ages[1]-.15)<1e-6);
+  const fresh={...old,id:12,shot:10,sx:4,sy:8,tx:12,ty:8,x:4.565,y:8,progress:.565/8};
+  view.curP.set(fresh.id,fresh);
+  const live=fire(fresh);
+  assert.deepEqual([live.px,live.lastH,live.py],[4,6,8]);
+  assert.equal(live.born,view.time);
+  view.rt+=.5;
+  view.time+=.025;
+  fire(fresh);
+  assert.ok(Math.abs(live.px-4-.565*.5)<1e-6);
+});
