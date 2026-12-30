@@ -1,6 +1,6 @@
 import * as T from 'three'
 import type {Turret} from '../weapons3d.ts'
-import type {Surface} from './hulls.ts'
+import {integralHead} from './directorHeads.ts'
 import {billet,type Carving,type CastPart} from './outriderMill.ts'
 
 function cradle(a:Carving,id:string) {
@@ -54,14 +54,13 @@ function cradle(a:Carving,id:string) {
 
 // The lips and the locators use the same drawing dimensions. Each
 // return lip runs back into a dark, recessed interior or objective.
-function muzzle(a:Carving,t:Turret,end:number,y:number,inner:number,wall:number,lens?:Surface) {
+type Barrel=Carving & {id:string; optics:T.Group}
+function muzzle(a:Barrel,t:Turret,end:number,y:number,inner:number,wall:number) {
   const {far,lathe}=a,n=far?9:24
-  lathe('steel',y,0,[[end-94,wall-3],[end-72,wall],[end-6,wall],[end,wall-5],[end,inner],[end-43,inner]],n)
-  lathe('recess',y,0,[[end-42,inner+1],[end-4,inner+1],[end-3,inner-2],[end-48,inner-2]],n)
-  if(lens){
-    lathe('glass',y,0,[[end-28,inner],[end-10,inner-2],[end-8,inner*.66]],n)
-    lathe(lens,y,0,[[end-10,inner*.63],[end-7,inner*.53],[end-5,inner*.27]],n)
-  }
+  if(a.id==='flechette'){
+    lathe('blued',y,0,[[end-94,wall-3],[end-72,wall],[end-6,wall],[end,wall-5],[end,inner],[end-43,inner]],n)
+    lathe('recess',y,0,[[end-42,inner+1],[end-4,inner+1],[end-3,inner-2],[end-48,inner-2]],n)
+  }else integralHead(a.optics,far,a.id,end,y,inner,wall)
   const tip=new T.Object3D()
   tip.position.set(end*.001,y*.001,0)
   t.recoil.add(tip)
@@ -69,7 +68,7 @@ function muzzle(a:Carving,t:Turret,end:number,y:number,inner:number,wall:number,
   t.boreDiameter=inner*.002
 }
 
-function darts(a:Carving,t:Turret) {
+function darts(a:Barrel,t:Turret) {
   const {stock,far,lathe}=a
   lathe('steel',0,0,[[38,83],[194,86],[251,61],[545,42],[771,36]],far?9:20)
   stock('steel',[[142,-35,29,63],[225,-74,62,78],[466,-61,48,65],[543,-31,41,48]],.18)
@@ -97,17 +96,17 @@ function darts(a:Carving,t:Turret) {
   }
 }
 
-function laser(a:Carving,t:Turret) {
+function laser(a:Barrel,t:Turret) {
   const {far,stock,lathe}=a
   // Two complete, vertically separated projection tubes. Their markers
   // alternate at discharge so neither beam comes out of the centre web.
   stock('steel',[[112,-64,69,67],[216,-97,86,91],[385,-77,78,65],[447,-51,55,51]],.16)
   for(const y of [-42,42]){
-    lathe('recess',y,0,[[348,37],[457,40],[587,32]],far?7:16)
+    lathe('composite',y,0,[[348,37],[457,40],[587,32]],far?7:16)
     lathe('steel',y,0,[[441,39],[486,39],[504,33]],far?8:16)
-    muzzle(a,t,642,y,23,38,'light')
+    muzzle(a,t,642,y,23,38)
     if(!far){
-      lathe('trim',y,0,[[525,36],[540,36]],16)
+      lathe('machined',y,0,[[525,36],[540,36]],16)
       lathe('recess',y,0,[[573,39],[593,39]],16)
     }
   }
@@ -117,7 +116,7 @@ function laser(a:Carving,t:Turret) {
     if(far)continue
     panel('steel',76,21,[[251,-44],[360,-33],[406,12],[288,48],[239,36]])
     panel('recess',94,9,[[266,-19],[362,-12],[366,6],[265,16]])
-    rod('light',[274,0,103],[338,0,103],3,3,8)
+    rod('ceramic',[274,0,103],[338,0,103],3,3,8)
     for(const y of [-46,46]){
       rod('steel',[338,y,55],[462,y,44],12)
       rod('trim',[459,y,44],[573,y,33],6)
@@ -126,19 +125,19 @@ function laser(a:Carving,t:Turret) {
   }
 }
 
-function thermal(a:Carving,t:Turret) {
+function thermal(a:Barrel,t:Turret) {
   const {stock,lathe,far}=a
-  lathe('steel',0,0,[[84,83],[215,99],[302,86],[633,68],[689,59]],far?10:22)
+  lathe('blued',0,0,[[84,83],[215,99],[302,86],[633,68],[689,59]],far?10:22)
   lathe('recess',0,0,[[292,91],[385,88],[455,74]],far?10:20)
   stock('armor',[[134,52,78,64],[223,64,113,89],[306,65,99,69],[363,42,79,33]],.16)
-  muzzle(a,t,728,0,51,72,'heat')
+  muzzle(a,t,728,0,51,72)
   for(const s of [-1,1]){
     const {stock,rod}=a.sides(s)
     stock('steel',[[177,-79,63,19,63],[280,-96,91,29,79],[527,-73,82,28,69],[648,-41,44,19,59]],.22)
     stock('armor',[[251,-33,47,29,92],[340,-49,58,27,99],[462,-44,53,21,92],[558,-7,35,16,81]],.15)
     if(far)continue
     rod('recess',[301,8,119],[467,8,96],13)
-    rod('heat',[317,8,124],[425,8,109],5)
+    rod('copper',[317,8,124],[425,8,109],5)
     rod('steel',[331,-48,84],[453,-43,96],13)
     rod('brass',[452,-43,96],[557,-39,85],8)
     rod('steel',[543,-39,86],[620,-21,54],14)
@@ -148,16 +147,16 @@ function thermal(a:Carving,t:Turret) {
       const x=418+i*27,r=92-3*i
       lathe('steel',0,0,[[x,r],[x+13,r-1]],16)
     }
-    lathe('trim',0,0,[[621,73],[635,72]],22)
+    lathe('titanium',0,0,[[621,73],[635,72]],22)
     lathe('recess',0,0,[[659,76],[677,76]],22)
   }
 }
 
-function collector(a:Carving,t:Turret) {
+function collector(a:Barrel,t:Turret) {
   const {stock,lathe,far}=a
-  lathe('steel',0,0,[[74,71],[184,104],[265,103],[346,71],[527,51],[606,41]],far?9:20)
+  lathe('blued',0,0,[[74,71],[184,104],[265,103],[346,71],[527,51],[606,41]],far?9:20)
   lathe('recess',0,0,[[251,105],[288,105],[404,74]],far?9:22)
-  muzzle(a,t,661,0,39,59,'light')
+  muzzle(a,t,661,0,39,59)
   // The return leads run outside an open pair of collector jaws.
   for(const s of [-1,1]){
     const {stock,rod}=a.sides(s)
@@ -165,10 +164,10 @@ function collector(a:Carving,t:Turret) {
     stock('armor',[[213,-14,51,38,84],[349,5,93,47,114],[493,12,62,36,107],[606,9,52,25,84]],.16)
     if(far)continue
     rod('steel',[287,-12,92],[333,-33,141],19)
-    rod('brass',[329,-33,141],[513,-34,124],9)
+    rod('copper',[329,-33,141],[513,-34,124],9)
     rod('steel',[512,-34,124],[601,-12,91],16)
     rod('trim',[534,21,85],[631,16,78],10)
-    rod('light',[429,26,75],[581,11,66],5)
+    rod('titanium',[429,26,75],[581,11,66],5)
   }
   stock('steel',[[282,-82,-43,61],[364,-89,-64,77],[510,-72,-38,48]],.12)
   if(!far)for(const x of [324,351,394,421]){
@@ -178,12 +177,14 @@ function collector(a:Carving,t:Turret) {
 }
 
 export function mountProjector(id:string,t:Turret,index:number,far:boolean,bake:CastPart) {
-  const sleeve=billet(far),slide=billet(far)
+  const sleeve=billet(far),slide={...billet(far),id,optics:new T.Group()}
   cradle(sleeve,id)
   if(id==='flechette')darts(slide,t)
   else if(id==='twinlaser')laser(slide,t)
   else if(id==='leech')collector(slide,t)
   else thermal(slide,t)
   bake(index+'receiver',sleeve.finish(),t.pitch)
-  bake(index+'slide',slide.finish(),t.recoil)
+  const body=slide.finish()
+  if(slide.optics.children.length)body.add(slide.optics)
+  bake(index+'slide',body,t.recoil)
 }

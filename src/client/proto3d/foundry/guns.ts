@@ -1,3 +1,5 @@
+import {stockColors} from './weaponFinish.ts';
+import {director} from './directorHeads.ts';
 import {magnetic} from './magnetic.ts';
 import {fieldArtillery} from './fieldArtillery.ts';
 import {concussion} from './riotBattery.ts';
@@ -16,8 +18,8 @@ import * as THREE from 'three';
 import { massDriver, rotary, heavyBallistics, portBrake } from './kineticGuns.ts';
 import { battery, strategicLauncher, twinHowitzer } from './heavyMounts.ts';
 
-type Surface = 'ion'|'brass'|'armor'|'steel'|'recess'|'trim'|'team'|'glass'|'light'|'heat'|'rubber';
-const colors = {ion:0x96c8ff, brass:0xc39045, armor:0x536060, steel:0x353c44, recess:0x0b1014, trim:0xadb4ae,
+type Surface = import('./hulls.ts').Surface|'ion';
+const colors = {...stockColors, ion:0x96c8ff, brass:0xc39045, armor:0x536060, steel:0x353c44, recess:0x0b1014, trim:0xadb4ae,
   team:0xb95625, glass:0x175e6e, light:0x89faff, heat:0xff7422, rubber:0x1c2022};
 
 /** Turret attachment in metres. The recoil node translates along the bore (+X). */
@@ -1531,19 +1533,18 @@ function gunGeometry(kind:string, seed:number, far:boolean, chassis:string, flan
         }
       }
       const count=id==='prism'?3:/twin|leech/.test(id)?2:1;
-      const lens=/heatray|entropy/.test(id)?'heat':'light';
       plate('steel',.177,.452,0,0,.268,.337,.786,-.32);
       parent=recoil;
       for(let j=0;j<count;j++){
         const angle=j*2*Math.PI/count;
         const z=count===1?0:Math.cos(angle)*.092,y=-Math.sin(angle)*.092;
         const r=count===1?(id==='laser'?.087:.12):.063;
-        tube('recess',.36,.926,y,z,r*.88,r*.66);
+        tube('recess',.36,.81,y,z,r*.88,r*.76);
         tube('steel',.381,.564,y,z,r*1.18,r);
         for(const sign of sides){
           const travel=sign*r*.24;
           focus(plate('armor',.427,.793,y+r*.772*sign,z,r*.71,r*1.24,.58,sign*-.28),-.042,travel,0);
-          focus(box(lens,.504,.727,y+sign*r*1.079,z,.016,r*.21),-.042,travel,0);
+          focus(box('trim',.504,.727,y+sign*r*1.079,z,.011,r*.18),-.042,travel,0);
         }
         // Split baffles protect the objectives. Leave the central gap
         // open for the focus rack and route its line around the heatsink.
@@ -1564,15 +1565,7 @@ function gunGeometry(kind:string, seed:number, far:boolean, chassis:string, flan
             }
           }
         }
-        tube('team',.78,.813,y,z,r*.94);
-        tube('steel',.813,.945,y,z,r*.94,r*1.17);
-        muzzle(.903,1,y,z,r*1.18,r*.934);
-        tube('glass',.951,.985,y,z,r*.916,r*.844);
-        tube(lens,.983,.989,y,z,r*.556,r*.437);
-        if(!far)for(let k=0;k<6;k++){
-          const a=k*Math.PI/3;
-          box('steel',.816,.941,y+Math.sin(a)*r,z+Math.cos(a)*r,.012,.023).rotation.x=-a;
-        }
+        director(gun,recoil,far,id,y,z,r,chassis==='raider');
         markMuzzle(1,y,z);
       }
       return gun;

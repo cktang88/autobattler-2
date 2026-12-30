@@ -1,3 +1,4 @@
+import {integralHead} from './directorHeads.ts'
 import {fitAccelerator} from './magnetic.ts'
 import {Object3D} from 'three'
 import {billet,type Carving} from './outriderMill.ts'
@@ -93,13 +94,13 @@ function lightRails(a:Carving,exit:number,r:number) {
   crown(a,exit,r,67)
 }
 
-function emitter(a:Carving,exit:number,r:number){
+function emitter(a:Carving,exit:number){
   const {lathe,far}=a
   const n=far?10:26
   lathe('steel',0,0,[[351,178],[799,246],[958,225],[1117,171]],n)
-  lathe('glass',0,0,[[877,166],[1497,162],[1636,134]],n)
-  lathe('heat',0,0,[[1254,164],[1286,167]],n)
-  lathe('heat',0,0,[[1308,164],[1342,163]],n)
+  lathe('composite',0,0,[[877,166],[1497,162],[1636,134]],n)
+  lathe('copper',0,0,[[1254,164],[1286,167]],n)
+  lathe('ceramic',0,0,[[1308,164],[1342,163]],n)
   lathe('steel',0,0,[[1482,168],[1568,211],[1624,203],[exit-129,146]],n)
   for(const s of [-1,1]){
     const {stock,rod}=a.sides(s)
@@ -118,10 +119,7 @@ function emitter(a:Carving,exit:number,r:number){
     rod('trim',[923,27,267],[1283,31,231],16)
     stock('armor',[[1382,-101,86,37,186],[1502,-149,138,46,187],[1679,-78,71,26,158]],.14)
   }
-  crown(a,exit,r,167)
-  lathe('glass',0,0,[[exit-23,r*.98],[exit-19,r*.96],[exit-13,r*.79],[exit-9,r*.62]],n)
-  lathe('heat',0,0,[[exit-16,r*.64],[exit-6,r*.47]],n)
-  lathe('light',0,0,[[exit-10,r*.22],[exit-3,r*.19]],n)
+
 }
 
 export function backstopGun(id:string,far:boolean){
@@ -137,9 +135,10 @@ export function backstopGun(id:string,far:boolean){
     return gun
   }
   const barrel=billet(far)
-  if(ray)emitter(barrel,exit,bore)
+  if(ray)emitter(barrel,exit)
   else lightRails(barrel,exit,bore)
   const slide=barrel.finish()
+  if(ray)integralHead(slide,far,id,exit,0,bore,167)
   const tip=new Object3D()
   tip.name='muzzle';tip.position.x=exit*.001
   slide.name='recoil';slide.add(tip)
