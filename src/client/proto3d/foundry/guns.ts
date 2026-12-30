@@ -1,3 +1,4 @@
+import {annihilator} from './annihilator.ts';
 import {flightCassette} from './flightCassette.ts';
 import {payloadBay} from './payloadBay.ts';
 import {infernoProjector,siegeProjector} from './thermalProjectors.ts';
@@ -10,6 +11,7 @@ const colors = {ion:0x96c8ff, brass:0xc39045, armor:0x536060, steel:0x353c44, re
 
 /** Turret attachment in metres. The recoil node translates along the bore (+X). */
 export function buildGun(kind:string, seed:number, far:boolean, chassis='', flank=1, aspect=1): THREE.Group {
+  if(kind==='annihilator')return annihilator(far,chassis);
   if(kind==='siegeplasma')return siegeProjector(far);
   if(kind==='inferno')return infernoProjector(far);
   const gun=gunGeometry(kind,seed,far,chassis,flank,aspect);
@@ -233,7 +235,7 @@ function gunGeometry(kind:string, seed:number, far:boolean, chassis:string, flan
   const rotor = /mini|gatl|vulcan|rotary|chaingun|ciws|avenger/.test(id);
   const rail=/rail|gauss|coil|massdriver/.test(id);
   const electric=/tesla|storm|stun|emp|arclance|disarm/.test(id);
-  const arc = rail||electric||/plasm|laser|beam|iongun|electr|pulse|particle|photon|heatray|leech|prism|voidlance|entropy|sonic|gravity|annihilator/.test(id);
+  const arc = rail||electric||/plasm|laser|beam|iongun|electr|pulse|particle|photon|heatray|leech|prism|voidlance|entropy|sonic|gravity/.test(id);
   const flame = /flam|napalm|acid|spray/.test(id);
   const heavy = /heavy|how|artill|siege|tank|big|large|massive|destroyer|doomsday|barrage/.test(id);
   const small = /mg|machine|rifle|snip|auto|pistol|smg|light|ac20|ac40|twin30|quad20/.test(id);
@@ -1691,61 +1693,8 @@ function gunGeometry(kind:string, seed:number, far:boolean, chassis:string, flan
       }
       return gun;
     }
-    if(chassis==='titan'&&id==='annihilator'){
-      // The two emitters share one tapered focusing jacket. Keep both
-      // muzzle locators on the slide so the firing sequence still alternates.
-      tube('steel',.101,.366,0,0,.148,.124)
-      parent=recoil
-      tube('recess',.283,.962,0,0,.123,.085,24)
-      for(const [a,b,r] of [[.315,.368,.149],[.438,.651,.115],[.651,.682,.12],[.69,.895,.1],[.893,.95,.106]]){
-        tube('steel',a,b,0,0,r,r*.94,far?10:24)
-        tube('trim',a,a+.009,0,0,r*1.015)
-      }
-      for(const side of [-1,1]){
-        plate('armor',.24,.47,.031,side*.114,.175,.077,.69,-.19)
-        box('trim',.372,.827,.06,side*.093,.022,.019)
-        if(!far)for(let i=0;i<5;i++)box('recess',.278+i*.028,.29+i*.028,.059,side*.154,.059,.01)
-      }
-      if(!far)for(const s of sides){
-        // Twin tapered side casings span an open waist. Their pipes run
-        // in the shadow below the shoulder of each condenser.
-        cover('armor',.354,.554,0,0,.156,s*1.244,1.862,.903);
-        cover('steel',.568,.667,0,0,.14,s*1.244,1.362,.914);
-        cover('armor',.798,.929,0,0,.123,s*1.37,1.754,.964);
-        // Scalloped focusing head with clamped leads, one per aperture.
-        cover('steel',.914,.979,0,0,.122,s*1.221,1.347,.889);
-        plate('steel',.763,.922,.083,s*.082,.042,.046,.794,-.456);
-        loom('trim',.008,[.714,.051,s*.103],[.779,.087,s*.098],
-          [.882,.091,s*.087],[.918,.065,s*.071]);
-        for(const x of [.797,.866]){
-          plate('steel',x,x+.022,.09,s*.087,.051,.042,.912,-.16);
-          tube('trim',x+.003,x+.018,.116,s*.087,.008,.008,6).rotation.z=Math.PI/2;
-        }
-        plate('steel',.413,.593,.063,s*.125,.039,.051,.78,-.62);
-        plate('armor',.596,.753,.043,s*.116,.089,.038,.672,-.42);
-        loom('trim',.009,[.374,-.042,s*.133],[.405,-.068,s*.132],[.642,-.068,s*.119],
-          [.72,-.054,s*.11],[.788,-.043,s*.11],[.819,-.035,s*.099]);
-        for(const x of [.456,.514,.637]){
-          tube('steel',x-.012,x+.012,-.068,s*(.158-.059*x),.015,.015,8);
-          plate('steel',x-.01,x+.01,-.055,s*.107,.063,.045,.928);
-        }
-        for(let i=0;i<6;i++){
-          const x=.409+i*.018;
-          box('recess',x,x+.009,.118-i*.002,s*.079,.023,.049).rotation.x=s*.528;
-        }
-      }
-      tube('steel',.93,.994,0,0,.104,.095,20)
-      for(const z of [-.042,.042]){
-        muzzle(.985,1,0,z,.041,.032)
-        tube('light',.993,.996,0,z,.026)
-        markMuzzle(1,0,z)
-      }
-      return gun
-    }
-    if(/plasma|annihilator|voidlance/.test(id)){
-      // A visible reaction chamber runs through the cage. Magnetic vanes
-      // converge on a separate ceramic throat, with two throats on the titan.
-      const split=id==='annihilator',heavy=split;
+    if(/plasma|voidlance/.test(id)){
+      // The reaction chamber stays visible between the magnetic vanes.
       if(id==='plasmaorb'){
         // A capacitive drum across the breech gives the short pulse
         // weapon a very different shoulder from the long beam emitters.
@@ -1760,12 +1709,7 @@ function gunGeometry(kind:string, seed:number, far:boolean, chassis:string, flan
           }
         }
       }
-      if(split)for(const side of sides){
-        plate('steel',.089,.554,.038,side*.176,.214,.118,.89,-.48)
-        plate('armor',.135,.421,.079,side*.209,.196,.098,.75,-.54)
-        if(!far)tube('steel',.166,.416,.158,side*.196,.036,.024)
-      }
-      const fins=id==='plasmaorb'?3:heavy?6:4;
+      const fins=id==='plasmaorb'?3:4;
       if(id==='voidlance'){
         // Long split saddle ending in braced tips, in contrast to the
         // compact cylindrical plasma chamber.
@@ -1788,22 +1732,23 @@ function gunGeometry(kind:string, seed:number, far:boolean, chassis:string, flan
       }
       for(let j=0;j<fins;j++){
         const a=Math.PI*2*(j+.5)/fins,y=Math.sin(a),z=Math.cos(a);
-        const r=heavy?.161:.139;
+        const r=.139;
         plate('steel',.292,.794,y*r,z*r,.099,.072,.626,.15).rotation.x=-a;
         const cowl=plate(j%3===1?'team':'armor',.365,.59,y*r*1.19,z*r*1.19,.097,.061,.677,-.47);
         focus(cowl,.055,y*.019,z*.019).rotation.x=-a;
         if(!far)box('trim',.318,.591,y*r*.74,z*r*.74,.037,.043).rotation.x=-a;
       }
       if(!far)for(const side of sides){
-        cover('steel',.361,.563,0,0,heavy?.219:.197,side*Math.PI/2,1.174,.902);
-        cover('armor',.385,.494,0,0,heavy?.233:.212,side*Math.PI/2,.894,.946);
-        const w=side*(heavy?.186:.169);
+        cover('steel',.361,.563,0,0,.197,side*Math.PI/2,1.174,.902);
+        cover('armor',.385,.494,0,0,.212,side*Math.PI/2,.894,.946);
+        const w=side*.169;
         loom('steel',.012,[.245,.035,side*.133],[.283,.094,w],[.508,.106,w],[.648,.091,w*.877],[.698,.053,w*.566]);
         for(const x of [.321,.535])plate('steel',x,x+.022,.096,w,.042,.066,.94,-.174);
       }
       if(!far)for(let j=0;j<5;j++)tube(j===2?'light':'trim',.397+j*.041,.411+j*.041,0,0,.12-j*.005);
-      for(const z of split?[-.089,.089]:[0]){
-        const radius=split?.083:id==='voidlance'?.071:.113;
+      {
+        const z=0;
+        const radius=id==='voidlance'?.071:.113;
         tube('recess',.638,.938,0,z,radius*1.056,radius*.816);
         tube('armor',.724,.824,0,z,radius*1.12,radius);
         for(const side of sides){
@@ -1813,25 +1758,7 @@ function gunGeometry(kind:string, seed:number, far:boolean, chassis:string, flan
         }
         tube('trim',.855,.88,0,z,radius);
         muzzle(.896,1,0,z,radius,radius*.732);
-        if(split&&(chassis==='arachne'||chassis==='citadel')){
-          // Recess the beam source behind a dark, stepped lens. The
-          // emissive pin leaves the glass and return flange discernible
-          // even with bloom enabled, including in the charged state.
-          tube('glass',.941,.947,0,z,.057,.052,far?8:24);
-          tube('recess',.945,.954,0,z,.037,.031,far?8:22);
-          tube('ion',.953,.959,0,z,.019,.014,far?8:20);
-          if(!far) {
-            for(const s of sides){
-              cover('trim',.966,.993,0,z,.087,s>0?0:Math.PI,1.13,.986);
-              cover('steel',.882,.947,0,z,.087,s>0?0:Math.PI,1.56,1.053);
-              tube('steel',.878,.996,.075*s,z,.013,.009,9);
-            }
-            const out=Math.sign(z);
-            plate('armor',.662,.849,0,z+out*.083,.071,.044,.718,-.527);
-            loom('steel',.008,[.61,.016,z+out*.055],[.69,.032,z+out*.117],
-              [.767,.037,z+out*.112],[.839,.039,z+out*.077],[.892,.042,z+out*.064]);
-          }
-        }else tube('light',.941,.953,0,z,radius*.72,radius*.57);
+        tube('light',.941,.953,0,z,radius*.72,radius*.57);
         markMuzzle(1,0,z);
       }
       return gun;

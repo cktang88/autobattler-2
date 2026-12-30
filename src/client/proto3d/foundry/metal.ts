@@ -69,7 +69,10 @@ export function finish(m:T.MeshStandardMaterial) {
       varying vec3 rim; varying vec3 albedo; varying vec3 millP; varying vec2 coating;
     `+shader.fragmentShader.replace('#include <color_fragment>', 'diffuseColor.rgb *= albedo;\n#include <color_fragment>').replace('#include <roughnessmap_fragment>',`
       #include <roughnessmap_fragment>
-      roughnessFactor=coating.x;
+      // Optical glass reuses the two finish channels for local lens
+      // coordinates, with a negative second component to identify it.
+      bool objective=coating.y<0.;
+      roughnessFactor=objective?.104:coating.x;
       #ifdef FIELD_COAT
         const float roll=0.;
         const float closeView=0.;
@@ -91,7 +94,7 @@ export function finish(m:T.MeshStandardMaterial) {
         diffuseColor.rgb*=mix(1.,card.g,strength);
         roughnessFactor+=.12*(1.-card.g)*strength;
       }
-      if(closeView>.001) {
+      if(closeView>.001 && !objective) {
         // Project the existing packed wear map onto the largest face in
         // the part's rest pose. Runoff stays vertical on both sets of walls.
         // Derivatives come from before the projection switch so grazing
@@ -124,7 +127,7 @@ export function finish(m:T.MeshStandardMaterial) {
       #endif
     `).replace('#include <metalnessmap_fragment>',`
       #include <metalnessmap_fragment>
-      metalnessFactor=min(.92,coating.y);
+      metalnessFactor=objective?.267:min(.92,coating.y);
       // Preserve sky fill at tactical distance, particularly on the underside
       // of recoiling guns. Scale with surface reflectance to keep slots dark.
       totalEmissiveRadiance+=albedo*(.126+.21*(1.-closeView));
@@ -139,6 +142,23 @@ export function finish(m:T.MeshStandardMaterial) {
       // Broad grazing reflection from the sky. Restrict it to exposed
       // stock so the shadow inside a vent or a muzzle stays properly dark.
       float skyEdge=1.-clamp(dot(normal,geometryViewDir),0.,1.);
+      #ifndef FIELD_COAT
+      if(objective) {
+        // Behind the convex glass the reflected sky moves across the
+        // objective. A second, dimmer glint falls on the opposite coating.
+        vec2 uv=coating+vec2(0.,2.);
+        float radius=length(uv);
+        vec3 env=inverseTransformDirection(reflect(-geometryViewDir,normal),viewMatrix);
+        float grazing=pow(skyEdge,2.);
+        float skylight=smoothstep(-.09,.22,env.y);
+        float sun=pow(max(0.,dot(env,normalize(vec3(.41,.52,-.71)))),38.);
+        float hood=1.-smoothstep(.82,1.,radius);
+        float ghost=exp(-14.*dot(uv+vec2(.29,.66),uv+vec2(.29,.66)));
+        vec3 sky=mix(vec3(.004,.017,.033),vec3(.062,.18,.294),skylight);
+        totalEmissiveRadiance+=(sky+sun*vec3(.47,.853,1.)+ghost*vec3(.025,.217,.386))
+          *(hood+.34*grazing)+vec3(.011,.068,.154)*pow(radius,4.);
+      }
+      #endif
       float exposureMask=smoothstep(.036,.24,max(albedo.r,max(albedo.g,albedo.b)));
       reflectedLight.indirectSpecular+=vec3(.077,.101,.125)*skyEdge*skyEdge*exposureMask;
       vec3 sun=reflectedLight.directSpecular;
@@ -257,6 +277,7 @@ export function cast(source:T.Group,team:number,far:boolean,key='',armorColor?:n
       else drive.push(0,0,0,0)
     }
     const [rough,metal]=finishes[o.name]??finishes.steel;
+    const aperture=far?0:o.userData.aperture;
     const tag=o.name;
     if(!far) {
       if(o.userData.hinges)for(const h of o.userData.hinges)
@@ -282,7 +303,8 @@ export function cast(source:T.Group,team:number,far:boolean,key='',armorColor?:n
         c.push((color.r+(deck.r-color.r)*k)*shade,
           (color.g+(deck.g-color.g)*k)*shade,(color.b+(deck.b-color.b)*k)*shade);
       }else c.push(color.r*shade,color.g*shade,color.b*shade);
-      uv.push(rough,metal);
+      if(aperture)uv.push(position.getZ(i)/aperture,position.getY(i)/aperture-2);
+      else uv.push(rough,metal);
     }
     const index=o.geometry.index;
     if(!far&&!index) {
