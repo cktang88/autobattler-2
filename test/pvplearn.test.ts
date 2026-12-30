@@ -55,10 +55,10 @@ test('the server learns from a finished multiplayer match (once)', async () => {
 });
 
 /** a short AI-vs-AI tug game with its order log, as the server would have relayed it */
-function tugGame(seed: number, secs: number): { rosters: [Design[], Design[]]; orders: TugOrder[]; g: TugGame } {
+function tugGame(seed: number, secs: number, fixtures?: [Design[], Design[]]): { rosters: [Design[], Design[]]; orders: TugOrder[]; g: TugGame } {
   // player designs (the starters: not in the AI's pool), light / medium so both sides can buy from the start
   const own = STARTER_DESIGNS.filter((d) => computeStats(d).size <= 2);
-  const rosters: [Design[], Design[]] = [own.slice(0, 9), own.slice(9, 18).length ? own.slice(9, 18) : own.slice(0, 9)];
+  const rosters: [Design[], Design[]] = fixtures ?? [own.slice(0, 9), own.slice(9, 18).length ? own.slice(9, 18) : own.slice(0, 9)];
   const g = new TugGame(seed, rosters);
   const ais = [new TugAi(0, seed, 'normal'), new TugAi(1, seed + 5, 'hard')];
   const orders: TugOrder[] = [];
@@ -101,7 +101,13 @@ test('the server learns from a finished multiplayer tug game', async () => {
 });
 
 test('tug of war vs AI: a reported game is validated, replayed and teaches the pool, within the daily cap', async () => {
-  const { rosters, orders, g } = tugGame(6, 150);
+  // Only the human player's designs may join. Field a tank destroyer
+  // against armor so this tests a qualifying player and the daily cap
+  // independently of how the starter roster is ordered.
+  const fit=(id:string)=>STARTER_DESIGNS.find(d=>d.id==='starter-'+id)!;
+  const { rosters, orders, g } = tugGame(6, 150, [
+    [fit('tankbuster')], [fit('bulwark')],
+  ]);
   const raw = JSON.parse(JSON.stringify({ seed: 6, rosters, orders, endTick: g.tick }));
   const rep = validateTugReport(raw);
   assert.equal(rep.orders.length, orders.length);
@@ -118,6 +124,7 @@ test('tug of war vs AI: a reported game is validated, replayed and teaches the p
   await gp.drain();
   const joined = gp.state.events.filter((e) => e.kind === 'joined');
   assert.ok(joined.length >= 1 && joined.every((e) => /tug of war vs AI game/.test(e.detail ?? '')));
+  assert.ok(gp.pool().candidates.every(e=>rosters[0].some(d=>poolKey(d)===poolKey(e.design))));
   assert.equal(gp.state.adds.rep1.n, joined.length, 'counted against the reporter');
   // a reporter with today's allowance spent adds nothing new
   const gp2 = new GlobalAiPool(freshState(), () => {});

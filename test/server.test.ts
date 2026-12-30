@@ -621,6 +621,10 @@ test('AI pool: reports are validated, deduped, re-simulated; one good report put
   const big = await fetch(base + '/api/aipool/report', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ match: m, pad: 'x'.repeat(1_200_000) }) });
   assert.equal(big.status, 413);
   const playerKeys = new Set(m.players[0].deck.map((d) => poolKey(d)));
+  // Some starters also ship in the tested AI deck. A report may update
+  // their scores but may only put a new build into the candidate tier.
+  const inTested=()=>srv.store.aiPool.pool.entries.map(e=>poolKey(e.design)).filter(k=>playerKeys.has(k)).sort();
+  const alreadyTested=inTested();
   const reporterKey = (id: string) => crypto.createHash('sha256').update(`p:${id}`).digest('hex').slice(0, 24);
   const adoptions = () => srv.store.aiPool.pool.candidates.filter((e) => e.origin === 'adopted');
   // B has used today's allowance. The report is still scored, but no player design can be adopted.
@@ -649,7 +653,7 @@ test('AI pool: reports are validated, deduped, re-simulated; one good report put
   assert.deepEqual(srv.store.aiPool.adds[reporterKey(B.playerId)], { day, n: CANDIDATES_PER_REPORTER_DAY });
   const keys = [...srv.store.aiPool.pool.entries, ...srv.store.aiPool.pool.candidates].map((e) => poolKey(e.design));
   assert.equal(new Set(keys).size, keys.length, 'adoption respects both existing entries and mutations');
-  assert.equal(srv.store.aiPool.pool.entries.filter((e) => playerKeys.has(poolKey(e.design))).length, 0, 'not in the tested tier yet');
+  assert.deepEqual(inTested(),alreadyTested,'no new player build went straight to the tested tier');
   // a tampered result is counted as mismatched but still learned from (scored from the server's own simulation)
   const fake = structuredClone(m);
   fake.id = 'local-test-fake';
