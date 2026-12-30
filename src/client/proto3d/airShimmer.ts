@@ -87,7 +87,7 @@ export class AirShimmer extends Pass {
             // Brief backscatter from lifted fines at the compression
             // crest. Keep breaks in the sheet and the wake transparent.
             float loft=.45+.31*a+.26*b+.16*turbulence.y;
-            grit=.018*pulse*crest*crest*smoothstep(.15,.94,loft);
+            grit=.043*pulse*crest*crest*smoothstep(.15,.94,loft);
           }else{
             offset=(radial*(1.43*front)+.49*turbulence)*smoothstep(.0,.74,chord)*gain*texel;
           }

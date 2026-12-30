@@ -8,7 +8,7 @@ import { RAMPS } from './fx3d.ts';
 const N = 64;
 const life = .31;
 const dust = [.63,.54,.44,.09, .42,.4,.37,.226, .28,.27,.26,0];
-const grit = [.76,.7,.55,.16, .65,.58,.48,.43, .38,.36,.32,0];
+const grit = [.76,.7,.55,.12, .65,.58,.48,.36, .38,.36,.32,0];
 const tau = Math.PI * 2;
 const rand = (lo: number, hi: number) => lo + Math.random() * (hi - lo);
 
@@ -45,6 +45,10 @@ export class PressureFronts {
     else fx.scorchMark(x,z,radius*.24);
     alpha.emit(px,py,pz,windX,.95,windZ,.61,.24,.93,-1,2,.2,1,RAMPS.powder);
     const n = lodN(17*density+3), phase = tau*Math.random();
+    // Neighboring rough sectors form a bank together. Bias the pattern
+    // with the strike position so repeated shells break up differently.
+    const ground = x*1.61-z*2.13;
+    let banks = Math.ceil(n/3);
     for (let j=0; j<n; j++) {
       const a = phase + (j+Math.random()*.86)*tau/n;
       const u = Math.cos(a), v = Math.sin(a);
@@ -53,14 +57,15 @@ export class PressureFronts {
       const start = radius*rand(.035,.14);
       // Rough patches shed broad sheets, bare sectors just a few
       // grains. Avoid stamping a necklace of identical puffs.
-      const patch = .5+.23*Math.sin(5*a+phase)+.27*Math.cos(3*a-2*phase);
+      const patch = .5+.21*Math.sin(5*a+phase+ground)+.29*Math.cos(3*a-2*phase);
       const speed = velocity*(.81+.225*patch);
-      if (j%3===0 && patch>.33) {
+      if (banks && patch>.6) {
+        banks--;
         // A few denser sheets hug the ground and keep pace with the
         // pressure front. Reuse the dust slots even in a rapid barrage.
         const edge=(6.24+.31*patch)*radius;
         alpha.emit(x+start*u,.059,z+start*v,u*edge,rand(.29,.5),v*edge,
-          rand(.27,.34)+patch*.07,radius*.087,radius*(.18+.18*patch),
+          rand(.27,.34)+patch*.07,radius*(.08+.094*patch),radius*rand(.37,.57),
           j%2 ? 1.8 : -1.1,4.9,-1.35,1+(j&1),grit);
       } else {
         alpha.emit(x+start*u,.077,z+start*v, u*speed, rand(.16,.59), v*speed,
