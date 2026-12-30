@@ -9,6 +9,19 @@ const groups = new WeakMap<T.BufferGeometry,T.Box3[]>();
 const inverse = new T.Matrix4(), ray = new T.Ray(), end = new T.Vector3();
 const corner = new T.Vector3(), a = new T.Vector3(), b = new T.Vector3(), c = new T.Vector3();
 
+// A ray also sees armor well past the wrist, target or nearest hit.
+// Cull groups beyond the current finite segment before reading triangles.
+// From inside a box Three returns its exit, which can be past the end
+// of a segment that still crosses triangles inside the box.
+const entry = new T.Vector3();
+function reaches(box:T.Box3, distance2:number) {
+  if (!ray.intersectBox(box,entry)) return false;
+  // Keep tangent and nearly coincident faces for the exact test below.
+  if (entry.distanceToSquared(ray.origin) > distance2 + (1+distance2)*1e-8)
+    return box.containsPoint(ray.origin);
+  return true;
+}
+
 function intersects(geo:T.BufferGeometry, world:T.Matrix4, from:T.Vector3, to:T.Vector3, nearest?:T.Vector3) {
   if (!geo.boundingBox) geo.computeBoundingBox();
   if (!geo.boundingBox || geo.boundingBox.isEmpty()) return false;
@@ -19,7 +32,7 @@ function intersects(geo:T.BufferGeometry, world:T.Matrix4, from:T.Vector3, to:T.
   let distance2 = ray.direction.lengthSq(), hit=false;
   if (distance2 < 1e-12) return false;
   ray.direction.normalize();
-  if (!ray.intersectsBox(geo.boundingBox)) return false;
+  if (!reaches(geo.boundingBox,distance2)) return false;
   const pos = geo.getAttribute('position'), indices = geo.index?.array;
   const count = indices?.length ?? pos.count;
   let boxes = groups.get(geo);
@@ -34,7 +47,7 @@ function intersects(geo:T.BufferGeometry, world:T.Matrix4, from:T.Vector3, to:T.
     groups.set(geo,boxes);
   }
   for (let i=0;i<boxes.length;i++) {
-    if (!ray.intersectsBox(boxes[i])) continue;
+    if (!reaches(boxes[i],distance2)) continue;
     const stop = Math.min(count,(i+1)*groupSize);
     for (let j=i*groupSize;j+2<stop;j+=3) {
       a.fromBufferAttribute(pos,indices ? indices[j] : j);

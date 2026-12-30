@@ -2,7 +2,7 @@ import { Battle } from "../src/shared/sim/battle.ts";
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from 'three';
-import { obstruction, solidsFor } from '../src/client/render3d/bore-clearance.ts';
+import { obstruction, solidsFor, toolStop } from '../src/client/render3d/bore-clearance.ts';
 import type { Turret } from '../src/client/proto3d/weapons3d.ts';
 import type { Unit3D } from '../src/client/proto3d/units3d.ts';
 import { laneOpen, stationLanes, clearBearing } from '../src/shared/sim/fireControl.ts';
@@ -149,4 +149,45 @@ test('Titan keeps the starboard flak battery clear of the traverse locks over th
         'flak tube '+tube+' over the forward keeper at '+r+' cells, far='+far);
     }
   }
+});
+
+test('a short contact inside a scaled housing still hits its internal rib',()=>{
+  // The box spans all three plates. A segment starting between the outer
+  // walls ends at the rib well before it would exit that box.
+  const vertices:number[]=[];
+  for (const x of [-3,3,.25]) vertices.push(x,-1,-1, x,1,-1, x,0,1);
+  const geometry=new T.BufferGeometry().setAttribute('position',new T.Float32BufferAttribute(vertices,3));
+  const parts={meshes:[new T.Mesh(geometry)],owner:[-1]};
+  for(const sign of [-1,1]){
+    const world=new T.Matrix4().makeRotationY(.37).scale(new T.Vector3(sign*1.9,.39,2.8)).setPosition(24,1,33);
+    const pose={meshMatrix:(_:number,out:T.Matrix4)=>{out.copy(world);}};
+    const at=(u:number)=>new T.Vector3(u,0,0).applyMatrix4(world);
+    const contact=at(.4);
+    assert.ok(toolStop(parts,pose,at(0),contact));
+    assert.ok(contact.distanceTo(at(.25))<1e-8);
+    assert.ok(!toolStop(parts,pose,at(0),at(.249)));
+    assert.ok(!toolStop(parts,pose,at(0),at(0)));
+  }
+});
+
+test('a nearer surface cuts off triangle reads in later groups beyond the contact',()=>{
+  const vertices:number[]=[];
+  for (const x of [.25,8]) for(let i=0;i<32;i++) vertices.push(x,-1,-1, x,1,-1, x,0,1);
+  const positions=new T.Float32BufferAttribute(vertices,3);
+  const geometry=new T.BufferGeometry().setAttribute('position',positions);
+  const parts={meshes:[new T.Mesh(geometry)],owner:[-1]};
+  const pose={meshMatrix:(_:number,m:T.Matrix4)=>{m.identity();}};
+  const from=new T.Vector3(), to=new T.Vector3(10,0,0);
+  assert.ok(toolStop(parts,pose,from,to)); // build the group bounds
+  const read=positions.getX.bind(positions);
+  let beyond=0;
+  positions.getX=(i:number)=>{
+    const x=read(i);
+    if(x>1)beyond++;
+    return x;
+  };
+  to.set(10,0,0);
+  assert.ok(toolStop(parts,pose,from,to));
+  assert.equal(to.x,.25);
+  assert.equal(beyond,0);
 });
