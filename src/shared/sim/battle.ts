@@ -2041,6 +2041,14 @@ export class Battle {
         if (w.bomb) I.bombGate = this.tick + BOMB_STAGGER;
         w.aimX = ax; w.aimY = ay;
         m.cooldown = Math.max(m.cooldown, -DT) + (w.def.cooldown ?? 1); // carry sub-tick remainder
+        // The paired pressure guns share a recuperator. Stagger their
+        // pulses so the second gun can track a gap opened by the first.
+        // Both mounts still aim independently and pay their full cycle.
+        if (w.def.id === 'concussion') {
+          for (const other of u.mounts) if (other !== m && other.moduleId === m.moduleId) {
+            other.cooldown = Math.max(other.cooldown, m.cooldown * 0.45);
+          }
+        }
         if (m.ammo !== undefined) {
           m.ammo--;
           if (m.ammo <= 0) { m.ammo = 0; m.reloading = true; m.cooldown = Math.max(m.cooldown, (w.def.reload ?? 0) * I.reloadMult); }
@@ -2830,8 +2838,22 @@ export class Battle {
         if ((T.evasive && this.rng() < EVADE_CHANCE) || (T.dodge > 0 && (p.kind === 'shell' || p.kind === 'rocket' || p.kind === 'orb') && this.rng() < T.dodge) || (T.dodgeB > 0 && p.kind === 'bullet' && this.rng() < T.dodgeB)) {
           p.ignore = hitId;
         } else {
-          const x = p.pierce ? ox + (p.x - ox) * this.candD[k] : p.x;
-          const y = p.pierce ? oy + (p.y - oy) * this.candD[k] : p.y;
+          // A shell can travel farther than a scout is thick in one tick.
+          // Bursting past the centre would shove the scout *toward* the gun.
+          // Refine only the confirmed pressure hit, from the segment start
+          // up to its known closest point. This also handles long chassis.
+          let frac = p.pierce ? this.candD[k] : 1;
+          if (p.splash > 0 && p.fx?.impulse) {
+            let lo = 0;
+            frac = this.candD[k];
+            for (let n = 0; n < 9; n++) {
+              const t = (lo + frac) * 0.5;
+              if (this.edgeC(T, ox + (p.x - ox) * t, oy + (p.y - oy) * t) > 0) lo = t;
+              else frac = t;
+            }
+          }
+          const x = frac < 1 ? ox + (p.x - ox) * frac : p.x;
+          const y = frac < 1 ? oy + (p.y - oy) * frac : p.y;
           if (p.splash > 0) this.splash(x, y, p.splash, p.dmg, p.ap, p.airBonus, p.side, p.air, p.moduleId, hitId, p.kind !== 'flame', p.fx, p.fxMult, p.cls);
           else this.damage(t, p.dmg, p.ap, p.airBonus, p.side, p.moduleId, x, y, p.fx, p.fxMult, p.x - p.vx * DT, p.y - p.vy * DT, p.cls);
           if (!p.pierce) { this.dropFire(p, p.x, p.y); p.dead = true; }
