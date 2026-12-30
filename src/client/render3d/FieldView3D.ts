@@ -2856,7 +2856,7 @@ export class FieldView3D implements BattleView {
         let w = bs.w * (0.7 + st.s * 0.8) * st.trace, life = bs.life;
         if (st.fam === 'focus') {
           // Sustained focus walks the cobalt sheath up to cyan-white.
-          col.lerp(_c2.setRGB(.44,.89,1), rk*.73);
+          col.lerp(_c2.setRGB(.076,.68,1), rk*.69);
           w *= 1 + .83*rk;
           life += 0.05 * rk;
         }
@@ -2943,7 +2943,7 @@ export class FieldView3D implements BattleView {
           const surface=contact?.(aperture ?? _v3.set(x,y,z));
           const hx=surface?.x??end.x, hy=surface?.y??by, hz=surface?.z??end.y;
           fx.beam(x,y,z,hx,hy,hz,col,w,life,bs.wob,1.8,emitter,{
-            target,contact,profile,blocked,
+            target,contact,profile,blocked,focus:rk,
             key:sustained ? unit * 16 + mount : undefined,
             interval:sustained ? interval : undefined,
             tail:st.fam === 'pd' || st.fam === 'heal' ? 0 : st.fam === 'void' ? .29 : .205,

@@ -12,6 +12,8 @@ export function beamDuration(life:number, interval?:number) {
 export interface BeamOptions {
   blocked?: () => boolean;
   profile?: number;
+  /** Level reported by a focusing gun on this target (zero to full lock). */
+  focus?: number;
   /** Only repeating emitters have a key. Split rays remain independent. */
   key?: number;
   target?: number;
@@ -30,16 +32,20 @@ interface Channel {
   age: number;
   since: number;
   seed: number;
+  focus: number;
   emitter?: () => T.Vector3 | null;
   options: BeamOptions;
 }
 
 const vertex = /* glsl */ `
   attribute vec4 iA, iB, iColor, iPower, iPhase;
+  attribute vec2 iDrive;
   uniform float uPxK;
   varying vec2 vUV;
   varying vec4 vColor, vPower, vPhase;
   varying float vPart, vSigma, vHalo;
+  varying vec4 vDrive;
+  varying vec2 vAxis;
   void main() {
     vec3 a = (modelViewMatrix * vec4(iA.xyz,1.)).xyz;
     vec3 b = (modelViewMatrix * vec4(iB.xyz,1.)).xyz;
@@ -55,12 +61,17 @@ const vertex = /* glsl */ `
     vPower = iPower;
     vPhase = iPhase;
     vUV = position.xy;
+    // Attenuate the sub-pixel details before rasterization. Keep gas
+    // structures the same world size as the victim closes on the lens.
+    vec2 d = a.xy*b.z - b.xy*a.z;
+    vAxis = d * inversesqrt(max(1.e-14,dot(d,d)));
+    float pump = exp(-iDrive.y * 19.);
+    vDrive = vec4(iDrive.x, pump, length(iB.xyz-iA.xyz), iDrive.y);
     vSigma = sigma / pixel;
     if (part == 0.) {
       // Orthogonal to the projected line, including when an end crosses
       // the camera plane. Avoid exploding quads for end-on shots.
-      vec2 d = a.xy*b.z - b.xy*a.z;
-      vec2 side = vec2(-d.y,d.x) * inversesqrt(max(1.e-14,dot(d,d)));
+      vec2 side = vec2(-vAxis.y,vAxis.x);
       float radius = max(4.2*pixel, 13.*sigma);
       if (iPower.y + iPower.x <= 0.) radius = 0.;
       p.xy += side * position.y * radius;
@@ -70,7 +81,8 @@ const vertex = /* glsl */ `
       // the shaft is viewed end-on. Depth test them against the scene.
       float power = part < 0. ? iPower.z : iPower.w;
       float radius = max(pixel*7., (.12 + 5.2*iA.w) * (part < 0. ? .88 : 1.19));
-      p.xy += position.xy * radius * min(1.2,sqrt(power));
+      float iris = 1. + (.12 + .24*iDrive.x) * step(.5,iPhase.z) * step(iPhase.z,2.5);
+      p.xy += position.xy * radius * min(1.2,sqrt(power))*iris;
       p.z += min(.055, iA.w*.7);
     }
     gl_Position = projectionMatrix * vec4(p,1.);
@@ -81,6 +93,8 @@ const fragment = /* glsl */ `
   varying vec2 vUV;
   varying vec4 vColor, vPower, vPhase;
   varying float vPart, vSigma, vHalo;
+  varying vec4 vDrive;
+  varying vec2 vAxis;
   // Keep the tail finite on half-float render targets. Below this
   // threshold the contribution is already far below one display step.
   float gauss(float x) { return max(0.,exp(-min(18.,x*x))-.000001); }
@@ -91,6 +105,11 @@ const fragment = /* glsl */ `
     float age = vPhase.x, phase = vPhase.y, family = floor(vPhase.z+.5);
     float thermal = float(family == 2.);
     vec3 white = mix(vec3(1.,.98,.94),vec3(1.,.78,.48),thermal);
+    float lock = vDrive.x, pump = vDrive.y;
+    // Arc emission and the surrounding gas have different spectra.
+    // Keep the outer fringe saturated even when the centre clips white.
+    vec3 blue = mix(vec3(.013,.072,1.),vec3(.014,.54,1.),lock*.72);
+    vec3 fringe = family==1. ? blue : dye;
     vec3 light;
     if (vPart == 0.) {
       float x = vUV.x, y = vUV.y;
@@ -111,10 +130,29 @@ const fragment = /* glsl */ `
       float pencil = gauss(y / ((.66 + .34*min(1.,power)) * mix(1.,focus,coverage)));
       float sheath = gauss(y*.53);
       float veil = gauss(y*.19) * (1.-smoothstep(6.,12.9,abs(y)));
-      float attenuation = mix(.52,1.,coverage);
+      float attenuation = mix(.54,1.,coverage);
       vec3 hot = mix(white,dye,.14 + .31*(1.-coverage));
       light = hot * pencil * power * (family == 4. ? 1.37 : 2.1);
       light += vHalo * dye * (power*sheath*.52 + veil*vPower.y*.115*scatter);
+      if (family == 1.) {
+        // Steady, razor-straight white centre. Uneven emissivity belongs
+        // only to the pale gas and material streaming away from the bore.
+        float along = x*vDrive.z;
+        float gas = along*4.4-age*14.2 + phase;
+        float shear = sin(gas*.63+sin(gas*1.67+phase)*.74);
+        float knot = sin(gas*2.7+shear*2.2)*sin(gas*.447-age*2.81);
+        float resolved = aa*smoothstep(.16,1.35,vSigma);
+        float density = 1.+resolved*(.22*shear+.13*knot);
+        float impulse = gauss((along-vDrive.w*49.)*.95)*aa;
+        float coat = gauss(y*.38) * (1.-smoothstep(5.5,9.,abs(y)));
+        float mist = gauss((y-shear*1.48)*.147)*(1.-smoothstep(7.,12.7,abs(y)));
+        float jet = gauss(along*1.9)*gauss(y*.34);
+        float wake = gauss((y-shear*(1.5+.78*knot))*.93)*resolved;
+        float excitation = vPower.y*vHalo*(.84+.31*lock+.23*impulse);
+        light = vec3(.81,.966,1.)*pencil*power*2.08;
+        light += excitation * (fringe*coat*density*.94 + vec3(.072,.143,1.)*mist*density*.218);
+        light += vec3(.038,.678,1.)*(sheath*.47+wake*.31+jet*(.66+.51*pump))*excitation;
+      }
       // A diffraction pair on prism paths. Separate the lobes only when
       // the projected beam is wide enough to resolve them.
       if (family == 5.) light += mix(vec3(.18,.5,1.),vec3(.64,.3,1.),step(0.,y))
@@ -165,6 +203,22 @@ const fragment = /* glsl */ `
                   * smoothstep(-.04,.10,dot(uv,vec2(axis.y,-axis.x)));
         light += jet * metal * exp(-age*16.) * .87;
       } else light += iris * mix(dye,white,.33) * .47;
+      if (family==1. || family==2.) {
+        // A collimator throws a short tongue of light downrange while
+        // the cutting spot throws luminous metal back towards the gun.
+        float forward = dot(uv,vAxis)*(hit ? -1. : 1.);
+        float side = dot(uv,vec2(-vAxis.y,vAxis.x));
+        float lobe = gauss((forward-.17)*3.14)*gauss(side*15.)*smoothstep(-.024,.105,forward);
+        vec3 vapor = hit ? vec3(1.,.31,.046) : fringe;
+        float heat = (hit ? .53+.47*lock : .59+.41*lock) * (1.-cool);
+        light += (vapor*.92+metal*.23) * lobe * heat * (.78+.56*pump);
+        light += fringe * (halo*.65+.29*gauss(r*2.84))*heat*vHalo;
+        if (hit) {
+          float fan = gauss((side-.59*forward)*31.) + .83*gauss((side+.34*forward)*47.);
+          float grit = gauss((forward-.17)*5.4)*smoothstep(.04,.17,forward);
+          light += (fan*grit*pump*1.88 + gauss(r*6.6)*1.09)*vapor*heat;
+        }
+      }
       light *= edge*power;
     }
     // Four rays share one projector. The emitter would otherwise clip
@@ -184,6 +238,7 @@ export class BeamChannels {
   private serial = 0;
   private heat = new Map<number, number>();
   private geometry = new T.InstancedBufferGeometry();
+  private drive = new T.InstancedBufferAttribute(new Float32Array(CAP*2),2).setUsage(T.DynamicDrawUsage);
   private streams = ['iA','iB','iColor','iPower','iPhase'].map(name => {
     const attr = new T.InstancedBufferAttribute(new Float32Array(CAP*4),4).setUsage(T.DynamicDrawUsage);
     this.geometry.setAttribute(name,attr);
@@ -198,6 +253,7 @@ export class BeamChannels {
       pos.push(-1,-1,part, 1,-1,part, 1,1,part, -1,1,part);
       indices.push(a,a+1,a+2,a,a+2,a+3);
     }
+    this.geometry.setAttribute('iDrive',this.drive);
     this.geometry.setAttribute('position',new T.Float32BufferAttribute(pos,3));
     this.geometry.setIndex(indices);
     this.geometry.instanceCount = 0;
@@ -238,7 +294,7 @@ export class BeamChannels {
     const f: Channel = {
       a:new T.Vector3(ax,ay,az), b:new T.Vector3(bx,by,bz), color:color.clone(), width, core,
       life:beamDuration(life,options.interval), age:0, since:0,
-      seed:(.69+this.serial++*2.399963)%6.283, emitter, options
+      focus:options.focus??0, seed:(.69+this.serial++*2.399963)%6.283, emitter, options
     };
     this.active.push(f);
     if (key !== undefined) this.sustained.set(key,f);
@@ -283,6 +339,8 @@ export class BeamChannels {
       color.setXYZW(n,f.color.r,f.color.g,f.color.b,sigma);
       power.setXYZW(n,shaft*hdr,mist*hdr,source*hdr,hit*hdr);
       phase.setXYZW(n,f.age,f.seed,profile,cool);
+      f.focus += ((f.options.focus??0)-f.focus)*(1-Math.exp(-step*22));
+      this.drive.setXY(n,f.focus,f.since);
       n++;
     }
     // Share the halo budget only among beams striking the same hull.
@@ -293,6 +351,7 @@ export class BeamChannels {
     }
     this.active.length = n;
     this.geometry.instanceCount = n;
+    uploadPrefix(this.drive,n);
     for (const attr of this.streams) uploadPrefix(attr,n);
   }
 

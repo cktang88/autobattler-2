@@ -96,3 +96,30 @@ test('a slewing gun cuts off a live beam including its afterglow', () => {
   fx.update(.01,1);
   assert.equal(fx.mesh.geometry.instanceCount,0);
 });
+
+test('the focus sheath builds on a continuous channel and resets on a fresh target',()=>{
+  const fx=new BeamChannels({value:.002});
+  const g=fx.mesh.geometry, drive=g.getAttribute('iDrive');
+  const phase=g.getAttribute('iPhase');
+  const fire=(target:number,focus:number)=>fx.ignite(0,1,0,9,1,0,new Color(),.17,.24,1.8,undefined,
+    {interval:.2,tail:.17,key:42,target,profile:BeamProfile.Focus,focus});
+  fire(1,0);
+  fx.update(.02,1);
+  fx.update(.18,1);
+  assert.equal(drive.getX(0),0);
+  const seed=phase.getY(0);
+  fire(1,1);
+  fx.update(1/60,1);
+  assert.equal(g.instanceCount,1);
+  assert.ok(drive.getX(0)>0 && drive.getX(0)<.5);
+  assert.ok(drive.getY(0)<.02 && phase.getX(0)>.21);
+  assert.equal(phase.getY(0),seed);
+  fx.update(.15,1);
+  assert.ok(drive.getX(0)>.95);
+  fire(7,0);
+  fx.update(1/60,1);
+  assert.equal(g.instanceCount,2);
+  assert.equal(drive.getX(1),0);
+  assert.equal(g.getAttribute('iPower').getX(0),0);
+  fx.dispose();
+});

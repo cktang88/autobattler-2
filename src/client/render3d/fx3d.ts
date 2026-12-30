@@ -11,7 +11,7 @@ import { BlastExposure, particleStep } from './combatTiming.ts';
 import { BattleResidue } from './battleResidue.ts';
 import { plumeNoise } from './plumeNoise.ts';
 import { FlashLights } from './flashLights.ts';
-import { BeamChannels, type BeamOptions } from './beamChannels.ts';
+import { BeamChannels, BeamProfile, type BeamOptions } from './beamChannels.ts';
 import { uploadPrefix } from './upload.ts';
 import { deployVanes, MOTOR_PAINT, motorFinish, motorGeometry } from './motorBody.ts';
 
@@ -1934,12 +1934,27 @@ export class Fx3D {
     this.lights.pulse(this.eye,ax,ay+.06,az,size,.105,color,.56*this.hdr);
     this.lights.pulse(this.eye,bx,by+.12,bz,size*1.45,.19,color,.83*this.hdr);
     if (!options.tail) return;
-    // Tiny incandescent fragments scatter back towards the incoming ray.
-    const n = this.lodN(options.interval ? 2 : 5);
+    // A cutting spot ejects a fan of incandescent droplets back along
+    // the incident axis. Let the larger fragments cool in free fall.
+    const focus = options.profile===BeamProfile.Focus;
+    const hot = focus ? .33 + .67*(options.focus??0) : options.profile===BeamProfile.Thermal ? .52 : 0;
+    const n = this.lodN((options.interval ? 2 : 5) + hot*9);
+    const scale = .76 + .38*hot, wind = R(-1.8,1.8)*hot;
     for (let i=0;i<n;i++) {
-      const lateral = R(-3.4,3.4), normal = R(.45,3.8);
-      this.add.emit(bx,by,bz,(dx*normal-dz*lateral)/range,R(.5,4.5),(dz*normal+dx*lateral)/range,
-        R(.09,.34),R(.027,.057),.009,0,1.25,-13,3,RAMPS.spark,this.hdr*.88);
+      const lateral = R(-3.4,3.4) + wind, normal = R(.45,3.8+hot*3.1);
+      const large = hot>0 && i%4===1;
+      const vx = (dx*normal-dz*lateral)/range * scale;
+      const vz = (dz*normal+dx*lateral)/range * scale;
+      const vy = R(-.7*hot+.5,4.5+hot*2) + (ay-by)/range;
+      this.add.emit(bx,by+.008,bz,vx,vy,vz,
+        large ? R(.27,.48) : R(.09,.28), R(.027,.057)+hot*(large?.053:.021), large?.023:.009,
+        0,large?1.7:1.25,-13,3,large?RAMPS.molten:RAMPS.spark,this.hdr*(.88+.43*hot));
+    }
+    if (hot>.22 && this.lod>.45) {
+      // Vapor leaves at an oblique angle, then rises and bends downwind.
+      const lift = .38 + hot*.68;
+      this.alpha.emit(bx+.058*dx/range,by+.046,bz+.058*dz/range,dx/range*.82+this.windX,
+        lift,dz/range*.82+this.windZ,R(.37,.72),.092,.41+.53*hot,R(-.92,.92),1.9,.48,2,RAMPS.smokeLight);
     }
   }
 
