@@ -2899,7 +2899,9 @@ export class FieldView3D implements BattleView {
         const barrel = v.rig.nextBarrel(e.mount);
         this.lastBarrel.set(key, barrel);
         if (e.shot !== undefined) this.shotBarrels.set(e.shot, barrel);
-        if (this.offscreen(e.x, e.y, 3)) break;
+        // A close camera can frame a high barrel and miss its footprint.
+        // The actual tip is sampled after the new pose, including recoil.
+        if (!v.posed && this.offscreen(e.x, e.y, 3)) break;
         if (st.fam === 'bomb') {
           // poseUnit drives the doors and ammunition from the actual
           // magazine. Gravity release has no firing flash or recoil.

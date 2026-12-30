@@ -70,6 +70,23 @@ test('a high muzzle remains in frame above a culled ground contact and keeps its
   assert.ok(Math.abs(r.dx - .8) < 1e-7 && Math.abs(r.dy + .6) < 1e-7);
 });
 
+test('a posed shooter with a culled footprint still cycles the slide and fires from its high muzzle',()=>{
+  const {view}=scene();
+  let kicked=0;
+  view.offscreen=()=>true;
+  const actor=view.bu.get(1);
+  actor.rig.kick=()=>kicked++;
+  const e={t:'fire',unit:1,mount:0,moduleId:'cannon',x:4,y:8,angle:0,aimX:10,aimY:8,target:2,shot:10};
+  view.handleEvent(e,new Map());
+  assert.equal(kicked,1);
+  assert.equal(view.muzzleQueue.length,1);
+  assert.equal(view.muzzleQueue[0].barrel,2);
+  actor.posed=false;
+  view.handleEvent(e,new Map());
+  assert.equal(kicked,1);
+  assert.equal(view.muzzleQueue.length,1);
+});
+
 test('a rocket salvo shares the first flash tube then advances the rack, including launch pitch', () => {
   const { launches, fire } = scene();
   const a = projectile('rocket','rockets'), b = projectile('rocket','rockets',12);
