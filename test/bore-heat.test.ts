@@ -5,6 +5,27 @@ import {buildFoundryUnit} from '../src/client/proto3d/foundry/index.ts';
 import {CHASSIS_BY_ID} from '../src/shared/parts.ts';
 import {frameDrive} from '../src/shared/frames.ts';
 
+test('both Barrage launchers retain a warm liner without glowing through the heavy grenade sleeve',()=>{
+  const d={chassis:'riot',id:'barrage',name:'Barrage',mobility:frameDrive('riot'),mounts:['grenade','grenade']};
+  const rig=buildFoundryUnit(d,0,false,()=>new T.Mesh());
+  assert.equal(rig.turrets.length,2);
+  for(const gun of rig.turrets){
+    const tip=gun.muzzles[0],slide=tip.parent!.children.find(o=>o instanceof T.Mesh);
+    assert.ok(slide instanceof T.Mesh && gun.boreDiameter);
+    const {machine,position}=slide.geometry.attributes;
+    const reach=tip.position.x/slide.scale.x,r=gun.boreDiameter/(2*slide.scale.y);
+    let liner=0,sleeve=0;
+    for(let i=0;i<position.count;i++){
+      if(machine.getX(i)!==1 || position.getX(i)<.95*reach)continue;
+      const radius=Math.hypot(position.getY(i),position.getZ(i));
+      const warmth=machine.getY(i)/8192;
+      if(radius<r*1.08)liner=Math.max(liner,warmth);
+      if(radius>r*1.55)sleeve=Math.max(sleeve,warmth);
+    }
+    assert.ok(liner>.055 && liner<.09 && sleeve<.025);
+  }
+});
+
 test('each rotating, offset and extended tube heats at its actual lip, with a cool breech', () => {
   for (const [chassis,id] of [
     ['riot','minigun'], ['riot','quad20'], ['goliath','avenger'], ['bastion','twin120'],

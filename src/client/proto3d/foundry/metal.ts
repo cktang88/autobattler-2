@@ -382,13 +382,14 @@ export function cast(source:T.Group,team:number,far:boolean,key='',armorColor?:n
     geo.userData.actuators=parts.some(p=>p.act[0]>=8);
     const machine=new Int16Array(p.length/3*4);
     const crowns:T.Vector3[]=source.userData.crowns??[new T.Vector3(1,0,0)];
+    const crownResponse=source.userData.crownResponse??1;
     for(const {start,end,act} of parts){
       if(act[0]===1){
         for(let i=start;i<end;i++){
           const heat=crownHeat(crowns,source.userData.boreRadius,p[i*3],p[i*3+1],p[i*3+2]);
           if(heat>0){
             machine[4*i]=1;
-            machine[4*i+1]=Math.round(8192*heat);
+            machine[4*i+1]=Math.round(8192*heat*crownResponse);
           }
         }
         continue;

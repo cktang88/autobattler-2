@@ -159,6 +159,9 @@ function accelerator(rig:Projector,side:number){
 // chamber. An exposed recoil tube returns between the two cast runners.
 function launcher(rig:Projector){
   const {far,section,slide}=rig,m=section(slide)
+  // A low-pressure grenade has little propellant for this much steel.
+  // Retain a warm inner liner while the outer sleeve stays gunmetal.
+  slide.userData.crownResponse=.105
   m.turn('steel',0,0,far?[[146,144],[506,137],[734,97],[966,103],[966,63]]:
     [[83,113],[164,131],[296,134],[454,157],[497,152],[586,117],[622,128],
       [661,123],[727,97],[809,96],[835,113],[933,109],[969,96],[968,63]],34)
