@@ -195,10 +195,13 @@ window.film = ({key, team, seed, frames, sub=1, angle, quality, poseOnly, after=
   cam.yaw = cam.tyaw = yaw;
   lift=0;
   let tracking;
-  for (let i=1-tick; i<frames-lead; i++) {
+  // A clip starting at the first tick has no warm-up. Fit the camera
+  // on the spawn pose so the first shot already uses the right LOD.
+  const first = lead === tick-1 ? -tick : 1-tick;
+  for (let i=first; i<frames-lead; i++) {
     // Let the dying target and tracers finish in real time after the
     // final simulation step. Never enqueue the final hit a second time.
-    const advancing=!b.done;
+    const advancing=i!==-tick && !b.done;
     // The draw interpolates the preceding snapshot. Track the previous
     // simulation point for culling, then the actual rig for projection.
     const x = a.x, y = a.y;
@@ -228,6 +231,7 @@ window.film = ({key, team, seed, frames, sub=1, angle, quality, poseOnly, after=
       if (poseOnly || i < -lead) { view.syncCamera(); view.layer.flush(); }
       else render(units);
     };
+    if (i===-tick) { view.drawBattle(b,0); continue; }
     if (advancing) view.pushEvents(b.events);
     for(let sample=0; sample<sub; sample++) {
       view.drawBattle(b,DT/sub);
