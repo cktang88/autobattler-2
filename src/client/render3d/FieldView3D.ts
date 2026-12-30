@@ -1,5 +1,5 @@
 import { rocketPitch } from './fireControl.ts';
-import { fitToolStroke } from './toolReach.ts';
+import { fitToolStroke, seatTool } from './toolReach.ts';
 import { Booster } from './booster.ts';
 import { GravityRelease, dispenserCell } from './gravity-release.ts';
 import { ordnanceScale } from './ordnance.ts';
@@ -3016,7 +3016,7 @@ export class FieldView3D implements BattleView {
             const vis = st.def?.visual;
             const tool = this.toolOrigin;
             const paired = tool?.target === e.unit && tool.moduleId === e.moduleId;
-            const {x, y:z} = e;
+            const {x, y:z,unit:victimId} = e;
             // Get the contact after this frame's lunge. A saw bites at its
             // rim, even if the target's simulation centre is metres away.
             // Collateral hits stay on their own victims.
@@ -3035,7 +3035,10 @@ export class FieldView3D implements BattleView {
               }
             };
             const wrist = paired && this.bu.get(tool.unit)?.rig.turrets?.[tool.mount];
-            if (wrist && wrist.thrust) this.contacts.push(wrist,emit);
+            if (wrist && wrist.thrust) this.contacts.push(wrist,emit, this.cam.k < 32 ? undefined : closing=>{
+              const attacker=this.posedRig(tool.unit), victim=this.posedRig(victimId);
+              if(attacker && !attacker.inFormation && victim)seatTool(attacker,tool.mount,victim,closing);
+            });
             else this.afterPose.push(emit);
             break;
           }

@@ -9,14 +9,14 @@ const groups = new WeakMap<T.BufferGeometry,T.Box3[]>();
 const inverse = new T.Matrix4(), ray = new T.Ray(), end = new T.Vector3();
 const corner = new T.Vector3(), a = new T.Vector3(), b = new T.Vector3(), c = new T.Vector3();
 
-function intersects(geo:T.BufferGeometry, world:T.Matrix4, from:T.Vector3, to:T.Vector3) {
+function intersects(geo:T.BufferGeometry, world:T.Matrix4, from:T.Vector3, to:T.Vector3, nearest?:T.Vector3) {
   if (!geo.boundingBox) geo.computeBoundingBox();
   if (!geo.boundingBox || geo.boundingBox.isEmpty()) return false;
   inverse.copy(world).invert();
   ray.origin.copy(from).applyMatrix4(inverse);
   end.copy(to).applyMatrix4(inverse);
   ray.direction.subVectors(end,ray.origin);
-  const distance2 = ray.direction.lengthSq();
+  let distance2 = ray.direction.lengthSq(), hit=false;
   if (distance2 < 1e-12) return false;
   ray.direction.normalize();
   if (!ray.intersectsBox(geo.boundingBox)) return false;
@@ -40,10 +40,17 @@ function intersects(geo:T.BufferGeometry, world:T.Matrix4, from:T.Vector3, to:T.
       a.fromBufferAttribute(pos,indices ? indices[j] : j);
       b.fromBufferAttribute(pos,indices ? indices[j+1] : j+1);
       c.fromBufferAttribute(pos,indices ? indices[j+2] : j+2);
-      if (ray.intersectTriangle(a,b,c,false,corner) && corner.distanceToSquared(ray.origin)<distance2) return true;
+      if (!ray.intersectTriangle(a,b,c,false,corner)) continue;
+      const d=corner.distanceToSquared(ray.origin);
+      if(d>=distance2)continue;
+      if(!nearest)return true;
+      distance2=d;
+      nearest.copy(corner);
+      hit=true;
     }
   }
-  return false;
+  if(hit) nearest!.applyMatrix4(world);
+  return hit;
 }
 
 export interface Solids {
@@ -70,6 +77,23 @@ export interface Pose {
   meshMatrix(index:number, out:T.Matrix4):void;
 }
 const world = new T.Matrix4();
+const nearest = new T.Vector3();
+/** The same local boxes serve close combat. Shorten the open segment
+ * with each hit so the first solid presented by the victim always wins,
+ * even when its moving fender and hull use different local scales. */
+export function toolStop(parts:Solids,pose:Pose,from:T.Vector3,to:T.Vector3) {
+  let hit=false;
+  for(let i=0;i<parts.meshes.length;i++){
+    const mesh=parts.meshes[i];
+    if(parts.owner[i]!==-1 || (mesh.material as T.Material).transparent || !mesh.geometry.attributes.position)continue;
+    pose.meshMatrix(i,world);
+    if(!intersects(mesh.geometry,world,from,to,nearest))continue;
+    to.copy(nearest);
+    hit=true;
+  }
+  return hit;
+}
+
 export function obstacle(parts:Solids, pose:Pose | undefined, gun:number, from:T.Vector3, to:T.Vector3, saddle?:string) {
   for (let j=0;j<parts.meshes.length;j++) {
     const m=parts.meshes[j];

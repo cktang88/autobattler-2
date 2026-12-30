@@ -47,3 +47,40 @@ test('paused, replaced and skipped tool events cannot duplicate or leak into a n
   queue.clear();
   queue.flush(.1);
 });
+
+test('a long throw is measured on approach and at contact, skipping duplicate work on slow frames',()=>{
+  const [t]=wrists();
+  const q=new ToolContacts();
+  for(const fps of [10,20,60,144]){
+    const order:string[]=[];
+    recoilKick(t);
+    q.push(t,()=>order.push('hit'),closing=>order.push(closing?'approach':'seat'));
+    for(let j=0;j<fps;j++){
+      recoilRelax(t,1/fps);
+      q.flush(1/fps);
+    }
+    assert.deepEqual(order,fps<=20?['seat','hit']:['approach','seat','hit']);
+  }
+});
+
+test('tool travel stops on the first moving guard regardless of mesh order or object scales',async()=>{
+  const { toolStop } = await import('../src/client/render3d/bore-clearance.ts');
+  const plate = ()=>new T.Mesh(new T.BoxGeometry(1,1,1));
+  const long=plate(),lip=plate(),other=plate();
+  long.position.x=3.8;
+  lip.position.x=2.14;
+  lip.scale.set(.28,.7,.3);
+  other.position.x=1.1;
+  for(const meshes of [[long,other,lip],[lip,long,other]]){
+    const parts={meshes,owner:meshes.map(m=>m===other?0:-1)};
+    const pose={meshMatrix:(i:number,m:T.Matrix4)=>{meshes[i].updateMatrix();m.copy(meshes[i].matrix);}};
+    const a=new T.Vector3(),b=new T.Vector3(6,0,0);
+    assert.ok(toolStop(parts,pose,a,b));
+    assert.ok(Math.abs(b.x-2)<1e-5);
+    lip.position.y=1;
+    b.set(6,0,0);
+    assert.ok(toolStop(parts,pose,a,b));
+    assert.ok(Math.abs(b.x-3.3)<1e-5);
+    lip.position.y=0;
+  }
+});

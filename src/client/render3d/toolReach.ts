@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {toolStop} from './bore-clearance.ts';
 import type { Rig } from './units-adapter.ts';
 import type { Turret } from '../proto3d/weapons3d.ts';
 
@@ -60,4 +61,31 @@ export function setToolTravel(tool:Turret,scale:number,reach:number,height:numbe
   const stroke = T.MathUtils.clamp(Math.hypot(x,y)-tip.x,.12,tool.ramLimit ?? 1.005);
   tool.cycle.stroke = -stroke;
   tool.cycle.contactPitch = Math.asin(T.MathUtils.clamp(y/(tip.x+stroke),Math.sin(tool.cutterDip),Math.sin(.235)));
+}
+
+
+const from = new T.Vector3(), to = new T.Vector3(), contact = new T.Vector3();
+/** At peak extension both interpolated poses are available. The deck
+ * estimate chooses the incline. Now stop the slide against the actual
+ * first surface, including rotating tracks and raised armor. This only
+ * runs on a visible, close-up contact, never on each simulation tick. */
+export function seatTool(attacker:Rig,mount:number,victim:Rig,closing=false) {
+  const t=attacker.turrets[mount], cycle=t?.cycle;
+  if(!t?.thrust || !cycle || cycle.stroke>=0 || attacker.frozen || victim.frozen) return;
+  const tip=attacker.muzzleWorld(mount,contact);
+  if(!tip)return;
+  const scale=attacker.root.scale.x, dx=t.recoil.position.x;
+  direction.setFromMatrixColumn(t.recoil.matrixWorld,0).normalize();
+  const limit=t.ramLimit ?? (t.cutterDip!==undefined ? 1.005 : t.thrust*1.22);
+  from.copy(tip).addScaledVector(direction,-(dx+.05)*scale);
+  to.copy(tip).addScaledVector(direction,(limit-dx+.03)*scale);
+  if(!toolStop(victim.tpl.solids,victim,from,to))return;
+  const bite=t.spin?.022:.008;
+  const travel=T.MathUtils.clamp(dx+(to.sub(tip).dot(direction)+bite)/scale,.009,limit);
+  if(closing ? travel >= -cycle.stroke : Math.abs(dx-travel)<.002)return;
+  // Keep the release continuous from the new stop. At a slow frame rate
+  // the sample immediately after contact may already be recovering.
+  cycle.stroke=-travel;
+  if(!closing)t.recoil.position.x=travel;
+  attacker.update(0);
 }
