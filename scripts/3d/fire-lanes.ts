@@ -3,25 +3,12 @@
 import { distances, sectors, laneKey } from '../../src/shared/sim/lanes.ts';
 import * as T from 'three';
 import { buildFoundryUnit, foundryScale } from '../../src/client/proto3d/foundry/index.ts';
-import { CHASSIS, MODULE_BY_ID } from '../../src/shared/parts.ts';
-import { frameDrive, frameGuns, frameErrors } from '../../src/shared/frames.ts';
+import { MODULE_BY_ID } from '../../src/shared/parts.ts';
 import { flyHeight } from '../../src/client/render/tilt.ts';
 import { solidsFor, obstruction } from '../../src/client/render3d/bore-clearance.ts';
 import { layGun, rocketPitch } from '../../src/client/render3d/fireControl.ts';
-import type { Design } from '../../src/shared/types.ts';
+import { serviceFits } from './service-fits.ts';
 
-const all:Design[]=[];
-for(const ch of CHASSIS) {
-  const d:Design={id:ch.id,name:ch.id,chassis:ch.id,mobility:frameDrive(ch.id),mounts:[]};
-  function visit(i:number) {
-    if(i===ch.mounts.length) {
-      if(d.mounts.some(Boolean) && !frameErrors(d).length) all.push({...d,mounts:[...d.mounts]});
-      return;
-    }
-    for(const id of [null,...frameGuns(ch.id,i)]) { d.mounts[i]=id;visit(i+1); }
-  }
-  visit(0);
-}
 const at=new T.Vector3();
 const route=new T.Line3(), nearest=new T.Vector3(), neighbor=new T.Vector3();
 function crossesCar(t:T.Group, other:T.Group, radius:number) {
@@ -41,7 +28,7 @@ function encode(values:number[]) {
   return unique.get(profile)!;
 }
 const modes = process.argv.slice(2);
-for(const d of all) {
+for(const d of serviceFits) {
   if(modes.length && !modes.includes(d.chassis))continue;
   const key=laneKey(d.chassis,d.mounts.filter((id):id is string=>!!id),d.mounts.findIndex(Boolean));
   if(rows.has(key))continue;

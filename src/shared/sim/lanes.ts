@@ -7,3 +7,9 @@ export const laneKey = (chassis:string,guns:string[],first:number)=>{
   const offset=chassis==='centipede' && first===1 ? '-/' : '';
   return chassis+'/'+offset+guns.join('/');
 };
+
+// A single gun can occupy either shoulder. Keep empty leading and
+// interior stations, including the equipment bay between two weapons.
+export function pinKey(chassis:string, drive:string, slots:(string|null)[]) {
+  return chassis+'/'+drive+'/'+slots.join(',').replace(/,+$/,'');
+}
