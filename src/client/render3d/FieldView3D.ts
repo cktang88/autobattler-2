@@ -1552,7 +1552,7 @@ export class FieldView3D implements BattleView {
       // changing tangent between each station and its moving trunnion.
       const hull=u.design.chassis;
       const stabilized=(drive && (hull==='lance'||hull==='monolith') && eccentricBore(drive)) ||
-        hull==='petrel' || (hull==='leviathan' && def?.id==='siege240') ||
+        hull==='arachne' || hull==='petrel' || (hull==='leviathan' && def?.id==='siege240') ||
         ((hull==='goliath'||hull==='carrier') && (def?.id==='avenger'||def?.id==='cannon'));
       let track: THREE.Vector3 | undefined;
       // The simulation slews towards a candidate before it enters range.
@@ -1562,8 +1562,7 @@ export class FieldView3D implements BattleView {
           def.projectile !== 'melee' && !def.resupply) {
         const id = m.target >= 0 ? m.target : this.battle?.preaimTarget(u.id, i) ?? -1;
         const target = id >= 0 ? byId.get(id) : undefined;
-        const shoulder=drive.shoulderArc && (u.design.chassis==='titan' ||
-          (drive.host===undefined && (u.design.chassis==='warlord' || u.design.chassis==='arachne')));
+        const shoulder=drive.shoulderArc && (hull==='titan' || (drive.host===undefined && hull==='warlord'));
         if (def.projectile==='rocket' && !u.flying) {
           if (target?.alive) rig.elevate(i,rocketPitch(Math.hypot(target.x-x,target.y-y)),dt,9);
           else rig.elevate(i,0,dt,5);
@@ -1598,7 +1597,11 @@ export class FieldView3D implements BattleView {
             track.z=clamp(track.z,-2,FIELD_H+2);
           }
           const victim=ray && this.bu.get(id)?.rig;
-          const tip=victim && hadPose && rig.muzzleWorld(i,_v3b,rig.peekBarrel(i));
+          // The Weaver can open up on the first visible tick. Before
+          // a muzzle transform exists, use its resting station to find
+          // the near face of the target for both the keel and the crown.
+          const tip=victim && (hadPose ? rig.muzzleWorld(i,_v3b,rig.peekBarrel(i))
+            : hull==='arachne' && _v3b.set(ox,0,oz));
           if (victim && tip) {
             const r=contactRadius(target,victim), len=Math.hypot(track.x-tip.x,track.z-tip.z);
             if (len>r) {
