@@ -2,12 +2,54 @@ import type {AirframeTools} from './aviation.ts'
 import type {Frame,Point,Surface} from './hulls.ts'
 import {aircraftSkin} from './aircraftSkin.ts'
 
+// Shoulder inlet. The lip advances over the centre of the throat, then
+// sweeps aft into the outer wing. Carry that same curve into the splitter
+// and the inner wall so there is an actual shadow under the overhang.
+function inlet(t:AirframeTools,far:boolean,s:number){
+  const {shell}=t
+  const count=far?6:18
+  function section(u:number){
+    const arch=(1-u*u)**.68
+    const x=.132-.043*u+.067*arch
+    const floor=.212-.011*u-.003*u*u
+    const z=.154+.082*u
+    const roof=floor+.042*arch
+    const p=(dx:number,y:number):Point=>[x+dx,y,z]
+    return {p,floor,roof,arch}
+  }
+  function strip(tag:Surface,profile:(row:ReturnType<typeof section>)=>Point[],width=1){
+    shell(tag,Array.from({length:count+1},(_,i)=>profile(section((2*i/count-1)*width))),s)
+  }
+  strip('armor',({p,roof,arch})=>[
+    p(-.133,.231-.022*(1-arch)),p(-.073,roof+.003),p(-.024,roof+.007),
+    p(.001,roof+.002),p(-.008,roof-.005),p(-.054,roof-.006),p(-.117,.216)])
+  strip('recess',({p,roof,floor})=>[p(-.062,floor-.004),p(-.063,roof),
+    p(-.026,roof-.004),p(-.027,floor-.004)],.955)
+  strip('steel',({p,floor,arch})=>[p(-.041,floor-.013),p(-.03,floor+.004),
+    p(.024,floor),p(.079*arch+.024,floor-.024),p(.009,floor-.032)])
+  if(far)return
+  strip('steel',({p,roof})=>[p(-.021,roof+.007),p(-.006,roof+.006),
+    p(.002,roof+.002),p(-.004,roof-.005),p(-.011,roof-.002)])
+  strip('trim',({p,roof})=>[p(-.008,roof+.005),p(-.003,roof+.005),
+    p(.001,roof+.003),p(-.005,roof+.002)],.901)
+  // Two compressor paths share a single aperture. Shadow the splitter
+  // and give each side its own pair of inlet guide vanes.
+  for(const u of [-.64,-.34,0,.34,.64]){
+    const w=u===0?.034:.012
+    shell('steel',[-w,w].map(d=>{
+      const {p,floor,roof}=section(u+d)
+      const dx=u===0?-.001:-.016
+      return [p(-.031,floor),p(-.031,roof),p(dx-.004,roof-.004),p(dx,floor+.001)]
+    }),s)
+  }
+}
+
 // A deep penetration wing. The centre pressure cabin and the two bays
 // are structurally separate. Each shoulder draws air into a recessed
 // pair of ducts above the magazine, then hides the turbine discharge in
 // a broad ceramic-lined trough. Nothing projects above the intake lips.
 export function penetrator(t:AirframeTools,far:boolean){
-  const {disc,shell,loft}=t
+  const {disc,shell}=t
   const {pod,jacket,foil,greenhouse,lens,shaft,wheelWell}=aircraftSkin(t,far)
   const keel:Frame[]=[[-.463,.127,.157,.008],[-.357,.103,.187,.068],
     [-.23,.068,.204,.084],[-.064,.043,.227,.091],
@@ -21,9 +63,9 @@ export function penetrator(t:AirframeTools,far:boolean){
     [.18,.181,.253,.078],[.242,.17,.241,.085],[.311,.163,.213,.07]]
   pod('steel',crown,1,.56,far?8:18)
   jacket('armor',crown.slice(0,6),-.936,.936,1,.004,.56)
-  greenhouse([[.196,.214,.252,.069],[.252,.206,.254,.078],
-    [.287,.196,.251,.077],[.339,.178,.232,.064],
-    [.381,.17,.193,.037]],[1,3],true)
+  greenhouse([[.203,.214,.252,.057],[.258,.206,.254,.064],
+    [.287,.196,.251,.068],[.347,.178,.224,.052],
+    [.397,.166,.187,.024]],[1,3],true)
   if(!far){
     // A faired satellite link and two service hatches lie along the
     // spine. No blade aerial above the skin of the airframe.
@@ -33,10 +75,13 @@ export function penetrator(t:AirframeTools,far:boolean){
     jacket('armor',radome,-1.297,1.297,1,.005,.6)
     jacket('recess',radome.slice(1,3),-.296,.29,1,.009,.6)
     jacket('steel',radome.slice(1,3),-.245,.244,1,.011,.6)
-    for(const x of [.107,.164]){
-      disc('steel',x,.249,0,.021,.006,20)
-      disc('armor',x,.254,0,.016,.003,20)
-      disc('trim',x+.007,.256,0,.002,.002,7)
+    const hatch:Frame[]=[[.121,.229,.253,.023],[.151,.232,.261,.048],
+      [.201,.229,.262,.056],[.235,.237,.255,.043]]
+    pod('steel',hatch,1,.58,16)
+    jacket('armor',hatch,-1.116,1.116,1,.004,.58)
+    for(const s of [-1,1]){
+      shaft('steel',[.149,.259,.034],[.205,.26,.039],.003,s,8)
+      shaft('trim',[.151,.262,.034],[.173,.262,.036],.0016,s,6)
     }
     pod('steel',[[.313,.089,.133,.04],[.348,.087,.151,.048],[.414,.123,.154,.027]],1,.57,14)
     pod('glass',[[.329,.088,.103,.027],[.363,.086,.122,.038],[.403,.113,.142,.023]],1,.63,14)
@@ -83,8 +128,8 @@ export function penetrator(t:AirframeTools,far:boolean){
     // Its lower edges form the doors of the adjacent landing gear bogies.
     const nacelle:Frame[]=[[-.297,.103,.156,.072,.153],[-.209,.074,.188,.096,.153],
       [-.105,.066,.224,.095,.154],[.006,.062,.242,.09,.147],
-      [.101,.066,.248,.086,.139],[.178,.079,.217,.077,.126],
-      [.238,.092,.193,.066,.12],[.306,.105,.181,.034,.112]]
+      [.101,.066,.219,.086,.139],[.178,.079,.198,.077,.126],
+      [.238,.092,.188,.066,.12],[.306,.105,.181,.034,.112]]
     pod('steel',nacelle,s,.54,far?8:20)
     jacket('armor',nacelle.slice(1),-.969,1.171,s,.004,.54)
     jacket('armor',nacelle.slice(1),1.679,3.669,s,.004,.54)
@@ -101,21 +146,12 @@ export function penetrator(t:AirframeTools,far:boolean){
     }
     slot('recess',-.238,.067,.204,.031)
     slot('heat',-.24,.059,.196,.008)
-    const hood:Frame[]=[[-.246,.194,.207,.077,.151],[-.178,.19,.231,.079,.153],
-      [-.067,.194,.248,.074,.149],[.054,.201,.264,.077,.147],
-      [.136,.205,.276,.071,.148],[.177,.208,.272,.063,.14]]
-    pod('armor',hood,s,.57,far?7:18)
-    const mouth:Frame[]=[[.153,.202,.273,.069,.144],[.192,.193,.267,.067,.14],
-      [.23,.194,.249,.062,.131]]
-    jacket('steel',mouth,-1.839,1.918,s,.004,.61)
-    pod('recess',[[.171,.201,.267,.065,.141],[.181,.202,.263,.064,.14]],s,.56,far?6:16)
+    const hood:Frame[]=[[-.246,.171,.207,.077,.151],[-.178,.172,.222,.081,.153],
+      [-.085,.185,.238,.083,.158],[.019,.188,.246,.079,.154],
+      [.091,.19,.254,.068,.141],[.138,.194,.256,.043,.123]]
+    pod('armor',hood,s,.78,far?8:22)
+    inlet(t,far,s)
     if(!far){
-      jacket('armor',mouth,-1.38,1.027,s,.009,.61)
-      jacket('trim',mouth.slice(1),-.951,.927,s,.01,.61)
-      for(let i=-2;i<=2;i++){
-        const z=.141+.021*i
-        loft('steel',[[.18,.209,.262,.002,z],[.21,.203,.254,.002,z-.004]],s,.23)
-      }
       // Overlapping thermal shields divide the throat and continue
       // down each side of the exhaust trough.
       for(const z of [.074,.146,.223]){
@@ -132,12 +168,16 @@ export function penetrator(t:AirframeTools,far:boolean){
           shaft('steel',[x,a+.014,z],[x+.022,a+.021,z],.005,s,7)
         }
       }
-      jacket('steel',hood.slice(1,5),-.741,.883,s,.004,.57)
-      jacket('armor',hood.slice(2,5),-.693,.793,s,.008,.57)
-      jacket('recess',hood.slice(1,3),-.428,.626,s,.011,.57)
-      for(let i=0;i<6;i++){
-        const x=-.17+.017*i,y=.242+.0026*i
-        shaft('steel',[x,y,.111],[x+.005,y+.003,.193],.0042,s,7)
+      jacket('steel',hood.slice(1,5),-.741,.883,s,.003,.78)
+      jacket('armor',hood.slice(2,5),-.693,.793,s,.005,.78)
+      // Flush heat exchanger over each plenum. Follow the curved skin
+      // all the way to the hinge rather than bridging it with a box.
+      jacket('recess',hood.slice(1,3),-.428,.626,s,.005,.78)
+      const row=(q:number,rise:number):Frame=>[-.178+.093*q,.172+.013*q,
+        .222+.016*q+rise,.081+.002*q,.153+.005*q]
+      for(let i=0;i<7;i++){
+        const q=.036+.137*i
+        jacket('steel',[row(q,0),row(q+.087,.003)],-.405,.599,s,.006,.78)
       }
       jacket('team',nacelle.slice(3,7),.624,1.091,s,.008,.54)
       // The inner wing's spoiler has two panels and a scissor link
