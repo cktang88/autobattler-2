@@ -198,3 +198,18 @@ test('pulse apertures preheat on approach and do not go dark at the instant of r
     assert.equal(t.charge,0);
   }
 });
+
+test('the launch shunt closes before the first slug but opens on discharge and stays clear during feed',async()=>{
+  const {prepareWeapon,recoilKick}=await import('../src/client/proto3d/weapons3d.ts');
+  for(const shot of ['beam','shell'] as const){
+    const gun={shot,heat:0,charge:0,rate:5,r:.2,recoil:new T.Group()} as import('../src/client/proto3d/weapons3d.ts').Turret;
+    prepareWeapon(gun,0,false,false,.2,undefined,1,0,true);
+    assert.ok(gun.charge!>.94);
+    recoilKick(gun);
+    prepareWeapon(gun,4.95,true,false,.05,undefined,0,0,true);
+    assert.equal(gun.charge,0);
+    prepareWeapon(gun,.1,false,true,.05,undefined,1,0,true);
+    assert.equal(gun.charge,0);
+    assert.ok(gun.heat!>0);
+  }
+});

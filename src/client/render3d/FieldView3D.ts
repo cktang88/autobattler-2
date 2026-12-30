@@ -1674,9 +1674,12 @@ export class FieldView3D implements BattleView {
         // live without lighting the mechanical slugs in other railguns.
         const emitter=def?.visual==='plasma'||def?.projectile==='beam'||
           def?.projectile==='orb'||def?.projectile==='lightning';
+        // Closing a launch shunt also takes time. Only optical emitters
+        // get a luminous primer and a post-release field, never a slug.
+        const accelerator=def?.id==='gauss'||def?.id==='railgun'||def?.id==='lightrail';
         let preheat=0;
         if (m.target<0 && hadPose && u.stun<=0 && u.disarm<=0 && !m.reloading && m.cooldown<.31 &&
-            !drive.atStop && emitter && def.range) {
+            !drive.atStop && (emitter||accelerator) && def.range) {
           const id=this.battle?.preaimTarget(u.id,i)??-1;
           const next=id<0 ? undefined : byId.get(id);
           if (next?.alive) {
@@ -1686,7 +1689,8 @@ export class FieldView3D implements BattleView {
             preheat=teslaCharge(m.cooldown,.66*gap);
           }
         }
-        prepareWeapon(drive,m.cooldown,tracking,!!m.reloading,dt,def?.ramp ? m.focus??null : undefined,preheat,emitter?m.flash:0);
+        prepareWeapon(drive,m.cooldown,tracking,!!m.reloading,dt,def?.ramp ? m.focus??null : undefined,
+          preheat,emitter?m.flash:0,accelerator);
         // A short bolt vacates the mouth almost immediately. Keep the
         // hot optic on the recoiling slide as its field collapses.
         const hotBolt=pulseWeapon(def?.id) && m.flash>0;
