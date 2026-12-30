@@ -37,11 +37,13 @@ export function runningGear(drive: string, seed: number, far: boolean, variant =
   // replaceable pads share one animated link, including on the return arc.
   const fieldGun=variant==='siegeplat';
   const train=variant==='centipede'
-  const forgedShoe=!far && (train||fieldGun||variant==='crab'||drive==='megatracks'||variant==='colossus'||variant==='bastion'||variant==='juggernaut');
+  const riot=variant==='riot'
+  const lined=train||riot
+  const forgedShoe=!far && (lined||fieldGun||variant==='crab'||drive==='megatracks'||variant==='colossus'||variant==='bastion'||variant==='juggernaut');
   const shoe=forgedShoe ? new T.ExtrudeGeometry(new T.Shape([
     [-.46,-.19],[-.38,-.34],[-.17,-.34],
     // Crown the grouser so the leading corner clears the ground on turn-in.
-    ...train?[[-.12,-.465],[0,-.50],[.12,-.465]]:[[-.12,-.50],[.12,-.50]],
+    ...lined?[[-.12,-.465],[0,-.50],[.12,-.465]]:[[-.12,-.50],[.12,-.50]],
     [.19,-.34],[.4,-.34],[.46,-.15],[.41,.29],[-.37,.29],
   ].map(([x,y])=>new T.Vector2(x,y))),{depth:1,bevelEnabled:false}).translate(0,0,-.5) : cube;
   const boss=forgedShoe ? new T.CylinderGeometry(1,1,1,8) : cyl;
@@ -50,9 +52,9 @@ export function runningGear(drive: string, seed: number, far: boolean, variant =
   // Lathed flanges and dished covers share a section across each truck.
   // Local radius and depth are fractions of the underlying road wheel.
   const flange=new T.LatheGeometry([[.46,-.01],[.65,.085],[.79,.134],[.89,.1],[.924,-.056]]
-    .reverse().map(([r,w])=>new T.Vector2(r,w)),forgedShoe&&!train?24:18)
+    .reverse().map(([r,w])=>new T.Vector2(r,w)),forgedShoe&&!lined?24:18)
   const bell=new T.LatheGeometry([[.05,.247],[.34,.247],[.436,.166],[.453,.033],[.53,.011],[.547,-.08]]
-    .reverse().map(([r,w])=>new T.Vector2(r,w)),forgedShoe&&!train?18:14)
+    .reverse().map(([r,w])=>new T.Vector2(r,w)),forgedShoe&&!lined?18:14)
   let motion:Drive|undefined
   // Radius zero tags the sprung frame. A nonzero span blends each arm
   // from full load at its inboard pivot to the fixed outboard knuckle.
@@ -835,16 +837,17 @@ export function runningGear(drive: string, seed: number, far: boolean, variant =
         }
         plug(cyl,'recess',0,0,0,.922,.085)
         // On the siege train only the removable hubcap is painted.
-        const forged=fieldGun||variant==='crab'||variant==='juggernaut'||variant==='leviathan'||variant==='goliath'||variant==='titan'||variant==='citadel'||variant==='centipede'||variant==='colossus'||variant==='bastion'||armoredAxle
+        const forged=fieldGun||lined||variant==='crab'||variant==='juggernaut'||variant==='leviathan'||variant==='goliath'||variant==='titan'||variant==='citadel'||variant==='colossus'||variant==='bastion'||armoredAxle
         plug(flange,bearing||forged?'steel':'armor',0,0,0,1,1)
         plug(bell,powered||forged?'steel':'armor',0,0,0,powered?1.18:.82,powered?.98:.74)
         plug(cap,forged?'armor':'steel',0,0,powered?.243:.182,powered?.31:.211,.063)
         plug(nut,'recess',0,0,powered?.277:.218,powered?.145:.116,.039)
         // Roller covers are deliberately quieter than the inspection
         // sockets around the final drive. Keep a dark annulus on all three.
-        const count=powered?8:6
+        const count=powered?8:bearing&&riot?3:6
         for(let i=0;i<count;i++){
           const a=i*2*Math.PI/count+.081
+          if(bearing&&riot)plug(nut,'recess',a,.711,.111,.139,.076)
           if(!bearing)plug(nut,powered?'steel':'recess',a,.71,.102,powered?.067:.114,.082)
           if(powered||heavy)plug(nut,powered?'trim':'steel',a,powered?.465:.29,powered?.198:.185,.048,.068)
         }
@@ -883,7 +886,7 @@ export function runningGear(drive: string, seed: number, far: boolean, variant =
       }
       // A closed loop of equal pitch links runs over both sprockets.
       // The flexible inner belt stays continuous behind the steel shoes.
-      if(train){
+      if(lined){
         part(suspension,trainLiner(half,far),'rubber',mid,trackY,z,1,1,width*(far?1.89:1.77))
         if(far)continue
       }
@@ -892,15 +895,15 @@ export function runningGear(drive: string, seed: number, far: boolean, variant =
       for(let i=0;i<count;i++){
         const d=(i+.5)*pitch
         const {x,y,angle}=shoeAt(d,half)
-        if(!train)part(suspension,cube,'rubber',mid+x,y,z,pitch*1.09,.019,width*1.77).rotation.z=angle
+        if(!lined)part(suspension,cube,'rubber',mid+x,y,z,pitch*1.09,.019,width*1.77).rotation.z=angle
         if(far)continue
         motion=[mid,half,-d,z]
         // A polished guide face reads as one white strip under the train
         // at a grazing angle. Keep the phosphate finish between the wheels
         // and let just the individual hinge bosses catch the light.
-        const finish=armoredAxle||train?'recess':i===0&&variant!=='juggernaut'&&variant!=='crab'?'armor':'steel'
-        part(suspension,shoe,finish,mid+x,y,z,pitch*(heavy?1:.79),.029,width*1.89).rotation.z=angle
-        if(heavy){
+        const finish=armoredAxle||lined?'recess':i===0&&variant!=='juggernaut'&&variant!=='crab'?'armor':'steel'
+        part(suspension,shoe,finish,mid+x,y,z,pitch*(heavy||riot?1:.79),.029,width*1.89).rotation.z=angle
+        if(heavy||riot){
           const u=Math.cos(angle),v=Math.sin(angle)
           // Two contact pads either side of the guide gap, and the
           // recessed end connector that carries the hinge pin.
@@ -908,8 +911,11 @@ export function runningGear(drive: string, seed: number, far: boolean, variant =
             part(suspension,cube,'rubber',mid+x+v*.009,y-u*.009,z+side*width*.45,
               pitch*.67,.009,width*.61).rotation.z=angle
           const cx=mid+x+u*pitch*.31, cy=y+v*pitch*.31
-          part(suspension,boss,'steel',cx,cy,z+s*(width*.953-.006),.009,.011,.009).rotation.x=Math.PI/2
-          part(suspension,nut,'recess',cx,cy,z+s*width*.953,.0048,.004,.0048).rotation.x=Math.PI/2
+          if(riot)part(suspension,nut,'steel',cx,cy,z+s*width*.931,.008,.011,.008).rotation.x=Math.PI/2
+          else{
+            part(suspension,boss,'steel',cx,cy,z+s*(width*.953-.006),.009,.011,.009).rotation.x=Math.PI/2
+            part(suspension,nut,'recess',cx,cy,z+s*width*.953,.0048,.004,.0048).rotation.x=Math.PI/2
+          }
         }else {
           const u=Math.cos(angle),v=Math.sin(angle)
           part(suspension,nut,'steel',mid+x+u*pitch*.31,y+v*pitch*.31,

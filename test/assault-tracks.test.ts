@@ -32,25 +32,25 @@ function tracked(chassis:string,id:string,pair:boolean,far:boolean){
 
 // Include the lower tubes at oblique bearings. These pass just over the
 // exposed drive housings and the moving wrist pins of the Riot's blade.
-function traverse(chassis:string,id:string,pair:boolean,far:boolean,r:number){
+function traverse(chassis:string,id:string,pair:boolean,far:boolean,r:number,height=.42){
   const u=tracked(chassis,id,pair,far)
   const meshes:T.Mesh[]=[]
   u.root.traverse(o=>{if(o instanceof T.Mesh&&o.geometry.attributes.position)meshes.push(o)})
   const parts=solidsFor(u,meshes),arc=id==='grenade'
-  // The firing check normally ignores a gun's own bearing. Include it
-  // on the Bastion, whose lower 120 recoils between two separate cheeks.
-  const table=chassis==='bastion'?meshes.findIndex(m=>m.name==='bearing0'):-1
-  if(chassis==='bastion'){
-    assert.ok(table>=0)
-    parts.owner[table]=-1
-  }
+  // Include the trunnion casting, even though runtime clearance accepts
+  // a gun inside its own socket. The lowest rotary flute passes close to
+  // its slew race and two AA batteries converge around a common journal.
+  const table=meshes.findIndex(m=>m.name==='bearing0')
+  assert.ok(table>=0)
+  parts.owner[table]=-1
   const sectors=id==='twin120'?64:16
   for(let j=0;j<sectors;j++)for(const [tube] of u.turrets[0].muzzles.entries()){
-    const angle=j*2*Math.PI/sectors,p=new T.Vector3(r*Math.cos(angle),.42,r*Math.sin(angle))
+    const angle=j*2*Math.PI/sectors,p=new T.Vector3(r*Math.cos(angle),height,r*Math.sin(angle))
     u.animate(.29+.08*tube,.016,1,0)
     u.root.updateMatrixWorld(true)
     for(const t of u.turrets){
       if(arc)t.pitch.rotation.z=artilleryPitch(MODULE_BY_ID.get(id)!,r)
+      if(chassis==='riot'&&t.spin)t.spin.rotation.x=angle*.73
       layGun(t,t.yaw.parent!.matrixWorld,p,tube,arc,t.spin)
       t.yaw.updateMatrixWorld(true)
     }
@@ -62,7 +62,14 @@ function traverse(chassis:string,id:string,pair:boolean,far:boolean,r:number){
       const tag=[id,i,j,tube,pair,far].join('/')
       assert.ok(axis.normalize().dot(v.normalize())>.999999,tag)
       assert.equal(obstruction(parts,undefined,i,t,tube,p,arc),null,tag)
-      if(table>=0&&!pair&&tube===1){
+      if(chassis==='riot'&&t.host!==undefined){
+        const end=new T.Vector3().setFromMatrixPosition(m)
+        const start=new T.Vector3().setFromMatrixPosition(t.pitch.matrixWorld)
+        const back=start.sub(end).dot(axis)
+        start.copy(end).addScaledVector(axis,back)
+        assert.equal(obstacle(parts,undefined,i,start,end)?.name,undefined,tag+' common journal')
+      }
+      if(chassis==='bastion'&&!pair&&tube===1){
         const jacket=t.muzzles[tube].position.y-.114
         const start=new T.Vector3(.201,jacket,0).applyMatrix4(t.pitch.matrixWorld)
         const end=new T.Vector3(.971,jacket,0).applyMatrix4(t.pitch.matrixWorld)
@@ -75,6 +82,20 @@ function traverse(chassis:string,id:string,pair:boolean,far:boolean,r:number){
 test('Riot clears a low target at two cells on every bearing at full blade lift',()=>{
   for(const id of ['quad20','shotgun','flechette','grenade','tesla','minigun','concussion'])
     for(const pair of [false,true])for(const far of [true,false])traverse('riot',id,pair,far,2)
+})
+
+test('Riot converging AA tubes clear the common journal against low aircraft',()=>{
+  for(const far of [true,false])traverse('riot','quad20',true,far,2,2.3)
+})
+
+test('Riot linked shoes and distant belt give the same ground datum under both gun pins',()=>{
+  const near=tracked('riot','minigun',true,false)
+  const far=tracked('riot','minigun',true,true)
+  for(const [i,t] of near.turrets.entries()){
+    const a=t.pitch.getWorldPosition(new T.Vector3())
+    const b=far.turrets[i].pitch.getWorldPosition(new T.Vector3())
+    assert.ok(a.distanceTo(b)<1e-6,'track LOD shifted gun '+i)
+  }
 })
 
 test('Riot keeps both blade rams pinned as the plow rises above the leading sprockets',()=>{
