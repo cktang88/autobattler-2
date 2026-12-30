@@ -3,6 +3,7 @@ import { ejecta } from '../proto3d/ejecta.ts';
 // origin, plus a shore-distance mask driving the animated water drawn around it here. Purely visual, like every map.
 
 import { bastionWorks, weatherBastion } from './bastionWorks.ts';
+import { lockWash } from '../proto3d/seaLocks.ts';
 import { landmarks } from '../proto3d/landmarks.ts';
 import { applyRelief } from '../proto3d/terrain3d.ts';
 import * as THREE from 'three';
@@ -15,7 +16,7 @@ const SHORE_EXT = 110;
 const WATER_Y = -0.8;
 const WATER_SIZE = 1400;
 
-function waterMaterial(shore: THREE.Texture, surface: THREE.Texture): THREE.MeshStandardMaterial {
+function waterMaterial(shore: THREE.Texture, surface: THREE.Texture, locks: boolean): THREE.MeshStandardMaterial {
   const time = { value: 0 };
   const m = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.92, metalness: 0, envMapIntensity: 0.05 });
   m.onBeforeCompile = (sh) => {
@@ -30,6 +31,8 @@ function waterMaterial(shore: THREE.Texture, surface: THREE.Texture): THREE.Mesh
       .replace('#include <map_fragment>', `#include <map_fragment>
         vec2 suv = vec2(vGP.x, -vGP.y) / ${(SHORE_EXT * 2).toFixed(1)} + 0.5;
         float wD = texture2D(shoreMap, clamp(suv, 0.0, 1.0)).r;
+        float lockShade=1.0;
+        ${locks ? lockWash : ''}
         // two drifting layers of the wave texture; a third, huge one keeps the open sea from reading as a repeat
         vec4 s1 = texture2D(surfaceMap, vGP * 0.019 + uTime * vec2(0.0035, 0.0022));
         vec4 s2 = texture2D(surfaceMap, vGP * 0.051 + uTime * vec2(-0.0062, 0.0031));
@@ -54,7 +57,7 @@ function waterMaterial(shore: THREE.Texture, surface: THREE.Texture): THREE.Mesh
         wCol *= 0.66 + 0.7 * s1.g * (0.6 + 0.8 * s2.r);
         // cloud shadow drifting over the water (swell channels only: the foam channel's cells would show as blobs)
         wCol *= 0.8 + 0.3 * smoothstep(0.35, 0.65, s3.g);
-        diffuseColor.rgb = mix(wCol, vec3(.42,.51,.54), wFoam*.67);`)
+        diffuseColor.rgb = mix(wCol*lockShade, vec3(.42,.51,.54), wFoam*.67);`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
         roughnessFactor = mix(roughnessFactor, 0.95, wFoam);`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
@@ -67,7 +70,7 @@ function waterMaterial(shore: THREE.Texture, surface: THREE.Texture): THREE.Mesh
           totalEmissiveRadiance += directionalLights[0].color * pow(max(dot(gN, gH), 0.0), 420.0) * 0.5 * (1.0 - wFoam);
         #endif`);
   };
-  m.customProgramCacheKey = () => 'bakedwater11';
+  m.customProgramCacheKey = () => locks ? 'bakedwater12-locks' : 'bakedwater12';
   m.onBeforeRender = () => { time.value = performance.now() / 1000; };
   return m;
 }
@@ -136,7 +139,7 @@ export async function loadBakedMap(dir: string): Promise<BakedTerrain> {
     for (const t of [mat.map, mat.normalMap, mat.emissiveMap]) if (t) t.anisotropy = 4;
   });
   if (!ground) throw new Error(`baked map ${dir} has no field mesh`);
-  const water = new THREE.Mesh(new THREE.PlaneGeometry(WATER_SIZE, WATER_SIZE).rotateX(-Math.PI / 2), waterMaterial(shore, surface));
+  const water = new THREE.Mesh(new THREE.PlaneGeometry(WATER_SIZE, WATER_SIZE).rotateX(-Math.PI / 2), waterMaterial(shore, surface, dir === 'bastion'));
   water.position.y = WATER_Y;
   water.name = 'tide';
   water.receiveShadow = false;

@@ -1,6 +1,7 @@
 // Off-board installations, in five-metre cells. Build one indexed, shaded
 // batch for the whole map. No simulation entities, animation or shadow pass.
 import * as THREE from 'three';
+import { seaLocks } from './seaLocks.ts';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 export type Biome = 'basin' | 'plains' | 'steppe' | 'bastion';
@@ -104,24 +105,6 @@ export function landmarks(biome: Biome, w: number, h: number) {
       for (let i=0;i<3;i++) slab(x,4.6+i*.46,.7,.22,.14,1.5-.26*i,steel);
     }
   }
-  function dock() {
-    platform(26,1.6,5);
-    for (const offset of [-7,5]) {
-      for (const s of [-1,1]) {
-        const z = s*1.8;
-        strut(vec(offset-2,1.6,z),vec(offset,9,z),.36,rust);
-        strut(vec(offset+2,1.6,z),vec(offset,9,z),.36,rust);
-        strut(vec(offset,9,z),vec(offset,15,z),.23,rust);
-        for (const end of [-8,12]) strut(vec(offset,15,z),vec(offset+end,9,z),.082,zinc);
-        slab(offset+2,9,z,21,.52,.41,rust);
-      }
-      slab(offset-6,8,0,3,1.7,4,steel);
-      slab(offset,15,0,.64,.54,4,rust);
-      slab(offset+3,8.4,0,1.2,.65,4,dark);
-      for (const z of [-.6,.6]) strut(vec(offset+3,8.4,z),vec(offset+3,4,z),.043,dark);
-      slab(offset+3,4,0,.8,.44,2.2,zinc);
-    }
-  }
   // The road meets the first instrument piers just outside playable space.
   // A pair of waist-high rails guides the eye toward the much larger works.
   function checkpoint() {
@@ -150,16 +133,17 @@ export function landmarks(biome: Biome, w: number, h: number) {
 
   for (let i=0;i<4;i++) {
     yaw = i*Math.PI/2;
-    const sea = biome === 'bastion';
-    const distance = (i%2 ? w : h)/2 + (sea ? 56 : 29);
-    const along = (i%2 ? h : w) * (i%2 ? -.16 : .22);
-    if (!sea) {
-      origin.set(along,0,distance-20).applyAxisAngle(vec(0,1,0),yaw);
-      checkpoint();
+    if (biome === 'bastion') {
+      // The sea gates are on the two flanks of the island only.
+      if (i%2 === 0) seaLocks(add);
+      continue;
     }
+    const distance = (i%2 ? w : h)/2 + 29;
+    const along = (i%2 ? h : w) * (i%2 ? -.16 : .22);
+    origin.set(along,0,distance-20).applyAxisAngle(vec(0,1,0),yaw);
+    checkpoint();
     origin.set(along,0,distance).applyAxisAngle(vec(0,1,0),yaw);
-    if (sea) dock();
-    else if (biome === 'basin') refinery();
+    if (biome === 'basin') refinery();
     else if (biome === 'steppe') observatory();
     else {
       // Keep the nearest blade tip below the lowest reverse camera ray.

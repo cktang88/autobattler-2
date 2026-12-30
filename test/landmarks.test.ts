@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Color, Fog, Mesh, PerspectiveCamera, Vector2 } from 'three';
+import { Color, Fog, Mesh, PerspectiveCamera, Raycaster, Vector2, Vector3 } from 'three';
 import { landmarks } from '../src/client/proto3d/landmarks.ts';
 import { bastionWorks } from '../src/client/render3d/bastionWorks.ts';
 import { Horizon } from '../src/client/render3d/horizon.ts';
@@ -29,11 +29,51 @@ test('the working harbor stays outside the field in a single unshadowed batch', 
   assert.equal(works.castShadow,false);
   assert.equal(works.children.length,0);
   assert.ok(works.geometry.index!.count/3<=21000);
+  const ramp=new Raycaster();
+  for(const side of [-1,1]){
+    let previous=0;
+    for(let z=50;z<=67;z+=.25){
+      // Cast below the hoist. The crest of the rock shelf is at 59.58.
+      ramp.set(new Vector3(0,2.3,side*z),new Vector3(0,-1,0));
+      const hit=ramp.intersectObject(works,false)[0];
+      assert.ok(hit,'missing section of slipway');
+      const level=hit.point.y;
+      if(z>50)assert.ok(Math.abs(level-previous)<.18,'step across the tracks');
+      if(z>=55 && z<=60)assert.ok(level>1.1,'rock cuts through apron');
+      if(z===66.5 || z===67)assert.equal(level<-.8,z===67,'slipway misses the waterline');
+      previous=level;
+    }
+  }
   const p=works.geometry.getAttribute('position');
   for(let i=0;i<p.count;i++) {
     const x=Math.abs(p.getX(i)),z=Math.abs(p.getZ(i));
     assert.ok(x>STANDARD_FIELD.h*.5||z>STANDARD_FIELD.w*.5);
     assert.ok(Number.isFinite(p.getY(i)));
+  }
+});
+
+test('both sea gates have continuous foundations, with an open channel between the arms',()=>{
+  const shore=landmarks('bastion', STANDARD_FIELD.h, STANDARD_FIELD.w).children[0] as Mesh;
+  assert.ok(shore.geometry.index!.count/3<8000);
+  const v=shore.geometry.getAttribute('position');
+  for(let i=0;i<v.count;i++){
+    assert.ok(Math.abs(v.getX(i))>2.5,'blocked lock throat');
+    assert.ok(Math.abs(v.getZ(i))<89,'installation detached from island');
+  }
+  // Survey a cross-section from each of the four fixed tower positions
+  // on the imported seawall to the end of its navigation pier.
+  const ray=new Raycaster(), up=new Vector3(0,1,0), down=new Vector3(0,-1,0);
+  for(const side of [-1,1])for(const arm of [-1,1]){
+    const reach=arm===1?84:77;
+    for(let z=59;z<=reach;z+=.5){
+      const x=side*arm*(5.2+Math.max(0,z-68)*.32);
+      ray.set(new Vector3(x,16,side*z),down);
+      const deck=ray.intersectObject(shore,false)[0];
+      assert.ok(deck && deck.point.y>1.4,'gap in pier deck');
+      ray.set(new Vector3(x,-4,side*z),up);
+      const footing=ray.intersectObject(shore,false)[0];
+      assert.ok(footing && footing.point.y<-.8,'footing above water');
+    }
   }
 });
 

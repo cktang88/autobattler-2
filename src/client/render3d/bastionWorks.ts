@@ -181,12 +181,36 @@ export function bastionWorks(): THREE.Mesh {
   // leaves a clear channel below two independent capstans.
   for(const side of [-1,1]) {
     const z=side*54.35;
-    beam(0,.29,z,5.18,.56,8.86,dark);
-    beam(0,.61,z,4.81,.24,7.34,alloy);
+    // The rock shelf reaches y=1.04 under the far side of the hoist.
+    // Keep the track level over that crest before running into the tide.
+    function slipway(start:number,end:number,y0:number,y1:number){
+      const span=Math.hypot(end-start,y1-y0), pitch=side*Math.atan2(y0-y1,end-start);
+      const plate=(x:number,width:number,h:number,level:number,tint:number)=>{
+        const g=new THREE.BoxGeometry(width,h,span).translate(0,level-h/2,0).rotateX(pitch);
+        add(g,tint,x,(y0+y1)*.5,side*(start+end)*.5);
+      };
+      plate(0,4.81,.78,0,alloy);
+      for(const s of [-1,1]){
+        plate(s*1.65,.25,.14,.11,zinc);
+        plate(s*2.29,.26,.34,.16,steel);
+      }
+      // The gap between tracks is free of rails, with shallow traction
+      // ribs in the area above the waterline.
+      for(let i=1;i<5;i++){
+        const u=i/6;
+        add(new THREE.BoxGeometry(2.48,.09,.19).rotateX(pitch),dark,0,
+          y0+(y1-y0)*u+.015,side*(start+(end-start)*u));
+      }
+    }
+    slipway(49.04,53.04,.19,1.29);
+    const apron=side*56.52;
+    beam(0,.49,apron,4.81,1.6,6.96,alloy);
+    slipway(60,68,1.29,-1.21);
     for(const sign of [-1,1]){
-      beam(sign*1.65,.78,z,.25,.13,7.61,zinc);
-      hub(sign*1.15,.73,z+side*2.7,.65,.52,steel,.87);
-      hub(sign*1.15,1.25,z+side*2.7,.64,.12,dark);
+      beam(sign*1.65,1.336,apron,.25,.13,6.96,zinc);
+      beam(sign*2.29,1.28,apron,.26,.34,6.96,steel);
+      hub(sign*1.15,1.29,z+side*2.7,.65,.52,steel,.87);
+      hub(sign*1.15,1.81,z+side*2.7,.64,.12,dark);
     }
     if(side>0) {
       for(const d of [-1,1]){
