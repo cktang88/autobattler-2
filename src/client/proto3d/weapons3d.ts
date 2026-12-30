@@ -73,6 +73,8 @@ export interface Turret {
   feedLeft?: number;
   feedTime?: number;
   muzzles: THREE.Object3D[];
+  /** Live contacts around a single electrical aim point, in muzzle coordinates. */
+  electrodes?: THREE.Vector3[];
   /** spinning barrel cluster (gatling), saw disc or drill: rotated about its local X */
   spin?: THREE.Object3D;
   /** visible ammunition (warheads in a launcher's cells, a missile on its erector, bombs on a rack): the renderer

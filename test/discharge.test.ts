@@ -1,9 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { Vector3 } from 'three';
-import { ArcPath, arcEnergy, discharge } from '../src/client/render3d/discharge.ts';
+import { Mesh, Vector3 } from 'three';
+import { ArcPath, arcEnergy, discharge, readElectrodes } from '../src/client/render3d/discharge.ts';
 import { ordnanceScale } from '../src/client/render3d/ordnance.ts';
-import { MODULE_BY_ID } from '../src/shared/parts.ts';
+import { CHASSIS_BY_ID, MODULE_BY_ID } from '../src/shared/parts.ts';
+import { buildFoundryUnit } from '../src/client/proto3d/foundry/index.ts';
+import { frameDrive } from '../src/shared/frames.ts';
 import { Battle } from '../src/shared/sim/battle.ts';
 import type { Design } from '../src/shared/types.ts';
 
@@ -66,4 +68,26 @@ test('chain contacts carry the struck unit identity through a crowded fight', ()
     }
   }
   assert.fail('expected a multi-target arc');
+});
+
+test('the discharge starts at every posed terminal on both mesh tiers', () => {
+  const pins=Array.from({length:4},()=>new Vector3());
+  for (const [chassis,id,count,slot] of [
+    ['raider','stungun',2,0],['gunship','tesla',2,0],['colossus','arclance',1,0],
+    ['titan','stormcore',3,0],['arachne','stormtower',4,1],
+  ] as const) for (const far of [false,true]) {
+    const mounts=CHASSIS_BY_ID.get(chassis)!.mounts.map((_,i)=>i===slot?id:null);
+    const u=buildFoundryUnit({id,name:id,chassis,mobility:frameDrive(chassis),mounts},0,far,()=>new Mesh());
+    const gun=u.turrets[0];
+    gun.yaw.rotation.y=.96;
+    gun.pitch.rotation.z=-.17;
+    gun.recoil.position.x-=.02;
+    u.root.updateMatrixWorld(true);
+    assert.equal(readElectrodes(gun,pins),count,id);
+    const axis=new Vector3().setFromMatrixColumn(gun.muzzles[0].matrixWorld,0).normalize();
+    for(let i=1;i<count;i++) {
+      assert.ok(pins[i].distanceTo(pins[0])>.01,id);
+      assert.ok(Math.abs(pins[i].clone().sub(pins[0]).dot(axis))<1e-6,id);
+    }
+  }
 });

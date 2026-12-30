@@ -3,7 +3,7 @@ import { beamSurface } from './bore-clearance.ts';
 import { fitToolStroke, seatTool } from './toolReach.ts';
 import { Booster } from './booster.ts';
 import { GravityRelease, dispenserCell } from './gravity-release.ts';
-import { discharge, type ArcContact } from './discharge.ts';
+import { discharge, readElectrodes, type ArcContact } from './discharge.ts';
 import { ordnanceScale } from './ordnance.ts';
 import { BattleQueue } from './battleQueue.ts'
 import { ToolContacts } from './toolContact.ts';
@@ -2996,6 +2996,9 @@ export class FieldView3D implements BattleView {
           const emitter = i===1 && muzzle && mount!==undefined
             ? () => this.posedRig(unit)?.muzzleWorld(mount,lens,tube)??null : undefined;
           const contact = this.armorContact(end,byId);
+          const electrodes=emitter && mount!==undefined
+            ? (out:THREE.Vector3[]) => readElectrodes(this.posedRig(unit)?.turrets[mount],out)
+            : undefined;
           if (i===1 && shooter && mount!==undefined) {
             const victim=end.target===undefined ? undefined : byId.get(end.target);
             const c=victim ? this.drawnAt(victim) : undefined;
@@ -3008,7 +3011,7 @@ export class FieldView3D implements BattleView {
             const surface=contact?.(from);
             if (surface) point.copy(surface);
             fx.lightning(from.x,from.y,from.z,point.x,point.y,point.z,
-              color,spec.width,spec.life,spec.flash,{emitter,contact,blocked});
+              color,spec.width,spec.life,spec.flash,{emitter,electrodes,contact,blocked});
             fx.arcStrike(point.x,point.y,point.z,from,spec.flash,color);
           });
           start=point;

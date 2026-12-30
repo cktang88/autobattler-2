@@ -907,6 +907,24 @@ class Ribbons {
           float v2 = vV * vV;
           float core = exp(-v2 * 22.0 / max(0.15, vCore)), glow = exp(-v2 * 3.5) * 0.55;
           float x = clamp(vAlong / vLen, 0.0, 1.0);
+          if (vCore < 0.0) {
+            // Dielectric breakdown. The resolved filament leaves a
+            // ragged, colder edge. Taper displacement at the shared ends
+            // and integrate to a wider line at tactical distances.
+            float resolve = 1.0-smoothstep(.018,.078,fwidth(x));
+            float phase = min(42.,vLen/max(vW,.001))*x;
+            float seed = fract(vLen*127.1)*6.283;
+            float noise = sin(phase*1.81+seed)+.57*sin(phase*4.37+seed*2.3);
+            float bend = noise*resolve*.107*(4.0*x*(1.0-x));
+            float f = (vV-bend)/(-vCore);
+            float core = exp(-f*f*mix(14.,62.,resolve));
+            float fringe = exp(-v2*6.7);
+            float peak = max(vCol.r,max(vCol.g,vCol.b));
+            vec3 hot = mix(vCol.rgb,vec3(peak),.57);
+            vec3 plasma = core*hot*(1.37+.17*noise*resolve)+fringe*vCol.rgb*.48;
+            gl_FragColor=vec4(plasma*cap,1.);
+            return;
+          }
           if (vHead < 0.0) {
             // Exhaust is rooted at B. Compression cells at the nozzle
             // dissolve down the plume and converge to a smooth line at range.
@@ -1577,6 +1595,8 @@ export class Fx3D {
   /** camera position (set by the view each frame) so rail beams can face it */
   readonly eye = new THREE.Vector3(0, 100, 0);
   private bolts: BoltFx[] = [];
+  private readonly electrodes=Array.from({length:4},()=>new THREE.Vector3());
+  private readonly ionFocus=new THREE.Vector3();
   /** firebrands: burning chunks flung out of a blast, each trailing flame and a thin smoke streak (x y z vx vy vz life max size acc) */
   private brands: number[][] = [];
   private later: { t: number; fn: () => void }[] = [];
@@ -3036,16 +3056,30 @@ export class Fx3D {
       const hit=f.contact?.(f.a);
       if (hit) f.b.copy(hit);
       const t=f.age/f.life, path=f.path;
-      if (!path.project(f.a,f.b,t)) continue;
-      const p=path.xyz, power=arcEnergy(t)*this.hdr;
+      const power=arcEnergy(t)*this.hdr;
+      const pins=this.electrodes, n=f.electrodes?.(pins)??0;
+      const join=this.ionFocus.copy(f.a);
+      if (n>1) {
+        // A tiny V of plasma bridges the live terminals. All channels
+        // then share one ionized path. Keep the join ahead of the tips.
+        const gap=pins[0].distanceTo(pins[1]), d=f.a.distanceTo(f.b);
+        join.lerp(f.b,Math.min(.23,1.58*gap/Math.max(.001,d)));
+        for(let j=0;j<n;j++){
+          const pt=pins[j], k=power*(n===2?.96:.74);
+          this.beams.seg(pt.x,pt.y,pt.z,join.x,join.y,join.z,f.w*1.52,
+            (.15+f.r)*k,(.29+f.g)*k,(.43+f.bColor)*k,0,-.52);
+        }
+      }
+      if (!path.project(join,f.b,t)) continue;
+      const p=path.xyz;
       for(let j=1;j<path.count;j++) {
         const main=j<path.spine;
         const tail=main ? 1 : 1-((j-path.spine)%4)*.22;
-        const w=f.w * (main ? 2.24 : .98*tail);
-        const k=power * (main ? 1.36 : .87*tail);
+        const w=f.w * (main ? 2.92 : 1.74*tail);
+        const k=power * (main ? 1.78 : 1.56*tail);
         const a=path.parent(j)*3,b=j*3;
         this.beams.seg(p[a],p[a+1],p[a+2],p[b],p[b+1],p[b+2],w,
-          (.046+f.r)*k,(.095+f.g)*k,(.18+f.bColor)*k,0,main?.71:.48);
+          (.046+f.r)*k,(.095+f.g)*k,(.18+f.bColor)*k,0,main?-1:-.74);
       }
     }
     this.beams.end();

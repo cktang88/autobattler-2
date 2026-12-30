@@ -1550,6 +1550,8 @@ function gunGeometry(kind:string, seed:number, far:boolean, chassis:string, flan
         const theta=i*Math.PI*2/coils;
         const y=span*Math.sin(theta),z=coils===1?0:span*Math.cos(theta);
         if(id==='stormcore')markMuzzle(1,y,z);
+        else if(id==='stungun'||id==='tesla'||id==='arclance'||id==='stormtower')
+          (gun.userData.electrodes??=[]).push([y,z]);
         if(id==='sonic'){
           // Exponential acoustic horn with a recessed diaphragm, rim brace
           // and short flexure ring where the mouth meets its throat.

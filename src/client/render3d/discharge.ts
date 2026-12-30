@@ -2,13 +2,28 @@
 // leader breaks down one path, a return stroke reuses it, and only the
 // last hot channel persists. Displacements live in the local chord frame
 // so an emitter and its target can both move without swimming or popping.
-import type { Vector3 } from 'three';
+import type { Object3D, Vector3 } from 'three';
 
 export type ArcContact = (origin:Vector3) => Vector3 | null;
 export interface ArcTracking {
   emitter?: () => Vector3 | null;
+  electrodes?: (into:Vector3[]) => number;
   contact?: ArcContact;
   blocked?: () => boolean;
+}
+
+// The Tempest fires from one of three separately indexed barrels.
+// A forked Tesla gun, by contrast, has one sight line between the pins.
+// Read the contacts from the same recoil transforms in either case.
+export function readElectrodes(gun:{muzzles:Object3D[];electrodes?:Vector3[]}|null|undefined,out:Vector3[]) {
+  if (!gun?.muzzles.length) return 0;
+  const m=gun.muzzles, offsets=gun.electrodes;
+  const n=Math.min(out.length,offsets?.length??m.length);
+  for(let i=0;i<n;i++) {
+    if (offsets) out[i].copy(offsets[i]).applyMatrix4(m[0].matrixWorld);
+    else out[i].setFromMatrixPosition(m[i].matrixWorld);
+  }
+  return n;
 }
 
 /** Width in field cells. The line shader supplies optical falloff and

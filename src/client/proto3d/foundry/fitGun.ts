@@ -8,6 +8,8 @@ export function fitGun(t:Turret,index:number,gun:T.Group,bake:GunCast,length:num
   // The assembled length and diameter are independent. Read both
   // from the installed store so the in-flight model fits its tube.
   if(gun.userData.boreDiameter)t.boreDiameter=gun.userData.boreDiameter*breadth;
+  const pins:[number,number][]|undefined=gun.userData.electrodes;
+  if(pins)t.electrodes=pins.map(([y,z])=>new T.Vector3(0,y*breadth,z*breadth));
   const casing=gun.userData.store;
   if(casing)t.store={length:casing.length*length,diameter:casing.diameter*breadth,exposed:casing.exposed};
   // Keep transforms in world units for the recoil spring. Bake only the
