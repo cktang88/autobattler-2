@@ -205,7 +205,7 @@ window.record=async(id,plan,samples,yaw,scale,take='muzzle',quality=1,fixedSpan,
       const receiver=view.bu.get(target.id);
       const plate=receiver?.impact?.socket??receiver?.damage?.marks[0]?.socket;
       const marks=receiver?.damage?.marks.map(m=>({
-        mesh:m.mesh,world:m.socket.pose(receiver.rig).toArray(),radius:m.radius,
+        mesh:m.mesh,local:m.socket.local.toArray(),world:m.socket.pose(receiver.rig).toArray(),radius:m.radius,
         type:m.etched?'etch':m.burn?'scorch':'entry',
       }))??[];
       const hit=plate && {mesh:plate.mesh,world:plate.pose(receiver.rig).toArray(),
