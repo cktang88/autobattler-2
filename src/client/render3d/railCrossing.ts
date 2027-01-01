@@ -7,6 +7,17 @@ import { railSpan } from '../../shared/sim/rail.ts';
 
 const stop=new Vector3(), dir=new Vector3(), mid=new Vector3();
 
+/** A single target can present a shin off the centre of its footprint.
+ * Sight through the moving plate, preserving the available horizontal
+ * travel and field edge. A multi-hit ray retains the original line. */
+export function piercePlate(from:Vector3,plate:Vector3,range:number,out:Vector3,rig?:Rig) {
+  const dx=plate.x-from.x,dz=plate.z-from.z;
+  const d=Math.hypot(dx,dz);
+  if(d<.001)return out.copy(plate);
+  const reach=railSpan(from.x,from.z,dx/d,dz/d,Math.max(d,range));
+  return railRunout(from,out.copy(from).lerp(plate,reach/d),rig);
+}
+
 /** The shot may reach a vehicle's ground footprint before the armor.
  * Render the rest of that crossing *only* for a victim that took damage.
  * This never turns the line or changes which units the simulation hit. */

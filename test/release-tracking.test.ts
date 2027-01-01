@@ -42,7 +42,7 @@ test('a loaded trunnion acquires the same armor and elevation it fires at',ctx=>
     const byId=new Map(battle.units.map(u=>[u.id,u]));
     const view=Object.assign(Object.create(FieldView3D.prototype),{
       battle,viewerSide:0,time:0,cam:{k:50},alpha:1,prevU:new Map(),curU:new Map(),bu:new Map(),
-      layer:{acquire:layer.acquire.bind(layer),submit:noop},fx:{lod:0,primeProjector:noop},
+      layer:{acquire:layer.acquire.bind(layer),submit:noop},fx:{lod:0,primeProjector:noop,trackDust:noop},
       offscreen:()=>false,trackVis:noop,heat:noop,drawShield:noop,drawBars:noop,farRank:noop,
       lastBarrel:new Map(),shotFrom:new Map(),shotBarrels:new Map(),afterPose:[],muzzleQueue:[],
     });

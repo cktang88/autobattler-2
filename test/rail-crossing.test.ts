@@ -1,7 +1,8 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {BoxGeometry,Color,Matrix4,Mesh,Vector3} from 'three';
-import {railCrossing,railRunout} from '../src/client/render3d/railCrossing.ts';
+import {piercePlate,railCrossing,railRunout} from '../src/client/render3d/railCrossing.ts';
+import {PlateTarget} from '../src/client/render3d/plateTarget.ts';
 import {BeamChannels,BeamProfile} from '../src/client/render3d/beamChannels.ts';
 import type {Rig} from '../src/client/render3d/units-adapter.ts';
 
@@ -10,7 +11,7 @@ function rig(){
   const pose=[new Matrix4().makeTranslation(4,2,0),new Matrix4().makeTranslation(6,2,0)];
   return {pose,body:{
     L:3,W:2,S:4,flying:false,midY:1,height:4,
-    root:{position:new Vector3(5,0,0)},
+    root:{position:new Vector3(5,0,0),rotation:{y:0}},
     meshMatrix:(index:number,to:Matrix4)=>to.copy(pose[index]),
     tpl:{solids:{meshes,owner:[-1,-1]}},
   } as unknown as Rig};
@@ -34,6 +35,23 @@ test('a penetrating shot crosses both armor faces and the scars ride separate jo
   const reverse=railCrossing(body,to,from,false,110);
   assert.equal(reverse?.front?.mesh,1);
   assert.equal(reverse?.back?.mesh,0);
+});
+
+test('a change of elevation lane drops the old lock and carries through the exposed leg',()=>{
+  const {body,pose}=rig();
+  pose[0].makeTranslation(4,4.8,0);
+  pose[1].makeTranslation(6,2,1.3);
+  const sight=new PlateTarget(),from=new Vector3(1,3.1,0);
+  assert.equal(sight.track(7,body,from,1)?.mesh,0);
+  const knee=sight.track(7,body,from,1,3.05);
+  assert.equal(knee?.mesh,1);
+  const p=knee!.point.clone(), out=new Vector3();
+  assert.equal(railCrossing(body,from,new Vector3(10,2,0),false,240),undefined);
+  piercePlate(from,knee!.point,11,out,body);
+  assert.ok(Math.abs(Math.hypot(out.x-from.x,out.z-from.z)-11)<1e-6);
+  assert.ok(out.clone().sub(from).angleTo(p.clone().sub(from))<1e-6);
+  assert.equal(railCrossing(body,from,out,false,240)?.front?.mesh,1);
+  assert.deepEqual(knee!.point,p);
 });
 
 test('a partial penetration, a miss and a shield cannot emit metal from the far side',()=>{

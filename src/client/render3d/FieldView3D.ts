@@ -2,7 +2,7 @@ import { RepulsorWake } from './repulsorWake.ts';
 import { footfallDust } from './shoe-contact.ts';
 import { CutScar, PlateLight } from '../proto3d/foundry/cutScar.ts';
 import { ArmorSocket, StatusPatch } from './statusPatch.ts';
-import { railCrossing, railRunout } from './railCrossing.ts';
+import { piercePlate, railCrossing, railRunout } from './railCrossing.ts';
 import { artilleryPitch } from '../../shared/sim/artillery.ts';
 import { eccentricBore, rocketPitch } from './fireControl.ts';
 import { beamSurface, obstacle } from './bore-clearance.ts';
@@ -115,7 +115,7 @@ interface ClosingMotor {
 interface UView {
   rig: Rig;
   gunOnly?:boolean;
-  fireLines?: ({point:THREE.Vector3; until:number; cutting?:boolean; lastTubeTick?:number; railRound?:number; tube:number; arc:boolean; target?:number; dx?:number; dz?:number; terminal?:ArmorSocket; release?:Release}|undefined)[];
+  fireLines?: ({point:THREE.Vector3; until:number; cutting?:boolean; lastTubeTick?:number; railRound?:number; tube:number; arc:boolean; target?:number; dx?:number; dz?:number; height?:number; terminal?:ArmorSocket; release?:Release}|undefined)[];
   locks?: PlateTarget[];
   /** A moving torso or banking wing carries each trunnion with it. */
   bearings?: {pin:Readonly<{x:number;y:number}>; point:THREE.Vector3}[];
@@ -1605,7 +1605,7 @@ export class FieldView3D implements BattleView {
   /** A heavy target can be wider than a whole attacking squad. Each
    * bearing surveys the armor it can reach. Keep the simulation's clear
    * firing lane for masked plates, indirect fire and distant silhouettes. */
-  private nearPlate(shooter:UView,slot:number,victim:SimUnit|undefined,posed=shooter.posed) {
+  private nearPlate(shooter:UView,slot:number,victim:SimUnit|undefined,posed=shooter.posed,ceiling?:number) {
     if(!posed || !victim?.alive || !(victim.stats?.size>=4) || victim.cloaked)return;
     const target=this.posedRig(victim.id);
     if(!target || target.S<4 || target.inFormation || Math.max(target.L,target.W)*this.cam.k<56)return;
@@ -1616,9 +1616,10 @@ export class FieldView3D implements BattleView {
     // fresh acquisition, even if a walking knee has edged closer.
     const line=shooter.fireLines?.[slot];
     if(line?.cutting && line.target===victim.id && line.terminal &&
-       withinStops(shooter.rig,slot,_pin,line.terminal.pose(target)))return line.terminal;
+       withinStops(shooter.rig,slot,_pin,line.terminal.pose(target)) &&
+       (ceiling===undefined || line.terminal.point.y<=ceiling))return line.terminal;
     const lock=(shooter.locks??=[])[slot]??=new PlateTarget();
-    const site=lock.track(victim.id,target,_pin,this.curTick);
+    const site=lock.track(victim.id,target,_pin,this.curTick,ceiling);
     if(site && withinStops(shooter.rig,slot,_pin,site.point))return site;
   }
 
@@ -1763,7 +1764,8 @@ export class FieldView3D implements BattleView {
         const target = id >= 0 ? byId.get(id) : undefined;
         const arm=load && (i===load.lead||drive.shoulderArc);
         const nearby=target?.alive && (DIRECT_FLIGHT.has(def.projectile) || def.projectile==='beam' ||
-          def.projectile==='lightning') && this.nearPlate(v,i,target,canSurvey);
+          def.projectile==='lightning' || (def.projectile==='rail' && m.aimHeight!==undefined)) &&
+          this.nearPlate(v,i,target,canSurvey,m.aimHeight);
         if(nearby && target){
           const at=this.drawnAt(target);
           const ax=at.x, az=at.y;
@@ -1824,7 +1826,7 @@ export class FieldView3D implements BattleView {
           }
           track=point;
           track.set(ox+dx*d, m.aimHeight ?? this.unitHeight(id,byId),oz+dz*d);
-          if (rail) track.y=this.railElevation(canSurvey?v:undefined,i,id,track.x,track.z,byId,u.side);
+          if (rail) track.y=this.railElevation(canSurvey?v:undefined,i,id,track.x,track.z,byId,u.side,m.aimHeight);
           const victim=ray && this.bu.get(id)?.rig;
           // The Weaver can open up on the first visible tick. Before
           // a muzzle transform exists, use its resting station to find
@@ -1945,7 +1947,7 @@ export class FieldView3D implements BattleView {
           line.point.copy(line.terminal.pose(victimRig));
         } else if (target?.alive) {
           const at=this.drawnAt(target);
-          line.point.set(at.x+line.dx!,this.unitHeight(target.id,byId),at.y+line.dz!);
+          line.point.set(at.x+line.dx!,line.height??this.unitHeight(target.id,byId),at.y+line.dz!);
         }
         if (drive && line.arc && def?.projectile==='rocket') {
           drive.pitch.rotation.z=rocketPitch(Math.hypot(line.point.x-x,line.point.z-y));
@@ -3762,7 +3764,7 @@ export class FieldView3D implements BattleView {
   // through the trunk of a tall walker. A deck-height sightline passes
   // cleanly between its legs, especially at the edge of nominal range.
   private railElevation(shooter:UView|undefined,slot:number|undefined,id:number|undefined,
-    x:number,z:number,byId:Map<number,SimUnit>,side:Side|undefined){
+    x:number,z:number,byId:Map<number,SimUnit>,side:Side|undefined,ceiling?:number){
     const unit=id===undefined ? undefined : byId.get(id);
     const victim=unit && this.bu.get(unit.id)?.rig;
     const drive=slot===undefined ? undefined : shooter?.rig.turrets?.[slot];
@@ -3771,10 +3773,10 @@ export class FieldView3D implements BattleView {
       const pivot=_pin.setFromMatrixPosition(drive.pitch.matrixWorld);
       const range=Math.hypot(x-pivot.x,z-pivot.z);
       const distance=Math.max(.2,Math.hypot(at.x-pivot.x,at.y-pivot.z));
-      const center=this.baseHeight(unit,victim)+victim.height*.64;
+      const center=ceiling??this.baseHeight(unit,victim)+victim.height*.64;
       return pivot.y+(center-pivot.y)*range/distance;
     }
-    return this.aimHeightAt(x,z,byId,side);
+    return ceiling??this.aimHeightAt(x,z,byId,side);
   }
 
   /** body height of the enemy (of a shooter on `side`) unit nearest to a ground point, for beam / bolt end points */
@@ -3816,14 +3818,14 @@ export class FieldView3D implements BattleView {
   }
 
   /** Track one armor contact for a beam or an electrical discharge. */
-  private armorContact(end:{x:number;y:number;target?:number},byId:Map<number,SimUnit>,moduleId:string,feed?:number,terminal?:ArmorSocket,intercepted=false,focus=0):ArcContact|undefined {
+  private armorContact(end:{x:number;y:number;target?:number},byId:Map<number,SimUnit>,moduleId:string,feed?:number,terminal?:ArmorSocket,intercepted=false,focus=0,ceiling?:number):ArcContact|undefined {
     const target=end.target;
     const victim = target !== undefined ? byId.get(target) : undefined;
     if (victim && target !== undefined) {
       const center = this.drawnAt(victim);
       const offsetX = end.x-center.x, offsetZ = end.y-center.y;
       const view=this.bu.get(target)!;
-      const offsetY = aimHeight(view.rig);
+      const offsetY = ceiling??aimHeight(view.rig);
       const shock=victim.paraSpot?.moduleId===moduleId;
       const jam=victim.disarmSpot?.moduleId===moduleId;
       const spot=shock ? victim.paraSpot : jam ? victim.disarmSpot :
@@ -3862,7 +3864,7 @@ export class FieldView3D implements BattleView {
           // visible. Never use the stale transform of a culled rig.
           if (!victim.alive || !this.bu.has(target)) return null;
           const c=this.drawnAt(victim);
-          return point.set(c.x+offsetX,this.unitHeight(target,byId),c.y+offsetZ);
+          return point.set(c.x+offsetX,ceiling??this.unitHeight(target,byId),c.y+offsetZ);
         }
         const pos = rig.root.position;
         point.set(pos.x+offsetX,pos.y+offsetY,pos.z+offsetZ);
@@ -3873,7 +3875,7 @@ export class FieldView3D implements BattleView {
         const distant=!terminal && (rig.inFormation || (rig.S>=4 ?
           Math.max(rig.L,rig.W)*this.cam.k<56 : span*this.cam.k<72));
         if (!healing && (intercepted || victim.shield>0 || victim.auraShield>0)) {
-          if(!distant && !terminal && rig.S>=4)terminal=exposedPlate(rig,from);
+          if(!distant && !terminal && rig.S>=4)terminal=exposedPlate(rig,from,ceiling);
           if(terminal)point.copy(terminal.pose(rig));
           return clipShield(rig,pos,from,point);
         }
@@ -3883,7 +3885,7 @@ export class FieldView3D implements BattleView {
         if((healing || (rig.S>=4 && !distant)) && !victim.cloaked){
           if(!linked){
             linked=true;
-            if(!terminal && !distant && !healing)terminal=exposedPlate(rig,from);
+            if(!terminal && !distant && !healing)terminal=exposedPlate(rig,from,ceiling);
             if(!terminal){
               terminal=new ArmorSocket();
               terminal.ray(rig,from,point,distant ? 0 : span*.58);
@@ -4004,7 +4006,7 @@ export class FieldView3D implements BattleView {
           const h=e.aimHeight ?? (e.target===undefined ? GUN_H : this.unitHeight(e.target,byId));
           const target=e.target===undefined ? undefined : byId.get(e.target);
           const socket=target && DIRECT_FLIGHT.has(st.def?.projectile??'bullet') ?
-            this.nearPlate(v,e.mount,target) : undefined;
+            this.nearPlate(v,e.mount,target,v.posed,e.aimHeight) : undefined;
           const point=new THREE.Vector3(e.aimX,h,e.aimY);
           let release:Release|undefined;
           if(socket && target){
@@ -4070,9 +4072,12 @@ export class FieldView3D implements BattleView {
             e.target===undefined ? GUN_H : this.unitHeight(e.target,byId),e.y2,3)) break;
         const sx = m ? m.x : e.x1, sz = m ? m.z : e.y1;
         // stop on the target's hull side / shield bubble, not inside the model (its impact flare would be hidden)
-        const end = this.shotEnd(sx, sz, e.x2, e.y2, byId, e.target, st.fam==='heal',e.shieldHit,e.moduleId);
-        const by = crossings && shot ? this.railElevation(rig?this.bu.get(shot.unit):undefined,shot.mount,shot.target,end.x,end.y,byId,e.side)
-          : end.target === undefined ? this.aimHeightAt(e.x2, e.y2, byId, e.side) : this.unitHeight(end.target, byId);
+        // The range limit of a piercing channel is not a target. Do
+        // not shorten it if another vehicle happens to be near its end.
+        const end = crossings ? {x:e.x2,y:e.y2,target:undefined} :
+          this.shotEnd(sx, sz, e.x2, e.y2, byId, e.target, st.fam==='heal',e.shieldHit,e.moduleId);
+        const by = crossings && shot ? this.railElevation(rig?this.bu.get(shot.unit):undefined,shot.mount,shot.target,end.x,end.y,byId,e.side,e.aimHeight)
+          : e.aimHeight??(end.target === undefined ? this.aimHeightAt(e.x2, e.y2, byId, e.side) : this.unitHeight(end.target, byId));
         const last=crossings?.at(-1);
         const col = _col.set(bs.color).clone();
         const life = bs.life;
@@ -4087,7 +4092,11 @@ export class FieldView3D implements BattleView {
         const tube = unit !== undefined && mount !== undefined ? this.lastBarrel.get(unit * 16 + mount) ?? 0 : 0;
         const shooter = unit===undefined ? undefined : this.bu.get(unit);
         let terminal=shooter && mount!==undefined && end.target!==undefined && e.splitFrom===undefined &&
-          st.fam!=='rail' && st.fam!=='heal' ? this.nearPlate(shooter,mount,byId.get(end.target)) : undefined;
+          st.fam!=='rail' && st.fam!=='heal' ? this.nearPlate(shooter,mount,byId.get(end.target),shooter.posed,e.aimHeight) : undefined;
+        if(crossings?.length===1 && e.aimHeight!==undefined && shooter && mount!==undefined &&
+           last && last.unit===shot?.target) {
+          terminal=this.nearPlate(shooter,mount,byId.get(last.unit),shooter.posed,e.aimHeight);
+        }
         if(end.target!==undefined && !e.shieldHit && st.fam!=='rail' && !byId.get(end.target)?.alive){
           // The victim can be recycled before afterPose. Freeze the last
           // optical contact so a cutting beam and its breakout agree.
@@ -4105,6 +4114,16 @@ export class FieldView3D implements BattleView {
           : st.fam === 'entropy' ? BeamProfile.Corrosion : st.fam === 'disarm' ? BeamProfile.Jammer
           : st.fam === 'prism' ? BeamProfile.Prism : st.fam === 'laser' ? BeamProfile.Pulse
           : st.fam === 'plasma' ? BeamProfile.Plasma : BeamProfile.Field;
+        const sight=terminal?.point.clone()??new THREE.Vector3(end.x,by,end.y);
+        const through=!!(crossings && terminal);
+        const sightTarget=through?last?.unit:end.target;
+        const finish=crossings ? new THREE.Vector3() : undefined;
+        const span=Math.hypot(end.x-sx,end.y-sz);
+        const runout=finish ? (from:THREE.Vector3)=>{
+          const body=last && this.posedRig(last.unit);
+          return through ? piercePlate(from,sight,span,finish,body) :
+            railRunout(from,finish.copy(sight),body);
+        } : undefined;
         const interval = st.def?.cooldown;
         const sustained = (profile===BeamProfile.Focus || profile===BeamProfile.Thermal || profile===BeamProfile.Drain ||
           profile===BeamProfile.Frost || profile===BeamProfile.Corrosion)
@@ -4123,10 +4142,10 @@ export class FieldView3D implements BattleView {
           }
         } else if (shooter && mount!==undefined) {
           const lines=shooter.fireLines??=[];
-          const victim=end.target===undefined ? undefined : byId.get(end.target);
+          const victim=sightTarget===undefined ? undefined : byId.get(sightTarget);
           const c=victim ? this.drawnAt(victim) : undefined;
-          lines[mount]={point:terminal?.point.clone()??new THREE.Vector3(end.x,by,end.y),terminal,tube,arc:false,cutting:st.fam==='focus',
-            until:this.time+(st.fam==='rail'?.055:beamDuration(life,sustained?interval:undefined)), target:end.target,
+          lines[mount]={point:sight,terminal,tube,arc:false,cutting:st.fam==='focus',height:e.aimHeight,
+            until:this.time+(st.fam==='rail'?.055:beamDuration(life,sustained?interval:undefined)), target:sightTarget,
             dx:c ? end.x-c.x : 0, dz:c ? end.y-c.y : 0};
         }
         if (st.fam === 'rail') {
@@ -4137,7 +4156,7 @@ export class FieldView3D implements BattleView {
           this.afterPose.push(()=>{
             if (mount!==undefined && this.posedRig(unit)?.blocked(mount)) return;
             const origin=(mount===undefined ? null : this.posedRig(unit)?.muzzleWorld(mount,_v3,tube))??_v3.set(sx,ay,sz);
-            const tip=railRunout(origin,new THREE.Vector3(end.x,by,end.y),last && this.posedRig(last.unit));
+            const tip=runout?.(origin)??sight;
             fx.railShot(origin.x,origin.y,origin.z,tip.x,tip.y,tip.z,
               (.3+(def?.beamWidth??.1)*2.2)*st.trace,load,
               mount===undefined ? 0 : roundDiameter(rig ?? shooter?.rig,mount));
@@ -4168,7 +4187,7 @@ export class FieldView3D implements BattleView {
         const target = end.target;
         const feed=st.def?.slow && unit!==undefined && mount!==undefined ? unit*16+mount : undefined;
         const intercepted=e.shieldHit;
-        const contact = this.armorContact(end,byId,e.moduleId,feed,terminal,intercepted,rk);
+        const contact = runout??this.armorContact(end,byId,e.moduleId,feed,terminal,intercepted,rk,e.aimHeight);
         const heldFocus = st.fam==='focus' && unit!==undefined && mount!==undefined && target!==undefined
           ? () => {
             const src=this.battle?.units[unit], m=src?.mounts[mount];
@@ -4204,8 +4223,7 @@ export class FieldView3D implements BattleView {
           if (blocked()) return;
           const aperture=emitter?.();
           const x=aperture?.x??sx, y=aperture?.y??ay, z=aperture?.z??sz;
-          const surface=crossings ? railRunout(aperture??_v3.set(x,y,z),new THREE.Vector3(end.x,by,end.y),
-            last && this.posedRig(last.unit)) : contact?.(aperture ?? _v3.set(x,y,z))??terminal?.point;
+          const surface=contact?.(aperture ?? _v3.set(x,y,z))??terminal?.point;
           if (aperture && occluded?.(aperture,surface ?? _v3.set(end.x,by,end.y))) return;
           const hx=surface?.x??end.x, hy=surface?.y??by, hz=surface?.z??end.y;
           // The prism's secondary rays start in space. Only illuminate
@@ -4269,22 +4287,23 @@ export class FieldView3D implements BattleView {
           const spec=discharge(sty.s,p.energy??sty.def?.damage??0,i-1);
           const origin=start;
           const end=this.shotEnd(origin.x,origin.z,p.x,p.y,byId,p.target,false,p.shieldHit,e.moduleId);
-          const h=end.target===undefined ? this.aimHeightAt(p.x,p.y,byId,e.side) : this.unitHeight(end.target,byId);
+          const ceiling=i===1?e.aimHeight:undefined;
+          const h=ceiling??(end.target===undefined ? this.aimHeightAt(p.x,p.y,byId,e.side) : this.unitHeight(end.target,byId));
           const point=new THREE.Vector3(end.x,h,end.y);
           start=point;
           if ((!muzzle || i>1) && this.spanOutside(origin.x,origin.y,origin.z,point.x,h,point.z,3)) continue;
           const emitter = i===1 && unit!==undefined && mount!==undefined
             ? () => this.posedRig(unit)?.muzzleWorld(mount,lens,tube)??(this.bu.has(unit)?origin:null) : undefined;
           const terminal=i===1 && shooter && mount!==undefined && end.target!==undefined ?
-            this.nearPlate(shooter,mount,byId.get(end.target)) : undefined;
-          const contact = this.armorContact(end,byId,e.moduleId,undefined,terminal,p.shieldHit);
+            this.nearPlate(shooter,mount,byId.get(end.target),shooter.posed,ceiling) : undefined;
+          const contact = this.armorContact(end,byId,e.moduleId,undefined,terminal,p.shieldHit,0,ceiling);
           const electrodes=emitter && mount!==undefined
             ? (out:THREE.Vector3[],axis:THREE.Vector3) => readElectrodes(this.posedRig(unit)?.turrets[mount],out,axis)
             : undefined;
           if (i===1 && shooter && mount!==undefined) {
             const victim=end.target===undefined ? undefined : byId.get(end.target);
             const c=victim ? this.drawnAt(victim) : undefined;
-            (shooter.fireLines??=[])[mount]={point:terminal?.point.clone()??point.clone(),terminal,tube,arc:false,
+            (shooter.fireLines??=[])[mount]={point:terminal?.point.clone()??point.clone(),terminal,tube,arc:false,height:ceiling,
               until:this.time+spec.life,target:end.target,dx:c ? end.x-c.x : 0,dz:c ? end.y-c.y : 0};
           }
           this.afterPose.push(()=>{
