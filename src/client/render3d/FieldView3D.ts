@@ -1506,7 +1506,7 @@ export class FieldView3D implements BattleView {
       const st = poweredStyle(e.moduleId,e.energy);
       if (pulseWeapon(e.moduleId) && rig && m) {
         const axis=rig.muzzleDir(e.mount,_v3b,barrel);
-        if (axis) boltRelease(this.fx,m,axis,roundDiameter(rig,e.mount)||st.rw,e.moduleId==='empcannon');
+        if (axis) boltRelease(this.fx,m,axis,roundDiameter(rig,e.mount)||st.rw,e.moduleId==='empcannon',st.s*st.flash);
         continue;
       }
       if (!st.muzzle) continue;
@@ -1520,9 +1520,9 @@ export class FieldView3D implements BattleView {
       const lead=(bore||st.rw)*(siege?7:flak?4:0);
       this.fx.muzzleFx(x, y, z, ca, sa, st.s * st.flash * (flak?.56:1), st.muzzle, spin, direction, lead, bore);
       if (direction && (flak || siege || e.moduleId==='avenger'))
-        ventGas(this.fx,e.moduleId,x,y,z,direction,bore||st.rw,spin);
+        ventGas(this.fx,e.moduleId,x,y,z,direction,bore||st.rw,spin,st.s*st.plume);
       if (direction && (e.moduleId==='doomsday' || e.moduleId==='clusterhow'))
-        breechBlast(this.fx,e.moduleId==='doomsday',x,y,z,direction,bore||st.rw);
+        breechBlast(this.fx,e.moduleId==='doomsday',x,y,z,direction,bore||st.rw,st.s*st.plume);
       // Blast washes across the ground even from an elevated barbette.
       // Attenuate with height so airborne cannons cannot kick up a full wake.
       const reach = st.s * st.plume;

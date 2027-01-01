@@ -31,12 +31,34 @@ export function ordnanceScale(m?:ModuleDef, payload?:number) {
   return { size, flash, plume, blast, trace, impulse };
 }
 
-/** Natural size of the gas jet, limited by the liner of the fitted
- * receiver. One gun can be scaled very differently on a jet and a tank.
- * The optical bloom stays readable a little longer than the jet. */
+/** Couple pressure to the installed throat without a hard ceiling.
+ * A hot round through a small liner has room to expand once it clears
+ * the crown. An oversized brake on a weak gun has much less influence.
+ * Both arguments are predicted jet lengths in field cells. */
+export function gasReach(load:number,port:number):number {
+  if(!(port>0) || !(load>0))return Math.max(0,load);
+  return load*(port/load)**(load>port?.68:.19);
+}
+
+/** Relative work for a family tuned at a known nominal discharge.
+ * Radius grows more slowly than energy. Axial alignment, vent spacing,
+ * the nose clearance and the metal projectile itself must never change. */
+export function gasScale(load:number, reference:number):number {
+  return ((.12+Math.max(0,load))/(.12+reference))**.43;
+}
+
+/** Natural size of a rapid burst through its fitted receiver. */
 export function rapidFlash(kind:'gun'|'ac'|'gatling', energy:number, diameter:number):number {
   const nominal = kind==='gun' ? .068+energy*.46 : (kind==='ac' ? .097 : .12)+energy*.62;
   if (!(diameter>0)) return nominal;
   const lip = kind==='gun' ? .04+4.5*diameter : kind==='ac' ? .044+6.4*diameter : .057+7.15*diameter;
-  return Math.min(nominal,lip);
+  return gasReach(nominal,lip);
+}
+
+/** Scale the 75 mm autoloader, heavy smoothbore and twin tank guns
+ * together. The brake redistributes gas sideways, it cannot make a
+ * lighter cartridge dwarf the full-bore round on the same vehicle. */
+export function cannonJet(load:number, diameter:number, smooth:boolean):number {
+  const drive=load*(smooth?.93:.71);
+  return diameter>0 ? gasReach(drive,.142+diameter*16.4) : drive;
 }

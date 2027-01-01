@@ -4,6 +4,8 @@ import { Color, InstancedBufferGeometry, InstancedMesh, Matrix4, Mesh, Object3D,
 import { fragmentation } from '../src/client/render3d/fragmentation.ts';
 import { PressureFronts } from '../src/client/render3d/pressureFront.ts';
 import { BeamProfile } from '../src/client/render3d/beamChannels.ts';
+import { MODULE_BY_ID } from '../src/shared/parts.ts';
+import { ordnanceScale } from '../src/client/render3d/ordnance.ts';
 import { Fx3D, type MuzzleKind } from '../src/client/render3d/fx3d.ts';
 
 // Tile 6 stores the flame's direction in iVel and its fixed port in iPos.
@@ -66,6 +68,36 @@ test('muzzle flames follow posed barrels and opposing brake ports through elevat
     const lateral = ports.map(v => v.projectOnPlane(axis).normalize());
     assert.ok(lateral[0].dot(lateral[1]) < -.9999, label + ' brake jets must oppose each other');
   }
+}));
+
+test('a hotter round produces a longer axial jet through the same liner across muzzle families',ctx=>withEffects(fx=>{
+  ctx.mock.method(Math,'random',()=>.5);
+  const tip=new Vector3(1,2,3), axis=new Vector3(.7,-.36,.19).normalize();
+  const reach=(kind:MuzzleKind,load:number,diameter:number)=>{
+    fx.clear();
+    fx.muzzleFx(tip.x,tip.y,tip.z,0,1,load,kind,1,axis,0,diameter);
+    fx.update(.012);
+    const {iTex,iVel,iSR}=fx.emitters.add.mesh.geometry.attributes;
+    for(let i=0;i<fx.emitters.add.n;i++){
+      if(Math.floor(iTex.getX(i))!==6)continue;
+      if(new Vector3().fromBufferAttribute(iVel,i).normalize().dot(axis)>.99999)return iSR.getX(i);
+    }
+    throw new Error(kind+' missing axial jet');
+  };
+  for(const kind of ['gun','ac','gatling','blast','darts','cannon','he','ordnance','concussion',
+    'smoothbore','gauss','sniper','grenade','flak','mortar','inferno','siegeplasma'] as const){
+    assert.ok(reach(kind,.47,.018)>reach(kind,.28,.018),kind);
+  }
+  // Warden's two AP guns have different brakes and slightly different
+  // liner diameters. The lighter auto-loader must read as the smaller gun.
+  const shot=(id:string,kind:MuzzleKind,diameter:number)=>{
+    const {size,flash}=ordnanceScale(MODULE_BY_ID.get(id));
+    return reach(kind,size*flash,diameter);
+  };
+  const light=shot('cannon75','cannon',.023);
+  assert.ok(shot('cannon','smoothbore',.028)>light*1.24);
+  assert.ok(shot('flak','flak',.021)<light);
+  assert.ok(shot('hmg','gun',.007)>shot('mg','gun',.005));
 }));
 
 test('the corona stays on the firing barrel with paired AC20s and the Scout HMG',()=>withEffects(fx=>{

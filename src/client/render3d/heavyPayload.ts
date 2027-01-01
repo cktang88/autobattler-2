@@ -3,6 +3,7 @@
 import { MathUtils, Vector3 } from 'three';
 import { RAMPS, type Fx3D } from './fx3d.ts';
 import type { Booster } from './booster.ts';
+import { gasScale } from './ordnance.ts';
 
 const TAU = Math.PI * 2;
 const random = (a: number, b: number) => a + Math.random() * (b - a);
@@ -121,13 +122,14 @@ export function rocketMotor(fx: Fx3D, rec: Wake, motor: Booster, strategic: bool
 
 /** The first incandescent jet is rooted at the muzzle. Powder leaves
  * via the two ports, expands sideways and rolls into the slipstream. */
-export function breechBlast(fx: Fx3D, large: boolean, x: number, y: number, z: number, dir: Vector3, bore: number) {
+export function breechBlast(fx: Fx3D, large: boolean, x: number, y: number, z: number, dir: Vector3, bore: number, load=large?4:1.74) {
   const { alpha, add, tongue, windX, windZ, lodN, lights } = fx.emitters;
   const k = Math.hypot(dir.x,dir.z) || 1;
   const sx=-dir.z/k, sz=dir.x/k;
-  const size = Math.min(large ? 1.28 : .72, bore*6);
-  const h = fx.hdr;
-  lights.pulse(fx.eye,x,y,z,large?5.8:3.1,large?.21:.14,0xffc27a,h*(large?1.04:.67));
+  const jet = gasScale(load,large?4:1.74);
+  const size = Math.min(large ? 1.28 : .72, bore*6)*jet;
+  const h = fx.hdr*jet;
+  lights.pulse(fx.eye,x,y,z,(large?5.8:3.1)*jet,large?.21:.14,0xffc27a,h*(large?1.04:.67));
   const n = lodN(large?8:4);
   for (let side=-1; side<=1; side+=2) {
     const vx=sx*side-dir.x*.12, vy=-dir.y*.12, vz=sz*side-dir.z*.12;

@@ -1,6 +1,7 @@
 import * as T from 'three'
 import type {Fx3D, Ramp} from './fx3d.ts'
 import {uploadPrefix} from './upload.ts'
+import {gasScale} from './ordnance.ts'
 
 // Fuel packets are 100 or 150 ms apart. Connect adjacent samples of the
 // same stream, then let the last parcel break free as the valve closes.
@@ -506,28 +507,31 @@ const smoke:Ramp=[.15,.096,.052,.34, .062,.055,.048,.36, .114,.11,.11,0]
 const range=(lo:number,hi:number)=>lo+Math.random()*(hi-lo)
 
 export function projectorFlash(fx:Fx3D,plasma:boolean,x:number,y:number,z:number,
-    dx:number,dz:number,axis:T.Vector3|undefined,bore:number){
+    dx:number,dz:number,axis:T.Vector3|undefined,bore:number,load=plasma?2.12:1.23){
   const {lights,spill,tongue,add,alpha,lodN,windX,windZ}=fx.emitters
   const a=axis?.x??dx,b=axis?.y??0,c=axis?.z??dz
   const r=bore || (plasma?.149:.089)
   const px=x+a*r,py=y+b*r,pz=z+c*r
-  const h=fx.hdr
+  // The pilot exits at the physical lip. Additional work appears as
+  // a larger, hotter plume and a wider reflection on nearby armor.
+  const jet=gasScale(load,plasma?2.12:1.23)
+  const h=fx.hdr*jet
   if(!plasma){
     // Pilot lights radiate at the injector lip, not the breech.
-    tongue(x,y,z,a,b,c,r*4.7,4.9,.089,pilot,h*.67)
-    lights.pulse(fx.eye,px,py,pz,.76+r*8,.14,0xff772d,.43*h)
-    spill(px,py,pz,.42+r*7,.133,flash,h*.21)
+    tongue(x,y,z,a,b,c,r*4.7*jet,4.9,.089,pilot,h*.67)
+    lights.pulse(fx.eye,px,py,pz,(.76+r*8)*jet,.14,0xff772d,.43*h)
+    spill(px,py,pz,(.42+r*7)*jet,.133,flash,h*.21)
     return
   }
-  const size=.48+4.7*r
+  const size=(.48+4.7*r)*jet
   lights.pulse(fx.eye,px,py,pz,2.77*size,.176,0x70d9ff,1.26*h)
   spill(px,py,pz,2.9*size,.195,discharge,h*.14)
-  tongue(x,y,z,a,b,c,r*5.6,4.7,.091,discharge,h*.83)
+  tongue(x,y,z,a,b,c,r*5.6*jet,4.7,.091,discharge,h*.83)
   // Radial expansion occurs in the plane normal to the actual bore.
   const flat=Math.hypot(a,c),nx=flat?-c/flat:1,nz=flat?a/flat:0
-  const n=lodN(12)
+  const n=lodN(12*jet)
   for(let i=0;i<n;i++){
-    const t=i*Math.PI*2/n,v=range(1.1,2.7),u=v*Math.cos(t),w=v*Math.sin(t)
+    const t=i*Math.PI*2/n,v=range(1.1,2.7)*jet,u=v*Math.cos(t),w=v*Math.sin(t)
     const vx=nx*u-nz*b*w,vy=flat*w,vz=nz*u+nx*b*w
     const d=range(1.2,4.7)
     add.emit(px,py,pz,a*d+vx,b*d+vy,c*d+vz,range(.088,.25),r*.52,r*.07,0,4,-.7,3,discharge,h)
@@ -541,13 +545,14 @@ const boltFlash:Ramp=[3.95,2.34,5.2,.83, 1.68,.19,3.23,.63, .43,.06,1.21,0]
 
 /** Unload into the fitted aperture first. The brief reflection follows
  * the forward lip. Its visible afterglow lives on the recoiling optic. */
-export function boltRelease(fx:Fx3D,tip:T.Vector3,axis:T.Vector3,bore:number,electrical=false){
+export function boltRelease(fx:Fx3D,tip:T.Vector3,axis:T.Vector3,bore:number,electrical=false,load=.62){
   const {lights,tongue}=fx.emitters
   const d=.74*bore
+  const jet=gasScale(load,.62)
   lights.pulse(fx.eye,tip.x+d*axis.x,tip.y+d*axis.y,tip.z+d*axis.z,
-    .39+bore*8.3,.079,electrical?pulseHue:boltHue,.62*fx.hdr)
+    (.39+bore*8.3)*jet,.079,electrical?pulseHue:boltHue,.62*jet*fx.hdr)
   if(electrical)return
-  tongue(tip.x,tip.y,tip.z,axis.x,axis.y,axis.z,3.18*bore,5.7,.056,boltFlash,.54*fx.hdr)
+  tongue(tip.x,tip.y,tip.z,axis.x,axis.y,axis.z,3.18*bore*jet,5.7,.056,boltFlash,.54*jet*fx.hdr)
 }
 
 /** A compact, high-velocity bolt. The shock opens after the ferrule

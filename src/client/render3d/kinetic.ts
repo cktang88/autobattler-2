@@ -2,6 +2,7 @@
 // are in field cells, with the origin on the selected, already posed tube.
 import type { Vector3 } from 'three';
 import { RAMPS, type Fx3D } from './fx3d.ts';
+import { gasScale } from './ordnance.ts';
 
 const random = (lo:number,hi:number) => lo + Math.random()*(hi-lo);
 const compression = [.69,.81,.91,.24, .59,.65,.69,.14, .55,.62,.68,0];
@@ -10,22 +11,23 @@ const oxides = [.85,.48,.24,.18, .39,.33,.29,.38, .30,.29,.26,0];
 /** Heavy brakes vent sideways and roll up at their outer edges. The
  * rotary has no brake, so its gas remains a narrow stream with shear
  * from the moving cluster. Leave the middle open for the outgoing shot. */
-export function ventGas(fx:Fx3D, id:string, x:number,y:number,z:number, dir:Vector3, bore:number, spin:number) {
+export function ventGas(fx:Fx3D, id:string, x:number,y:number,z:number, dir:Vector3, bore:number, spin:number, load?:number) {
   const {add,alpha,tongue,lodN,windX,windZ}=fx.emitters;
   const {x:nx,y:ny,z:nz}=dir, flat=Math.hypot(nx,nz);
   const px=flat>1e-5?-nz/flat:1, pz=flat>1e-5?nx/flat:0;
+  const jet=load===undefined ? 1 : gasScale(load,id==='avenger'?.92:id==='siege240'?2.24:1.57);
   if (id==='avenger') {
     const d=Math.min(.043,bore), shear=random(-1.3,1.3)*spin;
     // A short orange needle down the selected tube. The incandescent
     // particles lose speed faster than the trace in flight.
-    tongue(x,y,z,nx,ny,nz,d*(8+8*spin),12,.033,RAMPS.spark,fx.hdr*.47);
+    tongue(x,y,z,nx,ny,nz,d*(8+8*spin)*jet,12,.033,RAMPS.spark,fx.hdr*.47*jet);
     if (Math.random()<fx.lod*(.44+.55*spin)) {
       alpha.emit(x+nx*d,y+ny*d,z+nz*d, nx*4.4+px*shear+windX,ny*4.4+.43,nz*4.4+pz*shear+windZ,
-        random(.29,.52),d*2,d*(7+6*spin),shear*3,5.3,.31,2,oxides);
+        random(.29,.52),d*2,d*(7+6*spin)*jet,shear*3,5.3,.31,2,oxides);
     }
     return;
   }
-  const siege=id==='siege240', q=siege ? Math.min(.78,bore*4) : Math.min(.32,bore*3);
+  const siege=id==='siege240', q=jet*(siege ? Math.min(.78,bore*4) : Math.min(.32,bore*3));
   const n=lodN(siege?6:3);
   for (let s=-1;s<=1;s+=2) {
     for (let i=0;i<n;i++) {

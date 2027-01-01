@@ -11,7 +11,7 @@ import { BlastExposure, particleStep } from './combatTiming.ts';
 import { BattleResidue } from './battleResidue.ts';
 import { ArcPath, arcEnergy, readElectrodes, type ArcTracking, type TerminalPlate } from './discharge.ts';
 import { ArcLens, arcLensVertex, arcLensFragment, arcLoad } from './arcLens.ts';
-import { rapidFlash } from './ordnance.ts';
+import { cannonJet, gasReach, gasScale, rapidFlash } from './ordnance.ts';
 import { plumeNoise } from './plumeNoise.ts';
 import { ThermalJets, projectorFlash } from './thermalJets.ts';
 import { FlashLights } from './flashLights.ts';
@@ -1092,6 +1092,14 @@ void main() {
   // Never illuminate the channel behind the muzzle. The rail event
   // reaches max range even when the slug crossed a victim upstream.
   float envelope = smoothstep(0., .07, endDist) * (1. - smoothstep(.94, 1., along));
+  // The driver's initial pressure front is still confined to the gap
+  // between the rails. It opens into free air forward of the armature.
+  if(driver){
+    float open=smoothstep(.0,1.56,x);
+    float spread=mix(.29,1.,open+.17*(1.-open)*smoothstep(.04,.19,local));
+    v/=spread;
+    mask*=1.-smoothstep(.61,1.,abs(v));
+  }
   float line = axis * caps * heat;
   float aureole = gaussian(v, (rifle ? .115 : .18) + .5 * pixel) * heat;
   // Streamwise eddies break up the expanding condensation shell. Filter
@@ -1124,8 +1132,10 @@ void main() {
     float snap = exp(-local * 16.);
     float shell = gaussian(abs(offset) - .085 - .32 * (1. - snap), .024 + .07*t + .59*pixel);
     float crack = shell * snap * roll * (.09 + .27 * fringe);
-    color = white * (line * 2.6 * snap + axis * slug * 2.3)
-          + vIon * (.24 * aureole * snap + .14 * gas + crack);
+    float jet=gaussian(x-.23,.37)*snap;
+    float lip=gaussian(abs(v)-.074-.28*min(.74,x),.043+pixel);
+    color = white * (line * 2.9 * snap + axis * slug * 2.3 + jet*gaussian(v,.20)*.84)
+          + vIon * (.24 * aureole * snap + .14 * gas + crack + lip*jet*(.49+.44*fringe));
   } else {
     // The hot armature sheds a short, flaring collar of copper vapour.
     // It expands off-axis as the pressure shell overtakes the flash.
@@ -1133,10 +1143,12 @@ void main() {
     float chamber = x / (driver ? 1.86 : .78);
     float taper = smoothstep(0., .36, chamber) * exp(-chamber*chamber*.9);
     float cone = .035 + (.2 + .28 * fringe) * clamp(chamber,.0,1.) + .11*(1.-kick);
-    float copper = gaussian(abs(v) - cone, .034 + .058*large + pixel) * taper * kick;
+    float curl=eddy(x*6.1+v*9.8-age*11.+seed)*.61+fringe*.39;
+    float copper=gaussian(abs(v)-cone-(curl-.5)*.21,.029+.046*large+pixel)*taper*kick;
     float collar = gaussian(v,.24 + .21 * fringe) * taper * kick;
     vec3 hot = vec3(2.2, .73, .16) * vIon.b;
-    vec3 plume = hot * (.76*collar + 1.21*copper) + white * (.35*collar + .12*copper);
+    vec3 plume = hot * (.42*collar + 1.28*copper) + white * (.18*collar + .12*copper);
+    plume*=mix(1.,.33+1.28*curl,detail);
     // The expanding pressure front tears around vortices. Weight the
     // two sides independently and let it break up quickly at the breech.
     float expansion = 1. - exp(-10. * local);
@@ -1637,6 +1649,13 @@ function paintChip(paint: readonly [number, number, number] | undefined, dirt: r
 export type TrailKind = 'contrail' | 'rocket' | 'incend' | 'missile' | 'bigMissile' | 'shell' | 'heavyShell' | 'firebomb' | 'gauss' | 'spark' | 'flame' | 'bullet';
 export type WispKind = 'steam' | 'oil' | 'black' | 'elec' | 'dust';
 export type MuzzleKind = 'inferno' | 'siegeplasma' | 'gun' | 'gatling' | 'blast' | 'darts' | 'cannon' | 'smoothbore' | 'concussion' | 'grenade' | 'ordnance' | 'he' | 'gauss' | 'sniper' | 'rocket' | 'missile' | 'mortar' | 'flak' | 'ac';
+
+// Fraction of a full discharge scattered onto nearby armor. Geometry
+// and per-round work determine the extent of the hot jet independently.
+const MUZZLE_GAIN: Partial<Record<MuzzleKind,number>> = {
+  gauss:.62, sniper:.52, grenade:.29, concussion:.33, cannon:.76, smoothbore:.97,
+  blast:.215, darts:.215, gun:.46, ac:.52, flak:.54,
+};
 
 export interface GlowDef { x: number; y: number; z: number; size: number; life: number; ramp?: Ramp }
 
@@ -2338,20 +2357,19 @@ export class Fx3D {
    *  ~0.25 (light gun) .. 1.3 (titan gun)). k: spin-up fraction for rotary guns. */
   muzzleFx(x: number, y: number, z: number, dx: number, dz: number, s: number, kind: MuzzleKind, k = 1, direction?: THREE.Vector3, flashLead = 0, diameter = 0): void {
     if (kind==='inferno' || kind==='siegeplasma')
-      return projectorFlash(this,kind==='siegeplasma',x,y,z,dx,dz,direction,diameter);
+      return projectorFlash(this,kind==='siegeplasma',x,y,z,dx,dz,direction,diameter,s);
     // Booster ignition happens at the departing motor, never in the pod.
     if (kind === 'rocket' || kind === 'missile') return;
     const cool = kind === 'gauss' || kind === 'sniper';
     // Closely paired autocannons light the same patch of armour. A hot,
     // short pulse keeps the flash local to each tube during a burst.
-    const grenade=kind==='grenade';
     const pressure=kind==='concussion';
     const smooth=kind==='smoothbore';
     const scatter=kind==='blast' || kind==='darts';
     const rapid = kind==='gun' || kind==='ac' || kind==='gatling';
     const jet = rapid ? rapidFlash(kind,s,diameter) : 0;
     const coupling = rapid ? jet / rapidFlash(kind,s,0) : 1;
-    const gain = this.hdr * k * (.25+.75*coupling) * (kind==='gauss' ? .245 : grenade ? .23 : pressure ? .33 : smooth ? .72 : scatter ? .215 : kind === 'gun' ? .46 : kind === 'ac' ? .52 : 1);
+    const gain = this.hdr * k * (.25+.75*coupling) * (MUZZLE_GAIN[kind]??1);
     // Keep a burst's reflected light on the fork and the first armor
     // plate. A small gun should never wash out its whole vehicle.
     const pool = rapid ? Math.min(.85+s*2.4,.32+jet*5) : .85+s*2.4;
@@ -2369,7 +2387,7 @@ export class Fx3D {
     // corona onto its neighbour. Centre it on the gas jet instead.
     const compact = rapid && smallBore(diameter);
     if (compact) this.spill(x + nx*flashLead, y + ny*flashLead, z + nz*flashLead,
-      Math.min(pool, jet*4.9), .052 + .045*coupling, RAMPS.blastSpill, gain * .42, 0);
+      Math.min(pool, jet*3.24), .052 + .045*coupling, RAMPS.blastSpill, gain * .42, 0);
     else this.spill(x, y, z, pool, rapid ? .072 + .054*coupling : .14 + s*.08, cool ? RAMPS.ionSpill : RAMPS.blastSpill, gain * .48);
     this.lights.pulse(this.eye, x + nx*flashLead, y + ny*flashLead, z + nz*flashLead,
       rapid ? pool*1.28 : 1.1+s*3.8, (rapid ? .058+.04*coupling : .085+s*.055) / (1+flashLead*.5), cool ? 0x80dfff : 0xffaf61, gain / (1 + flashLead));
@@ -2392,7 +2410,7 @@ export class Fx3D {
         // Gas expands out past the shot cup while the dart sabot splits
         // in a much tighter V. Keep the crown dark behind both fans.
         const darts=kind==='darts', d=diameter || .028+s*.023;
-        const reach=Math.min(darts?.89:.83, .105+d*(darts?9.8:10.8));
+        const reach=gasReach(.11+.72*s,.105+d*(darts?9.8:10.8));
         const color=darts ? RAMPS.needle : RAMPS.ignition;
         this.tongue(x,y,z,nx,ny,nz,reach,darts?6.5:2.9,darts?.051:.061,color,h*(darts?.81:.74));
         for (const side of [-1,1]){
@@ -2423,9 +2441,9 @@ export class Fx3D {
         // On the Riot brake the front port sits about half a bore behind
         // the crown. Only the axial flame and the shell start on the lip.
         const inset = pressure ? .62*diameter : 0;
-        const q = pressure ? Math.min(s*.78, diameter>0 ? .105+4.75*diameter : .47) :
-          smooth && diameter>0 ? Math.min(s, .16+6.36*diameter) : s * (heavy ? 1.27 : 1.05);
-        const light = h*(pressure ? .48 : smooth ? .83 : 1);
+        const q = pressure ? gasReach(s*.78, diameter>0 ? .105+4.75*diameter : .47) :
+          smooth || kind==='cannon' ? cannonJet(s,diameter,smooth) : s * (heavy ? 1.27 : 1.05);
+        const light = h*(pressure ? .48 : kind==='cannon' ? .87 : 1);
         // Slow arcing shells spend longer beside the muzzle. Vent sideways
         // through the brake so the powder cloud doesn't overtake the round.
         const artillery = kind === 'ordnance';
@@ -2471,27 +2489,32 @@ export class Fx3D {
         break;
       }
       case 'gauss': {
-        const d=diameter || .058, reach=Math.min(1.2,.15+11*d);
-        this.tongue(x,y,z,nx,ny,nz,reach,8,.057,RAMPS.railFlash,h*.75);
-        this.add.emit(x+nx*d,y+ny*d,z+nz*d,nx*2,ny*2,nz*2,.072,d*4.1,d,0,0,0,10,RAMPS.gauss,h*.38);
-        const n=this.lodN(9);
+        const d=diameter || .058, reach=gasReach(.11+.79*s,.15+11*d);
+        // The armature ionizes the gas at the exit, then a narrow fan
+        // of blue-white metal peels away from the travelling sleeve.
+        this.tongue(x,y,z,nx,ny,nz,reach,5.2,.061,RAMPS.railFlash,h*1.14);
+        this.add.emit(x+nx*d,y+ny*d,z+nz*d,nx*2,ny*2,nz*2,.072,reach*.54,d,0,0,0,10,RAMPS.gauss,h*.73);
+        this.add.emit(x+nx*d*3,y+ny*d*3,z+nz*d*3,nx*4,ny*4,nz*4,.088,reach,.0,0,1.2,0,9,RAMPS.gauss,h*.32);
+        const n=this.lodN(12);
         for(let i=0;i<n;i++){
           const a=i*6.283/n, lateral=Math.cos(a)*R(.72,2.3), up=Math.sin(a)*R(.71,2.1);
-          const v=R(3.1,8.6);
+          const v=R(5.2,11.6);
           this.add.emit(x+nx*d,y+ny*d,z+nz*d,nx*v+px*lateral-pz*ny*up,
             ny*v+flat*up,nz*v+pz*lateral+px*ny*up,R(.086,.17),
-            Math.min(.052,d*.84),.008,0,3,-2,3,RAMPS.gauss,h*.81);
+            Math.min(.061,d*1.09),.008,0,3,-2,3,i%4===0?RAMPS.molten:RAMPS.gauss,h*1.12);
         }
         this.puff(x+nx*d,y+ny*d,z+nz*d,nx*1.52,ny*1.52+.3,nz*1.52,.57,1.7*d,5.7*d,R(-1,1),1.6,.28,1,RAMPS.motorVapor);
         break;
       }
       case 'sniper': { // a long thin tongue, muzzle-brake side jets and a puff of dust
-        this.gunFlash(x, y, z, nx, nz, 0.12 + s * 0.8, 2, true, h, 1.6, 0.06, RAMPS.ignition, ny);
-        this.puff(x + nx * 0.3, y, z + nz * 0.3, nx * 1.5, 0.2, nz * 1.5, R(0.6, 1.0), s * 0.4, s * 1.4, R(-1, 1), 2.5, 0, 1, RAMPS.smokeLight);
+        const q=gasReach(.12+s*.8,.16+12*(diameter || .021));
+        this.gunFlash(x, y, z, nx, nz, q, 2, true, h, 1.6, .06, RAMPS.ignition, ny);
+        this.puff(x+nx*q*.67,y+ny*q*.67,z+nz*q*.67,nx*1.5,.2+ny*1.5,nz*1.5,
+          R(.6,1),q*.35,q*1.22,R(-1,1),2.5,0,1,RAMPS.smokeLight);
         break;
       }
       case 'grenade': {
-        const q=Math.min(.34,.15+2.6*(diameter || .064));
+        const q=gasReach(.11+.73*s,.19+2.95*(diameter || .064));
         this.tongue(x,y,z,nx,ny,nz,1.34*q,3.71,.052,RAMPS.ignition,h*.62);
         const gas=3.85*q;
         this.alpha.emit(x+nx*q*.23,y+ny*q*.23,z+nz*q*.23,
@@ -2499,18 +2522,21 @@ export class Fx3D {
         break;
       }
       case 'mortar': {
-        this.tongue(x, y, z, direction ? nx : nx * 0.48, direction ? ny : 0.88, direction ? nz : nz * 0.48, s * 1.8, 3.1, 0.094, RAMPS.flash, h);
+        const q=gasReach(s,diameter>0?.18+6.2*diameter:s);
+        this.tongue(x, y, z, direction ? nx : nx * 0.48, direction ? ny : 0.88, direction ? nz : nz * 0.48, q * 1.8, 3.1, 0.094, RAMPS.flash, h);
         const n = this.lodN(4);
         for (let i = 0; i < n; i++) {
           const side = R(-1, 1);
-          this.alpha.emit(x, y + 0.08, z, nx + px * side, R(1.5, 3), nz + pz * side, R(0.43, 0.72),
-            s * 0.34, s * 1.24, side * 2, 3, 0.24, 1 + (i & 1), RAMPS.smokeLight);
+          this.alpha.emit(x+nx*q*.19, y+ny*q*.19, z+nz*q*.19, nx+px*side, ny+R(.75,1.95), nz+pz*side, R(.43,.72),
+            q*.34, q*1.24, side*2, 3, .24, 1+(i&1), RAMPS.smokeLight);
         }
         break;
       }
       case 'flak': { // a hot flash out of the brake, dark smoke
-        this.gunFlash(x, y, z, nx, nz, 0.15 + s * 0.8, 2, true, h, 1, 0.06, RAMPS.fire, ny);
-        this.puff(x + nx * 0.2, y, z + nz * 0.2, nx * 1.2, 0.5, nz * 1.2, R(0.7, 1.2), s * 0.4, s * 1.3, R(-1, 1), 2, 0, 1, RAMPS.smoke);
+        const q=gasReach(.075+s*.59,.087+13*(diameter || .028));
+        this.gunFlash(x, y, z, nx, nz, q, 2, true, h*.83, 1, .055, RAMPS.fire, ny);
+        this.puff(x+nx*q*.34,y+ny*q*.34,z+nz*q*.34,nx*1.2,.5+ny*1.2,nz*1.2,
+          R(.7,1.2), q*.41,q*1.29,R(-1,1),2,0,1,RAMPS.smoke);
         break;
       }
       case 'ac': {
@@ -2519,7 +2545,7 @@ export class Fx3D {
       }
       case 'gun': {
         if (!diameter) { this.muzzle(x, y, z, dx, dz, s, direction); break; }
-        this.gunFlash(x,y,z,nx,nz,jet,3,false,h*.64,1.17,.039,RAMPS.ignition,ny,compact ? 0 : jet);
+        this.gunFlash(x,y,z,nx,nz,jet,3,false,h*.73,1.27,.039,RAMPS.ignition,ny,compact ? 0 : jet);
         break;
       }
       default: this.muzzle(x, y, z, dx, dz, s, direction); break;
@@ -2941,7 +2967,8 @@ export class Fx3D {
     // armature clears the shoes. The flash itself is fixed on the tip.
     const lead=mega ? .39 + d : d*2.4;
     const x=ax+ux*lead, y=ay+uy*lead, z=az+uz*lead;
-    const power=mega ? .54 : rifle ? .17 : .34;
+    const arc=gasScale(s,mega ? 1.31 : rifle ? .49 : .75);
+    const power=(mega ? .54 : rifle ? .48 : .34)*arc;
     this.spill(x,y,z,(rifle?1.1:1.8)+2.3*s,.118,rifle ? RAMPS.ionSpill : RAMPS.blastSpill,h*power*r);
     this.lights.pulse(this.eye,x,y,z,1.9+2.8*s,.114,rifle ? 0xbceaff : 0xffab67,h*power*r);
     if (rifle) _rc.setRGB(.32,.71,1);
@@ -2949,17 +2976,17 @@ export class Fx3D {
     const width=rifle ? (.35+.17*s)*(.56+.44*r) : (.84+.86*s)*k*r;
     const life=rifle ? .23+.09*s : .57+.26*s;
     this.rails.add(ax,ay,az,bx,by,bz,width,life,_rc,h*(mega?1:.81),mega?1:rifle?-1:0);
-    const tongue=mega ? Math.min(1.85,1.1+d*4) : rifle ? d*6.8 : Math.min(.72+s,d*12+.18);
-    this.tongue(ax,ay,az,ux,uy,uz,tongue,rifle?12:8,rifle?.037:.061,
-      rifle?RAMPS.needle:RAMPS.railFlash,h*(rifle?.38:.61));
-    this.add.emit(x,y,z,ux*2,uy*2,uz*2,rifle?.046:.078,d*(rifle?2.4:4.2),d,0,0,0,10,
-      rifle?RAMPS.needle:RAMPS.molten,h*(mega?.57:.27));
+    const tongue=mega ? (1.1+d*4)*arc : rifle ? d*11.8*arc : gasReach(.72+s,d*12+.18);
+    this.tongue(ax,ay,az,ux,uy,uz,tongue,rifle?6:8,rifle?.048:.061,
+      RAMPS.railFlash,h*(rifle?.96:.61)*arc);
+    this.add.emit(x,y,z,ux*2,uy*2,uz*2,rifle?.057:.078,d*(rifle?6.1:4.2),d,0,0,0,10,
+      rifle?RAMPS.needle:RAMPS.molten,h*(mega?.57:rifle?.79:.27)*arc);
     for(const side of [-1,1]){
       const tx=-nz*side, tz=nx*side, out=mega?4.2:rifle?.94:2.1;
       this.puff(x,y,z,ux*1.8+tx*out,uy*1.8+.44,uz*1.8+tz*out,
         rifle?.37:.76,d*1.6,d*(mega?9:rifle?3.8:6.8),R(-1,1),2.8,.21,2,RAMPS.motorVapor);
     }
-    const nv = this.lodN(rifle ? 5 : 5 + Math.round(7 * s));
+    const nv = this.lodN(rifle ? 8 : 5 + Math.round(7 * s));
     for (let i = 0; i < nv; i++) {
       const side=i&1 ? 1:-1, sp=R(.96,3.2)*k, fwd=R(4.3,9.2)*k;
       this.add.emit(x,y,z,ux*fwd-nz*side*sp,uy*fwd+R(-.8,1.4),uz*fwd+nx*side*sp,
