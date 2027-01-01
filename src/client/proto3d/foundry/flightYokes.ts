@@ -83,7 +83,10 @@ export function ventralBearing(id:string, hang:number, height:number, breadth:nu
     // the front of the *moving* thrust washer. The upper receiver can
     // now climb between the cheeks without clipping a solid round disc.
     const ring=(v:number,span:number,lead:number):Point[]=>Array.from({length:n},(_,i)=>{
-      const a=(i+.5)*Math.PI*2/n;
+      // Start the cap fan on the curved back. Starting on the clipped
+      // edge leaves collinear triangles whose zero normals can survive
+      // simplification on an otherwise visible face.
+      const a=(i+.5)*Math.PI*2/n+Math.PI;
       return [Math.min(lead,span*Math.sin(a)),v,span*Math.cos(a)];
     });
     const steps=(v:number,d:number,w:number,x:number,dx:number)=>[

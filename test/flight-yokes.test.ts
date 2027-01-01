@@ -25,6 +25,23 @@ test('each chin fork stays inside its assigned race and outside the central feed
   }
 });
 
+test('clipped turntables supply unit normals before distant simplification',()=>{
+  // A zero-area cap fan can lend its zero normal to a visible triangle
+  // when the simplifier collapses an edge, blacking out distant aircraft.
+  const normal=new T.Vector3();
+  for(const [id] of fits)for(const far of [false,true]){
+    const fork=ventralBearing(id,.108,6,1,far)!;
+    fork.traverse(part=>{
+      if(!(part instanceof T.Mesh))return;
+      const normals=part.geometry.attributes.normal;
+      for(let i=0;i<normals.count;i++){
+        const length=normal.fromBufferAttribute(normals,i).lengthSq();
+        assert.ok(Math.abs(length-1)<1e-5,`${id} ${far?'far':'near'} ${part.name} vertex ${i}`);
+      }
+    });
+  }
+});
+
 test('actual installed cannon tips stay hollow and clear both cheeks through depression',()=>{
   for(const [id,mobility,load,stroke] of fits)for(const far of [false,true]){
     const mounts=CHASSIS_BY_ID.get(id)!.mounts.map((_,i)=>load[i]??null);
