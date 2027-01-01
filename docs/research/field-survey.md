@@ -63,3 +63,35 @@ Each directory contains 17 views and a `stats.json` recording camera positions. 
 | Verdant Plains | rim | fit | sun |
 | Dust Basin | advance | edge | deck |
 | Sea Bastion | horizon | deck | sun |
+
+## A sightline through the legs
+
+[![A low-mounted Weaver Annihilator reaches the underside of a Citadel climbing out of Dust Basin](../screenshots/grade-duel.jpg)](../screenshots/grade-duel.jpg)
+
+[![The same tick from above shows the beam clearing the legs and the two Citadel guns flanking the Weaver](../screenshots/grade-duel-top.jpg)](../screenshots/grade-duel-top.jpg)
+
+The Weaver starts **45 m** from the Citadel and nearly **2.8 m** lower. The belly gun cannot elevate to the usual chest sight. It traverses to a clear section of the Citadel’s lower hull. The return guns look close to the Weaver's shoulder from the side. The nearest muzzle center was 1.20 m clear at the closest sampled moment. The overhead view shows why.
+
+Across 12 frames sampled over 0.85 s, the Annihilator reached the first plate at 53.1–53.6% of the Citadel's height. The largest difference between the drawn beam direction and the bore was under 0.001°. The [camera drill](../../scripts/3d/beam-scene.js) measures each barrel centerline and muzzle against the other rig. It does not test the whole swept volume of a receiver.
+
+```sh
+for lens in exchange overhead
+do
+  OUT="/tmp/slope/$lens" WIDTH=848 QUALITY=0 CLEAN=1 MAP=basin \
+    ORIGIN=24,61 SEPARATION=9 HULL=arachne TARGET=citadel:doomsday,massdriver \
+    TAKE="$lens" LOW=.54 YAW=1.49 SAMPLES=0,2,5,8,11,15,18,22,28,34,42,51 \
+    node scripts/3d/beam-drill.cjs annihilator
+done
+
+node scripts/3d/peer-aim.ts > /tmp/approach.json
+node scripts/3d/peer-aim.ts --contact > /tmp/close.json
+```
+
+The static survey uses 33 grounded fits, 155 ordered pairings of different hulls within the height band, and 32 bearings per weapon. The band runs from 82% to 125% of the target’s height. The second run shifts the firing pin to near-contact distance on the level and at ±7% grade. A contact below 46% of a walker or 26% of a vehicle is flagged for inspection.
+
+| Sight survey | Poses | Missing | Low | Screened by nearer armor |
+| --- | ---: | ---: | ---: | ---: |
+| Approach and ordinary range | 15,808 | 0 | 0 | 0 |
+| Near contact | 23,712 | 0 | 0 | 0 |
+
+These are resting geometry checks. In motion, a limb or a passing gun can cover the original sight. A short attacker, a projectile at the end of its range or a shot constrained to a lower lane can still legitimately hit a shin. A continuous beam stays on its original plate while the shot remains clear. A detached shell keeps its flight direction. If a replay starts after launch, the renderer reconstructs the contact from the recorded firing position and the receiver's available pose.

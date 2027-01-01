@@ -52,7 +52,27 @@ function projectiles(proj){
 }
 let resetTake;
 
-window.lineup=(id,seed,{hull,enemy,timing='fire',level=1,map='bastion',origin=[48,52]}={})=>{
+// In a close duel the two hulls can hide part of a barrel in projection.
+// Test both directions. Negative clearance means an actual solid crossed
+// the final section of a bore before its muzzle, not a camera overlap.
+function boreGaps(source,other) {
+  const gaps=[],start=new Vector3(),tip=new Vector3(),axis=new Vector3(),touch=new Vector3();
+  for(const [slot,g] of source.turrets.entries()){
+    if(!g || g.shot==='melee')continue;
+    for(let tube=0;tube<g.muzzles.length;tube++){
+      if(!source.muzzleWorld(slot,tip,tube) || !source.muzzleDir(slot,axis,tube))continue;
+      const length=start.setFromMatrixPosition(g.pitch.matrixWorld).distanceTo(tip);
+      start.copy(tip).addScaledVector(axis,-length);
+      touch.copy(tip).addScaledVector(axis,.001);
+      const hit=surfaceStop(other.tpl.solids,other,start,touch,false);
+      if(hit<0 && nearestPlate(other.tpl.solids,other,tip,touch)<0)continue;
+      gaps.push({slot,tube,clearance:(hit<0 ? 1 : -1)*touch.distanceTo(tip)});
+    }
+  }
+  return gaps;
+}
+
+window.lineup=(id,seed,{hull,enemy,timing='fire',level=1,map='bastion',origin=[48,52],separation}={})=>{
   const gun=MODULE_BY_ID.get(id);
   const fit=installation(id,hull??mounts[id]?.[0]);
   const [foe,slots]=enemy?.split(':')??[];
@@ -64,7 +84,7 @@ window.lineup=(id,seed,{hull,enemy,timing='fire',level=1,map='bastion',origin=[4
     {side:0,chassis,mounts:fit.mounts,level,x,y},
     // Give the aircraft room to reach speed before crossing its drop
     // point. A strafing pass from six cells starts over the target.
-    {side:1,chassis:defender.chassis,mounts:defender.mounts,x,y:y-(gun.category==='bomb'?29:gun.range+5)},
+    {side:1,chassis:defender.chassis,mounts:defender.mounts,x,y:y-(separation??(gun.category==='bomb'?29:gun.range+5))},
   ]};
   // The final impact must advance in real game time after the casualty.
   if(timing==='kill')status.groups.push({side:1,chassis:'warden',mounts:['hmg'],x:5,y:5});
@@ -95,7 +115,7 @@ window.lineup=(id,seed,{hull,enemy,timing='fire',level=1,map='bastion',origin=[4
   if(!first)throw Error(id+' never fired');
   if(timing!=='fire' && offset===undefined)throw Error(id+' no '+timing);
   prepare();
-  return {first,second,chassis,level,defender,timing,offset:offset??0,map,origin};
+  return {first,second,chassis,level,defender,timing,offset:offset??0,map,origin,separation};
 };
 
 window.record=async(id,plan,samples,yaw,scale,take='muzzle',quality=1,fixedSpan,probe=false,lens={})=>{
@@ -255,6 +275,7 @@ window.record=async(id,plan,samples,yaw,scale,take='muzzle',quality=1,fixedSpan,
           const entry=end.clone().addScaledVector(end.clone().sub(start).normalize(),.05);
           const first=surfaceStop(armor,body,start,entry,false);
           if(mesh>=0)surface={mesh,gap:end.distanceTo(nearest),first,
+            fraction:(end.y-body.root.position.y)/body.height,
             inside:first<0?undefined:start.distanceTo(end)-start.distanceTo(entry),
             shield:target.shield>0||target.auraShield>0};
         }
@@ -264,7 +285,10 @@ window.record=async(id,plan,samples,yaw,scale,take='muzzle',quality=1,fixedSpan,
           angle:dir.angleTo(end.sub(start))*180/Math.PI};
       });
       const trigger=sample?undefined:battle.events.find(e=>e.t==='fire'&&e.unit===subject.id&&e.mount===mount);
+      const gaps=plan.separation && receiver?.posed && target.alive && subject.alive
+        ? {source:boreGaps(rig,receiver.rig),target:boreGaps(receiver.rig,rig)} : undefined;
       stats.push({f:f-offset,tick:battle.tick,sample,fire:!!trigger,tube,muzzle,dir:dir.toArray(),
+        gaps,
         boreHeat:rig.turrets[mount]?.boreHeat,particles:view.fx.particleCount,
         ...projectiles(view.fx.proj),
         blocked:rig.blocked(mount),aimHeight:trigger?.aimHeight,
