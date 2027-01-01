@@ -1,4 +1,6 @@
 import { FIELD_H, FIELD_W } from '../../shared/grid.ts';
+import { fireOffsets } from '../../shared/mountgeo.ts';
+import { MODULE_BY_ID } from '../../shared/parts.ts';
 import type { Battle } from '../../shared/sim/battle.ts';
 import type { SimUnit } from '../../shared/sim/types.ts';
 import type { Side } from '../../shared/types.ts';
@@ -40,6 +42,7 @@ export class BattleDirector {
   private pan = {x:0, y:0};
   private minPitch = 0;
   private orbit = 1;
+  private shoulder = false;
   private aim = 0;
   private takes = 0;
   private flank = false;
@@ -55,6 +58,13 @@ export class BattleDirector {
   }
   // Keep enough diagonal depth to see past a broadside into the next rank.
   private readonly flankAngle = .94;
+
+  private sweepAngle(age: number) {
+    if (this.low) return lowStart - age*lowRate;
+    if (this.flank) return this.flankAngle + .14 - age*.039;
+    // Open out toward the firing arm as the camera moves closer.
+    return this.shoulder ? .82 + age*.046 : .54 - age*.046;
+  }
 
   /** Size the shot once per take. Recoil and turret motion must not pump the zoom. */
   private frame(unit: SimUnit, low: boolean, opening: boolean) {
@@ -105,9 +115,10 @@ export class BattleDirector {
   /** Plan a single uninterrupted sweep. Prefer following the actual line
    * of fire, then look along a nearby rank. Lock the offset at the start
    * so a target switch, cloak or fast jet cannot whip the camera around. */
-  private planPan(lead: SimUnit, cast: readonly {unit:SimUnit}[], side: number) {
-    const yaw = this.aim + this.orbit * (this.flank ? this.flankAngle : .42);
+  private planPan(lead: SimUnit, cast: readonly {unit:SimUnit}[], side: number, slot: number) {
+    const yaw = this.aim + this.orbit*this.sweepAngle(takeLength*.5);
     const rightX = side*Math.cos(yaw), rightY = side*Math.sin(yaw);
+    const gun = lead.mounts[slot];
     let dx = rightX*this.orbit, dy = rightY*this.orbit, best = 0;
     for (const {unit} of cast) {
       if (unit === lead) continue;
@@ -116,7 +127,10 @@ export class BattleDirector {
       if (d < 2 || d > sweepRange) continue;
       const exchanging = lead.mounts.some(m=>m.target===unit.id) || unit.mounts.some(m=>m.target===lead.id);
       const lateral = Math.abs(x*rightX+y*rightY);
-      const score = (exchanging ? 12 : unit.side!==lead.side ? 2 : 0) +
+      // An incidental lock or return fire must not pull the start
+      // of the sweep away from a beam already cutting a visible target.
+      const score = gun?.focus !== undefined && gun.target===unit.id ? Infinity :
+        (exchanging ? 12 : unit.side!==lead.side ? 2 : 0) +
         Math.min(9,lateral) - .48*Math.abs(d-9);
       if (score > best) { best = score; dx = x; dy = y; }
     }
@@ -131,7 +145,7 @@ export class BattleDirector {
    * cannot make the shot bob up and down. */
   private clearPitch(lead: SimUnit, cast: readonly {unit:SimUnit}[], side: number) {
     if (!this.scene) return 0;
-    const yaw = this.aim + this.orbit * (this.flank ? this.flankAngle : .38);
+    const yaw = this.aim + this.orbit*this.sweepAngle(takeLength*.5);
     const rx = side*Math.cos(yaw), ry = side*Math.sin(yaw);
     const sweep = Math.abs(this.pan.x*rx + this.pan.y*ry);
     let pitch = 0;
@@ -178,25 +192,36 @@ export class BattleDirector {
       !lead.hitFlash && !lead.mounts.some(m => m.flash > .1 || visible(b.units[m.target])) &&
       b.units.some(u => visible(u) && b.cores[u.side] !== u.id);
     if (!visible(lead) || this.lostAt !== undefined || this.age >= takeLength || leaveBase) {
-      const cast: {unit:SimUnit; score:number; idleBase:boolean}[] = [];
+      const side = viewer === 0 ? 1 : -1;
+      const cast: {unit:SimUnit; score:number; idleBase:boolean; aim:number; slot:number}[] = [];
       for (const u of b.units) {
         if (!visible(u)) continue;
-        const lock = u.mounts.find(m => m.target >= 0 && visible(b.units[m.target]));
+        // A second weapon can keep cutting between flashes while the
+        // first is still acquiring. Keep its bearing and mount together.
+        const lock = u.mounts.find(m => m.focus !== undefined && visible(b.units[m.target])) ??
+          u.mounts.find(m => m.flash > .1 && visible(b.units[m.target])) ??
+          u.mounts.find(m => visible(b.units[m.target]));
         const target = lock && b.units[lock.target];
+        // Before contact look ahead of either column, even for the
+        // opposing side marching toward the viewer.
+        const aim = target ? Math.atan2((target.x-u.x)*side,(u.y-target.y)*side) :
+          u.moving && u.side !== viewer ? Math.PI : 0;
+        const gun = lock ?? (u.moving ? u.mounts.find(m =>
+          m.moduleId && MODULE_BY_ID.get(m.moduleId)?.kind === 'weapon') : undefined);
         // Establish the advancing line before contact, then favour a
         // duel close enough to show the shooter and the impact together.
         const action = target ? (Math.hypot(target.x-u.x,target.y-u.y)<=sweepRange ? 6 : 5)
-          : u.moving ? Math.max(0, 1.65 - .045*Math.abs(u.y-FIELD_H/2)) : 0;
-        const flash = u.mounts.some(m => m.flash > .1);
+          : u.moving ? Math.max(0, 1.65 - .045*Math.abs(u.y-FIELD_H/2)) + (gun ? .4 : 0) : 0;
+        const firing = lock?.focus !== undefined ? 2.5 : u.mounts.some(m => m.flash > .1) ? 1.5 : 0;
         // Activity matters more than tonnage. Remember the type as well
         // as the actor so cutting to its twin doesn't dominate the reel.
         const repeat = this.recent.reduce((cost,prev,i) => cost +
           (u.id===prev.id ? 5 : u.design && u.design.chassis===prev.chassis ? 2 : 0)/(i+1), 0);
-        const score = .1*u.stats.size + action + (flash ? 1.5 : 0) +
+        const score = .1*u.stats.size + action + firing +
           Math.min(1,u.hitFlash)*2 + (u.moving ? .9 : 0) + (u.side===viewer ? .35 : 0) -
           (u.flying ? .9 : 0) - repeat - Math.abs(u.x-FIELD_W/2)*.012;
-        const idleBase = b.cores?.[u.side] === u.id && !target && !flash && !u.hitFlash;
-        cast.push({unit:u,score,idleBase});
+        const idleBase = b.cores?.[u.side] === u.id && !target && !firing && !u.hitFlash;
+        cast.push({unit:u,score,idleBase,aim,slot:gun ? u.mounts.indexOf(gun) : -1});
       }
       if (!cast.length) return null;
       // Keep idle castles in the obstruction tests, even when skipped
@@ -207,11 +232,6 @@ export class BattleDirector {
       this.age = 0;
       this.lostAt = undefined;
       this.orbit *= -1;
-      const side = viewer === 0 ? 1 : -1;
-      const bearing = (u: SimUnit) => {
-        const target = u.mounts.map(m => b.units[m.target]).find(visible);
-        return target ? Math.atan2((target.x-u.x)*side,(u.y-target.y)*side) : 0;
-      };
       // Check camera approaches once per take. Don't swing back and forth
       // as formations pass, or reveal a hidden enemy by avoiding it.
       const obstruction = (subject:SimUnit, yaw:number, close:boolean, distance=0, lift=0) => {
@@ -246,7 +266,7 @@ export class BattleDirector {
       // Alternate establishing views down the line of fire with a low
       // tracking shot across it. In a crowd try more than one subject
       // before falling back to the wide view.
-      lead = candidates[0].unit;
+      let chosen = candidates[0];
       this.flank = false;
       this.low = false;
       const opening = this.showcase && this.takes === 0;
@@ -265,30 +285,38 @@ export class BattleDirector {
         // Look back along the barrel from a clear front quarter. A low
         // camera cannot see over another giant, so score both approaches.
         const subjects = opening ? candidates.filter(c=>c.unit.side===viewer && c.unit.design?.chassis==='broodmother') : candidates.slice(0,4);
-        for (const {unit,score} of subjects) {
+        for (const candidate of subjects) {
+          const {unit,score,aim} = candidate;
           if (!opening && score < candidates[0].score - .75) break;
           if (unit.flying || unit.id === this.subject || unit.stats.size < 4) continue;
-          const aim = bearing(unit);
           if (Math.min(lowCost(unit,aim,-1),lowCost(unit,aim,1)) > .2) continue;
-          lead = unit;
+          chosen = candidate;
           this.low = true;
           break;
         }
       }
       if (!this.low && this.takes % 2 === 0) {
-        for (const {unit,score} of candidates.slice(0,12)) {
+        for (const candidate of candidates.slice(0,12)) {
+          const {unit,score,aim} = candidate;
           if (score < candidates[0].score - 1.5) break;
           if (unit.flying || unit.id === this.subject) continue;
-          const aim = bearing(unit);
           if (obstruction(unit,aim-this.flankAngle,true) <= .65 || obstruction(unit,aim+this.flankAngle,true) <= .65) {
-            lead = unit;
+            chosen = candidate;
             this.flank = true;
             break;
           }
         }
       }
+      lead = chosen.unit;
       this.subject = lead.id;
-      this.aim = bearing(lead);
+      this.aim = chosen.aim;
+      // A rear sweep directly behind an outboard gun passes through
+      // its own shoulder. Start on the weapon side, subject to the
+      // same smoke and foreground clearance checks as any other shot.
+      const offset = !opening && lead.stats.size >= 4 && !lead.flying && chosen.slot >= 0 && lead.design?.mounts
+        ? fireOffsets(lead.design)[chosen.slot]?.y : 0;
+      this.shoulder = !!offset;
+      if (offset) this.orbit = -Math.sign(offset);
       this.framing = this.frame(lead, this.low, opening);
       this.recent.unshift({id:lead.id,chassis:lead.design?.chassis});
       if (this.recent.length > 3) this.recent.pop();
@@ -301,22 +329,22 @@ export class BattleDirector {
         };
         if (cost(this.orbit) > cost(-this.orbit) + .2) this.orbit *= -1;
       } else {
-        const angle = this.orbit * (this.low ? lowStart : this.flank ? this.flankAngle : .42);
+        const angle = this.orbit * this.sweepAngle(this.low ? 0 : takeLength*.5);
         if (obstruction(lead,this.aim+angle,this.flank || this.low) > obstruction(lead,this.aim-angle,this.flank || this.low) + .5)
           this.orbit *= -1;
       }
-      if (!this.low) this.pan = this.planPan(lead, candidates, side);
+      if (!this.low) this.pan = this.planPan(lead, candidates, side, chosen.slot);
       this.minPitch = this.low ? 0 : this.clearPitch(lead, cast, side);
       // Bridge nearby engagements at a deliberate pan speed. Do not
       // sweep a low lens through intervening vehicles or spin it around.
       const previous = this.last;
-      const startYaw = this.aim + this.orbit*(this.flank ? this.flankAngle+.14 : .54);
+      const startYaw = this.aim + this.orbit*this.sweepAngle(0);
       cut = !opening && (!previous || this.low || previous.field > 0 ||
         Math.hypot(lead.x-previous.x,lead.y-previous.y) > 21 ||
         Math.abs(angleDiff(startYaw,previous.yaw)) > 1.85);
       this.transition = cut ? undefined : previous;
     }
-    const yaw = this.aim + this.orbit * (this.low ? lowStart - this.age*lowRate : this.flank ? this.flankAngle + .14 - this.age*.039 : .54 - this.age * .046);
+    const yaw = this.aim + this.orbit*this.sweepAngle(this.age);
     const reach = this.low ? .17*lead.stats.size : this.flank ? .48 + .24*lead.stats.size : Math.min(4, 1.25 + lead.stats.size*.6);
     const sign = viewer === 0 ? 1 : -1;
     // Ease out along the battle line, then push back into the action
