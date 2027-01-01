@@ -4,12 +4,12 @@
 // Each tick: weapons (targeting, turrets, firing) -> movement -> spatial hash -> separation/crush ->
 // auras -> projectiles -> bookkeeping -> end check.
 
-import { aboveStop, clearBearing, insideOrbit, laneOpen, raceBearing, slewRace, stationLanes, withinSaddle, type FireLanes } from './fireControl.ts';
+import { aboveStop, clearBearing, insideOrbit, laneOpen, raceBearing, slewRace, stationLanes, withinSaddle, wristBearing, type FireLanes } from './fireControl.ts';
 import { artilleryRise } from './artillery.ts';
 import { mechLoad, slewStep } from '../mechLoad.ts';
 import { prismFan, prismFraction } from './prism.ts';
 import { advanceBank, flightBank, type FlightBank } from './flightBank.ts';
-import { laneHeights, laneLayer, type BoreOrbit, type Elevation, type MountStops, type Sweep } from './lanes.ts';
+import { laneHeights, laneLayer, type BoreOrbit, type Elevation, type MountStops, type Saddle, type Sweep } from './lanes.ts';
 import { CHASSIS, CHASSIS_BY_ID, MOBILITY_BY_ID, MODULE_BY_ID } from '../parts.ts';
 import { stationOffsets, stationStops } from './stations.ts';
 import { approxTurretD, bodyScale, hullK } from '../mountgeo.ts';
@@ -290,8 +290,9 @@ interface Wpn {
   preaim: number;
   /** direction (+1/-1) of the last full-speed swing; keeps a turret committed when the target sits ~180° away */
   turnDir: number;
-  /** Current yaw travel per tick and its maximum change per tick. */
-  drive?: { step:number; acceleration:number };
+  /** The waist has one world bearing. On a limited wrist the motor
+   * controls travel relative to that bearing, including through a turn. */
+  drive?: { step:number; acceleration:number; waist:number; centered:boolean; joint?:Saddle };
   /** bomb on a flyer: aimed by flying at the target (bay follows the hull), reach includes the forward throw */
   bomb: boolean;
   /** only reloads over its own deploy zone (bomb bays: a bomber flies home to rearm, see needsResupply) */
@@ -980,7 +981,10 @@ export class Battle {
         muz: melee ? 0 : 0.5 * approxTurretD(def.mount, hullS) * bs,
       };
       if (load && isWeapon) {
-        w.drive = {step:0,acceleration:load.accel[mounts.length-1]*DT*DT};
+        const slot=mounts.length-1;
+        w.drive = {step:0,acceleration:load.accel[slot]*DT*DT, waist:load.lead,
+          centered:design.chassis==='titan'||design.chassis==='warlord',
+          joint:stops?.pairs?.find(p=>p[1]===slot)};
       }
       if (isWeapon) {
         hasWeapon = true;
@@ -1622,6 +1626,19 @@ export class Battle {
   private mountAt(I: Internal, w: Wpn): void {
     const u = I.u;
     if (w.ox === 0 && w.oy === 0) { this.mpx = u.x; this.mpy = u.y; return; }
+    if (w.drive) {
+      // Even the independent AA bearing rides the turning shoulders.
+      // A wrist carries its trunnion a little ahead of the swivel.
+      const table=u.mounts[w.drive.waist].angle, c=Math.cos(table), s=Math.sin(table);
+      const joint=w.drive.joint, arm=joint?.[5]??0;
+      this.mpx=u.x+c*(w.ox-arm)-s*w.oy;
+      this.mpy=u.y+s*(w.ox-arm)+c*w.oy;
+      if (joint && arm) {
+        const yaw=u.mounts[joint[1]].angle;
+        this.mpx+=arm*Math.cos(yaw); this.mpy+=arm*Math.sin(yaw);
+      }
+      return;
+    }
     if (I.trigA !== u.angle) { I.trigA = u.angle; I.cosA = Math.cos(u.angle); I.sinA = Math.sin(u.angle); }
     this.mpx = u.x + I.cosA * w.ox - I.sinA * w.oy;
     this.mpy = u.y + I.sinA * w.ox + I.cosA * w.oy;
@@ -1930,6 +1947,38 @@ export class Battle {
     return true;
   }
 
+  /** Shared waist in world space, wrist travel in the parent frame.
+   * The lead on a two-arm torso toes in. A gun fixed to the side of a
+   * siege frame instead sweeps a tangent about the lumbar bearing. */
+  private trainWalker(I:Internal,mi:number,w:Wpn,x:number,y:number,point:boolean) {
+    const d=w.drive!, u=I.u, m=u.mounts[mi], pair=d.joint;
+    if (pair) {
+      const base=u.mounts[d.waist].angle;
+      const previous=base-I.wpns[d.waist]!.drive!.step;
+      const stop=pair[2];
+      const local=clamp(angDiff(previous,m.angle),-stop,stop);
+      const want=point ? wristBearing(pair,w,base,x-u.x,y-u.y) : 0;
+      // While a contact passes dead astern, hold the occupied stop. The
+      // small change of sign at ±π must never flip an elbow across its arc.
+      const goal=Math.abs(want)>Math.PI-.3 && want*local<0 ? Math.sign(local)*stop : clamp(want,-stop,stop);
+      const step=slewStep(goal-local,d.step,w.traverse*DT,d.acceleration);
+      const next=clamp(local+step,-stop,stop);
+      d.step=next-local;
+      m.angle=base+next;
+      return Math.abs(want)>stop-.025 ? Infinity : next-want;
+    }
+    let want=u.angle;
+    if (point) {
+      const dx=x-u.x,dy=y-u.y;
+      want=Math.atan2(dy,dx);
+      if (d.waist===mi && !d.centered) {
+        want-=Math.asin(clamp(w.oy/Math.max(1e-5,Math.hypot(dx,dy)),-1,1));
+      }
+    }
+    m.angle=slewTurret(w,m.angle,want,w.traverse*DT);
+    return angDiff(m.angle,want);
+  }
+
   private updateWeapons(I: Internal): void {
     const u = I.u;
     const units = this.units;
@@ -2042,7 +2091,25 @@ export class Battle {
           : Math.atan2(pa.y - my, pa.x - mx);
         else w.preaim = -1;
       }
-      if (w.bomb) m.angle = u.angle; // bomb bay: aimed by flying at the target
+      let motorError:number|undefined;
+      if (w.drive && (w.drive.waist===mi || w.drive.joint)) {
+        const pa=units[w.preaim];
+        let gx=t ? ax : pa?.x, gy=t ? ay : pa?.y;
+        let point=!!(t||pa);
+        if (!t && w.burstLeft>0) {
+          gx=w.aimX; gy=w.aimY; point=true;
+        } else if (!t && w.drive.waist===mi && links) {
+          // No lead target. Give a working hand the waist rather than
+          // abandoning it to chase something still outside gun range.
+          for (const pair of links) {
+            const other=units[u.mounts[pair[1]].target];
+            if (pair[0]!==mi || !other?.alive || !this.visible(u,other)) continue;
+            gx=other.x; gy=other.y; point=true; break;
+          }
+        }
+        motorError=this.trainWalker(I,mi,w,gx,gy,point);
+        if (Math.abs(motorError)>=(w.drive.centered && !w.drive.joint ? AIM_TOLERANCE : .022)) busy=true;
+      } else if (w.bomb) m.angle = u.angle; // bomb bay: aimed by flying at the target
       else if (w.def.spinal != null) m.angle = u.angle + clamp(angDiff(u.angle, want), -w.def.spinal, w.def.spinal); // fixed in the hull: only the hull's heading aims it
       else if (w.sweep) m.angle=u.angle+slewRace(w.sweep,angDiff(u.angle,m.angle),angDiff(u.angle,want),w.traverse*DT);
       else m.angle = slewTurret(w, m.angle, want, w.traverse * DT);
@@ -2054,16 +2121,17 @@ export class Battle {
         w.blockedBearing=Math.atan2(ay-u.y,ax-u.x);
         w.blockedRange=Math.hypot(ax-u.x,ay-u.y)*(u.stats.size>=4 ? .86 : 1);
       }
+      const laid=Math.abs(motorError??angDiff(m.angle,want)) < AIM_TOLERANCE;
       const onTarget = !busy && !w.masked && (w.bomb
         ? !!t && (Math.abs(angDiff(u.angle, want)) < BOMB_CONE || Math.hypot(t.x - u.x, t.y - u.y) < 1.5)
-        : Math.abs(angDiff(m.angle, want)) < AIM_TOLERANCE);
+        : laid);
       if (m.focus !== undefined) {
         if (!onTarget || !t || t.id !== w.rampT || I.leapT >= 0) m.focus = undefined;
         else m.focus = Math.min(1, (this.tick - w.rampStart) / (RAMP_TIME * TICK_RATE));
       }
       // rotary barrels spin up while laid on a target, and wind down without one
       const su = w.def.spinUp;
-      if (su) w.spin = t && u.disarm <= 0 && Math.abs(angDiff(m.angle, want)) < AIM_TOLERANCE ? Math.min(1, w.spin + DT / su) : Math.max(0, w.spin - DT / su);
+      if (su) w.spin = t && u.disarm <= 0 && laid ? Math.min(1, w.spin + DT / su) : Math.max(0, w.spin - DT / su);
 
       // burst continuation
       if (w.burstLeft > 0) {
@@ -2095,6 +2163,12 @@ export class Battle {
         if (u.disarm > 0) { this.releaseSalvo(w); w.salvoLeft = 0; continue; }
         if (!busy && --w.salvoTimer <= 0) {
           let st = w.salvoTgt >= 0 && units[w.salvoTgt].alive ? units[w.salvoTgt] : null;
+          if(w.drive && w.def.projectile==='missile'){
+            // Ripple fire must follow the moving arm. After a kill the
+            // next missile waits for a valid forward lane on the new contact.
+            if(!t || !onTarget){w.salvoTimer=0;continue;}
+            st=t; w.salvoTgt=t.id;
+          }
           // overkill (unguided salvos; guided ones share out targets per missile, see splitTarget): once the tubes
           // already fired (and everything else in flight) are expected to kill the salvo's target, or it is dead, the
           // rest of the ripple is laid on another target -- or held while there is none (until the rounds in flight
@@ -2357,7 +2431,7 @@ export class Battle {
       if (d < 0 || d < w.minRange || covered(o) || this.masked(u,w,o,o.x,o.y)) continue;
       // The remaining missiles share a moving rack. A newly assigned
       // target must still be ahead of the rail when the motor ignites.
-      if (u.flying) {
+      if (u.flying || w.drive) {
         const ex=ax-mx,ey=ay-my,dx=o.x-mx,dy=o.y-my;
         if (ex*dx+ey*dy < .8*Math.sqrt((ex*ex+ey*ey)*(dx*dx+dy*dy))) continue;
       }

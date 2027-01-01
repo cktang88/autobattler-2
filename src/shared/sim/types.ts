@@ -43,7 +43,9 @@ export interface BattleInput {
 
 export interface MountState {
   moduleId: string | null;
-  /** world-space angle (radians, 0 = +x, PI/2 = +y) the mount points */
+  /** World angle of the mount in radians (0 = +x, PI/2 = +y). On a
+   * shared walker this is the waist for the lead gun and the actual
+   * direction of each independently driven wrist. */
   angle: number;
   /** Tuned ground-artillery velocity used to lay the physical tube. */
   arcSpeed?: number;

@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Battle } from '../src/shared/sim/battle.ts';
 import { stationStops } from '../src/shared/sim/stations.ts';
-import { aboveStop, withinSaddle } from '../src/shared/sim/fireControl.ts';
+import { aboveStop, withinSaddle, wristBearing } from '../src/shared/sim/fireControl.ts';
 import { CHASSIS_BY_ID } from '../src/shared/parts.ts';
 import { frameDrive, frameErrors } from '../src/shared/frames.ts';
 import type { Design } from '../src/shared/types.ts';
@@ -39,7 +39,13 @@ function split(design:Design,offset:number,distance=6) {
     w.retarget=.3;
     m.cooldown=0;
     m.target=id++;
-    m.angle=Math.atan2(t.y-u.y+w.ox,t.x-u.x-w.oy);
+    // Prime the actual pose. A Warlord turns between the shoulders,
+    // and the second arm toes in relative to that waist.
+    if(w.drive?.waist===i)m.angle=Math.atan2(t.y-u.y,t.x-u.x);
+    else if(w.drive?.joint) {
+      const base=u.mounts[w.drive.waist].angle;
+      m.angle=base+wristBearing(w.drive.joint,w,base,t.x-u.x,t.y-u.y);
+    } else m.angle=Math.atan2(t.y-u.y+w.ox,t.x-u.x-w.oy);
   });
   return b;
 }

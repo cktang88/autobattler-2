@@ -6,6 +6,7 @@ import {DT} from '../src/shared/sim/types.ts';
 import {mechLoad, slewStep} from '../src/shared/mechLoad.ts';
 import {MODULE_BY_ID} from '../src/shared/parts.ts';
 import {turretTurnRate} from '../src/shared/stats.ts';
+import {stationStops} from '../src/shared/sim/stations.ts';
 import {UnitLayer} from '../src/client/render3d/units-adapter.ts';
 import {foundryEnabled,setFoundryEnabled} from '../src/client/foundry-mode.ts';
 
@@ -91,6 +92,38 @@ test('the live waist motor ramps up before a broadside and resumes from rest aft
     if(b.events.some(e=>e.t==='fire' && e.unit===u.id && e.mount===0)){fired=true;break;}
   }
   assert.ok(started && locked && fired);
+});
+
+test('flanking scouts cannot draw an arm through the chassis or fire outside a moving wrist',()=>{
+  const diff=(a:number,b:number)=>Math.atan2(Math.sin(b-a),Math.cos(b-a));
+  for(const d of [
+    walker('warlord',null,'plasma','plasma'),walker('lance','massdriver','cannon'),
+    walker('monolith','avenger','cannon'),walker('titan','annihilator','siegeplasma','cannon'),
+    walker('titan','annihilator','missilebattery','cannon')
+  ]){
+    const b=new Battle({seed:13,sides:[{designs:[],units:[]},{designs:[],units:[]}]});
+    b.spawnBlock(0,1,d,1,[{x:47,y:54}]);
+    const ring=[[0,-12],[10,-12],[-10,-12],[15,1],[-15,1],[11,13],[-11,14],[2,16]];
+    b.spawnBlock(1,2,{id:'s',name:'Scout',chassis:'scout',mobility:'wheels',mounts:['mg']},
+      1,ring.map(([x,y])=>({x:x+47,y:y+54})));
+    const arms=b.units[0].mounts, pairs=stationStops(d).pairs!, fired=new Set<number>();
+    const max=arms.map(m=>m.moduleId ? turretTurnRate(MODULE_BY_ID.get(m.moduleId)!)*DT : 0);
+    for(let i=0;i<180&&!b.done&&b.units[0].alive;i++){
+      const prev=arms.map(m=>m.angle);
+      b.step();
+      for(const [main,hand,stop] of pairs){
+        const yaw=diff(arms[main].angle,arms[hand].angle);
+        assert.ok(Math.abs(yaw)<=stop+1e-8);
+        assert.ok(Math.abs(diff(prev[main],arms[main].angle))<=max[main]+1e-8);
+        assert.ok(Math.abs(yaw-diff(prev[main],prev[hand]))<=max[hand]+1e-8);
+        for(const e of b.events)if(e.t==='fire' && e.unit===0 && e.mount===hand){
+          assert.ok(Math.abs(diff(arms[hand].angle,e.angle))<.03,d.chassis+' fired off axis');
+          fired.add(hand);
+        }
+      }
+    }
+    assert.equal(fired.size,pairs.length,d.chassis+' left a weapon idle');
+  }
 });
 
 test('ready stance survives pooling and keeps the flak muzzle up while the heavy arm carries low',ctx=>{

@@ -157,12 +157,18 @@ export function insideOrbit(orbit:BoreOrbit,dx:number,dy:number,facing:number) {
 }
 
 type Origin={ox:number;oy:number};
+/** Bearing in the moving turntable's frame, taken at the wrist swivel,
+ * behind the pitch trunnion. x and y are relative to the turntable. */
+export function wristBearing(pair:Saddle,sister:Origin,table:number,x:number,y:number) {
+  const c=Math.cos(table),s=Math.sin(table);
+  return Math.atan2(y*c-x*s-sister.oy,x*c+y*s-(sister.ox-pair[3]-(pair[5]??0)));
+}
 /** Solve the common table first. A walker trains its torso between the
  * shoulders. A twin battery trains the main bore, offset from the table
  * center. The second pin orbits with the table in either case. */
 export function withinSaddle(pair:Saddle,u:{x:number;y:number;angle:number},host:Origin,sister:Origin,
   ax:number,ay:number,bx:number,by:number) {
-  const [,,travel,pivot,centered,lead=0]=pair;
+  const [,,travel,pivot,centered]=pair;
   const x=u.x+pivot*Math.cos(u.angle), y=u.y+pivot*Math.sin(u.angle);
   const dx=ax-x, dy=ay-y;
   let table=Math.atan2(dy,dx);
@@ -171,10 +177,7 @@ export function withinSaddle(pair:Saddle,u:{x:number;y:number;angle:number},host
     if(range<=Math.abs(host.oy))return false;
     table-=Math.asin(host.oy/range);
   }
-  const c=Math.cos(table),s=Math.sin(table);
-  const forward=(bx-x)*c+(by-y)*s-(sister.ox-pivot-lead);
-  const across=(by-y)*c-(bx-x)*s-sister.oy;
   // Allow for the active tube's offset, running gear and one pose step.
-  const angle=Math.atan2(across,forward), stops=pair[6];
+  const angle=wristBearing(pair,sister,table,bx-x,by-y), stops=pair[6];
   return stops ? angle>stops[0]+.025 && angle<stops[1]-.025 : Math.abs(angle)<travel-.025;
 }
