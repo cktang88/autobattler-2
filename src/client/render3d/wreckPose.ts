@@ -1,7 +1,7 @@
 import * as T from 'three';
 import type { Rig } from './units-adapter.ts';
 import type { DeathKind, WreckLevel } from '../../shared/sim/types.ts';
-import { breachData, openingWord } from './wreckMetal.ts';
+import { breachData, openingWord, seatPuncture } from './wreckMetal.ts';
 import { ArmorSocket } from './statusPatch.ts';
 import { braceFrame, foldLegs } from './foldLegs.ts';
 
@@ -39,6 +39,8 @@ export interface WreckDamage {
   seed: number;
   side: number;
   data: ReturnType<typeof breachData>;
+  puncture?: ArmorSocket;
+  pressure?: number;
   lifts: Lift[];
   collapse?: Travel[];
   supports?: ReturnType<typeof foldLegs>;
@@ -124,6 +126,17 @@ export function cripple(rig:Rig, id:number, x:number,z:number,heading:number,lev
     lifts:[],
   };
   if (thin) damage.life *= .66+.68*((seed*31)%1);
+  if(!cold && (rig.tpl.design.chassis==='titan'||rig.tpl.design.chassis==='monolith')) {
+    // Capture the hydraulic command once, before the live gun drives
+    // stop. Mirrors the hull slot in MechanismBatch and its vent cam.
+    let load=.74*rig.mv, charge=0;
+    for(const t of rig.all){
+      load=Math.max(load,t.heat??0);
+      charge=Math.max(charge,t.charge??0);
+    }
+    const idle=.5*(1-Math.cos(rig.machineTime*(1.81-.12*rig.S)));
+    damage.pressure=Math.min(1,Math.max(.23*idle*idle,.03+load+.51*charge));
+  }
   rig.look='wreck'; rig.dirty=true; rig.frozen=false;
   // Keep the struck plate under the light as the supports give way. Save
   // only the joints that this wreck pose is about to change. Replays
@@ -314,8 +327,22 @@ export function updateWreck(rig:Rig,w:WreckDamage,dt:number) {
     if(t===1)w.lifts.length=0;
   }
   const heat=w.heat*Math.max(0,1-w.age/w.life);
+  if(w.puncture) {
+    seatPuncture(w.data,w.puncture.pose(rig));
+    if(!w.collapse && !w.lifts.length)w.puncture=undefined;
+  }
   // Thin stock flashes over immediately. A sustained cut is already open.
   rig.tr=rig.S>=3 && !(rig.cut && w.kind==='energy') ? openingWord(w.data.x,w.age) : w.data.x;
   rig.tg=w.data.z;rig.tb=w.data.material + Math.round(255*heat);
+  if(w.pressure) {
+    // Borrow two subpixel bits from each coordinate while the stack
+    // retracts. A negative material word flags these moving wrecks.
+    const lift=Math.round(15*w.pressure*(1-T.MathUtils.smoothstep(w.age,.02,.21)));
+    if(lift){
+      rig.tr=(rig.tr&~3)+(lift&3);
+      rig.tg=(rig.tg&~3)+(lift>>2);
+      rig.tb=-rig.tb;
+    } else w.pressure=undefined;
+  }
   return heat;
 }

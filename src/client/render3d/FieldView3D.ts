@@ -151,6 +151,7 @@ interface UView {
   shHits?: number[]; shN?: number;
   hits: number;
   strikeAngle?: number;
+  fatalPlate?: ArmorSocket;
   breach?:{moduleId:string; point:THREE.Vector3; charge:number};
   opticalAt?:number;
   burn?: BurnPatch;
@@ -250,7 +251,7 @@ interface HullBox { x: number; z: number; ca: number; sa: number; cx: number; cz
 /** where a round struck a hull (world x, height y, world z), its travel direction on the ground (nx, nz) and the unit;
  *  top: it came down on the roof */
 interface Impact { plate?:ArmorSocket; fuelKey?: number; x: number; y: number; z: number; nx: number; nz: number; slope?: number; unit: number; top: boolean }
-type RailHit = Extract<BattleEvent,{t:'hit'}> & { finalBody?:Rig };
+type RailHit = Extract<BattleEvent,{t:'hit'}> & { finalBody?:Rig; wreck?:WreckDamage };
 /** sim round kinds that burst on (or stop at) the first enemy hull they reach, as the sim's contact sweep has them */
 const HULL_KINDS = new Set<SimProjectile['kind']>(['shell', 'rocket', 'missile', 'arc', 'orb']);
 const DIRECT_FLIGHT = new Set(['bullet','shell','orb','flame']);
@@ -4599,6 +4600,7 @@ export class FieldView3D implements BattleView {
         continue;
       }
       const scale=penetrationScale(energy,stock.energy)*(cut.graze?.46:1);
+      if(front && e.wreck)e.wreck.puncture=front;
       if(v && !plasma && e.damage>0)strikeHull(v,this.time,dx,dz,energy*(cut.graze?.46:1));
       const k=size*scale;
       if(v && front && rig.S>=4 && !rig.inFormation){
@@ -5209,6 +5211,8 @@ export class FieldView3D implements BattleView {
           }
         }
         if (v && su && !su.alive && (tdx || tdz)) v.strikeAngle = Math.atan2(tdz, tdx);
+        if (plate && v && su && !su.alive && !e.shieldHit && e.damage>0 && v.rig.S>=3)
+          v.fatalPlate=plate;
         const st = poweredStyle(e.moduleId,e.energy);
         if (v && su?.alive && !e.shieldHit && e.damage>0 && st.energy>=100) {
           const kind=st.def?.projectile;
@@ -5697,7 +5701,7 @@ export class FieldView3D implements BattleView {
   /** The final shot determines which side collapses and where the wreck burns.
    *  A seek restores the settled, cooled pose without replaying the blast. */
   private toWreck(id: number, rig: Rig, x: number, y: number, angle: number, lv: WreckLevel, kind: DeathKind, catchUp = false, nose = 0, charge?:ArmorSocket, roof=false): void {
-    const incoming = this.bu.get(id)?.strikeAngle;
+    const last=this.bu.get(id), incoming=last?.strikeAngle;
     this.bu.delete(id);
     const S = rig.S;
     const hx = rig.L * 0.5, hz = rig.W * 0.5;
@@ -5713,6 +5717,13 @@ export class FieldView3D implements BattleView {
     const settle=!!charge || (this.opticalBodies?.get(rig)===id && (rig.S>=4 || Math.max(rig.L,rig.W)*this.cam.k>=24));
     rig.surface = this.surface;
     const damage = cripple(rig, id, x, y, angle, lv, kind, incoming, nose, catchUp, settle);
+    if(kind==='kinetic' && rig.S>=3){
+      // Ordinary shells already have a socket. Penetrators resolve
+      // after the weapon pose while this same wreck still owns the rig.
+      damage.puncture=last?.fatalPlate;
+      const hit=this.railOrigin?.hits.at(-1);
+      if(hit?.finalBody===rig)hit.wreck=damage;
+    }
     const deck = charge ? Math.max(.1,charge.pose(rig).y) : wreckDeck(rig);
     // A pinhole in an elevated hull cannot ignite the road. An
     // aircraft's eventual ground impact is a separate explosive wreck.

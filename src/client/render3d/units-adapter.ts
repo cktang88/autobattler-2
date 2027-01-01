@@ -114,7 +114,9 @@ function charred(src: THREE.Material): THREE.Material | null {
       .replace('#include <lights_fragment_begin>', CHAR_EMBER)
       .replace('#include <opaque_fragment>', 'outgoingLight = mix(outgoingLight, totalEmissiveRadiance, chVoid * 0.95);\n#include <opaque_fragment>');
   };
-  m.customProgramCacheKey = () => key + '|breach2';
+  // Rigid pieces have no machine stream. Their actuator travel is zero.
+  Object.assign(m,{defaultAttributeValues:{machine:[0,0,0,0]}});
+  m.customProgramCacheKey = () => key + '|breach3';
   charCache.set(src, m);
   return m;
 }

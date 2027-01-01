@@ -8,15 +8,24 @@ import type { DeathKind, WreckLevel } from '../../shared/sim/types.ts';
 type Breach = DeathKind | 'melt';
 const KIND: Record<Breach, number> = { kinetic:0, energy:1, explosive:2, fire:3, crush:4, melt:5 };
 
+// A 16-bit coordinate covers [-64,192) at 1/256 cell precision.
+function coord(v:number) { return Math.min(65535, Math.max(0,Math.round((v+64)*256))); }
+
 export function breachData(x:number, z:number, radius:number, direction:number, level:WreckLevel, kind:Breach, seed:number) {
-  // A 16-bit coordinate covers [-64,192) at 1/256 cell precision. Even
-  // detached pieces beyond the largest field fall within this interval.
-  const coord = (v:number) => Math.min(65535, Math.max(0,Math.round((v+64)*256)));
   return {
     x: coord(x) + 65536*(4*KIND[kind]+level),
     z: coord(z) + 65536*(Math.round(direction*128/Math.PI)&255),
     material: 65536*Math.max(1,Math.min(255,Math.round(radius*64))) + 256*(Math.floor(seed*256)&255),
   };
+}
+
+// For a known entry, tag 6 replaces the random phase with plate height.
+// The shaft is bounded in three dimensions even when a raised gun and
+// the knee below it overlap in plan. Keep the original angle and severity.
+export function seatPuncture(data:ReturnType<typeof breachData>, p:{x:number;y:number;z:number}) {
+  data.x=coord(p.x) + (data.x&0x30000) + (6<<18);
+  data.z=coord(p.z) + (data.z&0xff0000);
+  data.material=(data.material&0xff0000) + 256*Math.max(0,Math.min(255,Math.round((p.y+2)*16)));
 }
 
 // Bits 21..23 of the first float are spare. Count down so the settled
@@ -25,14 +34,27 @@ export function openingWord(x:number, age:number) {
   return age<.12 ? x + Math.round(7*(1-age/.12))*0x200000 : x;
 }
 
-export const CHAR_VERT_DECL = '\nvarying vec3 vChP, vChN; flat varying vec4 vChData;';
+export const CHAR_VERT_DECL = /* glsl */ `
+  varying vec3 vChP, vChN;
+  flat varying vec4 vChData;
+  #ifndef MECHANISM
+    attribute vec4 machine;
+  #endif
+`;
 export const CHAR_VERTEX = /* glsl */ `
   #include <begin_vertex>
   #if defined(USE_INSTANCING_COLOR) && defined(USE_INSTANCING)
-    vec3 data = floor(instanceColor + .01);
+    vec3 data = floor(abs(instanceColor) + .01);
     vec3 code = floor(data / 65536.);
     vec3 local = data - code*65536.;
     vec2 point = local.xy / 256. - 64.;
+    if (instanceColor.z < 0.) {
+      // A sliding exchanger still has pressure in its lift cylinder.
+      // The existing actuator attribute holds its full travel.
+      vec2 low = mod(local.xy,4.);
+      point += (1.5-low)/256.;
+      if (machine.x == 32.) transformed += machine.yzw*(low.x+4.*low.y)/(15.*2048.);
+    }
     float fresh = floor(code.x/32.);
     code.x -= fresh*32.;
     float kind = floor(code.x*.25);
@@ -44,11 +66,16 @@ export const CHAR_VERTEX = /* glsl */ `
     float radius = max(.06,code.z/64.);
     vec3 p = (instanceMatrix*vec4(transformed,1.)).xyz;
     vec2 off = p.xz-point;
-    vChP = vec3(dot(off,axis),dot(off,vec2(-axis.y,axis.x)),p.y)/radius;
+    float depth = 0.;
+    if (kind == 6.) {
+      depth = p.y + 2. - seed/16.;
+      seed = fract(code.y*.618034+code.z*.31831)*256.;
+    }
+    vChP = vec3(dot(off,axis),dot(off,vec2(-axis.y,axis.x)),kind==6.?depth:p.y)/radius;
     vChData = vec4(kind,level+fresh*.125,heat,seed/256.);
     // A pressure dent rolls up into an out-turned lip. Apply identical
     // world-space displacement to adjoining parts even across scaled joints.
-    float r = dot(vChP.xy,vChP.xy);
+    float r = dot(vChP.xy,vChP.xy) + (depth/radius)*(depth/radius);
     if (r < 2.25 && p.y > 0.) {
       float roll = 1.-smoothstep(.0,1.4,r);
       float lip = max(0.,1.-abs(r-.74)*2.8);
@@ -79,7 +106,7 @@ export const CHAR_COLOR = /* glsl */ `
   // Local axes run from the attacker into the wreck. A penetrator punches
   // a channel. A beam scores a narrow oblique kerf. Blast tears a wide
   // irregular crater. Fuel fires cook the deck without cutting steel.
-  if (chKind == 0.) chD *= vec2(.72,1.75);
+  if (chKind == 0. || chKind == 6.) chD *= vec2(.72,1.75);
   if (chKind == 1.) chD = vec2(.58*chD.x,4.*(chD.y-.32*chD.x+.16*vChP.z-.22));
   if (chKind == 4.) chD *= vec2(1.5,.8);
   if (chKind == 5.) {
@@ -92,7 +119,7 @@ export const CHAR_COLOR = /* glsl */ `
     chD.y *= (1.44+2.21*sweep)*(1.+.38*run);
     chD.x *= 1.02-.56*sweep;
   }
-  float chRange = length(chD);
+  float chRange = length(vec3(chD,chKind == 6. ? 1.45*vChP.z : 0.));
   float chScar = chRange + chRough * (chKind == 2. ? 1.28 : .7);
   float chAA = clamp(fwidth(chRange)*.45,.025,.38);
   float chEdge = chScar - (chKind == 2. ? .87 : .64);
@@ -140,6 +167,7 @@ export const CHAR_COLOR = /* glsl */ `
 export const CHAR_EMBER = /* glsl */ `
   float chK = chHeat*chHeat;
   float chVent = chRim * (chKind == 1. ? 2.8 : 1.6) + chVoid*.12;
+  if (chKind == 6.) chVent *= .18+1.18*smoothstep(.41,.69,chPit*.57+chGrain*.43);
   if (chKind == 3.) chVent = chTop*chBurn*smoothstep(.53,.73,chGrain)*(.3+chPit);
   if (chKind == 5.) {
     // Heat lingers in the rough exit edge. Leave islands of hot metal

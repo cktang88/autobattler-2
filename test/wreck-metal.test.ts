@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import type { InstancedMesh } from 'three';
+import { Vector3, type InstancedMesh } from 'three';
 import { setFoundryEnabled } from '../src/client/foundry-mode.ts';
 import { CutScar } from '../src/client/proto3d/foundry/cutScar.ts';
+import { ArmorSocket } from '../src/client/render3d/statusPatch.ts';
 import { breachData } from '../src/client/render3d/wreckMetal.ts';
 import { cripple, updateWreck } from '../src/client/render3d/wreckPose.ts';
 import { STARTER_DESIGNS } from '../src/shared/starters.ts';
@@ -40,6 +41,41 @@ test('a Titan folds and chars over seven frames in the same batch as a cold wrec
   updateWreck(rig,hit,20);
   assert.deepEqual([rig.tr,rig.tg,rig.tb],[cold.tr,cold.tg,cold.tb]);
   layer.release(rig); layer.release(cold);
+});
+
+test('a pierced Titan keeps its entry on falling steel while the raised exchangers bleed shut', () => {
+  const rig=layer.acquire(STARTER_DESIGNS.find(d=>d.chassis==='titan')!,1);
+  rig.root.position.set(48,0,41);
+  rig.update(0);
+  const plate=new ArmorSocket();
+  const start=plate.near(rig,new Vector3(48,rig.height*.71,45),-1).clone();
+  assert.ok(plate.mesh>=0);
+  rig.all[0].heat=1;
+  const hit=cripple(rig,5,48,41,0,2,'kinetic',1.51,0,false,true);
+  const angle=hit.data.z>>>16, radius=hit.data.material>>>16;
+  hit.puncture=plate;
+  let lift=15;
+  for(let i=0;i<72;i++){
+    const heat=updateWreck(rig,hit,1/60);
+    const p=plate.pose(rig), x=Math.fround(rig.tr), z=Math.fround(rig.tg), b=Math.abs(Math.fround(rig.tb));
+    const height=((b>>>8)&255)/16-2;
+    assert.equal((x>>>18)&7,6);
+    assert.equal((x>>>16)&3,2);
+    assert.equal(z>>>16,angle);
+    assert.equal(b>>>16,radius);
+    assert.equal(b&255,Math.round(heat*255));
+    assert.ok(Math.abs(height-p.y)<=1/32);
+    const position=(value:number)=>((value&65535)+(rig.tb<0?1.5-(value&3):0))/256-64;
+    assert.ok(Math.abs(position(x)-p.x)<.008 && Math.abs(position(z)-p.z)<.008);
+    const next=rig.tb<0 ? (x&3)+4*(z&3) : 0;
+    if(!i) assert.equal(next,15,'keep the live stroke on the hit frame');
+    assert.ok(next<=lift && lift-next<=2);
+    if(i>=12)assert.equal(next,0);
+    lift=next;
+  }
+  assert.ok(start.distanceTo(plate.point)>1);
+  assert.equal(hit.puncture,undefined,'a seated breach no longer needs a socket update');
+  layer.release(rig);
 });
 
 test('a row of Scouts struck from one direction has distinct wounds that survive settling and seeking', () => {
