@@ -330,7 +330,49 @@ export class Rig {
     if (!gun?.muzzles.length) return true;
     return !obstruction(this.tpl.solids,this,this.tpl.mountTurret[i],gun,tube,point,arc);
   }
-  private lays = new Map<THREE.Group,{mount:number; gun:Turret; point:THREE.Vector3; tube:number; arc:boolean; slew?:number; wrist?:Turret}>();
+  private lays = new Map<THREE.Group,{mount:number; gun:Turret; point:THREE.Vector3; tube:number; arc:boolean; slew?:number; wrist?:Turret; guided?:boolean; waist?:number}>();
+  private guided=false;
+  private joints?:{yaw:number;toe:number;pitch:number}[];
+  private elapsed=0;
+  /** Follow the simulated waist and the limited arms. The AA ring has
+   * its own drive. A discharge still solves through the live aperture. */
+  guideWeapons(angles:number[],heading:number,elapsed:number) {
+    const load=this.tpl.suspension.balance;
+    if(!load)return;
+    this.guided=true;
+    this.elapsed=elapsed;
+    for(let i=0;i<this.turrets.length;i++){
+      const t=this.turrets[i];
+      if(!t || (i!==load.lead&&!t.shoulderArc))continue;
+      const order=this.lays.get(t.yaw);
+      const d=(i===load.lead ? heading : angles[load.lead])-angles[i];
+      let yaw=Math.atan2(Math.sin(d),Math.cos(d));
+      if(order && t.shoulderArc && i===load.lead)order.waist=yaw;
+      if(order && order.slew===undefined)continue;
+      if(i!==load.lead)yaw=THREE.MathUtils.clamp(yaw,-t.shoulderArc!,t.shoulderArc!);
+      t.yaw.rotation.y=yaw;
+      if(order)order.guided=true;
+    }
+    this.dirty=true;
+  }
+  /** A beam can outlive the order which created it. On returning from
+   * a hold, take up any difference from the motor instead of jumping
+   * to the other stop. Always resolve a live sight without lag. */
+  private settleJoint(index:number,t:Turret,discharge:boolean){
+    const last=(this.joints??=[])[index]??={yaw:t.yaw.rotation.y,toe:t.pitch.rotation.y,pitch:t.pitch.rotation.z};
+    if(!discharge && this.elapsed<.2){
+      const limit=this.elapsed*(t.host===undefined ? 3.7 : 5.1);
+      const turn=t.yaw.rotation.y-last.yaw;
+      const delta=t.host!==undefined && t.shoulderArc ? turn : Math.atan2(Math.sin(turn),Math.cos(turn));
+      t.yaw.rotation.y=last.yaw+THREE.MathUtils.clamp(delta,-limit,limit);
+      t.pitch.rotation.y=last.toe+THREE.MathUtils.clamp(t.pitch.rotation.y-last.toe,-limit,limit);
+      t.pitch.rotation.z=last.pitch+THREE.MathUtils.clamp(t.pitch.rotation.z-last.pitch,-limit,limit);
+      if(t.depression||t.elevation)limitPitch(t,t.pitch.rotation.z);
+    }
+    last.yaw=t.yaw.rotation.y;
+    last.toe=t.pitch.rotation.y;
+    last.pitch=t.pitch.rotation.z;
+  }
   /** Follow from the live bearing even before release.
    * Peek at the next tube without advancing its feed or checking a shot. */
   trackBearing(i:number, point:THREE.Vector3, dt:number, arc=false) {
@@ -736,7 +778,7 @@ export class Rig {
    *  and the pool hands them out in the opposite order each time, so same-design units swapped those stale poses
    *  frame to frame: their turrets and legs flickered between two poses while standing still. */
   restPose(): void {
-    this.blockedMask=0; this.lays.clear();
+    this.blockedMask=0; this.lays.clear(); this.guided=false; this.joints=undefined;
     const tpl = this.tpl;
     if (tpl.animates) tpl.unit.animate(0, 0, 0);
     tpl.nodes.forEach((n, i) => {
@@ -857,6 +899,7 @@ export class Rig {
     // sweeps straight through its partner as the shoulder turns.
     if (this.lays.size) for (const sister of this.all) {
       if (sister.host===undefined || sister.coupled) continue;
+      if (this.guided && sister.shoulderArc) continue;
       const sharedAxle=sister.rocker?.rest===0 || sister.pitch.position.lengthSq()===0;
       // A limited wrist can request a waist turn even when its pitch
       // axle is ahead of its swivel. Free roof turrets slew independently.
@@ -896,7 +939,7 @@ export class Rig {
         const source = tpl.unit.turrets[tpl.turretNodes.get(i)!];
         const rotates = gun.spin && source.muzzles[tube % source.muzzles.length].parent === source.spin;
         const yaw=gun.yaw.rotation.y, toe=gun.pitch.rotation.y, pitch=gun.pitch.rotation.z;
-        layGun(gun, parent, point, tube, arc, rotates ? gun.spin : undefined);
+        layGun(gun, parent, point, tube, arc, rotates ? gun.spin : undefined,'shot',order.waist);
         // A Raider can finish a shot on the second wrist without
         // recentering the entire chest. Reserve the worst-case parallax
         // of the outboard trunnion, then turn only beyond the wrist stop.
@@ -914,7 +957,11 @@ export class Rig {
         // eases toward that solution, never a live beam or projectile.
         if (order.slew!==undefined) {
           const turn=gun.yaw.rotation.y-yaw;
-          gun.yaw.rotation.y=yaw+(gun.sweep ? turn : Math.atan2(Math.sin(turn),Math.cos(turn)))*order.slew;
+          const delta=gun.sweep ? turn : Math.atan2(Math.sin(turn),Math.cos(turn));
+          // Follow the offset aperture near lock. A distant order on
+          // the other flank must wait for the motor to get there.
+          const follow=order.guided ? 1-THREE.MathUtils.smoothstep(Math.abs(delta),.045,.17) : order.slew;
+          gun.yaw.rotation.y=yaw+delta*follow;
           gun.pitch.rotation.y=toe+(gun.pitch.rotation.y-toe)*order.slew;
           gun.pitch.rotation.z=pitch+(gun.pitch.rotation.z-pitch)*order.slew;
           if (gun.rocker || gun.sweep || gun.clearancePitch) {
@@ -928,6 +975,11 @@ export class Rig {
         const roof=this.all[n.guard];
         limitPitch(roof,roof.pitch.rotation.z);
       }
+      if(this.guided){
+        const index=tpl.turretNodes.get(i);
+        if(index!==undefined && this.all[index].yaw===o)
+          this.settleJoint(index,this.all[index],!!order && order.slew===undefined);
+      }
       if (n.live && !n.manual) o.updateMatrix();
       else if (n.live) { /* matrix copied in animate() */ }
       const p = n.parent;
@@ -939,7 +991,7 @@ export class Rig {
     for (const {mount,point,tube,arc} of this.lays.values()) {
       if (mount>=0 && !this.clearShot(mount,point,tube,arc)) this.blockedMask |= 1<<mount;
     }
-    this.lays.clear();
+    this.lays.clear(); this.guided=false;
   }
 
   /** world position of mount i's barrel tip (barrel `b` of a multi-barrel gun / launcher) */

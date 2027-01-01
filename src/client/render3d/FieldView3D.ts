@@ -1657,6 +1657,16 @@ export class FieldView3D implements BattleView {
           rig.turrets[1-host]?.table===rig.turrets[host]?.yaw) common=host;
     }
     let primed=0;
+    const load=rig.tpl?.suspension?.balance;
+    if(load && c && pr && this.curTick-this.prevTick===1) {
+      // Events occur at the new tick. Carry motor velocity through
+      // subframes so the waist has actually arrived at release. Other
+      // hulls still use ordinary snapshot interpolation.
+      for(let i=0;i<mounts.length;i++) {
+        if(i!==load.lead && !rig.turrets[i]?.shoulderArc)continue;
+        mounts[i]=lerpAngle(pr.mounts[i],c.mounts[i],1+a);
+      }
+    }
     for (let i = 0; i < u.mounts.length; i++) {
       let bearing = mounts[i];
       const m = u.mounts[i]!, def = m.moduleId ? MODULE_BY_ID.get(m.moduleId) : undefined;
@@ -1666,7 +1676,7 @@ export class FieldView3D implements BattleView {
       // banking pass cannot sweep the captive missile across the keel.
       const line=v.fireLines?.[i];
       const captive=line?.railRound!==undefined && this.projRec.get(line.railRound)?.motor?.deployment===0;
-      const locked=captive && rig.jet && line.lastTubeTick===undefined;
+      const locked=captive && (rig.jet || (load && def?.projectile==='missile')) && line.lastTubeTick===undefined;
       const direct = def?.projectile==='bullet' || def?.projectile==='flame' ||
         def?.projectile==='missile' || def?.projectile==='beam';
       // Pre-lay from the live pin on offset walker guns, low banking
@@ -1684,7 +1694,7 @@ export class FieldView3D implements BattleView {
           def.projectile !== 'melee' && !def.resupply) {
         const id = m.target >= 0 ? m.target : this.battle?.preaimTarget(u.id, i) ?? -1;
         const target = id >= 0 ? byId.get(id) : undefined;
-        const shoulder=drive.shoulderArc && (hull==='titan' || (drive.host===undefined && hull==='warlord'));
+        const arm=load && (i===load.lead||drive.shoulderArc);
         const nearby=target?.alive && (DIRECT_FLIGHT.has(def.projectile) || def.projectile==='beam' ||
           def.projectile==='lightning') && this.nearPlate(v,i,target,hadPose);
         if(nearby && target){
@@ -1709,22 +1719,35 @@ export class FieldView3D implements BattleView {
             const d=Math.hypot(target.x-(pivot?.x??x),target.y-(pivot?.z??y));
             rig.elevate(i,artilleryPitch(def,d,m.arcSpeed),dt,7);
           } else rig.elevate(i,.075,dt,3.5);
-        } else if (target?.alive && (shoulder || stabilized || drive.rocker || (rig.jet && def.projectile!=='arc'))) {
+        } else if (target?.alive && (arm || stabilized || drive.rocker || (rig.jet && def.projectile!=='arc'))) {
           // Recover the world point from the mount's resting station.
           // Solve from the live wing, shoulder or breech, as at discharge,
           // so an inclined rail doesn't jump at the trigger.
           const {pin,point}=(v.bearings??=[])[i]??={pin:stationOffsets(u.design,u.stats.size)[i],point:new THREE.Vector3()};
-          const ox=x+pin.x*ca0-pin.y*sa0, oz=y+pin.x*sa0+pin.y*ca0;
+          const c=arm ? Math.cos(mounts[load.lead]) : ca0;
+          const s=arm ? Math.sin(mounts[load.lead]) : sa0;
+          const ox=x+pin.x*c-pin.y*s, oz=y+pin.x*s+pin.y*c;
           const at=this.drawnAt(target);
           const ray=def.projectile==='beam' || def.projectile==='lightning';
           const rail=def.projectile==='rail';
           if (!ray && !rail) this.battle?.trackingLead(u.id,i,id,ox,oz,at);
-          const dx=at.x-ox, dz=at.y-oz;
-          const correction=normAng(Math.atan2(dz,dx)-bearing);
-          bearing+=correction*clamp((.65-Math.abs(correction))/.32,0,1);
+          if(arm && i===load.lead && drive.shoulderArc){
+            // While turning, converge in front of the moving shoulders
+            // at the target's range. Save wrist travel for the final
+            // sight correction instead of folding it across the chest.
+            const error=normAng(Math.atan2(at.y-y,at.x-x)-bearing);
+            const aim=bearing+error*(1-THREE.MathUtils.smoothstep(Math.abs(error),.07,.23));
+            const reach=Math.hypot(at.x-x,at.y-y);
+            at.x=x+Math.cos(aim)*reach;
+            at.y=y+Math.sin(aim)*reach;
+            bearing=Math.atan2(at.y-oz,at.x-ox);
+          }else{
+            const correction=normAng(Math.atan2(at.y-oz,at.x-ox)-bearing);
+            bearing+=correction*clamp((.65-Math.abs(correction))/.32,0,1);
+          }
           // A piercing rail continues beyond the first victim. A beam
           // stops on its near surface, measured from the moving muzzle.
-          const d=rail ? def.range!*u.stats.rangeMult*RANGE_KEEP : Math.hypot(dx,dz);
+          const d=rail ? def.range!*u.stats.rangeMult*RANGE_KEEP : Math.hypot(at.x-ox,at.y-oz);
           track=point;
           track.set(ox+Math.cos(bearing)*d,rail ? GUN_H : m.aimHeight ?? this.unitHeight(id,byId),oz+Math.sin(bearing)*d);
           // The rail endpoint, unlike the selected unit, can be beyond
@@ -1837,6 +1860,9 @@ export class FieldView3D implements BattleView {
         (m.aimHeight!==undefined || (byId.get(m.target)?.stats.size??0)>=4) &&
         this.fedPlate(u.id*16+i,byId.get(m.target));
       const lit=line?.cutting && m.focus!==undefined && m.target===line.target && byId.get(m.target)?.alive;
+      // Match the lost-lock release in BeamChannels. The cooling scar
+      // persists on the old victim, while the unlit arm is free to move.
+      if(line?.cutting)line.until=lit ? this.time+.045 : Math.min(line.until,this.time+.045);
       if (plate) {
         if (line && !line.release) v.fireLines![i]=undefined;
         rig.lay(i,plate);
@@ -1866,7 +1892,7 @@ export class FieldView3D implements BattleView {
       } else {
         if (line) v.fireLines![i]=undefined;
         if (track) {
-          const step=stabilized && !hadPose ? 1 : dt;
+          const step=(load||stabilized) && !hadPose ? 1 : dt;
           rig.trackBearing(i,track,step);
           if (common>=0) rig.trackBearing(common,track,step,true);
         }
@@ -1895,6 +1921,7 @@ export class FieldView3D implements BattleView {
       } else if (hpF < 0.5) { tr *= 0.9; tg *= 0.88; tb *= 0.86; }
     }
     rig.tr = tr; rig.tg = tg; rig.tb = tb;
+    if (load) rig.guideWeapons(mounts,ang,hadPose ? dt : 1);
     rig.update(dt);
     v.posed = true;
     if(gunOnly)return;

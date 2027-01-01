@@ -19,7 +19,7 @@ export function eccentricBore(t:Bearing) {
  * bank and any host turntable. The bore may miss both axes of rotation.
  * Project its lateral offset out of the yaw triangle, then the tube height
  * out of the elevation triangle. Recoil only changes distance along +X. */
-export function layGun(t:Bearing & Pick<Turret,'sweep'|'depression'|'apron'|'table'|'rocker'|'elevation'|'exitPitch'|'ventralCeiling'|'atStop'>, parent:T.Matrix4, point:T.Vector3, tube:number, arc=false, spindle?: T.Object3D, mode:'shot'|'survey'='shot') {
+export function layGun(t:Bearing & Pick<Turret,'sweep'|'depression'|'apron'|'table'|'rocker'|'elevation'|'exitPitch'|'ventralCeiling'|'atStop'>, parent:T.Matrix4, point:T.Vector3, tube:number, arc=false, spindle?: T.Object3D, mode:'shot'|'survey'='shot', waist?:number) {
   const tip=t.muzzles[tube % t.muzzles.length];
   if (t.fixed || t.coupled || !tip) return;
   const pivot=t.pitch.position, bearing=t.yaw.position;
@@ -41,6 +41,7 @@ export function layGun(t:Bearing & Pick<Turret,'sweep'|'depression'|'apron'|'tab
   const side=tip.parent===t.yaw?offset.z:pivot.z+offset.z;
   const lead=t.shoulderArc!==undefined && t.host===undefined;
   let yaw=-Math.atan2(target.z,target.x)+(lead ? 0 : asin(side/range));
+  if(lead && waist!==undefined)yaw=waist;
   if (t.sweep) {
     // Three rotates +X toward -Z. Convert the hull's physical stops to
     // that convention after resolving the offset of the firing tube.
@@ -64,10 +65,12 @@ export function layGun(t:Bearing & Pick<Turret,'sweep'|'depression'|'apron'|'tab
   }
   let forward:number;
   if (t.shoulderArc && lead) {
-    // Target lies on the torso's X axis. Traverse each arm from its own
-    // shoulder so the second gun doesn't have to sweep across both knees.
-    const x=range-pivot.x, span=Math.hypot(x,pivot.z);
-    const shoulder=Math.atan2(pivot.z,x)+asin(offset.z/Math.max(span,1e-5));
+    // Transform through the moving waist first. A sight correction or
+    // beam hold belongs to the wrist, never the entire shoulder bridge.
+    const x=(waist===undefined ? range : target.x*Math.cos(yaw)-target.z*Math.sin(yaw))-pivot.x;
+    const z=pivot.z-(waist===undefined ? 0 : target.x*Math.sin(yaw)+target.z*Math.cos(yaw));
+    const span=Math.hypot(x,z);
+    const shoulder=Math.atan2(z,x)+asin(offset.z/Math.max(span,1e-5));
     t.atStop ||= Math.abs(shoulder)>t.shoulderArc+1e-6;
     t.pitch.rotation.y=T.MathUtils.clamp(shoulder,-t.shoulderArc,t.shoulderArc);
     forward=Math.sqrt(Math.max(0,span*span-offset.z*offset.z));

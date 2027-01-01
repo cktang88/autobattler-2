@@ -61,11 +61,12 @@ test('Titan hands off tracking to each live bore without swinging the waist or c
     const u=battle.units[0], rig=layer.acquire(design,0);
     u.angle=-1.48;
     u.mounts[0].cooldown=0;
-    const pin=stationOffsets(design,u.stats.size)[0], c=Math.cos(u.angle),s=Math.sin(u.angle);
-    const x=u.x+pin.x*c-pin.y*s, z=u.y+pin.x*s+pin.y*c;
     const bearing=u.mounts[0].angle=-1.19;
-    const along=(d:number)=>new Vector3(x+d*Math.cos(bearing),.55,z+d*Math.sin(bearing));
-    const center=along(13);
+    const pin=stationOffsets(design,u.stats.size)[0], c=Math.cos(bearing),s=Math.sin(bearing);
+    const x=u.x+pin.x*c-pin.y*s, z=u.y+pin.x*s+pin.y*c;
+    const center=new Vector3(u.x+13*c,.55,u.y+13*s);
+    const bore=Math.atan2(center.z-z,center.x-x);
+    const along=(d:number)=>new Vector3(x+d*Math.cos(bore),.55,z+d*Math.sin(bore));
     // The optical preheat pass now reads the target footprint before
     // first fire. Use a live Scout while retaining a calibrated contact.
     battle.spawnBlock(1,2,{id:'s',name:'Scout',chassis:'scout',mobility:'wheels',mounts:['mg']},1,[{x:center.x,y:center.z}]);
@@ -97,13 +98,23 @@ test('Titan hands off tracking to each live bore without swinging the waist or c
       assert.ok(before.angleTo(after)<.003,id+' turned '+before.angleTo(after)+' on release');
     }
     assert.equal(glow>0,id!=='massdriver',id+' prefire optic');
-    // The second wrist can demand a different traverse during cooldown.
-    const point=along(18).add(new Vector3(-10,0,0));
+    // The supporting arm can split fire inside its own toe-in arc.
+    // A stale order beyond that arc must never wrench the waist around.
+    const waist=rig.turrets[0]!.yaw;
+    const heading=waist.rotation.y;
+    const wrist=new Vector3().setFromMatrixPosition(rig.turrets[1]!.yaw.matrixWorld);
+    const point=wrist.clone().add(new Vector3(16*Math.cos(bearing+.25),-2,16*Math.sin(bearing+.25)));
     actor.fireLines.length=0;
     actor.fireLines[1]={point,tube:0,until:2,arc:false};
     pose();
     const axis=point.clone().sub(rig.muzzleWorld(1,new Vector3())!).normalize();
-    assert.ok(axis.dot(rig.muzzleDir(1,new Vector3())!)>.99999999,'firing wrist steers the waist');
+    assert.ok(axis.dot(rig.muzzleDir(1,new Vector3())!)>.99999999,'wrist lays its own bore');
+    assert.equal(rig.blocked(1),false);
+    assert.ok(Math.abs(heading-waist.rotation.y)<1e-8);
+    actor.fireLines[1]={point:wrist.clone().add(new Vector3(-8*c,0,-8*s)),tube:0,until:2,arc:false};
+    pose();
+    assert.equal(rig.blocked(1),true);
+    assert.ok(Math.abs(heading-waist.rotation.y)<1e-8);
     layer.release(rig);
   }
 });
