@@ -15,5 +15,6 @@ description: Design, prompt, implement or review procedural 3D vehicles, weapons
    ```
 
    Substitute the changed chassis. Omit the names after `--giants` for all Giant and Titan rigs. Use a suitable battle for smaller subjects. Inspect near and tactical views, both teams, motion, firing and recovery. Compare directly against Thunderhead, record the weakest area and iterate. Share the comparison with a reviewer when available.
+   For a weapon change, use the [matched-camera drills](../../../docs/research/weapon-response.md). Show a lighter and a heavier gun at the same zoom. Verify every tube through the first flash, casing or beam, wake, direct hit and decay. Check an area hit between moving legs and a shield intercept.
 4. Run `npm run typecheck`, `node --test test/foundry.test.ts test/flight-stations.test.ts test/walker-clearance.test.ts test/fire-control.test.ts` and relevant motion, effect and simulation tests. Check triangle counts, frame times, clipping and flicker on near and distant models. For legacy rigs see the additional registry checks in the guide.
 5. Run `npm run build:proto3d` and commit the rebuilt `public/proto3d.js` and source map with the finished work. Record what was rendered, how it compares and what remains unverified.

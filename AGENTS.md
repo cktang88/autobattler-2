@@ -6,4 +6,4 @@ Every new or revised unit must surpass Thunderhead in mechanical credibility and
 
 ## Resuming graphics work
 
-Start with the [graphics handoff and open checklist](docs/wip/README.md). It includes the unmerged Drone and Striker prototypes, the 45-loadout replay list and the checks still outstanding.
+Start with the [graphics handoff and open checklist](docs/wip/README.md). It includes the 45-loadout replay list, completed changes and checks still outstanding. For firing effects, follow the [matched-camera review](docs/research/weapon-response.md). Compare release, flight, contact and decay at equal scale before inspecting the closest frames.

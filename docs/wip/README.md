@@ -1,16 +1,18 @@
 # Graphics handoff
 
-Vehicle prototypes paused on 2026-12-30 at [2d8ba8f9](https://github.com/cktang88/autobattler-2/commit/2d8ba8f9). Start with **Gunship at high elevation**. Leave Thunderhead (`longarm:howitzer`) and the [README firing clip](../screenshots/jack.gif) unchanged. Follow the [unit review instructions](../../AGENTS.md) before editing or judging art.
+Start with the [firing review](../research/weapon-response.md) and [the 45 test loadouts](roster.txt). Leave Thunderhead (`longarm:howitzer`) and the [README firing clip](../screenshots/jack.gif) unchanged. Follow the [unit review instructions](../../AGENTS.md) before editing or judging art.
 
 ## Camera and fire checks · 2027-01-01
 
 - [x] **Action Cam** holds each automatic shot for at least three playback seconds and pans and zooms between exchanges. Check the camera button in a match or Playground. In Tug of War, switch between Adaptive and Action Cam. Two local multiplayer clients independently switched views, then returned to deployment. Manual input still interrupts a shot immediately.
 - [x] **Hangar** cuts away the roof as the camera rises out of the building. Inspected Specter, Warlord and Hornet at three zooms each and checked the roof reappears on descent.
-- [x] **Flamers**. [Compare before and after](../screenshots/torchbug-titan.jpg) and [watch the knee through a stride](../screenshots/torchbug-titan.mp4). The strongest active burn owns one local patch. A shield intercepts the visible jet at its surface. When a close target's torso is out of reach, a ground projector can use a lower, clear firing lane. The suppression and contact cases live in [burn-contact.test.ts](../../test/burn-contact.test.ts).
+- [x] **Flamers**. [Compare before and after](../screenshots/torchbug-titan.jpg) and [watch the knee through a stride](../screenshots/torchbug-titan.mp4). Giants and Titans can hold ten local burn sites. Direct streams attach to the struck part, and a change of target leaves the older patches to cool on their own clocks. The strongest active burn sets damage. Adding visible sites does not multiply it. A shield intercepts the visible jet at its surface. When a close target's torso is out of reach, a ground projector can use a lower, clear firing lane. The suppression and contact cases live in [burn-contact.test.ts](../../test/burn-contact.test.ts).
 - [x] **Ground fire** follows the live simulation including silent top-ups, pauses and expiry. A fuel spill no longer digs a crater. The wide dark ring in the clip is painted into Sea Bastion. Check the lighter flame against that ring as the Titan steps away.
 - [x] **Crowded battle**. Captured 546 units on Sea Bastion, seed 5, starting at tick 290, at tactical and close zoom and with Action Cam. The test environment uses software rendering. Measure GPU frame times separately before claiming an FPS improvement.
 
 ## Status effects on Giants and Titans
+
+The earlier comparisons below show how each status first moved off the whole body. Current vehicles can carry simultaneous streams and a history of twelve marks. Each mark rides a moving mesh and cools on its own. Scattered fragments leave smaller marks than the carrier. EMP and stun charges disturb the surface without punching bright holes in it.
 
 [Watch the comparison](../screenshots/status-contacts.mp4) or [inspect the stills](../screenshots/status-contacts.jpg). The left side uses [the previous renderer](https://github.com/cktang88/autobattler-2/commit/d5f26475). Both sides use seed 13 on Sea Bastion. The six sequences run for three seconds each at 20 simulation ticks per second.
 
@@ -43,26 +45,20 @@ To check the full roster, sample ticks 18, 32 and 46. The first frame renders on
 
 The live armor material has room for one localized reflection per vehicle. A cutter scar owns that channel when present. The separate fire, sparks, arcs and mist still run at their own contact points. Distant formations skip triangle searches. Check detailed attachments again when zooming in.
 
-## Unfinished mounts
+## Mounts and motion
 
-- [ ] **Gunship / Viper** (`gunship:ac40,ac40`). The thin drop link under the wing pod hides the far gun in close shots. Test the whole receiver against the turntable at maximum elevation, especially solo AC40 and Tesla. Try a raked gearbox with relief for the breech. Keep the gun fixed to its bearing. No finished Gunship patch.
-- [ ] **Drone** (`drone:twinmg`). [Drone draft](drone.patch) wraps the exposed rods in a fork under the sensor keel. Check the forward cheek and sweep the receiver through both elevation stops with twin MG, grenade, laser and rocket fits. Check the underside and wing clearance during banking.
-- [ ] **Striker** (`striker:minigun,minigun`). [Striker draft](striker.patch) adds the saddle, hip braces, barrel supports and moving feed. Review the single gun's flat cheek and the paired feed through spin-up and recoil. A pilot build shifted target height by about 0.006 cells. Compare the generated firing data before merging.
+- [x] **Viper, Drone and Striker**. [The production mounts](https://github.com/cktang88/autobattler-2/commit/8588d086) supersede the archived [Drone](drone.patch) and [Striker](striker.patch) drafts. Keep those for historical comparison only. Use `test/viper-mount.test.ts`, `test/flight-yokes.test.ts` and `test/light-forks.test.ts` for the working yokes, feeds and braces.
+- [x] **Scout and Raider**. Recheck muzzle alignment and the warm base of each round with `TAKE=muzzle` and `TAKE=exchange`. Compare `mg`, `ac20` and `ac40` at the same span.
+- [x] **Aegis, Warden, Colossus and Bastion**. Updated the radar bed, exposed running gear, paired gun mounts and the collar around the Bastion twin 120s.
+- [x] **Warlord, Titan, Lance and Monolith**. The loaded arm, waist and elevation pin share the recoil. Compare an empty side with a paired installation using `node scripts/3d/mech-load.ts --all`. The tool estimates mass distribution from model geometry. Torque and the frame's mass contribution are tuning values.
+- [x] **Hangar**. Checked the Primary and Pair labels, replacement in occupied slots, top views and cooldown in the Annihilator preview. The work lights stay fixed over the rotating table.
+- [x] **Firing line**. Reviewed 81 active weapons at launch and impact, and close and overhead gameplay for all 45 chassis. See [the discharge and contact guide](../research/weapon-response.md) for camera settings, reference films and the capture log format.
 
-Both patches are **unmerged**. They reproduced the saved source files against the checkpoint above. The last edits still need testing. From a clean checkout, inspect one at a time, for example
+## Follow-up checks
 
-```sh
-git apply --check docs/wip/drone.patch
-git apply docs/wip/drone.patch
-```
-
-## Next visual checks
-
-- [ ] **Scout and Raider**. Recheck the new tracers at first fire and in flight. Look for Scout's bright turret ring and repeated dense smoke puffs, and Raider's red halo over the opposite AC20. Inspect `heat` and `syncProjectiles` in `FieldView3D.ts`, then `ventBore` and `muzzleFx` in `fx3d.ts`. Both files are under `src/client/render3d/`.
-- [ ] **Aegis, Warden, Colossus and Bastion**. Check the flat radar panels and empty foredeck on Aegis, the exposed wheels and track faces on Warden and Colossus, and the overlapping gun outlines on Bastion from above.
-- [ ] **Hangar**. Check the Primary and Pair labels after replacing both Riot weapons with Rotary Miniguns. The two-line names clipped the labels in the desktop capture. Check narrow screens too. Recheck [Annihilator at peak charge](../screenshots/annihilator-charge.jpg) through cooldown, and confirm the floor lighting stays stationary through a full rotation.
-- [ ] **Roster and performance**. The full close and overhead recording stopped partway through. Reuse the [45 loadouts](roster.txt), one per line. Record a fresh comparison on the current build, then check a large battle at tactical and close zoom with the same seed, camera and resolution. Report actual frame times separately from triangle counts. A 2× hardware FPS gain remains unverified.
-- [ ] Refresh the weapon and starter cutouts after geometry settles. Update the README gallery with reviewed footage.
+- [ ] Measure the 546-unit scene on a discrete GPU and a phone. Repeat at native resolution after shaders warm up. Keep simulation CPU time, render submission and GPU frame time separate. The cloud runs used software rasterization.
+- [ ] During further mount work, review the full motion of the secondary gun in a mixed Titan loadout. A clear muzzle ray alone cannot catch a clipping breech. Include a close rear target and an enemy directly under the weapon.
+- [ ] For each new effect, replay the same fit at tactical and close zoom with bloom on and off. Check the weakest phase and include a seek into the middle of a shot. Rebuild the weapon and starter cutouts after changing visible geometry.
 
 ## Reproduce and verify
 
@@ -89,8 +85,3 @@ node --test test/projectile-launch.test.ts test/projectile-fx.test.ts
 ```
 
 A clear bore ray can still leave a receiver intersecting the hull. Inspect the moving parts through traverse, depression and recoil. If mount geometry changes, compare the exports from [fire-pins.ts](../../scripts/3d/fire-pins.ts) and [fire-lanes.ts](../../scripts/3d/fire-lanes.ts) with the checked-in pivots, stops and lanes. Both scripts document the commands at the top.
-
-**Checkpoint results.** TypeScript, both builds and 31 projectile tests passed. Weaver's paired rotor clearance and automatic tracer fixes are already merged. The archived patches were excluded from those runs.
-
-- [x] The single-worker suite passed all 1,088 tests, including AI deployment and the 120 versus 120 simulation. After refining the ground fire, 84 focused tests passed, including two additional checks for refresh timing and runoff. Both builds and type checking passed.
-- [ ] After integrating any prototype, run `npm run typecheck`, `npm run build` and `npm run build:proto3d`. Commit the tracked viewer outputs with the verified changes. Retire the corresponding patch and update this checklist.

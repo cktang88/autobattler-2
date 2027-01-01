@@ -359,15 +359,8 @@ The Warden, Warhulk, Heavy Helicopter, Strike Jet, Strategic Bomber and Delta Wi
 - Keep the trigger's `shot` ID on its projectiles. Resolve the barrel once, after traverse, suspension, drum rotation and recoil. Each subsequent rocket takes the next tube. A cluster shell's secondary fragments start at the split.
 - Ground attack aircraft use clear nose or ventral arcs. Gravity stores leave from the casing center without a recoil impulse. Airborne grenade launchers depress toward the target. Reserve dorsal and mast mounts for air defense.
 
-- **Artillery shells leave along the barrel.** Arcing guns (mortar, howitzer, barrage, cluster, doomsday...) lay their
-  barrels each frame to the arc the sim will fly at the target's range (FieldView3D `rig.elevate`: launch angle
-  atan(4 arcH / range), arcH = 1 + range x 0.38 mortar / 0.2 gun, as battle.ts). Each shell flies a quadratic Bezier
-  from the muzzle (control point on the barrel line, halfway out) to the sim's aim point (`SimProjectile.tx/ty`),
-  timed by the sim's progress: a parabola that starts exactly along the barrel and lands where and when the sim does.
-
-- `render3d/ordnance.ts` scales flash, plume, tracer and recoil by mount, caliber, damage per discharge and cadence.
-  `impactScale.ts` separates plate strikes and burst size from the simulation damage radius. Compare the same
-  Warden firing a machine gun and a 120 mm cannon with `node scripts/3d/battle.cjs --giants rifle tank`.
+- **Artillery shells leave along the barrel.** Use [the shared rise and pitch](../src/shared/sim/artillery.ts) at the actual target distance. The mortar and firebomb have extra loft. The grenade launcher has a flatter trajectory. The shell follows a quadratic Bézier arc along the visible bore tangent, timed by simulation progress. At close range, a casing crossing the last span can meet a moving plate or pass through the gap under a walker.
+- **Judge power at equal zoom.** Follow the [matched-camera firing drills](research/weapon-response.md) to compare W1 through W5. Use emitted work per discharge and the fitted weapon class for flare, plume, travel and recoil. Check that a scatter cartridge has one release, each pellet leaves a smaller mark and an upgrade still changes a capital weapon. A persistent beam should stay on its moving contact across damage ticks. Inspect a ground miss, direct hit, shield intercept and the first frame after a replay seek.
 - Visible ammunition is built into `C.am` (warhead tips in launcher cells, the missile on a cruise / nuke erector,
   bombs on a rack): it becomes `Turret.ammo`, and the game hides it when the weapon fires (`Rig.spent`) until the
   weapon has reloaded (its cooldown / reload). Any new launcher family must put its rounds in `C.am`, not `rc`.
