@@ -23,6 +23,8 @@ import { FieldView3D } from '../src/client/render3d/FieldView3D.ts';
 import { Fx3D } from '../src/client/render3d/fx3d.ts';
 import { exposedPlate } from '../src/client/render3d/plateTarget.ts';
 import { nearestPlate } from '../src/client/render3d/bore-clearance.ts';
+import { FieldSurface } from '../src/client/render3d/fieldSurface.ts';
+import { STANDARD_FIELD } from '../src/shared/grid.ts';
 
 setFoundryEnabled(true);
 const layer = new UnitLayer();
@@ -305,14 +307,15 @@ test('the fatal optical pulse vents the struck plate, never a crater beneath a w
   shoot(446,'laser');
 });
 
+const bipeds:[string,(string|null)[]][]=[
+  ['titan',['annihilator',null,'cannon',null,null]],
+  ['warlord',[null,'cannon','cannon',null]],
+  ['lance',['massdriver','cannon',null,null]],
+  ['monolith',['siegeplasma','cannon',null,null]],
+];
+
 test('a falling biped closes both knees, keeps its pads grounded and lands once',()=>{
-  const builds:[string,(string|null)[]][]=[
-    ['titan',['annihilator',null,'cannon',null,null]],
-    ['warlord',[null,'cannon','cannon',null]],
-    ['lance',['massdriver','cannon',null,null]],
-    ['monolith',['siegeplasma','cannon',null,null]],
-  ];
-  for(const [chassis,mounts] of builds) {
+  for(const [chassis,mounts] of bipeds) {
     const design:Design={id:chassis,name:chassis,chassis,mobility:'titanlegs',mounts};
     for(const angle of [0,1.57,3.14,-1.57]) {
       const rig=layer.acquire(design,0), other=layer.acquire(design,0);
@@ -357,4 +360,53 @@ test('a falling biped closes both knees, keeps its pads grounded and lands once'
       layer.release(fresh);
     }
   }
+});
+
+test('a failed shoulder braces against the grade while the unloaded lift bleeds down',()=>{
+  // A single surveyed plane isolates penetration from bumps in the
+  // terrain mesh. Measure the real castings, including the vacant hand.
+  const ground=Object.assign(new FieldSurface('bastion',STANDARD_FIELD),{
+    height:(x:number,z:number)=>.054*(x-13)-.037*(z-17),summit:1,
+  });
+  const m=new THREE.Matrix4(), p=new THREE.Vector3(), up=new THREE.Vector3(0,1,0);
+  for(const [chassis,mounts] of bipeds)for(const flank of [-1,1]) {
+    const rig=layer.acquire({id:chassis,name:chassis,chassis,mobility:'titanlegs',mounts},0);
+    rig.surface=ground;
+    rig.root.position.set(13,0,17);
+    rig.root.quaternion.setFromUnitVectors(up,ground.normal(13,17,1,p));
+    rig.animate(.31,1/60,1,.34);
+    rig.update(1/60);
+    const w=cripple(rig,1,13,17,0,2,'kinetic',flank*Math.PI/2,0,false,true);
+    assert.ok(w.landAt && w.supports);
+    const knee=w.supports[0].knee;
+    const gun=rig.all[0].muzzles[0];
+    const tip=()=>new THREE.Vector3().setFromMatrixPosition(gun.matrixWorld);
+    let brace=Infinity;
+    for(const delay of [-.08,0,.08,.19,.28,.37]){
+      updateWreck(rig,w,w.landAt+delay-w.age);
+      for(const [i,part] of rig.tpl.meshes.entries()){
+        if(rig.tpl.isBlob[i])continue;
+        const pos=part.geometry.attributes.position;
+        rig.meshMatrix(i,m);
+        let min=Infinity;
+        const step=delay===.37 ? 1 : Math.max(1,Math.floor(pos.count/1024));
+        for(let k=0;k<pos.count;k+=step){
+          p.fromBufferAttribute(pos,k).applyMatrix4(m);
+          min=Math.min(min,p.y-ground.height(p.x,p.z));
+        }
+        assert.ok(min>-.045,[chassis,part.parent?.name,part.name,flank,delay,min].join(' '));
+        if(delay===.37 && part.name==='hull')brace=Math.min(brace,min);
+      }
+      if(delay===.19){
+        const atImpact=tip(), planted=knee.clone();
+        updateWreck(rig,w,.08);
+        assert.ok(knee.distanceTo(planted)>.001,chassis+' knee locked on first contact');
+        if(chassis==='titan' && flank<0)assert.ok(tip().y<atImpact.y-.05,'raised gun did not settle');
+      }
+    }
+    if(chassis==='titan')assert.ok(brace<.05,'the lowered arm should carry the load '+brace);
+    assert.ok(!w.collapse && !w.supports && rig.frozen);
+    layer.release(rig);
+  }
+  ground.texture.dispose();
 });

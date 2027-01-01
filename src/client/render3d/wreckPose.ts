@@ -3,7 +3,7 @@ import type { Rig } from './units-adapter.ts';
 import type { DeathKind, WreckLevel } from '../../shared/sim/types.ts';
 import { breachData } from './wreckMetal.ts';
 import { ArmorSocket } from './statusPatch.ts';
-import { foldLegs } from './foldLegs.ts';
+import { braceFrame, foldLegs } from './foldLegs.ts';
 
 /** Fuel and magazines ride above the suspension. Pick solid hull steel
  * close to the machinery deck, clear of feet and revolving weapons. */
@@ -22,6 +22,7 @@ interface Travel {
   to: T.Vector3;
   start: T.Quaternion;
   end: T.Quaternion;
+  lag?: number;
 }
 interface Lift extends Travel {
   up: T.Vector3;
@@ -130,8 +131,9 @@ export function cripple(rig:Rig, id:number, x:number,z:number,heading:number,lev
   // Allow a failed hip to fold while the ankles stay on the ground.
   const slope = rig.surface && new T.Quaternion().setFromUnitVectors(new T.Vector3(0,1,0),
     rig.surface.normal(x,z,Math.max(.64,.28*Math.min(rig.L,rig.W)),vec));
+  let grade:T.Quaternion|undefined, waist:T.Group|undefined;
   if(walker && rig.S>=3 && rig.tpl.design.mobility==='titanlegs') {
-    const grade=new T.Quaternion().setFromAxisAngle(vec.set(0,1,0),-heading);
+    grade=new T.Quaternion().setFromAxisAngle(vec.set(0,1,0),-heading);
     if (slope) grade.premultiply(slope);
     damage.supports=foldLegs(rig,grade);
     if(collapse && damage.supports) damage.landAt=.28+.09*rig.S;
@@ -144,10 +146,6 @@ export function cripple(rig:Rig, id:number, x:number,z:number,heading:number,lev
   rig.root.position.set(x,(rig.surface?.height(x,z)??0)-burial,z);
   rig.root.quaternion.setFromEuler(new T.Euler(roll,-heading,pitch,'YXZ'));
   if (slope) rig.root.quaternion.premultiply(slope);
-  if(!collapse && damage.supports) {
-    for(const leg of damage.supports) leg.bend(1);
-    damage.supports=undefined;
-  }
   const eject=explosive && level>=1 && !rig.flying;
   let main=-1;
   for(let i=0;i<rig.all.length;i++){
@@ -182,6 +180,7 @@ export function cripple(rig:Rig, id:number, x:number,z:number,heading:number,lev
       seatGun(rig,i,lift);
       damage.lifts.push(lift);
     } else {
+      if(torso)waist=t.yaw;
       hold(t.yaw); hold(t.pitch);
       t.yaw.rotation.y+=side*(.23+.71*seed);
       t.yaw.rotation.x+=side*(torso?.44:.064)*(1+level*.4);
@@ -190,6 +189,29 @@ export function cripple(rig:Rig, id:number, x:number,z:number,heading:number,lev
       t.pitch.updateMatrix();
     }
     t.yaw.updateMatrix();
+  }
+  if(grade && damage.supports && !damage.lifts.length) {
+    // A supported barrel is arrested by the impact. Above the failed
+    // hip the independent lift cylinders bleed down under the gun's
+    // weight for another fraction of a second after the torso hits.
+    rig.update(0);
+    for(const t of rig.all){
+      if(t.fixed || !t.muzzles.length)continue;
+      if(t.host!==undefined)hold(t.pitch);
+      const pin=vec.setFromMatrixPosition(t.pitch.matrixWorld);
+      const height=pin.y-(rig.surface?.height(pin.x,pin.z)??0);
+      const free=T.MathUtils.smoothstep(height/rig.height,.25,.49);
+      const joint=collapse?.find(j=>j.node===t.pitch);
+      if(joint)joint.lag=free*.64;
+      const down=.1+.16*seed+.055*level+free*.43;
+      t.pitch.rotation.z=-Math.min(down,t.depression?.(Math.cos(t.yaw.rotation.y))??down);
+      t.pitch.updateMatrix();
+    }
+    braceFrame(rig,grade,waist);
+  }
+  if(!collapse && damage.supports) {
+    for(const leg of damage.supports) leg.bend(1);
+    damage.supports=undefined;
   }
   if ((kind==='kinetic'||explosive||kind==='crush') && /tracks|treads|halftrack/.test(rig.tpl.design.mobility)) {
     const run = Math.min(rig.L,size*1.75);
@@ -234,24 +256,25 @@ export function updateWreck(rig:Rig,w:WreckDamage,dt:number) {
       // Failed legs accelerate into the stops. The heavier waist keeps
       // rotating through the contact, then settles against the crumple.
       const tail=w.landAt ? Math.min(1,Math.max(0,(w.age-w.landAt)/.19)) : 1;
+      const bleed=w.landAt ? T.MathUtils.smoothstep(w.age,w.landAt+.036,w.landAt+.36) : 1;
       const spring=tail===1 ? 0 : Math.sin(tail*Math.PI)*(1-tail);
-      const slide=w.landAt ? t*t-.048*spring : t*t*(2-t);
+      const slide=w.landAt ? t*t*(.94+.06*tail)-.026*spring : t*t*(2-t);
       for (const joint of w.collapse) {
         const node=joint.node;
-        if(t===1 && tail===1) {
+        if(t===1 && bleed===1) {
           node.position.copy(joint.to);
           node.quaternion.copy(joint.end);
         } else {
           const lean=!w.landAt ? t : node===rig.root ? t*(.62+.38*t)-.044*spring :
             .84*t*t+.16*tail*(2-tail)+.1*spring;
           node.position.lerpVectors(joint.from,joint.to,slide);
-          node.quaternion.slerpQuaternions(joint.start,joint.end,lean);
+          node.quaternion.slerpQuaternions(joint.start,joint.end,lean+(bleed-lean)*(joint.lag??0));
         }
         node.updateMatrix();
       }
-      if(w.supports)for(const leg of w.supports)leg.bend(t*t);
+      if(w.supports)for(const leg of w.supports)leg.bend(t*t,.92+.08*bleed);
       rig.frozen=false;rig.update(0);rig.frozen=true;
-      if(t===1 && tail===1){w.collapse=undefined;w.supports=undefined;}
+      if(t===1 && bleed===1){w.collapse=undefined;w.supports=undefined;}
     }
   }
   if (w.lifts.length) {
