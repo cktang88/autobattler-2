@@ -2900,7 +2900,7 @@ export class FieldView3D implements BattleView {
              approachGap(victim,p.tx,p.ty)<.12 && pos.progress<.4){
             rec.approach=new MotorApproach(p,victim,body,_v3.set(sx,y0,sz0),hEnd);
           }
-          if (!this.offscreen(sx, sz0, 3)) {
+          if (!this.offscreen(sx, sz0, 3, y0)) {
             const load=st.s*st.plume;
             if (staged) purgeLauncher(this.fx,rec.motor,sx,y0,sz0,load);
             // Closed tubes vent at the lip. Open rails measure from
