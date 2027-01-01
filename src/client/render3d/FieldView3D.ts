@@ -1303,6 +1303,8 @@ export class FieldView3D implements BattleView {
     const q = this.updateQuality(units, units + this.wrecks.length);
     this.syncCamera();
     this.scene.userData.fieldTime = this.battle ? this.rt*DT : 0;
+    this.scene.userData.reflectDeck = !!this.battle && this.map.id==='bastion' &&
+      this.level<=1 && this.camera.position.y<33 && this.cam.k/this.cam.minK>2.7;
     this.weather.update(this.rt*DT,this.battle ? this.cam.k/this.cam.minK : 0,this.level,this.camera,this.canvas.height);
     this.scatter.update(this.map.id, FIELD_W, FIELD_H, this.camera, this.cam.k, this.level, this.viewerSide);
     // Off-camera casters can still shade visible ground.

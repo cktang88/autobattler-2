@@ -2,6 +2,7 @@
 // createRenderer -> setupStage (sun, sky hemisphere, procedural PMREM sky environment, fog) -> setupPost (GTAO, bloom, grade).
 
 import * as THREE from 'three';
+import { deckReflection } from './deckReflection.ts';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
@@ -236,6 +237,7 @@ const GradeShader = {
 
 export function setupPost(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera, w: number, h: number, o: { ao?: boolean; bloom?: boolean; grade?: boolean; battle?: boolean; shimmer?: boolean } = {}): Post {
   const rt = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, samples: 4 });
+  if(o.battle)rt.depthTexture=new THREE.DepthTexture(w,h);
   const composer = new EffectComposer(renderer, rt);
   composer.addPass(new RenderPass(scene, camera));
   const shimmer = o.battle || o.shimmer ? new AirShimmer(camera) : undefined;
@@ -268,7 +270,9 @@ export function setupPost(renderer: THREE.WebGLRenderer, scene: THREE.Scene, cam
     fitLens(bloom);
     composer.addPass(bloom);
   }
-  composer.addPass(new OutputPass());
+  const output=new OutputPass();
+  const reflection=o.battle && camera instanceof THREE.PerspectiveCamera ? deckReflection(output,camera) : null;
+  composer.addPass(output);
   if (o.grade !== false) {
     const grade = new ShaderPass(GradeShader);
     if (o.battle) grade.material.defines.BATTLE = 1;
@@ -277,6 +281,9 @@ export function setupPost(renderer: THREE.WebGLRenderer, scene: THREE.Scene, cam
   return {
     composer, gtao, bloom, shimmer,
     setSize(nw, nh) { composer.setSize(nw, nh); },
-    render() { composer.render(); },
+    render() {
+      reflection?.(composer.readBuffer, !!scene.userData.reflectDeck,scene.userData.fieldTime);
+      composer.render();
+    },
   };
 }

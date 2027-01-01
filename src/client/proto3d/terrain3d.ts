@@ -271,10 +271,11 @@ export function applyRelief(m: THREE.MeshStandardMaterial, biome: Biome): void {
   }
   const skin = groundSkin(biome, () => { reliefRevision++; });
   const strata=layer;
-  const deck=biome==='bastion', drift={value:0}, clock={value:0};
+  const deck=biome==='bastion', drift={value:0}, clock={value:0}, reflection={value:false};
   m.onBeforeRender=(_renderer,scene)=>{
     clock.value=scene.userData.fieldTime??performance.now()*.001;
     drift.value=(clock.value*.018)%2;
+    reflection.value=!!scene.userData.reflectDeck;
   };
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, skin);
@@ -283,6 +284,7 @@ export function applyRelief(m: THREE.MeshStandardMaterial, biome: Biome): void {
     sh.uniforms.fieldMask=strata;
     sh.uniforms.cloudDrift=drift;
     if(deck)sh.uniforms.rainClock=clock;
+    if(deck)sh.uniforms.reflectDeck=reflection;
     sh.uniforms.strataColors={value:theatre[biome].map(c=>new THREE.Color(c))};
     sh.uniforms.scanMean = { value: new THREE.Vector3(...scans[biome]) };
     sh.uniforms.scanScale = { value: biome === 'bastion' ? 0.73 : 1 };
@@ -304,7 +306,7 @@ export function applyRelief(m: THREE.MeshStandardMaterial, biome: Biome): void {
         ${skinDeclarations}
         ${lights?'uniform sampler2D rangeMap;':''}
         uniform sampler2D fieldMask;
-        ${deck?deckDeclarations:''}
+        ${deck?'uniform bool reflectDeck;'+deckDeclarations:''}
         uniform vec3 strataColors[3];
         uniform float cloudDrift;
         uniform sampler2D detailMap; uniform vec3 scanMean; uniform float scanScale;`)
@@ -417,7 +419,9 @@ export function applyRelief(m: THREE.MeshStandardMaterial, biome: Biome): void {
           float peak = max(glint.r, max(glint.g, glint.b));
           reflectedLight.directSpecular /= 1. + mix(2.4,3.5,isDeck) * peak;
         }
-        ${deck?deckGlimmer:''}`);
+        ${deck?deckGlimmer:''}`)
+      .replace('#include <opaque_fragment>',`#include <opaque_fragment>
+        ${deck?'if (reflectDeck) gl_FragColor.a=1.-(.24*sheen+.74*water);':''}`);
   };
   m.customProgramCacheKey = () => lights?'groundStrata9LitDeck':deck?'groundStrata9Deck':'groundStrata9';
 }
