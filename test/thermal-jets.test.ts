@@ -223,6 +223,29 @@ test('a sweep to the next target cannot stretch one fuel pulse sideways or back 
   jets.dispose()
 })
 
+test('the first fuel junction rolls into the flow without moving the nozzle or advancing front',()=>{
+  // Bastion, seed 5, T303. Two neighbouring packets used to form a
+  // 46-degree elbow at the first seam of this light spray.
+  const jets=new ThermalJets(new T.Texture(),{value:.002})
+  const origin=new T.Vector3(78.995,.32,47.309)
+  const knee=new T.Vector3(79.495,.3,46.159), head=new T.Vector3(80.705,.28,45.719)
+  for(const [i,p] of [knee,head].entries()){
+    const dir=p.clone().sub(origin).normalize()
+    jets.packet(1,.09+i*.1,p.distanceTo(origin),.025,p.x,p.y,p.z,dir.x,dir.y,dir.z,origin,.36)
+  }
+  jets.flush(1,1)
+  const g=jets.mesh.geometry, a=g.getAttribute('iFrom'), b=g.getAttribute('iTo')
+  assert.equal(g.instanceCount,4) // two fuel segments and their reflected light
+  const joint=new T.Vector3().fromBufferAttribute(b,0)
+  assert.ok(new T.Vector3().fromBufferAttribute(a,0).distanceTo(origin)<1e-5)
+  assert.ok(new T.Vector3().fromBufferAttribute(a,1).equals(joint))
+  assert.ok(new T.Vector3().fromBufferAttribute(b,1).distanceTo(head)<1e-5)
+  assert.ok(joint.clone().sub(origin).angleTo(head.clone().sub(joint))<.4)
+  assert.equal(a.getX(3),joint.x)
+  assert.equal(b.getZ(2),joint.z)
+  jets.dispose()
+})
+
 test('a compact plasma bolt clears its bore before the violet wake opens',async()=>{
   const {boltFlight,boltRelease,boltHue}=await import('../src/client/render3d/thermalJets.ts')
   const thermal=new ThermalJets(new T.Texture(),{value:.001})
@@ -373,6 +396,7 @@ test('a scattered jet reaches the moving knee between contacts and releases on s
   const knee=new T.Vector3(8,4,1)
   jets.contact(0,8,4,1,1,0,1.8,knee)
   const angle=.31
+  const tail=new T.Vector3((5-1.47)*Math.cos(angle),4,(5-1.47)*Math.sin(angle))
   const push=()=>jets.packet(0,.33,5,.1,5*Math.cos(angle),4,5*Math.sin(angle),
     Math.cos(angle),0,Math.sin(angle),null,.36)
   for(const t of [.01,.075,.15]){
@@ -380,6 +404,9 @@ test('a scattered jet reaches the moving knee between contacts and releases on s
     push()
     jets.flush(t,1)
     assert.equal(g.instanceCount,2)
+    // An impact can steer the front. It cannot pull already detached
+    // fuel sideways, even if the struck panel is still moving.
+    assert.ok(new T.Vector3().fromBufferAttribute(g.getAttribute('iFrom'),0).distanceTo(tail)<1e-6)
     assert.ok(new T.Vector3().fromBufferAttribute(tip,1).distanceTo(knee)<1e-6)
     assert.equal(ends.getY(1),-1)
   }
@@ -388,6 +415,26 @@ test('a scattered jet reaches the moving knee between contacts and releases on s
   assert.equal(g.instanceCount,1)
   jets.flush(.3,1)
   assert.equal(g.instanceCount,0)
+  jets.dispose()
+})
+
+test('a late hit can guide the last two packets without splitting the released tail',()=>{
+  const jets=new ThermalJets(new T.Texture(),{value:.002})
+  const tip=new T.Vector3(7,4,2.4)
+  jets.contact(1,tip.x,tip.y,tip.z,1,0,0,tip)
+  for(const [age,d,angle] of [[.35,5.05,0],[.45,7.27,.32]]){
+    const x=Math.cos(angle),z=Math.sin(angle)
+    jets.packet(1,age,d,.025,x*d,4,z*d,x,0,z,null,.36)
+  }
+  jets.flush(.05,1)
+  const g=jets.mesh.geometry,a=g.getAttribute('iFrom'),b=g.getAttribute('iTo')
+  assert.equal(g.instanceCount,3)
+  assert.equal(a.getZ(0),0)
+  for(let i=1;i<3;i++){
+    assert.equal(g.getAttribute('iEnds').getX(i),1)
+    assert.deepEqual(new T.Vector3().fromBufferAttribute(a,i),new T.Vector3().fromBufferAttribute(b,i-1))
+  }
+  assert.ok(new T.Vector3().fromBufferAttribute(b,2).distanceTo(tip)<1e-5)
   jets.dispose()
 })
 

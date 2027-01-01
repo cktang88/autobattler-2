@@ -82,7 +82,7 @@ const fragment=/* glsl */`
       vec2 u=vec2(d*.193-uTime*1.95,y*.22+seed);
       float curl=texture2D(uNoise,u+vec2(0.,uTime*.56)).r-.5;
       float roll=texture2D(uNoise,u*1.85+vec2(uTime*.88,curl*.43)).r;
-      float grain=texture2D(uNoise,vec2(d*.81-uTime*8.,y*.95+roll*.55)).r;
+      float grain=texture2D(uNoise,vec2(d*.81-uTime*8.+2.1*seed,y*.95+roll*.55+seed)).r;
       float v=y+jet*(curl*.48+(roll-.5)*.23);
       float density=1.-abs(v)*1.21+jet*(.8*curl+.39*(grain-.5)+.32*(roll-.5));
       float flame=smoothstep(.16,.61,density);
@@ -261,10 +261,11 @@ function guidePacket(p:Packet, hit:Contact) {
   const x=hit.x-p.x+d*p.dx, y=hit.y-p.y+d*p.dy, z=hit.z-p.z+d*p.dz
   const length=Math.hypot(x,y,z)
   if(length<=d || x*p.dx+y*p.dy+z*p.dz<.91*length || x*hit.dx+z*hit.dz<.55*length)return
+  // Only the advancing front can react to a new plate contact. Rotating
+  // the released end about the old muzzle teleports fuel already in flight.
   const k=.86*Math.min(1,d/2)
   const dx=(x/length-p.dx)*k, dy=(y/length-p.dy)*k, dz=(z/length-p.dz)*k
   p.x+=d*dx; p.y+=d*dy; p.z+=d*dz
-  p.sx+=p.start*dx; p.sy+=p.start*dy; p.sz+=p.start*dz
   p.dx+=dx; p.dy+=dy; p.dz+=dz
 }
 
@@ -411,14 +412,18 @@ export class ThermalJets {
         const joined=!!(next && next.age>p.age && next.age-p.age<.164 &&
           gap<5.6 && step>0 && step*step>.26*gap)
         const x=prev?lastX:p.sx,y=prev?lastY:p.sy,z=prev?lastZ:p.sz
-        // The spray changes angle each tick. Let the common liquid core
-        // follow the mean of three packets while droplets and the point
-        // of impact still follow the individual trajectories exactly.
+        // Each pair of advancing segments shares a knot, including the
+        // first segment out of the nozzle. Relax it toward its neighbours'
+        // chord in proportion to actual travel. A short new pulse stays on
+        // axis. The nozzle, detached tail and leading surface stay put.
         lastX=p.x;lastY=p.y;lastZ=p.z
-        if(prev && next && joined){
-          lastX+=(prev.x+next.x-2*p.x)*.244
-          lastY+=(prev.y+next.y-2*p.y)*.244
-          lastZ+=(prev.z+next.z-2*p.z)*.244
+        if(next && joined && !p.caught){
+          const run=Math.sqrt((p.x-x)**2+(p.y-y)**2+(p.z-z)**2)
+          const t=run/Math.max(.0001,run+Math.sqrt(gap))
+          const blend=.63*Math.min(1,run/.64)
+          lastX+=(x+(next.x-x)*t-p.x)*blend
+          lastY+=(y+(next.y-y)*t-p.y)*blend
+          lastZ+=(z+(next.z-z)*t-p.z)*blend
         }
         const section=(x-lastX)**2+(y-lastY)**2+(z-lastZ)**2>.00001
         const hit=next || p.caught ? undefined : target
