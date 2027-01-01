@@ -1800,7 +1800,10 @@ class GroundFire {
             vec3 eye=normalize(cameraPosition-vec3(base.x,groundHeight(base)+.028,base.y));
             vec3 n=cross(vec3(axis.x,0.,axis.y),vec3(uWind.x,1.,uWind.y));
             vI*=smoothstep(.19,.515,abs(dot(eye,n)));
-            lift=position.y*min(1.22,iA.z*1.33)*smoothstep(0.,.62,iB)*(1.16-.31*r+.18*j);
+            // Thin sheets in the lee curl over before reaching the
+            // height of a pocket exposed to fresh air. Pin their roots.
+            lift=position.y*min(1.22,iA.z*1.33)*smoothstep(0.,.66,iB)*(1.14-.36*r+.37*j);
+            vUv+=radial*j*position.y*.13;
           }
           vec2 xz=iA.xy+vUv*iA.z+uWind*lift;
           vec3 p=vec3(xz.x,groundHeight(xz)+.028+lift,xz.y);
@@ -1837,20 +1840,26 @@ class GroundFire {
           if(vStrip.y<0.){
             // Keep the glow low on the pavement. Conserve a little more
             // overhead, where the thin upright flames are edge-on.
-            col*=.29+.53*abs(viewMatrix[1].z);
+            // Warm ground catches the light around the fuel. Keep the
+            // halo inside the hazard, even where the flame blows aside.
+            float bounce=1.-smoothstep(.18,1.25,length(vUv));
+            col*=.38+.44*abs(viewMatrix[1].z);
+            col+=vec3(.61,.155,.022)*bounce*(.72+.38*roll);
+            a=max(a,.31*bounce*vI);
           } else {
             // Fade into the glowing fuel along a ragged line. At high
             // pitch let the ground carry the heat and lose the thin edges.
             float root=smoothstep(0.,.09+.15*ash,h);
             float edge=1.-smoothstep(.50,.99,abs(vStrip.x));
-            float lick=smoothstep(.24,.6,heat)*edge*(1.-smoothstep(.68,1.,h));
-            col=vec3(1.34,.11,.014)*lick+vec3(1.96,.92,.11)*flame;
+            float lick=smoothstep(.26,.65,heat)*edge*(1.-smoothstep(.68,1.,h));
+            col=vec3(1.23,.086,.009)*lick+vec3(1.7,.67,.072)*flame+vec3(1.1,.86,.38)*core;
             a*=lick*root*(1.-.74*smoothstep(.62,.97,abs(viewMatrix[1].z)));
           }
           if (a < 0.004) discard;
-          gl_FragColor = vec4(col * vI * uHdr * a, a);
+          gl_FragColor = vec4(col * vI * uHdr, a);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
+          gl_FragColor.rgb *= a;
         }`,
       transparent: true, depthWrite: false, depthTest: true, side: THREE.DoubleSide,
       blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
@@ -3953,21 +3962,32 @@ export class Fx3D {
     const share = Math.min(1, 700 / Math.max(1, area));
     for (let i = this.fields.length - 1; i >= 0; i--) {
       const f = this.fields[i];
+      // Offsetting the first curl keeps simultaneous impacts from
+      // releasing every wisp on the same frame, even at low particle LOD.
+      if(f.age===0)f.acc=f.seed;
       f.age += dt;
       // flare up on landing, burn steadily, gutter out over the last second
       const fade = Math.min(1, f.left / 1.2) * (0.8 + 0.4 * Math.max(0, 1 - f.age / 0.5));
       // The light jet dribbles a thin film under the hull. Keep the
       // hazard footprint readable without a second white-hot impact.
       const fuel = Math.min(1, f.r / 1.1);
-      f.k = fuel * fade * Math.min(1, f.age / 0.12);
+      // One moving draft crosses adjacent pools, opening gaps in a
+      // continuous pour. Use world coordinates so a top-up or camera
+      // change doesn't restart the motion. The hazard radius stays fixed.
+      const x=f.x-this.windX*this.time*3.6, z=f.z-this.windZ*this.time*3.6;
+      const draft=.5+.31*Math.sin(1.74*x+.87*z)+.19*Math.sin(2.32*z-1.28*x+this.time*1.5);
+      f.k = fuel * fade * Math.min(1, f.age / .12) * (.64+.62*draft);
       f.acc += dt * (4 + f.r * f.r * 7) * share * this.lod * (0.4 + 0.6 * fade) * fuel;
       while (f.acc >= 1) {
         f.acc--;
         const a = Math.random() * 6.283, d = Math.sqrt(Math.random()) * f.r;
         const px = f.x + Math.cos(a) * d, pz = f.z + Math.sin(a) * d, edge = 1 - (d / f.r) * 0.45;
         const ground=this.surface?.height(px,pz)??0;
-        this.fire.emit(px, ground+.06, pz, R(-0.15, 0.15), R(0.7, 1.5) * edge * fuel, R(-0.15, 0.15), R(0.35, 0.7), R(0.22, 0.4) * (0.6 + 0.4 * fade) * edge * fuel, R(0.08, 0.16), R(-2, 2), 1.2, 0.4, 8, RAMPS.flame, this.hdr * fuel);
-        if (Math.random() < 0.18) this.puff(px, ground+.5, pz, R(-0.1, 0.1), R(0.6, 1.2), R(-0.1, 0.1), R(1.4, 2.4), 0.25, 0.9, R(-0.5, 0.5), 0.4, 0, 1 + (Math.random() < 0.5 ? 1 : 0), RAMPS.smoke);
+        const updraft = edge*fuel*(.46+.88*draft);
+        this.fire.emit(px,ground+.06,pz,this.windX+R(-.17,.17),R(.65,1.37)*updraft,this.windZ+R(-.17,.17),
+          R(.32,.66),R(.22,.4)*(.6+.4*fade)*updraft,R(.08,.16),R(-2,2),1.2,.4,8,RAMPS.flame,this.hdr*fuel*(.5+.54*draft));
+        if (Math.random() < .18) this.puff(px,ground+.32*updraft,pz,this.windX+R(-.1,.1),R(.6,1.2),this.windZ+R(-.1,.1),
+          R(1.4,2.4),.25,.9,R(-.5,.5),.4,0,1+(Math.random()<.5?1:0),RAMPS.smoke);
         if (Math.random() < 0.1) this.add.emit(px, ground+.2, pz, R(-0.4, 0.4), R(1, 2.5), R(-0.4, 0.4), R(0.5, 1), 0.04, 0.02, 0, 0.5, 0.5, 3, RAMPS.ember, this.hdr);
       }
     }
@@ -4000,7 +4020,7 @@ export class Fx3D {
         this.alpha.emit(px, (this.surface?.height(px,pz)??0)+R(.15,.6), pz, R(-0.2, 0.2), R(0.05, 0.25), R(-0.2, 0.2), R(1.5, 2.6), s.r * 0.3, s.r * 0.55, R(-0.4, 0.4), 0.3, 0, 1 + (Math.random() < 0.5 ? 1 : 0), RAMPS.screen);
       }
     }
-    for (let i = this.brands.length - 1; i >= 0; i--) {
+    for (let i = dt>0 ? this.brands.length - 1 : -1; i >= 0; i--) {
       const b = this.brands[i];
       b[6] -= dt;
       if (b[6] <= 0) { this.brands[i] = this.brands[this.brands.length - 1]; this.brands.pop(); continue; }
@@ -4011,19 +4031,22 @@ export class Fx3D {
       const floor = (this.surface?.height(b[0],b[2])??0)+.05;
       if (b[1] < floor) { b[1] = floor; b[4] = b[4] < -1.5 ? -b[4] * 0.3 : 0; b[3] *= 0.5; b[5] *= 0.5; }
       const k = Math.min(1, b[6] / (b[7] * 0.6)), s = b[8] * (0.4 + 0.6 * k);
-      // the hot head (one short-lived glow per frame), flame shed behind it, a thin pale smoke streak
+      // Only the travelling metal stays incandescent. Balance the
+      // exposure for overlapping shutter samples at high refresh rates.
       this.add.emit(b[0], b[1], b[2], b[3], b[4], b[5], 0.042, s * 0.71, s * 0.18,
-        0, 1, -11, 3, RAMPS.ember, this.hdr * (0.28 + 0.46 * k));
-      const rate = 50 * this.lod;
+        0, 1, -11, 3, RAMPS.ember, this.hdr * (.34+.58*k)*Math.min(1,dt*39));
+      const rate = 36 * this.lod;
       b[9] += dt * rate;
       while (b[9] >= 1) {
         b[9]--;
-        // Space hot fragments along the actual arc, even in slow frames.
-        const back = b[9] / rate;
+        // Centre each wisp on the swept arc. Its tangent belongs to
+        // the fragment, its velocity to the wind, like a motor trail.
+        const back = Math.min(b[7]-b[6],(b[9]+.5)/rate);
         const bx = b[0] - b[3] * back, bz = b[2] - b[5] * back;
         const by = Math.max((this.surface?.height(bx,bz)??0)+.05, b[1] - b[4] * back - 5.5 * back * back);
-        this.fire.emit(bx, by, bz, R(-0.2, 0.2), R(0.2, 0.6), R(-0.2, 0.2), R(0.15, 0.28), s * 1.6, s * 0.4, R(-2, 2), 1, 0, 1 + (Math.random() < 0.5 ? 1 : 0), RAMPS.flame, this.hdr * (0.4 + 0.6 * k));
-        this.alpha.emit(bx, by, bz, this.windX * 0.5, R(0.05, 0.2), this.windZ * 0.5, R(0.4, 0.75), s * 0.8, s * 1.8, R(-0.5, 0.5), 0.5, 0, 1, RAMPS.exhaustSmoke);
+        const sweep=.61/rate;
+        this.alpha.emit(bx,by,bz,this.windX*.63,R(.08,.26),this.windZ*.63,R(.33,.63),
+          s*.94,s*1.93,R(-.5,.5),.5,0,11,RAMPS.smoke,1,b[3]*sweep,(b[4]+11*back)*sweep,b[5]*sweep);
       }
     }
     this.thermal.flush(this.time,this.hdr);
