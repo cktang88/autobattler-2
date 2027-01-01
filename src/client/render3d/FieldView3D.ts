@@ -35,7 +35,9 @@ import { ToolContacts } from './toolContact.ts';
 import * as THREE from 'three';
 import { battleSfx, setPanFlip } from '../audio.ts';
 import { DEPLOY_D, FIELD_H, FIELD_W, fieldKey, fieldKeyOf } from '../../shared/grid.ts';
-import { MODULE_BY_ID } from '../../shared/parts.ts';
+import { CHASSIS_BY_ID, MODULE_BY_ID } from '../../shared/parts.ts';
+import { approxTurretD, bodyScale } from '../../shared/mountgeo.ts';
+import { railSpan } from '../../shared/sim/rail.ts';
 import type { Battle } from '../../shared/sim/battle.ts';
 import { stationOffsets } from '../../shared/sim/stations.ts';
 import { groundAimHeight } from '../../shared/sim/lanes.ts';
@@ -622,6 +624,7 @@ export class FieldView3D implements BattleView {
   // live instances
   private deployUsed: Rig[] = [];
   private bu = new Map<number, UView>();
+  private aimCells?: {tick:number; cells:Map<number,SimUnit[]>};
   private wrecks: Wreck[] = [];
   private wreckHardware = new WreckHardware();
   // battle state
@@ -1223,6 +1226,7 @@ export class FieldView3D implements BattleView {
   private clearBattle(): void {
     for (const v of this.bu.values()) this.layer.release(v.rig);
     this.bu.clear();
+    this.aimCells=undefined;
     for (const w of this.wrecks) if (w.rig) this.layer.release(w.rig);
     this.wrecks = [];
     this.wreckHardware.reset();
@@ -1383,7 +1387,7 @@ export class FieldView3D implements BattleView {
     for (const u of battle.units) byId.set(u.id, u);
     for (const u of battle.units) {
       if (!u.alive) continue;
-      if (!this.bu.has(u.id)) this.bu.set(u.id, { rig: this.layer.acquire(u.design, this.teamOf(u.side)), lx: u.x, ly: u.y, seen: false, dmgT: -99, healT: -99, hpLast: u.hp, shLast: u.shield, hpShown: u.hp, shT: -99, hx: 0, hy: 0, hz: 0, hits: 0, posed: false });
+      if (!this.bu.has(u.id)) this.bu.set(u.id, this.acquireActor(u));
     }
     this.hitBudget = 60;
     const events = newTicks ?? this.pending.drain(e => {
@@ -1550,6 +1554,21 @@ export class FieldView3D implements BattleView {
       || (a.y>av+h && b.y>bv+h) || (a.y< -av-h && b.y< -bv-h);
   }
 
+  /** Two large rigs can open fire a tick after spawning. Give both a
+   * world-space bearing and armor surface before either surveys the
+   * other. No time, ammunition or movement advances here. */
+  private acquireActor(u:SimUnit):UView {
+    const rig=this.layer.acquire(u.design, this.teamOf(u.side));
+    const posed=rig.S>=4 && Math.max(rig.L,rig.W)*this.cam.k>=56 &&
+      !this.offscreen(u.x,u.y,rig.radius+Math.max(rig.height,rig.radius));
+    if(posed){
+      rig.root.position.set(u.x,this.baseHeight(u,rig),u.y);
+      rig.root.rotation.set(0,-u.angle,0);
+      rig.update(0);
+    }
+    return { rig, lx: u.x, ly: u.y, seen: false, dmgT: -99, healT: -99, hpLast: u.hp, shLast: u.shield, hpShown: u.hp, shT: -99, hx: 0, hy: 0, hz: 0, hits: 0, posed };
+  }
+
   /** A heavy target can be wider than a whole attacking squad. Each
    * bearing surveys the armor it can reach. Keep the simulation's clear
    * firing lane for masked plates, indirect fire and distant silhouettes. */
@@ -1560,6 +1579,11 @@ export class FieldView3D implements BattleView {
     const gun=shooter.rig.turrets?.[slot];
     if(!gun || gun.fixed || gun.coupled)return;
     _pin.setFromMatrixPosition(gun.pitch.matrixWorld);
+    // A cutter feeds the existing wound. A new damage tick is not a
+    // fresh acquisition, even if a walking knee has edged closer.
+    const line=shooter.fireLines?.[slot];
+    if(line?.cutting && line.target===victim.id && line.terminal &&
+       withinStops(shooter.rig,slot,_pin,line.terminal.pose(target)))return line.terminal;
     const lock=(shooter.locks??=[])[slot]??=new PlateTarget();
     const site=lock.track(victim.id,target,_pin,this.curTick);
     if(site && withinStops(shooter.rig,slot,_pin,site.point))return site;
@@ -1586,9 +1610,9 @@ export class FieldView3D implements BattleView {
     // way they move (a spider strafing, legs backing up), wheels roll backwards in reverse
     const mdx = dist > 0 ? x - v.lx : 0, mdy = dist > 0 ? y - v.ly : 0, ca0 = Math.cos(ang), sa0 = Math.sin(ang);
     const turn = v.seen && v.la !== undefined ? Math.atan2(Math.sin(ang - v.la), Math.cos(ang - v.la)) : 0;
+    const canSurvey=v.posed, hadPose=canSurvey && v.seen;
     v.lx = x; v.ly = y; v.la = ang; v.seen = true;
     this.trackVis(u, v);
-    const hadPose = v.posed;
     v.posed = false;
     // Keep room for overhanging barrels and projected aircraft shadows,
     // without submitting five extra cells of ground troops on every side.
@@ -1684,7 +1708,7 @@ export class FieldView3D implements BattleView {
       // skimmers and long overhung tracks. A direction alone loses the
       // changing tangent between each station and its moving trunnion.
       const hull=u.design.chassis;
-      const stabilized=(drive && (hull==='lance'||hull==='monolith') && eccentricBore(drive)) ||
+      const stabilized=def?.projectile==='rail' || (drive && (hull==='lance'||hull==='monolith') && eccentricBore(drive)) ||
         hull==='arachne' || hull==='petrel' || (hull==='leviathan' && def?.id==='siege240') ||
         ((hull==='goliath'||hull==='carrier') && (def?.id==='avenger'||def?.id==='cannon'));
       let track: THREE.Vector3 | undefined;
@@ -1697,7 +1721,7 @@ export class FieldView3D implements BattleView {
         const target = id >= 0 ? byId.get(id) : undefined;
         const arm=load && (i===load.lead||drive.shoulderArc);
         const nearby=target?.alive && (DIRECT_FLIGHT.has(def.projectile) || def.projectile==='beam' ||
-          def.projectile==='lightning') && this.nearPlate(v,i,target,hadPose);
+          def.projectile==='lightning') && this.nearPlate(v,i,target,canSurvey);
         if(nearby && target){
           const at=this.drawnAt(target);
           const ax=at.x, az=at.y;
@@ -1748,15 +1772,17 @@ export class FieldView3D implements BattleView {
           }
           // A piercing rail continues beyond the first victim. A beam
           // stops on its near surface, measured from the moving muzzle.
-          const d=rail ? def.range!*u.stats.rangeMult*RANGE_KEEP : Math.hypot(at.x-ox,at.y-oz);
-          track=point;
-          track.set(ox+Math.cos(bearing)*d,rail ? GUN_H : m.aimHeight ?? this.unitHeight(id,byId),oz+Math.sin(bearing)*d);
-          // The rail endpoint, unlike the selected unit, can be beyond
-          // the field. Match Battle.rail before handing over to the shot.
-          if (rail) {
-            track.x=clamp(track.x,-2,FIELD_W+2);
-            track.z=clamp(track.z,-2,FIELD_H+2);
+          const dx=Math.cos(bearing), dz=Math.sin(bearing);
+          let d=Math.hypot(at.x-ox,at.y-oz);
+          if(rail){
+            // Battle measures the piercing ray from the exit, and clips
+            // its *distance*, preserving the angle even in a corner.
+            const reach=.5*approxTurretD(def.mount,CHASSIS_BY_ID.get(hull)!.size)*bodyScale(u.stats.size);
+            d=railSpan(ox,oz,dx,dz,Math.min(reach,.85*d)+def.range!*u.stats.rangeMult*RANGE_KEEP);
           }
+          track=point;
+          track.set(ox+dx*d, m.aimHeight ?? this.unitHeight(id,byId),oz+dz*d);
+          if (rail) track.y=this.aimHeightAt(track.x,track.z,byId,u.side);
           const victim=ray && this.bu.get(id)?.rig;
           // The Weaver can open up on the first visible tick. Before
           // a muzzle transform exists, use its resting station to find
@@ -1784,7 +1810,7 @@ export class FieldView3D implements BattleView {
           }
           const dx = at.x - pivot.x, dz = at.y - pivot.z;
           let range = Math.hypot(dx, dz);
-          const ray = def.projectile === 'beam' || def.projectile === 'rail' || def.projectile === 'lightning';
+          const ray = def.projectile === 'beam' || def.projectile === 'lightning';
           if (ray) {
             // Beams terminate at the facing surface, as in shotEnd().
             const victim = this.bu.get(id)?.rig;
@@ -3669,14 +3695,44 @@ export class FieldView3D implements BattleView {
     return id >= 0 ? this.unitHeight(id, byId, fallback) : fallback;
   }
 
+  /** Rail pre-aim and release query the same footprint. In a large fight
+   * bin those footprints once per simulation tick, only on demand, then
+   * visit a single local bin per gun. Preserve roster order for ties. */
+  private aimCandidates(x:number,y:number,byId:Map<number,SimUnit>){
+    if(byId.size<32)return byId.values();
+    const grid=this.aimCells??={tick:-1,cells:new Map<number,SimUnit[]>()};
+    const cells=grid.cells, size=8;
+    if(grid.tick!==this.curTick){
+      grid.tick=this.curTick;
+      for(const list of cells.values())list.length=0;
+      for(const u of byId.values()){
+        if(!u.alive)continue;
+        const r=1+(this.bu.get(u.id)?.rig.radius??1);
+        const right=Math.floor((u.x+r)/size), bottom=Math.floor((u.y+r)/size);
+        for(let j=Math.floor((u.y-r)/size);j<=bottom;j++){
+          for(let i=Math.floor((u.x-r)/size);i<=right;i++){
+            const key=j*256+i;
+            let list=cells.get(key);
+            if(!list)cells.set(key,list=[]);
+            list.push(u);
+          }
+        }
+      }
+    }
+    return cells.get(Math.floor(y/size)*256+Math.floor(x/size));
+  }
+
   /** body height of the enemy (of a shooter on `side`) unit nearest to a ground point, for beam / bolt end points */
   private aimHeightAt(x: number, y: number, byId: Map<number, SimUnit>, side: Side | undefined, fallback = GUN_H): number {
+    const candidates=this.aimCandidates(x,y,byId);
+    if(!candidates)return fallback;
     let best = Infinity, id = -1;
-    for (const u of byId.values()) {
+    for (const u of candidates) {
       if (!u.alive || u.side === side) continue;
-      const d = Math.hypot(u.x - x, u.y - y);
-      const v = this.bu.get(u.id);
-      if (d < best && d < 1 + (v ? v.rig.radius : 1)) { best = d; id = u.id; }
+      const d = (u.x-x)**2+(u.y-y)**2;
+      if(d>=best)continue;
+      const r=1+(this.bu.get(u.id)?.rig.radius??1);
+      if(d<r*r){best=d; id=u.id;}
     }
     return id >= 0 ? this.unitHeight(id, byId, fallback) : fallback;
   }
@@ -3684,8 +3740,12 @@ export class FieldView3D implements BattleView {
   /** A shot from (x1, y1) that the sim ends on a unit's centre (x2, y2): where it is drawn to end (that unit's shield
    *  bubble or hull side facing the shooter). Remembers the origin for the 'hit' that follows. */
   private shotEnd(x1: number, y1: number, x2: number, y2: number, byId: Map<number, SimUnit>, target?: number, repair=false, intercepted=false, moduleId=''): { x: number; y: number; target?: number } {
+    // A piercing rail has a range endpoint, even if a unit crosses that
+    // exact point. Attaching it to a passing knee can wrench the plasma
+    // lance sideways and truncate the line for a single discharge.
+    if(target===undefined && MODULE_BY_ID.get(moduleId)?.projectile==='rail')return {x:x2,y:y2};
     // A fast-moving target can cross its old position between queued
-    // ticks. Only untracked contacts (e.g. rail endpoints) need a search.
+    // ticks. Only untracked contacts need a search.
     let best = 0.3 * 0.3, t = target===undefined ? undefined : byId.get(target);
     if(target===undefined) for (const u of byId.values()) { const d = (u.x - x2) ** 2 + (u.y - y2) ** 2; if (d < best) { best = d; t = u; } }
     const v = t && this.bu.get(t.id);

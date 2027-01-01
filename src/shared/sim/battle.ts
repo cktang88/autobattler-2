@@ -13,6 +13,7 @@ import { laneHeights, laneLayer, type BoreOrbit, type Elevation, type MountStops
 import { CHASSIS, CHASSIS_BY_ID, MOBILITY_BY_ID, MODULE_BY_ID } from '../parts.ts';
 import { stationOffsets, stationStops } from './stations.ts';
 import { approxTurretD, bodyScale, hullK } from '../mountgeo.ts';
+import { railSpan } from './rail.ts';
 import { hullRole } from '../hullRoles.ts';
 import { assaultRig, MELEE_SPRINT } from '../assault.ts';
 import { isMeleeOnly, combatModules, SPLASH_EDGE, dodgeChance, tunedWeapon, airRole, computeStats, standoffOrbit, damageKinds, stackedBonuses, defaultOrders, isValidDesign, levelMult, turretTurnRate, weaponDps } from '../stats.ts';
@@ -2725,7 +2726,7 @@ export class Battle {
     // reaches as far as a held target may be (range * RANGE_KEEP, to the target's footprint, like inRange): measured to
     // the centre, a big hull whose edge is in range sat beyond the slug and every shot missed
     const len = w.range * RANGE_KEEP;
-    const ex = mx + c * len, ey = my + s * len;
+    const visible = railSpan(mx,my,c,s,len);
     // a thin slug, not a wall: it hits a hull only where the line (plus the weapon's beam half-width) crosses its
     // capsule, and loses punch with every hull it passes through (heavier slugs keep more of it)
     const bw = w.def.beamWidth ?? 0.1, keep = w.def.pierceKeep ?? 0.6;
@@ -2749,7 +2750,7 @@ export class Battle {
       this.damage(o, raw * k, ap, airBonus, u.side, w.def.id, o.x, o.y, fx, lm, mx, my, w.cls);
       k *= keep;
     }
-    this.events.push({ t: 'beam', moduleId: w.def.id, x1: mx, y1: my, x2: clamp(ex, -2, FIELD_W + 2), y2: clamp(ey, -2, FIELD_H + 2), side: u.side, unit: u.id, mount: mi });
+    this.events.push({ t: 'beam', moduleId: w.def.id, x1: mx, y1: my, x2: mx+c*visible, y2: my+s*visible, side: u.side, unit: u.id, mount: mi });
   }
 
   private updateHeal(I: Internal, w: Wpn, m: MountState): void {

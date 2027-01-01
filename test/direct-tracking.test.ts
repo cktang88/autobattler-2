@@ -8,7 +8,6 @@ import {Battle} from '../src/shared/sim/battle.ts';
 import {frameDrive,frameGuns} from '../src/shared/frames.ts';
 import {stationOffsets} from '../src/shared/sim/stations.ts';
 import {FIELD_W} from '../src/shared/grid.ts';
-import {RANGE_KEEP} from '../src/shared/sim/types.ts';
 
 function scene(ctx:TestContext) {
   const globals=globalThis as {document?:unknown}, old=globals.document, previous=foundryEnabled();
@@ -133,12 +132,15 @@ test('offset walker mains acquire the next bore before release, including clippe
     m.target=1;
     m.cooldown=.1;
     const pin=stationOffsets(u.design,u.stats.size)[0];
-    const x=u.x+pin.x,z=u.y+pin.y;
+    const yaw=rail?Math.atan2(4,8):0;
+    const x=u.x+pin.x*Math.cos(yaw)-pin.y*Math.sin(yaw);
+    const z=u.y+pin.x*Math.sin(yaw)+pin.y*Math.cos(yaw);
     const p=new Vector3(x+(rail?8:18),.65,z+(rail?4:7));
     m.angle=Math.atan2(p.z-z,p.x-x);
     targets.set(1,Object.freeze({x:p.x,y:p.z-lead,alive:true}));
     if(rail){
-      p.set(FIELD_W+2,.55,z+Math.sin(m.angle)*u.stats.range*RANGE_KEEP);
+      // The field edge shortens the line. It cannot change its bearing.
+      p.set(FIELD_W+2,.55,z+(FIELD_W+2-x)*Math.tan(m.angle));
     }
     for(let tube=0;tube<rig.muzzleCount(0);tube++){
       lines.length=0;

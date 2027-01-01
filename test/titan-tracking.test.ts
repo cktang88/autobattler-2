@@ -8,6 +8,7 @@ import { frameErrors } from '../src/shared/frames.ts';
 import { Battle } from '../src/shared/sim/battle.ts';
 import { RANGE_KEEP } from '../src/shared/sim/types.ts';
 import { stationOffsets } from '../src/shared/sim/stations.ts';
+import { approxTurretD, bodyScale } from '../src/shared/mountgeo.ts';
 
 test('a tracking wrist leads its approaching target without changing any simulation events', () => {
   const fight=()=>{
@@ -88,7 +89,10 @@ test('Titan hands off tracking to each live bore without swinging the waist or c
       const before=rig.muzzleDir(0,new Vector3(),tube)!;
       const tip=rig.muzzleWorld(0,new Vector3(),tube)!;
       assert.equal(rig.nextBarrel(0),tube);
-      const point=id==='massdriver' ? along(u.stats.range*RANGE_KEEP) : center.clone();
+      // Like Battle.rail, count the slug's travel from its actual release,
+      // not from the shoulder station an extra half barrel behind it.
+      const exit=.5*approxTurretD('XL',u.stats.size)*bodyScale(u.stats.size);
+      const point=id==='massdriver' ? along(exit+u.stats.range*RANGE_KEEP) : center.clone();
       if (id!=='massdriver') point.lerp(tip,.84/Math.hypot(tip.x-point.x,tip.z-point.z)).y=.55;
       actor.fireLines[0]={point,tube,until:2,arc:false};
       pose();
