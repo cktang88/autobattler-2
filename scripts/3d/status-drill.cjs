@@ -8,7 +8,22 @@ const mg = {side:0,chassis:'scout',mounts:['mg'],level:3,x:46,y:52};
 const beam = id => ({side:0,chassis:'aegis',mounts:[id],level:3,x:46,y:52,count:4});
 const repair = {side:1,chassis:'aegis',mounts:[null,'repair'],x:53,y:34};
 const attacker = {side:0,chassis:'mastiff',mounts:['gauss'],level:3,x:46,y:53};
+// Hit a moving walker with four independent streams plus two ballistic
+// and two optical bearings. The viewpoints share exactly the same battle.
+function converging(chassis){
+  const titan=chassis==='titan', scale=titan ? 1 : .83;
+  const gun=(frame,id,dx,dy)=>({side:0,chassis:frame,mounts:[id],x:49+dx*scale,y:42+dy*scale});
+  return {start:10,target:8,zoom:titan ? 7.85 : 9.5,height:titan ? 2.5 : .66,yaw:[-.6,-.16],groups:[
+    gun('scout','flamer',-4.8,9.7),gun('scout','flamer',4.8,9.7),
+    gun('scout','flamer',-10,1),gun('scout','flamer',6,-8.6),
+    gun('scout','mg',-8.6,-6.4),gun('scout','mg',10,2.5),
+    gun('aegis','slowbeam',0,10),gun('arachnid','twinlaser',0,-10.8),
+    {side:1,chassis,mounts:[null,null,null,'reactive'],x:49,y:42},
+  ]};
+}
 const cases = {
+  crossfire:converging('titan'),
+  'crossfire-matriarch':converging('broodmother'),
   giant: {start:21, zoom:15, yaw:[-.29,-.64], height:1.35, groups:[shock,giant]},
   stun: {start:6, zoom:5.25, yaw:[-.47,.56], groups:[shock,titan()]},
   slow: {start:72, zoom:5.6, yaw:[.34,-.42], groups:[beam('slowbeam'),titan()]},
@@ -45,5 +60,7 @@ module.exports = function statusDrill(name='overlap') {
   const top=process.env.TOP==='1';
   if(Object.hasOwn(rigs,name))return crossfire(name,top);
   if(!Object.hasOwn(cases,name))throw Error('Choose a status drill from '+[...Object.keys(cases),...Object.keys(rigs)].join(', '));
-  return {name,target:1,height:6.15,...cases[name],top};
+  const drill={name,target:1,height:6.15,...cases[name],top};
+  if(top && name.startsWith('crossfire'))drill.zoom=3.52;
+  return drill;
 };

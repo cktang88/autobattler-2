@@ -166,8 +166,18 @@ window.capture = (zoom, warm = false, sample = 0, sub = 1) => {
       // Verify after timing the draw. Distant ranks only have an
       // approximate bearing and deliberately skip triangle queries.
       const closest=new Vector3();
-      for (const [kind,p] of Object.entries({shock:v.shock,frost:v.frost,jam:v.jam,burn:v.burn,
-        engine:hp<subject.maxHp*.75 && engine,repair:v.repairAt!==undefined && (v.repair??engine)})) {
+      const sites={shock:v.shock,frost:v.frost,jam:v.jam,burn:v.burn,
+        engine:hp<subject.maxHp*.75 && engine,repair:v.repairAt!==undefined && (v.repair??engine)};
+      if(v.burns){
+        stats.fires=[];
+        for(const [id,{patch,site,size,until}] of v.burns.sites){
+          const key=sites.burn ? 'burn'+id : 'burn';
+          sites[key]=patch;
+          stats.fires.push({key,id,source:site.src,mount:site.mount,until,emitting:size>0});
+        }
+      }
+      for(const [i,mark] of (rig.scars??[]).entries())sites['scar'+i]=mark;
+      for (const [kind,p] of Object.entries(sites)) {
         if(!p)continue;
         const solids=rig.tpl.solids;
         const hit=stats.contacts[kind]={mesh:p.mesh,part:solids.meshes[p.mesh]?.name,point:p.point.toArray()};
@@ -180,7 +190,8 @@ window.capture = (zoom, warm = false, sample = 0, sub = 1) => {
     }
   }
   if (drill) {
-    const burn=view.bu.get(drill.id)?.burn;
+    const v=view.bu.get(drill.id);
+    const burn=v?.burn??v?.burns?.feed(0,battle.tick)??v?.burns?.sites.values().next().value?.patch;
     stats.groundFires=battle.groundFires.length;
     stats.burning=drill.burning;
     stats.plate=burn?.mesh;
