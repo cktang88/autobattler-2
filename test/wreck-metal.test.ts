@@ -89,10 +89,21 @@ test('a pierced Titan keeps its entry on falling steel while the raised exchange
   const hit=cripple(rig,5,48,41,0,2,'kinetic',1.51,0,false,true);
   const angle=hit.data.z>>>16, radius=hit.data.material>>>16;
   hit.puncture=plate;
+  // The vents close early, but the plate keeps moving through knee
+  // contact and compression. Sample past the final hydraulic stop.
+  const {landAt}=hit;
+  assert.ok(landAt);
+  const frames=Math.ceil((landAt+.4)*60);
+  let atContact:Vector3|undefined;
   let lift=15;
-  for(let i=0;i<72;i++){
+  for(let i=0;i<frames;i++){
     const heat=updateWreck(rig,hit,1/60);
     const p=plate.pose(rig), x=Math.fround(rig.tr), z=Math.fround(rig.tg), b=Math.abs(Math.fround(rig.tb));
+    if(!atContact && hit.age>=landAt){
+      assert.equal(hit.puncture,plate,'the wound must still follow the chest at impact');
+      atContact=p.clone();
+    }
+    assert.equal(hit.puncture,hit.collapse ? plate : undefined);
     const height=((b>>>8)&255)/16-2;
     assert.equal((x>>>18)&7,6);
     assert.equal((x>>>16)&3,2);
@@ -109,6 +120,7 @@ test('a pierced Titan keeps its entry on falling steel while the raised exchange
     lift=next;
   }
   assert.ok(start.distanceTo(plate.point)>1);
+  assert.ok(atContact && atContact.distanceTo(plate.point)>.05,'the chest settles after the knees');
   assert.equal(hit.puncture,undefined,'a seated breach no longer needs a socket update');
   layer.release(rig);
 });

@@ -36,7 +36,7 @@ function strike(moduleId:string,kind:'armor'|'shield'|'miss'|'distant'='armor',b
     impactFor:()=>null,directImpact:()=>kind==='distant' ? null : at,shieldWave:noop,
     drawnAt:()=>({x:2,y:6}),shotFrom:new Map(),
   });
-  const units=new Map([[1,{id:1,x:2,y:6,alive:true}]]);
+  const units=new Map([[1,{id:1,x:2,y:6,alive:true,flying:false,angle:0,stats:{isStatic:false}}]]);
   const event={x:2.25,y:6,moduleId,energy:def.damage!*boost,shieldHit};
   view.handleEvent({...event,t:'explode',radius:def.splash,...(miss?{}:{round:7,unit:1})},units);
   assert.deepEqual(rings,[[event.x,0,event.y,def.splash]]);
