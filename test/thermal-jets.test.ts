@@ -408,3 +408,24 @@ test('bolt optics brighten with output and widen with fitted glass while the dis
     })
   }
 })
+
+test('the siege discharge outlasts a field projector even at the same bore diameter',async()=>{
+  const {boltRelease,projectorFlash}=await import('../src/client/render3d/thermalJets.ts')
+  const veil:number[][]=[]
+  const fx={hdr:1,eye:new T.Vector3(),emitters:{
+    add:{emit:(...args:number[])=>{if(args[12]===9)veil.push(args)}},
+    lights:{pulse:()=>{}},tongue:()=>{},spill:()=>{},lodN:()=>0
+  }} as unknown as Parameters<typeof boltRelease>[0]
+  const tip=new T.Vector3(4,1,2),axis=new T.Vector3(.8,-.6,0)
+  boltRelease(fx,tip,axis,.123)
+  projectorFlash(fx,true,tip.x,tip.y,tip.z,1,0,axis,.123)
+  projectorFlash(fx,true,tip.x,tip.y,tip.z,1,0,axis,.123,3.4)
+  const [field,siege,charged]=veil
+  assert.equal(veil.length,3)
+  assert.ok(siege[6]>field[6]&&siege[6]<.17)
+  assert.ok(siege[7]>field[7]&&charged[7]>siege[7])
+  for(const v of veil){
+    assert.ok(new T.Vector3().fromArray(v).sub(tip).dot(axis)>.12)
+    assert.ok(new T.Vector3().fromArray(v,3).normalize().dot(axis)>.999)
+  }
+})

@@ -527,6 +527,11 @@ export function projectorFlash(fx:Fx3D,plasma:boolean,x:number,y:number,z:number
   lights.pulse(fx.eye,px,py,pz,2.77*size,.176,0x70d9ff,1.26*h)
   spill(px,py,pz,2.9*size,.195,discharge,h*.14)
   tongue(x,y,z,a,b,c,r*5.6*jet,4.7,.091,discharge,h*.83)
+  // The siege coil sheds a larger, longer bloom than the field gun.
+  // Keep the short hot component out on the jet. The blue veil then
+  // dies back to the unlit aperture as the packet moves away.
+  add.emit(px,py,pz,a*r*8,b*r*8,c*r*8,.149,1.26*size,.49*size,0,6,0,9,discharge,h*.67)
+  add.emit(px+a*r,py+b*r,pz+c*r,a,b,c,.083,.91*size,.13*size,-2.3,2,0,4,discharge,h*.84)
   // Radial expansion occurs in the plane normal to the actual bore.
   const flat=Math.hypot(a,c),nx=flat?-c/flat:1,nz=flat?a/flat:0
   const n=lodN(12*jet)
@@ -556,7 +561,7 @@ export function boltRelease(fx:Fx3D,tip:T.Vector3,axis:T.Vector3,bore:number,ele
   const k=(.11+bore*2.6)*jet,h=jet*fx.hdr,ramp=electrical?pulseFlash:boltFlash
   const v=bore*(electrical?4.7:9.8)
   lights.pulse(fx.eye,x,y,z,(.47+bore*9.3)*jet,.108,electrical?pulseHue:boltHue,.87*h)
-  add.emit(x,y,z,axis.x*v,axis.y*v,axis.z*v,.107,k*2.04,k*1.08,0,6,0,9,ramp,.61*h)
+  add.emit(x,y,z,axis.x*v,axis.y*v,axis.z*v,.107,k*1.7,k*.84,0,6,0,9,ramp,.5*h)
   add.emit(x,y,z,0,0,0,.056,k*1.3,k*.32,2,0,0,4,ramp,.83*h)
   if(electrical)return
   tongue(tip.x,tip.y,tip.z,axis.x,axis.y,axis.z,4.81*bore*jet,4.6,.069,boltFlash,.61*h)
