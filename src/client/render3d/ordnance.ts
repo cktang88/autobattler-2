@@ -9,21 +9,25 @@ const bore = { S:.3, M:.6, L:1.2, XL:2.1 };
  * Neither the magazine's total damage nor the reload is the muzzle energy.
  * Elite guidance equipment costs more without needing more propellant.
  */
-export function ordnanceScale(m?:ModuleDef) {
+export function ordnanceScale(m?:ModuleDef, payload?:number) {
   if (!m) return { size:.6, blast:1, flash:1, trace:1, plume:1, impulse:1 };
   const size = bore[m.mount] * (.75 + .5 * (m.caliber ?? .5));
   const pellets = Math.max(1,m.pellets ?? 1);
-  const damage = Math.max(0,m.damage ?? 0);
-  // Sublinear response keeps a strategic payload within the HDR range.
-  const output = Math.log2(1 + damage * Math.sqrt(pellets) / 24);
-  const continuous = m.projectile === 'beam' || m.projectile === 'flame';
+  const damage = Math.max(0,payload ?? m.damage ?? 0);
+  // The propellant in a scatter cartridge drives one muzzle event.
+  // Only a *single* pellet's work accompanies it downrange, even when
+  // the parent weapon releases a dozen bodies at the same instant.
+  const shot = Math.log2(1 + damage / 20);
+  const output = pellets===1 ? shot : Math.log2(1 + damage*Math.sqrt(pellets)/20);
+  const continuous = m.projectile === 'beam' || m.projectile === 'flame' || m.id==='plasma';
   const rapid = continuous ? 0 : clamp((.22 - (m.cooldown ?? 1)) / .17, 0, 1);
-  const energy = .72 + .118 * output + .068 * Math.sqrt(size);
-  const flash = clamp(energy * (1 - .22 * rapid), .5, 1.48);
-  const plume = clamp(energy * (1 - .36 * rapid), .48, 1.55);
-  const blast = clamp(.65 + .133 * Math.log2(1 + damage / 24) + .09 * Math.sqrt(size), .58, 1.64);
-  const trace = clamp(.79 + .065 * output + .065 * Math.sqrt(size), .78, 1.29);
-  const impulse = clamp(energy * (1 - .32 * rapid), .53, 1.45);
+  const hardware=Math.sqrt(size);
+  const energy = .554 + .157 * output + .147 * hardware;
+  const flash = clamp(energy * (1 - .19 * rapid), .42, 1.97);
+  const plume = clamp((.56+.146*output+.166*hardware) * (1 - .34 * rapid), .40, 1.91);
+  const blast = clamp(.59 + .14 * shot + .115 * hardware, .55, 1.94);
+  const trace = clamp(.525 + .122 * shot + .225 * hardware, .54, 1.86);
+  const impulse = clamp((.62+.134*output+.141*hardware) * (1 - .31 * rapid), .47, 1.63);
   return { size, flash, plume, blast, trace, impulse };
 }
 

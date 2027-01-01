@@ -157,6 +157,9 @@ export interface SimUnit {
 
 export interface SimProjectile {
   id: number;
+  /** Per body, including level and overcharge. A pellet or cluster
+   * child carries only its own energy. Shared with collision resolution. */
+  dmg?: number;
   side: Side;
   moduleId: string;
   kind: 'bullet' | 'shell' | 'rocket' | 'missile' | 'flame' | 'arc' | 'orb';
@@ -185,7 +188,7 @@ export interface SimProjectile {
 }
 
 export type BattleEvent =
-  | { t: 'fire'; unit: number; mount: number; moduleId: string; x: number; y: number; angle: number; aimX?:number; aimY?:number; aimHeight?:number; target?:number; shot?:number }
+  | { t: 'fire'; unit: number; mount: number; moduleId: string; x: number; y: number; angle: number; aimX?:number; aimY?:number; aimHeight?:number; target?:number; shot?:number; energy?:number }
   /** Capture shield interception per ray or hop, even when that pulse drains the field.
    * Energy is emitted damage after weapon modifiers, before mitigation or overkill.
    * Repair and point defence beams have no damage sample. */
@@ -193,12 +196,12 @@ export type BattleEvent =
   | { t: 'chain'; moduleId: string; points: { x: number; y: number; target?: number; shieldHit?: true; energy?: number }[]; side: Side; unit?: number; mount?: number }
   /** Only the direct victim owns a fuel parcel. Burn and fallout pulses
    * carry burnTick because neither has an incoming round. */
-  | { t: 'hit'; unit: number; damage: number; shieldHit: boolean; x: number; y: number; moduleId: string; burnTick?: true; fuelParcel?: number;
+  | { t: 'hit'; unit: number; damage: number; energy?:number; shieldHit: boolean; x: number; y: number; moduleId: string; burnTick?: true; fuelParcel?: number;
       /** Incoming trajectory for direct hits on large hulls and shield interceptions. */
       round?: { id: number; src: number; mount?: number; angle: number; aimUnit?: number; shot?: number } }
   /** air: the blast went off in the air (a round fired at aircraft, e.g. a flak proximity burst): only flyers are hit,
    *  and the renderers draw it at the aircraft's altitude with no mark on the ground (absent for ground bursts) */
-  | { t: 'explode'; x: number; y: number; radius: number; moduleId: string; air?: true;
+  | { t: 'explode'; x: number; y: number; radius: number; moduleId: string; energy?:number; air?: true;
       /** Match the direct hit on the shield or large hull to the same burst. */
       round?: number; unit?: number; shieldHit?: true }
   | { t: 'heal'; unit: number; amount: number; from: number }

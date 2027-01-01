@@ -291,7 +291,8 @@ type Fam =
   | 'gravity' | 'flame' | 'melee' | 'heal' | 'pd' | 'other';
 interface WStyle {
   fam: Fam;
-  /** Per-shot response is computed once per weapon, shared by every firing rig. */
+  /** Input damage per body. Cached separately from the physical geometry. */
+  energy: number;
   flash: number;
   plume: number;
   trace: number;
@@ -389,10 +390,26 @@ function styleOf(id: string): WStyle {
     const shellLength = rw * (id === 'siege240' ? 4.2 : fam === 'flak' ? 3 : fam === 'he' ? 3.2 : 3.5);
     const muzzle = id==='inferno' || id==='siegeplasma' || id==='concussion' ? id :
       id==='cannon' ? 'smoothbore' : MUZZLE[fam] ?? null;
-    st = { fam, s, rw, shellLength, flash, plume, trace, impulse, blast, tint: [base[0], clamp(base[1] * (1 + j), 0, 1), clamp(base[2] * (1 - j), 0, 1)], def, muzzle };
+    st = { fam, s, rw, shellLength, energy:def?.damage??0, flash, plume, trace, impulse, blast, tint: [base[0], clamp(base[1] * (1 + j), 0, 1), clamp(base[2] * (1 - j), 0, 1)], def, muzzle };
     STYLES.set(id, st);
   }
   return st;
+}
+// Common discharges reuse their immutable receiver and response. Bound
+// each cache because splash attenuation can take any fractional value.
+const variants=new Map<string,Map<number,WStyle>>();
+function poweredStyle(id:string,energy?:number):WStyle {
+  const base=styleOf(id);
+  if (energy===undefined || energy===base.energy || !base.def || !Number.isFinite(energy))return base;
+  let cache=variants.get(id);
+  if(!cache)variants.set(id,cache=new Map());
+  const existing=cache.get(energy);
+  if(existing)return existing;
+  const {flash,plume,trace,impulse,blast}=ordnanceScale(base.def,energy);
+  const style={...base,energy,flash,plume,trace,impulse,blast};
+  if(cache.size>=16)cache.clear();
+  cache.set(energy,style);
+  return style;
 }
 /** Recoil per family: barrel kick (x the base), run-out rate (1/s), hull rock impulse (rad/s at s = 1) and whether
  *  the muzzle blast kicks up dust off the ground (heavy guns). */
@@ -1020,16 +1037,19 @@ export class FieldView3D implements BattleView {
       case 'fire': {
         // the biggest guns kick the camera a little where they fire
         const def = MODULE_BY_ID.get(e.moduleId);
-        if ((def?.mount === 'XL' || def?.mount === 'L') && (def.category === 'cannon' || def.category === 'artillery')) sh.add(e.x, e.y, def.mount === 'XL' ? 1.1 : 0.45);
+        if ((def?.mount === 'XL' || def?.mount === 'L') && (def.category === 'cannon' || def.category === 'artillery')) {
+          const st=poweredStyle(e.moduleId,e.energy);
+          sh.add(e.x,e.y,.24*st.s*st.impulse);
+        }
         break;
       }
       case 'beam': {
-        const st = styleOf(e.moduleId);
-        if (st.fam === 'rail') sh.add(e.x1, e.y1, st.def?.mount === 'XL' ? 3.2 : 0.4 + st.s * 0.8);
+        const st = poweredStyle(e.moduleId,e.energy);
+        if (st.fam === 'rail') sh.add(e.x1, e.y1, Math.min(3.3,(.32+.68*st.s)*st.impulse));
         break;
       }
       case 'explode': {
-        const st = styleOf(e.moduleId), r = Math.max(0.3, e.radius);
+        const st = poweredStyle(e.moduleId,e.energy), r = Math.max(.3,burstRadius(e.radius,st.blast));
         sh.add(e.x, e.y, r * (BLAST_SHAKE[st.fam] ?? 1) * (st.fam === 'cluster' && e.radius < 1.1 ? 0.55 : 1) * (e.air ? 0.5 : 1));
         break;
       }
@@ -1468,7 +1488,7 @@ export class FieldView3D implements BattleView {
       const rig = this.posedRig(e.unit);
       if (rig?.blocked(e.mount)) continue;
       const m = rig?.muzzleWorld(e.mount, _v3, barrel);
-      const st = styleOf(e.moduleId);
+      const st = poweredStyle(e.moduleId,e.energy);
       if (pulseWeapon(e.moduleId) && rig && m) {
         const axis=rig.muzzleDir(e.mount,_v3b,barrel);
         if (axis) boltRelease(this.fx,m,axis,roundDiameter(rig,e.mount)||st.rw,e.moduleId==='empcannon');
@@ -3921,7 +3941,7 @@ export class FieldView3D implements BattleView {
     switch (e.t) {
       case 'fire': {
         const v = this.bu.get(e.unit);
-        const st = styleOf(e.moduleId);
+        const st = poweredStyle(e.moduleId,e.energy);
         this.toolOrigin = st.fam === 'melee' ? e : undefined;
         if (st.def?.projectile==='rail') this.railOrigin={shot:e,hits:[]};
         // rotary guns track their spin even off screen (the tracers and barrel glow read it)
@@ -4001,7 +4021,7 @@ export class FieldView3D implements BattleView {
         break;
       }
       case 'beam': {
-        const st = styleOf(e.moduleId);
+        const st = poweredStyle(e.moduleId,e.energy);
         const shot=this.railOrigin?.shot;
         const crossings=shot && e.unit===shot.unit && e.mount===shot.mount && e.moduleId===shot.moduleId ?
           this.railOrigin!.hits : undefined;
@@ -4194,7 +4214,7 @@ export class FieldView3D implements BattleView {
         break;
       }
       case 'chain': {
-        const {unit,mount}=e, sty=styleOf(e.moduleId);
+        const {unit,mount}=e, sty=poweredStyle(e.moduleId,e.points[1]?.energy);
         const load=arcLoad(e.moduleId);
         const color = new THREE.Color(load.hue);
         const shooter = unit===undefined ? undefined : this.bu.get(unit);
@@ -4319,7 +4339,7 @@ export class FieldView3D implements BattleView {
         }
         if (v && su && !su.alive && (tdx || tdz)) v.strikeAngle = Math.atan2(tdz, tdx);
         if (!tdx && !tdz) { const a = Math.random() * Math.PI * 2; tdx = Math.cos(a); tdz = Math.sin(a); }
-        const st = styleOf(e.moduleId);
+        const st = poweredStyle(e.moduleId,e.energy);
         if (v) {
           v.dmgT = this.time;
           const cutter = e.moduleId==='annihilator';
@@ -4386,7 +4406,7 @@ export class FieldView3D implements BattleView {
         // explosive rounds without a blast radius (AT missiles) burst on the plate they hit; AP shells punch in with a
         // penetrator flash. (Rounds with a splash radius get theirs in 'explode', placed on the hull they struck.)
         if (EXPLOSIVE.has(st.fam) && !(st.def?.splash && st.def.splash > 0) && su) {
-          fx.warheadHit(e.x, yh, e.y, tdx, tdz, plateCharge(st.def?.damage ?? 50, st.blast), st.fam === 'plasmaOrb' ? 'plasma' : st.fam === 'empOrb' ? 'emp' : st.fam === 'missile' || st.fam === 'apc' ? 'heat' : 'he', su.flying);
+          fx.warheadHit(e.x, yh, e.y, tdx, tdz, plateCharge(st.energy, st.blast), st.fam === 'plasmaOrb' ? 'plasma' : st.fam === 'empOrb' ? 'emp' : st.fam === 'missile' || st.fam === 'apc' ? 'heat' : 'he', su.flying);
           break;
         }
         switch (st.fam) {
@@ -4446,7 +4466,7 @@ export class FieldView3D implements BattleView {
       }
       case 'explode': {
         this.lastBlast = { x: e.x, y: e.y, r: e.radius, moduleId:e.moduleId };
-        const st = styleOf(e.moduleId), r = burstRadius(e.radius, st.blast);
+        const st = poweredStyle(e.moduleId,e.energy), r = burstRadius(e.radius, st.blast);
         // a cluster shell that comes down on a hull splits on its roof (its bomblets fall from there), not under the model
         const cargo = st.fam === 'cluster' && e.radius >= 1.1;
         const direct=e.round!==undefined && e.unit!==undefined ?
@@ -4501,7 +4521,7 @@ export class FieldView3D implements BattleView {
         if (imp) {
           // The flash and chips of a light autocannon shell already come
           // from pop + impact. Reserve a second plate burst for heavy rounds.
-          const w = plateCharge(st.def?.damage ?? 50, st.blast);
+          const w = plateCharge(st.energy, st.blast);
           if (w >= .32) fx.warheadHit(imp.x, imp.y, imp.z, imp.nx, imp.nz, w, st.fam === 'plasmaOrb' ? 'plasma' : st.fam === 'empOrb' || (st.fam === 'bomb' && st.def?.stun) ? 'emp' : 'he',imp.y>Math.max(.62,r));
           ex = imp.x; ez = imp.z;
           ey = Math.max(0, imp.y - 0.1 - (imp.top ? 0 : 0.3 * r));

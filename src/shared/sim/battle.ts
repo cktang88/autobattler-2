@@ -2500,6 +2500,7 @@ export class Battle {
       raw *= 1 + (def.ramp - 1) * focus;
     }
     const kind = def.projectile ?? 'bullet';
+    if (fire) fire.energy = raw;
     const ap = def.ap ?? 0;
     const airBonus = def.airBonus ?? 1;
     const fx = def.stun || def.slow || def.burn || def.impulse || def.disarm || def.shred ? def : null;
@@ -2820,6 +2821,9 @@ export class Battle {
 
   private damage(t: SimUnit, raw: number, ap: number, airBonus: number, side: Side, moduleId: string, x: number, y: number, fx: ModuleDef | null = null, fxMult = 1, ox = NaN, oy = NaN, cls = 0, direct?: Proj): HitEvent | undefined {
     if (!t.alive) return;
+    // The incoming round's energy is independent of the victim's
+    // remaining HP, armor and shield. Splash falloff is already applied.
+    const energy=raw;
     const T = this.ints[t.id];
     if (this.curSrc >= 0 && this.units[this.curSrc].side !== t.side) { this.blockAtk[T.block] = this.curSrc; this.blockAtkT[T.block] = this.tick; }
     // target painter: a marked target takes more from the painting side; a painter's hit (re)marks it
@@ -2959,7 +2963,7 @@ export class Battle {
       x = c.ax + c.nx * T.capR;
       y = c.ay + c.ny * T.capR;
     }
-    const event: HitEvent = { t: 'hit', unit: t.id, damage: dealt, shieldHit, x, y, moduleId };
+    const event: HitEvent = { t: 'hit', unit: t.id, damage: dealt, energy, shieldHit, x, y, moduleId };
     if (this.dmgKind === 'fire') event.burnTick = true;
     this.events.push(event);
     // vampiric weapons: part of what the hit took (hull or shield) flows back into the shooter's hull
@@ -3001,7 +3005,7 @@ export class Battle {
 
   private splash(x: number, y: number, R: number, raw: number, ap: number, airBonus: number, side: Side, air: boolean, moduleId: string, direct: number, emit: boolean, fx: ModuleDef | null = null, fxMult = 1, cls = 0, ox = x, oy = y, projectile?: Proj): HitEvent | undefined {
     let directHit: HitEvent | undefined;
-    const burst: Extract<BattleEvent, { t: 'explode' }> | undefined = emit ? { t: 'explode', x, y, radius: R, moduleId } : undefined;
+    const burst: Extract<BattleEvent, { t: 'explode' }> | undefined = emit ? { t: 'explode', x, y, radius: R, energy:raw, moduleId } : undefined;
     if (burst) {
       if (air) burst.air = true;
       this.events.push(burst);
