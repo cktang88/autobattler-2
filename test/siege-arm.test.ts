@@ -94,8 +94,8 @@ test('a lone cannon seats on both large fork journals while its slide recoils fr
   }
 })
 
-test('mixed Titan clears both returning breeches and the crossing cannon at full traverse',()=>{
-  const d={id:'mixed',name:'Titan',chassis:'titan',mobility:'titanlegs',mounts:['annihilator','siegeplasma','cannon',null,null]}
+function mixedTitan(weapon:string){
+  const d={id:'mixed',name:'Titan',chassis:'titan',mobility:'titanlegs',mounts:['annihilator',weapon,'cannon',null,null]}
   const rig=buildFoundryUnit(d,0,false,()=>new T.Mesh())
   const [,arm,chin]=rig.turrets
   const mesh:Record<string,T.Mesh>={}
@@ -103,7 +103,12 @@ test('mixed Titan clears both returning breeches and the crossing cannon at full
     if(o instanceof T.Mesh)mesh[o.name==='hull' ? o.parent!.userData.torso?'chest':o.parent!.name : o.name]=o
   })
   const clear=(a:string,b:string)=>assert.equal(strikes(mesh[a],mesh[b]),false,
-    [a,b,arm.yaw.rotation.y,arm.pitch.rotation.z,chin.pitch.rotation.z].join('/'))
+    [weapon,a,b,arm.yaw.rotation.y,arm.pitch.rotation.z,chin.pitch.rotation.z].join('/'))
+  return {rig,arm,chin,clear}
+}
+
+test('mixed Titan clears both returning breeches and the crossing cannon at full traverse',()=>{
+  const {rig,arm,chin,clear}=mixedTitan('siegeplasma')
   for(const side of [-1,1]){
     arm.yaw.rotation.y=side*arm.shoulderArc!
     chin.yaw.rotation.y=-side*chin.shoulderArc!
@@ -135,6 +140,39 @@ test('mixed Titan clears both returning breeches and the crossing cannon at full
       clear('2receiver','bearing2fork')
       clear('2action','bearing2fork')
       clear('2slide','bearing2')
+    }
+  }
+})
+
+test('Titan rotating barrels and loaded missile rack clear the forearm and chin carriage',()=>{
+  for(const weapon of ['avenger','missilebattery']){
+    const {rig,arm,chin,clear}=mixedTitan(weapon)
+    for(const side of [-1,1]){
+      arm.yaw.rotation.y=side*arm.shoulderArc!
+      for(const pitch of [-1.15,-.75,-.15,.65,1.32]){
+        arm.pitch.rotation.z=pitch
+        rig.root.updateMatrixWorld(true)
+        clear('1receiver','sleeve1:'+side)
+        clear('1receiver','ram1:'+side)
+      }
+    }
+    // A level barrel crosses the depressed cannon. The rack instead
+    // passes the back of the shoe as the cannon turns away from it.
+    if(weapon==='avenger'){
+      arm.pitch.rotation.z=0
+      chin.pitch.rotation.z=-.495
+      chin.yaw.rotation.y=-chin.shoulderArc!
+      for(const phase of [0,.44,.88]){
+        arm.spin!.rotation.x=phase
+        rig.root.updateMatrixWorld(true)
+        clear('2slide','1rotary')
+      }
+    }else{
+      arm.pitch.rotation.z=.12
+      chin.yaw.rotation.y=chin.shoulderArc!
+      rig.root.updateMatrixWorld(true)
+      clear('1receiver','bearing2fork')
+      clear('1payload','bearing2fork')
     }
   }
 })

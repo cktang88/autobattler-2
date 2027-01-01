@@ -1,7 +1,7 @@
 import {titanExchangers} from './walkerMachinery.ts'
 import * as T from 'three';
 import {forge} from './walkingPress.ts';
-import type {Point,Surface} from './hulls.ts';
+import {makeShell,type Point,type Surface} from './hulls.ts';
 import {TITAN_AXES} from '../../../shared/titanJoints.ts';
 
 type Mill=ReturnType<typeof forge>;
@@ -164,9 +164,30 @@ function director(m:Mill,far:boolean) {
 
 export const titanShoulderX=-.051;
 export function titanShoulderY(side:number){return side<0?.297:.284}
-// Keep the full .113 W sweep of the open breech ahead of the yaw drive.
+// The shoe travels on a sector centered just ahead of the trunnions.
+// Keep the full .113 W sweep of the open breech ahead of the shoe.
 export const titanChinFork=.150;
+export const titanChinOrbit=-.046;
 export function titanHalfAxle(slot:number){return slot===0?.117:.111}
+
+// Sliding the back of the fork under the visor cuts the cannon's muzzle
+// sweep without taking any traverse away from the gunner.
+function chinTrack(far:boolean){
+  const {tools,finish}=makeShell(far);
+  const center=TITAN_AXES.chin[0]-titanChinOrbit, radius=titanChinFork-titanChinOrbit;
+  const n=far?8:20;
+  function rail(tag:Surface,w:number,y:number,h:number){
+    tools.shell(tag,Array.from({length:n+1},(_,i)=>{
+      const a=.96*(i/n-.5),c=Math.cos(a),s=Math.sin(a);
+      const at=(r:number,v:number):Point=>[center-r*c,v,r*s];
+      return [at(radius-w,y),at(radius-w,y+h),at(radius+w,y+h),at(radius+w,y)];
+    }));
+  }
+  rail('steel',.024,.153,.016);
+  rail('recess',.020,.148,.008);
+  if(!far)rail('trim',.016,.147,.003);
+  return finish();
+}
 
 function shoulder(g:T.Group,m:Mill,s:number,far:boolean){
   const z=Math.abs((s<0?TITAN_AXES.right:TITAN_AXES.left)[2])*1000;
@@ -359,9 +380,12 @@ export function titanFrame(far:boolean,chin:boolean,aa:boolean) {
   if(!aa)director(m,far);
   if(chin){
     const x=1000*(TITAN_AXES.chin[0]-titanChinFork);
-    m.stock('steel',[[97,91,149,48],[179,103,167,55],[x,116,165,31]],.33);
-    m.turn('recess',[x,109,0],[x,151,0],21,26,22);
-    m.turn('steel',[x,113,0],[x,123,0],24,24,23);
+    m.stock('steel',[[97,91,149,48],[165,123,167,55],[x-24,151,181,84],[x+14,157,172,84]],.24);
+    g.add(chinTrack(far));
+    if(!far)for(const side of [-1,1]){
+      m.rod('steel',[x+28,161,side*83],[x+45,161,side*83],9,8,14);
+      m.rod('trim',[x+44,161,side*83],[x+48,161,side*83],4,4,8);
+    }
   }
   if(aa){
     m.stock('steel',[[-28,275,345,55],[48,311,381,80],[137,305,399,61],[189,337,386,49]],.31);
@@ -482,6 +506,13 @@ export function titanCuff(far:boolean){
 // Swivel fork between the auxiliary station and its pitch journals.
 export function titanClevis(far:boolean,lead:number,chin:boolean){
   const g=new T.Group(),x=lead*1000,d=chin?62:48;
+  if(chin){
+    const shoe=forge(far,1);
+    shoe.turn('steel',[0,0,0],[0,29,0],21,17,23);
+    shoe.turn('brass',[0,25,0],[0,30,0],19,19,23);
+    shoe.turn('recess',[0,30,0],[0,35,0],21,21,23);
+    g.add(shoe.finish());
+  }
   for(const s of [-1,1]){
     const m=forge(far,s);
     m.turn('steel',[0,0,8],[0,0,d],d*.37,d*.45,18);

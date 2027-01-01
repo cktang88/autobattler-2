@@ -102,7 +102,7 @@ export function withinStops(shooter:Rig, mount:number, pin:Vector3, target:Vecto
   const gun=shooter.turrets[mount];
   if(!gun || gun.fixed || gun.coupled)return false;
   if(gun.host!==undefined && gun.shoulderArc && shooter.tpl.design.chassis==='titan'){
-    // The wrist travels with the waist. Its yaw axis lies *behind* the
+    // The wrist travels with the waist. Its yaw axis is offset from the
     // trunnion and rolls with the suspension. Leave room for one motor
     // step and reject plates that would demand a sudden turn on release.
     ray.copy(target).applyMatrix4(inverse.copy(gun.yaw.matrixWorld).invert());

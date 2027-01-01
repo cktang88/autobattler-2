@@ -5,7 +5,7 @@ import {GunLinkage} from '../gunLinkage.ts';
 import type {Unit3D} from '../units3d.ts';
 import type {Turret} from '../weapons3d.ts';
 import {titanStride} from './titanStride.ts';
-import {titanFrame,titanCuff,titanChinCuff,titanClevis,titanUpper,titanRam,titanAxle,titanClaw,titanShoulderX,titanShoulderY,titanChinFork,titanHalfAxle} from './titanFrame.ts';
+import {titanFrame,titanCuff,titanChinCuff,titanClevis,titanUpper,titanRam,titanAxle,titanClaw,titanShoulderX,titanShoulderY,titanChinFork,titanChinOrbit,titanHalfAxle} from './titanFrame.ts';
 import {cast} from './metal.ts';
 import {buildGun} from './guns.ts';
 import {balancePackage,fitGun,type GunCast} from './fitGun.ts';
@@ -36,7 +36,6 @@ export function titanWalker(design:Design,team:0|1,far:boolean,L:number,W:number
   const leader=mods.findIndex(m=>m.kind==='weapon');
   const high=design.mounts[2]==='heavyflak';
   const chin=design.mounts[2]==='cannon';
-  const plasma=design.mounts[1]==='siegeplasma';
   const shell=titanFrame(far,chin,high);
   bake('hull',shell,chest,W,W,W);
   for(const [i,mod] of mods.entries()){
@@ -56,26 +55,29 @@ export function titanWalker(design:Design,team:0|1,far:boolean,L:number,W:number
       pitch.position.set(x*W,y*W,z*W);
       pitch.rotation.order='YXZ';
       t.shoulderArc=slot===0?.807:slot===1?.855:1.14;
-      if(slot===2&&!flak){
-        const seat=new T.Group();
-        seat.position.set((x-titanChinFork)*W,y*W,0);
-        yaw.add(seat);
-        bake('bearing'+i+'fork',titanClevis(far,titanChinFork,true),seat,W,W,W);
-      }
     }else{
-      // The yaw motor ends just behind the wrist. The swivel carries
-      // the pitch axle forward, leaving a clear swept bore below it.
-      // The plasma receiver reaches .225 W behind the axle. Turn the
-      // forearm with it, leaving the elbow outside the rib cage. With a
-      // chin cannon the crossing barrels meet at .61 rad of inward yaw.
-      const wrist=plasma ? (chin?.136:.165) : .061;
-      const fork=slot===1?wrist:flak?.088:titanChinFork;
+      // Keep the returning breech clear of the ribs and the inboard
+      // barrel clear of the chin. A single plasma tube can turn farther
+      // than the rotating cluster or the outer cells of a loaded rack.
+      const plasma=mod.id==='siegeplasma';
+      const wrist=chin ? .136 : plasma ? .165 : .150;
+      const fork=slot===1 ? wrist : flak ? .088 : titanChinOrbit;
       yaw.position.set((x-fork)*W,y*W,z*W);
       pitch.position.x=fork*W;
-      if(slot!==1)bake('bearing'+i+'fork',titanClevis(far,fork,!flak),yaw,W,W,W);
       t.host=leader;
-      if(flak)t.roofRing=true;
-      else t.shoulderArc=slot===1?(plasma&&chin?.606:.76):.345;
+      if(flak){
+        bake('bearing'+i+'fork',titanClevis(far,fork,false),yaw,W,W,W);
+        t.roofRing=true;
+      }else if(slot===1){
+        t.shoulderArc=chin ? (mod.id==='avenger' ? .65 : .678) : (plasma ? .76 : .73);
+      }else t.shoulderArc=.345;
+    }
+    if(slot===2&&!flak){
+      const seat=new T.Group();
+      seat.position.copy(pitch.position);
+      seat.position.x-=titanChinFork*W;
+      yaw.add(seat);
+      bake('bearing'+i+'fork',titanClevis(far,titanChinFork,true),seat,W,W,W);
     }
     t.depression=flak?(main?()=>1.19:c=>.135+1.055*T.MathUtils.smoothstep(c,.59,.937)):
       slot===1?()=>1.15:()=>1.34;
@@ -90,13 +92,13 @@ export function titanWalker(design:Design,team:0|1,far:boolean,L:number,W:number
     t.r=breadth*W*.32;
     t.tris=tris-start;
   }
-  const linkage=armLinkage(far,W,turrets,slots,bake,spine,carrier,plasma);
+  const linkage=armLinkage(far,W,turrets,slots,bake,spine,carrier);
   linkage.updateMatrix();
   return {root,body,design,team,turrets,linkage,L,W,S,flying:false,radius:Math.max(L,W)*.78,tris,
     animate(time,dt,speed,dir=0){step(time,speed,dir)}};
 }
 
-function armLinkage(far:boolean,w:number,turrets:Turret[],slots:number[],bake:GunCast,spine:T.Group,pelvis:T.Group,plasma:boolean) {
+function armLinkage(far:boolean,w:number,turrets:Turret[],slots:number[],bake:GunCast,spine:T.Group,pelvis:T.Group) {
   const members:T.Group[]=[];
   function member(name:string,src:T.Group) {
     const node=new T.Group();
@@ -108,9 +110,9 @@ function armLinkage(far:boolean,w:number,turrets:Turret[],slots:number[],bake:Gu
   }
   function buildArm(slot:number) {
     const heavy=slot===0,s=heavy?-1:1;
-    const longReceiver=!heavy&&plasma;
     const arm=turrets[slots.indexOf(slot)];
     const gun=arm?.muzzles.length?arm:undefined;
+    const service=!heavy&&gun;
     const half=gun?titanHalfAxle(slot):.069;
     const length=heavy?.315:.319;
     const station=titanJoint(slot,'');
@@ -150,16 +152,14 @@ function armLinkage(far:boolean,w:number,turrets:Turret[],slots:number[],bake:Gu
         // Pick up the ends of the true elevation shaft. A crossed aim
         // extends one cheek while the inboard rod retracts in its guide.
         axle.set(Math.sin(yaw),0,Math.cos(yaw)).multiplyScalar(half*w);
-        // Flare the elbow with the returning breech. Near vertical it
-        // clears the guides on its own. The shorter service receiver
-        // needs less flare. Limit the span to keep both rams engaged.
+        // Flare the elbow with the returning breech. The service-arm
+        // guides must stay square even under a pitched missile rack.
         const reach=length*w,forward=pin.x-link.position.x;
         const depth=T.MathUtils.clamp(forward-reach*Math.sin(lift),.325*w,.461*w);
-        const cross=longReceiver ? T.MathUtils.smoothstep(Math.abs(yaw),.06,.50)
+        const cross=service ? T.MathUtils.smoothstep(Math.abs(yaw),.06,.50)
           : T.MathUtils.smoothstep(Math.abs(yaw),.14,.81);
-        const span=T.MathUtils.lerp(depth,(longReceiver?.341:.388)*w,cross);
-        const tilt=T.MathUtils.smoothstep(Math.abs(depression),.34,.83);
-        const bend=yaw*(longReceiver ? .97*(1-.18*tilt) : (heavy?.90:.67)*(1-.68*tilt));
+        const span=T.MathUtils.lerp(depth,(service?.341:.388)*w,cross);
+        const bend=service ? yaw*.98 : yaw*(heavy?.90:.67)*(1-.68*T.MathUtils.smoothstep(Math.abs(depression),.34,.83));
         const dx=forward-span*Math.cos(bend);
         const dz=pin.z-link.position.z+span*Math.sin(bend);
         // Stop on the shoulder housing, even if a wreck loses its gun.
@@ -168,7 +168,7 @@ function armLinkage(far:boolean,w:number,turrets:Turret[],slots:number[],bake:Gu
         link.rotation.set(roll,0,swing);
         // Roll the elbow pin around the upper arm's long axis. Its
         // midpoint stays seated while the guides follow the pitch axle.
-        if(longReceiver)link.rotateY(.93*yaw);
+        if(service)link.rotateY(bend);
         elbow.set(0,-reach,0).applyQuaternion(link.quaternion).add(link.position);
         for(let j=0;j<forks.length;j++){
           const {side,sleeve,rod}=forks[j];

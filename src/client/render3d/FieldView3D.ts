@@ -1905,14 +1905,16 @@ export class FieldView3D implements BattleView {
           const p=nearby.point;
           const diff=normAng(Math.atan2(p.z+at.y-az-_pin.z,p.x+at.x-ax-_pin.x)-bearing);
           const aligned=Math.abs(diff)<.66;
-          if(aligned || (arm && hull==='titan' && i===load.lead)){
+          if(aligned || (arm && hull==='titan')){
             const entry=(v.bearings??=[])[i]??={pin:stationOffsets(u.design,u.stats.size)[i],point:new THREE.Vector3()};
             if(aligned)track=entry.point.set(p.x+at.x-ax,p.y,p.z+at.y-az);
             else {
-              // Match the contact's elevation as the torso turns. Keep
-              // the arm facing ahead until the plate enters its arc.
-              const range=Math.hypot(p.x-x,p.z-y);
-              track=entry.point.set(x+Math.cos(bearing)*range,p.y,y+Math.sin(bearing)*range);
+              // Match elevation as the torso turns. Lead bearings are
+              // measured at the waist, secondary bearings at the wrist.
+              const waist=i===load?.lead;
+              const ox=waist ? x : _pin.x, oz=waist ? y : _pin.z;
+              const range=Math.hypot(p.x-ox,p.z-oz);
+              track=entry.point.set(ox+Math.cos(bearing)*range,p.y,oz+Math.sin(bearing)*range);
             }
           }
         } else if (def.projectile==='rocket' && !u.flying) {

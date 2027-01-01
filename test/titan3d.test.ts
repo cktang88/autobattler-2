@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import {test} from 'node:test'
 import * as T from 'three'
 import {buildFoundryUnit,foundryScale} from '../src/client/proto3d/foundry/index.ts'
+import {titanChinFork,titanChinOrbit} from '../src/client/proto3d/foundry/titanFrame.ts'
 import {obstacle,obstruction,solidsFor} from '../src/client/render3d/bore-clearance.ts'
 import {layGun} from '../src/client/render3d/fireControl.ts'
 import {fireOffsets} from '../src/shared/mountgeo.ts'
@@ -43,7 +44,8 @@ test('Titan carries its guns below the shoulders and slews the whole torso with 
         }else {
           assert.equal(t.host,0,label)
           assert.equal(t.yaw.parent,rig.turrets[0].yaw,label)
-          assert.ok(t.pitch.position.x>0,label)
+          if(guns[i].id==='cannon')assert.equal(t.pitch.position.x,titanChinOrbit*rig.W,label)
+          else assert.ok(t.pitch.position.x>0,label)
         }
         if(slot===2){
           assert.equal(p.y>rig.W*1.15,guns[i].id==='heavyflak',label)
@@ -61,7 +63,21 @@ test('Titan carries its guns below the shoulders and slews the whole torso with 
             assert.equal(support?.parent?.name,'ram1:'+s,label)
           }
         }
-        if(slot!==1 || i===0){
+        if(guns[i].id==='cannon'){
+          // The chin rotates about the centre of its sector, not a
+          // vertical post. Test the shoe under load at both end stops.
+          const fork=rig.root.getObjectByName('bearing'+i+'fork')!
+          for(const yaw of i===0?[0]:[-t.shoulderArc!,0,t.shoulderArc!]){
+            t.yaw.rotation.y=yaw
+            t.yaw.updateMatrixWorld(true)
+            const at=(y:number)=>new T.Vector3(0,y,0).applyMatrix4(fork.matrixWorld)
+            assert.equal(obstacle(solids,undefined,i,at(.02),at(.05))?.name,'hull',label)
+            assert.ok(Math.abs(at(0).distanceTo(t.pitch.getWorldPosition(new T.Vector3()))-titanChinFork*rig.W)<1e-6,label)
+          }
+          t.yaw.rotation.y=0
+          t.yaw.updateMatrixWorld(true)
+        }
+        if((slot!==1&&guns[i].id!=='cannon') || i===0){
           const a=t.yaw.getWorldPosition(new T.Vector3()),b=a.clone()
           a.y+=rig.W*.04
           b.y-=rig.W*.04
