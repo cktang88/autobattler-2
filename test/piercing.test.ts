@@ -43,9 +43,12 @@ test('a dart contacts every collinear scout in each tick exactly once and in fli
     assert.deepEqual(advance(),[foes[1].id,foes[0].id]);
     for(const e of battle.events)if(e.t==='hit'){
       const target=battle.units[e.unit];
+      assert.equal(e.round?.id,p.id);
+      assert.equal(e.round?.shot,p.shot);
       assert.ok(Math.hypot(e.x-target.x,e.y-target.y)<.001,'impact placed beyond its target');
     }
     assert.deepEqual(advance(),[foes[2].id]);
+    assert.equal(battle.events.find(e=>e.t==='hit')?.round?.id,p.id);
     assert.deepEqual(advance(),[]);
     assert.deepEqual(p.hits,[foes[1].id,foes[0].id,foes[2].id]);
   }

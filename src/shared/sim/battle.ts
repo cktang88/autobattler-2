@@ -687,11 +687,11 @@ interface Proj extends SimProjectile {
   lofted: boolean;
 }
 
-/** A guided or rocket-propelled round can still be closing the visual
- * gap when combat resolves. Pair its detonation and direct hit on every
- * hull, including small aircraft. Splash neighbours own neither event ID. */
+/** Pair a motor's detonation with its direct hit and keep every hull
+ * crossed by a piercing round on the same trajectory. Splash neighbours
+ * own neither event ID. */
 function tracksContact(p: Proj, target: SimUnit, hit: HitEvent) {
-  return hit.shieldHit || target.stats.size >= 4 || p.kind === 'missile' || p.kind === 'rocket';
+  return hit.shieldHit || target.stats.size >= 4 || p.pierce || p.kind === 'missile' || p.kind === 'rocket';
 }
 
 /** A firebomb's burning patch (ModuleDef.fireField). */

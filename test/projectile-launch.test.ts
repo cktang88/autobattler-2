@@ -340,6 +340,73 @@ test('a close piercing round first seen beyond the aim point still starts at the
   assert.deepEqual([r.px,r.lastH,r.py], [dart.x,1.5,dart.y]);
 });
 
+test('a point-blank dart leaves its first contact during the release tick',()=>{
+  const {view,fire}=scene();
+  const p={...projectile('bullet','flechette'),sx:4,sy:8,tx:5,x:5.5,y:8,progress:1};
+  view.alpha=0;
+  view.curP.set(p.id,{...p});
+  view.unitHeight=()=>5.25;
+  view.hitBudget=3;
+  view.fx.dartHit=()=>{};
+  view.directImpact=()=>({unit:2,x:4.8,y:5.4,z:8,nx:1,nz:0});
+  view.handleEvent({t:'hit',unit:2,round:{id:p.id,src:1,mount:0,angle:0},moduleId:p.moduleId,
+    x:p.x,y:p.y,damage:2,shieldHit:false},new Map());
+  const r=fire(p);
+  assert.ok(Math.abs(r.px-4.8)<1e-6);
+  view.alpha=1/3; view.time+=1/60;
+  fire(p);
+  assert.ok(Math.abs(r.px-5.2)<1e-6);
+});
+
+test('piercing bodies reach both contacts this tick and continue on the fitted ray', () => {
+  for(const [kind,moduleId] of [['shell','gauss'],['bullet','flechette']] as const){
+    const {view,fire,rounds}=scene();
+    const p={...projectile(kind,moduleId),sx:4,sy:8,x:4,y:8,progress:0};
+    const p0=fire(p), ray=new Vector3(.8,-.6,0);
+    const head=()=>new Vector3(p0.px,p0.lastH,p0.py);
+    view.time+=.05;
+    p.x=7; p.progress=.5;
+    fire(p);
+    const origin=head(), seen:Vector3[]=[];
+    view.fx.dartHit=view.fx.apHit=(x:number,y:number,z:number)=>seen.push(new Vector3(x,y,z));
+    view.hitBudget=60;
+    view.alpha=0; // effects arrive while interpolation is still on the previous snapshot
+    view.prevP.set(p.id,{...p});
+    p.x=8.5; p.progress=.75;
+    view.curP.set(p.id,{...p});
+    const round={id:p.id,src:1,mount:0,shot:p.shot,angle:0};
+    for(const unit of [2,3]){
+      const point=origin.clone().addScaledVector(ray,unit===2 ? .34 : 1.29);
+      view.directImpact=()=>({...point,unit,nx:1,nz:0});
+      view.handleEvent({t:'hit',unit,round,moduleId,x:p.x,y:p.y,damage:2,shieldHit:false},new Map());
+    }
+    fire(p);
+    assert.equal(seen.length,2);
+    assert.ok(head().distanceTo(seen[1])<1e-6,moduleId+' lagged behind the second impact');
+    for(const a of [0,1/3,2/3,1]){
+      view.alpha=a;
+      view.time+=1/60;
+      fire(p);
+      const expected=seen[1].clone().addScaledVector(ray,a*1.5);
+      assert.ok(head().distanceTo(expected)<1e-6,moduleId+' reversed, repeated a hit or stalled');
+    }
+    // The last segment can still cross two hulls before the simulator
+    // retires the projectile. Only the final contact owns its tracer.
+    rounds.length=0;
+    view.curP.clear();
+    for(const unit of [4,5]){
+      const point=head().addScaledVector(ray,unit===4 ? .5 : 1.2);
+      view.directImpact=()=>({...point,unit,nx:1,nz:0});
+      view.handleEvent({t:'hit',unit,round,moduleId,x:p.x,y:p.y,damage:2,shieldHit:false},new Map());
+    }
+    view.syncProjectiles([],new Map());
+    assert.equal(seen.length,4);
+    assert.equal(rounds.length,1);
+    assert.ok(new Vector3().fromArray(rounds[0],3).distanceTo(seen[3])<1e-6);
+    assert.ok(rounds[0][9]>rounds[0][7],'the blue wake changed to orange');
+  }
+});
+
 test('a blocked launch never appears mid-flight when the gun turns clear', () => {
   const {view,fire,rounds} = scene();
   const rig=view.bu.get(1).rig;

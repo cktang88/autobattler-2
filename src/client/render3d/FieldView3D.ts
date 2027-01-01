@@ -101,7 +101,11 @@ const normAng = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 const lerpAngle = (a: number, b: number, t: number) => a + normAng(b - a) * t;
 
 interface Snap { x: number; y: number; angle: number; mounts: number[]; flightLift?:number }
-interface PSnap { x: number; y: number; z: number; angle: number; progress: number }
+interface PSnap {
+  x: number; y: number; z: number; angle: number; progress: number;
+  /** Last plate crossed this step by a still-live slug or dart. */
+  crossing?: {x:number; y:number; z:number};
+}
 interface Release {
   shot?:number; target:number; plate:ArmorSocket;
   dx:number; dz:number; height:number;
@@ -202,8 +206,9 @@ interface ProjRec {
   bz?: { mx: number; my: number; mz: number; cx: number; cy: number; cz: number; tx: number; ty: number; tz: number };
   /** bright tracer round (every Nth round of a fast gun) and where the round started (streaks never reach behind it) */
   tracer: boolean; sx: number; sz: number; team: 0 | 1;
-  /** sim position and progress when first seen (to estimate where a round ends: flash rounds race ahead of the sim) */
+  /** Initial sim sample, or previous flight sample for a piercing round. */
   fx0: number; fz0: number; k0: number;
+  pierced?: boolean;
   /** the round's module, side and sim kind (to match it to the 'explode' / 'hit' that ends it) */
   mod: string; side: Side; kind: SimProjectile['kind'];
   /** where the drawn round went into an enemy hull's hit box (it is no longer drawn from then on) */
@@ -2535,10 +2540,11 @@ export class FieldView3D implements BattleView {
     // last exposure. In particular, seven pellets must stay unlit.
     st=record?.st ?? st;
     if(st.def?.projectile==='shell'){
-      const len=Math.min(gap,diameter*8*st.trace), f=len/gap;
+      const gauss=st.fam==='gauss';
+      const len=Math.min(gap,diameter*(gauss ? 16 : 8)*st.trace), f=len/gap;
       this.fx.proj.side=undefined;
       this.fx.proj.round(x+(ox-x)*f,y+(oy-y)*f,z+(oz-z)*f,x,y,z,
-        diameter*.43*Math.sqrt(st.trace),1.69,.61,.17,gap-len);
+        diameter*.43*Math.sqrt(st.trace),gauss ? .18 : 1.69,gauss ? .53 : .61,gauss ? 1.17 : .17,gap-len);
     }else this.drawBullet(round,record,st,diameter,x,y,z,(x-ox)/gap,(y-oy)/gap,(z-oz)/gap,gap);
   }
 
@@ -2849,6 +2855,12 @@ export class FieldView3D implements BattleView {
           const path=Math.hypot(p.tx-sx,p.ty-sz0);
           const near=Math.hypot(p.tx+release.dx-sx,p.ty+release.dz-sz0);
           rec.arrival=Math.min(1,near/Math.max(.01,path));
+          // Penetrators have a body on the first impact frame. Recover
+          // the display's missing fraction of a tick across the approach
+          // instead of jumping a full step at contact. Keep a short shot
+          // clear of the muzzle before borrowing any of its flight.
+          if(st.def?.pierce && !initialAge)
+            rec.arrival-=Math.min(rec.arrival*.25,Math.max(0,p.progress-rec.k0));
         }
         // Initialize the tail along the actual firing line. A horizontal
         // fallback here used to drive the wake back through elevated hulls.
@@ -2979,6 +2991,27 @@ export class FieldView3D implements BattleView {
         H = q1 * q1 * b.my + 2 * q * q1 * b.cy + q * q * b.ty;
         Z = q1 * q1 * b.mz + 2 * q * q1 * b.cz + q * q * b.tz;
       }
+      if (st.def?.pierce) {
+        // The hit flash is current while the interpolated body trails by
+        // a step. Cross the plate now, then keep the same ray and speed.
+        // The raw sim point can be metres sideways from an aimed knee.
+        const snapshot=this.curP.get(p.id), plate=snapshot?.crossing;
+        // A point-blank penetration has no previous snapshot yet.
+        const first=snapshot && !this.prevP.has(p.id);
+        const sx=first && p.sx!==undefined ? lerp(p.sx,pos.x,this.alpha) : pos.x;
+        const sz=first && p.sy!==undefined ? lerp(p.sy,pos.y,this.alpha) : pos.y;
+        if (plate || rec.pierced) {
+          let step=age>0 ? Math.hypot(sx-rec.fx0,sz-rec.fz0) : 0;
+          if (plate) {
+            step=Math.max(step,(plate.x-rec.px)*rec.dx+(plate.y-rec.lastH)*rec.dy+(plate.z-rec.py)*rec.dz);
+            snapshot.crossing=undefined;
+            rec.pierced=true;
+            rec.bore=undefined;
+          }
+          X=rec.px+step*rec.dx; H=rec.lastH+step*rec.dy; Z=rec.py+step*rec.dz;
+        }
+        rec.fx0=sx; rec.fz0=sz;
+      }
       // A high gun can fill the lens while its ground footprint is
       // entirely out of frame. Cull the rebased round at its true height
       // and retain its flight path so re-entry cannot reverse the trail.
@@ -3037,7 +3070,12 @@ export class FieldView3D implements BattleView {
           if(dome){
             const reach=flightShieldDistance(dome,rec);
             const traveled=(X-rec.sx)*rec.dx+(H-rec.y0)*rec.dy+(Z-rec.sz)*rec.dz;
-            if(traveled+.5*rec.length>=reach)continue;
+            if(traveled+.5*rec.length>=reach){
+              // A penetrator is still in flight behind the field. Keep
+              // its hidden sample moving if the shield breaks later.
+              if(rec.pierced){rec.px=rec.ex=X; rec.lastH=rec.ey=H; rec.py=rec.ez=Z;}
+              continue;
+            }
           }
         }
       }
@@ -4633,9 +4671,16 @@ export class FieldView3D implements BattleView {
         }
         if (this.hitBudget <= 0) break;
         if(!bodyOutside)this.hitBudget--;
-        if(round && (st.def?.projectile==='bullet'||st.def?.projectile==='shell') &&
-          !this.curP.has(round.id) && !this.withheld?.has(round.id)){
-          (this.lastFlights??=[]).push({round,record,st,x:e.x,y:yh,z:e.y});
+        if(round && (st.def?.projectile==='bullet'||st.def?.projectile==='shell') && !this.withheld?.has(round.id)){
+          const live=this.curP.get(round.id);
+          // The simulator reports penetrations in travel order, including
+          // several hulls within a single step. Draw just one moving body.
+          if(!live){
+            const flights=this.lastFlights??=[], previous=flights.at(-1);
+            if(previous?.round.id===round.id){
+              previous.x=e.x; previous.y=yh; previous.z=e.y;
+            }else flights.push({round,record,st,x:e.x,y:yh,z:e.y});
+          }else if(st.def.pierce)live.crossing={x:e.x,y:yh,z:e.y};
         }
         if (e.shieldHit) { fx.shieldHit(e.x, yh, e.y, st.blast); break; }
         // knockback weapons shove the hull: dust kicked up under it
