@@ -4678,16 +4678,18 @@ export class FieldView3D implements BattleView {
           break;
         }
         if (st.fam==='grenade') {
-          fragmentation(fx,imp?.x??e.x,imp?.y??0,imp?.z??e.y,e.radius,imp?.nx,imp?.nz);
+          fragmentation(fx,imp?.x??e.x,imp?.y??0,imp?.z??e.y,e.radius,imp?.nx,imp?.nz,payloadScale(st.energy,st.def?.damage));
           break;
         }
         if (e.moduleId==='concussion') {
-          this.pressure.strike(fx,e.x,e.y,e.radius,this.time,imp);
+          this.pressure.strike(fx,e.x,e.y,e.radius,this.time,imp,payloadScale(st.energy,st.def?.damage));
           break;
         }
         if (e.moduleId==='siegeplasma') {
           fx.aoeRing(e.x,0,e.y,e.radius,true);
-          plasmaImpact(fx,imp?.x??e.x,imp?.y??0,imp?.z??e.y,r,imp?.nx,imp?.nz);
+          const stock=styleOf(e.moduleId);
+          plasmaImpact(fx,imp?.x??e.x,imp?.y??0,imp?.z??e.y,burstRadius(e.radius,stock.blast),
+            imp?.nx,imp?.nz,payloadScale(st.energy,stock.energy));
           break;
         }
         // Give each heavy payload a single physical strike.
@@ -4696,8 +4698,10 @@ export class FieldView3D implements BattleView {
           fx.aoeRing(e.x,0,e.y,e.radius);
           const at=cargo ? roof : imp;
           const x=at?.x ?? e.x, y=at?.y ?? 0, z=at?.z ?? e.y;
-          const load=st.fam==='cluster' ? 1 : payloadScale(st.energy,st.def?.damage);
-          if (cargo) splitCarrier(fx,x,y,z,r);
+          // Rate each child against its own casing, not the carrier charge.
+          const rated=!cargo && st.def?.cluster ? st.def.cluster.damage : st.def?.damage;
+          const load=payloadScale(st.energy,rated);
+          if (cargo) splitCarrier(fx,x,y,z,r,load);
           else if (e.moduleId==='tactnuke') nuclearHit(fx,x,y,z,e.radius,load);
           else if (e.moduleId==='doomsday') incendiaryHit(fx,x,y,z,burstRadius(e.radius,styleOf(e.moduleId).blast),load);
           else salvoHit(fx,x,y,z,e.moduleId==='missilebattery',y>Math.max(.62,r),at?.nx,at?.nz,load);

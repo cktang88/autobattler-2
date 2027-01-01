@@ -2975,16 +2975,18 @@ export class Fx3D {
   }
 
   /** a cluster shell splitting open just above the ground: a bright crack and a ring of sparks (the bomblets follow) */
-  clusterBurst(x: number, z: number, r: number, base = 0): void {
+  clusterBurst(x: number, z: number, r: number, base = 0, load = 1): void {
     const y = base > 0 ? base + 0.15 : 0.7 + r * 0.25, h = this.hdr;
-    this.add.emit(x, y, z, 0, 0, 0, 0.12, 1.4 + r * 0.6, 0.6, 0, 0, 0, 0, RAMPS.flash, h * 1.2);
+    // The casing ruptures at the split altitude. Power the fixed crack
+    // separately from the spread already represented by the burst radius.
+    this.add.emit(x, y, z, 0, 0, 0, 0.12, 1.4 * load + r * 0.6, 0.6 * load, 0, 0, 0, 0, RAMPS.flash, h * 1.2);
     const n = this.lodN(16);
     for (let i = 0; i < n; i++) {
-      const a = (i / n) * 6.283 + R(0, 0.3), sp = R(3, 6) * (0.6 + r * 0.25);
-      this.add.emit(x, y, z, Math.cos(a) * sp, R(0.5, 2.5), Math.sin(a) * sp, R(0.3, 0.55), 0.08, 0.02, 0, 1.5, -10, 3, RAMPS.spark, h);
+      const a = (i / n) * 6.283 + R(0, 0.3), sp = R(3, 6) * (0.6 * load + r * 0.25);
+      this.add.emit(x, y, z, Math.cos(a) * sp, R(0.5, 2.5) * load, Math.sin(a) * sp, R(0.3, 0.55), 0.08 * load, 0.02, 0, 1.5, -10, 3, RAMPS.spark, h);
     }
     const ns = this.lodN(4);
-    for (let i = 0; i < ns; i++) this.puff(x + R(-0.3, 0.3), y, z + R(-0.3, 0.3), R(-0.8, 0.8), R(0, 0.4), R(-0.8, 0.8), R(1.2, 2), 0.4, 1.4, R(-1, 1), 1.5, 0, 1 + (i & 1), RAMPS.smokeLight);
+    for (let i = 0; i < ns; i++) this.puff(x + R(-0.3, 0.3), y, z + R(-0.3, 0.3), R(-0.8, 0.8), R(0, 0.4), R(-0.8, 0.8), R(1.2, 2), 0.4 * load, 1.4 * load, R(-1, 1), 1.5, 0, 1 + (i & 1), RAMPS.smokeLight);
   }
 
   /** incendiary splash: burning globs flung out low, and a column of dark smoke */

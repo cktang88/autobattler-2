@@ -647,10 +647,12 @@ export function fuelImpact(fx:Fx3D,x:number,y:number,z:number,dx:number,dz:numbe
   }
 }
 
-export function plasmaImpact(fx:Fx3D,x:number,y:number,z:number,r:number,nx=0,nz=0){
+export function plasmaImpact(fx:Fx3D,x:number,y:number,z:number,r:number,nx=0,nz=0,load=1){
   const {lights,spill,fire,add,alpha,lodN,later,heat,windX,windZ}=fx.emitters
   const h=fx.hdr/(1+.3*heat.at(x,z))
-  const k=Math.max(.5,Math.min(2.3,r))
+  // Bound the stock field first. Both the collapse and the delayed
+  // molten jet must still respond to a boosted or attenuated shot.
+  const k=Math.max(.5,Math.min(2.3,r))*load
   const a=x-.11*nx,c=z-.11*nz,b=y+.095
   // First the field collapses against the armour. A fan of fast blue
   // filaments heads outwards, before the slower orange metal spray.
@@ -659,19 +661,19 @@ export function plasmaImpact(fx:Fx3D,x:number,y:number,z:number,r:number,nx=0,nz
   add.emit(a,b,c,0,.38,0,.134,.79*k,1.39*k,0,3,0,0,discharge,.81*h)
   fire.emit(a,b,c,0,1.83,0,.22,.61*k,1.62*k,1.8,2,1.1,2,discharge,.59*h)
   for(let i=0,n=lodN(23);i<n;i++){
-    const t=range(0,6.283),speed=range(3.2,11.6)
-    const vx=speed*(Math.cos(t)-.54*nx),vy=range(.78,7.8),vz=speed*(Math.sin(t)-.54*nz)
-    add.emit(a,b,c,vx,vy,vz,range(.14,.31),.13,.012,0,2.4,-6,3,discharge,.83*h)
+    const t=range(0,6.283),speed=range(3.2,11.6)*load
+    const vx=speed*(Math.cos(t)-.54*nx),vy=range(.78,7.8)*load,vz=speed*(Math.sin(t)-.54*nz)
+    add.emit(a,b,c,vx,vy,vz,range(.14,.31),.13*load,.012,0,2.4,-6,3,discharge,.83*h)
     if(i%4===0)alpha.emit(a,b,c,vx*.64+windX,vy*.53+.4,vz*.64+windZ,.92,.22*k,1.07*k,
       Math.sin(t)*2,3,.5,1,vapour)
   }
   later(.138,()=>{
     fx.explosion(a,c,.56*k,'fire',Math.max(0,y-.12),true,.64)
     for(let i=0,n=lodN(19);i<n;i++){
-      const t=range(0,6.283),speed=range(.72,4.5)
-      const vx=speed*(Math.cos(t)-.71*nx),vy=range(1.65,5.6),vz=speed*(Math.sin(t)-.71*nz)
-      add.emit(a,b,c,vx,vy,vz,range(.37,.84),.145,.018,0,1.13,-10,3,melt,h)
-      if(i%4===0)fire.emit(a,b,c,vx,vy,vz,.55,.31,.14,vy,1.25,-11,1,fuel,.74*h)
+      const t=range(0,6.283),speed=range(.72,4.5)*load
+      const vx=speed*(Math.cos(t)-.71*nx),vy=range(1.65,5.6)*load,vz=speed*(Math.sin(t)-.71*nz)
+      add.emit(a,b,c,vx,vy,vz,range(.37,.84),.145*load,.018,0,1.13,-10,3,melt,h)
+      if(i%4===0)fire.emit(a,b,c,vx,vy,vz,.55,.31*load,.14*load,vy,1.25,-11,1,fuel,.74*h)
     }
   })
 }

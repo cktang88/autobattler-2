@@ -179,7 +179,7 @@ export function salvoHit(fx: Fx3D, x: number, y: number, z: number, missile: boo
   const { alpha, fire, add, heat, lights, spill, lodN, debris, windX, windZ }=fx.emitters;
   const h = fx.hdr/(1+.36*heat.at(x,z));
   heat.add(x,z,missile?.66:.53);
-  const s = missile ? 1.12*load : .82;
+  const s = (missile ? 1.12 : .82)*load;
   const cy = y+.065;
   lights.pulse(fx.eye,x,cy+.18,z,2.77*s,.18,missile ? 0xffb97c : 0xff871e,.84*h);
   add.emit(x,cy,z,0,0,0,.084,s*1.8,s*.49,0,0,0,10,hot,h);
@@ -198,7 +198,7 @@ export function salvoHit(fx: Fx3D, x: number, y: number, z: number, missile: boo
     fire.emit(x,cy,z,vx,vy,vz,random(.29,.61),.31*s,1.28*s,spin*1.76,3.76,.69,1+(i&1),RAMPS.fireball,h);
     alpha.emit(x,cy,z,vx*.56+windX,.6+.51*vy,vz*.56+windZ,random(.7,1.52),.19*s,1.62*s,spin*.72,2.1,.94,1+(i&1),RAMPS.blastSmoke);
     if (i===0 || !missile) debris.add(x,cy,z,vx*1.56,vy*1.28,vz*1.56,random(.038,.09)*load,.16,.88);
-    if (!missile && y<.35) alpha.emit(x,cy,z,vx,vy*1.36,vz,.41,.11,.69,0,1.54,-10,7,front);
+    if (!missile && y<.35) alpha.emit(x,cy,z,vx,vy*1.36,vz,.41,.11*load,.69*load,0,1.54,-10,7,front);
     for (let j=0;j<3;j++) {
       const speed=random(1.5,3.3);
       add.emit(x,cy,z,vx*speed+random(-1,1),vy*speed,vz*speed+random(-1,1),
@@ -210,17 +210,17 @@ export function salvoHit(fx: Fx3D, x: number, y: number, z: number, missile: boo
 
 /** A ring of separated casing fragments marks the real separation event.
  * The bright fuse streaks belong to the real falling submunitions. */
-export function splitCarrier(fx: Fx3D, x: number, y: number, z: number, r: number) {
+export function splitCarrier(fx: Fx3D, x: number, y: number, z: number, r: number, load=1) {
   const { lights, alpha, debris, lodN }=fx.emitters;
   const cy=y>0 ? y+.15 : .7+.25*r;
-  fx.clusterBurst(x,z,r,y);
-  lights.pulse(fx.eye,x,cy,z,3,.143,0xffd195,.8*fx.hdr);
+  fx.clusterBurst(x,z,r,y,load);
+  lights.pulse(fx.eye,x,cy,z,3*load,.143,0xffd195,.8*fx.hdr);
   const phase=random(0,TAU), n=lodN(10);
   for (let i=0;i<n;i++) {
     const a=phase+(i+Math.random()*.33)*TAU/n;
     const u=Math.cos(a), v=Math.sin(a);
-    if (!(i&1)) debris.add(x,cy,z,u*5,random(.5,2.4),v*5,.082,.34,.47);
-    alpha.emit(x,cy,z,u*7,random(-.3,.8),v*7,.45,.25,1.18,.71,4.2,0,1+(i&1),steam);
+    if (!(i&1)) debris.add(x,cy,z,u*5*load,random(.5,2.4)*load,v*5*load,.082*load,.34,.47);
+    alpha.emit(x,cy,z,u*7*load,random(-.3,.8)*load,v*7*load,.45,.25*load,1.18*load,.71,4.2,0,1+(i&1),steam);
   }
 }
 
