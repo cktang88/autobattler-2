@@ -214,7 +214,7 @@ interface ProjRec {
   mod: string; side: Side; kind: SimProjectile['kind'];
   /** where the drawn round went into an enemy hull's hit box (it is no longer drawn from then on) */
   hit?: Impact;
-  /** A light arc can pass through an open stance or meet a moving plate. */
+  /** An arcing casing can pass through an open stance or meet a moving plate. */
   landing?: {k:number; x:number; y:number; z:number; hit:Impact|null};
   /** the impact point worked out for the event that ended it (null: it burst on the ground), shared by its explode / hit */
   imp?: Impact | null;
@@ -505,7 +505,6 @@ const shellExposure=(trace:number)=>1.33*trace;
 
 /** families whose beam / bolt event draws its own impact (their 'hit' only flares a shield) */
 const SELF_IMPACT = new Set<Fam>(['laser', 'focus', 'leech', 'prism', 'void', 'entropy', 'heatray', 'slow', 'disarm', 'gravity', 'heal', 'pd']);
-const lightArc=(id:string)=>id==='grenade'||id==='mortar';
 // A drone fires down past the wing. Aiming up at a walker's torso sends
 // the grenade across the gap between the legs several cells off the deck.
 const ventralGrenade=(id:string,flying:boolean,target?:SimUnit)=>
@@ -3171,7 +3170,7 @@ export class FieldView3D implements BattleView {
       if (byId && !landing && age > 0.05 && this.stopsOnHulls(p, rec, kp, pos.z)) {
         // arcing rounds fly a straight ground track to their aim point: extrapolated from where they were first seen
         const f = p.kind === 'arc' && kp - rec.k0 > 0.05 ? (1 - rec.k0) / (kp - rec.k0) : NaN;
-        const hit = lightArc(rec.mod) ? this.boxHit(rec,X,H,Z,byId,p.tx,p.ty,kp)
+        const hit = p.kind === 'arc' ? this.boxHit(rec,X,H,Z,byId,p.tx,p.ty,kp)
           : this.boxHit(rec, X, H, Z, byId, rec.fx0 + (pos.x - rec.fx0) * f, rec.fz0 + (pos.y - rec.fz0) * f);
         if (hit && !rec.landing && hit.unit!==rec.approach?.target) { rec.hit = hit; continue; }
       }
@@ -3749,7 +3748,9 @@ export class FieldView3D implements BattleView {
   private stopsOnHulls(p: SimProjectile, rec: ProjRec, k: number, z: number): boolean {
     if (rec.drop || !HULL_KINDS.has(p.kind) || rec.st.def?.pierce) return false;
     if (p.kind === 'rocket') return z <= ROCKET_OVERFLY && k > 0.3;
-    if (p.kind === 'arc') return rec.bomblet || k > 0.5;
+    // Fragments first climb away from the plate that split the carrier.
+    // Don't snap one back onto it before it starts descending.
+    if (p.kind === 'arc') return k > 0.5;
     return true;
   }
 
@@ -3796,10 +3797,10 @@ export class FieldView3D implements BattleView {
       if ((u.x - X) ** 2 + (u.y - Z) ** 2 > reach * reach) continue;
       const b = this.hullBox(u);
       if (!b || (!Number.isNaN(lx) && !inBox(b, lx, lz, 0.5))) continue;
-      if(lightArc(rec.mod) && v.rig.S>=4){
+      if(rec.kind === 'arc' && v.rig.S >= 4 && !v.rig.inFormation){
         // Sample the last span once, just before the casing reaches the
         // hull. Let it travel all the way to the surface on the hit tick.
-        if(!v.posed || v.rig.inFormation || u.cloaked || !Number.isFinite(lx) || !inBox(b,X,Z,1.5))continue;
+        if(!v.posed || u.cloaked || !Number.isFinite(lx) || !inBox(b,X,Z,1.5))continue;
         const hit=this.arcPlate(v.rig,u.id,rec,lx,rec.airborneArc?rec.hEnd:.12,lz);
         rec.landing={x:X,y:H,z:Z,k:Math.min(.9999,k),hit};
         return hit;
@@ -3970,11 +3971,11 @@ export class FieldView3D implements BattleView {
     let imp: Impact | null = null;
     if (su && sb) {
       const b = sb;
-      const v=lightArc(moduleId) ? this.bu.get(su.id) : undefined;
-      if (v && v.rig.S>=4) {
+      const v=kind==='arc' ? this.bu.get(su.id) : undefined;
+      if (v && v.rig.S>=4 && !v.rig.inFormation) {
         // The simulator retires the last interval. Check that short span
         // for a point-blank hit or a foot that has just stepped into it.
-        if(rec && v.posed && !v.rig.inFormation && !su.cloaked)
+        if(rec && v.posed && !su.cloaked)
           imp=this.arcPlate(v.rig,su.id,rec,x,rec.airborneArc?rec.hEnd:.12,y);
       } else if (rec?.hit && rec.hit.unit === su.id) imp = rec.hit;
       else if (rec && rayBox(b, rec.px, rec.lastH, rec.py, rec.dx, rec.dy, rec.dz) && RB.t0 > -6 && RB.t0 < 6) {

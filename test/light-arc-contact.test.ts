@@ -43,6 +43,26 @@ test('a neighbour inside a shock wave never takes a second direct trace or penet
   assert.equal(view.hitBudget,60);
 });
 
+for(const id of ['barrage','howitzer','firebomb','clusterhow','doomsday']){
+  test(id+' crosses a clear stance or follows the actual armor it struck',()=>{
+    for(const x of [0,1]){
+      const {view,rec,units,poses}=scene(id,x);
+      const fragment=id==='clusterhow';
+      Object.assign(rec,{st:{},bomblet:fragment});
+      assert.equal(view.stopsOnHulls({kind:'arc'},rec,.29,.8),false);
+      assert.equal(view.stopsOnHulls({kind:'arc'},rec,.85,.3),true);
+      view.boxHit(rec,x,.64,1,units,x,0,.85);
+      poses[1].elements[12]+=.17;
+      const at=view.impactFor(x,0,id,units,-1,7);
+      if (!x) assert.equal(at,null);
+      else {
+        assert.equal(at?.plate?.mesh,1);
+        assert.ok(Math.abs(at.x-1.17)<1e-6);
+      }
+    }
+  });
+}
+
 for(const id of ['grenade','mortar']){
   test(id+' passes between the legs and leaves no false entry mark from splash',()=>{
     const {view,rec,units,trigger}=scene(id,0);
