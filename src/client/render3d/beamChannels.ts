@@ -70,7 +70,7 @@ const vertex = /* glsl */ `
     vec3 b = (modelViewMatrix * vec4(iB.xyz,1.)).xyz;
     float t = (position.x + 1.) * .5;
     float part = position.z;
-    if (part < -1.) {
+    if (part == -2. || part == -4.) {
       if (iDrive.w<=0. || iPower.z<=0. || dot(iOptic.xyz,iOptic.xyz)<1.e-9) {
         gl_Position=vec4(2.,2.,2.,1.);
         return;
@@ -108,6 +108,19 @@ const vertex = /* glsl */ `
       if (iPower.y + iPower.x <= 0.) radius = 0.;
       p.xy += side * position.y * radius;
       vUV = vec2(t,position.y*radius / max(.60*pixel,sigma));
+    } else if (part < -2.) {
+      // A short strip in the true bore plane bridges the recessed glass
+      // and the emerging filament. Depth hides it from behind the bezel.
+      if(iPower.z<=0. || iDrive.w<1.6*pixel) {
+        gl_Position=vec4(2.,2.,2.,1.);
+        return;
+      }
+      vec3 axis=(b-a)/max(.00001,vDrive.z);
+      float limit=min(7.6,vDrive.z/iDrive.w);
+      float x=mix(-.94,limit,(position.x+1.)*.5);
+      vUV=vec2(x,1.86*position.y);
+      vLens.xy=vec2(iDrive.w/pixel,limit);
+      p+=iDrive.w*(axis*x+vec3(-vAxis.y,vAxis.x,0.)*vUV.y);
     } else if (part < 0. && iDrive.w > 0.) {
       // The compressed electric field stays inside the opening. Scale
       // with real hardware, not with the much wider gas far downrange.
@@ -235,9 +248,11 @@ const fragment = /* glsl */ `
         if (family!=1.) light *= mix(1.,.70,coverage);
       }
       light *= attenuation*neck;
+    } else if (vPart< -2.) {
+      light=throat(vUV,dye,family,age,phase,lock,pump,vLens)*vPower.z;
     } else if (vLens.x>0.) {
       vec2 axis = dot(vAxis,vAxis)>.5 ? vAxis : vec2(1.,0.);
-      light=projector(vUV,axis,dye,family,age,phase,lock,pump,vLens)*vPower.z;
+      light=projector(vUV,axis,dye,family,phase,lock,pump,vLens)*vPower.z;
     } else {
       bool hit = vPart > 0.;
       vec2 uv = vUV;
@@ -309,7 +324,7 @@ export class BeamChannels {
 
   constructor(pixel: {value:number}) {
     const pos: number[] = [], indices: number[] = [];
-    for (const part of [0,-1,1,-2]) {
+    for (const part of [0,-1,1,-2,-3,-4]) {
       const a = pos.length/3;
       pos.push(-1,-1,part, 1,-1,part, 1,1,part, -1,1,part);
       indices.push(a,a+1,a+2,a,a+2,a+3);
