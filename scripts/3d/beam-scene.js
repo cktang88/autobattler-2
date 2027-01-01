@@ -6,7 +6,6 @@ import { frameErrors } from '../../src/shared/frames.ts';
 import { DT } from '../../src/shared/sim/types.ts';
 import { ArmorSocket } from '../../src/client/render3d/statusPatch.ts';
 import { nearestPlate, surfaceStop } from '../../src/client/render3d/bore-clearance.ts';
-import { reliefRevision } from '../../src/client/proto3d/terrain3d.ts';
 import { battle, subject, view } from './battle-scene.js';
 import { arsenal, installation, rangeRig, rangeTarget } from './arsenal.ts';
 
@@ -23,10 +22,6 @@ const mounts = {
 };
 window.optics=Object.keys(mounts);
 window.weapons=arsenal.map(m=>m.id);
-// The Bastion GLB can arrive before its normal, strata and detail scans.
-// Wait for the same surface in the first frame and all subsequent frames.
-const ready=window.ready;
-window.ready=()=>ready() && reliefRevision>=3;
 const triggered=id=>battle.events.some(e=>e.t==='fire' && e.unit===subject.id && e.moduleId===id);
 const sub=3;
 

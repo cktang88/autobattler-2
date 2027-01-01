@@ -11,6 +11,7 @@ import { DT } from '../../src/shared/sim/types.ts';
 import { FieldView3D } from '../../src/client/render3d/FieldView3D.ts';
 import { MAPS } from '../../src/client/render/ground.ts';
 import { loadSurfaceTextures, surfaceDetailReady } from '../../src/client/proto3d/surface3d.ts';
+import { reliefReady } from '../../src/client/proto3d/terrain3d.ts';
 
 const canvas = document.querySelector('canvas');
 const view = new FieldView3D(canvas, 0);
@@ -96,7 +97,8 @@ window.prepare = (map, seed, tick, bench, options) => {
   for (let i = 0; i < tick-preroll && !battle.done; i++) battle.step();
   return battle.units.length;
 };
-window.ready = () => (!playing || surfaceDetailReady()) && (!view.mapTheme.baked || view.terrain.ground.name === 'field');
+window.ready = () => (!playing || surfaceDetailReady()) && reliefReady(view.mapTheme.id) &&
+  (!view.mapTheme.baked || view.terrain.ground.name === 'field');
 function frame(zoom,sample=0) {
   if(status){
     const [a,b]=status.yaw;

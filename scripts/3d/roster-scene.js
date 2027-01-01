@@ -5,6 +5,7 @@ import { DT } from '../../src/shared/sim/types.ts';
 import { FieldView3D } from '../../src/client/render3d/FieldView3D.ts';
 import { MAPS } from '../../src/client/render/ground.ts';
 import { loadSurfaceTextures, surfaceDetailReady } from '../../src/client/proto3d/surface3d.ts';
+import { reliefReady } from '../../src/client/proto3d/terrain3d.ts';
 import { engagement, ids } from './roster-drill.js';
 
 const canvas = document.querySelector('canvas');
@@ -34,7 +35,8 @@ window.prepare = map => {
   loadSurfaceTextures();
   return ids;
 };
-window.ready = () => !loading && surfaceDetailReady() && (!view.mapTheme.baked || view.terrain.ground.name === 'field');
+window.ready = () => !loading && surfaceDetailReady() && reliefReady(view.mapTheme.id) &&
+  (!view.mapTheme.baked || view.terrain.ground.name === 'field');
 
 function bounds(rig) {
   const vp = new Matrix4().multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);

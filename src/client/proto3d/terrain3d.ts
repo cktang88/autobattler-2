@@ -1,4 +1,4 @@
-import { groundSkin, skinDeclarations, skinFragment } from './groundSkin.ts';
+import { groundSkin, skinDeclarations, skinFragment, skinReady } from './groundSkin.ts';
 import { deckDeclarations, rainFilm, rippleNormal, deckGlimmer } from './deckWater.ts';
 import { sunScale, readSun, groundFilter, groundLights } from './groundShadow.ts';
 import { rangeLights, rangeLightFragment } from './rangeLights.ts';
@@ -222,6 +222,14 @@ const reliefCache = new Map<Biome, THREE.Uniform<THREE.Texture>>();
 
 // A cached shadowless field must pick up scans that completed after its first draw.
 export let reliefRevision = 0;
+
+// Capture drills have to wait for this map's three scans to decode. The
+// revision also counts earlier maps, and network idle can precede decode.
+export function reliefReady(biome:Biome) {
+  const scan=reliefCache.get(biome)?.value, strata=strataCache.get(biome)?.value;
+  return skinReady(biome) && !!scan && !!strata &&
+    !(scan instanceof THREE.DataTexture) && !(strata instanceof THREE.DataTexture);
+}
 
 /** Both the GLB pavement and the procedurally graded earth have local Y up.
  * Keep the full-field normal (joints, tracks) and add scanned local slopes. */

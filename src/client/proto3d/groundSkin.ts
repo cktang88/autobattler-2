@@ -11,6 +11,11 @@ const surfaces = {
 };
 const maps = new Map<Biome, THREE.Uniform<THREE.Texture>>();
 
+export function skinReady(biome:Biome) {
+  const skin=maps.get(biome)?.value;
+  return !!skin && !(skin instanceof THREE.DataTexture);
+}
+
 export function groundSkin(biome:Biome, invalidate:()=>void) {
   const {mean,repeats,normal,damp} = surfaces[biome];
   let map = maps.get(biome);
