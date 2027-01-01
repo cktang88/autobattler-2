@@ -634,6 +634,7 @@ test('two Barrage magazines can empty and reload independently without sharing s
   const noop=()=>{};
   const view=Object.assign(Object.create(FieldView3D.prototype),{
     time:0,alpha:1,curU:new Map(),prevU:new Map(),bu:new Map(),ruts:{stamp:noop},
+    cam:{k:48},fx:{lod:1,trackDust:noop},
     layer:{submit:noop},offscreen:()=>false,baseHeight:()=>0,unitHeight:()=>.6,
     trackVis:noop,heat:noop,drawShield:noop,drawBars:noop,farRank:noop
   });

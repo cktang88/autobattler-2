@@ -29,6 +29,7 @@ test('Skywall follows the flight path from both rising cradles before the trigge
   const noop=()=>{}
   const view=Object.assign(Object.create(FieldView3D.prototype),{
     time:1,alpha:1,curU:new Map(),prevU:new Map(),bu:new Map(),ruts:{stamp:noop},layer:{submit:noop},
+    cam:{k:48},fx:{lod:1,trackDust:noop},
     battle:{preaimTarget:()=>1,trackingLead:noop},
     offscreen:()=>false,baseHeight:()=>0,unitHeight:()=>2.65,
     trackVis:noop,heat:noop,drawShield:noop,drawBars:noop,farRank:noop

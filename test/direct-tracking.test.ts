@@ -29,6 +29,7 @@ function scene(ctx:TestContext) {
     const actor={rig,posed:false,fireLines:[] as object[]}, noop=()=>{};
     const view=Object.assign(Object.create(FieldView3D.prototype),{
       time:1,alpha:1,cam:{k:4},curU:new Map(),prevU:new Map(),bu:new Map(),layer:{submit:noop},ruts:{stamp:noop},
+      fx:{lod:1,trackDust:noop},
       battle:{rotaryRate:()=>0,preaimTarget:()=>2,trackingLead:(_u:number,_m:number,_t:number,_x:number,_z:number,p:{y:number})=>p.y+=lead},
       offscreen:()=>false,baseHeight:()=>0,unitHeight:()=>height,
       trackVis:noop,heat:noop,drawShield:noop,drawBars:noop,farRank:noop
