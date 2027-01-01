@@ -17,6 +17,7 @@ import { MotorApproach, TerminalRun, approachGap, motorStep, steerMotor } from '
 import { batteryLane, breechBlast, incendiaryHit, lightMotor, nuclearHit, payloadWake, purgeLauncher, rocketMotor, salvoHit, splitCarrier, spreadSalvo } from './heavyPayload.ts';
 import { GravityRelease, dispenserCell } from './gravity-release.ts';
 import { gravityRoll, STORE_FINISH, vaneDeployment } from './gravityBody.ts';
+import { DispenserWave, gravityImpact, gravityShock, type DropCue } from './gravityImpact.ts';
 import { discharge, readElectrodes, teslaCharge, type ArcContact } from './discharge.ts';
 import { arcLoad } from './arcLens.ts';
 import { fragmentation } from './fragmentation.ts';
@@ -1035,7 +1036,7 @@ export class FieldView3D implements BattleView {
 
   /** Camera shake for the booms in this frame's events: located, sized by the blast (see shake3d.ts). Kept apart from
    *  the effects so the effect code stays free to change. */
-  private shakeFor(e: BattleEvent): void {
+  private shakeFor(e: BattleEvent, drop?:DropCue): void {
     const sh = this.shake;
     switch (e.t) {
       case 'fire': {
@@ -1054,6 +1055,10 @@ export class FieldView3D implements BattleView {
       }
       case 'explode': {
         const st = poweredStyle(e.moduleId,e.energy), r = Math.max(.3,burstRadius(e.radius,st.blast));
+        if (st.fam==='bomb' && st.def) {
+          if (!drop || drop==='lead') sh.add(e.x,e.y,gravityShock(st.def,r,plateCharge(st.energy,st.blast)));
+          break;
+        }
         sh.add(e.x, e.y, r * (BLAST_SHAKE[st.fam] ?? 1) * (st.fam === 'cluster' && e.radius < 1.1 ? 0.55 : 1) * (e.air ? 0.5 : 1));
         break;
       }
@@ -1433,13 +1438,19 @@ export class FieldView3D implements BattleView {
       for(const e of events)if(e.t==='hit' && e.round && !this.projRec.has(e.round.id))
         (this.incoming??=new Map()).set(e.round.id,e.round);
       const sharedLosses = sharedBlastLosses(events);
+      let dispenser:DispenserWave|undefined;
       for (const e of events) {
         if((e.t==='explode'||e.t==='hit') && e.round!==undefined && this.closeMotor(e,byId))continue;
         // One pressure front gives the camera one jolt, even if it
         // catches a whole squad.
         const sharedBlast = e.t === 'death' && sharedLosses?.has(e);
-        if (!sharedBlast) this.shakeFor(e);
-        this.handleEvent(e, byId, sharedBlast);
+        let drop:DropCue|undefined;
+        if (e.t==='explode') {
+          const def=MODULE_BY_ID.get(e.moduleId);
+          if (def?.category==='bomb' && def.pellets) drop=(dispenser??=new DispenserWave()).next(e,def);
+        }
+        if (!sharedBlast) this.shakeFor(e,drop);
+        this.handleEvent(e, byId, sharedBlast, drop);
       }
       this.incoming?.clear();
       this.railOrigin = this.toolOrigin = undefined;
@@ -4006,7 +4017,7 @@ export class FieldView3D implements BattleView {
     }
   }
 
-  private handleEvent(e: BattleEvent, byId: Map<number, SimUnit>, sharedBlast = false): void {
+  private handleEvent(e: BattleEvent, byId: Map<number, SimUnit>, sharedBlast = false, drop?:DropCue): void {
     const fx = this.fx;
     switch (e.t) {
       case 'fire': {
@@ -4596,6 +4607,10 @@ export class FieldView3D implements BattleView {
         // blast on the plate and the fireball around it. (The cargo shell of a cluster round splits in the air.)
         let ex = e.x, ez = e.y, ey = 0;
         const imp = direct ?? (EXPLOSIVE.has(st.fam) && st.fam !== 'flak' && !cargo ? this.impactFor(e.x, e.y, e.moduleId, byId) : null);
+        if (st.fam==='bomb' && st.def && (st.def.stun || st.def.pellets)) {
+          gravityImpact(fx,e,st.def,r,plateCharge(st.energy,st.blast),imp,drop);
+          break;
+        }
         if (st.fam==='grenade') {
           fragmentation(fx,imp?.x??e.x,imp?.y??0,imp?.z??e.y,e.radius,imp?.nx,imp?.nz);
           break;
@@ -4643,12 +4658,6 @@ export class FieldView3D implements BattleView {
             break;
           case 'he': fx.explosion(ex, ez, r * 1.25, 'fire', ey); fx.shockwave(e.x, e.y, r * 1.1); break; // HE: big blast + knockback dust
           case 'mortar': case 'howitzer': case 'bomb':
-            if (st.def?.stun && st.fam === 'bomb') {
-              // stun / EMP bombs: an electric burst crawling with arcs instead of a fireball
-              fx.explosion(ex, ez, r * (st.def.pellets ? 0.8 : 1), 'emp', ey, false, st.def.pellets ? 0.4 : 0.8);
-              for (let i = 0; i < (st.def.pellets ? 1 : 4); i++) fx.arcs(ex, ey + 0.3, ez, r * 0.8, r * 0.8);
-              break;
-            }
             fx.explosion(ex, ez, r, 'fire', ey); if (!ey) fx.dirtGeyser(e.x, e.y, r * 0.7); break;
           case 'firebomb': fx.pop(ex, ey, ez, r * 0.8, RAMPS.ember); break; // the burning patch ('fireField') follows
           case 'incend': fx.explosion(ex, ez, r, 'fire', ey); fx.fireSplash(e.x, e.y, r * 0.8); break;
