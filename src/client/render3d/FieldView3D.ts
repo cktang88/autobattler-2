@@ -192,6 +192,9 @@ interface DmgPt { x: number; y: number; z: number; mount: number; kind: WispKind
 /** a burning aircraft falling out of the sky (the sim already removed it): flown by the view until it hits the ground */
 interface Faller {
   shell: AirframeContact;
+  leak?: ArmorSocket;
+  previousLeak?: THREE.Vector3;
+  trailPhase?: number;
   rig: Rig; x: number; y: number; z: number; vx: number; vy: number; vz: number;
   yaw: number; pitch: number; roll: number; wy: number; wp: number; wr: number;
   heli: boolean; S: number; lv: WreckLevel; kind: DeathKind; t: number; g: number; fire: number; paint?: [number, number, number];
@@ -4112,8 +4115,21 @@ export class FieldView3D implements BattleView {
     const spin=makeRng(mixSeed(e.unit,mixSeed(Math.round(e.x*64),Math.round(e.y*64))));
     const R0 = (a: number, b: number) => a + spin() * (b - a);
     const vy=clamp(v.airVY??0,-3,1.4)+R0(-.31,-.08);
+    // The hole rolls with the wing. If an area hit left no direct
+    // contact, continue an existing engine leak or find its deck seam.
+    const engine=v.dmg?.find(d=>d.engine);
+    let leak=v.fatalPlate;
+    if (!leak && breach) {
+      leak=new ArmorSocket();
+      leak.near(rig,breach.point);
+    }
+    if (!leak) {
+      leak=engine?.socket ?? new ArmorSocket();
+      if(!engine?.socket)leak.seam(rig,engine??{x:-.31*rig.L,y:.56*rig.height,z:0,mount:-1,engine:true});
+    }
     rig.root.rotation.order = 'YXZ';
     this.fallers.push({
+      leak, previousLeak:leak.pose(rig).clone(),
       rig, x: p.x, y: p.y, z: p.z, vx, vy, vz,
       shell:new AirframeContact(rig), yaw: -rig.root.rotation.y, pitch: 0, roll: 0,
       wy: heli ? R0(2.5, 4) * (spin() < 0.5 ? -1 : 1) : R0(-0.4, 0.4),
@@ -4150,9 +4166,8 @@ export class FieldView3D implements BattleView {
       rig.root.rotation.set(f.roll, -f.yaw, f.pitch);
       if (rig.tpl.fanStep) rig.driveDucts(this.time, dt, f.t);
       rig.locomote(0, false, this.time, dt);
-      const fl = 0.25 * Math.max(0, Math.sin(this.time * 31 + i * 3));
-      rig.plateLight=undefined;
-      rig.tr = 0.42 + fl; rig.tg = 0.36 + fl * 0.5; rig.tb = 0.33;
+      if (rig.plateLight) rig.plateLight.code=0;
+      rig.tr=.42; rig.tg=.36; rig.tb=.33;
       rig.update(dt);
       // A rolled wing or the nose reaches the surface before the centre
       // of the fuselage. Trace both between frames, even at low frame rates.
@@ -4167,14 +4182,24 @@ export class FieldView3D implements BattleView {
         this.crash(f,visible);
         continue;
       }
-      if(!visible)continue;
+      if(!visible){ f.previousLeak=undefined; continue; }
+      const outlet=f.leak?.pose(rig) ?? _v3.set(f.x,f.y+rig.midY,f.z);
+      const last=(f.previousLeak??=outlet.clone());
+      const heat=.78+.21*Math.sin(f.t*24)*Math.sin(f.t*9.4);
+      if(f.leak && !rig.cut) (rig.plateLight??=new PlateLight()).set(outlet,'engine',Math.min(.63,.33*rig.W),heat*.75*fx.hdr);
       this.layer.submit(rig, 'normal');
-      // fire and smoke streaming off it (laid along the path so a fast jet leaves a continuous trail)
-      const n = Math.min(4, Math.ceil(dt * 50 * this.fx.lod));
-      for (let k = 0; k < n; k++) {
-        const b = (k / n) * dt;
-        fx.crashTrail(f.x - f.vx * b, f.y + rig.midY - f.vy * b, f.z - f.vz * b, Math.min(2.5, f.S), f.fire);
+      // Lay fuel at regular times along the swept outlet. Rounding up
+      // each frame made the same plane lay 144 puffs/s on a 144 Hz panel.
+      const span=dt*50*fx.lod;
+      const due=(f.trailPhase??0)+span;
+      const n=Math.max(0,Math.ceil(due-1e-8));
+      f.trailPhase=due-n;
+      for(let k=0;k<n;k++){
+        const u=(due-k)/span;
+        fx.crashTrail(lerp(outlet.x,last.x,u),lerp(outlet.y,last.y,u),lerp(outlet.z,last.z,u),
+          Math.min(2.5,f.S),f.fire*heat,f.vx,f.vy,f.vz);
       }
+      last.copy(outlet);
     }
   }
 
@@ -5551,7 +5576,7 @@ export class FieldView3D implements BattleView {
           }
         }
         if (v && su && !su.alive && (tdx || tdz)) v.strikeAngle = Math.atan2(tdz, tdx);
-        if (plate && v && su && !su.alive && !e.shieldHit && e.damage>0 && v.rig.S>=3)
+        if (plate && v && su && !su.alive && !e.shieldHit && e.damage>0 && (v.rig.S>=3 || su.flying))
           v.fatalPlate=plate;
         const st = poweredStyle(e.moduleId,e.energy);
         if (v && su?.alive && !e.shieldHit && e.damage>0 && st.energy>=100) {

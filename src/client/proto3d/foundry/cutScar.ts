@@ -132,6 +132,11 @@ export const cutFragment=/* glsl */ `
         }
         if(kind==3.) light=vec3(2.25,.64,.046);
         if(kind==4.) {
+          // A fuel fire catches raised edges and polished stock. Keep
+          // dark seams between them visible even at the hottest point.
+          float metal=max(0.,1.-roughnessFactor)*metalnessFactor;
+          float exposed=clamp(dot(diffuseColor.rgb,vec3(.73,1.4,.57)),0.,1.);
+          gain*=.17+.44*exposed+.41*metal+.75*roll;
           diffuseColor.rgb*=1.-.78*falloff;
           light=vec3(2.32,.39,.061);
         }

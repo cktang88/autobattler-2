@@ -102,3 +102,37 @@ test('a falling gunship keeps its visible pose and smoke above the bottom of the
   assert.ok(rig.root.position.y < 10 && rig.root.position.y > 9.9);
   assert.deepEqual(smoke, [rig.root.position.y + rig.midY]);
 });
+
+test('a leaking aircraft paints one swept trail on a moving puncture at 5 to 144 draws per second',()=>{
+  for(const lod of [1,.6]) for(const fps of [5,20,30,60,90,144]) {
+    const {view}=closeup();
+    const rig={
+      root:{position:new Vector3(),rotation:new Vector3()},
+      tpl:{},W:2,radius:1,midY:.5,locomote(){},update(){},
+    };
+    const socket=new Vector3();
+    const shell={sweep(){},intercept(){},fraction:Infinity};
+    const f={rig,shell,t:0,S:2,heli:true,x:0,y:10,z:-5,g:0,fire:.5,
+      vx:3,vy:0,vz:0,pitch:0,roll:0,yaw:0,wp:0,wy:0,wr:0,
+      leak:{pose:()=>socket.set(1+f.t,11,-5+2*f.t)},
+      previousLeak:new Vector3(1,11,-5)};
+    view.fallers=[f];
+    view.layer.submit=()=>{};
+    view.fx.lod=lod;
+    view.fx.hdr=1;
+    view.offscreen=()=>false;
+    const trace:number[][]=[];
+    view.fx.crashTrail=(...values:number[])=>trace.push(values);
+    for(let i=0;i<fps;i++) {
+      view.syncFallers(1/fps);
+      const count=trace.length;
+      view.syncFallers(0);
+      assert.equal(trace.length,count,'no fuel during a pause');
+    }
+    assert.equal(trace.length,50*lod);
+    for(const [i,[x,y,z]] of trace.entries()){
+      const t=i/(50*lod);
+      assert.ok(Math.hypot(x-1-t,y-11,z+5-2*t)<1e-6,'wrong release on the rolling plate at '+fps+' FPS');
+    }
+  }
+});

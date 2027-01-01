@@ -118,6 +118,7 @@ export const RAMPS = {
   spentGas: [.54, .5, .46, .32, .43, .42, .41, .14, .32, .34, .36, 0],
   /** thick black smoke of a critically damaged / burning hull */
   blackSmoke: [0.05, 0.045, 0.04, 0.42, 0.08, 0.075, 0.07, 0.32, 0.15, 0.14, 0.13, 0],
+  fuelSmoke: [.143,.068,.036,.63, .036,.032,.03,.5, .132,.127,.121,0],
   /** electrical smoke off high-tech hulls: blue-grey */
   elecSmoke: [0.32, 0.38, 0.5, 0.4, 0.3, 0.34, 0.44, 0.3, 0.3, 0.32, 0.36, 0],
   /** hot shaped-charge jet: white core, blue-white edge */
@@ -571,6 +572,13 @@ class Particles {
               // Rotation is bound to the particle, not its recycled pool slot.
               stretch += vBurst * .17;
               age += vBurst * .22 * vRot.x * vT * (1. - vT);
+            #elif KIND == 2
+              // Shear oily smoke at different rates on either side of
+              // a wake. Two consecutive cards should not reveal the same
+              // advancing flipbook contour against a bright sky.
+              float soot = 1. - smoothstep(.11,.26,rgb.g);
+              stretch += soot * (.079 + .096 * vT);
+              age += soot * .34 * vRot.y * vT * (1. - vT);
             #endif
             uv += vec2(eddy, detail) * stretch * (1.0 - pow(max(abs(uv.x - 0.5), abs(uv.y - 0.5)) * 2.0, 4.0));
             float fr = age * 62.999, f0 = floor(fr);
@@ -611,7 +619,6 @@ class Particles {
               // Compress the bright side of the lobe where the smoke
               // itself blocks the sun. Backlit, porous edges stay bright.
               float trans = exp(-density * (2.4 + 1.1 * (1.0 - lit)));
-              float soot = 1.0 - smoothstep(.11, .26, rgb.g);
               a *= 1.0 + soot * .46 * (1.0 - density);
               rgb *= 1.0 - soot * .47 * (1.0 - trans) * (1.0 - lit);
               float rim = (1.0 - smoothstep(0.0, 0.46, abs(ndl))) * trans;
@@ -3811,11 +3818,17 @@ export class Fx3D {
   }
 
   /** a burning aircraft falling: flames streaming off it and a black smoke trail; k 0..1 = how hard it burns */
-  crashTrail(x: number, y: number, z: number, s: number, k: number): void {
+  crashTrail(x: number, y: number, z: number, s: number, k: number, vx=0, vy=0, vz=0): void {
     const pf = 1 + (Math.random() < 0.5 ? 1 : 0), h = this.hdr;
-    this.fire.emit(x + R(-0.15, 0.15) * s, y, z + R(-0.15, 0.15) * s, R(-0.3, 0.3), R(0.2, 0.8), R(-0.3, 0.3), R(0.25, 0.45), (0.3 + 0.25 * s) * (0.7 + 0.5 * k), 0.12 * s, R(-2, 2), 2, 0.5, pf, RAMPS.fireball, h);
-    this.alpha.emit(x, y + 0.1, z, R(-0.15, 0.15) + this.windX, R(0.3, 0.8), R(-0.15, 0.15) + this.windZ, R(1.6, 2.8), 0.15 + 0.15 * s, (0.7 + 0.5 * s) * (0.6 + 0.5 * k), R(-0.6, 0.6), 0.5, 0.05, 3 - pf, RAMPS.blackSmoke);
-    if (Math.random() < 0.25) this.add.emit(x, y, z, R(-2, 2), R(-0.5, 1.5), R(-2, 2), R(0.3, 0.6), 0.05, 0.02, 0, 0.6, -6, 3, RAMPS.ember, h);
+    // Burning fuel leaves the breach with some airframe momentum.
+    // Hot fragments carry further. Soot rolls up into the slipstream.
+    const r=(.22+.25*s)*(.63+.5*k), entrain=R(.055,.18);
+    this.fire.emit(x,y,z,vx*.34+R(-.35,.35),vy*.34+R(.37,1.1),vz*.34+R(-.35,.35),
+      R(.24,.44),r*R(.88,1.29),r*.46,R(-3,3),2.3,.75,pf,RAMPS.fireball,h);
+    this.alpha.emit(x,y+.07,z,vx*entrain+this.windX+R(-.41,.41),vy*entrain+R(.64,1.42),vz*entrain+this.windZ+R(-.41,.41),
+      R(1.83,3.07),r*R(.41,.67),r*R(2.1,3.22),R(-1.29,1.29),.71,.18,3-pf,RAMPS.fuelSmoke);
+    if (Math.random()<.26) this.add.emit(x,y,z,vx*.62+R(-1.6,1.6),vy*.62+R(-.2,1.9),vz*.62+R(-1.6,1.6),
+      R(.37,.68),.05,.02,0,.6,-6,3,RAMPS.ember,h);
   }
 
   /** Explosive warhead striking a hull that survives it (the kill gets its own, bigger blast): w = warhead size
