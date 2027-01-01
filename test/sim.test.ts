@@ -1490,6 +1490,8 @@ test('fire field: a firebomb leaves a burning patch that sets units inside aligh
   (b as unknown as { rebuildHash(): void }).rebuildHash();
   for (let i = 0; i < 12; i++) b.step();
   assert.ok(v.burning > 0, 'unit standing in the fire field burns');
+  assert.equal(v.burnSpot?.ground, true);
+  assert.equal(v.burnSpot.moduleId, 'firebomb');
 });
 
 test('cluster shell: the landing releases bomblets that burst across the area', () => {

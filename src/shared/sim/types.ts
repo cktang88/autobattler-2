@@ -61,6 +61,15 @@ export interface MountState {
   reloading?: boolean;
 }
 
+/** Last contact feeding the dominant burn. Horizontal offsets are in
+ * cells in the victim's frame, so a replay can join after the shot. */
+export interface BurnSpot {
+  x: number; y: number;
+  moduleId: string;
+  ground: boolean;
+  tick: number;
+}
+
 export interface SimUnit {
   /** unique within the battle */
   id: number;
@@ -98,6 +107,7 @@ export interface SimUnit {
   slow: number;
   /** seconds of burning remaining */
   burning: number;
+  burnSpot?: BurnSpot;
   /** seconds remaining during which it can't fire (but can move) */
   disarm: number;
   /** true while enemies can't target it (cloak not revealed) */
@@ -140,7 +150,9 @@ export type BattleEvent =
   | { t: 'fire'; unit: number; mount: number; moduleId: string; x: number; y: number; angle: number; aimX?:number; aimY?:number; aimHeight?:number; target?:number; shot?:number }
   | { t: 'beam'; target?: number; splitFrom?: number; focus?: number; moduleId: string; x1: number; y1: number; x2: number; y2: number; side: Side; unit?: number; mount?: number }
   | { t: 'chain'; moduleId: string; points: { x: number; y: number; target?: number }[]; side: Side; unit?: number; mount?: number }
-  | { t: 'hit'; unit: number; damage: number; shieldHit: boolean; x: number; y: number; moduleId: string }
+  /** Only the direct victim owns a fuel parcel. Splash and subsequent
+   * burn damage must never divert a drawn jet to a different target. */
+  | { t: 'hit'; unit: number; damage: number; shieldHit: boolean; x: number; y: number; moduleId: string; burnTick?: true; fuelParcel?: number }
   /** air: the blast went off in the air (a round fired at aircraft, e.g. a flak proximity burst): only flyers are hit,
    *  and the renderers draw it at the aircraft's altitude with no mark on the ground (absent for ground bursts) */
   | { t: 'explode'; x: number; y: number; radius: number; moduleId: string; air?: true }

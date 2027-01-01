@@ -309,6 +309,7 @@ export function battleSfx(events: BattleEvent[]): void {
           }
           break;
         case 'hit':
+          if (e.burnTick) break;
           if (e.shieldHit) { if (gate('shield', 0.06, 3, 0.15)) tone('sine', 1300, 600, 0.15, 0.12, { pan: panOf(e.x) }); }
           else if (e.damage >= 50) { if (gate('hitBig', 0.05, 4, 0.1)) { noise('bandpass', 2, 1500, 600, 0.08, 0.3, { pan: panOf(e.x) }); tone('triangle', 520, 480, 0.12, 0.06, { pan: panOf(e.x) }); } }
           else if (gate('hit', 0.035, 4, 0.03)) noise('highpass', 0.9, 3200, 2400, 0.025, 0.14, { pan: panOf(e.x) });

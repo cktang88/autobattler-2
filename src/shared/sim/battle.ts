@@ -605,6 +605,7 @@ function deathKindOf(moduleId: string): [DeathKind, number] {
   return k;
 }
 
+type HitEvent = Extract<BattleEvent, { t: 'hit' }>;
 interface Proj extends SimProjectile {
   /** proximity fuse (flak): bursts as soon as an enemy aircraft is within this many cells of the shell (0 = none) */
   prox?: number;
@@ -1113,6 +1114,7 @@ export class Battle {
           this.dmgKind = null;
         }
         u.burning = Math.max(0, u.burning - DT);
+        if (!u.burning) u.burnSpot = undefined;
         if (!u.alive) continue;
       }
       I.paceX += (I.lvx - I.paceX) * 0.32;
@@ -2679,7 +2681,7 @@ export class Battle {
 
   // ---------------------------------------------------------------- damage
 
-  private damage(t: SimUnit, raw: number, ap: number, airBonus: number, side: Side, moduleId: string, x: number, y: number, fx: ModuleDef | null = null, fxMult = 1, ox = NaN, oy = NaN, cls = 0): void {
+  private damage(t: SimUnit, raw: number, ap: number, airBonus: number, side: Side, moduleId: string, x: number, y: number, fx: ModuleDef | null = null, fxMult = 1, ox = NaN, oy = NaN, cls = 0): HitEvent | undefined {
     if (!t.alive) return;
     const T = this.ints[t.id];
     if (this.curSrc >= 0 && this.units[this.curSrc].side !== t.side) { this.blockAtk[T.block] = this.curSrc; this.blockAtkT[T.block] = this.tick; }
@@ -2734,7 +2736,7 @@ export class Battle {
         T.slowDmg = Math.min(t.maxHp, T.slowDmg + fx.slow * SLOW_PER * fxMult);
         t.slow = MAX_SLOW * Math.min(1, T.slowDmg / t.maxHp);
       }
-      if (fx.burn) this.ignite(t, fx.burn.dps * fxMult, fx.burn.duration, side, this.dmgSrc, moduleId);
+      if (fx.burn) this.ignite(t, fx.burn.dps * fxMult, fx.burn.duration, side, this.dmgSrc, moduleId, x, y);
     }
     if (t.flying) raw *= airBonus;
     // damage rules (stats.ts): shields soak the hit first at full strength (armour and penetration don't matter);
@@ -2794,7 +2796,9 @@ export class Battle {
       x = c.ax + c.nx * T.capR;
       y = c.ay + c.ny * T.capR;
     }
-    this.events.push({ t: 'hit', unit: t.id, damage: dealt, shieldHit, x, y, moduleId });
+    const event: HitEvent = { t: 'hit', unit: t.id, damage: dealt, shieldHit, x, y, moduleId };
+    if (this.dmgKind === 'fire') event.burnTick = true;
+    this.events.push(event);
     // vampiric weapons: part of what the hit took (hull or shield) flows back into the shooter's hull
     const ls = LIFESTEAL.get(moduleId);
     if (ls && this.dmgSrc >= 0 && dealt > 0) {
@@ -2828,9 +2832,11 @@ export class Battle {
       this.smokes.push({ x: t.x, y: t.y, r: sr, t: T.smokeDur });
       this.events.push({ t: 'smoke', x: t.x, y: t.y, radius: sr, duration: T.smokeDur });
     }
+    return event;
   }
 
-  private splash(x: number, y: number, R: number, raw: number, ap: number, airBonus: number, side: Side, air: boolean, moduleId: string, direct: number, emit: boolean, fx: ModuleDef | null = null, fxMult = 1, cls = 0, ox = x, oy = y): void {
+  private splash(x: number, y: number, R: number, raw: number, ap: number, airBonus: number, side: Side, air: boolean, moduleId: string, direct: number, emit: boolean, fx: ModuleDef | null = null, fxMult = 1, cls = 0, ox = x, oy = y): HitEvent | undefined {
+    let directHit: HitEvent | undefined;
     if (emit) this.events.push(air ? { t: 'explode', x, y, radius: R, moduleId, air: true } : { t: 'explode', x, y, radius: R, moduleId });
     const edge = MODULE_BY_ID.get(moduleId)?.splashEdge ?? SPLASH_EDGE; // per-weapon falloff (heavy shells: a flat lethal radius)
     const cnt = this.gather(x, y, R + MAX_RADIUS);
@@ -2843,8 +2849,12 @@ export class Battle {
       let f = id === direct ? 1 : 1 - (1 - edge) * Math.max(0, d) / R;
       // a hovercraft rides over a burst on the ground (its own direct hit is not reduced)
       if (this.groundBurst && id !== direct && this.ints[id].hover) f *= HOVER_SPLASH;
-      this.damage(o, raw * f, ap, airBonus, side, moduleId, o.x, o.y, fx, fxMult, ox, oy, cls);
+      // An incendiary splash touches each victim on the side of the
+      // detonation. Keep that contact even for jets with no explosion.
+      const event = this.damage(o, raw * f, ap, airBonus, side, moduleId, fx?.burn ? x : o.x, fx?.burn ? y : o.y, fx, fxMult, ox, oy, cls);
+      if (id === direct) directHit = event;
     }
+    return directHit;
   }
 
   // ---------------------------------------------------------------- projectiles
@@ -2950,8 +2960,10 @@ export class Battle {
           }
           const x = frac < 1 ? ox + (p.x - ox) * frac : p.x;
           const y = frac < 1 ? oy + (p.y - oy) * frac : p.y;
-          if (p.splash > 0) this.splash(x, y, p.splash, p.dmg, p.ap, p.airBonus, p.side, p.air, p.moduleId, hitId, p.kind !== 'flame', p.fx, p.fxMult, p.cls);
-          else this.damage(t, p.dmg, p.ap, p.airBonus, p.side, p.moduleId, x, y, p.fx, p.fxMult, p.x - p.vx * DT, p.y - p.vy * DT, p.cls);
+          const event = p.splash > 0
+            ? this.splash(x, y, p.splash, p.dmg, p.ap, p.airBonus, p.side, p.air, p.moduleId, hitId, p.kind !== 'flame', p.fx, p.fxMult, p.cls)
+            : this.damage(t, p.dmg, p.ap, p.airBonus, p.side, p.moduleId, x, y, p.fx, p.fxMult, p.x - p.vx * DT, p.y - p.vy * DT, p.cls);
+          if (event && p.fx?.burn) event.fuelParcel = p.id;
           if (!p.pierce) { this.dropFire(p, p.x, p.y); p.dead = true; }
         }
       }
@@ -3051,7 +3063,7 @@ export class Battle {
             this.dmgSrc = f.src;
             this.damage(o, f.dps * BURN_EVERY * Math.min(1, 0.4 + f.t / 10), 1, 1, f.side, f.moduleId, o.x, o.y, null, 1, NaN, NaN, CLS_FIRE);
             this.dmgSrc = -1;
-          } else this.ignite(o, f.dps, FIELD_BURN, f.side, f.src, f.moduleId);
+          } else this.ignite(o, f.dps, FIELD_BURN, f.side, f.src, f.moduleId, f.x, f.y, true);
         }
       }
       if (f.t > 0) this.fires[wi++] = f;
@@ -3060,12 +3072,16 @@ export class Battle {
   }
 
   /** Set a unit alight (burn refreshes, the hottest fire wins; armour sheds heat, shields and hardening block it). */
-  private ignite(t: SimUnit, dps: number, duration: number, side: Side, src: number, moduleId: string): void {
+  private ignite(t: SimUnit, dps: number, duration: number, side: Side, src: number, moduleId: string, x: number, y: number, ground = false): void {
     const T = this.ints[t.id];
     if (T.hardened || t.shield > 0 || t.auraShield > 0) return;
     // armour sheds some of the heat: 10 armour halves the burn
     const d = dps * (10 / (10 + t.stats.armor - T.shred));
-    if (t.burning <= 0 || d >= T.burnDps) { T.burnDps = d; T.burnSide = side; T.burnSrc = src; T.burnModule = moduleId; }
+    if (t.burning <= 0 || d >= T.burnDps) {
+      T.burnDps = d; T.burnSide = side; T.burnSrc = src; T.burnModule = moduleId;
+      const dx = x - t.x, dy = y - t.y, c = Math.cos(t.angle), s = Math.sin(t.angle);
+      t.burnSpot = { x: dx*c + dy*s, y: dy*c - dx*s, moduleId, ground, tick: this.tick };
+    }
     t.burning = Math.max(t.burning, duration);
   }
 
