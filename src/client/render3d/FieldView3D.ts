@@ -76,6 +76,7 @@ import { fuelFlight, fuelImpact, onNozzle, plasmaFlight, plasmaImpact, boltFligh
 import { Fx3D, RAMPS, SHELL_PAT, type MuzzleKind, type ShellLook, type TrailKind, type WispKind } from './fx3d.ts';
 import { Overlay, rgb } from './ui3d.ts';
 import { ShieldPool, clipShield, onShield, shieldEntry, shieldStrike, shieldSection } from './shields.ts';
+import { arcShield, approachPhase, curveAt, type ArcPath, type Intercept } from './arcShield.ts';
 import { UnitOutline } from './outline3d.ts';
 import { excludeFromAO } from './occlusion.ts';
 import { Horizon } from './horizon.ts';
@@ -226,7 +227,10 @@ interface ProjRec {
   airborneArc: boolean;
   /** arcing shell's ballistic path (quadratic Bezier: muzzle, control point on the barrel line, aim point) and the sim
    *  progress it started at */
-  bz?: { mx: number; my: number; mz: number; cx: number; cy: number; cz: number; tx: number; ty: number; tz: number };
+  bz?: ArcPath;
+  guard?: Intercept;
+  freePhase?: number;
+  arcTime?: {start:number; from:number; q:number; phase:number};
   /** bright tracer round (every Nth round of a fast gun) and where the round started (streaks never reach behind it) */
   tracer: boolean; sx: number; sz: number; team: 0 | 1;
   /** Initial sim sample, or previous flight sample for a piercing round. */
@@ -254,7 +258,7 @@ function flightShieldDistance(rig:Rig, rec:ProjRec) {
 interface HullBox { x: number; z: number; ca: number; sa: number; cx: number; cz: number; hx: number; hz: number; y0: number; y1: number }
 /** where a round struck a hull (world x, height y, world z), its travel direction on the ground (nx, nz) and the unit;
  *  top: it came down on the roof */
-interface Impact { plate?:ArmorSocket; fuelKey?: number; x: number; y: number; z: number; nx: number; nz: number; slope?: number; unit: number; top: boolean }
+interface Impact { plate?:ArmorSocket; shield?:true; fuelKey?: number; x: number; y: number; z: number; nx: number; nz: number; slope?: number; unit: number; top: boolean }
 type RailHit = Extract<BattleEvent,{t:'hit'}> & { finalBody?:Rig; wreck?:WreckDamage };
 /** sim round kinds that burst on (or stop at) the first enemy hull they reach, as the sim's contact sweep has them */
 const HULL_KINDS = new Set<SimProjectile['kind']>(['shell', 'rocket', 'missile', 'arc', 'orb']);
@@ -1609,30 +1613,7 @@ export class FieldView3D implements BattleView {
     if (events.length || this.closing?.size) {
       setActiveShake(this.shake);
       if(this.closing?.size)this.finishMotors(byId);
-      // A blast is queued before its matching hit. Index the release first
-      // so even a one-tick strike has the correct approach and tube.
-      let storeLoss=false, shields:Map<number,number[]>|undefined;
-      for(const e of events)if(e.t==='hit'){
-        if(e.round && !this.projRec.has(e.round.id))
-          (this.incoming??=new Map()).set(e.round.id,e.round);
-        if(e.shieldHit && e.splashRound!==undefined){
-          const drop=this.projRec.get(e.splashRound)?.drop;
-          if(drop)(drop.intercepted??=[]).push(e.unit);
-          else if(MODULE_BY_ID.get(e.moduleId)?.category==='bomb'){
-            // Seek or cut on the impact tick, with no flight record.
-            const ids=shields?.get(e.splashRound);
-            if(ids)ids.push(e.unit);
-            else (shields??=new Map()).set(e.splashRound,[e.unit]);
-          }
-        }
-      }else if(e.t==='death' && MODULE_BY_ID.get(e.moduleId)?.category==='bomb')storeLoss=true;
-      // All cells arrive on the same tick. Resolve their individual
-      // columns before a lethal one can retire the victim's live rig.
-      if(storeLoss || shields)for(const e of events){
-        if(e.t!=='explode'||e.splashRound===undefined||MODULE_BY_ID.get(e.moduleId)?.category!=='bomb')continue;
-        const hit=this.landedStore(e,byId,shields?.get(e.splashRound));
-        if(hit)(this.detonations??=new Map()).set(e.splashRound,hit);
-      }
+      this.indexArrivals(events,byId);
       const sharedLosses = sharedBlastLosses(events);
       let dispenser:DispenserWave|undefined;
       for (const e of events) {
@@ -3059,6 +3040,7 @@ export class FieldView3D implements BattleView {
     const dt = 1 / 60;
     const fdt = this.frameDt();
     const lod = this.fx.lod;
+    let fields:SimUnit[]|undefined;
     for (const p of list) {
       alive.add(p.id);
       if (this.withheld?.has(p.id)) continue;
@@ -3189,6 +3171,12 @@ export class FieldView3D implements BattleView {
         }
         const projector = burner || p.kind==='orb';
         if (projector && key>=0) fitted=roundDiameter(rig ?? this.bu.get(p.src!)?.rig,p.mount!);
+        if(!fitted && p.kind==='arc' && st.fam!=='bomb'){
+          const doom=st.def?.mount==='XL', bar=(st.def?.pellets??1)>1;
+          length=bomblet ? .118 : st.fam==='mortar' ? 2.7*Math.max(.09,st.rw*1.45) :
+            st.fam==='grenade' ? .196 : st.fam==='firebomb' ? 2.6*Math.max(.13,st.rw*2) :
+            st.fam==='cluster' ? 4.2*st.rw*1.35 : st.rw*(doom ? .78*4.4 : bar ? 1.04*3.6 : 1.13*5);
+        }
         const diameter = fitted || st.rw;
         const tracer = litRound(st,p.mount,shots);
         rec = {
@@ -3385,12 +3373,26 @@ export class FieldView3D implements BattleView {
           X = pos.x; Z = pos.y;
         }
       }
-      if (rec.bz) {
-        // ballistic shell: on its barrel-aligned parabola, timed by the sim's progress
-        const b = rec.bz, q1 = 1 - q;
-        X = q1 * q1 * b.mx + 2 * q * q1 * b.cx + q * q * b.tx;
-        H = q1 * q1 * b.my + 2 * q * q1 * b.cy + q * q * b.ty;
-        Z = q1 * q1 * b.mz + 2 * q * q1 * b.cz + q * q * b.tz;
+      let arc=rec.bz;
+      if(byId && p.kind==='arc' && !rec.drop && p.tx!==undefined && p.ty!==undefined){
+        // A barrage or a split shell can come down on a different
+        // shielded vehicle. Gather the active fields once per frame.
+        if(!fields){
+          fields=[];
+          for(const u of byId.values())if(u.alive && !u.flying && !u.cloaked && (u.shield>0 || u.auraShield>0))
+            fields.push(u);
+        }
+        if(fields.length || rec.arcTime){
+          const track=arc??this.unseenArc(rec,p,p.tx,p.ty);
+          q=this.shieldApproach(rec,track,fields,q);
+          if(rec.arcTime)arc=track;
+        }else rec.freePhase=q;
+      }
+      if (arc) {
+        // Ballistic shell on its barrel-aligned parabola.
+        X=curveAt(arc.mx,arc.cx,arc.tx,q);
+        H=curveAt(arc.my,arc.cy,arc.ty,q);
+        Z=curveAt(arc.mz,arc.cz,arc.tz,q);
       }
       if (st.def?.pierce) {
         // The hit flash is current while the interpolated body trails by
@@ -3497,7 +3499,7 @@ export class FieldView3D implements BattleView {
       }
       // a round that reaches an enemy hull's hit box stops there: it doesn't fly on through the model (the sim's contact
       // test has already burst it, or will within a tick)
-      if (byId && !landing && age > 0.05 && this.stopsOnHulls(p, rec, kp, pos.z)) {
+      if (byId && !landing && !rec.guard && age > 0.05 && this.stopsOnHulls(p, rec, kp, pos.z)) {
         // arcing rounds fly a straight ground track to their aim point: extrapolated from where they were first seen
         const f = p.kind === 'arc' && kp - rec.k0 > 0.05 ? (1 - rec.k0) / (kp - rec.k0) : NaN;
         const hit = p.kind === 'arc' ? this.boxHit(rec,X,H,Z,byId,p.tx,p.ty,kp)
@@ -4141,6 +4143,91 @@ export class FieldView3D implements BattleView {
     // Don't snap one back onto it before it starts descending.
     if (p.kind === 'arc') return k > 0.5;
     return true;
+  }
+
+  /** Reconstruct the same quadratic when the shooter was off screen.
+   * Starting at k0 removes the first part of the flight, so the
+   * remaining height over its chord scales with (1-k0)². */
+  private unseenArc(rec:ProjRec,p:SimProjectile,tx:number,tz:number):ArcPath{
+    const ty=rec.airborneArc ? rec.hEnd : .12+(this.surface?.height(tx,tz)??0);
+    const rise=rec.airborneArc ? 0 : 2*(p.arcH??0)*(1-rec.k0)**2;
+    return {mx:rec.sx,my:rec.y0,mz:rec.sz,tx,ty,tz,
+      cx:(rec.sx+tx)*.5,cy:(rec.y0+ty)*.5+rise,cz:(rec.sz+tz)*.5};
+  }
+
+  private shieldApproach(rec:ProjRec,b:ArcPath,fields:SimUnit[],q:number){
+    let hit:Intercept|undefined;
+    for(const u of fields){
+      if(u.side===rec.side)continue;
+      const rig=this.posedRig(u.id);
+      if(!rig)continue;
+      const at=arcShield(u.id,rig,b,rec.length);
+      if(at && (!hit || at.q<hit.q))hit=at;
+    }
+    if(!hit && !rec.arcTime)return rec.freePhase=q;
+    const start=rec.freePhase??0;
+    const clock=rec.arcTime??={q:start,phase:start,start,from:start};
+    if(hit){
+      if(!rec.guard){clock.start=clock.q;clock.from=clock.phase;}
+      rec.landing=undefined;
+      const source=lerp(clock.from,1,clamp((q-clock.start)/Math.max(.00001,1-clock.start),0,1));
+      clock.phase=Math.max(clock.phase,approachPhase(source,clock.from,hit.center));
+    }else{
+      // A moving field can leave the impact point or collapse between
+      // shots. Continue from the last exterior sample without a teleport.
+      clock.phase=lerp(clock.phase,1,clamp((q-clock.q)/Math.max(.00001,1-clock.q),0,1));
+    }
+    rec.guard=hit;
+    clock.q=q;
+    return clock.phase;
+  }
+
+  private indexArrivals(events:readonly BattleEvent[],byId:Map<number,SimUnit>){
+    // A blast is queued before its matching hit. Index the release first
+    // so even a one-tick strike has the correct approach and tube.
+    let storeLoss=false, shields:Map<number,number[]>|undefined;
+    for(const e of events)if(e.t==='hit'){
+      if(e.round && !this.projRec.has(e.round.id))
+        (this.incoming??=new Map()).set(e.round.id,e.round);
+      if(e.shieldHit && e.splashRound!==undefined){
+        const drop=this.projRec.get(e.splashRound)?.drop;
+        if(drop)(drop.intercepted??=[]).push(e.unit);
+        else{
+          const ids=shields?.get(e.splashRound);
+          if(ids)ids.push(e.unit);
+          else (shields??=new Map()).set(e.splashRound,[e.unit]);
+        }
+      }
+    }else if(e.t==='death' && MODULE_BY_ID.get(e.moduleId)?.category==='bomb')storeLoss=true;
+    // All cells arrive on the same tick. Resolve their individual
+    // columns before a lethal one can retire the victim's live rig.
+    if(storeLoss || shields)for(const e of events){
+      if(e.t!=='explode'||e.splashRound===undefined)continue;
+      const targets=shields?.get(e.splashRound);
+      const hit=MODULE_BY_ID.get(e.moduleId)?.category==='bomb' ? this.landedStore(e,byId,targets)
+        : targets && this.interceptedArc(e.splashRound,e.x,e.y,targets);
+      if(hit)(this.detonations??=new Map()).set(e.splashRound,hit);
+    }
+  }
+
+  /** Shield points can be zero already when the round that used the
+   * last of them is shown. Trust the hit events for this exact casing. */
+  private interceptedArc(id:number,tx:number,tz:number,targets:number[]){
+    const rec=this.projRec.get(id);
+    if(rec?.guard && targets.includes(rec.guard.unit))return rec.guard;
+    // Seek on impact, or a new field on the last interval. Use the
+    // final segment when available and a vertical column otherwise.
+    const ty=rec?.airborneArc ? rec.hEnd : .12+(this.surface?.height(tx,tz)??0);
+    const mx=rec?.px??tx,my=rec?.lastH??ty+40,mz=rec?.py??tz;
+    const path={mx,my,mz,tx,ty,tz,cx:(mx+tx)*.5,cy:(my+ty)*.5,cz:(mz+tz)*.5};
+    let best:Intercept|undefined;
+    for(const unit of targets){
+      const rig=this.posedRig(unit);
+      if(!rig)continue;
+      const at=arcShield(unit,rig,path,0);
+      if(at && (!best || at.q<best.q))best=at;
+    }
+    return best;
   }
 
   private landedStore(e:Extract<BattleEvent,{t:'explode'}>,byId:Map<number,SimUnit>,intercepted?:number[]){
@@ -5490,7 +5577,8 @@ export class FieldView3D implements BattleView {
         const direct=e.round!==undefined && e.unit!==undefined ?
           this.directImpact(e.round,e.unit,!!e.shieldHit,e.x,e.y,e.moduleId,byId) : null;
         if(direct)(this.detonations??=new Map()).set(e.round!,direct);
-        const roof = cargo ? this.impactFor(e.x, e.y, e.moduleId, byId,-1,e.splashRound) : null;
+        const arrival=e.splashRound!==undefined ? this.detonations?.get(e.splashRound) : undefined;
+        const roof = cargo ? arrival ?? this.impactFor(e.x, e.y, e.moduleId, byId,-1,e.splashRound) : null;
         const ground=this.surface?.height(e.x,e.y)??0;
         if (cargo) this.clusterPts.push({ x:e.x, y:e.y, t:this.time, h:roof ? roof.y : ground+.58+.25*r,
           ex:roof?.x ?? e.x, ez:roof?.z ?? e.y });
@@ -5499,10 +5587,9 @@ export class FieldView3D implements BattleView {
         const motor = motorCharge(st.def,e.radius);
         const air = !!e.air || !!(st.def?.targetsAir && !st.def.targetsGround);
         const sky = air ? direct ?? this.airBurstAt(e.x, e.y, e.radius, e.moduleId, byId) : null;
-        const imp = st.fam === 'bomb' ? (e.splashRound!==undefined ? this.detonations?.get(e.splashRound) : undefined)
-            ?? this.landedStore(e,byId)
+        const imp = arrival ?? (st.fam === 'bomb' ? this.landedStore(e,byId)
           : direct ?? (!sky && !motor && !cargo && st.fam !== 'flak' && EXPLOSIVE.has(st.fam)
-            ? this.impactFor(e.x, e.y, e.moduleId, byId, -1, e.splashRound) : null);
+            ? this.impactFor(e.x, e.y, e.moduleId, byId, -1, e.splashRound) : null));
         const surface = imp ?? roof;
         if(surface && !air && surfaceCharge(st.def))this.lastBlast.contact=surface;
         if (surface && e.splashRound !== undefined) (this.detonations ??= new Map()).set(e.splashRound, surface);
@@ -5518,7 +5605,7 @@ export class FieldView3D implements BattleView {
           fx.trauma = Math.min(1, fx.trauma + .02);
           break;
         }
-        if (this.battle && !air && !e.shieldHit && st.energy>=450 && e.radius>=2 && !st.def?.stun && this.cam.k>12) {
+        if (this.battle && !air && !e.shieldHit && !surface?.shield && st.energy>=450 && e.radius>=2 && !st.def?.stun && this.cam.k>12) {
           // Only the portion of the wave that reaches the deck can
           // lift a neighbouring hull. A burst high on a Titan dissipates.
           const radius=e.radius*1.65, altitude=Math.max(0,y-bed);
@@ -5623,13 +5710,13 @@ export class FieldView3D implements BattleView {
         // the surrounding gas. Keep the damage ring at its full radius.
         const cloud=imp && !e.shieldHit && pulseWeapon(e.moduleId) ? .72*r : r;
         if (imp) {
-          if (!rapid && EXPLOSIVE.has(st.fam)) {
+          if (!rapid && !imp.shield && EXPLOSIVE.has(st.fam)) {
             const kind=st.fam==='plasmaOrb' ? 'plasma' : st.fam==='empOrb' ? 'emp' : 'he';
             fx.warheadHit(imp.x,imp.y,imp.z,imp.nx,imp.nz,plateCharge(st.energy,st.blast),kind,
               st.def?.category==='artillery' || imp.y-bed>Math.max(.62,r));
           }
           ex = imp.x; ez = imp.z;
-          ey = Math.max(bed, imp.y - .1 - (imp.top ? 0 : .3 * cloud));
+          ey = Math.max(bed,imp.y-.1-(imp.top || imp.shield ? 0 : .3*cloud));
         }
         // the area the blast actually damaged (the sim's splash radius), marked on the ground
         if (st.fam !== 'pd') fx.aoeRing(e.x, 0, e.y, e.radius, st.fam === 'plasmaOrb' || st.fam === 'plasma' || st.fam === 'empOrb' || st.fam === 'chain');
@@ -5637,7 +5724,7 @@ export class FieldView3D implements BattleView {
           case 'mg': case 'hmg': case 'gatling': case 'ac': case 'twinmg': case 'shotgun': case 'sniper':
             fx.pop(ex, imp?.y??ey, ez, r * 0.8); break; // autocannon HE round: a sharp little pop
           case 'mortar': case 'howitzer':
-            fx.explosion(ex,ez,r,'fire',ey,true,1,undefined,!!imp,imp??undefined);
+            fx.explosion(ex,ez,r,'fire',ey,!imp?.shield,1,undefined,!!imp,imp??undefined);
             if(!imp)fx.dirtGeyser(e.x,e.y,r*.7);
             break;
           case 'firebomb': fx.pop(ex, imp?.y??ey, ez, r * 0.8, RAMPS.ember, !imp); break; // the burning patch ('fireField') follows
