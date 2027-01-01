@@ -47,14 +47,20 @@ window.lineup=(id,seed)=>{
   return {first,second,chassis};
 };
 
-window.record=async(id,{first,second},samples,yaw,scale)=>{
+window.record=async(id,{first,second},samples,yaw,scale,take='muzzle',quality=1)=>{
   const mount=subject.design.mounts.indexOf(id);
   const frames=samples??[-1,0,3,second?(second-first)*sub:30];
   const end=Math.max(...frames);
   if(Math.min(...frames)<(1-first)*sub)throw Error('First available sample for '+id+' is '+(1-first)*sub);
   const canvas=view.renderer.domElement, render=view.render;
-  const span=mounts[id][1]/scale, k=canvas.clientWidth/span, zoom=k/view.cam.minK;
+  const target=battle.units[1], top=take==='overhead', impact=take==='impact';
+  const piercing=MODULE_BY_ID.get(id).projectile==='rail';
+  const both=top||take==='exchange', range=subject.y-target.y;
+  const span=(both?range+15:impact?8:mounts[id][1])/scale;
+  const k=canvas.clientWidth/span, zoom=k/view.cam.minK;
   view.reset(battle);
+  view.quality=quality;
+  view.setTilt(!top);
   view.time=0;
   view.cam.maxK=Math.max(k,view.cam.maxK);
   view.cam.yaw=view.cam.tyaw=yaw;
@@ -62,16 +68,29 @@ window.record=async(id,{first,second},samples,yaw,scale)=>{
   // a wide view before following its rendered matrix at macro scale.
   view.lensHeight=0;
   view.focusOn(subject.x,subject.y,Math.min(zoom,5),true);
-  const tip=new Vector3(),center=new Vector3(),dir=new Vector3(),stats=[];
+  const tip=new Vector3(),center=new Vector3(),dir=new Vector3(),contact=new Vector3(),stats=[];
   let capture=false;
   // Follow the moving muzzle, including recoil and any alternation
   // between tubes. The game still computes every intervening pose.
   view.render=function(count){
     const unit=view.bu.get(subject.id), rig=unit?.rig, n=rig?.muzzleCount(mount);
-    if(!unit?.posed||!n)throw Error(id+' missing live muzzle at tick '+battle.tick);
-    center.set(0,0,0);
-    for(let i=0;i<n;i++)center.add(rig.muzzleWorld(mount,tip,i));
-    center.divideScalar(n);
+    if((!unit?.posed||!n)&&!impact)throw Error(id+' missing live muzzle at tick '+battle.tick);
+    if(both){
+      center.set((subject.x+target.x)*.5,top?0:4.4,(subject.y+target.y)*.5);
+    }else if(impact){
+      // Follow the receiver through a stride, then hold the last contact
+      // through the flare's decay. Do not move it to a guessed ground spot.
+      const column=view.fx.group.getObjectByName('beam-ribbons')?.geometry;
+      const receiver=view.bu.get(target.id);
+      if(piercing && receiver?.impact)contact.copy(receiver.impact.socket.pose(receiver.rig));
+      else if(!piercing && column?.instanceCount)contact.fromBufferAttribute(column.getAttribute('iB'),0);
+      if(contact.lengthSq())center.copy(contact);
+      else center.set(target.x,4.4,target.y);
+    }else{
+      center.set(0,0,0);
+      for(let i=0;i<n;i++)center.add(rig.muzzleWorld(mount,tip,i));
+      center.divideScalar(n);
+    }
     view.lensHeight=center.y;
     view.focusOn(center.x,center.z,zoom,true);
     if(capture)render.call(view,count);
@@ -92,13 +111,24 @@ window.record=async(id,{first,second},samples,yaw,scale)=>{
       // between them but report the exact active muzzle for each frame.
       const rig=view.bu.get(subject.id).rig;
       const tube=view.lastBarrel.get(subject.id*16+mount)??0;
-      const muzzle=rig.muzzleWorld(mount,tip,tube).toArray();
+      const muzzle=rig.muzzleWorld(mount,tip,tube)?.toArray();
       rig.muzzleDir(mount,dir,tube);
       const ndc=center.clone().project(view.camera);
-      if(!(Math.abs(ndc.x)<.08 && Math.abs(ndc.y)<.08))throw Error(id+' muzzle out of frame');
+      if(take==='muzzle'&&!(Math.abs(ndc.x)<.08 && Math.abs(ndc.y)<.08))throw Error(id+' muzzle out of frame');
       const aperture=(rig.turrets[mount].boreDiameter??0)*rig.root.scale.x;
+      const receiver=view.bu.get(target.id);
+      const plate=receiver?.impact?.socket;
+      const hit=plate && {mesh:plate.mesh,world:plate.pose(receiver.rig).toArray(),age:view.time-receiver.impact.time};
+      const column=view.fx.group.getObjectByName('beam-ribbons')?.geometry;
+      const lines=Array.from({length:column?.instanceCount??0},(_,index)=>{
+        const start=new Vector3().fromBufferAttribute(column.getAttribute('iA'),index);
+        const end=new Vector3().fromBufferAttribute(column.getAttribute('iB'),index);
+        return {start:start.toArray(),end:end.toArray(),tipDistance:start.distanceTo(tip),
+          angle:dir.angleTo(end.sub(start))*180/Math.PI};
+      });
       stats.push({f,tick:battle.tick,sample,fire:sample===0&&triggered(id),tube,muzzle,dir:dir.toArray(),
-        aperture,pupilPixels:aperture*k});
+        aperture,pupilPixels:aperture*k,focus:center.toArray(),lines,hit,
+        hp:target.hp,hits:sample?[]:battle.events.filter(e=>e.t==='hit'&&e.unit===target.id)});
       await window.saveShot(id,f,canvas.toDataURL('image/jpeg',.96));
     }
     return stats;
