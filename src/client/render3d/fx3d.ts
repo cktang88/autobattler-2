@@ -2156,7 +2156,7 @@ export class Fx3D {
     this.channels.ignite(ax,ay,az,bx,by,bz,color,w,life,core,emitter,options);
     // Refreshing a lock must not restart the flash, the point lights
     // or the ejection of hot metal. The channel services all three.
-    if (options.profile===BeamProfile.Focus || options.openEnd) return;
+    if (options.profile===BeamProfile.Focus || options.openEnd || options.elapsed) return;
     const spill = this.beamSpill;
     spill[0] = spill[4] = color.r;
     spill[1] = spill[5] = color.g;

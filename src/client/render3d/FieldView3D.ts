@@ -123,7 +123,12 @@ interface UView {
   rig: Rig;
   posePass?: number;
   gunOnly?:boolean;
-  fireLines?: ({point:THREE.Vector3; until:number; cutting?:boolean; held?:boolean; piercing?:boolean; lastTubeTick?:number; railRound?:number; tube:number; arc:boolean; target?:number; dx?:number; dz?:number; height?:number; terminal?:ArmorSocket; release?:Release}|undefined)[];
+  fireLines?: ({
+    point:THREE.Vector3; until:number; cutting?:boolean; held?:boolean; piercing?:boolean;
+    sampleTick?:number; live?:()=>number|undefined;
+    lastTubeTick?:number; railRound?:number; tube:number; arc:boolean; target?:number;
+    dx?:number; dz?:number; height?:number; terminal?:ArmorSocket; release?:Release;
+  }|undefined)[];
   locks?: PlateTarget[];
   /** A moving torso or banking wing carries each trunnion with it. */
   bearings?: {pin:Readonly<{x:number;y:number}>; point:THREE.Vector3}[];
@@ -1407,6 +1412,7 @@ export class FieldView3D implements BattleView {
     // a big jump (SKIP to the end) is shown as-is: units that died unseen leave their hulks
     let jump = false;
     const newTick = battle.tick !== this.lastTick;
+    const catchUp = newTick && battle.tick > 0 && (this.lastTick<0 || battle.tick-this.lastTick>(this.usePush?2:1));
     if (newTick) {
       this.fx.syncGroundFire(battle.groundFires);
       const n = battle.tick - this.lastTick;
@@ -1497,6 +1503,7 @@ export class FieldView3D implements BattleView {
       this.shotFrom.clear(); this.lastBlast = null;
       if (!this.muted && events.length) try { battleSfx(events); } catch { /* audio optional */ }
     }
+    if(catchUp)this.resumeBeams(byId);
     if (this.director && this.cam.userAt !== this.directorInput) this.setDirector(false);
     if (this.director && !battle.done) {
       const shot = this.director.shot(battle, this.viewerSide, dt);
@@ -1670,7 +1677,7 @@ export class FieldView3D implements BattleView {
     // Continuous rays keep feeding the same wound between damage ticks,
     // even when a walking knee has edged closer on the opposite side.
     const line=shooter.fireLines?.[slot];
-    if(line && (line.cutting || (line.held && line.until>=this.time)) && line.target===victim.id && line.terminal &&
+    if(line && (line.cutting || (line.held && (line.until>=this.time || line.live?.()!==undefined))) && line.target===victim.id && line.terminal &&
        withinStops(shooter.rig,slot,_pin,line.terminal.pose(target)) &&
        (ceiling===undefined || line.terminal.point.y<=ceiling))return line.terminal;
     if(!surveyPlate(target,this.cam.k,optical))return;
@@ -1687,7 +1694,7 @@ export class FieldView3D implements BattleView {
     if (v.posePass===this.posePass) return;
     v.posePass=this.posePass;
     if (v.fireLines) for (const line of v.fireLines) {
-      if (!line?.terminal || line.release || line.target===undefined || line.until<this.time) continue;
+      if (!line?.terminal || line.release || line.target===undefined || (line.until<this.time && line.live?.()===undefined)) continue;
       const receiver=byId.get(line.target);
       if (receiver?.alive) this.poseLinked(receiver,dt,byId);
     }
@@ -2036,10 +2043,11 @@ export class FieldView3D implements BattleView {
       const plate=def?.projectile==='flame' && !u.stun && !u.disarm &&
         (m.aimHeight!==undefined || (byId.get(m.target)?.stats.size??0)>=4) &&
         this.fedPlate(u.id*16+i,byId.get(m.target));
-      const lit=line?.cutting && m.focus!==undefined && m.target===line.target && byId.get(m.target)?.alive;
+      const lit=line?.live ? line.live()!==undefined :
+        line?.cutting && m.focus!==undefined && m.target===line.target && byId.get(m.target)?.alive;
       // Match the lost-lock release in BeamChannels. The cooling scar
       // persists on the old victim, while the unlit arm is free to move.
-      if(line?.cutting)line.until=lit ? this.time+.045 : Math.min(line.until,this.time+.045);
+      if(line?.cutting || line?.live)line.until=lit ? this.time+.045 : Math.min(line.until,this.time+.045);
       if(line?.piercing && (m.target!==line.target || u.disarm>0 || u.stun>0 || !byId.get(m.target)?.alive))
         line.until=-1;
       if (plate) {
@@ -4348,7 +4356,21 @@ export class FieldView3D implements BattleView {
     }
   }
 
-  private handleEvent(e: BattleEvent, byId: Map<number, SimUnit>, sharedBlast = false, drop?:DropCue): void {
+  /** The event queue discards old flashes after a seek. Restore only
+   * active optical paths. Do not replay a hit, launch, sound or recoil. */
+  private resumeBeams(byId:Map<number,SimUnit>) {
+    for(const u of byId.values())if(u.alive)for(let i=0;i<u.mounts.length;i++){
+      const state=u.mounts[i].transmission;
+      if(!state || !byId.get(state.target)?.alive)continue;
+      if(this.bu.get(u.id)?.fireLines?.[i]?.sampleTick===state.tick)continue;
+      if(state.rail)this.railOrigin={...state.rail,receiver:this.bu.get(state.target)?.rig};
+      this.handleEvent(state.beam,byId,false,undefined,true);
+      this.railOrigin=undefined;
+    }
+    this.shotFrom.clear();
+  }
+
+  private handleEvent(e: BattleEvent, byId: Map<number, SimUnit>, sharedBlast = false, drop?:DropCue, resumed=false): void {
     const fx = this.fx;
     switch (e.t) {
       case 'fire': {
@@ -4369,7 +4391,7 @@ export class FieldView3D implements BattleView {
         // A damage tick on a live cutter is neither a new discharge
         // nor a request to switch barrels, kick, or reload a magazine.
         const line=v.fireLines?.[e.mount];
-        const continuing=line?.held && line.target===e.target && line.until>=this.time;
+        const continuing=line?.held && line.target===e.target && (line.until>=this.time || line.live?.()!==undefined);
         if (st.fam==='focus' || st.fam==='plasma' || continuing) {
           this.lastBarrel.set(key,continuing?line.tube:0);
           break;
@@ -4491,7 +4513,7 @@ export class FieldView3D implements BattleView {
           // optical contact so a cutting beam and its breakout agree.
           const v=this.bu.get(end.target);
           const old=mount===undefined ? undefined : shooter?.fireLines?.[mount];
-          const cutting=old && (old.cutting || (old.held && old.until>=this.time)) &&
+          const cutting=old && (old.cutting || (old.held && (old.live || old.until>=this.time))) &&
             old.target===end.target ? old.terminal : undefined;
           if(v?.posed && !v.rig.inFormation && (v.rig.S>=4 || cutting || surveyPlate(v.rig,this.cam.k,true))){
             // The fatal tick arrives after the target is marked dead.
@@ -4534,6 +4556,19 @@ export class FieldView3D implements BattleView {
         const sustained = (profile===BeamProfile.Focus || profile===BeamProfile.Thermal || profile===BeamProfile.Drain ||
           profile===BeamProfile.Frost || profile===BeamProfile.Corrosion || lock!==undefined)
           && interval && interval <= .26 && unit !== undefined && mount !== undefined && target !== undefined;
+        const source = unit===undefined ? undefined : byId.get(unit);
+        const station = sustained ? source?.mounts?.[mount] : undefined;
+        const state = station?.transmission;
+        const active = state && state.target===target && state.beam===e ? state : undefined;
+        const receiverUnit = sustained ? byId.get(target) : undefined;
+        // The rig and the optical envelope share one lock. Wall time
+        // continues to pass at quarter speed or while the game is paused.
+        const live = station && (active || profile===BeamProfile.Focus) ? () => {
+          if(!source?.alive || !receiverUnit?.alive || station.target!==target ||
+              (active && station.transmission?.start!==active.start))return;
+          return profile===BeamProfile.Focus ? station.focus : 0;
+        } : undefined;
+        const elapsed=active ? Math.max(0,(this.battle?.tick??active.tick)-active.start)*DT : 0;
         let branch:THREE.Vector3|undefined;
         if (e.splitFrom!==undefined) {
           // This is the primary target's ID even if it died or its beam
@@ -4550,7 +4585,8 @@ export class FieldView3D implements BattleView {
           const lines=shooter.fireLines??=[];
           const victim=sightTarget===undefined ? undefined : byId.get(sightTarget);
           const c=victim ? this.drawnAt(victim) : undefined;
-          lines[mount]={point:sight,terminal,tube,arc:false,held:!!sustained,cutting:st.fam==='focus',piercing:through && lock!==undefined,height:through?sight.y:e.aimHeight,
+          lines[mount]={point:sight,terminal,tube,arc:false,held:!!sustained,live,sampleTick:active?.tick,
+            cutting:st.fam==='focus',piercing:through && lock!==undefined,height:through?sight.y:e.aimHeight,
             until:this.time+(st.fam==='rail'?.055:beamDuration(life,sustained?interval:undefined)), target:sightTarget,
             dx:c ? (through?sight.x:end.x)-c.x : 0, dz:c ? (through?sight.z:end.y)-c.y : 0};
         }
@@ -4574,7 +4610,6 @@ export class FieldView3D implements BattleView {
         // Events arrive before poseUnit. Resolve again after posing and
         // during recoil. A pooled rig must never drag a beam to a new unit.
         const lens = m ?? new THREE.Vector3();
-        const source = unit===undefined ? undefined : byId.get(unit);
         // Translate the last aperture with its owner while culled. A
         // moving carrier must not leave its end of the beam behind.
         let dx=source ? sx-source.x : 0, dz=source ? sz-source.y : 0;
@@ -4593,12 +4628,7 @@ export class FieldView3D implements BattleView {
         const feed=st.def?.slow && unit!==undefined && mount!==undefined ? unit*16+mount : undefined;
         const intercepted=e.shieldHit;
         const contact = runout??this.armorContact(end,byId,e.moduleId,feed,terminal,intercepted,rk,e.aimHeight,energy);
-        const heldFocus = st.fam==='focus' && unit!==undefined && mount!==undefined && target!==undefined
-          ? () => {
-            const src=this.battle?.units[unit], m=src?.mounts[mount];
-            return src?.alive && m?.target===target && this.battle?.units[target]?.alive ? m.focus : undefined;
-          } : undefined;
-        const twin=heldFocus && mount!==undefined && unit!==undefined
+        const twin=live && st.fam==='focus' && mount!==undefined && unit!==undefined
           ? (out:THREE.Vector3)=>this.posedRig(unit)?.muzzleWorld(mount,out,1)??null : undefined;
         const blocked = () => mount!==undefined && (!!this.posedRig(unit)?.blocked(mount) ||
           (lock!==undefined && (!source?.alive || source.disarm>0 || source.stun>0 ||
@@ -4640,7 +4670,7 @@ export class FieldView3D implements BattleView {
           const diameter=iris && sourceRig ? iris*sourceRig.root.scale.x : 0;
           const {width,gain}=beamGauge(st.def,s,diameter,energy,rk);
           fx.beam(x,y,z,hx,hy,hz,col,branch ? width*.73 : width,life,bs.wob,1.8,emitter,{
-            target,contact,profile,blocked,occluded,heldFocus,twin,focus:rk,intercepted,
+            target,contact,profile,blocked,occluded,heldFocus:live,twin,focus:rk,intercepted,elapsed,
             openEnd:st.fam==='plasma' && end.target===undefined,
             output:st.flash*(.48+.59*Math.sqrt(st.s))*(st.fam==='void'?1.28:1),
             focusScale,gain,split:!!branch,aperture:branch ? undefined : diameter,
@@ -4649,6 +4679,7 @@ export class FieldView3D implements BattleView {
             tail:st.fam === 'pd' || st.fam === 'heal' || st.fam==='plasma' ? 0 :
               st.fam === 'focus' ? .62 : st.fam === 'void' ? .29 : .205,
           });
+          if(resumed)return;
           if(crossings?.length)this.crossArmor(crossings,st,aperture??new THREE.Vector3(x,y,z),
             new THREE.Vector3(hx,hy,hz));
           if(intercepted){

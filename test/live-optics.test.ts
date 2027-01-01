@@ -1,0 +1,75 @@
+import assert from 'node:assert/strict';
+import {test} from 'node:test';
+import {type InstancedBufferGeometry} from 'three';
+import {installation, rangeTarget} from '../scripts/3d/arsenal.ts';
+import {BeamChannels} from '../src/client/render3d/beamChannels.ts';
+import {FieldView3D} from '../src/client/render3d/FieldView3D.ts';
+import {Fx3D} from '../src/client/render3d/fx3d.ts';
+import {MODULE_BY_ID} from '../src/shared/parts.ts';
+import {Battle} from '../src/shared/sim/battle.ts';
+import {DT} from '../src/shared/sim/types.ts';
+
+// Join between two samples, after even the catch-up queue has dropped
+// the last ignition. Use real attack, sight and shader submission code.
+// Omit the 3D mesh to exercise the off-camera emitter fallback.
+function resume(id:string, level:number) {
+  const b=new Battle({seed:13,sides:[{designs:[],units:[]},{designs:[],units:[]}]});
+  const design=installation(id,id==='plasma'?'warlord':undefined);
+  b.spawnBlock(0,1,design,level,[{x:48,y:52}]);
+  b.spawnBlock(1,2,rangeTarget(false),3,[{x:48,y:47-MODULE_BY_ID.get(id)!.range!}]);
+  const [u,other]=b.units,slot=design.mounts.indexOf(id),gun=u.mounts[slot];
+  while(!b.done && b.tick<180){
+    b.step();
+    const state=gun.transmission;
+    if(state && b.tick-state.start>=22 && b.tick-state.tick>=2)break;
+  }
+  const ray=gun.transmission;
+  assert.ok(ray && b.tick-ray.tick>=2,id);
+  const channels=new BeamChannels({value:.002});
+  const geometry=channels.mesh.geometry as InstancedBufferGeometry;
+  let hits=0;
+  const hit=()=>hits++;
+  const views=b.units.map(()=>({rig:{L:3,W:3,S:2,height:2}}));
+  const byId=new Map(b.units.map(x=>[x.id,x]));
+  const view=Object.assign(Object.create(FieldView3D.prototype),{
+    battle:b,bu:new Map(views.map((v,i)=>[i,v])),cam:{k:8},time:0,curTick:b.tick,alpha:1,
+    shotFrom:new Map(),lastBarrel:new Map(),curU:new Map(),prevU:new Map(),afterPose:[],
+    spanOutside:()=>false,unitHeight:()=>1,armorContact:()=>undefined,railElevation:()=>1,
+    crossArmor:hit,fx:{channels,beam:Fx3D.prototype.beam,stripPlate:hit,burnHit:hit}
+  });
+  try {
+    view.resumeBeams(byId);
+    view.resumeBeams(byId);
+    assert.equal(view.afterPose.length,1,id+' already has a lock');
+    view.afterPose[0]();
+    assert.equal(hits,0,id+' repeated its hit');
+    const sight=view.bu.get(u.id).fireLines[slot];
+    // A piercing lance keeps the end of its path free beyond the hull.
+    assert.equal(sight.target,id==='plasma'?undefined:other.id,id);
+    const power=geometry.getAttribute('iPower'), phase=geometry.getAttribute('iPhase');
+    // A paused view continues to render for much longer than a pulse.
+    for(let i=0;i<120;i++){
+      channels.update(1/60,1);
+      assert.equal(geometry.instanceCount,1,id);
+      assert.ok(Math.abs(power.getX(0)-1)<.001,id+' reignited or went dark');
+      assert.ok(phase.getX(0)>=(b.tick-ray.start)*DT,id);
+      assert.equal(sight.live(),gun.focus??0);
+    }
+    const width=geometry.getAttribute('iA').getW(0);
+    b['ints'][u.id].disarmDmg=u.maxHp*1.2;
+    b.step();
+    assert.equal(sight.live(),undefined);
+    for(let frame=0;frame<4;frame++)channels.update(1/60,1);
+    if(geometry.instanceCount)assert.equal(power.getX(0),0,id+' kept burning after disarm');
+    return width;
+  } finally {
+    channels.dispose();
+  }
+}
+
+test('replay entry restores one steady beam at its real output without repeating the hit',()=>{
+  for(const id of ['heatray','leech','entropy','slowbeam','plasma','annihilator','twinlaser']){
+    const stock=resume(id,1),upgraded=resume(id,3);
+    assert.ok(stock>0 && upgraded>stock,id);
+  }
+});

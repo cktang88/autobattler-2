@@ -40,8 +40,12 @@ export interface BeamOptions {
   /** Relative discharge energy. Independent of how a lens fits the mount. */
   output?: number;
   split?: boolean;
+  /** Age at a replay seek or catch-up. Rejoining a live beam must not
+   * repeat the pump flash or reset the shape of the hot core. */
+  elapsed?: number;
   /** Read the live lock between damage ticks, including slow-motion and
-   * paused playback. Undefined means the target has been released. */
+   * paused playback. Unfocused emitters hold at zero. Undefined means
+   * the target has been released. */
   heldFocus?: () => number | undefined;
   twin?: (out:T.Vector3) => T.Vector3 | null;
   /** Only repeating emitters have a key. Split rays remain independent. */
@@ -455,7 +459,7 @@ export class BeamChannels {
     if (this.active.length >= CAP) this.unlink(this.active.shift()!);
     const f: Channel = {
       a:new T.Vector3(ax,ay,az), b:new T.Vector3(bx,by,bz), color:color.clone(), width, core,
-      life:beamDuration(life,options.interval), age:0, since:0,
+      life:beamDuration(life,options.interval), age:options.elapsed??0, since:0,
       focus:options.focus??0, seed:(.69+this.serial++*2.399963)%6.283, emitter, options
     };
     this.active.push(f);
