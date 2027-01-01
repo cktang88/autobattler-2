@@ -60,7 +60,7 @@ function bounds(rig) {
 
 // Measure the posed vehicle, including its moving barrels, in clip space.
 // Hold framing during recoil. Refitting on every shot hides the kick.
-function frame(rig,fill,opponent) {
+function frame(rig,fill,opponent,leadX=0) {
   const origin = rig.root.position.clone();
   const center = origin.clone();
   center.y += rig.midY;
@@ -87,7 +87,7 @@ function frame(rig,fill,opponent) {
     if (box.isEmpty()) throw Error('Empty projection');
     const mid = box.getCenter(new Vector3());
     const size = box.getSize(new Vector3());
-    const dx = .5*cam.vw*mid.x/cam.k, dy = .5*cam.vh*mid.y/cam.k;
+    const dx = .5*cam.vw*(mid.x-leadX)/cam.k, dy = .5*cam.vh*mid.y/cam.k;
     center.add(new Vector3(dx,dy,0).applyQuaternion(camera.quaternion));
     k = cam.k * fill * 2 / Math.max(size.x,size.y);
   }
@@ -199,6 +199,9 @@ window.film = ({key, team, seed, frames, sub=1, angle, quality, poseOnly, after=
   // Looking across Citadel's two staggered stations projects the forward
   // muzzle over the opposite turret. Expose the active tube and the gap.
   const close = design.chassis==='citadel' ? -.29 : design.chassis==='mantis' ? -.33 : .58;
+  // Reserve ~7% of the frame ahead of a forward cannon for propellant
+  // escaping past the muzzle brake. Keep the view fixed during recoil.
+  const leadX = angle==='close' && ['cannon75','cannon','twin120'].includes(design.mounts[primary]) ? .135 : 0;
   below=angle==='belly';
   const rotation = {top:0, duel:duelYaw, close, rear:-.61, side:0, belly:.28};
   const yaw = tactical ? Math.PI*team : facing + Math.PI + rotation[angle];
@@ -233,7 +236,7 @@ window.film = ({key, team, seed, frames, sub=1, angle, quality, poseOnly, after=
         tracking = tactical ? {
           offset:new Vector3(0,rig.midY,0),
           k:Math.min(19,cam.vh*.64/Math.max(rig.L,rig.W,rig.height)),
-        } : frame(rig,(opponent ? .844 : below ? .6 : fill)*zoom,opponent);
+        } : frame(rig,(opponent ? .844 : below ? .6 : fill)*zoom,opponent,leadX);
       }
       const at = rig.root.position;
       lift = at.y + tracking.offset.y;
