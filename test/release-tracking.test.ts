@@ -9,6 +9,8 @@ import {CHASSIS_BY_ID,MODULE_BY_ID} from '../src/shared/parts.ts';
 import {Battle} from '../src/shared/sim/battle.ts';
 import {DT} from '../src/shared/sim/types.ts';
 import {railCrossing,railRunout} from '../src/client/render3d/railCrossing.ts';
+import {BeamChannels} from '../src/client/render3d/beamChannels.ts';
+import {Fx3D} from '../src/client/render3d/fx3d.ts';
 
 test('a loaded trunnion acquires the same armor and elevation it fires at',ctx=>{
   const globals=globalThis as {document?:unknown}, old=globals.document, previous=foundryEnabled();
@@ -31,7 +33,7 @@ test('a loaded trunnion acquires the same armor and elevation it fires at',ctx=>
   // swings nearer than the panel the cutter is still burning through.
   for(const [hull,id,extra,shots] of [
     ['titan','annihilator',5,1],['titan','annihilator',8,15],
-    ['warlord','plasma',5,5],['lance','massdriver',5,1],
+    ['warlord','plasma',5,5],['bastion','plasma',5,5],['lance','massdriver',5,1],
   ] as const){
     const mount=hull==='warlord'?1:0;
     const shooter=design(hull,mount?[null,id]:[id]), target=design('titan',[null,null,null,'reactive']);
@@ -40,20 +42,22 @@ test('a loaded trunnion acquires the same armor and elevation it fires at',ctx=>
     battle.spawnBlock(0,1,shooter,1,[{x:48,y:52}]);
     battle.spawnBlock(1,2,target,1,[{x:48,y:52-MODULE_BY_ID.get(id)!.range!-extra}]);
     const byId=new Map(battle.units.map(u=>[u.id,u]));
+    const channels=new BeamChannels({value:.001});
     const view=Object.assign(Object.create(FieldView3D.prototype),{
       battle,viewerSide:0,time:0,cam:{k:50},alpha:1,prevU:new Map(),curU:new Map(),bu:new Map(),
-      layer:{acquire:layer.acquire.bind(layer),submit:noop},fx:{lod:0,primeProjector:noop,trackDust:noop},
+      layer:{acquire:layer.acquire.bind(layer),submit:noop},hitBudget:0,ruts:{stamp:noop},
+      fx:{channels,beam:Fx3D.prototype.beam,lod:0,primeProjector:noop,trackDust:noop},
       offscreen:()=>false,trackVis:noop,heat:noop,drawShield:noop,drawBars:noop,farRank:noop,
       lastBarrel:new Map(),shotFrom:new Map(),shotBarrels:new Map(),afterPose:[],muzzleQueue:[],
     });
-    let count=0, socket:object|undefined, before:Vector3|undefined;
+    let count=0, socket:object|undefined, before:Vector3|undefined, age=0;
     for(let frame=0;frame<300 && count<shots;frame++){
       let endpoint:Vector3|undefined;
       if(frame%3===0){
         battle.step();
         view.curTick=battle.tick;
         if(!frame)for(const u of battle.units)view.bu.set(u.id,view.acquireActor(u));
-        for(const e of battle.events)if(e.t==='fire'||e.t==='beam'){
+        for(const e of battle.events)if(e.t==='fire'||e.t==='beam'||(id==='plasma' && e.t==='hit')){
           view.handleEvent(e,byId);
           if(e.t==='beam')endpoint=new Vector3(e.x2,0,e.y2);
         }
@@ -71,6 +75,9 @@ test('a loaded trunnion acquires the same armor and elevation it fires at',ctx=>
           assert.ok(line.terminal,label+' no surface');
           socket??=line.terminal;
           assert.equal(line.terminal,socket,label+' changed panels');
+        }else if(hull==='bastion'){
+          assert.equal(line.target,1,label+' no low plate');
+          assert.ok(line.terminal && line.point.y<=line.height,label+' ignored clearance');
         }else{
           assert.equal(line.target,undefined,label+' piercing line grabbed a unit');
           assert.equal(line.point.x,endpoint.x,label);
@@ -84,11 +91,27 @@ test('a loaded trunnion acquires the same armor and elevation it fires at',ctx=>
         }
         count++;
       }
+      if(id==='plasma' && count){
+        for(const emit of view.afterPose) emit();
+        channels.update(DT/3,1);
+        const g=channels.mesh.geometry;
+        assert.equal(g.instanceCount,1,hull+' flickered between pulses');
+        assert.ok(g.getAttribute('iPhase').getX(0)>age,'restarted ignition');
+        age=g.getAttribute('iPhase').getX(0);
+        assert.equal(g.getAttribute('iPower').getW(0),0,'false hit at maximum range');
+        if(endpoint)assert.equal(view.bu.get(1).impact?.time,view.time,hull+' passed between legs');
+      }
       before=axis;
       view.time+=DT/3;
       view.afterPose.length=view.muzzleQueue.length=0;
     }
     assert.equal(count,shots,id);
+    if(id==='plasma'){
+      battle.units[0].disarm=.5;
+      channels.update(DT/3,1);
+      assert.equal(channels.mesh.geometry.instanceCount,0,'disarmed lance still firing');
+    }
+    channels.dispose();
     for(const v of view.bu.values())layer.release(v.rig);
   }
 });

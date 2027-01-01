@@ -228,19 +228,24 @@ const fragment = /* glsl */ `
         // A magnetically pinched plasma column. Narrow the core just
         // outside the nozzle, then let two ion-rich layers slip apart.
         // The wave travels through the gas without moving the aim line.
-        float pinch=smoothstep(.0,.062,x);
-        // Integrate a sub-pixel filament over the pixel footprint. The
-        // detached ion skin only resolves at medium and close range.
-        float physical=1./(3.36-.4*pinch);
-        float filterWidth=.69/max(.60,vSigma);
-        float width=sqrt(physical*physical+filterWidth*filterWidth);
+        // Keep the white spine broad enough to read alongside a pulse
+        // laser. The vertex filter already integrated the pixel footprint.
+        // Advect compression cells at a world speed, not a fraction of
+        // the range. Only the vapor slips sideways from the bore axis.
+        float s=x*vDrive.z;
+        float pinch=smoothstep(.02,.74,s);
+        float train=sin(6.8*s-31.*age+phase+eddy*.84);
+        float shock=gauss((train+.83)*4.1)*aa;
+        float width=mix(.81,1.12,pinch)-(.17*shock+.09*eddy)*aa;
         float arc=gauss(y/width);
-        float gas=gauss(y*1.19)*(.67+.27*eddy*aa);
-        float rim=gauss((abs(y)-1.57-.64*eddy*aa)/width)*macro;
-        vec3 vapor=vec3(.62,.032,1.);
-        light=vec3(1.,.91,1.)*arc*power*mix(1.1,1.71,macro);
-        light+=vapor*(gas*power*.58+rim*aa*.53*power);
-        light+=vHalo*mix(vapor,dye,.24)*vPower.y*(sheath*.24+veil*.046*scatter);
+        float crosswind=sin(s*11.-age*47.+eddy*2.)*.21+eddy*.39;
+        float r=abs(y-aa*crosswind*pinch);
+        float gas=gauss(r*.49)*(.73+.17*eddy*aa+.35*shock);
+        float rim=gauss((r-2.31-.54*train*aa)*2.2)*aa;
+        vec3 vapor=vec3(.32,.031,1.);
+        light=vec3(1.,.92,1.)*arc*power*(1.98+.47*shock);
+        light+=vapor*gas*power*.94+mix(vapor,dye,.81)*rim*macro*(.19+.17*train)*power;
+        light+=vHalo*mix(vapor,dye,.62)*vPower.y*(sheath*.29+veil*.122*scatter);
         if(vPower.w<=0.)light*=1.-smoothstep(.85,1.,x);
       }
       // A diffraction pair on prism paths. Separate the lobes only when
@@ -502,8 +507,9 @@ export class BeamChannels {
       if(illuminate && aperture && lens>.01 && step>0){
         // One pressure release after ignition, then a much slower purge
         // on continuous projectors. Use channel time, never damage ticks.
+        const purge=profile===BeamProfile.Plasma ? 2.2 : 5;
         const vent=(lastAge<.042 && f.age>=.042) ||
-          (!!interval && Math.floor(f.age*5)>Math.floor(lastAge*5));
+          (!!interval && Math.floor(f.age*purge)>Math.floor(lastAge*purge));
         illuminate(f,twin,lens,vent);
       }
       optic.setXYZW(n,twin.x-f.a.x,twin.y-f.a.y,twin.z-f.a.z,load);

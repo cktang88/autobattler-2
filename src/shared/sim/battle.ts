@@ -2122,6 +2122,14 @@ export class Battle {
       // Do not consume a round, reset a reload or apply hitscan damage.
       if (m.aimHeight !== undefined) m.aimHeight=undefined;
       w.masked = !!t && this.masked(u,w,t,ax,ay,m);
+      // A low gun approaching a tall walker needs to start traversing
+      // toward the clear leg before release. A dry lay never grants
+      // a target, blocks the drive or opens fire outside range.
+      if (!t && w.preaim>=0 && w.lanes && !u.flying) {
+        const closing=units[w.preaim];
+        if (closing.stats.size>=4 && !closing.flying)
+          this.masked(u,w,closing,closing.x,closing.y,m);
+      }
       if (w.masked) {
         w.blockedBearing=Math.atan2(ay-u.y,ax-u.x);
         w.blockedRange=Math.hypot(ax-u.x,ay-u.y)*(u.stats.size>=4 ? .86 : 1);
