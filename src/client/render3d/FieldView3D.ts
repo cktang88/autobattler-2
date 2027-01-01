@@ -1,4 +1,5 @@
 import { driveTrail } from './driveTrail.ts';
+import { AirframeContact } from './airframeContact.ts';
 import { RepulsorWake } from './repulsorWake.ts';
 import { crushSole, footfallDust, shoeLead } from './shoe-contact.ts';
 import { CutScar, PlateLight } from '../proto3d/foundry/cutScar.ts';
@@ -180,6 +181,7 @@ interface UView {
 interface DmgPt { x: number; y: number; z: number; mount: number; kind: WispKind; rate: number; size: number; order: number; engine?:boolean; socket?:ArmorSocket }
 /** a burning aircraft falling out of the sky (the sim already removed it): flown by the view until it hits the ground */
 interface Faller {
+  shell: AirframeContact;
   rig: Rig; x: number; y: number; z: number; vx: number; vy: number; vz: number;
   yaw: number; pitch: number; roll: number; wy: number; wp: number; wr: number;
   heli: boolean; S: number; lv: WreckLevel; kind: DeathKind; t: number; g: number; fire: number; paint?: [number, number, number];
@@ -3964,7 +3966,7 @@ export class FieldView3D implements BattleView {
     rig.root.rotation.order = 'YXZ';
     this.fallers.push({
       rig, x: p.x, y: p.y, z: p.z, vx, vy: heli ? R0(-0.3, 0.3) : R0(0.2, 0.8), vz,
-      yaw: ang, pitch: 0, roll: 0,
+      shell:new AirframeContact(rig), yaw: -rig.root.rotation.y, pitch: 0, roll: 0,
       wy: heli ? R0(2.5, 4) * (Math.random() < 0.5 ? -1 : 1) : R0(-0.4, 0.4),
       wp: heli ? R0(-0.3, 0.3) : -R0(0.5, 0.9), wr: heli ? R0(-0.6, 0.6) : R0(1.4, 3.2) * (Math.random() < 0.5 ? -1 : 1),
       heli, S: rig.S, lv, kind: e.kind, t: 0, g: heli ? 5.5 : 3.6, fire: lv === 0 ? 0.6 : 1, paint,
@@ -3987,26 +3989,6 @@ export class FieldView3D implements BattleView {
       f.yaw += f.wy * dt; f.roll += f.wr * dt;
       f.pitch = Math.max(-1.1, f.pitch + f.wp * dt);
       f.fire = Math.min(1, f.fire + dt * 0.8);
-      const ground = .05 + (this.surface?.height(f.x,f.z) ?? 0);
-      if (f.y <= ground) {
-        // impact: a second, bigger blast, dirt thrown up, the wreck left nose-in where it came down
-        if (!this.offscreen(f.x, f.z, 4)) {
-          fx.explosion(f.x, f.z, 0.55 + f.S * 0.45, 'fire', 0, true, 1, f.paint);
-          fx.dirtGeyser(f.x, f.z, 0.5 + f.S * 0.3);
-          fx.shockwave(f.x, f.z, 0.4 + f.S * 0.25);
-          // the wreck slamming in is a second boom (the death event only shook for the burst at altitude)
-          this.shake.add(f.x, f.z, 0.7 + f.S * 0.4);
-        }
-        this.fallers.splice(i, 1);
-        const lv: WreckLevel = f.lv >= 2 ? 2 : 1;
-        const sp = Math.hypot(f.vx, f.vz);
-        // jets plough a little way on and dig their nose in; helicopters drop flat and break up
-        if (!f.heli && sp > 0.5) { f.x += (f.vx / sp) * 0.4; f.z += (f.vz / sp) * 0.4; }
-        fx.scorchMark(f.x, f.z, 0.5 + f.S * 0.35);
-        this.toWreck(-1, rig, f.x, f.z, f.yaw, lv, 'explosive', false, f.heli ? 0 : -0.22);
-        continue;
-      }
-      if (this.offscreen(f.x, f.z, rig.radius + 4, f.y + rig.midY)) continue;
       rig.root.position.set(f.x, f.y, f.z);
       rig.root.rotation.set(f.roll, -f.yaw, f.pitch);
       if (rig.tpl.fanStep) rig.driveDucts(this.time, dt, f.t);
@@ -4015,6 +3997,20 @@ export class FieldView3D implements BattleView {
       rig.plateLight=undefined;
       rig.tr = 0.42 + fl; rig.tg = 0.36 + fl * 0.5; rig.tb = 0.33;
       rig.update(dt);
+      // A rolled wing or the nose reaches the surface before the centre
+      // of the fuselage. Trace both between frames, even at low frame rates.
+      const visible=!this.offscreen(f.x,f.z,rig.radius+4,f.y+rig.midY);
+      const shell=f.shell;
+      shell.sweep(this.surface);
+      if(visible)for(const [id,v] of this.bu){
+        if(v.posed && !v.rig.flying && !this.battle?.units[id]?.cloaked)shell.intercept(v.rig);
+      }
+      if(shell.fraction<=1){
+        this.fallers.splice(i,1);
+        this.crash(f,visible);
+        continue;
+      }
+      if(!visible)continue;
       this.layer.submit(rig, 'normal');
       // fire and smoke streaming off it (laid along the path so a fast jet leaves a continuous trail)
       const n = Math.min(4, Math.ceil(dt * 50 * this.fx.lod));
@@ -4023,6 +4019,33 @@ export class FieldView3D implements BattleView {
         fx.crashTrail(f.x - f.vx * b, f.y + rig.midY - f.vy * b, f.z - f.vz * b, Math.min(2.5, f.S), f.fire);
       }
     }
+  }
+
+  private crash(f:Faller, visible:boolean) {
+    const {at,armor}=f.shell, {x,y,z}=at;
+    const r=.55+f.S*.45, fx=this.fx;
+    if(visible){
+      fx.explosion(x,z,r,'fire',y,true,1,f.paint,!!armor,undefined,false);
+      this.shake.add(x,z,.7+f.S*.4);
+      if(!armor){
+        fx.dirtGeyser(x,z,.5+f.S*.3);
+        fx.shockwave(x,z,.4+f.S*.25);
+      }
+    }
+    // A broken airframe cannot settle inside the moving hull it struck.
+    // Shed the shattered panels at altitude. No second damage event.
+    if(armor){
+      fx.scatter(x,z,y,5+3*f.S,r*1.5,.12+.08*f.S,.55,f.paint);
+      armor.rock(Math.atan2(-f.vz,-f.vx)+armor.root.rotation.y,.13*Math.min(1,f.S/armor.S));
+      this.layer.release(f.rig);
+      return;
+    }
+    // Retain the short slide of a jet along its flight path.
+    const sp=Math.hypot(f.vx,f.vz);
+    const slide=!f.heli && sp>.5 ? .4/sp : 0;
+    fx.scorchMark(x,z,.5+f.S*.35);
+    this.toWreck(-1,f.rig,f.x+f.vx*slide,f.z+f.vz*slide,f.yaw,f.lv>=2 ? 2 : 1,
+      'explosive',false,f.heli ? 0 : -.22);
   }
 
   /* ------------------------------------------------------------------------------------------------ events */
@@ -5751,11 +5774,11 @@ export class FieldView3D implements BattleView {
       if(hit?.finalBody===rig)hit.wreck=damage;
     }
     const deck = charge ? Math.max(.1,charge.pose(rig).y) : wreckDeck(rig);
-    // A pinhole in an elevated hull cannot ignite the road. An
-    // aircraft's eventual ground impact is a separate explosive wreck.
+    // A pinhole in an elevated hull cannot ignite the road. An aircraft
+    // already left its mark where the wing or the nose hit the ground.
     if (!roof && S===1 && kind==='energy' && !rig.flying)
       this.fx.scorchMark(x, y, .7*Math.min(hx,hz));
-    else if (!roof && (kind!=='energy' || lv!==0 || S<3))
+    else if (!roof && !rig.flying && (kind!=='energy' || lv!==0 || S<3))
       this.fx.scorchMark(damage.x, damage.z, Math.max(.18, damage.radius * 1.9));
     this.wrecks.push({ id, rig, x, z: y, smoke, S, fire, damage, charge, seed: damage.seed, hx, hz, deck, lv, smoke0: smoke, ang: angle, born: this.rt * DT });
   }

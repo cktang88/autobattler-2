@@ -91,7 +91,8 @@ test('a falling gunship keeps its visible pose and smoke above the bottom of the
     root: { position: new Vector3(), rotation: new Vector3() },
     tpl: {}, radius: 1, midY: 1, locomote() {}, update() {},
   };
-  view.fallers = [{ rig, t: 0, S: 2, heli: true, x: 0, y: 10, z: -5, g: 10, fire: .5,
+  const shell={sweep(){},intercept(){},fraction:Infinity};
+  view.fallers = [{ rig, shell, t: 0, S: 2, heli: true, x: 0, y: 10, z: -5, g: 10, fire: .5,
     vx: 3, vy: -3, vz: 0, pitch: 0, roll: 0, yaw: 0, wp: 0, wy: 0, wr: 0 }];
   const smoke: number[] = [];
   view.layer.submit = () => {};

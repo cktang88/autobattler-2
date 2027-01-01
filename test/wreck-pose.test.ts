@@ -20,6 +20,7 @@ import { setFoundryEnabled } from '../src/client/foundry-mode.ts';
 import { cripple, updateWreck } from '../src/client/render3d/wreckPose.ts';
 import { WreckHardware } from '../src/client/render3d/wreckHardware.ts';
 import { FieldView3D } from '../src/client/render3d/FieldView3D.ts';
+import { AirframeContact } from '../src/client/render3d/airframeContact.ts';
 import { Fx3D } from '../src/client/render3d/fx3d.ts';
 import { exposedPlate } from '../src/client/render3d/plateTarget.ts';
 import { nearestPlate } from '../src/client/render3d/bore-clearance.ts';
@@ -252,6 +253,76 @@ test('a lethal cutter stays on the collapsing plate and lets go before pooled re
   assert.equal(next,rig);
   assert.equal(hit(),undefined);
   layer.release(next);
+});
+
+test('a rolled bomber hits snow with the wing while its center is still high in the air',()=>{
+  const d:Design={id:'air',name:'Delta',chassis:'deltawing',mobility:'jet',mounts:['clusterbombs']};
+  const rig=layer.acquire(d,0), ground={height:(x:number,z:number)=>.4+.03*x+.05*z};
+  rig.root.rotation.set(Math.PI*.43,.28,-.2,'YXZ');
+  rig.root.position.y=5;
+  rig.update(0);
+  const shell=new AirframeContact(rig);
+  rig.root.position.y=.47;
+  rig.update(0);
+  shell.sweep(ground);
+  assert.ok(shell.fraction>0 && shell.fraction<.94);
+  const at=shell.at;
+  assert.equal(at.y,ground.height(at.x,at.z));
+  assert.ok(5-4.53*shell.fraction>at.y+.6);
+  // The collision point belongs to the actual wing in the interpolated pose.
+  rig.root.position.y=5-4.53*shell.fraction;
+  rig.update(0);
+  const nearest=new THREE.Vector3();
+  assert.ok(nearestPlate(rig.tpl.solids,rig,at,nearest)>=0);
+  assert.ok(nearest.distanceTo(at)<.0001);
+  layer.release(rig);
+});
+
+test('a falling airframe breaks up on armor before the dirt even on a skipped frame',()=>{
+  const d:Design={id:'air',name:'Hornet',chassis:'drone',mobility:'rotor',mounts:['twinmg']};
+  const {view}=fatalContact(d,true);
+  const defender=layer.acquire(tank,0);
+  defender.root.position.set(48,0,31);
+  defender.update(0);
+  view.bu.set(5,{rig:defender,posed:true});
+  const f=view.fallers[0];
+  Object.assign(f,{vy:-25,vx:0,vz:0,wp:0,wr:0,wy:0});
+  let boom=0, scrap=0, road=0;
+  view.shake={add(){}};
+  const dirt=()=>road++;
+  Object.assign(view.fx,{
+    explosion(x:number,z:number,r:number,style:string,y:number,debris:boolean,q:number,paint:unknown,air:boolean){
+      assert.ok(air && y>.15);
+      const point=new THREE.Vector3(x,y,z), nearest=new THREE.Vector3();
+      assert.ok(nearestPlate(defender.tpl.solids,defender,point,nearest)>=0);
+      assert.ok(point.distanceTo(nearest)<.0001);
+      boom++;
+    },
+    scatter(){scrap++;}, scorchMark:dirt, dirtGeyser:dirt, shockwave:dirt,
+  });
+  view.syncFallers(.1);
+  assert.deepEqual([view.fallers.length,view.wrecks.length,boom,scrap,road],[0,0,1,1,0]);
+  layer.release(defender);
+});
+
+test('a wing strike on a hillside leaves the mark at the contact and one grounded wreck',()=>{
+  const d:Design={id:'air',name:'Delta',chassis:'deltawing',mobility:'jet',mounts:['clusterbombs']};
+  const {view,rig}=fatalContact(d,true);
+  const f=view.fallers[0];
+  Object.assign(f,{vy:-14,vx:0,vz:0,wp:0,wr:0,wy:0,roll:1.4});
+  view.surface=new FieldSurface('steppe',STANDARD_FIELD);
+  const marks:number[][]=[];
+  view.shake={add(){}};
+  Object.assign(view.fx,{explosion(){},dirtGeyser(){},shockwave(){},scorchMark(x:number,z:number){marks.push([x,z]);}});
+  view.syncFallers(.1);
+  assert.equal(view.fallers.length,0);
+  assert.equal(view.wrecks.length,1);
+  const {x,y,z}=f.shell.at;
+  assert.deepEqual(marks,[[x,z]]);
+  assert.equal(y,view.surface.height(x,z));
+  assert.ok(Math.hypot(48-x,31-z)>.4);
+  layer.release(rig);
+  view.surface.texture.dispose();
 });
 
 test('a dead gunship carries its fading beam through autorotation using the final position for momentum',()=>{
