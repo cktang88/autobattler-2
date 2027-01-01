@@ -75,6 +75,7 @@ export const RAMPS = {
   /** slow / freeze: icy glints and mist */
   frost: [1.6, 2.4, 3.0, 0.9, 0.7, 1.4, 2.0, 0.6, 0.4, 0.7, 1.0, 0],
   frostMist: [0.78, 0.92, 1.0, 0.42, 0.72, 0.88, 1.0, 0.28, 0.7, 0.85, 0.95, 0],
+  condensate: [.42,.91,1.,.37, .38,.88,1.,.22, .51,.85,.95,0],
   etchant: [1.6,2.6,.22,.84, .71,1.,.11,.57, .27,.24,.04,0],
   oxides: [.58,.67,.21,.62, .39,.37,.18,.48, .18,.18,.16,0],
   /** disarm: amber sputter */
@@ -3136,7 +3137,7 @@ export class Fx3D {
     const nx=dx/len,ny=dy/len,nz=dz/len,plane=Math.hypot(dx,dz);
     const sx=plane>1e-5 ? dz/plane : 1,sz=plane>1e-5 ? -dx/plane : 0;
     const size=Math.sqrt(strike),push=.39+size;
-    const mist=cold ? RAMPS.frostMist : RAMPS.oxides;
+    const mist=cold ? RAMPS.condensate : RAMPS.oxides;
     const shard=cold ? RAMPS.frost : RAMPS.etchant;
     const n=this.lodN(cold?4:3);
     for(let i=0;i<n;i++){
@@ -3147,8 +3148,8 @@ export class Fx3D {
       this.add.emit(x+a*nx,y+a*ny,z+a*nz,u*speed,v*speed,w*speed,R(.21,.41),.14*size,.024,0,3.06,-8,3,shard,this.hdr);
       if(i&1)continue;
       const gust=R(.58,1.16)*push;
-      this.alpha.emit(x+a*u,y+a*v,z+a*w,u*gust,v*gust+(cold?-.37:.69),w*gust,
-        R(.52,.84),.46*size,(cold?1.52:1.24)*size,R(-1.4,1.4),1.8,cold?-1.26:.74,1+((i>>1)&1),mist);
+      this.alpha.emit(x+a*u,y+a*v,z+a*w,u*gust,v*gust+(cold?-.81:.69),w*gust,
+        cold?R(.28,.51):R(.52,.84),.4*size,(cold?1.11:1.24)*size,R(-1.4,1.4),1.8,cold?-2.03:.74,1+((i>>1)&1),mist);
     }
   }
 

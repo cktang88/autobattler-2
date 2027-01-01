@@ -3981,11 +3981,14 @@ export class FieldView3D implements BattleView {
           point.copy(terminal!.pose(rig));
           // The pilot illuminates the plate. Only the arriving pressure
           // front can put a crater in it.
-          if(def?.pctHp ? collapse : first){
-            const radius=def && !distant && victim.alive && opticalScar(def,victim.maxHp,focus,energy);
+          if(def && !distant && victim.alive && (def.pctHp ? collapse : first)){
+            const etched=def.shred && victim.stats.armor>0;
+            const radius=etched
+              ? Math.min(.46,.135*rig.S,.074+.054*Math.sqrt(energy??def.damage??0))
+              : opticalScar(def,victim.maxHp,focus,energy);
             if(radius){
               const damage=view.damage??=new HullDamage();
-              damage.strike(rig,terminal!,this.rt*DT,radius,true);
+              damage.strike(rig,terminal!,this.rt*DT,radius,etched?'etch':true);
               rig.scars=damage.marks;
             }
           }

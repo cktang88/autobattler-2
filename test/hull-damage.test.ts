@@ -181,3 +181,26 @@ test('scars are bounded, refresh only nearby marks and do not leak through a rew
   assert.equal(damage.marks.length,12);
   assert.equal(damage.pose(rig,0).length,0);
 });
+
+test('a fresh etch stays on the moving panel and dries separately from older heat damage',()=>{
+  const {rig,right,damage}=setup();
+  const plate={mesh:0,point:new Vector3(1.5,1,2)};
+  damage.strike(rig,plate,1,.21,true);
+  damage.strike(rig,plate,2,.26,'etch');
+  damage.strike(rig,plate,2.25,.31,'etch');
+  const [etch,old]=damage.pose(rig,2.25);
+  assert.equal(damage.marks.length,2);
+  assert.ok(etch.etched && !etch.burn && etch.heat===1);
+  assert.ok(!old.etched && old.burn && old.heat<.06);
+  assert.equal(etch.radius,.31);
+  right.position.z+=.8;
+  right.updateMatrixWorld(true);
+  damage.pose(rig,3.75);
+  assert.ok(etch.point.distanceTo(new Vector3(1.5,1,2.8))<1e-6);
+  assert.ok(etch.heat<.01 && etch.strength===1);
+  damage.pose(rig,6.25);
+  assert.equal(etch.strength,.5);
+  damage.pose(rig,7.26);
+  assert.equal(damage.marks.length,1);
+  assert.equal(damage.marks[0],old);
+});

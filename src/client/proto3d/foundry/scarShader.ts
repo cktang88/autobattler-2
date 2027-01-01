@@ -23,6 +23,7 @@ export const scarFragment = /* glsl */ `
     vec2 ay=deck?sy.xz:side?sy.zy:sy.xy;
     float pixel=max(length(sx),length(sy));
     vec4 damage=vec4(0.);
+    vec2 etch=vec2(0.);
     for(int i=0;i<4;++i) {
       highp uvec2 bits=i==0?vScarA.xy:i==1?vScarA.zw:i==2?vScarB.xy:vScarB.zw;
       if(bits.x==0u) break;
@@ -32,7 +33,8 @@ export const scarFragment = /* glsl */ `
       float d2=dot(q,q);
       if(d2>1.96) continue;
       float opacity=float(bits.x>>26u)/63.;
-      float heat=float((bits.y>>22u)&511u)/511.;
+      float heat=float((bits.y>>22u)&255u)/255.;
+      bool etched=(bits.y&(1u<<30u))!=0u;
       bool fuel=(bits.y>>31u)!=0u;
       // The same scratch field as the intact paint, sampled only inside
       // the mark with explicit gradients across its irregular perimeter.
@@ -43,6 +45,16 @@ export const scarFragment = /* glsl */ `
       float aa=clamp(pixel*.59/radius,.012,.28);
       float spread=(soot.g-.5)*.41+(soot.b-.5)*.34+(grit-.5)*.19;
       float d=sqrt(d2);
+      if(etched){
+        // Wet reaction at an advancing edge, dry oxide below. The
+        // substrate stays dull; it has neither a crater nor a molten lip.
+        float rim=d+spread*1.27-(.82-.19*heat);
+        float cells=smoothstep(.24,.76,grit*.63+soot.g*.37);
+        float stain=(.67+.31*cells)*(1.-smoothstep(-.21,.11+aa,rim));
+        float wet=(1.-smoothstep(.018,.16+aa,abs(rim)))*(.24+.76*cells);
+        etch=max(etch,opacity*vec2(stain,wet*heat));
+        continue;
+      }
       float edge=d+spread*(fuel?.98:.67);
       float stain=(1.-smoothstep(.29,1.08+aa,edge))*(.8+.19*grit);
       float lip=edge-(fuel?.21:.31);
@@ -60,6 +72,10 @@ export const scarFragment = /* glsl */ `
       }else hot*=.13*pit+.76*silver;
       damage=max(damage,opacity*vec4(stain,pit,silver*(fuel?.16:.96),hot));
     }
+    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.048,.051,.014),etch.x);
+    roughnessFactor=mix(roughnessFactor,.89,etch.x);
+    metalnessFactor*=1.-.72*etch.x;
+    totalEmissiveRadiance+=vec3(.73,1.13,.063)*etch.y;
     float ash=max(damage.x,damage.y);
     diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.026,.02,.016)*(1.-.79*damage.y),ash);
     diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.41,.37,.29),damage.z);

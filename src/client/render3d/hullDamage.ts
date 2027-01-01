@@ -8,7 +8,7 @@ import type { Fx3D } from './fx3d.ts';
 type Contact = { mesh:number; point:Vector3 };
 type Mark = Contact & {
   socket:ArmorSocket; radius:number; burn:boolean; touched:number;
-  heat:number; strength:number;
+  heat:number; strength:number; etched:boolean;
 };
 
 const MAX_MARKS=12;
@@ -19,18 +19,19 @@ const MAX_MARKS=12;
 export class HullDamage {
   readonly marks:Mark[]=[];
 
-  strike(rig:Rig, at:Contact, time:number, radius:number, burn=false) {
+  strike(rig:Rig, at:Contact, time:number, radius:number, effect:boolean|'etch'=false) {
     if(at.mesh<0)return;
+    const etched=effect==='etch',burn=effect===true;
     const marks=this.marks;
     // Avoid stippling a tank with overlapping decals from a single burst.
     // A foot passing a blackened shin must never inherit its mark.
-    const index=marks.findIndex(m=>m.mesh===at.mesh &&
+    const index=marks.findIndex(m=>m.mesh===at.mesh && m.etched===etched &&
       m.socket.pose(rig).distanceToSquared(at.point)<(.56*Math.max(m.radius,radius))**2);
     let mark:Mark;
     if(index<0){
       const socket=new ArmorSocket();
       socket.attach(rig,at);
-      mark={socket,mesh:at.mesh,point:socket.point,radius,touched:time,burn,heat:1,strength:1};
+      mark={socket,mesh:at.mesh,point:socket.point,radius,touched:time,burn,etched,heat:1,strength:1};
       if(marks.length>=MAX_MARKS)marks.pop();
     }else{
       mark=marks[index];
@@ -51,8 +52,11 @@ export class HullDamage {
       // Heat fades quickly. Leave ablated paint readable through the
       // following volleys. Use battle time so pausing freezes the scar.
       if(age>=30 || age<-.001){marks.length=i;break;}
-      m.heat=Math.exp(-Math.max(0,age)*(m.burn ? 2.6 : 6.4));
-      m.strength=Math.min(1,(30-age)/5);
+      // Reactive fluid dries after the last pass. Its short-lived
+      // footprint must not erase a deeper, older hit on the same plate.
+      if(m.etched && age>=5){marks.splice(i--,1);continue;}
+      m.heat=Math.exp(-Math.max(0,age)*(m.etched ? 3.4 : m.burn ? 2.6 : 6.4));
+      m.strength=m.etched ? Math.min(1,(5-age)*.5) : Math.min(1,(30-age)/5);
       m.socket.pose(rig);
     }
     return marks;

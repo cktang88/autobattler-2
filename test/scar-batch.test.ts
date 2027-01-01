@@ -36,7 +36,7 @@ function wound(r:Rig, mesh:number, i=0) {
   const world=new T.Matrix4();
   r.meshMatrix(mesh,world);
   const point=new T.Vector3().fromBufferAttribute(r.tpl.meshes[mesh].geometry.attributes.position,i).applyMatrix4(world);
-  return {point,mesh,radius:.26+.07*i,heat:.25*i,strength:1-.15*i,burn:i%2===0};
+  return {point,mesh,radius:.26+.07*i,heat:.25*i,strength:1-.15*i,burn:i%2===0,etched:i===1};
 }
 
 function codes(im:T.InstancedMesh,row=0) {
@@ -65,7 +65,8 @@ test('each posed part has four independent burns or craters, preserving the cutt
     assert.ok(point.distanceTo(mark.point)<.007);
     assert.ok(Math.abs((lo>>>26)/63-mark.strength)<.009);
     assert.ok(Math.abs(((hi>>>13)&511)/128-mark.radius)<.004);
-    assert.ok(Math.abs(((hi>>>22)&511)/511-mark.heat)<.001);
+    assert.equal((hi>>>22)&255,Math.round(mark.heat*255));
+    assert.equal(((hi>>>30)&1),+mark.etched);
     assert.equal(hi>>>31,+mark.burn);
   }
   assert.ok(codes(mesh[right])[0] && codes(mesh[right]).slice(2).every(v=>!v));

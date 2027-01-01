@@ -9,6 +9,7 @@ export interface ArmorScar {
   heat: number;
   strength: number;
   burn: boolean;
+  etched?: boolean;
 }
 
 const stride = 8;
@@ -17,7 +18,7 @@ const local = new THREE.Vector3(), scale = new THREE.Vector3(), inverse = new TH
 // Four sites in two integer attributes. Even a rotating magazine or a
 // suspended track then fits WebGL2's minimum 16 vertex attribute slots.
 // XYZ uses signed offsets in 1/128 world units about the *part's* pivot.
-// The first word is X13 Y13 opacity6, the second Z13 radius9 heat9 fire1.
+// The first word is X13 Y13 opacity6, the second Z13 radius9 heat8 etch1 fire1.
 const coord = (x:number) => Math.round(x * 128) + 4096;
 function part(im: THREE.InstancedMesh, capacity: number) {
   const base = im.geometry, material = im.material as THREE.MeshStandardMaterial;
@@ -59,10 +60,10 @@ export class ScarBatch {
       const x = coord(local.x), y = coord(local.y), z = coord(local.z);
       if (!(x >= 0 && y >= 0 && z >= 0 && x < 8192 && y < 8192 && z < 8192)) continue;
       const radius = Math.max(1, Math.min(511, Math.round(scar.radius * 128)));
-      const heat = Math.round(Math.max(0, Math.min(1, scar.heat)) * 511);
+      const heat = Math.round(Math.max(0, Math.min(1, scar.heat)) * 255);
       const offset = row * stride + 2 * p.count++;
       p.data[offset] = x | (y << 13) | (opacity << 26);
-      p.data[offset + 1] = z | (radius << 13) | (heat << 22) | (+scar.burn << 31);
+      p.data[offset + 1] = z | (radius << 13) | (heat << 22) | (scar.etched ? 1<<30 : 0) | (+scar.burn << 31);
     }
   }
 

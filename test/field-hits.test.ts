@@ -40,9 +40,9 @@ test('the two coating effects shed material out of the struck face and scale wit
       assert.ok(p.x>2 && p.vx>0);
       assert.ok(high[i].width>p.width);
       assert.ok(p.ramp===(cold?RAMPS.frost:RAMPS.etchant) ||
-        p.ramp===(cold?RAMPS.frostMist:RAMPS.oxides));
+        p.ramp===(cold?RAMPS.condensate:RAMPS.oxides));
     }
-    const vapor=low.find(p=>p.ramp===(cold?RAMPS.frostMist:RAMPS.oxides))!;
+    const vapor=low.find(p=>p.ramp===(cold?RAMPS.condensate:RAMPS.oxides))!;
     assert.ok(cold ? vapor.gravity<0 : vapor.gravity>0);
     assert.ok(high[low.indexOf(vapor)].end>vapor.end);
   }
