@@ -4,6 +4,8 @@
 // --torchbug records the README knee ignition drill at 40 fps by default.
 // --status crossfire and --status crossfire-matriarch test four fire
 // streams plus bullets and beams on a moving target.
+// --status collapse follows a Titan from first impact through the fall.
+// Use FRAMES=64 SUBFRAMES=3 for a complete sequence at 60 Hz.
 // --status overlap records a Titan under four different effects. TOP=1
 // looks down on the same drill. Use --status <heavy chassis id> to
 // test a --giants loadout under simultaneous stun and slow fire.
@@ -36,7 +38,7 @@ async function main() {
   const armies = process.env.ARMIES?.split('/');
   if (armies && (!standard || armies.length !== 2)) throw Error('ARMIES needs two lineups in a normal battle');
   const width = torchbug ? 960 : standard || status ? Number(process.env.WIDTH || (status ? 832 : 1280)) : giants ? 800 : 640;
-  const quality = torchbug || status ? 1 : standard ? Number(process.env.QUALITY || 0) : 3;
+  const quality = torchbug || status ? Number(process.env.QUALITY ?? 1) : standard ? Number(process.env.QUALITY || 0) : 3;
   const preroll = torchbug || status ? tick : standard ? Number(process.env.PREROLL || 0) : 0;
   const focus = standard && process.env.FOCUS ? process.env.FOCUS.split(',').map(Number) : null;
   const views = standard && process.env.VIEWS ? process.env.VIEWS.split(',').map(v=>v==='director'?v:Number(v))

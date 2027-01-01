@@ -22,6 +22,18 @@ function converging(chassis){
   ]};
 }
 const cases = {
+  // Keep the near scouts in the frame through first contact, secondary
+  // fire and the moment the knees touch down. Damage and impulse come
+  // from five legal Mass Driver fits. No scripted kill or camera shake.
+  collapse: {start:0,target:5,zoom:5.35,height:5.15,low:.74,yaw:[-1.15,-.82],groups:[
+    ...[-12,-6,0,6,12].map(dx=>({side:0,chassis:'lance',mounts:['massdriver'],level:3,x:48+dx,y:60})),
+    {side:1,chassis:'titan',mounts:['annihilator',null,'cannon'],x:48,y:41},
+    ...[-1,1].flatMap(d=>[
+      {side:1,chassis:'scout',mounts:['mg'],level:3,x:48+d*3.8,y:38.8},
+      {side:1,chassis:'riot',mounts:['shotgun','shotgun'],level:3,x:48+d*5.7,y:34},
+      {side:1,chassis:'scout',mounts:['mg'],level:2,x:48+d*3.3,y:35},
+    ]),
+  ]},
   crossfire:converging('titan'),
   'crossfire-matriarch':converging('broodmother'),
   giant: {start:21, zoom:15, yaw:[-.29,-.64], height:1.35, groups:[shock,giant]},

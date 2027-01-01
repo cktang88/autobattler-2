@@ -71,7 +71,7 @@ window.prepare = (map, seed, tick, bench, options) => {
       if(i===status.target)subject=battle.units[id];
     }
     view.fit(true);
-    view.shakeScale=0;
+    view.shakeScale=status.name==='collapse' ? 1 : 0;
     view.tiltOn=!status.top;
     cosmeticSeed(195);
     return battle.units.length;
@@ -104,6 +104,7 @@ function frame(zoom,sample=0) {
     view.cam.yaw=view.cam.tyaw=a+(b-a)*(.5-.5*Math.cos(Math.PI*t));
     view.focusOn(subject.x,subject.y,status.zoom,true);
     view.lensHeight=status.top?0:status.height;
+    view.lowTake=status.top ? 0 : status.low??0;
   }
   else if (formation) view.focusOn(48, 46, zoom, true);
   else if (zoom === 'director') view.setDirector(true);
@@ -157,6 +158,11 @@ window.capture = (zoom, warm = false, sample = 0, sub = 1) => {
   if(status){
     const {hp,stun,slow,disarm,burning,shield}=subject;
     stats.subject={hp,stun,slow,disarm,burning,shield};
+    if(status.name==='collapse'){
+      const w=view.wrecks.find(w=>w.S===5);
+      stats.fall={elapsed:w?.damage?.age,landAt:w?.damage?.landAt,deck:w?.deck,
+        shake:view.shake.offset(view.time),camera:view.camera.position.toArray()};
+    }
     const v=view.bu.get(subject.id);
     if(v?.posed && subject.alive){
       const rig=v.rig;
