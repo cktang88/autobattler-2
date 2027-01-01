@@ -197,6 +197,10 @@ export interface SimProjectile {
   mount?: number;
   /** Render metadata. Pellets share one discharge. Secondary fragments originate at the split. */
   shot?: number;
+  /** One-based count from this gun, including misses. A replay can start mid-belt. */
+  belt?: number;
+  /** Barrel speed at discharge, only on ammunition from a rotary gun. */
+  rotary?: number;
   /** Zero-based cell of a multi-round rocket or missile rack. */
   rackTube?: number;
   aimUnit?: number;
@@ -236,8 +240,8 @@ export type BattleEvent =
       /** Blast reached this neighbour without the projectile touching it.
        * Arcing shots resolve their own contact via splashRound instead. */
       indirect?: true;
-      /** Incoming trajectory for large hulls, shield intercepts, penetrations and direct motor contacts. */
-      round?: { id: number; src: number; mount?: number; angle: number; aimUnit?: number; shot?: number; splash?: number } }
+      /** Direct trajectories include rounds spent before the first display sample. */
+      round?: { id: number; src: number; mount?: number; angle: number; aimUnit?: number; shot?: number; splash?: number; belt?: number; rotary?: number } }
   /** air: the blast went off in the air (a round fired at aircraft, e.g. a flak proximity burst): only flyers are hit,
    *  and the renderers draw it at the aircraft's altitude with no mark on the ground (absent for ground bursts) */
   | { t: 'explode'; x: number; y: number; radius: number; moduleId: string; energy?:number; air?: true; intercept?: Intercept;

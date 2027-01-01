@@ -257,6 +257,8 @@ const hypotGt = (dx: number, dy: number, r: number): boolean => {
 };
 
 interface Wpn {
+  /** Presentation only. Count the belt at discharge even when no frame sees the projectile. */
+  belt?: number;
   lanes?: FireLanes;
   sweep?: Sweep;
   up?: Elevation;
@@ -688,11 +690,11 @@ interface Proj extends SimProjectile {
   lofted: boolean;
 }
 
-/** Pair a motor's detonation with its direct hit and keep every hull
- * crossed by a piercing round on the same trajectory. Splash neighbours
- * own neither event ID. */
+/** Fast direct fire can land before the first snapshot, even on a scout.
+ * Pair a detonation with its direct hit. Splash neighbours own neither ID. */
 function tracksContact(p: Proj, target: SimUnit, hit: HitEvent) {
-  return hit.shieldHit || target.stats.size >= 4 || p.pierce || p.kind === 'missile' || p.kind === 'rocket';
+  return p.kind === 'bullet' || p.kind === 'shell' || hit.shieldHit || target.stats.size >= 4 ||
+    p.pierce || p.kind === 'missile' || p.kind === 'rocket';
 }
 
 /** A firebomb's burning patch (ModuleDef.fireField). */
@@ -2763,6 +2765,10 @@ export class Battle {
           ? {...def.cluster, damage: def.cluster.damage * (1 + I.ocMult)} : def.cluster,
         age: 0, tof: 0, v0: speed, vmax: speed, boost: 0, bow: 0, loft: 0, lofted: false,
       };
+      if (kind === 'bullet' && pellets === 1 && (def.category === 'machinegun' || def.category === 'autocannon')) {
+        p.belt = w.belt = (w.belt ?? 0) + 1;
+        if (def.spinUp) p.rotary = w.spin;
+      }
       if ((kind === 'rocket' || kind === 'missile') && (def.burst ?? 1) > 1) {
         // Pods share a trigger. Paired interceptors fire two independent
         // triggers, decrementing burstLeft before the second launch.
@@ -3298,6 +3304,8 @@ export class Battle {
           if (event && p.fx?.burn) event.fuelParcel = p.id;
           if (event && tracksContact(p, t, event)) {
             event.round = { id: p.id, src: p.src, mount: p.mount, angle: p.angle, aimUnit: p.aimUnit, shot: p.shot };
+            if (p.belt !== undefined) event.round.belt = p.belt;
+            if (p.rotary !== undefined) event.round.rotary = p.rotary;
             if (p.splash && (p.kind === 'missile' || p.kind === 'rocket')) event.round.splash = p.splash;
           }
           if (!p.pierce) { this.dropFire(p, p.x, p.y); p.dead = true; }

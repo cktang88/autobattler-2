@@ -471,6 +471,15 @@ function tracerEvery(def: ModuleDef | undefined): number {
   const per = cd / (def?.spinUp ? 1 : Math.min(2, br)); // seconds between rounds
   return per <= 0.05 ? 6 : per <= 0.1 ? 5 : per <= 0.18 ? 4 : per <= 0.3 ? 3 : 1;
 }
+/** Offset paired belts. A skipped frame or a missile from another gun
+ * must not change which rounds get the brighter tracer exposure. */
+function litRound(st: WStyle, mount: number | undefined, shot: number): boolean {
+  if (st.fam==='shotgun' || st.fam==='flechette') return false;
+  if (st.def?.id==='avenger') return shot%4===1;
+  const every=tracerEvery(st.def);
+  const belt=shot-1+((mount??0)&1)*(every>>1);
+  return (AUTOMATIC.has(st.fam) ? belt : shot)%every===0;
+}
 /** linear rgb of a round's glow by family: MGs warm yellow-orange, heavy MG paler amber, rotaries hot orange, the
  *  suppressor cold blue-white, autocannons whiter, the sniper white-blue. Enemy rounds burn a shade redder. */
 const ROUND_TINT: Partial<Record<Fam, [number, number, number]>> = {
@@ -2601,7 +2610,10 @@ export class FieldView3D implements BattleView {
     }else{
       const slot=round.mount, gun=this.posedRig(round.src);
       if(!gun || slot===undefined || gun.blocked(slot))return;
-      const tube=this.shotBarrels.get(round.shot??round.id)??0;
+      // On a seek the launch can predate the two retained event batches.
+      // A gun may have turned since then. Never invent a new discharge.
+      const tube=this.shotBarrels.get(round.shot??round.id);
+      if(tube===undefined)return;
       const tip=gun.muzzleWorld(slot,_v3,tube), axis=gun.muzzleDir(slot,_v3b,tube);
       if(!tip || !axis)return;
       ox=tip.x; oy=tip.y; oz=tip.z;
@@ -2627,12 +2639,14 @@ export class FieldView3D implements BattleView {
   /** One shutter response per round, whether it is in flight or has
    * just arrived. The width of the light varies with payload energy.
    * The actual muzzle and the path length bound the exposure. */
-  private drawBullet(p:Pick<SimProjectile,'id'|'shot'>,rec:ProjRec|undefined,st:WStyle,diameter:number,
+  private drawBullet(p:Pick<SimProjectile,'id'|'shot'|'src'|'mount'|'belt'|'rotary'>,rec:ProjRec|undefined,st:WStyle,diameter:number,
                      x:number,y:number,z:number,dx:number,dy:number,dz:number,flown:number){
     const proj=this.fx.proj, automatic=AUTOMATIC.has(st.fam);
-    proj.side=automatic ? undefined : rec?.team;
+    const source=!rec && p.src!==undefined ? this.battle?.units?.[p.src] : undefined;
+    const team=rec?.team ?? (source ? this.teamOf(source.side) : undefined);
+    proj.side=automatic ? undefined : team;
     const w=Math.min(diameter,st.rw)*.6*st.trace;
-    const tracer=rec?.tracer ?? (p.id%4===0);
+    const tracer=rec?.tracer ?? (p.belt!==undefined ? litRound(st,p.mount,p.belt) : p.id%4===0);
     // Short glints between burning tracers keep a fast belt from
     // joining up into a continuous beam at tactical zoom.
     const shutter=automatic ? (.55+.5*st.trace)*(tracer ? 1 : .58) : 1;
@@ -2657,8 +2671,8 @@ export class FieldView3D implements BattleView {
       stroke(tail*.72,w*.54,1.14,.76,.25);
       stroke(.15,w*.69,1.55,1.29,.87);
     }else if(automatic){
-      const spin=st.fam==='gatling' ? .6+.4*(rec?.k ?? 1) : 1;
-      const copper=rec?.team===1;
+      const spin=st.fam==='gatling' ? .6+.4*(rec?.k ?? p.rotary ?? 1) : 1;
+      const copper=team===1;
       if(st.def?.id==='avenger'){
         const length=(tracer ? .62 : .26)*spin*st.trace;
         const gain=(tracer ? 2.6 : 1.08)*spin;
@@ -2673,7 +2687,9 @@ export class FieldView3D implements BattleView {
       const heavy=st.fam==='ac', speed=st.def?.projectileSpeed ?? 24;
       if(tracer){
         const gain=(heavy ? 3.14 : 2.25)*spin*st.trace;
-        const len=Math.min(1.12,speed*(heavy ? .017 : .014)*st.trace);
+        // An entire flight between snapshots has just one visible
+        // exposure. Let its streak cover up to half a simulation step.
+        const len=Math.min(1.12,speed*(!rec ? DT*.5 : heavy ? .017 : .014)*st.trace);
         stroke(len,w*1.7,gain*.24,gain*(copper?.042:.096),gain*.014);
         stroke(.84*len,w*.68,gain,gain*(copper?.37:.66),gain*(copper?.083:.19));
       }else{
@@ -2693,7 +2709,7 @@ export class FieldView3D implements BattleView {
       const exposure=darts ? (.014+.011*glint)*(marker ? 1.12 : 1)
         : marker ? .0134 : .005+.007*glint;
       const width=w*(darts ? (marker?.52:.29) : (marker?.88:.4));
-      const tint=st.tint, red=rec?.team===1 ? .85 : 1;
+      const tint=st.tint, red=team===1 ? .85 : 1;
       if(!marker)proj.side=undefined;
       stroke((st.def?.projectileSpeed??20)*exposure,width,1.18*gain*tint[0],
         1.18*gain*tint[1]*red*(darts ? 1.05 : .74),1.18*gain*tint[2]*red*(darts ? 1 : .46));
@@ -2861,9 +2877,8 @@ export class FieldView3D implements BattleView {
         const sz0 = initialAge ? p.sy! : cp?.ez ?? tip?.z ?? (resumedStore ? p.sy! : pos.y);
         let y0 = tip?.y ?? GUN_H;
         const bore = !initialAge && tip && (booster || p.kind === 'arc') ? rig?.muzzleDir(p.mount!, new THREE.Vector3(), bi) ?? undefined : undefined;
-        const shots = key >= 0 ? (this.shotN.get(key) ?? 0) + 1 : p.id;
-        if (key >= 0) this.shotN.set(key, shots);
-        const every = st.fam === 'shotgun' || st.fam === 'flechette' ? 0 : tracerEvery(st.def);
+        const shots = p.belt ?? (key >= 0 ? (this.shotN.get(key) ?? 0) + 1 : p.id);
+        if (key >= 0 && p.belt===undefined) this.shotN.set(key, shots);
         // straight rounds end at the body height of the first enemy along their path (aircraft fly well above the ground);
         // rounds fired at aircraft (the sim flies them at z = 1) climb to the first aircraft along their path
         const air = (p.aimUnit !== undefined ? byId?.get(p.aimUnit)?.flying : undefined) ?? airShot(p);
@@ -2905,7 +2920,7 @@ export class FieldView3D implements BattleView {
         }
         if (booster && order) order.railRound=p.id;
         // rotary guns: how far the barrels had spun up when this round left them
-        const k = st.fam === 'gatling' && p.src !== undefined && p.mount !== undefined ? this.spin.get(p.src * 16 + p.mount)?.k ?? 1 : 1;
+        const k = st.fam === 'gatling' && p.src !== undefined && p.mount !== undefined ? p.rotary ?? this.spin.get(p.src * 16 + p.mount)?.k ?? 1 : 1;
         const bh = cp?.h ?? 0;
         if (bomblet || (!tip && st.fam === 'bomb')) y0 = pos.z + .12 + bh*(1-pos.progress);
         if (cell && resumedStore && !tip && pos.progress < 1) {
@@ -2946,10 +2961,7 @@ export class FieldView3D implements BattleView {
         const projector = burner || p.kind==='orb';
         if (projector && key>=0) fitted=roundDiameter(rig ?? this.bu.get(p.src!)?.rig,p.mount!);
         const diameter = fitted || st.rw;
-        // Offset paired belts so their tracers do not read as twin lasers.
-        const belt = shots - 1 + ((p.mount ?? 0) & 1) * (every >> 1);
-        const tracer = p.moduleId==='avenger' ? shots%4===1 :
-          every>0 && (AUTOMATIC.has(st.fam) ? belt : shots)%every===0;
+        const tracer = litRound(st,p.mount,shots);
         rec = {
           diameter, length, fitted: !!fitted,
           y0, lastH: y0, px: sx, py: sz0, bright: p.id % 3 === 0, hEnd, air, st, k, bomblet, bh,
@@ -3991,7 +4003,8 @@ export class FieldView3D implements BattleView {
     let top=false;
     if(!plate){
       const box=this.impactFor(x,z,moduleId,byId,unit,id);
-      if(rig.inFormation || Math.max(rig.L,rig.W)*this.cam.k<56 || u.cloaked)return box;
+      const span=Math.max(rig.L,rig.W);
+      if(rig.inFormation || span*this.cam.k<56 || u.cloaked || (rig.S<4 && this.hitBudget<=0))return box;
       // An intercepted shot, a missile or a fixed gun has no bearing
       // lock. Extend the incoming trajectory through the coarse box.
       const px=box?.x??(x+c.x-u.x), pz=box?.z??(z+c.z-u.y);
@@ -4000,7 +4013,20 @@ export class FieldView3D implements BattleView {
       const len=Math.hypot(nx,nz)||1;
       nx/=len; nz/=len;
       plate=new ArmorSocket();
-      plate.impact(rig,px,py,pz,nx,nz,box?.slope??(rec ? rec.dy/len : 0));
+      // A short shot has no previous flight vector. Sight a single
+      // round from its own muzzle to its actual dispersed aim point.
+      // The horizontal fallback can skip a low blade or sloping deck.
+      let from:THREE.Vector3|null|undefined, aim:THREE.Vector3|undefined;
+      if(!rec && rig.S<4 && round?.mount!==undefined && round.aimUnit===unit){
+        const tube=this.shotBarrels.get(round.shot??id), def=MODULE_BY_ID.get(moduleId);
+        if(tube!==undefined && !def?.pellets && (def?.projectile==='bullet'||def?.projectile==='shell')){
+          const source=this.bu.get(round.src);
+          aim=source?.fireLines?.[round.mount]?.point;
+          if(aim && source?.posed)from=source.rig.muzzleWorld(round.mount,_v3,tube);
+        }
+      }
+      if (from && aim) plate.ray(rig,from,aim,span);
+      else plate.impact(rig,px,py,pz,nx,nz,box?.slope??(rec ? rec.dy/len : 0));
     }
     const p=plate.pose(rig);
     return {unit,plate,x:p.x,y:p.y,z:p.z,nx,nz,top,

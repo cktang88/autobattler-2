@@ -48,14 +48,14 @@ for (const [id,chassis,air] of [['missilebattery','leviathan',true],['rocketL','
 }
 
 for (const [id,chassis,air] of [['aamissile','interceptor',true],['hmg','scout',false]] as const) {
-  test(id+' only carries a direct trajectory on light armor when the renderer tracks the motor',()=>{
+  test(id+' retains its direct trajectory on light armor',()=>{
     const {b,src,unit} = range(id,chassis,air);
     for (let i=0;i<140 && !b.done;i++) {
       b.step();
       const hit = b.events.find(e=>e.t==='hit' && e.moduleId===id && e.unit===unit);
       if (hit?.t!=='hit') continue;
       assert.equal(hit.shieldHit,false);
-      assert.equal(hit.round?.src,id==='aamissile' ? src : undefined);
+      assert.equal(hit.round?.src,src);
       return;
     }
     assert.fail('No direct hit');
