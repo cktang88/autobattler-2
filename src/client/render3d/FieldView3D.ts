@@ -2538,7 +2538,13 @@ export class FieldView3D implements BattleView {
       if (vent) {
         const dir = rig.muzzleDir(i, _v3b, barrel);
         const bore = roundDiameter(rig,i) || st.rw;
-        if (dir) this.fx.ventBore(m.x, m.y, m.z, dir, heat, bore, AUTOMATIC.has(st.fam));
+        if(dir){
+          const prev=this.prevU?.get(u.id)?.mounts[i];
+          const sweep=prev===undefined ? 0 : Math.min(1,Math.abs(normAng(u.mounts[i].angle-prev))/
+            (Math.max(1,this.curTick-this.prevTick)*DT*2.35));
+          const artillery=u.design.chassis==='longarm' && u.mounts[i].moduleId==='howitzer';
+          this.fx.ventBore(m.x,m.y,m.z,dir,heat,bore,AUTOMATIC.has(st.fam),sweep,artillery);
+        }
       }
     }
   }

@@ -179,6 +179,27 @@ test('small automatic weapons vent a thin wisp that clears before heavy-gun smok
   assert.ok(iPos.getX(0)>2);
 }));
 
+test('a sweeping rotary peels off a short filament, separate from the cannon plume',()=>withEffects(fx=>{
+  const dir=new Vector3(1,.26,-.14).normalize();
+  fx.ventBore(1,1,0,dir,1,.04779,true,1);
+  fx.ventBore(3,1,0,dir,1,.04779,true,0);
+  fx.ventBore(5,1,0,dir,1,.091);
+  fx.update(.033);
+  const p=fx.emitters.alpha;
+  const {iCol,iVel,iTex}=p.mesh.geometry.attributes;
+  for(let i=0;i<3;i++){
+    assert.equal(Math.floor(iTex.getX(i)),11);
+    const drift=new Vector3().fromBufferAttribute(iVel,i);
+    assert.ok(drift.dot(dir)>0);
+    assert.ok(drift.angleTo(dir)<.6);
+  }
+  assert.ok(iCol.getW(0)<.17 && iCol.getW(1)<iCol.getW(2));
+  fx.update(.21);
+  assert.equal(p.n,2,'discard gas from the fast swing first');
+  fx.update(.17);
+  assert.equal(p.n,1,'leave the larger shell plume to disperse');
+}));
+
 test('scatter pressure fans stay forward and centred on the posed tube', () => withEffects(fx => {
   const tip = new Vector3(1,2,3);
   for (const axis of [new Vector3(.43,-.7,.21).normalize(), new Vector3(0,1,0)]) {

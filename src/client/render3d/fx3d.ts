@@ -114,6 +114,7 @@ export const RAMPS = {
   sootColumn: [.52, .113, .019, .52, .034, .031, .029, .79, .133, .128, .119, 0],
   blowback: [.54, .50, .45, .47, .41, .42, .44, .30, .34, .36, .39, 0],
   powderMist: [.49, .47, .44, .16, .39, .4, .41, .068, .32, .34, .36, 0],
+  spentGas: [.54, .5, .46, .32, .43, .42, .41, .14, .32, .34, .36, 0],
   /** thick black smoke of a critically damaged / burning hull */
   blackSmoke: [0.05, 0.045, 0.04, 0.42, 0.08, 0.075, 0.07, 0.32, 0.15, 0.14, 0.13, 0],
   /** electrical smoke off high-tech hulls: blue-grey */
@@ -3674,7 +3675,8 @@ export class Fx3D {
     if (kind === 'elec' && Math.random() < 0.3) this.add.emit(x, y, z, R(-1.5, 1.5), R(0.5, 2.2), R(-1.5, 1.5), R(0.12, 0.25), 0.05, 0.015, 0, 1.5, -9, 3, RAMPS.emp, this.hdr);
   }
 
-  ventBore(x: number, y: number, z: number, dir: THREE.Vector3, heat: number, bore: number, automatic = false): void {
+  ventBore(x: number, y: number, z: number, dir: THREE.Vector3, heat: number, bore: number,
+    automatic = false, sweep=0, artillery=false): void {
     const jet = .24 + .56 * heat, drift = Math.sin(this.time * 9 + x + z) * .11;
     if (automatic && smallBore(bore)) {
       // A belt-fed gun leaves a short veil of propellant. Keep each
@@ -3683,6 +3685,22 @@ export class Fx3D {
       this.alpha.emit(x, y, z, dir.x * jet + this.windX*.42 + drift, .083 + dir.y * jet,
         dir.z * jet + this.windZ*.42 - drift, R(.17,.27) + .14*heat, throat, throat*3.8 + .067*heat,
         R(-1.9,1.9), 3.9, .83, Math.random() < .5 ? 1 : 2, RAMPS.powderMist);
+      return;
+    }
+    if(!artillery){
+      // Propellant streams along the leaving round, then curls off in
+      // the wind. A traversing barrel peels the cloud apart faster.
+      // Use the filament shader's existing tangent, one instance per vent.
+      const width=.018+bore*1.1;
+      const spin=R(-1.45,1.45), shear=R(.83,1.15);
+      const life=(automatic ? .16+.17*heat : .29+.29*heat)*shear*(1-.48*sweep);
+      const pull=width*(1.46+heat*.65)*shear;
+      const vx=dir.x*jet+this.windX*.38+drift;
+      const vy=dir.y*jet+.17;
+      const vz=dir.z*jet+this.windZ*.38-drift;
+      this.alpha.emit(x+dir.x*.55*pull,y+dir.y*.55*pull,z+dir.z*.55*pull,
+        vx,vy,vz,life,width*1.12,width*(3.7+.67*heat)*shear,spin,2.95,1.22,11,
+        automatic?RAMPS.powderMist:RAMPS.spentGas,1,pull*vx,pull*vy,pull*vz);
       return;
     }
     const throat = .035 + bore * 1.5;
