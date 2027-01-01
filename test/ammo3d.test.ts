@@ -574,6 +574,51 @@ test('Foundry actuators share geometry but charge, vent, heat and reload per gun
   layer.dispose();
 });
 
+test('Hornet retains both intake lips and swept blades from above across all distant bands', async ctx => {
+  const mode = await import('../src/client/foundry-mode.ts');
+  const previous = mode.foundryEnabled();
+  mode.setFoundryEnabled(true);
+  const layer = new UnitLayer();
+  ctx.after(() => { layer.dispose(); mode.setFoundryEnabled(previous); });
+  const { STARTER_DESIGNS } = await import('../src/shared/starters.ts');
+  const rig = layer.acquire(STARTER_DESIGNS.find(d => d.name === 'Hornet')!, 1);
+  rig.update(0);
+  for (const band of ['formation', 'miniature'] as const) {
+    layer.submit(rig, 'normal', band);
+    layer.flush();
+  }
+  // Bounds can survive while all but a few slivers between the pins vanish.
+  // Compare upward-facing area in the common local XZ plane of each part.
+  function upward(g: BufferGeometry, side=0) {
+    const p = g.attributes.position, idx = g.index!.array;
+    let sum = 0;
+    for (let j=0; j<idx.length; j+=3) {
+      const a=idx[j], b=idx[j+1], c=idx[j+2];
+      if (side*p.getZ(a)<0) continue;
+      sum += Math.max(0, (p.getZ(b)-p.getZ(a))*(p.getX(c)-p.getX(a))
+        - (p.getX(b)-p.getX(a))*(p.getZ(c)-p.getZ(a)));
+    }
+    return sum/2;
+  }
+  const { meshes, lo, formation, miniature } = rig.tpl;
+  const rotors = meshes.filter(m => m.parent?.name === 'rotor');
+  assert.equal(rotors.length, 2);
+  const gear = meshes.findIndex(m => m.name === 'gear');
+  const hull = meshes.findIndex(m => m.name === 'hull');
+  assert.ok(gear>=0 && hull>=0 && lo && formation && miniature);
+  // Keep the painted fuselage, but pay for the fan silhouette by removing
+  // subpixel body details. The miniature must fit half the field budget.
+  const indices = (band: BufferGeometry[]) => band.reduce((n,g) => n+g.index!.count, 0);
+  assert.ok(indices(miniature) < indices(lo)*.5);
+  assert.ok(upward(miniature[hull]) > upward(lo[hull])*.5);
+  for (const band of [lo, formation, miniature]) {
+    for (const side of [-1, 1])
+      assert.ok(upward(band[gear], side) > .2*upward(meshes[gear].geometry, side), 'intake lip');
+    for (const rotor of rotors)
+      assert.ok(upward(band[meshes.indexOf(rotor)]) > .55*upward(rotor.geometry), rotor.name);
+  }
+});
+
 test('small formations keep wings, rotors, outboard rails and separate aiming pivots', async () => {
   const mode=await import('../src/client/foundry-mode.ts');
   const previous=mode.foundryEnabled();

@@ -209,8 +209,15 @@ type BorrowedSection = 'attachment' | 'formation' | 'miniature';
 // A mast, barrel or wingtip may be its own connected component. Keep
 // a vertex at each extreme so pruning a subpixel fitting doesn't shrink
 // the whole outline and force the full assembly back into a distant batch.
-function outlinePins(xyz: Float32Array) {
+function outlinePins(xyz: Float32Array, paint?: THREE.BufferGeometry) {
   const pins = new Uint8Array(xyz.length / 3);
+  // Keep the painted drone tail. Without its neighbouring faces,
+  // even the locked tip can collapse to an isolated point, forcing the
+  // whole fuselage back to the denser field mesh. UV.y stores metalness.
+  const finish = paint?.attributes.uv;
+  if (finish) for (let i=0; i<pins.length; i++) {
+    if (finish.getY(i) < .5) pins[i] = 1;
+  }
   for (let axis = 0; axis < 3; axis++) {
     let lo = axis, hi = axis;
     for (let i = axis + 3; i < xyz.length; i += 3) {
@@ -222,7 +229,7 @@ function outlinePins(xyz: Float32Array) {
   return pins;
 }
 
-function reduceDistantSection(g: THREE.BufferGeometry, size: number, source?: BorrowedSection) {
+function reduceDistantSection(g: THREE.BufferGeometry, size: number, source?: BorrowedSection, keepPaint=false) {
   const miniature = source === 'miniature', formation = miniature || source === 'formation';
   const index = g.index;
   if (!index || index.count < (miniature ? 63 : 240) || !g.attributes.alloy) return g;
@@ -240,7 +247,7 @@ function reduceDistantSection(g: THREE.BufferGeometry, size: number, source?: Bo
   // Don't prune entire disconnected components in the pinned pass.
   // It would discard the protected tips of rotors and outboard rails.
   const [reduced] = formation
-    ? MeshoptSimplifier.simplifyWithAttributes(input, xyz, 3, xyz, 3, [], outlinePins(xyz), target, error, ['Permissive'])
+    ? MeshoptSimplifier.simplifyWithAttributes(input, xyz, 3, xyz, 3, [], outlinePins(xyz,keepPaint?g:undefined), target, error, ['Permissive'])
     : MeshoptSimplifier.simplify(input, xyz, 3, target, error, ['Permissive', 'Prune']);
   if (!reduced.length || reduced.length >= index.count) return g;
   // The other distance bands still own the source geometry.
@@ -266,8 +273,8 @@ function reduceDistantSection(g: THREE.BufferGeometry, size: number, source?: Bo
 
 // Pruning a small disconnected fitting can take a whole outrigger with it.
 // Detached moving parts have tighter bounds than subpixel formations.
-function boundedSection(g: THREE.BufferGeometry, size: number, source: BorrowedSection): THREE.BufferGeometry {
-  const tiny = reduceDistantSection(g, size, source);
+function boundedSection(g: THREE.BufferGeometry, size: number, source: BorrowedSection, keepPaint=false): THREE.BufferGeometry {
+  const tiny = reduceDistantSection(g, size, source, keepPaint);
   if (tiny === g) return g;
   if (!g.boundingBox) g.computeBoundingBox();
   tiny.computeBoundingBox();
@@ -275,7 +282,7 @@ function boundedSection(g: THREE.BufferGeometry, size: number, source: BorrowedS
   const tolerance = (source === 'attachment' ? .025 : .08) * Math.max(a.max.x - a.min.x, a.max.y - a.min.y, a.max.z - a.min.z);
   for (const axis of ['x','y','z'] as const) {
     if (b.min[axis] - a.min[axis] > tolerance || a.max[axis] - b.max[axis] > tolerance)
-      return source === 'miniature' ? boundedSection(g, size, 'formation') : g;
+      return source === 'miniature' ? boundedSection(g, size, 'formation', keepPaint) : g;
   }
   return tiny;
 }
@@ -1290,7 +1297,11 @@ class Pool {
     const ready = this.miniature ? t.miniature : t.formation;
     if (ready) return ready;
     const reduced=t.lo.map((g,i)=>{
-      const section=boundedSection(g,t.unit.S,this.miniature?'miniature':'formation');
+      // The scout's distant ducts and swept blades are already compact.
+      // Pinning extrema alone leaves empty crosses between the two hubs.
+      const drone = t.design.chassis === 'drone', m = t.meshes[i];
+      if (drone && (m.name === 'gear' || m.parent?.name === 'rotor')) return g;
+      const section=boundedSection(g,t.unit.S,this.miniature?'miniature':'formation',drone && m.name==='hull');
       // A failed simplification returns the shared, normal-distance mesh.
       // Never write to it when building a coarser batch.
       if(section!==g && t.design.chassis!=='longarm' &&

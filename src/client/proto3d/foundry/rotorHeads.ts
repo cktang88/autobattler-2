@@ -25,8 +25,10 @@ function spindle(base:T.Group,x:number,h:number,z:number){
 // Use built-up airfoil sections (not rotated slabs) so opposite hands can
 // have the same twist distribution, camber and a thin swept trailing edge.
 type Blade=[number,number,number,number,number]
-function airfoil(rows:Blade[],hand:number,far:boolean){
-  const section=far?[[-.5,0],[.39,-.06],[.5,0],[.24,.09]]:
+function airfoil(rows:Blade[],hand:number,far:boolean|'skin'){
+  // Small distant fans can lose camber but need the full sweep and
+  // collective on both faces. Keep the original leading and trailing edges.
+  const section=far==='skin'?[[-.5,0],[.5,0]]:far?[[-.5,0],[.39,-.06],[.5,0],[.24,.09]]:
     [[-.5,-.012],[.21,-.047],[.454,-.033],[.5,.013],[.41,.071],[.163,.096],[-.19,.062],[-.5,.018]]
   if(hand<0)section.reverse()
   const positions:number[]=[]
@@ -147,8 +149,9 @@ function scoutShroud(hand:number,far:boolean){
   }
   for(const edge of [fore,aft]){
     if(far){
-      channel('armor',edge.filter((_,i)=>!(i%2)),(r,h)=>
-        [[1.03,-.094],[1.047,.134],[r-.013,h],[r,-.09]])
+      // Carry the leading-edge identification strip across the simplified lip.
+      channel(edge===fore?'team':'armor',edge.filter((_,i)=>!(i%2)),(r,h)=>
+        [[1,-.16],[1,.159],[r,h],[r,-.16]])
       continue
     }
     channel('steel',edge,(r,h)=>[[1.052,-.156],[1.055,.154],[r-.024,h-.038],
@@ -198,9 +201,9 @@ export function ductedScout(far:boolean,beam:number){
     hub.scale.setScalar(r)
     fan.add(hub)
     if(far){
-      profile(casework,'armor',[[1,-.216],[1.081,-.14],[1.102,.123],[1.064,.183],[.996,.123],[1,-.216]],resolution)
+      profile(casework,'team',[[1,-.216],[1.081,-.14],[1.102,.123],[1.064,.183],[.996,.123],[1,-.216]],resolution)
       profile(casework,'steel',[[0,-.206],[.159,-.165],[.163,-.046],[.083,-.035]],10)
-      profile(hub,'steel',[[.152,-.054],[.162,.023],[.098,.116],[0,.133]],10)
+      profile(hub,'steel',[[.152,-.054],[.162,.023],[.098,.116],[0,.133]],5)
     }else{
       profile(casework,'steel',[[1.008,-.253],[1.037,-.242],[1.052,-.191],[1.069,-.103],
         [1.073,.09],[1.025,.149],[1.001,.104],[.999,-.153],[1.008,-.253]],resolution)
@@ -246,7 +249,7 @@ export function ductedScout(far:boolean,beam:number){
     // Six identical leaves almost freeze at 30 fps at combat rotor RPM.
     const band:Blade=[.834,.208,.259,.018,.004], edge:Blade=[.912,.197,.23,.069,.007]
     const blade=airfoil(far?[rootSection,[.621,.246,.336,-.021,0],end]:
-      [rootSection,[.219,.216,.533,-.02,0],[.44,.26,.401,-.046,0],[.67,.236,.326,-.027,0],band],hand,far)
+      [rootSection,[.219,.216,.533,-.02,0],[.44,.26,.401,-.046,0],[.67,.236,.326,-.027,0],band],hand,far?'skin':false)
     const stripe=!far&&airfoil([band,edge],hand,false)
     const tip=!far&&airfoil([edge,end],hand,false)
     for(let i=0;i<5;i++){
