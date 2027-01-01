@@ -24,12 +24,14 @@ test('one shell destroying a squad gets a full detonation, local breakups and de
     const events = strike(count);
     const grouped = sharedBlastLosses(events);
     const bursts: number[] = [];
-    let shells = 0, cookoffs = 0, scrap = 0;
+    let shells = 0, cookoffs = 0, geysers = 0;
+    const scrap: number[] = [];
     const view = Object.assign(Object.create(FieldView3D.prototype), {
       bu: new Map(), projRec: new Map(), offscreen: () => false, impactFor: () => null,
       fx: {
-        trauma: 0, aoeRing() {}, dirtGeyser() {},
-        explosion: () => shells++, bigExplosion: () => cookoffs++, scatter: () => scrap++,
+        trauma: 0, aoeRing() {}, dirtGeyser: () => geysers++,
+        explosion: () => shells++, bigExplosion: () => cookoffs++,
+        scatter(_x: number, _z: number, _y: number, n: number) { scrap.push(n); },
         pop(_x: number, y: number, _z: number, r: number, _ramp: unknown, scorch: boolean) {
           assert.ok(y > 0 && y < .4);
           assert.equal(scorch, false);
@@ -39,7 +41,12 @@ test('one shell destroying a squad gets a full detonation, local breakups and de
     });
     for (const e of events) if (e.t === 'explode' || e.t === 'death') view.handleEvent(e, new Map(), grouped?.has(e));
     assert.equal(shells, 1);
-    assert.equal(scrap, count);
+    assert.equal(scrap.length, count);
+    assert.ok(scrap.every(n => count === 1 ? n > 5 : n > 0 && n <= 5));
+    // Isolate feedback from the broken hulls. The shell already owns
+    // a pressure front and camera kick when several die in one blast.
+    assert.equal(geysers, count === 1 ? 2 : 1);
+    assert.equal(view.fx.trauma > 0, count === 1);
     assert.equal(cookoffs, count === 1 ? 1 : 0);
     assert.equal(bursts.length, count === 1 ? 0 : count);
     assert.ok(bursts.every(r => r > .3 && r < 1));

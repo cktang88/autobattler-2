@@ -5481,7 +5481,7 @@ export class FieldView3D implements BattleView {
                 lv===0 && e.kind!=='kinetic',lv===0 ? .7 : .6,lv===0 ? paint : undefined,e.flying||!!roof,entry);
             }
           }
-          if (lv === 3) {
+          if (lv === 3 && !sharedBlast) {
             if(!roof)fx.dirtGeyser(e.x,e.y,.6+sz*.4);
             fx.trauma = Math.min(1, fx.trauma + 0.1 + sz * 0.04);
           }
@@ -5489,7 +5489,11 @@ export class FieldView3D implements BattleView {
         // blown apart: torn scrap all around (aircraft rain theirs onto the ground below)
         if (lv >= 2) {
           const r0 = v?.rig.radius ?? 0.3 + sz * 0.3;
-          fx.scatter(e.x, e.y, e.flying ? 1.2 : 0.2, Math.round((lv === 3 ? 10 : 5) + sz * (lv === 3 ? 5 : 2.5)), r0 * (lv === 3 ? 3.2 : 2) + 0.4, 0.14 + sz * 0.07, e.kind === 'energy' ? 0.5 : 0, paint);
+          // The shell already throws up soil and kicks the camera. Keep
+          // a few torn plates at each casualty instead of burying the squad.
+          const scraps=sharedBlast ? (lv===3 ? 5 : 3) : Math.round((lv===3 ? 10 : 5)+sz*(lv===3 ? 5 : 2.5));
+          fx.scatter(e.x,e.y,e.flying ? 1.2 : .2,scraps,r0*(lv===3 ? 3.2 : 2)+.4,
+            sharedBlast ? .16 : .14+sz*.07,e.kind==='energy' ? .5 : 0,paint);
         }
         if (v && !e.flying) this.toWreck(e.unit, v.rig, e.x, e.y, byId.get(e.unit)?.angle ?? 0, lv, e.kind,false,0,charge,!!roof);
         else if (v) { this.layer.release(v.rig); this.bu.delete(e.unit); }

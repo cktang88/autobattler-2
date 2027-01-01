@@ -213,7 +213,8 @@ const fxView = {
 /** Particle tiles (emit `tex`): 0 glow, 1 + 2 billowing puff (fire pool: fireball flipbook, otherwise smoke flipbook;
  *  2 is the mirrored variant), 3 spark (a streak stretched along its velocity once the atlas is in), 4 star flare,
  *  6 muzzle tongue (a flame petal rooted at its position, pointing along its velocity, |velocity| = length / width;
- *  it does not move), 7 ejecta, 8 rising sheet of burning fuel, 9 spill, 10 short ballistic flash. */
+ *  it does not move), 7 ejecta, 8 rising sheet of burning fuel, 9 spill, 10 short ballistic flash,
+ *  11 motor wake, 12 + 13 shearing blast gas (same atlas as 1 + 2). */
 class Particles {
   readonly mesh: THREE.Mesh;
   n = 0;
@@ -254,6 +255,9 @@ class Particles {
         uniform vec3 uLightPos[2], uLightFlux[2]; uniform float uMode; uniform vec3 uSun; uniform float uPxK;
         varying vec2 vUv; varying vec4 vCol; varying float vT; varying float vTile; varying vec2 vRot; varying vec3 vSunV;
         varying float vSoft; varying float vGain; varying vec3 vSpill;
+        #if KIND == 1
+          varying float vBurst;
+        #endif
         void main() {
           float tile = floor(iTex);
           vT = clamp(iTex - tile, 0.0, 1.0);
@@ -264,6 +268,19 @@ class Particles {
           vec2 q = position.xy * iSR.x;
           vGain = 1.0;
           float dist = length(cameraPosition - iPos);
+          #if KIND == 1
+            vBurst = step(11.5, tile);
+            if (vBurst > .5) {
+              // The gas behind a blast head is slower. Stretch back into
+              // the column without turning the rotating billows to face it.
+              tile -= 11.;
+              vec2 drift = (viewMatrix * vec4(iVel, 0.)).xy;
+              float speed = length(drift);
+              vec2 dir = vec2(dot(ax, drift), dot(ay, drift)) / max(.01, speed);
+              float pull = min(.82, .19 * speed) * smoothstep(.01, .20, vT);
+              q += dir * (dot(dir, q) - .36 * iSR.x) * pull;
+            }
+          #endif
           if (uMode > 0.5 && tile > 2.5 && tile < 3.5) {
             // spark: a streak along its screen-space velocity, long when fast; at least ~1.3 px thick
             vec3 vv = (viewMatrix * vec4(iVel, 0.0)).xyz;
@@ -381,6 +398,9 @@ class Particles {
         uniform sampler2D map, uNoise; uniform float uMode;
         varying vec2 vUv; varying vec4 vCol; varying float vT; varying float vTile; varying vec2 vRot; varying vec3 vSunV;
         varying float vSoft; varying float vGain; varying vec3 vSpill;
+        #if KIND == 1
+          varying float vBurst;
+        #endif
         vec2 miscUv(float m, vec2 uv) { return vec2((mod(m, 8.0) + uv.x) / 8.0, 0.5 - (floor(m / 8.0) + 1.0 - uv.y) / 8.0); }
         vec2 flipUv(float region, float fr, vec2 uv) {
           float col = mod(fr, 8.0), row = floor(fr / 8.0);
@@ -499,8 +519,15 @@ class Particles {
             float eddy = texture2D(uNoise, flow).r - 0.5;
             float detail = texture2D(uNoise, flow * 2.7 + 0.34 * eddy).r - 0.5;
             float fold = eddy + 0.57 * detail;
-            uv += vec2(eddy, detail) * 0.067 * (1.0 - pow(max(abs(uv.x - 0.5), abs(uv.y - 0.5)) * 2.0, 4.0));
-            float fr = vT * 62.999, f0 = floor(fr);
+            float stretch = .067, age = vT;
+            #if KIND == 1
+              // Let pockets churn at different rates in a same-tick salvo.
+              // Rotation is bound to the particle, not its recycled pool slot.
+              stretch += vBurst * .17;
+              age += vBurst * .22 * vRot.x * vT * (1. - vT);
+            #endif
+            uv += vec2(eddy, detail) * stretch * (1.0 - pow(max(abs(uv.x - 0.5), abs(uv.y - 0.5)) * 2.0, 4.0));
+            float fr = age * 62.999, f0 = floor(fr);
             float region = ${kind === 1 ? '0.0' : '1.0'};
             vec4 tx = mix(texture2D(map, flipUv(region, f0, uv)), texture2D(map, flipUv(region, min(f0 + 1.0, 63.0), uv)), fr - f0);
             vec2 nxy = tx.rg * 2.0 - 1.0;
@@ -519,7 +546,9 @@ class Particles {
               // soot skin. Oblique surfaces have longer optical paths.
               float depth = density * (1.38 - n.z * 0.74);
               float charred = smoothstep(0.09, 0.81, vT) * depth;
-              float heat = clamp(tx.b + 0.46 * fold - 0.36 * charred - 0.13 * vT, 0.0, 1.0);
+              float shear = vBurst * smoothstep(.03, .39, vT);
+              a *= 1. - shear * .78 * (1. - smoothstep(-.35,.12,fold+.12-.10*depth));
+              float heat = clamp(tx.b + (0.46 + .34*vBurst)*fold - 0.36*charred - 0.13*vT - .07*shear, 0., 1.);
               float flame = smoothstep(0.23, 0.68, heat);
               float core = smoothstep(0.86, 1.0, heat) * (1.0 - smoothstep(0.07, 0.38, vT));
               vec3 gas = rgb * (0.13 + 0.84 * heat * heat);
@@ -716,34 +745,35 @@ class Flats {
 
 /* ------------------------------------------------------------------------------------------------- debris */
 
-/** chunky angular shard: a flattened, irregular low-poly lump (reads as a torn plate or a rock at any angle) */
+/** A torn strip with a crimped seam and a tapered, twisted tip. At full
+ * thickness the same die makes a clod of earth, all in one instanced draw. */
 function shardGeometry(): THREE.BufferGeometry {
-  const g = new THREE.DodecahedronGeometry(0.62, 0);
+  const g = new THREE.BoxGeometry(1, .56, 1, 3, 1, 1);
   const p = g.getAttribute('position') as THREE.BufferAttribute;
-  let s = 7;
-  const rnd = () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
-  const jit = new Map<string, number>();
+  // Four stations: length, offset, width, bend, shear.
+  const die = [[-.49,.16,.56,.09,.23], [-.23,-.10,1,-.09,.05],
+               [.23,.08,.75,.06,-.06], [.53,.22,.27,-.18,-.36]];
   for (let i = 0; i < p.count; i++) {
-    const k = `${p.getX(i).toFixed(3)},${p.getY(i).toFixed(3)},${p.getZ(i).toFixed(3)}`;
-    let j = jit.get(k);
-    if (j === undefined) { j = 0.75 + rnd() * 0.5; jit.set(k, j); }
-    p.setXYZ(i, p.getX(i) * j * 1.15, p.getY(i) * j * 0.5, p.getZ(i) * j * 0.9);
+    const j = Math.round((p.getX(i) + .5) * 3), z = p.getZ(i);
+    const [x, offset, width, bend, shear] = die[j];
+    p.setXYZ(i, x + z * shear, p.getY(i) * (j===3 ? .42 : .88) + bend + z*x*.42, offset + z*width);
   }
   g.computeVertexNormals();
   return g;
 }
 
-/** Short-lived flying fragments: chunky shards in the dead unit's paint (or dirt / rock), glowing hot for their first
+const shardStride = 18;
+/** Short-lived flying fragments: strips of torn armour or clods, glowing hot for their first
  *  half second, tumbling, bouncing and shrinking away. */
 class Debris {
   readonly mesh: THREE.InstancedMesh;
   private n = 0;
   private cap: number;
-  private a: Float32Array; // x y z vx vy vz rx ry rz wx wy wz size life age heat
+  private a: Float32Array; // x y z vx vy vz rx ry rz wx wy wz length life age heat thickness width
   private heatAttr: THREE.InstancedBufferAttribute;
   constructor(cap: number) {
     this.cap = cap;
-    this.a = new Float32Array(cap * 16);
+    this.a = new Float32Array(cap * shardStride);
     const geo = shardGeometry();
     this.heatAttr = new THREE.InstancedBufferAttribute(new Float32Array(cap), 1);
     this.heatAttr.setUsage(THREE.DynamicDrawUsage);
@@ -751,11 +781,11 @@ class Debris {
     const mat = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.62, metalness: 0.45, flatShading: true });
     mat.onBeforeCompile = (sh) => {
       sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float iHeat; varying float vHeat;')
-        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvHeat = iHeat;');
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvHeat = iHeat * (.56 + .58 * smoothstep(.1, .56, abs(position.x)));');
       sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vHeat;')
         .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vec3(2.6, 0.9, 0.22) * vHeat * vHeat * 2.0;');
     };
-    mat.customProgramCacheKey = () => 'fxDebris1';
+    mat.customProgramCacheKey = () => 'fxDebris2';
     this.mesh = new THREE.InstancedMesh(geo, mat, cap);
     this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.mesh.setColorAt(0, new THREE.Color(1, 1, 1));
@@ -765,26 +795,32 @@ class Debris {
   }
   private colors: Float32Array;
   /** tone: grey level, or an rgb paint colour; heat 0..1: glows orange-hot, cooling over ~0.6 s */
-  add(x: number, y: number, z: number, vx: number, vy: number, vz: number, size: number, tone: number | readonly [number, number, number], heat = 0): void {
+  add(x: number, y: number, z: number, vx: number, vy: number, vz: number, size: number, tone: number | readonly [number, number, number], heat = 0, armour = false): void {
     const i = this.n < this.cap ? this.n++ : Math.floor(Math.random() * this.cap);
-    const o = i * 16, a = this.a;
+    const o = i * shardStride, a = this.a;
+    const metal = armour || heat > 0;
     a[o] = x; a[o + 1] = y; a[o + 2] = z; a[o + 3] = vx; a[o + 4] = vy; a[o + 5] = vz;
     a[o + 6] = Math.random() * 6; a[o + 7] = Math.random() * 6; a[o + 8] = Math.random() * 6;
     a[o + 9] = R(-9, 9); a[o + 10] = R(-9, 9); a[o + 11] = R(-9, 9);
-    a[o + 12] = size; a[o + 13] = R(1.6, 3.2); a[o + 14] = 0; a[o + 15] = heat;
+    // Derive the strip's aspect from the launch spin once. Cooling and
+    // losing momentum must never change a fragment into a different shape.
+    a[o + 12] = size * (metal ? 1.2 + .035 * a[o+9] : .94);
+    a[o + 13] = R(1.6, 3.2); a[o + 14] = 0; a[o + 15] = heat;
+    a[o + 16] = size * (metal ? .21 + .012 * a[o+10] : .82);
+    a[o + 17] = size * (metal ? .48 + .032 * a[o+11] : .87);
     if (typeof tone === 'number') { this.colors[i * 3] = tone; this.colors[i * 3 + 1] = tone * 0.92; this.colors[i * 3 + 2] = tone * 0.85; }
     else { this.colors[i * 3] = tone[0]; this.colors[i * 3 + 1] = tone[1]; this.colors[i * 3 + 2] = tone[2]; }
   }
   update(dt: number): void {
-    const m = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3(), s = new THREE.Vector3(), e = new THREE.Euler();
+    if (!this.n) return;
     const col = this.mesh.instanceColor!.array as Float32Array, ht = this.heatAttr.array as Float32Array;
     let i = 0;
     while (i < this.n) {
-      const o = i * 16, a = this.a;
+      const o = i * shardStride, a = this.a;
       a[o + 14] += dt;
       if (a[o + 14] >= a[o + 13]) { // swap-remove
-        const l = (this.n - 1) * 16;
-        for (let k = 0; k < 16; k++) a[o + k] = a[l + k];
+        const l = (this.n - 1) * shardStride;
+        for (let k = 0; k < shardStride; k++) a[o + k] = a[l + k];
         this.colors[i * 3] = this.colors[(this.n - 1) * 3]; this.colors[i * 3 + 1] = this.colors[(this.n - 1) * 3 + 1]; this.colors[i * 3 + 2] = this.colors[(this.n - 1) * 3 + 2];
         this.n--;
         continue;
@@ -792,28 +828,34 @@ class Debris {
       a[o + 4] -= 14 * dt;
       a[o] += a[o + 3] * dt; a[o + 1] += a[o + 4] * dt; a[o + 2] += a[o + 5] * dt;
       a[o + 15] = Math.max(0, a[o + 15] - dt * 1.6);
-      const half = a[o + 12] * 0.25;
+      const half = a[o + 16] * .29;
       if (a[o + 1] < half) {
         a[o + 1] = half;
-        if (a[o + 4] < -1) a[o + 4] *= -0.32; else a[o + 4] = 0;
+        if (a[o + 4] < -1) a[o + 4] *= -0.32;
+        else {
+          a[o + 4] = 0;
+          // Roll onto the nearest flat face after the final bounce.
+          const roll = Math.min(1, 20 * dt);
+          for (let j = o + 6; j <= o + 8; j += 2) a[j] += (Math.round(a[j]/Math.PI)*Math.PI - a[j]) * roll;
+        }
         a[o + 3] *= 0.7; a[o + 5] *= 0.7; a[o + 9] *= 0.6; a[o + 10] *= 0.6; a[o + 11] *= 0.6;
       }
       a[o + 6] += a[o + 9] * dt; a[o + 7] += a[o + 10] * dt; a[o + 8] += a[o + 11] * dt;
       i++;
     }
     for (let j = 0; j < this.n; j++) {
-      const o = j * 16, a = this.a;
+      const o = j * shardStride, a = this.a;
       const k = a[o + 13] - a[o + 14] < 0.5 ? Math.max(0.01, (a[o + 13] - a[o + 14]) / 0.5) : 1;
-      q.setFromEuler(e.set(a[o + 6], a[o + 7], a[o + 8]));
-      m.compose(p.set(a[o], a[o + 1], a[o + 2]), q, s.setScalar(a[o + 12] * k));
-      m.toArray(this.mesh.instanceMatrix.array as unknown as number[], j * 16);
+      _q.setFromEuler(_e.set(a[o + 6], a[o + 7], a[o + 8], 'YXZ'));
+      _sm.compose(_p.set(a[o], a[o + 1], a[o + 2]), _q, _s.set(a[o+12]*k, a[o+16]*k, a[o+17]*k));
+      _sm.toArray(this.mesh.instanceMatrix.array as unknown as number[], j * 16);
       col[j * 3] = this.colors[j * 3]; col[j * 3 + 1] = this.colors[j * 3 + 1]; col[j * 3 + 2] = this.colors[j * 3 + 2];
       ht[j] = a[o + 15];
     }
     this.mesh.count = this.n;
-    this.mesh.instanceMatrix.needsUpdate = true;
-    this.mesh.instanceColor!.needsUpdate = true;
-    this.heatAttr.needsUpdate = true;
+    uploadPrefix(this.mesh.instanceMatrix, this.n);
+    uploadPrefix(this.mesh.instanceColor!, this.n);
+    uploadPrefix(this.heatAttr, this.n);
   }
   clear(): void { this.n = 0; this.mesh.count = 0; }
 }
@@ -3526,10 +3568,12 @@ export class Fx3D {
     } else {
       // Vent in a few connected jets. Flame and soot roll off each jet with the same momentum.
       const jets = Math.min(7, lodN(3 + r * 0.85));
-      // Smaller charges flash rapidly. A dominant vent throws a hotter
-      // longer plume while the lower lobes roll outward into cooler soot.
-      const duration = clamp(0.44 + 0.18 * r, 0.48, 1.24);
-      this.fire.emit(x, cy, z, 0, 1.1 + r * 0.6, 0, duration, r * 0.66, r * 1.86, 0.35, 1, 0.82, 1, fire, h);
+      // Let the hottest pocket rise into the shared column. Only sparks
+      // and fragments should outrun its supporting gas.
+      const lift = .5 + .5 * Math.sin(phase * 2);
+      const duration = clamp(.44 + .18 * r, .48, 1.24) * (1 + .10 * Math.cos(phase));
+      this.fire.emit(x, cy, z, 0, .93 + r * (.48 + .22 * lift), 0, duration,
+        r * .66, r * 1.86, .35, 1, .82, 12, fire, h);
       for (let i = 0; i < jets; i++) {
         // Centre the hottest jet on the breach and alternate vents to
         // either side. The weaker lobes rise as they lose pressure.
@@ -3538,15 +3582,15 @@ export class Fx3D {
           : face + (lane + R(-.18, .18)) * 2.53 / jets;
         const e = i === 0 ? (face === undefined ? R(.91, 1.42) : R(.15, .62)) : R(.12, .89);
         const u = Math.cos(a) * Math.cos(e), v = Math.sin(a) * Math.cos(e), w = Math.sin(e);
-        const sp = r * (i === 0 ? R(4.1, 5.2) : R(1.6, 3.8)), d = r * 0.18;
+        const sp = r * (i === 0 ? R(3.1, 4.15) : R(1.6, 3.48)), d = r * .14;
         const curl = i & 1 ? -1 : 1;
         const vent=internal ? (i===0 ? .34 : .28) : (i===0 ? .65 : .46);
         this.tongue(x, cy, z, u, w, v, sp * vent, R(3.5, 6.5), R(0.095, 0.17), RAMPS.ignition, h);
         this.fire.emit(x + u*d, cy + w*d, z + v*d, u*sp, w*sp + 0.35, v*sp,
-          duration * (i === 0 ? 1.32 : R(0.74, 1.19)), r * 0.38, r * R(1.04, 1.71), curl * R(0.5, 1.6), 3, 0.79,
-          1 + (i & 1), fire, h * (i === 0 ? 1.06 : 0.82));
-        this.alpha.emit(x + u*d, cy + w*d, z + v*d, u*sp * 0.48 + this.windX, w*sp * 0.41 + 0.55, v*sp * 0.48 + this.windZ,
-          R(1.6, 2.85), r * 0.22, r * R(1.32, 2.19), curl * R(0.23, 0.57), 1, 0.47, 1 + (i & 1), RAMPS.blastSmoke);
+          duration * (i === 0 ? .95 + .27 * lift : R(.74, 1.19)), r * .38, r * R(1.12, 1.72),
+          curl * R(.5, 1.6), 3.92 - .54 * lift, .79, 12 + (i & 1), fire, h * (i === 0 ? 1.06 : .82));
+        this.alpha.emit(x + u*d, cy + w*d, z + v*d, u*sp * .48 + this.windX, w*sp * .52 + .55, v*sp * .48 + this.windZ,
+          R(1.6, 2.85), r * .33, r * R(1.45, 2.19), curl * R(.23, .57), 1, .47, 1 + (i & 1), RAMPS.blastSmoke);
         for (let j = 0; j < 5; j++) {
           const speed = (j === 0 ? 16 : R(5, 12)) + r * 1.65;
           // Scatter tangent to the plate so a grazing spark cannot
@@ -3567,7 +3611,7 @@ export class Fx3D {
       const nc = lodN(3 + Math.round(r * 2));
       for (let i = 0; i < nc; i++) {
         const a = face === undefined ? Math.random() * 6.283 : face + R(-1.37, 1.37), sp = R(1.5, 4.5) + r * 1.2;
-        this.debris.add(x, cy, z, Math.cos(a) * sp, R(4, 9) + r * 0.7, Math.sin(a) * sp, R(0.08, 0.18) * (0.7 + r * 0.3), paintChip(paint, this.dirtRgb), Math.random() < 0.6 ? R(0.5, 1) : 0);
+        this.debris.add(x, cy, z, Math.cos(a) * sp, R(4, 9) + r * 0.7, Math.sin(a) * sp, R(0.08, 0.18) * (0.7 + r * 0.3), paintChip(paint, this.dirtRgb), Math.random() < 0.6 ? R(0.5, 1) : 0, !!paint);
       }
     }
     if (style === 'fire' && r > 3.2 && q >= 1) {
@@ -3649,7 +3693,7 @@ export class Fx3D {
     const nc = this.lodN(n);
     for (let i = 0; i < nc; i++) {
       const a = Math.random() * 6.283, sp = R(2, 5) + reach;
-      this.debris.add(x, y + 0.4, z, Math.cos(a) * sp, R(5, 10), Math.sin(a) * sp, size * R(0.3, 0.7), paintChip(paint, this.dirtRgb), Math.random() < 0.5 + hot * 0.5 ? R(0.6, 1) : 0);
+      this.debris.add(x, y + 0.4, z, Math.cos(a) * sp, R(5, 10), Math.sin(a) * sp, size * R(0.3, 0.7), paintChip(paint, this.dirtRgb), Math.random() < 0.5 + hot * 0.5 ? R(0.6, 1) : 0, true);
     }
   }
   /** blackened ground under a wreck / where a unit was vaporised */
