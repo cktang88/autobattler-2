@@ -42,6 +42,8 @@ export interface BattleView {
   screenToWorld(px: number, py: number, height?: number): { x: number; y: number };
   /** A visible aircraft, weapon or hull can project well outside its footprint. */
   pickBoard?(px:number,py:number): BoardUnit | undefined;
+  /** Box selection in CSS pixels. Use the footprint for undefined, skip a hidden block for null. */
+  boardCenter?(side: Side, uid: number, pending: boolean): { x: number; y: number } | null | undefined;
   /** local ground scale at a world point: CSS px per cell across (k) and the vertical foreshortening (ay), varying with camera depth */
   scaleAt(x: number, y: number): { k: number; ay: number };
   /** auto camera: ease toward framing a world-space box (cells) */

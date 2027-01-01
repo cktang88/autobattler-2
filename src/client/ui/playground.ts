@@ -31,7 +31,7 @@ import { spacingControl, worldToLocalRect } from './match.ts';
 import { designInfo, type DesignInfo } from './deckstats.ts';
 import { openRoundStats } from './roundstats.ts';
 import {
-  AutoCam, CARD_FILTERS, boxIsTiny, costTag, createRangeRings, drawBoxSel, inBox, liveLine, liveUnitAt, placeTipAt, ringLegend, stars,
+  AutoCam, CARD_FILTERS, blockInBox, boxIsTiny, costTag, createRangeRings, drawBoxSel, liveLine, liveUnitAt, placeTipAt, ringLegend, stars,
   tipFor, zoomButtons, type BoxSel, type CardFilter, type RingTarget,
 } from './fieldtools.ts';
 import { secondaryLeft } from '../render/camera.ts';
@@ -939,15 +939,13 @@ export function playgroundScreen(app: App): Screen {
   /** Shift / Box-select / mouse drag off a block: rubber-band selection of blocks (canvas CSS px) */
   let boxSel: BoxSel | null = null;
   const drawBox = () => drawBoxSel(boxEl, boxSel);
-  /** blocks (either side) whose footprint centre falls inside the box */
+  /** Blocks on either side whose center falls inside the box. */
   function blocksInBox(b: BoxSel): NonNullable<Sel>[] {
     const out: NonNullable<Sel>[] = [];
     for (const sd of [0, 1] as Side[]) {
       for (const p of boards[sd]) {
         const wr = blockWorldRect(sd, p, shapeOf(byId.get(p.designId)));
-        let sp: { x: number; y: number };
-        try { sp = view.worldToScreen(wr.col + wr.w / 2, wr.row + wr.h / 2); } catch { continue; }
-        if (inBox(b, sp.x, sp.y)) out.push({ side: sd, uid: p.uid });
+        if (blockInBox(view, b, sd, p.uid, wr)) out.push({ side: sd, uid: p.uid });
       }
     }
     return out;

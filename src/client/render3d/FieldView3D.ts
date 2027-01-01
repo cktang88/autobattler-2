@@ -1102,6 +1102,27 @@ export class FieldView3D implements BattleView {
     }
     return picked;
   }
+  /** Project the visible aircraft, not their shadows. Members of one flight
+   * can have different clearance heights over the same formation. */
+  boardCenter(side: Side, uid: number, pending: boolean) {
+    if (!this.deployUsed.length) return;
+    this.placeCamera();
+    let x = 0, y = 0, count = 0;
+    for (let i = 0; i < this.deployUsed.length; i++) {
+      const unit = this.deployed[i];
+      if (unit.side !== side || unit.uid !== uid || !!unit.pending !== pending || unit.ghost) continue;
+      const rig = this.deployUsed[i];
+      if (!rig.root.visible) continue;
+      if (!rig.flying) return; // ground squads keep their footprint center
+      const p = this.v3.copy(rig.root.position);
+      p.y += rig.midY;
+      p.project(this.camera);
+      if (Math.max(Math.abs(p.x), Math.abs(p.y), Math.abs(p.z)) <= 1) {
+        x += p.x; y += p.y; count++;
+      }
+    }
+    return count ? { x: (1 + x / count) * this.cssW / 2, y: (1 - y / count) * this.cssH / 2 } : null;
+  }
   screenToWorld(px: number, py: number, height = 0): { x: number; y: number } {
     const {origin:o,direction:d}=this.screenRay(px,py);
     // A low lens can be below a jet. Accept only forward intersections.

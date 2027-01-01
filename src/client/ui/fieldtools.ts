@@ -7,7 +7,7 @@ import type { BattleView } from '../render/view.ts';
 import { TILT_SIN, flyHeight, hullHeight } from '../render/tilt.ts';
 import type { Battle } from '../../shared/sim/battle.ts';
 import type { SimUnit } from '../../shared/sim/types.ts';
-import { forwardY, placementUnitCenters } from '../../shared/grid.ts';
+import { type blockWorldRect, forwardY, placementUnitCenters } from '../../shared/grid.ts';
 import { stationOffsets, stationStops } from '../../shared/sim/stations.ts';
 import { hullK } from '../../shared/mountgeo.ts';
 import { placementValue } from '../../shared/match.ts';
@@ -112,6 +112,17 @@ export const boxIsTiny = (b: BoxSel) => Math.abs(b.x1 - b.x0) < 6 && Math.abs(b.
 /** does the screen point (canvas CSS px) fall inside the box */
 export const inBox = (b: BoxSel, sx: number, sy: number) =>
   sx >= Math.min(b.x0, b.x1) && sx <= Math.max(b.x0, b.x1) && sy >= Math.min(b.y0, b.y1) && sy <= Math.max(b.y0, b.y1);
+
+/** Select each block once, using its drawn center when it flies above its footprint. */
+export function blockInBox(view: BattleView, box: BoxSel, side: Side, uid: number,
+    rect: ReturnType<typeof blockWorldRect>, pending = false) {
+  try {
+    const center = view.boardCenter?.(side, uid, pending);
+    if (center === null) return false;
+    const p = center ?? view.worldToScreen(rect.col + rect.w / 2, rect.row + rect.h / 2);
+    return inBox(box, p.x, p.y);
+  } catch { return false; }
+}
 
 // ---------- stat tooltips ----------
 /** block price; for a squad it buys all its units. `d` + `level` > 1: also the supply invested in the block (price +

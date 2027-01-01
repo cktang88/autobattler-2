@@ -23,7 +23,7 @@ import * as kit from './kit.ts';
 import { mapForRound } from '../render/ground.ts';
 import { BATTLE_SPEEDS, speedLabel } from '../storage.ts';
 import { confirmModal, kiteOptions, miniStats, ordersControl, ordersEqual, ordersOf, orderFields, paintPreview, sizeLabel, statCard, svgIcon, type EscortUi, type Orders } from './match-ui.ts';
-import { AutoCam, boxIsTiny, costTag, createRangeRings, drawBoxSel, inBox, liveLine, liveUnitAt, placeTipAt, ringLegend, stars, tipFor, zoomButtons, type BoxSel, type RingTarget, CARD_FILTERS, type CardFilter } from './fieldtools.ts';
+import { AutoCam, blockInBox, boxIsTiny, costTag, createRangeRings, drawBoxSel, liveLine, liveUnitAt, placeTipAt, ringLegend, stars, tipFor, zoomButtons, type BoxSel, type RingTarget, CARD_FILTERS, type CardFilter } from './fieldtools.ts';
 import { playerName } from './vsai.ts';
 import { designInfo, type DesignInfo } from './deckstats.ts';
 import { hpAfterRound, totalDamageTaken } from './matchmath.ts';
@@ -1246,15 +1246,13 @@ export function matchScreen(app: App, route: Extract<Route, { name: 'match' }>):
   /** add: Shift / Box-select mode (a click toggles one block in the group); else a plain drag (a click is a click) */
   let boxSel: BoxSel | null = null;
   const drawBox = () => drawBoxSel(boxEl, boxSel);
-  /** my blocks whose footprint centre falls inside the box */
+  /** My blocks whose center falls inside the box. */
   function blocksInBox(b: BoxSel): NonNullable<Sel>[] {
     const out: NonNullable<Sel>[] = [];
     const test = (p: Placement, pending: boolean) => {
       const d = designOf(side, p.designId);
       const wr = blockWorldRect(side, p, shapeOf(d));
-      let sp: { x: number; y: number };
-      try { sp = view.worldToScreen(wr.col + wr.w / 2, wr.row + wr.h / 2); } catch { return; }
-      if (inBox(b, sp.x, sp.y)) out.push({ side, uid: p.uid, pending });
+      if (blockInBox(view, b, side, p.uid, wr, pending)) out.push({ side, uid: p.uid, pending });
     };
     for (const p of myBoard()) test(p, false);
     for (const p of place) test(p, true);
