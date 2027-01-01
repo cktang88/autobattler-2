@@ -82,6 +82,14 @@ The Monarch (Colossus) carries its long gun on a twin-ram recoil sled. The Siege
 
 [Watch the firing sequences from the front and rear](docs/screenshots/fire-review/)
 
+### Five gun sizes at the same zoom
+
+[![From a Raider’s 20 mm autocannon to the Citadel’s Doomsday Howitzer, each row shows a muzzle flash, a round in flight and a hit on a Titan.](docs/screenshots/weapon-scale.jpg)](docs/screenshots/weapon-scale.jpg)
+
+Read across each row from the trigger to the hit. The middle frame is 67 ms after firing. The right frame is 117 ms after impact. The two Wardens in the middle carry different guns on the same hull. Look for the heavier round and longer plume on the 120 mm.
+
+[How gun size and damage shape the shot](docs/research/weapon-response.md) · [Inspect at full resolution](docs/screenshots/weapon-scale.jpg)
+
 ### Weapon mounts in combat
 
 [![Six gameplay frames showing weapons firing from ground vehicles, rotorcraft and jets](docs/screenshots/firing-stations.jpg)](docs/3d-units-guide.md#7-firing-effects-match-the-guns)

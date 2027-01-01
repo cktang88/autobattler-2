@@ -2,6 +2,8 @@
 
 Compare the first flash, the body in flight and the last contact at **one camera scale**. A 0.5 m optical objective and a light gun can each fill the frame in an individual inspection photo. The distinction needs to survive the cut back to the battlefield.
 
+[Compare all five receiver sizes](../screenshots/weapon-scale.jpg) on the Raider, two Wardens, a Leviathan and a Citadel. The impact camera follows the target. The two largest shots detonate at the Titan’s feet.
+
 ## What sets the scale
 
 | Part of the shot | Inputs to the renderer | What to look for |
@@ -36,6 +38,11 @@ Run from the repository root. The recorder uses a legal installation, live simul
 
 ```sh
 export CHROMIUM=/usr/bin/chromium
+guns="ac20 cannon75 cannon siege240 doomsday"
+OUT=/tmp/release WIDTH=816 QUALITY=1 SPAN=6.5 CLEAN=1 TAKE=muzzle SAMPLES=0,4 \
+  node scripts/3d/beam-drill.cjs $guns
+OUT=/tmp/strike WIDTH=816 QUALITY=1 SPAN=6.5 CLEAN=1 TAKE=impact TIMING=hit SAMPLES=7 \
+  node scripts/3d/beam-drill.cjs $guns
 OUT=/tmp/barrels TAKE=muzzle SPAN=7 SAMPLES=0,2,4,8 \
   node scripts/3d/beam-drill.cjs mg minigun cannon75 cannon twin120 siege240 doomsday
 OUT=/tmp/flight TAKE=exchange SPAN=30 SAMPLES=4,9,19 \
