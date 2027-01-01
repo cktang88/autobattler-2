@@ -4,6 +4,7 @@ import { Vector3 } from 'three';
 import { MODULE_BY_ID } from '../../src/shared/parts.ts';
 import { frameErrors } from '../../src/shared/frames.ts';
 import { DT } from '../../src/shared/sim/types.ts';
+import { ArmorSocket } from '../../src/client/render3d/statusPatch.ts';
 import { battle, subject, view } from './battle-scene.js';
 import { arsenal, installation, rangeRig, rangeTarget } from './arsenal.ts';
 
@@ -22,6 +23,7 @@ window.optics=Object.keys(mounts);
 window.weapons=arsenal.map(m=>m.id);
 const triggered=id=>battle.events.some(e=>e.t==='fire' && e.unit===subject.id && e.moduleId===id);
 const sub=3;
+let resetTake;
 
 window.lineup=(id,seed,{hull,enemy,timing='fire',level=1}={})=>{
   const gun=MODULE_BY_ID.get(id);
@@ -37,6 +39,7 @@ window.lineup=(id,seed,{hull,enemy,timing='fire',level=1}={})=>{
   // The final impact must advance in real game time after the casualty.
   if(timing==='kill')status.groups.push({side:1,chassis:'warden',mounts:['hmg'],x:5,y:5});
   const prepare=()=>window.prepare('bastion',seed,0,false,{status,quality:1});
+  resetTake=prepare;
   prepare();
   for(const u of battle.units){
     const errors=frameErrors(u.design);
@@ -65,14 +68,24 @@ window.lineup=(id,seed,{hull,enemy,timing='fire',level=1}={})=>{
   return {first,second,chassis,level,defender,timing,offset:offset??0};
 };
 
-window.record=async(id,{first,second,offset},samples,yaw,scale,take='muzzle',quality=1,fixedSpan)=>{
+window.record=async(id,plan,samples,yaw,scale,take='muzzle',quality=1,fixedSpan,probe=false)=>{
+  const {first,second,offset}=plan;
   const mount=subject.design.mounts.indexOf(id);
   const frames=(samples??[...(first>1?[-1]:[]),0,3,second?(second-first)*sub:30]).map(f=>f+offset);
   const end=Math.max(...frames);
   if(Math.min(...frames)<(1-first)*sub)throw Error('First available sample for '+id+' is '+(1-first)*sub);
+  // A knee and a foot can be a whole close-up apart. Scout the exact
+  // first strike without drawing to GL, then lead into it on the same
+  // lens. No edits to the battle, the weapon or a projectile in flight.
+  let lead;
+  if(!probe && take==='impact' && plan.timing==='hit' && Math.min(...frames)<offset){
+    lead=await window.record(id,plan,[0],yaw,scale,take,quality,fixedSpan,true);
+    resetTake();
+  }
   const canvas=view.renderer.domElement, render=view.render;
   const target=battle.units[1], top=take==='overhead', impact=take==='impact';
   const piercing=MODULE_BY_ID.get(id).projectile==='rail';
+  const melee=MODULE_BY_ID.get(id).projectile==='melee';
   const both=top||take==='exchange', range=subject.y-target.y;
   const span=(fixedSpan??(both?range+15:impact?8:mounts[id]?.[1]??Math.max(2,subject.stats.size*1.35)))/scale;
   const k=canvas.clientWidth/span, zoom=k/view.cam.minK;
@@ -87,7 +100,7 @@ window.record=async(id,{first,second,offset},samples,yaw,scale,take='muzzle',qua
   view.lensHeight=0;
   view.focusOn(subject.x,subject.y,Math.min(zoom,5),true);
   const tip=new Vector3(),center=new Vector3(),dir=new Vector3(),contact=new Vector3(),stats=[];
-  let capture=false;
+  let capture=false, entry;
   // Follow the moving muzzle, including recoil and any alternation
   // between tubes. The game still computes every intervening pose.
   view.render=function(count){
@@ -100,10 +113,28 @@ window.record=async(id,{first,second,offset},samples,yaw,scale,take='muzzle',qua
       // through the flare's decay. Do not move it to a guessed ground spot.
       const column=view.fx.group.getObjectByName('beam-ribbons')?.geometry;
       const receiver=view.bu.get(target.id);
-      if(piercing && receiver?.impact)contact.copy(receiver.impact.socket.pose(receiver.rig));
-      else if(!piercing && column?.instanceCount)contact.fromBufferAttribute(column.getAttribute('iB'),0);
-      if(contact.lengthSq())center.copy(contact);
-      else center.set(target.x,4.4,target.y);
+      // A burst can hit a different joint before the first flash fades.
+      // Track the struck piece without cutting the camera to every hit.
+      const plate=receiver?.impact?.socket??receiver?.damage?.marks[0]?.socket;
+      if(!entry && plate && !melee && plan.timing==='hit' && MODULE_BY_ID.get(id).projectile!=='beam'){
+        entry=new ArmorSocket();
+        entry.attach(receiver.rig,{mesh:plate.mesh,point:plate.pose(receiver.rig)});
+      }
+      if(receiver && entry)contact.copy(entry.pose(receiver.rig));
+      else if(piercing && receiver?.impact)contact.copy(receiver.impact.socket.pose(receiver.rig));
+      else if(melee && rig)rig.muzzleWorld(mount,contact);
+      else if(!piercing && MODULE_BY_ID.get(id).projectile==='beam' && column?.instanceCount)
+        contact.fromBufferAttribute(column.getAttribute('iB'),0);
+      else if(receiver?.damage?.marks.length)
+        contact.copy(receiver.damage.marks[0].socket.pose(receiver.rig));
+      else if(!contact.lengthSq() && receiver){
+        const event=battle.events.find(e=>e.t==='hit'&&e.moduleId===id&&e.unit===target.id);
+        if(event)contact.set(event.x,receiver.rig.root.position.y+receiver.rig.midY,event.y);
+      }
+      if(lead && battle.tick<first+offset/sub)center.copy(lead).add(receiver?.rig.root.position??tip.set(target.x,0,target.y));
+      else if(contact.lengthSq())center.copy(contact);
+      else if(receiver)center.copy(receiver.rig.root.position).y+=receiver.rig.midY;
+      else center.set(target.x,target.flying?2.3:.65,target.y);
     }else{
       center.set(0,0,0);
       for(let i=0;i<n;i++)center.add(rig.muzzleWorld(mount,tip,i));
@@ -122,7 +153,7 @@ window.record=async(id,{first,second,offset},samples,yaw,scale,take='muzzle',qua
         if(battle.tick===first && !triggered(id))throw Error(id+' failed to repeat the shot');
         view.pushEvents(battle.events);
       }
-      capture=frames.includes(f);
+      capture=!probe && frames.includes(f);
       view.drawBattle(battle,DT/sub);
       if(!capture)continue;
       // A twin or a prism may alternate apertures. Keep the lens steady
@@ -135,8 +166,9 @@ window.record=async(id,{first,second,offset},samples,yaw,scale,take='muzzle',qua
       if(take==='muzzle'&&!(Math.abs(ndc.x)<.08 && Math.abs(ndc.y)<.08))throw Error(id+' muzzle out of frame');
       const aperture=(rig.turrets[mount].boreDiameter??0)*rig.root.scale.x;
       const receiver=view.bu.get(target.id);
-      const plate=receiver?.impact?.socket;
-      const hit=plate && {mesh:plate.mesh,world:plate.pose(receiver.rig).toArray(),age:view.time-receiver.impact.time};
+      const plate=receiver?.impact?.socket??receiver?.damage?.marks[0]?.socket;
+      const hit=plate && {mesh:plate.mesh,world:plate.pose(receiver.rig).toArray(),
+        age:receiver.impact?view.time-receiver.impact.time:undefined};
       const column=view.fx.group.getObjectByName('beam-ribbons')?.geometry;
       const lines=Array.from({length:column?.instanceCount??0},(_,index)=>{
         const start=new Vector3().fromBufferAttribute(column.getAttribute('iA'),index);
@@ -155,6 +187,7 @@ window.record=async(id,{first,second,offset},samples,yaw,scale,take='muzzle',qua
         hp:target.hp,hits:sample?[]:battle.events.filter(e=>e.t==='hit'&&e.unit===target.id)});
       await window.saveShot(id,f-offset,canvas.toDataURL('image/jpeg',.96));
     }
+    if(probe)return center.sub(view.bu.get(target.id)?.rig.root.position??tip.set(target.x,0,target.y));
     return stats;
   } finally {view.render=render;}
 };
