@@ -83,14 +83,49 @@ function cylinder(sleeve:Object3D,rod:Object3D,upper:Object3D,lower:Object3D) {
   };
 }
 
+/** The two feet can straddle a crest. Roll each pad about its own
+ * ankle and find the first point of support across the real sole.
+ * Build the footprint once, in the same frame as the walking press. */
+function soleSupport(rig:Rig,limb:number,heel:Vector3,level:Quaternion,up:Vector3) {
+  const {surface,tpl}=rig;
+  if(!surface?.summit)return;
+  const sole=tpl.soles?.find(s=>{
+    let node=tpl.meshNode[s.mesh];
+    while(node>=0 && node!==limb)node=tpl.nodes[node].parent;
+    return node===limb;
+  });
+  if(!sole?.rim)return;
+  frame.multiplyMatrices(tpl.nodes[tpl.meshNode[sole.mesh]].rel,sole.local);
+  const scale=rig.root.scale.x, normal=new Vector3();
+  const halfX=normal.setFromMatrixColumn(frame,0).length()*scale*sole.rim;
+  const halfZ=normal.setFromMatrixColumn(frame,2).length()*scale*sole.rim;
+  const center=new Vector3().setFromMatrixPosition(frame).sub(heel).setY(0).multiplyScalar(scale).applyQuaternion(level);
+  const fore=new Vector3(), side=new Vector3();
+  return (ankle:Vector3,pad:Quaternion)=>{
+    const cx=ankle.x+center.x, cz=ankle.z+center.z;
+    surface.normal(cx,cz,Math.max(.52,.6*(halfX+halfZ)),normal);
+    pad.setFromUnitVectors(up,normal).multiply(level);
+    fore.set(halfX,0,0).applyQuaternion(pad);
+    side.set(0,0,halfZ).applyQuaternion(pad);
+    // Sample no further apart than one terrain cell. The ankle lies
+    // behind the centre of the toe, at a fixed normal height above it.
+    const stand=(heel.y*scale+normal.x*center.x+normal.z*center.z)/normal.y;
+    for(let u=-1;u<=1;u+=halfX>1?.5:1)for(let v=-1;v<=1;v++){
+      const ground=surface.height(cx+u*fore.x+v*side.x,cz+u*fore.z+v*side.z);
+      ankle.y=Math.max(ankle.y,ground+stand-u*fore.y-v*side.y);
+    }
+  };
+}
+
 export function foldLegs(rig:Rig,level:Quaternion) {
   const legs:Leg[]=[];
   const root=rig.root, nodes=rig.tpl.nodes;
-  const cosine=new Vector3(0,1,0).applyQuaternion(level).y;
+  const up=new Vector3(0,1,0).applyQuaternion(level);
   for (let i=0;i<nodes.length;i++) {
     const {src,rel}=nodes[i];
     const {links,press}=src.userData;
     if(src.name!=='limb' || !(links || press))continue;
+    const highBoot=press && rig.S>=4;
     const child=(name:string)=>rig.poseJoint(nodes.findIndex(n=>n.parent===i &&
       (n.src.name===name || n.src.children[0]?.name.startsWith(name))));
     // The Titan's ankle is the parent, while the other walking presses
@@ -115,19 +150,25 @@ export function foldLegs(rig:Rig,level:Quaternion) {
     // A foot trapped beneath a folding shin skids back and out. Mirror
     // the skid on reverse-kneed walkers. Keep the pad flat on the grade.
     const heel=links ? new Vector3().setFromMatrixPosition(rel) : ankle.clone().applyMatrix4(rel);
-    const stand=heel.y*root.scale.x/cosine;
+    const stand=heel.y*root.scale.x/up.y;
+    const support=soleSupport(rig,i,heel,level,up), pad=level.clone();
     const drop=(hip.y-heel.y)*root.scale.x;
     const offset=new Vector3(-Math.sign(pole.x)*.24,0,Math.sign(heel.z)*.57).multiplyScalar(drop).applyQuaternion(level);
     const axis=new Vector3(), knee=new Vector3(), fold=new Vector3(), line=new Vector3();
     const pivot=new Vector3(), to=new Vector3(), terrain=level.clone().invert();
     const flat=new Quaternion();
     legs.push({height:hip.y*root.scale.x,knee,bend(t,skid=1){
-      flat.copy(root.quaternion).invert().multiply(level);
       pivot.copy(hip).multiplyScalar(root.scale.x).applyQuaternion(root.quaternion).add(root.position);
       to.copy(pivot).addScaledVector(offset,skid);
       to.y=stand+(rig.surface?.height(to.x,to.z)??0);
-      axis.lerpVectors(from,to,t);
-      if(rig.surface)axis.y=Math.max(axis.y,stand+rig.surface.height(axis.x,axis.z));
+      // The long guards on the Lance and Monolith need the foot to skid
+      // clear before the pelvis drops over it. Keep the same end stops.
+      axis.lerpVectors(from,to,highBoot ? 1-(1-t)**3 : t);
+      if(support){
+        support(axis,pad);
+        terrain.copy(pad).invert();
+      }else if(rig.surface)axis.y=Math.max(axis.y,stand+rig.surface.height(axis.x,axis.z));
+      flat.copy(root.quaternion).invert().multiply(pad);
       axis.sub(pivot).applyQuaternion(terrain).divideScalar(size);
       shoe.quaternion.copy(flat);
       if(links) {
@@ -155,7 +196,7 @@ export function foldLegs(rig:Rig,level:Quaternion) {
       }
       ram?.();
       upper.updateMatrix();lower.updateMatrix();shoe.updateMatrix();
-      knee.copy(fold).multiplyScalar(size).applyQuaternion(level).add(pivot);
+      knee.copy(fold).multiplyScalar(size).applyQuaternion(pad).add(pivot);
     }});
   }
   return legs.length ? legs : undefined;

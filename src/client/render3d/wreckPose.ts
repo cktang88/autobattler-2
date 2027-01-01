@@ -209,9 +209,16 @@ export function cripple(rig:Rig, id:number, x:number,z:number,heading:number,lev
       const height=pin.y-(rig.surface?.height(pin.x,pin.z)??0);
       const free=T.MathUtils.smoothstep(height/rig.height,.25,.49);
       const joint=collapse?.find(j=>j.node===t.pitch);
-      if(joint)joint.lag=free*.64;
       const down=.1+.16*seed+.055*level+free*.43;
       t.pitch.rotation.z=-Math.min(down,t.depression?.(Math.cos(t.yaw.rotation.y))??down);
+      if(joint){
+        // Vertical component of the live bore minus its resting one.
+        // A muzzle already pointing down catches before the shoulders,
+        // while one still above its stop coasts through the impact.
+        const q=joint.start;
+        const drop=2*(q.x*q.y+q.z*q.w)-Math.sin(t.pitch.rotation.z);
+        joint.lag=free*.64*T.MathUtils.smoothstep(drop,0,.28)-.24*T.MathUtils.smoothstep(-drop,0,.20);
+      }
       t.pitch.updateMatrix();
     }
     braceFrame(rig,grade,waist);
@@ -275,7 +282,11 @@ export function updateWreck(rig:Rig,w:WreckDamage,dt:number) {
           const lean=!w.landAt ? t : node===rig.root ? t*(.62+.38*t)-.044*spring :
             .84*t*t+.16*tail*(2-tail)+.1*spring;
           node.position.lerpVectors(joint.from,joint.to,slide);
-          node.quaternion.slerpQuaternions(joint.start,joint.end,lean+(bleed-lean)*(joint.lag??0));
+          const lag=joint.lag??0;
+          // A grounded barrel rebounds with the frame, before the
+          // rest of the unsupported lifts have bled down.
+          const stop=lag<0 ? tail*(2-tail) : bleed;
+          node.quaternion.slerpQuaternions(joint.start,joint.end,lean+(stop-lean)*lag);
         }
         node.updateMatrix();
       }

@@ -410,3 +410,45 @@ test('a failed shoulder braces against the grade while the unloaded lift bleeds 
   }
   ground.texture.dispose();
 });
+
+test('a sliding heel clears the shin guard, and a depressed barrel catches before it crosses the deck',()=>{
+  const crest=new FieldSurface('plains',STANDARD_FIELD);
+  const ramp=Object.assign(new FieldSurface('bastion',STANDARD_FIELD),{
+    height:(x:number,z:number)=>.07*(x-13)+.049*(z-17),summit:1,
+  });
+  const up=new THREE.Vector3(0,1,0), p=new THREE.Vector3(), q=new THREE.Quaternion(), m=new THREE.Matrix4();
+  for(const field of [ramp,crest])for(const [chassis,mounts] of bipeds){
+    // The Plains shoulder changes slope across the foot itself. The
+    // ramp puts the full load into the opposite shin at mid-stride.
+    const [x,z]=field===crest?[72,51]:[13,17];
+    const downhill=field===ramp && chassis==='lance';
+    const heading=downhill?3.596:0;
+    const rig=layer.acquire({id:chassis,name:chassis,chassis,mobility:'titanlegs',mounts},0);
+    rig.surface=field;
+    rig.root.position.set(x,field.height(x,z),z);
+    field.normal(x,z,Math.max(.64,.28*Math.min(rig.L,rig.W)),p);
+    rig.root.quaternion.setFromAxisAngle(up,-heading).premultiply(q.setFromUnitVectors(up,p));
+    rig.animate(.31,1/60,1,.34);
+    rig.all[0].yaw.rotation.y=downhill?.856:-1.1;
+    rig.all[0].pitch.rotation.z=downhill?-.69:-.47;
+    rig.update(1/60);
+    const w=cripple(rig,downhill?25:1,x,z,heading,2,'kinetic',heading+(downhill?2.467:1.57),0,false,true);
+    for(const frame of [30,34,35,36,37,44,49,56,68]){
+      updateWreck(rig,w,frame/60-w.age);
+      for(const [i,part] of rig.tpl.meshes.entries()){
+        if(!/^(shoe|shin|0slide)/.test(part.name))continue;
+        rig.meshMatrix(i,m);
+        const pos=part.geometry.attributes.position;
+        let min=Infinity;
+        for(let k=0;k<pos.count;k++){
+          p.fromBufferAttribute(pos,k).applyMatrix4(m);
+          min=Math.min(min,p.y-field.height(p.x,p.z));
+        }
+        assert.ok(min>(field===crest?-.003:-.00001),[chassis,part.name,frame,min].join(' '));
+        if(frame===68 && part.name.startsWith('shoe'))assert.ok(min<.01,chassis+' unloaded sole '+min);
+      }
+    }
+    layer.release(rig);
+  }
+  crest.texture.dispose();ramp.texture.dispose();
+});
