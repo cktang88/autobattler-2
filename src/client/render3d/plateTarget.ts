@@ -30,9 +30,9 @@ export function arrivingPlate(rig:Rig, lock:ArmorSocket,
  * Query armor and running gear first. A long gun barrel should not attract
  * every shot merely because it sticks out farther than the glacis. A weapon
  * actually crossing the chosen line can still catch the round. */
-export function exposedPlate(rig:Rig, from:Vector3) {
+export function exposedPlate(rig:Rig, from:Vector3,ceiling?:number) {
   const parts=rig.tpl.solids;
-  const body=nearestPlate(parts,rig,from,closest,-1);
+  const body=nearestPlate(parts,rig,from,closest,-1,ceiling);
   if(body<0)return;
   const socket=new ArmorSocket();
   stop.copy(closest).addScaledVector(ray.subVectors(closest,from).normalize(),.035);
@@ -51,23 +51,26 @@ export class PlateTarget {
   private side=new Vector3();
   private last=-1;
   private heading=0;
+  private ceiling?:number;
 
-  track(id:number,rig:Rig,from:Vector3,tick:number) {
-    const same=this.target===id && tick>=this.last;
+  track(id:number,rig:Rig,from:Vector3,tick:number,ceiling?:number) {
+    const same=this.target===id && tick>=this.last && ceiling===this.ceiling;
     const old=same ? this.socket : undefined;
     old?.pose(rig);
     const root=rig.root;
     const offset=ray.subVectors(from,root.position);
-    if(old && (this.last===tick || (tick<this.next &&
+    const reachable=old && (ceiling===undefined || old.point.y<=ceiling);
+    if(reachable && (this.last===tick || (tick<this.next &&
       this.side.distanceToSquared(offset)<.64 && Math.cos(root.rotation.y-this.heading)>.997)))return old;
 
     this.target=id;
+    this.ceiling=ceiling;
     this.side.copy(offset);
     this.heading=root.rotation.y;
     this.last=tick;
     this.next=tick+6;
-    const fresh=exposedPlate(rig,from);
-    if(fresh && old && old.point.distanceTo(from)<fresh.point.distanceTo(from)+.24){
+    const fresh=exposedPlate(rig,from,ceiling);
+    if(fresh && reachable && old.point.distanceTo(from)<fresh.point.distanceTo(from)+.24){
       // Stay on this panel through small suspension movements, unless
       // another part has crossed the line of sight.
       stop.copy(old.point);

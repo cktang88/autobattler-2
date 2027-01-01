@@ -180,3 +180,40 @@ test('a dead gunship carries its fading beam through autorotation using the fina
   assert.equal(early.view.fallers[0].vz,0);
   layer.release(early.rig);
 });
+
+test('the fatal optical pulse vents the struck plate, never a crater beneath a walking target',()=>{
+  const d:Design={id:'w',name:'Warlord',chassis:'warlord',mobility:'titanlegs',mounts:['cannon','cannon']};
+  const shoot=(energy:number,finisher='voidlance')=>{
+    const rig=layer.acquire(d,1);
+    rig.root.position.set(48,0,31);
+    rig.update(0);
+    const target={id:1,x:48,y:31,angle:0,leap:0,side:1,design:d,alive:false,maxHp:7100};
+    const byId=new Map([[1,target]]);
+    const breaches:number[][]=[],end=new THREE.Vector3();
+    let ground=0,scorches=0;
+    const view=Object.assign(Object.create(FieldView3D.prototype),{
+      bu:new Map([[1,{rig,posed:true}]]), prevU:new Map(),curU:new Map(),shotFrom:new Map(),afterPose:[],
+      time:1,alpha:1,wrecks:[],cam:{k:70},offscreen:()=>false,spanOutside:()=>false,paintOf:()=>[1,1,1],
+      fx:{warheadHit:(x:number,y:number,z:number,_dx:number,_dz:number,power:number)=>breaches.push([x,y,z,power]),
+        beam:(_x:number,_y:number,_z:number,x:number,y:number,z:number)=>end.set(x,y,z),beamMotes(){},
+        explosion:()=>ground++,scorchMark:()=>scorches++}
+    });
+    view.handleEvent({t:'beam',moduleId:'voidlance',target:1,x1:47,y1:46,x2:48,y2:31,energy},byId);
+    view.handleEvent({t:'death',unit:1,x:48,y:31,size:rig.S,flying:false,moduleId:finisher,kind:'energy',wreck:0},byId);
+    for(const pose of view.afterPose)pose();
+    layer.release(rig);
+    if(finisher!=='voidlance'){
+      assert.equal(breaches.length,0);
+      assert.equal(ground,1);
+      return 0;
+    }
+    assert.equal(ground,0);
+    assert.equal(scorches,0);
+    assert.equal(breaches.length,1);
+    assert.ok(end.y>.1 && Math.hypot(end.x-48,end.z-31)>.5);
+    assert.ok(end.distanceTo(new THREE.Vector3().fromArray(breaches[0]))<1e-5);
+    return breaches[0][3];
+  };
+  assert.ok(shoot(446)>shoot(36));
+  shoot(446,'laser');
+});

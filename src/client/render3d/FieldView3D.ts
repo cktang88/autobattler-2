@@ -129,7 +129,7 @@ interface UView {
   shHits?: number[]; shN?: number;
   hits: number;
   strikeAngle?: number;
-  sever?:THREE.Vector3;
+  breach?:{moduleId:string; point:THREE.Vector3; charge:number};
   opticalAt?:number;
   burn?: BurnPatch;
   burnHit?: Impact;
@@ -3371,7 +3371,7 @@ export class FieldView3D implements BattleView {
   /** An aircraft killed short of being blown to bits: a burst at its altitude, then it keeps its momentum and falls
    *  burning (jets glide on, nose dropping and rolling over; helicopters lose lift and spin down), trailing fire and
    *  black smoke, and blows up again where it hits the ground, leaving a wreck. */
-  private startFall(e: Extract<BattleEvent, { t: 'death' }>, v: UView, du: SimUnit | undefined): void {
+  private startFall(e: Extract<BattleEvent, { t: 'death' }>, v: UView, du: SimUnit | undefined, breach?:UView['breach']): void {
     const rig = v.rig, fx = this.fx, lv = e.wreck;
     const p = rig.root.position;
     const heli = du ? du.design.mobility !== 'jet' : true;
@@ -3390,8 +3390,10 @@ export class FieldView3D implements BattleView {
     if (heli) { vx *= 0.6; vz *= 0.6; }
     // the hit that killed it: a burst at altitude (bigger the more it broke up)
     const y = p.y + rig.midY;
-    if (lv === 0) { fx.warheadHit(p.x, y, p.z, vx, vz, 0.35 + rig.S * 0.15, 'he', true); }
-    else fx.explosion(p.x, p.z, 0.45 + rig.S * (lv === 2 ? 0.45 : 0.3), 'fire', y - 0.1, true, lv === 2 ? 1 : 0.7, paint, true);
+    if (lv === 0) {
+      if (breach) fx.warheadHit(breach.point.x,breach.point.y,breach.point.z,vx,vz,breach.charge,'plasma',true);
+      else fx.warheadHit(p.x, y, p.z, vx, vz, 0.35 + rig.S * 0.15, 'he', true);
+    } else fx.explosion(p.x, p.z, 0.45 + rig.S * (lv === 2 ? 0.45 : 0.3), 'fire', y - 0.1, true, lv === 2 ? 1 : 0.7, paint, true);
     if (lv === 2) fx.scatter(p.x, p.z, y, Math.round(4 + rig.S * 2), rig.radius * 1.6 + 0.4, 0.12 + rig.S * 0.06, 0, paint);
     const R0 = (a: number, b: number) => a + Math.random() * (b - a);
     rig.root.rotation.order = 'YXZ';
@@ -4090,9 +4092,11 @@ export class FieldView3D implements BattleView {
           // The victim can be recycled before afterPose. Freeze the last
           // optical contact so a cutting beam and its breakout agree.
           const v=this.bu.get(end.target);
-          if(v?.posed && v.rig.S>=4 && !v.rig.inFormation){
-            terminal=exposedPlate(v.rig,m??_v3.set(sx,ay,sz));
-            if(terminal && e.moduleId==='annihilator')v.sever=terminal.point.clone();
+          if(v?.posed && !v.rig.inFormation && (v.rig.S>=4 ||
+            (v.rig.S===3 && Math.max(v.rig.L,v.rig.W)*this.cam.k>=56))){
+            terminal=exposedPlate(v.rig,m??_v3.set(sx,ay,sz),e.aimHeight);
+            if(terminal && !st.def?.heal)v.breach={moduleId:e.moduleId,point:terminal.point.clone(),
+              charge:Math.max(.35,plateCharge(st.energy,st.blast))};
           }
         }
         const profile = st.fam === 'focus' ? BeamProfile.Focus : st.fam === 'heatray' ? BeamProfile.Thermal
@@ -4614,10 +4618,12 @@ export class FieldView3D implements BattleView {
         // Vaporized and culled targets have no plate to sample.
         if (v?.posed && lv<3 && (!e.flying || vis) && v.opticalAt!==undefined && this.time-v.opticalAt<1)
           (this.opticalBodies??=new WeakMap()).set(v.rig,e.unit);
+        // A different weapon can finish the target during the same batch.
+        const breach=e.kind==='energy' && v?.opticalAt===this.time && v.breach?.moduleId===e.moduleId ? v.breach : undefined;
         // aircraft not blown to bits catch fire and fall out of the sky (syncFallers flies them down)
         if (e.flying && v && lv < 3 && vis && v.posed) {
           this.bu.delete(e.unit);
-          this.startFall(e, v, du);
+          this.startFall(e, v, du, breach);
           break;
         }
         if (vis) {
@@ -4627,13 +4633,18 @@ export class FieldView3D implements BattleView {
           if (severed) {
             const c=v.rig.cut;
             c?.pose(this.time,e.x,e.y,du?.angle??0,v.rig.L,v.rig.W);
-            const p=v.sever;
+            const p=breach?.point;
             fx.cutThrough(p?.x??c?.x??e.x,p?.y??y+.59*v.rig.height,p?.z??c?.z??e.y,
               c?.axis??v.strikeAngle??du?.angle??0,c?.radius??.45);
           }
-          if (lv === 0 && !severed) fx.explosion(e.x, e.y, 0.45 + sz * 0.4, e.kind === 'energy' ? 'plasma' : 'fire', y, e.kind !== 'kinetic', 0.7, paint, e.flying);
-          else if (lv>0) fx.bigExplosion(e.x, e.y, e.flying ? Math.max(1, sz * 0.8) : sz + (lv - 1) * 0.6, y, paint, e.flying);
-          if (e.kind === 'energy' && lv > 0 && !severed) fx.explosion(e.x, e.y, 0.5 + sz * 0.45, 'plasma', y, false, 0.6, undefined, e.flying);
+          // A perforated walker vents through the entry wound. Never
+          // detonate the same optical hit at the road below its feet.
+          if (lv>0) fx.bigExplosion(e.x, e.y, e.flying ? Math.max(1, sz * 0.8) : sz + (lv - 1) * 0.6, y, paint, e.flying);
+          if (!severed) {
+            if (breach) fx.warheadHit(breach.point.x,breach.point.y,breach.point.z,0,0,breach.charge,'plasma',true);
+            else if (lv===0) fx.explosion(e.x, e.y, 0.45 + sz * 0.4, e.kind === 'energy' ? 'plasma' : 'fire', y, e.kind !== 'kinetic', 0.7, paint, e.flying);
+            else if (e.kind==='energy') fx.explosion(e.x, e.y, 0.5 + sz * 0.45, 'plasma', y, false, 0.6, undefined, e.flying);
+          }
           if (lv === 3) { fx.dirtGeyser(e.x, e.y, 0.6 + sz * 0.4); fx.trauma = Math.min(1, fx.trauma + 0.1 + sz * 0.04); }
         }
         // blown apart: torn scrap all around (aircraft rain theirs onto the ground below)
@@ -4691,7 +4702,10 @@ export class FieldView3D implements BattleView {
     const settle=this.opticalBodies?.get(rig)===id && (rig.S>=4 || Math.max(rig.L,rig.W)*this.cam.k>=24);
     const damage = cripple(rig, id, x, y, angle, lv, kind, incoming, nose, catchUp, settle);
     const deck = wreckDeck(rig);
-    this.fx.scorchMark(damage.x, damage.z, Math.max(.18, damage.radius * 1.9));
+    // A pinhole in an elevated hull cannot ignite the road. An
+    // aircraft's eventual ground impact is a separate explosive wreck.
+    if (kind!=='energy' || lv!==0 || S<3)
+      this.fx.scorchMark(damage.x, damage.z, Math.max(.18, damage.radius * 1.9));
     this.wrecks.push({ rig, x, z: y, smoke, S, fire, damage, seed: damage.seed, hx, hz, deck, lv, smoke0: smoke, ang: angle, born: this.rt * DT });
   }
 

@@ -122,7 +122,7 @@ const tri = new T.Triangle(a,b,c), bounds = new T.Box3();
 /** Ground pools and splashes can land between legs. Find the nearest
  * solid plate using the same cached triangle groups as the bore tests.
  * Compare in world units because articulated parts have different scales. */
-export function nearestPlate(parts:Solids,pose:Pose,point:T.Vector3,out:T.Vector3,owner?:number) {
+export function nearestPlate(parts:Solids,pose:Pose,point:T.Vector3,out:T.Vector3,owner?:number,ceiling=Infinity) {
   let best=Infinity, index=-1;
   for(let i=0;i<parts.meshes.length;i++){
     if(owner!==undefined && parts.owner[i]!==owner)continue;
@@ -130,16 +130,17 @@ export function nearestPlate(parts:Solids,pose:Pose,point:T.Vector3,out:T.Vector
     if(mat.transparent || mat.alphaTest>0 || !geo.attributes.position)continue;
     pose.meshMatrix(i,world);
     if(!geo.boundingBox)geo.computeBoundingBox();
-    if(bounds.copy(geo.boundingBox!).applyMatrix4(world).distanceToPoint(point)>=best)continue;
+    if(bounds.copy(geo.boundingBox!).applyMatrix4(world).distanceToPoint(point)>=best || bounds.min.y>ceiling)continue;
     const pos=geo.getAttribute('position'), ix=geo.index?.array, boxes=triangleGroups(geo);
     for(let k=0;k<boxes.length;k++){
-      if(bounds.copy(boxes[k]).applyMatrix4(world).distanceToPoint(point)>=best)continue;
+      if(bounds.copy(boxes[k]).applyMatrix4(world).distanceToPoint(point)>=best || bounds.min.y>ceiling)continue;
       const stop=Math.min(ix?.length ?? pos.count,(k+1)*groupSize);
       for(let j=k*groupSize;j+2<stop;j+=3){
         a.fromBufferAttribute(pos,ix ? ix[j] : j).applyMatrix4(world);
         b.fromBufferAttribute(pos,ix ? ix[j+1] : j+1).applyMatrix4(world);
         c.fromBufferAttribute(pos,ix ? ix[j+2] : j+2).applyMatrix4(world);
         tri.closestPointToPoint(point,corner);
+        if(corner.y>ceiling)continue;
         const distance=point.distanceTo(corner);
         if(distance<best){ best=distance; index=i; out.copy(corner); }
       }
