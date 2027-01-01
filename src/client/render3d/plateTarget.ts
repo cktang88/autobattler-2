@@ -8,7 +8,8 @@ const closest=new Vector3(), ray=new Vector3(), stop=new Vector3(), inverse=new 
 /** Peers can see the fighting compartment over the running gear. Aim
  * through its thick section, a little higher at a shoulder-level bearing.
  * Stop at the first real plate, even if a moving arm covers the chest.
- * A low gun, a blocked lane or a gap in the torso uses the near face. */
+ * Keep to a reachable band on either side of an open cradle before
+ * falling back to an exposed near face. */
 function centerPlate(rig:Rig, shooter:Rig, from:Vector3, ceiling:number|undefined,
                      gun:Rig['turrets'][number]|undefined, heading:number, reach:number) {
   if (rig.flying || shooter.flying || shooter.height < .69*rig.height) return;
@@ -16,24 +17,35 @@ function centerPlate(rig:Rig, shooter:Rig, from:Vector3, ceiling:number|undefine
   const high=(from.y-base)/h;
   const walker=rig.tpl.walks;
   const fraction=(walker ? .70 : .52) + .22*Math.min(.42,Math.max(-.38,high-.66));
-  closest.set(0,fraction*h,0).applyQuaternion(rig.root.quaternion).add(rig.root.position);
-  if (ceiling!==undefined) closest.y=Math.min(closest.y,ceiling);
-  if (closest.y<base+(walker ? .49 : .33)*h) return;
-  ray.subVectors(closest,from);
-  const d=Math.hypot(ray.x,ray.z);
-  if (gun?.elevation || gun?.depression) {
-    const c=Math.cos(Math.atan2(ray.z,ray.x)+heading), pitch=Math.atan2(ray.y,d);
-    if (gun.elevation && pitch>gun.elevation(c)-.018) return;
-    if (gun.depression && pitch<.018-gun.depression(c,gun.clearancePitch?.rotation.z)) return;
+  for(let pass=0;pass<3;pass++){
+    // Only an empty sight line merits another ray. On the Siege
+    // Platform, for example, the nominal centre can be the air gap
+    // between the trunnion and the underside of the gun casing.
+    const y=pass===0 ? fraction : pass===1 ? Math.min(.87,fraction+.125) : fraction-.107;
+    closest.set(0,y*h,0).applyQuaternion(rig.root.quaternion).add(rig.root.position);
+    if (ceiling!==undefined) {
+      if(pass===1 && closest.y>ceiling)continue;
+      closest.y=Math.min(closest.y,ceiling);
+    }
+    if (closest.y<base+(walker ? .49 : .33)*h) return;
+    ray.subVectors(closest,from);
+    if (gun?.elevation || gun?.depression) {
+      const c=Math.cos(Math.atan2(ray.z,ray.x)+heading), pitch=Math.atan2(ray.y,Math.hypot(ray.x,ray.z));
+      if ((gun.elevation && pitch>gun.elevation(c)-.018) ||
+          (gun.depression && pitch<.018-gun.depression(c,gun.clearancePitch?.rotation.z))) {
+        if(pass===1)continue;
+        return;
+      }
+    }
+    // A sight through a ring can still reach its back plate.
+    stop.copy(closest).addScaledVector(ray.normalize(),.48*Math.min(rig.L,rig.W));
+    const hit=surfaceStop(rig.tpl.solids,rig,from,stop,false);
+    if(hit<0)continue;
+    if ((ceiling!==undefined && stop.y>ceiling) || (reach && stop.distanceToSquared(from)>reach*reach)) return;
+    const site=new ArmorSocket();
+    site.attach(rig,{mesh:hit,point:stop});
+    return site;
   }
-  // A sight through the open centre of a ring or gantry may still
-  // reach its back plate. Never continue the ray beyond the vehicle.
-  stop.copy(closest).addScaledVector(ray.normalize(),.48*Math.min(rig.L,rig.W));
-  const hit=surfaceStop(rig.tpl.solids,rig,from,stop,false);
-  if (hit<0 || (ceiling!==undefined && stop.y>ceiling) || (reach && stop.distanceToSquared(from)>reach*reach)) return;
-  const site=new ArmorSocket();
-  site.attach(rig,{mesh:hit,point:stop});
-  return site;
 }
 
 /** A bullet keeps its heading when a knee lifts or a turret swings.

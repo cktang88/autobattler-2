@@ -176,6 +176,25 @@ test('equal-height walkers hold the upper fighting compartment from every side',
   }
 });
 
+test('a broadside view through an open cradle finds the receiver before the tracks',ctx=>{
+  const layer=withLayer(ctx);
+  const shooter=layer.acquire(installation('avenger','goliath'),0);
+  const target=layer.acquire(installation('howitzer','siegeplat'),1);
+  shooter.update(0);
+  target.update(0);
+  const gun=shooter.turrets.find(g=>g?.pitch)!;
+  const pin=new Vector3().setFromMatrixPosition(gun.pitch.matrixWorld);
+  for(const j of [7,8,9,23,24,25])for(const d of [8.1,22]){
+    const yaw=j*Math.PI/16;
+    pin.x=d*Math.cos(yaw);
+    pin.z=d*Math.sin(yaw);
+    const site=new PlateTarget().track(1,target,pin,1,undefined,0,0,gun,Math.PI-yaw,shooter);
+    assert.ok(site && site.point.y>target.height*.32,'bearing '+j+' range '+d);
+  }
+  layer.release(target);
+  layer.release(shooter);
+});
+
 test('peer sights respect foreground arms, hard stops, reach and the size of the shooter',()=>{
   const root=new Group();
   const plate=(x:number,y:number,w:number,h:number)=>{
