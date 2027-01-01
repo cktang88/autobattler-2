@@ -95,6 +95,42 @@ const nextTake = (camera:BattleDirector,b:Battle) => {
   return camera.shot(b,0,.1)!;
 };
 
+test('a low take rides a witnessed collapse through deck contact, never a lost cloak',()=>{
+  const distance=(f:number)=>f/(2*Math.tan(FOV*Math.PI/360));
+  for(const witnessed of [true,false]){
+    const b=cast([actor(0,48,70),actor(1,43,40)]);
+    const wreck={id:1,x:43,z:40,S:5,smoke:15,smoke0:15,damage:{landAt:.73,age:0}};
+    const lens=new BattleDirector(false,{hull:()=>kronos,distance,wrecks:()=>[wreck]});
+    const open=nextTake(lens,b);
+    assert.ok(open.field>0);
+    for(let i=0;i<40;i++)lens.shot(b,0,.1);
+    // The subject is the second unit. A witnessed impact is eligible
+    // for one final push-in. Vanishing first precludes that signal.
+    const u=b.units[1];
+    if(!witnessed){
+      u.side=1;
+      u.cloaked=true;
+      lens.shot(b,0,.05);
+      u.cloaked=false;
+    }
+    u.alive=false;
+    const start=lens.shot(b,0,.05)!;
+    let last=start;
+    for(let frame=1;frame<=31;frame++){
+      const shot=lens.shot(b,0,.05)!;
+      if(witnessed) {
+        assert.ok(!shot.cut && shot.field<=last.field && shot.lift<=last.lift);
+        assert.ok(shot.minPitch>=last.minPitch && shot.lift>last.lift-.17);
+        if(frame===18)assert.ok(shot.lift<start.lift*.7 && shot.field<start.field);
+      } else if(frame<13)assert.equal(shot.lift,start.lift);
+      else if(frame>18)assert.equal(shot.field,0);
+      last=shot;
+    }
+    for(let n=0;n<4;n++)last=lens.shot(b,0,.05)!;
+    assert.equal(last.field,0);
+  }
+});
+
 test('director fits a tall turret once per take and cuts across long sight lines',()=>{
   const b=cast([actor(0,48,70), actor(1,43,40)]);
   let reads=0;

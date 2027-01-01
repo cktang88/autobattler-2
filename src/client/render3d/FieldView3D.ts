@@ -187,6 +187,7 @@ interface Faller {
 /** rig null: the unit was blown to smithereens, only scorch, scattered scrap and smoke remain. smoke / fire: seconds of
  *  smoke and flames left. Damage stores the final shot location and any moving debris. */
 interface Wreck {
+  id?: number;
   charge?: ArmorSocket;
   rig: Rig | null; x: number; z: number; smoke: number; S: number; fire: number; damage?: WreckDamage; seed: number; hx: number; hz: number; deck: number;
   /** wreck level, initial smoke seconds, hull heading (smoke comes out of holes / hatches / the engine deck) */
@@ -5731,7 +5732,7 @@ export class FieldView3D implements BattleView {
       this.fx.scorchMark(x, y, .7*Math.min(hx,hz));
     else if (!roof && (kind!=='energy' || lv!==0 || S<3))
       this.fx.scorchMark(damage.x, damage.z, Math.max(.18, damage.radius * 1.9));
-    this.wrecks.push({ rig, x, z: y, smoke, S, fire, damage, charge, seed: damage.seed, hx, hz, deck, lv, smoke0: smoke, ang: angle, born: this.rt * DT });
+    this.wrecks.push({ id, rig, x, z: y, smoke, S, fire, damage, charge, seed: damage.seed, hx, hz, deck, lv, smoke0: smoke, ang: angle, born: this.rt * DT });
   }
 
   destroy(): void {

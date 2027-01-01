@@ -17,7 +17,8 @@ interface DirectorScene {
   span?(): number;
   /** Upward angle needed to see the subject over the near terrain. */
   perimeter?(x: number, z: number, dx: number, dz: number, distance: number, height: number): number;
-  wrecks(): readonly { x: number; z: number; S: number; smoke: number; smoke0: number }[];
+  wrecks(): readonly { id?:number; x: number; z: number; S: number; smoke: number; smoke0: number;
+    damage?:{landAt?:number;age:number} }[];
 }
 
 const halfAngle = Math.tan(FOV * Math.PI / 360);
@@ -43,6 +44,7 @@ export class BattleDirector {
   private age = 0;
   private last?: Shot;
   private lostAt?: number;
+  private fall?: {land:number; start:Shot};
   private transition?: Shot;
   private readonly recent: {id:number; chassis:string}[] = [];
   private pan = {x:0, y:0};
@@ -284,9 +286,28 @@ export class BattleDirector {
     if (this.last && (!visible(lead) || this.lostAt !== undefined)) {
       // Hold the aftermath, even if the lead disappears on the first
       // frame. Coast out from the last public pose, never track a cloak.
-      this.lostAt ??= this.age;
-      if (this.age < minTake || this.age - this.lostAt < .75) {
+      if(this.lostAt===undefined){
+        this.lostAt=this.age;
+        // Only follow a collapse witnessed on this take. A contact
+        // lost to stealth must never disclose a later death or pose.
+        if(lead && !lead.alive && (!lead.cloaked || lead.side===viewer) && lead.stats.size>=3){
+          const d=this.scene?.wrecks().find(w=>w.id===this.subject)?.damage;
+          if(d?.landAt && d.age<d.landAt)this.fall={land:d.landAt-d.age,start:this.last};
+        }
+      }
+      const since=this.age-this.lostAt, fall=this.fall;
+      if (this.age < minTake || since < (fall ? fall.land+.94 : .75)) {
         if (!b.units.some(visible)) return null;
+        if(fall && this.low && this.scene){
+          // Let the frame drop with the shoulders and come forward
+          // through the settling smoke. Pitch down to keep the eye
+          // above the foreground that was cleared for the original shot.
+          const start=fall.start, drop=.38*start.lift*ease(since/(fall.land+.13));
+          const field=start.field*(1-.072*ease(since/(fall.land+.94)));
+          const angle=Math.atan2(drop,this.scene.distance(field));
+          this.last={...start,cut:false,field,lift:start.lift-drop,minPitch:start.minPitch+angle};
+          return this.last;
+        }
         const back = Math.exp(.16*elapsed);
         // Drift along the pre-planned sweep, including when a scout
         // is destroyed almost immediately after the camera arrives.
@@ -346,6 +367,7 @@ export class BattleDirector {
       const candidates = active.length ? active : cast;
       this.age = 0;
       this.lostAt = undefined;
+      this.fall = undefined;
       this.orbit *= -1;
       // Check camera approaches once per take. Don't swing back and forth
       // as formations pass, or reveal a hidden enemy by avoiding it.
