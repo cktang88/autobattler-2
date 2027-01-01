@@ -3108,7 +3108,7 @@ export class Battle {
     t.hitFlash = 1;
     // The director still sees incoming fire, even if a plate or shield
     // supplies the light and the rest of the vehicle should stay dark.
-    t.localHit = this.dmgKind === 'fire' || !!fx?.burn || moduleId === 'annihilator'
+    t.localHit = this.dmgKind === 'fire' || !!fx?.burn || moduleId === 'annihilator' || moduleId === 'crush'
       || (t.stats.size >= 4 && !!(fx?.stun || fx?.slow || fx?.disarm));
     T.sinceDamage = 0;
     if (moduleId === 'crush' && srcU) {

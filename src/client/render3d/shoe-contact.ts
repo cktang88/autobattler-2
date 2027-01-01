@@ -34,6 +34,25 @@ export function shoeContacts(meshes: THREE.Mesh[], size: number, density: number
 
 const pose = new THREE.Matrix4();
 
+/** A crush on an outstretched tool transfers its load to the supporting
+ * foot. Find the closest planted shoe on the victim, even in a turn. */
+export function crushSole(rig: Pick<Rig,'root'|'meshMatrix'>, contacts: ShoeContact[],
+    x:number, z:number, out:THREE.Vector3): boolean {
+  let nearest=Infinity;
+  for(const shoe of contacts) {
+    rig.meshMatrix(shoe.mesh,pose);
+    const e=pose.multiply(shoe.local).elements;
+    const lift=rig.root.scale.y*shoe.lift;
+    if (e[13]>.17*lift+.012) continue;
+    const dx=x-e[12], dz=z-e[14], d=dx*dx+dz*dz;
+    if(d>=nearest)continue;
+    nearest=d;
+    const edge=Math.min(1,.73*lift/Math.sqrt(d||1));
+    out.set(e[12]+dx*edge,0,e[14]+dz*edge);
+  }
+  return nearest<Infinity;
+}
+
 /** One bit per lifted shoe. Arm well above the deck, then wait for the
  * sole to touch it. This ignores recoil, stance jitter and first sight. */
 export function footfallDust(rig: Pick<Rig,'root'|'meshMatrix'|'S'>, contacts: ShoeContact[],

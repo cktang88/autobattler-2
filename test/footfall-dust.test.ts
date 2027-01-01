@@ -1,11 +1,25 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { Matrix4 } from 'three';
+import { Group, Matrix4, Vector3 } from 'three';
+import { crushSole } from '../src/client/render3d/shoe-contact.ts';
 import { foundryEnabled, setFoundryEnabled } from '../src/client/foundry-mode.ts';
 import { UnitLayer } from '../src/client/render3d/units-adapter.ts';
 import { FieldView3D } from '../src/client/render3d/FieldView3D.ts';
 import { Battle } from '../src/shared/sim/battle.ts';
 import { frameDrive } from '../src/shared/frames.ts';
+
+test('crush dust loads the closest planted shoe, skipping a raised foot and an airborne chassis',()=>{
+  const contacts=[0,1].map(mesh=>({mesh,local:new Matrix4(),lift:.2}));
+  const rig={root:new Group(),meshMatrix(i:number,m:Matrix4){m.makeTranslation(i?1:-1,height[i],3);}};
+  const height=[0,.4], point=new Vector3();
+  assert.ok(crushSole(rig,contacts,.9,3,point));
+  assert.ok(point.x<-.8 && point.x>-1);
+  height[1]=0;
+  assert.ok(crushSole(rig,contacts,.9,3,point));
+  assert.equal(point.x,.9);
+  height.fill(.4);
+  assert.equal(crushSole(rig,contacts,.9,3,point),false);
+});
 
 test('travel dust follows each landing sole through a strafe, pause and camera cut', ctx => {
   const globals=globalThis as {document?:unknown}, old=globals.document, previous=foundryEnabled();

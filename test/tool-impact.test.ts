@@ -90,6 +90,35 @@ function contact(moduleId:string,steel:boolean,energy?:number,splash=false,crop?
   return {hot,rings,dust,lights,marks,width,budget:view.hitBudget,braced};
 }
 
+test('crush damage throws cold grit across the contact at ground level even with a saw in mid-stroke',()=>{
+  const fans:number[][]=[],chips:number[][]=[];
+  const fx=Object.assign(Object.create(Fx3D.prototype),{
+    lod:1,alpha:{emit:(...a:number[])=>fans.push(a)},debris:{add:(...a:number[])=>chips.push(a)},
+    add:{emit:()=>assert.fail('ballistic flash on the attacking tool')},
+  });
+  const view=Object.assign(Object.create(FieldView3D.prototype),{
+    fx,bu:new Map([[0,{posed:true,rig:{S:1}}]]),time:1,rt:20,
+    cam:{k:80},hitBudget:2,unitHeight:()=>2,drawnAt:()=>({x:3,y:5}),
+    offscreen:(_x:number,_z:number,_pad:number,height:number)=>height>1,
+    impactFor:()=>assert.fail('crush cannot reuse the last airborne impact'),
+    toolOrigin:{unit:0,target:1,mount:0,moduleId:'buzzsaw'},
+  });
+  const actors=new Map([[0,{id:0,x:3,y:5.1,alive:true}]]);
+  const crush=(energy:number)=>view.handleEvent({t:'hit',moduleId:'crush',unit:0,
+    energy,damage:energy-2.5,shieldHit:false,x:3.6,y:5.1},actors);
+  crush(28);
+  const light=fans.length;
+  crush(70);
+  assert.equal(view.hitBudget,0);
+  assert.ok(fans.length>light*2 && chips.length===fans.length);
+  assert.ok(fans[light][8]>fans[0][8] && fans[light][6]>fans[0][6]);
+  assert.ok(fans.every(p=>Math.hypot(p[0]-3.6,p[2]-5)<1e-7 && p[1]<.08 && p[3]<0));
+  assert.ok(fans[0][5]*fans[1][5]<0);
+  const drawn=fans.length;
+  crush(70);
+  assert.equal(fans.length,drawn);
+});
+
 const tools=['ram','hammer','drill','chainsaw','buzzsaw','claw','shockprod','plasmablade'];
 test('Crab chips clear either side of the cut without moving the hot edge or splitting the saw plume',()=>{
   for(const id of ['drill','claw','buzzsaw','chainsaw']){

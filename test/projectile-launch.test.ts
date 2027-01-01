@@ -638,6 +638,7 @@ test('the first track collision flashes on the victim’s leading edge', () => {
     for (const e of battle.events) if (e.t === 'hit' && e.moduleId === 'crush') {
       const [saw, wall] = battle.units;
       assert.equal(e.unit, saw.id);
+      assert.ok(saw.hitFlash>0 && saw.localHit,'ground contact must not flash the entire saw chassis');
       const x = e.x-saw.x, y = e.y-saw.y;
       assert.ok(Math.hypot(x,y) > .3 && Math.hypot(x,y) < .9);
       assert.ok(x*(wall.x-saw.x)+y*(wall.y-saw.y) > 0);

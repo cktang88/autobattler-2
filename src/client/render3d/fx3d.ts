@@ -2445,6 +2445,20 @@ export class Fx3D {
     return d2 * fxView.uPxK.value ** 2 < .015 ** 2;
   }
 
+  /** A tread or foot compresses the ground. Two low fans of dislodged
+   * material escape across the contact normal, without a gun flash. */
+  crush(x:number,z:number,nx:number,nz:number,energy:number):void {
+    const s=clamp(Math.sqrt(energy/70),.45,1.35);
+    for(let i=0,n=Math.max(2,this.lodN(4*s)); i<n; ++i) {
+      const across=(i%2 ? -1 : 1)*s*R(1.5,2.7), push=s*R(.25,.91);
+      const dx=nx*push-nz*across, dz=nz*push+nx*across;
+      this.alpha.emit(x,.052,z,dx,R(.24,.47)*s,dz,.31+.18*s,.106*s,.57*s,
+        R(-1.3,1.3),3.1,-.25,1+(i%2),this.dust);
+      if(this.lod>.54) this.debris.add(x,.07,z,dx*.75,R(.84,1.66)*s,dz*.75,
+        R(.026,.058)*s,i<2?this.dirtRgb:.16);
+    }
+  }
+
   /** One wisp of travel dust kicked up behind a heavy ground unit (call at a rate set by size and speed): low, sandy,
    *  translucent, drifting back along the path and gone in well under a second. (bx, bz) = backward unit vector,
    *  S = hull size, k = 0..1 how fast it moves. */

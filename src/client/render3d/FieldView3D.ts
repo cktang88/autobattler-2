@@ -1,5 +1,5 @@
 import { RepulsorWake } from './repulsorWake.ts';
-import { footfallDust } from './shoe-contact.ts';
+import { crushSole, footfallDust } from './shoe-contact.ts';
 import { CutScar, PlateLight } from '../proto3d/foundry/cutScar.ts';
 import { ArmorSocket, StatusPatch } from './statusPatch.ts';
 import { penetrationScale, piercePlate, railCrossing, railRunout, railSight } from './railCrossing.ts';
@@ -4916,7 +4916,7 @@ export class FieldView3D implements BattleView {
         const round=e.round;
         const record=round ? this.projRec.get(round.id) : undefined;
         const splash=e.splashRound===undefined ? undefined : this.detonations?.get(e.splashRound);
-        const imp=e.indirect ? null : e.splashRound!==undefined ? (splash?.unit===e.unit ? splash : null)
+        const imp=e.indirect || e.moduleId==='crush' ? null : e.splashRound!==undefined ? (splash?.unit===e.unit ? splash : null)
           : round ? this.directImpact(round.id,e.unit,e.shieldHit,e.x,e.y,e.moduleId,byId,round)
           : v && su && !e.shieldHit ? this.impactFor(e.x,e.y,e.moduleId,byId,e.unit,e.fuelParcel) : null;
         const plate=imp?.plate;
@@ -4990,6 +4990,22 @@ export class FieldView3D implements BattleView {
             if (patch && this.hitBudget>0 && !su?.flying) fx.fuelRunoff(patch.point,spillX,spillZ);
             if (splash) fuelImpact(fx,p.x,p.y,p.z,-tdx,-tdz,id === 'napalm');
           });
+          break;
+        }
+        // Crush pulses are ground contacts at the facing rim of the
+        // smaller chassis. They can coincide with the start of a saw
+        // stroke, before its working edge has even touched metal.
+        if (e.moduleId==='crush' && !e.shieldHit) {
+          if(this.hitBudget>0 && !this.offscreen(e.x,e.y,1,.06)){
+            this.hitBudget--;
+            const {x,y:z,energy,damage}=e, load=energy??damage;
+            const soles=v?.rig.tpl?.soles;
+            if (v && su?.alive && soles?.length) {
+              this.afterPose.push(()=>{
+                if(crushSole(v.rig,soles,x,z,_v3)) fx.crush(_v3.x,_v3.z,tdx,tdz,load);
+              });
+            } else fx.crush(x,z,tdx,tdz,load);
+          }
           break;
         }
         const bodyOutside=this.offscreen(e.x,e.y,2,yh);
