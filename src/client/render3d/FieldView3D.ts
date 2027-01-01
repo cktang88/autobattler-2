@@ -1,3 +1,4 @@
+import { driveTrail } from './driveTrail.ts';
 import { RepulsorWake } from './repulsorWake.ts';
 import { crushSole, footfallDust, shoeLead } from './shoe-contact.ts';
 import { CutScar, PlateLight } from '../proto3d/foundry/cutScar.ts';
@@ -166,6 +167,7 @@ interface UView {
   dmg?: DmgPt[];
   /** travel dust emission accumulator (heavy ground units) */
   dustAcc?: number;
+  dustSide?: boolean;
   raisedFeet?: number;
   axle?: Axle;
 }
@@ -959,7 +961,7 @@ export class FieldView3D implements BattleView {
     if (this.scene.fog) (this.scene.fog as THREE.Fog).color.copy(haze);
     const wind = { bastion: [.78, .21], plains: [-.45, .25], basin: [.95, -.3], steppe: [-1.1, -.18] }[map.id];
     this.fx.setWind(wind[0],wind[1]);
-    this.fx.setGround(map.id === 'steppe' ? [.43,.61,.85] : [clamp(map.ramp[1][0] / 255 * 0.9, 0, 1), clamp(map.ramp[1][1] / 255 * 0.9, 0, 1), clamp(map.ramp[1][2] / 255 * 0.9, 0, 1)]);
+    this.fx.setGround(map.id === 'steppe' ? [.43,.61,.85] : [clamp(map.ramp[1][0] / 255 * 0.9, 0, 1), clamp(map.ramp[1][1] / 255 * 0.9, 0, 1), clamp(map.ramp[1][2] / 255 * 0.9, 0, 1)], map.id);
   }
 
   private setSun(s: BakedSun): void {
@@ -1907,28 +1909,6 @@ export class FieldView3D implements BattleView {
       const thrust=dt>1e-4 ? clamp(dist/dt/3,0,1) : 0;
       this.lift?.submit(rig,thrust,this.fx,dt);
     }
-    const tyres = u.design.mobility === 'wheels' && this.cam.k >= 18;
-    if (!gunOnly && !enemyCloak && (tyres || u.design.mobility === 'treads' || u.design.mobility === 'megatracks' || u.design.mobility === 'halftrack')) {
-      const trail=rig.L*.32;
-      v.axle = this.ruts.stamp(v.axle, x-ca0*trail, y-sa0*trail, ang, rig.W, tyres);
-    } else v.axle = undefined;
-    // Articulated feet use the final pose below. Retain the travel wake
-    // on wheels, tracks and fixed-foot rigs such as Thunderhead.
-    const soles = rig.S >= 2 ? rig.tpl?.soles : undefined;
-    if (!gunOnly && !soles?.length && (rig.S >= 2 || tyres) && !enemyCloak && !u.flying && dt > 1e-4 && dist > 1e-4 && !NO_DUST.has(u.design.mobility)) {
-      const k = clamp(dist / dt / 1.2, 0, 1); // heavies crawl: ~1.2 cells/s = full
-      v.dustAcc = (v.dustAcc ?? 0) + dt * (tyres ? 2 : 4 + 3 * rig.S) * k * this.fx.lod;
-      const ca = Math.cos(ang), sa = Math.sin(ang);
-      while (v.dustAcc >= 1) {
-        v.dustAcc--;
-        // Begin each wake at a loaded wheel or tread, leaving cleaner
-        // ground under the belly.
-        const side = v.axle ? (Math.random()<.5 ? -1 : 1) * rig.W * R2(.34,.45)
-          : (Math.random() - 0.5) * rig.W * 0.8;
-        const back = rig.L * R2(.39, .54);
-        this.fx.trackDust(x - ca * back - sa * side, y - sa * back + ca * side, -ca, -sa, rig.S, k);
-      }
-    }
     // A Leviathan's indirect gun can carry the direct gun's trunnion.
     // While both follow the same contact the slower artillery encoder
     // must not drag that common yaw away from the barrel ready to fire.
@@ -2263,10 +2243,27 @@ export class FieldView3D implements BattleView {
     // cloaked: our own reads as a ghost; an enemy's is a near-invisible shimmer of bent air (never fully invisible)
     const rank=this.farRank(rig,x,h,y);
     const detail=!(rank ?? this.lodFar) && !ext.cloaked;
+    const drive=u.design.mobility;
+    const rolling=drive==='treads'||drive==='megatracks'||drive==='halftrack'||drive==='wheels';
+    if (rolling && !enemyCloak && !u.leap && (drive!=='wheels' || this.cam.k>=18)) {
+      if (!hadPose || dist>=2) v.axle=undefined;
+      driveTrail(v,this.ruts,this.fx,ang,mdx,mdy,turn,hadPose?dt:0,detail && this.cam.k>=48);
+    } else v.axle=undefined;
+    const soles=rig.tpl?.soles;
     if (soles?.length) {
       if (!detail || u.leap > 0 || !hadPose) v.raisedFeet = 0;
       else if (dt > 1e-4 && (dist > 1e-4 || v.raisedFeet))
-        v.raisedFeet = footfallDust(rig, soles, v.raisedFeet ?? 0, this.fx);
+        v.raisedFeet = footfallDust(rig, soles, v.raisedFeet ?? 0, this.fx, this.ruts);
+    } else if (!rolling && rig.S>=2 && !enemyCloak && !u.flying && !u.leap &&
+        dt>1e-4 && dist>1e-4 && !NO_DUST.has(drive)) {
+      // Preserve the travelling wake for fixed-foot rigs such as Thunderhead.
+      const k=clamp(dist/dt/1.2,0,1);
+      v.dustAcc=(v.dustAcc??0)+dt*(4+3*rig.S)*k*this.fx.lod;
+      while (v.dustAcc>=1) {
+        v.dustAcc--;
+        const side=(Math.random()-.5)*rig.W*.8, back=rig.L*R2(.39,.54);
+        this.fx.trackDust(x-ca0*back-sa0*side,y-sa0*back+ca0*side,-ca0,-sa0,rig.S,k);
+      }
     }
     this.layer.submit(rig, enemyCloak ? 'shimmer' : ext.cloaked ? 'cloak' : 'normal', rank);
     if (enemyCloak) { v.burns?.skip(); return; } // no status effects to give it away

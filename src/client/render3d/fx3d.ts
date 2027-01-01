@@ -1,3 +1,4 @@
+import { spoil } from './driveTrail.ts';
 // Effects for the 3D battlefield: GPU-instanced billboard particles (additive glows and velocity-stretched spark streaks,
 // lobed flipbook fireballs that cool into soot, sun-lit flipbook smoke / dust with a soft fade against the ground),
 // chunky tumbling debris in the dead hull's paint, one crisp shock ring per blast, persistent craters and drifting ground haze,
@@ -215,7 +216,7 @@ const fxView = {
  *  2 is the mirrored variant), 3 spark (a streak stretched along its velocity once the atlas is in), 4 star flare,
  *  6 muzzle tongue (a flame petal rooted at its position, pointing along its velocity, |velocity| = length / width;
  *  it does not move), 7 ejecta, 8 rising sheet of burning fuel, 9 spill, 10 short ballistic flash,
- *  11 motor wake, 12 + 13 shearing blast gas (same atlas as 1 + 2). */
+ *  11 motor wake, 12 + 13 shearing blast gas (fire) or dislodged soil (alpha). */
 class Particles {
   readonly mesh: THREE.Mesh;
   surface: FieldSurface | null = null;
@@ -301,7 +302,19 @@ class Particles {
             }
           }
           #if KIND == 2
-          if (tile > 10.5) {
+          if (tile > 11.5) {
+            // A short shutter catches tumbling earth and powder.
+            // Keep the exposure below one clod width even on release.
+            vec2 vel = (viewMatrix * vec4(iVel,0.)).xy;
+            float speed = length(vel);
+            if (speed>.001) {
+              ax = vel / speed;
+              ay = vec2(-ax.y,ax.x);
+            }
+            q.x += (position.x-.5)*min(.014*speed,.79*iSR.x);
+            q.y *= .84;
+            tile = 7.;
+          } else if (tile > 10.5) {
             // A section of exhaust is carried by its own wind field but
             // stretches along the segment the nozzle actually traversed.
             // Compress it correctly when the camera looks up the plume.
@@ -793,7 +806,7 @@ function shardGeometry(): THREE.BufferGeometry {
   return g;
 }
 
-const shardStride = 18;
+const shardStride = 19;
 /** Short-lived flying fragments: strips of torn armour or clods, glowing hot for their first
  *  half second, tumbling, bouncing and shrinking away. */
 class Debris {
@@ -801,7 +814,7 @@ class Debris {
   surface: FieldSurface | null = null;
   private n = 0;
   private cap: number;
-  private a: Float32Array; // x y z vx vy vz rx ry rz wx wy wz length life age heat thickness width
+  private a: Float32Array; // x y z vx vy vz rx ry rz wx wy wz length life age heat thickness width loose
   private heatAttr: THREE.InstancedBufferAttribute;
   constructor(cap: number) {
     this.cap = cap;
@@ -827,7 +840,9 @@ class Debris {
   }
   private colors: Float32Array;
   /** tone: grey level, or an rgb paint colour; heat 0..1: glows orange-hot, cooling over ~0.6 s */
-  add(x: number, y: number, z: number, vx: number, vy: number, vz: number, size: number, tone: number | readonly [number, number, number], heat = 0, armour = false): void {
+  add(x: number, y: number, z: number, vx: number, vy: number, vz: number, size: number, tone: number | readonly [number, number, number], heat = 0, armour = false, loose = false): void {
+    // Running gear must leave room in this pool for fresh armour hits.
+    if (loose && this.n >= this.cap*.6) return;
     const i = this.n < this.cap ? this.n++ : Math.floor(Math.random() * this.cap);
     const o = i * shardStride, a = this.a;
     const metal = armour || heat > 0;
@@ -837,9 +852,11 @@ class Debris {
     // Derive the strip's aspect from the launch spin once. Cooling and
     // losing momentum must never change a fragment into a different shape.
     a[o + 12] = size * (metal ? 1.2 + .035 * a[o+9] : .94);
-    a[o + 13] = R(1.6, 3.2); a[o + 14] = 0; a[o + 15] = heat;
+    a[o + 13] = loose ? R(.62,.95) : R(1.6,3.2);
+    a[o + 14] = 0; a[o + 15] = heat;
     a[o + 16] = size * (metal ? .21 + .012 * a[o+10] : .82);
     a[o + 17] = size * (metal ? .48 + .032 * a[o+11] : .87);
+    a[o + 18] = loose ? 1 : 0;
     if (typeof tone === 'number') { this.colors[i * 3] = tone; this.colors[i * 3 + 1] = tone * 0.92; this.colors[i * 3 + 2] = tone * 0.85; }
     else { this.colors[i * 3] = tone[0]; this.colors[i * 3 + 1] = tone[1]; this.colors[i * 3 + 2] = tone[2]; }
   }
@@ -863,7 +880,10 @@ class Debris {
       const floor = (this.surface?.height(a[o],a[o+2]) ?? 0) + a[o+16] * .29;
       if (a[o + 1] < floor) {
         a[o + 1] = floor;
-        if (a[o + 4] < -1) a[o + 4] *= -0.32;
+        if (a[o + 18]) {
+          // A lump of soil breaks on landing instead of skating like shrapnel.
+          a[o+3]=a[o+4]=a[o+5]=a[o+9]=a[o+10]=a[o+11]=0;
+        } else if (a[o + 4] < -1) a[o + 4] *= -0.32;
         else {
           a[o + 4] = 0;
           // Roll onto the nearest flat face after the final bounce.
@@ -1938,6 +1958,7 @@ export class Fx3D {
   private travelDust: number[] = [0.82, 0.74, 0.6, 0.3, 0.78, 0.7, 0.57, 0.18, 0.74, 0.66, 0.54, 0];
   /** darker, denser ground colour for thrown-up earth */
   private dirt: number[] = [0.3, 0.24, 0.17, 0.75, 0.32, 0.26, 0.19, 0.55, 0.36, 0.3, 0.22, 0];
+  private biome: keyof typeof spoil = 'basin';
   private dirtRgb: [number, number, number] = [0.3, 0.24, 0.17];
 
   constructor() {
@@ -2059,7 +2080,8 @@ export class Fx3D {
   }
 
   /** tint ground dust to the map */
-  setGround(rgb: [number, number, number]): void {
+  setGround(rgb: [number, number, number], biome: keyof typeof spoil = 'basin'): void {
+    this.biome = biome;
     this.scars.soil.set(...rgb); this.wake.soil.set(...rgb);
     const k = 0.8;
     this.dust = [rgb[0] * k, rgb[1] * k, rgb[2] * k, 0.32, rgb[0] * k * 0.92, rgb[1] * k * 0.92, rgb[2] * k * 0.92, 0.18, rgb[0] * 0.8, rgb[1] * 0.8, rgb[2] * 0.8, 0];
@@ -2580,28 +2602,56 @@ export class Fx3D {
     }
   }
 
-  /** One wisp of travel dust kicked up behind a heavy ground unit (call at a rate set by size and speed): low, sandy,
-   *  translucent, drifting back along the path and gone in well under a second. (bx, bz) = backward unit vector,
-   *  S = hull size, k = 0..1 how fast it moves. */
-  trackDust(x: number, z: number, bx: number, bz: number, S: number, k: number): void {
+  /** Loaded tread or heel. The fines hang above the rut. The heavy
+   * fraction leaves on the tangent and falls back through that cloud. */
+  trackDust(x: number, z: number, bx: number, bz: number, S: number, k: number,
+      source: 'sole'|'tyre'|'belt' = 'belt', radius = 0, run = 0): void {
+    const foot = source==='sole', tyre = source==='tyre';
+    // A large biped loads the heel and the toe separately. Vent the
+    // pressure at the steel, either side of the open arch.
+    if (run) {
+      this.trackDust(x+bz*run*.46,z-bx*run*.46,bx,bz,S,k,'sole');
+      this.trackDust(x-bz*run*.71,z+bx*run*.71,bx,bz,S,k,'sole');
+      return;
+    }
+    if (foot) { x+=bx*radius; z+=bz*radius; }
+    const map = this.biome, palette = spoil[map];
+    const paved = map==='bastion', powder = map==='steppe', sand = map==='basin';
+    const near = this.nearField(x,z);
+    if (paved && !near) return;
+    const loose = this.surface?.loose(x,z) ?? 0;
     const ground = this.surface?.height(x,z) ?? 0;
-    // Fine grit hangs in the wake while the heavier clods settle.
-    if (k > 0.16 && Math.random() < 0.28) {
-      this.wake.add(x, 0.13, z, this.time, -(0.38 + 0.17 * S) * (0.7 + 0.53 * k),
-        bx * k * 0.64, bz * k * 0.64, R(1.64, 2.9));
+    const force = foot ? .73+.073*S : (.35+.65*k)*(tyre?.79:1);
+    const volume = (sand ? .72+.46*loose : paved ? .38 : .26+.85*loose)*force;
+    const spread = (foot ? .43+.18*S : tyre ? .66 : .37+.16*S)*volume;
+    // Moist loam binds rather than hanging in the air. Dry ground
+    // carries a longer, pale wake which drifts with the crosswind.
+    if ((sand || powder) && Math.random()<(sand?.24:.37)*volume) {
+      this.wake.add(x,.055,z,this.time,-spread,bx*.48*k,bz*.48*k,powder?R(.51,.81):R(1.37,2.52));
     }
-    // A tread sheds a short fan of clods and fines together. The clods
-    // fall back through the wind-driven layer instead of drifting with it.
-    if (k > .25 && this.nearField(x, z) && Math.random() < .34 * k) {
-      const side = R(-1.2, 1.2), throwSpeed = R(.8, 1.7) * k;
-      const vx = bx * throwSpeed - bz * side, vz = bz * throwSpeed + bx * side;
-      this.debris.add(x, ground+.07, z, vx, R(.9, 2), vz, R(.023, .046), this.dirtRgb);
-      this.alpha.emit(x, ground+.07, z, vx * .72, R(.44, .82), vz * .72, R(.25, .48),
-        .055, .18 + .08 * k, 0, 1.7, -2.6, 7, this.dirt);
+    const cloud = sand || powder || foot || Math.random() < (paved?.24:.74-.43*loose);
+    if (cloud && spread>.09) {
+      const drift = R(.43,.78)*force*(foot?1.9:1);
+      this.alpha.emit(x,ground+.042,z,bx*drift+this.windX*.25,R(.17,.49)*volume,bz*drift+this.windZ*.25,
+        R(.68,1.06)*(sand?1.32:powder?.79:.65),spread*.27,spread*1.24,R(-1.6,1.6),1.72,0,
+        Math.random()<.5?1:2,palette.fines);
     }
-    const sp = R(0.3, 0.8) * (0.5 + k);
-    this.alpha.emit(x, ground+R(0.05, 0.15), z, bx * sp + R(-0.15, 0.15), R(0.08, 0.3), bz * sp + R(-0.15, 0.15), R(0.6, 1.0),
-      0.15 + 0.05 * S, (0.4 + 0.18 * S) * (0.7 + 0.5 * k), R(-0.8, 0.8), 1.4, 0, 1 + (Math.random() < 0.5 ? 1 : 0), this.travelDust);
+    if (!near || volume<.18 || (!foot && Math.random()>(paved?.46:.89)*k)) return;
+    // Fragments resolve only close to the camera. Fan outwards from
+    // each edge, with separate speeds so the sheet breaks up in flight.
+    const n = Math.ceil((foot?3+S:tyre?4:3+.46*S)*volume*this.lod);
+    const y = ground + (foot?.033:.019+.19*radius);
+    for (let i=0;i<n;i++) {
+      const speed = R(.91,2.03)*force, lateral = speed*R(-.62,.62);
+      const vx = bx*speed-bz*lateral, vz = bz*speed+bx*lateral;
+      const vy = R(1.07,2.35)*force*(paved?.6:1);
+      const size = R(.026,.061)*(.54+.55*volume);
+      this.alpha.emit(x,y,z,vx,vy,vz,vy*.17+.087,size*.82,size*1.19,R(-1,1),
+        powder?1.56:.69,-11.8,12,palette.spray);
+      if (!paved && i%3===0) {
+        this.debris.add(x,y,z,vx*.83,vy*1.1,vz*.83,size*.49,palette.clod,0,false,true);
+      }
+    }
   }
 
   /** A narrow ribbon rolls out from a lift bell. Stopped craft suspend

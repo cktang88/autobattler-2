@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { contactPhase } from '../proto3d/foundry/giantGait.ts';
 import type { Fx3D } from './fx3d.ts';
 import type { FieldSurface } from './fieldSurface.ts';
+import type { Ruts } from './ruts.ts';
 import type { Rig } from './units-adapter.ts';
 
 export interface ShoeContact {
@@ -9,6 +10,8 @@ export interface ShoeContact {
   /** Ground-facing patch in the shoe's own coordinates. */
   local: THREE.Matrix4;
   lift: number;
+  /** Fraction of the contact projection occupied by one half-sole. */
+  rim?: number;
 }
 
 /** Find the actual sole once in the neutral pose. Ankle pivots can be a
@@ -29,7 +32,7 @@ export function shoeContacts(meshes: THREE.Mesh[], size: number, density: number
     const local = new THREE.Matrix4().makeScale(x * 1.76 / density, 1, z * 1.76 / density);
     box.getCenter(p).y = box.min.y;
     local.setPosition(p).premultiply(new THREE.Matrix4().copy(m.matrixWorld).invert());
-    contacts.push({ mesh, local, lift: Math.min(x, z) * .61 });
+    contacts.push({ mesh, local, lift: Math.min(x, z) * .61, rim: .49*density/1.76 });
   });
   return contacts;
 }
@@ -110,7 +113,7 @@ export function crushSole(rig: FootRig, contacts: ShoeContact[],
 /** One bit per lifted shoe. Arm well above the deck, then wait for the
  * sole to touch it. This ignores recoil, stance jitter and first sight. */
 export function footfallDust(rig: FootRig & Pick<Rig,'S'>, contacts: ShoeContact[],
-    raised: number, fx: Pick<Fx3D,'trackDust'>): number {
+    raised: number, fx: Pick<Fx3D,'trackDust'>, ruts?: Pick<Ruts,'sole'>): number {
   for (let i = 0; i < contacts.length; ++i) {
     const shoe = contacts[i], bit = 1 << i;
     rig.meshMatrix(shoe.mesh, pose);
@@ -121,10 +124,18 @@ export function footfallDust(rig: FootRig & Pick<Rig,'S'>, contacts: ShoeContact
       raised &= ~bit;
       // Pressure escapes across the sole. A wide foot pushes dust out
       // of both edges. Leave the grit behind as the hull moves on.
+      const span = Math.hypot(e[8],e[10]), rim = shoe.rim ?? .14;
+      if (rig.surface) ruts?.sole(pose,rim,contacts.length===2);
+      const run = contacts.length===2 ? rim*Math.hypot(e[0],e[2]) : 0;
       const wide = lift > .36 ? 1 : 0;
+      const root = rig.root.position;
+      const outside = (e[12]-root.x)*e[8] + (e[14]-root.z)*e[10] < 0 ? -1 : 1;
       for (let side = -wide; side <= wide; side += 2) {
-        fx.trackDust(e[12] + side * .14 * e[8], e[14] + side * .14 * e[10],
-          side * .08 * e[8], side * .08 * e[10], rig.S, .65);
+        // Small feet share a single pressure pulse, directed away from
+        // the body. Broad feet vent independently at either outer edge.
+        const dir = (side || outside)/Math.max(.001,span);
+        fx.trackDust(e[12] + side*rim*e[8], e[14] + side*rim*e[10],
+          dir*e[8], dir*e[10], rig.S, .65, 'sole', wide ? 0 : rim*span, wide ? side*run : 0);
       }
     }
   }

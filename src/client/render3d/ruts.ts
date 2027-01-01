@@ -25,9 +25,11 @@ export class Ruts {
       attribute vec3 mark;
       varying vec3 vMark;
       varying vec2 road;
+      varying float softness;
       void main() {
         vMark = mark;
         road = position.xz * 17.;
+        softness = 1.-smoothstep(.012,.682,position.y);
         vec4 mvPosition = modelViewMatrix * vec4(position, 1.);
         gl_Position = projectionMatrix * mvPosition;
         #include <fog_vertex>
@@ -35,6 +37,7 @@ export class Ruts {
     fragmentShader: `
       varying vec3 vMark;
       varying vec2 road;
+      varying float softness;
       #include <fog_pars_fragment>
       uniform float now, strength, snow; uniform vec3 soil;
       // Break impressions on fixed clods so successive passes line up.
@@ -45,9 +48,11 @@ export class Ruts {
       }
       void main() {
         // Offset tyre coordinates carry the wheel type in the same stream.
-        float tyre = step(2.,vMark.x);
-        float across = abs(vMark.x-tyre*4.);
-        float phase = vMark.y + across * mix(.14,.49,tyre);
+        float sole = step(6.,vMark.x);
+        float tyre = step(2.,vMark.x)-sole;
+        float paired = step(10.,vMark.x);
+        float across = abs(vMark.x-tyre*4.-sole*8.-paired*4.);
+        float phase = vMark.y * (1.+3.*sole) + across * mix(.14,.49,tyre);
         float sharp = 1.-smoothstep(.21,.72,fwidth(phase));
         float tread = smoothstep(.21,.39,abs(fract(phase)-.5)) * sharp;
         float groove = (1.-smoothstep(.045,.16,abs(across-.34)))*sharp;
@@ -57,9 +62,26 @@ export class Ruts {
         grit = mix(.5,grit,1.-smoothstep(.6,1.6,length(fwidth(road))));
         float edge = 1.-smoothstep(.54+.28*grit,1.,across);
         float berm = (1.-smoothstep(.04,.22,abs(across-.82)))*snow*sharp;
+        float load = (.49+.62*tread+.24*groove+.53*berm);
+        if (sole > .5) {
+          // The broad split toe and narrower heel carry the load on a
+          // walking gun. A spider has a single compact foot pad.
+          vec2 toe=abs(vec2(across-.42,vMark.y-.37)) - vec2(.30,.38);
+          vec2 heel=abs(vec2(across,vMark.y+.55)) - vec2(.54,.20);
+          float front=max(max(toe.x,toe.y),toe.x+toe.y+.09);
+          float rear=max(max(heel.x,heel.y),heel.x+heel.y+.12);
+          float sd=mix(length(vec2(across,vMark.y))-.73,min(front,rear),paired);
+          sd+=.16*(.5-grit);
+          // Broken banks on the outside of the compression. Retain
+          // darker compacted snow under the pads, even in shadow.
+          float lip=(1.-smoothstep(.018,.118,abs(sd-.072)))*smoothstep(.16,.72,grit);
+          edge=1.-smoothstep(.025,.168,sd);
+          berm=snow*lip*.88;
+          load=(.49+.38*tread+.27*lip)*(.19+.93*softness);
+        }
         vec3 tint = mix(soil,vec3(.48,.62,.81),berm*.78);
         float fade = 1.-smoothstep(6.,17.,now-vMark.z);
-        gl_FragColor = vec4(tint,clamp(strength*fade*edge*(.49+.62*tread+.24*groove+.53*berm)*(.49+.88*grit),0.,.92));
+        gl_FragColor = vec4(tint,clamp(strength*fade*edge*load*(.49+.88*grit),0.,.92));
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
         #include <fog_fragment>
@@ -116,6 +138,31 @@ export class Ruts {
     return next;
   }
 
+  /** Stamp only on touchdown. The soft projection supplied by the rig
+   * is wider than the actual steel, so fit it back to the loaded sole.
+   * Split large heels across the same field triangles as the tracks. */
+  sole(pose: THREE.Matrix4, rim: number, paired = true): void {
+    if (!this.field) return;
+    const e=pose.elements, scale=rim*1.27;
+    const ax=e[0]*scale, az=e[2]*scale, bx=e[8]*scale, bz=e[10]*scale;
+    // Use pairs even on the small feet so the next axle never straddles
+    // the end of the shared ring buffer.
+    const nx=2*Math.max(1,Math.ceil(Math.hypot(ax,az)/.82));
+    const nz=Math.max(1,Math.ceil(2*Math.hypot(bx,bz)/.82));
+    let start=this.cursor*12;
+    for(let i=0;i<nx;i++) for(let j=0;j<nz;j++) {
+      let vertex=this.cursor++*4;
+      for(let k=0;k<4;k++) {
+        const u=2*(i+(k>>1))/nx-1, v=2*(j+(k&1))/nz-1;
+        const x=e[12]+u*ax+v*bx, z=e[14]+u*az+v*bz;
+        this.points.setXYZ(vertex,x,.012+this.field.height(x,z),z);
+        this.marks.setXYZ(vertex++,(paired?12:8)+v,u,this.material.uniforms.now!.value);
+      }
+      if(this.cursor===LIMIT) { this.upload(start); start=0; }
+    }
+    if(this.cursor) this.upload(start);
+  }
+
   private strip(prev: Axle, next: Axle, tyres: boolean) {
     const start = this.cursor * 12;
     for (const side of [-1,1]) {
@@ -127,9 +174,13 @@ export class Ruts {
         this.marks.setXYZ(vertex++, edge + (tyres ? 4 : 0), p.distance, this.material.uniforms.now!.value);
       }
     }
+    this.upload(start);
+  }
+  private upload(start:number) {
     this.geometry.drawRange.count = Math.max(this.geometry.drawRange.count, this.cursor * 6);
+    const count=this.cursor*12-start;
     this.cursor %= LIMIT;
-    for (const a of [this.points,this.marks]) { a.addUpdateRange(start, 24); a.needsUpdate = true; }
+    for (const a of [this.points,this.marks]) { a.addUpdateRange(start, count); a.needsUpdate = true; }
   }
   dispose(): void { this.geometry.dispose(); this.material.dispose(); }
 }
