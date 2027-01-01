@@ -131,8 +131,12 @@ interface TNode {
   manual: boolean;
   /** Fixed mesh at its moving parent's origin. Its local transform is always the identity. */
   inherit?: boolean;
+  /** Animation owns this internal joint exclusively and writes its local matrix directly. */
+  sampled?: boolean;
   /** Index of a roof gun with a pitch stop driven by the gun beneath it. */
   guard?: number;
+  /** Aiming orders target the yaw pivot only. */
+  bearing?: number;
   /** index into template meshes, -1 = not a mesh */
   mesh: number;
   /** matrix relative to the unit root at rest (static nodes) */
@@ -342,6 +346,12 @@ export class Rig {
   readonly turrets: (Turret | null)[];
   readonly all: Turret[];
   private objs: (THREE.Object3D | null)[];
+  /** Parent matrices are stable objects. Resolve them once for this rig, in hierarchy order. */
+  private readonly steps: {
+    joint: THREE.Object3D; parent: THREE.Matrix4; bearing?: number; guard?: number;
+    linkage: boolean; compose: boolean;
+  }[];
+  private readonly bases: {local: THREE.Matrix4; world: THREE.Matrix4}[] = [];
   /** Read-only references into this rig's moving hierarchy, resolved once for the instance upload. */
   readonly meshWorld: readonly (THREE.Matrix4 | undefined)[];
   private blockedMask = 0;
@@ -499,6 +509,22 @@ export class Rig {
       if (n.manual) o.matrix.copy(n.src.matrix); else o.updateMatrix();
       return o;
     });
+    // Several independent legs often share a single fixed subframe. Multiply it
+    // by the moving root only once, even if every leg has its own IK chain.
+    const fixed = new Map<number, THREE.Matrix4>();
+    this.steps = tpl.dynOrder.map(i => {
+      const n = tpl.nodes[i], p = n.parent;
+      let parent = p === 0 ? this.root.matrix : this.objs[p]?.matrixWorld ?? fixed.get(p);
+      if (!parent) {
+        const local = tpl.nodes[p].rel;
+        parent = new THREE.Matrix4();
+        if (parent.equals(local)) parent = this.root.matrix;
+        else this.bases.push({ local, world: parent });
+        fixed.set(p, parent);
+      }
+      return { joint: this.objs[i]!, parent, bearing: n.bearing, guard: n.guard, linkage: n.src === u.linkage,
+        compose: n.live && !n.manual && !n.sampled };
+    });
     this.meshWorld = tpl.meshNode.map(i => {
       const node = tpl.nodes[i];
       return this.objs[node.inherit ? node.parent : i]?.matrixWorld;
@@ -539,6 +565,7 @@ export class Rig {
       // azimuth, even when the train moves through a reverse curve.
       if (tpl.design.chassis==='centipede' && tpl.turretNodes.has(k)) d.position.copy(s.src.position);
       else if (s.manual) d.matrix.copy(s.src.matrix);
+      else if (s.sampled) d.matrix.compose(s.src.position, s.src.quaternion, s.src.scale);
       else { d.position.copy(s.src.position); d.quaternion.copy(s.src.quaternion); d.scale.copy(s.src.scale); }
     }
   }
@@ -973,17 +1000,16 @@ export class Rig {
     this.root.updateMatrix();
     const rm = this.root.matrix;
     const tpl = this.tpl;
-    for (const i of tpl.dynOrder) {
-      const n = tpl.nodes[i], o = this.objs[i]!;
-      if (n.src === tpl.unit.linkage) this.poseLinks!();
-      const order=this.lays.size && this.lays.get(o as THREE.Group);
+    for (const base of this.bases) base.world.multiplyMatrices(rm, base.local);
+    for (const n of this.steps) {
+      const o = n.joint, parent = n.parent;
+      if (n.linkage) this.poseLinks!();
+      const order = n.bearing !== undefined && this.lays.size && this.lays.get(o as THREE.Group);
       if (order) {
-        const parent=n.parent===0 ? rm : tpl.nodes[n.parent].dyn
-          ? this.objs[n.parent]!.matrixWorld : _m.multiplyMatrices(rm,tpl.nodes[n.parent].rel);
         const { gun, point, tube, arc } = order;
         // The instanced rig flattens the hierarchy. Use its template to
         // distinguish spinning tubes from a separate rotating mechanism.
-        const source = tpl.unit.turrets[tpl.turretNodes.get(i)!];
+        const source = tpl.unit.turrets[n.bearing!];
         const rotates = gun.spin && source.muzzles[tube % source.muzzles.length].parent === source.spin;
         const yaw=gun.yaw.rotation.y, toe=gun.pitch.rotation.y, pitch=gun.pitch.rotation.z;
         layGun(gun, parent, point, tube, arc, rotates ? gun.spin : undefined,'shot',order.waist);
@@ -1022,17 +1048,10 @@ export class Rig {
         const roof=this.all[n.guard];
         limitPitch(roof,roof.pitch.rotation.z);
       }
-      if(this.guided){
-        const index=tpl.turretNodes.get(i);
-        if(index!==undefined && this.all[index].yaw===o)
-          this.settleJoint(index,this.all[index],!!order && order.slew===undefined);
-      }
-      if (n.live && !n.manual) o.updateMatrix();
-      else if (n.live) { /* matrix copied in animate() */ }
-      const p = n.parent;
-      if (p === 0) o.matrixWorld.multiplyMatrices(rm, o.matrix);
-      else if (tpl.nodes[p].dyn) o.matrixWorld.multiplyMatrices(this.objs[p]!.matrixWorld, o.matrix);
-      else { _m.multiplyMatrices(rm, tpl.nodes[p].rel); o.matrixWorld.multiplyMatrices(_m, o.matrix); }
+      if (this.guided && n.bearing !== undefined)
+        this.settleJoint(n.bearing, this.all[n.bearing], !!order && order.slew === undefined);
+      if (n.compose) o.updateMatrix();
+      o.matrixWorld.multiplyMatrices(parent, o.matrix);
     }
     this.blockedMask=0;
     for (const {mount,point,tube,arc} of this.lays.values()) {
@@ -1055,8 +1074,11 @@ export class Rig {
     const tu = this.turrets[i];
     if (!tu || tu.fixed) return;
     this.dirty = true;
-    tu.pitch.rotation.z += (ang - tu.pitch.rotation.z) * Math.min(1, dt * rate);
-    if (tu.depression || tu.elevation || tu.apron) limitPitch(tu,tu.pitch.rotation.z);
+    // Write the clamped angle only once. Each Euler setter rebuilds the quaternion.
+    const z = tu.pitch.rotation.z;
+    const next = z + (ang - z) * Math.min(1, dt * rate);
+    if (tu.depression || tu.elevation || tu.apron) limitPitch(tu, next);
+    else tu.pitch.rotation.z = next;
   }
   /** Loaded arms rest below the sightline. The flak head watches the sky. */
   carryWeapons(){
@@ -1477,7 +1499,11 @@ function buildTemplate(design: Design, team: 0 | 1): Template {
   // turret rig nodes are live
   const turretNodes = new Map<number, number>();
   unit.turrets.forEach((tu, ti) => {
-    if (tu.clearancePitch) nodes[index.get(tu.yaw)!].guard=ti;
+    const pivot = index.get(tu.yaw);
+    if (pivot !== undefined) {
+      nodes[pivot].bearing = ti;
+      if (tu.clearancePitch) nodes[pivot].guard = ti;
+    }
     for (const o of [tu.yaw, tu.pitch, tu.recoil, tu.second, tu.action, tu.spin, ...tu.muzzles]) {
       if (!o) continue;
       const i = index.get(o);
@@ -1508,7 +1534,14 @@ function buildTemplate(design: Design, team: 0 | 1): Template {
     });
   }
   unit.animate(0, 0, 0);
-  for (const i of animated) nodes[i].dyn = nodes[i].live = true;
+  for (const i of animated) {
+    const n = nodes[i];
+    // Pure gear only needs its sampled matrix. Keep complete local transforms
+    // for the hull, linkages, IK, gun controllers and mutable stores.
+    n.sampled = !n.live && !n.manual && !unit.linkage && i !== bodyNode &&
+      !unit.turrets.some(t => n.src === t.ammo || n.src === t.table || n.src === t.clearancePitch);
+    n.dyn = n.live = true;
+  }
   // descendants of dynamic nodes are dynamic (their matrices ride along)
   nodes.forEach((n, i) => { if (i > 0 && !n.dyn && nodes[n.parent].dyn) n.dyn = true; });
   root.updateMatrixWorld(true);
