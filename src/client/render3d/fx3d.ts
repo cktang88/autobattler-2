@@ -950,9 +950,14 @@ class Ribbons {
           float pixel = uPxK * length(cameraPosition - B);
           // A bounded tracer packs spare distance to its muzzle into
           // the mode. Spend that allowance on the tail and its soft cap.
-          float spare = iB.w >= 2.0 ? iB.w - 2.0 : 1e4;
+          bool bounded = iB.w >= 2.0;
+          float spare = bounded ? iB.w - 2.0 : 1e4;
+          // Bounded rounds share one core profile. Use the free component
+          // for shutter exposure, so field zoom keeps the difference
+          // between a belt tracer and a tank gun's incandescent base.
+          float exposure = bounded ? iC.w : 1.;
           if (iB.w > 0.5) {
-            float extra = clamp(13.0 * pixel - len, 0.0, min(spare, min(1.18, len * 2.6)));
+            float extra = clamp(13.0 * pixel * exposure - len, 0.0, min(spare, min(1.18, len * 2.6)));
             spare -= extra;
             A -= d * extra;
             len += extra;
@@ -960,16 +965,16 @@ class Ribbons {
           vec3 P = mix(A, B, position.x);
           float dist = length(cameraPosition - P);
           float wMin = uPxK * dist * (iB.w > 0.5 ? 2.42 : 2.85);
-          float we = max(w, wMin);
+          float we = max(w, wMin * sqrt(exposure));
           vec3 side = normalize(cross(d, cameraPosition - P) + vec3(1e-5, 0.0, 0.0));
-          // caps: stretch the quad past both ends by the width
-          float ext = max(-spare, (position.x * 2.0 - 1.0) * we);
+          // Exposure can extend the tail, never the nose into the casing.
+          float ext = position.x < .5 ? -min(spare,we) : min(we,max(w,wMin));
           P += d * ext + side * position.y * we;
           vAlong = position.x * len + ext; vLen = len; vW = we;
           vV = position.y;
           float coverage = min(1.0, w / we);
-          vCol = vec4(iC.rgb * (iB.w > 0.5 ? sqrt(coverage) : mix(coverage, sqrt(coverage), 0.72)), 1.0);
-          vHead = min(1.0, iB.w); vCore = iC.w;
+          vCol = vec4(iC.rgb * (iB.w > 0.5 ? sqrt(coverage*exposure) : mix(coverage, sqrt(coverage), 0.72)), 1.0);
+          vHead = min(1.0, iB.w); vCore = bounded ? 1.4 : iC.w;
           gl_Position = projectionMatrix * modelViewMatrix * vec4(P, 1.0);
         }`,
       fragmentShader: /* glsl */ `
@@ -1525,9 +1530,9 @@ export class ProjLayer {
   exhaust(ax: number, ay: number, az: number, bx: number, by: number, bz: number, w: number, r: number, g: number, b: number): void {
     this.streaks.seg(ax, ay, az, bx, by, bz, w * 2.5, 2.8 * r, 2.8 * g, 2.8 * b, -1);
   }
-  /** calibre-sized round (bullet / shell tracer) from tail to head: half-width w as given (no widening), white-hot
-   *  core in a glow of the given (linear, may exceed 1) colour, brightest at the head */
-  round(ax: number, ay: number, az: number, bx: number, by: number, bz: number, w: number, r: number, g: number, b: number, tailClearance?: number): void {
+  /** Calibre-sized tracer from tail to head. With a known distance to the muzzle,
+   *  exposure scales its intensity and minimum screen footprint within that clearance. */
+  round(ax: number, ay: number, az: number, bx: number, by: number, bz: number, w: number, r: number, g: number, b: number, tailClearance?: number, exposure=1): void {
     if (this.side !== undefined && r > g && g > b) {
       // Keep the source luminosity and calibre. A narrow white tip carries
       // direction while the tail retains colour even under filmic tonemapping.
@@ -1536,7 +1541,7 @@ export class ProjLayer {
     }
     const gain = 2 * this.hdr;
     const mode=tailClearance===undefined ? 1 : 2 + Math.max(0,Math.min(4,tailClearance));
-    this.streaks.seg(ax, ay, az, bx, by, bz, w, gain * r, gain * g, gain * b, mode, 1.4);
+    this.streaks.seg(ax, ay, az, bx, by, bz, w, gain * r, gain * g, gain * b, mode, tailClearance===undefined ? 1.4 : exposure);
   }
   /** basis for a round centred at c pointing along d (len along it, diameter dia), rolled `roll` rad about its axis */
   private basis(cx: number, cy: number, cz: number, dx: number, dy: number, dz: number, len: number, dia: number, roll: number): THREE.Matrix4 {

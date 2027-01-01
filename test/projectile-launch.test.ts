@@ -465,9 +465,15 @@ test('Avenger tracks each actual round to contact and does not trace behind its 
   view.curP.set(p.id,{...p, progress:.84});
   fire(p);
   assert.ok(Math.abs(rounds.at(-1)![3]-9.04)<1e-6);
+  const bright=rounds.at(-1)![11];
   for (let id=11;id<=14;id++) {
     view.shotBarrels.set(id,id%7);
-    assert.equal(fire({...p,id,shot:id}).tracer,id===14);
+    const next={...p,id,shot:id};
+    assert.equal(fire(next).tracer,id===14);
+    rounds.length=0;
+    fire({...next,progress:.76});
+    assert.equal(rounds.length,3);
+    for(const stroke of rounds)assert.equal(stroke[11]<bright,id!==14);
   }
 });
 
@@ -517,6 +523,42 @@ test('a siege shell moves on the first display interval and clears the moving br
     step(Math.ceil(.11*fps));
     assert.ok(dir.x>.7 && center.y<6 && center.z===8);
   }
+});
+
+test('field exposure distinguishes belt tracers and shells without moving the base or resizing the casing',()=>{
+  function pass(moduleId:string,kind:'bullet'|'shell',dmg?:number){
+    const {view,rounds,fire}=scene();
+    const rig=view.bu.get(1).rig;
+    rig.root.scale={x:1};
+    rig.turrets=[{boreDiameter:.033}];
+    view.spin=new Map();
+    const p={...projectile(kind,moduleId),dmg};
+    const rec=fire(p);
+    rounds.length=0;
+    p.progress=.69;
+    view.time+=.05;
+    fire(p);
+    const [x,y,z,hx,hy,hz,,,,,clear,exposure]=rounds[0];
+    const base=kind==='shell' ? rec.length*.5 : 0;
+    assert.ok(Math.abs(Math.hypot(rec.px-hx,rec.lastH-hy,rec.py-hz)-base)<1e-6);
+    assert.ok(Math.abs(Math.hypot(x-4,y-6,z-8)-clear)<1e-6);
+    assert.ok(exposure>.8);
+    if(kind==='shell'){
+      const inFlight=rounds.length;
+      view.finishFlight({round:p,record:rec,st:rec.st,x:10,y:1.5,z:8});
+      assert.equal(rounds.length,inFlight+1);
+      assert.equal(rounds.at(-1)![11],exposure);
+    }
+    return {exposure,diameter:rec.diameter,length:rec.length};
+  }
+  const line=[...['mg','ac20','autocannon','ac40'].map(id=>pass(id,'bullet')),
+    ...['cannon75','cannon','siege240'].map(id=>pass(id,'shell'))];
+  for(let i=1;i<line.length;i++)assert.ok(line[i].exposure>line[i-1].exposure);
+  const light=pass('cannon','shell',95), hot=pass('cannon','shell',380);
+  assert.equal(light.diameter,hot.diameter);
+  assert.equal(light.length,hot.length);
+  assert.ok(light.exposure<hot.exposure);
+  assert.ok(pass('cannon75','shell',100).exposure<pass('cannon','shell',100).exposure);
 });
 
 test('two cutters striking the same target throw filings from their independently posed edges', () => {

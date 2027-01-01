@@ -499,6 +499,9 @@ const LOOK = {
 
 /** Belt-fed rounds expose a short stretch of their actual flight path. */
 const AUTOMATIC = new Set<Fam>(['mg', 'hmg', 'gatling', 'twinmg', 'ac']);
+// The base charge on a shell sustains a longer burn than belt tracers.
+// Use the same exposure on its last display interval as in free flight.
+const shellExposure=(trace:number)=>1.33*trace;
 
 /** families whose beam / bolt event draws its own impact (their 'hit' only flares a shield) */
 const SELF_IMPACT = new Set<Fam>(['laser', 'focus', 'leech', 'prism', 'void', 'entropy', 'heatray', 'slow', 'disarm', 'gravity', 'heal', 'pd']);
@@ -2569,7 +2572,7 @@ export class FieldView3D implements BattleView {
       const len=Math.min(gap,diameter*(gauss ? 16 : 8)*st.trace), f=len/gap;
       this.fx.proj.side=undefined;
       this.fx.proj.round(x+(ox-x)*f,y+(oy-y)*f,z+(oz-z)*f,x,y,z,
-        diameter*.43*Math.sqrt(st.trace),gauss ? .18 : 1.69,gauss ? .53 : .61,gauss ? 1.17 : .17,gap-len);
+        diameter*.43*Math.sqrt(st.trace),gauss ? .18 : 1.69,gauss ? .53 : .61,gauss ? 1.17 : .17,gap-len,shellExposure(st.trace));
     }else this.drawBullet(round,record,st,diameter,x,y,z,(x-ox)/gap,(y-oy)/gap,(z-oz)/gap,gap);
   }
 
@@ -2581,9 +2584,13 @@ export class FieldView3D implements BattleView {
     const proj=this.fx.proj, automatic=AUTOMATIC.has(st.fam);
     proj.side=automatic ? undefined : rec?.team;
     const w=Math.min(diameter,st.rw)*.6*st.trace;
+    const tracer=rec?.tracer ?? (p.id%4===0);
+    // Short glints between burning tracers keep a fast belt from
+    // joining up into a continuous beam at tactical zoom.
+    const shutter=automatic ? (.55+.5*st.trace)*(tracer ? 1 : .58) : 1;
     const stroke=(length:number,width:number,r:number,g:number,b:number)=>{
       const l=Math.min(length,flown);
-      proj.round(x-dx*l,y-dy*l,z-dz*l,x,y,z,width,r,g,b,flown-l);
+      proj.round(x-dx*l,y-dy*l,z-dz*l,x,y,z,width,r,g,b,flown-l,shutter);
     };
     if(flown<.001){
       if(automatic && st.def?.id!=='avenger'){
@@ -2594,7 +2601,6 @@ export class FieldView3D implements BattleView {
       return;
     }
     const seed=rec?.seed ?? p.id*.618, age=rec ? this.time-rec.born : 0;
-    const tracer=rec?.tracer ?? (p.id%4===0);
     if(st.fam==='sniper'){
       const tail=Math.min(1.57*st.trace,.25+flown*.4);
       stroke(tail,w*2.2,1.02,.43,.11);
@@ -2604,10 +2610,10 @@ export class FieldView3D implements BattleView {
       const spin=st.fam==='gatling' ? .6+.4*(rec?.k ?? 1) : 1;
       const copper=rec?.team===1;
       if(st.def?.id==='avenger'){
-        const length=(tracer ? 1.24 : .43)*spin*st.trace;
-        const gain=(tracer ? 3.1 : 1.08)*spin;
+        const length=(tracer ? .62 : .26)*spin*st.trace;
+        const gain=(tracer ? 2.6 : 1.08)*spin;
         const green=st.tint[1]*(copper ? .85 : 1), blue=st.tint[2]*(copper ? .85 : 1);
-        stroke(length,w*(tracer ? 2.09 : 1.21),gain*.31,gain*green*.28,gain*blue*.27);
+        stroke(length,w*(tracer ? 1.6 : 1.21),gain*.31,gain*green*.28,gain*blue*.27);
         stroke(.78*length,w*.76,gain,gain*green,gain*blue);
         stroke(.15,w*.71,2.23*spin,1.36*spin,.44*spin);
         return;
@@ -3198,7 +3204,8 @@ export class FieldView3D implements BattleView {
       const baseTrace=(base:number,length:number,w:number,r:number,g:number,b:number)=>{
         const tail=Math.min(flown,base+length*power);
         if(inTube || tail<=base)return;
-        proj.round(bx(tail),by(tail),bz(tail),bx(base),by(base),bz(base),w*spread,r,g,b,flown-tail);
+        proj.round(bx(tail),by(tail),bz(tail),bx(base),by(base),bz(base),w*spread,r,g,b,flown-tail,
+          p.kind==='shell' ? shellExposure(power) : 1);
       };
       /** trail puffs laid every `sp` cells along the path since the last frame, from `back` cells behind the head */
       const trailAlong = (back: number, kind: TrailKind, size: number, sp: number) => {
@@ -3250,7 +3257,7 @@ export class FieldView3D implements BattleView {
               trailAlong(base,'contrail',spread,.14);
             }else baseTrace(base,d*4.1,d*.45,1.6,.95,.4);
           }else if(st.fam==='he'){
-            const reach=d*(pressure ? 5.6 : 6.5);
+            const reach=d*(pressure ? 5.6 : 7.4);
             baseTrace(base,reach,d*.23,1.17,.44,.086);
             baseTrace(base,reach*.4,d*.135,2.06,1.21,.42);
             if(!pressure)trailAlong(base,'shell',(.24+sz*.28)*spread,.21);
@@ -3261,8 +3268,8 @@ export class FieldView3D implements BattleView {
           }else{
             // AP shot has a short copper-red base tracer, with a
             // tightly confined incandescent core behind the heel.
-            baseTrace(base,d*12,d*.57,1.46,.41,.093);
-            baseTrace(base,d*4.6,d*.25,2.14,1.06,.32);
+            baseTrace(base,d*14,d*.61,1.46,.41,.093);
+            baseTrace(base,d*5.4,d*.27,2.14,1.06,.32);
           }
           break;
         }
