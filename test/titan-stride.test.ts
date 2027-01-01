@@ -7,9 +7,14 @@ test('Titan carries the waist over planted split toes and an articulated chain o
   for(const far of [true,false]){
     const root=new T.Group(),carrier=new T.Group();
     root.add(carrier);
+    const strokes=new Map<T.Object3D,number>();
     const plant=titanStride(root,carrier,10,4,far,(tag,mesh,parent,w)=>{
       mesh.name=tag;
       mesh.scale.setScalar(w!);
+      if(tag.startsWith('barrel')||tag.startsWith('plunger')){
+        const ends=new T.Box3().setFromObject(mesh,true);
+        strokes.set(parent,tag.startsWith('barrel')?ends.max.x:-ends.min.x);
+      }
       parent.add(mesh);
     });
     const legs=root.getObjectsByProperty('name','limb');
@@ -35,7 +40,11 @@ test('Titan carries the waist over planted split toes and an articulated chain o
           if(!far){
             const [, , ,sleeve,rod]=leg.children;
             const length=sleeve.position.distanceTo(rod.position);
-            assert.ok(length>1.61 && length<3.18,'ram travel '+length);
+            const backClearance=length-strokes.get(rod)!;
+            const engagement=strokes.get(sleeve)!-backClearance;
+            // Leave space behind the piston and keep at least 1.5 rod
+            // diameters (0.20 at this scale) guided at full extension.
+            assert.ok(backClearance>.3 && engagement>.3,'ram travel '+length);
             assert.ok(rod.position.clone().sub(sleeve.position).normalize()
               .dot(new T.Vector3(1,0,0).applyQuaternion(sleeve.quaternion))>.999999);
           }

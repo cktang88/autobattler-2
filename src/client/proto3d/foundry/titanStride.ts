@@ -44,6 +44,43 @@ function transaxle(far:boolean){
   return casework;
 }
 
+// The through pin is withdrawn from the outside. On the blind side,
+// a removable gland holds the wiper and a recessed keyed oil plug.
+// Rotate the turned profile into the leg's transverse axis before baking.
+function innerGland(s:number,knee:boolean) {
+  const a=forge(false,1),divisions=knee?22:16;
+  a.lathe('armor',0,0,[[65,53],[70,55],[74,51],[74,38],[71,36]],divisions);
+  a.lathe('blued',0,0,[[68,37],[73,35]],divisions);
+  a.lathe('titanium',0,0,[[71,29],[76,25],[76,22],[72,20]],divisions);
+  a.lathe('steel',0,0,[[72,14],[78,13],[79,11],[79,7],[74,6]],6);
+  const n=knee?6:4;
+  for(let j=0;j<n;j++){
+    const arc=(j+.5)*Math.PI*2/n, y=44*Math.cos(arc), z=44*Math.sin(arc);
+    a.lathe('steel',y,z,[[72,5],[76,4]],8);
+    a.lathe('trim',y,z,[[75,3],[78,3]],6);
+  }
+  const part=a.finish();
+  part.rotation.y=s*Math.PI/2;
+  if(!knee){
+    part.scale.setScalar(.76);
+    part.position.z=-s*.005;
+  }
+  return part;
+}
+
+// A keyed washer keeps the exposed end of the drive pin from turning.
+// The thin bridge bears against one flat of the nut and can be unbolted
+// to pull the axle. Keep these on the same bearing as the pin.
+function pinLock(a:ReturnType<typeof forge>,r:number,depth:number){
+  const face=depth+.19*r;
+  a.turn('titanium',[0,0,face-1],[0,0,face+1.1],r*.45,r*.425,18);
+  a.turn('blued',[0,0,face+.5],[0,0,face+1.8],r*.352,r*.327,16);
+  a.turn('recess',[0,0,face+1],[0,0,face+2.1],r*.26,r*.25,12);
+  a.panel('steel',face+.7,3.1,
+    [[-.31*r,-.23*r],[-.21*r,-.341*r],[.21*r,-.341*r],[.31*r,-.23*r],[.244*r,-.168*r],[-.244*r,-.168*r]]);
+  for(const d of [-1,1])a.turn('trim',[d*.19*r,-.25*r,face+3],[d*.19*r,-.25*r,face+5],2.9,2.7,6);
+}
+
 // A slim compression fork links each knee to two independently seated
 // heel cushions. The two forward pads are separated right to the hinge.
 function loadPad(far:boolean,s:number){
@@ -60,8 +97,11 @@ function loadPad(far:boolean,s:number){
     a.stock('armor',[[36,-38,-15,31,z],[65,-51,3,39,z],[109,-46,-13,43,z],[154,-65,-41,36,z],[166,-59,-54,29,z]],.31);
     if(far)continue;
     a.rod('steel',[44,-43,z-40],[44,-43,z+40],25,25,18);
-    a.rod('recess',[44,-43,z+39],[44,-43,z+44],19,19,16);
-    a.rod('trim',[44,-43,z+43],[44,-43,z+46],13,12,14);
+    // Both pins pull outwards, away from the narrow gap between toes.
+    const face=h>0 ? z+46 : z-45;
+    a.rod('recess',[44,-43,face-7*h],[44,-43,face-2*h],19,19,16);
+    a.rod('titanium',[44,-43,face-3*h],[44,-43,face-h],13,12,14);
+    a.rod('recess',[44,-43,face-2*h],[44,-43,face],8,7,6);
     a.stock('steel',[[69,-5,2,10,z],[108,-21,-12,13,z],[153,-47,-40,8,z]]);
     for(const p of [-1,1]){
       a.bolt(84,-3,z+p*20,3);
@@ -72,15 +112,18 @@ function loadPad(far:boolean,s:number){
     for(const x of [47,75,103,131])a.pad('recess',x,-82,z+42,8,13,5);
   }
   if(!far){
+    pinLock(a,49,57);
     a.turn('recess',[-93,-36,-76],[-93,-36,76],22,22,16);
-    a.turn('steel',[-93,-36,75],[-93,-36,82],16,13,16);
+    for(const h of [-1,1])a.turn('steel',[-93,-36,75*h],[-93,-36,82*h],16,13,16);
     a.piston([-91,-36,44],[-36,16,31],14);
     a.piston([-91,-36,-44],[-36,16,-31],14);
     a.pipe(5,[-81,-25,58],[-66,13,56],[-49,35,48],[-14,48,37]);
     a.panel('steel',72,9,[[-115,-76],[-66,-75],[-44,-58],[-64,-48],[-103,-50]]);
     for(const x of [-94,-79,-64])a.bolt(x,-65,81,4,true);
   }
-  return a.finish();
+  const pad=a.finish();
+  if(!far)pad.add(innerGland(s,false));
+  return pad;
 }
 
 // Hydraulic upper link: a deep open web with two rams in tension. The
@@ -151,22 +194,32 @@ function crus(far:boolean,s:number,end:Point){
       [x+61,y+77,z+side*77],[x+19,y+16,z+side*34]);
   }
   if(!far){
+    pinLock(a,63,69);
     a.turn('steel',[46,-18,-53],[46,-18,53],21,24,22);
     a.cast('armor',[26,-48,22,47],[63,-52,19,46],[74,-34,-18,39]);
     a.lathe('recess',-23,0,[[66,13],[76,14],[78,10],[74,8]],19);
     a.optic(77,-23,0,8,'light');
     a.pipe(7,[-38,2,-29],[-118,-65,-22],[x-22,y+186,z-13],[x-62,y+27,z-7],[x-49,y-5,z-4]);
+    // Carry the knee damper's lower eye on a gusset tied into the
+    // calf's front cylinder seat. Leave the rod clear as the leg folds.
+    a.panel('blued',z-22,34,[[x+17,y+139],[x+63,y+112],[x+90,y+139],
+      [x+84,y+184],[x+72,y+200],[x+56,y+200],[x+40,y+179]]);
+    a.turn('steel',[x+64,y+181,z-4],[x+64,y+181,z+21],21,19,18);
+    a.turn('recess',[x+64,y+181,z+18],[x+64,y+181,z+28],14,14,14);
     a.turn('steel',[x+77,y+142,z+34],[x+77,y+142,z+65],21,20,22);
-    a.turn('trim',[x+77,y+142,z+58],[x+77,y+142,z+67],16,16,17);
+    a.turn('titanium',[x+77,y+142,z+58],[x+77,y+142,z+67],16,15,17);
     a.turn('recess',[x+77,y+142,z+66],[x+77,y+142,z+68],11,10,14);
-    for(let j=0;j<5;j++){
-      const h=y+54+j*10,l=x+5+j*4;
-      a.panel('recess',z+72,3,[[l,h],[l+14,h+4],[l+16,h+9],[l+2,h+6]]);
-    }
-    for(const [u,v] of [[-3,38],[29,108],[13,73]])a.bolt(x+u,y+v,z+73,3.5,true);
+    // Shield the oil service port with a hinged cover and a flush catch.
+    a.panel('recess',z+70,5,[[x-4,y+48],[x+19,y+56],[x+34,y+98],[x+17,y+100],[x+3,y+76]]);
+    a.panel('blued',z+74,5,[[x-1,y+52],[x+17,y+59],[x+30,y+95],[x+17,y+96],[x+6,y+75]]);
+    a.panel('titanium',z+78,3,[[x+6,y+62],[x+16,y+65],[x+18,y+71],[x+8,y+69]]);
+    a.turn('steel',[x+15,y+96,z+77],[x+30,y+91,z+77],4,4,10);
+    for(const [u,v] of [[-3,38],[29,116],[38,104]])a.bolt(x+u,y+v,z+73,3.5,true);
     a.stock('team',[[x+41,y+154,y+171,29,z-4],[x+57,y+153,y+173,28,z-6]]);
   }
-  return a.finish();
+  const shin=a.finish();
+  if(!far)shin.add(innerGland(s,true));
+  return shin;
 }
 
 // A linear damper spans the rear of the knee. The steel barrel and rod
@@ -176,7 +229,7 @@ function kneeRam(parent:T.Group,w:number,s:number,bake:GunCast) {
     const q=new T.Group(),a=forge(false,s);
     parent.add(q);
     a.rod('steel',[0,0,-19],[0,0,19],20,20,18);
-    a.rod('trim',[0,0,17],[0,0,22],13,12,16);
+    a.rod('titanium',[0,0,17],[0,0,22],13,12,16);
     a.rod('recess',[0,0,20],[0,0,23],6,6,10);
     if(upper){
       a.rod('steel',[0,0,0],[157,0,0],15,14,20);
@@ -185,7 +238,9 @@ function kneeRam(parent:T.Group,w:number,s:number,bake:GunCast) {
       a.rod('brass',[146,0,0],[151,0,0],19,19,18);
       a.pipe(4,[18,0,10],[32,0,24],[102,0,22],[118,0,17]);
     }else{
-      a.rod('trim',[-161,0,0],[0,0,0],10,10,18);
+      // Eye spacing spans 235–307. Even fully extended, retain nearly
+      // two rod diameters in the 157-deep sleeve behind the wiper.
+      a.rod('trim',[-188,0,0],[0,0,0],10,10,18);
       a.lathe('steel',0,0,[[-33,10],[-32,14],[-20,14],[2,11]],18);
     }
     bake((upper?'barrel':'plunger')+s,a.finish(),q,w,w,w);
