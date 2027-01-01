@@ -204,6 +204,10 @@ window.record=async(id,plan,samples,yaw,scale,take='muzzle',quality=1,fixedSpan,
     else {view.syncCamera();view.layer.flush(view.camera);}
   };
   try{
+    // A projector can ignite on tick one. Give the tracking lens its
+    // deployment pose first so the first flash uses the same level of
+    // detail as the rest of the shot. Do not step the simulation.
+    if(first===1 && take==='muzzle')view.drawBattle(battle,0);
     for(let f=(1-first)*sub;f<=end;f++){
       const sample=(f%sub+sub)%sub;
       if(!sample){
