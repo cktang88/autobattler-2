@@ -26,8 +26,13 @@ const bellies: Record<string, readonly [drop:number,radius:number]> = {
   carrier:[2.6,4.3], dreadnought:[3.05,4.8], bomberhull:[1.5,2.1],
 };
 
-type Roof = { unit:SimUnit; height:number; radius:number };
-type Aircraft = { unit:SimUnit; floor:number; radius:number; cruise:number };
+// Deployment uses the opening pose without constructing a battle or
+// advancing a weapon, so these are the only fields the airspace needs.
+export type FlightUnit = Pick<SimUnit,'design'|'x'|'y'|'alive'|'flying'|'flightLift'> & {
+  stats:Pick<SimUnit['stats'],'size'|'fw'|'fh'>;
+};
+type Roof = { unit:FlightUnit; height:number; radius:number };
+type Aircraft = { unit:FlightUnit; floor:number; radius:number; cruise:number };
 const cell=16, cols=Math.floor(MAX_FIELD_W/cell)+1, rows=Math.floor(MAX_FIELD_H/cell)+1;
 
 /** Aircraft keep the horizontal pass, including its release point.
@@ -40,7 +45,7 @@ export class Overflight {
   private reach=0;
   private lowest=Infinity;
 
-  add(unit:SimUnit) {
+  add(unit:FlightUnit) {
     if(unit.flying){
       // Clearance to the lower wing at full bank, stores included.
       const {size,fw,fh}=unit.stats, jet=unit.design.mobility==='jet';

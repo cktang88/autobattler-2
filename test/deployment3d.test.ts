@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { Deployment } from '../src/client/render3d/deployment.ts';
 import { FIELD_H, DEPLOY_D } from '../src/shared/grid.ts';
 import { STARTER_DESIGNS } from '../src/shared/starters.ts';
+import { Battle } from '../src/shared/sim/battle.ts';
 
 for (const side of [0, 1] as const) {
   test('deployment tracks world cells, distinguishes blocked drops from inspection for side ' + side, () => {
@@ -29,3 +30,19 @@ for (const side of [0, 1] as const) {
     assert.equal(marker.visible, false);
   });
 }
+
+test('deployed aircraft keep their first battle altitude and ignore a dragged obstacle',()=>{
+  const preview=new Deployment(0);
+  const vessel=(id:string,x:number)=>({side:0 as const,x,y:FIELD_H-7,level:1,
+    design:STARTER_DESIGNS.find(d=>d.id==='starter-'+id)!});
+  const drone=vessel('hornet',36), giant=vessel('warlord',39);
+  preview.update([drone,{...giant,ghost:true}],{},1,42);
+  assert.equal(preview.liftAt(0),0);
+  const b=new Battle({seed:5,sides:[{designs:[],units:[]},{designs:[],units:[]}]});
+  for(const [i,u] of [drone,giant].entries())b.spawnBlock(0,i+1,u.design,1,[u]);
+  preview.update([drone,giant],{},2,42);
+  assert.ok(preview.liftAt(0)>2);
+  assert.equal(preview.liftAt(0),b.units[0].flightLift);
+  preview.update([drone,{...giant,x:76}],{},3,42);
+  assert.equal(preview.liftAt(0),0);
+});

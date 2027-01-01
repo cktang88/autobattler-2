@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import type { BoardOverlay, BoardUnit } from '../render/field.ts';
 import type { Side } from '../../shared/types.ts';
 import { DEPLOY_D, FIELD_H, FIELD_W } from '../../shared/grid.ts';
+import { CHASSIS_BY_ID, MOBILITY_BY_ID } from '../../shared/parts.ts';
+import { Overflight, type FlightUnit } from '../../shared/sim/overflight.ts';
 
 // World-locked marks. Distances are cells, line weights are drawing-buffer
 // pixels so they survive both a full-field view and a low-angle inspection.
@@ -96,6 +98,7 @@ function plane(fragmentShader: string, uniforms: Record<string, THREE.IUniform>,
 
 export class Deployment {
   readonly group = new THREE.Group();
+  private lineup:FlightUnit[]=[];
   private clock = { value: 0 };
   private focus = new THREE.Vector2();
   private zone: THREE.Mesh;
@@ -120,7 +123,29 @@ export class Deployment {
     this.group.visible = false;
   }
 
+  /** Carry the opening airspace into deployment. The cards and selection
+   * change every frame, but only a changed footprint needs another solve.
+   * A placement ghost cannot move any of the committed aircraft. */
+  private arrange(units:BoardUnit[]) {
+    if(units.length===this.lineup.length && units.every((u,i)=>{
+      const p=this.lineup[i];
+      return p.design===u.design && p.x===u.x && p.y===u.y && p.alive===!u.ghost;
+    }))return;
+    const path=new Overflight();
+    this.lineup=units.map(({x,y,design,ghost})=>{
+      const c=CHASSIS_BY_ID.get(design.chassis)!;
+      const size=c.size, [fw,fh]=c.footprint??[size,size];
+      const flying=MOBILITY_BY_ID.get(design.mobility)?.kind==='air';
+      const unit={x,y,design,alive:!ghost,flying,stats:{size,fw,fh}};
+      path.add(unit);
+      return unit;
+    });
+    path.update(0);
+  }
+  liftAt(i:number){return this.lineup[i].flightLift??0;}
+
   update(units: BoardUnit[], overlay: BoardOverlay, time: number, k: number): void {
+    this.arrange(units);
     const h = overlay.hover;
     this.clock.value = time;
     this.group.visible = true;

@@ -1428,7 +1428,9 @@ export class FieldView3D implements BattleView {
       const rig = this.layer.acquire(u.design, team);
       this.deployUsed.push(rig);
       const ang = u.side === 0 ? -Math.PI / 2 : Math.PI / 2;
-      this.placeRig(rig, u.x, u.y, ang, rig.flying ? flyHeight(rig.S, rig.jet) + .4 : this.surface?.height(u.x,u.y) ?? 0);
+      const h=rig.flying ? flyHeight(rig.S,rig.jet)+.4+this.deployment.liftAt(this.deployUsed.length-1)
+        : this.surface?.height(u.x,u.y) ?? 0;
+      this.placeRig(rig,u.x,u.y,ang,h);
       rig.carryWeapons();
       if (!u.ghost && (rig.tpl.animates || rig.tpl.hasActuators)) rig.locomote(0, false, time + u.x * 0.37, dt);
       if (!u.ghost && !u.dim && u.design.mobility === 'hover') this.lift.submit(rig,0);
