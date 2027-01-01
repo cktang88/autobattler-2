@@ -63,7 +63,7 @@ import { UnitLayer, setShimmerTime, teamHullRgb, templateKey, type Look, type Ri
 import { prepareWeapon } from '../proto3d/weapons3d.ts';
 import { BeamProfile, beamDuration } from './beamChannels.ts';
 import { burstRadius, contactPower, opticalScar, plateCharge } from './impactScale.ts';
-import { fuelFlight, fuelImpact, plasmaFlight, plasmaImpact, boltFlight, boltRelease, boltHue, pulseFlight, pulseHue } from './thermalJets.ts';
+import { fuelFlight, fuelImpact, onNozzle, plasmaFlight, plasmaImpact, boltFlight, boltRelease, boltHue, pulseFlight, pulseHue } from './thermalJets.ts';
 import { Fx3D, RAMPS, SHELL_PAT, type MuzzleKind, type Ramp, type ShellLook, type TrailKind, type WispKind } from './fx3d.ts';
 import { Overlay, rgb } from './ui3d.ts';
 import { ShieldPool, clipShield, onShield, shieldEntry, shieldStrike, shieldSection } from './shields.ts';
@@ -2705,6 +2705,14 @@ export class FieldView3D implements BattleView {
         const order=key<0 ? undefined : this.bu.get(p.src!)?.fireLines?.[p.mount!];
         const fired=p.shot===undefined ? undefined : this.releases?.get(p.shot) ?? order?.release;
         const release=fired && fired.shot===p.shot && fired.target===p.aimUnit ? fired : undefined;
+        if(burner && release && p.tx!==undefined && p.ty!==undefined){
+          // The simulator disperses fuel at the limit of its range.
+          // Applying a hull offset to that fan endpoint a second time
+          // would send the core and its smoke beside the aimed plate.
+          const point=order?.release===release ? order.point : release.plate.point;
+          release.dx=point.x-p.tx;
+          release.dz=point.z-p.ty;
+        }
         const hEnd = release ? release.height : !byId ? 0.42
           : p.aimHeight !== undefined ? p.aimHeight
           : p.aimUnit !== undefined ? this.unitHeight(p.aimUnit, byId, fallback)
@@ -2832,6 +2840,26 @@ export class FieldView3D implements BattleView {
       const st = rec.st, sz = st.s;
       const kp = Math.min(pos.progress, 1);
       const age = this.time - rec.born;
+      if(p.kind==='flame' && rec.release && p.src!==undefined && p.mount!==undefined &&
+          p.tx!==undefined && p.ty!==undefined && age>0 && this.shotBarrels.size){
+        // A closing projector can lose its high firing lane between
+        // pulses. Redirect only the tail still attached to that nozzle.
+        // A free parcel keeps its own trajectory, even after a retarget.
+        const source=this.bu.get(p.src), order=source?.fireLines?.[p.mount], next=order?.release;
+        if(source?.posed && order && next && next.shot!==undefined && this.shotBarrels.has(next.shot) &&
+           next.target===rec.release.target && next.plate!==rec.release.plate && !source.rig.blocked(p.mount)){
+          const tip=source.rig.muzzleWorld(p.mount,_v3,0);
+          const axis=source.rig.muzzleDir(p.mount,_v3b,0);
+          if(tip && axis && axis.x*rec.dx+axis.y*rec.dy+axis.z*rec.dz>.85 &&
+             onNozzle(age,(rec.px-tip.x)**2+(rec.lastH-tip.y)**2+(rec.py-tip.z)**2,p.moduleId==='napalm')){
+            rec.release={...next,shot:p.shot,dx:order.point.x-p.tx,dz:order.point.z-p.ty};
+            rec.px=rec.sx=tip.x; rec.lastH=rec.y0=tip.y; rec.py=rec.sz=tip.z;
+            rec.hEnd=next.height;
+            const path=Math.hypot(p.tx-tip.x,p.ty-tip.z);
+            rec.arrival=Math.min(1,Math.hypot(order.point.x-tip.x,order.point.z-tip.z)/Math.max(.01,path));
+          }
+        }
+      }
       const lofts = !rec.air && (p.kind === 'arc' || p.kind === 'rocket' || p.kind === 'missile');
       // A point-blank piercing round can already be past its target in
       // the first snapshot. Show the firing pose once before continuing.
@@ -3618,10 +3646,11 @@ export class FieldView3D implements BattleView {
     }
     const fuel=round?.mount!==undefined && styleOf(moduleId).fam==='flame';
     if(fuel && round.aimUnit===unit){
-      // The liquid core follows the nozzle. Its original panel may
-      // have moved behind another leg while the fuel was in flight.
-      const source=this.bu.get(round.src);
-      if(source)plate=this.nearPlate(source,round.mount!,u)??plate;
+      // Follow the projecting gun's actual lane as limbs cross. An
+      // earlier burst must not pull a retargeted gun back to its victim.
+      const source=this.bu.get(round.src), gun=byId.get(round.src)?.mounts[round.mount!];
+      if(source && gun?.target===unit)
+        plate=this.nearPlate(source,round.mount!,u,source.posed,gun.aimHeight)??plate;
     }
     if(plate && rec && !fuel && rec.kind!=='flame')plate=arrivingPlate(rig,plate,rec);
     let top=false;

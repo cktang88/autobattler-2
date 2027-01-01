@@ -669,6 +669,64 @@ test('joining an ongoing burn keeps old fuel downstream when the nozzle has turn
   assert.equal(live.born,view.time);
 });
 
+test('a closing projector feeds one stream when its next pulse must use a lower plate',()=>{
+  // A Titan's knee clears the first lane. As the projector closes, only
+  // the toe is still reachable. The preceding pulse is touching the lip.
+  for(const [moduleId,period,speed] of [['inferno',.1,14.7],['flamer',.1,14.4],['napalm',.15,11.3]] as const){
+    for(const mode of ['connected','released','retargeted','blocked','turned']){
+      const {view,fire}=scene();
+      const actor=view.bu.get(1);
+      actor.rig.blocked=()=>mode==='blocked' && view.time>1;
+      actor.rig.muzzleDir=(_:number,out:Vector3)=>view.shotBarrels.has(11)
+        ? out.set(mode==='turned'?-1:1,0,0) : out.set(3,1,0).normalize();
+      view.fx.lod=0;
+      view.fx.emitters.tongue=()=>{};
+      view.fx.thermal={packet:()=>{}};
+      const knee={shot:10,target:2,plate:{mesh:1},dx:0,dz:0,height:8};
+      const toe={shot:11,target:mode==='retargeted'?3:2,plate:{mesh:2},dx:-.6,dz:0,height:6};
+      actor.fireLines=[{point:new Vector3(10,8,8),release:knee}];
+      view.shotBarrels.delete(11);
+      // The simulator fans a sample 1.2 cells to the side at full
+      // reach. The visible core must stay on the actual nozzle axis.
+      const fuel={...projectile('flame',moduleId),tx:4+Math.sqrt(36-1.2**2),ty:6.8,progress:0};
+      fire(fuel);
+      const age=mode==='released'?.3:period;
+      view.time+=age-1/60;
+      fire({...fuel,progress:speed*(age-1/60)/6});
+      view.time+=1/60;
+      view.shotBarrels.set(11,0);
+      actor.fireLines[0]={point:new Vector3(9.4,6,8),release:toe};
+      const r=fire({...fuel,progress:speed*age/6});
+      const linked=mode==='connected';
+      assert.equal(r.release.plate,linked?toe.plate:knee.plate,moduleId+' '+mode);
+      assert.equal(r.release.shot,10);
+      assert.equal(r.born,1);
+      assert.equal(r.py,8);
+      assert.ok(Math.abs(r.px-4-speed*age)<1e-6);
+      assert.ok(linked ? r.lastH===6 && Math.abs(r.dy)<1e-6 : r.lastH>6);
+    }
+  }
+});
+
+test('landing fuel respects the live elevation lane and never steals a new target lock',()=>{
+  const {view}=scene();
+  const knee={pose:()=>new Vector3(8,3.51,8)}, toe={pose:()=>new Vector3(8,.32,8)};
+  const gun={target:2,aimHeight:3.05};
+  const units=new Map<number,unknown>([[1,{mounts:[gun]}],[2,{x:8,y:8}]]);
+  view.bu.set(2,{posed:true,rig:{root:{position:new Vector3(8,0,8)}}});
+  view.projRec.set(10,{release:{target:2,plate:knee},kind:'flame'});
+  view.nearPlate=(_:unknown,slot:number,_u:unknown,_posed:boolean,ceiling:number)=>{
+    assert.equal(gun.target,2);
+    assert.equal(slot,0);
+    assert.equal(ceiling,3.05);
+    return toe;
+  };
+  const land=()=>view.directImpact(10,2,false,8,8,'inferno',units,projectile('flame','inferno'));
+  assert.equal(land().plate,toe);
+  gun.target=3;
+  assert.equal(land().plate,knee);
+});
+
 test('buckshot sheds fragments off the near armor face, to either side of the incoming stream',()=>{
   for (const [dx,dz] of [[0,1],[-1,0],[.8,-.6]]) {
     const hits:number[][]=[];

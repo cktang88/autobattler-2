@@ -267,6 +267,12 @@ const width=(d:number,bore:number,expansion:number)=>
 const spill=(y:number,w:number)=>.28*Math.min(.8,w)*Math.max(0,1-y*.46)
 const fuelSpread=(moduleId:string)=>moduleId==='flamer'?.36:moduleId==='napalm'?.66:1
 
+// The gel valve pulses every three ticks. A 100 ms tail would detach
+// before its next packet. Flight and ribbon assembly must agree about
+// which liquid is still in contact with the moving outlet.
+export const onNozzle=(age:number, distanceSq:number, gel:boolean)=>
+  age<(gel?.178:.138) && distanceSq<5.3
+
 export class ThermalJets {
   private geo=new T.InstancedBufferGeometry()
   private from=attr()
@@ -317,9 +323,7 @@ export class ThermalJets {
     p.x=x-excess*dx; p.y=y-excess*dy; p.z=z-excess*dz
     p.distance=d-excess; p.age=age; p.spread=spread; p.width=width(p.distance/spread,bore,expansion)*spread
     p.gel=gel; p.dx=dx; p.dy=dy; p.dz=dz
-    // The gel valve pulses every three ticks. A 100 ms tail would
-    // detach before the next packet arrives, opening a gap each cycle.
-    if(muzzle && age<(gel?.178:.138) && muzzle.distanceToSquared(temp.set(x,y,z))<5.3){
+    if(muzzle && onNozzle(age,muzzle.distanceToSquared(temp.set(x,y,z)),gel)){
       p.sx=muzzle.x;p.sy=muzzle.y;p.sz=muzzle.z;p.start=0
     }else{
       p.sx=x-length*dx;p.sy=y-length*dy;p.sz=z-length*dz;p.start=d-length
