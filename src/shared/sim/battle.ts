@@ -1752,9 +1752,31 @@ export class Battle {
       const turn=Math.abs(angDiff(m.angle,want));
       if (turn>.52 || this.masked(u,w,o,p.x,p.y)) continue;
       const score=turn+.025*span;
-      if (score<cost || (score===cost && id<best)) { cost=score; best=id; }
+      if ((score<cost || (score===cost && id<best)) && !this.fanCovered(I,w,mx,my,p.x,p.y,this.ints[id],count)) {
+        cost=score; best=id;
+      }
     }
     return best;
+  }
+
+  /** A nearly collinear second rank is cheap to traverse to, but the
+   * beam or spray would strike the first rank again. Check only the
+   * center of the visible enemies already gathered for this sweep. */
+  private fanCovered(I:Internal,w:Wpn,mx:number,my:number,x:number,y:number,O:Internal,count:number) {
+    // Aerial passes and unmeasured high mounts can see over low roofs.
+    if (I.u.flying || I.u.leap || O.u.flying || (!w.up && I.u.stats.size>=3)) return false;
+    const dx=x-mx, dy=y-my, len2=dx*dx+dy*dy;
+    for (let k=0;k<count;k++) {
+      const F=this.ints[this.scratch[k]], front=F.u;
+      if (F===O || !front.alive || front.flying || front.leap) continue;
+      const vx=front.x-mx, vy=front.y-my;
+      const along=vx*dx+vy*dy, across=vx*dy-vy*dx;
+      if (along<=0 || along>=len2 || across*across>F.capR*F.capR*len2) continue;
+      const bore=w.up?.[0]??I.stops?.height??.7, aim=O.stops?.height??.7;
+      if (bore+(aim-bore)*along/len2>(F.stops?.section?.[1]??1.2)) continue;
+      if (this.visible(I.u,front)) return true;
+    }
+    return false;
   }
 
   /** Choose among valid targets (right layer, visible, within w.range * mult) by the unit's priority. */

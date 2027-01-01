@@ -6,18 +6,47 @@ import {frameDrive} from '../src/shared/frames.ts';
 import {validateDesign} from '../src/shared/stats.ts';
 import type {Design} from '../src/shared/types.ts';
 
-function lineup(id:string, distance=8, spacing=1.38, chassis='crab') {
+function fit(frame:string,gun:string):Design {
+  const d={id:frame,name:frame,chassis:frame,mobility:frameDrive(frame),
+    mounts:CHASSIS_BY_ID.get(frame)!.mounts.map((_,i)=>i ? null : gun)};
+  assert.deepEqual(validateDesign(d),[]);
+  return d;
+}
+
+function squad(id:string,chassis:string,positions:{x:number;y:number}[],target='scout',weapon='mg') {
   const battle=new Battle({seed:13,sides:[{designs:[],units:[]},{designs:[],units:[]}]});
-  const fit=(frame:string,gun:string):Design=>{
-    const d={id:frame,name:frame,chassis:frame,mobility:frameDrive(frame),
-      mounts:CHASSIS_BY_ID.get(frame)!.mounts.map((_,i)=>i ? null : gun)};
-    assert.deepEqual(validateDesign(d),[]);
-    return d;
-  };
   battle.spawnBlock(0,1,fit(chassis,id),3,[{x:48,y:48}]);
-  battle.spawnBlock(1,2,fit('scout','mg'),1,Array.from({length:7},(_,i)=>({x:48+(i-3)*spacing,y:48-distance})));
+  battle.spawnBlock(1,2,fit(target,weapon),1,positions);
   return battle;
 }
+
+function lineup(id:string, distance=8, spacing=1.38, chassis='crab') {
+  return squad(id,chassis,Array.from({length:7},(_,i)=>({x:48+(i-3)*spacing,y:48-distance})));
+}
+
+test('a suppressor walks onto the exposed flank instead of firing through the first rank',()=>{
+  const ranks=[{x:48,y:42},{x:48,y:40},{x:50.2,y:42}];
+  for(const [gun,chassis] of [['slowbeam','crab'],['twinmg','scout'],['flamer','scout'],['napalm','crab'],['slowbeam','gunship']]){
+    const b=squad(gun,chassis,ranks,'mantis','buzzsaw');
+    const targets=new Set<number>();
+    while(b.tick<14 && targets.size<2){
+      b.step();
+      for(const e of b.events)if(e.t==='fire' && e.unit===0 && e.target!==undefined)targets.add(e.target);
+    }
+    // The airborne projector sees the second rank over the first one's roof.
+    assert.deepEqual([...targets],[1,chassis==='gunship'?2:3],chassis+' '+gun);
+  }
+});
+
+test('a second squad screens a beam transfer only at the height of the bore',()=>{
+  for(const cover of ['mantis','scout','drone']){
+    const b=squad('slowbeam','crab',[{x:48.65,y:43.4},{x:48,y:40.3},{x:51.5,y:42.45}],'mantis','buzzsaw');
+    b.spawnBlock(1,3,fit(cover,cover==='mantis'?'buzzsaw':'mg'),1,[{x:48,y:41.9}]);
+    for(let i=0;i<9;i++)b.step();
+    // The same bore clears a Scout roof and passes below an aircraft.
+    assert.ok(b.units[cover==='mantis'?3:2].slow>0,cover);
+  }
+});
 
 test('one mounted Slow Beam walks a tight formation between pulses, without hitting in transit',()=>{
   const b=lineup('slowbeam');
