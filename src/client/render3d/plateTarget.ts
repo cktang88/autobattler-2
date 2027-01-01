@@ -4,6 +4,17 @@ import { ArmorSocket } from './statusPatch.ts';
 import { nearestPlate, surfaceStop } from './bore-clearance.ts';
 
 const closest=new Vector3(), ray=new Vector3(), stop=new Vector3(), inverse=new Matrix4();
+const up=new Vector3();
+
+// The mount stops are relative to the deck, not the world horizon.
+// Measure the pitch of the deck in this particular firing direction.
+// Across the slope the correction is zero. At full grade it is about
+// four degrees, enough to lose sight of a peer over a short rise.
+function deckPitch(shooter:Rig|undefined,x:number,z:number,d:number){
+  if(!shooter || shooter.flying || !d || !(shooter.root.rotation.x || shooter.root.rotation.z))return 0;
+  up.set(0,1,0).applyQuaternion(shooter.root.quaternion);
+  return Math.atan2(-up.x*x-up.z*z,up.y*d);
+}
 
 // Simulation firing lanes are relative to the receiver's footing.
 function worldCeiling(rig:Rig, ceiling?:number) {
@@ -23,24 +34,42 @@ function centerPlate(rig:Rig, shooter:Rig, from:Vector3, ceiling:number|undefine
   const high=(from.y-base)/h;
   const walker=rig.tpl.walks;
   const fraction=(walker ? .70 : .52) + .22*Math.min(.42,Math.max(-.38,high-.66));
-  for(let pass=0;pass<3;pass++){
-    // Only an empty sight line merits another ray. On the Siege
-    // Platform, for example, the nominal centre can be the air gap
+  let flank=0;
+  for(let pass=0;pass<(flank ? 5 : 3);pass++){
+    // On the Siege Platform the nominal centre can be the air gap
     // between the trunnion and the underside of the gun casing.
-    const y=pass===0 ? fraction : pass===1 ? Math.min(.87,fraction+.125) : fraction-.107;
+    const y=!pass || flank ? fraction : pass===1 ? Math.min(.87,fraction+.125) : fraction-.107;
     closest.set(0,y*h,0).applyQuaternion(rig.root.quaternion).add(rig.root.position);
+    if(flank){
+      // Looking through a tall axle at full elevation. Sample the hip
+      // housings to either side, keeping the same vertical objective.
+      const side=flank*(pass%2 ? 1 : -1)*(pass>2 ? .48 : 1);
+      const x=closest.x-from.x, z=closest.z-from.z;
+      closest.x-=z*side;
+      closest.z+=x*side;
+    }
     if (ceiling!==undefined) {
-      if(pass===1 && closest.y>ceiling)continue;
+      if(pass===1 && !flank && closest.y>ceiling)continue;
       closest.y=Math.min(closest.y,ceiling);
     }
     if (closest.y<base+(walker ? .49 : .33)*h) return;
     ray.subVectors(closest,from);
     if (gun?.elevation || gun?.depression) {
-      const c=Math.cos(Math.atan2(ray.z,ray.x)+heading), pitch=Math.atan2(ray.y,Math.hypot(ray.x,ray.z));
-      if ((gun.elevation && pitch>gun.elevation(c)-.018) ||
-          (gun.depression && pitch<.018-gun.depression(c,gun.clearancePitch?.rotation.z))) {
-        if(pass===1)continue;
-        return;
+      const c=Math.cos(Math.atan2(ray.z,ray.x)+heading), d=Math.hypot(ray.x,ray.z);
+      const pitch=Math.atan2(ray.y,d);
+      const level=deckPitch(shooter,ray.x,ray.z,d);
+      const top=gun.elevation ? level+gun.elevation(c)-.018 : Infinity;
+      const bottom=gun.depression ? level+.018-gun.depression(c,gun.clearancePitch?.rotation.z) : -Infinity;
+      if (pitch>top || pitch<bottom) {
+        // The low belly mount on a Weaver may reach the lower chest
+        // but not its centre. Follow the same bearing up to the stop
+        // before settling for a foot. Keep a little servo headroom.
+        if(!d || bottom>top)return;
+        const room=Math.min(.003,(top-bottom)*.5);
+        ray.y=d*Math.tan(pitch>top ? top-room : bottom+room);
+        closest.y=from.y+ray.y;
+        if(closest.y<base+.29*h || closest.y>(ceiling??Infinity))return;
+        if(!pass && walker && pitch>top)flank=Math.min(.27,.26*Math.min(rig.L,rig.W)/d);
       }
     }
     // A sight through a ring can still reach its back plate.
@@ -82,10 +111,10 @@ export function arrivingPlate(rig:Rig, lock:ArmorSocket,
 export function exposedPlate(rig:Rig, from:Vector3,ceiling?:number,gun?:Rig['turrets'][number],heading=0,shooter?:Rig,reach=0) {
   const top=worldCeiling(rig,ceiling);
   const center=shooter && centerPlate(rig,shooter,from,top,gun,heading,reach);
-  return center??nearFace(rig,from,top,gun,heading);
+  return center??nearFace(rig,from,top,gun,heading,shooter);
 }
 
-function nearFace(rig:Rig,from:Vector3,ceiling:number|undefined,gun:Rig['turrets'][number]|undefined,heading:number) {
+function nearFace(rig:Rig,from:Vector3,ceiling:number|undefined,gun:Rig['turrets'][number]|undefined,heading:number,shooter?:Rig) {
   const parts=rig.tpl.solids;
   let body=nearestPlate(parts,rig,from,closest,-1,ceiling);
   // A gunship abreast of a shoulder may only be able to reach the hip.
@@ -98,8 +127,9 @@ function nearFace(rig:Rig,from:Vector3,ceiling:number|undefined,gun:Rig['turrets
       const x=closest.x-from.x,z=closest.z-from.z,d=Math.hypot(x,z);
       const c=Math.cos(Math.atan2(z,x)+heading);
       const pitch=Math.atan2(closest.y-from.y,d);
-      const top=gun?.elevation ? gun.elevation(c)-.018 : Infinity;
-      const bottom=gun?.depression ? .018-gun.depression(c,gun.clearancePitch?.rotation.z) : -Infinity;
+      const level=deckPitch(shooter,x,z,d);
+      const top=gun?.elevation ? level+gun.elevation(c)-.018 : Infinity;
+      const bottom=gun?.depression ? level+.018-gun.depression(c,gun.clearancePitch?.rotation.z) : -Infinity;
       const rise=rig.surface?.sightFloor(from,closest) ?? -Infinity;
       if(pitch>top)hi=Math.min(hi,from.y+d*Math.tan(top-.01));
       else if(pitch<bottom || rise>closest.y+.0001)
@@ -152,7 +182,7 @@ export class PlateTarget {
     this.next=tick+6;
     const bearing=reach ? Math.atan2(offset.z,offset.x)+this.heading : 0;
     const center=shooter && centerPlate(rig,shooter,from,top,gun,heading,preaim?0:reach);
-    const fresh=center??nearFace(rig,from,top,gun,heading);
+    const fresh=center??nearFace(rig,from,top,gun,heading,shooter);
     // A knee acquired out of range will always be nearer than the chest.
     // Let the gun climb once the torso comes into reach, except while a
     // live stream is feeding the original plate.
@@ -206,7 +236,8 @@ export function withinStops(shooter:Rig, mount:number, pin:Vector3, target:Vecto
   const heading=Math.atan2(dz,dx)+shooter.root.rotation.y;
   const yaw=Math.atan2(Math.sin(heading),Math.cos(heading));
   if(gun.sweep && (yaw<gun.sweep[0]+.015 || yaw>gun.sweep[1]-.015))return false;
-  const pitch=Math.atan2(target.y-pin.y,Math.hypot(dx,dz)), c=Math.cos(yaw);
+  const d=Math.hypot(dx,dz);
+  const pitch=Math.atan2(target.y-pin.y,d)-deckPitch(shooter,dx,dz,d), c=Math.cos(yaw);
   if(gun.depression && pitch<.018-gun.depression(c,gun.clearancePitch?.rotation.z))return false;
   if(gun.elevation && pitch>gun.elevation(c)-.018)return false;
   const muzzle=gun.muzzles[0];

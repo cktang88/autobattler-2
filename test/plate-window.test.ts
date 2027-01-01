@@ -54,3 +54,22 @@ test('a low gun sees below the shoulder and a high turret can clear the skirt',(
     assert.ok(sight.point.distanceTo(new Vector3(.5*side,pin.y,pin.z))<1e-6);
   }
 });
+
+test('a gun checks its pitch relative to the deck along its actual bearing',()=>{
+  const gun={elevation:()=>.05,depression:()=>.05,muzzles:[]} as unknown as Rig['turrets'][number];
+  const shooter={root:new Group(),turrets:[gun],height:4} as unknown as Rig;
+  const hull=new Mesh(new BoxGeometry(1,2,1));
+  hull.position.y=2.6;
+  const victim=Object.assign(armor(hull),{L:2,W:2,height:4});
+  const pin=new Vector3(10,2.1,0), axis=new Vector3(0,1,0);
+  for(const [x,z] of [[.07,0],[-.07,0],[0,.07],[0,-.07]]){
+    shooter.root.quaternion.setFromUnitVectors(axis,new Vector3(x,1,z).normalize());
+    // A flat shot exceeds the stops either way along a seven percent
+    // grade. Turning ninety degrees across that grade is fine.
+    assert.equal(withinStops(shooter,0,pin,new Vector3(0,pin.y,0)),x===0);
+    const hit=exposedPlate(victim,pin,undefined,gun,Math.PI,shooter)!;
+    assert.ok(hit && withinStops(shooter,0,pin,hit.point));
+    const rise=(hit.point.y-pin.y)/(pin.x-hit.point.x);
+    assert.ok(Math.abs(rise-x)<.033);
+  }
+});

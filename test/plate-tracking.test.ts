@@ -4,7 +4,7 @@ import {BoxGeometry, Group, Matrix4, Mesh, Vector3} from 'three';
 import {installation,rangeRig,rangeTarget} from '../scripts/3d/arsenal.ts';
 import {foundryEnabled,setFoundryEnabled} from '../src/client/foundry-mode.ts';
 import {FieldView3D} from '../src/client/render3d/FieldView3D.ts';
-import {PlateTarget} from '../src/client/render3d/plateTarget.ts';
+import {PlateTarget,withinStops} from '../src/client/render3d/plateTarget.ts';
 import {UnitLayer,type Rig} from '../src/client/render3d/units-adapter.ts';
 import {MODULE_BY_ID} from '../src/shared/parts.ts';
 import {Battle} from '../src/shared/sim/battle.ts';
@@ -224,6 +224,30 @@ test('equal-height walkers hold the upper fighting compartment from every side',
   }
 });
 
+test('a low Weaver sights the Citadel through the arch at point blank',ctx=>{
+  const layer=withLayer(ctx);
+  const source=layer.acquire(rangeRig('arachne',['annihilator','avenger']),0);
+  const target=layer.acquire(rangeRig('citadel',['doomsday','massdriver']),1);
+  source.update(0);
+  target.update(0);
+  const gun=source.turrets[0];
+  const pin=new Vector3().setFromMatrixPosition(gun.pitch.matrixWorld);
+  const throwX=pin.x;
+  source.root.rotation.set(0,Math.PI,0,'YXZ');
+  for(const grade of [0,-.063])for(const d of [7.7,8.5,9.59,11,12]){
+    source.root.position.set(d+throwX,d*grade,0);
+    source.update(0);
+    pin.setFromMatrixPosition(gun.pitch.matrixWorld);
+    assert.ok(Math.abs(pin.x-d)<1e-4);
+    const sight=new PlateTarget().track(1,target,pin,1,undefined,0,0,gun,Math.PI,source);
+    const label='distance '+d+' grade '+grade+' y '+sight?.point.y;
+    assert.ok(sight && sight.point.y>target.height*.28,label);
+    assert.ok(withinStops(source,0,pin,sight.point),label);
+  }
+  layer.release(source);
+  layer.release(target);
+});
+
 test('a broadside view through an open cradle finds the receiver before the tracks',ctx=>{
   const layer=withLayer(ctx);
   const shooter=layer.acquire(installation('avenger','goliath'),0);
@@ -263,7 +287,20 @@ test('peer sights respect foreground arms, hard stops, reach and the size of the
   assert.equal(sight({height:1} as Rig)?.mesh,1);
   assert.equal(sight(body,1.8)?.mesh,1);
   assert.equal(sight(body,undefined,9)?.mesh,1);
-  assert.equal(sight(body,undefined,0,{elevation:()=>.024} as unknown as Rig['turrets'][number])?.mesh,1);
+  const lowGun={elevation:()=>.024} as unknown as Rig['turrets'][number];
+  const chest=sight(body,undefined,0,lowGun)!;
+  assert.equal(chest.mesh,0);
+  assert.ok(chest.point.y>=from.y && chest.point.y<2.47);
+  // A shoulder-level weapon constrained by its rear deck has the
+  // opposite problem. Keep the sight on the reachable upper chest.
+  from.y=3.65;
+  const highGun={depression:()=>.032} as unknown as Rig['turrets'][number];
+  const high=sight(body,undefined,0,highGun)!;
+  assert.equal(high.mesh,0);
+  assert.ok(high.point.y>3.49 && high.point.y<=from.y);
+  from.y=1.65;
+  assert.equal(sight(body,undefined,0,lowGun)?.mesh,1);
+  from.y=2.4;
   // A pending order can sight the chest, but the release is restricted
   // to the closer knee. Leave a fed wound alone until the stream ends.
   const lock=new PlateTarget();
