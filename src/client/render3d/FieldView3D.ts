@@ -121,6 +121,7 @@ interface ClosingMotor {
 /** per-unit presentation state */
 interface UView {
   rig: Rig;
+  posePass?: number;
   gunOnly?:boolean;
   fireLines?: ({point:THREE.Vector3; until:number; cutting?:boolean; piercing?:boolean; lastTubeTick?:number; railRound?:number; tube:number; arc:boolean; target?:number; dx?:number; dz?:number; height?:number; terminal?:ArmorSocket; release?:Release}|undefined)[];
   locks?: PlateTarget[];
@@ -270,6 +271,14 @@ const airShot = (p: SimProjectile) => (p.kind === 'bullet' || p.kind === 'shell'
 
 function aimHeight(rig: Rig): number {
   return rig.flying ? rig.midY : groundAimHeight(rig.height);
+}
+
+// A zoomed-in biped can fill more of the frame than a distant Titan.
+// The gap between its legs is just as real. Survey optical targets by
+// apparent size and retain the cheaper silhouette at tactical scale.
+function surveyPlate(rig: Rig, k: number, optical = false): boolean {
+  return !rig.inFormation && (rig.S>=4 || optical) &&
+    Math.max(rig.L, rig.W) * k >= (rig.S<3 ? 72 : 56);
 }
 
 // Use one contact depth for both tracking and the visible beam endpoint.
@@ -728,6 +737,7 @@ export class FieldView3D implements BattleView {
   private hitBudget = 0;
   private closeJets: number[] = [];
   private afterPose: (()=>void)[] = [];
+  private posePass = 0;
   private contacts = new ToolContacts();
   private withheld?: Set<number>;
   private muzzleQueue: { event: Extract<BattleEvent, { t: 'fire' }>; barrel: number; spin: number }[] = [];
@@ -1518,8 +1528,9 @@ export class FieldView3D implements BattleView {
     alive = 0;
     // Resolve the walkers' feet before a smaller gun lays on them. A
     // shooter listed first in the army must not aim one stride behind.
+    this.posePass++;
     for (const u of battle.units) if (u.alive && u.stats.size>=4)
-      this.poseUnit(u,this.bu.get(u.id)!,dt,byId);
+      this.poseLinked(u,dt,byId);
     for (const u of battle.units) {
       if (!u.alive) {
         const v = this.bu.get(u.id);
@@ -1528,7 +1539,7 @@ export class FieldView3D implements BattleView {
         continue;
       }
       alive++;
-      if(u.stats.size<4)this.poseUnit(u,this.bu.get(u.id)!,dt,byId);
+      if(u.stats.size<4)this.poseLinked(u,dt,byId);
     }
     this.contacts.flush(dt);
     for(const emit of this.afterPose) emit();
@@ -1648,10 +1659,10 @@ export class FieldView3D implements BattleView {
   /** A heavy target can be wider than a whole attacking squad. Each
    * bearing surveys the armor it can reach. Keep the simulation's clear
    * firing lane for masked plates, indirect fire and distant silhouettes. */
-  private nearPlate(shooter:UView,slot:number,victim:SimUnit|undefined,posed=shooter.posed,ceiling?:number) {
-    if(!posed || !victim?.alive || !(victim.stats?.size>=4) || victim.cloaked)return;
+  private nearPlate(shooter:UView,slot:number,victim:SimUnit|undefined,posed=shooter.posed,ceiling?:number,optical=false) {
+    if(!posed || !victim?.alive || (!optical && !(victim.stats?.size>=4)) || victim.cloaked)return;
     const target=this.posedRig(victim.id);
-    if(!target || target.S<4 || target.inFormation || Math.max(target.L,target.W)*this.cam.k<56)return;
+    if(!target || target.inFormation)return;
     const gun=shooter.rig.turrets?.[slot];
     if(!gun || gun.fixed || gun.coupled)return;
     _pin.setFromMatrixPosition(gun.pitch.matrixWorld);
@@ -1661,9 +1672,25 @@ export class FieldView3D implements BattleView {
     if(line && (line.cutting || (line.piercing && line.until>=this.time)) && line.target===victim.id && line.terminal &&
        withinStops(shooter.rig,slot,_pin,line.terminal.pose(target)) &&
        (ceiling===undefined || line.terminal.point.y<=ceiling))return line.terminal;
+    if(!surveyPlate(target,this.cam.k,optical))return;
     const lock=(shooter.locks??=[])[slot]??=new PlateTarget();
     const site=lock.track(victim.id,target,_pin,this.curTick,ceiling);
     if(site && withinStops(shooter.rig,slot,_pin,site.point))return site;
+  }
+
+  /** Pose a live optical contact before solving its gun. Mark on entry
+   * so two machines firing at each other can never recurse or advance
+   * the same suspension twice in one frame. */
+  private poseLinked(u:SimUnit,dt:number,byId:Map<number,SimUnit>) {
+    const v=this.bu.get(u.id)!;
+    if (v.posePass===this.posePass) return;
+    v.posePass=this.posePass;
+    if (v.fireLines) for (const line of v.fireLines) {
+      if (!line?.terminal || line.release || line.target===undefined || line.until<this.time) continue;
+      const receiver=byId.get(line.target);
+      if (receiver?.alive) this.poseLinked(receiver,dt,byId);
+    }
+    this.poseUnit(u,v,dt,byId);
   }
 
   private poseUnit(u: SimUnit, v: UView, dt: number, byId: Map<number, SimUnit>): void {
@@ -1718,9 +1745,9 @@ export class FieldView3D implements BattleView {
         const id=m.target>=0 ? m.target : this.battle?.preaimTarget(u.id,i)??-1;
         if(id<0)continue;
         const target=this.bu.get(id);
-        if(!target?.posed || target.gunOnly || target.rig.S<4 || target.rig.inFormation ||
-           Math.max(target.rig.L,target.rig.W)*this.cam.k<56)continue;
+        if(!target?.posed || target.gunOnly)continue;
         const kind=MODULE_BY_ID.get(m.moduleId)?.projectile;
+        if(!surveyPlate(target.rig,this.cam.k,kind==='beam'||kind==='lightning'))continue;
         if(kind && (DIRECT_FLIGHT.has(kind)||kind==='beam'||kind==='lightning'||kind==='rail')){
           needed=true;
           break;
@@ -1814,7 +1841,7 @@ export class FieldView3D implements BattleView {
         const arm=load && (i===load.lead||drive.shoulderArc);
         const nearby=target?.alive && (DIRECT_FLIGHT.has(def.projectile) || def.projectile==='beam' ||
           def.projectile==='lightning' || (def.projectile==='rail' && m.aimHeight!==undefined)) &&
-          this.nearPlate(v,i,target,canSurvey,m.aimHeight);
+          this.nearPlate(v,i,target,canSurvey,m.aimHeight,def.projectile==='beam'||def.projectile==='lightning');
         if(nearby && target){
           const at=this.drawnAt(target);
           const ax=at.x, az=at.y;
@@ -2140,8 +2167,8 @@ export class FieldView3D implements BattleView {
         this.fx.burning(p.x, p.y, p.z, r, r);
       }
     }
+    if(v.damage)rig.scars=detail ? v.damage.pose(rig,this.rt*DT) : undefined;
     if (large) {
-      if(v.damage)rig.scars=detail ? v.damage.pose(rig,this.rt*DT) : undefined;
       if (!u.paraSpot) v.shock=undefined;
       if (!u.disarm) v.jam=undefined;
       if (!sk) v.frost=undefined;
@@ -4163,7 +4190,7 @@ export class FieldView3D implements BattleView {
       const spot=shock ? victim.paraSpot : jam ? victim.disarmSpot :
         victim.slowSpot?.moduleId===moduleId ? victim.slowSpot : undefined;
       const weapon=MODULE_BY_ID.get(moduleId);
-      const def=view.rig.S>=4 ? weapon : undefined;
+      const def=view.rig.S>=4 || terminal || (view.posed && surveyPlate(view.rig,this.cam.k,true)) ? weapon : undefined;
       const healing=!!def?.heal;
       const onArmor=!weapon?.heal && !intercepted;
       if(onArmor)view.opticalAt=this.time;
@@ -4204,17 +4231,16 @@ export class FieldView3D implements BattleView {
         // along the current bore on intermediate display frames.
         // Shields and distant vehicles retain the analytic contact.
         const span = Math.min(rig.L,rig.W);
-        const distant=!terminal && (rig.inFormation || (rig.S>=4 ?
-          Math.max(rig.L,rig.W)*this.cam.k<56 : span*this.cam.k<72));
+        const distant=!terminal && !surveyPlate(rig,this.cam.k,true);
         if (!healing && (intercepted || victim.shield>0 || victim.auraShield>0)) {
-          if(!distant && !terminal && rig.S>=4)terminal=exposedPlate(rig,from,ceiling);
+          if(!distant && !terminal)terminal=exposedPlate(rig,from,ceiling);
           if(terminal)point.copy(terminal.pose(rig));
           return clipShield(rig,pos,from,point);
         }
         // Each ray needs its own endpoint, even when only one of several
         // beams feeds the residual effect. A clear line through the legs
         // uses the closest plate instead of terminating in empty air.
-        if((healing || (rig.S>=4 && !distant)) && !victim.cloaked){
+        if((healing || !distant) && !victim.cloaked){
           const first=!linked;
           if(!linked){
             linked=true;
@@ -4234,12 +4260,13 @@ export class FieldView3D implements BattleView {
           point.copy(terminal!.pose(rig));
           // The pilot illuminates the plate. Only the arriving pressure
           // front can put a crater in it.
-          if(def && !distant && victim.alive && (def.pctHp ? collapse : first)){
+          if(def && rig.S>=3 && !distant && victim.alive && (def.pctHp ? collapse : first)){
             const etched=def.shred && victim.stats.armor>0;
             const radius=etched
               ? Math.min(.46,.135*rig.S,.074+.054*Math.sqrt(energy??def.damage??0))
               : opticalScar(def,victim.maxHp,focus,energy);
             if(radius){
+              if(def.ramp)rig.cut=undefined;
               const damage=view.damage??=new HullDamage();
               damage.strike(rig,terminal!,this.rt*DT,radius,etched?'etch':true);
               rig.scars=damage.marks;
@@ -4449,7 +4476,7 @@ export class FieldView3D implements BattleView {
         const tube = unit !== undefined && mount !== undefined ? this.lastBarrel.get(unit * 16 + mount) ?? 0 : 0;
         const shooter = unit===undefined ? undefined : this.bu.get(unit);
         let terminal=shooter && mount!==undefined && end.target!==undefined && e.splitFrom===undefined &&
-          st.fam!=='rail' && st.fam!=='heal' ? this.nearPlate(shooter,mount,byId.get(end.target),shooter.posed,e.aimHeight) : undefined;
+          st.fam!=='rail' && st.fam!=='heal' ? this.nearPlate(shooter,mount,byId.get(end.target),shooter.posed,e.aimHeight,true) : undefined;
         if(primary && e.aimHeight!==undefined && shooter && mount!==undefined) {
           terminal=this.nearPlate(shooter,mount,primary,shooter.posed,e.aimHeight);
         }
@@ -4457,9 +4484,13 @@ export class FieldView3D implements BattleView {
           // The victim can be recycled before afterPose. Freeze the last
           // optical contact so a cutting beam and its breakout agree.
           const v=this.bu.get(end.target);
-          if(v?.posed && !v.rig.inFormation && (v.rig.S>=4 ||
-            (v.rig.S===3 && Math.max(v.rig.L,v.rig.W)*this.cam.k>=56))){
-            terminal=exposedPlate(v.rig,m??_v3.set(sx,ay,sz),e.aimHeight);
+          const old=mount===undefined ? undefined : shooter?.fireLines?.[mount];
+          const cutting=old?.cutting && old.target===end.target ? old.terminal : undefined;
+          if(v?.posed && !v.rig.inFormation && (v.rig.S>=4 || cutting || surveyPlate(v.rig,this.cam.k,true))){
+            // The fatal tick arrives after the target is marked dead.
+            // Keep the entry point of a held cutter through the breakout.
+            terminal=cutting??exposedPlate(v.rig,m??_v3.set(sx,ay,sz),e.aimHeight);
+            terminal?.pose(v.rig);
             if(terminal && !st.def?.heal)v.breach={moduleId:e.moduleId,point:terminal.point.clone(),
               charge:Math.max(.35,plateCharge(st.energy,st.blast))};
           }
@@ -4664,7 +4695,7 @@ export class FieldView3D implements BattleView {
           const emitter = i===1 && unit!==undefined && mount!==undefined
             ? () => this.posedRig(unit)?.muzzleWorld(mount,lens,tube)??(this.bu.has(unit)?origin:null) : undefined;
           const terminal=i===1 && shooter && mount!==undefined && end.target!==undefined ?
-            this.nearPlate(shooter,mount,byId.get(end.target),shooter.posed,ceiling) : undefined;
+            this.nearPlate(shooter,mount,byId.get(end.target),shooter.posed,ceiling,true) : undefined;
           const contact = this.armorContact(end,byId,e.moduleId,undefined,terminal,p.shieldHit,0,ceiling,p.energy);
           const electrodes=emitter && mount!==undefined
             ? (out:THREE.Vector3[],axis:THREE.Vector3) => readElectrodes(this.posedRig(unit)?.turrets[mount],out,axis)
@@ -4790,7 +4821,7 @@ export class FieldView3D implements BattleView {
           // On a large articulated target the optical contact already
           // burns the plate. A second hull-wide cut would jump between
           // guns and suppress all other local status lights.
-          if(cutter && !e.shieldHit && su && e.damage>0 && v.rig.S<4) {
+          if(cutter && !e.shieldHit && su && e.damage>0 && v.rig.S<4 && !surveyPlate(v.rig,this.cam.k,true)) {
             const cut=v.rig.cut??=new CutScar();
             cut.penetrate(this.time,Math.atan2(tdz,tdx),su.angle,e.damage/Math.max(1,su.maxHp));
           }

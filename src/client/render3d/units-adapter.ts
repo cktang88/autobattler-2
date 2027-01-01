@@ -1370,7 +1370,7 @@ class Pool {
     let tintChanged = false;
     const rolling=!this.far&&this.rolling;
     const detailed=!this.far && this.look==='normal' && this.tpl.unit.root.name==='foundry';
-    const markable=detailed && this.tpl.unit.S>=4 && this.detailOverride!==true;
+    const markable=detailed && this.tpl.unit.S>=3 && this.detailOverride!==true;
     for (let i = 0; i < n; i++) {
       const r = this.rigs[i], k = i * 3;
       if(rolling){

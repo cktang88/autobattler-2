@@ -137,6 +137,56 @@ function fatalContact(design:Design, flying:boolean, early=false) {
   return {rig,view,hit,attached,initial};
 }
 
+test('a cutter stays on one Warlord plate from first contact through the killing tick',()=>{
+  const target=layer.acquire({id:'w',name:'w',chassis:'warlord',mobility:'titanlegs',mounts:[null,'cannon','cannon',null]},1);
+  const source=layer.acquire({id:'a',name:'a',chassis:'titan',mobility:'titanlegs',mounts:['annihilator',null,null,null,null]},0);
+  source.root.position.set(30,0,31);
+  target.root.position.set(48,0,31);
+  source.update(0); target.update(0);
+  const victim={id:1,x:48,y:31,alive:true,leap:0,stats:{size:3},maxHp:1350};
+  const byId=new Map([[0,{...victim,id:0,x:30}],[1,victim]]);
+  const view=Object.assign(Object.create(FieldView3D.prototype),{
+    bu:new Map([[0,{rig:source,posed:true}],[1,{rig:target,posed:true}]]),
+    cam:{k:36}, time:1, rt:2, curTick:2, alpha:1, prevU:new Map(), curU:new Map(),
+    shotFrom:new Map(),lastBarrel:new Map(),afterPose:[],fx:{beam(){}},
+  });
+  const shot={t:'beam',moduleId:'annihilator',x1:30,y1:31,x2:48,y2:31,
+    target:1,side:0,unit:0,mount:0,energy:60};
+  view.handleEvent(shot,byId);
+  const emitter=view.bu.get(0), site=emitter.fireLines[0].terminal;
+  assert.ok(site && site.mesh>=0);
+  for(const run of view.afterPose)run();
+  assert.equal(target.scars?.length,1);
+  assert.equal(target.scars[0].mesh,site.mesh);
+  const initial=site.point.clone();
+  target.root.position.z+=.2;
+  target.update(0);
+  victim.alive=false;
+  view.handleEvent(shot,byId);
+  const end=emitter.fireLines[0];
+  assert.equal(end.terminal,site);
+  assert.ok(end.point.distanceTo(initial.setZ(initial.z+.2))<1e-6);
+  assert.ok(view.bu.get(1).breach.point.distanceTo(end.point)<1e-6);
+  layer.release(source);
+  layer.release(target);
+});
+
+test('linked beams pose the recipient first and reciprocal fire advances each rig once',()=>{
+  const byId=new Map([0,1].map(id=>[id,{id,alive:true}]));
+  const order:number[]=[];
+  const view=Object.assign(Object.create(FieldView3D.prototype),{
+    posePass:1,time:1,
+    bu:new Map([0,1].map(id=>[id,{fireLines:[{terminal:{},until:2,target:1-id}]}])),
+    poseUnit(u:{id:number}){order.push(u.id);},
+  });
+  for(const u of byId.values())view.poseLinked(u,1/60,byId);
+  assert.deepEqual(order,[1,0]);
+  view.posePass++;
+  view.time=3;
+  for(const u of byId.values())view.poseLinked(u,1/60,byId);
+  assert.deepEqual(order,[1,0,0,1]);
+});
+
 test('a lethal cutter stays on the collapsing plate and lets go before pooled reuse',()=>{
   const design:Design={id:'w',name:'Warlord',chassis:'warlord',mobility:'titanlegs',mounts:['cannon','cannon']};
   const {rig,view,hit,attached,initial}=fatalContact(design,false);
