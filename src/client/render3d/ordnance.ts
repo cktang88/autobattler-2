@@ -1,7 +1,25 @@
 import type { ModuleDef } from '../../shared/types.ts';
+import { moduleTier } from '../../shared/parts.ts';
+import { classPos } from '../../shared/weaponsize.ts';
 
 const clamp = (x:number, lo:number, hi:number) => Math.min(hi, Math.max(lo, x));
-const bore = { S:.3, M:.6, L:1.2, XL:2.1 };
+// The M socket accepts two distinct receiver sizes. Measure the gun, not
+// the chassis it is on. Keep the five bands disjoint even at their edges.
+const receiver = [0, .28, .58, .84, 1.47, 2.54];
+
+function firingSize(m: ModuleDef) {
+  // classPos combines the model's calibre and housing mass. The final
+  // allowance accounts for weapons with a deliberately narrow emitter.
+  return receiver[moduleTier(m)] * (.88 + .18 * classPos(m) + .06 * clamp(m.caliber ?? .5, 0, 1));
+}
+
+// Reserve the last part of the range for boosts. A flat clamp made
+// an upgraded mass driver recoil exactly like a damaged one.
+function response(value: number, floor: number, ceiling: number) {
+  const room = .16;
+  const extra = value - (ceiling - room);
+  return extra <= 0 ? Math.max(floor, value) : ceiling - room * room / (room + extra);
+}
 
 /**
  * One discharge, evaluated when caching a weapon style. An attack can
@@ -11,7 +29,7 @@ const bore = { S:.3, M:.6, L:1.2, XL:2.1 };
  */
 export function ordnanceScale(m?:ModuleDef, payload?:number) {
   if (!m) return { size:.6, blast:1, flash:1, trace:1, plume:1, impulse:1 };
-  const size = bore[m.mount] * (.75 + .5 * (m.caliber ?? .5));
+  const size = firingSize(m);
   const pellets = Math.max(1,m.pellets ?? 1);
   const damage = Math.max(0,payload ?? m.damage ?? 0);
   // The propellant in a scatter cartridge drives one muzzle event.
@@ -23,11 +41,11 @@ export function ordnanceScale(m?:ModuleDef, payload?:number) {
   const rapid = continuous ? 0 : clamp((.22 - (m.cooldown ?? 1)) / .17, 0, 1);
   const hardware=Math.sqrt(size);
   const energy = .554 + .157 * output + .147 * hardware;
-  const flash = clamp(energy * (1 - .19 * rapid), .42, 1.97);
-  const plume = clamp((.56+.146*output+.166*hardware) * (1 - .34 * rapid), .40, 1.91);
-  const blast = clamp(.59 + .14 * shot + .115 * hardware, .55, 1.94);
-  const trace = clamp(.525 + .122 * shot + .225 * hardware, .54, 1.86);
-  const impulse = clamp((.62+.134*output+.141*hardware) * (1 - .31 * rapid), .47, 1.63);
+  const flash = response(energy * (1 - .19 * rapid), .42, 1.97);
+  const plume = response((.56+.146*output+.166*hardware) * (1 - .34 * rapid), .40, 1.91);
+  const blast = response(.59 + .14 * shot + .115 * hardware, .55, 1.94);
+  const trace = response(.525 + .122 * shot + .225 * hardware, .54, 1.86);
+  const impulse = response((.62+.134*output+.141*hardware) * (1 - .31 * rapid), .47, 1.63);
   return { size, flash, plume, blast, trace, impulse };
 }
 

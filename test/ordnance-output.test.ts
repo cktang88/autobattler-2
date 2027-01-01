@@ -4,7 +4,7 @@ import { frameErrors } from '../src/shared/frames.ts';
 import { Battle } from '../src/shared/sim/battle.ts';
 import { laneOpen, stationLanes } from '../src/shared/sim/fireControl.ts';
 import { laneHeights, laneLayer } from '../src/shared/sim/lanes.ts';
-import { MODULE_BY_ID } from '../src/shared/parts.ts';
+import { MODULE_BY_ID, moduleTier } from '../src/shared/parts.ts';
 import { ordnanceScale } from '../src/client/render3d/ordnance.ts';
 import { arsenal, installation, rangeTarget } from '../scripts/3d/arsenal.ts';
 
@@ -48,10 +48,33 @@ test('single round, scattered shot and ripple fire have distinct launch and impa
   assert.deepEqual(ordnanceScale({...one,burst:16}),single);
   for(const weapon of arsenal){
     const a=ordnanceScale(weapon,weapon.damage!*.65), b=ordnanceScale(weapon,weapon.damage!*1.35);
+    const c=ordnanceScale(weapon,weapon.damage!*3);
     assert.equal(a.size,b.size);
-    for(const key of ['flash','plume','trace','blast','impulse'] as const)
+    assert.equal(b.size,c.size);
+    for(const key of ['flash','plume','trace','blast','impulse'] as const) {
       assert.ok(b[key]>a[key],weapon.id+' '+key);
+      assert.ok(c[key]>b[key],weapon.id+' boosted '+key);
+    }
   }
+});
+
+test('equal-energy shots reflect all five actual gun sizes, including the two medium receivers',()=>{
+  let previous=0;
+  for (const tier of [1,2,3,4,5]) {
+    const guns=arsenal.filter(m=>moduleTier(m)===tier);
+    const sizes=guns.map(m=>ordnanceScale(m).size);
+    assert.ok(sizes.length>1);
+    assert.ok(Math.min(...sizes)>previous, 'tier '+tier);
+    assert.ok(Math.max(...sizes)>Math.min(...sizes), 'calibre and weight within tier '+tier);
+    previous=Math.max(...sizes);
+  }
+  // Isolate the hardware from damage, ammunition count and firing rate.
+  const equal=(id:string)=>ordnanceScale({...MODULE_BY_ID.get(id)!,cooldown:1,pellets:1},100);
+  const ranks=['ac20','cannon75','cannon','siege240','doomsday'].map(equal);
+  for(const key of ['size','flash','plume','trace','blast','impulse'] as const) {
+    for(let i=1;i<ranks.length;i++) assert.ok(ranks[i][key]>ranks[i-1][key],key+' W'+(i+1));
+  }
+  assert.ok(equal('cannon').size > equal('flechette').size * 1.25);
 });
 
 test('ground guns clear a lower measured lane when the Titan chest is above their stops',()=>{
