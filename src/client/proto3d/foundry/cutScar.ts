@@ -43,12 +43,43 @@ export class CutScar {
   }
 }
 
+// Share the existing live-metal channel with the cutter. Only one
+// reflection is drawn on a surface. The individual particle sources
+// remain independent even when e.g. EMP and frost overlap.
+const kinds = { impact:0, shock:1, frost:2, jam:3, engine:4, repair:5 };
+export class PlateLight {
+  x=0; z=0; code=0;
+
+  // Negative green is disjoint from a cut's always-positive green.
+  // Float32 holds these integers exactly, including on a flying unit.
+  // 12 bits height, 5 radius, 3 material response and 4 intensity.
+  set(p:{x:number;y:number;z:number}, kind:keyof typeof kinds, radius:number, amount:number) {
+    const power=Math.min(15,Math.round(15*amount));
+    if (power<=0 || this.code) return;
+    const y=Math.max(0,Math.min(4095,Math.round((p.y+8)*64)));
+    const r=Math.max(1,Math.min(31,Math.round(radius*10)));
+    this.x=p.x; this.z=p.z;
+    this.code=y+4096*r+131072*(16*kinds[kind]+power);
+  }
+
+  tint(out:Float32Array,i:number) {
+    out[i]=this.x; out[i+1]=-this.code; out[i+2]=this.z;
+  }
+}
+
 export const cutVertex=/* glsl */ `
   #ifndef FIELD_COAT
     vKerf=vec4(0.);
   #endif
   #if defined(USE_INSTANCING_COLOR) && !defined(FIELD_COAT)
-    if(instanceColor.x<0.) {
+    if(instanceColor.y<0.) {
+      float data=-instanceColor.y;
+      vec3 center=vec3(instanceColor.x,mod(data,4096.)/64.-8.,instanceColor.z);
+      float radius=mod(floor(data/4096.),32.)*.1;
+      vec3 q=(instanceMatrix*vec4(transformed,1.)).xyz;
+      vKerf=vec4((q-center)/radius,-floor(data/131072.));
+      vColor.rgb=vec3(1.);
+    } else if(instanceColor.x<0.) {
       vec2 field=vec2(-1.-instanceColor.x,instanceColor.y);
       vec2 code=floor(field/65536.);
       vec2 center=(field-code*65536.)/256.-64.;
@@ -69,7 +100,36 @@ export const cutVertex=/* glsl */ `
 
 export const cutFragment=/* glsl */ `
   #ifndef FIELD_COAT
-    if(vKerf.w>0.) {
+    if(vKerf.w<0.) {
+      // True 3D distance so a hit on one knee cannot light the roof
+      // above it. The light falls to zero with a smooth shoulder.
+      float falloff=max(0.,1.-dot(vKerf.xyz,vKerf.xyz));
+      if(falloff>0.) {
+        float code=floor(.5-vKerf.w);
+        float kind=floor(code/16.);
+        float power=mod(code,16.)/15.;
+        float gain=falloff*falloff*power;
+        vec3 light=vec3(2.65,1.32,.48);
+        if(kind==1.) light=vec3(.21,1.06,3.25);
+        if(kind==2.) {
+          // Matte rime picks up the grain of the individual plate.
+          float grain=textureGrad(coatWear,millP.xz*4.3+millP.y*2.7,
+            dx.xz*4.3+dx.y*2.7,dy.xz*4.3+dy.y*2.7).r;
+          float rime=smoothstep(.17,.68,falloff+(grain-.5)*.47)*power;
+          diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.64,.83,.93)*(.46+grain),rime);
+          roughnessFactor=mix(roughnessFactor,.87,rime);
+          metalnessFactor*=1.-rime;
+          light=vec3(.13,.36,.51);
+        }
+        if(kind==3.) light=vec3(2.25,.64,.046);
+        if(kind==4.) {
+          diffuseColor.rgb*=1.-.78*falloff;
+          light=vec3(2.32,.39,.061);
+        }
+        if(kind==5.) light=vec3(.14,1.71,.89);
+        totalEmissiveRadiance+=light*gain;
+      }
+    } else if(vKerf.w>0.) {
       float heat=vKerf.z, depth=vKerf.w;
       vec2 along=vKerf.xy;
       // Work inward from the plate edge as the vaporized slot deepens.

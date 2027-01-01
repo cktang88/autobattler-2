@@ -1,6 +1,6 @@
 import * as T from 'three';
 
-interface ShieldFit { L:number; W:number; height:number; midY:number; flying:boolean }
+interface ShieldFit { L:number; W:number; height:number; midY:number; flying:boolean; S?:number }
 
 // A long fuselage is limited by length. A low four-track vehicle needs
 // the diagonal as well, including the part of the shell below its equator.
@@ -29,11 +29,12 @@ export function shieldEntry(r:ShieldFit, x:number, y:number, z:number, dx:number
 // Position in unit-sphere space, relative to the vehicle at impact. A
 // moving vehicle carries the wave with it, even if it crosses the origin
 // of the incoming shot before the ripple finishes travelling.
-export function shieldStrike(hits: number[], offset:number, rig:ShieldFit, dx:number, dy:number, dz:number, time:number, jet=false) {
+export function shieldStrike(hits: number[], offset:number, rig:ShieldFit, dx:number, dy:number, dz:number, time:number, jet=false, blast=1) {
   const x=dx/shieldRadius(rig), y=(dy-shieldCenter(rig))/shieldHeight(rig), z=dz/shieldRadius(rig);
   // Store the angular reach in the direction's length. Repeated fuel
   // impacts heat a small patch instead of exciting the entire dome.
-  const reach=jet ? Math.min(.55,1.45/shieldRadius(rig)) : 1;
+  const reach=jet ? Math.min(.55,1.45/shieldRadius(rig))
+    : (rig.S??0)>=4 ? Math.min(.62,(.86+Math.min(1.85,blast))/Math.max(shieldRadius(rig),shieldHeight(rig))) : 1;
   const scale=reach/(Math.hypot(x,y,z)||1);
   hits[offset]=x*scale; hits[offset+1]=y*scale; hits[offset+2]=z*scale; hits[offset+3]=time;
 }

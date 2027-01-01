@@ -1,7 +1,27 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import { CutScar } from '../src/client/proto3d/foundry/cutScar.ts';
+import { CutScar, PlateLight } from '../src/client/proto3d/foundry/cutScar.ts';
 import {breachData} from '../src/client/render3d/wreckMetal.ts';
+
+test('local metal lighting packs a 3D contact without colliding with a cut or the next instance',()=>{
+  const light=new PlateLight(), c=new Float32Array(6);
+  const kinds=['impact','shock','frost','jam','engine','repair'] as const;
+  for(const [kind,name] of kinds.entries()) for(const y of [-1.2,.354,9.4,23.763,52.125]){
+    const p={x:-.5,y,z:120.25};
+    light.code=0;
+    light.set(p,name,.78,.61);
+    light.set({x:7,y:14,z:12},'engine',2,1);
+    light.tint(c,3);
+    const data=-c[4];
+    assert.ok(data>0 && data<2**24);
+    assert.equal(c[3],p.x);
+    assert.equal(c[5],p.z);
+    assert.ok(Math.abs(data%4096/64-8-p.y)<.008);
+    assert.equal(Math.floor(data/4096)%32,8);
+    assert.equal(Math.floor(data/131072),kind*16+9);
+    assert.deepEqual([...c.slice(0,3)],[0,0,0]);
+  }
+});
 
 test('an optical wound follows the rotating plate, spreads during a hold and stays charred on release',()=>{
   const c=new CutScar();

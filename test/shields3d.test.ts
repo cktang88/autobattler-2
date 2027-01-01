@@ -5,6 +5,19 @@ import { ShieldPool, shieldEntry, shieldHeight, shieldRadius, shieldCenter, shie
 
 const tractor={L:3*.83,W:2.6*.83,height:1.34,midY:.67,flying:false};
 
+test('a rifle round cannot light the entire Titan shield and larger warheads excite a wider sector',()=>{
+  const titan={...tractor,L:8.64,W:9.6,height:12.08,S:5};
+  const hits:number[]=[];
+  const radius=(blast:number)=>{
+    shieldStrike(hits,0,titan,3,shieldCenter(titan),-4,2,false,blast);
+    const r=Math.hypot(hits[0],hits[1],hits[2]);
+    assert.ok(Math.abs(hits[0]/r-.6)<1e-6 && Math.abs(hits[2]/r+.8)<1e-6);
+    return r;
+  };
+  assert.ok(radius(.43)<radius(1.7));
+  assert.ok(radius(.43)<.15 && radius(8)<.3);
+});
+
 test('a rising jet hits the near shield surface at its real height, even far below the torso',()=>{
   const titan={...tractor,L:8.64,W:9.6,height:12.08};
   const d=shieldEntry(titan,0,.15,12,0,.28,-.96);
