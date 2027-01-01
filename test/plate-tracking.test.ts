@@ -231,6 +231,7 @@ test('a low Weaver sights the Citadel through the arch at point blank',ctx=>{
   source.update(0);
   target.update(0);
   const gun=source.turrets[0];
+  assert.ok(gun);
   const pin=new Vector3().setFromMatrixPosition(gun.pitch.matrixWorld);
   const throwX=pin.x;
   source.root.rotation.set(0,Math.PI,0,'YXZ');

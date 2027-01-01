@@ -28,7 +28,7 @@ const point=new Vector3(), pin=new Vector3();
 const contact=process.argv.includes('--contact');
 function survey(mixed:boolean){
   let pairs=0, poses=0, contacts=0, walkers=0, low=0, screened=0;
-  const inspect=[];
+  const inspect=[],missed=[];
   for(const target of rigs)for(const source of rigs){
     if (mixed ? target===source : target!==source) continue;
     if(source.height<.82*target.height || source.height>1.25*target.height)continue;
@@ -45,7 +45,11 @@ function survey(mixed:boolean){
         const alpha=i*Math.PI/16;
         pin.set(distance*Math.cos(alpha),y+grade*distance,distance*Math.sin(alpha));
         const lock=new PlateTarget().track(0,target,pin,1,undefined,0,0,gun,Math.PI-alpha,source);
-        if(!lock)continue;
+        if(!lock){
+          missed.push({source:source.tpl.design.chassis,target:target.tpl.design.chassis,
+            id,slot,angle:i*11.25,distance,grade});
+          continue;
+        }
         contacts++;
         const walker=!!target.tpl.walks;
         if(walker)walkers++;
@@ -60,7 +64,7 @@ function survey(mixed:boolean){
       }
     }
   }
-  return {pairs,poses,contacts,walkers,low,screened,inspect};
+  return {pairs,poses,contacts,walkers,low,screened,inspect,missed};
 }
 try {
   console.log(JSON.stringify({same:survey(false),mixed:survey(true)},null,2));
