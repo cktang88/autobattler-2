@@ -1263,7 +1263,10 @@ class Pool {
       e[0] *= L; e[2] *= L; e[8] *= W; e[10] *= W;
       _m2.setPosition(r.root.position.x,.012,r.root.position.z);
     } else if (this.tpl.isBlob[j] && !r.flying && r.root.position.y > 0.05) _m2.makeScale(0, 0, 0);
-    else r.meshMatrix(j, _m2);
+    else {
+      r.meshMatrix(j, _m2);
+      if (this.tpl.isBlob[j] && r.flying) _m2.elements[13] = .065;
+    }
   }
 
   // This batch may span the whole battlefield. Only inspect individual

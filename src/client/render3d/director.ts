@@ -359,6 +359,9 @@ export class BattleDirector {
       zoom: (lead.flying ? 5.6 : this.flank ? 23-2*lead.stats.size : 12-lead.stats.size)*scale,
       yaw, cut, ...this.framing, minField:this.framing.minField/scale, minPitch:this.minPitch,
     };
+    // Follow the climbing aircraft while retaining the ground reference
+    // beneath it. The X/Z sweep and held lens are unchanged.
+    if (lead.flightLift) shot.lift += .65*lead.flightLift;
     const from = this.transition;
     if (from) {
       const t = ease(this.age/1.8);

@@ -100,7 +100,7 @@ const R2 = (a: number, b: number) => a + Math.random() * (b - a);
 const normAng = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 const lerpAngle = (a: number, b: number, t: number) => a + normAng(b - a) * t;
 
-interface Snap { x: number; y: number; angle: number; mounts: number[] }
+interface Snap { x: number; y: number; angle: number; mounts: number[]; flightLift?:number }
 interface PSnap { x: number; y: number; z: number; angle: number; progress: number }
 interface Release {
   shot?:number; target:number; plate:ArmorSocket;
@@ -1400,7 +1400,7 @@ export class FieldView3D implements BattleView {
       this.curTick = battle.tick;
       if (snapJump) this.rt = battle.tick;
       this.prevU = this.curU; this.curU = new Map();
-      for (const u of battle.units) if (u.alive) this.curU.set(u.id, { x: u.x, y: u.y, angle: u.angle, mounts: u.mounts.map((m) => m.angle) });
+      for (const u of battle.units) if (u.alive) this.curU.set(u.id, { x: u.x, y: u.y, angle: u.angle, mounts: u.mounts.map((m) => m.angle), flightLift:u.flightLift });
       if (snapJump) this.prevU = new Map(this.curU);
       this.prevP = this.curP; this.curP = new Map();
       for (const p of battle.projectiles) this.curP.set(p.id, { x: p.x, y: p.y, z: p.z, angle: p.angle, progress: p.progress });
@@ -1672,7 +1672,7 @@ export class FieldView3D implements BattleView {
     v.posed = false;
     // Keep room for overhanging barrels and projected aircraft shadows,
     // without submitting five extra cells of ground troops on every side.
-    const pad = u.flying || u.leap > 0 ? 5 : Math.max(1, rig.radius, rig.height);
+    const pad = u.flying ? 5 + (u.flightLift ?? 0) : u.leap > 0 ? 5 : Math.max(1, rig.radius, rig.height);
     const gunOnly=v.gunOnly=this.offscreen(x,y,rig.radius+pad);
     if(gunOnly){
       v.axle=undefined;
@@ -3514,7 +3514,12 @@ export class FieldView3D implements BattleView {
   /* ------------------------------------------------------------------------------------------------ events */
 
   private baseHeight(u:SimUnit, rig:Rig) {
-    return u.flying ? flyHeight(rig.S,rig.jet)+.4+Math.sin(this.time*2.1+u.id)*.05 : u.leap*1.8*rig.S;
+    if(!u.flying)return u.leap*1.8*rig.S;
+    const lift=u.flightLift??0;
+    // Use the same snap as the horizontal pose on a seek or fast-forward.
+    const prev=this.prevU.get(u.id);
+    const h=prev && (prev.x-u.x)**2+(prev.y-u.y)**2<=9 ? lerp(prev.flightLift??0,lift,this.alpha) : lift;
+    return flyHeight(rig.S,rig.jet)+.4+Math.sin(this.time*2.1+u.id)*.05+h;
   }
 
   private unitHeight(unit: number, byId: Map<number, SimUnit>, fallback = 0.45): number {
@@ -3541,7 +3546,7 @@ export class FieldView3D implements BattleView {
         ang = lerpAngle(pr.angle, c.angle, a);
       }
       const [x0, x1, y0, y1, z0, z1] = rig.hull;
-      const base = u.flying ? flyHeight(rig.S, rig.jet) + 0.4 : u.leap * 1.8 * rig.S;
+      const base = this.baseHeight(u,rig);
       const lo = u.flying ? y0 : Math.max(0, y0), h = Math.max(0.3, y1 - lo);
       b = {
         x, z: y, ca: Math.cos(ang), sa: Math.sin(ang),
@@ -4750,7 +4755,7 @@ export class FieldView3D implements BattleView {
           break;
         }
         if (vis) {
-          const y = e.flying ? (v ? flyHeight(v.rig.S, v.rig.jet) + 0.2 + v.rig.midY : 1) : 0;
+          const y = e.flying ? (v ? flyHeight(v.rig.S, v.rig.jet) + 0.2 + v.rig.midY + (du?.flightLift??0) : 1) : 0;
           // the blast grows with the destruction: a perforated hull just coughs fire, a vaporised one goes up whole
           const severed=e.moduleId==='annihilator' && !!v;
           if (severed) {

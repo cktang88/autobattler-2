@@ -80,15 +80,18 @@ test('Gunship wing guns dip under the chin without losing the forward climb',()=
   }
 });
 
-test('a strafing jet aims below the tall walker’s torso when the upper contact crosses the wing',()=>{
+test('a low pass aims below the torso until the wings clear it, an overflight can hit center mass',()=>{
   const tall={id:'titan',name:'titan',chassis:'titan',mobility:frameDrive('titan'),
     mounts:['annihilator','siegeplasma','cannon']};
-  for(const distance of [5,6,8,10,14]){
+  for(const low of [true,false])for(const distance of [5,6,8,10,14]){
     const battle=new Battle({seed:5,sides:[{designs:[],units:[]},{designs:[],units:[]}]});
     battle.spawnBlock(0,1,jet('strikejet','rocketL'),1,[{x:48,y:52}],20);
     battle.spawnBlock(1,2,tall,2,[{x:48,y:52-distance}],20);
     const jetRig=battle['ints'][0],target=battle.units[1];
-    // Hold the same oblique pass and contact height through both ranges.
+    // Compare the same firing solution at cruise and at the actual
+    // clearance height. A low jet must still respect its own wings.
+    assert.ok(jetRig.u.flightLift!>5);
+    if(low)jetRig.u.flightLift=0;
     battle['ints'][1].stops={...stationStops(tall),height:4.1};
     jetRig.u.mounts.forEach((m,i)=>{
       const gun=jetRig.wpns[i];
@@ -103,7 +106,7 @@ test('a strafing jet aims below the tall walker’s torso when the upper contact
     const launches=battle.projectiles.filter(p=>p.src===0);
     assert.equal(events.length,2);
     assert.deepEqual(launches.map(p=>p.aimHeight),events);
-    if(distance<14)assert.deepEqual(events,[4.1*.55,4.1*.55]);
+    if(low && distance<14)assert.deepEqual(events,[4.1*.55,4.1*.55]);
     else assert.deepEqual(events,[undefined,undefined]);
   }
 });

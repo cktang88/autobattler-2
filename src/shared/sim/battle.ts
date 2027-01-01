@@ -9,6 +9,7 @@ import { artilleryRise, BOMB_FALL } from './artillery.ts';
 import { mechLoad, slewStep } from '../mechLoad.ts';
 import { prismFan, prismFraction } from './prism.ts';
 import { advanceBank, flightBank, type FlightBank } from './flightBank.ts';
+import { Overflight } from './overflight.ts';
 import { laneHeights, laneLayer, type BoreOrbit, type Elevation, type MountStops, type Saddle, type Sweep } from './lanes.ts';
 import { CHASSIS, CHASSIS_BY_ID, MOBILITY_BY_ID, MODULE_BY_ID } from '../parts.ts';
 import { stationOffsets, stationStops } from './stations.ts';
@@ -732,6 +733,7 @@ export class Battle {
   // Few capital ships per side. Reuse their angular intervals for each
   // passing jet, including new arrivals in a tug-of-war wave.
   private airships: { unit: SimUnit; radius: number; bearing: number; arc: number }[] = [];
+  private overflight = new Overflight();
   private focusMark: Int32Array = new Int32Array(0);
   /** expected damage of rounds in flight toward each unit (see Proj.est) */
   private incoming: Float64Array = new Float64Array(0);
@@ -897,11 +899,13 @@ export class Battle {
       if (I.jammer > 0) this.jammers.push(I);
       if (I.pdRange > 0) this.pds.push(I);
       if (I.isStatic) this.staticOn[I.u.side] = true;
+      this.overflight.add(I.u,I.u.flying && I.wpns.some(w=>w?.bomb));
       this.radA[i] = I.radius;
       this.snapB[i] = I.bound;
       this.sepQ[i] = Math.max(I.bound, I.radius);
       this.maxSepQ = Math.max(this.maxSepQ, this.sepQ[i]);
     }
+    this.overflight.update(0);
     this.rebuildHash();
   }
 
@@ -1238,6 +1242,7 @@ export class Battle {
     this.flushBlasts();
 
     // bookkeeping
+    this.overflight.update();
     let active = this.events.length > 0 || this.projs.length > 0 || this.smokes.length > 0 || this.fires.length > 0 || this.tick <= this.maxDelay;
     let hpSum = 0;
     for (let i = 0; i < n; i++) {
@@ -1887,22 +1892,32 @@ export class Battle {
     return best;
   }
 
+  /** Firing stops and sampled lanes are measured from a level aircraft
+   * at cruise. Translate the target into that frame, keeping world
+   * contact heights on events and projectiles. */
+  private firingLayer(u:SimUnit,t:SimUnit,strike=0) {
+    const target=this.ints[t.id], lift=(t.flightLift??0)-(u.flightLift??0);
+    if(strike>0)return laneLayer(strike-(u.flightLift??0));
+    return lift ? laneLayer((target.stops?.height??(t.flying?2.3:.7))+lift) : target.aimLayer;
+  }
+
   /** Zero retains center mass, negative holds the round. A tall walker
    * can put its torso above a jet. Try a lower armor contact before
    * abandoning the pass. Never shoot below a jumping or flying target. */
   private strikeHeight(u:SimUnit,w:Wpn,t:SimUnit,mx:number,my:number,x:number,y:number) {
     if (w.orbit && insideOrbit(w.orbit,x-u.x,y-u.y,u.angle)) return -1;
     if (!w.up || (!u.flying && !t.flying)) return 0;
-    const base=t.flying ? 0 : t.leap*1.8*t.stats.size;
+    const base=t.flying ? t.flightLift??0 : t.leap*1.8*t.stats.size;
+    const lift=u.flightLift??0;
     const height=this.ints[t.id].stops?.height ?? (t.flying ? 2.3 : .7);
     const jet=u.design.mobility==='jet', bank=this.ints[u.id].bank;
     const side=u.flying ? w.oy : 0;
-    if (!bank && !side && !w.up[3] && base+height<=w.up[0]-.1) return 0;
+    if (!bank && !side && !w.up[3] && base+height-lift<=w.up[0]-.1) return 0;
     const ray=w.def.projectile==='beam' || w.def.projectile==='lightning' ? t : undefined;
-    if (!aboveStop(w.up,base+height,x-mx,y-my,u.angle,!!w.masked,jet,ray,bank,side)) return 0;
+    if (!aboveStop(w.up,base+height-lift,x-mx,y-my,u.angle,!!w.masked,jet,ray,bank,side)) return 0;
     if (t.flying || ray) return -1;
     const lower=base+height*.55;
-    return aboveStop(w.up,lower,x-mx,y-my,u.angle,!!w.masked,jet,undefined,bank,side) ? -1 : lower;
+    return aboveStop(w.up,lower-lift,x-mx,y-my,u.angle,!!w.masked,jet,undefined,bank,side) ? -1 : lower;
   }
 
   private masked(u:SimUnit,w:Wpn,t:SimUnit|null,x:number,y:number,tracking?:MountState) {
@@ -1949,7 +1964,7 @@ export class Battle {
     // footprint tells us how early to fire, never how high to aim.
     // When an aircraft has selected a lower plate on a tall walker,
     // test the route to that same plate, not the masked upper contact.
-    const layer=strike>0 ? laneLayer(strike) : t ? this.ints[t.id].aimLayer : laneLayer(.42);
+    const layer=t ? this.firingLayer(u,t,strike) : laneLayer(.42);
     if (laneOpen(w.lanes,layer,bearing-u.angle,range)) return false;
     // A tall walker's chest can sit above the elevation stop throughout
     // the gun's entire effective range. Drop to the highest measured
@@ -2560,8 +2575,8 @@ export class Battle {
         // A nearby contact can be ahead of the trunnion yet behind the
         // end of the optical path. Measure from the actual split.
         const height=(v:SimUnit)=>(this.ints[v.id].stops?.height??(v.flying?2.3:.7))+
-          (v.flying?0:v.leap*1.8*v.stats.size);
-        const z=w.up?.[0]??height(u);
+          (v.flying?v.flightLift??0:v.leap*1.8*v.stats.size);
+        const z=w.up ? w.up[0]+(u.flightLift??0) : height(u);
         // Rotate the paired optics and their offsets with the turntable
         // as it follows the primary target.
         const hx=t.x-u.x,hy=t.y-u.y;
@@ -3533,7 +3548,7 @@ export class Battle {
     if(!w.lanes)return false;
     // A direction that already clears the flat lane but fails the upper
     // stop needs more separation, not another turn toward the same lane.
-    const layer=this.ints[t.id].aimLayer;
+    const layer=this.firingLayer(u,t);
     const high=w.up && t.flying && laneOpen(w.lanes,layer,aim-u.angle,w.blockedRange??distance);
     const inside=w.orbit && insideOrbit(w.orbit,dx,dy,u.angle);
     const lane=high || inside ? undefined : clearBearing(w.lanes,layer,aim-u.angle,w.blockedRange??distance);
@@ -3688,7 +3703,7 @@ export class Battle {
         // over the rear deck, that turn would fight openLane every tick.
         const lanes=I.wpns[plan.mount]!.lanes;
         if (I.pivot && lanes) {
-          const layer=this.ints[goal.id].aimLayer, range=d*(u.stats.size>=4?.86:1);
+          const layer=this.firingLayer(u,goal), range=d*(u.stats.size>=4?.86:1);
           reverse=!laneOpen(lanes,layer,Math.PI,range) && laneOpen(lanes,layer,0,range);
         }
         stopDist = 0;

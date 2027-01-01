@@ -1,5 +1,8 @@
 import { DT } from './types.ts';
 
+/** Flight height in cells before the airframe's .4 root offset and bob. */
+export const flyHeight = (size:number, jet=false) => jet ? 1.6 + .45*size : .7 + .3*size;
+
 // A banking aircraft can put a ventral station above its own wing even when
 // the target flies lower. Track the same damped roll used by the rendered
 // suspension, once per movement step. The next weapon phase sees that
