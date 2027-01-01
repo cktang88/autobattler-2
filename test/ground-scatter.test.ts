@@ -56,14 +56,14 @@ test('a low camera crosses the horizon without a change in pebble scale or an in
   assert.ok(shadows.material instanceof T.ShaderMaterial);
   const params=shadows.material.uniforms.scatter.value;
   camera.position.y=1.25;
-  function update(pitch:number, height=648) {
+  const update=(pitch:number, height=648)=>{
     camera.rotation.set(pitch,0,0);
     camera.updateMatrixWorld();
     s.update('steppe',96,92,camera,95.12,1,0,height);
     assert.equal(params.x,height*.5*camera.projectionMatrix.elements[5]);
     assert.ok(s.group.visible && chips.count>0);
     return chips.instanceMatrix.version;
-  }
+  };
   const v=update(-.013);
   assert.equal(update(-.009),v);
   assert.equal(update(.002),v);
