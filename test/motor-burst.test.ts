@@ -29,7 +29,7 @@ function burst(id:string, air:boolean, boost:number, angle:number, contact:'side
   assert.equal(scorches.length,!air && contact==='miss' ? 1 : 0,id+' '+contact);
   assert.deepEqual(rings,air ? [] : [[5,0,10,def.splash]]);
   assert.ok(sparks.length && brands.length);
-  assert.equal(chips.length===0,air);
+  assert.equal(chips.length===0,air || contact==='shield',id+' '+contact+' debris');
   return {blast:blasts[0],hit,pieces:[...sparks,...chips,...brands]};
 }
 
@@ -50,11 +50,22 @@ test('a direct rocket or missile vents sparks, fragments and embers away from th
   }
 });
 
-test('a free or shield burst has no armor fan, and an airburst cannot borrow the nearby aircraft position',()=>{
-  for (const state of ['miss','shield'] as const) {
-    for(const id of ['rocketL','mlrs','cruise','guidedrocket'])burst(id,false,1,0,state);
-    const {blast,hit}=burst('sam',true,1,0,state);
+test('a free burst cannot borrow a nearby face, including on an aircraft',()=>{
+  for(const id of ['rocketL','mlrs','cruise','guidedrocket','sam']){
+    const {blast}=burst(id,id==='sam',1,0,'miss');
     assert.equal(blast[9],undefined);
-    assert.deepEqual(blast.slice(0,2),state==='miss'?[5,10]:[hit.x,hit.z]);
+    assert.deepEqual(blast.slice(0,2),[5,10]);
+  }
+});
+
+test('intercepted motors vent away from the shield without throwing armor or pavement',()=>{
+  for(const id of ['rocketL','mlrs','cruise','guidedrocket','sam'])for(const angle of [0,1.2,3.6,5.6]){
+    const {blast,hit,pieces}=burst(id,id==='sam',1,angle,'shield');
+    assert.deepEqual(blast.slice(0,2),[hit.x,hit.z]);
+    assert.equal(blast[9]?.shield,true);
+    for(const [,y,,vx,,vz] of pieces){
+      assert.ok(Math.abs(y-hit.y)<.06);
+      assert.ok(vx*hit.nx+vz*hit.nz<0,id+' ejecta entering shield');
+    }
   }
 });
