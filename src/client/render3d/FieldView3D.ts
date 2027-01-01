@@ -141,7 +141,7 @@ interface UView {
   gunOnly?:boolean;
   fireLines?: ({
     point:THREE.Vector3; until:number; cutting?:boolean; held?:boolean; piercing?:boolean;
-    sampleTick?:number; live?:()=>number|undefined;
+    sampleTick?:number; live?:()=>number|undefined; guiding?:boolean;
     lastTubeTick?:number; railRound?:number; tube:number; arc:boolean; target?:number;
     dx?:number; dz?:number; height?:number; terminal?:ArmorSocket; release?:Release;
   }|undefined)[];
@@ -2277,6 +2277,9 @@ export class FieldView3D implements BattleView {
       // Match the lost-lock release in BeamChannels. The cooling scar
       // persists on the old victim, while the unlit arm is free to move.
       if(line?.cutting || line?.live)line.until=lit ? this.time+.045 : Math.min(line.until,this.time+.045);
+      // A severed pilot leaves no hot endpoint. Hand straight back
+      // to the drive rather than pointing at the previous receiver.
+      if(line?.guiding && !lit)line.until=-1;
       if(line?.piercing && (m.target!==line.target || u.disarm>0 || u.stun>0 || !byId.get(m.target)?.alive))
         line.until=-1;
       if (plate) {
@@ -2297,6 +2300,7 @@ export class FieldView3D implements BattleView {
         }
         const guide=m.guide;
         if (lit && guide && line.target===guide.from) {
+          line.guiding=true;
           const next=byId.get(guide.target);
           if (next?.alive) {
             // The pilot follows the body at either end and grazes the
@@ -4942,8 +4946,10 @@ export class FieldView3D implements BattleView {
    * active optical paths. Do not replay a hit, launch, sound or recoil. */
   private resumeBeams(byId:Map<number,SimUnit>) {
     for(const u of byId.values())if(u.alive)for(let i=0;i<u.mounts.length;i++){
-      const state=u.mounts[i].transmission;
+      const m=u.mounts[i],g=m.guide;
+      const state=m.transmission??g?.previous;
       if(!state || !byId.get(state.target)?.alive)continue;
+      if(g && (u.stun>0 || u.disarm>0 || g.target!==m.target || !byId.get(g.target)?.alive))continue;
       if(this.bu.get(u.id)?.fireLines?.[i]?.sampleTick===state.tick)continue;
       if(state.rail)this.railOrigin={...state.rail,receiver:this.bu.get(state.target)?.rig};
       this.handleEvent(state.beam,byId,false,undefined,true);
@@ -5163,12 +5169,12 @@ export class FieldView3D implements BattleView {
           && interval && interval <= .26 && unit !== undefined && mount !== undefined && target !== undefined;
         const source = unit===undefined ? undefined : byId.get(unit);
         const station = sustained ? source?.mounts?.[mount] : undefined;
-        const state = station?.transmission;
+        const state = station?.transmission ?? station?.guide?.previous;
         const active = state && state.target===target && state.beam===e ? state : undefined;
         const receiverUnit = sustained ? byId.get(target) : undefined;
         const training=active && !crossings && !e.shieldHit && !st.def?.ramp && station ? ()=>{
           const g=station.guide;
-          return g && g.from===target && g.ignition===active.start && g.target===station.target &&
+          return g && g.from===target && g.previous===active && g.target===station.target &&
             source?.alive && !source.stun && !source.disarm && receiverUnit?.alive &&
             byId.get(g.target)?.alive ? g : undefined;
         } : undefined;
@@ -5250,7 +5256,8 @@ export class FieldView3D implements BattleView {
           let trim=0;
           for (let j=0;j<2;j++) {
             const r=this.posedRig(j===0 ? g.from : g.target);
-            if (r?.tpl?.solids) trim=Math.min(trim,beamSurface(r.tpl.solids,r,from,sight,0));
+            if (r?.tpl?.solids && surveyPlate(r,this.cam.k,true))
+              trim=Math.min(trim,beamSurface(r.tpl.solids,r,from,sight,0));
           }
           return trim<0 ? _pin.copy(sight).lerp(from,-trim/d) : sight;
         } : undefined;
@@ -5305,7 +5312,7 @@ export class FieldView3D implements BattleView {
             tail:st.fam === 'pd' || st.fam === 'heal' || st.fam==='plasma' ? 0 :
               st.fam === 'focus' ? .62 : st.fam === 'void' ? .29 : .205,
           });
-          if(resumed)return;
+          if(resumed || training?.())return;
           if(crossings?.length)this.crossArmor(crossings,st,aperture??new THREE.Vector3(x,y,z),
             new THREE.Vector3(hx,hy,hz));
           if(intercepted){

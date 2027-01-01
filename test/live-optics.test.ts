@@ -78,3 +78,45 @@ test('replay entry restores one steady beam at its real output without repeating
     assert.ok(stock>0 && upgraded>stock,id);
   }
 });
+
+test('joining or batching the first sweep restores only the moving pilot, not a full strike',()=>{
+  for(const mode of ['seek','batch']){
+    const b=new Battle({seed:13,sides:[{designs:[],units:[]},{designs:[],units:[]}]});
+    b.spawnBlock(0,1,{id:'crab',name:'Crab',chassis:'crab',mobility:'treads',mounts:['slowbeam',null,null]},
+      3,[{x:48,y:48}]);
+    b.spawnBlock(1,2,{id:'scout',name:'Scout',chassis:'scout',mobility:'wheels',mounts:['mg']},
+      1,[{x:48,y:40},{x:49.38,y:40}]);
+    const m=b.units[0].mounts[0];
+    for(let i=0;i<4;i++) b.step();
+    assert.equal(m.transmission,undefined);
+    const guide=m.guide!;
+    assert.ok(guide);
+    const channels=new BeamChannels({value:.002});
+    const geometry=channels.mesh.geometry as InstancedBufferGeometry;
+    const byId=new Map(b.units.map(x=>[x.id,x]));
+    const view=Object.assign(Object.create(FieldView3D.prototype),{
+      battle:b,bu:new Map(b.units.map((u)=>[u.id,{rig:{L:1,W:1,S:1,height:1}}])),
+      cam:{k:8},time:0,curTick:b.tick,alpha:1,shotFrom:new Map(),lastBarrel:new Map(),
+      curU:new Map(),prevU:new Map(),afterPose:[],spanOutside:()=>false,unitHeight:()=>1,
+      armorContact:()=>undefined,fx:{channels,beam:Fx3D.prototype.beam,
+        stripPlate:()=>assert.fail('old damage should not play again')},
+    });
+    try {
+      if(mode==='batch')view.handleEvent(guide.previous.beam,byId);
+      view.resumeBeams(byId);
+      view.resumeBeams(byId);
+      assert.equal(view.afterPose.length,1);
+      view.afterPose[0]();
+      const sight=view.bu.get(0).fireLines[0];
+      sight.point.set(48.625,.05,40);
+      channels.update(1/60,1);
+      assert.equal(geometry.instanceCount,1);
+      assert.equal(geometry.getAttribute('iPower').getW(0),0);
+      assert.equal(geometry.getAttribute('iB').getX(0),48.625);
+      assert.equal(sight.live(),0);
+      b.units[guide.target].alive=false;
+      channels.update(1/60,1);
+      assert.equal(geometry.instanceCount,0);
+    } finally { channels.dispose(); }
+  }
+});

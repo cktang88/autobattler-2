@@ -68,6 +68,49 @@ test('a jet holds a captive missile on its wing through a bank and resumes track
   assert.ok(Math.abs(gun.yaw.rotation.y-initial[0])>.1);
 });
 
+test('an interrupted Slow Beam traverse releases the bore without snapping back to the old hull',ctx=>{
+  const {u,rig,targets,pose,lines,view}=scene(ctx)('crab',['slowbeam'],.23);
+  const [m]=u.mounts;
+  const from={id:1,alive:true,x:u.x+8,y:u.y,stats:{size:1,fw:1,fh:1}};
+  const next={...from,id:2,y:u.y+1.38};
+  targets.set(from.id,from);
+  targets.set(next.id,next);
+  m.angle=0;
+  m.target=from.id;
+  lines[0]={point:new Vector3(from.x,.23,from.y),dx:0,dz:0,tube:0,arc:false,
+    held:true,target:from.id,until:.16,live:()=>m.guide || m.target===from.id ? 0 : undefined};
+  // Three presentation frames per simulation tick, as in the suppression drill.
+  function frame(n:number) {
+    view.rt=2+n/3;
+    view.curTick=Math.floor(view.rt)+1;
+    view.time=view.rt/20;
+    pose();
+    const axis=rig.muzzleDir(0,new Vector3())!;
+    return Math.atan2(axis.z,axis.x);
+  }
+  const start=frame(0);
+  m.target=next.id;
+  m.guide={from:from.id,target:next.id,start:2,end:5,previous:{
+    target:from.id,start:2,tick:2,beam:{t:'beam',moduleId:'slowbeam',target:from.id,
+      unit:u.id,mount:0,side:0,x1:u.x,y1:u.y,x2:from.x,y2:from.y}}};
+  const end=Math.atan2(next.y-u.y,next.x-u.x);
+  let yaw=start;
+  for(let n=1;n<6;n++){
+    m.angle=end*n/9;
+    yaw=frame(n);
+  }
+  assert.ok(yaw>start+.06 && yaw<end,'pilot should be partway across the gap');
+  // A new shield cuts the pilot on the last tick. The drive keeps turning.
+  m.guide=undefined;
+  m.angle=end;
+  for(let n=6;n<10;n++){
+    const now=frame(n);
+    assert.ok(now>=yaw-1e-4 && now-yaw<.06,'reversed or jumped at release');
+    assert.equal(lines[0],undefined);
+    yaw=now;
+  }
+});
+
 test('an HMG starts at its current heading and leads a crossing aircraft before release',ctx=>{
   const {u,rig,targets,pose,lines}=scene(ctx)('warden',['hmg'],2.8,1.2);
   const [m]=u.mounts;

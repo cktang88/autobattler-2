@@ -2268,7 +2268,7 @@ export class Battle {
         const remaining=Math.ceil((m.cooldown-1e-9)/step);
         if (remaining>=2 && remaining<=6 && old.alive && !old.flying && !old.leap &&
             old.stats.size<=2 && (old.x-ax)**2+(old.y-ay)**2<=4.5**2) {
-          m.guide={from:old.id,target:t.id,start:this.tick,end:this.tick+remaining,ignition:prior.start};
+          m.guide={from:old.id,target:t.id,start:this.tick,end:this.tick+remaining,previous:prior};
         }
       }
       if (m.guide) {

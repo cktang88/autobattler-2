@@ -57,7 +57,11 @@ export interface MountState {
   /** Visible low-power line between adjacent contacts. The last paid
    * pulse ends on 'from'. No damage or status is applied in transit.
    * Times are in ticks, in the same clock as transmission. */
-  guide?: { from:number; target:number; start:number; end:number; ignition:number };
+  guide?: {
+    from:number; target:number; start:number; end:number;
+    /** Retain the most recent sample for a viewer joining mid-sweep. */
+    previous: NonNullable<MountState['transmission']>;
+  };
   /** Visual snapshot between damage samples. Both ticks use Battle.tick
    * after step(). The last emitted energy belongs to beam.focus, while
    * the mount's focus can keep rising between samples. */
