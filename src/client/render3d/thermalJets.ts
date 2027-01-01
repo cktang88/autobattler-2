@@ -32,7 +32,7 @@ const vertex=/* glsl */`
     lateral=iFlow.w<-.5 ? normalize(vec3(-axis.z,0.,axis.x)) :
       length(lateral)<.00001 ? vec3(viewMatrix[0].x,viewMatrix[1].x,viewMatrix[2].x) : normalize(lateral);
     // Overlap only the joined ends. Never extend behind the bore.
-    float offset=(t*iEnds.y-(1.0-t)*iEnds.x)*.078;
+    float offset=(t*max(0.,iEnds.y)-(1.0-t)*iEnds.x)*.078;
     p+=axis*offset*len+lateral*position.y*w;
     if(iFlow.w>1.5)p+=normalize(cross(view,lateral))*(t*2.-1.)*w;
     plume=vec4(t+offset,position.y,mix(iFlow.x,iFlow.y,t+offset),sqrt(radius/w));
@@ -64,7 +64,7 @@ const fragment=/* glsl */`
       // onto the runway. Depth hides the spill under hulls and treads.
       float density=mix(params.z,params.w,t);
       float along=mix(smoothstep(0.,.7,t),smoothstep(-.078,.078,t),ends.x);
-      along*=mix(1.-smoothstep(.2,1.,t),1.-smoothstep(.922,1.078,t),ends.y);
+      along*=mix(1.-smoothstep(.2,1.,t),1.-smoothstep(.922,1.078,t),max(0.,ends.y));
       float flutter=texture2D(uNoise,vec2(.16*d-uTime*1.07,y*.16+seed)).r;
       alpha=density*along*(.64+.35*flutter)*max(0.,exp(-4.8*y*y)-.009);
       rgb=vec3(.74,.192,.018);
@@ -104,13 +104,16 @@ const fragment=/* glsl */`
         // Erode the front of the rolling head so the last cross-section
         // can't stamp the end of the strip onto the target.
         float wash=(.2+.15*grain)*abs(v)-.11*eddy;
-        alpha*=mix(1.-smoothstep(.59,1.,t+wash),1.,ends.y);
+        alpha*=mix(1.-smoothstep(.59,1.,t+wash),1.,abs(ends.y));
       }
       // Start at the bore on a live stream. A detached parcel has a
       // longer trailing taper, so the jet visibly clears after shutoff.
       float root=params.z>.5?smoothstep(-.065,.053,t):smoothstep(.0,.33,t);
       alpha*=mix(root,smoothstep(-.078,.078,t),ends.x);
-      alpha*=mix(1.-smoothstep(.64,1.,t),1.-smoothstep(.922,1.078,t),ends.y);
+      // A free parcel tapers to nothing. A jet still feeding a burning
+      // plate reaches it at full pressure, with a ragged outer edge.
+      alpha*=ends.y<0. ? 1.-smoothstep(.94,1.08,t+.11*abs(v)-.04*curl)
+                        : mix(1.-smoothstep(.64,1.,t),1.-smoothstep(.922,1.078,t),ends.y);
       alpha*=1.-smoothstep(.71,1.,abs(y));
     }else if(params.w>1.5 && params.y<1.5){
       // Moving breakdown channels. Both branches stay on the same
@@ -231,7 +234,23 @@ class Packet {
 }
 
 class Contact {
-  x=0; y=0; z=0; dx=0; dz=0; until=0
+  x=0; y=0; z=0; dx=0; dz=0; until=0; inset=0
+  plate?:T.Vector3
+}
+
+// Droplets fan across the target, but the core of a sustained jet is
+// continuous. Aim that core from the outlet, rather than steering only
+// the last few centimetres sideways after a dispersed packet.
+function guidePacket(p:Packet, hit:Contact) {
+  const d=p.distance
+  const x=hit.x-p.x+d*p.dx, y=hit.y-p.y+d*p.dy, z=hit.z-p.z+d*p.dz
+  const length=Math.hypot(x,y,z)
+  if(length<=d || x*p.dx+y*p.dy+z*p.dz<.91*length || x*hit.dx+z*hit.dz<.55*length)return
+  const k=.86*Math.min(1,d/2)
+  const dx=(x/length-p.dx)*k, dy=(y/length-p.dy)*k, dz=(z/length-p.dz)*k
+  p.x+=d*dx; p.y+=d*dy; p.z+=d*dz
+  p.sx+=p.start*dx; p.sy+=p.start*dy; p.sz+=p.start*dz
+  p.dx+=dx; p.dy+=dy; p.dz+=dz
 }
 
 const attr=()=>new T.InstancedBufferAttribute(new Float32Array(4*capacity),4).setUsage(T.DynamicDrawUsage)
@@ -319,10 +338,12 @@ export class ThermalJets {
     this.ends.setXYZW(i,0,0,0,spectrum)
   }
 
-  contact(key:number,x:number,y:number,z:number,dx:number,dz:number){
+  contact(key:number,x:number,y:number,z:number,dx:number,dz:number,inset=0,plate?:T.Vector3){
     let point=this.contacts.get(key)
     if(!point)this.contacts.set(key,point=new Contact())
     point.x=x;point.y=y;point.z=z;point.dx=dx;point.dz=dz
+    point.inset=inset
+    point.plate=plate
     point.until=this.now+.163
   }
 
@@ -331,6 +352,13 @@ export class ThermalJets {
     if(this.contacts.size)for(const [key,p] of this.contacts)if(time>p.until)this.contacts.delete(key)
     for(const [key,first] of this.streams){
       const seed=(key*.381966)%1
+      const target=this.contacts.get(key)
+      if(target?.plate){
+        // Follow the same mesh between simulation ticks. Never keep
+        // the valve open past the lifetime of the actual fuel packets.
+        target.x=target.plate.x;target.y=target.plate.y;target.z=target.plate.z
+        for(let p:Packet|undefined=first;p;p=p.next)guidePacket(p,target)
+      }
       let prev:Packet|undefined
       let lastX=0,lastY=0,lastZ=0
       for(let p:Packet|undefined=first;p&&this.size<capacity;p=p.next){
@@ -353,10 +381,12 @@ export class ThermalJets {
           lastZ+=(prev.z+next.z-2*p.z)*.244
         }
         const section=(x-lastX)**2+(y-lastY)**2+(z-lastZ)**2>.00001
-        const hit=next ? undefined : this.contacts.get(key)
+        const hit=next ? undefined : target
         if(hit || section){
           const dist=hit ? Math.hypot(hit.x-lastX,hit.y-lastY,hit.z-lastZ) : 0
-          const feed=!!hit && dist>.05 && dist<(p.gel?3.14:2.74) &&
+          // A broad walker consumes fuel at its footprint. Bridge the
+          // remaining distance to the metal only along an active jet.
+          const feed=!!hit && dist>.05 && dist<(p.gel?3.14:2.74)+hit.inset &&
             (hit.x-lastX)*hit.dx+(hit.z-lastZ)*hit.dz>.55*dist &&
             (hit.x-lastX)*p.dx+(hit.y-lastY)*p.dy+(hit.z-lastZ)*p.dz>.81*dist
           if(section){
@@ -376,7 +406,7 @@ export class ThermalJets {
             this.from.setXYZW(j,lastX,lastY,lastZ,p.width)
             this.to.setXYZW(j,hit.x,hit.y,hit.z,Math.min(p.width+.14*dist,1.2*p.spread))
             this.flow.setXYZW(j,p.distance/p.spread,(p.distance+dist)/p.spread,seed,0)
-            this.ends.setXYZW(j,section?1:0,0,section?0:1,p.gel?1:0)
+            this.ends.setXYZW(j,section?1:0,-1,section?0:1,p.gel?1:0)
           }
         }
         prev=section && joined?p:undefined

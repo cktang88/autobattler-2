@@ -2149,8 +2149,8 @@ export class Fx3D {
 
   /* --------------------------------------------------------------------------------------------- status */
 
-  /** One lick of fire on a burning hull (call at a rate scaled to the hull's area): a tongue of flame climbing off a
-   *  random spot of the hull (hx, hz = half extents, y = deck height), a hot yellow core and dark smoke above. */
+  /** One tongue, incandescent core and smoke over a local fuel patch or
+   *  burning wreck. hx and hz bound the spread around the emitter. */
   burning(x: number, y: number, z: number, hx: number, hz: number): void {
     const m = Math.min(hx, hz), px = x + R(-1, 1) * hx * 0.85, pz = z + R(-1, 1) * hz * 0.85, py = y + R(-0.15, 0.1);
     const pf = 1 + (Math.random() < 0.5 ? 1 : 0), s = (0.2 + m * 1.3) * 0.6;

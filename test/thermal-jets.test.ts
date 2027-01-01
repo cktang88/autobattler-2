@@ -294,3 +294,27 @@ test('a fresh pulse on the hit tick keeps the flame continuous only while aimed 
   assert.equal(g.instanceCount,0)
   jets.dispose()
 })
+
+test('a scattered jet reaches the moving knee between contacts and releases on shutoff',()=>{
+  const jets=new ThermalJets(new T.Texture(),{value:.002})
+  const g=jets.mesh.geometry, tip=g.getAttribute('iTo'), ends=g.getAttribute('iEnds')
+  const knee=new T.Vector3(8,4,1)
+  jets.contact(0,8,4,1,1,0,1.8,knee)
+  const angle=.31
+  const push=()=>jets.packet(0,.33,5,.1,5*Math.cos(angle),4,5*Math.sin(angle),
+    Math.cos(angle),0,Math.sin(angle),null,.36)
+  for(const t of [.01,.075,.15]){
+    knee.y+=.16
+    push()
+    jets.flush(t,1)
+    assert.equal(g.instanceCount,2)
+    assert.ok(new T.Vector3().fromBufferAttribute(tip,1).distanceTo(knee)<1e-6)
+    assert.equal(ends.getY(1),-1)
+  }
+  push()
+  jets.flush(.2,1)
+  assert.equal(g.instanceCount,1)
+  jets.flush(.3,1)
+  assert.equal(g.instanceCount,0)
+  jets.dispose()
+})

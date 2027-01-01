@@ -22,6 +22,23 @@ function reaches(box:T.Box3, distance2:number) {
   return true;
 }
 
+function triangleGroups(geo:T.BufferGeometry) {
+  let boxes = groups.get(geo);
+  if (!boxes) {
+    const pos = geo.getAttribute('position'), indices = geo.index?.array;
+    const count = indices?.length ?? pos.count;
+    boxes = [];
+    for (let i=0;i<count;i+=groupSize) {
+      const box = new T.Box3();
+      for (let j=i;j<Math.min(count,i+groupSize);j++)
+        box.expandByPoint(corner.fromBufferAttribute(pos,indices ? indices[j] : j));
+      boxes.push(box);
+    }
+    groups.set(geo,boxes);
+  }
+  return boxes;
+}
+
 function intersects(geo:T.BufferGeometry, world:T.Matrix4, from:T.Vector3, to:T.Vector3, nearest?:T.Vector3) {
   if (!geo.boundingBox) geo.computeBoundingBox();
   if (!geo.boundingBox || geo.boundingBox.isEmpty()) return false;
@@ -35,17 +52,7 @@ function intersects(geo:T.BufferGeometry, world:T.Matrix4, from:T.Vector3, to:T.
   if (!reaches(geo.boundingBox,distance2)) return false;
   const pos = geo.getAttribute('position'), indices = geo.index?.array;
   const count = indices?.length ?? pos.count;
-  let boxes = groups.get(geo);
-  if (!boxes) {
-    boxes = [];
-    for (let i=0;i<count;i+=groupSize) {
-      const box = new T.Box3();
-      for (let j=i;j<Math.min(count,i+groupSize);j++)
-        box.expandByPoint(corner.fromBufferAttribute(pos,indices ? indices[j] : j));
-      boxes.push(box);
-    }
-    groups.set(geo,boxes);
-  }
+  const boxes = triangleGroups(geo);
   for (let i=0;i<boxes.length;i++) {
     if (!reaches(boxes[i],distance2)) continue;
     const stop = Math.min(count,(i+1)*groupSize);
@@ -94,21 +101,50 @@ const nearest = new T.Vector3();
 /** The same local boxes serve close combat. Shorten the open segment
  * with each hit so the first solid presented by the victim always wins,
  * even when its moving fender and hull use different local scales. */
-function surfaceStop(parts:Solids,pose:Pose,from:T.Vector3,to:T.Vector3,hullOnly:boolean) {
-  let hit=false;
+export function surfaceStop(parts:Solids,pose:Pose,from:T.Vector3,to:T.Vector3,hullOnly:boolean) {
+  let hit=-1;
   for(let i=0;i<parts.meshes.length;i++){
     const mesh=parts.meshes[i];
     if((hullOnly && parts.owner[i]!==-1) || (mesh.material as T.Material).transparent || !mesh.geometry.attributes.position)continue;
     pose.meshMatrix(i,world);
     if(!intersects(mesh.geometry,world,from,to,nearest))continue;
     to.copy(nearest);
-    hit=true;
+    hit=i;
   }
   return hit;
 }
 
 export function toolStop(parts:Solids,pose:Pose,from:T.Vector3,to:T.Vector3) {
-  return surfaceStop(parts,pose,from,to,true);
+  return surfaceStop(parts,pose,from,to,true)>=0;
+}
+
+const tri = new T.Triangle(a,b,c), bounds = new T.Box3();
+/** Ground pools and splashes can land between legs. Find the nearest
+ * solid plate using the same cached triangle groups as the bore tests.
+ * Compare in world units because articulated parts have different scales. */
+export function nearestPlate(parts:Solids,pose:Pose,point:T.Vector3,out:T.Vector3) {
+  let best=Infinity, index=-1;
+  for(let i=0;i<parts.meshes.length;i++){
+    const m=parts.meshes[i], mat=m.material as T.Material, geo=m.geometry;
+    if(mat.transparent || mat.alphaTest>0 || !geo.attributes.position)continue;
+    pose.meshMatrix(i,world);
+    if(!geo.boundingBox)geo.computeBoundingBox();
+    if(bounds.copy(geo.boundingBox!).applyMatrix4(world).distanceToPoint(point)>=best)continue;
+    const pos=geo.getAttribute('position'), ix=geo.index?.array, boxes=triangleGroups(geo);
+    for(let k=0;k<boxes.length;k++){
+      if(bounds.copy(boxes[k]).applyMatrix4(world).distanceToPoint(point)>=best)continue;
+      const stop=Math.min(ix?.length ?? pos.count,(k+1)*groupSize);
+      for(let j=k*groupSize;j+2<stop;j+=3){
+        a.fromBufferAttribute(pos,ix ? ix[j] : j).applyMatrix4(world);
+        b.fromBufferAttribute(pos,ix ? ix[j+1] : j+1).applyMatrix4(world);
+        c.fromBufferAttribute(pos,ix ? ix[j+2] : j+2).applyMatrix4(world);
+        tri.closestPointToPoint(point,corner);
+        const distance=point.distanceTo(corner);
+        if(distance<best){ best=distance; index=i; out.copy(corner); }
+      }
+    }
+  }
+  return index;
 }
 
 const probe = new T.Vector3();
@@ -119,7 +155,7 @@ export function beamSurface(parts:Solids, pose:Pose, from:T.Vector3, aim:T.Vecto
   const length=from.distanceTo(aim);
   if(length<.01)return 0;
   probe.subVectors(aim,from).multiplyScalar(reach/length).add(aim);
-  if(!surfaceStop(parts,pose,from,probe,false))return 0;
+  if(surfaceStop(parts,pose,from,probe,false)<0)return 0;
   // Let the incandescent surface bead just clear its own depth sample.
   return Math.max(.005,probe.distanceTo(from)-.014)-length;
 }
