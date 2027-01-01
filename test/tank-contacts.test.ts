@@ -12,7 +12,8 @@ function strike(moduleId:string,kind:'armor'|'shield'|'miss'|'distant'='armor',b
   const plate={mesh:2,point:new Vector3(2,1,6)};
   const at={...plate.point,unit:1,nx:.6,nz:.8,plate};
   const pose=new Matrix4();
-  const rig={S:moduleId==='cannon75'?2:3,L:3,W:2,meshMatrix:(_:number,m:Matrix4)=>m.copy(pose)};
+  const rig={S:moduleId==='cannon75'?2:3,L:3,W:2,height:1.1,midY:.55,flying:false,
+    root:{position:new Vector3(2,0,6)},meshMatrix:(_:number,m:Matrix4)=>m.copy(pose)};
   const chips:number[][]=[], bursts:number[]=[], pulses:number[][]=[], rings:number[][]=[];
   const noop=()=>{};
   let pops=0,waves=0,shields=0;
@@ -24,7 +25,10 @@ function strike(moduleId:string,kind:'armor'|'shield'|'miss'|'distant'='armor',b
     aoeRing:(...args:number[])=>rings.push(args),
     warheadHit:()=>assert.fail('duplicate warhead'),apHit:()=>assert.fail('duplicate jet'),
     explosion:(_x:number,_z:number,r:number)=>bursts.push(r),
-    pop:()=>pops++,shieldHit:()=>shields++,shockwave:()=>waves++,dirtGeyser:noop,dustPuff:noop,
+    pop:()=>pops++,shieldHit:(_x:number,_y:number,_z:number,_blast:number,normal:Vector3)=>{
+      assert.ok(Math.abs(normal.length()-1)<1e-6 && normal.y>0);
+      shields++;
+    },shockwave:()=>waves++,dirtGeyser:noop,dustPuff:noop,
   };
   const view=Object.assign(Object.create(FieldView3D.prototype),{
     fx,cam:{k:100},time:1,rt:20,hitBudget:60,bu:new Map([[1,{rig,posed:true}]]),
