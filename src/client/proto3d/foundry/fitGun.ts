@@ -21,7 +21,10 @@ export function fitGun(t:Turret,index:number,gun:T.Group,bake:GunCast,length:num
   const pins:[number,number][]|undefined=gun.userData.electrodes;
   if(pins)t.electrodes=pins.map(([y,z])=>new T.Vector3(0,y*breadth,z*breadth));
   const casing=gun.userData.store;
-  if(casing)t.store={length:casing.length*length,diameter:casing.diameter*breadth,exposed:casing.exposed};
+  if(casing){
+    t.store={length:casing.length*length,diameter:casing.diameter*breadth,exposed:casing.exposed};
+    if(casing.ejector!==undefined)t.store.ejector=casing.ejector*length;
+  }
   // Keep transforms in world units for the recoil spring. Bake only the
   // rigid meshes, leaving all muzzle locators attached to the right joint.
   function section(src:T.Group,dst:T.Group){

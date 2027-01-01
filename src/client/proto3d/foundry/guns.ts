@@ -683,7 +683,11 @@ function gunGeometry(kind:string, seed:number, far:boolean, chassis:string, flan
     const mountY=r+.091
     // The ejector foot mates to the top of the shoe, above the casing.
     if(bomb)gun.userData.shoeHeight=mountY+.018
+    const forwardShoe=.506
     gun.userData.store={length:1-tail+.163,diameter:r*2,exposed:true}
+    // The Strider encloses the heel. Gas vents at the forward shoe,
+    // measured back from the seeker at x=1 on this same fitted rail.
+    if(guidedArm)gun.userData.store.ejector=1-forwardShoe
     if(id==='atgm'){
       plate('recess',.217,.612,mountY,0,.045,.151,.9)
       plate('armor',.241,.416,mountY+.021,0,.058,.144,.8,-.39)
@@ -746,7 +750,7 @@ function gunGeometry(kind:string, seed:number, far:boolean, chassis:string, flan
       // Each ejector bears on its own store. The lower shoe terminates
       // just inside the circular skin at 39 degrees from the vertical.
       parent=gun
-      if(!guidedArm||!far)for(const x of [.213,.506])for(const d of sides){
+      if(!guidedArm||!far)for(const x of [.213,forwardShoe])for(const d of sides){
         const u=z+d*.63*r,h=.77*r
         plate('steel',x-.041,x+.048,(r+.045+h)/2,u,r+.053-h,.036,.93,-.17)
         plate('armor',x-.035,x+.038,r+.047,u,.063,.058,.86,-.27)

@@ -193,8 +193,34 @@ test('scatter pressure fans stay forward and centred on the posed tube', () => w
       assert.ok(fan.reduce((v,n) => v.add(n), new Vector3()).normalize().dot(axis) > .9999);
       const aperture = Math.max(...fan.map(v => v.angleTo(axis)));
       assert.ok(aperture > width, 'shot must expand wider than darts');
+      if(kind==='blast'){
+        fx.update(.05);
+        const after=jets(fx,tip,kind);
+        assert.equal(after.length,3,'all three lobes need to persist through the next replay frame');
+        assert.equal(after.filter(v=>v.angleTo(axis)>.7).length,2);
+      }
       width = aperture;
     }
+  }
+}));
+
+test('AA ejection gas peels off the two sides of the cell without hiding the seeker',()=>withEffects(fx=>{
+  for(const d of [.04,.085]){
+    fx.clear();
+    const dx=d<.06?.8:0;
+    fx.launch(1,2,3,dx,0,d,'split',.62,dx?.6:1);
+    fx.update(.05);
+    const alpha=fx.emitters.alpha;
+    const {iCol,iPos}=alpha.mesh.geometry.attributes;
+    assert.equal(alpha.n,2);
+    assert.equal(fx.emitters.add.n,0,'motor light before clearance');
+    assert.ok(iPos.getZ(0)<3-d*.5 && iPos.getZ(1)>3+d*.5);
+    for(let i=0;i<alpha.n;i++){
+      assert.ok(iCol.getW(i)>.22 && iCol.getW(i)<.6);
+      assert.ok(iPos.getY(i)>2,'vent should follow the raised cell');
+    }
+    fx.update(.18);
+    assert.equal(alpha.n,0);
   }
 }));
 

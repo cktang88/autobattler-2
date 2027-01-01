@@ -101,7 +101,7 @@ export interface Turret {
   /** Inside diameter of the muzzle in model units, before battlefield scaling. */
   boreDiameter?: number;
   /** Physical round before the unit scale is applied. Open rails expose the whole casing. */
-  store?: { length: number; diameter: number; exposed: boolean };
+  store?: { length: number; diameter: number; exposed: boolean; ejector?: number };
   /** Cyclic rate (rounds/s) supplied by a live rotary weapon drive. */
   rotaryRate?: number;
   /** Angular velocity (rad/s) of the rotating cluster or tool. */

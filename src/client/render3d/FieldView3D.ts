@@ -479,7 +479,7 @@ const LOOK = {
   guided: look([.081,.098,.114], [.66,.45,.165], SHELL_PAT.guided),
   cruise: look([.142,.157,.169], [.57,.138,.063], SHELL_PAT.guided),
   rocket: look([.084,.103,.077], [.72,.48,.099], SHELL_PAT.rocket),
-  mlrs: look([.073,.089,.093], [.57,.098,.048], SHELL_PAT.rocket),
+  mlrs: look([.176,.19,.164], [.98,.58,.058], SHELL_PAT.mlrs),
   incend: look([.107,.079,.065], [.81,.238,.058], SHELL_PAT.rocket),
 } as const;
 
@@ -2834,7 +2834,6 @@ export class FieldView3D implements BattleView {
         }
         if (booster) {
           const heavy = st.fam === 'bigMissile';
-          const kind = p.kind === 'rocket' ? 0 : heavy ? 2 : 1;
           const battery = p.moduleId==='missilebattery';
           const staged = battery || p.moduleId==='tactnuke';
           // Keep the size of a fitted missile when the shooter is out of
@@ -2856,9 +2855,12 @@ export class FieldView3D implements BattleView {
           if (!this.offscreen(sx, sz0, 3)) {
             const load=st.s*st.plume;
             if (staged) purgeLauncher(this.fx,rec.motor,sx,y0,sz0,load);
-            // Ejector gas escapes the tube mouth or the heel of the shoe.
-            // An exposed store's muzzle marker sits at the seeker tip.
-            const back = rec.motor.exposed ? rec.motor.length * .85 : 0;
+            // Closed tubes vent at the lip. Open rails measure from
+            // the seeker to the fitted ejector or the rear shoe.
+            const shoe = rig?.turrets?.[p.mount!]?.store?.ejector;
+            const back = !rec.motor.exposed ? 0 : shoe === undefined ? rec.motor.length * .85 : shoe * rig!.root.scale.x;
+            const split = p.moduleId==='aamissile' || p.moduleId==='sam' || p.moduleId==='mlrs';
+            const kind = heavy ? 'heavy' : split ? 'split' : 'standard';
             this.fx.launch(sx-rec.dx*back, y0-rec.dy*back, sz0-rec.dz*back, rec.dx, rec.dz, rec.motor.diameter, kind, load, rec.dy);
           }
         }

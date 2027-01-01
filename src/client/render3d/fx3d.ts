@@ -1410,7 +1410,7 @@ if (shPat == 1) { // turned steel, paired driving bands, threaded fuze collar
   shE = shM * (0.6 + 2.2 * pu);
 } else if (shPat == 4) { // hazard rings: two bands under the nose, one at the base, painted fins
   shM = (sBand(shX, 0.16, 0.035) + sBand(shX, 0.06, 0.025) + sBand(shX, -0.32, 0.035)) * (1.0 - shFin) + shFin;
-} else if (shPat == ${MOTOR_PAINT.rocket} || shPat == ${MOTOR_PAINT.guided}) {
+} else if (shPat == ${MOTOR_PAINT.rocket} || shPat == ${MOTOR_PAINT.guided} || shPat == ${MOTOR_PAINT.mlrs}) {
 ${motorFinish}
 } else if (shPat >= ${STORE_PAINT.iron} && shPat <= ${STORE_PAINT.stunDispenser}) {
 ${gravityFinish}
@@ -2496,11 +2496,14 @@ export class Fx3D {
         const darts=kind==='darts', d=diameter || .028+s*.023;
         const reach=gasReach(.11+.72*s,.105+d*(darts?9.8:10.8));
         const color=darts ? RAMPS.needle : RAMPS.ignition;
-        this.tongue(x,y,z,nx,ny,nz,reach,darts?6.5:2.9,darts?.051:.061,color,h*(darts?.81:.74));
+        // Keep all three lobes together through the next replay frame.
+        // A longer side jet on its own looks like fire from the idle gun.
+        const life=darts?.051:.082;
+        this.tongue(x,y,z,nx,ny,nz,reach,darts?6.5:2.48,life,color,h*(darts?.81:.74));
         for (const side of [-1,1]){
-          const a=side*(darts?.169:.63), c=Math.cos(a), t=Math.sin(a);
+          const a=side*(darts?.169:.75), c=Math.cos(a), t=Math.sin(a);
           this.tongue(x,y,z,nx*c+px*t,ny*c,nz*c+pz*t,
-            reach*R(.65,.86),darts?5:3.4,.047,color,h*.65);
+            reach*(darts?R(.65,.86):R(.92,1.12)),darts?5:2.65,darts?.047:life,color,h*.65);
           const cross=side*reach*(darts?1.34:2.34), speed=reach*R(2.1,3.4);
           this.puff(x+nx*d*2,y+ny*d*2,z+nz*d*2,nx*speed+px*cross,
             ny*speed+.14,nz*speed+pz*cross,R(.42,.67),reach*.15,reach*.84,
@@ -2638,13 +2641,25 @@ export class Fx3D {
 
   /** Cold launch. A brief puff of ejector gas escapes at the mouth.
    * Exhaust and light are attached to the nozzle after full separation. */
-  launch(x: number, y: number, z: number, dx: number, dz: number, diameter: number, kind: 0 | 1 | 2, load:number, dy = 0): void {
+  launch(x: number, y: number, z: number, dx: number, dz: number, diameter: number, kind: 'standard' | 'split' | 'heavy', load:number, dy = 0): void {
     // Cold gas only. The leading puff travels with the case while its
     // lower-pressure collar lingers at the cell and peels away on the wind.
-    const d = Math.max(.024,diameter), pressure=gasScale(load,kind===2 ? 1.85 : .6);
+    const d = Math.max(.024,diameter), pressure=gasScale(load,kind==='heavy' ? 1.85 : .6);
+    if(kind==='split'){
+      // These closely spaced cells vent at the lip. Leave a gap
+      // between the two jets so the departing nose stays visible.
+      const r=d*pressure, flat=Math.hypot(dx,dz);
+      const px=flat>1e-5 ? -dz/flat : 0, pz=flat>1e-5 ? dx/flat : 1;
+      for(const side of [-1,1]){
+        const port=side*d*.51, v=side*r*6;
+        this.alpha.emit(x+px*port,y,z+pz*port,dx*r*17+px*v+this.windX*.4,dy*r*17+.09,dz*r*17+pz*v+this.windZ*.4,
+          .173,r*1.28,r*3.42,side*2.1,1.37,.15,side>0?1:2,RAMPS.exhaustSmoke);
+      }
+      return;
+    }
     const size = (.027 + d)*pressure, speed = Math.min(4.6, .51 + size*19);
     this.alpha.emit(x, y, z, dx*speed + this.windX*.26, dy*speed + .11, dz*speed + this.windZ*.26,
-      kind === 2 ? .34 : .23, size*1.58, size*5.1, .84, .58, .05, 1, RAMPS.ejector);
+      kind === 'heavy' ? .34 : .23, size*1.58, size*5.1, .84, .58, .05, 1, RAMPS.ejector);
     this.alpha.emit(x, y, z, dx*speed*.23 + this.windX, dy*speed*.23 + .095, dz*speed*.23 + this.windZ,
       .33, size*1.63, size*5.76, -.73, .94, .06, 2, RAMPS.exhaustSmoke);
     // The two lips shed cold vapour sideways as the seal breaks. No

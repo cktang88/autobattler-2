@@ -4,18 +4,18 @@ import { BoxGeometry, Matrix4, Mesh, Vector3 } from 'three';
 import { Battle } from '../src/shared/sim/battle.ts';
 import { FIELD_W, FIELD_H } from '../src/shared/grid.ts';
 import type { SimProjectile } from '../src/shared/sim/types.ts';
-import { Fx3D } from '../src/client/render3d/fx3d.ts';
+import { Fx3D, SHELL_PAT, type ShellLook } from '../src/client/render3d/fx3d.ts';
 import { FieldView3D } from '../src/client/render3d/FieldView3D.ts';
 
 // Run the production projectile pass with a small recording FX sink. A shot
 // may first be seen several ticks downrange, after bank, traverse and recoil.
 function scene(flying = false) {
-  const rounds: number[][] = [], launches: number[][] = [];
+  const rounds: number[][] = [], launches: Parameters<Fx3D['launch']>[] = [];
   const noop = () => {};
   const proj = { begin: noop, end: noop, body: noop, shell: noop, streak: noop, exhaust: noop,
     round: (...args: number[]) => rounds.push(args) };
   const emitters = { alpha: {emit:noop}, lights:{pulse:noop}, windX:0, windZ:0 };
-  const fx = { proj, emitters, glow: noop, arcs: noop, trail: noop, shadow: noop, lod: 1, hdr: 1, launch: (...args: number[]) => launches.push(args) };
+  const fx = { proj, emitters, glow: noop, arcs: noop, trail: noop, shadow: noop, lod: 1, hdr: 1, launch: (...args: Parameters<Fx3D['launch']>) => launches.push(args) };
   const rig = {
     flying, radius: 1, root: { position: new Vector3() },
     muzzleWorld: (_: number, out: Vector3, tube: number) => out.set(4, 6, 8 + tube),
@@ -159,6 +159,47 @@ test('a rocket salvo shares the first flash tube then advances the rack, includi
   a.x += .02; a.progress += .001;
   fire(a);
   assert.ok(r.px > 4 && r.px < 4.03 && r.lastH < 6 && r.lastH > 5.97);
+});
+
+test('the fitted Strider rail vents at its forward shoe while closed AA tubes vent at the lip', async () => {
+  const {buildFoundryUnit,foundryScale} = await import('../src/client/proto3d/foundry/index.ts');
+  for(const far of [false,true])for(const id of ['guidedrocket','sam','aamissile']){
+    const jet=id==='aamissile', chassis=jet?'interceptor':'strider';
+    const design={id:chassis,name:chassis,chassis,mobility:jet?'jet':'legs',mounts:[id,null]};
+    const rig=buildFoundryUnit(design,0,far,()=>new Mesh());
+    const {view,fire,launches}=scene(jet);
+    const source=view.bu.get(1).rig;
+    source.turrets=rig.turrets;
+    source.root.scale=new Vector3().setScalar(foundryScale(rig.S));
+    const {motor}=fire(projectile('missile',id));
+    const [x,y,z,,,,kind]=launches[0];
+    assert.equal(kind,id==='guidedrocket'?'standard':'split');
+    const back=new Vector3(4,6,8).sub(new Vector3(x,y,z));
+    if(id==='guidedrocket'){
+      assert.ok(Math.abs(back.length()/motor.length-.494/1.018)<1e-6);
+      assert.ok(back.normalize().dot(new Vector3(.8,-.6,0))>.99999);
+    }else assert.equal(back.length(),0);
+    assert.equal(motor.plumeLimit,0);
+    assert.equal(motor.visible,Number(id==='guidedrocket'));
+  }
+});
+
+test('cold MLRS rockets use a separate, unlit identification band',()=>{
+  for(const id of ['mlrs','rockets','incendiary']){
+    const {view,fire,launches}=scene();
+    const rounds:ShellLook[]=[];
+    view.fx.proj.shell=(...args:Parameters<Fx3D['proj']['shell']>)=>rounds.push(args[10]);
+    const p=projectile('rocket',id);
+    fire(p);
+    assert.equal(launches[0][6],id==='mlrs'?'split':'standard');
+    p.x+=.34;
+    p.progress+=.02;
+    const {motor}=fire(p);
+    assert.equal(motor.plumeLimit,0);
+    assert.equal(rounds.length,1);
+    assert.equal(rounds[0].pat,id==='mlrs'?SHELL_PAT.mlrs:SHELL_PAT.rocket);
+    assert.deepEqual(rounds[0].glow,[0,0,0]);
+  }
 });
 
 test('the motor case, unfolding vanes and powered plume share the same moving nozzle', () => {

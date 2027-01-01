@@ -3,7 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 // A motor uses the same instanced shell pass as ballistic ammunition.
 // Local +X points downrange. Length and diameter scale independently.
-export const MOTOR_PAINT = { rocket: 5, guided: 7 } as const;
+export const MOTOR_PAINT = { rocket: 5, guided: 7, mlrs: 13 } as const;
 
 /** Recessed nozzle, boat tail, constant-diameter motor, fuze seat and
  * seeker dome. Keep the lathe indexed even when drawing a full salvo. */
@@ -46,16 +46,17 @@ export function motorGeometry(): THREE.BufferGeometry {
 // captive length. Once the tail clears, it carries the deployment stroke.
 // A flat on the 16-sided cylinder lies .490 diameters from the axis.
 export const deployVanes = /* glsl */ `
-if (iBand.w == ${MOTOR_PAINT.rocket}.0 || iBand.w == ${MOTOR_PAINT.guided}.0) {
+bool unguided = iBand.w == ${MOTOR_PAINT.rocket}.0 || iBand.w == ${MOTOR_PAINT.mlrs}.0;
+if (unguided || iBand.w == ${MOTOR_PAINT.guided}.0) {
   if (part > .5) {
     bool forward = part > 1.5;
-    float open = forward && iBand.w == ${MOTOR_PAINT.rocket}.0 ? 0.0 :
+    float open = forward && unguided ? 0.0 :
       smoothstep(forward ? .23 : .0, forward ? 1.0 : .82, iGlow.w);
     float radial = length(position.yz);
     float folded = max(0.0, radial - .472) * (1.0 - open);
     transformed.yz *= 1.0 - folded / radial;
     transformed.x += folded * .137;
-  } else if (iBand.w == ${MOTOR_PAINT.rocket}.0) {
+  } else if (unguided) {
     transformed.yz *= 1.0 - .51 * smoothstep(.267,.5,position.x);
   }
 }`;
@@ -78,7 +79,9 @@ export const motorFinish = /* glsl */ `
     diffuseColor.rgb = mix(diffuseColor.rgb,vec3(.503,.468,.366),shCeramic);
   }
   float nozzle = 1.0 - smoothstep(-.474,-.436,shX);
-  shM = shellBand(shX,.188,.013,shPixel) * (1.0 - shFin);
+  // A broad yellow identification band stays visible on cold MLRS
+  // rounds crossing the train roof before the motor ignites.
+  shM = shellBand(shX,.188,shPat == ${MOTOR_PAINT.mlrs} ? .052 : .013,shPixel) * (1.0 - shFin);
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.31,.33,.33), clamp(ferrule,0.0,1.0));
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.051,.063,.078), max(shFin,nozzle));
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.012,.036,.049), shLens);

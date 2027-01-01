@@ -48,7 +48,7 @@ test('cold ejection scales with pressure and bore without a hot particle on the 
   const gas=(load:number,diameter:number)=>{
     const samples:number[][]=[];
     const rig={lod:1,windX:0,windZ:0,alpha:{emit:(...args:number[])=>samples.push(args)}};
-    Fx3D.prototype.launch.call(rig as unknown as Fx3D,4,1,2,.6,0,diameter,1,load,.8);
+    Fx3D.prototype.launch.call(rig as unknown as Fx3D,4,1,2,.6,0,diameter,'standard',load,.8);
     const [leading,collar,left,right]=samples;
     assert.deepEqual(leading.slice(0,3),[4,1,2]);
     assert.ok(leading[4]>0 && leading[4]>collar[4]);
