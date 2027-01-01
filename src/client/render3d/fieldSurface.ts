@@ -87,6 +87,22 @@ export class FieldSurface {
     return out.set(this.height(x-span,z)-this.height(x+span,z), 2*span,
       this.height(x,z-span)-this.height(x,z+span)).normalize();
   }
+
+  /** First visible contact on a ground ray. Each metre of horizontal
+   * travel can close the gap by at most eight centimetres, even at a
+   * triangle edge. Start above the tallest rise and step by that bound
+   * so a low-angle pick cannot jump over the near lip into the valley. */
+  pick(o: Vector3, d: Vector3, far: number) {
+    const approach = .08 * Math.hypot(d.x,d.z) - d.y;
+    if (approach <= 0 || (o.y > 1 && d.y >= 0)) return far;
+    let t = o.y <= 1 ? 0 : (1-o.y)/d.y;
+    for (let i=0; i<96 && t<far; i++) {
+      const gap = o.y + d.y*t - this.height(o.x+d.x*t,o.z+d.z*t);
+      if (gap < .00001) return t;
+      t += gap/approach;
+    }
+    return far;
+  }
 }
 
 // Per-view bindings. A flat flight deck needs no elevation texture.

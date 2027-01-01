@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Mesh, Raycaster, Vector3 } from 'three';
+import { Mesh, Raycaster, PerspectiveCamera, Vector2, Vector3 } from 'three';
 import { FieldSurface, HeightBinding } from '../src/client/render3d/fieldSurface.ts';
 import { gradedField } from '../src/client/proto3d/terrain3d.ts';
+import { FieldView3D } from '../src/client/render3d/FieldView3D.ts';
 import { STANDARD_FIELD } from '../src/shared/grid.ts';
 import { TUG } from '../src/shared/tug.ts';
 
@@ -61,4 +62,28 @@ test('switching to a level deck clears the vertex sampler without sharing state 
   a.setSurface(null);
   assert.equal(a.uniforms.fieldHeights.value,null);
   assert.equal(a.uniforms.fieldExtent.value.length(),0);
+});
+
+test('field cameras pick the drawn slope, including a low forward ray and an aircraft above it', () => {
+  const surface=new FieldSurface('plains',STANDARD_FIELD);
+  for (const viewerSide of [0,1]) for (const tiltOn of [true,false]) for (const yaw of [-.64,1.73]) {
+    const camera=new PerspectiveCamera(32);
+    const view=Object.assign(Object.create(FieldView3D.prototype),{
+      surface,camera,cam:{cx:34,cy:46,k:51,minK:5,yaw},camAt:[],cssW:864,cssH:486,
+      tiltOn,viewerSide,battle:{},lowTake:0,minTakePitch:0,lensHeight:0,
+      ndc:new Vector2(),ray:new Raycaster(),v3:new Vector3(),
+    });
+    const x=viewerSide ? 62 : 34;
+    for (let j=-3; j<=3; j++) for (let i=-5; i<=5; i++) {
+      const a=view.worldToScreen(x+i,46+j), p=view.screenToWorld(a.x,a.y);
+      assert.ok(Math.hypot(p.x-x-i,p.y-46-j)<.0001);
+    }
+    const air=new Vector3(x,2.9,46).project(camera);
+    const p=view.screenToWorld(432*(air.x+1),243*(1-air.y),2.9);
+    assert.ok(Math.hypot(p.x-x,p.y-46)<.00001);
+  }
+  const eye=new Vector3(4,.44,46), forward=new Vector3(1,0,0);
+  const t=surface.pick(eye,forward,300);
+  assert.ok(t<24 && Math.abs(surface.height(t+4,46)-.44)<.0001);
+  assert.equal(surface.pick(eye,new Vector3(0,1,0),300),300);
 });

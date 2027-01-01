@@ -406,7 +406,7 @@ export function rockGeometry(seed: number, flat: number): THREE.BufferGeometry {
 
 /** Broken, partly buried strips along the shoulders of the haul roads and
  * smaller windrows in open country. One batch, low enough for tyres to cross. */
-function scree(w: number, h: number, seed: number, biome: Biome) {
+function scree(w: number, h: number, seed: number, biome: Biome, surface?: FieldSurface) {
   const r = rng(seed + 341), n = Math.ceil(w * h * .12);
   const geo = new THREE.IcosahedronGeometry(1, 1);
   const pos = geo.attributes.position;
@@ -434,6 +434,7 @@ function scree(w: number, h: number, seed: number, biome: Biome) {
     const radius = (.055 + r() * .16) * (1 - .1 * (i % 7));
     const d = (r() - .5) * 2.8;
     p.set(x + d * Math.cos(angle), -.006, z + d * Math.sin(angle) + (r()-.5)*.5);
+    if (surface) p.y += surface.height(p.z+h/2, w/2-p.x);
     q.setFromAxisAngle(up, angle + r()*.6);
     scale.set(radius, radius * .34, radius * (.45 + r()*.4));
     batch.setMatrixAt(i, m.compose(p, q, scale));
@@ -532,7 +533,7 @@ export function buildTerrain(w: number, h: number, opts: TerrainOpts = {}): Terr
     group.add(chips);
   }
   if (works) group.add(landmarks(works === 'bastion' ? 'basin' : works, w, h));
-  if (works) group.add(scree(w, h, seed, works));
+  if (works) group.add(scree(w, h, seed, works, opts.surface));
   if (opts.props === false) return { group, ground };
 
   const r = rng(seed + 11);

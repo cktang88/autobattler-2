@@ -31,6 +31,8 @@ export function arrivingPlate(rig:Rig, lock:ArmorSocket,
  * every shot merely because it sticks out farther than the glacis. A weapon
  * actually crossing the chosen line can still catch the round. */
 export function exposedPlate(rig:Rig, from:Vector3,ceiling?:number,gun?:Rig['turrets'][number],heading=0) {
+  // Simulation firing lanes are relative to the receiver's footing.
+  if (ceiling!==undefined && rig.surface) ceiling+=rig.surface.height(rig.root.position.x,rig.root.position.z);
   const parts=rig.tpl.solids;
   let body=nearestPlate(parts,rig,from,closest,-1,ceiling);
   // A gunship abreast of a shoulder may only be able to reach the hip.
@@ -79,7 +81,7 @@ export class PlateTarget {
     old?.pose(rig);
     const root=rig.root;
     const offset=ray.subVectors(from,root.position);
-    const reachable=old && (ceiling===undefined || old.point.y<=ceiling);
+    const reachable=old && (ceiling===undefined || old.point.y<=ceiling+(rig.surface?.height(root.position.x,root.position.z)??0));
     if(reachable && (this.last===tick || (tick<this.next &&
       this.side.distanceToSquared(offset)<.64 && Math.cos(root.rotation.y-this.heading)>.997)))return old;
 

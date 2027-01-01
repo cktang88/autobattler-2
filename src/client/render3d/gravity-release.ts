@@ -17,7 +17,7 @@ export function dropSurface(rig:Rig,x:number,z:number,shielded:boolean) {
     const distance=shieldEntry(rig,x-c.x,sky.y-c.y,z-c.z,0,-1,0);
     if(Number.isFinite(distance))return {height:sky.y-distance,mesh:-1};
   }
-  road.set(x,0,z);
+  road.set(x,rig.surface?.height(x,z)??0,z);
   const mesh=surfaceStop(rig.tpl.solids,rig,sky,road,false);
   return mesh<0 ? null : {height:road.y,mesh};
 }
