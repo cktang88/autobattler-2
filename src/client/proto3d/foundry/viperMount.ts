@@ -14,11 +14,14 @@ export function viperBearing(hang:number,height:number,breadth:number,far:boolea
   // The wing guns have enough room above the swept receiver (.51)
   // for a complete turntable. Cut a rising throat into the lower chin
   // shoe to let the AC40's feed rise between its two cheek webs.
+  const clipped=deck<=.51;
   const ring=(level:number,r:number,cut:number):Point[]=>{
     const n=far?14:32;
     return Array.from({length:n},(_,i)=>{
-      const a=(i+.5)*Math.PI*2/n;
-      return [Math.min(deck>.51?r:cut,r*Math.sin(a)),level*seat,r*Math.cos(a)];
+      // Fan the caps from the curved side so even the coarse ring
+      // cannot form zero-area triangles along the flat throat.
+      const a=(i+.5)*Math.PI*2/n+(clipped?Math.PI:0);
+      return [Math.min(clipped?cut:r,r*Math.sin(a)),level*seat,r*Math.cos(a)];
     });
   };
   shell('steel',[ring(.815,.358,.064),ring(.849,.397,.087),ring(.98,.398,.168),ring(1,.36,.183)]);

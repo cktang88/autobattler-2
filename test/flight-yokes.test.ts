@@ -30,7 +30,8 @@ test('clipped turntables supply unit normals before distant simplification',()=>
   // when the simplifier collapses an edge, blacking out distant aircraft.
   const normal=new T.Vector3();
   for(const [id] of fits)for(const far of [false,true]){
-    const fork=ventralBearing(id,.108,6,1,far)!;
+    // The single Viper chin gun has a clipped race, unlike its wing pair.
+    const fork=id==='gunship'?ventralBearing(id,.116,4,1,far)!:ventralBearing(id,.108,6,1,far)!;
     fork.traverse(part=>{
       if(!(part instanceof T.Mesh))return;
       const normals=part.geometry.attributes.normal;
