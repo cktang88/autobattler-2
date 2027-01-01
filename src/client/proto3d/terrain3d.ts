@@ -1,4 +1,5 @@
 import { groundSkin, skinDeclarations, skinFragment } from './groundSkin.ts';
+import { deckDeclarations, rainFilm, rippleNormal, deckGlimmer } from './deckWater.ts';
 import { sunScale, readSun, groundFilter, groundLights } from './groundShadow.ts';
 import { rangeLights, rangeLightFragment } from './rangeLights.ts';
 import { ejecta } from './ejecta.ts';
@@ -270,14 +271,18 @@ export function applyRelief(m: THREE.MeshStandardMaterial, biome: Biome): void {
   }
   const skin = groundSkin(biome, () => { reliefRevision++; });
   const strata=layer;
-  const drift={value:0};
-  m.onBeforeRender=()=>{drift.value=(performance.now()*.000018)%2;};
+  const deck=biome==='bastion', drift={value:0}, clock={value:0};
+  m.onBeforeRender=(_renderer,scene)=>{
+    clock.value=scene.userData.fieldTime??performance.now()*.001;
+    drift.value=(clock.value*.018)%2;
+  };
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, skin);
     if(lights)sh.uniforms.rangeMap={value:lights};
     sh.uniforms.detailMap = scan;
     sh.uniforms.fieldMask=strata;
     sh.uniforms.cloudDrift=drift;
+    if(deck)sh.uniforms.rainClock=clock;
     sh.uniforms.strataColors={value:theatre[biome].map(c=>new THREE.Color(c))};
     sh.uniforms.scanMean = { value: new THREE.Vector3(...scans[biome]) };
     sh.uniforms.scanScale = { value: biome === 'bastion' ? 0.73 : 1 };
@@ -299,6 +304,7 @@ export function applyRelief(m: THREE.MeshStandardMaterial, biome: Biome): void {
         ${skinDeclarations}
         ${lights?'uniform sampler2D rangeMap;':''}
         uniform sampler2D fieldMask;
+        ${deck?deckDeclarations:''}
         uniform vec3 strataColors[3];
         uniform float cloudDrift;
         uniform sampler2D detailMap; uniform vec3 scanMean; uniform float scanScale;`)
@@ -390,6 +396,7 @@ export function applyRelief(m: THREE.MeshStandardMaterial, biome: Biome): void {
         diffuseColor.rgb=max(surface*exposure,vec3(.002));
         vec2 slope = (bed.rb + grit.rb * rot * 0.82) * scanScale * (1.0 - distanceFade * 0.4);
         ${skinFragment}
+        ${deck?rainFilm:''}
         ${lights?rangeLightFragment:''}`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
         // Dark wind-scoured basalt is still rough and dry. Only liquid
@@ -399,7 +406,8 @@ export function applyRelief(m: THREE.MeshStandardMaterial, biome: Biome): void {
         float dryFloor=isDeck>.5 ? .31 : (frozen ? .47 : grassland ? .43 : .77);
         roughnessFactor = clamp(grain-moisture*.39-glossPatch,dryFloor,1.0);`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
-        normal = normalize(normal + (vEast * slope.x + cross(normal, vEast) * slope.y) * 1.28);`)
+        normal = normalize(normal + (vEast * slope.x + cross(normal, vEast) * slope.y) * 1.28);
+        ${deck?rippleNormal:''}`)
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
         {
           // Grazing sunlight can blow out an entire puddle. Roll off only
@@ -408,9 +416,10 @@ export function applyRelief(m: THREE.MeshStandardMaterial, biome: Biome): void {
           vec3 glint = reflectedLight.directSpecular;
           float peak = max(glint.r, max(glint.g, glint.b));
           reflectedLight.directSpecular /= 1. + mix(2.4,3.5,isDeck) * peak;
-        }`);
+        }
+        ${deck?deckGlimmer:''}`);
   };
-  m.customProgramCacheKey = () => lights?'groundStrata8Bastion':'groundStrata8';
+  m.customProgramCacheKey = () => lights?'groundStrata9LitDeck':deck?'groundStrata9Deck':'groundStrata9';
 }
 
 export function rockGeometry(seed: number, flat: number): THREE.BufferGeometry {

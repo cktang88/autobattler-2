@@ -72,7 +72,7 @@ function waterMaterial(shore: THREE.Texture, surface: THREE.Texture, locks: bool
         #endif`);
   };
   m.customProgramCacheKey = () => locks ? 'bakedwater12-locks' : 'bakedwater12';
-  m.onBeforeRender = () => { time.value = performance.now() / 1000; };
+  m.onBeforeRender = (_renderer,scene) => { time.value = scene.userData.fieldTime??performance.now()*.001; };
   return m;
 }
 
