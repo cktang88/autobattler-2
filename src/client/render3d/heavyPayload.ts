@@ -33,20 +33,21 @@ export function spreadSalvo(nose: Vector3, lane: Vector3, clearance: number, pro
 
 /** Gas from the two ejector shoes, or the pressure seal at a battery cell.
  * No light, flames or glowing streaks until the departing motor is clear. */
-export function purgeLauncher(fx: Fx3D, motor: Booster, x: number, y: number, z: number) {
+export function purgeLauncher(fx: Fx3D, motor: Booster, x: number, y: number, z: number, load:number) {
   const { alpha, lodN, windX, windZ } = fx.emitters;
   const { length, diameter: d, direction: dir, exposed } = motor;
+  const pressure=gasScale(load,exposed ? 4 : 1.85);
   const k = Math.hypot(dir.x, dir.z) || 1;
   const sx = -dir.z/k, sz = dir.x/k;
   const n = exposed ? lodN(5) : 1;
   for (let side = -1; side <= 1; side += 2) for (let i = 0; i < n; i++) {
     const station = exposed ? length * (i % 2 ? .7 : .35) : 0;
     const outward = d * side * (exposed ? .69 : .48);
-    const cross = side * (exposed ? random(2.5,5.4) : 1.6);
-    const forward = exposed ? random(.1,1.95) : 2.22;
+    const cross = side * (exposed ? random(2.5,5.4) : 1.6)*pressure;
+    const forward = (exposed ? random(.1,1.95) : 2.22)*pressure;
     alpha.emit(x - dir.x*station + sx*outward, y - dir.y*station, z - dir.z*station + sz*outward,
       windX + dir.x*forward + sx*cross, dir.y*forward + random(-.67,.29), windZ + dir.z*forward + sz*cross,
-      exposed ? random(.55,1.04) : .31, d*.83, d*(exposed ? 4.9 : 5.6), -side*1.8, 2.44, .46, 1+(i&1), exposed ? steam : boundary);
+      exposed ? random(.55,1.04) : .31, d*.83, d*(exposed ? 4.9 : 5.6)*pressure, -side*1.8, 2.44, .46, 1+(i&1), exposed ? steam : boundary);
   }
 }
 
@@ -90,6 +91,23 @@ export function payloadWake(fx: Fx3D, rec: Wake, x: number, y: number, z: number
   rec.ex+=dx*k; rec.ey+=dy*k; rec.ez+=dz*k;
 }
 
+/** The primer catches on the moving nozzle, never on the pod. Use a
+ * fresh, short exposure each frame so a fast motor can't leave a light
+ * hanging in space. Don't replay the flash on a camera cut downrange. */
+export function lightMotor(fx:Fx3D, motor:Booster, x:number,y:number,z:number, age:number,dt:number,expansion:number) {
+  const {diameter:d,plumeLimit:gap}=motor;
+  if (gap<d*.5 || gap>motor.length*3.5) return;
+  const first=motor.ignitionAge===undefined;
+  const t=(age-(motor.ignitionAge??=age))/(.064+Math.min(.065,d*.42));
+  if(t>=1 || t<0)return;
+  const flare=(.046+4.57*d)*expansion;
+  const peak=Math.min(gap*1.7,flare);
+  fx.glow(x,y,z,peak*(1-t*t),dt*1.34,RAMPS.ignition);
+  if(first && (fx.lod>.65 || flare>.51)){
+    fx.emitters.lights.pulse(fx.eye,x,y,z,.42+flare*1.93,.076,0xffbd85,Math.min(1.18,.24+flare*.82)*fx.hdr);
+  }
+}
+
 /** The nozzle, shock cells and cooling wake move with the missile. Clamp
  * every visible part to the distance behind the rocket cleared by Booster. */
 export function rocketMotor(fx: Fx3D, rec: Wake, motor: Booster, strategic: boolean, x: number, y: number, z: number,
@@ -109,13 +127,12 @@ export function rocketMotor(fx: Fx3D, rec: Wake, motor: Booster, strategic: bool
   const core = Math.min(len*.77,d*(strategic?2.56:1.87)*expansion);
   proj.round(a-dx*core,b-dy*core,c-dz*core,a,b,c,width*.64,ignite*1.47,ignite*1.2,ignite*.98,gap-core);
   const peak = Math.min(len*.38,d*.72);
-  fx.glow(a-dx*peak,b-dy*peak,c-dz*peak,Math.min(gap,d*(strategic ? 2.53 : 1.8))*ignite,dt*1.86,RAMPS.exhaust);
+  fx.glow(a-dx*peak,b-dy*peak,c-dz*peak,Math.min(gap,d*(strategic ? 2.53 : 1.8)*expansion)*ignite,dt*1.49,RAMPS.exhaust);
   const back = Math.min(len*.71,1.75*d);
   const tx=a-dx*back, ty=b-dy*back, tz=c-dz*back;
   if (!motor.lit) {
     motor.lit=true;
     rec.ex=tx; rec.ey=ty; rec.ez=tz;
-    if (strategic) fx.emitters.lights.pulse(fx.eye,a,b,c,4.9,.38,0xffb067,.8*gain);
   }
   payloadWake(fx,rec,tx,ty,tz,strategic?'booster':'salvo',expansion);
 }

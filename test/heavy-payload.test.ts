@@ -4,8 +4,8 @@ import { Vector3 } from 'three';
 import { Booster } from '../src/client/render3d/booster.ts';
 import { FieldView3D } from '../src/client/render3d/FieldView3D.ts';
 import { BlastExposure } from '../src/client/render3d/combatTiming.ts';
-import { batteryLane, rocketMotor, spreadSalvo } from '../src/client/render3d/heavyPayload.ts';
-import type { Fx3D } from '../src/client/render3d/fx3d.ts';
+import { batteryLane, lightMotor, rocketMotor, spreadSalvo } from '../src/client/render3d/heavyPayload.ts';
+import { Fx3D } from '../src/client/render3d/fx3d.ts';
 
 test('the sixteen battery paths separate after the tube and meet at the actual target', () => {
   const lanes=new Set<string>();
@@ -43,6 +43,41 @@ function recorder() {
   } as unknown as Fx3D;
   return {fx,samples,flames,stains,jets,bands,stages};
 }
+
+test('cold ejection scales with pressure and bore without a hot particle on the rail', () => {
+  const gas=(load:number,diameter:number)=>{
+    const samples:number[][]=[];
+    const rig={lod:1,windX:0,windZ:0,alpha:{emit:(...args:number[])=>samples.push(args)}};
+    Fx3D.prototype.launch.call(rig as unknown as Fx3D,4,1,2,.6,0,diameter,1,load,.8);
+    const [leading,collar,left,right]=samples;
+    assert.deepEqual(leading.slice(0,3),[4,1,2]);
+    assert.ok(leading[4]>0 && leading[4]>collar[4]);
+    assert.ok(left[5]<0 && right[5]>0);
+    return leading[8];
+  };
+  assert.ok(gas(.9,.055)>gas(.3,.055));
+  assert.ok(gas(.9,.12)>gas(.9,.055));
+});
+
+test('the ignition transient follows the separating motor and does not replay downrange',()=>{
+  const sample=(expansion:number,d:number)=>{
+    const {fx}=recorder(), glows:number[][]=[], lights:number[][]=[];
+    fx.glow=(x,y,z,size)=>{glows.push([x,y,z,size]);};
+    fx.emitters.lights.pulse=(_eye,x,y,z,r)=>{lights.push([x,y,z,r]);};
+    const motor=new Booster(undefined,0,0,new Vector3(),new Vector3(1,0,0),1,d);
+    for(const [gap,age] of [[0,.02],[.4*d,.03],[.6,.07],[.8,.09],[1,.26],[3,.5]]){
+      motor.plumeLimit=gap;
+      lightMotor(fx,motor,gap,2,3,age,1/60,expansion);
+    }
+    assert.deepEqual(glows.map(g=>g.slice(0,3)),[[.6,2,3],[.8,2,3]]);
+    assert.equal(lights.length,1);
+    assert.equal(lights[0][0],.6);
+    assert.ok(glows[0][3]>glows[1][3]);
+    return glows[0][3];
+  };
+  assert.ok(sample(1.27,.1)>sample(.85,.1));
+  assert.ok(sample(1.1,.1)>sample(1.1,.05));
+});
 
 test('both powered plumes and hot cores terminate at the moving nozzle and respect separation', () => {
   for(const strategic of [true,false]){

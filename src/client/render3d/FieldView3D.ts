@@ -14,7 +14,7 @@ import { fitToolStroke, seatTool, toolPlate } from './toolReach.ts';
 import { flakCurtain, flakStandoff, graze, pressureWake, spall, ventGas } from './kinetic.ts';
 import { Booster } from './booster.ts';
 import { MotorApproach, TerminalRun, approachGap, motorStep, steerMotor } from './motorApproach.ts';
-import { batteryLane, breechBlast, incendiaryHit, nuclearHit, payloadWake, purgeLauncher, rocketMotor, salvoHit, splitCarrier, spreadSalvo } from './heavyPayload.ts';
+import { batteryLane, breechBlast, incendiaryHit, lightMotor, nuclearHit, payloadWake, purgeLauncher, rocketMotor, salvoHit, splitCarrier, spreadSalvo } from './heavyPayload.ts';
 import { GravityRelease, dispenserCell } from './gravity-release.ts';
 import { gravityRoll, STORE_FINISH, vaneDeployment } from './gravityBody.ts';
 import { discharge, readElectrodes, teslaCharge, type ArcContact } from './discharge.ts';
@@ -2823,11 +2823,12 @@ export class FieldView3D implements BattleView {
             rec.approach=new MotorApproach(p,victim,body,_v3.set(sx,y0,sz0),hEnd);
           }
           if (!this.offscreen(sx, sz0, 3)) {
-            if (staged) purgeLauncher(this.fx,rec.motor,sx,y0,sz0);
+            const load=st.s*st.plume;
+            if (staged) purgeLauncher(this.fx,rec.motor,sx,y0,sz0,load);
             // Ejector gas escapes the tube mouth or the heel of the shoe.
             // An exposed store's muzzle marker sits at the seeker tip.
             const back = rec.motor.exposed ? rec.motor.length * .85 : 0;
-            this.fx.launch(sx-rec.dx*back, y0-rec.dy*back, sz0-rec.dz*back, rec.dx, rec.dz, rec.motor.diameter, kind, rec.dy);
+            this.fx.launch(sx-rec.dx*back, y0-rec.dy*back, sz0-rec.dz*back, rec.dx, rec.dz, rec.motor.diameter, kind, load, rec.dy);
           }
         }
       }
@@ -3181,6 +3182,7 @@ export class FieldView3D implements BattleView {
           proj.shell('rocket', bx(center), by(center), bz(center), dx, dy, dz, L, D,
             missile ? rec.seed : rec.seed + age * 7, look, 1, motor.visible, motor.deployment);
           if (motor.plumeLimit <= 0) break;
+          lightMotor(this.fx,motor,bx(L),by(L),bz(L),age,dt,spread);
           if (nuke || rec.lane) {
             rocketMotor(this.fx,rec,motor,nuke,X,H,Z,q,age,dt,spread);
             break;

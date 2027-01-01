@@ -26,6 +26,9 @@ export class Booster {
   deployment = 0;
   plumeLimit = 0;
   lit = false;
+  /** Flight age at the first clear ignition. Separate from the wake
+   * cursor, which must follow even a barely exposed exhaust. */
+  ignitionAge?: number;
 
   constructor(rig: Rig | undefined, mount: number, tube: number, origin: Vector3, launch: Vector3,
               length: number, diameter: number, simX = origin.x, simZ = origin.z) {

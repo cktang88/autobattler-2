@@ -64,6 +64,7 @@ export const RAMPS = {
   // Most of its opacity develops downstream as it mixes with cold air.
   motorVapor: [0.56, 0.55, 0.49, 0.078, 0.47, 0.49, 0.51, 0.24, 0.43, 0.45, 0.5, 0],
   exhaustSmoke: [0.72, 0.77, 0.82, 0.66, 0.58, 0.6, 0.62, 0.37, 0.45, 0.45, 0.44, 0],
+  ejector: [.84,.89,.93,.84, .61,.65,.68,.44, .41,.43,.46,0],
   /** flipbook fireball tint: the atlas carries the temperature, this sets the hue and brightness */
   fireball: [3.85, 1.57, 0.32, 1, 2.9, 0.83, 0.105, 1, 1.4, 0.29, 0.02, 0],
   /** explosion smoke: fades in while the fire burns, lingers grey-brown, lit by the sun */
@@ -1984,7 +1985,9 @@ export class Fx3D {
         const swirl = Math.sin(phase), cross = Math.cos(phase);
         // A dropped frame widens sampling intervals. Do not let one
         // missed sample inflate a rocket plume to the width of its wing.
-        const radius = Math.min(size*.35,Math.max(1.74*spacing, size * (heavy ? .26 : guided ? .087 : .172)));
+        // Neighbouring samples must overlap through the soft edge of the
+        // sprite. Too little overlap produces a string of round puffs.
+        const radius = Math.min(size*.42,Math.max(2.52*spacing, size * (heavy ? .26 : guided ? .132 : .172)));
         const life = (heavy ? 1.75 : guided ? 0.81 : 1.04) * (1 + swirl * 0.19);
         this.alpha.emit(x, y, z, this.windX * 0.62 + cross * radius * 0.52, 0.07 + swirl * radius * 0.3,
           this.windZ * 0.62 - swirl * radius * 0.49, life, radius * .89, radius * (1.97 + 0.41 * cross),
@@ -2557,14 +2560,22 @@ export class Fx3D {
 
   /** Cold launch. A brief puff of ejector gas escapes at the mouth.
    * Exhaust and light are attached to the nozzle after full separation. */
-  launch(x: number, y: number, z: number, dx: number, dz: number, diameter: number, kind: 0 | 1 | 2, dy = 0): void {
+  launch(x: number, y: number, z: number, dx: number, dz: number, diameter: number, kind: 0 | 1 | 2, load:number, dy = 0): void {
     // Cold gas only. The leading puff travels with the case while its
     // lower-pressure collar lingers at the cell and peels away on the wind.
-    const d = Math.max(.024,diameter), speed = Math.min(3.7, d * 24);
+    const d = Math.max(.024,diameter), pressure=gasScale(load,kind===2 ? 1.85 : .6);
+    const size = (.027 + d)*pressure, speed = Math.min(4.6, .51 + size*19);
     this.alpha.emit(x, y, z, dx*speed + this.windX*.26, dy*speed + .11, dz*speed + this.windZ*.26,
-      kind === 2 ? .34 : .23, d*1.39, d*4.3, .84, .58, .05, 1, RAMPS.exhaustSmoke);
+      kind === 2 ? .34 : .23, size*1.58, size*5.1, .84, .58, .05, 1, RAMPS.ejector);
     this.alpha.emit(x, y, z, dx*speed*.23 + this.windX, dy*speed*.23 + .095, dz*speed*.23 + this.windZ,
-      .33, d*1.72, d*5.4, -.73, .94, .06, 1, RAMPS.vapor);
+      .33, size*1.63, size*5.76, -.73, .94, .06, 2, RAMPS.exhaustSmoke);
+    // The two lips shed cold vapour sideways as the seal breaks. No
+    // point light or burning particles until the motor is clear.
+    if (this.lod>.65) for (let side=-1;side<=1;side+=2) {
+      const v=side*speed*.62;
+      this.alpha.emit(x-dz*d*.42*side,y,z+dx*d*.42*side,dx*speed*.4-dz*v,dy*speed*.4+.19,dz*speed*.4+dx*v,
+        .184,size*1.13,size*3.63,side*2.8,1.37,.28,side>0?1:2,RAMPS.ejector);
+    }
   }
 
   /** a soft dark spot on the ground under an airborne round, for one frame (dt) */
