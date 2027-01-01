@@ -131,6 +131,31 @@ test('a duel needs visible opponents, a clear flank and a stationary line of fir
   for(let i=0;i<110;i++) assert.deepEqual(a.next(),b.next());
 });
 
+test('a moving Raider firing past a dying Skyguard gets a clear shoulder shot',()=>{
+  // Bastion at tick 642 after suppression. The Skyguard dies five ticks
+  // later, too soon to carry even the shortest take.
+  const skyguard=Object.assign(actor(1,46.57,41.45,2,1),{hp:2.77,maxHp:619});
+  const raider=actor(2,79.68,44.71,1,1), target=actor(3,71.6,54.1,2);
+  const next=firstTake([actor(0,12,80,1),skyguard,raider,target,actor(4,52.7,46.7,1)]);
+  skyguard.mounts[0].target=4;
+  raider.moving=true;
+  Object.assign(raider.mounts[0],{target:target.id,flash:.4});
+  const start=next();
+  assert.ok(start.cut && start.x>73 && start.x<80);
+  const f=span/start.zoom;
+  assert.ok(f<7 && start.lift>0,'the approaching shooter should fill the foreground');
+  const right=(a:Actor)=>(a.x-start.x)*Math.cos(start.yaw)+(a.y-start.y)*Math.sin(start.yaw);
+  assert.ok(right(raider)*right(target)<0,'the firing line should cross the shot');
+  for(let i=0;i<57;i++){
+    if(i===5) skyguard.alive=false;
+    raider.x-=.06;
+    raider.y+=.03;
+    const shot=next();
+    assert.ok(!shot.cut && shot.zoom>=start.zoom);
+    assert.ok(Math.hypot(shot.x-raider.x,shot.y-raider.y)<3.2);
+  }
+});
+
 test('a continuous move out of a hull-constrained zoom does not kick when the cap releases',()=>{
   let probes=0;
   const next = firstTake([actor(0,44,52,5),actor(1,49,50,2)],()=>{probes++;});

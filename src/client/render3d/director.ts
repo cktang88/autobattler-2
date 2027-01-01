@@ -34,8 +34,8 @@ interface Shot {
 }
 const lowStart = 2.41;
 const lowRate = .036;
-const duelReach = .35, duelPan = .08, duelPullback = .11;
-const duelSweep = (age:number) => 1.19 - age*.052;
+const broadside = {reach:.35, pan:.08, pullback:.11, sweep:(age:number)=>1.19-age*.052};
+const pursuit = {reach:.15, pan:.10, pullback:.27, sweep:(age:number)=>.6-age*.046};
 const halfOrbit = lowRate*takeLength*.5;
 const orbitMid = lowStart - halfOrbit;
 const revealDepth = .62;
@@ -75,7 +75,7 @@ export class BattleDirector {
   private aim = 0;
   private takes = 0;
   private flank = false;
-  private duel?: {reach:number; zoom:number};
+  private duel?: {reach:number; zoom:number; lens:typeof broadside};
   private low = false;
   private reveal = 0;
   private framing = {field:0, minField:0, lift:0};
@@ -91,7 +91,7 @@ export class BattleDirector {
   private readonly flankAngle = .94;
 
   private sweepAngle(age: number) {
-    if (this.duel) return duelSweep(age);
+    if (this.duel) return this.duel.lens.sweep(age);
     if (this.low) return lowStart - age*lowRate;
     if (this.flank) return this.flankAngle + .14 - age*.039;
     // Open out toward the firing arm as the camera moves closer.
@@ -202,28 +202,30 @@ export class BattleDirector {
     return {cost:haze + 3*rise + .15*crowd + overlap, pitch:crowd>1 ? Math.min(.14,.05*crowd) : 0};
   }
 
-  /** Hold a short, reciprocal ground exchange across the frame. Aim a
-   * little nearer the shooter to compensate for perspective, then ease
-   * in behind it. Fix the marks before the first frame of the take. */
+  /** Stage a short exchange across the frame. When a light attacker
+   * closes the gap, follow over its shoulder so the target can move
+   * in depth. Lock the framing before either side switches targets. */
   private planDuel(lead: SimUnit, cast: readonly {unit:SimUnit}[], side:number, slot:number) {
     const scene=this.scene;
-    if (!scene || this.takes<2 || lead.moving || lead.flying || lead.stats.size>2) return false;
+    if (!scene || this.takes<2 || lead.flying || lead.stats.size>2) return false;
     const id=lead.mounts[slot]?.target, other=cast.find(c=>c.unit.id===id)?.unit;
-    if (!other || other.side===lead.side || other.moving || other.flying || other.stats.size>2 ||
-        !other.mounts.some(m=>m.target===lead.id)) return false;
+    if (!other || other.side===lead.side || other.moving || other.flying || other.stats.size>2) return false;
+    if (lead.moving ? lead.stats.size>1 : !other.mounts.some(m=>m.target===lead.id)) return false;
     const a=scene.hull(lead.id), b=scene.hull(other.id), span=scene.span?.();
     if (!a || !b || !span) return false;
     const dx=other.x-lead.x, dy=other.y-lead.y, range=Math.hypot(dx,dy);
     const extent=Math.max(-a[0],a[1],-a[4],a[5],-b[0],b[1],-b[4],b[5]);
     if (range<3*extent || range>14) return false;
-    const wide=Math.max(4,.64*range + 1.35*extent), lift=.5*Math.max(a[3],b[3]);
+    const lens=lead.moving ? pursuit : broadside;
+    const wide=lead.moving ? Math.max(5,.5*range+.45*extent) : Math.max(4,.64*range+1.35*extent);
+    const lift=.5*(lead.moving ? a[3] : Math.max(a[3],b[3]));
     const approach=(dir:number) => {
       let cost=0, pitch=0;
       for (const t of [0,.5,1]) {
-        const yaw=this.aim + dir*duelSweep(t*takeLength);
+        const yaw=this.aim + dir*lens.sweep(t*takeLength);
         const rx=side*Math.cos(yaw), ry=side*Math.sin(yaw);
-        const field=wide*(1-duelPullback*t), distance=scene.distance(field);
-        const bias=duelReach+duelPan*(1-t), x=lead.x+dx*bias, y=lead.y+dy*bias;
+        const field=wide*(1-lens.pullback*t), distance=scene.distance(field);
+        const bias=lens.reach+lens.pan*(1-t), x=lead.x+dx*bias, y=lead.y+dy*bias;
         pitch=Math.max(pitch,scene.perimeter?.(x,y,-ry,rx,distance,lift)??0);
         for (const {unit} of cast) {
           if (unit===lead || unit===other || unit.stats.size<3 || unit.flying) continue;
@@ -248,9 +250,9 @@ export class BattleDirector {
     const chosen=flip?bSide:aSide;
     if (chosen.pitch>.53) return false;
     if (flip) this.orbit*=-1;
-    this.duel={reach:range*duelReach,zoom:span/(wide*(1-duelPullback))};
+    this.duel={reach:range*lens.reach,zoom:span/(wide*(1-lens.pullback)),lens};
     this.flank=false;
-    this.pan={x:dx*duelPan,y:dy*duelPan};
+    this.pan={x:dx*lens.pan,y:dy*lens.pan};
     this.framing={field:0,minField:0,lift};
     this.minPitch=chosen.pitch;
     return true;
@@ -449,7 +451,10 @@ export class BattleDirector {
         // One exchange is one camera cue. A tank under a continuous
         // cutter can flash on every damage tick while returning fire.
         // Counting both repeatedly steals the take from the projector.
-        const cue=Math.max(firing,Math.min(1,u.hitFlash)*2);
+        // Repeated chip hits on a nearly destroyed scout can otherwise
+        // win the cut and leave a three-second shot of a tiny wreck.
+        const hit = u.stats.size<=2 && u.hp<u.maxHp*.15 ? u.hp/(u.maxHp*.15) : 1;
+        const cue=Math.max(firing,Math.min(1,u.hitFlash)*2*hit);
         const score = .1*u.stats.size + action + cue +
           (u.moving ? .9 : 0) + (u.side===viewer ? .35 : 0) -
           (u.flying ? .9 : 0) - repeat - Math.abs(u.x-FIELD_W/2)*.012;
@@ -621,7 +626,7 @@ export class BattleDirector {
     // so the zoom remains visible on a giant without cropping its gun.
     const progress = ease(this.age/takeLength);
     const wide = this.low ? 0 : this.flank ? progress : 1-progress;
-    const scale = 1 - (this.duel ? duelPullback : pullback)*wide;
+    const scale = 1 - (this.duel?.lens.pullback ?? pullback)*wide;
     const shot: Shot = {
       x: lead.x + sign*reach*Math.sin(this.aim) + wide*this.pan.x,
       y: lead.y - sign*reach*Math.cos(this.aim) + wide*this.pan.y,
