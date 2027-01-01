@@ -165,7 +165,8 @@ test('two identical kinetic weapons hitting together retain their individual pro
       assert.ok(hit.round);
       const p=incoming.get(hit.round.id);
       assert.ok(p);
-      assert.deepEqual(hit.round,{id:p.id,src:p.src,mount:p.mount,angle:p.angle,aimUnit:t.id,shot:p.shot});
+      assert.ok(p.belt && p.belt > 0);
+      assert.deepEqual(hit.round,{id:p.id,src:p.src,mount:p.mount,angle:p.angle,aimUnit:t.id,shot:p.shot,belt:p.belt});
       assert.equal(hit.fuelParcel,undefined);
     }
     return;
