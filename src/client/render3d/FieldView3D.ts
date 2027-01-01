@@ -463,8 +463,8 @@ const LOOK = {
   /** shock mortar: gunmetal finned bomb with a pulsing electric-blue band */
   shock: look([0.13, 0.15, 0.18], [0.3, 0.75, 2.4], SHELL_PAT.pulse),
   mortar: look([0.2, 0.23, 0.13], [0.95, 0.72, 0.08], SHELL_PAT.rings),
-  /** firebomb: a casing already alight, flickering orange-red */
-  fire: look([0.3, 0.05, 0.02], [2.4, 0.8, 0.12], SHELL_PAT.molten, [2.6, 0.9, 0.2]),
+  /** Incendiary mortar. The tracer cup burns behind a sealed payload. */
+  fire: look([.26,.188,.127], [1.14,.237,.038], SHELL_PAT.molten, [2.6,.79,.14]),
   /** cluster cargo shell: dull grey canister, yellow bands */
   cluster: look([0.24, 0.25, 0.22], [1, 0.78, 0.08], SHELL_PAT.rings, [1.6, 0.6, 0.15]),
   /** Dark steel, copper and brass driving bands. Only the base tracer burns white-hot. */
@@ -3084,16 +3084,16 @@ export class FieldView3D implements BattleView {
               baseTrace(len*.5,3.8*d,.26*d,1.39,.67,.215);
               break;
             }
-            case 'firebomb': { // incendiary bomb already alight: a flickering orange-red casing, a flame tongue off the tail, embers
+            case 'firebomb': {
               const d = rec.fitted ? rec.diameter : Math.max(0.13, st.rw * 2), len = d * 2.6;
-              proj.shell('bomb', X, H, Z, dx, dy, dz, len, d, age * 6 + rec.seed, LOOK.fire);
-              if (inTube || flown < len*.5) break;
-              const fl = 1 + .18*Math.sin(rec.seed+age*51), t0 = len * 0.5, t1 = Math.min(flown,t0 + d*2.5*fl*power);
-              proj.exhaust(bx(t1), by(t1), bz(t1), bx(t0), by(t0), bz(t0), d * 0.3 * fl*spread, 1.2, 0.32, 0.05);
+              proj.shell('bomb',X,H,Z,dx,dy,dz,len,d,age*6+rec.seed,LOOK.fire,1,
+                inTube ? Math.min(1,.5+lipDistance/len) : 1);
+              if (inTube || flown<=len*.5) break;
+              const fl=1+.18*Math.sin(rec.seed+age*51), t0=len*.5, t1=Math.min(flown,t0+d*3.46*fl*power);
+              proj.exhaust(bx(t1),by(t1),bz(t1),bx(t0),by(t0),bz(t0),d*.329*fl*spread,1.67,.39,.056);
               const hot=t0+.25*(t1-t0);
-              this.fx.glow(bx(hot), by(hot), bz(hot), .32*spread, dt * 2.2, RAMPS.ember);
-              trailAlong(len * .8, 'firebomb', .85*spread, .2);
-              if (emit && Math.random() < 0.6 * lod) this.fx.trail(bx(len * 0.5), by(len * 0.5), bz(len * 0.5), 'spark', 1.3);
+              this.fx.glow(bx(hot),by(hot),bz(hot),Math.min(t1-t0,d*2.37*spread),dt*1.36,RAMPS.ember);
+              trailAlong(hot,'firebomb',d*5.1*spread,.158);
               break;
             }
             case 'bomb': { // dropped bomb, nose tipping down as it falls, its fins turning it slowly; stun / EMP bombs crackle

@@ -108,3 +108,21 @@ test('skipped frames cannot enlarge a sniper wake and unlit rocket exhaust cools
   assert.ok(scales.every(d=>d<.14));
   for(let i=0;i<20;i++)fx.trail(i*.1,2,1,'rocket',.65,.1);
 });
+
+test('the incendiary mortar burns from the tail and only sheds soot and flecks',()=>{
+  const low=fly('arc','firebomb',19), high=fly('arc','firebomb',235);
+  assert.equal(high.shell[6],low.shell[6]);
+  assert.equal(high.shell[7],low.shell[7]);
+  for(const record of [low,high]){
+    const tail=new Vector3().fromArray(record.shell).addScaledVector(
+      new Vector3().fromArray(record.shell,3),-.5*record.shell[6]);
+    assert.equal(record.samples.length,1);
+    assert.ok(tail.distanceTo(new Vector3().fromArray(record.samples[0],3))<1e-6);
+  }
+  assert.ok(high.samples[0][6]>low.samples[0][6]);
+  const fx={
+    windX:.1,windZ:.2,alpha:{emit:()=>{}},add:{emit:()=>{}},lod:1,hdr:1,
+    fire:{emit:()=>assert.fail('inflamed payload fell off an intact canister')},
+  } as unknown as Fx3D;
+  for(let i=0;i<10;i++)Fx3D.prototype.trail.call(fx,i*.1,2,1,'firebomb',.6,.1,.1,0,0);
+});

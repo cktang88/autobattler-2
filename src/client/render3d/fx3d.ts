@@ -1405,9 +1405,15 @@ if (shPat == 1) { // turned steel, paired driving bands, threaded fuze collar
 ${motorFinish}
 } else if (shPat >= ${STORE_PAINT.iron} && shPat <= ${STORE_PAINT.stunDispenser}) {
 ${gravityFinish}
-} else if (shPat == 6) { // molten: the whole casing flickers with licking flame
-  float fl = 0.5 + 0.5 * sin(shX * 26.0 + shA * 3.0 + uTime * 21.0 + vSeed * 2.3) * sin(shX * 11.0 - shA * 2.0 - uTime * 13.0);
-  shM = fl * (1.0 - shFin * 0.5); shE = shM * 1.6 + 0.15;
+} else if (shPat == 6) { // sealed incendiary canister with a hot tracer cup
+  float seal = shellBand(shX,-.23,.031,shPixel);
+  float fuze = smoothstep(.204,.226,shX);
+  float tracer = 1.0-smoothstep(-.428,-.265,shX);
+  shStoreSteel=max(fuze,max(seal,shFin));
+  diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.28,.32,.33),shStoreSteel);
+  shM=(1.-shFin)*(shellBand(shX,.15,.031,shPixel)+.67*seal+tracer);
+  shDark=.77*shellBand(shX,.206,.012,shPixel)+.69*shellBand(shX,-.16,.015,shPixel);
+  shE=(1.-shFin)*tracer*(1.58+.34*sin(uTime*43.+shA*4.+vSeed));
 }
 shM = clamp(shM, 0.0, 1.0);
 diffuseColor.rgb = mix(diffuseColor.rgb, vBand.rgb, shM) * (1.0 - 0.9 * shDark);`)
@@ -2050,10 +2056,19 @@ export class Fx3D {
       case 'spark': // bomblet / grenade fuse: a tiny spark trail
         this.add.emit(x, y, z, R(-0.3, 0.3), R(-0.1, 0.3), R(-0.3, 0.3), R(0.12, 0.25), 0.06 * size, 0.02, 0, 1, -3, 3, RAMPS.spark, this.hdr);
         break;
-      case 'firebomb': // incendiary shell: trailing flame and dark smoke
-        this.fire.emit(x, y, z, R(-0.15, 0.15), R(0, 0.3), R(-0.15, 0.15), R(0.25, 0.45), 0.28 * size, 0.45 * size, R(-2, 2), 1, 0, pf, RAMPS.flame, this.hdr);
-        if (Math.random() < 0.6) this.alpha.emit(x, y, z, R(-0.1, 0.1), R(0.1, 0.3), R(-0.1, 0.1), R(0.8, 1.3), 0.15 * size, 0.5 * size, R(-1, 1), 1, 0, pf, RAMPS.smoke);
+      case 'firebomb': {
+        // Wind carries the soot. Small incandescent flecks keep some of
+        // the shell's forward momentum, then cool under gravity.
+        const swirl=Math.sin(5.1*x+4.73*y+2.8*z);
+        this.alpha.emit(x,y,z,this.windX*.59+.14*swirl,.12,this.windZ*.58-.13*swirl,
+          .61+swirl*.159,.117*size,.42*size,swirl,1,.06,11,RAMPS.smoke,1,tx,ty,tz);
+        if(Math.random()<.46*this.lod){
+          const v=R(1.2,3.1)/Math.max(.01,spacing);
+          this.add.emit(x,y,z,tx*v+R(-.63,.63),ty*v+R(-.51,.77),tz*v+R(-.67,.67),
+            R(.13,.25),size*.036,.006,0,3,-8,3,RAMPS.ember,this.hdr);
+        }
         break;
+      }
       case 'heavyShell': // big artillery shell: a lazy grey smoke streamer
         if (Math.random() < 0.5) this.alpha.emit(x, y, z, R(-0.05, 0.05) + this.windX * 0.6, R(0, 0.1), R(-0.05, 0.05) + this.windZ * 0.6, R(0.5, 0.8), 0.06 * size, 0.25 * size, R(-1, 1), 0.6, 0, pf, RAMPS.smokeLight);
         if (Math.random() < 0.5) this.add.emit(x, y, z, 0, 0, 0, 0.08, 0.2 * size, 0.08, 0, 0, 0, 0, RAMPS.flame, this.hdr * 0.6);
