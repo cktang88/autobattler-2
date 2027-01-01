@@ -2,6 +2,8 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from 'three';
 import {frameDrive} from '../src/shared/frames.ts';
+import {titanBalance} from '../src/shared/titanJoints.ts';
+import {siegePayload} from '../src/shared/mechLoad.ts';
 import {buildGun} from '../src/client/proto3d/foundry/guns.ts';
 import {buildFoundryUnit,foundryScale} from '../src/client/proto3d/foundry/index.ts';
 import {layGun} from '../src/client/render3d/fireControl.ts';
@@ -67,8 +69,12 @@ test('mounted twin optics keep separate centred launch apertures through travel 
             const rim=ray.intersectObject(slide)[0];
             assert.ok(rim.uv && rim.uv.y>=0,'reflective outer annulus');
           }
-          const reach=a.position.x*u.root.scale.x;
-          assert.ok(hit && Math.abs(hit.distance-.01-reach*(far?.023:.0266))<1e-5,chassis+' lens depth');
+          // Moving the whole emitter back over the arm changes the
+          // pivot-to-glass distance, never the depth of the socket.
+          const setback=chassis==='titan'?titanBalance(id).setback:
+            chassis==='lance'?siegePayload(chassis,id,true)!.setback:0;
+          const length=(a.position.x+setback*u.W)*u.root.scale.x;
+          assert.ok(hit && Math.abs(hit.distance-.01-length*(far?.023:.0266))<1e-5,chassis+' lens depth');
         }
       }
     }
