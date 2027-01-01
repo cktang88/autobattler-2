@@ -126,7 +126,7 @@ function frame(zoom,sample=0) {
     const [a,b]=status.yaw;
     const t=Math.min(1,Math.max(0,(battle.tick-status.start+sample)/59));
     view.cam.yaw=view.cam.tyaw=a+(b-a)*(.5-.5*Math.cos(Math.PI*t));
-    view.focusOn(subject.x,subject.y,status.zoom,true);
+    view.focusOn(subject.x,subject.y-(status.range??0)*.45,status.zoom,true);
     view.lensHeight=status.top?0:status.height;
     view.lowTake=status.top ? 0 : status.low??0;
   }
@@ -208,6 +208,14 @@ window.capture = (zoom, warm = false, sample = 0, sub = 1, save = true) => {
   if(status){
     const {hp,stun,slow,disarm,burning,shield}=subject;
     stats.subject={hp,stun,slow,disarm,burning,shield};
+    if(status.range){
+      const gun=subject.mounts[0];
+      stats.stream={angle:gun.angle,target:gun.target,focus:gun.focus,
+        live:gun.transmission?.target,
+        shots:battle.events.filter(e=>e.t==='fire' && e.unit===subject.id),
+        onFire:battle.units.filter(u=>u.side===1 && u.burning>0).length,
+        pinned:battle.units.filter(u=>u.side===1 && u.slow>.25).length};
+    }
     if(status.name==='collapse'){
       const w=view.wrecks.find(w=>w.S===5);
       stats.fall={elapsed:w?.damage?.age,landAt:w?.damage?.landAt,deck:w?.deck,

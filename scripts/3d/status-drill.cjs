@@ -22,6 +22,21 @@ function converging(chassis){
   ]};
 }
 const cases = {
+  // One fitted weapon against a single squad. Include the shooter and
+  // both ends of the traverse. All timing comes from the live match.
+  ...Object.fromEntries([
+    ['suppress', 'slowbeam'], ['burn-line', 'napalm'], ['focus-line', 'twinlaser'],
+    ['rotary-line', 'avenger'], ['ramp-line','annihilator'],
+  ].map(([name,id])=>{
+    const heavy=id==='avenger' || id==='annihilator';
+    const chassis=heavy ? (id==='avenger'?'goliath':'titan') : 'crab';
+    const range=heavy?14:8;
+    return [name,{start:0,target:0,zoom:heavy?7.24:13.1,height:heavy?2.35:.78,
+      yaw:[-.62,-.91],low:.6,range,groups:[
+        {side:0,chassis,mounts:[id],level:3,x:48,y:48},
+        {side:1,chassis:'scout',mounts:['mg'],x:48,y:48-range,count:heavy?11:7,spacing:heavy?1.7:1.38},
+      ]}];
+  })),
   // Keep the near scouts in the frame through first contact, secondary
   // fire and the moment the knees touch down. Damage and impulse come
   // from five legal Mass Driver fits. No scripted kill or camera shake.
@@ -73,6 +88,7 @@ module.exports = function statusDrill(name='overlap') {
   if(Object.hasOwn(rigs,name))return crossfire(name,top);
   if(!Object.hasOwn(cases,name))throw Error('Choose a status drill from '+[...Object.keys(cases),...Object.keys(rigs)].join(', '));
   const drill={name,target:1,height:6.15,...cases[name],top};
+  if(top && drill.range) drill.zoom=drill.range===14 ? 4.65 : 8.1;
   if(!top && name==='collapse')Object.assign(drill,{
     zoom:6.25,height:5.42,low:.83,yaw:[-1.075,-.8],
     fall:{zoom:7.3,height:3.58,slide:[.82,-.65]},
