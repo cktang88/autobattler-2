@@ -77,6 +77,7 @@ import { ShieldPool, clipShield, onShield, shieldEntry, shieldStrike, shieldSect
 import { UnitOutline } from './outline3d.ts';
 import { excludeFromAO } from './occlusion.ts';
 import { Horizon } from './horizon.ts';
+import { FieldWeather } from './fieldWeather.ts';
 import { SunShadow } from './shadow3d.ts';
 import { uploadPrefix } from './upload.ts';
 import { Deployment, selectionBatch } from './deployment.ts';
@@ -692,6 +693,7 @@ export class FieldView3D implements BattleView {
   private readonly ray = new THREE.Raycaster();
   private readonly ndc = new THREE.Vector2();
   private readonly horizon = new Horizon();
+  private readonly weather = new FieldWeather();
   private readonly overheadClouds: THREE.Object3D[] = [];
   private stage: Stage;
   private mapFill = .52;
@@ -862,7 +864,7 @@ export class FieldView3D implements BattleView {
 
     this.deployment = new Deployment(viewerSide);
     this.scene.add(this.deployment.group, this.selectionMarks);
-    this.fxRoot.add(this.horizon.mesh, this.scatter.group, this.ruts.mesh, this.lift.mesh, this.fx.group, this.shields.group);
+    this.fxRoot.add(this.horizon.mesh, this.weather.mesh, this.scatter.group, this.ruts.mesh, this.lift.mesh, this.fx.group, this.shields.group);
     this.scene.add(this.layer.group, this.fxRoot, this.wreckHardware.group);
 
     this.setMapNow(this.map);
@@ -963,6 +965,7 @@ export class FieldView3D implements BattleView {
     if (this.scene.fog) (this.scene.fog as THREE.Fog).color.copy(haze);
     const wind = { bastion: [.78, .21], plains: [-.45, .25], basin: [.95, -.3], steppe: [-1.1, -.18] }[map.id];
     this.fx.setWind(wind[0],wind[1]);
+    this.weather.setMap(map.id,wind[0],wind[1],-side*key.at[0],side*key.at[2]);
     this.fx.setGround(map.id === 'steppe' ? [.43,.61,.85] : [clamp(map.ramp[1][0] / 255 * 0.9, 0, 1), clamp(map.ramp[1][1] / 255 * 0.9, 0, 1), clamp(map.ramp[1][2] / 255 * 0.9, 0, 1)], map.id);
   }
 
@@ -1300,6 +1303,8 @@ export class FieldView3D implements BattleView {
     this.layer.setFar(this.lodFar);
     const q = this.updateQuality(units, units + this.wrecks.length);
     this.syncCamera();
+    this.scene.userData.fieldTime = this.battle ? this.rt*DT : 0;
+    this.weather.update(this.rt*DT,this.battle ? this.cam.k/this.cam.minK : 0,this.level,this.camera,this.canvas.height);
     this.scatter.update(this.map.id, FIELD_W, FIELD_H, this.camera, this.cam.k, this.level, this.viewerSide);
     // Off-camera casters can still shade visible ground.
     this.layer.flush(this.camera, q.shadow ? this.sunShadow : undefined);
