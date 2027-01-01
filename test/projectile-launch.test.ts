@@ -1013,3 +1013,37 @@ test('a same-tick sniper contact draws through its own aperture and never makes 
   view.finishFlight(shot);
   assert.equal(rounds.length,0);
 });
+
+test('seeking into direct and arcing shots restores the in-flight body, tangent and wake without refiring', () => {
+  for (const moduleId of ['cannon','siege240','mortar','grenade','barrage','clusterhow','doomsday','firebomb']) {
+    const { view, fire } = scene();
+    const shell = moduleId === 'cannon' || moduleId === 'siege240';
+    const gun = view.bu.get(1).rig;
+    // The old shot left along +X. The current turret is blocked and
+    // points straight across the old firing line on the other side.
+    gun.turrets = [];
+    gun.blocked = () => true;
+    gun.muzzleDir = (_: number, v: Vector3) => v.set(0,0,1);
+    const arcH = shell ? 0 : 2.4;
+    const sample = (q: number) => ({
+      ...projectile(shell ? 'shell' : 'arc', moduleId, 92), shot: 91, arcH,
+      sx: 2, sy: 4, tx: 14, ty: 4, progress: q, angle: 0,
+      x: 2 + 12 * q, y: 4, z: 4 * arcH * q * (1-q),
+    });
+    const p = sample(.67);
+    view.prevP.set(p.id,p); view.curP.set(p.id,p); view.alpha = 1;
+    const r = fire(p);
+    assert.ok(r && r.born < view.time, moduleId);
+    assert.equal(r.bore,undefined);
+    assert.deepEqual([r.px,r.py,r.ez],[p.x,p.y,p.y]);
+    assert.ok(Math.abs(r.ex-p.x) <= r.length, 'historical wake must start at the current casing');
+    assert.ok(r.dx > 0 && r.dy < 0 && Math.abs(r.dz) < 1e-6);
+    const atSeek = r.lastH;
+    view.time += .05;
+    const next = sample(.71);
+    view.curP.set(p.id,next);
+    fire(next);
+    assert.ok(Math.abs(r.px-next.x)<1e-6 && r.lastH < atSeek && r.py === 4);
+    assert.ok(Math.abs(r.dz)<1e-6);
+  }
+});

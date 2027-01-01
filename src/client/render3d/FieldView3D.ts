@@ -2787,7 +2787,8 @@ export class FieldView3D implements BattleView {
         const burner = p.kind==='flame';
         // A live trigger stays on the selected muzzle even if a fast
         // bullet has already covered half its range in that first tick.
-        const joiningRound = (p.kind==='bullet'||p.kind==='orb') && p.shot!==undefined && !this.shotBarrels.has(p.shot);
+        const ballistic = p.kind === 'shell' || (p.kind === 'arc' && !bomblet && st.fam !== 'bomb');
+        const joiningRound = (ballistic || p.kind==='bullet'||p.kind==='orb') && p.shot!==undefined && !this.shotBarrels.has(p.shot);
         let initialAge=0;
         if ((burner || joiningRound) && p.sx!==undefined && p.sy!==undefined && p.tx!==undefined && p.ty!==undefined) {
           const elapsed=pos.progress*Math.hypot(p.tx-p.sx,p.ty-p.sy)/(st.def?.projectileSpeed ?? 15);
@@ -2796,7 +2797,7 @@ export class FieldView3D implements BattleView {
         const sx = initialAge ? p.sx! : cp?.ex ?? tip?.x ?? pos.x;
         const sz0 = initialAge ? p.sy! : cp?.ez ?? tip?.z ?? pos.y;
         let y0 = tip?.y ?? GUN_H;
-        const bore = tip && (booster || p.kind === 'arc') ? rig?.muzzleDir(p.mount!, new THREE.Vector3(), bi) ?? undefined : undefined;
+        const bore = !initialAge && tip && (booster || p.kind === 'arc') ? rig?.muzzleDir(p.mount!, new THREE.Vector3(), bi) ?? undefined : undefined;
         const shots = key >= 0 ? (this.shotN.get(key) ?? 0) + 1 : p.id;
         if (key >= 0) this.shotN.set(key, shots);
         const every = st.fam === 'shotgun' || st.fam === 'flechette' ? 0 : tracerEvery(st.def);
@@ -2920,6 +2921,23 @@ export class FieldView3D implements BattleView {
           // replay seek or slow frame cannot stagger the damage events.
           const tangent = 2 * Math.hypot(bz.cx - sx, bz.cy - y0, bz.cz - sz0);
           rec.k0 = salvoIndex & 1 ? Math.min(.25, (length + diameter) / tangent) : 0;
+        }
+        if (initialAge && ballistic) {
+          // A seek can land after the gun has turned or the shooter has
+          // gone. Start the sweep and condensation here, not at the new
+          // muzzle or all the way back at the old launch coordinates.
+          const arc = p.kind === 'arc' && !airborneArc;
+          const q = Math.min(pos.progress, 1);
+          rec.px = rec.ex = pos.x;
+          rec.py = rec.ez = pos.y;
+          rec.lastH = rec.ey = lerp(y0, arc ? .12 : hEnd, q) + (arc ? pos.z : 0);
+          if (arc) {
+            rec.fx0 = sx; rec.fz0 = sz0; rec.altitude = 0;
+            const x = p.tx! - sx, z = p.ty! - sz0;
+            const y = .12 - y0 + 4 * (p.arcH ?? 0) * (1 - 2 * q);
+            const length = Math.hypot(x, y, z) || 1;
+            rec.dx = x / length; rec.dy = y / length; rec.dz = z / length;
+          }
         }
         if (burner && key>=0) rec.fuelKey=key;
         seen.set(p.id, rec);
