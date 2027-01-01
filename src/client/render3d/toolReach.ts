@@ -42,15 +42,15 @@ export function fitToolStroke(attacker:Rig, mount:number, a:Point, other:Rig, b:
   // Keep a narrow Mantis spike below the curled top of a blade at
   // first contact. A saw still needs room under its larger guard.
   const spike=attacker.tpl.design.chassis==='mantis'&&!tool.spin;
-  // A giant's suspended body can be several metres above the drive.
-  // Reach for the sole instead. The hammer can kick up a ground wave
-  // between the feet, still subject to the normal trunnion stops.
+  // A walker carries its belly above the tool. Aim at the sole, a
+  // little higher for a cutter working the deep toe cap on a giant.
   const frame=other.tpl.design.chassis;
-  const feet=other.tpl.walks && (other.S>=4 || frame==='warlord' || frame==='scorpion');
+  const narrowFeet=other.tpl.walks && (frame==='warlord' || frame==='scorpion');
+  const feet=narrowFeet || (other.S>=4 && other.tpl.walks);
   // The broad glacis of a heavy tracked hull slopes away sharply. Aim
   // at its lower lip instead of passing over it towards the turret.
   const shelf=other.S>=4 ? .17 : other.S>2 ? .435 : .14;
-  const height = feet ? (other.S<4 || attacker.tpl.design.mounts[mount]==='hammer' ? .16 : .31) :
+  const height = feet ? (narrowFeet || attacker.tpl.design.mounts[mount]==='hammer' ? .16 : .31) :
     T.MathUtils.clamp(bottom+shelf,spike ? .21 : .27,.815);
   const lateral = Math.abs(z*radius-x*tool.pitch.position.z*attacker.root.scale.x*.73);
   const center = 1-T.MathUtils.smoothstep(lateral/(box.max.z*scale),.3,.475);
@@ -62,7 +62,9 @@ export function fitToolStroke(attacker:Rig, mount:number, a:Point, other:Rig, b:
   // The breaker and prod can fold below their running angle to meet
   // the bottom of a sloped plate. The saw guard sets a shallower stop.
   const lowStop=spike?-.54:tool.cutterDip;
-  const reach=feet && other.S===3 ? d : d-radius+setback+.03;
+  // A narrow leg can be recessed well behind the overhanging body.
+  // Allow the available stroke and let seatTool stop it at the toe.
+  const reach=narrowFeet ? d : d-radius+setback+.03;
   setToolTravel(tool,attacker.root.scale.x,reach,height,base+saddle.yaw.position.y,lowStop);
 }
 

@@ -16,6 +16,7 @@ import { approxTurretD, bodyScale, hullK } from '../mountgeo.ts';
 import { railSpan } from './rail.ts';
 import { hullRole } from '../hullRoles.ts';
 import { assaultRig, MELEE_SPRINT } from '../assault.ts';
+import { meleeFoot, toolTravel } from './melee.ts';
 import { isMeleeOnly, combatModules, SPLASH_EDGE, dodgeChance, tunedWeapon, airRole, computeStats, standoffOrbit, damageKinds, stackedBonuses, defaultOrders, isValidDesign, levelMult, turretTurnRate, weaponDps } from '../stats.ts';
 import { DEPLOY_D, FIELD_H, FIELD_W, MAX_FIELD_H, MAX_FIELD_W, METERS_PER_CELL, forwardY, normSpacing, placementUnitCenters } from '../grid.ts';
 import { makeRng, type Rng } from '../rng.ts';
@@ -484,6 +485,7 @@ interface Internal {
   blocker: boolean;
   /** every weapon is melee: charge into contact */
   meleeOnly: boolean;
+  toolTravel: number;
   prio: TargetPriority;
   hold: boolean;
   kite: boolean;
@@ -1049,6 +1051,7 @@ export class Battle {
     }
     this.tallies.push({ dealt: 0, dealtAir: 0, taken: 0, shieldTaken: 0, healed: 0, kills: [], killedBy: -1, deathTick: -1, byWeapon: {} });
     const kiteBand = hullRole(design.chassis).kite;
+    const meleeOnly = isMeleeOnly(design);
     this.ints.push({
       aimLayer: laneLayer(stops?.height ?? (stats.flying ? 2.3 : .7)),
       u, wpns, stops, radius: hk * Math.sqrt(stats.fw * stats.fh), elong: stats.fw !== stats.fh,
@@ -1072,7 +1075,8 @@ export class Battle {
       baseSpeed: stats.speed, baseFireRate: fireRate, paintedT: -1, paintedSide: -1, paintedB: 0,
       dodge: dodge > 0 ? dodgeChance(dodge, stats.size, stats.speed) : 0, dodgeB: dodge > 0 ? dodgeChance(dodge, stats.size, stats.speed) * dodgeBullets : 0,
       deflect, packPer, packCap, packR, blastStun, blastSlow,
-      meleeOnly: isMeleeOnly(design), avoidSide: 0, avoidT: 0, stuckT: 0, trigA: NaN, cosA: 1, sinA: 0,
+      meleeOnly, toolTravel: meleeOnly ? toolTravel(design) : 0,
+      avoidSide: 0, avoidT: 0, stuckT: 0, trigA: NaN, cosA: 1, sinA: 0,
       prio: cfg.prio, hold: cfg.hold, kite: cfg.kite && !stats.isStatic, kiteBand,
       kiteGround: kitePlan(wpns, cfg.kiteMount, false, kiteBand),
       kiteAir: kitePlan(wpns, cfg.kiteMount, true, kiteBand),
@@ -1624,6 +1628,7 @@ export class Battle {
   // cos/sin are cached on the unit and only recomputed when u.angle has changed since the last call.
   private mpx = 0;
   private mpy = 0;
+  private foot = { x: 0, y: 0 };
   private mountAt(I: Internal, w: Wpn): void {
     const u = I.u;
     if (w.ox === 0 && w.oy === 0) { this.mpx = u.x; this.mpy = u.y; return; }
@@ -1662,6 +1667,12 @@ export class Battle {
     let edge = T.elong ? this.boxDist(T, px, py) : d - T.radius;
     if (w.melee) edge -= U.elong ? this.extToward(U, dx, dy) : U.radius;
     if (edge > w.range * mult || d < w.minRange) return -1;
+    // The footprint is still the range limit. Its empty middle cannot
+    // trip a wrist between two legs, even on a held target.
+    if (w.melee && U.toolTravel && mult < PREAIM_MULT && meleeFoot(u, t, this.foot)) {
+      const reach = U.toolTravel + w.range * (mult - 1);
+      if ((this.foot.x - px) ** 2 + (this.foot.y - py) ** 2 > reach * reach) return -1;
+    }
     return d;
   }
 
@@ -2097,10 +2108,11 @@ export class Battle {
         // nothing in range: swing toward whatever is closing in (aim only, never fires)
         if (refreshed) w.preaim = this.pickTarget(I, w, PREAIM_MULT);
         const pa = w.preaim >= 0 ? units[w.preaim] : null;
-        if (pa && pa.alive && this.visible(u, pa)) want = w.sweep
-          ? u.angle + raceBearing(w.sweep,pa.x-u.x,pa.y-u.y,u.angle)
-          : Math.atan2(pa.y - my, pa.x - mx);
-        else w.preaim = -1;
+        if (pa && pa.alive && this.visible(u, pa)) {
+          const at = w.melee ? this.aimPoint(I, w, pa, mx, my) : pa;
+          want = w.sweep ? u.angle + raceBearing(w.sweep,at.x-u.x,at.y-u.y,u.angle)
+            : Math.atan2(at.y - my, at.x - mx);
+        } else w.preaim = -1;
       }
       let motorError:number|undefined;
       if (w.drive && (w.drive.waist===mi || w.drive.joint)) {
@@ -2289,6 +2301,7 @@ export class Battle {
    *  the target itself. A target that changes course after the shot can still slip a slow shell. */
   private aimPoint(I: Internal, w: Wpn, t: SimUnit, mx: number, my: number, p=this.aimScratch): { x: number; y: number } {
     p.x = t.x; p.y = t.y;
+    if (w.melee && I.toolTravel) meleeFoot(I.u, t, p);
     const kind = w.def.projectile ?? 'bullet';
     if (kind === 'missile' || kind === 'beam' || kind === 'rail' || kind === 'lightning' || kind === 'melee' || kind === 'flame' || kind === 'none') return p;
     const T = this.ints[t.id];
@@ -2527,9 +2540,11 @@ export class Battle {
     const cls = w.cls;
     if (kind === 'melee') {
       if (!t || !t.alive) return;
-      const hx = t.x - Math.cos(aim) * this.ints[t.id].radius * 0.7, hy = t.y - Math.sin(aim) * this.ints[t.id].radius * 0.7;
       if (def.splash && def.splash > 0) this.splash(t.x, t.y, def.splash, raw, ap, airBonus, u.side, false, def.id, t.id, false, fx, lm, cls, u.x, u.y);
-      else this.damage(t, raw, ap, airBonus, u.side, def.id, hx, hy, fx, lm, u.x, u.y, cls);
+      else {
+        const inset = ax === t.x && ay === t.y ? this.ints[t.id].radius * .7 : 0;
+        this.damage(t, raw, ap, airBonus, u.side, def.id, ax - Math.cos(aim) * inset, ay - Math.sin(aim) * inset, fx, lm, u.x, u.y, cls);
+      }
       return;
     }
     if (kind === 'beam') {
@@ -3492,7 +3507,7 @@ export class Battle {
     const dx=t.x-u.x,dy=t.y-u.y;
     const direction=Math.atan2(dy,dx), distance=Math.hypot(dx,dy);
     if(w.melee){
-      u.angle=turnToward(u.angle,direction,spinRate(I)*DT);
+      u.angle=turnToward(u.angle,w.blockedBearing??direction,spinRate(I)*DT);
       return true;
     }
     const aim=w.blockedBearing??direction;
@@ -3848,14 +3863,47 @@ export class Battle {
    *    down in the turn; 'hover' drives slide, their velocity catching up with the wanted one at HOVER_GRIP. */
   private steer(I: Internal, gx: number, gy: number, stopDist: number, goalId: number, pace = Infinity, remaining?: number, preferReverse = false): void {
     const u = I.u;
-    const dx = gx - u.x, dy = gy - u.y;
-    const d = Math.sqrt(dx * dx + dy * dy);
+    let dx = gx - u.x, dy = gy - u.y;
+    let d = Math.sqrt(dx * dx + dy * dy);
     if (d <= Math.max(stopDist, 0.05)) return;
-    const want = Math.atan2(dy, dx) + this.avoid(I, dx / d, dy / d, goalId);
     const sprint = I.meleeOnly && goalId >= 0 && this.units[goalId].side !== u.side ? MELEE_SPRINT : 1;
+    let footBearing: number | undefined;
+    if (sprint > 1 && I.toolTravel && d < 11) {
+      const t = this.movementGoal(I, goalId);
+      if (t && meleeFoot(u, t, this.foot)) {
+        const other = this.ints[goalId];
+        const x = this.foot.x - u.x, y = this.foot.y - u.y;
+        const advance = Math.hypot(x, y) - I.toolTravel;
+        const inRange = this.gap(I, other, t) <= I.minWeaponRange;
+        footBearing = Math.atan2(y, x);
+        if (advance <= 0 && inRange) {
+          u.angle = turnToward(u.angle, footBearing, I.turn * DT);
+          return;
+        }
+        // An inside shoe can be behind the separation capsule. Follow
+        // the tangent until the tool reaches it. Outriggers can also
+        // overhang the normal range limit, so finish closing on the hull.
+        let heading = !inRange && advance < .12 ? Math.atan2(t.y - u.y, t.x - u.x) : footBearing;
+        if (advance > .03) {
+          const sep = this.capsuleSep(I, other, u, t);
+          const clearance = I.capR + other.capR + .05;
+          if (sep.d < clearance + advance) {
+            const inward = Math.atan2(sep.ny, sep.nx);
+            const side = angDiff(inward, heading);
+            const tangent = Math.asin(Math.min(1, clearance / sep.d));
+            if (Math.abs(side) < tangent || Math.abs(side) > Math.PI / 2)
+              heading = inward + (side < 0 ? -tangent : tangent);
+          }
+        }
+        d = Math.max(.09, advance + .01);
+        dx = Math.cos(heading) * d;
+        dy = Math.sin(heading) * d;
+      }
+    }
+    const want = Math.atan2(dy, dx) + this.avoid(I, dx / d, dy / d, goalId);
     const vmax = Math.min(pace, I.speed * sprint * (1 - u.slow));
     let left = d - stopDist * 0.5;
-    if (sprint > 1) {
+    if (sprint > 1 && footBearing === undefined) {
       // Brake on the tool, not the centre of the enemy. The old constant
       // full advance overcame separation by one complete stride each tick.
       // Keep turning in place for a glancing contact or a fleeing target.
@@ -3887,7 +3935,7 @@ export class Battle {
     if (I.omni) {
       // walks the wanted way at full speed; the hull faces the enemy it is moving against, else (on a long move) the way
       const g = this.movementGoal(I, goalId);
-      const face = g && g.side !== u.side ? Math.atan2(g.y - u.y, g.x - u.x) : long ? want : u.angle;
+      const face = footBearing ?? (g && g.side !== u.side ? Math.atan2(g.y - u.y, g.x - u.x) : long ? want : u.angle);
       u.angle = turnToward(u.angle, face, I.turn * DT);
       const sp = Math.min(vmax * DT, left);
       if (sp <= 0) return;
