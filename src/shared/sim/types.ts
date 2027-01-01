@@ -197,6 +197,8 @@ export interface SimProjectile {
   angle: number;
   /** 0..1 progress to impact (useful for arcs) */
   progress: number;
+  /** Elapsed simulation seconds since launch for non-arc projectiles. */
+  age?: number;
   /** Guided rounds carry their climb profile between simulation samples. */
   lofted?:boolean;
   loft?:number;

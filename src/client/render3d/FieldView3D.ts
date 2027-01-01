@@ -118,6 +118,8 @@ const lerpAngle = (a: number, b: number, t: number) => a + normAng(b - a) * t;
 interface Snap { x: number; y: number; angle: number; mounts: number[]; flightLift?:number }
 interface PSnap {
   x: number; y: number; z: number; angle: number; progress: number;
+  /** A live trigger arrived with later ticks. Preserve its sub-tick phase on redraw. */
+  burstAge?:number;
   /** Last plate crossed this step by a still-live slug or dart. */
   crossing?: {x:number; y:number; z:number};
 }
@@ -819,6 +821,7 @@ export class FieldView3D implements BattleView {
   private contacts = new ToolContacts();
   private withheld?: Set<number>;
   private muzzleQueue: { event: Extract<BattleEvent, { t: 'fire' }>; barrel: number; spin: number }[] = [];
+  private burstFlashes?: Map<number,number>;
   // A piercing shot reports one hit per hull before reporting the full path.
   private railOrigin?: {shot:Extract<BattleEvent, { t:'fire' }>; hits:RailHit[]; receiver?:Rig};
   // The simulator emits each contact synchronously with its own fire
@@ -1460,6 +1463,7 @@ export class FieldView3D implements BattleView {
     this.shotBarrels.clear(); this.lastBarrel.clear(); this.shotN.clear();
     this.releases?.clear(); this.detonations?.clear(); this.lastFlights=undefined;
     this.afterPose.length=this.muzzleQueue.length=0;
+    this.burstFlashes?.clear();
     this.contacts.clear();
     this.ruts.clear();
     this.selectionMarks.visible = true;
@@ -1768,6 +1772,7 @@ export class FieldView3D implements BattleView {
       }
     }
     this.muzzleQueue.length = 0;
+    this.burstFlashes?.clear();
     this.syncWrecks(dt);
     this.syncFallers(dt);
     this.syncProjectiles(battle.projectiles, byId);
@@ -2822,9 +2827,20 @@ export class FieldView3D implements BattleView {
     return v?.posed && v.burn?.fuelKey===key ? v.burn.point : undefined;
   }
 
-  private projPos(p: SimProjectile) {
+  private projPos(p: SimProjectile):PSnap {
     const c = this.curP.get(p.id), pr = this.prevP.get(p.id);
     if (!c) return p;
+    // A slow draw can contain several real discharges of the same gun.
+    // Resolve each older round at its own flight time, including the
+    // display's one tick of lag. A replay join has no such trigger.
+    if ((!pr || pr===c) && p.age!==undefined && p.age>DT && p.shot!==undefined &&
+        (p.kind==='bullet'||p.kind==='shell'||p.kind==='orb') &&
+        p.sx!==undefined && p.sy!==undefined && (c.burstAge!==undefined || this.shotBarrels.has(p.shot))) {
+      c.burstAge=p.age-DT*clamp(this.curTick-this.rt,0,1);
+      const k=c.burstAge/p.age;
+      const full=c.progress===1 && p.total ? Math.hypot(c.x-p.sx,c.y-p.sy)/p.total : c.progress;
+      return {...c,x:lerp(p.sx,c.x,k),y:lerp(p.sy,c.y,k),progress:Math.min(1,full*k)};
+    }
     if (!pr) {
       // The display trails the simulation by a tick. A new round has no
       // previous sample, so returning c twice leaves it suspended in world
@@ -3167,8 +3183,12 @@ export class FieldView3D implements BattleView {
           const elapsed=pos.progress*Math.hypot(p.tx-p.sx,p.ty-p.sy)/(st.def?.projectileSpeed ?? 15);
           if (elapsed>DT+1e-5 || (burner && !tip)) initialAge=elapsed;
         }
-        const sx = initialAge || p.drop ? p.sx! : cp?.ex ?? tip?.x ?? (resumedStore ? p.sx! : pos.x);
-        const sz0 = initialAge || p.drop ? p.sy! : cp?.ez ?? tip?.z ?? (resumedStore ? p.sy! : pos.y);
+        // Keep a live discharge on the selected physical tube and run
+        // the normal clearance tests, even if it has already travelled.
+        const ageAtDraw=initialAge || pos.burstAge || 0;
+        const detached=initialAge || p.drop || (pos.burstAge && !tip);
+        const sx = detached ? p.sx! : cp?.ex ?? tip?.x ?? (resumedStore ? p.sx! : pos.x);
+        const sz0 = detached ? p.sy! : cp?.ez ?? tip?.z ?? (resumedStore ? p.sy! : pos.y);
         const floor = this.surface?.height(p.tx??pos.x,p.ty??pos.y) ?? 0;
         let y0 = tip?.y ?? GUN_H+(this.surface?.height(sx,sz0)??0);
         const bore = !initialAge && tip && (booster || p.kind === 'arc') ? rig?.muzzleDir(p.mount!, new THREE.Vector3(), bi) ?? undefined : undefined;
@@ -3271,9 +3291,9 @@ export class FieldView3D implements BattleView {
         rec = {
           diameter, length, fitted: !!fitted,
           y0, lastH: y0, px: sx, py: sz0, bright: p.id % 3 === 0, hEnd, air, st, k, bomblet, bh,
-          dx:bore?.x ?? ca, dy:bore?.y ?? 0, dz:bore?.z ?? sa, ex:sx, ey:y0, ez:sz0, born: this.time-initialAge, seed: (p.id * 0.618) % 1 * 6.283,
+          dx:bore?.x ?? ca, dy:bore?.y ?? 0, dz:bore?.z ?? sa, ex:sx, ey:y0, ez:sz0, born: this.time-ageAtDraw, seed: (p.id * 0.618) % 1 * 6.283,
           altitude:pos.z, airborneArc, tracer, sx, sz:sz0, team: this.teamOf(p.side),
-          fx0: pos.x, fz0: pos.y, k0: initialAge ? 0 : Math.min(pos.progress, 1), mod: p.moduleId, side: p.side, kind: p.kind, bz,
+          fx0: pos.x, fz0: pos.y, k0: ageAtDraw ? 0 : Math.min(pos.progress, 1), mod: p.moduleId, side: p.side, kind: p.kind, bz,
         };
         if(release && p.tx!==undefined && p.ty!==undefined){
           // Progress is measured to the simulated intercept. The first
@@ -3286,7 +3306,7 @@ export class FieldView3D implements BattleView {
           // the display's missing fraction of a tick across the approach
           // instead of jumping a full step at contact. Keep a short shot
           // clear of the muzzle before borrowing any of its flight.
-          if(st.def?.pierce && !initialAge)
+          if(st.def?.pierce && !ageAtDraw)
             rec.arrival-=Math.min(rec.arrival*.25,Math.max(0,p.progress-rec.k0));
         }
         // Initialize the tail along the actual firing line. A horizontal
@@ -3505,7 +3525,7 @@ export class FieldView3D implements BattleView {
         // The raw sim point can be metres sideways from an aimed knee.
         const snapshot=this.curP.get(p.id), plate=snapshot?.crossing;
         // A point-blank penetration has no previous snapshot yet.
-        const first=snapshot && !this.prevP.has(p.id);
+        const first=snapshot && !snapshot.burstAge && !this.prevP.has(p.id);
         const sx=first && p.sx!==undefined ? lerp(p.sx,pos.x,this.alpha) : pos.x;
         const sz=first && p.sy!==undefined ? lerp(p.sy,pos.y,this.alpha) : pos.y;
         if (plate || rec.pierced) {
@@ -5083,6 +5103,17 @@ export class FieldView3D implements BattleView {
         if (!st.muzzle && !pulseWeapon(e.moduleId)) break; // beams / flame / melee draw their own flare
         // Apply recoil now but sample the barrel after this frame's
         // traverse, elevation and suspension have reached the rig.
+        // A belt may have advanced several tubes since the last frame.
+        // Keep every release, feed and heat impulse, but only the newest
+        // flash is still at the gun. Separate mounts and pods stay separate.
+        if (this.curTick!==this.prevTick+1 && e.shot!==undefined && st.def?.projectile==='bullet' && AUTOMATIC.has(st.fam)) {
+          const last=(this.burstFlashes??=new Map()).get(key);
+          if(last!==undefined){
+            this.muzzleQueue[last]={event:e,barrel,spin:k};
+            break;
+          }
+          this.burstFlashes.set(key,this.muzzleQueue.length);
+        }
         this.muzzleQueue.push({event:e, barrel, spin:k});
         break;
       }

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { Vector3 } from 'three';
 import { installation, rangeRig, rangeTarget } from '../scripts/3d/arsenal.ts';
 import { Battle } from '../src/shared/sim/battle.ts';
+import { DT } from '../src/shared/sim/types.ts';
 import { BattleQueue } from '../src/client/render3d/battleQueue.ts';
 import { FieldView3D } from '../src/client/render3d/FieldView3D.ts';
 
@@ -121,5 +122,72 @@ test('joining a belt in flight preserves spin, payload and which rounds burn bri
       if(seen.size>=9&&phases.size===2)break;
     }
     assert.equal(phases.size,2,id);
+  }
+});
+
+test('a four-tick Avenger burst keeps its tube order and spacing with a single live muzzle flash',()=>{
+  const b=range('avenger',16), q=new BattleQueue();
+  const by=new Map(b.units.map(u=>[u.id,u]));
+  for(let i=0;i<120&&!b.done;i++){
+    b.step();
+    q.push(b.events);
+    if(b.tick%4)continue;
+    const fires=q.drain(()=>assert.fail(),4).filter(e=>e.t==='fire');
+    if(fires.length!==4)continue;
+    const rounds=b.projectiles.filter(p=>fires.some(e=>e.shot===p.shot));
+    if(rounds.length!==4)continue;
+    const {view,strokes}=scene(b,5), rig=view.bu.get(0).rig;
+    let next=5;
+    const kicks:number[]=[];
+    rig.nextBarrel=()=>next++%7;
+    rig.muzzleWorld=(_:number,out:Vector3,tube:number)=>out.set(48+.03*tube,.45,51.5);
+    rig.kick=(_m:number,_r:number,_d:number,tube:number)=>kicks.push(tube);
+    view.curTick=b.tick; view.prevTick=b.tick-4; view.rt=b.tick-1; view.alpha=.75;
+    for(const e of fires)view.handleEvent(e,by);
+    assert.deepEqual(kicks,[5,6,0,1]);
+    assert.deepEqual(fires.map(e=>view.shotBarrels.get(e.shot)),kicks);
+    assert.equal(view.muzzleQueue.length,1);
+    assert.equal(view.muzzleQueue[0].event,fires[3]);
+    assert.equal(view.muzzleQueue[0].barrel,1);
+    view.curP=new Map(rounds.map(p=>[p.id,{...p}]));
+    // Initial draw, paused redraw without retained fire events, then
+    // a half-step exposure before the next simulation tick.
+    for(const lag of [1,1,.5]){
+      view.rt=b.tick-lag;
+      view.syncProjectiles(rounds,by);
+      for(const p of rounds){
+        const rec=view.projRec.get(p.id), index=fires.findIndex(e=>e.shot===p.shot);
+        assert.equal(rec.sx,48+.03*kicks[index]);
+        const expected=p.progress*(1-DT*lag/p.age!);
+        assert.ok(Math.abs((rec.py-rec.sz)/(p.ty!-rec.sz)-expected)<1e-6);
+      }
+      view.shotBarrels.clear();
+    }
+    assert.ok(strokes.length);
+    return;
+  }
+  assert.fail('expected a four-round interval on the firing range');
+});
+
+test('batching does not combine adjacent guns, bypass an obstructed tube or use a culled pose',()=>{
+  const b=range('mg',16), by=new Map(b.units.map(u=>[u.id,u]));
+  for(const posed of [true,false]){
+    const {view}=scene(b,5), source=view.bu.get(0);
+    view.curTick=4; view.prevTick=0; view.rt=3;
+    source.posed=posed;
+    if(!posed)source.rig.muzzleWorld=()=>assert.fail('sampled an unposed muzzle');
+    source.rig.clearShot=(mount:number)=>mount!==1;
+    view.offscreen=()=>!posed;
+    const rounds=[0,1,2,3].map(i=>{
+      const mount=i%2, shot=i+1, age=i<2 ? 4*DT : DT;
+      view.handleEvent({t:'fire',unit:0,mount,shot,moduleId:'mg',x:48,y:52,angle:-Math.PI/2},by);
+      return {id:shot,shot,mount,src:0,side:0,moduleId:'mg',kind:'bullet',angle:-Math.PI/2,
+        x:48,y:52-28*age,z:0,sx:48,sy:52,tx:48,ty:36,age,progress:28*age/16};
+    });
+    view.curP=new Map(rounds.map(p=>[p.id,{...p}]));
+    view.syncProjectiles(rounds,by);
+    assert.deepEqual(view.muzzleQueue.map((f:{event:{shot:number}})=>f.event.shot),posed?[3,4]:[]);
+    assert.deepEqual([...view.projRec.keys()],posed?[1,3]:[1,2,3,4]);
+    if(!posed)assert.ok(Math.abs(view.projRec.get(1).py-(52-28*3*DT))<1e-6);
   }
 });
