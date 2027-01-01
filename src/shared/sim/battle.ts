@@ -1408,8 +1408,13 @@ export class Battle {
       if (!best) continue;
       best.dead = true;
       I.pdCd = I.pdCooldown;
-      this.events.push({ t: 'beam', moduleId: I.pdModule, x1: u.x, y1: u.y, x2: best.x, y2: best.y, side: u.side });
-      this.events.push({ t: 'explode', x: best.x, y: best.y, radius: 0.3, moduleId: I.pdModule });
+      // Both cues belong to one disarmed projectile, even inside a salvo.
+      const intercept = { id: best.id, moduleId: best.moduleId, energy: best.dmg, height: best.z,
+        airTarget: best.air ? best.aimUnit : undefined,
+        launch: !best.progress && !best.bomblet && best.mount !== undefined
+          ? { src: best.src, mount: best.mount, shot: best.shot, tube: best.rackTube } : undefined };
+      this.events.push({ t: 'beam', moduleId: I.pdModule, unit: u.id, x1: u.x, y1: u.y, x2: best.x, y2: best.y, side: u.side, intercept });
+      this.events.push({ t: 'explode', x: best.x, y: best.y, radius: 0.3, moduleId: I.pdModule, intercept });
     }
   }
 
@@ -3293,6 +3298,7 @@ export class Battle {
           if (event && p.fx?.burn) event.fuelParcel = p.id;
           if (event && tracksContact(p, t, event)) {
             event.round = { id: p.id, src: p.src, mount: p.mount, angle: p.angle, aimUnit: p.aimUnit, shot: p.shot };
+            if (p.splash && (p.kind === 'missile' || p.kind === 'rocket')) event.round.splash = p.splash;
           }
           if (!p.pierce) { this.dropFire(p, p.x, p.y); p.dead = true; }
         }

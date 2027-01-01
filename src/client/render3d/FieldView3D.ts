@@ -461,8 +461,8 @@ function warheadOf(def: ModuleDef | undefined): number {
 const EXPLOSIVE = new Set<Fam>(['ac', 'apc', 'he', 'rocket', 'incend', 'missile', 'bigMissile', 'grenade', 'mortar', 'howitzer', 'cluster', 'bomb', 'flak', 'firebomb', 'plasmaOrb', 'empOrb']);
 
 /** Penetrators without splash, battery salvos and nuclear strikes use their own contact effects. */
-function motorCharge(def?: ModuleDef) {
-  return !!def?.splash && (def.projectile === 'rocket' || def.projectile === 'missile') &&
+function motorCharge(def?: ModuleDef, splash = def?.splash) {
+  return !!splash && (def?.projectile === 'rocket' || def?.projectile === 'missile') &&
     def.id !== 'missilebattery' && def.id !== 'tactnuke';
 }
 /** tracer every Nth round, by fire rate (fast guns: most rounds are dim ball ammo between the tracers) */
@@ -4357,6 +4357,70 @@ export class FieldView3D implements BattleView {
     }
   }
 
+  /** Resolve a point-defense flash while the preceding frame's casings
+   * are still available. A nearby aircraft or hull cannot own this ray. */
+  private intercept(e:Extract<BattleEvent,{t:'beam'|'explode'}>,byId:Map<number,SimUnit>) {
+    const shot=e.intercept!;
+    const rec=this.projRec.get(shot.id);
+    const p=new THREE.Vector3();
+    if(rec){
+      // Motors advance nose first. Shells and gravity stores already
+      // record the centre submitted to the renderer.
+      const back=rec.motor ? .5*rec.motor.length*rec.motor.visible : 0;
+      p.set(rec.px-rec.dx*back,rec.lastH-rec.dy*back,rec.py-rec.dz*back);
+    }else{
+      const height=shot.airTarget===undefined ? Math.max(.12,shot.height) : this.unitHeight(shot.airTarget,byId,shot.height);
+      if(e.t==='beam')p.set(e.x2,height,e.y2);
+      else p.set(e.x,height,e.y);
+      const launch=shot.launch;
+      if(launch){
+        const gun=this.posedRig(launch.src), def=MODULE_BY_ID.get(shot.moduleId);
+        const index=shot.id-(launch.shot??shot.id);
+        const tube=def?.category==='bomb' ? dispenserCell(index,def.pellets??1,gun?.muzzleCount(launch.mount)??1).tube
+          : gun && shot.moduleId==='barrage' ? barrageTube(gun,launch.mount,index>>1)
+          : launch.tube??this.shotBarrels.get(launch.shot??shot.id)??0;
+        gun?.muzzleWorld(launch.mount,p,tube);
+      }
+    }
+    if(e.t==='explode'){
+      if(this.offscreen(p.x,p.z,1,p.y))return;
+      // Only the casing breaks up. Even a strategic round loses its
+      // propellant in a short flash with no blast ring or ground mark.
+      const size=rec?.st.s??styleOf(shot.moduleId).s;
+      const radius=.052+.06*Math.sqrt(size)+.107*Math.cbrt(shot.energy/170);
+      this.fx.pop(p.x,p.y-.1,p.z,radius,RAMPS.spark,false);
+      return;
+    }
+    if(e.unit===undefined)return;
+    const owner=byId.get(e.unit), slot=owner?.design.mounts.indexOf(e.moduleId)??-1;
+    const height=this.unitHeight(e.unit,byId,GUN_H);
+    if(this.spanOutside(e.x1,height,e.y1,p.x,p.y,p.z,3))return;
+    const shooter=this.bu.get(e.unit), spec=beamStyle(e.moduleId);
+    if(shooter && slot>=0 && shooter.rig.muzzleCount(slot))
+      (shooter.fireLines??=[])[slot]={point:p,until:this.time+spec.life,tube:0,arc:false};
+    this.afterPose.push(()=>{
+      const rig=this.posedRig(e.unit);
+      const from=new THREE.Vector3(e.x1,height,e.y1);
+      let seat:ArmorSocket|undefined;
+      if(rig && !rig.muzzleWorld(slot,from)){
+        // Integrated defenses have no separate turret. Bind their
+        // emitter to the exposed skin for the duration of the pulse.
+        seat=new ArmorSocket();
+        from.copy(rig.root.position);
+        from.y+=rig.flying ? rig.midY : rig.height*.72;
+        from.copy(seat.ray(rig,p,from,rig.radius));
+      }
+      const emitter=()=>{
+        const live=this.posedRig(e.unit);
+        return live ? seat?.pose(live)??live.muzzleWorld(slot,from) : null;
+      };
+      const st=styleOf(e.moduleId);
+      const {width}=beamGauge(st.def,st.s,0);
+      this.fx.beam(from.x,from.y,from.z,p.x,p.y,p.z,new THREE.Color(spec.color),width,spec.life,0,1.8,emitter,
+        {profile:BeamProfile.Field,output:st.flash*(.48+.59*Math.sqrt(st.s))});
+    });
+  }
+
   /** The event queue discards old flashes after a seek. Restore only
    * active optical paths. Do not replay a hit, launch, sound or recoil. */
   private resumeBeams(byId:Map<number,SimUnit>) {
@@ -4372,6 +4436,7 @@ export class FieldView3D implements BattleView {
   }
 
   private handleEvent(e: BattleEvent, byId: Map<number, SimUnit>, sharedBlast = false, drop?:DropCue, resumed=false): void {
+    if((e.t==='beam'||e.t==='explode') && e.intercept)return this.intercept(e,byId);
     const fx = this.fx;
     switch (e.t) {
       case 'fire': {
@@ -4937,7 +5002,7 @@ export class FieldView3D implements BattleView {
         // A pressure shell generates one coherent wave even when it
         // hits a whole squad. The hit events carry health and shield state.
         if (e.moduleId==='concussion' || st.fam==='grenade' || SELF_IMPACT.has(st.fam) ||
-            (round && motorCharge(st.def))) break;
+            (round && motorCharge(st.def,round.splash))) break;
         // explosive rounds without a blast radius (AT missiles) burst on the plate they hit; AP shells punch in with a
         // penetrator flash. (Rounds with a splash radius get theirs in 'explode', placed on the hull they struck.)
         if (EXPLOSIVE.has(st.fam) && !(st.def?.splash && st.def.splash > 0) && su) {
@@ -5027,7 +5092,7 @@ export class FieldView3D implements BattleView {
           ex:roof?.x ?? e.x, ez:roof?.z ?? e.y });
         // A close lens on a walker roof can exclude the entire ground
         // footprint. Resolve the contact before spending or culling its FX.
-        const motor = motorCharge(st.def);
+        const motor = motorCharge(st.def,e.radius);
         const air = !!e.air || !!(st.def?.targetsAir && !st.def.targetsGround);
         const sky = air ? direct ?? this.airBurstAt(e.x, e.y, e.radius, e.moduleId, byId) : null;
         const falling = e.splashRound !== undefined ? this.projRec.get(e.splashRound) : undefined;

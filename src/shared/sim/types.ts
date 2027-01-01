@@ -210,12 +210,23 @@ export interface SimProjectile {
   sx?: number; sy?: number; tx?: number; ty?: number; arcH?: number;
 }
 
+/** The disabled casing. Keep it separate from the defensive laser's own output.
+ * A round intercepted on release has no prior flight sample in the renderer. */
+export interface Intercept {
+  id: number;
+  moduleId: string;
+  energy: number;
+  height: number;
+  airTarget?: number;
+  launch?: { src: number; mount: number; shot?: number; tube?: number };
+}
+
 export type BattleEvent =
   | { t: 'fire'; unit: number; mount: number; moduleId: string; x: number; y: number; angle: number; aimX?:number; aimY?:number; aimHeight?:number; target?:number; shot?:number; energy?:number }
   /** Capture shield interception per ray or hop, even when that pulse drains the field.
    * Energy is emitted damage after weapon modifiers, before mitigation or overkill.
    * Repair and point defence beams have no damage sample. */
-  | { t: 'beam'; target?: number; splitFrom?: number; focus?: number; energy?: number; moduleId: string; x1: number; y1: number; x2: number; y2: number; side: Side; unit?: number; mount?: number; shieldHit?: true; aimHeight?:number }
+  | { t: 'beam'; target?: number; splitFrom?: number; focus?: number; energy?: number; moduleId: string; x1: number; y1: number; x2: number; y2: number; side: Side; unit?: number; mount?: number; shieldHit?: true; aimHeight?:number; intercept?: Intercept }
   | { t: 'chain'; moduleId: string; points: { x: number; y: number; target?: number; shieldHit?: true; energy?: number }[]; side: Side; unit?: number; mount?: number; aimHeight?:number }
   /** Only the direct victim owns a fuel parcel. Burn and fallout pulses
    * carry burnTick because neither has an incoming round. */
@@ -226,10 +237,10 @@ export type BattleEvent =
        * Arcing shots resolve their own contact via splashRound instead. */
       indirect?: true;
       /** Incoming trajectory for large hulls, shield intercepts, penetrations and direct motor contacts. */
-      round?: { id: number; src: number; mount?: number; angle: number; aimUnit?: number; shot?: number } }
+      round?: { id: number; src: number; mount?: number; angle: number; aimUnit?: number; shot?: number; splash?: number } }
   /** air: the blast went off in the air (a round fired at aircraft, e.g. a flak proximity burst): only flyers are hit,
    *  and the renderers draw it at the aircraft's altitude with no mark on the ground (absent for ground bursts) */
-  | { t: 'explode'; x: number; y: number; radius: number; moduleId: string; energy?:number; air?: true;
+  | { t: 'explode'; x: number; y: number; radius: number; moduleId: string; energy?:number; air?: true; intercept?: Intercept;
       /** Match a tracked projectile's own direct hit to its burst, excluding splash victims. */
       round?: number; unit?: number; shieldHit?: true;
       /** Area fire has no direct victim. The separate projectile ID
