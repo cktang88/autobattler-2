@@ -7,6 +7,7 @@
 // zoom. CLEAN=1 hides the HUD. LOW=.5 blends toward the action lens.
 // --all covers the optical and rail fixtures, --arsenal every live weapon.
 // HULL=bastion or TARGET=warlord:,plasma,cannon overrides the loadout.
+// MAP=plains ORIGIN=30,68 checks contact across the western shoulder.
 // TIMING=hit or kill offsets SAMPLES from the first contact or takedown.
 // TAKE=muzzle, exchange, overhead or impact. QUALITY=0..3 checks bloom
 // against the game's cheaper direct path as well as the full HDR view.
@@ -29,7 +30,10 @@ async function main(){
   if(!['muzzle','exchange','overhead','impact'].includes(take)||![0,1,2,3].includes(quality))throw Error('Invalid TAKE or QUALITY');
   const seed=Number(env.SEED||13), yaw=Number(env.YAW||(take==='muzzle'?-2.13:take==='impact'?-.89:-1.47)), scale=Number(env.SCALE||1);
   const samples=selection(env.SAMPLES);
-  const setup={hull:env.HULL,enemy:env.TARGET,timing:env.TIMING??'fire',level:Number(env.LEVEL??1)};
+  const setup={hull:env.HULL,enemy:env.TARGET,timing:env.TIMING??'fire',level:Number(env.LEVEL??1),
+    map:env.MAP,origin:env.ORIGIN?.split(',').map(Number)};
+  if(setup.origin && (setup.origin.length!==2 || !setup.origin.every(Number.isFinite)))
+    throw Error('ORIGIN needs x,y in field cells');
   if(!['fire','hit','kill'].includes(setup.timing) || !Number.isSafeInteger(setup.level) || setup.level<1)
     throw Error('Invalid TIMING or LEVEL');
   const span=env.SPAN===undefined?undefined:Number(env.SPAN);

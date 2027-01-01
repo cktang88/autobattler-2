@@ -57,22 +57,23 @@ function projectiles(proj){
 }
 let resetTake;
 
-window.lineup=(id,seed,{hull,enemy,timing='fire',level=1}={})=>{
+window.lineup=(id,seed,{hull,enemy,timing='fire',level=1,map='bastion',origin=[48,52]}={})=>{
   const gun=MODULE_BY_ID.get(id);
   const fit=installation(id,hull??mounts[id]?.[0]);
   const [foe,slots]=enemy?.split(':')??[];
   const defender=foe?rangeRig(foe,(slots??'').split(',').map(s=>s||null)):
     rangeTarget(!gun.targetsGround && !!gun.targetsAir);
   const chassis=fit.chassis;
+  const [x,y]=origin;
   const status={target:0,groups:[
-    {side:0,chassis,mounts:fit.mounts,level,x:48,y:52},
+    {side:0,chassis,mounts:fit.mounts,level,x,y},
     // Give the aircraft room to reach speed before crossing its drop
     // point. A strafing pass from six cells starts over the target.
-    {side:1,chassis:defender.chassis,mounts:defender.mounts,x:48,y:52-(gun.category==='bomb'?29:gun.range+5)},
+    {side:1,chassis:defender.chassis,mounts:defender.mounts,x,y:y-(gun.category==='bomb'?29:gun.range+5)},
   ]};
   // The final impact must advance in real game time after the casualty.
   if(timing==='kill')status.groups.push({side:1,chassis:'warden',mounts:['hmg'],x:5,y:5});
-  const prepare=()=>window.prepare('bastion',seed,0,false,{status,quality:1});
+  const prepare=()=>window.prepare(map,seed,0,false,{status,quality:1});
   resetTake=prepare;
   prepare();
   for(const u of battle.units){
@@ -99,7 +100,7 @@ window.lineup=(id,seed,{hull,enemy,timing='fire',level=1}={})=>{
   if(!first)throw Error(id+' never fired');
   if(timing!=='fire' && offset===undefined)throw Error(id+' no '+timing);
   prepare();
-  return {first,second,chassis,level,defender,timing,offset:offset??0};
+  return {first,second,chassis,level,defender,timing,offset:offset??0,map,origin};
 };
 
 window.record=async(id,plan,samples,yaw,scale,take='muzzle',quality=1,fixedSpan,probe=false,lens={})=>{
@@ -152,7 +153,8 @@ window.record=async(id,plan,samples,yaw,scale,take='muzzle',quality=1,fixedSpan,
       // A near miss can hurt both feet through splash. Keep its ground
       // contact in frame even when no plate owns the damage event.
       if(key!==undefined && spot)bursts.set(key,new Vector3(spot.x,spot.y,spot.z));
-      else if(e.splashRound!==undefined && !e.air)bursts.set(e.splashRound,new Vector3(e.x,0,e.y));
+      else if(e.splashRound!==undefined && !e.air)
+        bursts.set(e.splashRound,new Vector3(e.x,view.surface?.height(e.x,e.y)??0,e.y));
     }
     return result;
   };
@@ -200,7 +202,7 @@ window.record=async(id,plan,samples,yaw,scale,take='muzzle',quality=1,fixedSpan,
       for(let i=0;i<n;i++)center.add(rig.muzzleWorld(mount,tip,i));
       center.divideScalar(n);
     }
-    view.lensHeight=center.y;
+    view.lensHeight=center.y-(view.surface?.height(center.x,center.z)??0);
     view.focusOn(center.x,center.z,zoom*magnification,true);
     if(capture)render.call(view,count);
     else {view.syncCamera();view.layer.flush(view.camera);}
