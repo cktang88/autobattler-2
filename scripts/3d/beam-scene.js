@@ -5,6 +5,7 @@ import { MODULE_BY_ID } from '../../src/shared/parts.ts';
 import { frameErrors } from '../../src/shared/frames.ts';
 import { DT } from '../../src/shared/sim/types.ts';
 import { battle, subject, view } from './battle-scene.js';
+import { arsenal, installation, rangeRig, rangeTarget } from './arsenal.ts';
 
 // Width of the close-up in cells. Some optics are much smaller than the
 // ordinary play camera can resolve. Keep their exit planes in the frame.
@@ -17,16 +18,24 @@ const mounts = {
   stormtower:['monolith',5], stormcore:['titan',5.7], massdriver:['lance',5.5],
   lightrail:['hunter',2.2], railgun:['colossus',2.5],
 };
-window.weapons=Object.keys(mounts);
+window.optics=Object.keys(mounts);
+window.weapons=arsenal.map(m=>m.id);
 const triggered=id=>battle.events.some(e=>e.t==='fire' && e.unit===subject.id && e.moduleId===id);
 const sub=3;
 
-window.lineup=(id,seed)=>{
-  const [chassis]=mounts[id], gun=MODULE_BY_ID.get(id);
+window.lineup=(id,seed,{hull,enemy,timing='fire',level=1}={})=>{
+  const gun=MODULE_BY_ID.get(id);
+  const fit=installation(id,hull??mounts[id]?.[0]);
+  const [foe,slots]=enemy?.split(':')??[];
+  const defender=foe?rangeRig(foe,(slots??'').split(',').map(s=>s||null)):
+    rangeTarget(!gun.targetsGround && !!gun.targetsAir);
+  const chassis=fit.chassis;
   const status={target:0,groups:[
-    {side:0,chassis,mounts:chassis==='warlord'?[null,id]:[id],x:48,y:52},
-    {side:1,chassis:'titan',mounts:[null,null,null,'reactive'],x:48,y:52-gun.range-5},
+    {side:0,chassis,mounts:fit.mounts,level,x:48,y:52},
+    {side:1,chassis:defender.chassis,mounts:defender.mounts,x:48,y:52-gun.range-5},
   ]};
+  // The final impact must advance in real game time after the casualty.
+  if(timing==='kill')status.groups.push({side:1,chassis:'warden',mounts:['hmg'],x:5,y:5});
   const prepare=()=>window.prepare('bastion',seed,0,false,{status,quality:1});
   prepare();
   for(const u of battle.units){
@@ -35,28 +44,37 @@ window.lineup=(id,seed)=>{
   }
   // Find the actual releases, including traverse and range time. Rebuild
   // for the take so every pre-ignition sample has a real simulation pose.
-  let first,second;
-  while(!battle.done && battle.tick<(first?first+10:300)){
+  let first,second,offset;
+  const victim=battle.units[1];
+  while(!battle.done && battle.tick<(timing==='fire'?(first?first+10:400):1200)){
     battle.step();
-    if(!triggered(id))continue;
-    if(first){second=battle.tick;break;}
-    first=battle.tick;
+    if(triggered(id)){
+      if(!first)first=battle.tick;
+      else if(!second)second=battle.tick;
+    }
+    if(timing==='fire' && second)break;
+    if(timing==='hit' && battle.events.some(e=>e.t==='hit'&&e.moduleId===id&&e.unit===victim.id)
+       || timing==='kill' && !victim.alive){
+      offset=(battle.tick-first)*sub;
+      break;
+    }
   }
   if(!first)throw Error(id+' never fired');
+  if(timing!=='fire' && offset===undefined)throw Error(id+' no '+timing);
   prepare();
-  return {first,second,chassis};
+  return {first,second,chassis,level,defender,timing,offset:offset??0};
 };
 
-window.record=async(id,{first,second},samples,yaw,scale,take='muzzle',quality=1,fixedSpan)=>{
+window.record=async(id,{first,second,offset},samples,yaw,scale,take='muzzle',quality=1,fixedSpan)=>{
   const mount=subject.design.mounts.indexOf(id);
-  const frames=samples??[-1,0,3,second?(second-first)*sub:30];
+  const frames=(samples??[...(first>1?[-1]:[]),0,3,second?(second-first)*sub:30]).map(f=>f+offset);
   const end=Math.max(...frames);
   if(Math.min(...frames)<(1-first)*sub)throw Error('First available sample for '+id+' is '+(1-first)*sub);
   const canvas=view.renderer.domElement, render=view.render;
   const target=battle.units[1], top=take==='overhead', impact=take==='impact';
   const piercing=MODULE_BY_ID.get(id).projectile==='rail';
   const both=top||take==='exchange', range=subject.y-target.y;
-  const span=(fixedSpan??(both?range+15:impact?8:mounts[id][1]))/scale;
+  const span=(fixedSpan??(both?range+15:impact?8:mounts[id]?.[1]??Math.max(2,subject.stats.size*1.35)))/scale;
   const k=canvas.clientWidth/span, zoom=k/view.cam.minK;
   view.reset(battle);
   view.quality=quality;
@@ -129,11 +147,13 @@ window.record=async(id,{first,second},samples,yaw,scale,take='muzzle',quality=1,
           shaft:column.getAttribute('iPower').getX(index),charge:column.getAttribute('iDrive').getX(index),
           angle:dir.angleTo(end.sub(start))*180/Math.PI};
       });
-      stats.push({f,tick:battle.tick,sample,fire:sample===0&&triggered(id),tube,muzzle,dir:dir.toArray(),
+      const trigger=sample?undefined:battle.events.find(e=>e.t==='fire'&&e.unit===subject.id&&e.mount===mount);
+      stats.push({f:f-offset,tick:battle.tick,sample,fire:!!trigger,tube,muzzle,dir:dir.toArray(),
+        blocked:rig.blocked(mount),aimHeight:trigger?.aimHeight,
         aperture,pupilPixels:aperture*k,focus:center.toArray(),lines,hit,
-        energy:sample?undefined:battle.events.find(e=>e.t==='beam'&&e.unit===subject.id&&e.mount===mount)?.energy,
+        energy:sample?undefined:battle.events.find(e=>e.t==='beam'&&e.unit===subject.id&&e.mount===mount)?.energy??trigger?.energy,
         hp:target.hp,hits:sample?[]:battle.events.filter(e=>e.t==='hit'&&e.unit===target.id)});
-      await window.saveShot(id,f,canvas.toDataURL('image/jpeg',.96));
+      await window.saveShot(id,f-offset,canvas.toDataURL('image/jpeg',.96));
     }
     return stats;
   } finally {view.render=render;}

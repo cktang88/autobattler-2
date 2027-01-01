@@ -3,6 +3,9 @@
 // first firing tick. Default: pre-fire, release, active and next shot/fade.
 // Set SCALE, YAW (radians), SEED or WIDTH to repeat a specific camera.
 // SPAN=30 fixes the view width in field cells across different guns.
+// --all covers the optical and rail fixtures, --arsenal every live weapon.
+// HULL=bastion or TARGET=warlord:,plasma,cannon overrides the loadout.
+// TIMING=hit or kill offsets SAMPLES from the first contact or takedown.
 // TAKE=muzzle, exchange, overhead or impact. QUALITY=0..3 checks bloom
 // against the game's cheaper direct path as well as the full HDR view.
 const { chromium }=require('playwright');
@@ -24,6 +27,9 @@ async function main(){
   if(!['muzzle','exchange','overhead','impact'].includes(take)||![0,1,2,3].includes(quality))throw Error('Invalid TAKE or QUALITY');
   const seed=Number(env.SEED||13), yaw=Number(env.YAW||(take==='muzzle'?-2.13:take==='impact'?-.89:-1.47)), scale=Number(env.SCALE||1);
   const samples=selection(env.SAMPLES);
+  const setup={hull:env.HULL,enemy:env.TARGET,timing:env.TIMING??'fire',level:Number(env.LEVEL??1)};
+  if(!['fire','hit','kill'].includes(setup.timing) || !Number.isSafeInteger(setup.level) || setup.level<1)
+    throw Error('Invalid TIMING or LEVEL');
   const span=env.SPAN===undefined?undefined:Number(env.SPAN);
   if(span!==undefined && !(span>0&&Number.isFinite(span)))throw Error('Invalid SPAN');
   if(!Number.isInteger(width)||width<200||!Number.isSafeInteger(seed)||!Number.isFinite(yaw)||
@@ -48,14 +54,15 @@ async function main(){
     await page.addScriptTag({content:src,type:'module'});
     await page.waitForFunction(()=>window.weapons);
     const weapons=await page.evaluate(()=>window.weapons);
-    const ids=process.argv[2]==='--all'?weapons:process.argv[2]?process.argv.slice(2):['laser'];
+    const ids=process.argv[2]==='--all'?await page.evaluate(()=>window.optics):
+      process.argv[2]==='--arsenal'?weapons:process.argv[2]?process.argv.slice(2):['laser'];
     await page.exposeFunction('saveShot',(id,f,data)=>{
       fs.writeFileSync(path.join(out,id,String(f)+'.jpg'),Buffer.from(data.split(',')[1],'base64'));
     });
     for(const id of ids){
       if(!weapons.includes(id))throw Error('Choose a weapon from '+weapons.join(', '));
       fs.mkdirSync(path.join(out,id),{recursive:true});
-      const plan=await page.evaluate(args=>window.lineup(...args),[id,seed]);
+      const plan=await page.evaluate(args=>window.lineup(...args),[id,seed,setup]);
       await page.waitForFunction(()=>window.ready(),null,{timeout:180000});
       if(id===ids[0])await page.waitForLoadState('networkidle');
       const frames=await page.evaluate(args=>window.record(...args),[id,plan,samples,yaw,scale,take,quality,span]);
