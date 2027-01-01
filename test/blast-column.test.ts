@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { Matrix4, Vector3 } from 'three';
+import { Matrix4, MeshStandardMaterial, ShaderLib, Vector3 } from 'three';
 import { Fx3D } from '../src/client/render3d/fx3d.ts';
 
 function withEffects(check: (fx: Fx3D) => void) {
@@ -62,4 +62,49 @@ test('cooling armour strips retain their profiles through pool compaction and up
   }
   debris.update(2);
   assert.equal(mesh.count, 0);
+}));
+
+test('armour and permanent wreckage share filtered wear without another pass or metallic soil', () => withEffects(fx => {
+  const { debris, scrap } = fx.emitters;
+  const matrix = new Matrix4(), scale = new Vector3();
+  for (let i = 0; i < 60; i++) {
+    const soil = i % 3 === 0;
+    debris.add(i, 1, 0, .3, 1, -.2, .2, .37, soil ? 0 : i%2, !soil, soil);
+  }
+  for (let i = 0; i < 4; i++) {
+    debris.update(.15);
+    for (let j = 0; j < debris.mesh.count; j++) {
+      debris.mesh.getMatrixAt(j, matrix);
+      scale.setFromMatrixScale(matrix);
+      // The shader identifies clods from the die thickness. Spinning,
+      // cooling and shrinking must all leave that distinction intact.
+      const thickness = scale.y / Math.max(scale.x, scale.z);
+      assert.ok(j % 3 === 0 ? thickness > .8 : thickness < .4);
+    }
+  }
+  for (const { mesh } of [debris, scrap]) {
+    const { geometry, material } = mesh;
+    const triangles = (geometry.index?.count ?? geometry.attributes.position.count) / 3;
+    assert.ok(triangles <= (mesh === debris.mesh ? 28 : 38));
+    assert.ok(material instanceof MeshStandardMaterial);
+    const sh = { ...ShaderLib.standard, uniforms: {} } as Parameters<typeof material.onBeforeCompile>[0];
+    material.onBeforeCompile(sh, {} as Parameters<typeof material.onBeforeCompile>[1]);
+    assert.equal(sh.uniforms.scaleMap.value, fx['noise']);
+    assert.equal(sh.uniforms.scaleMap.value.generateMipmaps, true);
+  }
+}));
+
+test('a flying strip has a torn silhouette and finite normals across the fold', () => withEffects(fx => {
+  const { position, normal } = fx.emitters.debris.mesh.geometry.attributes;
+  const rim = new Map<number, number>();
+  const n = new Vector3();
+  for (let i = 0; i < position.count; i++) {
+    assert.ok(Math.abs(n.fromBufferAttribute(normal,i).length() - 1) < 1e-5);
+    const x = position.getX(i), z = position.getZ(i);
+    if (z < 0) rim.set(x,z);
+  }
+  // In plan view the torn edge has a bite out of it between two
+  // projecting corners, even when the material is too small to resolve.
+  const lip = [...rim].sort(([a],[b]) => a-b).map(([,z]) => z);
+  assert.ok(lip.slice(1,-1).some((z,i) => z > Math.max(lip[i],lip[i+2]) + .15));
 }));

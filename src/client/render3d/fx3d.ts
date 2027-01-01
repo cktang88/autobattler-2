@@ -813,18 +813,78 @@ const looseVertex = /* glsl */ `
   transformed *= smoothstep(2.1, 13.5, screens);
 `;
 
+/** A fractured laminate, shared by flying strips and the plates left on
+ * the deck. Sample in the die's coordinates so the wear turns with the
+ * steel and survives cooling, pool compaction and the near-camera taper. */
+function fragmentMetal(noise: THREE.Texture, flying: boolean): THREE.MeshStandardMaterial {
+  const mat = new THREE.MeshStandardMaterial({
+    roughness: flying ? .62 : .82, metalness: flying ? .45 : .32, flatShading: true,
+  });
+  mat.onBeforeCompile = sh => {
+    sh.uniforms.scaleMap = { value: noise };
+    const varyings = 'varying vec4 vStock; varying float vHeat;';
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', `#include <common>
+        ${varyings}
+        ${flying ? 'attribute float iHeat;' : ''}`)
+      .replace('#include <begin_vertex>', `${looseVertex}
+        // The soil die is near-cubic. The thickest strip is under .4 of its length.
+        vStock = vec4(position.xz, normal.y, ${flying ? 'step(length(instanceMatrix[1].xyz), .5 * width)' : '1.'});
+        vHeat = ${flying ? 'iHeat * (.56 + .58 * smoothstep(.1, .56, abs(position.x)))' : '0.'};`);
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', `#include <common>
+        ${varyings}
+        uniform sampler2D scaleMap;`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        vec2 plate = vStock.xy;
+        // Preserve a little of the hull's paint in the cooler recesses.
+        // The top skin peels back to dark scale and a bright torn lip.
+        float seed = dot(diffuseColor.rgb,vec3(2.3,1.7,3.1));
+        float oxide = texture2D(scaleMap, plate + seed).r - .5;
+        float grit = texture2D(scaleMap, plate * vec2(2.79,4.67) + seed*.61).r - .5;
+        float wear = .17*oxide + .12*grit;
+        float rim = max(abs(plate.x),abs(plate.y)) + wear;
+        float fold = plate.y + .12*plate.x - .055 + .43*wear;
+        float fine = 1. - smoothstep(.035,.14,fwidth(fold));
+        // Split from the notched rim to the fold. Keep one raw edge;
+        // soften both features before the strip becomes subpixel.
+        float split = plate.x - .065 - .17*plate.y + .61*wear;
+        float torn = fine * (1. - smoothstep(-.14,.09,plate.y));
+        float seam = max(torn * (1. - smoothstep(.008,.042,abs(split))),
+                         fine * (1. - smoothstep(.014,.049,abs(fold))));
+        float nick = smoothstep(.36,.47,rim) + fine * (1. - smoothstep(.008,.026,abs(fold-.055)))
+                   + torn * (1. - smoothstep(.006,.035,abs(split+.044)));
+        float strip = vStock.w;
+        float bare = strip * clamp(nick + .72*(1.-abs(vStock.z)) + smoothstep(.065,.11,wear),0.,1.);
+        vec3 skin = diffuseColor.rgb / (1. + 3.6*diffuseColor.rgb);
+        skin *= max(.09,.51 + .85*oxide + .67*grit) * (1. - .9*seam);
+        vec3 steel = vec3(.185,.195,.20) * (.8 + 1.2*grit);
+        diffuseColor.rgb = mix(diffuseColor.rgb, mix(skin,steel,bare),strip);`)
+      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+        roughnessFactor = mix(roughnessFactor,.46,bare);`)
+      .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>
+        metalnessFactor = mix(metalnessFactor,.78,bare);`)
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+        totalEmissiveRadiance += vec3(2.6, .9, .22) * vHeat * vHeat * (1.55 + bare);`);
+  };
+  mat.customProgramCacheKey = () => flying ? 'fxDebris4' : 'fxScrap2';
+  return mat;
+}
+
 /** A torn strip with a crimped seam and a tapered, twisted tip. At full
  * thickness the same die makes a clod of earth, all in one instanced draw. */
 function shardGeometry(): THREE.BufferGeometry {
   const g = new THREE.BoxGeometry(1, .56, 1, 3, 1, 1);
   const p = g.getAttribute('position') as THREE.BufferAttribute;
   // Four stations: length, offset, width, bend, shear.
-  const die = [[-.49,.16,.56,.09,.23], [-.23,-.10,1,-.09,.05],
-               [.23,.08,.75,.06,-.06], [.53,.22,.27,-.18,-.36]];
+  // A sheared end and a bite out of the lower edge, with enough
+  // material behind the split to hold a cold, rolled-over corner.
+  const die = [[-.51,.035,.70,.04,.10], [-.235,-.115,.80,-.07,-.045],
+               [.115,.155,.57,.075,.14], [.49,-.045,.57,-.16,.06]];
   for (let i = 0; i < p.count; i++) {
     const j = Math.round((p.getX(i) + .5) * 3), z = p.getZ(i);
     const [x, offset, width, bend, shear] = die[j];
-    p.setXYZ(i, x + z * shear, p.getY(i) * (j===3 ? .42 : .88) + bend + z*x*.42, offset + z*width);
+    p.setXYZ(i, x + z * shear, p.getY(i) * (j===3 ? .60 : .93) + bend + z*x*.29, offset + z*width);
   }
   g.computeVertexNormals();
   return g;
@@ -840,22 +900,14 @@ class Debris {
   private cap: number;
   private a: Float32Array; // x y z vx vy vz rx ry rz wx wy wz length life age heat thickness width loose
   private heatAttr: THREE.InstancedBufferAttribute;
-  constructor(cap: number) {
+  constructor(cap: number, noise: THREE.Texture) {
     this.cap = cap;
     this.a = new Float32Array(cap * shardStride);
     const geo = shardGeometry();
     this.heatAttr = new THREE.InstancedBufferAttribute(new Float32Array(cap), 1);
     this.heatAttr.setUsage(THREE.DynamicDrawUsage);
     geo.setAttribute('iHeat', this.heatAttr);
-    const mat = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.62, metalness: 0.45, flatShading: true });
-    mat.onBeforeCompile = (sh) => {
-      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float iHeat; varying float vHeat;')
-        .replace('#include <begin_vertex>', looseVertex+'\nvHeat = iHeat * (.56 + .58 * smoothstep(.1, .56, abs(position.x)));');
-      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vHeat;')
-        .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vec3(2.6, 0.9, 0.22) * vHeat * vHeat * 2.0;');
-    };
-    mat.customProgramCacheKey = () => 'fxDebris3';
-    this.mesh = new THREE.InstancedMesh(geo, mat, cap);
+    this.mesh = new THREE.InstancedMesh(geo, fragmentMetal(noise, true), cap);
     this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.mesh.setColorAt(0, new THREE.Color(1, 1, 1));
     this.mesh.instanceColor!.setUsage(THREE.DynamicDrawUsage);
@@ -970,13 +1022,10 @@ class Scrap {
   private flying = 0;
   private cap: number;
   private a: Float32Array; // x y z vx vy vz ry rx rz sx sy sz flying
-  constructor(cap: number) {
+  constructor(cap: number, noise: THREE.Texture) {
     this.cap = cap;
     this.a = new Float32Array(cap * 13);
-    const mat=new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.9, metalness: 0.3 });
-    mat.onBeforeCompile=sh=>{ sh.vertexShader=sh.vertexShader.replace('#include <begin_vertex>',looseVertex); };
-    mat.customProgramCacheKey=()=>'fxScrap1';
-    this.mesh = new THREE.InstancedMesh(tornPlate(), mat, cap);
+    this.mesh = new THREE.InstancedMesh(tornPlate(), fragmentMetal(noise, false), cap);
     this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.mesh.setColorAt(0, new THREE.Color(1, 1, 1));
     this.mesh.frustumCulled = false; this.mesh.count = 0; this.mesh.castShadow = true; this.mesh.receiveShadow = true;
@@ -1952,8 +2001,8 @@ export class Fx3D {
   /** splash-radius rings (sized exactly to the sim's blast radius) */
   private aoe: Flats;
   private pools: Flats;
-  private debris = new Debris(500);
-  private scrap = new Scrap(2400);
+  private debris = new Debris(500, this.noise);
+  private scrap = new Scrap(2400, this.noise);
   private scars = new BattleResidue(true, this.noise, fxView.uSun.value, 384, this.heights);
   private wake = new BattleResidue(false, this.noise, fxView.uSun.value, 640, this.heights);
   scorchLife = Infinity;
