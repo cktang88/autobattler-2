@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { BattleDirector } from '../src/client/render3d/director.ts';
+import { FieldView3D } from '../src/client/render3d/FieldView3D.ts';
 import { FOV } from '../src/client/render3d/view3d.ts';
 import type { Battle } from '../src/shared/sim/battle.ts';
 
@@ -10,6 +11,24 @@ const actor = (id:number,x:number,y:number,size:number,side=0) => ({
 });
 type Actor = ReturnType<typeof actor>;
 const span = 60; // 96-cell battlefield fitted to the short screen edge
+
+test('deck-height shots hide rear-rank pips unless the player requests status',()=>{
+  const view=Object.assign(Object.create(FieldView3D.prototype),{
+    lowTake:0,altHeld:false,alwaysShowHealth:false,
+  });
+  assert.equal(view.showMarkers(),true);
+  view.lowTake=.85;
+  assert.equal(view.showMarkers(),false);
+  view.altHeld=true;
+  assert.equal(view.showMarkers(),true);
+  view.lowTake=0;
+  view.director={};
+  view.altHeld=false;
+  assert.equal(view.showMarkers(),false);
+  view.alwaysShowHealth=true;
+  assert.equal(view.showMarkers(),true);
+});
+
 const hulls = [
   [0,0,0,0,0,0],[-.35,.38,0,.37,-.35,.35],[-.88,.9,0,.8,-.64,.64],
   [-1.38,2.22,0,1.12,-.84,.84],[-2.48,3.49,0,2.37,-1.96,1.89],[-5.11,7.85,0,9.1,-4.98,4.98],

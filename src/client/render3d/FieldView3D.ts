@@ -1367,7 +1367,7 @@ export class FieldView3D implements BattleView {
     const r = this.renderer, ac = r.autoClear;
     r.autoClear = false;
     r.clearDepth();
-    if (!this.director || this.alwaysShowHealth || this.altHeld) r.render(this.ui.scene, this.camera);
+    if (this.showMarkers()) r.render(this.ui.scene, this.camera);
     r.autoClear = ac;
   }
 
@@ -2601,6 +2601,12 @@ export class FieldView3D implements BattleView {
 
   /* ----------------------------------------------------------------------------------- bars / meters / pips */
 
+  private showMarkers(): boolean {
+    // At deck height an unoccluded level pip from the rear rank can
+    // appear on an entirely different unit. Keep Alt inspection available.
+    return this.alwaysShowHealth || this.altHeld || (!this.director && this.lowTake<=.5);
+  }
+
   private barAlpha(v: UView, S: number): number {
     if (this.alwaysShowHealth || this.altHeld) return 1;
     const hold = S >= 4 ? 5 : 3, fade = 0.7;
@@ -2615,7 +2621,7 @@ export class FieldView3D implements BattleView {
     const rig = v.rig, ui = this.ui, k = this.cam.k;
     const S = rig.S;
     v.hpShown = v.hpShown > u.hp ? Math.max(u.hp, v.hpShown - (u.maxHp * 0.6 + (v.hpShown - u.hp) * 3) * dt) : u.hp;
-    if (this.director && !this.alwaysShowHealth && !this.altHeld) return;
+    if (!this.showMarkers()) return;
     const detailed = this.alwaysShowHealth || this.altHeld;
     const span = (rig.L + rig.W) * 0.5 * k;
     if (u.level > 1 && (detailed || span >= 18)) this.drawPips(x, y, rig, ang, u.level, 0.9, h);
