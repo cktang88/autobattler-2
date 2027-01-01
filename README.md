@@ -114,7 +114,9 @@ The Warden and Warhulk fire from traversing gun mounts. The Heavy Helicopter’s
 
 [5 m scout](docs/screenshots/hangar-scout.jpg) · [Hornet on the hydraulic lift](docs/screenshots/hangar-hornet.jpg) · [50 × 45 m Kronos footprint](docs/screenshots/hangar-kronos.jpg) · [Annihilator at peak charge](docs/screenshots/annihilator-charge.jpg)
 
-The three technicians are 1.8 m tall in every bay. Compare them with the wheels, the breech or the edge of the track. The camera fits the whole vehicle and each grid cell represents five metres. Drag to turn or tilt, scroll to inspect the mechanism, and choose **Cycle** to watch it fire. Tilt up for an [overhead view of the mounts](docs/screenshots/hangar-overhead.jpg). The roof clears as you rise above the bay. **Ranges** clears the bay and plots reach from the installed weapons.
+The three technicians are 1.8 m tall in every bay. Compare them with Buzzsaw’s wheels, the Hornet’s lift and the toes of the Kronos walker. Each grid cell represents five metres.
+
+Select an [installed weapon](docs/screenshots/kronos-mounts.jpg) to compare compatible replacements, even with every socket full. Double-click a part to fit it or tap it in the mobile picker. **Cycle** runs the selected mechanism. Drag to turn or tilt and scroll to inspect it up close. The roof clears for an [overhead view](docs/screenshots/hangar-overhead.jpg). **Ranges** hides the bay and plots each weapon’s reach.
 
 ## At track height
 
