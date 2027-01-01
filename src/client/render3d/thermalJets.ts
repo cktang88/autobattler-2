@@ -20,7 +20,7 @@ const vertex=/* glsl */`
   uniform float uPxK;
   varying vec4 plume;
   varying vec4 params;
-  varying vec3 ends;
+  varying vec4 ends;
   varying float altitude;
   void main(){
     vec3 a=iFrom.xyz,b=iTo.xyz;
@@ -44,7 +44,7 @@ const vertex=/* glsl */`
     params=vec4(iFlow.zw,iEnds.zw);
     // Roll a wide front back over roughly one local diameter. Leave
     // the start of even a very short pulse seated against the lip.
-    ends=vec3(iEnds.xy,clamp(1.78*iTo.w/len,.36,.84));
+    ends=vec4(iEnds.xy,clamp(1.78*iTo.w/len,.36,.84),radius);
     float terrain=groundHeight(p.xz);
     if(iFlow.w<-.5 && fieldExtent.x>0.){
       // A reflection can straddle several faces of a crest. Keep it
@@ -60,7 +60,7 @@ const fragment=/* glsl */`
   uniform float uTime, uPower;
   varying vec4 plume;
   varying vec4 params;
-  varying vec3 ends;
+  varying vec4 ends;
   varying float altitude;
   void main(){
     float t=plume.x,y=plume.y,d=plume.z;
@@ -90,11 +90,27 @@ const fragment=/* glsl */`
       float heat=1.-smoothstep(.26,5.6,d);
       float jet=smoothstep(.12,1.3,d);
       vec2 u=vec2(d*.193-uTime*1.95,y*.22+seed);
+      // A fine liquid jet breaks into longer folds than sticky gel.
+      // Cross the noise at a shallow angle so a long spray cannot
+      // repeat the same crest at every texture wrap.
+      if(params.w<.5)u=vec2(.077*d-1.54*uTime+seed*1.31,
+                             .214*y+seed+.027*d-.36*uTime);
       float curl=texture2D(uNoise,u+vec2(0.,uTime*.56)).r-.5;
       float roll=texture2D(uNoise,u*1.85+vec2(uTime*.88,curl*.43)).r;
       float grain=texture2D(uNoise,vec2(d*.81-uTime*8.+2.1*seed,y*.95+roll*.55+seed)).r;
       float v=y+jet*(curl*.48+(roll-.5)*.23);
       float density=1.-abs(v)*1.21+jet*(.8*curl+.39*(grain-.5)+.32*(roll-.5));
+      // The pressurised core remains attached. Air penetrates the
+      // slower outer flame, leaving gaps between the hot pockets.
+      float air=(1.-params.w)*smoothstep(.74,6.3,d);
+      // A broad, high-mass pour resists atomisation longer. Preserve a
+      // sliver of hot moving fuel along the pressure axis of a fine spray.
+      float mass=(1.-params.w)*smoothstep(.42,.84,ends.w);
+      density+=mass*.22*jet*(1.-abs(v));
+      air*=1.-mass;
+      air*=.27+.73*smoothstep(.01,.28,abs(v));
+      float pocket=smoothstep(-.24,.24,curl+.45*(roll-.5));
+      density-=air*(.06+.31*(1.-pocket));
       float flame=smoothstep(.16,.61,density);
       float temp=clamp(.23*heat+.72*density+.28*(grain-.55),0.,1.);
       vec3 orange=mix(vec3(.28,.014,.002),vec3(1.96,.24,.013),smoothstep(.23,.77,temp));
@@ -103,6 +119,7 @@ const fragment=/* glsl */`
       rgb=mix(body,vec3(3.8,2.47,.76),white);
       rgb=mix(vec3(.49,1.64,3.8),rgb,smoothstep(.025,.37,d));
       alpha=(.22+.66*flame+.1*white)*smoothstep(.02,.3,density);
+      alpha*=1.-air*(.12+.47*(1.-pocket));
       if(params.w>.5){
         // A viscous stream keeps a bright tendon inside a torn
         // envelope. The flame folds back into the slower red edges.
