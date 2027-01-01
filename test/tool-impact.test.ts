@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { BoxGeometry, Matrix4, Mesh, Vector3 } from 'three';
 import { FieldView3D } from '../src/client/render3d/FieldView3D.ts';
-import { Fx3D } from '../src/client/render3d/fx3d.ts';
+import { Fx3D, RAMPS } from '../src/client/render3d/fx3d.ts';
 import { toolPlate } from '../src/client/render3d/toolReach.ts';
 import type { Rig } from '../src/client/render3d/units-adapter.ts';
 import { MODULE_BY_ID } from '../src/shared/parts.ts';
@@ -69,7 +69,7 @@ function contact(moduleId:string,steel:boolean,energy?:number,splash=false,crop?
   });
   const receiver={posed:true,rig};
   const driver={posed:true,rig:{
-    tpl:{design:{chassis:'test'}},
+    tpl:{design:{chassis:'test'}},turrets:[{},{}],
     muzzleWorld:(_:number,p:Vector3)=>p.set(2.01,.31,0),
     muzzleDir:(_:number,p:Vector3)=>p.set(1,0,0),
   }};
@@ -80,15 +80,71 @@ function contact(moduleId:string,steel:boolean,energy?:number,splash=false,crop?
     toolOrigin:{unit:0,target:splash?2:1,mount:0,moduleId},
   });
   const raw=energy??MODULE_BY_ID.get(moduleId)!.damage!;
-  view.handleEvent({t:'hit',moduleId,unit:1,energy:raw,damage:1,x:2,y:0},new Map());
+  const hit={t:'hit',moduleId,unit:1,energy:raw,damage:1,x:2,y:0};
+  view.handleEvent(hit,new Map());
   assert.equal(hot.length,0);
   // The receiver moves between the damage tick and the pressure stroke.
   if(steel)pose[0].makeTranslation(2.25,.5,0);
   for(const action of view.afterPose)action();
   const marks=view.bu.get(1).damage?.marks??[];
   const width=Math.max(0,...hot.map(a=>a[7]));
-  return {hot,rings,dust,lights,marks,width,budget:view.hitBudget,braced};
+  function repeat(tick:number,mount=0,unit=1) {
+    const start=hot.length;
+    view.afterPose.length=0;
+    view.rt=tick;
+    view.bu.set(unit,receiver);
+    view.toolOrigin={unit:0,target:unit,mount,moduleId};
+    view.handleEvent({...hit,unit},new Map());
+    for(const action of view.afterPose)action();
+    return hot.slice(start);
+  }
+  return {hot,rings,dust,lights,marks,width,budget:view.hitBudget,braced,repeat};
 }
+
+test('Crab drill holds a hot cut only on consecutive bites by that wrist into that target',()=>{
+  const hit=contact('drill',true);
+  const core=(hot:number[][])=>hot.find(p=>p[12]===0)!;
+  const first=core(hit.hot),count=hit.hot.length;
+  assert.equal(first[13],RAMPS.flash);
+  const next=hit.repeat(23),cut=core(next);
+  assert.equal(next.length,count);
+  assert.equal(cut[13],RAMPS.molten);
+  assert.deepEqual(cut.slice(0,6),first.slice(0,6));
+  assert.ok(cut[6]>.15 && cut[6]<.25 && cut[7]<first[7]*.6 && cut[14]<first[14]*.5);
+  assert.ok(hit.lights[1][4]>.15 && hit.lights[1][6]<hit.lights[0][6]);
+  assert.equal(core(hit.repeat(23,1))[13],RAMPS.flash);
+  assert.equal(core(hit.repeat(26))[13],RAMPS.molten);
+  assert.equal(core(hit.repeat(29,0,2))[13],RAMPS.flash);
+  assert.equal(core(hit.repeat(32,0,2))[13],RAMPS.molten);
+  assert.equal(core(hit.repeat(38,0,2))[13],RAMPS.flash);
+  const boosted=contact('drill',true,MODULE_BY_ID.get('drill')!.damage!*1.6);
+  assert.ok(core(boosted.repeat(23))[7]>cut[7]);
+  for(const tool of ['buzzsaw','chainsaw','claw']){
+    const strike=contact(tool,true);
+    assert.deepEqual(core(strike.repeat(23)),core(strike.hot),tool);
+  }
+});
+
+test('Crab drill contact stays warm through a six-frame interval and clears between battles',ctx=>{
+  const globals=globalThis as {document?:unknown};
+  const saved=globals.document;
+  const canvas=new Proxy({}, {get:()=>()=>({addColorStop(){}})});
+  globals.document??={createElement:()=>({getContext:()=>canvas})};
+  const fx=new Fx3D(), wrist={};
+  ctx.after(()=>{fx.dispose(); if(saved===undefined)delete globals.document;});
+  const {add}=fx.emitters;
+  const bite=(t:number)=>{
+    fx.grind(2,.31,0,.7,Math.PI/2,0,'drill',wrist,1,t);
+    for(let i=0;i<6;i++)fx.update(1/40);
+    const {iTex,iCol}=add.mesh.geometry.attributes;
+    for(let i=0;i<add.n;i++)if(iTex.getX(i)<1)return iCol.getX(i)*iCol.getW(i);
+    return 0;
+  };
+  assert.equal(bite(1),0);
+  assert.ok(bite(1.15)>.1);
+  fx.clear();
+  assert.equal(bite(1.3),0);
+});
 
 test('crush damage throws cold grit across the contact at ground level even with a saw in mid-stroke',()=>{
   const fans:number[][]=[],chips:number[][]=[];

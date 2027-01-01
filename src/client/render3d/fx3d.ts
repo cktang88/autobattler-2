@@ -2082,6 +2082,7 @@ export class Fx3D {
   atlasReady = false;
   /** recent blast count (decays): stacked explosions dim each other so mass deaths don't blow out to white */
   private readonly heat = new BlastExposure();
+  private drillCuts?: WeakMap<object,{ target:number; time:number }>;
   private dust: number[] = [0.55, 0.46, 0.34, 0.32, 0.5, 0.42, 0.32, 0.18, 0.45, 0.38, 0.3, 0];
   /** travel dust behind heavy ground units: the ground tone, lighter and airier than the hit / blast dust */
   private travelDust: number[] = [0.82, 0.74, 0.6, 0.3, 0.78, 0.7, 0.57, 0.18, 0.74, 0.66, 0.54, 0];
@@ -2231,6 +2232,7 @@ export class Fx3D {
     this.scars.clear(); this.wake.clear();
     this.bolts.length = 0; this.brands.length = 0; this.later.length = 0; this.smokes.length = 0; this.fields.length = 0; this.radZones.length = 0;
     this.trauma = 0; this.flashA = 0; this.heat.clear();
+    this.drillCuts = undefined;
   }
 
   get particleCount(): number { return this.add.n + this.fire.n + this.alpha.n; }
@@ -3323,11 +3325,25 @@ export class Fx3D {
 
   /** A saw throws a sheet of filings along its tangent. The Crab's
    * auger and closing jaws force chips out on both sides of the cut. */
-  grind(x: number, y: number, z: number, s: number, direction:number, angle:number, head?:'claw'|'drill'): void {
+  grind(x: number, y: number, z: number, s: number, direction:number, angle:number, head?:'claw'|'drill',
+        wrist?:object, target?:number, time=this.time): void {
     const h = this.hdr/(1+this.heat.at(x,z)*.09), scale=Math.min(1.25,.49+.76*s);
     const n = this.lodN(4 + Math.round(s * 4));
     const tangent = direction + Math.sin(this.time * 9) * 0.19;
     const dx=Math.cos(angle),dz=Math.sin(angle);
+    // The screw bites once, then cuts continuously. Allow a frame of
+    // pose variation around the .15 s cadence, but not a missed strike.
+    // Use replay time so changing playback speed cannot restart the cut.
+    let cutting=false;
+    if(head==='drill' && wrist && target!==undefined){
+      const cuts=this.drillCuts??=new WeakMap();
+      const last=cuts.get(wrist);
+      if(last){
+        cutting=last.target===target && time>=last.time && time-last.time<.225;
+        last.target=target;
+        last.time=time;
+      }else cuts.set(wrist,{target,time});
+    }
     if(head){
       const claw=head==='claw';
       for(let i=0;i<n;i++){
@@ -3343,16 +3359,19 @@ export class Fx3D {
       // tool. Drag stops this glint before it can clear the spindle.
       const v=(claw ? 6.4 : 5.65)*scale;
       this.add.emit(x-dx*.106,y+.11,z-dz*.106,-dx*v,v,-dz*v,.09,
-        .44*scale,.14,0,23,-14,9,RAMPS.molten,h*.94);
+        (cutting?.24:.44)*scale,cutting?.074:.14,0,23,-14,9,RAMPS.molten,h*(cutting?.46:.94));
     }else for (let i = 0; i < n; i++) {
       const a = tangent + R(-0.16, 0.16), v = R(2, 6.7)*scale, back=R(.65,2.2);
       this.add.emit(x, y, z, Math.cos(a) * v-dx*back, R(1.3, 4.7)*scale, Math.sin(a) * v-dz*back,
         R(.13,.32), .059*scale, .009, 0, 1.8, -16, 3, i & 1 ? RAMPS.spark : RAMPS.molten, h);
     }
-    this.add.emit(x-dx*.064,y+.069,z-dz*.064,0,.22,0,.077,.415*scale,.074,0,0,0,0,RAMPS.flash,h*1.73);
+    // Keep a small orange contact between chip showers instead of a
+    // white strobe over the rotating flutes. Reuse the first bite's sprite.
+    if(cutting)this.add.emit(x-dx*.064,y+.069,z-dz*.064,0,.22,0,.216,.22*scale,.115*scale,0,0,0,0,RAMPS.molten,h*.64);
+    else this.add.emit(x-dx*.064,y+.069,z-dz*.064,0,.22,0,.077,.415*scale,.074,0,0,0,0,RAMPS.flash,h*1.73);
     // Reflect the flash off the upper lands of the bit even when the
     // contact itself is hidden behind the shoe or the turret cheeks.
-    if(head)this.lights.pulse(this.eye,x-dx*.21,y+.243,z-dz*.21,1.04*scale,.137,0xff933f,.75*h);
+    if(head)this.lights.pulse(this.eye,x-dx*.21,y+.243,z-dz*.21,1.04*scale,cutting?.205:.137,0xff933f,(cutting?.39:.75)*h);
     else this.lights.pulse(this.eye,x-dx*.11,y+.113,z-dz*.11,.73*scale,.085,0xff9a4c,.35*h);
     if(head==='claw')this.add.emit(x-dx*.064,y+.043,z-dz*.064,0,.3,0,.136,.44*scale,.067,0,0,0,0,RAMPS.jam,h);
   }
