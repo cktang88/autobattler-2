@@ -32,8 +32,10 @@ void main() {
   vec3 flux;
   vUv=position.xy;
   vKind=0.;
-  if(size<.7 && (id>14. || id<0.)) {
-    // Small focus laser. Skip the large plasma cloud and most ejecta.
+  if ((id>=0. && tail<0.) || (size<.7 && (id>14. || id< -1.5)) ||
+      (id== -1. && length(iTwin.xyz-a)<.00003)) {
+    // A shield has no molten metal. A small focus laser still has two
+    // real collimators but only throws a small amount of hot material.
     gl_Position=vec4(2.,2.,2.,1.);
     vFlux=vec3(0.);
     return;
@@ -67,9 +69,9 @@ void main() {
     to=p+(1.-u)*tangent;
     // Leave the centre partition dark until the pencil clears the
     // barrel. Shorter paired housings have the closer optical centres.
-    float plume=.092+.097*charge;
-    width=mix(min(.19*gap,plume),plume,smoothstep(.16,1.42,travel*u))*(1.+.51*x);
-    flux=vec3(.22,.71,1.85)*power*1.85*(1.-smoothstep(.63,1.,u));
+    float plume=.074+.072*charge;
+    width=mix(min(.14*gap,plume),plume,smoothstep(.16,1.42,travel*u))*(1.+.51*x);
+    flux=vec3(.19,.65,1.72)*power*1.06*(1.-smoothstep(.63,1.,u));
     vKind=1.;
   } else {
     bool spray=id<66.;
@@ -192,13 +194,13 @@ export class CutterSpray {
     this.mesh.renderOrder=10;
     this.mesh.visible=false;
   }
-  add(a:T.Vector3,b:T.Vector3,twin:T.Vector3,charge:number,time:number,tail:number,seed:number,shaft:number,hdr:number,size:number) {
+  add(a:T.Vector3,b:T.Vector3,twin:T.Vector3,charge:number,time:number,tail:number,seed:number,shaft:number,hdr:number,size:number,shield=false) {
     if(this.count>=MAX)return;
     const i=this.count++;
     const [source,impact,other,phase]=this.streams;
     source.setXYZW(i,a.x,a.y,a.z,charge);
     impact.setXYZW(i,b.x,b.y,b.z,time);
-    other.setXYZW(i,twin.x,twin.y,twin.z,tail);
+    other.setXYZW(i,twin.x,twin.y,twin.z,shield?-1:tail);
     phase.setXYZW(i,seed,shaft,hdr,size);
   }
   flush(){

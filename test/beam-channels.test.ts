@@ -260,3 +260,55 @@ test('a held cutter keeps its optical path on the shield without spraying metal 
   assert.equal(burns,1);
   fx.dispose();
 });
+
+test('paired lenses light real sockets on shield and plate, without a second ignition on transfer',()=>{
+  const fx=new BeamChannels({value:.002});
+  const spray=fx.mesh.getObjectByName('cutter-spray') as Mesh<InstancedBufferGeometry>;
+  const g=fx.mesh.geometry;
+  const a=new Vector3(7,4,5), b=new Vector3(20,2,7), axis=new Vector3(.25,.15,-.0625);
+  const shot=(shield:boolean)=>fx.ignite(a.x,a.y,a.z,b.x,b.y,b.z,new Color(),.173,.19,1.8,()=>a,{
+    key:1,target:2,profile:BeamProfile.Focus,contact:()=>b,twin:out=>out.copy(a).add(axis),
+    aperture:.192,output:1.5,interval:.2,tail:.6,intercepted:shield,
+  });
+  shot(true);
+  const p=g.getAttribute('iPower'), lens=g.getAttribute('iOptic');
+  fx.update(1/60,.8,()=>assert.fail('cannot cut shield'));
+  const peak=p.getZ(0);
+  assert.equal(lens.getW(0),1.5);
+  assert.equal(spray.visible,true);
+  assert.ok(spray.geometry.getAttribute('iTwin').getW(0)<0,'shield cannot shed fragments');
+  for(const shield of [true,false,false]){
+    a.x+=.125;
+    axis.setY(axis.y+.125);
+    fx.update(.183,.8);
+    shot(shield);
+    fx.update(1/60,.8);
+    assert.equal(g.instanceCount,1);
+    assert.ok(p.getZ(0)<peak*.5);
+    assert.equal(lens.getX(0),Math.fround(axis.x));
+    assert.equal(lens.getY(0),Math.fround(axis.y));
+    assert.equal(lens.getZ(0),Math.fround(axis.z));
+    assert.equal(spray.geometry.getAttribute('iTwin').getW(0)<0,shield);
+  }
+  fx.update(.35,.8);
+  assert.equal(p.getZ(0),0);
+  assert.equal(lens.getX(0),0);
+  assert.ok(p.getW(0)>0);
+  fx.dispose();
+});
+
+test('optical output and the flash setting scale the flare without widening the glass',()=>{
+  const fx=new BeamChannels({value:.002});
+  const shot=(output:number)=>fx.ignite(7,4,5,20,2,7,new Color(),.073,.16,1.8,undefined,
+    {profile:BeamProfile.Thermal,aperture:.08,output});
+  const g=fx.mesh.geometry, p=g.getAttribute('iPower');
+  shot(.68);
+  shot(1.46);
+  fx.update(1/60,1);
+  assert.ok(p.getZ(0)<p.getZ(1));
+  const full=p.getZ(1);
+  assert.equal(g.getAttribute('iDrive').getW(1),Math.fround(.08));
+  fx.update(0,.35);
+  assert.ok(Math.abs(p.getZ(1)/full-.35)<1e-5);
+  fx.dispose();
+});

@@ -43,14 +43,14 @@ vec3 cuttingArc(float x, float y, float age, float seed, float charge, float cel
   float thread=ionNoise(uv*vec2(7.3,2.65)+eddy*1.5);
   float gas=(outer-.48)*1.3+(eddy-.47)*.92+(thread-.47)*.51;
   // The edge rides the shear layer, while the optical axis is straight.
-  float core=gauss(r*mix(1.02,1.29,coverage));
-  float skin=gauss((r-bend*.38)*.69);
+  float core=gauss(r*mix(1.02,2.39,coverage));
+  float skin=gauss((r-bend*.38)*1.19);
   float vapor=gauss((r-bend-.88*gas*fine)*.31);
   float fog=gauss((r-bend)*.156);
   vec3 beam=vec3(.564,.92,1.)*core*strength*(2.28+charge*.41);
-  beam+=argon*skin*(1.65+.42*charge)*strength;
-  beam+=edge*vapor*max(.06,1.24+gas*fine*1.74)*haze;
-  beam+=vec3(.003,.017,1.)*fog*(.28+.11*gas*fine)*haze;
+  beam+=argon*skin*(.85+.27*charge)*strength;
+  beam+=edge*vapor*max(.016,.26+gas*fine*.67)*haze;
+  beam+=vec3(.003,.017,1.)*fog*(.067+.042*gas*fine)*haze;
   // Canted streamers shear off the edges, stretching out as the
   // collimator reaches equilibrium. Keep them unresolved at map scale.
   float flow=f+shift*.96+gas*.8;
@@ -59,7 +59,7 @@ vec3 cuttingArc(float x, float y, float age, float seed, float charge, float cel
   wisps+=.58*gauss((r+amp*sin(flow*.91+1.22)-bend)*3.38);
   float sheet=gauss((a-2.37-.96*gas)*2.63)*(.18+eddy*.62);
   float shear=wisps+.61*sheet*thread;
-  beam+=vec3(.013,.48,1.)*shear*fine*(.86+charge*2.67)*haze;
+  beam+=vec3(.013,.48,1.)*shear*fine*(.83+charge*.68)*haze;
   float jet=gauss((a-.76-.52*sin(7.7*d+shift*.31))*2.86)*intake;
   beam+=vec3(.18,.93,1.)*jet*detail*strength;
   beam+=vec3(1.,.26,.026)*weld*gauss(r*.44)*(.36+charge)*strength;
@@ -68,11 +68,11 @@ vec3 cuttingArc(float x, float y, float age, float seed, float charge, float cel
   float shock=d/(.42+.12*charge+.052*d);
   float zone=(1.-smoothstep(1.36,3.1,d))*smoothstep(.012,.21,d)*fine;
   float rad=1.47+charge+1.42*abs(sin(shock*3.14))+gas*.48;
-  beam+=vec3(.015,.33,1.)*gauss((a-rad)*2.1)*zone*1.8*strength;
+  beam+=vec3(.015,.33,1.)*gauss((a-rad)*3.2)*zone*.78*strength;
   // Only ignition has a transient wavefront. The burn does not pulse.
   float flash=gauss(3.3*(d-89.*age));
   beam+=vec3(.32,.81,1.)*flash*vapor*1.4*strength;
   float edgeFade=1.-smoothstep(8.,12.86,abs(y));
-  return beam*hot*edgeFade*(.82+.18*growth);
+  return beam*hot*edgeFade*(.82+.18*growth)*(1.-.48*fine);
 }
 `;

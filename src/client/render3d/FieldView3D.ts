@@ -4014,6 +4014,7 @@ export class FieldView3D implements BattleView {
           const iris=mount===undefined ? undefined : sourceRig?.turrets?.[mount]?.boreDiameter;
           fx.beam(x,y,z,hx,hy,hz,col,w,life,bs.wob,1.8,emitter,{
             target,contact,profile,blocked,occluded,heldFocus,twin,focus:rk,intercepted,
+            output:st.flash*(.48+.59*Math.sqrt(st.s))*(st.fam==='void'?1.28:1),
             focusScale,split:!!branch,aperture:iris && sourceRig ? iris*sourceRig.root.scale.x : undefined,
             key:sustained ? unit * 16 + mount : undefined,
             interval:sustained ? interval : undefined,
