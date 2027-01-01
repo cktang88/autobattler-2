@@ -38,6 +38,16 @@ In the designer, select the **Thunderhead** starter. Its howitzer sits between t
 
 Foundry is the default 3D vehicle set. Use `?foundry=1` or `?foundry=0` to compare vehicle sets without changing your saved preference.
 
+### Torchbug versus a Titan
+
+[![The same Torchbug hit before and after the change. On the right, the fire follows one knee as the Titan walks.](docs/screenshots/torchbug-titan.jpg)](docs/screenshots/torchbug-titan.mp4)
+
+[Watch the nine-second firing drill](docs/screenshots/torchbug-titan.mp4) · [Compare the same frame at full size](docs/screenshots/torchbug-titan.jpg)
+
+On the left, one light flamer used to engulf the entire Titan. On the right, watch the flame follow the struck knee. The orange patch on the pavement is spilled fuel. It can ignite another vehicle for 1.5 seconds after the last splash. The armor keeps burning for six seconds after the last direct hit.
+
+The clip uses the battle renderer on Sea Bastion. The Titan is unarmed and the Torchbug stops firing after a single burst. The last ground hazard expires at 3.8 seconds. The knee stops taking burn damage at 8.4 seconds.
+
 ### Five tracked vehicles and their gun mounts
 
 The top row shows the previous mounts. The bottom row shows the current Crab, Juggernaut, Colossus, Siege Platform and Goliath from left to right.

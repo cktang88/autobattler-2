@@ -1,6 +1,14 @@
 # Graphics handoff
 
-Paused on 2026-12-30 at [2d8ba8f9](https://github.com/cktang88/autobattler-2/commit/2d8ba8f9). Start with **Gunship at high elevation**. Leave Thunderhead (`longarm:howitzer`) and the [README firing clip](../screenshots/jack.gif) unchanged. Follow the [unit review instructions](../../AGENTS.md) before editing or judging art.
+Vehicle prototypes paused on 2026-12-30 at [2d8ba8f9](https://github.com/cktang88/autobattler-2/commit/2d8ba8f9). Start with **Gunship at high elevation**. Leave Thunderhead (`longarm:howitzer`) and the [README firing clip](../screenshots/jack.gif) unchanged. Follow the [unit review instructions](../../AGENTS.md) before editing or judging art.
+
+## Camera and fire checks · 2027-01-01
+
+- [x] **Action Cam** holds each automatic shot for at least three playback seconds and pans and zooms between exchanges. Check the camera button in a match or Playground. In Tug of War, switch between Adaptive and Action Cam. Two local multiplayer clients independently switched views, then returned to deployment. Manual input still interrupts a shot immediately.
+- [x] **Hangar** cuts away the roof as the camera rises out of the building. Inspected Specter, Warlord and Hornet at three zooms each and checked the roof reappears on descent.
+- [x] **Flamers**. [Compare before and after](../screenshots/torchbug-titan.jpg) and [watch the knee through a stride](../screenshots/torchbug-titan.mp4). The strongest active burn owns one local patch. A shield intercepts the visible jet at its surface. When a close target's torso is out of reach, a ground projector can use a lower, clear firing lane. The suppression and contact cases live in [burn-contact.test.ts](../../test/burn-contact.test.ts).
+- [x] **Ground fire** follows the live simulation including silent top-ups, pauses and expiry. A fuel spill no longer digs a crater. The wide dark ring in the clip is painted into Sea Bastion. Check the lighter flame against that ring as the Titan steps away.
+- [x] **Crowded battle**. Captured 546 units on Sea Bastion, seed 5, starting at tick 290, at tactical and close zoom and with Action Cam. The test environment uses software rendering. Measure GPU frame times separately before claiming an FPS improvement.
 
 ## Unfinished mounts
 
@@ -25,6 +33,18 @@ git apply docs/wip/drone.patch
 
 ## Reproduce and verify
 
+For the [Torchbug drill](../screenshots/torchbug-titan.mp4), use the commands below at the default 40 samples per second. The unarmed Titan advances on the Torchbug. At tick 46 the shooter stops cycling its valve. The camera closes in on the knee as the last parcels land. The renderer writes the ground fire count, remaining burn time, mesh index and contact point to `stats.json` alongside each frame. Inspect the feet, the plate through the stride and the pavement after the fire dies.
+
+```sh
+OUT=/tmp/torchbug node scripts/3d/battle.cjs --torchbug
+ffmpeg -framerate 40 -i /tmp/torchbug/%04d.jpg -an -c:v libx264 -crf 21 -preset slow \
+  -pix_fmt yuv420p -movflags +faststart /tmp/torchbug.mp4
+OUT=/tmp/crowd TICK=290 PREROLL=30 VIEWS=1,5.4,director WIDTH=704 QUALITY=1 FRAMES=2 \
+  node scripts/3d/battle.cjs bastion
+```
+
+The reviewed clip has 374 frames. Frame 152 is the first free of ground hazards after the burst. The same knee carries the burn until frame 336, when damage stops. In the separate [wide comparison](../screenshots/torchbug-titan.jpg), the renderer reported 2,907 active particles before and 93 after at tick 49. This is a two-unit scene. Particle count alone cannot establish a frame rate gain.
+
 Run from the repo root with dependencies and Playwright Chromium installed. This records the three priority fits at 40 samples per second. Check the first firing frame in each `stats.json`, then watch the lead-in, recoil and recovery from both views. Add `side` or `tactical` to `VIEWS` for clearance or distant readability.
 
 ```sh
@@ -39,5 +59,5 @@ A clear bore ray can still leave a receiver intersecting the hull. Inspect the m
 
 **Checkpoint results.** TypeScript, both builds and 31 projectile tests passed. Weaver's paired rotor clearance and automatic tracer fixes are already merged. The archived patches were excluded from those runs.
 
-- [ ] Run the full suite again on a quiet machine with `node --test --test-concurrency=1 'test/**/*.test.ts'`. Recheck the AI deployment and 120 versus 120 simulation timing tests. The earlier run predates several fixes.
+- [x] The single-worker suite passed all 1,088 tests, including AI deployment and the 120 versus 120 simulation. After refining the ground fire, 84 focused tests passed, including two additional checks for refresh timing and runoff. Both builds and type checking passed.
 - [ ] After integrating any prototype, run `npm run typecheck`, `npm run build` and `npm run build:proto3d`. Commit the tracked viewer outputs with the verified changes. Retire the corresponding patch and update this checklist.
