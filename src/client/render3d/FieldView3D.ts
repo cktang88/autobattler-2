@@ -59,6 +59,7 @@ import { MAPS, defaultMap, type BakedSun, type MapTheme } from '../render/ground
 import { clipTerrain } from './terrainRange.ts';
 import { HeightBinding, FieldSurface } from './fieldSurface.ts';
 import { loadBakedMap, outcropMaterial } from './bakedmap.ts';
+import { outcrops } from './outcrops.ts';
 import { outcropAlong } from '../proto3d/landmarks.ts';
 import { TerrainCache } from './terrainCache.ts';
 import { drawnBore } from '../proto3d/weapons3d.ts';
@@ -1002,13 +1003,26 @@ export class FieldView3D implements BattleView {
   /** Weathered outcrops sit on the actual berm, with scree around each
    * exposed shoulder. Sample the terrain once when the map loads. */
   private scatterRocks(map: MapTheme, ground: THREE.Mesh): void {
+    if (map.id !== 'bastion') {
+      // The terrain scan uses world-space projection on instanced batches.
+      // One indexed formation contains the entire perimeter, including
+      // its local deposits of snow, sediment and loose rock.
+      const geo = outcrops(map.id, map.seed, FIELD_W, FIELD_H, ground);
+      const rocks = new THREE.InstancedMesh(geo, outcropMaterial(false), 1);
+      rocks.name = 'berm';
+      rocks.receiveShadow = rocks.castShadow = true;
+      this.scene.add(rocks);
+      this.rocks.push(rocks);
+      return;
+    }
+    // Keep Sea Bastion's procedural fallback for nonstandard field sizes.
     ground.updateWorldMatrix(true, false);
     const probe = new THREE.Raycaster();
     probe.ray.direction.set(0, -1, 0);
     const geo = rockGeometry(map.seed, .66);
     let s = map.seed * 7919 + 3;
     const rnd = () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
-    const mat = outcropMaterial(map.id === 'steppe');
+    const mat = outcropMaterial(false);
     const vertices = geo.attributes.position;
     const tint = new Float32Array(vertices.count * 3);
     for (let i = 0; i < vertices.count; i++) {
@@ -1017,7 +1031,7 @@ export class FieldView3D implements BattleView {
       tint.fill(exposure, i * 3, i * 3 + 3);
     }
     geo.setAttribute('color', new THREE.BufferAttribute(tint, 3));
-    const base = new THREE.Color(map.id === 'steppe' ? 0x737983 : map.id === 'plains' ? 0x635f51 : 0x856953);
+    const base = new THREE.Color(0x856953);
     const rocks = new THREE.InstancedMesh(geo, mat, 128);
     const m = new THREE.Matrix4(), col = new THREE.Color(), q = new THREE.Quaternion(), e = new THREE.Euler();
     const position = new THREE.Vector3(), scale = new THREE.Vector3();
