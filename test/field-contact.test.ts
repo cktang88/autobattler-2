@@ -80,6 +80,31 @@ test('grass roots and rock contact patches stay on the slope for both viewers', 
   s.dispose();
 });
 
+test('panning back to a warm patch of ground reuses the contact axes and grass roots', ctx => {
+  const s=new GroundScatter(), camera=new T.PerspectiveCamera(32,16/9,.25,500);
+  ctx.after(()=>s.dispose());
+  s.surface=new FieldSurface('plains',STANDARD_FIELD);
+  const probe=ctx.mock.method(s.surface,'height');
+  function pan(x:number){
+    camera.position.set(x,3.2,56);
+    camera.lookAt(x,.45,h/2);
+    camera.updateMatrixWorld();
+    s.update('plains',w,h,camera,120,0,0,768);
+  }
+  const [chips,,grass]=s.group.children;
+  assert.ok(chips instanceof T.InstancedMesh && grass instanceof T.InstancedMesh);
+  pan(19);
+  const before=[chips,grass].map(m=>m.instanceMatrix.array.slice(0,m.count*16));
+  assert.ok(chips.count>100 && grass.count>5 && probe.mock.callCount()>=chips.count*5);
+  const version=chips.instanceMatrix.version;
+  pan(20);
+  probe.mock.resetCalls();
+  pan(19);
+  assert.equal(chips.instanceMatrix.version,version+2);
+  assert.equal(probe.mock.callCount(),0);
+  assert.deepEqual([chips,grass].map(m=>m.instanceMatrix.array.slice(0,m.count*16)),before);
+});
+
 test('hover spill samples the ground beneath the bell while its source stays on the rig', () => {
   const wake = new RepulsorWake(), root = new T.Group();
   root.position.set(20,field.height(20,48)+.3,48);

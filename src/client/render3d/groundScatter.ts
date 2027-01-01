@@ -17,6 +17,7 @@ const strata = {
 interface Chip {
   x:number; y:number; z:number; radius:number; width:number; height:number;
   cos:number; sin:number; color:T.Color; grass:boolean;
+  along?:number; across:number; rise:number;
 }
 
 function tile(biome:Biome, tx:number, tz:number, width:number, height:number, flip:boolean, surface:FieldSurface | null) {
@@ -61,7 +62,7 @@ function tile(biome:Biome, tx:number, tz:number, width:number, height:number, fl
         grass:biome==='plains' && !rim && j===0 && (state & 7)<5,
         x:wx,y:surface?.height(wx,wz)??0,z:wz,radius,width:radius*style.width*(.63+.68*rand()),
         height:radius*style.height*(.57+rand()),cos:sign*Math.cos(angle),sin:sign*Math.sin(angle),
-        color:base.clone().multiplyScalar(.69+.54*rand()),
+        color:base.clone().multiplyScalar(.69+.54*rand()),along:undefined,across:0,rise:0,
       });
     }
   }
@@ -298,18 +299,22 @@ export class GroundScatter {
       if(n+bin.length>budget){ cutoff=1+(i+1)/8; break; }
       for(const chip of bin){
         const {x,y,z,cos:c,sin:s,radius:r,width:w}=chip;
-        // Tilt the two footprint axes equally for the rock and its shadow.
-        // The vertical axis stays upright for the wind-driven grass.
-        const field=this.surface;
-        const along=field ? (field.height(x+c*r,z+s*r)-field.height(x-c*r,z-s*r))*.5 : 0;
-        const across=field ? (field.height(x-s*r,z+c*r)-field.height(x+s*r,z-c*r))*.5 : 0;
+        // The surface and viewer are fixed for the life of a tile. Only
+        // sample its local axes when a stone first enters the draw budget.
+        if(chip.along===undefined){
+          const field=this.surface;
+          chip.along=field ? (field.height(x+c*r,z+s*r)-field.height(x-c*r,z-s*r))*.5 : 0;
+          if(field){
+            chip.across=(field.height(x-s*r,z+c*r)-field.height(x+s*r,z-c*r))*.5;
+            // The second grass shoot can sit across a triangle seam.
+            if(chip.grass)chip.rise=(field.height(x+r*(3.7*c-1.45*s),z+r*(3.7*s+1.45*c))-y-1.45*chip.across)/3.7;
+          }
+        }
+        const {along,across,rise}=chip;
         this.matrix.set(c*r,0,-s*w,x, along,chip.height,across*w/r,y, s*r,0,c*w,z, 0,0,0,1);
         this.chips.setMatrixAt(n,this.matrix);
         this.chips.setColorAt(n,chip.color);
         if(chip.grass && plants<GRASS_CAP){
-          // Sample the second shoot as well. It can be on the other
-          // side of a triangle seam, four radii from the stone.
-          const rise=field ? (field.height(x+r*(3.7*c-1.45*s),z+r*(3.7*s+1.45*c))-y-1.45*across)/3.7 : 0;
           this.matrix.set(c*r,0,-s*r,x, rise,r+chip.height*.46,across,y, s*r,0,c*r,z, 0,0,0,1);
           this.grass.setMatrixAt(plants++,this.matrix);
         }
