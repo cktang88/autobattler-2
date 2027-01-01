@@ -1,4 +1,4 @@
-import {test} from 'node:test';
+import {test,type TestContext} from 'node:test';
 import assert from 'node:assert/strict';
 import {Vector3} from 'three';
 import {foundryEnabled,setFoundryEnabled} from '../src/client/foundry-mode.ts';
@@ -8,11 +8,13 @@ import {frameDrive,frameErrors} from '../src/shared/frames.ts';
 import {CHASSIS_BY_ID,MODULE_BY_ID} from '../src/shared/parts.ts';
 import {Battle} from '../src/shared/sim/battle.ts';
 import {DT} from '../src/shared/sim/types.ts';
+import {smartDeploy} from '../src/shared/smartdeploy.ts';
+import {STARTER_DESIGNS as designs} from '../src/shared/starters.ts';
 import {railCrossing,railRunout} from '../src/client/render3d/railCrossing.ts';
 import {BeamChannels} from '../src/client/render3d/beamChannels.ts';
 import {Fx3D} from '../src/client/render3d/fx3d.ts';
 
-test('a loaded trunnion acquires the same armor and elevation it fires at',ctx=>{
+function renderLayer(ctx:TestContext){
   const globals=globalThis as {document?:unknown}, old=globals.document, previous=foundryEnabled();
   const canvas=new Proxy({},{get:()=>()=>({addColorStop(){}})});
   globals.document??={createElement:()=>({getContext:()=>canvas})};
@@ -23,6 +25,60 @@ test('a loaded trunnion acquires the same armor and elevation it fires at',ctx=>
     setFoundryEnabled(previous);
     if(old===undefined)delete globals.document;
   });
+  return layer;
+}
+
+test('the battery leads an approaching scout before it fires without dipping the tube at ignition',ctx=>{
+  // Action Cam opening volley. The closing scout covers a third of
+  // the range in flight and crosses the barrel line at the same time.
+  const side=(...groups:[string,number][])=>({
+    designs,units:smartDeploy(groups.map(([id,n])=>({d:designs.find(d=>d.id==='starter-'+id)!,n}))),
+  });
+  const battle=new Battle({seed:5,sides:[
+    side(['thunderhead',3],['firestorm',3],['skyguard',2]),
+    side(['hunter',4],['torchbug',3],['skyguard',2]),
+  ]});
+  const u=battle.units.filter(u=>u.side===0 && u.design.chassis==='longarm').at(-1)!;
+  const byId=new Map(battle.units.map(u=>[u.id,u]));
+  const layer=renderLayer(ctx),noop=()=>{};
+  const view=Object.assign(Object.create(FieldView3D.prototype),{
+    battle,viewerSide:0,time:0,cam:{k:120},prevU:new Map(),curU:new Map(),bu:new Map(),
+    layer:{acquire:layer.acquire.bind(layer),submit:noop},hitBudget:0,ruts:{stamp:noop},
+    fx:{lod:0,trackDust:noop},offscreen:()=>false,
+    trackVis:noop,heat:noop,drawShield:noop,drawBars:noop,farRank:noop,
+    lastBarrel:new Map(),shotFrom:new Map(),shotBarrels:new Map(),afterPose:[],muzzleQueue:[],
+  });
+  const actor=view.acquireActor(u);
+  view.bu.set(u.id,actor);
+  let before:Vector3|undefined;
+  for(let tick=0;tick<120;tick++){
+    battle.step();
+    view.curTick=battle.tick;
+    view.prevU=view.curU;
+    view.curU=new Map([[u.id,{x:u.x,y:u.y,angle:u.angle,mounts:u.mounts.map(m=>m.angle)}]]);
+    const fire=battle.events.find(e=>e.t==='fire' && e.unit===u.id);
+    if(fire)view.handleEvent(fire,byId);
+    for(let sub=1;sub<=3;sub++){
+      view.alpha=sub/3;
+      view.poseUnit(u,actor,DT/3,byId);
+      const axis=actor.rig.muzzleDir(0,new Vector3());
+      if(fire?.t==='fire'){
+        const t=battle.units[fire.target!];
+        assert.ok(Math.hypot(fire.aimX!-t.x,fire.aimY!-t.y)>10,'expected a long lead');
+        assert.ok(before && before.angleTo(axis)<.025,'barrel jumped on release');
+        assert.equal(actor.rig.blocked(0),false);
+        layer.release(actor.rig);
+        return;
+      }
+      before=axis;
+      view.time+=DT/3;
+    }
+  }
+  assert.fail('battery did not fire');
+});
+
+test('a loaded trunnion acquires the same armor and elevation it fires at',ctx=>{
+  const layer=renderLayer(ctx);
   const design=(chassis:string,modules:(string|null)[])=>({
     id:chassis,name:chassis,chassis,mobility:frameDrive(chassis),
     mounts:CHASSIS_BY_ID.get(chassis)!.mounts.map((_,i)=>modules[i]??null),

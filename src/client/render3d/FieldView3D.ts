@@ -2135,8 +2135,17 @@ export class FieldView3D implements BattleView {
           else rig.elevate(i,0,dt,5);
         } else if (def.projectile === 'arc' && !u.flying) {
           if (target?.alive) {
-            const pivot=hadPose ? _v3.setFromMatrixPosition(drive.pitch.matrixWorld) : undefined;
-            const d=Math.hypot(target.x-(pivot?.x??x),target.y-(pivot?.z??y));
+            // The range to an approaching scout can shrink by a third
+            // during flight. Lay for that intercept before the trigger.
+            const pin=drive.pitch.matrixWorld.elements;
+            const ox=hadPose ? pin[12] : x, oz=hadPose ? pin[14] : y;
+            const at=_v3.set(target.x,target.y,0);
+            this.battle?.trackingLead(u.id,i,id,ox,oz,at);
+            const d=Math.hypot(at.x-ox,at.y-oz);
+            // Pre-aim slews toward the current heading. Close the last
+            // few degrees of lead without skipping a long traverse.
+            const error=normAng(Math.atan2(at.y-oz,at.x-ox)-bearing);
+            bearing+=error*(1-THREE.MathUtils.smoothstep(Math.abs(error),.07,.23));
             rig.elevate(i,artilleryPitch(def,d,m.arcSpeed),dt,7);
           } else rig.elevate(i,.075,dt,3.5);
         } else if (target?.alive && (arm || stabilized || drive.rocker || (rig.jet && def.projectile!=='arc'))) {
