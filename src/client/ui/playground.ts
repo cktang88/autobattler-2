@@ -1355,7 +1355,8 @@ export function playgroundScreen(app: App): Screen {
     view.controls.doubleClickZoom = phase !== 'edit' || (selCard < 0 && !sel);
     // right-drag (Ctrl / Option + drag), a two-finger twist and Q / E turn the 3D view while editing and watching, as in a match
     view.controls.rotate = !!view.canRotate;
-    const dt = Math.min(0.1, Math.max(0, (now - last) / 1000));
+    const frameSeconds = Math.max(0, (now - last) / 1000);
+    const dt = Math.min(0.1, frameSeconds);
     last = now;
     try {
       if (phase !== 'edit' && battle) {
@@ -1366,7 +1367,7 @@ export function playgroundScreen(app: App): Screen {
         }
         rings.clear(); // first: a slow (3D) or throwing drawBattle must not leave edit rings up
         if (phase === 'battle' && !paused) autoCam.update(battle, dt);
-        view.drawBattle(battle, dt, simClock.sample());
+        view.drawBattle(battle, frameSeconds, simClock.sample());
         refreshLiveTip(dt);
       } else {
         view.drawBoard(boardUnits(), { showZone: true, hover: outline() }, now / 1000);

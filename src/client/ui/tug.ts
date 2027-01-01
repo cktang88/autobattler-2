@@ -1372,11 +1372,12 @@ export const tugMatchScreen: ScreenFn<{ name: 'tugmatch'; launch: TugLaunch }> =
   const frame = (now: number) => {
     raf = requestAnimationFrame(frame);
     fps.tick(now);
-    const dt = Math.min(0.1, Math.max(0, (now - last) / 1000));
+    const frameSeconds = Math.max(0, (now - last) / 1000);
+    const dt = Math.min(0.1, frameSeconds);
     last = now;
     try {
       updateCam(now, dt);
-      view.drawBattle(g.battle, dt, simClock.sample());
+      view.drawBattle(g.battle, frameSeconds, simClock.sample());
       drawOverlay();
       refreshTip(dt);
     } catch (e) { console.error('[tug] frame failed', e); }

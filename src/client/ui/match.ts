@@ -1734,7 +1734,8 @@ export function matchScreen(app: App, route: Extract<Route, { name: 'match' }>):
     view.controls.doubleClickZoom = phase !== 'deploy' || (selCard < 0 && !sel);
     // right-drag (Ctrl / Option + drag), a two-finger twist and Q / E turn the 3D view in every phase, deploying too
     view.controls.rotate = !!view.canRotate;
-    const dt = Math.min(0.1, Math.max(0, (now - last) / 1000));
+    const frameSeconds = Math.max(0, (now - last) / 1000);
+    const dt = Math.min(0.1, frameSeconds);
     last = now;
     try {
       if ((phase === 'battle' || phase === 'result' || phase === 'over') && battle) {
@@ -1747,7 +1748,7 @@ export function matchScreen(app: App, route: Extract<Route, { name: 'match' }>):
         }
         clearRings(); // first: a slow (3D) or throwing drawBattle must not leave deploy rings up
         if (phase === 'battle' && !paused) autoCam.update(battle, dt);
-        view.drawBattle(battle, dt, simClock.sample());
+        view.drawBattle(battle, frameSeconds, simClock.sample());
         refreshLiveTip(dt);
       } else {
         let hov: BoardOverlay['hover'] = null;

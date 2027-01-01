@@ -240,12 +240,13 @@ export function menuScreen(app: App): Screen {
 
   const frame = (now: number) => {
     raf = requestAnimationFrame(frame);
-    const dt = Math.min(0.1, (now - last) / 1000);
+    const frameSeconds = Math.max(0, (now - last) / 1000);
+    const dt = Math.min(0.1, frameSeconds);
     last = now;
     if (!view) return;
     try {
       if (battle) {
-        view.drawBattle(battle, dt, simClock.sample());
+        view.drawBattle(battle, frameSeconds, simClock.sample());
         if (battle.done) {
           endTimer += dt;
           if (endTimer > 2.5) newScene();

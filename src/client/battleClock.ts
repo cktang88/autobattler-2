@@ -5,6 +5,7 @@ import type { BattleView } from './render/view.ts';
 /** Fractional time is in simulation ticks. Drawing only reads this sample. */
 export interface Playback {
   time: number;
+  /** Simulation ticks per real second, zero during a pause. */
   rate: number;
   /** Simulation seconds since the previous sample, across speed changes. */
   elapsed: number;
