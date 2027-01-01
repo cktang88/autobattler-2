@@ -4355,7 +4355,7 @@ export class FieldView3D implements BattleView {
         break;
       }
       case 'chain': {
-        const {unit,mount}=e, sty=poweredStyle(e.moduleId,e.points[1]?.energy);
+        const {unit,mount,moduleId}=e, sty=styleOf(moduleId);
         const load=arcLoad(e.moduleId);
         const color = new THREE.Color(load.hue);
         const shooter = unit===undefined ? undefined : this.bu.get(unit);
@@ -4371,7 +4371,7 @@ export class FieldView3D implements BattleView {
         // along the live electrode axis throughout kick and recovery.
         for (let i=1; i<e.points.length; i++) {
           const p=e.points[i];
-          const spec=discharge(sty.s,p.energy??sty.def?.damage??0,i-1);
+          const spec=discharge(sty.s,p.energy??sty.energy,i-1);
           const origin=start;
           const end=this.shotEnd(origin.x,origin.z,p.x,p.y,byId,p.target,false,p.shieldHit,e.moduleId);
           const ceiling=i===1?e.aimHeight:undefined;
@@ -4396,12 +4396,24 @@ export class FieldView3D implements BattleView {
           this.afterPose.push(()=>{
             if (blocked()) return;
             const from=emitter?.()??origin;
-            const surface=contact?.(from);
-            if (surface) point.copy(surface);
-            if(p.shieldHit)this.opticalInterception(end.target,point.x,point.y,point.z,sty);
+            // The next link reaches its own moving shield several frames
+            // later. Spend only that link's energy on its first arrival.
+            let pending:boolean=!!p.shieldHit;
+            const follow:ArcContact|undefined=pending ? source=>{
+              const hit=contact?.(source)??point;
+              if(pending){
+                pending=false;
+                this.opticalInterception(end.target,hit.x,hit.y,hit.z,poweredStyle(moduleId,p.energy));
+              }
+              return hit;
+            } : contact;
+            if(!pending || i===1){
+              const surface=follow?.(from);
+              if(surface)point.copy(surface);
+            }
             fx.lightning(from.x,from.y,from.z,point.x,point.y,point.z,
               color,spec.width,spec.life,spec.flash,{
-                emitter,electrodes,contact,load,tube,blocked:i===1 ? blocked : undefined,
+                emitter,electrodes,contact:follow,load,tube,blocked:i===1 ? blocked : undefined,
                 link:{source:i>1 ? origin : undefined,target:point,delay:spec.delay}
               });
           });

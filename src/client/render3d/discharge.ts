@@ -49,15 +49,19 @@ export function teslaCharge(cooldown:number, outsideRange:number) {
 /** Width in field cells. The line shader supplies optical falloff and
  * pixel coverage. A minor jump gets less current than the first hit. */
 export function discharge(size:number, damage:number, jump:number) {
-  const power = Math.min(1, Math.sqrt(Math.max(0, size * .23 + damage / 480)));
+  // Keep the light guns linear. Give a charged Tempest room to grow
+  // past its first two strokes without flooding the rest of the chain.
+  const load = Math.max(0, size * .23 + damage / 480);
+  const knee = .72, excess = load - knee;
+  const power = excess <= 0 ? load : knee + excess / (1 + excess);
   const carry = 1 / (1 + .26 * Math.max(0, jump));
   // Resolve the first few hops explicitly at 30 Hz. A longer chain
   // accelerates toward the end so an old contact never trails far behind.
   const delay = .034 * Math.min(3,jump) + .012*Math.max(0,jump-3);
   return {
-    width: (.0021 + .028 * power * power) * carry,
-    flash: (.046 + .43 * power * power) * carry,
-    life: (.173 + .062*power) * (.67+.33*carry),
+    width: (.0021 + .028 * power) * carry,
+    flash: (.046 + .43 * power) * carry,
+    life: (.173 + .062*Math.sqrt(power)) * (.67+.33*carry),
     delay,
   };
 }

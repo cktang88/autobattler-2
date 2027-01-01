@@ -1,10 +1,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Mesh, Vector3 } from 'three';
-import { ArcPath, arcEnergy, discharge, readElectrodes, teslaCharge } from '../src/client/render3d/discharge.ts';
+import { ArcPath, arcEnergy, discharge, readElectrodes, teslaCharge, type ArcTracking } from '../src/client/render3d/discharge.ts';
 import { ArcLens, arcLoad } from '../src/client/render3d/arcLens.ts';
+import { FieldView3D } from '../src/client/render3d/FieldView3D.ts';
+import type { Fx3D } from '../src/client/render3d/fx3d.ts';
 import { ordnanceScale } from '../src/client/render3d/ordnance.ts';
 import { CHASSIS_BY_ID, MODULE_BY_ID } from '../src/shared/parts.ts';
+import { levelMult } from '../src/shared/stats.ts';
 import { buildFoundryUnit } from '../src/client/proto3d/foundry/index.ts';
 import { frameDrive } from '../src/shared/frames.ts';
 import { Battle } from '../src/shared/sim/battle.ts';
@@ -68,6 +71,50 @@ test('the chain loses energy at each jump and a light turret has a smaller footp
     if(id==='stungun') assert.ok(front.flash<.1);
     width=front.width; flash=front.flash;
   }
+});
+
+test('the first two Tempest strokes retain the level bonus and softer links still fade',()=>{
+  for(const id of ['stungun','tesla','arclance','stormtower','stormcore']){
+    const def=MODULE_BY_ID.get(id)!, {size}=ordnanceScale(def);
+    let previous=Infinity;
+    for(let jump=0;jump<=(def.chain??0);jump++){
+      const energy=def.damage!*.8**jump;
+      const base=discharge(size,energy,jump), boosted=discharge(size,energy*levelMult(3),jump);
+      assert.ok(boosted.width>base.width && boosted.flash>base.flash, id+' jump '+jump);
+      assert.ok(boosted.width<previous && boosted.life<.24,id);
+      assert.equal(boosted.delay,base.delay);
+      previous=boosted.width;
+    }
+  }
+  const worst=discharge(2.625,1e6,0);
+  assert.ok(worst.width<.051 && worst.flash<.8);
+});
+
+test('each shield flashes once where its own advancing arc reaches it',()=>{
+  const links:ArcTracking[]=[], hits:number[][]=[];
+  const live=[new Vector3(),new Vector3(2,1,3),new Vector3(3,1,4)];
+  const view=Object.assign(Object.create(FieldView3D.prototype),{
+    afterPose:[], unitHeight:()=>1, spanOutside:()=>false,
+    shotEnd:(_x:number,_z:number,x:number,y:number,_map:unknown,target:number)=>({x,y,target}),
+    armorContact:({target}:{target:number})=>()=>live[target],
+    opticalInterception:(id:number,x:number,y:number,z:number,style:{blast:number})=>{
+      hits.push([id,x,y,z,style.blast]);
+    },
+    fx:{lightning(...args:Parameters<Fx3D['lightning']>){links.push(args[10]!);}},
+  });
+  const id='stormcore', def=MODULE_BY_ID.get(id)!, energy=def.damage!*levelMult(3);
+  view.handleEvent({t:'chain',moduleId:id,points:[
+    {x:0,y:0},{x:2,y:3,target:1,shieldHit:true,energy},
+    {x:3,y:4,target:2,shieldHit:true,energy:energy*.8},
+  ]},new Map());
+  for(const resolve of view.afterPose)resolve();
+  assert.equal(links.length,2);
+  assert.deepEqual(hits,[[1,2,1,3,ordnanceScale(def,energy).blast]]);
+  assert.ok(links[1].link!.delay>0);
+  live[2].set(4,1.1,5);
+  for(const link of links)for(let i=0;i<3;i++)link.contact!(live[1]);
+  assert.equal(hits.length,2);
+  assert.deepEqual(hits[1],[2,4,1.1,5,ordnanceScale(def,energy*.8).blast]);
 });
 
 test('chain contacts carry the struck unit identity through a crowded fight', () => {
