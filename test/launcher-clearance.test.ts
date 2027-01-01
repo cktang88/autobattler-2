@@ -43,7 +43,8 @@ test('belly racks discharge toward tall targets without pitching into the aircra
       const mark=new T.Vector3(8*Math.cos(yaw),4.3,8*Math.sin(yaw));
       assert.deepEqual(aim(mark,tube),guns.map(()=>null),[id,weapon,far,yaw,tube].join('/'));
       for(const gun of guns){
-        assert.ok(gun.pitch.rotation.z<=gun.elevation!(Math.cos(gun.yaw.rotation.y)));
+        assert.ok(gun.pitch.rotation.z<=gun.ventralCeiling!(Math.cos(gun.yaw.rotation.y)));
+        if(id==='stratobomber')assert.equal(gun.elevation,undefined,'ejection is not an aim stop');
       }
     }
   }

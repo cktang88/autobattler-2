@@ -199,7 +199,7 @@ export function obstruction(parts:Solids, pose:Pose | undefined, index:number, g
       stop.copy(tip).addScaledVector(axis,toward.length());
     } else {
       if (toward.dot(axis) <= .005) return 'behind muzzle';
-      if (gun.ventralLauncher) {
+      if (gun.ventralCeiling) {
         // A high strike can put the rail below its final bearing. Check
         // the actual departure tangent as well as the line to the target.
         if (toward.y>0 && toward.x*axis.x+toward.z*axis.z<=0) return 'behind muzzle';

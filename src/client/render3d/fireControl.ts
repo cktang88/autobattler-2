@@ -19,7 +19,7 @@ export function eccentricBore(t:Bearing) {
  * bank and any host turntable. The bore may miss both axes of rotation.
  * Project its lateral offset out of the yaw triangle, then the tube height
  * out of the elevation triangle. Recoil only changes distance along +X. */
-export function layGun(t:Bearing & Pick<Turret,'sweep'|'depression'|'apron'|'table'|'rocker'|'elevation'|'exitPitch'|'ventralLauncher'|'atStop'>, parent:T.Matrix4, point:T.Vector3, tube:number, arc=false, spindle?: T.Object3D, mode:'shot'|'survey'='shot') {
+export function layGun(t:Bearing & Pick<Turret,'sweep'|'depression'|'apron'|'table'|'rocker'|'elevation'|'exitPitch'|'ventralCeiling'|'atStop'>, parent:T.Matrix4, point:T.Vector3, tube:number, arc=false, spindle?: T.Object3D, mode:'shot'|'survey'='shot') {
   const tip=t.muzzles[tube % t.muzzles.length];
   if (t.fixed || t.coupled || !tip) return;
   const pivot=t.pitch.position, bearing=t.yaw.position;
@@ -84,11 +84,11 @@ export function layGun(t:Bearing & Pick<Turret,'sweep'|'depression'|'apron'|'tab
   // belly rack's ceiling the seeker pitches up only after clearing the
   // aircraft. Traverse limits and physical obstructions still veto it.
   let launch=t.exitPitch===undefined ? requested : Math.max(t.exitPitch,requested);
-  if(t.ventralLauncher && t.elevation){
+  if(t.ventralCeiling){
     // The inboard rail crosses the keel before the opposite pylon.
     // Begin dipping at 6 degrees inboard, reaching -19 by 21 degrees.
     const cross=Math.sin(yaw)*Math.sign(bearing.z);
-    const ceiling=t.elevation(Math.cos(yaw));
+    const ceiling=t.ventralCeiling(Math.cos(yaw));
     launch=Math.min(launch,T.MathUtils.lerp(ceiling,-.33,T.MathUtils.smoothstep(cross,.10,.36)));
   }
   limitPitch(t,launch,true,offset.y);

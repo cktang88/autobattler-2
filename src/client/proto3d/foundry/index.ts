@@ -709,7 +709,10 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
       if(!store.fixed){
         const stop=flightPitchLimit(ch.id,store);
         if(store.top&&mod.id==='aamissile'&&(ch.id==='interceptor'||ch.id==='strikejet'))t.exitPitch=.245;
-        if(!store.top && type==='rocket' && stop)t.ventralLauncher=true;
+        // A cruise missile must eject below the swept wing during a bank.
+        // Its initial rail angle doesn't restrict the seeker's target.
+        if(!store.top && type==='rocket')
+          t.ventralCeiling=ch.id==='stratobomber' && mod.id==='cruise' ? ()=>.085 : stop;
         if(store.top)t.depression=stop;
         else t.elevation=stop;
         // The two-row cassettes need room for the top cells under the

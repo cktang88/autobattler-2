@@ -47,7 +47,7 @@ export interface Turret {
   exitPitch?: number;
   /** A suspended launcher ejects below the wing before turning toward
    * an elevated target. A gun on the same fork needs a direct sightline. */
-  ventralLauncher?: boolean;
+  ventralCeiling?: (cosine:number)=>number;
   /** A secondary trunnion turns relative to this common race. The
    * clearance cam beneath it follows the race's hull-relative angle. */
   table?: THREE.Group;
