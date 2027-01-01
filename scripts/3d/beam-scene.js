@@ -73,11 +73,11 @@ window.lineup=(id,seed,{hull,enemy,timing='fire',level=1}={})=>{
   return {first,second,chassis,level,defender,timing,offset:offset??0};
 };
 
-window.record=async(id,plan,samples,yaw,scale,take='muzzle',quality=1,fixedSpan,probe=false)=>{
+window.record=async(id,plan,samples,yaw,scale,take='muzzle',quality=1,fixedSpan,probe=false,lens={})=>{
   const {first,second,offset}=plan;
   const mount=subject.design.mounts.indexOf(id);
   const frames=(samples??[...(first>1?[-1]:[]),0,3,second?(second-first)*sub:30]).map(f=>f+offset);
-  const end=Math.max(...frames);
+  const start=Math.min(...frames),end=Math.max(...frames);
   if(Math.min(...frames)<(1-first)*sub)throw Error('First available sample for '+id+' is '+(1-first)*sub);
   // A knee and a foot can be a whole close-up apart. Scout the exact
   // first strike without drawing to GL, then lead into it on the same
@@ -96,11 +96,15 @@ window.record=async(id,plan,samples,yaw,scale,take='muzzle',quality=1,fixedSpan,
   const both=top||take==='exchange', range=subject.y-target.y;
   const span=(fixedSpan??(both?range+15:impact?8:mounts[id]?.[1]??Math.max(2,subject.stats.size*1.35)))/scale;
   const k=canvas.clientWidth/span, zoom=k/view.cam.minK;
+  const {orbit=0,push=1,low=0,clean=false}=lens;
+  let magnification=1;
   view.reset(battle);
   view.quality=quality;
   view.setTilt(!top);
   view.time=0;
-  view.cam.maxK=Math.max(k,view.cam.maxK);
+  view.ui.scene.visible=!clean;
+  view.lowTake=top?0:low;
+  view.cam.maxK=Math.max(k*Math.max(1,push),view.cam.maxK);
   view.cam.yaw=view.cam.tyaw=yaw;
   // The previous lens may be above a Titan. Acquire the next gun in
   // a wide view before following its rendered matrix at macro scale.
@@ -168,7 +172,7 @@ window.record=async(id,plan,samples,yaw,scale,take='muzzle',quality=1,fixedSpan,
       center.divideScalar(n);
     }
     view.lensHeight=center.y;
-    view.focusOn(center.x,center.z,zoom,true);
+    view.focusOn(center.x,center.z,zoom*magnification,true);
     if(capture)render.call(view,count);
     else {view.syncCamera();view.layer.flush(view.camera);}
   };
@@ -181,6 +185,12 @@ window.record=async(id,plan,samples,yaw,scale,take='muzzle',quality=1,fixedSpan,
         view.pushEvents(battle.events);
       }
       capture=!probe && frames.includes(f);
+      if(orbit || push!==1){
+        const u=end>start?Math.max(0,(f-start)/(end-start)):.5;
+        const t=u*u*(3-2*u);
+        view.cam.yaw=view.cam.tyaw=yaw+orbit*(t-.5);
+        magnification=push**t;
+      }
       view.drawBattle(battle,DT/sub);
       if(!capture)continue;
       // A twin or a prism may alternate apertures. Keep the lens steady
@@ -213,7 +223,7 @@ window.record=async(id,plan,samples,yaw,scale,take='muzzle',quality=1,fixedSpan,
       const trigger=sample?undefined:battle.events.find(e=>e.t==='fire'&&e.unit===subject.id&&e.mount===mount);
       stats.push({f:f-offset,tick:battle.tick,sample,fire:!!trigger,tube,muzzle,dir:dir.toArray(),
         blocked:rig.blocked(mount),aimHeight:trigger?.aimHeight,
-        aperture,pupilPixels:aperture*k,focus:center.toArray(),lines,hit,marks,
+        aperture,pupilPixels:aperture*k*magnification,focus:center.toArray(),lines,hit,marks,
         energy:sample?undefined:battle.events.find(e=>e.t==='beam'&&e.unit===subject.id&&e.mount===mount)?.energy??trigger?.energy,
         hp:target.hp,hits:sample?[]:battle.events.filter(e=>e.t==='hit'&&e.unit===target.id)});
       await window.saveShot(id,f-offset,canvas.toDataURL('image/jpeg',.96));

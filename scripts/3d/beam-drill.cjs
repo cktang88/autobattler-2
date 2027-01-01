@@ -3,6 +3,8 @@
 // first firing tick. Default: pre-fire, release, active and next shot/fade.
 // Set SCALE, YAW (radians), SEED or WIDTH to repeat a specific camera.
 // SPAN=30 fixes the view width in field cells across different guns.
+// ORBIT=.4 turns through .4 radians about YAW. PUSH=1.2 ends at 1.2x
+// zoom. CLEAN=1 hides the HUD. LOW=.5 blends toward the action lens.
 // --all covers the optical and rail fixtures, --arsenal every live weapon.
 // HULL=bastion or TARGET=warlord:,plasma,cannon overrides the loadout.
 // TIMING=hit or kill offsets SAMPLES from the first contact or takedown.
@@ -31,6 +33,9 @@ async function main(){
   if(!['fire','hit','kill'].includes(setup.timing) || !Number.isSafeInteger(setup.level) || setup.level<1)
     throw Error('Invalid TIMING or LEVEL');
   const span=env.SPAN===undefined?undefined:Number(env.SPAN);
+  const lens={orbit:Number(env.ORBIT??0),push:Number(env.PUSH??1),low:Number(env.LOW??0),clean:env.CLEAN==='1'};
+  if(!Number.isFinite(lens.orbit)||!Number.isFinite(lens.push)||lens.push<=0||
+    !(lens.low>=0&&lens.low<=1))throw Error('Invalid ORBIT, PUSH or LOW');
   if(span!==undefined && !(span>0&&Number.isFinite(span)))throw Error('Invalid SPAN');
   if(!Number.isInteger(width)||width<200||!Number.isSafeInteger(seed)||!Number.isFinite(yaw)||
      !(scale>0&&Number.isFinite(scale))||samples?.some(f=>!Number.isSafeInteger(f)||f>600))throw Error('Invalid capture settings');
@@ -68,9 +73,9 @@ async function main(){
       // The ram approaches the outside of the far foot. A gun-side lens
       // shoots through the opposite ankle and hides the entire Scout.
       const angle=id==='ram'&&take==='muzzle'&&!env.YAW?1.17:yaw;
-      const frames=await page.evaluate(args=>window.record(...args),[id,plan,samples,angle,scale,take,quality,span]);
+      const frames=await page.evaluate(args=>window.record(...args),[id,plan,samples,angle,scale,take,quality,span,false,lens]);
       if(errors.length)throw Error(errors.join('\n'));
-      fs.writeFileSync(path.join(out,id,'stats.json'),JSON.stringify({id,seed,width,yaw:angle,scale,span,take,quality,...plan,frames},null,2));
+      fs.writeFileSync(path.join(out,id,'stats.json'),JSON.stringify({id,seed,width,yaw:angle,scale,span,take,quality,lens,...plan,frames},null,2));
       console.log(id,plan.chassis,'tick',plan.first,'frames',frames.map(f=>f.f).join(', '));
     }
   } finally {await browser.close();}
