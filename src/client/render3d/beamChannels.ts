@@ -5,6 +5,7 @@ import { CutterSpray } from './cutterSpray.ts';
 import { focusShader } from './focusPlasma.ts';
 import { projectorShader } from './beamOptics.ts';
 import { fieldShader, irisCatch } from './fieldOptics.ts';
+import { chargedWidth } from './beamGauge.ts';
 import { uploadPrefix } from './upload.ts';
 
 export const BeamProfile = {
@@ -29,6 +30,8 @@ export interface BeamOptions {
   profile?: number;
   /** Level reported by a focusing gun on this target (zero to full lock). */
   focus?: number;
+  /** Energy added by a complete lock, relative to the pilot. */
+  gain?: number;
   /** Physical scale of the cutting head and the molten spray. */
   focusScale?: number;
   /** Actual clear diameter at the source, independent of the shaft
@@ -118,7 +121,10 @@ const vertex = /* glsl */ `
       float radius = max(4.2*pixel, 13.*sigma);
       if (iPower.y + iPower.x <= 0.) radius = 0.;
       p.xy += side * position.y * radius;
-      vUV = vec2(t,position.y*radius / max(.60*pixel,sigma));
+      // A continuous filter keeps a titan's core broader than an escort's
+      // even while both are near the pixel limit. Close-ups stay physical.
+      float filterSigma=(.49+.21*smoothstep(.016,.107,sigma))*pixel;
+      vUV = vec2(t,position.y*radius / length(vec2(filterSigma,sigma)));
     } else if (part < -2.) {
       // A short strip in the true bore plane bridges the recessed glass
       // and the emerging filament. Depth hides it from behind the bezel.
@@ -470,16 +476,15 @@ export class BeamChannels {
         }
         this.spray.add(f.a,f.b,twin,f.focus,f.age,Math.max(0,-left),f.seed,shaft,hdr,size,!!f.options.intercepted);
       }
-      const width=f.width * (profile===BeamProfile.Focus ? 1+.83*f.focus : 1);
+      const width=chargedWidth(f.width,f.options.gain??0,f.focus);
       a.setXYZW(n,f.a.x,f.a.y,f.a.z,width);
       b.setXYZW(n,f.b.x,f.b.y,f.b.z,0);
       const target=f.options.target;
       if (target!==undefined && target>=0)
         this.heat.set(target,(this.heat.get(target)??0)+Math.min(1,hit));
-      // The heavy cutter widens as the plasma sheath builds. A light
-      // laser uses a thinner filament and a diffraction halo instead.
-      const sigma = profile===BeamProfile.Focus ? .268+.069*f.focus
-        : .295*Math.sqrt(f.core/1.8) / Math.sqrt(Math.max(1,width/.059));
+      // Use one physical diameter law. Family shaders add vapour and
+      // diffraction outside it, independently of emitter brightness.
+      const sigma = .28*Math.sqrt(f.core/1.8);
       color.setXYZW(n,f.color.r,f.color.g,f.color.b,sigma);
       const aperture=f.options.aperture??0;
       // Fire once at acquisition. Lock and intermittent damage samples

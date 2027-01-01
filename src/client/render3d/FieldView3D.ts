@@ -21,6 +21,7 @@ import { arcLoad } from './arcLens.ts';
 import { fragmentation } from './fragmentation.ts';
 import { PressureFronts } from './pressureFront.ts';
 import { ordnanceScale } from './ordnance.ts';
+import { beamGauge } from './beamGauge.ts';
 import { BattleQueue } from './battleQueue.ts'
 import { ToolContacts } from './toolContact.ts';
 // FieldView3D: three.js battlefield renderer implementing BattleView (see render/view.ts).
@@ -260,25 +261,25 @@ function contactRadius(target: SimUnit, rig: Rig): number {
     ? shieldSection(rig, aimHeight(rig)) : Math.min(rig.L, rig.W) * .42;
 }
 
-/** beams / bolts: colour + width + life by module visual */
-function beamStyle(moduleId: string): { color: string; w: number; life: number; wob: number } {
+/** beams / bolts: spectrum + duration by module visual */
+function beamStyle(moduleId: string): { color: string; life: number; wob: number } {
   const def = MODULE_BY_ID.get(moduleId), v = def?.visual;
-  if (def?.disarm) return { color: '#ffcb38', w: 0.061, life: 0.26, wob: 0.15 }; // amber jamming beam
-  if (def?.ramp) return { color: '#327bff', w: 0.052, life: 0.15, wob: 0 };
-  if (def?.lifesteal) return { color: '#ff2a5a', w: 0.09, life: 0.18, wob: 0.2 }; // leech: crimson
-  if (def?.split) return { color: '#75d3ff', w: 0.036, life: 0.144, wob: 0 }; // prism: thin cyan-white
-  if (def?.pctHp) return { color: '#9624ff', w: 0.076, life: 0.225, wob: 0.1 }; // void lance: fat violet
-  if (def?.shred) return { color: '#c8e83a', w: 0.08, life: 0.16, wob: 0.3 }; // entropy: corrosive yellow-green
-  if (v === 'gravity') return { color: '#9a5cff', w: 0.11, life: 0.18, wob: 0.45 };
+  if (def?.disarm) return { color: '#ffcb38', life: 0.26, wob: 0.15 }; // amber jamming beam
+  if (def?.ramp) return { color: '#327bff', life: 0.15, wob: 0 };
+  if (def?.lifesteal) return { color: '#ff2a5a', life: 0.18, wob: 0.2 }; // leech: crimson
+  if (def?.split) return { color: '#75d3ff', life: 0.144, wob: 0 }; // prism: cyan-white
+  if (def?.pctHp) return { color: '#9624ff', life: 0.225, wob: 0.1 }; // void lance: violet
+  if (def?.shred) return { color: '#c8e83a', life: 0.16, wob: 0.3 }; // entropy: corrosive yellow-green
+  if (v === 'gravity') return { color: '#9a5cff', life: 0.18, wob: 0.45 };
   switch (v) {
-    case 'laser': return { color: '#ff6738', w: 0.036, life: 0.148, wob: 0 };
-    case 'heatray': return { color: '#ff8a2a', w: 0.064, life: 0.16, wob: 0.25 };
-    case 'plasma': return { color: '#e070ff', w: 0.16, life: 0.18, wob: 0.2 };
-    case 'tesla': case 'emp': return { color: '#9fc8ff', w: 0.06, life: 0.22, wob: 0 };
-    case 'slowbeam': return { color: '#5ec8ff', w: 0.1, life: 0.16, wob: 0.35 };
-    case 'rail': case 'gauss': return { color: '#9fb8ff', w: 0.07, life: 0.24, wob: 0 };
-    case 'repair': case 'nanite': return { color: '#7dff9a', w: 0.06, life: 0.14, wob: 0.2 };
-    default: return { color: '#ffd890', w: 0.06, life: 0.14, wob: 0 };
+    case 'laser': return { color: '#ff6738', life: 0.148, wob: 0 };
+    case 'heatray': return { color: '#ff8a2a', life: 0.16, wob: 0.25 };
+    case 'plasma': return { color: '#e070ff', life: 0.18, wob: 0.2 };
+    case 'tesla': case 'emp': return { color: '#9fc8ff', life: 0.22, wob: 0 };
+    case 'slowbeam': return { color: '#5ec8ff', life: 0.16, wob: 0.35 };
+    case 'rail': case 'gauss': return { color: '#9fb8ff', life: 0.24, wob: 0 };
+    case 'repair': case 'nanite': return { color: '#7dff9a', life: 0.14, wob: 0.2 };
+    default: return { color: '#ffd890', life: 0.14, wob: 0 };
   }
 }
 
@@ -4019,9 +4020,8 @@ export class FieldView3D implements BattleView {
           : end.target === undefined ? this.aimHeightAt(e.x2, e.y2, byId, e.side) : this.unitHeight(end.target, byId);
         const last=crossings?.at(-1);
         const col = _col.set(bs.color).clone();
-        let w = bs.w * (0.7 + st.s * 0.8) * st.trace, life = bs.life;
+        const life = bs.life;
         const pulseLaser = e.moduleId==='laser';
-        if (pulseLaser) w*=.59;
         if (st.fam === 'focus') {
           // Sustained focus walks the cobalt sheath up to cyan-white.
           col.lerp(_c2.setRGB(.076,.68,1), rk*.69);
@@ -4064,7 +4064,6 @@ export class FieldView3D implements BattleView {
             const c=this.drawnAt(first);
             branch=new THREE.Vector3(c.x,this.unitHeight(first.id,byId),c.y);
           }
-          w*=.73;
         } else if (shooter && mount!==undefined) {
           const lines=shooter.fireLines??=[];
           const victim=end.target===undefined ? undefined : byId.get(end.target);
@@ -4138,7 +4137,6 @@ export class FieldView3D implements BattleView {
           const bore = mount === undefined ? 0 : roundDiameter(rig ?? shooter?.rig, mount);
           const iris = bore || (st.fam === 'gravity' ? .045 : .078);
           const voidRay=st.fam==='void';
-          w = Math.min(w,iris*(voidRay?1.06:.88));
           // The void lance removes a fraction of maximum armor. A
           // giant throwing off a shower of ions should read differently
           // from grazing a Scout, even through the same physical iris.
@@ -4155,13 +4153,15 @@ export class FieldView3D implements BattleView {
           const hx=surface?.x??end.x, hy=surface?.y??by, hz=surface?.z??end.y;
           // The prism's secondary rays start in space. Only illuminate
           // the installed optic, never another bright head at the split.
-          const sourceRig=branch ? undefined : this.posedRig(unit);
+          const sourceRig=this.posedRig(unit);
           const iris=mount===undefined ? undefined : sourceRig?.turrets?.[mount]?.boreDiameter;
-          fx.beam(x,y,z,hx,hy,hz,col,w,life,bs.wob,1.8,emitter,{
+          const diameter=iris && sourceRig ? iris*sourceRig.root.scale.x : 0;
+          const {width,gain}=beamGauge(st.def,s,diameter,e.energy,rk);
+          fx.beam(x,y,z,hx,hy,hz,col,branch ? width*.73 : width,life,bs.wob,1.8,emitter,{
             target,contact,profile,blocked,occluded,heldFocus,twin,focus:rk,intercepted,
             openEnd:st.fam==='plasma' && target===undefined,
             output:st.flash*(.48+.59*Math.sqrt(st.s))*(st.fam==='void'?1.28:1),
-            focusScale,split:!!branch,aperture:iris && sourceRig ? iris*sourceRig.root.scale.x : undefined,
+            focusScale,gain,split:!!branch,aperture:branch ? undefined : diameter,
             key:sustained ? unit * 16 + mount : undefined,
             interval:sustained ? interval : undefined,
             tail:st.fam === 'pd' || st.fam === 'heal' || st.fam==='plasma' ? 0 :
@@ -4209,7 +4209,7 @@ export class FieldView3D implements BattleView {
         // along the live electrode axis throughout kick and recovery.
         for (let i=1; i<e.points.length; i++) {
           const p=e.points[i];
-          const spec=discharge(sty.s,sty.def?.damage??0,i-1);
+          const spec=discharge(sty.s,p.energy??sty.def?.damage??0,i-1);
           const origin=start;
           const end=this.shotEnd(origin.x,origin.z,p.x,p.y,byId,p.target,false,p.shieldHit,e.moduleId);
           const h=end.target===undefined ? this.aimHeightAt(p.x,p.y,byId,e.side) : this.unitHeight(end.target,byId);
