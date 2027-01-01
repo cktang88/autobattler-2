@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import type { InstancedMesh } from 'three';
 import { setFoundryEnabled } from '../src/client/foundry-mode.ts';
 import { CutScar } from '../src/client/proto3d/foundry/cutScar.ts';
 import { breachData } from '../src/client/render3d/wreckMetal.ts';
@@ -13,6 +14,34 @@ setFoundryEnabled(true);
 const layer = new UnitLayer();
 const scout = STARTER_DESIGNS.find(d => d.id === 'starter-buzzsaw')!;
 
+test('a Titan folds and chars over seven frames in the same batch as a cold wreck', () => {
+  const titan=STARTER_DESIGNS.find(d=>d.chassis==='titan')!;
+  const rig=layer.acquire(titan,1), cold=layer.acquire(titan,1);
+  const hit=cripple(rig,5,48.043,41.141,0,2,'kinetic',1.51,0,false,true);
+  const seek=cripple(cold,5,48.043,41.141,0,2,'kinetic',1.51,0,true);
+  updateWreck(cold,seek,0);
+  let draws=0;
+  for(let frame=0;frame<=8;frame++){
+    const heat=updateWreck(rig,hit,frame?1/60:0);
+    layer.submit(rig,'wreck'); layer.submit(cold,'wreck'); layer.flush();
+    draws ||= layer.liveMeshes;
+    assert.ok(draws>0 && layer.liveMeshes===draws);
+    const parts=(layer.group.children as InstancedMesh[]).filter(m=>m.count && m.instanceColor);
+    const tint=parts[0].instanceColor!;
+    assert.ok(parts.length>1 && parts.every(m=>m.count===2 && m.instanceColor===tint));
+    const x=tint.getX(0);
+    assert.equal(x>>>21,Math.max(0,7-frame));
+    assert.equal(x&0x1fffff,hit.data.x);
+    assert.equal(tint.getY(0),hit.data.z);
+    assert.equal(tint.getZ(0),hit.data.material+Math.round(255*heat));
+    assert.equal(tint.getX(1),hit.data.x);
+    assert.equal(tint.getZ(1),hit.data.material);
+  }
+  updateWreck(rig,hit,20);
+  assert.deepEqual([rig.tr,rig.tg,rig.tb],[cold.tr,cold.tg,cold.tb]);
+  layer.release(rig); layer.release(cold);
+});
+
 test('a row of Scouts struck from one direction has distinct wounds that survive settling and seeking', () => {
   const offsets = new Set<number>(), widths = new Set<number>(), heat = new Set<number>();
   for (let id=1; id<=12; id++) {
@@ -22,6 +51,8 @@ test('a row of Scouts struck from one direction has distinct wounds that survive
     assert.equal(hit.kind,'energy');
     assert.ok(hit.z<51 && Math.hypot(hit.x-40,hit.z-51)<rig.W*.34);
     assert.deepEqual(hit.data,seek.data);
+    updateWreck(rig,hit,0);
+    assert.equal(rig.tr,hit.data.x,'thin plates flash over immediately');
     updateWreck(rig,hit,2);
     updateWreck(cold,seek,0);
     assert.ok(rig.root.matrix.equals(cold.root.matrix));

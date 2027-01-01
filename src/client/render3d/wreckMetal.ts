@@ -19,6 +19,12 @@ export function breachData(x:number, z:number, radius:number, direction:number, 
   };
 }
 
+// Bits 21..23 of the first float are spare. Count down so the settled
+// word stays identical to an old wreck loaded directly from a replay.
+export function openingWord(x:number, age:number) {
+  return age<.12 ? x + Math.round(7*(1-age/.12))*0x200000 : x;
+}
+
 export const CHAR_VERT_DECL = '\nvarying vec3 vChP, vChN; flat varying vec4 vChData;';
 export const CHAR_VERTEX = /* glsl */ `
   #include <begin_vertex>
@@ -27,6 +33,8 @@ export const CHAR_VERTEX = /* glsl */ `
     vec3 code = floor(data / 65536.);
     vec3 local = data - code*65536.;
     vec2 point = local.xy / 256. - 64.;
+    float fresh = floor(code.x/32.);
+    code.x -= fresh*32.;
     float kind = floor(code.x*.25);
     float level = code.x - kind*4.;
     float seed = floor(local.z / 256.);
@@ -37,7 +45,7 @@ export const CHAR_VERTEX = /* glsl */ `
     vec3 p = (instanceMatrix*vec4(transformed,1.)).xyz;
     vec2 off = p.xz-point;
     vChP = vec3(dot(off,axis),dot(off,vec2(-axis.y,axis.x)),p.y)/radius;
-    vChData = vec4(kind,level,heat,seed/256.);
+    vChData = vec4(kind,level+fresh*.125,heat,seed/256.);
     // A pressure dent rolls up into an out-turned lip. Apply identical
     // world-space displacement to adjoining parts even across scaled joints.
     float r = dot(vChP.xy,vChP.xy);
@@ -45,6 +53,7 @@ export const CHAR_VERTEX = /* glsl */ `
       float roll = 1.-smoothstep(.0,1.4,r);
       float lip = max(0.,1.-abs(r-.74)*2.8);
       float d = (lip*.14-roll*.36)*radius * (kind == 3. ? .1 : kind == 2. ? 1. : .57);
+      d *= 1.-smoothstep(3.,7.,fresh);
       mat3 basis = mat3(instanceMatrix);
       vec3 scale2 = vec3(dot(basis[0],basis[0]),dot(basis[1],basis[1]),dot(basis[2],basis[2]));
       transformed += vec3(basis[0].y,basis[1].y,basis[2].y) * clamp(d,-p.y*.7,p.y*.32)/max(scale2,vec3(.000001));
@@ -61,7 +70,7 @@ export const CHAR_FRAG_DECL = /* glsl */ `
   uniform sampler2D chNoise;
 `;
 export const CHAR_COLOR = /* glsl */ `
-  float chKind = vChData.x, chLv = vChData.y, chHeat = vChData.z;
+  float chKind = vChData.x, chLv = floor(vChData.y), chHeat = vChData.z;
   vec2 chUV = vChP.xy + vec2(.37,-.53)*vChP.z + vChData.w*19.;
   float chGrain = texture2D(chNoise,chUV*.23).r;
   float chPit = texture2D(chNoise,chUV*1.82).r;
@@ -113,6 +122,19 @@ export const CHAR_COLOR = /* glsl */ `
   // Distinguish internal scorched ribs and spalled edges from the hole's
   // deepest shadow. A solid black decal hides the shape of a broken deck.
   vec3 chInner = mix(vec3(.008,.006,.004), chC*.33, .17+.36*chPit+.19*chTop);
+  if (vChData.y > chLv) {
+    // The lip folds first. Scorch spreads out from the rupture, catching
+    // rough pockets early and muting the paint and its reflection together.
+    float age = 1.-(vChData.y-chLv)*(8./7.);
+    float lag = clamp(.28*(1.-chBurn)+.22*chRough,0.,.33);
+    float soot = smoothstep(lag,lag+.67,age);
+    float split = smoothstep(0.,.57,age);
+    chC = mix(diffuseColor.rgb,chC,soot);
+    chSoot *= soot;
+    chSteel *= soot;
+    chVoid *= split;
+    chHeat *= split;
+  }
   diffuseColor.rgb = mix(chC,chInner,chVoid);
 `;
 export const CHAR_EMBER = /* glsl */ `

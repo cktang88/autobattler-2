@@ -1,7 +1,7 @@
 import * as T from 'three';
 import type { Rig } from './units-adapter.ts';
 import type { DeathKind, WreckLevel } from '../../shared/sim/types.ts';
-import { breachData } from './wreckMetal.ts';
+import { breachData, openingWord } from './wreckMetal.ts';
 import { ArmorSocket } from './statusPatch.ts';
 import { braceFrame, foldLegs } from './foldLegs.ts';
 
@@ -314,6 +314,8 @@ export function updateWreck(rig:Rig,w:WreckDamage,dt:number) {
     if(t===1)w.lifts.length=0;
   }
   const heat=w.heat*Math.max(0,1-w.age/w.life);
-  rig.tr=w.data.x;rig.tg=w.data.z;rig.tb=w.data.material + Math.round(255*heat);
+  // Thin stock flashes over immediately. A sustained cut is already open.
+  rig.tr=rig.S>=3 && !(rig.cut && w.kind==='energy') ? openingWord(w.data.x,w.age) : w.data.x;
+  rig.tg=w.data.z;rig.tb=w.data.material + Math.round(255*heat);
   return heat;
 }

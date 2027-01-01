@@ -114,7 +114,7 @@ function charred(src: THREE.Material): THREE.Material | null {
       .replace('#include <lights_fragment_begin>', CHAR_EMBER)
       .replace('#include <opaque_fragment>', 'outgoingLight = mix(outgoingLight, totalEmissiveRadiance, chVoid * 0.95);\n#include <opaque_fragment>');
   };
-  m.customProgramCacheKey = () => key + '|breach1';
+  m.customProgramCacheKey = () => key + '|breach2';
   charCache.set(src, m);
   return m;
 }
