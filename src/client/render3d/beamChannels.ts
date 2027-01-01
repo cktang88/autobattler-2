@@ -55,6 +55,8 @@ interface Channel {
   options: BeamOptions;
 }
 
+export type ProjectorLight = (path:Readonly<Channel>,other:T.Vector3,power:number,vent:boolean)=>void;
+
 const vertex = /* glsl */ `
   attribute vec4 iA, iB, iColor, iPower, iPhase;
   attribute vec4 iDrive, iOptic;
@@ -127,7 +129,7 @@ const vertex = /* glsl */ `
       vec3 axis = (b-a)/max(.00001,length(b-a));
       float face = dot(axis,-a/max(.00001,length(a)));
       vLens.xy = vec2(iDrive.w/pixel,face);
-      float diameter=max(2.*pixel,iDrive.w);
+      float diameter=max((2.+.83*iOptic.w)*pixel,iDrive.w);
       vUV=position.xy*5.4;
       if(iPower.z>0.) p.xy += vUV*diameter;
       // A small forward offset frees the hot air from the bezel without
@@ -378,7 +380,9 @@ export class BeamChannels {
     if (key !== undefined) this.sustained.set(key,f);
   }
 
-  update(dt:number, hdr:number, burn?:(a:T.Vector3,b:T.Vector3,charge:number,strength:number,vent:boolean,size:number,twin:T.Vector3)=>void) {
+  update(dt:number, hdr:number,
+         burn?:(a:T.Vector3,b:T.Vector3,charge:number,strength:number,vent:boolean,size:number,twin:T.Vector3)=>void,
+         illuminate?:ProjectorLight) {
     let n=0;
     this.heat.clear();
     const [a,b,color,power,phase,optic] = this.streams;
@@ -450,6 +454,13 @@ export class BeamChannels {
       const hold=arrival ? .38*fade(1-f.age/arrival) : .68+.36*f.focus;
       const source=(hold+(arrival?1.58:1.16)*peak)*fade(left/(sustain*1.18));
       const lens=f.options.split ? 0 : source*hdr*(aperture?Math.sqrt(load):size);
+      if(illuminate && aperture && lens>.01 && step>0){
+        // One pressure release after ignition, then a much slower purge
+        // on continuous projectors. Use channel time, never damage ticks.
+        const vent=(lastAge<.042 && f.age>=.042) ||
+          (!!interval && Math.floor(f.age*5)>Math.floor(lastAge*5));
+        illuminate(f,twin,lens,vent);
+      }
       optic.setXYZW(n,twin.x-f.a.x,twin.y-f.a.y,twin.z-f.a.z,load);
       power.setXYZW(n,shaft*hdr,mist*hdr,lens,hit*hdr*size);
       phase.setXYZW(n,f.age,f.seed,profile,cool);

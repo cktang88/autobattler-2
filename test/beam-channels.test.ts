@@ -312,3 +312,33 @@ test('optical output and the flash setting scale the flare without widening the 
   assert.ok(Math.abs(p.getZ(1)/full-.35)<1e-5);
   fx.dispose();
 });
+
+test('barrel reflections follow a held projector, stay on through a shield and stop at release',()=>{
+  const fx=new BeamChannels({value:.002});
+  const tip=new Vector3(1,4,1);
+  const shot=(split:boolean)=>fx.ignite(1,4,1,11,7,2,new Color(),.11,.22,1.8,()=>tip,{
+    key:split?9:10,profile:BeamProfile.Thermal,interval:.2,aperture:.12,output:.9,tail:.21,
+    target:1,intercepted:true,split,
+  });
+  let calls=0,vented=0;
+  const levels:number[]=[];
+  for(let frame=0;frame<48;frame++){
+    tip.x+=.02;
+    if(frame%12===0){shot(false);shot(true);}
+    fx.update(1/60,.7,undefined,({a,options},_,k,vent)=>{
+      calls++;
+      assert.equal(options.split,false);
+      assert.deepEqual(a,tip);
+      if(vent)vented++;
+      levels.push(k);
+    });
+  }
+  assert.equal(calls,48);
+  assert.equal(vented,5);
+  assert.ok(levels.slice(12).every(k=>k<levels[0]*.5));
+  const dark=()=>assert.fail('paused or ended discharge relit a point light');
+  fx.update(0,.7,undefined,dark);
+  fx.update(.24,.7,undefined,dark);
+  assert.equal(fx.mesh.geometry.instanceCount,2);
+  fx.dispose();
+});

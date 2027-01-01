@@ -1511,7 +1511,7 @@ export class FieldView3D implements BattleView {
     this.ui.end();
     this.fx.eye.copy(this.camera.position);
     this.fx.viewFrom(this.camera, this.renderer.domElement.height, this.sun);
-    this.fx.update(dt);
+    this.fx.update(dt,this.post?.shimmer);
     this.pressure.submit(this.post?.shimmer, this.time);
     // shake comes from shake3d (located, sized jolts); the effects' own unlocated trauma is not used
     this.fx.trauma = 0;

@@ -56,6 +56,12 @@ vec3 projector(vec2 uv, vec2 dir, vec3 hue, float family, float seed,
   float vapor=gauss(r/(.95+.52*swell))*(.035+.088*cover+.029*open);
   float cloud=gauss(r/(1.8+.58*pulse))*.043;
   light+=plasma*(vapor+cloud)*(.31+.41*pulse);
+  // Atmospheric aureole at engagement distance. Budget by output, not
+  // by the number of pixels the physical electrode happens to cover.
+  float field=1.-smoothstep(5.,19.,lens.x);
+  float power=field*(.16+.47*pulse+.21*charge)*outputK;
+  light+=plasma*gauss(r/(1.18+.43*outputK))*power;
+  light+=hot*gauss(r*1.64)*power;
   return light*resolved*(1.-smoothstep(3.8,5.4,r));
 }
 

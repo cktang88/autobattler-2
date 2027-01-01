@@ -20,6 +20,9 @@ vec3 cuttingArc(float x, float y, float age, float seed, float charge, float cel
   float toPlate=(1.-x)*cells;
   float detail=1.-smoothstep(.033,.27,px*cells);
   float fine=detail*smoothstep(.32,1.22,vSigma);
+  // The iris resolves before the arc does. At engagement scale a white
+  // one-pixel line loses the surrounding plasma and every hint of load.
+  float field=1.-smoothstep(.86,4.1,vSigma);
   float slope=age*6.8;
   // A tighter, violet pilot, an increasingly cyan pressure jacket, and
   // warm, opaque metal vapour injected from the workpiece into the flow.
@@ -43,7 +46,7 @@ vec3 cuttingArc(float x, float y, float age, float seed, float charge, float cel
   float thread=ionNoise(uv*vec2(7.3,2.65)+eddy*1.5);
   float gas=(outer-.48)*1.3+(eddy-.47)*.92+(thread-.47)*.51;
   // The edge rides the shear layer, while the optical axis is straight.
-  float core=gauss(r*mix(1.02,2.39,coverage));
+  float core=gauss(r*mix(1.02,2.39,coverage*(1.-.84*field)));
   float skin=gauss((r-bend*.38)*1.19);
   float vapor=gauss((r-bend-.88*gas*fine)*.31);
   float fog=gauss((r-bend)*.156);
@@ -51,6 +54,7 @@ vec3 cuttingArc(float x, float y, float age, float seed, float charge, float cel
   beam+=argon*skin*(.85+.27*charge)*strength;
   beam+=edge*vapor*max(.016,.26+gas*fine*.67)*haze;
   beam+=vec3(.003,.017,1.)*fog*(.067+.042*gas*fine)*haze;
+  beam+=field*(edge*fog*.09+argon*vapor*(.46+.39*charge))*haze;
   // Canted streamers shear off the edges, stretching out as the
   // collimator reaches equilibrium. Keep them unresolved at map scale.
   float flow=f+shift*.96+gas*.8;
@@ -73,6 +77,6 @@ vec3 cuttingArc(float x, float y, float age, float seed, float charge, float cel
   float flash=gauss(3.3*(d-89.*age));
   beam+=vec3(.32,.81,1.)*flash*vapor*1.4*strength;
   float edgeFade=1.-smoothstep(8.,12.86,abs(y));
-  return beam*hot*edgeFade*(.82+.18*growth)*(1.-.48*fine);
+  return beam*hot*edgeFade*(.82+.18*growth)*(1.-.48*fine*(1.-field));
 }
 `;

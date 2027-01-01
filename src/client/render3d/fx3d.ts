@@ -15,7 +15,8 @@ import { rapidFlash } from './ordnance.ts';
 import { plumeNoise } from './plumeNoise.ts';
 import { ThermalJets, projectorFlash } from './thermalJets.ts';
 import { FlashLights } from './flashLights.ts';
-import { BeamChannels, BeamProfile, type BeamOptions } from './beamChannels.ts';
+import { BeamChannels, BeamProfile, type BeamOptions, type ProjectorLight } from './beamChannels.ts';
+import type { AirShimmer } from '../proto3d/airShimmer.ts';
 import { uploadPrefix } from './upload.ts';
 import { deployVanes, MOTOR_PAINT, motorFinish, motorGeometry } from './motorBody.ts';
 import { gravityFinish, gravityGeometry, gravityProfile, STORE_PAINT } from './gravityBody.ts';
@@ -1664,6 +1665,7 @@ export class Fx3D {
   private wake = new BattleResidue(false, this.noise, fxView.uSun.value, 640);
   scorchLife = Infinity;
   private channels = new BeamChannels(fxView.uPxK);
+  private air?:Pick<AirShimmer,'add'>;
   private beams = new Ribbons(4000, 10);
   private readonly beamSpill = [0, 0, 0, 1, 0, 0, 0, .53, 0, 0, 0, 0];
   private rails = new RailBeams();
@@ -2012,20 +2014,13 @@ export class Fx3D {
     // Reflection on nearby metal and ground outlives the pump flash.
     // The brilliant centre stays attached to the moving contact in the shader.
     const size = Math.min(2.3,.64 + w*6);
-    if(options.aperture){
-      // A broad static sprite would stay behind when the slide recoils
-      // and merge the distinct points on a pair of guns. Let the moving
-      // optical surface scatter the light and illuminate its own rim.
-      const r=options.aperture, k=.86*r/range;
-      this.lights.pulse(this.eye,ax-dx*k,ay+(by-ay)*k,az-dz*k,
-        Math.min(size,.29+r*5.9),.094,color,(.28+1.7*r)*this.hdr);
-    }else if(!options.split){
+    if(!options.aperture && !options.split){
       this.spill(ax,ay,az,size,.085,spill,this.hdr*.23);
       this.lights.pulse(this.eye,ax,ay+.06,az,size,.105,color,.56*this.hdr);
     }
     this.spill(bx,by,bz,size*1.56,.17,spill,this.hdr*(.27+scatter*.18));
     this.lights.pulse(this.eye,bx,by+.12,bz,size*1.45,.19,color,.83*this.hdr);
-    if (!options.tail) return;
+    if (!options.tail || options.intercepted || options.profile===BeamProfile.Field) return;
     // A cutting spot ejects a fan of incandescent droplets back along
     // the incident axis. Let the larger fragments cool in free fall.
     const hot = options.profile===BeamProfile.Thermal ? .52 : 0;
@@ -2049,16 +2044,36 @@ export class Fx3D {
     }
   }
 
-  // Keep the two moving light sources on the scene's fixed light budget.
+  // The pressure jet lights its own hood and adjacent armor. A paired
+  // assembly shares one lamp and leaves the second free for the cut.
+  private readonly projector:ProjectorLight=({a,b,focus,options,color},other,power,vent)=>{
+    const d=options.aperture!,load=options.output??1;
+    const k=1/Math.max(.001,a.distanceTo(b));
+    const dx=(b.x-a.x)*k,dy=(b.y-a.y)*k,dz=(b.z-a.z)*k;
+    const x=(a.x+other.x)*.5, y=(a.y+other.y)*.5, z=(a.z+other.z)*.5;
+    const gap=.044+1.37*d;
+    const reach=Math.min(3.45,(.22+7.9*d)*Math.sqrt(load)*(1+.4*focus));
+    this.lights.pulse(this.eye,x+dx*gap,y+dy*gap,z+dz*gap,reach,.073,color,.59*power);
+    if (this.lod<.43 || d<1.75*this.eye.distanceTo(a)*fxView.uPxK.value) return;
+    const heat=options.profile===BeamProfile.Thermal || options.profile===BeamProfile.Plasma ||
+      options.profile===BeamProfile.Focus;
+    if(heat && power>.2){
+      const forward=3.4*d;
+      this.air?.add(x+dx*forward,y+dy*forward+.77*d,z+dz*forward,1.65*d,Math.min(1.25,power*.59));
+    }
+    if(!vent || (!heat && d<.04))return;
+    // As the arc collapses, a brief wisp separates from the moving collar.
+    const jet=.24+3.7*d, width=d*(heat?1.21:.89);
+    this.alpha.emit(x+dx*gap,y+dy*gap,z+dz*gap,dx*jet+this.windX*.42,
+      dy*jet+.31+1.6*d,dz*jet+this.windZ*.42,R(.34,.53),width,width*3.69,
+      R(-1.3,1.3),2.3,1.24,Math.random()<.5?1:2,RAMPS.blowback);
+  };
+
   // Arc-weld flash is cold at the optic and amber on the melting plate.
-  private readonly cutter=(a:THREE.Vector3,b:THREE.Vector3,charge:number,strength:number,vent:boolean,size:number,twin:THREE.Vector3)=>{
+  private readonly cutter=(a:THREE.Vector3,b:THREE.Vector3,charge:number,strength:number,vent:boolean,size:number)=>{
     const k=this.hdr*strength*size, r=(1.74+charge*1.7)*size;
     const f=1/Math.max(.01,a.distanceTo(b));
     const dx=(a.x-b.x)*f, dy=(a.y-b.y)*f, dz=(a.z-b.z)*f;
-    // A single pool of reflected light straddles the two lens hoods.
-    // On a single projector both incoming points are the same socket.
-    this.lights.pulse(this.eye,(a.x+twin.x)*.5-dx*.23,(a.y+twin.y)*.5-dy*.23,(a.z+twin.z)*.5-dz*.23,
-      r,.086,0x558aff,.79*k);
     this.lights.pulse(this.eye,b.x+dx*.35,b.y+dy*.35+.16,b.z+dz*.35,r*1.28,.14,0xff6e22,1.03*k);
     if (!vent) return;
     this.spill(b.x,b.y,b.z,r*1.24,.175,RAMPS.blastSpill,k*.195);
@@ -3245,7 +3260,8 @@ export class Fx3D {
 
   /* ------------------------------------------------------------------------------------------------ update */
 
-  update(dt: number): void {
+  update(dt: number,air?:Pick<AirShimmer,'add'>): void {
+    this.air=air;
     this.lights.update(dt);
     this.time += dt;
     this.scars.update(this.time, this.scorchLife);
@@ -3327,7 +3343,7 @@ export class Fx3D {
       }
     }
     this.thermal.flush(this.time,this.hdr);
-    this.channels.update(dt, this.hdr, this.cutter);
+    this.channels.update(dt, this.hdr, this.cutter,this.projector);
     this.add.update(dt);
     this.fire.update(dt);
     this.alpha.update(dt);
