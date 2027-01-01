@@ -19,6 +19,7 @@ const packages: Record<string, {setback: number; gyration: number}> = {
   avenger:        {setback: .040, gyration: .114},
   missilebattery: {setback: .030, gyration: .101},
   siegeplasma:    {setback: .095, gyration: .124},
+  cannon:         {setback: .020, gyration: .064},
 };
 
 const standard = {setback: 0, gyration: .07};

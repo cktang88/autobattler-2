@@ -6,14 +6,26 @@ import type { Design } from './types.ts';
 // Fitted longitudinal first moment and radius of gyration about the
 // payload's own centre. Units are chassis widths, per installed fit.
 // A receiver moves aft by its first moment to balance the elevation pin.
-export const siegePayloads:Record<string,{setback:number;gyration:number}>={
+const siegePayloads:Record<string,{setback:number;gyration:number}>={
   massdriver:   {setback:.145,gyration:.262},
   annihilator:  {setback:.135,gyration:.218},
   doomsday:     {setback:.037,gyration:.240},
   avenger:      {setback:.046,gyration:.134},
   siegeplasma:  {setback:.122,gyration:.159},
   cannon:       {setback:.025,gyration:.078},
+  heavyflak:    {setback:0,gyration:.055},
 };
+
+// An auxiliary fitted alone uses the much larger main cradle. Its barrel
+// and breech grow along the bore, so its wrist setting would be nose-heavy.
+const lone={
+  lance:{cannon:{setback:.033,gyration:.104},heavyflak:{setback:0,gyration:.089}},
+  monolith:{cannon:{setback:.043,gyration:.133},heavyflak:{setback:0,gyration:.114}},
+};
+export function siegePayload(hull:string,id:string,main:boolean){
+  if(main && (hull==='lance'||hull==='monolith') && (id==='cannon'||id==='heavyflak'))return lone[hull][id];
+  return siegePayloads[id];
+}
 
 // The unladen rotating assemblies, measured in W about the lumbar joint.
 // The game gives a total frame weight, so the share on the waist and
@@ -60,7 +72,7 @@ export function mechLoad(d:Design):MechLoad|undefined {
     if(main)lead=i;
     const war=d.chassis==='warlord';
     const [offset,rg]=war ? warlordLoads[mod.id]??[0,.11]
-      : [0, (d.chassis==='titan' ? titanBalance(mod.id) : siegePayloads[mod.id])?.gyration??.07];
+      : [0, (d.chassis==='titan' ? titanBalance(mod.id) : siegePayload(d.chassis,mod.id,main))?.gyration??.07];
     const px=war ? warlordPin.lead+offset : pins[i].x/width;
     const pz=war ? (main ? -1 : 1)*warlordPin.span : pins[i].y/width;
     x+=px*mod.weight;
@@ -71,7 +83,7 @@ export function mechLoad(d:Design):MechLoad|undefined {
     inertia+=mod.weight*(px*px+pz*pz+rg*rg);
     accel[i]=Math.min(32, 4.8/Math.max(.08,local+.06));
     rest[i]=mod.id==='heavyflak' ? .24 : mod.id==='stormtower' ? 0
-      : -(main ? .066+.58*rg : war ? .12 : .244);
+      : -(main||war ? .066+.58*rg : .244);
   }
   if(lead===-1)return;
   accel[lead]=ch.weight*frame.torque/inertia;

@@ -9,7 +9,7 @@ import { obstacle } from '../src/client/render3d/bore-clearance.ts'
 // A bore ray misses a collision at the heel or at the outside of a tube.
 // Test edges of the support against the actual moving mesh. Its local box
 // cheaply rejects the thousands of triangles on the far side of the torso.
-function strikes(gun:T.Mesh,support:T.Mesh,heelOnly=false){
+function strikes(gun:T.Mesh,support:T.Mesh,heelOnly=false,side=0){
   const m=new T.Matrix4().copy(gun.matrixWorld).invert().multiply(support.matrixWorld)
   if(!gun.geometry.boundingBox)gun.geometry.computeBoundingBox()
   const box=gun.geometry.boundingBox!.clone()
@@ -24,6 +24,7 @@ function strikes(gun:T.Mesh,support:T.Mesh,heelOnly=false){
     a.fromBufferAttribute(position,index.getX(i)).applyMatrix4(m)
     b.fromBufferAttribute(position,index.getX(i+1)).applyMatrix4(m)
     c.fromBufferAttribute(position,index.getX(i+2)).applyMatrix4(m)
+    if(side && side*(a.z+b.z+c.z)<=0)continue
     if(!box.intersectsTriangle(tri))continue
     a.applyMatrix4(gun.matrixWorld)
     b.applyMatrix4(gun.matrixWorld)
@@ -65,6 +66,29 @@ test('siege gun breeches clear the shoulders and flak forks throughout elevation
         clear('1slide','bearing0',pitch)
         // The fork traverses with the gun, so one azimuth covers it.
         if(yaw===0)clear('1receiver','bearing1',pitch)
+      }
+    }
+  }
+})
+
+test('a lone cannon seats on both large fork journals while its slide recoils freely',()=>{
+  for(const chassis of ['lance','monolith'])for(const far of [false,true]){
+    const design={id:'solo',name:chassis,chassis,mobility:frameDrive(chassis),mounts:[null,'cannon']}
+    const rig=buildFoundryUnit(design,0,far,()=>new T.Mesh())
+    const [gun]=rig.turrets
+    const pieces:Record<string,T.Mesh>={}
+    rig.root.traverse(o=>{if(o instanceof T.Mesh)pieces[o.name]=o})
+    const fork=pieces.crossheadGun
+    for(const pitch of [0,-gun.depression!(1),.8]){
+      gun.pitch.rotation.z=pitch
+      recoilKick(gun,3)
+      for(const step of [0,.12,.09,.79]){
+        recoilRelax(gun,gun.cycle!.duration*step)
+        rig.root.updateMatrixWorld(true)
+        const label=[chassis,far,pitch,step].join('/')
+        for(const side of [-1,1])assert.ok(strikes(pieces['0receiver'],fork,false,side),label+'/'+side)
+        assert.equal(strikes(pieces['0slide'],fork),false,label)
+        assert.equal(strikes(pieces['0receiver'],pieces.bearing0),false,label)
       }
     }
   }

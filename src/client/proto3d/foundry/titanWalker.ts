@@ -74,7 +74,7 @@ export function titanWalker(design:Design,team:0|1,far:boolean,L:number,W:number
     const cuff=slot<2?titanAxle(far,titanHalfAxle(slot)):titanCuff(far);
     bake('bearing'+i,cuff,pitch,W,W,W);
     const gun=buildGun(mod.id,seed,far,design.chassis,slot===0?-1:1,length/breadth);
-    if(slot<2)balancePackage(gun,titanBalance(mod.id).setback/length);
+    balancePackage(gun,titanBalance(mod.id).setback/length);
     fitGun(t,i,gun,bake,length*W,breadth*W,design.chassis);
     t.r=breadth*W*.32;
     t.tris=tris-start;

@@ -59,7 +59,7 @@ import type { Turret } from '../weapons3d.ts';
 import { buildGun } from './guns.ts';
 import { balancePackage, fitGun } from './fitGun.ts';
 import { siegeArms, wristFork } from './siegeArm.ts';
-import { siegePayloads } from '../../../shared/mechLoad.ts';
+import { siegePayload } from '../../../shared/mechLoad.ts';
 import { impactCar } from './impactCar.ts';
 import { buildHull } from './hulls.ts';
 import { runningGear } from './drivetrain.ts';
@@ -856,7 +856,7 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
     }
     const gun=buildGun(mod.id,seed,far,ch.id,paired&&!sister?-1:1,length/breadth);
     if(lumbar && (main||outrigger?.down)){
-      const cg=siegePayloads[mod.id];
+      const cg=siegePayload(ch.id,mod.id,main);
       if(cg)balancePackage(gun,cg.setback*W/length);
     }
     if(warlord)warlordSleeve(gun,far,mod.id,W/length,W/breadth);

@@ -175,7 +175,7 @@ export function wristFork(far:boolean, finger:number) {
   return f.finish();
 }
 
-function slide(far:boolean,lance:boolean,main:boolean,w:number) {
+function slide(far:boolean,lance:boolean,main:boolean,w:number,soloCannon:boolean) {
   const f=mantleForge(far,main?-1:1);
   if(!main){
     // An enclosed wrist bearing with the hydraulic hoses ending on the
@@ -197,6 +197,12 @@ function slide(far:boolean,lance:boolean,main:boolean,w:number) {
   const x=lance?-379:-317;
   for(const d of [-1,1]){
     const z=w*d;
+    // A lone cannon takes the large fork. Step the journals inward to
+    // seat in its narrow receiver, leaving the ±44 slide free to recoil.
+    if(soloCannon){
+      f.turn('steel',[0,0,d*50],[0,0,d*(w-42)],25,36,far?10:24);
+      if(!far)f.turn('recess',[0,0,d*61],[0,0,d*(w-46)],32,37,24);
+    }
     f.turn('trim',[x,-32,z],[-36,-32,z],12,12,16);
     f.turn('trim',[x,42,z],[-36,42,z],13,13,16);
     f.cast('steel',[x+29,-14,18,10,z],[-132,-16,18,14,z],
@@ -236,7 +242,7 @@ export function siegeArms(far:boolean,W:number,bed:Bed,weapon:Turret,wrist:Turre
     const upper=member('humerus'+suffix,upperArm(far,lance,main,length,w));
     upper.position.copy(shoulder);
     const shell=member('forearm'+suffix,forearm(far,lance,main,w));
-    const ram=member('crosshead'+suffix,slide(far,lance,main,w));
+    const ram=member('crosshead'+suffix,slide(far,lance,main,w,main&&moduleId==='cannon'));
     return (resolve:(o:T.Object3D)=>T.Object3D)=>{
       const p=resolve(gun.pitch), r=resolve(gun.recoil), swivel=main?undefined:resolve(gun.yaw);
       const bicep=resolve(upper), sleeve=resolve(shell), slide=resolve(ram);
