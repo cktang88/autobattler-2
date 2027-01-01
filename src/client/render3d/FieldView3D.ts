@@ -2907,7 +2907,9 @@ export class FieldView3D implements BattleView {
             // the seeker to the fitted ejector or the rear shoe.
             const shoe = rig?.turrets?.[p.mount!]?.store?.ejector;
             const back = !rec.motor.exposed ? 0 : shoe === undefined ? rec.motor.length * .85 : shoe * rig!.root.scale.x;
-            const split = p.moduleId==='aamissile' || p.moduleId==='sam' || p.moduleId==='mlrs';
+            // Adjacent cells in a rocket pod need a clear central lane.
+            // Ejector gas escapes around the departing case, as on AA racks.
+            const split = p.kind==='rocket' || p.moduleId==='aamissile' || p.moduleId==='sam';
             const kind = heavy ? 'heavy' : split ? 'split' : 'standard';
             this.fx.launch(sx-rec.dx*back, y0-rec.dy*back, sz0-rec.dz*back, rec.dx, rec.dz, rec.motor.diameter, kind, load, rec.dy);
           }

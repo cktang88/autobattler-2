@@ -114,6 +114,13 @@ test('joining a burst in flight keeps spacing while a current trigger still star
   assert.equal(early.born, view.time);
 });
 
+test('an elevated rocket rack vents at its visible tube when the ground below is cropped', () => {
+  const { launches, fire, view } = scene();
+  view.offscreen = (_x: number, _z: number, _margin: number, height = 0) => height < 5;
+  fire(projectile('rocket', 'rockets'));
+  assert.deepEqual(launches.map(l => l.slice(0, 3)), [[4, 6, 8]]);
+});
+
 test('a high muzzle remains in frame above a culled ground contact and keeps its trajectory on re-entry', () => {
   const { rounds, fire, view } = scene();
   const p = projectile('bullet', 'hmg');
@@ -184,14 +191,14 @@ test('the fitted Strider rail vents at its forward shoe while closed AA tubes ve
   }
 });
 
-test('cold MLRS rockets use a separate, unlit identification band',()=>{
-  for(const id of ['mlrs','rockets','incendiary']){
+test('clustered pods vent around the cold rocket and MLRS keeps its unlit identification band',()=>{
+  for(const id of ['mlrs','rocketL','rockets','incendiary']){
     const {view,fire,launches}=scene();
     const rounds:ShellLook[]=[];
     view.fx.proj.shell=(...args:Parameters<Fx3D['proj']['shell']>)=>rounds.push(args[10]);
     const p=projectile('rocket',id);
     fire(p);
-    assert.equal(launches[0][6],id==='mlrs'?'split':'standard');
+    assert.equal(launches[0][6],'split');
     p.x+=.34;
     p.progress+=.02;
     const {motor}=fire(p);
