@@ -579,7 +579,12 @@ export function gradedField(w: number, h: number, pad: number, seed: number, roa
       y = shoulder * (.15 + .68 * cliff + .34 * ledge);
       if (roads) {
         const cut = Math.min(Math.abs(x - haulRoad(z,h,w,true)), Math.abs(z - haulRoad(x,w,h,false)));
-        y *= sm(4, 11, cut) + (1 - sm(4, 11, cut)) * sm(37, 50, d);
+        // Spread deep cuts over more than one coarse edge. Soften the
+        // rock noise only where graded fill meets the road embankment.
+        const depth = sm(7, 22, d);
+        const bank = sm(4, 11 + 5*depth, cut);
+        y += (.45*shoulder - y) * .4*depth * (1 - sm(14, 22, cut));
+        y *= bank + (1 - bank) * sm(37, 50, d);
       }
     }
     pos.setXYZ(k, x, y, z);

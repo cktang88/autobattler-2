@@ -137,7 +137,13 @@ export function landmarks(biome: Biome, w: number, h: number) {
     slab(0,.047,13.26,3.91,.016,.21,paint);
     for (const side of [-1,1]) {
       const x = side*2.62;
-      slab(x,-.085,4.55,1.32,.224,22.31,0x1d2021);
+      // Drain the footing into the earth outside the curb. A level steel
+      // lip here reflects a bright strip of sky under the entire platform.
+      const footing = new THREE.BoxGeometry(1.32,.224,22.31);
+      const p = footing.attributes.position;
+      for (let i=0;i<p.count;i++) if (side*p.getX(i)>0) p.setY(i,p.getY(i)-.048);
+      footing.computeVertexNormals();
+      add(footing,0x1d2021,x,-.085,4.55);
       slab(side*2.22,.049,4.28,.085,.11,22.82,zinc);
       slab(x,-.12,4.64,.78,.78,21.4,curb);
       slab(x,.29,4.64,.83,.09,21.4,steel);
