@@ -163,6 +163,24 @@ export function landmarks(biome: Biome, w: number, h: number) {
   const mesh = new THREE.Mesh(mergeGeometries(parts),new THREE.MeshStandardMaterial({
     vertexColors: true, roughness: .74, metalness: .27,
   }));
+  if (biome === 'plains') {
+    // The swept tips can span the edge of the storm dome. Lose the far
+    // turbines in the rain before a lone white blade meets that edge.
+    // Use horizontal distance so each mast fades with its nacelle.
+    const mat = mesh.material;
+    mat.transparent = true;
+    mesh.renderOrder = -490; // just after the sky, behind particles
+    mat.onBeforeCompile = sh => {
+      sh.vertexShader = 'varying float haze;\n' + sh.vertexShader.replace('#include <begin_vertex>', `
+        #include <begin_vertex>
+        float range = length((modelMatrix * vec4(position,1.)).xz - cameraPosition.xz);
+        haze = smoothstep(86.,111.,range) * (1.-smoothstep(6.,18.,cameraPosition.y));`);
+      sh.fragmentShader = 'varying float haze;\n' + sh.fragmentShader.replace('#include <opaque_fragment>', `
+        if (haze >= 1.) discard;
+        diffuseColor.a *= 1.-haze;
+        #include <opaque_fragment>`);
+    };
+  }
   mesh.name = 'Horizon installations';
   const group = new THREE.Group();
   group.add(mesh);

@@ -451,7 +451,7 @@ function haulRoad(axis: number, length: number, breadth: number, lateral: boolea
 /** Every playable coordinate stays level. Widen the sample spacing outside
  * the field so a single draw can also cover the distant foothills. The UVs
  * compress only in this band, leaving the projected scan at world scale. */
-function gradedField(w: number, h: number, pad: number, seed: number, roads: boolean) {
+export function gradedField(w: number, h: number, pad: number, seed: number, roads: boolean) {
   const { fbm, noise } = makeNoise(seed + 8);
   const coord = (half: number) => {
     const a: number[] = [];
@@ -462,7 +462,7 @@ function gradedField(w: number, h: number, pad: number, seed: number, roads: boo
       a.push(at);
       a.unshift(-at);
     }
-    for (const d of [36, 44, 54, 68]) { a.push(half + d); a.unshift(-half - d); }
+    for (const d of [33, 37, 42, 48, 55, 62, 70]) { a.push(half + d); a.unshift(-half - d); }
     a.push(350);
     a.unshift(-350);
     return a;
@@ -472,7 +472,11 @@ function gradedField(w: number, h: number, pad: number, seed: number, roads: boo
   const pos = g.attributes.position, uv = g.attributes.uv;
   const tex = (x: number, size: number) => {
     const d = Math.max(0, Math.abs(x) - size / 2);
-    return 0.5 + Math.sign(x) * (Math.abs(x) - d + Math.min(pad, d / (1 + 0.04 * d))) / (size + pad * 2);
+    // Approach the rim of the bake continuously. Clamping both axes to
+    // the same texel collapsed whole corner triangles to a point. A zero
+    // footprint under anisotropic filtering can poison even fully fogged
+    // fragments, punching black holes through the sky and combat effects.
+    return 0.5 + Math.sign(x) * (Math.abs(x) - d + d / (1 + d / pad)) / (size + pad * 2);
   };
   for (const [j, z] of zs.entries()) for (const [i, x] of xs.entries()) {
     const k = j * xs.length + i;
@@ -481,10 +485,11 @@ function gradedField(w: number, h: number, pad: number, seed: number, roads: boo
     if (d > 1 && d < 100) {
       const cliff = sm(0.24, 0.76, fbm(x * 0.076, z * 0.076, 4));
       const ledge = Math.abs(noise(x * 0.59, z * 0.59) - 0.5);
-      // Hold the skyline below the lowest (15 degree) inspection angle.
-      const rise = 0.4 + cliff * (1.5 + ledge * 3 + 0.14 * d);
-      const highland = sm(21,65,d);
-      y = sm(1, 8, d) * Math.min(0.24 * d, rise * (1 + highland));
+      // Break up the berm without clipping its crests to a single plane.
+      // Beyond the installations let the relief roll into the mist. The
+      // distant ridge itself lives in the sky, with finer angular detail.
+      const shoulder = .232 * d * sm(1,8,d) * (1 - .72 * sm(12,59,d));
+      y = shoulder * (.15 + .68 * cliff + .34 * ledge);
       if (roads) {
         const cut = Math.min(Math.abs(x - haulRoad(z,h,w,true)), Math.abs(z - haulRoad(x,w,h,false)));
         y *= sm(4, 11, cut) + (1 - sm(4, 11, cut)) * sm(37, 50, d);

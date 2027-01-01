@@ -226,6 +226,20 @@ export function bastionWorks(): THREE.Mesh {
   for (const side of [-1, 1]) for (const end of [-1, 1]) {
     breakwater(side,end);
     const x = end * 5.2, z = side * 54.35;
+    // The imported vertical signal sits at |z|=49.08..49.16, but the
+    // battered lock recedes to 50.18 behind its head. Carry it on a
+    // grounded pier with a recessed gasket, storm hood and lens guards.
+    beam(x,2.72,side*49.88,1.04,5.27,1.3,alloy);
+    beam(x,.31,side*49.68,1.29,.68,1.72,dark);
+    beam(x,.71,side*49.74,1.34,.16,1.83,steel);
+    beam(x,3.3,side*49.21,.68,3.69,.16,shadow);
+    beam(x,5.22,side*49.62,1.26,.27,1.86,steel);
+    beam(x,5.39,side*49.64,1.32,.10,1.92,zinc);
+    for (const s of [-1,1]) {
+      beam(x+s*.31,3.3,side*49.13,.14,3.81,.34,steel);
+      beam(x+s*.45,1.12,side*49.27,.16,.82,.47,dark);
+    }
+    for (const level of [2.18,4.42]) beam(x,level,side*49.04,.72,.082,.13,alloy);
     // Stacked, recessed observation gallery under a projecting storm visor.
     beam(x, 8.96, z, 3.5, .22, 6.5, steel);
     beam(x, 9.38, z, 3.08, .66, 5.96, glass);

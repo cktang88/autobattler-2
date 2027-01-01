@@ -70,8 +70,8 @@ export class Horizon {
           // Their texture periods wrap once around the cylinder.
           float rocks = texture2D(noiseMap,vec2(23.*u,.23)).r;
           float crags = texture2D(noiseMap,vec2(98.*u,.07)).r;
-          float farRidge = -.008+.119*texture2D(noiseMap,vec2(4.*u,.136)).r+.038*rocks+.011*crags;
-          float nearRidge = -.023+.082*texture2D(noiseMap,vec2(6.*u,.78)).r+.029*(1.-rocks)+.012*crags;
+          float farRidge = .012+.125*texture2D(noiseMap,vec2(4.*u,.136)).r+.046*rocks+.017*crags;
+          float nearRidge = -.018+.098*texture2D(noiseMap,vec2(6.*u,.78)).r+.035*(1.-rocks)+.014*crags;
           vec3 cold = haze*(.201+.382*bank);
           float shafts = beam*spokes*(.27+edge);
           float falloff = smoothstep(.016,.114,y);
@@ -82,15 +82,16 @@ export class Horizon {
           // across its face. Only the backlit peaks keep a strong contour.
           float shadow = .19+.63*smoothstep(.04,.24,sky.g);
           ridge = min(ridge,sky*.71+cold*.18);
-          float depth = smoothstep(farRidge+.004,farRidge+.015,y+.017*(mist-.5));
+          float depth = smoothstep(farRidge,farRidge+.004,y+.009*(mist-.5));
           sky = mix(sky,ridge,(1.-depth)*shadow);
           vec3 bluff = cold*(.616+.27*facets)+reflected*(.042*shafts+.014*spokes);
           bluff = min(bluff,sky*.74+cold*.108);
           sky = mix(bluff,sky,smoothstep(nearRidge-.0024,nearRidge+.0024,y));
-          // The bottom of the cylinder meets the same fog as the ground.
-          // Vary the height of the mist to avoid a straight seam at sea.
-          vec3 rain = veil*(.666+.46*folds)+reflected*(.009+.071*shafts);
-          vec3 clouds = mix(rain,sky,smoothstep(-.036,.066,y+.04*(folds-.5)));
+          // The visible foothills fade to the fog colour. Match that
+          // colour below the cloud deck, then open gaps above the valley
+          // floor. A brighter, uniform strip would reveal each polygon.
+          vec3 rain = veil*(.95+.1*folds)+reflected*(.004+.045*shafts);
+          vec3 clouds = mix(rain,sky,smoothstep(.008,.101,y+.036*(folds-.5)));
           gl_FragColor = vec4(clouds,density*smoothstep(.03,.32,h));
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
