@@ -100,11 +100,14 @@ const plumeVertex = /* glsl */ `
   void main() {
     float sec = max(0.0, clockS - origin.w);
     soot = step(0.0, params.x);
-    // The faint tail behind a tracked vehicle matters when viewed
+    // The faint tail behind a moving vehicle matters when viewed
     // across the field. At tactical angles keep only the short wake.
     float overhead = abs(viewMatrix[1][2]);
     float sheet = params.w < 0. ? 1. - smoothstep(.24, .69, overhead) : 0.;
-    float size = abs(params.x) * (1. + .92 * sheet);
+    // The snow shelf is the only blue soil. Wind keeps its powder
+    // aloft just long enough to see one axle cut through the last wake.
+    float snow = sheet * smoothstep(.05,.3,soil.b-soil.r);
+    float size = abs(params.x) * (1. + .92 * sheet + .42 * snow);
     age = clamp(sec / (abs(params.w) * (1. + .81 * sheet)), 0., 1.);
     if (age >= 1.0) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
     seed = fract(origin.x * 0.236 + origin.z * 0.41 + origin.w * 0.2);
@@ -113,7 +116,7 @@ const plumeVertex = /* glsl */ `
     center.xz += params.yz * push + wind * (sec - 0.51 * push) * (0.57 + seed * 0.36 + soot * 0.32);
     float terrain = groundHeight(center.xz);
     // Dust follows the slope. Smoke rises from its absolute ignition point.
-    center.y += terrain * (1.-soot) + mix((.17 - .049 * sheet) * size, size * 0.57 + 0.58, soot) * (push + age * 1.5);
+    center.y += terrain * (1.-soot) + mix((.17 - .049 * sheet + .047 * snow) * size, size * 0.57 + 0.58, soot) * (push + age * 1.5);
     vec4 view = modelViewMatrix * vec4(center, 1.0);
     p = position.xy * 2.0;
     vec2 draft = (viewMatrix * vec4(wind.x, 0.0, wind.y, 0.0)).xy;
@@ -129,7 +132,13 @@ const plumeVertex = /* glsl */ `
     // through the same cloud from a tactical camera.
     opacity = fade * smoothstep(0.0, 0.22 * radius, height)
             * mix(mix(.39 + .31 * sheet, .14, overhead), mix(0.65, 0.45, overhead), soot);
+    // Successive ranks share a line of sight. Let the far billows
+    // disappear into the valley haze before they hide the turret line.
+    opacity *= 1. - .79 * snow * smoothstep(14.,53.,-view.z);
     tint = mix(soil * 0.57 + vec3(0.19, 0.155, 0.123), vec3(0.037, 0.034, 0.032), soot);
+    // Powder scatters light forwards when the convoy crosses the sun.
+    float intoSun = smoothstep(.28,.96,dot(normalize(center-cameraPosition),sun));
+    tint += snow * (vec3(.49,.49,.39) + vec3(.64,.57,.48) * intoSun);
     gl_Position = projectionMatrix * view;
   }
 `;

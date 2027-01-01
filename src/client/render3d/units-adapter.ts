@@ -507,6 +507,8 @@ export class Rig {
   scars?: ArmorScar[];
   /** true for rigs that never move again (wrecks): transforms are not recomputed */
   frozen = false;
+  /** CSS pixels per field cell at this chassis, recomputed with each LOD decision. */
+  screenScale = 0;
   inFormation = false;
   inMiniature = false;
   inDetail = false;

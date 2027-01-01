@@ -2357,9 +2357,9 @@ export class FieldView3D implements BattleView {
     const detail=!(rank ?? this.lodFar) && !ext.cloaked;
     const drive=u.design.mobility;
     const rolling=drive==='treads'||drive==='megatracks'||drive==='halftrack'||drive==='wheels';
-    if (rolling && !enemyCloak && !u.leap && (drive!=='wheels' || this.cam.k>=18)) {
+    if (rolling && !enemyCloak && !u.leap && (drive!=='wheels' || rig.screenScale>=18)) {
       if (!hadPose || dist>=2) v.axle=undefined;
-      driveTrail(v,this.ruts,this.fx,ang,mdx,mdy,turn,hadPose?dt:0,detail && this.cam.k>=48);
+      driveTrail(v,this.ruts,this.fx,ang,mdx,mdy,turn,hadPose?dt:0,ext.cloaked ? 0 : rig.screenScale);
     } else v.axle=undefined;
     const soles=rig.tpl?.soles;
     if (soles?.length) {
@@ -3896,6 +3896,7 @@ export class FieldView3D implements BattleView {
     const level = typeof this.quality === 'number' ? this.quality : this.level;
     const depth = -this.v3.set(x, h, z).applyMatrix4(this.camera.matrixWorldInverse).z;
     const projected = this.cssH / (2 * Math.tan(FOV * Math.PI / 360) * Math.max(.1, depth));
+    rig.screenScale = depth > .1 ? projected : 0;
     if (rig.tpl.unit.root.name === 'foundry') {
       const span = projected * Math.max(rig.L, rig.W, rig.height);
       // Keep a rotor or wing in the finer batch longer than a ground hull.

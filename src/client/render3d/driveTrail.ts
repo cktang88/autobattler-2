@@ -71,7 +71,7 @@ interface Travel {
  * from the lip that actually leaves the ground. Alternate the tracks so
  * each wake follows its own rut even at low effect budgets. */
 export function driveTrail(v: Travel, ruts: Pick<Ruts,'stamp'>, fx: Pick<Fx3D,'trackDust'|'lod'>,
-    angle:number, dx:number, dz:number, turn:number, dt:number, close:boolean) {
+    angle:number, dx:number, dz:number, turn:number, dt:number, screenScale:number) {
   const rig = v.rig;
   const a = driveContact(rig,false,angle);
   v.axle = ruts.stamp(v.axle,a.x,a.z,rig.tpl.design.chassis==='centipede' ? Math.atan2(a.s,a.c) : angle,
@@ -82,9 +82,11 @@ export function driveTrail(v: Travel, ruts: Pick<Ruts,'stamp'>, fx: Pick<Fx3D,'t
   const travel = Math.hypot(dx,dz) + Math.abs(yaw)*a.span;
   if (travel<1e-4 || travel>2) return;
   const k = Math.min(1,travel/dt/(a.tyre ? 2.5 : 1.3));
-  // A fast car can move a tyre diameter between discharges. Keep
-  // the fine spray continuous up close, and thin it at tactical zoom.
-  const rate = a.tyre ? (close ? Math.min(24,10+3*travel/dt) : 2) : 4 + 3*rig.S;
+  // A car in the foreground of a convoy crosses an entire tyre width
+  // between puffs. Budget by the wheel on screen, independently of the
+  // mesh swap. A wheel under four pixels still sheds two puffs a second.
+  const resolved = Math.min(1,Math.max(0,(a.radius*screenScale-2)/4));
+  const rate = a.tyre ? 2 + resolved*Math.min(22,8+3*travel/dt) : 4 + 3*rig.S;
   v.dustAcc = (v.dustAcc ?? Math.random()) + dt*rate*k*fx.lod;
   while (v.dustAcc >= 1) {
     v.dustAcc--;

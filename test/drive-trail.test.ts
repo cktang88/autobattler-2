@@ -55,16 +55,30 @@ test('the ejecting end stays on the loaded wheels and belts, including the last 
       assert.ok(Math.max(...nearest)<rig.W*.09,chassis+' '+nearest);
       actor.dustAcc=.99;
       const sign=reverse?-1:1;
-      driveTrail(actor,ruts,fx,angle,sign*.08*a.c,sign*.08*a.s,0,.04,true);
+      driveTrail(actor,ruts,fx,angle,sign*.08*a.c,sign*.08*a.s,0,.04,150);
       const [x,z,bx,bz,,,,radius]=shots.at(-1)!;
       assert.ok((bx*a.c+bz*a.s)*sign<-.95,chassis);
       assert.ok(Math.abs((x-a.x)*a.c+(z-a.z)*a.s)<radius!,chassis);
       assert.ok(Math.abs(Math.abs((z-a.z)*a.c-(x-a.x)*a.s)-a.span)<.23*radius!,chassis);
     }
-    driveTrail(actor,ruts,fx,angle,0,0,0,.05,true);
-    driveTrail(actor,ruts,fx,angle,3,0,0,.05,true);
-    driveTrail(actor,ruts,fx,angle,.4,0,0,0,true);
+    driveTrail(actor,ruts,fx,angle,0,0,0,.05,150);
+    driveTrail(actor,ruts,fx,angle,3,0,0,.05,150);
+    driveTrail(actor,ruts,fx,angle,.4,0,0,0,150);
     assert.equal(shots.length,2);
+    if (chassis==='scout') {
+      const radius=driveContact(rig,false,angle).radius;
+      function count(pxRadius:number, hz:number) {
+        shots.length=0;
+        actor.dustAcc=.05;
+        for (let i=0;i<hz;i++) driveTrail(actor,ruts,fx,angle,5/hz,0,0,1/hz,pxRadius/radius);
+        return shots.length;
+      }
+      for (const hz of [20,60,120]) {
+        assert.equal(count(1,hz),2);
+        assert.equal(count(4,hz),13);
+        assert.equal(count(8,hz),24);
+      }
+    }
     layer.release(rig);
   }
 });

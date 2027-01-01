@@ -398,6 +398,12 @@ class Particles {
             if (wake) {
               float low = 1. - smoothstep(.24,.69,abs(viewMatrix[1][2]));
               o *= vec2(1. + low * (.40 + 2.34 * vT), 1. + low * (.58 * vT - .11));
+              // Low sun shines through flying snow between the denser
+              // billows. Keep the extra spray under wheel height.
+              if (iCol.b > iCol.r) {
+                o.x *= 1. + .52 * low;
+                vGain += low * (.5 + .75 * smoothstep(.32,.97,dot(normalize(iPos-cameraPosition),uSun)));
+              }
             }
           #endif
           vec3 wp = iPos + right * o.x + up * o.y;
@@ -419,6 +425,12 @@ class Particles {
           vTile = tile;
           vUv = uv;
           vCol = iCol;
+          #if KIND == 2
+            if (wake) {
+              vCol.rgb *= vGain;
+              vCol.a *= min(1.52,vGain);
+            }
+          #endif
           // A flash below the camera can fill the lens from outside
           // the frame. Keep some glare through the plume and full
           // intensity below 63% of the viewport height.
@@ -2758,23 +2770,23 @@ export class Fx3D {
     const loose = this.surface?.loose(x,z) ?? 0;
     const ground = this.surface?.height(x,z) ?? 0;
     const force = foot ? .73+.073*S : (.35+.65*k)*(tyre?.79:1);
-    const volume = (sand ? .72+.46*loose : paved ? .38 : .26+.85*loose)*force;
+    const volume = (sand ? .72+.46*loose : paved ? .38 : powder && !foot ? .47+.64*loose : .26+.85*loose)*force;
     const spread = (foot ? .43+.18*S : tyre ? .66 : .37+.16*S)*volume;
     // Moist loam binds rather than hanging in the air. Dry ground
     // carries a longer, pale wake which drifts with the crosswind.
-    const belt = sand && source==='belt' && radius>0;
+    const rolling = (sand || powder) && !foot && radius>0;
     if ((sand || powder) && Math.random()<(sand?.24:.37)*volume) {
-      // A negative lifetime identifies a low, lingering tread wake.
+      // A negative lifetime identifies a low, lingering wheel or tread wake.
       // Fixed-foot rigs have no rolling radius.
-      const life = powder ? R(.51,.81) : R(1.37,2.52);
-      this.wake.add(x,.055,z,this.time,-spread,bx*.48*k,bz*.48*k,belt ? -life : life);
+      const life = powder ? R(.51,.81) : tyre ? R(.77,1.20) : R(1.37,2.52);
+      this.wake.add(x,.055,z,this.time,-spread,bx*.48*k,bz*.48*k,rolling ? -life : life);
     }
     const cloud = sand || powder || foot || Math.random() < (paved?.24:.74-.43*loose);
     if (cloud && spread>.09) {
       const drift = R(.43,.78)*force*(foot?1.9:1);
       this.alpha.emit(x,ground+.042,z,bx*drift+this.windX*.25,R(.17,.49)*volume,bz*drift+this.windZ*.25,
         R(.68,1.06)*(sand?1.32:powder?.79:.65),spread*.27,spread*1.24,R(-1.6,1.6),1.72,0,
-        (belt ? 13 : 0) + (Math.random()<.5?1:2),palette.fines);
+        (rolling ? 13 : 0) + (Math.random()<.5?1:2),palette.fines);
     }
     if (!near || volume<.18 || (!foot && Math.random()>(paved?.46:.89)*k)) return;
     // Fragments resolve only close to the camera. Fan outwards from

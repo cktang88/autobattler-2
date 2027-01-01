@@ -156,7 +156,7 @@ test('a lethal laser and delayed cook-offs share one hull-sized patch without sh
   }
 });
 
-test('only a rolling belt on Basin can carry a long tail, within the existing dust budget', ctx => {
+test('loaded tyres and tracks spread powder low while the longest tail belongs to Basin treads', ctx => {
   const fx = effects(ctx);
   fx.viewFrom(new PerspectiveCamera(40),900);
   fx.eye.set(64,180,30);
@@ -167,15 +167,16 @@ test('only a rolling belt on Basin can carry a long tail, within the existing du
   ctx.mock.method(Math,'random',() => roll);
   for (const map of ['basin','steppe'] as const) {
     fx.setGround([.5,.48,.41],map);
-    for (const [source, radius, rolling] of [
-      ['belt',.13,true],['belt',0,false],['tyre',.14,false],['sole',.35,false],
+    for (const [source, radius, sheet] of [
+      ['belt',.13,true],['belt',0,false],['tyre',.14,true],['sole',.35,false],
     ] as const) {
-      const sheet = rolling && map === 'basin';
       fx.clear();
       fx.trackDust(64,30,-1,0,3,1,source,radius);
       fx.update(0);
       assert.equal(g.instanceCount,1);
-      assert.equal(g.attributes.params.getW(0) < 0, sheet);
+      const life=g.attributes.params.getW(0);
+      assert.equal(life < 0, sheet);
+      if (sheet) assert.equal(Math.abs(life)>1.3,map==='basin' && source==='belt');
       assert.equal(fx.emitters.alpha.n,1);
       const tile = fx.emitters.alpha.mesh.geometry.attributes.iTex.getX(0);
       assert.equal(tile >= 14, sheet);
