@@ -47,7 +47,8 @@ const tau = Math.PI*2;
  * at the simulated centre, even on a shoulder high above the road. */
 export function gravityImpact(fx:Fx3D,e:Burst,def:ModuleDef,r:number,charge:number,plate:Contact|null,cue?:DropCue) {
   const electric=!!def.stun, cluster=!!def.pellets, marked=cue!=='inside';
-  const x=plate?.x??e.x, y=plate?.y??.1, z=plate?.z??e.y;
+  const x=plate?.x??e.x, z=plate?.z??e.y;
+  const floor=fx.surface?.height(x,z)??0, y=plate?.y??floor+.1;
   if(!electric && !cluster){
     // Contact, not a height threshold, separates a low roof or depleted
     // shield from soil. Keep the full blast and its gameplay footprint.
@@ -78,13 +79,14 @@ export function gravityImpact(fx:Fx3D,e:Burst,def:ModuleDef,r:number,charge:numb
     }
     // Low discharges earth inside the actual stun zone. Don't bridge
     // empty air from a Titan's shoulder to the street below.
-    const grounded=y<.62*e.radius && Math.hypot(x-e.x,z-e.y)<e.radius;
+    const grounded=y-floor<.62*e.radius && Math.hypot(x-e.x,z-e.y)<e.radius;
     const n=lodN(cluster ? 1 : emp ? 7 : 5);
     for(let i=0;i<n;i++){
       const a=phase+tau*(i+Math.random()*.32)/n;
       const d=(grounded ? e.radius : s)*(.56+.39*Math.random());
-      const endY=grounded ? .055 : y+(.5-Math.random())*.57*s;
-      fx.lightning(x,y,z,(grounded?e.x:x)+Math.cos(a)*d,endY,(grounded?e.y:z)+Math.sin(a)*d,
+      const ex=(grounded?e.x:x)+Math.cos(a)*d, ez=(grounded?e.y:z)+Math.sin(a)*d;
+      const endY=grounded ? .055+(fx.surface?.height(ex,ez)??0) : y+(.5-Math.random())*.57*s;
+      fx.lightning(x,y,z,ex,endY,ez,
         streamer,.005+.004*s,.088+.071*s,.085*s);
     }
     const count=lodN(cluster?2:9+5*s);

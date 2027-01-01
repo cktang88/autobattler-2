@@ -240,11 +240,12 @@ export function salvoHit(fx: Fx3D, x: number, y: number, z: number, missile: boo
   heat.add(x,z,missile?.66:.53);
   const s = (missile ? 1.12 : .82)*load;
   const cy = y+.065;
+  const above = y-(fx.surface?.height(x,z)??0);
   lights.pulse(fx.eye,x,cy+.18,z,2.77*s,.18,missile ? 0xffb97c : 0xff871e,.84*h);
   add.emit(x,cy,z,0,0,0,.084,s*1.8,s*.49,0,0,0,10,hot,h);
   if (!air) {
     spill(x,cy,z,2.88*s,.32,RAMPS.blastSpill,h*.55);
-    if (!incoming && y<.36) fx.scorchMark(x,z,s*.51);
+    if (!incoming && above<.36) fx.scorchMark(x,z,s*.51);
   }
   // Point the visible ejecta back out of the entry face. Preserve a
   // full circle for a free burst or an upward fan on a horizontal deck.
@@ -261,7 +262,7 @@ export function salvoHit(fx: Fx3D, x: number, y: number, z: number, missile: boo
     fire.emit(x,cy,z,vx,vy,vz,random(.29,.61),.31*s,1.28*s,spin*1.76,3.76,.69,1+(i&1),RAMPS.fireball,h);
     alpha.emit(x,cy,z,vx*.56+windX,.6+.51*vy,vz*.56+windZ,random(.7,1.52),.19*s,1.62*s,spin*.72,2.1,.94,1+(i&1),RAMPS.blastSmoke);
     if (i===0 || !missile) debris.add(x,cy,z,vx*1.56,vy*1.28,vz*1.56,random(.038,.09)*load,.16,.88);
-    if (!missile && !incoming && y<.35) alpha.emit(x,cy,z,vx,vy*1.36,vz,.41,.11*load,.69*load,0,1.54,-10,7,front);
+    if (!missile && !incoming && above<.35) alpha.emit(x,cy,z,vx,vy*1.36,vz,.41,.11*load,.69*load,0,1.54,-10,7,front);
     for (let j=0;j<3;j++) {
       const speed=random(1.5,3.3), side=random(-1,1);
       const dx=face ? -face.nz*side : side, dz=face ? face.nx*side : random(-1,1);
@@ -276,7 +277,7 @@ export function salvoHit(fx: Fx3D, x: number, y: number, z: number, missile: boo
  * The bright fuse streaks belong to the real falling submunitions. */
 export function splitCarrier(fx: Fx3D, x: number, y: number, z: number, r: number, load=1) {
   const { lights, alpha, debris, lodN }=fx.emitters;
-  const cy=y>0 ? y+.15 : .7+.25*r;
+  const cy=y>0 ? y+.15 : (fx.surface?.height(x,z)??0)+.7+.25*r;
   fx.clusterBurst(x,z,r,y,load);
   lights.pulse(fx.eye,x,cy,z,3*load,.143,0xffd195,.8*fx.hdr);
   const phase=random(0,TAU), n=lodN(10);
@@ -301,12 +302,16 @@ function surge(fx: Fx3D, x: number, z: number, radius: number, nuclear: boolean)
     const vx=u*speed+windX, vz=v*speed+windZ;
     const d=radius*random(.13,.28);
     const size=random(.34,.61)*radius;
-    alpha.emit(x+u*d,.157,z+v*d,vx,random(.4,1.3),vz,random(.96,1.69),
+    const floor=fx.surface?.height(x+u*d,z+v*d)??0;
+    alpha.emit(x+u*d,floor+.157,z+v*d,vx,random(.4,1.3),vz,random(.96,1.69),
       size*.23,size*1.56,random(-1.2,1.2),2.94,.1,1+(i&1),i%3===0 ? front : RAMPS.powder);
-    if (nuclear) alpha.emit(x+u*d,.25,z+v*d,vx*1.39,random(3,8),vz*1.39,
+    if (nuclear) alpha.emit(x+u*d,floor+.25,z+v*d,vx*1.39,random(3,8),vz*1.39,
       random(.36,.68),.26,size*1.2,1.12,2.36,-2,2,boundary);
-    if (i%3===1) alpha.emit(x+u*radius*.56,.13,z+v*radius*.56,-u*1.74,.71,-v*1.74,
-      1.39,.17,size,1.38,.77,.85,1,RAMPS.powder);
+    if (i%3===1) {
+      const ax=x+u*radius*.56, az=z+v*radius*.56;
+      alpha.emit(ax,.13+(fx.surface?.height(ax,az)??0),az,-u*1.74,.71,-v*1.74,
+        1.39,.17,size,1.38,.77,.85,1,RAMPS.powder);
+    }
   }
 }
 
@@ -325,7 +330,7 @@ export function incendiaryHit(fx: Fx3D, x: number, y: number, z: number, stock: 
   fx.explosion(x,z,r*.345,'fire',y,true,density,undefined,!!contact,contact??undefined);
   if (!contact) fx.scorchMark(x,z,stock*.81);
   surge(fx,x,z,r*.87,false);
-  if (!contact && y<.2) fx.dirtGeyser(x,z,1.6);
+  if (!contact && y-(fx.surface?.height(x,z)??0)<.2) fx.dirtGeyser(x,z,1.6);
   spill(x,y+.51,z,1.54*r,.54,afterburn,.42*h);
   lights.pulse(fx.eye,x,y+.87,z,9*load,.34,0xff9823,h);
   const n = lodN(9), phase=random(0,TAU);
@@ -350,7 +355,7 @@ export function incendiaryHit(fx: Fx3D, x: number, y: number, z: number, stock: 
       // Keep the fuel pool fixed as the initial fireball expands.
       const a=phase+i*TAU/n, d=stock*random(.24,.59);
       const ax=x+Math.cos(a)*d, az=z+Math.sin(a)*d;
-      fire.emit(ax,.14,az,windX,random(1.42,3.69)*load,windZ,random(.59,1.09),
+      fire.emit(ax,.14+(fx.surface?.height(ax,az)??0),az,windX,random(1.42,3.69)*load,windZ,random(.59,1.09),
         .53*load,random(1.27,2.3)*load,.63,1.78,-.32,8,RAMPS.flame,.79*h);
     }
   });
@@ -365,6 +370,7 @@ export function nuclearHit(fx: Fx3D, x: number, y: number, z: number, splash: nu
   const radius=splash*load;
   const h = fx.hdr/(1+.27*heat.at(x,z));
   const cy=y+.39;
+  const floor=fx.surface?.height(x,z)??0;
   heat.add(x,z,1.6);
   fx.trauma = Math.min(1,fx.trauma+.52);
   fx.flashA = Math.min(1,fx.flashA+.27);
@@ -377,8 +383,8 @@ export function nuclearHit(fx: Fx3D, x: number, y: number, z: number, splash: nu
   // Hot material below a roof strike is drawn up into the column before
   // the outer cap rolls over. Keep the foot narrow and fixed to the hit.
   later(.1,()=>{
-    fire.emit(x,.34,z,windX,.68*load,windZ,.88,1.88*load,3.44*load,.55,.67,.57,8,afterburn,.73*h);
-    alpha.emit(x,.38,z,windX,2.52*load,windZ,1.97,1.74*load,3.77*load,.85,.73,.85,2,ash);
+    fire.emit(x,floor+.34,z,windX,.68*load,windZ,.88,1.88*load,3.44*load,.55,.67,.57,8,afterburn,.73*h);
+    alpha.emit(x,floor+.38,z,windX,2.52*load,windZ,1.97,1.74*load,3.77*load,.85,.73,.85,2,ash);
   });
   fire.emit(x,cy,z,windX,4.73*load,windZ,.91,radius*.69,radius*1.32,.5,.95,.5,1,hot,h);
   const n=lodN(13), phase=random(0,TAU);
@@ -400,7 +406,7 @@ export function nuclearHit(fx: Fx3D, x: number, y: number, z: number, splash: nu
   }
   // Tint the underside after the white flash has collapsed. Staggering
   // the draw-up keeps the outline narrow at its base even in silhouette.
-  const bridge=Math.min(1,Math.max(0,(y-.5)/2));
+  const bridge=Math.min(1,Math.max(0,(y-floor-.5)/2));
   for (let j=0;j<4;j++) later(.09+j*.34,()=>{
     const k=.96-.28*j;
     // Feed the column in stages under a single cooling glow. Restarting
@@ -417,7 +423,7 @@ export function nuclearHit(fx: Fx3D, x: number, y: number, z: number, splash: nu
       const r=random(.18,.78)*load*(1-.3*bridge);
       const ax=x+Math.cos(a)*r, az=z+Math.sin(a)*r;
       const vy=(random(5.35,8.42)-1.14*j)*load*(1+.5*(f-.5)*bridge);
-      const height=.26+cy*((1-bridge)*(3-j)*.45+bridge*f*(1+.14*j));
+      const height=floor+.26+(cy-floor)*((1-bridge)*(3-j)*.45+bridge*f*(1+.14*j));
       // Stretch burning gas with the updraft. Spherical billows stacked
       // all the way down to the ground read as a string of fresh blasts.
       if(bridge>.25 && f<.86) {
