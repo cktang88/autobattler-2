@@ -81,6 +81,12 @@ export class FieldSurface {
       + (u>v ? (u-v)*s[k+1] : (v-u)*s[k+stride]);
   }
 
+  /** Exposed crests are scoured down to the bed. Powder, soft loam
+   * and fine sediment collect in the sheltered crossings below. */
+  loose(x: number, z: number) {
+    return 1 - smooth(this.height(x,z) / .67);
+  }
+
   /** Smooth the visual up axis over the support span to avoid hopping
    * the suspension or flicking the muzzle across triangle boundaries. */
   normal(x: number, z: number, span: number, out: Vector3) {

@@ -18,6 +18,10 @@ test('outdoor landforms preserve the deployment apron and do not hide a small hu
       let max=0;
       for (let x=0; x<=w; x++) for (let z=0; z<=h; z++) {
         const v = y(x,z);
+        const loose=s.loose(x,z);
+        assert.ok(loose>=0 && loose<=1);
+        if(v<=0)assert.equal(loose,1);
+        if(v>=.67)assert.equal(loose,0);
         if (z<=deploy || z>=h-deploy || x===0 || x===w) assert.equal(v,0);
         max = Math.max(max,v);
         assert.equal(v,y(w-x,h-z));
