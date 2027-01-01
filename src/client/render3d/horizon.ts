@@ -2,6 +2,10 @@ import * as T from 'three';
 import { plumeNoise } from './plumeNoise.ts';
 import type { MapId } from '../render/ground.ts';
 
+// Cover the top ray of a 32° lens pitched up under an aircraft, with
+// margin for recoil. Keep the panorama's angular scale fixed.
+const skyRise=.78;
+
 // Light scattered just above the ground, high cloud, window through
 // the overcast, density of the high cloud, and wind in the cloud layer.
 const climates={
@@ -79,7 +83,7 @@ export class Horizon {
         varying vec2 heading;
         void main() {
           // Integer repeats around the azimuth keep the cylinder seamless.
-          float y = cloudUv.y * (altitude + .54) - altitude;
+          float y = cloudUv.y * (altitude + ${skyRise}) - altitude;
           float h = 1. + y / altitude;
           float u = cloudUv.x;
           vec2 dir = normalize(heading);
@@ -184,7 +188,7 @@ export class Horizon {
     const radius = fog.far * 1.01;
     this.mesh.position.set(camera.position.x,0,camera.position.z);
     const height = Math.max(1, camera.position.y);
-    this.mesh.scale.set(radius, height + .54 * radius, radius);
+    this.mesh.scale.set(radius, height + skyRise * radius, radius);
     this.uniforms.altitude.value = height / radius;
     this.uniforms.density.value = Math.max(storm,T.MathUtils.smoothstep(close,.45,1));
   }

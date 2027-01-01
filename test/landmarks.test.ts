@@ -99,6 +99,21 @@ test('a low lens sees past the opposite lock even on a long shot, then overhead 
   assert.equal(fog.far,392);
 });
 
+test('an upward shot of the bomb doors never sees the cut edge of the sky',()=>{
+  const sky=new Horizon(), fog=new Fog(0x92a1b0,32,79);
+  const camera=new PerspectiveCamera(32,16/9,.5,420);
+  camera.position.set(42,2.2,40);
+  camera.rotation.x=.238;
+  camera.updateMatrixWorld();
+  sky.update(camera,fog,.88,1);
+  sky.mesh.updateMatrixWorld();
+  for(const x of [-1,-.4,0,.4,1]){
+    const ray=new Raycaster();
+    ray.setFromCamera(new Vector2(x,1),camera);
+    assert.ok(ray.intersectObject(sky.mesh).length>0,'upper sky at '+x);
+  }
+});
+
 test('the rotating battle camera can trim the far lock without losing any visible triangles', () => {
   const m = bastionWorks(), g = m.geometry, index = g.index!, p = g.getAttribute('position');
   const camera = new PerspectiveCamera(32, 16/9, .1, 200);
