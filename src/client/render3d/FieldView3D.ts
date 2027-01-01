@@ -4882,6 +4882,9 @@ export class FieldView3D implements BattleView {
           const burn = st.fam === 'plasmaOrb' || st.fam === 'plasma' || !!st.def?.fireField || !!st.def?.burn;
           if (mark) (v.damage ??= new HullDamage()).strike(v.rig, hit.socket, this.rt * DT, mark, burn);
         }
+        // An orb's explode event already discharged on this plate.
+        // Keep the scar without spending the hit budget on a second flash.
+        if (!e.shieldHit && (st.fam==='plasmaOrb' || st.fam==='empOrb') && st.def?.splash) break;
         if (this.hitBudget <= 0) break;
         if(!bodyOutside)this.hitBudget--;
         if(round && (st.def?.projectile==='bullet'||st.def?.projectile==='shell') && !this.withheld?.has(round.id)){
@@ -4923,11 +4926,8 @@ export class FieldView3D implements BattleView {
           case 'flechette': fx.dartHit(e.x, yh, e.y, tdx, tdz, st.blast); break;
           case 'ac': fx.impact(e.x, yh, e.y, s * 0.24, true, tdx, tdz); break; // its 'explode' pops right after
           case 'flak': fx.flakHit(e.x, yh, e.y, tdx, tdz, s); break; // shrapnel from the burst beside it (drawn by 'explode')
-          case 'plasma': case 'plasmaOrb':
-            if (e.moduleId!=='siegeplasma') fx.plasmaHit(e.x, yh, e.y, s);
-            break;
+          case 'plasma': fx.plasmaHit(e.x, yh, e.y, s); break;
           case 'chain': break; // afterPose resolves the strike once, on the metal
-          case 'empOrb': fx.empHit(e.x, yh, e.y, s); break;
           case 'melee': {
             const vis = st.def?.visual;
             const tool = this.toolOrigin;
@@ -5082,13 +5082,16 @@ export class FieldView3D implements BattleView {
           else salvoHit(fx,x,y,z,e.moduleId==='missilebattery',y>Math.max(.62,r),load,at);
           break;
         }
+        // An orb discharging into armor leaves less of its energy in
+        // the surrounding gas. Keep the damage ring at its full radius.
+        const cloud=imp && !e.shieldHit && pulseWeapon(e.moduleId) ? .72*r : r;
         if (imp) {
           if (!rapid && EXPLOSIVE.has(st.fam)) {
             const kind=st.fam==='plasmaOrb' ? 'plasma' : st.fam==='empOrb' ? 'emp' : 'he';
             fx.warheadHit(imp.x,imp.y,imp.z,imp.nx,imp.nz,plateCharge(st.energy,st.blast),kind,imp.y>Math.max(.62,r));
           }
           ex = imp.x; ez = imp.z;
-          ey = Math.max(0, imp.y - 0.1 - (imp.top ? 0 : 0.3 * r));
+          ey = Math.max(0, imp.y - 0.1 - (imp.top ? 0 : 0.3 * cloud));
         }
         // the area the blast actually damaged (the sim's splash radius), marked on the ground
         if (st.fam !== 'pd') fx.aoeRing(e.x, 0, e.y, e.radius, st.fam === 'plasmaOrb' || st.fam === 'plasma' || st.fam === 'empOrb' || st.fam === 'chain');
@@ -5107,9 +5110,9 @@ export class FieldView3D implements BattleView {
             fx.explosion(ex, ez, r, 'fire', ey); if (!ey) fx.dirtGeyser(e.x, e.y, r * 0.7); break;
           case 'firebomb': fx.pop(ex, ey, ez, r * 0.8, RAMPS.ember); break; // the burning patch ('fireField') follows
           case 'flak': { const at = this.airBurstAt(e.x, e.y, e.radius, e.moduleId, byId); fx.flakBurst(at.x, at.y, at.z, r, (st.def?.caliber ?? 0.5) >= 0.8); break; }
-          case 'plasmaOrb': case 'plasma': fx.explosion(ex, ez, r, 'plasma', ey); break;
+          case 'plasmaOrb': case 'plasma': fx.explosion(ex, ez, cloud, 'plasma', ey); break;
           case 'empOrb': case 'chain': {
-            fx.explosion(ex, ez, r, 'emp', ey, false, 0.7);
+            fx.explosion(ex, ez, cloud, 'emp', ey, false, 0.7);
             for (let i = 0; i < 4; i++) fx.arcs(ex, ey + 0.3, ez, r * 0.8, r * 0.8);
             break;
           }
