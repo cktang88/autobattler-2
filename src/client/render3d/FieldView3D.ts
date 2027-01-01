@@ -941,20 +941,20 @@ export class FieldView3D implements BattleView {
     const key = ready && map.baked ? map.baked.sun : DEFAULT_SUN;
     this.setSun(key);
     // atmospheric haze: distance fog toward a light sky-tinted version of the map's void colour (also the background)
-    const haze = new THREE.Color({ basin: '#b99477', steppe: '#99adbf', plains: '#889d9e', bastion: '#82929f' }[map.id]);
+    const haze = new THREE.Color({ basin: '#c8ab8c', steppe: '#a3b5c1', plains: '#94a5a5', bastion: '#7d95a6' }[map.id]);
     this.scene.background = haze;
     const side = this.viewerSide === 0 ? 1 : -1;
-    this.horizon.setLight(haze, -side * key.at[0], side * key.at[2]);
+    this.horizon.setLight(haze, -side * key.at[0], side * key.at[2],map.id);
     // Keep shaded armour readable in the lee of the key. Cold overcast
     // snow reflects more skylight than the exposed industrial deck.
     this.scene.environmentIntensity = map.id === 'steppe' ? .68 : map.id === 'basin' ? .54 : .49;
     if (!ready && !baked) {
-      this.sun.color.set({ basin: '#ffdbad', plains: '#ffe6be', steppe: '#eef6ff', bastion: '#ffe6c8' }[map.id]);
-      this.sun.intensity = map.id === 'steppe' ? 3.15 : 4.05;
+      this.sun.color.set({ basin: '#ffdeae', plains: '#ffe6bf', steppe: '#fff0d6', bastion: '#ffe6c8' }[map.id]);
+      this.sun.intensity = map.id === 'steppe' ? 3.48 : map.id === 'basin' ? 5.46 : 4.71;
     }
     if (map.id==='bastion') {
       this.sun.color.set('#ffe1bc');
-      this.sun.intensity=4.85;
+      this.sun.intensity=5.3;
       this.scene.environmentIntensity=.46;
     }
     this.mapFill = this.scene.environmentIntensity;
@@ -1210,8 +1210,8 @@ export class FieldView3D implements BattleView {
       this.stage.hemi.intensity = .30 - .16 * low;
       const back = this.stage.back;
       back.color.lerpColors(this.coolBack, this.warmBack, low);
-      back.intensity = .92 + .88 * low;
-      this.horizon.update(this.camera, fog, close, low);
+      back.intensity = 1.02 + .98 * low;
+      this.horizon.update(this.camera, fog, close, low,this.rt*DT);
       back.position.lerpVectors(this.backDir, this.horizon.breakLight, low);
       for (const card of this.overheadClouds) card.visible = !this.horizon.mesh.visible;
     }
