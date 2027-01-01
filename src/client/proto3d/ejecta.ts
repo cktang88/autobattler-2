@@ -2,33 +2,56 @@ import * as T from 'three';
 import { impacts } from './impacts.ts';
 import type { Biome } from './landmarks.ts';
 
+// The outcrops and broken stones share one survey. The vertex colours
+// remain sufficient if it has not arrived or the player is offline.
+export const outcropScan = new T.Uniform<T.Texture | null>(null);
+
 // Low, half-buried spall along the baked impact rim. One static batch per
-// field. At five metres per cell even a large slab only rises a few inches.
+// field. Pick up the substrate at the heel, leaving mineral grain exposed.
 export function ejecta(biome:Biome,w:number,h:number){
   const positions:number[]=[], colors:number[]=[], indices:number[]=[];
-  const base=new T.Color({bastion:0x535657,basin:0x864d32,plains:0x605744,steppe:0x74828e}[biome]);
+  const base=new T.Color({bastion:0x757471,basin:0x896d56,plains:0x736347,steppe:0xa4a7ab}[biome]);
   let seed=777;
   const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
   function fragment(x:number,z:number,yaw:number,len:number) {
-    const depth=len*(.33+rand()*.59), lift=len*(.07+rand()*.18);
-    const co=Math.cos(yaw), si=Math.sin(yaw), tone=.48+rand()*.78;
-    const i=positions.length/3, sides=4+Math.floor(rand()*4);
-    // Wedge with an undercut heel. Bury one edge and break the opposite
-    // face towards the light. Darken the skirt at the soil contact.
-    const lean=rand()*.45+.16;
-    for(let k=0;k<sides;k++){
-      const a=(k+.46*rand())*2*Math.PI/sides;
-      const radius=.38+.24*rand(), bevel=.44+.43*rand();
+    const depth=len*(.41+rand()*.51), lift=len*(.046+rand()*.108);
+    const co=Math.cos(yaw), si=Math.sin(yaw), tone=.74+rand()*.47;
+    const i=positions.length/3, edges=4+Math.floor(rand()*4);
+    // Trade the tiny chips' middle bevel for a broken outline on the
+    // metre-wide slabs. Keep the random stream and crater layout intact.
+    const stride=len<.082?2:3, split=len>.2?2:1, sides=edges*split;
+    const lean=rand()*.28+.1, cap=i+sides*stride;
+    function corner(k:number,offset:number,reach:number,cut:number,fracture:number){
+      const a=(k+.46*offset)*2*Math.PI/sides;
+      const radius=.216+.29*reach, bevel=.47+.34*cut;
       const u=Math.cos(a)*depth*radius, v=Math.sin(a)*len*radius;
-      const height=lift*(.57+lean*Math.cos(a)+.14*rand());
+      const height=lift*(.44+lean*Math.cos(a)+.31*fracture);
       const dx=co*u-si*v, dz=si*u+co*v;
-      positions.push(x+dx*1.24,-.005,z+dz*1.24,
-        x+dx,height*.47,z+dz, x+dx*bevel,height,z+dz*bevel);
-      for (const l of [.085,.55*tone,tone]) colors.push(base.r*l,base.g*l,base.b*l);
-      const m=i+k*3, n=i+((k+1)%sides)*3;
-      indices.push(m,m+1,n,n,m+1,n+1, m+1,m+2,n+1,n+1,m+2,n+2);
-      if(k>0 && k<sides-1) indices.push(i+2,n+2,m+2);
+      const m=i+k*stride, n=i+((k+1)%sides)*stride;
+      positions.push(x+dx*1.27,-.005,z+dz*1.27);
+      tint(.48);
+      if(stride===3){
+        positions.push(x+dx,height*.4,z+dz);
+        tint(.82);
+      }
+      positions.push(x+dx*bevel,height,z+dz*bevel);
+      tint(1.08);
+      for(let band=0;band<stride-1;band++){
+        const a=m+band, b=n+band;
+        indices.push(a,a+1,b,b,a+1,b+1);
+      }
+      // A cap fan anchored at a rim vertex folds over itself on concave
+      // chips. All corners are radial from this interior point.
+      indices.push(cap,n+stride-1,m+stride-1);
     }
+    function tint(l:number){ colors.push(base.r*l*tone,base.g*l*tone,base.b*l*tone); }
+    for(let k=0;k<edges;k++){
+      const a=rand(), b=rand(), c=rand(), d=rand();
+      corner(k*split,a,b,c,d);
+      if(split===2)corner(k*split+1,c,d,a,b);
+    }
+    positions.push(x,lift*.64,z);
+    tint(1);
   }
   for(const [cx,cz,r] of impacts[biome]){
     if(Math.abs(cx)+r>w*.5||Math.abs(cz)+r>h*.5)continue;
@@ -47,7 +70,22 @@ export function ejecta(biome:Biome,w:number,h:number){
   g.setAttribute('position',new T.Float32BufferAttribute(positions,3));
   g.setAttribute('color',new T.Float32BufferAttribute(colors,3));
   g.setIndex(indices);
-  const mesh=new T.Mesh(g,new T.MeshStandardMaterial({flatShading:true,vertexColors:true,roughness:.91}));
+  g.computeVertexNormals();
+  const mesh=new T.Mesh(g,new T.MeshStandardMaterial({vertexColors:true,roughness:.91}));
+  // Use the same stone as the berm. Blend the three projections by the
+  // squared axis weights to keep grain off the steep faces' stretch axis.
+  mesh.material.onBeforeCompile=sh=>{
+    sh.uniforms.tStone=outcropScan;
+    sh.vertexShader=sh.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vStone,vWeight;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvStone=position*vec3(1.08,2.4,1.08); vWeight=normal*normal;');
+    sh.fragmentShader=sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vStone,vWeight; uniform sampler2D tStone;')
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        float mineral=dot(vWeight,vec3(texture2D(tStone,vStone.zy).g,
+          texture2D(tStone,vStone.xz).g,texture2D(tStone,vStone.xy).g));
+        if(mineral>0.) diffuseColor.rgb*=clamp(.22+6.8*mineral,.42,2.2);`);
+  };
   mesh.receiveShadow=true;
   return mesh;
 }

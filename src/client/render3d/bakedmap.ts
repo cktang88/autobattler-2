@@ -1,5 +1,5 @@
 import { prepareTerrain } from './terrainRange.ts';
-import { ejecta } from '../proto3d/ejecta.ts';
+import { ejecta, outcropScan } from '../proto3d/ejecta.ts';
 // Battlefields authored in Blender (scripts/gen-map-bastion.py): a GLB of ground, land and structures centred on the
 // origin, plus a shore-distance mask driving the animated water drawn around it here. Purely visual, like every map.
 
@@ -79,7 +79,6 @@ function waterMaterial(shore: THREE.Texture, surface: THREE.Texture, locks: bool
 // The berm and sea stacks share one scan across map changes and views.
 // Leave the procedural outcrops on their vertex colours while it loads.
 let stone: Promise<THREE.Texture> | undefined;
-const outcropScan = new THREE.Uniform<THREE.Texture | null>(null);
 function stoneTexture(dir: string) {
   if (dir === 'bastion' && stone) return stone;
   const request = new THREE.TextureLoader().loadAsync(`assets/maps/${dir}/rock.webp`).then(t => {
