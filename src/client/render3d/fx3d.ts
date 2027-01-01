@@ -10,6 +10,7 @@ import * as THREE from 'three';
 import { BlastExposure, particleStep } from './combatTiming.ts';
 import { BattleResidue } from './battleResidue.ts';
 import { ArcPath, arcEnergy, readElectrodes, type ArcTracking, type TerminalPlate } from './discharge.ts';
+import { ArcLens, arcLensVertex, arcLensFragment, arcLoad } from './arcLens.ts';
 import { rapidFlash } from './ordnance.ts';
 import { plumeNoise } from './plumeNoise.ts';
 import { ThermalJets, projectorFlash } from './thermalJets.ts';
@@ -882,10 +883,11 @@ class Ribbons {
             vec4 p = modelViewMatrix * vec4(B, 1.);
             vec2 corner = vec2(2.*position.x-1.,position.y);
             float radius = max(iA.w, 3.8*uPxK*length(p.xyz));
-            p.xy += radius * corner;
-            p.z += .12*iA.w;
             vV=corner.y; vAlong=corner.x; vLen=1.; vW=radius;
             vCol=vec4(iC.rgb*sqrt(iA.w/radius),1.);
+            ${arcLensVertex}
+            if(iB.w >= -2.5) p.z += .12*iA.w;
+            p.xy += radius * corner;
             vHead=iB.w; vCore=iC.w;
             gl_Position=projectionMatrix*p;
             return;
@@ -926,6 +928,7 @@ class Ribbons {
         void main() {
           if(vHead < -1.5) {
             float d2 = vAlong*vAlong+vV*vV;
+            ${arcLensFragment}
             float white = max(vCol.r,max(vCol.g,vCol.b))*exp(-98.*d2);
             vec3 ion = vCol.rgb * (.77*exp(-21.*d2)+.29*exp(-3.9*d2));
             gl_FragColor=vec4((ion+vec3(white))*(1.-smoothstep(.57,1.,d2)),1.);
@@ -1674,7 +1677,7 @@ export class Fx3D {
   private primedEnd=0;
   private readonly corona=new Float32Array(192*7);
   private coronaEnd=0;
-  private readonly ionFocus=new THREE.Vector3();
+  private readonly arcLens=new ArcLens();
   private readonly ionAxis=new THREE.Vector3();
   /** firebrands: burning chunks flung out of a blast, each trailing flame and a thin smoke streak (x y z vx vy vz life max size acc) */
   private brands: number[][] = [];
@@ -2119,9 +2122,9 @@ export class Fx3D {
     const pins=this.electrodes, axis=this.ionAxis;
     const n=readElectrodes(gun,pins,axis);
     if(!n || this.coronaEnd+n*7>p.length)return;
-    const r=arc && n>1 ? pins[0].distanceTo(pins[1])*.84 : bore*1.63;
+    const r=arc && n>1 ? pins[0].distanceTo(pins[1])*.47 : bore*1.63;
     if(!(r>0))return;
-    const k=power*power*this.hdr*(arc?.78:1.29);
+    const k=power*power*this.hdr*(arc?.52:1.29);
     for(let j=0;j<n;j++){
       const pin=pins[j], i=this.coronaEnd;
       if(!arc)pin.addScaledVector(axis,-bore*.226);
@@ -2139,9 +2142,10 @@ export class Fx3D {
     this.coronaEnd=0;
     const p=this.primed;
     for(let i=0;i<this.primedEnd;i+=7) {
-      const power=p[i+6],k=power*power*this.hdr*(1.18+.21*Math.sin(73*this.time+p[i]*4.2));
+      const power=p[i+6],k=power*power*this.hdr*(.61+.11*Math.sin(73*this.time+p[i]*4.2));
+      const gap=Math.hypot(p[i]-p[i+3],p[i+1]-p[i+4],p[i+2]-p[i+5]);
       for(let j=i;j<i+6;j+=3)
-        this.beams.corona(p[j],p[j+1],p[j+2],.055+.117*power,.067*k,.41*k,1.21*k);
+        this.beams.corona(p[j],p[j+1],p[j+2],gap*(.29+.36*power),.15*k,.29*k,1.21*k);
       if(power>.78)
         this.beams.seg(p[i],p[i+1],p[i+2],p[i+3],p[i+4],p[i+5],.048*(power-.78),.12*k,.54*k,1.47*k,0,-.61);
     }
@@ -3353,11 +3357,15 @@ export class Fx3D {
       const t=elapsed/f.life, path=f.path;
       const power=arcEnergy(t)*this.hdr;
       const pins=this.electrodes, axis=this.ionAxis, n=f.electrodes?.(pins,axis)??0;
+      const join=f.link && f.emitter ? this.arcLens.draw(this.beams,f.load??arcLoad('tesla'),
+        pins,n,axis,f.tube??0,f.a,f.b,f.w,f.r,f.g,f.bColor,t,power,
+        this.eye.distanceTo(f.a)*fxView.uPxK.value) : f.a;
       if (f.link && f.flare>0) {
         const a=f.a,b=f.b,s=f.flare,color=_rc.setRGB(f.r,f.g,f.bColor);
         this.arcStrike(b.x,b.y,b.z,a,s,color);
         if (f.emitter) {
-          this.lights.pulse(this.eye,a.x,a.y,a.z,.25+s*3,.07,color,this.hdr*.29);
+          const p=this.arcLens.origin;
+          this.lights.pulse(this.eye,p.x,p.y,p.z,.25+s*3,.07,color,this.hdr*(.19+s*.48));
         }
         f.flare=0;
       }
@@ -3366,28 +3374,6 @@ export class Fx3D {
         // point through the return stroke, keeping later jumps legible.
         const r=.107+f.w*15, k=power*(f.link.source ? 2.08 : 1.78);
         this.beams.corona(f.b.x,f.b.y,f.b.z,r,f.r*k,f.g*k,f.bColor*k);
-        if (f.emitter) {
-          const radius=n>1 ? Math.min(r*.71,pins[0].distanceTo(pins[1])*1.25) : r*.71;
-          for(let j=0;j<Math.max(1,n);j++) {
-            const tip=n ? pins[j] : f.a;
-            this.beams.corona(tip.x,tip.y,tip.z,radius,f.r*k,f.g*k,f.bColor*k);
-          }
-        }
-      }
-      const join=this.ionFocus.copy(f.a);
-      if (n>1) {
-        const gap=pins[0].distanceTo(pins[1]);
-        join.set(0,0,0);
-        for(let j=0;j<n;j++) join.add(pins[j]);
-        join.multiplyScalar(1/n);
-        // Even when the target is below the tower, bridge the terminals
-        // in free air above the ceramic cage before bending to the target.
-        join.addScaledVector(axis,Math.min(gap*1.43,join.distanceTo(f.b)*.27));
-        for(let j=0;j<n;j++){
-          const pt=pins[j], k=power*(n===2?.96:.74);
-          this.beams.seg(pt.x,pt.y,pt.z,join.x,join.y,join.z,f.w*1.52,
-            (.15+f.r)*k,(.29+f.g)*k,(.43+f.bColor)*k,0,-.52);
-        }
       }
       if (!path.project(join,f.b,t)) continue;
       const p=path.xyz;

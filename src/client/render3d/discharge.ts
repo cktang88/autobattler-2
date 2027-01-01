@@ -3,9 +3,12 @@
 // last hot channel persists. Displacements live in the local chord frame
 // so an emitter and its target can both move without swimming or popping.
 import type { Object3D, Vector3 } from 'three';
+import type { ArcLoad } from './arcLens.ts';
 
 export type ArcContact = (origin:Vector3) => Vector3 | null;
 export interface ArcTracking {
+  load?: ArcLoad;
+  tube?: number;
   emitter?: () => Vector3 | null;
   electrodes?: (into:Vector3[], direction:Vector3) => number;
   /** Neighbouring links share one moving surface contact. Release the

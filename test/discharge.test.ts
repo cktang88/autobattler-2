@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Mesh, Vector3 } from 'three';
 import { ArcPath, arcEnergy, discharge, readElectrodes, teslaCharge } from '../src/client/render3d/discharge.ts';
+import { ArcLens, arcLoad } from '../src/client/render3d/arcLens.ts';
 import { ordnanceScale } from '../src/client/render3d/ordnance.ts';
 import { CHASSIS_BY_ID, MODULE_BY_ID } from '../src/shared/parts.ts';
 import { buildFoundryUnit } from '../src/client/proto3d/foundry/index.ts';
@@ -125,5 +126,50 @@ test('the lightning bridge rises above an upright tower and leaves a pitched bat
     const forward=chassis==='monolith'?new Vector3(0,1,0):new Vector3(1,0,0).transformDirection(gun.muzzles[0].matrixWorld);
     assert.ok(axis.dot(forward)>.99999,chassis);
     for (let i=1;i<n;i++) assert.ok(Math.abs(pins[i].clone().sub(pins[0]).dot(axis))<1e-5);
+  }
+});
+
+test('each electrical leader ignites on its own moving pin and meets the stroke outside the plate',()=>{
+  const lens=new ArcLens(),axis=new Vector3(),pins=Array.from({length:4},()=>new Vector3());
+  const segments:number[][]=[];
+  const batch={seg(...values:number[]){segments.push(values);}};
+  let lastRadius=0;
+  for(const [chassis,id] of [['petrel','stungun'],['warden','tesla'],['monitor','arclance'],
+    ['monolith','stormtower'],['titan','stormcore']] as const) {
+    const mounts=CHASSIS_BY_ID.get(chassis)!.mounts.map((_,i)=>i===0?id:null);
+    const rig=buildFoundryUnit({id,name:id,chassis,mobility:frameDrive(chassis),mounts},0,false,()=>new Mesh());
+    const gun=rig.turrets[0],module=MODULE_BY_ID.get(id)!;
+    const {width}=discharge(ordnanceScale(module).size,module.damage!,0);
+    for(const t of [0,.38,.72]) {
+      gun.yaw.rotation.y=.5+t;
+      gun.pitch.rotation.z=-.32*t;
+      gun.recoil.position.x=-.04*t;
+      rig.root.updateMatrixWorld(true);
+      const n=readElectrodes(gun,pins,axis),active=Math.round(t*3)%n;
+      const draw=(pixel:number)=>{
+        segments.length=0;
+        return lens.draw(batch,arcLoad(id),pins,n,axis,active,pins[active],new Vector3(8,0,7),
+          width,1,1,1,t,arcEnergy(t),pixel);
+      };
+      const focus=draw(.001);
+      assert.equal(segments.length,n*3,id);
+      for(let i=0;i<n;i++) {
+        const [spot,lead,end]=segments.slice(i*3,i*3+3);
+        assert.deepEqual(spot.slice(3,6),pins[i].toArray());
+        assert.deepEqual(lead.slice(0,3),pins[i].toArray());
+        assert.deepEqual(lead.slice(3,6),end.slice(0,3));
+        assert.deepEqual(end.slice(3,6),focus.toArray());
+        for(const leg of [lead,end])
+          assert.ok(new Vector3().fromArray(leg,3).sub(pins[i]).dot(axis)>0,id);
+        if(n===3 && i!==active)assert.ok(spot[7]<segments[active*3][7]);
+      }
+      if(t===0) {
+        assert.ok(segments[0][6]>lastRadius,id);
+        lastRadius=segments[0][6];
+      }
+      draw(2);
+      assert.equal(segments.length,1,'one unresolved tip per battery');
+      assert.deepEqual(segments[0].slice(3,6),lens.origin.toArray());
+    }
   }
 });

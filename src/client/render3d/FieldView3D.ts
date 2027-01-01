@@ -16,6 +16,7 @@ import { batteryLane, breechBlast, incendiaryHit, nuclearHit, payloadWake, purge
 import { GravityRelease, dispenserCell } from './gravity-release.ts';
 import { gravityRoll, STORE_PAINT, vaneDeployment } from './gravityBody.ts';
 import { discharge, readElectrodes, teslaCharge, type ArcContact } from './discharge.ts';
+import { arcLoad } from './arcLens.ts';
 import { fragmentation } from './fragmentation.ts';
 import { PressureFronts } from './pressureFront.ts';
 import { ordnanceScale } from './ordnance.ts';
@@ -4045,7 +4046,8 @@ export class FieldView3D implements BattleView {
       }
       case 'chain': {
         const {unit,mount}=e, sty=styleOf(e.moduleId);
-        const color = new THREE.Color(sty.def?.disarm ? '#ffaf48' : '#629dff');
+        const load=arcLoad(e.moduleId);
+        const color = new THREE.Color(load.hue);
         const shooter = unit===undefined ? undefined : this.bu.get(unit);
         const tube = unit!==undefined && mount!==undefined ? this.lastBarrel.get(unit*16+mount)??0 : 0;
         const lens = new THREE.Vector3();
@@ -4088,7 +4090,7 @@ export class FieldView3D implements BattleView {
             if(p.shieldHit)this.opticalInterception(end.target,point.x,point.y,point.z,sty);
             fx.lightning(from.x,from.y,from.z,point.x,point.y,point.z,
               color,spec.width,spec.life,spec.flash,{
-                emitter,electrodes,contact,blocked:i===1 ? blocked : undefined,
+                emitter,electrodes,contact,load,tube,blocked:i===1 ? blocked : undefined,
                 link:{source:i>1 ? origin : undefined,target:point,delay:spec.delay}
               });
           });
