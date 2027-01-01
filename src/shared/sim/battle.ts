@@ -1578,6 +1578,58 @@ export class Battle {
     return dx*dx+dy*dy <= lead*lead ? 'approach' : 'idle';
   }
 
+  /** Camera forecast of the first release on the current flight line.
+   * The flight goal can be beyond the front rank, and a loaded rack can
+   * cross a different enemy before it. Never steer, acquire or advance
+   * the simulation here. Replace the forecast with the real drop at fire. */
+  incomingRun(id:number,horizonSeconds:number,viewer:Side) {
+    const I=this.ints[id], u=I?.u;
+    if (!u?.alive || !u.flying || (u.cloaked && u.side!==viewer) || this.done ||
+        I.rearming || u.stun>0 || u.disarm>0 || !(horizonSeconds>=DT)) return;
+    if (I.strafe && Math.hypot(I.lvx,I.lvy)<.1) return;
+    const side=u.side===0 ? 1 : 0, rate=(1-u.slow)*(I.fireRate+I.rateAura);
+    const c=Math.cos(u.angle), s=Math.sin(u.angle);
+    // Weapons fire before movement. The next tick's release uses the
+    // rack at its current location, but the event arrives one tick later.
+    let first=Math.floor(horizonSeconds*TICK_RATE+1e-9), score=Infinity;
+    let target=-1, mount=-1, x=0, y=0;
+    for (let i=0;i<I.wpns.length;i++) {
+      const w=I.wpns[i], m=u.mounts[i];
+      if (!w?.bomb || (m.reloading && !w.burstLeft)) continue;
+      const cooldown=w.burstLeft ? w.burstTimer : m.cooldown;
+      const ready=Math.max(0,I.bombGate-this.tick,Math.ceil(cooldown/(DT*rate)-1e-9)-1);
+      if (ready>=first) continue;
+      const offset=this.mountSide(I,w), mx=u.x+c*w.ox-s*offset, my=u.y+s*w.ox+c*offset;
+      const lead=this.dropLead(w);
+      for (let k=0;k<this.liveN[side];k++) {
+        const T=this.ints[this.liveIdx[side][k]], t=T.u;
+        if (!t.alive || t.flying || !this.visible(u,t) || this.doomed(t.id)) continue;
+        const vx=I.lvx-T.lvx, vy=I.lvy-T.lvy, v2=vx*vx+vy*vy;
+        const time=this.dropTime(I,w,T), dx=t.x-mx-vx*time, dy=t.y-my-vy*time;
+        const tolerance=this.dropTolerance(w,T);
+        let wait=ready;
+        if (v2>1e-9) {
+          // First tick inside both the stick's lead window and the
+          // circular release tolerance, in the target's moving frame.
+          const along=(dx*vx+dy*vy)/v2, cross=dx*vy-dy*vx;
+          const room=tolerance*tolerance-cross*cross/v2;
+          if (room<0) continue;
+          const open=along-Math.min(lead,Math.sqrt(room/v2));
+          wait=Math.max(wait,Math.ceil(open*TICK_RATE-1e-9));
+        }
+        if (wait>=first || (wait+1===first && mount>=0 && mount!==i)) continue;
+        const dt=wait*DT;
+        const error=((dx-vx*dt)**2+(dy-vy*dt)**2)/(tolerance*tolerance);
+        if (error>1) continue;
+        const rank=t.id===m.target ? -1 : error;
+        if (wait+1===first && rank>=score) continue;
+        first=wait+1; score=rank; target=t.id; mount=i;
+        x=mx+I.lvx*dt; y=my+I.lvy*dt;
+      }
+    }
+    if (target>=0) return {target,mount,eta:first/TICK_RATE,x,y};
+  }
+
   /** Widen a unit's collision circle (tug of war: the castle's drawn base reaches past its hull's footprint). Capped at
    *  the largest hull's bound (MAX_RADIUS), which the neighbour scans are sized for. Between step()s only. */
   setRadius(id: number, r: number): void {
@@ -1668,6 +1720,10 @@ export class Battle {
   private mpx = 0;
   private mpy = 0;
   private foot = { x: 0, y: 0 };
+  private mountSide(I:Internal,w:Wpn) {
+    return w.bomb && I.bank ? w.oy*I.bank.cos + (w.bomb[0]-I.bank.level)*I.bank.sin : w.oy;
+  }
+
   private mountAt(I: Internal, w: Wpn): void {
     const u = I.u;
     if (w.ox === 0 && w.oy === 0) { this.mpx = u.x; this.mpy = u.y; return; }
@@ -1685,7 +1741,7 @@ export class Battle {
       return;
     }
     if (I.trigA !== u.angle) { I.trigA = u.angle; I.cosA = Math.cos(u.angle); I.sinA = Math.sin(u.angle); }
-    const side=w.bomb && I.bank ? w.oy*I.bank.cos + (w.bomb[0]-I.bank.level)*I.bank.sin : w.oy;
+    const side=this.mountSide(I,w);
     this.mpx = u.x + I.cosA * w.ox - I.sinA * side;
     this.mpy = u.y + I.sinA * w.ox + I.cosA * side;
   }
@@ -2628,6 +2684,17 @@ export class Battle {
     return fallTime(this.bayHeight(I,w)-(roof===undefined ? .45 : roof*.86));
   }
 
+  private dropLead(w:Wpn) {
+    // Centre a pair across the mark, half the ripple interval before
+    // and after crossing. The rest of a stick may wait for the next pass.
+    const pair=!w.burstLeft && (w.def.burst??1)>1;
+    return (.51+(pair ? .5*BOMB_STAGGER : 0))*DT;
+  }
+
+  private dropTolerance(w:Wpn,T:Internal) {
+    return T.radius*.78+(w.def.splash??0)*.48;
+  }
+
   private bombTarget(I:Internal,w:Wpn,preferred:number,mx:number,my:number) {
     const u=I.u, speed=Math.hypot(I.lvx,I.lvy);
     if(I.rearming || (I.strafe && speed<.1))return -1;
@@ -2635,10 +2702,7 @@ export class Battle {
     const travel=fallTime(this.bayHeight(I,w));
     const reach=(speed+6)*travel+MAX_RADIUS+2;
     if(!this.anyIn(side,mx-reach,mx+reach,my-reach,my+reach))return -1;
-    // Centre a pair across the mark, half the ripple interval before
-    // and after crossing. The rest of a stick may wait for the next pass.
-    const pair=!w.burstLeft && (w.def.burst??1)>1;
-    const lead=(.51+(pair ? .5*BOMB_STAGGER : 0))*DT;
+    const lead=this.dropLead(w);
     let best=-1,score=Infinity;
     for(let i=0;i<this.liveN[side];i++){
       const id=this.liveIdx[side][i],t=this.units[id];
@@ -2650,7 +2714,7 @@ export class Battle {
       // Wait while the next release tick will put the stick closer.
       if(dx*vx+dy*vy>lead*(vx*vx+vy*vy))continue;
       const d2=dx*dx+dy*dy;
-      const tolerance=T.radius*.78+(w.def.splash??0)*.48;
+      const tolerance=this.dropTolerance(w,T);
       if(d2>tolerance*tolerance)continue;
       if(id===preferred)return id;
       const error=d2/(tolerance*tolerance);
