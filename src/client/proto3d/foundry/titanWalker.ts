@@ -1,13 +1,14 @@
 import * as T from 'three';
 import type {Design,ModuleDef} from '../../../shared/types.ts';
-import {titanJoint} from '../../../shared/titanJoints.ts';
+import {titanBalance,titanJoint} from '../../../shared/titanJoints.ts';
+import {GunLinkage} from '../gunLinkage.ts';
 import type {Unit3D} from '../units3d.ts';
 import type {Turret} from '../weapons3d.ts';
 import {titanStride} from './titanStride.ts';
-import {titanFrame,titanCuff,titanClevis} from './titanFrame.ts';
+import {titanFrame,titanCuff,titanClevis,titanUpper,titanRam,titanAxle,titanClaw,titanShoulderX,titanShoulderY,titanSwivel,titanHalfAxle} from './titanFrame.ts';
 import {cast} from './metal.ts';
 import {buildGun} from './guns.ts';
-import {fitGun} from './fitGun.ts';
+import {balancePackage,fitGun,type GunCast} from './fitGun.ts';
 
 export function titanWalker(design:Design,team:0|1,far:boolean,L:number,W:number,S:number,seed:number,
   mods:ModuleDef[],slots:number[],shot:(m:ModuleDef)=>Turret['shot'],
@@ -57,10 +58,10 @@ export function titanWalker(design:Design,team:0|1,far:boolean,L:number,W:number
     }else{
       // The yaw motor ends just behind the wrist. The swivel carries
       // the pitch axle forward, leaving a clear swept bore below it.
-      const fork=slot===1?.116:flak?.088:.066;
+      const fork=slot===1?titanSwivel:flak?.088:.066;
       yaw.position.set((x-fork)*W,y*W,z*W);
       pitch.position.x=fork*W;
-      bake('bearing'+i+'fork',titanClevis(far,slot,fork),yaw,W,W,W);
+      if(slot!==1)bake('bearing'+i+'fork',titanClevis(far,fork),yaw,W,W,W);
       t.host=leader;
       if(flak)t.roofRing=true;
       else t.shoulderArc=slot===1?.76:.345;
@@ -70,12 +71,116 @@ export function titanWalker(design:Design,team:0|1,far:boolean,L:number,W:number
     t.elevation=()=>1.32;
     const length=slot===0?.541:slot===1?.367:flak?.251:.227;
     const breadth=slot===0?.403:slot===1?.282:flak?.177:.145;
-    bake('bearing'+i,titanCuff(far,slot),pitch,W,W,W);
+    const cuff=slot<2?titanAxle(far,titanHalfAxle(slot)):titanCuff(far);
+    bake('bearing'+i,cuff,pitch,W,W,W);
     const gun=buildGun(mod.id,seed,far,design.chassis,slot===0?-1:1,length/breadth);
+    if(slot<2)balancePackage(gun,titanBalance(mod.id).setback/length);
     fitGun(t,i,gun,bake,length*W,breadth*W,design.chassis);
     t.r=breadth*W*.32;
     t.tris=tris-start;
   }
-  return {root,body,design,team,turrets,L,W,S,flying:false,radius:Math.max(L,W)*.78,tris,
+  const linkage=armLinkage(far,W,turrets,slots,bake,spine,carrier);
+  linkage.updateMatrix();
+  return {root,body,design,team,turrets,linkage,L,W,S,flying:false,radius:Math.max(L,W)*.78,tris,
     animate(time,dt,speed,dir=0){step(time,speed,dir)}};
+}
+
+function armLinkage(far:boolean,w:number,turrets:Turret[],slots:number[],bake:GunCast,spine:T.Group,pelvis:T.Group) {
+  const members:T.Group[]=[];
+  function member(name:string,src:T.Group) {
+    const node=new T.Group();
+    node.name=name;
+    // These links are armor. Even the gun they support must clear them.
+    bake('hull',src,node,w,w,w);
+    members.push(node);
+    return node;
+  }
+  function buildArm(slot:number) {
+    const heavy=slot===0,s=heavy?-1:1;
+    const arm=turrets[slots.indexOf(slot)];
+    const gun=arm?.muzzles.length?arm:undefined;
+    const half=gun?titanHalfAxle(slot):.069;
+    const length=heavy?.315:.319;
+    const station=titanJoint(slot,'');
+    const upper=member('upperArm'+slot,titanUpper(far,s,length,half));
+    upper.position.set(titanShoulderX,titanShoulderY(s),station[2]).multiplyScalar(w);
+    const jaws=gun ? undefined : member('claw'+slot,titanClaw(far));
+    const rails=[-1,1].map(side=>({
+      side, sleeve:member('sleeve'+slot+':'+side,titanRam(far,side,false,heavy)),
+      rod:member('ram'+slot+':'+side,titanRam(far,side,true,heavy)),
+    }));
+    return (resolve:(node:T.Object3D)=>T.Object3D)=>{
+      const link=resolve(upper),jaw=jaws && resolve(jaws),hip=resolve(pelvis);
+      const pitch=gun && resolve(gun.pitch),slide=gun && resolve(gun.recoil);
+      const swivel=gun && gun.host!==undefined ? resolve(gun.yaw) : undefined;
+      const forks=rails.map(r=>({side:r.side,sleeve:resolve(r.sleeve),rod:resolve(r.rod)}));
+      const elbow=new T.Vector3(),pin=new T.Vector3(),axle=new T.Vector3();
+      const axis=new T.Vector3(1,0,0),dir=new T.Vector3();
+      return ()=>{
+        // Relax into the load as the bore lowers. The firing impulse
+        // reaches the shoulder through the slide, independently per arm.
+        const depression=pitch?.rotation.z??-.55;
+        const yaw=swivel?.rotation.y??pitch?.rotation.y??0;
+        const impulse=Math.min(.15,-(slide?.position.x??0)/w*1.8);
+        // The elbow absorbs the weight transfer while the gun stays
+        // stabilized. An unloaded claw can swing further with the stride.
+        const stride=s*hip.position.z/w;
+        const lift=(heavy?-.305:-.158)+.35*depression-impulse+stride*(jaw?4:1.3);
+        if(jaw){
+          jaw.position.set(.135+1.75*stride,-.171,station[2]).multiplyScalar(w);
+          jaw.rotation.z=-.49+2*stride;
+          pin.copy(jaw.position);
+        } else if(pitch){
+          pin.copy(pitch.position);
+          if(swivel)pin.applyQuaternion(swivel.quaternion).add(swivel.position);
+        }
+        // Pick up the ends of the true elevation shaft. A crossed aim
+        // extends one cheek while the inboard rod retracts in its guide.
+        axle.set(Math.sin(yaw),0,Math.cos(yaw)).multiplyScalar(half*w);
+        // Flare the elbow with the returning breech. Near vertical it
+        // clears the guides on its own. The shorter service receiver
+        // needs less flare. Limit the span to keep both rams engaged.
+        const reach=length*w,forward=pin.x-link.position.x;
+        const depth=T.MathUtils.clamp(forward-reach*Math.sin(lift),.325*w,.461*w);
+        const cross=T.MathUtils.smoothstep(Math.abs(yaw),.14,.81);
+        const span=T.MathUtils.lerp(depth,.388*w,cross);
+        const bend=yaw*(heavy?.90:.67)*(1-.68*T.MathUtils.smoothstep(Math.abs(depression),.34,.83));
+        const dx=forward-span*Math.cos(bend);
+        const dz=pin.z-link.position.z+span*Math.sin(bend);
+        // Stop on the shoulder housing, even if a wreck loses its gun.
+        const swing=Math.asin(T.MathUtils.clamp(dx/reach,-.7,.7));
+        const roll=-Math.asin(T.MathUtils.clamp(dz/(reach*Math.cos(swing)),-.83,.83));
+        link.rotation.set(roll,0,swing);
+        elbow.set(0,-reach,0).applyQuaternion(link.quaternion).add(link.position);
+        for(let j=0;j<forks.length;j++){
+          const {side,sleeve,rod}=forks[j];
+          sleeve.position.set(0,0,side*half*w).applyQuaternion(link.quaternion).add(elbow);
+          rod.position.copy(pin).addScaledVector(axle,side);
+          dir.subVectors(rod.position,sleeve.position).normalize();
+          sleeve.quaternion.setFromUnitVectors(axis,dir);
+          rod.quaternion.copy(sleeve.quaternion);
+        }
+      };
+    };
+  }
+  const right=buildArm(0),left=buildArm(1);
+  const service=turrets[slots.indexOf(1)];
+  const race=service?.host!==undefined ? service.yaw : undefined;
+  const linkage=new GunLinkage((resolve,frame)=>{
+    const primary=right(resolve),secondary=left(resolve);
+    const carrier=race && resolve(race);
+    return ()=>{
+      // A service-arm traverse can update just that branch of the rig.
+      // Follow its encoder while keeping both shoulders in torso space.
+      if(carrier){
+        frame.quaternion.copy(carrier.quaternion).invert();
+        frame.position.copy(carrier.position).negate().applyQuaternion(frame.quaternion);
+      }
+      primary();
+      secondary();
+    };
+  });
+  linkage.add(...members);
+  (race??spine).add(linkage);
+  return linkage;
 }

@@ -1349,13 +1349,13 @@ function buildTemplate(design: Design, team: 0 | 1): Template {
     }
   });
 
-  // animated gear: nodes whose local matrix changes under animate()
-  // Unlike running gear, the lift links can hold still for a whole
-  // walking cycle. Their pose depends on the live per-instance barrel.
+  // Lift links can hold still for a whole walking cycle. Their pose
+  // depends on the live per-instance barrel.
   if (unit.linkage) for (const part of [unit.linkage, ...unit.linkage.children]) {
     const node = nodes[index.get(part)!];
     node.live = node.dyn = true;
   }
+  // animated gear: nodes whose local matrix changes under animate()
   const snap = (): number[][] => nodes.map((n) => { if (n.src.matrixAutoUpdate) n.src.updateMatrix(); return Array.from(n.src.matrix.elements); });
   unit.animate(0, 0, 0);
   const rest = snap();

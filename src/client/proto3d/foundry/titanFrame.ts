@@ -162,14 +162,14 @@ function director(m:Mill,far:boolean) {
   }
 }
 
-function shoulder(g:T.Group,m:Mill,s:number,far:boolean,armed:boolean){
-  // The right bearing carries the whole axial load of the long weapon.
-  // The lower service arm has its own dogleg elbow and a gripping cuff.
-  const upper=s<0;
-  const axis=upper?TITAN_AXES.right:TITAN_AXES.left;
-  const [lead,y,z]=axis.map(n=>Math.abs(n*1000));
-  const x=lead-(upper?86:116);
-  const hub=upper?250:267;
+export const titanShoulderX=-.051;
+export function titanShoulderY(side:number){return side<0?.297:.284}
+export const titanSwivel=.061;
+export function titanHalfAxle(slot:number){return slot===0?.117:.111}
+
+function shoulder(g:T.Group,m:Mill,s:number,far:boolean){
+  const z=Math.abs((s<0?TITAN_AXES.right:TITAN_AXES.left)[2])*1000;
+  const hub=titanShoulderY(s)*1000;
   m.turn('steel',[5,hub,99],[5,hub,z],66,69,28);
   m.turn('recess',[5,hub,164],[5,hub,312],80,74,26);
   m.turn('armor',[5,hub,199],[5,hub,255],85,83,30);
@@ -214,70 +214,138 @@ function shoulder(g:T.Group,m:Mill,s:number,far:boolean,armed:boolean){
     m.optic(74,hub+56,z+16,11,'light');
     m.optic(67,hub+55,z+40,7,'glass');
   }
-  if(upper){
-    // Overhead sling. Two diagonals come down out of the pauldron
-    // into a horizontal ball race. The breech hangs below the cowl.
-    m.turn('steel',[-28,241,z],[119,143,z],54,39,26);
-    m.stock('recess',[[-86,187,270,38,z],[-39,137,257,58,z],[83,103,216,57,z],[x,107,160,40,z]],.32);
-    m.panel('steel',z+27,32,[[-65,171],[-32,139],[109,97],[165,119],[96,183],[44,211]]);
-    m.sheet('armor',46,[-68,z-48,z+47,307,286],[5,z-64,z+82,328,307],
-      [86,z-72,z+75,307,272],[158,z-48,z+53,248,203],[179,z-29,z+26,207,188]);
-    m.sheet('steel',19,[29,z-71,z+74,267,246],[101,z-61,z+66,251,214],[164,z-40,z+40,195,176]);
-    m.journal(116,144,z,44,62);
-    m.piston([42,228,z-57],[152,146,z-43],19);
+}
+
+// The shoulder rotor carries a deep, tapered box beam. Its cross-pin
+// spreads the load to the two sides of the gun, clear of the returning
+// breech. The split between the shroud and lower spar exposes the lift ram.
+export function titanUpper(far:boolean,s:number,length:number,width:number) {
+  const g=new T.Group(),m=forge(far,s);
+  const l=length*1000,w=width*1000;
+  m.turn('recess',[0,-6,0],[-6,-l,0],56,40,22);
+  m.stock('steel',[[-68,-l+88,-82,27],[-42,-l+16,-32,55],[7,-l+14,-17,52],[31,-l+85,-65,31]],.34);
+  m.panel('armor',35,28,[[-57,-48],[-67,-149],[-39,-l+81],[-2,-l+60],[21,-162],[28,-44]]);
+  m.sheet('armor',82,[-68,-35,46,-86,-71],[-44,-57,64,-47,-37],
+    [13,-53,65,-56,-41],[39,-40,47,-104,-78]);
+  m.panel('steel',59,9,[[-64,-86],[-66,-145],[-46,-206],[-24,-203],[-10,-119],[-36,-84]]);
+  m.panel('team',61,10,[[-59,-90],[-61,-121],[-13,-153],[-9,-116]]);
+  // Fork casting and the common oil bath at the elbow.
+  m.turn('steel',[0,-l,-w],[0,-l,w],38,39,22);
+  m.journal(0,-l,0,52,w-13);
+  m.turn('recess',[0,-l,-w+11],[0,-l,-w-10],45,41,20);
+  m.turn('steel',[0,-l,-w-7],[0,-l,-w-18],33,30,20);
+  m.piston([39,-91,5],[22,-l+17,5],18);
+  if(!far){
+    m.rod('steel',[35,-92,-23],[35,-92,31],22,19,18);
+    m.bolt(35,-92,31,9,true);
+    m.rod('trim',[-34,-181,61],[-13,-l+30,55],6,5,13);
+    m.panel('armor',47,14,[[-28,-l+31],[-12,-l+52],[10,-l+39],[21,-178],[-9,-213]]);
+    for(const side of [-1,1]){
+      m.turn('brass',[-49,-128,side*46],[-27,-l+32,side*43],5,5,12);
+      m.turn('steel',[0,-l,side*69],[0,-l,side*81],53,50,23);
+      umbilical(g,s,'rubber',8,[-33,-22,side*42],[-80,-94,side*50],[-78,-180,side*45],
+        [-61,-l+28,side*57],[-34,-l,side*70]);
+      m.bolt(-46,-92,side*62,4,true);
+    }
+    m.pipe(5,[-55,-148,56],[-68,-166,44],[-63,-202,39],[-42,-l+21,47]);
+    for(let i=0;i<3;i++)m.bolt(-49+i*17,-134-i*11,68,3,true);
+  }
+  g.add(m.finish());
+  return g;
+}
+
+// Split telescoping cheeks. Arms pivot at the shoulder on a transverse
+// pin and independently run in/out at the elbow as the receiver slews.
+// The guides overlap at full extension. No joint or jack is scaled.
+export function titanRam(far:boolean,side:number,distal:boolean,heavy:boolean) {
+  const g=new T.Group(),m=forge(far,side);
+  const reach=heavy?253:261;
+  if(!distal) {
+    m.stock('recess',[[-19,-28,24,17],[51,-49,39,24],[157,-43,31,22],[reach,-36,24,18]],.29);
+    m.panel('steel',5,15,[[-23,-18],[27,-55],[118,-47],[reach,-36],[reach,21],[126,35],[33,42]]);
+    m.panel('armor',17,12,[[22,-32],[54,-57],[164,-43],[202,-20],[128,19],[51,32]]);
+    m.panel('team',29,4,[[46,-28],[62,-41],[83,-36],[62,23],[49,26]]);
+    m.turn('steel',[51,25,0],[reach-12,13,0],18,17,14);
+    m.sheet('armor',17,[86,-21,18,40,44],[159,-25,24,41,39],[211,-21,21,29,35],[reach-9,-17,17,24,29]);
+    m.turn('steel',[reach-44,-16,0],[reach,-16,0],22,21,17);
+    m.turn('recess',[reach-8,-16,0],[reach+2,-16,0],22,19,17);
+    m.panel('steel',20,7,[[reach-57,-30],[reach,-37],[reach+4,-23],[reach+2,23],[reach-22,29],[reach-35,3]]);
+    m.turn('steel',[0,0,5],[0,0,31],35,36,20);
+    m.turn('recess',[0,0,29],[0,0,35],30,28,22);
+    m.turn('steel',[0,0,33],[0,0,39],19,15,15);
     if(!far){
-      umbilical(g,s,'rubber',9,[-61,201,z+29],[-13,133,z+61],[82,73,z+77],[134,81,z+59],[x,113,z+42]);
-      umbilical(g,s,'steel',6,[45,221,z+49],[90,196,z+71],[150,177,z+64],[x,119,z+40]);
-      m.panel('armor',z+59,12,[[22,179],[62,140],[83,137],[93,176],[63,213],[32,218]]);
-      m.rod('steel',[33,294,z+65],[138,218,z+61],9,9,16);
-      m.rod('recess',[50,284,z+67],[114,241,z+65],11,11,16);
-      for(const j of [-1,1]){
-        m.rod('steel',[66,276,z+30*j],[139,193,z+26*j],10,13,13);
-        m.rod('trim',[124,206,z+26*j],[x,144,z+25*j],8,8,12);
-        m.bolt(106,266,z+50*j,4);
+      m.turn('steel',[0,0,34],[0,0,37],25,24,20);
+      m.turn('brass',[0,0,37],[0,0,38],18,17,20);
+      m.bolt(0,0,37,5,true);
+      m.bolt(reach-12,-22,27,4,true);
+      m.bolt(reach-12,11,27,4,true);
+      m.rod('trim',[23,36,12],[140,24,15],4,4,10);
+      m.pipe(4,[6,-26,17],[51,-54,14],[157,-45,15],[211,-33,11],[227,-23,8]);
+      m.panel('recess',28,5,[[82,-25],[123,-24],[142,-14],[123,-3],[79,8]]);
+      for(const x of [87,98,109,120])m.rod('steel',[x,-24,34],[x+8,(90-x)*.14,34],3,3,8);
+      m.bolt(38,9,29,4,true); m.bolt(149,-28,30,4,true);
+      m.turn('steel',[157,13,5],[168,12,5],17,17,17);
+    }
+  } else {
+    // Rod, retainer, forked eye and cheek at the gun's true pitch axis.
+    m.stock('recess',[[-281,-29,19,9],[-83,-32,23,10],[-32,-31,28,13]],.22);
+    m.turn('trim',[-281,-16,0],[-53,-16,0],14,14,far?7:15);
+    m.turn('steel',[-273,12,0],[-36,12,0],13,15,far?6:13);
+    m.stock('steel',[[-142,-35,19,15],[-81,-46,33,20],[-41,-44,35,20],[-7,-25,18,17]],.26);
+    m.panel('armor',11,14,[[-124,-36],[-87,-49],[-31,-45],[-9,-25],[-12,21],[-39,46],[-69,37],[-94,0]]);
+    m.panel('steel',19,8,[[-142,-26],[-119,-38],[-79,-33],[-46,-12],[-65,17],[-116,26],[-138,12]]);
+    if(!far){
+      m.turn('brass',[-150,-16,0],[-145,-16,0],16,16,16);
+      m.turn('steel',[-144,12,0],[-69,12,0],16,18,15);
+      m.turn('trim',[-248,15,8],[-119,15,8],5,5,10);
+      m.pipe(4,[-129,-30,18],[-92,-47,20],[-55,-49,21],[-25,-36,18]);
+      m.bolt(-69,4,27,5,true);m.bolt(-112,-12,27,4,true);
+    }
+  }
+  g.add(m.finish());
+  return g;
+}
+
+// Separate cheek journals leave a clear central tunnel at every elevation.
+export function titanAxle(far:boolean,half:number) {
+  const g=new T.Group(),z=half*1000;
+  for(const side of [-1,1]){
+    const m=forge(far,side);
+    m.turn('steel',[0,0,z-43],[0,0,z+25],31,32,23);
+    m.turn('recess',[0,0,z-15],[0,0,z+28],46,47,23);
+    m.turn('steel',[0,0,z+25],[0,0,z+32],42,40,22);
+    m.turn('recess',[0,0,z+30],[0,0,z+37],29,26,20);
+    m.turn('trim',[0,0,z+35],[0,0,z+39],13,11,16);
+    m.turn('recess',[0,0,z-25],[0,0,z-16],48,49,24);
+    m.turn('steel',[0,0,z-17],[0,0,z-8],46,42,24);
+    m.panel('steel',z-32,11,[[-78,-21],[-44,-44],[39,-37],[89,-4],[58,22],[6,43],[-49,31]]);
+    if(!far) {
+      m.turn('brass',[0,0,z-9],[0,0,z-5],36,35,23);
+      m.bolt(-55,-8,z-21,6,true);
+      m.bolt(55,-9,z-21,6,true);
+      for(let i=0;i<8;i++){
+        const a=i*Math.PI/4;
+        m.bolt(34*Math.cos(a),34*Math.sin(a),z+32,3,true);
       }
     }
-  }else{
-    // Long arm carries its trunnion forward of the ribcage, with room
-    // to point the secondary down past the front leg.
-    m.journal(-69,58,z-6,56,60);
-    m.turn('recess',[1,248,z],[-67,59,z-6],54,42,23);
-    m.stock('steel',[[-121,61,111,33,z],[-62,34,216,57,z],[-5,44,251,39,z],[42,179,229,32,z]],.35);
-    m.panel('armor',z+32,34,[[-121,90],[-65,83],[11,186],[32,236],[-43,256],[-99,158]]);
-    m.piston([46,222,z+17],[-28,80,z+14],18);
-    m.stock('steel',[[-113,42,82,37,z],[-53,-4,92,68,z],[35,-27,51,63,z],
-      [131,-18,17,46,z],[x,-4,53,36,z]],.31);
-    m.sheet('armor',34,[-28,z-57,z+64,76,83],[13,z-68,z+69,76,61],[72,z-49,z+71,49,42],[97,z-27,z+49,35,26]);
-    m.panel('armor',z+39,18,[[-11,16],[31,-17],[127,-7],[182,33],[97,29],[43,49]]);
-    m.piston([-47,9,z-38],[x-8,18,z-27],14);
-    if(!far){
-      m.panel('steel',z+66,7,[[-91,104],[-64,103],[-9,190],[-11,218],[-51,207],[-76,148]]);
-      m.panel('recess',z+73,5,[[-81,116],[-63,118],[-29,177],[-55,172]]);
-      m.rod('steel',[-47,188,z+27],[-47,188,z+82],22,19,14);
-      m.bolt(-47,188,z+81,10,true);
-      m.turn('steel',[-54,72,z-61],[-25,15,z-53],17,14);
-      m.turn('trim',[-21,-8,z+39],[105,5,z+46],7,8);
-      m.rod('brass',[-19,-16,z+34],[85,-13,z+29],5,5,12);
-      m.bolt(111,14,z+56,4,true);
-      m.bolt(64,7,z+57,4,true);
-      for(const j of [-1,1])umbilical(g,s,j<0?'rubber':'steel',6,
-        [-48,202,z+28*j],[-111,118,z+53*j],[-96,22,z+64*j],
-        [-43,-22,z+62*j],[34,-29,z+46*j],[132,-9,z+29*j],[211,35,z+34*j]);
-    }
+    g.add(m.finish());
   }
-  // Keep the center captive on an annular pivot. A vacant arm carries
-  // its two opposing service jaws instead of an empty weapon pedestal.
-  const top=upper?1:-1;
-  m.turn('steel',[x,y+top*50,z],[x,y,z],upper?46:36,upper?48:40,24);
-  m.turn('recess',[x,y+top*23,z],[x,y-top*8,z],upper?51:42,upper?51:42,24);
-  if(armed)return;
-  for(const sign of [-1,1]){
-    m.rod('steel',[x-7,y,z+sign*31],[x+31,y+8,z+sign*37],27,18,17);
-    m.panel('steel',z+sign*39-11,22,[[x+13,y+6],[x+34,y-46],[x+94,y-52],[x+56,y+6],[x+22,y+26]]);
-    m.turn('steel',[x+69,y-42,z+sign*38],[x+75,y-87,z+sign*19],15,9,12);
-    m.rod('rubber',[x+75,y-87,z+sign*19],[x+69,y-94,z+sign*11],10,8,13);
-  }
+  return g;
 }
+
+export function titanClaw(far:boolean) {
+  const m=forge(far,1);
+  m.stock('steel',[[-55,-24,26,45],[6,-41,49,61],[35,-37,50,48]],.28);
+  m.journal(0,0,0,39,72);
+  for(const sign of [-1,1]) {
+    m.rod('steel',[17,0,sign*31],[48,6,sign*37],27,18,17);
+    m.panel('steel',sign*39-11,22,[[28,6],[52,-46],[108,-52],[73,6],[41,26]]);
+    m.turn('steel',[88,-42,sign*38],[91,-87,sign*19],15,9,12);
+    m.rod('rubber',[91,-87,sign*19],[84,-94,sign*11],10,8,13);
+  }
+  return m.finish();
+}
+
 
 export function titanFrame(far:boolean,right:boolean,left:boolean,chin:boolean,aa:boolean) {
   const g=new T.Group(),m=forge(far,1);
@@ -350,7 +418,17 @@ export function titanFrame(far:boolean,right:boolean,left:boolean,chin:boolean,a
       umbilical(g,s,'brass',6,[-172,193,76],[-156,89,84],[-111,58,97],[-59,28,67]);
       umbilical(g,s,'steel',6,[73,47,39],[116,91,87],[104,151,126],[128,191,150]);
     }
-    shoulder(g,h,s,far,s<0?right:left);
+    const rotor=new T.Group(),bearing=forge(far,s);
+    shoulder(rotor,bearing,s,far);
+    rotor.add(bearing.finish());
+    rotor.position.x=titanShoulderX-.005;
+    g.add(rotor);
+    if(s>0 && right && left){
+      const [lead,height,span]=TITAN_AXES.left;
+      const x=(lead-titanSwivel)*1000,y=height*1000,z=span*1000;
+      h.turn('steel',[x,y-39,z],[x,y+28,z],15,14,20);
+      h.turn('recess',[x,y-16,z],[x,y+11,z],17,17,23);
+    }
     collar(g,h,s,far,aa);
     exchanger(g,h,s,far,aa);
     g.add(h.finish());
@@ -359,20 +437,17 @@ export function titanFrame(far:boolean,right:boolean,left:boolean,chin:boolean,a
   return g;
 }
 
-// A split ball race behind the weapon. The cheek plates are attached
-// to the pitch joint. They roll with the gun, but never recoil with it.
-export function titanCuff(far:boolean,slot:number){
+// The chin gun and flak station use a compact split ball race.
+export function titanCuff(far:boolean){
   const g=new T.Group();
-  const m=forge(far,1), size=slot===0?1:slot===1?.735:.452;
+  const m=forge(far,1);
   m.turn('steel',[-69,0,-74],[-69,0,74],56,56,26);
   m.stock('recess',[[-159,-41,39,46],[-106,-83,71,69],[-29,-68,62,73],[-12,-33,41,57]],.32);
   m.stock('armor',[[-166,-28,28,41],[-132,-47,49,68],[-71,-14,81,69],[-15,39,72,53]],.32);
   g.add(m.finish());
   for(const s of [-1,1]){
     const a=forge(far,s);
-    // The outer launcher cells extend past the arm centreline. Stop
-    // the journal against the cassette wall rather than inside a tube.
-    a.journal(-31,0,slot===1?99:87,56,22);
+    a.journal(-31,0,87,56,22);
     a.panel('steel',75,14,[[-111,-51],[-7,-67],[60,-49],[86,12],[15,71],[-54,56],[-107,-18]]);
     a.panel('armor',89,11,[[-125,4],[-99,-41],[-58,-25],[-37,35],[-54,72],[-106,38]]);
     if(!far){
@@ -384,15 +459,13 @@ export function titanCuff(far:boolean,slot:number){
     }
     g.add(a.finish());
   }
-  g.scale.setScalar(size);
+  g.scale.setScalar(.452);
   return g;
 }
 
-// A turning fork between the end of the forearm and the pitch journals.
-// The two prongs stay outside the whole launch grid as the gun nods.
-export function titanClevis(far:boolean,slot:number,lead:number){
-  const g=new T.Group(),x=lead*1000;
-  const d=slot===1?78:48;
+// Swivel fork between the auxiliary station and its pitch journals.
+export function titanClevis(far:boolean,lead:number){
+  const g=new T.Group(),x=lead*1000,d=48;
   for(const s of [-1,1]){
     const m=forge(far,s);
     m.turn('steel',[0,0,8],[0,0,d],d*.37,d*.45,18);
