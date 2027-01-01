@@ -1823,6 +1823,7 @@ export class FieldView3D implements BattleView {
       let bearing = mounts[i];
       const m = u.mounts[i]!, def = m.moduleId ? MODULE_BY_ID.get(m.moduleId) : undefined;
       const drive = rig.turrets[i];
+      if(m.firedTubes!==undefined)rig.syncRack(i,m.firedTubes,m.cooldown);
       // Hold the firing order until the latest round's tail clears the
       // lip. A jet locks a single rail to its wing during ejection so a
       // banking pass cannot sweep the captive missile across the keel.
@@ -2826,7 +2827,7 @@ export class FieldView3D implements BattleView {
           && p.sx !== undefined && p.sy !== undefined && (p.shot === undefined || !this.shotBarrels.has(p.shot));
         const salvoIndex = p.moduleId === 'barrage' && p.shot !== undefined ? p.id - p.shot : -1;
         const bi = salvoIndex >= 0 && rig ? barrageTube(rig, p.mount!, salvoIndex >> 1)
-          : cell?.tube ?? (p.shot !== undefined ? this.shotBarrels.get(p.shot) : undefined)
+          : cell?.tube ?? p.rackTube ?? (p.shot !== undefined ? this.shotBarrels.get(p.shot) : undefined)
           ?? (resumedStore ? (this.shotN.get(key) ?? 0) % (rig?.muzzleCount?.(p.mount!) || 1) : undefined)
           ?? (booster && rig ? rig.nextBarrel(p.mount!) : this.lastBarrel.get(key) ?? 0);
         const tip = rig?.muzzleWorld(p.mount!, _v3, bi);

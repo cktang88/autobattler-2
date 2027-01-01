@@ -74,6 +74,8 @@ export interface MountState {
   target: number;
   /** shots left in the magazine (weapons with a magazine only) */
   ammo?: number;
+  /** Cells emptied in this rack cycle, including rounds already lost in flight. */
+  firedTubes?: number;
   /** true while the magazine reloads */
   reloading?: boolean;
 }
@@ -195,6 +197,8 @@ export interface SimProjectile {
   mount?: number;
   /** Render metadata. Pellets share one discharge. Secondary fragments originate at the split. */
   shot?: number;
+  /** Zero-based cell of a multi-round rocket or missile rack. */
+  rackTube?: number;
   aimUnit?: number;
   /** Current guidance lock. A jammed seeker flies on to its last fix. */
   target?: number;

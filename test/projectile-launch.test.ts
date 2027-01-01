@@ -155,6 +155,17 @@ test('a posed shooter with a culled footprint still cycles the slide and fires f
   assert.equal(view.muzzleQueue.length,1);
 });
 
+test('joining after five MLRS tubes have launched keeps the remaining seven individual ejectors',()=>{
+  const {view,fire,launches}=scene();
+  view.shotBarrels.clear();
+  view.bu.get(1).rig.nextBarrel=()=>assert.fail('inferred a cell from visible rounds');
+  for(let rackTube=5;rackTube<12;rackTube++){
+    const shot=80+rackTube;
+    fire({...projectile('rocket','mlrs',shot),shot,rackTube});
+  }
+  assert.deepEqual(launches.map(l=>l[2]),[13,14,15,16,17,18,19]);
+});
+
 test('a rocket salvo shares the first flash tube then advances the rack, including launch pitch', () => {
   const { launches, fire } = scene();
   const a = projectile('rocket','rockets'), b = projectile('rocket','rockets',12);

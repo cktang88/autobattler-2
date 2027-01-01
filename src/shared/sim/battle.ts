@@ -2758,6 +2758,12 @@ export class Battle {
           ? {...def.cluster, damage: def.cluster.damage * (1 + I.ocMult)} : def.cluster,
         age: 0, tof: 0, v0: speed, vmax: speed, boost: 0, bow: 0, loft: 0, lofted: false,
       };
+      if ((kind === 'rocket' || kind === 'missile') && (def.burst ?? 1) > 1) {
+        // Pods share a trigger. Paired interceptors fire two independent
+        // triggers, decrementing burstLeft before the second launch.
+        p.rackTube = salvoN > 1 ? salvoK : def.burst! - w.burstLeft - 1;
+        m.firedTubes = p.rackTube + 1;
+      }
       if (kind === 'rocket') {
         // unguided rocket: ignites slow and burns faster (same flight time as a constant-speed round), leaves the
         // tube a little off line and bows back onto its impact point, lofting with range (not from aircraft)

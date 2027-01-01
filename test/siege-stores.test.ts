@@ -7,6 +7,8 @@ import { setFoundryEnabled } from '../src/client/foundry-mode.ts';
 import { frameDrive } from '../src/shared/frames.ts';
 import { CHASSIS_BY_ID, MODULE_BY_ID } from '../src/shared/parts.ts';
 import { DT } from '../src/shared/sim/types.ts';
+import { Battle } from '../src/shared/sim/battle.ts';
+import { installation, rangeTarget } from '../scripts/3d/arsenal.ts';
 
 // UnitLayer allocates a contact-shadow sprite during headless setup.
 const pen = new Proxy({}, {
@@ -23,6 +25,43 @@ function fit(chassis:string, slots:(string|null)[]){
   const mounts=CHASSIS_BY_ID.get(chassis)!.mounts.map((_,i)=>slots[i]??null);
   return {chassis,id:chassis,name:chassis,mobility:frameDrive(chassis),mounts};
 }
+
+test('a cold camera restores every pod from the launch count, even after earlier rounds are gone',()=>{
+  setFoundryEnabled(true);
+  const layer=new UnitLayer();
+  for(const id of ['rocketL','rockets','incendiary','mlrs','swarm','missilebattery','aamissile']){
+    const design=installation(id), slot=design.mounts.indexOf(id), def=MODULE_BY_ID.get(id)!;
+    const b=new Battle({seed:13,sides:[{designs:[],units:[]},{designs:[],units:[]}]});
+    b.spawnBlock(0,1,design,1,[{x:48,y:52}]);
+    b.spawnBlock(1,2,rangeTarget(id==='aamissile'),3,[{x:48,y:47-def.range!}]);
+    const station=b.units[0].mounts[slot], seen=new Map<number,number>();
+    const rig=layer.acquire(design,0), gun=rig.turrets[slot]!;
+    const count=gun.muzzles.length;
+    assert.equal(count,def.burst,id);
+    while(!b.done && b.tick<180 && seen.size<count){
+      b.step();
+      for(const p of b.projectiles)if(p.moduleId===id&&!seen.has(p.id)){
+        assert.equal(p.rackTube,seen.size,id);
+        seen.set(p.id,p.rackTube!);
+      }
+      if(!station.firedTubes)continue;
+      rig.restPose();
+      rig.syncRack(slot,station.firedTubes,station.cooldown);
+      // No local trigger events. Waiting on this tick must not clear
+      // the second interceptor tube while it waits for a firing window.
+      rig.update(.05);
+      rig.update(1);
+      assert.equal(gun.feed,seen.size/count,id);
+      assert.equal(rig.peekBarrel(slot),seen.size%count,id);
+    }
+    assert.equal(seen.size,count,id);
+    rig.syncRack(slot,count,0);
+    assert.equal(gun.feed,0);
+    assert.equal(rig.peekBarrel(slot),0);
+    layer.release(rig);
+  }
+  layer.dispose();
+});
 
 test('a ripple hides only the departing round, then reloads the cassette without moving the launch points',()=>{
   setFoundryEnabled(true);

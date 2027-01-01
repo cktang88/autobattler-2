@@ -485,6 +485,7 @@ export class Rig {
   private bank = 0;
   /** per template node: seconds until a fired launcher's ammunition (Turret.ammo) shows again */
   private ammoT = new Map<number, number>();
+  private cassetteNodes?: number[];
   /** Per-airframe copies. A bay follows the simulation's home rearm
    * gate, independent of the cooldown on any other aircraft. */
   private bayPayload?: THREE.Object3D[];
@@ -823,6 +824,32 @@ export class Rig {
       o.scale.setScalar(1e-4); o.updateMatrix();
     }
     this.ammoT.set(k, Math.max(0.3, sec));
+    this.dirty = true;
+  }
+  /** Restore the actual magazine even if the trigger was before a
+   * replay seek, a camera cut or an off-screen interception. The rack
+   * uses simulation cooldown, so pausing cannot reload an empty pod. */
+  syncRack(i: number, fired: number, cooldown: number): void {
+    const tu = this.turrets[i], ammo = tu?.ammo;
+    if (!tu || !ammo?.userData.ripple) return;
+    const k = (this.cassetteNodes ??= [])[i] ??= this.tpl.nodes.findIndex(n=>n.src===ammo);
+    if (k < 0) return;
+    const o = this.objs[k]!;
+    this.ammoT.delete(k);
+    o.userData.rippleMount = undefined;
+    const n = tu.muzzles.length;
+    const used = cooldown <= .24 ? 0 : Math.min(n,fired);
+    this.barrel[i] = used;
+    tu.feed = used/n;
+    const ram = ammo.userData.ram ?? 0;
+    const u = used ? 0 : Math.max(0,cooldown)/.24;
+    const x = ammo.position.x - ram*u*u*(3-2*u);
+    const hidden = used === n || (!used && u>0 && !ram);
+    if (o.position.x === x && (o.scale.x<.001) === hidden) return;
+    o.position.x = x;
+    if (hidden) o.scale.setScalar(1e-4);
+    else o.scale.copy(ammo.scale);
+    o.updateMatrix();
     this.dirty = true;
   }
   /** number of barrel tips / tubes on mount i */
