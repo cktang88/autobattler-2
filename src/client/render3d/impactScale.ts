@@ -7,6 +7,22 @@ export function contactPower(calibre: number, blast: number): number {
   return Math.min(2.8, .47 * calibre + .53 * energy * energy);
 }
 
+/** Permanent mark left by one body. A large feed or a multi-tube
+ * launcher can produce an impressive flash while each penetrator
+ * leaves only a small pit. Energy already belongs to this single round.
+ * Use receiver size as a modest bore correction, never a second yield. */
+export function projectileScar(def: ModuleDef, size: number, energy: number, fragment = false) {
+  if (!(energy > 0) || def.visual === 'emp' || (def.category === 'bomb' && def.stun)) return 0;
+  // The darts and submunitions fit inside a shared envelope. Barrage
+  // instead expels six full-calibre shells through three separate tubes.
+  const split = fragment ? def.cluster?.count : def.projectile === 'bullet' || def.category === 'bomb'
+    ? def.pellets : undefined;
+  const calibre = Math.sqrt(Math.max(0, size) / Math.max(1, split ?? 1));
+  const mark = .027 + .068 * calibre + .0158 * Math.sqrt(energy);
+  // At the largest scales most excess damage passes into the hull.
+  return mark <= .52 ? mark : .62 - .01 / (mark - .42);
+}
+
 // Splash already measures a radius. Apply only a fraction of the energy
 // correction to flame and smoke so a heavy shell doesn't hide the battle.
 // Callers retain the unmodified simulation radius for the damage indicator.

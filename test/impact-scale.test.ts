@@ -2,7 +2,27 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { MODULES, MODULE_BY_ID } from '../src/shared/parts.ts';
 import { ordnanceScale } from '../src/client/render3d/ordnance.ts';
-import { burstRadius, contactPower, opticalScar, plateCharge } from '../src/client/render3d/impactScale.ts';
+import { burstRadius, contactPower, opticalScar, plateCharge, projectileScar } from '../src/client/render3d/impactScale.ts';
+
+test('armor shows individual penetrators, never hot holes from an electrical field',()=>{
+  function mark(id:string, energy?:number, fragment=false) {
+    const def=MODULE_BY_ID.get(id)!;
+    return projectileScar(def,ordnanceScale(def).size,energy??def.damage!,fragment);
+  }
+  for(const id of ['stuncluster','stunbomb','empbomb','empcannon'])assert.equal(mark(id),0,id);
+  assert.ok(mark('mortar')>0); // blast stun is still a physical hit
+  assert.ok(mark('mg')<mark('autocannon'));
+  assert.ok(mark('avenger')>mark('autocannon'));
+  assert.ok(mark('avenger')<.70*mark('cannon'));
+  assert.ok(mark('siege240')>mark('cannon'));
+  assert.ok(mark('heavybomb')>mark('bombs'));
+  assert.ok(mark('clusterbombs')<mark('barrage'));
+  assert.ok(mark('clusterhow',60,true)<.7*mark('cannon'));
+  assert.ok(mark('clusterhow',60,true)<mark('clusterhow',60,false));
+  assert.ok(mark('flechette')<.75*mark('autocannon'));
+  assert.ok(mark('tactnuke',2500)>mark('tactnuke',1500));
+  assert.equal(mark('cannon',0),0);
+});
 
 test('a focusing cutter deepens its burn and field effects cannot punch molten holes',()=>{
   const scar=(id:string,charge=0,hp=7000)=>opticalScar(MODULE_BY_ID.get(id)!,hp,charge);

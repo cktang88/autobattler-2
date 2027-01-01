@@ -65,7 +65,7 @@ import { WreckHardware } from './wreckHardware.ts';
 import { UnitLayer, setShimmerTime, teamHullRgb, templateKey, type Look, type Rig } from './units-adapter.ts';
 import { prepareWeapon } from '../proto3d/weapons3d.ts';
 import { BeamProfile, beamDuration } from './beamChannels.ts';
-import { burstRadius, contactPower, opticalScar, plateCharge } from './impactScale.ts';
+import { burstRadius, contactPower, opticalScar, plateCharge, projectileScar } from './impactScale.ts';
 import { fuelFlight, fuelImpact, onNozzle, plasmaFlight, plasmaImpact, boltFlight, boltRelease, boltHue, pulseFlight, pulseHue } from './thermalJets.ts';
 import { Fx3D, RAMPS, SHELL_PAT, type MuzzleKind, type ShellLook, type TrailKind, type WispKind } from './fx3d.ts';
 import { Overlay, rgb } from './ui3d.ts';
@@ -4774,8 +4774,10 @@ export class FieldView3D implements BattleView {
           hit.radius=Math.min(1.45,.32+.57*s);
           const p=plate ? hit.socket.attach(v.rig,plate) : hit.socket.impact(v.rig,e.x,yh,e.y,tdx,tdz,imp?.slope);
           e={...e,x:p.x,y:p.z}; yh=p.y;
-          if(e.damage>0)(v.damage??=new HullDamage()).strike(v.rig,hit.socket,this.rt*DT,
-            Math.min(.62,.085+.225*s),st.fam==='plasmaOrb'||st.fam==='plasma');
+          const fragment = st.def?.cluster && e.splashRound !== undefined && this.projRec.get(e.splashRound)?.bomblet;
+          const mark = st.def && e.damage > 0 ? projectileScar(st.def, st.s, st.energy, !!fragment) : 0;
+          const burn = st.fam === 'plasmaOrb' || st.fam === 'plasma' || !!st.def?.fireField || !!st.def?.burn;
+          if (mark) (v.damage ??= new HullDamage()).strike(v.rig, hit.socket, this.rt * DT, mark, burn);
         }
         if (this.hitBudget <= 0) break;
         if(!bodyOutside)this.hitBudget--;
