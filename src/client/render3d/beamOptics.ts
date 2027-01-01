@@ -38,6 +38,7 @@ vec3 projector(vec2 uv, vec2 dir, vec3 hue, float family, float seed,
   float collar=gauss(r/(.49+.16*pulse));
   light+=plasma*collar*(.045+.23*cover+.082*open);
   if(air>.003){
+    float u=max(.0,forward);
     float back=gauss(across/(.173+.25*u));
     float knot=gauss((u-.26-.19*pulse)/(.31+.3*pulse))*gauss(across/(.12+.35*px));
     light+=air*(plasma*.14*back + hot*knot*.29);
