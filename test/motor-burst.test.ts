@@ -16,7 +16,7 @@ function burst(id:string, air:boolean, boost:number, angle:number, contact:'side
   };
   const blasts:Parameters<Fx3D['explosion']>[]=[], scorches:number[][]=[];
   const fx=Object.assign(Object.create(Fx3D.prototype),{
-    ...emitters,emitters,brands,proj:{hdr:1},trauma:0,pools:{add:()=>{}},rings:{add:()=>{}},wake:{add:()=>{}},
+    ...emitters,emitters,biome:'basin',brands,proj:{hdr:1},trauma:0,pools:{add:()=>{}},rings:{add:()=>{}},wake:{add:()=>{}},
     spill:()=>{},puff:()=>{},tongue:()=>{},addScorch:(...p:number[])=>scorches.push(p),aoeRing:(...p:number[])=>rings.push(p),
     explosion(...p:Parameters<Fx3D['explosion']>){blasts.push(p); Fx3D.prototype.explosion.call(this,...p);},
   });
