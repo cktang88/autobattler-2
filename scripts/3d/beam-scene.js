@@ -66,7 +66,9 @@ window.lineup=(id,seed,{hull,enemy,timing='fire',level=1}={})=>{
   const chassis=fit.chassis;
   const status={target:0,groups:[
     {side:0,chassis,mounts:fit.mounts,level,x:48,y:52},
-    {side:1,chassis:defender.chassis,mounts:defender.mounts,x:48,y:52-gun.range-5},
+    // Give the aircraft room to reach speed before crossing its drop
+    // point. A strafing pass from six cells starts over the target.
+    {side:1,chassis:defender.chassis,mounts:defender.mounts,x:48,y:52-(gun.category==='bomb'?29:gun.range+5)},
   ]};
   // The final impact must advance in real game time after the casualty.
   if(timing==='kill')status.groups.push({side:1,chassis:'warden',mounts:['hmg'],x:5,y:5});

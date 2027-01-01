@@ -5,10 +5,10 @@
 // auras -> projectiles -> bookkeeping -> end check.
 
 import { aboveStop, clearBearing, insideOrbit, laneOpen, raceBearing, slewRace, stationLanes, withinSaddle, wristBearing, type FireLanes } from './fireControl.ts';
-import { artilleryRise, BOMB_FALL, cruiseLoft } from './artillery.ts';
+import { artilleryRise, bombDrift, cruiseLoft, descent, fallTime, type BombFlight } from './artillery.ts';
 import { mechLoad, slewStep } from '../mechLoad.ts';
 import { prismFan, prismFraction } from './prism.ts';
-import { advanceBank, flightBank, type FlightBank } from './flightBank.ts';
+import { advanceBank, flightBank, flyHeight, type FlightBank } from './flightBank.ts';
 import { Overflight } from './overflight.ts';
 import { laneHeights, laneLayer, type BoreOrbit, type Elevation, type MountStops, type Saddle, type Sweep } from './lanes.ts';
 import { CHASSIS, CHASSIS_BY_ID, MOBILITY_BY_ID, MODULE_BY_ID } from '../parts.ts';
@@ -83,7 +83,7 @@ const AURA_EVERY = 0.5;
 const AURA_SHIELD_HP = 0.5;
 const HEAL_EVENT_EVERY = 0.3;
 const CRUSH_EVERY = 0.3;
-const BOMB_ALT = 1.5; // cells: height bombs start falling from
+const AIR_ARC_ALT = 1.5; // nominal origin for airborne grenade launchers
 /** jets keep at least this share of their combined radius apart (soft: JET_SEP_SOFT of the overlap per tick) */
 const JET_SEP = 0.55;
 /** ... and a giant / titan bomber (size 4+) keeps a wider berth: its wings reach far past its hit radius, and two of
@@ -104,9 +104,6 @@ const MIN_SEP = 0.75;
 // Kept separate from hit radii, splash, melee reach and enemy collisions.
 const LANE_GAP = .86;
 const JET_SEP_SOFT = 0.5;
-/** a flyer releases bombs at a target inside this cone ahead of its nose (bombs keep the plane's forward speed, so
- *  they're dropped short of the target and carry on to it); straight overhead always counts */
-const BOMB_CONE = 0.6; // rad
 const CRUSH_DMG = 14; // per size of the crusher, per contact pulse
 /** Drive handling (see steer). A ground unit whose move points more than REVERSE_ANGLE off its facing backs up (at
  *  stats.reverse x speed) when the move is short (<= REVERSE_DIST cells: a kiting step, a nudge into place); on a
@@ -297,8 +294,8 @@ interface Wpn {
   /** The waist has one world bearing. On a limited wrist the motor
    * controls travel relative to that bearing, including through a turn. */
   drive?: { step:number; acceleration:number; waist:number; centered:boolean; joint?:Saddle };
-  /** bomb on a flyer: aimed by flying at the target (bay follows the hull), reach includes the forward throw */
-  bomb: boolean;
+  /** Gravity station measured from its loaded shoes, including cruise altitude. */
+  bomb?:[height:number,span:number];
   /** only reloads over its own deploy zone (bomb bays: a bomber flies home to rearm, see needsResupply) */
   resupply: boolean;
   /** launcher battery (rocket racks, missile pods with 4+ tubes): the whole burst leaves at once as a salvo */
@@ -409,6 +406,8 @@ interface Internal {
   lx1: number;
   ly1: number;
   strafeT: number;
+  /** Cruise fraction while recovering from a missed pass. */
+  runThrottle?:number;
   /** turn direction of a jet's loop back to its target (+1 / -1), flipped every pass (figure-eight runs) */
   loopDir: number;
   /** bomber heading home to rearm: set once every bay is empty, cleared once every bay is full again */
@@ -977,7 +976,9 @@ export class Battle {
       // ground: aimed by the turret, real flight time, its own range (a standoff jet circles and keeps firing it)
       if (isWeapon && def.projectile==='arc' && !stats.flying) mounts[mounts.length-1].arcSpeed=def.projectileSpeed;
       const bombBay = isWeapon && def.projectile === 'arc' && stats.flying && !!def.resupply;
-      const range = (def.range ?? 0) * (melee ? 1 : stats.rangeMult) + (bombBay ? stats.speed * BOMB_FALL : 0);
+      const bomb:Wpn['bomb']=bombBay ? stops?.bay?.[mounts.length-1] ??
+        [flyHeight(stats.size,design.mobility==='jet')+.25,0] : undefined;
+      const range = (def.range ?? 0) * (melee ? 1 : stats.rangeMult) + (bomb ? stats.speed * fallTime(bomb[0]) : 0);
       const w: Wpn = {
         lanes: melee || bombBay ? undefined : lanes[mounts.length - 1],
         up: stops?.up?.[mounts.length - 1],
@@ -989,7 +990,7 @@ export class Battle {
         salvo: isWeapon && (def.burst ?? 1) > 1 && (def.projectile === 'rocket' || (def.projectile === 'missile' && (def.burst ?? 1) >= 4)),
         salvoLeft: 0, salvoK: 0, salvoN: 0, salvoTimer: 0, ripple: (def.burst ?? 1) >= 8 ? 1 : 2, salvoTgt: -1, salvoAx: 0, salvoAy: 0, salvoPts: [], salvoWait: false, resvTgt: -1, resvEst: 0, split: [],
         okHold: 0, spin: 0, rampT: -1, rampStart: 0, rampLast: 0, lastFire: -1e9, ocShot: -1, readyT: 1e9,
-        bomb: bombBay, resupply: isWeapon && !!def.resupply,
+        bomb, resupply: isWeapon && !!def.resupply,
         spread: (def.spread ?? 0) * (stats.spreadMult ?? 1),
         traverse: turretTurnRate(def),
         dps: isWeapon ? Math.max(1e-3, weaponDps(def)) : 0,
@@ -1072,7 +1073,7 @@ export class Battle {
       hl: hk * stats.fh, hw: hk * stats.fw, capR: hk * Math.min(stats.fw, stats.fh), capS: hk * Math.abs(stats.fh - stats.fw),
       capAcross: stats.fw > stats.fh, bound: boundOf(stats.fw, stats.fh, stats.size), mass: stats.isStatic ? 1e6 : stats.size * stats.size * (cfg.stance === 'holdPos' ? HOLDPOS_MASS : 1), dmgMult: lm,
       speed: stats.speed, turn: stats.turn,
-      bank: stats.flying && stops?.up ? flightBank(heading,stops.height??2.3,design.mobility==='jet') : undefined,
+      bank: stats.flying && (stops?.up || stops?.bay) ? flightBank(heading,stops.height??2.3,design.mobility==='jet') : undefined,
       strafe: traits.includes('strafe'), evasive: traits.includes('evasive'),
       canLeap: traits.includes('leap'), crush: traits.includes('crush'), aura: traits.includes('repairAura'),
       reverse: stats.reverse ?? 1, standoff: 0, omni: traits.includes('omni'), pivot: traits.includes('pivot'), arc: !stats.flying && !!MOBILITY_BY_ID.get(design.mobility)?.arc,
@@ -1668,8 +1669,9 @@ export class Battle {
       return;
     }
     if (I.trigA !== u.angle) { I.trigA = u.angle; I.cosA = Math.cos(u.angle); I.sinA = Math.sin(u.angle); }
-    this.mpx = u.x + I.cosA * w.ox - I.sinA * w.oy;
-    this.mpy = u.y + I.sinA * w.ox + I.cosA * w.oy;
+    const side=w.bomb && I.bank ? w.oy*I.bank.cos + (w.bomb[0]-I.bank.level)*I.bank.sin : w.oy;
+    this.mpx = u.x + I.cosA * w.ox - I.sinA * side;
+    this.mpy = u.y + I.sinA * w.ox + I.cosA * side;
   }
 
   private inRange(u: SimUnit, w: Wpn, t: SimUnit, mult: number): number {
@@ -1806,7 +1808,7 @@ export class Battle {
 
   /** Does this weapon's closest / farthest pick weigh turning time (see FAST_TRAVERSE)? */
   private turnAware(w: Wpn): boolean {
-    return w.bomb || w.def.spinal != null || w.traverse < FAST_TRAVERSE;
+    return !!w.bomb || w.def.spinal != null || w.traverse < FAST_TRAVERSE;
   }
 
   /** Turn-aware tie-break of a closest / farthest pick: among the gathered candidates (candJ/candS/candD, nc of them;
@@ -2051,7 +2053,11 @@ export class Battle {
         continue;
       }
       if (m.cooldown > -DT && !(w.resupply && m.reloading && !this.overHome(u))) m.cooldown -= DT * (1 - u.slow) * (I.fireRate + I.rateAura) * (w.def.spinUp ? SPIN_MIN + (1 - SPIN_MIN) * w.spin : 1);
-      if (m.reloading && m.cooldown <= 1e-9) { m.reloading = false; m.ammo = w.def.magazine; }
+      if (m.reloading && m.cooldown <= 1e-9) {
+        m.reloading = false;
+        m.ammo = w.def.magazine;
+        if(w.bomb)w.burstLeft=0; // replace a partial stick on the rack at home
+      }
       if (m.cooldown <= 1e-9 && !m.reloading) w.readyT++; // (firing resets it, see fireImpl)
       // tactical reload: a partly spent clip refills once the unit has had nothing to shoot for TACTICAL_RELOAD s, so
       // every engagement opens with the full burst (bomb bays still rearm only over home, see needsResupply)
@@ -2100,6 +2106,18 @@ export class Battle {
       // [mount origins] the turret aims from its own mount point
       this.mountAt(I, w);
       const mx = this.mpx, my = this.mpy;
+      // A bay can pass its entire release window between target scans.
+      // Check the footprint below the free-flight path every ready tick.
+      let drop=false;
+      if(w.bomb && this.tick>=I.bombGate && u.disarm<=0 &&
+         (w.burstLeft>0 ? w.burstTimer<=2*DT : !m.reloading && m.cooldown<=1e-9)){
+        const contact=this.bombTarget(I,w,m.target,mx,my);
+        if(contact>=0){
+          drop=true;
+          m.target=contact;
+          t=units[contact];
+        }
+      }
       if (t) {
         const p = this.aimPoint(I, w, t, mx, my);
         ax = p.x; ay = p.y;
@@ -2185,9 +2203,7 @@ export class Battle {
         w.blockedRange=Math.hypot(ax-u.x,ay-u.y)*(u.stats.size>=4 ? .86 : 1);
       }
       const laid=Math.abs(motorError??angDiff(m.angle,want)) < AIM_TOLERANCE;
-      const onTarget = !busy && !w.masked && (w.bomb
-        ? !!t && (Math.abs(angDiff(u.angle, want)) < BOMB_CONE || Math.hypot(t.x - u.x, t.y - u.y) < 1.5)
-        : laid);
+      const onTarget = !busy && !w.masked && (w.bomb ? drop : laid);
       if (m.transmission && (!onTarget || t?.id !== m.transmission.target || I.leapT >= 0)) m.transmission = undefined;
       if (m.focus !== undefined) {
         if (!onTarget || !t || t.id !== w.rampT || I.leapT >= 0) m.focus = undefined;
@@ -2206,11 +2222,9 @@ export class Battle {
         // ground. Never drop a live AA burst through the rotor deck.
         if (!t && (!w.hitG || this.masked(u,w,t,w.aimX,w.aimY))) { w.burstLeft=0; continue; }
         if (w.burstTimer <= 0 && !busy && (!t || onTarget)) {
-          // bombs: the rest of the load also respects the stick spacing and the overkill tally (hold it while the
-          // bombs already falling will finish this target; the run carries the plane onto the next one)
-          if (w.bomb && this.tick < I.bombGate) continue;
-          // the bombs already falling will finish this one: put the rest of the stick on another target along the run
-          if (w.bomb && t && this.doomed(t.id) && this.bombRetarget(I, w, m, t)) continue;
+          // A stick walks along this run. Never chase a lost contact
+          // with the next bomb or empty the rack on a stale coordinate.
+          if (w.bomb && !drop) continue;
           // overkill: the rest of the burst goes to another target (the barrel slews onto it first), or waits while the
           // rounds already in flight are expected to finish this one
           if (!w.bomb && t && this.overkillHold(I, w, m, t)) continue;
@@ -2277,9 +2291,6 @@ export class Battle {
       if (t && m.cooldown <= 1e-9 && u.disarm <= 0 && onTarget && I.leapT < 0 && !(w.bomb && this.tick < I.bombGate)) {
         // overkill: rounds already in flight are expected to finish this target -- switch to another one, or hold
         // the shot until they land (the target dies, or survives and incoming drops so we fire after all)
-        // bombs: a doomed target hands the stick to another one along the run; with none, drop anyway (the blast
-        // still catches what's around it, and bays held back would keep a bomber circling under the guns)
-        if (w.bomb && this.doomed(t.id) && this.bombRetarget(I, w, m, t)) continue;
         // A round in flight is a prediction. An active beam stays on
         // until actual destruction, even when that round might finish it.
         if (m.focus === undefined && !w.bomb && this.doomed(t.id) && this.tick >= w.okHold) {
@@ -2345,7 +2356,7 @@ export class Battle {
     if (vx * vx + vy * vy < 1e-4) return p;
     const u = I.u;
     let tof: number;
-    if (w.bomb) tof = BOMB_FALL; // bombs fall a fixed time
+    if (w.bomb) tof = this.dropTime(I,w,T);
     else {
       // |d + v t| = s t  ->  (v.v - s^2) t^2 + 2 (d.v) t + d.d = 0
       const s = w.def.projectileSpeed ?? 15;
@@ -2421,14 +2432,47 @@ export class Battle {
     this.curSrc = this.dmgSrc = -1;
   }
 
-  /** A bomb bay laid on a doomed target: switch it to another target it can take on this run (true), or keep it
-   *  (false: nothing else around, so the bomb goes on the doomed one anyway). */
-  private bombRetarget(I: Internal, w: Wpn, m: MountState, t: SimUnit): boolean {
-    const c = this.pickTarget(I, w, 1);
-    if (c < 0 || c === t.id) return false;
-    m.target = c;
-    w.retarget = RETARGET_EVERY;
-    return true;
+  private bayHeight(I:Internal,w:Wpn) {
+    const h=w.bomb![0], b=I.bank;
+    return (I.u.flightLift??0)+(b ? b.level+(h-b.level)*b.cos-w.oy*b.sin : h);
+  }
+
+  private dropTime(I:Internal,w:Wpn,T:Internal) {
+    // Aim for the deck below the sensor mast, not the road beneath
+    // the footprint. A high overflight adds real time to the approach.
+    const roof=T.stops?.section?.[1];
+    return fallTime(this.bayHeight(I,w)-(roof===undefined ? .45 : roof*.86));
+  }
+
+  private bombTarget(I:Internal,w:Wpn,preferred:number,mx:number,my:number) {
+    const u=I.u, speed=Math.hypot(I.lvx,I.lvy);
+    if(I.rearming || (I.strafe && speed<.1))return -1;
+    const side=u.side===0 ? 1 : 0;
+    const travel=fallTime(this.bayHeight(I,w));
+    const reach=(speed+6)*travel+MAX_RADIUS+2;
+    if(!this.anyIn(side,mx-reach,mx+reach,my-reach,my+reach))return -1;
+    // Centre a pair across the mark, half the ripple interval before
+    // and after crossing. The rest of a stick may wait for the next pass.
+    const pair=!w.burstLeft && (w.def.burst??1)>1;
+    const lead=(.51+(pair ? .5*BOMB_STAGGER : 0))*DT;
+    let best=-1,score=Infinity;
+    for(let i=0;i<this.liveN[side];i++){
+      const id=this.liveIdx[side][i],t=this.units[id];
+      if(!t.alive || t.flying || Math.abs(t.x-mx)>reach || Math.abs(t.y-my)>reach ||
+         !this.visible(u,t) || this.doomed(id))continue;
+      const T=this.ints[id],time=this.dropTime(I,w,T);
+      const vx=I.lvx-T.lvx,vy=I.lvy-T.lvy;
+      const dx=t.x-mx-vx*time,dy=t.y-my-vy*time;
+      // Wait while the next release tick will put the stick closer.
+      if(dx*vx+dy*vy>lead*(vx*vx+vy*vy))continue;
+      const d2=dx*dx+dy*dy;
+      const tolerance=T.radius*.78+(w.def.splash??0)*.48;
+      if(d2>tolerance*tolerance)continue;
+      if(id===preferred)return id;
+      const error=d2/(tolerance*tolerance);
+      if(error<score){score=error;best=id;}
+    }
+    return best;
   }
 
   /** Overkill check for the follow-up rounds of a burst: rounds already in flight are expected to kill `t`. Returns
@@ -2552,10 +2596,10 @@ export class Battle {
     // [mount origins] shots leave the muzzle: mount point + barrel direction * muzzle reach
     this.mountAt(I, w);
     const px = this.mpx, py = this.mpy;
-    const aim = Math.atan2(ay - py, ax - px);
+    const aim = w.bomb ? u.angle : Math.atan2(ay - py, ax - px);
     // In a vertical pass the horizontal projection of the barrel can
     // shrink to zero. Never start beyond the aim point and shoot backwards.
-    const reach = Math.min(w.muz, .85 * Math.hypot(ax-px,ay-py));
+    const reach = w.bomb ? 0 : Math.min(w.muz, .85 * Math.hypot(ax-px,ay-py));
     let mx = px + Math.cos(aim) * reach;
     let my = py + Math.sin(aim) * reach;
     const fire: Extract<BattleEvent, { t: 'fire' }> | undefined = salvoK === 0 ? { t: 'fire', unit: u.id, mount: mi, moduleId: def.id, x: mx, y: my, angle: aim, aimX: ax, aimY: ay, target:t?.id } : undefined;
@@ -2736,22 +2780,43 @@ export class Battle {
         tx = ax - s * e1 + c * e2;
         ty = ay + c * e1 + s * e2;
       }
-      // bombs: dropped from the flyer's own position, falling from its altitude in ~0.5s
       const bomb = w.bomb;
       // Lay a single bore onto the actual dispersed trajectory. A shotgun
       // or a salvo instead keeps the center of its pattern on the target.
       if (fire && pellets === 1 && salvoN === 1 && !bomb && kind !== 'flame') {
         fire.aimX = tx; fire.aimY = ty;
       }
-      const ox = bomb ? u.x : mx, oy = bomb ? u.y : my;
+      let ox=mx,oy=my,drop:BombFlight|undefined;
+      if(bomb && t){
+        const time=this.dropTime(I,w,this.ints[t.id]);
+        const rail=bomb[1]*(k<pellets/2 ? -.5 : .5);
+        ox-=s*rail*(I.bank?.cos??1);
+        oy+=c*rail*(I.bank?.cos??1);
+        const height=this.bayHeight(I,w)-rail*(I.bank?.sin??0);
+        const vx=I.lvx,vy=I.lvy;
+        drop={height,time,vx,vy,heading:u.angle};
+        // When a fast pursuer is following the fuselage, hold course
+        // long enough to carry it under the released bombs.
+        if(!k && I.strafe && t.stats.speed>3 && this.ints[t.id].goal===u.id)I.strafeT=Math.max(I.strafeT,time);
+        // Small control vanes trim the release error. Even a maximum
+        // correction cannot take more than 12% off the forward throw.
+        // Retain the seeded dispersion, including the whole carpet.
+        const dx=ax-(mx+vx*time),dy=ay-(my+vy*time);
+        const trim=Math.min(.85,.12*time*Math.hypot(vx,vy),.5*time*time);
+        const miss=Math.hypot(dx,dy);
+        const adjust=Math.min(.8,trim/Math.max(.001,miss));
+        tx-=(1-adjust)*dx;
+        ty-=(1-adjust)*dy;
+      }
+      const height=drop?.height??(u.flying && kind==='arc' ? AIR_ARC_ALT : 0);
       const total = Math.max(0.3, Math.hypot(tx - ox, ty - oy));
       let ang = Math.atan2(ty - oy, tx - ox);
       // missile salvo: the pod throws its missiles out to either side on launch; they curve back in on the target
       if (salvoN > 1 && kind === 'missile') ang += ((salvoK + 0.5) / salvoN - 0.5) * 1.2 + (this.rng() - 0.5) * 0.35;
       const pierce = !!def.pierce;
       const p: Proj = {
-        id: this.nextProjId++, shot, aimUnit: t?.id, side: u.side, moduleId: def.id, kind: kind as Proj['kind'], x: ox, y: oy, z: bomb || (u.flying && kind === 'arc') ? BOMB_ALT : 0, z0: bomb || (u.flying && kind === 'arc') ? BOMB_ALT : 0, src: u.id, angle: ang, progress: 0,
-        vx: Math.cos(ang) * speed, vy: Math.sin(ang) * speed, speed: bomb ? total / BOMB_FALL : speed, dmg: raw, ap, splash: def.splash ?? 0, airBonus, air,
+        id: this.nextProjId++, shot, aimUnit: t?.id, side: u.side, moduleId: def.id, kind: kind as Proj['kind'], x: ox, y: oy, z:height, z0:height, src: u.id, angle: ang, progress: 0,
+        vx: drop?.vx??Math.cos(ang)*speed, vy: drop?.vy??Math.sin(ang)*speed, speed: drop ? total/drop.time : speed, dmg: raw, ap, splash: def.splash ?? 0, airBonus, air,
         target: kind === 'missile' && t ? t.id : -1, tx, ty, sx: ox, sy: oy, total, traveled: 0,
         aimHeight:strike>0 ? strike : undefined,
         maxDist: kind === 'flame' ? total : kind === 'missile' ? w.range * 1.8 : pierce ? w.range + 1 : total + 2,
@@ -2765,6 +2830,7 @@ export class Battle {
           ? {...def.cluster, damage: def.cluster.damage * (1 + I.ocMult)} : def.cluster,
         age: 0, tof: 0, v0: speed, vmax: speed, boost: 0, bow: 0, loft: 0, lofted: false,
       };
+      if(drop)p.drop=drop;
       if (kind === 'bullet' && pellets === 1 && (def.category === 'machinegun' || def.category === 'autocannon')) {
         p.belt = w.belt = (w.belt ?? 0) + 1;
         if (def.spinUp) p.rotary = w.spin;
@@ -3206,9 +3272,17 @@ export class Battle {
       if (p.kind === 'arc') {
         p.progress = Math.min(1, p.progress + (p.speed * DT) / p.total);
         const k = p.progress;
-        p.x = p.sx + (p.tx - p.sx) * k;
-        p.y = p.sy + (p.ty - p.sy) * k;
-        p.z = 4 * p.arcH * k * (1 - k) + p.z0 * (1 - k);
+        if(p.drop){
+          const {vx,vy,time,height}=p.drop;
+          const drift=bombDrift(k,!!MODULE_BY_ID.get(p.moduleId)?.pellets);
+          p.x=p.sx+vx*time*k+(p.tx-p.sx-vx*time)*drift;
+          p.y=p.sy+vy*time*k+(p.ty-p.sy-vy*time)*drift;
+          p.z=Math.max(0,height-descent(k*time));
+        }else{
+          p.x = p.sx + (p.tx - p.sx) * k;
+          p.y = p.sy + (p.ty - p.sy) * k;
+          p.z = 4 * p.arcH * k * (1 - k) + p.z0 * (1 - k);
+        }
         if (k >= 1) {
           this.groundBurst = true;
           this.splash(p.tx, p.ty, p.splash, p.dmg, p.ap, p.airBonus, p.side, false, p.moduleId, -1, true, p.fx, p.fxMult, p.cls, p.tx, p.ty, p);
@@ -3764,12 +3838,16 @@ export class Battle {
     // Until then keep closing (so a long-range gun alone doesn't park a brawler out of reach of its main guns);
     // after that, stop — there's no reason to close further unless melee or Charge.
     let engagedDps = 0, relevantDps = 0, relevantR = 0, relevantMelee = false;
-    // a hovering bomber with bombs aboard flies on over its ground goal: its guns are only for self-defence on the
-    // way (counting them parked a gun-armed grav bomber at machine-gun range, and its bays never got to drop)
-    const bombRun = I.airRole === 'bomber' && u.flying && !!goal && !goal.flying;
+    // A rotor can slow to a hover over the mark. Keep closing until
+    // the rack itself arrives, even while defensive guns are engaged.
+    if(I.airRole==='bomber' && goal && !goal.flying && this.nextBay(I)){
+      const T=this.ints[goal.id],t=goal===T.u ? Math.min(1.8,Math.hypot(goal.x-u.x,goal.y-u.y)/Math.max(.1,I.speed)) : 0;
+      this.steer(I,goal.x+T.lvx*t,goal.y+T.lvy*t,0,goal.id);
+      return;
+    }
     for (let mi = 0; mi < I.wpns.length; mi++) {
       const w = I.wpns[mi];
-      if (!w || w.heal > 0 || (bombRun && !w.resupply)) continue;
+      if (!w || w.heal > 0) continue;
       const tg = u.mounts[mi].target;
       if (!goal || this.canHit(w, goal)) { relevantDps += w.dps; relevantR = Math.max(relevantR, w.range); if (w.melee) relevantMelee = true; }
       // only guns that could hit the goal count (a flak gun on a passing jet must not park a cannon out of range)
@@ -4200,7 +4278,10 @@ export class Battle {
       const w = I.wpns[mi];
       if (!w || !w.resupply) continue;
       any = true;
-      if (I.u.mounts[mi].reloading) loading = true;
+      // Complete the current ripple before egress. If its first bomb
+      // sufficed, bring the spare home instead of circling for one shot.
+      if (w.burstLeft && this.tick<I.bombGate) empty=false;
+      else if (I.u.mounts[mi].reloading) loading = true;
       else empty = false;
     }
     if (!any) return false;
@@ -4264,15 +4345,29 @@ export class Battle {
     return I.u.angle;
   }
 
+  private nextBay(I:Internal) {
+    let next:Wpn|undefined;
+    for(let i=0;i<I.wpns.length;i++){
+      const w=I.wpns[i];
+      if(!w?.bomb)continue;
+      if(w.burstLeft)return w;
+      if(!I.u.mounts[i].reloading && !next)next=w;
+    }
+    return next;
+  }
+
   /** `hold`: a holdPos jet with nothing to chase, circling over its post (guns fire at whatever comes in reach) */
   private strafeMove(I: Internal, goal: SimUnit | null, hold = false): void {
     const u = I.u;
     let want: number;
     I.orbiting = false;
     let airspeed = I.speed * (1 - u.slow);
+    let throttle=1;
     const esc = hold ? null : this.jetEscort(I);
     if (esc?.thr) goal = esc.thr;
-    const margin = 1.5;
+    // The separation pass clamps a heavy bomber at its own radius.
+    // Start the out-turn with room to bank, before hitting that clamp.
+    const margin=I.airRole==='bomber' ? Math.max(1.5,I.radius+.5) : 1.5;
     if (u.x < margin || u.x > FIELD_W - margin || u.y < margin || u.y > FIELD_H - margin) {
       want = Math.atan2(FIELD_H / 2 - u.y, FIELD_W / 2 - u.x);
       I.strafeT = Math.max(I.strafeT, 0.2);
@@ -4324,6 +4419,22 @@ export class Battle {
       const dx = goal.x - u.x, dy = goal.y - u.y;
       const d = Math.sqrt(dx * dx + dy * dy);
       want = Math.atan2(dy, dx);
+      const bay=!goal.flying && I.airRole==='bomber' && this.nextBay(I);
+      const recover=bay && this.tick-I.bombGate>4*TICK_RATE;
+      if(bay && goal===this.units[goal.id]){
+        // Fly the loaded wing through the intercept. A centreline
+        // approach on a Superfortress can miss by a whole tank width.
+        const T=this.ints[goal.id],s=Math.max(.1,airspeed);
+        // |delta + v*t|² = (s*t + rackForward)² + rackSide².
+        // The rationalized root also works when the speeds match.
+        const a=s*s-T.lvx*T.lvx-T.lvy*T.lvy;
+        const b=s*bay.ox-dx*T.lvx-dy*T.lvy;
+        const c=d*d-bay.ox*bay.ox-bay.oy*bay.oy;
+        const den=b+Math.sqrt(Math.max(0,b*b+a*c));
+        const time=clamp(den>.0001 ? c/den : d/s,0,3.5);
+        const x=dx+T.lvx*time,y=dy+T.lvy*time;
+        want=Math.atan2(y,x)-Math.asin(clamp(bay.oy/Math.max(.1,Math.hypot(x,y)),-.6,.6));
+      }
       const pass = goal.flying ? this.flyby(I, this.ints[goal.id], d, want, airspeed) : undefined;
       if (pass !== undefined) {
         want = pass;
@@ -4333,15 +4444,23 @@ export class Battle {
         // overshoot distance. Bank clear instead of pushing the target.
         want = u.angle + I.loopDir;
       } else if (d < 1.2 || (d < 2.5 && Math.abs(angDiff(u.angle, want)) > 1.2)) {
-        I.strafeT = 1.1; // overshoot, then loop back
+        // Extend beyond the release distance before turning. Otherwise
+        // a short orbit puts the bomber *past* the mark on every lap.
+        I.strafeT=recover ? Math.min(6,(bay.range+airspeed/I.turn+goal.stats.speed*2)/Math.max(.1,airspeed-goal.stats.speed)) : 1.1;
         I.loopDir = -I.loopDir; // alternate the loop each pass: runs trace a figure eight over the target
         want = u.angle;
       } else {
         // a target inside the turning circle and off the nose can't be reached by turning toward it: the jet just
         // orbits it for good (a wide-turning gunless giant bomber circled a tank all battle). Fly on to open the
         // distance first, then loop back onto it
-        const diff = Math.abs(angDiff(u.angle, want)), loopR = I.speed / Math.max(0.3, I.turn);
-        if (diff > 0.35 && d < 2 * loopR * Math.sin(Math.min(diff, Math.PI / 2))) want = u.angle;
+        const diff = Math.abs(angDiff(u.angle, want));
+        if(recover && d<bay.range*1.7){
+          // Bleed airspeed in a tight bank to shorten both the turn
+          // radius and the distance carried during a low pass.
+          throttle=1-.68*clamp(diff*1.6,0,1)*clamp((1.7-d/bay.range)*2,0,1);
+        }
+        const loopR = airspeed*throttle / Math.max(0.3, I.turn);
+        if (diff > 0.35 && (!recover || diff<1.57) && d < 2 * loopR * Math.sin(Math.min(diff, Math.PI / 2))) want = u.angle;
         else if (diff > 2.4) want = u.angle + I.loopDir; // target behind: swing round in this pass's loop direction
       }
     } else {
@@ -4392,6 +4511,12 @@ export class Battle {
         want = dl-dr < .08*I.loopDir ? left : right;
         airspeed *= throttle;
       }
+    }
+    if(throttle!==1 || I.runThrottle!==undefined){
+      const old=I.runThrottle??1;
+      const next=clamp(throttle,old-DT,old+DT);
+      I.runThrottle=next<1 ? next : undefined;
+      airspeed*=next;
     }
     // a stunned jet can't steer but keeps gliding
     if (u.stun <= 0) u.angle = turnToward(u.angle, want, I.turn * DT);

@@ -5,6 +5,7 @@
 // run. Use makeRng(input.seed) only; iterate units in stable (array) order; no Date/Math.random.
 
 import type { Design, Placement, Side, UnitStats } from '../types.ts';
+import type { BombFlight } from './artillery.ts';
 
 export const TICK_RATE = 20; // ticks per second
 export const DT = 1 / TICK_RATE;
@@ -203,6 +204,8 @@ export interface SimProjectile {
   rotary?: number;
   /** Zero-based cell of a multi-round rocket or missile rack. */
   rackTube?: number;
+  /** Fixed at separation. Independent of the aircraft after release. */
+  drop?:BombFlight;
   aimUnit?: number;
   /** Current guidance lock. A jammed seeker flies on to its last fix. */
   target?: number;
