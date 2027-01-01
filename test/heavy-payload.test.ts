@@ -7,6 +7,7 @@ import { FieldView3D } from '../src/client/render3d/FieldView3D.ts';
 import { BlastExposure } from '../src/client/render3d/combatTiming.ts';
 import { batteryLane, doomsdayBlast, lightMotor, payloadWake, rocketMotor, spreadSalvo } from '../src/client/render3d/heavyPayload.ts';
 import { Fx3D } from '../src/client/render3d/fx3d.ts';
+import { MODULE_BY_ID } from '../src/shared/parts.ts';
 
 test('the sixteen battery paths separate after the tube and meet at the actual target', () => {
   const lanes=new Set<string>();
@@ -173,6 +174,32 @@ test('airborne missiles leave no ground light, shock ring or scorch mark',()=>{
   view.handleEvent({t:'explode',x:8,y:4,moduleId:'missilebattery',radius:.5,air:true},new Map());
   assert.ok(flames.length>0 && flames.every(f=>f[0]===9 && f[1]>=6 && f[2]===3));
   assert.equal(stains.length+bands.length,0);
+});
+
+test('low armor catches artillery and battery charges while genuine misses still break the ground',()=>{
+  for(const moduleId of ['mortar','howitzer','barrage','firebomb','grenade','clusterhow','missilebattery','doomsday']){
+    const def=MODULE_BY_ID.get(moduleId)!;
+    const radius=def.cluster?.splash??def.splash!;
+    for(const surface of ['roof','side','soil']){
+      const {fx,stages,bands}=recorder();
+      const plate=surface==='soil'?null:{x:7,y:.08,z:4,nx:1,nz:0,top:surface==='roof',unit:1};
+      let scorch=0,geysers=0;
+      fx.scorchMark=()=>{scorch++};
+      fx.dirtGeyser=()=>{geysers++};
+      fx.warheadHit=()=>{};
+      fx.explosion=(...args)=>{if(!args[8])scorch++};
+      fx.pop=(_x,_y,_z,_r,_ramp,mark=true)=>{if(mark)scorch++};
+      const view=Object.assign(Object.create(FieldView3D.prototype),{
+        fx,offscreen:()=>false,impactFor:()=>plate,directImpact:()=>plate,
+      });
+      view.handleEvent({t:'explode',moduleId,x:8,y:4,radius,
+        ...(plate && moduleId==='missilebattery'?{round:7,unit:1}:{splashRound:7})},new Map());
+      for(const stage of stages)stage();
+      assert.equal(scorch>0,!plate,moduleId+' '+surface);
+      if(plate)assert.equal(geysers,0,moduleId);
+      if(moduleId!=='grenade')assert.deepEqual(bands[0].slice(0,4),[8,0,4,radius]);
+    }
+  }
 });
 
 test('a strategic strike anchors on armour while the danger zone retains its true position and radius',()=>{

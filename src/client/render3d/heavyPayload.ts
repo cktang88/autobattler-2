@@ -244,7 +244,7 @@ export function salvoHit(fx: Fx3D, x: number, y: number, z: number, missile: boo
   add.emit(x,cy,z,0,0,0,.084,s*1.8,s*.49,0,0,0,10,hot,h);
   if (!air) {
     spill(x,cy,z,2.88*s,.32,RAMPS.blastSpill,h*.55);
-    if (y<.36) fx.scorchMark(x,z,s*.51);
+    if (!incoming && y<.36) fx.scorchMark(x,z,s*.51);
   }
   // Point the visible ejecta back out of the entry face. Preserve a
   // full circle for a free burst or an upward fan on a horizontal deck.
@@ -312,17 +312,20 @@ function surge(fx: Fx3D, x: number, z: number, radius: number, nuclear: boolean)
 
 /** A 406 mm strike throws burning fuel and spall low and wide. The
  * simulation's persistent fire field takes over as the lances cool. */
-export function incendiaryHit(fx: Fx3D, x: number, y: number, z: number, stock: number, load=1) {
+export function incendiaryHit(fx: Fx3D, x: number, y: number, z: number, stock: number, load=1,
+  contact?: {y:number; nx:number; nz:number; top:boolean} | null) {
   const { alpha, add, fire, heat, lights, later, spill, lodN, windX, windZ }=fx.emitters;
   const r=stock*load;
   const h = fx.hdr/(1+.29*heat.at(x,z));
   // The shared explosion adds extra jets as its radius grows. Thin the
   // core slightly on boosted shots while retaining the burning fragments.
   const density=Math.max(.7,.75/Math.sqrt(Math.max(1,load)));
-  fx.explosion(x,z,r*.345,'fire',y,true,density);
-  fx.scorchMark(x,z,stock*.81);
+  // Fuel still spreads and burns at full radius after a deck strike.
+  // Only a casing that reached the road breaks the surface.
+  fx.explosion(x,z,r*.345,'fire',y,true,density,undefined,!!contact,contact??undefined);
+  if (!contact) fx.scorchMark(x,z,stock*.81);
   surge(fx,x,z,r*.87,false);
-  if (y<.2) fx.dirtGeyser(x,z,1.6);
+  if (!contact && y<.2) fx.dirtGeyser(x,z,1.6);
   spill(x,y+.51,z,1.54*r,.54,afterburn,.42*h);
   lights.pulse(fx.eye,x,y+.87,z,9*load,.34,0xff9823,h);
   const n = lodN(9), phase=random(0,TAU);

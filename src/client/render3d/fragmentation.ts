@@ -17,7 +17,7 @@ export function fragmentation(fx:Fx3D,x:number,y:number,z:number,radius:number,n
   spill(x,center,z,1.94*load,.145,RAMPS.blastSpill,.29*h);
   add.emit(x,center,z,0,0,0,.063,.88*load,.22*load,0,0,0,10,RAMPS.ignition,.69*h);
   fire.emit(x,center,z,.7*ax*load,1.51*load,.7*az*load,.213,.38*load,.86*load,2.9,3.6,.25,1,RAMPS.fireball,h*.81);
-  if (!roof && y<.2) fx.scorchMark(x,z,.34);
+  if (!roof && !plate && y<.2) fx.scorchMark(x,z,.34);
   const count=lodN(4+12*density);
   for(let i=0;i<count;i++){
     const angle=phase+2.39996*i;

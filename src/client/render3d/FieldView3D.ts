@@ -479,6 +479,11 @@ function motorCharge(def?: ModuleDef, splash = def?.splash) {
   return !!splash && (def?.projectile === 'rocket' || def?.projectile === 'missile') &&
     def.id !== 'missilebattery' && def.id !== 'tactnuke';
 }
+// A conventional charge can burst against armor without disturbing the
+// ground. A nuclear strike still affects its full footprint.
+function surfaceCharge(def?:ModuleDef) {
+  return def?.category==='bomb' || def?.category==='artillery' || def?.id==='missilebattery' || motorCharge(def);
+}
 /** tracer every Nth round, by fire rate (fast guns: most rounds are dim ball ammo between the tracers) */
 function tracerEvery(def: ModuleDef | undefined): number {
   const cd = def?.cooldown ?? 0.3, br = Math.max(1, def?.barrels ?? 1);
@@ -778,7 +783,7 @@ export class FieldView3D implements BattleView {
   /** where the beam / arc that just struck a unit came from, and the last blast (this event batch): hits the sim reports
    *  at a unit's centre (beams, arcs, splash) are moved out to the side facing them */
   private shotFrom = new Map<number, { x: number; y: number; moduleId:string }>();
-  private lastBlast: { x: number; y: number; r: number; moduleId:string; roof?:Impact } | null = null;
+  private lastBlast: { x: number; y: number; r: number; moduleId:string; contact?:Impact } | null = null;
   /** Last discharge spin and time per rotary mount for tracers and residual heat. */
   private spin = new Map<number, { k: number; t: number }>();
   /** where cluster shells just burst (their bomblets are drawn as bomblets) */
@@ -1491,9 +1496,9 @@ export class FieldView3D implements BattleView {
       const v = this.bu.get(e.unit);
       if (!v) return;
       // A skipped blast has no surviving surface sample. Restore its
-      // wreck without inventing a bomb crater under the hull.
+      // wreck without inventing a crater under the hull.
       if (!e.flying) this.toWreck(e.unit, v.rig, e.x, e.y, byId.get(e.unit)?.angle ?? 0, e.wreck, e.kind,
-        true,0,undefined,MODULE_BY_ID.get(e.moduleId)?.category==='bomb');
+        true,0,undefined,surfaceCharge(MODULE_BY_ID.get(e.moduleId)));
       else { this.layer.release(v.rig); this.bu.delete(e.unit); }
     });
     if (events.length || this.closing?.size) {
@@ -5245,8 +5250,8 @@ export class FieldView3D implements BattleView {
             ?? this.landedStore(e,byId)
           : direct ?? (!sky && !motor && !cargo && st.fam !== 'flak' && EXPLOSIVE.has(st.fam)
             ? this.impactFor(e.x, e.y, e.moduleId, byId, -1, e.splashRound) : null);
-        if(st.fam==='bomb' && imp)this.lastBlast.roof=imp;
         const surface = imp ?? roof;
+        if(surface && !air && surfaceCharge(st.def))this.lastBlast.contact=surface;
         if (surface && e.splashRound !== undefined) (this.detonations ??= new Map()).set(e.splashRound, surface);
         const pad = e.radius + 4;
         const x = surface?.x ?? (!motor && sky ? sky.x : e.x);
@@ -5263,11 +5268,11 @@ export class FieldView3D implements BattleView {
           const size = burstRadius(e.radius, stock.blast) * payloadScale(st.energy, stock.energy) * (air ? .8 : 1);
           const face = e.shieldHit ? undefined : direct ?? undefined;
           fx.explosion(x, z, size, 'fire', Math.max(0, y - .1 - .3 * size), !air, air ? .7 : 1, undefined,
-            air || y > Math.max(.62, size), face);
+            air || !!direct || !!e.shieldHit, face);
           if (!air) fx.aoeRing(e.x, 0, e.y, e.radius);
           if (st.fam === 'incend') {
             if (face) fuelImpact(fx, x, y, z, -face.nx, -face.nz, true);
-            else if (!direct && !air) fx.fireSplash(x, z, size * .8);
+            else if (!direct && !air && !e.shieldHit) fx.fireSplash(x, z, size * .8);
           }
           break;
         }
@@ -5323,8 +5328,8 @@ export class FieldView3D implements BattleView {
           const load=payloadScale(st.energy,rated);
           if (cargo) splitCarrier(fx,x,y,z,r,load);
           else if (e.moduleId==='tactnuke') nuclearHit(fx,x,y,z,e.radius,load);
-          else if (e.moduleId==='doomsday') incendiaryHit(fx,x,y,z,burstRadius(e.radius,styleOf(e.moduleId).blast),load);
-          else salvoHit(fx,x,y,z,e.moduleId==='missilebattery',y>Math.max(.62,r),load,at);
+          else if (e.moduleId==='doomsday') incendiaryHit(fx,x,y,z,burstRadius(e.radius,styleOf(e.moduleId).blast),load,at);
+          else salvoHit(fx,x,y,z,e.moduleId==='missilebattery',!!e.shieldHit || y>Math.max(.62,r),load,at);
           break;
         }
         if(st.fam==='apc'||st.fam==='he'){
@@ -5355,7 +5360,8 @@ export class FieldView3D implements BattleView {
         if (imp) {
           if (!rapid && EXPLOSIVE.has(st.fam)) {
             const kind=st.fam==='plasmaOrb' ? 'plasma' : st.fam==='empOrb' ? 'emp' : 'he';
-            fx.warheadHit(imp.x,imp.y,imp.z,imp.nx,imp.nz,plateCharge(st.energy,st.blast),kind,imp.y>Math.max(.62,r));
+            fx.warheadHit(imp.x,imp.y,imp.z,imp.nx,imp.nz,plateCharge(st.energy,st.blast),kind,
+              st.def?.category==='artillery' || imp.y>Math.max(.62,r));
           }
           ex = imp.x; ez = imp.z;
           ey = Math.max(0, imp.y - 0.1 - (imp.top ? 0 : 0.3 * cloud));
@@ -5366,8 +5372,10 @@ export class FieldView3D implements BattleView {
           case 'mg': case 'hmg': case 'gatling': case 'ac': case 'twinmg': case 'shotgun': case 'sniper':
             fx.pop(ex, imp?.y??ey, ez, r * 0.8); break; // autocannon HE round: a sharp little pop
           case 'mortar': case 'howitzer':
-            fx.explosion(ex, ez, r, 'fire', ey); if (!ey) fx.dirtGeyser(e.x, e.y, r * 0.7); break;
-          case 'firebomb': fx.pop(ex, ey, ez, r * 0.8, RAMPS.ember); break; // the burning patch ('fireField') follows
+            fx.explosion(ex,ez,r,'fire',ey,true,1,undefined,!!imp,imp??undefined);
+            if(!imp)fx.dirtGeyser(e.x,e.y,r*.7);
+            break;
+          case 'firebomb': fx.pop(ex, imp?.y??ey, ez, r * 0.8, RAMPS.ember, !imp); break; // the burning patch ('fireField') follows
           case 'flak': { const at = this.airBurstAt(e.x, e.y, e.radius, e.moduleId, byId); fx.flakBurst(at.x, at.y, at.z, r, (st.def?.caliber ?? 0.5) >= 0.8); break; }
           case 'plasmaOrb': case 'plasma': fx.explosion(ex, ez, cloud, 'plasma', ey); break;
           case 'empOrb': case 'chain': {
@@ -5404,8 +5412,8 @@ export class FieldView3D implements BattleView {
         const breach=e.kind==='energy' && v?.opticalAt===this.time && v.breach?.moduleId===e.moduleId ? v.breach : undefined;
         // The struck deck owns its cook-off, including delayed stages.
         // A splash casualty beside the column still has its own wreck.
-        const roof=this.lastBlast?.roof?.unit===e.unit && this.lastBlast.moduleId===e.moduleId
-          ? this.lastBlast.roof : undefined;
+        const roof=this.lastBlast?.contact?.unit===e.unit && this.lastBlast.moduleId===e.moduleId
+          ? this.lastBlast.contact : undefined;
         const charge=vis && v?.posed && !e.flying && sz>=3 ? hullCharge(v.rig) : undefined;
         // aircraft not blown to bits catch fire and fall out of the sky (syncFallers flies them down)
         if (e.flying && v && lv < 3 && vis && v.posed) {

@@ -14,10 +14,10 @@ function burst(id:string, air:boolean, boost:number, angle:number, contact:'side
     debris:{add:(...p:number[])=>chips.push(p)}, lights:{pulse:()=>{}},
     heat:new BlastExposure(),windX:0,windZ:0,fire:{emit:()=>{}},alpha:{emit:()=>{}},lodN:Math.round,
   };
-  const blasts:Parameters<Fx3D['explosion']>[]=[];
+  const blasts:Parameters<Fx3D['explosion']>[]=[], scorches:number[][]=[];
   const fx=Object.assign(Object.create(Fx3D.prototype),{
     ...emitters,emitters,brands,proj:{hdr:1},trauma:0,pools:{add:()=>{}},rings:{add:()=>{}},wake:{add:()=>{}},
-    spill:()=>{},puff:()=>{},tongue:()=>{},addScorch:()=>{},aoeRing:(...p:number[])=>rings.push(p),
+    spill:()=>{},puff:()=>{},tongue:()=>{},addScorch:(...p:number[])=>scorches.push(p),aoeRing:(...p:number[])=>rings.push(p),
     explosion(...p:Parameters<Fx3D['explosion']>){blasts.push(p); Fx3D.prototype.explosion.call(this,...p);},
   });
   const view=Object.assign(Object.create(FieldView3D.prototype),{
@@ -26,6 +26,7 @@ function burst(id:string, air:boolean, boost:number, angle:number, contact:'side
   const direct=contact==='miss' ? {} : {unit:1,round:3,shieldHit:contact==='shield'};
   view.handleEvent({t:'explode',x:5,y:10,radius:def.splash,energy:def.damage!*boost,moduleId:id,air,...direct},new Map());
   assert.equal(blasts.length,1);
+  assert.equal(scorches.length,!air && contact==='miss' ? 1 : 0,id+' '+contact);
   assert.deepEqual(rings,air ? [] : [[5,0,10,def.splash]]);
   assert.ok(sparks.length && brands.length);
   assert.equal(chips.length===0,air);
@@ -51,6 +52,7 @@ test('a direct rocket or missile vents sparks, fragments and embers away from th
 
 test('a free or shield burst has no armor fan, and an airburst cannot borrow the nearby aircraft position',()=>{
   for (const state of ['miss','shield'] as const) {
+    for(const id of ['rocketL','mlrs','cruise','guidedrocket'])burst(id,false,1,0,state);
     const {blast,hit}=burst('sam',true,1,0,state);
     assert.equal(blast[9],undefined);
     assert.deepEqual(blast.slice(0,2),state==='miss'?[5,10]:[hit.x,hit.z]);
