@@ -1,6 +1,7 @@
 // Off-board installations, in five-metre cells. Build one indexed, shaded
 // batch for the whole map. No simulation entities, animation or shadow pass.
 import * as THREE from 'three';
+import { plumeNoise } from '../render3d/plumeNoise.ts';
 import { seaLocks } from './seaLocks.ts';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
@@ -31,10 +32,11 @@ export function landmarks(biome: Biome, w: number, h: number) {
   // Bake cavity darkness on the lower edges, and the brighter sky light on
   // exposed roofs, into the batch. Most details are subpixel at field fit.
   function add(g: THREE.BufferGeometry, tint: number, x: number, y: number, z: number) {
-    const { position: p, normal: n } = g.attributes;
+    const { position: p, normal: n, uv } = g.attributes;
     const c = new THREE.Color(tint);
     const colors = new THREE.BufferAttribute(new Float32Array(p.count * 3), 3);
     for (let i = 0; i < p.count; i++) {
+      if (biome!=='bastion') uv.setXY(i,p.getX(i)+x,p.getZ(i)+z);
       const k = 0.75 + 0.21 * n.getY(i) + 0.12 * Math.sign(p.getY(i));
       colors.setXYZ(i, c.r * k, c.g * k, c.b * k);
     }
@@ -121,29 +123,106 @@ export function landmarks(biome: Biome, w: number, h: number) {
       for (let i=0;i<3;i++) slab(x,4.6+i*.46,.7,.22,.14,1.5-.26*i,steel);
     }
   }
-  // The road meets the first instrument piers just outside playable space.
-  // A pair of waist-high rails guides the eye toward the much larger works.
+  // A modular weighbridge runs from the dirt track to each installation.
+  // Its dipped entry, guide strips and drainage slots sit below the first
+  // instrument housings. Leave 4 cells clear between the crash barriers.
   function checkpoint() {
-    for (const s of [-1,1]) {
-      const x = s*2.65;
-      slab(x,-.17,0,.68,.88,6.25,steel);
-      slab(x,.3,0,.49,.12,6.25,zinc);
-      for (const z of [-2.7,0,2.7]) {
-        slab(x,.48,z,.14,.4,.16,dark);
-        slab(x,.67,z,.18,.09,.18,white);
+    const ice = biome === 'steppe', quarry = biome === 'basin';
+    const curb = ice ? white : quarry ? 0x8c7053 : 0x62645b;
+    const paint = ice ? 0xd46324 : 0xcb913c;
+    slab(0,-.105,4.3,4.86,.245,23.3,dark);
+    for (let j=0; j<5; j++) {
+      slab(0,-.04,j*4.55-4.86,4.41,.16,4.48,ice ? 0x667481 : j%2 ? 0x414344 : 0x504c44);
+    }
+    slab(0,.047,13.26,3.91,.016,.21,paint);
+    for (const side of [-1,1]) {
+      const x = side*2.62;
+      slab(x,-.085,4.55,1.32,.224,22.31,0x1d2021);
+      slab(side*2.22,.049,4.28,.085,.11,22.82,zinc);
+      slab(x,-.12,4.64,.78,.78,21.4,curb);
+      slab(x,.29,4.64,.83,.09,21.4,steel);
+      for (let j=0;j<6;j++) {
+        const z = j*3.65-5;
+        slab(x,.27,z,.87,.57,.38,dark);
+        slab(x,.59,z,.85,.095,.37,curb);
+        slab(side*1.82,.047,z,.091,.017,1.36,paint);
       }
-      strut(vec(x,.53,-2.72),vec(x,.53,2.72),.065,zinc);
-      drum(x,0,3.3,.59,.85,dark,.45);
-      drum(x,.85,3.3,.42,1.44,steel,.24);
-      drum(x,2.29,3.3,.29,.23,0xffac4b);
-      drum(x,2.52,3.3,.34,.08,dark);
-      slab(x,1.98,2.95,.72,.29,.5,steel);
-      slab(x,1.95,2.68,.58,.16,.06,0x152431);
-      for (const z of [6,10,14]) {
-        slab(x,-.12,z,.4,1,.45,steel);
-        slab(x,.38,z,.49,.16,.53,zinc);
+      // A recessed marker and a cast crash post at the mouth of the ramp.
+      slab(x,.28,-5.94,.72,.66,.75,dark);
+      slab(x,.47,-6.31,.54,.12,.12,paint);
+      slab(x,.637,-5.94,.86,.11,.94,curb);
+      if (quarry) {
+        // Twin product lines emerge from the cut and climb over the road
+        // in an expansion loop, supported on a cross-braced service rack.
+        for (const z of [-4.21,1.83,8.33,14.92])
+          slab(x,.63,z,.69,.62,.42,steel);
+        strut(vec(x,.48,-4.93),vec(x,1.01,-4.19),.25,rust);
+        strut(vec(x,1.01,-4.29),vec(x,1.01,15.14),.26,rust);
+        for (const z of [-4.01,1.83,8.33,14.92])
+          strut(vec(x,1.01,z-.077),vec(x,1.01,z+.077),.324,zinc);
+        slab(x,2.04,8.84,.58,3.59,.56,steel);
+        strut(vec(x,2.58,8.58),vec(x*.69,3.35,8.58),.14,zinc);
+        strut(vec(x,1.01,8.2),vec(x,3.36,8.2),.17,rust);
+        strut(vec(x,3.26,8.2),vec(.82*x,3.94,8.2),.17,rust);
+      } else if (ice) {
+        // Slatted snow fences shelter a heated weather station. The last
+        // red mast at each end stays visible above the accumulated drift.
+        for (const z of [-2.23,.24,4,8.52,12.31]) {
+          slab(x,.96,z,.18,1.42,.21,steel);
+          slab(x,1.63,z,.22,.42,.24,paint);
+          strut(vec(x,1.23,z),vec(x+side*.79,.04,z),.074,steel);
+        }
+        for (let i=0;i<3;i++)
+          slab(x,.7+i*.34,4.4,.27,.22,16.12,i===2 ? white : 0x747e82);
+      } else {
+        // Lidded cable trenches and ribbed transformer bushings.
+        slab(x,.47,4.16,.74,.31,18.6,steel);
+        slab(x,.66,4.16,.81,.08,18.6,zinc);
+        for (const z of [-2.2,4.9,12.1]) {
+          slab(x,.97,z,.67,.69,.79,steel);
+          slab(x,1.32,z,.79,.11,.94,dark);
+          slab(x,1.43,z-.36,.54,.145,.13,0xe4b035);
+        }
+        for (let i=0;i<4;i++) {
+          const z=7.56+i*.68;
+          slab(x,1.15,z,1.12,1.05,.52,0x373f3e);
+          slab(x,1.69,z,1.19,.099,.59,zinc);
+          strut(vec(x,1.73,z),vec(x,2.28,z),.155,dark,.087);
+          strut(vec(x,1.91,z),vec(x,2.04,z),.21,white,.132);
+        }
+        strut(vec(x,2.28,7.5),vec(x,2.28,9.66),.067,rust);
       }
-      strut(vec(x,.6,5.8),vec(x,.6,14.2),.16,biome === 'basin' ? rust : zinc);
+    }
+    if (quarry) {
+      slab(0,3.54,8.83,6.56,.43,.87,steel);
+      slab(0,3.78,8.82,6.79,.12,1.17,zinc);
+      strut(vec(-2.26,3.92,8.2),vec(2.26,3.92,8.2),.17,rust);
+      for (const x of [-1.78,0,1.78])
+        slab(x,3.52,8.36,1.06,.22,.12,paint);
+    } else {
+      // Offset control cabin, with deep glazing and a projecting visor.
+      const x=ice ? -3.13 : 3.13, z=ice ? 6.6 : 1.54;
+      slab(x,.06,z,2.19,.34,3.13,dark);
+      slab(x,.52,z,2.03,1.17,2.92,steel);
+      for (let j=0;j<3;j++) slab(x,.36+j*.17,z-1.47,1.51,.083,.07,dark);
+      slab(x,1.25,z,1.92,.73,2.67,ice?white:0x7e816d);
+      slab(x,1.84,z,1.83,.47,2.56,0x152431);
+      for (const s of [-1,1]) {
+        slab(x+s*.855,1.86,z-1.23,.135,.48,.17,steel);
+        slab(x+s*.855,1.86,z+1.23,.135,.48,.17,steel);
+      }
+      slab(x,1.84,z-1.29,.094,.47,.12,zinc);
+      slab(x,1.61,z-1.29,1.93,.1,.2,zinc);
+      slab(x,2.12,z,2.21,.16,3.17,dark);
+      slab(x,2.24,z,2.28,.09,3.25,ice ? white : zinc);
+      if (ice) {
+        strut(vec(x,2.23,z),vec(x,3.46,z),.11,steel);
+        add(new THREE.SphereGeometry(.4,10,6),white,x,3.42,z);
+        slab(x,2.49,z-.81,.71,.43,.62,paint);
+      } else {
+        slab(x,2.41,z,.79,.28,1.12,steel);
+        slab(x,2.6,z,.86,.115,1.22,zinc);
+      }
     }
   }
 
@@ -179,6 +258,27 @@ export function landmarks(biome: Biome, w: number, h: number) {
   const mesh = new THREE.Mesh(mergeGeometries(parts),new THREE.MeshStandardMaterial({
     vertexColors: true, roughness: .74, metalness: .27,
   }));
+  if (biome!=='bastion') {
+    // Project a filtered grain field across the assembly. UVs are in
+    // installation space, so the wheel paths cross all five plates and
+    // the darker run-off under the parapets follows every turn of the road.
+    mesh.material.map = plumeNoise();
+    mesh.material.onBeforeCompile = sh => {
+      sh.vertexShader = 'varying float elevation;\n' + sh.vertexShader.replace('#include <begin_vertex>', `
+        #include <begin_vertex>
+        elevation = position.y;`);
+      sh.fragmentShader = 'varying float elevation;\n' + sh.fragmentShader.replace('#include <map_fragment>', `
+        vec2 uvRoad = vMapUv + vec2(.53,.83)*elevation;
+        float grit = texture2D(map,uvRoad*.84).r;
+        float wash = texture2D(map,uvRoad*.097).r;
+        float edge = abs(vMapUv.x);
+        float track = 1.-smoothstep(.075,.43,abs(edge-.89)+.29*(grit-.5));
+        float wear = 1.-.49*track-.57*smoothstep(1.47,2.4,edge);
+        float deck = 1.-smoothstep(.08,.37,elevation);
+        diffuseColor.rgb *= mix(.54+.36*grit+.38*wash,
+          (.19+.61*grit+.53*wash)*wear,deck);`);
+    };
+  }
   if (biome === 'plains') {
     // The swept tips can span the edge of the storm dome. Lose the far
     // turbines in the rain before a lone white blade meets that edge.
@@ -186,7 +286,9 @@ export function landmarks(biome: Biome, w: number, h: number) {
     const mat = mesh.material;
     mat.transparent = true;
     mesh.renderOrder = -490; // just after the sky, behind particles
-    mat.onBeforeCompile = sh => {
+    const weather = mat.onBeforeCompile;
+    mat.onBeforeCompile = (sh, renderer) => {
+      weather(sh, renderer);
       sh.vertexShader = 'varying float haze;\n' + sh.vertexShader.replace('#include <begin_vertex>', `
         #include <begin_vertex>
         float range = length((modelMatrix * vec4(position,1.)).xz - cameraPosition.xz);
