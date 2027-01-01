@@ -4,8 +4,10 @@ import * as T from 'three';
 import type { Unit3D } from '../proto3d/units3d.ts';
 import type { Turret } from '../proto3d/weapons3d.ts';
 
-const groupSize = 96;
-const groups = new WeakMap<T.BufferGeometry,T.Box3[]>();
+// Six neighboring groups usually belong to the same plate or linkage.
+// Build this second level in the original pass, without reordering faces.
+const groupSize = 96, blockSize = 6;
+const groups = new WeakMap<T.BufferGeometry,{boxes:T.Box3[]; blocks:T.Box3[]}>();
 const inverse = new T.Matrix4(), ray = new T.Ray(), end = new T.Vector3();
 const corner = new T.Vector3(), a = new T.Vector3(), b = new T.Vector3(), c = new T.Vector3();
 
@@ -23,20 +25,23 @@ function reaches(box:T.Box3, distance2:number) {
 }
 
 function triangleGroups(geo:T.BufferGeometry) {
-  let boxes = groups.get(geo);
-  if (!boxes) {
+  let cache = groups.get(geo);
+  if (!cache) {
     const pos = geo.getAttribute('position'), indices = geo.index?.array;
     const count = indices?.length ?? pos.count;
-    boxes = [];
+    const boxes:T.Box3[] = [], blocks:T.Box3[] = [];
     for (let i=0;i<count;i+=groupSize) {
       const box = new T.Box3();
       for (let j=i;j<Math.min(count,i+groupSize);j++)
         box.expandByPoint(corner.fromBufferAttribute(pos,indices ? indices[j] : j));
+      if (boxes.length%blockSize===0) blocks.push(new T.Box3());
+      blocks[blocks.length-1].union(box);
       boxes.push(box);
     }
-    groups.set(geo,boxes);
+    cache = {boxes,blocks};
+    groups.set(geo,cache);
   }
-  return boxes;
+  return cache;
 }
 
 function intersects(geo:T.BufferGeometry, world:T.Matrix4, from:T.Vector3, to:T.Vector3, nearest?:T.Vector3) {
@@ -52,8 +57,12 @@ function intersects(geo:T.BufferGeometry, world:T.Matrix4, from:T.Vector3, to:T.
   if (!reaches(geo.boundingBox,distance2)) return false;
   const pos = geo.getAttribute('position'), indices = geo.index?.array;
   const count = indices?.length ?? pos.count;
-  const boxes = triangleGroups(geo);
+  const {boxes,blocks} = triangleGroups(geo);
   for (let i=0;i<boxes.length;i++) {
+    if (i%blockSize===0 && !reaches(blocks[i/blockSize],distance2)) {
+      i+=blockSize-1;
+      continue;
+    }
     if (!reaches(boxes[i],distance2)) continue;
     const stop = Math.min(count,(i+1)*groupSize);
     for (let j=i*groupSize;j+2<stop;j+=3) {
@@ -118,7 +127,7 @@ export function toolStop(parts:Solids,pose:Pose,from:T.Vector3,to:T.Vector3) {
   return surfaceStop(parts,pose,from,to,true)>=0;
 }
 
-const tri = new T.Triangle(a,b,c), slice = new T.Line3(), bounds = new T.Box3();
+const tri = new T.Triangle(a,b,c), slice = new T.Line3();
 
 // A long sloping glacis can span a gun stop. If the unconstrained
 // projection lies outside the band, its nearest reachable point must
@@ -138,32 +147,96 @@ function clipAt(p:T.Vector3,y:number) {
   corner.y=y;
   return true;
 }
+
+const local=new T.Vector3(), scale2=new T.Vector3();
+const rowX=new T.Vector3(), rowY=new T.Vector3(), rowZ=new T.Vector3();
+
+// Measure local box gaps in world units. On perpendicular axes these
+// weights equal scale squared, including mirrors. For a sheared joint,
+// bound the inverse's Gram matrix by its absolute row sums. This can
+// underestimate distance but never discards a potentially closer face.
+function queryFrame(point:T.Vector3) {
+  const e=inverse.copy(world).invert().elements;
+  if(!e[15]){ local.setScalar(0); scale2.setScalar(0); return; }
+  local.copy(point).applyMatrix4(inverse);
+  rowX.set(e[0],e[4],e[8]);
+  rowY.set(e[1],e[5],e[9]);
+  rowZ.set(e[2],e[6],e[10]);
+  const xy=Math.abs(rowX.dot(rowY)),xz=Math.abs(rowX.dot(rowZ)),yz=Math.abs(rowY.dot(rowZ));
+  scale2.set(1/(rowX.lengthSq()+xy+xz),1/(rowY.lengthSq()+xy+yz),1/(rowZ.lengthSq()+xz+yz));
+}
+
+// Project the extremal corner onto world Y without transforming all eight.
+function height(lo:T.Vector3,hi:T.Vector3) {
+  const e=world.elements;
+  return e[1]*(e[1]<0?hi.x:lo.x)+e[5]*(e[5]<0?hi.y:lo.y)+e[9]*(e[9]<0?hi.z:lo.z)+e[13];
+}
+
+function gap2(box:T.Box3,ceiling:number,floor:number) {
+  const {min,max}=box;
+  if(ceiling<Infinity && height(min,max)>ceiling || floor>-Infinity && height(max,min)<floor)return Infinity;
+  const x=Math.max(0,min.x-local.x,local.x-max.x);
+  const y=Math.max(0,min.y-local.y,local.y-max.y);
+  const z=Math.max(0,min.z-local.z,local.z-max.z);
+  return x*x*scale2.x+y*y*scale2.y+z*z*scale2.z;
+}
+
+// Visit the nearest bound first to get a tight cutoff without sorting.
+const meshGaps:number[]=[], blockGaps:number[]=[];
+function swapFirst(i:number,first:number) { return i===0 ? first : i===first ? 0 : i; }
+
 /** Ground pools and splashes can land between legs. Find the nearest
  * solid plate using the same cached triangle groups as the bore tests.
  * Compare in world units because articulated parts have different scales. */
 export function nearestPlate(parts:Solids,pose:Pose,point:T.Vector3,out:T.Vector3,owner?:number,ceiling=Infinity,floor=-Infinity) {
   if(floor>ceiling)return -1;
-  let best=Infinity, index=-1;
+  let firstMesh=0;
   for(let i=0;i<parts.meshes.length;i++){
+    meshGaps[i]=Infinity;
     if(owner!==undefined && parts.owner[i]!==owner)continue;
     const m=parts.meshes[i], mat=m.material as T.Material, geo=m.geometry;
     if(mat.transparent || mat.alphaTest>0 || !geo.attributes.position)continue;
     pose.meshMatrix(i,world);
+    queryFrame(point);
     if(!geo.boundingBox)geo.computeBoundingBox();
-    if(bounds.copy(geo.boundingBox!).applyMatrix4(world).distanceToPoint(point)>=best || bounds.min.y>ceiling || bounds.max.y<floor)continue;
-    const pos=geo.getAttribute('position'), ix=geo.index?.array, boxes=triangleGroups(geo);
-    for(let k=0;k<boxes.length;k++){
-      if(bounds.copy(boxes[k]).applyMatrix4(world).distanceToPoint(point)>=best || bounds.min.y>ceiling || bounds.max.y<floor)continue;
-      const stop=Math.min(ix?.length ?? pos.count,(k+1)*groupSize);
-      for(let j=k*groupSize;j+2<stop;j+=3){
-        a.fromBufferAttribute(pos,ix ? ix[j] : j).applyMatrix4(world);
-        b.fromBufferAttribute(pos,ix ? ix[j+1] : j+1).applyMatrix4(world);
-        c.fromBufferAttribute(pos,ix ? ix[j+2] : j+2).applyMatrix4(world);
-        tri.closestPointToPoint(point,corner);
-        if(corner.y>ceiling && !clipAt(point,ceiling))continue;
-        if(corner.y<floor && !clipAt(point,floor))continue;
-        const distance=point.distanceTo(corner);
-        if(distance<best){ best=distance; index=i; out.copy(corner); }
+    meshGaps[i]=gap2(geo.boundingBox!,ceiling,floor);
+    if(meshGaps[i]<meshGaps[firstMesh])firstMesh=i;
+  }
+  let best=Infinity, limit=Infinity, index=-1, face=-1;
+  for(let n=0;n<parts.meshes.length;n++){
+    const i=swapFirst(n,firstMesh);
+    if(meshGaps[i]>=limit)continue;
+    const geo=parts.meshes[i].geometry;
+    pose.meshMatrix(i,world);
+    queryFrame(point);
+    const pos=geo.getAttribute('position'), ix=geo.index?.array, {boxes,blocks}=triangleGroups(geo);
+    let firstBlock=0;
+    for(let h=0;h<blocks.length;h++){
+      blockGaps[h]=gap2(blocks[h],ceiling,floor);
+      if(blockGaps[h]<blockGaps[firstBlock])firstBlock=h;
+    }
+    for(let h=0;h<blocks.length;h++){
+      const block=swapFirst(h,firstBlock);
+      if(blockGaps[block]>=limit)continue;
+      const last=Math.min((block+1)*blockSize,boxes.length);
+      for(let k=block*blockSize;k<last;k++){
+        if(gap2(boxes[k],ceiling,floor)>=limit)continue;
+        const stop=Math.min(ix?.length ?? pos.count,(k+1)*groupSize);
+        for(let j=k*groupSize;j+2<stop;j+=3){
+          a.fromBufferAttribute(pos,ix ? ix[j] : j).applyMatrix4(world);
+          b.fromBufferAttribute(pos,ix ? ix[j+1] : j+1).applyMatrix4(world);
+          c.fromBufferAttribute(pos,ix ? ix[j+2] : j+2).applyMatrix4(world);
+          tri.closestPointToPoint(point,corner);
+          if(corner.y>ceiling && !clipAt(point,ceiling))continue;
+          if(corner.y<floor && !clipAt(point,floor))continue;
+          const distance=point.distanceTo(corner);
+          // Keep original mesh and face order for coincident surfaces.
+          if(distance<best || (distance===best && (i<index || (i===index && j<face)))){
+            best=distance; index=i; face=j; out.copy(corner);
+            // Only pad the coarse cutoff for roundoff in the inverse.
+            limit=best*best+(1+best*best)*1e-10;
+          }
+        }
       }
     }
   }
