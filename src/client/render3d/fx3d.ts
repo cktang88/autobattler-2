@@ -2756,7 +2756,6 @@ export class Fx3D {
     for (let i = 0; i < ns; i++) this.puff(x + R(-0.3, 0.3) * r, 0.4, z + R(-0.3, 0.3) * r, R(-0.3, 0.3), R(0.8, 1.6), R(-0.3, 0.3), R(1.6, 2.6), r * 0.5, r * 1.8, R(-0.6, 0.6), 0.5, 0.2, 1 + (i & 1), RAMPS.smoke);
   }
 
-  /** a burning ground patch (sim 'fireField') that flickers for `dur` seconds */
   /** a radioactive fallout zone (sim 'fireField' with rad) that glows for `dur` seconds */
   radField(x: number, z: number, r: number, dur: number): void {
     if (this.radZones.length >= 24) this.radZones.shift();
@@ -2764,6 +2763,8 @@ export class Fx3D {
     this.addScorch(x, z, r * 0.9);
   }
 
+  /** Burning ground stays hazardous at its original location after a
+   * struck unit moves away with a separate patch on its armor. */
   fireField(x: number, z: number, r: number, dur: number): void {
     // the sim tops up a patch that is hit again and re-announces it at the same spot: extend, don't stack
     for (const f of this.fields) {
@@ -3187,13 +3188,16 @@ export class Fx3D {
       if (f.left <= 0) { this.fields.splice(i, 1); continue; }
       // flare up on landing, burn steadily, gutter out over the last second
       const fade = Math.min(1, f.left / 1.2) * (0.8 + 0.4 * Math.max(0, 1 - f.age / 0.5));
-      f.k = fade * Math.min(1, f.age / 0.12);
-      f.acc += dt * (4 + f.r * f.r * 7) * share * this.lod * (0.4 + 0.6 * fade);
+      // The light jet dribbles a thin film under the hull. Keep the
+      // hazard footprint readable without a second white-hot impact.
+      const fuel = Math.min(1, f.r / 1.1);
+      f.k = fuel * fade * Math.min(1, f.age / 0.12);
+      f.acc += dt * (4 + f.r * f.r * 7) * share * this.lod * (0.4 + 0.6 * fade) * fuel;
       while (f.acc >= 1) {
         f.acc--;
         const a = Math.random() * 6.283, d = Math.sqrt(Math.random()) * f.r;
         const px = f.x + Math.cos(a) * d, pz = f.z + Math.sin(a) * d, edge = 1 - (d / f.r) * 0.45;
-        this.fire.emit(px, 0.06, pz, R(-0.15, 0.15), R(0.7, 1.5) * edge, R(-0.15, 0.15), R(0.35, 0.7), R(0.22, 0.4) * (0.6 + 0.4 * fade) * edge, R(0.08, 0.16), R(-2, 2), 1.2, 0.4, 8, RAMPS.flame, this.hdr);
+        this.fire.emit(px, 0.06, pz, R(-0.15, 0.15), R(0.7, 1.5) * edge * fuel, R(-0.15, 0.15), R(0.35, 0.7), R(0.22, 0.4) * (0.6 + 0.4 * fade) * edge * fuel, R(0.08, 0.16), R(-2, 2), 1.2, 0.4, 8, RAMPS.flame, this.hdr * fuel);
         if (Math.random() < 0.18) this.puff(px, 0.5, pz, R(-0.1, 0.1), R(0.6, 1.2), R(-0.1, 0.1), R(1.4, 2.4), 0.25, 0.9, R(-0.5, 0.5), 0.4, 0, 1 + (Math.random() < 0.5 ? 1 : 0), RAMPS.smoke);
         if (Math.random() < 0.1) this.add.emit(px, 0.2, pz, R(-0.4, 0.4), R(1, 2.5), R(-0.4, 0.4), R(0.5, 1), 0.04, 0.02, 0, 0.5, 0.5, 3, RAMPS.ember, this.hdr);
       }
