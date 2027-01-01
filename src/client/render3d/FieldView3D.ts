@@ -11,7 +11,7 @@ import { prismFraction } from '../../shared/sim/prism.ts';
 import { fitToolStroke, seatTool } from './toolReach.ts';
 import { flakCurtain, flakStandoff, graze, pressureWake, spall, ventGas } from './kinetic.ts';
 import { Booster } from './booster.ts';
-import { MotorApproach, approachGap } from './motorApproach.ts';
+import { MotorApproach, TerminalRun, approachGap, motorStep, steerMotor } from './motorApproach.ts';
 import { batteryLane, breechBlast, incendiaryHit, nuclearHit, payloadWake, purgeLauncher, rocketMotor, salvoHit, splitCarrier, spreadSalvo } from './heavyPayload.ts';
 import { GravityRelease, dispenserCell } from './gravity-release.ts';
 import { gravityRoll, STORE_PAINT, vaneDeployment } from './gravityBody.ts';
@@ -101,6 +101,10 @@ interface Release {
 }
 type Incoming = NonNullable<Extract<BattleEvent,{t:'hit'}>['round']>;
 type LastFlight = {round:Incoming; record?:ProjRec; st:WStyle; x:number; y:number; z:number};
+interface ClosingMotor {
+  path:TerminalRun; unit:number; end:THREE.Vector3; plate?:ArmorSocket;
+  length:number; diameter:number; cleared:number; st:WStyle; events:BattleEvent[];
+}
 /** per-unit presentation state */
 interface UView {
   rig: Rig;
@@ -663,6 +667,8 @@ export class FieldView3D implements BattleView {
   private releases?:Map<number,Release>;
   private detonations?:Map<number,Impact>;
   private lastFlights?:LastFlight[];
+  private incoming?:Map<number,Incoming>;
+  private closing?:Map<number,ClosingMotor>;
   /** this frame's hull hit boxes by unit id (null: not drawn) */
   private boxes = new Map<number, HullBox | null>();
   private pending = new BattleQueue();
@@ -1231,6 +1237,7 @@ export class FieldView3D implements BattleView {
     this.pressure.clear();
     this.shake.clear();
     this.projRec.clear();
+    this.closing?.clear(); this.incoming?.clear();
     this.withheld?.clear();
     this.spin.clear(); this.clusterPts.length = 0;
     this.prevU.clear(); this.curU.clear(); this.prevP.clear(); this.curP.clear();
@@ -1331,7 +1338,7 @@ export class FieldView3D implements BattleView {
       this.fx.syncGroundFire(battle.groundFires);
       const n = battle.tick - this.lastTick;
       jump = this.lastTick >= 0 && n > 40;
-      if (jump) { this.contacts.clear(); this.pressure.clear(); }
+      if (jump) { this.contacts.clear(); this.pressure.clear(); this.closing?.clear(); }
       // ticks per second as observed by this view (speed x frame pacing), measured over >= 0.2 s windows; the time since
       // the previous snapshot includes this frame; long gaps (pause, background tab) say nothing about the rate
       const span = this.sinceTick + dt;
@@ -1384,12 +1391,22 @@ export class FieldView3D implements BattleView {
       if (!e.flying) this.toWreck(e.unit, v.rig, e.x, e.y, byId.get(e.unit)?.angle ?? 0, e.wreck, e.kind, true);
       else { this.layer.release(v.rig); this.bu.delete(e.unit); }
     });
-    if (events.length) {
+    if (events.length || this.closing?.size) {
       setActiveShake(this.shake);
-      for (const e of events) { this.shakeFor(e); this.handleEvent(e, byId); }
+      if(this.closing?.size)this.finishMotors(byId);
+      // A blast is queued before its matching hit. Index the release first
+      // so even a one-tick strike has the correct approach and tube.
+      for(const e of events)if(e.t==='hit' && e.round && !this.projRec.has(e.round.id))
+        (this.incoming??=new Map()).set(e.round.id,e.round);
+      for (const e of events) {
+        if((e.t==='explode'||e.t==='hit') && e.round!==undefined && this.closeMotor(e,byId))continue;
+        this.shakeFor(e);
+        this.handleEvent(e, byId);
+      }
+      this.incoming?.clear();
       this.railOrigin = this.toolOrigin = undefined;
       this.shotFrom.clear(); this.lastBlast = null;
-      if (!this.muted) try { battleSfx(events); } catch { /* audio optional */ }
+      if (!this.muted && events.length) try { battleSfx(events); } catch { /* audio optional */ }
     }
     if (this.director && this.cam.userAt !== this.directorInput) this.setDirector(false);
     if (this.director && !battle.done) {
@@ -2354,6 +2371,101 @@ export class FieldView3D implements BattleView {
     }
   }
 
+  private motorTravel(st:WStyle,dt:number) {
+    return motorStep(st.def?.projectileSpeed??16,dt*clamp(this.tickRate*DT,.5,4));
+  }
+
+  /** The horizontal simulation can finish before an AA missile clears
+   * its tube, or a follow-up rocket can still be outside a failed field.
+   * Carry just the visual burst and its matched hit to the same surface. */
+  private closeMotor(e:Extract<BattleEvent,{t:'hit'|'explode'}>,byId:Map<number,SimUnit>) {
+    const id=e.t==='hit' ? e.round?.id : e.round;
+    if(id===undefined || e.unit===undefined || this.withheld?.has(id))return false;
+    const closing=this.closing?.get(id);
+    if(closing){ closing.events.push(e); return true; }
+    const rec=this.projRec.get(id);
+    if(rec && (!rec.motor || rec.hit))return false;
+    const st=rec?.st??styleOf(e.moduleId), kind=st.def?.projectile;
+    if(kind!=='rocket' && kind!=='missile')return false;
+    const rig=this.posedRig(e.unit), u=byId.get(e.unit);
+    if(!rig || !u?.alive || u.cloaked || this.offscreen(u.x,u.y,6))return false;
+    const round=e.t==='hit' ? e.round : this.incoming?.get(id);
+    const motor=rec?.motor;
+    let length:number, diameter:number, cleared:number;
+    const from=new THREE.Vector3(), axis=new THREE.Vector3();
+    if(rec && motor){
+      from.set(rec.px,rec.lastH,rec.py);
+      axis.set(rec.dx,rec.dy,rec.dz);
+      length=motor.length; diameter=motor.diameter;
+      cleared=length*motor.visible+motor.plumeLimit;
+    } else {
+      if(round?.mount===undefined)return false;
+      const gun=this.posedRig(round.src), slot=round.mount;
+      const tube=this.shotBarrels.get(round.shot??id)??0;
+      if(!gun || gun.blocked(slot) || !gun.muzzleWorld(slot,from,tube) || !gun.muzzleDir(slot,axis,tube))return false;
+      const store=gun.turrets?.[slot]?.store;
+      length=store ? store.length*gun.root.scale.x : .37+st.s*.28;
+      diameter=store ? store.diameter*gun.root.scale.x : .045+st.s*.033;
+      cleared=store?.exposed ? length : 0;
+    }
+    const socket=rec?.approach?.target===u.id ? rec.approach.socket : exposedPlate(rig,from);
+    if(!socket)return false;
+    const end=socket.pose(rig).clone();
+    if(e.shieldHit)clipShield(rig,rig.root.position,rec?.approach?.origin??from,end);
+    const gap=from.distanceTo(end), dt=this.frameDt(), speed=this.motorTravel(st,1);
+    if(gap<(motor?.visible===1 ? Math.max(.18,speed*dt*1.12) : .18) ||
+       axis.dot(_v3.subVectors(end,from))<gap*.25)return false;
+    const path=new TerminalRun(from,axis,end,speed,this.time,dt);
+    (this.closing??=new Map()).set(id,{path,unit:u.id,plate:e.shieldHit ? undefined : socket,
+      end,length,diameter,cleared,st,events:[e]});
+    return true;
+  }
+
+  private finishMotors(byId:Map<number,SimUnit>) {
+    for(const [id,c] of this.closing!){
+      const rig=this.posedRig(c.unit), u=byId.get(c.unit);
+      if(this.time<c.path.began+c.path.duration && rig && u?.alive && !u.cloaked)continue;
+      if(c.plate && rig)c.end.copy(c.plate.pose(rig));
+      const {x,y,z}=c.end, a=c.path.axis;
+      (this.detonations??=new Map()).set(id,{x,y,z,unit:c.unit,nx:a.x,nz:a.z,top:a.y<-.65,plate:c.plate});
+      for(const e of c.events){this.shakeFor(e);this.handleEvent(e,byId);}
+      this.closing!.delete(id);
+    }
+  }
+
+  private drawClosingMotors(alive:Set<number>){
+    const proj=this.fx.proj;
+    for(const [id,c] of this.closing!){
+      alive.add(id);
+      const rig=this.posedRig(c.unit);
+      if(c.plate && rig)c.end.copy(c.plate.pose(rig));
+      const {path,length:L,diameter:D,st}=c;
+      path.sample(this.time,c.end);
+      const {nose:p,axis:a}=path, record=this.projRec.get(id);
+      if(record){
+        record.px=p.x;record.lastH=p.y;record.py=p.z;
+        record.dx=a.x;record.dy=a.y;record.dz=a.z;
+      }
+      const d=c.cleared+p.distanceTo(path.from), k=Math.min(1,d/L);
+      const center=_v3.copy(p).addScaledVector(a,-L*.5);
+      const missile=st.def?.projectile==='missile';
+      proj.side=record?.team;
+      proj.shell('rocket',center.x,center.y,center.z,a.x,a.y,a.z,L,D,record?.seed??0,
+        this.motorLook(st,missile),1,k,clamp((d-L)/(1.7*D),0,1));
+      const clearance=d-L-D*1.5;
+      if(clearance<=0)continue;
+      const jet=_v3.copy(p).addScaledVector(a,-L);
+      const tail=_v3b.copy(jet).addScaledVector(a,-Math.min(clearance,D*3.4+L*.26));
+      proj.exhaust(tail.x,tail.y,tail.z,jet.x,jet.y,jet.z,D*.4,.85,.51,missile ? .33 : .13);
+      this.fx.trail(jet.x,jet.y,jet.z,missile?'missile':'rocket',.52);
+    }
+  }
+
+  private motorLook(st:WStyle,missile:boolean){
+    return missile ? st.def?.id==='tactnuke' ? LOOK.nuke : st.fam==='bigMissile' ? LOOK.cruise : LOOK.guided
+      : st.fam==='incend' ? LOOK.incend : st.def?.id==='mlrs' ? LOOK.mlrs : LOOK.rocket;
+  }
+
   private syncProjectiles(list: SimProjectile[], byId?: Map<number, SimUnit>): void {
     const proj = this.fx.proj;
     proj.begin(this.time);
@@ -2516,8 +2628,9 @@ export class FieldView3D implements BattleView {
           if (battery) rec.lane=batteryLane(rig ? bi : shots-1,ca,sa);
           const victim=p.aimUnit===undefined ? undefined : byId?.get(p.aimUnit);
           const body=victim && this.posedRig(victim.id);
-          if(body && victim?.alive && !victim.cloaked && body.S>=4 && !body.inFormation &&
-             Math.max(body.L,body.W)*this.cam.k>=56 && p.tx!==undefined && p.ty!==undefined &&
+          if(body && victim?.alive && !victim.cloaked && !body.inFormation &&
+             ((body.S>=4 && Math.max(body.L,body.W)*this.cam.k>=56) || victim.shield>0 || victim.auraShield>0) &&
+             p.tx!==undefined && p.ty!==undefined &&
              approachGap(victim,p.tx,p.ty)<.12 && pos.progress<.4){
             rec.approach=new MotorApproach(p,victim,body,_v3.set(sx,y0,sz0),hEnd);
           }
@@ -2560,7 +2673,11 @@ export class FieldView3D implements BattleView {
         if(rec.approach){
           const target=byId?.get(rec.approach.target), rig=target && this.posedRig(target.id);
           if(!target?.alive || target.cloaked || (p.kind==='missile' && p.target===-1))rec.approach=undefined;
-          else if(rig)rec.approach.advance(rec.motor,p,target,rig,pos.x,pos.y);
+          else if(rig){
+            rec.approach.advance(rec.motor,p,target,rig,pos.x,pos.y);
+            if(rec.motor.plumeLimit>0 && !rec.hit)
+              steerMotor(nose,rec.px,rec.lastH,rec.py,this.motorTravel(st,fdt));
+          }
         }
         X = nose.x; H = nose.y; Z = nose.z;
       } else if (p.tx !== undefined && p.ty !== undefined) {
@@ -2950,8 +3067,7 @@ export class FieldView3D implements BattleView {
           if (!motor.visible) break;
           const missile = p.kind === 'missile', big = st.fam === 'bigMissile', inc = st.fam === 'incend';
           const nuke = st.def?.id === 'tactnuke';
-          const look = missile ? nuke ? LOOK.nuke : big ? LOOK.cruise : LOOK.guided
-            : inc ? LOOK.incend : st.def?.id === 'mlrs' ? LOOK.mlrs : LOOK.rocket;
+          const look = this.motorLook(st,missile);
           const L = motor.length, D = motor.diameter, center = .5 * L;
           proj.shell('rocket', bx(center), by(center), bz(center), dx, dy, dz, L, D,
             missile ? rec.seed : rec.seed + age * 7, look, 1, motor.visible, motor.deployment);
@@ -3021,6 +3137,7 @@ export class FieldView3D implements BattleView {
       if (lofts && pos.z > 0.25 && !rec.bomblet) this.fx.shadow(X, Z, (p.kind === 'arc' ? 0.28 : 0.22) + 0.15 * sz, 0.32 / (1 + 0.35 * pos.z), fdt);
       rec.lastH = H; rec.px = X; rec.py = Z;
     }
+    if(this.closing?.size)this.drawClosingMotors(alive);
     if(this.lastFlights?.length){
       for(const flight of this.lastFlights)this.finishFlight(flight);
       this.lastFlights.length=0;
@@ -3361,11 +3478,12 @@ export class FieldView3D implements BattleView {
    * contact once, while the previous pose and flight are both available.
    * A rocket can be several metres above the simulator's ground footprint. */
   private directImpact(id:number, unit:number, shield:boolean, x:number, z:number,
-    moduleId:string, byId:Map<number,SimUnit>, round?:Incoming):Impact|null {
+    moduleId:string, byId:Map<number,SimUnit>, hit?:Incoming):Impact|null {
     const pending=this.detonations?.get(id);
     if(pending?.unit===unit)return pending;
     const rec=this.projRec.get(id), u=byId.get(unit), rig=this.posedRig(unit);
     if(!u || !rig)return shield ? null : this.impactFor(x,z,moduleId,byId,unit,id);
+    const round=hit??this.incoming?.get(id);
     const release=rec?.release ?? this.releases?.get(round?.shot??id);
     const c=rig.root.position;
     const angle=round?.angle ?? Math.atan2(u.y-z,u.x-x);
@@ -4180,14 +4298,14 @@ export class FieldView3D implements BattleView {
           if (cargo) splitCarrier(fx,x,y,z,r);
           else if (e.moduleId==='tactnuke') nuclearHit(fx,x,y,z,e.radius);
           else if (e.moduleId==='doomsday') incendiaryHit(fx,x,y,z,r);
-          else salvoHit(fx,x,y,z,e.moduleId==='missilebattery',false,at?.nx,at?.nz);
+          else salvoHit(fx,x,y,z,e.moduleId==='missilebattery',y>Math.max(.62,r),at?.nx,at?.nz);
           break;
         }
         if (imp) {
           // The flash and chips of a light autocannon shell already come
           // from pop + impact. Reserve a second plate burst for heavy rounds.
           const w = plateCharge(st.def?.damage ?? 50, st.blast);
-          if (w >= .32) fx.warheadHit(imp.x, imp.y, imp.z, imp.nx, imp.nz, w, st.fam === 'plasmaOrb' ? 'plasma' : st.fam === 'empOrb' || (st.fam === 'bomb' && st.def?.stun) ? 'emp' : 'he');
+          if (w >= .32) fx.warheadHit(imp.x, imp.y, imp.z, imp.nx, imp.nz, w, st.fam === 'plasmaOrb' ? 'plasma' : st.fam === 'empOrb' || (st.fam === 'bomb' && st.def?.stun) ? 'emp' : 'he',imp.y>Math.max(.62,r));
           ex = imp.x; ez = imp.z;
           ey = Math.max(0, imp.y - 0.1 - (imp.top ? 0 : 0.3 * r));
         }

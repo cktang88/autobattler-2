@@ -90,3 +90,50 @@ export class MotorApproach {
     n.lerp(line,blend);
   }
 }
+
+/** A downed shield can put a second strike several metres farther away
+ * in one tick. The same discontinuity occurs on a very steep climb, when
+ * the simulator's horizontal sweep ends with the missile still on its rail.
+ * Limit *distance* and keep the flight independent of display frame rate. */
+export function motorStep(speed:number, dt:number) {
+  return Math.max(24, speed * 1.55) * dt;
+}
+
+export function steerMotor(nose:Vector3, x:number, y:number, z:number, step:number) {
+  const dx=nose.x-x, dy=nose.y-y, dz=nose.z-z;
+  const d2=dx*dx+dy*dy+dz*dz;
+  if(d2>step*step) {
+    const k=step/Math.sqrt(d2);
+    nose.set(x+dx*k,y+dy*k,z+dz*k);
+  }
+}
+
+/** Last fraction of a booster flight after the horizontal sweep has
+ * retired it. Preserve the launch tangent on an abbreviated climb. */
+export class TerminalRun {
+  readonly from:Vector3;
+  readonly control:Vector3;
+  readonly nose=new Vector3();
+  readonly axis=new Vector3();
+  readonly duration:number;
+  readonly began:number;
+
+  constructor(from:Vector3, axis:Vector3, to:Vector3, speed:number, now:number, dt:number) {
+    const gap=from.distanceTo(to);
+    this.duration=Math.min(.18,gap/speed);
+    this.began=now-Math.min(dt,this.duration*.65);
+    this.from=from.clone();
+    this.control=from.clone().addScaledVector(axis,gap*.42);
+    this.nose.copy(from);
+    this.axis.copy(axis);
+  }
+
+  sample(now:number, to:Vector3) {
+    const t=this.duration>0 ? MathUtils.clamp((now-this.began)/this.duration,0,1) : 1;
+    const a=this.nose.lerpVectors(this.from,this.control,t);
+    const b=line.lerpVectors(this.control,to,t);
+    this.axis.subVectors(b,a).normalize();
+    a.lerp(b,t);
+    return t;
+  }
+}

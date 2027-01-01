@@ -2929,7 +2929,7 @@ export class Battle {
       const event = this.damage(o, raw * f, ap, airBonus, side, moduleId, fx?.burn ? x : o.x, fx?.burn ? y : o.y, fx, fxMult, ox, oy, cls, id === direct ? projectile : undefined);
       if (id === direct) directHit = event;
     }
-    if (burst && directHit && projectile && this.units[direct].stats.size >= 4) {
+    if (burst && directHit && projectile && (directHit.shieldHit || this.units[direct].stats.size >= 4)) {
       burst.round = projectile.id;
       burst.unit = direct;
       if (directHit.shieldHit) burst.shieldHit = true;
@@ -3044,7 +3044,7 @@ export class Battle {
             ? this.splash(x, y, p.splash, p.dmg, p.ap, p.airBonus, p.side, p.air, p.moduleId, hitId, p.kind !== 'flame', p.fx, p.fxMult, p.cls, x, y, p)
             : this.damage(t, p.dmg, p.ap, p.airBonus, p.side, p.moduleId, x, y, p.fx, p.fxMult, p.x - p.vx * DT, p.y - p.vy * DT, p.cls, p);
           if (event && p.fx?.burn) event.fuelParcel = p.id;
-          if (event && t.stats.size >= 4) {
+          if (event && (event.shieldHit || t.stats.size >= 4)) {
             event.round = { id: p.id, src: p.src, mount: p.mount, angle: p.angle, aimUnit: p.aimUnit, shot: p.shot };
           }
           if (!p.pierce) { this.dropFire(p, p.x, p.y); p.dead = true; }

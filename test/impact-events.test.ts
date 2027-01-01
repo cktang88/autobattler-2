@@ -16,6 +16,26 @@ function setup() {
   return {b,add};
 }
 
+test('a light vehicle shield matches a round to its blast like a Titan shield',()=>{
+  const {b,add}=setup();
+  const gun=add(0,'mastiff',['cannon'],49,55);
+  const t=add(1,'crab',[null,'shieldH'],49,40);
+  assert.ok(t.stats.size<4);
+  for(let i=0;i<90;i++) {
+    b.step();
+    const hit=b.events.find(e=>e.t==='hit' && e.unit===t.id);
+    if(!hit || hit.t!=='hit')continue;
+    const burst=b.events.find(e=>e.t==='explode');
+    assert.ok(burst && hit.shieldHit && hit.round);
+    assert.equal(hit.round.src,gun.id);
+    assert.equal(burst.round,hit.round.id);
+    assert.equal(burst.shieldHit,true);
+    assert.equal(burst.unit,t.id);
+    return;
+  }
+  assert.fail('missing shield strike');
+});
+
 test('the beam that drains the last shield point still ends on the field',()=>{
   const {b,add}=setup();
   add(0,'aegis',['slowbeam'],49,52);

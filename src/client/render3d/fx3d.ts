@@ -3086,6 +3086,9 @@ export class Fx3D {
   /** air: it went off in the air (a round striking an aircraft, an aircraft blowing up): no light pool, dust, shock ring
    *  or scorch on the ground */
   explosion(x: number, z: number, r: number, style: 'fire' | 'plasma' | 'emp' = 'fire', y = 0, debris = true, q = 1, paint?: readonly [number, number, number], air = false): void {
+    // A detonation high on a walker or its shield cannot leave a crater
+    // on the road below. Keep surface interaction for a low ground burst.
+    if (y > Math.max(.48, r * .75)) air = true;
     r = clamp(r, 0.3, 9);
     this.lights.pulse(this.eye, x, y + 0.35 + 0.58 * r, z, Math.min(10, 2 + 2.6 * r), 0.24 + 0.065 * r,
       style === 'fire' ? 0xff963b : style === 'emp' ? 0x74cbff : 0xb687ff, q * this.hdr);
