@@ -336,8 +336,12 @@ export function nuclearHit(fx: Fx3D, x: number, y: number, z: number, splash: nu
   const bridge=Math.min(1,Math.max(0,(y-.5)/2));
   for (let j=0;j<4;j++) later(.09+j*.34,()=>{
     const k=.96-.28*j;
-    lights.pulse(fx.eye,x,cy+2.7,z,10*load,.51,0xff791d,k*h);
-    spill(x,cy+1.83,z,radius*1.42,.48,afterburn,.32*k*h);
+    // Feed the column in stages under a single cooling glow. Restarting
+    // the light as each group rises looks like another detonation.
+    if (j===0) {
+      lights.pulse(fx.eye,x,cy+2.7,z,10*load,1.27,0xff791d,.92*h);
+      spill(x,cy+1.83,z,radius*1.42,1.18,afterburn,.27*h);
+    }
     const count=lodN(5);
     for (let i=0;i<count;i++){
       // A burst on tall armour needs a continuous stem between the

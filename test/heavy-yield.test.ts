@@ -63,6 +63,9 @@ test('strategic charges power both the contact and the late column without movin
 test('a nuclear burst on tall armour draws a continuous stem from the ground to the cap',()=>{
   const high=strike('tactnuke',1.6,false,4), low=strike('tactnuke',1.6);
   assert.equal(high.flames.length,low.flames.length);
+  // The initial flash and a single cooling glow must serve every stage.
+  assert.equal(high.lights.length,2);
+  assert.equal(low.lights.length,2);
   const phases=high.stages.filter(group=>group.length>1);
   const stem=phases[0].map(f=>f[1]);
   assert.ok(stem[0]<1 && stem.at(-1)!>=4);
