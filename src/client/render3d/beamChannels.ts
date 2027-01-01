@@ -124,6 +124,9 @@ const vertex = /* glsl */ `
       // A continuous filter keeps a titan's core broader than an escort's
       // even while both are near the pixel limit. Close-ups stay physical.
       float filterSigma=(.49+.21*smoothstep(.016,.107,sigma))*pixel;
+      // Integrate the thermal sheath into the core as it drops below a
+      // pixel. Use the actual width instead of a common minimum gauge.
+      if(iPhase.z==2.)filterSigma*=1.+.24*(1.-smoothstep(.28,1.36,vSigma));
       vUV = vec2(t,position.y*radius / length(vec2(filterSigma,sigma)));
     } else if (part < -2.) {
       // A short strip in the true bore plane bridges the recessed glass
@@ -266,6 +269,7 @@ const fragment = /* glsl */ `
       if (family == 2.) {
         float exhaust = gauss((y-eddy*2.52)*.93);
         light += vec3(1.,.108,.003)*exhaust*scatter*.32*aa*vPower.y;
+        light+=vec3(1.,.43,.14)*power*sheath*.34*(1.-macro)*vHalo;
       }
       // Pulsed projectors dump charge into a short travelling packet.
       // The tail leaves the aperture before the contact cools. Continuous
@@ -276,10 +280,14 @@ const fragment = /* glsl */ `
         light=voidWake(x,y,age,phase,aa,macro,dye,power,vPower.y*vHalo);
       } else if (family==0. || family==5.) {
         float t = age / .078;
-        if (t-x>.72) discard;
+        // The dispersive path retains a faint violet afterimage. Keep
+        // it through the second 20 Hz sample without firing a new pulse.
+        bool prism=family==5.;
+        if (t-x>.72 && (!prism || age>.154)) discard;
         float tip = gauss((x-t)*13.);
         float wake = smoothstep(-.015,.064,t-x)*(1.-smoothstep(.17,.66,t-x));
         float pilot = .39*(1.-smoothstep(.015,.093,age));
+        if(prism)pilot+=.24*smoothstep(.024,.072,age)*(1.-smoothstep(.081,.154,age));
         light *= pilot + wake*.71 + tip*1.24;
         vec3 spike=family==5. ? mix(dye,white,.53) : hot;
         light += spike*tip*gauss(y*(.48+.75*macro))*power*(1.63-.76*macro);

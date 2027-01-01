@@ -276,7 +276,7 @@ function beamStyle(moduleId: string): { color: string; life: number; wob: number
   if (def?.disarm) return { color: '#ffcb38', life: 0.26, wob: 0.15 }; // amber jamming beam
   if (def?.ramp) return { color: '#327bff', life: 0.15, wob: 0 };
   if (def?.lifesteal) return { color: '#ff2a5a', life: 0.18, wob: 0.2 }; // leech: crimson
-  if (def?.split) return { color: '#8966ff', life: 0.144, wob: 0 }; // prism: short indigo pulse
+  if (def?.split) return { color: '#8966ff', life: 0.18, wob: 0 }; // prism: short indigo pulse
   if (def?.pctHp) return { color: '#9624ff', life: 0.225, wob: 0.1 }; // void lance: violet
   if (def?.shred) return { color: '#c8e83a', life: 0.16, wob: 0.3 }; // entropy: corrosive yellow-green
   if (v === 'gravity') return { color: '#9a5cff', life: 0.18, wob: 0.45 };
