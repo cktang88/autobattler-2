@@ -16,6 +16,42 @@ def cloud(k):
     return zoom(rng.standard_normal((k,k)).astype('f'), N/k, order=1 if k>200 else 3)
 def bell(x):
     return np.exp(-x*x)
+
+def impact(wear, dx, dy, r, rough, sand, rng, deck):
+    """A weathered impact below the driving surface. Local fracture
+    fields break up the lip without a polar seam or repeating spokes.
+    Separate RNG so changes to erosion never move the 3D ejecta."""
+    def broken(scale):
+        # Correlated, band-limited displacement in world metres.
+        a=rng.standard_normal(dx.shape).astype('f')
+        return gaussian_filter(a,scale)*(scale*3.43)
+    fall=rng.uniform(.0,2*np.pi)
+    axis_x,axis_y=np.cos(fall),np.sin(fall)
+    along=(axis_x*dx+axis_y*dy)/r
+    cross=(axis_x*dy-axis_y*dx)/r
+    # A glancing blow folds one edge and carries rubble downrange.
+    aspect=rng.uniform(.65,.94)
+    a=along+.073*broken(2.5)+.052*rough
+    b=cross/aspect+.068*broken(3.4)+.033*rough
+    dist=np.hypot(a,b)
+    broken_lip=broken(2.)
+    d=dist+.028*broken_lip+.041*sand
+    rim=sat(.59+.17*along+.29*broken_lip+.22*rough)
+    bowl=sat(1.-d*d)
+    chip=bell((d-.89)/.24)
+    outer=bell((d-1.04)/.56)
+    spray=bell((along-.92)/.96)*bell(cross/.57)*sat(.4+.44*rough+.36*sand)
+    # Convoys grind down the ridges, carrying soot out of the lane.
+    preserved=sat(rng.uniform(.65,1.)-.81*wear)
+    # Old pavement spalls into plates and fills with grit. Open ground
+    # retains deeper cuts and a more pronounced displaced soil crest.
+    height=min(.24 if deck else .34,r*.16)*preserved*(
+        (.34 if deck else .51)*chip*rim-bowl*(.64 if deck else .9)
+        +.103*rough*outer+.069*spray)
+    stain=preserved*(.53*bowl+.13*outer+.3*spray)*sat(.83+.27*rough+.16*sand)
+    debris=(.21*outer+.52*chip*rim+.25*spray+.1*bowl)*preserved
+    return height,stain,debris
+
 def generate(kind, seed):
     global rng
     rng=np.random.default_rng(seed)
@@ -50,6 +86,7 @@ def generate(kind, seed):
         zone*=1-.8*road
         wear+=.28*road+.36*bell((d-1.35)/.28)
     # Correlated clusters of shell holes, ejected debris and directional scars.
+    weather=np.random.default_rng(seed+2871)
     rings=craters[kind]=[]
     soot=np.zeros_like(u)
     for j in range(23):
@@ -64,15 +101,10 @@ def generate(kind, seed):
                 return slice(max(0,int((p+48-r*2.7)*16)),int((p+48+r*2.7)*16))
             s=bound(y),bound(x)
             dx,dy=u[s]-x,v[s]-y
-            a=np.arctan2(dy,dx)
-            gravel=rock[s]+.29*np.sin(a*13)+.23*np.sin(a*6)
-            d=np.hypot(dx,dy)/r+gravel*.12
-            bowl=sat(1-d*d)
-            berm=bell((d-.93)/.22)
-            eject=bell((d-1)/.74)
-            height[s]+=min(.46,r*.18)*(.44*berm-bowl+.19*gravel*eject)
-            soot[s]+=bowl+.23*eject
-            zone[s]+=eject*.46
+            relief,stain,debris=impact(wear[s],dx,dy,r,rock[s],chips[s],weather,kind=='bastion')
+            height[s]+=relief
+            soot[s]+=stain
+            zone[s]+=debris
     height-=.06*wear
     gy,gx=np.gradient(gaussian_filter(height,1.18)*16)
     relief=np.clip(.49-gy*.38+gx*.31,.03,.96)
