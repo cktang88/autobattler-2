@@ -63,9 +63,17 @@ test('strategic charges power both the contact and the late column without movin
 test('a nuclear burst on tall armour draws a continuous stem from the ground to the cap',()=>{
   const high=strike('tactnuke',1.6,false,4), low=strike('tactnuke',1.6);
   assert.equal(high.flames.length,low.flames.length);
-  const stem=high.stages.find(group=>group.length>1)!.map(f=>f[1]);
+  const phases=high.stages.filter(group=>group.length>1);
+  const stem=phases[0].map(f=>f[1]);
   assert.ok(stem[0]<1 && stem.at(-1)!>=4);
   for(let i=1;i<stem.length;i++)assert.ok(stem[i]-stem[i-1]<1.5);
+  // The column cools faster than the rolling cap and follows its updraft.
+  for(const phase of phases) {
+    const foot=phase[0], cap=phase.at(-1)!;
+    assert.ok(foot[4]>0 && foot[6]<cap[6] && foot[14]<cap[14]);
+    assert.equal(foot[12],8);
+    assert.notEqual(cap[12],foot[12]);
+  }
   assert.ok(low.stages.flat().every(f=>f[1]<1.2));
 });
 

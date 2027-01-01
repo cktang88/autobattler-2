@@ -347,7 +347,13 @@ export function nuclearHit(fx: Fx3D, x: number, y: number, z: number, splash: nu
       const ax=x+Math.cos(a)*r, az=z+Math.sin(a)*r;
       const vy=(random(5.35,8.42)-1.14*j)*load*(1+.5*(f-.5)*bridge);
       const height=.26+cy*((1-bridge)*(3-j)*.45+bridge*f*(1+.14*j));
-      fire.emit(ax,height,az,windX,vy,windZ,.84,1.12*load,2.61*load,-1.76,1.39,.68,1+(i&1),afterburn,k*h);
+      // Stretch burning gas with the updraft. Spherical billows stacked
+      // all the way down to the ground read as a string of fresh blasts.
+      if(bridge>.25 && f<.86) {
+        fire.emit(ax,height,az,windX,vy,windZ,.69,1.19*load,1.92*load,Math.sin(a),1.39,.68,8,RAMPS.flame,.54*k*k*h);
+      } else {
+        fire.emit(ax,height,az,windX,vy,windZ,.84,1.12*load,2.61*load,-1.76,1.39,.68,1+(i&1),afterburn,k*h);
+      }
       alpha.emit(ax,height,az,windX,vy,windZ,2.68,1.5*load,3.31*load,-.85,1.39,.92,1+(i&1),ash);
     }
   });
