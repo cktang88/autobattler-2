@@ -54,6 +54,10 @@ export interface MountState {
   aimHeight?: number;
   /** Continuous cutting channel on target. Absent while the beam is off. */
   focus?: number;
+  /** Visible low-power line between adjacent contacts. The last paid
+   * pulse ends on 'from'. No damage or status is applied in transit.
+   * Times are in ticks, in the same clock as transmission. */
+  guide?: { from:number; target:number; start:number; end:number; ignition:number };
   /** Visual snapshot between damage samples. Both ticks use Battle.tick
    * after step(). The last emitted energy belongs to beam.focus, while
    * the mount's focus can keep rising between samples. */
@@ -229,7 +233,7 @@ export interface Intercept {
 }
 
 export type BattleEvent =
-  | { t: 'fire'; unit: number; mount: number; moduleId: string; x: number; y: number; angle: number; aimX?:number; aimY?:number; aimHeight?:number; target?:number; shot?:number; energy?:number }
+  | { t: 'fire'; unit: number; mount: number; moduleId: string; x: number; y: number; angle: number; aimX?:number; aimY?:number; aimHeight?:number; target?:number; shot?:number; energy?:number; raking?:true }
   /** Capture shield interception per ray or hop, even when that pulse drains the field.
    * Energy is emitted damage after weapon modifiers, before mitigation or overkill.
    * Repair and point defence beams have no damage sample. */

@@ -28,7 +28,7 @@ import { DT, MAX_TICKS, RANGE_KEEP, TICK_RATE, wreckLevel } from './types.ts';
 import type { BattleEvent, BattleInput, BattleSummary, BurnSite, BurnSpot, DeathKind, MountState, SimProjectile, SimUnit, UnitTally } from './types.ts';
 
 // ---- tuning ----
-/** a turret only fires once its barrel is on target (~3.4°) — bursts included */
+/** Centered shots and follow-up rounds require a laid barrel (~3.4°). */
 const AIM_TOLERANCE = 0.06; // rad
 const RETARGET_EVERY = 0.3; // s
 const GOAL_EVERY = 0.4; // s
@@ -55,6 +55,9 @@ const SPLIT_MARGIN = 1.1;
 /** a fresh shot is held (and the turret looks for another target) while rounds already in flight are expected to
  *  finish its target off; rechecked every this many seconds */
 const OVERKILL_RECHECK = 0.3; // s
+/** A live stream may walk onto the next contact without stopping the
+ * feed. Beyond this gap reacquisition is a new engagement. */
+const STREAM_TICKS = Math.round(.45 * TICK_RATE);
 /** cells past a point-defense unit's reach within which a target still counts as covered by it (see pdCovers) */
 const PD_COVER_MARGIN = 2;
 /** turn-aware 'closest' / 'farthest' picks: candidates whose distance is within max(TURN_TIE_M metres, TURN_TIE_FRAC x
@@ -271,6 +274,12 @@ interface Wpn {
   def: ModuleDef;
   /** turret traverse rad/s */
   traverse: number;
+  /** Continuous projectors, flame nozzles and belt-fed guns only. */
+  stream: boolean;
+  /** Last hull actually fired at. Its layer informs a short handover. */
+  lastContact: number;
+  /** Next check for another hull needing fire or suppression. */
+  fanCheck: number;
   heal: number;
   range: number;
   minRange: number;
@@ -995,6 +1004,11 @@ export class Battle {
         bomb, resupply: isWeapon && !!def.resupply,
         spread: (def.spread ?? 0) * (stats.spreadMult ?? 1),
         traverse: turretTurnRate(def),
+        stream: isWeapon && (def.cooldown ?? 1)<=.3 && (
+          def.projectile==='beam' || def.projectile==='rail' || def.projectile==='flame' ||
+          (def.projectile==='bullet' && !def.pellets && !def.burst &&
+            (def.category==='machinegun' || def.category==='autocannon'))),
+        lastContact: -1, fanCheck: 0,
         dps: isWeapon ? Math.max(1e-3, weaponDps(def)) : 0,
         melee, cls: damageClass(def),
         ox: offs[mounts.length - 1].x, oy: offs[mounts.length - 1].y,
@@ -1706,6 +1720,43 @@ export class Battle {
     return this.pickTarget(this.ints[u.id], w, 1);
   }
 
+  /** The previous target may still be alive when the gunner is free
+   * to start traversing. Count rounds already on the way. A cutting
+   * laser owns its lock until the victim is actually gone. */
+  private inStream(w: Wpn) {
+    return w.stream && this.tick-w.lastFire <= STREAM_TICKS;
+  }
+
+  /** Walk a nozzle or suppressor across one light formation. Once a
+   * vehicle is well alight or pinned, further doses on it do little.
+   * Stay inside the ordered group, favor an adjacent barrel bearing,
+   * and never chase a cloaked unit, an overhead flyby or a blocked lane. */
+  private fanTarget(I: Internal,w: Wpn,m: MountState,t: SimUnit) {
+    const flame=w.def.projectile==='flame';
+    if (flame ? t.burning<1 : !w.def.slow || t.slow<.38) return -1;
+    if (t.stats.size>2 || t.leap) return -1;
+    w.fanCheck=this.tick+4;
+    const u=I.u, block=this.ints[t.id].block;
+    const count=this.gatherSideNear(t.side,t.x,t.y,6,4.5);
+    this.mountAt(I,w);
+    const mx=this.mpx,my=this.mpy;
+    let best=-1,cost=Infinity;
+    for (let k=0;k<count;k++) {
+      const id=this.scratch[k], o=this.units[id];
+      if (!o.alive || this.ints[id].block!==block || id===t.id || o.flying!==t.flying || o.leap ||
+          (flame ? o.burning>.4 : o.slow>.2) || this.doomed(id)) continue;
+      const span=(o.x-t.x)**2+(o.y-t.y)**2;
+      if (span>4.5**2 || this.inRangeFrom(mx,my,u,w,o,1)<0 || !this.visible(u,o) || !this.canHit(w,o)) continue;
+      const p=this.aimPoint(I,w,o,mx,my);
+      const want=w.sweep ? u.angle+raceBearing(w.sweep,p.x-u.x,p.y-u.y,u.angle) : Math.atan2(p.y-my,p.x-mx);
+      const turn=Math.abs(angDiff(m.angle,want));
+      if (turn>.52 || this.masked(u,w,o,p.x,p.y)) continue;
+      const score=turn+.025*span;
+      if (score<cost || (score===cost && id<best)) { cost=score; best=id; }
+    }
+    return best;
+  }
+
   /** Choose among valid targets (right layer, visible, within w.range * mult) by the unit's priority. */
   private pickTarget(I: Internal, w: Wpn, mult: number): number {
     const u = I.u;
@@ -1728,7 +1779,8 @@ export class Battle {
     // when there is something to choose between; nothing in the scan below depends on it)
     const focus = I.focus, candJ = this.candJ, candS = this.candS, candD = this.candD;
     // closest / farthest with a slow turret or a hull-fixed gun: near-ties go to the one quickest to swing onto
-    const turnAware = (prio === 'closest' || prio === 'farthest') && this.turnAware(w);
+    const hot = mult===1 && this.inStream(w);
+    const turnAware = (prio === 'closest' || prio === 'farthest') && (hot || this.turnAware(w));
     const keep = focus || turnAware;
     let nc = 0;
     // short-range weapons only look at the spatial hash neighbourhood (hash is at most one step stale);
@@ -1764,6 +1816,16 @@ export class Battle {
       if ((w.up || w.orbit) && this.strikeHeight(u,w,o,mx,my,o.x,o.y)<0) {
         if (d < highD || (d === highD && j < highBest)) { highBest = j; highD = d; }
         continue;
+      }
+      // The barrel may clear the current vehicle but foul the deck
+      // on the lead for its neighbour. Check that exact line. Retain
+      // an obstructed contact as a fallback so the driver can open it.
+      if (hot && (w.lanes || w.sweep || w.up || w.orbit)) {
+        const at=this.aimPoint(I,w,o,mx,my);
+        if (this.masked(u,w,o,at.x,at.y)) {
+          if (d<highD || (d===highD && j<highBest)) { highBest=j; highD=d; }
+          continue;
+        }
       }
       const O = this.ints[j];
       let sc: number;
@@ -1821,7 +1883,8 @@ export class Battle {
    *  barrel even when it sat a full band farther, losing hits on fast units to the longer flight and wider spread.
    *  Equal costs fall back to score, distance, then lowest index. */
   private turnTie(I: Internal, w: Wpn, mx: number, my: number, nc: number, bestS: number, stamp: number): number {
-    const band = Math.max(TURN_TIE_M / METERS_PER_CELL, TURN_TIE_FRAC * w.range);
+    const hot=this.inStream(w);
+    const band = Math.max(TURN_TIE_M / METERS_PER_CELL, (hot ? .19 : TURN_TIE_FRAC) * w.range);
     const u = I.u, units = this.units, candJ = this.candJ, candS = this.candS, candD = this.candD;
     // the mount carrying this weapon (its barrel angle is where the swing starts from)
     const mi = I.wpns.indexOf(w);
@@ -1837,10 +1900,15 @@ export class Battle {
       const j = candJ[c], sc = candS[c], d = candD[c];
       if (sc > bestS + band + 1e-9 || (stamp >= 0 && this.focusMark[j] !== stamp)) continue;
       const o = units[j];
-      const brg = Math.atan2(o.y - my, o.x - mx);
+      const at=hot ? this.aimPoint(I,w,o,mx,my) : o;
+      const brg = Math.atan2(at.y - my, at.x - mx);
       const ang = hull ? Math.max(0, Math.abs(angDiff(u.angle, brg)) - spinal) : Math.abs(angDiff(mAng, brg));
       // (a hull that cannot turn -- static -- can't trade turning for distance: only the flight time differs)
-      const tt = (rate > 1e-6 ? ang / rate : 0) + d * invSpeed;
+      // A snap from the ground to an aircraft is often the longest
+      // part of the handoff. Within the current priority band, value
+      // the neighbouring silhouette the barrel can reach first.
+      const layerChange = hot && w.lastContact>=0 && o.flying!==units[w.lastContact].flying;
+      const tt = (rate > 1e-6 ? ang / rate : 0) + d * invSpeed + (layerChange ? .22 : 0);
       if (tt < bT - 1e-9 || (Math.abs(tt - bT) <= 1e-9 && (sc < bS - 1e-9 || (Math.abs(sc - bS) <= 1e-9 && (d < bD || (d === bD && j < best)))))) {
         bT = tt; bS = sc; bD = d; best = j;
       }
@@ -2049,6 +2117,7 @@ export class Battle {
       const w = I.wpns[mi];
       if (!w) continue;
       if (m.focus !== undefined && (u.stun > 0 || u.disarm > 0)) m.focus = undefined;
+      if (m.guide && (u.stun>0 || u.disarm>0 || this.tick>=m.guide.end)) m.guide=undefined;
       if (u.stun > 0) {
         // A locked drive loses its previous momentum while paralysed.
         if(w.drive){w.drive.step=0;w.turnDir=0;}
@@ -2087,12 +2156,25 @@ export class Battle {
       // Once the cutter ignites, the current victim owns the optical
       // path. Neither a priority scan nor a crossing scout can steal it.
       if (m.focus !== undefined && (m.target < 0 || m.target !== w.rampT)) m.focus = undefined;
+      // Start moving during the feed stroke instead of waiting for
+      // the next trigger, then losing that shot just to request a scan.
+      const hot=this.inStream(w) && !m.reloading && u.disarm<=0;
+      const transfer=hot && m.focus===undefined && m.target>=0 && this.tick>=w.okHold &&
+        (w.masked || this.doomed(m.target));
+      if (transfer) w.retarget=0;
       let refreshed = false;
       if (w.retarget <= 0 && m.focus === undefined) {
         w.retarget = RETARGET_EVERY;
         refreshed = true;
         const cand = this.findTarget(u, w);
-        if (m.target < 0) m.target = cand;
+        if (transfer) {
+          // Retry briefly when the entire group is covered. A successful
+          // transfer must not inherit a delay from the previous target.
+          if (cand>=0 && cand!==m.target && !this.doomed(cand)) {
+            m.target=cand;
+            w.okHold=0;
+          } else w.okHold=this.tick+3;
+        } else if (m.target < 0) m.target = cand;
         else if (cand >= 0 && cand !== m.target && (I.prio !== 'closest' || I.focus || (w.up && w.masked))) m.target = cand;
         else if (cand >= 0 && cand !== m.target) {
           const c = units[cand];
@@ -2102,6 +2184,14 @@ export class Battle {
         }
       }
 
+      if (hot && !transfer && m.focus===undefined && I.prio==='closest' &&
+          m.target>=0 && m.target===w.lastContact && this.tick>=w.fanCheck) {
+        const next=this.fanTarget(I,w,m,units[m.target]);
+        if (next>=0) {
+          m.target=next;
+          w.retarget=RETARGET_EVERY;
+        }
+      }
       let t = m.target >= 0 ? units[m.target] : null;
       let want = u.angle;
       let ax = 0, ay = 0;
@@ -2166,6 +2256,28 @@ export class Battle {
             : Math.atan2(at.y - my, at.x - mx);
         } else w.preaim = -1;
       }
+      // With a live projector, use the remaining feed interval to
+      // traverse the illuminated seam. Never transfer a focused cut,
+      // bridge an air gap, penetrate a shield or skip a linked stop.
+      const prior=m.transmission;
+      if (hot && t && prior && prior.target!==t.id && !busy && !w.drive && !w.sweep &&
+          !links?.length && !u.flying && !t.flying && !t.leap && t.stats.size<=2 &&
+          w.def.projectile==='beam' && !w.def.ramp && !prior.beam.shieldHit &&
+          t.shield<=0 && t.auraShield<=0 && Math.abs(angDiff(m.angle,want))<.48) {
+        const old=units[prior.target], step=DT*(1-u.slow)*(I.fireRate+I.rateAura);
+        const remaining=Math.ceil((m.cooldown-1e-9)/step);
+        if (remaining>=2 && remaining<=6 && old.alive && !old.flying && !old.leap &&
+            old.stats.size<=2 && (old.x-ax)**2+(old.y-ay)**2<=4.5**2) {
+          m.guide={from:old.id,target:t.id,start:this.tick,end:this.tick+remaining,ignition:prior.start};
+        }
+      }
+      if (m.guide) {
+        const old=units[m.guide.from];
+        if (!t || m.guide.target!==t.id || m.cooldown<=1e-9 || busy || I.leapT>=0 ||
+            !old.alive || old.leap || t.leap || !this.visible(u,old) ||
+            t.shield>0 || t.auraShield>0 || old.shield>0 || old.auraShield>0 ||
+            (old.x-t.x)**2+(old.y-t.y)**2>4.5**2) m.guide=undefined;
+      }
       let motorError:number|undefined;
       if (w.drive && (w.drive.waist===mi || w.drive.joint)) {
         const pa=units[w.preaim];
@@ -2187,11 +2299,20 @@ export class Battle {
       } else if (w.bomb) m.angle = u.angle; // bomb bay: aimed by flying at the target
       else if (w.def.spinal != null) m.angle = u.angle + clamp(angDiff(u.angle, want), -w.def.spinal, w.def.spinal); // fixed in the hull: only the hull's heading aims it
       else if (w.sweep) m.angle=u.angle+slewRace(w.sweep,angDiff(u.angle,m.angle),angDiff(u.angle,want),w.traverse*DT);
-      else m.angle = slewTurret(w, m.angle, want, w.traverse * DT);
+      else {
+        let step=w.traverse * DT;
+        if (m.guide) step=Math.min(step,Math.abs(angDiff(m.angle,want))/(m.guide.end-this.tick));
+        m.angle = slewTurret(w, m.angle, want, step);
+      }
       // Keep tracking a masked target so the drive can open the lane.
       // Do not consume a round, reset a reload or apply hitscan damage.
       if (m.aimHeight !== undefined) m.aimHeight=undefined;
       w.masked = !!t && this.masked(u,w,t,ax,ay,m);
+      if (m.guide && t) {
+        const old=units[m.guide.from];
+        const k=(this.tick+1-m.guide.start)/(m.guide.end-m.guide.start);
+        if (w.masked || this.masked(u,w,t,old.x+(ax-old.x)*k,old.y+(ay-old.y)*k)) m.guide=undefined;
+      }
       // A low gun approaching a tall walker needs to start traversing
       // toward the clear leg before release. A dry lay never grants
       // a target, blocks the drive or opens fire outside range.
@@ -2205,7 +2326,28 @@ export class Battle {
         w.blockedRange=Math.hypot(ax-u.x,ay-u.y)*(u.stats.size>=4 ? .86 : 1);
       }
       const laid=Math.abs(motorError??angDiff(m.angle,want)) < AIM_TOLERANCE;
-      const onTarget = !busy && !w.masked && (w.bomb ? drop : laid);
+      // A running belt can send one round through the seam between
+      // two nearby hulls. Fire in the barrel's actual direction. Never
+      // grant a hitscan, a second trigger, or a bypass of the lane tests.
+      let raking=false;
+      if (hot && !laid && !busy && !w.masked && t && t.id!==w.lastContact &&
+          m.cooldown<=1e-9 && !u.flying && !t.flying && u.stun<=0 && !w.drive &&
+          !w.sweep && !links?.length && (w.def.projectile==='bullet' || w.def.projectile==='flame')) {
+        const last=units[w.lastContact];
+        const error=angDiff(want,m.angle);
+        const d=Math.hypot(ax-mx,ay-my);
+        const radius=Math.min(.75,this.ints[t.id].radius);
+        const edge=w.def.projectile==='flame' ? .82 : .36+.5*w.spread*d/w.range;
+        if (last && !last.flying && Math.abs(error)<.21 && d>Math.max(2*w.muz,1.5) &&
+            d*Math.abs(Math.sin(error))<radius+edge &&
+            (ax-w.aimX)**2+(ay-w.aimY)**2 < 4.5**2) {
+          const x=mx+Math.cos(m.angle)*d, y=my+Math.sin(m.angle)*d;
+          if (!this.masked(u,w,t,x,y,m)) {
+            ax=x; ay=y; raking=true;
+          }
+        }
+      }
+      const onTarget = !busy && !w.masked && (w.bomb ? drop : laid || raking);
       if (m.transmission && (!onTarget || t?.id !== m.transmission.target || I.leapT >= 0)) m.transmission = undefined;
       if (m.focus !== undefined) {
         if (!onTarget || !t || t.id !== w.rampT || I.leapT >= 0) m.focus = undefined;
@@ -2213,7 +2355,10 @@ export class Battle {
       }
       // rotary barrels spin up while laid on a target, and wind down without one
       const su = w.def.spinUp;
-      if (su) w.spin = t && u.disarm <= 0 && laid ? Math.min(1, w.spin + DT / su) : Math.max(0, w.spin - DT / su);
+      if (su) {
+        if (t && u.disarm<=0 && laid) w.spin=Math.min(1,w.spin+DT/su);
+        else if (!hot || !t || w.masked) w.spin=Math.max(0,w.spin-DT/su);
+      }
 
       // burst continuation
       if (w.burstLeft > 0) {
@@ -2335,7 +2480,7 @@ export class Battle {
           continue;
         }
         if (burst > 1) { w.burstLeft = burst - 1; w.burstTimer = BURST_GAP; }
-        this.fire(I, mi, w, t, ax, ay);
+        this.fire(I, mi, w, t, ax, ay, 0, 1, raking);
       }
     }
   }
@@ -2427,10 +2572,10 @@ export class Battle {
     }
   }
 
-  private fire(I: Internal, mi: number, w: Wpn, t: SimUnit | null, ax: number, ay: number, salvoK = 0, salvoN = 1): void {
+  private fire(I: Internal, mi: number, w: Wpn, t: SimUnit | null, ax: number, ay: number, salvoK = 0, salvoN = 1, raking=false): void {
     this.curSrc = this.dmgSrc = I.u.id;
     this.lastEst = 0;
-    this.fireImpl(I, mi, w, t, ax, ay, salvoK, salvoN);
+    this.fireImpl(I, mi, w, t, ax, ay, salvoK, salvoN, raking);
     this.curSrc = this.dmgSrc = -1;
   }
 
@@ -2577,7 +2722,7 @@ export class Battle {
     return best ?? (t && t.alive ? t : null);
   }
 
-  private fireImpl(I: Internal, mi: number, w: Wpn, t: SimUnit | null, ax: number, ay: number, salvoK = 0, salvoN = 1): void {
+  private fireImpl(I: Internal, mi: number, w: Wpn, t: SimUnit | null, ax: number, ay: number, salvoK = 0, salvoN = 1, raking=false): void {
     const u = I.u;
     const def = w.def;
     const m = u.mounts[mi];
@@ -2591,7 +2736,10 @@ export class Battle {
     // overcharge: the first volley after the gun sat loaded for a while carries the capacitor's charge (read before
     // the clock resets; a long reload alone doesn't charge it, or every shot of a slow gun would be overcharged)
     const overcharged = I.ocMult > 0 && w.readyT >= I.ocIdle * TICK_RATE && salvoK === 0;
-    if (salvoK === 0) { w.lastFire = this.tick; w.readyT = 0; }
+    if (salvoK === 0) {
+      w.lastFire = this.tick; w.lastContact=t?.id??-1; w.readyT = 0;
+      if (w.stream) w.okHold=0;
+    }
     if (overcharged) w.ocShot = this.tick;
     const cloakedShot = u.cloaked && I.cloakDmg > 0;
     I.sinceFire = 0;
@@ -2607,6 +2755,7 @@ export class Battle {
     const fire: Extract<BattleEvent, { t: 'fire' }> | undefined = salvoK === 0 ? { t: 'fire', unit: u.id, mount: mi, moduleId: def.id, x: mx, y: my, angle: aim, aimX: ax, aimY: ay, target:t?.id } : undefined;
     const strike=w.up && u.flying && t && !t.flying ? this.strikeHeight(u,w,t,px,py,ax,ay) : m.aimHeight ?? 0;
     if (fire) {
+      if (raking) fire.raking=true;
       if (strike>0) fire.aimHeight=strike;
       this.events.push(fire);
     }
@@ -2730,7 +2879,9 @@ export class Battle {
     // blast still reaches the target's hull, from the cloud's size against the blast plus the hull (uniform in a disc)
     const cloudR = Math.max(err, (def.splash ?? 0.5) * 0.35 * Math.sqrt(salvoN));
     const salvoHit = t ? 0.85 * Math.min(1, ((def.splash ?? 0) + this.ints[t.id].radius * 0.8) ** 2 / Math.max(1e-6, cloudR * cloudR * SALVO_LONG)) : 0;
-    const est = t && kind !== 'flame' && !(this.interceptable(kind, def.id) && this.pdCovers(t))
+    // A crossing tracer can miss or hit the preceding contact. Don't
+    // reserve any damage on the next one until the round actually hits.
+    const est = t && !raking && kind !== 'flame' && !(this.interceptable(kind, def.id) && this.pdCovers(t))
       ? this.expectedHit(t, raw, ap, airBonus) * (kind === 'missile' ? 0.9 : salvoN > 1 ? Math.max(0.3, salvoHit) : pellets > 1 ? 0.5 : err > 0 ? 0.7 : 0.9)
       : 0;
     this.lastEst = est;
