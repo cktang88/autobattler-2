@@ -5,7 +5,7 @@ import {breachData} from '../src/client/render3d/wreckMetal.ts';
 
 test('local metal lighting packs a 3D contact without colliding with a cut or the next instance',()=>{
   const light=new PlateLight(), c=new Float32Array(6);
-  const kinds=['impact','shock','frost','jam','engine','repair'] as const;
+  const kinds=['impact','shock','frost','jam','engine','repair','plasma'] as const;
   for(const [kind,name] of kinds.entries()) for(const y of [-1.2,.354,9.4,23.763,52.125]){
     const p={x:-.5,y,z:120.25};
     light.code=0;

@@ -1,3 +1,5 @@
+import type { ModuleDef } from '../../shared/types.ts';
+
 // Render units are five-metre cells. Calibre sets the size of the hole,
 // energy drives the incandescent jet and the fan of secondary fragments.
 export function contactPower(calibre: number, blast: number): number {
@@ -16,4 +18,15 @@ export function burstRadius(radius: number, blast: number): number {
 // damage represents the round even if only one point of target HP remains.
 export function plateCharge(damage: number, blast: number): number {
   return Math.min(1.8, Math.sqrt(Math.max(1, damage)) * (.023 + .027 * blast));
+}
+
+/** Corrosion and field-driven disruption have their own material
+ * response. Only a hot discharge punches a glowing crater. Scale the
+ * affected area with deposited energy including ramp and void damage. */
+export function opticalScar(def:ModuleDef,maxHp:number,focus=0) {
+  if(!def.damage || def.heal || def.slow || def.shred || def.visual==='gravity' ||
+     (def.disarm && def.projectile==='beam'))return 0;
+  const work=def.damage*(1+((def.ramp??1)-1)*focus)+(def.pctHp??0)*maxHp;
+  const sustained=def.ramp ? .04+.16*focus : 0;
+  return Math.min(.56,.044+.015*Math.sqrt(Math.max(0,work))+sustained);
 }

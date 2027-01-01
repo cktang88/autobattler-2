@@ -48,8 +48,16 @@ export const scarFragment = /* glsl */ `
       float lip=edge-(fuel?.21:.31);
       float pit=1.-smoothstep(-aa,.037+aa,lip);
       float silver=1.-smoothstep(.012,.088+aa,abs(lip));
-      float hot=heat*(.51+.75*soot.r+.25*grit);
-      hot*=fuel?1.-smoothstep(.04,.59,edge):.28*pit+silver;
+      // The flash lights a wider region than the material it actually
+      // melts. Freeze a broken inner lip first, then let embers retreat
+      // into the rough edge. A cool pit stays black after quenching.
+      float hot=heat*(.38+.68*soot.r+.23*grit);
+      if(fuel){
+        float crust=smoothstep(.34,.82,.69*soot.g+.31*grit+.21*heat);
+        float bead=1.-smoothstep(.0,.085+aa,abs(lip-.018));
+        float pool=pit*smoothstep(.49,.98,heat);
+        hot*=heat*(bead*(.26+.9*crust)+.39*pool);
+      }else hot*=.13*pit+.76*silver;
       damage=max(damage,opacity*vec4(stain,pit,silver*(fuel?.16:.96),hot));
     }
     float ash=max(damage.x,damage.y);

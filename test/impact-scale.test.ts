@@ -2,7 +2,17 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { MODULES, MODULE_BY_ID } from '../src/shared/parts.ts';
 import { ordnanceScale } from '../src/client/render3d/ordnance.ts';
-import { burstRadius, contactPower, plateCharge } from '../src/client/render3d/impactScale.ts';
+import { burstRadius, contactPower, opticalScar, plateCharge } from '../src/client/render3d/impactScale.ts';
+
+test('a focusing cutter deepens its burn and field effects cannot punch molten holes',()=>{
+  const scar=(id:string,charge=0,hp=7000)=>opticalScar(MODULE_BY_ID.get(id)!,hp,charge);
+  for(const id of ['gravity','slowbeam','disarm','entropy'])assert.equal(scar(id),0,id);
+  assert.ok(scar('laser')>0 && scar('laser')<scar('annihilator'));
+  assert.ok(scar('annihilator',1)>2*scar('annihilator'));
+  assert.ok(scar('twinlaser',1)<scar('annihilator',1));
+  assert.ok(scar('voidlance')>scar('voidlance',0,150));
+  assert.ok(scar('stormcore')>scar('tesla'));
+});
 
 function impact(id: string) {
   const m = MODULE_BY_ID.get(id)!;

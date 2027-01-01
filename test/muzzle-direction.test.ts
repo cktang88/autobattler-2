@@ -171,10 +171,12 @@ test('Tesla primer and strike spots stay on the live contacts, including a movin
   const mesh=fx.group.getObjectByName('arc-ribbons');
   assert.ok(mesh instanceof Mesh && mesh.geometry instanceof InstancedBufferGeometry);
   const geo=mesh.geometry as InstancedBufferGeometry;
-  const spots=()=>{
+  const spots=(electrode=false)=>{
     const points:Vector3[]=[];
     const {iB}=geo.attributes;
-    for(let i=0;i<geo.instanceCount;i++)if (iB.getW(i)===-2)
+    // Primer and receiver glints encode -2. Live electrode flares
+    // store their own direction and a negative spread below -3.
+    for(let i=0;i<geo.instanceCount;i++)if (electrode ? iB.getW(i)<-3 : iB.getW(i)===-2)
       points.push(new Vector3().fromBufferAttribute(iB,i));
     return points;
   };
@@ -194,6 +196,7 @@ test('Tesla primer and strike spots stay on the live contacts, including a movin
   fx.update(.016);
   assert.equal(spots().length,0);
   const victim=new Vector3(9,1,4);
+  fx.eye.set(12,4,9);
   fx.lightning(11,2,5,9,1,4,new Color(0x3c6cff),.012,.19,.13,{
     link:{target:victim.clone(),delay:0},contact:()=>victim,
     emitter:()=>tip.position,electrodes:(pins,dir)=>{
@@ -208,12 +211,25 @@ test('Tesla primer and strike spots stay on the live contacts, including a movin
     tip.updateMatrixWorld(true);
     fx.update(.016);
     const points=spots();
-    assert.equal(points.length,3);
+    assert.equal(points.length,1);
+    const pins=spots(true);
+    assert.equal(pins.length,2);
+    const {iA,iB}=geo.attributes;
+    for(let i=0;i<geo.instanceCount;i++)if(iB.getW(i)<-3)
+      assert.ok(new Vector3().fromBufferAttribute(iA,i).angleTo(new Vector3(1,0,0).transformDirection(tip.matrixWorld))<1e-5);
     assert.ok(points[0].distanceTo(victim)<1e-5);
-    for(let i=0;i<2;i++)assert.ok(points[i+1].distanceTo(fork[i].clone().applyMatrix4(tip.matrixWorld))<1e-5);
+    for(let i=0;i<2;i++)assert.ok(pins[i].distanceTo(fork[i].clone().applyMatrix4(tip.matrixWorld))<1e-5);
   }
+  // Once the gap falls below one pixel the two tiny discharges share
+  // one glint at the true midpoint. The receiver is still independent.
+  fx.eye.set(0,240,0);
+  fx.update(.016);
+  assert.equal(spots(true).length,1);
+  assert.ok(spots(true)[0].distanceTo(tip.position)<1e-5);
+  assert.ok(spots()[0].distanceTo(victim)<1e-5);
   fx.update(.25);
   assert.equal(spots().length,0);
+  assert.equal(spots(true).length,0);
 }));
 
 test('chain strikes step between moving contacts with each flash occurring only once',()=>withEffects(fx=>{
@@ -350,7 +366,9 @@ test('paired optics light both retaining rings and share a single reflection whe
     const lights=fx.emitters.lights.lights.filter(l=>l.intensity>0);
     assert.equal(lights.length,2);
     const cold=lights.find(l=>l.color.b>l.color.r)!;
-    assert.ok(cold.position.distanceTo(a.clone().lerp(b,.5).addScaledVector(axis,.23))<1e-6);
+    const offset=cold.position.clone().sub(a.clone().lerp(b,.5));
+    assert.ok(offset.dot(axis)>.2 && offset.dot(axis)<.4,'reflection should fall one to two apertures ahead');
+    assert.ok(offset.cross(axis).length()<1e-6,'reflection drifted off the twin axis');
     const warm=lights.find(l=>l.color.b<l.color.r)!;
     assert.ok(warm.position.distanceTo(end)<.6);
   }

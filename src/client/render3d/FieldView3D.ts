@@ -60,7 +60,7 @@ import { WreckHardware } from './wreckHardware.ts';
 import { UnitLayer, setShimmerTime, teamHullRgb, templateKey, type Look, type Rig } from './units-adapter.ts';
 import { prepareWeapon } from '../proto3d/weapons3d.ts';
 import { BeamProfile, beamDuration } from './beamChannels.ts';
-import { burstRadius, contactPower, plateCharge } from './impactScale.ts';
+import { burstRadius, contactPower, opticalScar, plateCharge } from './impactScale.ts';
 import { fuelFlight, fuelImpact, plasmaFlight, plasmaImpact, boltFlight, boltRelease, boltHue, pulseFlight, pulseHue } from './thermalJets.ts';
 import { Fx3D, RAMPS, SHELL_PAT, type MuzzleKind, type Ramp, type ShellLook, type TrailKind, type WispKind } from './fx3d.ts';
 import { Overlay, rgb } from './ui3d.ts';
@@ -134,7 +134,7 @@ interface UView {
   shock?: StatusPatch;
   frost?: StatusPatch;
   jam?: StatusPatch;
-  impact?: { socket:ArmorSocket; time:number; radius:number };
+  impact?: { socket:ArmorSocket; time:number; radius:number; ion?:boolean };
   repairAt?: number;
   repair?: ArmorSocket;
   repairPending?: boolean;
@@ -2023,7 +2023,7 @@ export class FieldView3D implements BattleView {
       }
       // A queued optical discharge needs both final poses to identify
       // the exact struck plate before the persistent status is drawn.
-      if (v.repairPending || (detail && (u.paraSpot || (sk && u.slowSpot))))
+      if (v.repairPending || (detail && (u.paraSpot || u.disarmSpot || (sk && u.slowSpot))))
         this.afterPose.push(()=>this.localizedStatus(u,v,detail,sk,dt));
       else if (u.paraSpot || sk || u.disarm || v.repairAt!==undefined || (detail && v.impact && u.hitFlash>0))
         this.localizedStatus(u,v,detail,sk,dt);
@@ -2080,7 +2080,7 @@ export class FieldView3D implements BattleView {
     if(u.para>0 && u.stun<=0 && v.shock)light?.set(v.shock.point,'shock',.56,fx.hdr*.44*u.para/u.maxHp);
     const hit=v.impact;
     if(hit && light && !u.localHit && u.hitFlash>0 && this.time-hit.time<.24)
-      light.set(hit.socket.pose(rig),'impact',hit.radius,fx.hdr*u.hitFlash*u.hitFlash);
+      light.set(hit.socket.pose(rig),hit.ion?'plasma':'impact',hit.radius,fx.hdr*u.hitFlash*u.hitFlash);
     if(v.repairAt!==undefined){
       let p=v.repair?.pose(rig);
       if(!p){
@@ -3782,7 +3782,7 @@ export class FieldView3D implements BattleView {
   }
 
   /** Track one armor contact for a beam or an electrical discharge. */
-  private armorContact(end:{x:number;y:number;target?:number},byId:Map<number,SimUnit>,moduleId:string,feed?:number,terminal?:ArmorSocket,intercepted=false):ArcContact|undefined {
+  private armorContact(end:{x:number;y:number;target?:number},byId:Map<number,SimUnit>,moduleId:string,feed?:number,terminal?:ArmorSocket,intercepted=false,focus=0):ArcContact|undefined {
     const target=end.target;
     const victim = target !== undefined ? byId.get(target) : undefined;
     if (victim && target !== undefined) {
@@ -3791,7 +3791,9 @@ export class FieldView3D implements BattleView {
       const view=this.bu.get(target)!;
       const offsetY = aimHeight(view.rig);
       const shock=victim.paraSpot?.moduleId===moduleId;
-      const spot=shock ? victim.paraSpot : victim.slowSpot?.moduleId===moduleId ? victim.slowSpot : undefined;
+      const jam=victim.disarmSpot?.moduleId===moduleId;
+      const spot=shock ? victim.paraSpot : jam ? victim.disarmSpot :
+        victim.slowSpot?.moduleId===moduleId ? victim.slowSpot : undefined;
       const def=view.rig.S>=4 ? MODULE_BY_ID.get(moduleId) : undefined;
       const healing=!!def?.heal;
       let linked=false;
@@ -3833,11 +3835,12 @@ export class FieldView3D implements BattleView {
             terminal.pose(rig);
             if(healing && view.repairPending && !view.repair)view.repair=terminal;
             if(spot){
-              const patch=shock ? (view.shock??=new StatusPatch()) : (view.frost??=new StatusPatch());
+              const patch=shock ? (view.shock??=new StatusPatch()) : jam ? (view.jam??=new StatusPatch()) :
+                (view.frost??=new StatusPatch());
               patch.link(rig,spot,terminal,feed);
             }
-            if(!healing && def?.damage && !distant && victim.alive){
-              const radius=Math.min(.54,.085+Math.sqrt(def.damage)*.016+(def.ramp?.15:0));
+            const radius=def && !distant && victim.alive && opticalScar(def,victim.maxHp,focus);
+            if(radius){
               const damage=view.damage??=new HullDamage();
               damage.strike(rig,terminal,this.rt*DT,radius,true);
               rig.scars=damage.marks;
@@ -3891,7 +3894,7 @@ export class FieldView3D implements BattleView {
       }
       const k=size*(cut.graze?.46:1);
       if(front && rig.S>=4 && !rig.inFormation){
-        v.impact={socket:front,time:this.time,radius:Math.min(1.45,.32+.57*k)};
+        v.impact={socket:front,time:this.time,radius:Math.min(1.45,.32+.57*k),ion:plasma};
         if(e.damage>0){
           const d=v.damage??=new HullDamage(), r=Math.min(.62,.085+.225*k);
           if(back)d.strike(rig,back,this.rt*DT,r*.68,plasma);
@@ -4105,7 +4108,7 @@ export class FieldView3D implements BattleView {
         const target = end.target;
         const feed=st.def?.slow && unit!==undefined && mount!==undefined ? unit*16+mount : undefined;
         const intercepted=e.shieldHit;
-        const contact = this.armorContact(end,byId,e.moduleId,feed,terminal,intercepted);
+        const contact = this.armorContact(end,byId,e.moduleId,feed,terminal,intercepted,rk);
         const heldFocus = st.fam==='focus' && unit!==undefined && mount!==undefined && target!==undefined
           ? () => {
             const src=this.battle?.units[unit], m=src?.mounts[mount];
@@ -4350,6 +4353,7 @@ export class FieldView3D implements BattleView {
             !v.rig.inFormation && !SELF_IMPACT.has(st.fam) && st.fam!=='chain' && st.fam!=='melee' &&
             (plate || this.hitBudget>0) && Math.max(v.rig.L,v.rig.W)*this.cam.k>70) {
           const hit=v.impact??={socket:new ArmorSocket(),time:0,radius:0};
+          hit.ion=st.fam==='plasmaOrb';
           hit.time=this.time;
           hit.radius=Math.min(1.45,.32+.57*s);
           const p=plate ? hit.socket.attach(v.rig,plate) : hit.socket.impact(v.rig,e.x,yh,e.y,tdx,tdz,imp?.slope);

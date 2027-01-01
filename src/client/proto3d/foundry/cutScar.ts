@@ -46,7 +46,7 @@ export class CutScar {
 // Share the existing live-metal channel with the cutter. Only one
 // reflection is drawn on a surface. The individual particle sources
 // remain independent even when e.g. EMP and frost overlap.
-const kinds = { impact:0, shock:1, frost:2, jam:3, engine:4, repair:5 };
+const kinds = { impact:0, shock:1, frost:2, jam:3, engine:4, repair:5, plasma:6 };
 export class PlateLight {
   x=0; z=0; code=0;
 
@@ -110,6 +110,15 @@ export const cutFragment=/* glsl */ `
         float power=mod(code,16.)/15.;
         float gain=falloff*falloff*power;
         vec3 light=vec3(2.65,1.32,.48);
+        if(kind==0. || kind==6.) {
+          // Flash reflected by the surrounding finish. Keep the pit
+          // dark. Bevels and exposed stock catch a sharper glint than
+          // the flat paint, and recessed seams barely light at all.
+          float exposed=clamp(dot(diffuseColor.rgb,vec3(.73,1.4,.57)),0.,1.);
+          float metal=max(0.,1.-roughnessFactor)*metalnessFactor;
+          gain*=falloff*(.034+.33*exposed+.16*metal+.52*roll);
+          if(kind==6.)light=vec3(1.39,.62,2.68);
+        }
         if(kind==1.) light=vec3(.21,1.06,3.25);
         if(kind==2.) {
           // Matte rime picks up the grain of the individual plate.
