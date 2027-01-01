@@ -213,8 +213,11 @@ export class TugHub {
     r.lastPoll[side] = this.now();
     if (r.owners[1] && r.winner === null) this.checkIdle(r, this.now());
     const ms = Math.max(0, Math.min(TUG_MAX_WAIT, wait));
-    const fresh = () => r.orders.length > since || r.winner !== null || (!!r.owners[1] && since < 0);
-    if (ms > 0 && !fresh()) {
+    // A negative cursor waits for a player to join. Comparing an empty
+    // order list with -1 would spin the lobby into the request limiter.
+    const start = Math.max(0, since);
+    const fresh = r.orders.length > start || r.winner !== null || (!!r.owners[1] && since < 0);
+    if (ms > 0 && !fresh) {
       await new Promise<void>((resolve) => {
         const done = () => { clearTimeout(timer); r.waiters.delete(done); resolve(); };
         const timer = setTimeout(done, ms);
@@ -224,7 +227,7 @@ export class TugHub {
     }
     const t = this.now();
     r.lastPoll[side] = t;
-    return this.view(r, side, Math.max(0, since), t);
+    return this.view(r, side, start, t);
   }
 
   command(p: TugPlayer, id: string, raw: unknown): { order: TugOrder; index: number } {

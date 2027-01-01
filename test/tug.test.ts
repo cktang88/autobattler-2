@@ -314,7 +314,10 @@ test('server hub: matchmaking, lockstep stamping, surrender and idle forfeit', a
   assert.ok(r0.code);
   assert.deepEqual(hub.list(b).open.map((o) => o.id), [r0.id]);
   assert.throws(() => hub.command(a, r0.id, { t: 'income' }), /opponent/);
+  // The host's lobby poll must wait for the guest, even with zero orders.
+  const waiting = hub.poll(a, r0.id, -1, 500);
   const r1 = hub.quick(b, ROSTER);
+  assert.equal((await waiting).status, 'countdown');
   assert.equal(r1.id, r0.id);
   assert.equal(r1.side, 1);
   assert.equal(r1.status, 'countdown');
