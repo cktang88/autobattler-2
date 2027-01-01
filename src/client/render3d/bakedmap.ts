@@ -1,3 +1,4 @@
+import { prepareTerrain } from './terrainRange.ts';
 import { ejecta } from '../proto3d/ejecta.ts';
 // Battlefields authored in Blender (scripts/gen-map-bastion.py): a GLB of ground, land and structures centred on the
 // origin, plus a shore-distance mask driving the animated water drawn around it here. Purely visual, like every map.
@@ -145,5 +146,6 @@ export async function loadBakedMap(dir: string): Promise<BakedTerrain> {
   water.receiveShadow = false;
   group.add(water);
   if (dir === 'bastion') group.add(ejecta('bastion',92,96), bastionWorks(), landmarks('bastion', 92, 96));
+  group.traverse(o => { if (o instanceof THREE.Mesh && !o.name.startsWith('cloud')) prepareTerrain(o); });
   return { group, ground, tint: new THREE.Color(1, 1, 1) };
 }

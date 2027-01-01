@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { Box3, Color, Fog, Frustum, Matrix4, Mesh, PerspectiveCamera, Raycaster, Vector2, Vector3 } from 'three';
 import { landmarks } from '../src/client/proto3d/landmarks.ts';
 import { bastionWorks } from '../src/client/render3d/bastionWorks.ts';
-import { clipTerrain } from '../src/client/render3d/terrainRange.ts';
+import { clipTerrain, prepareTerrain } from '../src/client/render3d/terrainRange.ts';
 import { Horizon } from '../src/client/render3d/horizon.ts';
 import { STANDARD_FIELD } from '../src/shared/grid.ts';
 
@@ -128,4 +128,70 @@ test('the rotating battle camera can trim the far lock without losing any visibl
     m.onAfterRender(null!, null!, camera, g, null!, null!);
     assert.deepEqual(g.drawRange, original);
   }
+});
+
+test('packed lock galleries preserve every visible face across cuts and shared views', () => {
+  const source = bastionWorks(), g = source.geometry, index = g.index!, p = g.getAttribute('position');
+  const normals = g.getAttribute('normal').array.slice();
+  const ray = new Raycaster(new Vector3(16, 20, 53), new Vector3(0, -1, 0));
+  const cast = () => ray.intersectObject(source).map(hit => hit.faceIndex);
+  const hits = cast();
+  assert.ok(hits.length);
+  g.computeBoundingSphere();
+  prepareTerrain(source);
+  const packed = g.index!, n = index.count, a = source.clone(), b = source.clone();
+  clipTerrain(a);
+  clipTerrain(b);
+  b.rotation.y = Math.PI / 2;
+  b.updateMatrixWorld();
+  const camera = new PerspectiveCamera(32, 16/9, .1, 420);
+  const vertex = new Vector3(), view = new Frustum(), m = new Matrix4();
+  function draw(mesh: Mesh, check = true) {
+    camera.updateMatrixWorld();
+    mesh.onBeforeRender(null!, null!, camera, g, null!, null!);
+    const { start, count } = g.drawRange;
+    if (check) {
+      view.setFromProjectionMatrix(m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).multiply(mesh.matrixWorld));
+      // The submitted stream must be an ordered subsequence. Every
+      // omitted triangle lies entirely outside at least one view plane.
+      let k = start;
+      for (let i = 0; i < n; i += 3) {
+        if (k < start + count && packed.getX(k) === index.getX(i) &&
+            packed.getX(k+1) === index.getX(i+1) && packed.getX(k+2) === index.getX(i+2)) {
+          k += 3;
+          continue;
+        }
+        assert.ok(view.planes.some(plane => {
+          for (let j = i; j < i + 3; j++)
+            if (plane.distanceToPoint(vertex.fromBufferAttribute(p, index.getX(j))) >= 0) return false;
+          return true;
+        }));
+      }
+      assert.equal(k, start + count);
+    }
+    mesh.onAfterRender(null!, null!, camera, g, null!, null!);
+    assert.deepEqual(g.drawRange, {start: 0, count: n});
+    assert.equal(g.index, packed);
+    return { start, count };
+  }
+  camera.position.set(-30, 5.35, -5);
+  camera.lookAt(-13, 0, -5);
+  for (let i = 0; i < 24; i++) draw(a, i === 0 || i === 8);
+  const initial = draw(a), version = packed.version;
+  assert.ok(initial.start === n && initial.count > 0 && initial.count < n / 3);
+  camera.rotateY(.001);
+  assert.deepEqual(draw(a), initial);
+  assert.equal(packed.version, version);
+  draw(b);
+  camera.rotateY(-.6);
+  draw(a);
+  camera.position.set(0, 320, 1);
+  camera.lookAt(0, 0, 0);
+  assert.deepEqual(draw(b), {start: 0, count: n});
+  camera.position.set(-30, 5.35, -5);
+  camera.lookAt(-13, 0, -5);
+  assert.deepEqual(draw(a), initial);
+  assert.deepEqual(packed.array.subarray(0, n), index.array);
+  assert.deepEqual(g.getAttribute('normal').array, normals);
+  assert.deepEqual(cast(), hits);
 });
