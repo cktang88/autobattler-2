@@ -16,7 +16,7 @@ import { Booster } from './booster.ts';
 import { MotorApproach, TerminalRun, approachGap, motorStep, steerMotor } from './motorApproach.ts';
 import { batteryLane, breechBlast, incendiaryHit, nuclearHit, payloadWake, purgeLauncher, rocketMotor, salvoHit, splitCarrier, spreadSalvo } from './heavyPayload.ts';
 import { GravityRelease, dispenserCell } from './gravity-release.ts';
-import { gravityRoll, STORE_PAINT, vaneDeployment } from './gravityBody.ts';
+import { gravityRoll, STORE_FINISH, vaneDeployment } from './gravityBody.ts';
 import { discharge, readElectrodes, teslaCharge, type ArcContact } from './discharge.ts';
 import { arcLoad } from './arcLens.ts';
 import { fragmentation } from './fragmentation.ts';
@@ -481,12 +481,6 @@ const LOOK = {
   rocket: look([.084,.103,.077], [.72,.48,.099], SHELL_PAT.rocket),
   mlrs: look([.073,.089,.093], [.57,.098,.048], SHELL_PAT.rocket),
   incend: look([.107,.079,.065], [.81,.238,.058], SHELL_PAT.rocket),
-  /** Dropped stores carry a single ordnance band. Only electric collars emit light. */
-  bomb: look([.098,.112,.074], [.57,.36,.062], STORE_PAINT.iron),
-  bigBomb: look([.072,.089,.105], [.61,.37,.16], STORE_PAINT.heavy),
-  dispenser: look([.134,.155,.166], [.59,.397,.09], STORE_PAINT.dispenser),
-  stunBomb: look([.118,.146,.186], [.19,.48,1.1], STORE_PAINT.electric),
-  stunDispenser: look([.118,.146,.186], [.19,.48,1.1], STORE_PAINT.stunDispenser),
 } as const;
 
 /** Belt-fed rounds expose a short stretch of their actual flight path. */
@@ -3102,21 +3096,15 @@ export class FieldView3D implements BattleView {
             case 'bomb': { // dropped bomb, nose tipping down as it falls, its fins turning it slowly; stun / EMP bombs crackle
               const drop = rec.drop!;
               if (!drop.separated && !drop.leader) break;
-              const stun = !!st.def?.stun;
               const d = drop.diameter * (drop.separated ? .43 : 1);
               const len = drop.length * (drop.separated ? .122 : 1);
-              const paint = drop.cluster ? stun ? LOOK.stunDispenser : LOOK.dispenser :
-                stun ? LOOK.stunBomb : warheadOf(st.def) > 1.2 ? LOOK.bigBomb : LOOK.bomb;
+              const paint = STORE_FINISH[p.moduleId] ?? STORE_FINISH.bombs;
               proj.shell(drop.separated ? 'ogive' : 'gravity', X, H, Z, dx, dy, dz, len, d,
                 gravityRoll(q,age,rec.seed,drop.separated),paint,1,1,
                 drop.separated ? 0 : vaneDeployment(drop.origin.y-H,d));
               if (drop.opening && drop.leader) {
                 this.fx.trail(X, H, Z, 'spark', .58*spread);
                 this.fx.trail(X, H, Z, 'contrail', .41*spread);
-              }
-              if (stun) {
-                this.fx.glow(X, H, Z, d * 3*spread, dt * 2.2, EMP_HALO);
-                if (Math.random() < fdt * (st.def?.pellets ? 2 : 6)) this.fx.arcs(X, H, Z, d * 1.4*spread, d * 1.4*spread);
               }
               break;
             }

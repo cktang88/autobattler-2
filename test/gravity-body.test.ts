@@ -1,10 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from 'three';
-import { CHASSIS_BY_ID } from '../src/shared/parts.ts';
+import { CHASSIS_BY_ID, MODULE_BY_ID } from '../src/shared/parts.ts';
 import { buildFoundryUnit } from '../src/client/proto3d/foundry/index.ts';
-import { ProjLayer, type ShellLook } from '../src/client/render3d/fx3d.ts';
-import { gravityGeometry, gravityRoll, STORE_PAINT, VANE_TRAVEL, vaneDeployment } from '../src/client/render3d/gravityBody.ts';
+import { ProjLayer } from '../src/client/render3d/fx3d.ts';
+import { gravityGeometry, gravityRoll, STORE_FINISH, STORE_PAINT, VANE_TRAVEL, vaneDeployment } from '../src/client/render3d/gravityBody.ts';
 
 test('unreleased flight casings fit the actual loaded stores at every bay exit',()=>{
   const geo=gravityGeometry();
@@ -61,22 +61,37 @@ test('tail extensions wait for clearance, retain their roots and roll only outsi
   }
 });
 
+test('every dropped store has a cold nose and a finish matching its actual payload',()=>{
+  const bombs=[...MODULE_BY_ID.values()].filter(m=>m.category==='bomb');
+  assert.deepEqual(new Set(Object.keys(STORE_FINISH)),new Set(bombs.map(m=>m.id)));
+  for(const def of bombs){
+    const paint=STORE_FINISH[def.id];
+    assert.deepEqual(paint.glow,[0,0,0],def.id+' must not turn vane travel into a hot nose');
+    assert.equal(paint.heat,0);
+    assert.equal(paint.pat===STORE_PAINT.electric || paint.pat===STORE_PAINT.stunDispenser,!!def.stun);
+    assert.equal(paint.pat===STORE_PAINT.dispenser || paint.pat===STORE_PAINT.stunDispenser,(def.pellets??1)>1);
+    assert.equal(paint.pat===STORE_PAINT.heavy,def.id==='heavybomb');
+  }
+});
+
 test('all airborne casings share one instanced draw, including an EMP dispenser in a mixed salvo',()=>{
   const layer=new ProjLayer();
   const live=()=>layer.group.children.filter((n):n is T.InstancedMesh=>n instanceof T.InstancedMesh && n.count>0);
   layer.begin(1);
-  const paints=Object.values(STORE_PAINT);
-  for(const [i,pat] of paints.entries()){
-    const look:ShellLook={pat,body:[.1,.2,.1],band:[.6,.33,.07],glow:[0,0,0],heat:0};
-    layer.shell('gravity',i,3,2,1,0,0,.85,.08,0,look,1,1,i/4);
+  const paints=Object.values(STORE_FINISH);
+  for(const [i,look] of paints.entries()){
+    layer.shell('gravity',i,3,2,1,0,0,.85,.08,0,look,1,1,i/(paints.length-1));
   }
   layer.end();
   const [batch]=live();
   assert.equal(live().length,1);
   assert.equal(batch.count,paints.length);
-  for(const [i,pat] of paints.entries()){
-    assert.equal(batch.geometry.attributes.iBand.getW(i),pat);
-    assert.equal(batch.geometry.attributes.iGlow.getW(i),i/4);
+  for(const [i,look] of paints.entries()){
+    assert.equal(batch.geometry.attributes.iBand.getW(i),look.pat);
+    assert.equal(batch.geometry.attributes.iGlow.getW(i),Math.fround(i/(paints.length-1)));
+    const color=new T.Color();
+    batch.getColorAt(i,color);
+    assert.deepEqual(color.toArray(),look.body.map(Math.fround));
   }
   layer.begin(2);layer.end();
   assert.equal(live().length,0);

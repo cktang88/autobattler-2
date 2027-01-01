@@ -1,10 +1,25 @@
 import * as T from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import type { ShellLook } from './fx3d.ts';
 
 /** One indexed gravity-store batch. The ejector gives us the installed
  * centre, axis, length and calibre. The rack in foundry/guns.ts carries
  * the same four diagonal tail vanes and tapered afterbody. */
 export const STORE_PAINT = { iron: 8, heavy: 9, electric: 10, dispenser: 11, stunDispenser: 12 } as const;
+
+// The loaded finish travels with its casing, independent of damage buffs.
+// Enamel is a dielectric. Only the two powered collar designs emit in
+// the shader. The vane travel in iGlow.w must never light a bomb's nose.
+const finish = (pat: number, body: ShellLook['body'], band: ShellLook['band']): ShellLook =>
+  ({ pat, body, band, glow: [0, 0, 0], heat: 0 });
+export const STORE_FINISH: Readonly<Record<string, ShellLook>> = {
+  bombs: finish(STORE_PAINT.iron, [.164,.181,.102], [.77,.47,.07]),
+  heavybomb: finish(STORE_PAINT.heavy, [.119,.158,.19], [.79,.422,.105]),
+  clusterbombs: finish(STORE_PAINT.dispenser, [.19,.224,.233], [.76,.45,.092]),
+  stunbomb: finish(STORE_PAINT.electric, [.115,.158,.219], [.19,.48,1.1]),
+  empbomb: finish(STORE_PAINT.electric, [.157,.197,.247], [.23,.55,1.04]),
+  stuncluster: finish(STORE_PAINT.stunDispenser, [.168,.22,.247], [.19,.48,1.1]),
+};
 
 export function gravityGeometry(): T.BufferGeometry {
   const parts: T.BufferGeometry[] = [];
@@ -82,23 +97,50 @@ if (iBand.w == ${STORE_PAINT.dispenser}.0 || iBand.w == ${STORE_PAINT.stunDispen
 export const gravityFinish = /* glsl */ `
   bool cluster = shPat >= ${STORE_PAINT.dispenser};
   bool electric = shPat == ${STORE_PAINT.electric} || shPat == ${STORE_PAINT.stunDispenser};
-  float joint = cluster ? .298 : shPat == ${STORE_PAINT.heavy} ? .252 : .178;
+  bool heavy = shPat == ${STORE_PAINT.heavy};
+  float joint = cluster ? .298 : heavy ? .252 : .178;
   float tail = 1.0 - smoothstep(-.337,-.318,shX);
-  float metal = max(tail, smoothstep(cluster ? .473 : .451,.485,shX));
-  float collar = shellBand(shX,-.335,.011,shPixel) + shellBand(shX,joint,.007,shPixel);
+  // A large penetrator has a steel forebody and wider reinforcing
+  // bands. A dispenser retains its painted cylindrical opening panels.
+  float nose = smoothstep(joint,joint+.025,shX);
+  float collar = min(1.0,shellBand(shX,-.335,heavy ? .023 : .013,shPixel)
+                     + shellBand(shX,joint,heavy ? .018 : .011,shPixel));
   float plug = (1.0-step(.227,length(vLoc.yz))) * (1.0-step(-.46,shX));
-  diffuseColor.rgb = mix(diffuseColor.rgb,vec3(.152,.168,.18),metal);
-  diffuseColor.rgb = mix(diffuseColor.rgb,vec3(.32,.341,.35),min(1.0,collar));
-  vec3 vane = vPart>2.5 ? vec3(.084,.102,.124) : vPart>1.5 ? vec3(.257,.267,.27) : vec3(.05,.061,.072);
+  diffuseColor.rgb = mix(diffuseColor.rgb,vec3(.127,.144,.155),tail);
+  diffuseColor.rgb = mix(diffuseColor.rgb,vec3(.363,.389,.406),nose);
+  diffuseColor.rgb = mix(diffuseColor.rgb,vec3(.617,.661,.674),collar);
+  vec3 vane = vPart>2.5 ? vec3(.209,.232,.256) : vPart>1.5 ? vec3(.438,.452,.464) : vec3(.048,.056,.065);
   diffuseColor.rgb = mix(diffuseColor.rgb,vane,shFin);
-  shM = shellBand(shX,joint-.049,.012,shPixel) * (1.0-shFin);
-  shDark = .82*plug + (.62*shellBand(shX,joint-.011,.005,shPixel) +
-      .83*shellBand(shX,-.318,.004,shPixel))*(1.0-shFin);
+  shM = shellBand(shX,joint-.056,heavy ? .026 : .018,shPixel) * (1.0-shFin);
+  shDark = .82*plug + (.72*shellBand(shX,joint-.022,.006,shPixel) +
+      .83*shellBand(shX,-.306,.006,shPixel) + .62*shellBand(shX,.432,.005,shPixel) +
+      .77*smoothstep(.455,.478,shX))*(1.0-shFin);
+  shStoreSteel = mix(max(max(tail,nose),collar),vPart>1.5 ? .79 : .18,shFin);
+  // The heavy casing has a pair of recessed side channels under the
+  // control rails. Integrate both edges over the fragment footprint.
+  if (heavy) {
+    float dy = max(.001,fwidth(vLoc.y));
+    float rail = shellBand(shX,-.073,.202,shPixel);
+    float flange = rail * shellBand(vLoc.y,-.083,.088,dy);
+    float lip = rail * shellBand(vLoc.y,-.008,.016,dy);
+    diffuseColor.rgb = mix(diffuseColor.rgb,vec3(.056,.071,.08),flange);
+    diffuseColor.rgb = mix(diffuseColor.rgb,vec3(.435,.48,.487),lip);
+    shStoreSteel = max(shStoreSteel,max(flange*.7,lip));
+  }
   if (cluster) {
-    float seam = smoothstep(.963,1.0,cos(shA*6.0));
-    shDark += seam*.58*step(-.312,shX)*(1.0-step(.238,shX));
+    float seam = smoothstep(.963,1.0,cos(shA*6.0)) * (1.0-smoothstep(.014,.044,shPixel));
+    shDark = max(shDark,seam*.67*step(-.295,shX)*(1.0-step(.205,shX)));
   }
   if (electric) {
-    shM += shellBand(shX,-.116,.012,shPixel) + shellBand(shX,-.061,.012,shPixel);
-    shE = shM * (.18+.1*sin(uTime*12.0+vSeed));
+    // A brief surface discharge crosses the insulator between the two
+    // live collars. Keep it in case space through separation and roll.
+    float coils = shellBand(shX,-.116,.012,shPixel) + shellBand(shX,-.061,.012,shPixel);
+    float phase = uTime*14.0 + vSeed;
+    float charge = smoothstep(.05,.96,sin(phase));
+    float bridge = shellBand(shX,-.0885,.016,shPixel);
+    float line = cos(shA*3.0 + vSeed + .21*sin(shX*240.0+phase*5.0));
+    float arc = bridge*charge*smoothstep(.935,.995,line)*(1.0-smoothstep(.01,.033,shPixel));
+    shE = shM*.19 + coils*(.51+.69*charge) + arc*3.7;
+    shM += coils + arc;
+    shDark = max(shDark,.78*bridge*(1.0-arc));
   }`;

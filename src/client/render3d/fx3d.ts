@@ -1344,6 +1344,7 @@ float shPixel = max(0.001, fwidth(shX));
 // Keep a true profile through emergence instead of stretching the mesh.
 if (vGlow.w < 0.0 && shX < -vGlow.w - 0.5) discard;
 float shM = 0.0, shE = 0.0, shDark = 0.0, shCeramic = 0.0, shLens = 0.0;
+float shStoreSteel = -1.0;
 if (shPat == 1) { // turned steel, paired driving bands, threaded fuze collar
   shM = (shellBand(shX,-.325,.032,shPixel) + shellBand(shX,-.262,.012,shPixel)) * (1.0 - shFin);
   shDark = shellBand(shX,.286,.012,shPixel) * .85 + shellBand(shX,-.371,.009,shPixel) * .72;
@@ -1369,9 +1370,11 @@ shM = clamp(shM, 0.0, 1.0);
 diffuseColor.rgb = mix(diffuseColor.rgb, vBand.rgb, shM) * (1.0 - 0.9 * shDark);`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
 if (shPat == 1) roughnessFactor = mix(.39, .25, shM);
+if (shStoreSteel >= 0.0) roughnessFactor = mix(.417, .25, shStoreSteel);
 if (shPat == ${MOTOR_PAINT.guided}) roughnessFactor = mix(mix(.44,.297,shCeramic),.19,shLens);`)
       .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>
 if (shPat == 1) metalnessFactor = mix(.65, .84, shM);
+if (shStoreSteel >= 0.0) metalnessFactor = mix(.155, .74, shStoreSteel);
 if (shPat == ${MOTOR_PAINT.guided}) metalnessFactor *= 1.0-shCeramic;`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
 float shTail = (1.0 - shFin) * (1.0 - smoothstep(-0.5, -0.43, shX));
