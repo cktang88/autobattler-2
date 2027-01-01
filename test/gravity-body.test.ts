@@ -2,7 +2,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from 'three';
 import { CHASSIS_BY_ID, MODULE_BY_ID } from '../src/shared/parts.ts';
-import { buildFoundryUnit } from '../src/client/proto3d/foundry/index.ts';
+import { buildFoundryUnit, foundryScale } from '../src/client/proto3d/foundry/index.ts';
+import { stationStops } from '../src/shared/sim/stations.ts';
+import { flyHeight } from '../src/shared/sim/flightBank.ts';
 import { ProjLayer } from '../src/client/render3d/fx3d.ts';
 import { gravityGeometry, gravityRoll, STORE_FINISH, STORE_PAINT, VANE_TRAVEL, vaneDeployment } from '../src/client/render3d/gravityBody.ts';
 
@@ -20,9 +22,14 @@ test('unreleased flight casings fit the actual loaded stores at every bay exit',
   ])for(const far of [false,true]){
     const slot=id==='superfortress'?1:0;
     const mounts=CHASSIS_BY_ID.get(id)!.mounts.map((_,i)=>i===slot?weapon:null);
-    const u=buildFoundryUnit({id,name:id,chassis:id,mobility,mounts},0,far,()=>new T.Mesh());
+    const design={id,name:id,chassis:id,mobility,mounts};
+    const u=buildFoundryUnit(design,0,far,()=>new T.Mesh());
     u.root.updateMatrixWorld(true);
     const t=u.turrets[0];
+    const [h,span]=stationStops(design).bay![slot];
+    const drops=t.muzzles.map(m=>m.getWorldPosition(new T.Vector3()).multiplyScalar(foundryScale(u.S)));
+    for(const p of drops)assert.ok(Math.abs(flyHeight(u.S,mobility==='jet')+.4+p.y-h)<.001,id+' bay height');
+    assert.ok(Math.abs(Math.abs(drops[0].z-drops.at(-1)!.z)-span)<.001,id+' shoe separation');
     const {length,diameter}=t.store!;
     const loaded=new T.Box3().setFromObject(t.ammo!,true).expandByScalar(.0001);
     const size=new T.Vector3(length,diameter,diameter);

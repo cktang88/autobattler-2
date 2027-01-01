@@ -69,6 +69,10 @@ for (const design of serviceFits) {
     row.push(+p.x.toFixed(7),+p.z.toFixed(7));
     if(!stopFile)continue;
     if(MODULE_BY_ID.get(id)?.projectile==='rail')(limits.rail??={})[index]=mm(p.y+altitude);
+    if(MODULE_BY_ID.get(id)?.category==='bomb'){
+      const rails=t.muzzles.map(m=>tmp.setFromMatrixPosition(m.matrixWorld).z);
+      (limits.bay??={})[index]=[mm(p.y+altitude),mm(Math.max(...rails)-Math.min(...rails))];
+    }
     // Shared trunnions traverse together. A free secondary ring has
     // its own arc and must never inherit the main battery's blind spot.
     const carrier=t.host!==undefined && (t.coupled || t.shoulderArc) ? rig.turrets[t.host] : t;

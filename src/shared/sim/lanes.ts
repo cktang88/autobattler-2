@@ -34,6 +34,9 @@ export interface MountStops {
    * Airframes include cruise altitude. Apply live flight lift separately. */
   section?:[bottom:number,top:number];
   rail?:Record<number,number>;
+  /** Resting ejector height above the road and separation of the
+   * outermost loaded stores. The horizontal station is in pins. */
+  bay?:Record<number,[height:number,span:number]>;
   /** One pair per limited secondary. A single waist can carry both an
    * arm and a chin turret, each with a different azimuth stop. */
   pairs?:Saddle[];
